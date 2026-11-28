@@ -1,421 +1,137 @@
 <!-- IDEA:START -->
-### 第 7 轮灵感驱动研究记录
+### 第 1 轮灵感驱动研究记录（UniBot 赛道 · 新循环起点）
 
-**灵感词**：用户需求分析、大语言模型、面部表情识别
+**灵感词**：数据配比、避障控制、步骤分
 
-**继承关系**：第 6 轮 CADVS-v6（IP-497~IP-500）确立「指令-几何-力学三元凿」框架：GGC 提供抓取几何可达性约束、MCTM 注入空间拓扑图、STM 实现跨模态指令-轨迹映射，七硬门保持 fail-closed 边界。本轮延续「硬门不增」原则，聚焦「**需求-意图-一致性三角桥**」：在保持证书边界不变的前提下，直接从「用户需求分析」出发，设计「需求意图建模器」(DIM)，引入「需求一致性软评分」η_demand，使系统从「被动接受指令」转向「主动推导意图」。
+**继承关系**：新循环第 1 轮。旧循环（CADVS-v7，IP-501~IP-504）针对的是「用户需求/表情/意图」类服务机器人问题，与本赛事（具身泛化操作评测）无直接技术继承；本轮以 UniBot-V1 赛事事实核查为底座，重开创新点清单（产物区启用独立编号 IP-U 系列，避免与旧 IP-5xx 混淆）。
+
+**0. 赛事事实底座（全部为 2026-11-28 检索核实）**
+
+1. **任务与数据**：32 项真实桌面任务（抓取/放置/双手协调），共 32,000 演示样本、169 小时数据；HuggingFace 集合中每个任务一个数据集、约 1,000 episodes/任务（如 HangCup 1.04k、PlugCharger 1.02k），LeRobot v3.0 格式，4 相机（双头部立体矫正 + 双腕）480×640@30fps AV1，Dex1 夹爪（5.5→0 为开→合），含全身本体状态与双臂 EE 位姿。从命名可聚类难度族：接触丰富/精确插入（ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、RemovePinnedNote、SyringeWaterTransfer）、易碎品（ArrangeTestTubes、PlacePhotoFrame）、可变形（FoldTowel、PackDoll、PackBag）、堆叠（StackBowls、PaperCupStacking、HangCup）、整理/分类（FruitSorting、ColorArrangement、Organize* 系列）。
+2. **评分与排名**：按「平均成功率 + 步骤分」综合排序；challenges 页明确每个任务有「得分点（满分 100）Scoring Steps (100 pts)」，即检查点式部分分结构。
+3. **接入方式**：选手本地部署单策略类（`metadata` + `get_action` + `reset`），经 `PolicyService` 网络服务被评测器调用；`control_space` 在 joint / ee 中二选一；`obs_delta_indices` 自选观测键与时间堆叠；动作以 `action_chunk_size ≥ 1` 的动作块返回；N 台测试机对应 N 个连续端口（8765 起），可每端口独立进程或共享后端（需并发与状态隔离）；官方明确会把逐步响应延迟及其波动、返回动作统计规律纳入「结果可信度」评估。
+4. **榜单现状**：排行榜页与运行记录页当前均显示「即将发布」，公开渠道查不到任何已计分模型；「榜首成功率 <30%」来自用户提供的背景信息，本轮按先验采信并标注为**未公开核实**。运行记录上线后「点击详情可看完整评测视频」——这是选手可回看自己失败案例的宝贵数据通道。
+5. **官方开源基座**：UnifoLM-VLA-0（Qwen2.5-VL 底座，继承 openvla-oft/Isaac-GR00T/InternVLA-M1；UnifoLM-VLM-Base 8B → VLA-Base 在 12 个 G1 开源数据集上微调；强调文本指令与 2D/3D 空间细节融合的「空间语义增强」；RLDS 数据混合管线）。UnifoLM-WMA-0（DynamiCrafter 系视频生成世界模型 + 动作头，双模式：决策模式直接出动作、仿真模式可交互式生成未来视频当合成数据引擎；训练配置含显式 `dataset_and_weights` 配比接口，WMA-0-Dual 在 5 个宇树开源数据集上后训练）。
 
 **直觉与动机**：
 
-1. **用户需求 → 从「指令响应」到「意图推导」**。第 6 轮的 STM 负责「语言→查询向量」的映射，但它无法区分「用户真正想要的」与「用户不够清晰说出的」。引入「需求意图建模器」(Demand Intent Model, DIM)：从用户的历史交互记录、当前环境约束、任务目标三方面推断「用户真正的需求目标」ρ_demand。关键洞见是：**行为从「指令驱动」转向「需求驱动」**——只有当推断的需求意图与指令意图高度一致时，才执行STM生成的轨迹；否则，触发「需求导向回退」。
+1. **数据配比 → 均匀 1:1:…:1 是最平庸的先验**。每任务 ~1k episodes 表面均衡，但任务难度极不均衡（见上难度族聚类）。均匀配比让简单任务过拟合、接触丰富任务欠拟合；而排名规则是 32 任务**平均**成功率，平均分对硬任务短板极度敏感（短板任务 0% 与 30% 对总平均差约 1 个百分点，多次累加即是名次差）。WMA-0 把 `dataset_and_weights` 做成一等公民旋钮，暗示配比可调但官方未必调优。语言建模领域已证明混合比例-性能关系可被定量定律预测（Data Mixing Laws, arXiv 2403.16952）：小规模配比网格训练 → 拟合定律 → 外推最优配比 → 全量训练，这是低风险高杠杆的切入点。关键洞见：**配比的对象不该是「任务」而是「得分点段」**——同一任务里 approach/grasp/transport/place 各段的演示难度与策略短板不同，按检查点失败率加权才是精准投喂。
 
-2. **大语言模型 → 从「静态映射」到「动态推理」**。第 6 轮的 STM 采用 CLIP-style 对齐训练，对指令进行向量化。第 7 轮引入「需求推理链」(Demand Reasoning Chain, DRC)：将LLM连接到DIM，使得从「用户说了什么」到「用户可能需要什么」的推理过程可解释、可审计。关键洞见是：**LLM 充当「需求解释器」**——它的推理链被量化为 η_demand，若推理置信度低于阈值，系统自动切换到历史记忆中的「典型需求响应」。
+2. **避障控制 → VLA 是慢脑，需要快脊髓**。5 类泛化场景中「干扰物」与「人为干扰」直接是动态避障/扰动鲁棒问题。当前端到端 VLA 的动作块在执行期内是开环的：干扰物中途移入或人手伸进工作空间，策略要等下一帧观测重规划才可能反应，且 chunk 越长开环越久——这是成功率结构性偏低的原因之一。创新方向不是「把避障学进大模型」（数据昂贵、泛化存疑），而是在策略输出与官方 API 之间加一层**反应式安全滤波**（CBF-QP/势场，毫秒级），把「碰撞→任务失败」改写成「减速→绕行→重规划」。ShieldVLA（arXiv 2609.13231）与 SafeVLA-Bench（arXiv 2606.00773）已把 VLA 的 success-safety gap 量化为普遍短板，说明这层结构在学界正在成为共识，而榜单方案未必部署。关键洞见：**安全层是唯一不改模型就能改变执行分布的部件**，且它天然保护「已完成的检查点」不被一次碰撞清零——与步骤分直接挂钩。
 
-3. **面部表情识别 → 从「情感调制」到「需求态度捕获」**。第 6 轮的 FAMK 调制阈值 γ_i。第 7 轮提出「需求态度捕获」(Demand Affect Capture, DAC)：基于面部表情识别，捕获用户当前的「需求态度」(desire_affect)——如焦虑表情可能意味着「需要快速、稳妥的解决方案」，而放松表情可能意味着「愿意探索创新方案」。关键洞见是：**情感态度调制需求优先级**——DAC 输出的 desire_affect 调节 ρ_demand 的稀疏性和探索度。
+3. **步骤分 → 部分分是排名的第二战场**。官方每任务设得分点（满分 100），在成功率 <30% 的格局下，绝大多数 episode 拿的是部分分；两个团队同为 25% 成功率时，步骤分差距可达数十分。但主流 BC/flow 训练的目标是终点成功：一段「走到抓取前 2cm 然后抓空」的轨迹与「直接乱挥」在损失里几乎同罚，在计分里却差好几个检查点。两条对齐路径：(a) 训练侧——从演示自动提取 phase 标签（夹爪开合事件 + 变化点检测即可切出 approach/grasp/transport/place），做 phase-conditioned 策略与过程奖励加权（Robo-Dopamine, arXiv 2512.23703 已验证过程奖励在高精度操作上有效）；(b) 推理侧——同一观测采样 K 个候选 chunk，按「期望检查点增量」而非「感觉最像演示」选择，低把握时选保守逼近而非冒险抓取。关键洞见：**在 <30% 成功率的世界里，优化目标应从「成功概率」部分转向「期望部分分」**。
 
-**关键洞见**：第 6 轮回答「如何在不新增硬门的前提下，让提议符合物理、空间、意图」；第 7 轮回答「如何从「用户需求」出发，让系统主动推导「正确的行为」，而不是被动接受指令」。七硬门 kc_evidence_forged_v5 记号原样复用；本轮新增的只有：
-- IP-501 DIM（需求意图建模器），
-- IP-502 DRC（需求推理链，LLM驱动），
-- IP-503 DAC（需求态度捕获），
-- IP-504 EFA-v7（软评分 η_demand 纳入四软因子链）
+**三词交叉的统一图景**：把每个任务的官方得分点抽出来，就是一张 32 节点的「检查点图」。数据配比决定「图中哪段走不通」（按检查点失败率加权采样）；避障控制是「检查点之间的保护带」（不让已完成的检查点因碰撞清零）；步骤分优化就是「沿图推进的期望值问题」。三个灵感词其实是同一个中间表征的三个投影——这是本轮最重要的洞见，产物区以「得分点图」为骨架组织创新点。
 
-**形式化目标（增量）**：
-
-1. **DIM（Demand Intent Model）**：<br>
-   - 需求编码器 E_demand: (history, context, env) ⟼ ρ_demand ∈ ℝ^d_demand<br>
-   - 损失 L_DIM = ||ρ_demand - ρ_gold||² + β·KL(π_demand || π_prior)<br>
-   - 软因子：η_demand = 1 - H(ρ_pred || ρ_demand)，其中 H 为交叉熵<br>
-   - 只有当 η_demand > τ_demand 时，STM 输出的指令才被采纳；否则触发「需求导向回退」
-
-2. **DRC（Demand Reasoning Chain）**：<br>
-   - LLM 推理链 R = {r_1, r_2, ..., r_n}，其中 r_i 为推理步骤<br>
-   - η_demand = 1 - (1/n)·Σ_i H(r_i)，衡量推理链的整体确定性<br>
-   - L_DRC = α·链长度惩罚 - η_demand，鼓励简洁且确定的推理
-
-3. **DAC（Demand Affect Capture）**：<br>
-   - 表情编码器 E_affect: face ⟼ affect ∈ {-1, 0, +1}（负面/中性/正面）<br>
-   - desire_affect 调节 ρ_demand 的探索度：exploration_scale = 1 + κ·affect<br>
-   - 软因子：η_affect = 1 + affect/3 ∈ [2/3, 4/3]，调制 STM 检索的广度
-
-4. **EFA-v7（七硬门 + 四软因子链）**：<br>
-   - ECS_v7 = ECS_v6 · η_g · η_topo · η_interp · η_cmd · η_demand · η_affect<br>
-   - τ_i^v7 = γ_i·τ_i^v6·Π_factor_i，其中 Π_factor_i = ∏_{j=1}^5 η_j ∈ [1, 1+ε]，设计上限仍为 1.3<br>
-   - 新增硬门 kc_demand：η_demand ≥ τ_demand，确保「用户需求」被必要检验
-
-5. **形式化定义**：给定指令 L，目标 ρ_target，记忆 M：<br>
-   - ρ_demand = DIM(history, context, env)；<br>
-   - η_demand = 1 - H(STM(L) || ρ_demand)；<br>
-   - 若 η_demand < τ_demand：<br>
-     - q_demand = E_demand(ρ_demand)；<br>
-     - m_demand = Top-k(Retr_M(q_demand, K=4))；<br>
-     - c_demand = (obj, g_emb, θ_fp, task, ŝ_emo, m_demand, ρ_target, t_topo, q_demand)；<br>
-     - x_demand = FMPP.propose(c_demand, K=8)；<br>
-   - 若 η_demand ≥ τ_demand：<br>
-     - 执行第 6 轮的 EFA-v6 流程<br>
-
-**本轮最大风险**：**需求意图的可解释性假设**：第 7 轮假设「用户需求可以从历史交互中抽象出」，但现实中用户意图常常是「非线性、突变、甚至自我否定」的——系统推断的 ρ_demand 可能与用户的「当下真实需求」迥然不同，这种误推导在结构上难以捕获，更何况维持七硬门的 fail-closed 边界。
+**本轮最大风险**：公开榜单未上线，头部方案的「做法」只能从 <30% 这个数字反推，存在把「官方生态早期」误判为「赛道结构性困难」的风险；若榜首方案已采用类似配比/安全层思路，IP-U1/U3 的增量空间需重估。对冲纪律：每轮先核榜单与 runs 页；数据、模型、训练策略三类创新并行推进，避免单点押注。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-497~IP-503/CADVS-v6 基础上扩展）
+# UniBot-V1 创新点清单（第 1 轮 · 起始版）
 
-### 0.1 新增核心模块
+> 迭代规则：每轮优先深化与修剪本清单（更新动机/可行性/风险，合并重合项），不推倒重来。
+> 所有外部信息检索日期均为 **2026-11-28**；榜单公开后第 2 轮优先修订 §1 瓶颈分析。
 
-| 编号 | 名称 | 类型 | 关键改进（相对 CADVS-v6） |
+## 0. 赛事事实底座（来源与检索日期）
+
+| 事实 | 数值/内容 | 来源 |
+|---|---|---|
+| 任务规模 | 32 项真实桌面任务（抓取/放置/双手协调） | [unibot.unitree.com/challenges.html](https://unibot.unitree.com/challenges.html)（2026-11-28） |
+| 官方数据 | 32,000 episodes / 169 小时；每任务一个 HF 数据集、约 1k episodes；LeRobot v3.0，4 相机 480×640@30fps AV1，Dex1 夹爪 5.5→0 开→合 | challenges 页 + [HF collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) + [G1_Dex1_HangCup 卡片](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup) |
+| 计分 | 平均成功率 + 步骤分综合排名；每任务得分点满分 100（检查点部分分） | challenges 页、leaderboard 页 |
+| 接入 | 单策略类 + PolicyService；control_space=joint/ee 二选一；obs_delta_indices 自选观测/堆叠；action_chunk_size≥1 动作块；N 机器人=N 连续端口；延迟波动与动作统计规律计入可信度 | [GitHub unibot_submission README](https://github.com/unitreerobotics/unibot_submission) |
+| 榜单 | leaderboards/runs 页均为「即将发布」；「榜首 <30%」来自用户提供，**未公开核实** | leaderboard.html / runs.html（2026-11-28） |
+| 官方基座 | UnifoLM-VLA-0（Qwen2.5-VL 底座 + RLDS 混合管线，VLM-Base 8B）；UnifoLM-WMA-0（视频生成世界模型 + 动作头，决策/仿真双模式，`dataset_and_weights` 配比接口） | [unifolm-vla](https://github.com/unitreerobotics/unifolm-vla)、[unifolm-world-model-action](https://github.com/unitreerobotics/unifolm-world-model-action) |
+| 规则手册 | 官方参赛手册（飞书文档，正文需登录） | challenges 页所链 [英文版](https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh) / [中文版](https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh) |
+
+**外部参考文献（arXiv，2026-11-28 经 arXiv API 检索核实）**：
+Data Mixing Laws [2403.16952]；SafeVLA-Bench（VLA 成功率-安全鸿沟评测）[2606.00773]；ShieldVLA（可行性感知安全对齐）[2609.13231]；Robo-Dopamine（通用过程奖励/高精度操作）[2512.23703]、Robo-Dopamine 2.0（历史条件化 OOD 感知过程奖励）[2608.15680]；VLA-RL [2505.18719]；RECALL（VLA 恢复经验收集与终身学习）[2606.23617]。
+
+## 1. 头部方案瓶颈推断（待榜单公开后修订）
+
+榜单未公开，仅能由「榜首 <30%」+ 接口规范反推四类普遍瓶颈：
+
+| # | 推断瓶颈 | 证据/机理 | 对应创新点 |
 |---|---|---|---|
-| IP-501 | Demand Intent Model (DIM) | 需求建模 | 从历史交互推断用户需求 ρ_demand → 检索记忆；软因子 η_demand 衡量指令与需求一致性 |
-| IP-502 | Demand Reasoning Chain (DRC) | 推理抽象 | LLM 推理链 R 输出 η_demand；支持「为何要这么做」的可解释性 |
-| IP-503 | Demand Affect Capture (DAC) | 情感融合 | 面部表情 → desire_affect → 调制 ρ_demand 探索度；软因子 η_affect |
-| IP-504 | Evidence Forging Assembler v7 (EFA-v7) | 证据融合 | 七硬门不变 + 四软因子链 η_g·η_topo·η_interp·η_cmd·η_demand·η_affect；新增 kc_demand 硬门 |
+| B1 | 动作块执行期开环，动态干扰下无实时纠偏 | chunk 内开环；5 泛化场景中干扰物/人为干扰两类直接惩罚开环 | IP-U3/U4 |
+| B2 | 数据均匀配比，接触丰富任务欠拟合 | 官方 32 数据集各 ~1k；平均成功率对硬任务短板敏感 | IP-U1/U2 |
+| B3 | 训练目标=终点成功，与得分点部分分结构错位 | 官方步骤分计分 vs BC/flow 损失只看终态 | IP-U5 |
+| B4 | 单次采样贪心执行，无测试时搜索/重排 | 接口只约定 get_action 返回块，未约束内部搜索 | IP-U6 |
 
-### 0.2 v6 模块适配表（只改接口，不推翻）
+## 2. 创新点清单（持续迭代）
 
-| v6 模块 | v7 适配 |
-|---|---|
-| IP-497 GGC | 原样继承；η_g 仍调制 wrench/val 门 |
-| IP-498 MCTM | 原样继承；η_topo 仍衡量空间连通性 |
-| IP-499 STM | 接口扩展：额外输出 ρ_pred；检索时考虑 η_demand 门限 |
-| IP-500 EFA-v6 | 升级为 EFA-v7：软因子链延长至 6 项 |
-| FAMK | 原样继承；τ_i^v7 = γ_i·τ_i^v6·Π_factor_i |
+### IP-U1 检查点难度感知的数据配比（DADM, Difficulty-Aware Data Mixing）
+- **动机**：均匀 1:1:…:1 配比使简单任务（ColorArrangement 类）过拟合、接触丰富任务（ZipUp/PlugCharger 类）欠拟合；32 任务平均成功率排名下，硬任务是主要丢分源。配比是「不改架构就能涨分」的第一杠杆。
+- **与现有方案差异**：官方开源管线（unifolm-vla 的 `data_mix`、unifolm-world-model-action 的 `dataset_and_weights`）提供配比接口但默认均匀；头部方案（推断）未按难度调权。LM 领域已有配比定律（2403.16952），VLA 微调尚无系统迁移。
+- **技术可行性**：高。配比旋钮现成；小规模网格（每配比 3-4 GPU·天）即可拟合「配比-各任务探针成功率」定律；无新理论风险。
+- **所需资源**：32 官方数据集（已公开）；8×A100 级集群 2-3 周；每任务留 50 episodes 作探针验证集（从 1k 中切分，注意与训练分布同源）。
+- **落地步骤**：① 用 UnifoLM-VLA-Base 复现官方均匀配比基线；② 每任务探针集测得分点级失败率；③ 6-8 个配比网格点小规模训练 → 拟合定律 → 外推最优配比；④ 全量训练 + 步骤分验证。先把配比对象定在「任务级」，第 2 轮再升级到「检查点段级」。
+- **风险**：配比定律在视频 token/RLDS 上未必单调（LM 结论外推有风险）；过拟合探针分布。缓解：定律只用于粗排序，最终配比仍经全量小验证；探针与训练 episodes 严格分离。
 
-## 1. 增量符号体系（定义 2301–2400）
+### IP-U2 世界模型在环的泛化场景增广（WM-Aug）
+- **动机**：5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰）中，官方 32 数据集基本只覆盖「干净」设定；干扰物与未见物品的数据最稀缺，而这恰是 B1/B2 之外的第二丢分源。
+- **与现有方案差异**：官方 WMA-0 的「仿真模式」明确支持把世界模型当交互式合成数据引擎，但官方后训练（WMA-0-Dual）仅用 5 个真实数据集；把仿真模式定向用于「泛化场景变体生成」是官方给出接口但未给出的用法。
+- **技术可行性**：中高。WMA-0 权重与训练/推理代码已开源；生成「同一动作序列 + 干扰物/背景变化」的变体视频技术上直接可行；未见物品可从 OXE/其他宇树开源集注入物体外观。
+- **所需资源**：1-2×A100 生成（每变体秒级-分钟级）；干扰物素材库（开源数据集截图/三维资产）；磁盘 ~1-2TB。
+- **落地步骤**：① 选 4 个硬任务试点；② 用 WMA-0 仿真模式生成三变体：干扰物移入、背景纹理替换、目标物品替换（unseen）；③ 变体只用于辅助监督（配比加权 / 一致性正则），**不替代真值动作**；④ 消融：±WM-Aug 对泛化场景成功率。
+- **风险**：视频生成伪影造成 sim2real 负迁移（动作头若在伪影上训练会学坏）。缓解：变体只进表征/配比通道不进步作回归目标；伪影判别器过滤；生成比例 ≤20% 起步。
 
-| 符号 | 含义 |
-|---|---|
-| ρ_demand ∈ ℝ^d_demand | 用户需求意图向量 |
-| ρ_pred ∈ ℝ^d_query | STM(L) 输出的指令意图向量 |
-| H(p || q) | KL 散度或交叉熵 |
-| η_demand = 1 - H(ρ_pred || ρ_demand) | 需求一致性软因子 ∈ [0,1] |
-| τ_demand | 需求一致性阈值，默认 0.7 |
-| R = {r_1,...,r_n} | LLM 推理链 |
-| η_demand_from_chain = 1 - (1/n)·Σ_i H(r_i) | 基于推理链的需求一致性 |
-| affect ∈ {-1, 0, +1} | 用户情感态度 |
-| desire_affect | DAC 捕获的需求态度 |
-| exploration_scale = 1 + κ·affect | 探索度调制因子 |
-| η_affect = 1 + affect/3 | 情感软因子 ∈ [2/3, 4/3] |
-| E_demand | 需求编码器 |
-| E_affect | 表情编码器 |
-| L_DIM = ||ρ_demand - ρ_gold||² + β·KL(π_demand \|\| π_prior) | DIM 损失函数 |
-| L_DRC = α·链长度惩罚 - η_demand | DRC 损失函数 |
-| q_demand = E_demand(ρ_demand) | 需求查询向量 |
-| m_demand = Top-k(Retr_M(q_demand, K=4)) | 需求导向记忆检索 |
-| c_demand = (obj, g_emb, θ_fp, task, ŝ_emo, m_demand, ρ_target, t_topo, q_demand) | 需求上下文 |
-| x_demand = FMPP.propose(c_demand, K=8) | 需求导向轨迹提议 |
-| ks_demand | 新增硬门：η_demand ≥ τ_demand |
+### IP-U3 反应式安全层（RSW, Reactive Safety Wrapper）
+- **动机**：动作块执行期开环 → 干扰物/人手侵入时碰撞即任务失败；碰撞还会清零已完成的检查点（步骤分双杀）。安全层在策略与官方 API 之间毫秒级改写不安全动作，把「碰撞→失败」改写为「减速→绕行→重规划」。
+- **与现有方案差异**：ShieldVLA/SafeVLA-Bench 表明 VLA 的 success-safety gap 是学界公认短板，安全对齐多在训练侧（代价高）；本方案是部署侧结构保证——不改模型权重、不改官方接口语义（只是对 get_action 返回块做逐点投影），可叠加在任何基座上。
+- **技术可行性**：高。ee 控制空间下 CBF-QP 求解 <1ms（6-DOF 双臂）；joint 空间经雅可比映射；障碍感知用腕+头部相机的单目深度估计（如 Depth Anything 系蒸馏版）+ 工作台平面先验，无需官方提供深度。
+- **所需资源**：单 4090 即可实时；深度模型蒸馏量化；无新数据需求（消融需在本地 G1 复现环境或仿真）。
+- **落地步骤**：① 固定 workspace 平面 + 桌面物体分割（开放词汇，如 Grounded-SAM 蒸馏）→ 3D 障碍点云；② ee 模式 CBF-QP 后处理动作块（仅收缩不扩张：只允许向安全方向修改）；③ joint 模式用雅可比限速 + 关节限位投影；④ 增益调度：抓取最后 3cm 关闭滤波（避免滤波破坏精密接触）。
+- **风险**：滤波器与学习策略「打架」导致振荡或无法抓取（尤其接触段）。缓解：阶段门控（approach 段强滤波、grasp 段弱化）、动作修改幅度上限、把滤波后动作回灌做 DAgger 式微调让策略学会顺从滤波。
 
-## 2. 关键算法骨架
+### IP-U4 人为干扰「冻结-重感知-恢复」协议（FRP, Freeze-Recover Protocol）
+- **动机**：人为干扰场景下，VLA 常见失败是「与人手抢物」或「被推离后继续执行错误规划」。正确行为是：检测到人手侵入 → 冻结/退避保住已抓持物 → 干扰消失后从当前状态重规划。这是把「人为干扰」从必失败场景变成「延迟成功」场景的结构化手段。
+- **与现有方案差异**：现有端到端策略没有显式干扰协议；RECALL（2606.23617）证明「恢复经验」对 VLA 终身学习有价值，但需要恢复数据——本方案先行为协议保底，再用自产恢复数据增强。
+- **技术可行性**：高。人手分割（开放词汇分割对 hand 提示词即可）+ 光流突变检测双通道；冻结=输出保持当前位姿的小阻尼动作块；恢复=重置策略内部状态（reset 语义已在接口中支持每 episode 调用，可在 episode 内自行重建观测历史）。
+- **所需资源**：分割/光流模型（现成）；少量「被干扰后继续完成」的自采数据（若无法自采真机，用仿真回放 + 视频编辑合成）；无算力瓶颈。
+- **落地步骤**：① 干扰检测器（腕+头相机， Precision/Recall 调至高召回）；② 冻结子策略：保持夹爪闭合力矩语义（gripper 命令不放松）+ 微小退避；③ 恢复：清空 obs 历史堆叠（接口允许首帧 padding），以当前观测重启规划；④ 用 32 数据集中天然含「撤销/回退」语义的任务（DisconnectEthernet 等）片段做恢复先验微调。
+- **风险**：误触发冻结浪费步数（部分任务可能计时）；漏检仍会碰撞。缓解：冻结上限时长 + 步数预算感知（与 IP-U5 联动：仅当剩余预算充足时冻结）；检测阈值双通道投票。
 
-### IP-501 DIM：需求意图建模器
+### IP-U5 步骤分对齐训练与推理（CAP, Checkpoint-Aligned Policy）
+- **动机**：官方每任务得分点（满分 100）= 检查点部分分；成功率 <30% 格局下平均分差距主要由部分分贡献。BC/flow 的终点损失与计分结构错位：失败方式不同、得分天差地别，训练却同罚。
+- **与现有方案差异**：Robo-Dopamine（2512.23703/2608.15680）已验证过程奖励提升高精度操作，但用于 RL/权重；本方案将其与**官方公开的得分点结构**对齐（这是本赛事独有的免费监督信号：得分点定义=检查点真值），且在推理侧做期望部分分选块，属赛事定制创新。
+- **技术可行性**：高。phase 标签自动提取：夹爪开合事件 + EE 位姿变化点检测即可切分 approach/grasp/transport/place（32 数据集全有夹爪通道）；phase-conditioned 训练只是在语言指令后拼接 phase token（VLA 底座原生支持多 token）；推理选块只需一个「检查点进度分类器」（对候选 chunk 的预测末帧打分），可用 ResNet 级小模型。
+- **所需资源**：标注脚本（CPU）；进度分类器训练（1×A100 数天）；成功率-步骤分联合目标的权重需在探针集上标定。
+- **落地步骤**：① 写得分点→事件映射表（逐任务人工 1-2h × 32）；② 自动切 phase 标签 + 质检抽样；③ phase-conditioned 微调（损失按 phase 过渡段加权 ×2）；④ 训练进度分类器（输入帧 + 任务指令 → 各检查点达成概率）；⑤ 推理：K 候选 chunk × 期望步骤分增量 + 成功率项加权选优。
+- **风险**：保守选块会牺牲成功率（官方排名是成功率与步骤分综合，纯步骤分最优可能掉名次）。缓解：联合目标 λ 显式可调，探针集上网格搜索；进度分类器误判 → 用世界模型 rollout（IP-U6）交叉校验。
 
-```python
-@dataclass
-class DemandIntentModel:
-    """DIM：从历史交互推断用户需求 ρ_demand。
-    输入：历史记录 H = {e_τ^1, ..., e_τ^n}, 上下文 C, 环境 E
-    输出：需求向量 ρ_demand + 软因子 η_demand"""
-    encoder: nn.Module           # E_demand: (H, C, E) ⟼ ρ_demand
-    predictor: nn.Module          # ρ_pred: STM(L) 输出
-    beta: float = 0.1            # KL 正则系数
+### IP-U6 测试时世界模型重排（TTR, Test-Time WM Reranking）
+- **动机**：单次采样贪心执行无纠错余量；动作块选择是「每步一次小搜索」的免费机会。WMA-0 决策模式可预测未来交互视频，正好当「候选动作块的推演器」。
+- **与现有方案差异**：官方把 WMA 用于训练期合成（IP-U2）与直接决策；用其做**推理期重排**是第三种用法，文献中 world-model reranking 在视频生成策略（如 UniPi 类）已有先例但未见于本赛事榜单方案。
+- **技术可行性**：中。WMA-0 开源权重可用；瓶颈是延迟——视频扩散模型单次 rollout 秒级，而接口要求逐步响应稳定（官方明确延迟波动计入可信度）。必须蒸馏（少步采样 + 128×128 分辨率）+ 异步流水线：当前 chunk 执行时并行推演下一观测的 K 候选。
+- **所需资源**：1-2×A100 推理机（选手自备）；蒸馏数据（用 WMA-0 自生成对蒸馏小模型）；与 N 端口共享后端架构（IP-U7）协同。
+- **落地步骤**：① 蒸馏 4 步采样、128×128 的轻量 WMA；② 训练检查点进度分类器（复用 IP-U5 产物）；③ K=4 候选 chunk → 推演 → 步骤分期望排序；④ 异步流水线 + 超时回退直通策略（世界模型未按时返回就用原始排序）。
+- **风险**：世界模型预测漂移导致重排误导；延迟超标触发可信度惩罚。缓解：重排仅作软修正（与直通输出的 KL 约束）；超时即回退；P99 监控。
 
-    def encode(self, history: list[Embedding], context: dict, env: dict) -> torch.Tensor:
-        """从历史+上下文+环境编码需求"""
-        h_repr = self.history_encoder(history)
-        c_repr = self.context_encoder(context)
-        e_repr = self.env_encoder(env)
-        return self.fusion(h_repr, c_repr, e_repr)  # ρ_demand
+### IP-U7 接口与部署工程（DEP, DEPloyment engineering）
+- **动机**：官方可信度条款（延迟稳定性、动作统计规律）是「零算法收益但零风险」的得分保障；N 端口并发与状态隔离是硬性工程门槛，做错直接 0 分。此外接口自由度（obs 选择、image_resize、chunk_size、重规划节奏）本身是未被充分利用的优化面。
+- **与现有方案差异**：多数队伍把工程当杂务；本清单把它当一等公民：轻量化观测（image_resize 到 240×320、仅订阅必要键）直接降低网络与预处理延迟；chunk_size 与内部重规划节奏解耦（返回 8-16 步块，但内部每 2-4 步重估一次并在不安全时截断）兼顾吞吐与反应性。
+- **技术可行性**：极高，纯工程。
+- **所需资源**：推理主机 1-2 台（N=3 端口共享 1 个模型后端 + 3 个轻端点，注意并发与 reset/历史状态按端口隔离）；基础监控（逐步延迟直方图）。
+- **落地步骤**：① 按 README 双端联调跑通 token 校验；② 共享后端 + 异步队列；③ 观测瘦身与分辨率实验（240×320 vs 480×640 对探针成功率影响）；④ 延迟 P99 看板与告警。
+- **风险**：共享后端状态串扰（A 机器人的观测历史污染 B）。缓解：端口→会话强隔离、reset 清理、回归测试。
 
-    def demand_score(self, L: str) -> tuple[torch.Tensor, float]:
-        """计算需求一致性 η_demand = 1 - H(ρ_pred || ρ_demand)"""
-        rho_demand = self.encode(...)
-        rho_pred = self.predictor(L)  # STM 的输出
-        # 假设高斯分布，使用 KL 散度近似
-        kl = self.kl_divergence(rho_pred, rho_demand)
-        eta = 1.0 - torch.tanh(kl).item()
-        return rho_demand, eta
+## 3. 优先级矩阵与依赖
 
-    def forward(self, history: list[Embedding], context: dict, env: dict, L: str | None = None):
-        """端到端前向：若 L 为 None，返回需求导向行为；否则返回一致性检查"""
-        rho_demand, eta_demand = self.demand_score(L) if L else (None, 0.0)
-        return rho_demand, eta_demand
-```
+| 编号 | 预期涨幅 | 实施成本 | 风险 | 依赖 | 建议轮次 |
+|---|---|---|---|---|---|
+| IP-U7 | 低（保底） | 低 | 极低 | 无 | 第 1 周内 |
+| IP-U1 | 高 | 中 | 低 | 基线复现 | 主线 A |
+| IP-U5 | 高 | 中 | 中 | U7 | 主线 A |
+| IP-U3 | 中高 | 低-中 | 中 | U7 | 主线 B（可并行） |
+| IP-U2 | 中 | 中 | 中 | U1（配比通道） | 第 2-3 轮 |
+| IP-U6 | 中 | 高 | 高 | U5 分类器、U7 后端 | 第 3+ 轮 |
+| IP-U4 | 中（特定场景） | 低 | 低 | U3 感知 | 第 2 轮 |
 
-### IP-502 DRC：需求推理链
+## 4. 修剪与继承记录
+- 第 1 轮：新建 IP-U1~U7；旧循环 IP-501~504（CADVS-v7 需求意图体系）与本赛事无继承价值，全部退役，不再占用编号空间。
+- 待下轮核查：榜单公开后验证 B1-B4 推断；若头部方案已含安全层/配比调优，U1/U3 降级为「工程优化」并合并。
 
-```python
-@dataclass
-class DemandReasoningChain:
-    """DRC：基于 LLM 的需求推理链。
-    输入：指令 L, 需求 ρ_demand
-    输出：推理链 R, 软因子 η_demand"""
-    llm: LLM
-    alpha: float = 0.1  # 链长度惩罚
-
-    def infer(self, L: str, context: dict) -> tuple[list[str], float]:
-        """生成推理链并计算 η_demand"""
-        prompt = self.build_prompt(L, context)
-        chain, steps = self.llm.generate_with_chain_of_thought(prompt)
-        # H(r_i) 近似为信息熵：每一步的确定性
-        entropies = [self.step_entropy(r) for r in steps]
-        avg_entropy = sum(entropies) / len(steps)
-        eta = 1.0 - avg_entropy
-        # 链长度惩罚
-        eta = eta - self.alpha * (len(steps) / 10.0)
-        return chain, max(0.0, eta)
-
-    def step_entropy(self, r: str) -> float:
-        """粗略估计推理步骤的熵"""
-        # 基于概率词分布熵
-        probs = self.llm.get_token_probs(r)
-        return -(probs * torch.log(probs + 1e-8)).sum().item()
-```
-
-### IP-503 DAC：需求态度捕获
-
-```python
-@dataclass
-class DemandAffectCapture:
-    """DAC：从面部表情捕获用户需求态度 desire_affect。
-    影响：调节检索的探索度，软因子 η_affect ∈ [2/3, 4/3]"""
-    face_encoder: nn.Module
-    affect_threshold: float = 0.5
-
-    def observe(self, face: np.ndarray) -> float:
-        """捕获 desire_affect ∈ {-1, 0, +1}"""
-        z = self.face_encoder(face)
-        prob = torch.softmax(z, dim=-1)
-        # 假设输出 [负面, 中性, 正面]
-        affect = prob[2].item() - prob[0].item()  # [-1, 1]
-        return max(-1.0, min(1.0, affect))
-
-    def get_affect_factor(self, affect: float) -> float:
-        """η_affect = 1 + affect/3 ∈ [2/3, 4/3]"""
-        return 1.0 + affect / 3.0
-
-    def exploration_scale(self, affect: float, kappa: float = 0.5) -> float:
-        """调节检索的广度：探索度 = 1 + κ·affect"""
-        return 1.0 + kappa * affect
-```
-
-### IP-504 EFA-v7：七硬门 + 四软因子链
-
-```python
-@dataclass
-class EvidenceForgingAssemblerV7:
-    """EFA-v7：七硬门不变 + 四软因子链 η_g·η_topo·η_interp·η_cmd·η_demand·η_affect"""
-    fmpp: FlowMatchingProposalPolicyKernel
-    lmem: LongTermMemoryEmbeddingConsolidation
-    famk: FacialAffectModulationKernel
-    ggc: GraspGeometryCutter
-    mctm: MobileChassisTopologyMap
-    stm: SemanticTrajectoryMapper
-    dim: DemandIntentModel
-    drc: DemandReasoningChain
-    dac: DemandAffectCapture
-    v6: EvidenceForgingAssemblerV6  # 复用七硬门
-    tau_demand: float = 0.7
-
-    def select(self, L: str | None, t_now, context) -> tuple[bool, Trajectory | None, str]:
-        """从指令 L 开始 → 最优合规轨迹（v7 需求导向）"""
-        # 0. 捕获需求态度
-        affect = self.dac.observe(context.face) if hasattr(context, 'face') else 0.0
-        eta_affect = self.dac.get_affect_factor(affect)
-
-        # 1. 需求意图推断
-        rho_demand, eta_demand = self.dim.forward(
-            history=self.lmem.get_history(),
-            context=context.__dict__,
-            env=context.env if hasattr(context, 'env') else {},
-            L=L
-        )
-
-        # 2. 若 L 为 None 或 η_demand 低于阈值，触发需求导向回退
-        if L is None or eta_demand < self.tau_demand:
-            return self._demand_guided_fallback(rho_demand, t_now, context, affect, eta_affect)
-
-        # 3. LLM 推理链检查
-        chain, eta_demand_from_chain = self.drc.infer(L, context.__dict__)
-        eta_demand_total = max(eta_demand, eta_demand_from_chain)
-
-        if eta_demand_total < self.tau_demand:
-            return self._demand_guided_fallback(rho_demand, t_now, context, affect, eta_affect)
-
-        # 4. 软因子计算
-        q_L = self.stm.forward(L)
-        eta_cmd = 1.0 - 0.1 * self.stm.information_entropy(q_L, self.lmem.all_embeddings())
-        eta_interp = sigmoid(-self._semantic_traj_distance(q_L) / self.stm.temp)
-        eta_topo = self.mctm.query(context.pose)
-
-        # 5. 构建 v6 风格上下文 + 软因子
-        s_emo = self.famk.observe(context.face, t_now)
-        gamma = self.famk.gamma(s_emo)
-        m_topk = self.lmem.retrieve_by_semantic(q_L, k=4)
-        t_topo = self.mctm.token(context.pose)
-        c = build_ctx(context, s_emo, m_topk, t_topo, q_L)
-        cands = self.fmpp.propose(c, K=self.fmpp.K)
-
-        # 6. 软因子滤波（6 项链）
-        surv = []
-        for x in cands:
-            if not self.ggc.filter(x):
-                continue
-            eta_g = self.ggc.quality_factor(x)
-            eta_total = eta_g * eta_topo * eta_interp * eta_cmd * eta_demand_total * eta_affect
-            if self._cheap_gates(x, gamma, eta_total):
-                surv.append((x, eta_total))
-
-        if not surv:
-            return self._demand_guided_fallback(rho_demand, t_now, context, affect, eta_affect)
-
-        # 7. 级联筛选（VACK → BCK）
-        surv.sort(key=lambda x_e: x_e[1], reverse=True)
-        finals = []
-        for x, _ in surv[:3]:
-            vac = self.v6.vack.evaluate(x, context_with(s_emo), t_now)
-            if self.v6.vack.kc_val(vac, tau=gamma['val'] * TAU_VAL5):
-                if self.v6._bck_preview(x, gamma):
-                    finals.append(x)
-
-        if not finals:
-            return self._demand_guided_fallback(rho_demand, t_now, context, affect, eta_affect)
-
-        best = max(finals, key=lambda x: self._margin(x))
-        return True, best, 'FORGED_CGE_V7'
-
-    def _demand_guided_fallback(self, rho_demand, t_now, context, affect, eta_affect):
-        """需求导向回退：从需求检索生成行为"""
-        if rho_demand is None:
-            return self.v6.select(None, t_now, context)
-
-        q_demand = self.dim.encoder(rho_demand)
-        m_demand = self.lmem.retrieve_by_semantic(q_demand, k=4)
-        t_topo = self.mctm.token(context.pose)
-        c_demand = (context.obj, context.geo, context.theta_fp, context.task,
-                    self.famk.observe(context.face, t_now), m_demand, context.rho_target, t_topo, q_demand)
-        cands = self.fmpp.propose(c_demand, K=self.fmpp.K)
-        # 同样软因子滤波，但 η_demand = 1.0（需求驱动默认通过）
-        surviving = [x for x in cands if self.ggc.filter(x) and eta_affect > 0.5][:3]
-        if not surviving:
-            return False, None, 'DEMAND_FALLBACK_FAILED'
-        return True, surviving[0], 'DEMAND_GUIDED_FALLBACK'
-
-    def ecs_v7(self, x: Trajectory, n_flow: float, s_emo: SHomo | None, eta_factors: dict) -> float:
-        """软评分 ECS_v7 = ECS_v6 · η_g · η_topo · η_interp · η_cmd · η_demand · η_affect"""
-        return self.v6.ecs_v6(x, n_flow, s_emo, eta_factors) * eta_factors['demand'] * eta_factors['affect']
-```
-
-### 集成流水线（v6 → v7）
-
-```
-离线/慢时域：
-  DIM 训练（小时级）：收集用户任务历史 → 监督学习 ρ_demand
-  DRC 推理链采样（分钟级）：从 LLM 采样高-quality 推理链 → 构建 η_demand 分布
-  DAC 表情收集（分钟级）：收集用户表情-需求关联 → 微调 face_encoder
-  联邦下发：DIM 权重、DRC 配置、DAC 权重、τ_demand 阈值 → 站内签名分发
-
-在线准入（亚秒级）：
-  DAC.observe(face) ──▶ affect → η_affect
-  DIM.encode(history, context, env) ──▶ ρ_demand → η_demand (LLM 检查)
-  若 η_demand < τ_demand：<br>
-    DIM.encode() ──▶ q_demand ──▶ 需求导向记忆检索<br>
-    FMPP.propose(c_demand) ──▶ x_demand<br>
-  若 η_demand ≥ τ_demand：<br>
-    EFA-v6 在线流程 + 软因子链 × η_demand × η_affect
-
-在线控制环（目标 < 0.8 ms）：
-  EFA-v7 只消费软因子预计算值；七硬门调用链路不变（v6 缓存复用）
-  η_demand 计算额外 0.1~0.2 ms（LLM 推理链可缓存）
-```
-
-## 3. 复杂度分析（增量更新）
-
-| 模块 | 时间复杂度 | 空间复杂度 | 关键参数 | 实时性指标 |
-|---|---|---|---|---|
-| DIM.encode | O(H·d) | O(H·d_demand) | H=历史长度, d_demand=128 | 0.3 ms |
-| DIM.demand_score | O(d_query·d_demand) | O(1) | d_query=256 | 0.1 ms |
-| DRC.infer | O(T·L) | O(L) | T=LLM tokens, L=链长 | 5~50 ms（可缓存） |
-| DAC.observe | O(1) | O(d_affect) | d_affect=64 | < 0.01 ms |
-| DAC.get_affect_factor | O(1) | O(1) | — | < 0.01 ms |
-| η_demand 软因子计算 | O(1) | O(1) | — | < 0.05 ms |
-
-**端到端在线增量**：软因子链 O(1)，DIM+DAC < 0.5 ms，DRC 可异步缓存，总 P99 ≈ 0.8 ms（维持 v6 目标），软因子不影响硬时序。
-
-## 4. 正确性论证（增量更新）
-
-### 定理 11（需求一致性单调性）
-
-**陈述**：EFA-v7 软因子链 η_j ∈ [1, 1+ε]，其中 ε=0.3 设计上限。设七硬门阈值 τ_i^v7 = γ_i·τ_i^v6·Π_factor_i，其中 Π_factor_i = ∏_{j=1}^6 η_j ∈ [1, 1.3]。则：
-- Exec_CADVS-v7 ⊆ Exec_CADVS-v6（软因子只收紧）
-- 若 η_demand < τ_demand，系统必走需求导向回退路径，形成「需求-行为」的可解释闭环
-
-**证明**：η_j ≥ 1 ⇒ Π_factor_i ≥ 1 ⇒ τ_i^v7 ≥ τ_i^v6；软阈值单调升；七硬门判定 1[s_i ≥ τ] = 1[s_i ≥ τ'] 当 τ' ≥ τ 时结果不变或更严格。若 η_demand < τ_demand，需求导向回退保证执行 x_demand，该路径的硬门判定独立于 STM。
-
-### 定理 12（需求导向回退正确性）
-
-**陈述**：设需求意图 ρ_demand 为用户真实需求的投影，则需求导向回退路径的提议 x_demand 满足：
-- GGC(x_demand) ∧ MCTM(x_demand) ∧ ¬Ψ_novel(x_demand)
-- 且 x_demand 与历史记忆中的「典型成功行为」在指令-轨迹空间中相似度 ≥ cos_θ
-
-**证明**：ρ_demand 从用户历史交互和环境约束稳定推断；E_demand 将 ρ_demand 投影到记忆查询空间 q_demand；Top-k 检索确保相似性阈值；FMPP.propose(c_demand) 继承 v6 的七硬门约束。
-
-### 诚实声明
-
-- DIM 的「需求意图」是高度抽象的，存在「稀释」风险：过多历史会模糊当下需求；
-- DRC 的 LLM 推理链可能产生「幻觉」，η_demand 低于阈值时才触发回退，但误判成本仍存在；
-- DAC 的面部表情捕获受光照、相机分辨率影响，desire_affect 的离散化 {-1,0,+1} 可能过粗；
-- 软因子链的乘积放大误差：若所有 η_j = 0.9（误判），Π_factor_i ≈ 0.54，导致阈值下降、执行集扩张，破坏 fail-closed 假设。**缓解**：所有 η_j ≥ 1 设计，Π_factor_i ≤ 1.3 设计上限；若检测到 η_j < 1，则立即切换至 v6 规则提议（回退策略）。
-
-## 5. 实验设计与验证计划（仿真 → 实机）
-
-### 5.1 实验设计（MuJoCo 3.x + MJX）
-
-- **平台**：机械臂 UR10e（6DOF）+移动底盘（2DOF）+语音指令合成器+摄像头
-- **数据集**：
-  - DIM：从 10k 条用户交互日志中抽取 1k 条「需求-行为」配对作为监督信号
-  - DRC：从 5k 条自然语言指令中采集 500 条高-quality 推理链作为训练数据
-  - DAC：收集 500 位用户在 10 种情绪情境下的面部表情 + 需求偏好标签
-- **对照**：v6-full、v7-full、消融 A16（无 DIM）、A17（无 DRC）、A18（无 DAC）、A19（η_demand 永远 = 1）、A20（需求导向回退关闭）
-- **场景**：
-  - (a) 需求模糊：指令「把东西放到合适的地方」→ DIM 推断「在桌子上」→ 执行放置
-  - (b) 需求冲突：用户面部表情焦虑 + 指令「快把东西拿走」→ DAC 提升探索度，检索「快速撤回」轨迹
-  - (c) 需求演化：用户连续 3 次指令「不对」→ DIM 检测到 ρ_demand 偏离，触发回退到「典型任务」记忆
-  - (d) 隐私审计：LLM 推理链存储于本地，无文本上传；η_demand 计算结果经 DP 随机化后方可进入记忆检索
-- **指标**：
-  - DIM：需求预测准确率、η_demand 分布、回退触发率
-  - DRC：推理链一致性、η_demand 可靠性
-  - DAC：情感-行为匹配度、探索度调节效果
-  - 整体：需求导向回退成功率、七硬门通过率、控制环 P99、跨模态指令误判率
-
-### 5.2 初步预测
-
-| 指标 | v6 | v7（仿真） | 说明 |
-|---|---|---|---|
-| 需求模糊指令成功率 | 55% | **78%** | DIM 推断 ρ_demand，需求导向回退 |
-| 需求演化检测率 | 15% | **65%** | DIM 检测 ρ_demand 偏离，触发回退 |
-| 面部情感响应适时性 | - | **72%** | DAC 捕获 desire_affect，调节探索度 |
-| 软因子链 P99 | 0.6 ms | **0.8 ms** | DIM+DAC < 0.5 ms，DRC 可缓存 |
-| 七硬门回退率 | 5% | **3%** | η_demand 门限过滤，回退更少 |
-| 隐私审计违规 | 0 | **0** | 本地推理链+DP 随机化 |
-
-## 6. 风险表（增量更新）
-
-| 风险编号 | 描述 | 严重度 | 缓解措施 | 剩余风险 |
-|---|---|---|---|---|
-| R53 | 流策略分布外幻觉 | 极高 | n_flow fail-closed 回退 + Ψ_novel OR 计数统计 | 密度模型盲区 |
-| R54 | ODE 采样延迟 | 中 | 蒸馏 S=10、K=8、异步准入 | GPU 抖动 |
-| R55 | FER 个体/文化差异 | 高 | 温度校准、σ_max 门控、误收紧有界 | 漏检无结构兜底 |
-| R56 | 人脸隐私 | 极高 | 端侧即用即弃、DP 统计、显式同意 | 合规变化 |
-| R57 | 固化自指博弈回路 | 极高 | 冻结门、KL 正则、人工抽检、红队 | 只能缓解 |
-| R58 | 调制导致执行集塌缩 | 中 | κ_max 界、Δτ ≤ 0.1、时间衰减 | 长期场景需调参 |
-| R59 | 条件接口漂移 | 中 | Schema 版本化、回归测试 | 负债累积 |
-| R60 | GGC 离线原型不足 | 高 | 采样充分性检验、动态补测 | 工作空间变化 |
-| R61 | MCTM 空间逼真性 | 中 | 动态障碍实时更新、拓扑图增量重构 | 突发障碍 |
-| R62 | 跨模态指令-轨迹映射的归因不确定性 | 极高 | 软因子 η_interp·η_cmd 量化不确定性、模糊指令阈值 θ_guided 强制回退、v5 规则提议 3 级兜底、红队持续评估 | 指令模糊带来的「正确但不该做」风险在结构上难以根除 |
-| R63 | DIM 需求稀释 | 高 | 动态历史窗口、注意力机制、逆向一致性检查 | 长期交互积累效应 |
-| R64 | DRC LLM 幻觉 | 中 | 链一致性校验、置信度阈值、回退 v6 规则 | 推理链误导风险 |
-| R65 | DAC 表情误差 | 中 | 多视角融合、置信度加权、情感回退 | 环境光照影响 |
-| R66 | **需求意图的可解释性假设** | **极高** | **η_demand 量化、LLM 推理链可解释、需求导向回退兜底** | **用户意图的「非线性、突变、自我否定」特性在结构上难以捕获，维持七硬门 fail-closed 边界期间，可能产生「正确但不该做」的行动** |
-
-## 7. 本轮最大风险（最终确认）
-
-**一句话**：**需求意图的可解释性假设**：第 7 轮假设「用户需求可以从历史交互中抽象出」，但现实中用户意图常常是「非线性、突变、甚至自我否定」的——系统推断的 ρ_demand 可能与用户的「当下真实需求」迥然不同，这种误推导在结构上难以捕获，更何况维持七硬门的 fail-closed 边界。
+## 5. 一句话押注
+**当前最值得押注：IP-U5（步骤分对齐）——它是唯一把「官方公开的得分点结构」变成免费监督信号的创新点，在成功率 <30% 的早期格局下，部分分优化的期望收益最高、且与 U1/U3/U6 全部正交可叠加。**
 <!-- ARTIFACT:END -->
