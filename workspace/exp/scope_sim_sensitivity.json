@@ -1,0 +1,79 @@
+{
+ "meta": {
+  "date": "2026-11-28",
+  "seed": 20261128,
+  "n_ep": 2000,
+  "note": "declared generative toy; not a benchmark result",
+  "q_if_solvable": 0.8,
+  "cost": 20.0,
+  "cost_div": 30.0,
+  "budgets": [
+   100,
+   200
+  ]
+ },
+ "100": [
+  {
+   "success": 0.25375,
+   "score": 41.09515625,
+   "steps": 39.956875,
+   "policy": "no_retry"
+  },
+  {
+   "success": 0.39865625,
+   "score": 55.925546875,
+   "steps": 62.379375,
+   "policy": "cap2"
+  },
+  {
+   "success": 0.421203125,
+   "score": 59.00703125,
+   "steps": 86.6315625,
+   "policy": "greedy"
+  },
+  {
+   "success": 0.421203125,
+   "score": 59.00703125,
+   "steps": 86.6315625,
+   "policy": "dp"
+  },
+  {
+   "success": 0.467921875,
+   "score": 70.269609375,
+   "steps": 86.5609375,
+   "policy": "dp_div"
+  }
+ ],
+ "200": [
+  {
+   "success": 0.247296875,
+   "score": 40.706640625,
+   "steps": 39.894375,
+   "policy": "no_retry"
+  },
+  {
+   "success": 0.433109375,
+   "score": 56.744296875,
+   "steps": 63.5640625,
+   "policy": "cap2"
+  },
+  {
+   "success": 0.4901875,
+   "score": 61.3653125,
+   "steps": 139.8590625,
+   "policy": "greedy"
+  },
+  {
+   "success": 0.4901875,
+   "score": 61.3653125,
+   "steps": 139.8590625,
+   "policy": "dp"
+  },
+  {
+   "success": 0.859796875,
+   "score": 92.706171875,
+   "steps": 120.04578125,
+   "policy": "dp_div"
+  }
+ ]
+}
