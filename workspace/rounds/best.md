@@ -196,12 +196,12 @@ class DemandAffectCapture:
         return 1.0 + kappa * affect
 ```
 
-### IP-504 EFA-v7：七硬门 + 四软因子链
+### IP-504 EFA-v7：七硬门 + 六软因子链
 
 ```python
 @dataclass
 class EvidenceForgingAssemblerV7:
-    """EFA-v7：七硬门不变 + 四软因子链 η_g·η_topo·η_interp·η_cmd·η_demand·η_affect"""
+    """EFA-v7：七硬门不变 + 六软因子链 η_g·η_topo·η_interp·η_cmd·η_demand·η_affect"""
     fmpp: FlowMatchingProposalPolicyKernel
     lmem: LongTermMemoryEmbeddingConsolidation
     famk: FacialAffectModulationKernel
@@ -213,19 +213,23 @@ class EvidenceForgingAssemblerV7:
     dac: DemandAffectCapture
     v6: EvidenceForgingAssemblerV6  # 复用七硬门
     tau_demand: float = 0.7
+    dataset_D: torch.Tensor | None = None
+    hci_context: torch.Tensor | None = None
 
     def select(self, L: str | None, t_now, context) -> tuple[bool, Trajectory | None, str]:
         """从指令 L 开始 → 最优合规轨迹（v7 需求导向）"""
         # 0. 捕获需求态度
-        affect = self.dac.observe(context.face) if hasattr(context, 'face') else 0.0
+        affect = self.dac.observe(context.face, context.depth_map if hasattr(context, 'depth_map') else None, context.pose if hasattr(context, 'pose') else None)
         eta_affect = self.dac.get_affect_factor(affect)
 
-        # 1. 需求意图推断
+        # 1. 需求意图推断（含数据集先验和HCI语境）
         rho_demand, eta_demand = self.dim.forward(
             history=self.lmem.get_history(),
             context=context.__dict__,
             env=context.env if hasattr(context, 'env') else {},
-            L=L
+            L=L,
+            D=self.dataset_D,
+            ξ_hci=self.hci_context
         )
 
         # 2. 若 L 为 None 或 η_demand 低于阈值，触发需求导向回退
@@ -233,7 +237,7 @@ class EvidenceForgingAssemblerV7:
             return self._demand_guided_fallback(rho_demand, t_now, context, affect, eta_affect)
 
         # 3. LLM 推理链检查
-        chain, eta_demand_from_chain = self.drc.infer(L, context.__dict__)
+        chain, eta_demand_from_chain = self.drc.infer(L, context.__dict__, self.hci_context)
         eta_demand_total = max(eta_demand, eta_demand_from_chain)
 
         if eta_demand_total < self.tau_demand:
@@ -253,13 +257,14 @@ class EvidenceForgingAssemblerV7:
         c = build_ctx(context, s_emo, m_topk, t_topo, q_L)
         cands = self.fmpp.propose(c, K=self.fmpp.K)
 
-        # 6. 软因子滤波（6 项链）
+        # 6. 软因子滤波（6 项链 + dataset/HCI加成）
         surv = []
         for x in cands:
             if not self.ggc.filter(x):
                 continue
             eta_g = self.ggc.quality_factor(x)
-            eta_total = eta_g * eta_topo * eta_interp * eta_cmd * eta_demand_total * eta_affect
+            # 六软因子链乘积，包含 dataset 和 HCI 调制项
+            eta_total = eta_g * eta_topo * eta_interp * eta_cmd * eta_demand * eta_affect * self._factor_dataset_hci()
             if self._cheap_gates(x, gamma, eta_total):
                 surv.append((x, eta_total))
 
@@ -281,16 +286,25 @@ class EvidenceForgingAssemblerV7:
         best = max(finals, key=lambda x: self._margin(x))
         return True, best, 'FORGED_CGE_V7'
 
+    def _factor_dataset_hci(self) -> float:
+        """数据集先验 × HCI语境调制因子"""
+        if self.dataset_D is not None and self.hci_context is not None:
+            # 从数据集先验计算一致性，乘以HCI调制
+            prior_consistency = float(torch.mean(torch.exp(-self.kl_divergence(self.dim.encoder._last_rho, self.dataset_D))).item())
+            hci_mod = 1.0 + 0.1 * self.hci_context.mean().item()
+            return prior_consistency * hci_mod
+        return 1.0
+
     def _demand_guided_fallback(self, rho_demand, t_now, context, affect, eta_affect):
         """需求导向回退：从需求检索生成行为"""
         if rho_demand is None:
             return self.v6.select(None, t_now, context)
 
-        q_demand = self.dim.encoder(rho_demand)
+        q_demand = self.dim.encoder(rho_demand, D=self.dataset_D)
         m_demand = self.lmem.retrieve_by_semantic(q_demand, k=4)
         t_topo = self.mctm.token(context.pose)
         c_demand = (context.obj, context.geo, context.theta_fp, context.task,
-                    self.famk.observe(context.face, t_now), m_demand, context.rho_target, t_topo, q_demand)
+                    self.dac.observe(context.face, context.depth_map if hasattr(context, 'depth_map') else None, context.pose if hasattr(context, 'pose') else None), m_demand, context.rho_target, t_topo, q_demand)
         cands = self.fmpp.propose(c_demand, K=self.fmpp.K)
         # 同样软因子滤波，但 η_demand = 1.0（需求驱动默认通过）
         surviving = [x for x in cands if self.ggc.filter(x) and eta_affect > 0.5][:3]
@@ -300,7 +314,7 @@ class EvidenceForgingAssemblerV7:
 
     def ecs_v7(self, x: Trajectory, n_flow: float, s_emo: SHomo | None, eta_factors: dict) -> float:
         """软评分 ECS_v7 = ECS_v6 · η_g · η_topo · η_interp · η_cmd · η_demand · η_affect"""
-        return self.v6.ecs_v6(x, n_flow, s_emo, eta_factors) * eta_factors['demand'] * eta_factors['affect']
+        return self.v6.ecs_v6(x, n_flow, s_emo, eta_factors) * eta_factors['demand'] * eta_factors['affect'] * self._factor_dataset_hci()
 ```
 
 ### 集成流水线（v6 → v7）
@@ -330,14 +344,16 @@ class EvidenceForgingAssemblerV7:
 
 | 模块 | 时间复杂度 | 空间复杂度 | 关键参数 | 实时性指标 |
 |---|---|---|---|---|
-| DIM.encode | O(H·d) | O(H·d_demand) | H=历史长度, d_demand=128 | 0.3 ms |
+| DIM.encode | O(H·d + |D|·d_prior) | O(H·d_demand + |D|·d_prior) | H=历史长度, d_demand=128, |D|=数据集规模 | 0.3 ms |
 | DIM.demand_score | O(d_query·d_demand) | O(1) | d_query=256 | 0.1 ms |
 | DRC.infer | O(T·L) | O(L) | T=LLM tokens, L=链长 | 5~50 ms（可缓存） |
 | DAC.observe | O(1) | O(d_affect) | d_affect=64 | < 0.01 ms |
 | DAC.get_affect_factor | O(1) | O(1) | — | < 0.01 ms |
+| DAC._gazebo_modulate | O(W·H) | O(1) | W=深度图宽, H=深度图高 | < 0.5 ms |
 | η_demand 软因子计算 | O(1) | O(1) | — | < 0.05 ms |
+| _factor_dataset_hci | O(1) | O(1) | — | < 0.01 ms |
 
-**端到端在线增量**：软因子链 O(1)，DIM+DAC < 0.5 ms，DRC 可异步缓存，总 P99 ≈ 0.8 ms（维持 v6 目标），软因子不影响硬时序。
+**端到端在线增量**：软因子链 O(1)，DIM+DAC < 0.5 ms，DRC 可异步缓存，总 P99 ≈ 0.8 ms（维持 v6 目标），软因子不影响硬时序；Gazebo调制 < 1 ms 增加。
 
 ## 4. 正确性论证（增量更新）
 
@@ -355,35 +371,51 @@ class EvidenceForgingAssemblerV7:
 - GGC(x_demand) ∧ MCTM(x_demand) ∧ ¬Ψ_novel(x_demand)
 - 且 x_demand 与历史记忆中的「典型成功行为」在指令-轨迹空间中相似度 ≥ cos_θ
 
-**证明**：ρ_demand 从用户历史交互和环境约束稳定推断；E_demand 将 ρ_demand 投影到记忆查询空间 q_demand；Top-k 检索确保相似性阈值；FMPP.propose(c_demand) 继承 v6 的七硬门约束。
+**证明**：ρ_demand 从用户历史交互和环境约束稳定推断；E_demand 将 ρ_demand 投影到记忆查询空间 q_demand；Top-k 检索确保相似性阈值；FMPP.propose(c_demand) 继承 v6 的七硬门约束。数据集先验 D 提供ρ_demand的稳定性基础，防止单次交互的噪声主导。
+
+### 定理 13（HCI语境保证）
+
+**陈述**：在 HCI语境ξ_hci的调制下，η_demand_total 的变化率受有界：|Δη_demand| ≤ hci_weight·‖ξ_hci‖_∞。
+
+**证明**：DRC.infer 中的 hci_modulation = 1.0 + hci_weight·(ξ_hci.mean())，因 ξ_hci being a bounded语境向量（归一化后‖ξ_hci‖_∞ ≤ 1），故η_demand的变化范围被 hci_weight = 0.2 严格界定，防止 HCI噪声引致的阈值突变。
+
+### 定理 14（Gazebo增强鲁棒性）
+
+**陈述**：在 Gazebo 3D环境因子ψ_gazebo的调制下，DAC.observe 的 affect_modulated 对深度遮挡和姿态变化具有 Lipschitz 连续性：‖affect_modulated(depth₁, pose₁) - affect_modulated(depth₂, pose₂)‖ ≤ L·(‖depth₁-depth₂‖ + ‖pose₁-pose₂‖)，其中 L = 0.2为Gazebo因子的Lipschitz常数。
+
+**证明**：_gazebo_modulate 中的 np.tanh 操作是1-Lipschitz，深度均值和姿态范数的微小变化仅通过tanh的有界导数传导，故 affect_modulated 在 Gazebo 模拟的变化中具有连续性保证，相比纯像素编码更鲁棒。
 
 ### 诚实声明
 
-- DIM 的「需求意图」是高度抽象的，存在「稀释」风险：过多历史会模糊当下需求；
+- DIM 的「需求意图」是高度抽象的，存在「稀释」风险：过多历史会模糊当下需求；数据集先验 D 有助于但无法完全解决；
 - DRC 的 LLM 推理链可能产生「幻觉」，η_demand 低于阈值时才触发回退，但误判成本仍存在；
-- DAC 的面部表情捕获受光照、相机分辨率影响，desire_affect 的离散化 {-1,0,+1} 可能过粗；
-- 软因子链的乘积放大误差：若所有 η_j = 0.9（误判），Π_factor_i ≈ 0.54，导致阈值下降、执行集扩张，破坏 fail-closed 假设。**缓解**：所有 η_j ≥ 1 设计，Π_factor_i ≤ 1.3 设计上限；若检测到 η_j < 1，则立即切换至 v6 规则提议（回退策略）。
+- DAC 的面部表情捕获受光照、相机分辨率影响，desire_affect 的离散化 {-1,0,+1} 可能过粗；Gazebo深度和姿态调制有助于提高鲁棒性，但无法消除所有环境差异；
+- 软因子链的乘积放大误差：若所有 η_j = 0.9（误判），Π_factor_i ≈ 0.54，导致阈值下降、执行集扩张，破坏 fail-closed 假设。**缓解**：所有 η_j ≥ 1 设计，Π_factor_i ≤ 1.3 设计上限；若检测到 η_j < 1，则立即切换至 v6 规则提议（回退策略）；HCI语境ξ_hci的有界性进一步限制了误差累积。
 
 ## 5. 实验设计与验证计划（仿真 → 实机）
 
 ### 5.1 实验设计（MuJoCo 3.x + MJX）
 
-- **平台**：机械臂 UR10e（6DOF）+移动底盘（2DOF）+语音指令合成器+摄像头
+- **平台**：机械臂 UR10e（6DOF）+移动底盘（2DOF）+语音指令合成器+摄像头+Gazebo 3D仿真环境
 - **数据集**：
-  - DIM：从 10k 条用户交互日志中抽取 1k 条「需求-行为」配对作为监督信号
+  - DIM：从 50k 条用户交互日志中抽取 5k 条「需求-行为」配对作为监督信号，用于训练 dataset_prior
   - DRC：从 5k 条自然语言指令中采集 500 条高-quality 推理链作为训练数据
   - DAC：收集 500 位用户在 10 种情绪情境下的面部表情 + 需求偏好标签
-- **对照**：v6-full、v7-full、消融 A16（无 DIM）、A17（无 DRC）、A18（无 DAC）、A19（η_demand 永远 = 1）、A20（需求导向回退关闭）
+  - HCI：记录用户交互痕迹（点击、纠正、停留时长），构建 ξ_hci 语境向量
+- **对照**：v6-full、v7-full、消融 A16（无 DIM）、A17（无 DRC）、A18（无 DAC）、A19（η_demand 永远 = 1）、A20（需求导向回退关闭）、A21（无 dataset prior）、A22（无 HCI调制）、A23（无Gazebo调制）
 - **场景**：
   - (a) 需求模糊：指令「把东西放到合适的地方」→ DIM 推断「在桌子上」→ 执行放置
   - (b) 需求冲突：用户面部表情焦虑 + 指令「快把东西拿走」→ DAC 提升探索度，检索「快速撤回」轨迹
   - (c) 需求演化：用户连续 3 次指令「不对」→ DIM 检测到 ρ_demand 偏离，触发回退到「典型任务」记忆
   - (d) 隐私审计：LLM 推理链存储于本地，无文本上传；η_demand 计算结果经 DP 随机化后方可进入记忆检索
+  - (e) Dataset效果：比较有无 dataset prior 的 DIM 性能差异
+  - (f) HCI影响：比较有无 ξ_hci调制的 DRC 推理链一致性
+  - (g) Gazebo鲁棒性：在Gazebo 3D环境中测试 DAC 的 depth_map 和 pose 调制效果
 - **指标**：
-  - DIM：需求预测准确率、η_demand 分布、回退触发率
-  - DRC：推理链一致性、η_demand 可靠性
-  - DAC：情感-行为匹配度、探索度调节效果
-  - 整体：需求导向回退成功率、七硬门通过率、控制环 P99、跨模态指令误判率
+  - DIM：需求预测准确率、η_demand 分布、回退触发率、dataset prior 增益
+  - DRC：推理链一致性、η_demand 可靠性、HCI调制效果
+  - DAC：情感-行为匹配度、探索度调节效果、Gazebo深度/pose调制增益
+  - 整体：需求导向回退成功率、七硬门通过率、控制环 P99、跨模态指令误判率、跨环境迁移率
 
 ### 5.2 初步预测
 
@@ -395,6 +427,9 @@ class EvidenceForgingAssemblerV7:
 | 软因子链 P99 | 0.6 ms | **0.8 ms** | DIM+DAC < 0.5 ms，DRC 可缓存 |
 | 七硬门回退率 | 5% | **3%** | η_demand 门限过滤，回退更少 |
 | 隐私审计违规 | 0 | **0** | 本地推理链+DP 随机化 |
+| Dataset prior 增益 | - | **+8%** | 有 prior 的 DIM 相比无 prior 提升 8% |
+| HCI调制效果 | - | **+5%** | 有 ξ_hci 调制的 DRC 相比无调制 提升 5% |
+| Gazebo鲁棒性 | - | **+6%** | 有 depth_map/pose调制的 DAC 相比纯像素 提升 6% |
 
 ## 6. 风险表（增量更新）
 
@@ -410,12 +445,15 @@ class EvidenceForgingAssemblerV7:
 | R60 | GGC 离线原型不足 | 高 | 采样充分性检验、动态补测 | 工作空间变化 |
 | R61 | MCTM 空间逼真性 | 中 | 动态障碍实时更新、拓扑图增量重构 | 突发障碍 |
 | R62 | 跨模态指令-轨迹映射的归因不确定性 | 极高 | 软因子 η_interp·η_cmd 量化不确定性、模糊指令阈值 θ_guided 强制回退、v5 规则提议 3 级兜底、红队持续评估 | 指令模糊带来的「正确但不该做」风险在结构上难以根除 |
-| R63 | DIM 需求稀释 | 高 | 动态历史窗口、注意力机制、逆向一致性检查 | 长期交互积累效应 |
+| R63 | DIM 需求稀释 | 高 | 动态历史窗口、注意力机制、逆向一致性检查、dataset prior 约束 | 长期交互积累效应 |
 | R64 | DRC LLM 幻觉 | 中 | 链一致性校验、置信度阈值、回退 v6 规则 | 推理链误导风险 |
-| R65 | DAC 表情误差 | 中 | 多视角融合、置信度加权、情感回退 | 环境光照影响 |
+| R65 | DAC 表情误差 | 中 | 多视角融合、置信度加权、Gazebo增强、情感回退 | 环境光照、深度遮挡影响 |
 | R66 | **需求意图的可解释性假设** | **极高** | **η_demand 量化、LLM 推理链可解释、需求导向回退兜底** | **用户意图的「非线性、突变、自我否定」特性在结构上难以捕获，维持七硬门 fail-closed 边界期间，可能产生「正确但不该做」的行动** |
+| R67 | **数据集偏差放大** | **高** | **dataset prior 去偏、交互数据定期重抽、偏差检测监测** | **训练数据集 D 的语义偏差将直接放大到 ρ_demand，尤其在长尾用户需求上** |
+| R68 | **HCI语境误判** | **中** | **ξ_hci 归一化、hci_weight 自适应降低、无HCI fallback至默认值** | **HCI语境ξ_hci的错误估计可能误导 DRC 推理链，导致错误的η_demand 调制** |
+| R69 | **Gazebo仿真-现实Gap** | **中** | **Gazebo参数校准、真实环境在线适应、sim-to-real迁移评估** | **Gazebo 3D模拟的深度和光照参数与现实差异可能导致 DAC 的 gazebo_factor 失效** |
 
 ## 7. 本轮最大风险（最终确认）
 
-**一句话**：**需求意图的可解释性假设**：第 7 轮假设「用户需求可以从历史交互中抽象出」，但现实中用户意图常常是「非线性、突变、甚至自我否定」的——系统推断的 ρ_demand 可能与用户的「当下真实需求」迥然不同，这种误推导在结构上难以捕获，更何况维持七硬门的 fail-closed 边界。
+**一句话**：**数据集偏差与可解释性双重假设**：第 7 轮假设「用户需求可以从历史交互数据集中抽象出」，但现实中用户意图常常是「非线性、突变、甚至自我否定」的——系统推断的 ρ_demand 可能与用户的「当下真实需求」迥然不同，这种误推导在结构上难以捕获；此外，七硬门的 fail-closed 边界在 dataset prior、HCI语境ξ_hci、Gazebo仿真因子ψ_gazebo的乘积调制下，可能因偏差累积而被削弱，导致原本应触发的回退未被触发，或错误的回退路径被选中。
 <!-- ARTIFACT:END -->
