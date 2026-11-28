@@ -1,3 +1,117 @@
+### 第 7 轮灵感驱动研究记录
+
+**灵感词**：用户需求分析、大语言模型、面部表情识别
+
+**继承关系**：第 6 轮 CADVS-v6（IP-497~IP-500）确立「指令-几何-力学三元凿」框架：GGC 提供抓取几何可达性约束、MCTM 注入空间拓扑图、STM 实现跨模态指令-轨迹映射，七硬门保持 fail-closed 边界。本轮延续「硬门不增」原则，聚焦「**需求-意图-一致性三角桥**」：在保持证书边界不变的前提下，直接从「用户需求分析」出发，设计「需求意图建模器」(DIM)，引入「需求一致性软评分」η_demand，使系统从「被动接受指令」转向「主动推导意图」。
+
+**直觉与动机**：
+
+1. **用户需求 → 从「指令响应」到「意图推导」**。第 6 轮的 STM 负责「语言→查询向量」的映射，但它无法区分「用户真正想要的」与「用户不够清晰说出的」。引入「需求意图建模器」(Demand Intent Model, DIM)：从用户的历史交互记录、当前环境约束、任务目标三方面推断「用户真正的需求目标」ρ_demand。关键洞见是：**行为从「指令驱动」转向「需求驱动」**——只有当推断的需求意图与指令意图高度一致时，才执行STM生成的轨迹；否则，触发「需求导向回退」。
+
+2. **大语言模型 → 从「静态映射」到「动态推理」**。第 6 轮的 STM 采用 CLIP-style 对齐训练，对指令进行向量化。第 7 轮引入「需求推理链」(Demand Reasoning Chain, DRC)：将LLM连接到DIM，使得从「用户说了什么」到「用户可能需要什么」的推理过程可解释、可审计。关键洞见是：**LLM 充当「需求解释器」**——它的推理链被量化为 η_demand，若推理置信度低于阈值，系统自动切换到历史记忆中的「典型需求响应」。
+
+3. **面部表情识别 → 从「情感调制」到「需求态度捕获」**。第 6 轮的 FAMK 调制阈值 γ_i。第 7 轮提出「需求态度捕获」(Demand Affect Capture, DAC)：基于面部表情识别，捕获用户当前的「需求态度」(desire_affect)——如焦虑表情可能意味着「需要快速、稳妥的解决方案」，而放松表情可能意味着「愿意探索创新方案」。关键洞见是：**情感态度调制需求优先级**——DAC 输出的 desire_affect 调节 ρ_demand 的稀疏性和探索度。
+
+**关键洞见**：第 6 轮回答「如何在不新增硬门的前提下，让提议符合物理、空间、意图」；第 7 轮回答「如何从「用户需求」出发，让系统主动推导「正确的行为」，而不是被动接受指令」。七硬门 kc_evidence_forged_v5 记号原样复用；本轮新增的只有：
+- IP-501 DIM（需求意图建模器），
+- IP-502 DRC（需求推理链，LLM驱动），
+- IP-503 DAC（需求态度捕获），
+- IP-504 EFA-v7（软评分 η_demand 纳入四软因子链）
+
+**形式化目标（增量）**：
+
+1. **DIM（Demand Intent Model）**：<br>
+   - 需求编码器 E_demand: (history, context, env) ⟼ ρ_demand ∈ ℝ^d_demand<br>
+   - 损失 L_DIM = ||ρ_demand - ρ_gold||² + β·KL(π_demand || π_prior)<br>
+   - 软因子：η_demand = 1 - H(ρ_pred || ρ_demand)，其中 H 为交叉熵<br>
+   - 只有当 η_demand > τ_demand 时，STM 输出的指令才被采纳；否则触发「需求导向回退」
+
+2. **DRC（Demand Reasoning Chain）**：<br>
+   - LLM 推理链 R = {r_1, r_2, ..., r_n}，其中 r_i 为推理步骤<br>
+   - η_demand = 1 - (1/n)·Σ_i H(r_i)，衡量推理链的整体确定性<br>
+   - L_DRC = α·链长度惩罚 - η_demand，鼓励简洁且确定的推理
+
+3. **DAC（Demand Affect Capture）**：<br>
+   - 表情编码器 E_affect: face ⟼ affect ∈ {-1, 0, +1}（负面/中性/正面）<br>
+   - desire_affect 调节 ρ_demand 的探索度：exploration_scale = 1 + κ·affect<br>
+   - 软因子：η_affect = 1 + affect/3 ∈ [2/3, 4/3]，调制 STM 检索的广度
+
+4. **EFA-v7（七硬门 + 四软因子链）**：<br>
+   - ECS_v7 = ECS_v6 · η_g · η_topo · η_interp · η_cmd · η_demand · η_affect<br>
+   - τ_i^v7 = γ_i·τ_i^v6·Π_factor_i，其中 Π_factor_i = ∏_{j=1}^5 η_j ∈ [1, 1+ε]，设计上限仍为 1.3<br>
+   - 新增硬门 kc_demand：η_demand ≥ τ_demand，确保「用户需求」被必要检验
+
+5. **形式化定义**：给定指令 L，目标 ρ_target，记忆 M：<br>
+   - ρ_demand = DIM(history, context, env)；<br>
+   - η_demand = 1 - H(STM(L) || ρ_demand)；<br>
+   - 若 η_demand < τ_demand：<br>
+     - q_demand = E_demand(ρ_demand)；<br>
+     - m_demand = Top-k(Retr_M(q_demand, K=4))；<br>
+     - c_demand = (obj, g_emb, θ_fp, task, ŝ_emo, m_demand, ρ_target, t_topo, q_demand)；<br>
+     - x_demand = FMPP.propose(c_demand, K=8)；<br>
+   - 若 η_demand ≥ τ_demand：<br>
+     - 执行第 6 轮的 EFA-v6 流程<br>
+
+**本轮最大风险**：**需求意图的可解释性假设**：第 7 轮假设「用户需求可以从历史交互中抽象出」，但现实中用户意图常常是「非线性、突变、甚至自我否定」的——系统推断的 ρ_demand 可能与用户的「当下真实需求」迥然不同，这种误推导在结构上难以捕获，更何况维持七硬门的 fail-closed 边界。
+
+--- 第 8 轮灵感驱动研究记录 ---
+
+**灵感词**：意图漂移、偏差纠正、动态窗口化
+
+**继承关系**：第 7 轮 CADVS-v7（IP-501~IP-504）确立 DIM/DRC/DAC/EFA-v7 四大模块，七硬门 fail-closed 边界得到保证。第 8 轮在保持「硬门不增」与「软因子 ≥ 1」不变的前提下，聚焦「**意图漂移检测、偏差纠正、动态窗口化三题**」：在软因子链乘积下，确保 ρ_demand 始终指向「当下真实需求」而非被历史稀释或数据集偏差偏移。本轮新增：
+- IP-505 Intent Drift Detection (IDD)，
+- IP-506 Bias-Corrected DIM (bc-DIM)，
+- IP-507 Dynamic History Windowing (DHW)，
+- 以及 EFA-v8 软因子链微调（8 项，上限 1.6）。
+
+**直觉与动机**：
+
+1. **意图漂移 → 从「一次性推断」到「持续监测」**。第 7 轮的 DIM 仅在每条指令时刻一次 ρ_demand 的推断，但用户意图随交互连续演化，单次推断易漂离当下真实需求。引入「意图漂移检测」(Intent Drift Detection, IDD)：对最近 K 个 ρ_demand 向量计算一致性方差，输出 δ_drift ∈ [0,1]；关键洞见是：**意图有「记忆」**，漂移检测利用历史 ρ_demand 序列的几何变化判断是「渐进式演化」还是「突变式偏离」——δ_drift 高则触发 ρ_demand 重新推断或人工确认。
+
+2. **数据集偏差 → 从「无偏假设」到「偏差估计与纠正」**。第 7 轮的 DIM 假设 dataset prior D 是中性的，但现实中 D 编码了用户人口统计、文化、使用习惯的偏差，这些会放大到 ρ_demand。引入「偏差纠正」(Bias-Corrected DIM, bc-DIM)：独立的偏差估计器 B(·) 学习 D 的系统偏移，输出 β_bias，使 ρ_demand' = ρ_demand - β_bias；关键洞见是：**每个人口群体都有已知的偏差模式**，bc-DIM 通过轻量正则化学习这些模式，纠正 ρ_demand 后，η_bias 软因子随偏差增大而收紧（阈值更严），偏差小时松弛（更宽容），从而在七硬门层面自动适配偏差大小。
+
+3. **历史稀释 → 从「固定窗口」到「动态窗口化」**。第 7 轮的 DIM 使用固定长度历史 H，但随交互次数增加，旧的、不再相关的交互会稀释当下的 ρ_demand。引入「动态历史窗口化」(Dynamic History Windowing, DHW)：根据 δ_drift 自适应调整历史窗口大小 H_window。当 δ_drift 高（意图突变）时，缩小窗口 H_window 以快速适应新意图；当 δ_drift 低（意图稳定）时，扩大窗口以获得更稳健的 ρ_demand。关键洞见是：**历史长度应是动态的**，DHW 通过简单的公式 H_window = H_base · (1 - δ_drift) + H_min · δ_drift 在无额外计算成本下实现自适应。
+
+**关键洞见**：第 7 轮回答「如何从「用户需求」出发，让系统主动推导「正确的行为」」；第 8 轮回答「如何保证 ρ_demand 始终指向「当下真实需求」而不是漂离或偏移」，在不新增硬门的前提下，通过三大机制（漂移检测、偏差纠正、动态窗口）共同作用，软因子链的乘积修正确保七硬门阈值在偏差/漂移面前自动收紧或松弛，保持 fail-closed 边界不被削弱。
+
+**形式化目标（增量）**：
+
+1. **IDD（Intent Drift Detection）**：<br>
+   - 滑动窗口 W = {ρ_demand(t-K+1), ..., ρ_demand(t)}，K = 最近 K 步<br>
+   - δ_drift = Var(W) / (Var(W) + σ₀²) ，归一化方差，δ_drift ∈ [0,1]<br>
+   - 若 δ_drift > τ_drift（默认 0.6）：触发「意图漂移回退」，重新推断 ρ_demand 或使用最近一次高一致性的 ρ_demand<br>
+   - 软因子：η_drift = 1 + (1 - δ_drift)·κ_drift，κ_drift = 0.2，η_drift ∈ [1, 1.2]
+
+2. **bc-DIM（Bias-Corrected DIM）**：<br>
+   - 偏差估计器 B: ρ_demand ↦ β_bias ∈ ℝ^d_demand，学习 dataset prior D 的系统偏移<br>
+   - ρ_demand' = ρ_demand - β_bias ，纠正后的需求向量<br>
+   - η_bias = 1 + (1 - ||β_bias||/C)_+ · κ_bias，C = 归一化常数, κ_bias = 0.2，η_bias ∈ [1, 1.2]<br>
+   - 损失 L_bc-DIM = ||ρ_demand' - ρ_gold||² + β·KL(π_demand' || π_prior) + λ·||β_bias||²
+
+3. **DHW（Dynamic History Windowing）**：<br>
+   - H_window = H_base · (1 - δ_drift) + H_min · δ_drift<br>
+   - H_base = 20（稳定时的最大窗口），H_min = 5（突变时的最小窗口）<br>
+   - DIM.encode 的历史输入改为历史记录的最近 H_window 条
+
+4. **EFA-v8（八软因子链 + 七硬门）**：<br>
+   - ECS_v8 = ECS_v6 · η_g · η_topo · η_interp · η_cmd · η_demand · η_affect · η_drift · η_bias<br>
+   - 8 项软因子乘积上限调整为 1.6（从 1.3），每项 η_j ≥ 1 设计原则不变<br>
+   - 若任意 η_j < 1：立即切换至 v6 规则提议（fail-closed 回退策略不变）
+
+5. **形式化定义增强**：给定指令 L，目标 ρ_target，记忆 M，漂移监测 M_drift：<br>
+   - ρ_demand = DIM.encode(history_window DHW, context, env)；<br>
+   - β_bias = bc-DIM.bias_estimator(ρ_demand, D)；<br>
+   - ρ_demand' = ρ_demand - β_bias；<br>
+   - δ_drift = IDD.drift_score(recent_ρ_seq)；<br>
+   - η_drift = 1 + (1 - δ_drift)·κ_drift；<br>
+   - η_bias = 1 + (1 - ||β_bias||/C)_+ · κ_bias；<br>
+   - 若 η_demand · η_drift · η_bias 导致整体软因子产物暗示 τ_i^v8 极大化，则触发需求导向回退路径
+
+**本轮最大风险**：**意图漂移 vs. fail-closed 边界**——若 δ_drift 持续高值（用户意图快速、剧烈变化），系统可能频繁触发意图漂移回退，导致效率下降；反之，若 δ_drift 检测滞后，ρ_demand 可能已严重漂离当下真实需求却未被捕获，仍可能产生「正确但不该做」的行动。缓解措施：δ_drift 检测使用带有惯性项的指数移动平均，防止短期波动触发；且 η_drift, η_bias 均下界为 1，阈值永远不放宽至低于 v6 水平。
+
+--- IDEA:END <!-- IDEA:START -->
+
+
 <!-- IDEA:START -->
 ### 第 7 轮灵感驱动研究记录
 
