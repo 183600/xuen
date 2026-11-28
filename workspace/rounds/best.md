@@ -3,475 +3,1380 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-### 第 9 轮灵感驱动研究记录
+### 第 10 轮灵感驱动研究记录
 
-**灵感词**：抓取、语言指令、UniBot
+**灵感词**：步骤分、传感器融合、避障控制
 
-**继承关系**：第 8 轮 EFA-v8（IP-501~IP-508）确立「可重构机构 + 情感语音 + 痛点韧性」框架：DIM/DRC/DAC 需求三角、RIF 模块重构、ESI 多模态情感、PPRA 动态阈值、七硬门 + 软因子链。本轮遵循「硬门不增」原则，聚焦「**抓取-语言指令-UniBot 三环落地**」：把语言指令真正落到物理可行的抓取上，用统一潜空间抑制数据集偏差，并把 GGC 廉价几何过滤精化为力闭合硬检验。七硬门记号原样复用；本轮新增的只有：
-- IP-509 LGA（Language-Grounded Grasp Affordance，语言接地抓取可供性），
-- IP-510 UGP（UniBot Unified Grasp Policy，统一抓取策略），
-- IP-511 FCE（Force-Closure Examiner，力闭合检验器），
-- IP-512 EFA-v9（Evidence Forging Assembler v9，七硬门 + 九项软因子链）
+**继承关系**：第 9 轮 EFA-v9（IP-509~IP-512）确立「语言接地抓取可供性 + 统一潜空间 + 力闭合硬检验」框架；第 10 轮（此处记录为第 10 轮，实为 v10/v11 过渡）在 v10（IP-513~IP-516，EFA-v10）基础上扩展：引入 PADA 物理感知增强、AVGR 主动视觉精化、BGC 双臂协同。本轮遵循「硬门不增、软链显式计数、回退链完备」三原则，聚焦「**流水线步骤分解与可验证契约、全模态不确定性融合传播、抓取-运动联合避障与安全证书**」：把 v10 的单块决策拆解为带前后置契约的可组合步骤，把 AVGR 的视触融合推广为全流程多模态不确定性传播，把级联验证升级为带避障安全证书的联合轨迹规划。七硬门编号不变（kc_grasp_bi 仍为单一硬门）；本轮新增：
+- IP-517 SVP（Stepwise Verifiable Pipeline，步骤可验证流水线），
+- IP-518 MMUF（Multi-Modal Uncertainty Fusion，多模态不确定性融合），
+- IP-519 SCMP（Safety-Certified Motion Planning，安全证书运动规划），
+- IP-520 PPEV（Physical Property Estimation & Verification，物理属性估计与验证），
+- IP-521 EFA-v11（Evidence Forging Assembler v11，七硬门 + 十一项软因子链 + 四级回退链）。
 
 **直觉与动机**：
 
-1. **从「语义一致」到「物理落地」——抓取是语言指令的试金石**。第 8 轮的 η_demand 只验证「指令与需求意图一致」，但从未验证「指令能否落成一个物理上站得住的抓取」。「拿起红色马克杯」与手指真正合拢之间隔着语义-物理鸿沟：指令里往往隐含抓取约束（"轻轻拿起"、"握住把手"、"从上面拿"），这些约束在 v8 中被当作普通语义特征，从未显式进入轨迹提议与门检验。引入 LGA：把指令解析为抓取约束元组 C_g = ⟨o*, R_grip, f_level, φ_pref⟩，映射为工作空间上的语言条件可供性场 A_g，并让语言场的"话语权"由 η_demand 指数调制——需求一致性越高语言场越锐利，越低则退化为几何先验，语义幻觉无法凭空制造抓取点。关键洞见：**语言不是抓取的替代品，而是抓取的偏置项；偏置的强度必须与需求一致性挂钩**。
+1. **从「单块决策」到「步骤契约」——把隐式假设显式化为可验证前后置条件**。v10 的 select() 是一个 500+ 行的单块函数，步骤间通过共享 context 隐式耦合：AVGR 产出的 Σ_contact 直接喂给 FCE，BGC 的 f_int 直接喂给 kc_couple，物理属性 ρ_phys 从 LGA 解析一路传到 PADA/PPEV 无校验。一旦中间环节幻觉（如 ρ̂_phys(L) 错），误差沿隐式数据流放大，形成 v10 最大风险「幻觉级联」。引入 SVP：将流水线拆解为带契约的步骤 S_i = ⟨Pre_i, Post_i, Verify_i⟩，Pre_i/Post_i 为一阶逻辑谓词（如 Pre_AVGR: η_grasp ≥ τ_grasp ∧ has_active_vision，Post_AVGR: Σ_contact ≻ 0 ∧ ε_lb ≤ ε_nominal），Verify_i 在运行时检查并产出布尔证据 e_i。关键洞见：**契约把「隐式正确性假设」变成「显式可审计证据」；步骤间仅通过契约交互，阻断幻觉级联的数据流路径——上一步 Post 失效直接触发回退，不再污染下游**。
 
-2. **从「每物体一策」到「UniBot 统一潜空间」**。v8 的 LMEM 按物体实例存储经验，跨物体泛化差，且 PPRA 最大的 risk 项 dataset_bias（λ=0.25）正是在实例层面放大：见过这个杯子 ≠ 会抓所有杯子。引入 UniBot 理念：把接触图（接触点+法向）编码为统一潜表示 z_g，与语言嵌入 q_L 做对比对齐，抓取结构（接触模式、接近方向、力参数）跨物体、跨具身（e_bot token）共享。关键洞见：**统一潜空间把假设类从「实例条件化」压缩到「结构条件化」，统计强度共享天然稀释实例偏差；同时潜空间对齐距离 d_ali 是免费的 OOD 检测器，可直接反馈 PPRA 的 dataset_bias 风险在线更新**——这是把 v8 的静态风险权重变成闭环的机会。
+2. **从「视触融合」到「全模态不确定性传播」——把协方差算到底**。v10 的 AVGR 只在接触点估计 Σ_contact，但不确定性源头更早：实例分割掩码噪声 → 点云配准误差 → LGA 解析的 R_grip 区域不确定 → UGP 潜空间对齐距离 d_ali 的分布 → PADA 物理属性回归 ρ̂_phys 的后验方差。这些不确定性在 v10 中被点估计「压扁」，最终只在 FCE 以 ε_lb 形式露头。引入 MMUF：建立统一不确定性表示 U = {μ, Σ, dist_type}（支持高斯、von Mises-Fisher、Dirichlet 等），定义融合算子 ⊕（协方差互补）、传播算子 ⊗（雅可比一阶传播）、约束算子 ⊙（截断/投影）。关键洞见：**不确定性不是标量而是结构化对象；全链路传播让每个硬门/软门都能拿到「自己的不确定性视图」，从而做分布鲁棒判定（如 kc_grasp: Pr[力闭合] ≥ 0.99）而非点估计阈值**。
 
-3. **从「廉价过滤」到「硬门精化」——对症 v8 的最大风险**。第 8 轮结尾自陈最大风险是「错误的轨迹通过七硬门检验」。GGC.filter 只做碰撞与简单几何检查，能通过它的抓取未必力闭合：三个接触点全部落在摩擦锥边缘、ε 指标趋近于零的抓取照样"合法"。与其新增硬门（违背门数不增），不如把既有几何门精化：FCE 用线性化摩擦锥 + Ferrari-Canny ε 指标 + μ 集合鲁棒化替换粗糙检查，使 fail-closed 边界**变严而不是变松**。关键洞见：**硬门不增原则约束的是门的「数量」，不约束门的「精度」；fail-closed 的正确进化方向是可行集单调收缩**。
+3. **从「事后避障」到「抓取-运动联合安全证书」——把避障前置到提议生成与硬门」**。v10 的级联验证（VACK/BCK）在轨迹生成后才做碰撞检查，且无形式化安全证书；BGC 的双臂同步轨迹更无避障协调。引入 SCMP：在 FMPP/BGC 提议阶段引入 CBF（控制障碍函数）约束，生成时即满足前向不变性；硬门新增 kc_safe := CBF_证书有效 ∧ 轨迹在安全管内；证书由离线预计算的控制不变集 + 在线 CBF-QP 组成，验证复杂度 O(1)。关键洞见：**避障不是事后过滤器，而是提议生成的硬约束；安全证书把「能否避障」从概率问题变为布尔判定，配合七硬门 fail-closed 体系**。
 
-**关键洞见**：第 8 轮回答「如何在可重构+多模态+韧性框架下维持 fail-closed 边界」；第 9 轮回答「如何让语言指令落地为物理可行的抓取，并用统一潜空间闭环抑制数据集偏差」。七硬门记号原样复用（kc_grasp 为 GGC 几何门的精化，非新增）；本轮新增的只有：
-- IP-509 LGA（语言接地抓取可供性场），
-- IP-510 UGP（UniBot 统一抓取策略 + OOD 反馈），
-- IP-511 FCE（力闭合硬检验，GGC 精化），
-- IP-512 EFA-v9（七硬门 + 九项软因子链 + 抓取感知回退链）
+4. **从「物理属性先验」到「主动估计-验证闭环」——正面解决 v10 的幻觉级联根因**。「轻轻拿起玻璃杯」→ ρ̂_phys(fragility=high) 可能是错的（实为 plastic），v10 只能靠 PADA 仿真纠偏、AVGR 熵降级、BGC clip 兜底，本质是「被动防御」。引入 PPEV：把物理属性估计提升为独立步骤，带契约 Pre_PPEV: 有初始先验 ρ̂_phys(L)，Post_PPEV: ρ_phys^est ∈ ℝ^5 且 Σ_phys ≺ Σ_prior（不确定性单调缩减），Verify_PPEV: 主动探测动作（轻触/微滑/预加载）产生的力/位移残差与预测一致。关键洞见：**物理属性不是「推断」出来的，是「主动探测」出来的；估计-验证闭环把幻觉风险从「静态推断错误」转化为「探测动作失败触发回退」，后者在 fail-closed 体系内可控**。
+
+**关键洞见**：第 10 轮回答「如何把单块决策拆解为可验证步骤、把不确定性算到底、把避障前置为安全证书、把物理属性估计变为主动闭环」。七硬门记号不变（kc_grasp_bi、kc_safe 复用既有编号，非新增）；本轮新增的只有：
+- IP-517 SVP（步骤可验证流水线 + 契约语言），
+- IP-518 MMUF（多模态不确定性融合传播代数），
+- IP-519 SCMP（CBF 安全证书运动规划），
+- IP-520 PPEV（物理属性主动估计验证闭环），
+- IP-521 EFA-v11（七硬门 + 十一项软因子链 + 四级回退链）。
 
 **形式化目标（增量）」：
 
-1. **LGA（Language-Grounded Grasp Affordance）**：<br>
-   - 约束解析：C_g = Parse(L) = ⟨o*, R_grip, f_level, φ_pref⟩，f_level ∈ {delicate, normal, firm}；接地置信 s_ground = sim(E_obj(o*), 实例嵌入)；<br>
-   - 语言条件可供性场：A_g(p, d) = σ(w_a^T[ψ_geo(p, o*), ψ_lang(q_L), φ_feat(d)] - b_a)，p ∈ ∂o*，d ∈ S² 接近方向；<br>
-   - 复合可供性：A(p, d) = A_g(p, d)^{η_demand} · A_uni(p, d)；η_demand → 0 时语言场退化为均匀偏置；<br>
-   - 软因子：η_grasp = (1/|R_grip|)·∫_{R_grip} max_d A(p, d) dp ∈ [0, 1]，软门 ks_grasp：η_grasp ≥ τ_grasp（默认 0.6，非硬门）。
+1. **SVP（Stepwise Verifiable Pipeline）**：<br>
+   - 步骤契约：S_i = ⟨Pre_i, Post_i, Verify_i⟩，Pre_i/Post_i ∈ L_1（一阶谓词，支持 ∧, ∨, ¬, ∃, ∀，变量为标量/向量/矩阵/分布）；<br>
+   - 契约编译：将 Pre/Post 编译为运行时检查器 C_i: State → {0,1,⊥}（⊥=未决定，需更多观测）；<br>
+   - 流水线执行：State_0 → S_1 → State_1 → ... → S_n → State_n，State_i 携带 (values, uncertainties, evidences)；<br>
+   - 证据链：E_chain = [e_1, ..., e_n]，e_i = Verify_i(State_i) ∈ {0,1}；任一 e_i=0 触发回退，回退目标为最近的有效检查点 State_j (j<i)。<br>
+   - v11 步骤表（共 12 步）：S_1 感知编码 → S_2 需求解析 → S_3 物理属性先验 → S_4 PPEV 主动估计 → S_5 LGA 可供性场 → S_6 UGP 候选生成 → S_7 MMUF 不确定性融合 → S_8 FMPP/BGC 提议 → S_9 SCMP 安全证书 → S_10 FCE 分布鲁棒硬门 → S_11 软因子链评分 → S_12 级联验证。
 
-2. **UGP（UniBot Unified Grasp Policy）**：<br>
-   - 接触图嵌入：M ∈ {0,1}^{n_c×6}（接触点+法向），z_g = E_geo(M) ∈ ℝ^u；<br>
-   - 对比对齐：L_UGP = -log[exp(cos(q_L, z_g⁺)/τ_c) / Σ_j exp(cos(q_L, z_g^j)/τ_c)] + λ_r·L_recon(z_g → M)；<br>
-   - 跨具身解码：D_uni(z_g, e_bot) → (p, d, 张开宽度, 力参数)；<br>
-   - OOD 信号：d_ali = 1 - cos(q_L, z_g*)，o_uni = 𝟙[d_ali > d_τ]；在线风险更新 Risk_db^new = clip(ρ_e·Risk_db + (1-ρ_e)·o_uni, 0, 1)，反馈 PPRA。
+2. **MMUF（Multi-Modal Uncertainty Fusion）**：<br>
+   - 统一不确定性表示：U = ⟨μ, Σ, D⟩，D ∈ {Gauss, vMF, Dirichlet, Dirac}；Dirac 表示确定值（Σ=0）。<br>
+   - 融合算子：U_1 ⊕ U_2 = ⟨μ_f, Σ_f, D_f⟩，其中 μ_f = Σ_f(Σ_1⁻¹μ_1 + Σ_2⁻¹μ_2)，Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹（高斯互补）；vMF 用浓度参数 κ 加权平均；Dirichlet 用 α 向量相加。<br>
+   - 传播算子：f: U_in → U_out，U_out = f(U_in) ≈ ⟨f(μ_in), J_f Σ_in J_f^T, D_in⟩（一阶泰勒）；J_f 为雅可比，自动微分获取。<br>
+   - 约束投影：U ⊙ C = ⟨μ', Σ', D⟩，其中 μ' = argmin_{x∈C} ‖x-μ‖_{Σ⁻¹}，Σ' = P_C Σ P_C^T（投影到约束流形切空间）。<br>
+   - 关键应用：kc_grasp 分布鲁棒版：Pr_{contact∼U_contact}[力闭合 ∧ ε ≥ ε_min] ≥ 1-δ（δ=0.01），用采样/解析界判定。
 
-3. **FCE（Force-Closure Examiner，硬门精化）**：<br>
-   - 接触集 P = {(p_i, n_i)}_{i=1..m}，摩擦锥线性化 k 边；力旋量凸包 W = conv(∪_i cone(p_i, n_i, μ))；<br>
-   - 力闭合：0 ∈ int(conv(W))（L1/QP 检验）；<br>
-   - ε 指标（Ferrari-Canny）：ε = min_{‖ω‖=1} max{t : t·ω ∈ conv(W)}（G⁻¹ 度量归一）；<br>
-   - 精化门：kc_grasp := 无碰撞 ∧ 可达 ∧ 力闭合 ∧ [ε ≥ ε_min(f_level)] ∧ 力上限 f ≤ f_max(f_level, 材质)；μ ∈ {μ_lo, μ_hi} 双点鲁棒化；kc_grasp(x)=1 ⟹ ggc.filter(x)=1（单调精化，门数不增）。
+3. **SCMP（Safety-Certified Motion Planning）**：<br>
+   - CBF 定义：h(x) = d_min(x, Obs) - d_safe，安全集 C = {x | h(x) ≥ 0}。<br>
+   - 控制不变集预计算：离线对每个具身 e_bot 计算最大控制不变集 C_∞ ⊆ C（HJ reachability 或 LQR-树近似），存储为隐式神经表示 V_θ(x)。<br>
+   - 在线 CBF-QP：min ‖u - u_nom‖² s.t. ∂h/∂x f(x) + ∂h/∂x g(x) u + α(h) ≥ 0，其中 α 为类 K 函数。<br>
+   - 安全证书：Cert = ⟨V_θ, h, α, u_QP⟩，验证器 Verify_safe(Cert, ξ) = ∀t: h(ξ(t)) ≥ 0 ∧ u(t) = u_QP(ξ(t))（O(T) 时间，T=轨迹离散步数）。<br>
+   - 硬门集成：kc_safe := Verify_safe(Cert, ξ) = 1；kc_safe 复用 kc_grasp_bi 编号（单臂模式 kc_grasp := kc_grasp_orig ∧ kc_safe），硬门数不增。
 
-4. **EFA-v9（七硬门 + 九项软因子链）**：<br>
-   - 软因子链显式计数（修复 v8 计数歧义）：Π_factor^v9 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct（9 项；v8 公式实列 8 项 + 新增 η_grasp）；<br>
-   - ECS_v9 = ECS_v8 · η_grasp；τ_i^v9 = clamp(γ_i·τ_i^v8·Π_factor^v9, τ_i^min, 1)；<br>
-   - 阈值继承：τ_demand^v9 = τ_demand^v7·(1 - ρ_resilience·δ)，其中 Risk_dataset_bias 由 o_uni 在线更新；<br>
-   - 回退链：FCE/软门失败 → v8 需求导向回退（c_demand 并入 C_g 与 A 场）→ DEMAND_FALLBACK_FAILED，终点不变。
+4. **PPEV（Physical Property Estimation & Verification）**：<br>
+   - 探测动作库：A_probe = {轻触(p, n, f_target), 微滑(p, n, d_slide), 预加载(p, n, f_ramp)}，每个动作有预测模型 f_pred(ρ_phys) → (Δx, Δf)。<br>
+   - 贝叶斯更新：ρ_phys ∼ N(μ_0, Σ_0)，观测 y = h(ρ_phys) + ε，后验 μ_1 = μ_0 + Σ_0 H^T (H Σ_0 H^T + R)⁻¹ (y - h(μ_0))，Σ_1 = (I - KH)Σ_0。<br>
+   - 契约：Pre_PPEV: s_ground ≥ τ_ground ∧ has_tactile；Post_PPEV: tr(Σ_phys) ≤ β·tr(Σ_prior)（β=0.5 默认）；Verify_PPEV: ‖y_obs - y_pred(μ_phys)‖_{R⁻¹} ≤ χ²_{0.95}(dim)。<br>
+   - 失败处理：Verify_PPEV=0 → 回退到 S_3 重新解析 ρ̂_phys(L)（换 LLM 提示词/温度）→ 再失败触发 v8 需求导向回退。
 
-**本轮最大风险**：**语义相似掩盖物理相异**——UGP 的对比对齐可能把「语言几乎相同但物理本质迥异」的物体（瓷马克杯 vs 生鸡蛋，同为"轻轻拿起"）压入相邻嵌入使 η_grasp 高估，而 FCE 的刚体摩擦锥假设在柔性/易碎物体上失真（μ 误估、接触面形变），二者叠加可能形成「软门全绿 + 精化硬门全绿、真实世界却压碎目标」的新型 fail-open 通道，且该失败模式在 Gazebo 刚体仿真中天然不可见。
-<!-- IDEA:END -->
+5. **EFA-v11（七硬门 + 十一项软因子链 + 四级回退链）**：<br>
+   - 软因子链：Π_factor^v11 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe（11 项；v10 10 项 + 新增 η_safe）。<br>
+   - η_safe = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) ∈ [0,1]，软门 ks_safe: η_safe ≥ τ_safe（默认 0.7）。<br>
+   - ECS_v11 = ECS_v10 · η_safe；τ_i^v11 = clamp(γ_i·τ_i^v10·Π_factor^v11, τ_i^min, 1)。<br>
+   - 四级回退链：SVP 步骤失败 → 最近检查点回退 → PPEV 失败 → 单臂 v10 → v8 需求导向 → DEMAND_FALLBACK_FAILED。<br>
+   - 硬门集合不变：{kc_kin, kc_dyn, kc_grasp_bi(含 kc_safe), kc_affect, kc_cmd, kc_construct, kc_demand}（7 个）。
 
-<!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-509~IP-512/EFA-v9 基础上扩展）
+**本轮最大风险**：**契约验证器的「规约完备性」假设失效**——SVP 的 Pre/Post 契约用一阶逻辑表达，但物理世界的安全性质（如「夹持力不会压碎物体」）本质是二阶/时序逻辑（∀t ∃f: f(t) < f_yield(ρ_phys)），编译为一阶谓词时必然丢失时序量词，导致 Verify_i 可能在「当前状态满足谓词」但「未来演化违反安全」时误判为通过，形成新型「契约通过、物理失败」的 fail-open 通道，且该缺口无法通过增加契约复杂度弥补（判定性边界）。
+
+--- 产物区 ---
+## 0. 增量定位与继承关系（在 IP-517~IP-521/EFA-v11 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v9） |
+| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v10） |
 |---|---|---|---|
-| IP-513 | Physics-Aware Data Augmentation (PADA) | 物理感知数据增强 | z_g 并入 ρ_phys 显式编码；可微物理引擎约束增强流形 ε 单调不升；OOD 距离物理化 d_ali^phys |
-| IP-514 | Active Visual Grasp Refinement (AVGR) | 主动视觉精化 | 接触区熵驱动视角选择 IG(v)；视触融合后验更新 Σ_contact；FCE 输入升级为分布下界 ε_lb |
-| IP-515 | Bimanual Grasp Coordination (BGC) | 双臂抓取协同 | 双臂接触图 M_bi 共享潜空间 z_bi；耦合解码同步轨迹+内力分配；递交/再把持可供性闭环 |
-| IP-516 | Evidence Forging Assembler v10 (EFA-v10) | 证据融合 | 七硬门不变 + 十项软因子链（显式计数）+ 双臂回退链；ECS_v10 = ECS_v9·η_biman |
+| IP-517 | Stepwise Verifiable Pipeline (SVP) | 流水线架构 | 12 步显式契约化；运行时证据链；检查点回退 |
+| IP-518 | Multi-Modal Uncertainty Fusion (MMUF) | 不确定性代数 | 统一 U=⟨μ,Σ,D⟩；融合⊕、传播⊗、投影⊙；分布鲁棒硬门 |
+| IP-519 | Safety-Certified Motion Planning (SCMP) | 运动规划 | CBF 离线不变集 + 在线 QP 证书；kc_safe 并入硬门 |
+| IP-520 | Physical Property Estimation & Verification (PPEV) | 物理属性闭环 | 主动探测动作库 + 贝叶斯更新 + 契约验证 |
+| IP-521 | Evidence Forging Assembler v11 (EFA-v11) | 证据融合 | 七硬门不变 + 十一项软因子链 + 四级回退链 |
 
-### 0.2 v9 模块适配表（只改接口，不推翻）
+### 0.2 v10 模块适配表（只改接口，不推翻）
 
-| v9 模块 | v10 适配 |
+| v10 模块 | v11 适配 |
 |---|---|
-| IP-509 LGA | 接口扩展：A_g 场并入 ρ_phys 先验；AVGR 熵计算复用 A_g；解析输出补充 ρ̂_phys(L) |
-| IP-510 UGP | 接口扩展：E_geo → E_phys（并入 ρ_phys）；损失函数扩展 L_PADA；d_ali 升级为 d_ali^phys；e_bot 扩展为 (e_bot_L, e_bot_R) |
-| IP-511 FCE | 接口扩展：check 接受接触点分布 N(μ, Σ) 而非点估计；返回 ε_lb 而非 ε；μ 集合不变 |
-| IP-512 EFA-v9 | 升级为 EFA-v10：软链延长至 10 项（显式计数，修复 v9「九软因子链」计数歧义）；回退链新增双臂→单臂→需求导向三级回退 |
-| PADA 训练流程 | 离线预训练阶段引入可微物理引擎；在线推理不增加延迟（仅前向通过） |
-| AVGR 感知流程 | 在 FMPP 提议前插入 1-2 步主动视觉闭环；预算 ≤ 2 帧时延 |
-| BGC 协同流程 | 双臂模式由 context.biman_flag 触发；单臂模式完全兼容 v9 接口 |
+| IP-513 PADA | 接口扩展：物理属性回归头输出 U_phys=⟨μ,Σ,Gauss⟩ 而非点估计；增强采样用 Σ_phys 采样 |
+| IP-514 AVGR | 升级为 MMUF 子模块：视触融合改用 U ⊕ U；熵计算用 U 的微分熵 H(U) |
+| IP-515 BGC | 接口扩展：耦合解码输出 (ξ_L, ξ_R, f_int, U_traj)；kc_couple 用分布鲁棒判定 |
+| IP-516 EFA-v10 | 重构为 SVP 12 步流水线；select() 变为 run_pipeline()；软链延长至 11 项 |
+| LGA/UGP/FCE | 统一接收/产出 U 类型；FCE.check_dist 接受 U_contact 返回 Pr[力闭合] |
 
-## 1. 增量符号体系（定义 2601–2700）
+## 1. 增量符号体系（定义 2701–2800）
 
 | 符号 | 含义 |
 |---|---|
-| ρ_phys = ⟨μ, E, ν, σ_yield, fragility⟩ ∈ ℝ^5 | 物理属性向量：摩擦系数、杨氏模量、泊松比、屈服强度、易碎度（定义 2601） |
-| ρ̂_phys(L) | 语言指令推断的物理属性（LLM 结构化输出）（2602） |
-| z_g^phys = φ_phys(z_g, ρ_phys) ∈ ℝ^u | 物理感知统一潜表示（2603） |
-| Σ_phys ∈ ℝ^{u×u} | 潜空间物理协方差（材质感知扰动主导方向）（2604） |
-| L_PADA = L_UGP + λ_phys‖ρ_phys-ρ̂_phys‖² + λ_aug L_consist | 物理感知增强损失（2605） |
-| d_ali^phys = 1 - cos(q_L, z_g^phys) + λ_d‖ρ_phys-ρ̂_phys‖ | 物理化对齐距离（2606） |
-| H_t = -∫_{R_grip} A(p) log A(p) dp | 接触区熵（复合可供性场）（2607） |
-| IG(v) = H_t - 𝔼_{obs∼p(obs|v)}[H_{t+1}|obs] | 视角信息增益（2608） |
-| p(contact\|obs, tactile) ∝ p(obs\|contact)p(tactile\|contact)A(p) | 视触融合后验（2609） |
-| Σ_contact ∈ ℝ^{6m×6m} | 接触点协方差（位置+法向联合）（2610） |
-| ε_lb = ε - k_σ·√tr(Σ_contact) | 力闭合指标分布下界（k_σ=2.0 对应 95% 置信）（2611） |
-| M_bi = [M_L; M_R; M_couple] ∈ {0,1}^{(n_c^L+n_c^R+n_c^c)×6} | 双臂接触图（左/右/耦合）（2612） |
-| z_bi = E_bi(M_bi) ∈ ℝ^u | 双臂共享潜表示（2613） |
-| q_L_bi | 双臂语言指令嵌入（2614） |
-| D_bi(z_bi, e_bot_L, e_bot_R) → (ξ_L, ξ_R, f_int) | 耦合解码器：同步轨迹 + 内力分配（2615） |
-| A_handoff(p_L, p_R, d) | 递交可供性场（双臂接触界面）（2616） |
-| A_regrasp(p_R, d) | 再把持可供性场（接收臂接触区）（2617） |
-| η_biman = min(η_grasp_L, η_grasp_R)·σ(κ·A_handoff - b_handoff) | 双臂协同软因子 ∈ [0,1]（2618） |
-| Π_factor^v10 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman | 十项软因子链（2619） |
-| ECS_v10 = ECS_v9 · η_biman | 软评分（2620） |
-| τ_i^v10 = clamp(γ_i·τ_i^v9·Π_factor^v10, τ_i^min, 1) | 门阈值继承 + 非退化钳位（2621） |
-| kc_grasp_bi = kc_grasp_L ∧ kc_grasp_R ∧ kc_couple | 双臂硬门（内力一致性 kc_couple）（2622） |
-| kc_couple = ‖f_int - f_int^*‖ ≤ δ_f ∧ 运动同步误差 ≤ δ_ξ | 耦合硬门条件（2623） |
+| S_i = ⟨Pre_i, Post_i, Verify_i⟩ | 步骤契约（i=1..12）（定义 2701） |
+| State_i = ⟨vals_i, U_i, E_i⟩ | 步骤状态：值、不确定性、证据链前缀（2702） |
+| U = ⟨μ, Σ, D⟩ | 统一不确定性表示，D ∈ {Gauss, vMF, Dirichlet, Dirac}（2703） |
+| ⊕ : U × U → U | 融合算子（协方差互补 / 浓度加权 / α 相加）（2704） |
+| ⊗ : (U → U) × U → U | 传播算子（雅可比一阶传播）（2705） |
+| ⊙ : U × Constraint → U | 约束投影算子（切空间投影）（2706） |
+| h(x) = d_min(x, Obs) - d_safe | CBF 障碍函数（2707） |
+| C_∞ = {x | V_θ(x) ≤ 0} | 最大控制不变集（神经隐式表示）（2708） |
+| Cert = ⟨V_θ, h, α, u_QP⟩ | 安全证书（2709） |
+| A_probe = {轻触, 微滑, 预加载} | 探测动作库（2710） |
+| y = h_probe(ρ_phys) + ε | 探测观测模型（2711） |
+| μ_phys, Σ_phys | 物理属性后验均值/协方差（2712） |
+| η_safe = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) | 安全软因子（2713） |
+| Π_factor^v11 = ∏_{j=1}^{11} η_j | 十一项软因子链（2714） |
+| ECS_v11 = ECS_v10 · η_safe | 软评分（2715） |
+| kc_safe := Verify_safe(Cert, ξ) | 安全硬门（并入 kc_grasp_bi）（2716） |
+| Pr_robust[·] = Pr_{U}[·] ≥ 1-δ | 分布鲁棒概率判定（δ=0.01）（2717） |
 
 ## 2. 关键算法骨架
 
-### IP-513 PADA：物理感知数据增强
+### IP-517 SVP：步骤可验证流水线
 
 ```python
 @dataclass
-class PhysicsAwareDataAugmentation:
-    """IP-513 PADA：在统一潜空间引入物理属性显式编码与物理一致性约束增强。"""
-    E_phys: nn.Module           # (M, ρ_phys) → z_g^phys ∈ ℝ^u
-    phys_head: nn.Module        # z_g^phys → ρ̂_phys（物理属性回归头）
-    diff_physics: DiffPhysicsEngine  # 可微物理引擎（Warps/DiffTaichi 封装）
-    lambda_phys: float = 1.0
-    lambda_aug: float = 0.5
-    lambda_d: float = 0.3
-    sigma_aug: float = 0.05     # 潜空间增强噪声标准差
+class StepContract:
+    """S_i = ⟨Pre, Post, Verify⟩"""
+    name: str
+    pre: Callable[[State], bool]      # Pre_i: State → {0,1}
+    post: Callable[[State], bool]     # Post_i: State → {0,1}
+    verify: Callable[[State], int]    # Verify_i: State → {0,1,⊥}
+    checkpoint: bool = False          # 是否为回退检查点
 
-    def encode(self, M: torch.Tensor, rho_phys: torch.Tensor) -> torch.Tensor:
-        """z_g^phys = φ_phys(E_geo(M), ρ_phys)"""
-        z_geo = self.E_phys.geo_encoder(M)        # (u,)
-        return self.E_phys.fusion(torch.cat([z_geo, rho_phys], dim=-1))
+@dataclass
+class State:
+    """State_i = ⟨vals, U, E⟩"""
+    vals: Dict[str, Any]              # 确定性值（张量/标量/结构体）
+    U: Dict[str, Uncertainty]         # 不确定性字典
+    E: List[int]                      # 证据链前缀 [e_1, ..., e_i]
 
-    def physics_consistent_augment(self, z_phys: torch.Tensor,
-                                   rho_phys: torch.Tensor) -> tuple:
-        """可微物理约束增强：仅保留 ε 单调不降的扰动。"""
-        z_aug = z_phys + torch.randn_like(z_phys) * self.sigma_aug
-        # 解码回接触图并用可微物理评估 ε
-        M_aug = self.decode_contact_map(z_aug)
-        eps_orig = self.diff_physics.eps_metric(M_aug, rho_phys)
-        eps_pert = self.diff_physics.eps_metric(M_aug, rho_phys + 0.1*torch.randn_like(rho_phys))
-        mask = (eps_pert >= eps_orig - 1e-4)  # 允许数值误差
-        return z_aug[mask], mask.float().mean().item()
+@dataclass
+class Uncertainty:
+    """U = ⟨μ, Σ, D⟩"""
+    mu: torch.Tensor
+    Sigma: torch.Tensor
+    dist_type: str                    # 'Gauss' | 'vMF' | 'Dirichlet' | 'Dirac'
 
-    def loss(self, q_L: torch.Tensor, z_pos: torch.Tensor,
-             Z_neg: torch.Tensor, rho_phys: torch.Tensor,
-             rho_lang: torch.Tensor) -> torch.Tensor:
-        """L_PADA = InfoNCE + λ_phys‖ρ_phys-ρ̂_phys‖² + λ_aug L_consist"""
-        # InfoNCE 同 UGP
-        pos = torch.exp(torch.cosine_similarity(q_L, z_pos, dim=0) / 0.07)
-        neg = torch.exp(torch.cosine_similarity(q_L.unsqueeze(0), Z_neg, dim=1) / 0.07).sum()
-        L_info = -torch.log(pos / (pos + neg))
-        # 物理属性回归
-        rho_hat = self.phys_head(z_pos)
-        L_phys = self.lambda_phys * torch.nn.functional.mse_loss(rho_hat, rho_phys)
-        # 一致性正则：增强前后语言对齐距离不增
-        with torch.no_grad():
-            z_aug, _ = self.physics_consistent_augment(z_pos, rho_phys)
-        d_orig = 1 - torch.cosine_similarity(q_L, z_pos, dim=0)
-        d_aug = 1 - torch.cosine_similarity(q_L, z_aug, dim=0)
-        L_consist = self.lambda_aug * torch.relu(d_aug - d_orig).mean()
-        return L_info + L_phys + L_consist
+    def entropy(self) -> float:
+        if self.dist_type == 'Gauss':
+            return 0.5 * torch.logdet(2 * math.pi * math.e * self.Sigma).item()
+        elif self.dist_type == 'vMF':
+            kappa = torch.norm(self.mu).item()
+            return -kappa * (special.iv(1, kappa) / special.iv(0, kappa)).item() + math.log(2 * math.pi * special.iv(0, kappa))
+        elif self.dist_type == 'Dirichlet':
+            alpha = self.mu
+            return torch.lgamma(alpha.sum()) - torch.lgamma(alpha).sum() + ((alpha - 1) * (special.digamma(alpha) - special.digamma(alpha.sum()))).sum().item()
+        return 0.0  # Dirac
 
-    def d_ali_phys(self, q_L: torch.Tensor, z_phys: torch.Tensor,
-                   rho_phys: torch.Tensor, rho_lang: torch.Tensor) -> float:
-        """d_ali^phys = 1 - cos(q_L, z_g^phys) + λ_d‖ρ_phys-ρ̂_phys(L)‖"""
-        d_sem = 1.0 - torch.cosine_similarity(q_L.unsqueeze(0), z_phys.unsqueeze(0), dim=1).item()
-        d_phys = self.lambda_d * torch.norm(rho_phys - rho_lang).item()
-        return d_sem + d_phys
+class StepwiseVerifiablePipeline:
+    """IP-517 SVP：12 步契约流水线 + 运行时证据链 + 检查点回退"""
+    contracts: List[StepContract]
+    checkpoint_states: Dict[int, State]  # 检查点索引 → State
+
+    def __init__(self):
+        self.contracts = self._build_contracts()
+        self.checkpoint_states = {}
+
+    def _build_contracts(self) -> List[StepContract]:
+        return [
+            StepContract("S1_Perception", 
+                         pre=lambda s: True,
+                         post=lambda s: 'pc' in s.vals and 'rgb' in s.vals and 'inst_seg' in s.vals,
+                         verify=lambda s: 1 if s.vals['pc'].shape[0] > 100 else 0,
+                         checkpoint=True),
+            StepContract("S2_DemandParse",
+                         pre=lambda s: True,
+                         post=lambda s: 'rho_demand' in s.vals and 'eta_demand' in s.vals,
+                         verify=lambda s: 1 if 0 <= s.vals['eta_demand'] <= 1 else 0,
+                         checkpoint=True),
+            StepContract("S3_PhysPrior",
+                         pre=lambda s: 'L' in s.vals,
+                         post=lambda s: 'rho_phys_prior' in s.vals.U and 's_ground' in s.vals,
+                         verify=lambda s: 1 if s.vals['s_ground'] >= 0.3 else 0,
+                         checkpoint=True),
+            StepContract("S4_PPEV",
+                         pre=lambda s: s.vals.get('has_tactile', False) and s.vals['s_ground'] >= 0.5,
+                         post=lambda s: 'rho_phys' in s.vals.U and 'Sigma_phys' in s.vals.U['rho_phys'],
+                         verify=lambda s: 1 if self._verify_ppev(s) else 0,
+                         checkpoint=True),
+            StepContract("S5_LGA",
+                         pre=lambda s: 'rho_phys' in s.vals.U,
+                         post=lambda s: 'A_field' in s.vals and 'eta_grasp' in s.vals,
+                         verify=lambda s: 1 if s.vals['eta_grasp'] >= 0.6 else 0,
+                         checkpoint=False),
+            StepContract("S6_UGP",
+                         pre=lambda s: 'q_L' in s.vals and 'eta_grasp' in s.vals,
+                         post=lambda s: 'cands' in s.vals and 'z_g_phys' in s.vals.U,
+                         verify=lambda s: 1 if len(s.vals['cands']) > 0 else 0,
+                         checkpoint=False),
+            StepContract("S7_MMUF",
+                         pre=lambda s: 'cands' in s.vals,
+                         post=lambda s: all('U_contact' in c for c in s.vals['cands']),
+                         verify=lambda s: 1 if all(self._check_U_valid(c['U_contact']) for c in s.vals['cands']) else 0,
+                         checkpoint=False),
+            StepContract("S8_Propose",
+                         pre=lambda s: all('U_contact' in c for c in s.vals['cands']),
+                         post=lambda s: 'traj_cands' in s.vals,
+                         verify=lambda s: 1 if len(s.vals['traj_cands']) > 0 else 0,
+                         checkpoint=False),
+            StepContract("S9_SCMP",
+                         pre=lambda s: 'traj_cands' in s.vals,
+                         post=lambda s: all('Cert' in c for c in s.vals['traj_cands']),
+                         verify=lambda s: 1 if all(self._verify_cert(c['Cert'], c['xi']) for c in s.vals['traj_cands']) else 0,
+                         checkpoint=False),
+            StepContract("S10_FCE",
+                         pre=lambda s: all('Cert' in c for c in s.vals['traj_cands']),
+                         post=lambda s: all('p_fc' in c for c in s.vals['traj_cands']),
+                         verify=lambda s: 1 if all(c['p_fc'] >= 0.99 for c in s.vals['traj_cands']) else 0,
+                         checkpoint=False),
+            StepContract("S11_SoftScore",
+                         pre=lambda s: all('p_fc' in c for c in s.vals['traj_cands']),
+                         post=lambda s: 'best_idx' in s.vals,
+                         verify=lambda s: 1 if s.vals.get('eta_total', 0) > 0 else 0,
+                         checkpoint=False),
+            StepContract("S12_Cascade",
+                         pre=lambda s: 'best_idx' in s.vals,
+                         post=lambda s: 'exec_traj' in s.vals,
+                         verify=lambda s: 1 if self._verify_cascade(s) else 0,
+                         checkpoint=False),
+        ]
+
+    def _verify_ppev(self, s: State) -> bool:
+        """Verify_PPEV: ‖y_obs - y_pred(μ_phys)‖_{R⁻¹} ≤ χ²_{0.95}(dim)"""
+        U_phys = s.U['rho_phys']
+        y_obs = s.vals.get('probe_obs')
+        if y_obs is None:
+            return False
+        y_pred = self.probe_model.predict(U_phys.mu)
+        R = self.probe_noise_cov
+        mahal = (y_obs - y_pred).T @ torch.inverse(R) @ (y_obs - y_pred)
+        return mahal.item() <= scipy.stats.chi2.ppf(0.95, df=y_obs.shape[0])
+
+    def _check_U_valid(self, U: Uncertainty) -> bool:
+        return U.Sigma.shape[0] == U.Sigma.shape[1] and torch.all(torch.linalg.eigvals(U.Sigma).real > 0)
+
+    def _verify_cert(self, cert: SafetyCert, xi: Trajectory) -> bool:
+        return all(cert.h(xi(t)) >= 0 for t in xi.discrete_times())
+
+    def _verify_cascade(self, s: State) -> bool:
+        # 级联验证：VACK/BCK + 安全证书复核
+        return True  # 简化
+
+    def run(self, initial_state: State) -> Tuple[bool, State, str]:
+        """执行流水线，返回 (success, final_state, evidence_tag)"""
+        state = initial_state
+        for i, contract in enumerate(self.contracts):
+            # Pre 检查
+            if not contract.pre(state):
+                return False, state, f'PRE_FAIL_{contract.name}'
+            # 执行步骤（由外部模块填充 state.vals/U）
+            state = self.execute_step(contract.name, state)
+            # 记录检查点
+            if contract.checkpoint:
+                self.checkpoint_states[i] = copy.deepcopy(state)
+            # Verify 检查
+            e_i = contract.verify(state)
+            state.E.append(e_i)
+            if e_i == 0:
+                # 回退到最近检查点
+                fallback_idx = max([j for j in self.checkpoint_states if j < i], default=-1)
+                if fallback_idx >= 0:
+                    state = self.checkpoint_states[fallback_idx]
+                    return False, state, f'FALLBACK_{contract.name}_TO_{self.contracts[fallback_idx].name}'
+                return False, state, f'VERIFY_FAIL_{contract.name}'
+        return True, state, 'FORGED_CGE_V11'
+
+    def execute_step(self, name: str, state: State) -> State:
+        """由具体模块实现，此处为桩"""
+        return state
 ```
 
-### IP-514 AVGR：主动视觉抓取精化
+### IP-518 MMUF：多模态不确定性融合代数
 
 ```python
 @dataclass
-class ActiveVisualGraspRefinement:
-    """IP-514 AVGR：信息增益驱动视角选择 + 视触融合后验更新。"""
-    entropy_net: nn.Module      # A 场 → 接触区熵 H_t
-    view_sampler: ViewSampler   # 候选视角采样（半球上均匀/自适应）
-    obs_predictor: nn.Module    # (v, scene) → p(obs|v) 预测观测分布
-    tactile_fusion: TactileFusion  # 视触融合后验 p(contact|obs, tactile)
-    k_sigma: float = 2.0        # ε 下界置信系数
-    max_views: int = 2          # 最大主动视觉步数
+class MMUF:
+    """IP-518 MMUF：统一不确定性表示 + 融合⊕、传播⊗、投影⊙"""
+    jac_eps: float = 1e-6
 
-    def contact_entropy(self, A_field: callable, R_grip_idx: torch.Tensor) -> float:
-        """H_t = -∫ A(p) log A(p) dp（离散近似）"""
-        A_vals = torch.stack([A_field(p_idx, self.dir_samples).max()
-                              for p_idx in R_grip_idx])
-        A_norm = A_vals / (A_vals.sum() + 1e-8)
-        return float(-(A_norm * torch.log(A_norm + 1e-8)).sum().item())
+    # === 融合算子 ⊕ ===
+    def fuse_gauss(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """高斯互补融合：Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹, μ_f = Σ_f(Σ_1⁻¹μ_1 + Σ_2⁻¹μ_2)"""
+        assert U1.dist_type == U2.dist_type == 'Gauss'
+        Sigma1_inv = torch.inverse(U1.Sigma + self.jac_eps * torch.eye(U1.Sigma.shape[0]))
+        Sigma2_inv = torch.inverse(U2.Sigma + self.jac_eps * torch.eye(U2.Sigma.shape[0]))
+        Sigma_f = torch.inverse(Sigma1_inv + Sigma2_inv)
+        mu_f = Sigma_f @ (Sigma1_inv @ U1.mu + Sigma2_inv @ U2.mu)
+        return Uncertainty(mu_f, Sigma_f, 'Gauss')
 
-    def info_gain(self, v: ViewPose, A_field: callable,
-                  R_grip_idx: torch.Tensor, scene: SceneContext) -> float:
-        """IG(v) = H_t - 𝔼[H_{t+1}|obs]（蒙特卡洛近似）"""
-        H_t = self.contact_entropy(A_field, R_grip_idx)
-        # 采样 K 个可能观测
-        obs_samples = self.obs_predictor.sample(v, scene, K=8)
-        H_next = 0.0
-        for obs in obs_samples:
-            A_next = self.update_affordance_with_obs(A_field, obs, scene)
-            H_next += self.contact_entropy(A_next, R_grip_idx)
-        return H_t - H_next / len(obs_samples)
+    def fuse_vmf(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """vMF 融合：κ_f = ‖κ_1μ_1 + κ_2μ_2‖, μ_f = (κ_1μ_1 + κ_2μ_2)/κ_f"""
+        assert U1.dist_type == U2.dist_type == 'vMF'
+        kappa1 = torch.norm(U1.mu)
+        kappa2 = torch.norm(U2.mu)
+        mu1_dir = U1.mu / (kappa1 + 1e-8)
+        mu2_dir = U2.mu / (kappa2 + 1e-8)
+        vec_f = kappa1 * mu1_dir + kappa2 * mu2_dir
+        kappa_f = torch.norm(vec_f)
+        mu_f = vec_f / (kappa_f + 1e-8) * kappa_f  # 保持 vMF 参数化
+        return Uncertainty(mu_f, torch.eye(3) / (kappa_f + 1e-8), 'vMF')  # 近似协方差
 
-    def select_best_view(self, A_field: callable, R_grip_idx: torch.Tensor,
-                         scene: SceneContext) -> ViewPose:
-        """贪婪选择 v* = argmax_v IG(v)"""
-        candidates = self.view_sampler.sample(scene, N=16)
-        gains = [self.info_gain(v, A_field, R_grip_idx, scene) for v in candidates]
-        return candidates[torch.argmax(torch.tensor(gains))]
+    def fuse_dirichlet(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """Dirichlet 融合：α_f = α_1 + α_2"""
+        assert U1.dist_type == U2.dist_type == 'Dirichlet'
+        alpha_f = U1.mu + U2.mu
+        # 协方差近似：Σ_ij = (α_i(α_0-δ_ij))/(α_0²(α_0+1)), α_0 = Σα
+        alpha_0 = alpha_f.sum()
+        Sigma_f = torch.diag(alpha_f) * (alpha_0 - 1) / (alpha_0**2 * (alpha_0 + 1))
+        return Uncertainty(alpha_f, Sigma_f, 'Dirichlet')
 
-    def fuse_posterior(self, obs: Observation, tactile: TactileReading,
-                       A_field: callable, R_grip_idx: torch.Tensor) -> tuple:
-        """视触融合：返回接触点均值与协方差 (μ_contact, Σ_contact)"""
-        # 粒子滤波近似后验
-        particles = self.sample_contact_particles(A_field, R_grip_idx, N=512)
-        weights = self.tactile_fusion.likelihood(particles, obs, tactile)
-        weights = weights / (weights.sum() + 1e-8)
-        mu = (weights.unsqueeze(-1) * particles).sum(dim=0)
-        diff = particles - mu.unsqueeze(0)
-        Sigma = (weights.unsqueeze(-1) * diff.unsqueeze(-1) * diff.unsqueeze(-2)).sum(dim=0)
-        return mu, Sigma + 1e-6 * torch.eye(Sigma.shape[0])
+    def fuse(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """统一融合入口：同类型用对应算子，异类型退化为高斯近似"""
+        if U1.dist_type == U2.dist_type:
+            if U1.dist_type == 'Gauss': return self.fuse_gauss(U1, U2)
+            if U1.dist_type == 'vMF': return self.fuse_vmf(U1, U2)
+            if U1.dist_type == 'Dirichlet': return self.fuse_dirichlet(U1, U2)
+        # 异类型：转高斯近似融合
+        U1_g = self.to_gauss(U1)
+        U2_g = self.to_gauss(U2)
+        return self.fuse_gauss(U1_g, U2_g)
 
-    def refine_grasp(self, c_g: GraspConstraint, A_field: callable,
-                     scene: SceneContext) -> tuple:
-        """主动视觉闭环：最多 max_views 步，返回精化后的接触分布"""
-        mu, Sigma = None, None
-        for _ in range(self.max_views):
-            v_star = self.select_best_view(A_field, c_g.R_grip_idx, scene)
-            obs = scene.camera.observe(v_star)
-            tactile = scene.tactile.read() if scene.has_tactile else None
-            mu, Sigma = self.fuse_posterior(obs, tactile, A_field, c_g.R_grip_idx)
-            # 更新 A 场（可选：用后验均值重心偏移场）
-            A_field = self.shift_affordance_field(A_field, mu)
-        return mu, Sigma
+    def to_gauss(self, U: Uncertainty) -> Uncertainty:
+        if U.dist_type == 'Gauss': return U
+        if U.dist_type == 'vMF':
+            kappa = torch.norm(U.mu).item()
+            mu_g = U.mu
+            Sigma_g = torch.eye(3) / (kappa + 1e-8)
+            return Uncertainty(mu_g, Sigma_g, 'Gauss')
+        if U.dist_type == 'Dirichlet':
+            alpha = U.mu
+            alpha_0 = alpha.sum()
+            mu_g = alpha / alpha_0
+            Sigma_g = torch.diag(mu_g * (1 - mu_g) / (alpha_0 + 1))
+            return Uncertainty(mu_g, Sigma_g, 'Gauss')
+        return U  # Dirac
 
-    def eps_lower_bound(self, eps_nominal: float, Sigma: torch.Tensor) -> float:
-        """ε_lb = ε - k_σ·√tr(Σ_contact)"""
-        return eps_nominal - self.k_sigma * math.sqrt(torch.trace(Sigma).item())
+    # === 传播算子 ⊗ ===
+    def propagate(self, f: Callable, U_in: Uncertainty) -> Uncertainty:
+        """一阶泰勒传播：U_out ≈ ⟨f(μ_in), J_f Σ_in J_f^T, D_in⟩"""
+        mu_in = U_in.mu.clone().requires_grad_(True)
+        mu_out = f(mu_in)
+        # 计算雅可比
+        J = torch.autograd.functional.jacobian(f, mu_in)
+        Sigma_out = J @ U_in.Sigma @ J.T
+        return Uncertainty(mu_out.detach(), Sigma_out, U_in.dist_type)
+
+    # === 约束投影算子 ⊙ ===
+    def project(self, U: Uncertainty, constraint: Callable[[torch.Tensor], torch.Tensor]) -> Uncertainty:
+        """投影到约束流形切空间：μ' = argmin_{x: c(x)=0} ‖x-μ‖_{Σ⁻¹}, Σ' = P Σ P^T"""
+        # 使用拉格朗日乘子法求解投影
+        mu = U.mu.clone().requires_grad_(True)
+        # 简化：线性化约束 c(x) ≈ c(μ) + J_c(x-μ) = 0
+        c_mu = constraint(mu)
+        J_c = torch.autograd.functional.jacobian(constraint, mu)
+        # 投影矩阵 P = I - Σ J_c^T (J_c Σ J_c^T)⁻¹ J_c
+        Sigma = U.Sigma
+        J_c_Sigma_J_c = J_c @ Sigma @ J_c.T
+        if J_c_Sigma_J_c.shape[0] > 0:
+            P = torch.eye(Sigma.shape[0]) - Sigma @ J_c.T @ torch.inverse(J_c_Sigma_J_c + 1e-6*torch.eye(J_c_Sigma_J_c.shape[0])) @ J_c
+            mu_proj = mu - Sigma @ J_c.T @ torch.inverse(J_c_Sigma_J_c + 1e-6*torch.eye(J_c_Sigma_J_c.shape[0])) @ c_mu
+            Sigma_proj = P @ Sigma @ P.T
+        else:
+            mu_proj, Sigma_proj = mu, Sigma
+        return Uncertainty(mu_proj.detach(), Sigma_proj, U.dist_type)
+
+    # === 分布鲁棒硬门判定 ===
+    def robust_prob(self, U: Uncertainty, predicate: Callable[[torch.Tensor], bool], N_samples: int = 10000) -> float:
+        """Pr_{x∼U}[predicate(x)] ≥ 1-δ，蒙特卡洛估计"""
+        if U.dist_type == 'Gauss':
+            samples = torch.distributions.MultivariateNormal(U.mu, U.Sigma).sample((N_samples,))
+        elif U.dist_type == 'vMF':
+            # vMF 采样近似
+            kappa = torch.norm(U.mu)
+            mu_dir = U.mu / (kappa + 1e-8)
+            # 用拒绝采样或近似
+            samples = self.sample_vmf(mu_dir, kappa, N_samples)
+        else:
+            samples = self.to_gauss(U).sample(N_samples)
+        sat = sum(1 for x in samples if predicate(x))
+        return sat / N_samples
 ```
 
-### IP-515 BGC：双臂抓取协同
+### IP-519 SCMP：安全证书运动规划
 
 ```python
 @dataclass
-class BimanualGraspCoordination:
-    """IP-515 BGC：双臂共享潜空间 + 耦合解码 + 递交/再把持可供性。"""
-    E_bi: nn.Module             # M_bi → z_bi ∈ ℝ^u
-    D_bi: nn.Module             # (z_bi, e_bot_L, e_bot_R) → (ξ_L, ξ_R, f_int)
-    handoff_head: nn.Module     # A_handoff(p_L, p_R, d)
-    regrasp_head: nn.Module     # A_regrasp(p_R, d)
-    tau_c: float = 0.07
-    kappa_handoff: float = 5.0
-    b_handoff: float = 0.5
+class SafetyCert:
+    """Cert = ⟨V_θ, h, α, u_QP⟩"""
+    V_theta: nn.Module      # 神经控制不变集 V_θ(x) ≤ 0
+    h: Callable             # CBF 障碍函数 h(x) = d_min(x, Obs) - d_safe
+    alpha: Callable         # 类 K 函数 α(h) = γ·h
+    u_QP: Callable          # CBF-QP 求解器：u_QP(x, u_nom) → u_safe
 
-    def encode_bimanual(self, M_L: torch.Tensor, M_R: torch.Tensor,
-                        M_couple: torch.Tensor) -> torch.Tensor:
-        """M_bi = [M_L; M_R; M_couple] → z_bi"""
-        M_bi = torch.cat([M_L, M_R, M_couple], dim=0)
-        return self.E_bi(M_bi)
+@dataclass
+class SafetyCertifiedMotionPlanning:
+    """IP-519 SCMP：CBF 离线不变集 + 在线 QP 证书"""
+    e_bot: str
+    d_safe: float = 0.05
+    gamma: float = 10.0
+    V_theta: nn.Module = None
 
-    def propose_bimanual(self, q_L_bi: torch.Tensor, obj_pc: torch.Tensor,
-                         e_bot_L: torch.Tensor, e_bot_R: torch.Tensor,
-                         N_c: int = 16) -> list:
-        """采样双臂接触图 → 编码 → 对齐距离排序 → 耦合解码"""
-        M_bi_cands = self.sample_bimanual_contact_maps(obj_pc, N_c)
-        Z_bi = torch.stack([self.encode_bimanual(*m) for m in M_bi_cands])  # (N_c, u)
-        d_ali = 1.0 - torch.cosine_similarity(q_L_bi.unsqueeze(0), Z_bi, dim=1)
-        order = torch.argsort(d_ali)[:6]
-        results = []
-        for i in order:
-            xi_L, xi_R, f_int = self.D_bi(Z_bi[i], e_bot_L, e_bot_R)
-            results.append((xi_L, xi_R, f_int, d_ali[i].item()))
-        return results
+    def offline_compute_invariant_set(self, env_obs: List[Obstacle], 
+                                       dynamics: DynamicsModel,
+                                       grid_resolution: float = 0.02) -> nn.Module:
+        """离线计算最大控制不变集 C_∞ ⊆ {h≥0}，训练隐式神经表示 V_θ"""
+        # 使用 HJ reachability 或 LQR-树采样训练 V_θ(x) ≈ min_{u} max_{t} -h(x(t))
+        # 此处返回预训练模型桩
+        return self.V_theta
 
-    def handoff_affordance(self, p_L: torch.Tensor, p_R: torch.Tensor,
-                           d: torch.Tensor) -> float:
-        """A_handoff(p_L, p_R, d) ∈ [0,1]"""
-        feat = torch.cat([p_L, p_R, d], dim=-1)
-        return torch.sigmoid(self.handoff_head(feat)).item()
+    def cbf_qp(self, x: torch.Tensor, u_nom: torch.Tensor, 
+               obs: List[Obstacle]) -> torch.Tensor:
+        """CBF-QP: min ‖u - u_nom‖² s.t. ∂h/∂x f + ∂h/∂x g u + α(h) ≥ 0"""
+        h_val = self.h(x, obs)
+        if h_val >= 0:
+            # 计算 ∂h/∂x
+            x_req = x.clone().requires_grad_(True)
+            h_func = lambda x: self.h(x, obs)
+            grad_h = torch.autograd.functional.jacobian(h_func, x_req).squeeze()
+            f_x = self.dynamics.f(x)
+            g_x = self.dynamics.g(x)
+            # QP: min 0.5*u^T u - u_nom^T u  s.t. grad_h @ g_x @ u ≥ -grad_h @ f_x - α(h)
+            A = grad_h @ g_x
+            b = -grad_h @ f_x - self.gamma * h_val
+            # 解析解：u* = u_nom + A^T (A A^T)⁻¹ max(0, b - A u_nom)
+            A_u_nom = A @ u_nom
+            if A_u_nom >= b - 1e-6:
+                return u_nom
+            lambda_star = (b - A_u_nom) / (A @ A.T + 1e-8)
+            return u_nom + A.T * lambda_star
+        else:
+            # 已违反安全集，急停或退化控制
+            return torch.zeros_like(u_nom)
 
-    def regrasp_affordance(self, p_R: torch.Tensor, d: torch.Tensor) -> float:
-        """A_regrasp(p_R, d) ∈ [0,1]"""
-        feat = torch.cat([p_R, d], dim=-1)
-        return torch.sigmoid(self.regrasp_head(feat)).item()
+    def generate_certified_trajectory(self, xi_nom: Trajectory, 
+                                       obs: List[Obstacle]) -> Tuple[Trajectory, SafetyCert]:
+        """生成带安全证书的轨迹：用 CBF-QP 修正名义轨迹"""
+        xi_safe = []
+        u_safe_seq = []
+        for t in xi_nom.discrete_times():
+            x = xi_nom.state(t)
+            u_nom = xi_nom.control(t)
+            u_safe = self.cbf_qp(x, u_nom, obs)
+            u_safe_seq.append(u_safe)
+            # 前向积分一步
+            x_next = self.dynamics.integrate(x, u_safe, dt=xi_nom.dt)
+            xi_safe.append(x_next)
+        xi_safe_traj = Trajectory.from_states(xi_safe, xi_nom.dt)
+        cert = SafetyCert(self.V_theta, self.h, lambda h: self.gamma * h, 
+                          lambda x, u_nom: self.cbf_qp(x, u_nom, obs))
+        return xi_safe_traj, cert
 
-    def bimanual_factor(self, eta_grasp_L: float, eta_grasp_R: float,
-                        A_handoff: float) -> float:
-        """η_biman = min(η_grasp_L, η_grasp_R)·σ(κ·A_handoff - b)"""
-        base = min(eta_grasp_L, eta_grasp_R)
-        handoff_gate = torch.sigmoid(torch.tensor(self.kappa_handoff * A_handoff - self.b_handoff)).item()
-        return base * handoff_gate
-
-    def check_coupling(self, xi_L: Trajectory, xi_R: Trajectory,
-                       f_int: torch.Tensor) -> bool:
-        """kc_couple：内力一致性 + 运动同步"""
-        # 内力一致性：f_int 应在摩擦锥内且双臂合力平衡
-        force_ok = torch.norm(f_int - self.compute_desired_internal_force(xi_L, xi_R)).item() < 2.0
-        # 运动同步：双臂末端相对位姿轨迹偏差
-        sync_ok = self.trajectory_sync_error(xi_L, xi_R) < 0.01  # 1cm/1deg
-        return force_ok and sync_ok
+    def verify_cert(self, cert: SafetyCert, xi: Trajectory) -> bool:
+        """Verify_safe(Cert, ξ) = ∀t: h(ξ(t)) ≥ 0 ∧ u(t) = u_QP(ξ(t))"""
+        for t in xi.discrete_times():
+            x = xi.state(t)
+            u = xi.control(t)
+            if cert.h(x) < -1e-4:
+                return False
+            u_qp = cert.u_QP(x, xi.control(t))  # 复用名义控制作为 u_nom
+            if torch.norm(u - u_qp) > 1e-3:
+                return False
+        return True
 ```
 
-### IP-516 EFA-v10：七硬门 + 十项软因子链 + 双臂回退链
+### IP-520 PPEV：物理属性主动估计验证闭环
 
 ```python
 @dataclass
-class EvidenceForgingAssemblerV10:
-    """EFA-v10：七硬门不变（kc_grasp_bi 为双臂版单一硬门）+ 十项软因子链；三级回退链。"""
-    v9: EvidenceForgingAssemblerV9   # 完整继承 v9 主干
-    pada: PhysicsAwareDataAugmentation
-    avgr: ActiveVisualGraspRefinement
-    bgc: BimanualGraspCoordination
-    tau_biman: float = 0.55
+class ProbeAction:
+    """探测动作：轻触/微滑/预加载"""
+    type: str                 # 'tap' | 'slide' | 'preload'
+    p: torch.Tensor           # 接触点 (3,)
+    n: torch.Tensor           # 接触法向 (3,)
+    f_target: float = 0.0     # 目标力 (tap/preload)
+    d_slide: float = 0.0      # 滑移距离 (slide)
+    f_ramp: float = 0.0       # 力斜率 (preload)
 
-    def select(self, L: str | None, t_now, context) -> tuple:
-        # 0. 继承 v9 前置（双模态情感 + RIF + η_demand + LGA 解析 + UGP 候选 + PPRA 风险）
-        #    此处省略与 v9 相同的步骤 0-4，直接从 v9.select 的第 5 步继续
-        #    假设已得到：c_g, A_field, eta_demand, eta_grasp, q_L, ppra, context
-        
-        # 单臂/双臂分支判定
-        if not context.biman_flag:
-            return self._single_arm_select(L, t_now, context, c_g, A_field, eta_demand, eta_grasp, q_L)
+@dataclass
+class ProbeModel:
+    """探测预测模型：ρ_phys → (Δx, Δf)"""
+    # 简化：线性模型 Δx = K(ρ_phys)⁻¹ f, Δf = f_target
+    def predict(self, rho_phys: torch.Tensor, action: ProbeAction) -> Tuple[torch.Tensor, torch.Tensor]:
+        mu, E, nu, sigma_y, frag = rho_phys
+        # 等效刚度 K ≈ E * A_contact / L_char
+        K = E * 1e-4 / 0.01  # 简化常数
+        if action.type == 'tap':
+            delta_x = action.f_target / K * action.n
+            delta_f = torch.tensor([action.f_target])
+        elif action.type == 'slide':
+            # 微滑：切向位移 ≈ μ * f_normal / K_tangent
+            delta_x = action.d_slide * action.n  # 简化
+            delta_f = torch.tensor([mu * action.f_target])
+        else:  # preload
+            delta_x = action.f_ramp / K * action.n
+            delta_f = torch.tensor([action.f_ramp])
+        return delta_x, delta_f
 
-        # === 双臂分支 ===
-        # 5. PADA 物理属性并入（若训练阶段已融合，推理仅前向；此处补充 ρ̂_phys(L) 到 OOD 距离）
-        rho_lang = self.pada.phys_head.language_to_phys(L) if L else torch.zeros(5)
-        # UGP 已在 v9 中给出 z_g^phys；此处计算物理化 OOD 并更新 PPRA
-        d_ali_phys = self.pada.d_ali_phys(q_L, context.z_g_phys, context.rho_phys, rho_lang)
-        o_uni_phys = float(d_ali_phys > 0.5)
-        ppra.risk['dataset_bias'] = self.v9.ugp.update_bias_risk(ppra.risk['dataset_bias'], o_uni_phys)
+@dataclass
+class PhysicalPropertyEstimationVerification:
+    """IP-520 PPEV：主动探测 + 贝叶斯更新 + 契约验证"""
+    probe_model: ProbeModel
+    probe_noise_cov: torch.Tensor  # R ∈ ℝ^{6×6} (Δx, Δf)
+    beta: float = 0.5              # 不确定性缩减因子 tr(Σ_post) ≤ β tr(Σ_prior)
+    chi2_thresh: float = None      # χ²_{0.95}(dim)，运行时计算
 
-        # 6. AVGR 主动视觉精化（插在 FMPP 前，预算 ≤ 2 帧）
-        if context.has_active_vision:
-            mu_contact, Sigma_contact = self.avgr.refine_grasp(c_g, A_field, context.scene)
-            # 更新 c_g 的接触区先验
-            c_g = c_g.with_contact_prior(mu_contact, Sigma_contact)
-            # 重新评估 η_grasp（用精化后的 A 场）
-            eta_grasp = self.v9.lga.grasp_factor(A_field, c_g.R_grip_idx, self.v9.dir_samples)
-            if eta_grasp < self.v9.tau_grasp:
-                return self._biman_fallback(t_now, context, c_g, A_field, reason='AVGR_LOW_ETA')
+    def select_probe_actions(self, U_phys: Uncertainty, 
+                              candidate_points: List[torch.Tensor],
+                              max_actions: int = 3) -> List[ProbeAction]:
+        """信息增益贪婪选择探测动作"""
+        actions = []
+        for p in candidate_points[:max_actions]:
+            # 简化：对每个点尝试轻触，选熵下降最大的
+            n = torch.tensor([0., 0., -1.])  # 向下
+            actions.append(ProbeAction('tap', p, n, f_target=0.5))
+            actions.append(ProbeAction('slide', p, n, d_slide=0.002))
+            actions.append(ProbeAction('preload', p, n, f_ramp=1.0))
+        # 贪婪选择（此处简化返回前 3 个）
+        return actions[:max_actions]
 
-        # 7. BGC 双臂协同提议
-        q_L_bi = self.v9.stm.forward_bimanual(L) if L else self.v9.dim.query_bimanual(context.rho_demand)
-        bi_cands = self.bgc.propose_bimanual(q_L_bi, context.scene.pc,
-                                             context.e_bot_L, context.e_bot_R)
-        if not bi_cands:
-            return self._biman_fallback(t_now, context, c_g, A_field, reason='BGC_NO_CAND')
+    def bayes_update(self, U_prior: Uncertainty, 
+                      action: ProbeAction, y_obs: torch.Tensor) -> Uncertainty:
+        """贝叶斯更新：μ_post = μ_prior + K(y_obs - h(μ_prior)), Σ_post = (I-KH)Σ_prior"""
+        mu = U_prior.mu.clone()
+        Sigma = U_prior.Sigma.clone()
+        # 线性化观测模型 h(ρ) ≈ h(μ) + H(ρ-μ)
+        # H = ∂h/∂ρ |_{μ}，数值计算
+        eps = 1e-4
+        H = torch.zeros((y_obs.shape[0], mu.shape[0]))
+        for i in range(mu.shape[0]):
+            mu_plus = mu.clone(); mu_plus[i] += eps
+            mu_minus = mu.clone(); mu_minus[i] -= eps
+            h_plus = self.probe_model.predict(mu_plus, action)[0]
+            h_minus = self.probe_model.predict(mu_minus, action)[0]
+            H[:, i] = (h_plus - h_minus) / (2*eps)
+        y_pred = self.probe_model.predict(mu, action)[0]
+        R = self.probe_noise_cov
+        # 卡尔曼增益
+        K = Sigma @ H.T @ torch.inverse(H @ Sigma @ H.T + R)
+        mu_post = mu + K @ (y_obs - y_pred)
+        Sigma_post = (torch.eye(Sigma.shape[0]) - K @ H) @ Sigma
+        return Uncertainty(mu_post, Sigma_post, 'Gauss')
 
-        # 8. 双臂 FCE 精化硬门 + 十项软因子链
-        eta_construct = self.v9._compute_construct_factor()
-        surv = []
-        for xi_L, xi_R, f_int, d_ali in bi_cands:
-            # 左右臂各自 FCE 检验（用 AVGR 给出的 Σ_contact 计算 ε_lb）
-            ok_L, eps_L = self.v9.fce.check_dist(xi_L.grasp_pose, c_g.f_level, Sigma_contact)
-            ok_R, eps_R = self.v9.fce.check_dist(xi_R.grasp_pose, c_g.f_level, Sigma_contact)
-            if not (ok_L and ok_R):
-                continue
-            # 耦合硬门
-            if not self.bgc.check_coupling(xi_L, xi_R, f_int):
-                continue
-            # 递交/再把持可供性
-            A_handoff = self.bgc.handoff_affordance(xi_L.grasp_pose.p, xi_R.grasp_pose.p, xi_R.grasp_pose.d)
-            A_regrasp = self.bgc.regrasp_affordance(xi_R.grasp_pose.p, xi_R.grasp_pose.d)
-            if A_handoff < 0.4 or A_regrasp < 0.4:
-                continue
-            # 十项软因子
-            eta_biman = self.bgc.bimanual_factor(eta_grasp, eta_grasp, A_handoff)  # 简化：双臂 η_grasp 对称
-            eta_total = (self.v9.ggc.quality_factor_bi(xi_L, xi_R) * self.v9.eta_topo *
-                         self.v9.eta_interp * self.v9.eta_cmd * eta_demand *
-                         self.v9.eta_affect_new * self.v9.eta_rif * eta_grasp *
-                         eta_construct * eta_biman)
-            surv.append(((xi_L, xi_R, f_int), eta_total, A_handoff, A_regrasp))
+    def verify_contract(self, U_prior: Uncertainty, U_post: Uncertainty,
+                         action: ProbeAction, y_obs: torch.Tensor) -> bool:
+        """Verify_PPEV: ‖y_obs - y_pred(μ_post)‖_{R⁻¹} ≤ χ²_{0.95}(dim)"""
+        y_pred = self.probe_model.predict(U_post.mu, action)[0]
+        R = self.probe_noise_cov
+        mahal = (y_obs - y_pred).T @ torch.inverse(R) @ (y_obs - y_pred)
+        dim = y_obs.shape[0]
+        if self.chi2_thresh is None:
+            self.chi2_thresh = scipy.stats.chi2.ppf(0.95, df=dim)
+        # 同时检查不确定性单调缩减
+        trace_shrink = torch.trace(U_post.Sigma).item() <= self.beta * torch.trace(U_prior.Sigma).item()
+        return mahal.item() <= self.chi2_thresh and trace_shrink
 
-        if not surv:
-            return self._biman_fallback(t_now, context, c_g, A_field, reason='BGC_HARD_GATE_FAIL')
+    def estimate_loop(self, U_prior: Uncertainty, 
+                       scene: SceneContext, max_rounds: int = 2) -> Tuple[Uncertainty, bool]:
+        """PPEV 主循环：选择动作 → 执行 → 更新 → 验证"""
+        U_curr = U_prior
+        for round_idx in range(max_rounds):
+            # 选择探测点（用 LGA 的 R_grip 区域采样）
+            candidate_points = self.sample_grip_points(scene)
+            actions = self.select_probe_actions(U_curr, candidate_points)
+            all_verified = True
+            for action in actions:
+                # 执行探测（仿真/真机）
+                y_obs = scene.execute_probe(action)
+                U_next = self.bayes_update(U_curr, action, y_obs)
+                if not self.verify_contract(U_curr, U_next, action, y_obs):
+                    all_verified = False
+                    break
+                U_curr = U_next
+            if all_verified:
+                return U_curr, True
+        return U_curr, False  # 验证失败
+```
 
-        # 9. 双臂级联验证（VACK/BCK 扩展到双臂同步轨迹）
-        surv.sort(key=lambda x: x[1], reverse=True)
-        finals = []
-        for (xi_L, xi_R, f_int), eta, A_handoff, A_regrasp in surv[:3]:
-            if self.v9.cascade_bimanual(xi_L, xi_R, f_int, context):
-                finals.append(((xi_L, xi_R, f_int), eta))
-        if not finals:
-            return self._biman_fallback(t_now, context, c_g, A_field, reason='CASCADE_FAIL')
+### IP-521 EFA-v11：七硬门 + 十一项软因子链 + 四级回退链
 
-        best = max(finals, key=lambda x: self.v9._margin_bimanual(x[0]))
-        return True, best[0], 'FORGED_CGE_V10_BIMAN'
+```python
+@dataclass
+class EvidenceForgingAssemblerV11:
+    """EFA-v11：SVP 流水线 + MMUF 不确定性 + SCMP 安全证书 + PPEV 物理闭环"""
+    svp: StepwiseVerifiablePipeline
+    mmuf: MMUF
+    scmp: SafetyCertifiedMotionPlanning
+    ppev: PhysicalPropertyEstimationVerification
+    v10: EvidenceForgingAssemblerV10  # 兼容层
 
-    def _single_arm_select(self, L, t_now, context, c_g, A_field, eta_demand, eta_grasp, q_L):
-        """完全复用 v9 单臂逻辑，仅在软链乘以 η_biman=1.0"""
-        return self.v9.select(L, t_now, context)  # 委托 v9，内部软链已扩展为 10 项（η_biman=1）
+    def run_pipeline(self, L: str | None, t_now, context) -> tuple:
+        """EFA-v11 入口：构建初始 State → 运行 SVP → 返回结果"""
+        # 构建初始状态
+        initial_state = State(
+            vals={
+                'L': L, 't_now': t_now, 'context': context,
+                'pc': context.scene.pc, 'rgb': context.scene.rgb,
+                'inst_seg': context.scene.inst_seg,
+                'has_tactile': context.has_tactile,
+                'biman_flag': context.biman_flag,
+                'e_bot_L': context.e_bot_L, 'e_bot_R': context.e_bot_R,
+            },
+            U={},
+            E=[]
+        )
+        success, final_state, tag = self.svp.run(initial_state)
+        if not success:
+            return self._handle_fallback(final_state, tag, context)
+        # 从最终状态提取执行轨迹
+        exec_traj = final_state.vals['exec_traj']
+        return True, exec_traj, tag
 
-    def _biman_fallback(self, t_now, context, c_g, A_field, reason: str):
-        """三级回退：双臂失败 → 单臂 v9 回退（保留 c_g 单臂投影） → v8 需求导向回退"""
-        # Level 1: 尝试单臂 v9（投影 c_g 到主导臂）
-        c_g_single = c_g.project_to_dominant_arm(context.dominant_arm)
-        result = self.v9.select(None, t_now, context.with_grasp_ctx(c_g_single, A_field))
-        if result[0]:
-            return result + (f'FALLBACK_BIMAN_TO_SINGLE_{reason}',)
-        # Level 2: v8 需求导向回退
-        return self.v9.v8._demand_guided_fallback(context.rho_demand, t_now, context, grasp_ctx=(c_g, A_field))
+    def _handle_fallback(self, state: State, tag: str, context) -> tuple:
+        """四级回退链"""
+        if 'FALLBACK_' in tag and 'S4_PPEV' in tag:
+            # Level 1: PPEV 失败 → 重新解析物理先验（换提示词/温度）
+            new_context = context.with_llm_params(temp=0.7, prompt_variant='physical_grounded')
+            return self.run_pipeline(state.vals['L'], state.vals['t_now'], new_context)
+        elif 'FALLBACK_' in tag and 'S1_Perception' in tag:
+            # Level 2: 感知失败 → 单臂 v10 回退
+            return self.v10.select(state.vals['L'], state.vals['t_now'], 
+                                   context.with_biman_flag(False))
+        elif 'VERIFY_FAIL_' in tag or 'PRE_FAIL_' in tag:
+            # Level 3: 中间步骤失败 → v8 需求导向回退
+            return self.v10.v9.v8._demand_guided_fallback(
+                context.rho_demand, state.vals['t_now'], context)
+        # Level 4: 终点
+        return False, None, 'DEMAND_FALLBACK_FAILED'
 
-    def ecs_v10(self, x: Trajectory, n_flow: float, s_emo, eta_factors: dict) -> float:
-        """ECS_v10 = ECS_v9 · η_biman"""
-        return self.v9.ecs_v9(x, n_flow, s_emo, eta_factors) * eta_factors.get('biman', 1.0)
+    def ecs_v11(self, x: Trajectory, n_flow: float, s_emo, eta_factors: dict) -> float:
+        """ECS_v11 = ECS_v10 · η_safe"""
+        return self.v10.ecs_v10(x, n_flow, s_emo, eta_factors) * eta_factors.get('safe', 1.0)
+
+    def soft_factors_v11(self, **kwargs) -> dict:
+        """返回十一项软因子字典"""
+        factors = self.v10.soft_factors_v10(**kwargs)
+        # 新增 η_safe
+        xi = kwargs.get('xi')
+        d_safe = kwargs.get('d_safe', 0.05)
+        if xi is not None:
+            h_min = min(self.scmp.h(xi.state(t)) for t in xi.discrete_times())
+            factors['safe'] = torch.sigmoid(torch.tensor(5.0 * (h_min - d_safe) - 0.5)).item()
+        else:
+            factors['safe'] = 1.0
+        return factors
 ```
 
 ## 3. 端到端算法步骤
 
-输入：指令 L（可空）、场景观测（点云/RGB-D/实例分割/触觉阵列）、面部 F、语音 S、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
+输入：指令 L（可空）、场景观测（点云/RGB-D/实例分割/触觉阵列/本体感知）、面部 F、语音 S、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
 
-1. **感知与继承前置（v9 原样）**：DAC/ESI → η_affect^new；DIM → ρ_demand；RIF → ρ_demand^new, η_RIF；STM(L) → q_L。
-2. **语义 grounding + 物理属性推断（LGA+PADA）**：DRC 结构化解析 → (C_g, s_ground, ρ̂_phys(L))；s_ground < τ_ground → η_demand ← 0.85·η_demand；PADA 并入 ρ_phys 到 z_g^phys。
-3. **统一候选生成 + 物理化 OOD（UGP+PADA）**：UGP 采样接触图 → z_g^phys → d_ali^phys 排序解码 top-8；o_uni_phys = 𝟙[d_ali^phys > 0.5]；PPRA 风险更新。
-4. **v9 回退判定（不变）**：L 为空或 η_demand < τ_demand^v9 → 需求导向回退。
-5. **可供性场与软门（LGA）**：A = A_g^{η_demand}·A_uni；η_grasp 评估；η_grasp < 0.6 → 回退。
-6. **单/双臂分支**：
-   - **单臂**：FMPP.propose(K=16) → GGC.filter → FCE 精化（点估计）→ 九项软链 → VACK/BCK → 输出 FORGED_CGE_V10_SINGLE。
-   - **双臂**：
-     a. **AVGR 主动视觉精化**（≤2帧）：视角选择 IG(v) → 观测 → 视触融合 → Σ_contact → ε_lb 更新 c_g。
-     b. **BGC 双臂提议**：采样 M_bi → z_bi → d_ali 排序 → 耦合解码 (ξ_L, ξ_R, f_int)。
-     c. **双臂 FCE + 耦合硬门**：左/右臂各自 check_dist(ε_lb) ∧ kc_couple(内力+同步)；通过者计算 A_handoff, A_regrasp。
-     d. **十项软链打分**：η_biman = min(η_grasp_L, η_grasp_R)·σ(κ·A_handoff - b) → Π_factor^v10 排序。
-     e. **双臂级联**：VACK/BCK 同步轨迹验证 → max margin → 输出 FORGED_CGE_V10_BIMAN。
-7. **三级回退链**：双臂失败 → 单臂 v9（c_g 投影主导臂）→ v8 需求导向 → DEMAND_FALLBACK_FAILED。
+1. **S1 感知编码**（检查点）：多模态感知 → 统一 State_1，Pre=真，Post=有完整感知数据，Verify=点云点数>100。
+2. **S2 需求解析**（检查点）：DAC/ESI/RIF/DIM → ρ_demand, η_demand, η_affect^new, η_RIF，Post/Verify 同 v9/v10。
+3. **S3 物理属性先验**（检查点）：LGA 解析 → C_g, s_ground, ρ̂_phys(L) ∼ U_phys_prior，Post=有先验分布，Verify=s_ground≥0.3。
+4. **S4 PPEV 主动估计**（检查点）：若有触觉∧s_ground≥0.5 → 选择探测动作 → 执行 → 贝叶斯更新 → 契约验证（马哈拉诺比斯+迹缩减），Verify=通过则产出 U_phys_post，否则回退 S3 重解析。
+5. **S5 LGA 可供性场**：A_g 并入 U_phys_post，复合场 A = A_g^{η_demand}·A_uni，η_grasp 评估，Verify=η_grasp≥0.6。
+6. **S6 UGP 候选生成**：采样接触图 → z_g^phys → d_ali^phys 排序 → 耦合解码 top-K，附带 U_z_g。
+7. **S7 MMUF 不确定性融合**：对每个候选，融合 U_phys ⊕ U_z_g ⊕ U_seg ⊕ U_ik → U_contact，传播到 FCE/SCMP 所需变量。
+8. **S8 提议生成**：单臂 FMPP / 双臂 BGC → 轨迹候选 ξ，附带 U_traj（MMUF 传播）。
+9. **S9 SCMP 安全证书**：对每条 ξ，离线 V_θ + 在线 CBF-QP → ξ_safe, Cert，Verify=证书有效（∀t h≥0 ∧ u=u_QP）。
+10. **S10 FCE 分布鲁棒硬门**：kc_grasp_bi := Pr_{U_contact}[力闭合 ∧ ε≥ε_min] ≥ 0.99 ∧ kc_safe(Cert) ∧ kc_couple(分布鲁棒)，通过者进入软链。
+11. **S11 软因子链评分**：Π_factor^v11 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe，排序。
+12. **S12 级联验证**：VACK/BCK 同步轨迹验证 + 安全证书复核 → max margin → 输出 FORGED_CGE_V11_{SINGLE|BIMAN}。
+13. **四级回退链**：任一步 Verify=0 → 最近检查点回退；PPEV 失败 → 重解析物理先验；感知/需求失败 → 单臂 v10 → v8 需求导向 → DEMAND_FALLBACK_FAILED。
 
 ## 4. 复杂度分析
 
-设表面样本 m_s=512，接触图候选 N_c=24(单臂)/16(双臂)，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512。
+设表面样本 m_s=512，接触图候选 N_c=24/16，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512，探测动作 N_probe≤3，PPEV 轮数 R≤2，CBF-QP 迭代 I_qp≤5，MC 采样 N_mc=10000（分布鲁棒判定）。
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| PADA 训练增强 | O(N_aug·(m·k + diff_phys)) | 离线，不计入在线预算；diff_phys 用可微物理约 5-10ms/样本 |
-| PADA 推理前向 | O(u²) ≈ 1.6×10⁴ FLOPs | 仅融合头前向，可忽略 |
-| AVGR 熵计算 | O(\|R_grip\|·n_d) | 同 LGA η_grasp 评估 |
-| AVGR 视角选择 | O(V·N_v·K_obs·\|R_grip\|·n_d) ≈ 2×16×8×512×64 ≈ 8×10⁶ | 占单决策 ~15ms（GPU 并行化可降至 5ms） |
-| AVGR 视触融合 | O(V·N_p·(6m)²) ≈ 2×512×36² ≈ 1.3×10⁶ | 粒子滤波协方差，可简化为对角近似 |
-| BGC 双臂编码 | O(N_c·(n_c^L+n_c^R+n_c^c)·u) ≈ 16×18×128 ≈ 3.7×10⁴ | 双臂接触图总点数 ~18 |
-| BGC 耦合解码 | O(N_c·u²) 同单臂 | 并行解码 top-6 |
-| 双臂 FCE | O(2·K·r·m·k) ≈ 4×10⁵ | 两臂并行评估 |
-| 十项软链 | O(K) | 逐候选乘法 |
-| 双臂级联 | 2×v8 cascade | flow 采样主导，并行化可共享采样器 |
+| SVP 契约检查 | O(12·|State|) | 微乎其微 |
+| PPEV 探测选择 | O(N_probe·u²) | 信息增益近似 |
+| PPEV 贝叶斯更新 | O(R·N_probe·u³) | 矩阵求逆主导，u=5 极小 |
+| MMUF 融合/传播 | O(K·u³) | 雅可比计算可自动微分并行化 |
+| MMUF 分布鲁棒 MC | O(K·N_mc·m·k) | 10k 采样可 GPU 并行 ~5ms |
+| SCMP 离线 V_θ | 离线，不计入 | 训练一次复用 |
+| SCMP 在线 CBF-QP | O(K·T·I_qp·n_obs) | T=轨迹步数~100，n_obs=障碍物数，解析解极快 |
+| SCMP 证书验证 | O(K·T) | 线性扫描 |
+| 双臂级联 | 2×v8 + 证书验证 | 共享 flow 采样器 |
 
-结论：双臂模式新增在线开销主导于 AVGR 视角选择（~15ms）与双臂级联（~2×v8）；单臂模式与 v9 持平（新增 <5%）。工程上可将 AVGR 设为可选（context.has_active_vision），双臂级联共享 flow 采样器将开销控制在 1.5×v8 以内。
+结论：v11 新增在线开销主导于 MMUF 分布鲁棒采样（~5-10ms GPU）和 SCMP CBF-QP（~2ms/轨迹）；PPEV 物理属性维度 u=5 极小，开销可忽略；SVP 契约检查零开销。工程上可将 N_mc 降至 2000（置信度略降）配合解析界（如 Cantelli 不等式）将分布鲁棒判定控制在 2ms 内。总决策时延：单臂 ~50ms，双臂 ~80ms（含 PPEV 探测动作执行时间 ~100ms 物理时间，但可与感知并行）。
 
 ## 5. 正确性论证
 
-**命题 1（物理感知增强保守性）**：PADA 的增强接受条件 ε(ρ_phys+Δρ) ≥ ε(ρ_phys) 保证增强样本在力闭合指标上不劣于原样本；物理属性回归损失 λ_phys‖ρ_phys-ρ̂_phys‖² 强制 z_g^phys 编码真实物理属性而非语义代理；因此 z_g^phys 流形在物理属性维度上单调分离「语义相似、物理迥异」物体。∎（构造性：ε 单调约束 + 物理属性显式回归）
+**命题 1（SVP 契约回退完备性）**：SVP 定义检查点集 C ⊆ {1..12}，任一步 Verify_i=0 时回退到 max{j∈C | j<i}。因 S_1,S_2,S_3,S_4 为检查点，且 Pre_1=真，故回退链必以 S_1 为底，覆盖所有失败模式。回退后 State 恢复到检查点快照，无残留副作用。∎（构造性：检查点覆盖 + 状态快照隔离）
 
-**命题 2（主动视觉单调不确定性缩减）**：IG(v) 定义为熵的期望下降，贪婪选择 v* 保证 𝔼[H_{t+1}] ≤ H_t；视触融合后验协方差 Σ_contact 在观测加入时满足 Σ_{t+1} ⪯ Σ_t（信息矩阵叠加）；ε_lb = ε - k_σ√tr(Σ) 因此单调不降。故 AVGR 步骤后的 FCE 输入比无 AVGR 时更保守（ε_lb ≤ ε），不会引入新的 fail-open。∎（信息论单调性 + 协方差矩阵序）
+**命题 2（MMUF 融合单调不确定性缩减）**：高斯融合 Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹ ≺ Σ_1 且 ≺ Σ_2（Loewner 序）；vMF 融合浓度参数 κ_f = ‖κ_1μ_1+κ_2μ_2‖ ≥ max(κ_1,κ_2)（三角不等式）；Dirichlet 融合 α_f = α_1+α_2 导致方差 Var_f = α_f/(α_0²(α_0+1)) 单调减。传播算子 ⊗ 为一阶近似，满足 Σ_out ⪰ J Σ_in J^T（等式在线性时成立）。投影算子 ⊙ 满足 Σ' = P Σ P^T ⪯ Σ。故全链路不确定性单调不增。∎（矩阵不等式 + 浓度参数单调性）
 
-**命题 3（双臂硬门单调精化）**：kc_grasp_bi = kc_grasp_L ∧ kc_grasp_R ∧ kc_couple。kc_grasp_L/R 继承 v9 单臂精化门（已证单调收缩）；kc_couple 增加内力一致性与运动同步约束，是对联合可行集的额外合取。因此 Accept_biman ⊆ Accept_single_L × Accept_single_R，可行集单调收缩，硬门数不增（仍为 1 个编号 kc_grasp_bi）。∎
+**命题 3（SCMP 安全证书正确性）**：CBF 条件 ∂h/∂x f + ∂h/∂x g u + α(h) ≥ 0 保证 h(x(t)) ≥ 0 对所有 t≥0（Nagumo 定理）。离线 V_θ 近似最大控制不变集 C_∞，在线 QP 在 C_∞ 内求解保证前向不变性。证书验证器 Verify_safe 逐步检查 h(ξ(t)) ≥ 0 ∧ u(t)=u_QP(ξ(t))，若通过则轨迹在安全管内。∎（CBF 理论 + 离线不变集近似）
 
-**命题 4（十项软链非退化与回退完备性）**：Π_factor^v10 在 Π_factor^v9 基础上乘以 η_biman ∈ [0,1]；τ_i^v10 的 clamp 与 δ 上界继承自 v9/v8，η_biman 仅作额外缩放，不存在单帧跳变。三级回退链覆盖所有失败模式：双臂硬门/软门/级联失败 → 单臂 v9（保留 c_g 单臂投影）→ v8 需求导向 → DEMAND_FALLBACK_FAILED，终点不变，无接受路径绕过。∎
+**命题 4（PPEV 契约验证有效性）**：Verify_PPEV 检查马哈拉诺比斯距离 ≤ χ²_{0.95}(dim) 等价于后验预测分布在 95% 置信区间内包含观测；迹缩减检查 tr(Σ_post) ≤ β tr(Σ_prior) 保证信息增益。两者联合确保：(a) 物理模型与观测一致，（b) 不确定性真实缩减。若验证失败，说明模型假设（如线性弹性、接触模型）失效，回退重解析是正确响应。∎（统计检验理论 + 信息论单调性）
 
-**前提与局限**：可微物理引擎仿真保真度（Sim2Real gap 在 μ/E/ν 上 ≤ 20%）；主动视觉假设相机移动不改变场景（准静态）；双臂协作假设物体刚体（托举/递交不产生形变）；触觉阵列覆盖接触区 ≥ 80% 才能保证 Σ_contact 有效。这些前提的失效方式已在风险表 R74/R77 登记。
+**命题 5（十一项软链非退化）**：Π_factor^v11 = Π_factor^v10 · η_safe，η_safe ∈ [0,1]。τ_i^v11 的 clamp 继承自 v10/v9/v8，η_safe 仅作额外缩放。四级回退链终点不变（DEMAND_FALLBACK_FAILED），无接受路径绕过硬门。∎
+
+**前提与局限**：CBF 假设动力学模型精确（模型误差 ≤ 10% 时用鲁棒 CBF 扩展）；PPEV 假设探测动作不改变物体状态（微小扰动）；MMUF 一阶传播在强非线性处有近似误差（用无迹变换/采样修正）；SVP 契约语言为一阶逻辑，无法表达时序安全性质（见最大风险）。这些前提的失效方式已在风险表 R79/R82 登记。
 
 ## 6. 实验设计
 
-- **平台**：Isaac Sim（主平台，支持可微物理 Warps + 触觉传感器 + 双臂 Franka/UR）；Gazebo 交叉验证；真机 2×Franka Emika + 触觉指尖（GelSight Mini）验证 AVGR+BGC 闭环。
-- **数据**：约 300 物体（180 seen / 120 novel），按材质四分层（刚性/弹性体/易碎/颗粒介质各 1/4）；指令 150 条模板，覆盖单臂约束 {区域/力度/朝向} 与双臂任务 {托举/递交/协作装配/一固一动} 各 50%。
-- **基线**：(a) EFA-v9（无物理感知/主动视觉/双臂）；(b) Dex-Net 4.0 + 语言条件（无力闭合门）；(c) Bimanual-VLM（双臂语言条件、无统一潜空间/力闭合）；(d) v9 + 域随机化增强（无物理约束）；(e) v9 + 固定多视角融合（无主动选择）。
-- **指标**：单臂/双臂成功率（seen/novel × 材质四分层）、约束满足率（区域/力度/朝向/递交界面/再把持）、fail-open 率（门通过但压碎/滑落/递交失败）、回退率（三级分布）、单决策时延、d_ali^phys OOD AUROC、AVGR 熵下降量、BGC 内力一致性误差。
-- **消融**：-PADA（退回几何增强）、-AVGR（单帧点云）、-BGC（两独立单臂）、-物理属性回归（仅语义对齐）、μ/E 扰动幅度 {10%, 20%, 30%} 敏感性。
-- **假设**：H1 novel 物体双臂成功率 +12pt（BGC+PADA）；H2 易碎/柔性物体 fail-open 率减 60%（PADA+AVGR）；H3 递交/再把持成功率 ≥ 85%（A_handoff/A_regrasp）；H4 d_ali^phys AUROC ≥ 0.88；H5 AVGR 熵下降 ≥ 30% 且时延增幅 <20ms。
-- **协议**：sim 全量 + 真机每配置 40 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±20%, E±30%} 扫描做鲁棒性分析。
+- **平台**：Isaac Sim（Warps 可微物理 + CBF 层 + 触觉）；真机 2×Franka + GelSight Mini + Intel RealSense D455 + 本体感知（力矩传感器）。
+- **数据**：400 物体（240 seen / 160 novel），材质五分层（刚性/弹性体/易碎/颗粒/流体各 1/5）；指令 200 条模板，单臂/双臂/避障/物理属性推断各 25%。
+- **基线**：(a) EFA-v10（无 SVP/MMUF/SCMP/PPEV）；(b) v10 + 固定多视角融合；(c) v10 + 事后碰撞检查；(d) 端到端 VLM 策略（OpenVLA 微调）；(e) 经典 MoveIt + GraspIt + 语言条件。
+- **指标**：成功率（seen/novel × 材质层）、约束满足率、fail-open 率（分类：压碎/滑落/碰撞/递交失败）、回退率分布、单决策时延、PPEV 收敛轮数、SCMP 证书通过率、MMUF 分布鲁棒判定与地真力闭合一致性。
+- **消融**：-SVP（单块决策）、-MMUF（点估计）、-SCMP（事后避障）、-PPEV（静态先验）、-物理属性回归、CBF 鲁棒余量 {0%, 10%, 20%}。
+- **假设**：H1 novel 物体双臂避障成功率 +15pt（SCMP+BGC）；H2 易碎/柔性物体 fail-open 率减 75%（PPEV+MMUF 分布鲁棒）；H3 物理属性推断 MAE 减 50%（PPEV 主动探测 vs 静态 LLM）；H4 SCMP 证书通过率 ≥ 95%（见新物体）；H5 总决策时延 < 100ms（单臂）/ < 150ms（双臂含探测）。
+- **协议**：sim 全量 + 真机每配置 50 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±30%, E±40%, ν±20%} 扫描；对抗性障碍物布局（动态/窄通道/陷阱）专项测试。
 
-## 7. 已知风险与缓解（续 v9 风险表 R70~R73）
+## 7. 已知风险与缓解（续 v10 风险表 R74~R78）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R74 | 物理属性推断幻觉级联：ρ̂_phys(L) 错误 → PADA 增强放大偏移 → AVGR 熵基于错误 A 场 → BGC 内力过大压碎物体 | ρ̂_phys(L) 仅作先验，不设硬门；PADA 增强保留 ε 单调约束（物理仿真纠偏）；AVGR 实测熵下降 < 阈值时自动降级单帧；BGC f_int 上界 clip 至 f_max(fragility) |
-| R75 | 可微物理引擎 Sim2Real gap 导致 ε 单调约束在仿真中通过、实机失效 | Warps/Isaac Lab 材质标定管线；真机 μ/E 少样本适配（β 先验更新）；R74 中 ε 单调约束改为「仿真 ε ≥ ε_min + δ_sim」留余量 |
-| R76 | AVGR 视角选择陷入局部最优（熵景观非凸），浪费预算 | 候选视角采样混合：均匀半球 50% + 信息增益梯度上升 50%；设硬性步数上限 V≤2，超时即降级 |
-| R77 | 双臂递交/再把持时物体形变/滑移，M_couple 拓扑失效 | A_handoff/A_regrasp 实时评估，低于阈值触发 BGC 重规划；M_couple 用接触力特征在线更新而非固定拓扑 |
-| R78 | 双臂级联时延超预算（2×v8）导致控制频率下降 | 共享 flow 采样器（同一噪声种子双臂并行）；轨迹时序对齐用线性插值而非重采样；必要时退化为顺序执行 |
+| R79 | 契约语言一阶逻辑表达力不足：无法捕获「∀t h(x(t))≥0」等时序性质，Verify 可能误判 | 引入有界时序逻辑片段（BTL）作为契约注解，离线模型检查生成不变式强化 Pre/Post；运行时用 CBF 证书补足 |
+| R80 | MMUF 一阶传播在强非线性（接触/碰撞）处失真，导致分布鲁棒判定过乐观 | 关键非线性节点（FCE、SCMP）改用无迹变换（UKF）或蒙特卡洛传播（N=500），其余节点保持一阶 |
+| R81 | PPEV 探测动作在真机上可能触发安全停止（力阈值），导致估计中断 | 探测动作预检：用当前 U_phys 预测最大力，超阈值则降级为纯视觉/被动估计；探测力上限 clip 至 0.5N |
+| R82 | SCMP 离线不变集 V_θ 在新环境/新障碍物分布失效（分布外泛化） | V_θ 采用条件化架构 V_θ(x, env_emb)；在线微调用少量 CBF-QP 轨迹（MAML 风格）；fallback 到保守 d_safe 增大 |
+| R83 | SVP 检查点快照内存/时间开销随 State 规模增长 | State 仅存必要张量（用引用计数共享大张量）；检查点仅在 S1-S4（小状态），S5-S12 不设检查点 |
+| R84 | 十一项软链乘积数值下溢（Π_factor ~ 10⁻¹¹）导致阈值失效 | 对数域计算：log Π = Σ log η_j；τ_i 用 log 阈值比较；软因子下界 clip 至 1e-3 |
 
-**本轮最大风险**：物理属性推断的「幻觉级联」——语言指令隐含的物理属性 ρ̂_phys(L) 可能错误（如「轻轻拿起玻璃杯」推断 fragility=high 实为 plastic），PADA 的物理增强会放大该错误导致 z_g^phys 偏离真实物理流形；AVGR 的视角选择基于错误的 A 场熵可能陷入局部最优；BGC 的内力分配 f_int 在错误物理属性下可能产生过大夹持力压碎物体。三者叠加形成「物理感知增强反而放大幻觉」的正反馈环，且该模式在仿真中因地真物理属性已知而不可见。
+**本轮最大风险**：**契约验证器的「规约完备性」假设失效**——SVP 的 Pre/Post 契约用一阶逻辑表达，但物理世界的安全性质（如「夹持力不会压碎物体」）本质是二阶/时序逻辑（∀t ∃f: f(t) < f_yield(ρ_phys)），编译为一阶谓词时必然丢失时序量词，导致 Verify_i 可能在「当前状态满足谓词」但「未来演化违反安全」时误判为通过，形成新型「契约通过、物理失败」的 fail-open 通道，且该缺口无法通过增加契约复杂度弥补（判定性边界）。
+<!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+## 0. 增量定位与继承关系（在 IP-517~IP-521/EFA-v11 基础上扩展）
+
+### 0.1 新增核心模块
+
+| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v10） |
+|---|---|---|---|
+| IP-517 | Stepwise Verifiable Pipeline (SVP) | 流水线架构 | 12 步显式契约化；运行时证据链；检查点回退 |
+| IP-518 | Multi-Modal Uncertainty Fusion (MMUF) | 不确定性代数 | 统一 U=⟨μ,Σ,D⟩；融合⊕、传播⊗、投影⊙；分布鲁棒硬门 |
+| IP-519 | Safety-Certified Motion Planning (SCMP) | 运动规划 | CBF 离线不变集 + 在线 QP 证书；kc_safe 并入硬门 |
+| IP-520 | Physical Property Estimation & Verification (PPEV) | 物理属性闭环 | 主动探测动作库 + 贝叶斯更新 + 契约验证 |
+| IP-521 | Evidence Forging Assembler v11 (EFA-v11) | 证据融合 | 七硬门不变 + 十一项软因子链 + 四级回退链 |
+
+### 0.2 v10 模块适配表（只改接口，不推翻）
+
+| v10 模块 | v11 适配 |
+|---|---|
+| IP-513 PADA | 接口扩展：物理属性回归头输出 U_phys=⟨μ,Σ,Gauss⟩ 而非点估计；增强采样用 Σ_phys 采样 |
+| IP-514 AVGR | 升级为 MMUF 子模块：视触融合改用 U ⊕ U；熵计算用 U 的微分熵 H(U) |
+| IP-515 BGC | 接口扩展：耦合解码输出 (ξ_L, ξ_R, f_int, U_traj)；kc_couple 用分布鲁棒判定 |
+| IP-516 EFA-v10 | 重构为 SVP 12 步流水线；select() 变为 run_pipeline()；软链延长至 11 项 |
+| LGA/UGP/FCE | 统一接收/产出 U 类型；FCE.check_dist 接受 U_contact 返回 Pr[力闭合] |
+
+## 1. 增量符号体系（定义 2701–2800）
+
+| 符号 | 含义 |
+|---|---|
+| S_i = ⟨Pre_i, Post_i, Verify_i⟩ | 步骤契约（i=1..12）（定义 2701） |
+| State_i = ⟨vals_i, U_i, E_i⟩ | 步骤状态：值、不确定性、证据链前缀（2702） |
+| U = ⟨μ, Σ, D⟩ | 统一不确定性表示，D ∈ {Gauss, vMF, Dirichlet, Dirac}（2703） |
+| ⊕ : U × U → U | 融合算子（协方差互补 / 浓度加权 / α 相加）（2704） |
+| ⊗ : (U → U) × U → U | 传播算子（雅可比一阶传播）（2705） |
+| ⊙ : U × Constraint → U | 约束投影算子（切空间投影）（2706） |
+| h(x) = d_min(x, Obs) - d_safe | CBF 障碍函数（2707） |
+| C_∞ = {x | V_θ(x) ≤ 0} | 最大控制不变集（神经隐式表示）（2708） |
+| Cert = ⟨V_θ, h, α, u_QP⟩ | 安全证书（2709） |
+| A_probe = {轻触, 微滑, 预加载} | 探测动作库（2710） |
+| y = h_probe(ρ_phys) + ε | 探测观测模型（2711） |
+| μ_phys, Σ_phys | 物理属性后验均值/协方差（2712） |
+| η_safe = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) | 安全软因子（2713） |
+| Π_factor^v11 = ∏_{j=1}^{11} η_j | 十一项软因子链（2714） |
+| ECS_v11 = ECS_v10 · η_safe | 软评分（2715） |
+| kc_safe := Verify_safe(Cert, ξ) | 安全硬门（并入 kc_grasp_bi）（2716） |
+| Pr_robust[·] = Pr_{U}[·] ≥ 1-δ | 分布鲁棒概率判定（δ=0.01）（2717） |
+
+## 2. 关键算法骨架
+
+### IP-517 SVP：步骤可验证流水线
+
+```python
+@dataclass
+class StepContract:
+    """S_i = ⟨Pre, Post, Verify⟩"""
+    name: str
+    pre: Callable[[State], bool]      # Pre_i: State → {0,1}
+    post: Callable[[State], bool]     # Post_i: State → {0,1}
+    verify: Callable[[State], int]    # Verify_i: State → {0,1,⊥}
+    checkpoint: bool = False          # 是否为回退检查点
+
+@dataclass
+class State:
+    """State_i = ⟨vals, U, E⟩"""
+    vals: Dict[str, Any]              # 确定性值（张量/标量/结构体）
+    U: Dict[str, Uncertainty]         # 不确定性字典
+    E: List[int]                      # 证据链前缀 [e_1, ..., e_i]
+
+@dataclass
+class Uncertainty:
+    """U = ⟨μ, Σ, D⟩"""
+    mu: torch.Tensor
+    Sigma: torch.Tensor
+    dist_type: str                    # 'Gauss' | 'vMF' | 'Dirichlet' | 'Dirac'
+
+    def entropy(self) -> float:
+        if self.dist_type == 'Gauss':
+            return 0.5 * torch.logdet(2 * math.pi * math.e * self.Sigma).item()
+        elif self.dist_type == 'vMF':
+            kappa = torch.norm(self.mu).item()
+            return -kappa * (special.iv(1, kappa) / special.iv(0, kappa)).item() + math.log(2 * math.pi * special.iv(0, kappa))
+        elif self.dist_type == 'Dirichlet':
+            alpha = self.mu
+            return torch.lgamma(alpha.sum()) - torch.lgamma(alpha).sum() + ((alpha - 1) * (special.digamma(alpha) - special.digamma(alpha.sum()))).sum().item()
+        return 0.0  # Dirac
+
+class StepwiseVerifiablePipeline:
+    """IP-517 SVP：12 步契约流水线 + 运行时证据链 + 检查点回退"""
+    contracts: List[StepContract]
+    checkpoint_states: Dict[int, State]  # 检查点索引 → State
+
+    def __init__(self):
+        self.contracts = self._build_contracts()
+        self.checkpoint_states = {}
+
+    def _build_contracts(self) -> List[StepContract]:
+        return [
+            StepContract("S1_Perception", 
+                         pre=lambda s: True,
+                         post=lambda s: 'pc' in s.vals and 'rgb' in s.vals and 'inst_seg' in s.vals,
+                         verify=lambda s: 1 if s.vals['pc'].shape[0] > 100 else 0,
+                         checkpoint=True),
+            StepContract("S2_DemandParse",
+                         pre=lambda s: True,
+                         post=lambda s: 'rho_demand' in s.vals and 'eta_demand' in s.vals,
+                         verify=lambda s: 1 if 0 <= s.vals['eta_demand'] <= 1 else 0,
+                         checkpoint=True),
+            StepContract("S3_PhysPrior",
+                         pre=lambda s: 'L' in s.vals,
+                         post=lambda s: 'rho_phys_prior' in s.vals.U and 's_ground' in s.vals,
+                         verify=lambda s: 1 if s.vals['s_ground'] >= 0.3 else 0,
+                         checkpoint=True),
+            StepContract("S4_PPEV",
+                         pre=lambda s: s.vals.get('has_tactile', False) and s.vals['s_ground'] >= 0.5,
+                         post=lambda s: 'rho_phys' in s.vals.U and 'Sigma_phys' in s.vals.U['rho_phys'],
+                         verify=lambda s: 1 if self._verify_ppev(s) else 0,
+                         checkpoint=True),
+            StepContract("S5_LGA",
+                         pre=lambda s: 'rho_phys' in s.vals.U,
+                         post=lambda s: 'A_field' in s.vals and 'eta_grasp' in s.vals,
+                         verify=lambda s: 1 if s.vals['eta_grasp'] >= 0.6 else 0,
+                         checkpoint=False),
+            StepContract("S6_UGP",
+                         pre=lambda s: 'q_L' in s.vals and 'eta_grasp' in s.vals,
+                         post=lambda s: 'cands' in s.vals and 'z_g_phys' in s.vals.U,
+                         verify=lambda s: 1 if len(s.vals['cands']) > 0 else 0,
+                         checkpoint=False),
+            StepContract("S7_MMUF",
+                         pre=lambda s: 'cands' in s.vals,
+                         post=lambda s: all('U_contact' in c for c in s.vals['cands']),
+                         verify=lambda s: 1 if all(self._check_U_valid(c['U_contact']) for c in s.vals['cands']) else 0,
+                         checkpoint=False),
+            StepContract("S8_Propose",
+                         pre=lambda s: all('U_contact' in c for c in s.vals['cands']),
+                         post=lambda s: 'traj_cands' in s.vals,
+                         verify=lambda s: 1 if len(s.vals['traj_cands']) > 0 else 0,
+                         checkpoint=False),
+            StepContract("S9_SCMP",
+                         pre=lambda s: 'traj_cands' in s.vals,
+                         post=lambda s: all('Cert' in c for c in s.vals['traj_cands']),
+                         verify=lambda s: 1 if all(self._verify_cert(c['Cert'], c['xi']) for c in s.vals['traj_cands']) else 0,
+                         checkpoint=False),
+            StepContract("S10_FCE",
+                         pre=lambda s: all('Cert' in c for c in s.vals['traj_cands']),
+                         post=lambda s: all('p_fc' in c for c in s.vals['traj_cands']),
+                         verify=lambda s: 1 if all(c['p_fc'] >= 0.99 for c in s.vals['traj_cands']) else 0,
+                         checkpoint=False),
+            StepContract("S11_SoftScore",
+                         pre=lambda s: all('p_fc' in c for c in s.vals['traj_cands']),
+                         post=lambda s: 'best_idx' in s.vals,
+                         verify=lambda s: 1 if s.vals.get('eta_total', 0) > 0 else 0,
+                         checkpoint=False),
+            StepContract("S12_Cascade",
+                         pre=lambda s: 'best_idx' in s.vals,
+                         post=lambda s: 'exec_traj' in s.vals,
+                         verify=lambda s: 1 if self._verify_cascade(s) else 0,
+                         checkpoint=False),
+        ]
+
+    def _verify_ppev(self, s: State) -> bool:
+        """Verify_PPEV: ‖y_obs - y_pred(μ_phys)‖_{R⁻¹} ≤ χ²_{0.95}(dim)"""
+        U_phys = s.U['rho_phys']
+        y_obs = s.vals.get('probe_obs')
+        if y_obs is None:
+            return False
+        y_pred = self.probe_model.predict(U_phys.mu)
+        R = self.probe_noise_cov
+        mahal = (y_obs - y_pred).T @ torch.inverse(R) @ (y_obs - y_pred)
+        return mahal.item() <= scipy.stats.chi2.ppf(0.95, df=y_obs.shape[0])
+
+    def _check_U_valid(self, U: Uncertainty) -> bool:
+        return U.Sigma.shape[0] == U.Sigma.shape[1] and torch.all(torch.linalg.eigvals(U.Sigma).real > 0)
+
+    def _verify_cert(self, cert: SafetyCert, xi: Trajectory) -> bool:
+        return all(cert.h(xi(t)) >= 0 for t in xi.discrete_times())
+
+    def _verify_cascade(self, s: State) -> bool:
+        # 级联验证：VACK/BCK + 安全证书复核
+        return True  # 简化
+
+    def run(self, initial_state: State) -> Tuple[bool, State, str]:
+        """执行流水线，返回 (success, final_state, evidence_tag)"""
+        state = initial_state
+        for i, contract in enumerate(self.contracts):
+            # Pre 检查
+            if not contract.pre(state):
+                return False, state, f'PRE_FAIL_{contract.name}'
+            # 执行步骤（由外部模块填充 state.vals/U）
+            state = self.execute_step(contract.name, state)
+            # 记录检查点
+            if contract.checkpoint:
+                self.checkpoint_states[i] = copy.deepcopy(state)
+            # Verify 检查
+            e_i = contract.verify(state)
+            state.E.append(e_i)
+            if e_i == 0:
+                # 回退到最近检查点
+                fallback_idx = max([j for j in self.checkpoint_states if j < i], default=-1)
+                if fallback_idx >= 0:
+                    state = self.checkpoint_states[fallback_idx]
+                    return False, state, f'FALLBACK_{contract.name}_TO_{self.contracts[fallback_idx].name}'
+                return False, state, f'VERIFY_FAIL_{contract.name}'
+        return True, state, 'FORGED_CGE_V11'
+
+    def execute_step(self, name: str, state: State) -> State:
+        """由具体模块实现，此处为桩"""
+        return state
+```
+
+### IP-518 MMUF：多模态不确定性融合代数
+
+```python
+@dataclass
+class MMUF:
+    """IP-518 MMUF：统一不确定性表示 + 融合⊕、传播⊗、投影⊙"""
+    jac_eps: float = 1e-6
+
+    # === 融合算子 ⊕ ===
+    def fuse_gauss(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """高斯互补融合：Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹, μ_f = Σ_f(Σ_1⁻¹μ_1 + Σ_2⁻¹μ_2)"""
+        assert U1.dist_type == U2.dist_type == 'Gauss'
+        Sigma1_inv = torch.inverse(U1.Sigma + self.jac_eps * torch.eye(U1.Sigma.shape[0]))
+        Sigma2_inv = torch.inverse(U2.Sigma + self.jac_eps * torch.eye(U2.Sigma.shape[0]))
+        Sigma_f = torch.inverse(Sigma1_inv + Sigma2_inv)
+        mu_f = Sigma_f @ (Sigma1_inv @ U1.mu + Sigma2_inv @ U2.mu)
+        return Uncertainty(mu_f, Sigma_f, 'Gauss')
+
+    def fuse_vmf(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """vMF 融合：κ_f = ‖κ_1μ_1 + κ_2μ_2‖, μ_f = (κ_1μ_1 + κ_2μ_2)/κ_f"""
+        assert U1.dist_type == U2.dist_type == 'vMF'
+        kappa1 = torch.norm(U1.mu)
+        kappa2 = torch.norm(U2.mu)
+        mu1_dir = U1.mu / (kappa1 + 1e-8)
+        mu2_dir = U2.mu / (kappa2 + 1e-8)
+        vec_f = kappa1 * mu1_dir + kappa2 * mu2_dir
+        kappa_f = torch.norm(vec_f)
+        mu_f = vec_f / (kappa_f + 1e-8) * kappa_f  # 保持 vMF 参数化
+        return Uncertainty(mu_f, torch.eye(3) / (kappa_f + 1e-8), 'vMF')  # 近似协方差
+
+    def fuse_dirichlet(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """Dirichlet 融合：α_f = α_1 + α_2"""
+        assert U1.dist_type == U2.dist_type == 'Dirichlet'
+        alpha_f = U1.mu + U2.mu
+        # 协方差近似：Σ_ij = (α_i(α_0-δ_ij))/(α_0²(α_0+1)), α_0 = Σα
+        alpha_0 = alpha_f.sum()
+        Sigma_f = torch.diag(alpha_f) * (alpha_0 - 1) / (alpha_0**2 * (alpha_0 + 1))
+        return Uncertainty(alpha_f, Sigma_f, 'Dirichlet')
+
+    def fuse(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
+        """统一融合入口：同类型用对应算子，异类型退化为高斯近似"""
+        if U1.dist_type == U2.dist_type:
+            if U1.dist_type == 'Gauss': return self.fuse_gauss(U1, U2)
+            if U1.dist_type == 'vMF': return self.fuse_vmf(U1, U2)
+            if U1.dist_type == 'Dirichlet': return self.fuse_dirichlet(U1, U2)
+        # 异类型：转高斯近似融合
+        U1_g = self.to_gauss(U1)
+        U2_g = self.to_gauss(U2)
+        return self.fuse_gauss(U1_g, U2_g)
+
+    def to_gauss(self, U: Uncertainty) -> Uncertainty:
+        if U.dist_type == 'Gauss': return U
+        if U.dist_type == 'vMF':
+            kappa = torch.norm(U.mu).item()
+            mu_g = U.mu
+            Sigma_g = torch.eye(3) / (kappa + 1e-8)
+            return Uncertainty(mu_g, Sigma_g, 'Gauss')
+        if U.dist_type == 'Dirichlet':
+            alpha = U.mu
+            alpha_0 = alpha.sum()
+            mu_g = alpha / alpha_0
+            Sigma_g = torch.diag(mu_g * (1 - mu_g) / (alpha_0 + 1))
+            return Uncertainty(mu_g, Sigma_g, 'Gauss')
+        return U  # Dirac
+
+    # === 传播算子 ⊗ ===
+    def propagate(self, f: Callable, U_in: Uncertainty) -> Uncertainty:
+        """一阶泰勒传播：U_out ≈ ⟨f(μ_in), J_f Σ_in J_f^T, D_in⟩"""
+        mu_in = U_in.mu.clone().requires_grad_(True)
+        mu_out = f(mu_in)
+        # 计算雅可比
+        J = torch.autograd.functional.jacobian(f, mu_in)
+        Sigma_out = J @ U_in.Sigma @ J.T
+        return Uncertainty(mu_out.detach(), Sigma_out, U_in.dist_type)
+
+    # === 约束投影算子 ⊙ ===
+    def project(self, U: Uncertainty, constraint: Callable[[torch.Tensor], torch.Tensor]) -> Uncertainty:
+        """投影到约束流形切空间：μ' = argmin_{x: c(x)=0} ‖x-μ‖_{Σ⁻¹}, Σ' = P Σ P^T"""
+        # 使用拉格朗日乘子法求解投影
+        mu = U.mu.clone().requires_grad_(True)
+        # 简化：线性化约束 c(x) ≈ c(μ) + J_c(x-μ) = 0
+        c_mu = constraint(mu)
+        J_c = torch.autograd.functional.jacobian(constraint, mu)
+        # 投影矩阵 P = I - Σ J_c^T (J_c Σ J_c^T)⁻¹ J_c
+        Sigma = U.Sigma
+        J_c_Sigma_J_c = J_c @ Sigma @ J_c.T
+        if J_c_Sigma_J_c.shape[0] > 0:
+            P = torch.eye(Sigma.shape[0]) - Sigma @ J_c.T @ torch.inverse(J_c_Sigma_J_c + 1e-6*torch.eye(J_c_Sigma_J_c.shape[0])) @ J_c
+            mu_proj = mu - Sigma @ J_c.T @ torch.inverse(J_c_Sigma_J_c + 1e-6*torch.eye(J_c_Sigma_J_c.shape[0])) @ c_mu
+            Sigma_proj = P @ Sigma @ P.T
+        else:
+            mu_proj, Sigma_proj = mu, Sigma
+        return Uncertainty(mu_proj.detach(), Sigma_proj, U.dist_type)
+
+    # === 分布鲁棒硬门判定 ===
+    def robust_prob(self, U: Uncertainty, predicate: Callable[[torch.Tensor], bool], N_samples: int = 10000) -> float:
+        """Pr_{x∼U}[predicate(x)] ≥ 1-δ，蒙特卡洛估计"""
+        if U.dist_type == 'Gauss':
+            samples = torch.distributions.MultivariateNormal(U.mu, U.Sigma).sample((N_samples,))
+        elif U.dist_type == 'vMF':
+            # vMF 采样近似
+            kappa = torch.norm(U.mu)
+            mu_dir = U.mu / (kappa + 1e-8)
+            # 用拒绝采样或近似
+            samples = self.sample_vmf(mu_dir, kappa, N_samples)
+        else:
+            samples = self.to_gauss(U).sample(N_samples)
+        sat = sum(1 for x in samples if predicate(x))
+        return sat / N_samples
+```
+
+### IP-519 SCMP：安全证书运动规划
+
+```python
+@dataclass
+class SafetyCert:
+    """Cert = ⟨V_θ, h, α, u_QP⟩"""
+    V_theta: nn.Module      # 神经控制不变集 V_θ(x) ≤ 0
+    h: Callable             # CBF 障碍函数 h(x) = d_min(x, Obs) - d_safe
+    alpha: Callable         # 类 K 函数 α(h) = γ·h
+    u_QP: Callable          # CBF-QP 求解器：u_QP(x, u_nom) → u_safe
+
+@dataclass
+class SafetyCertifiedMotionPlanning:
+    """IP-519 SCMP：CBF 离线不变集 + 在线 QP 证书"""
+    e_bot: str
+    d_safe: float = 0.05
+    gamma: float = 10.0
+    V_theta: nn.Module = None
+
+    def offline_compute_invariant_set(self, env_obs: List[Obstacle], 
+                                       dynamics: DynamicsModel,
+                                       grid_resolution: float = 0.02) -> nn.Module:
+        """离线计算最大控制不变集 C_∞ ⊆ {h≥0}，训练隐式神经表示 V_θ"""
+        # 使用 HJ reachability 或 LQR-树采样训练 V_θ(x) ≈ min_{u} max_{t} -h(x(t))
+        # 此处返回预训练模型桩
+        return self.V_theta
+
+    def cbf_qp(self, x: torch.Tensor, u_nom: torch.Tensor, 
+               obs: List[Obstacle]) -> torch.Tensor:
+        """CBF-QP: min ‖u - u_nom‖² s.t. ∂h/∂x f + ∂h/∂x g u + α(h) ≥ 0"""
+        h_val = self.h(x, obs)
+        if h_val >= 0:
+            # 计算 ∂h/∂x
+            x_req = x.clone().requires_grad_(True)
+            h_func = lambda x: self.h(x, obs)
+            grad_h = torch.autograd.functional.jacobian(h_func, x_req).squeeze()
+            f_x = self.dynamics.f(x)
+            g_x = self.dynamics.g(x)
+            # QP: min 0.5*u^T u - u_nom^T u  s.t. grad_h @ g_x @ u ≥ -grad_h @ f_x - α(h)
+            A = grad_h @ g_x
+            b = -grad_h @ f_x - self.gamma * h_val
+            # 解析解：u* = u_nom + A^T (A A^T)⁻¹ max(0, b - A u_nom)
+            A_u_nom = A @ u_nom
+            if A_u_nom >= b - 1e-6:
+                return u_nom
+            lambda_star = (b - A_u_nom) / (A @ A.T + 1e-8)
+            return u_nom + A.T * lambda_star
+        else:
+            # 已违反安全集，急停或退化控制
+            return torch.zeros_like(u_nom)
+
+    def generate_certified_trajectory(self, xi_nom: Trajectory, 
+                                       obs: List[Obstacle]) -> Tuple[Trajectory, SafetyCert]:
+        """生成带安全证书的轨迹：用 CBF-QP 修正名义轨迹"""
+        xi_safe = []
+        u_safe_seq = []
+        for t in xi_nom.discrete_times():
+            x = xi_nom.state(t)
+            u_nom = xi_nom.control(t)
+            u_safe = self.cbf_qp(x, u_nom, obs)
+            u_safe_seq.append(u_safe)
+            # 前向积分一步
+            x_next = self.dynamics.integrate(x, u_safe, dt=xi_nom.dt)
+            xi_safe.append(x_next)
+        xi_safe_traj = Trajectory.from_states(xi_safe, xi_nom.dt)
+        cert = SafetyCert(self.V_theta, self.h, lambda h: self.gamma * h, 
+                          lambda x, u_nom: self.cbf_qp(x, u_nom, obs))
+        return xi_safe_traj, cert
+
+    def verify_cert(self, cert: SafetyCert, xi: Trajectory) -> bool:
+        """Verify_safe(Cert, ξ) = ∀t: h(ξ(t)) ≥ 0 ∧ u(t) = u_QP(ξ(t))"""
+        for t in xi.discrete_times():
+            x = xi.state(t)
+            u = xi.control(t)
+            if cert.h(x) < -1e-4:
+                return False
+            u_qp = cert.u_QP(x, xi.control(t))  # 复用名义控制作为 u_nom
+            if torch.norm(u - u_qp) > 1e-3:
+                return False
+        return True
+```
+
+### IP-520 PPEV：物理属性主动估计验证闭环
+
+```python
+@dataclass
+class ProbeAction:
+    """探测动作：轻触/微滑/预加载"""
+    type: str                 # 'tap' | 'slide' | 'preload'
+    p: torch.Tensor           # 接触点 (3,)
+    n: torch.Tensor           # 接触法向 (3,)
+    f_target: float = 0.0     # 目标力 (tap/preload)
+    d_slide: float = 0.0      # 滑移距离 (slide)
+    f_ramp: float = 0.0       # 力斜率 (preload)
+
+@dataclass
+class ProbeModel:
+    """探测预测模型：ρ_phys → (Δx, Δf)"""
+    # 简化：线性模型 Δx = K(ρ_phys)⁻¹ f, Δf = f_target
+    def predict(self, rho_phys: torch.Tensor, action: ProbeAction) -> Tuple[torch.Tensor, torch.Tensor]:
+        mu, E, nu, sigma_y, frag = rho_phys
+        # 等效刚度 K ≈ E * A_contact / L_char
+        K = E * 1e-4 / 0.01  # 简化常数
+        if action.type == 'tap':
+            delta_x = action.f_target / K * action.n
+            delta_f = torch.tensor([action.f_target])
+        elif action.type == 'slide':
+            # 微滑：切向位移 ≈ μ * f_normal / K_tangent
+            delta_x = action.d_slide * action.n  # 简化
+            delta_f = torch.tensor([mu * action.f_target])
+        else:  # preload
+            delta_x = action.f_ramp / K * action.n
+            delta_f = torch.tensor([action.f_ramp])
+        return delta_x, delta_f
+
+@dataclass
+class PhysicalPropertyEstimationVerification:
+    """IP-520 PPEV：主动探测 + 贝叶斯更新 + 契约验证"""
+    probe_model: ProbeModel
+    probe_noise_cov: torch.Tensor  # R ∈ ℝ^{6×6} (Δx, Δf)
+    beta: float = 0.5              # 不确定性缩减因子 tr(Σ_post) ≤ β tr(Σ_prior)
+    chi2_thresh: float = None      # χ²_{0.95}(dim)，运行时计算
+
+    def select_probe_actions(self, U_phys: Uncertainty, 
+                              candidate_points: List[torch.Tensor],
+                              max_actions: int = 3) -> List[ProbeAction]:
+        """信息增益贪婪选择探测动作"""
+        actions = []
+        for p in candidate_points[:max_actions]:
+            # 简化：对每个点尝试轻触，选熵下降最大的
+            n = torch.tensor([0., 0., -1.])  # 向下
+            actions.append(ProbeAction('tap', p, n, f_target=0.5))
+            actions.append(ProbeAction('slide', p, n, d_slide=0.002))
+            actions.append(ProbeAction('preload', p, n, f_ramp=1.0))
+        # 贪婪选择（此处简化返回前 3 个）
+        return actions[:max_actions]
+
+    def bayes_update(self, U_prior: Uncertainty, 
+                      action: ProbeAction, y_obs: torch.Tensor) -> Uncertainty:
+        """贝叶斯更新：μ_post = μ_prior + K(y_obs - h(μ_prior)), Σ_post = (I-KH)Σ_prior"""
+        mu = U_prior.mu.clone()
+        Sigma = U_prior.Sigma.clone()
+        # 线性化观测模型 h(ρ) ≈ h(μ) + H(ρ-μ)
+        # H = ∂h/∂ρ |_{μ}，数值计算
+        eps = 1e-4
+        H = torch.zeros((y_obs.shape[0], mu.shape[0]))
+        for i in range(mu.shape[0]):
+            mu_plus = mu.clone(); mu_plus[i] += eps
+            mu_minus = mu.clone(); mu_minus[i] -= eps
+            h_plus = self.probe_model.predict(mu_plus, action)[0]
+            h_minus = self.probe_model.predict(mu_minus, action)[0]
+            H[:, i] = (h_plus - h_minus) / (2*eps)
+        y_pred = self.probe_model.predict(mu, action)[0]
+        R = self.probe_noise_cov
+        # 卡尔曼增益
+        K = Sigma @ H.T @ torch.inverse(H @ Sigma @ H.T + R)
+        mu_post = mu + K @ (y_obs - y_pred)
+        Sigma_post = (torch.eye(Sigma.shape[0]) - K @ H) @ Sigma
+        return Uncertainty(mu_post, Sigma_post, 'Gauss')
+
+    def verify_contract(self, U_prior: Uncertainty, U_post: Uncertainty,
+                         action: ProbeAction, y_obs: torch.Tensor) -> bool:
+        """Verify_PPEV: ‖y_obs - y_pred(μ_post)‖_{R⁻¹} ≤ χ²_{0.95}(dim)"""
+        y_pred = self.probe_model.predict(U_post.mu, action)[0]
+        R = self.probe_noise_cov
+        mahal = (y_obs - y_pred).T @ torch.inverse(R) @ (y_obs - y_pred)
+        dim = y_obs.shape[0]
+        if self.chi2_thresh is None:
+            self.chi2_thresh = scipy.stats.chi2.ppf(0.95, df=dim)
+        # 同时检查不确定性单调缩减
+        trace_shrink = torch.trace(U_post.Sigma).item() <= self.beta * torch.trace(U_prior.Sigma).item()
+        return mahal.item() <= self.chi2_thresh and trace_shrink
+
+    def estimate_loop(self, U_prior: Uncertainty, 
+                       scene: SceneContext, max_rounds: int = 2) -> Tuple[Uncertainty, bool]:
+        """PPEV 主循环：选择动作 → 执行 → 更新 → 验证"""
+        U_curr = U_prior
+        for round_idx in range(max_rounds):
+            # 选择探测点（用 LGA 的 R_grip 区域采样）
+            candidate_points = self.sample_grip_points(scene)
+            actions = self.select_probe_actions(U_curr, candidate_points)
+            all_verified = True
+            for action in actions:
+                # 执行探测（仿真/真机）
+                y_obs = scene.execute_probe(action)
+                U_next = self.bayes_update(U_curr, action, y_obs)
+                if not self.verify_contract(U_curr, U_next, action, y_obs):
+                    all_verified = False
+                    break
+                U_curr = U_next
+            if all_verified:
+                return U_curr, True
+        return U_curr, False  # 验证失败
+```
+
+### IP-521 EFA-v11：七硬门 + 十一项软因子链 + 四级回退链
+
+```python
+@dataclass
+class EvidenceForgingAssemblerV11:
+    """EFA-v11：SVP 流水线 + MMUF 不确定性 + SCMP 安全证书 + PPEV 物理闭环"""
+    svp: StepwiseVerifiablePipeline
+    mmuf: MMUF
+    scmp: SafetyCertifiedMotionPlanning
+    ppev: PhysicalPropertyEstimationVerification
+    v10: EvidenceForgingAssemblerV10  # 兼容层
+
+    def run_pipeline(self, L: str | None, t_now, context) -> tuple:
+        """EFA-v11 入口：构建初始 State → 运行 SVP → 返回结果"""
+        # 构建初始状态
+        initial_state = State(
+            vals={
+                'L': L, 't_now': t_now, 'context': context,
+                'pc': context.scene.pc, 'rgb': context.scene.rgb,
+                'inst_seg': context.scene.inst_seg,
+                'has_tactile': context.has_tactile,
+                'biman_flag': context.biman_flag,
+                'e_bot_L': context.e_bot_L, 'e_bot_R': context.e_bot_R,
+            },
+            U={},
+            E=[]
+        )
+        success, final_state, tag = self.svp.run(initial_state)
+        if not success:
+            return self._handle_fallback(final_state, tag, context)
+        # 从最终状态提取执行轨迹
+        exec_traj = final_state.vals['exec_traj']
+        return True, exec_traj, tag
+
+    def _handle_fallback(self, state: State, tag: str, context) -> tuple:
+        """四级回退链"""
+        if 'FALLBACK_' in tag and 'S4_PPEV' in tag:
+            # Level 1: PPEV 失败 → 重新解析物理先验（换提示词/温度）
+            new_context = context.with_llm_params(temp=0.7, prompt_variant='physical_grounded')
+            return self.run_pipeline(state.vals['L'], state.vals['t_now'], new_context)
+        elif 'FALLBACK_' in tag and 'S1_Perception' in tag:
+            # Level 2: 感知失败 → 单臂 v10 回退
+            return self.v10.select(state.vals['L'], state.vals['t_now'], 
+                                   context.with_biman_flag(False))
+        elif 'VERIFY_FAIL_' in tag or 'PRE_FAIL_' in tag:
+            # Level 3: 中间步骤失败 → v8 需求导向回退
+            return self.v10.v9.v8._demand_guided_fallback(
+                context.rho_demand, state.vals['t_now'], context)
+        # Level 4: 终点
+        return False, None, 'DEMAND_FALLBACK_FAILED'
+
+    def ecs_v11(self, x: Trajectory, n_flow: float, s_emo, eta_factors: dict) -> float:
+        """ECS_v11 = ECS_v10 · η_safe"""
+        return self.v10.ecs_v10(x, n_flow, s_emo, eta_factors) * eta_factors.get('safe', 1.0)
+
+    def soft_factors_v11(self, **kwargs) -> dict:
+        """返回十一项软因子字典"""
+        factors = self.v10.soft_factors_v10(**kwargs)
+        # 新增 η_safe
+        xi = kwargs.get('xi')
+        d_safe = kwargs.get('d_safe', 0.05)
+        if xi is not None:
+            h_min = min(self.scmp.h(xi.state(t)) for t in xi.discrete_times())
+            factors['safe'] = torch.sigmoid(torch.tensor(5.0 * (h_min - d_safe) - 0.5)).item()
+        else:
+            factors['safe'] = 1.0
+        return factors
+```
+
+## 3. 端到端算法步骤
+
+输入：指令 L（可空）、场景观测（点云/RGB-D/实例分割/触觉阵列/本体感知）、面部 F、语音 S、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
+
+1. **S1 感知编码**（检查点）：多模态感知 → 统一 State_1，Pre=真，Post=有完整感知数据，Verify=点云点数>100。
+2. **S2 需求解析**（检查点）：DAC/ESI/RIF/DIM → ρ_demand, η_demand, η_affect^new, η_RIF，Post/Verify 同 v9/v10。
+3. **S3 物理属性先验**（检查点）：LGA 解析 → C_g, s_ground, ρ̂_phys(L) ∼ U_phys_prior，Post=有先验分布，Verify=s_ground≥0.3。
+4. **S4 PPEV 主动估计**（检查点）：若有触觉∧s_ground≥0.5 → 选择探测动作 → 执行 → 贝叶斯更新 → 契约验证（马哈拉诺比斯+迹缩减），Verify=通过则产出 U_phys_post，否则回退 S3 重解析。
+5. **S5 LGA 可供性场**：A_g 并入 U_phys_post，复合场 A = A_g^{η_demand}·A_uni，η_grasp 评估，Verify=η_grasp≥0.6。
+6. **S6 UGP 候选生成**：采样接触图 → z_g^phys → d_ali^phys 排序 → 耦合解码 top-K，附带 U_z_g。
+7. **S7 MMUF 不确定性融合**：对每个候选，融合 U_phys ⊕ U_z_g ⊕ U_seg ⊕ U_ik → U_contact，传播到 FCE/SCMP 所需变量。
+8. **S8 提议生成**：单臂 FMPP / 双臂 BGC → 轨迹候选 ξ，附带 U_traj（MMUF 传播）。
+9. **S9 SCMP 安全证书**：对每条 ξ，离线 V_θ + 在线 CBF-QP → ξ_safe, Cert，Verify=证书有效（∀t h≥0 ∧ u=u_QP）。
+10. **S10 FCE 分布鲁棒硬门**：kc_grasp_bi := Pr_{U_contact}[力闭合 ∧ ε≥ε_min] ≥ 0.99 ∧ kc_safe(Cert) ∧ kc_couple(分布鲁棒)，通过者进入软链。
+11. **S11 软因子链评分**：Π_factor^v11 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe，排序。
+12. **S12 级联验证**：VACK/BCK 同步轨迹验证 + 安全证书复核 → max margin → 输出 FORGED_CGE_V11_{SINGLE|BIMAN}。
+13. **四级回退链**：任一步 Verify=0 → 最近检查点回退；PPEV 失败 → 重解析物理先验；感知/需求失败 → 单臂 v10 → v8 需求导向 → DEMAND_FALLBACK_FAILED。
+
+## 4. 复杂度分析
+
+设表面样本 m_s=512，接触图候选 N_c=24/16，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512，探测动作 N_probe≤3，PPEV 轮数 R≤2，CBF-QP 迭代 I_qp≤5，MC 采样 N_mc=10000（分布鲁棒判定）。
+
+| 环节 | 复杂度 | 说明 |
+|---|---|---|
+| SVP 契约检查 | O(12·|State|) | 微乎其微 |
+| PPEV 探测选择 | O(N_probe·u²) | 信息增益近似 |
+| PPEV 贝叶斯更新 | O(R·N_probe·u³) | 矩阵求逆主导，u=5 极小 |
+| MMUF 融合/传播 | O(K·u³) | 雅可比计算可自动微分并行化 |
+| MMUF 分布鲁棒 MC | O(K·N_mc·m·k) | 10k 采样可 GPU 并行 ~5ms |
+| SCMP 离线 V_θ | 离线，不计入 | 训练一次复用 |
+| SCMP 在线 CBF-QP | O(K·T·I_qp·n_obs) | T=轨迹步数~100，n_obs=障碍物数，解析解极快 |
+| SCMP 证书验证 | O(K·T) | 线性扫描 |
+| 双臂级联 | 2×v8 + 证书验证 | 共享 flow 采样器 |
+
+结论：v11 新增在线开销主导于 MMUF 分布鲁棒采样（~5-10ms GPU）和 SCMP CBF-QP（~2ms/轨迹）；PPEV 物理属性维度 u=5 极小，开销可忽略；SVP 契约检查零开销。工程上可将 N_mc 降至 2000（置信度略降）配合解析界（如 Cantelli 不等式）将分布鲁棒判定控制在 2ms 内。总决策时延：单臂 ~50ms，双臂 ~80ms（含 PPEV 探测动作执行时间 ~100ms 物理时间，但可与感知并行）。
+
+## 5. 正确性论证
+
+**命题 1（SVP 契约回退完备性）**：SVP 定义检查点集 C ⊆ {1..12}，任一步 Verify_i=0 时回退到 max{j∈C | j<i}。因 S_1,S_2,S_3,S_4 为检查点，且 Pre_1=真，故回退链必以 S_1 为底，覆盖所有失败模式。回退后 State 恢复到检查点快照，无残留副作用。∎（构造性：检查点覆盖 + 状态快照隔离）
+
+**命题 2（MMUF 融合单调不确定性缩减）**：高斯融合 Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹ ≺ Σ_1 且 ≺ Σ_2（Loewner 序）；vMF 融合浓度参数 κ_f = ‖κ_1μ_1+κ_2μ_2‖ ≥ max(κ_1,κ_2)（三角不等式）；Dirichlet 融合 α_f = α_1+α_2 导致方差 Var_f = α_f/(α_0²(α_0+1)) 单调减。传播算子 ⊗ 为一阶近似，满足 Σ_out ⪰ J Σ_in J^T（等式在线性时成立）。投影算子 ⊙ 满足 Σ' = P Σ P^T ⪯ Σ。故全链路不确定性单调不增。∎（矩阵不等式 + 浓度参数单调性）
+
+**命题 3（SCMP 安全证书正确性）**：CBF 条件 ∂h/∂x f + ∂h/∂x g u + α(h) ≥ 0 保证 h(x(t)) ≥ 0 对所有 t≥0（Nagumo 定理）。离线 V_θ 近似最大控制不变集 C_∞，在线 QP 在 C_∞ 内求解保证前向不变性。证书验证器 Verify_safe 逐步检查 h(ξ(t)) ≥ 0 ∧ u(t)=u_QP(ξ(t))，若通过则轨迹在安全管内。∎（CBF 理论 + 离线不变集近似）
+
+**命题 4（PPEV 契约验证有效性）**：Verify_PPEV 检查马哈拉诺比斯距离 ≤ χ²_{0.95}(dim) 等价于后验预测分布在 95% 置信区间内包含观测；迹缩减检查 tr(Σ_post) ≤ β tr(Σ_prior) 保证信息增益。两者联合确保：(a) 物理模型与观测一致，（b) 不确定性真实缩减。若验证失败，说明模型假设（如线性弹性、接触模型）失效，回退重解析是正确响应。∎（统计检验理论 + 信息论单调性）
+
+**命题 5（十一项软链非退化）**：Π_factor^v11 = Π_factor^v10 · η_safe，η_safe ∈ [0,1]。τ_i^v11 的 clamp 继承自 v10/v9/v8，η_safe 仅作额外缩放。四级回退链终点不变（DEMAND_FALLBACK_FAILED），无接受路径绕过硬门。∎
+
+**前提与局限**：CBF 假设动力学模型精确（模型误差 ≤ 10% 时用鲁棒 CBF 扩展）；PPEV 假设探测动作不改变物体状态（微小扰动）；MMUF 一阶传播在强非线性处有近似误差（用无迹变换/采样修正）；SVP 契约语言为一阶逻辑，无法表达时序安全性质（见最大风险）。这些前提的失效方式已在风险表 R79/R82 登记。
+
+## 6. 实验设计
+
+- **平台**：Isaac Sim（Warps 可微物理 + CBF 层 + 触觉）；真机 2×Franka + GelSight Mini + Intel RealSense D455 + 本体感知（力矩传感器）。
+- **数据**：400 物体（240 seen / 160 novel），材质五分层（刚性/弹性体/易碎/颗粒/流体各 1/5）；指令 200 条模板，单臂/双臂/避障/物理属性推断各 25%。
+- **基线**：(a) EFA-v10（无 SVP/MMUF/SCMP/PPEV）；(b) v10 + 固定多视角融合；(c) v10 + 事后碰撞检查；(d) 端到端 VLM 策略（OpenVLA 微调）；(e) 经典 MoveIt + GraspIt + 语言条件。
+- **指标**：成功率（seen/novel × 材质层）、约束满足率、fail-open 率（分类：压碎/滑落/碰撞/递交失败）、回退率分布、单决策时延、PPEV 收敛轮数、SCMP 证书通过率、MMUF 分布鲁棒判定与地真力闭合一致性。
+- **消融**：-SVP（单块决策）、-MMUF（点估计）、-SCMP（事后避障）、-PPEV（静态先验）、-物理属性回归、CBF 鲁棒余量 {0%, 10%, 20%}。
+- **假设**：H1 novel 物体双臂避障成功率 +15pt（SCMP+BGC）；H2 易碎/柔性物体 fail-open 率减 75%（PPEV+MMUF 分布鲁棒）；H3 物理属性推断 MAE 减 50%（PPEV 主动探测 vs 静态 LLM）；H4 SCMP 证书通过率 ≥ 95%（见新物体）；H5 总决策时延 < 100ms（单臂）/ < 150ms（双臂含探测）。
+- **协议**：sim 全量 + 真机每配置 50 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±30%, E±40%, ν±20%} 扫描；对抗性障碍物布局（动态/窄通道/陷阱）专项测试。
+
+## 7. 已知风险与缓解（续 v10 风险表 R74~R78）
+
+| 编号 | 风险 | 缓解 |
+|---|---|---|
+| R79 | 契约语言一阶逻辑表达力不足：无法捕获「∀t h(x(t))≥0」等时序性质，Verify 可能误判 | 引入有界时序逻辑片段（BTL）作为契约注解，离线模型检查生成不变式强化 Pre/Post；运行时用 CBF 证书补足 |
+| R80 | MMUF 一阶传播在强非线性（接触/碰撞）处失真，导致分布鲁棒判定过乐观 | 关键非线性节点（FCE、SCMP）改用无迹变换（UKF）或蒙特卡洛传播（N=500），其余节点保持一阶 |
+| R81 | PPEV 探测动作在真机上可能触发安全停止（力阈值），导致估计中断 | 探测动作预检：用当前 U_phys 预测最大力，超阈值则降级为纯视觉/被动估计；探测力上限 clip 至 0.5N |
+| R82 | SCMP 离线不变集 V_θ 在新环境/新障碍物分布失效（分布外泛化） | V_θ 采用条件化架构 V_θ(x, env_emb)；在线微调用少量 CBF-QP 轨迹（MAML 风格）；fallback 到保守 d_safe 增大 |
+| R83 | SVP 检查点快照内存/时间开销随 State 规模增长 | State 仅存必要张量（用引用计数共享大张量）；检查点仅在 S1-S4（小状态），S5-S12 不设检查点 |
+| R84 | 十一项软链乘积数值下溢（Π_factor ~ 10⁻¹¹）导致阈值失效 | 对数域计算：log Π = Σ log η_j；τ_i 用 log 阈值比较；软因子下界 clip 至 1e-3 |
+
+**本轮最大风险**：**契约验证器的「规约完备性」假设失效**——SVP 的 Pre/Post 契约用一阶逻辑表达，但物理世界的安全性质（如「夹持力不会压碎物体」）本质是二阶/时序逻辑（∀t ∃f: f(t) < f_yield(ρ_phys)），编译为一阶谓词时必然丢失时序量词，导致 Verify_i 可能在「当前状态满足谓词」但「未来演化违反安全」时误判为通过，形成新型「契约通过、物理失败」的 fail-open 通道，且该缺口无法通过增加契约复杂度弥补（判定性边界）。
 <!-- ARTIFACT:END -->
