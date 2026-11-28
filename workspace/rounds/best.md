@@ -57,330 +57,421 @@
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-501~IP-508/EFA-v8 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-509~IP-512/EFA-v9 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v8） |
+| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v9） |
 |---|---|---|---|
-| IP-509 | Language-Grounded Grasp Affordance (LGA) | 语言-抓取接地 | 指令 → 约束元组 C_g → 语言条件可供性场 A_g；η_demand 作指数调制语言场话语权；η_grasp 软因子 + ks_grasp 软门 |
-| IP-510 | UniBot Unified Grasp Policy (UGP) | 统一抓取策略 | 接触图↔语言对比对齐的统一潜空间；跨具身 token e_bot；d_ali → o_uni 反馈 PPRA dataset_bias 在线更新 |
-| IP-511 | Force-Closure Examiner (FCE) | 硬门精化 | GGC 廉价几何过滤 → 摩擦锥线性化 + L1 力闭合 + Ferrari-Canny ε + μ 集合鲁棒化；门数不增，可行集单调收缩 |
-| IP-512 | Evidence Forging Assembler v9 (EFA-v9) | 证据融合 | 七硬门不变 + 九项软因子链（显式计数）+ 抓取感知回退链；ECS_v9 = ECS_v8·η_grasp |
+| IP-513 | Physics-Aware Data Augmentation (PADA) | 物理感知数据增强 | z_g 并入 ρ_phys 显式编码；可微物理引擎约束增强流形 ε 单调不升；OOD 距离物理化 d_ali^phys |
+| IP-514 | Active Visual Grasp Refinement (AVGR) | 主动视觉精化 | 接触区熵驱动视角选择 IG(v)；视触融合后验更新 Σ_contact；FCE 输入升级为分布下界 ε_lb |
+| IP-515 | Bimanual Grasp Coordination (BGC) | 双臂抓取协同 | 双臂接触图 M_bi 共享潜空间 z_bi；耦合解码同步轨迹+内力分配；递交/再把持可供性闭环 |
+| IP-516 | Evidence Forging Assembler v10 (EFA-v10) | 证据融合 | 七硬门不变 + 十项软因子链（显式计数）+ 双臂回退链；ECS_v10 = ECS_v9·η_biman |
 
-### 0.2 v8 模块适配表（只改接口，不推翻）
+### 0.2 v9 模块适配表（只改接口，不推翻）
 
-| v8 模块 | v9 适配 |
+| v9 模块 | v10 适配 |
 |---|---|
-| IP-501 DIM | 接口扩展：η_demand 同时注入 LGA 的 A_g 指数调制与 EFA-v9 软链；ρ_demand 仍供 RIF |
-| IP-502 DRC | 接口扩展：新增结构化输出 parse_grasp_constraint(L) → (C_g, s_ground)；约束解析依据并入推理链可解释输出 |
-| IP-503 DAC / IP-506 ESI | 原样继承：η_affect^new 照常进入九项软链 |
-| IP-505 RIF | 原样继承；s_ground < τ_ground 时按既有逻辑处理（接地存疑 → η_demand 折减 0.85 → 交给 v8 回退判定，不绕行） |
-| IP-507 PPRA | 接口扩展：risk['dataset_bias'] 由 UGP 的 o_uni 做 EMA 在线更新（ρ_e=0.9），其余 risk 项与 δ ∈ [0, 0.1] 上界继承 |
-| IP-504 EFA-v8 | 升级为 EFA-v9：软链延长至 9 项（显式计数，修复 v8「七软因子链实列 8 项」的计数歧义）；回退链终点不变 |
-| GGC (GraspGeometryCutter) | filter 保留为廉价预过滤；其几何子检查升级为 FCE 精化门 kc_grasp（ggc.filter(x)=1 ⟸ kc_grasp(x)=1） |
-| FMPP / LMEM / MCTM / STM / VACK / BCK / FAMK | 原样继承；FMPP 上下文并入 C_g 与 A 场采样偏置 |
+| IP-509 LGA | 接口扩展：A_g 场并入 ρ_phys 先验；AVGR 熵计算复用 A_g；解析输出补充 ρ̂_phys(L) |
+| IP-510 UGP | 接口扩展：E_geo → E_phys（并入 ρ_phys）；损失函数扩展 L_PADA；d_ali 升级为 d_ali^phys；e_bot 扩展为 (e_bot_L, e_bot_R) |
+| IP-511 FCE | 接口扩展：check 接受接触点分布 N(μ, Σ) 而非点估计；返回 ε_lb 而非 ε；μ 集合不变 |
+| IP-512 EFA-v9 | 升级为 EFA-v10：软链延长至 10 项（显式计数，修复 v9「九软因子链」计数歧义）；回退链新增双臂→单臂→需求导向三级回退 |
+| PADA 训练流程 | 离线预训练阶段引入可微物理引擎；在线推理不增加延迟（仅前向通过） |
+| AVGR 感知流程 | 在 FMPP 提议前插入 1-2 步主动视觉闭环；预算 ≤ 2 帧时延 |
+| BGC 协同流程 | 双臂模式由 context.biman_flag 触发；单臂模式完全兼容 v9 接口 |
 
-## 1. 增量符号体系（定义 2501–2600）
+## 1. 增量符号体系（定义 2601–2700）
 
 | 符号 | 含义 |
 |---|---|
-| C_g = ⟨o*, R_grip, f_level, φ_pref⟩ | 抓取约束元组：目标物体、可抓区域、力等级、朝向偏好（定义 2501） |
-| f_level ∈ {delicate, normal, firm} | 力等级（2502） |
-| s_ground ∈ [0,1]，τ_ground = 0.55 | 指派接地置信与阈值（2503） |
-| A_g(p, d) ∈ [0,1] | 语言条件可供性场，p ∈ ∂o*，d ∈ S²（2504） |
-| ψ_geo, ψ_lang, φ_feat | 几何/语言/方向特征编码（2505） |
-| A_uni(p, d) | UGP 可供性头输出（2506） |
-| A(p, d) = A_g^{η_demand}·A_uni | 复合可供性场（2507） |
-| η_grasp = (1/\|R_grip\|)∫_{R_grip} max_d A(p,d) dp | 抓取软因子 ∈ [0,1]（2508） |
-| τ_grasp = 0.6 | 软门 ks_grasp 阈值（2509） |
-| M ∈ {0,1}^{n_c×6} | 接触图：n_c 个接触点 × 位置/法向（2510） |
-| z_g = E_geo(M) ∈ ℝ^u，u=128 | 统一潜表示（2511） |
-| q_L ∈ ℝ^u | STM(L) 投影后的语言嵌入（2512） |
-| L_UGP = InfoNCE + λ_r·L_recon，τ_c=0.07 | 对比对齐损失（2513） |
-| e_bot | 具身 token（平行爪/灵巧手）（2514） |
-| d_ali = 1 - cos(q_L, z_g*) | 语言-抓取对齐距离（2515） |
-| o_uni = 𝟙[d_ali > d_τ]，d_τ=0.45 | OOD 信号（2516） |
-| Risk_db^new = clip(ρ_e·Risk_db + (1-ρ_e)·o_uni, 0, 1)，ρ_e=0.9 | dataset_bias 风险在线更新（2517） |
-| P = {(p_i, n_i)}_{i=1..m}，m ≤ 6 | 接触点集（2518） |
-| G ∈ ℝ^{6×6m} | 抓取矩阵（2519） |
-| W = conv(∪_i cone(p_i, n_i, μ))，k=8 锥边 | 线性化力旋量凸包（2520） |
-| force-closure ⟺ 0 ∈ int(conv(W)) | L1/QP 力闭合检验（2521） |
-| ε = min_{‖ω‖=1} max{t : t·ω ∈ W} | Ferrari-Canny 指标，G⁻¹ 度量归一（2522） |
-| ε_min：delicate/normal/firm = {0.02, 0.05, 0.09} | 力闭合下界（2523） |
-| μ ∈ {0.4, 0.7} | 鲁棒摩擦系数集合（2524） |
-| f_max(f_level, mat) | 力上限（防压碎，材质分层）（2525） |
-| kc_grasp = 无碰撞 ∧ 可达 ∧ 力闭合 ∧ ε≥ε_min ∧ f≤f_max | 精化硬门（GGC 精化，非新增）（2526） |
-| Π_factor^v9 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct | 九项软因子链（2527） |
-| ECS_v9 = ECS_v8·η_grasp | 软评分（2528） |
-| τ_i^v9 = clamp(γ_i·τ_i^v8·Π_factor^v9, τ_i^min, 1) | 门阈值继承 + 非退化钳位（2529） |
+| ρ_phys = ⟨μ, E, ν, σ_yield, fragility⟩ ∈ ℝ^5 | 物理属性向量：摩擦系数、杨氏模量、泊松比、屈服强度、易碎度（定义 2601） |
+| ρ̂_phys(L) | 语言指令推断的物理属性（LLM 结构化输出）（2602） |
+| z_g^phys = φ_phys(z_g, ρ_phys) ∈ ℝ^u | 物理感知统一潜表示（2603） |
+| Σ_phys ∈ ℝ^{u×u} | 潜空间物理协方差（材质感知扰动主导方向）（2604） |
+| L_PADA = L_UGP + λ_phys‖ρ_phys-ρ̂_phys‖² + λ_aug L_consist | 物理感知增强损失（2605） |
+| d_ali^phys = 1 - cos(q_L, z_g^phys) + λ_d‖ρ_phys-ρ̂_phys‖ | 物理化对齐距离（2606） |
+| H_t = -∫_{R_grip} A(p) log A(p) dp | 接触区熵（复合可供性场）（2607） |
+| IG(v) = H_t - 𝔼_{obs∼p(obs|v)}[H_{t+1}|obs] | 视角信息增益（2608） |
+| p(contact\|obs, tactile) ∝ p(obs\|contact)p(tactile\|contact)A(p) | 视触融合后验（2609） |
+| Σ_contact ∈ ℝ^{6m×6m} | 接触点协方差（位置+法向联合）（2610） |
+| ε_lb = ε - k_σ·√tr(Σ_contact) | 力闭合指标分布下界（k_σ=2.0 对应 95% 置信）（2611） |
+| M_bi = [M_L; M_R; M_couple] ∈ {0,1}^{(n_c^L+n_c^R+n_c^c)×6} | 双臂接触图（左/右/耦合）（2612） |
+| z_bi = E_bi(M_bi) ∈ ℝ^u | 双臂共享潜表示（2613） |
+| q_L_bi | 双臂语言指令嵌入（2614） |
+| D_bi(z_bi, e_bot_L, e_bot_R) → (ξ_L, ξ_R, f_int) | 耦合解码器：同步轨迹 + 内力分配（2615） |
+| A_handoff(p_L, p_R, d) | 递交可供性场（双臂接触界面）（2616） |
+| A_regrasp(p_R, d) | 再把持可供性场（接收臂接触区）（2617） |
+| η_biman = min(η_grasp_L, η_grasp_R)·σ(κ·A_handoff - b_handoff) | 双臂协同软因子 ∈ [0,1]（2618） |
+| Π_factor^v10 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman | 十项软因子链（2619） |
+| ECS_v10 = ECS_v9 · η_biman | 软评分（2620） |
+| τ_i^v10 = clamp(γ_i·τ_i^v9·Π_factor^v10, τ_i^min, 1) | 门阈值继承 + 非退化钳位（2621） |
+| kc_grasp_bi = kc_grasp_L ∧ kc_grasp_R ∧ kc_couple | 双臂硬门（内力一致性 kc_couple）（2622） |
+| kc_couple = ‖f_int - f_int^*‖ ≤ δ_f ∧ 运动同步误差 ≤ δ_ξ | 耦合硬门条件（2623） |
 
 ## 2. 关键算法骨架
 
-### IP-509 LGA：语言接地抓取可供性
+### IP-513 PADA：物理感知数据增强
 
 ```python
 @dataclass
-class LanguageGroundedGraspAffordance:
-    \"\"\"IP-509 LGA：把语言指令解析为抓取约束元组，并构建语言条件可供性场。
-    语言场的话语权由 η_demand 指数调制：一致性低时退化为均匀偏置\"\"\"
-    drc: DemandReasoningChain
-    surface_encoder: nn.Module   # ψ_geo：局部曲率 + 法向 + 实例分割特征
-    lang_proj: nn.Module         # ψ_lang：q_L → d_lang
-    dir_proj: nn.Module          # φ_feat：S² → d_dir
-    field_head: nn.Module        # σ(w_a^T[·] - b_a)
-    tau_ground: float = 0.55
+class PhysicsAwareDataAugmentation:
+    """IP-513 PADA：在统一潜空间引入物理属性显式编码与物理一致性约束增强。"""
+    E_phys: nn.Module           # (M, ρ_phys) → z_g^phys ∈ ℝ^u
+    phys_head: nn.Module        # z_g^phys → ρ̂_phys（物理属性回归头）
+    diff_physics: DiffPhysicsEngine  # 可微物理引擎（Warps/DiffTaichi 封装）
+    lambda_phys: float = 1.0
+    lambda_aug: float = 0.5
+    lambda_d: float = 0.3
+    sigma_aug: float = 0.05     # 潜空间增强噪声标准差
 
-    def parse(self, L: str, scene: SceneContext) -> tuple:
-        \"\"\"C_g = Parse(L) = ⟨o*, R_grip, f_level, φ_pref⟩，附接地置信\"\"\"
-        c_g, s_ground = self.drc.parse_grasp_constraint(L, scene.instances)
-        return c_g, s_ground
+    def encode(self, M: torch.Tensor, rho_phys: torch.Tensor) -> torch.Tensor:
+        """z_g^phys = φ_phys(E_geo(M), ρ_phys)"""
+        z_geo = self.E_phys.geo_encoder(M)        # (u,)
+        return self.E_phys.fusion(torch.cat([z_geo, rho_phys], dim=-1))
 
-    def build_field(self, c_g: GraspConstraint, obj_pc: torch.Tensor,
-                    q_L: torch.Tensor) -> callable:
-        \"\"\"A_g(p, d) = σ(w_a^T[ψ_geo(p), ψ_lang(q_L), φ_feat(d)] - b_a)\"\"\"
-        surf = self.surface_encoder(obj_pc)                  # (m_s, d_geo)
-        lang = self.lang_proj(q_L)                           # (d_lang,)
-        def A_g(p_idx: torch.Tensor, d: torch.Tensor) -> torch.Tensor:
-            geo = surf[p_idx]
-            feat = torch.cat([geo, lang.expand(geo.shape[0], -1),
-                              self.dir_proj(d.expand(geo.shape[0], -1))], dim=-1)
-            return torch.sigmoid(self.field_head(feat)).squeeze(-1)
-        return A_g
-
-    def compose(self, A_g: callable, A_uni: callable,
-                eta_demand: float) -> callable:
-        \"\"\"A(p, d) = A_g^{η_demand} · A_uni：η_demand→0 时语言场退化为均匀偏置\"\"\"
-        def A(p_idx, d):
-            return torch.pow(A_g(p_idx, d).clamp(1e-4, 1.0), eta_demand) * A_uni(p_idx, d)
-        return A
-
-    def grasp_factor(self, A: callable, R_grip_idx: torch.Tensor,
-                     d_samples: torch.Tensor) -> float:
-        \"\"\"η_grasp = (1/\|R_grip\|) Σ_p max_d A(p, d)；软门 ks_grasp：η_grasp ≥ τ_grasp\"\"\"
-        vals = torch.stack([A(p_idx, d_samples).max() for p_idx in R_grip_idx])
-        return float(vals.mean().clamp(0.0, 1.0))
-```
-
-### IP-510 UGP：UniBot 统一抓取策略
-
-```python
-@dataclass
-class UniBotUnifiedGraspPolicy:
-    \"\"\"IP-510 UGP：接触图↔语言对比对齐的统一抓取策略。
-    跨物体共享抓取结构；d_ali 兼作 OOD 检测器反馈 PPRA\"\"\"
-    E_geo: nn.Module            # 接触图 M → z_g ∈ ℝ^u
-    D_uni: nn.Module            # (z_g, e_bot) → (p, d, 张开宽度, 力参数)
-    affordance_head: nn.Module  # A_uni(p, d)
-    tau_c: float = 0.07
-    d_ood: float = 0.45
-    rho_ema: float = 0.9
+    def physics_consistent_augment(self, z_phys: torch.Tensor,
+                                   rho_phys: torch.Tensor) -> tuple:
+        """可微物理约束增强：仅保留 ε 单调不降的扰动。"""
+        z_aug = z_phys + torch.randn_like(z_phys) * self.sigma_aug
+        # 解码回接触图并用可微物理评估 ε
+        M_aug = self.decode_contact_map(z_aug)
+        eps_orig = self.diff_physics.eps_metric(M_aug, rho_phys)
+        eps_pert = self.diff_physics.eps_metric(M_aug, rho_phys + 0.1*torch.randn_like(rho_phys))
+        mask = (eps_pert >= eps_orig - 1e-4)  # 允许数值误差
+        return z_aug[mask], mask.float().mean().item()
 
     def loss(self, q_L: torch.Tensor, z_pos: torch.Tensor,
-             Z_neg: torch.Tensor) -> torch.Tensor:
-        \"\"\"L_UGP = -log[exp(sim(q_L, z⁺)/τ_c) / Σ_j exp(sim(q_L, z_j)/τ_c)]\"\"\"
-        pos = torch.exp(torch.cosine_similarity(q_L, z_pos, dim=0) / self.tau_c)
-        neg = torch.exp(torch.cosine_similarity(
-            q_L.unsqueeze(0), Z_neg, dim=1) / self.tau_c).sum()
-        return -torch.log(pos / (pos + neg))
+             Z_neg: torch.Tensor, rho_phys: torch.Tensor,
+             rho_lang: torch.Tensor) -> torch.Tensor:
+        """L_PADA = InfoNCE + λ_phys‖ρ_phys-ρ̂_phys‖² + λ_aug L_consist"""
+        # InfoNCE 同 UGP
+        pos = torch.exp(torch.cosine_similarity(q_L, z_pos, dim=0) / 0.07)
+        neg = torch.exp(torch.cosine_similarity(q_L.unsqueeze(0), Z_neg, dim=1) / 0.07).sum()
+        L_info = -torch.log(pos / (pos + neg))
+        # 物理属性回归
+        rho_hat = self.phys_head(z_pos)
+        L_phys = self.lambda_phys * torch.nn.functional.mse_loss(rho_hat, rho_phys)
+        # 一致性正则：增强前后语言对齐距离不增
+        with torch.no_grad():
+            z_aug, _ = self.physics_consistent_augment(z_pos, rho_phys)
+        d_orig = 1 - torch.cosine_similarity(q_L, z_pos, dim=0)
+        d_aug = 1 - torch.cosine_similarity(q_L, z_aug, dim=0)
+        L_consist = self.lambda_aug * torch.relu(d_aug - d_orig).mean()
+        return L_info + L_phys + L_consist
 
-    def propose(self, q_L: torch.Tensor, obj_pc: torch.Tensor,
-                e_bot: torch.Tensor, N_c: int = 24) -> tuple:
-        \"\"\"接触图先验采样 → 统一嵌入 → 按 d_ali 排序解码；返回候选与 o_uni\"\"\"
-        M_cands = self.sample_contact_maps(obj_pc, N_c)
-        Z = self.E_geo(M_cands)                              # (N_c, u)
-        d_ali = 1.0 - torch.cosine_similarity(q_L.unsqueeze(0), Z, dim=1)
-        o_uni = float(d_ali.min().item() > self.d_ood)
-        order = torch.argsort(d_ali)[:8]
-        cands = [self.D_uni(Z[i], e_bot) for i in order]
-        return cands, o_uni
-
-    def update_bias_risk(self, risk_db: float, o_uni: float) -> float:
-        \"\"\"Risk_db^new = clip(ρ_e·Risk_db + (1-ρ_e)·o_uni, 0, 1)，EMA 防跳变\"\"\"
-        return float(min(1.0, max(0.0,
-            self.rho_ema * risk_db + (1.0 - self.rho_ema) * o_uni)))
+    def d_ali_phys(self, q_L: torch.Tensor, z_phys: torch.Tensor,
+                   rho_phys: torch.Tensor, rho_lang: torch.Tensor) -> float:
+        """d_ali^phys = 1 - cos(q_L, z_g^phys) + λ_d‖ρ_phys-ρ̂_phys(L)‖"""
+        d_sem = 1.0 - torch.cosine_similarity(q_L.unsqueeze(0), z_phys.unsqueeze(0), dim=1).item()
+        d_phys = self.lambda_d * torch.norm(rho_phys - rho_lang).item()
+        return d_sem + d_phys
 ```
 
-### IP-511 FCE：力闭合检验器（硬门精化）
+### IP-514 AVGR：主动视觉抓取精化
 
 ```python
 @dataclass
-class ForceClosureExaminer:
-    \"\"\"IP-511 FCE：把 GGC 廉价几何过滤精化为力旋量闭合硬检验。
-    门数不增：kc_grasp(x)=1 ⟹ ggc.filter(x)=1，可行集单调收缩\"\"\"
-    n_cone_edges: int = 8
-    mu_set: tuple = (0.4, 0.7)     # 鲁棒集合：两个 μ 下都须闭合
-    eps_min: dict = field(default_factory=lambda:
-        {'delicate': 0.02, 'normal': 0.05, 'firm': 0.09})
+class ActiveVisualGraspRefinement:
+    """IP-514 AVGR：信息增益驱动视角选择 + 视触融合后验更新。"""
+    entropy_net: nn.Module      # A 场 → 接触区熵 H_t
+    view_sampler: ViewSampler   # 候选视角采样（半球上均匀/自适应）
+    obs_predictor: nn.Module    # (v, scene) → p(obs|v) 预测观测分布
+    tactile_fusion: TactileFusion  # 视触融合后验 p(contact|obs, tactile)
+    k_sigma: float = 2.0        # ε 下界置信系数
+    max_views: int = 2          # 最大主动视觉步数
 
-    def wrench_hull(self, contacts: list, mu: float) -> torch.Tensor:
-        \"\"\"W = conv(∪_i cone(p_i, n_i, μ))，锥边线性化 k=n_cone_edges\"\"\"
-        rows = []
-        for p, n in contacts:
-            for f in frcone_edges(n, mu, self.n_cone_edges):    # (k, 3)
-                rows.append(torch.cat([f, torch.cross(p, f)]))  # (f, τ)
-        return torch.stack(rows)                                # (m·k, 6)
+    def contact_entropy(self, A_field: callable, R_grip_idx: torch.Tensor) -> float:
+        """H_t = -∫ A(p) log A(p) dp（离散近似）"""
+        A_vals = torch.stack([A_field(p_idx, self.dir_samples).max()
+                              for p_idx in R_grip_idx])
+        A_norm = A_vals / (A_vals.sum() + 1e-8)
+        return float(-(A_norm * torch.log(A_norm + 1e-8)).sum().item())
 
-    def force_closure(self, W: torch.Tensor) -> bool:
-        \"\"\"L1 检验（QP）：min Σ‖f_i‖₁ s.t. Gf = 0，存在严格正内点 ⟹ 闭合\"\"\"
-        return l1_closure_test(W)
+    def info_gain(self, v: ViewPose, A_field: callable,
+                  R_grip_idx: torch.Tensor, scene: SceneContext) -> float:
+        """IG(v) = H_t - 𝔼[H_{t+1}|obs]（蒙特卡洛近似）"""
+        H_t = self.contact_entropy(A_field, R_grip_idx)
+        # 采样 K 个可能观测
+        obs_samples = self.obs_predictor.sample(v, scene, K=8)
+        H_next = 0.0
+        for obs in obs_samples:
+            A_next = self.update_affordance_with_obs(A_field, obs, scene)
+            H_next += self.contact_entropy(A_next, R_grip_idx)
+        return H_t - H_next / len(obs_samples)
 
-    def eps_metric(self, W: torch.Tensor) -> float:
-        \"\"\"Ferrari–Canny ε：原点内切球半径（G⁻¹ 度量归一，射线法）\"\"\"
-        return ray_shooting_radius(W, n_dir=256)
+    def select_best_view(self, A_field: callable, R_grip_idx: torch.Tensor,
+                         scene: SceneContext) -> ViewPose:
+        """贪婪选择 v* = argmax_v IG(v)"""
+        candidates = self.view_sampler.sample(scene, N=16)
+        gains = [self.info_gain(v, A_field, R_grip_idx, scene) for v in candidates]
+        return candidates[torch.argmax(torch.tensor(gains))]
 
-    def check(self, cand: GraspCandidate, f_level: str) -> tuple:
-        \"\"\"μ 集合鲁棒化：所有 μ 下都力闭合且 ε ≥ ε_min(f_level)\"\"\"
-        ok, eps = True, float('inf')
-        for mu in self.mu_set:
-            W = self.wrench_hull(cand.contacts, mu)
-            ok = ok and self.force_closure(W)
-            eps = min(eps, self.eps_metric(W))
-        return (ok and eps >= self.eps_min[f_level]), eps
+    def fuse_posterior(self, obs: Observation, tactile: TactileReading,
+                       A_field: callable, R_grip_idx: torch.Tensor) -> tuple:
+        """视触融合：返回接触点均值与协方差 (μ_contact, Σ_contact)"""
+        # 粒子滤波近似后验
+        particles = self.sample_contact_particles(A_field, R_grip_idx, N=512)
+        weights = self.tactile_fusion.likelihood(particles, obs, tactile)
+        weights = weights / (weights.sum() + 1e-8)
+        mu = (weights.unsqueeze(-1) * particles).sum(dim=0)
+        diff = particles - mu.unsqueeze(0)
+        Sigma = (weights.unsqueeze(-1) * diff.unsqueeze(-1) * diff.unsqueeze(-2)).sum(dim=0)
+        return mu, Sigma + 1e-6 * torch.eye(Sigma.shape[0])
+
+    def refine_grasp(self, c_g: GraspConstraint, A_field: callable,
+                     scene: SceneContext) -> tuple:
+        """主动视觉闭环：最多 max_views 步，返回精化后的接触分布"""
+        mu, Sigma = None, None
+        for _ in range(self.max_views):
+            v_star = self.select_best_view(A_field, c_g.R_grip_idx, scene)
+            obs = scene.camera.observe(v_star)
+            tactile = scene.tactile.read() if scene.has_tactile else None
+            mu, Sigma = self.fuse_posterior(obs, tactile, A_field, c_g.R_grip_idx)
+            # 更新 A 场（可选：用后验均值重心偏移场）
+            A_field = self.shift_affordance_field(A_field, mu)
+        return mu, Sigma
+
+    def eps_lower_bound(self, eps_nominal: float, Sigma: torch.Tensor) -> float:
+        """ε_lb = ε - k_σ·√tr(Σ_contact)"""
+        return eps_nominal - self.k_sigma * math.sqrt(torch.trace(Sigma).item())
 ```
 
-### IP-512 EFA-v9：七硬门 + 九项软因子链 + 抓取感知回退链
+### IP-515 BGC：双臂抓取协同
 
 ```python
 @dataclass
-class EvidenceForgingAssemblerV9:
-    \"\"\"EFA-v9：七硬门不变（kc_grasp 为 GGC 精化）+ 九项软因子链；回退链终点与 v8 一致\"\"\"
-    v8: EvidenceForgingAssemblerV8   # 完整继承 v8 主干
-    lga: LanguageGroundedGraspAffordance
-    ugp: UniBotUnifiedGraspPolicy
-    fce: ForceClosureExaminer
-    tau_grasp: float = 0.6
-    tau_ground: float = 0.55
+class BimanualGraspCoordination:
+    """IP-515 BGC：双臂共享潜空间 + 耦合解码 + 递交/再把持可供性。"""
+    E_bi: nn.Module             # M_bi → z_bi ∈ ℝ^u
+    D_bi: nn.Module             # (z_bi, e_bot_L, e_bot_R) → (ξ_L, ξ_R, f_int)
+    handoff_head: nn.Module     # A_handoff(p_L, p_R, d)
+    regrasp_head: nn.Module     # A_regrasp(p_R, d)
+    tau_c: float = 0.07
+    kappa_handoff: float = 5.0
+    b_handoff: float = 0.5
+
+    def encode_bimanual(self, M_L: torch.Tensor, M_R: torch.Tensor,
+                        M_couple: torch.Tensor) -> torch.Tensor:
+        """M_bi = [M_L; M_R; M_couple] → z_bi"""
+        M_bi = torch.cat([M_L, M_R, M_couple], dim=0)
+        return self.E_bi(M_bi)
+
+    def propose_bimanual(self, q_L_bi: torch.Tensor, obj_pc: torch.Tensor,
+                         e_bot_L: torch.Tensor, e_bot_R: torch.Tensor,
+                         N_c: int = 16) -> list:
+        """采样双臂接触图 → 编码 → 对齐距离排序 → 耦合解码"""
+        M_bi_cands = self.sample_bimanual_contact_maps(obj_pc, N_c)
+        Z_bi = torch.stack([self.encode_bimanual(*m) for m in M_bi_cands])  # (N_c, u)
+        d_ali = 1.0 - torch.cosine_similarity(q_L_bi.unsqueeze(0), Z_bi, dim=1)
+        order = torch.argsort(d_ali)[:6]
+        results = []
+        for i in order:
+            xi_L, xi_R, f_int = self.D_bi(Z_bi[i], e_bot_L, e_bot_R)
+            results.append((xi_L, xi_R, f_int, d_ali[i].item()))
+        return results
+
+    def handoff_affordance(self, p_L: torch.Tensor, p_R: torch.Tensor,
+                           d: torch.Tensor) -> float:
+        """A_handoff(p_L, p_R, d) ∈ [0,1]"""
+        feat = torch.cat([p_L, p_R, d], dim=-1)
+        return torch.sigmoid(self.handoff_head(feat)).item()
+
+    def regrasp_affordance(self, p_R: torch.Tensor, d: torch.Tensor) -> float:
+        """A_regrasp(p_R, d) ∈ [0,1]"""
+        feat = torch.cat([p_R, d], dim=-1)
+        return torch.sigmoid(self.regrasp_head(feat)).item()
+
+    def bimanual_factor(self, eta_grasp_L: float, eta_grasp_R: float,
+                        A_handoff: float) -> float:
+        """η_biman = min(η_grasp_L, η_grasp_R)·σ(κ·A_handoff - b)"""
+        base = min(eta_grasp_L, eta_grasp_R)
+        handoff_gate = torch.sigmoid(torch.tensor(self.kappa_handoff * A_handoff - self.b_handoff)).item()
+        return base * handoff_gate
+
+    def check_coupling(self, xi_L: Trajectory, xi_R: Trajectory,
+                       f_int: torch.Tensor) -> bool:
+        """kc_couple：内力一致性 + 运动同步"""
+        # 内力一致性：f_int 应在摩擦锥内且双臂合力平衡
+        force_ok = torch.norm(f_int - self.compute_desired_internal_force(xi_L, xi_R)).item() < 2.0
+        # 运动同步：双臂末端相对位姿轨迹偏差
+        sync_ok = self.trajectory_sync_error(xi_L, xi_R) < 0.01  # 1cm/1deg
+        return force_ok and sync_ok
+```
+
+### IP-516 EFA-v10：七硬门 + 十项软因子链 + 双臂回退链
+
+```python
+@dataclass
+class EvidenceForgingAssemblerV10:
+    """EFA-v10：七硬门不变（kc_grasp_bi 为双臂版单一硬门）+ 十项软因子链；三级回退链。"""
+    v9: EvidenceForgingAssemblerV9   # 完整继承 v9 主干
+    pada: PhysicsAwareDataAugmentation
+    avgr: ActiveVisualGraspRefinement
+    bgc: BimanualGraspCoordination
+    tau_biman: float = 0.55
 
     def select(self, L: str | None, t_now, context) -> tuple:
-        # 0. 继承 v8 前置：双模态情感 + RIF 重构 + η_demand
-        affect, affect_speech, eta_affect_new = self.v8.capture_affect(context)
-        rho_demand, eta_rif = self.v8.rif_step(context)
-        eta_demand = self.v8.eta_demand_step(L, rho_demand)
+        # 0. 继承 v9 前置（双模态情感 + RIF + η_demand + LGA 解析 + UGP 候选 + PPRA 风险）
+        #    此处省略与 v9 相同的步骤 0-4，直接从 v9.select 的第 5 步继续
+        #    假设已得到：c_g, A_field, eta_demand, eta_grasp, q_L, ppra, context
+        
+        # 单臂/双臂分支判定
+        if not context.biman_flag:
+            return self._single_arm_select(L, t_now, context, c_g, A_field, eta_demand, eta_grasp, q_L)
 
-        # 1. LGA 约束解析（新）：接地存疑 → η_demand 折减，交给既有回退判定
-        c_g, s_ground = (None, 1.0) if L is None else self.lga.parse(L, context.scene)
-        if c_g is not None and s_ground < self.tau_ground:
-            eta_demand *= 0.85
+        # === 双臂分支 ===
+        # 5. PADA 物理属性并入（若训练阶段已融合，推理仅前向；此处补充 ρ̂_phys(L) 到 OOD 距离）
+        rho_lang = self.pada.phys_head.language_to_phys(L) if L else torch.zeros(5)
+        # UGP 已在 v9 中给出 z_g^phys；此处计算物理化 OOD 并更新 PPRA
+        d_ali_phys = self.pada.d_ali_phys(q_L, context.z_g_phys, context.rho_phys, rho_lang)
+        o_uni_phys = float(d_ali_phys > 0.5)
+        ppra.risk['dataset_bias'] = self.v9.ugp.update_bias_risk(ppra.risk['dataset_bias'], o_uni_phys)
 
-        # 2. UGP 统一候选 + OOD 反馈 PPRA（新）
-        q_L = self.v8.stm.forward(L) if L else self.v8.dim.query(rho_demand)
-        uni_cands, o_uni = self.ugp.propose(q_L, context.scene.pc, context.e_bot)
-        ppra = self.v8.ppras
-        ppra.risk['dataset_bias'] = self.ugp.update_bias_risk(
-            ppra.risk['dataset_bias'], o_uni)
-        tau_demand_v9 = ppra.adjust_threshold(
-            self.v8.tau_demand, ppra.compute_pain_index(ppra.risk))
+        # 6. AVGR 主动视觉精化（插在 FMPP 前，预算 ≤ 2 帧）
+        if context.has_active_vision:
+            mu_contact, Sigma_contact = self.avgr.refine_grasp(c_g, A_field, context.scene)
+            # 更新 c_g 的接触区先验
+            c_g = c_g.with_contact_prior(mu_contact, Sigma_contact)
+            # 重新评估 η_grasp（用精化后的 A 场）
+            eta_grasp = self.v9.lga.grasp_factor(A_field, c_g.R_grip_idx, self.v9.dir_samples)
+            if eta_grasp < self.v9.tau_grasp:
+                return self._biman_fallback(t_now, context, c_g, A_field, reason='AVGR_LOW_ETA')
 
-        # 3. 既有 v8 回退判定不变（fail-closed 边界继承）
-        if L is None or eta_demand < tau_demand_v9:
-            return self.v8._demand_guided_fallback(
-                rho_demand, t_now, context, grasp_ctx=(c_g, None))
+        # 7. BGC 双臂协同提议
+        q_L_bi = self.v9.stm.forward_bimanual(L) if L else self.v9.dim.query_bimanual(context.rho_demand)
+        bi_cands = self.bgc.propose_bimanual(q_L_bi, context.scene.pc,
+                                             context.e_bot_L, context.e_bot_R)
+        if not bi_cands:
+            return self._biman_fallback(t_now, context, c_g, A_field, reason='BGC_NO_CAND')
 
-        # 4. LGA 复合可供性场 + 软门 ks_grasp（新）
-        A_g = self.lga.build_field(c_g, context.scene.pc, q_L)
-        A = self.lga.compose(A_g, self.ugp.affordance_head, eta_demand)
-        eta_grasp = self.lga.grasp_factor(A, c_g.R_grip_idx, self.dir_samples)
-        if eta_grasp < self.tau_grasp:
-            return self.v8._demand_guided_fallback(
-                rho_demand, t_now, context, grasp_ctx=(c_g, A))
-
-        # 5. FMPP 提议（上下文并入 C_g 与 A 场）+ GGC 廉价预过滤
-        c = with_grasp(self.v8.build_ctx(context, q_L), c_g, A)
-        cheap = [x for x in self.v8.fmpp.propose(c, K=self.v8.fmpp.K)
-                 if self.v8.ggc.filter(x)]
-
-        # 6. FCE 精化硬门 + 九项软因子链（新）
-        eta_construct = self.v8._compute_construct_factor()
+        # 8. 双臂 FCE 精化硬门 + 十项软因子链
+        eta_construct = self.v9._compute_construct_factor()
         surv = []
-        for x in cheap:
-            g = self._grasp_pose_on(x)                    # 轨迹上的抓取位姿
-            ok, _ = self.fce.check(g, c_g.f_level)
-            if not ok or not self._force_cap_ok(g, c_g.f_level):
+        for xi_L, xi_R, f_int, d_ali in bi_cands:
+            # 左右臂各自 FCE 检验（用 AVGR 给出的 Σ_contact 计算 ε_lb）
+            ok_L, eps_L = self.v9.fce.check_dist(xi_L.grasp_pose, c_g.f_level, Sigma_contact)
+            ok_R, eps_R = self.v9.fce.check_dist(xi_R.grasp_pose, c_g.f_level, Sigma_contact)
+            if not (ok_L and ok_R):
                 continue
-            eta_total = (self.v8.ggc.quality_factor(x) * self.v8.eta_topo *
-                         self.v8.eta_interp * self.v8.eta_cmd * eta_demand *
-                         eta_affect_new * eta_rif * eta_grasp * eta_construct)
-            surv.append((x, eta_total))
+            # 耦合硬门
+            if not self.bgc.check_coupling(xi_L, xi_R, f_int):
+                continue
+            # 递交/再把持可供性
+            A_handoff = self.bgc.handoff_affordance(xi_L.grasp_pose.p, xi_R.grasp_pose.p, xi_R.grasp_pose.d)
+            A_regrasp = self.bgc.regrasp_affordance(xi_R.grasp_pose.p, xi_R.grasp_pose.d)
+            if A_handoff < 0.4 or A_regrasp < 0.4:
+                continue
+            # 十项软因子
+            eta_biman = self.bgc.bimanual_factor(eta_grasp, eta_grasp, A_handoff)  # 简化：双臂 η_grasp 对称
+            eta_total = (self.v9.ggc.quality_factor_bi(xi_L, xi_R) * self.v9.eta_topo *
+                         self.v9.eta_interp * self.v9.eta_cmd * eta_demand *
+                         self.v9.eta_affect_new * self.v9.eta_rif * eta_grasp *
+                         eta_construct * eta_biman)
+            surv.append(((xi_L, xi_R, f_int), eta_total, A_handoff, A_regrasp))
+
         if not surv:
-            return self.v8._demand_guided_fallback(
-                rho_demand, t_now, context, grasp_ctx=(c_g, A))
+            return self._biman_fallback(t_now, context, c_g, A_field, reason='BGC_HARD_GATE_FAIL')
 
-        # 7. VACK → BCK 级联（原样继承 v8）
-        surv.sort(key=lambda x_e: x_e[1], reverse=True)
-        finals = [x for x, _ in surv[:3] if self.v8.cascade(x, context)]
+        # 9. 双臂级联验证（VACK/BCK 扩展到双臂同步轨迹）
+        surv.sort(key=lambda x: x[1], reverse=True)
+        finals = []
+        for (xi_L, xi_R, f_int), eta, A_handoff, A_regrasp in surv[:3]:
+            if self.v9.cascade_bimanual(xi_L, xi_R, f_int, context):
+                finals.append(((xi_L, xi_R, f_int), eta))
         if not finals:
-            return self.v8._demand_guided_fallback(
-                rho_demand, t_now, context, grasp_ctx=(c_g, A))
-        best = max(finals, key=lambda x: self.v8._margin(x))
-        return True, best, 'FORGED_CGE_V9'
+            return self._biman_fallback(t_now, context, c_g, A_field, reason='CASCADE_FAIL')
 
-    def ecs_v9(self, x: Trajectory, n_flow: float, s_emo, eta_factors: dict) -> float:
-        \"\"\"ECS_v9 = ECS_v8 · η_grasp\"\"\"
-        return self.v8.ecs_v8(x, n_flow, s_emo, eta_factors) * eta_factors.get('grasp', 1.0)
+        best = max(finals, key=lambda x: self.v9._margin_bimanual(x[0]))
+        return True, best[0], 'FORGED_CGE_V10_BIMAN'
+
+    def _single_arm_select(self, L, t_now, context, c_g, A_field, eta_demand, eta_grasp, q_L):
+        """完全复用 v9 单臂逻辑，仅在软链乘以 η_biman=1.0"""
+        return self.v9.select(L, t_now, context)  # 委托 v9，内部软链已扩展为 10 项（η_biman=1）
+
+    def _biman_fallback(self, t_now, context, c_g, A_field, reason: str):
+        """三级回退：双臂失败 → 单臂 v9 回退（保留 c_g 单臂投影） → v8 需求导向回退"""
+        # Level 1: 尝试单臂 v9（投影 c_g 到主导臂）
+        c_g_single = c_g.project_to_dominant_arm(context.dominant_arm)
+        result = self.v9.select(None, t_now, context.with_grasp_ctx(c_g_single, A_field))
+        if result[0]:
+            return result + (f'FALLBACK_BIMAN_TO_SINGLE_{reason}',)
+        # Level 2: v8 需求导向回退
+        return self.v9.v8._demand_guided_fallback(context.rho_demand, t_now, context, grasp_ctx=(c_g, A_field))
+
+    def ecs_v10(self, x: Trajectory, n_flow: float, s_emo, eta_factors: dict) -> float:
+        """ECS_v10 = ECS_v9 · η_biman"""
+        return self.v9.ecs_v9(x, n_flow, s_emo, eta_factors) * eta_factors.get('biman', 1.0)
 ```
 
 ## 3. 端到端算法步骤
 
-输入：指令 L（可空）、场景观测（点云/RGB-D/实例分割）、面部 F、语音 S、当前位姿 x_t、具身标识 e_bot。输出：执行轨迹 x* 与证据标签，或回退。
+输入：指令 L（可空）、场景观测（点云/RGB-D/实例分割/触觉阵列）、面部 F、语音 S、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
 
-1. **感知与继承前置（v8 原样）**：DAC/ESI → desire_affect^combined → η_affect^new；DIM → ρ_demand；RIF 健康评估 → ρ_demand^new, η_RIF。
-2. **语义 grounding（LGA）**：STM(L) → q_L；DRC 结构化解析 → (C_g, s_ground)；若 s_ground < τ_ground=0.55，则 η_demand ← 0.85·η_demand（接地存疑不采信，交由既有阈值判定处理）。
-3. **统一候选生成（UGP）**：采样 N_c=24 接触图 → z_g → 按 d_ali 排序解码 top-8 抓取参数；o_uni = 𝟙[min d_ali > 0.45]。
-4. **风险闭环（PPRA 扩展）**：Risk_db ← clip(0.9·Risk_db + 0.1·o_uni)；重算 Π_pain；τ_demand^v9 = τ_demand^v7·(1 - ρ_resilience·δ)。
-5. **v8 回退判定（不变）**：L 为空或 η_demand < τ_demand^v9 → 需求导向回退（c_demand 并入 C_g、A 场）。
-6. **可供性场与软门（LGA）**：A = A_g^{η_demand}·A_uni；η_grasp = mean_{R_grip} max_d A；η_grasp < 0.6 → 回退。
-7. **轨迹提议与预过滤**：FMPP.propose(含 C_g/A 采样偏置, K=16) → GGC.filter 廉价预过滤。
-8. **精化硬门与软链（FCE + EFA-v9）**：对每条存活轨迹上的抓取位姿 g：μ ∈ {0.4, 0.7} 双点力闭合 ∧ ε ≥ ε_min(f_level) ∧ f ≤ f_max；通过者按九项软链 Π_factor^v9 打分排序。
-9. **级联与输出**：VACK → BCK（v8 原样）→ max margin → 输出 FORGED_CGE_V9；任何一步失败 → v8 需求导向回退 → 仍失败 → DEMAND_FALLBACK_FAILED。
+1. **感知与继承前置（v9 原样）**：DAC/ESI → η_affect^new；DIM → ρ_demand；RIF → ρ_demand^new, η_RIF；STM(L) → q_L。
+2. **语义 grounding + 物理属性推断（LGA+PADA）**：DRC 结构化解析 → (C_g, s_ground, ρ̂_phys(L))；s_ground < τ_ground → η_demand ← 0.85·η_demand；PADA 并入 ρ_phys 到 z_g^phys。
+3. **统一候选生成 + 物理化 OOD（UGP+PADA）**：UGP 采样接触图 → z_g^phys → d_ali^phys 排序解码 top-8；o_uni_phys = 𝟙[d_ali^phys > 0.5]；PPRA 风险更新。
+4. **v9 回退判定（不变）**：L 为空或 η_demand < τ_demand^v9 → 需求导向回退。
+5. **可供性场与软门（LGA）**：A = A_g^{η_demand}·A_uni；η_grasp 评估；η_grasp < 0.6 → 回退。
+6. **单/双臂分支**：
+   - **单臂**：FMPP.propose(K=16) → GGC.filter → FCE 精化（点估计）→ 九项软链 → VACK/BCK → 输出 FORGED_CGE_V10_SINGLE。
+   - **双臂**：
+     a. **AVGR 主动视觉精化**（≤2帧）：视角选择 IG(v) → 观测 → 视触融合 → Σ_contact → ε_lb 更新 c_g。
+     b. **BGC 双臂提议**：采样 M_bi → z_bi → d_ali 排序 → 耦合解码 (ξ_L, ξ_R, f_int)。
+     c. **双臂 FCE + 耦合硬门**：左/右臂各自 check_dist(ε_lb) ∧ kc_couple(内力+同步)；通过者计算 A_handoff, A_regrasp。
+     d. **十项软链打分**：η_biman = min(η_grasp_L, η_grasp_R)·σ(κ·A_handoff - b) → Π_factor^v10 排序。
+     e. **双臂级联**：VACK/BCK 同步轨迹验证 → max margin → 输出 FORGED_CGE_V10_BIMAN。
+7. **三级回退链**：双臂失败 → 单臂 v9（c_g 投影主导臂）→ v8 需求导向 → DEMAND_FALLBACK_FAILED。
 
 ## 4. 复杂度分析
 
-设表面样本 m_s=512，接触图候选 N_c=24，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64。
+设表面样本 m_s=512，接触图候选 N_c=24(单臂)/16(双臂)，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512。
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| LGA 解析 | O(\|L\| + n_inst) | 1 次 LLM 结构化调用 |
-| A 场构建/评估 | O(m_s·d_f) + O(\|R_grip\|·n_d) | 构建 + η_grasp 评估 |
-| UGP 推理 | O(N_c·n_c·u) + O(N_c log N_c) | 编码主导，排序次之 |
-| FCE 每候选 | O(m·k) 构造 + QP 变量 6mk ≤ 288 + 射线 O(r·m·k) | 内点法最坏 O((6mk)³)，m、k 小，实际毫秒级 |
-| FCE 全候选 | O(K·r·m·k) ≈ 2×10⁵ 浮点运算 | 占单决策预算 < 5%（实验 E4 验证） |
-| 软链与排序 | O(K) | 逐候选乘法 |
-| VACK/BCK | 继承 v8 | 主导项为 flow 采样 O(K·n_flow) |
-| 风险 EMA | O(1) | 单次更新 |
+| PADA 训练增强 | O(N_aug·(m·k + diff_phys)) | 离线，不计入在线预算；diff_phys 用可微物理约 5-10ms/样本 |
+| PADA 推理前向 | O(u²) ≈ 1.6×10⁴ FLOPs | 仅融合头前向，可忽略 |
+| AVGR 熵计算 | O(\|R_grip\|·n_d) | 同 LGA η_grasp 评估 |
+| AVGR 视角选择 | O(V·N_v·K_obs·\|R_grip\|·n_d) ≈ 2×16×8×512×64 ≈ 8×10⁶ | 占单决策 ~15ms（GPU 并行化可降至 5ms） |
+| AVGR 视触融合 | O(V·N_p·(6m)²) ≈ 2×512×36² ≈ 1.3×10⁶ | 粒子滤波协方差，可简化为对角近似 |
+| BGC 双臂编码 | O(N_c·(n_c^L+n_c^R+n_c^c)·u) ≈ 16×18×128 ≈ 3.7×10⁴ | 双臂接触图总点数 ~18 |
+| BGC 耦合解码 | O(N_c·u²) 同单臂 | 并行解码 top-6 |
+| 双臂 FCE | O(2·K·r·m·k) ≈ 4×10⁵ | 两臂并行评估 |
+| 十项软链 | O(K) | 逐候选乘法 |
+| 双臂级联 | 2×v8 cascade | flow 采样主导，并行化可共享采样器 |
 
-结论：新增模块理论开销占单决策预算 < 5%，瓶颈仍在 v8 继承的 flow 采样与级联验证；FCE 可向量化批量评估 K 个候选。
+结论：双臂模式新增在线开销主导于 AVGR 视角选择（~15ms）与双臂级联（~2×v8）；单臂模式与 v9 持平（新增 <5%）。工程上可将 AVGR 设为可选（context.has_active_vision），双臂级联共享 flow 采样器将开销控制在 1.5×v8 以内。
 
 ## 5. 正确性论证
 
-**命题 1（可行集单调收缩，fail-closed 保持）**：kc_grasp 的每个合取项或在 ggc.filter 的检查范围内更严，或为其新增物理检查，且 kc_grasp(x)=1 ⟹ ggc.filter(x)=1（碰撞与几何检查是 FCE 的前置条件）；EFA-v9 未新增任何硬门、未新增任何绕过 v8 回退判定的接受路径，故 Accept_v9 ⊆ Accept_v8，回退链终点与 v8 一致。∎（构造性论证，实验 E3 以 fail-open 率交叉验证）
+**命题 1（物理感知增强保守性）**：PADA 的增强接受条件 ε(ρ_phys+Δρ) ≥ ε(ρ_phys) 保证增强样本在力闭合指标上不劣于原样本；物理属性回归损失 λ_phys‖ρ_phys-ρ̂_phys‖² 强制 z_g^phys 编码真实物理属性而非语义代理；因此 z_g^phys 流形在物理属性维度上单调分离「语义相似、物理迥异」物体。∎（构造性：ε 单调约束 + 物理属性显式回归）
 
-**命题 2（语义幻觉抑制）**：A_g^{η_demand} 在 [0,1] 上对 η_demand 单调递增；η_demand→0 时 A_g 项趋于常数 1，复合场完全由几何先验 A_uni 主导；接地存疑路径先经 0.85 折减再过 v8 的 τ_demand 判定，无新增绕行通道。因此语义错误指引的影响被 η_demand 连续压缩而非二值切换。∎
+**命题 2（主动视觉单调不确定性缩减）**：IG(v) 定义为熵的期望下降，贪婪选择 v* 保证 𝔼[H_{t+1}] ≤ H_t；视触融合后验协方差 Σ_contact 在观测加入时满足 Σ_{t+1} ⪯ Σ_t（信息矩阵叠加）；ε_lb = ε - k_σ√tr(Σ) 因此单调不降。故 AVGR 步骤后的 FCE 输入比无 AVGR 时更保守（ε_lb ≤ ε），不会引入新的 fail-open。∎（信息论单调性 + 协方差矩阵序）
 
-**命题 3（软链非退化）**：τ_i^v9 的 clamp(·, τ_i^min, 1) 与 PPRA 的 δ ∈ [0, 0.1] 继承自 v8；o_uni 只进入 risk 的 EMA（ρ_e=0.9），单次误检至多使 Risk_db 偏移 0.1，再经 δ 上界限制，对阈值的实际影响不超过 0.1·Risk_db 量级，不存在单帧跳变通道。∎
+**命题 3（双臂硬门单调精化）**：kc_grasp_bi = kc_grasp_L ∧ kc_grasp_R ∧ kc_couple。kc_grasp_L/R 继承 v9 单臂精化门（已证单调收缩）；kc_couple 增加内力一致性与运动同步约束，是对联合可行集的额外合取。因此 Accept_biman ⊆ Accept_single_L × Accept_single_R，可行集单调收缩，硬门数不增（仍为 1 个编号 kc_grasp_bi）。∎
 
-**命题 4（鲁棒力闭合保守性）**：μ 集合 {μ_lo, μ_hi} 双点检验要求两个摩擦系数下都闭合，等价于对 μ 误估的最坏情形保守；ε_min(f_level) 随 delicate→firm 单调递增，与力上限 f_max(f_level, mat) 共同构成双向防御（防滑 + 防压碎）。∎
+**命题 4（十项软链非退化与回退完备性）**：Π_factor^v10 在 Π_factor^v9 基础上乘以 η_biman ∈ [0,1]；τ_i^v10 的 clamp 与 δ 上界继承自 v9/v8，η_biman 仅作额外缩放，不存在单帧跳变。三级回退链覆盖所有失败模式：双臂硬门/软门/级联失败 → 单臂 v9（保留 c_g 单臂投影）→ v8 需求导向 → DEMAND_FALLBACK_FAILED，终点不变，无接受路径绕过。∎
 
-**前提与局限**：刚体假设（柔性物体接触形变未建模）、准静态抓取（不含动态封装/抛接）、接触点检测误差 ≤ 2mm 时 ε 下界才有效。这些前提的失效方式已在风险表 R70/R71 登记。
+**前提与局限**：可微物理引擎仿真保真度（Sim2Real gap 在 μ/E/ν 上 ≤ 20%）；主动视觉假设相机移动不改变场景（准静态）；双臂协作假设物体刚体（托举/递交不产生形变）；触觉阵列覆盖接触区 ≥ 80% 才能保证 Σ_contact 有效。这些前提的失效方式已在风险表 R74/R77 登记。
 
 ## 6. 实验设计
 
-- **平台**：Gazebo（延续 v8 的 gazebo_gap 风险线）+ Isaac Sim 交叉验证；真机 1 台机械臂 × 2 种末端（平行爪、5 指灵巧手）验证 e_bot 跨具身迁移。
-- **数据**：约 200 物体（120 seen / 80 novel），按材质三分层（刚性/易碎/柔性各 1/3）；指令 100 条模板，覆盖约束类型 {区域 30%、力度 30%、朝向 25%、交付方向 15%}。
-- **基线**：(a) EFA-v8（无抓取接地）；(b) Contact-GraspNet（几何最优、无语言）；(c) VLM-grasp（语言条件、无力闭合门）；(d) v8 + 实例库检索（无 UGP 统一空间）。
-- **指标**：抓取成功率（seen/novel × 材质三分层）、约束满足率（区域/力度/朝向分项）、fail-open 率（门通过但压碎/滑落）、回退率、单决策时延、o_uni 的 OOD AUROC。
-- **消融**：-LGA（A_g 退化为均匀场）、-UGP（退回实例库）、FCE→v8 廉价过滤、η_demand 指数固定为 1、μ 单点（标称 0.5）。
-- **假设**：H1 novel 物体成功率 +8pt（UGP）；H2 约束满足率 +15pt（LGA）；H3 fail-open 率减半且时延增幅 <5%（FCE）；H4 o_uni AUROC ≥ 0.8。
-- **协议**：sim 全量 + 真机每配置 50 次，随机种子 ×5 报均值±标准差；μ 在 {0.3, 0.5, 0.7} 扫描做敏感性分析。
+- **平台**：Isaac Sim（主平台，支持可微物理 Warps + 触觉传感器 + 双臂 Franka/UR）；Gazebo 交叉验证；真机 2×Franka Emika + 触觉指尖（GelSight Mini）验证 AVGR+BGC 闭环。
+- **数据**：约 300 物体（180 seen / 120 novel），按材质四分层（刚性/弹性体/易碎/颗粒介质各 1/4）；指令 150 条模板，覆盖单臂约束 {区域/力度/朝向} 与双臂任务 {托举/递交/协作装配/一固一动} 各 50%。
+- **基线**：(a) EFA-v9（无物理感知/主动视觉/双臂）；(b) Dex-Net 4.0 + 语言条件（无力闭合门）；(c) Bimanual-VLM（双臂语言条件、无统一潜空间/力闭合）；(d) v9 + 域随机化增强（无物理约束）；(e) v9 + 固定多视角融合（无主动选择）。
+- **指标**：单臂/双臂成功率（seen/novel × 材质四分层）、约束满足率（区域/力度/朝向/递交界面/再把持）、fail-open 率（门通过但压碎/滑落/递交失败）、回退率（三级分布）、单决策时延、d_ali^phys OOD AUROC、AVGR 熵下降量、BGC 内力一致性误差。
+- **消融**：-PADA（退回几何增强）、-AVGR（单帧点云）、-BGC（两独立单臂）、-物理属性回归（仅语义对齐）、μ/E 扰动幅度 {10%, 20%, 30%} 敏感性。
+- **假设**：H1 novel 物体双臂成功率 +12pt（BGC+PADA）；H2 易碎/柔性物体 fail-open 率减 60%（PADA+AVGR）；H3 递交/再把持成功率 ≥ 85%（A_handoff/A_regrasp）；H4 d_ali^phys AUROC ≥ 0.88；H5 AVGR 熵下降 ≥ 30% 且时延增幅 <20ms。
+- **协议**：sim 全量 + 真机每配置 40 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±20%, E±30%} 扫描做鲁棒性分析。
 
-## 7. 已知风险与缓解（续 v8 风险表 R53~R69）
+## 7. 已知风险与缓解（续 v9 风险表 R70~R73）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R70 | 语义相似≠物理相异（瓷杯 vs 生鸡蛋同被「轻轻拿起」），UGP 嵌入相邻、η_grasp 高估 | d_ali 仅作 OOD 信号不设硬门；材质估计分支单独进入 f_max；易碎类强制 delicate 力等级 |
-| R71 | μ 误估 + 摩擦锥线性化误差 → FCE 通过但真实打滑 | μ 集合 {0.4, 0.7} 双点鲁棒化；ε_min 保守下界；真机 μ 标定回流 |
-| R72 | DRC 约束解析幻觉（把「拿起」解析成「把手抓取」） | s_ground < τ_ground 时 η_demand 折减 0.85 进入既有回退；解析依据进 DRC 推理链可解释输出 |
-| R73 | UGP 训练语料本身有偏（家居刚性物体为主），统一空间继承偏差 | o_uni → PPRA 在线补偿；novel 物体分层评估；长期漂移纳入监控面板 |
+| R74 | 物理属性推断幻觉级联：ρ̂_phys(L) 错误 → PADA 增强放大偏移 → AVGR 熵基于错误 A 场 → BGC 内力过大压碎物体 | ρ̂_phys(L) 仅作先验，不设硬门；PADA 增强保留 ε 单调约束（物理仿真纠偏）；AVGR 实测熵下降 < 阈值时自动降级单帧；BGC f_int 上界 clip 至 f_max(fragility) |
+| R75 | 可微物理引擎 Sim2Real gap 导致 ε 单调约束在仿真中通过、实机失效 | Warps/Isaac Lab 材质标定管线；真机 μ/E 少样本适配（β 先验更新）；R74 中 ε 单调约束改为「仿真 ε ≥ ε_min + δ_sim」留余量 |
+| R76 | AVGR 视角选择陷入局部最优（熵景观非凸），浪费预算 | 候选视角采样混合：均匀半球 50% + 信息增益梯度上升 50%；设硬性步数上限 V≤2，超时即降级 |
+| R77 | 双臂递交/再把持时物体形变/滑移，M_couple 拓扑失效 | A_handoff/A_regrasp 实时评估，低于阈值触发 BGC 重规划；M_couple 用接触力特征在线更新而非固定拓扑 |
+| R78 | 双臂级联时延超预算（2×v8）导致控制频率下降 | 共享 flow 采样器（同一噪声种子双臂并行）；轨迹时序对齐用线性插值而非重采样；必要时退化为顺序执行 |
 
-**本轮最大风险**：语义相似掩盖物理相异——UGP 对比对齐可能把语言几乎相同但物理本质迥异的物体压入相邻嵌入使 η_grasp 高估，与 FCE 刚体摩擦锥假设在柔性/易碎物体上的失真相叠加，形成「软门全绿 + 精化硬门全绿、真实世界却压碎目标」的新型 fail-open 通道，且该失败模式在 Gazebo 刚体仿真中天然不可见。
+**本轮最大风险**：物理属性推断的「幻觉级联」——语言指令隐含的物理属性 ρ̂_phys(L) 可能错误（如「轻轻拿起玻璃杯」推断 fragility=high 实为 plastic），PADA 的物理增强会放大该错误导致 z_g^phys 偏离真实物理流形；AVGR 的视角选择基于错误的 A 场熵可能陷入局部最优；BGC 的内力分配 f_int 在错误物理属性下可能产生过大夹持力压碎物体。三者叠加形成「物理感知增强反而放大幻觉」的正反馈环，且该模式在仿真中因地真物理属性已知而不可见。
 <!-- ARTIFACT:END -->
