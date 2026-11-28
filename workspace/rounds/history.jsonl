@@ -5979,3 +5979,5 @@
 {"event": "candidate", "id": "20261128-155539-r1", "round": 1, "corrupt": true, "ts": "2026-11-28 15:55:39"}
 {"event": "verdict", "id": "20261128-155539-r1", "round": 1, "verifier": "guard", "score": null, "result": "rejected", "reason": "区块标记缺失或损坏，无法安全读取", "ts": "2026-11-28 15:55:39"}
 {"event": "restored", "round": 1, "why": "结构损坏", "best": "20261128-125935-r1", "changed": ["idea", "artifact"], "ts": "2026-11-28 15:55:39"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-11-28 17:15:10"}
+{"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261128-125935-r1", "changed": ["idea", "artifact"], "ts": "2026-11-28 17:15:10"}
