@@ -346,9 +346,11 @@ def _warn_guard_failure(guard: RoundGuard, message: str) -> None:
         pass
 
 
-def _guard_call(guard: Optional[RoundGuard],
-                action: Callable[[RoundGuard], None],
-                warning: str) -> None:
+def _guard_call(
+    guard: Optional[RoundGuard],
+    action: Callable[[RoundGuard], None],
+    warning: str,
+) -> None:
     """执行守卫操作；守卫缺失或自身异常一律降级，不阻断研究循环。"""
     if guard is None:
         return
@@ -363,8 +365,7 @@ def _guard_finish(guard: Optional[RoundGuard]) -> None:
     _guard_call(guard, lambda g: g.finish(), "轮次守卫收尾异常（忽略）：")
 
 
-def _finish_loop(guard: Optional[RoundGuard], sink: Sink,
-                 state_path: Path) -> None:
+def _finish_loop(guard: Optional[RoundGuard], sink: Sink, state_path: Path) -> None:
     """收尾守卫并展示最终状态。
 
     guard.finish() 可能兑现循环期间补交的用户评分并写回区块，因此必须在
@@ -375,11 +376,9 @@ def _finish_loop(guard: Optional[RoundGuard], sink: Sink,
     sink.finish(idea or "（空）", artifact or "（空）")
 
 
-def _guard_round_failed(guard: Optional[RoundGuard], round_no: int,
-                        reason: str) -> None:
+def _guard_round_failed(guard: Optional[RoundGuard], round_no: int, reason: str) -> None:
     """agent 失败的轮次：不留候选（半截产物不可信），仅记账。"""
-    _guard_call(guard, lambda g: g.on_round_failed(round_no, reason),
-                "轮次守卫记账异常（忽略）：")
+    _guard_call(guard, lambda g: g.on_round_failed(round_no, reason), "轮次守卫记账异常（忽略）：")
 
 
 def _report_changed_sections(sink: Sink, state_path: Path,

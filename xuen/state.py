@@ -20,11 +20,6 @@ from .section_markers import (
 HELPER_NAME = "write_section.py"
 
 
-def _atomic_write_text(path: Path, text: str, *, newline=None) -> None:
-    """Write UTF-8 text and atomically replace target; no partial artifacts on interruption."""
-    atomic_write_text(path, text, newline=newline)
-
-
 def scaffold(task: str) -> str:
     """Generate the initial scaffold for research.md.
 
@@ -77,10 +72,10 @@ def read_state_file(path: Path) -> str:
                 # 文本语义不变。
                 raw_text = _read_replacing_errors(path)
                 text = _normalize_newlines(raw_text)
-                # 写盘失败或中断时由 _atomic_write_text 清掉半成品临时
+                # 写盘失败或中断时由 atomic_write_text 清掉半成品临时
                 # 文件；OSError 照常抛给调用方（此时目录不可写，helper
                 # 也建不出来）。
-                _atomic_write_text(path, raw_text, newline="")
+                atomic_write_text(path, raw_text, newline="")
                 return text
 
 
@@ -92,7 +87,7 @@ def ensure_state_file(path: Path, task: str) -> str:
         if not path.exists():
             # 不能直接写目标文件：写盘途中被中断会留下半截 scaffold，
             # 下次启动因 exists() 为真而跳过补建，研究循环拿到损坏状态。
-            _atomic_write_text(path, scaffold(task))
+            atomic_write_text(path, scaffold(task))
     return read_state_file(path)
 
 
@@ -465,7 +460,7 @@ def update_section_file(path: Path, name: str, content: str) -> Tuple[str, str]:
     """整体覆盖某个区块，返回 (旧内容, 新内容)。
 
     调用 _locked_state 确保串行化读-改-写，防止并发实例互相覆盖。
-    写入前通过 _atomic_write_text 发布，保证读端永远不会看到半截内容。
+    写入前通过 atomic_write_text 发布，保证读端永远不会看到半截内容。
     """
     # _locked_state 会先建好父目录；这里无需重复 mkdir。
     with _locked_state(path):
@@ -558,7 +553,7 @@ def update_section_file(path: Path, name: str, content: str) -> Tuple[str, str]:
 
         # 写入/替换失败或中断时清掉半成品临时文件；目标文件仍保持
         # 写入前状态，因此旧数据不会被破坏。
-        _atomic_write_text(path, text, newline="")
+        atomic_write_text(path, text, newline="")
         return old, new
 
 
@@ -964,5 +959,5 @@ def write_helper_script(workspace: Path, state_path: Path) -> Path:
     )
     # 原子替换：写入途中被 kill 时不会留下语法损坏的半成品脚本，
     # 否则外部 agent 执行 write_section.py 会直接 SyntaxError
-    _atomic_write_text(helper, content)
+    atomic_write_text(helper, content)
     return helper
