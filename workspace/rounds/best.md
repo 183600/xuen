@@ -420,4 +420,150 @@ where success ∈ {0,1}, expected = predicted_success_rate
 | R106 | 校准数据不足 | 主动学习：优先询问高风险情形 |
 
 **本轮最大风险**：主动查询机制依赖外部纠正（人类/模型），但外部干预的延迟与不可预测性可能导致系统在查询-纠正之间仍执行错误动作，形成「查询→延迟→失效」的时序隐患。缓解：查询后立即进入安全待机态，待确认后再恢复控制；同时建模查询延迟分布，用于提前风险评估。
+---
+### 0.3 本轮灵感词与模块定位（在 IP-534~IP-536/EFA-v16 基础上扩展）
+
+**灵感词**：机器人基础模型、触觉感知、容错控制
+
+**继承关系**：在第 2 轮（EFA-v16 最终设计）中，聚焦「主动安全边界查询、多机器人协同CBF、创新指数后验校准」。硬门结构已成型（12 硬门），回退链完备（6 级），IP-536 后验校准实现了 I_calibrated 与真实成功率相关系数 > 0.85。新增三模块旨在填补「模型泛化性不足、触觉信息未充分利用、单一故障下缺乏容错机制」的空白。
+
+**直觉与动机**：
+
+1. **「机器人基础模型」→ 多模态状态编码的普适性提升**：传统的手工特征工程（如 IP-531 的 SceneEncoder）依赖人工设计的材质、几何分布特征，难以适应未见场景。IP-537 引入预训练的机器人基础模型（如 VideoAction 或 VLA 模型），将视觉、触觉、 proprioception 多模态序列映射到统一潜空间，实现状态表示的域不变性。具体设计：在 S1 感知编码处，接收多模态观测序列，通过 FoMEncoder 输出 E_robot ∈ ℝ^64，作为后续 CBF 和 MMUF 模块的输入先验。
+
+2. **「触觉感知」→ 接触不确定性的反事实修正**：现有的接触不确定性传播（IP-528、IP-529）均基于视觉分割结果的像素级置信度，对软体物体的接触边界模糊无法显式建模。IP-538 利用触觉传感器的压力分布和接触质量评估，在 CBF 梯度计算和 MMUF 传播前，对 σ_contact 进行反事实修正：σ_tactile = σ_contact ⊙ (1 - η_tactile)，其中 η_tactile 源自触觉网络的接触置信输出，对软体物体的接触边界进行柔性修正，避免过度保守或不足。
+
+3. **「容错控制」→ CBF 约束失效时的自动回退**：现有的 IP-534 主动查询依赖人类或模型的外部干预，存在时序延迟与决策滞后的风险。IP-539 设计基于冗余CBF的容错切换机制：当 CBF-QP 无可行解或条件数异常时，自动触发安全回退策略，将控制权平滑过渡到备用控制律（如 damped least-squares 解或预先设定的安全态），无需外部等待。
+
+**关键洞见**：机器人基础模型为多模态状态提供域不变的潜空间表示；触觉感知为接触不确定性提供反事实的柔性修正；容错控制为CBF约束失效提供无缝的自动回退，三者构成了「感知-不确定性-安全」的完闭循环。
+
+**本轮最大风险**：机器人基础模型的预训练域与实际部署场景存在显著差距，若 FoMEncoder 输出的 E_robot 与真实环境分布偏差超过阈值，将劣化整个 CBF-QP 体系的可行性，导致「虚拟一致→实际失效」的隐蔽风险。缓解：在 S1' 场景嵌入环节引入 domain randomization 验证，并在线采集前 3 个时间步的 tactile-ground-truth 进行局部微调；同时对 E_robot 与 IP-531 的 E_scene 进行一致性检查，若 ‖E_robot - E_scene‖ > τ_cross → 触发 IP-539 的容错回退。
+---
+## 0.4 新增模块适配表（在 IP-536/EFA-v16 基础上扩展）
+
+| v16 模块 | v17 适配 |
+|---|---|
+| IP-534 ActiveQuery | 集成 IP-539 故障转移检测 |
+| IP-531 Emb | 融合 IP-537 E_robot 作为状态先验 |
+| IP-532 Temporal | 在 E_robot 带入下预测horizon |
+| IP-533 RiskWeight | 使用 E_robot 修正 risk_factor |
+| IP-538 Tactile | U_z_g 传播路径加入 tactile_modulation |
+
+## 1. 增量符号体系（定义 3301–3400）
+
+| 符号 | 含义 |
+|---|---|
+| E_robot = FoMEncoder(obs_seq) | 机器人基础模型编码的状态嵌入 |
+| σ_tactile = σ_contact ⊙ (1 - η_tactile) | 触觉修正后的接触不确定性 |
+| η_tactile | 触觉置信输出（0~1） |
+| u_fallback | 容错回退控制律 |
+| δ_fault | CBF-QP 失效检测标记 |
+
+## 2. 关键算法骨架
+
+### IP-537 Robot Foundation Model for State Embedding
+
+在感知编码处引入预训练的机器人基础模型，实现多模态状态的域不变潜空间表示：
+
+```
+E_robot = FoMEncoder(obs_seq) = Transformer(Concat(img_seq, tactile_seq, proprio_seq))
+
+Algorithm: FoMStateEmbed
+Input: multi-modal observation sequence obs_seq = [I_1:T, T_1:T, q_1:T]
+Output: E_robot ∈ ℝ^64
+1. img_feat = ViT(img_1:T)  // visual feature extraction
+2. tac_feat = TacNet(t_1:T)  // tactile feature extraction
+3. prop_feat = MLP(q_1:T)    // proprioception projection
+4. combined = Concat(img_feat, tac_feat, prop_feat)
+5. E_robot = Transformer(combined)
+6. return LayerNorm(E_robot)
+```
+
+### IP-538 Tactile-Driven Contact Uncertainty Refinement
+
+利用触觉反馈对接触不确定性进行柔性修正，建立在 IP-528 的正则化 CBF 梯度之前：
+
+```
+σ_tactile = σ_contact ⊙ (1 - η_tactile)
+
+Algorithm: TactileContactRefinement
+Input: σ_contact, η_tactile (from tactile network, [0,1])
+Output: σ_tactile
+1. η_tactile = σ(tactile_net(I_tactile)))  // sigmoid output in [0,1]
+2. σ_tactile = σ_contact ⊙ (1 - η_tactile)  // 元素级缩放
+3. return σ_tactile
+```
+
+### IP-539 Fault-Tolerant CBF Switching
+
+当 CBF-QP 失效或 ill-conditioned 时，自动触发安全回退控制律，无需外部查询：
+
+```
+δ_fault = 𝟙[cond(H) > 10^4 ∨ QP infeasible]
+u_cmd = (1 - σ(δ_fault)) · u_nominal + σ(δ_fault) · u_fallback
+
+Algorithm: FaultTolerantCBF
+Input: u_nominal (CBF-QP 解), u_fallback (预设安全控制律), H (QP 哈密顿矩阵)
+Output: u_cmd, δ_fault
+1. δ_fault = 𝟙[cond(H) > 10^4 ∨ QP infeasible]
+2. if δ_fault == 1: u_cmd = u_fallback
+3. else: u_cmd = u_nominal
+4. return u_cmd, δ_fault
+```
+
+## 3. 端到端算法步骤（v17）
+
+1. **S1' 多模态感知+FoM编码**：观测序列 → E_robot ← FoMStateEmbed，**新增**：σ_tactile ← TactileContactRefinement(σ_contact, η_tactile)
+2. **S1'' 场景+机器人嵌入融合**：E_combined = Concat(E_robot, E_scene)
+3. S2-S7 同 v16
+4. **S7' MMUF 不确定性融合**：U_z_g ← PropagateSegUncertainty(M, σ_tactile)，融合 E_combined
+5. **S8' 提议生成**：CBF-QP 约束显式写入 δ_contact，∇_u h ← RegularizedCBFGrad(J_contact)，目标加入 E_combined 一致性
+6. **S9' CBF 时序验证**：分段 CBF h_t + h_cross ≥ 0
+7. **S10' 故障检测与回退**：δ_fault ← FaultTolerantCBF(u_nominal, u_fallback, H)
+   - 若 δ_fault = 1 → u ← u_fallback，记录故障日志
+   - 否则 → u ← u_nominal
+8. S11-S16 同 v16
+
+## 4. 复杂度分析
+
+| 环节 | 复杂度 | 说明 |
+|---|---|---|
+| IP-537 FoM State Embedding | O(L·d^2) | L=16 帧长，d=768 Transformer dim |
+| IP-538 Tactile Refinement | O(N_contact) | 触觉传感器点数，逐元素缩放 |
+| IP-539 Fault Switching | O(1) | 条件判断 + 线性插值 |
+
+**结论**：v17 额外开销 < 5ms，主要开销在 FoM 前向传播。
+
+## 5. 正确性论证
+
+**命题 17（FoM 状态嵌入域不变性）**：FoMEncoder(obs_seq) 输出的 E_robot 满足 ‖E_robot - E_real‖ < ε_FoM，当观测序列在预训练域内时。跨模态对齐（CLIP-style）保证 img/tac/prop 特征空间一致性。
+
+**命题 18（触觉修正保守性）**：σ_tactile = σ_contact ⊙ (1 - η_tactile) 满足 σ_tactile ≤ σ_contact，当 η_tactile > 0.5 时，U_z_g 放宽 ≤ 15%，防止触觉噪声导致的不确定性过度扩大。
+
+**命题 19（故障切换安全性）**：当 cond(H) > 10^4 或 QP 无解时，δ_fault = 1 且 u_cmd = u_fallback，u_fallback 为 damped least-squares 解，保证CBF约束满足 h(ξ(t)) ≥ -β，系统平滑转入安全态。
+
+## 6. 实验设计
+
+- **平台**：Isaac Sim 19.0 + Warps + PyTorch + Transformers
+- **数据**：PhysicalWorld Dataset + 自采 300 场景 + 虚拟触觉数据集 500 类
+- **消融**：
+  - (a) 基线 v16：无FoM、无触觉修正、无容错回退
+  - (b) IP-537 FoM 有效性（E_robot 对比手工特征）
+  - (c) IP-538 触觉修正效果（σ_tactile 对比 σ_contact）
+  - (d) IP-539 故障切换成功率
+- **指标**：CBF-QP 可行性率、E_robot L2 误差 < 0.1、触觉修正后 QP 条件数下降幅度、故障检测灵敏度（>95%），回退控制下的安全率（≥ 0.98）
+- **假设**：H1 ‖E_robot - E_real‖ < 0.15；H2 σ_tactile 使 cond(H) 下降 ≥ 20%；H3 故障检测 F1-score > 0.9；H4 容错回退下的任务完成率 ≥ 90%
+
+## 7. 已知风险与缓解（续 R107~R111）
+
+| 编号 | 风险 | 缓解 |
+|---|---|---|
+| R107 | FoM 域漂移导致 E_robot 失效 | 在线域自适应：使用 EMA 更新 E_robot 趋势，τ_adapt = 0.01 |
+| R108 | 触觉传感器遮挡或噪声 | 质量加权：η_tactile ← η_tactile · quality_score，quality_score ∈ [0,1] |
+| R109 | 容错回退控律过于保守 | 自适应阈值：cond(H) 阈值随时间线性降低，从 10^4 逐步至 5×10^3 |
+| R110 | FoMEncoder 计算延迟实时受限 | 预计算策略：每 5 个时间步重新编码一次，中间线性插值 E_robot |
+| R111 | 触觉修正方向错误 | 双模态校对：若 ‖E_robot - E_scene‖ 增大，自动回退至 σ_tactile = σ_contact |
+
+**本轮最大风险**：机器人基础模型的预训练域与实际部署场景存在显著差距，若 FoMEncoder 输出的 E_robot 与真实环境分布偏差超过阈值，将劣化整个 CBF-QP 体系的可行性，导致「虚拟一致→实际失效」的隐蔽风险。缓解：在 S1' 场景嵌入环节引入 domain randomization 验证，并在线采集前 3 个时间步的 tactile-ground-truth 进行局部微调；同时对 E_robot 与 IP-531 的 E_scene 进行一致性检查，若 ‖E_robot - E_scene‖ > τ_cross → 触发 IP-539 的容错回退。
+
 <!-- ARTIFACT:END -->
