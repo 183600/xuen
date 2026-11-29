@@ -1,0 +1,285 @@
+{
+ "A_prv_band": {
+  "sig_pred=0.01": {
+   "RM": {
+    "violation_rate": 0.755,
+    "mean_damage": 0.03732,
+    "p95_damage": 0.10274,
+    "unnecessary_action_rate": 0.0357,
+    "miss_rate": 0.0307,
+    "mean_actions": 6.78,
+    "mean_lead_steps": -1.069
+   },
+   "PRVU": {
+    "violation_rate": 0.2288,
+    "mean_damage": 0.004,
+    "p95_damage": 0.02602,
+    "unnecessary_action_rate": 0.0418,
+    "miss_rate": 0.0115,
+    "mean_actions": 7.326,
+    "mean_lead_steps": 0.877
+   },
+   "PRVC": {
+    "violation_rate": 0.725,
+    "mean_damage": 0.03199,
+    "p95_damage": 0.07657,
+    "unnecessary_action_rate": 0.0325,
+    "miss_rate": 0.0455,
+    "mean_actions": 6.787,
+    "mean_lead_steps": -0.86
+   },
+   "band_break_rate": 0.01006,
+   "eta1": 0.02576
+  },
+  "sig_pred=0.025": {
+   "RM": {
+    "violation_rate": 0.7778,
+    "mean_damage": 0.03805,
+    "p95_damage": 0.10286,
+    "unnecessary_action_rate": 0.04,
+    "miss_rate": 0.0333,
+    "mean_actions": 6.848,
+    "mean_lead_steps": -1.08
+   },
+   "PRVU": {
+    "violation_rate": 0.065,
+    "mean_damage": 0.00126,
+    "p95_damage": 0.00423,
+    "unnecessary_action_rate": 0.0515,
+    "miss_rate": 0.0018,
+    "mean_actions": 7.958,
+    "mean_lead_steps": 2.262
+   },
+   "PRVC": {
+    "violation_rate": 0.7682,
+    "mean_damage": 0.06195,
+    "p95_damage": 0.13068,
+    "unnecessary_action_rate": 0.0297,
+    "miss_rate": 0.0785,
+    "mean_actions": 6.486,
+    "mean_lead_steps": -2.202
+   },
+   "band_break_rate": 0.01012,
+   "eta1": 0.0644
+  }
+ },
+ "B_latency_budget": [
+  {
+   "budget_ms": 20,
+   "feasible": false,
+   "chosen": [],
+   "total_cost_ms": 0.0,
+   "total_delta": null
+  },
+  {
+   "budget_ms": 40,
+   "feasible": false,
+   "chosen": [],
+   "total_cost_ms": 0.0,
+   "total_delta": null
+  },
+  {
+   "budget_ms": 80,
+   "feasible": false,
+   "chosen": [],
+   "total_cost_ms": 0.0,
+   "total_delta": null
+  },
+  {
+   "budget_ms": 200,
+   "feasible": true,
+   "chosen": [
+    [
+     "S2_demand",
+     "llm_small",
+     120.0,
+     0.02
+    ],
+    [
+     "S4_probe",
+     "probe1",
+     60.0,
+     0.05
+    ],
+    [
+     "S7_mmuf",
+     "cantelli",
+     0.5,
+     0.03
+    ],
+    [
+     "S8_plan",
+     "rrt_fast",
+     15.0,
+     0.04
+    ],
+    [
+     "S12_cascade",
+     "fast",
+     4.0,
+     0.02
+    ]
+   ],
+   "total_cost_ms": 199.5,
+   "total_delta": 0.16
+  },
+  {
+   "budget_ms": 600,
+   "feasible": true,
+   "chosen": [
+    [
+     "S2_demand",
+     "llm_full",
+     350.0,
+     0.0
+    ],
+    [
+     "S4_probe",
+     "probe3",
+     180.0,
+     0.0
+    ],
+    [
+     "S7_mmuf",
+     "mc10k",
+     12.0,
+     0.0
+    ],
+    [
+     "S8_plan",
+     "rrt_full",
+     40.0,
+     0.0
+    ],
+    [
+     "S12_cascade",
+     "full",
+     10.0,
+     0.0
+    ]
+   ],
+   "total_cost_ms": 592.0,
+   "total_delta": 0.0
+  }
+ ],
+ "C_dpf_risk_sig1.0": {
+  "sig_scale": 1.0,
+  "hypotheses": [
+   "fragile_glass",
+   "rigid_plastic",
+   "soft_foam",
+   "slippery"
+  ],
+  "prior_risk": 0.6140000000000001,
+  "optimal_round_mean_risk": [
+   0.614,
+   0.7378,
+   0.7288,
+   0.7077
+  ],
+  "random_round_mean_risk": [
+   0.614,
+   0.7223,
+   0.7232,
+   0.7133
+  ],
+  "optimal_identification_rate": 0.9175,
+  "random_identification_rate": 0.9,
+  "realized_harm_oracle": 0.1263,
+  "realized_harm_prior_only": 0.1597,
+  "realized_harm_dpf_optimal": 0.1369,
+  "realized_harm_dpf_decision_criterion": 0.1374,
+  "realized_harm_dpf_random": 0.1331,
+  "realized_harm_dpf_fixed_schedule": 0.1343,
+  "dpf_vs_prior_harm_reduction_pct": 14.28,
+  "dpf_decision_vs_prior_harm_reduction_pct": 13.95,
+  "dpf_random_vs_prior_harm_reduction_pct": 16.67,
+  "dpf_fixed_vs_prior_harm_reduction_pct": 15.87,
+  "probe_choice_counts": {
+   "tap": 104,
+   "slide": 504,
+   "preload": 141,
+   "quicktap": 451
+  },
+  "probe_choice_counts_decision_criterion": {
+   "tap": 1081,
+   "slide": 102,
+   "preload": 17,
+   "quicktap": 0
+  },
+  "tau_risk": 0.35
+ },
+ "C_dpf_risk_sig0.25": {
+  "sig_scale": 0.25,
+  "hypotheses": [
+   "fragile_glass",
+   "rigid_plastic",
+   "soft_foam",
+   "slippery"
+  ],
+  "prior_risk": 0.6140000000000001,
+  "optimal_round_mean_risk": [
+   0.614,
+   0.6594,
+   0.6514,
+   0.6493
+  ],
+  "random_round_mean_risk": [
+   0.614,
+   0.6899,
+   0.6689,
+   0.6603
+  ],
+  "optimal_identification_rate": 1.0,
+  "random_identification_rate": 0.985,
+  "realized_harm_oracle": 0.1263,
+  "realized_harm_prior_only": 0.1597,
+  "realized_harm_dpf_optimal": 0.1263,
+  "realized_harm_dpf_decision_criterion": 0.1335,
+  "realized_harm_dpf_random": 0.1277,
+  "realized_harm_dpf_fixed_schedule": 0.1277,
+  "dpf_vs_prior_harm_reduction_pct": 20.9,
+  "dpf_decision_vs_prior_harm_reduction_pct": 16.39,
+  "dpf_random_vs_prior_harm_reduction_pct": 20.05,
+  "dpf_fixed_vs_prior_harm_reduction_pct": 20.05,
+  "probe_choice_counts": {
+   "tap": 364,
+   "slide": 187,
+   "preload": 62,
+   "quicktap": 587
+  },
+  "probe_choice_counts_decision_criterion": {
+   "tap": 1101,
+   "slide": 98,
+   "preload": 1,
+   "quicktap": 0
+  },
+  "tau_risk": 0.35
+ },
+ "D_tcir_filter": {
+  "n": 2000,
+  "counts": {
+   "good": 1208,
+   "unmeasurable": 230,
+   "schema": 202,
+   "threshold": 193,
+   "bound": 167
+  },
+  "rejection_rate_by_kind": {
+   "good": 0.0,
+   "unmeasurable": 1.0,
+   "schema": 1.0,
+   "threshold": 1.0,
+   "bound": 1.0
+  },
+  "false_accept_rate": 0.0,
+  "overall_reject_rate": 0.396
+ },
+ "E_monitor_budget": {
+  "per_step_us": 13.4,
+  "horizon": 20,
+  "atoms": 64,
+  "tier1_budget_ms": 10.0,
+  "feasible_at_100hz": true
+ }
+}
