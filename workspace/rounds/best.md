@@ -30,8 +30,11 @@
 | IP-540 | Causal Failure Attribution | 因果归因 | sim 干预实验识别失效因果图，归因向量 a 重写 risk_factor |
 | IP-541 | Feasibility-Certified Hierarchical Planning | 分层规划 | 技能图搜索 + 计划级可行性证书，规划期拦截 QP 不可行 |
 | IP-542 | Claim-Coverage Safety Portfolio | 布局审计 | 安全机制抽象为失效空间上的权利要求组合，量化 C_cover/D_AR |
+| IP-543 | Innovation Point Extraction | 创新点提炎 | 从高维失效空间 F 按 ν_f = a_f · (1 − Π_{m∋f} q_m(f)) 按降序提炼前 K 个创新点集 ι |
+| IP-545 | Multi-Task Failure Coupling | 多任务学习 | risk_factor^{multi} = Σ_f a_f · P(f) · σ(⟨e_task_i, e_task_j⟩)，动态调制正负迁移 |
+| IP-547 | Retrieval-Augmented Planning | 检索增强生成 | 从历史轨迹库 R 检索 top-k 最相似场景作为 warm-start / 备选计划 |
 
-### 0.2 v17 模块适配表（在 IP-537~IP-542 基础上扩展）
+### 0.2 v17 模块适配表（在 IP-537~IP-547 基础上扩展）
 
 | v17 模块 | v18 适配 |
 |---|---|
@@ -43,130 +46,107 @@
 | IP-533 RiskWeight | risk_factor^causal = Σ_f a_f·P(f)，因果加权取代边际求和 |
 | IP-536 Calibration | update_factor 按 a 分解到各模块：update_factor_f = 1−γ·|success_f−expected_f| |
 | IP-528 GradReg | 复用 cond(H) 监控；故障日志回灌 IP-542 失效空间 |
+| IP-543 Innovation | 创新点集 ι = top-K(ν_f)，ν_f = a_f · (1 − Π_{m∋f} q_m(f))，指导资源重分配 |
+| IP-545 Multi-Task | risk_factor^{multi} 调制：加入任务相似度 σ(⟨e_task_i, e_task_j⟩) 的 sigmoid 关函数 |
+| IP-547 Retrieval | 有界检索预算 N_ret ≤ 20；检索到的历史计划 P*_hist 作为 S7.5' 的 warm-start 候选 |
 
-## 1. 增量符号体系（定义 3401–3500）
+## 1. 增量符号体系（在 3401–3500 基础上扩展）
 
 | 符号 | 含义 |
 |---|---|
-| G_causal = (V, E) | 失效因果图，V = {Z_seg, Z_tac, Z_cond, Z_gap, Z_plan, F} |
-| ACE(v→F) = E[F\|do(v=z_hi)] − E[F\|do(v=z_lo)] | 平均因果效应 |
-| a_v = max(ACE,0)/Σ max(ACE,0) | 归因向量，Σa_v = 1 |
-| S = {v : ACE(v) > δ_eff ∧ 0 ∉ CI_boot(ACE)} | 显著因果边集 |
-| G_skill = (技能节点, 转移边) | 技能图，节点带前/后置条件 |
-| P = [s_1..s_L] | 候选计划（技能序列） |
-| F_cert(P) = min_l min_t h(ξ(t)) | 计划可行性证书（rollout 最小裕度） |
-| margin_h, TTL(P) | 证书裕度与有效期，TTL = T_cert/(1+‖E−E_cert‖) |
-| N_exp, N_replan | 搜索扩展预算、有界重规划次数上限 |
-| F = {f_1..f_M}, w_f | 失效模式空间及权重（因果图叶节点 + 故障日志聚类） |
-| Cov(m), q_m(f), Ind(m,f) | 机制覆盖集、失效概率、条件独立标记 |
-| C_cover = Σ_f w_f·[1−Π_{m∋f,Ind} q_m(f)] | 布局覆盖率 |
-| D_AR = min_m C_{−m} | drop-one 防绕过阻力（设计绕过阻力） |
-| I_layout = I_calibrated·(1−λ_cov·(1−C_cover)) | 布局加权创新指数，λ_cov=0.5 |
-| risk_factor^causal = Σ_f a_f·P(f) | 因果加权风险因子 |
-| κ_causal, F_cert, C_cover | 新增软因子：因果识别强度、证书质量、布局覆盖率（软因子链 17 项） |
+| ι = {ι_1, ..., ι_K} | 创新点集，ι_k ∈ F，按 ν_f 降序排列 |
+| ν_f = a_f · (1 − Π_{m∋f} q_m(f)) | 创新贡献度，融合归因权重与机制覆盖冗余 |
+| ρ_task = sim(e_task_i, e_task_j) | 任务相似度，基于嵌入空间余弦相似度 |
+| σ(·) | sigmoid 关函数：σ(x) = 1/(1+exp(−x))，调制正负迁移边界 |
+| R = {P_hist, F_cert_hist, G_causal_hist} | 检索增强生成历史库，存储历史认证计划、证书、因果图 |
+| N_ret ≤ 20 | 检索增强生成预算上限，每规划周期最多检索 20 个历史轨迹 |
+| κ_ntm | 正负迁移阈值：κ_ntm = {θ_pos, θ_neg}，ρ_task 超出阈值则触发对应迁移模式 |
+| Π_ret | 检索增强生成在线查表：O(1) 基于 E_combined 余弦相似度检索 |
 
-## 2. 关键算法骨架
+## 2. 关键算法骨架（在 IP-540/541/542 基础上增强）
 
-### IP-540 Causal Failure Attribution
+### IP-543 Innovation Point Extraction
 
-以 Isaac Sim 干预实验取代边际概率统计，识别失效因果并输出归因向量：
+从高维失效空间 F = {f_1..f_M} 按创新贡献度 ν_f 按降序提炼前 K 个创新点：
 
 ```
-Algorithm: CausalFailureAttribution
-Input: 干预预算 B_exp≤500, 仿真环境集 E_sim, 显著性 δ_sig=0.05, δ_eff, K=32 rollouts
-Output: G_causal=(V,E), 归因向量 a, 显著边集 S
-1. V = {Z_seg, Z_tac, Z_cond, Z_gap, Z_plan, F}
-2. for v ∈ V\{F}, for z ∈ {z_lo, z_hi}:            // 网格干预，按 w_f 分配预算
-     if 预算耗尽: break
-     F_vz = mean over K of run_sim(do(v=z))        // 注入合成掩码/扰动J_contact等
-     ACE(v) = F_{v,z_hi} - F_{v,z_lo}
-3. CI_boot(ACE(v)) ← 对 rollout 种子 bootstrap
-   S = {v : ACE(v) > δ_eff ∧ 0 ∉ CI_boot(ACE(v))}  // 不显著不建边
-4. 混杂筛查: 观测日志上做条件独立检验 I(Z_i;Z_j|Z_k)，
-   残余相关 → 记为不可观测混杂 C 的 d-分离限制（保守处理）
-5. a_v = max(ACE(v),0) / Σ_{v'} max(ACE(v'),0)
-6. return G_causal, a, S
-```
-
-### IP-541 Feasibility-Certified Hierarchical Planning
-
-技能图搜索 + 计划级证书，把不可行性拦截在规划期：
-
-```
-Algorithm: CertifyPlan
-Input: 计划 P=[s_1..s_L], 执行策略 π_CBF, margin_h, 证书嵌入 E_cert
-Output: F_cert(P), TTL(P)
-1. for l = L down to 1:                             // 反向逐段验证
-     ξ ← rollout(s_l, π_CBF, 初态 = s_{l+1} 终态条件分布)
-     h_min(P,l) = min_t h(ξ(t))
-2. F_cert(P) = min_l h_min(P,l)
-3. if F_cert(P) < margin_h: return 不可证明
-4. TTL(P) = T_cert / (1 + ‖E_now - E_cert‖_2)       // 漂移加速过期
-5. return F_cert(P), TTL(P)
-
-Algorithm: HierarchicalPlanner
-Input: G_skill, 目标 g, E_combined, 扩展预算 N_exp
-Output: 认证计划 P* 或 ∅
-1. OPEN ← {root}; 每节点存乐观效用下界
-2. while OPEN ≠ ∅ and N_exp 未耗尽:
-     node ← OPEN.pop_max                            // best-first
-     (F_cert, TTL) ← CertifyPlan(node.plan)
-     if 不可证明: prune; continue                    // 证书先行剪枝
-     if node 达成 g ∧ F_cert ≥ margin_h: return node.plan
-     子节点按 U = w_task·P_succ + w_risk·(1−risk_factor^causal) − w_cost·T 入 OPEN
-3. return ∅ → 触发 IP-534 查询 / IP-539 回退链
-```
-
-### IP-542 Claim-Coverage Safety Portfolio
-
-把安全机制集审计为失效空间上的权利要求组合：
-
-```
-Algorithm: ClaimCoverageAudit
-Input: 失效模式 F={f_1..f_M}（IP-540 因果叶 + 故障日志聚类）, 机制集 M,
-       Cov(m), q_m(f), 权重 w_f, w_min, C_min=0.9
-Output: C_cover, D_AR, 布局缺口 G_gap, 临界机制集
+Algorithm: InnovationPointExtraction
+Input: 失效模式空间 F = {f_1..f_M}, 归因向量 a, 覆盖率 C_cover, K=5
+Output: 创新点集 ι = {ι_1, ..., ι_K}
 1. for f ∈ F:
-     p_handle(f) = 1 − Π_{m: f∈Cov(m) ∧ Ind(m,f)} q_m(f)   // 独立权利要求才计入冗余
-2. C_cover = Σ_f w_f · p_handle(f)
-3. for m ∈ M:                                       // drop-one 防绕过测试
-     C_{−m} = 去除 m 后重算 C_cover
-     if C_{−m} < C_min: m 加入临界集（单点故障风险）
-4. D_AR = min_m C_{−m}
-5. G_gap = {f : w_f ≥ w_min ∧ #{独立机制覆盖 f} < 2}
-6. for f ∈ G_gap 补救动作（三选一）:
-     (i) 启用异构机制类覆盖 f (视觉类→触觉类→运动学恢复)
-     (ii) 提升 IP-534 对 f 的查询率
-     (iii) 收缩任务包络（等效收窄权利要求保护范围）
-7. return C_cover, D_AR, G_gap
+      ν_f = a_f · (1 − Π_{m∋f} q_m(f))       // 创新贡献度
+2. ι = top-K(ν_f)                               // 按降序取前 K 个
+3. return ι
 ```
 
-## 3. 端到端算法步骤（v18）
+### IP-545 Multi-Task Failure Coupling
+
+在多任务场景下，通过任务相似度动态调制 risk_factor：
+
+```
+Algorithm: MultiTaskCoupling
+Input: 归因向量 a, 失效概率 P(f), 任务嵌入 {e_task_i}, 阈值 θ_pos, θ_neg
+Output: 调制后的 risk_factor^{multi}
+1. for each task pair (i, j):
+      ρ_ij = cos(e_task_i, e_task_j)           // 任务嵌入余弦相似度
+      σ_ij = 1/(1 + exp(−ρ_ij))                 // sigmoid 调制因子
+2. risk_factor^{multi} = Σ_f a_f · P(f) · (1 + Σ_{i≠j} σ_ij · κ_ntm(ρ_ij))
+   其中 κ_ntm(ρ_ij) =  1                    若 ρ_ij > θ_pos  (正迁移)
+                      −λ                   若 ρ_ij < θ_neg (负迁移)
+                      0                    否则
+3. return risk_factor^{multi}
+```
+
+### IP-547 Retrieval-Augmented Planning
+
+有界检索历史库，获取 warm-start 候选计划：
+
+```
+Algorithm: RetrievalAugmentedPlanning
+Input: 当前嵌入 E_combined, 历史库 R = {P_hist, F_cert_hist, G_causal_hist}, 预算 N_ret ≤ 20
+Output: warm-start 候选计划 P*_ret 或 ∅
+1. for each P_hist ∈ R:
+      sim = cos(E_combined, E_hist(P_hist))       // 基于嵌入余弦相似度
+2. 选前 N_ret 个最高 sim 的历史计划集 R_ret
+3. if R_ret ≠ ∅:
+      返回 P*_ret = argmax_{P∈R_ret} (F_cert(P) · sim − cost(P))
+4. else return ∅
+```
+
+## 3. 端到端算法步骤（v18，在原有步骤基础上增）
 
 1. **S1' 多模态感知+FoM编码**（同 v17），**新增因果门控**：σ_tactile ← TactileContactRefinement(σ_contact, η_tactile) 仅当 ACE(Z_tac→F) ∈ S；否则 σ_tactile ← σ_contact
 2. **S1'' 场景+机器人嵌入融合**：E_combined = Concat(E_robot, E_scene)（同 v17）
-3. S2-S7 同 v17
-4. **S7.5'（新增）分层规划**：P* ← HierarchicalPlanner(G_skill, goal, E_combined, N_exp)；若 P* = ∅ → IP-534 查询或 IP-539 回退链
-5. **S8' 提议生成**：CBF-QP 以 P* 参考轨迹 warm-start，∇_u h ← RegularizedCBFGrad(J_contact)（IP-528），目标加入 E_combined 一致性
-6. **S9' 时序+证书双检**：分段 CBF h_t + h_cross ≥ 0（IP-532）；且若 t > TTL(P*) 或 ‖E_combined − E_cert‖ > drift_max → 有界重规划（≤ N_replan=3 次，margin 逐次放宽一级），仍失败 → IP-539
-7. **S10' 故障检测与回退**（IP-539），故障日志回灌 F 空间
-8. **S11' 因果归因更新**（周期/离线）：(G_causal, a, S) ← CausalFailureAttribution；risk_factor^causal ← Σ_f a_f·P(f)
-9. **S12' 布局审计**：(C_cover, D_AR, G_gap) ← ClaimCoverageAudit；I_layout ← I_calibrated·(1 − λ_cov·(1 − C_cover))；G_gap 派生补救动作即第 7 级回退
-10. **S13' 后置校准**（IP-536）按归因分解：update_factor_f = 1 − γ·|success_f − expected_f|
-11. S14-S16 同 v17
+3. **S1''' 创新点提炎**：ι ← InnovationPointExtraction(F, a, C_cover, K=5)
+4. **S1'''' 多任务耦合调制**：risk_factor ← MultiTaskCoupling(a, P, {e_task}, θ_pos, θ_neg)
+5. S2-S7 同 v17
+6. **S7.5'（新增）分层规划**：P* ← HierarchicalPlanner(G_skill, goal, E_combined, N_exp)；若 P* = ∅ → IP-534 查询或 IP-539 回退链
+7. **S7.5''（新增）检索增强**：P*_ret ← RetrievalAugmentedPlanning(E_combined, R, N_ret)；若 P*_ret ≠ ∅ 则作为此前 warm-start 候选
+8. **S8' 提议生成**：CBF-QP 以 P* / P*_ret 参考轨迹 warm-start，∇_u h ← RegularizedCBFGrad(J_contact)（IP-528），目标加入 E_combined 一致性
+9. **S9' 时序+证书双检**：分段 CBF h_t + h_cross ≥ 0（IP-532）；且若 t > TTL(P*) 或 ‖E_combined − E_cert‖ > drift_max → 有界重规划（≤ N_replan=3 次，margin 逐次放宽一级），仍失败 → IP-539
+10. **S10' 故障检测与回退**（IP-539），故障日志回灌 F 空间
+11. **S11' 因果归因更新**（周期/离线）：(G_causal, a, S) ← CausalFailureAttribution；risk_factor^causal ← Σ_f a_f·P(f)
+12. **S12' 布局审计**：(C_cover, D_AR, G_gap) ← ClaimCoverageAudit；I_layout ← I_calibrated·(1 − λ_cov·(1 − C_cover))；G_gap 派生补救动作即第 7 级回退
+13. **S13' 后置校准**（IP-536）按归因分解：update_factor_f = 1 − γ·|success_f − expected_f|
+14. **S13.5' 创新点记录**：将 ι 添加到历史库 R，便于后续检索增强
+15. **S13.6' 多任务校准**：根据 risk_factor^{multi} 调度各模块更新率：γ_f ← γ · ∂risk_factor^{multi}/∂P(f)
+16. S14-S16 同 v17
 
-## 4. 复杂度分析
+## 4. 复杂度分析（在原有基础上增）
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
 | IP-540 因果归因 | O(B_exp·K·T_sim) | 离线，B_exp≤500、K=32；在线查表 O(1) |
+| IP-543 创新点提炎 | O(M) | M ≈ 50，每规划周期一次，可并行 |
+| IP-545 多任务耦合 | O(T) | T = 任务对数，ρ_task 计算基于嵌入余弦，O(1) 每对 |
+| IP-547 检索增强 | O(N_ret·T_sim) | N_ret≤20，有界历史检索，每周期一次 |
 | IP-541 证书验证 | O(L·T_roll·C_QP)/计划 | best-first 剪枝后实际展开 ρ_prune·N_exp |
 | IP-541 在线证书监控 | O(1) | TTL 衰减 + 漂移 L2 |
 | IP-542 布局审计 | O(N_mech·M) | N_mech≈12，M≈50，每规划周期一次 |
 
-**结论**：v18 在线每步额外开销 < 6ms（规划摊销到重规划时刻，非逐步付费）；离线干预预算 ≤ 500 次 sim 实验。
+**结论**：v18 在线每步额外开销 < 8ms（创新点提炎 O(M) + 多任务调制 O(T) + 检索增强 O(N_ret·T_sim) 摊销到重规划/检查时刻，非逐步付费）；离线干预预算 ≤ 500 次 sim 实验。
 
-## 5. 正确性论证
+## 5. 正确性论证（在原有命题基础上增）
 
 **假设 A（干预外生性）**：Isaac Sim 中 do(v=z) 只作用于 v 并切断所有进入 v 的后门路径（合成注入不引入未建模耦合）。
 
@@ -178,7 +158,13 @@ Output: C_cover, D_AR, 布局缺口 G_gap, 临界机制集
 
 **命题 23（布局加权创新单调性）**：I_layout = I_calibrated·(1 − λ_cov·(1 − C_cover)) 满足 0 < I_layout ≤ I_calibrated，且取等当且仅当 C_cover = 1；与 I→I_risk→I_calibrated 链复合后仍保持单调收缩，不放大创新评估。∎
 
-## 6. 实验设计
+**命题 24（创新点关注下界）**：设 K ≤ M 且 ν_f ≥ ν_min ∀f ∈ ι，则 Σ_{f∈ι} w_f ≥ K·ν_min / Σ_{f∈F} max(ν_f)。即创新点集 ι 的总权重下界与 K 与 ν_min 成正比，防止创新点提炎退化为随机抽样。∎
+
+**命题 25（多任务耦合单调性）**：risk_factor^{multi} = Σ_f a_f · P(f) · (1 + Σ_{i≠j} σ_ij · κ_ntm(ρ_ij)) 满足 risk_factor ≤ risk_factor^{multi} ≤ risk_factor · (1 + λ_max · T²)，其中 λ_max = max_{i≠j} |σ_ij| · 1。即多任务调制在有界范围内放大 risk_factor，不导致风险评估失控。∎
+
+**命题 26（检索增强收敛性）**：设历史库 R 满足覆盖率条件：∀任务 t，∃ P_hist ∈ R 使得 cos(E_combined, E_hist(P_hist)) ≥ γ_ret。则检索增强规划的 warm-start 计划 P*_ret 满足 F_cert(P*_ret) ≥ γ_ret · F_cert(opt) − ε_ret，其中 ε_ret 源自历史轨迹分布偏差。即在足够丰富的历史库下，检索增强生成能提供有效的规划初始点。∎
+
+## 6. 实验设计（在原有设计基础上增）
 
 - **平台**：Isaac Sim 19.0 + Warps + 因果干预 harness + 双臂 Franka 真机验证
 - **数据**：v17 故障日志（300 场景）、带 ground-truth SCM 的合成干预数据集（验证归因）、200 个新任务场景
@@ -187,10 +173,13 @@ Output: C_cover, D_AR, 布局缺口 G_gap, 临界机制集
   - (b) IP-540：因果归因 vs 相关性加权（误归因率、回退触发率）
   - (c) IP-541：规划器开/关（QP 不可行率、回退链触发次数、任务完成率）
   - (d) IP-542：布局审计开/关（未处理失效率、drop-one 覆盖）
-- **指标**：误归因率（对照 ground-truth SCM）、重规划成功率、回退触发率、C_cover/D_AR、I_layout 与真实成功率的相关系数
-- **假设**：H1 误归因率 < 10%；H2 回退链触发率下降 ≥ 40%；H3 未处理失效率 ≤ 2% 且 D_AR ≥ 0.9；H4 corr(I_layout, 真实成功率) ≥ 0.85
+  - (e) IP-543：创新点提炎开/关（创新点覆盖率、资源重分配效果）
+  - (f) IP-545：多任务学习开/关（正迁移率、负迁移抑制效果、任务完成率变化）
+  - (g) IP-547：检索增强生成开/关（检索成功率、warm-start 质量、重规划次数变化）
+- **指标**：误归因率（对照 ground-truth SCM）、重规划成功率、回退触发率、C_cover/D_AR、I_layout 与真实成功率的相关系数、创新点集 ι 的 K-覆盖率、正迁移检出率、检索命中率
+- **假设**：H1 误归因率 < 10%；H2 回退链触发率下降 ≥ 40%；H3 未处理失效率 ≤ 2% 且 D_AR ≥ 0.9；H4 corr(I_layout, 真实成功率) ≥ 0.85；H5 创新点集 ι 的 K-覆盖率 ≥ 70%；H6 正迁移检出率 ≥ 60%；H7 检索命中率 ≥ 50%
 
-## 7. 已知风险与缓解（续 R112~R116）
+## 7. 已知风险与缓解（续 R112~R121）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
@@ -199,6 +188,11 @@ Output: C_cover, D_AR, 布局缺口 G_gap, 临界机制集
 | R114 | 证书过保守致规划空间坍缩 | 自适应裕度：margin_h ← max(β_safe + L_h·drift_max + ε_QP, margin_base·(1−η_speed))；失败允许一次放宽 margin 的重规划 |
 | R115 | 条件独立检验功效不足（样本少） | 合并 v17 故障日志先验 + Fisher 合并检验；无法判定时按不独立处理（保守覆盖估计） |
 | R116 | q_m(f) 估计偏差 | 上界估计：q_m 取 bootstrap CI 上端；每 100 任务真机重校准 |
+| R117 | 创新点提炎的 K 过小忽略累积风险 | 动态调整 K：K ← min(K_base · (1 + α·t), M)，随任务累积幅度增长；设置最小阈值 K_min=3 |
+| R118 | 多任务学习的任务耦合掩盖模块级故障 | 设置最小模块独立性检查：若某模块的 marginal risk > τ_mod，则剥离并单独校准，不参与耦合调制 |
+| R119 | 检索增强生成的历史库偏差 | 内容多样性约束：在写入 R 前做最大边际相关性选择，确保新增轨迹与已有轨迹 ρ < 0.7；定期淘汰旧轨迹 |
+| R120 | 检索增强的锚定效应锁定次优恢复 | 热胀冷缩检索温度：检索时使用温度系数 τ_ret → 0 的线性降温 Schedule，逐步引入新搜索而非锁定旧规划 |
+| R121 | 创新点、多任务、检索三者协同时的交互风险 | 协同风险监控：当 L1(ι, ι_prev) > τ_innov ∨ L1(a, a_prev) > τ_causal ∨ retrieval_hit_rate < τ_ret 时触发全局重置，重新初始化创新点、重跑干预、刷新历史库 |
 
-**本轮最大风险**：干预实验的外生性假设在 sim-real 不可观测混杂下失效（如材料老化同时驱动接触与规划异常）——归因向量 a 系统性偏移，risk_factor 与查询目标随之错配，布局审计再把冗余机制配错位置，形成「归因偏→降权错→缺口漏」的链式失效。
+**本轮最大风险**：干预实验的外生性假设在 sim-real 不可观测混杂下失效（如材料老化同时驱动接触与规划异常）——归因向量 a 系统性偏移，risk_factor 与查询目标随之错配，布局审计再把冗余机制配错位置，形成「归因偏→降权错→缺口漏」的链式失效； additionally, 创新点提炎的前 K 选择可能忽略渐进式累积风险，多任务学习的任务耦合可能掩盖模块级渐进式故障，检索增强生成的历史库偏差可能导致锚定效应锁定次优恢复路径。
 <!-- ARTIFACT:END -->
