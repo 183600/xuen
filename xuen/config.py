@@ -67,35 +67,29 @@ class Config:
     color: bool = False
 
 
-def _parse_str(value, key=None):
+def _parse_str(value: Any, key: str | None = None) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
     return value
 
 
-def _parse_int(value, key):
+def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
     if isinstance(value, int):
-        try:
-            if not math.isfinite(value):
-                raise ValueError(f"{key} 值超出范围")
-        except (OverflowError, ValueError):
+        if not math.isfinite(value):
             raise ValueError(f"{key} 值超出范围")
         return value
     try:
         v = int(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是整数")
-    try:
-        if not math.isfinite(v):
-            raise ValueError(f"{key} 值超出范围")
-    except (OverflowError, ValueError):
+    if not math.isfinite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
 
-def _parse_float(value, key):
+def _parse_float(value: Any, key: str) -> float:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是数值")
     try:
@@ -107,7 +101,7 @@ def _parse_float(value, key):
     return v
 
 
-def _parse_bool(val, key):
+def _parse_bool(val: Any, key: str) -> bool:
     if isinstance(val, bool):
         return val
     if isinstance(val, (int, float)) and not isinstance(val, bool):
@@ -116,9 +110,10 @@ def _parse_bool(val, key):
         if val == 1:
             return True
     if isinstance(val, str):
-        if val.lower() in ("off", "false", "no"):
+        lower = val.lower()
+        if lower in ("off", "false", "no"):
             return False
-        if val.lower() in ("on", "true", "yes"):
+        if lower in ("on", "true", "yes"):
             return True
     raise ValueError(f"{key} 必须是布尔值")
 
@@ -350,66 +345,73 @@ def _validate(cfg: Config) -> None:
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       8. rounds: dir, repo, judge_command must be non-None
     """
+    _validate_words(cfg.words)
+    _validate_loop(cfg.loop)
+    _validate_rounds(cfg.rounds)
+    _validate_agent(cfg.agent)
+    _validate_prompt(cfg.prompt)
+    _validate_structured(cfg)
+    _validate_windows_specific(cfg)
+    _validate_required_fields(cfg.rounds)
 
+
+def _validate_words(words: WordsConfig) -> None:
     for name in ("count", "batch", "pick"):
-        val = getattr(cfg.words, name)
+        val = getattr(words, name)
         if not isinstance(val, int) or isinstance(val, bool):
             raise ValueError(f"words.{name}")
-
-    if not isinstance(cfg.words.reuse, bool):
+    if not isinstance(words.reuse, bool):
         raise ValueError("words.reuse")
 
-    val = cfg.loop.iterations
+
+def _validate_loop(loop: LoopConfig) -> None:
+    val = loop.iterations
     if val is not None and (isinstance(val, bool) or not isinstance(val, int)):
         raise ValueError("loop.iterations")
     if val is not None and val < 1:
         raise ValueError("loop.iterations 必须在 1 或更多")
 
-    if not isinstance(cfg.rounds.enabled, bool):
+
+def _validate_rounds(rounds: RoundsConfig) -> None:
+    if not isinstance(rounds.enabled, bool):
         raise ValueError("rounds.enabled")
-
-    if not isinstance(cfg.tui, bool):
-        raise ValueError("tui")
-    if not isinstance(cfg.color, bool):
-        raise ValueError("color")
-
-    if not isinstance(cfg.rounds.verify, str):
+    if not isinstance(rounds.verify, str):
         raise ValueError("rounds.verify")
-    if not isinstance(cfg.rounds.fallback, str):
+    if not isinstance(rounds.fallback, str):
         raise ValueError("rounds.fallback")
-
-    if not isinstance(cfg.rounds.adopt_score, (int, float)) or isinstance(cfg.rounds.adopt_score, bool):
+    if not isinstance(rounds.adopt_score, (int, float)) or isinstance(rounds.adopt_score, bool):
         raise ValueError("rounds.adopt_score")
-    if not (0.0 <= cfg.rounds.adopt_score <= 10.0):
+    if not (0.0 <= rounds.adopt_score <= 10.0):
         raise ValueError("rounds.adopt_score 必须在 0-10 之间")
 
     for name in ("verify_timeout", "judge_timeout"):
-        val = getattr(cfg.rounds, name)
+        val = getattr(rounds, name)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             raise ValueError(f"rounds.{name}")
-        try:
-            if not math.isfinite(val) or val <= 0:
-                raise ValueError(f"rounds.{name}")
-        except (OverflowError, ValueError):
+        if not math.isfinite(val) or val <= 0:
             raise ValueError(f"rounds.{name}")
 
-    if cfg.rounds.judge_command and ("$prompt" not in cfg.rounds.judge_command and "$prompt_file" not in cfg.rounds.judge_command):
+    if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
         raise ValueError("judge_command")
 
-    if not isinstance(cfg.agent.command, str):
+
+def _validate_agent(agent: AgentConfig) -> None:
+    if not isinstance(agent.command, str):
         raise ValueError("agent.command")
-
-    if not isinstance(cfg.agent.timeout, (int, float)) or isinstance(cfg.agent.timeout, bool):
+    if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
-    try:
-        if not math.isfinite(cfg.agent.timeout):
-            raise ValueError("agent.timeout")
-    except (OverflowError, ValueError):
+    if not math.isfinite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
 
-    if not isinstance(cfg.prompt.max_state_chars, int) or isinstance(cfg.prompt.max_state_chars, bool):
+
+def _validate_prompt(prompt: PromptConfig) -> None:
+    if not isinstance(prompt.max_state_chars, int) or isinstance(prompt.max_state_chars, bool):
         raise ValueError("prompt.max_state_chars")
+    if prompt.max_state_chars <= 0:
+        raise ValueError("prompt.max_state_chars 必须大于 0")
 
+
+def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
@@ -420,32 +422,37 @@ def _validate(cfg: Config) -> None:
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.workspace, str):
         raise ValueError("workspace")
+    if not isinstance(cfg.tui, bool):
+        raise ValueError("tui")
+    if not isinstance(cfg.color, bool):
+        raise ValueError("color")
 
-    if os.name == "nt":
-        try:
-            import warnings
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    _validate_windows_command(
-                        "agent.command", cfg.agent.command, cfg.workspace
-                    )
-                except ValueError:
-                    raise ValueError("agent.command")
-                try:
-                    _validate_windows_command(
-                        "rounds.judge_command", cfg.rounds.judge_command, cfg.workspace
-                    )
-                except ValueError:
-                    raise ValueError("judge_command")
-        except (NotImplementedError, AttributeError, ImportError):
-            pass
 
-    if cfg.rounds.dir is None:
+def _validate_windows_specific(cfg: Config) -> None:
+    if os.name != "nt":
+        return
+    try:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
+            except ValueError:
+                raise ValueError("agent.command")
+            try:
+                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+            except ValueError:
+                raise ValueError("judge_command")
+    except (NotImplementedError, AttributeError, ImportError):
+        pass
+
+
+def _validate_required_fields(rounds: RoundsConfig) -> None:
+    if rounds.dir is None:
         raise ValueError("rounds.dir")
-    if cfg.rounds.repo is None:
+    if rounds.repo is None:
         raise ValueError("rounds.repo")
-    if cfg.rounds.judge_command is None:
+    if rounds.judge_command is None:
         raise ValueError("rounds.judge_command")
 
 
