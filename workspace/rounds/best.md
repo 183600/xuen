@@ -3,196 +3,189 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-**灵感词**：决策规划、因果推理、专利布局
+**灵感词**：技能学习、角色一致性、奖励设计
 
-**继承关系**：本轮（EFA-v18）在 IP-537~IP-539/EFA-v17 基础上扩展。上一轮闭环了「FoM 感知编码—触觉不确定性修正—容错回退」，硬门 12 个、回退链 6 级。本轮软因子链延长至 17 项（新增 κ_causal 因果识别强度、F_cert 证书质量、C_cover 布局覆盖率），硬门 12→13（新增「布局缺口硬门」：G_gap ≠ ∅ 且 T_max 步内无补救动作 → 门），回退链 6→7 级（新增第 7 级「覆盖缺口→异构冗余通道切换」）。新增三模块填补空白：「执行层之上缺决策层——不可行总是最后一刻才暴露」「risk_factor 等统计量是相关性的、会被混杂变量愚弄」「冗余安全机制对失效空间的覆盖从未被审计——哪些失效路径是单点故障目前未知」。
+**继承关系**：本轮（SLR-v19）在 IP-540~IP-547/EFA-v18 基础上扩展。上一轮闭环了「可行性证书分层规划—因果归因—权利要求布局审计」，硬门 13 个、回退链 7 级、软因子 17 项。本轮软因子链延长至 20 项（新增 δ_role 角色漂移漏检率、ΔC_skill 技能增量覆盖、corr_hack 奖励-真实相关性），硬门 13→14（新增「角色漂移硬门」：承担 w_f ≥ w_min 覆盖义务的机制 d_role > τ_role 且滞回窗口内未恢复 → 门），回退链 7→8 级（新增第 8 级「技能库快照回滚」：回滚 G_skill 与奖励参数到最近认证快照 S_skill^(k)）。新增三模块填补空白：「G_skill 是静态的——IP-543 的创新点 ι 只被评估、从未被兑现成新能力」「IP-542 审计的是机制的名字与历史 q_m(f)，不是机制的当下行为——机制可以在审计无感时漂移出自己的角色」「I 链与 update_factor 等 adaptation 信号没有统一的奖励语义——塑造项不可证伪、可被渐进黑客」。
 
 **直觉与动机**：
 
-1. **「决策规划」→ 从「反应式 CBF-QP」到「可行性证书分层规划」**：v17 的 S8~S9 CBF-QP 是纯反应式的，「QP 无解」是失效的最早信号，此刻 IP-539 只能兜底回退。IP-541 把决策上移一层：在技能图 G_skill 上做 best-first 搜索，每个候选计划 P = [s_1..s_L] 先经 CertifyPlan 反向逐段验证——对每段技能做闭环前向 rollout 取 min h 得证书 F_cert(P)，无证书者直接剪枝，搜索空间被可行性先行压缩。执行层 QP 用证书轨迹 warm-start（减少 IP-539 触发）；证书带 TTL = T_cert/(1+‖E−E_cert‖)，漂移越快过期越快——复用 v17 的 E_robot/E_scene 一致性检查，不新造机制。规划层把「不可行」提前拦截，回退链从日常路径降级为底线。
+1. **「技能学习」→ 从「静态技能图」到「创新点兑现的技能合成闭环」**：v18 的 IP-541 在 G_skill 上做认证搜索，但 G_skill 本身从不生长——能力缺口永远停留在 IP-543 的报告里。SLR-v19 的 IP-548 把 ι 变成技能合成的原料，核心假设是「接缝假说」：新失效多出现在既有技能认证区域的边界并集附近，故候选组合 c = ((s_1,θ_1)..(s_L,θ_L)) 优先在相邻认证区域的接缝处搜索。每个候选经 CertifySkill 在参数域 Θ_c 上做**对抗采样**认证（min_θ F_cert ≥ margin_h + κ_novel·ν_f——对抗采样而非均匀网格，防止少量 rollout 过拟合出虚假证书），再复用 IP-542 的机制语言计算 ΔC_cover(c) > 0 与 IP-547 的检索命中统计作为使用率先验，二者共同构成准入条件。G_skill 以快照单调生长、按（使用率×ΔC_cover）淘汰、容量 N_skill_max 有界；第 8 级回退 = 回滚到最近认证快照。技能学习不新造任何安全机制，只是把 v18 的证书/审计机器接到「能力生长」这条新边上。
 
-2. **「因果推理」→ P(failure) 从相关性改写为干预量**：IP-533 的 risk_factor = Σ P(failure_i) 是边际概率求和，IP-536 校准只是全局标量。混杂示例：分割误差 Z_seg 与规划不可行 Z_plan 共享混杂因子「场景杂乱度 C」，相关性视角会系统性错怪分割、过度投资错误模块。IP-540 在管线变量 {Z_seg, Z_tac, Z_cond, Z_gap, Z_plan, F} 上构结构因果模型，利用 Isaac Sim 干预能力（注入合成分割掩码、扰动 J_contact、注入 sim-real 偏移）估 ACE(v→F) = E[F|do(v=z_hi)] − E[F|do(v=z_lo)]，仅当 ACE 显著（bootstrap CI 不含 0）才保留边。归因向量 a = 归一化 ACE，用于三处：(a) risk_factor^causal = Σ_f a_f·P(f)（因果加权取代求和）；(b) IP-534 查询目标选择 argmax ACE(v)/cost(v)；(c) IP-538 触觉修正的因果门控——ACE(Z_tac→F) 不显著则不盲启触觉，防止触觉噪声反而成为新失效源。
+2. **「角色一致性」→ 给每个安全机制一份可执行的「角色契约」**：v18 最隐蔽的假设是「机制名字 = 机制行为」。IP-542 审计用的 Cov(m) 与 q_m(f) 是历史估计——触觉重校准、多任务调参、奖励驱动的更新都可能让机制「名字没变、行为变了」，覆盖在审计无感时静默流失；这正是专利语言里「权利要求被修改到不再覆盖原领域」的情形。IP-549 为每个机制/技能定义角色契约 Φ_m = (覆盖义务 Cov_obl、失效上界 q̄_m、裕度义务 β_m、行为描述符嵌入 e_role,m)，在线监控 d_role(m) = max(1−cos(E_beh,e_role,m), 契约违例数, |q̂_m−q̄_m|)；执行阶梯：告警（滞回 h_warn）→ 影子模式（输出不再被信任，其覆盖的失效即时切换 v18 第 7 级异构冗余通道）→ 硬门 14。对 IP-545 的负迁移风险升级为「跨任务角色锁」：角色描述符按任务簇分片，契约违例只隔离该模块在对应任务簇的参数分片，不殃及全局。角色一致性不新造检测器，只是把 v17/v18 的 E_robot/E_scene 一致性思想从「物理状态」推广到「机制身份」。
 
-3. **「专利布局」→ 把回退链审计为「权利要求组合」**：专利布局的本质逻辑是：独立权利要求覆盖核心领域、从属权利要求细化、防绕过性取决于竞争路线必须同时绕过多少独立权利要求。IP-542 把安全机制集 {IP-528 梯度正则, IP-529 边界平滑, IP-532 时序CBF, IP-534 主动查询, IP-538 触觉修正, IP-539 一~六级回退} 抽象为失效空间 F = {f_1..f_M} 上的「权利要求组合」：机制 m 覆盖 Cov(m) ⊆ F、对 f 的失效概率 q_m(f)；覆盖率 C_cover = Σ_f w_f·[1 − Π_{m∋f, Ind} q_m(f)]，其中 Ind 要求机制对间条件独立（共同原因失效不算冗余权利要求）。两条硬性审计指标：每个 w_f ≥ w_min 的失效模式至少 2 个独立机制覆盖（冗余权利要求）；drop-one 覆盖 D_AR = min_m C_{−m} ≥ C_min（防绕过阻力，即无单点故障）。布局缺口 G_gap 派生第 7 级回退：切换异构机制类冗余通道（如视觉类→触觉类→运动学恢复）。
+3. **「奖励设计」→ 把 adaptation 信号统一为「可证伪的安全一致塑造奖励」**：v18 中 I_layout、update_factor、查询预算各自为政，没有统一语义、不可证伪。IP-550 定义 R_total = R_task + λ_safe·(γΦ(s′)−Φ(s)) + R_intr，势函数 Φ(s) 取当前活跃证书裕度代理 min_P[F_cert(P)−margin_h]（截断于 [−Φ_max, Φ_max]）——由势函数塑造定理（Ng–Harada–Russell），最优策略对 R_task 不变，塑造只改变探索方向不改变收敛目标；内在项 R_intr = Σ_f c_intr·ν_f·1[f] 让创新贡献度 ν_f 同一量双通道兑现（技能合成候选 + 好奇心权重），预算 |R_intr| ≤ ρ_intr·R̄_task 防挤占；反黑客金丝雀：滚动窗口 corr(R_proxy, R_true) 与 |R̄_proxy−R̄_true| 双监控，越界即奖励冻结、回退到仅证书行为（安全性回落到命题 21 保证）。奖励设计不新造优化器，只是给 v18 所有 adaptation 信号一个统一且可被数据证伪的语义。
 
-**关键洞见**：决策规划给安全体系加「预警层」——证书在规划期拦截不可行；因果推理给风险模型加「抗混杂性」——干预量取代边际概率和；专利布局给回退链加「审计语言」——C_cover 与 D_AR 把单点故障从直觉变成可测指标。三者构成「规划→归因→审计」闭环：规划产生失效样本，归因解释失效因果，审计把解释变成冗余布局。
+**关键洞见**：奖励设计给自适应系统加「方向的证伪性」——塑造与内在奖励都必须通过 corr_hack 金丝雀；技能学习给创新点加「兑现通道」——ι 不再只是排序而是长成认证技能；角色一致性给一切被学习的部件加「契约边界」——技能、模块、奖励参数漂移出角色即被观测。三者构成「探索→兑现→守界」闭环，嵌套在 v18 的「规划→归因→审计」闭环之外：奖励指引探索产生新失效样本，技能合成把高 ν 失效兑现为能力，角色契约保证兑现过程不侵蚀 v18 的证书与覆盖审计。
 
-**本轮最大风险**：干预实验的外生性假设在 sim-real 不可观测混杂下失效（如材料老化同时驱动接触与规划异常）——归因向量 a 系统性偏移，risk_factor 与查询目标随之错配，布局审计再把冗余机制配错位置，形成「归因偏→降权错→缺口漏」的链式失效。
+**本轮最大风险**：角色契约描述符 e_role、corr_hack 的「真实信号」与技能准入评估全部由同一套闭环数据生成——若闭环本身被奖励黑客渐进污染，一致性检查会为被污染状态背书，「同源评估共谋」使 14 门 8 级全部形式通过而安全实际坍缩。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-537~IP-539/EFA-v17 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-540~IP-547/EFA-v18 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v17） |
+| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v18） |
 |---|---|---|---|
-| IP-540 | Causal Failure Attribution | 因果归因 | sim 干预实验识别失效因果图，归因向量 a 重写 risk_factor |
-| IP-541 | Feasibility-Certified Hierarchical Planning | 分层规划 | 技能图搜索 + 计划级可行性证书，规划期拦截 QP 不可行 |
-| IP-542 | Claim-Coverage Safety Portfolio | 布局审计 | 安全机制抽象为失效空间上的权利要求组合，量化 C_cover/D_AR |
-| IP-543 | Innovation Point Extraction | 创新点提炎 | 从高维失效空间 F 按 ν_f = a_f · (1 − Π_{m∋f} q_m(f)) 按降序提炼前 K 个创新点集 ι |
-| IP-545 | Multi-Task Failure Coupling | 多任务学习 | risk_factor^{multi} = Σ_f a_f · P(f) · σ(⟨e_task_i, e_task_j⟩)，动态调制正负迁移 |
-| IP-547 | Retrieval-Augmented Planning | 检索增强生成 | 从历史轨迹库 R 检索 top-k 最相似场景作为 warm-start / 备选计划 |
+| IP-548 | Innovation-Redeeming Skill Synthesis (IRSS) | 技能学习 | 从 ι 高 ν 失效区域的认证接缝处合成候选技能，CertifySkill 对抗参数认证 + ΔC_cover/使用率准入，G_skill 快照单调生长与淘汰 |
+| IP-549 | Role-Consistency Contract Enforcement (RCE) | 角色一致性 | 机制/技能级角色契约 Φ_m，在线 d_role 监控，告警→影子→硬门 14 三级执行；跨任务角色锁隔离负迁移 |
+| IP-550 | Potential-Based Safe Reward Shaping (PB-SRS) | 奖励设计 | 势函数塑造（策略不变性）+ ν_f 内在奖励预算 + corr_hack/dev 反黑客金丝雀，统一 v18 全部 adaptation 信号语义 |
 
-### 0.2 v17 模块适配表（在 IP-537~IP-547 基础上扩展）
+### 0.2 v18 模块适配表（在 IP-548~IP-550 基础上扩展）
 
-| v17 模块 | v18 适配 |
+| v18 模块 | v19 适配 |
 |---|---|
-| IP-537 FoM | E_robot 漂移量输入证书 TTL 衰减：TTL = T_cert/(1+‖E−E_cert‖) |
-| IP-538 Tactile | 因果门控：仅当 ACE(Z_tac→F) ∈ 显著边集 S 时启用，否则 σ_tactile ← σ_contact |
-| IP-534 ActiveQuery | 查询目标由因果归因选择：argmax_v ACE(v→F)/cost(v)，取代纯阈值触发 |
-| IP-539 FaultSwitch | 回退链第 7 级：布局缺口触发的异构冗余通道切换 |
-| IP-532 Temporal | 规划层证书与执行层分段 CBF 双层校验（命题 21） |
-| IP-533 RiskWeight | risk_factor^causal = Σ_f a_f·P(f)，因果加权取代边际求和 |
-| IP-536 Calibration | update_factor 按 a 分解到各模块：update_factor_f = 1−γ·|success_f−expected_f| |
-| IP-528 GradReg | 复用 cond(H) 监控；故障日志回灌 IP-542 失效空间 |
-| IP-543 Innovation | 创新点集 ι = top-K(ν_f)，ν_f = a_f · (1 − Π_{m∋f} q_m(f))，指导资源重分配 |
-| IP-545 Multi-Task | risk_factor^{multi} 调制：加入任务相似度 σ(⟨e_task_i, e_task_j⟩) 的 sigmoid 关函数 |
-| IP-547 Retrieval | 有界检索预算 N_ret ≤ 20；检索到的历史计划 P*_hist 作为 S7.5' 的 warm-start 候选 |
+| IP-543 Innovation | ν_f 双通道兑现：技能合成候选排序 + 内在奖励权重 R_intr，不再只做资源分配 |
+| IP-541 CertPlan | CertifySkill 复用 CertifyPlan；组合技能在计划级重认证，证书机器零改动 |
+| IP-542 Coverage | 技能作为新机制参与 C_cover/D_AR 审计；角色契约违例使「静默覆盖流失」变成可观测事件 |
+| IP-547 Retrieval | 检索命中统计作为技能使用率先验 usage_prior，指导合成方向与淘汰 |
+| IP-545 Multi-Task | 负迁移检测升级为跨任务角色锁：角色描述符按任务簇分片，违例仅隔离对应分片 |
+| IP-540 Causal | 新技能产生的新失效样本回灌干预实验；角色描述符与 a 同周期刷新（承接 R113 触发式） |
+| IP-539 FaultSwitch | 第 8 级：技能库快照回滚；第 7 级异构冗余承接影子模式的覆盖切换 |
+| IP-536 Calibration | update_factor 纳入统一奖励预算：|R_calib| 与 R_intr 共用 ρ_intr 上界 |
+| IP-528/529/532/534 | 不变；执行层安全独立于奖励项（命题 27），相关性回退路径保留 |
+| IP-537 FoM | E_beh 行为嵌入与 E_robot 同源编码，角色监控零额外感知开销 |
 
-## 1. 增量符号体系（在 3401–3500 基础上扩展）
+## 1. 增量符号体系（在 v18 符号基础上扩展）
 
 | 符号 | 含义 |
 |---|---|
-| ι = {ι_1, ..., ι_K} | 创新点集，ι_k ∈ F，按 ν_f 降序排列 |
-| ν_f = a_f · (1 − Π_{m∋f} q_m(f)) | 创新贡献度，融合归因权重与机制覆盖冗余 |
-| ρ_task = sim(e_task_i, e_task_j) | 任务相似度，基于嵌入空间余弦相似度 |
-| σ(·) | sigmoid 关函数：σ(x) = 1/(1+exp(−x))，调制正负迁移边界 |
-| R = {P_hist, F_cert_hist, G_causal_hist} | 检索增强生成历史库，存储历史认证计划、证书、因果图 |
-| N_ret ≤ 20 | 检索增强生成预算上限，每规划周期最多检索 20 个历史轨迹 |
-| κ_ntm | 正负迁移阈值：κ_ntm = {θ_pos, θ_neg}，ρ_task 超出阈值则触发对应迁移模式 |
-| Π_ret | 检索增强生成在线查表：O(1) 基于 E_combined 余弦相似度检索 |
+| c = ((s_1,θ_1),…,(s_L,θ_L)) | 候选组合技能，由既有 G_skill 技能链在接缝处合成 |
+| Θ_c | 技能参数域；Θ_adv ⊂ Θ_c 为对抗采样集（|Θ_adv| = N_θ ≤ 64） |
+| F_cert^skill(c) = min_{θ∈Θ_adv} F_cert(c(θ)) | 技能级证书：最坏参数下界 |
+| Φ_m = (Cov_obl, q̄_m, β_m, e_role,m) | 角色契约：覆盖义务、失效上界、裕度义务、行为描述符嵌入 |
+| d_role(m) = max(1−cos(E_beh,e_role,m), V_inv(m), |q̂_m−q̄_m|) | 角色漂移度：行为偏移、违例数、契约偏差三元取 max |
+| τ_role, h_warn, δ_role, δ_fp | 角色门阈值、滞回窗口、漏检概率上界、误报率预算 |
+| Φ(s) = clip(min_P[F_cert(P)−margin_h], −Φ_max, Φ_max) | 塑造势函数（活跃证书裕度代理，有界） |
+| F_sh = γΦ(s′) − Φ(s) | 势函数塑造项 |
+| R_intr = Σ_f c_intr·ν_f·1[f∈F_t] | 内在奖励；预算 |R_intr| ≤ ρ_intr·R̄_task，超限自动缩放 |
+| corr_hack, dev, W_win, ρ_min, τ_hack | 金丝雀：滚动相关、均值偏差、窗口宽（≤200）、相关下限、偏差上限 |
+| κ_novel, N_skill_max, S_skill^(k) | 新颖性裕度加成、技能库容量上界、第 k 个认证快照 |
+| usage_prior(c, R) | 基于 IP-547 检索命中统计的技能使用率先验 |
 
-## 2. 关键算法骨架（在 IP-540/541/542 基础上增强）
+## 2. 关键算法骨架（在 IP-548/549/550 基础上增强）
 
-### IP-543 Innovation Point Extraction
-
-从高维失效空间 F = {f_1..f_M} 按创新贡献度 ν_f 按降序提炼前 K 个创新点：
-
-```
-Algorithm: InnovationPointExtraction
-Input: 失效模式空间 F = {f_1..f_M}, 归因向量 a, 覆盖率 C_cover, K=5
-Output: 创新点集 ι = {ι_1, ..., ι_K}
-1. for f ∈ F:
-      ν_f = a_f · (1 − Π_{m∋f} q_m(f))       // 创新贡献度
-2. ι = top-K(ν_f)                               // 按降序取前 K 个
-3. return ι
-```
-
-### IP-545 Multi-Task Failure Coupling
-
-在多任务场景下，通过任务相似度动态调制 risk_factor：
+### IP-548 Innovation-Redeeming Skill Synthesis
 
 ```
-Algorithm: MultiTaskCoupling
-Input: 归因向量 a, 失效概率 P(f), 任务嵌入 {e_task_i}, 阈值 θ_pos, θ_neg
-Output: 调制后的 risk_factor^{multi}
-1. for each task pair (i, j):
-      ρ_ij = cos(e_task_i, e_task_j)           // 任务嵌入余弦相似度
-      σ_ij = 1/(1 + exp(−ρ_ij))                 // sigmoid 调制因子
-2. risk_factor^{multi} = Σ_f a_f · P(f) · (1 + Σ_{i≠j} σ_ij · κ_ntm(ρ_ij))
-   其中 κ_ntm(ρ_ij) =  1                    若 ρ_ij > θ_pos  (正迁移)
-                      −λ                   若 ρ_ij < θ_neg (负迁移)
-                      0                    否则
-3. return risk_factor^{multi}
+Algorithm: SkillSynthesisFromInnovation
+Input: 创新点集 ι, 技能图 G_skill, 认证器 CertifyPlan, 历史库 R,
+       预算 N_cand ≤ 10, N_θ ≤ 64, 容量 N_skill_max
+Output: 更新后的 G_skill（含快照 S_skill^(k+1)）或无变化
+1. for f ∈ ι（按 ν_f 降序）:
+2.   C_f = SeamCandidates(f, G_skill)          // 接缝假说：在相邻认证区域
+                                               // 边界并集附近搜索组合
+3.   for c ∈ C_f（至多 N_cand 个）:
+4.     Θ_adv = AdversarialSample(Θ_c, N_θ)     // 对抗参数采样，防 rollout 过拟合
+5.     if min_{θ∈Θ_adv} F_cert(c(θ)) ≥ margin_h + κ_novel·ν_f:   // CertifySkill
+6.       if ΔC_cover(c) > 0 且 usage_prior(c, R) ≥ τ_use:        // 复用 IP-542/547
+7.         G_skill ← G_skill ∪ {c}; 记快照 S_skill^(k+1)         // 只增不删证书
+8. while |G_skill| > N_skill_max:              // 容量有界
+9.   移除 argmin_s [usage(s)·ΔC_cover(s)]       // 淘汰不改动留存技能证书
+10. return G_skill
 ```
 
-### IP-547 Retrieval-Augmented Planning
-
-有界检索历史库，获取 warm-start 候选计划：
+### IP-549 Role-Consistency Contract Enforcement
 
 ```
-Algorithm: RetrievalAugmentedPlanning
-Input: 当前嵌入 E_combined, 历史库 R = {P_hist, F_cert_hist, G_causal_hist}, 预算 N_ret ≤ 20
-Output: warm-start 候选计划 P*_ret 或 ∅
-1. for each P_hist ∈ R:
-      sim = cos(E_combined, E_hist(P_hist))       // 基于嵌入余弦相似度
-2. 选前 N_ret 个最高 sim 的历史计划集 R_ret
-3. if R_ret ≠ ∅:
-      返回 P*_ret = argmax_{P∈R_ret} (F_cert(P) · sim − cost(P))
-4. else return ∅
+Algorithm: RoleDriftMonitor（每步/每周期）
+Input: 机制集 M（含技能）, 行为嵌入 E_beh(m), 契约 Φ_m, 历史 q̂_m
+Output: 各机制状态 ∈ {normal, warn, shadow, gate}
+1. for m ∈ M:
+2.   d_role(m) = max(1−cos(E_beh(m),e_role,m), V_inv(m), |q̂_m−q̄_m|)
+3.   if d_role(m) ≤ τ_role: state ← normal
+4.   elif 持续 < h_warn: state ← warn                    // 滞回，防抖动
+5.   elif 持续 ≥ h_warn:
+6.     if m 承担 w_f ≥ w_min 覆盖义务: state ← gate      // 硬门 14
+7.     else: state ← shadow                              // 输出不信任，其覆盖
+                                                       // 失效即时切换第 7 级冗余
+8. 跨任务角色锁：若违例仅发生于任务簇 T_j → 只隔离 m 在 T_j 的参数分片
+9. return states
 ```
 
-## 3. 端到端算法步骤（v18，在原有步骤基础上增）
+### IP-550 Potential-Based Safe Reward Shaping
 
-1. **S1' 多模态感知+FoM编码**（同 v17），**新增因果门控**：σ_tactile ← TactileContactRefinement(σ_contact, η_tactile) 仅当 ACE(Z_tac→F) ∈ S；否则 σ_tactile ← σ_contact
-2. **S1'' 场景+机器人嵌入融合**：E_combined = Concat(E_robot, E_scene)（同 v17）
-3. **S1''' 创新点提炎**：ι ← InnovationPointExtraction(F, a, C_cover, K=5)
-4. **S1'''' 多任务耦合调制**：risk_factor ← MultiTaskCoupling(a, P, {e_task}, θ_pos, θ_neg)
-5. S2-S7 同 v17
-6. **S7.5'（新增）分层规划**：P* ← HierarchicalPlanner(G_skill, goal, E_combined, N_exp)；若 P* = ∅ → IP-534 查询或 IP-539 回退链
-7. **S7.5''（新增）检索增强**：P*_ret ← RetrievalAugmentedPlanning(E_combined, R, N_ret)；若 P*_ret ≠ ∅ 则作为此前 warm-start 候选
-8. **S8' 提议生成**：CBF-QP 以 P* / P*_ret 参考轨迹 warm-start，∇_u h ← RegularizedCBFGrad(J_contact)（IP-528），目标加入 E_combined 一致性
-9. **S9' 时序+证书双检**：分段 CBF h_t + h_cross ≥ 0（IP-532）；且若 t > TTL(P*) 或 ‖E_combined − E_cert‖ > drift_max → 有界重规划（≤ N_replan=3 次，margin 逐次放宽一级），仍失败 → IP-539
-10. **S10' 故障检测与回退**（IP-539），故障日志回灌 F 空间
-11. **S11' 因果归因更新**（周期/离线）：(G_causal, a, S) ← CausalFailureAttribution；risk_factor^causal ← Σ_f a_f·P(f)
-12. **S12' 布局审计**：(C_cover, D_AR, G_gap) ← ClaimCoverageAudit；I_layout ← I_calibrated·(1 − λ_cov·(1 − C_cover))；G_gap 派生补救动作即第 7 级回退
-13. **S13' 后置校准**（IP-536）按归因分解：update_factor_f = 1 − γ·|success_f − expected_f|
-14. **S13.5' 创新点记录**：将 ι 添加到历史库 R，便于后续检索增强
-15. **S13.6' 多任务校准**：根据 risk_factor^{multi} 调度各模块更新率：γ_f ← γ · ∂risk_factor^{multi}/∂P(f)
-16. S14-S16 同 v17
+```
+Algorithm: SafeShapedReward（每步）
+Input: 状态转移 s→s′, 活跃证书 {F_cert(P)}, 失效遭遇集 F_t, 金丝雀窗口 W_win
+Output: R_total, 金丝雀状态
+1. Φ(s) = clip(min_P[F_cert(P)−margin_h], −Φ_max, Φ_max)
+2. R_total = R_task + λ_safe·(γΦ(s′)−Φ(s)) + Σ_f c_intr·ν_f·1[f∈F_t]
+3. if Σ_f c_intr·ν_f > ρ_intr·R̄_task:
+     c_intr ← c_intr·(ρ_intr·R̄_task)/Σ_f c_intr·ν_f    // 预算缩放，防挤占
+4. 滚动更新（窗口 W_win）：corr_hack = corr(R_proxy, R_true)，dev = |R̄_proxy−R̄_true|
+5. if corr_hack < ρ_min ∨ dev > τ_hack:
+     冻结 λ_safe/c_intr/学习更新；模块回退到仅证书行为（命题 21 兜底）
+6. return R_total
+```
 
-## 4. 复杂度分析（在原有基础上增）
+## 3. 端到端算法步骤（v19，在 v18 步骤基础上增）
+
+1. **S1'–S1''**（同 v18）：多模态感知 + FoM 编码 + 因果门控触觉；嵌入融合 E_combined
+2. **S1''' 创新点提炼**（同 v18）：ι ← InnovationPointExtraction(F, a, C_cover, K)；本轮 ν_f 兼作内在奖励权重（同一量双通道）
+3. **S1'''' 多任务耦合调制**（同 v18）；负迁移门升级为跨任务角色锁（IP-549 第 8 行）
+4. S2–S7 同 v18
+5. **S7.5'–S7.5''**（同 v18）：分层规划 + 检索增强 warm-start
+6. **S7.6'（新增）技能合成**（离线/周期）：G_skill ← SkillSynthesisFromInnovation(ι, G_skill, …)；触发条件：corr_hack 正常 ∧ ι 更新 ∧ 合成预算允许
+7. **S8'–S9'**（同 v18）：CBF-QP warm-start + 时序/证书双检（TTL + 漂移）
+8. **S9.5'（新增）角色漂移监控**（每步）：states ← RoleDriftMonitor(M, …)；gate → 硬门 14 → 影子/第 7 级冗余切换；技能嫌疑 → 第 8 级快照回滚
+9. **S10' 故障检测与回退**（IP-539，8 级链），故障日志回灌 F 空间
+10. **S10.5'（新增）安全塑造奖励**：R_total ← SafeShapedReward(…)
+11. **S11'–S12'**（同 v18）：因果归因更新、布局审计；新增：技能作为机制纳入审计；角色描述符与 a 同周期刷新
+12. **S13'**（同 v18）：后置校准，update_factor 纳入统一奖励预算
+13. **S13.5'–S13.6'**（同 v18）：创新点记录入 R、多任务校准
+14. **S13.7'（新增）角色描述符离线刷新**：L1(e_role, e_role^new) > τ_e → 重训描述符（与 R113 同款触发逻辑）
+15. S14–S16 同 v18
+
+## 4. 复杂度分析（在 v18 基础上增）
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| IP-540 因果归因 | O(B_exp·K·T_sim) | 离线，B_exp≤500、K=32；在线查表 O(1) |
-| IP-543 创新点提炎 | O(M) | M ≈ 50，每规划周期一次，可并行 |
-| IP-545 多任务耦合 | O(T) | T = 任务对数，ρ_task 计算基于嵌入余弦，O(1) 每对 |
-| IP-547 检索增强 | O(N_ret·T_sim) | N_ret≤20，有界历史检索，每周期一次 |
-| IP-541 证书验证 | O(L·T_roll·C_QP)/计划 | best-first 剪枝后实际展开 ρ_prune·N_exp |
-| IP-541 在线证书监控 | O(1) | TTL 衰减 + 漂移 L2 |
-| IP-542 布局审计 | O(N_mech·M) | N_mech≈12，M≈50，每规划周期一次 |
+| IP-548 技能合成 | O(N_cand·N_θ·T_roll·C_QP) | 离线/周期，N_cand≤10、N_θ≤64；在线查表 O(1) |
+| IP-548 淘汰与快照 | O(\|G_skill\| log \|G_skill\|) | 每合成周期一次 |
+| IP-549 角色监控 | O(N_mod·(d_e+N_inv)) | 每步，N_mod≈12、d_e≈64、N_inv≈8，<0.1ms |
+| IP-550 塑造奖励 | O(1) | 每步；金丝雀 O(W_win) 摊销，W_win≤200 |
+| 第 8 级快照回滚 | O(\|G_skill\|) | 罕见路径，回滚后重跑一次 CertifyPlan |
 
-**结论**：v18 在线每步额外开销 < 8ms（创新点提炎 O(M) + 多任务调制 O(T) + 检索增强 O(N_ret·T_sim) 摊销到重规划/检查时刻，非逐步付费）；离线干预预算 ≤ 500 次 sim 实验。
+**结论**：v19 在线每步额外开销 < 1ms（角色监控 + 奖励计算，均为 O(1) 级），v18 的 <8ms 开销不变；离线预算 ≤ 10×64 次 rollout/合成周期（与 v18 的 ≤500 次干预实验分摊在不同周期）。
 
-## 5. 正确性论证（在原有命题基础上增）
+## 5. 正确性论证（承接命题 20~26）
 
-**假设 A（干预外生性）**：Isaac Sim 中 do(v=z) 只作用于 v 并切断所有进入 v 的后门路径（合成注入不引入未建模耦合）。
+**假设 B（契约-失效单调性）**：对每个机制 m，d_role(m) ≤ τ_role ⇒ q̂_m(f) ≤ q̄_m(f) ∀f ∈ Cov_obl(m)（契约满足蕴含失效概率上界成立；q̄_m 取 bootstrap CI 上端，承接 R116）。
 
-**命题 20（因果可识别性与混杂稳健性）**：在假设 A 下，ACE(v→F) 是真实因果效应的无偏估计；不可观测混杂 C 经条件独立检验记为 d-分离限制，不被当作因果边；在 α=0.05 的置换检验下，保留边集 S 的误边率 ≤ δ_sig，且不显著变量不参与 a（归因质量有下界保证）。
+**命题 27（势函数塑造的策略不变性）**：对任意策略 π 与折扣 γ∈[0,1)，加塑造项 F_sh = γΦ(s′)−Φ(s) 后有 G_total^π(s) = G_task^π(s) + Φ(s)（势函数折扣和的可加性），故 argmax_π 不变；又 |Φ| ≤ Φ_max，中间值估计失真 ≤ λ_safe·Φ_max·(1−γ^t)/(1−γ)。执行层安全由命题 21 独立保证，不依赖任何奖励项。∎
 
-**命题 21（双层安全单调性）**：设 h 对嵌入差异 L_h-Lipschitz，QP 数值误差 ε_QP。若 P 在 t_0 时刻认证（F_cert ≥ margin_h）且执行期 ‖E_combined(t) − E_cert‖ ≤ drift_max，则 ∀t ≤ TTL(P*): h(ξ(t)) ≥ margin_h − L_h·drift_max − ε_QP；取 margin_h ≥ β_safe + L_h·drift_max + ε_QP，规划层与执行层（IP-528/532/539）联合保证安全集前向不变。重规划次数有界（N_replan=3），耗尽后回退链保证 h(ξ(t)) ≥ −β（承接命题 19）。∎
+**命题 28（角色一致 ⇒ 覆盖保持与损失可观测）**：在假设 B 下，全体机制 d_role ≤ τ_role 时 C_cover ≥ C_cover^contract 且 D_AR ≥ D_AR^contract（v18 命题 22 的界在契约上界 q̄_m 下仍成立）；若某机制漂移出契约，执行阶梯（第 5~7 行）将其转为可观测事件（影子/门），静默覆盖损失 ≤ P(漏检) = δ_role（由行为嵌入分辨率与窗口决定）。故「契约看似满足而覆盖实际流失」的概率被 δ_role 上界化。∎
 
-**命题 22（布局覆盖下界与防绕过阻力）**：若每个 w_f ≥ w_min 的失效模式均被 ≥2 个条件独立机制覆盖且 q_m(f) ≤ q_max，则 P(未处理 | f) ≤ q_max²，故 1 − C_cover ≤ q_max² + (1 − w_min)；且对任意机制 m，C_{−m} ≥ C_cover − w_{f(m)}·q_max，只要 w_f·q_max ≤ C_cover − C_min 则 D_AR ≥ C_min，即不存在单点故障机制。∎
+**命题 29（技能库安全闭包与单调回退）**：技能准入需 F_cert^skill(c) ≥ margin_h + κ_novel·ν_f（对抗参数采样下界），组合技能在计划级经 IP-541 重认证，故任意时刻 G_skill 上规划的输出仍在认证集内；快照只增（淘汰仅移除尾部技能、不改动留存技能证书），第 8 级回滚后规划能力单调不劣于快照时刻。∎
 
-**命题 23（布局加权创新单调性）**：I_layout = I_calibrated·(1 − λ_cov·(1 − C_cover)) 满足 0 < I_layout ≤ I_calibrated，且取等当且仅当 C_cover = 1；与 I→I_risk→I_calibrated 链复合后仍保持单调收缩，不放大创新评估。∎
+**命题 30（内在奖励挤出上界）**：预算 |R_intr| ≤ ρ_intr·R̄_task 且超限自动缩放（第 3 行），则 |V_intr^π| ≤ ρ_intr·R̄_task/(1−γ)；安全项 λ_safe·F_sh 预算独立、永不被内在项挤占，故对真实安全目标 J_true 的策略值退化 ≤ ρ_intr·R̄_task/(1−γ)，且与 λ_safe 无关。∎
 
-**命题 24（创新点关注下界）**：设 K ≤ M 且 ν_f ≥ ν_min ∀f ∈ ι，则 Σ_{f∈ι} w_f ≥ K·ν_min / Σ_{f∈F} max(ν_f)。即创新点集 ι 的总权重下界与 K 与 ν_min 成正比，防止创新点提炎退化为随机抽样。∎
+**命题 31（金丝雀检测时延上界）**：若奖励代理与真实安全信号的相关性在窗口内以每步 ≥ ρ_slide 的速率衰减，则 corr_hack < ρ_min 的检测时延 ≤ (ρ_0−ρ_min)/ρ_slide + W_win 步；冻结后系统回退到仅证书行为，安全性回到 v18 命题 21 的保证——奖励黑客最坏退化为「无学习」，不退化为「不安全」。∎
 
-**命题 25（多任务耦合单调性）**：risk_factor^{multi} = Σ_f a_f · P(f) · (1 + Σ_{i≠j} σ_ij · κ_ntm(ρ_ij)) 满足 risk_factor ≤ risk_factor^{multi} ≤ risk_factor · (1 + λ_max · T²)，其中 λ_max = max_{i≠j} |σ_ij| · 1。即多任务调制在有界范围内放大 risk_factor，不导致风险评估失控。∎
+## 6. 实验设计（在 v18 (a)~(g) 基础上增）
 
-**命题 26（检索增强收敛性）**：设历史库 R 满足覆盖率条件：∀任务 t，∃ P_hist ∈ R 使得 cos(E_combined, E_hist(P_hist)) ≥ γ_ret。则检索增强规划的 warm-start 计划 P*_ret 满足 F_cert(P*_ret) ≥ γ_ret · F_cert(opt) − ε_ret，其中 ε_ret 源自历史轨迹分布偏差。即在足够丰富的历史库下，检索增强生成能提供有效的规划初始点。∎
-
-## 6. 实验设计（在原有设计基础上增）
-
-- **平台**：Isaac Sim 19.0 + Warps + 因果干预 harness + 双臂 Franka 真机验证
-- **数据**：v17 故障日志（300 场景）、带 ground-truth SCM 的合成干预数据集（验证归因）、200 个新任务场景
+- **平台**：同 v18（Isaac Sim + 因果干预 harness + 双臂 Franka 真机），新增技能投毒注入器与奖励脱钩注入器
+- **数据**：v18 故障日志 + 200 新任务场景 + 30 个未见任务变体（检验技能泛化）+ 对抗注入集（10% 恶意技能候选、proxy-reward 脱钩场景）
 - **消融**：
-  - (a) 基线 v17：反应式 CBF-QP + 相关性 risk_factor
-  - (b) IP-540：因果归因 vs 相关性加权（误归因率、回退触发率）
-  - (c) IP-541：规划器开/关（QP 不可行率、回退链触发次数、任务完成率）
-  - (d) IP-542：布局审计开/关（未处理失效率、drop-one 覆盖）
-  - (e) IP-543：创新点提炎开/关（创新点覆盖率、资源重分配效果）
-  - (f) IP-545：多任务学习开/关（正迁移率、负迁移抑制效果、任务完成率变化）
-  - (g) IP-547：检索增强生成开/关（检索成功率、warm-start 质量、重规划次数变化）
-- **指标**：误归因率（对照 ground-truth SCM）、重规划成功率、回退触发率、C_cover/D_AR、I_layout 与真实成功率的相关系数、创新点集 ι 的 K-覆盖率、正迁移检出率、检索命中率
-- **假设**：H1 误归因率 < 10%；H2 回退链触发率下降 ≥ 40%；H3 未处理失效率 ≤ 2% 且 D_AR ≥ 0.9；H4 corr(I_layout, 真实成功率) ≥ 0.85；H5 创新点集 ι 的 K-覆盖率 ≥ 70%；H6 正迁移检出率 ≥ 60%；H7 检索命中率 ≥ 50%
+  - (h) IP-548 开/关：未见变体完成率、新技能 ΔC_cover、投毒检出率
+  - (i) IP-549 开/关：静默覆盖损失事件数、d_role 告警对失效的提前量、误降级率
+  - (j) IP-550 开/关：样本效率（达基线成功率的交互步数）、安全违规次数、corr_hack 检出时延（脱钩注入下）
+  - (k) 三者协同 vs 两两组合：检验「同源评估共谋」在何种组合下可观测
+- **指标**：投毒检出率、d_role 提前告警步数、corr(R_proxy,R_true)、样本效率比、安全违规数、|G_skill| 轨迹、第 8 级触发后恢复成功率
+- **假设**：H8 未见变体完成率 +15% 且投毒检出率 ≥ 90%；H9 静默覆盖损失 ≤ 1% 且告警提前 ≥ 5 步；H10 样本效率 +30% 且脱钩检出时延 ≤ 50 步、安全违规不增
 
-## 7. 已知风险与缓解（续 R112~R121）
+## 7. 已知风险与缓解（续 R122~R127）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R112 | 干预预算不足致 ACE 噪声大 | 分层干预：先低代价代理变量（Z_cond 代 Z_plan），预算按 w_f 分配；CI 过宽的边标记「未知」并保留相关性回退 |
-| R113 | 因果图随任务分布漂移 | 周期性再识别：L1(a, a_prev) > τ_a=0.2 → 重跑干预；否则 90% 复用 + 10% 重采样 |
-| R114 | 证书过保守致规划空间坍缩 | 自适应裕度：margin_h ← max(β_safe + L_h·drift_max + ε_QP, margin_base·(1−η_speed))；失败允许一次放宽 margin 的重规划 |
-| R115 | 条件独立检验功效不足（样本少） | 合并 v17 故障日志先验 + Fisher 合并检验；无法判定时按不独立处理（保守覆盖估计） |
-| R116 | q_m(f) 估计偏差 | 上界估计：q_m 取 bootstrap CI 上端；每 100 任务真机重校准 |
-| R117 | 创新点提炎的 K 过小忽略累积风险 | 动态调整 K：K ← min(K_base · (1 + α·t), M)，随任务累积幅度增长；设置最小阈值 K_min=3 |
-| R118 | 多任务学习的任务耦合掩盖模块级故障 | 设置最小模块独立性检查：若某模块的 marginal risk > τ_mod，则剥离并单独校准，不参与耦合调制 |
-| R119 | 检索增强生成的历史库偏差 | 内容多样性约束：在写入 R 前做最大边际相关性选择，确保新增轨迹与已有轨迹 ρ < 0.7；定期淘汰旧轨迹 |
-| R120 | 检索增强的锚定效应锁定次优恢复 | 热胀冷缩检索温度：检索时使用温度系数 τ_ret → 0 的线性降温 Schedule，逐步引入新搜索而非锁定旧规划 |
-| R121 | 创新点、多任务、检索三者协同时的交互风险 | 协同风险监控：当 L1(ι, ι_prev) > τ_innov ∨ L1(a, a_prev) > τ_causal ∨ retrieval_hit_rate < τ_ret 时触发全局重置，重新初始化创新点、重跑干预、刷新历史库 |
+| R122 | 奖励黑客：proxy 与真实脱钩 | corr_hack/dev 双金丝雀 + 冻结 + 仅证书回退（命题 31：最坏退化为无学习） |
+| R123 | 学习技能投毒/分布外组合失效 | CertifySkill 对抗参数采样 + 计划级重认证 + 第 8 级快照回滚 |
+| R124 | 角色描述符陈旧（与因果图同源漂移） | 与 R113 同周期刷新；L1 漂移触发重训；影子模式先行 |
+| R125 | 内在奖励挤占任务/安全奖励 | ρ_intr 预算 + 自动缩放 + λ_safe 独立预算（命题 30） |
+| R126 | 角色检查误报致过度降级 | 滞回 h_warn + 影子先于门 + 误报率预算 δ_fp 进 KPI |
+| R127 | 技能库膨胀致规划搜索爆炸 | N_skill_max + score 淘汰 + IP-541 剪枝与 IP-547 预算不变式 |
+| R128 | 同源评估共谋（本表最深层风险） | 评估信号异构化：金丝雀 R_true 接入真机违规/人工抽检等闭环外通道；评估通道间做 IP-542 式条件独立审计——评估器本身也要满足「无单点故障」 |
 
-**本轮最大风险**：干预实验的外生性假设在 sim-real 不可观测混杂下失效（如材料老化同时驱动接触与规划异常）——归因向量 a 系统性偏移，risk_factor 与查询目标随之错配，布局审计再把冗余机制配错位置，形成「归因偏→降权错→缺口漏」的链式失效； additionally, 创新点提炎的前 K 选择可能忽略渐进式累积风险，多任务学习的任务耦合可能掩盖模块级渐进式故障，检索增强生成的历史库偏差可能导致锚定效应锁定次优恢复路径。
+**本轮最大风险**：角色契约、corr_hack 真实信号与技能准入评估全部源自同一闭环数据——闭环被渐进污染时一致性检查会为污染状态背书，「同源评估共谋」使 14 门 8 级形式全过而安全实际坍缩；R128 的异构化缓解本身仍依赖闭环外通道的真实可得性。
 <!-- ARTIFACT:END -->
