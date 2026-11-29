@@ -6619,3 +6619,26 @@
 {"event": "skipped", "round": 2, "reason": "超时", "ts": "2026-11-29 20:10:45"}
 {"event": "skipped", "round": 2, "reason": "超时", "ts": "2026-11-29 20:14:06"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-11-29 20:16:57"}
+{"event": "candidate", "id": "20261129-202007-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:20:07"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:20:08"}
+{"event": "candidate", "id": "20261129-202212-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:22:12"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:22:13"}
+{"event": "candidate", "id": "20261129-202415-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:24:15"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:24:16"}
+{"event": "candidate", "id": "20261129-202615-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:26:15"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:26:17"}
+{"event": "candidate", "id": "20261129-202833-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:28:33"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:28:34"}
+{"event": "verdict", "id": "20261129-202007-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-11-29 20:30:07"}
+{"event": "candidate", "id": "20261129-203017-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:30:17"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:30:19"}
+{"event": "candidate", "id": "20261129-203200-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:32:00"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:32:02"}
+{"event": "candidate", "id": "20261129-203408-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:34:08"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:34:09"}
+{"event": "verdict", "id": "20261129-202415-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-11-29 20:34:15"}
+{"event": "verdict", "id": "20261129-202833-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-11-29 20:38:33"}
+{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261129-081712-r1", "changed": ["idea", "artifact"], "ts": "2026-11-29 20:38:33"}
+{"event": "verdict", "id": "20261129-203200-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-11-29 20:42:00"}
+{"event": "candidate", "id": "20261129-205957-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-11-29 20:59:57"}
+{"event": "verdict", "id": "20261129-205957-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-11-29 21:01:15"}
