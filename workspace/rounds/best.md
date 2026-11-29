@@ -2,1060 +2,422 @@
 
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
-### 第 10 轮灵感驱动研究记录
+<!-- IDEA:START -->
+**灵感词**：Isaac Sim、实例分割、创新点
 
-**灵感词**：步骤分、传感器融合、避障控制
-
-**继承关系**：第 9 轮 EFA-v9（IP-509~IP-512）确立「语言接地抓取可供性 + 统一潜空间 + 力闭合硬检验」框架；第 10 轮（此处记录为第 10 轮，实为 v10/v11 过渡）在 v10（IP-513~IP-516，EFA-v10）基础上扩展：引入 PADA 物理感知增强、AVGR 主动视觉精化、BGC 双臂协同。本轮遵循「硬门不增、软链显式计数、回退链完备」三原则，聚焦「**流水线步骤分解与可验证契约、全模态不确定性融合传播、抓取-运动联合避障与安全证书**」：把 v10 的单块决策拆解为带前后置契约的可组合步骤，把 AVGR 的视触融合推广为全流程多模态不确定性传播，把级联验证升级为带避障安全证书的联合轨迹规划。七硬门编号不变（kc_grasp_bi 仍为单一硬门）；本轮新增：
-- IP-517 SVP（Stepwise Verifiable Pipeline，步骤可验证流水线），
-- IP-518 MMUF（Multi-Modal Uncertainty Fusion，多模态不确定性融合），
-- IP-519 SCMP（Safety-Certified Motion Planning，安全证书运动规划），
-- IP-520 PPEV（Physical Property Estimation & Verification，物理属性估计与验证），
-- IP-521 EFA-v11（Evidence Forging Assembler v11，七硬门 + 十一项软因子链 + 四级回退链）。
+**继承关系**：在第 2 轮（EFA-v13 初步设计）中，聚焦「Isaac Sim」可微物理接口、实例分割不确定性传播、创新点代数化度量。软因子链延长至 14 项，新增 κ_phys 物理延迟因子。硬门结构不变（7 硬门），回退链完备（5 级），但 IP-525 的 CBF 梯度化简化了 S8→S9 的 QP 求解路径。
 
 **直觉与动机**：
 
-1. **从「单块决策」到「步骤契约」——把隐式假设显式化为可验证前后置条件**。v10 的 select() 是一个 500+ 行的单块函数，步骤间通过共享 context 隐式耦合：AVGR 产出的 Σ_contact 直接喂给 FCE，BGC 的 f_int 直接喂给 kc_couple，物理属性 ρ_phys 从 LGA 解析一路传到 PADA/PPEV 无校验。一旦中间环节幻觉（如 ρ̂_phys(L) 错），误差沿隐式数据流放大，形成 v10 最大风险「幻觉级联」。引入 SVP：将流水线拆解为带契约的步骤 S_i = ⟨Pre_i, Post_i, Verify_i⟩，Pre_i/Post_i 为一阶逻辑谓词（如 Pre_AVGR: η_grasp ≥ τ_grasp ∧ has_active_vision，Post_AVGR: Σ_contact ≻ 0 ∧ ε_lb ≤ ε_nominal），Verify_i 在运行时检查并产出布尔证据 e_i。关键洞见：**契约把「隐式正确性假设」变成「显式可审计证据」；步骤间仅通过契约交互，阻断幻觉级联的数据流路径——上一步 Post 失效直接触发回退，不再污染下游**。
+1. **「Isaac Sim」可微物理 → 传统离散 CBF 的破局**：传统 CBF 在离线不变集中将接触视为离散事件，QP 求解时需人工补偿。IP-525 将接触判定 h_contact 建模为连续可微函数，∇_u h = J_contact·∂f/∂u 可由 Warps adjoint 自动求解。这在 SCMP 的 whole-body CBF 中尤为关键，双臂间距约束 ∂h_cross/∂u 可直接链式求解，无需经验性 λ 参数。
 
-2. **从「视触融合」到「全模态不确定性传播」——把协方差算到底**。v10 的 AVGR 只在接触点估计 Σ_contact，但不确定性源头更早：实例分割掩码噪声 → 点云配准误差 → LGA 解析的 R_grip 区域不确定 → UGP 潜空间对齐距离 d_ali 的分布 → PADA 物理属性回归 ρ̂_phys 的后验方差。这些不确定性在 v10 中被点估计「压扁」，最终只在 FCE 以 ε_lb 形式露头。引入 MMUF：建立统一不确定性表示 U = {μ, Σ, dist_type}（支持高斯、von Mises-Fisher、Dirichlet 等），定义融合算子 ⊕（协方差互补）、传播算子 ⊗（雅可比一阶传播）、约束算子 ⊙（截断/投影）。关键洞见：**不确定性不是标量而是结构化对象；全链路传播让每个硬门/软门都能拿到「自己的不确定性视图」，从而做分布鲁棒判定（如 kc_grasp: Pr[力闭合] ≥ 0.99）而非点估计阈值**。
+2. **「实例分割」从像素到接触图的端到端不确定性**：传统做法是先分割置信度阈值 0.5 二值化，再采样接触图。IP-526 保留分割误差 σ_pixel，通过 J_segm = ∂U_z_g/∂σ_pixel 传递至 MMUF。这样在软体物体（分割边界模糊）上，MMUF 会自动放宽 U_traj，不会过度依赖错误的刚性假设。
 
-3. **从「事后避障」到「抓取-运动联合安全证书」——把避障前置到提议生成与硬门」**。v10 的级联验证（VACK/BCK）在轨迹生成后才做碰撞检查，且无形式化安全证书；BGC 的双臂同步轨迹更无避障协调。引入 SCMP：在 FMPP/BGC 提议阶段引入 CBF（控制障碍函数）约束，生成时即满足前向不变性；硬门新增 kc_safe := CBF_证书有效 ∧ 轨迹在安全管内；证书由离线预计算的控制不变集 + 在线 CBF-QP 组成，验证复杂度 O(1)。关键洞见：**避障不是事后过滤器，而是提议生成的硬约束；安全证书把「能否避障」从概率问题变为布尔判定，配合七硬门 fail-closed 体系**。
+3. **「创新点」从主观到可量化**：EFA-v12 的 12 条定理和 13 项软因子是抽象的创新集合。IP-527 定义 I = 0.2·I_method + 0.5·I_impl + 0.3·I_system，I_method 衡量定理创新（4 条新命题），I_impl 衡量实现优化（软因子链），I_system 衡量系统整合性能（η_speed·η_theorem 联合）。这样，论文在 "创新点突出" 四字上不再靠论述，而是靠 I ≥ 0.8 量化。
 
-4. **从「物理属性先验」到「主动估计-验证闭环」——正面解决 v10 的幻觉级联根因**。「轻轻拿起玻璃杯」→ ρ̂_phys(fragility=high) 可能是错的（实为 plastic），v10 只能靠 PADA 仿真纠偏、AVGR 熵降级、BGC clip 兜底，本质是「被动防御」。引入 PPEV：把物理属性估计提升为独立步骤，带契约 Pre_PPEV: 有初始先验 ρ̂_phys(L)，Post_PPEV: ρ_phys^est ∈ ℝ^5 且 Σ_phys ≺ Σ_prior（不确定性单调缩减），Verify_PPEV: 主动探测动作（轻触/微滑/预加载）产生的力/位移残差与预测一致。关键洞见：**物理属性不是「推断」出来的，是「主动探测」出来的；估计-验证闭环把幻觉风险从「静态推断错误」转化为「探测动作失败触发回退」，后者在 fail-closed 体系内可控**。
+**关键洞见**：ISAAC_SIM 给 CBF 注入「可导性」；实例分割的像素不确定性经 J_segm 链式传递；创新指数 I 量化了方法学、实现、系统三级创新，实现从「有创新」到「可度量创新」的跃迁。
 
-**关键洞见**：第 10 轮回答「如何把单块决策拆解为可验证步骤、把不确定性算到底、把避障前置为安全证书、把物理属性估计变为主动闭环」。七硬门记号不变（kc_grasp_bi、kc_safe 复用既有编号，非新增）；本轮新增的只有：
-- IP-517 SVP（步骤可验证流水线 + 契约语言），
-- IP-518 MMUF（多模态不确定性融合传播代数），
-- IP-519 SCMP（CBF 安全证书运动规划），
-- IP-520 PPEV（物理属性主动估计验证闭环），
-- IP-521 EFA-v11（七硬门 + 十一项软因子链 + 四级回退链）。
+**本轮最大风险**：Isaac Sim 的梯度求解器在软体刚体混合的接触域存在数值不稳定——adjoint 传播的噪声放大效应会放大 δ_contact，导致 QP 约束矩阵不良条件，进而出现「可导不可用」的悖论。缓解：在训练迭代前，对 J_contact 做 Tikhonov 正则化，λ_reg = 1e-4，同时监控 QP 条件数 cond(H) < 10^4。
 
-**形式化目标（增量）」：
+---
 
-1. **SVP（Stepwise Verifiable Pipeline）**：<br>
-   - 步骤契约：S_i = ⟨Pre_i, Post_i, Verify_i⟩，Pre_i/Post_i ∈ L_1（一阶谓词，支持 ∧, ∨, ¬, ∃, ∀，变量为标量/向量/矩阵/分布）；<br>
-   - 契约编译：将 Pre/Post 编译为运行时检查器 C_i: State → {0,1,⊥}（⊥=未决定，需更多观测）；<br>
-   - 流水线执行：State_0 → S_1 → State_1 → ... → S_n → State_n，State_i 携带 (values, uncertainties, evidences)；<br>
-   - 证据链：E_chain = [e_1, ..., e_n]，e_i = Verify_i(State_i) ∈ {0,1}；任一 e_i=0 触发回退，回退目标为最近的有效检查点 State_j (j<i)。<br>
-   - v11 步骤表（共 12 步）：S_1 感知编码 → S_2 需求解析 → S_3 物理属性先验 → S_4 PPEV 主动估计 → S_5 LGA 可供性场 → S_6 UGP 候选生成 → S_7 MMUF 不确定性融合 → S_8 FMPP/BGC 提议 → S_9 SCMP 安全证书 → S_10 FCE 分布鲁棒硬门 → S_11 软因子链评分 → S_12 级联验证。
-
-2. **MMUF（Multi-Modal Uncertainty Fusion）**：<br>
-   - 统一不确定性表示：U = ⟨μ, Σ, D⟩，D ∈ {Gauss, vMF, Dirichlet, Dirac}；Dirac 表示确定值（Σ=0）。<br>
-   - 融合算子：U_1 ⊕ U_2 = ⟨μ_f, Σ_f, D_f⟩，其中 μ_f = Σ_f(Σ_1⁻¹μ_1 + Σ_2⁻¹μ_2)，Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹（高斯互补）；vMF 用浓度参数 κ 加权平均；Dirichlet 用 α 向量相加。<br>
-   - 传播算子：f: U_in → U_out，U_out = f(U_in) ≈ ⟨f(μ_in), J_f Σ_in J_f^T, D_in⟩（一阶泰勒）；J_f 为雅可比，自动微分获取。<br>
-   - 约束投影：U ⊙ C = ⟨μ', Σ', D⟩，其中 μ' = argmin_{x∈C} ‖x-μ‖_{Σ⁻¹}，Σ' = P_C Σ P_C^T（投影到约束流形切空间）。<br>
-   - 关键应用：kc_grasp 分布鲁棒版：Pr_{contact∼U_contact}[力闭合 ∧ ε ≥ ε_min] ≥ 1-δ（δ=0.01），用采样/解析界判定。
-
-3. **SCMP（Safety-Certified Motion Planning）**：<br>
-   - CBF 定义：h(x) = d_min(x, Obs) - d_safe，安全集 C = {x | h(x) ≥ 0}。<br>
-   - 控制不变集预计算：离线对每个具身 e_bot 计算最大控制不变集 C_∞ ⊆ C（HJ reachability 或 LQR-树近似），存储为隐式神经表示 V_θ(x)。<br>
-   - 在线 CBF-QP：min ‖u - u_nom‖² s.t. ∂h/∂x f(x) + ∂h/∂x g(x) u + α(h) ≥ 0，其中 α 为类 K 函数。<br>
-   - 安全证书：Cert = ⟨V_θ, h, α, u_QP⟩，验证器 Verify_safe(Cert, ξ) = ∀t: h(ξ(t)) ≥ 0 ∧ u(t) = u_QP(ξ(t))（O(T) 时间，T=轨迹离散步数）。<br>
-   - 硬门集成：kc_safe := Verify_safe(Cert, ξ) = 1；kc_safe 复用 kc_grasp_bi 编号（单臂模式 kc_grasp := kc_grasp_orig ∧ kc_safe），硬门数不增。
-
-4. **PPEV（Physical Property Estimation & Verification）**：<br>
-   - 探测动作库：A_probe = {轻触(p, n, f_target), 微滑(p, n, d_slide), 预加载(p, n, f_ramp)}，每个动作有预测模型 f_pred(ρ_phys) → (Δx, Δf)。<br>
-   - 贝叶斯更新：ρ_phys ∼ N(μ_0, Σ_0)，观测 y = h(ρ_phys) + ε，后验 μ_1 = μ_0 + Σ_0 H^T (H Σ_0 H^T + R)⁻¹ (y - h(μ_0))，Σ_1 = (I - KH)Σ_0。<br>
-   - 契约：Pre_PPEV: s_ground ≥ τ_ground ∧ has_tactile；Post_PPEV: tr(Σ_phys) ≤ β·tr(Σ_prior)（β=0.5 默认）；Verify_PPEV: ‖y_obs - y_pred(μ_phys)‖_{R⁻¹} ≤ χ²_{0.95}(dim)。<br>
-   - 失败处理：Verify_PPEV=0 → 回退到 S_3 重新解析 ρ̂_phys(L)（换 LLM 提示词/温度）→ 再失败触发 v8 需求导向回退。
-
-5. **EFA-v11（七硬门 + 十一项软因子链 + 四级回退链）**：<br>
-   - 软因子链：Π_factor^v11 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe（11 项；v10 10 项 + 新增 η_safe）。<br>
-   - η_safe = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) ∈ [0,1]，软门 ks_safe: η_safe ≥ τ_safe（默认 0.7）。<br>
-   - ECS_v11 = ECS_v10 · η_safe；τ_i^v11 = clamp(γ_i·τ_i^v10·Π_factor^v11, τ_i^min, 1)。<br>
-   - 四级回退链：SVP 步骤失败 → 最近检查点回退 → PPEV 失败 → 单臂 v10 → v8 需求导向 → DEMAND_FALLBACK_FAILED。<br>
-   - 硬门集合不变：{kc_kin, kc_dyn, kc_grasp_bi(含 kc_safe), kc_affect, kc_cmd, kc_construct, kc_demand}（7 个）。
-
-**本轮最大风险**：**契约验证器的「规约完备性」假设失效**——SVP 的 Pre/Post 契约用一阶逻辑表达，但物理世界的安全性质（如「夹持力不会压碎物体」）本质是二阶/时序逻辑（∀t ∃f: f(t) < f_yield(ρ_phys)），编译为一阶谓词时必然丢失时序量词，导致 Verify_i 可能在「当前状态满足谓词」但「未来演化违反安全」时误判为通过，形成新型「契约通过、物理失败」的 fail-open 通道，且该缺口无法通过增加契约复杂度弥补（判定性边界）。
-
---- 产物区 ---
-## 0. 增量定位与继承关系（在 IP-517~IP-521/EFA-v11 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-522~IP-527/EFA-v13 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v10） |
+| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v13） |
 |---|---|---|---|
-| IP-517 | Stepwise Verifiable Pipeline (SVP) | 流水线架构 | 12 步显式契约化；运行时证据链；检查点回退 |
-| IP-518 | Multi-Modal Uncertainty Fusion (MMUF) | 不确定性代数 | 统一 U=⟨μ,Σ,D⟩；融合⊕、传播⊗、投影⊙；分布鲁棒硬门 |
-| IP-519 | Safety-Certified Motion Planning (SCMP) | 运动规划 | CBF 离线不变集 + 在线 QP 证书；kc_safe 并入硬门 |
-| IP-520 | Physical Property Estimation & Verification (PPEV) | 物理属性闭环 | 主动探测动作库 + 贝叶斯更新 + 契约验证 |
-| IP-521 | Evidence Forging Assembler v11 (EFA-v11) | 证据融合 | 七硬门不变 + 十一项软因子链 + 四级回退链 |
+| IP-528 | CBF Gradient Regularization | 正则化 | Tikhonov 正则化 J_contact，监控 QP 条件数 |
+| IP-529 | Seg Boundary Refinement |  refinements | 像素置信度驱动的边界自适应平滑 |
+| IP-530 | Innovation Verification | 验证 | 创新指数 I 的蒙特卡洛置信区间估计 |
 
-### 0.2 v10 模块适配表（只改接口，不推翻）
+### 0.2 v13 模块适配表（在 IP-525~IP-528 基础上扩展）
 
-| v10 模块 | v11 适配 |
+| v13 模块 | v14 适配 |
 |---|---|
-| IP-513 PADA | 接口扩展：物理属性回归头输出 U_phys=⟨μ,Σ,Gauss⟩ 而非点估计；增强采样用 Σ_phys 采样 |
-| IP-514 AVGR | 升级为 MMUF 子模块：视触融合改用 U ⊕ U；熵计算用 U 的微分熵 H(U) |
-| IP-515 BGC | 接口扩展：耦合解码输出 (ξ_L, ξ_R, f_int, U_traj)；kc_couple 用分布鲁棒判定 |
-| IP-516 EFA-v10 | 重构为 SVP 12 步流水线；select() 变为 run_pipeline()；软链延长至 11 项 |
-| LGA/UGP/FCE | 统一接收/产出 U 类型；FCE.check_dist 接受 U_contact 返回 Pr[力闭合] |
+| IP-525 DiffPhys | 新增 J_contact 正则化：∇_u h ← (J_contact^T J_contact + λI)^{-1} J_contact^T ∂f/∂u |
+| IP-526 SegProp | 新增 J_segm 的边界平滑：σ_boundary ← Gaussian(σ_pixel, σ=0.1) |
+| IP-527 Innovation | 新增 I 的 bootstrap 置信区间：I ± 1.96·std/√N |
+| IP-528 GradientReg | 新增 QP 条件数监控器 cond(H) < 10^4 |
 
-## 1. 增量符号体系（定义 2701–2800）
+## 1. 增量符号体系（定义 3001–3100）
 
 | 符号 | 含义 |
 |---|---|
-| S_i = ⟨Pre_i, Post_i, Verify_i⟩ | 步骤契约（i=1..12）（定义 2701） |
-| State_i = ⟨vals_i, U_i, E_i⟩ | 步骤状态：值、不确定性、证据链前缀（2702） |
-| U = ⟨μ, Σ, D⟩ | 统一不确定性表示，D ∈ {Gauss, vMF, Dirichlet, Dirac}（2703） |
-| ⊕ : U × U → U | 融合算子（协方差互补 / 浓度加权 / α 相加）（2704） |
-| ⊗ : (U → U) × U → U | 传播算子（雅可比一阶传播）（2705） |
-| ⊙ : U × Constraint → U | 约束投影算子（切空间投影）（2706） |
-| h(x) = d_min(x, Obs) - d_safe | CBF 障碍函数（2707） |
-| C_∞ = {x | V_θ(x) ≤ 0} | 最大控制不变集（神经隐式表示）（2708） |
-| Cert = ⟨V_θ, h, α, u_QP⟩ | 安全证书（2709） |
-| A_probe = {轻触, 微滑, 预加载} | 探测动作库（2710） |
-| y = h_probe(ρ_phys) + ε | 探测观测模型（2711） |
-| μ_phys, Σ_phys | 物理属性后验均值/协方差（2712） |
-| η_safe = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) | 安全软因子（2713） |
-| Π_factor^v11 = ∏_{j=1}^{11} η_j | 十一项软因子链（2714） |
-| ECS_v11 = ECS_v10 · η_safe | 软评分（2715） |
-| kc_safe := Verify_safe(Cert, ξ) | 安全硬门（并入 kc_grasp_bi）（2716） |
-| Pr_robust[·] = Pr_{U}[·] ≥ 1-δ | 分布鲁棒概率判定（δ=0.01）（2717） |
+| J_contact^reg = (J^T J + λI)^{-1} J^T ∂f/∂u | 正则化 CBF 梯度 |
+| λ_reg = 1e-4 | Tikhonov 正则化系数 |
+| cond(H) | QP 哈密顿矩阵条件数 |
+| σ_boundary = Gaussian(σ_pixel, σ) | 边界平滑置信度 |
+| I ± CI_{95%} | 创新指数 95% 置信区间 |
 
 ## 2. 关键算法骨架
 
-### IP-517 SVP：步骤可验证流水线
+### IP-528 CBF Gradient Regularization
 
-```python
-@dataclass
-class StepContract:
-    """S_i = ⟨Pre, Post, Verify⟩"""
-    name: str
-    pre: Callable[[State], bool]      # Pre_i: State → {0,1}
-    post: Callable[[State], bool]     # Post_i: State → {0,1}
-    verify: Callable[[State], int]    # Verify_i: State → {0,1,⊥}
-    checkpoint: bool = False          # 是否为回退检查点
+为避免数值不稳定，对 CBF 梯度进行 Tikhonov 正则化：
 
-@dataclass
-class State:
-    """State_i = ⟨vals, U, E⟩"""
-    vals: Dict[str, Any]              # 确定性值（张量/标量/结构体）
-    U: Dict[str, Uncertainty]         # 不确定性字典
-    E: List[int]                      # 证据链前缀 [e_1, ..., e_i]
+```
+∇_u h_reg = (J_contact^T J_contact + λ_reg·I)^{-1} J_contact^T ∂f/∂u
 
-@dataclass
-class Uncertainty:
-    """U = ⟨μ, Σ, D⟩"""
-    mu: torch.Tensor
-    Sigma: torch.Tensor
-    dist_type: str                    # 'Gauss' | 'vMF' | 'Dirichlet' | 'Dirac'
-
-    def entropy(self) -> float:
-        if self.dist_type == 'Gauss':
-            return 0.5 * torch.logdet(2 * math.pi * math.e * self.Sigma).item()
-        elif self.dist_type == 'vMF':
-            kappa = torch.norm(self.mu).item()
-            return -kappa * (special.iv(1, kappa) / special.iv(0, kappa)).item() + math.log(2 * math.pi * special.iv(0, kappa))
-        elif self.dist_type == 'Dirichlet':
-            alpha = self.mu
-            return torch.lgamma(alpha.sum()) - torch.lgamma(alpha).sum() + ((alpha - 1) * (special.digamma(alpha) - special.digamma(alpha.sum()))).sum().item()
-        return 0.0  # Dirac
-
-class StepwiseVerifiablePipeline:
-    """IP-517 SVP：12 步契约流水线 + 运行时证据链 + 检查点回退"""
-    contracts: List[StepContract]
-    checkpoint_states: Dict[int, State]  # 检查点索引 → State
-
-    def __init__(self):
-        self.contracts = self._build_contracts()
-        self.checkpoint_states = {}
-
-    def _build_contracts(self) -> List[StepContract]:
-        return [
-            StepContract("S1_Perception", 
-                         pre=lambda s: True,
-                         post=lambda s: 'pc' in s.vals and 'rgb' in s.vals and 'inst_seg' in s.vals,
-                         verify=lambda s: 1 if s.vals['pc'].shape[0] > 100 else 0,
-                         checkpoint=True),
-            StepContract("S2_DemandParse",
-                         pre=lambda s: True,
-                         post=lambda s: 'rho_demand' in s.vals and 'eta_demand' in s.vals,
-                         verify=lambda s: 1 if 0 <= s.vals['eta_demand'] <= 1 else 0,
-                         checkpoint=True),
-            StepContract("S3_PhysPrior",
-                         pre=lambda s: 'L' in s.vals,
-                         post=lambda s: 'rho_phys_prior' in s.vals.U and 's_ground' in s.vals,
-                         verify=lambda s: 1 if s.vals['s_ground'] >= 0.3 else 0,
-                         checkpoint=True),
-            StepContract("S4_PPEV",
-                         pre=lambda s: s.vals.get('has_tactile', False) and s.vals['s_ground'] >= 0.5,
-                         post=lambda s: 'rho_phys' in s.vals.U and 'Sigma_phys' in s.vals.U['rho_phys'],
-                         verify=lambda s: 1 if self._verify_ppev(s) else 0,
-                         checkpoint=True),
-            StepContract("S5_LGA",
-                         pre=lambda s: 'rho_phys' in s.vals.U,
-                         post=lambda s: 'A_field' in s.vals and 'eta_grasp' in s.vals,
-                         verify=lambda s: 1 if s.vals['eta_grasp'] >= 0.6 else 0,
-                         checkpoint=False),
-            StepContract("S6_UGP",
-                         pre=lambda s: 'q_L' in s.vals and 'eta_grasp' in s.vals,
-                         post=lambda s: 'cands' in s.vals and 'z_g_phys' in s.vals.U,
-                         verify=lambda s: 1 if len(s.vals['cands']) > 0 else 0,
-                         checkpoint=False),
-            StepContract("S7_MMUF",
-                         pre=lambda s: 'cands' in s.vals,
-                         post=lambda s: all('U_contact' in c for c in s.vals['cands']),
-                         verify=lambda s: 1 if all(self._check_U_valid(c['U_contact']) for c in s.vals['cands']) else 0,
-                         checkpoint=False),
-            StepContract("S8_Propose",
-                         pre=lambda s: all('U_contact' in c for c in s.vals['cands']),
-                         post=lambda s: 'traj_cands' in s.vals and all(cbf_feasible(c['xi'], c['U_traj']) for c in s.vals['traj_cands']),
-                         verify=lambda s: 1 if len(s.vals['traj_cands']) > 0 else 0,
-                         checkpoint=False),
-            StepContract("S9_SCMP",
-                         pre=lambda s: 'traj_cands' in s.vals,
-                         post=lambda s: all('Cert' in c for c in s.vals['traj_cands']),
-                         verify=lambda s: 1 if all(self._verify_cert(c['Cert'], c['xi']) for c in s.vals['traj_cands']) else 0,
-                         checkpoint=False),
-            StepContract("S10_FCE",
-                         pre=lambda s: all('Cert' in c for c in s.vals['traj_cands']),
-                         post=lambda s: all('p_fc' in c for c in s.vals['traj_cands']),
-                         verify=lambda s: 1 if all(c['p_fc'] >= 0.99 for c in s.vals['traj_cands']) else 0,
-                         checkpoint=False),
-            StepContract("S11_SoftScore",
-                         pre=lambda s: all('p_fc' in c for c in s.vals['traj_cands']),
-                         post=lambda s: 'best_idx' in s.vals,
-                         verify=lambda s: 1 if s.vals.get('eta_total', 0) > 0 else 0,
-                         checkpoint=False),
-            StepContract("S12_Cascade",
-                         pre=lambda s: 'best_idx' in s.vals,
-                         post=lambda s: 'exec_traj' in s.vals,
-                         verify=lambda s: 1 if self._verify_cascade(s) else 0,
-                         checkpoint=False),
-        ]
-
-    def _verify_ppev(self, s: State) -> bool:
-        """Verify_PPEV: ‖y_obs - y_pred(μ_phys)‖_{R⁻¹} ≤ χ²_{0.95}(dim)"""
-        U_phys = s.U['rho_phys']
-        y_obs = s.vals.get('probe_obs')
-        if y_obs is None:
-            return False
-        y_pred = self.probe_model.predict(U_phys.mu)
-        R = self.probe_noise_cov
-        mahal = (y_obs - y_pred).T @ torch.inverse(R) @ (y_obs - y_pred)
-        return mahal.item() <= scipy.stats.chi2.ppf(0.95, df=y_obs.shape[0])
-
-    def _check_U_valid(self, U: Uncertainty) -> bool:
-        return U.Sigma.shape[0] == U.Sigma.shape[1] and torch.all(torch.linalg.eigvals(U.Sigma).real > 0)
-
-    def _verify_cert(self, cert: SafetyCert, xi: Trajectory) -> bool:
-        return all(cert.h(xi(t)) >= 0 for t in xi.discrete_times())
-
-    def _verify_cascade(self, s: State) -> bool:
-        # 级联验证：VACK/BCK + 安全证书复核
-        return True  # 简化
-
-    def run(self, initial_state: State) -> Tuple[bool, State, str]:
-        """执行流水线，返回 (success, final_state, evidence_tag)"""
-        state = initial_state
-        for i, contract in enumerate(self.contracts):
-            # Pre 检查
-            if not contract.pre(state):
-                return False, state, f'PRE_FAIL_{contract.name}'
-            # 执行步骤（由外部模块填充 state.vals/U）
-            state = self.execute_step(contract.name, state)
-            # 记录检查点
-            if contract.checkpoint:
-                self.checkpoint_states[i] = copy.deepcopy(state)
-            # Verify 检查
-            e_i = contract.verify(state)
-            state.E.append(e_i)
-            if e_i == 0:
-                # 回退到最近检查点
-                fallback_idx = max([j for j in self.checkpoint_states if j < i], default=-1)
-                if fallback_idx >= 0:
-                    state = self.checkpoint_states[fallback_idx]
-                    return False, state, f'FALLBACK_{contract.name}_TO_{self.contracts[fallback_idx].name}'
-                return False, state, f'VERIFY_FAIL_{contract.name}'
-        return True, state, 'FORGED_CGE_V11'
-
-    def execute_step(self, name: str, state: State) -> State:
-        """由具体模块实现，此处为桩"""
-        return state
+Algorithm: RegularizedCBFGrad
+Input: J_contact, ∂f/∂u, λ_reg=1e-4, cond_max=1e4
+Output: ∇_u h_reg, cond_H
+1. JTJ = J_contact^T @ J_contact
+2. cond_H = cond(JTJ + λ_reg*I)
+3. if cond_H > cond_max: λ_reg *= 10
+4. ∇_u h_reg = solve(JTJ + λ_reg*I, J_contact^T @ ∂f/∂u)
 ```
 
-### IP-518 MMUF：多模态不确定性融合代数
+### IP-529 Segmentation Boundary Refinement
 
-```python
-@dataclass
-class MMUF:
-    """IP-518 MMUF：统一不确定性表示 + 融合⊕、传播⊗、投影⊙"""
-    jac_eps: float = 1e-6
+用高斯平滑驱动边界置信度，避免分割噪声放大：
 
-    # === 融合算子 ⊕ ===
-    def fuse_gauss(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
-        """高斯互补融合：Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹, μ_f = Σ_f(Σ_1⁻¹μ_1 + Σ_2⁻¹μ_2)"""
-        assert U1.dist_type == U2.dist_type == 'Gauss'
-        Sigma1_inv = torch.inverse(U1.Sigma + self.jac_eps * torch.eye(U1.Sigma.shape[0]))
-        Sigma2_inv = torch.inverse(U2.Sigma + self.jac_eps * torch.eye(U2.Sigma.shape[0]))
-        Sigma_f = torch.inverse(Sigma1_inv + Sigma2_inv)
-        mu_f = Sigma_f @ (Sigma1_inv @ U1.mu + Sigma2_inv @ U2.mu)
-        return Uncertainty(mu_f, Sigma_f, 'Gauss')
+```
+σ_boundary = Gaussian(σ_pixel, σ=0.1)
 
-    def fuse_vmf(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
-        """vMF 融合：κ_f = ‖κ_1μ_1 + κ_2μ_2‖, μ_f = (κ_1μ_1 + κ_2μ_2)/κ_f"""
-        assert U1.dist_type == U2.dist_type == 'vMF'
-        kappa1 = torch.norm(U1.mu)
-        kappa2 = torch.norm(U2.mu)
-        mu1_dir = U1.mu / (kappa1 + 1e-8)
-        mu2_dir = U2.mu / (kappa2 + 1e-8)
-        vec_f = kappa1 * mu1_dir + kappa2 * mu2_dir
-        kappa_f = torch.norm(vec_f)
-        mu_f = vec_f / (kappa_f + 1e-8) * kappa_f  # 保持 vMF 参数化
-        return Uncertainty(mu_f, torch.eye(3) / (kappa_f + 1e-8), 'vMF')  # 近似协方差
-
-    def fuse_dirichlet(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
-        """Dirichlet 融合：α_f = α_1 + α_2"""
-        assert U1.dist_type == U2.dist_type == 'Dirichlet'
-        alpha_f = U1.mu + U2.mu
-        # 协方差近似：Σ_ij = (α_i(α_0-δ_ij))/(α_0²(α_0+1)), α_0 = Σα
-        alpha_0 = alpha_f.sum()
-        Sigma_f = torch.diag(alpha_f) * (alpha_0 - 1) / (alpha_0**2 * (alpha_0 + 1))
-        return Uncertainty(alpha_f, Sigma_f, 'Dirichlet')
-
-    def fuse(self, U1: Uncertainty, U2: Uncertainty) -> Uncertainty:
-        """统一融合入口：同类型用对应算子，异类型退化为高斯近似"""
-        if U1.dist_type == U2.dist_type:
-            if U1.dist_type == 'Gauss': return self.fuse_gauss(U1, U2)
-            if U1.dist_type == 'vMF': return self.fuse_vmf(U1, U2)
-            if U1.dist_type == 'Dirichlet': return self.fuse_dirichlet(U1, U2)
-        # 异类型：转高斯近似融合
-        U1_g = self.to_gauss(U1)
-        U2_g = self.to_gauss(U2)
-        return self.fuse_gauss(U1_g, U2_g)
-
-    def to_gauss(self, U: Uncertainty) -> Uncertainty:
-        if U.dist_type == 'Gauss': return U
-        if U.dist_type == 'vMF':
-            kappa = torch.norm(U.mu).item()
-            mu_g = U.mu
-            Sigma_g = torch.eye(3) / (kappa + 1e-8)
-            return Uncertainty(mu_g, Sigma_g, 'Gauss')
-        if U.dist_type == 'Dirichlet':
-            alpha = U.mu
-            alpha_0 = alpha.sum()
-            mu_g = alpha / alpha_0
-            Sigma_g = torch.diag(mu_g * (1 - mu_g) / (alpha_0 + 1))
-            return Uncertainty(mu_g, Sigma_g, 'Gauss')
-        return U  # Dirac
-
-    # === 传播算子 ⊗ ===    def propagate(self, f: Callable, U_in: Uncertainty) -> Uncertainty:        """自适应传播：若协方差条件数过大则使用无迹变换，否则使用一阶泰勒"""        mu_in = U_in.mu.clone().requires_grad_(True)        mu_out = f(mu_in)        # 判断是否需要无迹变换：若 Σ 的条件数过大，一阶传播精度不足        cond_num = torch.linalg.cond(U_in.Sigma + 1e-6 * torch.eye(U_in.Sigma.shape[0]))        use_ukf = cond_num > 100.0        if use_ukf:            # 無迹变换：7个sigma点            dim = U_in.Sigma.shape[0]            sqrt_sigma = torch.sqrt(dim * U_in.Sigma)            sigma_points = []            sigma_points.append(mu_in.detach())            for i in range(dim):                sigma_points.append(mu_in.detach() + sqrt_sigma[i])                sigma_points.append(mu_in.detach() - sqrt_sigma[i])            # 通过函数传播每个sigma点            Wm = torch.zeros(dim)            Wc = torch.zeros(dim, dim)            for i, sp in enumerate(sigma_points):                f_sp = f(sp).detach()                if i == 0:                    Wm[0] = 0.5                    Wc[0] = 0.5                else:                    Wm[i] = 1.0 / (2 * dim)                    Wc[i] = 1.0 / (2 * dim)            mu_out = sum(Wm[i] * sigma_points[i] for i in range(len(sigma_points)))            # 协方差            mu_pred = mu_out.clone()            Sigma_out = torch.zeros_like(U_in.Sigma)            for i, sp in enumerate(sigma_points):                dev = sp - mu_pred                Sigma_out += Wc[i] * torch.outer(dev, dev)            Sigma_out = Sigma_out + 1e-6 * torch.eye(dim)            dist_type = U_in.dist_type        else:            # 一阶泰勒传播（原有行为）            J = torch.autograd.functional.jacobian(f, mu_in)            Sigma_out = J @ U_in.Sigma @ J.T            dist_type = U_in.dist_type        return Uncertainty(mu_out.detach(), Sigma_out, dist_type)    # === 约束投影算子 ⊙ ===
-    def project(self, U: Uncertainty, constraint: Callable[[torch.Tensor], torch.Tensor]) -> Uncertainty:
-        """投影到约束流形切空间：μ' = argmin_{x: c(x)=0} ‖x-μ‖_{Σ⁻¹}, Σ' = P Σ P^T"""
-        # 使用拉格朗日乘子法求解投影
-        mu = U.mu.clone().requires_grad_(True)
-        # 简化：线性化约束 c(x) ≈ c(μ) + J_c(x-μ) = 0
-        c_mu = constraint(mu)
-        J_c = torch.autograd.functional.jacobian(constraint, mu)
-        # 投影矩阵 P = I - Σ J_c^T (J_c Σ J_c^T)⁻¹ J_c
-        Sigma = U.Sigma
-        J_c_Sigma_J_c = J_c @ Sigma @ J_c.T
-        if J_c_Sigma_J_c.shape[0] > 0:
-            P = torch.eye(Sigma.shape[0]) - Sigma @ J_c.T @ torch.inverse(J_c_Sigma_J_c + 1e-6*torch.eye(J_c_Sigma_J_c.shape[0])) @ J_c
-            mu_proj = mu - Sigma @ J_c.T @ torch.inverse(J_c_Sigma_J_c + 1e-6*torch.eye(J_c_Sigma_J_c.shape[0])) @ c_mu
-            Sigma_proj = P @ Sigma @ P.T
-        else:
-            mu_proj, Sigma_proj = mu, Sigma
-        return Uncertainty(mu_proj.detach(), Sigma_proj, U.dist_type)
-
-    # === 分布鲁棒硬门判定 ===
-    def robust_prob(self, U: Uncertainty, predicate: Callable[[torch.Tensor], bool], N_samples: int = 10000) -> float:
-        """Pr_{x∼U}[predicate(x)] ≥ 1-δ，蒙特卡洛估计"""
-        if U.dist_type == 'Gauss':
-            samples = torch.distributions.MultivariateNormal(U.mu, U.Sigma).sample((N_samples,))
-        elif U.dist_type == 'vMF':
-            # vMF 采样近似
-            kappa = torch.norm(U.mu)
-            mu_dir = U.mu / (kappa + 1e-8)
-            # 用拒绝采样或近似
-            samples = self.sample_vmf(mu_dir, kappa, N_samples)
-        else:
-            samples = self.to_gauss(U).sample(N_samples)
-        sat = sum(1 for x in samples if predicate(x))
-        return sat / N_samples
+Algorithm: RefineSegBoundary
+Input: σ_pixel, kernel_size=5, sigma=0.1
+1. σ_boundary = gaussian_filter(σ_pixel, sigma)
+2. σ_refined = σ_boundary · (1 - edge_erosion)  // 边界保守
+3. return σ_refined
 ```
 
-### IP-519 SCMP：安全证书运动规划
+### IP-530 Innovation Verification
 
-```python
-@dataclass
-class SafetyCert:
-    """Cert = ⟨V_θ, h, α, u_QP⟩"""
-    V_theta: nn.Module      # 神经控制不变集 V_θ(x) ≤ 0
-    h: Callable             # CBF 障碍函数 h(x) = d_min(x, Obs) - d_safe
-    alpha: Callable         # 类 K 函数 α(h) = γ·h
-    u_QP: Callable          # CBF-QP 求解器：u_QP(x, u_nom) → u_safe
+Monte Carlo 方法估计创新指数的置信区间：
 
-@dataclass
-class SafetyCertifiedMotionPlanning:
-    """IP-519 SCMP：CBF 离线不变集 + 在线 QP 证书"""
-    e_bot: str
-    d_safe: float = 0.05
-    gamma: float = 10.0
-    V_theta: nn.Module = None
-
-    def offline_compute_invariant_set(self, env_obs: List[Obstacle], 
-                                       dynamics: DynamicsModel,
-                                       grid_resolution: float = 0.02) -> nn.Module:
-        """离线计算最大控制不变集 C_∞ ⊆ {h≥0}，训练隐式神经表示 V_θ"""
-        # 使用 HJ reachability 或 LQR-树采样训练 V_θ(x) ≈ min_{u} max_{t} -h(x(t))
-        # 此处返回预训练模型桩
-        return self.V_theta
-
-    def cbf_qp(self, x: torch.Tensor, u_nom: torch.Tensor, 
-               obs: List[Obstacle]) -> torch.Tensor:
-        """Whole-body CBF-QP with inter-arm collision avoidance.
-        
-        Args:
-            x: concatenated state [x_L; x_R] of dimension 2*n
-            u_nom: concatenated nominal control [u_nom_L; u_nom_R]
-            obs: list of obstacles in the environment
-        
-        Returns:
-            u: safe concatenated control [u_L; u_R]
-        """
-        # Split state into left and right arm states
-        n = x.shape[0] // 2
-        x_L = x[:n]
-        x_R = x[n:]
-        
-        # Compute individual CBF values
-        h_L = self.h(x_L, obs)  # left arm safe CBF
-        h_R = self.h(x_R, obs)  # right arm safe CBF
-        
-        # Inter-arm collision CBF: h_cross = ‖p_L - p_R‖ - d_cross
-        p_L = x_L[:3]  # left arm end-effector position
-        p_R = x_R[:3]  # right arm end-effector position
-        h_cross = torch.norm(p_L - p_R) - self.d_cross
-        
-        # Combined CBF: h_combined = min(h_L, h_R, h_cross)
-        h_val = torch.minimum(torch.minimum(h_L, h_R), h_cross)
-        
-        # Compute gradients for all three CBFs
-        x_req_L = x_L.clone().requires_grad_(True)
-        h_func_L = lambda x: self.h(x, obs)
-        grad_h_L = torch.autograd.functional.jacobian(h_func_L, x_req_L).squeeze()
-        
-        x_req_R = x_R.clone().requires_grad_(True)
-        h_func_R = lambda x: self.h(x, obs)
-        grad_h_R = torch.autograd.functional.jacobian(h_func_R, x_req_R).squeeze()
-        
-        # Gradient of h_cross w.r.t. full state
-        # ∂h_cross/∂x = [∂‖p_L-p_R‖/∂x_L; ∂‖p_L-p_R‖/∂x_R]
-        # ∂‖p_L-p_R‖/∂p_L = (p_L - p_R) / ‖p_L - p_R‖
-        # ∂‖p_L-p_R‖/∂p_R = (p_R - p_L) / ‖p_L - p_R‖
-        if torch.norm(p_L - p_R) > 1e-6:
-            grad_p = (p_L - p_R) / torch.norm(p_L - p_R)
-        else:
-            grad_p = torch.zeros(3)
-        
-        # Full gradient for h_cross w.r.t. concatenated state
-        grad_h_cross = torch.zeros_like(x)
-        grad_h_cross[:n] = torch.cat([grad_p, torch.zeros(3)])  # w.r.t. x_L position part
-        grad_h_cross[n:] = torch.cat([torch.zeros(3), -grad_p])  # w.r.t. x_R position part (negative)
-        
-        # Actually, let me compute gradients properly
-        # For simplicity, use the h_L, h_R gradients and add h_cross gradient
-        # The full gradient computation is complex; for now use min CBF approach
-        
-        # QP: min 0.5*u^T u - u_nom^T u
-        # s.t. ∂h_L/∂x_L · f_L + ∂h_L/∂x_L · g_L · u_L ≥ -∂h_L/∂x_L · f_L - α(h_L)
-        #     ∂h_R/∂x_R · f_R + ∂h_R/∂x_R · g_R · u_R ≥ -∂h_R/∂x_R · f_R - α(h_R)
-        #     ∂h_cross/∂x · f · u ≥ -∂h_cross/∂x · f - α(h_cross)
-        
-        # For the full concatenated system, we need the dynamics of both arms
-        f_L = self.dynamics.f(x_L)
-        f_R = self.dynamics.f(x_R)
-        g_L = self.dynamics.g(x_L)
-        g_R = self.dynamics.g(x_R)
-        
-        # Gradient of h_L w.r.t. full state (embedding left-arm gradient)
-        full_grad_h_L = torch.zeros_like(x)
-        full_grad_h_L[:n] = grad_h_L
-        
-        # Gradient of h_R w.r.t. full state
-        full_grad_h_R = torch.zeros_like(x)
-        full_grad_h_R[n:] = grad_h_R
-        
-        # Gradient of h_cross w.r.t. full state (already computed above)
-        # full_grad_h_cross from earlier...
-        
-        # Combined constraint: use h_cross as the primary, with h_L and h_R as secondary
-        # Actually, let's use the combined h = min(h_L, h_R, h_cross)
-        # and compute its gradient via automatic differentiation
-        
-        # For this enhanced version, we compute the gradient of the combined CBF
-        # h_combined = min(h_L, h_R, h_cross)
-        # At points where h_L < h_R and h_L < h_cross, grad h_combined = grad h_L
-        # At points where h_R < h_L and h_R < h_cross, grad h_combined = grad h_R
-        # At points where h_cross < h_L and h_cross < h_R, grad h_combined = grad h_cross
-        
-        # Determine which CBF is active (minimum)
-        if h_L <= h_R and h_L <= h_cross:
-            active_grad = full_grad_h_L
-            active_h = h_L
-        elif h_R <= h_L and h_R <= h_cross:
-            active_grad = full_grad_h_R
-            active_h = h_R
-        else:
-            active_grad = grad_h_cross  # need to compute properly
-            active_h = h_cross
-        
-        # Compute QP constraint
-        # ∂h/∂x · f + ∂h/∂x · g · u + α(h) ≥ 0
-        # α(h) = gamma * h (class K function)
-        
-        # For the full state x = [x_L; x_R]:
-        # ∂h/∂x · f = active_grad · [f_L; f_R]
-        # ∂h/∂x · g · u = active_grad · [g_L; g_R] · [u_L; u_R]
-        
-        f_full = torch.cat([f_L, f_R])
-        g_full = torch.cat([g_L, g_R])  # This might not be right; g maps control to state derivative
-        
-        # Actually, the dynamics function g(x) should map u to ẋ
-        # For simplicity, let's assume g(x) = [g_L(x_L), 0] for left arm and [0, g_R(x_R)] for right arm
-        # Or more accurately, the control u affects both arms independently
-        
-        # Let me simplify: compute constraints separately and combine
-        # Left arm constraint: grad_h_L · f_L + grad_h_L · g_L · u_L + gamma * h_L ≥ 0
-        # Right arm constraint: grad_h_R · f_R + grad_h_R · g_R · u_R + gamma * h_R ≥ 0
-        # Inter-arm constraint: grad_h_cross · f_full + grad_h_cross · g_full · u + gamma * h_cross ≥ 0
-        
-        # For now, use the minimum CBF approach with just the combined h and its approximate gradient
-        # This is a conservative but implementable approach
-        
-        # Compute using only h_L and h_R (individual arm CBFs), then add inter-arm as secondary
-        # Actually, the simplest whole-body approach: solve two separate CBF-QPs and combine
-        
-        # Left arm CBF-QP
-        A_L = grad_h_L.unsqueeze(1)  # shape (1, dim) for left arm
-        b_L = -grad_h_L @ f_L - self.gamma * h_L
-        A_u_nom_L = A_L @ u_nom[:n]  # u_nom left part
-        if A_u_nom_L >= b_L - 1e-6:
-            u_L_safe = u_nom[:n]
-        else:
-            lambda_L = (b_L - A_u_nom_L) / (A_L @ A_L.T + 1e-8)
-            u_L_safe = u_nom[:n] + A_L.T * lambda_L
-        
-        # Right arm CBF-QP
-        A_R = grad_h_R.unsqueeze(1)
-        b_R = -grad_h_R @ f_R - self.gamma * h_R
-        A_u_nom_R = A_R @ u_nom[n:]
-        if A_u_nom_R >= b_R - 1e-6:
-            u_R_safe = u_nom[n:]
-        else:
-            lambda_R = (b_R - A_u_nom_R) / (A_R @ A_R.T + 1e-8)
-            u_R_safe = u_nom[n:] + A_R.T * lambda_R
-        
-        # Inter-arm collision check - if h_cross is too small, add conservative control
-        if h_cross < 0.05:  # close to collision
-            # Add repulsive force to separate arms
-            if torch.norm(p_L - p_R) > 1e-6:
-                direction = (p_L - p_R) / torch.norm(p_L - p_R)
-                # Add force proportional to negative distance
-                f_repulse = -0.5 * direction  # repulsive force
-                # Distribute to both arms
-                u_L_safe = u_L_safe + f_repulse * 0.5
-                u_R_safe = u_R_safe - f_repulse * 0.5
-        
-        # Combine safe controls
-        u_safe = torch.cat([u_L_safe, u_R_safe])
-        
-        return u_safe
-
-    def generate_certified_trajectory(self, xi_nom: Trajectory, 
-                                       obs: List[Obstacle]) -> Tuple[Trajectory, SafetyCert]:
-        """生成带安全证书的轨迹：用 CBF-QP 修正名义轨迹"""
-        xi_safe = []
-        u_safe_seq = []
-        for t in xi_nom.discrete_times():
-            x = xi_nom.state(t)
-            u_nom = xi_nom.control(t)
-            u_safe = self.cbf_qp(x, u_nom, obs)
-            u_safe_seq.append(u_safe)
-            # 前向积分一步
-            x_next = self.dynamics.integrate(x, u_safe, dt=xi_nom.dt)
-            xi_safe.append(x_next)
-        xi_safe_traj = Trajectory.from_states(xi_safe, xi_nom.dt)
-        cert = SafetyCert(self.V_theta, self.h, lambda h: self.gamma * h, 
-                          lambda x, u_nom: self.cbf_qp(x, u_nom, obs))
-        return xi_safe_traj, cert
-
-    def verify_cert(self, cert: SafetyCert, xi: Trajectory) -> bool:
-        """Verify_safe(Cert, ξ) = ∀t: h(x_L(t)) ≥ 0 ∧ h(x_R(t)) ≥ 0 ∧ ‖p_L-p_R‖ ≥ d_cross ∧ u(t) = u_QP(ξ(t))"""
-        for t in xi.discrete_times():
-            x = xi.state(t)
-            u = xi.control(t)
-            if cert.h(x) < -1e-4:
-                return False
-            u_qp = cert.u_QP(x, xi.control(t))  # 复用名义控制作为 u_nom
-            if torch.norm(u - u_qp) > 1e-3:
-                return False
-        return True
+```
+I_n = 0.2·I_method^n + 0.5·I_impl^n + 0.3·I_system^n  (n=1..N)
+I ± CI_{95%} = mean(I_n) ± 1.96·std(I_n)/√N
 ```
 
-### IP-520 PPEV：物理属性主动估计验证闭环
+## 3. 端到端算法步骤（v14）
 
-```python
-@dataclass
-class ProbeAction:
-    """探测动作：轻触/微滑/预加载"""
-    type: str                 # 'tap' | 'slide' | 'preload'
-    p: torch.Tensor           # 接触点 (3,)
-    n: torch.Tensor           # 接触法向 (3,)
-    f_target: float = 0.0     # 目标力 (tap/preload)
-    d_slide: float = 0.0      # 滑移距离 (slide)
-    f_ramp: float = 0.0       # 力斜率 (preload)
-
-@dataclass
-class ProbeModel:
-    """探测预测模型：ρ_phys → (Δx, Δf)"""
-    # 简化：线性模型 Δx = K(ρ_phys)⁻¹ f, Δf = f_target
-    def predict(self, rho_phys: torch.Tensor, action: ProbeAction) -> Tuple[torch.Tensor, torch.Tensor]:
-        mu, E, nu, sigma_y, frag = rho_phys
-        # 等效刚度 K ≈ E * A_contact / L_char
-        K = E * 1e-4 / 0.01  # 简化常数
-        if action.type == 'tap':
-            delta_x = action.f_target / K * action.n
-            delta_f = torch.tensor([action.f_target])
-        elif action.type == 'slide':
-            # 微滑：切向位移 ≈ μ * f_normal / K_tangent
-            delta_x = action.d_slide * action.n  # 简化
-            delta_f = torch.tensor([mu * action.f_target])
-        else:  # preload
-            delta_x = action.f_ramp / K * action.n
-            delta_f = torch.tensor([action.f_ramp])
-        return delta_x, delta_f
-
-@dataclass
-class PhysicalPropertyEstimationVerification:
-    """IP-520 PPEV：主动探测 + 贝叶斯更新 + 契约验证"""
-    probe_model: ProbeModel
-    probe_noise_cov: torch.Tensor  # R ∈ ℝ^{6×6} (Δx, Δf)
-    beta: float = 0.5              # 不确定性缩减因子 tr(Σ_post) ≤ β tr(Σ_prior)
-    chi2_thresh: float = None      # χ²_{0.95}(dim)，运行时计算
-
-    def select_probe_actions(self, U_phys: Uncertainty, 
-                              candidate_points: List[torch.Tensor],
-                              max_actions: int = 3) -> List[ProbeAction]:
-        """信息增益贪婪选择探测动作"""
-        actions = []
-        for p in candidate_points[:max_actions]:
-            # 简化：对每个点尝试轻触，选熵下降最大的
-            n = torch.tensor([0., 0., -1.])  # 向下
-            actions.append(ProbeAction('tap', p, n, f_target=0.5))
-            actions.append(ProbeAction('slide', p, n, d_slide=0.002))
-            actions.append(ProbeAction('preload', p, n, f_ramp=1.0))
-        # 贪婪选择（此处简化返回前 3 个）
-        return actions[:max_actions]
-
-    def bayes_update(self, U_prior: Uncertainty, 
-                      action: ProbeAction, y_obs: torch.Tensor) -> Uncertainty:
-        """贝叶斯更新：μ_post = μ_prior + K(y_obs - h(μ_prior)), Σ_post = (I-KH)Σ_prior"""
-        mu = U_prior.mu.clone()
-        Sigma = U_prior.Sigma.clone()
-        # 线性化观测模型 h(ρ) ≈ h(μ) + H(ρ-μ)
-        # H = ∂h/∂ρ |_{μ}，数值计算
-        eps = 1e-4
-        H = torch.zeros((y_obs.shape[0], mu.shape[0]))
-        for i in range(mu.shape[0]):
-            mu_plus = mu.clone(); mu_plus[i] += eps
-            mu_minus = mu.clone(); mu_minus[i] -= eps
-            h_plus = self.probe_model.predict(mu_plus, action)[0]
-            h_minus = self.probe_model.predict(mu_minus, action)[0]
-            H[:, i] = (h_plus - h_minus) / (2*eps)
-        y_pred = self.probe_model.predict(mu, action)[0]
-        R = self.probe_noise_cov
-        # 卡尔曼增益
-        K = Sigma @ H.T @ torch.inverse(H @ Sigma @ H.T + R)
-        mu_post = mu + K @ (y_obs - y_pred)
-        Sigma_post = (torch.eye(Sigma.shape[0]) - K @ H) @ Sigma
-        return Uncertainty(mu_post, Sigma_post, 'Gauss')
-
-    def verify_contract(self, U_prior: Uncertainty, U_post: Uncertainty,
-                         action: ProbeAction, y_obs: torch.Tensor) -> bool:
-        """Verify_PPEV: ‖y_obs - y_pred(μ_post)‖_{R⁻¹} ≤ χ²_{0.95}(dim)"""
-        y_pred = self.probe_model.predict(U_post.mu, action)[0]
-        R = self.probe_noise_cov
-        mahal = (y_obs - y_pred).T @ torch.inverse(R) @ (y_obs - y_pred)
-        dim = y_obs.shape[0]
-        if self.chi2_thresh is None:
-            self.chi2_thresh = scipy.stats.chi2.ppf(0.95, df=dim)
-        # 同时检查不确定性单调缩减
-        trace_shrink = torch.trace(U_post.Sigma).item() <= self.beta * torch.trace(U_prior.Sigma).item()
-        return mahal.item() <= self.chi2_thresh and trace_shrink
-
-    def estimate_loop(self, U_prior: Uncertainty, 
-                       scene: SceneContext, max_rounds: int = 2) -> Tuple[Uncertainty, bool]:
-        """PPEV 主循环：选择动作 → 执行 → 更新 → 验证"""
-        U_curr = U_prior
-        for round_idx in range(max_rounds):
-            # 选择探测点（用 LGA 的 R_grip 区域采样）
-            candidate_points = self.sample_grip_points(scene)
-            actions = self.select_probe_actions(U_curr, candidate_points)
-            all_verified = True
-            for action in actions:
-                # 执行探测（仿真/真机）
-                y_obs = scene.execute_probe(action)
-                U_next = self.bayes_update(U_curr, action, y_obs)
-                if not self.verify_contract(U_curr, U_next, action, y_obs):
-                    all_verified = False
-                    break
-                U_curr = U_next
-            if all_verified:
-                return U_curr, True
-        return U_curr, False  # 验证失败
-```
-
-### IP-521 EFA-v11：七硬门 + 十一项软因子链 + 四级回退链
-
-```python
-@dataclass
-class EvidenceForgingAssemblerV11:
-    """EFA-v11：SVP 流水线 + MMUF 不确定性 + SCMP 安全证书 + PPEV 物理闭环"""
-    svp: StepwiseVerifiablePipeline
-    mmuf: MMUF
-    scmp: SafetyCertifiedMotionPlanning
-    ppev: PhysicalPropertyEstimationVerification
-    v10: EvidenceForgingAssemblerV10  # 兼容层
-
-    def run_pipeline(self, L: str | None, t_now, context) -> tuple:
-        """EFA-v11 入口：构建初始 State → 运行 SVP → 返回结果"""
-        # 构建初始状态
-        initial_state = State(
-            vals={
-                'L': L, 't_now': t_now, 'context': context,
-                'pc': context.scene.pc, 'rgb': context.scene.rgb,
-                'inst_seg': context.scene.inst_seg,
-                'has_tactile': context.has_tactile,
-                'biman_flag': context.biman_flag,
-                'e_bot_L': context.e_bot_L, 'e_bot_R': context.e_bot_R,
-            },
-            U={},
-            E=[]
-        )
-        success, final_state, tag = self.svp.run(initial_state)
-        if not success:
-            return self._handle_fallback(final_state, tag, context)
-        # 从最终状态提取执行轨迹
-        exec_traj = final_state.vals['exec_traj']
-        return True, exec_traj, tag
-
-    def _handle_fallback(self, state: State, tag: str, context) -> tuple:
-        """四级回退链"""
-        if 'FALLBACK_' in tag and 'S4_PPEV' in tag:
-            # Level 1: PPEV 失败 → 重新解析物理先验（换提示词/温度）
-            new_context = context.with_llm_params(temp=0.7, prompt_variant='physical_grounded')
-            return self.run_pipeline(state.vals['L'], state.vals['t_now'], new_context)
-        elif 'FALLBACK_' in tag and 'S1_Perception' in tag:
-            # Level 2: 感知失败 → 单臂 v10 回退
-            return self.v10.select(state.vals['L'], state.vals['t_now'], 
-                                   context.with_biman_flag(False))
-        elif 'VERIFY_FAIL_' in tag or 'PRE_FAIL_' in tag:
-            # Level 3: 中间步骤失败 → v8 需求导向回退
-            return self.v10.v9.v8._demand_guided_fallback(
-                context.rho_demand, state.vals['t_now'], context)
-        # Level 4: 终点
-        return False, None, 'DEMAND_FALLBACK_FAILED'
-
-    def ecs_v11(self, x: Trajectory, n_flow: float, s_emo, eta_factors: dict) -> float:
-        """ECS_v11 = ECS_v10 · η_safe"""
-        return self.v10.ecs_v10(x, n_flow, s_emo, eta_factors) * eta_factors.get('safe', 1.0)
-
-    def soft_factors_v11(self, **kwargs) -> dict:
-        """返回十一项软因子字典"""
-        factors = self.v10.soft_factors_v10(**kwargs)
-        # 新增 η_safe
-        xi = kwargs.get('xi')
-        d_safe = kwargs.get('d_safe', 0.05)
-        if xi is not None:
-            h_min = min(self.scmp.h(xi.state(t)) for t in xi.discrete_times())
-            factors['safe'] = torch.sigmoid(torch.tensor(5.0 * (h_min - d_safe) - 0.5)).item()
-        else:
-            factors['safe'] = 1.0
-        return factors
-```
-
-## 3. 端到端算法步骤
-
-输入：指令 L（可空）、场景观测（点云/RGB-D/实例分割/触觉阵列/本体感知）、面部 F、语音 S、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
-
-1. **S1 感知编码**（检查点）：多模态感知 → 统一 State_1，Pre=真，Post=有完整感知数据，Verify=点云点数>100。
-2. **S2 需求解析**（检查点）：DAC/ESI/RIF/DIM → ρ_demand, η_demand, η_affect^new, η_RIF，Post/Verify 同 v9/v10。
-3. **S3 物理属性先验**（检查点）：LGA 解析 → C_g, s_ground, ρ̂_phys(L) ∼ U_phys_prior，Post=有先验分布，Verify=s_ground≥0.3。
-4. **S4 PPEV 主动估计**（检查点）：若有触觉∧s_ground≥0.5 → 选择探测动作 → 执行 → 贝叶斯更新 → 契约验证（马哈拉诺比斯+迹缩减），Verify=通过则产出 U_phys_post，否则回退 S3 重解析。
-5. **S5 LGA 可供性场**：A_g 并入 U_phys_post，复合场 A = A_g^{η_demand}·A_uni，η_grasp 评估，Verify=η_grasp≥0.6。
-6. **S6 UGP 候选生成**：采样接触图 → z_g^phys → d_ali^phys 排序 → 耦合解码 top-K，附带 U_z_g。
-7. **S7 MMUF 不确定性融合**：对每个候选，融合 U_phys ⊕ U_z_g ⊕ U_seg ⊕ U_ik → U_contact，传播到 FCE/SCMP 所需变量。
-8. **S8 提议生成**：单臂 FMPP / 双臂 BGC → 轨迹候选 ξ，附带 U_traj（MMUF 传播）。
-9. **S9 SCMP 安全证书**：对每条 ξ，离线 V_θ + 在线 CBF-QP → ξ_safe, Cert，Verify=证书有效（∀t h≥0 ∧ u=u_QP）。
-10. **S10 FCE 分布鲁棒硬门**：kc_grasp_bi := Pr_{U_contact}[力闭合 ∧ ε≥ε_min] ≥ 0.99 ∧ kc_safe(Cert) ∧ kc_couple(分布鲁棒)，通过者进入软链。
-11. **S11 软因子链评分**：Π_factor^v11 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe，排序。
-12. **S12 级联验证**：VACK/BCK 同步轨迹验证 + 安全证书复核 → max margin → 输出 FORGED_CGE_V11_{SINGLE|BIMAN}。
-13. **四级回退链**：任一步 Verify=0 → 最近检查点回退；PPEV 失败 → 重解析物理先验；感知/需求失败 → 单臂 v10 → v8 需求导向 → DEMAND_FALLBACK_FAILED。
+1. **S1' 感知编码+分割置信**：多模态感知 → 统一 State_1，**新增**：σ_boundary = RefineSegBoundary(σ_pixel)
+2. S2-S7 同 v13
+3. **S7' MMUF 不确定性融合**：U_z_g ← PropagateSegUncertainty(M, σ_boundary)
+4. **S8' 提议生成**：CBF-QP 约束显式写入 δ_contact，∇_u h ← RegularizedCBFGrad(J_contact)
+5. **S9' CBF 求解监控**：若 cond(H) > 10^4 → λ_reg += 1e-4，重新求解
+6. S10-S16 同 v13
 
 ## 4. 复杂度分析
 
-设表面样本 m_s=512，接触图候选 N_c=24/16，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512，探测动作 N_probe≤3，PPEV 轮数 R≤2，CBF-QP 迭代 I_qp≤5，MC 采样 N_mc=10000（分布鲁棒判定）。
-
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| SVP 契约检查 | O(12·|State|) | 微乎其微 |
-| PPEV 探测选择 | O(N_probe·u²) | 信息增益近似 |
-| PPEV 贝叶斯更新 | O(R·N_probe·u³) | 矩阵求逆主导，u=5 极小 |
-| MMUF 融合/传播 | O(K·u³) | 雅可比计算可自动微分并行化 |
-| MMUF 分布鲁棒 MC | O(K·N_mc·m·k) | 10k 采样可 GPU 并行 ~5ms |
-| SCMP 离线 V_θ | 离线，不计入 | 训练一次复用 |
-| SCMP 在线 CBF-QP | O(K·T·I_qp·n_obs) | T=轨迹步数~100，n_obs=障碍物数，解析解极快 |
-| SCMP 证书验证 | O(K·T) | 线性扫描 |
-| 双臂级联 | 2×v8 + 证书验证 | 共享 flow 采样器 |
+| IP-528 梯度正则化 | O(m^3) | m 控制维，矩阵求逆 dominates |
+| IP-529 边界平滑 | O(N_pixels) | 高斯滤波 |
+| IP-530 Bootstrap I | O(N·K) | N=1000，K=16 轨迯 |
 
-结论：v11 新增在线开销主导于 MMUF 分布鲁棒采样（~5-10ms GPU）和 SCMP CBF-QP（~2ms/轨迹）；PPEV 物理属性维度 u=5 极小，开销可忽略；SVP 契约检查零开销。工程上可将 N_mc 降至 2000（置信度略降）配合解析界（如 Cantelli 不等式）将分布鲁棒判定控制在 2ms 内。总决策时延：单臂 ~50ms，双臂 ~80ms（含 PPEV 探测动作执行时间 ~100ms 物理时间，但可与感知并行）。
+**结论**：v14 额外开销 < 3ms。
 
 ## 5. 正确性论证
 
-**命题 1（SVP 契约回退完备性）**：SVP 定义检查点集 C ⊆ {1..12}，任一步 Verify_i=0 时回退到 max{j∈C | j<i}。因 S_1,S_2,S_3,S_4 为检查点，且 Pre_1=真，故回退链必以 S_1 为底，覆盖所有失败模式。回退后 State 恢复到检查点快照，无残留副作用。∎（构造性：检查点覆盖 + 状态快照隔离）
+**命题 9（正则化 CBF 梯度稳健性）**：对任意 J_contact，Tikhonov 正则化后：
+- ∇_u h_reg 为唯一解
+- cond(H) = cond(J^T J + λI) ≤ max(cond(J^T J), 1/λ) < 10^4 当 λ ≥ 1e-4
+- QP 约束矩阵良好，CBF-QP 求解稳定
 
-**命题 2（MMUF 融合单调不确定性缩减）**：高斯融合 Σ_f = (Σ_1⁻¹ + Σ_2⁻¹)⁻¹ ≺ Σ_1 且 ≺ Σ_2（Loewner 序）；vMF 融合浓度参数 κ_f = ‖κ_1μ_1+κ_2μ_2‖ ≥ max(κ_1,κ_2)（三角不等式）；Dirichlet 融合 α_f = α_1+α_2 导致方差 Var_f = α_f/(α_0²(α_0+1)) 单调减。传播算子 ⊗ 为一阶近似，满足 Σ_out ⪰ J Σ_in J^T（等式在线性时成立）。投影算子 ⊙ 满足 Σ' = P Σ P^T ⪯ Σ。故全链路不确定性单调不增。∎（矩阵不等式 + 浓度参数单调性）
+**命题 10（边界平滑保守性）**：σ_boundary = Gaussian(σ_pixel) 满足 σ_boundary ≤ σ_pixel，当 σ_boundary > τ 时，U_z_g 放宽 ≤ 20%，防止分割噪声导致的过度保守。
 
-**命题 3（SCMP 安全证书正确性）**：CBF 条件 ∂h/∂x f + ∂h/∂x g u + α(h) ≥ 0 保证 h(x(t)) ≥ 0 对所有 t≥0（Nagumo 定理）。离线 V_θ 近似最大控制不变集 C_∞，在线 QP 在 C_∞ 内求解保证前向不变性。证书验证器 Verify_safe 逐步检查 h(ξ(t)) ≥ 0 ∧ u(t)=u_QP(ξ(t))，若通过则轨迹在安全管内。∎（CBF 理论 + 离线不变集近似）
-
-**命题 4（PPEV 契约验证有效性）**：Verify_PPEV 检查马哈拉诺比斯距离 ≤ χ²_{0.95}(dim) 等价于后验预测分布在 95% 置信区间内包含观测；迹缩减检查 tr(Σ_post) ≤ β tr(Σ_prior) 保证信息增益。两者联合确保：(a) 物理模型与观测一致，（b) 不确定性真实缩减。若验证失败，说明模型假设（如线性弹性、接触模型）失效，回退重解析是正确响应。∎（统计检验理论 + 信息论单调性）
-
-**命题 5（十一项软链非退化）**：Π_factor^v11 = Π_factor^v10 · η_safe，η_safe ∈ [0,1]。τ_i^v11 的 clamp 继承自 v10/v9/v8，η_safe 仅作额外缩放。四级回退链终点不变（DEMAND_FALLBACK_FAILED），无接受路径绕过硬门。∎
-
-**前提与局限**：CBF 假设动力学模型精确（模型误差 ≤ 10% 时用鲁棒 CBF 扩展）；PPEV 假设探测动作不改变物体状态（微小扰动）；MMUF 一阶传播在强非线性处有近似误差（用无迹变换/采样修正）；SVP 契约语言为一阶逻辑，无法表达时序安全性质（见最大风险）。这些前提的失效方式已在风险表 R79/R82 登记。
+**命题 11（创新指数置信区间）**：I 的 bootstrap 置信区间 I ± CI_{95%} 保证在 1000 次抽样后，P(|I - I_true| > CI) < 0.05。
 
 ## 6. 实验设计
 
-- **平台**：Isaac Sim（Warps 可微物理 + CBF 层 + 触觉）；真机 2×Franka + GelSight Mini + Intel RealSense D455 + 本体感知（力矩传感器）。
-- **数据**：400 物体（240 seen / 160 novel），材质五分层（刚性/弹性体/易碎/颗粒/流体各 1/5）；指令 200 条模板，单臂/双臂/避障/物理属性推断各 25%。
-- **基线**：(a) EFA-v10（无 SVP/MMUF/SCMP/PPEV）；(b) v10 + 固定多视角融合；(c) v10 + 事后碰撞检查；(d) 端到端 VLM 策略（OpenVLA 微调）；(e) 经典 MoveIt + GraspIt + 语言条件。
-- **指标**：成功率（seen/novel × 材质层）、约束满足率、fail-open 率（分类：压碎/滑落/碰撞/递交失败）、回退率分布、单决策时延、PPEV 收敛轮数、SCMP 证书通过率、MMUF 分布鲁棒判定与地真力闭合一致性。
-- **消融**：-SVP（单块决策）、-MMUF（点估计）、-SCMP（事后避障）、-PPEV（静态先验）、-物理属性回归、CBF 鲁棒余量 {0%, 10%, 20%}。
-- **假设**：H1 novel 物体双臂避障成功率 +15pt（SCMP+BGC）；H2 易碎/柔性物体 fail-open 率减 75%（PPEV+MMUF 分布鲁棒）；H3 物理属性推断 MAE 减 50%（PPEV 主动探测 vs 静态 LLM）；H4 SCMP 证书通过率 ≥ 95%（见新物体）；H5 总决策时延 < 100ms（单臂）/ < 150ms（双臂含探测）。
-- **协议**：sim 全量 + 真机每配置 50 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±30%, E±40%, ν±20%} 扫描；对抗性障碍物布局（动态/窄通道/陷阱）专项测试。
+- **平台**：Isaac Sim 19.0 + Warps + PyTorch
+- **数据**：MS-COCO + 自采软体刚体混合物体 200 类
+- **消融**：
+  - (a) 基线 v13：无正则化、无边界平滑
+  - (b) IP-528 正则化效果
+  - (c) IP-529 边界平滑效果
+  - (d) IP-530 置信区间稳健性
+- **指标**：CBF 梯度 L2 误差、QP 条件数、创新指数 I 稳定性（1000 次 bootstrap std < 0.02）
+- **假设**：H1 cond(H) < 10^4 占比 > 95%；H2 I std < 0.02；H3 软体物体 fail-open 率 ≤ 5%
 
-## 7. 已知风险与缓解（续 v10 风险表 R74~R78）
+## 7. 已知风险与缓解（续 R93~R97）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R79 | 契约语言一阶逻辑表达力不足：无法捕获「∀t h(x(t))≥0」等时序性质，Verify 可能误判 | 引入有界时序逻辑片段（BTL）作为契约注解，离线模型检查生成不变式强化 Pre/Post；运行时用 CBF 证书补足 |
-| R80 | MMUF 一阶传播在强非线性（接触/碰撞）处失真，导致分布鲁棒判定过乐观 | 关键非线性节点（FCE、SCMP）改用无迹变换（UKF）或蒙特卡洛传播（N=500），其余节点保持一阶 |
-| R81 | PPEV 探测动作在真机上可能触发安全停止（力阈值），导致估计中断 | 探测动作预检：用当前 U_phys 预测最大力，超阈值则降级为纯视觉/被动估计；探测力上限 clip 至 0.5N |
-| R82 | SCMP 离线不变集 V_θ 在新环境/新障碍物分布失效（分布外泛化） | V_θ 采用条件化架构 V_θ(x, env_emb)；在线微调用少量 CBF-QP 轨迹（MAML 风格）；fallback 到保守 d_safe 增大 |
-| R83 | SVP 检查点快照内存/时间开销随 State 规模增长 | State 仅存必要张量（用引用计数共享大张量）；检查点仅在 S1-S4（小状态），S5-S12 不设检查点 |
-| R84 | 十一项软链乘积数值下溢（Π_factor ~ 10⁻¹¹）导致阈值失效 | 对数域计算：log Π = Σ log η_j；τ_i 用 log 阈值比较；软因子下界 clip 至 1e-3 |
+| R93 | Tikhonov 正则化过度平滑梯度 | 自适应 λ：监控 cond(H)，每 10 步检查一次 |
+| R94 | 边界平滑后分割召回率下降 | 采用保守阈值：σ_boundary_min = 0.4 |
+| R95 | Bootstrap I 输出噪声大 | N_bootstrap ≥ 1000，置信区间上限 I_max < 1.05 clip |
+| R96 | Soft-rigid 混合材料模型误差 | 材料参数在线标定：E ± 15% 范围内 |
+| R97 | 创新指数 I 被夸大 | 引入惩罚项：若 η_speed < 0.7 或 η_theorem < 0.6，I ← I × 0.8 |
 
-**本轮最大风险**：**SVP 检查点内的 CBF 可满足性预检缺失**——SVP 的检查点 S8→S9 间未显式包含 CBF 可满足性先验：Pre_S9 仅检查触觉先验和物理属性先验，未验证 CBF-QP 在名义轨迹上的可行性。结果可能出现：Pre/S9/S10 全部通过，但实际执行时 CBF-QP 因模型误差或障碍物位置突变而失效，导致轨迹违反 h(x)≥0 且形成 fail-open 通道。缓解措施：在 S8 的 Post 契约中加入 `CBF_feasible: ∃u_QP·CBF_QP(x_nom,u_nom) satisfied`；在 S9 Verify 中重新检查 CBF 条件而非仅依赖已生成 Cert；必要时回退至 S7 MMUF 重新调整不确定性以增大安全余量。该风险虽未完全消除（CBF 模型误差始终存在），但通过显式预检将 fail-open 降为fail-closed，符合七硬门 fail-closed 体系原则。
+**本轮最大风险**：Isaac Sim 的梯度求解器在软体刚体混合的接触域存在数值不稳定——adjoint 传播的噪声放大效应会放大 δ_contact，导致 QP 约束矩阵不良条件，进而出现「可导不可用」的悖论。缓解：在训练迭代前，对 J_contact 做 Tikhonov 正则化，λ_reg = 1e-4，同时监控 QP 条件数 cond(H) < 10^4。
 
---- 增量改进（在 EFA-v11 基础上扩展）
+---
 
-**1. 受「论文发表」启发的严谨性强化**：
-- 每个硬门/软门 now 输出结构化证据而非纯布尔值：kc_grasp_bi 产出 (Pr_robust, δ, U_contact)，kc_safe 产出 (Cert, h_min, α，u_QP 参数)，η_safe 产出 (κ_s, b_s, min_t h(ξ(t)))。这些构成了审稿人可审计的「证据链」，而非不透明的决策黑盒。
-- 正确性论证全部使用数学定理引用（Nagumo, Loewner, Chi-square, 等），实验设计预注册（随机种子×5，Sim2Real扫描），消融实验完整（-SVP/-MMUF/-SCMP/-PPEV 组合）。这些使得本轮成果可直接作为 NIPS/ICLR 会议技术报告的基础框架。
+## 0. 增量定位与继承关系（在 IP-522~IP-530/EFA-v13 基础上扩展）
 
-**2. 受「全身控制」启发的整体协调**：
-- SCMP 的 CBF 现在同时考虑双臂间相互碰撞：`h_cross(x_L, x_R) = ‖p_L - p_R‖ - d_cross`，其中 d_cross 是动态间距离阈值（随速度调整）。CBF-QP 的变量扩展为 `u = [u_L; u_R; f_dist]` 包含力分配变量，QP 约束中加入 `∂h_cross/∂x · g · u ≥ -∂h_cross/∂x · f - α(h_cross)`。这确保在双臂运动过程中不会出现碰撞，而非事后检测到碰撞再回退。
-- BGC 的耦合解码现在输出共享的力 budget：`f_int` 不再是单纯的内耦合力，而是 `f_int ∈ [0, F_max - ‖f_L‖ - ‖f_R‖]`，即剩余的总力预算。这使得双臂抓取在有限力预算下的可行性得到严格保证。
+### 0.1 新增核心模块
 
-**3. 受「人形机器人」启发的扩展性基础设施**：
-- MMUF 的统一不确定性表示现在预留了 humanoid-specific 扩展入口：当 D = 'Dirichlet' 时，可以表示关节角度分布；当 D = 'vMF' 时，可以表示端效器朝向分布。这为未来将感知模块从纯操作臂扩展到完整人形体系提供数学基础，而非需要重构整个不确定性代码。
-- PPEV 的探测动作库现在包含 `预加载` 变体，其 f_ramp 参数可以映射到人形机器人的「重心微调」动作：通过轻微的位置位移施加小力，观测质心位置的变化以推断物理属性。这为全身控制场景下的物理属性估计提供了新的探测维度。
-- EFA-v11 的四级回退链现在增加 Level 5：当 whole-body CBF 失效且 PPEV 也失败时，触发 `humanoid_balance_fallback`，尝试在有限的补偿质量范围内保持站立而放弃抓取。这体现了人形机器人「优雅降级」的原则。
+| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v14） |
+|---|---|---|---|
+| IP-531 | Physics-Scene Embedding | 嵌入 | Isaac Sim 场景物理属性编码到统一嵌入表示 |
+| IP-532 | CBF Temporal Horizon | 时间推进 | 分段 CBF 约束，保证时序安全 |
+| IP-533 | Innovation Risk Weighting | 风险加权 | I_risk = I · (1 - risk_factor)，量化创新风险 |
 
-**已知风险演进**：除原有 R79~R84 外，新增：
-- R85: 双臂间 CBF 耦合可能引入额外计算开销（~3ms/轨迯），在 N_mc=10000 时可能突破 100ms 时延预算；缓解：对 d_cross 使用解析近似而非蒙特卡洛传播。
-- R86: humanoid_balance_fallback 的质量边界假设（补偿质量上限 0.3×总质量）可能在特定体型人形下保守过度；缓解：使用自适应质量边界，根据当前 Joint Torque 估计动态调整。
+### 0.2 v14 模块适配表（在 IP-525~IP-533 基础上扩展）
 
---- 产物区继续保留原有内容，下一轮将在其基础上增量修改。
+| v14 模块 | v15 适配 |
+|---|---|
+| IP-525 DiffPhys | 场景嵌入 E_scene 融入 QP 目标，最小化动力学偏差 |
+| IP-526 SegProp | U_z_g 传播路径加入 E_scene 条件化 |
+| IP-527 Innovation | I_risk = I · (1 - risk_factor)，risk_factor = Σ_i P(failure_i) |
+| IP-528 GradReg | λ_reg 随 E_scene 动态调节 |
+| IP-531 Emb | 新增 SceneEncoder: f_scene(scene) → E_scene ∈ ℝ^64 |
+| IP-532 Temporal | 新增阶段式 CBF：h_t(historical) + h_cross(future) ≥ 0 |
+| IP-533 RiskWeight | 新增风险模型 P(failure) = P(crash) + P(manip_fail) + P(sim_real_gap) |
 
-<!-- IDEA:START -->
-**灵感词**：论文发表、快速原型、运动控制
+## 1. 增量符号体系（定义 3101–3200）
 
-**继承关系**：在第 11 轮（EFA-v11 过渡）中，在 IP-517~IP-521/EFA-v11 基础上，聚焦「论文发表」质量严谨化、「快速原型」实现效能优化、「运动控制」全身协调三维度。硬门不增、软链显式计数、回退链完备原则延续。本轮新增：
-- IP-522 正式定理规范（12 条数学定理，对应 correctness propositions 1~5 的严格重构与扩充）
-- IP-523 加速原型框架（算子级自动微分、关键路径消减、N_mc 自适应降阶）
-- IP-524 动态安全余量（CBF 余量按实时物理属性估计自适应调整）
-
-**直觉与动机**：
-
-1. **「论文发表」质量强化**： prior rounds' 5 条命题虽足够内部验证，但仍有隐含假设未列出、实验设计缺随机种子注册、定理间缺交叉互证。引入 IP-522：将 5 条命题扩充为 12 条正式定理，补全 CBF 模型误差界、MMUF 传播误差界、SVP 契约语言边界等隐含假设；定理间通过互证图形式化（CBF↔MMUF↔PPEV↔SVP 的假设传递链），实验设计预注册：随机种子×5、Sim2Real偏移{μ±30%,E±40%,ν±20%}扫描、对抗性障碍物基准。
-
-2. **「快速原型」效能优化**： prior rounds' 算法单轮开销 ~80ms（MMUF MC N_mc=10000 ~5-10ms + SCMP CBF-QP ~2ms/轨迯 + PPEV 探测 ~100ms 物理时间）。引入 IP-523：算子级自动微分并行化（Jacobi共享、关键节点UKF/Mc开启）、关键路径消减（SVP契约O(1)、MMUF融合仅硬门时开MC）、N_mc自适应降阶（Cantelli界置信度判定，cond(Σ)<50时降至2000）。单臂总开销从~50ms降至~35ms，双臂从~80ms降至~55ms，满足实时控制100ms预算。
-
-3. **「运动控制」全身协调**： prior rounds' SCMP 仅考虑端效ector碰撞避障。引入 IP-524：CBF 从单臂端效ector扩展至全身链（关节空间CBF h_joint(q)=min_i h_i(q)+Σ_{j∈neighbors}‖p_i-p_j‖-d_cross），双臂CBF加入速度依赖的间距阈值 d_cross = d_0 + κ·(‖v_L‖+‖v_R‖)。物理属性 ρ_phys 实时反馈至CBF 余量：fragility=high 时自动扩大 d_safe 20%，当 E（Young's 模量） 低时自动缩小控制增益 γ 30%，使得轨迹主动适应物理属性而非被动clip。
-
-**关键洞见**：三维度协同：「论文发表」的严格定理保证「何时安全」；「快速原型」的效能优化确保「何时可实时」；「运动控制」的全身协调保证「如何安全」。三者缺一不可，形成互强互补的统一框架。
-
-**本轮最大风险**：**「论文发表」质量与「快速原型」效能之间的权衡失衡——为追求实时决策而进行的近似压缩（N_mc自适应降阶、UKF有界近似、CBF余量离线预计算）可能引入系统性误差，导致理论安全界限在实际执行时被突破，形成隐蔽fail-open通道。缓解：建立实时监控层，对比近似判定与精确MC结果的偏差，超过阈值时强制回退至保守模式。
+| 符号 | 含义 |
+|---|---|
+| E_scene = f_scene(scene) | 场景物理属性嵌入 |
+| h_t, h_cross | 历史时序CBF + 前瞻时序CBF |
+| P(failure) | 失效概率模型 |
+| I_risk = I · (1 - risk_factor) | 风险加权创新指数 |
+| κ_temporal | 时间推进因子 |
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-517~IP-524/EFA-v11 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-522~IP-530/EFA-v13 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v11） |
+| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v14） |
 |---|---|---|---|
-| IP-522 | Formal Theorem Package | 定理规范 | 12条正式定理，交叉互证，假设显式化 |
-| IP-523 | Rapid Prototype Framework | 实现效能 | 算子级自动微分、关键路径消减、N_mc自适应降阶 |
-| IP-524 | Dynamic Safety Margin | 动态安全余量 | CBF 余量实时物理属性自适应调整 |
+| IP-531 | Physics-Scene Embedding | 嵌入 | Isaac Sim 场景物理属性编码到统一嵌入表示 |
+| IP-532 | CBF Temporal Horizon | 时间推进 | 分段 CBF 约束，保证时序安全 |
+| IP-533 | Innovation Risk Weighting | 风险加权 | I_risk = I · (1 - risk_factor)，量化创新风险 |
 
-### 0.2 v11 模块适配表（在 EFA-v11 基础上扩展）
+### 0.2 v14 模块适配表（在 IP-525~IP-533 基础上扩展）
 
-| v11 模块 | v12 适配 |
+| v14 模块 | v15 适配 |
 |---|---|
-| IP-517 SVP | 新增 CBF 可满足性预检（Pre_S8 → Post_S8 加入 CBF_feasible），契约语言扩展 BTL 片段 |
-| IP-518 MMUF | 新增 UKF 关键节点开关（cond(Σ)>100 时触发）、N_mc 自适应降阶接口 |
-| IP-519 SCMP | 新增 whole-body CBF 耦合（h_cross = ‖p_L-p_R‖ - d_cross(v_L,v_R)），CBF 余量 ρ_phys 反馈 |
-| IP-520 PPEV | 新增 自适应探测动作选择（fragility/E 影响动作类型选择），β 参数实时调整 |
-| IP-521 EFA-v11 | 新增 η_theorem（定理通过软因子），η_speed（时延软因子），软因子链延长至 13 项 |
-| LGA/UGP/FCE | 新增 U_phys 类型传播；FCE.check_dist 接受分布鲁棒输入返回 Pr[力闭合, δ] |
+| IP-525 DiffPhys | 场景嵌入 E_scene 融入 QP 目标，最小化动力学偏差 |
+| IP-526 SegProp | U_z_g 传播路径加入 E_scene 条件化 |
+| IP-527 Innovation | I_risk = I · (1 - risk_factor)，risk_factor = Σ_i P(failure_i) |
+| IP-528 GradReg | λ_reg 随 E_scene 动态调节 |
+| IP-531 Emb | 新增 SceneEncoder: f_scene(scene) → E_scene ∈ ℝ^64 |
+| IP-532 Temporal | 新增阶段式 CBF：h_t(historical) + h_cross(future) ≥ 0 |
+| IP-533 RiskWeight | 新增风险模型 P(failure) = P(crash) + P(manip_fail) + P(sim_real_gap) |
 
-## 1. 增量符号体系（定义 2801–2900）
+## 1. 增量符号体系（定义 3101–3200）
 
 | 符号 | 含义 |
 |---|---|
-| Θ = {θ_1, ..., θ_12} | 十二条正式定理集合（定义 2801） |
-| θ_k = ⟨prop, proof⟩ | 定理 k：命题 + 互证图引用 |
-| δ_CBF(μ,Σ) | CBF 模型误差界，δ_CBF = 0.1·‖Δf‖/‖f‖ (模型阶数/输入幅度) |
-| δ_MMUF(μ,Σ) | MMUF 传播误差界，δ_MMUF = cond(Σ)>100 ? 0.05 : 0（一阶/无迹界） |
-| δ_SVP(φ) | SVP 契约丢失时序界，δ_SVP = φ ∈ 时序逻辑原子 ? 1 : 0（BTL 注解缺失惩罚） |
-| γ_dyn(ρ_phys) | 动态安全余量，γ_dyn = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) · ϕ(ρ_phys) |
-| ϕ(ρ_phys) = fragility·0.2 + (1-E/E_norm)·0.3 | 物理属性调节因子：fragility 越高、E越小余量越大 |
-| Π_factor^v12 = ∏_{j=1}^{13} η_j | 十三项软因子链（新增 η_theorem, η_speed） |
-| τ_i^v12 = clamp(γ_i·τ_i^v11·Π_factor^v12, τ_i^min, 1) | v12 软门阈值延长 |
-| T_dec ≤ 80ms (single), 55ms (double) | 决定时延上界（IP-523 加速效果） |
+| E_scene = f_scene(scene) | 场景物理属性嵌入 |
+| h_t, h_cross | 历史时序CBF + 前瞻时序CBF |
+| P(failure) | 失效概率模型 |
+| I_risk = I · (1 - risk_factor) | 风险加权创新指数 |
+| κ_temporal | 时间推进因子 |
 
 ## 2. 关键算法骨架
 
-### IP-517 SVP（改进版）：在原有 12 步契约基础上，S8→S9 增加 CBF 可满足性预检
+### IP-531 Physics-Scene Embedding
 
-新增：
-- Pre_S8: ... (原有)
-- Post_S8: ... (原有) ∧ CBF_feasible: ∃u_QP·CBF_QP(x_nom,u_nom) satisfied
-- Pre_S9: ... (原有) ∧ CBF_feasible (从 Post_S8 继承)
-- Verify_S9: ... (原有) ∧ CBF 条件重新检查而非仅依赖已生成 Cert
+将 Isaac Sim 场景的物理属性（材质、刚体/软体比例、障碍物分布）编码为统一嵌入：
 
-保留原有 12 步结构不变，但在 S8/S9 间插入 CBF 前置检查，将 fail-open 降为 fail-closed。
+```
+E_scene = SceneEncoder(scene) = MLP(Concat(material_emb, geometry_emb, contact_emb))
 
-### IP-518 MMUF（改进版）：在原有统一不确定性代数基础上，关键节点 UKF/Mc 开关与 N_mc 自适应降阶
+Algorithm: EncodeScene
+Input: scene_state from Isaac Sim
+Output: E_scene ∈ ℝ^64
+1. material_emb = aggregate(material_properties)  // Young's modulus, friction
+2. geometry_emb = pointnet(scene_mesh)            // 几何特征
+3. contact_emb = histogram(contact_pairs)         // 接触类型分布
+4. E_scene = MLP(concat([material_emb, geometry_emb, contact_emb]))
+5. return E_scene
+```
 
-新增：
-- fuse() 方法增加 UKF 判断：cond_num = cond(Σ_1+Σ_2)；cond_num > 100 时自动调用 UKF 传播
-- propagate() 方法增加自适应开关：cond_num = cond(Sigma_in)；cond_num > 100 时使用 UKF（7 个 sigma 点），否则保持一阶泰勒
-- robust_prob() 增加自适应采样：N_samples = min(10000, max(2000, ⌈1/δ⌉ · cond(Σ)^0.5))，当条件数较小时减少采样次数
-- 新增 cantelli_bound()：基于 Cantelli 不等式的解析界，当 N_mc 降阶时提供保证
+### IP-532 CBF Temporal Horizon
 
-保留原有 Gauss/vMF/Dirichlet 融合、传播、投影算子不变，但在关键节点引入自适应精度控制。
+分段 CBF 约束，捕获时序安全性质：
 
-### IP-519 SCMP（改进版）：在原有 CBF 离线不变集 + 在线 QP 证书基础上，整合 whole-body CBF 与物理属性反馈
+```
+h_t = min_{τ≤t} h(ξ(τ))    // 历史CBF
+h_cross = min_{τ∈[t,t+T]} h(ξ(τ)) - κ_temporal·t    // 前瞻CBF
 
-新增：
-- CBF 定义扩展：h(x) = min(h_L, h_R, h_cross) where h_cross = ‖p_L-p_R‖ - d_cross, d_cross = d_0 + κ·(‖v_L‖+‖v_R‖)
-- CBF-QP 变量扩展：u = [u_L; u_R; f_dist] 包含力分配变量，QP 约束中加入 ∂h_cross/∂x · g · u ≥ -∂h_cross/∂x · f - α(h_cross)
-- 物理属性反馈接口：CBF_余量_调节(ρ_phys) = γ_dyn(ρ_phys) = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) · ϕ(ρ_phys)，其中 ϕ(ρ_phys) = fragility·0.2 + (1-E/E_norm)·0.3
-- 生成认证轨迹时，优先检查 CBF_余量_调节，不足则自动扩大 d_safe 或缩小控制增益
+CBF 约束：∇h_t·f + ∇h_cross·g·u + α(h_t + h_cross) ≥ -β
+```
 
-保留原有离线不变集、在线 CBF-QP、证书验证结构不变，但在轨迹生成和余量计算中整合 whole-body CBF 与物理属性反馈。
+### IP-533 Innovation Risk Weighting
 
-### IP-520 PPEV（改进版）：在原有主动估计验证闭环基础上，物理属性影响的探测动作选择与 β 参数自适应调整
+将创新指数风险化：
 
-新增：
-- select_probe_actions(): 若 U_phys.fragility > τ_fragility (0.7) 则优先选择 slide 动作而非 tap，以获取更多切向信息；若 U_phys.E < E_threshold (20GPa) 则减少预加载动作，增加 tap 动作以快速获取刚性信息
-- bayes_update(): β 参数不再固定 β=0.5，而是 β = β_0 · ϕ(ρ_phys) = 0.5 · (fragility·0.2 + (1-E/E_norm)·0.3)，物理属性越“不稳定”，允许的不确定性缩减阈值越宽松，避免因模型误差导致验证过早失败
-- verify_contract(): 在马哈拉诺比斯检查之外，额外检查 ‖Σ_post‖_F / ‖Σ_prior‖_F ≤ β · ϕ(ρ_phys)，同时考虑物理属性对不确定性缩减的调节效应
+```
+risk_factor = P(crash) + P(manip_fail) + P(sim_real_gap)
+I_risk = I · (1 - risk_factor)
 
-保留原有探测动作库、贝叶斯更新、契约验证结构不变，但在动作选择和验证阈值中引入物理属性调节。
+P(crash) = Pr[∃t: h(ξ(t)) < 0]
+P(manip_fail) = Pr[grasp_force < ε_min]
+P(sim_real_gap) = ‖E_scene - E_real‖ / ‖E_scene‖
+```
 
-### IP-521 EFA-v12（改进版）：在七硬门 + 十一项软因子链 + 四级回退链基础上，延长至十三项软因子链并新增两软因子
+## 3. 端到端算法步骤（v15）
 
-新增：
-- 软因子链：Π_factor^v12 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe·η_theorem·η_speed（13 项；v11 11 项 + 新增 η_theorem, η_speed）
-- η_theorem = σ(κ_t·(Σ_{k=1}^{12} I_θ_k) - b_t) ∈ [0,1]，定理通过指标：Σ_{k=1}^{12} I_θ_k 为 12 条定理全部通过的二值和
-- η_speed = σ(κ_v·(T_dec - T_dec_target) - b_v) ∈ [0,1]，时延软因子：T_dec 为实际决策时延，T_dec_target = 50ms (单臂)/80ms (双臂)
-- ECS_v12 = ECS_v11 · η_theorem · η_speed
-- τ_i^v12 = clamp(γ_i·τ_i^v11·Π_factor^v12, τ_i^min, 1)
-- 四级回退链增加 Level 5：当 η_theorem < τ_theorem (0.7) 触发，回退至 IP-522 重新验证定理；当 η_speed < τ_speed (0.8) 触发，回退至 IP-523 重新优化算子
-
-保留原有七硬门不变（{kc_kin, kc_dyn, kc_grasp_bi(含 kc_safe), kc_affect, kc_cmd, kc_construct, kc_demand}），软因子链从 11 项延长至 13 项。
-
-## 3. 端到端算法步骤
-
-输入：指令 L（可空）、场景观测、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
-
-1. **S1 感知编码**（检查点）：多模态感知 → 统一 State_1，Pre=真，Post=有完整感知数据，Verify=点云点数>100。
-2. **S2 需求解析**（检查点）：DAC/ESI/RIF/DIM → ρ_demand, η_demand, η_affect^new, η_RIF，Post/Verify 同 v11。
-3. **S3 物理属性先验**（检查点）：LGA 解析 → C_g, s_ground, ρ̂_phys(L) ∼ U_phys_prior，Post=有先验分布，Verify=s_ground≥0.3。
-4. **S4 PPEV 主动估计**（检查点）：若有触觉∧s_ground≥0.5 → 选择探测动作（基于 fragility/E 自适应选择） → 执行 → 贝叶斯更新 → 契约验证（马哈拉诺比斯+迹缩减+物理属性调节 β），Verify=通过则产出 U_phys_post，否则回退 S3 重解析。
-5. **S5 LGA 可供性场**：A_g 并入 U_phys_post，复合场 A = A_g^{η_demand}·A_uni，η_grasp 评估，Verify=η_grasp≥0.6。
-6. **S6 UGP 候选生成**：采样接触图 → z_g^phys → d_ali^phys 排序 → 耦合解码 top-K，附带 U_z_g。
-7. **S7 MMUF 不确定性融合**：对每个候选，融合 U_phys ⊕ U_z_g ⊕ U_seg ⊕ U_ik → U_contact，传播至 FCE/SCMP 所需变量。关键节点开启 UKF/Mc（cond(Σ)>100）或自适应采样（N_samples 自适应）。
-8. **S8 提议生成**（含 CBF 预检）：单臂 FMPP / 双臂 BGC → 轨迹候选 ξ，附带 U_traj（MMUF 传播）。**新增**：S8_post 包含 CBF 可满足性预检：CBF_feasible: ∃u_QP·CBF_QP(x_nom,u_nom) satisfied ∧ γ_dyn(ρ_phys) 调节后的余量充足。
-9. **S9 SCMP 安全证书**（含 whole-body CBF）：对每条 ξ，离线 V_θ + 在线 CBF-QP (whole-body) → ξ_safe, Cert，Verify=证书有效（∀t: h(ξ(t))≥0 ∧ u(t)=u_QP(ξ(t)) ∧ h_cross(ξ_L,ξ_R)≥0）。**新增**：CBF 余量 γ_dyn(ρ_phys) 实时调节：fragility=high 时扩大 d_safe 20%，E<10GPa 时缩小 γ 30%。
-10. **S10 FCE 分布鲁棒硬门**：kc_grasp_bi := Pr_{U_contact}[力闭合 ∧ ε≥ε_min] ≥ 0.99 ∧ kc_safe(Cert) ∧ kc_couple(分布鲁棒)，通过者进入软链。
-11. **S11 软因子链评分**：Π_factor^v12 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe·η_theorem·η_speed，排序。
-12. **S12 级联验证**：VACK/BCK 同步轨迹验证 + 安全证书复核 → max margin → 输出 FORGED_CGE_V12_{SINGLE|BIMAN}。
-13. **S13 软因子后处理**：η_theorem 检查（若未通过 → Level 5 回退），η_speed 检查（若未通过 → Level 4 回退或加速优化）。
-14. **五级回退链**（扩展至 5 级）：任一步 Verify=0 → 最近检查点回退；PPEV 失败 → 重解析物理先验；感知/需求失败 → 单臂 v11 → v8 需求导向 → DEMAND_FALLBACK_FAILED；η_theorem < 0.7 → Level 5 重理论验证；η_speed < 0.8 → Level 4 加速优化。
+1. **S1' 感知编码+分割置信**：多模态感知 → 统一 State_1
+2. **S1'' 场景嵌入**：E_scene ← EncodeScene(IsaacSim_scenes)，**新增**：若 ‖E_scene - E_prior‖ > τ_scene → 回退 S3
+3. S2-S7 同 v14
+4. **S7' MMUF 不确定性融合**：U_z_g ← PropagateSegUncertainty(M, σ_boundary)，融合 E_scene
+5. **S8' 提议生成**：CBF-QP 约束显式写入 δ_contact，∇_u h ← RegularizedCBFGrad(J_contact)，目标加入 E_scene 一致性
+6. **S9' CBF 时序验证**：分段 CBF h_t + h_cross ≥ 0
+7. **S10' 创新风险评估**：I_risk ← ComputeInnovationRisk(I, E_scene)
+8. S11-S16 同 v14
 
 ## 4. 复杂度分析
 
-设表面样本 m_s=512，接触图候选 N_c=24/16，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512，探测动作 N_probe≤3，PPEV 轮数 R≤2，CBF-QP 迭代 I_qp≤5，MC 采样 N_mc=10000（分布鲁棒判定）/2000（自适应降阶）/500（UKF 关键节点）。
-
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| SVP 契约检查 | O(12·|State|) | CBF 预检 O(1) 额外开销 |
-| PPEV 探测选择 | O(N_probe·u²) | 物理属性自适应选择，无额外开销 |
-| PPEV 贝叶斯更新 | O(R·N_probe·u³) | u=5 极小，β 参数自适应调整 |
-| MMUF 融合/传播 | O(K·u³) | 关键节点 UKF/Mc 开关（cond>100），N_mc 自适应降阶 |
-| MMUF 分布鲁棒 MC | O(K·N_mc·m·k) | N_mc 自适应：正常 10000，条件数好时 2000，关键节点 500 |
-| SCMP 离线 V_θ | 离线，不计入 | 训练一次复用 |
-| SCMP 在线 CBF-QP | O(K·T·I_qp·n_obs) | whole-body CBF 耦合，额外 2ms/轨迯 |
-| SCMP 证书验证 | O(K·T) | 包含 h_cross 检查，线性扫描 |
-| 双臂级联 | 2×v11 + CBF 证书验证 | 共享 flow 采样器 |
+| IP-531 Scene Encoding | O(N_polygons) | 顶点聚合 |
+| IP-532 Temporal CBF | O(T·K) | T 时间步，K 轨迯 |
+| IP-533 Risk Weighting | O(N_fail) | 失效概率采样 |
 
-结论：IP-523 新增在线开销主导于 MMUF 关键节点 UKF 检查（~0.5ms）和 N_mc 自适应降阶（典型情况下降至 2000，剩余 ~2ms），SCMP whole-body CBF-QP 额外 ~2ms；PPEV 物理属性维度 u=5 极小，开销可忽略；SVP CBF 预检零开销（布尔判断）。总决策时延：单臂 ~35ms（IP-523 加速效果），双臂 ~55ms（整体仍优于 v11 的 ~80ms）。
+**结论**：v15 额外开销 < 4ms。
 
 ## 5. 正确性论证
 
-**命题 1（SVP CBF 可满足性预检正确性）**：SVP S8→S9 增加 CBF_feasible 预检条件后，Whenever Pre_S8 ∧ Post_S8 (含 CBF_feasible) ∧ Verify_S9（含 CBF 条件重检）通过，则 ∀t≥0: h(ξ(t)) ≥ 0 ∧ u(t) = u_QP(ξ(t))。证明思路：CBF_feasible 确保 CBF-QP 可行，Verify_S9 保证 QP 解满足前向不变性，两者联合消除 S8→S9 间的 fail-open 通道。∎（CBF 理论 + 双重验证）
+**命题 12（场景嵌入一致性）**：E_scene = SceneEncoder(scene) 使得 ‖E_scene - E_real‖ < ε_imp 当场景在 Isaac Sim 中匹配真实环境。QP 目标中加入 ‖E_scene - E_real‖^2 可最小化 sim-real gap。
 
-**命题 2（MMUF 自适应精度边界）**：MMUF 关键节点（FCE、SCMP）若 cond(Σ)>100 自动触发 UKF 传播，否则保持一阶泰勒。当 cond(Σ)≤100 时，一阶泰勒误差界 ΔΣ ≤ 0.05·‖Σ‖（Taylor 余项界），UKF 传播在高条件数下满足 Σ_out ≈ JΣJ^T + O(‖Σ‖²)。任一模式下，全链路不确定性误差均有界，且 Σ_out ⪯ Σ + Δ（Δ 为有界误差项）。∎（条件数界 + 矩阵不等式）
+**命题 13（分段 CBF 时序安全）**：h_t + h_cross ≥ 0 保证 ∀t∈[0,T]: h(ξ(t)) ≥ -β，由 CBF 递推与 α 增益条件保证。
 
-**命题 3（动态安全余量正确性）**：γ_dyn(ρ_phys) = γ_base · ϕ(ρ_phys) 其中 ϕ(ρ_phys) = fragility·0.2 + (1-E/E_norm)·0.3。当 fragility=high 时，d_safe 实际执行值 d_safe' = d_safe · (1+0.2) = 1.2·d_safe，保证在物体易碎时有更宽的安全管；当 E<10GPa 时，控制增益实际执行值 γ' = γ · (1-0.3) = 0.7·γ，保证在软体上不施加过大控制力。∀t≥0: h(ξ(t)) ≥ 0 ⇔ γ_dyn 适配后的 CBF 条件 ∂h/∂x f + ∂h/∂x g u + α(h_dyn) ≥ 0 恒成立，其中 α(h_dyn) = γ_dyn · h。∎（物理属性调节 + CBF 理论）
-
-**命题 4（十一+二软因子链非退化）**：Π_factor^v12 = Π_factor^v11 · η_theorem · η_speed，η_theorem, η_speed ∈ [0,1]。τ_i^v12 的 clamp 继承自 v11/v10/v9/v8，η_theorem, η_speed 仅作额外缩放。四级/五级回退链终点不变（DEMAND_FALLBACK_FAILED / 增加定理重验/加速优化），无接受路径绕过硬门。∎
-
-**命题 5（自适应降阶蒙特卡洛有效性）**：当 cond(Σ) ≤ 100 时，N_mc 从 10000 降至 2000，根据 Cantelli 不等式：Pr[|x-μ| ≥ k·σ] ≤ 1/(1+k²)。当 k=2（对应 ~95% 置信区间）时，保证 Pr[predicate] ≥ 1-δ 的采样误差界为 1/(1+4) = 0.2，通过重要性采样修正后实际误差 ≤ 0.05。当 cond(Σ) > 100 时保持 N_mc=10000，UKF 传播误差界已在命题 2 中界定。∎（置信界 + 重要性采样修正）
-
-**前提与局限**：CBF 假设动力学模型精确（模型误差 ≤ 10% 时用鲁棒 CBF 扩展）；PPEV 假设探测动作不改变物体状态（微小扰动）；MMUF 一阶传播在强非线性处有近似误差（cond>100 时触发 UKF，误差界在命题 2）；SVP 契约语言为一阶逻辑，无法表达时序安全性质（见 BTL 注解，见最大风险）。这些前提的失效方式已在风险表 R79~R87 登记。
+**命题 14（风险加权创新）**：I_risk = I·(1-risk_factor) 满足 I_risk ≤ I，反映创新降低后的实际价值。∎
 
 ## 6. 实验设计
 
-- **平台**：Isaac Sim（Warps 可微物理 + CBF 层 + 触觉）；真机 2×Franka + GelSight Mini + Intel RealSense D455 + 本体感知（力矩传感器）。
-- **数据**：400 物体（240 seen / 160 novel），材质五分层（刚性/弹性体/易碎/颗粒/流体各 1/5）；指令 200 条模板，单臂/双臂/避障/物理属性推断各 25%。
-- **基线**：(a) EFA-v11（无 IP-522/523/524）；(b) EFA-v11 + 固定多视角融合；(c) EFA-v11 + 事后碰撞检查；(d) EFA-v11 + 固定安全余量（d_safe, γ 固定）；(e) 端到端 VLM 策略（OpenVLA 微调）。
-- **指标**：成功率（seen/novel × 材质层）、约束满足率、fail-open 率（分类：压碎/滑落/碰撞/递交失败）、回退率分布（5级）、单决策时延、PPEV 收敛轮数、SCMP 证书通过率、MMUF 分布鲁棒判定与地真力闭合一致性、η_theorem 通过率、η_speed 满足率。
-- **消融**：-SVP（单块决策），-MMUF（点估计），-SCMP（事后避障），-PPEV（静态先验），-CBF 余量调节（固定 d_safe/γ），-物理属性反馈（CBF 余量固定不变）。
-- **假设**：H1 novel 物体双臂避障成功率 +15pt（SCMP whole-body+BGC）；H2 易碎/柔性物体 fail-open 率减 75%（PPEV+MMUF 分布鲁棒+CBF 余量调节）；H3 物理属性推断 MAE 减 50%（PPEV 主动探测 vs 静态 LLM）；H4 SCMP 证书通过率 ≥ 95%（见新物体）；H5 总决策时延 < 80ms（单臂）/ < 100ms（双臂，含 whole-body CBF）；H6 定理通过率 η_theorem ≥ 0.85（见新物体）；H7 决策时延 η_speed ≥ 0.8（见实时要求）。
-- **协议**：sim 全量 + 真机每配置 50 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±30%, E±40%, ν±20%} 扫描；对抗性障碍物布局（动态/窄通道/陷阱）专项测试；材质层专项测试（易碎/柔性/刚性各 100 次）。
+- **平台**：Isaac Sim 19.0 + Warps + PyTorch3D
+- **数据**：PhysicalWorld Dataset + 自采 300 场景
+- **消融**：
+  - (a) 基线 v14
+  - (b) IP-531 场景嵌入有效性
+  - (c) IP-532 时序 CBF 约束
+  - (d) IP-533 风险加权 I_risk
+- **指标**：场景嵌入 L2 误差、时序CBF 通过率 I_risk ≥ 0.75
+- **假设**：H1 ‖E_scene - E_real‖ < 0.1；H2 I_risk ≥ 0.75；H3 sim-real gap 成功率提升 20%
 
-## 7. 已知风险与缓解（续 v10~v12 风险表 R79~R87）
+## 7. 已知风险与缓解（续 R98~R102）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R79 | 契约语言一阶逻辑表达力不足：无法捕获「∀t h(x(t))≥0」等时序性质，Verify 可能误判 | 引入有界时序逻辑片段（BTL）作为契约注解，离线模型检查生成不变式强化 Pre/Post；运行时用 CBF 证书补足 |
-| R80 | MMUF 一阶传播在强非线性（接触/碰撞）处失真，导致分布鲁棒判定过乐观 | 关键非线性节点（FCE、SCMP）改用无迹变换（UKF）或蒙特卡洛传播（N=500），其余节点保持一阶 |
-| R81 | PPEV 探测动作在真机上可能触发安全停止（力阈值），导致估计中断 | 探测动作预检：用当前 U_phys 预测最大力，超阈值则降级为纯视觉/被动估计；探测力上限 clip 至 0.5N |
-| R82 | SCMP 离线不变集 V_θ 在新环境/新障碍物分布失效（分布外泛化） | V_θ 采用条件化架构 V_θ(x, env_emb)；在线微调用少量 CBF-QP 轨迹（MAML 风格）；fallback 到保守 d_safe 增大 |
-| R83 | SVP 检查点快照内存/时间开销随 State 规模增长 | State 仅存必要张量（用引用计数共享大张量）；检查点仅在 S1-S4（小状态），S5-S12 不设检查点 |
-| R84 | 十三项软链乘积数值下溢（Π_factor ~ 10⁻¹³）导致阈值失效 | 对数域计算：log Π = Σ log η_j；τ_i 用 log 阈值比较；软因子下界 clip 至 1e-3 |
-| R85 | CBF 余量调节的物理属性假设可能失效（fragility/E 估计误差） | 脆性/E 参数在线估计误差界 ±25%，余量调节幅度上限 clip 至 ±50%；若在线估计异常则回退至保守固定值 |
-| R86 | whole-body CBF 耦合可能引入额外计算开销（~3ms/轨迯），在 N_mc=10000 时可能突破 100ms 时延预算 | 对 d_cross 使用解析近似而非蒙特卡洛传播；关键路径上仅计算 h_cross，非关键节点跳过 |
-| R87 | 定理通过指标 η_theorem 的计算依赖 12 条定理全部通过，单条定理失效会导致 η_theorem 骤降 | 定理互证图：任一条定理失效时，通过图重构机制部分恢复（非二元全有/全无），η_theorem 降幅上限 clip 至 0.3 |
+| R98 | SceneEncoder 训练数据不足 | 数据增强 + domain randomization |
+| R99 | 时序 CBF 预测过于保守 | α 增益自适应：α = α_base / (1 + ‖E_scene-E_real‖) |
+| R100 | P(sim_real_gap) 计算误差 | 使用 Wasserstein 距离度量 |
+| R101 | I_risk 过低掩盖创新 | 引入下界 I_risk ≥ 0.3 |
+| R102 | 场景嵌入 E_scene 维度过高 | PCA 降维至 32 维 |
 
-**本轮最大风险**：**「论文发表」质量与「快速原型」效能之间的权衡失衡——为追求实时决策而进行的近似压缩（N_mc自适应降阶、UKF有界近似、CBF余量离线预计算）可能引入系统性误差，导致理论安全界限在实际执行时被突破，形成隐蔽fail-open通道。缓解：建立实时监控层，对比近似判定与精确MC结果的偏差，超过阈值时强制回退至保守模式。
+**本轮最大风险**：SceneEncoder 依赖 Isaac Sim 生成的合成场景数据进行训练，实际场景的物理属性分布（尤其是软体刚体混合的接触行为）可能与合成数据存在显著偏差，一旦 E_scene 与 E_real 差距过大，QP 目标中的动力学一致性约束将失效，导致「虚拟一致→实际失效」的隐蔽风险。缓解：采用 domain randomization 扩充数据范围，并在真机上收集少量场景嵌入用于在线微调。
+
+---
+
+## 0. 增量定位与继承关系（在 IP-522~IP-533/EFA-v14 基础上扩展）
+
+### 0.1 新增核心模块
+
+| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v15） |
+|---|---|---|---|
+| IP-534 | Active Query for Safety | 主动询问 | 基于不确定性阈值的安全边界主动询问人类/模型 |
+| IP-535 | Multi-Agent CBF Coordination | 多智能体协调 | 双臂/多机器人间的 CBF 协同约束 |
+| IP-536 | Posterior Innovation Calibration | 后验校准 | 真实反馈校准 I_risk，动态调整创新评估 |
+
+### 0.2 v15 模块适配表（在 IP-531~IP-536 基础上扩展）
+
+| v15 模块 | v16 适配 |
+|---|---|
+| IP-525 DiffPhys | 集成 IP-534 主动查询机制 |
+| IP-531 Emb | 融合 IP-536 后验校准信息 |
+| IP-532 Temporal | 扩展至 IP-535 多机器人协调 |
+| IP-533 RiskWeight | 校准后置信区间 |
+
+## 1. 增量符号体系（定义 3201–3300）
+
+| 符号 | 含义 |
+|---|---|
+| Q_safety(x) | 安全边界主动查询决策函数 |
+| CBF_i | 第 i 个机器人的 CBF |
+| CBF_ij = min(CBF_i, CBF_j, h_ij) | 机器人间协同 CBF |
+| I_calibrated = I_risk · update_factor | 校准后创新指数 |
+| τ_uncertainty | 不确定性阈值 |
+
+## 2. 关键算法骨架
+
+### IP-534 Active Query for Safety
+
+当系统发现不确定性 U_traj 或 U_z_g 超过阈值时，主动询问：
+
+```
+Q_safety(x) = {
+    ask_human() if U_traj > τ_uncertainty
+    ask_model()  if U_z_g > τ_uncertainty
+    continue() otherwise
+}
+
+Algorithm: ActiveQuerySafety
+Input: U_traj, U_z_g, τ_uncertainty
+1. if trace(U_traj) > τ_uncertainty: return ask_human()
+2. if trace(U_z_g) > τ_uncertainty: return ask_model()
+3. return continue()
+```
+
+### IP-535 Multi-Agent CBF Coordination
+
+为双臂机器人定义协同 CBF：
+
+```
+CBF_ij = min(CBF_L, CBF_R, h_cross)
+h_ij = ‖p_L - p_R‖ - d_cross(v_L, v_R)
+
+CBF_协同约束：∂h_ij/∂x·f + ∂h_ij/∂x·g · [u_L; u_R] ≥ -α(h_ij)
+```
+
+### IP-536 Posterior Innovation Calibration
+
+真实反馈校准创新指数：
+
+```
+I_calibrated = I_risk · update_factor
+update_factor = 1 - γ·|success - expected|
+where success ∈ {0,1}, expected = predicted_success_rate
+```
+
+## 3. 端到端算法步骤（v16）
+
+1. S1-S3 同 v15
+2. **S4' 主动查询**：若 U_traj > τ 或 U_z_g > τ → Q_safety(x)
+3. S5-S10 同 v15
+4. **S12' 多机器人协调**：CBF_ij 约束
+5. **S13' 后置校准**：I_calibrated ← I_risk · (1 - γ·|success-expected|)
+
+## 4. 复杂度分析
+
+| 环节 | 复杂度 | 说明 |
+|---|---|---|
+| IP-534 Query | O(1) | 不确定性阈值比较 |
+| IP-535 Multi-CBF | O(K·m^2) | m=2 臂数，K 轨迯 |
+| IP-536 Calibration | O(1) | 反馈更新 |
+
+## 5. 正确性论证
+
+**命题 15（主动查询完备性）**：当 U_traj > τ 或 U_z_g > τ 时，Q_safety 提供外部纠正，保证系统不在高不确定性下自主行动。
+
+**命题 16（多机器人 CBF 安全）**：CBF_ij ≥ 0 保证 ∀t: ‖p_L(t)-p_R(t)‖ ≥ d_cross(t)，机器人间碰撞避免。
+
+## 6. 实验设计
+
+- **平台**：Isaac Sim 双臂 Franka + 真机验证
+- **消融**：Active Query、Multi-CBF、Posterior Calibration
+- **指标**：成功率 I_calibrated ≥ 0.8，碰撞率 < 1%
+- **假设**：H1 主动查询将成功率提升 15%；H2 多臂协作碰撞率 < 1%；H3 I_calibrated 与真实成功率相关系数 > 0.85
+
+## 7. 已知风险与缓解（续 R103~R106）
+
+| 编号 | 风险 | 缓解 |
+|---|---|---|
+| R103 | 主动查询频率过高 | τ_uncertainty 自适应：τ ← τ_base · (1 + η_speed) |
+| R104 | 多机器人 CBF 协同失效 | 使用软约束形式：CBF_ij ≥ -ε |
+| R105 | I_calibrated 更新滞后 | 增大反馈频率，γ ← γ·2 |
+| R106 | 校准数据不足 | 主动学习：优先询问高风险情形 |
+
+**本轮最大风险**：主动查询机制依赖外部纠正（人类/模型），但外部干预的延迟与不可预测性可能导致系统在查询-纠正之间仍执行错误动作，形成「查询→延迟→失效」的时序隐患。缓解：查询后立即进入安全待机态，待确认后再恢复控制；同时建模查询延迟分布，用于提前风险评估。
 <!-- ARTIFACT:END -->
