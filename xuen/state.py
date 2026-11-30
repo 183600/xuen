@@ -92,14 +92,15 @@ def ensure_state_file(path: Path, task: str) -> str:
 
 
 def _spans(text):
-    """所有有效区块（END 在 START 之后配对）的 (start, end) 区间。
+    """Return sorted list of valid (start, end) spans for all section blocks.
 
-    仅认「独占整行的 START」与其后的第一个同名 END 为有效配对。
-    落在其他有效区块区间内的同名标记字面量视为该区块的合法内容，
-    必须由调用方（如 _strip_stray_markers）自行保留，否则更新时
-    会错误覆盖相邻区块。
+    A valid block is identified by a ``<!-- NAME:START -->`` marker followed
+    later by the same ``NAME``'s first ``<!-- NAME:END -->`` marker.  Markers
+    that fall inside another block's interval are treated as that block's
+    legitimate content, not as independent boundaries.
 
-    返回有效区间的排序列表，已剔除重复/包含/交叉无效配对。
+    Returns pairs sorted by start position, with duplicates/containing/conflicting
+    pairs removed per the filtering logic below.
     """
     marks = [
         (m.start(1), m.end(1), m.group(2), m.group(3) == "START")
@@ -140,10 +141,11 @@ def _spans(text):
 
 
 def _first_span(text: str, name: str) -> tuple[int, int] | None:
-    """区块「当前会被读出」的区间：第一个有效同名区块，无则 None。
+    """Return the (start, end) interval of the first valid ``<name>`` block.
 
-    遍历 _spans 得到的有效区间，返回第一个起始位置匹配该名 START
-    的区间。若文本里没有该名的有效区块，返回 None。
+    Scans the spans produced by ``_spans`` and returns the first interval whose
+    START marker matches ``name``.  If no valid block of that name exists,
+    returns ``None``.
     """
     marker = f"<!-- {name}:START -->"
     for a, b in _spans(text):
@@ -153,7 +155,11 @@ def _first_span(text: str, name: str) -> tuple[int, int] | None:
 
 
 def _normalize_newlines(text: str) -> str:
-    """把 CRLF / CR 统一为 LF，供区块内容与读回文本使用。"""
+    """Normalize line endings to ``\n`` (LF).
+
+    Replaces ``\r\n`` and ``\r`` with ``\n`` so that content comparisons
+    are not affected by platform-specific line endings.
+    """
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 

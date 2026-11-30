@@ -356,6 +356,11 @@ def _validate(cfg: Config) -> None:
 
 
 def _validate_words(words: WordsConfig) -> None:
+    """Validate words configuration fields.
+
+    :param words: WordsConfig instance with count, batch, pick, reuse.
+    :raises ValueError: If any field has an invalid type or range.
+    """
     for name in ("count", "batch", "pick"):
         val = getattr(words, name)
         if not isinstance(val, int) or isinstance(val, bool):
@@ -365,6 +370,11 @@ def _validate_words(words: WordsConfig) -> None:
 
 
 def _validate_loop(loop: LoopConfig) -> None:
+    """Validate loop iterations configuration.
+
+    :param loop: LoopConfig instance with iterations (optional int >= 1 or None).
+    :raises ValueError: If iterations is not an int/bool or is < 1.
+    """
     val = loop.iterations
     if val is not None and (isinstance(val, bool) or not isinstance(val, int)):
         raise ValueError("loop.iterations")
@@ -448,6 +458,13 @@ def _validate_windows_specific(cfg: Config) -> None:
 
 
 def _validate_required_fields(rounds: RoundsConfig) -> None:
+    """Check that rounds fields capable of being file paths are set.
+
+    With the current dataclass defaults (dir="rounds", repo="",
+    judge_command="") these are always non-None, so this is effectively
+    a no-op for the default configuration.  It exists so that callers
+    who override the defaults can detect a missing required value early.
+    """
     if rounds.dir is None:
         raise ValueError("rounds.dir")
     if rounds.repo is None:
