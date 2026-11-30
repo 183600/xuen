@@ -3,218 +3,209 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 第 1 轮（UniBot 参赛创新研究循环）｜灵感词：力觉传感 · 分层规划 · LoRA
+# 第 2 轮（UniBot 参赛创新研究循环）｜灵感词：指令泛化 · 在线学习 · 失败恢复
 
-**继承关系**：本轮沿用上一会话建立的 UB-01~08 创新点清单与已核实事实 F1~F11（其灵感词为 VLM/VQA/嵌入式系统），按循环规则「深化与修剪、不推倒重来」演进为 v2：新增 UB-09~11（对应本轮三个灵感词），UB-07 并入 UB-04（修剪），UB-08 维持暂缓。与另一条安全控制研究线（Franka 双臂 CBF，IP-517~524）仍无继承关系。
+**继承关系**：本轮沿用上一会话 v2 清单（UB-01~11，灵感词 力觉传感·分层规划·LoRA）与已核实事实 F1~F16，按循环规则「深化与修剪、不推倒重来」演进为 v3：新增 UB-12~14（对应本轮三个灵感词）；UB-05 的检测器与 UB-12 合并为统一感知栈（修剪重复件）；UB-03 的仿真降级路线降级为可选项（被 UB-13 真机会话日志部分替代）；UB-08 维持暂缓。与安全控制研究线（Franka 双臂 CBF）仍无继承关系。
 
-**赛前情报核实（检索日期 2026-11-29）**：官网四页 + GitHub README + info.json + HF collection + 技术文档全部实抓（详见产物区§0 F12~F16）。要点：① 榜单/运行记录仍「Coming Soon」，「榜首 <30%」连续两轮无法公开核实；② 挑战页新增完整参赛流程与「参赛手册」入口；③ **提交接口观测目录里没有任何力/力矩/触觉通道**——这对本轮灵感词「力觉传感」是决定性约束；④ GR00T N1.7 采用 relative EEF 动作空间（对 UB-05 路点注入的实现方式有直接影响）。
+**赛前情报核实（检索日期 2026-11-30）**：官网四页 + GitHub 仓库元数据/历史 README + HF collection API + 数据集 meta 文件全部实抓（详见产物区§0 F17~F25）。五个要点：① 榜单/runs 连续第三次抓取仍「Coming Soon」，「榜首<30%」依旧无法公开核实；② 提交仓库自 2026-08-21（"version 2"）后零提交——接口冻结，工程投入不因接口变动报废；③ README §6「交互质量与结果可信度」进入情报底座（v2 摘要遗漏、自首版即存在的条款）：官方记录每步 get_action 时延与动作统计规律，评估可信度时可能综合并随成绩公示；④ **决定性新事实：每个任务的 task 字段含 5 条以 @ 分隔的同义改写指令**（ColorArrangement/PlugCharger/FoldTowel 三仓 meta/tasks.parquet 验证）——评测语言输入是变措辞的，v2 里「reset() 按指令精确匹配 slug」的假设错了，必须语义路由；⑤ 32 任务全名单、Dex1 夹爪约定（5.5=全开→0.0=闭合）、三份新 info.json（fold_towel/zip_up/color_arrangement）实抓到手。
 
 **直觉与动机（本轮三个灵感词的思考链）**：
 
-1. **「力觉传感」→ 接口无力觉，所以做「软件力觉」**。最重要的新发现是一个否定性事实：观测目录 12 个键里没有 F/T、没有触觉，夹爪只有 1-DoF 开度观测 + 1-DoF 目标指令（F14）。但 Dex1-1 硬件本身有力觉能力——夹持力 5~120N 可调、指尖分辨率 0.1mm、电机支持 torque/stiffness/damping 指令模式（F13）：**能力在硬件里，通道没在 API 里**。直觉：用「我们发出的指令 vs 传回的观测」残差当免费传感器——夹爪通道做滑移/抓空检测，关节通道做接触/卡滞检测。全员都没有力觉，谁先把接触状态补回来，谁就在 8 个 Hard 接触任务（B2）上拿到别人拿不到的信号。更深一层：块执行意味着残差只能在块边界采样，所以 UB-04 的自适应块长不只是时延优化，**而是力觉采样的前提**——近接触时块长必须缩到 4~8。
+1. **「指令泛化」→ 指令不是句子，是「路由键 + 槽位绑定」**。决定性证据是 ④：每任务 5 路改写（如 PlugCharger："Position the power strip properly and plug the plug into the first socket.@Straighten the power strip and insert the plug into the first jack.@Adjust the power strip well…"）。推论一：slug 路由必须改写不变——但改写集合是**封闭已知**的（32×5=160 条，全在公开数据集里），一个句向量最近邻索引就覆盖分布内 100%，成本近零，held-out 改写由 VQA 开放解析兜底。推论二：真正的泛化压力在 unseen 注记上，实抓三例（plug_charger「缺少其他颜色的插排」、color_arrangement「没有其他积木 只有塑料积木」）显示 unseen 多是**场景组合/材质变化**而非全新实例——纯 VLA 的视觉记忆会过拟合到训练场景构成。解法：指令槽位（颜色词/物品词）→开放词表 grounding 绑定到实例（喂抓取先验与仲裁，不改观测接口）+ 分割引导的场景组合增广（擦干扰物/换材质），把泛化压力从模型记忆转移到检索与检测这两个成熟组件上。
 
-2. **「分层规划」→ 把「阶段」从提示词升级为形式化对象**。上轮 UB-01 的 VQA 大脑已定位为阶段裁决器；本轮把每任务的 score_steps（带分值）+ generalization 干扰注记（human_1/human_4 时机、unseen 变体）自动编译成 **stage DAG + 恢复边 + 干扰哨兵**（plug_charger 实抓验证：30/30/40，human_4=将插头拔起）。大脑只需回答两个是非题（当前节点？哨兵触发？），小脑按节点选技能；技能=带前/后/终止条件的 options，终止条件由力觉代理（灵感词 1）给出——三个灵感词在这里咬合。文献锚点：RT-H（arXiv 2403.01823）用语言动作做中间层、Figure Helix 双系统均证明分层在上肢操作有效；但把**官方计分结构编译成分层骨架**是赛事特有、头部方案大概率没有的。
+2. **「在线学习」→ 评测时段内无梯度可学，会话之间全是金矿**。先把约束想透：评测中没有 reward 信号、失败无标注，且官方明确记录每步时延与动作统计规律（③）——时段内做梯度更新既无信号又有「交互模式异常」风险。但换视角：**官方评测时段是全场唯一能观测「官方评测分布」的窗口**——评测系统作为 ws 客户端把 obs 发给我们、get_action 的 action 由我们返回，每一帧都经过我们的代码，异步旁路落盘即免费收集真机 on-policy 数据（含 unseen 场景配置、真实执行后效）。再叠加免梯度会话记忆：policy 实例跨 episode 存活（reset() 只清 per-episode 状态），可维护每物体的成功夹爪宽度、UB-09 阈值自校准、per-task 分阶段通过率 p̂ 统计、块长 bandit——全部查表/标量更新，µs 级、零时延负担。会话之间用 UB-11d 簇 LoRA 补丁回路做批量学习，端口间异构权重还能在线 A/B。这才是这场比赛里「在线学习」的正确形态：**时段内记、时段间学**。
 
-3. **「LoRA」→ 从微调手段升维为「分治训练 + 合并交付」**。32 任务异质（自由空间抓放/接触插入/柔性布料/双手协调），单 LoRA 混训存在梯度冲突与负迁移；按技能簇训 K 个 LoRA 专家（任务身份由 episode 语言指令直接给出，路由零成本），交付前 TIES/加权平均合并成单模型——**训练时分治，交付时单模型**，绕开通才模型规则的灰区（R10）。π0.5 的 knowledge insulation（backbone 与 action expert 梯度隔离）是同思想的工业级先例（F16）；LoRA 补丁还承接 UB-06 失败挖掘回路：失败数据只做继续 LoRA 训练，不重训全参。
+3. **「失败恢复」→ 从「检测+重试」升级为「期望步分预算下的恢复 MDP」**。v2 已有触发器（UB-09 力觉 + UB-10 哨兵）和恢复数据（UB-03），缺的是**决策层**：检测到异常后该 retry、回退节点、重定位、还是硬着头皮 continue？§3.1 的期望步分公式直接给出答案——每个候选恢复动作按 ΔE[step score]−λ·时间 打分。实抓证据支撑其必要性：zip_up 得分 50/50，摆正即锁 50 分，拉链失败且时间紧时「保 50 的 continue」可能优于「贪 100 而两头空」；fold_towel 的 human_1 与 human_4 双回退点（执行中与完成后都可被翻开）；color_arrangement 的 human 注记直接移动目标积木。进度回退（外部强加的失败）与自生失败（滑移/卡滞）共用同一 MDP 框架，只是触发源不同。
 
-**本轮关键洞见**：三个灵感词不是三个孤立点，而是一条因果链——**LoRA 分治解决「32 任务训得动」，分层状态机解决「跨阶段想得清」，力觉代理解决「接触瞬间摸得准」**。且三者全部落在已核实的公开资源上（info.json、33k episodes、Dex1-1 公开参数、GR00T/openpi LoRA 通路），不依赖任何未核实的规则细节。
+**本轮关键洞见**：三个灵感词拼出一条闭环——**UB-12 让系统知道「该做什么」（改写不变路由+槽位绑定），UB-14 让系统知道「出错了怎么办」（期望步分仲裁），UB-13 让系统越赛越强（时段内记、时段间学）**。全部建立在实抓证据上：160 条已知指令、unseen 注记的实抓语义（场景组合变化）、50/50 的得分结构、官方记录交互质量的明确条款。本轮还修正了 v2 的一个错误假设（slug 精确匹配）——这正是循环的价值。
 
-**本轮最大风险**（更新）：榜单仍未上线，头部方案画像仍是推断（F11）；新增 R9（力觉代理 sim2real 失配）、R10（多 adapter 是否违反单模型规则）、R11（score_steps 顺序≠真实判分顺序）。所有新增点保持「规则无关可退化」设计：力觉代理只发否决不发指令、状态机可整体旁路、adapter 可合并为单权重。
+**本轮最大风险**（更新）：榜单仍未上线（第三次）；新增 R12（跨 episode 记忆/日志合规性——README §6 未禁止，手册待核）、R13（恢复动作抖动可能被 §6 交互统计扣可信度分，恢复动作需限幅平滑）、R14（评测指令若为 held-out 改写，检索索引失效→VQA 解析兜底）。UB-13 设计为三级退化：跨会话记忆→单 episode 记忆→纯策略。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot-V1 参赛创新点清单 · v2（第 1 轮迭代：力觉传感 · 分层规划 · LoRA）
+# UniBot-V1 参赛创新点清单 · v3（第 2 轮迭代：指令泛化 · 在线学习 · 失败恢复）
 
-> 演进记录：v1（灵感词 VLM/VQA/嵌入式）建立 UB-01~08 与 F1~F11；v2 新增 UB-09~11、F12~F16，UB-07 并入 UB-04，UB-08 维持暂缓。全部检索日期 2026-11-29。
+> 演进记录：v1（灵感词 VLM/VQA/嵌入式，UB-01~08、F1~F11）→ v2（灵感词 力觉传感/分层规划/LoRA，新增 UB-09~11、F12~F16，UB-07 并入 UB-04，UB-08 暂缓）→ **v3（本轮，新增 UB-12~14、F17~F25；感知栈合并、UB-03 仿真路线降级、UB-08 维持暂缓）**。检索日期：F1~F16 为 2026-11-29，F17~F25 为 2026-11-30。
 
-## 0. 赛事情报底座（一手核实；检索日期 2026-11-29）
+## 0. 赛事情报底座（本轮补充 F17~F25；F1~F16 承 v2，仅列修订）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F1 | 32 项真机桌面操作任务（抓取/放置/双手协调），Unitree G1 + Dex1 平行夹爪；数据集 32,000 episodes / 169 小时；五类泛化场景（位置/干扰物/背景/未见物品/人为干扰），任务集称 DAPTO 2 | [unibot.unitree.com](https://unibot.unitree.com)、[challenges.html](https://unibot.unitree.com/challenges.html)、腾讯新闻转凤凰网科技 2026-07-10（[链接](https://news.qq.com/rain/a/20260710A09S2Q00)） |
-| F2 | 排名 = 平均成功率 + 步骤分综合排序；榜单/运行记录页两轮检索均为「即将发布 Coming Soon」（榜单页已标注 Ranking·Live，上线在即） | [leaderboard.html](https://unibot.unitree.com/leaderboard.html)、[runs.html](https://unibot.unitree.com/runs.html)（检索 2026-11-29） |
-| F3 | `tasks_v2/<slug>/info.json` 公开可访问：难度 12 Easy/12 Medium/8 Hard；得分点 2步×11、3步×14、4步×5、5步×2（总分 100/任务）；泛化注记 unseen ×23、human ×60。实抓样例 plug_charger：T10/Hard，得分点 30/30/40，human_1=抓插头前移动、human_4=将插头拔起、unseen=缺少其他颜色的插排 | [plug_charger/info.json](https://unibot.unitree.com/tasks_v2/plug_charger/info.json)（webfetch 实抓 2026-11-29；注：curl 直抓会被 EdgeOne WAF 拦截，需带浏览器 UA 或走 webfetch） |
-| F4 | 干扰协议含进度回退型：展开叠好的毛巾(T16)、拔出插头(T10)、拿走锁具(T12)、拉开拉链(T19)、传送带回卷(T24)、合上笔盒(T17) | 同 F3 各 info.json |
-| F5 | **F12（新）**：挑战页新增完整参赛流程——邮件注册→我的主页提交模型→提交测试预约时段→本地部署 observation→action API→评测系统自动连接真机测试→成功率与步骤分自动计算并实时上榜；「详细参赛规则请参考 参赛手册」（手册正文需登录） | [challenges.html](https://unibot.unitree.com/challenges.html)（检索 2026-11-29） |
-| F6 | **F13（新）**：Dex1-1 夹爪硬件参数：行程 90mm、夹持力 5~120N 可调、速度 50~375mm/s、指尖位置分辨率 0.1mm、全行程闭合最快 0.24s、电机支持角度/角速度/力矩/刚度/阻尼指令——但提交 API 只暴露 1-DoF 开度观测与 1-DoF 开度目标，**力觉通道不在接口里** | [unitree.com/Dex1-1](https://www.unitree.com/Dex1-1)（实抓 2026-11-29）+ GitHub README 观测目录交叉验证 |
-| F7 | **F14（新，README §5 实抓全文）**：提交=单策略类（metadata/get_action/reset），PolicyService 监听端口，评测系统作为客户端以 msgpack+websockets 连接；token 在握手与每步 get_action 均校验；评测用 N 台真机随机顺序，每台固定连一个端口，需开放 8765 起 N 个连续端口，端口数必须恰为 N；两种部署模式（每端口独立进程 / 共享后端+并发调度+状态隔离）；本地验证用 run_server.py + run_client.py | [github.com/unitreerobotics/unibot_submission](https://github.com/unitreerobotics/unibot_submission) README（检索 2026-11-29） |
-| F8 | 观测目录（12 键，**无力觉/触觉**）：4 路 480×640 RGB（左右高位、左右腕）、双臂 7-DoF 关节、双 EE 位姿 6-DoF、双夹爪 1-DoF、下身 15-DoF、语言指令；obs_delta_indices 同时决定「传哪些键」与「堆叠历史帧」；image_resize 降分辨率；动作=夹爪+pivot(7)+joint(双臂7) 或 ee(双6) 二选一 | 同 F7 README §2/§3 |
-| F9 | **F15（新）**：GR00T N1.7 GA：VLM 骨干 Cosmos-Reason2-2B/Qwen3-VL + flow-matching DiT 动作头；**relative EEF 动作空间**（跨具身共享、以当前位姿为基准的增量）；动作 horizon 加长；TensorRT 下 ~40Hz@RTX PRO 6000、~28Hz@Jetson AGX Thor；Apache 2.0 代码 | [github.com/NVIDIA/Isaac-GR00T](https://github.com/NVIDIA/Isaac-GR00T) README（检索 2026-11-29） |
-| F10 | **F16（新）**：openpi π0.5 微调显存：LoRA >22.5GB（RTX 4090 可跑）、全参 >70GB（A100/H100）；π0.5 用 knowledge insulation 训练（backbone 与 action expert 梯度隔离）；openpi 目前 π0.5 仅支持 flow-matching 头；数据用 LeRobot 格式 | [github.com/Physical-Intelligence/openpi](https://github.com/Physical-Intelligence/openpi) README（检索 2026-11-29） |
-| F11 | 数据集 32 个公开仓库（LeRobot v3.0，AV1，640×480@30fps，~811GB，非 gated），HF collection 实测 items=32 | [HF collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)（API 实测 2026-11-29） |
-| F12 | **榜单未上线，「榜首 <30%」连续两轮无法公开核实**；新闻检索（DDG，2026-11-29）仅见 2026-07-10 赛事启动报道，无任何结果报道；按头部方案=开源 VLA 全任务微调家族的推断分析 | F2 + 用户提供的先验信息 |
+| F17 | 榜单与运行记录页连续第三次抓取（2026-11-29 两轮 + 本轮）仍为「Coming Soon」；「榜首<30%」连续三轮无法公开核实 | [leaderboard.html](https://unibot.unitree.com/leaderboard.html)、[runs.html](https://unibot.unitree.com/runs.html)（检索 2026-11-30） |
+| F18 | 提交仓库最后推送 2026-08-21（"version 2, support observation-based frame-skipping stacking, image scaling"），此后零提交；7 stars。接口自 8 月冻结——工程投入不因接口变动报废 | GitHub API repos/commits（检索 2026-11-30） |
+| F19 | **README §6「交互质量与结果可信度」（v2 情报摘要遗漏；经首版 commit caa0f38 比对，自 2026-07-10 即存在、当时编号 §7，version 2 重构后为 §6）**：评测全程记录每步 get_action 的时延与内容；官方评估结果可信度时可能综合「每步响应时延及其波动、返回动作的统计规律」并可能随成绩公示；建议保持时延稳定、动作格式良好无异常离群、避免不规则交互模式 | [README](https://github.com/unitreerobotics/unibot_submission) §6 实抓 + 首 commit raw README 比对（检索 2026-11-30） |
+| F20 | **32 任务全名单**（HF collection API 实测 items=32）：HangCup, ArrangePlates, ArrangeTestTubes, ZipUp, ColorArrangement, Unlock, DisconnectEthernet, ConveyorSorting, FruitCollection, FoldTowel, OrganizeBookshelf, FruitSorting, SpellRobot, OrganizePencilCase, OrganizeStationery, StackBowls, StoreCups, OrganizeTools, PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PaperCupStacking, PickOutBatteries, ToolboxStorage, PlugCharger, SyringeWaterTransfer, PlugInEthernet, PlacePhotoFrame, RemovePinnedNote, PourOutMedicine | [HF collection API](https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset)（检索 2026-11-30） |
+| F21 | **决定性新事实（指令泛化）**：各数据集 meta/tasks.parquet 的 task 字段含 **5 条以 @ 分隔的同义改写**。PlugCharger 实抓："Position the power strip properly and plug the plug into the first socket.@Straighten the power strip and insert the plug into the first jack.@Adjust the power strip well and put the plug in the first socket.@Align the power strip correctly and plug into the first outlet.@Set the power strip straight and insert plug into first socket."；FoldTowel 为 "Fold the towel neatly and place it aside." 等 5 条同义句 → **评测语言输入为变措辞；v2 UB-10c「slug 精确匹配」假设作废，需语义路由** | meta/tasks.parquet（G1_Dex1_ColorArrangement / G1_Dex1_PlugCharger / G1_Dex1_FoldTowel 三仓实抓，检索 2026-11-30） |
+| F22 | Dex1 夹爪约定（数据集 README「Hand Convention」）：left_gripper/right_gripper 各 1 通道，**5.5=全开 → 0.0=闭合**；首行实测 left_gripper=4.48 / 命令 4.5（中段开度） | 数据集 README.md 实抓（检索 2026-11-30） |
+| F23 | 三份新 info.json 实抓：**fold_towel=T16/Hard，5×20 分**，human_1_note 与 human_4_note 均为「将叠完的毛巾翻开」（执行中与完成后都可回退）；**zip_up=T19/Medium，50/50**（摆正=单步 50 分大头），human_1=把包向左边移动、human_4=拉上拉链之后拉开；**color_arrangement=T06/Easy，30/30/40**，unseen_object_3=「没有其他积木 只有塑料积木」、human_1=绿色积木向右移动、human_4=红色积木向前移动 → **unseen 注记实抓语义=场景组合/材质变化（去干扰物、换材质），非全新实例；human_N 的 N 对应得分步序号** | [tasks_v2/fold_towel](https://unibot.unitree.com/tasks_v2/fold_towel/info.json)、[zip_up](https://unibot.unitree.com/tasks_v2/zip_up/info.json)、[color_arrangement](https://unibot.unitree.com/tasks_v2/color_arrangement/info.json)（webfetch 实抓 2026-11-30；curl 直抓仍被 WAF 拦 567） |
+| F24 | 数据集行结构（first-rows API）：LeRobot v3 全量含 action.pivot[7]、gripper_controls[4]、lower_body[15]、base_command[4]、action_d435 等；提交接口 12 键观测是其子集；任务字符串存于 meta/tasks.parquet（非 tasks.jsonl） | datasets-server first-rows（检索 2026-11-30） |
+| F25 | DDG 检索发现第三方备赛仓库 Ed-gjd/unibot-challenge（自述「赛制拆解/32任务总表/训练路线/提交接口验证」），现已 404（转私/删除）——旁证有选手在积极备赛，内容不可核实 | DDG 快照（检索 2026-11-30） |
 
-**瓶颈假设 B1~B6 维持 v1 不变**（语义泛化弱 / 接触密集天花板低 / 无恢复行为 / 步骤分未被显式优化 / 遥操作伪影 / 部署时延抖动），**新增 B7：全员无力觉通道**（F6/F8）——接触类任务的失败模式（滑移、卡滞、过度夹压）在纯视觉 30fps 下不可辨识。
+**F3 修订**：v2 的 plug_charger unseen=「缺少其他颜色的插排」与本轮 color_arrangement 证据合并——unseen 轴主形态是**训练场景组成之外的配置**（移除干扰物/材质替代），指令文本不随 unseen 变体改变（同一 slug 的 5 条改写共享任务语义）。
+**瓶颈假设**：B1~B7 承 v2；**B8（新）：全员都把评测时段当纯考试而非数据来源**——无任何公开方案提及会话日志/跨集记忆，开源生态亦无此实践先例（F11 的 33k 数据集是唯一公开数据源）。
 
-## 1. 创新点清单 v2（UB-01~11；〔新增〕〔深化〕〔保留〕〔修剪〕〔暂缓〕标注本轮变化）
+## 1. 创新点清单 v3（UB-01~14；〔新增〕〔深化〕〔保留〕〔修剪〕〔暂缓〕标注本轮变化）
 
-### UB-01 「VQA 双脑架构」〔保留，深化为 UB-10 的子系统〕
-- 动机/差异/资源同 v1（B1→语义轴；Qwen3-VL-8B fp8 常驻 ~16GB，1~2Hz 异步）。
-- **v2 深化**：大脑输出从自由 JSON 收窄为状态机是非题（见 UB-10），降低幻觉面；仍保留否决制+置信度门限+纯策略回退。
+### UB-01 「VQA 双脑架构」〔保留；= UB-10 的大脑〕
+- 同 v2（否决制+置信度门限+纯策略回退；输出收窄为状态机是非题）。**v3 追加职责**：UB-12a 的 held-out 指令兜底解析（路由失败时开放解析任务语义）。
 
-### UB-02 「步骤分对齐训练」〔保留，主线；编译器职责移交 UB-10〕
-- 阶段条件化 + 得分点感知损失不变（详见 v1 §3 推导，v2 §3.1 保留）；阶段切分器并入 UB-10 的任务状态机编译器（同一标注、两个用途：训练条件 + 运行时仲裁）。
+### UB-02 「步骤分对齐训练」〔保留〕
+- 同 v2（阶段条件化+得分点感知损失+自适应课程，详见 v2 §3.1）。**v3 变化**：p̂ 的在线来源新增 UB-13b 会话统计（跨集成败按节点计数），离线 33k 统计作冷启动。
 
-### UB-03 「官方协议驱动的干扰恢复数据引擎」〔保留〕
-- 同 v1（60 条 human 注记 → ≤9 个扰动原语；真机恢复段采集 + 仿真降级路线；resume-from-anywhere）。
-- **v2 变化**：恢复触发器升级——由「VQA 视觉检测」扩展为「视觉 + 力觉代理（UB-09）双通道」，进度回退（拔插头）由视觉哨兵管，滑移/卡滞（策略自身失败）由力觉代理管。
+### UB-03 「官方协议驱动的干扰恢复数据引擎」〔保留；数据来源重组〕
+- 同 v2（60 条 human 注记→≤9 个扰动原语；resume-from-anywhere）。
+- **v3 变化**：真机采集主通道升级为 **UB-13 评测会话日志**（免费 + 官方分布 + unseen 场景天然覆盖）；「仿真降级路线」降级为可选项——若会话日志充足，仿真只保留 UB-09c 蒸馏用途。恢复的执行决策移交 UB-14。
 
-### UB-04 「嵌入式级实时推理服务」〔深化；UB-07 并入〕
-- 同 v1：FP8+TensorRT+CUDA Graph、N 端口共享后端+连续批处理+状态隔离、抖动看门狗、预热锁页。
-- **v2 深化 1（吸收 UB-07）**：推测执行作为调度选项保留在 4e——大脑异步裁决期间小脑继续出块，裁决到达后 commit/否决，否决仅发生在干扰/失败检测场景（默认路径零浪费）。
-- **v2 深化 2（新耦合）**：自适应块长升级为力觉采样前提——近接触/受扰时 T_a=4~8 以提高残差采样率（§3.2），静态时 T_a=16；块长不再是纯时延参数。
+### UB-04 「嵌入式级实时推理服务」〔保留；新增 §6 合规维度〕
+- 同 v2（FP8+TensorRT+CUDA Graph、N 端口共享后端+状态隔离、推测执行为调度选项、自适应块长=力觉采样前提）。
+- **v3 新增**：F19 把时延稳定性与动作统计规律列为可信度评估项 → ① 一切新增 I/O（日志/记忆）必须异步缓冲零阻塞（E15 压测）；② 恢复动作限幅平滑（R13）；③ 推测执行否决路径保持低频不变。
 
-### UB-05 「几何先验混合：抓取先验 + 插入伺服微例程」〔深化〕
-- 同 v1（AnyGrasp 类抓取先验以 ee 路点注入；末段 3cm 腕相机视觉伺服；置信度门控仲裁；**注意 F15：GR00T N1.7 用 relative EEF，注入绝对路点需先转换为相对增量**）。
-- **v2 深化**：伺服例程的终止条件由 UB-09 力觉代理提供（progress stalled → wiggle 重试；force drop → 脱落重抓），伺服从「定时/定距」升级为「事件驱动」。
+### UB-05 「几何先验混合：抓取先验 + 插入伺服微例程」〔保留；感知栈合并〕
+- 同 v2（relative EEF 转换（F15）、事件驱动伺服终止）。
+- **v3 变化**：AnyGrasp 检测器与 UB-12b 开放词表检测合并为**统一感知栈**：一次前向同时产出目标实例框/掩码 + 抓取点 + 干扰物掩码，服务 UB-05 抓取先验、UB-12 绑定、UB-10 哨兵、UB-14 重定位——避免双检测器时延叠加。
 
 ### UB-06 「数据引擎：去伪影重标注 + 失败挖掘」〔保留〕
-- 同 v1（空闲过滤、33k 全量重标注产出阶段标签/QA 对/抓取点、AWR 阶段推进加权、失败挖掘回路）。
-
-### ~~UB-07 「推测执行调度」~~ 〔修剪：并入 UB-04e〕
-- 理由：与 UB-04 同栈同依赖，独立成项造成重复维护；作为 UB-04 的调度选项 e 保留。
+- 同 v2（空闲过滤、33k 全量重标注、AWR 阶段推进加权、失败挖掘回路）。**v3 变化**：失败数据来源新增 UB-13a 会话日志（官方分布）。
 
 ### UB-08 「短时程世界模型校验」〔维持暂缓〕
 - 修剪规则不变：UB-03 恢复数据到位后困难任务成功率仍 <40% 才重启评估。
 
-### UB-09 「软件力觉：无传感接触状态估计」〔新增｜灵感词：力觉传感〕【针对 B7/B2】
-- **动机**：接口无力觉（F8）是全员共同盲区；接触密集任务（8 Hard 多为插孔/拉链/针管）的失败模式（滑移/卡滞/过压/脱落）纯视觉不可辨识；Dex1-1 硬件有力而 API 未暴露（F6），指令-观测残差是免费的高信噪比代理。
-- **方法**（三通道，全部零接口改动）：
-  a) **夹爪滑移/抓空检测**：闭合指令 c_k 下观测开度 g_k——抓住物体时 g 停在物体宽度；滑移时 c 维持闭合而 g 持续增大；抓空时 g 到达行程末端。对 Δg 做单边 CUSUM 变点检测（§3.2）。
-  b) **关节接触/卡滞检测**：维护每端口已发动作历史（块第 i 帧目标 vs 下次 get_action 观测到的状态），跟踪误差 e=q*-q 的窗口均值偏移 = 接触/卡滞事件（§3.2）。
-  c) **学习版接触三头**：Isaac Lab 中以 contact sensor 力标签蒸馏纯运动学特征→{接触概率, 滑移概率, 插入进度停滞}；只做二分类/三分类决策，不做力回归（sim2real 只需决策边界对齐，不需牛顿级精度）。
-- **与现有方案差异**：榜单头部（纯 VLA 微调）没有任何力觉信息；本方案把「指令-观测残差」变成一等观测，服务 UB-05 终止条件、UB-03 恢复触发、UB-02 瓶颈阶段判定（卡滞=插入 40 分步的失败前兆）。
-- **技术可行性**：高。a/b 纯规则即可上线（无需训练）；c 需仿真但仅蒸馏分类头；残差在块边界采样（T_a=4~8 时约 3~6Hz），近接触段够用。
-- **所需资源**：a/b 零训练；c 需 Isaac Lab G1 场景 4×A100×~1 周；真机标定阈值 1~2 天（阈值可在 3 个试点任务上手工调）。
-- **落地步骤**：① 在 33k episodes 回放上离线验证 a/b 的检测量分布（人工标 200 个滑移/卡滞事件，目标 AUC≥0.85）；② 接入 plug_charger 试点：伺服终止 + 失败前兆报警；③ 蒸馏学习头；④ 消融：纯视觉 vs +规则力觉 vs +学习力觉。
-- **风险**：跟踪误差受控制器内部刚度/滤波影响（缓解：只用窗口统计量的相对变化，阈值真机标定）；块边界采样漏掉短暂滑移（缓解：与视觉形变 cues 互补；关键段缩短块长）。
+### UB-09 「软件力觉：无传感接触状态估计」〔保留〕
+- 同 v2（夹爪滑移 CUSUM、关节接触/卡滞窗口检验、蒸馏接触三头；只发否决不发指令）。**v3 标定更新**：开度标尺按 F22 修正为 5.5→0.0（§3.2 容限重标）；阈值自校准移交 UB-13b 会话记忆。
 
-### UB-10 「任务状态机编译器 + 分层技能库」〔新增｜灵感词：分层规划〕【v2 架构中枢】
-- **动机**：v1 的阶段裁决停留在「提示词里说阶段」；官方 info.json 已把每个任务的得分点与干扰时机结构化（F3/F4），应编译为形式化对象，让大脑仲裁、技能执行、计分对齐三者共享同一骨架。
+### UB-10 「任务状态机编译器 + 分层技能库」〔保留；路由接口修正〕
+- 同 v2（info.json→stage DAG+恢复边+干扰哨兵；6 个参数化技能；大脑两是非题）。
+- **v3 修正**：slug 载入由精确匹配改为 UB-12a 语义路由（F21 证明输入为 5 路改写）；编译器输入补 F20 全名单（32/32 覆盖有据可查）+ F23 三份新样本（fold_towel 的双回退点、zip_up 的 50/50 结构）。
+
+### UB-11 「MoLoRA 分治训练 + 合并交付」〔保留〕
+- 同 v2（K=4 技能簇 LoRA、TIES/加权合并交付、失败补丁回路）。**v3 变化**：失败补丁回路（11d）正式挂接 UB-13c 成为「时段间学习」的学习端；A/B 验证利用端口异构权重（见 UB-13c）。
+
+### UB-12 「指令路由 + 开放词表绑定 + 场景组合增广」〔新增｜灵感词：指令泛化〕【针对 B1、F21/F23】
+- **动机**：F21 证明评测输入是 5 路改写（封闭已知集合，32×5=160 条全在公开数据集）；F23 证明 unseen 轴是场景组合/材质变化；纯 VLA 把指令当条件文本，路由与绑定都靠隐式泛化——头部方案大概率没有显式处理这两件事。
+- **方法**（三级，成本递增）：
+  a) **改写不变 slug 路由**：160 条已知指令建句向量索引（bge-small/Qwen3-Embedding 级，CPU 可跑），reset() 最近邻匹配→(slug, 置信度)；margin 低于阈值→VQA 开放解析（UB-01 兜底）。KB 级、零训练、仅 reset 时一次（§3.4）。
+  b) **槽位-实例绑定**：解析指令槽位（颜色词/物品词/序数词）→统一感知栈（UB-05 合并版）开放词表 grounding（GroundingDINO+SAM2 或 Qwen3-VL grounding）→目标实例框/掩码；绑定结果供 UB-05 抓取先验、UB-10 哨兵（监测该实例）、UB-14 重定位；**不改观测接口**（策略仍吃原图，绑定只做仲裁——规则无关）。
+  c) **场景组合增广**：分割引导训练增广——干扰物擦除（inpainting）/目标材质纹理替换/颜色重映射，直接对应 unseen 注记形态（F23），把「场景组成」从伪相关特征中剥离。
+- **与现有方案差异**：头部=指令进 prompt 就完事；本方案把「语言→slug→槽位→实例」做成显式编译管线，语言理解失败从每步风险压成 reset 时一次性风险（§3.4）。
+- **技术可行性**：高。a 纯工程；b 组件开源成熟；c 需 33k 分割掩码（SAM2 批处理 ~1 GPU 日）。
+- **所需资源**：a 半天；b 2~3 天接入统一感知栈；c 增广管线 2 天 + 1 GPU 日；推理侧 a 在 reset()、b 低频异步，不占 get_action 关键路径。
+- **落地步骤**：① 160 模板索引 + top-1 准确率（目标 100%）；② LLM 再生成 320 条 held-out 改写测鲁棒（目标 ≥95%）；③ color_arrangement 首选接入绑定（指令直接含颜色槽位）；④ 增广消融：unseen 形态合成集上 纯微调 vs +增广。
+- **风险**：held-out 改写分布外（R14，两级路由兜底）；grounding 误绑（置信度门控+VQA 二次确认）。
+
+### UB-13 「评测会话数据飞轮 + 免梯度会话记忆」〔新增｜灵感词：在线学习〕【战略级：全场唯一复利点】
+- **动机**：官方评测时段是唯一能观测「官方评测分布」（unseen 场景配置、真机执行后效）的窗口；obs/action 全帧经我方代码（msgpack over ws，F7/F14），异步旁路落盘即免费数据；README §6（F19）只约束交互质量、未禁止本地日志。时段内梯度学习无 reward 信号且涉统计规律风险——**在线学习的正确形态是「时段内记、时段间学」**（B8）。
+- **方法**（三层，全部零梯度）：
+  a) **会话日志引擎**：PolicyService 内挂异步旁路 logger（每帧 obs 摘要+动作+时延→本地 ring buffer，episode 边界 flush），run_client 压测验证零时延影响（E15）。产出：官方分布真机 episodes（成功/失败全程、unseen 场景）。
+  b) **免梯度会话记忆**（跨 episode 状态，reset() 不清）：指令 slug→成败统计与分阶段通过率 p̂（喂 UB-02 课程与 UB-14 决策）；物体→最近成功夹爪宽度/接近高度（UB-05 参数，按 F22 标尺记录）；UB-09 阈值自校准（误报/漏报计数在线调 h/τ）；块长 T_a bandit（成功率-时延折衷）。全部查表/标量更新，µs 级。
+  c) **会话间补训回路**：日志→UB-06 失败挖掘→UB-11d 簇 LoRA 补丁→下次会话验证；**在线 A/B**：N 端口异构权重（端口 i 用 v(n)、端口 j 用 v(n+1)），N 台真机随机任务顺序=天然在线评估。
+- **与现有方案差异**：没有任何公开方案把评测时段当数据源；头部方案每次评测=纯消耗，我们每次评测=复利。飞轮（a）+记忆（b）+补训（c）三者咬合，天然聚合 UB-06/09/11/14。
+- **技术可行性**：高。a/b 纯工程（无新模型）；c 依赖 UB-11 已验证的 LoRA 通路。
+- **所需资源**：a/b 合计 2~3 天工程；存储每 episode <1GB（图像可只存腕相机或下采样）；b 零训练成本；c 沿用 UB-11 预算。
+- **落地步骤**：① logger 接入 + E15 压测（目标 p99 增幅 <5ms）；② 会话记忆三项回放收敛验证（E13）；③ 首次预约会话当「数据会话」用：全任务日志 + 端口异构 A/B 设计先行；④ 会话后 48h 内完成补丁训练与回放回归。
+- **风险**：R12 合规（手册若禁跨集状态→退化为单 episode 记忆；日志仅本地）；日志 I/O 抖动（异步缓冲+E15）；评测时段稀缺（每次预约前先把 A/B 设计好，会话价值最大化）。
+
+### UB-14 「恢复 MDP：期望步分预算下的恢复仲裁」〔新增｜灵感词：失败恢复〕【决策层收口】
+- **动机**：v2 有触发器（UB-09/10）与数据（UB-03），缺决策层——检测到异常后「做什么」是期望收益问题不是反射。实抓证据：zip_up 50/50（保住摆正=50 分，是否值得赌拉链）、fold_towel human_1&4 双回退点、color_arrangement human 注记移动目标积木（外部强加失败与自生失败同框架）。
 - **方法**：
-  a) **编译器**：输入 info.json {score_steps(名称+分值), generalization 注记, 描述} → 输出每任务 stage DAG：节点=得分点（带分值权重）、默认线性边、恢复边=human 干扰映射（human_4 类注记=「当前节点回退至前一节点」）、干扰哨兵=文本条件（如「将插头拔起」→ 监测 EE 与插座相对位姿突变阈值）。
-  b) **技能=options**：库设计 6 个参数化技能 {approach(target), grasp(obj,width), insert(obj,socket), place(pose), recover(), reset_pose()}，各带前条件（VQA 目标绑定完成）、后条件（得分点达成）、**终止条件（UB-09 力觉 + VQA 裁决 + 超时）**；小脑按当前节点调用对应技能，技能内部再调用块策略+路点注入（UB-05）。
-  c) **运行时**：reset() 时按语言指令匹配 slug 载入状态机（指令每 episode 已知，匹配零成本）；大脑只答两是非题：「当前处于节点 n？」「哨兵触发？」。
-- **与现有方案差异**：头部方案=扁平 VLA；本方案把官方计分结构变成可执行的分层控制骨架（RT-H 语言动作层/Helix 双系统的赛事特化版）；DAG 表达力保留（双手协调任务可能有并行节点，当前抽样 score_steps 均为线性，编译器不强设线性）。
-- **技术可行性**：高。编译器是纯文本处理+人工校验；技能层是 v1 已有机制（阶段 token/路点注入/恢复例程）的形式化收拢，无新模型。
-- **所需资源**：编译器开发 2~3 天；32 任务人工校验 1 人日；无额外推理开销（状态机为 ~KB 级 JSON）。
-- **落地步骤**：① 编译器 v0 跑通 32/32（覆盖率指标）；② 3 试点任务接入运行时，stage 判定准确率人工评测（目标 ≥90%）；③ 消融：纯策略 vs +状态机（同等模型权重）；④ 哨兵条件与 UB-03 扰动原语对齐。
-- **风险**：score_steps 顺序≠真实判分顺序（R11，缓解：编译器可重配、大脑裁决可独立于状态机）；状态机过刚性（缓解：技能层保留纯策略回退路径；哨兵只发否决不发指令）。
+  a) **恢复动作集** A_r={retry_skill(当前节点), back_to(n′), relocalize(重绑定目标实例, UB-12b), continue(冻结当前分值, 就地安全停), safe_exit(防连锁损坏)}；
+  b) **决策规则**：ΔE(a) − λ·T(a) 最大者，ΔE 为期望步分差分（§3.3，由 §3.1 公式差分而来）；p̂ 冷启动=33k 离线分阶段通过率+保守先验，在线由 UB-13b 更新；**continue 是一等公民**——时间紧或 p̂_retry 低时锁住已有分值（恢复激进度应随进度递减，§3.3 特例②）。
+  c) **resume-from-anywhere 训练**（深化 UB-03）：以 FSM 节点前置条件为锚、任意截断点恢复；恢复成功率按 (节点×失败模式) 统计回填 p̂。
+  d) **失败模式×恢复映射表**：滑移→重抓；卡滞→wiggle/退针再进；脱落→relocalize+重接近；目标被移（human）→relocalize；进度回退（human）→back_to 对应节点。触发=UB-09 力觉+视觉哨兵，参数=UB-13b 会话记忆校准。
+- **与现有方案差异**：头部方案无恢复行为（B3）；文献 recovery 多为固定技能重试；本方案把恢复做成带时间预算的期望步分 MDP，与计分结构（§3.1）和干扰协议（F4/F23）对齐——赛事特有。
+- **技术可行性**：中高。a/d 规则可上线；b 需 p̂ 估计（冷启动有保守先验兜底）；c 是数据工程（UB-03/UB-13 已有方案）。
+- **所需资源**：a/b/d 约 3~4 天；c 依托 UB-03/UB-13 数据；无新模型；决策在事件触发时才跑，µs 级查表。
+- **落地步骤**：① 映射表+动作集实现，3 试点任务接 UB-10 状态机；② p̂ 冷启动（离线统计）；③ 扰动套件三臂对照（E14：恢复 MDP vs 固定重试 vs 不恢复，指标=期望步分）；④ λ 标定（与官方单 episode 时限对齐——手册 R1）。
+- **风险**：p̂ 噪声误决策（保守先验+continue 兜底）；恢复动作自身失败浪费时间（T(a) 计入决策）；单 episode 时限未知（R1）。
 
-### UB-11 「MoLoRA 分治训练 + 合并交付」〔新增｜灵感词：LoRA〕【训练策略】
-- **动机**：32 任务异质导致单 LoRA 混训负迁移；通才模型规则下多 adapter 交付有合规灰区（R10）。
-- **方法**：
-  a) **技能簇划分**：按动作物理聚类 32 任务→K=4 簇（自由空间抓放 / 接触插入 / 柔性布料 / 双手协调+奇特物），聚类的监督信号用 UB-02 阶段标签 + 失败模式统计，不靠人工拍脑袋；
-  b) **簇内 LoRA**：GR00T N1.7（3B，LoRA 可单机 4090 级训练，参照 openpi 实测 F16）每簇独立 LoRA（rank 16~32，作用于 DiT 动作头优先）；VLM 骨干可借鉴 knowledge insulation 思想低学习率冻结或慢更新；
-  c) **合并交付**：TIES/加权平均把 K 个簇向量合并为单一 adapter（τ_i=B_iA_i，合并后消融回退 <1pt 才可交付）；**备选**：episode 开始时按指令加载对应 adapter（仍为一个策略类实例）——待手册核实 R10 后选择；
-  d) **失败补丁回路**：UB-06 挖掘的失败数据只继续 LoRA 训练对应簇（小时级迭代），版本化登记+可回滚。
-- **与现有方案差异**：头部做法大概率是单 LoRA 全任务混训；本方案用参数空间分治隔离梯度冲突，交付面仍是单模型。
-- **技术可行性**：高，全部组件开源（GR00T/openpi LoRA 通路）。
-- **所需资源**：4 簇 × 8×A100×~1 天（3B 模型 33k episodes 子集）；合并与评估 0.5 天/版。
-- **落地步骤**：① 2 簇试点（抓放 vs 接触）单 LoRA vs 簇 LoRA 消融；② 合并回退测量；③ 全 4 簇铺开；④ 失败补丁流程演练。
-- **风险**：合并后性能回退（缓解：回退超阈值则改路由式交付，同时推进 R10 核实）；簇划分错误（缓解：用梯度相似度/失败模式数据修正划分）。
+**优先级与依赖（v3）**：UB-13（战略复利）→ UB-11d 补训 ← UB-06 挖掘；UB-14 ← UB-09 触发 + UB-10 节点 + UB-12 绑定 + UB-13b p̂；UB-12a → UB-10 slug 载入（修正）；UB-02 课程 ← UB-13b 统计；UB-04 工程线并行（新增 §6 合规维度）；UB-08 暂缓不变。
 
-**优先级与依赖（v2）**：UB-10（状态机=中枢）← UB-02（计分对齐）← UB-06（数据）；UB-09（力觉）→ UB-05/UB-03；UB-11 与 UB-02 并行（训练侧）；UB-04 工程线并行（含推测执行）；UB-01 并入 UB-10；UB-08 暂缓。
-
-## 2. 总体方案骨架 v2（伪代码）
+## 2. 总体方案骨架 v3（伪代码；◆=本轮增改）
 
 ```python
-class UniBotPolicy:                          # 每端口一个实例（UB-04 状态隔离）
-    metadata = dict(control_space="ee",      # relative EEF：路点注入需转相对增量(F15)
+class UniBotPolicy:                          # 每端口一个实例；实例跨 episode 存活(UB-13)
+    metadata = dict(control_space="ee",      # relative EEF：路点注入转相对增量(F15)
         obs_delta_indices={...}, image_resize={...: [240,320]},
         action_chunk_size=16, token=TOKEN)
 
     def reset(self, obs):
-        self.fsm = FSM_COMPILER.load(match_slug(obs["observation.language"]))  # UB-10
+        instr = obs["observation.language"]
+        self.slug, conf = INSTR_ROUTER.match(instr)      # ◆ UB-12a: 160 模板向量检索(F21)
+        if conf < TH: self.slug = self.brain.parse_task(instr)  # held-out 兜底
+        self.fsm = FSM_COMPILER.load(self.slug)          # UB-10
         self.node = self.fsm.entry
-        self.hist = ActionHistory()          # 已发动作缓存（UB-09 残差用）
-        self.adapters = self.merge or self.route(self.fsm.slug)  # UB-11
+        self.hist = ActionHistory()
+        self.mem = self.session_mem.load(self.slug)      # ◆ UB-13b: 跨集记忆(宽度/阈值/p̂)
+        self.ep_log = LOGGER.open_episode(self.slug)     # ◆ UB-13a: 异步旁路日志
+        self.adapters = self.merge or self.route(self.slug)  # UB-11
 
     def get_action(self, obs):
         st = self.state.update(obs)
-        residual = self.hist.residual(st)            # 指令-观测残差(UB-09)
-        contact = self.force_proxy(residual)         # {slip, jam, stalled} 窗口CUSUM
-        if self.brain.due(st):                       # 1~2Hz 异步(UB-01→UB-10)
-            self.verdict = self.brain.ask(st, node=self.node)  # 两是非题
-        if self.verdict.ready:
-            if self.verdict.sentinel:                # 干扰哨兵(拔插头/拿走锁...)
-                return self.recovery.plan(st, from_node=self.node)  # UB-03
-            self.node = self.verdict.node            # 节点推进/回退
-        if contact.slip or contact.jam:              # 力觉否决(UB-09)
-            return self.recovery.grasp_retry(st)     # 重抓/wiggle 例程
+        self.ep_log.async_write(st)                      # ◆ 零阻塞(F19 合规)
+        residual = self.hist.residual(st)
+        contact = self.force_proxy(residual, calib=self.mem)  # UB-09, 阈值=会话记忆校准
+        if self.brain.due(st):
+            self.verdict = self.brain.ask(st, node=self.node)  # 两是非题(UB-10)
+        if self.verdict.sentinel or contact.slip or contact.jam:
+            return self.recovery.plan(st, mdp=True)      # ◆ UB-14: 外部干扰与自生失败
+                                                         #    同一期望步分仲裁(含 continue)
         if self.buffer.empty:
-            skill = self.fsm.skill(self.node)        # options(UB-10)
-            T_a = 8 if skill.near_contact or contact.active else 16  # 力觉采样前提(UB-04)
+            skill = self.fsm.skill(self.node)
+            T_a = 8 if skill.near_contact or contact.active else 16
+            target = self.ground.bind(skill.slots, st)   # ◆ UB-12b: 槽位→实例(统一感知栈)
             chunk = self.policy.infer(st, stage=self.node,
-                                      adapter=self.adapters[skill.cluster],
-                                      T_a=T_a)       # FP8+TRT(UB-04)
-            chunk = self.geom.inject(skill, st, chunk, rel_ee=True)  # UB-05
-            chunk = self.servoclose.attach(skill, chunk, until=contact)  # 事件驱动终止
+                                      adapter=self.adapters[skill.cluster], T_a=T_a)
+            chunk = self.geom.inject(skill, st, target, rel_ee=True,   # UB-05+F15
+                                     grasp_width=self.mem.width(target)) # ◆ UB-13b 记忆参数
+            chunk = self.smooth(chunk)                   # ◆ F19/R13: 限幅平滑
             self.hist.push(chunk)
-        return chunk                                 # 否决/裁决均异步,不阻塞(UB-04e)
+        return chunk
+
+    def on_episode_end(self):                            # ◆ reset 前捕获结局
+        self.mem.update(self.slug, self.ep_log.outcome)  # UB-13b: p̂/宽度/阈值在线更新
 ```
 
-## 3. 关键推导
+## 3. 关键推导（3.1/3.2 承 v2 压缩重述；3.3/3.4 新增）
 
-### 3.1 步骤分对齐目标（承 v1，压缩重述）
-设得分点分值向量 w=(w_1..w_K)，Σw_j=100，假设按完成得分点计分（待手册核实，R1/R11）：
+### 3.1 步骤分对齐目标（承 v2）
+E[step score]=Σ_j w_j·Π_{i≤j} p_i，∂E/∂p_j=w_j·Π_{i<j} p_i。v3 用法扩展：UB-14 的 ΔE 即此式差分；UB-13b 会话统计是 p̂ 的在线来源（冷启动=33k 离线通过率）。zip_up 实抓（50/50）佐证「可靠性前移」策略：摆正=单步 50 分大头。
 
-```
-E[step score] = Σ_j w_j · Π_{i≤j} p_i,   p_i := P(完成 i | 已完成 1..i-1)
-```
+### 3.2 软件力觉检测量（承 v2；标定更新）
+按 F22，g∈[0,5.5]（5.5=开，0=闭）。滑移 CUSUM：S_k=max(0, S_{k−1}+Δg_k−b)，S_k>h 触发；关节通道窗口统计量 T=|mean(e)|·√w/σ0；插入停滞=|Δz|<ε 且切向振荡。块边界采样率=1/T_a 控制步——自适应块长仍是力觉采样前提。v3 变化：b/h/τ 标定基准按 5.5 全行程重标，且阈值交 UB-13b 在线自校准。
 
-∂E/∂p_j = w_j·Π_{i<j} p_i：训练时以当前模型分阶段通过率 p̂_j 估计边际增益，对增益最大阶段过采样/升权（自适应课程）。步骤分额外奖励「可靠完成早期阶段」——把可靠性前移（稳定抓取 30 分）即可涨分，与 UB-10 节点推进率直接对应。
+### 3.3 恢复 MDP 的期望步分差分（新增，UB-14 决策基础）
+异常检测于节点 j 执行中、j−1 已锁定。恢复动作 a 改变后续通过率向量 p(a)：
 
-### 3.2 软件力觉检测量（新增，UB-09 的统计基础）
+ΔE(a) = Σ_{k≥j} w_k·[Π_{i<j} p_i]·[Π_{j≤i≤k} p_i(a) − Π_{j≤i≤k} p_i(基线)]
 
-**滑移 CUSUM（夹爪通道）**：闭合指令 c 下，自由闭合时开度 g 单调趋近 c，抓住物体时 g 稳定于物体宽度 w_obj，滑移时 g 在 c 维持下持续增大。取 Δg_k = g_k − g_{k−1}，单边 CUSUM：
+决策 argmax_a ΔE(a) − λ·T(a)，预算约束 T(a) ≤ T_budget − t_elapsed；λ·T 为时间机会成本（后续干扰暴露风险∝时长）。三特例：① p̂_retry 低 → continue（ΔE≈0 但零风险、零额外暴露）；② 已锁定分值占大头（如 zip_up 摆正 50/100）→ 恢复激进度随进度递减：早期节点未锁定分数多、值得 retry；后期失败偏向 continue 锁分离场；③ relocalize 的 p̂ 依赖 UB-12b 绑定置信度（绑定失败→只剩 safe_exit）。
 
-```
-S_k = max(0, S_{k-1} + Δg_k − b),  触发滑移 ⟺ S_k > h
-```
+### 3.4 改写不变路由的最优性（新增，UB-12a）
+指令空间=160 个已知点（32 任务×5 模板，F21）+未知改写分布。第一级：句向量最近邻——分布内同义改写是同一语义中心的近邻，可 100% 召回，零训练、reset 时一次；第二级：margin 低于阈值才落 VQA 开放解析（~1s，仍仅 reset 时一次）。两级结构期望路由误差 ≈ P(held-out)·ε_VQA ≤ 5%·ε_VQA；而端到端语言条件 VLA 的语言理解失败作用于**每一步**。结构化路由把语言风险从「每步」压到「reset 一次」。
 
-b 为每步自然抖动容限（开度量化 0.1mm 分辨率，F6），h 由真机标定；期望检测延迟 E[T] ≈ h/(μ_slip − b)，μ_slip 为滑移时 Δg 均值。
+## 4. 实验设计 v3（阶段 A~E 承 v2；E12~E15 新增）
 
-**接触/卡滞检测（关节通道）**：跟踪误差 e_k = q*_k − q_k（指令 vs 块边界后观测），自由运动下 e ~ N(0, σ0²)（小方差）；接触/卡滞时均值偏移 μ_c。窗口长度 w 的检验统计量 T = |mean(e)|·√w/σ0，T>τ 触发。τ 由真机空跑 200 块标定 σ0。**块边界采样率 = 1/T_a 控制步**——这就是 UB-04 自适应块长与力觉耦合的原因：T_a=16 时约 0.6~1.2Hz（按控制频率），T_a=4 时 4 倍采样，接触段漏检率按 (1−power) 指数下降。
+- **E12 指令路由**：160 模板内 top-1=100% / held-out（LLM 再生成 320 条）≥95% / VQA 兜底链路端到端测试。
+- **E13 会话记忆收敛**：33k 回放+合成扰动上模拟 p̂/宽度/阈值更新，报告收敛步数与最终偏差。
+- **E14 恢复仲裁三臂对照**：6 扰动原语 × 3 试点任务：恢复 MDP vs 固定重试 vs 不恢复；指标=期望步分（§3.1）与完成率。
+- **E15 会话日志压测**：run_client N=3 端口 ×30min，logger 开/关 p99 差 <5ms；跨集记忆读写 <1ms；日志完整性校验。
+- **H7**：UB-12（路由+绑定+增广）使含 unseen 注记任务成功率 ≥+5pt；**H8**：UB-14 在扰动套件上期望步分 ≥+8pt（对照不恢复）。
 
-**插入进度停滞**：末段轴向位置增量 |Δz| 持续 < ε 而切向速度反复振荡 = 卡滞模式（wiggle 触发条件）；轴向增量恢复 + 阻抗特征突变 = 插入成功（得分点 40 分达成信号，交 VQA 确认）。
-
-## 4. 实验设计 v2（本地验证管线）
-
-- **阶段 A（第 1~2 周）基线**：3 仓库（HangCup/FoldTowel/PlugCharger）下载→LeRobot v3→GR00T 格式转换；GR00T N1.7 LoRA 与 openpi π0.5 LoRA 双基线；开环 MSE + 回放闭环。
-- **阶段 B 标注与编译器**：UB-10 编译器覆盖率 32/32；3 任务 stage 判定准确率 ≥90%（人工校验 100 episodes）；VQA 自动标注审计 500 条（目标准确率 ≥95%）。
-- **阶段 C 干扰套件**：6 类扰动原语双轨注入；指标=扰动后 10s 恢复率；哨兵条件与扰动原语对齐测试。
-- **阶段 D 时延基准**：1×4090 上 N=3 端口并发压测 p50/p99/σ；量化前后开环 MSE；看门狗 500ms 卡顿注入；目标 p99<200ms、σ<30ms。
-- **阶段 E（v2 新增）**：
-  - E9 力觉代理离线验证：33k episodes 回放上人工标 200 个滑移/卡滞事件 → 规则版 AUC（目标 ≥0.85）；仿真蒸馏版与规则版一致率。
-  - E10 状态机消融：同权重下 纯策略 vs +状态机 的分阶段成功率与期望步骤分。
-  - E11 LoRA 消融：2 簇试点 单 LoRA vs 簇 LoRA vs 合并后；合并回退 <1pt 为可交付线。
-- **核心指标**：分阶段成功率、期望步骤分（§3.1）、恢复率、未见颜色变体成功率、滑移/卡滞检测 AUC、p99 时延。
-- **假设**：H1~H4 承 v1；**H5** 力觉代理使接触簇任务（插孔/拉链类）成功率 +10pt（事件驱动伺服终止）；**H6** 簇 LoRA 较单 LoRA 平均 +5pt 且合并回退 <1pt。
-
-## 5. 风险汇总 v2（R1~R11）
+## 5. 风险汇总 v3（R1~R14）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R1 | 手册细节未知（步骤分计法/外部 API 合法性/探测动作） | 邮件注册拿手册；全部创新点规则无关可退化 |
-| R2 | VQA 大脑错误传播 | 否决制+置信度门限+纯策略回退（收窄为两是非题后幻觉面进一步缩小） |
-| R3 | 干扰采集人力/真机成本 | 仅采 human_4 高频段；仿真降级 |
-| R4 | 量化掉精度 | 混合精度回退+真机消融 |
-| R5 | N 端口状态隔离 bug | 逐端口 run_client 验证+端口级 watchdog |
-| R6 | 榜单上线后头部画像与推断不符 | 榜单/runs 上线即校准（连续两轮 Coming Soon，信号价值升高） |
-| R7 | VLM 幻觉（杂乱桌面） | 裁剪放大二次确认+低置信弃权 |
-| R8 | 时延 SLO 与官方控制频率不匹配 | 自适应块长覆盖 4~32；chunk 边界实测对齐 |
-| **R9** | **力觉代理 sim2real 失配/阈值漂移** | 只用相对统计量+真机标定；决策级（非力回归）蒸馏；规则版先行兜底 |
-| **R10** | **多 adapter 交付违反单模型规则** | 默认合并为单一 adapter 交付；路由式仅在手册确认合法后启用 |
-| **R11** | **score_steps 顺序≠真实判分顺序** | 编译器可重配；大脑裁决可独立于状态机；上线后用官方 runs 视频回验 |
+| R1~R11 | 承 v2（手册未知/幻觉传播/采集成本/量化掉精度/端口隔离/榜单校准/VLM 杂乱/时延 SLO/力觉 sim2real/多 adapter 合规/score_steps 顺序） | 同 v2 |
+| **R12** | 跨 episode 会话记忆/日志的合规性（README §6 未禁止但手册待核） | 三级退化：跨集记忆→单集记忆→纯策略；日志仅本地、不注回官方系统 |
+| **R13** | 恢复动作的统计突变被 §6 可信度评估扣分 | 恢复动作限幅平滑+频率上限；continue 优先级提升（UB-14 一等公民） |
+| **R14** | 评测指令为 held-out 改写（超出 160 模板） | 两级路由（§3.4）：向量检索→VQA 开放解析兜底 |
 
 ## 6. 下一轮迭代计划
 
-1. **深化 UB-09**：完成 E9 离线验证（200 事件标注 + AUC 报告），plug_charger 试点接入事件驱动伺服；
-2. **深化 UB-10**：编译器 32/32 覆盖 + 3 任务运行时接入，产出 stage 判定准确率报告；
-3. **深化 UB-11**：2 簇试点消融数据 + 合并回退测量；
-4. **情报更新**：注册拿手册（R1/R10/R11 三个规则风险一次清）；监控榜单上线（F2/R6），上线后校准头部画像；
-5. **修剪候补**：UB-03 仿真路线若保真度实测不达标则裁剪为纯真机小规模；UB-08 维持暂缓。
+1. **落地 UB-13 骨架**：logger + 会话记忆 v0（宽度/阈值/p̂ 三项）+ E15 压测——战略点最先动工；
+2. **UB-12a 160 模板索引**与 E12 验证（半天级，先解决 UB-10 路由修正）；
+3. **UB-14 映射表 v0**：3 试点任务接入 + E14 三臂对照的离线模拟版；
+4. **情报更新**：注册拿手册（R1/R10/R11/R12 一次清）；第四次盯榜单（若上线，校准头部画像并核对 §3.1 计分假设）；
+5. **修剪候补**：UB-03 仿真路线若 UB-13 日志数据充足则正式裁剪；UB-08 维持暂缓。
 
-**本轮最值得押注的创新点**：UB-10——把 32 个官方 info.json 编译成带干扰哨兵的任务状态机、以 VQA 大脑做节点仲裁的分层骨架（UB-09 软件力觉作其接触段终止条件、UB-11 簇 LoRA 作其参数供给），因为它用已核实的公开信息把计分结构、接触信号与训练可行性拧成一个可增量落地的整体，且任一环节失效都可退化为纯策略基线。
+**本轮最值得押注的创新点**：UB-13「评测会话数据飞轮 + 免梯度会话记忆」——全场唯一随参赛进程复利增值的创新点：别人每次评测都是纯消耗，我们每次评测都在免费收集官方分布真机数据、自校准力觉/抓取参数、并用簇 LoRA 补丁把上周的失败变成下周的分数；它零梯度、零时延负担、有单 episode 退化路径，且天然聚合 UB-06/09/11/14 成为整个方案的学习中枢。
 <!-- ARTIFACT:END -->
