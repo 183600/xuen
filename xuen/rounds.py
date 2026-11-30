@@ -98,7 +98,9 @@ def _atomic_write(path: Path, text: str) -> None:
 
 
 def _read_utf8(path: Path) -> Optional[str]:
-    """读取 UTF-8 文本；文件缺失、不可读或编码损坏时返回 None。"""
+    """Read UTF-8 text; return ``None`` if the file is missing, unreadable,
+    or contains encoding errors.
+    """
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -129,8 +131,12 @@ def _ts() -> str:
 
 
 def _valid_round(value: object) -> bool:
-    """round 是否为可安全参与比较/写盘的整数（bool 不算：JSON true 会解析
-    成 True，`True > 0` 虽不报错但语义错误）。"""
+    """Check whether *value* is a safe integer for round‐number comparisons.
+
+    JSON ``true`` maps to Python ``True``, which ``isinstance(True, int)``
+    makes pass, but ``True > 0`` is semantically wrong.  This function
+    excludes ``bool`` so that only actual integers are accepted.
+    """
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -212,12 +218,16 @@ def _readable_section(text: str, name: str) -> Optional[str]:
 
 
 def _structure_intact(text: str) -> bool:
-    """两个区块的标记是否都能安全读出（见 state._first_section）。
+    """Check that both IDEA and ARTIFACT section markers are readable.
 
-    候选内容进入最佳前的最后一道结构闸门：快照落盘后可能被外部截断 /
-    篡改（写盘中途崩溃、用户误编辑、并发实例），损坏内容绝不能进
-    best.md，否则下一次还原会把空区块写回 research.md，静默丢掉当前
-    最佳（「结构损坏不得进最佳」的核心不变量）。"""
+    This is the final structural gate before a candidate can be adopted as
+    the new best: if a snapshot's markers are corrupted the content cannot
+    be reliably compared, and writing it as best would silently break the
+    restoration path on the next round (empty IDEA/ARTIFACT blocks would
+    permanently replace the previous best).
+
+    Returns ``False`` for empty/``None`` text.
+    """
     if not text:
         return False
     return (state._first_section(text, state.SECTION_IDEA) is not None
@@ -1026,6 +1036,23 @@ class RoundGuard:
         return runner(suite, self.repo, self.cfg.rounds.verify_timeout)
 
     def _verify(self, round_no: int, cid: str) -> Verdict:
+        """Determine the verdict for a candidate in the current round.
+
+        ``verify`` mode controls the decision path:
+
+        * ``off``          → candidate automatically adopted (snapshot stored,
+          no verification).
+        * ``auto``         → run tests if available, otherwise fall back to
+          the configured ``fallback`` scorer (``user`` / ``ai``).
+        * ``tests``        → run tests only; if the suite cannot be executed
+          the candidate is left pending.
+        * ``user``         → candidate pending until the user writes a score
+          in ``rounds/verdicts.txt``.
+        * ``ai``           → use an external agent as judge to assign a score.
+
+        If the sink receives a stop request (TUI ``q`` / ``Ctrl+C``) the
+        candidate is left pending without falling back.
+        """
         mode = self.cfg.rounds.verify
         if mode == "off":
             return Verdict(verifier="none", result="adopted",
