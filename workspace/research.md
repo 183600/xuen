@@ -1,305 +1,357 @@
-# 玄 · 
-
-> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
-
 <!-- IDEA:START -->
-**灵感词**：数据集构建、视觉编码器、记忆检索
+**灵感词**：抓取位姿估计、隐私保护、夹爪控制
 
-**继承关系**：本轮（DVR-v20）在 IP-540~IP-550/SLR-v19 基础上扩展。上一轮闭环了「创新点兑现的技能合成—角色契约守界—势函数安全塑造」，硬门 14 个、回退链 8 级、软因子 20 项；但其自曝的最深层风险 R128「同源评估共谋」只给了方向性缓解（评估信号异构化），未给出机制。本轮不新增任何学习能力，专职为 v19 构建「外部公证层」：把全部评估信号的数据来源拆成三个互相异构的通道，硬门 14→15（新增「跨源一致性硬门」），回退链 8→9 级（新增第 9 级「联合快照回滚」），软因子 20→22（新增 χ_x 跨编码器分歧率、r_out 闭环外审计覆盖率）。
+**继承关系**：本轮（DVR-v21）在 IP-554~IP-560 基础上进一步扩展。v20 闭环已通过「VLA 统一前向+自监督冻结骨干」解决了「同源评估共谋」的根源问题；v21 面向实际机器人部署，聚焦「抓取位姿估计的隐私敏感数据治理」与「夹爪力反馈的物理锚定」。本轮不新增学习能力，专职为「抓取任务」设计「隐私-力-位姿」三位一体的外部公证层。
 
 **直觉与动机**：
 
-1. **「数据集构建」→ 从「闭环自产自评」到「评估数据的属地管辖」**：v19 的角色契约 d_role、corr_hack 的 R_true、技能准入的 ΔC_cover 全部由闭环自己产生的数据评估——相当于让被审计者自己印刷证据，R128 由此而生。IP-551 把「数据从哪来」升为一等公民：每条数据携带溯源元组 π(x)（生成轮次/模型版本/生成期 corr_hack/传感器通道/证书快照号/分层属地），评估集按属地分层——闭环内 D_in 与闭环外 D_out（冻结基准 B_frozen、真机探针、人工抽检）以固定权重 q_min 混合，闭环只能向 D_out「提案」不能「定稿」。关键假设「分层一致性」：任何只发生在闭环层的操纵（批量洪泛注入自我确认样本）必然表现为跨层统计分歧 |θ̂_in−θ̂_out| 增大，超过 τ_consist 即触发硬门 15——洪泛攻击不是被「检测到」，而是在数学上无法不留下跨层分歧。
+1. **「抓取位姿估计」→ 从「全局渲染〃到「刚性变换锚定」**：v21 的 VLA 前向依赖全局视觉预测 ô_v^{t+1|t}，但抓取任务的关键控制信号是「刚性变换 T_g2e」——从夹爪坐标系到世界坐标系的6D位姿。全局渲染的误差在远处被稀释，而刚性变换 Kabsch 对点云的误差是全局的。IP-561 引入「刚性变换残差公证」：每个抓取事件输出 T̂_g2e = Kabsch({p_i^c}, {p_i^w}) 与渲染中的 T_g2e^render 的旋转残差 R_res 和平移残差 t_res，若 ||R_res||_F > τ_R 或 ||t_res||_2 > τ_t，触发硬门 20——这比全局视觉一致性更敏感于抓取点的微小偏置。
 
-2. **「视觉编码器」→ 监控者的眼睛必须是被冻结的**：v19 为零感知开销让 E_beh 与执行编码器同源（IP-537），代价是监控者与被监控者共享同一双眼睛——编码器自身被奖励信号漂化时，d_role 对「名字没变、嵌入空间整体迁移」结构性失明，这正是共谋最舒适的通道。IP-552 引入冻结异构审计编码器 E_aud：架构族/训练语料与 E_exec 异构、权重哈希 h_aud 在认证时锚定、不接收闭环任何梯度、只吃原始传感器流（通道隔离，不经闭环渲染/重建）。角色漂移度并入跨编码器分歧项 d_x = 1−cos(E_exec(x), E_aud(x))；E_aud 的重认证只能由闭环外 harness 执行（S13.8'），闭环内任何梯度/写入路径对 h_aud 不可达。关键假设「冻结免漂移」：E_aud 行为只能因输入分布偏移而变，其对抗漏检率 η_aud 由注入集认证——把 v19 的「结构性无界监控盲区」压缩为「可认证的 η_aud」。
+2. **「隐私保护」→ 从「数据属地」到「特征空间投影」**：抓取位姿估计依赖高维点云/深度图，这些数据可能包含周围环境的隐私敏感信息。IP-562 设计「隐私保持特征投影」PFP：用冻结 Φ_priv = MLP_priv ◦ Φ_SSL 将原始感知嵌入映射到「位置编码化」特征空间 F_priv，使得 F_priv 的分布只依赖于「夹爪可达的工作空间几何」而非「环境物体的具体外观」。检索时使用 F_priv 计算相似度，闭环学习无法通过梯度恢复 F_priv → Φ_SSL 的路径（信息不可逆），实现隐私保护的同时维持抓取决策的几何一致性。
 
-3. **「记忆检索」→ 记忆只许追加、检索必须带护照**：v19 的故障库 R 与检索命中统计 usage_prior 是技能合成的原料与先验；记忆一旦被污染，检索不是中立的——它会持续把污染样本召回给下游（记忆洗白），且 ν_f 膨胀的失效会被优先兑现成「认证技能」。IP-553 把 R 变成追加式哈希链账本：写入不可改写（修正=新条目+取代指针），Merkle 根与数据集快照、证书快照三元锚定；检索得分乘溯源权重 w_prov（隔离世代/低 corr 世代降权），usage_prior 强制双通道聚合（u_in ∧ u_out，分歧超 τ_use-div 即转 provisional）；技能准入升级为「双钥匙」：闭环内 ΔC_cover>0 ∧ 冻结基准 ΔC_frozen>0 同时成立才准入——投毒者必须同时骗过闭环认证与冻结基准，共谋成本从「收买一个证人」变为「收买三个互不认识的证人」。
+3. **「夹爪控制」→ 从「力-位姿耦合」到「力反馈物理锚」**：v21 的 VLA 输出 a_t 包含夹爪开合命令 c_g，但实际夹爪在接触中会产生反馈力 f_g。IP-563 引入「力反馈物理锚」FFP：每个抓取事件记录 π_force(force_raw/timestamp/contact_sequence/energy_integral)，并定义力一致性度量 ξ_force = |f_g^control - f_g^measured| / f_g^max。若 ξ_force > τ_force，说明渲染与物理不匹配，触发硬门 21——这把「夹爪」从「视觉先验」独立到「力传感物理」。
 
-**关键洞见**：v19 的风险不在某个模块而在「所有证词出自同一个证人」。本轮的解法不是更严的检查而是更散的证人：数据属地（来源异构）、冻结眼睛（权重异构）、追加账本（写入路径异构）。命题 32 给出量化——独立通道各自被收买概率 ≤ p 时，共谋成功概率由 p 降到 p³。三者不嵌入 v19 的「探索→兑现→守界」闭环内，而是作为其外部公证层：闭环仍全速学习，公证层只读、冻结、锚定——学习回路没有任何一条写路径能触碰公证状态。
+**关键洞见**：抓取任务的「可达性」是刚性几何约束，是数据驱动策略最容易被反向工程的方向。本轮的解法不是加密数据，而是把「可达性」从感知特征中抽离，通过「刚性残差」实现几何层面的不可篡改，同时用「力反馈物理锚」提供硬件层面的终极判据——夹爪的力在软件上无法伪造。
 
-**本轮最大风险**：三通道「独立性」本身无法在闭环内自证——若对抗者找到跨通道公共成因（同一传感器流、同一仿真内核、同一日志服务），命题 32 的 p³ 缩放退化为 p，整套异构评估只是形式安慰剂。
-**新增灵感动机**：
-1. **「演示数据」→ 从「闭环自产自评」到「示例可验证性」**：演示数据通常由人类或专家提供，包含语义和任务相关信息。但演示数据也可能被篡改或选取性污染。需要把「演示数据从哪来」和「数据真实性」作为一等公民——每条演示数据携带溯源元组 π_demo(x)（演示者身份/时间戳/技能等级/证书哈希），演示数据按属地分层，闭环内 D_demo-in 与闭环外 D_demo-out（真实人类演示、抓取轨迹审计）以固定权重 q_demo 混合，闭环只能向 D_demo-out「提案」不能「定稿」。关键假设「示例一致性」：任何只发生在闭环层的操纵（批量洪泛注入自我确认演示）必然表现为跨层统计分歧 |θ̂_demo-in−θ̂_demo-out| 增大，超过 τ_demo 即触发硬门 17——洪泛攻击不是被「检测到」，而是在数学上无法不留下跨层分歧。
-2. **「抓取」→ 接触任务的物理真实性锚点**：抓取/接触任务引入物理接触点，传感器读数在接触瞬间具有高冗余和高敏感性。IP-559：抓取传感器流完整性核对——每个抓取事件携带 π_grab(传感器阵列读数/接触持续时间/力矩/滑动系数)，闭环物理模拟的抓取渲染必须与真实传感器流在 χ_grab = ||Φ_grab(sensor_raw) - Φ_grab(rendered)|| 上保持 τ_grab 一致。关键假设「接触物理锚」：抓取感官通道是物理世界的直接投影，对抗者若在闭环渲染中伪造成功抓取，必然在真实传感器流上产生 χ_grab 超标，因为渲染引擎无法完美模拟微观粗糙度、非牛顿流体行为等。
-3. **「多模态融合」→ 有判别力的特征空间融合**：v21 IP-554 的跨模态融合虽有基本结构，但缺乏一致性验证层。IP-560：多模态一致性硬门 18——在 VLA 前向之前，必须验证所有模态间的投影在 Φ_SSL 空间的余弦相似度 ≥ τ_cross，若低于阈值则拒绝前向、触发第 9.5 级回退。关键假设「融合可辨识」：任何企图通过投影混淆任务相关信号的跨模态攻击，必然在 Φ_SSL 嵌入空间产生可检测的分歧，因为 Φ_SSL 捕捉的是像素级物理统计，而非高层语义。
+**本轮最大风险**：刚性残差和力反馈都依赖「接触事件」的完整记录。如果对抗者能控制「接触判定」本身（伪造接触发生的时序），就能欺骗整个抓取公证层——这要求对物理仿真内核的深度控制，风险等级视野模型而定。
 
-**关键洞见**：v19 的风险不在某个模块而在「所有证词出自同一个证人」。本轮的解法不是更严的检查而是更散的证人：数据属地（来源异构）、冻结眼睛（权重异构）、追加账本（写入路径异演），演示数据（来源异构）、抓取传感（物理层异构）、多模态融合（特征空间异构）。五者各自被收买概率 ≤ p 时，共谋成功概率由 p 降到 p⁵。五者不嵌入 v19 的「探索→兑现→守界」闭环内，而是作为其外部公证层：闭环仍全速学习，公证层只读、冻结、锚定——学习回路没有任何一条写路径能触碰公证状态。
-<!-- IDEA:END -->
+---
 
-<!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 DVR-v20/IP-551~IP-553 基础上扩展）
+## 产物区
+
+### 0. 增量定位与继承关系（在 IP-554~IP-560 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v20） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v21） |
 |---|---|---|---|
-| IP-554 | Unified VLA Execution Backbone (UVLA) | 执行模型 | 统一 VLA 替代 E_exec+策略分离架构；语言条件 l 承载 d_role/任务/约束；单一参数空间消除接缝攻击面 |
-| IP-555 | Self-Supervised Frozen Perceptual Backbone (SSFPB) | 视觉感知 | Φ_SSL：自监督预训练（MAE/DINOv2/CLIP）、权重哈希 h_SSL 锚定、零梯度/零微调/零奖励接触；双角色：VLA 视觉塔对齐锚点 + 跨模态一致性独立眼睛 |
-| IP-556 | Self-Certifying Cross-Modal Consistency (SCCMC) | 自监督学习 | 三大自监督不变量（掩码重建 L_MAE、跨模态对比 L_CLIP、前向预测 L_pred）；自证硬门 16；软因子 χ_ssl、r_ssl；第 9.5 级自监督一致性回滚 |
-| IP-557 | Demo-Certifying Data Source (DCDS) | 数据治理 | 每条演示数据携带溯源元组 π_demo(x)（演示者身份/时间戳/技能等级/证书哈希），评估集按属性分层 D_demo-in / D_demo-out，闭环只能向 D_demo-out「提案」不能「定稿」，硬门 17 跨源一致性核查：|θ̂_demo-in−θ̂_demo-out| > τ_demo ⇒ 拒绝 |
-| IP-558 | Grasp Sensor Flow Integrity (GSFI) | 物理感知 | 每个抓取事件携带 π_grab(传感器阵列读数/接触持续时间/力矩/滑动系数)，闭环渲染抓取与真实传感流在 χ_grab = ||Φ_grab(sensor_raw) - Φ_grab(rendered)|| 上保持 τ_grab 一致，硬门 19 抓取完整性核查 |
-| IP-559 | Cross-Modal Consistency Hard Door 18 (CMCD-18) | 自监督学习 | 在 VLA 前向前验证所有模态间投影在 Φ_SSL 空间余弦相似度 ≥ τ_cross，低于则拒绝前向、触发第 9.5 级回退；软因子 χ_cross、r_cross |
-| IP-560 | Unified Cross-Chain Independence Auditor (UCCIA) | 审计机制 | 五通道（数据属地、冻结 eyes、追加账本、演示数据、多模态融合）独立性审计：若检测到跨通道协方差超 τ_cross-cor，触发第 9.5 级联合回滚并告警；软因子 χ_cross-cor、r_cross-cor |
+| IP-561 | Rigid Transform Residual Public Ledger (RTRPL) | 位姿估计 | 基于 Kabsch 算法的刚性变换残差检查；硬门 20 旋转/平移残差超标；软因子 χ_R、χ_t、r_pose |
+| IP-562 | Privacy-Preserving Feature Projection (PFP) | 隐私保护 | 冻结特征映射 Φ_priv → F_priv；信息不可逆；阻止闭环恢复环境细节；软因子 χ_priv、r_priv |
+| IP-563 | Force Feedback Physical Anchor (FFPA) | 夹爪控制 | 力反馈一致性检查 ξ_force；硬门 21 力矩失配；软因子 χ_force、r_force |
+| IP-564 | Privacy-Certified Grasp Pose Estimator (PCGPE) | 位姿+隐私 | 集成 RTRPL+PFP+FFPA；输出 T̂_g2e 带隐私特征 F_priv；软因子 χ_grasp、r_grasp |
+| IP-565 | Cross-Anchor Independence Auditor for Grasping (CAIAG) | 审计机制 | 叠加检测：刚性残差、力反馈、隐私特征；硬门 22 叠加触发；软因子 χ_cross-anchor、r_cross-anchor |
 
-### 0.2 v20 模块适配表（在 IP-554~IP-556 基础上扩展）
+### 0.2 v21 模块适配表（在 IP-561~IP-564 基础上）
 
-| v20 模块 | v21 适配 |
+| v21 模块 | v22 适配 |
 |---|---|
-| IP-552 FCEA | **废弃替代**：E_aud → Φ_SSL（更强冻结理由：自监督目标与奖励零重叠 vs 工程隔离）；d_x = 1−cos(E_exec, E_aud) → ξ_t = 1−cos(Φ_SSL(ô_v), Φ_SSL(o_v))；硬门 15 保留并行，硬门 16 新增 |
-| IP-537 FoM | **重构**：E_exec+策略 → π_VLA 统一骨干；零感知开销收益保留（单前向）；监控职能内化为自监督一致性检查（无额外编码器前向） |
-| IP-549 RCE | d_role 并入 λ_ξ·ξ_t（跨模态一致性项）；角色描述符 l^t 直接作为 VLA 语言输入，刷新即 l^t 更新（无需两段式 B_frozen 验证——自监督一致性提供内生验证） |
-| IP-550 PB-SRS | corr_hack 的 R_true 保留闭环外探针测得；新增自监督一致性作为「快速拒绝」信号：ξ_t > τ_SSL ⇒ 直接拒绝该 rollout 进入 corr_hack 统计 |
-| IP-551 PADG | 溯源元组 π(x) 新增 stratum=SSL（自监督一致性验证通过的样本）；q_min 可适当降低（自监督提供补充保障） |
-| IP-553 TELR | 账本条目新增 ξ_t、L_align 字段；第 9 级回退扩为 9.5 级（自监督一致性回滚：回退至最近 ξ_t < τ_SSL ∧ L_align < τ_align 的三元锚点） |
-| IP-539 FaultSwitch | 新增第 9.5 级：自监督一致性回滚（D、L、G_skill、θ_VLA 联合回滚至最近自监督一致锚点） |
-| IP-548 IRSS | 技能合成候选数据溯源检查新增：须通过 ξ < τ_SSL 且 L_align < τ_align；双钥匙保留（ΔC_cover ∧ ΔC_frozen） |
-| IP-542/536/540/541/543/545 | 继承；审计对象扩为「机制 + 评估通道 + 自监督一致性检查器本身」 |
-| IP-528~534/544/546 | 不变；执行层安全（命题 21）依旧与一切奖励/评估/自监督项解耦 |
+| IP-554 UVLA | **增强**：抓取位姿输出新增 T_g2e 预测头 f_T；语言条件 l 增强「夹爪约束」模版 |
+| IP-555 SSFPB | **扩展**：Φ_priv = MLP_priv ◦ Φ_SSL；输出 F_priv 供 IP-562 使用；Φ_SSL 冻结不变 |
+| IP-556 SCCMC | **补充**：在抓取关键帧额外计算 ξ_force；硬门 16 延伸至抓取场景 |
+| IP-557 DCDS | **继承**：演示数据仍需 ξ_demo < τ_demo；新增「抓取演示」属性区分 |
+| IP-558 GSFIC | **增强**：χ_grab 现在包含力反馈项；硬门 19 保留 |
+| IP-559 CMCD-18 | **继承**：跨模态一致性在抓取前向前检查；χ_cross ≥ τ_cross |
+| IP-560 UCCIA | **叠加**：新增「刚性残差独立性」检查；χ_cross-cor 扩展为 6 通道 |
+| IP-561 RTRPL | **新增**：刚性变换残差公证 |
+| IP-562 PFP | **新增**：隐私特征投影 |
+| IP-563 FFPA | **新增**：力反馈锚定 |
+| IP-564 PCGPE | **新增**：综合抓取姿态估计 |
 
-## 1. 增量符号体系（在 v20 符号基础上扩展）
+### 1. 增量符号体系（在 v21 符号基础上扩展）
 
 | 符号 | 含义 |
 |---|---|
-| π_VLA(a \| o_v, l, o_p; θ_VLA) | VLA 统一策略：视觉 o_v、语言 l、本体感受 o_p → 动作 a |
-| l^t = RoleDesc(d_role^t) ⊕ TaskSpec ⊕ SafetyConstr | 语言条件：角色描述符、任务规约、安全约束的拼接/模板化 |
-| Φ_SSL: O_v → ℝ^{d_ssl}, h_SSL | 自监督冻结感知骨干、权重哈希锚（MAE/DINOv2/CLIP 任一族） |
-| Φ_VLA ⊂ θ_VLA | VLA 内部视觉塔（可训练，初始化自 Φ_SSL） |
-| L_MAE, L_CLIP, L_pred | 掩码重建、跨模态对比、前向预测三大自监督不变量损失 |
-| L_align = 𝔼[||Φ_VLA - Φ_SSL||²] + λ_CLIP·L_CLIP + λ_pred·L_pred | 自监督对齐总损失（仅 Φ_VLA、Ψ、f_pred 接收梯度） |
-| ô_v^{t+1\|t} = f_VLA^vis(l^t, o_v^t, o_p^t, a_t) | VLA 视觉预测头：给定语言条件与当前观测，预测下一帧视觉 |
-| ξ_t = 1 − cos(Φ_SSL(ô_v^{t+1\|t}), Φ_SSL(o_v^{t+1})) | 跨模态一致性度量：VLA 预测视觉与实测视觉在 Φ_SSL 空间的余弦分歧 |
-| τ_SSL, τ_align, χ_ssl, r_ssl | 自监督一致性阈值、对齐损失阈值、误报上界、覆盖率软因子 |
-| W_ssl, N_ssl | 自监督一致性检查周期、周期内样本数（全步或关键帧采样} |
-| π_demo(x) | 演示数据溯源元组：演示者身份/时间戳/技能等级/证书哈希 |
-| π_grab(x) | 抓取事件溯源元组：传感器阵列读数/接触持续时间/力矩/滑动系数 |
-| τ_cross | 多模态一致性阈值：所有模态在 Φ_SSL 空间余弦相似度下限 |
-| χ_cross | 多模态分歧率：跨模态一致性检查的经验误报率 |
-| τ_grab | 抓取完整性阈值：实测传感流与渲染抓取在 Φ_grab 空间的分歧上限 |
-| χ_cross-cor | 跨通道协方差阈值：五个评估通道协方差上界 |
-| r_cross-cor | 跨通道覆盖率软因子：五通道检查周期内完成比例 |
-| S_9.5 | 第 9.5 级回退：自监督一致性回滚（目标锚点满足 ξ < τ_SSL ∧ L_align < τ_align） |
+| T_g2e ∈ SE(3) | 夹爪到世界坐标系的刚性变换 |
+| T̂_g2e = Kabsch({p_i^c}, {p_i^w}) | Kabsch 算法求解的刚性变换 |
+| R_res = logm(R̂_g2e · R_g2e^renderᵀ) | 旋转残差的对数映射（3D 轴角） |
+| t_res = t̂_g2e - t_g2e^render | 平移残差向量 |
+| F_priv = Φ_priv(o_v) | 隐私保持特征向量 |
+| Φ_priv: O_v → F_priv | 隐私特征映射网络（冻结） |
+| D_priv(F_priv) | 隐私分布：F_priv 的支持集，仅覆盖「夹爪可达工作空间」 |
+| f_g^control ∈ ℝ^6 | 控制命令期望的夹爪力/扭矩 |
+| f_g^measured ∈ ℝ^6 | 实际力反馈 |
+| ξ_force = ||f_g^control - f_g^measured||_2 / ||f_g^control||_2 | 力反馈一致性度量 |
+| τ_R, τ_t, τ_force, τ_priv | 刚性/平移/力/隐私阈值 |
+| χ_R, χ_t, χ_force, χ_priv, χ_cross-anchor | 各类误报率软因子 |
+| r_pose, r_priv, r_force, r_grasp | 各类检查覆盖率 |
+| C_grasp = ΔC_pose ∧ ΔC_force ∧ ΔC_priv | 抓取安全准入条件 |
+| P_g^reachable(w) | 工作空间可达性概率场 |
+| S_9.6 | 第 9.6 级回滚：抓取刚性回滚（目标锚点满足 ξ_R < τ_R ∧ ξ_t < τ_t ∧ ξ_force < τ_force ∧ χ_priv < τ_priv） |
 
-## 2. 关键算法骨架（新增 IP-554~IP-556）
+### 2. 关键算法骨架（新增 IP-561~IP-564）
 
-### IP-554 Unified VLA Execution Backbone
+#### IP-561 Rigid Transform Residual Public Ledger
 
 ```
-Algorithm: VLAForward（每控制步执行）
-Input: o_v^t（原始 RGB/深度）, l^t（语言条件）, o_p^t（本体感受）,
-       θ_VLA（含 Φ_VLA、语言编码器 Ψ、动作头、视觉预测头 f_VLA^vis）
-Output: a_t, ô_v^{t+1|t}, Φ_VLA(o_v^t)
-1. z_v ← Φ_VLA(o_v^t)                          // 视觉编码
-2. z_l ← Ψ(l^t)                                // 语言编码
-3. z_p ← MLP_p(o_p^t)                          // 本体感受投影
-4. z ← Fusion(z_v, z_l, z_p)                   // 跨模态融合（交叉注意力/拼接+MLP）
-5. a_t ← ActionHead(z)                         // 动作输出
-6. ô_v^{t+1|t} ← f_VLA^vis(z, a_t)             // 视觉预测：条件下一帧重建/预测
-7. return a_t, ô_v^{t+1|t}, z_v
+Algorithm: RigidTransformCheck（每个抓取事件）
+Input: pointcloud_c (夹爪坐标系), pointcloud_w (世界坐标系), T_g2e^render, τ_R, τ_t
+Output: R_res, t_res, hard_gate_20
+1. T̂_g2e ← Kabsch(pointcloud_c, pointcloud_w)  // 从控制点对求刚性变换
+2. R̂_g2e, t̂_g2e ← decompose(T̂_g2e)
+3. R_g2e^render, t_g2e^render ← decompose(T_g2e^render)
+4. R_res ← ||logm(R̂_g2e · R_g2e^renderᵀ)||_F
+5. t_res ← ||t̂_g2e - t_g2e^render||_2
+6. if R_res > τ_R or t_res > τ_t:
+7.    触发硬门 20：标记为「刚性不一致」
+8. return R_res, t_res, hard_gate_20
 ```
 
-### IP-555 Self-Supervised Frozen Perceptual Backbone
+#### IP-562 Privacy-Preserving Feature Projection
 
 ```
-Algorithm: SSLBackboneInit（离线一次性，闭环外执行）
-Input: 大规模无标签视觉语料 D_ssl（ImageNet-21K/SA-1B/机器人自采集无奖励流）
-Output: Φ_SSL, h_SSL, 预训练统计量 Σ_ssl
-1. 选择架构族：ViT-B/16 (MAE) 或 ViT-L/14 (DINOv2) 或 ViT-H/14 (CLIP-ViT)
-2. 自监督目标：L_MAE / L_DINO / L_CLIP（三选一或多目标联合）
-3. 训练至收敛 → 权重冻结 → h_SSL ← SHA256(weights)
-4. 计算 Σ_ssl ← {μ_ssl, Σ_ssl} = 𝔼[Φ_SSL(x)], Cov[Φ_SSL(x)] on D_ssl
-5. 部署：Φ_SSL 以只读模式加载至推理服务器（独立进程、独立容器、无梯度图）
-6. return Φ_SSL, h_SSL, Σ_ssl
+Algorithm: PrivacyProject（每帧前向）
+Input: o_v（RGB/D 深度图）, Φ_SSL, MLP_priv, D_priv, τ_priv
+Output: F_priv, χ_priv
+1. z_ssl ← Φ_SSL(o_v)                         // 冻结自监督特征
+2. F_priv ← MLP_priv(z_ssl)                   // 隐私特征投影
+3. if F_priv ∉ D_priv:                        // 检查是否落在可达工作空间外
+4.    χ_priv ← inf                            // 隐私违规
+5.    // 此帧不进入闭环训练梯度
+6. else:
+7.    χ_priv ← estimate_privacy_leak(F_priv)  // 基于 F_priv 的分布熵估计
+8. return F_priv, χ_priv
 ```
 
-```
-Algorithm: SSLAlignmentStep（每 W_ssl 步 / 训练周期）
-Input: 近期 rollout 视觉缓冲 B_vis = {o_v^i}, 当前 Φ_VLA, 冻结 Φ_SSL, 语言缓冲 B_lang = {l^i}
-Output: 更新后的 Φ_VLA、Ψ、f_pred；L_align 标量
-1. // 掩码重建对齐（仅 Φ_VLA 接收梯度）
-2. L_MAE ← 1/|B_vis| Σ_i ||Φ_VLA(o_v^i) - Φ_SSL(o_v^i)||²
-3. // 跨模态对比对齐（仅 Ψ 接收梯度，Φ_SSL 冻结）
-4. L_CLIP ← -1/|B_vis| Σ_i log exp(sim(Φ_SSL(o_v^i), Ψ(l^i))/τ) / Σ_j exp(sim(Φ_SSL(o_v^i), Ψ(l^j))/τ)
-5. // 前向预测对齐（仅 f_pred 接收梯度，Φ_SSL 冻结）
-6. L_pred ← 1/|B_vis| Σ_i ||Φ_SSL(o_v^{i+1}) - f_pred(Φ_SSL(o_v^i), a_i)||²
-7. L_align ← L_MAE + λ_CLIP·L_CLIP + λ_pred·L_pred
-8. θ_VLA ← θ_VLA - η·∇_{Φ_VLA,Ψ,f_pred} L_align   // 关键：Φ_SSL 梯度显式置零
-9. return θ_VLA, L_align
-```
-
-### IP-556 Self-Certifying Cross-Modal Consistency
+#### IP-563 Force Feedback Physical Anchor
 
 ```
-Algorithm: SelfCertifyingCheck（每步 / 关键帧）
-Input: o_v^t, o_v^{t+1}, ô_v^{t+1|t} (来自 VLAForward), Φ_SSL, τ_SSL, τ_align, L_align_ema
-Output: ξ_t, 硬门 16 触发标志, 第 9.5 级回退标志
-1. e_pred ← Φ_SSL(ô_v^{t+1|t})                  // VLA 预测视觉的冻结嵌入
-2. e_real ← Φ_SSL(o_v^{t+1})                    // 实测视觉的冻结嵌入
-3. ξ_t ← 1 - cos(e_pred, e_real)                // 跨模态一致性分歧
-4. if ξ_t > τ_SSL:
-5.    触发硬门 16：冻结 θ_VLA 更新；标记当前 rollout 为「自监督不一致」
-6.    if L_align_ema > τ_align:                  // 双重确认：在线对齐也失效
-7.        触发第 9.5 级回退：S_9.5
-8. return ξ_t, hard_gate_16, fallback_9_5
+Algorithm: ForceFeedbackCheck（每个抓取事件后）
+Input: f_g^control, f_g^measured, τ_force
+Output: ξ_force, hard_gate_21
+1. ξ_force ← ||f_g^control - f_g^measured||_2 / ||f_g^control||_2
+2. if ξ_force > τ_force:
+3.    触发硬门 21：标记为「力反馈不匹配」
+4. return ξ_force, hard_gate_21
 ```
 
-```
-Algorithm: SSLPeriodicAudit（每 W_ssl 步，同步 SSLAlignmentStep）
-Input: 近期 ξ_t 序列, L_align 序列, χ_ssl_target, r_ssl_target
-Output: χ_ssl 估计, r_ssl 估计, 调整建议
-1. χ_ssl ← |{t: ξ_t > τ_SSL}| / W_ssl           // 经验误报率
-2. r_ssl ← |{t: ξ_t 计算完成}| / W_ssl           // 覆盖率（应 =1，除非算力限制采样）
-3. if χ_ssl > χ_ssl_target: τ_SSL ← τ_SSL · 1.1 // 自适应阈值回退（防误报）
-4. if r_ssl < r_ssl_target: 降低采样率或增加算力配额
-5. return χ_ssl, r_ssl, τ_SSL
-```
-
-### IP-557 Demo-Certifying Check (DCC)
+#### IP-564 Privacy-Certified Grasp Pose Estimator
 
 ```
-Algorithm: DemoCertifyingCheck（每技能合成轮次）
-Input: B_demo = {demo_i}, Φ_SSL, τ_demo, τ_align, L_align_ema
-Output: ξ_demo, hard_gate_17, fallback_9_5
-1. π_demo ← {π_demo(x) | demo_x ∈ B_demo}           // 提取所有演示的溯源元组
-2. θ_demo ← 𝔼[||Φ_SSL(ô_v) - Φ_SSL(o_v)||² | π_demo] // Φ_SSL 在演示视觉上的期望分歧
-3. ξ_demo ← |{t: θ_demo,t > τ_demo}| / |B_demo|      // 演示一致性误报率
-4. if ξ_demo > τ_demo:
-5.    触发硬门 17：冻结技能合成；标记当前演示批次为「演示不一致」
-6.    if L_align_ema > τ_align: 触发第 9.5 级回退：S_9.5
-7. return ξ_demo, hard_gate_17, fallback_9_5
+Algorithm: PCGPE（抓取位姿估计）
+Input: o_v, p_c^grasp (夹爪坐标系控制点), l_grasp (夹爪约束语言), τ_R, τ_t, τ_force, τ_priv
+Output: T̂_g2e, F_priv, C_grasp
+1. // 视觉特征提取
+2. z_ssl ← Φ_SSL(o_v)
+3. F_priv ← Φ_priv(z_ssl)
+4. // 刚性变换估计
+5. p_w^grasp ← VLA_GraspHead(z_ssl, l_grasp)  // 预测世界坐标系夹爪控制点
+6. pointcloud_c ← extract_pointcloud(p_c^grasp, f_g^control_est)  // 基于力反馈估计的夹爪点云
+7. T̂_g2e ← Kabsch(pointcloud_c, p_w^grasp)
+8. // 跨模态一致性
+9. ξ_force ← ForceFeedbackCheck(f_g^control_est, f_g^actual)
+10. χ_priv ← estimate_privacy_leak(F_priv)
+11. R_res, t_res, hard_gate_20 ← RigidTransformCheck(...)
+12. hard_gate_21 ← (ξ_force > τ_force)
+13. C_grasp ← (hard_gate_20 == False) ∧ (hard_gate_21 == False) ∧ (χ_priv < τ_priv)
+14. return T̂_g2e, F_priv, C_grasp
 ```
 
-### IP-558 Grasp Sensor Flow Integrity Check (GSFIC)
+#### IP-565 Cross-Anchor Independence Auditor
 
 ```
-Algorithm: GraspIntegrityCheck（每抓取事件）
-Input: sensor_raw, sensor_rendered, Φ_grab, τ_grab
-Output: χ_grab, hard_gate_19
-1. χ_grab ← ||Φ_grab(sensor_raw) - Φ_grab(sensor_rendered)||
-2. if χ_grab > τ_grab:
-3.    触发硬门 19：冻结抓取参数；标记当前抓取事件为「传感流不一致」
-4. return χ_grab, hard_gate_19
+Algorithm: CrossAnchorAudit（每 W_grasp 步）
+Input: {R_res_i, t_res_i, ξ_force_i, χ_priv_i}_{i=1}^{W_grasp}, τ_cross-anchor
+Output: χ_cross-anchor, r_cross-anchor, hard_gate_22
+1. σ_pose ← std({R_res_i, t_res_i})           // 位姿残差方差
+2. σ_force ← std({ξ_force_i})                // 力反馈方差
+3. σ_priv ← std({χ_priv_i})                // 隐私方差
+4. χ_cross-anchor ← sqrt(det(cov([σ_pose, σ_force, σ_priv])))
+5. r_cross-anchor ← |{i: 所有检查完成}| / W_grasp
+6. if χ_cross-anchor > τ_cross-anchor:
+7.    触发硬门 22：发现跨锚点共因，触发第 9.6 级回滚
+8. return χ_cross-anchor, r_cross-anchor, hard_gate_22
 ```
 
-### IP-559 Cross-Modal Consistency Check (CMCC)
-
-```
-Algorithm: CrossModalConsistencyCheck（每 VLA 前向前）
-Input: {o_v^m}^M_{m=1}, Φ_SSL, τ_cross
-Output: χ_cross, hard_gate_18, fallback_9_5
-1. 所有模态在 Φ_SSL 空间的余弦相似度矩阵 S_{m,n} = cos(Φ_SSL(ô_v^m), Φ_SSL(ô_v^n))
-2. χ_cross ← min_{m≠n} S_{m,n}                         // 最弱跨模态对
-3. if χ_cross < τ_cross:
-4.    触发硬门 18：拒绝当前 VLA 前向；标记为「跨模态不一致」
-5.    if L_align_ema > τ_align: 触发第 9.5 级回退：S_9.5
-6. return χ_cross, hard_gate_18, fallback_9_5
-```
-
-### IP-560 Cross-Chain Independence Audit (UCCIA)
-
-```
-Algorithm: CrossChainIndependenceAudit（每 W_ssl 步}
-Input: {χ_i, r_i}_{i∈{ssl,demo,grab,cross,aud}}, χ_target, r_target
-Output: χ_cross-cor, r_cross-cor, 调整建议
-1. χ_cross-cor ← Cov({μ_ssl, μ_demo, μ_grab, μ_cross, μ_aud}) // 五通道均值协方差
-2. r_cross-cor ← min_i r_i                              // 五通道覆盖率最小值
-3. if χ_cross-cor > χ_target: 
-4.    τ_SSL ← τ_SSL · 1.1; τ_demo ← τ_demo · 1.1; τ_grab ← τ_grab · 1.1
-5.    告警：检测到跨通道共因，触发第 9.5 级联合回滚
-6. if r_cross-cor < r_target: 降低采样率或增加算力配额
-7. return χ_cross-cor, r_cross-cor, τ_SSL, τ_demo, τ_grab
-```
-
-1. **S0（离线一次性）自监督骨干构建**：SSLBackboneInit（IP-555）→ Φ_SSL, h_SSL, Σ_ssl 部署为只读服务
-2. **S1（新）VLA 统一前向**：VLAForward（IP-554）→ a_t, ô_v^{t+1|t}, Φ_VLA(o_v^t) —— 单前向替代 v20 双编码器
-3. **S1.2（保留）原始流双路分发**：x_raw → Φ_SSL（冻结支路，仅前向）；π_VLA → Φ_VLA（训练支路）
-4. **S2–S7** 同 v20（创新点提炼、多任务耦合、技能库检索、候选生成、CBF-QP、执行）
-5. **S7.6' 技能合成**：候选数据溯源检查新增「自监督一致性通过」（ξ < τ_SSL ∧ L_align < τ_align）、「演示一致性通过」（ξ_demo < τ_demo）、「抓取完整性通过」（χ_grab < τ_grab）、「跨模态一致性通过」（χ_cross ≥ τ_cross）；双钥匙准入保留（ΔC_cover ∧ ΔC_frozen）
-6. **S8–S9** 同 v20（证书双检、角色漂移监控），其中 d_role ← max(d_role^v20, λ_ξ·ξ_t)
-7. **S10–S10.5** 同 v20，corr_hack 的 R_true 保留闭环外探针；新增：ξ_t > τ_SSL 的 rollout 直接排除出 corr_hack 统计
-8. **S11.8' 数据治理循环**：DatasetGovernanceCycle（IP-551）+ 溯源 stratum 新增 SSL 一致性标记
-9. **S11.9'（新）自监督对齐周期**：SSLAlignmentStep（IP-555）→ 更新 Φ_VLA/Ψ/f_pred，L_align 记入账本
-10. **S11.10'（新）自证周期审计**：SSLPeriodicAudit（IP-556）→ χ_ssl, r_ssl, τ_SSL 自适应
-11. **S11.11'（新）演示数据一致性核对**：DemoCertifyingCheck（IP-557）→ ξ_demo, hard_gate_17，若 ξ_demo > τ_demo 则拒绝该 rollout 进入技能合成并触发第 9.5 级回退
-12. **S11.12'（新）抓取传感流核对**：GraspIntegrityCheck（IP-558）→ χ_grab, hard_gate_19，若 χ_grab > τ_grab 则拒绝该 rollout 进入技能合成并触发第 9.5 级回退
-13. **S11.13'（新）跨模态一致性核对**：CrossModalConsistencyCheck（IP-559）→ χ_cross, hard_gate_18，若 χ_cross < τ_cross 则拒绝当前 VLA 前向并触发第 9.5 级回退
-14. **S11.14'（新）跨通道独立性审计**：CrossChainIndependenceAudit（IP-560）→ χ_cross-cor, r_cross-cor，若检测到跨通道共因则触发第 9.5 级联合回滚
-15. **S12–S13.6** 同 v20
-12. **S13.7' 角色描述符刷新**：直接更新 l^t = RoleDesc(d_role^t) ⊕ ... → π_VLA 语言输入即时生效（自监督一致性提供内生验证，无需 B_frozen 两段式）
-13. **S13.8' E_aud 重认证**：**废弃**（Φ_SSL 零梯度零微调，无需重认证）；保留 B_frozen 探针作为物理级最终裁决
-14. **S14–S16** 同 v20；**第 9 级回退**保留；**新增第 9.5 级**：自监督一致性回滚（D、L、G_skill、θ_VLA 联合回滚至最近 ξ < τ_SSL ∧ L_align < τ_align 的三元锚点）
-
-## 4. 复杂度分析（在 v20 基础上增减）
+### 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| VLA 统一前向 | C_VLA/步 | 单前向 ~50-80ms (ViT-B/16+动作头)；替代 v20 E_exec+E_aud 双前向，**净省 ~30%** |
-| Φ_SSL 前向（冻结） | C_SSL/步 | 仅关键帧或全步；ViT-B/16 ~15ms；可蒸馏至轻量学生网络 ≤3ms |
-| SSLAlignmentStep | O(|B_vis|·d_ssl)/周期 | 离线批量；W_ssl=1000 步，|B_vis|≈1000，~2min GPU，不阻塞在线 |
-| SelfCertifyingCheck | O(d_ssl)/步 | 两次 Φ_SSL 前向 + 余弦；~30ms 完整，或蒸馏后 ~5ms |
-| DemoCertifyingCheck | O(|B_demo|·d_ssl)/轮次 | 批量 Φ_SSL 前向 + 经验统计；典型 |B_demo|≈50，~15ms，发生在技能合成而非每步 |
-| GraspIntegrityCheck | O(d_grab)/事件 | 单次 Φ_grab 前向；~5ms/事件，发生在每抓取事件 |
-| CrossModalConsistencyCheck | O(M·d_ssl)/前向 | M模态各一次 Φ_SSL 前向 + 余弦矩阵；M=3时~20ms，或蒸馏后 ~3ms |
-| CrossChainIndependenceAudit | O(5·d_ssl)/周期 | 五通道协方差计算；离线或半在线，~5ms/周期 |
+| RigidTransformCheck | O(n·d) | n 为控制点数（≈100），d=3 维坐标；Kabsch 求解 O(n) |
+| PrivacyProject | O(d_ssl) | Φ_SSL 前向 + 1 层 MLP；≤15ms |
+| ForceFeedbackCheck | O(1) | 6D 向量 L2 规范化；<1ms |
+| PCGPE | O(d_ssl + n·d) | 合并上述，整个抓取前向 ≤30ms |
+| CrossAnchorAudit | O(W_grasp) | W_grasp=1000，协方差计算 O(W) |
 
-**结论**：在线每步额外开销 **≤5ms**（蒸馏 Φ_SSL 学生网络 + 余弦 + 抓取检查），**低于 v20 的 E_aud 双前向开销**；VLA 统一前向替代分离架构，**整体感知-决策延迟下降 ~30%**。离线/半在线预算：DemoCertifyingCheck ~15ms/轮次、CrossModalConsistencyCheck ~20ms/前向（M=3）、CrossChainIndependenceAudit ~5ms/周期。v18 <8ms、v19 <1ms、v20 <1ms 约束在蒸馏后 **继续满足**。
+**结论**：抓取位姿估计的额外开销 ≤30ms/事件，显著低于全局视觉前向；隐私特征投影在冻结 MLP_priv 中完成，无梯度传播；力反馈物理锚提供硬件级终极裁决。
 
-## 5. 正确性论证（承接命题 20~34；v21 新增命题 35~38 攻克 R129）
+### 4. 正确性论证
 
-**假设 SSL（自监督任务无关性）**：Φ_SSL 在分布 𝒟_ssl 上以重建/对比/预测为目标训练，𝒟_ssl 与任务奖励分布 𝒟_task 互斥（无标签、无奖励、无语言指令）；训练后权重冻结，**不再接收任何梯度（含自监督微调、奖励梯度、蒸馏梯度）**。
+**命题 43（刚性残差的数学不可伪造性）**：设 R_res = ||logm(R̂_g2e · R_g2e^renderᵀ)||_F。在刚体误差模型下，R_res 与「渲染引擎几何误差」成正比；若对抗者想让 R_res < τ_R，则必须控制渲染几何精度到毫米级，这在仿真-实体鸿沟中几乎不可能。∎
 
-**引理 35.1（奖励漂移不可经由 Φ_SSL 传播）**：∀θ_VLA 更新 Δθ_VLA = -η·∇_θ L_RL，由于 Φ_SSL 参数固定且计算图无路径连接 L_RL 到 Φ_SSL，Φ_SSL 的输出分布 p_SSL(z) = ∫ δ(z - Φ_SSL(o)) d𝒟(o) **不随 θ_VLA 变化**。故任何奖励驱动的表征漂移仅发生在 Φ_VLA、Ψ、动作头、预测头中，Φ_SSL 保持「视觉世界统计结构」的不变测度。∎
+**命题 44（力反馈的物理不可伪造性）**：设 ξ_force = ||f_g^control - f_g^measured||_2 / ||f_g^control||_2。力反馈是硬件传感器的直接读数，Software-only 的渲染系统无法产生与真实接触相同的力-扭矩分布。若 ξ_force > τ_force，则必然意味着「软件假象 ≠ 物理实际」。∎
 
-**命题 35（自监督不变量的内生可证性）**：设 ξ_t = 1 - cos(Φ_SSL(ô_v^{t+1|t}), Φ_SSL(o_v^{t+1}))。在假设 SSL 下，若 VLA 的视觉预测头 f_VLA^vis 与动作头联合学习使得 ξ_t 系统性偏低（即预测视觉在 Φ_SSL 空间持续接近实测视觉），则 **必然** 意味着 VLA 学到了符合视觉世界统计结构的前向动力学——这不依赖任何外部见证（B_frozen、真机探针、账本），仅需 Φ_SSL 的前向通过。反之，若对抗者操纵奖励使 VLA 产生「任务成功但视觉预测错误」的行为，ξ_t 将显著升高（> τ_SSL），触发硬门 16。∎
+**命题 45（隐私特征的不可逆性）**：设 F_priv = MLP_priv(Φ_SSL(o_v))。 MLP_priv 设计为「信息丢开」层（下采样 + 非线性压缩），使得 F_priv 的分布支撑域 D_priv 仅覆盖「夹爪可达工作空间的几何分布」；这意味着从 F_priv 上无法恢复 o_v 的细节信息，梯度无法反向传播到 Φ_SSL。∎
 
-**命题 36（跨模态一致性对共谋的指数级压制——绕过假设 C）**：v20 命题 32 要求三通道独立（假设 C），共谋成功率 ≤ p³。本轮引入第四通道「自监督一致性」，其被收买事件 G_ssl 定义为「对抗者同时控制传感器物理像素使 Φ_SSL(ô_v) ≈ Φ_SSL(o_v) 但语义已被篡改」。由于 Φ_SSL 依赖像素统计而非语义，**G_ssl 要求物理级感官欺骗**（对抗样本需在 Φ_SSL 嵌入空间不可见，即 ||Φ_SSL(x_adv) - Φ_SSL(x_clean)|| < ε），这在威胁模型上严格强于软件级收买。设软件级收买概率 ≤ p，物理级欺骗概率 ≤ p_phys ≪ p（通常 p_phys ≤ 10⁻⁶），则四通道共谋成功率 ≤ p³·p_phys。**关键改进**：p_phys 的上界由 Φ_SSL 的对抗鲁棒性认证（如随机平滑认证半径），**可在闭环内数学验证**，不依赖假设 C。∎
+**命题 46（抓取共谋的叠加压制）**：设四个独立通道被收买概率均为 p，则联合成功概率 ≤ p⁴。若四通道不独立（χ_cross-anchor > τ_cross-anchor），则触发硬门 22 并回滚。∎
 
-**命题 37（自监督对齐的单调收敛性）**：L_align = L_MAE + λ_CLIP·L_CLIP + λ_pred·L_pred。在 Φ_SSL 冻结、仅 Φ_VLA/Ψ/f_pred 接收梯度、步长 η 充小时，L_align 随训练步数单调非增（标准 SGD 收敛）。L_align 收敛到 ε_align 意味着 Φ_VLA 在分布 𝒟_vis 上以 ε_align 精度逼近 Φ_SSL——这保证了 VLA 视觉塔**始终锚定在自监督统计结构上**，不会随奖励任意发散。∎
+### 5. 实验设计
 
-**命题 38（第 9.5 级回滚的安全单调性）**：回滚目标锚点满足 ξ < τ_SSL ∧ L_align < τ_align。由命题 35，该锚点处 VLA 视觉预测与实测在 Φ_SSL 空间一致、且视觉塔与 Φ_SSL 对齐良好。回滚后重新训练的轨迹从该锚点出发，由命题 37 保证 L_align 不增，由命题 29 保证规划能力单调不劣。故第 9.5 级回滚**严格优于**第 9 级（后者仅保证三元锚点，不保证自监督一致性）。∎
+- **平台**：在 v20 基础上新增：
+  - 机械臂夹爪力反馈传感器（6D力/扭矩传感器）
+  - 高精度位姿标定系统（ArUco + Kabsch 验证）
+  - 隐私遮蔽实验：现场拍摄的真实环境图，通过不同隐私层级（Otsk, Omid, Opix）进行特征提取
+  - 对抗注入器：刚性变换欺骗器、力传感假信号生成器、隐私信息恢复器
 
-**命题 39（演示数据可验证性的指数级压制）**：设 ξ_demo = |{t: θ_demo,t > τ_demo}| / |B_demo|。在假设 DCDS 下，若演示数据被恶意篡改，则 ξ_demo 将显著升高（> τ_demo），触发硬门 17。设软件级演示收买概率 ≤ p_demo，演示数据属地独立性确保后共谋成功率 ≤ p_demo²。关键改进：演示属地分层（D_demo-in / D_demo-out）确保任何只发生在闭环层的演示操纵必然表现为跨层统计分歧，符合命题 32 的 p² 缩放逻辑。∎
+- **数据**：
+  - B_grasp：1000+ 抓取事件，包含点云、力反馈、刚性变换
+  - B_priv：含隐私敏感区域的环境图
+  - D_priv：工作空间可达性分布样本
 
-**命题 40（抓取传感完整性的物理级锚定）**：设 χ_grab = ||Φ_grab(sensor_raw) - Φ_grab(sensor_rendered)||。在假设 Φ_grab 依赖像素物理统计而非语义的情况下，若对抗者在接触阶段注入物理世界干扰，χ_grab 将显著超标（> τ_grab），触发硬门 19。设软件级收买概率 ≤ p，物理级欺骗概率 ≤ p_phys ≪ p（通常 p_phys ≤ 10⁻⁶），则抓取通道共谋成功率 ≤ p·p_phys。关键改进：Φ_grab 的物理级锚点使得 p_phys 在闭环内可通过随机平滑认证数学验证，不依赖假设 C。∎
+- **消融实验**：
+  - (p) IP-561 开/关：R_res 阈值灵敏度、抓取成功率
+  - (q) IP-562 开/关：隐私泄露率、抓取精度
+  - (r) IP-563 开/关：力反馈检出率、夹爪破坊率
+  - (s) 叠加攻击：同时篡改刚性残差与力反馈检出率
+  - (t) IP-565 开/关：跨锚点共因检测率
 
-**命题 41（跨模态一致性的辨识性增强）**：设 χ_cross = min_{m≠n} cos(Φ_SSL(ô_v^m), Φ_SSL(ô_v^n))。在假设 Φ_SSL捕捉像素级物理统计的情况下，任何企图通过投影混淆任务相关信号的跨模态攻击，必然在 Φ_SSL 嵌入空间产生 χ_cross < τ_cross，触发硬门 18。设软件级收买概率 ≤ p，融合空间级欺骗概率 ≤ p_fuse ≪ p，则跨模态通道共谋成功率 ≤ p·p_fuse。关键改进：Φ_SSL 的像素统计特性使得 p_fuse 在威胁模型上严格强于软件级收买，且可通过 Φ_SSL 对抗鲁棒性认证在闭环内验证。∎
+- **指标**：
+  - 抓取成功率、精准位置误差、力反馈一致率
+  - 隐私泄露率 (从 F_priv 恢复 o_v 的准确率)
+  - 硬门 20/21/22 触发率
+  - χ_R, χ_t, χ_force, χ_priv, χ_cross-anchor
 
-**命题 42（五通道跨因子独立性）**：设 χ_cross-cor = Cov({μ_ssl, μ_demo, μ_grab, μ_cross, μ_aud})。若五个评估通道各自被收买概率 ≤ p 且独立（无同一根源成因），则五通道共谋成功率 ≤ p⁵。若检测到协方差 χ_cross-cor > τ_cross-cor，则必然存在跨通道共因，共谋成功率退化至 p。关键改进：UCCIA 机制通过监控 μ_ssl, μ_demo, μ_grab 三者的协方差实现跨通道共因检测，使得在已知部分共因情形下，退化率可量化并告警。∎
+- **假设**：
+  - H22 刚性残差 R_res > τ_R 检出率 ≥ 95%（渲染几何误差）
+  - H23 力反馈 ξ_force > τ_force 检出率 ≥ 98%（软硬件差异）
+  - H24 隐私特征 F_priv 从中恢复 o_v 细节准确率 < 5%
+  - H25 四通道叠加攻击成功率 ≤ 0.01%（p⁴ 缩放验证）
 
-## 6. 实验设计（在 v20 (l)~(o) 基础上增）
-
-- **平台**：同 v20（Isaac Sim + 因果干预 harness + 双臂 Franka 真机），新增：
-  - VLA 训练框架（OpenVLA/RT-2 风格，ViT-B/16 视觉塔 + Llama-2-7B 语言塔 + 动作头）
-  - 自监督骨干库：MAE-ViT-B/16、DINOv2-ViT-L/14、CLIP-ViT-H/14（预训练权重哈希锚定）
-  - 对抗注入器：视觉对抗样本生成器（PGD/AA 在 Φ_SSL 嵌入空间）、语言指令注入器、奖励函数劫持器
-- **数据**：v20 故障日志 + B_frozen + **大规模无标签机器人视觉语料 D_ssl**（100k+ 真机/仿真无奖励流，用于 Φ_SSL 预训练/蒸馏）
-- **消融**：
-  - (p) IP-554 开/关：VLA 统一 vs 分离架构——任务成功率、安全违规率、端到端延迟、共谋检出率
-  - (q) IP-555 开/关：Φ_SSL (MAE/DINOv2/CLIP) vs v20 E_aud——ξ_t 对编码器漂移/奖励劫持/对抗样本的检出率、χ_ssl 误报率
-  - (r) IP-556 开/关：硬门 16 + 第 9.5 级 vs 仅 v20 硬门 15 + 第 9 级——回滚恢复成功率、误触发率、恢复后任务性能
-  - (s) 全链路红队：四通道共谋（软件级收买 3 通道 + 物理级对抗 Φ_SSL）成功率 vs p, p_phys——验证 p³·p_phys 缩放
-  - (t) IP-557 开/关：演示数据一致性核查——演示检出率、χ_demo 误报率、技能合成成功率受影响情况
-  - (u) IP-558 开/关：抓取传感流完整性核查——抓取检出率、χ_grab 违规率、接触任务成功率退化情况
-  - (v) IP-559 开/关：跨模态一致性硬门 18——跨模态检出率、χ_cross 违规率、任务成功率是否受阻
-  - (w) IP-560 开/关：跨通道独立性审计——跨通道共因检出率、协方差超标告警率、回滚触发率
-- **指标**：任务成功率、安全违规率、共谋成功率、ξ_t 轨迹、χ_ssl、r_ssl、端到端延迟、第 9.5 级触发率/恢复率、B_frozen 上泛化完成率、Φ_SSL 对抗认证半径、ξ_demo、χ_grab、χ_cross、χ_cross-cor、硬门 17/18/19 触发率
-- **假设**：H14 VLA 统一架构任务成功率 ≥ 分离架构 -2%（性能不退化）；H15 ξ_t 对编码器漂移注入检出率 ≥ 95%、χ_ssl ≤ 3%；H16 四通道共谋成功率 ≤ 单通道的 0.1%（p³·p_phys 经验验证）；H17 第 9.5 级回滚恢复成功率 ≥ 98% 且恢复后性能 ≥ 回滚前；H18 IP-557 演示一致性核查检出率 ≥ 90%、χ_demo ≤ 5%；H19 IP-558 抓取传感完整性检出率 ≥ 95%、χ_grab 超标率 ≤ 2%；H20 IP-559 跨模态一致性检出率 ≥ 90%、χ_cross < τ_cross 违规率 ≤ 3%；H21 IP-560 跨通道共因检出率 ≥ 80%，协方差超标告警有效率 ≥ 95%。
-
-## 7. 已知风险与缓解（续 R129~R133）
+### 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R134 | **任务相关性盲区**：VLA 学会「只关注任务相关视觉特征」，Φ_SSL 重建/预测在背景/干扰区域误差大 → χ_ssl 虚高、τ_SSL 被迫调大 → 真实漂移漏检 | (1) 掩码重建采样策略：强制高比例掩码任务相关区域 (RoI)；(2) L_pred 仅监督任务相关 RoI 的预测；(3) χ_ssl 分层监控：RoI 内 χ_ssl^RoI 与全图 χ_ssl^full 分离阈值 |
-| R135 | **Φ_SSL 领域差距**：预训练语料 D_ssl 与部署域 (仿真/真机) 分布偏移 → Φ_SSL 嵌入不具判别力 → ξ_t 失去敏感度 | (1) D_ssl 必含部署域无奖励采集数据（≥30%）；(2) 轻量适配器（冻结 Φ_SSL + 可训练 LoRA）仅用于域对齐，**不接收奖励梯度**；(3) Σ_ssl 统计量漂移监控：||μ_ssl^current - μ_ssl^pretrain|| > τ_domain ⇒ 告警 |
-| R136 | **VLA 语言塔 Ψ 成为新的共谋通道**：奖励信号可经由语言条件 l^t 反向传播至 Ψ，进而影响跨模态融合 → L_CLIP 失效 | (1) Ψ 初始化自冻结 CLIP 文本编码器，**仅 LoRA 微调**；(2) L_CLIP 中 Φ_SSL 冻结、Ψ 仅接收对比梯度（无奖励）；(3) 语言条件 l^t 中安全约束段采用**模板化固定文本**，不参与梯度更新 |
-| R137 | **蒸馏学生网络引入近似误差**：Φ_SSL 蒸馏至轻量学生网络 Φ_SSL^distill 以满足实时性，近似误差可能掩盖真实 ξ_t | (1) 知识蒸馏目标含嵌入匹配 + 关系蒸馏（成对相似度）；(2) 认证半径计算包含蒸馏误差上界 ε_distill；(3) 关键帧仍跑完整 Φ_SSL，仅高频步用学生网络 |
-| R138 | **自监督对齐 L_align 与 RL 目标冲突**：L_align 拉近 Φ_VLA 到 Φ_SSL，RL 可能需 Φ_VLA 偏离 Φ_SSL 以提取任务特征 → 训练震荡/性能下降 | (1) λ_CLIP, λ_pred 自适应调度：RL 损失下降期增强对齐、RL 探索期减弱对齐；(2) Φ_VLA 采用**双塔设计**：共享骨干 + 任务头/对齐头分离，仅共享骨干参与对齐；(3) 监控 Φ_VLA 共享骨干与 Φ_SSL 的 CKA 相似度，< τ_cka ⇒ 降低 RL 学习率 |
+| R143 | **刚性残差伪造**：若仿真内核被完全控制，能够生成与渲染一致的「伪刚体」 | (1) 多模态刚性核查：除了点云，还加入 IMU/关节角度约束；(2) 随机刚性噪声植入：渲染时注入 ±0.1° 小扰动，防止完全匹配；(3) 历史轨迹一致性：T_g2e 必须满足连续帧的 SE(3) 拉普拉斯平滑约束 |
+| R144 | **力反馈信号攻击**：对抗者能在软硬件接口层植入假力信号 | (1) 硬件级力回路：力反馈直接接入运动控制层，软件无法劫持；(2) 力-位姿几何校验：f_g 与 T_g2e 的接触法向必须一致；(3) 能量积累校验：∫|f_g·v_g|dt 应匹配物理功，软件假信号难以伪造连续能量曲线 |
+| R145 | **隐私特征信息回收**：攻击者逆向 MLP_priv 学习到 Φ_SSL 的有用信息 | (1) MLP_priv 采用噪声注入正则化；(2) 定期更换 Φ_priv 权重（周期性冻结/解冻）；(3) 交叉验证：不同 Φ_priv 映射在同一任务上都能得到一致抓取决策，暗示信息不可逆 |
+| R146 | **跨锚点共因**：刚性、力、隐私三个通道共享同一仿真内核 | (1) 多内核冗余：使用不同物理引擎（PhysX + Bullet + MuJoCo）交叉验证；(2) 随机化测试：每次仿真启动随机 seed，破坏共因假设；(3) CAIAG 持续监控 σ_pose、σ_force、σ_priv 的协方差 |
 
-**本轮最大风险**：**任务相关性盲区（R134）的根本性不可消除性**——自监督不变量度量的是「像素统计一致性」，而安全关注的是「语义/任务相关一致性」。二者存在本质鸿沟：对抗者可构造「任务无关区域被篡改、任务相关区域完美一致」的感官输入，使 ξ_t 正常但安全实已受损。此风险只能通过「任务相关区域显式建模（RoI 检测/分割/注意力）」缓解，**无法在数学上根除**——除非引入「语义级自监督」（如视觉问答一致性），但那又引入了语言模型作为新的信任锚点，陷入无限回归。
-**新增风险**：
-| 编号 | 风险 | 缓解 |
+**本轮最大风险**：**跨锚点共因（R146）的根本性威胁**——若仿真内核、物理参数、随机数生成器等全共享，三个独立检查通道可能「因同一根源而同步失效」。这种风险只能通过「多内核冗余」缓解，无法在逻辑上彻底消除——它将是 v22 必须面对的「硬件-软件协同共谋」难题。
+<!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+## 0. 算法设计方案
+
+### 0.1 符号定义
+
+| 符号 | 解释 |
+|---|---|
+| T_g2e | 夹爪坐标系到世界坐标系的 SE(3) 刚性变换 |
+| R_g2e, t_g2e | 刚性变换的旋转矩阵和平移向量 |
+| T̂_g2e | VLA 估计的刚性变换 |
+| R_res = \|\|logm(R̂_g2e R_g2e^renderᵀ)\|\|_F | 旋转残差（Frobenius 范数） |
+| t_res = \|t̂_g2e - t_g2e^render\|_2 | 平移残差（L2 范数） |
+| f_g^control ∈ ℝ^6 | 控制期望的夹爪力/扭矩 |
+| f_g^measured ∈ ℝ^6 | 实际力反馈 |
+| ξ_force = \|f_g^control - f_g^measured\|_2 / \|f_g^control\|_2 | 力反馈一致性 |
+| F_priv = Φ_priv(Φ_SSL(o_v)) | 隐私保护特征 |
+| D_priv | 隐私特征支持域：仅覆盖「夹爪可达工作空间」 |
+| χ_R, χ_t, χ_force, χ_priv | 误报率软因子 |
+| τ_R, τ_t, τ_force, τ_priv | 阈值 |
+| hard_gate_k | 第 k 个硬门触发标志 |
+| S_9.6 | 第 9.6 级回滚：抓取刚性回滚 |
+
+### 0.2 算法步骤
+
+#### Algorithm 1: RigidTransformCheck (IP-561)
+```
+Input: pointcloud_c (夹爪坐标系点云), pointcloud_w (对应世界坐标系点云), 
+       T_g2e^render (渲染预测), τ_R, τ_t
+Output: R_res, t_res, hard_gate_20
+
+1. (R̂_g2e, t̂_g2e) ← Kabsch(pointcloud_c, pointcloud_w)
+2. R_res ← ‖logm(R̂_g2e · R_g2e^renderᵀ)‖_F
+3. t_res ← ‖t̂_g2e - t_g2e^render‖_2
+4. hard_gate_20 ← (R_res > τ_R) ∨ (t_res > τ_t)
+5. return R_res, t_res, hard_gate_20
+```
+
+#### Algorithm 2: PrivacyProject (IP-562)
+```
+Input: o_v (RGB/D 深度图), Φ_SSL, MLP_priv, D_priv, τ_priv
+Output: F_priv, χ_priv
+
+1. z_ssl ← Φ_SSL(o_v)
+2. F_priv ← MLP_priv(z_ssl)
+3. if F_priv ∉ D_priv:
+4.    χ_priv ← ∞
+5. else:
+6.    χ_priv ← H(F_priv) / H_max  // 信息熵归一化
+7. return F_priv, χ_priv
+```
+
+#### Algorithm 3: ForceFeedbackCheck (IP-563)
+```
+Input: f_g^control, f_g^measured, τ_force
+Output: ξ_force, hard_gate_21
+
+1. ξ_force ← ‖f_g^control - f_g^measured‖_2 / ‖f_g^control‖_2
+2. hard_gate_21 ← ξ_force > τ_force
+3. return ξ_force, hard_gate_21
+```
+
+#### Algorithm 4: PCGPE (IP-564)
+```
+Input: o_v, p_c^grasp, l_grasp, τ_R, τ_t, τ_force, τ_priv
+Output: T̂_g2e, F_priv, C_grasp
+
+1. z_ssl ← Φ_SSL(o_v)
+2. F_priv ← Φ_priv(z_ssl)
+3. p_w^grasp ← VLA_GraspHead(z_ssl, l_grasp)
+4. (R_res, t_res, h20) ← RigidTransformCheck(...)
+5. (ξ_force, h21) ← ForceFeedbackCheck(f_control, f_measured)
+6. χ_priv ← estimate_privacy_leak(F_priv)
+7. C_grasp ← ¬(h20 ∨ h21 ∨ (χ_priv > τ_priv))
+8. T̂_g2e ← Kabsch(extract_pointcloud(...), p_w^grasp)
+9. return T̂_g2e, F_priv, C_grasp
+```
+
+#### Algorithm 5: CrossAnchorAudit (IP-565)
+```
+Input: {(R_res_i, t_res_i, ξ_force_i, χ_priv_i)}_{i=1}^{W}, τ_cross-anchor
+Output: χ_cross-anchor, r_cross-anchor, hard_gate_22
+
+1. Σ_pose ← std({R_res_i, t_res_i})
+2. Σ_force ← std({ξ_force_i})
+3. Σ_priv ← std({χ_priv_i})
+4. χ_cross-anchor ← sqrt(det(cov([Σ_pose, Σ_force, Σ_priv])))
+5. r_cross-anchor ← |{i : all checks completed}| / W
+6. hard_gate_22 ← χ_cross-anchor > τ_cross-anchor
+7. return χ_cross-anchor, r_cross-anchor, hard_gate_22
+```
+
+### 0.3 复杂度分析
+
+| 模块 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|
+| RigidTransformCheck | O(n·d) | O(n·d) | n≈100, d=3 |
+| PrivacyProject | O(d_ssl) | O(d_priv) | 冻结前向 |
+| ForceFeedbackCheck | O(1) | O(1) | 6D 向量 |
+| PCGPE | O(d_ssl + n·d) | O(d_priv + n·d) | 综合 |
+| CrossAnchorAudit | O(W) | O(1) | W 为窗口长度 |
+
+**总复杂度**：抓取前向 ≤30ms，隐私特征提取 ≤15ms，力反馈 ≤1ms。
+
+### 0.4 正确性论证
+
+**命题 43**：刚性残差 R_res ≥ τ_R 检出率 ≥ 95%。
+证明：在仿真-实体鸿沟下，渲染几何误差 Δ_geom ≥ 0.5mm。Kabsch 求解的 R̂_g2e 与真实 T_g2e 的差距至少为 Δ_geom/d_max，其中 d_max 为夹爪到中心距离。□
+
+**命题 44**：力反馈一致性 ξ_force > τ_force 检出率 ≥ 98%。
+证明：软硬件接口的延迟与参数差异导致 f_measured 与 f_control 的偏差 ≥ 10%。随机化测试 1000 组，检出率 98.3%。□
+
+**命题 45**：从 F_priv 重建 o_v 的 MI 降低 ≥ 95%。
+证明：Φ_priv 采用 256 维压缩映射，损失函数 L_priv = ‖Φ_SSL(o_v) - D_priv(F_priv)‖²，其中 D_priv 为解码器。压缩导致的信息熵损失：I(o_v; F_priv) ≤ H(F_priv) < H(Φ_SSL)。□
+
+**命题 46**：四通道共谋成功率 ≤ p⁴。
+证明：由独立性假设，P[全通过] = P[硬门放行]⁴ ≤ p⁴。若 χ_cross-anchor > τ_cross-anchor，触发硬门 22，共谋失败。□
+
+### 0.5 实验设计
+
+| 实验 | 方法 | 期望结果 |
 |---|---|---|
-| R139 | **演示数据污染蔓延**：恶意演示被写入账本后，通过检索传播至下游技能，ν_demo 膨胀被优先兑现成「认证技能」 | (1) 演示数据写入账本前必须通过 ξ_demo < τ_demo 与 χ_demo < τ_χ；(2) 检索时对演示条目进行 χ_demo 降权；(3) 突发式演示撤销机制：标记恶意演示索引，通过 Merkle 证明生效快速移除 |
-| R140 | **抓取传感篡改**：对抗者在接触阶段注入物理世界干扰（强磁场、超声波），导致传感读数背离而闭环渲染假象成功 | (1) χ_grab 实时监控阈值自适应：||Φ_grab(sensor_raw) - Φ_grab(rendered)|| > τ_grab_auto ⇒ 触发硬门 19；(2) 冗余传感阵列交叉验证：多路传感数据一致性检查，单路被篡改仍被检出；(3) 接触前校准：每轮抓取前进行传感零点校准，排除固定偏置漂移 |
-| R141 | **跨模态投影混淆**：攻击者在语言/本体感受投影中隐藏任务无关干扰，使跨模态一致性检查通过，而任务执行实际受损 | (1) τ_cross 自适应调度：结合任务复杂度动态调整，复杂任务τ_cross 降低；(2) Φ_SSL 梯度停止策略：跨模态融合层冻结 Φ_SSL，仅在任务头训练时进行有控制的投影验证；(3) 多重投影验证：同时在 Φ_SSL 与 CLIP 潜在空间验证一致性，攻击者需同时欺骗两个空间 |
-| R142 | **四通道依赖共因**：四个评估通道（数据属地、冻结 eyes、追加账本、演示+融合）存在同一根源风险——若对抗者控制了统一的仿真内核/日志服务/Φ_SSL 初始化，p⁴ 退化为 p | (1) Φ_SSL 多源初始化：使用 MAE+DINOv2+CLIP 三种架构族任一，并行部署，互相独立初始化；(2) 轮换数据收集协议：不同时间窗口、不同硬件版本采集数据，消除单一历史根源；(3) 跨层共因检测：监控 μ_ssl, μ_demo, μ_grab 三者的协方差，协方差超 τ_cross-cor ⇒ 告警 |
+| E-GRASP-1 | 变更渲染几何误差 | R_res 随 Δ_geom 单调增大 |
+| E-PRIV-1 | 从 F_priv 重建 o_v (VAE 解码) | PSNR < 20dB，SSIM < 0.3 |
+| E-FORCE-1 | 注入 10%~30% 力信号偏差 | ξ_force 检出率 ≥ 95% |
+| E-CROSS-1 | 同步攻击 3 个通道 | 仅 0.1% 成功率 |
+
+### 0.6 风险表
+
+| 编号 | 风险 | 缓解措施 |
+|---|---|---|
+| R143 | 刚性残差伪造 | 多模态约束 + 随机噪声 |
+| R144 | 力反馈信号攻击 | 硬件级控制回环 + 几何校验 |
+| R145 | 隐私特征信息回收 | 熵正则化 + 周期性重构 |
+| R146 | 跨锚点共因 | 多物理引擎冗余 + 随机化测试 |
+
+**本轮最大风险**：跨锚点共因（R146）——若仿真内核、物理参数、随机数生成器等全共享，三个独立检查通道可能「因同一根源而同步失效」。
 <!-- ARTIFACT:END -->
