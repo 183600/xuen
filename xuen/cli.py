@@ -85,8 +85,8 @@ def _resolve_task(args) -> str:
         try:
             task = input("请输入任务（例如：设计一个新的优化器）：").strip()
         except UnicodeError as e:
-            # stdin 按严格 UTF-8 解码（sys.stdin.errors == "strict"）时，
-            # 管道/终端里的非法字节会在 input() 内抛 UnicodeDecodeError；
+            # stdin 严格按 UTF-8 解码（sys.stdin.errors == "strict" 时），
+            # 管道/终端中的非法字节会在 input() 内抛 UnicodeDecodeError；
             # 不能让它外泄成 traceback
             print(f"读取任务失败（输入不是合法 UTF-8）：{e}", file=sys.stderr)
             raise SystemExit(2)
@@ -94,7 +94,7 @@ def _resolve_task(args) -> str:
             # stdin 被关闭/重定向（如 `xuen < /dev/null`、管道已读到 EOF）：
             # 没有任务可问，按「未提供任务」处理（退出码 2）。
             # KeyboardInterrupt 绝不能在这里一并吞掉：交互提示处按 Ctrl+C
-            # 是「被中断」，必须按 README 的退出码约定返回 130，而不是被
+            # 是「被中断」，必须按 README 的约定返回 130，而不是被
             # 当成 EOF 一路走到「未提供任务」的退出码 2（由 main 统一处理）
             task = ""
         except RuntimeError:
