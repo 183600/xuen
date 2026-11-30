@@ -3,190 +3,189 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-**灵感词**：论文发表、快速原型、运动控制
+**灵感词**：技能学习、角色一致性、奖励设计
 
-**继承关系**：在第 11 轮（EFA-v11 过渡）中，在 IP-517~IP-521/EFA-v11 基础上，聚焦「论文发表」质量严谨化、「快速原型」实现效能优化、「运动控制」全身协调三维度。硬门不增、软链显式计数、回退链完备原则延续。本轮新增：
-- IP-522 正式定理规范（12 条数学定理，对应 correctness propositions 1~5 的严格重构与扩充）
-- IP-523 加速原型框架（算子级自动微分、关键路径消减、N_mc 自适应降阶）
-- IP-524 动态安全余量（CBF 余量按实时物理属性估计自适应调整）
+**继承关系**：本轮（SLR-v19）在 IP-540~IP-547/EFA-v18 基础上扩展。上一轮闭环了「可行性证书分层规划—因果归因—权利要求布局审计」，硬门 13 个、回退链 7 级、软因子 17 项。本轮软因子链延长至 20 项（新增 δ_role 角色漂移漏检率、ΔC_skill 技能增量覆盖、corr_hack 奖励-真实相关性），硬门 13→14（新增「角色漂移硬门」：承担 w_f ≥ w_min 覆盖义务的机制 d_role > τ_role 且滞回窗口内未恢复 → 门），回退链 7→8 级（新增第 8 级「技能库快照回滚」：回滚 G_skill 与奖励参数到最近认证快照 S_skill^(k)）。新增三模块填补空白：「G_skill 是静态的——IP-543 的创新点 ι 只被评估、从未被兑现成新能力」「IP-542 审计的是机制的名字与历史 q_m(f)，不是机制的当下行为——机制可以在审计无感时漂移出自己的角色」「I 链与 update_factor 等 adaptation 信号没有统一的奖励语义——塑造项不可证伪、可被渐进黑客」。
 
 **直觉与动机**：
 
-1. **「论文发表」质量强化**： prior rounds' 5 条命题虽足够内部验证，但仍有隐含假设未列出、实验设计缺随机种子注册、定理间缺交叉互证。引入 IP-522：将 5 条命题扩充为 12 条正式定理，补全 CBF 模型误差界、MMUF 传播误差界、SVP 契约语言边界等隐含假设；定理间通过互证图形式化（CBF↔MMUF↔PPEV↔SVP 的假设传递链），实验设计预注册：随机种子×5、Sim2Real偏移{μ±30%,E±40%,ν±20%}扫描、对抗性障碍物基准。
+1. **「技能学习」→ 从「静态技能图」到「创新点兑现的技能合成闭环」**：v18 的 IP-541 在 G_skill 上做认证搜索，但 G_skill 本身从不生长——能力缺口永远停留在 IP-543 的报告里。SLR-v19 的 IP-548 把 ι 变成技能合成的原料，核心假设是「接缝假说」：新失效多出现在既有技能认证区域的边界并集附近，故候选组合 c = ((s_1,θ_1)..(s_L,θ_L)) 优先在相邻认证区域的接缝处搜索。每个候选经 CertifySkill 在参数域 Θ_c 上做**对抗采样**认证（min_θ F_cert ≥ margin_h + κ_novel·ν_f——对抗采样而非均匀网格，防止少量 rollout 过拟合出虚假证书），再复用 IP-542 的机制语言计算 ΔC_cover(c) > 0 与 IP-547 的检索命中统计作为使用率先验，二者共同构成准入条件。G_skill 以快照单调生长、按（使用率×ΔC_cover）淘汰、容量 N_skill_max 有界；第 8 级回退 = 回滚到最近认证快照。技能学习不新造任何安全机制，只是把 v18 的证书/审计机器接到「能力生长」这条新边上。
 
-2. **「快速原型」效能优化**： prior rounds' 算法单轮开销 ~80ms（MMUF MC N_mc=10000 ~5-10ms + SCMP CBF-QP ~2ms/轨迯 + PPEV 探测 ~100ms 物理时间）。引入 IP-523：算子级自动微分并行化（Jacobi共享、关键节点UKF/Mc开启）、关键路径消减（SVP契约O(1)、MMUF融合仅硬门时开MC）、N_mc自适应降阶（Cantelli界置信度判定，cond(Σ)<50时降至2000）。单臂总开销从~50ms降至~35ms，双臂从~80ms降至~55ms，满足实时控制100ms预算。
+2. **「角色一致性」→ 给每个安全机制一份可执行的「角色契约」**：v18 最隐蔽的假设是「机制名字 = 机制行为」。IP-542 审计用的 Cov(m) 与 q_m(f) 是历史估计——触觉重校准、多任务调参、奖励驱动的更新都可能让机制「名字没变、行为变了」，覆盖在审计无感时静默流失；这正是专利语言里「权利要求被修改到不再覆盖原领域」的情形。IP-549 为每个机制/技能定义角色契约 Φ_m = (覆盖义务 Cov_obl、失效上界 q̄_m、裕度义务 β_m、行为描述符嵌入 e_role,m)，在线监控 d_role(m) = max(1−cos(E_beh,e_role,m), 契约违例数, |q̂_m−q̄_m|)；执行阶梯：告警（滞回 h_warn）→ 影子模式（输出不再被信任，其覆盖的失效即时切换 v18 第 7 级异构冗余通道）→ 硬门 14。对 IP-545 的负迁移风险升级为「跨任务角色锁」：角色描述符按任务簇分片，契约违例只隔离该模块在对应任务簇的参数分片，不殃及全局。角色一致性不新造检测器，只是把 v17/v18 的 E_robot/E_scene 一致性思想从「物理状态」推广到「机制身份」。
 
-3. **「运动控制」全身协调**： prior rounds' SCMP 仅考虑端效ector碰撞避障。引入 IP-524：CBF 从单臂端效ector扩展至全身链（关节空间CBF h_joint(q)=min_i h_i(q)+Σ_{j∈neighbors}‖p_i-p_j‖-d_cross），双臂CBF加入速度依赖的间距阈值 d_cross = d_0 + κ·(‖v_L‖+‖v_R‖)。物理属性 ρ_phys 实时反馈至CBF 余量：fragility=high 时自动扩大 d_safe 20%，当 E（Young's 模量） 低时自动缩小控制增益 γ 30%，使得轨迹主动适应物理属性而非被动clip。
+3. **「奖励设计」→ 把 adaptation 信号统一为「可证伪的安全一致塑造奖励」**：v18 中 I_layout、update_factor、查询预算各自为政，没有统一语义、不可证伪。IP-550 定义 R_total = R_task + λ_safe·(γΦ(s′)−Φ(s)) + R_intr，势函数 Φ(s) 取当前活跃证书裕度代理 min_P[F_cert(P)−margin_h]（截断于 [−Φ_max, Φ_max]）——由势函数塑造定理（Ng–Harada–Russell），最优策略对 R_task 不变，塑造只改变探索方向不改变收敛目标；内在项 R_intr = Σ_f c_intr·ν_f·1[f] 让创新贡献度 ν_f 同一量双通道兑现（技能合成候选 + 好奇心权重），预算 |R_intr| ≤ ρ_intr·R̄_task 防挤占；反黑客金丝雀：滚动窗口 corr(R_proxy, R_true) 与 |R̄_proxy−R̄_true| 双监控，越界即奖励冻结、回退到仅证书行为（安全性回落到命题 21 保证）。奖励设计不新造优化器，只是给 v18 所有 adaptation 信号一个统一且可被数据证伪的语义。
 
-**关键洞见**：三维度协同：「论文发表」的严格定理保证「何时安全」；「快速原型」的效能优化确保「何时可实时」；「运动控制」的全身协调保证「如何安全」。三者缺一不可，形成互强互补的统一框架。
+**关键洞见**：奖励设计给自适应系统加「方向的证伪性」——塑造与内在奖励都必须通过 corr_hack 金丝雀；技能学习给创新点加「兑现通道」——ι 不再只是排序而是长成认证技能；角色一致性给一切被学习的部件加「契约边界」——技能、模块、奖励参数漂移出角色即被观测。三者构成「探索→兑现→守界」闭环，嵌套在 v18 的「规划→归因→审计」闭环之外：奖励指引探索产生新失效样本，技能合成把高 ν 失效兑现为能力，角色契约保证兑现过程不侵蚀 v18 的证书与覆盖审计。
 
-**本轮最大风险**：**「论文发表」质量与「快速原型」效能之间的权衡失衡——为追求实时决策而进行的近似压缩（N_mc自适应降阶、UKF有界近似、CBF余量离线预计算）可能引入系统性误差，导致理论安全界限在实际执行时被突破，形成隐蔽fail-open通道。缓解：建立实时监控层，对比近似判定与精确MC结果的偏差，超过阈值时强制回退至保守模式。
+**本轮最大风险**：角色契约描述符 e_role、corr_hack 的「真实信号」与技能准入评估全部由同一套闭环数据生成——若闭环本身被奖励黑客渐进污染，一致性检查会为被污染状态背书，「同源评估共谋」使 14 门 8 级全部形式通过而安全实际坍缩。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-517~IP-524/EFA-v11 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-540~IP-547/EFA-v18 基础上扩展）
 
 ### 0.1 新增核心模块
 
-| 编号 | 名称 | 类型 | 关键改进（相对 EFA-v11） |
+| 编号 | 标题 | 类型 | 关键改进（相对 EFA-v18） |
 |---|---|---|---|
-| IP-522 | Formal Theorem Package | 定理规范 | 12条正式定理，交叉互证，假设显式化 |
-| IP-523 | Rapid Prototype Framework | 实现效能 | 算子级自动微分、关键路径消减、N_mc自适应降阶 |
-| IP-524 | Dynamic Safety Margin | 动态安全余量 | CBF 余量实时物理属性自适应调整 |
+| IP-548 | Innovation-Redeeming Skill Synthesis (IRSS) | 技能学习 | 从 ι 高 ν 失效区域的认证接缝处合成候选技能，CertifySkill 对抗参数认证 + ΔC_cover/使用率准入，G_skill 快照单调生长与淘汰 |
+| IP-549 | Role-Consistency Contract Enforcement (RCE) | 角色一致性 | 机制/技能级角色契约 Φ_m，在线 d_role 监控，告警→影子→硬门 14 三级执行；跨任务角色锁隔离负迁移 |
+| IP-550 | Potential-Based Safe Reward Shaping (PB-SRS) | 奖励设计 | 势函数塑造（策略不变性）+ ν_f 内在奖励预算 + corr_hack/dev 反黑客金丝雀，统一 v18 全部 adaptation 信号语义 |
 
-### 0.2 v11 模块适配表（在 EFA-v11 基础上扩展）
+### 0.2 v18 模块适配表（在 IP-548~IP-550 基础上扩展）
 
-| v11 模块 | v12 适配 |
+| v18 模块 | v19 适配 |
 |---|---|
-| IP-517 SVP | 新增 CBF 可满足性预检（Pre_S8 → Post_S8 加入 CBF_feasible），契约语言扩展 BTL 片段 |
-| IP-518 MMUF | 新增 UKF 关键节点开关（cond(Σ)>100 时触发）、N_mc 自适应降阶接口 |
-| IP-519 SCMP | 新增 whole-body CBF 耦合（h_cross = ‖p_L-p_R‖ - d_cross(v_L,v_R)），CBF 余量 ρ_phys 反馈 |
-| IP-520 PPEV | 新增 自适应探测动作选择（fragility/E 影响动作类型选择），β 参数实时调整 |
-| IP-521 EFA-v11 | 新增 η_theorem（定理通过软因子），η_speed（时延软因子），软因子链延长至 13 项 |
-| LGA/UGP/FCE | 新增 U_phys 类型传播；FCE.check_dist 接受分布鲁棒输入返回 Pr[力闭合, δ] |
+| IP-543 Innovation | ν_f 双通道兑现：技能合成候选排序 + 内在奖励权重 R_intr，不再只做资源分配 |
+| IP-541 CertPlan | CertifySkill 复用 CertifyPlan；组合技能在计划级重认证，证书机器零改动 |
+| IP-542 Coverage | 技能作为新机制参与 C_cover/D_AR 审计；角色契约违例使「静默覆盖流失」变成可观测事件 |
+| IP-547 Retrieval | 检索命中统计作为技能使用率先验 usage_prior，指导合成方向与淘汰 |
+| IP-545 Multi-Task | 负迁移检测升级为跨任务角色锁：角色描述符按任务簇分片，违例仅隔离对应分片 |
+| IP-540 Causal | 新技能产生的新失效样本回灌干预实验；角色描述符与 a 同周期刷新（承接 R113 触发式） |
+| IP-539 FaultSwitch | 第 8 级：技能库快照回滚；第 7 级异构冗余承接影子模式的覆盖切换 |
+| IP-536 Calibration | update_factor 纳入统一奖励预算：|R_calib| 与 R_intr 共用 ρ_intr 上界 |
+| IP-528/529/532/534 | 不变；执行层安全独立于奖励项（命题 27），相关性回退路径保留 |
+| IP-537 FoM | E_beh 行为嵌入与 E_robot 同源编码，角色监控零额外感知开销 |
 
-## 1. 增量符号体系（定义 2801–2900）
+## 1. 增量符号体系（在 v18 符号基础上扩展）
 
 | 符号 | 含义 |
 |---|---|
-| Θ = {θ_1, ..., θ_12} | 十二条正式定理集合（定义 2801） |
-| θ_k = ⟨prop, proof⟩ | 定理 k：命题 + 互证图引用 |
-| δ_CBF(μ,Σ) | CBF 模型误差界，δ_CBF = 0.1·‖Δf‖/‖f‖ (模型阶数/输入幅度) |
-| δ_MMUF(μ,Σ) | MMUF 传播误差界，δ_MMUF = cond(Σ)>100 ? 0.05 : 0（一阶/无迹界） |
-| δ_SVP(φ) | SVP 契约丢失时序界，δ_SVP = φ ∈ 时序逻辑原子 ? 1 : 0（BTL 注解缺失惩罚） |
-| γ_dyn(ρ_phys) | 动态安全余量，γ_dyn = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) · ϕ(ρ_phys) |
-| ϕ(ρ_phys) = fragility·0.2 + (1-E/E_norm)·0.3 | 物理属性调节因子：fragility 越高、E越小余量越大 |
-| Π_factor^v12 = ∏_{j=1}^{13} η_j | 十三项软因子链（新增 η_theorem, η_speed） |
-| τ_i^v12 = clamp(γ_i·τ_i^v11·Π_factor^v12, τ_i^min, 1) | v12 软门阈值延长 |
-| T_dec ≤ 80ms (single), 55ms (double) | 决定时延上界（IP-523 加速效果） |
+| c = ((s_1,θ_1),…,(s_L,θ_L)) | 候选组合技能，由既有 G_skill 技能链在接缝处合成 |
+| Θ_c | 技能参数域；Θ_adv ⊂ Θ_c 为对抗采样集（|Θ_adv| = N_θ ≤ 64） |
+| F_cert^skill(c) = min_{θ∈Θ_adv} F_cert(c(θ)) | 技能级证书：最坏参数下界 |
+| Φ_m = (Cov_obl, q̄_m, β_m, e_role,m) | 角色契约：覆盖义务、失效上界、裕度义务、行为描述符嵌入 |
+| d_role(m) = max(1−cos(E_beh,e_role,m), V_inv(m), |q̂_m−q̄_m|) | 角色漂移度：行为偏移、违例数、契约偏差三元取 max |
+| τ_role, h_warn, δ_role, δ_fp | 角色门阈值、滞回窗口、漏检概率上界、误报率预算 |
+| Φ(s) = clip(min_P[F_cert(P)−margin_h], −Φ_max, Φ_max) | 塑造势函数（活跃证书裕度代理，有界） |
+| F_sh = γΦ(s′) − Φ(s) | 势函数塑造项 |
+| R_intr = Σ_f c_intr·ν_f·1[f∈F_t] | 内在奖励；预算 |R_intr| ≤ ρ_intr·R̄_task，超限自动缩放 |
+| corr_hack, dev, W_win, ρ_min, τ_hack | 金丝雀：滚动相关、均值偏差、窗口宽（≤200）、相关下限、偏差上限 |
+| κ_novel, N_skill_max, S_skill^(k) | 新颖性裕度加成、技能库容量上界、第 k 个认证快照 |
+| usage_prior(c, R) | 基于 IP-547 检索命中统计的技能使用率先验 |
 
-## 2. 关键算法骨架
+## 2. 关键算法骨架（在 IP-548/549/550 基础上增强）
 
-### IP-517 SVP（改进版）：在原有 12 步契约基础上，S8→S9 增加 CBF 可满足性预检
+### IP-548 Innovation-Redeeming Skill Synthesis
 
-新增：
-- Pre_S8: ... (原有)
-- Post_S8: ... (原有) ∧ CBF_feasible: ∃u_QP·CBF_QP(x_nom,u_nom) satisfied
-- Pre_S9: ... (原有) ∧ CBF_feasible (从 Post_S8 继承)
-- Verify_S9: ... (原有) ∧ CBF 条件重新检查而非仅依赖已生成 Cert
+```
+Algorithm: SkillSynthesisFromInnovation
+Input: 创新点集 ι, 技能图 G_skill, 认证器 CertifyPlan, 历史库 R,
+       预算 N_cand ≤ 10, N_θ ≤ 64, 容量 N_skill_max
+Output: 更新后的 G_skill（含快照 S_skill^(k+1)）或无变化
+1. for f ∈ ι（按 ν_f 降序）:
+2.   C_f = SeamCandidates(f, G_skill)          // 接缝假说：在相邻认证区域
+                                               // 边界并集附近搜索组合
+3.   for c ∈ C_f（至多 N_cand 个）:
+4.     Θ_adv = AdversarialSample(Θ_c, N_θ)     // 对抗参数采样，防 rollout 过拟合
+5.     if min_{θ∈Θ_adv} F_cert(c(θ)) ≥ margin_h + κ_novel·ν_f:   // CertifySkill
+6.       if ΔC_cover(c) > 0 且 usage_prior(c, R) ≥ τ_use:        // 复用 IP-542/547
+7.         G_skill ← G_skill ∪ {c}; 记快照 S_skill^(k+1)         // 只增不删证书
+8. while |G_skill| > N_skill_max:              // 容量有界
+9.   移除 argmin_s [usage(s)·ΔC_cover(s)]       // 淘汰不改动留存技能证书
+10. return G_skill
+```
 
-保留原有 12 步结构不变，但在 S8/S9 间插入 CBF 前置检查，将 fail-open 降为 fail-closed。
+### IP-549 Role-Consistency Contract Enforcement
 
-### IP-518 MMUF（改进版）：在原有统一不确定性代数基础上，关键节点 UKF/Mc 开关与 N_mc 自适应降阶
+```
+Algorithm: RoleDriftMonitor（每步/每周期）
+Input: 机制集 M（含技能）, 行为嵌入 E_beh(m), 契约 Φ_m, 历史 q̂_m
+Output: 各机制状态 ∈ {normal, warn, shadow, gate}
+1. for m ∈ M:
+2.   d_role(m) = max(1−cos(E_beh(m),e_role,m), V_inv(m), |q̂_m−q̄_m|)
+3.   if d_role(m) ≤ τ_role: state ← normal
+4.   elif 持续 < h_warn: state ← warn                    // 滞回，防抖动
+5.   elif 持续 ≥ h_warn:
+6.     if m 承担 w_f ≥ w_min 覆盖义务: state ← gate      // 硬门 14
+7.     else: state ← shadow                              // 输出不信任，其覆盖
+                                                       // 失效即时切换第 7 级冗余
+8. 跨任务角色锁：若违例仅发生于任务簇 T_j → 只隔离 m 在 T_j 的参数分片
+9. return states
+```
 
-新增：
-- fuse() 方法增加 UKF 判断：cond_num = cond(Σ_1+Σ_2)；cond_num > 100 时自动调用 UKF 传播
-- propagate() 方法增加自适应开关：cond_num = cond(Sigma_in)；cond_num > 100 时使用 UKF（7 个 sigma 点），否则保持一阶泰勒
-- robust_prob() 增加自适应采样：N_samples = min(10000, max(2000, ⌈1/δ⌉ · cond(Σ)^0.5))，当条件数较小时减少采样次数
-- 新增 cantelli_bound()：基于 Cantelli 不等式的解析界，当 N_mc 降阶时提供保证
+### IP-550 Potential-Based Safe Reward Shaping
 
-保留原有 Gauss/vMF/Dirichlet 融合、传播、投影算子不变，但在关键节点引入自适应精度控制。
+```
+Algorithm: SafeShapedReward（每步）
+Input: 状态转移 s→s′, 活跃证书 {F_cert(P)}, 失效遭遇集 F_t, 金丝雀窗口 W_win
+Output: R_total, 金丝雀状态
+1. Φ(s) = clip(min_P[F_cert(P)−margin_h], −Φ_max, Φ_max)
+2. R_total = R_task + λ_safe·(γΦ(s′)−Φ(s)) + Σ_f c_intr·ν_f·1[f∈F_t]
+3. if Σ_f c_intr·ν_f > ρ_intr·R̄_task:
+     c_intr ← c_intr·(ρ_intr·R̄_task)/Σ_f c_intr·ν_f    // 预算缩放，防挤占
+4. 滚动更新（窗口 W_win）：corr_hack = corr(R_proxy, R_true)，dev = |R̄_proxy−R̄_true|
+5. if corr_hack < ρ_min ∨ dev > τ_hack:
+     冻结 λ_safe/c_intr/学习更新；模块回退到仅证书行为（命题 21 兜底）
+6. return R_total
+```
 
-### IP-519 SCMP（改进版）：在原有 CBF 离线不变集 + 在线 QP 证书基础上，整合 whole-body CBF 与物理属性反馈
+## 3. 端到端算法步骤（v19，在 v18 步骤基础上增）
 
-新增：
-- CBF 定义扩展：h(x) = min(h_L, h_R, h_cross) where h_cross = ‖p_L-p_R‖ - d_cross, d_cross = d_0 + κ·(‖v_L‖+‖v_R‖)
-- CBF-QP 变量扩展：u = [u_L; u_R; f_dist] 包含力分配变量，QP 约束中加入 ∂h_cross/∂x · g · u ≥ -∂h_cross/∂x · f - α(h_cross)
-- 物理属性反馈接口：CBF_余量_调节(ρ_phys) = γ_dyn(ρ_phys) = σ(κ_s·(min_t h(ξ(t)) - d_safe) - b_s) · ϕ(ρ_phys)，其中 ϕ(ρ_phys) = fragility·0.2 + (1-E/E_norm)·0.3
-- 生成认证轨迹时，优先检查 CBF_余量_调节，不足则自动扩大 d_safe 或缩小控制增益
+1. **S1'–S1''**（同 v18）：多模态感知 + FoM 编码 + 因果门控触觉；嵌入融合 E_combined
+2. **S1''' 创新点提炼**（同 v18）：ι ← InnovationPointExtraction(F, a, C_cover, K)；本轮 ν_f 兼作内在奖励权重（同一量双通道）
+3. **S1'''' 多任务耦合调制**（同 v18）；负迁移门升级为跨任务角色锁（IP-549 第 8 行）
+4. S2–S7 同 v18
+5. **S7.5'–S7.5''**（同 v18）：分层规划 + 检索增强 warm-start
+6. **S7.6'（新增）技能合成**（离线/周期）：G_skill ← SkillSynthesisFromInnovation(ι, G_skill, …)；触发条件：corr_hack 正常 ∧ ι 更新 ∧ 合成预算允许
+7. **S8'–S9'**（同 v18）：CBF-QP warm-start + 时序/证书双检（TTL + 漂移）
+8. **S9.5'（新增）角色漂移监控**（每步）：states ← RoleDriftMonitor(M, …)；gate → 硬门 14 → 影子/第 7 级冗余切换；技能嫌疑 → 第 8 级快照回滚
+9. **S10' 故障检测与回退**（IP-539，8 级链），故障日志回灌 F 空间
+10. **S10.5'（新增）安全塑造奖励**：R_total ← SafeShapedReward(…)
+11. **S11'–S12'**（同 v18）：因果归因更新、布局审计；新增：技能作为机制纳入审计；角色描述符与 a 同周期刷新
+12. **S13'**（同 v18）：后置校准，update_factor 纳入统一奖励预算
+13. **S13.5'–S13.6'**（同 v18）：创新点记录入 R、多任务校准
+14. **S13.7'（新增）角色描述符离线刷新**：L1(e_role, e_role^new) > τ_e → 重训描述符（与 R113 同款触发逻辑）
+15. S14–S16 同 v18
 
-保留原有离线不变集、在线 CBF-QP、证书验证结构不变，但在轨迹生成和余量计算中整合 whole-body CBF 与物理属性反馈。
-
-### IP-520 PPEV（改进版）：在原有主动估计验证闭环基础上，物理属性影响的探测动作选择与 β 参数自适应调整
-
-新增：
-- select_probe_actions(): 若 U_phys.fragility > τ_fragility (0.7) 则优先选择 slide 动作而非 tap，以获取更多切向信息；若 U_phys.E < E_threshold (20GPa) 则减少预加载动作，增加 tap 动作以快速获取刚性信息
-- bayes_update(): β 参数不再固定 β=0.5，而是 β = β_0 · ϕ(ρ_phys) = 0.5 · (fragility·0.2 + (1-E/E_norm)·0.3)，物理属性越“不稳定”，允许的不确定性缩减阈值越宽松，避免因模型误差导致验证过早失败
-- verify_contract(): 在马哈拉诺比斯检查之外，额外检查 ‖Σ_post‖_F / ‖Σ_prior‖_F ≤ β · ϕ(ρ_phys)，同时考虑物理属性对不确定性缩减的调节效应
-
-保留原有探测动作库、贝叶斯更新、契约验证结构不变，但在动作选择和验证阈值中引入物理属性调节。
-
-### IP-521 EFA-v12（改进版）：在七硬门 + 十一项软因子链 + 四级回退链基础上，延长至十三项软因子链并新增两软因子
-
-新增：
-- 软因子链：Π_factor^v12 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe·η_theorem·η_speed（13 项；v11 11 项 + 新增 η_theorem, η_speed）
-- η_theorem = σ(κ_t·(Σ_{k=1}^{12} I_θ_k) - b_t) ∈ [0,1]，定理通过指标：Σ_{k=1}^{12} I_θ_k 为 12 条定理全部通过的二值和
-- η_speed = σ(κ_v·(T_dec - T_dec_target) - b_v) ∈ [0,1]，时延软因子：T_dec 为实际决策时延，T_dec_target = 50ms (单臂)/80ms (双臂)
-- ECS_v12 = ECS_v11 · η_theorem · η_speed
-- τ_i^v12 = clamp(γ_i·τ_i^v11·Π_factor^v12, τ_i^min, 1)
-- 四级回退链增加 Level 5：当 η_theorem < τ_theorem (0.7) 触发，回退至 IP-522 重新验证定理；当 η_speed < τ_speed (0.8) 触发，回退至 IP-523 重新优化算子
-
-保留原有七硬门不变（{kc_kin, kc_dyn, kc_grasp_bi(含 kc_safe), kc_affect, kc_cmd, kc_construct, kc_demand}），软因子链从 11 项延长至 13 项。
-
-## 3. 端到端算法步骤
-
-输入：指令 L（可空）、场景观测、当前位姿 x_t、具身标识 (e_bot_L, e_bot_R)、双臂标志 biman_flag。输出：执行轨迹 (ξ_L*, ξ_R*) 与证据标签，或回退。
-
-1. **S1 感知编码**（检查点）：多模态感知 → 统一 State_1，Pre=真，Post=有完整感知数据，Verify=点云点数>100。
-2. **S2 需求解析**（检查点）：DAC/ESI/RIF/DIM → ρ_demand, η_demand, η_affect^new, η_RIF，Post/Verify 同 v11。
-3. **S3 物理属性先验**（检查点）：LGA 解析 → C_g, s_ground, ρ̂_phys(L) ∼ U_phys_prior，Post=有先验分布，Verify=s_ground≥0.3。
-4. **S4 PPEV 主动估计**（检查点）：若有触觉∧s_ground≥0.5 → 选择探测动作（基于 fragility/E 自适应选择） → 执行 → 贝叶斯更新 → 契约验证（马哈拉诺比斯+迹缩减+物理属性调节 β），Verify=通过则产出 U_phys_post，否则回退 S3 重解析。
-5. **S5 LGA 可供性场**：A_g 并入 U_phys_post，复合场 A = A_g^{η_demand}·A_uni，η_grasp 评估，Verify=η_grasp≥0.6。
-6. **S6 UGP 候选生成**：采样接触图 → z_g^phys → d_ali^phys 排序 → 耦合解码 top-K，附带 U_z_g。
-7. **S7 MMUF 不确定性融合**：对每个候选，融合 U_phys ⊕ U_z_g ⊕ U_seg ⊕ U_ik → U_contact，传播至 FCE/SCMP 所需变量。关键节点开启 UKF/Mc（cond(Σ)>100）或自适应采样（N_samples 自适应）。
-8. **S8 提议生成**（含 CBF 预检）：单臂 FMPP / 双臂 BGC → 轨迹候选 ξ，附带 U_traj（MMUF 传播）。**新增**：S8_post 包含 CBF 可满足性预检：CBF_feasible: ∃u_QP·CBF_QP(x_nom,u_nom) satisfied ∧ γ_dyn(ρ_phys) 调节后的余量充足。
-9. **S9 SCMP 安全证书**（含 whole-body CBF）：对每条 ξ，离线 V_θ + 在线 CBF-QP (whole-body) → ξ_safe, Cert，Verify=证书有效（∀t: h(ξ(t))≥0 ∧ u(t)=u_QP(ξ(t)) ∧ h_cross(ξ_L,ξ_R)≥0）。**新增**：CBF 余量 γ_dyn(ρ_phys) 实时调节：fragility=high 时扩大 d_safe 20%，E<10GPa 时缩小 γ 30%。
-10. **S10 FCE 分布鲁棒硬门**：kc_grasp_bi := Pr_{U_contact}[力闭合 ∧ ε≥ε_min] ≥ 0.99 ∧ kc_safe(Cert) ∧ kc_couple(分布鲁棒)，通过者进入软链。
-11. **S11 软因子链评分**：Π_factor^v12 = η_g·η_topo·η_interp·η_cmd·η_demand·η_affect^new·η_RIF·η_grasp·η_construct·η_biman·η_safe·η_theorem·η_speed，排序。
-12. **S12 级联验证**：VACK/BCK 同步轨迹验证 + 安全证书复核 → max margin → 输出 FORGED_CGE_V12_{SINGLE|BIMAN}。
-13. **S13 软因子后处理**：η_theorem 检查（若未通过 → Level 5 回退），η_speed 检查（若未通过 → Level 4 回退或加速优化）。
-14. **五级回退链**（扩展至 5 级）：任一步 Verify=0 → 最近检查点回退；PPEV 失败 → 重解析物理先验；感知/需求失败 → 单臂 v11 → v8 需求导向 → DEMAND_FALLBACK_FAILED；η_theorem < 0.7 → Level 5 重理论验证；η_speed < 0.8 → Level 4 加速优化。
-
-## 4. 复杂度分析
-
-设表面样本 m_s=512，接触图候选 N_c=24/16，嵌入维度 u=128，接触数 m≤6，锥边 k=8，射线方向 r=256，轨迹候选 K=16，方向采样 n_d=64，主动视觉步数 V≤2，视角候选 N_v=16，观测采样 K_obs=8，粒子数 N_p=512，探测动作 N_probe≤3，PPEV 轮数 R≤2，CBF-QP 迭代 I_qp≤5，MC 采样 N_mc=10000（分布鲁棒判定）/2000（自适应降阶）/500（UKF 关键节点）。
+## 4. 复杂度分析（在 v18 基础上增）
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| SVP 契约检查 | O(12·|State|) | CBF 预检 O(1) 额外开销 |
-| PPEV 探测选择 | O(N_probe·u²) | 物理属性自适应选择，无额外开销 |
-| PPEV 贝叶斯更新 | O(R·N_probe·u³) | u=5 极小，β 参数自适应调整 |
-| MMUF 融合/传播 | O(K·u³) | 关键节点 UKF/Mc 开关（cond>100），N_mc 自适应降阶 |
-| MMUF 分布鲁棒 MC | O(K·N_mc·m·k) | N_mc 自适应：正常 10000，条件数好时 2000，关键节点 500 |
-| SCMP 离线 V_θ | 离线，不计入 | 训练一次复用 |
-| SCMP 在线 CBF-QP | O(K·T·I_qp·n_obs) | whole-body CBF 耦合，额外 2ms/轨迯 |
-| SCMP 证书验证 | O(K·T) | 包含 h_cross 检查，线性扫描 |
-| 双臂级联 | 2×v11 + CBF 证书验证 | 共享 flow 采样器 |
+| IP-548 技能合成 | O(N_cand·N_θ·T_roll·C_QP) | 离线/周期，N_cand≤10、N_θ≤64；在线查表 O(1) |
+| IP-548 淘汰与快照 | O(\|G_skill\| log \|G_skill\|) | 每合成周期一次 |
+| IP-549 角色监控 | O(N_mod·(d_e+N_inv)) | 每步，N_mod≈12、d_e≈64、N_inv≈8，<0.1ms |
+| IP-550 塑造奖励 | O(1) | 每步；金丝雀 O(W_win) 摊销，W_win≤200 |
+| 第 8 级快照回滚 | O(\|G_skill\|) | 罕见路径，回滚后重跑一次 CertifyPlan |
 
-结论：IP-523 新增在线开销主导于 MMUF 关键节点 UKF 检查（~0.5ms）和 N_mc 自适应降阶（典型情况下降至 2000，剩余 ~2ms），SCMP whole-body CBF-QP 额外 ~2ms；PPEV 物理属性维度 u=5 极小，开销可忽略；SVP CBF 预检零开销（布尔判断）。总决策时延：单臂 ~35ms（IP-523 加速效果），双臂 ~55ms（整体仍优于 v11 的 ~80ms）。
+**结论**：v19 在线每步额外开销 < 1ms（角色监控 + 奖励计算，均为 O(1) 级），v18 的 <8ms 开销不变；离线预算 ≤ 10×64 次 rollout/合成周期（与 v18 的 ≤500 次干预实验分摊在不同周期）。
 
-## 5. 正确性论证
+## 5. 正确性论证（承接命题 20~26）
 
-**命题 1（SVP CBF 可满足性预检正确性）**：SVP S8→S9 增加 CBF_feasible 预检条件后，Whenever Pre_S8 ∧ Post_S8 (含 CBF_feasible) ∧ Verify_S9（含 CBF 条件重检）通过，则 ∀t≥0: h(ξ(t)) ≥ 0 ∧ u(t) = u_QP(ξ(t))。证明思路：CBF_feasible 确保 CBF-QP 可行，Verify_S9 保证 QP 解满足前向不变性，两者联合消除 S8→S9 间的 fail-open 通道。∎（CBF 理论 + 双重验证）
+**假设 B（契约-失效单调性）**：对每个机制 m，d_role(m) ≤ τ_role ⇒ q̂_m(f) ≤ q̄_m(f) ∀f ∈ Cov_obl(m)（契约满足蕴含失效概率上界成立；q̄_m 取 bootstrap CI 上端，承接 R116）。
 
-**命题 2（MMUF 自适应精度边界）**：MMUF 关键节点（FCE、SCMP）若 cond(Σ)>100 自动触发 UKF 传播，否则保持一阶泰勒。当 cond(Σ)≤100 时，一阶泰勒误差界 ΔΣ ≤ 0.05·‖Σ‖（Taylor 余项界），UKF 传播在高条件数下满足 Σ_out ≈ JΣJ^T + O(‖Σ‖²)。任一模式下，全链路不确定性误差均有界，且 Σ_out ⪯ Σ + Δ（Δ 为有界误差项）。∎（条件数界 + 矩阵不等式）
+**命题 27（势函数塑造的策略不变性）**：对任意策略 π 与折扣 γ∈[0,1)，加塑造项 F_sh = γΦ(s′)−Φ(s) 后有 G_total^π(s) = G_task^π(s) + Φ(s)（势函数折扣和的可加性），故 argmax_π 不变；又 |Φ| ≤ Φ_max，中间值估计失真 ≤ λ_safe·Φ_max·(1−γ^t)/(1−γ)。执行层安全由命题 21 独立保证，不依赖任何奖励项。∎
 
-**命题 3（动态安全余量正确性）**：γ_dyn(ρ_phys) = γ_base · ϕ(ρ_phys) 其中 ϕ(ρ_phys) = fragility·0.2 + (1-E/E_norm)·0.3。当 fragility=high 时，d_safe 实际执行值 d_safe' = d_safe · (1+0.2) = 1.2·d_safe，保证在物体易碎时有更宽的安全管；当 E<10GPa 时，控制增益实际执行值 γ' = γ · (1-0.3) = 0.7·γ，保证在软体上不施加过大控制力。∀t≥0: h(ξ(t)) ≥ 0 ⇔ γ_dyn 适配后的 CBF 条件 ∂h/∂x f + ∂h/∂x g u + α(h_dyn) ≥ 0 恒成立，其中 α(h_dyn) = γ_dyn · h。∎（物理属性调节 + CBF 理论）
+**命题 28（角色一致 ⇒ 覆盖保持与损失可观测）**：在假设 B 下，全体机制 d_role ≤ τ_role 时 C_cover ≥ C_cover^contract 且 D_AR ≥ D_AR^contract（v18 命题 22 的界在契约上界 q̄_m 下仍成立）；若某机制漂移出契约，执行阶梯（第 5~7 行）将其转为可观测事件（影子/门），静默覆盖损失 ≤ P(漏检) = δ_role（由行为嵌入分辨率与窗口决定）。故「契约看似满足而覆盖实际流失」的概率被 δ_role 上界化。∎
 
-**命题 4（十一+二软因子链非退化）**：Π_factor^v12 = Π_factor^v11 · η_theorem · η_speed，η_theorem, η_speed ∈ [0,1]。τ_i^v12 的 clamp 继承自 v11/v10/v9/v8，η_theorem, η_speed 仅作额外缩放。四级/五级回退链终点不变（DEMAND_FALLBACK_FAILED / 增加定理重验/加速优化），无接受路径绕过硬门。∎
+**命题 29（技能库安全闭包与单调回退）**：技能准入需 F_cert^skill(c) ≥ margin_h + κ_novel·ν_f（对抗参数采样下界），组合技能在计划级经 IP-541 重认证，故任意时刻 G_skill 上规划的输出仍在认证集内；快照只增（淘汰仅移除尾部技能、不改动留存技能证书），第 8 级回滚后规划能力单调不劣于快照时刻。∎
 
-**命题 5（自适应降阶蒙特卡洛有效性）**：当 cond(Σ) ≤ 100 时，N_mc 从 10000 降至 2000，根据 Cantelli 不等式：Pr[|x-μ| ≥ k·σ] ≤ 1/(1+k²)。当 k=2（对应 ~95% 置信区间）时，保证 Pr[predicate] ≥ 1-δ 的采样误差界为 1/(1+4) = 0.2，通过重要性采样修正后实际误差 ≤ 0.05。当 cond(Σ) > 100 时保持 N_mc=10000，UKF 传播误差界已在命题 2 中界定。∎（置信界 + 重要性采样修正）
+**命题 30（内在奖励挤出上界）**：预算 |R_intr| ≤ ρ_intr·R̄_task 且超限自动缩放（第 3 行），则 |V_intr^π| ≤ ρ_intr·R̄_task/(1−γ)；安全项 λ_safe·F_sh 预算独立、永不被内在项挤占，故对真实安全目标 J_true 的策略值退化 ≤ ρ_intr·R̄_task/(1−γ)，且与 λ_safe 无关。∎
 
-**前提与局限**：CBF 假设动力学模型精确（模型误差 ≤ 10% 时用鲁棒 CBF 扩展）；PPEV 假设探测动作不改变物体状态（微小扰动）；MMUF 一阶传播在强非线性处有近似误差（cond>100 时触发 UKF，误差界在命题 2）；SVP 契约语言为一阶逻辑，无法表达时序安全性质（见 BTL 注解，见最大风险）。这些前提的失效方式已在风险表 R79~R87 登记。
+**命题 31（金丝雀检测时延上界）**：若奖励代理与真实安全信号的相关性在窗口内以每步 ≥ ρ_slide 的速率衰减，则 corr_hack < ρ_min 的检测时延 ≤ (ρ_0−ρ_min)/ρ_slide + W_win 步；冻结后系统回退到仅证书行为，安全性回到 v18 命题 21 的保证——奖励黑客最坏退化为「无学习」，不退化为「不安全」。∎
 
-## 6. 实验设计
+## 6. 实验设计（在 v18 (a)~(g) 基础上增）
 
-- **平台**：Isaac Sim（Warps 可微物理 + CBF 层 + 触觉）；真机 2×Franka + GelSight Mini + Intel RealSense D455 + 本体感知（力矩传感器）。
-- **数据**：400 物体（240 seen / 160 novel），材质五分层（刚性/弹性体/易碎/颗粒/流体各 1/5）；指令 200 条模板，单臂/双臂/避障/物理属性推断各 25%。
-- **基线**：(a) EFA-v11（无 IP-522/523/524）；(b) EFA-v11 + 固定多视角融合；(c) EFA-v11 + 事后碰撞检查；(d) EFA-v11 + 固定安全余量（d_safe, γ 固定）；(e) 端到端 VLM 策略（OpenVLA 微调）。
-- **指标**：成功率（seen/novel × 材质层）、约束满足率、fail-open 率（分类：压碎/滑落/碰撞/递交失败）、回退率分布（5级）、单决策时延、PPEV 收敛轮数、SCMP 证书通过率、MMUF 分布鲁棒判定与地真力闭合一致性、η_theorem 通过率、η_speed 满足率。
-- **消融**：-SVP（单块决策），-MMUF（点估计），-SCMP（事后避障），-PPEV（静态先验），-CBF 余量调节（固定 d_safe/γ），-物理属性反馈（CBF 余量固定不变）。
-- **假设**：H1 novel 物体双臂避障成功率 +15pt（SCMP whole-body+BGC）；H2 易碎/柔性物体 fail-open 率减 75%（PPEV+MMUF 分布鲁棒+CBF 余量调节）；H3 物理属性推断 MAE 减 50%（PPEV 主动探测 vs 静态 LLM）；H4 SCMP 证书通过率 ≥ 95%（见新物体）；H5 总决策时延 < 80ms（单臂）/ < 100ms（双臂，含 whole-body CBF）；H6 定理通过率 η_theorem ≥ 0.85（见新物体）；H7 决策时延 η_speed ≥ 0.8（见实时要求）。
-- **协议**：sim 全量 + 真机每配置 50 次，随机种子 ×5 报均值±标准差；Sim2Real 物理属性偏移 {μ±30%, E±40%, ν±20%} 扫描；对抗性障碍物布局（动态/窄通道/陷阱）专项测试；材质层专项测试（易碎/柔性/刚性各 100 次）。
+- **平台**：同 v18（Isaac Sim + 因果干预 harness + 双臂 Franka 真机），新增技能投毒注入器与奖励脱钩注入器
+- **数据**：v18 故障日志 + 200 新任务场景 + 30 个未见任务变体（检验技能泛化）+ 对抗注入集（10% 恶意技能候选、proxy-reward 脱钩场景）
+- **消融**：
+  - (h) IP-548 开/关：未见变体完成率、新技能 ΔC_cover、投毒检出率
+  - (i) IP-549 开/关：静默覆盖损失事件数、d_role 告警对失效的提前量、误降级率
+  - (j) IP-550 开/关：样本效率（达基线成功率的交互步数）、安全违规次数、corr_hack 检出时延（脱钩注入下）
+  - (k) 三者协同 vs 两两组合：检验「同源评估共谋」在何种组合下可观测
+- **指标**：投毒检出率、d_role 提前告警步数、corr(R_proxy,R_true)、样本效率比、安全违规数、|G_skill| 轨迹、第 8 级触发后恢复成功率
+- **假设**：H8 未见变体完成率 +15% 且投毒检出率 ≥ 90%；H9 静默覆盖损失 ≤ 1% 且告警提前 ≥ 5 步；H10 样本效率 +30% 且脱钩检出时延 ≤ 50 步、安全违规不增
 
-## 7. 已知风险与缓解（续 v10~v12 风险表 R79~R87）
+## 7. 已知风险与缓解（续 R122~R127）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R79 | 契约语言一阶逻辑表达力不足：无法捕获「∀t h(x(t))≥0」等时序性质，Verify 可能误判 | 引入有界时序逻辑片段（BTL）作为契约注解，离线模型检查生成不变式强化 Pre/Post；运行时用 CBF 证书补足 |
-| R80 | MMUF 一阶传播在强非线性（接触/碰撞）处失真，导致分布鲁棒判定过乐观 | 关键非线性节点（FCE、SCMP）改用无迹变换（UKF）或蒙特卡洛传播（N=500），其余节点保持一阶 |
-| R81 | PPEV 探测动作在真机上可能触发安全停止（力阈值），导致估计中断 | 探测动作预检：用当前 U_phys 预测最大力，超阈值则降级为纯视觉/被动估计；探测力上限 clip 至 0.5N |
-| R82 | SCMP 离线不变集 V_θ 在新环境/新障碍物分布失效（分布外泛化） | V_θ 采用条件化架构 V_θ(x, env_emb)；在线微调用少量 CBF-QP 轨迹（MAML 风格）；fallback 到保守 d_safe 增大 |
-| R83 | SVP 检查点快照内存/时间开销随 State 规模增长 | State 仅存必要张量（用引用计数共享大张量）；检查点仅在 S1-S4（小状态），S5-S12 不设检查点 |
-| R84 | 十三项软链乘积数值下溢（Π_factor ~ 10⁻¹³）导致阈值失效 | 对数域计算：log Π = Σ log η_j；τ_i 用 log 阈值比较；软因子下界 clip 至 1e-3 |
-| R85 | CBF 余量调节的物理属性假设可能失效（fragility/E 估计误差） | 脆性/E 参数在线估计误差界 ±25%，余量调节幅度上限 clip 至 ±50%；若在线估计异常则回退至保守固定值 |
-| R86 | whole-body CBF 耦合可能引入额外计算开销（~3ms/轨迯），在 N_mc=10000 时可能突破 100ms 时延预算 | 对 d_cross 使用解析近似而非蒙特卡洛传播；关键路径上仅计算 h_cross，非关键节点跳过 |
-| R87 | 定理通过指标 η_theorem 的计算依赖 12 条定理全部通过，单条定理失效会导致 η_theorem 骤降 | 定理互证图：任一条定理失效时，通过图重构机制部分恢复（非二元全有/全无），η_theorem 降幅上限 clip 至 0.3 |
+| R122 | 奖励黑客：proxy 与真实脱钩 | corr_hack/dev 双金丝雀 + 冻结 + 仅证书回退（命题 31：最坏退化为无学习） |
+| R123 | 学习技能投毒/分布外组合失效 | CertifySkill 对抗参数采样 + 计划级重认证 + 第 8 级快照回滚 |
+| R124 | 角色描述符陈旧（与因果图同源漂移） | 与 R113 同周期刷新；L1 漂移触发重训；影子模式先行 |
+| R125 | 内在奖励挤占任务/安全奖励 | ρ_intr 预算 + 自动缩放 + λ_safe 独立预算（命题 30） |
+| R126 | 角色检查误报致过度降级 | 滞回 h_warn + 影子先于门 + 误报率预算 δ_fp 进 KPI |
+| R127 | 技能库膨胀致规划搜索爆炸 | N_skill_max + score 淘汰 + IP-541 剪枝与 IP-547 预算不变式 |
+| R128 | 同源评估共谋（本表最深层风险） | 评估信号异构化：金丝雀 R_true 接入真机违规/人工抽检等闭环外通道；评估通道间做 IP-542 式条件独立审计——评估器本身也要满足「无单点故障」 |
 
-**本轮最大风险**：**「论文发表」质量与「快速原型」效能之间的权衡失衡——为追求实时决策而进行的近似压缩（N_mc自适应降阶、UKF有界近似、CBF余量离线预计算）可能引入系统性误差，导致理论安全界限在实际执行时被突破，形成隐蔽fail-open通道。缓解：建立实时监控层，对比近似判定与精确MC结果的偏差，超过阈值时强制回退至保守模式。
+**本轮最大风险**：角色契约、corr_hack 真实信号与技能准入评估全部源自同一闭环数据——闭环被渐进污染时一致性检查会为污染状态背书，「同源评估共谋」使 14 门 8 级形式全过而安全实际坍缩；R128 的异构化缓解本身仍依赖闭环外通道的真实可得性。
 <!-- ARTIFACT:END -->
