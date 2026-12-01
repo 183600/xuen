@@ -1,0 +1,938 @@
+{
+  "base": {
+    "meta": {
+      "p_success": 0.78,
+      "phi_c": 0.6,
+      "r_c": 0.82,
+      "f_c": 0.06,
+      "ood": 0.0
+    },
+    "best": {
+      "visual": {
+        "tau": 0.96,
+        "success_rate": 0.850975,
+        "mean_steps": 49.9378,
+        "score": 0.7510994,
+        "silent_leak": 0.11259819610125109,
+        "commit_rate": 0.17185
+      },
+      "contact_veto": {
+        "tau": 0.92,
+        "success_rate": 0.850975,
+        "mean_steps": 48.3916,
+        "score": 0.7541918000000001,
+        "silent_leak": 0.06368473561689392,
+        "commit_rate": 0.3007
+      },
+      "cava": {
+        "tau": 0.92,
+        "success_rate": 0.88065,
+        "mean_steps": 49.3498,
+        "score": 0.7819504,
+        "silent_leak": 0.06368473561689392,
+        "commit_rate": 0.3007
+      }
+    },
+    "oracle": {
+      "success_rate": 0.8975,
+      "mean_steps": 43.43815,
+      "score": 0.8106237,
+      "silent_leak": 0.0,
+      "commit_rate": 0.7799
+    },
+    "curve": {
+      "visual": [
+        {
+          "tau": 0.5,
+          "success_rate": 0.7799,
+          "mean_steps": 40.0003,
+          "score": 0.6998994000000001,
+          "silent_leak": 0.2200805020125503,
+          "commit_rate": 0.999975
+        },
+        {
+          "tau": 0.52,
+          "success_rate": 0.779925,
+          "mean_steps": 40.0012,
+          "score": 0.6999226,
+          "silent_leak": 0.22002200220022003,
+          "commit_rate": 0.9999
+        },
+        {
+          "tau": 0.54,
+          "success_rate": 0.779975,
+          "mean_steps": 40.0021,
+          "score": 0.6999708,
+          "silent_leak": 0.21996349361138198,
+          "commit_rate": 0.999825
+        },
+        {
+          "tau": 0.56,
+          "success_rate": 0.780025,
+          "mean_steps": 40.0036,
+          "score": 0.7000177999999999,
+          "silent_leak": 0.21986595978793638,
+          "commit_rate": 0.9997
+        },
+        {
+          "tau": 0.58,
+          "success_rate": 0.780075,
+          "mean_steps": 40.0057,
+          "score": 0.7000636,
+          "silent_leak": 0.21972937145143942,
+          "commit_rate": 0.999525
+        },
+        {
+          "tau": 0.6,
+          "success_rate": 0.780275,
+          "mean_steps": 40.0108,
+          "score": 0.7002534,
+          "silent_leak": 0.21939745771194075,
+          "commit_rate": 0.9991
+        },
+        {
+          "tau": 0.62,
+          "success_rate": 0.780575,
+          "mean_steps": 40.0198,
+          "score": 0.7005354,
+          "silent_leak": 0.21883607953122652,
+          "commit_rate": 0.99835
+        },
+        {
+          "tau": 0.64,
+          "success_rate": 0.781,
+          "mean_steps": 40.0354,
+          "score": 0.7009292,
+          "silent_leak": 0.21789278371195026,
+          "commit_rate": 0.99705
+        },
+        {
+          "tau": 0.66,
+          "success_rate": 0.78185,
+          "mean_steps": 40.0645,
+          "score": 0.701721,
+          "silent_leak": 0.21618700515269573,
+          "commit_rate": 0.994625
+        },
+        {
+          "tau": 0.68,
+          "success_rate": 0.783275,
+          "mean_steps": 40.111,
+          "score": 0.703053,
+          "silent_leak": 0.21362604087812265,
+          "commit_rate": 0.99075
+        },
+        {
+          "tau": 0.7,
+          "success_rate": 0.784675,
+          "mean_steps": 40.1875,
+          "score": 0.7043,
+          "silent_leak": 0.20965079365079364,
+          "commit_rate": 0.984375
+        },
+        {
+          "tau": 0.72,
+          "success_rate": 0.787075,
+          "mean_steps": 40.3072,
+          "score": 0.7064606,
+          "silent_leak": 0.20402298850574713,
+          "commit_rate": 0.9744
+        },
+        {
+          "tau": 0.74,
+          "success_rate": 0.79065,
+          "mean_steps": 40.4749,
+          "score": 0.7097002,
+          "silent_leak": 0.19689200093708514,
+          "commit_rate": 0.960425
+        },
+        {
+          "tau": 0.76,
+          "success_rate": 0.7945,
+          "mean_steps": 40.723,
+          "score": 0.713054,
+          "silent_leak": 0.18893322692205375,
+          "commit_rate": 0.93975
+        },
+        {
+          "tau": 0.78,
+          "success_rate": 0.79935,
+          "mean_steps": 41.0881,
+          "score": 0.7171738,
+          "silent_leak": 0.18046353064086,
+          "commit_rate": 0.909325
+        },
+        {
+          "tau": 0.8,
+          "success_rate": 0.80535,
+          "mean_steps": 41.6074,
+          "score": 0.7221352,
+          "silent_leak": 0.17089082616477108,
+          "commit_rate": 0.86605
+        },
+        {
+          "tau": 0.82,
+          "success_rate": 0.812225,
+          "mean_steps": 42.2968,
+          "score": 0.7276313999999999,
+          "silent_leak": 0.1600605985654217,
+          "commit_rate": 0.8086
+        },
+        {
+          "tau": 0.84,
+          "success_rate": 0.819425,
+          "mean_steps": 43.201,
+          "score": 0.733023,
+          "silent_leak": 0.14889191953631095,
+          "commit_rate": 0.73325
+        },
+        {
+          "tau": 0.86,
+          "success_rate": 0.826575,
+          "mean_steps": 44.2648,
+          "score": 0.7380454,
+          "silent_leak": 0.13923363326093702,
+          "commit_rate": 0.6446
+        },
+        {
+          "tau": 0.88,
+          "success_rate": 0.8331,
+          "mean_steps": 45.4678,
+          "score": 0.7421644,
+          "silent_leak": 0.12928263066042067,
+          "commit_rate": 0.54435
+        },
+        {
+          "tau": 0.9,
+          "success_rate": 0.8389,
+          "mean_steps": 46.6966,
+          "score": 0.7455068,
+          "silent_leak": 0.12269487498585813,
+          "commit_rate": 0.44195
+        },
+        {
+          "tau": 0.92,
+          "success_rate": 0.844,
+          "mean_steps": 47.929,
+          "score": 0.748142,
+          "silent_leak": 0.11753868828297716,
+          "commit_rate": 0.33925
+        },
+        {
+          "tau": 0.94,
+          "success_rate": 0.84765,
+          "mean_steps": 49.0204,
+          "score": 0.7496092,
+          "silent_leak": 0.11629077728554169,
+          "commit_rate": 0.2483
+        },
+        {
+          "tau": 0.96,
+          "success_rate": 0.850975,
+          "mean_steps": 49.9378,
+          "score": 0.7510994,
+          "silent_leak": 0.11259819610125109,
+          "commit_rate": 0.17185
+        }
+      ],
+      "contact_veto": [
+        {
+          "tau": 0.5,
+          "success_rate": 0.819425,
+          "mean_steps": 41.9164,
+          "score": 0.7355921999999999,
+          "silent_leak": 0.1258776627394978,
+          "commit_rate": 0.8403
+        },
+        {
+          "tau": 0.52,
+          "success_rate": 0.819425,
+          "mean_steps": 41.9164,
+          "score": 0.7355921999999999,
+          "silent_leak": 0.1258776627394978,
+          "commit_rate": 0.8403
+        },
+        {
+          "tau": 0.54,
+          "success_rate": 0.819475,
+          "mean_steps": 41.9173,
+          "score": 0.7356404,
+          "silent_leak": 0.1257996370019935,
+          "commit_rate": 0.840225
+        },
+        {
+          "tau": 0.56,
+          "success_rate": 0.8195,
+          "mean_steps": 41.9179,
+          "score": 0.7356642,
+          "silent_leak": 0.12574761210462107,
+          "commit_rate": 0.840175
+        },
+        {
+          "tau": 0.58,
+          "success_rate": 0.81955,
+          "mean_steps": 41.9194,
+          "score": 0.7357112,
+          "silent_leak": 0.12561752276650198,
+          "commit_rate": 0.84005
+        },
+        {
+          "tau": 0.6,
+          "success_rate": 0.81965,
+          "mean_steps": 41.9227,
+          "score": 0.7358046,
+          "silent_leak": 0.1253311899020571,
+          "commit_rate": 0.839775
+        },
+        {
+          "tau": 0.62,
+          "success_rate": 0.81975,
+          "mean_steps": 41.9275,
+          "score": 0.735895,
+          "silent_leak": 0.12494415487714072,
+          "commit_rate": 0.839375
+        },
+        {
+          "tau": 0.64,
+          "success_rate": 0.819975,
+          "mean_steps": 41.9359,
+          "score": 0.7361032000000001,
+          "silent_leak": 0.12427340745819299,
+          "commit_rate": 0.838675
+        },
+        {
+          "tau": 0.66,
+          "success_rate": 0.820425,
+          "mean_steps": 41.9515,
+          "score": 0.7365219999999999,
+          "silent_leak": 0.12312285415733691,
+          "commit_rate": 0.837375
+        },
+        {
+          "tau": 0.68,
+          "success_rate": 0.821025,
+          "mean_steps": 41.9758,
+          "score": 0.7370734,
+          "silent_leak": 0.12153588316274616,
+          "commit_rate": 0.83535
+        },
+        {
+          "tau": 0.7,
+          "success_rate": 0.8217,
+          "mean_steps": 42.0187,
+          "score": 0.7376626,
+          "silent_leak": 0.11893240359472212,
+          "commit_rate": 0.831775
+        },
+        {
+          "tau": 0.72,
+          "success_rate": 0.822725,
+          "mean_steps": 42.0841,
+          "score": 0.7385568,
+          "silent_leak": 0.11575348682419145,
+          "commit_rate": 0.826325
+        },
+        {
+          "tau": 0.74,
+          "success_rate": 0.824625,
+          "mean_steps": 42.1933,
+          "score": 0.7402384000000001,
+          "silent_leak": 0.11080179877022851,
+          "commit_rate": 0.817225
+        },
+        {
+          "tau": 0.76,
+          "success_rate": 0.8264,
+          "mean_steps": 42.361,
+          "score": 0.7416780000000001,
+          "silent_leak": 0.10606909430438842,
+          "commit_rate": 0.80325
+        },
+        {
+          "tau": 0.78,
+          "success_rate": 0.829025,
+          "mean_steps": 42.6322,
+          "score": 0.7437606,
+          "silent_leak": 0.10055722795106642,
+          "commit_rate": 0.78065
+        },
+        {
+          "tau": 0.8,
+          "success_rate": 0.83215,
+          "mean_steps": 43.0318,
+          "score": 0.7460863999999999,
+          "silent_leak": 0.09446711714725363,
+          "commit_rate": 0.74735
+        },
+        {
+          "tau": 0.82,
+          "success_rate": 0.835725,
+          "mean_steps": 43.5844,
+          "score": 0.7485562,
+          "silent_leak": 0.08723085697989448,
+          "commit_rate": 0.7013
+        },
+        {
+          "tau": 0.84,
+          "success_rate": 0.83885,
+          "mean_steps": 44.3113,
+          "score": 0.7502274,
+          "silent_leak": 0.08178235592492879,
+          "commit_rate": 0.640725
+        },
+        {
+          "tau": 0.86,
+          "success_rate": 0.8425,
+          "mean_steps": 45.2107,
+          "score": 0.7520786,
+          "silent_leak": 0.07516238787503866,
+          "commit_rate": 0.565775
+        },
+        {
+          "tau": 0.88,
+          "success_rate": 0.84575,
+          "mean_steps": 46.2418,
+          "score": 0.7532664,
+          "silent_leak": 0.0691361883922059,
+          "commit_rate": 0.47985
+        },
+        {
+          "tau": 0.9,
+          "success_rate": 0.848475,
+          "mean_steps": 47.3122,
+          "score": 0.7538506,
+          "silent_leak": 0.06572379367720466,
+          "commit_rate": 0.39065
+        },
+        {
+          "tau": 0.92,
+          "success_rate": 0.850975,
+          "mean_steps": 48.3916,
+          "score": 0.7541918000000001,
+          "silent_leak": 0.06368473561689392,
+          "commit_rate": 0.3007
+        },
+        {
+          "tau": 0.94,
+          "success_rate": 0.852625,
+          "mean_steps": 49.3567,
+          "score": 0.7539116,
+          "silent_leak": 0.06401089547156963,
+          "commit_rate": 0.220275
+        },
+        {
+          "tau": 0.96,
+          "success_rate": 0.854425,
+          "mean_steps": 50.1706,
+          "score": 0.7540838,
+          "silent_leak": 0.06051164316169236,
+          "commit_rate": 0.15245
+        }
+      ],
+      "cava": [
+        {
+          "tau": 0.5,
+          "success_rate": 0.8491,
+          "mean_steps": 42.8746,
+          "score": 0.7633508,
+          "silent_leak": 0.1258776627394978,
+          "commit_rate": 0.8403
+        },
+        {
+          "tau": 0.52,
+          "success_rate": 0.8491,
+          "mean_steps": 42.8746,
+          "score": 0.7633508,
+          "silent_leak": 0.1258776627394978,
+          "commit_rate": 0.8403
+        },
+        {
+          "tau": 0.54,
+          "success_rate": 0.84915,
+          "mean_steps": 42.8755,
+          "score": 0.7633989999999999,
+          "silent_leak": 0.1257996370019935,
+          "commit_rate": 0.840225
+        },
+        {
+          "tau": 0.56,
+          "success_rate": 0.849175,
+          "mean_steps": 42.8761,
+          "score": 0.7634228000000001,
+          "silent_leak": 0.12574761210462107,
+          "commit_rate": 0.840175
+        },
+        {
+          "tau": 0.58,
+          "success_rate": 0.849225,
+          "mean_steps": 42.8776,
+          "score": 0.7634698,
+          "silent_leak": 0.12561752276650198,
+          "commit_rate": 0.84005
+        },
+        {
+          "tau": 0.6,
+          "success_rate": 0.849325,
+          "mean_steps": 42.8809,
+          "score": 0.7635632,
+          "silent_leak": 0.1253311899020571,
+          "commit_rate": 0.839775
+        },
+        {
+          "tau": 0.62,
+          "success_rate": 0.849425,
+          "mean_steps": 42.8857,
+          "score": 0.7636536,
+          "silent_leak": 0.12494415487714072,
+          "commit_rate": 0.839375
+        },
+        {
+          "tau": 0.64,
+          "success_rate": 0.84965,
+          "mean_steps": 42.8941,
+          "score": 0.7638618,
+          "silent_leak": 0.12427340745819299,
+          "commit_rate": 0.838675
+        },
+        {
+          "tau": 0.66,
+          "success_rate": 0.8501,
+          "mean_steps": 42.9097,
+          "score": 0.7642806,
+          "silent_leak": 0.12312285415733691,
+          "commit_rate": 0.837375
+        },
+        {
+          "tau": 0.68,
+          "success_rate": 0.8507,
+          "mean_steps": 42.934,
+          "score": 0.764832,
+          "silent_leak": 0.12153588316274616,
+          "commit_rate": 0.83535
+        },
+        {
+          "tau": 0.7,
+          "success_rate": 0.851375,
+          "mean_steps": 42.9769,
+          "score": 0.7654212,
+          "silent_leak": 0.11893240359472212,
+          "commit_rate": 0.831775
+        },
+        {
+          "tau": 0.72,
+          "success_rate": 0.8524,
+          "mean_steps": 43.0423,
+          "score": 0.7663154000000001,
+          "silent_leak": 0.11575348682419145,
+          "commit_rate": 0.826325
+        },
+        {
+          "tau": 0.74,
+          "success_rate": 0.8543,
+          "mean_steps": 43.1515,
+          "score": 0.7679969999999999,
+          "silent_leak": 0.11080179877022851,
+          "commit_rate": 0.817225
+        },
+        {
+          "tau": 0.76,
+          "success_rate": 0.856075,
+          "mean_steps": 43.3192,
+          "score": 0.7694366,
+          "silent_leak": 0.10606909430438842,
+          "commit_rate": 0.80325
+        },
+        {
+          "tau": 0.78,
+          "success_rate": 0.8587,
+          "mean_steps": 43.5904,
+          "score": 0.7715192,
+          "silent_leak": 0.10055722795106642,
+          "commit_rate": 0.78065
+        },
+        {
+          "tau": 0.8,
+          "success_rate": 0.861825,
+          "mean_steps": 43.99,
+          "score": 0.7738449999999999,
+          "silent_leak": 0.09446711714725363,
+          "commit_rate": 0.74735
+        },
+        {
+          "tau": 0.82,
+          "success_rate": 0.8654,
+          "mean_steps": 44.5426,
+          "score": 0.7763148,
+          "silent_leak": 0.08723085697989448,
+          "commit_rate": 0.7013
+        },
+        {
+          "tau": 0.84,
+          "success_rate": 0.868525,
+          "mean_steps": 45.2695,
+          "score": 0.777986,
+          "silent_leak": 0.08178235592492879,
+          "commit_rate": 0.640725
+        },
+        {
+          "tau": 0.86,
+          "success_rate": 0.872175,
+          "mean_steps": 46.1689,
+          "score": 0.7798372,
+          "silent_leak": 0.07516238787503866,
+          "commit_rate": 0.565775
+        },
+        {
+          "tau": 0.88,
+          "success_rate": 0.875425,
+          "mean_steps": 47.2,
+          "score": 0.781025,
+          "silent_leak": 0.0691361883922059,
+          "commit_rate": 0.47985
+        },
+        {
+          "tau": 0.9,
+          "success_rate": 0.87815,
+          "mean_steps": 48.2704,
+          "score": 0.7816092,
+          "silent_leak": 0.06572379367720466,
+          "commit_rate": 0.39065
+        },
+        {
+          "tau": 0.92,
+          "success_rate": 0.88065,
+          "mean_steps": 49.3498,
+          "score": 0.7819504,
+          "silent_leak": 0.06368473561689392,
+          "commit_rate": 0.3007
+        },
+        {
+          "tau": 0.94,
+          "success_rate": 0.8823,
+          "mean_steps": 50.3149,
+          "score": 0.7816702,
+          "silent_leak": 0.06401089547156963,
+          "commit_rate": 0.220275
+        },
+        {
+          "tau": 0.96,
+          "success_rate": 0.8841,
+          "mean_steps": 51.1288,
+          "score": 0.7818423999999999,
+          "silent_leak": 0.06051164316169236,
+          "commit_rate": 0.15245
+        }
+      ]
+    }
+  },
+  "same_tau_0.80": {
+    "visual": {
+      "tau": 0.8,
+      "success_rate": 0.80535,
+      "mean_steps": 41.6074,
+      "score": 0.7221352,
+      "silent_leak": 0.17089082616477108,
+      "commit_rate": 0.86605
+    },
+    "contact_veto": {
+      "tau": 0.8,
+      "success_rate": 0.83215,
+      "mean_steps": 43.0318,
+      "score": 0.7460863999999999,
+      "silent_leak": 0.09446711714725363,
+      "commit_rate": 0.74735
+    },
+    "cava": {
+      "tau": 0.8,
+      "success_rate": 0.861825,
+      "mean_steps": 43.99,
+      "score": 0.7738449999999999,
+      "silent_leak": 0.09446711714725363,
+      "commit_rate": 0.74735
+    }
+  },
+  "ood_scan": [
+    {
+      "ood": 0.0,
+      "meta": {
+        "p_success": 0.78,
+        "phi_c": 0.6,
+        "r_c": 0.82,
+        "f_c": 0.06,
+        "ood": 0.0
+      },
+      "best": {
+        "visual": {
+          "tau": 0.96,
+          "success_rate": 0.850975,
+          "mean_steps": 49.9378,
+          "score": 0.7510994,
+          "silent_leak": 0.11259819610125109,
+          "commit_rate": 0.17185
+        },
+        "contact_veto": {
+          "tau": 0.92,
+          "success_rate": 0.850975,
+          "mean_steps": 48.3916,
+          "score": 0.7541918000000001,
+          "silent_leak": 0.06368473561689392,
+          "commit_rate": 0.3007
+        },
+        "cava": {
+          "tau": 0.92,
+          "success_rate": 0.88065,
+          "mean_steps": 49.3498,
+          "score": 0.7819504,
+          "silent_leak": 0.06368473561689392,
+          "commit_rate": 0.3007
+        }
+      },
+      "oracle": {
+        "success_rate": 0.8975,
+        "mean_steps": 43.43815,
+        "score": 0.8106237,
+        "silent_leak": 0.0,
+        "commit_rate": 0.7799
+      }
+    },
+    {
+      "ood": 0.03,
+      "meta": {
+        "p_success": 0.78,
+        "phi_c": 0.6,
+        "r_c": 0.82,
+        "f_c": 0.06,
+        "ood": 0.03
+      },
+      "best": {
+        "visual": {
+          "tau": 0.96,
+          "success_rate": 0.842975,
+          "mean_steps": 49.7377,
+          "score": 0.7434996,
+          "silent_leak": 0.18711046280334173,
+          "commit_rate": 0.188525
+        },
+        "contact_veto": {
+          "tau": 0.96,
+          "success_rate": 0.8496,
+          "mean_steps": 50.0746,
+          "score": 0.7494508,
+          "silent_leak": 0.10065440947335619,
+          "commit_rate": 0.16045
+        },
+        "cava": {
+          "tau": 0.96,
+          "success_rate": 0.876475,
+          "mean_steps": 51.0208,
+          "score": 0.7744333999999999,
+          "silent_leak": 0.10065440947335619,
+          "commit_rate": 0.16045
+        }
+      },
+      "oracle": {
+        "success_rate": 0.8964,
+        "mean_steps": 43.42105,
+        "score": 0.8095578999999999,
+        "silent_leak": 0.0,
+        "commit_rate": 0.78055
+      }
+    },
+    {
+      "ood": 0.06,
+      "meta": {
+        "p_success": 0.78,
+        "phi_c": 0.6,
+        "r_c": 0.82,
+        "f_c": 0.06,
+        "ood": 0.06
+      },
+      "best": {
+        "visual": {
+          "tau": 0.96,
+          "success_rate": 0.834225,
+          "mean_steps": 49.483,
+          "score": 0.735259,
+          "silent_leak": 0.27056019070321813,
+          "commit_rate": 0.20975
+        },
+        "contact_veto": {
+          "tau": 0.96,
+          "success_rate": 0.845225,
+          "mean_steps": 49.9459,
+          "score": 0.7453332,
+          "silent_leak": 0.15904775814225208,
+          "commit_rate": 0.171175
+        },
+        "cava": {
+          "tau": 0.96,
+          "success_rate": 0.873975,
+          "mean_steps": 50.9197,
+          "score": 0.7721355999999999,
+          "silent_leak": 0.15904775814225208,
+          "commit_rate": 0.171175
+        }
+      },
+      "oracle": {
+        "success_rate": 0.892075,
+        "mean_steps": 43.48555,
+        "score": 0.8051039,
+        "silent_leak": 0.0,
+        "commit_rate": 0.77545
+      }
+    },
+    {
+      "ood": 0.1,
+      "meta": {
+        "p_success": 0.78,
+        "phi_c": 0.6,
+        "r_c": 0.82,
+        "f_c": 0.06,
+        "ood": 0.1
+      },
+      "best": {
+        "visual": {
+          "tau": 0.96,
+          "success_rate": 0.824925,
+          "mean_steps": 49.0822,
+          "score": 0.7267606,
+          "silent_leak": 0.37559119884844744,
+          "commit_rate": 0.24315
+        },
+        "contact_veto": {
+          "tau": 0.96,
+          "success_rate": 0.84115,
+          "mean_steps": 49.7587,
+          "score": 0.7416326,
+          "silent_leak": 0.23316825056886628,
+          "commit_rate": 0.186775
+        },
+        "cava": {
+          "tau": 0.96,
+          "success_rate": 0.86915,
+          "mean_steps": 50.72035,
+          "score": 0.7677092999999999,
+          "silent_leak": 0.23316825056886628,
+          "commit_rate": 0.186775
+        }
+      },
+      "oracle": {
+        "success_rate": 0.8968,
+        "mean_steps": 43.4185,
+        "score": 0.809963,
+        "silent_leak": 0.0,
+        "commit_rate": 0.7811
+      }
+    }
+  ],
+  "fidelity_scan": [
+    {
+      "r_c": 0.5,
+      "f_c": 0.02,
+      "cava_score": 0.7696896,
+      "visual_score": 0.7515992,
+      "gain_pt": 1.809039999999995,
+      "cava_success": 0.8708,
+      "cava_silent_leak": 0.08454404945904173
+    },
+    {
+      "r_c": 0.5,
+      "f_c": 0.06,
+      "cava_score": 0.7662841,
+      "visual_score": 0.7515992,
+      "gain_pt": 1.46849,
+      "cava_success": 0.867975,
+      "cava_silent_leak": 0.08690054715159318
+    },
+    {
+      "r_c": 0.5,
+      "f_c": 0.15,
+      "cava_score": 0.7583226,
+      "visual_score": 0.7515992,
+      "gain_pt": 0.6723399999999935,
+      "cava_success": 0.86135,
+      "cava_silent_leak": 0.09010444326429456
+    },
+    {
+      "r_c": 0.65,
+      "f_c": 0.02,
+      "cava_score": 0.7758919,
+      "visual_score": 0.7515992,
+      "gain_pt": 2.4292699999999945,
+      "cava_success": 0.877275,
+      "cava_silent_leak": 0.07438662290982966
+    },
+    {
+      "r_c": 0.65,
+      "f_c": 0.06,
+      "cava_score": 0.7724863999999999,
+      "visual_score": 0.7515992,
+      "gain_pt": 2.0887199999999884,
+      "cava_success": 0.87445,
+      "cava_silent_leak": 0.07634706169623963
+    },
+    {
+      "r_c": 0.65,
+      "f_c": 0.15,
+      "cava_score": 0.7645249,
+      "visual_score": 0.7515992,
+      "gain_pt": 1.292569999999993,
+      "cava_success": 0.867825,
+      "cava_silent_leak": 0.07852276801721048
+    },
+    {
+      "r_c": 0.82,
+      "f_c": 0.02,
+      "cava_score": 0.7837485000000001,
+      "visual_score": 0.7515992,
+      "gain_pt": 3.2149300000000047,
+      "cava_success": 0.8837,
+      "cava_silent_leak": 0.06281760190290843
+    },
+    {
+      "r_c": 0.82,
+      "f_c": 0.06,
+      "cava_score": 0.7803502,
+      "visual_score": 0.7515992,
+      "gain_pt": 2.875099999999997,
+      "cava_success": 0.88095,
+      "cava_silent_leak": 0.06407657657657657
+    },
+    {
+      "r_c": 0.82,
+      "f_c": 0.15,
+      "cava_score": 0.7723779,
+      "visual_score": 0.7515992,
+      "gain_pt": 2.077869999999993,
+      "cava_success": 0.874475,
+      "cava_silent_leak": 0.06474462532620852
+    },
+    {
+      "r_c": 0.95,
+      "f_c": 0.02,
+      "cava_score": 0.7898748,
+      "visual_score": 0.7515992,
+      "gain_pt": 3.8275599999999965,
+      "cava_success": 0.88805,
+      "cava_silent_leak": 0.055143836162244005
+    },
+    {
+      "r_c": 0.95,
+      "f_c": 0.06,
+      "cava_score": 0.7865038999999999,
+      "visual_score": 0.7515992,
+      "gain_pt": 3.49046999999999,
+      "cava_success": 0.8854,
+      "cava_silent_leak": 0.05539431130276142
+    },
+    {
+      "r_c": 0.95,
+      "f_c": 0.15,
+      "cava_score": 0.778509,
+      "visual_score": 0.7515992,
+      "gain_pt": 2.6909799999999984,
+      "cava_success": 0.879125,
+      "cava_silent_leak": 0.055089820359281436
+    }
+  ]
+}
