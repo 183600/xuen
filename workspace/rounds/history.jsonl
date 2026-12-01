@@ -7570,3 +7570,15 @@
 {"event": "candidate", "id": "20261201-132429-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-01 13:24:29"}
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261130-235417-r1", "changed": ["idea", "artifact"], "ts": "2026-12-01 13:24:30"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-01 13:25:57"}
+{"event": "candidate", "id": "20261201-133841-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-01 13:38:41"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261130-235417-r1", "changed": ["idea", "artifact"], "ts": "2026-12-01 13:38:43"}
+{"event": "candidate", "id": "20261201-134501-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-01 13:45:01"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261130-235417-r1", "changed": ["idea", "artifact"], "ts": "2026-12-01 13:45:03"}
+{"event": "verdict", "id": "20261201-133841-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-01 13:48:41"}
+{"event": "candidate", "id": "20261201-135239-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-01 13:52:39"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261130-235417-r1", "changed": ["idea", "artifact"], "ts": "2026-12-01 13:52:40"}
+{"event": "verdict", "id": "20261201-135239-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-01 14:02:39"}
+{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261130-235417-r1", "changed": ["idea", "artifact"], "ts": "2026-12-01 14:02:39"}
+{"event": "candidate", "id": "20261201-141702-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-01 14:17:02"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261130-235417-r1", "changed": ["idea", "artifact"], "ts": "2026-12-01 14:17:04"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-01 14:26:45"}
