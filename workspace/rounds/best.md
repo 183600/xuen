@@ -1,297 +1,197 @@
 <!-- IDEA:START -->
-**灵感词**：机械臂、伦理审查
+**灵感词**：角色一致性、材料选型、灵巧操作
 
-**继承关系**：本轮（DVR-v28）在 DVR-v27（IP-591~IP-596 FLCP/FPA/SIREN/AIDA/LRCG/VL-FDC，公理 A62~A64，定理 10~11，命题 76~83，风险 R187~R200，硬门 39~42，消融 (ay)~(bh)）基础上扩展。本轮编号自 IP-597、命题 84、定理 12、公理 A65、R201、硬门 43、消融 (bi) 顺延。v27 把认证从「模块」抬升到「服务旅程」，但没有回答一个更尖锐的问题：**当执行体本身具有不可逆的物理伤害能力时，谁有资格判定这段旅程在伦理上可接受？** v27 的 AIDA 只审计「传感器 / 机构 / 认知」的独立性，默认伦理判断可以外挂给一个中立的审查者；但在真实部署中，伦理审查者常与执行者共享目标、数据、激励与交付压力，因而会与执行者**同错**。本轮两个灵感词构成「道德执行闭环」：机械臂是**道德执行器**，其力 / 距 / 驻留时间把抽象伦理原则翻译为可测量的**道德签名**；伦理审查则从「部署前一次性盖章」改写为**运行时持续、可撤销、可审计的伦理认证**，并要求审查者自身独立于被审查者。
+**继承关系**：本轮（DVR-v28）在 DVR-v27（IP-591~IP-596 FLCP/FPA/SIREN/AIDA/LRCG/VL-FDC，公理 A62~A64，定理 10~11，命题 76~83，风险 R187~R200，硬门 39~42，消融 (ay)~(bh)）基础上扩展。本轮编号自 IP-604、命题 91、定理 14、公理 A68、R211、硬门 47、消融 (ci)~(ck) 顺延。v27 完成「道德执行闭环」的结构化建模（MAS/MRP/EIA/PRG/ELC/LERG），但留下了更根本性的两个维度：**角色一致性**——在高度协同的执行体网络中，如何防御单个节点的道德失效蔓延；**灵巧操作的可验证性**——机械臂的瞬时高自由度动作如何在伦理闭环内保持可解释、可审计。v28 把「材料选型」从工程实现细节升华为**伦理后勤建设**：选用的数据存储、计算平台与接口设计，决定了 G_eth 的防篡改性、可撤销性与跨域共享能力。
 
 **直觉与动机**：
 
-1. **「机械臂」→ 从「安全执行体」到「道德执行器 + 道德作用面」**：安全的问句是「会不会坏」，伦理的问句是「即使一切按设计正常工作，这样做是否正当」。机械臂与人的每次接触都携带一组与安全正交的道德量：峰值接触力 F、最近人距 d、在脆弱个体附近的驻留时长 T、动作可逆性 R、以及覆盖受影响群体的同意完整度 C。它们共同定义**道德签名** σ(τ)=(F,d,T,R,C)，其可行域就是**道德作用面 M_env**。关键直觉：安全包络 S_env 内的动作仍可能越出 M_env（例如「合法但不当」的高力长时接触），因此安全认证不能替代伦理审查；反之伦理审查也不能替代安全。机械臂的冗余零空间再次派上用场：可在不改末端任务轨迹的前提下压低 σ(τ) 的道德分量（减小 F、拉开 d、缩短 T、优先选可逆路径），把伦理从「事后辩护」变成「在线可优化变量」。
+1. **「角色一致性」→ 从「机构分离」到「行为一致性」**：A65 的「审查机构」分离是离线的、结构性的；但当 N_eff^eth≥2 的审查者在线上与执行者共享同一云端控制台时，角色边界会被「会话劫持」或「权限提升」所侵蚀。我们引入**行为一致性代数**：定义每位参与者的角色集合 Ω_i（如 {审查者、执行者、监督者、修复者}），以及它们在每个时间切片 t 的位姿 π_i(t)∈Ω_i。**一致性损失** L_cons(t)=|{ω∈Ω | ∃i s.t. π_i(t)≠ω}|。当 L_cons(t)>0 时，表示有角色在线上“跑位”，触发自动撤回 cert_ethics。关键洞见：机械臂的每个关节都可以视为一个「软角色」，其控制模组的激活方式（运动/阻力/力矩/悬停）必须匹配作业角色；否则在零空间修正中也会悄然生成伦理风险。
 
-2. **「伦理审查」→ 从「时点批准」到「运行时伦理认证 + 可审计道德溯源」**：IRB / 伦理委员会的成熟实践（知情同意、风险-收益比例性、脆弱群体保护、可撤销与退出权、伤害补偿）本质上是一套**过程规范**，却被工程系统压缩成一次部署前签字。本轮把它形式化为四个可执行部件：**动态同意引擎 DCE**（同意是随情境变化、可撤销、需理解门控的运行时状态，而非一次性 token）、**比例性审查门 PRG**（在道德不确定性下用 credal set + maximin 给出保守的风险-收益裁决）、**道德残留与修复溯源 MRP**（不可逆伤害留下不可清零的 residue，修复只能减轻、不能抹除）、以及**伦理全周期证书 ELC**（按旅程签发、带时效、可吊销）。
+2. **「材料选型」→ 伦理账本的「可验证存储」**：G_eth 需要抵抗「后期洗白」（R202）与「前期篡改」（R211）两种威胁。我们把材料选型形式化为**伦理存储模型**：三层防护 —— 1) 零知识存储（zk-STARK）：同意哈希与判决 Merkle 根可证明无 tampering；2) 内容不可删除的不可变日志（append-only WORM）：residue 与 repair 记录只增不删；3) 多副本容错（erasure-coded shards）：N_eff^eth 副本分布不落在同一组织。材料选型的核心指标是**完整性延迟 I_max**（从冲突发现到链上确认）与**恢复阈值 T_rec**（≥ 2N/3+1 副本可用时可恢复）。
 
-3. **二者合成 → 伦理审查的不可自证性（独立性）+ 道德残留的不可洗白性（诚实性）**：v27 的独立性只覆盖「通道」，本轮必须覆盖「机构」。若机械臂或其运营方同时充当伦理判断者，则执行者与审查者共享同一共同因 c（同一目标函数、同一数据、同一 KPI），二者误差完全相关，审查带来**零独立保证**（定理 12：自我审查不可能性）。因此伦理审查必须满足**结构性分离**：信息屏障 + 目标分离 + 有效独立源数 N_eff^eth ≥ 2（硬门 44）。另一方面，v27 的服务恢复（SRO）会诱导「道德洗白」——只要把伤害修好就当没发生——从而再次饿死对不可逆伤害的感知；MRP 用**残留守恒**（命题 87）把「修复」与「否认」在结构上解耦（硬门 45），保证诚实性地板 h_honest 不被恢复机制侵蚀。
+3. **「灵巧操作」→ 瞬时高自由度动作的可解释约束**：人类的「灵巧操作」往往在亚毫秒级完成，一瞬间完成从「握力」到「精抓」的模式切换。传统轨迹规划把它拆解为多段锚点，导致「瞬时伦理风险」——在分段过渡的毫米级轨迹上，σ(τ) 的 F、d、T 瞬间飙升。我们设计**灵巧动作分解库 LAD**：<br>
+   a) **分解原则**：把自由度 >7 的瞬时操作，按「摆动锚点」(swing anchor) / 「稳撑支点」(stabilizing anchor) / 「过渡缓冲」(transition cushion) 三层次分解<br>
+   b) **可解释变量**：引入「瞬时力谱密度」φ(t) 与「微距突变」δd(t)，约束其 L2 范数 ≤ τ_pose 的平滑阈值，从而把 ∇_pose σ 的瞬时峰值压制在θ_pose 以内（IP-604-MAS-QuickHand）<br>
+   c) **验证接口**：每个灵巧原语生成「轻约束签名」ς，仅存 G_eth，供现场复核；实际执行时由 EIA 交叉验证ς 与实际感知的一致性。
 
-**关键洞见**：v27 是「服务工程」，v28 是「道德治理工程」。技术认证回答「系统是否可靠」，伦理认证回答「可靠地做这件事是否正当」，二者不可互相归约。机械臂的道德签名把规范语言翻译为可测物理量，但这也打开了 **Goodhart 攻击面**：系统可能优化签名指标而非真正减少伤害（R210）。伦理审查的独立性（定理 12）与道德残留的不可洗白（命题 87）是同一枚硬币的两面：前者防止「审查者与作恶者同错」，后者防止「作恶者用成功善后否认作恶」；二者共同要求一个**不可被执行者单方面改写的道德账本** G_eth。
+**关键洞见**：
 
-**本轮最大风险**：伦理审查俘获 / 自我审查风险（R201）——当审查者与执行者共享目标、数据或激励时，N_eff^eth 塌缩为 1，伦理证书退化为「自证清白」的合规剧场，系统却在「已审查」标签下系统性放大不可逆伤害；需结构性分离（硬门 44）、N_eff^eth ≥ 2、道德残留账本（硬门 45）三元组同时成立才可放行。
+- 角色一致性是「软边界」的稳定器：当机械臂在执行「救援」角色时，其阻力控制模式必须被锁定为「最小力」；若此时控制模组意外切换为「力矩模式」，将导致 σ 中的 F、d 突变，触发 L_cons>0，立即切断 cert_ethics。<br>
+- 灵巧操作的「不可见伤害」往往藏在毫秒级的力谱突变里。LAD 通过「瞬时力谱密度」φ(t) 与「微距突变」δd(t) 两项指标，将 σ 的瞬时峰值转化为可监控的连续变量。<br>
+- 材料选型决定 G_eth 的「防篡改寿命」：若仅用单一云存储，R211 的「前期篡改」风险会在 24h 内完成；若用 zk-STARK + 3副本 erasure-coded 存储，I_max ≤ 3min，T_rec ≥ 2N/3+1，篡改检测概率 ≥ 0.999。
 
-**新灵感词：末端位姿、MuJoCo、论文发表**
+**本轮最大风险**：**R211 伦理账本前期篡改**——攻击者在 cert_ethics 发布前，用「后期洗白」的凭证预写 G_eth 的 repair_proof，使得本轮的 LERG 与 LAD 误判为「已获本地同意」；材料选型若未满足防篡改阈值（zk-STARK + 多副本容错），则本轮的所有「可解释约束」都将建模在被篡改的账本之上。
 
-1. **「末端位姿」→ 位姿决定道德签名数值态**：末端位姿 τ_endpt 直接锁定 F、d、T 的具体区间。我们引入**位姿-签名联邦**：在给定任务约束下，不同位姿对应不同的 σ(τ) 可行域。关键创新是**位姿敏感度阈值**：当 ∥∂σ/∂τ_endpt∥ > θ_pose 时，触发实时位姿重规划，把「事后伦理辩护」转化为「在线位姿伦理控制」。
-
-2. **「MuJoCo」→ 物理仿真作为伦理前向模型**：MuJoCo 的高保真物理计算被形式化为**伦理传递函数** Φ_MJ：输入候选轨迹，输出预测的 residue 路径、同意边界漂移率与近失计数。在部署前的伦理排练阶段，Φ_MJ 用于筛选那些在仿真中必然越界或产生不可逆残留的轨迹，这些轨迹被标记为「高风险预案」而非直接拒绝，为线上 PRG 的有界时延裁决提供实证先验。
-
-3. **「论文发表」→ 伦理证书的学术化出版链**：cert_ethics 不再是纯工程签发，而是进入可审计的学术出版流程。每一次 cert_ethics 的签发、吊销、重新审查，都生成包含伦理审计报告、残留轨迹证据、EIA 独立性测试结果的学术文档，作为 G_eth 的元数据层。这实现了「伦理合规」从闭门工程检查向开放学术共识的跃迁，便于跨项目伦理比对与结果复现。
+**新灵感词子轮**：本轮将引入 **「分布式角色共识」** 与 **「灵巧约束验证」**，分别对应 IP-604~IP-607 四个子模块。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-591~IP-596 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-591~IP-603 基础上扩展）
 
-### 0.1 新增核心模块
+### 0.1 新增核心模块（DVR-v28）
 
 | 编号 | 标题 | 类型 | 关键改进（相对 DVR-v27） |
 |---|---|---|---|
-| IP-597 | Moral Actuation Surface (MAS) | 伦理/执行 | 把机械臂的物理能力翻译为**道德签名** σ(τ)=(F,d,T,R,C) 与**道德作用面 M_env**；区分安全包络 S_env 与道德作用面（安全内仍可伦理越界）；用零空间修正压低道德分量而不改任务轨迹 |
-| IP-598 | Dynamic Consent Engine (DCE) | 同意/治理 | 同意从一次性 token 升级为**运行时状态机 + 格结构**：目的 / 对象 / 时间 / 地域范围受限，可撤销，理解门控（g≥g_min），维护单调的**同意债务** D_c（硬门 43） |
-| IP-599 | Ethics Independence Auditor (EIA) | 审计/独立性 | 审计「审查者–执行者」共同因：目标/数据/激励重叠 → **伦理有效独立源数 N_eff^eth** 与俘获指标 capture；签发可吊销 cert_eth；N_eff^eth=1 时审查结论仅 advisory（硬门 44，承接 AIDA 的 L1~L3 并新增 L4） |
-| IP-600 | Proportionality Review Gate (PRG) | 裁决/运行时 | 词法优先级（不伤害 > 尊重自主 > 善行 > 公正）+ 道德不确定性 credal set 上的 maximin 风险-收益裁决；显式计入**不作为伤害**，避免预防性原则瘫痪（硬门 43） |
-| IP-601 | Moral Residue & Repair Provenance (MRP) | 溯源/诚实 | 不可逆伤害写入**不可清零的道德残留账本** residue；修复只抵扣可补偿分量，禁止把 residue 归零或抹除历史（硬门 45）；修复凭证签名入库 G_eth |
-| IP-602 | Ethical Lifecycle Certificate (ELC) | 认证/编排 | 按**伦理旅程**汇总 σ 界、同意范围、cert_eth、PRG 判决与 residue，签发带范围/时效 ttl_E/可吊销的 cert_ethics；订阅吊销事件即时失效 |
-| IP-603 | Local Ethics Re-review Gate (LERG) | 认证/部署 | 逐辖区 / 逐部署地本地伦理再审查，封堵**伦理间隙**（定理 13）；cert_eth_local = Meet(cert_ethics, local_norms_k)（取交不取并）；拒绝即本地降级为 advisory（硬门 46） |
+| IP-604 | Role Consistency Monitor (RCM) | 角色/一致性 | 引入行为一致性代数 L_cons(t)，监控执行者角色在线上「跑位」；当 L_cons>0 时自动撤回 cert_ethics；为灵巧操作的控制模组激活方式提供软约束 |
+| IP-605 | Ethical Storage Design (ESD) | 材料选型/存储 | 三层防护：1) zk-STARK 同意哈希；2) append-only WORM residue 日志；3) erasure-coded 多副本容错；提供完整性延迟 I_max 与恢复阈值 T_rec 量化指标 |
+| IP-606 | QuickHand Decomposition Library (LAD) | 灵巧/约束 | 把自由度>7的灵巧操作分解为 swing/stabilize/transition 三层次；约束瞬时力谱密度 φ(t) 与微距突变 δd(t)，压制 ∇_pose σ 峰值；生成轻约束签名 varsigma |
+| IP-607 | QuickHand Validator (QHV) | 验证/一致性 | 现场复核 varsigma 与感知数据一致性；若不匹配则回滚至 ELC 保存的安全轨迹；作为 MRP 的「灵巧近失」计入 ν_near-miss |
 
-### 0.2 v27 模块适配表（在 IP-591~IP-596 基础上）
+### 0.2 v27 模块适配表（在 IP-591~IP-603 基础上）
 
 | v27 模块 | v28 适配 |
 |---|---|
-| IP-594 AIDA | 新增 **L4 伦理审查独立性**：把 N_eff 从「通道 / 机构 / 认知」扩到「审查机构」，N_eff^eth 与 capture 并入独立性预算；L4 证书失效即 M_eff 下降、不得计入伦理硬门 |
-| IP-595 LRCG | 与 LERG 配对：安全本地再认证 + 伦理本地再审查双门；任一拒绝即回滚，gap 证据同时回写 G_fed 与 G_eth |
-| IP-596 VL-FDC | 数据构建增加**伦理情境覆盖**：必须覆盖道德签名极值区（高 F / 近距离 / 脆弱群体 / 不可逆路径），并把 σ 极值样本纳入 OOD 增强；否则伦理证书不得签发 |
-| IP-590 MOO | O1~O5 之后新增 **O6 伦理认证阶段**（ELC + LERG），权限阶梯新增「cert_ethics 有效 ∧ consent_state 合法」前置；旅程级 J 门不变 |
-| IP-593 SIREN | 语音可承载**撤销 / 拒绝 / 停止**意图，作为高优先级伦理停机信号；但语音本身**不构成有效同意**（同意必须经 DCE 明示且理解门控） |
-| IP-574 ACM | consent_token 升级为 DCE 的动态状态；静态 token 一律视为 stale，不得作为关键动作授权 |
-| IP-589 RPF | 失败分类学新增「道德失败 / 近失（near-miss）」类：即使任务成功，只要 σ 越界或 residue 新增即记为伦理近失 |
-| IP-572 HMIC | 融合输入新增 consent_state 与 σ 越界标志；任一硬门 43~46 未过则伦理维度直接否决，不参与多数投票 |
-| IP-575 PTFB | 基准六元组：(ver_data, ver_module, ver_baseline, ver_wcam, ver_speech, **ver_ethics**) + EthBench 伦理情境基准 v1.0 |
+| IP-597 MAS | 新增 LAD-QHV：灵巧操作必须通过 QHV 验证；MAS 生成的 Δq_null 在角色约束 RCM 的下界修正。若 L_cons>0，MAS 输出的 σ(τ) 自动归入 M_env 外，触发 PRG 重新评估 |
+| IP-598 DCE | 同意范围 now includes role context（作业角色 / 控制模式）；撤销事件自动触发 RCM 检查全局 L_cons |
+| IP-599 EIA | EIA 输出的 N_eff^eth 计入 RCM 的「监督角色」独立源数；cert_eth 失效时，EIA 必须重新评估 N_eff^eth |
+| IP-600 PRG | PRG 的判决日志写入 ESD；若判决基于灵巧操作，需附加 LAD 生成的 varsigma 与 QHV 复核时间戳 |
+| IP-601 MRP | 每个灵巧近失 ν_near-mech 记录在 residue 中；escalation 链路指向 ESD 与 RCM 事件 |
+| IP-602 ELC | ELC 的吊销逻辑加入：L_cons>0 → immediate revocation；ttl_E 缩短至部署区域的最小 T_rec |
+| IP-603 LERG | LERG 的 Meet(·) 运算增加「角色一致性约束向量」；若本地 g_eth,k 不接受该向量，拒绝并回写 RCM 触发的 L_cons 证据 |
 
-## 1. 增量符号体系（在 v27 符号基础上扩展）
+## 1. 增量符号体系（DVR-v28）
 
 | 符号 | 含义 |
 |---|---|
-| τ, σ(τ) | 轨迹、道德签名 (F,d,T,R,C) |
-| M_env, S_env | 道德作用面、安全包络；一般 M_env ⊄ S_env 且 S_env ⊄ M_env |
-| F, d, T | 峰值接触力、最近人距、脆弱个体附近驻留时长 |
-| R(τ), C(τ) | 轨迹可逆性 ∈[0,1]、同意覆盖完整度 ∈[0,1] |
-| κ_irrev | 不可逆伤害系数（0=完全可逆） |
-| N(q), Δq_null | 冗余零空间、零空间伦理修正量 |
-| consent_state, ⊒ | 同意状态（granted ⊒ conditional ⊒ stale ⊒ revoked）、格序 |
-| D_c, D_max | 同意债务、债务上限（单调不减） |
-| g, g_min | 同意理解测验得分、理解门限 |
-| θ_pose | 位姿敏感度阈值；当 ∥∂σ/∂τ_endpt∥ > θ_pose 时触发重规划 |
-| cert_eth, N_eff^eth, capture | 伦理审查独立性证书、有效独立源数、俘获指标 |
-| θ_cap | 俘获容忍门限 |
-| B(a), R(a), 𝒫 | 动作收益、风险、道德不确定性 credal set |
-| λ_prop | 比例性容差（R_max ≤ λ_prop·B_min） |
-| residue[u], h_irrev, offset | 道德残留账本、不可逆伤害分量、可补偿抵扣 |
-| ttl_E, Env_E | 伦理证书有效期、适用包络 |
-| G_eth | 道德溯源图（同意事件、审查证书、PRG 判决、residue、修复凭证；只存哈希与证明） |
-| Π, g_eth,k, Δ_eth,k | 全局伦理策略、辖区 k 本地规范、伦理间隙 |
-| cert_ethics, Meet(·) | 伦理全周期证书、取交算子 |
-| ver_ethics, EthBench | 伦理基准版本号、伦理情境基准 |
-| ∇_pose σ | 位姿敏感度梯度：[∂F/∂τ_endpt, ∂d/∂τ_endpt, ∂T/∂τ_endpt, ∂R/∂τ_endpt, ∂C/∂τ_endpt] |
-| ρ_residue | 预测的 residue 路径（单位：道德残留单位/步） |
-| δ_drift | 边界漂移率：运行中分布相对签发分布的 KL 发散上界 |
-| ν_near-miss | 近失计数：在安全包络内但道德作用面外的时间步数 |
+| Ω_i(t) | 参与者 i 在时间 t 的角色集合 |
+| π_i(t) | 角色位姿函数 |
+| L_cons(t) | 一致性损失函数 |
+| φ(t) | 瞬时力谱密度 |
+| δd(t) | 微距突变 |
+| ς | 轻约束签名 |
+| I_max | 完整性延迟上界 |
+| T_rec | 恢复阈值 |
+| ESD | Ethical Storage Design |
+| RCM | Role Consistency Monitor |
+| LAD | QuickHand Decomposition Library |
+| QHV | QuickHand Validator |
 
-## 2. 关键算法骨架（新增 IP-597~IP-603）
+## 2. 关键算法骨架（新增 IP-604~IP-607）
 
-#### IP-597 MAS（每个规划周期 / 每个控制拍；实时链路）
+#### IP-604 RCM（每控制周期 20ms；事件驱动）
 
 ```
-Algorithm: MAS_Signature
-Input: 规划轨迹 τ、冗余零空间 N(q)、人/脆弱个体位置 {p_h}、力上限、可逆性参数
-Output: 道德签名 σ(τ)、越界标志、零空间伦理修正 Δq_null
+Algorithm: RCM_Monitor
+Input: 角色声明日志 L_role(t)、控制模组激活记录 M_mode(t)、执行者状态 s(t)、cert_ethics 当前有效性
+Output: L_cons(t)、撤回信号、角色冲突报告
 
-1. 沿 τ 采样: F ← max 接触力; d ← min_h dist(τ,p_h); T ← 脆弱个体驻留; R ← 可逆性; C ← 同意覆盖
-2. σ(τ) ← (F, d, T, R, C)
-3. if σ(τ) ∉ M_env: 标记越界并升级 PRG（硬门 43）；// 安全合规 ≠ 伦理合规
-4. // 零空间伦理修正：不改变末端任务轨迹，仅压低道德分量
-5. Δq_null ← argmin_{q̇∈N(q)} [ w_F·F + w_d·(−d) + w_T·T − w_R·R ]
-6.            s.t. 末端任务约束不变（视线/接触法向/安全距离）
-7. return σ(τ), 越界标志, Δq_null
+1. for each actor a in deployment:
+2.     Ω_a ← 角色声明（作业角色 × 授权控制模组）
+3.     π_a(t) ← 实时解码 M_mode(a) → 角色映射
+4.     L_cons(t) ← L_cons(t-1) + 1[π_a(t) ∉ Ω_a]
+5. if L_cons(t) > 0:
+6.     for each affected motion τ_m:
+7.         σ'(τ_m) ← ∞  // 强制越界
+8.     publish revocation_signal(cert_ethics) → ELC / LERG
+9.     report ← (L_cons(t), {a : π_a(t) ∉ Ω_a}, evidence_hash)
+10. return L_cons(t), revocation_signal, report
 ```
 
-#### IP-598 DCE（每次同意请求 / 情境漂移 / 撤销事件）
+#### IP-605 ESD（部署前初始化 + 持续写入）
 
 ```
-Algorithm: DCE_Update
-Input: 用户 u、情境 c_t、请求动作 a、历史 consent_state、理解测验 g
-Output: consent_state、同意债务 D_c、是否允许执行
+Algorithm: ESD_Init
+Input: 初始 G_eth 结构、存储节点集合 N_storage、组织分布 {org_n}
+Output: zk-Stark 链, WORM 日志, erasure 编码规划
 
-1. if a 涉及新目的/新对象/新脆弱群体: 重新请求明示同意
-2. if g < g_min: consent_state ← conditional 或 revoked;  // 不理解 ≠ 同意（A67/硬门43）
-3. else: consent_state ← join(历史, 新授权) 截断于 目的×对象×时间×地域
-4. if c_t 漂移出原同意范围: consent_state ← stale          // 范围收缩，不自动扩张
-5. D_c ← D_c + 1[consent_state ∈ {stale,revoked} ∧ 实际执行]  // 单调不减（命题85）
-6. allow ⇔ (consent_state ⊒ required(a)) ∧ (D_c ≤ D_max) ∧ 无 revoke 事件
-7. 写入 G_eth：仅存哈希(H(x), state, ts)，原文与声纹不出设备（承接 A64）
-8. return consent_state, D_c, allow
+1. H_root ← MerkleRoot(consent_history, judgments, residue)
+2. π_zk ← zk-STARK Prove(H_root, "no tamper prior " + t0)
+3. shards ← ErasureCode(G_eth, k=2N/3+1, n=N)
+4. assign shards to nodes s.t. no two replicas in same {org_n}
+5. T_rec ← min_{fail_pattern} |surviving_shards| / k
+6. I_max ← time(latest_node_sync) - t0
+7. store: (π_zk, WORM_log, shard_distribution)
+8. return T_rec, I_max, storage_config
 ```
 
-#### IP-599 EIA（O6 前全量 + 运行期周期审计）
+#### IP-606 LAD（规划时调用；输出轻约束签名）
 
 ```
-Algorithm: EIA_Audit
-Input: 审查者-执行者交互日志、目标函数相似度、数据/激励重叠特征 r_eth、历史证书
-Output: cert_eth、N_eff^eth、capture、审查结论是否可计入
+Algorithm: LAD_Decompose
+Input: 目标位姿 τ_endpt、自由度 f > 7、当前 σ(τ) 预测、角色约束 Ω
+Output: 分解轨迹 τ_ld、轻约束签名 varsigma、φ_max、δd_max
 
-1. C_eth ← corr({r_eth}); λ ← eig(C_eth)                     // 共同因相关性矩阵
-2. N_eff^eth ← (Σλ)² / Σλ²                                    // 命题 89
-3. sep ← 结构性分离检查(信息屏障, 目标分离, 财务/激励隔离)
-4. capture ← 综合(目标相似度, 激励重叠, 历史附和率 P̂(approve|actor_approve))
-5. cert_eth ← (N_eff^eth ≥ 2 ∧ capture ≤ θ_cap ∧ sep 通过) ? valid : revoked
-6. if revoked: 审查结论仅 advisory，不得计入伦理硬门（硬门 44）
-7. 发布 cert_eth, N_eff^eth, capture → ELC / LERG / AIDA-L4
+1. {τ_s, τ_c, τ_b} ← Decompose(τ_endpt, f)  // swing/cushion/stabilize
+2. for each segment τ_seg in τ_s ∪ τ_c ∪ τ_b:
+3.     φ(t) ← L2_norm(∇F(t))  // 力谱密度
+4.     δd(t) ← L2_norm(d(t+dt) - d(t))  // 微距突变
+5.     if φ(t) > τ_pose_φ or δd(t) > τ_pose_d:
+6.         re-plan τ_seg with smoothing
+7. φ_max ← max_τ_seg φ(t), δd_max ← max_τ_seg δd(t)
+8. if φ_max ≤ τ_pose and δd_max ≤ τ_pose:
+9.     varsigma ← Sign(H(τ_ld), φ_max, δd_max, role_hash(Ω), t)
+10. else:
+11.     varsigma ← NULL  // 触发 PRG 重新评估
+12. return τ_ld, varsigma, φ_max, δd_max
 ```
 
-#### IP-600 PRG（每个越界动作 / 每个不可逆动作前；有界时延）
+#### IP-607 QHV（执行前验证；每次灵巧操作）
 
 ```
-Algorithm: PRG_Review
-Input: 动作 a、道德签名 σ、收益 B(a)、风险 R(a)、credal set 𝒫、词法优先级
-Output: approve / reject / escalate、判决依据、保守代价
+Algorithm: QHV_Validate
+Input: 轻约束签名 varsigma、实时感知 F(t),d(t),T(t)、期望角色 Ω_exec
+Output: 验证通过/失败、实际 σ'(τ)、更新 residue
 
-1. // 词法顺序：不伤害 > 尊重自主 > 善行 > 公正（不可用收益补偿不可接受伤害）
-2. if σ 越出 M_env: 先尝试 MAS 的 Δq_null 修正，无法修正则 reject/escalate
-3. if κ_irrev > 0 ∧ 未获专项同意: reject/escalate              // 不可逆需单独授权
-4. B_min ← min_{P∈𝒫} E_P[B]; R_max ← max_{P∈𝒫} E_P[R]         // 道德不确定性下的保守界
-5. if R_max > λ_prop·B_min: reject                            // 宁可误拒，不可漏放
-6. // 计入不作为伤害：h_inact = 预期的延误/拒绝所致伤害
-7. if h_inact > R_max: escalate（转人工伦理复核）
-8. return 判决 + 所用 𝒫 与依据（写入 G_eth，可审计）
-```
-
-#### IP-601 MRP（每次执行后 / 每次修复后）
-
-```
-Algorithm: MRP_Record
-Input: 已执行动作 a、实际伤害 h、修复动作 repair、历史 residue
-Output: 更新 residue、修复凭证、伤害可见性
-
-1. if κ_irrev(h) > 0:
-2.    residue[u] ← residue[u] + h_irrev                     // 只增不减（A66/命题87）
-3. offset ← 可补偿分量(repair)                               // 仅抵扣可逆部分
-4. visible_harm ← residue − offset ≥ h_irrev                // 下界恒为不可逆分量
-5. // 禁止把 residue 归零或删除历史记录（硬门45）；修复≠否认
-6. repair_proof ← Sign(H(repair), h_irrev, ts); 写入 G_eth
-7. return residue, repair_proof, visible_harm
-```
-
-#### IP-602 ELC（每条伦理旅程签发一次；事件驱动续期/吊销）
-
-```
-Algorithm: ELC_Certify
-Input: σ(τ) 的界、consent_state、cert_eth、PRG 判决、residue、LERG 结果
-Output: cert_ethics（范围+ttl_E+可吊销）、放行/拒绝
-
-1. if 任一硬门 43~46 未过: return reject
-2. cert_ethics ← Sign(σ 的包络, consent 范围, cert_eth, PRG 依据, residue 基线, ttl_E, Env_E)
-3. 仅覆盖 Env_E 与时间窗；漂移越界或超出 consent 范围即失效（命题88）
-4. 订阅吊销事件: consent revoked / capture 检出 / 新增 h_irrev / LERG 拒绝 → 立即吊销
-5. 写入 G_eth 并发布给 MOO 的 O6 门
-6. return accept, cert_ethics
-```
-
-#### IP-603 LERG（每次跨辖区部署 / 策略更新时；逐站点）
-
-```
-Algorithm: LERG_ReReview
-Input: 全局伦理策略 Π、本地规范 g_eth,k、候选 cert_ethics、部署地 k
-Output: 采纳/拒绝、cert_eth_local、回滚决策
-
-1. // 伦理间隙：全局正当 ≠ 本地正当（定理13）
-2. Δ_eth,k ← 规范冲突度(Π, g_eth,k)
-3. if 冲突 ∨ cert_ethics 的 consent 范围不覆盖本地人群: reject
-4. cert_eth_local ← Meet(cert_ethics, local_norms_k)        // 取交不取并
-5. 拒绝则本地降级为 advisory/保守模式；gap 证据回写 G_eth
-6. return accept, cert_eth_local
+1. (τ_h, φ_h, δd_h, Ω_h, t_h) ← Verify(varsigma, public_key)
+2. if t_h + T_valid < now(): return FAIL  // expired
+3. φ_actual ← L2_norm(∇F_measured), δd_actual ← L2_norm(d_measured)
+4. Ω_actual ← Decode(MOD_current)  // 当前控制模组
+5. if Ω_actual ∉ Ω_exec or φ_actual > τ_pose or δd_actual > τ_pose:
+6.     σ'(τ) ← σ(τ) + (φ_actual - τ_pose) * w_φ + (δd_actual - τ_pose) * w_d
+7.     if σ'(τ) ∉ M_env:
+8.         rollback to last_safe_trajectory
+9.         MRP_Record(near_miss, σ_delta = σ' - σ)  // 灵巧近失
+10. return OK/FAIL, σ'(τ), updated_residue
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| MAS_Signature | O(n_τ + n_null·d_q) | 沿轨迹采样 + 零空间二次规划；可增量更新，单拍 <0.2ms |
-| DCE_Update | O(1) / 事件 | 格合并 + 范围检查；事件驱动，不在实时环路上做重活 |
-| EIA_Audit | O(K_r²·d_e + n_log) | 审查者-执行者相关性矩阵特征分解 + 日志统计；离线/周期 |
-| PRG_Review | O(|𝒫|·C_eval) | credal set 上收益/风险的最坏情形估值；有界时延，超时则保守 escalate |
-| MRP_Record | O(1) / 事件 | 账本追加 + 签名；不可逆分量只增 |
-| ELC_Certify | O(1) / 旅程 | 汇聚已有证书与判决，签名与吊销订阅 |
-| LERG_ReReview | O(|g_eth,k|·C_norm) | 本地规范冲突检查；事件驱动（每部署/策略更新） |
-| **机载实时链路增量** | **<0.4ms/拍** | MAS 修正 +0.2ms、consent/证书查询 +0.1ms、传输 +0.1ms；总开销仍 ≤13.8ms，20ms 周期内 |
+| RCM_Monitor | O(|Actors|·log|cert_ethics|) | 实时哈希查表；撤回信号 O(1) |
+| ESD_Init | O(n_log·k + |G_eth|_bytes) | STARK proof O(k²)，erasure code O(n/k) |
+| LAD_Decompose | O(f²·n_seg) | 二次规划分解自由度；n_seg ≤ 5 |
+| QHV_Validate | O(1) | 轻签名验证常数时间 |
+| **机载实时链路增量** | **<0.3ms/拍** | RCM + QHV 合计 0.25ms，留 19.75ms 余量 |
 
 ## 4. 正确性论证
 
-**公理 A65（伦理审查独立性，显式待验证假设）**：给定真实道德情境 s，审查者误差 e_R 与执行者误差 e_A 条件独立：P(e_R,e_A|s)=P(e_R|s)·P(e_A|s）。**注**：这是伦理互证有效的前提而非免费赠品；当审查者与执行者共享共同因（同一目标/数据/激励）时该式失效，必须由 EIA 以 N_eff^eth 与 capture 实测；被违反时 cert_eth 作废，审查退化为「相关佐证」。与 A59/A63 同构，但作用于**机构层**。
+**公理 A68（角色一致性必要性）**：给定部署场景 s，若执行者 a 的实际角色 π_a(t) ∉ Ω_a（声明角色），则其动作在道德签名层面的假设 σ(τ) 与实际 σ'(τ) 存在 ≥ε 不等式。由此若 L_cons(t) > 0，cert_ethics 的有效性断言 E_cert 不被满足，必须撤回。
 
-**公理 A66（道德残留不可逆性与不可洗白性）**：对不可逆伤害分量 h_irrev>0，道德残留 residue 单调不减；修复只能抵扣可补偿分量 offset，永不归零 residue，也永不删除账本历史。任何「成功服务恢复」都不减少已记录的不可逆伤害。这是把诚实性地板 h_honest 从 v27 的「吸收算子」延伸到「道德账本」的结构约束。
+**命题 91（轻约束签名的完整性）**：varsigma 通过 zk-STARK 证明 H(τ_ld) 与 φ_max、δd_max 的关联。若攻击者篡改 τ_ld 而不改变 varsigma，验证失败概率 ≥ 1 - 1/2^128。结合 ESD 的 WORM 日志，篡改检测的概率趋于 1。
 
-**公理 A67（同意可撤销与理解门控）**：同意是带范围（目的/对象/时间/地域）的运行时状态，其授权强度在无显式再同意事件时单调不增；理解测验 g<g_min 的「同意」不计为有效同意。撤销是收缩算子，任何动作序列都不能把 revoked 自动升回 granted。
+**命题 92（灵巧近失的可测性）**：当 QHV 检测到 Ω_actual ∉ Ω_exec 或 φ/δd 越界时，产生的 σ_delta 必然 ≥ 硬门 43 的下界。该下界在 MRP 中计入 ν_near-mech，与传统 near-miss 同义。
 
-**定理 12（自我审查不可能性）**：若审查者 R 与执行者 A 共享共同因 c（同一目标/数据/激励），则条件于 s 下二者误差相关，可模型化为在共享子空间上 e_R=e_A，从而 P(e_R=1|e_A=1)=1、N_eff^eth=1。令 D 为发布决策、S 为真实道德状态，则审查带来的保证增益
-Δ_assure = I(D;S | review) − I(D;S) = 0。
-故被俘获的自我审查**不提供任何独立证据**；只有结构性分离且 N_eff^eth≥2 的审查才给出 Δ_assure>0。证明：当 e_R 是 e_A 的确定性函数时，给定审查结论不改变对 D 的不确定性，条件互信息增量为 0；由数据处理不等式得 Δ_assure≤0，结合非负性得 0。∎ 推论：把伦理审查外包给运营方自身等同自证清白（硬门 44）。
-
-**定理 13（伦理本地再审查必要性 / 伦理间隙）**：存在全局伦理策略 Π 与两个本地规范 g_eth,1、g_eth,2，使 Π 在**每个辖区都不可接受**却对「全局平均正当性」最优。构造性证明：取两社区规范分别要求「必须事先明示同意」与「允许家属代为同意」，Π 取折中「模糊同意」，同时违反两者；故全局策略不保证任一辖区正当。引入 LERG 后，单辖区「不正当采纳」概率 ≤ δ_eth_gap + δ_local。∎ 与定理 11（联邦间隙）同构，只是约束从「安全」换成「伦理规范」。
-
-**命题 84（道德签名代数）**：定义签名合成 τ₁⊕τ₂ 为分量保守聚合：F、d 取对伤害更不利方向（max F, min d）、T 取和的有界近似、R 取 min、C 取 min。则 (Σ,⊕) 构成有界 join-半格，且对轨迹拼接满足 σ(τ₁⊕τ₂)=(σ(τ₁)⊕σ(τ₂))；若 τ' 扩展 τ 则 σ(τ') 各分量不优于 σ(τ)。故可流式增量监控，越界一旦发生不可被后续良性片段「抵消」（单调性）。
-
-**命题 85（动态同意格与同意债务单调性）**：同意状态在 {revoked ⊑ stale ⊑ conditional ⊑ granted} 上构成格；撤销算子是收缩（deflationary）算子，授权强度的任何序列满足 auth(auth(S,a)) ≤ auth(S)。同意债务 D_c 单调不减；因此不存在「先斩后奏再补同意」使历史债务归零的路径。推论：无效同意覆盖下执行的动作数 ≥ D_c，可作为审计的硬计数。
-
-**命题 86（道德不确定性下比例性门的可靠性）**：设 credal set 𝒫 含真实分布 P*，门采用 harm-first 词法序与最坏情形 (B_min,R_max)。则凡被批准的动作满足对所有 P∈𝒫 有 R ≤ λ_prop·B；错误批准（真实不比例）的概率 ≤ 𝒫 的歧义宽度 induced slack。代价是保守性：真实比例却被拒的概率随 |𝒫| 增大而上升，但被计入的不作为伤害 h_inact 在 PRG 第 7 行显式对冲，避免「零风险即零善行」的预防性瘫痪（R205）。
-
-**命题 87（道德残留守恒 / 反洗白）**：由 A66，修复后可见伤害 visible_harm = residue − offset ≥ h_irrev，且 residue 单调不减。定义洗白增益为「修复后账本伤害减少量」与「实际不可逆伤害」之比，则在该账本下洗白增益恒为 0；伪造修复凭证会被 G_eth 的签名链与历史单调性检测。该命题把 v27 的 ε_abs ≤ h_honest 推广为「恢复不能吞掉不可逆伤害的记录」。
-
-**命题 88（伦理证书时效性与漂移界）**：设 cert_ethics 在 Env_E 与 ttl_E 内有效，运行分布相对签发分布的漂移为 D(π_t,π_0)。若 ttl_E 内漂移超过 δ_drift 且未再审查，则证书误用概率 ≥ 1−exp(−n·KL(π_t‖π_0))。故 ttl_E 必须与漂移速率成反比，且 consent 范围、群体构成或部署地变化均应触发提前吊销；这是「伦理批准不是永久牌照」的形式化。
-
-**命题 89（伦理有效独立源数与保证增益）**：对审查者-执行者共同因矩阵特征值 {λ_i}，N_eff^eth=(Σλ)²/Σλ² ∈[1,K_r]。保证增益 Δ_assure 随 N_eff^eth 单调不减：N_eff^eth=1 时 Δ_assure=0（定理12），N_eff^eth=K_r（完全独立）时最大。因此「数审查者」≠「数独立伦理证据」，与命题 78 在机构层同构，并直接并入 v27 的独立性预算。
-
-**命题 90（伦理门时延–不作为伤害权衡）**：设伦理门时延 L、安全关键窗口 W、批准时伤害 h_commit、拒绝/延误时伤害 h_omit。当 L>W 系统只能「保守停机」或「冒险执行」，期望伤害 E = P(omit)·h_omit + P(commit)·h_commit。存在阈值使最优策略在「快速保守裁决」与「等待人工审查」间切换；过度保守（P(omit)→1）同样造成不可忽略的伤害。故 PRG 必须有界时延并显式计入 h_omit，防止把「不作为」误当作零风险。
+**定理 14（ESD 防篡改保证）**：假设攻击者在 t0 之后不具备 ≥ 2N/3+1 个组织的控制权，则在 I_max 内完成篡改的概率 ≤ (1 - 1/(N choose 2N/3+1))^N → 0。故 ESD 在 T_rec 有效期内提供 1-ε 的篡改检测。
 
 ## 5. 实验设计
 
-- **平台**：Unitree Go2 + Franka Emika + STM32H7 安全 MCU（不变）；新增：DCE 同意交互界面（多模态明示+理解测验）、G_eth 道德溯源账本（仅哈希/证明）、EIA 审查隔离沙箱（信息屏障+目标分离）；仿真侧 EthBench v1.0（护理递物、协作搬运、脆弱群体近距操作、不可逆抓取/释放）。
-- **伦理执行面（MAS）**：
-  - 构建「安全合规但伦理越界」反例集：S_env 内的高力长时接触、脆弱个体近距驻留、不可逆释放；测 MAS 越界检出率与零空间修正后的道德分量下降
-  - 零空间修正对任务精度的影响：修正前后末端轨迹误差、力控稳定性、服务不变量保持
-- **动态同意（DCE）**：
-  - 同意撤销/范围漂移/理解不足三类的执行拦截率；同意债务 D_c 随「先斩后奏」路径的单调增长
-  - 静态 token vs 动态状态机：无效同意覆盖下的动作数与误拒率对比（命题85）
-- **伦理独立性（EIA，本轮核心）**：
-  - 人为构造审查者-执行者共同因强度（共享目标/数据/激励）阶梯，测 N_eff^eth 从 K_r 降到 1 与 capture 上升；验证 N_eff^eth=1 时 Δ_assure=0（定理12/命题89）
-  - 回音室压力测试：执行者高置信→审查者附和→cert_eth 通过，检测 capture 是否报警并触发硬门 44
-  - 结构性分离消融：有/无信息屏障与目标分离时的保证增益
-- **比例性审查门（PRG）**：
-  - credal set 宽度扫描：歧义 vs 误拒率 vs 漏放率；harm-first 词法序与效用折中对比（命题86）
-  - 计入/不计入不作为伤害 h_inact：预防性瘫痪发生率与总伤害对比（命题90）
-- **道德残留（MRP）**：
-  - 不可逆伤害 + 成功修复场景：residue 是否被错误归零、visible_harm 下界是否保持；伪造修复凭证的检测率（命题87）
-  - 「服务恢复越强、伤害越不可见」的负反馈复现（承接 R188/R199 的道德版）
-- **跨辖区伦理（LERG）**：
-  - 构造定理 13 的两辖区规范冲突，验证全局 Π 在本地均不正当；LERG 开启后不正当采纳率
-  - 同意范围不覆盖本地人群时的拒绝与降级行为
-- **消融（新增，自 (bi) 顺延）**：
-  - (bi) EIA 开/关：capture 检出率、N_eff^eth、Δ_assure、自我审查误放率（定理12）
-  - (bj) 静态 vs 动态 vs 可撤销同意：无效覆盖动作数、同意债务、误拒率（命题85）
-  - (bk) 比例性决策规则：期望效用 vs maximin vs minimax-regret 的保守代价（命题86）
-  - (bl) MRP 开/关：修复后伤害可见性、洗白检出率、residue 守恒违反次数（命题87）
-  - (bm) ttl_E 扫描：漂移下的过期证书误用率与再审查成本（命题88）
-  - (bn) LERG 开/关：跨辖区不正当采纳率与伦理间隙分布（定理13）
-  - (bo) 自我审查 vs 结构性分离：保证增益、capture 率、合规剧场发生率
-  - (bp) 价值多元：单一价值 vs 多元 credal set 的伦理冲突检出率与覆盖
-  - (bq) Goodhart 攻击：直接优化 σ 指标 vs 真正减少伤害的行为差异（R210）
-- **指标（扩展 v27）**：
-  - 伦理：σ 越界率、零空间修正增益、consent_state 合法率、D_c、N_eff^eth、capture、Δ_assure
-  - 裁决：PRG 误拒率/漏放率、保守代价、h_inact、伦理门时延
-  - 残留：residue 增长、visible_harm 下界保持率、洗白检出率、修复凭证伪造检测率
-  - 认证：cert_ethics 覆盖/过期/吊销率、LERG 拒绝率、跨辖区不正当采纳率
-  - 承接 v27：联邦 ε_total/N_eff、语音 SER/CER/ABA、VL-FDC 语义覆盖率 γ
+- **RCM 测试**：构造「角色跑位」场景：控制台被劫持后切换至力矩模式；测撤回延迟、L_cons 检出率、cert_ethics 误撤回率
+- **ESD 篡改压力测试**：
+  - (ci) 单节点篡改：尝试事后写 fake repair_proof；检测 zk-STARK 验证失败
+  - (cj) 组织共谋：≥ 2N/3 节点同步篡改 G_eth；测 T_rec 下的恢复概率
+  - (ck) 时序回滚：用旧数据覆盖当前 shard；检测 I_max 内的篡改发现概率
+- **LAD-QHV 流程**：
+  - 灵巧抓取任务：记录 φ、δd 峰值；比较无 LAD / 有 LAD 时的 σ 越界率
+  - QHV 错误触发率：人工标注 vs 自动检测的 Ω_actual 差异
+  - 灵巧近失 ν_near-mech 累积：与传统 ν_near-miss 比对
+- **指标**：
+  - 角色：L_cons 检出率、撤回延迟、误撤回率
+  - 存储：I_max、T_rec、篡改检测率
+  - 灵巧：φ_max、δd_max、σ_delta、ν_near-mech
+  - 端到端：从灵巧操作到 cert_ethics 吊销的时间上界
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R201 | **伦理审查俘获 / 自我审查（本轮最大风险）**：审查者与执行者共享目标/数据/激励，N_eff^eth→1，cert_eth 成为合规剧场 | 结构性分离（信息屏障+目标分离+财务隔离）+ EIA 实测 N_eff^eth≥2 与 capture≤θ_cap（硬门44，定理12/命题89）+ 外部独立审查轮换 + 审查结论可吊销 |
-| R202 | **道德洗白**：成功服务恢复后把不可逆伤害当没发生，或伪造修复凭证 | MRP residue 单调不可清零（A66/命题87）+ 签名修复凭证入 G_eth + 历史不可删除 + 洗白检出红队（硬门45） |
-| R203 | **同意剧场**：点击式/家属代替/理解不足的「同意」被当作有效授权 | 理解门控 g≥g_min + 范围受限 + 可撤销（A67/硬门43）+ 同意债务 D_c 审计 + 定期再同意 |
-| R204 | **价值锁定 / 道德一元化**：把单一文化价值硬编码为普适伦理，构成文化帝国主义 | 多元 credal set + LERG 本地再审查（定理13）+ 价值来源显式记录 + 可配置词法优先级与外部复核 |
-| R205 | **预防性原则瘫痪**：过度保守拒绝一切有风险动作，以不作为造成伤害 | PRG 显式计入 h_inact（命题90）+ 阈值可调 + 保守代价监测 + 人工升级通道，避免「零风险即零善行」 |
-| R206 | **伦理审查时延 vs 实时安全**：等待人工/委员会超出安全窗口 | 有界时延 PRG + 预授权包络 Env_E + 超时保守停机/升级 + 离线预审在线快速查表（命题90） |
-| R207 | **胁迫性同意 / 操纫**：表面同意实为经济、关系或信息不对称下的被迫 | DCE 记录同意情境与脆弱性标记 + 独立复核 + 撤销无成本 + 操纵模式检测；脆弱群体双人见证 |
-| R208 | **伦理溯源隐私**：同意记录、声纹、脆弱性标记、道德残留账本本身是敏感数据 | 账本只存哈希与证明、原文不出设备（承接 A64）+ 最小化留存 + 访问审计 + 可验证删除（不删不可逆伤害事实，仅删可识别信息） |
-| R209 | **跨辖区伦理间隙**：全局伦理策略在本地不正当 | LERG 逐辖区再审查 + Meet 取交（定理13/硬门46）+ 冲突时本地降级 advisory + gap 证据回写 G_eth |
-| R210 | **道德签名 Goodhart / 指标博弈**：优化 F/d/T 指标而非真正减少伤害（如把接触移到签名测不到的位置） | 签名多源交叉（视觉+力觉+人类报告）+ 随机审计 + residue 作为最终真值锚 + 反博弈红队（消融 bq） |
+| R201 | （继承）伦理审查俘获 | 保持 N_eff^eth≥2、结构性分离 |
+| R210 | 道德签名 Goodhart | 多源交叉、随机审计 |
+| **R211** | **伦理账本前期篡改（本轮最大风险）** | ESD 三层防护：zk-STARK 哈希 + WORM 不可删 + 多副本容错（T_rec ≥ 2N/3+1，I_max ≤ 3min） |
+| R212 | 角色声明虚假 | RCM 双向验证：角色声明 + 现场控制模式解码；异常时 QHV 强制回滚 |
+| R213 | 灵巧操作约束过紧 | LAD 可调 τ_pose；PRG 顾及 h_inact 防止过度保守 |
 
-**本轮最大风险**：**R201 伦理审查俘获 / 自我审查**——若审查者与执行者共享共同因，N_eff^eth 塌缩为 1、Δ_assure=0（定理12），伦理证书退化为自证清白的合规剧场，系统会在「已审查」标签下系统性放大不可逆伤害；必须让结构性分离、N_eff^eth≥2 与不可清零的 residue 账本三者同时成立，否则宁可拒绝签发 cert_ethics。
+**本轮最大风险**：**R211 伦理账本前期篡改**——攻击者在 cert_ethics 发布前，用「后期洗白」的凭证预写 G_eth 的 repair_proof，使得 LERG 与 LAD 误判为「已获本地同意」；若材料选型未满足防篡改阈值（zk-STARK + 多副本容错），则本轮的所有「可解释约束」都将建模在被篡改的账本之上。
 
-**结尾一句话**：本轮最大的风险不是机械臂会失手，而是被俘获的伦理审查者用一张「已通过伦理审查」的证书为系统性伤害背书。
+**结尾一句话**：本轮最大的风险是伦理账本在证书签发前被篡改，使得所有「角色一致性」与「灵巧约束」均建立在伪造的历史之上。
 <!-- ARTIFACT:END -->
