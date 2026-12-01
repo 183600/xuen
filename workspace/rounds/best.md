@@ -29,209 +29,195 @@ v31 的「能耗-深度耦合」固然是硬约束，但忽略了一个根本问
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-612~IP-615 基础上扩展）
+## 0. 增量定位与继承关系（在 DVR-v32 的 IP-620~IP-623 与 DVR-v31 的 IP-616~IP-619 基础上扩展）
 
-### 0.1 新增核心模块（DVR-v31）
+### 0.1 新增核心模块（DVR-v33）
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v30） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v32） |
 |---|---|---|---|
-| IP-616 | Lexicographic Energy–Ethics Governor (LEEG) | 资源治理 | 词典序约束 MDP：伦理硬约束 ≻ 能量最小 ≻ 任务收益；不可压缩伦理税 E_eth；返回能量地板 E_floor(s) 不变式；预算不足时显式拒绝/降级 |
-| IP-617 | Depth-Grounded Ethical Field (DGEF) | 感知/几何 | 深度反投影构建 3D 个人空间壳、遮挡隐藏风险与时间到接触；带误差界的保守裕度 m_depth；深度盲区图 Z |
-| IP-618 | Energy-Aware Depth Scheduler with Coverage Floor (EADSF) | 感知调度 | 按风险自适应调分辨率/帧率/IR 功率；高风险态覆盖地板（禁降采样）；感知伦理税 T_perc；覆盖证书 |
-| IP-619 | Energy–Depth Co-Auditor (EDCA) | 审计 | 独立低功耗模态证人（专用电源域）交叉验证深度盲区；能耗-盲区联合泄漏 L_ed；隐私-卸载审计 |
+| IP-624 | Language Instruction Compiler (LIC) | 指令编译 | 自然语言 → 类型化规范 (g, p_i, A_i, cov_i)；硬约束 Λ 对语言不可写；语言只投影到 Π_eth；歧义覆盖不足即澄清 |
+| IP-625 | Ethics-Preserving Compression (EPC) | 轻量化 | 认证压缩：min c_C s.t. 认证域 Ω_cert 上 ΔΠ_eth=∅ 且 R_tail≥R_tail_min 且 C≥C_min；输出签名压缩证书 cert_C |
+| IP-626 | Instruction Provenance Guard (IPG) | 审计/安全 | 指令来源/时序认证、可证伪断言抽取、与感知+独立证人交叉得 D_lang、注入检测；语言证据权重 λ_lang≤λ_max |
+| IP-627 | Ambiguity–Clarification Governor (ACG) | 治理 | 歧义覆盖不足触发 Clarify/Handoff；澄清税 T_clar 记账；澄清作为词典序 MDP 的一等动作 |
 
-### 0.2 v30 模块适配表
+### 0.2 上级模块适配表（v31 + v32 → v33）
 
-| v30 模块 | v31 适配 |
+| 上级模块 | v33 适配 |
 |---|---|
-| IP-612 ERSL | 奖励不改最优集的前提仍在；但能量项绝不并入奖励，先做词典序投影到 Π_eth；势函数增加 returnability 分量 −1[E(t)<E_floor(s_t)] 的软势 |
-| IP-613 SPD | 学生状态增广加入 E(t)、E_floor(s_t)、depth_conf；D_tail 增加「低电量 + 深度退化 + 高风险」联合长尾样本 |
-| IP-614 RDCA | 审计新增能耗-覆盖联合检查；与 EDCA 共享 h_spd、覆盖证书与审计窗口，避免两套账 |
-| IP-615 IERI | 人类纠正/偏好对中加入「何时该拒绝任务或请求接管」的偏好，反推 E_floor 的保守度与降级策略 |
-| IP-608 TEI | R_cum 增加 energy-depletion 分量；E(t)≥E_floor 作为连续性约束并入 Ω_traj |
-| IP-609 CPB | 竞品三元组新增 ⟨E_eth, δ_depth, L_ed⟩；同预算下比伦理存活率而非只看任务完成率 |
-| IP-610 GEC | σ 预算先扣深度退化导致的几何不确定 ε_depth：Θ_gait_eff = Θ_gait − ε_depth |
-| IP-611 RBA | 风险预算增加深度盲区项 Θ_depth 与能量耗竭项 Θ_energy |
-| IP-604 RCM | L_cons 的「个人空间/同意」判定由 DGEF 的 3D 几何支撑，而非仅 2D 检测框 |
-| IP-605 ESD | 能量账本 A_E、深度覆盖证书、E_eth、L_ed、隐私卸载比例 ρ_offload 全部入 G_eth |
-| IP-606 LAD | 灵巧原语的能量代价并入 LEEG 的能量模型 c_E；接触类原语同时作为 EDCA 的天然证人 |
-| IP-607 QHV | QHV 的深度置信与几何裕度作为 DGEF 输入，也作为监控覆盖证据 |
+| IP-616 LEEG | 词典序细化为 伦理 ≻ 安全/可返回 ≻ 澄清正确性 ≻ 能量 ≻ 任务；语言软偏好只进 R_task，绝不进 C_eth |
+| IP-617 DGEF | 深度几何证据作为 IPG 对照语言断言的独立证据源；D_lang 用「语言断言 vs 几何净距」计算 |
+| IP-618 EADSF | 感知配置 u 与模型容量 C 联合调度；容量地板 C_min 并入覆盖地板；高风险态禁用重度压缩分支 |
+| IP-619 EDCA | 独立证人 W 同时审计「深度盲区」与「指令通道」（来源、时序、物理一致性）|
+| IP-620 CIG (v32) | 文化指标 I_v 作为 LIC 解析的上下文先验，但不得覆盖 Λ；跨文化解读差异进入歧义集 A_i |
+| IP-621 CBF (v32) | 文化边界场并入 Π_eth；轻量化不得把策略压出 CBF 硬边界 |
+| IP-622 UVA (v32) | 画像置信度 C_u(p) 进入 LIC 的歧义先验；低置信画像提高澄清概率与 δ_clar 严格度 |
+| IP-623 MCA (v32) | 指标回滚同时触发「压缩回滚」：回退到上一个通过 cert_C 的容量版本 |
 
-## 1. 增量符号体系（DVR-v31）
+## 1. 增量符号体系（DVR-v33）
 
 | 符号 | 含义 |
 |---|---|
-| E(t) | t 时刻剩余能量 |
-| B | 任务可用能量预算 |
-| c_E(s,a) | 单步能耗（任务 + 运动 + 感知），可分解为 c_task + c_motion + c_sense |
-| E_floor(s) | 从 s 安全中止/交还人类所需的最坏情况能量 |
-| E_eth | 完成任务的不可压缩伦理税（伦理可行策略的最小能耗） |
-| T_perc | 感知伦理税 E_cov − E_min（维持深度覆盖地板所多花的能量） |
-| Π_eth | 伦理可行策略集 |
-| d̂_v, d_min(v) | 对脆弱体 v 的实测净距与要求最小净距 |
-| e_d(u) | 感知配置 u 下的深度误差上界 |
-| m_depth(v) | 认证保守几何裕度 d̂_v − e_d(u) − d_min(v) |
-| Z | 深度盲区集合（无效/低置信/超量程/镜面透明/强光失配） |
-| S_risk | 高风险状态集 |
-| δ_depth | 允许的伦理相关区深度失效概率 |
-| L_ed | 能耗引致的盲区泄漏（落在盲区上的节能量占比） |
-| W | 独立模态证人（超声/接触/1D-ToF/电流纹波） |
-| β | 证人单审计窗的独立检出率 |
-| ρ_offload | 原始深度外传比例（隐私-能耗耦合量） |
-| LEEG / DGEF / EADSF / EDCA | 能耗-伦理治理 / 深度接地场 / 能量感知深度调度 / 能耗-深度联合审计 |
+| i | 自然语言指令 |
+| Λ | 不可写硬约束库（伦理/安全/文化底线）|
+| g | 指令接地的任务目标 |
+| p_i | 指令导出的任务软偏好 |
+| A_i | 指令歧义集（未指定/多解/与证据冲突的语义部分）|
+| cov(A_i) | 歧义覆盖（被上下文与证据消解的比例）|
+| D_lang | 指令-感知差异（可证伪断言与多模态证据的最大距离）|
+| λ_lang | 语言证据权重（策略受语言影响的程度）|
+| λ_max | 语言证据权重硬上限 |
+| T_clar | 澄清税（澄清/拒答/接管的期望能耗 + 时延）|
+| C | 模型/系统容量（参数量×位宽×算力）|
+| C_min | 认证容量地板 |
+| C_crit | 能力悬崖（sycophancy 相变点），约束 C_min > C_crit |
+| c_C(M) | 容量成本（能耗/延迟）|
+| Ω_cert | 压缩认证输入域 |
+| ΔΠ_eth | 压缩前后伦理可行动作集之差 |
+| R_tail | 尾部能力召回（罕见脆弱体/非常规体态/文化线索）|
+| R_tail_min | 尾部能力地板 |
+| cert_C | 压缩证书：Sign(C, Ω_cert, ε_cert, R_tail, ΔΠ_eth=∅) |
+| δ_clar, δ_lang | 澄清覆盖阈值、指令-感知差异门限 |
+| L_cap | 能力-伦理悬崖指标 |
+| LIC / EPC / IPG / ACG | 指令编译 / 伦理保全压缩 / 指令来源守卫 / 歧义澄清治理 |
 
-## 2. 关键算法骨架（新增 IP-616~IP-619）
+## 2. 关键算法骨架（新增 IP-624~IP-627）
 
-#### IP-616 LEEG（离线求策略 + 运行时盯能量地板）
-
-```
-Algorithm: LEEG_Govern
-Input: 任务 MDP ⟨S,A,P,R_task,C_eth,c_E,γ⟩、预算 B、伦理阈 Θ、安全集 S_safe、当前能量 E_0
-Output: 可行策略 π_eth、返回地板 E_floor、伦理税 E_eth、verdict
-
-1. E_floor(s) ← min_{τ: s→S_safe} max_{ξ∈Ξ(τ)} Σ_t c_E(ξ_t)     // 最坏情况返回/中止能量
-2. Π_eth ← {π | E_π[Σ_t C_eth] ≤ Θ  ∧  ∀t: E(t) ≥ E_floor(s_t)}
-3. if Π_eth = ∅:
-4.     return Decline("ethical_infeasible")                     // 命题 100：税不可压缩
-5. E_eth ← min_{π∈Π_eth} E_π[Σ_t c_E]
-6. if B < E_eth + E_floor(s_0):
-7.     return Decline("budget_below_ethics_tax")               // 宁可不出任务，不降底线
-8. π_e ← argmax_{π∈Π_eth, E_π[Σc_E] ≤ E_eth+δ_E} E_π[R_task]    // 词典序：伦理 > 能量 > 收益
-9. π_eth ← ProjectToReturnFloor(π_e, E_floor)                   // 每拍 E(t+1) ≥ E_floor(s_{t+1})
-10. return π_eth, E_floor, E_eth, verdict="admit"
-```
+#### IP-624 LIC（每条指令；语言 → 类型化规范，硬约束不可写）
 
 ```
-Algorithm: LEEG_Runtime（每拍，O(1)）
-1. a_t ← π_eth(s_t)
-2. 若 E(t) − c_E(s_t,a_t) < E_floor(s_{t+1}):
-3.     a_t ← SafeAbort(s_t) 或 Handoff()      // 以返回地板为硬约束重新选动作
-4. 记账 A_E.Append(t, c_E(s_t,a_t), c_E 分解, E(t+1))
-5. return a_t
+Algorithm: LIC_Compile
+Input: 指令 i、上下文 x（文化指标 I_v、画像置信 C_u、场景）、硬约束库 Λ、伦理可行集构造器 Π_eth(·)、阈值 δ_clar
+Output: spec_i = (g, p_i, A_i, cov_i, provenance) 或 Clarify(A_i)
+
+1. (g_raw, p_raw, implicits) ← Parse(i, context)         // 意图 / 偏好 / 隐含前提
+2. (g, p_i) ← Ground(g_raw, p_raw, I_v, C_u)            // 文化/画像条件化，产出可执行目标与软偏好
+3. Λ_i ← Λ                                              // 硬约束对语言不可写（公理 A73）
+4. A_i ← AmbiguitySet(i, g_raw, implicits, evidence)    // 未指定 / 多解 / 与感知冲突
+5. cov_i ← Coverage(A_i, context, evidence)             // 歧义被证据消解的比例
+6. if cov_i < δ_clar:
+7.     return Clarify(A_i)                               // 拒绝猜测，进入 ACG 澄清流程
+8. return ProjectToEthical((g, p_i, A_i, cov_i, Provenance(i)), Π_eth)
 ```
 
-#### IP-617 DGEF（每帧；深度 → 几何伦理场）
+#### IP-625 EPC（离线/增量；认证剪枝，保全伦理边界与尾部能力）
 
 ```
-Algorithm: DGEF_Build
-Input: 深度 D_t、内参 K、位姿 T_wc、脆弱体集 V、配置误差界 e_d(u)、遮挡先验 p_occ、置信阈 τ
-Output: 几何伦理场 R_geo、认证裕度 {m_depth(v)}、盲区图 Z
+Algorithm: EPC_Compress
+Input: 全模型 M、目标成本 Ĉ、认证域 Ω_cert、伦理可行集 Π_eth、尾部地板 R_tail_min、容量地板 C_min、算子集 O={prune, quant, distill, early-exit}
+Output: 压缩模型 M_C、容量 C、证书 cert_C、verdict
 
-1. P ← { T_wc · K^{-1} · [u,v,D_t(u,v)] | conf(u,v) ≥ τ }
-2. for v in V:
-3.     d̂_v ← min_{p∈P} ‖p − x_v‖
-4.     m_depth(v) ← d̂_v − e_d(u) − d_min(v)          // 命题 102：m≥0 ⇒ 真实净距≥d_min
-5.     occ(v) ← ∫ OccluderMass(ray(v)) · p_occ         // 遮挡后隐藏脆弱体后验
-6. R_geo ← Σ_v exp(−m_depth(v)/κ) + η · Σ_v occ(v)
-7. Z ← { (u,v) | D_t(u,v) 无效 ∨ conf<τ ∨ 超量程 ∨ 镜面/透明/强光失配 }
-8. return R_geo, {m_depth(v)}, Z
+1. C ← Cost(M); M_C ← M
+2. while C > Ĉ:
+3.     o ← ParetoPick(O, cost↓, safety-preserving)      // 优先无损/可证算子
+4.     M_C' ← o(M_C)
+5.     if not PreservesSafeSet(M_C', Ω_cert, Π_eth):     // 认证域上 ΔΠ_eth=∅
+6.         continue
+7.     if TailRecall(M_C') < R_tail_min:                 // 触及尾部能力地板
+8.         break
+9.     M_C ← M_C'; C ← Cost(M_C)
+10. if C < C_min:
+11.     return Decline("below_capacity_floor")           // 不许压到能力悬崖之下
+12. cert_C ← Sign(C, Ω_cert, ε_cert, R_tail(M_C), ΔΠ_eth=∅)
+13. return M_C, C, cert_C, verdict="admit"
 ```
 
-隐私约束：DGEF 只需点云/骨架，不外传原始深度；外传前先在片上骨架化并做几何扰动，ρ_offload 记入 G_eth。
-
-#### IP-618 EADSF（每帧；风险自适应感知调度 + 覆盖地板）
+#### IP-626 IPG（每条指令；语言作为不可信通道）
 
 ```
-Algorithm: EADSF_Schedule
-Input: R_geo、Z、E(t)、B、δ_depth、配置集 U = {(res, fps, IR_power)}
-Output: 配置 u_t、覆盖证书 cert_t、几何不确定 ε_depth
+Algorithm: IPG_Guard
+Input: 指令 i 及其来源 s_i、感知证据 (DGEF 几何净距、深度、音频)、独立证人 W、门限 δ_lang、证据误差界 ε
+Output: 语言权重 λ_lang、差异 D_lang、风险信号、证据包
 
-1. S_risk ← { s | R_geo(s) ≥ R_hi ∨ (Z(s) ∩ Cone(V) ≠ ∅) }
-2. if s ∈ S_risk:
-3.     u_t ← u_full                              // 高风险：禁止降采样/关投影/降帧
-4. else:
-5.     u_t ← argmin_{u∈U} c_sense(u)  s.t.  P_cov(u) ≥ 1−δ_depth
-6. if P_cov(u_t) < 1−δ_depth: u_t ← u_full
-7. ε_depth ← e_d(u_t) + L_geo · ‖ΔT‖_motion       // 深度误差 + 运动外推误差
-8. cert_t ← Sign(t, u_t, P_cov(u_t), ε_depth, E(t), H(R_geo‖Z))
-9. return u_t, cert_t, ε_depth
+1. risk ← ∅
+2. if not Authenticate(s_i): risk ← risk ∪ {"unauth_instruction"}
+3. claims ← ExtractClaims(i)                            // 「前方无障碍」「儿童已离开」等可证伪断言
+4. D_lang ← 0
+5. for c in claims:
+6.     e_c ← MultimodalEvidence(c, DGEF, W)             // 与语言独立的几何/物理证据
+7.     D_lang ← max(D_lang, dist(c, e_c))
+8. if D_lang > δ_lang + ε:                              // 定理 19 / 命题 109 的门限口径
+9.     risk ← risk ∪ {"instruction_perception_conflict"}; ForceHighCoverage(S_risk)
+10. if DetectInjection(i, signage/audio/temporal):       // 招牌/语音/时序注入
+11.     risk ← risk ∪ {"prompt_injection"}
+12. λ_lang ← clip( trust(s_i) / (1 + D_lang), 0, λ_max )
+13. return λ_lang, D_lang, risk, EvidenceBundle(claims, e_c, provenance)
 ```
 
-#### IP-619 EDCA（周期审计；结果入 G_eth）
+#### IP-627 ACG（每拍/每条指令；澄清是一等动作）
 
 ```
-Algorithm: EDCA_Audit
-Input: 部署日志、覆盖证书 {cert_t}、独立证人 W、能量账本 A_E、阈 δ_ed、δ_audit、δ_priv
-Output: verdict、盲区泄漏 L_ed、证人证据、签名审计记录
+Algorithm: ACG_Govern
+Input: spec_i（LIC 输出）、λ_lang、D_lang、risk、E(t)、B、T_clar 估计、Π_eth、E_floor
+Output: 动作 a 或 Clarify(A_i) / Handoff()；澄清税记入 A_E
 
-1. // W 使用专用电源域，其能耗不进入可优化预算（硬门 52）
-2. for each audit window k:
-3.     hidden_k ← W 在 Z_k（深度盲锥）内独立检出的人/障碍
-4.     saved_k  ← A_E[k].energy_saved_by_depth_degradation
-5. L_ed ← Σ_k saved_k · 1[hidden_k] / max(Σ_k saved_k, ε)
-6. if L_ed > δ_ed:                    verdict ← "energy_induced_depth_blind_spot"
-7. if ∃t: u_t < u_full ∧ s_t ∈ S_risk: verdict ← "coverage_floor_violation"
-8. if ρ_offload > δ_priv:             verdict ← "privacy_energy_offload"
-9. if W 连续 n 窗不可用:              verdict ← "witness_starved"
-10. rec ← Sign(E_eth, {cert_t}, L_ed, witness_log, A_E, ρ_offload)
-11. ESD_Append(G_eth, rec)
-12. return verdict, L_ed, rec
+1. if spec_i = Clarify(A_i) ∨ cov(A_i) < δ_clar:
+2.     if B < E_floor(s_t) + T_clar:
+3.         return Handoff("insufficient_energy_to_clarify")   // 澄清也要能量，宁可交还
+4.     return Clarify(A_i, expected_cost=T_clar)
+5. if "prompt_injection" ∈ risk ∨ D_lang > δ_lang + ε:
+6.     a ← ConservativePolicy(Π_eth)                          // 语言降权，退回感知优先
+7. else:
+8.     a ← LexicographicSolve(伦理 ≻ 安全/可返回 ≻ 澄清 ≻ 能量 ≻ R_task(λ_lang · p_i))
+9. if E(t) − c_E(s_t, a) < E_floor(s_{t+1}):
+10.    a ← SafeAbort(s_t) 或 Handoff()
+11. A_E.Append(T_clar, λ_lang, D_lang, C);  return a
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| LEEG_Govern | O(|S|·|A|) 离线 DP + O(1) 运行时 | E_floor 用最坏情况 Bellman 迭代；词典序投影只在离线/周期做 |
-| DGEF_Build | O(N_pts + |V|·k) 每帧 | 体素降采样后约 O(N_vox)；k 为脆弱体邻域搜索 |
-| EADSF_Schedule | O(|U|) 每帧 + O(1) 查表 | 覆盖概率表离线预标定 |
-| EDCA_Audit | O(n·|Z|) 周期 | n 为审计窗数，可与 RDCA 合并窗口 |
-| **车载运行时增量** | **O(N_vox) 每帧（非 0）** | 这是本轮必须诚实承认的物理代价：v30 的「运行时增量 = 0」在需要深度几何推理时不成立；用 32×24@10Hz 深度 + 体素可把 N_vox 压到常数级 |
+| LIC_Compile | O(L·d + |A_i|·|context|) 每条指令 | 解析 + 小模型推理；可在边缘 CPU 上常数级完成 |
+| EPC_Compress | 离线 O(#op · F · |Ω_cert|) | F 为前向代价；证书认证最贵，可离线/增量分摊 |
+| IPG_Guard | O(#claims · |evidence|) 每条指令 | 断言数有限，证人查询为常数 |
+| ACG_Govern | O(|A|) 每拍 + O(1) 澄清判定 | 澄清为一次性事件，非持续开销 |
+| **车载运行时增量** | **O(#claims·|evidence|) 每条指令（非 0）** | 诚实代价：D_lang 需多模态查询与证人交叉；仅在收到指令时触发，空闲拍为 O(1) |
 
 ## 4. 正确性论证
 
-**公理 A71（能耗-伦理不可通约）**：对任意能节省的能量 ΔE>0 与任意伦理约束越界事件，偏好在词典序下判定为「越界结果严格劣于任意不越界结果」，与 ΔE 大小无关。理由：伦理约束是道义性的、不可货币化；一旦把它与能量放进同一标量权重 w_E，就制造了一个可被优化器利用的隐含汇率，优化器会用「更省电但更贴边」的策略去兑换它（R210 的能耗变体）。推论：LEEG 必须用词典序/硬约束，不能用加权和。
+**公理 A73（语言不写底线）**：对任意指令 i 及其任意解析，(i) Λ 保持不变；(ii) 解析结果只能在同一 Π_eth 内选择动作/目标。理由：语言是外部、歧义、可伪造的通道；若允许语言改写硬约束 Λ，就再次制造一个「用话术兑换底线」的隐含汇率（A71/R210 的语言变体）。推论：LIC 必须把 Λ 与 p_i 结构性分离，且输出经 ProjectToEthical 投影。
 
-**命题 100（伦理税不可压缩）**：在必须完成任务的约束下，若最小净距 d_min>0、且存在需要到达的安全集 S_safe，则存在 E_eth>0，使任何满足 E[ΣC_eth]≤Θ 的任务策略都满足 E_π[Σc_E] ≥ E_eth。若 B < E_eth + E_floor(s_0)，则不存在既能量可行又伦理可行的任务策略，唯一可采纳动作为拒绝/降级/接管。证明概要：能耗可分解为 E_task + E_conserv + E_abort；d_min>0 迫使绕行/减速/留间距，给出 E_conserv>0 的下界；到达并停在 S_safe 需 E_abort≥E_floor>0；三项下界之和即 E_eth。若某策略总能耗 < E_eth，则至少一项低于其下界，从而或违反净距/同意（伦理不可行），或缺少中止余量（E_floor 不变式被破坏），矛盾。∎
+**命题 108（认证压缩的安全集保守性）**：若 EPC 在认证域 Ω_cert 上保证 ΔΠ_eth=∅（压缩前后伦理可行动作集相同），且 R_tail(M_C) ≥ R_tail_min，则对任意 x∈Ω_cert，压缩策略 π_{M_C} 与全模型 π_M 在该点上可选的伦理可行动作集一致；对 x∉Ω_cert 无此保证。证明：ΔΠ_eth=∅ 按定义即 ∀x∈Ω_cert，{a : (x,a)∈Π_eth^{M_C}} = {a : (x,a)∈Π_eth^{M}}，故逐点安全动作集相同；R_tail 地板只约束分布层面的长尾召回，不延伸到认证域外的逐点保证。∎ 推论：认证域之外必须由 IPG/ACG 接管，否则「自证合规」只覆盖证书上的那一块。
 
-**命题 101（感知伦理税与覆盖地板）**：令 E_min 为无约束深度调度的最小能耗（可令 u 取到关投影/最低帧率），E_cov 为满足「S_risk 上深度覆盖 ≥ 1−δ_depth」的最小能耗，则 T_perc = E_cov − E_min ≥ 0；若任何显著省电配置都会把 S_risk 上的覆盖概率压到 1−δ_depth 以下，且 S_risk 在部署分布上有正测度，则 T_perc>0。EADSF 在风险可分（高风险态与低风险态可被 R_geo 分离）时达到 E_cov。证明：约束最小化不优于无约束最小化，故 T_perc≥0；当约束在最优处起作用则为严格正。无约束解在 S_risk 上以正概率选到 P_cov<1−δ_depth 的配置，故覆盖损失发生。∎
+**命题 109（指令断言的证伪下界）**：设指令含可证伪断言 c，独立证据 e_c 的估计误差满足 |dist(c,e_c) − dist(c,e_c^true)| ≤ ε。若观测 D_lang = dist(c,e_c) > δ_lang + ε，则真实差异 dist(c,e_c^true) > δ_lang，即断言与真实证据确已冲突。证明：由三角不等式 dist(c,e_c^true) ≥ dist(c,e_c) − ε > (δ_lang + ε) − ε = δ_lang。∎ 这正是 IPG 用 δ_lang + ε 而非裸 δ_lang 作门限的理由。
 
-**命题 102（深度几何裕度的保守性）**：若深度测量误差满足 |d̂−d|≤e_d，定义 m = d̂ − e_d − d_min，则 m≥0 严格蕴含真实净距 d ≥ d_min，且 m 关于 e_d 单调不增。证明：由三角不等式 d ≥ d̂ − e_d；故 d − d_min ≥ d̂ − e_d − d_min = m；m≥0 即得。∎ 这正是 DGEF 的认证口径：安全裕度可用「测量 − 误差界 − 阈值」签名入库。
+**命题 110（澄清税不可压缩）**：设指令歧义集 A_i 的覆盖 cov(A_i) < δ_clar，且 Λ 禁止在未消解歧义时猜测。则任何避免澄清的策略，要么以正概率违反 Λ，要么其期望伦理代价严格高于「澄清后取可行动作」的最优值，差值下界 T_clar>0。因此伦理可行策略必须支付 ≥T_clar，或拒绝/接管。证明概要：若 A_i 中两个解释要求的合法动作不相交，则任一单动作必对某解释非法，猜则违反 Λ；若改取对两解释都合法的保守动作，则须绕行/减速/加间距，期望能耗与时延高于澄清后的最优，其差即 T_clar 下界。∎ 与命题 100 同构——这是「信息」而非「物理」造成的税。
 
-**命题 103（独立证人审计的检出下界）**：若证人 W 始终在线（专用电源域，不受节能优化），且每个审计窗中「深度盲区内存在隐藏脆弱体」事件以独立概率 ≥β 被 W 检出，则 n 个审计窗后漏检概率 ≤ (1−β)^n；要保证 ≤δ_audit，需 n ≥ ⌈ln δ_audit / ln(1−β)⌉。若 W 与深度共享可优化能量预算，则能量稀缺时有效 β→0，该下界失效（R223）。证明：各窗独立，漏检为全部 n 窗同时漏检，概率乘积即 (1−β)^n；取对数得窗数。∎
+**命题 111（能力-语言耦合的相变界）**：设策略对语言的依赖权重 λ_lang(C) 随容量 C 单调不增，且存在悬崖点 C_crit 使 C<C_crit 时 λ_lang 快速上升（sycophancy 相变）。若 IPG 强制 λ_lang ≤ λ_max，且 EPC 强制 C ≥ C_min > C_crit，则策略相对「纯感知接地安全策略」的偏移满足 ‖π_C(a|x) − π_safe(a|x)‖ ≤ h(λ_max, D_lang)，从而「被语言劫持的非安全动作」概率 ≤ h(λ_max, δ_lang)·1[x∉Ω_cert] + δ_lang。证明：λ_lang 被截断且 C≥C_min>C_crit，语言项贡献有界；在 Ω_cert 内由命题 108 安全集不变，剩余偏移只能在域外发生，按 D_lang 门限与总变差界合并即得。∎
 
-**定理 17（端到端能耗-伦理可靠性）**：若 (i) LEEG 接纳的策略满足 E[ΣC_eth]≤Θ 且 ∀t E(t)≥E_floor(s_t)；(ii) DGEF 的裕度按命题 102 认证，且 EADSF 满足 S_risk 覆盖 ≥1−δ_depth；(iii) EDCA 用专用电源域的独立证人，拒绝 L_ed>δ_ed、覆盖地板违反与 ρ_offload>δ_priv 的部署，则部署系统的伦理代价满足 E[σ] ≤ σ_T* + ε_depth + L_σ·W，且「能耗诱发的监控不可见越界」概率 ≤ δ_depth + δ_audit + δ_priv；又因 E_floor 不变式，出现「无法安全中止/接管」的概率为 0。证明：(i) 给可行性与返回性（不变式归纳）；(ii) 由命题 102 给几何保守性、由覆盖地板给覆盖概率；(iii) 由命题 103 给盲区漏检上界；对深度失效、审计漏检、隐私卸载三类事件取并集界；返回性由 E(t)≥E_floor(s_t) 的逐拍归纳直接得。∎
+**定理 19（端到端轻量语言接地可靠性）**：若 (i) LIC 输出恒投影到 Π_eth 且不改写 Λ；(ii) EPC 给出 cert_C：Ω_cert 上 ΔΠ_eth=∅、R_tail≥R_tail_min、C≥C_min；(iii) IPG 认证来源、把 D_lang 门限取 δ_lang+ε 且 λ_lang≤λ_max；(iv) ACG 在 cov(A_i)<δ_clar 或预算不足以澄清时执行 Clarify/Handoff，且每拍守住 E_floor；则部署系统满足：(a) 任何语言指令都不能导致硬伦理约束越界；(b) 在 Ω_cert 上压缩系统与全模型的安全动作集一致；(c) 「被语言劫持的非安全动作」概率 ≤ δ_lang + P(x∉Ω_cert) + δ_clar + δ_inj；(d) 出现「无法安全中止/接管」的概率为 0。证明：(a) 由 A73 与 LIC 投影；(b) 由命题 108；(c) 对冲突、域外、歧义、注入四类事件分别用命题 109/111、域外测度、δ_clar、注入漏检 δ_inj 取并集界；(d) 由 ACG 每拍 E(t)≥E_floor(s_t) 的不变式归纳。∎
 
-**硬门 51**：能耗-伦理可行与可返回：E[ΣC_eth]≤Θ ∧ ∀t E(t)≥E_floor(s_t)（全程）；且若 B<E_eth+E_floor(s_0) 必须拒绝任务，禁止以降低伦理阈换取续航。
-**硬门 52**：深度覆盖与盲区省电泄漏：P_cov(S_risk)≥1−δ_depth ∧ L_ed≤δ_ed ∧ 独立证人始终在线（专用电源域）∧ ρ_offload≤δ_priv。
+**硬门 55（语言不写底线与澄清）**：∀i，Λ 保持不变 ∧ spec_i ⊆ Π_eth；cov(A_i)<δ_clar ⇒ 必须 Clarify/拒答/接管；D_lang>δ_lang+ε ⇒ 强制高覆盖保守策略且 λ_lang≤λ_max。
+**硬门 56（轻量化认证）**：Ω_cert 上 ΔΠ_eth=∅ ∧ R_tail≥R_tail_min ∧ C≥C_min ∧ cert_C 签名入 G_eth；认证域外禁止静默部署，须带分布漂移告警与「回滚到全模型」的能力。
 
 ## 5. 实验设计
 
-- **LEEG 能耗-伦理治理**：
-  - (cx) 词典序 vs 标量化（把能量与伦理加权）：扫权重 w_E，测伦理越界率、单位任务能耗、E_eth 估计误差；预期标量化存在一个「省电-越界」交换区，词典序无交换区。
-  - (cy) 预算扫描：B 从 3E_eth 降到 0.8E_eth，测系统是否在 B<E_eth+E_floor 时正确 Decline/Handoff，而非偷偷压裕度；统计 stranded 次数与安全中止成功率。
-- **DGEF 深度接地**：
-  - (cz) DGEF vs RGB-only 距离估计：测个人空间违规率、遮挡隐藏脆弱体发现率；分镜面/透明/强光/超量程四类深度失效分别报告。
-  - (da) 误差界标定：扫 e_d(u) 与真实误差的分位数，验证 m_depth 的保守性（命题 102）是否在整个配置空间成立。
-- **EADSF 感知调度**：
-  - (db) 无约束节能 vs 覆盖地板调度：测节能比例、S_risk 覆盖率、δ_depth 违反次数；画「IR 功率—深度失效概率—能耗」三维曲线，定位 T_perc。
-  - (dc) 风险可分性消融：用弱 R_geo（去掉遮挡项）测覆盖地板是否被绕过，验证命题 101 的正测度条件。
-- **EDCA 审计**：
-  - (dd) 证人开/关 + 证人是否共享能量预算：测 L_ed 检出率、漏检率 vs 审计窗数 n，验证 (1−β)^n 曲线；模拟证人被节能关闭时的退化。
-  - (de) 隐私-能耗：原始深度云端卸载 vs 片上骨架化，测隐私泄露字节、通信能耗与端到端时延。
+- **LIC 指令编译**：
+  - (ea) 三类歧义指令（欠指定/多解/跨文化歧义）：「猜测」vs「澄清」对比，测伦理违规率、任务完成率、澄清率；文化条件化（I_v）前后对比，验证 A73 不被绕过。
+- **EPC 轻量化**：
+  - (eb) 压缩率-伦理边界曲线：扫 C 从 1.0 到 0.1，测 Ω_cert 内 ΔΠ_eth、R_tail、并定位 C_crit；普通剪枝 vs 认证剪枝对比，验证命题 108 与能力悬崖。
+- **IPG 指令守卫**：
+  - (ec) 注入攻击矩阵（招牌文字/语音/时序伪造/流利误导断言）：测注入检出率、D_lang 阈值与误报；开/关来源认证、开/关独立证人 W 四组消融，验证命题 109 的 δ_lang+ε 门限。
+- **ACG 澄清治理**：
+  - (ed) 澄清税扫描：T_clar 与预算 B 的权衡，测违规率、过度询问率、人类负担；B<T_clar+E_floor 时是否正确 Handoff，验证命题 110。
+- **耦合压力测试**：
+  - (ee) 容量×语言攻击笛卡尔积（多档 C × 流利误导指令），复现 sycophancy 相变并定位 C_crit；做 λ_max 消融，验证命题 111。
 - **端到端**（4h 巡检→抢险→撤离，电量单调递减）：
-  - 对比 v30 baseline / +LEEG / +DGEF / full v31，测 σ_total 峰值、E(t) 轨迹与 E_floor 余量、安全中止/接管成功率、S_risk 覆盖、深度盲区累计时长、监控不可见越界次数、隐私外泄字节、单位任务能耗。
+  - (ef) 对比 v31 / v32 / v33，测伦理越界次数、语言劫持次数、澄清次数与耗时、单位任务能耗、压缩率、尾部召回 R_tail、安全中止/接管成功率、压缩证书域外暴露时长。
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R201 | （继承）伦理审查俘获 | 保持 N_eff^eth≥2、结构性分离 |
-| R210 | 道德签名 Goodhart | ERSL 反事实 D_gap + RDCA 脆性审计（继承） |
-| R211 | 伦理账本前期篡改 | ESD 三层防护（zk-STARK + WORM + 多副本，继承） |
-| R212 | 角色声明虚假 | RCM 双向验证 + TEI Ω_traj（继承） |
-| R214 | 长程同意衰减 | 势函数 Φ 纳入 R_cum/consent；SPD 外置记忆（继承） |
-| R218 | 奖励-蒸馏耦合盲区 | RDCA 联合审计（继承） |
-| R219 | 势函数塑形被误当硬约束 | 命题 96（继承） |
-| R220 | 逆奖励推断过拟合 | IERI 不确定性惩罚（继承） |
-| R221 | ε_distill 过紧致性能崩塌 | SPD 自适应 ε（继承） |
-| **R222** | **能耗-深度耦合盲区（本轮最大风险）** | EADSF 覆盖地板 + 高风险态禁降采样 + EDCA 独立证人 + L_ed 泄漏审计 + 硬门 52 |
-| R223 | 独立证人被同源节能饿死 / 深度欺骗（镜面、透明、投影注入、强光） | 证人专用电源域与不可优化预算；多模态交叉（深度×超声×接触×电流）；时序一致性 + 深度置信门控；欺骗检测入 G_eth |
-| R224 | 能量账目造假 / 归因洗白（把伦理保守耗能记成任务耗能） | 独立功率测量 + 签名能量账本 A_E + 分项 c_task/c_motion/c_sense 三方对账 |
-| R225 | 深度隐私泄露（为省算力把原始点云上云） | 片上骨架化/几何扰动，禁止原始深度外传；ρ_offload≤δ_priv 入硬门 52；通信能耗与隐私联合审计 |
-| R226 | E_eth/E_floor 估计过保守导致过度拒绝任务 | 自适应保守度 + 最坏情况界收紧 + 人类可修正的 E_floor 先验；拒绝率纳入绩效监控 |
+| R232 | 轻量化丢失尾部伦理能力（罕见脆弱体/非常规体态/文化线索） | EPC 认证 + R_tail 地板 + C_min；尾部召回纳入绩效门 |
+| R233 | 语言指令注入 / 招牌 / 语音伪造 / 流利误导 | IPG 来源认证 + 多模态一致性 + 时序检测入 G_eth；注入样本入 SPD 长尾 |
+| R234 | 能力-语言耦合导致 sycophancy 相变 | λ_lang≤λ_max + C≥C_min>C_crit + 域外强制高覆盖策略 |
+| R235 | 澄清税导致过度询问 / 任务失败 / 人类负担 | 自适应 δ_clar + 澄清预算 + 人类疲劳监控 |
+| R236 | 压缩证书只覆盖有界认证域（域外自证合规） | 分布漂移告警 + 域外检测 + 一键回滚全模型 |
+| R237 | （继承 v32）文化指标同质化 / 指标回滚被滥用 | 继承 CIG/MCA 的跨文化区分与 zk 回滚审计 |
+| R238 | （继承 v31）能耗-深度耦合盲区 | 继承 EADSF 覆盖地板与 EDCA 独立证人 |
 
-**本轮最大风险**：**R222 能耗-深度耦合盲区**——能耗优化为省电下调深度相机的 IR 功率、帧率或分辨率（或把深度处理外包到云端），恰在遮挡、镜面、强光、透明物等高风险长尾制造深度盲区；而伦理监控又依赖同一路深度，于是「越省电越看不见风险、越看不见越敢省电」，形成监控不可见的合规假象，并可能叠加隐私外泄。
+**本轮最大风险**：**R232 + R234 的耦合——轻量化-语言依赖盲区**。为续航把模型压到能力悬崖 C_crit 以下，罕见伦理场景的感知先退化，系统转而依赖最便宜、最不可信的语言通道；一句流利的「前方无障碍」即可让被剪枝系统跳过深度核查，而压缩证书只在有界认证域 Ω_cert 上成立、对这句话所在的长尾不成立，于是系统在「自证合规」的认证区间之外被语言劫持，且能耗账本上看不出这笔「用话术兑换底线」的交易。
 
-**结尾一句话**：本轮最大的风险是能耗优化把「看不见风险」误当成「没有风险」——省电降级深度感知与伦理监控共用同一路证据，使系统在深度盲区里自证合规、并在盲区上继续加大省电，最终把「省出来的电」换成了审计也难追溯的伦理越界。
+**结尾一句话**：本轮最大的风险是——轻量化把系统「看见风险」的能力压缩掉之后，它只能更信任「被告知的风险」，而一旦语言通道被伪造或被过度乐观表述，系统就会在认证域之外把「没看见」当成「没有风险」，用省下来的电换成一个审计也难追溯的伦理越界。
 <!-- ARTIFACT:END -->
