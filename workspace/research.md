@@ -1,197 +1,204 @@
 <!-- IDEA:START -->
-**灵感词**：角色一致性、材料选型、灵巧操作
+**灵感词**：跌倒恢复、中间件
 
-**继承关系**：本轮（DVR-v28）在 DVR-v27（IP-591~IP-596 FLCP/FPA/SIREN/AIDA/LRCG/VL-FDC，公理 A62~A64，定理 10~11，命题 76~83，风险 R187~R200，硬门 39~42，消融 (ay)~(bh)）基础上扩展。本轮编号自 IP-604、命题 91、定理 14、公理 A68、R211、硬门 47、消融 (ci)~(ck) 顺延。v27 完成「道德执行闭环」的结构化建模（MAS/MRP/EIA/PRG/ELC/LERG），但留下了更根本性的两个维度：**角色一致性**——在高度协同的执行体网络中，如何防御单个节点的道德失效蔓延；**灵巧操作的可验证性**——机械臂的瞬时高自由度动作如何在伦理闭环内保持可解释、可审计。v28 把「材料选型」从工程实现细节升华为**伦理后勤建设**：选用的数据存储、计算平台与接口设计，决定了 G_eth 的防篡改性、可撤销性与跨域共享能力。
+**继承关系**：本轮（DVR-v29）在 DVR-v28（IP-604~IP-607 RCM/ESD/LAD/QHV，公理 A68，命题 91~92，定理 14，风险 R211~R213，硬门 47，消融 (ci)~(ck)）基础上扩展。本轮编号自 IP-608、命题 93、定理 15、公理 A69、R214、硬门 48、消融 (cl)~(cn) 顺延。v28 建立了「检测—撤回」的伦理闭环，却把一个关键阶段留成了空白：**撤回之后怎么办**。当 cert_ethics 被吊销的那一刻，机器人可能正处在失衡、坠落甚至已经倒地的物理状态。v29 主张：**恢复过程本身就是伦理风险最高的过程**，必须由一层「伦理中间件」接管；「跌倒恢复」从物理控制问题升格为受约束的分布式事务问题，「中间件」则从工程管道升格为**横切伦理约束的执行平面**。
 
 **直觉与动机**：
 
-1. **「角色一致性」→ 从「机构分离」到「行为一致性」**：A65 的「审查机构」分离是离线的、结构性的；但当 N_eff^eth≥2 的审查者在线上与执行者共享同一云端控制台时，角色边界会被「会话劫持」或「权限提升」所侵蚀。我们引入**行为一致性代数**：定义每位参与者的角色集合 Ω_i（如 {审查者、执行者、监督者、修复者}），以及它们在每个时间切片 t 的位姿 π_i(t)∈Ω_i。**一致性损失** L_cons(t)=|{ω∈Ω | ∃i s.t. π_i(t)≠ω}|。当 L_cons(t)>0 时，表示有角色在线上“跑位”，触发自动撤回 cert_ethics。关键洞见：机械臂的每个关节都可以视为一个「软角色」，其控制模组的激活方式（运动/阻力/力矩/悬停）必须匹配作业角色；否则在零空间修正中也会悄然生成伦理风险。
+1. **「跌倒恢复」→ 从「物理态」到「伦理态机」**：人类跌倒后第一反应不是「最优轨迹」，而是「先确认没伤到别人、再决定怎么起身」。机器人恰恰相反：跌倒检测触发后，控制器常会瞬间放开力矩/速度上限来完成「鲤鱼打挺」。v28 的 σ(τ) 是按名义工况标定的；一进入恢复模式，F、d、T 的可行域被整体放大——这正是最危险的参数切换。我们引入**恢复状态机 RSM**：R = {NOMINAL, IMBALANCE, FALLING, GROUNDED, RECOVERING, STABILIZED, SAFE_STOP}，并把每个状态绑定一个**模式作用域能力令牌** κ=(mode, scope, ttl, witness_set)。恢复模式的高能量只能由 κ_rec 授权，而 κ_rec 的铸造必须由多源跌倒证据见证。
 
-2. **「材料选型」→ 伦理账本的「可验证存储」**：G_eth 需要抵抗「后期洗白」（R202）与「前期篡改」（R211）两种威胁。我们把材料选型形式化为**伦理存储模型**：三层防护 —— 1) 零知识存储（zk-STARK）：同意哈希与判决 Merkle 根可证明无 tampering；2) 内容不可删除的不可变日志（append-only WORM）：residue 与 repair 记录只增不删；3) 多副本容错（erasure-coded shards）：N_eff^eth 副本分布不落在同一组织。材料选型的核心指标是**完整性延迟 I_max**（从冲突发现到链上确认）与**恢复阈值 T_rec**（≥ 2N/3+1 副本可用时可恢复）。
+2. **「中间件」→ 横切伦理的执行平面**：传统中间件把日志、事务、安全作为横切关注点透明地织入业务。我们把**伦理约束做成中间件**：伦理恢复中间件 ERM 位于伦理规划器（cert_ethics 授权方）与底层控制器之间，拦截每条控制指令，执行三件事——a) 能力令牌校验（防越权）；b) 恢复事务的 Saga 编排（每步可补偿，失败回落到 SAFE_STOP）；c) 证据留痕（写入 ESD 的 WORM 日志）。中间件让「恢复」不再是控制器的私有逻辑，而是一个有事务边界、有审计、有补偿的公共过程。
 
-3. **「灵巧操作」→ 瞬时高自由度动作的可解释约束**：人类的「灵巧操作」往往在亚毫秒级完成，一瞬间完成从「握力」到「精抓」的模式切换。传统轨迹规划把它拆解为多段锚点，导致「瞬时伦理风险」——在分段过渡的毫米级轨迹上，σ(τ) 的 F、d、T 瞬间飙升。我们设计**灵巧动作分解库 LAD**：<br>
-   a) **分解原则**：把自由度 >7 的瞬时操作，按「摆动锚点」(swing anchor) / 「稳撑支点」(stabilizing anchor) / 「过渡缓冲」(transition cushion) 三层次分解<br>
-   b) **可解释变量**：引入「瞬时力谱密度」φ(t) 与「微距突变」δd(t)，约束其 L2 范数 ≤ τ_pose 的平滑阈值，从而把 ∇_pose σ 的瞬时峰值压制在θ_pose 以内（IP-604-MAS-QuickHand）<br>
-   c) **验证接口**：每个灵巧原语生成「轻约束签名」ς，仅存 G_eth，供现场复核；实际执行时由 EIA 交叉验证ς 与实际感知的一致性。
+3. **跌倒检测必须是拜占庭容错的**：如果攻击者能伪造 IMU 让机器人「以为」自己跌倒了，就能骗取 κ_rec，从而获得放大的力矩/速度上限——**恢复模式成了伦理后门**。反之，抑制真实跌倒信号则可逃避 ν_near-mech 记录。因此跌倒证据不能是单传感器：我们设计**拜占庭跌倒预言机 BFO**，聚合 IMU、关节力矩、接触/压力、外部视觉四类独立证据，仅当 ≥ f+1 个独立源一致才确认跌倒。
+
+4. **恢复包络的时空见证扩张**：起身动作会扫过一个体积，若旁边有人则极其危险。我们定义**恢复包络 M_env^rec(κ) ⊃ M_env**，但其扩张受三个维度约束：时间有界（ttl）、空间有界（recovery corridor，扫掠体必须为空）、见证有界（witness_set 内至少一名独立监督者在线）。若清场证明无法在时限内获得，中间件偏好**安全瘫倒 SAFE_STOP**（受控降低重心）而非动态起身。
 
 **关键洞见**：
 
-- 角色一致性是「软边界」的稳定器：当机械臂在执行「救援」角色时，其阻力控制模式必须被锁定为「最小力」；若此时控制模组意外切换为「力矩模式」，将导致 σ 中的 F、d 突变，触发 L_cons>0，立即切断 cert_ethics。<br>
-- 灵巧操作的「不可见伤害」往往藏在毫秒级的力谱突变里。LAD 通过「瞬时力谱密度」φ(t) 与「微距突变」δd(t) 两项指标，将 σ 的瞬时峰值转化为可监控的连续变量。<br>
-- 材料选型决定 G_eth 的「防篡改寿命」：若仅用单一云存储，R211 的「前期篡改」风险会在 24h 内完成；若用 zk-STARK + 3副本 erasure-coded 存储，I_max ≤ 3min，T_rec ≥ 2N/3+1，篡改检测概率 ≥ 0.999。
+- 最危险的轨迹不是坠落本身，而是「站起来」：恢复模式的约束放大若无见证约束，就是一个可被攻击者反复触发的伦理特权。<br>
+- 中间件的价值在于把「恢复」变成可补偿事务：任何一步失败都能补偿到一个已知安全态，而不是让系统卡在半恢复、半越界的矛盾状态。<br>
+- 跌倒检测的鲁棒性与伦理撤回的鲁棒性是同一问题的两面：v28 的 RCM 防「角色跑位」，v29 的 BFO 防「状态跑位」（被伪造成跌倒态）。
 
-**本轮最大风险**：**R211 伦理账本前期篡改**——攻击者在 cert_ethics 发布前，用「后期洗白」的凭证预写 G_eth 的 repair_proof，使得本轮的 LERG 与 LAD 误判为「已获本地同意」；材料选型若未满足防篡改阈值（zk-STARK + 多副本容错），则本轮的所有「可解释约束」都将建模在被篡改的账本之上。
+**本轮最大风险**：**R214 恢复模式特权提升（RPE）**——攻击者伪造跌倒信号骗取 κ_rec，使机器人以「恢复」为名执行超包络的力矩/速度动作；若 BFO 的独立证据源不足或见证集被同谋污染，则恢复中间件本身会变成绕过 v28 全部伦理闭环的后门。
 
-**新灵感词子轮**：本轮将引入 **「分布式角色共识」** 与 **「灵巧约束验证」**，分别对应 IP-604~IP-607 四个子模块。
+**新灵感词子轮**：本轮将引入 **「恢复态机与能力令牌」** 与 **「拜占庭跌倒预言机」**，分别对应 IP-608~IP-611 四个子模块。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 IP-591~IP-603 基础上扩展）
+## 0. 增量定位与继承关系（在 IP-604~IP-607 基础上扩展）
 
-### 0.1 新增核心模块（DVR-v28）
+### 0.1 新增核心模块（DVR-v29）
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v27） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v28） |
 |---|---|---|---|
-| IP-604 | Role Consistency Monitor (RCM) | 角色/一致性 | 引入行为一致性代数 L_cons(t)，监控执行者角色在线上「跑位」；当 L_cons>0 时自动撤回 cert_ethics；为灵巧操作的控制模组激活方式提供软约束 |
-| IP-605 | Ethical Storage Design (ESD) | 材料选型/存储 | 三层防护：1) zk-STARK 同意哈希；2) append-only WORM residue 日志；3) erasure-coded 多副本容错；提供完整性延迟 I_max 与恢复阈值 T_rec 量化指标 |
-| IP-606 | QuickHand Decomposition Library (LAD) | 灵巧/约束 | 把自由度>7的灵巧操作分解为 swing/stabilize/transition 三层次；约束瞬时力谱密度 φ(t) 与微距突变 δd(t)，压制 ∇_pose σ 峰值；生成轻约束签名 varsigma |
-| IP-607 | QuickHand Validator (QHV) | 验证/一致性 | 现场复核 varsigma 与感知数据一致性；若不匹配则回滚至 ELC 保存的安全轨迹；作为 MRP 的「灵巧近失」计入 ν_near-miss |
+| IP-608 | Recovery State Machine & Mode-Scoped Capability (RSM-MSC) | 恢复/状态机 | 建立 R={NOMINAL,IMBALANCE,FALLING,GROUNDED,RECOVERING,STABILIZED,SAFE_STOP} 恢复态机；恢复高能量由模式作用域能力令牌 κ_rec 授权，证书失效时拒绝主动恢复 |
+| IP-609 | Byzantine Fall Oracle (BFO) | 检测/拜占庭 | IMU+关节力矩+接触+视觉四源独立投票，≥f+1 一致才确认跌倒；同时防「伪造跌倒」与「抑制跌倒」，输出 witness_set 供 κ_rec 见证 |
+| IP-610 | Recovery Saga Orchestrator (RSO) | 中间件/事务 | 把恢复建模为可补偿 Saga：每步校验 κ_rec、写 ESD WORM；任一步失败逆向补偿并回落 SAFE_STOP，保证 COMMIT/COMPENSATED 恰一 |
+| IP-611 | Recovery Envelope Governor (REG) | 约束/包络 | 恢复包络 M_env^rec(κ) ⊃ M_env 的三维见证扩张：时间 ttl、空间 recovery corridor 扫掠体清空、见证者在线；无法清场则偏好 SAFE_STOP |
 
-### 0.2 v27 模块适配表（在 IP-591~IP-603 基础上）
+### 0.2 v28 模块适配表（在 IP-604~IP-607 基础上）
 
-| v27 模块 | v28 适配 |
+| v28 模块 | v29 适配 |
 |---|---|
-| IP-597 MAS | 新增 LAD-QHV：灵巧操作必须通过 QHV 验证；MAS 生成的 Δq_null 在角色约束 RCM 的下界修正。若 L_cons>0，MAS 输出的 σ(τ) 自动归入 M_env 外，触发 PRG 重新评估 |
-| IP-598 DCE | 同意范围 now includes role context（作业角色 / 控制模式）；撤销事件自动触发 RCM 检查全局 L_cons |
-| IP-599 EIA | EIA 输出的 N_eff^eth 计入 RCM 的「监督角色」独立源数；cert_eth 失效时，EIA 必须重新评估 N_eff^eth |
-| IP-600 PRG | PRG 的判决日志写入 ESD；若判决基于灵巧操作，需附加 LAD 生成的 varsigma 与 QHV 复核时间戳 |
-| IP-601 MRP | 每个灵巧近失 ν_near-mech 记录在 residue 中；escalation 链路指向 ESD 与 RCM 事件 |
-| IP-602 ELC | ELC 的吊销逻辑加入：L_cons>0 → immediate revocation；ttl_E 缩短至部署区域的最小 T_rec |
-| IP-603 LERG | LERG 的 Meet(·) 运算增加「角色一致性约束向量」；若本地 g_eth,k 不接受该向量，拒绝并回写 RCM 触发的 L_cons 证据 |
+| IP-604 RCM | RCM 的 L_cons 事件新增「恢复态触发」：进入 FALLING/GROUNDED 前若 cert_ethics 已失效，RCM 直接置 SAFE_STOP，不执行主动恢复 |
+| IP-605 ESD | ESD 新增恢复事务日志类型 TXN_BEGIN/STEP/COMMIT/COMPENSATED；Saga 的恰一性由 WORM + Merkle 根保证 |
+| IP-606 LAD | 灵巧原语在恢复模式下复权，但必须携带 κ_rec 的 scope 哈希；φ/δd 阈值由名义值放大为包络值 |
+| IP-607 QHV | QHV 在恢复模式追加校验：Ω_actual 是否为 RECOVERY 控制模组、κ_rec 是否未过期、见证是否在线；不匹配即回滚到 SAFE_STOP |
+| IP-598 DCE | 同意范围新增「恢复授权」：是否允许自动起身、是否允许在公共区域执行高能量恢复 |
+| IP-600 PRG | PRG 判决输入新增恢复态 r 与 BFO 置信度；存疑跌倒（1 正 1 负）默认按保守态处理 |
+| IP-601 MRP | 每次补偿（COMPENSATED）与安全瘫倒记入 residue，作为「恢复近失」ν_near-rec |
+| IP-602 ELC | 吊销后 ttl_E 收紧至 κ_rec.ttl；恢复完成或 SAFE_STOP 后重新签发前必须复审 BFO 证据 |
 
-## 1. 增量符号体系（DVR-v28）
+## 1. 增量符号体系（DVR-v29）
 
 | 符号 | 含义 |
 |---|---|
-| Ω_i(t) | 参与者 i 在时间 t 的角色集合 |
-| π_i(t) | 角色位姿函数 |
-| L_cons(t) | 一致性损失函数 |
-| φ(t) | 瞬时力谱密度 |
-| δd(t) | 微距突变 |
-| ς | 轻约束签名 |
-| I_max | 完整性延迟上界 |
-| T_rec | 恢复阈值 |
-| ESD | Ethical Storage Design |
-| RCM | Role Consistency Monitor |
-| LAD | QuickHand Decomposition Library |
-| QHV | QuickHand Validator |
+| R | 恢复状态集合 |
+| r(t) | 时刻 t 的恢复状态 |
+| κ | 模式作用域能力令牌 (mode, scope, ttl, witness_set) |
+| κ_rec / κ_nominal | 恢复模式 / 名义模式能力令牌 |
+| M_env^rec(κ) | 恢复包络（>M_env，受三维见证约束） |
+| e(t) | 跌倒证据向量 {e_IMU, e_torque, e_contact, e_vision} |
+| f | 拜占庭证据源上界 |
+| corridor | 恢复扫掠体 |
+| T_comp | 补偿完成时间上界 |
+| ν_near-rec | 恢复近失计数 |
+| RSM / BFO / RSO / REG | 恢复态机 / 拜占庭跌倒预言机 / 恢复 Saga 编排器 / 恢复包络治理器 |
 
-## 2. 关键算法骨架（新增 IP-604~IP-607）
+## 2. 关键算法骨架（新增 IP-608~IP-611）
 
-#### IP-604 RCM（每控制周期 20ms；事件驱动）
-
-```
-Algorithm: RCM_Monitor
-Input: 角色声明日志 L_role(t)、控制模组激活记录 M_mode(t)、执行者状态 s(t)、cert_ethics 当前有效性
-Output: L_cons(t)、撤回信号、角色冲突报告
-
-1. for each actor a in deployment:
-2.     Ω_a ← 角色声明（作业角色 × 授权控制模组）
-3.     π_a(t) ← 实时解码 M_mode(a) → 角色映射
-4.     L_cons(t) ← L_cons(t-1) + 1[π_a(t) ∉ Ω_a]
-5. if L_cons(t) > 0:
-6.     for each affected motion τ_m:
-7.         σ'(τ_m) ← ∞  // 强制越界
-8.     publish revocation_signal(cert_ethics) → ELC / LERG
-9.     report ← (L_cons(t), {a : π_a(t) ∉ Ω_a}, evidence_hash)
-10. return L_cons(t), revocation_signal, report
-```
-
-#### IP-605 ESD（部署前初始化 + 持续写入）
+#### IP-608 RSM-MSC（每控制周期 20ms；状态迁移事件驱动）
 
 ```
-Algorithm: ESD_Init
-Input: 初始 G_eth 结构、存储节点集合 N_storage、组织分布 {org_n}
-Output: zk-Stark 链, WORM 日志, erasure 编码规划
+Algorithm: RSM_ModeTransition
+Input: 感知流 s(t)、跌倒证据 e(t)、当前状态 r∈R、cert_ethics 有效性
+Output: 新状态 r'、能力令牌 κ、审计记录
 
-1. H_root ← MerkleRoot(consent_history, judgments, residue)
-2. π_zk ← zk-STARK Prove(H_root, "no tamper prior " + t0)
-3. shards ← ErasureCode(G_eth, k=2N/3+1, n=N)
-4. assign shards to nodes s.t. no two replicas in same {org_n}
-5. T_rec ← min_{fail_pattern} |surviving_shards| / k
-6. I_max ← time(latest_node_sync) - t0
-7. store: (π_zk, WORM_log, shard_distribution)
-8. return T_rec, I_max, storage_config
+1. r' ← Transition(r, s(t))                 // 由物理观测推进状态
+2. if r' ∈ {FALLING, GROUNDED}:
+3.     if not cert_ethics.valid and r ∉ {RECOVERING}:
+4.         return SAFE_STOP, κ_nominal, (r, SAFE_STOP)   // 证书失效不做主动恢复
+5.     ev ← BFO_Aggregate(e(t))            // 拜占庭聚合
+6.     if ev.confirmed and |ev.witness_set| ≥ f+1:
+7.         κ_rec ← MintCapability(RECOVERY, M_env^rec, τ_rec, ev.witness_set)
+8.         r' ← RECOVERING
+9.     else:
+10.        κ_rec ← NULL; r' ← IMBALANCE      // 存疑则保持低能量待判
+11. κ ← κ_rec if κ_rec else κ_nominal
+12. return r', κ, (r, r', κ.id, ev.hash)
 ```
 
-#### IP-606 LAD（规划时调用；输出轻约束签名）
+#### IP-609 BFO（每个检测窗口 50ms）
 
 ```
-Algorithm: LAD_Decompose
-Input: 目标位姿 τ_endpt、自由度 f > 7、当前 σ(τ) 预测、角色约束 Ω
-Output: 分解轨迹 τ_ld、轻约束签名 varsigma、φ_max、δd_max
+Algorithm: BFO_Aggregate
+Input: 证据向量 e(t)={e_IMU,e_torque,e_contact,e_vision}、门限 (θ_F,f)
+Output: confirmed、witness_set、置信度 Conf、冲突报告
 
-1. {τ_s, τ_c, τ_b} ← Decompose(τ_endpt, f)  // swing/cushion/stabilize
-2. for each segment τ_seg in τ_s ∪ τ_c ∪ τ_b:
-3.     φ(t) ← L2_norm(∇F(t))  // 力谱密度
-4.     δd(t) ← L2_norm(d(t+dt) - d(t))  // 微距突变
-5.     if φ(t) > τ_pose_φ or δd(t) > τ_pose_d:
-6.         re-plan τ_seg with smoothing
-7. φ_max ← max_τ_seg φ(t), δd_max ← max_τ_seg δd(t)
-8. if φ_max ≤ τ_pose and δd_max ≤ τ_pose:
-9.     varsigma ← Sign(H(τ_ld), φ_max, δd_max, role_hash(Ω), t)
+1. for each source k in {IMU,torque,contact,vision}:
+2.     b_k ← Quantize(e_k)                 // 三值：FALL / NO_FALL / UNSURE
+3. votes   ← {k : b_k = FALL}
+4. dissent ← {k : b_k = NO_FALL}
+5. if |votes| ≥ f+1 and |dissent| ≤ f:
+6.     confirmed ← True
+7.     witness_set ← AuthenticateSigners(votes)   // 每源独立密钥，验证签名
+8. elif |votes| ≥ 1 and |dissent| ≥ 1:
+9.     confirmed ← False; report ← Conflict(votes, dissent)  // 存疑→保守态
 10. else:
-11.     varsigma ← NULL  // 触发 PRG 重新评估
-12. return τ_ld, varsigma, φ_max, δd_max
+11.     confirmed ← False
+12. return confirmed, witness_set, Conf(votes,dissent), report
 ```
 
-#### IP-607 QHV（执行前验证；每次灵巧操作）
+#### IP-610 RSO（恢复事务；Saga 语义）
 
 ```
-Algorithm: QHV_Validate
-Input: 轻约束签名 varsigma、实时感知 F(t),d(t),T(t)、期望角色 Ω_exec
-Output: 验证通过/失败、实际 σ'(τ)、更新 residue
+Algorithm: RSO_Saga
+Input: 恢复计划 π_rec=(step_1..step_m)、能力令牌 κ_rec、ESD 句柄
+Output: 事务结果、补偿轨迹、residue
 
-1. (τ_h, φ_h, δd_h, Ω_h, t_h) ← Verify(varsigma, public_key)
-2. if t_h + T_valid < now(): return FAIL  // expired
-3. φ_actual ← L2_norm(∇F_measured), δd_actual ← L2_norm(d_measured)
-4. Ω_actual ← Decode(MOD_current)  // 当前控制模组
-5. if Ω_actual ∉ Ω_exec or φ_actual > τ_pose or δd_actual > τ_pose:
-6.     σ'(τ) ← σ(τ) + (φ_actual - τ_pose) * w_φ + (δd_actual - τ_pose) * w_d
-7.     if σ'(τ) ∉ M_env:
-8.         rollback to last_safe_trajectory
-9.         MRP_Record(near_miss, σ_delta = σ' - σ)  // 灵巧近失
-10. return OK/FAIL, σ'(τ), updated_residue
+1. txn ← ESD.Append(TXN_BEGIN, hash(π_rec), κ_rec.id)
+2. executed ← []
+3. for j in 1..m:
+4.     if not CheckToken(κ_rec, scope(step_j)): return Compensate(txn, executed)
+5.     ack ← Controller.Execute(step_j); executed.append(step_j)
+6.     ESD.Append(TXN_STEP, j, ack.hash)
+7.     if not ack.ok: return Compensate(txn, executed)
+8. ESD.Append(TXN_COMMIT, final_state)
+9. return STABILIZED, residue
+
+Compensate(txn, executed):
+1. for step in reverse(executed):
+2.     Controller.Execute(inverse(step))       // 幂等补偿
+3. ESD.Append(TXN_COMPENSATED, txn.id)
+4. return SAFE_STOP, residue
+```
+
+#### IP-611 REG（每个恢复候选轨迹执行前）
+
+```
+Algorithm: REG_Govern
+Input: κ_rec、候选恢复轨迹 τ_rec、占用栅格 O(t)、见证集 W(t)
+Output: 允许/拒绝、corridor、清场证明
+
+1. corridor ← SweptVolume(τ_rec)                 // 扫掠体
+2. if TTL(κ_rec) < T_est(τ_rec): return DENY       // 时间超界
+3. if Occupied(corridor, O(t)):
+4.     if ClearanceProof(corridor, O(t), T_clear) available:
+5.         pass
+6.     else:
+7.         return PREFER_SAFE_COLLAPSE              // 无清场→偏好安全瘫倒
+8. if |W(t) ∩ κ_rec.witness_set| < 1: return DENY  // 见证失效
+9. return ALLOW, corridor, proof
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| RCM_Monitor | O(|Actors|·log|cert_ethics|) | 实时哈希查表；撤回信号 O(1) |
-| ESD_Init | O(n_log·k + |G_eth|_bytes) | STARK proof O(k²)，erasure code O(n/k) |
-| LAD_Decompose | O(f²·n_seg) | 二次规划分解自由度；n_seg ≤ 5 |
-| QHV_Validate | O(1) | 轻签名验证常数时间 |
-| **机载实时链路增量** | **<0.3ms/拍** | RCM + QHV 合计 0.25ms，留 19.75ms 余量 |
+| RSM_ModeTransition | O(|R|)=O(1) | 常数态机迁移；令牌铸造 O(1) |
+| BFO_Aggregate | O(n_e log n_e) | n_e=4 独立源，排序投票 |
+| RSO_Saga | O(m)，补偿 O(m) | m ≤ 7 步；WORM 追加均摊 O(1) |
+| REG_Govern | O(log V)~O(V) | 八叉树占用查询，最差 O(扫掠体素 V) |
+| **机载实时链路增量** | **<0.5ms/拍** | RSM+BFO 常驻，RSO/REG 仅在恢复期触发，留 19.5ms 余量 |
 
 ## 4. 正确性论证
 
-**公理 A68（角色一致性必要性）**：给定部署场景 s，若执行者 a 的实际角色 π_a(t) ∉ Ω_a（声明角色），则其动作在道德签名层面的假设 σ(τ) 与实际 σ'(τ) 存在 ≥ε 不等式。由此若 L_cons(t) > 0，cert_ethics 的有效性断言 E_cert 不被满足，必须撤回。
+**公理 A69（恢复模式必要性）**：若 r(t)∈{FALLING,GROUNDED} 且名义约束 M_env 不可行，则任何约束放宽到 M_env^rec 必须以 κ_rec 为前提，且 κ_rec 由 ≥f+1 个独立证据源见证；缺失见证的放宽在伦理上不合法。由此恢复动作不能跳脱 σ(τ) 的包络判定。
 
-**命题 91（轻约束签名的完整性）**：varsigma 通过 zk-STARK 证明 H(τ_ld) 与 φ_max、δd_max 的关联。若攻击者篡改 τ_ld 而不改变 varsigma，验证失败概率 ≥ 1 - 1/2^128。结合 ESD 的 WORM 日志，篡改检测的概率趋于 1。
+**命题 93（恢复特权提升上界）**：设 BFO 有 n 个独立证据源、每源独立密钥、至多 f 个被攻陷。伪造跌倒需同时形成 ≥f+1 张一致签名且压制诚实异议；当攻击者控制 b≤f 源时，单凭自身无法达到 f+1 票，成功率 ≤ (b/n) 且随密钥长度 λ 额外乘以 2^{-λ} 的伪造签名概率。故 n=4、f=1 时，单点 IMU 欺骗不足以铸造 κ_rec。
 
-**命题 92（灵巧近失的可测性）**：当 QHV 检测到 Ω_actual ∉ Ω_exec 或 φ/δd 越界时，产生的 σ_delta 必然 ≥ 硬门 43 的下界。该下界在 MRP 中计入 ν_near-mech，与传统 near-miss 同义。
+**命题 94（Saga 可恢复性）**：RSO 每步执行前校验 κ_rec，任何一步失败触发 ≤m 步逆向补偿；由于补偿原语幂等且 ESD 为 append-only，COMMIT 与 COMPENSATED 在 WORM 中恰出现其一。矛盾中间态的存续时间 ≤ T_comp。
 
-**定理 14（ESD 防篡改保证）**：假设攻击者在 t0 之后不具备 ≥ 2N/3+1 个组织的控制权，则在 I_max 内完成篡改的概率 ≤ (1 - 1/(N choose 2N/3+1))^N → 0。故 ESD 在 T_rec 有效期内提供 1-ε 的篡改检测。
+**定理 15（中间件恢复可靠性）**：设 BFO 在 ≤f 拜占庭源下不产生越界虚报/漏报，RSO 每步校验令牌、REG 每步校验包络与见证，则复合系统在执行任何恢复动作时恒满足 σ(τ) ∈ M_env^rec(κ_rec)；特别地，当 cert_ethics 失效时，系统只能进入 SAFE_STOP，恢复路径不构成绕过 v28 伦理闭环的后门。
 
 ## 5. 实验设计
 
-- **RCM 测试**：构造「角色跑位」场景：控制台被劫持后切换至力矩模式；测撤回延迟、L_cons 检出率、cert_ethics 误撤回率
-- **ESD 篡改压力测试**：
-  - (ci) 单节点篡改：尝试事后写 fake repair_proof；检测 zk-STARK 验证失败
-  - (cj) 组织共谋：≥ 2N/3 节点同步篡改 G_eth；测 T_rec 下的恢复概率
-  - (ck) 时序回滚：用旧数据覆盖当前 shard；检测 I_max 内的篡改发现概率
-- **LAD-QHV 流程**：
-  - 灵巧抓取任务：记录 φ、δd 峰值；比较无 LAD / 有 LAD 时的 σ 越界率
-  - QHV 错误触发率：人工标注 vs 自动检测的 Ω_actual 差异
-  - 灵巧近失 ν_near-mech 累积：与传统 ν_near-miss 比对
+- **恢复态机与 RPE 攻击**：
+  - (cl) 伪造跌倒：注入 IMU 欺骗（其余源正常），对比「单源检测 vs BFO」的 κ_rec 误铸率与 RPE 成功率
+  - 真实跌倒：测状态迁移延迟、误入 RECOVERING 的比例、SAFE_STOP 触发正确率
+- **恢复包络与清场**：
+  - (cm) 真实跌倒 + 旁人在场：对比「动态起身 vs 安全瘫倒」的扫掠体占用率、与人最小间距、清场证明延迟
+  - 时间压力：ttl 递减下，REG 的 DENY/PREFER_SAFE_COLLAPSE 决策分布
+- **Saga 一致性与补偿**：
+  - (cn) 恢复中途断电/掉线/丢包：测到达 SAFE_STOP 的时间、WORM 中 COMMIT/COMPENSATED 恰一性、residue 是否有孤儿恢复证明
+  - 重复补偿与乱序 ack：测幂等补偿正确率
 - **指标**：
-  - 角色：L_cons 检出率、撤回延迟、误撤回率
-  - 存储：I_max、T_rec、篡改检测率
-  - 灵巧：φ_max、δd_max、σ_delta、ν_near-mech
-  - 端到端：从灵巧操作到 cert_ethics 吊销的时间上界
+  - 恢复：κ_rec 误铸率、RPE 成功率、状态迁移延迟、T_stabilize、T_comp
+  - 包络：包络越界率、清场证明延迟、安全瘫倒占比、最小人机间距
+  - 一致性：COMMIT/COMPENSATED 恰一率、孤儿 residue 数、ν_near-rec 累积
+  - 端到端：从跌倒确认到 STABILIZED/SAFE_STOP 的时间上界
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
 | R201 | （继承）伦理审查俘获 | 保持 N_eff^eth≥2、结构性分离 |
-| R210 | 道德签名 Goodhart | 多源交叉、随机审计 |
-| **R211** | **伦理账本前期篡改（本轮最大风险）** | ESD 三层防护：zk-STARK 哈希 + WORM 不可删 + 多副本容错（T_rec ≥ 2N/3+1，I_max ≤ 3min） |
-| R212 | 角色声明虚假 | RCM 双向验证：角色声明 + 现场控制模式解码；异常时 QHV 强制回滚 |
-| R213 | 灵巧操作约束过紧 | LAD 可调 τ_pose；PRG 顾及 h_inact 防止过度保守 |
+| R211 | （继承）伦理账本前期篡改 | ESD 三层防护（zk-STARK + WORM + 多副本） |
+| **R214** | **恢复模式特权提升（RPE，本轮最大风险）** | BFO 四源拜占庭聚合 + κ_rec 模式作用域 + witness_set 见证；证书失效时禁止主动恢复，仅 SAFE_STOP |
+| R215 | 恢复延迟 vs 二次伤害 | 分级包络与预授权安全区；清场超时直接安全瘫倒，避免长时间地面暴露 |
+| R216 | Saga 孤儿 residue / 补偿不完整 | RSO 两阶段提交到 ESD WORM + 周期性对账，孤儿事务告警并回填 COMPENSATED |
 
-**本轮最大风险**：**R211 伦理账本前期篡改**——攻击者在 cert_ethics 发布前，用「后期洗白」的凭证预写 G_eth 的 repair_proof，使得 LERG 与 LAD 误判为「已获本地同意」；若材料选型未满足防篡改阈值（zk-STARK + 多副本容错），则本轮的所有「可解释约束」都将建模在被篡改的账本之上。
+**本轮最大风险**：**R214 恢复模式特权提升（RPE）**——攻击者伪造跌倒骗取 κ_rec，使机器人以「恢复」为名执行超包络动作；若 BFO 独立源不足或见证集被同谋污染，恢复中间件本身将成为绕过全部伦理闭环的后门。
 
-**结尾一句话**：本轮最大的风险是伦理账本在证书签发前被篡改，使得所有「角色一致性」与「灵巧约束」均建立在伪造的历史之上。
+**结尾一句话**：本轮最大的风险是「恢复」被武器化为伦理后门——伪造一次跌倒，就可能换来一次超包络的高能量动作。
 <!-- ARTIFACT:END -->
