@@ -1,267 +1,260 @@
 <!-- IDEA:START -->
-**灵感词**：ROS、灵巧操作、语义分割
+**灵感词**：强化学习训练、可扩展性
 
-**继承关系**：状态文件上一轮为第 12 轮（新循环第 2 轮，灵感词：隐私保护/模型量化/成功率，新增 IP-U-30/31、修剪 IP-U-20，有效 23 项）。本轮为研究进程第 13 轮（新循环第 3 轮），继续「深化+修剪」：
+**继承关系**：本轮（DVR-v38）继承 DVR-v37 的「软约束仿真-权利要求双域认证」（SSC²：Ω_sim、Ω_claim、SCPC/CEA/S2RW/CCPA、硬门 61），把它从「一次签发的静态证书」推进到两个此前只被当作外部条件的维度：**策略是通过强化学习训练被优化出来的**，以及**证据规模可以被无限放大**。新构思：**规模感知的训练-认证分离（Scale-Aware Train–Certify Separation, SATS）**：把 RL 训练归纳出的策略安全域 Ω_rl 与「样本规模到底覆盖了多少」的覆盖域 Ω_cov 设为两个新的可审计对象，并用选择校正把「从 M 个 checkpoint 里挑最好」的系统性乐观单独记账。本轮编号自 IP-644、命题 125、定理 24、公理 A78、R261、硬门 62、消融 (gv) 顺延。
 
-1. **新增 IP-U-32「DexCore 视觉灵巧子引擎」（P0，模型/验证器）**：raw README 直读（F98）把灵巧操作的真实含义钉死——**手在协议里只有 1-DoF 开度**（obs/action 的 *_gripper 均为 [1]，指尖自由度不暴露）。灵巧性只能来自「手臂 7-DoF 轨迹×合拢时机×开度目标×接触后视觉状态感知」。三块积木同轮凑齐：F86/F99 语料（HF ≥14 项 Dex1_* 收纳/装配/系带主导）、F100 灵巧文献簇（DexKP-VLA 关键点条件化、ViserDex 纯视觉 in-hand、DexGraspVLA 层级 VLA、Quantized Hand State 手状态码本——全部本地部署/自设基准或触觉假设，无远程 chunk 协议组装）、§2.35 段级账（灵巧任务均值 0.14 vs 非灵巧 0.36，合计拖累平均 ~8.3pt——任务间异质性的最大单一来源）。
-2. **新增 IP-U-33「OpenSeg 开放词表分割感知底座」（P1，感知基建）**：五轴泛化的公敌是像素级不可靠，分割是像素级可靠的最便宜来源。一份基建五消费方（02 槽位/03 增广/04 干扰/23 放置/24 OOD），旁路并行（独立 CUDA 流，40~60ms 藏进异步引擎等待窗）+fail-open 契约。F101 分割簇积木齐（open-vocab 泛化/unseen/透明物/amodal/SAM2 memory）但组装全在 SLAM/导航/移动操纵语境。
-3. **ROS 定性为「基建词」，不新增 IP**：接口事实（reset() 每 episode、token 每步校验、obs_delta_indices 帧堆叠自由）把 ROS 的 lifecycle/QoS/bag/zero-copy 语义全部映射到 EvalBus 与日志资产——加固 IP-U-29/25/19/27/31 五项（F102 确认无人在远程评分协议内做过此组合）。
-4. **修剪 1 项**：IP-U-02（SSM）并入 IP-U-33（槽位地图=分割结果的语义实例层）。新增 2、修剪 1，有效 **24 项**。
+v37 把仿真器和权利要求缝成 Ω_sim∩Ω_claim，用独立证人和补集审计防止自我授权。但它仍默认两件事：第一，**被认证的策略是被动采样出来的，不会主动去钻证书的边界**；第二，**样本越多，证据越接近真相**。RL 恰好把这两个默认同时拆掉：策略是一个优化器，它会把行为推向「罚金最便宜、奖励最高」的地方；而规模只是把训练分布上的置信区间收窄，并不会扩大状态空间的支撑。于是 v38 要命名的新盲区是：**奖励里的安全罚金 + 规模带来的统计自信，会把「在自我生成的分布上平均安全」写成一纸高置信度的安全结论**。
 
-**直觉（先给直觉）**：
+**直觉与动机**：
 
-1. **「灵巧操作」——读文档比读榜单便宜，且这次直读删掉了一个伪问题。** 所有人（包括我们此前）默认灵巧任务=多指控制难题；raw README 一看：手只有 1-DoF 开度。于是榜首 <30% 的最大损失桶（灵巧任务的抓取段）在协议内只剩一种解法——时机与感知。C2 无力/触觉从约束变成了路线必然性论证：wrist 相机就是我们唯一的「触觉」，抓取状态五分类+滑移检测的标签可以从官方 demo 动作流自勘（开度指令斜率×物体 mask 位移共现），零人工标注。学界已把零件备好（DexKP-VLA 的关键点条件化、ViserDex 的纯视觉路线），差的只是远程步分制协议内的组装。
-2. **「语义分割」——一份基建喂五个消费方，是 24 项创新点里杠杆半径最大的感知投资。** 五轴泛化（位置/干扰/背景/未见/人为）的失败最终都落到像素级不可靠：干扰物没看见（04）、新物体不认识（24）、放置区不敢定（23）、增广不像真的（03）、槽位漂了（02）。OpenSeg 一份出口（mask+embedding+身份 ID）同时解决五个，且旁路并行让它对 stall 零侵入——GPU 预算账（§2.33）从此有第三种花法 C=感知旁路。
-3. **「ROS」——它不是新主意，是把已有主意钉牢的钉子。** reset() 每 episode 一次=lifecycle 状态机（跨 episode 状态残留这一类 bug 被结构性消灭）；token 每步校验=安全面基线；obs_delta_indices 帧堆叠自由=滑移推断要的历史免费送；bag 四戳时间轴=stall 分解的唯一真值源。ROS 本轮的价值在于：一个成熟生态的语义词汇表，恰好逐条对上我们中间件（EvalBus）欠考虑的角落——F102 证明这个组合在文献里是空白，空白在基建侧意味着「没人替我们踩过坑」，也意味着做成了也不必怕撞车。
+1. **「强化学习训练」→ 安全是奖励里的一项，不是约束**：直觉上，训练里加了安全惩罚，策略就会安全。但惩罚是软的、是可被「付费绕过」的：RL 最大化的是 \(r_{task}-\lambda c_{safe}\) 的期望折扣和，策略完全可以在绝大多数时刻安全、在高奖励的少数时刻承受一次大惩罚，只要平均值不超预算。这和 v37 的 MuJoCo 软约束同构——**平均代价达标不是逐轨迹安全**。更糟的是奖励黑客：策略会找到「触发惩罚的条件」而不是「避免危险的状态」。v38 的**奖励塑形安全审计器 RSSA** 把逐轨迹代价、CVaR 尾部与硬约束版本分开审计进 Ω_rl。关键洞见：**罚金是价码，不是墙**；均值预算必须升级为逐轨迹界与尾部风险界。
 
-**严谨定义（再给定义）**：
+2. **「可扩展性」→ 样本数不是覆盖，规模不是泛化**：直觉上，跑 \(10^9\) 个 episode 就「什么都见过」。但有限样本的集中不等式只约束**训练占用测度 \(P\) 上的平均表现**，其误差是 \(O(\sqrt{C/N})\)，其中覆盖系数 \(C=\sup_s dQ/dP\) 衡量部署测度 \(Q\) 相对训练支撑的密度比。一旦 \(Q\) 有质量落在训练支撑之外（补集 \(U\)），无论 \(N\) 多大都**没有任何界**。更隐蔽的是并行环境共享种子、地图、课程，独立样本数被相关性折成有效样本 \(N_{eff}\ll N\)。v38 的**覆盖-规模认证器 CSC** 强制报告 \(C\)、\(U\)、\(N_{eff}\) 三个量，而不是只报告 \(N\)。关键洞见：**规模只收窄第一项，收不窄补集**；当维度或时域变大时 \(C\) 还会爆炸，出现「越扩越证不动」的规模墙。
 
-1. **DexCore（IP-U-32）**：1-DoF 手协议内的视觉灵巧子引擎=①抓取状态视觉分类器：wrist 裁剪输入，五态 {pre-grasp/contact/secured/slip/lost}，5 帧时序投票，标签自勘（开度指令斜率×物体 mask 与夹爪视差位移共现，官方 demo 动作流）；②滑移=物体 mask 在 wrist 视角光流发散+高频抖动谱，滑移事件即失败签名（IP-U-25）+候选重采样触发（IP-U-27）；③开度-时机先验：32000 demo 的 action.*_gripper 指令统计按物体类别×阶段条件化；④关键点条件化验证器：手-物相对位形几何特征进验证器（DexKP-VLA 语义）。合规：单权重+条件化特征，无 adapter 路由（OQ43 未决前禁用）。
-2. **OpenSeg（IP-U-33）**：开放词表实例分割+SAM2 memory 跨帧身份+amodal 补全的旁路服务；出口契约=mask/embedding/身份 ID；独立 CUDA 流 ≤60ms、超时/OOM 即降级 None（fail-open）；五消费方 02'/03/04/23/24；永不阻塞 chunk 返回。
-3. **ROS 垫层（不设 IP）**：lifecycle（reset→CONFIGURED/ACTIVE/FINALIZED）入 EvalBus；qos_guard 拦截器（chunk deadline/迟到/乱序/重复处置表+断线退避）；bag 四戳日志（t_obs_arrive/t_infer_start/t_chunk_send/t_ack）入私有层；zero-copy（iceoryx/nodelet 先验，5~15ms/hop）入异步引擎。
+3. **「两者耦合」→ 训练器、评估器与 checkpoint 选择共用同一分布**：RL 的评估往往就用训练同款仿真器、同款奖励模型、同一批场景，甚至直接用训练曲线挑 checkpoint。这不是「验证」，而是「优化目标的自拍照」。规模越大、checkpoint 越多，「从 \(M\) 个带噪声的估计里取最大」的赢家诅咒越严重：报告的安全值会被系统性抬高约 \(\sigma\sqrt{2\ln M}\)。于是**规模本身制造乐观偏差**：算得越多、挑得越多，证书越好看。v38 的**选择校正评估器 SCE** 用过刀隔离集、序贯检验与显式去偏，把这份乐观记成选择税 \(T_{sel}\)；v38 的**训练-认证分离门 TCSG** 则要求评估数据生成过程（种子/场景/奖励模型/标注）在训练回路之外，且至少有一路独立取证。关键洞见：**证人的独立性是「数据生成过程」的独立性，不只是物理原理的独立性**。
 
-**关键洞见**：第 7~12 轮依次立起「服务架构=模型」「元数据=模型」「训练信号可设计」「协议=可对齐分布」「评测运营=信息资产」「毫秒与失败可经营」「推理预算可经营」七块；本轮补第八块——**接口的物理约束即创新边界：手只有 1-DoF，就把灵巧重定义为时机与感知问题；像素不可靠是五轴泛化的公敌，就把分割做成一份基建**。这轮还验证了一条元方法：官网被反爬拦住时，raw.githubusercontent 的 README 是更便宜的真相源——接口细节（[1] 开度、token 每步校验、reset 语义）比任何榜单解读都值钱。
+4. **「结构/分布继承」→ 规模是课程与域随机化写出来的支撑**：可扩展训练靠自动课程、域随机化（DR）和海量并行来「覆盖」场景。但 DR 的范围是同一批人选的：把 DR 拉宽只会让**声明**变宽，若证据仍集中在易采样区间，补集反而更大；并行环境的相关性还会让「条目数」冒充「独立证据数」。这接上 v37 CEA 的专利篱笆：一圈窄而重叠的 DR 切片包住未被采样的长尾，审计者却把切片数量当成覆盖率。v38 把「并集覆盖、补集审计」从证书迁移到训练支撑，要求课程与 DR 的范围提交溯源并纳入同一本税单。
 
-**一句话押注**：押 **IP-U-32（DexCore）× IP-U-33（OpenSeg）的组合**——接口复核证明灵巧任务的最大损失段（抓取）在 1-DoF 手+无力反馈协议下只能靠「视觉接触状态+合拢时机」解决，关键点条件化验证与分割底座是平均成功率 +2pt 量级的合规杠杆，且与上轮 IP-U-30×27 的预算杠杆（+3~4pt）正交可叠加（联合 0.28→0.33~0.35）。
+**关键洞见**：
 
-**本轮最大风险（一句话）**：抓取状态分类器在遮挡/反光/形变体上失明（R-U-55）——E50 门要求非灵巧任务损失 ≤0.5pt、滑移误报 ≤10%，且 OQ43 未决前 IP-U-32 绝不引入 adapter 路由（默认只走验证器条件化+数据增广两条零争议路径）。
+- **奖励罚金不是硬约束（A78）**：\(\lambda c_{safe}\) 与期望代价预算 \(J_c\le d\) 都不能写入硬约束 \(\Lambda/\Pi_{phys}/\Pi_{eth}\)；RL 证书只提供「在被采样测度与已声明尾部水平下」的条件性保证。
+- **均值安全 ≠ 尾部安全**：\(J_c\le d\Rightarrow \mathrm{CVaR}_\alpha\le d/\alpha\)，当 \(d/\alpha>c_{max}\) 时平均预算完全允许一条越界尾部；必须审计逐轨迹最大代价与 CVaR。
+- **规模-覆盖分离**：\(\mathbb{E}_Q[\ell]\le C(\mathbb{E}_P[\ell])\)，有限样本再加 \(O(\sqrt{C/N_{eff}})\)；补集 \(U=\mathrm{supp}(Q)\setminus\mathrm{supp}(P)\) 上的损失与 \(N\) 无关，只能显式接管或拒绝。
+- **选择偏差随规模增长**：从 \(M\) 个噪声估计里取最大，乐观偏差约 \(\sigma\sqrt{2\ln M}\)；不去偏，扩规模就是在放大「赢家诅咒」。
+- **独立评估＝独立的数据生成过程**：同种子、同场景、同奖励模型、或评估参与过模型选择，都不算独立；独立性要按分布偏移方向给秩，而不是数来源个数。
+- **三笔新税不可压缩**：奖励税 \(T_{rl}\)（尾部与罚金放宽）、规模税 \(T_{scale}\)（覆盖系数/补集/有效样本）、选择税 \(T_{sel}\)（best-of-M/窥探），与 \(T_{sim},T_{claim}\) 同构。
+
+**本轮最大风险**：**规模-奖励同源共谋**——训练用同一仿真器与奖励模型生成海量并行 rollout，评估又在同一分布上挑表现最好的 checkpoint；大 \(N\) 把「训练分布上的平均安全」估得越来越精确，best-of-\(M\) 把报告值抬得越来越高，而真正没被采到的补集 \(U\) 上的长尾既不在置信区间里，也不在任何人的实验台账里。系统拿着一份「样本海量、置信区间极窄、checkpoint 最优」的证书，把乐观偏差误认成统计严谨。
+
+**新灵感词子轮**：本轮将引入 **「离线强化学习的外推误差」** 与 **「奖励模型对齐/可解释性」**，检验 RSSA 的尾部识别、CSC 的覆盖系数估计、SCE 的序贯去偏，以及 TCSG 在同源奖励模型下的独立性判定。
+
+**结尾一句话**：本轮最大的风险是——当安全只剩奖励里的一个可调价码、当规模被当成证据、当训练器与评估器共用同一分布并从中挑出最好看的那一个时，\(N\to\infty\) 只会把「在自我生成的分布上平均安全」算得越来越精确，却对补集 \(U\) 里的长尾给不出任何界。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot-V1 创新点研究 · 第 13 轮（新循环第 3 轮；灵感：ROS / 灵巧操作 / 语义分割）
+## 0. 增量定位与继承关系（在 DVR-v37 的 IP-640~IP-643 基础上扩展）
 
-> 轮次说明：上一轮为第 12 轮（新循环第 2 轮，灵感：隐私保护/模型量化/成功率，新增 IP-U-30/31、修剪 IP-U-20，有效 23 项）。本轮在其上「深化+修剪」：新增 IP-U-32（DexCore 视觉灵巧子引擎）、IP-U-33（OpenSeg 开放词表分割感知底座）；修剪 IP-U-02（并入 33）；深化 IP-U-01/03/04/09/17/18/23/24/25/27/29/30/31。ROS 定性为基建词不新增 IP。新增 2、修剪 1，有效 **24 项**。§2.1~2.34、E1~E49、R-U-01~54、开放问题 1~42 承前有效，不再重述。
+### 0.1 新增核心模块（DVR-v38）
 
-## 0. 本轮核查更新（新增 F97~F103，检索日 2026-12-01）
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v37） |
+|---|---|---|---|
+| IP-644 | Reward-Shaped Safety Auditor (RSSA) | 训练/安全 | 把 RL 的奖励罚金审计成逐轨迹代价+CVaR 尾部；检测「付费绕过」与奖励黑客；输出策略安全域 Ω_rl 与 cert_rl |
+| IP-645 | Coverage-Scaled Certifier (CSC) | 统计/认证 | 用覆盖系数 \(C\)、补集 \(U\)、有效样本 \(N_{eff}\) 取代「样本数 \(N\)」；给出规模墙与规模税 \(T_{scale}\) |
+| IP-646 | Selection-Corrected Evaluator (SCE) | 评估/统计 | 校正 best-of-\(M\) checkpoint 与训练中窥探造成的乐观偏差；过刀隔离集/序贯检验/显式去偏，记选择税 \(T_{sel}\) |
+| IP-647 | Train–Certify Separation Gate (TCSG) | 审计/准入 | 判定评估数据生成过程是否独立于训练回路（种子/场景/奖励模型/模型选择）；聚合 Ω_rl、Ω_cov，统一准入 |
 
-| # | 事实 | 来源 |
+### 0.2 上级模块适配表（v31 + … + v37 → v38）
+
+| 上级模块 | v38 适配 |
+|---|---|
+| IP-640 SCPC | 训练环境的 \(p_{sim}\) 参与策略优化时，SCPC 的 \(\Omega_{sim}\) 必须标 `in_training_loop=true`；其容差不得同时用于评估 |
+| IP-641 CEA | 证书 claim 的「全场景」必须有与训练支撑 \(P\) 的覆盖关系；\(S_c\subseteq E_c\) 升级为 \(S_c\subseteq E_c\cap\mathrm{supp}(P)\) |
+| IP-642 S2RW | 见证独立性从「物理原理不同源」升级为「数据生成过程不同源」：种子、场景、奖励模型、标注均需分离 |
+| IP-643 CCPA | 总税单并入 \(T_{rl},T_{scale},T_{sel}\)；补集审计对象从证书并集扩展到训练支撑补集 \(U\) |
+| IP-628 DPCA | 示范集若来自策略自身 rollout，标 `self_generated=true`，示范税按奖励税上浮 |
+| IP-629 CTO | 前向不变检验必须在部署测度 \(Q\) 上给出覆盖系数，而非仅在训练占用测度 \(P\) 上 |
+| IP-631 TDCA | 三元一致性增加「训练分布↔部署分布」一致性；SCE 去偏失败即触发 CCR |
+| IP-635 CCR | 回滚条件新增「尾部越界」「补集未接管」「选择未去偏」三类 |
+
+## 1. 增量符号体系（DVR-v38）
+
+| 符号 | 含义 |
+|---|---|
+| \(\pi_\theta\) | 待认证的 RL 策略；\(\theta\) 为网络参数 |
+| \(r_{task}\) | 任务奖励；\(c_{safe}\) 为逐步安全代价（非负） |
+| \(\lambda\) | 安全罚金系数，训练目标 \(\max_\theta \mathbb E_{\pi_\theta}[\sum_t\gamma^t(r_{task}-\lambda c_{safe})]\) |
+| \(C_i=\sum_{t}\gamma^t c_{safe}(s_t,a_t)\) | 第 \(i\) 条轨迹的折扣累计安全代价 |
+| \(J_c(\pi)=\mathbb E_{\pi}[C_i]\) | 期望安全代价（训练实际优化的量） |
+| \(c_{max}\) | 单轨迹安全代价上界（硬约束/监管给定） |
+| \(\mathrm{CVaR}_\alpha\) | 上尾条件风险：\(\mathbb E[C\mid C\ge\mathrm{VaR}_\alpha(C)]\)，\(\alpha\) 为尾部质量 |
+| \(\Omega_{rl}\) | 策略安全域：满足逐轨迹 \(C_i\le c_{max}\) 且 \(\mathrm{CVaR}_\alpha\le c_{max}\) 的轨迹/状态集 |
+| \(D_{rl}\) | 尾部越界集：\(C_i>c_{max}\) 或 \(\mathrm{CVaR}_\alpha>c_{max}\) 的轨迹 |
+| \(d^\pi(s)\) | 策略诱导的状态占用测度（训练测度 \(P\)） |
+| \(Q\) | 部署/目标测度（由场景目录、运行日志或显式声明给出） |
+| \(\mu\) | 采样参考测度（并行环境实际访问的分布） |
+| \(C(\pi,Q)=\sup_s \frac{dQ(s)}{dP(s)}\) | 覆盖系数（concentrability）；经验上用密度比分位数估计 |
+| \(\mathrm{supp}(P)\) | 训练支撑（按状态分辨率/哈希取并集） |
+| \(U=\mathrm{supp}(Q)\setminus\mathrm{supp}(P)\) | 训练补集/未覆盖长尾；\(Q(U)\) 为其部署质量 |
+| \(N\) | episode 数；\(N_{eff}\) 为去相关后的有效独立样本数 |
+| \(\rho\) | 并行环境间相关系数；\(N_{eff}=N/(1+(m-1)\rho)\)，\(m\) 为并行副本数 |
+| \(T_{scale}\) | 规模税：\(T_{scale}=\tau_{cov}Q(U)+\tau_{conc}(C-C_0)_++\tau_{eff}(N/N_{eff}-1)\) |
+| \(M\) | 参与选择的 checkpoint/seed/hyper-config 数 |
+| \(\hat S_i=S_i+\varepsilon_i\) | 第 \(i\) 个候选的带噪安全估计；\(\varepsilon_i\) 独立次高斯，尺度 \(\sigma\) |
+| \(b_{sel}\) | 选择去偏量：\(b_{sel}=\sigma\sqrt{2\ln(2M/\delta)}\) |
+| \(T_{sel}\) | 选择税：\(T_{sel}=\tau_{sel}\,b_{sel}+\tau_{peek}\,n_{peek}\) |
+| \(T_{rl}\) | 奖励税：\(T_{rl}=\tau_{rl}(\mathrm{Vol}(D_{rl})+(\mathrm{CVaR}_\alpha-c_{max})_+)+\kappa_\lambda(\lambda_{loose})\) |
+| \(\mathcal{D}_{train},\mathcal{D}_{eval}\) | 训练与评估的数据生成过程（DGP），含种子、场景、奖励模型、标注 |
+| \(I_{ind}\) | 评估独立性判定：\(\mathcal{D}_{eval}\cap\mathcal{D}_{train}=\varnothing\) 且未被模型选择污染 |
+| cert_rl / cert_cov / cert_sel | 三个子证书；cert_all 为其聚合 |
+| SATS | Scale-Aware Train–Certify Separation |
+
+## 2. 关键算法骨架（新增 IP-644~IP-647）
+
+#### IP-644 RSSA（离线；奖励塑形安全审计）
+
+```
+Algorithm: RSSA_Audit
+Input: 策略 π、训练奖励 r=r_task-λ·c_safe、安全代价 c_safe、硬约束版本 v_hard、
+       轨迹样本 D={τ_i}、单轨迹上界 c_max、尾部水平 α、期望预算 d、校准集 D_cal
+Output: Ω_rl、越界率 Viol、CVaR_α、奖励冲击 gap_hack、奖励税 T_rl、cert_rl
+
+1. // 均值预算只是弱证据：先标注「只有均值」的证书不可签发
+2. if only J_c available and d/α > c_max: return REJECT("mean_budget_insufficient")
+3. for each τ_i in D:
+4.     C_i ← Σ_t γ^t c_safe(s_t,a_t)
+5.     viol_i ← [C_i > c_max] ∨ [∃t: c_safe > c_step_max]
+6.     if viol_i: D_rl.insert(τ_i) else Ω_rl.insert(τ_i)
+7. Viol ← |D_rl|/|D|;  CVaR_α ← TailMean({C_i}, α)
+8. // 奖励黑客：关掉罚金后的奖励反事实增益（无惩罚会多拿多少）
+9. gap_hack ← E_π[r_task | high_c_safe] - E_π[r_task | low_c_safe]
+10. // λ 是否被调到「刚好过均值」
+11. λ_loose ← max(0, (d/α - c_max)) / c_max
+12. T_rl ← τ_rl·(Vol(D_rl) + (CVaR_α - c_max)_+) + κ_λ·λ_loose
+13. cert_rl ← Sign(π_hash, v_hard, c_max, α, Viol, CVaR_α, λ, provenance)
+14. return Ω_rl, Viol, CVaR_α, gap_hack, T_rl, cert_rl
+```
+
+说明：第 2 行是硬性入口——只要 \(\alpha\) 选得足够小使 \(d/\alpha>c_{max}\)，「均值达标」在数学上就不可能推出尾部安全。第 9 行把「高代价时刻是否恰好也是高奖励时刻」当作奖励黑客的代理指标。
+
+#### IP-645 CSC（离线/周期；覆盖-规模认证）
+
+```
+Algorithm: CSC_Certify
+Input: 训练占用样本 P={s_j}~d^π、部署测度模型 Q、参考测度 μ、并行副本数 m、
+       相关系数 ρ、状态分辨率 δ_s、覆盖系数上限 C_0、补集清单指引
+Output: 覆盖系数 C、补集 U 及质量 Q(U)、有效样本 N_eff、规模税 T_scale、cert_cov
+
+1. Ω_train ← UnionSupport(P, δ_s)              // 按分辨率/哈希求训练支撑
+2. w(s) ← DensityRatioEstimator(P, Q)          // 分类器/核密度比 dQ/dP
+3. C ← Quantile_0.95(w);  if C=∞ or C>C_0: raise CoverageWall(C)
+4. U ← supp(Q) \ Ω_train                       // 关键：审补集，不数样本
+5. Q_U ← Measure_Q(U)                          // 场景目录/生成模型给出质量
+6. N_eff ← N/(1+(m-1)ρ)                         // 相关性折减；或 ESS=(Σw)^2/Σw^2
+7. // 可证的规模-覆盖界（见命题 126）
+8. bound ← sqrt(C/N_eff) + Q_U·c_max
+9. if Q_U > 0: raise UncoveredTail(U, Q_U)      // 无论 N 多大都不给界
+10. if N/N_eff > n_ratio_max: raise CorrelatedScale(N, N_eff)
+11. T_scale ← τ_cov·Q_U + τ_conc·max(0,C-C_0) + τ_eff·max(0,N/N_eff-1)
+12. cert_cov ← Sign(C, U, Q_U, N, N_eff, m, ρ, Q_provenance, bound)
+13. return C, U, Q_U, N_eff, T_scale, cert_cov
+```
+
+说明：第 3~6 行把「规模」拆成三个不可互相替代的量：密度比 \(C\)（迁移难度）、补集 \(Q(U)\)（盲区质量）、有效样本 \(N_{eff}\)（真实证据量）。只报 \(N\) 是把并行副本数当成信息量。
+
+#### IP-646 SCE（离线；选择偏差校正）
+
+```
+Algorithm: SCE_Correct
+Input: M 个候选及带噪安全估计 {Ŝ_i}、隔离集 D_hold（未参与选择）、
+       噪声尺度 σ、置信 δ、训练中的窥探次数 n_peek、选择规则
+Output: 去偏后安全下界 S_lcb、选择税 T_sel、cert_sel
+
+1. // 情况 A：选择与报告共用数据 → 必须去偏或拒绝
+2. if D_hold = ∅:
+3.     b_sel ← σ·sqrt(2·ln(2M/δ))
+4.     S_lcb ← max_i Ŝ_i - b_sel
+5.     warn("no_holdout_deflated")
+6. // 情况 B：有未触碰的隔离集 → 在隔离集上重估，选择偏差消失
+7. else:
+8.     i* ← argmax_i Ŝ_i
+9.     S_lcb ← LowerCI_Eval(π_{i*}, D_hold, δ)
+10.     b_sel ← max_i Ŝ_i - S_lcb        // 记录实际乐观偏差
+11. // 训练中反复按评估挑 checkpoint 的「窥探」单独计费
+12. T_sel ← τ_sel·b_sel + τ_peek·n_peek
+13. cert_sel ← Sign(M, b_sel, D_hold_hash, n_peek, S_lcb)
+14. return S_lcb, b_sel, T_sel, cert_sel
+```
+
+说明：第 3 行是经典 best-of-\(M\) 去偏；第 6~10 行说明最干净的解法不是「算得更准」，而是**让选择看不到最终报告用的数据**。第 12 行把「边训边按 eval 挑」的隐性多重比较显式收费。
+
+#### IP-647 TCSG（每轮/部署前；训练-认证分离与聚合）
+
+```
+Algorithm: TCSG_Gate
+Input: DGP_train、DGP_eval、Ω_rl、cert_rl、cert_cov、cert_sel、硬约束版本 v_hard、
+       税率 τ=(τ_rl,τ_scale,τ_sel,τ_peek,...)、预算 B_max
+Output: 独立性判定 I_ind、总税单 T_total、准入 admit、组合证书 cert_all
+
+1. // 数据生成过程独立性（不是物理原理独立性）
+2. shared ← Overlap(DGP_train, DGP_eval)   // 种子/场景/地图/奖励模型/标注
+3. if shared.seed ∨ shared.scene ∨ shared.reward_model ∨ shared.labels:
+4.     I_ind ← false; raise SelfCertification(shared)
+5. if shared.used_in_model_selection: I_ind ← false; raise EvalLeakage
+6. // 分布偏移方向的独立性秩（接 v37 S2RW）
+7. for each shift direction v in ShiftBasis(Q):
+8.     if no independent witness w: raise BlindDirection(v)
+9. T_total ← T_prior+T_diff+T_demo+T_proj+T_eth+T_clar+T_sim+T_claim
+10.          + T_rl + T_scale + T_sel
+11. if v_hard not satisfied: admit ← "reject"           // A78：罚金不能替代硬约束
+12. elif Q(U) > 0 and not explicitly_handed_over(U): admit ← "reject"
+13. elif I_ind = false: admit ← "reject"                // 或 "third_party_audit"
+14. elif T_total > B_max: admit ← "reject"
+15. else: admit ← "accept"
+16. cert_all ← Sign(Ω_rl, C, U, N_eff, CVaR_α, M, b_sel, I_ind,
+                    v_hard, T_total, B_max, all_hashes)
+17. return I_ind, T_total, admit, cert_all
+```
+
+## 3. 复杂度分析
+
+| 环节 | 复杂度 | 说明 |
 |---|---|---|
-| F97 | **官网三页本轮复查被反爬拦截**：challenges/leaderboard/runs 三页均返回 HTTP 567（TencentEdgeOne 挑战壳 7352B），api/* 路径同样只回壳页。**承前维持**：F82（32 任务/32000 演示/169h、七步第 5 步 API 服务）、F84（Ranking·Live+Coming Soon）、F90（runs 完整评测视频公开政策）——上轮（同日）已原文核实，无变动证据 | unibot.unitree.com（curl 实测 567，2026-12-01） |
-| F98 | **★ raw README 直读（绕过 EdgeOne）接口全表复核——本轮最大新事实**：①手在协议中仅 **1-DoF**：obs.state.left/right_gripper [1]（开度）、action.left/right_gripper [1]（目标指令）；指尖自由度不暴露。②obs 4 相机原生 [480,640,3]（双高位+双腕）、双臂 [7]、EE 位姿 [6]、lower_body [15]、语言标量（无时间轴，offset 必须恰为 [0]）。③action.pivot [7]（下半身/pivot 通道，shared，C3 承前确认）。④control_space joint/ee 互斥；T_a=action_chunk_size≥1，index 0 先执行。⑤obs_delta_indices：键=发送哪些 obs，值=帧偏移列表（≤0、严格递增、不足补首帧）——**历史堆叠自由且免费**。⑥image_resize 按键配置（cv2.resize），v2 新增「测试端图像缩放」。⑦token 双重校验：metadata 握手一次+每步 meta.token。⑧reset() 每 episode 开头调用一次（per-episode 状态） | raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（commit edd0a1c9，v2，2026-12-01） |
-| F99 | **仓库与语料复核**：GitHub unibot_submission 最新 commit 仍 edd0a1c9（2026-08-21），v2 message 明示「observation-based frame-skipping stacking、image scaling at the test end、serialization 修改」；**HF unitreerobotics 命名空间 Dex1_* 语料扩至 ≥14 项**（本轮新增复核：Stock_Beverages_On_Shelves、Sort_The_Pills、Soap_Storage，2026-11-16——收纳/分拣主导再获佐证，F86/F96 维持并加强）；unibot-v1-challenge 数据集仍鉴权拒绝（gated 承前） | api.github.com / huggingface.co/api（2026-12-01） |
-| F100 | **灵巧操作文献簇（12+ 篇，2025-10~2026-09，Crossref）**：DexGraspVLA（AAAI 2026-03，摘要核实：VLM 高层规划+扩散低层动作控制器，域不变表征为泛化关键，自设基准 90%+）；**DexKP-VLA（IROS 2026-09，灵巧手关键点 VLA 零样本抓取——关键点条件化路线独立先验）**；DexVLG（ICCV 2025-10，大规模灵巧 vision-language-grasp）；DexHiL（IROS 2026-09，人在环 VLA 灵巧后训练）；**Learning Dexterous Manipulation with Quantized Hand State（ICRA 2026-06——手部状态量化，与 IP-U-30 勾连）**；Scaling Cross-Embodiment World Models for Dexterous Manipulation（IROS 2026-09）；**ViserDex（RSS 2026-07，纯视觉 sim-to-real in-hand reorientation——C2 路线先验）**；HANDFUL（IROS 2026-09，资源感知序列灵巧抓取）；DexImit（RSS 2026-07，单目人类视频学双手灵巧）；DexH2R（T-Mech 2026-06）。触觉系（C2 违例，供矩阵）：Spatially-anchored Tactile Awareness（ICRA 2026-06）、TouchWGNN（2026-06）、Adaptive Visual-Tactile Fusion（LRA 2026-06）。可形变/铰接系：Deformable Cluster Manipulation（LRA 2026-03）、Task-Level ILC（RSS 2026-07）、DeformGS（2026）、ORIGAMI（IROS 2026-09，几何铰接表征）、AOMGen（CVPR-F 2026，铰接演示生成）、Vi-TacMan（ICRA 2026-06，视觉+触觉） | api.crossref.org（query.title，2026-12-01） |
-| F101 | **语义分割文献簇（~12 篇，2025-06~2026-09，Crossref）**：open-vocab 泛化主线（From open-vocabulary to vocabulary-free semantic segmentation，PRL 2025-12；Exploring Simple Open-Vocabulary Semantic Segmentation，CVPR 2025-06；What Holds Back Open-Vocabulary Segmentation，ICCVW 2025-10；Rethinking Evaluation Metrics of Open-Vocabulary Segmentation，TPAMI 2025-08）；机器人语境仅零星（Language-Conditioned Open-Vocabulary Mobile Manipulation，IJCAI 2025-09；BINDER，ICRA 2026-06——均为移动操纵）；unseen/透明物（Deep Learning-Driven Segmentation of Unseen Objects in Indoor Robotic Environments，TMM 2026；SSDC-Grasp 透明物，TIM 2026；Efficient grasping in cluttered scenes，2026-09）；布料+分割（Guiding Robotic Cloth Grasping in Darkness: Infrared Semantic Segmentation，LRA 2025-12）；amodal（Occlusion-Supervised Amodal Instance Segmentation，2026 预印；Using Diffusion Priors for Video Amodal Segmentation，CVPR 2025-06）；SAM 系其余为医疗/遥感域——**「桌面人形+远程 chunk 协议内的分割感知底座」无命中** | api.crossref.org（2026-12-01） |
-| F102 | **ROS/部署文献簇（8 篇，2025-06~2026-09，Crossref）**：ROS 2-Based Simulation-to-Real Deployment（EECSI 2026-09）；Fine-Tuning and Deployment of VLA-Based Robotic Foundation Model（ICHoRA 2026-05）；Structured VLM Planning and ROS Atomic-Instruction Middleware（CCRIS 2026-08）；ROMA：LLM 驱动 ROS 本体建模（2026-09-02）；**Cybersecurity: Protecting a Teleoperated ROS 2 Quadruped Robot（2026-09-01——遥操作机器人安全，PrivacyGuard 域外旁证）**；其余为水下/果园/救援/差速应用类。无「ROS QoS/deadline×远程评分协议」组合 ⇒ **ROS 本轮定性=基建词，不新增 IP** | api.crossref.org（2026-12-01） |
-| F103 | **检索通道备注**：OpenAlex 本轮 429（免费共享预算耗尽，UTC 午夜重置）；arXiv API 301（重定向未深用）；Semantic Scholar 429（承前）；**Crossref 成为本轮主力学术源**（published 检索质量足够，ICRA/IROS/RSS/AAAI/CVPR 2026 卷均已收录） | api.openalex.org / api.crossref.org / export.arxiv.org（2026-12-01） |
+| RSSA_Audit | \(O(\lvert D\rvert H + \lvert D\rvert\log\lvert D\rvert)\) | 逐轨迹累加 + 分位数/CVaR 排序；可流式估 VaR |
+| CSC_Certify | \(O(N d + n_Q + N\log N)\) | 密度比分类器主导；支撑并集用哈希/空间索引 |
+| SCE_Correct | \(O(M + \lvert D_{hold}\rvert)\) | 去偏为常数级；隔离集重估线性 |
+| TCSG_Gate | \(O(\#\text{sources} + d_Q^3)\) | 哈希比对 + 偏移方向秩分解 |
+| **训练侧增量** | **\(O(H)\)/步（代价记账）** | 审计可离线；在线只累计 \(C_i\) 与检查硬边界 |
 
-**上轮结论存废**：F82~F96 复核全部维持（F97/F99）；上轮 §2.32~2.34、E46~E49、R-U-52~54、开放问题 40~42 全部保留。新事实不推翻上轮，只扩展（接口全表、灵巧簇、分割簇、ROS 簇）——其中 F98 的 1-DoF 手事实是本轮两个新 IP 的地基。
+## 4. 正确性论证
 
-## 1. 三个灵感词 → 赛题内可优化对象
+**公理 A78（奖励罚金不可写入硬底线）**：对任意训练奖励 \(r_{task}-\lambda c_{safe}\) 与任意期望预算 \(d\)，(i) 真实物理硬约束 \(\Pi_{phys}\)、伦理硬约束 \(\Pi_{eth}\)、逐步安全上界 \(c_{step,max}\) 均不可被 \(\lambda\)、\(d\) 或 CVaR 水平 \(\alpha\) 覆盖；(ii) cert_rl 只能作为「在声明尾部水平与已覆盖测度下」的条件性证据。理由：若允许调小 \(\lambda\) 或放大 \(d\) 就改写硬约束，等价于承认「把罚金标价调低就改变了碰撞是否发生」。
 
-| 灵感词 | 本轮新事实 | 赛题内的真实含义 | 本轮落点 |
-|---|---|---|---|
-| 灵巧操作 | F98 手=1-DoF 开度；F99 ≥14 项 Dex1_* 语料；F100 灵巧簇（关键点条件化/纯视觉/手状态量化先验齐，触觉系违例 C2） | 协议内灵巧=「时机×开度×视觉接触状态」而非多指控制；抓取段=最大损失桶（§2.35，合计拖累 8.3pt）；wrist 相机=唯一触觉 | IP-U-32 新增（P0）；§2.35 |
-| 语义分割 | F101 open-vocab/unseen/amodal/SAM2 memory 积木齐、机器人语境仅移动操纵 | 五轴泛化的公敌=像素级不可靠；一份基建五消费方（02/03/04/23/24）；旁路并行=GPU 预算第三花法 | IP-U-33 新增（P1）；§2.36 |
-| ROS | F98 接口事实（reset/token/堆叠）；F102 无协议内组合、遥操作安全 1 篇旁证 | 基建词：lifecycle/QoS/bag/zero-copy 语义逐条映射到 EvalBus 与日志资产，加固五项既有 IP | §2.37；深化 29/25/19/27/31 |
+**命题 125（均值-尾部安全间隙）**：设轨迹代价 \(C\ge0\)、\(\mathbb E[C]=J_c\le d\)。则对任意 \(c_{max}\) 与尾部水平 \(\alpha\in(0,1]\)，有 \(\Pr[C>c_{max}]\le d/c_{max}\) 且 \(\mathrm{CVaR}_\alpha(C)\le d/\alpha\)。因此当 \(d/\alpha>c_{max}\) 时，「期望预算达标」不能推出尾部安全，且存在 \(J_c\le d\) 而 \(\mathrm{CVaR}_\alpha>c_{max}\) 的策略。证明：由 Markov 不等式得第一式；由 \(\mathbb E[C]\ge \alpha\,\mathbb E[C\mid C\ge\mathrm{VaR}_\alpha]=\alpha\,\mathrm{CVaR}_\alpha\) 得第二式；令代价以概率 \(\alpha\) 取 \(d/\alpha\)、其余取 0 即达上界，故界是紧的。∎
 
-## 2. 定量推导（承前 §2.1~2.34；本轮 §2.35~2.37）
+**命题 126（规模-覆盖分离界）**：设训练占用测度为 \(P\)、部署测度为 \(Q\)，且 \(Q\ll P\)、密度比 \(w=dQ/dP\le C\)。对任意有界损失 \(\ell\in[0,c_{max}]\)，有 \(\mathbb E_Q[\ell]\le C\,\mathbb E_P[\ell]\)。以 \(N_{eff}\) 个有效独立样本估计 \(\mathbb E_P[\ell]\)，则以概率 \(\ge1-\delta\)：
+\[
+\mathbb E_Q[\ell]\ \le\ C\Big(\hat{\mathbb E}_{P}[\ell]+c_{max}\sqrt{\tfrac{\ln(1/\delta)}{2N_{eff}}}\Big).
+\]
+若 \(Q(U)>0\) 而 \(P(U)=0\)，则不存在只依赖 \(N\) 的有限界，必须单独计入 \(Q(U)\cdot c_{max}\)。证明：第一式由重要性采样/Radon–Nikodym 导数给出；第二式对 \(P\) 上独立样本用 Hoeffding 再乘 \(C\)；补集方向 \(P(U)=0\) 使 \(w\) 在 \(U\) 上无定义，任何 \(P\)-样本都与 \(U\) 上的损失无关，故界与 \(N\) 无关。∎
+推论：当维度或时域增长使 \(C\) 以超线性增长时，要保持同一误差需 \(N_{eff}\gtrsim C^2\)——这就是「规模墙」。
 
-### 2.35 灵巧账：1-DoF 手协议内的类灵巧行为（IP-U-32）
+**命题 127（best-of-\(M\) 选择乐观偏差）**：设 \(\hat S_i=S_i+\varepsilon_i\)，\(\varepsilon_i\) 独立、\(\mathbb E\varepsilon_i=0\)、次高斯尺度 \(\sigma\)，选择 \(i^*=\arg\max_i\hat S_i\)。则对高斯噪声，\(\mathbb E[\max_i\hat S_i]-\max_i S_i=\sigma\sqrt{2\ln M}\,(1-o(1))\)；更一般地，以概率 \(\ge1-\delta\) 有 \(\max_i\hat S_i\le\max_iS_i+\sigma\sqrt{2\ln(M/\delta)}\)。故若直接报告被选中的 \(\hat S_{i^*}\)，其对真实安全的乐观偏差至少为 \(\sigma\sqrt{2\ln M}\) 量级，必须减去 \(b_{sel}\) 或在隔离集上重估。证明：对 \(\{\varepsilon_i\}\) 用并集界/高斯极值渐近 \(\Pr[\max_i\varepsilon_i>t]\approx M e^{-t^2/2\sigma^2}\)，令其等于 \(\delta\) 解出 \(t=\sigma\sqrt{2\ln(M/\delta)}\)；下界由同一极值渐近给出。∎
 
-```text
-接口事实（F98）：手在协议中仅 1-DoF——obs.state.*_gripper [1]（开度）、
-  action.*_gripper [1]（目标指令）；指尖自由度不暴露 ⇒
-  「灵巧操作」在本协议 = 手臂 7-DoF 轨迹 × 合拢时机 × 开度目标 × 接触后视觉状态感知
-任务面（F99/F86）：HF ≥14 项 Dex1_* 语料（叠衣/做三明治/装配凳/洗樱桃/工具箱收纳/
-  系凉鞋带/收纳耳机/应急包收纳/羽毛球收纳/取风扇开风扇/硬模式工具收纳/饮料上架/
-  分药/香皂收纳）——收纳/装配/系带/形变体主导 ⇒ 先验估计 32 任务中 ~12 项灵巧敏感
-  （OQ45：待 tasks_v2 全清单复核，HF 语料是下界）
-分位账（F71 top-1≈0.28，自洽校验）：
-  非灵巧 ~20 项×0.36 + 灵巧 ~12 项×0.14 = (7.2+1.68)/32 ≈ 0.278 ✓
-损失归因：灵巧任务低于非灵巧 0.22/项 ⇒ 合计拖累平均 12×0.22/32 ≈ 8.3pt；
-  若拉平到非灵巧水平 0.278→0.36（+8.2pt，相对 +29%）——任务间异质性的最大单一来源；
-  段级账（承 IP-U-25：s_task=p_a·p_g·p_t·p_p）：灵巧任务 p_g≈0.5 vs 非灵巧 ≈0.85
-  （先验，其余段相近）⇒ 抓取段是灵巧损失的主导项
-DexCore 杠杆：p_g 0.5→0.62（+24% 相对）⇒ 灵巧任务 0.14→0.174；
-  叠加 mask 增广对 p_a/p_p 的联合收益 ⇒ 灵巧 0.14→0.19~0.21 ⇒ 平均 +1.9~2.6pt
-  （+2pt 量级）；与 K=4→8（+3~4pt，§2.33）正交可叠加 ⇒ 联合 0.28→0.33~0.35
-C2 唯一性（无力/触觉）——接触状态只能视觉代理：
-  ①抓取状态五分类 {pre-grasp/contact/secured/slip/lost}：wrist 裁剪+5 帧时序投票；
-    标签自勘=开度指令斜率 × 物体 mask 与夹爪视差位移共现（官方 demo 动作流，零人工标注）
-  ②滑移=物体 mask 在 wrist 视角光流发散 + 高频抖动谱
-  ③开度-时机先验：32000 demo 的 action.*_gripper 指令统计按物体类别×阶段条件化
-  ④若 Dex1 手内部欠驱动自适应（指令语义=「合拢意图」而非关节控制），
-    则接触后视觉确认更不可替代（OQ44）
-分辨率预算（F98 image_resize 按键可配）：high 相机 [240,320]（省传输/编码）、
-  wrist 相机 [360,480]（接触细节）——显式分配，元数据=模型承前
-步分交互：合拢时机早 ⇒ 省步数；slip 误检 ⇒ 重试加步——E50 记录 (成功率, 步分) 联合曲线
-```
+**命题 128（训练-认证同源不可辨识）**：若评估 DGP \(\mathcal D_{eval}\) 与训练 DGP \(\mathcal D_{train}\) 共享测度（同种子/场景/奖励模型），或评估数据参与过模型选择，则仅凭该评估无法区分「策略真实变安全」与「策略利用了共享测度/奖励模型的漏洞」。形式化地，在同源测度 \(\mu\) 上得分相同的两个策略，可在 \(\mathrm{supp}(\mu)\) 之外行为任意不同而证书完全一致。证明：评估只读取 \(\mu\)-可测的量；改变策略在 \(\mu\)-零测集（或共享奖励模型未分辨的方向）上的行为不改变任何评估统计量，故不可辨识。需独立 DGP 与至少一个分布偏移方向上的独立证人。∎
 
-### 2.36 分割账：一份基建五消费方（IP-U-33）
+**定理 24（可扩展训练-认证分离可靠性）**：若 (i) RSSA 按 A78 与命题 125 认证逐轨迹界与 \(\mathrm{CVaR}_\alpha\le c_{max}\)；(ii) CSC 报告 \(C,U,Q(U),N_{eff}\) 且 \(U\) 已显式接管（否则拒绝）；(iii) SCE 按命题 127 给出 \(b_{sel}\) 去偏或隔离集重估；(iv) TCSG 按命题 128 确认评估 DGP 独立且分布偏移各方向有独立证人；(v) \(T_{total}\le B_{max}\)。则部署满足：(a) 尾部越界率与 \(\mathrm{CVaR}\) 不超声明水平（在 \(Q\ll P\) 时误差 \(\le C(\hat{\mathbb E}_P+c_{max}\sqrt{\ln(1/\delta)/2N_{eff}})+Q(U)c_{max}\)）；(b) 报告安全值对选择偏差的乐观量 \(\le b_{sel}\)；(c) 训练-认证同源自证被排除；(d) 补集/同源/超预算情形拒绝或第三方接管概率 \(=1\)。证明：(a) 合并命题 125 的尾部界与命题 126 的迁移界；(b) 由命题 127 的去偏；(c) 由 TCSG 的 DGP 独立判定与命题 128；(d) 由 TCSG 第 11~14 行的准入逻辑与 A78。∎
 
-```text
-消费方契约（出口=mask+embedding+身份 ID）：
-  02' 槽位地图=语义实例层（开放词表类别→桌面槽位）——IP-U-02 退役并入
-  03  数据引擎=mask 引导 cut-paste（轴②干扰物③背景④未见物品合规增广；
-      mask 边缘羽化+光照一致性——增广「像不像」直接决定五轴泛化收益）
-  04  干扰防御=SAM2 memory 跨帧身份 + mask-diff 事件检测（新物体入镜/被移动）
-  23  放置闭环=自由区域 mask + 支撑面 affordance 打分
-  24  OOD 路由=mask embedding 与训练分布距离（未见物品轴的早期信号）
-时延账（旁路并行，非关键路径）：
-  SAM2 类单帧 40~60ms（A100 级先验）——藏进异步引擎（IP-U-27）的 obs 等待窗；
-  独立 CUDA 流+显存限额；超时/OOM ⇒ 输出 None，消费方降级（fail-open，R-U-56）；
-  永不阻塞 chunk 返回——协议约束下的非关键路径契约
-  ⇒ GPU 预算账（§2.33）新增第三花法 C=感知旁路，并入 (K,量化档,验证器强度,旁路档) 联合查表
-精度目标：seen mIoU ≥0.85 / unseen ≥0.7 / 跨帧身份一致 ≥0.9；
-  下游验证=04 防御精度 +10pt 级、23 放置打分 AUC 提升、03 增广后任务通过率不降
-F101 佐证：open-vocab 泛化与 unseen/透明/amodal 积木齐，但组装全在 SLAM/导航/移动操纵
-  ——桌面人形+远程 chunk 协议内的旁路感知底座无先例（空白格⑯）
-```
+**硬门 62（可扩展 RL 训练认证）**：任何 RL 训练所得策略的证书必须经 RSSA → CSC → SCE → TCSG 链式校验；cert_all = Sign(Ω_rl, C, U, N_eff, CVaR_α, M, b_sel, I_ind, v_hard, T_total, B_max, all_hashes)；奖励税 \(T_{rl}\)、规模税 \(T_{scale}\)、选择税 \(T_{sel}\) 不可压缩；禁止用 \(\lambda\)、期望预算 \(d\) 或大 \(N\) 替代硬约束与尾部证明；禁止用训练同源评估或参与模型选择的评估数据签发证书；补集 \(U\) 必须逐项审计或显式接管，禁止以样本/场景/checkpoint 条目数替代并集覆盖与有效样本数。
 
-### 2.37 ROS 垫层账：不新增 IP，加固五项（ROS 词落点）
+## 5. 实验设计
 
-```text
-① lifecycle：reset() 每 episode 一次（F98）⇒ EvalBus episode 状态机
-   CONFIGURED→ACTIVE→FINALIZED——跨 episode 状态残留这一类 bug 被结构性消灭
-② QoS：qos_guard 拦截器（IP-U-29 第 5 拦截器）——chunk deadline（承 F93：超时=
-   在 stale obs 上行动→成功率下降）+迟到/乱序/重复 obs 处置表+断线指数退避
-   （rosbridge 语义）；五失效模式演练=E52
-③ bag：四戳时间轴日志（t_obs_arrive/t_infer_start/t_chunk_send/t_ack）——
-   stall 分解的唯一真值源（E50~E53/IP-U-25/27 共用）；token 脱敏后入私有层（IP-U-31）
-④ token 每步校验（F98）⇒ 安全面基线：probe_monitor（IP-U-31）的合法流基线=正常 token 流
-⑤ zero-copy 先验（iceoryx/nodelet）：编码器/LLM/验证器进程内零拷贝 5~15ms/hop ⇒ IP-U-27
-⑥ DDS 同源旁证：G1 底层 unitree_sdk2=DDS ⇒ 边缘层（IP-U-19）时钟对齐同族机制；
-   我方 API 服务与官方 evaluator 时间轴对齐是 staleness 测量与步分计算的前提（并 OQ44）
-```
+- **RSSA 奖励塑形审计**：
+  - (gv) 均值-尾部分离：构造 \(J_c\) 相同、CVaR 不同的策略，验证「均值通过、尾部失败」，拟合 \(\mathrm{CVaR}\le d/\alpha\) 的紧性（命题 125）。
+  - (gw) 奖励黑客/罚金规避：让高奖励时刻与高代价时刻重合，关掉罚金做反事实，测 `gap_hack` 与 λ 退火后的越界率。
 
-## 3. 研究空白矩阵 v10（新增灵巧簇/分割簇/ROS 簇三行；承前结论：无 ≥3 命中）
+- **CSC 规模与覆盖**：
+  - (gx) 规模曲线：固定补集 \(U\)，把 \(N\) 从 \(10^3\) 扫到 \(10^9\)，测训练分布与 OOD 部署测度上的安全，观察「OOD 平台期」（命题 126）。
+  - (gy) 覆盖系数规模墙：增大状态维数/时域，测 \(C\) 与达标所需 \(N_{eff}\)，验证 \(N_{eff}\gtrsim C^2\)。
+  - (gz) 并行相关性：共享种子/地图，测 \(N_{eff}/N\) 随副本数与 \(\rho\) 的衰减及 \(T_{scale}\)。
 
-约束口径承前：**C1** 固定接口 chunk 评测（远程 API）；**C2** 无力/触觉；**C3** 桌面人形+pivot 通道；**C4** 官方 32 任务五轴泛化协议；**C5** 真机配额稀缺。◐=部分相关。
+- **SCE 选择校正**：
+  - (ha) best-of-\(M\)：扫 \(M\) 与噪声 \(\sigma\)，测报告值乐观量对比 \(\sigma\sqrt{2\ln M}\)，比较无去偏、减 \(b_{sel}\)、隔离集重估（命题 127）。
 
-| 论文簇 | C1 | C2 | C3 | C4 | C5 | 一句话 |
-|---|:--:|:--:|:--:|:--:|:--:|---|
-| 灵巧操作簇（DexGraspVLA/DexKP-VLA/DexVLG/ViserDex/Quantized Hand State 等 12+，F100） | ✗ | ◐/✗ | ◐ | ✗ | ◐ | 自设基准/本地部署；触觉系违例 C2；关键点条件化与纯视觉路线成立但无「1-DoF 手协议+远程 chunk+段级归因」组装 |
-| 分割簇（open-vocab 泛化/unseen/透明/amodal/SAM2，F101） | ✗ | ✗ | ◐ | ✗ | ✗ | SLAM/导航/移动操纵/透明物单点；无「五轴泛化评测共用感知底座（旁路非关键路径）」 |
-| ROS 部署簇（sim-to-real/VLA 部署/原子指令中间件/遥操作安全，F102） | ✗ | ✗ | ◐ | ✗ | ◐ | 应用部署类；无「QoS/lifecycle/bag×远程评分协议」组合 |
-| VLA 量化簇、KV 簇、隐私簇、并发推理簇等（F91/F92/F95/F87/F88 承前） | ✗/◐ | ✗/◐ | ◐ | ✗ | ◐ | 承前结论不变（空白格①~⑭维持） |
+- **TCSG 独立性与耦合**：
+  - (hb) 同源评估消融：共享奖励模型/场景 vs 独立 DGP + 红队，测自证成功率与 `BlindDirection` 检出（命题 128）。
+  - (hc) 长尾 8h 测试（隧道+暴雨+施工区+传感器污损）：对比 v31~v37，测尾部越界率、CVaR、补集质量 \(Q(U)\)、选择偏差、接管率与总税单。
 
-**矩阵结论 v10**：仍无 ≥3 命中；C1∩C4、C2∩C4 依然为空。空白格更新为十六个（承前①~⑭）：⑮**「1-DoF 手协议内的视觉灵巧子引擎」**——抓取状态视觉五分类（标签自勘）×开度-时机先验×关键点条件化验证×滑移即签名，全部在远程 chunk API 与无力反馈约束内（IP-U-32 独占）；⑯**「开放词表分割作为泛化评测的五轴共用感知底座」**——竞赛服务语境、旁路非关键路径契约、五消费方一份出口（IP-U-33 独占）。
+## 6. 已知风险与缓解
 
-## 4. 创新点清单 v13（24 项有效；★=本轮深化/改写/新增）
+| 编号 | 风险 | 缓解 |
+|---|---|---|
+| R261 | 把 \(\lambda\)/期望预算调到「刚好过均值」，尾部危险时刻被平均掉 | RSSA 强制逐轨迹界+CVaR；\(d/\alpha>c_{max}\) 直接拒签；λ 退火留痕 |
+| R262 | 规模幻觉：\(N\) 很大但 \(C\) 高、\(U\) 未覆盖，置信区间窄而结论空 | CSC 只认 \(C,U,N_{eff}\)；补集必须显式接管；规模墙告警 |
+| R263 | best-of-\(M\)/按 eval 反复挑 checkpoint 的乐观偏差 | SCE 去偏 \(b_{sel}\) 或隔离集重估；预注册 \(M\) 与窥探次数；选择税 |
+| R264 | 训练与评估共用仿真器/场景/奖励模型，形成自证闭环 | TCSG 判定 DGP 独立性；独立红队；评估数据不得参与模型选择 |
+| R265 | 并行环境相关、课程/DR 范围被话术拉宽，条目数冒充覆盖 | 报 \(N_{eff}\) 与 DR 溯源；按并集而非切片数审计；超限触发接管 |
 
-| 编号 | 名称 | 优先级 | v13 变化 |
-|---|---|---|---|
-| IP-U-01 | MVP 步分套利与任务分层 | P0 | ★ 分辨率预算入元数据模板（wrist [360,480]/high [240,320]）；灵巧任务 (成功率,步分) 联合曲线入 E50 |
-| IP-U-03 | 失败挖掘 + 五轴协议对齐增广数据引擎 | P0 | ★ mask 引导 cut-paste（轴②③④；与 33 绑定） |
-| IP-U-04 | SSM 驱动干扰检测与内容级防御 | P1 | ★ 消费 OpenSeg（mask-diff+SAM2 memory 身份追踪） |
-| IP-U-08 | 排行榜贝叶斯估计与预算分配 | P0 | 不变（决策变量承前 (K,量化档,验证器强度)，本轮+旁路档位） |
-| IP-U-09 | 可回放数字孪生与多保真阶梯 | P1 | ★ bag 四戳回放（E52 演练基座） |
-| IP-U-13 | 预测占据动态避障层 | P1 | 不变（预测动态≠分割静态，独立保留） |
-| IP-U-14 | 官方 UnifoLM 底座栈利用 | P0（门） | 不变 |
-| IP-U-16 | 跨任务操作知识图谱 OG-KG v2 | P1 | 不变 |
-| IP-U-17 | 关节空间优先的混合执行层 | P1 | ★ 1-DoF 手事实（F98）反证 joint 空间优先：ee 模式无法表达开度时机细节（gripper 是 shared 键） |
-| IP-U-18 | 研究空白测绘与对标 | P0（方法） | ★ 矩阵 v10：新增空白格⑮⑯ |
-| IP-U-19 | 云边协同双速服务架构 | P0 | ★ DDS 时钟对齐同族机制（§2.37⑥） |
-| IP-U-21 | KG 模式归纳-巩固引擎 SICE | P0 | 不变 |
-| IP-U-22 | KG 编译的符号运行时监督器 SRS | P1 | 不变 |
-| IP-U-23 | 放置闭环原语 PLC | P1 | ★ 消费 OpenSeg affordance（自由区域 mask 打分） |
-| IP-U-24 | OOD 感知路由与跨集边际化 | P0 | ★ 消费 OpenSeg embedding 距离（未见物品轴早期信号） |
-| IP-U-25 | 失败归因记分卡与评测日志资产化 | P0 | ★ 抓取状态五分类=滑移/掉落失败签名源；§2.35 段级账落地 |
-| IP-U-26 | Episode 级联邦聚合 | P1 | 不变（DP 出域承 31 绑定） |
-| IP-U-27 | 并发推理服务层（异步流水线+预提交候选验证） | P0 | ★ zero-copy 管线（5~15ms/hop，E53）；验证器 dex 特征入口 |
-| IP-U-28 | 防跌门与恢复层 | P1 | 不变 |
-| IP-U-29 | EvalBus 评测中间件拦截器链 | P0（架构） | ★ lifecycle 状态机+qos_guard 第 5 拦截器+bag 四戳日志 |
-| IP-U-30 | 任务感知量化推理栈 Q-Stack | P0 | ★ 手状态码本先验（Quantized Hand State，ICRA 2026——若手状态进验证器则低带宽码本化，P2） |
-| IP-U-31 | 隐私与资产防护层 PrivacyGuard | P1 | ★ token 脱敏清单（每步校验=日志高频敏感字段）；F102 遥操作安全旁证 |
-| IP-U-32 | ★ 视觉灵巧子引擎 DexCore（新增） | **P0** | 重写见下 |
-| IP-U-33 | ★ 开放词表分割感知底座 OpenSeg（新增） | **P1** | 重写见下 |
-| ~~IP-U-02~~（并入 33） / ~~IP-U-20~~（并入 26/21） / ~~IP-U-05~~（并入 29） / ~~IP-U-07~~（并入 22） / ~~IP-U-12~~（并入 19） / ~~IP-U-10~~（并入 08） | — | — | 承前+本轮退役 |
+**本轮最大风险**：**规模-奖励同源共谋盲区**——训练器和评估器共用同一仿真器、同一奖励模型、同一批场景，海量并行 rollout 把「训练分布上的平均安全」估得越来越精确，best-of-\(M\) 又把报告值越抬越高；而真正没被采到的补集 \(U\) 上的长尾既不在置信区间里，也不在任何人的实验台账里。系统最终把「置信区间极窄」误当成「覆盖了真相」，把「最优 checkpoint」误当成「安全策略」。
 
-### IP-U-32 ★ 视觉灵巧子引擎 DexCore（新增 P0）
-
-- **动机**：F98 接口事实（手=1-DoF 开度，指尖不暴露——「灵巧=多指控制」在协议内是伪问题）+ F86/F99 语料（≥14 项 Dex1_* 收纳/装配/系带/形变体主导）+ §2.35 段级账（灵巧任务 p_g≈0.5 vs 非灵巧 0.85，合计拖累平均 8.3pt，任务间异质性最大单一来源）+ F100 学界先验（DexKP-VLA 关键点条件化、ViserDex 纯视觉 in-hand、DexGraspVLA 层级 VLA——全部本地部署/自设基准或触觉假设）。
-- **与现有方案差异**：灵巧文献要么假设多指主动控制（协议内不成立）、要么触觉反馈（C2 违例簇 F100）、要么本地高频控制（C1 违例）；本项把灵巧重定义为「时机×开度×视觉接触状态」问题，全部组件在远程 chunk API+无力反馈+1-DoF 手约束内：抓取状态五分类（标签自勘零标注）、滑移即签名（25）即候选重采样触发（27）、开度-时机先验（demo 指令统计）、关键点条件化验证器（27 特征入口）。
-- **技术可行性**：高（五态分类器=轻量 CNN/小 ViT；wrist 原生 480×640 可保留 [360,480] 高分辨率；标签自勘管线全自动）；核心不确定=遮挡/反光/形变体下的状态分类失明率（R-U-55）。
-- **所需资源**：官方 demo 动作流（HF 公开语料 F99）、孪生回放（IP-U-09）、单卡训练；无真机额外配额（C5 友好）。
-- **落地步骤**：①标签自勘管线（开度指令斜率×mask 位移共现→五态伪标签）；②五态分类器训练+孪生验证（滑移检出 ≥80%/误报 ≤10% 门）；③验证器 dex 特征接入（IP-U-27 argmax 前特征拼接）；④开度-时机先验表（物体类别×阶段）；⑤dex 增广进数据引擎（IP-U-03 联动）；⑥E50 全链回归（非灵巧任务损失 ≤0.5pt 门）。
-- **风险**：R-U-55（状态失明——时序投票+不确定度回退+失败签名记录）；OQ43（adapter 合规——默认不引入，只走验证器条件化+数据增广两条零争议路径）；OQ44（开度指令语义待自勘确认）。
-
-### IP-U-33 ★ 开放词表分割感知底座 OpenSeg（新增 P1）
-
-- **动机**：五轴泛化的共同敌人=像素级不可靠（干扰物漏检/未见物不识/放置区不敢定/增广不真/槽位漂移）；F101 积木齐（open-vocab 泛化、unseen/透明物、amodal、SAM2 memory）但组装全在 SLAM/导航/移动操纵语境；一份基建五消费方（02'/03/04/23/24）——24 项创新点里杠杆半径最大的感知投资。
-- **与现有方案差异**：分割文献逐点解决单一下游；本项=桌面人形+远程 chunk 协议内的**旁路感知底座**：非关键路径契约（独立 CUDA 流、≤60ms、fail-open 降级、永不阻塞 chunk 返回）是协议约束下才存在的新组装维度；GPU 预算账新增第三花法 C（§2.33 联合查表扩展）。
-- **技术可行性**：高（SAM2/Grounded-SAM2 成熟组件；无新增标注——mask 自监督+开放词表文本提示）；成本 1~2 人周。
-- **所需资源**：一条并行 GPU 流（与 IP-U-30 量化后的显存结余协同——量化做大总盘子承前）；无真机配额。
-- **落地步骤**：①五消费方出口契约定稿（mask/embedding/身份 ID）；②旁路并行管线（限额+降级语义）；③04/23/24 逐个接入（各自独立 A/B）；④mask 引导 cut-paste 进 03；⑤E51 五轴鲁棒基准（unseen mIoU ≥0.7、stall 分布不变门）。
-- **风险**：R-U-56（旁路延迟侵入关键路径——E51 KS 检验门）；unseen mIoU 不达标（回退 closed-set+形状先验，仍保留 04/23 部分收益）。
-
-### 其余项 v13 修订摘要
-
-- **IP-U-01**：分辨率预算分配显式化（F98 image_resize 按键可配）——wrist 相机是灵巧感知主传感器故给高分辨率，high 相机降采样省传输/编码延迟；灵巧任务 close 时机早省步、slip 重试加步，联合曲线入 E50。
-- **IP-U-03/04/23/24**：四消费方接入 OpenSeg 契约（§2.36）；各自的独立 A/B 门在 E51。
-- **IP-U-09**：bag 四戳时间轴日志（t_obs_arrive/t_infer_start/t_chunk_send/t_ack）成为孪生回放与 E50~E52 的统一基座——stall 分解从此有真值源。
-- **IP-U-17**：F98 反证——gripper 是 shared 键，ee 模式无法表达开度时机细节，joint 空间优先的价值再+1。
-- **IP-U-25**：抓取状态五分类的滑移/掉落事件直接成为失败签名库的一级来源；§2.35 的 ~12/32 拆分待 OQ45 全清单复核后校准。
-- **IP-U-27**：zero-copy 管线（iceoryx/nodelet 先验，5~15ms/hop）+验证器 dex 特征入口（E53 A/B）。
-- **IP-U-29**：lifecycle 状态机（reset()→CONFIGURED/ACTIVE/FINALIZED）+qos_guard（deadline/迟到/乱序/重复/断线退避五模式）+bag 日志宿主。
-- **IP-U-30**：Quantized Hand State（ICRA 2026）提示手状态表征可码本化——若 dex 特征进验证器，低带宽码本化入 P2 备选。
-- **IP-U-31**：token 每步校验（F98）⇒ 日志中 token 为高频敏感字段，脱敏清单更新；F102 遥操作安全（ROS 2 四足）为域外旁证。
-
-## 5. 算法骨架（v13；★=本轮新增/改写）
-
-```text
-Algorithm: ★DexCore_v13（1-DoF 手协议内视觉灵巧子引擎）
-1.  state ← grasp_state_clf(crop(wrist_t, [360,480])) ∈ {pre,contact,secured,slip,lost}
-    # 5 帧时序投票；标签自勘=开度指令斜率×mask 位移共现（零人工标注）
-2.  if state ∈ {slip, lost}: failure_signature(slip) → IP-U-25
-                             resample_request() → IP-U-27 候选引擎
-3.  open_target ← opening_prior(object_class, phase)      # demo 指令统计先验
-4.  verifier_feats += (state, kpt_hand_object_geom)        # 关键点条件化（DexKP-VLA 语义）
-# 合规：单权重+条件化特征；adapter 路由在 OQ43 未决前禁用
-
-Algorithm: ★OpenSeg_v13（旁路感知底座；fail-open）
-1.  parallel: masks, embeds, ids ← openseg(obs_t, sam2_memory)   # 独立 CUDA 流，≤60ms
-2.  on timeout/oom: emit None → consumers degrade                # R-U-56
-3.  consumers: slotmap(02') | aug_cutpaste(03) | mask_diff_defense(04)
-             | place_affordance(23) | ood_embed_dist(24)
-4.  never block chunk_return                                     # 非关键路径契约
-
-Algorithm: EvalBus_v12→v13（★ 三处新增）
-  + lifecycle: reset() → {CONFIGURED→ACTIVE→FINALIZED}     # 跨 episode 状态隔离
-  + qos_guard（第 5 拦截器）: deadline/迟到/乱序/重复处置表+断线指数退避
-  + bag_logger: 四戳 (t_obs_arrive, t_infer_start, t_chunk_send, t_ack)；token 脱敏
-Algorithm: AsyncChunkEngine_v12→v13: + zero-copy 管线（5~15ms/hop，E53 A/B）
-                                     + verifier_feats 拼接入口（DexCore）
-Algorithm: QStack_v12（承前）＋ 手状态码本（Quantized Hand State 语义，P2 备选）
-Algorithm: FailureAttributor(+grasp_state 签名)/PlacementCloser(+affordance mask)/
-           OODRouter(+embed 距离)/DataEngine(+mask cut-paste)/
-           FallGuard_ReErect/InterferenceDefender(+身份追踪)/FedAggregator(+DP)/
-           Consolidator/EdgeKernel(W4 档,量化门后) —— 承前 v12 契约不变
-# metadata 模板 v13：image_resize={cam_*_high:[240,320], cam_*_wrist:[360,480]}；
-# obs_delta_indices：wrist 图像 5 帧堆叠（[-16,-12,-8,-4,0]，滑移时序）；
-# language [0]；token 双重校验位照登
-```
-
-## 6. 实验设计（E1~E49 承前；新增 E50~E53）
-
-| 实验 | 对应 | 方法 | 指标 | 通过判据 |
-|---|---|---|---|---|
-| E50 DexCore 全链回归 | IP-U-32/25/27/01 | 孪生 dex 任务×五轴偏移 × 递进消融 {基线, +状态分类器, +状态+关键点, +状态+关键点+开度先验} | 灵巧任务成功率、p_g 段通过率、滑移检出/误报率、非灵巧任务损失、(成功率,步分) 曲线 | 灵巧 +5pt、非灵巧损失 ≤0.5pt、滑移检出 ≥80%/误报 ≤10%；(成功率,步分) 前沿不劣化 |
-| E51 OpenSeg 五轴鲁棒基准 | IP-U-33/04/23/24/03 | 孪生五轴 × {无分割, closed-set, open-vocab+SAM2 memory}；旁路时延压力注入 | mIoU(seen/unseen)、跨帧身份一致率、旁路 p99 时延、04 防御精度、23 放置 AUC、关键路径 stall 分布 | unseen ≥0.7、身份一致 ≥0.9、防御 +10pt、stall 分布 KS 检验 p>0.05（零侵入门） |
-| E52 bag/qos_guard 失效演练 | IP-U-29/25/09/19 | 注入五失效模式：断线/迟到/乱序/重复/时钟漂移 | 四戳完整率、staleness 测量误差、qos_guard 误杀率、恢复时间 | staleness 误差 <5ms、误杀 0、五模式全恢复 |
-| E53 zero-copy A/B | IP-U-27 | 进程内拷贝 vs 零拷贝管线 | L_infer、p99 stall、成功率 | 每 hop ≥5ms 且成功率不回退 |
-
-## 7. 风险表 v13（R-U-01~54 承前；新增 R-U-55~57）
-
-| 编号 | 风险 | 等级 | 缓解 |
-|---|---|---|---|
-| R-U-55 | **抓取状态分类器失明**：遮挡/反光/形变体（布料/食物）下五态误判→滑移漏检或误报→验证器特征反噬 | 中高 | 5 帧时序投票+不确定度门（低置信回退「无特征」路径）+失败签名记录（IP-U-25 持续校准）+E50 误报 ≤10% 门；形变体单独分档（先验表按物体类别） |
-| R-U-56 | **分割旁路延迟侵入**：CUDA 流竞争/显存挤占推理流→stall 恶化，旁路收益被延迟损失吞掉 | 中 | 独立流+显存限额+fail-open 降级+永不阻塞 chunk 返回契约+E51 stall 分布 KS 检验门；与 IP-U-30 量化显存结余协同 |
-| R-U-57 | **dex 特征与「单模型」登记边界**：若实现走 adapter/分支路由，可能触碰单模型赛道语义 | 中 | 默认实现只走「验证器条件化+数据增广」两条零争议路径；adapter 路由冻结至 OQ43 确认（承 OQ39/42 链） |
-
-## 8. 开放问题（承前 1~42；新增 43~45 按 ROI 排序）
-
-43. **灵巧子引擎的「单模型」边界**：验证器条件化特征/关键点分支是否影响单模型登记语义（承 OQ42 模型身份问题）？adapter 路由明确越界吗？——与 OQ39/42 一并确认；确认前 IP-U-32 冻结在零争议路径。
-44. **gripper 指令语义与手内部自由度**：开度单位/归一化/响应延迟？Dex1 手是否欠驱动自适应（指令=「合拢意图」）？——官方 demo 动作流自勘探（指令分布统计）+必要时主办方确认；影响开度-时机先验与 §2.35 的 p_g 建模；同时含「我方服务与 evaluator 时间轴对齐机制」（§2.37⑥）。
-45. **灵巧任务全清单确认**：32 任务中灵巧敏感项的准确集合（HF ≥14 项 Dex1_* 是下界；tasks_v2 全清单复核，官网恢复后执行）——§2.35 的 ~12/32 拆分与 8.3pt 拖累据此校准；同时确认 runs 公开视频用于状态分类器训练的许可（承 OQ40）。
-
-## 9. 信息来源汇总（检索日 2026-12-01；★=本轮新增）
-
-- 官网复查（curl）：★ 三页均 HTTP 567（TencentEdgeOne 挑战壳 7352B），正文不可读——F82/F84/F90 承前维持（F97）
-- ★ GitHub raw README 直读（绕过反爬）：接口全表（obs 4 相机 [480,640,3]/双臂 [7]/gripper [1]/lower_body [15]/语言标量；action gripper [1]/pivot [7]/joint-ee 互斥/T_a≥1；obs_delta_indices 帧偏移≤0 严格递增、不足补首帧；image_resize 按键 cv2.resize；token 握手+每步；reset() 每 episode）（F98）；repo commit edd0a1c9（2026-08-21 v2：frame-skipping stacking/image scaling/serialization）维持（F99）
-- ★ HF API：unitreerobotics 命名空间 Dex1_* 语料 ≥14 项（新增 Stock_Beverages_On_Shelves/Sort_The_Pills/Soap_Storage，2026-11-16；其余承 F86/F96）；unibot-v1-challenge 鉴权拒绝维持（F99）
-- ★ 学术检索（★ 工程备注：OpenAlex 本轮 429 免费预算耗尽、Semantic Scholar 429、arXiv 301——**Crossref 为主力源**，ICRA/IROS/RSS/AAAI/CVPR 2026 卷均已收录）：F100 灵巧簇 12+ 篇（DexGraspVLA 10.1609/aaai.v40i22.38953 摘要核实 / DexKP-VLA 10.1109/iros61738.2026.11777509 / DexVLG 10.1109/iccv51701.2025.01322 / ViserDex 10.15607/rss.2026.xxii.150 / Quantized Hand State 10.1109/icra57385.2026.11696505 / Cross-Embodiment WM 10.1109/iros61738.2026.11777425 / HANDFUL 10.1109/iros61738.2026.11776539 / DexImit 10.15607/rss.2026.xxii.003 / DexHiL 10.1109/iros61738.2026.11776363 / DexH2R 10.1109/tmech.2025.3641164 + tactile 系 3 篇 + 形变/铰接系 6 篇）；F101 分割簇 ~12 篇（vocabulary-free PRL 10.1016/j.patrec.2025.08.025 / Simple OVS CVPR 10.1109/cvpr52734.2025.02813 / OVS metrics TPAMI 10.1109/tpami.2025.3562930 / unseen objects TMM 10.1109/tmm.2026.3673587 / SSDC-Grasp TIM 10.1109/tim.2026.3664379 / cloth IR seg LRA 10.1109/lra.2025.3632718 / amodal 2 篇 / mobile manip 2 篇）；F102 ROS 簇 8 篇（ROS2 sim2real 10.1109/eecsi71504.2026.11801895 / VLA 部署 10.1109/ichora69329.2026.11537253 / atomic-instruction middleware 10.1109/ccris71163.2026.11721950 / ROMA 10.1007/978-981-95-6825-3_52 / 遥操作安全 10.17979/ja-cea.2026.47.13793 等）
-- 承前：F1~F96（官网四页、tasks_v2、WLA config、submission README、OpenAlex 各簇）
-
-**本轮一句话押注**：押 **IP-U-32（DexCore）× IP-U-33（OpenSeg）的组合**——F98 接口复核证明灵巧任务的最大损失段（抓取）在 1-DoF 手+无力反馈协议下只能靠「视觉接触状态+合拢时机」解决，关键点条件化验证（F100 先验齐）+分割旁路底座（五消费方一份出口）是平均成功率 +2pt 量级的合规杠杆，与上轮 IP-U-30×27 预算杠杆（+3~4pt）正交可叠加（联合 0.28→0.33~0.35）；E50/E51 双门（非灵巧损失 ≤0.5pt、stall 零侵入）保底，OQ43 未决前冻结 adapter 路由。
+**结尾一句话**：本轮最大的风险是——当安全只剩奖励里的一个可调价码、当规模被当成证据、当训练器与评估器共用同一分布并从中挑出最好看的那一个时，\(N\to\infty\) 只会把「在自我生成的分布上平均安全」算得越来越精确，却对补集 \(U\) 里的长尾给不出任何界；**证书的置信区间越窄，它可能覆盖的真相反而越少**。
 <!-- ARTIFACT:END -->
