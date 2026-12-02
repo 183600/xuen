@@ -127,12 +127,14 @@ def _windows_placeholder_starts(tpl: str, ph: str):
             continue
         k = i - 1
         dollars = 0
-        while k >= 0 and tpl[k] == "$":
+        while k >= 0 and tpl[k] == '$':
             dollars += 1
             k -= 1
-        if dollars:
-            if dollars % 2 == 0:
-                yield i
+        # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启展开：
+        # $prompt_file / $$$prompt_file 兑现，$$prompt_file / $$$$prompt_file
+        # 里的 $$ 是 cmd 的 PID 字面量，不兑现。
+        if dollars % 2 == 0:
+            yield i
         i = end
 
 
