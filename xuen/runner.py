@@ -260,9 +260,13 @@ def _prepare_words(cfg: Config, task: str, agent: ShellAgent, words_path: Path,
                    regen_words: bool, sink: Sink) -> List[str]:
     """准备本轮词库：复用磁盘词库，或让外部 agent 分批生成并保存。
 
-    生成结果为空、或明显比磁盘旧词库更残缺时，按配置决定回退/临时使用，
-    避免空词表或半截词表覆盖掉可用词库。最终词库仍为空且用户没有主动
-    停止时，以 SystemExit（退出码 2）中止，提示词库文件位置。
+    逻辑优先级：
+      1. 若 words.pick=0 → 直接跳过，不使用灵感词
+      2. 磁盘词库存在 → 尝试加载；损坏时仅在 --regen-words / reuse=false
+         时才放弃，否则保留旧库避免静默丢失
+      3. 若未重新生成且 reuse=true → 直接复用磁盘词库，返回
+      4. 否则由外部 agent 分批生成新词库，根据生成结果决定是否落盘
+      5. 生成失败或不足时按配置回退：保留更完整的旧库或临时使用
     """
     disk_words: List[str] = []
     if cfg.words.pick > 0:
@@ -271,12 +275,13 @@ def _prepare_words(cfg: Config, task: str, agent: ShellAgent, words_path: Path,
         except (OSError, UnicodeDecodeError) as e:
             # 词库文件损坏（含坏编码）时给出明确提示而不是 traceback；
             # 但 --regen-words 或 words.reuse=false 时反正要重新生成、
-            # 旧词库不会被使用，不应被坏文件阻塞
+            # 旧词库不会被使用，不应被坏文件阻塞阻塞循环
             if not regen_words and cfg.words.reuse:
                 raise SystemExit(f"词库读取失败：{e}")
             sink.warn(f"已有词库读取失败（{e}），将重新生成")
             disk_words = []
 
+    # 若显式要求重新生成，从头开始（空列表）；否则检查磁盘词库
     word_list = disk_words if not regen_words else []
     if word_list and cfg.words.reuse:
         sink.ok(f"复用已有词库：{words_path}（{len(word_list)} 个词）")
@@ -291,9 +296,9 @@ def _prepare_words(cfg: Config, task: str, agent: ShellAgent, words_path: Path,
                 info=sink.info, warn=sink.warn, stop=sink.should_stop,
             )
             # 生成结果为空时不落盘：避免空词库覆盖掉磁盘上已有的可用词库。
-            # 生成未达目标（用户停止 / 批次失败 / 词表不再增长）时拿到的可能
-            # 只是半截词表，若比磁盘上已有的词还少同样不能落盘：否则下次
-            # reuse 会把完整旧词库永久换成残缺词表（词汇静默丢失）
+            # 生成未达目标时拿到的可能是半截词表，若比磁盘上已有的词还少
+            # 同样不能落盘：否则下次 reuse 会把完整旧词库永久换成残缺词表
+            #（词汇静默丢失）。
             if word_list and len(word_list) < cfg.words.count \
                     and disk_words and len(word_list) < len(disk_words):
                 if cfg.words.reuse and not regen_words:
@@ -302,9 +307,8 @@ def _prepare_words(cfg: Config, task: str, agent: ShellAgent, words_path: Path,
                               f"（{len(disk_words)} 个词）")
                     word_list = disk_words
                 else:
-                    # words.reuse=false 与 --regen-words 都是显式拒绝复用
-                    # 旧词库，不能绕回旧词库；但也不能用残缺词表覆盖它，
-                    # 本次循环临时使用生成结果
+                    # words.reuse=false 与 --regen-words 都是显式拒绝复用旧词库，
+                    # 但也不能用残缺词表覆盖它；本次循环临时使用生成结果
                     sink.warn(
                         f"词库生成未完成（{len(word_list)}/{cfg.words.count}），"
                         "本次临时使用，不覆盖磁盘上更完整的旧词库")

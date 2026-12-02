@@ -1,0 +1,303 @@
+{
+  "seed": 20261201,
+  "model": "synthetic mechanism check, declared not fitted",
+  "q1_effective_count": [
+    {
+      "M": 2,
+      "rho": 0.0,
+      "N_eff": 2.0,
+      "N_eff_over_M": 1.0
+    },
+    {
+      "M": 2,
+      "rho": 0.3,
+      "N_eff": 1.5385,
+      "N_eff_over_M": 0.7692
+    },
+    {
+      "M": 2,
+      "rho": 0.6,
+      "N_eff": 1.25,
+      "N_eff_over_M": 0.625
+    },
+    {
+      "M": 2,
+      "rho": 0.9,
+      "N_eff": 1.0526,
+      "N_eff_over_M": 0.5263
+    },
+    {
+      "M": 2,
+      "rho": 1.0,
+      "N_eff": 1.0,
+      "N_eff_over_M": 0.5
+    },
+    {
+      "M": 3,
+      "rho": 0.0,
+      "N_eff": 3.0,
+      "N_eff_over_M": 1.0
+    },
+    {
+      "M": 3,
+      "rho": 0.3,
+      "N_eff": 1.875,
+      "N_eff_over_M": 0.625
+    },
+    {
+      "M": 3,
+      "rho": 0.6,
+      "N_eff": 1.3636,
+      "N_eff_over_M": 0.4545
+    },
+    {
+      "M": 3,
+      "rho": 0.9,
+      "N_eff": 1.0714,
+      "N_eff_over_M": 0.3571
+    },
+    {
+      "M": 3,
+      "rho": 1.0,
+      "N_eff": 1.0,
+      "N_eff_over_M": 0.3333
+    },
+    {
+      "M": 4,
+      "rho": 0.0,
+      "N_eff": 4.0,
+      "N_eff_over_M": 1.0
+    },
+    {
+      "M": 4,
+      "rho": 0.3,
+      "N_eff": 2.1053,
+      "N_eff_over_M": 0.5263
+    },
+    {
+      "M": 4,
+      "rho": 0.6,
+      "N_eff": 1.4286,
+      "N_eff_over_M": 0.3571
+    },
+    {
+      "M": 4,
+      "rho": 0.9,
+      "N_eff": 1.0811,
+      "N_eff_over_M": 0.2703
+    },
+    {
+      "M": 4,
+      "rho": 1.0,
+      "N_eff": 1.0,
+      "N_eff_over_M": 0.25
+    },
+    {
+      "M": 8,
+      "rho": 0.0,
+      "N_eff": 8.0,
+      "N_eff_over_M": 1.0
+    },
+    {
+      "M": 8,
+      "rho": 0.3,
+      "N_eff": 2.5806,
+      "N_eff_over_M": 0.3226
+    },
+    {
+      "M": 8,
+      "rho": 0.6,
+      "N_eff": 1.5385,
+      "N_eff_over_M": 0.1923
+    },
+    {
+      "M": 8,
+      "rho": 0.9,
+      "N_eff": 1.0959,
+      "N_eff_over_M": 0.137
+    },
+    {
+      "M": 8,
+      "rho": 1.0,
+      "N_eff": 1.0,
+      "N_eff_over_M": 0.125
+    }
+  ],
+  "q2_second_order_blindspot": {
+    "M": 4,
+    "true_common_bias_m": 0.5,
+    "per_modality_sigma_m": 0.3,
+    "sample_offdiag_corr_abs_max": 0.0163,
+    "N_eff_reported_by_covariance": 4.0127,
+    "N_eff_over_M": 1.0032,
+    "max_pairwise_difference_mean_m": 0.005,
+    "absolute_reference_error_m": 0.5006,
+    "covariance_auditor_flags": false,
+    "detection_rate_covariance": 0.0,
+    "detection_rate_absolute_reference": 1.0,
+    "blindspot_vs_M": [
+      {
+        "M": 2,
+        "N_eff_reported": 2.019,
+        "fused_bias_m": 0.5014
+      },
+      {
+        "M": 4,
+        "N_eff_reported": 4.065,
+        "fused_bias_m": 0.4999
+      },
+      {
+        "M": 8,
+        "N_eff_reported": 8.046,
+        "fused_bias_m": 0.5006
+      },
+      {
+        "M": 16,
+        "N_eff_reported": 16.148,
+        "fused_bias_m": 0.5003
+      }
+    ],
+    "note": "pairwise differences cancel the shared bias, so triangulation among sensors is structurally blind; only an absolute or externally-calibrated reference sees it"
+  },
+  "q3_validation_tax": {
+    "targeted_bounds": [
+      {
+        "epsilon": 0.1,
+        "alpha": 0.05,
+        "targeted_trials_needed": 29
+      },
+      {
+        "epsilon": 0.05,
+        "alpha": 0.05,
+        "targeted_trials_needed": 59
+      },
+      {
+        "epsilon": 0.01,
+        "alpha": 0.05,
+        "targeted_trials_needed": 299
+      },
+      {
+        "epsilon": 0.001,
+        "alpha": 0.05,
+        "targeted_trials_needed": 2995
+      }
+    ],
+    "uniform_sampling_gap": [
+      {
+        "fault_measure_mu": 0.01,
+        "trials": 100,
+        "uniform_prob_hit": 0.634,
+        "uniform_expected_hits": 1.0
+      },
+      {
+        "fault_measure_mu": 0.01,
+        "trials": 299,
+        "uniform_prob_hit": 0.9505,
+        "uniform_expected_hits": 2.99
+      },
+      {
+        "fault_measure_mu": 0.01,
+        "trials": 1000,
+        "uniform_prob_hit": 1.0,
+        "uniform_expected_hits": 10.0
+      },
+      {
+        "fault_measure_mu": 0.001,
+        "trials": 100,
+        "uniform_prob_hit": 0.0952,
+        "uniform_expected_hits": 0.1
+      },
+      {
+        "fault_measure_mu": 0.001,
+        "trials": 299,
+        "uniform_prob_hit": 0.2586,
+        "uniform_expected_hits": 0.299
+      },
+      {
+        "fault_measure_mu": 0.001,
+        "trials": 1000,
+        "uniform_prob_hit": 0.6323,
+        "uniform_expected_hits": 1.0
+      },
+      {
+        "fault_measure_mu": 0.0001,
+        "trials": 100,
+        "uniform_prob_hit": 0.01,
+        "uniform_expected_hits": 0.01
+      },
+      {
+        "fault_measure_mu": 0.0001,
+        "trials": 299,
+        "uniform_prob_hit": 0.0295,
+        "uniform_expected_hits": 0.03
+      },
+      {
+        "fault_measure_mu": 0.0001,
+        "trials": 1000,
+        "uniform_prob_hit": 0.0952,
+        "uniform_expected_hits": 0.1
+      }
+    ],
+    "rule_of_three_check": [
+      {
+        "epsilon": 0.1,
+        "n_need": 29,
+        "empirical_all_pass_rate": 0.046,
+        "predicted_all_pass_rate_alpha": 0.05,
+        "interpretation": "if all n trials pass, certify failure prob < epsilon at confidence 1-alpha"
+      },
+      {
+        "epsilon": 0.05,
+        "n_need": 59,
+        "empirical_all_pass_rate": 0.0432,
+        "predicted_all_pass_rate_alpha": 0.05,
+        "interpretation": "if all n trials pass, certify failure prob < epsilon at confidence 1-alpha"
+      },
+      {
+        "epsilon": 0.01,
+        "n_need": 299,
+        "empirical_all_pass_rate": 0.045,
+        "predicted_all_pass_rate_alpha": 0.05,
+        "interpretation": "if all n trials pass, certify failure prob < epsilon at confidence 1-alpha"
+      }
+    ],
+    "note": "uniform sampling certifies an aggregate rate but almost never exercises a rare common-mode fault; targeted falsification is required to make the certificate mean anything about that fault"
+  },
+  "q4_independence_tax": {
+    "rows": [
+      {
+        "M": 4,
+        "rho": 0.0,
+        "N_eff": 4.0,
+        "variance_inflation_M_over_Neff": 1.0,
+        "min_detectable_bias_inflation": 1.0,
+        "extra_independent_channels_to_match_independent": 0.0
+      },
+      {
+        "M": 4,
+        "rho": 0.3,
+        "N_eff": 2.1053,
+        "variance_inflation_M_over_Neff": 1.9,
+        "min_detectable_bias_inflation": 1.3784,
+        "extra_independent_channels_to_match_independent": 1.895
+      },
+      {
+        "M": 4,
+        "rho": 0.6,
+        "N_eff": 1.4286,
+        "variance_inflation_M_over_Neff": 2.8,
+        "min_detectable_bias_inflation": 1.6733,
+        "extra_independent_channels_to_match_independent": 2.571
+      },
+      {
+        "M": 4,
+        "rho": 0.9,
+        "N_eff": 1.0811,
+        "variance_inflation_M_over_Neff": 3.7,
+        "min_detectable_bias_inflation": 1.9235,
+        "extra_independent_channels_to_match_independent": 2.919
+      }
+    ],
+    "note": "correlated evidence costs variance M/N_eff; you either add truly independent channels or widen the safety margin -- an independence tax on top of the ethical tax"
+  }
+}
