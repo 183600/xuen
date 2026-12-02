@@ -8946,3 +8946,5 @@
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261202-173444-r1", "changed": ["idea", "artifact"], "ts": "2026-12-02 17:50:22"}
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261202-173444-r1", "changed": ["idea", "artifact"], "ts": "2026-12-02 17:53:40"}
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261202-173444-r1", "changed": ["idea", "artifact"], "ts": "2026-12-02 17:54:50"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261202-173444-r1", "changed": ["idea", "artifact"], "ts": "2026-12-02 19:17:20"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-02 19:19:14"}

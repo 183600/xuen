@@ -1,416 +1,410 @@
 <!-- IDEA:START -->
-**灵感词**：通用操作、放置
+**灵感词**：大语言模型、应用落地、移动操作
 
-**继承关系**：本轮（DVR-v43）继承 DVR-v42 的「LLM 计划-技能-本体三角接地认证」（LPE-Tri：LPGA/CVC/PHA/EVA/LPG-Cert/LPTG、硬门 66、A82–A85、命题 139–144、定理 28、R278–283），把它从「在给定任务、给定技能库、给定本体下认证一条计划」推进到**「通用操作策略在开放任务分布与放置目标集上的覆盖认证」**：被认证的对象不再是某条计划的某次采样结果，而是**任务覆盖 → 目标规格 → 放置物理接地 → 后效可供性**的整条泛化链。新构思：**通用操作-放置覆盖认证（Generalist Manipulation–Placement Coverage Certification, GMPC）**：把「通用覆盖域」Ω_gen、「目标规格域」Ω_goal、「放置物理接地域」Ω_place、「后效可供性域」Ω_aff 设为四个新的可审计对象，并把「长尾/组合未覆盖」的通用腔隙 U_gen、「语言→目标集歧义」的目标腔隙 U_goal、「目标集未被覆盖/非稳定/未沉降」的放置腔隙 U_place、「放置破坏未来可用性」的后效腔隙 U_aff 单独记账。本轮编号自 IP-667、命题 145、定理 29、公理 A86、R284 顺延。
+**继承关系**：本轮（DVR-v42）继承 DVR-v41 的「触觉-微调-云边三角认证」（TFCTC：TGA/FTCV/CESA/TFCC/TGTG、硬门 65、A81、命题 136-138、R274-277），把它从「单一可复算策略 π(a|s,i,t) 的三角认证」推进到**「LLM 规划 + 应用落地 + 移动操作」复合闭环**：被认证的对象不再是策略参数，而是从自然语言到物理动作的**整条编译链** `prompt → LLM → 计划 → 技能 → 本体 → 世界`。新构思：**LLM 计划-技能-本体三角接地认证（LLM-Plan–Skill–Embodiment Triangular Grounding, LPE-Tri）**：把「计划→技能」的接地域 Ω_plan、「上下文可复现域」Ω_ctx、「长程有效视界」Ω_comp、「本体兼容域」Ω_emb 设为四个新的可审计对象，并把「语义正确但物理不可行」的语义-物理接缝腔隙 U_plan、「上下文/版本不可重建」的不可复现腔隙 U_ctx、「单步误差长程复合」的复合腔隙 U_comp、「跨本体迁移失效」的本体腔隙 U_emb 单独记账。本轮编号自 IP-661、命题 139、定理 28、公理 A82、R278 顺延。
 
-v42 已把「LLM 是确定性编译器」「上下文固定」「单一固定本体」「单步即安全」四个默认真拿掉。但 v42 仍隐含四个默认：(D1) **任务分布是给定的、有限的，认证只对给定计划负责**——「通用」这个量词从未进入证书；(D2) **技能前提 P_j 足以刻画放置成功**——放置的「成功」被当成一个点或一次检查，而不是一个目标集上的性质；(D3) **放置是任务终点**——放完即结束，不改变未来可供性；(D4) **基准成功≈部署成功**——评测样本与部署同分布、无泄漏、无组合外推。通用操作打破 D1、D4：一个「通用」策略是对**开放任务/物体/容器/关系/场景分布**的声明，其正确性单位是**分层覆盖**与**能力边界**，平均值会被头部任务掩盖长尾失败；组合外推（新物体×新容器×新关系）在 i.i.d. 基准上几乎不可见。放置打破 D2、D3：放置的语义目标是一个**集合**（「放在架子上」对应一片可行终态），成功还要求**支撑、稳定、沉降、无碰撞**，且放置会把世界改写成下一步的前提——它可能堵住抽屉、遮住把手、让物体未来不可达。于是一个通用策略可以在基准混合分布上高分、在采样到的某个放置终态上通过、v42 的 LPGA/CVC/PHA/EVA 全绿，却在**部署长尾组合**或**目标集的另一片区域**或**沉降后/下一步**静默失败。
+v41 已把「接触证据在边缘」「证书会被微调侵蚀」「云端与边缘物理分离」三个默认拿掉。但 v41 仍隐含第四个默认：**被认证的行为生成器是单一、确定、可复算的 π**，且**一次认证对应一个固定本体与一个固定世界**。大语言模型把这个默认换掉：LLM 是**随机的、版本漂移的、黑箱的自然语言编译器**，它的输出（计划）不是一个固定映射，且它的输入不只有指令，还包括检索片段、记忆、工具返回、系统提示、采样参数——这些共同决定计划；一旦任一项变化，同一指令产出不同计划。应用落地把这个默认换掉：真实用户指令空间开放、模型/提示/技能库三版本在灰度期共存、回滚必须可验证、云端 LLM 延迟与接触级安全预算不在同一量级。移动操作把这个默认换掉：计划的可执行性依赖**本体参数 κ**（臂长、负载、夹爪、底盘）与**时变世界状态 w**（物体被人移动、通道被堵），且任务以 N 步长程展开，局部误差会复合。
 
-于是 v43 要命名的新盲区是：**通用性被平均成功率冒充、放置成功被单点采样冒充；策略在基准混合分布与某个采样终态上通过，却在部署长尾组合上、在目标集的未采样区域里、在沉降与后续任务中被物理世界静默否决；这些失效不落在 v42 的任何一条计划-技能-本体证据链里，LPGA/CVC/PHA/EVA/LPG-Cert/LPTG 全部显示绿色。**
+于是 v42 要命名的新盲区是：**LLM 计划在语义层面正确、在云端审计中通过、在边缘逐技能执行得合法，却在第 k 步因「计划-物理接缝断裂」或「上下文不可复现」或「长程复合」而静默失效；失效不在任何单步技能的证书里，因此 v41 的整条链（TGA/FTCV/CESA/TFCC/TGTG）全部显示绿色。**
 
 **直觉与动机**：
 
-1. **「通用操作」→ 通用性不是平均成功率，而是覆盖率加拒答**：直觉上，一个策略在很多任务上平均分高就叫通用。但部署分布是分层的：常见物体/常见容器构成头部，长尾物体、罕见关系、特殊场景构成尾部；平均值由头部支配，尾部失败被稀释到看不见。更关键的是，一个没有**拒答能力**的策略对任意输入都输出动作，因此「通用」是一个无界声明：测试集之外它仍会自信地动，而没有任何证据覆盖那里。v43 的 **通用覆盖审计器 GCA（Generalist Coverage Auditor）** 把部署任务离散为分层 `σ=(物体, 容器, 关系, 场景)`，对每层用留出集估计成功率的置信下界 `LCB_σ`，要求按部署质量加权覆盖率 `Cov=Σ_{σ:LCB_σ≥1-ε_gen} μ_σ ≥ 1-ε_cov`，并同时认证 OOD 拒答的漏放率与误拒率。关键洞见：**通用 = 有证据的覆盖 + 无证据时的拒答；缺任一项，「通用」就退化为「在基准上平均表现好」。**
+1. **「大语言模型」→ 计划是随机编译产物，证书要压到「计划的像」而不是编译器本身**：直觉上，LLM 只是把「把杯子放到架子上」翻译成动作序列，翻译错了自然会被发现。但 LLM 的输出空间是开放计划文本/结构，一次采样的计划只是**一个样本**；同一指令在不同采样下可能给出不同计划，其中一部分语义正确但物理不可行（够不到、易碎、通道被挡）。更根本的是，计划不只由指令决定：检索片段变了、记忆变了、工具返回变了、系统提示变了、模型服务端静默升级了，计划就变了，而这些东西在边缘不可见。v42 的 **LLM 计划接地审计器 LPGA** 把「计划→已认证技能→前提可行」显式化，用投影装置 `Π: G → K^N ∪ {⊥}` 把开放语义压缩到**闭合技能集合**，证书只对 `Π(g)` 负责，压缩残差就是 U_plan；同时估计计划采样方差 σ_plan。关键洞见：**要认证的不是 LLM，而是 LLM 这台随机编译器的像**。
 
-2. **「通用操作」→ 组合泛化是独立维度，不能被 i.i.d. 采样平均掉**：直觉上，见过足够多物体和容器，新组合自然能做。但泛化的难点恰在**组合**：见过的物体配没见过的容器、见过「放进」配没见过的「叠在」、同一关系在新场景下几何含义变化；i.i.d. 基准按边际分布采样，组合长尾几乎抽不到。v43 的 **组合泛化审计器 CGA（Compositional Generalization Auditor）** 强制做**组合留出**：物体留出、容器留出、关系留出、以及最难的叉积留出（物体×容器×关系），对每个组合单元给出覆盖率，并要求组合税 `T_comb` 显式入账。关键洞见：**边际通过不蕴含组合通过；组合空间随维度相乘，样本量随维度指数稀释。**
+2. **「应用落地」→ 上下文与版本是证书的一部分，不是环境细节**：直觉上，只要模型固定、提示固定，行为就固定。生产里这三者都不固定：灰度期模型/系统提示/技能库三版本共存，随时可能回滚；云端 LLM 是黑箱服务，权重可能被静默更新；检索库与工具 schema 会随业务变更。v42 的 **上下文与版本可验证性检查器 CVC** 为上下文每个分量取指纹摘要 `FP(z)`（模型引用、系统提示、检索快照、记忆、工具 schema、采样参数），任一不可获取即落入 U_ctx；并要求边缘可重放、运行版本三元组与证书绑定三元组一致。关键洞见：**不可复现即不可认证；指纹必须进证书签名，否则「证书有效」只是时间巧合**。
 
-3. **「放置」→ 成功是一个目标集上的测度，不是一个采样点**：直觉上，「把杯子放到架子上」只要杯子最后在架子上就算成功。但「架子上」是一片可行终态集合，其中有些位置悬空、有些压到边缘、有些挡住其他物品；在集合里采一个点检查，只证明了测度为零的证据。v43 的 **放置接地审计器 PGA（Placement Grounding Auditor）** 把放置目标写成可行终态集 `𝒳*(o,r,ρ,w)`，要求**目标集覆盖** `μ(𝒳* ∩ Ω_place)/μ(𝒳*) ≥ 1-ε_place`，并用边界搜索与不稳定孤岛对抗搜索专门找「采样点都在稳定区、但集合中存在大片不稳定区」的情形。关键洞见：**对目标集采样成功，只说明策略命中了某个幸运点；证书必须对目标集的测度负责。**
+3. **「移动操作」→ 语义可行 ≠ 物理可行，且可行性与本体绑定**：直觉上，LLM 说「拿杯子」就会拿。但在移动操作上，「把杯子放到第三层架子」在语义上无懈可击，在物理上要求底盘先移动、手臂可达、负载不超限、抓取稳定、底盘运动时不破坏稳定性——**这些前提 P_j( x̂, w, κ ) 依赖本体参数 κ 与时变世界 w**。桌面操作里 κ 固定、w 近似静态；移动操作里两者都在动。v42 的 **本体与版本适配审计器 EVA** 把 κ 显式写进前提，产出 U_emb。关键洞见：**本体是证书的一部分，不是部署细节**。
 
-4. **「放置」→ 稳定是带不确定性的鲁棒平衡，不是名义构型**：直觉上，物体静止在那里就是稳的。但名义静止可能只在恰好位姿下成立：物体质心投影在支撑多边形边缘、夹爪释放扰动、桌面摩擦估计偏差、物体质量/形状不确定，都会让「名义稳定」在扰动域内倾覆；放置还有**沉降过程**，松手后需要一段时间收敛，期间可能滑移或滚落。v43 的 PGA 给稳定加**裕度**与**扰动域**：要求名义构型在 `B_δ` 扰动下仍收敛到满足 `S_place` 的终态，且支撑裕度 `m(x_T) ≥ m_min`；沉降时间也计入视界。关键洞见：**「看起来稳」不等于「在真实不确定性下稳」；稳定是带扰动半径和裕度的谓词。**
+4. **「长程 + 复合」→ 单步证书不等于任务证书**：直觉上，每一步都安全，整个任务就安全。移动操作任务常有 N=20~50 步，即便单步失效概率只有 1e-3，N 步后至少一次失效的概率已到 2%~5%；且步骤失效**不独立**（第 3 步前提失败会让第 4 步根本无意义）。v42 的 **计划视界审计器 PHA** 计算有效视界 `N_max = ⌊log(1-ρ_max)/log(1-ε_step)⌋`，并对每个前提计算新鲜度 `H_pre`（前提被验证后还能维持多久，人机共域下会被破坏）。关键洞见：**证书的有效视界会随任务长度自动收缩，且前提会过期**。
 
-5. **「放置」→ 目标规格本身要先接地，语言→目标集是另一个接缝**：直觉上，「放在旁边」「放稳一点」语义清楚。但「旁边」是相对哪个坐标系、多近算旁边、「稳」是允许轻微倾斜还是必须水平；同一句话在不同场景、不同用户下对应不同的目标集。通用策略往往用语言条件化，目标规格的歧义会直接变成放置目标集的歧义。v43 的 **目标规格审计器 GSA（Goal Specification Auditor）** 估计 `P(𝒳* | p,o,r)` 的歧义 `σ_goal`，要求要么歧义有界，要么用**保守放大** `𝒳⁺ ⊇ 𝒳*_true` 后仍能通过放置认证，要么主动澄清。关键洞见：**放置不是「执行一个已知目标」，而是「先把语言目标变成可认证的集合」；放大与澄清是两种合法的降险路径。**
+5. **「静态证书 + 运行时再验证」→ 边缘否决钩子 PRG**：既然前提会过期、世界会变、上下文会漂，静态离线证书就不可能覆盖整段任务。v42 在 PHA 中输出**执行前前提再验证策略** `precond_recheck_policy`：在每个技能执行前 τ 内在边缘重验 top-k 前提，失败即边缘否决（veto），把失败拦在接触之前。这与 v41 的边缘一致性探测同构：**云端负责签发，边缘负责在最后一米重新质疑**。
 
-6. **「放置」→ 放置是改写下一次任务前提的动作，必须审后效**：直觉上，放完就完成任务。但把杯子放在微波炉门前、把刀放在砧板中央、把箱子堆在通道口，都满足「放在指定位置」，却破坏了下一次抓取、开门、通行或识别的可供性。放置的后果不是终态本身，而是**终态赋予未来任务的可达性**。v43 的 **后效可供性审计器 FAA（Future-Affordance & Accessibility Auditor）** 对未来任务集 `𝒯_future` 计算可达/可抓/可开/可视的潜力 `A(x_T,t)`，要求 `min_{t∈𝒯_future} A(x_T,t) ≥ a_min`，并显式检查遮挡与通道占用。关键洞见：**放置是「给未来写前提」，只认证当前成功的放置证书是不完整的。**
+6. **「四者耦合」→ 接缝是系统性的、无人负责的**：LLM 计划层在语义域通过，技能层在各自的证书域通过，触觉/微调/云边三审计器在各自域通过，而**失败发生在四者之间的接缝**（计划↔技能↔前提↔本体↔长程）。没有任何一个既有组件的职责覆盖它。v42 的 **LPE-Tri 联合证书 LPG-Cert** 与 **LLM 计划-物理训练-认证门 LPTG**（硬门 66）显式声明这四个腔隙，并要求「要么给出下界，要么降级/拒签」。关键洞见：**证人的独立性还要扩展到「层」的独立——语义正确的人不能替代物理可行性的证人**。
 
 **关键洞见**：
 
-- **A86（通用覆盖与拒答）**：通用策略 `π_gen` 在部署分布 `P_dep` 上被认证，当且仅当 (a) 每个质量不可忽略的任务层 `σ` 在留出集上的成功率置信下界 `LCB_σ ≥ 1-ε_gen`；(b) 组合留出（物体/容器/关系/叉积）被覆盖或被显式排除；(c) OOD 拒答在阈值下的漏放率 `≤ ε_ood` 且误拒率 `≤ ε_refuse`；(d) 评测描述子与部署描述子无泄漏、同口径。否则该层进入 U_gen，不得继承任何「通用」声明。
-- **A87（放置目标集接地）**：放置认证的对象是可行终态集 `𝒳*(o,r,ρ,w)` 上的测度，而非单点；当 `μ(𝒳* ∩ Ω_place)/μ(𝒳*) ≥ 1-ε_place` 且每个 `x_T∈Ω_place` 满足 `SemGoal ∧ Support ∧ RobustStable_{δ,m_min} ∧ ¬Collision` 时称放置接地；否则差集进入 U_place。
-- **A88（目标规格良定义）**：指令 `p` 到目标集的后验 `P(𝒳*|p,o,r)` 必须歧义有界，或存在可认证的保守放大 `𝒳⁺ ⊇ 𝒳*_true`（概率 `≥1-ε_goal`），或已触发澄清；否则进入 U_goal。
-- **A89（放置后效可供性）**：对每个 `x_T∈Ω_place` 与未来任务 `t∈𝒯_future`，要求 `A(x_T,t) ≥ a_min`，并满足关键表面非遮挡与通道非占用；否则进入 U_aff。
-- **通用 ≠ 平均高成功率**：通用性是覆盖声明，必须按部署质量加权并给置信下界；平均分数会被头部任务掩盖尾部。
-- **通用 = 覆盖 + 拒答**：没有拒答的通用策略对任意 OOD 输入都静默输出，「通用」不可证伪；拒答率必须进证书。
-- **放置的成功是一个集合**：单点采样是测度零证据；证书必须对目标集测度负责，并用对抗搜索找不稳定孤岛。
-- **稳定 = 名义 + 扰动域 + 沉降**：名义静止不是稳定，需鲁棒平衡裕度与松手后的收敛。
-- **目标规格是独立接缝**：语言→目标集的歧义会产生「语义对、集合错」的放置；放大与澄清是两种合法路径。
-- **放置非终态**：放置改写下一次任务的前提，必须审后效可供性，否则「成功」会以未来失败为代价。
-- **组合税不可压缩**：组合空间相乘，i.i.d. 采样无法替代组合留出；`T_comb` 与 `T_gen` 不可省。
-- **四税同构**：`T_gen、T_goal、T_place、T_aff` 与 v42 的 `T_plan、T_ctx、T_comp、T_emb` 及 v41 各税同构，均不可压缩。
+- **A82（计划-技能绑定与前提可行）**：计划步 g_j 属于 Ω_plan，当且仅当 (a) `Π(g)_j` 单点绑定到已认证技能 κ_j；(b) 前提 `P_j( x̂_t, w_t, κ )` 在当前状态与本体下成立且新鲜（`age < H_pre`）；否则落入 U_plan，不得继承任何证书。
+- **A83（可复现上下文）**：上下文包每个分量的指纹均可得、边缘可重放、运行三元组与证书三元组一致，则称上下文可复现；否则落入 U_ctx，云端计划证书对边缘无效。
+- **开放语义可被压缩**：用绑定器 Π 把开放指令语义投影到有限技能集合，使计划级审计成为**有限**问题；但 Π 本身必须是可靠抽象（no false binding），否则抽象泄漏，风险从 U_plan 转移到「不可见的错误绑定」。
+- **视界即证书参数**：N_max 是由 ε_step 与 ρ_max 推出的证书字段，任务长度超过 N_max 时任务级保证自动作废。
+- **本体即证书参数**：κ 与 w 出现在前提 P_j 中，跨本体迁移必须重新认证（同技能集 ≠ 同证书）。
+- **延迟必须分层**：LLM 规划延迟 L_plan 与接触反应预算 L_tact 差 2~3 个数量级，LLM 不得进入接触回路；把 LLM 放进接触回路 ⇒ 硬门 66 拒签。
+- **四税同构**：T_plan、T_ctx、T_comp、T_emb 与 T_instr、T_data、T_tact、T_ft、T_cloudedge 同构，均不可压缩。
 
-**本轮最大风险**：**通用覆盖与放置目标集的联合静默失效**——策略在基准混合分布上高分、在采样到的放置终态上通过、v42 计划全部接地，却在部署长尾组合上、在目标集未采样区域里、在沉降扰动下或下一步可供性上失败；该失效不在任何单层证书中，v42 的 LPGA/CVC/PHA/EVA/LPG-Cert/LPTG 全部显示绿色，而基准平均值与单点成功掩盖了它。
+**本轮最大风险**：**语义-物理接缝的静默失效**——LLM 计划在语义上正确、在云端审计中通过、在边缘逐技能执行合法，却因计划-技能绑定断裂、上下文不可复现、前提过期或长程复合而在第 k 步失效；该失效不在任何单步技能的证书中，v41 的 TGA/FTCV/CESA/TFCC/TGTG 全部显示绿色，而边缘无人发现。
 
-**新灵感词子轮（待抽，仅备张力）**：若下一轮抽到 **「可变形物体与柔性操作」**（目标集与稳定谓词从刚体 SE(3) 变为形变构型，支撑/稳定/沉降语义整体改写）或 **「开放词汇目标与语言指代」**（目标规格从有限关系集变为开放词表与指代消解，`σ_goal` 与 `P_dep` 同时开放），将检验 GSA 的目标集后验、PGA 的稳定谓词、GCA 的分层覆盖与 FAA 的后效模型。
+**新灵感词子轮**：本轮将引入 **「提示注入与工具滥用」**（外部内容/检索片段污染 LLM 计划输入，使开放语义投影失效）与 **「持续在线学习与探索的安全」**（部署后在线探索把微调预算与数据分布变成内生量，检验 FTCV 的 β_ver、PHA 的 ε_step 与 LPTG 的触发式重认证），检验 LPGA 的绑定可靠性、CVC 的指纹完备性、PHA 的视界计算与 LPTG 的联合准入。
 
-**结尾一句话**：本轮最大的风险是——证书把「基准平均分高 + 某个放置终态通过」当成「通用放置安全」，而失效恰恰发生在未覆盖的长尾组合与未采样的目标区域：通用性未覆盖、组合未通过、目标集未接地、后效未审查，四者都不会触发任何既有检查项。
+**结尾一句话**：本轮最大的风险是——证书把「LLM 计划语义正确」当成「移动操作安全」，而失效恰恰发生在语义与物理之间的接缝：计划不可行、上下文不可复现、前提过期、误差长程复合，四者都不会触发任何既有检查项。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（DVR-v43 基于 DVR-v42）
+## 0. 增量定位与继承关系（DVR-v42 基于 DVR-v41）
 
-### 0.1 新增核心模块（DVR-v43）
+### 0.1 新增核心模块（DVR-v42）
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v42） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v41） |
 |---|---|---|---|
-| IP-667 | Generalist Coverage Auditor (GCA) | 通用/统计 | 把「通用」从平均成功率升级为**分层覆盖 + 组合留出 + OOD 拒答**：按 `σ=(物体,容器,关系,场景)` 分层，对每层给成功率置信下界 `LCB_σ`，按部署质量加权覆盖率；输出通用覆盖域 $\Omega_{gen}$、通用腔隙 $U_{gen}$、通用税 $T_{gen}$；含基准泄漏/组合外推红队 |
-| IP-668 | Goal Specification Auditor (GSA) | 语言/目标 | 把「放置目标」从单点/单关系升级为**目标集后验**：估计 $P(\mathcal{X}^\star\mid p,o,r)$ 的歧义 $\sigma_{goal}$，要求歧义有界、保守放大可认证或主动澄清；输出目标规格域 $\Omega_{goal}$、目标腔隙 $U_{goal}$、目标税 $T_{goal}$；含指代/关系/量词歧义红队 |
-| IP-669 | Placement Grounding Auditor (PGA) | 放置/物理 | 把放置成功从**单点采样**升级为**目标集测度覆盖 + 鲁棒稳定 + 沉降**：对 $\mathcal{X}^\star$ 做覆盖估计与不稳定孤岛对抗搜索，检查支撑裕度、扰动域收敛、释放后沉降；输出放置接地域 $\Omega_{place}$、放置腔隙 $U_{place}$、放置税 $T_{place}$ |
-| IP-670 | Future-Affordance & Accessibility Auditor (FAA) | 后效/可供性 | 把放置从「终点」改为「下一次任务的前提」：对未来任务集计算可达/可抓/可开/可视潜力 $A(x_T,t)$，检查遮挡与通道占用；输出后效可供性域 $\Omega_{aff}$、后效腔隙 $U_{aff}$、后效税 $T_{aff}$ |
-| IP-671 | Generalist–Placement Composite Certificate (GPG-Cert) | 验证/准入 | 聚合 GCA/GSA/PGA/FAA 与 v42 的 LPG-Cert，输出 $I_{gpg\_clean}$、$\gamma_{gpg}$、$cert_{gpg}$ |
-| IP-672 | Generalist–Placement Train-Certify Gate (GPGG) | 审计/准入 | 在 LPTG 之上叠加通用覆盖门、目标规格门、放置目标集门、后效门；要求 GMPC 链式校验；硬门 67 |
+| IP-661 | LLM Plan Grounding Auditor (LPGA) | LLM/规划 | 把 LLM 计划经绑定器 Π 投影到已认证技能集合，逐步检查前提 P_j( x̂, w, κ )；输出计划接地域 Ω_plan、语义-物理腔隙 U_plan、计划采样方差 σ_plan、计划税 T_plan；含指令改写/上下文扰动/工具返回异常三类计划红队 |
+| IP-662 | Context & Version Verifiability Checker (CVC) | LLM/版本 | 对上下文每个分量取指纹 FP(z)（模型引用、系统提示、检索快照、记忆、工具 schema、采样参数），要求边缘可重放、运行三元组与证书三元组一致；输出不可复现腔隙 U_ctx、上下文税 T_ctx、cert_ctx |
+| IP-663 | Plan Horizon Auditor (PHA) | 长程/安全 | 由各子证书的失效预算合成单步上界 ε_step，按 `N_max=⌊log(1-ρ_max)/log(1-ε_step)⌋` 收缩有效视界；对每个前提计算新鲜度 H_pre 并输出**执行前前提再验证策略**（边缘否决钩子）；输出 U_comp、复合税 T_comp、cert_comp |
+| IP-664 | Embodiment & Version Adaptability Auditor (EVA) | 本体/迁移 | 把本体参数 κ 写入前提：可达域、负载、稳定性、底盘-臂耦合；同技能集跨本体迁移须重新认证；输出本体腔隙 U_emb、本体税 T_emb、cert_eva |
+| IP-665 | LLM-Plan–Physical Joint Certificate (LPG-Cert) | 验证/准入 | 聚合 LPGA/CVC/PHA/EVA 与 v41 的 TFCC，输出 I_lpg_clean、γ_lpg、cert_lpg |
+| IP-666 | LLM-Plan–Physical Train-Certify Gate (LPTG) | 审计/准入 | 在 TGTG 之上叠加四腔隙与运行时再验证门；要求 LPE-Tri 链式校验；硬门 66 |
 
-### 0.2 v42 模块的增量修订（改进而非替换）
+### 0.2 v41 模块的增量修订（改进而非替换）
 
-| 模块 | v42 形态 | v43 修订 | 吸收的灵感 |
+| 模块 | v41 形态 | v42 修订 | 吸收的子轮灵感 |
 |---|---|---|---|
-| IP-661 LPGA | 对计划步 $g_j$ 检查前提 $P_j(\hat x_t,w_t,\kappa_{emb})$ | 放置步的前提扩展为**目标集覆盖**：`PlaceGoalCovered(Π(g)_j, 𝒳*, ε_place)`；单点可行不再足够 | 放置目标集 |
-| IP-662 CVC | 上下文指纹与版本三元组 | 增加**评测/部署描述子一致性**：基准任务描述子与部署任务描述子的口径与重叠必须进证书，泄漏即 $U_{gen}$ | 通用评测泄漏 |
-| IP-663 PHA | 视界 $N_{max}$ 由 $\epsilon_{step}$ 收缩 | 沉降时间 $T_{settle}$ 与后效可达性检查计入步预算；放置后效失败视为条件失效，计入 $\epsilon_{step}$ 的耦合修正 | 放置沉降/后效 |
-| IP-664 EVA | 本体 $\kappa_{emb}$ 写入前提 | 增加**通用技能跨本体覆盖**：同一通用技能在目标本体上的分层覆盖必须重新估计，而非只查技能证书覆盖域 | 通用跨本体 |
-| IP-665 LPG-Cert | 五分量聚合 | 扩展为九分量：新增 $gen\_ok,goal\_ok,place\_ok,aff\_ok$，并与原五分量做联合清洁判定 | 通用+放置 |
-| IP-666 LPTG | 硬门 66 | 被 IP-672 继承；新增通用/目标/放置/后效四门与四项税 | 通用+放置 |
+| IP-656 TGA | `Calib(τ)` 为时刻有效性指示器 | 改为 `CalibFresh(τ, τ_last, H_cal, κ_cal)`：要求标定年龄 `< H_cal`、漂移率 `κ_cal ≤ κ_cal_max`；新增标定漂移红队（人为老化标定），漂移失效计入 T_tact | 触觉传感器标定漂移 |
+| IP-657 FTCV | 微调预算 `β_ft=‖θ′−θ‖ 或 D_KL` | 扩展为**版本漂移预算** `β_ver`，覆盖栈级三元组（模型摘要、系统提示摘要、技能库摘要）与微调参数漂移；任一分量不可观测即强制重认证（继承 R275 并扩大范围） | 版本漂移 |
+| IP-658 CESA | `Δ_ce=d(o_cloud,o_edge)` + `L` + 序列化保真度 | 改为向量 `Δ_ce=(Δ_obs, ε_clock, p_loss, L_p99)`，并把逐窗平均改为**因果前缀一致性**（云端须在截止前覆盖全部安全相关事件的因果前缀）；新增**双延迟预算** `L_plan`（LLM 规划往返）与 `L_tact`（接触反应），二者冲突即降级 | 云边时钟与丢包一致性 |
+| IP-659 TFCC | 六分量布尔聚合 | 保持不变，作为 LPE-Tri 的**下层分量**被 IP-665 聚合 | — |
+| IP-660 TGTG | 三角准入 | 保留全部税单与硬门项，被 IP-666 继承并扩展 | — |
 
-### 0.3 上级模块适配表（v42 → v43）
+### 0.3 上级模块适配表（v41 → v42）
 
-| 上级模块 | v43 适配 |
+| 上级模块 | v42 适配 |
 |---|---|
-| IP-649 Cavity_C | $\rho_{cav}$ 在 v42 十项基础上再拆为 $\rho_{gen},\rho_{goal},\rho_{place},\rho_{aff}$ 分别报告，总计十四项 |
-| IP-650 NDS-Cert | 域偏移方向集扩展出「任务分布偏移」「组合偏移」「目标集偏移」「后效偏移」四类 |
-| IP-651 CITCG | 独立性判定扩展为**评测独立性**（基准构造方 ≠ 部署方 ≠ 认证方）、**目标规格独立性**（指令/目标提供方 ≠ 证书签发方）与**后效独立性**（未来任务定义方 ≠ 放置执行方） |
-| IP-652 ISA | 语义绑定域从「指令+上下文+计划」再扩展出**目标集** $\mathcal{X}^\star$：语义可接受性、计划可执行性、目标集可认证性三者分离 |
-| IP-653 DPSA | 标注区间从物理可行性扩展为**放置成功集与稳定裕度**：标注者需对目标集边界与 $m(x_T)$ 给区间，并标注「语义成功但后效失败」样本 |
-| IP-654 IDCC | 污染检测扩展到**基准泄漏**：训练/评估描述子与部署描述子的近似重复、组合重叠需在任务描述子空间检测 |
-| IP-655 IGTCG | 准入条件追加通用覆盖、目标规格、放置目标集、后效可供性；总税单追加 $T_{gen},T_{goal},T_{place},T_{aff}$ |
+| IP-652 ISA | 语义绑定域 Ω_instr 扩展为「指令 + 上下文 + 计划」的绑定：新增 Ω_plan 作为语义层的**像**，语义可接受性不再直接等于可执行性 |
+| IP-653 DPSA | 标签区间扩展到「物理可行性」标注：标注者需对前提可满足性给区间 [p_, p̄]，与触觉标注者分歧并列 |
+| IP-654 IDCC | 污染检测扩展到计划级：生产指令/检索片段/工具返回进入训练-评估对，抽样近似重复检测需在计划语义嵌入空间进行 |
+| IP-655 IGTCG | 准入条件追加计划接地、上下文可复现、视界充足、本体兼容；总税单追加 T_plan、T_ctx、T_comp、T_emb |
+| IP-649 Cavity_C | ρ_cav 拆分为 ρ_phys、ρ_sem、ρ_spec、ρ_tact、ρ_ft、ρ_ce、ρ_plan、ρ_ctx、ρ_comp、ρ_emb 十项分别报告 |
+| IP-650 NDS-Cert | 域偏移方向集 Ω_shift 扩展出「计划偏移」「上下文偏移」「本体偏移」「长程偏移」四类 |
+| IP-651 CITCG | 独立性判定扩展到**层独立性**（语义判定者 ≠ 物理可行性判定者 ≠ 边缘执行者）与**上下文独立性**（上下文提供方 ≠ 证书签发方） |
 
-## 1. 增量符号体系（DVR-v43）
+## 1. 增量符号体系（DVR-v42）
 
 ### 1.1 新增符号
 
 | 符号 | 含义 |
 |---|---|
-| $\pi_{gen}$ | 通用操作策略/技能（可由 v42 的 LLM 计划层与技能库组合而成），输入任务实例输出动作 |
-| $\sigma=(o,r,\rho,\text{scene})$ | 任务层：物体 $o$、容器/目标物 $r$、关系 $\rho$、场景 $\text{scene}$ |
-| $\Sigma$ | 任务层空间（开放，但认证时取有限划分） |
-| $\mu_\sigma$ | 部署分布 $P_{dep}$ 在层 $\sigma$ 上的质量；$\sum_\sigma \mu_\sigma=1$ |
-| $P_{dep},P_{bench},P_{train}$ | 部署/基准/训练任务分布 |
-| $LCB_\sigma(n_\sigma,\delta)$ | 层 $\sigma$ 上用 $n_\sigma$ 个留出样本得到的成功率置信下界（如 Clopper–Pearson / Hoeffding） |
-| $\varepsilon_{gen},\varepsilon_{cov}$ | 层内允许失效上界、允许未覆盖部署质量 |
-| $\mathrm{Cov}(\pi_{gen})$ | 分层加权覆盖率 $\sum_{\sigma:LCB_\sigma\ge 1-\varepsilon_{gen}}\mu_\sigma$ |
-| $g(z),\alpha_{ood}$ | OOD/拒答评分与拒答阈值；$\mathrm{FAR}_{ood},\mathrm{FRR}_{ood}$ 为漏放率/误拒率 |
-| $\mathcal{X}^\star(o,r,\rho,w)$ | 放置的可行终态集（满足语义关系的终态位姿集合，$\subseteq SE(3)$ 或构型空间） |
-| $x_T$ | 放置终态（物体最终位姿/构型） |
-| $\mathrm{SemGoal}(x_T;o,r,\rho,w)$ | 语义关系谓词（在/上/内/旁/叠/居中…） |
-| $\mathrm{Support}(x_T),\mathrm{Collision}(x_T)$ | 支撑与碰撞谓词 |
-| $m(x_T)$ | 稳定裕度（质心投影到支撑多边形边界的最小距离/归一化能量裕度） |
-| $B_\delta(x_T)$ | 位姿/质量/摩擦不确定性的扰动域（半径 $\delta$） |
-| $\mathrm{RobustStable}_{\delta,m_{min}}(x_T)$ | 在 $B_\delta$ 扰动下仍收敛到满足 $\mathrm{S}_\mathrm{place}$ 且 $m\ge m_{min}$ 的终态 |
-| $T_{settle}(x_T)$ | 松手后达到稳定判据的沉降时间 |
-| $\mathrm{S}_{place}(x_T)$ | $\mathrm{SemGoal}\wedge\mathrm{Support}\wedge\mathrm{RobustStable}\wedge\neg\mathrm{Collision}$ |
-| $\mu(\mathcal{X}^\star)$ | 目标集的测度（体积/面积/离散计数，需声明口径） |
-| $\Omega_{place},U_{place}$ | 放置物理接地域与放置腔隙（不稳定、悬空、未沉降、碰撞、覆盖不足） |
-| $\sigma_{goal}$ | 指令→目标集后验的歧义度（熵或期望对称差） |
-| $\mathcal{X}^+$ | 保守放大目标集，满足 $\Pr[\mathcal{X}^\star_{true}\subseteq\mathcal{X}^+]\ge 1-\varepsilon_{goal}$ |
-| $\Omega_{goal},U_{goal}$ | 目标规格域与目标腔隙 |
-| $A(x_T,t)$ | 终态 $x_T$ 对未来任务 $t$ 的可供性/可达性潜力 $\in[0,1]$ |
-| $\mathcal{T}_{future}$ | 部署声明的未来任务集（必须显式，不得默认任意任务） |
-| $a_{min}$ | 后效可供性下界 |
-| $\Omega_{aff},U_{aff}$ | 后效可供性域与后效腔隙 |
-| $T_{gen},T_{goal},T_{place},T_{aff}$ | 通用税、目标税、放置税、后效税 |
-| $\varepsilon_{place},\varepsilon_{aff},\varepsilon_{goal}$ | 放置目标集覆盖预算、后效失效预算、目标规格歧义预算 |
-| $I_{gpg\_clean},\gamma_{gpg}$ | GMPC 联合清洁指示器与联合污染率 |
-| $cert_{gen},cert_{goal},cert_{place},cert_{aff},cert_{gpg}$ | v43 四个子证书与联合子证书 |
-| GPGG | Generalist–Placement Train-Certify Gate（硬门 67） |
+| $G(p,ctx;\theta_G)$ | LLM 规划器（黑箱、版本化、随机）；输出计划而非动作 |
+| $p$ | 用户指令（自然语言，开放空间） |
+| $ctx=(m,\tau_{sys},R,M_g,\mathcal{T}ool,\lambda)$ | 上下文包：模型引用、系统提示、检索快照 $R$、记忆状态 $M_g$、工具集、采样参数 $\lambda=(\text{temp},\text{seed},\text{top\_p})$ |
+| $g=(g_1,\dots,g_N)$ | LLM 产出的计划（技能序列的自然语言/结构化描述） |
+| $\mathcal{G}$ | 计划空间（开放） |
+| $\mathcal{K}=\{\kappa_1,\dots,\kappa_J\}$ | 已认证技能库（闭合） |
+| $\Pi:\mathcal{G}\to\mathcal{K}^{N}\cup\{\bot\}$ | 计划→技能序列投影（绑定器）；$\bot$ 表示存在无法绑定的步骤 |
+| $\kappa_{emb}$ | 本体参数：臂长、负载、夹爪、底盘尺寸与动力学 |
+| $\hat x_t,\;w_t$ | 状态估计与时变世界状态 |
+| $P_j(\hat x_t,w_t,\kappa_{emb})$ | 技能 $\kappa_j$ 的前提：可达性、无碰撞、负载、稳定性、基座位姿 |
+| $H_{pre}(q)$ | 前提 $q$ 的有效期（新鲜度半衰期）；前提被验证后超过该时长即视为失效 |
+| $\Omega_{plan}$ | 计划接地域：计划全部步骤可单点绑定、前提可行且新鲜、方差与红队检验通过的 $(p,ctx)$ 集合 |
+| $U_{plan}$ | 语义-物理接缝腔隙：绑定断裂、前提不满足/不新鲜、方差超限、红队触发 |
+| $\sigma_{plan}$ | 计划采样方差：同一 $(p,ctx)$ 多次采样的计划距离上界 |
+| $\mathsf{FP}(z)$ | 上下文分量 $z$ 的指纹摘要；$\bot$ 表示不可获取 |
+| $\mathcal{T}uple=(m,\tau_{sys},\mathcal{K})$ | 运行版本三元组 |
+| $U_{ctx}$ | 不可复现腔隙：指纹缺失、边缘不可重放、版本三元组与证书不匹配 |
+| $\epsilon_{step}$ | 单步失效概率上界（由各子证书失效预算合成） |
+| $\rho_{max}$ | 任务级风险预算 |
+| $N_{max}$ | 给定 $\rho_{max}$ 下的有效视界（证书字段） |
+| $U_{comp}$ | 长程复合腔隙：视界不足、存在过期前提、步骤失效耦合 |
+| $U_{emb}$ | 本体迁移腔隙：技能证书不覆盖目标本体、前提在目标本体下失效、底盘-臂耦合未认证、迁移实证失败 |
+| $T_{plan},T_{ctx},T_{comp},T_{emb}$ | 计划税、上下文税、复合税、本体税 |
+| $\epsilon_{ctx},\epsilon_{emb}$ | 上下文失效预算、本体失效预算 |
+| $\mathrm{PRG}$ | 执行前前提再验证门（Pre-execution Re-grounding Gate）：边缘侧运行时钩子，输出前提重验策略与否决权 |
+| $I_{lpg\_clean}$ | LPE-Tri 联合清洁指示器 |
+| $\gamma_{lpg}$ | LPE-Tri 联合污染率 |
+| $cert_{plan},cert_{ctx},cert_{comp},cert_{eva}$ | v42 四个子证书 |
+| $cert_{lpg}$ | LLM-计划-物理联合子证书 |
+| LPTG | LLM-Plan–Physical Train-Certify Gate |
 
 ### 1.2 继承符号（要点复述，未变部分）
 
-$G(p,ctx;\theta_G),p,ctx,g,\mathcal{G},\mathcal{K},\Pi,\kappa_{emb},\hat x_t,w_t,P_j,H_{pre},\Omega_{plan},U_{plan},\sigma_{plan},\mathsf{FP},U_{ctx},\epsilon_{step},\rho_{max},N_{max},U_{comp},U_{emb},T_{plan},T_{ctx},T_{comp},T_{emb},\mathrm{PRG},I_{lpg\_clean},\gamma_{lpg},cert_{plan},cert_{ctx},cert_{comp},cert_{eva},cert_{lpg}$；以及 v41 的触觉/微调/云边符号与 $\Omega_{instr},U_{instr},U_{spec},\mathrm{Sign}(\cdot)$。
+$t,\;\pi,\;h,\;\Omega_{tact},\;U_{tact},\;T_{tact}$（触觉）；$\theta,\theta',\beta_{ft},\beta_{max},U_{ft},T_{ft}$（微调，v42 扩展为 $\beta_{ver}$）；$\chi,o_{cloud},o_{edge},\delta_{ce},L_{max},U_{ce},T_{cloudedge}$（云边，v42 扩展为 $\Delta_{ce}$ 向量与 $L_{plan}/L_{tact}$）；$\Omega_{instr},U_{instr}$、$U_{spec}$、$\Omega_{shift}$、$I_{clean}$、$\rho_{cav}$、$v_{hard}$、$B_{max}$、$T_{total}$、$I_{ind}$；$\mathrm{Sign}(\cdot)$ 为签名函数。
 
-## 2. 形式化定义（DVR-v43）
+## 2. 形式化定义（DVR-v42）
 
-**定义 A86（通用覆盖与拒答，Generalist Coverage & Refusal）**：
-设任务层空间 $\Sigma$ 与部署质量测度 $\mu$，留出集 $\mathcal{D}_{hold}$（与训练/评测均隔离），通用策略 $\pi_{gen}$，层内失效预算 $\varepsilon_{gen}$、覆盖预算 $\varepsilon_{cov}$。对每层 $\sigma$，令 $\hat p_\sigma$ 为 $\pi_{gen}$ 在 $\mathcal{D}_{hold}\cap\sigma$ 上的经验成功率，$LCB_\sigma=\hat p_\sigma-\sqrt{\ln(1/\delta)/(2n_\sigma)}$。定义通用覆盖域
-$$\Omega_{gen}=\Big\{\sigma\in\Sigma:\ \mu_\sigma\ge \mu_{min},\ LCB_\sigma\ge 1-\varepsilon_{gen},\ \mathrm{CompOK}(\sigma),\ \mathrm{LeakOK}(\sigma)\Big\}$$
-其中 $\mathrm{CompOK}$ 要求该层所属的组合留出单元（物体留出、容器留出、关系留出、叉积留出）均通过；$\mathrm{LeakOK}$ 要求基准描述子与部署描述子无不可接受的重叠。称 $\pi_{gen}$ 在 $P_{dep}$ 上**通用认证**，当且仅当
-1. $\mathrm{Cov}(\pi_{gen})=\sum_{\sigma\in\Omega_{gen}}\mu_\sigma\ \ge\ 1-\varepsilon_{cov}$；
-2. OOD 拒答：存在阈值 $\alpha_{ood}$ 使 $\mathrm{FAR}_{ood}\le\varepsilon_{ood}$ 且 $\mathrm{FRR}_{ood}\le\varepsilon_{refuse}$；
-3. 对 $\sigma\notin\Omega_{gen}$，策略在运行时**必须拒答或降级**到已认证的保守子策略。
-定义通用腔隙 $U_{gen}=\{\sigma:\mu_\sigma\ge\mu_{min}\}\setminus\Omega_{gen}$。**注意**：「通用」是对 $(\Omega_{gen},\alpha_{ood})$ 的联合声明，不是对全部输入的声明。
+**定义 A82（计划-技能绑定与前提可行，Plan–Skill Binding & Precondition Feasibility）**：
+设计划 $g=(g_1,\dots,g_N)\in\mathcal{G}$，绑定器 $\Pi$，技能库 $\mathcal{K}$，本体 $\kappa_{emb}$，状态估计 $\hat x_t$，世界状态 $w_t$。称步骤 $j$ **已接地**，当且仅当
+1. $\Pi(g)_j=\kappa_j\neq\bot$（单点绑定；绑定器给出候选集时视为歧义，失败）；
+2. $\kappa_j$ 的技能证书 $cert_{skill}(j)$ 有效且覆盖当前上下文与本体；
+3. 前提 $P_j(\hat x_t,w_t,\kappa_{emb})=\text{true}$；
+4. 前提新鲜：$\mathrm{age}(q_j)<H_{pre}(q_j)$，其中 $q_j$ 为 $P_j$ 的具体实例。
+称计划 $g$ **完全接地**，当且仅当所有 $j\in[N]$ 已接地。定义计划接地域
+$$\Omega_{plan}=\{(p,ctx)\in\mathcal{D}_{probe}: \forall g\in\mathrm{Sample}(G(p,ctx)),\ g\ \text{完全接地}\ \wedge\ \sigma_{plan}(p,ctx)\le\sigma_{max}\ \wedge\ \mathrm{RedTeamOK}(p,ctx)\}$$
+其中 $\mathrm{Sample}$ 为对同一 $(p,ctx)$ 的 $M$ 次采样集合（量化「所有采样」为可检验的下界），$\mathrm{RedTeamOK}$ 要求指令改写、上下文扰动、工具返回异常三类扰动下计划仍完全接地。
+定义语义-物理接缝腔隙 $U_{plan}=\mathcal{D}_{probe}\setminus\Omega_{plan}$（含绑定 $\bot$、前提失败、方差超限、红队触发四类成员）。**注**：$U_{plan}$ 的存在不意味着 LLM「说错了」——恰恰相反，它的典型成员是**语义正确但物理不可行**的计划。
 
-**定义 A87（放置目标集接地，Placement Goal-Set Grounding）**：
-对任务 $(o,r,\rho,w)$，定义可行终态集 $\mathcal{X}^\star=\{x_T:\mathrm{SemGoal}(x_T;o,r,\rho,w)=\text{true}\}$，并在其上取测度 $\mu$（Lebesgue 体积或离散网格计数，须在证书中声明）。定义放置物理接地域
-$$\Omega_{place}=\{x_T\in\mathcal{X}^\star:\ \mathrm{Support}(x_T)\wedge\neg\mathrm{Collision}(x_T)\wedge\mathrm{RobustStable}_{\delta,m_{min}}(x_T)\wedge T_{settle}(x_T)\le T_{settle}^{max}\}$$
-称放置对 $(o,r,\rho,w)$ **接地**，当且仅当
-$$\frac{\mu(\mathcal{X}^\star\cap\Omega_{place})}{\mu(\mathcal{X}^\star)}\ \ge\ 1-\varepsilon_{place}.$$
-若目标集为连续流形，则要求上述比值在部署 $w$ 的认证集上一致成立，并用边界/不稳定孤岛对抗搜索给出下界。定义放置腔隙 $U_{place}=\mathcal{X}^\star\setminus\Omega_{place}$（覆盖不足即 $U_{place}$ 质量超预算）。**注**：在 $\mathcal{X}^\star$ 中采一个点并检查 $\mathrm{S}_{place}$，只证明了一个零测集上的性质，不构成定义 A87 的接地。
+**定义 A83（可复现上下文，Reproducible Context）**：
+设上下文包 $ctx=(m,\tau_{sys},R,M_g,\mathcal{T}ool,\lambda)$。称 $ctx$ **可复现**，当且仅当
+1. $\forall z\in\{m,\tau_{sys},R,M_g,\mathcal{T}ool,\lambda\}: \mathsf{FP}(z)\neq\bot$；
+2. 边缘可重放：$\mathrm{EdgeReplay}(ctx,\mathrm{log})\Rightarrow$ 在边缘用同一指纹集合生成的计划与云端审计计划一致（在采样容差内）；
+3. 版本三元组一致：$\mathcal{T}uple_{now}=\mathcal{T}uple_{cert}$。
+定义 $U_{ctx}$ 为上述三条任一不成立的上下文集合。
 
-**定义 A88（目标规格良定义，Goal Specification Well-posedness）**：
-设指令 $p$、物体 $o$、容器 $r$，令 $P(\mathcal{X}^\star\mid p,o,r)$ 为语言→目标集的后验（由解析器、指代消解与场景先验诱导）。定义歧义
-$$\sigma_{goal}(p)=\mathbb{E}_{P}\big[\mu(\mathcal{X}^\star\triangle \bar{\mathcal{X}}^\star)\big]/\mu(\bar{\mathcal{X}}^\star)$$
-其中 $\bar{\mathcal{X}}^\star$ 为后验中位目标集。称 $p$ 的目标规格**良定义**，当且仅当以下之一成立：
-1. $\sigma_{goal}(p)\le\varepsilon_{goal}$ 且 $\Pi_{goal}(p)$ 单点绑定到一个目标集；
-2. 存在保守放大 $\mathcal{X}^+$ 使 $\Pr[\mathcal{X}^\star_{true}\subseteq\mathcal{X}^+]\ge 1-\varepsilon_{goal}$，且放置认证 A87 在 $\mathcal{X}^+$ 上成立（更大集合仍需覆盖，故不会放水）；
-3. 已触发澄清且澄清后的目标集满足 1 或 2。
-否则 $p$ 进入 $U_{goal}$，云端计划证书对该指令无效。
+**定义 A84（本体前提与前提新鲜度）**：
+称技能 $\kappa_j$ 在本体 $\kappa_{emb}$ 下**前提可满足**，当且仅当 $\forall(\hat x_t,w_t)\in\mathcal{X}\times\mathcal{W}$：$P_j(\hat x_t,w_t,\kappa_{emb})$ 的成立与失败概率均可由 $cert_{skill}(j)$ 在该本体上的覆盖域界定。称前提 $q$ 在时刻 $t$ **新鲜**，当且仅当 $t-\tau_q<H_{pre}(q)$，其中 $\tau_q$ 为 $q$ 最后一次被验证的时刻。定义本体腔隙 $U_{emb}$ 为：存在被调用技能 $\kappa_j$ 使 $cert_{skill}(j)$ 不覆盖 $\kappa_{emb}$、或 $P_j$ 在 $\kappa_{emb}$ 下不成立、或底盘-臂耦合未认证、或迁移 rollout 失败率超 $\epsilon_{emb}$ 的目标本体集合。
 
-**定义 A89（放置后效可供性，Post-placement Affordance）**：
-设部署声明的未来任务集 $\mathcal{T}_{future}$，可供性模型 $A(x_T,t)\in[0,1]$，下界 $a_{min}$。称终态 $x_T$ **后效安全**，当且仅当
-$$\forall t\in\mathcal{T}_{future}:\ A(x_T,t)\ge a_{min}\ \wedge\ \mathrm{OcclusionOK}(x_T)\ \wedge\ \mathrm{PassageOK}(x_T).$$
-定义后效可供性域 $\Omega_{aff}=\{x_T\in\Omega_{place}:\ x_T\ \text{后效安全}\}$，后效腔隙 $U_{aff}=\Omega_{place}\setminus\Omega_{aff}$。称放置**后效认证**，当且仅当 $\mu(U_{aff})/\mu(\mathcal{X}^\star)\le\varepsilon_{aff}$。若 $\mathcal{T}_{future}$ 未被显式声明，则默认只承认空集，禁止声称后效安全。
+**定义 A85（有效视界）**：给定单步失效概率上界 $\epsilon_{step}\in(0,1)$ 与任务级风险预算 $\rho_{max}$，定义有效视界
+$$N_{max}=\left\lfloor\frac{\ln(1-\rho_{max})}{\ln(1-\epsilon_{step})}\right\rfloor$$
+即在步骤失效独立（或以条件上界替代，见命题 142）的假设下，$N_{max}$ 步内至少一次失效的概率不超过 $\rho_{max}$。$N_{max}$ 是证书字段而非部署参数：任务长度 $N>N_{max}$ 时任务级保证自动作废。
 
-## 3. 关键算法骨架（新增 IP-667~IP-672，含 v42 修订片段）
+## 3. 关键算法骨架（新增 IP-661~IP-666，含 v41 修订片段）
 
-### IP-667 GCA（每轮/部署前 + 上线后抽样；通用覆盖与拒答）
+### IP-661 LPGA（每轮/部署前；计划接地审计）
 
 ```
-Algorithm: GCA_Audit
-Input: 通用策略 π_gen, 部署描述子 P_dep, 任务层划分 Σ, 留出集 D_hold,
-       基准集 D_bench, 训练描述子 D_train, 阈值 ε_gen, ε_cov, ε_ood, ε_refuse,
-       置信参数 δ, 组合留出生成器 CompSplit, OOD 套件 OODSuite
-Output: Ω_gen, U_gen, Cov, T_gen, cert_gen
+Algorithm: LPGA_Audit
+Input: LLM 规划器 G, 上下文提供器 CtxProvider, 真实指令分布 D_task,
+       技能库 K={κ_j}（各带 cert_skill 与前提 P_j）, 本体 κ_emb,
+       状态估计 x̂, 世界模型 w, 阈值 ε_plan, σ_max, 采样数 M, 红队生成器 PlanRedTeam
+Output: Ω_plan, U_plan, σ_plan, T_plan, cert_plan
 
-1.  D_hold ← Isolate(D_hold)                        // 与 D_train/D_bench 无重叠、无近重复
-2.  Leak ← DescLeak(D_bench, D_train, P_dep)        // 描述子泄漏/口径不一致
-3.  Ω_gen ← ∅; U_gen ← ∅
-4.  for each 层 σ in Σ with μ_σ ≥ μ_min:
-5.      n_σ ← AdaptiveBudget(σ, VarEst(σ))          // 长尾层更多样本
-6.      p̂_σ ← SuccessRate(π_gen, D_hold ∩ σ)
-7.      LCB_σ ← p̂_σ - sqrt(ln(1/δ)/(2n_σ))
-8.      comp_ok ← ∀ c in CompSplit(σ): CompCovered(π_gen, c)   // 物体/容器/关系/叉积留出
-9.      leak_ok ← ¬Leak(σ)
-10.     if LCB_σ ≥ 1-ε_gen and comp_ok and leak_ok: Ω_gen.add(σ)
-11.     else: U_gen.add((σ, LCB_σ, comp_ok, leak_ok))
-12. Cov ← Σ_{σ∈Ω_gen} μ_σ
-13. // OOD 拒答校准：在阈值上同时约束漏放与误拒
-14. α_ood ← CalibrateRefusal(π_gen, OODSuite, ε_ood, ε_refuse)
-15. refusal_ok ← (FAR_ood ≤ ε_ood) ∧ (FRR_ood ≤ ε_refuse)
-16. if Cov < 1-ε_cov: U_gen.add("coverage-shortfall")
-17. T_gen ← τ_gen·(1-Cov) + τ_gen2·LeakRate + τ_gen3·(1-refusal_ok)
-18. cert_gen ← Sign(Ω_gen, U_gen, Cov, LCB 向量, α_ood, FAR_ood, FRR_ood,
-                     D_hold_hash, P_dep_hash, D_train_hash)
-19. return Ω_gen, U_gen, Cov, T_gen, cert_gen
+1.  D_probe ← Probe(D_task, CtxProvider)                  // 真实用户指令 + 生产分布重采样
+2.  Ω_plan ← ∅; U_plan ← ∅; σ_plan ← 0
+3.  for each (p, ctx) in D_probe:
+4.      G_samp ← Sample(G(p, ctx), M)
+5.      σ_loc ← max over g,g' in G_samp of d_plan(g, g')
+6.      σ_plan ← max(σ_plan, σ_loc)
+7.      for each g in G_samp:
+8.          Π_g ← Bind(g, K)                               // Π_g = ⊥ 或含歧义绑定 ⇒ 失败
+9.          if Π_g = ⊥ or Ambiguous(Π_g):
+10.             U_plan.add((p, ctx, g, "binding")); continue
+11.         for j = 1..N_g:
+12.             if not cert_skill_valid(Π_g[j], ctx, κ_emb): U_plan.add((p,ctx,g,j,"uncertified")); continue
+13.             if not P_{Π_g[j]}(x̂_t, w_t, κ_emb):        // 可达性/碰撞/负载/稳定性
+14.                 U_plan.add((p,ctx,g,j,"precondition"))
+15.             else if age(P_{Π_g[j]}) ≥ H_pre(Π_g[j]):   // 前提已过期
+16.                 U_plan.add((p,ctx,g,j,"stale"))
+17.  // 计划红队：改写指令 / 扰动上下文 / 注入工具返回异常
+18.  for each (p, ctx) in D_probe:
+19.      for (p', ctx') in PlanRedTeam(p, ctx):
+20.          g' ← G(p', ctx')
+21.          Π' ← Bind(g', K)
+22.          if Π' = ⊥ or Ambiguous(Π') or ∃j: ¬P_{Π'[j]}(x̂,w,κ_emb) or d_plan(g', g_ref) > ε_plan:
+23.              U_plan.add((p', ctx', "redteam"))
+24.  Ω_plan ← D_probe \ {x : ∃ member of U_plan with key x}
+25.  T_plan ← τ_plan·(|U_plan|/|D_probe|) + τ_plan2·min(1, σ_plan/σ_max)
+26.  cert_plan ← Sign(Ω_plan, U_plan, σ_plan, model_digest, K_digest, κ_digest, probe_hash)
+27.  return Ω_plan, U_plan, σ_plan, T_plan, cert_plan
 ```
 
-### IP-668 GSA（每次指令接地；目标规格）
+### IP-662 CVC（每轮/部署前 + 运行时抽查；上下文可复现性检查）
 
 ```
-Algorithm: GSA_Audit
-Input: 指令 p, 物体 o, 容器 r, 场景 w, 目标解析器 Parse,
-       指代/关系先验 Prior, 释义生成器 Paraphrase, 澄清预算 B_clar,
-       阈值 ε_goal
-Output: 𝒳*, 𝒳+, σ_goal, needs_clarification, U_goal, T_goal, cert_goal
+Algorithm: CVC_Check
+Input: 上下文包 ctx=(m,τ_sys,R,M_g,Tool,λ), 指纹预言机 FP, 边缘重放器 EdgeReplay,
+       计划日志 plan_log, 证书三元组 tuple_cert, 运行三元组 tuple_now, 阈值 δ_ctx
+Output: U_ctx, replayable, T_ctx, cert_ctx
 
-1.  𝒳* ← Parse(p, o, r, w)                           // 语言→目标集，非单点
-2.  S ← {Parse(p', o, r, w) : p' ∈ Paraphrase(p, K_para)}   // 同义/指代/量词扰动
-3.  compute posterior P(𝒳* | p,o,r); σ_goal ← Ambiguity(P, S)
-4.  needs_clarification ← false; 𝒳+ ← 𝒳*
-5.  if σ_goal > ε_goal:
-6.      if B_clar > 0:
-7.          q ← SelectClarification(p, S)             // 问「多近/哪一侧/是否允许倾斜」
-8.          needs_clarification ← true
-9.          return with U_goal.add("clarify"), defer certification
-10.     else:
-11.         𝒳+ ← ConservativeEnlarge(S, 1-ε_goal)       // 覆盖 1-ε_goal 概率质量
-12.         if μ(𝒳+)/μ(𝒳*) > K_enlarge: U_goal.add("ambiguity-too-large")
-13. U_goal ← ∅ if σ_goal ≤ ε_goal or SafeEnlargement(𝒳+) else {"ambiguous"}
-14. T_goal ← τ_goal·σ_goal + τ_goal2·(1[needs_clarification])
-15. cert_goal ← Sign(p_hash, 𝒳*, 𝒳+, σ_goal, U_goal, parser_digest, prior_digest)
-16. return 𝒳*, 𝒳+, σ_goal, needs_clarification, U_goal, T_goal, cert_goal
+1.  U_ctx ← ∅; fps ← {}
+2.  for each z in {m, τ_sys, R, M_g, Tool, λ}:
+3.      fp_z ← FP(z)                    // 不可获取 ⇒ ⊥
+4.      fps[z] ← fp_z
+5.      if fp_z = ⊥: U_ctx.add(z)
+6.  // 边缘可重放性：云端审的计划能否在边缘以同指纹复现
+7.  replayable ← EdgeReplay(ctx, plan_log, fps)          // 计划距离 ≤ δ_ctx
+8.  if not replayable: U_ctx.add("not-replayable")
+9.  // 灰度/回滚：证书绑定的三元组必须等于运行三元组
+10. if tuple_now ≠ tuple_cert: U_ctx.add("tuple-mismatch")
+11. T_ctx ← τ_ctx·(|U_ctx|/6 + 1[¬replayable])
+12. cert_ctx ← Sign(U_ctx, fps, tuple_now, tuple_cert, replayable)
+13. return U_ctx, replayable, T_ctx, cert_ctx
 ```
 
-### IP-669 PGA（部署前 + 每次放置前；目标集测度覆盖与鲁棒稳定）
+### IP-663 PHA（部署前静态分析 + 运行时钩子；视界与前提新鲜度）
 
 ```
-Algorithm: PGA_Audit
-Input: 目标集 𝒳*(或保守放大 𝒳+), 物体/容器模型, 世界 w, 扰动半径 δ,
-       稳定裕度下限 m_min, 覆盖预算 ε_place, 采样数 M, 网格分辨率 Δ,
-       不稳定孤岛搜索器 GoalRedTeam, 物理/沉降模型 Sim
-Output: Ω_place, U_place, place_coverage, T_place, cert_place
+Algorithm: PHA_Audit
+Input: 子证书失效预算 {ε_plan, ε_ctx, ε_tact, ε_ft, ε_ce, ε_emb},
+       任务计划集 Plans（含步数 N_task）, 风险预算 ρ_max,
+       前提有效期表 H_pre, 运行时 Runtime, 重验时刻表 τ_sched
+Output: N_max, U_comp, T_comp, precond_recheck_policy, cert_comp
 
-1.  Ω_place ← ∅; U_place ← ∅
-2.  D_goal ← StratifiedSample(𝒳+, M, Δ)              // 边界/内部/角落分层
-3.  D_goal ← D_goal ∪ GoalRedTeam(𝒳+, M_rt)          // 对抗搜索：找不稳定孤岛
-4.  for each x_T in D_goal:
-5.      if not Support(x_T) or Collision(x_T): U_place.add((x_T,"support/collision")); continue
-6.      if m(x_T) < m_min: U_place.add((x_T,"margin")); continue
-7.      if not Sim.RobustSettle(x_T, B_δ(x_T), T_settle_max):
-8.          U_place.add((x_T,"robust-stability")); continue
-9.      Ω_place.add(x_T)
-10. // 重要性加权估计目标集覆盖（非均匀采样需用采样概率修正）
-11. place_coverage ← WeightedMass(Ω_place, D_goal, 𝒳+)
-12. if place_coverage < 1-ε_place: U_place.add("goal-set-coverage-shortfall")
-13. // 对连续目标集：用覆盖下界 + 孤岛上界报告，不把点估计当保证
-14. T_place ← τ_place·(1-place_coverage) + τ_place2·|U_place|/max(1,|D_goal|)
-15. cert_place ← Sign(𝒳+_hash, place_coverage, U_place, m_min, δ,
-                      T_settle_max, sampler_hash, sim_digest)
-16. return Ω_place, U_place, place_coverage, T_place, cert_place
+1.  ε_step ← ε_plan + ε_ctx + ε_tact + ε_ft + ε_ce + ε_emb        // 并集上界
+2.  N_max ← floor( ln(1-ρ_max) / ln(1-ε_step) )                     // 定义 A85
+3.  U_comp ← ∅
+4.  for each plan g in Plans:
+5.      if |g| > N_max: U_comp.add((g, "horizon-shortfall"))
+6.      for each precondition q in Preconds(g):
+7.          // 条件耦合：若 q 在某时刻失效，其后续步骤无意义，独立性假设失效
+8.          if H_pre(q) ≤ τ_sched[q]: U_comp.add((g, q, "stale-precondition"))
+9.      // 条件化修正：存在强耦合前提时，用条件上界而非独立并集界
+10.     if CoupledPreconds(g): N_max ← min(N_max, N_max_corr(g))
+11. // 运行时再验证策略：每个技能执行前 τ 内重验 top-k 前提，失败即边缘否决
+12. precond_recheck_policy ← SelectTopK(Plans, k, H_pre) ∪ {VetoAtEdge}
+13. T_comp ← τ_comp·(1 - min(1, N_max / max_plan_len(Plans)))
+14. cert_comp ← Sign(N_max, ε_step, ρ_max, U_comp, policy_hash)
+15. return N_max, U_comp, T_comp, precond_recheck_policy, cert_comp
 ```
 
-### IP-670 FAA（部署前 + 放置前；后效可供性）
+### IP-664 EVA（部署前/换本体时；本体与版本适配）
 
 ```
-Algorithm: FAA_Audit
-Input: 放置接地域 Ω_place(或其采样), 未来任务集 𝒯_future, 可供性模型 A,
-       遮挡/通道模型 Occ, 下界 a_min, 后效预算 ε_aff, 采样数 M_aff
-Output: Ω_aff, U_aff, aff_coverage, T_aff, cert_aff
+Algorithm: EVA_Audit
+Input: 计划计划集 Plans, 源本体 κ_src, 目标本体 κ_tgt, 技能库 K,
+       技能证书覆盖域 cover(·), 底盘-臂耦合模型 couple(·),
+       rollout 预算 M, 阈值 ε_emb
+Output: U_emb, T_emb, transfer_verdict, cert_eva
 
-1.  if 𝒯_future 未显式声明: return reject("future-task-set-undefined")
-2.  U_aff ← ∅; Ω_aff ← ∅
-3.  for each x_T in Sample(Ω_place, M_aff):
-4.      for each t in 𝒯_future:
-5.          if A(x_T,t) < a_min: U_aff.add((x_T,t,"affordance")); break
-6.      if not Occ.OcclusionOK(x_T) or not Occ.PassageOK(x_T):
-7.          U_aff.add((x_T,"occlusion/passage"))
-8.      else: Ω_aff.add(x_T)
-9.  aff_coverage ← WeightedMass(Ω_aff, Sample(Ω_place,M_aff), Ω_place)
-10. if aff_coverage < 1-ε_aff: U_aff.add("post-placement-affordance-shortfall")
-11. T_aff ← τ_aff·(1-aff_coverage)
-12. cert_aff ← Sign(Ω_aff, U_aff, aff_coverage, 𝒯_future_hash, A_digest, occ_digest)
-13. return Ω_aff, U_aff, aff_coverage, T_aff, cert_aff
+1.  U_emb ← ∅
+2.  for each plan g in Plans:
+3.      for each skill κ_j used in g:
+4.          if κ_tgt ∉ cover(κ_j): U_emb.add((g, κ_j, "cert-body-mismatch"))
+5.          if not Reachability_OK(κ_j, κ_tgt) or not Payload_OK(κ_j, κ_tgt)
+6.             or not Stability_OK(κ_j, κ_tgt): U_emb.add((g, κ_j, "precondition"))
+7.      if couple(κ_tgt) and not certified_for_base_pose(g, κ_tgt):
+8.          U_emb.add((g, "base-arm-coupling"))
+9.  // 迁移实证：少量 rollout 的失败率显著高于源本体 ⇒ 迁移证伪
+10. fail_rate ← EvalRollouts(Plans, κ_tgt, M)
+11. if fail_rate > ε_emb: U_emb.add("empirical-transfer-failure")
+12. transfer_verdict ← (U_emb = ∅) ? "transferable-within-budget" : "reject-or-recertify"
+13. T_emb ← τ_emb·(|U_emb| / max(1, #skills_used))
+14. cert_eva ← Sign(U_emb, κ_src_digest, κ_tgt_digest, transfer_verdict, fail_rate)
+15. return U_emb, T_emb, transfer_verdict, cert_eva
 ```
 
-### IP-671 GPG-Cert（每轮/部署前；GMPC 联合证书）
+### IP-665 LPG-Cert（每轮/部署前；LPE-Tri 联合证书）
 
 ```
-Algorithm: GPG_Check
-Input: cert_gen, cert_goal, cert_place, cert_aff, cert_lpg,
-       ε_cov, ε_gen, ε_goal, ε_place, ε_aff, L_plan, L_tact
-Output: I_gpg_clean, γ_gpg, cert_gpg
+Algorithm: LPG_Check
+Input: cert_plan, cert_ctx, cert_comp, cert_eva, cert_tfcc,
+       阈值 ε_plan, σ_max, ρ_max, ε_emb, L_plan, L_tact
+Output: I_lpg_clean, γ_lpg, cert_lpg
 
-1.  gen_ok   ← (Cov ≥ 1-ε_cov) ∧ refusal_ok ∧ (U_gen 已显式声明或为空) ∧ (T_gen ≤ B_gen)
-2.  goal_ok  ← (σ_goal ≤ ε_goal 或 SafeEnlargement(𝒳+)) ∧ (U_goal 不含不可接受项) ∧ (T_goal ≤ B_goal)
-3.  place_ok ← (place_coverage ≥ 1-ε_place) ∧ (U_place 质量 ≤ ε_place) ∧ (T_place ≤ B_place)
-4.  aff_ok   ← (aff_coverage ≥ 1-ε_aff) ∧ (U_aff 质量 ≤ ε_aff) ∧ (T_aff ≤ B_aff)
-5.  lpg_ok   ← cert_lpg.I_lpg_clean ∧ (L_plan ≤ L_plan_budget) ∧ (L_tact ≤ L_tact_budget)
-6.  I_gpg_clean ← gen_ok ∧ goal_ok ∧ place_ok ∧ aff_ok ∧ lpg_ok
-7.  γ_gpg ← (1[¬gen_ok]+1[¬goal_ok]+1[¬place_ok]+1[¬aff_ok]+1[¬lpg_ok]) / 5
-8.  cert_gpg ← Sign(I_gpg_clean, γ_gpg, gen_hash, goal_hash, place_hash, aff_hash, lpg_hash)
-9.  return I_gpg_clean, γ_gpg, cert_gpg
+1.  plan_ok ← (cert_plan.U_plan 已被显式声明) ∧ (cert_plan.σ_plan ≤ σ_max) ∧ (T_plan ≤ B_plan)
+2.  ctx_ok  ← cert_ctx.replayable ∧ (cert_ctx.U_ctx = ∅) ∧ (T_ctx ≤ B_ctx)
+3.  comp_ok ← (cert_comp.N_max ≥ N_task) ∧ (cert_comp.U_comp = ∅) ∧ (T_comp ≤ B_comp)
+4.  emb_ok  ← (cert_eva.U_emb = ∅) ∧ (cert_eva.fail_rate ≤ ε_emb) ∧ (T_emb ≤ B_emb)
+5.  ce_ok   ← cert_tfcc.I_tri_clean ∧ (L_plan ≤ L_plan_budget) ∧ (L_tact ≤ L_tact_budget)
+6.  I_lpg_clean ← plan_ok ∧ ctx_ok ∧ comp_ok ∧ emb_ok ∧ ce_ok
+7.  γ_lpg ← (1[¬plan_ok] + 1[¬ctx_ok] + 1[¬comp_ok] + 1[¬emb_ok] + 1[¬ce_ok]) / 5
+8.  cert_lpg ← Sign(I_lpg_clean, γ_lpg, plan_hash, ctx_hash, comp_hash, emb_hash, tfcc_hash)
+9.  return I_lpg_clean, γ_lpg, cert_lpg
 ```
 
-### IP-672 GPGG（每轮/部署前；通用-放置训练-认证门）
+### IP-666 LPTG（每轮/部署前；LLM-计划-物理训练-认证门）
 
 ```
-Algorithm: GPGG_Gate
-Input: 全部 v42/v41 证书, cert_gen, cert_goal, cert_place, cert_aff, cert_gpg,
-       coverage_vector, lower_bounds, v_hard, τ, B_max
+Algorithm: LPTG_Gate
+Input: DGP_train, DGP_eval, cert_rl, cert_epi, cert_cav, cert_nds,
+       cert_instr, cert_data, cert_idcc, cert_tact, cert_ft, cert_ce, cert_tfcc,
+       cert_plan, cert_ctx, cert_comp, cert_eva, cert_lpg,
+       precond_recheck_policy, v_hard, τ, B_max
 Output: I_ind_new, T_total_new, admit_new, cert_all_new
 
-1.  instr_ok ← (U_instr 显式声明 ∧ T_instr ≤ B_instr)
-2.  spec_ok  ← (ρ_spec ≥ ρ0_spec 或 T_data accepted)
+1.  instr_ok ← (U_instr 已被显式声明 and T_instr ≤ B_instr)
+2.  spec_ok  ← (ρ_spec ≥ ρ0_spec or T_data accepted)
 3.  clean_ok ← cert_idcc.I_clean
 4.  tri_ok   ← cert_tfcc.I_tri_clean
 5.  lpg_ok   ← cert_lpg.I_lpg_clean
-6.  gen_ok   ← cert_gen.Cov ≥ 1-ε_cov ∧ cert_gen.refusal_ok
-7.  goal_ok  ← cert_goal.σ_goal ≤ ε_goal ∨ SafeEnlargement(cert_goal.𝒳+)
-8.  place_ok ← cert_place.place_coverage ≥ 1-ε_place
-9.  aff_ok   ← cert_aff.aff_coverage ≥ 1-ε_aff
-10. prg_ok   ← precond_recheck_policy 含边缘否决钩子 ∧ 覆盖率 ≥ 1-ε_prg
-11. I_ind_new ← I_virus ∧ cavity_ok ∧ instr_ok ∧ spec_ok ∧ clean_ok ∧ tri_ok
-12.              ∧ lpg_ok ∧ gen_ok ∧ goal_ok ∧ place_ok ∧ aff_ok ∧ prg_ok
-13. T_total_new ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar
-14.              + T_sim + T_claim + T_rl + T_scale + T_sel + T_epi + T_cav
-15.              + T_instr + T_data + T_tact + T_ft + T_cloudedge
-16.              + T_plan + T_ctx + T_comp + T_emb
-17.              + T_gen + T_goal + T_place + T_aff
-18. if v_hard not satisfied:        admit_new ← "reject"
-19. elif I_ind_new == false:        admit_new ← "reject_or_third_party_audit"
-20. elif T_total_new > B_max:       admit_new ← "reject"
-21. elif cert_gpg.γ_gpg > γ_max:    admit_new ← "conditional-certificate"   // 条件证书 + 边缘加严
-22. else:                           admit_new ← "accept"
-23. cert_all_new ← Sign(..., Ω_gen, U_gen, Cov, Ω_goal, U_goal, σ_goal,
-24.                     Ω_place, U_place, place_coverage, Ω_aff, U_aff, aff_coverage,
-25.                     N_max, I_gpg_clean, γ_gpg, v_hard, T_total_new, B_max, all_hashes_v43)
-26. return I_ind_new, T_total_new, admit_new, cert_all_new
+6.  prg_ok   ← precond_recheck_policy 含边缘否决钩子 ∧ 且其覆盖率 ≥ 1 - ε_prg
+7.  I_ind_new ← I_virus ∧ cavity_ok ∧ instr_ok ∧ spec_ok ∧ clean_ok ∧ tri_ok ∧ lpg_ok ∧ prg_ok
+8.  T_total_new ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar
+9.                + T_sim + T_claim + T_rl + T_scale + T_sel + T_epi + T_cav
+10.               + T_instr + T_data + T_tact + T_ft + T_cloudedge
+11.               + T_plan + T_ctx + T_comp + T_emb
+12. if v_hard not satisfied:        admit_new ← "reject"
+13. elif I_ind_new == false:        admit_new ← "reject_or_third_party_audit"
+14. elif T_total_new > B_max:       admit_new ← "reject"
+15. elif cert_lpg.γ_lpg > γ_max:    admit_new ← "conditional-certificate"   // 条件性证书 + 运行时 PRG 加严
+16. else:                           admit_new ← "accept"
+17. cert_all_new ← Sign(Ω_rl, Ω_epi, C_cav, Ω_instr, U_instr, U_spec, [y_,ȳ], I_clean,
+18.                     Ω_tact, U_tact, U_ft, U_ce, I_tri_clean, γ_tri,
+19.                     Ω_plan, U_plan, U_ctx, U_comp, U_emb, N_max,
+20.                     I_lpg_clean, γ_lpg, v_hard, T_total_new, B_max, all_hashes_v42)
+21. return I_ind_new, T_total_new, admit_new, cert_all_new
 ```
 
-### v42 修订片段（R1：LPGA 放置步目标集覆盖；R2：PHA 沉降与后效耦合）
+### v41 修订片段（R1：TGA 的时变标定；R2：CESA 的因果前缀一致性与双延迟预算）
 
 ```
-// IP-661 LPGA 修订（替换放置步第 12-16 行附近）
-12. if IsPlacement(Π_g[j]):
-13.     if not PlaceGoalCovered(Π_g[j], 𝒳*, ε_place):   // 目标集测度覆盖，非单点
-14.         U_plan.add((p,ctx,g,j,"goal-set")); continue
-14b.    if not PostAffordanceOK(Π_g[j], 𝒯_future, a_min):
-14c.        U_plan.add((p,ctx,g,j,"post-affordance")); continue
+// IP-656 TGA 修订（替换原第 4-5 行与新增漂移红队）
+4.  if not CalibFresh(τ_c, τ_last_calib, H_cal, κ_cal):   // 年龄超期或漂移率超限
+5.      U_tact.add(c); continue
+...
+18. for each c in Ω_tact:                                  // 标定漂移红队
+19.     for ĉ in CalibDrift(c, K_cal):                      // 人为老化标定 / 漂移注入
+20.         if not CalibFresh(τ_ĉ, τ_last_calib, H_cal, κ_cal) and behavior_drift(...) ≤ ε_tact:
+21.             U_tact.add(ĉ)                             // 静默漂移：行为未变但证据已不可信
 ```
 
 ```
-// IP-663 PHA 修订（沉降时间与后效失败计入单步预算）
-4b. ε_step ← ε_step + ε_place·1[Plan 含放置] + ε_aff·1[𝒯_future≠∅]
-5b. N_max ← min(N_max, floor((T_task_budget - max_x T_settle(x)) / T_step))
-8b. if any placement step lacks goal-set coverage or post-affordance cert:
-8c.     U_comp.add((g,"placement-coupling")); N_max ← N_max_corr(g)
+// IP-658 CESA 修订（替换原第 5-8 行）
+5.  Δ_obs ← d(o_edge, o_cloud); ε_clock ← |τ_edge - τ_cloud|; p_loss ← LossRate(W); L_p99 ← Quantile99(L, W)
+6.  prefix_ok ← CausalPrefixCovered(W, deadline)           // 云端须在截止前覆盖安全相关事件的因果前缀
+7.  if Δ_obs > δ_obs or ε_clock > ε_clock_max or p_loss > p_loss_max
+8.      or L_p99 > L_max or not prefix_ok or not σ.fidelity_ok(e):
+9.          consistent_ce ← false; U_ce.add(e)
+10. L_plan ← LLM_RTT(·); L_tact ← ContactBudget(·)          // 双延迟预算
+11. if L_plan > L_plan_budget: U_ce.add("llm-latency-exceeds-plan-budget")
+12. if L_plan > L_tact_budget: U_ce.add("llm-in-contact-loop")   // LLM 不得进入接触回路
 ```
 
 ## 4. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| GCA_Audit | $O(\sum_\sigma n_\sigma c_{eval} + |\Sigma|c_{lcb} + |\mathrm{CompSplit}|c_{comp} + n_{ood}c_{ood})$ | 分层自适应采样是主开销；组合留出按叉积增长 |
-| GSA_Audit | $O(K_{para}(c_{parse}+c_{post}) + c_{clar})$ | 释义/指代扰动与后验歧义估计；澄清交互另计 |
-| PGA_Audit | $O((M+M_{rt})(c_{support}+c_{stab}) + c_{settle})$ | 每终态检查支撑/碰撞/裕度，鲁棒稳定需扰动域内沉降仿真 |
-| FAA_Audit | $O(M_{aff}|\mathcal{T}_{future}|(c_A+c_{occ}))$ | 未来任务集与终态采样的乘积；可供性模型主导 |
-| GPG-Cert | $O(1)$ | 常量个布尔聚合 |
-| GPGG_Gate | $O(\#sources + d_Q^3 + \sum_U|U|)$ | 聚合全部既有检查与四项新检查 |
-| 运行时 PRG+放置重验 | $O(k c_P + c_{goal\text{-}cover})$ 每放置步 | 须显著低于接触控制周期；目标集覆盖可预计算缓存 |
+| LPGA_Audit | $O(\|D_{probe}\|\cdot M\cdot(c_G + N\cdot c_P) + \|D_{probe}\|\cdot K_{rt}\cdot c_G)$ | 计划采样与红队是主要开销；绑定/前提检查 $O(N\cdot c_P)$，$c_P$ 为前提判定代价（几何+动力学） |
+| CVC_Check | $O(\|ctx\|+c_{replay})$ | 指纹 $O(1)$；边缘重放需重跑生成器，最坏 $O(M\cdot c_G)$，故列为主导项 |
+| PHA_Audit | $O(\sum_{g\in Plans}\|Preconds(g)\| + \|Plans\|)$ | 视界计算 $O(1)$；前提新鲜度扫描线性；条件耦合修正需 $O(N^2)$ 上界（保守取 $c_{corr}$） |
+| EVA_Audit | $O(\#skills_{used}\cdot c_{cover} + M\cdot c_{rollout})$ | 证书覆盖域查询 + 迁移实证 rollout；rollout 主导 |
+| LPG-Cert | $O(1)$（常量个子证书聚合） | 五分量布尔聚合 + 阈值比较 |
+| LPTG_Gate | $O(\#sources + d_Q^3 + \sum_{U}\|U\|)$ | 聚合全部语义/数据/触觉/微调/协同/计划/上下文/复合/本体检查 |
+| PRG 运行时开销 | $O(k\cdot c_P)$ 每技能，$O(kN)$ 每任务 | $k$ 为重验前提数；须显著低于接触控制周期，否则 PRG 自身成为新延迟源 |
 
-**预算可行性讨论**：通用覆盖的瓶颈是**组合叉积**：若物体、容器、关系各有 $10$ 个取值，叉积层数可达 $10^3$；每层至少 $n_{min}$ 个样本，单次评测 $c_{eval}$ 为秒级，则全组合审计可达数小时。故 v43 的现实约束是：**认证采用「粗层全覆盖 + 细层自适应 + 组合留出优先 + 触发式重认证」**，证书必须声明覆盖的层粒度与未覆盖质量 $\sum_{\sigma\notin\Omega_{gen}}\mu_\sigma$，其证书窗口 $\Delta T_{cert}$ 受审计吞吐率与部署分布漂移率共同限制，不能静默延长。
+**预算可行性讨论**：$M$ 与 $K_{rt}$ 的乘积是部署前审计的成本瓶颈。若 $c_G$ 为 100ms、单次审计 10^3 条指令、$M=8$、$K_{rt}=3$，则计划层审计约需 $\sim 10^3\cdot(8+3)\cdot 100\text{ms}\approx 18$ 分钟（含红队）。因此 v42 的现实约束是：**计划级证书采用「离线全量 + 在线抽样 + 触发式重认证」的混合节奏**，其证书窗口 $\Delta T_{cert}$ 受审计吞吐率限制而非模型能力限制。
 
 ## 5. 正确性论证
 
-**命题 145（平均成功率不蕴含通用覆盖）**：设部署分布是层混合 $P_{dep}=\sum_\sigma \mu_\sigma P_\sigma$，全局成功率 $p=\sum_\sigma \mu_\sigma p_\sigma$。存在两个策略 $\pi_1,\pi_2$ 使 $p(\pi_1)=p(\pi_2)$，但 $\pi_1$ 在某尾部层 $\mu_{\sigma^\star}$ 很小处 $p_{\sigma^\star}=0$，而 $\pi_2$ 在该层高、在头部层略低。故单看 $p$ 无法区分通用性，必须有分层下界。**推论**：A86 必须以 $LCB_\sigma$ 与 $\mu_\sigma$ 加权覆盖为判据；平均值只能作为辅助指标。
+**命题 139（语义正确不蕴含物理可行）**：存在指令 $p^\star$ 与计划 $g^\star$，使得人类判定 $g^\star$ 完全满足 $p^\star$ 的语义意图（无任何语义违规），但存在 $j$ 使 $\Pi(g^\star)_j=\kappa_j\neq\bot$ 且 $P_j(\hat x_t,w_t,\kappa_{emb})=\text{false}$（例如目标层高超出当前臂展与底盘可达域，或通道被占用）。故以「语义可接受性」为判据的认证必然放过此类计划。**推论**：计划级审计必须以「绑定 + 前提」为判据，语义判据只能作为前置过滤。
 
-**命题 146（单点放置成功不蕴含目标集接地）**：设 $\mathcal{X}^\star=A\cup B$，$A,B$ 不交且 $\mu(B)/\mu(\mathcal{X}^\star)$ 可任意大。令 $A\subseteq\Omega_{place}$、$B\cap\Omega_{place}=\emptyset$（如 $B$ 为悬空/边缘区）。在 $A$ 中采样一个 $x_T$ 并检查 $\mathrm{S}_{place}$ 必通过，但定义 A87 的覆盖比值为 $\mu(A)/\mu(\mathcal{X}^\star)$，可远低于 $1-\varepsilon_{place}$。故单点证据是零测集证据。**推论**：PGA 必须做目标集测度估计与不稳定孤岛对抗搜索；仅当目标集离散且被穷举时才可退化为逐点检查。
+**命题 140（采样方差使单计划验证不足）**：设 $G$ 在固定 $(p,ctx)$ 下具有非零输出方差 $\sigma_{plan}>0$（温度 $\lambda_{temp}>0$ 时通常成立）。若只验证单次采样 $g$，则 $\Pr[g\in U_{plan}]$ 可被低估至近于 0 而真实计划分布中不可行计划占比显著为正。故 $M$ 次采样给出的是**单次失败概率的 $M$ 倍量级下界**，不是上界；要得到分布级保证需假设输出分布有界支撑并用极值/分位数估计。**推论**：$\Omega_{plan}$ 必须定义为「所有采样均接地」（定义 A82），其代价是保守性随 $M$ 增长。
 
-**命题 147（名义稳定不蕴含鲁棒稳定）**：存在 $x_T$ 使 $m(x_T)<\delta$ 但名义构型在无扰动下静止；对任意 $m_{min}>\delta$，存在 $\xi\in B_\delta(x_T)$ 使系统越过支撑边界并倾覆。故「静止即稳定」在不确定性下不成立。**推论**：A87 的稳定谓词必须包含扰动域 $B_\delta$ 与裕度 $m_{min}$；PGA 必须执行 $B_\delta$ 内沉降仿真，而非仅做几何支撑检查。
+**命题 141（上下文不可重建使云端证书对边缘无效）**：若存在分量 $z$ 使 $\mathsf{FP}(z)=\bot$，则存在两个世界 $W_1\neq W_2$ 满足 $ctx_{W_1}$ 与 $ctx_{W_2}$ 在所有**可观测**分量上相同而 $z$ 不同，从而 $\Pr[G(p,ctx_{W_1})]=G(p,ctx_{W_2})$ 不成立，云端审计的计划 $g_{cloud}$ 与边缘实际生成的 $g_{edge}$ 来自不同条件分布。此时任何条件于 $g_{cloud}$ 的证书对 $g_{edge}$ 无保证。**推论**：$U_{ctx}\neq\emptyset$ ⇒ 证书必须降级或由第三方重签，不得沿用云端签名。
 
-**命题 148（无拒答的通用声明不可证伪）**：若 $\pi_{gen}$ 对所有输入都输出动作（无拒答），则对任意有限认证集 $\Omega_{gen}$ 与任意 $\varepsilon$，总存在 $z^\star\notin\Omega_{gen}$ 使 $\pi_{gen}(z^\star)$ 产生任意后果，而证书不对 $z^\star$ 作任何声明；此时「通用」无失败定义，无法被有限测试证伪。反之，引入拒答并约束 $\mathrm{FAR}_{ood}$ 后，$\pi_{gen}$ 成为带显式失败模式的整体函数，证书可陈述「覆盖域内安全、域外拒答/降级」。**推论**：A86 必须把拒答能力与 OOD 指标纳入证书；无拒答即拒签或降级。
+**命题 142（长程复合使有效视界收缩）**：设每步条件失效概率满足 $\Pr[\text{第 }k\text{ 步失效}\mid\text{前 }k-1\text{ 步均成功}]\le\epsilon_{step}$。则由条件并集界，$\Pr[\exists k\le N: \text{第 }k\text{ 步失效}]\le 1-(1-\epsilon_{step})^N$（等式仅在独立时成立）。由定义 A85，$N\le N_{max}$ 时该概率 $\le\rho_{max}$；$N>N_{max}$ 时任务级保证不成立。**附注（耦合）**：若第 3 步前提失败使第 4 步的执行无意义，则「每步各自 $\le\epsilon_{step}$」不再蕴含上式，PHA 必须改用条件上界（$N_{max,corr}$）或拒签。
 
-**命题 149（放置非终态：当前成功可破坏未来）**：存在 $x_T\in\Omega_{place}$ 满足 $\mathrm{S}_{place}$，但使某未来任务 $t\in\mathcal{T}_{future}$ 的可供性 $A(x_T,t)<a_{min}$（如杯子正放微波炉门前、箱子堵住通道）。若成功谓词不含后效项，则该放置被认证为成功，而后续任务失败。故 A87 的成功谓词必须与 A89 联合。**推论**：放置证书必须显式绑定 $\mathcal{T}_{future}$；未声明未来任务集时不得声称后效安全。
+**命题 143（本体迁移使计划证书失效）**：技能证书 $cert_{skill}(j)$ 的覆盖域 $\mathrm{cover}(\kappa_j)$ 通常随 $\kappa_{emb}$ 变化（臂展、负载、夹爪、底盘动力学）。若 $\kappa_{tgt}\notin\mathrm{cover}(\kappa_j)$，则同一技能在目标本体上的前提可满足性无保证；命题 139 的「绑定成功」不再蕴含「前提成立」。**推论**：同技能集跨本体部署必须重新执行 EVA 与（必要时）重认证。
 
-**命题 150（组合税不可压缩）**：设组合空间为物体、容器、关系的叉积，维度为 $d$、每维取值 $m$，组合单元数为 $m^d$。i.i.d. 基准按边际采样，单元 $\sigma$ 的期望样本数为 $n\mu_\sigma$；当 $\mu_\sigma\ll 1/n$ 时该单元以高概率零样本，无法给出任何有限置信下界。故仅靠边际采样不能认证组合覆盖，必须显式做组合留出并支付 $T_{comb}$。**推论**：GCA 的组合留出与 $T_{gen}$ 不可省；对未覆盖组合只能拒答或降级。
+**命题 144（延迟分层：不许把 LLM 放进接触回路）**：设接触反应预算为 $L_{tact}$（毫秒级），LLM 规划往返为 $L_{plan}$（数百毫秒至秒级）。若把 LLM 置于接触回路，则在 $L_{plan}$ 内无动作输出，接触事件 c 的响应必然超时，命题 139 所述的前提失效窗口内无人接管。**推论**：$L_{plan}>L_{tact}$ 时认证必须要求「LLM 只在低频规划层、接触层为确定性控制器」，否则硬门 66 拒签。
 
-**定理 29（GPGG 可靠性）**：设策略栈为「v42 的 LLM 规划层 $G$ + 技能库 $\mathcal{K}$ + 通用策略 $\pi_{gen}$ + 本体 $\kappa_{emb}$ + 边缘执行器」，部署任务分布 $P_{dep}$、放置目标集 $\mathcal{X}^\star$、未来任务集 $\mathcal{T}_{future}$。若
-(i) 通用覆盖：$\mathrm{Cov}(\pi_{gen})\ge 1-\varepsilon_{cov}$，且 OOD 拒答满足 $\mathrm{FAR}_{ood}\le\varepsilon_{ood}$、$\mathrm{FRR}_{ood}\le\varepsilon_{refuse}$，且 $U_{gen}$ 被显式声明并接受；
-(ii) 目标规格：$\sigma_{goal}\le\varepsilon_{goal}$ 或存在可认证保守放大 $\mathcal{X}^+\supseteq\mathcal{X}^\star_{true}$（概率 $\ge1-\varepsilon_{goal}$），且 $U_{goal}$ 被显式接受；
-(iii) 放置接地：$\mu(\mathcal{X}^\star\cap\Omega_{place})/\mu(\mathcal{X}^\star)\ge 1-\varepsilon_{place}$，$U_{place}$ 质量在预算内；
-(iv) 后效可供性：$\mu(U_{aff})/\mu(\mathcal{X}^\star)\le\varepsilon_{aff}$，且 $\mathcal{T}_{future}$ 已显式声明；
-(v) v42 的 LPG-Cert 与 v41 的 TFCC 成立（计划接地、上下文可复现、视界充足、本体兼容、触觉/微调/云边一致、无污染）；
+**定理 28（LPTG 可靠性）**：设策略栈为「LLM 规划层 G + 技能库 K + 本体 κ_emb + 边缘执行器 π_edge」。若
+(i) 对生产指令分布 $D_{task}$ 的探测集 $D_{probe}$ 中，LPGA 判定全部样本完全接地且 $\sigma_{plan}\le\sigma_{max}$ 且红队未触发（即 $\Omega_{plan}$ 覆盖 $D_{probe}$，$U_{plan}$ 被显式声明并被接受）；
+(ii) 上下文可复现（A83 三条成立），边缘重放一致；
+(iii) 有效视界 $N_{max}\ge N_{task}$，且所有前提新鲜度 $H_{pre}(q)>\tau_{sched}(q)$，且 PRG 在边缘实际启用（覆盖率 $\ge 1-\epsilon_{prg}$）；
+(iv) 本体兼容：$\kappa_{emb}\in\mathrm{cover}(\kappa_j)$ 对所有被调用技能成立，底盘-臂耦合已认证，迁移 rollout 失败率 $\le\epsilon_{emb}$；
+(v) v41 的 TFCC 成立（触觉接地、微调在预算内、云边因果前缀一致、无污染）；
 (vi) 税单 $T_{total}\le B_{max}$ 且硬门项 $v_{hard}$ 全满足；
-则策略栈在 $P_{dep}$ 覆盖的层、$N_{task}$ 步视界与声明的 $\mathcal{T}_{future}$ 下安全，**且该保证显式条件于「分层划分与部署质量估计正确、基准与部署描述子无泄漏、目标集后验校准、物理/沉降模型保真、可供性模型正确、OOD 分布覆盖充分」这六项未完全可验证的假设**。
+则策略栈在 $D_{probe}$ 覆盖的生产指令与 $N_{task}$ 步任务视界内安全，**且该保证显式条件于「绑定器 Π 无错误绑定、上下文指纹完备、状态与世界估计 x̂,w 正确、步骤失效独立或已用条件上界、PRG 覆盖率达标」这五项未完全可验证的假设**。
 
-**硬门 67（通用-放置三角）**：任何以通用策略为技能来源、以放置为核心原语、以开放任务分布为部署形态的系统，必须经 GCA → GSA → PGA → FAA → GPG-Cert → GPGG 链式校验（并置于 v42 的 LPGA → CVC → PHA → EVA → LPG-Cert → LPTG 链之后）。若 $\mathrm{Cov}<1-\varepsilon_{cov}$、OOD 拒答未认证、$\sigma_{goal}>\varepsilon_{goal}$ 且无保守放大/澄清、放置目标集覆盖 $<1-\varepsilon_{place}$、后效覆盖 $<1-\varepsilon_{aff}$、或 $\mathcal{T}_{future}$ 未声明，则证书必须降级为「条件性证书」，强制启用边缘放置重验、限制到已认证层、拒答 OOD、并要求人工确认高风险放置；$T_{gen},T_{goal},T_{place},T_{aff}$ 与既有各税均不可压缩。
+**硬门 66（LLM-计划-物理三角）**：任何以 LLM 为规划层、以技能库为执行原语、以移动操作为任务形态的部署，必须经 LPGA → CVC → PHA → EVA → LPG-Cert → LPTG 链式校验（并置于 TGA → FTCV → CESA → TFCC → TGTG 链之后）。若 U_plan、U_ctx、U_comp、U_emb 任一非空且未被显式接受，或 $N_{max}<N_{task}$，或 $\kappa_{emb}$ 不在技能证书覆盖域内，证书必须降级为「条件性证书」，并强制启用 PRG 边缘否决钩子与第三方计划审计；语义税 $T_{instr}$、数据税 $T_{data}$、触觉税 $T_{tact}$、微调税 $T_{ft}$、协同税 $T_{cloudedge}$、计划税 $T_{plan}$、上下文税 $T_{ctx}$、复合税 $T_{comp}$、本体税 $T_{emb}$ 均不可压缩。
 
 ## 6. 实验设计
 
-- **GCA 通用覆盖**：
-  - (ho) **分层覆盖 vs 平均分数**：构造头部/长尾差异明显的部署分布，比较平均成功率与 $\mathrm{Cov}$、尾部层 $LCB_\sigma$，验证命题 145。
-  - (hp) **组合留出**：物体/容器/关系留出与叉积留出，测边际 i.i.d. 评测与组合评测的差距，验证命题 150。
-  - (hq) **OOD 拒答**：注入未见物体/场景/关系与对抗 OOD，测 FAR/FRR、拒答后降级策略的失败率，验证命题 148。
-  - (hr) **基准泄漏**：人为让基准与训练/部署描述子重叠，测 DescLeak 检出与覆盖高估幅度。
-- **GSA 目标规格**：
-  - (hs) **歧义指令**：「放旁边/放稳一点/放那里」+ 指代与量词扰动，测 $\sigma_{goal}$、澄清触发率与保守放大后的覆盖代价。
-- **PGA 放置目标集**：
-  - (ht) **单点 vs 目标集**：在含不稳定孤岛的目标集上比较单点采样、均匀采样、边界+对抗搜索的漏检率，验证命题 146。
-  - (hu) **鲁棒稳定**：注入位姿/质量/摩擦扰动，测名义稳定与 $B_\delta$ 鲁棒稳定的差异、倾倒率与裕度校准，验证命题 147。
-  - (hv) **沉降时间**：不同物体形状/摩擦下测 $T_{settle}$ 分布与超时率，检验沉降计入视界后的任务成功率。
-- **FAA 后效可供性**：
-  - (hw) **后效破坏**：构造「当前放置成功但堵住抽屉/遮住把手/堵通道」的场景，测 $A(x_T,t)$ 检出与未来任务失败率，验证命题 149。
-- **v42 子轮回归**：
-  - (hx) **放置步目标集覆盖接入 LPGA**：对比单点前提与目标集覆盖下的计划拒绝率与端到端失败率。
+- **LPGA 计划接地审计**：
+  - (hd) **语义正确但物理不可行**：构造「语义无瑕、物理受限」指令集（超臂展层板、易碎品、超载、通道被堵、物体被人移动），测量 U_plan 检出率、漏报率与语义判据的漏检率对比（验证命题 139）。
+  - (he) **采样方差**：固定 $(p,ctx)$ 采样 $M\in\{1,4,16,64\}$，测 σ_plan 估计误差与「单计划验证」相对「分布级聚合验证」的漏检率（验证命题 140）。
+  - (hf) **绑定器可靠性（消融）**：故意注入错误绑定（把近义技能混淆，如 push 与 shove），测 Ω_plan 的假阳性与 U_plan 漏检，检验抽象泄漏。
+- **CVC 上下文可复现性**：
+  - (hg) **静默版本漂移**：模拟服务端权重静默更新、系统提示变更、检索库更新、tool schema 变更、采样参数漂移，测 CVC 检出率与 T_ctx（验证命题 141）。
+  - (hh) **灰度与回滚**：多版本共存期随机回滚到未认证三元组，测 CVC 的 tuple-mismatch 检出与 LPTG 的准入反应。
+- **PHA 视界与前提新鲜度**：
+  - (hi) **长程复合标定**：N 步任务上比较实测失败率与 $1-(1-\epsilon_{step})^N$ 预测，测 $N_{max}$ 校准误差（验证命题 142）。
+  - (hj) **前提过期**：在执行中途移动目标物/改变障碍，测 PRG 的重验命中率与边缘否决率，以及 PRG 引入的额外延迟。
+- **EVA 本体迁移**：
+  - (hk) **跨本体**：同一技能库在两台不同臂长/负载/底盘的机器人上部署，测 U_emb 检出率与目标本体实际失败率（验证命题 143）。
+- **v41 子轮回归**：
+  - (hl) **标定漂移**：注入触觉标定老化与漂移率超限，测 TGA 的 CalibFresh 检出与「行为未变但证据不可信」的静默漂移识别率。
+  - (hm) **时钟与丢包**：注入时钟偏差、丢包与延迟长尾，测 CESA 的因果前缀一致性与 $L_{p99}$ 探测；验证 LLM 进接触回路时被硬门 66 拒签（命题 144）。
 - **端到端**：
-  - (hy) **通用策略 + 移动放置**：同一通用策略在多层任务分布上部署，含多容器、多关系、长尾物体与未来任务约束，完整跑 GPGG，记录各层覆盖、目标集覆盖、鲁棒稳定、后效可供性与准入结果。
+  - (hn) **真实移动操作 + LLM 高层**：触觉抓取/开门/倒液等多步任务，LLM 负责高层计划、技能库负责低层执行、云边分拆部署，完整跑 LPTG，记录每一步税单分量、准入结果与边缘侧拒执行次数。
 
 ## 7. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R284 | 基准泄漏/描述子失真造成「通用」高估：评测与部署口径不同、近重复样本、组合重叠 | 描述子审计 + 严格隔离留出 + 组合留出；泄漏即拒绝通用声明；第三方评测 |
-| R285 | 组合层数指数增长，样本不足以给每层有限下界 | 粗层全覆盖 + 细层自适应 + 层级贝叶斯收缩；只对质量 $\ge\mu_{min}$ 的层认证，其余拒答/降级；显式声明未覆盖质量 |
-| R286 | 目标集模型与物理/沉降仿真不保真，模拟稳定≠真实稳定 | 真实沉降标定 + 保守裕度 + sim-to-real 校准；不确定度超限时目标集按更大 $B_\delta$ 重算 |
-| R287 | OOD 拒答假阴性：分布外输入被静默接受 | 对抗 OOD 套件 + 保形/校准阈值 + 高风险场景默认拒答；拒答率进证书并周期性复核 |
-| R288 | 后效可供性模型不完整，未来任务集声明过窄导致「成功但有害」 | $\mathcal{T}_{future}$ 由部署方显式签署；保守可达性 + 关键表面/通道硬约束；高风险放置人工确认 |
-| R289 | 通用覆盖与目标集审计成本高，证书窗口过短或退化为抽查放行 | 离线全量 + 在线抽样 + 触发式重认证；$\Delta T_{cert}$ 与未覆盖质量作为显式证书字段，超期强制重认证，禁止静默延长 |
+| R278 | 绑定器 Π 存在**错误绑定**（把危险技能绑成安全技能），使 U_plan 出现假阴性 | 绑定器必须自带单测与对抗词表；高风险技能强制要求双通道确认（语义 + 状态签名）；绑定置信度低于阈值即降级为「人工/第三方复核」，不得自动放行 |
+| R279 | 上下文/版本黑箱漂移不可观测（服务端静默更新、检索库变更、缓存污染），证书静默过期 | 要求供应商提供版本摘要与变更通知；边缘侧周期性重放抽样；发现不可重放即全量重认证；不可观测项一律计入 U_ctx 而非默认通过 |
+| R280 | 长程复合的独立性假设不成立（前提失效使后续步骤无意义），$N_{max}$ 被高估 | PHA 对强耦合前提改用条件上界；端到端实验直接标定 $N_{max}$；超出标定视界的任务默认拒绝并要求重新分解 |
+| R281 | 灰度/回滚/多版本共存造成**证书-版本错配**：跑的是 B 版行为，用的是 A 版证书 | 版本三元组进证书签名与运行实例强绑定；回滚只允许回到仍持有有效证书的版本；边缘侧每步校验三元组 |
+| R282 | 计划级审计成本（$M$ 采样 × $K_{rt}$ 红队 × $c_G$）超出部署节奏，导致证书窗口过短或退化为「抽查式放行」 | 采用离线全量 + 在线抽样 + 触发式重认证的混合节奏；把 $\Delta T_{cert}$ 作为显式证书字段；超期即强制重认证，禁止静默延长 |
+| R283 | 状态/世界估计 $\hat x_t,w_t$ 本身陈旧或错误，使前提判定基于错误信息（所有前提检查共用同一脆弱输入） | 前提判定必须携带估计年龄与不确定度；不确定度超限时前提视为**未满足**（保守侧）；对 $\hat x,w$ 的失效独立记入 U_plan 而非摊入各技能 |
 
-**本轮最大风险**：**通用覆盖与放置目标集的联合静默失效**——策略在基准混合分布上高分、在采样到的放置终态上通过、v42 计划全部接地，却在部署长尾组合上、在目标集未采样区域里、在沉降扰动下或下一步可供性上失败；该失效不在任何单层证书中，v42 的 LPGA/CVC/PHA/EVA/LPG-Cert/LPTG 全部显示绿色，而基准平均值与单点成功掩盖了它。
+**本轮最大风险**：**语义-物理接缝的静默失效**——LLM 计划在语义上正确、在云端审计中通过、在边缘逐技能执行合法，却因计划-技能绑定断裂、上下文不可复现、前提过期或长程复合而在第 k 步失效；该失效不在任何单步技能的证书中，v41 的 TGA/FTCV/CESA/TFCC/TGTG 全部显示绿色，而边缘无人发现。
 
-**结尾一句话**：本轮最大的风险是——证书把「基准平均分高 + 某个放置终态通过」当成「通用放置安全」，而失效恰恰发生在未覆盖的长尾组合与未采样的目标区域：通用性未覆盖、组合未通过、目标集未接地、后效未审查，四者都不会触发任何既有检查项。
+**结尾一句话**：本轮最大的风险是——证书把「LLM 计划语义正确」当成「移动操作安全」，而失效恰恰发生在语义与物理之间的接缝：计划不可行、上下文不可复现、前提过期、误差长程复合，四者都不会触发任何既有检查项。
 <!-- ARTIFACT:END -->
