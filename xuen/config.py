@@ -4,10 +4,13 @@ from __future__ import annotations
 import math
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 import yaml
+
+from .agents import command_receives_prompt
 
 _WORD_CHAR = re.compile(r'[A-Za-z0-9_]')
 _PROMPT_FILE_LEN = 12  # len('$prompt_file')
@@ -67,24 +70,47 @@ class Config:
     color: bool = False
 
 
+def _is_finite_number(value: Any) -> bool:
+    """数值是否有限。
+
+    math.isfinite(10 ** 400) 会抛 OverflowError（int 转 float 溢出），
+    超大整数必须按「非有限」处理，否则会从校验里漏出去、并在下游
+    （range / float 转换）炸成没有字段名的 OverflowError。
+    """
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError):
+        return False
+
+
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
+    """字符串字段的取值：字符串原样返回，纯数字标量转成字符串。
+
+    list/dict 等结构化取值不能 str() 成 Python repr（"['a', 'b']"）：
+    那是配置写错（类型/缩进），必须带字段名报错；纯数字标量（如
+    workspace: 2024）是合法的路径写法，转成字符串即可。
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
         raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f"{key or '字段'} 必须是字符串")
 
 
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
     if isinstance(value, int):
-        if not math.isfinite(value):
+        if not _is_finite_number(value):
             raise ValueError(f"{key} 值超出范围")
         return value
     try:
         v = int(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是整数")
-    if not math.isfinite(v):
+    if not _is_finite_number(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -96,7 +122,7 @@ def _parse_float(value: Any, key: str) -> float:
         v = float(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是数值")
-    if not math.isfinite(v):
+    if not _is_finite_number(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -323,7 +349,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -342,8 +368,10 @@ def _validate(cfg: Config) -> None:
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
+      7. placeholders: agent.command / rounds.judge_command must contain a
+           placeholder that is really expanded
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -351,6 +379,7 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_command_placeholders(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -373,13 +402,18 @@ def _validate_loop(loop: LoopConfig) -> None:
     """Validate loop iterations configuration.
 
     :param loop: LoopConfig instance with iterations (optional int >= 1 or None).
-    :raises ValueError: If iterations is not an int/bool or is < 1.
+    :raises ValueError: If iterations is not an int/bool or is < 1, or exceeds
+        the platform range limit (runner 的 range() 无法表示).
     """
     val = loop.iterations
     if val is not None and (isinstance(val, bool) or not isinstance(val, int)):
         raise ValueError("loop.iterations")
     if val is not None and val < 1:
         raise ValueError("loop.iterations 必须在 1 或更多")
+    # range(1, iterations + 1) 的长度不能超出平台的 ssize_t：超大轮数
+    # 语义上合法，但 Python range 表示不了，必须在配置阶段带字段名拒绝
+    if val is not None and val > sys.maxsize:
+        raise ValueError("loop.iterations 超出平台上限")
 
 
 def _validate_rounds(rounds: RoundsConfig) -> None:
@@ -398,7 +432,7 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
         val = getattr(rounds, name)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             raise ValueError(f"rounds.{name}")
-        if not math.isfinite(val) or val <= 0:
+        if not _is_finite_number(val) or val <= 0:
             raise ValueError(f"rounds.{name}")
 
     if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
@@ -410,7 +444,7 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.command")
     if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
-    if not math.isfinite(agent.timeout) or agent.timeout <= 0:
+    if not _is_finite_number(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
 
 
@@ -436,6 +470,27 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("color")
 
 
+def _validate_command_placeholders(cfg: Config) -> None:
+    """命令模板必须包含会被实际替换的占位符。
+
+    只认渲染时真会被兑现的占位符：被 shell 转义、只出现在注释/heredoc
+    正文里、或写成 $$prompt_file（连续 $ 两两配对后不是占位符）的模板，
+    提示词根本送不到外部 agent——配置阶段就要报错，不能等到运行期
+    才发现 agent 收到的是空提示词。判定复用渲染器本身的 dry_run 探测
+    （agents.command_receives_prompt），与实际渲染口径一致。
+
+    空的 agent.command 交由 runner 的预检报错（更完整的提示文案）；
+    空的 judge_command 表示「复用 agent.command」，两者都跳过。
+    """
+    if cfg.agent.command and not command_receives_prompt(cfg.agent.command):
+        raise ValueError("agent.command 必须包含会被实际替换的占位符"
+                         "（$prompt 或 $prompt_file）")
+    if cfg.rounds.judge_command and not command_receives_prompt(
+            cfg.rounds.judge_command):
+        raise ValueError("rounds.judge_command 必须包含会被实际替换的占位符"
+                         "（$prompt 或 $prompt_file）")
+
+
 def _validate_windows_specific(cfg: Config) -> None:
     if os.name != "nt":
         return
@@ -447,10 +502,13 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-            except ValueError:
-                raise ValueError("judge_command")
+            # judge_command 留空表示复用 agent.command：没有 $prompt_file
+            # 路径要插进 cmd 命令，不该按「命令为空」报错
+            if cfg.rounds.judge_command:
+                try:
+                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+                except ValueError:
+                    raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
