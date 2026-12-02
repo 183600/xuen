@@ -68,18 +68,29 @@ class Config:
 
 
 def _is_finite(value: Any) -> bool:
+    """math.isfinite 的安全包装：超大整数（如 YAML 的 9×400）会让 isfinite
+    自身抛 OverflowError，多字段配置下无法定位是哪个字段写错；统一按
+    「值超出范围」处理，交给调用方转成带字段名的 ValueError。"""
     try:
         return math.isfinite(value)
-    except (OverflowError, TypeError, ValueError):
+    except OverflowError:
         return False
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
+    """解析字符串字段。
+
+    标量（int/float/bool 等）按 YAML 写法原样转成字符串（`workspace: 2024`
+    即 "2024"）；list/dict/set/bytes（缩进写错、argv 数组写法、!!binary /
+    !!set）与 None 必须拒绝——str() 成 Python repr 会让校验在
+    "['opencode', 'run', ...]" 里看到 $prompt 而放行，运行期才崩溃。
+    """
     if isinstance(value, str):
         return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    raise ValueError(f"{key or '字段'} 必须是字符串")
+    if value is None or isinstance(
+            value, (list, dict, set, frozenset, tuple, bytes, bytearray)):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    return str(value)
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -189,6 +200,9 @@ def _has_valid_expansion(command: str) -> bool:
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
+    # 空命令不在此拦：rounds.judge_command 留空表示复用 agent.command
+    # （见配置示例注释），agent.command 的空值由 runner 预检与
+    # _validate_agent 的调用方负责报错
     if not command:
         return
 
@@ -361,6 +375,7 @@ def _validate(cfg: Config) -> None:
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
+    _validate_command_receives_prompt(cfg)
     _validate_required_fields(cfg.rounds)
 
 
@@ -387,10 +402,12 @@ def _validate_loop(loop: LoopConfig) -> None:
     val = loop.iterations
     if val is not None and (isinstance(val, bool) or not isinstance(val, int)):
         raise ValueError("loop.iterations")
-    if val is not None and not _is_finite(val):
-        raise ValueError("loop.iterations")
     if val is not None and val < 1:
         raise ValueError("loop.iterations 必须在 1 或更多")
+    # 超出平台 range() 上限的轮数（如 CLI 覆盖传入的 9×400）必须在此拒绝，
+    # 不能让 runner 的 range() 抛 OverflowError
+    if val is not None and not _is_finite(val):
+        raise ValueError("loop.iterations 值超出范围")
 
 
 def _validate_rounds(rounds: RoundsConfig) -> None:
@@ -419,9 +436,6 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     if not isinstance(agent.command, str):
         raise ValueError("agent.command")
-    if agent.command and not _has_valid_expansion(agent.command):
-        raise ValueError("agent.command 必须包含会被实际替换的占位符"
-                         "（$prompt 或 $prompt_file）")
     if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
@@ -457,16 +471,34 @@ def _validate_windows_specific(cfg: Config) -> None:
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            try:
-                _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
-            except ValueError:
-                raise ValueError("agent.command")
-            try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-            except ValueError:
-                raise ValueError("judge_command")
+            # 错误消息本身已带字段名（"agent.command 包含 $prompt…"），
+            # 直接抛出：调用方（README 的退出码约定、CLI 的 _fail）按
+            # 消息定位字段，包装成裸字段名只会丢失可操作信息
+            _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
+            _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
     except (NotImplementedError, AttributeError, ImportError):
         pass
+
+
+def _validate_command_receives_prompt(cfg: Config) -> None:
+    """命令模板必须真的把提示词传给外部 agent。
+
+    用 agents.command_receives_prompt 的 dry_run 渲染判断，而不是子串匹配：
+    注释里的 $prompt、被转义的 \\$prompt、以及 $$prompt_file（$$ 是字面量，
+    两侧渲染器都不替换）都不兑现——提示词会被静默丢弃，必须在配置阶段
+    明确拒绝。空命令（judge_command 留空 = 复用 agent.command）不在此列；
+    类型由 _validate_agent / _validate_required_fields 先行保证。
+    """
+    from .agents import command_receives_prompt
+
+    for field, command in (("agent.command", cfg.agent.command),
+                           ("rounds.judge_command", cfg.rounds.judge_command)):
+        if not isinstance(command, str) or not command.strip():
+            continue
+        if not command_receives_prompt(command):
+            raise ValueError(
+                f"{field} 必须包含会被实际替换的占位符（$prompt 或 $prompt_file）"
+            )
 
 
 def _validate_required_fields(rounds: RoundsConfig) -> None:

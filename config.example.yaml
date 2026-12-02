@@ -84,7 +84,7 @@ words:
   batch: 100      # 每批向外部 agent 请求的词数
   pick: 2         # 每轮抽取的灵感词数量（>= 0；0 = 不使用灵感词）
   reuse: true     # words.txt 已存在时是否直接复用；false 强制重新生成
-                  # （--regen-words 同样会忽略旧词库）
+                   # （--regen-words 同样会忽略旧词库）
 
 
 loop:
