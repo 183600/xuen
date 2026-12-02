@@ -80,8 +80,8 @@ prompt:
 # 首次运行时由外部 agent 分批生成词库，保存至 <workspace>/words.txt。
 # 每轮从词库中纯随机抽取灵感词，抽样过程不调用模型。
 words:
-count: 1000     # 目标词库规模（正整数）；生成时的目标词数
-batch: 100      # 每批向外部 agent 请求的词数
+  count: 1000     # 目标词库规模（正整数）；生成时的目标词数
+  batch: 100      # 每批向外部 agent 请求的词数
   pick: 2         # 每轮抽取的灵感词数量（>= 0；0 = 不使用灵感词）
   reuse: true     # words.txt 已存在时是否直接复用；false 强制重新生成
                   # （--regen-words 同样会忽略旧词库）

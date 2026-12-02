@@ -4,10 +4,13 @@ from __future__ import annotations
 import math
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 import yaml
+
+from .agents import command_receives_prompt
 
 _WORD_CHAR = re.compile(r'[A-Za-z0-9_]')
 _PROMPT_FILE_LEN = 12  # len('$prompt_file')
@@ -73,18 +76,22 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
+def _int_out_of_range(value: int) -> bool:
+    return value < -sys.maxsize - 1 or value > sys.maxsize
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
     if isinstance(value, int):
-        if not math.isfinite(value):
+        if _int_out_of_range(value):
             raise ValueError(f"{key} 值超出范围")
         return value
     try:
         v = int(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是整数")
-    if not math.isfinite(v):
+    if _int_out_of_range(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -99,6 +106,13 @@ def _parse_float(value: Any, key: str) -> float:
     if not math.isfinite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
+
+
+def _is_finite_number(value: Any) -> bool:
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 def _parse_bool(val: Any, key: str) -> bool:
@@ -316,6 +330,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    workspace = _config_value(raw, "workspace", "")
+    if isinstance(workspace, (int, float, bool)):
+        workspace = str(workspace)
+
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -323,7 +341,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=workspace,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -378,6 +396,8 @@ def _validate_loop(loop: LoopConfig) -> None:
     val = loop.iterations
     if val is not None and (isinstance(val, bool) or not isinstance(val, int)):
         raise ValueError("loop.iterations")
+    if val is not None and _int_out_of_range(val):
+        raise ValueError("loop.iterations 值超出范围")
     if val is not None and val < 1:
         raise ValueError("loop.iterations 必须在 1 或更多")
 
@@ -398,7 +418,7 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
         val = getattr(rounds, name)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             raise ValueError(f"rounds.{name}")
-        if not math.isfinite(val) or val <= 0:
+        if not _is_finite_number(val) or val <= 0:
             raise ValueError(f"rounds.{name}")
 
     if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
@@ -408,9 +428,13 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     if not isinstance(agent.command, str):
         raise ValueError("agent.command")
+    if agent.command and not command_receives_prompt(agent.command):
+        raise ValueError(
+            "agent.command 必须包含会被实际替换的 $prompt 或 $prompt_file"
+        )
     if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
-    if not math.isfinite(agent.timeout) or agent.timeout <= 0:
+    if not _is_finite_number(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
 
 
@@ -447,10 +471,11 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-            except ValueError:
-                raise ValueError("judge_command")
+            if cfg.rounds.judge_command:
+                try:
+                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+                except ValueError:
+                    raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
