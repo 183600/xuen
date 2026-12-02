@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -15,6 +16,14 @@ _PROMPT_LEN = 7  # len('$prompt')
 
 _PROMPT_FILE = "$prompt_file"
 _PROMPT = "$prompt"
+
+
+def _is_finite(value: Any) -> bool:
+    """安全地判断数值是否为有限：math.isfinite 对超大整数会抛 OverflowError。"""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 @dataclass
@@ -77,14 +86,14 @@ def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
     if isinstance(value, int):
-        if not math.isfinite(value):
+        if not _is_finite(value):
             raise ValueError(f"{key} 值超出范围")
         return value
     try:
         v = int(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是整数")
-    if not math.isfinite(v):
+    if not _is_finite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -96,7 +105,7 @@ def _parse_float(value: Any, key: str) -> float:
         v = float(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是数值")
-    if not math.isfinite(v):
+    if not _is_finite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -380,6 +389,10 @@ def _validate_loop(loop: LoopConfig) -> None:
         raise ValueError("loop.iterations")
     if val is not None and val < 1:
         raise ValueError("loop.iterations 必须在 1 或更多")
+    if val is not None and val > sys.maxsize:
+        # Python 的 range()/len() 无法表示超过平台 ssize_t 上限的轮数，
+        # 必须在配置阶段拒绝，避免 runner 抛 OverflowError 或无限空转。
+        raise ValueError("loop.iterations 超出平台 range 能够表示的范围")
 
 
 def _validate_rounds(rounds: RoundsConfig) -> None:
@@ -398,7 +411,7 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
         val = getattr(rounds, name)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             raise ValueError(f"rounds.{name}")
-        if not math.isfinite(val) or val <= 0:
+        if not _is_finite(val) or val <= 0:
             raise ValueError(f"rounds.{name}")
 
     if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
@@ -410,7 +423,7 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.command")
     if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
-    if not math.isfinite(agent.timeout) or agent.timeout <= 0:
+    if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
 
 
@@ -429,7 +442,7 @@ def _validate_structured(cfg: Config) -> None:
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        raise ValueError("workspace")
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
