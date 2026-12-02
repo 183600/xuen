@@ -439,7 +439,8 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    if isinstance(cfg.workspace,
+                  (bytes, bytearray, list, tuple, dict, set, frozenset)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
@@ -460,8 +461,17 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
+            from .agents import command_receives_prompt
+            if not command_receives_prompt(cfg.agent.command):
+                raise ValueError(
+                    "agent.command 必须包含会被实际替换的占位符"
+                    "（$prompt 在 Windows 不安全，$prompt_file 才能送达；"
+                    "$$ 等转义写法不会兑现，提示词将被静默丢弃）")
             try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+                if cfg.rounds.judge_command:
+                    _validate_windows_command(
+                        "rounds.judge_command",
+                        cfg.rounds.judge_command, cfg.workspace)
             except ValueError:
                 raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
