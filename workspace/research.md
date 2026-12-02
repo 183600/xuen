@@ -1,410 +1,331 @@
 <!-- IDEA:START -->
-**灵感词**：大语言模型、应用落地、移动操作
+# UniBot 参赛创新研究 · UB-U1（灵感循环第 1 轮）
 
-**继承关系**：本轮（DVR-v42）继承 DVR-v41 的「触觉-微调-云边三角认证」（TFCTC：TGA/FTCV/CESA/TFCC/TGTG、硬门 65、A81、命题 136-138、R274-277），把它从「单一可复算策略 π(a|s,i,t) 的三角认证」推进到**「LLM 规划 + 应用落地 + 移动操作」复合闭环**：被认证的对象不再是策略参数，而是从自然语言到物理动作的**整条编译链** `prompt → LLM → 计划 → 技能 → 本体 → 世界`。新构思：**LLM 计划-技能-本体三角接地认证（LLM-Plan–Skill–Embodiment Triangular Grounding, LPE-Tri）**：把「计划→技能」的接地域 Ω_plan、「上下文可复现域」Ω_ctx、「长程有效视界」Ω_comp、「本体兼容域」Ω_emb 设为四个新的可审计对象，并把「语义正确但物理不可行」的语义-物理接缝腔隙 U_plan、「上下文/版本不可重建」的不可复现腔隙 U_ctx、「单步误差长程复合」的复合腔隙 U_comp、「跨本体迁移失效」的本体腔隙 U_emb 单独记账。本轮编号自 IP-661、命题 139、定理 28、公理 A82、R278 顺延。
+**灵感词**：多模态交互、任务分解、数据标注
 
-v41 已把「接触证据在边缘」「证书会被微调侵蚀」「云端与边缘物理分离」三个默认拿掉。但 v41 仍隐含第四个默认：**被认证的行为生成器是单一、确定、可复算的 π**，且**一次认证对应一个固定本体与一个固定世界**。大语言模型把这个默认换掉：LLM 是**随机的、版本漂移的、黑箱的自然语言编译器**，它的输出（计划）不是一个固定映射，且它的输入不只有指令，还包括检索片段、记忆、工具返回、系统提示、采样参数——这些共同决定计划；一旦任一项变化，同一指令产出不同计划。应用落地把这个默认换掉：真实用户指令空间开放、模型/提示/技能库三版本在灰度期共存、回滚必须可验证、云端 LLM 延迟与接触级安全预算不在同一量级。移动操作把这个默认换掉：计划的可执行性依赖**本体参数 κ**（臂长、负载、夹爪、底盘）与**时变世界状态 w**（物体被人移动、通道被堵），且任务以 N 步长程展开，局部误差会复合。
+**本轮定位与继承关系**：本轮开启新研究线「UniBot 参赛策略研究」（编号自 IP-U001、命题 P-U1、风险 R-U001 顺延），与状态文件原有 DVR-v42「安全认证」线**不同源**：原线研究部署认证，本轮研究**竞赛性能**。DVR-v42 区块按任务要求被整体覆盖（原内容为另一研究程序的产物，与本任务无关），但显式继承三处跨域思想并标注来源：
+1. 「计划→技能绑定 + 前提可行」（v42 定义 A82）→ 竞赛版**「指令→阶段绑定 + 阶段前提」**：语言不直接编译为动作，而绑定到阶段序列，每阶段带可检查前提；
+2. 「执行前前提再验证 / 边缘否决钩子」（v42 PRG）→ 竞赛版**「扰动后再接地」**：chunk 盲执行被打破，异常触发回退到最近稳定阶段重入；
+3. 「双延迟预算」（v42 CESA R2）→ 竞赛版**「延迟即计分项」**：官方记录逐步延迟与动作统计规律并可能随成绩公布（unibot_submission README §6，检索 2026-12-02），推理工程从"部署细节"升级为"计分维度"。
 
-于是 v42 要命名的新盲区是：**LLM 计划在语义层面正确、在云端审计中通过、在边缘逐技能执行得合法，却在第 k 步因「计划-物理接缝断裂」或「上下文不可复现」或「长程复合」而静默失效；失效不在任何单步技能的证书里，因此 v41 的整条链（TGA/FTCV/CESA/TFCC/TGTG）全部显示绿色。**
+**本轮核实到的赛事事实（检索日期 2026-12-02，完整来源表见产物区 §9）**：
+- UniBot-V1 挑战赛：Unitree G1 平台、32 项真实桌面操作任务（抓取/放置/双手协调）、32000 演示样本、169 小时真机数据（官方 challenges 页）；
+- 计分 = 平均成功率 + 步骤分综合排序；每任务有「得分点（满分 100）」（官方首页/挑战赛页）；**榜单页截至 2026-12-02 显示"Coming Soon"，未发现任何公开头部成绩**；简报中"榜首成功率不到 30%"按**未核实前提**对待，仅作瓶颈分析输入；
+- 五类泛化场景：位置变化⭐⭐、干扰物⭐⭐⭐、桌面背景⭐⭐⭐、未见物品⭐⭐⭐⭐、人为干扰（测试中有人推/拍/挡）⭐⭐⭐⭐⭐（smzdm 转述官方，二手来源）；
+- 单一策略完成全部 32 任务、禁止按单项任务调优后组合参赛（smzdm 转述官方）；
+- 接口：observation→action WebSocket API；观测含 4×480×640 相机 + 双臂 7 关节 + EE 位姿 + 夹爪 + 下身 15 维 + 每集固定一条语言指令；joint/ee 动作空间二选一；action chunk 机制（一次返回 T_a 步、顺序执行到下次调用）；多真机 N 端口部署、并发与状态隔离要求（GitHub README）；
+- 数据：LeRobot v3 格式、AV1 480×640@30fps、4 相机（头部双目+双腕）、动作含双臂关节/EE/腰部/底盘 pivot，32 个任务数据集各约 1000 段（HF 集合 + G1_Dex1_HangCup 卡片）；
+- 宇树公开基线：UnifoLM-VLA-0（Qwen2.5-VL-7B 底座【二手来源】、空间语义增强、单策略 12 类复杂操作）；UnifoLM-WMA-0：世界模型-动作框架，世界模型可用作合成数据引擎与"预测未来交互以优化决策"的策略增强（WMA-0 模型卡）。
+
+**本轮命名的盲区（三项交叉）**：**计分-训练目标错位 × chunk 盲执行 × 标注荒地**——
+1. 官方按「成功率 + 步骤分」计分，而几乎所有 VLA 微调以 0-1 成功为唯一隐含目标；步骤分奖励的部分进度、中途里程碑、失败后回退，在训练目标里完全不存在；
+2. 提交接口是 chunk 化执行，评测恰含"人为推/拍/挡"——chunk 内世界可变而策略不可见；开源数据中没有扰动恢复示范，直接微调出的策略对最高难度轴天然零鲁棒；
+3. 32k 段演示只有任务级标签（task_index），没有阶段边界、质量分级、指令复述、affordance 标注——最贵的数据已经给了，可用监督信号密度却极低。
 
 **直觉与动机**：
 
-1. **「大语言模型」→ 计划是随机编译产物，证书要压到「计划的像」而不是编译器本身**：直觉上，LLM 只是把「把杯子放到架子上」翻译成动作序列，翻译错了自然会被发现。但 LLM 的输出空间是开放计划文本/结构，一次采样的计划只是**一个样本**；同一指令在不同采样下可能给出不同计划，其中一部分语义正确但物理不可行（够不到、易碎、通道被挡）。更根本的是，计划不只由指令决定：检索片段变了、记忆变了、工具返回变了、系统提示变了、模型服务端静默升级了，计划就变了，而这些东西在边缘不可见。v42 的 **LLM 计划接地审计器 LPGA** 把「计划→已认证技能→前提可行」显式化，用投影装置 `Π: G → K^N ∪ {⊥}` 把开放语义压缩到**闭合技能集合**，证书只对 `Π(g)` 负责，压缩残差就是 U_plan；同时估计计划采样方差 σ_plan。关键洞见：**要认证的不是 LLM，而是 LLM 这台随机编译器的像**。
+1. **「任务分解」→ 步骤分是对分解的官方补贴**：直觉上分解是学术喜好，但计分规则明示"步骤分"且每任务有满分 100 的得分点——把任务切成阶段（接近→预抓取→闭合→提起→转运→放置→释放→撤回），每前进一阶段都有分。训练目标与计分目标对齐，是本场唯一"免费的"分数来源；分解同时给出失败恢复检查点：回退一个阶段比重跑全任务便宜得多。
 
-2. **「应用落地」→ 上下文与版本是证书的一部分，不是环境细节**：直觉上，只要模型固定、提示固定，行为就固定。生产里这三者都不固定：灰度期模型/系统提示/技能库三版本共存，随时可能回滚；云端 LLM 是黑箱服务，权重可能被静默更新；检索库与工具 schema 会随业务变更。v42 的 **上下文与版本可验证性检查器 CVC** 为上下文每个分量取指纹摘要 `FP(z)`（模型引用、系统提示、检索快照、记忆、工具 schema、采样参数），任一不可获取即落入 U_ctx；并要求边缘可重放、运行版本三元组与证书绑定三元组一致。关键洞见：**不可复现即不可认证；指纹必须进证书签名，否则「证书有效」只是时间巧合**。
+2. **「数据标注」→ 169 小时是金矿但只有任务级标签**：夹爪开合、EE 速度、物体运动（分割+跟踪）几乎免费地切出阶段边界；VLM 可生成质量分与指令复述。标注不是人工苦力，而是把已有数据"监督密度加密"的自动管线。同一预算下，密度翻倍的 32k 段胜过新采 3k 段。
 
-3. **「移动操作」→ 语义可行 ≠ 物理可行，且可行性与本体绑定**：直觉上，LLM 说「拿杯子」就会拿。但在移动操作上，「把杯子放到第三层架子」在语义上无懈可击，在物理上要求底盘先移动、手臂可达、负载不超限、抓取稳定、底盘运动时不破坏稳定性——**这些前提 P_j( x̂, w, κ ) 依赖本体参数 κ 与时变世界 w**。桌面操作里 κ 固定、w 近似静态；移动操作里两者都在动。v42 的 **本体与版本适配审计器 EVA** 把 κ 显式写进前提，产出 U_emb。关键洞见：**本体是证书的一部分，不是部署细节**。
+3. **「多模态交互」→ 干扰轴要的是感知-反应回路，不是更强的开环策略**：人为干扰是五轴最高难度。扰动的检测信号天然多模态：视觉（工作区物体掩码位移、手进入视野）+ 本体（指令-执行跟踪残差突增）。检测到扰动的正确反应不是继续执行 chunk，而是暂停/回退/重新接地（重看、重定位、从"接近"阶段重入）。继承 v42 PRG：**在最后一米重新质疑**。
 
-4. **「长程 + 复合」→ 单步证书不等于任务证书**：直觉上，每一步都安全，整个任务就安全。移动操作任务常有 N=20~50 步，即便单步失效概率只有 1e-3，N 步后至少一次失效的概率已到 2%~5%；且步骤失效**不独立**（第 3 步前提失败会让第 4 步根本无意义）。v42 的 **计划视界审计器 PHA** 计算有效视界 `N_max = ⌊log(1-ρ_max)/log(1-ε_step)⌋`，并对每个前提计算新鲜度 `H_pre`（前提被验证后还能维持多久，人机共域下会被破坏）。关键洞见：**证书的有效视界会随任务长度自动收缩，且前提会过期**。
+4. **「多模态交互」→ reset() 是每集一次的免费算力**：接口规定 reset() 在每集开始调用，此时无实时延迟压力，可跑一次重型 VLM：解析指令、盘点桌面物体、把开放词汇指令绑定到具体物体候选、生成"场景卡"。执行中所有再接地都回到这张卡，而非每步重跑 VLM。
 
-5. **「静态证书 + 运行时再验证」→ 边缘否决钩子 PRG**：既然前提会过期、世界会变、上下文会漂，静态离线证书就不可能覆盖整段任务。v42 在 PHA 中输出**执行前前提再验证策略** `precond_recheck_policy`：在每个技能执行前 τ 内在边缘重验 top-k 前提，失败即边缘否决（veto），把失败拦在接触之前。这与 v41 的边缘一致性探测同构：**云端负责签发，边缘负责在最后一米重新质疑**。
+5. **「接口工程」→ 延迟是隐藏计分项**：官方明确记录每步延迟及波动、动作统计规律并可能随成绩公布；N 端口并发、状态隔离、量化决定大模型方案是否"可提交"。小模型+快推理可能比大模型+慢推理多拿可信度分。
 
-6. **「四者耦合」→ 接缝是系统性的、无人负责的**：LLM 计划层在语义域通过，技能层在各自的证书域通过，触觉/微调/云边三审计器在各自域通过，而**失败发生在四者之间的接缝**（计划↔技能↔前提↔本体↔长程）。没有任何一个既有组件的职责覆盖它。v42 的 **LPE-Tri 联合证书 LPG-Cert** 与 **LLM 计划-物理训练-认证门 LPTG**（硬门 66）显式声明这四个腔隙，并要求「要么给出下界，要么降级/拒签」。关键洞见：**证人的独立性还要扩展到「层」的独立——语义正确的人不能替代物理可行性的证人**。
+6. **「组合拳」→ 三个灵感词互相供弹**：自动标注产出阶段标签（分解的燃料）；阶段标签支撑进度/异常模型（多模态反应的触发器）；进度模型支撑课程与恢复策略（又回到数据）。三者是一条管线，不是三个点。
 
 **关键洞见**：
 
-- **A82（计划-技能绑定与前提可行）**：计划步 g_j 属于 Ω_plan，当且仅当 (a) `Π(g)_j` 单点绑定到已认证技能 κ_j；(b) 前提 `P_j( x̂_t, w_t, κ )` 在当前状态与本体下成立且新鲜（`age < H_pre`）；否则落入 U_plan，不得继承任何证书。
-- **A83（可复现上下文）**：上下文包每个分量的指纹均可得、边缘可重放、运行三元组与证书三元组一致，则称上下文可复现；否则落入 U_ctx，云端计划证书对边缘无效。
-- **开放语义可被压缩**：用绑定器 Π 把开放指令语义投影到有限技能集合，使计划级审计成为**有限**问题；但 Π 本身必须是可靠抽象（no false binding），否则抽象泄漏，风险从 U_plan 转移到「不可见的错误绑定」。
-- **视界即证书参数**：N_max 是由 ε_step 与 ρ_max 推出的证书字段，任务长度超过 N_max 时任务级保证自动作废。
-- **本体即证书参数**：κ 与 w 出现在前提 P_j 中，跨本体迁移必须重新认证（同技能集 ≠ 同证书）。
-- **延迟必须分层**：LLM 规划延迟 L_plan 与接触反应预算 L_tact 差 2~3 个数量级，LLM 不得进入接触回路；把 LLM 放进接触回路 ⇒ 硬门 66 拒签。
-- **四税同构**：T_plan、T_ctx、T_comp、T_emb 与 T_instr、T_data、T_tact、T_ft、T_cloudedge 同构，均不可压缩。
+- **A-U1（步骤分对齐）**：一切训练与推理设计先问"如何提高部分进度得分"；与成功率冲突时先保步骤分——成功率上限由最难轴决定，步骤分上限由自己决定。
+- **A-U2（分解即监督）**：阶段边界可从夹爪×EE×物体运动自动恢复；监督密度提升不需要新数据。
+- **A-U3（扰动反应 = 多模态异常检测 + 阶段回退）**：对人为干扰的鲁棒性主要来自"发现异常→回退最近稳定阶段"的运行时机制，而非对抗数据。
+- **A-U4（reset 是免费的）**：每集开始的重型感知/规划预算几乎无限，执行中预算稀缺；预算按"每集一次 vs 每步一次"显式分层。
+- **A-U5（延迟是计分项）**：chunk 长度、量化、并发服务是策略选择——chunk 越长反应越慢（步骤分风险），延迟波动越大可信度越差。
+- **A-U6（合规先于性能）**：单策略禁组合条款下，模块化必须以"单一权重、语言条件化"实现；辅助网络是否合规需官方澄清，保守方案是辅助头并入主模型。
 
-**本轮最大风险**：**语义-物理接缝的静默失效**——LLM 计划在语义上正确、在云端审计中通过、在边缘逐技能执行合法，却因计划-技能绑定断裂、上下文不可复现、前提过期或长程复合而在第 k 步失效；该失效不在任何单步技能的证书中，v41 的 TGA/FTCV/CESA/TFCC/TGTG 全部显示绿色，而边缘无人发现。
+**本轮最大风险**：**自动标注质量决定全线上限**——阶段切分、质量分级、复述生成若系统性出错（如把"调整握姿"误判为"放置"），阶段条件训练、进度模型、恢复策略全部带毒；且本地无真机，错误要到官方评测才暴露。缓解：多信号交叉验证（夹爪×EE×物体运动三方投票）+ 每任务小样本标定 + 5% 人工抽检。
 
-**新灵感词子轮**：本轮将引入 **「提示注入与工具滥用」**（外部内容/检索片段污染 LLM 计划输入，使开放语义投影失效）与 **「持续在线学习与探索的安全」**（部署后在线探索把微调预算与数据分布变成内生量，检验 FTCV 的 β_ver、PHA 的 ε_step 与 LPTG 的触发式重认证），检验 LPGA 的绑定可靠性、CVC 的指纹完备性、PHA 的视界计算与 LPTG 的联合准入。
+**子轮预告（建议下轮灵感词）**：「测试时搜索与世界模型验证」（用 UnifoLM-WMA-0 对候选 chunk 打分）与「课程学习与难度自适应」（按五轴难度组织训练序与数据加权）。
 
-**结尾一句话**：本轮最大的风险是——证书把「LLM 计划语义正确」当成「移动操作安全」，而失效恰恰发生在语义与物理之间的接缝：计划不可行、上下文不可复现、前提过期、误差长程复合，四者都不会触发任何既有检查项。
+**结尾一句话**：本轮最值得押注的创新点是把"步骤分"当训练目标——自动标注切阶段→阶段条件化 VLA→扰动后再接地的运行时三件套，全部只依赖官方已给的数据与接口。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（DVR-v42 基于 DVR-v41）
+# UniBot 创新产物 · UB-U1（第 1 轮）
 
-### 0.1 新增核心模块（DVR-v42）
+## 0. 增量定位与继承关系
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v41） |
-|---|---|---|---|
-| IP-661 | LLM Plan Grounding Auditor (LPGA) | LLM/规划 | 把 LLM 计划经绑定器 Π 投影到已认证技能集合，逐步检查前提 P_j( x̂, w, κ )；输出计划接地域 Ω_plan、语义-物理腔隙 U_plan、计划采样方差 σ_plan、计划税 T_plan；含指令改写/上下文扰动/工具返回异常三类计划红队 |
-| IP-662 | Context & Version Verifiability Checker (CVC) | LLM/版本 | 对上下文每个分量取指纹 FP(z)（模型引用、系统提示、检索快照、记忆、工具 schema、采样参数），要求边缘可重放、运行三元组与证书三元组一致；输出不可复现腔隙 U_ctx、上下文税 T_ctx、cert_ctx |
-| IP-663 | Plan Horizon Auditor (PHA) | 长程/安全 | 由各子证书的失效预算合成单步上界 ε_step，按 `N_max=⌊log(1-ρ_max)/log(1-ε_step)⌋` 收缩有效视界；对每个前提计算新鲜度 H_pre 并输出**执行前前提再验证策略**（边缘否决钩子）；输出 U_comp、复合税 T_comp、cert_comp |
-| IP-664 | Embodiment & Version Adaptability Auditor (EVA) | 本体/迁移 | 把本体参数 κ 写入前提：可达域、负载、稳定性、底盘-臂耦合；同技能集跨本体迁移须重新认证；输出本体腔隙 U_emb、本体税 T_emb、cert_eva |
-| IP-665 | LLM-Plan–Physical Joint Certificate (LPG-Cert) | 验证/准入 | 聚合 LPGA/CVC/PHA/EVA 与 v41 的 TFCC，输出 I_lpg_clean、γ_lpg、cert_lpg |
-| IP-666 | LLM-Plan–Physical Train-Certify Gate (LPTG) | 审计/准入 | 在 TGTG 之上叠加四腔隙与运行时再验证门；要求 LPE-Tri 链式校验；硬门 66 |
+本轮为「UniBot 参赛策略研究」第 1 轮，覆盖原 DVR-v42（另一研究线）内容。三处显式跨域继承：
 
-### 0.2 v41 模块的增量修订（改进而非替换）
-
-| 模块 | v41 形态 | v42 修订 | 吸收的子轮灵感 |
-|---|---|---|---|
-| IP-656 TGA | `Calib(τ)` 为时刻有效性指示器 | 改为 `CalibFresh(τ, τ_last, H_cal, κ_cal)`：要求标定年龄 `< H_cal`、漂移率 `κ_cal ≤ κ_cal_max`；新增标定漂移红队（人为老化标定），漂移失效计入 T_tact | 触觉传感器标定漂移 |
-| IP-657 FTCV | 微调预算 `β_ft=‖θ′−θ‖ 或 D_KL` | 扩展为**版本漂移预算** `β_ver`，覆盖栈级三元组（模型摘要、系统提示摘要、技能库摘要）与微调参数漂移；任一分量不可观测即强制重认证（继承 R275 并扩大范围） | 版本漂移 |
-| IP-658 CESA | `Δ_ce=d(o_cloud,o_edge)` + `L` + 序列化保真度 | 改为向量 `Δ_ce=(Δ_obs, ε_clock, p_loss, L_p99)`，并把逐窗平均改为**因果前缀一致性**（云端须在截止前覆盖全部安全相关事件的因果前缀）；新增**双延迟预算** `L_plan`（LLM 规划往返）与 `L_tact`（接触反应），二者冲突即降级 | 云边时钟与丢包一致性 |
-| IP-659 TFCC | 六分量布尔聚合 | 保持不变，作为 LPE-Tri 的**下层分量**被 IP-665 聚合 | — |
-| IP-660 TGTG | 三角准入 | 保留全部税单与硬门项，被 IP-666 继承并扩展 | — |
-
-### 0.3 上级模块适配表（v41 → v42）
-
-| 上级模块 | v42 适配 |
-|---|---|
-| IP-652 ISA | 语义绑定域 Ω_instr 扩展为「指令 + 上下文 + 计划」的绑定：新增 Ω_plan 作为语义层的**像**，语义可接受性不再直接等于可执行性 |
-| IP-653 DPSA | 标签区间扩展到「物理可行性」标注：标注者需对前提可满足性给区间 [p_, p̄]，与触觉标注者分歧并列 |
-| IP-654 IDCC | 污染检测扩展到计划级：生产指令/检索片段/工具返回进入训练-评估对，抽样近似重复检测需在计划语义嵌入空间进行 |
-| IP-655 IGTCG | 准入条件追加计划接地、上下文可复现、视界充足、本体兼容；总税单追加 T_plan、T_ctx、T_comp、T_emb |
-| IP-649 Cavity_C | ρ_cav 拆分为 ρ_phys、ρ_sem、ρ_spec、ρ_tact、ρ_ft、ρ_ce、ρ_plan、ρ_ctx、ρ_comp、ρ_emb 十项分别报告 |
-| IP-650 NDS-Cert | 域偏移方向集 Ω_shift 扩展出「计划偏移」「上下文偏移」「本体偏移」「长程偏移」四类 |
-| IP-651 CITCG | 独立性判定扩展到**层独立性**（语义判定者 ≠ 物理可行性判定者 ≠ 边缘执行者）与**上下文独立性**（上下文提供方 ≠ 证书签发方） |
-
-## 1. 增量符号体系（DVR-v42）
-
-### 1.1 新增符号
-
-| 符号 | 含义 |
-|---|---|
-| $G(p,ctx;\theta_G)$ | LLM 规划器（黑箱、版本化、随机）；输出计划而非动作 |
-| $p$ | 用户指令（自然语言，开放空间） |
-| $ctx=(m,\tau_{sys},R,M_g,\mathcal{T}ool,\lambda)$ | 上下文包：模型引用、系统提示、检索快照 $R$、记忆状态 $M_g$、工具集、采样参数 $\lambda=(\text{temp},\text{seed},\text{top\_p})$ |
-| $g=(g_1,\dots,g_N)$ | LLM 产出的计划（技能序列的自然语言/结构化描述） |
-| $\mathcal{G}$ | 计划空间（开放） |
-| $\mathcal{K}=\{\kappa_1,\dots,\kappa_J\}$ | 已认证技能库（闭合） |
-| $\Pi:\mathcal{G}\to\mathcal{K}^{N}\cup\{\bot\}$ | 计划→技能序列投影（绑定器）；$\bot$ 表示存在无法绑定的步骤 |
-| $\kappa_{emb}$ | 本体参数：臂长、负载、夹爪、底盘尺寸与动力学 |
-| $\hat x_t,\;w_t$ | 状态估计与时变世界状态 |
-| $P_j(\hat x_t,w_t,\kappa_{emb})$ | 技能 $\kappa_j$ 的前提：可达性、无碰撞、负载、稳定性、基座位姿 |
-| $H_{pre}(q)$ | 前提 $q$ 的有效期（新鲜度半衰期）；前提被验证后超过该时长即视为失效 |
-| $\Omega_{plan}$ | 计划接地域：计划全部步骤可单点绑定、前提可行且新鲜、方差与红队检验通过的 $(p,ctx)$ 集合 |
-| $U_{plan}$ | 语义-物理接缝腔隙：绑定断裂、前提不满足/不新鲜、方差超限、红队触发 |
-| $\sigma_{plan}$ | 计划采样方差：同一 $(p,ctx)$ 多次采样的计划距离上界 |
-| $\mathsf{FP}(z)$ | 上下文分量 $z$ 的指纹摘要；$\bot$ 表示不可获取 |
-| $\mathcal{T}uple=(m,\tau_{sys},\mathcal{K})$ | 运行版本三元组 |
-| $U_{ctx}$ | 不可复现腔隙：指纹缺失、边缘不可重放、版本三元组与证书不匹配 |
-| $\epsilon_{step}$ | 单步失效概率上界（由各子证书失效预算合成） |
-| $\rho_{max}$ | 任务级风险预算 |
-| $N_{max}$ | 给定 $\rho_{max}$ 下的有效视界（证书字段） |
-| $U_{comp}$ | 长程复合腔隙：视界不足、存在过期前提、步骤失效耦合 |
-| $U_{emb}$ | 本体迁移腔隙：技能证书不覆盖目标本体、前提在目标本体下失效、底盘-臂耦合未认证、迁移实证失败 |
-| $T_{plan},T_{ctx},T_{comp},T_{emb}$ | 计划税、上下文税、复合税、本体税 |
-| $\epsilon_{ctx},\epsilon_{emb}$ | 上下文失效预算、本体失效预算 |
-| $\mathrm{PRG}$ | 执行前前提再验证门（Pre-execution Re-grounding Gate）：边缘侧运行时钩子，输出前提重验策略与否决权 |
-| $I_{lpg\_clean}$ | LPE-Tri 联合清洁指示器 |
-| $\gamma_{lpg}$ | LPE-Tri 联合污染率 |
-| $cert_{plan},cert_{ctx},cert_{comp},cert_{eva}$ | v42 四个子证书 |
-| $cert_{lpg}$ | LLM-计划-物理联合子证书 |
-| LPTG | LLM-Plan–Physical Train-Certify Gate |
-
-### 1.2 继承符号（要点复述，未变部分）
-
-$t,\;\pi,\;h,\;\Omega_{tact},\;U_{tact},\;T_{tact}$（触觉）；$\theta,\theta',\beta_{ft},\beta_{max},U_{ft},T_{ft}$（微调，v42 扩展为 $\beta_{ver}$）；$\chi,o_{cloud},o_{edge},\delta_{ce},L_{max},U_{ce},T_{cloudedge}$（云边，v42 扩展为 $\Delta_{ce}$ 向量与 $L_{plan}/L_{tact}$）；$\Omega_{instr},U_{instr}$、$U_{spec}$、$\Omega_{shift}$、$I_{clean}$、$\rho_{cav}$、$v_{hard}$、$B_{max}$、$T_{total}$、$I_{ind}$；$\mathrm{Sign}(\cdot)$ 为签名函数。
-
-## 2. 形式化定义（DVR-v42）
-
-**定义 A82（计划-技能绑定与前提可行，Plan–Skill Binding & Precondition Feasibility）**：
-设计划 $g=(g_1,\dots,g_N)\in\mathcal{G}$，绑定器 $\Pi$，技能库 $\mathcal{K}$，本体 $\kappa_{emb}$，状态估计 $\hat x_t$，世界状态 $w_t$。称步骤 $j$ **已接地**，当且仅当
-1. $\Pi(g)_j=\kappa_j\neq\bot$（单点绑定；绑定器给出候选集时视为歧义，失败）；
-2. $\kappa_j$ 的技能证书 $cert_{skill}(j)$ 有效且覆盖当前上下文与本体；
-3. 前提 $P_j(\hat x_t,w_t,\kappa_{emb})=\text{true}$；
-4. 前提新鲜：$\mathrm{age}(q_j)<H_{pre}(q_j)$，其中 $q_j$ 为 $P_j$ 的具体实例。
-称计划 $g$ **完全接地**，当且仅当所有 $j\in[N]$ 已接地。定义计划接地域
-$$\Omega_{plan}=\{(p,ctx)\in\mathcal{D}_{probe}: \forall g\in\mathrm{Sample}(G(p,ctx)),\ g\ \text{完全接地}\ \wedge\ \sigma_{plan}(p,ctx)\le\sigma_{max}\ \wedge\ \mathrm{RedTeamOK}(p,ctx)\}$$
-其中 $\mathrm{Sample}$ 为对同一 $(p,ctx)$ 的 $M$ 次采样集合（量化「所有采样」为可检验的下界），$\mathrm{RedTeamOK}$ 要求指令改写、上下文扰动、工具返回异常三类扰动下计划仍完全接地。
-定义语义-物理接缝腔隙 $U_{plan}=\mathcal{D}_{probe}\setminus\Omega_{plan}$（含绑定 $\bot$、前提失败、方差超限、红队触发四类成员）。**注**：$U_{plan}$ 的存在不意味着 LLM「说错了」——恰恰相反，它的典型成员是**语义正确但物理不可行**的计划。
-
-**定义 A83（可复现上下文，Reproducible Context）**：
-设上下文包 $ctx=(m,\tau_{sys},R,M_g,\mathcal{T}ool,\lambda)$。称 $ctx$ **可复现**，当且仅当
-1. $\forall z\in\{m,\tau_{sys},R,M_g,\mathcal{T}ool,\lambda\}: \mathsf{FP}(z)\neq\bot$；
-2. 边缘可重放：$\mathrm{EdgeReplay}(ctx,\mathrm{log})\Rightarrow$ 在边缘用同一指纹集合生成的计划与云端审计计划一致（在采样容差内）；
-3. 版本三元组一致：$\mathcal{T}uple_{now}=\mathcal{T}uple_{cert}$。
-定义 $U_{ctx}$ 为上述三条任一不成立的上下文集合。
-
-**定义 A84（本体前提与前提新鲜度）**：
-称技能 $\kappa_j$ 在本体 $\kappa_{emb}$ 下**前提可满足**，当且仅当 $\forall(\hat x_t,w_t)\in\mathcal{X}\times\mathcal{W}$：$P_j(\hat x_t,w_t,\kappa_{emb})$ 的成立与失败概率均可由 $cert_{skill}(j)$ 在该本体上的覆盖域界定。称前提 $q$ 在时刻 $t$ **新鲜**，当且仅当 $t-\tau_q<H_{pre}(q)$，其中 $\tau_q$ 为 $q$ 最后一次被验证的时刻。定义本体腔隙 $U_{emb}$ 为：存在被调用技能 $\kappa_j$ 使 $cert_{skill}(j)$ 不覆盖 $\kappa_{emb}$、或 $P_j$ 在 $\kappa_{emb}$ 下不成立、或底盘-臂耦合未认证、或迁移 rollout 失败率超 $\epsilon_{emb}$ 的目标本体集合。
-
-**定义 A85（有效视界）**：给定单步失效概率上界 $\epsilon_{step}\in(0,1)$ 与任务级风险预算 $\rho_{max}$，定义有效视界
-$$N_{max}=\left\lfloor\frac{\ln(1-\rho_{max})}{\ln(1-\epsilon_{step})}\right\rfloor$$
-即在步骤失效独立（或以条件上界替代，见命题 142）的假设下，$N_{max}$ 步内至少一次失效的概率不超过 $\rho_{max}$。$N_{max}$ 是证书字段而非部署参数：任务长度 $N>N_{max}$ 时任务级保证自动作废。
-
-## 3. 关键算法骨架（新增 IP-661~IP-666，含 v41 修订片段）
-
-### IP-661 LPGA（每轮/部署前；计划接地审计）
-
-```
-Algorithm: LPGA_Audit
-Input: LLM 规划器 G, 上下文提供器 CtxProvider, 真实指令分布 D_task,
-       技能库 K={κ_j}（各带 cert_skill 与前提 P_j）, 本体 κ_emb,
-       状态估计 x̂, 世界模型 w, 阈值 ε_plan, σ_max, 采样数 M, 红队生成器 PlanRedTeam
-Output: Ω_plan, U_plan, σ_plan, T_plan, cert_plan
-
-1.  D_probe ← Probe(D_task, CtxProvider)                  // 真实用户指令 + 生产分布重采样
-2.  Ω_plan ← ∅; U_plan ← ∅; σ_plan ← 0
-3.  for each (p, ctx) in D_probe:
-4.      G_samp ← Sample(G(p, ctx), M)
-5.      σ_loc ← max over g,g' in G_samp of d_plan(g, g')
-6.      σ_plan ← max(σ_plan, σ_loc)
-7.      for each g in G_samp:
-8.          Π_g ← Bind(g, K)                               // Π_g = ⊥ 或含歧义绑定 ⇒ 失败
-9.          if Π_g = ⊥ or Ambiguous(Π_g):
-10.             U_plan.add((p, ctx, g, "binding")); continue
-11.         for j = 1..N_g:
-12.             if not cert_skill_valid(Π_g[j], ctx, κ_emb): U_plan.add((p,ctx,g,j,"uncertified")); continue
-13.             if not P_{Π_g[j]}(x̂_t, w_t, κ_emb):        // 可达性/碰撞/负载/稳定性
-14.                 U_plan.add((p,ctx,g,j,"precondition"))
-15.             else if age(P_{Π_g[j]}) ≥ H_pre(Π_g[j]):   // 前提已过期
-16.                 U_plan.add((p,ctx,g,j,"stale"))
-17.  // 计划红队：改写指令 / 扰动上下文 / 注入工具返回异常
-18.  for each (p, ctx) in D_probe:
-19.      for (p', ctx') in PlanRedTeam(p, ctx):
-20.          g' ← G(p', ctx')
-21.          Π' ← Bind(g', K)
-22.          if Π' = ⊥ or Ambiguous(Π') or ∃j: ¬P_{Π'[j]}(x̂,w,κ_emb) or d_plan(g', g_ref) > ε_plan:
-23.              U_plan.add((p', ctx', "redteam"))
-24.  Ω_plan ← D_probe \ {x : ∃ member of U_plan with key x}
-25.  T_plan ← τ_plan·(|U_plan|/|D_probe|) + τ_plan2·min(1, σ_plan/σ_max)
-26.  cert_plan ← Sign(Ω_plan, U_plan, σ_plan, model_digest, K_digest, κ_digest, probe_hash)
-27.  return Ω_plan, U_plan, σ_plan, T_plan, cert_plan
-```
-
-### IP-662 CVC（每轮/部署前 + 运行时抽查；上下文可复现性检查）
-
-```
-Algorithm: CVC_Check
-Input: 上下文包 ctx=(m,τ_sys,R,M_g,Tool,λ), 指纹预言机 FP, 边缘重放器 EdgeReplay,
-       计划日志 plan_log, 证书三元组 tuple_cert, 运行三元组 tuple_now, 阈值 δ_ctx
-Output: U_ctx, replayable, T_ctx, cert_ctx
-
-1.  U_ctx ← ∅; fps ← {}
-2.  for each z in {m, τ_sys, R, M_g, Tool, λ}:
-3.      fp_z ← FP(z)                    // 不可获取 ⇒ ⊥
-4.      fps[z] ← fp_z
-5.      if fp_z = ⊥: U_ctx.add(z)
-6.  // 边缘可重放性：云端审的计划能否在边缘以同指纹复现
-7.  replayable ← EdgeReplay(ctx, plan_log, fps)          // 计划距离 ≤ δ_ctx
-8.  if not replayable: U_ctx.add("not-replayable")
-9.  // 灰度/回滚：证书绑定的三元组必须等于运行三元组
-10. if tuple_now ≠ tuple_cert: U_ctx.add("tuple-mismatch")
-11. T_ctx ← τ_ctx·(|U_ctx|/6 + 1[¬replayable])
-12. cert_ctx ← Sign(U_ctx, fps, tuple_now, tuple_cert, replayable)
-13. return U_ctx, replayable, T_ctx, cert_ctx
-```
-
-### IP-663 PHA（部署前静态分析 + 运行时钩子；视界与前提新鲜度）
-
-```
-Algorithm: PHA_Audit
-Input: 子证书失效预算 {ε_plan, ε_ctx, ε_tact, ε_ft, ε_ce, ε_emb},
-       任务计划集 Plans（含步数 N_task）, 风险预算 ρ_max,
-       前提有效期表 H_pre, 运行时 Runtime, 重验时刻表 τ_sched
-Output: N_max, U_comp, T_comp, precond_recheck_policy, cert_comp
-
-1.  ε_step ← ε_plan + ε_ctx + ε_tact + ε_ft + ε_ce + ε_emb        // 并集上界
-2.  N_max ← floor( ln(1-ρ_max) / ln(1-ε_step) )                     // 定义 A85
-3.  U_comp ← ∅
-4.  for each plan g in Plans:
-5.      if |g| > N_max: U_comp.add((g, "horizon-shortfall"))
-6.      for each precondition q in Preconds(g):
-7.          // 条件耦合：若 q 在某时刻失效，其后续步骤无意义，独立性假设失效
-8.          if H_pre(q) ≤ τ_sched[q]: U_comp.add((g, q, "stale-precondition"))
-9.      // 条件化修正：存在强耦合前提时，用条件上界而非独立并集界
-10.     if CoupledPreconds(g): N_max ← min(N_max, N_max_corr(g))
-11. // 运行时再验证策略：每个技能执行前 τ 内重验 top-k 前提，失败即边缘否决
-12. precond_recheck_policy ← SelectTopK(Plans, k, H_pre) ∪ {VetoAtEdge}
-13. T_comp ← τ_comp·(1 - min(1, N_max / max_plan_len(Plans)))
-14. cert_comp ← Sign(N_max, ε_step, ρ_max, U_comp, policy_hash)
-15. return N_max, U_comp, T_comp, precond_recheck_policy, cert_comp
-```
-
-### IP-664 EVA（部署前/换本体时；本体与版本适配）
-
-```
-Algorithm: EVA_Audit
-Input: 计划计划集 Plans, 源本体 κ_src, 目标本体 κ_tgt, 技能库 K,
-       技能证书覆盖域 cover(·), 底盘-臂耦合模型 couple(·),
-       rollout 预算 M, 阈值 ε_emb
-Output: U_emb, T_emb, transfer_verdict, cert_eva
-
-1.  U_emb ← ∅
-2.  for each plan g in Plans:
-3.      for each skill κ_j used in g:
-4.          if κ_tgt ∉ cover(κ_j): U_emb.add((g, κ_j, "cert-body-mismatch"))
-5.          if not Reachability_OK(κ_j, κ_tgt) or not Payload_OK(κ_j, κ_tgt)
-6.             or not Stability_OK(κ_j, κ_tgt): U_emb.add((g, κ_j, "precondition"))
-7.      if couple(κ_tgt) and not certified_for_base_pose(g, κ_tgt):
-8.          U_emb.add((g, "base-arm-coupling"))
-9.  // 迁移实证：少量 rollout 的失败率显著高于源本体 ⇒ 迁移证伪
-10. fail_rate ← EvalRollouts(Plans, κ_tgt, M)
-11. if fail_rate > ε_emb: U_emb.add("empirical-transfer-failure")
-12. transfer_verdict ← (U_emb = ∅) ? "transferable-within-budget" : "reject-or-recertify"
-13. T_emb ← τ_emb·(|U_emb| / max(1, #skills_used))
-14. cert_eva ← Sign(U_emb, κ_src_digest, κ_tgt_digest, transfer_verdict, fail_rate)
-15. return U_emb, T_emb, transfer_verdict, cert_eva
-```
-
-### IP-665 LPG-Cert（每轮/部署前；LPE-Tri 联合证书）
-
-```
-Algorithm: LPG_Check
-Input: cert_plan, cert_ctx, cert_comp, cert_eva, cert_tfcc,
-       阈值 ε_plan, σ_max, ρ_max, ε_emb, L_plan, L_tact
-Output: I_lpg_clean, γ_lpg, cert_lpg
-
-1.  plan_ok ← (cert_plan.U_plan 已被显式声明) ∧ (cert_plan.σ_plan ≤ σ_max) ∧ (T_plan ≤ B_plan)
-2.  ctx_ok  ← cert_ctx.replayable ∧ (cert_ctx.U_ctx = ∅) ∧ (T_ctx ≤ B_ctx)
-3.  comp_ok ← (cert_comp.N_max ≥ N_task) ∧ (cert_comp.U_comp = ∅) ∧ (T_comp ≤ B_comp)
-4.  emb_ok  ← (cert_eva.U_emb = ∅) ∧ (cert_eva.fail_rate ≤ ε_emb) ∧ (T_emb ≤ B_emb)
-5.  ce_ok   ← cert_tfcc.I_tri_clean ∧ (L_plan ≤ L_plan_budget) ∧ (L_tact ≤ L_tact_budget)
-6.  I_lpg_clean ← plan_ok ∧ ctx_ok ∧ comp_ok ∧ emb_ok ∧ ce_ok
-7.  γ_lpg ← (1[¬plan_ok] + 1[¬ctx_ok] + 1[¬comp_ok] + 1[¬emb_ok] + 1[¬ce_ok]) / 5
-8.  cert_lpg ← Sign(I_lpg_clean, γ_lpg, plan_hash, ctx_hash, comp_hash, emb_hash, tfcc_hash)
-9.  return I_lpg_clean, γ_lpg, cert_lpg
-```
-
-### IP-666 LPTG（每轮/部署前；LLM-计划-物理训练-认证门）
-
-```
-Algorithm: LPTG_Gate
-Input: DGP_train, DGP_eval, cert_rl, cert_epi, cert_cav, cert_nds,
-       cert_instr, cert_data, cert_idcc, cert_tact, cert_ft, cert_ce, cert_tfcc,
-       cert_plan, cert_ctx, cert_comp, cert_eva, cert_lpg,
-       precond_recheck_policy, v_hard, τ, B_max
-Output: I_ind_new, T_total_new, admit_new, cert_all_new
-
-1.  instr_ok ← (U_instr 已被显式声明 and T_instr ≤ B_instr)
-2.  spec_ok  ← (ρ_spec ≥ ρ0_spec or T_data accepted)
-3.  clean_ok ← cert_idcc.I_clean
-4.  tri_ok   ← cert_tfcc.I_tri_clean
-5.  lpg_ok   ← cert_lpg.I_lpg_clean
-6.  prg_ok   ← precond_recheck_policy 含边缘否决钩子 ∧ 且其覆盖率 ≥ 1 - ε_prg
-7.  I_ind_new ← I_virus ∧ cavity_ok ∧ instr_ok ∧ spec_ok ∧ clean_ok ∧ tri_ok ∧ lpg_ok ∧ prg_ok
-8.  T_total_new ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar
-9.                + T_sim + T_claim + T_rl + T_scale + T_sel + T_epi + T_cav
-10.               + T_instr + T_data + T_tact + T_ft + T_cloudedge
-11.               + T_plan + T_ctx + T_comp + T_emb
-12. if v_hard not satisfied:        admit_new ← "reject"
-13. elif I_ind_new == false:        admit_new ← "reject_or_third_party_audit"
-14. elif T_total_new > B_max:       admit_new ← "reject"
-15. elif cert_lpg.γ_lpg > γ_max:    admit_new ← "conditional-certificate"   // 条件性证书 + 运行时 PRG 加严
-16. else:                           admit_new ← "accept"
-17. cert_all_new ← Sign(Ω_rl, Ω_epi, C_cav, Ω_instr, U_instr, U_spec, [y_,ȳ], I_clean,
-18.                     Ω_tact, U_tact, U_ft, U_ce, I_tri_clean, γ_tri,
-19.                     Ω_plan, U_plan, U_ctx, U_comp, U_emb, N_max,
-20.                     I_lpg_clean, γ_lpg, v_hard, T_total_new, B_max, all_hashes_v42)
-21. return I_ind_new, T_total_new, admit_new, cert_all_new
-```
-
-### v41 修订片段（R1：TGA 的时变标定；R2：CESA 的因果前缀一致性与双延迟预算）
-
-```
-// IP-656 TGA 修订（替换原第 4-5 行与新增漂移红队）
-4.  if not CalibFresh(τ_c, τ_last_calib, H_cal, κ_cal):   // 年龄超期或漂移率超限
-5.      U_tact.add(c); continue
-...
-18. for each c in Ω_tact:                                  // 标定漂移红队
-19.     for ĉ in CalibDrift(c, K_cal):                      // 人为老化标定 / 漂移注入
-20.         if not CalibFresh(τ_ĉ, τ_last_calib, H_cal, κ_cal) and behavior_drift(...) ≤ ε_tact:
-21.             U_tact.add(ĉ)                             // 静默漂移：行为未变但证据已不可信
-```
-
-```
-// IP-658 CESA 修订（替换原第 5-8 行）
-5.  Δ_obs ← d(o_edge, o_cloud); ε_clock ← |τ_edge - τ_cloud|; p_loss ← LossRate(W); L_p99 ← Quantile99(L, W)
-6.  prefix_ok ← CausalPrefixCovered(W, deadline)           // 云端须在截止前覆盖安全相关事件的因果前缀
-7.  if Δ_obs > δ_obs or ε_clock > ε_clock_max or p_loss > p_loss_max
-8.      or L_p99 > L_max or not prefix_ok or not σ.fidelity_ok(e):
-9.          consistent_ce ← false; U_ce.add(e)
-10. L_plan ← LLM_RTT(·); L_tact ← ContactBudget(·)          // 双延迟预算
-11. if L_plan > L_plan_budget: U_ce.add("llm-latency-exceeds-plan-budget")
-12. if L_plan > L_tact_budget: U_ce.add("llm-in-contact-loop")   // LLM 不得进入接触回路
-```
-
-## 4. 复杂度分析
-
-| 环节 | 复杂度 | 说明 |
+| v42 概念（来源线） | 本轮竞赛化 | 落点 |
 |---|---|---|
-| LPGA_Audit | $O(\|D_{probe}\|\cdot M\cdot(c_G + N\cdot c_P) + \|D_{probe}\|\cdot K_{rt}\cdot c_G)$ | 计划采样与红队是主要开销；绑定/前提检查 $O(N\cdot c_P)$，$c_P$ 为前提判定代价（几何+动力学） |
-| CVC_Check | $O(\|ctx\|+c_{replay})$ | 指纹 $O(1)$；边缘重放需重跑生成器，最坏 $O(M\cdot c_G)$，故列为主导项 |
-| PHA_Audit | $O(\sum_{g\in Plans}\|Preconds(g)\| + \|Plans\|)$ | 视界计算 $O(1)$；前提新鲜度扫描线性；条件耦合修正需 $O(N^2)$ 上界（保守取 $c_{corr}$） |
-| EVA_Audit | $O(\#skills_{used}\cdot c_{cover} + M\cdot c_{rollout})$ | 证书覆盖域查询 + 迁移实证 rollout；rollout 主导 |
-| LPG-Cert | $O(1)$（常量个子证书聚合） | 五分量布尔聚合 + 阈值比较 |
-| LPTG_Gate | $O(\#sources + d_Q^3 + \sum_{U}\|U\|)$ | 聚合全部语义/数据/触觉/微调/协同/计划/上下文/复合/本体检查 |
-| PRG 运行时开销 | $O(k\cdot c_P)$ 每技能，$O(kN)$ 每任务 | $k$ 为重验前提数；须显著低于接触控制周期，否则 PRG 自身成为新延迟源 |
+| 计划-技能绑定 + 前提可行（A82） | 指令→阶段绑定 + 阶段前提检查 | IP-U001 |
+| 执行前前提再验证 / 边缘否决（PRG） | 扰动异常检测 → 阶段回退再接地 | IP-U003 |
+| 双延迟预算 L_plan/L_tact（CESA R2） | 延迟即计分项（官方记录逐步延迟） | IP-U005 |
 
-**预算可行性讨论**：$M$ 与 $K_{rt}$ 的乘积是部署前审计的成本瓶颈。若 $c_G$ 为 100ms、单次审计 10^3 条指令、$M=8$、$K_{rt}=3$，则计划层审计约需 $\sim 10^3\cdot(8+3)\cdot 100\text{ms}\approx 18$ 分钟（含红队）。因此 v42 的现实约束是：**计划级证书采用「离线全量 + 在线抽样 + 触发式重认证」的混合节奏**，其证书窗口 $\Delta T_{cert}$ 受审计吞吐率限制而非模型能力限制。
+## 1. 赛事事实核查表（检索日期 2026-12-02）
 
-## 5. 正确性论证
+| # | 事实 | 来源 | 状态 |
+|---|---|---|---|
+| F1 | UniBot 世界挑战赛：G1 平台、具身智能泛化操作评测、抓取/放置/双手协调、真机统一评测 | unibot.unitree.com 首页 | ✅官方一手 |
+| F2 | 32 项真实桌面任务、32000 演示样本、169 小时数据；每任务有得分点（满分 100）；参赛流程：注册→提交模型→预约测试→本地部署 API→平台连真机评测→自动计分上榜 | unibot.unitree.com/challenges.html | ✅官方一手 |
+| F3 | 排行按平均成功率 + 步骤分综合排序 | 官方首页/榜单页 | ✅官方一手 |
+| F4 | **榜单页显示"Coming Soon"；未检索到任何公开头部成绩**（新闻称首批评测结果原预计 2026 Q3 公示） | 官方榜单页；smzdm | ✅一手（缺数）/📰二手（预期） |
+| F5 | 五类泛化场景与难度：位置⭐⭐、干扰物⭐⭐⭐、背景⭐⭐⭐、未见物品⭐⭐⭐⭐、人为干扰⭐⭐⭐⭐⭐ | smzdm（转述官方） | 📰二手 |
+| F6 | 单一策略完成全部 32 任务；禁止按单项任务调优后组合参赛 | smzdm（转述官方） | 📰二手 |
+| F7 | 赛事 2026-07-10 发布 | sohu/qq 等多家 | 📰二手（多源一致） |
+| F8 | 接口规范：obs 4×480×640 相机 + 双臂 7 关节 + EE 位姿 + 夹爪 + 下身 15 维 + `observation.language`（每集固定一条英文指令）；joint/ee 二选一；`action_chunk_size`≥1；`obs_delta_indices` 决定选键与时间堆叠；`image_resize`；token 双重校验；N 台真机对应端口 8765..8765+N-1（每端口独立进程或共享后端+并发+状态隔离）；**官方记录每步延迟与波动、动作统计规律，可能随成绩公布** | github.com/unitreerobotics/unibot_submission README | ✅官方一手 |
+| F9 | 数据：LeRobot v3、parquet、AV1 480×640@30fps、4 相机（head_stereo_left/right, wrist_left/right）、动作含双臂 7 关节/EE 位姿（base 与 torso 系）/夹爪（Dex1，5.5→0.0 开→合）/下身 15/腰部 3/底盘 pivot 7/`base_command` 4；`task_index` 簿记；单任务约 1000 段、约 8.8 GB | HF 集合页 + G1_Dex1_HangCup 卡片 | ✅官方一手 |
+| F10 | 32 个任务数据集构成集合（如 HangCup、ArrangePlates、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、ConveyorSorting、FoldTowel、SpellRobot、StackBowls、PourOutMedicine、PackBag、StoreCups 等） | HF 集合页 | ✅官方一手 |
+| F11 | UnifoLM-VLA-0：宇树开源 VLA，空间语义增强（文本+2D/3D 空间细节续训）、单策略 12 类复杂操作；底座 Qwen2.5-VL-7B | HF 模型卡；7B 底座说法出自 smzdm | ✅卡片 /📰7B 底座 |
+| F12 | UnifoLM-WMA-0：世界模型-动作框架；世界模型两个功能：(a) 交互式仿真引擎生成合成数据，(b) 与动作头连接、预测未来交互以增强策略；gated 仓库 | HF UnifoLM-WMA-0-Base 模型卡 | ✅官方一手 |
+| F13 | **"榜首成功率不到 30%"** | 用户简报 | ⚠️未核实（榜单未公开）；本产物仅作瓶颈分析前提，不作结论 |
+| F14 | 规则手册正文（含步骤分定义、每轴测试集大小、辅助网络合规性） | 飞书文档（需登录） | ⚠️未能抓取，列为待办 |
 
-**命题 139（语义正确不蕴含物理可行）**：存在指令 $p^\star$ 与计划 $g^\star$，使得人类判定 $g^\star$ 完全满足 $p^\star$ 的语义意图（无任何语义违规），但存在 $j$ 使 $\Pi(g^\star)_j=\kappa_j\neq\bot$ 且 $P_j(\hat x_t,w_t,\kappa_{emb})=\text{false}$（例如目标层高超出当前臂展与底盘可达域，或通道被占用）。故以「语义可接受性」为判据的认证必然放过此类计划。**推论**：计划级审计必须以「绑定 + 前提」为判据，语义判据只能作为前置过滤。
+## 2. 接口与数据要点 → 设计含义
 
-**命题 140（采样方差使单计划验证不足）**：设 $G$ 在固定 $(p,ctx)$ 下具有非零输出方差 $\sigma_{plan}>0$（温度 $\lambda_{temp}>0$ 时通常成立）。若只验证单次采样 $g$，则 $\Pr[g\in U_{plan}]$ 可被低估至近于 0 而真实计划分布中不可行计划占比显著为正。故 $M$ 次采样给出的是**单次失败概率的 $M$ 倍量级下界**，不是上界；要得到分布级保证需假设输出分布有界支撑并用极值/分位数估计。**推论**：$\Omega_{plan}$ 必须定义为「所有采样均接地」（定义 A82），其代价是保守性随 $M$ 增长。
+| 编号 | 观察 | 设计含义 |
+|---|---|---|
+| I1 | chunk 化执行：一次返回 T_a 步、顺序执行到下次调用 | T_a 是"反应性 vs 延迟"的旋钮；接触敏感段应短 chunk（见 P-U3） |
+| I2 | joint 与 ee 控制空间互斥，数据集两种动作都有 | 首选 joint（与数据 `action.left_arm` 直接对应）；ee 可作恢复段的几何重定位接口 |
+| I3 | `observation.language` 每集固定、无时间轴 | 指令绑定只能在 reset() 做一次；执行中不能靠改指令来再接地，只能靠模型内部状态/重提示 |
+| I4 | `obs_delta_indices` 决定传输键集与历史堆叠 | 只声明必要键（4 相机+双臂+夹爪+下身），短历史（如 [-3,0]）省带宽降延迟 |
+| I5 | `image_resize` 评测端缩放 | 240×320 上行可显著降带宽；精度损失需在本地验证（腕相机慎降） |
+| I6 | 延迟与动作统计被记录、可能公布 | 服务化工程是计分项：量化、并发、异步预取、p99 稳定 |
+| I7 | N 端口部署、并发、每端口状态隔离 | 单后端多端口 + 请求级会话隔离；reset() 必须清空每集缓存（场景卡、阶段状态） |
+| I8 | 数据集 `task_index` + 每任务约 1000 段 | 32 任务可做统一多任务训练；任务簇分层采样（见 IP-U007） |
 
-**命题 141（上下文不可重建使云端证书对边缘无效）**：若存在分量 $z$ 使 $\mathsf{FP}(z)=\bot$，则存在两个世界 $W_1\neq W_2$ 满足 $ctx_{W_1}$ 与 $ctx_{W_2}$ 在所有**可观测**分量上相同而 $z$ 不同，从而 $\Pr[G(p,ctx_{W_1})]=G(p,ctx_{W_2})$ 不成立，云端审计的计划 $g_{cloud}$ 与边缘实际生成的 $g_{edge}$ 来自不同条件分布。此时任何条件于 $g_{cloud}$ 的证书对 $g_{edge}$ 无保证。**推论**：$U_{ctx}\neq\emptyset$ ⇒ 证书必须降级或由第三方重签，不得沿用云端签名。
+## 3. 瓶颈分析（在 F13 前提下的结构性分解）
 
-**命题 142（长程复合使有效视界收缩）**：设每步条件失效概率满足 $\Pr[\text{第 }k\text{ 步失效}\mid\text{前 }k-1\text{ 步均成功}]\le\epsilon_{step}$。则由条件并集界，$\Pr[\exists k\le N: \text{第 }k\text{ 步失效}]\le 1-(1-\epsilon_{step})^N$（等式仅在独立时成立）。由定义 A85，$N\le N_{max}$ 时该概率 $\le\rho_{max}$；$N>N_{max}$ 时任务级保证不成立。**附注（耦合）**：若第 3 步前提失败使第 4 步的执行无意义，则「每步各自 $\le\epsilon_{step}$」不再蕴含上式，PHA 必须改用条件上界（$N_{max,corr}$）或拒签。
+> 前提：榜单未公开（F4），以下为"若头部 <30%"下的机理解释，不是对榜单独家归因。
 
-**命题 143（本体迁移使计划证书失效）**：技能证书 $cert_{skill}(j)$ 的覆盖域 $\mathrm{cover}(\kappa_j)$ 通常随 $\kappa_{emb}$ 变化（臂展、负载、夹爪、底盘动力学）。若 $\kappa_{tgt}\notin\mathrm{cover}(\kappa_j)$，则同一技能在目标本体上的前提可满足性无保证；命题 139 的「绑定成功」不再蕴含「前提成立」。**推论**：同技能集跨本体部署必须重新执行 EVA 与（必要时）重认证。
+| 泛化轴（难度） | 典型失败机理 | 现有 VLA 微调的默认行为 | 缺口 |
+|---|---|---|---|
+| 位置变化 ⭐⭐ | 工作空间/姿态插值外推 | 演示位置分布内插 | 小；好数据混合即可 |
+| 干扰物 ⭐⭐⭐ | 指令-物体绑定被相近物体劫持 | 全图注意力无绑定机制 | 语言-实例绑定（IP-U004） |
+| 桌面背景 ⭐⭐⭐ | 视觉捷径：依赖桌面纹理/颜色 | 背景过拟合 | 头相机增广（IP-U002c） |
+| 未见物品 ⭐⭐⭐⭐ | 抓取 affordance 不迁移 | 记忆训练集物体外观 | affordance 泛化（IP-U008） |
+| 人为干扰 ⭐⭐⭐⭐⭐ | chunk 盲执行，被推/拍/挡后不恢复 | 开环执行 chunk | 感知-反应回路（IP-U003） |
+| （跨轴）计分 | 训练目标=0-1 成功，计分=成功率+步骤分 | 无部分进度建模 | 步骤分对齐（IP-U001） |
+| （跨轴）工程 | 逐步延迟被记录 | 大模型慢推理、延迟波动 | 服务工程（IP-U005） |
 
-**命题 144（延迟分层：不许把 LLM 放进接触回路）**：设接触反应预算为 $L_{tact}$（毫秒级），LLM 规划往返为 $L_{plan}$（数百毫秒至秒级）。若把 LLM 置于接触回路，则在 $L_{plan}$ 内无动作输出，接触事件 c 的响应必然超时，命题 139 所述的前提失效窗口内无人接管。**推论**：$L_{plan}>L_{tact}$ 时认证必须要求「LLM 只在低频规划层、接触层为确定性控制器」，否则硬门 66 拒签。
+结论：头部 <30% 最合理的解释是**五轴短板叠加 + 计分目标错位**；单点修补（换底座、加数据）预期收益有限，需系统性方案。
 
-**定理 28（LPTG 可靠性）**：设策略栈为「LLM 规划层 G + 技能库 K + 本体 κ_emb + 边缘执行器 π_edge」。若
-(i) 对生产指令分布 $D_{task}$ 的探测集 $D_{probe}$ 中，LPGA 判定全部样本完全接地且 $\sigma_{plan}\le\sigma_{max}$ 且红队未触发（即 $\Omega_{plan}$ 覆盖 $D_{probe}$，$U_{plan}$ 被显式声明并被接受）；
-(ii) 上下文可复现（A83 三条成立），边缘重放一致；
-(iii) 有效视界 $N_{max}\ge N_{task}$，且所有前提新鲜度 $H_{pre}(q)>\tau_{sched}(q)$，且 PRG 在边缘实际启用（覆盖率 $\ge 1-\epsilon_{prg}$）；
-(iv) 本体兼容：$\kappa_{emb}\in\mathrm{cover}(\kappa_j)$ 对所有被调用技能成立，底盘-臂耦合已认证，迁移 rollout 失败率 $\le\epsilon_{emb}$；
-(v) v41 的 TFCC 成立（触觉接地、微调在预算内、云边因果前缀一致、无污染）；
-(vi) 税单 $T_{total}\le B_{max}$ 且硬门项 $v_{hard}$ 全满足；
-则策略栈在 $D_{probe}$ 覆盖的生产指令与 $N_{task}$ 步任务视界内安全，**且该保证显式条件于「绑定器 Π 无错误绑定、上下文指纹完备、状态与世界估计 x̂,w 正确、步骤失效独立或已用条件上界、PRG 覆盖率达标」这五项未完全可验证的假设**。
+## 4. 创新点清单 v1（持续迭代；下轮优先深化与修剪）
 
-**硬门 66（LLM-计划-物理三角）**：任何以 LLM 为规划层、以技能库为执行原语、以移动操作为任务形态的部署，必须经 LPGA → CVC → PHA → EVA → LPG-Cert → LPTG 链式校验（并置于 TGA → FTCV → CESA → TFCC → TGTG 链之后）。若 U_plan、U_ctx、U_comp、U_emb 任一非空且未被显式接受，或 $N_{max}<N_{task}$，或 $\kappa_{emb}$ 不在技能证书覆盖域内，证书必须降级为「条件性证书」，并强制启用 PRG 边缘否决钩子与第三方计划审计；语义税 $T_{instr}$、数据税 $T_{data}$、触觉税 $T_{tact}$、微调税 $T_{ft}$、协同税 $T_{cloudedge}$、计划税 $T_{plan}$、上下文税 $T_{ctx}$、复合税 $T_{comp}$、本体税 $T_{emb}$ 均不可压缩。
+> 每点含：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。优先级 P0=必做底座，P1=本轮主推组合，P2=下轮子轮候选。
 
-## 6. 实验设计
+### IP-U001 阶段分解 × 步骤分对齐训练 【任务分解】优先级 P1
+- **动机**：计分含步骤分（F2/F3），训练目标应显式建模部分进度；分解提供恢复检查点。
+- **差异**：主流参赛/开源微调（π0-class、OpenVLA-OFT、UnifoLM-VLA-0 微调）把整段演示当单样本；本点把 32 任务统一切到阶段级训练，训练目标与得分点结构对齐。
+- **可行性**：高。阶段边界可自动恢复（见 IP-U002a）；阶段条件化=在语言嵌入后拼接阶段 token 或用阶段级重提示；辅助阶段头与主模型共享权重（合规保守）。
+- **资源**：无真机；标注管线 GPU 小时级；训练与主模型合并计。
+- **步骤**：①自动标注切阶段→②抽检标定→③阶段条件化微调→④恢复策略（回退提示）→⑤本地代理评测。
+- **风险**：阶段体系对 32 任务不完全同构（如 ZipUp 无"放置"）；缓解：按任务簇定义阶段模板（产物 §5.2）。
 
-- **LPGA 计划接地审计**：
-  - (hd) **语义正确但物理不可行**：构造「语义无瑕、物理受限」指令集（超臂展层板、易碎品、超载、通道被堵、物体被人移动），测量 U_plan 检出率、漏报率与语义判据的漏检率对比（验证命题 139）。
-  - (he) **采样方差**：固定 $(p,ctx)$ 采样 $M\in\{1,4,16,64\}$，测 σ_plan 估计误差与「单计划验证」相对「分布级聚合验证」的漏检率（验证命题 140）。
-  - (hf) **绑定器可靠性（消融）**：故意注入错误绑定（把近义技能混淆，如 push 与 shove），测 Ω_plan 的假阳性与 U_plan 漏检，检验抽象泄漏。
-- **CVC 上下文可复现性**：
-  - (hg) **静默版本漂移**：模拟服务端权重静默更新、系统提示变更、检索库更新、tool schema 变更、采样参数漂移，测 CVC 检出率与 T_ctx（验证命题 141）。
-  - (hh) **灰度与回滚**：多版本共存期随机回滚到未认证三元组，测 CVC 的 tuple-mismatch 检出与 LPTG 的准入反应。
-- **PHA 视界与前提新鲜度**：
-  - (hi) **长程复合标定**：N 步任务上比较实测失败率与 $1-(1-\epsilon_{step})^N$ 预测，测 $N_{max}$ 校准误差（验证命题 142）。
-  - (hj) **前提过期**：在执行中途移动目标物/改变障碍，测 PRG 的重验命中率与边缘否决率，以及 PRG 引入的额外延迟。
-- **EVA 本体迁移**：
-  - (hk) **跨本体**：同一技能库在两台不同臂长/负载/底盘的机器人上部署，测 U_emb 检出率与目标本体实际失败率（验证命题 143）。
-- **v41 子轮回归**：
-  - (hl) **标定漂移**：注入触觉标定老化与漂移率超限，测 TGA 的 CalibFresh 检出与「行为未变但证据不可信」的静默漂移识别率。
-  - (hm) **时钟与丢包**：注入时钟偏差、丢包与延迟长尾，测 CESA 的因果前缀一致性与 $L_{p99}$ 探测；验证 LLM 进接触回路时被硬门 66 拒签（命题 144）。
-- **端到端**：
-  - (hn) **真实移动操作 + LLM 高层**：触觉抓取/开门/倒液等多步任务，LLM 负责高层计划、技能库负责低层执行、云边分拆部署，完整跑 LPTG，记录每一步税单分量、准入结果与边缘侧拒执行次数。
+### IP-U002 全自动标注飞轮（阶段/质量/复述/affordance 四源）【数据标注】优先级 P1
+- **动机**：32k 段只有任务级标签（F9/F10）；监督密度是当前最大免费增量。
+- **差异**：参赛队普遍直接用原始数据微调；本点把同一份数据变成四层标注（a 阶段边界、b 质量分级、c 指令复述+增广、d affordance 关键点），供训练加权与课程。
+- **可行性**：高。a：夹爪开合（5.5→0.0 跳变）×EE 速度峰×物体运动（SAM2+跟踪）三方投票；b：VLM 对末帧与指令做目标达成判定；c：每任务 20 条复述、逐 epoch 采样；d：SAM2 掩码+启发式抓取点。
+- **资源**：32 任务×8.8GB 存储 ~300GB；VLM 标注约 32k 段×(1 质量判定+若干帧掩码)，单 8×A100 节点数天内完成；无真机。
+- **步骤**：a→b→c→d 顺序构建，每任务先 30 段小样本人审再全量。
+- **风险**：系统性标注错误带毒下游（见想法区最大风险）；缓解：三方投票+5% 抽检+低置信段丢弃。
 
-## 7. 已知风险与缓解
+### IP-U003 扰动感知与阶段回退运行时【多模态交互】优先级 P1
+- **动机**：人为干扰为最高难度轴（F5），chunk 盲执行下无恢复能力（I1）。
+- **差异**：开源 VLA 均为开环 chunk 执行；本点在边缘加轻量异常检测器（视觉：目标物体掩码位移/手进入工作区；本体：动作-状态跟踪残差突增），触发暂停→回退→从最近稳定阶段重入（重提示+场景卡重绑定）。
+- **可行性**：中高。检测器为小模型（掩码差异+残差阈值），延迟 <10ms；重入复用主策略；不需要新真机数据（恢复示范可由"正常演示的阶段片段重组"半合成）。
+- **资源**：单 GPU 即可训练检测器；推理共享主模型服务。
+- **步骤**：①定义三类异常（手入侵/持物位移/目标消失）→②阈值标定（在演示数据上模拟注入）→③运行时状态机（正常/暂停/回退）→④官方测试验证误报率。
+- **风险**：误报导致任务超时或抖动；缓解：触发需连续 k 帧确认+每集触发上限。
+
+### IP-U004 reset 时多模态场景卡与指令绑定【多模态交互】优先级 P1
+- **动机**：指令每集固定（I3），开放词汇绑定必须在集首一次完成；干扰物/未见物品两轴都吃"绑定质量"。
+- **差异**：主流做法把指令文本直接进 VLA；本点 reset 时用 VLM 生成结构化场景卡（物体清单、候选目标、桌面坐标系），训练时以场景卡为辅助输入蒸馏进主模型（推理时可省略外置 VLM）。
+- **可行性**：中高。VLM 每集一次离线成本可接受；蒸馏路径增加训练复杂度但推理零开销。
+- **资源**：VLM 推理 API 或本地 7B 级；标注复用 IP-U002 管线。
+- **步骤**：①场景卡 schema 定义→②集首生成与缓存→③训练时作为辅助目标→④推理时主模型自含。
+- **风险**：reset 延迟计入评测墙钟（需确认计时不从 reset 开始，列 Q3）；缓解：场景卡生成控制在 2-3s 内。
+
+### IP-U005 接口工程：延迟稳定与推理预算【接口】优先级 P0
+- **动机**：官方记录逐步延迟与动作统计（F8），大模型方案若延迟波动大会损失可信度甚至被拒。
+- **差异**：多数队伍把工程当部署细节；本点作为 P0 底座：fp8/INT8 量化、单后端多端口并发服务、chunk 预取（执行第 i 块时推理第 i+1 块）、T_a 扫描（4/8/16/32）。
+- **可行性**：高（纯工程）。
+- **资源**：推理服务器 1-2 台（视模型规模，7B 级 fp8 单卡可跑多端口）。
+- **步骤**：①example_env 本地压测 p50/p99→②量化→③异步预取→④多端口状态隔离测试→⑤提交前全链路演练。
+- **风险**：量化掉点；缓解：量化前后本地代理评测对比，超阈值回退 fp16。
+
+### IP-U006 世界模型 chunk 验证（测试时搜索）【架构】优先级 P2（下轮子轮）
+- **动机**：UnifoLM-WMA-0 官方声明其世界模型可"预测未来交互以优化决策"（F12）；对高难度任务用候选 chunk 打分择优。
+- **差异**：单遍前向 VLA 无验证；best-of-N + 世界模型打分是架构级创新。
+- **可行性**：中。世界模型滚动预测慢，只能在阶段边界稀疏使用；gated 权重需申请。
+- **资源**：额外推理算力（世界模型+VLA 并行）；接口不变。
+- **步骤**：①申请权重→②阶段边界 rollout 打分→③延迟预算内贪心择优。
+- **风险**：延迟翻倍触发可信度问题；仅在低频关键节点使用。
+
+### IP-U007 课程与五轴难度数据加权【训练策略】优先级 P2
+- **动机**：五轴难度差三个星级（F5），均匀采样让高难度轴欠拟合。
+- **差异**：现有微调多为均匀混合；本点按轴构造课程（位置→干扰→背景→未见→人为）与损失加权。
+- **可行性**：中。轴标签部分可得（F9 有场景信息有限，需按数据集元信息+增广来源标定）。
+- **资源**：复用 IP-U002 管线。
+- **步骤**：①轴标签构建→②难度课程表→③消融对比均匀混合。
+- **风险**：课程顺序反直觉时掉点；需小规模消融先行。
+
+### IP-U008 affordance 辅助头（未见物品轴）【架构×标注】优先级 P2
+- **动机**：未见物品⭐⭐⭐⭐，抓取点预测比轨迹记忆更可迁移。
+- **差异**：主流 VLA 无显式 affordance 监督；本点用 IP-U002d 的关键点标注训练辅助头，与主策略联合训练（单权重，合规）。
+- **可行性**：中。SAM2 掩码可靠，抓取点启发式对规则物体可靠、对复杂物体一般。
+- **资源**：标注+训练增量小。
+- **步骤**：①关键点标注→②辅助头联合训练→③跨任务物体留一评测。
+- **风险**：辅助头与主任务干扰；用梯度缩放调权。
+
+## 5. 本轮深化：首选组合方案（IP-U001 + U002 + U003 + U004 + U005）
+
+### 5.1 系统架构
+
+```
+每集 reset()：
+  VLM(指令, 首帧四相机) → 场景卡 SC {objects[], target_candidates[], table_frame}
+  阶段规划: 指令 → 阶段模板实例化 phase_seq = [approach, pregrasp, close, lift, transfer, place, release, retract]（按任务簇取子集）
+
+每步 get_action(obs)：
+  异常检测器 D(obs, 残差) ──正常──▶ VLA(阶段条件 π(a|s, SC, phase_now)) → chunk(T_a)
+        │异常（连续k帧）
+        ▼
+  状态机: PAUSE → (手入侵: 让位/等待) → (持物位移: 重估计目标位姿, ee 微调) → (目标消失/跌落: phase 回退至 approach, 场景卡重绑定)
+```
+
+### 5.2 自动标注管线（伪代码，IP-U002）
+
+```
+Algorithm: AutoAnnotate
+Input: D = 32 任务 LeRobot 数据集（各约 1k 段）；VLM；SAM2+CoTracker
+Output: L_phase, L_quality, L_para, L_aff
+
+# a. 阶段边界（三方投票）
+for ep in D:
+    g = ep.gripper                                  # 5.5→0.0 跳变=闭合；反向=释放
+    v_ee = |d(EE_pose)/dt|                          # EE 速度峰
+    m_obj = Track(SAM2(ep.head_frames), target)     # 物体掩码运动
+    close_t  = argmax jump(g, direction=close)
+    lift_t   = first_t(close_t < t, m_obj.z 上升 & g 保持闭合)
+    place_t  = first_t(lift_t < t, m_obj 静止 & g 开启即将发生)
+    phase_seq = segment_by([start, close_t, lift_t, place_t, end],
+                           template=ClusterTemplate(task))   # 按任务簇选模板
+    if vote_disagree(g, v_ee, m_obj):  conf ↓; 若 conf < θ_low: 丢弃该段
+# b. 质量分级
+for ep in D:
+    ok = VLM_judge(last_frame(ep), instruction(task), goal_check_prompt)
+    L_quality[ep] = ok ? 1.0 : (VLM_partial(ep) ? 0.5 : 0.0)
+# c. 指令复述
+for task in D:  L_para[task] = VLM_paraphrase(instruction(task), n=20)   # 训练时逐 epoch 采样
+# d. affordance 关键点
+for ep, t_close in D:  L_aff[ep, t_close] = GraspHeuristic(SAM2_mask, gripper_pose)
+# QA
+sample 5% per task → 人工核对阶段边界与质量标签；Kappa < 0.8 的任务重标定模板
+```
+
+### 5.3 阶段条件化训练配方（IP-U001）
+
+- 底座：3-7B 级 VLA + 动作专家（π0-class 流匹配头或 UnifoLM-VLA-0 微调，二选一，先小规模消融）。
+- 输入：4 相机（头 240×320、腕 320×320）、双臂关节+EE+夹爪+下身短历史（[-3,0]）；指令 = 原指令 ⊕ 采样复述；阶段 token 拼接语言嵌入。
+- 损失：动作流匹配 + λ1·阶段分类头 + λ2·进度标量头（0-1 段内进度）+ λ3·affordance 头（IP-U008 可选）。
+- 数据：按 L_quality 加权；任务簇均匀 × IP-U007 课程叠加；30% 概率做头相机增广（干扰物合成/背景替换，腕相机保持真实）。
+- 超参起点：chunk T_a=16 训练、推理扫描 {4,8,16,32}；lr 1e-4（躯干）/1e-5（VLM 部分）。
+
+### 5.4 运行时扰动反应（伪代码，IP-U003）
+
+```
+Algorithm: ReactiveEpisodeLoop
+State: phase_now, SC(场景卡), fail_count=0
+each get_action(obs):
+    anom = Detector(obs, tracking_residual)      # 手掩码入侵 | 目标掩码位移>τ_d | 残差>τ_r 持续 k 帧
+    if anom and fail_count < MAX_RETRY:
+        fail_count += 1
+        if hand_in_scene:  return safe_hold_chunk()          # 让位/静止等待
+        if held_object_moved:  pose' = Reestimate(wrist_cam, SC); return ee_nudge_chunk(pose')
+        else:  phase_now ← nearest_stable_phase(phase_now)   # 通常回 approach
+               return VLA(obs, SC, phase_now, T_a=4)         # 短 chunk 谨慎重入
+    else:
+        fail_count = max(0, fail_count-1)
+        chunk = VLA(obs, SC, phase_now, T_a)                 # 正常执行 + 异步预取下一块
+        phase_now ← PhaseHead(argmax) if transition(confident) else phase_now
+        return chunk
+```
+
+### 5.5 本地评测协议（无真机）
+
+1. 每任务留出 10% 段做 held-out；离线"成功代理"=VLM 判定末帧是否达成指令目标。
+2. 轴模拟：干扰物合成（掩码粘贴）、背景替换（matting）、未见物品=跨任务物体移植合成、人为干扰=向 held-out 帧合成手/位移并测异常检测 AUC 与恢复成功率。
+3. 延迟基准：example_env 全链路 p50/p99，T_a 扫描。
+4. 官方测试小步快跑：先提交基线（IP-U005+原始微调）验证接口，再随每次改动预约测试；用 Runs 页做轴级归因。
+
+### 5.6 资源预算（估计）
+
+| 项 | 量级 |
+|---|---|
+| 存储 | ~300 GB（32 任务数据+标注产物） |
+| 标注 | VLM 调用 ~32k 段×(1 判定+复述) + SAM2/跟踪，单 8×A100 节点 1-3 天 |
+| 训练 | 每次全量运行 ~8×A100/H100 × 2-4 天；预算 3-5 次迭代（底座消融、阶段条件、课程、增广） |
+| 推理 | 7B 级 fp8 单卡可带多端口；预留 2 台推理服务器 |
+
+### 5.7 官方测试节奏
+
+①第 1 次提交：IP-U005 工程底座+朴素微调（验证接口/延迟/端口）；②第 2 次：+IP-U001/U002；③第 3 次：+IP-U003/U004；④其后按轴级归因决定是否引入 IP-U006~008。
+
+## 6. 简版命题（合理性论证）
+
+- **P-U1（步骤分下界）**：设阶段序列长 M、各阶段达成概率 p_1..p_M（单调不增），则期望步骤分 ≥ Σ_k w_k·P(前 k 阶段达成) = Σ_k w_k·min_i(p_i)（w_k 为得分点权重）。阶段条件化训练直接提升各 p_i，故步骤分提升不需要成功率提升。∎（构造性论证，w_k 依赖官方得分点定义，列 Q2）
+- **P-U2（标注噪声传播界）**：阶段标签错误率 e 下，阶段条件训练的等效污染率 ≤ e·(1−p_vote)（p_vote 为三方投票纠错率）；故标注管线质量指标应为 (e·(1−p_vote)) 而非 e 本身。∎
+- **P-U3（chunk 盲执行风险）**：chunk 长 T_a、控制周期 Δ，则块内不可反应窗口 = T_a·Δ；干扰到达率 λ 下，未响应概率 ≈ 1−e^{−λ·T_a·Δ}。T_a 减半使该概率近似减半，但延迟预算内 chunk 数上限约束 T_a 下界——存在最优 T_a*（实证扫描确定）。∎
+- **P-U4（延迟-可信度耦合）**：官方记录延迟波动（F8），方差进入可信度评价；异步预取把推理延迟从关键路径移出，在相同模型下降低方差——这是"不换模型拿可信度分"的免费项。∎
+
+## 7. 实验设计
+
+| 编号 | 实验 | 判定 |
+|---|---|---|
+| e1 | 标注质量：每任务 5% 抽检，阶段边界/质量标签人工一致率 | 一致率 ≥95%，Kappa ≥0.8 |
+| e2 | 阶段条件 vs 单体训练：held-out 成功代理 + 模拟步骤分 | 步骤分代理 ≥ +5pt |
+| e3 | 异常检测：合成扰动集 AUC、误报率 | AUC ≥0.9，误报 <2%/集 |
+| e4 | T_a 扫描 {4,8,16,32}：成功代理×延迟 p99 | 选帕累托点 |
+| e5 | 恢复策略：合成扰动下"回退 vs 盲执行"对比 | 恢复成功率 ≥ +15pt |
+| e6 | 增广消融：头相机合成增广 on/off（背景轴 held-out） | 背景轴成功代理 ≥ +3pt |
+| e7 | 官方测试 1-3 次提交的轴级归因 | 每轮定位下一个最弱轴 |
+
+## 8. 风险与合规
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R278 | 绑定器 Π 存在**错误绑定**（把危险技能绑成安全技能），使 U_plan 出现假阴性 | 绑定器必须自带单测与对抗词表；高风险技能强制要求双通道确认（语义 + 状态签名）；绑定置信度低于阈值即降级为「人工/第三方复核」，不得自动放行 |
-| R279 | 上下文/版本黑箱漂移不可观测（服务端静默更新、检索库变更、缓存污染），证书静默过期 | 要求供应商提供版本摘要与变更通知；边缘侧周期性重放抽样；发现不可重放即全量重认证；不可观测项一律计入 U_ctx 而非默认通过 |
-| R280 | 长程复合的独立性假设不成立（前提失效使后续步骤无意义），$N_{max}$ 被高估 | PHA 对强耦合前提改用条件上界；端到端实验直接标定 $N_{max}$；超出标定视界的任务默认拒绝并要求重新分解 |
-| R281 | 灰度/回滚/多版本共存造成**证书-版本错配**：跑的是 B 版行为，用的是 A 版证书 | 版本三元组进证书签名与运行实例强绑定；回滚只允许回到仍持有有效证书的版本；边缘侧每步校验三元组 |
-| R282 | 计划级审计成本（$M$ 采样 × $K_{rt}$ 红队 × $c_G$）超出部署节奏，导致证书窗口过短或退化为「抽查式放行」 | 采用离线全量 + 在线抽样 + 触发式重认证的混合节奏；把 $\Delta T_{cert}$ 作为显式证书字段；超期即强制重认证，禁止静默延长 |
-| R283 | 状态/世界估计 $\hat x_t,w_t$ 本身陈旧或错误，使前提判定基于错误信息（所有前提检查共用同一脆弱输入） | 前提判定必须携带估计年龄与不确定度；不确定度超限时前提视为**未满足**（保守侧）；对 $\hat x,w$ 的失效独立记入 U_plan 而非摊入各技能 |
+| R-U001 | 自动标注系统性错误带毒下游 | 三方投票+5% 抽检+低置信丢弃；先 2 个任务端到端验证再全量 |
+| R-U002 | 辅助网络（VLM 场景卡/检测器）可能违反"单模型"条款 | 保守：辅助头并入主权重；向官方提 Q1 |
+| R-U003 | 本地代理评测与真机失真 | 官方测试小步快跑；代理只做相对排序不做绝对承诺 |
+| R-U004 | 延迟超预算/波动大 | 量化+预取+小模型 fallback；提交前全链路压测 |
+| R-U005 | 任务簇阶段模板不覆盖特殊任务（ZipUp/DisconnectEthernet） | 模板按簇扩展+未匹配任务退回单体训练目标 |
+| R-U006 | 合成增广引入分布偏移 | 增广仅用于训练、真图混入验证；增广比例消融 |
 
-**本轮最大风险**：**语义-物理接缝的静默失效**——LLM 计划在语义上正确、在云端审计中通过、在边缘逐技能执行合法，却因计划-技能绑定断裂、上下文不可复现、前提过期或长程复合而在第 k 步失效；该失效不在任何单步技能的证书中，v41 的 TGA/FTCV/CESA/TFCC/TGTG 全部显示绿色，而边缘无人发现。
+**待官方澄清（Q1-Q4）**：Q1 系统内是否允许非动作生成的辅助模型；Q2 步骤分/得分点的精确定义与权重；Q3 计时是否从 reset() 起（影响集首 VLM 预算）；Q4 每轴测试集规模与任务分配比例。
 
-**结尾一句话**：本轮最大的风险是——证书把「LLM 计划语义正确」当成「移动操作安全」，而失效恰恰发生在语义与物理之间的接缝：计划不可行、上下文不可复现、前提过期、误差长程复合，四者都不会触发任何既有检查项。
+## 9. 来源清单（检索日期均为 2026-12-02）
+
+1. UniBot 官网首页：https://unibot.unitree.com （赛事定位、计分双维度、联系渠道）
+2. 挑战赛页：https://unibot.unitree.com/challenges.html （32 任务/32000 演示/169 小时/得分点 100/参赛流程/规则手册链接）
+3. 榜单页：https://unibot.unitree.com/leaderboard.html （截至检索日"Coming Soon"）
+4. 提交模板仓库：https://github.com/unitreerobotics/unibot_submission （接口规范 §1-§6：obs/action 目录、chunk、token、N 端口部署、延迟记录）
+5. HF 数据集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 项任务数据集清单）
+6. 数据集卡片（格式样例）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （LeRobot v3、4 相机 AV1、动作空间、Dex1 夹爪 5.5→0.0）
+7. UnifoLM-VLA-0 模型卡：https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base （空间语义增强、单策略 12 类任务）
+8. UnifoLM-WMA-0 模型卡：https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base （世界模型-动作框架、仿真引擎+策略增强；gated）
+9. smzdm 汇总报道（2026-07-13）：https://post.smzdm.com/p/aom7nmp7/ （五轴难度星级、单策略禁组合、Qwen2.5-VL-7B 底座、Q3 公示预期）
+10. 发布新闻（2026-07-10）：https://www.sohu.com/a/1048635684_122014422 等
+11. 规则手册（飞书，需登录，待抓取）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+12. HF 官方模型列表（UnifoLM 系列）：https://huggingface.co/unitreerobotics
+
+## 10. 下轮预告与押注
+
+- 优先深化：IP-U002（标注飞轮）的模板覆盖度与 e1 一致率；修剪：视 e2/e5 结果合并或降级 IP-U007。
+- 子轮灵感词建议：「测试时搜索与世界模型验证」×「课程学习与难度自适应」（对应 IP-U006/U007 深化）。
+
+**本轮最值得押注（一句话）**：把"步骤分"当训练目标的三件套——自动标注切阶段（IP-U002）→阶段条件化 VLA（IP-U001）→扰动后再接地运行时（IP-U003）——全部只依赖官方已给的数据与接口，无需真机即可启动，且同时攻最弱的两轴（计分对齐与人为干扰）。
 <!-- ARTIFACT:END -->

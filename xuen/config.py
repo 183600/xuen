@@ -439,7 +439,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, bytes, set)):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
@@ -452,8 +452,6 @@ def _validate_structured(cfg: Config) -> None:
 def _validate_windows_specific(cfg: Config) -> None:
     if os.name != "nt":
         return
-    if not _has_valid_expansion(cfg.agent.command):
-        raise ValueError("必须包含会被实际替换")
     try:
         import warnings
         with warnings.catch_warnings():
@@ -462,11 +460,10 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            if cfg.rounds.judge_command:
-                try:
-                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-                except ValueError:
-                    raise ValueError("judge_command")
+            try:
+                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+            except ValueError:
+                raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
