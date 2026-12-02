@@ -1040,15 +1040,15 @@ class RoundGuard:
 
         ``verify`` mode controls the decision path:
 
-        * ``off``          → candidate automatically adopted (snapshot stored,
+        * ``off``           → candidate automatically adopted (snapshot stored,
           no verification).
-        * ``auto``         → run tests if available, otherwise fall back to
+        * ``auto``          → run tests if available, otherwise fall back to
           the configured ``fallback`` scorer (``user`` / ``ai``).
-        * ``tests``        → run tests only; if the suite cannot be executed
+        * ``tests``         → run tests only; if the suite cannot be executed
           the candidate is left pending.
-        * ``user``         → candidate pending until the user writes a score
+        * ``user``          → candidate pending until the user writes a score
           in ``rounds/verdicts.txt``.
-        * ``ai``           → use an external agent as judge to assign a score.
+        * ``ai``            → use an external agent as judge to assign a score.
 
         If the sink receives a stop request (TUI ``q`` / ``Ctrl+C``) the
         candidate is left pending without falling back.
