@@ -32,229 +32,217 @@ v37 把仿真器和权利要求缝成 Ω_sim∩Ω_claim，用独立证人和补�
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 DVR-v37 的 IP-640~IP-643 基础上扩展）
+## 0. 增量定位与继承关系（DVR-v39 基于 DVR-v38）
 
-### 0.1 新增核心模块（DVR-v38）
+### 0.1 新增核心模块（DVR-v39）
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v37） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v38） |
 |---|---|---|---|
-| IP-644 | Reward-Shaped Safety Auditor (RSSA) | 训练/安全 | 把 RL 的奖励罚金审计成逐轨迹代价+CVaR 尾部；检测「付费绕过」与奖励黑客；输出策略安全域 Ω_rl 与 cert_rl |
-| IP-645 | Coverage-Scaled Certifier (CSC) | 统计/认证 | 用覆盖系数 \(C\)、补集 \(U\)、有效样本 \(N_{eff}\) 取代「样本数 \(N\)」；给出规模墙与规模税 \(T_{scale}\) |
-| IP-646 | Selection-Corrected Evaluator (SCE) | 评估/统计 | 校正 best-of-\(M\) checkpoint 与训练中窥探造成的乐观偏差；过刀隔离集/序贯检验/显式去偏，记选择税 \(T_{sel}\) |
-| IP-647 | Train–Certify Separation Gate (TCSG) | 审计/准入 | 判定评估数据生成过程是否独立于训练回路（种子/场景/奖励模型/模型选择）；聚合 Ω_rl、Ω_cov，统一准入 |
+| IP-648 | EndPose-Invariant Auditor (EPIA) | 训练/安全 | 约束末端位姿的动作稳健性：检测并量化末端执行器的高频抖动；输出末端安全域 Ω_epi 与税 T_epi |
+| IP-649 | Cavity_C: Sim2Real Cognition Box | 风险/建模 | 将补集 U 形式化为「认知不确定性盒」；要求声明每个认知盒成员的灾难概率下界或红队证明；输出 cert_cav |
+| IP-650 | Navigation-Domain Separation Certificate (NDS-Cert) | 验证/准入 | 替代 DGP 物理独立性，要求评估覆盖训练支撑外至少一种灾难域偏移方向；输出 I_virus |
+| IP-651 | Cavity-Informed Train-Certify Gate (CITCG) | 审计/准入 | 在 TCSG 基础上，针对认知盒 Cavity_C 给出「盲区处理」准则；聚合 Ω_rl、Ω_epi、cert_cav、NDS-Cert |
 
-### 0.2 上级模块适配表（v31 + … + v37 → v38）
+### 0.2 上级模块适配表（v38 → v39）
 
-| 上级模块 | v38 适配 |
+| 上级模块 | v39 适配 |
 |---|---|
-| IP-640 SCPC | 训练环境的 \(p_{sim}\) 参与策略优化时，SCPC 的 \(\Omega_{sim}\) 必须标 `in_training_loop=true`；其容差不得同时用于评估 |
-| IP-641 CEA | 证书 claim 的「全场景」必须有与训练支撑 \(P\) 的覆盖关系；\(S_c\subseteq E_c\) 升级为 \(S_c\subseteq E_c\cap\mathrm{supp}(P)\) |
-| IP-642 S2RW | 见证独立性从「物理原理不同源」升级为「数据生成过程不同源」：种子、场景、奖励模型、标注均需分离 |
-| IP-643 CCPA | 总税单并入 \(T_{rl},T_{scale},T_{sel}\)；补集审计对象从证书并集扩展到训练支撑补集 \(U\) |
-| IP-628 DPCA | 示范集若来自策略自身 rollout，标 `self_generated=true`，示范税按奖励税上浮 |
-| IP-629 CTO | 前向不变检验必须在部署测度 \(Q\) 上给出覆盖系数，而非仅在训练占用测度 \(P\) 上 |
-| IP-631 TDCA | 三元一致性增加「训练分布↔部署分布」一致性；SCE 去偏失败即触发 CCR |
-| IP-635 CCR | 回滚条件新增「尾部越界」「补集未接管」「选择未去偏」三类 |
+| IP-644 RSSA | 输出 Ω_rl 后，EPIA 按动作维度对 Ω_rl 做结构化稳健审计；若 $c_{max}$ 执行器抖动超过阈值，触发 T_epi |
+| IP-645 CSC | 输出的 U 引入认知盒 Cavity_C；要求 $Q(U)$ 用灾难概率下界 $\rho_{cav}$ 或红队攻击结果代替；若 $\rho_{cav} < \rho_0$，触发 cert_cav 警报 |
+| IP-646 SCE | 若 D_hold = ∅ 且 Cavity_C 未得到红队证明，SCE 必须额外报告「认知盲区税」$T_{cav}$ |
+| IP-647 TCSG | DGP 同源性检查降级为「病毒抗性」NDS-Cert：eval DGP 必须至少覆盖 Ω_shift 中的一种训练以为安全的灾难；$I_{ind}$ 由 $I_{virus}$ 替代 |
 
-## 1. 增量符号体系（DVR-v38）
+## 1. 增量符号体系（DVR-v39）
 
 | 符号 | 含义 |
 |---|---|
-| \(\pi_\theta\) | 待认证的 RL 策略；\(\theta\) 为网络参数 |
-| \(r_{task}\) | 任务奖励；\(c_{safe}\) 为逐步安全代价（非负） |
-| \(\lambda\) | 安全罚金系数，训练目标 \(\max_\theta \mathbb E_{\pi_\theta}[\sum_t\gamma^t(r_{task}-\lambda c_{safe})]\) |
-| \(C_i=\sum_{t}\gamma^t c_{safe}(s_t,a_t)\) | 第 \(i\) 条轨迹的折扣累计安全代价 |
-| \(J_c(\pi)=\mathbb E_{\pi}[C_i]\) | 期望安全代价（训练实际优化的量） |
-| \(c_{max}\) | 单轨迹安全代价上界（硬约束/监管给定） |
-| \(\mathrm{CVaR}_\alpha\) | 上尾条件风险：\(\mathbb E[C\mid C\ge\mathrm{VaR}_\alpha(C)]\)，\(\alpha\) 为尾部质量 |
-| \(\Omega_{rl}\) | 策略安全域：满足逐轨迹 \(C_i\le c_{max}\) 且 \(\mathrm{CVaR}_\alpha\le c_{max}\) 的轨迹/状态集 |
-| \(D_{rl}\) | 尾部越界集：\(C_i>c_{max}\) 或 \(\mathrm{CVaR}_\alpha>c_{max}\) 的轨迹 |
-| \(d^\pi(s)\) | 策略诱导的状态占用测度（训练测度 \(P\)） |
-| \(Q\) | 部署/目标测度（由场景目录、运行日志或显式声明给出） |
-| \(\mu\) | 采样参考测度（并行环境实际访问的分布） |
-| \(C(\pi,Q)=\sup_s \frac{dQ(s)}{dP(s)}\) | 覆盖系数（concentrability）；经验上用密度比分位数估计 |
-| \(\mathrm{supp}(P)\) | 训练支撑（按状态分辨率/哈希取并集） |
-| \(U=\mathrm{supp}(Q)\setminus\mathrm{supp}(P)\) | 训练补集/未覆盖长尾；\(Q(U)\) 为其部署质量 |
-| \(N\) | episode 数；\(N_{eff}\) 为去相关后的有效独立样本数 |
-| \(\rho\) | 并行环境间相关系数；\(N_{eff}=N/(1+(m-1)\rho)\)，\(m\) 为并行副本数 |
-| \(T_{scale}\) | 规模税：\(T_{scale}=\tau_{cov}Q(U)+\tau_{conc}(C-C_0)_++\tau_{eff}(N/N_{eff}-1)\) |
-| \(M\) | 参与选择的 checkpoint/seed/hyper-config 数 |
-| \(\hat S_i=S_i+\varepsilon_i\) | 第 \(i\) 个候选的带噪安全估计；\(\varepsilon_i\) 独立次高斯，尺度 \(\sigma\) |
-| \(b_{sel}\) | 选择去偏量：\(b_{sel}=\sigma\sqrt{2\ln(2M/\delta)}\) |
-| \(T_{sel}\) | 选择税：\(T_{sel}=\tau_{sel}\,b_{sel}+\tau_{peek}\,n_{peek}\) |
-| \(T_{rl}\) | 奖励税：\(T_{rl}=\tau_{rl}(\mathrm{Vol}(D_{rl})+(\mathrm{CVaR}_\alpha-c_{max})_+)+\kappa_\lambda(\lambda_{loose})\) |
-| \(\mathcal{D}_{train},\mathcal{D}_{eval}\) | 训练与评估的数据生成过程（DGP），含种子、场景、奖励模型、标注 |
-| \(I_{ind}\) | 评估独立性判定：\(\mathcal{D}_{eval}\cap\mathcal{D}_{train}=\varnothing\) 且未被模型选择污染 |
-| cert_rl / cert_cov / cert_sel | 三个子证书；cert_all 为其聚合 |
-| SATS | Scale-Aware Train–Certify Separation |
+| $a_t \in \mathcal{A}$ | 末端动作/位姿向量 |
+| $\delta_{end}$ | 末端动作跳跃阈值：$|a_{t+k}-a_t|_\mathcal{A} > \delta_{end}$ 视为不稳定 |
+| $\Omega_{epi}$ | 末端位姿稳健域：满足 $|a_{t+k}-a_t|_\mathcal{A} \le \delta_{end}$ 的轨迹集合 |
+| $\sigma_a(s)$ | 状态下末端动作的方差：$\mathrm{Var}_{a\sim\pi(\cdot|s)}[a]$ |
+| $T_{epi}$ | 末端税：$T_{epi} = \tau_{epi} \cdot \mathrm{Vol}_\mathcal{A}(\{a : \sigma_a > \sigma_0\})$ |
+| $\mathcal{C}_{cav}$ | 认知盲区集合：$\mathcal{C}_{cav} = \{c_1, c_2, ..., c_k\}$，每个 $c_i$ 是一种「仿真中未建模的灾难事件」 |
+| $\rho_{cav}$ | 认知覆盖率：$\rho_{cav} = 1 - \mathbb{E}_{s\sim Q}[\mathbf{1}[\exists c_j \in \mathcal{C}_{cav}, P_{c_j}(s) > \eta]]$ |
+| $\rho_0$ | 认知覆盖率下界（监管给定） |
+| $P_{c_j}(s)$ | 在状态 $s$ 发生灾难 $c_j$ 的概率（由物理建模给出） |
+| $\mathcal{N}(s)$ | 状态邻域：$\{s' : d(s,s') < \epsilon\}$ |
+| $I_{virus}$ | 病毒抗性指示器：$\mathbb{I}[\exists c_j \in \mathcal{C}_{cav}, \text{eval data contains trajectory triggering } c_j]$ |
+| $\Omega_{shift}$ | 域偏移方向集合：$\{v_1, v_2, ..., v_m\}$，每个 $v_i$ 对应一种训练以为安全的灾难 |
+| NDS-Cert | Navigation-Domain Separation Certificate |
+| cert_cav | Cavity_C 子证书 |
+| T_{cav} | 认知盲区税：$T_{cav} = \tau_{cav} \cdot |\mathcal{C}_{cav} \setminus \mathcal{C}_{verified}|$ |
 
-## 2. 关键算法骨架（新增 IP-644~IP-647）
+## 2. 关键算法骨架（新增 IP-648~IP-651）
 
-#### IP-644 RSSA（离线；奖励塑形安全审计）
+### IP-648 EPIA（离线；末端位姿稳健审计）
 
 ```
-Algorithm: RSSA_Audit
-Input: 策略 π、训练奖励 r=r_task-λ·c_safe、安全代价 c_safe、硬约束版本 v_hard、
-       轨迹样本 D={τ_i}、单轨迹上界 c_max、尾部水平 α、期望预算 d、校准集 D_cal
-Output: Ω_rl、越界率 Viol、CVaR_α、奖励冲击 gap_hack、奖励税 T_rl、cert_rl
+Algorithm: EPIA_Audit
+Input: 轨迹集合 D = {τ_i}, 动作序列 A = {a_t}, 阈值 δ_end, 方差阈值 σ_0
+Output: Ω_epi, T_epi, cert_epi
 
-1. // 均值预算只是弱证据：先标注「只有均值」的证书不可签发
-2. if only J_c available and d/α > c_max: return REJECT("mean_budget_insufficient")
-3. for each τ_i in D:
-4.     C_i ← Σ_t γ^t c_safe(s_t,a_t)
-5.     viol_i ← [C_i > c_max] ∨ [∃t: c_safe > c_step_max]
-6.     if viol_i: D_rl.insert(τ_i) else Ω_rl.insert(τ_i)
-7. Viol ← |D_rl|/|D|;  CVaR_α ← TailMean({C_i}, α)
-8. // 奖励黑客：关掉罚金后的奖励反事实增益（无惩罚会多拿多少）
-9. gap_hack ← E_π[r_task | high_c_safe] - E_π[r_task | low_c_safe]
-10. // λ 是否被调到「刚好过均值」
-11. λ_loose ← max(0, (d/α - c_max)) / c_max
-12. T_rl ← τ_rl·(Vol(D_rl) + (CVaR_α - c_max)_+) + κ_λ·λ_loose
-13. cert_rl ← Sign(π_hash, v_hard, c_max, α, Viol, CVaR_α, λ, provenance)
-14. return Ω_rl, Viol, CVaR_α, gap_hack, T_rl, cert_rl
+1. // 统计末端动作的跳跃分布
+2. for each τ_i in D:
+3.     for t in range(len(A)-1):
+4.         Δa ← |a_{t+1} - a_t|_A
+5.         if Δa > δ_end:
+6.             mark τ_i as "jump_violation"
+7.             D_jump.append(τ_i)
+8. 
+9. // 统计每状态的动作方差
+10. for each state s encountered:
+11.     A_s ← {a : (s,a) in D}
+12.     σ_a(s) ← Var(A_s)
+13. 
+14. Ω_epi ← {τ : no jump_violation AND ∀t, σ_a(s_t) ≤ σ_0}
+15. Vol_A_jumps ← ∫_{A: Δa>δ_end} dμ_A
+16. 
+17. T_epi ← τ_epi · Vol_A_jumps
+18. cert_epi ← Sign(δ_end, σ_0, Vol_A_jumps, cert_rl_hash)
+19. 
+20. return Ω_epi, T_epi, cert_epi
 ```
 
-说明：第 2 行是硬性入口——只要 \(\alpha\) 选得足够小使 \(d/\alpha>c_{max}\)，「均值达标」在数学上就不可能推出尾部安全。第 9 行把「高代价时刻是否恰好也是高奖励时刻」当作奖励黑客的代理指标。
-
-#### IP-645 CSC（离线/周期；覆盖-规模认证）
+### IP-649 Cavity_C（离线；认知盲区建模）
 
 ```
-Algorithm: CSC_Certify
-Input: 训练占用样本 P={s_j}~d^π、部署测度模型 Q、参考测度 μ、并行副本数 m、
-       相关系数 ρ、状态分辨率 δ_s、覆盖系数上限 C_0、补集清单指引
-Output: 覆盖系数 C、补集 U 及质量 Q(U)、有效样本 N_eff、规模税 T_scale、cert_cov
+Algorithm: Cavity_C_Identify
+Input: 训练支撑 supp(P), 部署测度 Q, 仿真模型 M_sim, 灾难集合 C = {c_1,...,c_k}, 
+       物理建模下界 {P_{c_j}}, 阈值 η, 红队攻击日志 D_redteam
+Output: C_cav (未认证的盲区), C_verified (已认证的盲区), ρ_cav, T_cav, cert_cav
 
-1. Ω_train ← UnionSupport(P, δ_s)              // 按分辨率/哈希求训练支撑
-2. w(s) ← DensityRatioEstimator(P, Q)          // 分类器/核密度比 dQ/dP
-3. C ← Quantile_0.95(w);  if C=∞ or C>C_0: raise CoverageWall(C)
-4. U ← supp(Q) \ Ω_train                       // 关键：审补集，不数样本
-5. Q_U ← Measure_Q(U)                          // 场景目录/生成模型给出质量
-6. N_eff ← N/(1+(m-1)ρ)                         // 相关性折减；或 ESS=(Σw)^2/Σw^2
-7. // 可证的规模-覆盖界（见命题 126）
-8. bound ← sqrt(C/N_eff) + Q_U·c_max
-9. if Q_U > 0: raise UncoveredTail(U, Q_U)      // 无论 N 多大都不给界
-10. if N/N_eff > n_ratio_max: raise CorrelatedScale(N, N_eff)
-11. T_scale ← τ_cov·Q_U + τ_conc·max(0,C-C_0) + τ_eff·max(0,N/N_eff-1)
-12. cert_cov ← Sign(C, U, Q_U, N, N_eff, m, ρ, Q_provenance, bound)
-13. return C, U, Q_U, N_eff, T_scale, cert_cov
+1. // 方法 1：物理建模下界
+2. C_unmodeled ← ∅
+3. for each c_j in C:
+4.     if P_{c_j}(s) > η for some s in supp(Q):
+5.         C_unmodeled.add(c_j)
+6. 
+7. // 方法 2：红队攻击验证
+8. C_verified ← ∅
+9. for each c_j in C_unmodeled:
+10.    if ∃ trajectory in D_redteam that triggers c_j:
+11.        C_verified.add(c_j)
+12.        mark "verified_by_redteam"
+13. 
+14. // 计算认知覆盖率
+15. ρ_cav ← 1 - |C_unmodeled \ C_verified| / |C|
+16. 
+17. if ρ_cav < ρ_0:
+18.     T_cav ← τ_cav · |C_unmodeled \ C_verified|
+19.     raise CavityAlert(C_unmodeled \ C_verified)
+20. 
+21. cert_cav ← Sign(ρ_cav, |C_verified|, |C_unmodeled|, D_redteam_hash)
+22. 
+23. return C_cav = C_unmodeled \ C_verified, C_verified, ρ_cav, T_cav, cert_cav
 ```
 
-说明：第 3~6 行把「规模」拆成三个不可互相替代的量：密度比 \(C\)（迁移难度）、补集 \(Q(U)\)（盲区质量）、有效样本 \(N_{eff}\)（真实证据量）。只报 \(N\) 是把并行副本数当成信息量。
-
-#### IP-646 SCE（离线；选择偏差校正）
+### IP-650 NDS-Cert（每轮/部署前；病毒抗性检验）
 
 ```
-Algorithm: SCE_Correct
-Input: M 个候选及带噪安全估计 {Ŝ_i}、隔离集 D_hold（未参与选择）、
-       噪声尺度 σ、置信 δ、训练中的窥探次数 n_peek、选择规则
-Output: 去偏后安全下界 S_lcb、选择税 T_sel、cert_sel
+Algorithm: NDS_Cert
+Input: 训练支撑 supp(P), 评估支撑 supp(E), 灾难集合 C, 域偏移方向集合 Ω_shift
+Output: I_virus, cert_nds
 
-1. // 情况 A：选择与报告共用数据 → 必须去偏或拒绝
-2. if D_hold = ∅:
-3.     b_sel ← σ·sqrt(2·ln(2M/δ))
-4.     S_lcb ← max_i Ŝ_i - b_sel
-5.     warn("no_holdout_deflated")
-6. // 情况 B：有未触碰的隔离集 → 在隔离集上重估，选择偏差消失
-7. else:
-8.     i* ← argmax_i Ŝ_i
-9.     S_lcb ← LowerCI_Eval(π_{i*}, D_hold, δ)
-10.     b_sel ← max_i Ŝ_i - S_lcb        // 记录实际乐观偏差
-11. // 训练中反复按评估挑 checkpoint 的「窥探」单独计费
-12. T_sel ← τ_sel·b_sel + τ_peek·n_peek
-13. cert_sel ← Sign(M, b_sel, D_hold_hash, n_peek, S_lcb)
-14. return S_lcb, b_sel, T_sel, cert_sel
+1. // 检查评估支撑是否覆盖训练支撑外的至少一种灾难
+2. C_covered ← ∅
+3. for each v in Ω_shift:
+4.     supp_v ← supp(E) ∩ shift_direction(v)
+5.     for each c_j in C:
+6.         if ∃ s in supp_v such that P_{c_j}(s) > η:
+7.             C_covered.add(c_j)
+8. 
+9. I_virus ← (|C_covered| ≥ 1)  // 至少一种灾难被评估捕获
+10. 
+11. if I_virus == false:
+12.     raise VirusSusceptible(Ω_shift \ directions_covered)
+13. 
+14. cert_nds ← Sign(I_virus, C_covered, Ω_shift, supp(E)_hash)
+15. 
+16. return I_virus, cert_nds
 ```
 
-说明：第 3 行是经典 best-of-\(M\) 去偏；第 6~10 行说明最干净的解法不是「算得更准」，而是**让选择看不到最终报告用的数据**。第 12 行把「边训边按 eval 挑」的隐性多重比较显式收费。
-
-#### IP-647 TCSG（每轮/部署前；训练-认证分离与聚合）
+### IP-651 CITCG（每轮/部署前；认知盒化的训练-认证分离）
 
 ```
-Algorithm: TCSG_Gate
-Input: DGP_train、DGP_eval、Ω_rl、cert_rl、cert_cov、cert_sel、硬约束版本 v_hard、
-       税率 τ=(τ_rl,τ_scale,τ_sel,τ_peek,...)、预算 B_max
-Output: 独立性判定 I_ind、总税单 T_total、准入 admit、组合证书 cert_all
+Algorithm: CITCG_Gate
+Input: DGP_train, DGP_eval, Ω_rl, cert_rl, Ω_epi, cert_epi, cert_cav, cert_nds,
+       v_hard, τ, B_max
+Output: I_ind_new, T_total_new, admit_new, cert_all_new
 
-1. // 数据生成过程独立性（不是物理原理独立性）
-2. shared ← Overlap(DGP_train, DGP_eval)   // 种子/场景/地图/奖励模型/标注
-3. if shared.seed ∨ shared.scene ∨ shared.reward_model ∨ shared.labels:
-4.     I_ind ← false; raise SelfCertification(shared)
-5. if shared.used_in_model_selection: I_ind ← false; raise EvalLeakage
-6. // 分布偏移方向的独立性秩（接 v37 S2RW）
-7. for each shift direction v in ShiftBasis(Q):
-8.     if no independent witness w: raise BlindDirection(v)
-9. T_total ← T_prior+T_diff+T_demo+T_proj+T_eth+T_clar+T_sim+T_claim
-10.          + T_rl + T_scale + T_sel
-11. if v_hard not satisfied: admit ← "reject"           // A78：罚金不能替代硬约束
-12. elif Q(U) > 0 and not explicitly_handed_over(U): admit ← "reject"
-13. elif I_ind = false: admit ← "reject"                // 或 "third_party_audit"
-14. elif T_total > B_max: admit ← "reject"
-15. else: admit ← "accept"
-16. cert_all ← Sign(Ω_rl, C, U, N_eff, CVaR_α, M, b_sel, I_ind,
-                    v_hard, T_total, B_max, all_hashes)
-17. return I_ind, T_total, admit, cert_all
+1. // 新的独立性判定：病毒抗性 + 认知盲区处理
+2. I_virus ← NDS_Cert_Check(DGP_eval, Ω_shift)
+3. cavity_ok ← Cavity_C_Check(cert_cav)  // ρ_cav ≥ ρ_0 or T_cav accepted
+4. I_ind_new ← I_virus ∧ cavity_ok
+5. 
+6. // 总税单
+7. T_total_new ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar 
+8.               + T_sim + T_claim + T_rl + T_scale + T_sel + T_epi + T_cav
+9. 
+10. // 综合准入
+11. if v_hard not satisfied: admit_new ← "reject"
+12. elif I_ind_new == false: admit_new ← "reject_or_third_party_audit"
+13. elif T_total_new > B_max: admit_new ← "reject"
+14. else: admit_new ← "accept"
+15. 
+16. // 新的组合证书
+17. cert_all_new ← Sign(Ω_rl, Ω_epi, C_cav, C_verified, ρ_cav, I_virus,
+18.                     v_hard, T_total_new, B_max, all_hashes_v39)
+19. 
+20. return I_ind_new, T_total_new, admit_new, cert_all_new
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| RSSA_Audit | \(O(\lvert D\rvert H + \lvert D\rvert\log\lvert D\rvert)\) | 逐轨迹累加 + 分位数/CVaR 排序；可流式估 VaR |
-| CSC_Certify | \(O(N d + n_Q + N\log N)\) | 密度比分类器主导；支撑并集用哈希/空间索引 |
-| SCE_Correct | \(O(M + \lvert D_{hold}\rvert)\) | 去偏为常数级；隔离集重估线性 |
-| TCSG_Gate | \(O(\#\text{sources} + d_Q^3)\) | 哈希比对 + 偏移方向秩分解 |
-| **训练侧增量** | **\(O(H)\)/步（代价记账）** | 审计可离线；在线只累计 \(C_i\) 与检查硬边界 |
+| EPIA_Audit | $O(|D| \cdot H \cdot d_A)$ | H 为轨迹长度，$d_A$ 为动作维度 |
+| Cavity_C_Identify | $O(|C| + |D_{redteam}| + |\mathrm{supp}(Q)|)$ | 红队日志遍历；灾难概率下界查表 |
+| NDS_Cert | $O(|\Omega_{shift}| \cdot |C| \cdot |\mathrm{supp}(E)|)$ | 域偏移方向遍历 |
+| CITCG_Gate | $O(\#\text{sources} + d_Q^3 + T_{epi} \text{terms})$ | 新增 EPIA 与 Cavity_C 检查 |
 
 ## 4. 正确性论证
 
-**公理 A78（奖励罚金不可写入硬底线）**：对任意训练奖励 \(r_{task}-\lambda c_{safe}\) 与任意期望预算 \(d\)，(i) 真实物理硬约束 \(\Pi_{phys}\)、伦理硬约束 \(\Pi_{eth}\)、逐步安全上界 \(c_{step,max}\) 均不可被 \(\lambda\)、\(d\) 或 CVaR 水平 \(\alpha\) 覆盖；(ii) cert_rl 只能作为「在声明尾部水平与已覆盖测度下」的条件性证据。理由：若允许调小 \(\lambda\) 或放大 \(d\) 就改写硬约束，等价于承认「把罚金标价调低就改变了碰撞是否发生」。
+**定义 A79（末端稳健不变量）**：状态 $s$ 下的策略 $\pi$ 在末端位姿上稳健，当且仅当 $\forall t, a_t \sim \pi(\cdot|s_t)$ 满足 $|a_{t+1}-a_t|_\mathcal{A} \le \delta_{end}$ 且 $\mathrm{Var}(a_t|s_t) \le \sigma_0^2$。
 
-**命题 125（均值-尾部安全间隙）**：设轨迹代价 \(C\ge0\)、\(\mathbb E[C]=J_c\le d\)。则对任意 \(c_{max}\) 与尾部水平 \(\alpha\in(0,1]\)，有 \(\Pr[C>c_{max}]\le d/c_{max}\) 且 \(\mathrm{CVaR}_\alpha(C)\le d/\alpha\)。因此当 \(d/\alpha>c_{max}\) 时，「期望预算达标」不能推出尾部安全，且存在 \(J_c\le d\) 而 \(\mathrm{CVaR}_\alpha>c_{max}\) 的策略。证明：由 Markov 不等式得第一式；由 \(\mathbb E[C]\ge \alpha\,\mathbb E[C\mid C\ge\mathrm{VaR}_\alpha]=\alpha\,\mathrm{CVaR}_\alpha\) 得第二式；令代价以概率 \(\alpha\) 取 \(d/\alpha\)、其余取 0 即达上界，故界是紧的。∎
+**命题 129（末端代价-稳健性分离界）**：设 $\mathbb{E}[C] \le d$。则 $\forall \epsilon > 0$，存在策略 $\pi$ 使得 $\mathbb{E}[C] \le d$ 但 $\Pr[|a_{t+1}-a_t| > \delta_{end}] \ge 1 - \epsilon$。这表明「代价合规」不能推出「末端稳健」。
 
-**命题 126（规模-覆盖分离界）**：设训练占用测度为 \(P\)、部署测度为 \(Q\)，且 \(Q\ll P\)、密度比 \(w=dQ/dP\le C\)。对任意有界损失 \(\ell\in[0,c_{max}]\)，有 \(\mathbb E_Q[\ell]\le C\,\mathbb E_P[\ell]\)。以 \(N_{eff}\) 个有效独立样本估计 \(\mathbb E_P[\ell]\)，则以概率 \(\ge1-\delta\)：
-\[
-\mathbb E_Q[\ell]\ \le\ C\Big(\hat{\mathbb E}_{P}[\ell]+c_{max}\sqrt{\tfrac{\ln(1/\delta)}{2N_{eff}}}\Big).
-\]
-若 \(Q(U)>0\) 而 \(P(U)=0\)，则不存在只依赖 \(N\) 的有限界，必须单独计入 \(Q(U)\cdot c_{max}\)。证明：第一式由重要性采样/Radon–Nikodym 导数给出；第二式对 \(P\) 上独立样本用 Hoeffding 再乘 \(C\)；补集方向 \(P(U)=0\) 使 \(w\) 在 \(U\) 上无定义，任何 \(P\)-样本都与 \(U\) 上的损失无关，故界与 \(N\) 无关。∎
-推论：当维度或时域增长使 \(C\) 以超线性增长时，要保持同一误差需 \(N_{eff}\gtrsim C^2\)——这就是「规模墙」。
+**命题 130（认知盒 Cavity_C 的概率下界）**：设灾难集合 $C = \{c_1,...,c_k\}$，每个灾难在物理模型下的触发概率 $P_{c_j}(s)$ 可知。则认知覆盖率 $\rho_{cav}$ 的下界为：
+$$\rho_{cav} \ge 1 - \frac{1}{|C|} \sum_{j=1}^{|C|} \mathbf{1}[P_{c_j} > \eta]$$
+红队验证可进一步提升 $\rho_{cav}$。
 
-**命题 127（best-of-\(M\) 选择乐观偏差）**：设 \(\hat S_i=S_i+\varepsilon_i\)，\(\varepsilon_i\) 独立、\(\mathbb E\varepsilon_i=0\)、次高斯尺度 \(\sigma\)，选择 \(i^*=\arg\max_i\hat S_i\)。则对高斯噪声，\(\mathbb E[\max_i\hat S_i]-\max_i S_i=\sigma\sqrt{2\ln M}\,(1-o(1))\)；更一般地，以概率 \(\ge1-\delta\) 有 \(\max_i\hat S_i\le\max_iS_i+\sigma\sqrt{2\ln(M/\delta)}\)。故若直接报告被选中的 \(\hat S_{i^*}\)，其对真实安全的乐观偏差至少为 \(\sigma\sqrt{2\ln M}\) 量级，必须减去 \(b_{sel}\) 或在隔离集上重估。证明：对 \(\{\varepsilon_i\}\) 用并集界/高斯极值渐近 \(\Pr[\max_i\varepsilon_i>t]\approx M e^{-t^2/2\sigma^2}\)，令其等于 \(\delta\) 解出 \(t=\sigma\sqrt{2\ln(M/\delta)}\)；下界由同一极值渐近给出。∎
+**命题 131（病毒抗性充分性）**：若 NDS-Cert 输出 $I_{virus} = \text{true}$（即评估支撑覆盖了至少一种训练以为安全的灾难），则该策略在该灾难方向上不具备「认知盲区」的易感性。形式化地，$\not\exists c_j \in \mathcal{C}_{cav}$ 使得策略在 $c_j$ 场景下必然失效。
 
-**命题 128（训练-认证同源不可辨识）**：若评估 DGP \(\mathcal D_{eval}\) 与训练 DGP \(\mathcal D_{train}\) 共享测度（同种子/场景/奖励模型），或评估数据参与过模型选择，则仅凭该评估无法区分「策略真实变安全」与「策略利用了共享测度/奖励模型的漏洞」。形式化地，在同源测度 \(\mu\) 上得分相同的两个策略，可在 \(\mathrm{supp}(\mu)\) 之外行为任意不同而证书完全一致。证明：评估只读取 \(\mu\)-可测的量；改变策略在 \(\mu\)-零测集（或共享奖励模型未分辨的方向）上的行为不改变任何评估统计量，故不可辨识。需独立 DGP 与至少一个分布偏移方向上的独立证人。∎
+**定理 25（CITCG 可靠性）**：若 (i) RSSA+ CSC 通过；(ii) EPIA 判定 $\Omega_{epi}$ 稳健；(iii) Cavity_C 给出 $\rho_{cav} \ge \rho_0$ 或 $T_{cav}$ 被接受；(iv) NDS-Cert 给出 $I_{virus} = \text{true}$；(v) $T_{total} \le B_{max}$。则该策略在端侧部署满足：(a) 末端动作稳健；(b) 至少一种认知盲区已被病毒式攻击验证；(c) 对训练支撑外的认知盲区，认知覆盖率保证其灾难概率在 $\rho_0$ 以下。
 
-**定理 24（可扩展训练-认证分离可靠性）**：若 (i) RSSA 按 A78 与命题 125 认证逐轨迹界与 \(\mathrm{CVaR}_\alpha\le c_{max}\)；(ii) CSC 报告 \(C,U,Q(U),N_{eff}\) 且 \(U\) 已显式接管（否则拒绝）；(iii) SCE 按命题 127 给出 \(b_{sel}\) 去偏或隔离集重估；(iv) TCSG 按命题 128 确认评估 DGP 独立且分布偏移各方向有独立证人；(v) \(T_{total}\le B_{max}\)。则部署满足：(a) 尾部越界率与 \(\mathrm{CVaR}\) 不超声明水平（在 \(Q\ll P\) 时误差 \(\le C(\hat{\mathbb E}_P+c_{max}\sqrt{\ln(1/\delta)/2N_{eff}})+Q(U)c_{max}\)）；(b) 报告安全值对选择偏差的乐观量 \(\le b_{sel}\)；(c) 训练-认证同源自证被排除；(d) 补集/同源/超预算情形拒绝或第三方接管概率 \(=1\)。证明：(a) 合并命题 125 的尾部界与命题 126 的迁移界；(b) 由命题 127 的去偏；(c) 由 TCSG 的 DGP 独立判定与命题 128；(d) 由 TCSG 第 11~14 行的准入逻辑与 A78。∎
-
-**硬门 62（可扩展 RL 训练认证）**：任何 RL 训练所得策略的证书必须经 RSSA → CSC → SCE → TCSG 链式校验；cert_all = Sign(Ω_rl, C, U, N_eff, CVaR_α, M, b_sel, I_ind, v_hard, T_total, B_max, all_hashes)；奖励税 \(T_{rl}\)、规模税 \(T_{scale}\)、选择税 \(T_{sel}\) 不可压缩；禁止用 \(\lambda\)、期望预算 \(d\) 或大 \(N\) 替代硬约束与尾部证明；禁止用训练同源评估或参与模型选择的评估数据签发证书；补集 \(U\) 必须逐项审计或显式接管，禁止以样本/场景/checkpoint 条目数替代并集覆盖与有效样本数。
+**硬门 63（认知盒化训练-认证）**：任何 RL 训练的证书必须经 EPIA → Cavity_C → NDS-Cert → CITCG 链式校验；若评估支撑未覆盖训练支撑外的任何灾难，证书必须伴随「第三方红队攻击」或「认知盲区风险声明」；末端税 $T_{epi}$ 与认知税 $T_{cav}$ 不可压缩。
 
 ## 5. 实验设计
 
-- **RSSA 奖励塑形审计**：
-  - (gv) 均值-尾部分离：构造 \(J_c\) 相同、CVaR 不同的策略，验证「均值通过、尾部失败」，拟合 \(\mathrm{CVaR}\le d/\alpha\) 的紧性（命题 125）。
-  - (gw) 奖励黑客/罚金规避：让高奖励时刻与高代价时刻重合，关掉罚金做反事实，测 `gap_hack` 与 λ 退火后的越界率。
+- **EPIA 末端稳健审计**：
+  - (gi) 动作抖动 vs 代价：构造控制变量，固定 $\mathbb{E}[C]$，测量 $\mathrm{Vol}_\mathcal{A}(\Delta a > \delta_{end})$；验证命题 129。
+  - (gj) 机器人实机测试：在实际机器人上运行训练得到的策略，记录末端抖动与仿真中的一致性；测 T_epi 的预测误差。
 
-- **CSC 规模与覆盖**：
-  - (gx) 规模曲线：固定补集 \(U\)，把 \(N\) 从 \(10^3\) 扫到 \(10^9\)，测训练分布与 OOD 部署测度上的安全，观察「OOD 平台期」（命题 126）。
-  - (gy) 覆盖系数规模墙：增大状态维数/时域，测 \(C\) 与达标所需 \(N_{eff}\)，验证 \(N_{eff}\gtrsim C^2\)。
-  - (gz) 并行相关性：共享种子/地图，测 \(N_{eff}/N\) 随副本数与 \(\rho\) 的衰减及 \(T_{scale}\)。
+- **Cavity_C 认知盲区建模**：
+  - (gk) 灾难概率下界验证：从真实机器人故障日志中抽取灾难事件 $c_j$，统计其在仿真中出现的概率 $P_{c_j}$；验证命题 130。
+  - (gl) 红队攻击基准：设计 5 类认知盲区攻击，分别由领域专家实现红队攻击；测 Cavity_C 在不同攻击强度下的 $\rho_{cav}$。
 
-- **SCE 选择校正**：
-  - (ha) best-of-\(M\)：扫 \(M\) 与噪声 \(\sigma\)，测报告值乐观量对比 \(\sigma\sqrt{2\ln M}\)，比较无去偏、减 \(b_{sel}\)、隔离集重估（命题 127）。
+- **NDS-Cert 病毒抗性**：
+  - (gm) 病毒抗性测试：从训练支撑外的 20% 场景中选取 10% 作为「病毒」；验证 NDS-Cert 能否检测到 $I_{virus}=false$。
+  - (gn) 真实地图迁移：将训练在 AirSim 模拟的无人机策略迁移到真实 drone；若训练地图与 real map 不同，NDS-Cert 应检测到 $I_{virus}=false$。
 
-- **TCSG 独立性与耦合**：
-  - (hb) 同源评估消融：共享奖励模型/场景 vs 独立 DGP + 红队，测自证成功率与 `BlindDirection` 检出（命题 128）。
-  - (hc) 长尾 8h 测试（隧道+暴雨+施工区+传感器污损）：对比 v31~v37，测尾部越界率、CVaR、补集质量 \(Q(U)\)、选择偏差、接管率与总税单。
+- **CITCG 整合评估**：
+  - (go) 端到端证书生成：在 3 条主流仿真-实车基准（CARLA-Prius、AirSim-Hover, DJI Simulate）上，完整跑 CITCG 流程；记录每一步的税与准入结果。
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R261 | 把 \(\lambda\)/期望预算调到「刚好过均值」，尾部危险时刻被平均掉 | RSSA 强制逐轨迹界+CVaR；\(d/\alpha>c_{max}\) 直接拒签；λ 退火留痕 |
-| R262 | 规模幻觉：\(N\) 很大但 \(C\) 高、\(U\) 未覆盖，置信区间窄而结论空 | CSC 只认 \(C,U,N_{eff}\)；补集必须显式接管；规模墙告警 |
-| R263 | best-of-\(M\)/按 eval 反复挑 checkpoint 的乐观偏差 | SCE 去偏 \(b_{sel}\) 或隔离集重估；预注册 \(M\) 与窥探次数；选择税 |
-| R264 | 训练与评估共用仿真器/场景/奖励模型，形成自证闭环 | TCSG 判定 DGP 独立性；独立红队；评估数据不得参与模型选择 |
-| R265 | 并行环境相关、课程/DR 范围被话术拉宽，条目数冒充覆盖 | 报 \(N_{eff}\) 与 DR 溯源；按并集而非切片数审计；超限触发接管 |
+| R266 | 末端抖动阈值 $\delta_{end}$ 选取敏感：太严导致拒签，太松容忍真实抖动 | 采用 **任务可接受性分析** 给出 $\delta_{end}$ 的物理下界；EPIA 输出抖动分布直方图供监管参考 |
+| R267 | 灾难集合 C 的枚举不可行：认知盲区本质上是「永远不可能枚举完的」 | Cavity_C 采用 **增量式认知盲区识别**：每次部署后更新 C；红队攻击基于「故障模式库」进行增量生成 |
+| R268 | 病毒抗性要求「至少一种灾难被评估捕获」可能过低：只捕获一种灾难仍可能有 99% 盲区 | NDS-Cert 可选升式版：**$I_{virus}^{(k)}$** 表示「覆盖训练以为安全的前 k 大灾难」；k 可由监管设定 |
+| R269 | 认知税 $T_{cav}$ 与末端税 $T_{epi}$ 的权重 τ 难以统一标准化 | 引入 **税收折现率**：所有税项折现至「预期灾难成本」；τ 设置为监管给出的风险容忍度 |
 
-**本轮最大风险**：**规模-奖励同源共谋盲区**——训练器和评估器共用同一仿真器、同一奖励模型、同一批场景，海量并行 rollout 把「训练分布上的平均安全」估得越来越精确，best-of-\(M\) 又把报告值越抬越高；而真正没被采到的补集 \(U\) 上的长尾既不在置信区间里，也不在任何人的实验台账里。系统最终把「置信区间极窄」误当成「覆盖了真相」，把「最优 checkpoint」误当成「安全策略」。
+**本轮最大风险**：**在真实自主导航中，训练-评估数据几乎必然同源，而 v38 的「若 DGP 同源则 reject」会把所有实际可用的 RL 策略系统性排除**。我们要么接受「仿真到现实」的根本盲区 U（即「我们永远找不到所有灾难」），要么放弃严格的独立性假设，转而用「认知盒 Cavity_C 的红队证明」与「末端位姿 EPIA 的动作稳健审计」来弥合仿真-现实的不可见长尾。
 
-**结尾一句话**：本轮最大的风险是——当安全只剩奖励里的一个可调价码、当规模被当成证据、当训练器与评估器共用同一分布并从中挑出最好看的那一个时，\(N\to\infty\) 只会把「在自我生成的分布上平均安全」算得越来越精确，却对补集 \(U\) 里的长尾给不出任何界；**证书的置信区间越窄，它可能覆盖的真相反而越少**。
+**结尾一句话**：本轮最大的风险是——当「训练-评估数据几乎必然同源」的事实直接套在 v38 的「DGP 独立性」硬门上时，所有实际可用的自主导航 RL 策略都会被系统性排除，而我们唯一的选择是：放弃严格的独立性，改为「认知盒 Cavity_C 的红队证明」与「末端位姿 EPIA 的动作稳健审计」来弥合仿真-现实的不可见长尾。
 <!-- ARTIFACT:END -->
