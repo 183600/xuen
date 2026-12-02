@@ -91,64 +91,15 @@ def ensure_state_file(path: Path, task: str) -> str:
     return read_state_file(path)
 
 
-def _spans(text):
-    """Return sorted list of valid (start, end) spans for all section blocks.
-
-    A valid block is identified by a ``<!-- NAME:START -->`` marker followed
-    later by the same ``NAME``'s first ``<!-- NAME:END -->`` marker.  Markers
-    that fall inside another block's interval are treated as that block's
-    legitimate content, not as independent boundaries.
-
-    Returns pairs sorted by start position, with duplicates/containing/conflicting
-    pairs removed per the filtering logic below.
-    """
-    marks = [
-        (m.start(1), m.end(1), m.group(2), m.group(3) == "START")
-        for m in section_marker_pattern().finditer(text)
-    ]
-    marks.sort(key=lambda m: m[0])
-    candidates = []
-    for pos, _, nm, is_start in marks:
-        if not is_start:
-            continue
-        match = next((m for m in marks if m[0] > pos and m[2] == nm and not m[3]),
-                     None)
-        if match is not None:
-            candidates.append((nm, pos, match[1]))
-    candidates = [
-        candidate for candidate in candidates
-        if not any(
-            other != candidate and other[0] == candidate[0]
-            and other[1] < candidate[1] < other[2]
-            for other in candidates
-        )
-    ]
-    invalid = set()
-    for i, candidate in enumerate(candidates):
-        for j, other in enumerate(candidates):
-            if candidate[0] == other[0]:
-                continue
-            if candidate[1] < other[1] and other[2] <= candidate[2]:
-                inner_elsewhere = any(
-                    prior != other and prior[0] == other[0]
-                    and (prior[2] <= candidate[1]
-                         or prior[1] >= candidate[2])
-                    for prior in candidates
-                )
-                invalid.add(j if inner_elsewhere else i)
-    return sorted((a, b) for i, (_, a, b) in enumerate(candidates)
-                  if i not in invalid)
-
-
 def _first_span(text: str, name: str) -> tuple[int, int] | None:
     """Return the (start, end) interval of the first valid ``<name>`` block.
 
-    Scans the spans produced by ``_spans`` and returns the first interval whose
-    START marker matches ``name``.  If no valid block of that name exists,
-    returns ``None``.
+    Scans the spans produced by ``_section_spans`` and returns the first
+    interval whose START marker matches ``name``.  If no valid block of that
+    name exists, returns ``None``.
     """
     marker = f"<!-- {name}:START -->"
-    for a, b in _spans(text):
+    for a, b in _section_spans(text):
         if text.startswith(marker, a):
             return (a, b)
     return None

@@ -7,7 +7,7 @@
 #   3. python main.py "你的研究任务"
 #
 # 配置查找顺序：
-#   -c/--config 指定的路径 → ./config.yaml → ./config.yml → ./xuen.yaml
+#   -c/--config 指定的路径 → ./config.yaml
 #
 # 配置文件自身必须存在；除 agent.command 外，其余字段均可省略。
 # 命令行参数的优先级高于配置文件。
@@ -80,8 +80,8 @@ prompt:
 # 首次运行时由外部 agent 分批生成词库，保存至 <workspace>/words.txt。
 # 每轮从词库中纯随机抽取灵感词，抽样过程不调用模型。
 words:
-  count: 1000     # 目标词库规模（正整数）；用于生成时的目标收集数
-  batch: 100      # 每批请求的词数；agent 每次向外部 agent 请求的数量
+count: 1000     # 目标词库规模（正整数）；生成时的目标词数
+batch: 100      # 每批向外部 agent 请求的词数
   pick: 2         # 每轮抽取的灵感词数量（>= 0；0 = 不使用灵感词）
   reuse: true     # words.txt 已存在时是否直接复用；false 强制重新生成
                   # （--regen-words 同样会忽略旧词库）
