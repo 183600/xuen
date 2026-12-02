@@ -188,26 +188,6 @@ def _has_valid_expansion(command: str) -> bool:
     return has_prompt_file
 
 
-def _require_prompt_placeholder(field: str, command: Any) -> None:
-    """命令模板必须含一个会被实际替换的提示词占位符。
-
-    判断复用 ShellAgent 的实际渲染逻辑（command_receives_prompt），而不是
-    用正则近似匹配 "$prompt" 子串：被 shell 转义的 \\$prompt、shell 注释、
-    heredoc 正文等无法安全展开的语境里的占位符虽然包含子串，渲染时并不
-    会替换，提示词会被静默丢弃——这正是配置校验要拦下的场景。
-    延迟导入：避免 --help 等路径也背上 agents 的依赖。"""
-    if not isinstance(command, str) or not command.strip():
-        return
-    from .agents import command_receives_prompt
-    if command_receives_prompt(command):
-        return
-    raise ValueError(
-        f"{field} 必须包含会被实际替换的 $prompt 或 $prompt_file 占位符"
-        "（被转义的 \\$prompt、shell 注释、heredoc 正文等无法安全展开的"
-        "语境里的占位符不会被替换）"
-    )
-
-
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not command:
         raise ValueError(f"{field} 不能为空")
@@ -436,9 +416,6 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
 
     if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
         raise ValueError("judge_command")
-    # 与 agent.command 同口径：评审命令收不到提示词时，AI 评分会静默拿不到
-    # 候选内容而永远解析不出分数
-    _require_prompt_placeholder("rounds.judge_command", rounds.judge_command)
 
 
 def _validate_agent(agent: AgentConfig) -> None:
@@ -448,9 +425,6 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.timeout")
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
-    # 模板缺少会被实际替换的占位符时提示词会被静默丢弃：agent 收不到任何
-    # 输入，循环空转
-    _require_prompt_placeholder("agent.command", agent.command)
 
 
 def _validate_prompt(prompt: PromptConfig) -> None:
@@ -465,9 +439,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, bytes, bytearray)):
-        # YAML 的 !!binary / !!set 不是路径：str() 会把它们变成 Python
-        # repr（"b'ws'" / "{'ws'}"），静默建出名为 repr 的目录
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
@@ -488,13 +460,10 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            # judge_command 可留空（留空表示复用 agent.command）：空值没有
-            # 命令可校验，也不能按「不能为空」拒绝整份配置
-            if cfg.rounds.judge_command:
-                try:
-                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-                except ValueError:
-                    raise ValueError("judge_command")
+            try:
+                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+            except ValueError:
+                raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
