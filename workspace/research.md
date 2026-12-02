@@ -1,416 +1,331 @@
 <!-- IDEA:START -->
-**灵感词**：通用操作、放置
+# UniBot 参赛创新研究 · UB-U1（灵感循环第 1 轮）
 
-**继承关系**：本轮（DVR-v43）继承 DVR-v42 的「LLM 计划-技能-本体三角接地认证」（LPE-Tri：LPGA/CVC/PHA/EVA/LPG-Cert/LPTG、硬门 66、A82–A85、命题 139–144、定理 28、R278–283），把它从「在给定任务、给定技能库、给定本体下认证一条计划」推进到**「通用操作策略在开放任务分布与放置目标集上的覆盖认证」**：被认证的对象不再是某条计划的某次采样结果，而是**任务覆盖 → 目标规格 → 放置物理接地 → 后效可供性**的整条泛化链。新构思：**通用操作-放置覆盖认证（Generalist Manipulation–Placement Coverage Certification, GMPC）**：把「通用覆盖域」Ω_gen、「目标规格域」Ω_goal、「放置物理接地域」Ω_place、「后效可供性域」Ω_aff 设为四个新的可审计对象，并把「长尾/组合未覆盖」的通用腔隙 U_gen、「语言→目标集歧义」的目标腔隙 U_goal、「目标集未被覆盖/非稳定/未沉降」的放置腔隙 U_place、「放置破坏未来可用性」的后效腔隙 U_aff 单独记账。本轮编号自 IP-667、命题 145、定理 29、公理 A86、R284 顺延。
+**灵感词**：多模态交互、任务分解、数据标注
 
-v42 已把「LLM 是确定性编译器」「上下文固定」「单一固定本体」「单步即安全」四个默认真拿掉。但 v42 仍隐含四个默认：(D1) **任务分布是给定的、有限的，认证只对给定计划负责**——「通用」这个量词从未进入证书；(D2) **技能前提 P_j 足以刻画放置成功**——放置的「成功」被当成一个点或一次检查，而不是一个目标集上的性质；(D3) **放置是任务终点**——放完即结束，不改变未来可供性；(D4) **基准成功≈部署成功**——评测样本与部署同分布、无泄漏、无组合外推。通用操作打破 D1、D4：一个「通用」策略是对**开放任务/物体/容器/关系/场景分布**的声明，其正确性单位是**分层覆盖**与**能力边界**，平均值会被头部任务掩盖长尾失败；组合外推（新物体×新容器×新关系）在 i.i.d. 基准上几乎不可见。放置打破 D2、D3：放置的语义目标是一个**集合**（「放在架子上」对应一片可行终态），成功还要求**支撑、稳定、沉降、无碰撞**，且放置会把世界改写成下一步的前提——它可能堵住抽屉、遮住把手、让物体未来不可达。于是一个通用策略可以在基准混合分布上高分、在采样到的某个放置终态上通过、v42 的 LPGA/CVC/PHA/EVA 全绿，却在**部署长尾组合**或**目标集的另一片区域**或**沉降后/下一步**静默失败。
+**本轮定位与继承关系**：本轮开启新研究线「UniBot 参赛策略研究」（编号自 IP-U001、命题 P-U1、风险 R-U001 顺延），与状态文件原有 DVR-v42「安全认证」线**不同源**：原线研究部署认证，本轮研究**竞赛性能**。DVR-v42 区块按任务要求被整体覆盖（原内容为另一研究程序的产物，与本任务无关），但显式继承三处跨域思想并标注来源：
+1. 「计划→技能绑定 + 前提可行」（v42 定义 A82）→ 竞赛版**「指令→阶段绑定 + 阶段前提」**：语言不直接编译为动作，而绑定到阶段序列，每阶段带可检查前提；
+2. 「执行前前提再验证 / 边缘否决钩子」（v42 PRG）→ 竞赛版**「扰动后再接地」**：chunk 盲执行被打破，异常触发回退到最近稳定阶段重入；
+3. 「双延迟预算」（v42 CESA R2）→ 竞赛版**「延迟即计分项」**：官方记录逐步延迟与动作统计规律并可能随成绩公布（unibot_submission README §6，检索 2026-12-02），推理工程从"部署细节"升级为"计分维度"。
 
-于是 v43 要命名的新盲区是：**通用性被平均成功率冒充、放置成功被单点采样冒充；策略在基准混合分布与某个采样终态上通过，却在部署长尾组合上、在目标集的未采样区域里、在沉降与后续任务中被物理世界静默否决；这些失效不落在 v42 的任何一条计划-技能-本体证据链里，LPGA/CVC/PHA/EVA/LPG-Cert/LPTG 全部显示绿色。**
+**本轮核实到的赛事事实（检索日期 2026-12-02，完整来源表见产物区 §9）**：
+- UniBot-V1 挑战赛：Unitree G1 平台、32 项真实桌面操作任务（抓取/放置/双手协调）、32000 演示样本、169 小时真机数据（官方 challenges 页）；
+- 计分 = 平均成功率 + 步骤分综合排序；每任务有「得分点（满分 100）」（官方首页/挑战赛页）；**榜单页截至 2026-12-02 显示"Coming Soon"，未发现任何公开头部成绩**；简报中"榜首成功率不到 30%"按**未核实前提**对待，仅作瓶颈分析输入；
+- 五类泛化场景：位置变化⭐⭐、干扰物⭐⭐⭐、桌面背景⭐⭐⭐、未见物品⭐⭐⭐⭐、人为干扰（测试中有人推/拍/挡）⭐⭐⭐⭐⭐（smzdm 转述官方，二手来源）；
+- 单一策略完成全部 32 任务、禁止按单项任务调优后组合参赛（smzdm 转述官方）；
+- 接口：observation→action WebSocket API；观测含 4×480×640 相机 + 双臂 7 关节 + EE 位姿 + 夹爪 + 下身 15 维 + 每集固定一条语言指令；joint/ee 动作空间二选一；action chunk 机制（一次返回 T_a 步、顺序执行到下次调用）；多真机 N 端口部署、并发与状态隔离要求（GitHub README）；
+- 数据：LeRobot v3 格式、AV1 480×640@30fps、4 相机（头部双目+双腕）、动作含双臂关节/EE/腰部/底盘 pivot，32 个任务数据集各约 1000 段（HF 集合 + G1_Dex1_HangCup 卡片）；
+- 宇树公开基线：UnifoLM-VLA-0（Qwen2.5-VL-7B 底座【二手来源】、空间语义增强、单策略 12 类复杂操作）；UnifoLM-WMA-0：世界模型-动作框架，世界模型可用作合成数据引擎与"预测未来交互以优化决策"的策略增强（WMA-0 模型卡）。
+
+**本轮命名的盲区（三项交叉）**：**计分-训练目标错位 × chunk 盲执行 × 标注荒地**——
+1. 官方按「成功率 + 步骤分」计分，而几乎所有 VLA 微调以 0-1 成功为唯一隐含目标；步骤分奖励的部分进度、中途里程碑、失败后回退，在训练目标里完全不存在；
+2. 提交接口是 chunk 化执行，评测恰含"人为推/拍/挡"——chunk 内世界可变而策略不可见；开源数据中没有扰动恢复示范，直接微调出的策略对最高难度轴天然零鲁棒；
+3. 32k 段演示只有任务级标签（task_index），没有阶段边界、质量分级、指令复述、affordance 标注——最贵的数据已经给了，可用监督信号密度却极低。
 
 **直觉与动机**：
 
-1. **「通用操作」→ 通用性不是平均成功率，而是覆盖率加拒答**：直觉上，一个策略在很多任务上平均分高就叫通用。但部署分布是分层的：常见物体/常见容器构成头部，长尾物体、罕见关系、特殊场景构成尾部；平均值由头部支配，尾部失败被稀释到看不见。更关键的是，一个没有**拒答能力**的策略对任意输入都输出动作，因此「通用」是一个无界声明：测试集之外它仍会自信地动，而没有任何证据覆盖那里。v43 的 **通用覆盖审计器 GCA（Generalist Coverage Auditor）** 把部署任务离散为分层 `σ=(物体, 容器, 关系, 场景)`，对每层用留出集估计成功率的置信下界 `LCB_σ`，要求按部署质量加权覆盖率 `Cov=Σ_{σ:LCB_σ≥1-ε_gen} μ_σ ≥ 1-ε_cov`，并同时认证 OOD 拒答的漏放率与误拒率。关键洞见：**通用 = 有证据的覆盖 + 无证据时的拒答；缺任一项，「通用」就退化为「在基准上平均表现好」。**
+1. **「任务分解」→ 步骤分是对分解的官方补贴**：直觉上分解是学术喜好，但计分规则明示"步骤分"且每任务有满分 100 的得分点——把任务切成阶段（接近→预抓取→闭合→提起→转运→放置→释放→撤回），每前进一阶段都有分。训练目标与计分目标对齐，是本场唯一"免费的"分数来源；分解同时给出失败恢复检查点：回退一个阶段比重跑全任务便宜得多。
 
-2. **「通用操作」→ 组合泛化是独立维度，不能被 i.i.d. 采样平均掉**：直觉上，见过足够多物体和容器，新组合自然能做。但泛化的难点恰在**组合**：见过的物体配没见过的容器、见过「放进」配没见过的「叠在」、同一关系在新场景下几何含义变化；i.i.d. 基准按边际分布采样，组合长尾几乎抽不到。v43 的 **组合泛化审计器 CGA（Compositional Generalization Auditor）** 强制做**组合留出**：物体留出、容器留出、关系留出、以及最难的叉积留出（物体×容器×关系），对每个组合单元给出覆盖率，并要求组合税 `T_comb` 显式入账。关键洞见：**边际通过不蕴含组合通过；组合空间随维度相乘，样本量随维度指数稀释。**
+2. **「数据标注」→ 169 小时是金矿但只有任务级标签**：夹爪开合、EE 速度、物体运动（分割+跟踪）几乎免费地切出阶段边界；VLM 可生成质量分与指令复述。标注不是人工苦力，而是把已有数据"监督密度加密"的自动管线。同一预算下，密度翻倍的 32k 段胜过新采 3k 段。
 
-3. **「放置」→ 成功是一个目标集上的测度，不是一个采样点**：直觉上，「把杯子放到架子上」只要杯子最后在架子上就算成功。但「架子上」是一片可行终态集合，其中有些位置悬空、有些压到边缘、有些挡住其他物品；在集合里采一个点检查，只证明了测度为零的证据。v43 的 **放置接地审计器 PGA（Placement Grounding Auditor）** 把放置目标写成可行终态集 `𝒳*(o,r,ρ,w)`，要求**目标集覆盖** `μ(𝒳* ∩ Ω_place)/μ(𝒳*) ≥ 1-ε_place`，并用边界搜索与不稳定孤岛对抗搜索专门找「采样点都在稳定区、但集合中存在大片不稳定区」的情形。关键洞见：**对目标集采样成功，只说明策略命中了某个幸运点；证书必须对目标集的测度负责。**
+3. **「多模态交互」→ 干扰轴要的是感知-反应回路，不是更强的开环策略**：人为干扰是五轴最高难度。扰动的检测信号天然多模态：视觉（工作区物体掩码位移、手进入视野）+ 本体（指令-执行跟踪残差突增）。检测到扰动的正确反应不是继续执行 chunk，而是暂停/回退/重新接地（重看、重定位、从"接近"阶段重入）。继承 v42 PRG：**在最后一米重新质疑**。
 
-4. **「放置」→ 稳定是带不确定性的鲁棒平衡，不是名义构型**：直觉上，物体静止在那里就是稳的。但名义静止可能只在恰好位姿下成立：物体质心投影在支撑多边形边缘、夹爪释放扰动、桌面摩擦估计偏差、物体质量/形状不确定，都会让「名义稳定」在扰动域内倾覆；放置还有**沉降过程**，松手后需要一段时间收敛，期间可能滑移或滚落。v43 的 PGA 给稳定加**裕度**与**扰动域**：要求名义构型在 `B_δ` 扰动下仍收敛到满足 `S_place` 的终态，且支撑裕度 `m(x_T) ≥ m_min`；沉降时间也计入视界。关键洞见：**「看起来稳」不等于「在真实不确定性下稳」；稳定是带扰动半径和裕度的谓词。**
+4. **「多模态交互」→ reset() 是每集一次的免费算力**：接口规定 reset() 在每集开始调用，此时无实时延迟压力，可跑一次重型 VLM：解析指令、盘点桌面物体、把开放词汇指令绑定到具体物体候选、生成"场景卡"。执行中所有再接地都回到这张卡，而非每步重跑 VLM。
 
-5. **「放置」→ 目标规格本身要先接地，语言→目标集是另一个接缝**：直觉上，「放在旁边」「放稳一点」语义清楚。但「旁边」是相对哪个坐标系、多近算旁边、「稳」是允许轻微倾斜还是必须水平；同一句话在不同场景、不同用户下对应不同的目标集。通用策略往往用语言条件化，目标规格的歧义会直接变成放置目标集的歧义。v43 的 **目标规格审计器 GSA（Goal Specification Auditor）** 估计 `P(𝒳* | p,o,r)` 的歧义 `σ_goal`，要求要么歧义有界，要么用**保守放大** `𝒳⁺ ⊇ 𝒳*_true` 后仍能通过放置认证，要么主动澄清。关键洞见：**放置不是「执行一个已知目标」，而是「先把语言目标变成可认证的集合」；放大与澄清是两种合法的降险路径。**
+5. **「接口工程」→ 延迟是隐藏计分项**：官方明确记录每步延迟及波动、动作统计规律并可能随成绩公布；N 端口并发、状态隔离、量化决定大模型方案是否"可提交"。小模型+快推理可能比大模型+慢推理多拿可信度分。
 
-6. **「放置」→ 放置是改写下一次任务前提的动作，必须审后效**：直觉上，放完就完成任务。但把杯子放在微波炉门前、把刀放在砧板中央、把箱子堆在通道口，都满足「放在指定位置」，却破坏了下一次抓取、开门、通行或识别的可供性。放置的后果不是终态本身，而是**终态赋予未来任务的可达性**。v43 的 **后效可供性审计器 FAA（Future-Affordance & Accessibility Auditor）** 对未来任务集 `𝒯_future` 计算可达/可抓/可开/可视的潜力 `A(x_T,t)`，要求 `min_{t∈𝒯_future} A(x_T,t) ≥ a_min`，并显式检查遮挡与通道占用。关键洞见：**放置是「给未来写前提」，只认证当前成功的放置证书是不完整的。**
+6. **「组合拳」→ 三个灵感词互相供弹**：自动标注产出阶段标签（分解的燃料）；阶段标签支撑进度/异常模型（多模态反应的触发器）；进度模型支撑课程与恢复策略（又回到数据）。三者是一条管线，不是三个点。
 
 **关键洞见**：
 
-- **A86（通用覆盖与拒答）**：通用策略 `π_gen` 在部署分布 `P_dep` 上被认证，当且仅当 (a) 每个质量不可忽略的任务层 `σ` 在留出集上的成功率置信下界 `LCB_σ ≥ 1-ε_gen`；(b) 组合留出（物体/容器/关系/叉积）被覆盖或被显式排除；(c) OOD 拒答在阈值下的漏放率 `≤ ε_ood` 且误拒率 `≤ ε_refuse`；(d) 评测描述子与部署描述子无泄漏、同口径。否则该层进入 U_gen，不得继承任何「通用」声明。
-- **A87（放置目标集接地）**：放置认证的对象是可行终态集 `𝒳*(o,r,ρ,w)` 上的测度，而非单点；当 `μ(𝒳* ∩ Ω_place)/μ(𝒳*) ≥ 1-ε_place` 且每个 `x_T∈Ω_place` 满足 `SemGoal ∧ Support ∧ RobustStable_{δ,m_min} ∧ ¬Collision` 时称放置接地；否则差集进入 U_place。
-- **A88（目标规格良定义）**：指令 `p` 到目标集的后验 `P(𝒳*|p,o,r)` 必须歧义有界，或存在可认证的保守放大 `𝒳⁺ ⊇ 𝒳*_true`（概率 `≥1-ε_goal`），或已触发澄清；否则进入 U_goal。
-- **A89（放置后效可供性）**：对每个 `x_T∈Ω_place` 与未来任务 `t∈𝒯_future`，要求 `A(x_T,t) ≥ a_min`，并满足关键表面非遮挡与通道非占用；否则进入 U_aff。
-- **通用 ≠ 平均高成功率**：通用性是覆盖声明，必须按部署质量加权并给置信下界；平均分数会被头部任务掩盖尾部。
-- **通用 = 覆盖 + 拒答**：没有拒答的通用策略对任意 OOD 输入都静默输出，「通用」不可证伪；拒答率必须进证书。
-- **放置的成功是一个集合**：单点采样是测度零证据；证书必须对目标集测度负责，并用对抗搜索找不稳定孤岛。
-- **稳定 = 名义 + 扰动域 + 沉降**：名义静止不是稳定，需鲁棒平衡裕度与松手后的收敛。
-- **目标规格是独立接缝**：语言→目标集的歧义会产生「语义对、集合错」的放置；放大与澄清是两种合法路径。
-- **放置非终态**：放置改写下一次任务的前提，必须审后效可供性，否则「成功」会以未来失败为代价。
-- **组合税不可压缩**：组合空间相乘，i.i.d. 采样无法替代组合留出；`T_comb` 与 `T_gen` 不可省。
-- **四税同构**：`T_gen、T_goal、T_place、T_aff` 与 v42 的 `T_plan、T_ctx、T_comp、T_emb` 及 v41 各税同构，均不可压缩。
+- **A-U1（步骤分对齐）**：一切训练与推理设计先问"如何提高部分进度得分"；与成功率冲突时先保步骤分——成功率上限由最难轴决定，步骤分上限由自己决定。
+- **A-U2（分解即监督）**：阶段边界可从夹爪×EE×物体运动自动恢复；监督密度提升不需要新数据。
+- **A-U3（扰动反应 = 多模态异常检测 + 阶段回退）**：对人为干扰的鲁棒性主要来自"发现异常→回退最近稳定阶段"的运行时机制，而非对抗数据。
+- **A-U4（reset 是免费的）**：每集开始的重型感知/规划预算几乎无限，执行中预算稀缺；预算按"每集一次 vs 每步一次"显式分层。
+- **A-U5（延迟是计分项）**：chunk 长度、量化、并发服务是策略选择——chunk 越长反应越慢（步骤分风险），延迟波动越大可信度越差。
+- **A-U6（合规先于性能）**：单策略禁组合条款下，模块化必须以"单一权重、语言条件化"实现；辅助网络是否合规需官方澄清，保守方案是辅助头并入主模型。
 
-**本轮最大风险**：**通用覆盖与放置目标集的联合静默失效**——策略在基准混合分布上高分、在采样到的放置终态上通过、v42 计划全部接地，却在部署长尾组合上、在目标集未采样区域里、在沉降扰动下或下一步可供性上失败；该失效不在任何单层证书中，v42 的 LPGA/CVC/PHA/EVA/LPG-Cert/LPTG 全部显示绿色，而基准平均值与单点成功掩盖了它。
+**本轮最大风险**：**自动标注质量决定全线上限**——阶段切分、质量分级、复述生成若系统性出错（如把"调整握姿"误判为"放置"），阶段条件训练、进度模型、恢复策略全部带毒；且本地无真机，错误要到官方评测才暴露。缓解：多信号交叉验证（夹爪×EE×物体运动三方投票）+ 每任务小样本标定 + 5% 人工抽检。
 
-**新灵感词子轮（待抽，仅备张力）**：若下一轮抽到 **「可变形物体与柔性操作」**（目标集与稳定谓词从刚体 SE(3) 变为形变构型，支撑/稳定/沉降语义整体改写）或 **「开放词汇目标与语言指代」**（目标规格从有限关系集变为开放词表与指代消解，`σ_goal` 与 `P_dep` 同时开放），将检验 GSA 的目标集后验、PGA 的稳定谓词、GCA 的分层覆盖与 FAA 的后效模型。
+**子轮预告（建议下轮灵感词）**：「测试时搜索与世界模型验证」（用 UnifoLM-WMA-0 对候选 chunk 打分）与「课程学习与难度自适应」（按五轴难度组织训练序与数据加权）。
 
-**结尾一句话**：本轮最大的风险是——证书把「基准平均分高 + 某个放置终态通过」当成「通用放置安全」，而失效恰恰发生在未覆盖的长尾组合与未采样的目标区域：通用性未覆盖、组合未通过、目标集未接地、后效未审查，四者都不会触发任何既有检查项。
+**结尾一句话**：本轮最值得押注的创新点是把"步骤分"当训练目标——自动标注切阶段→阶段条件化 VLA→扰动后再接地的运行时三件套，全部只依赖官方已给的数据与接口。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（DVR-v43 基于 DVR-v42）
+# UniBot 创新产物 · UB-U1（第 1 轮）
 
-### 0.1 新增核心模块（DVR-v43）
+## 0. 增量定位与继承关系
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v42） |
-|---|---|---|---|
-| IP-667 | Generalist Coverage Auditor (GCA) | 通用/统计 | 把「通用」从平均成功率升级为**分层覆盖 + 组合留出 + OOD 拒答**：按 `σ=(物体,容器,关系,场景)` 分层，对每层给成功率置信下界 `LCB_σ`，按部署质量加权覆盖率；输出通用覆盖域 $\Omega_{gen}$、通用腔隙 $U_{gen}$、通用税 $T_{gen}$；含基准泄漏/组合外推红队 |
-| IP-668 | Goal Specification Auditor (GSA) | 语言/目标 | 把「放置目标」从单点/单关系升级为**目标集后验**：估计 $P(\mathcal{X}^\star\mid p,o,r)$ 的歧义 $\sigma_{goal}$，要求歧义有界、保守放大可认证或主动澄清；输出目标规格域 $\Omega_{goal}$、目标腔隙 $U_{goal}$、目标税 $T_{goal}$；含指代/关系/量词歧义红队 |
-| IP-669 | Placement Grounding Auditor (PGA) | 放置/物理 | 把放置成功从**单点采样**升级为**目标集测度覆盖 + 鲁棒稳定 + 沉降**：对 $\mathcal{X}^\star$ 做覆盖估计与不稳定孤岛对抗搜索，检查支撑裕度、扰动域收敛、释放后沉降；输出放置接地域 $\Omega_{place}$、放置腔隙 $U_{place}$、放置税 $T_{place}$ |
-| IP-670 | Future-Affordance & Accessibility Auditor (FAA) | 后效/可供性 | 把放置从「终点」改为「下一次任务的前提」：对未来任务集计算可达/可抓/可开/可视潜力 $A(x_T,t)$，检查遮挡与通道占用；输出后效可供性域 $\Omega_{aff}$、后效腔隙 $U_{aff}$、后效税 $T_{aff}$ |
-| IP-671 | Generalist–Placement Composite Certificate (GPG-Cert) | 验证/准入 | 聚合 GCA/GSA/PGA/FAA 与 v42 的 LPG-Cert，输出 $I_{gpg\_clean}$、$\gamma_{gpg}$、$cert_{gpg}$ |
-| IP-672 | Generalist–Placement Train-Certify Gate (GPGG) | 审计/准入 | 在 LPTG 之上叠加通用覆盖门、目标规格门、放置目标集门、后效门；要求 GMPC 链式校验；硬门 67 |
+本轮为「UniBot 参赛策略研究」第 1 轮，覆盖原 DVR-v42（另一研究线）内容。三处显式跨域继承：
 
-### 0.2 v42 模块的增量修订（改进而非替换）
-
-| 模块 | v42 形态 | v43 修订 | 吸收的灵感 |
-|---|---|---|---|
-| IP-661 LPGA | 对计划步 $g_j$ 检查前提 $P_j(\hat x_t,w_t,\kappa_{emb})$ | 放置步的前提扩展为**目标集覆盖**：`PlaceGoalCovered(Π(g)_j, 𝒳*, ε_place)`；单点可行不再足够 | 放置目标集 |
-| IP-662 CVC | 上下文指纹与版本三元组 | 增加**评测/部署描述子一致性**：基准任务描述子与部署任务描述子的口径与重叠必须进证书，泄漏即 $U_{gen}$ | 通用评测泄漏 |
-| IP-663 PHA | 视界 $N_{max}$ 由 $\epsilon_{step}$ 收缩 | 沉降时间 $T_{settle}$ 与后效可达性检查计入步预算；放置后效失败视为条件失效，计入 $\epsilon_{step}$ 的耦合修正 | 放置沉降/后效 |
-| IP-664 EVA | 本体 $\kappa_{emb}$ 写入前提 | 增加**通用技能跨本体覆盖**：同一通用技能在目标本体上的分层覆盖必须重新估计，而非只查技能证书覆盖域 | 通用跨本体 |
-| IP-665 LPG-Cert | 五分量聚合 | 扩展为九分量：新增 $gen\_ok,goal\_ok,place\_ok,aff\_ok$，并与原五分量做联合清洁判定 | 通用+放置 |
-| IP-666 LPTG | 硬门 66 | 被 IP-672 继承；新增通用/目标/放置/后效四门与四项税 | 通用+放置 |
-
-### 0.3 上级模块适配表（v42 → v43）
-
-| 上级模块 | v43 适配 |
-|---|---|
-| IP-649 Cavity_C | $\rho_{cav}$ 在 v42 十项基础上再拆为 $\rho_{gen},\rho_{goal},\rho_{place},\rho_{aff}$ 分别报告，总计十四项 |
-| IP-650 NDS-Cert | 域偏移方向集扩展出「任务分布偏移」「组合偏移」「目标集偏移」「后效偏移」四类 |
-| IP-651 CITCG | 独立性判定扩展为**评测独立性**（基准构造方 ≠ 部署方 ≠ 认证方）、**目标规格独立性**（指令/目标提供方 ≠ 证书签发方）与**后效独立性**（未来任务定义方 ≠ 放置执行方） |
-| IP-652 ISA | 语义绑定域从「指令+上下文+计划」再扩展出**目标集** $\mathcal{X}^\star$：语义可接受性、计划可执行性、目标集可认证性三者分离 |
-| IP-653 DPSA | 标注区间从物理可行性扩展为**放置成功集与稳定裕度**：标注者需对目标集边界与 $m(x_T)$ 给区间，并标注「语义成功但后效失败」样本 |
-| IP-654 IDCC | 污染检测扩展到**基准泄漏**：训练/评估描述子与部署描述子的近似重复、组合重叠需在任务描述子空间检测 |
-| IP-655 IGTCG | 准入条件追加通用覆盖、目标规格、放置目标集、后效可供性；总税单追加 $T_{gen},T_{goal},T_{place},T_{aff}$ |
-
-## 1. 增量符号体系（DVR-v43）
-
-### 1.1 新增符号
-
-| 符号 | 含义 |
-|---|---|
-| $\pi_{gen}$ | 通用操作策略/技能（可由 v42 的 LLM 计划层与技能库组合而成），输入任务实例输出动作 |
-| $\sigma=(o,r,\rho,\text{scene})$ | 任务层：物体 $o$、容器/目标物 $r$、关系 $\rho$、场景 $\text{scene}$ |
-| $\Sigma$ | 任务层空间（开放，但认证时取有限划分） |
-| $\mu_\sigma$ | 部署分布 $P_{dep}$ 在层 $\sigma$ 上的质量；$\sum_\sigma \mu_\sigma=1$ |
-| $P_{dep},P_{bench},P_{train}$ | 部署/基准/训练任务分布 |
-| $LCB_\sigma(n_\sigma,\delta)$ | 层 $\sigma$ 上用 $n_\sigma$ 个留出样本得到的成功率置信下界（如 Clopper–Pearson / Hoeffding） |
-| $\varepsilon_{gen},\varepsilon_{cov}$ | 层内允许失效上界、允许未覆盖部署质量 |
-| $\mathrm{Cov}(\pi_{gen})$ | 分层加权覆盖率 $\sum_{\sigma:LCB_\sigma\ge 1-\varepsilon_{gen}}\mu_\sigma$ |
-| $g(z),\alpha_{ood}$ | OOD/拒答评分与拒答阈值；$\mathrm{FAR}_{ood},\mathrm{FRR}_{ood}$ 为漏放率/误拒率 |
-| $\mathcal{X}^\star(o,r,\rho,w)$ | 放置的可行终态集（满足语义关系的终态位姿集合，$\subseteq SE(3)$ 或构型空间） |
-| $x_T$ | 放置终态（物体最终位姿/构型） |
-| $\mathrm{SemGoal}(x_T;o,r,\rho,w)$ | 语义关系谓词（在/上/内/旁/叠/居中…） |
-| $\mathrm{Support}(x_T),\mathrm{Collision}(x_T)$ | 支撑与碰撞谓词 |
-| $m(x_T)$ | 稳定裕度（质心投影到支撑多边形边界的最小距离/归一化能量裕度） |
-| $B_\delta(x_T)$ | 位姿/质量/摩擦不确定性的扰动域（半径 $\delta$） |
-| $\mathrm{RobustStable}_{\delta,m_{min}}(x_T)$ | 在 $B_\delta$ 扰动下仍收敛到满足 $\mathrm{S}_\mathrm{place}$ 且 $m\ge m_{min}$ 的终态 |
-| $T_{settle}(x_T)$ | 松手后达到稳定判据的沉降时间 |
-| $\mathrm{S}_{place}(x_T)$ | $\mathrm{SemGoal}\wedge\mathrm{Support}\wedge\mathrm{RobustStable}\wedge\neg\mathrm{Collision}$ |
-| $\mu(\mathcal{X}^\star)$ | 目标集的测度（体积/面积/离散计数，需声明口径） |
-| $\Omega_{place},U_{place}$ | 放置物理接地域与放置腔隙（不稳定、悬空、未沉降、碰撞、覆盖不足） |
-| $\sigma_{goal}$ | 指令→目标集后验的歧义度（熵或期望对称差） |
-| $\mathcal{X}^+$ | 保守放大目标集，满足 $\Pr[\mathcal{X}^\star_{true}\subseteq\mathcal{X}^+]\ge 1-\varepsilon_{goal}$ |
-| $\Omega_{goal},U_{goal}$ | 目标规格域与目标腔隙 |
-| $A(x_T,t)$ | 终态 $x_T$ 对未来任务 $t$ 的可供性/可达性潜力 $\in[0,1]$ |
-| $\mathcal{T}_{future}$ | 部署声明的未来任务集（必须显式，不得默认任意任务） |
-| $a_{min}$ | 后效可供性下界 |
-| $\Omega_{aff},U_{aff}$ | 后效可供性域与后效腔隙 |
-| $T_{gen},T_{goal},T_{place},T_{aff}$ | 通用税、目标税、放置税、后效税 |
-| $\varepsilon_{place},\varepsilon_{aff},\varepsilon_{goal}$ | 放置目标集覆盖预算、后效失效预算、目标规格歧义预算 |
-| $I_{gpg\_clean},\gamma_{gpg}$ | GMPC 联合清洁指示器与联合污染率 |
-| $cert_{gen},cert_{goal},cert_{place},cert_{aff},cert_{gpg}$ | v43 四个子证书与联合子证书 |
-| GPGG | Generalist–Placement Train-Certify Gate（硬门 67） |
-
-### 1.2 继承符号（要点复述，未变部分）
-
-$G(p,ctx;\theta_G),p,ctx,g,\mathcal{G},\mathcal{K},\Pi,\kappa_{emb},\hat x_t,w_t,P_j,H_{pre},\Omega_{plan},U_{plan},\sigma_{plan},\mathsf{FP},U_{ctx},\epsilon_{step},\rho_{max},N_{max},U_{comp},U_{emb},T_{plan},T_{ctx},T_{comp},T_{emb},\mathrm{PRG},I_{lpg\_clean},\gamma_{lpg},cert_{plan},cert_{ctx},cert_{comp},cert_{eva},cert_{lpg}$；以及 v41 的触觉/微调/云边符号与 $\Omega_{instr},U_{instr},U_{spec},\mathrm{Sign}(\cdot)$。
-
-## 2. 形式化定义（DVR-v43）
-
-**定义 A86（通用覆盖与拒答，Generalist Coverage & Refusal）**：
-设任务层空间 $\Sigma$ 与部署质量测度 $\mu$，留出集 $\mathcal{D}_{hold}$（与训练/评测均隔离），通用策略 $\pi_{gen}$，层内失效预算 $\varepsilon_{gen}$、覆盖预算 $\varepsilon_{cov}$。对每层 $\sigma$，令 $\hat p_\sigma$ 为 $\pi_{gen}$ 在 $\mathcal{D}_{hold}\cap\sigma$ 上的经验成功率，$LCB_\sigma=\hat p_\sigma-\sqrt{\ln(1/\delta)/(2n_\sigma)}$。定义通用覆盖域
-$$\Omega_{gen}=\Big\{\sigma\in\Sigma:\ \mu_\sigma\ge \mu_{min},\ LCB_\sigma\ge 1-\varepsilon_{gen},\ \mathrm{CompOK}(\sigma),\ \mathrm{LeakOK}(\sigma)\Big\}$$
-其中 $\mathrm{CompOK}$ 要求该层所属的组合留出单元（物体留出、容器留出、关系留出、叉积留出）均通过；$\mathrm{LeakOK}$ 要求基准描述子与部署描述子无不可接受的重叠。称 $\pi_{gen}$ 在 $P_{dep}$ 上**通用认证**，当且仅当
-1. $\mathrm{Cov}(\pi_{gen})=\sum_{\sigma\in\Omega_{gen}}\mu_\sigma\ \ge\ 1-\varepsilon_{cov}$；
-2. OOD 拒答：存在阈值 $\alpha_{ood}$ 使 $\mathrm{FAR}_{ood}\le\varepsilon_{ood}$ 且 $\mathrm{FRR}_{ood}\le\varepsilon_{refuse}$；
-3. 对 $\sigma\notin\Omega_{gen}$，策略在运行时**必须拒答或降级**到已认证的保守子策略。
-定义通用腔隙 $U_{gen}=\{\sigma:\mu_\sigma\ge\mu_{min}\}\setminus\Omega_{gen}$。**注意**：「通用」是对 $(\Omega_{gen},\alpha_{ood})$ 的联合声明，不是对全部输入的声明。
-
-**定义 A87（放置目标集接地，Placement Goal-Set Grounding）**：
-对任务 $(o,r,\rho,w)$，定义可行终态集 $\mathcal{X}^\star=\{x_T:\mathrm{SemGoal}(x_T;o,r,\rho,w)=\text{true}\}$，并在其上取测度 $\mu$（Lebesgue 体积或离散网格计数，须在证书中声明）。定义放置物理接地域
-$$\Omega_{place}=\{x_T\in\mathcal{X}^\star:\ \mathrm{Support}(x_T)\wedge\neg\mathrm{Collision}(x_T)\wedge\mathrm{RobustStable}_{\delta,m_{min}}(x_T)\wedge T_{settle}(x_T)\le T_{settle}^{max}\}$$
-称放置对 $(o,r,\rho,w)$ **接地**，当且仅当
-$$\frac{\mu(\mathcal{X}^\star\cap\Omega_{place})}{\mu(\mathcal{X}^\star)}\ \ge\ 1-\varepsilon_{place}.$$
-若目标集为连续流形，则要求上述比值在部署 $w$ 的认证集上一致成立，并用边界/不稳定孤岛对抗搜索给出下界。定义放置腔隙 $U_{place}=\mathcal{X}^\star\setminus\Omega_{place}$（覆盖不足即 $U_{place}$ 质量超预算）。**注**：在 $\mathcal{X}^\star$ 中采一个点并检查 $\mathrm{S}_{place}$，只证明了一个零测集上的性质，不构成定义 A87 的接地。
-
-**定义 A88（目标规格良定义，Goal Specification Well-posedness）**：
-设指令 $p$、物体 $o$、容器 $r$，令 $P(\mathcal{X}^\star\mid p,o,r)$ 为语言→目标集的后验（由解析器、指代消解与场景先验诱导）。定义歧义
-$$\sigma_{goal}(p)=\mathbb{E}_{P}\big[\mu(\mathcal{X}^\star\triangle \bar{\mathcal{X}}^\star)\big]/\mu(\bar{\mathcal{X}}^\star)$$
-其中 $\bar{\mathcal{X}}^\star$ 为后验中位目标集。称 $p$ 的目标规格**良定义**，当且仅当以下之一成立：
-1. $\sigma_{goal}(p)\le\varepsilon_{goal}$ 且 $\Pi_{goal}(p)$ 单点绑定到一个目标集；
-2. 存在保守放大 $\mathcal{X}^+$ 使 $\Pr[\mathcal{X}^\star_{true}\subseteq\mathcal{X}^+]\ge 1-\varepsilon_{goal}$，且放置认证 A87 在 $\mathcal{X}^+$ 上成立（更大集合仍需覆盖，故不会放水）；
-3. 已触发澄清且澄清后的目标集满足 1 或 2。
-否则 $p$ 进入 $U_{goal}$，云端计划证书对该指令无效。
-
-**定义 A89（放置后效可供性，Post-placement Affordance）**：
-设部署声明的未来任务集 $\mathcal{T}_{future}$，可供性模型 $A(x_T,t)\in[0,1]$，下界 $a_{min}$。称终态 $x_T$ **后效安全**，当且仅当
-$$\forall t\in\mathcal{T}_{future}:\ A(x_T,t)\ge a_{min}\ \wedge\ \mathrm{OcclusionOK}(x_T)\ \wedge\ \mathrm{PassageOK}(x_T).$$
-定义后效可供性域 $\Omega_{aff}=\{x_T\in\Omega_{place}:\ x_T\ \text{后效安全}\}$，后效腔隙 $U_{aff}=\Omega_{place}\setminus\Omega_{aff}$。称放置**后效认证**，当且仅当 $\mu(U_{aff})/\mu(\mathcal{X}^\star)\le\varepsilon_{aff}$。若 $\mathcal{T}_{future}$ 未被显式声明，则默认只承认空集，禁止声称后效安全。
-
-## 3. 关键算法骨架（新增 IP-667~IP-672，含 v42 修订片段）
-
-### IP-667 GCA（每轮/部署前 + 上线后抽样；通用覆盖与拒答）
-
-```
-Algorithm: GCA_Audit
-Input: 通用策略 π_gen, 部署描述子 P_dep, 任务层划分 Σ, 留出集 D_hold,
-       基准集 D_bench, 训练描述子 D_train, 阈值 ε_gen, ε_cov, ε_ood, ε_refuse,
-       置信参数 δ, 组合留出生成器 CompSplit, OOD 套件 OODSuite
-Output: Ω_gen, U_gen, Cov, T_gen, cert_gen
-
-1.  D_hold ← Isolate(D_hold)                        // 与 D_train/D_bench 无重叠、无近重复
-2.  Leak ← DescLeak(D_bench, D_train, P_dep)        // 描述子泄漏/口径不一致
-3.  Ω_gen ← ∅; U_gen ← ∅
-4.  for each 层 σ in Σ with μ_σ ≥ μ_min:
-5.      n_σ ← AdaptiveBudget(σ, VarEst(σ))          // 长尾层更多样本
-6.      p̂_σ ← SuccessRate(π_gen, D_hold ∩ σ)
-7.      LCB_σ ← p̂_σ - sqrt(ln(1/δ)/(2n_σ))
-8.      comp_ok ← ∀ c in CompSplit(σ): CompCovered(π_gen, c)   // 物体/容器/关系/叉积留出
-9.      leak_ok ← ¬Leak(σ)
-10.     if LCB_σ ≥ 1-ε_gen and comp_ok and leak_ok: Ω_gen.add(σ)
-11.     else: U_gen.add((σ, LCB_σ, comp_ok, leak_ok))
-12. Cov ← Σ_{σ∈Ω_gen} μ_σ
-13. // OOD 拒答校准：在阈值上同时约束漏放与误拒
-14. α_ood ← CalibrateRefusal(π_gen, OODSuite, ε_ood, ε_refuse)
-15. refusal_ok ← (FAR_ood ≤ ε_ood) ∧ (FRR_ood ≤ ε_refuse)
-16. if Cov < 1-ε_cov: U_gen.add("coverage-shortfall")
-17. T_gen ← τ_gen·(1-Cov) + τ_gen2·LeakRate + τ_gen3·(1-refusal_ok)
-18. cert_gen ← Sign(Ω_gen, U_gen, Cov, LCB 向量, α_ood, FAR_ood, FRR_ood,
-                     D_hold_hash, P_dep_hash, D_train_hash)
-19. return Ω_gen, U_gen, Cov, T_gen, cert_gen
-```
-
-### IP-668 GSA（每次指令接地；目标规格）
-
-```
-Algorithm: GSA_Audit
-Input: 指令 p, 物体 o, 容器 r, 场景 w, 目标解析器 Parse,
-       指代/关系先验 Prior, 释义生成器 Paraphrase, 澄清预算 B_clar,
-       阈值 ε_goal
-Output: 𝒳*, 𝒳+, σ_goal, needs_clarification, U_goal, T_goal, cert_goal
-
-1.  𝒳* ← Parse(p, o, r, w)                           // 语言→目标集，非单点
-2.  S ← {Parse(p', o, r, w) : p' ∈ Paraphrase(p, K_para)}   // 同义/指代/量词扰动
-3.  compute posterior P(𝒳* | p,o,r); σ_goal ← Ambiguity(P, S)
-4.  needs_clarification ← false; 𝒳+ ← 𝒳*
-5.  if σ_goal > ε_goal:
-6.      if B_clar > 0:
-7.          q ← SelectClarification(p, S)             // 问「多近/哪一侧/是否允许倾斜」
-8.          needs_clarification ← true
-9.          return with U_goal.add("clarify"), defer certification
-10.     else:
-11.         𝒳+ ← ConservativeEnlarge(S, 1-ε_goal)       // 覆盖 1-ε_goal 概率质量
-12.         if μ(𝒳+)/μ(𝒳*) > K_enlarge: U_goal.add("ambiguity-too-large")
-13. U_goal ← ∅ if σ_goal ≤ ε_goal or SafeEnlargement(𝒳+) else {"ambiguous"}
-14. T_goal ← τ_goal·σ_goal + τ_goal2·(1[needs_clarification])
-15. cert_goal ← Sign(p_hash, 𝒳*, 𝒳+, σ_goal, U_goal, parser_digest, prior_digest)
-16. return 𝒳*, 𝒳+, σ_goal, needs_clarification, U_goal, T_goal, cert_goal
-```
-
-### IP-669 PGA（部署前 + 每次放置前；目标集测度覆盖与鲁棒稳定）
-
-```
-Algorithm: PGA_Audit
-Input: 目标集 𝒳*(或保守放大 𝒳+), 物体/容器模型, 世界 w, 扰动半径 δ,
-       稳定裕度下限 m_min, 覆盖预算 ε_place, 采样数 M, 网格分辨率 Δ,
-       不稳定孤岛搜索器 GoalRedTeam, 物理/沉降模型 Sim
-Output: Ω_place, U_place, place_coverage, T_place, cert_place
-
-1.  Ω_place ← ∅; U_place ← ∅
-2.  D_goal ← StratifiedSample(𝒳+, M, Δ)              // 边界/内部/角落分层
-3.  D_goal ← D_goal ∪ GoalRedTeam(𝒳+, M_rt)          // 对抗搜索：找不稳定孤岛
-4.  for each x_T in D_goal:
-5.      if not Support(x_T) or Collision(x_T): U_place.add((x_T,"support/collision")); continue
-6.      if m(x_T) < m_min: U_place.add((x_T,"margin")); continue
-7.      if not Sim.RobustSettle(x_T, B_δ(x_T), T_settle_max):
-8.          U_place.add((x_T,"robust-stability")); continue
-9.      Ω_place.add(x_T)
-10. // 重要性加权估计目标集覆盖（非均匀采样需用采样概率修正）
-11. place_coverage ← WeightedMass(Ω_place, D_goal, 𝒳+)
-12. if place_coverage < 1-ε_place: U_place.add("goal-set-coverage-shortfall")
-13. // 对连续目标集：用覆盖下界 + 孤岛上界报告，不把点估计当保证
-14. T_place ← τ_place·(1-place_coverage) + τ_place2·|U_place|/max(1,|D_goal|)
-15. cert_place ← Sign(𝒳+_hash, place_coverage, U_place, m_min, δ,
-                      T_settle_max, sampler_hash, sim_digest)
-16. return Ω_place, U_place, place_coverage, T_place, cert_place
-```
-
-### IP-670 FAA（部署前 + 放置前；后效可供性）
-
-```
-Algorithm: FAA_Audit
-Input: 放置接地域 Ω_place(或其采样), 未来任务集 𝒯_future, 可供性模型 A,
-       遮挡/通道模型 Occ, 下界 a_min, 后效预算 ε_aff, 采样数 M_aff
-Output: Ω_aff, U_aff, aff_coverage, T_aff, cert_aff
-
-1.  if 𝒯_future 未显式声明: return reject("future-task-set-undefined")
-2.  U_aff ← ∅; Ω_aff ← ∅
-3.  for each x_T in Sample(Ω_place, M_aff):
-4.      for each t in 𝒯_future:
-5.          if A(x_T,t) < a_min: U_aff.add((x_T,t,"affordance")); break
-6.      if not Occ.OcclusionOK(x_T) or not Occ.PassageOK(x_T):
-7.          U_aff.add((x_T,"occlusion/passage"))
-8.      else: Ω_aff.add(x_T)
-9.  aff_coverage ← WeightedMass(Ω_aff, Sample(Ω_place,M_aff), Ω_place)
-10. if aff_coverage < 1-ε_aff: U_aff.add("post-placement-affordance-shortfall")
-11. T_aff ← τ_aff·(1-aff_coverage)
-12. cert_aff ← Sign(Ω_aff, U_aff, aff_coverage, 𝒯_future_hash, A_digest, occ_digest)
-13. return Ω_aff, U_aff, aff_coverage, T_aff, cert_aff
-```
-
-### IP-671 GPG-Cert（每轮/部署前；GMPC 联合证书）
-
-```
-Algorithm: GPG_Check
-Input: cert_gen, cert_goal, cert_place, cert_aff, cert_lpg,
-       ε_cov, ε_gen, ε_goal, ε_place, ε_aff, L_plan, L_tact
-Output: I_gpg_clean, γ_gpg, cert_gpg
-
-1.  gen_ok   ← (Cov ≥ 1-ε_cov) ∧ refusal_ok ∧ (U_gen 已显式声明或为空) ∧ (T_gen ≤ B_gen)
-2.  goal_ok  ← (σ_goal ≤ ε_goal 或 SafeEnlargement(𝒳+)) ∧ (U_goal 不含不可接受项) ∧ (T_goal ≤ B_goal)
-3.  place_ok ← (place_coverage ≥ 1-ε_place) ∧ (U_place 质量 ≤ ε_place) ∧ (T_place ≤ B_place)
-4.  aff_ok   ← (aff_coverage ≥ 1-ε_aff) ∧ (U_aff 质量 ≤ ε_aff) ∧ (T_aff ≤ B_aff)
-5.  lpg_ok   ← cert_lpg.I_lpg_clean ∧ (L_plan ≤ L_plan_budget) ∧ (L_tact ≤ L_tact_budget)
-6.  I_gpg_clean ← gen_ok ∧ goal_ok ∧ place_ok ∧ aff_ok ∧ lpg_ok
-7.  γ_gpg ← (1[¬gen_ok]+1[¬goal_ok]+1[¬place_ok]+1[¬aff_ok]+1[¬lpg_ok]) / 5
-8.  cert_gpg ← Sign(I_gpg_clean, γ_gpg, gen_hash, goal_hash, place_hash, aff_hash, lpg_hash)
-9.  return I_gpg_clean, γ_gpg, cert_gpg
-```
-
-### IP-672 GPGG（每轮/部署前；通用-放置训练-认证门）
-
-```
-Algorithm: GPGG_Gate
-Input: 全部 v42/v41 证书, cert_gen, cert_goal, cert_place, cert_aff, cert_gpg,
-       coverage_vector, lower_bounds, v_hard, τ, B_max
-Output: I_ind_new, T_total_new, admit_new, cert_all_new
-
-1.  instr_ok ← (U_instr 显式声明 ∧ T_instr ≤ B_instr)
-2.  spec_ok  ← (ρ_spec ≥ ρ0_spec 或 T_data accepted)
-3.  clean_ok ← cert_idcc.I_clean
-4.  tri_ok   ← cert_tfcc.I_tri_clean
-5.  lpg_ok   ← cert_lpg.I_lpg_clean
-6.  gen_ok   ← cert_gen.Cov ≥ 1-ε_cov ∧ cert_gen.refusal_ok
-7.  goal_ok  ← cert_goal.σ_goal ≤ ε_goal ∨ SafeEnlargement(cert_goal.𝒳+)
-8.  place_ok ← cert_place.place_coverage ≥ 1-ε_place
-9.  aff_ok   ← cert_aff.aff_coverage ≥ 1-ε_aff
-10. prg_ok   ← precond_recheck_policy 含边缘否决钩子 ∧ 覆盖率 ≥ 1-ε_prg
-11. I_ind_new ← I_virus ∧ cavity_ok ∧ instr_ok ∧ spec_ok ∧ clean_ok ∧ tri_ok
-12.              ∧ lpg_ok ∧ gen_ok ∧ goal_ok ∧ place_ok ∧ aff_ok ∧ prg_ok
-13. T_total_new ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar
-14.              + T_sim + T_claim + T_rl + T_scale + T_sel + T_epi + T_cav
-15.              + T_instr + T_data + T_tact + T_ft + T_cloudedge
-16.              + T_plan + T_ctx + T_comp + T_emb
-17.              + T_gen + T_goal + T_place + T_aff
-18. if v_hard not satisfied:        admit_new ← "reject"
-19. elif I_ind_new == false:        admit_new ← "reject_or_third_party_audit"
-20. elif T_total_new > B_max:       admit_new ← "reject"
-21. elif cert_gpg.γ_gpg > γ_max:    admit_new ← "conditional-certificate"   // 条件证书 + 边缘加严
-22. else:                           admit_new ← "accept"
-23. cert_all_new ← Sign(..., Ω_gen, U_gen, Cov, Ω_goal, U_goal, σ_goal,
-24.                     Ω_place, U_place, place_coverage, Ω_aff, U_aff, aff_coverage,
-25.                     N_max, I_gpg_clean, γ_gpg, v_hard, T_total_new, B_max, all_hashes_v43)
-26. return I_ind_new, T_total_new, admit_new, cert_all_new
-```
-
-### v42 修订片段（R1：LPGA 放置步目标集覆盖；R2：PHA 沉降与后效耦合）
-
-```
-// IP-661 LPGA 修订（替换放置步第 12-16 行附近）
-12. if IsPlacement(Π_g[j]):
-13.     if not PlaceGoalCovered(Π_g[j], 𝒳*, ε_place):   // 目标集测度覆盖，非单点
-14.         U_plan.add((p,ctx,g,j,"goal-set")); continue
-14b.    if not PostAffordanceOK(Π_g[j], 𝒯_future, a_min):
-14c.        U_plan.add((p,ctx,g,j,"post-affordance")); continue
-```
-
-```
-// IP-663 PHA 修订（沉降时间与后效失败计入单步预算）
-4b. ε_step ← ε_step + ε_place·1[Plan 含放置] + ε_aff·1[𝒯_future≠∅]
-5b. N_max ← min(N_max, floor((T_task_budget - max_x T_settle(x)) / T_step))
-8b. if any placement step lacks goal-set coverage or post-affordance cert:
-8c.     U_comp.add((g,"placement-coupling")); N_max ← N_max_corr(g)
-```
-
-## 4. 复杂度分析
-
-| 环节 | 复杂度 | 说明 |
+| v42 概念（来源线） | 本轮竞赛化 | 落点 |
 |---|---|---|
-| GCA_Audit | $O(\sum_\sigma n_\sigma c_{eval} + |\Sigma|c_{lcb} + |\mathrm{CompSplit}|c_{comp} + n_{ood}c_{ood})$ | 分层自适应采样是主开销；组合留出按叉积增长 |
-| GSA_Audit | $O(K_{para}(c_{parse}+c_{post}) + c_{clar})$ | 释义/指代扰动与后验歧义估计；澄清交互另计 |
-| PGA_Audit | $O((M+M_{rt})(c_{support}+c_{stab}) + c_{settle})$ | 每终态检查支撑/碰撞/裕度，鲁棒稳定需扰动域内沉降仿真 |
-| FAA_Audit | $O(M_{aff}|\mathcal{T}_{future}|(c_A+c_{occ}))$ | 未来任务集与终态采样的乘积；可供性模型主导 |
-| GPG-Cert | $O(1)$ | 常量个布尔聚合 |
-| GPGG_Gate | $O(\#sources + d_Q^3 + \sum_U|U|)$ | 聚合全部既有检查与四项新检查 |
-| 运行时 PRG+放置重验 | $O(k c_P + c_{goal\text{-}cover})$ 每放置步 | 须显著低于接触控制周期；目标集覆盖可预计算缓存 |
+| 计划-技能绑定 + 前提可行（A82） | 指令→阶段绑定 + 阶段前提检查 | IP-U001 |
+| 执行前前提再验证 / 边缘否决（PRG） | 扰动异常检测 → 阶段回退再接地 | IP-U003 |
+| 双延迟预算 L_plan/L_tact（CESA R2） | 延迟即计分项（官方记录逐步延迟） | IP-U005 |
 
-**预算可行性讨论**：通用覆盖的瓶颈是**组合叉积**：若物体、容器、关系各有 $10$ 个取值，叉积层数可达 $10^3$；每层至少 $n_{min}$ 个样本，单次评测 $c_{eval}$ 为秒级，则全组合审计可达数小时。故 v43 的现实约束是：**认证采用「粗层全覆盖 + 细层自适应 + 组合留出优先 + 触发式重认证」**，证书必须声明覆盖的层粒度与未覆盖质量 $\sum_{\sigma\notin\Omega_{gen}}\mu_\sigma$，其证书窗口 $\Delta T_{cert}$ 受审计吞吐率与部署分布漂移率共同限制，不能静默延长。
+## 1. 赛事事实核查表（检索日期 2026-12-02）
 
-## 5. 正确性论证
+| # | 事实 | 来源 | 状态 |
+|---|---|---|---|
+| F1 | UniBot 世界挑战赛：G1 平台、具身智能泛化操作评测、抓取/放置/双手协调、真机统一评测 | unibot.unitree.com 首页 | ✅官方一手 |
+| F2 | 32 项真实桌面任务、32000 演示样本、169 小时数据；每任务有得分点（满分 100）；参赛流程：注册→提交模型→预约测试→本地部署 API→平台连真机评测→自动计分上榜 | unibot.unitree.com/challenges.html | ✅官方一手 |
+| F3 | 排行按平均成功率 + 步骤分综合排序 | 官方首页/榜单页 | ✅官方一手 |
+| F4 | **榜单页显示"Coming Soon"；未检索到任何公开头部成绩**（新闻称首批评测结果原预计 2026 Q3 公示） | 官方榜单页；smzdm | ✅一手（缺数）/📰二手（预期） |
+| F5 | 五类泛化场景与难度：位置⭐⭐、干扰物⭐⭐⭐、背景⭐⭐⭐、未见物品⭐⭐⭐⭐、人为干扰⭐⭐⭐⭐⭐ | smzdm（转述官方） | 📰二手 |
+| F6 | 单一策略完成全部 32 任务；禁止按单项任务调优后组合参赛 | smzdm（转述官方） | 📰二手 |
+| F7 | 赛事 2026-07-10 发布 | sohu/qq 等多家 | 📰二手（多源一致） |
+| F8 | 接口规范：obs 4×480×640 相机 + 双臂 7 关节 + EE 位姿 + 夹爪 + 下身 15 维 + `observation.language`（每集固定一条英文指令）；joint/ee 二选一；`action_chunk_size`≥1；`obs_delta_indices` 决定选键与时间堆叠；`image_resize`；token 双重校验；N 台真机对应端口 8765..8765+N-1（每端口独立进程或共享后端+并发+状态隔离）；**官方记录每步延迟与波动、动作统计规律，可能随成绩公布** | github.com/unitreerobotics/unibot_submission README | ✅官方一手 |
+| F9 | 数据：LeRobot v3、parquet、AV1 480×640@30fps、4 相机（head_stereo_left/right, wrist_left/right）、动作含双臂 7 关节/EE 位姿（base 与 torso 系）/夹爪（Dex1，5.5→0.0 开→合）/下身 15/腰部 3/底盘 pivot 7/`base_command` 4；`task_index` 簿记；单任务约 1000 段、约 8.8 GB | HF 集合页 + G1_Dex1_HangCup 卡片 | ✅官方一手 |
+| F10 | 32 个任务数据集构成集合（如 HangCup、ArrangePlates、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、ConveyorSorting、FoldTowel、SpellRobot、StackBowls、PourOutMedicine、PackBag、StoreCups 等） | HF 集合页 | ✅官方一手 |
+| F11 | UnifoLM-VLA-0：宇树开源 VLA，空间语义增强（文本+2D/3D 空间细节续训）、单策略 12 类复杂操作；底座 Qwen2.5-VL-7B | HF 模型卡；7B 底座说法出自 smzdm | ✅卡片 /📰7B 底座 |
+| F12 | UnifoLM-WMA-0：世界模型-动作框架；世界模型两个功能：(a) 交互式仿真引擎生成合成数据，(b) 与动作头连接、预测未来交互以增强策略；gated 仓库 | HF UnifoLM-WMA-0-Base 模型卡 | ✅官方一手 |
+| F13 | **"榜首成功率不到 30%"** | 用户简报 | ⚠️未核实（榜单未公开）；本产物仅作瓶颈分析前提，不作结论 |
+| F14 | 规则手册正文（含步骤分定义、每轴测试集大小、辅助网络合规性） | 飞书文档（需登录） | ⚠️未能抓取，列为待办 |
 
-**命题 145（平均成功率不蕴含通用覆盖）**：设部署分布是层混合 $P_{dep}=\sum_\sigma \mu_\sigma P_\sigma$，全局成功率 $p=\sum_\sigma \mu_\sigma p_\sigma$。存在两个策略 $\pi_1,\pi_2$ 使 $p(\pi_1)=p(\pi_2)$，但 $\pi_1$ 在某尾部层 $\mu_{\sigma^\star}$ 很小处 $p_{\sigma^\star}=0$，而 $\pi_2$ 在该层高、在头部层略低。故单看 $p$ 无法区分通用性，必须有分层下界。**推论**：A86 必须以 $LCB_\sigma$ 与 $\mu_\sigma$ 加权覆盖为判据；平均值只能作为辅助指标。
+## 2. 接口与数据要点 → 设计含义
 
-**命题 146（单点放置成功不蕴含目标集接地）**：设 $\mathcal{X}^\star=A\cup B$，$A,B$ 不交且 $\mu(B)/\mu(\mathcal{X}^\star)$ 可任意大。令 $A\subseteq\Omega_{place}$、$B\cap\Omega_{place}=\emptyset$（如 $B$ 为悬空/边缘区）。在 $A$ 中采样一个 $x_T$ 并检查 $\mathrm{S}_{place}$ 必通过，但定义 A87 的覆盖比值为 $\mu(A)/\mu(\mathcal{X}^\star)$，可远低于 $1-\varepsilon_{place}$。故单点证据是零测集证据。**推论**：PGA 必须做目标集测度估计与不稳定孤岛对抗搜索；仅当目标集离散且被穷举时才可退化为逐点检查。
+| 编号 | 观察 | 设计含义 |
+|---|---|---|
+| I1 | chunk 化执行：一次返回 T_a 步、顺序执行到下次调用 | T_a 是"反应性 vs 延迟"的旋钮；接触敏感段应短 chunk（见 P-U3） |
+| I2 | joint 与 ee 控制空间互斥，数据集两种动作都有 | 首选 joint（与数据 `action.left_arm` 直接对应）；ee 可作恢复段的几何重定位接口 |
+| I3 | `observation.language` 每集固定、无时间轴 | 指令绑定只能在 reset() 做一次；执行中不能靠改指令来再接地，只能靠模型内部状态/重提示 |
+| I4 | `obs_delta_indices` 决定传输键集与历史堆叠 | 只声明必要键（4 相机+双臂+夹爪+下身），短历史（如 [-3,0]）省带宽降延迟 |
+| I5 | `image_resize` 评测端缩放 | 240×320 上行可显著降带宽；精度损失需在本地验证（腕相机慎降） |
+| I6 | 延迟与动作统计被记录、可能公布 | 服务化工程是计分项：量化、并发、异步预取、p99 稳定 |
+| I7 | N 端口部署、并发、每端口状态隔离 | 单后端多端口 + 请求级会话隔离；reset() 必须清空每集缓存（场景卡、阶段状态） |
+| I8 | 数据集 `task_index` + 每任务约 1000 段 | 32 任务可做统一多任务训练；任务簇分层采样（见 IP-U007） |
 
-**命题 147（名义稳定不蕴含鲁棒稳定）**：存在 $x_T$ 使 $m(x_T)<\delta$ 但名义构型在无扰动下静止；对任意 $m_{min}>\delta$，存在 $\xi\in B_\delta(x_T)$ 使系统越过支撑边界并倾覆。故「静止即稳定」在不确定性下不成立。**推论**：A87 的稳定谓词必须包含扰动域 $B_\delta$ 与裕度 $m_{min}$；PGA 必须执行 $B_\delta$ 内沉降仿真，而非仅做几何支撑检查。
+## 3. 瓶颈分析（在 F13 前提下的结构性分解）
 
-**命题 148（无拒答的通用声明不可证伪）**：若 $\pi_{gen}$ 对所有输入都输出动作（无拒答），则对任意有限认证集 $\Omega_{gen}$ 与任意 $\varepsilon$，总存在 $z^\star\notin\Omega_{gen}$ 使 $\pi_{gen}(z^\star)$ 产生任意后果，而证书不对 $z^\star$ 作任何声明；此时「通用」无失败定义，无法被有限测试证伪。反之，引入拒答并约束 $\mathrm{FAR}_{ood}$ 后，$\pi_{gen}$ 成为带显式失败模式的整体函数，证书可陈述「覆盖域内安全、域外拒答/降级」。**推论**：A86 必须把拒答能力与 OOD 指标纳入证书；无拒答即拒签或降级。
+> 前提：榜单未公开（F4），以下为"若头部 <30%"下的机理解释，不是对榜单独家归因。
 
-**命题 149（放置非终态：当前成功可破坏未来）**：存在 $x_T\in\Omega_{place}$ 满足 $\mathrm{S}_{place}$，但使某未来任务 $t\in\mathcal{T}_{future}$ 的可供性 $A(x_T,t)<a_{min}$（如杯子正放微波炉门前、箱子堵住通道）。若成功谓词不含后效项，则该放置被认证为成功，而后续任务失败。故 A87 的成功谓词必须与 A89 联合。**推论**：放置证书必须显式绑定 $\mathcal{T}_{future}$；未声明未来任务集时不得声称后效安全。
+| 泛化轴（难度） | 典型失败机理 | 现有 VLA 微调的默认行为 | 缺口 |
+|---|---|---|---|
+| 位置变化 ⭐⭐ | 工作空间/姿态插值外推 | 演示位置分布内插 | 小；好数据混合即可 |
+| 干扰物 ⭐⭐⭐ | 指令-物体绑定被相近物体劫持 | 全图注意力无绑定机制 | 语言-实例绑定（IP-U004） |
+| 桌面背景 ⭐⭐⭐ | 视觉捷径：依赖桌面纹理/颜色 | 背景过拟合 | 头相机增广（IP-U002c） |
+| 未见物品 ⭐⭐⭐⭐ | 抓取 affordance 不迁移 | 记忆训练集物体外观 | affordance 泛化（IP-U008） |
+| 人为干扰 ⭐⭐⭐⭐⭐ | chunk 盲执行，被推/拍/挡后不恢复 | 开环执行 chunk | 感知-反应回路（IP-U003） |
+| （跨轴）计分 | 训练目标=0-1 成功，计分=成功率+步骤分 | 无部分进度建模 | 步骤分对齐（IP-U001） |
+| （跨轴）工程 | 逐步延迟被记录 | 大模型慢推理、延迟波动 | 服务工程（IP-U005） |
 
-**命题 150（组合税不可压缩）**：设组合空间为物体、容器、关系的叉积，维度为 $d$、每维取值 $m$，组合单元数为 $m^d$。i.i.d. 基准按边际采样，单元 $\sigma$ 的期望样本数为 $n\mu_\sigma$；当 $\mu_\sigma\ll 1/n$ 时该单元以高概率零样本，无法给出任何有限置信下界。故仅靠边际采样不能认证组合覆盖，必须显式做组合留出并支付 $T_{comb}$。**推论**：GCA 的组合留出与 $T_{gen}$ 不可省；对未覆盖组合只能拒答或降级。
+结论：头部 <30% 最合理的解释是**五轴短板叠加 + 计分目标错位**；单点修补（换底座、加数据）预期收益有限，需系统性方案。
 
-**定理 29（GPGG 可靠性）**：设策略栈为「v42 的 LLM 规划层 $G$ + 技能库 $\mathcal{K}$ + 通用策略 $\pi_{gen}$ + 本体 $\kappa_{emb}$ + 边缘执行器」，部署任务分布 $P_{dep}$、放置目标集 $\mathcal{X}^\star$、未来任务集 $\mathcal{T}_{future}$。若
-(i) 通用覆盖：$\mathrm{Cov}(\pi_{gen})\ge 1-\varepsilon_{cov}$，且 OOD 拒答满足 $\mathrm{FAR}_{ood}\le\varepsilon_{ood}$、$\mathrm{FRR}_{ood}\le\varepsilon_{refuse}$，且 $U_{gen}$ 被显式声明并接受；
-(ii) 目标规格：$\sigma_{goal}\le\varepsilon_{goal}$ 或存在可认证保守放大 $\mathcal{X}^+\supseteq\mathcal{X}^\star_{true}$（概率 $\ge1-\varepsilon_{goal}$），且 $U_{goal}$ 被显式接受；
-(iii) 放置接地：$\mu(\mathcal{X}^\star\cap\Omega_{place})/\mu(\mathcal{X}^\star)\ge 1-\varepsilon_{place}$，$U_{place}$ 质量在预算内；
-(iv) 后效可供性：$\mu(U_{aff})/\mu(\mathcal{X}^\star)\le\varepsilon_{aff}$，且 $\mathcal{T}_{future}$ 已显式声明；
-(v) v42 的 LPG-Cert 与 v41 的 TFCC 成立（计划接地、上下文可复现、视界充足、本体兼容、触觉/微调/云边一致、无污染）；
-(vi) 税单 $T_{total}\le B_{max}$ 且硬门项 $v_{hard}$ 全满足；
-则策略栈在 $P_{dep}$ 覆盖的层、$N_{task}$ 步视界与声明的 $\mathcal{T}_{future}$ 下安全，**且该保证显式条件于「分层划分与部署质量估计正确、基准与部署描述子无泄漏、目标集后验校准、物理/沉降模型保真、可供性模型正确、OOD 分布覆盖充分」这六项未完全可验证的假设**。
+## 4. 创新点清单 v1（持续迭代；下轮优先深化与修剪）
 
-**硬门 67（通用-放置三角）**：任何以通用策略为技能来源、以放置为核心原语、以开放任务分布为部署形态的系统，必须经 GCA → GSA → PGA → FAA → GPG-Cert → GPGG 链式校验（并置于 v42 的 LPGA → CVC → PHA → EVA → LPG-Cert → LPTG 链之后）。若 $\mathrm{Cov}<1-\varepsilon_{cov}$、OOD 拒答未认证、$\sigma_{goal}>\varepsilon_{goal}$ 且无保守放大/澄清、放置目标集覆盖 $<1-\varepsilon_{place}$、后效覆盖 $<1-\varepsilon_{aff}$、或 $\mathcal{T}_{future}$ 未声明，则证书必须降级为「条件性证书」，强制启用边缘放置重验、限制到已认证层、拒答 OOD、并要求人工确认高风险放置；$T_{gen},T_{goal},T_{place},T_{aff}$ 与既有各税均不可压缩。
+> 每点含：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。优先级 P0=必做底座，P1=本轮主推组合，P2=下轮子轮候选。
 
-## 6. 实验设计
+### IP-U001 阶段分解 × 步骤分对齐训练 【任务分解】优先级 P1
+- **动机**：计分含步骤分（F2/F3），训练目标应显式建模部分进度；分解提供恢复检查点。
+- **差异**：主流参赛/开源微调（π0-class、OpenVLA-OFT、UnifoLM-VLA-0 微调）把整段演示当单样本；本点把 32 任务统一切到阶段级训练，训练目标与得分点结构对齐。
+- **可行性**：高。阶段边界可自动恢复（见 IP-U002a）；阶段条件化=在语言嵌入后拼接阶段 token 或用阶段级重提示；辅助阶段头与主模型共享权重（合规保守）。
+- **资源**：无真机；标注管线 GPU 小时级；训练与主模型合并计。
+- **步骤**：①自动标注切阶段→②抽检标定→③阶段条件化微调→④恢复策略（回退提示）→⑤本地代理评测。
+- **风险**：阶段体系对 32 任务不完全同构（如 ZipUp 无"放置"）；缓解：按任务簇定义阶段模板（产物 §5.2）。
 
-- **GCA 通用覆盖**：
-  - (ho) **分层覆盖 vs 平均分数**：构造头部/长尾差异明显的部署分布，比较平均成功率与 $\mathrm{Cov}$、尾部层 $LCB_\sigma$，验证命题 145。
-  - (hp) **组合留出**：物体/容器/关系留出与叉积留出，测边际 i.i.d. 评测与组合评测的差距，验证命题 150。
-  - (hq) **OOD 拒答**：注入未见物体/场景/关系与对抗 OOD，测 FAR/FRR、拒答后降级策略的失败率，验证命题 148。
-  - (hr) **基准泄漏**：人为让基准与训练/部署描述子重叠，测 DescLeak 检出与覆盖高估幅度。
-- **GSA 目标规格**：
-  - (hs) **歧义指令**：「放旁边/放稳一点/放那里」+ 指代与量词扰动，测 $\sigma_{goal}$、澄清触发率与保守放大后的覆盖代价。
-- **PGA 放置目标集**：
-  - (ht) **单点 vs 目标集**：在含不稳定孤岛的目标集上比较单点采样、均匀采样、边界+对抗搜索的漏检率，验证命题 146。
-  - (hu) **鲁棒稳定**：注入位姿/质量/摩擦扰动，测名义稳定与 $B_\delta$ 鲁棒稳定的差异、倾倒率与裕度校准，验证命题 147。
-  - (hv) **沉降时间**：不同物体形状/摩擦下测 $T_{settle}$ 分布与超时率，检验沉降计入视界后的任务成功率。
-- **FAA 后效可供性**：
-  - (hw) **后效破坏**：构造「当前放置成功但堵住抽屉/遮住把手/堵通道」的场景，测 $A(x_T,t)$ 检出与未来任务失败率，验证命题 149。
-- **v42 子轮回归**：
-  - (hx) **放置步目标集覆盖接入 LPGA**：对比单点前提与目标集覆盖下的计划拒绝率与端到端失败率。
-- **端到端**：
-  - (hy) **通用策略 + 移动放置**：同一通用策略在多层任务分布上部署，含多容器、多关系、长尾物体与未来任务约束，完整跑 GPGG，记录各层覆盖、目标集覆盖、鲁棒稳定、后效可供性与准入结果。
+### IP-U002 全自动标注飞轮（阶段/质量/复述/affordance 四源）【数据标注】优先级 P1
+- **动机**：32k 段只有任务级标签（F9/F10）；监督密度是当前最大免费增量。
+- **差异**：参赛队普遍直接用原始数据微调；本点把同一份数据变成四层标注（a 阶段边界、b 质量分级、c 指令复述+增广、d affordance 关键点），供训练加权与课程。
+- **可行性**：高。a：夹爪开合（5.5→0.0 跳变）×EE 速度峰×物体运动（SAM2+跟踪）三方投票；b：VLM 对末帧与指令做目标达成判定；c：每任务 20 条复述、逐 epoch 采样；d：SAM2 掩码+启发式抓取点。
+- **资源**：32 任务×8.8GB 存储 ~300GB；VLM 标注约 32k 段×(1 质量判定+若干帧掩码)，单 8×A100 节点数天内完成；无真机。
+- **步骤**：a→b→c→d 顺序构建，每任务先 30 段小样本人审再全量。
+- **风险**：系统性标注错误带毒下游（见想法区最大风险）；缓解：三方投票+5% 抽检+低置信段丢弃。
 
-## 7. 已知风险与缓解
+### IP-U003 扰动感知与阶段回退运行时【多模态交互】优先级 P1
+- **动机**：人为干扰为最高难度轴（F5），chunk 盲执行下无恢复能力（I1）。
+- **差异**：开源 VLA 均为开环 chunk 执行；本点在边缘加轻量异常检测器（视觉：目标物体掩码位移/手进入工作区；本体：动作-状态跟踪残差突增），触发暂停→回退→从最近稳定阶段重入（重提示+场景卡重绑定）。
+- **可行性**：中高。检测器为小模型（掩码差异+残差阈值），延迟 <10ms；重入复用主策略；不需要新真机数据（恢复示范可由"正常演示的阶段片段重组"半合成）。
+- **资源**：单 GPU 即可训练检测器；推理共享主模型服务。
+- **步骤**：①定义三类异常（手入侵/持物位移/目标消失）→②阈值标定（在演示数据上模拟注入）→③运行时状态机（正常/暂停/回退）→④官方测试验证误报率。
+- **风险**：误报导致任务超时或抖动；缓解：触发需连续 k 帧确认+每集触发上限。
+
+### IP-U004 reset 时多模态场景卡与指令绑定【多模态交互】优先级 P1
+- **动机**：指令每集固定（I3），开放词汇绑定必须在集首一次完成；干扰物/未见物品两轴都吃"绑定质量"。
+- **差异**：主流做法把指令文本直接进 VLA；本点 reset 时用 VLM 生成结构化场景卡（物体清单、候选目标、桌面坐标系），训练时以场景卡为辅助输入蒸馏进主模型（推理时可省略外置 VLM）。
+- **可行性**：中高。VLM 每集一次离线成本可接受；蒸馏路径增加训练复杂度但推理零开销。
+- **资源**：VLM 推理 API 或本地 7B 级；标注复用 IP-U002 管线。
+- **步骤**：①场景卡 schema 定义→②集首生成与缓存→③训练时作为辅助目标→④推理时主模型自含。
+- **风险**：reset 延迟计入评测墙钟（需确认计时不从 reset 开始，列 Q3）；缓解：场景卡生成控制在 2-3s 内。
+
+### IP-U005 接口工程：延迟稳定与推理预算【接口】优先级 P0
+- **动机**：官方记录逐步延迟与动作统计（F8），大模型方案若延迟波动大会损失可信度甚至被拒。
+- **差异**：多数队伍把工程当部署细节；本点作为 P0 底座：fp8/INT8 量化、单后端多端口并发服务、chunk 预取（执行第 i 块时推理第 i+1 块）、T_a 扫描（4/8/16/32）。
+- **可行性**：高（纯工程）。
+- **资源**：推理服务器 1-2 台（视模型规模，7B 级 fp8 单卡可跑多端口）。
+- **步骤**：①example_env 本地压测 p50/p99→②量化→③异步预取→④多端口状态隔离测试→⑤提交前全链路演练。
+- **风险**：量化掉点；缓解：量化前后本地代理评测对比，超阈值回退 fp16。
+
+### IP-U006 世界模型 chunk 验证（测试时搜索）【架构】优先级 P2（下轮子轮）
+- **动机**：UnifoLM-WMA-0 官方声明其世界模型可"预测未来交互以优化决策"（F12）；对高难度任务用候选 chunk 打分择优。
+- **差异**：单遍前向 VLA 无验证；best-of-N + 世界模型打分是架构级创新。
+- **可行性**：中。世界模型滚动预测慢，只能在阶段边界稀疏使用；gated 权重需申请。
+- **资源**：额外推理算力（世界模型+VLA 并行）；接口不变。
+- **步骤**：①申请权重→②阶段边界 rollout 打分→③延迟预算内贪心择优。
+- **风险**：延迟翻倍触发可信度问题；仅在低频关键节点使用。
+
+### IP-U007 课程与五轴难度数据加权【训练策略】优先级 P2
+- **动机**：五轴难度差三个星级（F5），均匀采样让高难度轴欠拟合。
+- **差异**：现有微调多为均匀混合；本点按轴构造课程（位置→干扰→背景→未见→人为）与损失加权。
+- **可行性**：中。轴标签部分可得（F9 有场景信息有限，需按数据集元信息+增广来源标定）。
+- **资源**：复用 IP-U002 管线。
+- **步骤**：①轴标签构建→②难度课程表→③消融对比均匀混合。
+- **风险**：课程顺序反直觉时掉点；需小规模消融先行。
+
+### IP-U008 affordance 辅助头（未见物品轴）【架构×标注】优先级 P2
+- **动机**：未见物品⭐⭐⭐⭐，抓取点预测比轨迹记忆更可迁移。
+- **差异**：主流 VLA 无显式 affordance 监督；本点用 IP-U002d 的关键点标注训练辅助头，与主策略联合训练（单权重，合规）。
+- **可行性**：中。SAM2 掩码可靠，抓取点启发式对规则物体可靠、对复杂物体一般。
+- **资源**：标注+训练增量小。
+- **步骤**：①关键点标注→②辅助头联合训练→③跨任务物体留一评测。
+- **风险**：辅助头与主任务干扰；用梯度缩放调权。
+
+## 5. 本轮深化：首选组合方案（IP-U001 + U002 + U003 + U004 + U005）
+
+### 5.1 系统架构
+
+```
+每集 reset()：
+  VLM(指令, 首帧四相机) → 场景卡 SC {objects[], target_candidates[], table_frame}
+  阶段规划: 指令 → 阶段模板实例化 phase_seq = [approach, pregrasp, close, lift, transfer, place, release, retract]（按任务簇取子集）
+
+每步 get_action(obs)：
+  异常检测器 D(obs, 残差) ──正常──▶ VLA(阶段条件 π(a|s, SC, phase_now)) → chunk(T_a)
+        │异常（连续k帧）
+        ▼
+  状态机: PAUSE → (手入侵: 让位/等待) → (持物位移: 重估计目标位姿, ee 微调) → (目标消失/跌落: phase 回退至 approach, 场景卡重绑定)
+```
+
+### 5.2 自动标注管线（伪代码，IP-U002）
+
+```
+Algorithm: AutoAnnotate
+Input: D = 32 任务 LeRobot 数据集（各约 1k 段）；VLM；SAM2+CoTracker
+Output: L_phase, L_quality, L_para, L_aff
+
+# a. 阶段边界（三方投票）
+for ep in D:
+    g = ep.gripper                                  # 5.5→0.0 跳变=闭合；反向=释放
+    v_ee = |d(EE_pose)/dt|                          # EE 速度峰
+    m_obj = Track(SAM2(ep.head_frames), target)     # 物体掩码运动
+    close_t  = argmax jump(g, direction=close)
+    lift_t   = first_t(close_t < t, m_obj.z 上升 & g 保持闭合)
+    place_t  = first_t(lift_t < t, m_obj 静止 & g 开启即将发生)
+    phase_seq = segment_by([start, close_t, lift_t, place_t, end],
+                           template=ClusterTemplate(task))   # 按任务簇选模板
+    if vote_disagree(g, v_ee, m_obj):  conf ↓; 若 conf < θ_low: 丢弃该段
+# b. 质量分级
+for ep in D:
+    ok = VLM_judge(last_frame(ep), instruction(task), goal_check_prompt)
+    L_quality[ep] = ok ? 1.0 : (VLM_partial(ep) ? 0.5 : 0.0)
+# c. 指令复述
+for task in D:  L_para[task] = VLM_paraphrase(instruction(task), n=20)   # 训练时逐 epoch 采样
+# d. affordance 关键点
+for ep, t_close in D:  L_aff[ep, t_close] = GraspHeuristic(SAM2_mask, gripper_pose)
+# QA
+sample 5% per task → 人工核对阶段边界与质量标签；Kappa < 0.8 的任务重标定模板
+```
+
+### 5.3 阶段条件化训练配方（IP-U001）
+
+- 底座：3-7B 级 VLA + 动作专家（π0-class 流匹配头或 UnifoLM-VLA-0 微调，二选一，先小规模消融）。
+- 输入：4 相机（头 240×320、腕 320×320）、双臂关节+EE+夹爪+下身短历史（[-3,0]）；指令 = 原指令 ⊕ 采样复述；阶段 token 拼接语言嵌入。
+- 损失：动作流匹配 + λ1·阶段分类头 + λ2·进度标量头（0-1 段内进度）+ λ3·affordance 头（IP-U008 可选）。
+- 数据：按 L_quality 加权；任务簇均匀 × IP-U007 课程叠加；30% 概率做头相机增广（干扰物合成/背景替换，腕相机保持真实）。
+- 超参起点：chunk T_a=16 训练、推理扫描 {4,8,16,32}；lr 1e-4（躯干）/1e-5（VLM 部分）。
+
+### 5.4 运行时扰动反应（伪代码，IP-U003）
+
+```
+Algorithm: ReactiveEpisodeLoop
+State: phase_now, SC(场景卡), fail_count=0
+each get_action(obs):
+    anom = Detector(obs, tracking_residual)      # 手掩码入侵 | 目标掩码位移>τ_d | 残差>τ_r 持续 k 帧
+    if anom and fail_count < MAX_RETRY:
+        fail_count += 1
+        if hand_in_scene:  return safe_hold_chunk()          # 让位/静止等待
+        if held_object_moved:  pose' = Reestimate(wrist_cam, SC); return ee_nudge_chunk(pose')
+        else:  phase_now ← nearest_stable_phase(phase_now)   # 通常回 approach
+               return VLA(obs, SC, phase_now, T_a=4)         # 短 chunk 谨慎重入
+    else:
+        fail_count = max(0, fail_count-1)
+        chunk = VLA(obs, SC, phase_now, T_a)                 # 正常执行 + 异步预取下一块
+        phase_now ← PhaseHead(argmax) if transition(confident) else phase_now
+        return chunk
+```
+
+### 5.5 本地评测协议（无真机）
+
+1. 每任务留出 10% 段做 held-out；离线"成功代理"=VLM 判定末帧是否达成指令目标。
+2. 轴模拟：干扰物合成（掩码粘贴）、背景替换（matting）、未见物品=跨任务物体移植合成、人为干扰=向 held-out 帧合成手/位移并测异常检测 AUC 与恢复成功率。
+3. 延迟基准：example_env 全链路 p50/p99，T_a 扫描。
+4. 官方测试小步快跑：先提交基线（IP-U005+原始微调）验证接口，再随每次改动预约测试；用 Runs 页做轴级归因。
+
+### 5.6 资源预算（估计）
+
+| 项 | 量级 |
+|---|---|
+| 存储 | ~300 GB（32 任务数据+标注产物） |
+| 标注 | VLM 调用 ~32k 段×(1 判定+复述) + SAM2/跟踪，单 8×A100 节点 1-3 天 |
+| 训练 | 每次全量运行 ~8×A100/H100 × 2-4 天；预算 3-5 次迭代（底座消融、阶段条件、课程、增广） |
+| 推理 | 7B 级 fp8 单卡可带多端口；预留 2 台推理服务器 |
+
+### 5.7 官方测试节奏
+
+①第 1 次提交：IP-U005 工程底座+朴素微调（验证接口/延迟/端口）；②第 2 次：+IP-U001/U002；③第 3 次：+IP-U003/U004；④其后按轴级归因决定是否引入 IP-U006~008。
+
+## 6. 简版命题（合理性论证）
+
+- **P-U1（步骤分下界）**：设阶段序列长 M、各阶段达成概率 p_1..p_M（单调不增），则期望步骤分 ≥ Σ_k w_k·P(前 k 阶段达成) = Σ_k w_k·min_i(p_i)（w_k 为得分点权重）。阶段条件化训练直接提升各 p_i，故步骤分提升不需要成功率提升。∎（构造性论证，w_k 依赖官方得分点定义，列 Q2）
+- **P-U2（标注噪声传播界）**：阶段标签错误率 e 下，阶段条件训练的等效污染率 ≤ e·(1−p_vote)（p_vote 为三方投票纠错率）；故标注管线质量指标应为 (e·(1−p_vote)) 而非 e 本身。∎
+- **P-U3（chunk 盲执行风险）**：chunk 长 T_a、控制周期 Δ，则块内不可反应窗口 = T_a·Δ；干扰到达率 λ 下，未响应概率 ≈ 1−e^{−λ·T_a·Δ}。T_a 减半使该概率近似减半，但延迟预算内 chunk 数上限约束 T_a 下界——存在最优 T_a*（实证扫描确定）。∎
+- **P-U4（延迟-可信度耦合）**：官方记录延迟波动（F8），方差进入可信度评价；异步预取把推理延迟从关键路径移出，在相同模型下降低方差——这是"不换模型拿可信度分"的免费项。∎
+
+## 7. 实验设计
+
+| 编号 | 实验 | 判定 |
+|---|---|---|
+| e1 | 标注质量：每任务 5% 抽检，阶段边界/质量标签人工一致率 | 一致率 ≥95%，Kappa ≥0.8 |
+| e2 | 阶段条件 vs 单体训练：held-out 成功代理 + 模拟步骤分 | 步骤分代理 ≥ +5pt |
+| e3 | 异常检测：合成扰动集 AUC、误报率 | AUC ≥0.9，误报 <2%/集 |
+| e4 | T_a 扫描 {4,8,16,32}：成功代理×延迟 p99 | 选帕累托点 |
+| e5 | 恢复策略：合成扰动下"回退 vs 盲执行"对比 | 恢复成功率 ≥ +15pt |
+| e6 | 增广消融：头相机合成增广 on/off（背景轴 held-out） | 背景轴成功代理 ≥ +3pt |
+| e7 | 官方测试 1-3 次提交的轴级归因 | 每轮定位下一个最弱轴 |
+
+## 8. 风险与合规
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R284 | 基准泄漏/描述子失真造成「通用」高估：评测与部署口径不同、近重复样本、组合重叠 | 描述子审计 + 严格隔离留出 + 组合留出；泄漏即拒绝通用声明；第三方评测 |
-| R285 | 组合层数指数增长，样本不足以给每层有限下界 | 粗层全覆盖 + 细层自适应 + 层级贝叶斯收缩；只对质量 $\ge\mu_{min}$ 的层认证，其余拒答/降级；显式声明未覆盖质量 |
-| R286 | 目标集模型与物理/沉降仿真不保真，模拟稳定≠真实稳定 | 真实沉降标定 + 保守裕度 + sim-to-real 校准；不确定度超限时目标集按更大 $B_\delta$ 重算 |
-| R287 | OOD 拒答假阴性：分布外输入被静默接受 | 对抗 OOD 套件 + 保形/校准阈值 + 高风险场景默认拒答；拒答率进证书并周期性复核 |
-| R288 | 后效可供性模型不完整，未来任务集声明过窄导致「成功但有害」 | $\mathcal{T}_{future}$ 由部署方显式签署；保守可达性 + 关键表面/通道硬约束；高风险放置人工确认 |
-| R289 | 通用覆盖与目标集审计成本高，证书窗口过短或退化为抽查放行 | 离线全量 + 在线抽样 + 触发式重认证；$\Delta T_{cert}$ 与未覆盖质量作为显式证书字段，超期强制重认证，禁止静默延长 |
+| R-U001 | 自动标注系统性错误带毒下游 | 三方投票+5% 抽检+低置信丢弃；先 2 个任务端到端验证再全量 |
+| R-U002 | 辅助网络（VLM 场景卡/检测器）可能违反"单模型"条款 | 保守：辅助头并入主权重；向官方提 Q1 |
+| R-U003 | 本地代理评测与真机失真 | 官方测试小步快跑；代理只做相对排序不做绝对承诺 |
+| R-U004 | 延迟超预算/波动大 | 量化+预取+小模型 fallback；提交前全链路压测 |
+| R-U005 | 任务簇阶段模板不覆盖特殊任务（ZipUp/DisconnectEthernet） | 模板按簇扩展+未匹配任务退回单体训练目标 |
+| R-U006 | 合成增广引入分布偏移 | 增广仅用于训练、真图混入验证；增广比例消融 |
 
-**本轮最大风险**：**通用覆盖与放置目标集的联合静默失效**——策略在基准混合分布上高分、在采样到的放置终态上通过、v42 计划全部接地，却在部署长尾组合上、在目标集未采样区域里、在沉降扰动下或下一步可供性上失败；该失效不在任何单层证书中，v42 的 LPGA/CVC/PHA/EVA/LPG-Cert/LPTG 全部显示绿色，而基准平均值与单点成功掩盖了它。
+**待官方澄清（Q1-Q4）**：Q1 系统内是否允许非动作生成的辅助模型；Q2 步骤分/得分点的精确定义与权重；Q3 计时是否从 reset() 起（影响集首 VLM 预算）；Q4 每轴测试集规模与任务分配比例。
 
-**结尾一句话**：本轮最大的风险是——证书把「基准平均分高 + 某个放置终态通过」当成「通用放置安全」，而失效恰恰发生在未覆盖的长尾组合与未采样的目标区域：通用性未覆盖、组合未通过、目标集未接地、后效未审查，四者都不会触发任何既有检查项。
+## 9. 来源清单（检索日期均为 2026-12-02）
+
+1. UniBot 官网首页：https://unibot.unitree.com （赛事定位、计分双维度、联系渠道）
+2. 挑战赛页：https://unibot.unitree.com/challenges.html （32 任务/32000 演示/169 小时/得分点 100/参赛流程/规则手册链接）
+3. 榜单页：https://unibot.unitree.com/leaderboard.html （截至检索日"Coming Soon"）
+4. 提交模板仓库：https://github.com/unitreerobotics/unibot_submission （接口规范 §1-§6：obs/action 目录、chunk、token、N 端口部署、延迟记录）
+5. HF 数据集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 项任务数据集清单）
+6. 数据集卡片（格式样例）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （LeRobot v3、4 相机 AV1、动作空间、Dex1 夹爪 5.5→0.0）
+7. UnifoLM-VLA-0 模型卡：https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base （空间语义增强、单策略 12 类任务）
+8. UnifoLM-WMA-0 模型卡：https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base （世界模型-动作框架、仿真引擎+策略增强；gated）
+9. smzdm 汇总报道（2026-07-13）：https://post.smzdm.com/p/aom7nmp7/ （五轴难度星级、单策略禁组合、Qwen2.5-VL-7B 底座、Q3 公示预期）
+10. 发布新闻（2026-07-10）：https://www.sohu.com/a/1048635684_122014422 等
+11. 规则手册（飞书，需登录，待抓取）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+12. HF 官方模型列表（UnifoLM 系列）：https://huggingface.co/unitreerobotics
+
+## 10. 下轮预告与押注
+
+- 优先深化：IP-U002（标注飞轮）的模板覆盖度与 e1 一致率；修剪：视 e2/e5 结果合并或降级 IP-U007。
+- 子轮灵感词建议：「测试时搜索与世界模型验证」×「课程学习与难度自适应」（对应 IP-U006/U007 深化）。
+
+**本轮最值得押注（一句话）**：把"步骤分"当训练目标的三件套——自动标注切阶段（IP-U002）→阶段条件化 VLA（IP-U001）→扰动后再接地运行时（IP-U003）——全部只依赖官方已给的数据与接口，无需真机即可启动，且同时攻最弱的两轴（计分对齐与人为干扰）。
 <!-- ARTIFACT:END -->
