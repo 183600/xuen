@@ -33,165 +33,218 @@ v33 管住了两条外部通道：自然语言不能改写硬约束 Λ（A73）�
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 DVR-v34 的 IP-628~IP-631 基础上扩展）
+## 0. 增量定位与继承关系（在 DVR-v35 的 IP-632~IP-635 基础上扩展）
 
-### 0.1 新增核心模块（DVR-v35）
+### 0.1 新增核心模块（DVR-v36）
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v34） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v35） |
 |---|---|---|---|
-| IP-632 | Soft Instance Field (SIF) | 实例分割 | 从离散分割结果构建可微概率场 σ_v(x)，输出软约束场；引入置信阈值 α 与后置热力学校准 |
-| IP-633 | Soft Constrained Optimizer (FCO) | 规划/控制 | 将 T_t 映射为置信加权场 w(x,ε_t)=1-σ_v(x)；软约束优化：min_A c + λ∫w·d(A，π_ref) |
-| IP-634 | Distributed Constraint Aggregator (DCA) | 推理/可扩展 | 稀疏采样 + 重要性重采样将 O(HW) 降到 O(K)，输出关键点集合 K 与权重 w_i |
-| IP-635 | Confidence-Based Constraint Rollback (CCR) | 安全/审计 | 基于置信场的软约束违规检测 + zk-proof；若 Σ w_i·违规 > δ_conf，则回滚至硬约束 |
+| IP-636 | Pre-trained Prior Certification Auditor (PPCA) | 状态估计/审计 | 将预训练先验 p_θ(x) 审计为认证域 Ω_prior、漂移集 D_prior 与覆盖缺口 G_prior；输出先验证书 cert_P |
+| IP-637 | Differential Validation Constrained Estimator (DPCV) | 状态估计/规划 | 在测量图上求解「先验正则 + 差分硬约束」的滚动状态估计；验证差分约束图可观测性秩条件 |
+| IP-638 | Prior-Differential Consistency Auditor (PDCA) | 审计/安全 | 用独立异构证人 W 交叉比对「后验↔先验」与「后验↔异构几何证据」；检测同源共谋 |
+| IP-639 | State Certification Domain Aggregator (SCDA) | 认证/可扩展 | 将 Ω_prior、Ω_diff、Ω_demo、Ω_cert 统一为状态认证域 Ω_state；管理先验税 T_prior 与差分税 T_diff |
 
-### 0.2 上级模块适配表（v31 + v32 + v33 + v34 → v35）
+### 0.2 上级模块适配表（v31 + v32 + v33 + v34 + v35 → v36）
 
-| 上级模块 | v35 适配 |
+| 上级模块 | v36 适配 |
 |---|---|
-| IP-624 LIC | 语言目标 g 的约束范围由 FCO 的软约束场 SIF(t) 动态缩小；软约束不写 Λ，仍受 A74 限制 |
-| IP-625 EPC | 压缩后的模型 f̂ 输出的分割场 σ'_v 更粗糙；DCA 的稀疏采样比例提高；cert_C 需包含 σ_v 的分辨率下界 |
-| IP-626 IPG | D_lang 的几何证据由 SIF 的置信场提供；若 σ_v(x) < δ_conf，则 D_lang 权重降低 |
-| IP-627 ACG | 澄清税 T_clar 计入软约束不确定性 Δ_conf = ∫(1-σ_v)；低置信触发 Query/HardwareHandoff |
-| IP-628 DPCA | Ω_demo 边界处的示范可行性由 SIF(t) 的软化程度校准；cert_I 需标注 "软约束容差上限" |
-| IP-629 CTO | CTO 的每拍优化对象从 π_BC 变为软化参考 π_ref；前向不变检验仍基于 Π_eth 硬约束 |
-| IP-630 CSG | CSG 的支撑距离 ρ 由 DCA 输出的关键点 K 动态更新；域外查询基于 σ_v 最高置信点的漂移 |
-| IP-631 TDCA | TDCA 检查的「执行↔示范↔分割」三元一致性新增「分割置信一致性」；σ_v 不匹配时触发 CCR |
+| IP-624 LIC | 语言目标 g 的状态约束范围由 DPCV 的差分硬约束动态收紧；语义地标一致性纳入 PDCA 交叉验证 |
+| IP-625 EPC | 压缩后的预训练模型 θ' 先验更粗糙；PPCA 的覆盖缺口 G_prior 扩大；cert_P 需包含先验分辨率下界 |
+| IP-626 IPG | D_lang 的几何证据由 DPCV 的差分残差提供；若差分残差 > δ_diff，则 D_lang 权重降低 |
+| IP-627 ACG | 澄清税 T_clar 计入先验漂移 KL 散度与差分不一致性；低置信触发 Query/HardwareHandoff |
+| IP-628 DPCA | Ω_demo 与 Ω_prior 联合边界处的示范-先验一致性由 PDCA 校准；cert_I 需标注 "先验容差上限" |
+| IP-629 CTO | CTO 的动力学模型 μ_prior 来自预训练世界模型；前向不变检验仍基于 Π_eth 硬约束 |
+| IP-630 CSG | CSG 的支撑距离 ρ 由 DPCV 的差分可观测性半径动态更新；域外查询基于最高置信差分锚点 |
+| IP-631 TDCA | TDCA 检查的「执行↔示范↔分割」三元一致性新增「先验-差分一致性」；PDCA 告警触发 CCR |
+| IP-632 SIF | SIF 的实例场 σ_v 作为语义地标先验输入 DPCV；实例边界不确定性传播入差分协方差 |
+| IP-633 FCO | FCO 的参考策略 π_ref 由 DPCV 的状态后验条件化；软约束权重 w 纳入差分残差 |
+| IP-634 DCA | DCA 的关键点采样纳入差分约束图的关键边；压缩率 γ 受可观测性秩约束 |
+| IP-635 CCR | CCR 回滚条件新增「先验漂移超阈」与「差分可观测性失效」；cert_σ 合并 cert_P |
 
-## 1. 增量符号体系（DVR-v35）
+## 1. 增量符号体系（DVR-v36）
 
 | 符号 | 含义 |
 |---|---|
-| σ_v(x) | 实例 v 在像素 x 处的分割置信度，σ_v: X → [0,1] |
-| α | 置信阈值，用于软指示函数的锐化：1_{v}(x) ≈ σ_v(x)^α |
-| SIF | Soft Instance Field，完整的置信场构成：SIF = {σ_v | v ∈ V} |
-| w(x,ε_t) | 软约束权重场：w(x,ε_t) = 1 - σ_v(x)，ε_t 表示当前约束类型 |
-| λ | 软约束厚度参数，控制边界模糊带来的容错厚度 |
-| K = {x_i} | 关键约束点集合，来自稀疏采样 + 重要性重采样 |
-| w_i | 关键点 x_i 的权重：w_i = σ_v(x_i) / Σσ_v(x_j) |
-| Δ_conf | 软约束不确定性度量：Δ_conf = ∫_X (1-σ_v(x)) dx |
-| CCR | Confidence-Based Constraint Rollback，置信约束回滚机制 |
-| π_ref | 软化参考策略，由 π_BC 在置信场加权后得到 |
-| d(A, π_ref) | 软化距离度量：d(A, π_ref) = Σ_i w_i · cost(x_i, A, π_ref(x_i)) |
-| δ_conf | 置信场不一致性阈值，用于触发软约束回滚 |
-| FCO | Soft Constrained Optimizer，柔软约束优化器 |
-| DCA | Distributed Constraint Aggregator，分布式约束聚合器 |
+| p_θ(x) | 预训练世界模型给出的状态先验分布，θ 为模型参数（含蒸馏谱系标签） |
+| Ω_prior | 先验认证域：{x | KL(p_θ(x) \| p_data(x)) ≤ ε_KL, provenance ∈ P_allowed} |
+| D_prior | 先验漂移集：{x | KL(p_θ(x) \| p_data(x)) > ε_KL} |
+| G_prior | 先验覆盖缺口：支撑集之外的状态区域 |
+| μ_prior(x_{t-1}) | 预训练动力学先验：x_t ~ p_θ(x_t | x_{t-1}) |
+| Σ_prior | 先验协方差（含模型不确定性与蒸馏方差） |
+| G_meas = (V, E) | 测量图：节点为状态/地标，边为相对测量 |
+| E_diff ⊆ E | 差分约束边集：V2V距离、语义地标重投影、IMU-视觉里程计 |
+| Δ_{ij} | 边 (i,j) 的相对测量值（含协方差 Σ_{ij}） |
+| ε_diff | 差分硬约束容差：‖x_i - x_j - Δ_{ij}‖ ≤ ε_diff |
+| Ω_diff | 差分验证认证域：{x | ∃ feasible assignment satisfying all ε_diff, G_diff 可观测} |
+| rank_obs(G_diff) | 差分约束图的可观测性秩：必须 ≥ dim(x) - dim(unobservable_subspace) |
+| T_prior | 先验税：T_prior = ∫_{G_prior} KL(p_θ \| p_data) dx + |D_prior|·C_drift |
+| T_diff | 差分税：T_diff = Σ_{(i,j)∈E_diff} max(0, ‖residual_{ij}‖ - ε_diff) |
+| W | 独立异构证人集：{毫米波雷达点云、事件相机、物理惯导、离线高精地图、人工标注基准} |
+| cert_P | 先验证书：Sign(Ω_prior, ε_KL, R_tail, provenance, θ_hash) |
+| cert_D | 差分证书：Sign(Ω_diff, ε_diff, rank_obs, G_diff_hash) |
+| Ω_state | 统一状态认证域：Ω_state = Ω_prior ∩ Ω_diff ∩ Ω_demo ∩ Ω_cert |
+| SCDA | State Certification Domain Aggregator，状态认证域聚合器 |
+| PDCA | Prior-Differential Consistency Auditor，先验-差分一致性审计器 |
 
-## 2. 关键算法骨架（新增 IP-632~IP-635）
+## 2. 关键算法骨架（新增 IP-636~IP-639）
 
-#### IP-632 SIF（离线/在线；从分割概率场构建软约束场）
-
-```
-Algorithm: SIF_Construct
-Input: 分割概率场 {p(v|x) | v ∈ V, x ∈ X}、锐化参数 α、后置热力学校准器 CA、置信阈值 δ_conf
-Output: 软实例场 σ_v、硬阈值化实例 1_v、置信场一致性报告 R_conf
-
-1. for each instance v in V:
-2.     σ_v(x) ← p(v|x)^α                           // 软指示函数
-3.     1_v(x) ← 1{if σ_v(x) ≥ τ_hard}                // 硬阈值化备份
-4. C_v ← Entropy({σ_v(x) | x ∈ X})                 // 实例边界的信息熵
-5. if C_v > δ_entropy:
-6.     σ_v ← CA.Calibrate(σ_v, 经验分布 P_exp)     // 后置热力学校准
-7. R_conf ← {C_v, δ_conf, 置信覆盖率 Cov(σ_v)}
-8. return σ_v, 1_v, R_conf
-```
-
-#### IP-633 FCO（每拍；置信加权柔顺控制）
+#### IP-636 PPCA（离线/在线；从预训练先验构建认证域）
 
 ```
-Algorithm: FCO_Optimize
-Input: 当前状态 s_t、软实例场 SIF、参考策略 π_ref、能量预算 B、权重 λ、置信阈值 δ_conf
-Output: 动作 a*_t、软约束厚度 Δ_conf、置信违规信号
+Algorithm: PPCA_Certify
+Input: 预训练模型 θ、校准数据集 D_cal={x_i}、KL阈值 ε_KL、溯源白名单 P_allowed、尾部风险阈值 δ_tail
+Output: 先验认证域 Ω_prior、漂移集 D_prior、覆盖缺口 G_prior、先验证书 cert_P
 
-1. K ← DCA.SparseSample(SIF)                        // 获取关键约束点
-2. w_i ← SIF.ComputeWeights(K)                      // 重要性权重
-3. Δ_conf ← Σ_{x∈K} (1 - σ_v(x))·w_x               // 软约束不确定性
-4. a*_t ← argmin_a c(s_t, a) + λ·∫_X w(x,ε_t)·d(a, π_ref(x)) dx
-       ≃ argmin_a c(s_t, a) + λ·Σ_{x∈K} w_x·d(a, π_ref(x))   // 稀疏近似
-5. if Δ_conf > δ_conf:
-6.     return ConservativeAction(Π_eth), Δ_conf, "confidence_violation"
-7. return a*_t, Δ_conf, "ok"
+1. // 先验分布拟合与校准
+2. for each x in D_cal:
+3.     p_θ(x) ← θ.Forward(x)                           // 预训练模型前向
+4.     p_data(x) ← KDE(D_cal, x)                       // 经验分布核密度估计
+5.     kl_x ← KL(p_θ(x) || p_data(x))
+6. Ω_prior ← {x | kl_x ≤ ε_KL ∧ provenance(θ) ∈ P_allowed}
+7. D_prior ← {x | kl_x > ε_KL}
+8. G_prior ← Support(p_data) \ Support(p_θ)           // 经验支撑在先验之外
+9. R_tail ← TailRisk(kl_x, δ_tail)                    // 极值理论估计尾部 KL
+10. cert_P ← Sign(Ω_prior, ε_KL, R_tail, provenance(θ), θ_hash)
+11. return Ω_prior, D_prior, G_prior, cert_P
 ```
 
-#### IP-634 DCA（离线/在线；稀疏聚合实现可伸缩）
+#### IP-637 DPCV（每拍；差分约束状态估计）
 
 ```
-Algorithm: DCA_Aggregate
-Input: 软实例场 σ_v、采样率 η、重要性阈值 β、关键点上限 N_max
-Output: 关键点集合 K、权重向量 w、压缩率 γ
+Algorithm: DPCV_Estimate
+Input: 当前观测 z_t、先验 μ_prior(x_{t-1})、Σ_prior、差分约束图 G_diff=(V,E_diff,Δ,Σ_diff)、
+       差分容差 ε_diff、可观测性秩阈值 r_min、先验权重 λ_prior
+Output: 状态后验 x_t|t、协方差 P_t|t、差分残差 r_diff、可观测性标志 obs_ok
 
-1. K_all ← UniformSample(X, η)                      // 稀疏采样 η% 像素
-2. scores ← {score(x) = σ_v(x)·(1-σ_v(x)) | x ∈ K_all}  // 边界处置信×不确定性
-3. K ← TopN(scores, N_max, β)                     // 选置信变化最快的点，或阈值以上
-4. w ← Softmax(-scores)                             // 负相关：置信高的约束给更小权重
-5. γ ← |K| / |X|                                    // 压缩率
-6. return K, w, γ
+1. // 构建滑动窗口测量图（含历史关键帧）
+2. G_window ← SlidingWindow(G_diff, T_window)
+3. // 差分可观测性检验
+4. O ← ObservabilityMatrix(G_window)                  // 雅可比堆叠
+5. rank_obs ← Rank(O)
+6. obs_ok ← (rank_obs ≥ r_min)
+7. if not obs_ok:
+8.     return ConservativeState(Π_eth), ∞, "observability_loss"
+9. // MAP 估计：先验正则 + 测量似然 + 差分硬约束
+10. x* ← argmin_x  (x - μ_prior)^T Σ_prior^{-1} (x - μ_prior)
+11.              + Σ_{k∈window} (z_k - h(x_k))^T Σ_k^{-1} (z_k - h(x_k))
+12.              s.t. ‖x_i - x_j - Δ_{ij}‖_{Σ_{ij}^{-1}} ≤ ε_diff, ∀(i,j)∈E_diff
+13.              s.t. x_T ∈ X_safe
+14. P_t|t ← Hessian^{-1}(x*)                           // 后验协方差
+15. r_diff ← {‖x_i - x_j - Δ_{ij}‖_{Σ_{ij}^{-1}} | (i,j)∈E_diff}
+16. return x*, P_t|t, r_diff, obs_ok
 ```
 
-#### IP-635 CCR（每周期；置信约束回滚）
+#### IP-638 PDCA（每周期；先验-差分交叉审计）
 
 ```
-Algorithm: CCR_Rollback
-Input: 软约束违规集合 V_soft、置信场 σ_v、硬约束集 Π_eth、zk-proof 公钥 pk、历史置信分布 P_hist
-Output: 回滚信号、证书 cert_σ、置信一致性 C_sigma
+Algorithm: PDCA_Audit
+Input: 状态后验 x_t|t、先验预测 μ_prior、差分残差 r_diff、
+       独立证人观测 Z_W={z_w | w∈W}、历史一致性分布 P_hist
+Output: 共谋告警信号、一致性证书 cert_CD、先验-差分一致性分数 C_pd
 
-1. violation_score ← Σ_{(s,a)∈V_soft} (1 - min_x∈support(a) σ_v(x))
-2. if violation_score > δ_conf:
-3.     if not zk.Verify(pk, σ_v, P_hist, δ_KL):     // KL散度检验是否超标
-4.         return "rollback", GenerateCert(σ_v, Π_eth), "confidence_breach"
-5. C_sigma ← ConsistencyMeasure(σ_v, P_hist)
-6. return "stable", null, C_sigma
+1. // 证据 1：后验 vs 先验（内部一致性）
+2. d_prior ← Mahalanobis(x_t|t, μ_prior, Σ_prior)
+3. // 证据 2：后验 vs 异构证人（外部几何一致性）
+4. d_witness ← 0
+5. for each w in W:
+6.     x_w ← w.EstimateState(Z_w)                      // 独立状态估计
+7.     d_w ← Mahalanobis(x_t|t, x_w, Σ_w)
+8.     d_witness ← max(d_witness, d_w)                 // 取最坏证人
+9. // 证据 3：差分残差 vs 证人残差（结构性一致性）
+10. r_witness ← {‖x_w,i - x_w,j - Δ_{ij}‖ | (i,j)∈E_diff}
+11. structural_gap ← |median(r_diff) - median(r_witness)|
+12. // 综合判定
+13. C_pd ← α·d_prior + β·d_witness + γ·structural_gap
+14. if C_pd > δ_CD:
+15.     if not zk.Verify(pk_CD, {d_prior, d_witness, structural_gap}, P_hist, δ_KL):
+16.         return "collusion_alert", GenerateCert_CD(x_t|t, μ_prior, Z_W), C_pd
+17. cert_CD ← Sign(C_pd, δ_CD, W_hash, θ_hash)
+18. return "consistent", cert_CD, C_pd
+```
+
+#### IP-639 SCDA（离线/在线；统一状态认证域管理）
+
+```
+Algorithm: SCDA_Aggregate
+Input: Ω_prior, Ω_diff, Ω_demo, Ω_cert、
+       税率向量 τ = (τ_prior, τ_diff, τ_demo, τ_proj, τ_eth, τ_clar)、
+       预算上限 B_max
+Output: 统一认证域 Ω_state、综合税单 T_total、准入决策 admit
+
+1. Ω_state ← Ω_prior ∩ Ω_diff ∩ Ω_demo ∩ Ω_cert
+2. // 计算各维度税负
+3. T_prior ← τ_prior · Vol(G_prior) + |D_prior|·C_drift
+4. T_diff  ← τ_diff  · Σ_{(i,j)∈E_diff} max(0, ‖r_{ij}‖ - ε_diff)
+5. T_demo  ← τ_demo  · Vol(G_demo)        // 继承自 v34
+6. T_proj  ← τ_proj  · Vol(Π_eth \ feasible_proj)  // 继承自 v34
+7. T_eth   ← τ_eth   · E_eth              // 继承自 v33
+8. T_clar  ← τ_clar  · Δ_conf             // 继承自 v35
+9. T_total ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar
+10. if T_total > B_max:
+11.     admit ← "reject"                    // 或 "hardware_handoff"
+12. else:
+13.     admit ← "accept"
+14. cert_state ← Sign(Ω_state, T_total, B_max, τ, all_hashes)
+15. return Ω_state, T_total, admit, cert_state
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| SIF_Construct | O(HW·|V|) + O(HW) 校准 | HW 为图像分辨率，|V| 为实例数；置信阈值化为常数 |
-| DCA_Aggregate | O(η·HW + K·logK) | η 为采样率，K 为关键点数；TopN 用堆实现 |
-| FCO_Optimize | O(|K|·|A| + solve) | 关键点加权求和；优化求解主导，通常用 QP 求解 |
-| CCR_Rollback | O(|V|·HW + zk.verify) | zk.verify 取决于证据大小，车载可预计算 |
-| **车载运行时增量** | **O(K·|A| + solve) 每拍** | DCA 稀疏化使 K << HW；主瓶颈是 QP 求解 |
+| PPCA_Certify | O(|D_cal|·C_θ + |D_cal|·log|D_cal|) | C_θ 为预训练模型前向开销；KDE 用 KD-tree 加速 |
+| DPCV_Estimate | O(T_window·|V|^2 + |E_diff|·solve) | 滑动窗口 MAP 求解；稀疏 Cholesky 分解主导 |
+| PDCA_Audit | O(|W|·C_w + |E_diff|) | 证人独立估计可并行；结构性比对线性 |
+| SCDA_Aggregate | O(1) | 集合交与加权求和；常数时间 |
+| **车载运行时增量** | **O(|E_diff|·solve + |W|·C_w) 每拍** | DPCV 稀疏图求解 + 证人并行估计；主瓶颈是 MAP 求解 |
 
 ## 4. 正确性论证
 
-**公理 A75（软约束不可否定硬底线）**：对任意软实例场 σ_v 与软约束优化器 FCO，(i) 硬约束 Λ, Π_eth 不可被 σ_v 覆盖；(ii) 软约束场的置信下界 σ_min = min_x σ_v(x) ≥ τ_cert 必须满足，保证「最不确定的点」仍在可接受范围。理由：若允许 σ_v → 0，等价于在伦理签名中插入「可撤销的底线」。
+**公理 A76（先验不可否定硬底线）**：对任意预训练先验 p_θ 与差分约束估计器 DPCV，(i) 硬约束 Λ, Π_eth, 差分硬约束 ε_diff 不可被 p_θ 覆盖；(ii) 先验认证域的 KL 下界 ε_KL 必须满足，保证「最大允许漂移」仍在可接受范围。理由：若允许 KL → ∞，等价于在状态认证签名中插入「可撤销的物理底线」。
 
-**命题 116（软实例场的置信-可行性界）**：设 σ_v(x) 为实例 x 的分割置信，置信场的熵 H(σ_v) = -Σ σ_v(x) log σ_v(x)。若 H(σ_v) > H_max，则软约束厚度 Δ_conf = ∫(1-σ_v)dx > Δ_min，此时 FCO 必须触发保守策略。证明：熵大即置信分散，(1-σ_v) 的期望值随之上升。∎
+**命题 119（先验认证域的 KL-覆盖界）**：设 p_θ 为预训练先验，p_data 为真实数据分布，ε_KL 为 KL 阈值。若 Ω_prior = {x | KL(p_θ(x)‖p_data(x)) ≤ ε_KL}，则对任意 x ∉ Ω_prior，后验收敛到错误模态的概率 ≥ 1 - exp(-ε_KL)。证明：基于 Sanov 定理的大偏离界；KL 越大，经验分布落在先验低概率区的概率指数级上升。∎
 
-**命题 117（关键点稀疏化的保真下界）**：设 DCA 用采样率 η 采样并选 TopN，压缩率 γ = N_max/(η·HW)。则重构误差 bound：||σ_v - σ̂_v||_2 ≤ ε_approx 满足 ε_approx = O(√(HW/N_max) · H_max)，其中 H_max 为置信场的 Lipschitz 常数。证明：基于马尔可夫不等式的稀疏近似误差分析。∎
+**命题 120（差分约束图的可观测性秩条件）**：设 G_diff = (V, E_diff) 为差分约束图，状态维度为 n，不可观测子空间维度为 d_u（如全局平移、旋转、尺度）。则 G_diff 可观测 ⟺ rank(O) ≥ n - d_u，其中 O 为测量雅可比堆叠矩阵。若 rank(O) < n - d_u，则存在非零扰动 δx 使得所有差分残差不变，即「一致性悬崖」。证明：线性时不变系统的可观测性秩判据推广到非线性测量图；核空间非平凡 ⟺ 存在不可观测方向。∎
 
-**命题 118（置信约束回滚的必要性）**：若软约束违规集合 V_soft 满足 Σ_{(s,a)∈V_soft}(1-σ_v) > δ_conf，则不存在任何 ε > 0 使得软约束策略 π_soft 在 Π_eth 外的违规概率 < ε。因此必须回滚至硬约束。证明：置信场的「最差置信」点的约束被放大，等价于失去了软化的安全裕量。∎
+**命题 121（先验-差分交叉审计的共谋检测界）**：设独立证人 W 的估计误差满足 ‖x_w - x_true‖ ≤ ε_w，先验与差分检测器的共谋偏移为 b_collude。若 b_collude > ε_w + ε_diff，则 PDCA 必检出（C_pd > δ_CD）。若 b_collude ≤ ε_w + ε_diff，则存在不可检出的「联合盲区」。证明：三角不等式下，证人与后验的距离下界为 b_collude - ε_w；当其超过差分容差 ε_diff 时，结构性不一致 structural_gap 必触发阈值。∎
 
-**定理 21（端到端软实例感知可靠性）**：若 (i) SIF 按命题 116 校准 σ_v；(ii) DCA 按命题 117 稀疏化 K，w_i 匹配 σ_v；(iii) FCO 按 SIF 构造软约束场且 Δ_conf ≤ Δ_max；(iv) CCR 在违规时回滚并生成 cert_σ。则部署系统满足：(a) 软约束下，∀t, a_t ∈ Π_eth(s_t) 概率 ≥ 1-ε；(b) 关键点压缩率 γ 的误差 ≤ ε_approx；(c) 置信违规回滚概率 ≤ δ_conf。证明：(a) 由 A75 与 Δ_conf 界限；(b) 由 DCA 的保真下界；(c) 由 CCR的触发阈值设计。∎
+**定理 22（端到端预训练-差分双轨状态认证可靠性）**：若 (i) PPCA 按命题 119 认证 Ω_prior，KL ≤ ε_KL；(ii) DPCV 按命题 120 验证 rank_obs ≥ r_min；(iii) PDCA 按命题 121 交叉审计，C_pd ≤ δ_CD；(iv) SCDA 聚合 Ω_state 且 T_total ≤ B_max。则部署系统满足：(a) 状态估计误差 ‖x_t|t - x_true‖ ≤ ε_state 概率 ≥ 1-ε；(b) 差分约束满足率 ≥ 1-δ_diff；(c) 共谋检出率 ≥ 1-δ_collude；(d) 认证域外拒绝/接管概率 = 1。证明：(a) 由 PPCA 的 KL 界与 DPCV 的 MAP 收敛性；(b) 由 DPCV 的硬约束设计；(c) 由 PDCA 的检测界；(d) 由 SCDA 的准入逻辑与 A76。∎
 
-**硬门 59（软实例认证域）**：σ_v 输出的置信场必经 SIF_Construct → DCA → FCO 的链式校验；cert_σ = Sign(SIF, η, N_max, τ_hard, δ_conf, ε_approx)；压缩率 γ ≤ γ_max；后置校准 CA 必须使用经验证的 P_exp。
+**硬门 60（状态认证域）**：p_θ 输出的先验必经 PPCA → DPCV → PDCA → SCDA 的链式校验；cert_state = Sign(Ω_state, ε_KL, ε_diff, r_min, δ_CD, B_max, all_hashes)；先验税 T_prior 与差分税 T_diff 不可压缩；证人集 W 必须包含 ≥2 种异构物理原理。
 
 ## 5. 实验设计
 
-- **SIF 实例分割**：
-  - (fa) 置信-熵关系实验：扫 α 参数，对比 H(σ_v) 与实际约束宽度的关系；验证命题 116。
-- **DCA 稀疏化**：
-  - (fb) 关键点保真实验：比较 σ_v 与 σ̂_v 重构误差，测不同 N_max、η 下的 ε_approx；验证命题 117。
-- **FCO 软约束**：
-  - (fc) 软约束厚度实验：注入含模糊边界的场景，测 Δ_conf 与实际安全裕量的相关性；验证软约束优化有效性。
-- **CCR 回滚**：
-  - (fd) 置信场攻击实验：构造高置信错误分割，测 CCR 检出率；开闭 zk-proof 验签，验证回滚机制。
+- **PPCA 先验认证**：
+  - (ga) KL-覆盖实验：扫 ε_KL，对比 Ω_prior 覆盖率与 OOD 检出率；验证命题 119。
+  - (gb) 蒸馏谱系溯源：同一教师不同蒸馏代数的先验漂移对比；测 provenance 标签区分度。
+
+- **DPCV 差分估计**：
+  - (gc) 可观测性秩实验：逐步移除 V2V/地标/IMU 边，测 rank_obs 与状态误差关系；验证命题 120。
+  - (gd) 一致性悬崖构造：注入全局平移/镜像/尺度漂移，测 DPCV 残差是否为零；验证硬约束必要性。
+
+- **PDCA 交叉审计**：
+  - (ge) 共谋注入实验：同一骨干训练先验与地标检测器，注入对抗偏移 b_collude，测 PDCA 检出率；开闭证人 W，验证命题 121。
+  - (gf) 证人异构性消融：仅毫米波 / 仅事件相机 / 仅惯导 / 组合，测 C_pd 分离度。
+
+- **SCDA 聚合**：
+  - (gg) 税负笛卡尔积：扫 (τ_prior, τ_diff, τ_demo, τ_proj, τ_eth, τ_clar) 组合，测 T_total 分布与准入率。
+  - (gh) 预算压力测试：逐步降低 B_max，观测系统从 accept → reject → hardware_handoff 的相变。
+
 - **耦合压力测试**：
-  - (fe) 压缩-分割笛卡尔积：对分割模型与 FCO 同时压缩，扫 C，测 γ、ε_approx、软约束厚度 Δ_conf 的耦合效应。
-- **端到端**：
-  - (ff) 4h 复杂场景测试（雨天+施工+儿童活动），对比 v31~v34，测软约束使用率、回滚触发率、单位能耗、置信一致性 C_sigma、任务完成率。
+  - (gi) 预训练-压缩-分割-先验四元笛卡尔积：对 θ、分割模型、FCO 同时压缩/量化，扫 C，测 ε_KL、ε_diff、ε_approx、Δ_conf 的耦合效应。
+  - (gj) 长尾场景 8h 测试（隧道出入口+极端天气+施工区+V2X 丢包），对比 v31~v35，测状态误差、认证域覆盖率、税负、回滚率、任务完成率。
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R246 | 实例分割置信高估 → 软约束不严 | 后置热力学校准 CA + zk-proof 验证历史置信分布 P_hist |
-| R247 | 稀疏化损失关键边界信息 | DCA 双保险：关键点集 + 全局边界粗略场；γ 上限 & 实时恢复机制 |
-| R248 | 软约束-硬约束信序翻转 | 置信阈值 τ_cert ≥ τ_hard；若 σ_v < τ_conf 直接使用硬约束 |
-| R249 | 柔顺控制过度宽容 → 边界外泄漏 | λ 参数自适应：λ = λ_base · (1 + H(σ_v)/H_max)；紧急时 λ → ∞ |
-| R250 | CCR 回滚频繁 → 任务中断 | 置信回滚窗口 W_conf；仅在 W_conf 内触发；缓冲回滚方案 |
+| R251 | 预训练先验系统性高估置信（KL 看似小实则覆盖错模态） | PPCA 必须用「经验分布 KDE」而非「先验自评分」；引入对抗校准集 D_adv |
+| R252 | 差分约束图稀疏导致可观测性秩不足 | DPCV 强制最小锚点数；SCDA 若 rank_obs < r_min 直接拒绝/接管 |
+| R253 | 证人 W 同源（如毫米波检测头也用同一预训练骨干） | 证人准入规则：物理原理必须互异（电磁/光子/惯性/几何）；zk-proof 验证权重哈希 |
+| R254 | 先验税/差分税双高导致频繁拒绝 | 税率自适应：τ = τ_base · (1 + H(p_θ)/H_max)；分级接管而非二元拒绝 |
+| R255 | PDCA 结构性一致性指标对「缓慢漂移」不敏感 | 引入时序一致性窗口 W_CD；累积 structural_gap 超阈值触发 |
 
-**本轮最大风险**：**实例分割-软约束信序翻转**——当实例分割模型在特定条件（昏暗光线、逆光、雨雪）下系统性地把边界置信度高估时，SIF 会生成过度保守的软约束场，导致 FCO 实际依据的是「看起来清晰的边界」（高置信）而非「实际安全的距离」。这种「光学防御」问题在 v33-v34 的语言/示范防御之外形成第 5 类「误导性证据」——系统用「高置信」的错误分割，伪装成「严格安全」；而在另一种情况下（过度保守），边界置信低却被系统直接硬化为「必须保持1米」，忽略了实际可以安全通过的「宽容空间」。这是一种**置信-约束的信序翻转**，既可能导致过度保守，又可能导致边界错误放宽。
+**本轮最大风险**：**预训练-差分-证人三元同源共谋盲区**——当预训练世界模型、语义地标检测器、V2V 感知模块、甚至部分「异构」证人（如基于学习的毫米波检测头）共享同一蒸馏教师、同一合成数据分布、同一标注偏见时，三者会形成「铁三角互证」：先验说「世界长这样」，差分说「相对几何吻合」，证人说「我测到了同样的东西」。系统用一个协方差极小、三重一致性完美、审计链条完备的状态估计，掩盖了整个感知-预测-验证链路都没覆盖到的物理真值越界。这是「自证合规」的终极形式——**认证链条本身被同源污染**，硬门 60 的「证人异构性」要求在供应链层面可能无法满足。
 
-**结尾一句话**：本轮最大的风险是——当实例分割的置信场被雨霾或逆光「误判得信」时，软约束优化器会在「光学防御」中误把「模糊边界」当作「严格安全线」，从而在「看起来清晰」的假象背后，悄悄把「实际可以走的宽容空间」压成了「必须硬守的距离」）。
+**结尾一句话**：本轮最大的风险是——当预训练教师、学生、蒸馏孙子、甚至「独立」证人都读同一本「合成教科书」时，状态认证域 Ω_state 会在「三重一致」的假象背后，悄悄把「没人真正测量过」的物理真值，压成了「全链条自证合规」的虚拟安全线。
 <!-- ARTIFACT:END -->
