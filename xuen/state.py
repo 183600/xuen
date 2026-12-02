@@ -392,18 +392,16 @@ def _preserve_other_section(original: str, text: str, name: str) -> str:
 @contextmanager
 def _locked_state(path: Path) -> Iterator[None]:
     """跨进程串行化 research.md 的读-改-写。
-
-    os.replace 只能保证单个写入不撕裂文件，不能防止两个进程同时基于旧
-    内容修改后互相覆盖。内部更新与生成的 write_section.py 使用同一个
-    sidecar 锁文件，保证两种入口不会丢更新。锁文件独立于数据文件，因此
-    Windows 的强制锁也不会与 os.replace 冲突。
+    
+    使用 sidecar 锁文件确保串行访问，与 write_section.py 共享同一锁机制。
+    Windows 使用 msvcrt.locking，Unix 使用 fcntl.flock，避免与 os.replace 冲突。
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
     with open(lock_path, "a+b") as lock:
         if os.name == "nt":
             import msvcrt
-            # msvcrt 的锁操作针对当前文件位置；空文件锁定会报参数错误
+            # Windows: 确保锁定有效
             lock.seek(0)
             if not lock.read(1):
                 lock.write(b"\0")
@@ -416,6 +414,7 @@ def _locked_state(path: Path) -> Iterator[None]:
                 lock.seek(0)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
         else:
+            # Unix: 使用标准 file locking
             import fcntl
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             try:
@@ -426,11 +425,11 @@ def _locked_state(path: Path) -> Iterator[None]:
 
 def sanitize_section_content(content: str) -> str:
     """区块内容写入 update_section_file 时会得到的规整形态。
-
+    
     与本区块 END 一样，任何独成一行的区块标记都会参与 _section_spans
     配对：若作为内容原样写入，会被当成真实区块边界，导致相邻区块内容
     被截断甚至覆盖。行内提及的标记文本不受影响；仅清除独占一行的标记。
-    剥离标记行后，首/尾行可能残留空白或 BOM（如内容以标记行开头，
+    剥离标记行后，首/尾行可能残留空白或 BOM（如内容以标记行开头、
     紧随其后的正文行带缩进）：get_section/_first_section 读出时同样
     会剥掉这些字符，这里必须用同一套规整，否则返回的新内容与文件
     实际可读内容不一致，回读校验也失去意义。
@@ -438,11 +437,9 @@ def sanitize_section_content(content: str) -> str:
     必须用本函数规整后再比较，否则含标记字面量的区块在落盘规整后
     永远比较不相等。
     """
-    marker_re = section_marker_pattern()
     return "\n".join(
-        line for line in re.split(r"\r\n|\r|\n",
-                                  content.strip(" \t\r\n\ufeff"))
-        if not marker_re.match(line)
+        line for line in re.split(r"\r\n|\r|\n", content.strip(" \t\r\n\ufeff"))
+        if not section_marker_pattern().match(line)
     ).strip(" \t\n\ufeff")
 
 

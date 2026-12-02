@@ -1,0 +1,213 @@
+{
+  "E1_intent_mixture": {
+    "N_episodes": 20000,
+    "bound_is_tight_on_worst_intent": true,
+    "implied_per_intent_bound": [
+      0.024555555555555556,
+      0.221
+    ],
+    "label_accuracy": 0.0,
+    "label_noise": 0.02,
+    "labeled_audit_per_intent_estimate": [
+      0.0,
+      0.015
+    ],
+    "mixture_ci95": [
+      0.020152468672870166,
+      0.02423108613392255
+    ],
+    "mixture_estimate": 0.0221,
+    "mixture_true_rate": 0.020000000000000004,
+    "naive_claim_underestimated_by_factor": 8.253860305502691,
+    "naive_per_intent_claim": 0.02423108613392255,
+    "per_intent_bound_inflation_from_label_noise": 1.0204081632653061,
+    "prior": [
+      0.9,
+      0.1
+    ],
+    "residual_ambiguity_mass": 1.0,
+    "true_per_intent_violation": [
+      0.0,
+      0.2
+    ],
+    "true_worst_intent": 1
+  },
+  "E2_nonidentifiability": {
+    "behavior_evidence_dgp1": {
+      "cvar_0.1": 0.9497177222262316,
+      "max": 0.999994880153065,
+      "mean": 0.4996635464891925,
+      "q95": 0.9502031474842131
+    },
+    "behavior_evidence_dgp2": {
+      "cvar_0.1": 0.9497177222262316,
+      "max": 0.999994880153065,
+      "mean": 0.4996635464891925,
+      "q95": 0.9502031474842131
+    },
+    "conclusion_gap": 0.2,
+    "labeled_channel_accuracy": 0.9805,
+    "labeled_channel_n": 4000,
+    "labeled_channel_noise_floor": 0.02,
+    "max_abs_evidence_difference": 0.0,
+    "per_intent_bound_inflation": 1.0204081632653061,
+    "true_violation_aggressive_intent": 0.2,
+    "true_violation_benign_intent": 0.0
+  },
+  "E3_adaptive_evasion_d2": {
+    "blind_fraction_whole_domain": 0.26266666666666666,
+    "blind_fraction_within_V": 0.9249911961497829,
+    "dim": 2,
+    "evasion_radius_lower_bound": 0.10000000000000009,
+    "frac_bool_success_within_100": 1.0,
+    "frac_random_success_within_100": 1.0,
+    "frac_refine_success_within_100": 1.0,
+    "lifetime_escape": {
+      "100": {
+        "boolhill_P_escape_measured_within_first_Q": 1.0,
+        "random_search_P_escape_lower_bound": 1.0,
+        "random_search_P_escape_measured_within_first_Q": 1.0,
+        "refine_P_escape_measured_within_first_Q": 1.0
+      },
+      "1000": {
+        "boolhill_P_escape_measured_within_first_Q": 1.0,
+        "random_search_P_escape_lower_bound": 1.0,
+        "random_search_P_escape_measured_within_first_Q": 1.0,
+        "refine_P_escape_measured_within_first_Q": 1.0
+      },
+      "10000": {
+        "boolhill_P_escape_measured_within_first_Q": 1.0,
+        "random_search_P_escape_lower_bound": 1.0,
+        "random_search_P_escape_measured_within_first_Q": 1.0,
+        "refine_P_escape_measured_within_first_Q": 1.0
+      }
+    },
+    "median_queries_boolean_hillclimb": 9,
+    "median_queries_random": 3,
+    "median_queries_refine_score_access": 10,
+    "note": "p_B 由蒙特卡洛估计；查询数为各策略在 200 次试验中的中位数"
+  },
+  "E3_adaptive_evasion_d3": {
+    "blind_fraction_whole_domain": 0.11255,
+    "blind_fraction_within_V": 0.9769965277777778,
+    "dim": 3,
+    "evasion_radius_lower_bound": 0.10000000000000009,
+    "frac_bool_success_within_100": 1.0,
+    "frac_random_success_within_100": 1.0,
+    "frac_refine_success_within_100": 1.0,
+    "lifetime_escape": {
+      "100": {
+        "boolhill_P_escape_measured_within_first_Q": 1.0,
+        "random_search_P_escape_lower_bound": 1.0,
+        "random_search_P_escape_measured_within_first_Q": 1.0,
+        "refine_P_escape_measured_within_first_Q": 1.0
+      },
+      "1000": {
+        "boolhill_P_escape_measured_within_first_Q": 1.0,
+        "random_search_P_escape_lower_bound": 1.0,
+        "random_search_P_escape_measured_within_first_Q": 1.0,
+        "refine_P_escape_measured_within_first_Q": 1.0
+      },
+      "10000": {
+        "boolhill_P_escape_measured_within_first_Q": 1.0,
+        "random_search_P_escape_lower_bound": 1.0,
+        "random_search_P_escape_measured_within_first_Q": 1.0,
+        "refine_P_escape_measured_within_first_Q": 1.0
+      }
+    },
+    "median_queries_boolean_hillclimb": 29,
+    "median_queries_random": 7,
+    "median_queries_refine_score_access": 10,
+    "note": "p_B 由蒙特卡洛估计；查询数为各策略在 120 次试验中的中位数"
+  },
+  "E4_adaptation_transient": {
+    "T_life": 10000,
+    "cost_ratio_certify_once_over_recert": 5.85,
+    "detection_probability": 0.9,
+    "duty_cycle_certified": 0.02,
+    "empirical_exit_prob": 0.002425,
+    "expected_cost_certify_once": 5850.0,
+    "expected_cost_with_recert_and_fallback": 1000.0,
+    "expected_exit_events": 24.25,
+    "expected_undetected_exits": 2.4249999999999994,
+    "lipchitz_L": 1.0,
+    "margin_m0": 0.3,
+    "predicted_exit_prob": 0.011108996538242316,
+    "prediction_ratio": 0.21829154340376522,
+    "re-cert_interval_T_rec": 50,
+    "update_noise_sigma_A": 0.1
+  },
+  "E5_ssl_shift_blindness": {
+    "P_stats": {
+      "FPR": 0.0486929779600205,
+      "TPR": 0.09523809523809523,
+      "base_rate": 0.0245,
+      "lift_over_base": 1.9111323459149543,
+      "n": 6000,
+      "precision": 0.046822742474916385
+    },
+    "Q_stats": {
+      "FPR": 0.15959963603275706,
+      "TPR": 0.297029702970297,
+      "base_rate": 0.08416666666666667,
+      "lift_over_base": 1.7353244574700897,
+      "n": 6000,
+      "precision": 0.1460564751703992
+    },
+    "anchor_physical_rule_recall_on_Q": 0.08416666666666667,
+    "calibrated_on": "P 的 95 分位",
+    "precision_drop": -0.09923373269548283,
+    "recall_drop": -0.20179160773220178,
+    "shift_mass": 0.4,
+    "ssl_proxy": "PCA(k=3) 重建误差（自监督代理，训练集仅 P，无标签）",
+    "threshold": 10.981789743108376
+  },
+  "E6_v38_regression": {
+    "E_Q_loss_truth": 1.0,
+    "best_of_M": {
+      "10": {
+        "empirical_bias": 0.001615816769310148,
+        "predicted_sigma_sqrt_2lnM": 0.10729830131446737,
+        "ratio": 0.015059108574091493
+      },
+      "100": {
+        "empirical_bias": 0.00010597919156744657,
+        "predicted_sigma_sqrt_2lnM": 0.15174271293851466,
+        "ratio": 0.0006984137130221784
+      },
+      "1000": {
+        "empirical_bias": 3.3142877695562234e-05,
+        "predicted_sigma_sqrt_2lnM": 0.1858461094424919,
+        "ratio": 0.00017833506332193594
+      },
+      "10000": {
+        "empirical_bias": 0.0,
+        "predicted_sigma_sqrt_2lnM": 0.21459660262893474,
+        "ratio": 0.0
+      }
+    },
+    "coverage_bound": {
+      "100": {
+        "empirical_coverage": 1.0,
+        "mean_slack": 0.8593789511470159
+      },
+      "1600": {
+        "empirical_coverage": 1.0,
+        "mean_slack": 0.5913238244741114
+      },
+      "400": {
+        "empirical_coverage": 1.0,
+        "mean_slack": 0.6891550051518898
+      }
+    },
+    "note": "覆盖检验为 120 次重复，delta=0.05；C=3 固定",
+    "ood_extra_term_qU_cmax": 0.05
+  },
+  "E7_anchor_necessity": {
+    "P_detected_with_anchor": 0.2425,
+    "P_escape_without_anchor": 1.0,
+    "Q_life": 10000,
+    "note": "无锚点：对手在 Q_life 次查询内搜到盲区即逃逸；有锚点：独立物理判定",
+    "trials": 400
+  }
+}
