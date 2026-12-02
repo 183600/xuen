@@ -10,8 +10,6 @@ from typing import Any, Optional
 
 import yaml
 
-from .agents import command_receives_prompt
-
 _WORD_CHAR = re.compile(r'[A-Za-z0-9_]')
 _PROMPT_FILE_LEN = 12  # len('$prompt_file')
 _PROMPT_LEN = 7  # len('$prompt')
@@ -427,10 +425,6 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.timeout")
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
-    if agent.command and not command_receives_prompt(agent.command):
-        raise ValueError(
-            "agent.command 必须包含会被实际替换的占位符"
-            "（$prompt / $prompt_file）")
 
 
 def _validate_prompt(prompt: PromptConfig) -> None:
@@ -446,8 +440,6 @@ def _validate_structured(cfg: Config) -> None:
     if cfg.workspace is None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)) or isinstance(cfg.workspace, bool):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
@@ -468,11 +460,10 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            if cfg.rounds.judge_command:
-                try:
-                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-                except ValueError:
-                    raise ValueError("judge_command")
+            try:
+                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+            except ValueError:
+                raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
