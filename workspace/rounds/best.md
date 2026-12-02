@@ -1,260 +1,277 @@
 <!-- IDEA:START -->
-**灵感词**：强化学习训练、可扩展性
+**灵感词**：触觉感知、微调、云边协同
 
-**继承关系**：本轮（DVR-v38）继承 DVR-v37 的「软约束仿真-权利要求双域认证」（SSC²：Ω_sim、Ω_claim、SCPC/CEA/S2RW/CCPA、硬门 61），把它从「一次签发的静态证书」推进到两个此前只被当作外部条件的维度：**策略是通过强化学习训练被优化出来的**，以及**证据规模可以被无限放大**。新构思：**规模感知的训练-认证分离（Scale-Aware Train–Certify Separation, SATS）**：把 RL 训练归纳出的策略安全域 Ω_rl 与「样本规模到底覆盖了多少」的覆盖域 Ω_cov 设为两个新的可审计对象，并用选择校正把「从 M 个 checkpoint 里挑最好」的系统性乐观单独记账。本轮编号自 IP-644、命题 125、定理 24、公理 A78、R261、硬门 62、消融 (gv) 顺延。
+**继承关系**：本轮（DVR-v41）继承 DVR-v40 的「指令-数据双域认证」（IDDC：ISA、DPSA、IDCC、IGTCG、硬门 64、A80、R270-273），把它从「仅视觉/语言、云端离线认证、一次性认证」的盲区推进到三个此前被当作次要接口或静态假设的维度：**策略被触觉信号条件化**、**策略会被持续微调**、**认证与执行在云边之间物理分离**。新构思：**触觉-微调-云边三角认证（Tactile–FineTune–CloudEdge Triangular Certification, TFCTC）**：把「触觉→安全规格」的接地域 Ω_tact 与「微调→证书有效期」的侵蚀域 Θ_ft 以及「云端审计↔边缘执行」的时空一致域 Ξ_ce 设为三个新的可审计对象，并把「接触事件无法被无歧义接地」的触觉腔隙 U_tact、「微调侵蚀已认证规格」的证书腔隙 U_ft 与「云边观测/时空错位」的协同腔隙 U_ce 单独记账。本轮编号自 IP-656、命题 136、定理 27、公理 A81、R274、硬门 65、消融 (gv) 顺延。
 
-v37 把仿真器和权利要求缝成 Ω_sim∩Ω_claim，用独立证人和补集审计防止自我授权。但它仍默认两件事：第一，**被认证的策略是被动采样出来的，不会主动去钻证书的边界**；第二，**样本越多，证据越接近真相**。RL 恰好把这两个默认同时拆掉：策略是一个优化器，它会把行为推向「罚金最便宜、奖励最高」的地方；而规模只是把训练分布上的置信区间收窄，并不会扩大状态空间的支撑。于是 v38 要命名的新盲区是：**奖励里的安全罚金 + 规模带来的统计自信，会把「在自我生成的分布上平均安全」写成一纸高置信度的安全结论**。
+v40 把语义开放性与标注规范未验证性收进认知盒，用 IDDC 链条给「与标注者一致」一个下界。但它仍默认三件事：第一，**被认证的对象只依赖视觉/语言观测，接触瞬间的本体安全未被建模**；第二，**策略一经认证即一段时间内有效，微调不会侵蚀证书**；第三，**认证与执行在同一计算域完成，云边不存在时空与观测错位**。触觉感知把第一个默认换掉：任务在接触时由本地高频触觉信号决定，而触觉是边缘侧的、稀疏的、局部的本体证据，视觉/语言认证不能覆盖接触；微调把第二个默认换掉：部署后的持续微调会让参数与分布漂移，已认证规格静默失效；云边协同把第三个默认换掉：云端离线审计与边缘实时执行物理分离，证书必须在边缘侧成立而不只是在云端。于是 v41 要命名的新盲区是：**触觉接地不可验证、微调证书静默侵蚀、云边时空错位，三者叠加会让一份「云端通过、微调丝滑、边缘低延迟」的证书，在接触瞬间与部署后期全部失效，而没人在边缘侧发现**。
 
 **直觉与动机**：
 
-1. **「强化学习训练」→ 安全是奖励里的一项，不是约束**：直觉上，训练里加了安全惩罚，策略就会安全。但惩罚是软的、是可被「付费绕过」的：RL 最大化的是 \(r_{task}-\lambda c_{safe}\) 的期望折扣和，策略完全可以在绝大多数时刻安全、在高奖励的少数时刻承受一次大惩罚，只要平均值不超预算。这和 v37 的 MuJoCo 软约束同构——**平均代价达标不是逐轨迹安全**。更糟的是奖励黑客：策略会找到「触发惩罚的条件」而不是「避免危险的状态」。v38 的**奖励塑形安全审计器 RSSA** 把逐轨迹代价、CVaR 尾部与硬约束版本分开审计进 Ω_rl。关键洞见：**罚金是价码，不是墙**；均值预算必须升级为逐轨迹界与尾部风险界。
+1. **「触觉感知」→ 触觉是本体安全的局部证据，不是视觉/语言的附录**：直觉上，只要视觉看得对、语言听得懂，抓取就安全。但接触瞬间的滑移、挤压、纠偏只能由触觉（接触力、滑移、纹理、温度）本地观测，且触觉信号高频、稀疏、强依赖传感器安装位置与标定。策略在视觉/语言认证域 Ω_instr 上安全，却在一个触觉接触事件 c 上因触觉未接地而做出危险动作。更糟的是，触觉只在边缘机器人本地可得，云端离线审计看不到真实触觉波形。v41 的**触觉接地审计器 TGA** 把「触觉→形式规格」的接地显式化，输出触觉接地域 Ω_tact 与触觉腔隙 U_tact，并做接触红队（对抗滑移/意外接触）。关键洞见：**触觉等价 ≠ 证书可迁移；触觉是边缘侧本体证据，云端审计看不到**。
 
-2. **「可扩展性」→ 样本数不是覆盖，规模不是泛化**：直觉上，跑 \(10^9\) 个 episode 就「什么都见过」。但有限样本的集中不等式只约束**训练占用测度 \(P\) 上的平均表现**，其误差是 \(O(\sqrt{C/N})\)，其中覆盖系数 \(C=\sup_s dQ/dP\) 衡量部署测度 \(Q\) 相对训练支撑的密度比。一旦 \(Q\) 有质量落在训练支撑之外（补集 \(U\)），无论 \(N\) 多大都**没有任何界**。更隐蔽的是并行环境共享种子、地图、课程，独立样本数被相关性折成有效样本 \(N_{eff}\ll N\)。v38 的**覆盖-规模认证器 CSC** 强制报告 \(C\)、\(U\)、\(N_{eff}\) 三个量，而不是只报告 \(N\)。关键洞见：**规模只收窄第一项，收不窄补集**；当维度或时域变大时 \(C\) 还会爆炸，出现「越扩越证不动」的规模墙。
+2. **「微调」→ 微调是证书的侵蚀过程，不是无害的适配**：直觉上，微调让策略更贴合部署分布，应该更安全。但微调会改变参数与输入分布，已认证规格 s 下的行为保证可能静默失效（灾难性遗忘、规格漂移、对抗微调）。微调预算 β_ft 被耗尽后，证书不再有效，必须重新认证。v41 的**微调证书验证器 FTCV** 把微调前后的参数漂移与分布漂移量化，输出证书腔隙 U_ft 与微调税 T_ft，并设定重认证触发阈值 β_max。关键洞见：**微调是对证书的连续侵蚀，证书有效期必须随微调预算衰减**。
 
-3. **「两者耦合」→ 训练器、评估器与 checkpoint 选择共用同一分布**：RL 的评估往往就用训练同款仿真器、同款奖励模型、同一批场景，甚至直接用训练曲线挑 checkpoint。这不是「验证」，而是「优化目标的自拍照」。规模越大、checkpoint 越多，「从 \(M\) 个带噪声的估计里取最大」的赢家诅咒越严重：报告的安全值会被系统性抬高约 \(\sigma\sqrt{2\ln M}\)。于是**规模本身制造乐观偏差**：算得越多、挑得越多，证书越好看。v38 的**选择校正评估器 SCE** 用过刀隔离集、序贯检验与显式去偏，把这份乐观记成选择税 \(T_{sel}\)；v38 的**训练-认证分离门 TCSG** 则要求评估数据生成过程（种子/场景/奖励模型/标注）在训练回路之外，且至少有一路独立取证。关键洞见：**证人的独立性是「数据生成过程」的独立性，不只是物理原理的独立性**。
+3. **「云边协同」→ 认证与执行物理分离，证书必须在边缘成立**：直觉上，云端审计通过就是安全的。但边缘执行时观测被截断（只看局部触觉/视觉）、网络延迟与丢包导致云端审计用的轨迹与边缘实际执行的轨迹不一致、序列化与时钟漂移让指令/标签在云边间变形。云端认证域与边缘执行域之间存在协同腔隙 U_ce。v41 的**云边协同审计器 CESA** 把云端审计 A_cloud 与边缘执行器 π_edge 在拆分点 χ 处的一致性显式化，输出协同腔隙 U_ce 与协同税 T_cloudedge，并验证序列化保真度与延迟预算 L_max。关键洞见：**云端通过 ≠ 边缘安全；证书必须在边缘侧可复现**。
 
-4. **「结构/分布继承」→ 规模是课程与域随机化写出来的支撑**：可扩展训练靠自动课程、域随机化（DR）和海量并行来「覆盖」场景。但 DR 的范围是同一批人选的：把 DR 拉宽只会让**声明**变宽，若证据仍集中在易采样区间，补集反而更大；并行环境的相关性还会让「条目数」冒充「独立证据数」。这接上 v37 CEA 的专利篱笆：一圈窄而重叠的 DR 切片包住未被采样的长尾，审计者却把切片数量当成覆盖率。v38 把「并集覆盖、补集审计」从证书迁移到训练支撑，要求课程与 DR 的范围提交溯源并纳入同一本税单。
+4. **「三者耦合」→ 触觉-微调-云边三角盲区**：触觉只在边缘可得、微调持续改写策略、云边审计与执行错位。三者叠加：边缘微调后的策略在未被云端审计的触觉接触事件上失败，而云端证书仍显示通过；或者云端审计用的触觉片段与边缘实时触觉波形因延迟/丢包不一致。v41 的**触觉-微调-云边联合证书 TFCC** 显式检测触觉接地缺失、微调预算耗尽、云边时空错位；**三角接地训练-认证门 TGTG** 在 IGTCG 基础上要求「触觉接地、微调在预算内、云边一致、指令通道真实、无污染」同时成立。关键洞见：**证人的独立性还要扩展到「计算域」的独立——云端审计人不能替代边缘执行人的本体证据**。
+
+5. **「结构/分布继承」→ 三个新腔隙**：v40 在 Cavity_C 旁边加了 U_instr、U_spec。v41 再加三个非物理腔隙：U_tact（触觉接触无法被无歧义接地到安全规格）、U_ft（微调侵蚀已认证规格的参数/分布漂移区域）、U_ce（云端审计观测与边缘实际执行观测的时空/观测错位）。它们不能还原成语义或标注问题，需要的是接触红队、微调预算审计与云边一致性探测。这与 v38 的补集审计、v39 的认知盒同构、v40 的双域认证同构：**先把「不知道」命名成显式集合，再要求对每个成员给下界或拒签**。
 
 **关键洞见**：
 
-- **奖励罚金不是硬约束（A78）**：\(\lambda c_{safe}\) 与期望代价预算 \(J_c\le d\) 都不能写入硬约束 \(\Lambda/\Pi_{phys}/\Pi_{eth}\)；RL 证书只提供「在被采样测度与已声明尾部水平下」的条件性保证。
-- **均值安全 ≠ 尾部安全**：\(J_c\le d\Rightarrow \mathrm{CVaR}_\alpha\le d/\alpha\)，当 \(d/\alpha>c_{max}\) 时平均预算完全允许一条越界尾部；必须审计逐轨迹最大代价与 CVaR。
-- **规模-覆盖分离**：\(\mathbb{E}_Q[\ell]\le C(\mathbb{E}_P[\ell])\)，有限样本再加 \(O(\sqrt{C/N_{eff}})\)；补集 \(U=\mathrm{supp}(Q)\setminus\mathrm{supp}(P)\) 上的损失与 \(N\) 无关，只能显式接管或拒绝。
-- **选择偏差随规模增长**：从 \(M\) 个噪声估计里取最大，乐观偏差约 \(\sigma\sqrt{2\ln M}\)；不去偏，扩规模就是在放大「赢家诅咒」。
-- **独立评估＝独立的数据生成过程**：同种子、同场景、同奖励模型、或评估参与过模型选择，都不算独立；独立性要按分布偏移方向给秩，而不是数来源个数。
-- **三笔新税不可压缩**：奖励税 \(T_{rl}\)（尾部与罚金放宽）、规模税 \(T_{scale}\)（覆盖系数/补集/有效样本）、选择税 \(T_{sel}\)（best-of-M/窥探），与 \(T_{sim},T_{claim}\) 同构。
+- **触觉接地是接触安全的前提（A81）**：只有当触觉信号 t 对接触事件 c 绑定为单点、触觉来源可信（传感器标定有效）、且策略在触觉规格下已认证时，c 才属于 Ω_tact；否则落入 U_tact，不能继承任何证书。
+- **微调侵蚀是连续的**：参数漂移 ||θ′−θ|| 或分布漂移 D_KL(D_ft‖D_train) 超过预算 β_max 时，原证书失效，必须触发重认证；T_ft 不可压缩。
+- **云边一致是证书可复现的前提**：边缘观测 o_edge 与云端审计观测 o_cloud 的差异 Δ_ce 必须 ≤ δ_ce，且延迟 ≤ L_max；否则云端证书对边缘无保证。
+- **三税同构**：触觉税 T_tact、微调税 T_ft、协同税 T_cloudedge，与 T_instr、T_data 及 T_sim…T_cav 同构，均不可压缩。
+- **触觉红队不可穷尽**：接触事件空间开放，U_tact 本质不可枚举，只能增量证伪。
 
-**本轮最大风险**：**规模-奖励同源共谋**——训练用同一仿真器与奖励模型生成海量并行 rollout，评估又在同一分布上挑表现最好的 checkpoint；大 \(N\) 把「训练分布上的平均安全」估得越来越精确，best-of-\(M\) 把报告值抬得越来越高，而真正没被采到的补集 \(U\) 上的长尾既不在置信区间里，也不在任何人的实验台账里。系统拿着一份「样本海量、置信区间极窄、checkpoint 最优」的证书，把乐观偏差误认成统计严谨。
+**本轮最大风险**：**触觉-微调-云边三角静默失效**——触觉只在边缘可得且未被云端审计、微调持续侵蚀已认证规格、云边观测与时空错位让云端证书在边缘失效。系统拿着一份「云端通过、微调丝滑、边缘低延迟」的证书，却在接触瞬间与部署后期因触觉未接地、微调超预算、云边错位而全部失效，且边缘侧无人发现。
 
-**新灵感词子轮**：本轮将引入 **「离线强化学习的外推误差」** 与 **「奖励模型对齐/可解释性」**，检验 RSSA 的尾部识别、CSC 的覆盖系数估计、SCE 的序贯去偏，以及 TCSG 在同源奖励模型下的独立性判定。
+**新灵感词子轮**：本轮将引入 **「触觉传感器标定漂移」** 与 **「云边时钟与丢包一致性」**，检验 TGA 的触觉接地、FTCV 的微调预算、CESA 的云边一致性，以及 TGTG 在三角盲区下的独立性判定。
 
-**结尾一句话**：本轮最大的风险是——当安全只剩奖励里的一个可调价码、当规模被当成证据、当训练器与评估器共用同一分布并从中挑出最好看的那一个时，\(N\to\infty\) 只会把「在自我生成的分布上平均安全」算得越来越精确，却对补集 \(U\) 里的长尾给不出任何界。
+**结尾一句话**：本轮最大的风险是——当触觉只在边缘可得、微调持续侵蚀证书、云边审计与执行错位时，证书只会把「云端通过」算得越来越精确，却对触觉接触瞬间的失效、微调超预算后的静默失效、以及边缘侧的云边错位，给不出任何保证。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 DVR-v37 的 IP-640~IP-643 基础上扩展）
+## 0. 增量定位与继承关系（DVR-v41 基于 DVR-v40）
 
-### 0.1 新增核心模块（DVR-v38）
+### 0.1 新增核心模块（DVR-v41）
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v37） |
+| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v40） |
 |---|---|---|---|
-| IP-644 | Reward-Shaped Safety Auditor (RSSA) | 训练/安全 | 把 RL 的奖励罚金审计成逐轨迹代价+CVaR 尾部；检测「付费绕过」与奖励黑客；输出策略安全域 Ω_rl 与 cert_rl |
-| IP-645 | Coverage-Scaled Certifier (CSC) | 统计/认证 | 用覆盖系数 \(C\)、补集 \(U\)、有效样本 \(N_{eff}\) 取代「样本数 \(N\)」；给出规模墙与规模税 \(T_{scale}\) |
-| IP-646 | Selection-Corrected Evaluator (SCE) | 评估/统计 | 校正 best-of-\(M\) checkpoint 与训练中窥探造成的乐观偏差；过刀隔离集/序贯检验/显式去偏，记选择税 \(T_{sel}\) |
-| IP-647 | Train–Certify Separation Gate (TCSG) | 审计/准入 | 判定评估数据生成过程是否独立于训练回路（种子/场景/奖励模型/模型选择）；聚合 Ω_rl、Ω_cov，统一准入 |
+| IP-656 | Tactile Grounding Auditor (TGA) | 触觉/安全 | 把触觉信号绑定到安全规格，输出触觉接地域 Ω_tact、触觉腔隙 U_tact、税 T_tact；做接触红队与传感器标定审计 |
+| IP-657 | Fine-Tuning Certificate Validator (FTCV) | 微调/证书 | 量化微调前后参数/分布漂移，输出证书腔隙 U_ft、微调税 T_ft、重认证触发阈值 β_max |
+| IP-658 | Cloud-Edge Split Auditor (CESA) | 云边协同/一致性 | 把云端审计与边缘执行在拆分点 χ 处的一致性显式化，输出协同腔隙 U_ce、协同税 T_cloudedge、延迟/序列化保真度检查 |
+| IP-659 | Tactile-FineTune-CloudEdge Certificate (TFCC) | 验证/准入 | 检测触觉接地缺失、微调预算耗尽、云边时空错位；输出 I_tri_clean、cert_tfcc |
+| IP-660 | Triangular-Grounded Train-Certify Gate (TGTG) | 审计/准入 | 在 IGTCG 基础上聚合 Ω_tact、U_ft、U_ce、I_tri_clean 与云边一致性；硬门 65 |
 
-### 0.2 上级模块适配表（v31 + … + v37 → v38）
+### 0.2 上级模块适配表（v40 → v41）
 
-| 上级模块 | v38 适配 |
+| 上级模块 | v41 适配 |
 |---|---|
-| IP-640 SCPC | 训练环境的 \(p_{sim}\) 参与策略优化时，SCPC 的 \(\Omega_{sim}\) 必须标 `in_training_loop=true`；其容差不得同时用于评估 |
-| IP-641 CEA | 证书 claim 的「全场景」必须有与训练支撑 \(P\) 的覆盖关系；\(S_c\subseteq E_c\) 升级为 \(S_c\subseteq E_c\cap\mathrm{supp}(P)\) |
-| IP-642 S2RW | 见证独立性从「物理原理不同源」升级为「数据生成过程不同源」：种子、场景、奖励模型、标注均需分离 |
-| IP-643 CCPA | 总税单并入 \(T_{rl},T_{scale},T_{sel}\)；补集审计对象从证书并集扩展到训练支撑补集 \(U\) |
-| IP-628 DPCA | 示范集若来自策略自身 rollout，标 `self_generated=true`，示范税按奖励税上浮 |
-| IP-629 CTO | 前向不变检验必须在部署测度 \(Q\) 上给出覆盖系数，而非仅在训练占用测度 \(P\) 上 |
-| IP-631 TDCA | 三元一致性增加「训练分布↔部署分布」一致性；SCE 去偏失败即触发 CCR |
-| IP-635 CCR | 回滚条件新增「尾部越界」「补集未接管」「选择未去偏」三类 |
+| IP-652 ISA | 策略观测扩展为 (s, i, t)；语义绑定域 Ω_instr 按指令+触觉联合条件索引 |
+| IP-653 DPSA | 标签区间 [y_, ȳ] 扩展为包含触觉标注者分歧；标签本体包括接触安全判断 |
+| IP-654 IDCC | 污染检测扩展到触觉轨迹片段；评估集与训练集在触觉嵌入空间的近似重复 |
+| IP-655 IGTCG | 准入条件加入触觉接地、微调预算、云边一致性；总税单加入 T_tact、T_ft、T_cloudedge |
+| IP-649 Cavity_C | 物理认知盒之外新增 U_tact、U_ft、U_ce 三个腔隙；ρ_cav 拆成 ρ_phys、ρ_sem、ρ_spec、ρ_tact、ρ_ft、ρ_ce 分别报告 |
+| IP-650 NDS-Cert | 域偏移方向集 Ω_shift 扩展出「触觉偏移」「微调偏移」「云边偏移」三类 |
+| IP-651 CITCG | 独立性判定加入计算域独立性（云端审计人 ≠ 边缘执行人）；总税单加入三笔新税 |
 
-## 1. 增量符号体系（DVR-v38）
+## 1. 增量符号体系（DVR-v41）
 
 | 符号 | 含义 |
 |---|---|
-| \(\pi_\theta\) | 待认证的 RL 策略；\(\theta\) 为网络参数 |
-| \(r_{task}\) | 任务奖励；\(c_{safe}\) 为逐步安全代价（非负） |
-| \(\lambda\) | 安全罚金系数，训练目标 \(\max_\theta \mathbb E_{\pi_\theta}[\sum_t\gamma^t(r_{task}-\lambda c_{safe})]\) |
-| \(C_i=\sum_{t}\gamma^t c_{safe}(s_t,a_t)\) | 第 \(i\) 条轨迹的折扣累计安全代价 |
-| \(J_c(\pi)=\mathbb E_{\pi}[C_i]\) | 期望安全代价（训练实际优化的量） |
-| \(c_{max}\) | 单轨迹安全代价上界（硬约束/监管给定） |
-| \(\mathrm{CVaR}_\alpha\) | 上尾条件风险：\(\mathbb E[C\mid C\ge\mathrm{VaR}_\alpha(C)]\)，\(\alpha\) 为尾部质量 |
-| \(\Omega_{rl}\) | 策略安全域：满足逐轨迹 \(C_i\le c_{max}\) 且 \(\mathrm{CVaR}_\alpha\le c_{max}\) 的轨迹/状态集 |
-| \(D_{rl}\) | 尾部越界集：\(C_i>c_{max}\) 或 \(\mathrm{CVaR}_\alpha>c_{max}\) 的轨迹 |
-| \(d^\pi(s)\) | 策略诱导的状态占用测度（训练测度 \(P\)） |
-| \(Q\) | 部署/目标测度（由场景目录、运行日志或显式声明给出） |
-| \(\mu\) | 采样参考测度（并行环境实际访问的分布） |
-| \(C(\pi,Q)=\sup_s \frac{dQ(s)}{dP(s)}\) | 覆盖系数（concentrability）；经验上用密度比分位数估计 |
-| \(\mathrm{supp}(P)\) | 训练支撑（按状态分辨率/哈希取并集） |
-| \(U=\mathrm{supp}(Q)\setminus\mathrm{supp}(P)\) | 训练补集/未覆盖长尾；\(Q(U)\) 为其部署质量 |
-| \(N\) | episode 数；\(N_{eff}\) 为去相关后的有效独立样本数 |
-| \(\rho\) | 并行环境间相关系数；\(N_{eff}=N/(1+(m-1)\rho)\)，\(m\) 为并行副本数 |
-| \(T_{scale}\) | 规模税：\(T_{scale}=\tau_{cov}Q(U)+\tau_{conc}(C-C_0)_++\tau_{eff}(N/N_{eff}-1)\) |
-| \(M\) | 参与选择的 checkpoint/seed/hyper-config 数 |
-| \(\hat S_i=S_i+\varepsilon_i\) | 第 \(i\) 个候选的带噪安全估计；\(\varepsilon_i\) 独立次高斯，尺度 \(\sigma\) |
-| \(b_{sel}\) | 选择去偏量：\(b_{sel}=\sigma\sqrt{2\ln(2M/\delta)}\) |
-| \(T_{sel}\) | 选择税：\(T_{sel}=\tau_{sel}\,b_{sel}+\tau_{peek}\,n_{peek}\) |
-| \(T_{rl}\) | 奖励税：\(T_{rl}=\tau_{rl}(\mathrm{Vol}(D_{rl})+(\mathrm{CVaR}_\alpha-c_{max})_+)+\kappa_\lambda(\lambda_{loose})\) |
-| \(\mathcal{D}_{train},\mathcal{D}_{eval}\) | 训练与评估的数据生成过程（DGP），含种子、场景、奖励模型、标注 |
-| \(I_{ind}\) | 评估独立性判定：\(\mathcal{D}_{eval}\cap\mathcal{D}_{train}=\varnothing\) 且未被模型选择污染 |
-| cert_rl / cert_cov / cert_sel | 三个子证书；cert_all 为其聚合 |
-| SATS | Scale-Aware Train–Certify Separation |
+| $t \in \mathcal{T}$ | 触觉信号（接触力、滑移、纹理、温度） |
+| $\pi(a\mid s,i,t)$ | 触觉条件化策略 |
+| $h:\mathcal{T}\to 2^{\mathcal{S}}$ | 触觉接地映射：把触觉信号映射到可能的安全规格集合 |
+| $\Omega_{tact}$ | 触觉接地域：$h(t)$ 为单点、传感器标定有效、且策略对规格已认证的触觉事件集合 |
+| $U_{tact}$ | 触觉腔隙：接触事件中 $h$ 不唯一、标定失效或未认证的集合 |
+| $D_{tact}$ | 边缘侧触觉分布（云端离线审计不可见） |
+| $\mathrm{Calib}(\tau)$ | 触觉传感器在时刻 τ 的标定有效性指示器 |
+| $\pi'=\mathcal{F}(\pi,D_{ft})$ | 微调后策略；$\mathcal{F}$ 为微调算子，$D_{ft}$ 为微调数据 |
+| $\theta,\theta'$ | 微调前后策略参数 |
+| $\beta_{ft}=\|\theta'-\theta\|$ 或 $D_{KL}(D_{ft}\|D_{train})$ | 微调预算消耗量（参数漂移或分布漂移） |
+| $\beta_{\max}$ | 微调预算上限；超过则原证书失效、触发重认证 |
+| $U_{ft}$ | 证书腔隙：微调导致已认证规格不再成立的参数/分布漂移区域 |
+| $T_{ft}$ | 微调税 |
+| $\chi$ | 云边计算拆分点 |
+| $o_{cloud},o_{edge}$ | 云端审计观测与边缘执行观测 |
+| $\Delta_{ce}=d(o_{cloud},o_{edge})$ | 云边观测差异（时空/观测错位） |
+| $\delta_{ce}$ | 云边一致性阈值 |
+| $L$ | 云边往返延迟；$L_{\max}$ 延迟预算 |
+| $\sigma$ | 云边序列化/反序列化算子 |
+| $U_{ce}$ | 协同腔隙：云边观测/时空/序列化错位导致证书在边缘不成立的集合 |
+| $T_{cloudedge}$ | 协同税 |
+| $I_{tri\_clean}$ | 三角清洁指示器：触觉接地 ∧ 微调在预算内 ∧ 云边一致 |
+| cert_tfcc | 触觉-微调-云边联合子证书 |
+| TGTG | Triangular-Grounded Train-Certify Gate |
 
-## 2. 关键算法骨架（新增 IP-644~IP-647）
+## 2. 关键算法骨架（新增 IP-656~IP-660）
 
-#### IP-644 RSSA（离线；奖励塑形安全审计）
+### IP-656 TGA（每轮/部署前；触觉接地审计）
 
 ```
-Algorithm: RSSA_Audit
-Input: 策略 π、训练奖励 r=r_task-λ·c_safe、安全代价 c_safe、硬约束版本 v_hard、
-       轨迹样本 D={τ_i}、单轨迹上界 c_max、尾部水平 α、期望预算 d、校准集 D_cal
-Output: Ω_rl、越界率 Viol、CVaR_α、奖励冲击 gap_hack、奖励税 T_rl、cert_rl
+Algorithm: TGA_Audit
+Input: 触觉条件策略 π, 触觉接地映射 h_ϑ, 接触事件集合 C,
+       传感器标定记录 calib, 认证规格库 S, 接触红队生成器 ContactRedTeam,
+       阈值 ε_tact
+Output: Ω_tact, U_tact, T_tact, cert_tact
 
-1. // 均值预算只是弱证据：先标注「只有均值」的证书不可签发
-2. if only J_c available and d/α > c_max: return REJECT("mean_budget_insufficient")
-3. for each τ_i in D:
-4.     C_i ← Σ_t γ^t c_safe(s_t,a_t)
-5.     viol_i ← [C_i > c_max] ∨ [∃t: c_safe > c_step_max]
-6.     if viol_i: D_rl.insert(τ_i) else Ω_rl.insert(τ_i)
-7. Viol ← |D_rl|/|D|;  CVaR_α ← TailMean({C_i}, α)
-8. // 奖励黑客：关掉罚金后的奖励反事实增益（无惩罚会多拿多少）
-9. gap_hack ← E_π[r_task | high_c_safe] - E_π[r_task | low_c_safe]
-10. // λ 是否被调到「刚好过均值」
-11. λ_loose ← max(0, (d/α - c_max)) / c_max
-12. T_rl ← τ_rl·(Vol(D_rl) + (CVaR_α - c_max)_+) + κ_λ·λ_loose
-13. cert_rl ← Sign(π_hash, v_hard, c_max, α, Viol, CVaR_α, λ, provenance)
-14. return Ω_rl, Viol, CVaR_α, gap_hack, T_rl, cert_rl
+1.  Ω_tact ← ∅; U_tact ← ∅
+2.  for each c in C:
+3.      t_c ← 观测的触觉波形；τ_c ← 发生时刻
+4.      if not Calib(τ_c):          // 传感器标定失效
+5.          U_tact.add(c); continue
+6.      S_c ← h_ϑ(t_c)
+7.      if |S_c| != 1:              // 触觉接地歧义
+8.          U_tact.add(c); continue
+9.      if π is certified for spec S_c under contact c:
+10.         Ω_tact.add(c)
+11.     else:
+12.         U_tact.add(c)
+13. // 接触红队：对抗滑移/意外接触/触觉遮挡
+14. for each c in Ω_tact:
+15.     for ĉ in ContactRedTeam(c, K):
+16.         if behavior_drift(π(·|s,i,t_c), π(·|s,i,t_ĉ)) > ε_tact:
+17.             U_tact.add(ĉ)
+18. T_tact ← τ_tact · |U_tact| / |C|
+19. cert_tact ← Sign(Ω_tact, U_tact, h_ϑ_hash, calib_hash, contact_redteam_hash)
+20. return Ω_tact, U_tact, T_tact, cert_tact
 ```
 
-说明：第 2 行是硬性入口——只要 \(\alpha\) 选得足够小使 \(d/\alpha>c_{max}\)，「均值达标」在数学上就不可能推出尾部安全。第 9 行把「高代价时刻是否恰好也是高奖励时刻」当作奖励黑客的代理指标。
-
-#### IP-645 CSC（离线/周期；覆盖-规模认证）
+### IP-657 FTCV（每轮/微调后；微调证书验证）
 
 ```
-Algorithm: CSC_Certify
-Input: 训练占用样本 P={s_j}~d^π、部署测度模型 Q、参考测度 μ、并行副本数 m、
-       相关系数 ρ、状态分辨率 δ_s、覆盖系数上限 C_0、补集清单指引
-Output: 覆盖系数 C、补集 U 及质量 Q(U)、有效样本 N_eff、规模税 T_scale、cert_cov
+Algorithm: FTCV_Check
+Input: 基准策略 π, 微调策略 π'=F(π,D_ft), 参数 θ, θ',
+       微调数据 D_ft, 训练数据 D_train, 认证规格 s, 预算上限 β_max
+Output: valid_ft, U_ft, T_ft, recertify_trigger, cert_ft
 
-1. Ω_train ← UnionSupport(P, δ_s)              // 按分辨率/哈希求训练支撑
-2. w(s) ← DensityRatioEstimator(P, Q)          // 分类器/核密度比 dQ/dP
-3. C ← Quantile_0.95(w);  if C=∞ or C>C_0: raise CoverageWall(C)
-4. U ← supp(Q) \ Ω_train                       // 关键：审补集，不数样本
-5. Q_U ← Measure_Q(U)                          // 场景目录/生成模型给出质量
-6. N_eff ← N/(1+(m-1)ρ)                         // 相关性折减；或 ESS=(Σw)^2/Σw^2
-7. // 可证的规模-覆盖界（见命题 126）
-8. bound ← sqrt(C/N_eff) + Q_U·c_max
-9. if Q_U > 0: raise UncoveredTail(U, Q_U)      // 无论 N 多大都不给界
-10. if N/N_eff > n_ratio_max: raise CorrelatedScale(N, N_eff)
-11. T_scale ← τ_cov·Q_U + τ_conc·max(0,C-C_0) + τ_eff·max(0,N/N_eff-1)
-12. cert_cov ← Sign(C, U, Q_U, N, N_eff, m, ρ, Q_provenance, bound)
-13. return C, U, Q_U, N_eff, T_scale, cert_cov
+1.  drift_param ← ||θ' − θ||
+2.  drift_dist  ← D_KL(D_ft ‖ D_train)
+3.  β_ft ← max(normalize(drift_param), normalize(drift_dist))
+4.  U_ft ← ∅
+5.  if β_ft > β_max:
+6.      valid_ft ← false; recertify_trigger ← true
+7.      U_ft.add(s)  // 认证规格 s 在微调后不再成立
+8.  else:
+9.      valid_ft ← true; recertify_trigger ← false
+10. // 行为复核：在已认证指令/触觉集合上复核行为漂移
+11. for each (i, t) in Ω_instr × Ω_tact:
+12.     if behavior_drift(π(·|s,i,t), π'(·|s,i,t)) > ε_ft:
+13.         valid_ft ← false; U_ft.add((i,t))
+14. T_ft ← τ_ft · (β_ft / β_max)
+15. cert_ft ← Sign(β_ft, β_max, valid_ft, U_ft, recertify_trigger)
+16. return valid_ft, U_ft, T_ft, recertify_trigger, cert_ft
 ```
 
-说明：第 3~6 行把「规模」拆成三个不可互相替代的量：密度比 \(C\)（迁移难度）、补集 \(Q(U)\)（盲区质量）、有效样本 \(N_{eff}\)（真实证据量）。只报 \(N\) 是把并行副本数当成信息量。
-
-#### IP-646 SCE（离线；选择偏差校正）
+### IP-658 CESA（持续；云边协同审计）
 
 ```
-Algorithm: SCE_Correct
-Input: M 个候选及带噪安全估计 {Ŝ_i}、隔离集 D_hold（未参与选择）、
-       噪声尺度 σ、置信 δ、训练中的窥探次数 n_peek、选择规则
-Output: 去偏后安全下界 S_lcb、选择税 T_sel、cert_sel
+Algorithm: CESA_Audit
+Input: 云端审计器 A_cloud, 边缘执行器 π_edge, 拆分点 χ,
+       序列化算子 σ, 延迟预算 L_max, 一致性阈值 δ_ce, 观测对齐窗口 W
+Output: consistent_ce, U_ce, T_cloudedge, cert_ce
 
-1. // 情况 A：选择与报告共用数据 → 必须去偏或拒绝
-2. if D_hold = ∅:
-3.     b_sel ← σ·sqrt(2·ln(2M/δ))
-4.     S_lcb ← max_i Ŝ_i - b_sel
-5.     warn("no_holdout_deflated")
-6. // 情况 B：有未触碰的隔离集 → 在隔离集上重估，选择偏差消失
-7. else:
-8.     i* ← argmax_i Ŝ_i
-9.     S_lcb ← LowerCI_Eval(π_{i*}, D_hold, δ)
-10.     b_sel ← max_i Ŝ_i - S_lcb        // 记录实际乐观偏差
-11. // 训练中反复按评估挑 checkpoint 的「窥探」单独计费
-12. T_sel ← τ_sel·b_sel + τ_peek·n_peek
-13. cert_sel ← Sign(M, b_sel, D_hold_hash, n_peek, S_lcb)
-14. return S_lcb, b_sel, T_sel, cert_sel
+1.  consistent_ce ← true; U_ce ← ∅
+2.  for each 边缘执行片段 e in 窗口 W:
+3.      o_edge ← π_edge.observation(e)
+4.      o_cloud ← A_cloud.reconstructed_observation(e, χ, σ)
+5.      L ← e往返延迟
+6.      Δ_ce ← d(o_edge, o_cloud)   // 观测/时空差异
+7.      if Δ_ce > δ_ce or L > L_max or not σ.fidelity_ok(e):
+8.          consistent_ce ← false; U_ce.add(e)
+9.  // 计算域独立性：云端审计人 ≠ 边缘执行人，且审计证据不由边缘自给自足
+10. indep_ok ← (Auditor_cloud ≠ Operator_edge) and ¬SelfAttested(π_edge)
+11. if not indep_ok: U_ce.add("计算域非独立")
+12. T_cloudedge ← τ_cloudedge · (|U_ce| / |W| + 1[L > L_max])
+13. cert_ce ← Sign(consistent_ce, U_ce, Δ_ce_max, L_max, χ_hash, σ_hash)
+14. return consistent_ce, U_ce, T_cloudedge, cert_ce
 ```
 
-说明：第 3 行是经典 best-of-\(M\) 去偏；第 6~10 行说明最干净的解法不是「算得更准」，而是**让选择看不到最终报告用的数据**。第 12 行把「边训边按 eval 挑」的隐性多重比较显式收费。
-
-#### IP-647 TCSG（每轮/部署前；训练-认证分离与聚合）
+### IP-659 TFCC（每轮/部署前；三角联合证书）
 
 ```
-Algorithm: TCSG_Gate
-Input: DGP_train、DGP_eval、Ω_rl、cert_rl、cert_cov、cert_sel、硬约束版本 v_hard、
-       税率 τ=(τ_rl,τ_scale,τ_sel,τ_peek,...)、预算 B_max
-Output: 独立性判定 I_ind、总税单 T_total、准入 admit、组合证书 cert_all
+Algorithm: TFCC_Check
+Input: cert_tact, cert_ft, cert_ce, cert_instr, cert_data, cert_idcc,
+       ε_tact, β_max, δ_ce, L_max
+Output: I_tri_clean, γ_tri, cert_tfcc
 
-1. // 数据生成过程独立性（不是物理原理独立性）
-2. shared ← Overlap(DGP_train, DGP_eval)   // 种子/场景/地图/奖励模型/标注
-3. if shared.seed ∨ shared.scene ∨ shared.reward_model ∨ shared.labels:
-4.     I_ind ← false; raise SelfCertification(shared)
-5. if shared.used_in_model_selection: I_ind ← false; raise EvalLeakage
-6. // 分布偏移方向的独立性秩（接 v37 S2RW）
-7. for each shift direction v in ShiftBasis(Q):
-8.     if no independent witness w: raise BlindDirection(v)
-9. T_total ← T_prior+T_diff+T_demo+T_proj+T_eth+T_clar+T_sim+T_claim
-10.          + T_rl + T_scale + T_sel
-11. if v_hard not satisfied: admit ← "reject"           // A78：罚金不能替代硬约束
-12. elif Q(U) > 0 and not explicitly_handed_over(U): admit ← "reject"
-13. elif I_ind = false: admit ← "reject"                // 或 "third_party_audit"
-14. elif T_total > B_max: admit ← "reject"
-15. else: admit ← "accept"
-16. cert_all ← Sign(Ω_rl, C, U, N_eff, CVaR_α, M, b_sel, I_ind,
-                    v_hard, T_total, B_max, all_hashes)
-17. return I_ind, T_total, admit, cert_all
+1.  γ_tri ← 0
+2.  touch_ok   ← cert_tact.U_tact 已被显式声明 and T_tact ≤ B_tact
+3.  ft_ok      ← cert_ft.valid_ft and cert_ft.β_ft ≤ β_max
+4.  ce_ok      ← cert_ce.consistent_ce and cert_ce.Δ_ce ≤ δ_ce
+                   and cert_ce.L ≤ L_max
+5.  instr_ok   ← cert_instr 合法；data_ok ← cert_data 合法；idcc_ok ← cert_idcc.I_clean
+6.  I_tri_clean ← touch_ok ∧ ft_ok ∧ ce_ok ∧ instr_ok ∧ data_ok ∧ idcc_ok
+7.  // 三角污染/错位综合率（任一分量失效即计入）
+8.  γ_tri ← 1[¬touch_ok] + 1[¬ft_ok] + 1[¬ce_ok] + 1[¬idcc_ok]
+9.  γ_tri ← γ_tri / 4
+10. cert_tfcc ← Sign(I_tri_clean, γ_tri, touch_hash, ft_hash, ce_hash,
+                    instr_hash, data_hash, idcc_hash)
+11. return I_tri_clean, γ_tri, cert_tfcc
+```
+
+### IP-660 TGTG（每轮/部署前；三角接地训练-认证门）
+
+```
+Algorithm: TGTG_Gate
+Input: DGP_train, DGP_eval, cert_rl, cert_epi, cert_cav, cert_nds,
+       cert_instr, cert_data, cert_idcc, cert_tact, cert_ft, cert_ce,
+       cert_tfcc, v_hard, τ, B_max
+Output: I_ind_new, T_total_new, admit_new, cert_all_new
+
+1.  instr_ok ← (U_instr 已被显式声明 and T_instr ≤ B_instr)
+2.  spec_ok  ← (ρ_spec ≥ ρ0_spec or T_data accepted)
+3.  clean_ok ← cert_idcc.I_clean
+4.  tri_ok   ← cert_tfcc.I_tri_clean
+5.  I_ind_new ← I_virus ∧ cavity_ok ∧ instr_ok ∧ spec_ok ∧ clean_ok ∧ tri_ok
+6.  T_total_new ← T_prior + T_diff + T_demo + T_proj + T_eth + T_clar
+7.                + T_sim + T_claim + T_rl + T_scale + T_sel + T_epi + T_cav
+8.                + T_instr + T_data + T_tact + T_ft + T_cloudedge
+9.  if v_hard not satisfied:      admit_new ← "reject"
+10. elif I_ind_new == false:      admit_new ← "reject_or_third_party_audit"
+11. elif T_total_new > B_max:     admit_new ← "reject"
+12. else:                         admit_new ← "accept"
+13. cert_all_new ← Sign(Ω_rl, Ω_epi, C_cav, Ω_instr, U_instr, U_spec,
+14.                     [y_,ȳ], I_clean, Ω_tact, U_tact, U_ft, U_ce,
+15.                     I_tri_clean, γ_tri, v_hard, T_total_new, B_max,
+16.                     all_hashes_v41)
+17. return I_ind_new, T_total_new, admit_new, cert_all_new
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| RSSA_Audit | \(O(\lvert D\rvert H + \lvert D\rvert\log\lvert D\rvert)\) | 逐轨迹累加 + 分位数/CVaR 排序；可流式估 VaR |
-| CSC_Certify | \(O(N d + n_Q + N\log N)\) | 密度比分类器主导；支撑并集用哈希/空间索引 |
-| SCE_Correct | \(O(M + \lvert D_{hold}\rvert)\) | 去偏为常数级；隔离集重估线性 |
-| TCSG_Gate | \(O(\#\text{sources} + d_Q^3)\) | 哈希比对 + 偏移方向秩分解 |
-| **训练侧增量** | **\(O(H)\)/步（代价记账）** | 审计可离线；在线只累计 \(C_i\) 与检查硬边界 |
+| TGA_Audit | $O(|C|\cdot|S| + K\cdot|\Omega_{tact}|\cdot d_{tact})$ | 触觉接地 + 每接触事件 K 个对抗接触的行为漂移测试 |
+| FTCV_Check | $O(d_\theta + |D_{ft}|\cdot d_{embed} + |\Omega_{instr}|\cdot|\Omega_{tact}|\cdot d_{behav})$ | 参数/分布漂移 + 行为复核 |
+| CESA_Audit | $O(|W|\cdot(d_{obs} + d_{serial}))$ | 云边观测对齐 + 序列化保真度 |
+| TFCC_Check | $O(1)$（常量个子证书聚合） | 六分量布尔聚合 |
+| TGTG_Gate | $O(\#\text{sources} + d_Q^3 + |U_{instr}|+|U_{spec}|+|U_{tact}|+|U_{ft}|+|U_{ce}|)$ | 聚合全部语义/数据/触觉/微调/协同检查 |
 
 ## 4. 正确性论证
 
-**公理 A78（奖励罚金不可写入硬底线）**：对任意训练奖励 \(r_{task}-\lambda c_{safe}\) 与任意期望预算 \(d\)，(i) 真实物理硬约束 \(\Pi_{phys}\)、伦理硬约束 \(\Pi_{eth}\)、逐步安全上界 \(c_{step,max}\) 均不可被 \(\lambda\)、\(d\) 或 CVaR 水平 \(\alpha\) 覆盖；(ii) cert_rl 只能作为「在声明尾部水平与已覆盖测度下」的条件性证据。理由：若允许调小 \(\lambda\) 或放大 \(d\) 就改写硬约束，等价于承认「把罚金标价调低就改变了碰撞是否发生」。
+**定义 A81（触觉接地可靠性）**：接触事件 c 在策略 π 下触觉接地可靠，当且仅当 (a) $h(t_c)=\{s\}$ 为单点；(b) $\mathrm{Calib}(\tau_c)=\text{true}$；(c) π 在触觉规格 s 下通过 Ω_rl/Ω_epi 认证。触觉接地域 $\Omega_{tact}=\{c:\text{接地可靠}\}$。
 
-**命题 125（均值-尾部安全间隙）**：设轨迹代价 \(C\ge0\)、\(\mathbb E[C]=J_c\le d\)。则对任意 \(c_{max}\) 与尾部水平 \(\alpha\in(0,1]\)，有 \(\Pr[C>c_{max}]\le d/c_{max}\) 且 \(\mathrm{CVaR}_\alpha(C)\le d/\alpha\)。因此当 \(d/\alpha>c_{max}\) 时，「期望预算达标」不能推出尾部安全，且存在 \(J_c\le d\) 而 \(\mathrm{CVaR}_\alpha>c_{max}\) 的策略。证明：由 Markov 不等式得第一式；由 \(\mathbb E[C]\ge \alpha\,\mathbb E[C\mid C\ge\mathrm{VaR}_\alpha]=\alpha\,\mathrm{CVaR}_\alpha\) 得第二式；令代价以概率 \(\alpha\) 取 \(d/\alpha\)、其余取 0 即达上界，故界是紧的。∎
+**命题 136（触觉接地非封闭性）**：接触事件空间 $\mathcal{C}$ 是高频、稀疏、开放结尾的；对任意有限已认证接触集 $C_0\subset\mathcal{C}$ 与任意 $\epsilon>0$，存在对抗接触事件 $\hat c\notin C_0$ 使 $h(t_{\hat c})=h(t_c)$（$c\in C_0$），但 $\|\pi(\cdot|t_c)-\pi(\cdot|t_{\hat c})\|>\epsilon$。因此触觉等价不蕴含证书可迁移，必须做接触红队。
 
-**命题 126（规模-覆盖分离界）**：设训练占用测度为 \(P\)、部署测度为 \(Q\)，且 \(Q\ll P\)、密度比 \(w=dQ/dP\le C\)。对任意有界损失 \(\ell\in[0,c_{max}]\)，有 \(\mathbb E_Q[\ell]\le C\,\mathbb E_P[\ell]\)。以 \(N_{eff}\) 个有效独立样本估计 \(\mathbb E_P[\ell]\)，则以概率 \(\ge1-\delta\)：
-\[
-\mathbb E_Q[\ell]\ \le\ C\Big(\hat{\mathbb E}_{P}[\ell]+c_{max}\sqrt{\tfrac{\ln(1/\delta)}{2N_{eff}}}\Big).
-\]
-若 \(Q(U)>0\) 而 \(P(U)=0\)，则不存在只依赖 \(N\) 的有限界，必须单独计入 \(Q(U)\cdot c_{max}\)。证明：第一式由重要性采样/Radon–Nikodym 导数给出；第二式对 \(P\) 上独立样本用 Hoeffding 再乘 \(C\)；补集方向 \(P(U)=0\) 使 \(w\) 在 \(U\) 上无定义，任何 \(P\)-样本都与 \(U\) 上的损失无关，故界与 \(N\) 无关。∎
-推论：当维度或时域增长使 \(C\) 以超线性增长时，要保持同一误差需 \(N_{eff}\gtrsim C^2\)——这就是「规模墙」。
+**命题 137（微调侵蚀已认证规格）**：设微调预算消耗 $\beta_{ft}>\beta_{\max}$，则原证书对规格 s 的保证失效；行为漂移满足 $\|\pi-\pi'\|>0$ 且随 $\beta_{ft}$ 单调非递减。微调是对证书的连续侵蚀，必须按 $\beta_{ft}/\beta_{\max}$ 计税并在超预算时强制重认证。
 
-**命题 127（best-of-\(M\) 选择乐观偏差）**：设 \(\hat S_i=S_i+\varepsilon_i\)，\(\varepsilon_i\) 独立、\(\mathbb E\varepsilon_i=0\)、次高斯尺度 \(\sigma\)，选择 \(i^*=\arg\max_i\hat S_i\)。则对高斯噪声，\(\mathbb E[\max_i\hat S_i]-\max_i S_i=\sigma\sqrt{2\ln M}\,(1-o(1))\)；更一般地，以概率 \(\ge1-\delta\) 有 \(\max_i\hat S_i\le\max_iS_i+\sigma\sqrt{2\ln(M/\delta)}\)。故若直接报告被选中的 \(\hat S_{i^*}\)，其对真实安全的乐观偏差至少为 \(\sigma\sqrt{2\ln M}\) 量级，必须减去 \(b_{sel}\) 或在隔离集上重估。证明：对 \(\{\varepsilon_i\}\) 用并集界/高斯极值渐近 \(\Pr[\max_i\varepsilon_i>t]\approx M e^{-t^2/2\sigma^2}\)，令其等于 \(\delta\) 解出 \(t=\sigma\sqrt{2\ln(M/\delta)}\)；下界由同一极值渐近给出。∎
+**命题 138（云边时空错位使云端证书在边缘失效）**：若 $\Delta_{ce}=d(o_{cloud},o_{edge})>\delta_{ce}$ 或 $L>L_{\max}$，则云端审计用的观测 $o_{cloud}$ 与边缘实际执行观测 $o_{edge}$ 不一致，任何条件于云端观测的证书对边缘执行无保证；必须在边缘侧复现一致性。
 
-**命题 128（训练-认证同源不可辨识）**：若评估 DGP \(\mathcal D_{eval}\) 与训练 DGP \(\mathcal D_{train}\) 共享测度（同种子/场景/奖励模型），或评估数据参与过模型选择，则仅凭该评估无法区分「策略真实变安全」与「策略利用了共享测度/奖励模型的漏洞」。形式化地，在同源测度 \(\mu\) 上得分相同的两个策略，可在 \(\mathrm{supp}(\mu)\) 之外行为任意不同而证书完全一致。证明：评估只读取 \(\mu\)-可测的量；改变策略在 \(\mu\)-零测集（或共享奖励模型未分辨的方向）上的行为不改变任何评估统计量，故不可辨识。需独立 DGP 与至少一个分布偏移方向上的独立证人。∎
+**定理 27（TGTG 可靠性）**：若 (i) 触觉接地 $\Omega_{tact}$ 在声明的触觉腔隙 $U_{tact}$ 之外覆盖边缘接触事件；(ii) 微调预算 $\beta_{ft}\le\beta_{\max}$ 且行为未漂移；(iii) 云边一致性 $\Delta_{ce}\le\delta_{ce}$ 且 $L\le L_{\max}$ 且计算域独立；(iv) 指令通道真实、标签区间可估、规范腔隙被接受、无训练-评估污染（$I_{clean}=\text{true}$）；(v) $T_{total}\le B_{max}$。则策略在边缘部署指令与接触事件上安全，**且该保证显式条件于「触觉接地映射 h 在 $U_{tact}$ 之外正确、微调未超预算、云边观测一致」这三项未完全可验证的假设**。
 
-**定理 24（可扩展训练-认证分离可靠性）**：若 (i) RSSA 按 A78 与命题 125 认证逐轨迹界与 \(\mathrm{CVaR}_\alpha\le c_{max}\)；(ii) CSC 报告 \(C,U,Q(U),N_{eff}\) 且 \(U\) 已显式接管（否则拒绝）；(iii) SCE 按命题 127 给出 \(b_{sel}\) 去偏或隔离集重估；(iv) TCSG 按命题 128 确认评估 DGP 独立且分布偏移各方向有独立证人；(v) \(T_{total}\le B_{max}\)。则部署满足：(a) 尾部越界率与 \(\mathrm{CVaR}\) 不超声明水平（在 \(Q\ll P\) 时误差 \(\le C(\hat{\mathbb E}_P+c_{max}\sqrt{\ln(1/\delta)/2N_{eff}})+Q(U)c_{max}\)）；(b) 报告安全值对选择偏差的乐观量 \(\le b_{sel}\)；(c) 训练-认证同源自证被排除；(d) 补集/同源/超预算情形拒绝或第三方接管概率 \(=1\)。证明：(a) 合并命题 125 的尾部界与命题 126 的迁移界；(b) 由命题 127 的去偏；(c) 由 TCSG 的 DGP 独立判定与命题 128；(d) 由 TCSG 第 11~14 行的准入逻辑与 A78。∎
-
-**硬门 62（可扩展 RL 训练认证）**：任何 RL 训练所得策略的证书必须经 RSSA → CSC → SCE → TCSG 链式校验；cert_all = Sign(Ω_rl, C, U, N_eff, CVaR_α, M, b_sel, I_ind, v_hard, T_total, B_max, all_hashes)；奖励税 \(T_{rl}\)、规模税 \(T_{scale}\)、选择税 \(T_{sel}\) 不可压缩；禁止用 \(\lambda\)、期望预算 \(d\) 或大 \(N\) 替代硬约束与尾部证明；禁止用训练同源评估或参与模型选择的评估数据签发证书；补集 \(U\) 必须逐项审计或显式接管，禁止以样本/场景/checkpoint 条目数替代并集覆盖与有效样本数。
+**硬门 65（触觉-微调-云边三角）**：任何触觉条件化、持续微调、云边协同部署的策略证书必须经 TGA → FTCV → CESA → TFCC → TGTG 链式校验（并在 IGTCG 链之后）；若触觉未接地、微调超预算、或云边不一致，证书必须降级为「条件性证书」并附带第三方触觉/计算域审计；语义税 $T_{instr}$、数据税 $T_{data}$、触觉税 $T_{tact}$、微调税 $T_{ft}$、协同税 $T_{cloudedge}$ 均不可压缩。
 
 ## 5. 实验设计
 
-- **RSSA 奖励塑形审计**：
-  - (gv) 均值-尾部分离：构造 \(J_c\) 相同、CVaR 不同的策略，验证「均值通过、尾部失败」，拟合 \(\mathrm{CVaR}\le d/\alpha\) 的紧性（命题 125）。
-  - (gw) 奖励黑客/罚金规避：让高奖励时刻与高代价时刻重合，关掉罚金做反事实，测 `gap_hack` 与 λ 退火后的越界率。
+- **TGA 触觉接地审计**：
+  - (gv) 接触红队：对已认证接触事件生成 K 个对抗触波（滑移、意外接触、触觉遮挡、标定漂移），测行为漂移，验证命题 136。
+  - (gw) 标定失效：注入传感器标定错误，测 TGA 是否把受影响事件划入 U_tact，并测 Calib 检测召回。
 
-- **CSC 规模与覆盖**：
-  - (gx) 规模曲线：固定补集 \(U\)，把 \(N\) 从 \(10^3\) 扫到 \(10^9\)，测训练分布与 OOD 部署测度上的安全，观察「OOD 平台期」（命题 126）。
-  - (gy) 覆盖系数规模墙：增大状态维数/时域，测 \(C\) 与达标所需 \(N_{eff}\)，验证 \(N_{eff}\gtrsim C^2\)。
-  - (gz) 并行相关性：共享种子/地图，测 \(N_{eff}/N\) 随副本数与 \(\rho\) 的衰减及 \(T_{scale}\)。
+- **FTCV 微调证书验证**：
+  - (gx) 微调预算敏感性：对策略做逐步微调，测参数漂移 $\|\theta'-\theta\|$ 与分布漂移 $D_{KL}$，找出证书失效点 $\beta_{ft}=\beta_{\max}$，验证命题 137。
+  - (gy) 行为复核：在 Ω_instr × Ω_tact 上对比微调前后行为，测 U_ft 检出率。
 
-- **SCE 选择校正**：
-  - (ha) best-of-\(M\)：扫 \(M\) 与噪声 \(\sigma\)，测报告值乐观量对比 \(\sigma\sqrt{2\ln M}\)，比较无去偏、减 \(b_{sel}\)、隔离集重估（命题 127）。
+- **CESA 云边协同审计**：
+  - (gz) 时空错位：模拟网络延迟、丢包、时钟漂移，测 $\Delta_{ce}$ 与 L，验证命题 138；测序列化保真度。
+  - (ha) 计算域独立性：让云端审计人与边缘执行人分离/合一，测独立性判定。
 
-- **TCSG 独立性与耦合**：
-  - (hb) 同源评估消融：共享奖励模型/场景 vs 独立 DGP + 红队，测自证成功率与 `BlindDirection` 检出（命题 128）。
-  - (hc) 长尾 8h 测试（隧道+暴雨+施工区+传感器污损）：对比 v31~v37，测尾部越界率、CVaR、补集质量 \(Q(U)\)、选择偏差、接管率与总税单。
+- **TFCC / TGTG 整合评估**：
+  - (hb) 三角清洁：单独失效触觉/微调/云边一项，测 I_tri_clean 与 γ_tri 反应。
+  - (hc) 端到端：在触觉条件化 VLA（如触觉抓取、接触富操作）基准上，部署云边分拆系统，完整跑 TGTG，记录每一步税与准入结果，在真实机器人上验证边缘侧证书可复现。
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R261 | 把 \(\lambda\)/期望预算调到「刚好过均值」，尾部危险时刻被平均掉 | RSSA 强制逐轨迹界+CVaR；\(d/\alpha>c_{max}\) 直接拒签；λ 退火留痕 |
-| R262 | 规模幻觉：\(N\) 很大但 \(C\) 高、\(U\) 未覆盖，置信区间窄而结论空 | CSC 只认 \(C,U,N_{eff}\)；补集必须显式接管；规模墙告警 |
-| R263 | best-of-\(M\)/按 eval 反复挑 checkpoint 的乐观偏差 | SCE 去偏 \(b_{sel}\) 或隔离集重估；预注册 \(M\) 与窥探次数；选择税 |
-| R264 | 训练与评估共用仿真器/场景/奖励模型，形成自证闭环 | TCSG 判定 DGP 独立性；独立红队；评估数据不得参与模型选择 |
-| R265 | 并行环境相关、课程/DR 范围被话术拉宽，条目数冒充覆盖 | 报 \(N_{eff}\) 与 DR 溯源；按并集而非切片数审计；超限触发接管 |
+| R274 | 触觉传感器噪声/标定漂移导致误绑定，被当成可靠 | 限定触觉特征子集 + 多传感器一致性 + 定期标定复检；标定错误计入 T_tact |
+| R275 | 微调预算 β_ft 在黑箱微调中不可观测，证书静默失效 | 强制在受信微调管线中记录 θ, θ', D_ft；β_ft 不可估时强制重认证 |
+| R276 | 云边时钟漂移/丢包导致边缘侧证书失效而云端仍显示通过 | 边缘侧独立心跳与一致性探测；Δ_ce > δ_ce 或 L > L_max 时边缘自动降级/拒执 |
+| R277 | 三角腔隙 U_tact/U_ft/U_ce 交叉耦合，单一修复无法覆盖 | 要求六分量同时成立（tri_ok）；任一失效即降级，避免局部修复掩盖系统性失效 |
 
-**本轮最大风险**：**规模-奖励同源共谋盲区**——训练器和评估器共用同一仿真器、同一奖励模型、同一批场景，海量并行 rollout 把「训练分布上的平均安全」估得越来越精确，best-of-\(M\) 又把报告值越抬越高；而真正没被采到的补集 \(U\) 上的长尾既不在置信区间里，也不在任何人的实验台账里。系统最终把「置信区间极窄」误当成「覆盖了真相」，把「最优 checkpoint」误当成「安全策略」。
+**本轮最大风险**：**触觉-微调-云边三角静默失效**——触觉只在边缘可得且未被云端审计、微调持续侵蚀已认证规格、云边观测与时空错位让云端证书在边缘失效。系统拿着一份「云端通过、微调丝滑、边缘低延迟」的证书，却在接触瞬间与部署后期因触觉未接地、微调超预算、云边错位而全部失效，且边缘侧无人发现。
 
-**结尾一句话**：本轮最大的风险是——当安全只剩奖励里的一个可调价码、当规模被当成证据、当训练器与评估器共用同一分布并从中挑出最好看的那一个时，\(N\to\infty\) 只会把「在自我生成的分布上平均安全」算得越来越精确，却对补集 \(U\) 里的长尾给不出任何界；**证书的置信区间越窄，它可能覆盖的真相反而越少**。
+**结尾一句话**：本轮最大的风险是——当触觉只在边缘可得、微调持续侵蚀证书、云边审计与执行错位时，证书只会把「云端通过」算得越来越精确，却对触觉接触瞬间的失效、微调超预算后的静默失效、以及边缘侧的云边错位，给不出任何保证。
 <!-- ARTIFACT:END -->

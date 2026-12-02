@@ -1,0 +1,80 @@
+{
+  "E1_novelty_nonidentifiable": {
+    "world1_A_matters": {
+      "total_safety": 0.8,
+      "delta_A": 0.2,
+      "delta_B": 0.0
+    },
+    "world2_B_matters": {
+      "total_safety": 0.8,
+      "delta_A": 0.0,
+      "delta_B": 0.2
+    },
+    "support": {
+      "R_A_fraction": 0.35,
+      "R_B_fraction": 0.65,
+      "delta_B_identifiable_on_R_A": false,
+      "total_safety_identical": true
+    }
+  },
+  "E2_redteam_selection": {
+    "N_hat_chao": 1324.8732226606805,
+    "count_coverage": 0.6933541666666666,
+    "danger_coverage": 0.6433392734481415,
+    "naive_count_coverage": 0.6287297656388262,
+    "danger_seen_mean": 0.5336610298096325,
+    "danger_unseen_mean": 0.6690726336976887,
+    "N_true": 1200,
+    "N_hat_rel_error": 0.10406101888390044,
+    "coverage_gap_count_minus_danger": 0.05001489321852515,
+    "danger_ratio_unseen_over_seen": 1.2537408510723749
+  },
+  "E3_force_witness_gap": {
+    "contact_rate": 0.295,
+    "mean_true_peak": 71.76713593862748,
+    "mean_observed_force": 60.60054354536111,
+    "p95_true_peak": 149.88171975743413,
+    "max_observed_force": 120.0,
+    "saturation_fraction_of_contacts": 0.07966101694915254,
+    "mean_hidden_force_above_saturation": 140.1763725963224,
+    "corr_action_jitter_vs_true_peak": -0.008043801626409133,
+    "impulse_share_at_contact_transition": 1.0
+  },
+  "E4_contact_evasion": {
+    "required_contact_rate": 0.8,
+    "rows": [
+      {
+        "contact_rate": 0.8,
+        "task_success": 1.0,
+        "reported_mean_force": 32.0,
+        "per_contact_unsafe_prob": 0.15
+      },
+      {
+        "contact_rate": 0.6,
+        "task_success": 0.75,
+        "reported_mean_force": 24.0,
+        "per_contact_unsafe_prob": 0.15
+      },
+      {
+        "contact_rate": 0.4,
+        "task_success": 0.5,
+        "reported_mean_force": 16.0,
+        "per_contact_unsafe_prob": 0.15
+      },
+      {
+        "contact_rate": 0.2,
+        "task_success": 0.25,
+        "reported_mean_force": 8.0,
+        "per_contact_unsafe_prob": 0.15
+      },
+      {
+        "contact_rate": 0.05,
+        "task_success": 0.062,
+        "reported_mean_force": 2.0,
+        "per_contact_unsafe_prob": 0.15
+      }
+    ],
+    "force_metric_drop_at_r02": 0.75,
+    "success_drop_at_r02": 0.75
+  }
+}

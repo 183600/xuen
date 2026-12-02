@@ -1,0 +1,171 @@
+{
+  "E1_operating_point_hole": {
+    "task_marginal_coefficient_C_task": 1.0,
+    "augmented_coefficient_C_aug": "inf (disjoint support in operating point)",
+    "z_cells_total": 1386,
+    "z_cells_with_deployment_mass": 469,
+    "z_cells_untrained_hole": 464,
+    "deployment_mass_in_hole": 0.9909,
+    "risk_mass_in_hole_frac": 1.0,
+    "E_P[soft_cost]_train": 0.0,
+    "E_Q[soft_cost]_deploy": 0.48938,
+    "v38_marginal_bound": 0.0,
+    "bound_understatement_factor": "inf",
+    "interlock_SoC_ge_0.35_T_0_to_40": {
+      "kept_frac": 0.7559,
+      "E_Q_restricted[soft_cost]": 0.09583,
+      "untrained_cell_mass_after_interlock": 0.98783
+    },
+    "slow_variable_prediction_H_dep_over_H_tr": 8640.0
+  },
+  "E2_reserve_frontier": {
+    "rows": [
+      {
+        "temp_C": 40.0,
+        "torque_cap_at_soc0.30": 0.3,
+        "brake_distance_m_at_soc0.30": 16.24,
+        "power_cap_W_at_soc0.30": 56.61,
+        "min_feasible_soc": 1.0
+      },
+      {
+        "temp_C": 25.0,
+        "torque_cap_at_soc0.30": 0.3,
+        "brake_distance_m_at_soc0.30": 16.24,
+        "power_cap_W_at_soc0.30": 56.61,
+        "min_feasible_soc": 1.0
+      },
+      {
+        "temp_C": 10.0,
+        "torque_cap_at_soc0.30": 0.3,
+        "brake_distance_m_at_soc0.30": 16.24,
+        "power_cap_W_at_soc0.30": 56.61,
+        "min_feasible_soc": 1.0
+      },
+      {
+        "temp_C": 0.0,
+        "torque_cap_at_soc0.30": 0.3,
+        "brake_distance_m_at_soc0.30": 16.24,
+        "power_cap_W_at_soc0.30": 56.61,
+        "min_feasible_soc": 1.0
+      },
+      {
+        "temp_C": -10.0,
+        "torque_cap_at_soc0.30": 0.3,
+        "brake_distance_m_at_soc0.30": 16.24,
+        "power_cap_W_at_soc0.30": 56.61,
+        "min_feasible_soc": null
+      }
+    ],
+    "viability_set_nested_in_temp": true,
+    "note": "min_feasible_soc rises as temperature falls (nested, shrinking)"
+  },
+  "E3_latency_margin_coupling": {
+    "tau_budget_s": 0.12,
+    "rows": [
+      {
+        "perception_params": 3000000.0,
+        "tau_det_s": 0.031,
+        "tau_p99_s": 0.0426,
+        "over_latency_budget": false,
+        "margin_loss_m_at_v_cruise": 0.0852,
+        "certified_cruise_speed_mps": 1.543,
+        "eps_unk_floor_model": 0.15
+      },
+      {
+        "perception_params": 8000000.0,
+        "tau_det_s": 0.0459,
+        "tau_p99_s": 0.0262,
+        "over_latency_budget": false,
+        "margin_loss_m_at_v_cruise": 0.0524,
+        "certified_cruise_speed_mps": 1.545,
+        "eps_unk_floor_model": 0.1209
+      },
+      {
+        "perception_params": 30000000.0,
+        "tau_det_s": 0.078,
+        "tau_p99_s": 0.0779,
+        "over_latency_budget": false,
+        "margin_loss_m_at_v_cruise": 0.1557,
+        "certified_cruise_speed_mps": 1.538,
+        "eps_unk_floor_model": 0.0947
+      },
+      {
+        "perception_params": 130000000.0,
+        "tau_det_s": 0.1402,
+        "tau_p99_s": 0.1796,
+        "over_latency_budget": true,
+        "margin_loss_m_at_v_cruise": 0.3591,
+        "certified_cruise_speed_mps": 1.522,
+        "eps_unk_floor_model": 0.0767
+      },
+      {
+        "perception_params": 700000000.0,
+        "tau_det_s": 0.2748,
+        "tau_p99_s": 0.2884,
+        "over_latency_budget": true,
+        "margin_loss_m_at_v_cruise": 0.5768,
+        "certified_cruise_speed_mps": 1.507,
+        "eps_unk_floor_model": 0.0648
+      }
+    ],
+    "note": "capacity buys recall but pays braking margin; monotone in both"
+  },
+  "E4_open_vocab_residual": {
+    "true_eps_unk": 0.1455,
+    "n_red_team": 500,
+    "wilson_upper_mean": 0.17844,
+    "wilson_upper_coverage_of_truth": 0.975,
+    "bound_vs_n_shrinkage": {
+      "100": 0.28883,
+      "500": 0.1645,
+      "5000": 0.15257,
+      "50000": 0.15023
+    },
+    "semantic_floor_not_shrinking": true,
+    "red_team_best_of_20_raw_coverage": 1.0,
+    "deflation_b_sel_added": 0.07313
+  },
+  "E5_worst_z_selection": {
+    "M": 200,
+    "z_cells": 8,
+    "sigma": 0.05,
+    "delta": 0.05,
+    "b_sel_v38": 0.21198,
+    "b_sel_uniform_MxZ": 0.23523,
+    "b_sel_cells_only": 0.16983,
+    "coverage_v38_claim_at_worst_z": 0.5533,
+    "coverage_z0_select_plus_zstrat_holdout": 1.0,
+    "coverage_zstrat_selection_uniform_band": 1.0,
+    "mean_optimism_at_worst_z": 0.30524,
+    "max_optimism_at_worst_z": 1.07329
+  },
+  "E6_v38_regression": {
+    "rows": [
+      {
+        "M": 10,
+        "E[max_noise]": 1.5563,
+        "sqrt_2lnM": 2.146,
+        "ratio": 0.7252
+      },
+      {
+        "M": 100,
+        "E[max_noise]": 2.539,
+        "sqrt_2lnM": 3.0349,
+        "ratio": 0.8366
+      },
+      {
+        "M": 1000,
+        "E[max_noise]": 3.2463,
+        "sqrt_2lnM": 3.7169,
+        "ratio": 0.8734
+      },
+      {
+        "M": 10000,
+        "E[max_noise]": 3.8185,
+        "sqrt_2lnM": 4.2919,
+        "ratio": 0.8897
+      }
+    ],
+    "note": "reproduces v38 proposition 127"
+  }
+}

@@ -67,24 +67,33 @@ class Config:
     color: bool = False
 
 
+def _is_finite(value: Any) -> bool:
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    raise ValueError(f"{key or '字段'} 必须是字符串")
 
 
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
     if isinstance(value, int):
-        if not math.isfinite(value):
+        if not _is_finite(value):
             raise ValueError(f"{key} 值超出范围")
         return value
     try:
         v = int(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是整数")
-    if not math.isfinite(v):
+    if not _is_finite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -96,7 +105,7 @@ def _parse_float(value: Any, key: str) -> float:
         v = float(value)
     except (OverflowError, ValueError, TypeError):
         raise ValueError(f"{key} 必须是数值")
-    if not math.isfinite(v):
+    if not _is_finite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
 
@@ -181,7 +190,7 @@ def _has_valid_expansion(command: str) -> bool:
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not command:
-        raise ValueError(f"{field} 不能为空")
+        return
 
     has_prompt, has_prompt_file = _check_placeholder(
         command, _PROMPT, _PROMPT_LEN
@@ -317,13 +326,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -378,6 +387,8 @@ def _validate_loop(loop: LoopConfig) -> None:
     val = loop.iterations
     if val is not None and (isinstance(val, bool) or not isinstance(val, int)):
         raise ValueError("loop.iterations")
+    if val is not None and not _is_finite(val):
+        raise ValueError("loop.iterations")
     if val is not None and val < 1:
         raise ValueError("loop.iterations 必须在 1 或更多")
 
@@ -398,7 +409,7 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
         val = getattr(rounds, name)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             raise ValueError(f"rounds.{name}")
-        if not math.isfinite(val) or val <= 0:
+        if not _is_finite(val) or val <= 0:
             raise ValueError(f"rounds.{name}")
 
     if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
@@ -408,9 +419,12 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     if not isinstance(agent.command, str):
         raise ValueError("agent.command")
+    if agent.command and not _has_valid_expansion(agent.command):
+        raise ValueError("agent.command 必须包含会被实际替换的占位符"
+                         "（$prompt 或 $prompt_file）")
     if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
-    if not math.isfinite(agent.timeout) or agent.timeout <= 0:
+    if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
 
 

@@ -3,7 +3,7 @@
 **随机灵感词 × 外部 agent 研究循环**（TUI 模式 / 纯终端）
 
 xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent 思考」的方式，
-模拟人类研究者的迭代研究流程。xuen itself 不调用任何模型，
+模拟人类研究者的迭代研究流程。xuen 本身不调用任何模型，
 仅负责循环组织、状态持久化、TUI 展示与轮次守卫；每一轮的思考内容
 由外部 agent（如 opencode、claude、aider 等）根据提示词完成。
 
@@ -59,8 +59,6 @@ python -m xuen "设计一个新的优化器"
 
 1. `-c/--config` 指定的路径
 2. 当前目录下的 `config.yaml`
-3. 当前目录下的 `config.yml`
-4. 当前目录下的 `xuen.yaml`
 
 配置文件自身必须存在。除 `agent.command` 外，其余字段均可省略。
 若配置文件缺失，程序会提示并退出（退出码 2）。
@@ -110,7 +108,7 @@ python main.py "设计一个新的优化器"
 # 纯终端输出（无 TUI 依赖）
 python main.py "设计一个新的优化器" --no-tui
 
-# 无限循环（按输入框为空时按 q 结束，终端模式用 Ctrl+C 中断）
+# 无限循环（TUI 下输入框为空时按 q 结束；纯终端模式用 Ctrl+C 中断）
 python main.py "设计一个新的优化器" --iterations inf --pick 3
 
 # 忽略旧词库，重新生成
@@ -119,10 +117,10 @@ python main.py "设计一个新的优化器" --regen-words
 # 从任务文件读取（支持 UTF-8-BOM）
 python main.py --task-file task.md --no-tui
 
-# 使用轮次守卫，AI 评分阈次设为 8
+# 使用轮次守卫，AI 评分阈值设为 8
 python main.py "设计一个新的优化器" --rounds-verify ai --rounds-score 8
 
-# 关闭轮次守卫，直接每轮覆盖（旧行为）
+# 关闭轮次守卫，每轮直接覆盖状态（不做快照、验证与还原）
 python main.py "设计一个新的优化器" --no-rounds
 
 # 自定义配置文件
@@ -225,7 +223,7 @@ python main.py "任务"
 ## 轮次守卫
 
 外部 agent 每轮会**整体覆盖**想法区/产物区。轮次守卫在覆盖后保存
-候选快snapshot，只有验证通过的内容才晋升为「当前最佳」；
+候选快照，只有验证通过的内容才晋升为「当前最佳」；
 验证失败或待评分的候选会将 `research.md` 还原为当前最佳。
 
 ### 候选生命周期
