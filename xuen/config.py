@@ -439,7 +439,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    if isinstance(cfg.workspace, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
@@ -456,14 +456,19 @@ def _validate_windows_specific(cfg: Config) -> None:
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            try:
-                _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
-            except ValueError:
-                raise ValueError("agent.command")
-            try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-            except ValueError:
-                raise ValueError("judge_command")
+            if cfg.agent.command:
+                try:
+                    _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
+                except ValueError:
+                    raise ValueError("agent.command")
+                if not _has_valid_expansion(cfg.agent.command):
+                    raise ValueError(
+                        "agent.command 必须包含会被实际替换的 $prompt/$prompt_file 占位符")
+            if cfg.rounds.judge_command:
+                try:
+                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+                except ValueError:
+                    raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
