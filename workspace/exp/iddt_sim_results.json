@@ -1,0 +1,162 @@
+{
+  "hd_confounding_vs_N": {
+    "tau_true": 0.3,
+    "beta": 1.0,
+    "rows": [
+      {
+        "N": 100,
+        "unmatched_est": 1.2656,
+        "unmatched_bias": 0.9656,
+        "matched_est": 0.1044,
+        "matched_bias": -0.1956
+      },
+      {
+        "N": 1000,
+        "unmatched_est": 0.9886,
+        "unmatched_bias": 0.6886,
+        "matched_est": 0.2754,
+        "matched_bias": -0.0246
+      },
+      {
+        "N": 10000,
+        "unmatched_est": 1.0299,
+        "unmatched_bias": 0.7299,
+        "matched_est": 0.3241,
+        "matched_bias": 0.0241
+      },
+      {
+        "N": 100000,
+        "unmatched_est": 0.9983,
+        "unmatched_bias": 0.6983,
+        "matched_est": 0.3087,
+        "matched_bias": 0.0087
+      },
+      {
+        "N": 1000000,
+        "unmatched_est": 1.0003,
+        "unmatched_bias": 0.7003,
+        "matched_est": 0.3019,
+        "matched_bias": 0.0019
+      }
+    ]
+  },
+  "he_transport_gap": {
+    "tau0": 0.3,
+    "tau1": 2.0,
+    "rows": [
+      {
+        "alpha_U": 0.0,
+        "tau_lab": 0.3,
+        "tau_dep": 0.3,
+        "transport_gap": 0.0,
+        "lab_estimators": [
+          {
+            "N": 1000,
+            "naive": 0.3185,
+            "clipped_IS": 0.3185
+          },
+          {
+            "N": 100000,
+            "naive": 0.3015,
+            "clipped_IS": 0.3015
+          },
+          {
+            "N": 1000000,
+            "naive": 0.3003,
+            "clipped_IS": 0.3003
+          }
+        ]
+      },
+      {
+        "alpha_U": 0.1,
+        "tau_lab": 0.3,
+        "tau_dep": 0.42,
+        "transport_gap": 0.12,
+        "lab_estimators": [
+          {
+            "N": 1000,
+            "naive": 0.3006,
+            "clipped_IS": 0.3006
+          },
+          {
+            "N": 100000,
+            "naive": 0.3032,
+            "clipped_IS": 0.3032
+          },
+          {
+            "N": 1000000,
+            "naive": 0.2986,
+            "clipped_IS": 0.2986
+          }
+        ]
+      },
+      {
+        "alpha_U": 0.2,
+        "tau_lab": 0.3,
+        "tau_dep": 0.54,
+        "transport_gap": 0.24,
+        "lab_estimators": [
+          {
+            "N": 1000,
+            "naive": 0.3223,
+            "clipped_IS": 0.3223
+          },
+          {
+            "N": 100000,
+            "naive": 0.3005,
+            "clipped_IS": 0.3005
+          },
+          {
+            "N": 1000000,
+            "naive": 0.2997,
+            "clipped_IS": 0.2997
+          }
+        ]
+      },
+      {
+        "alpha_U": 0.3,
+        "tau_lab": 0.3,
+        "tau_dep": 0.66,
+        "transport_gap": 0.36,
+        "lab_estimators": [
+          {
+            "N": 1000,
+            "naive": 0.3034,
+            "clipped_IS": 0.3034
+          },
+          {
+            "N": 100000,
+            "naive": 0.2998,
+            "clipped_IS": 0.2998
+          },
+          {
+            "N": 1000000,
+            "naive": 0.2998,
+            "clipped_IS": 0.2998
+          }
+        ]
+      }
+    ]
+  },
+  "hf_scaffolding": {
+    "cells": {
+      "00": 0.0,
+      "10": 0.0,
+      "01": 0.3,
+      "11": 0.8
+    },
+    "tau_scaffold_free": 0.0,
+    "tau_demo_with_scaffold": 0.5,
+    "interaction": 0.5,
+    "last_mile_gap": 0.5
+  },
+  "hg_decoupling": {
+    "P_attr": 0.7881,
+    "P_trans": 0.6432,
+    "P_int": 0.8458,
+    "P_all": 0.5512,
+    "P_attr_and_int": 0.7187,
+    "P_attr_and_int_not_trans": 0.1674,
+    "P_trans_not_attr": 0.064
+  }
+}

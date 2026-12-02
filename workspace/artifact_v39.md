@@ -4,313 +4,231 @@
 
 | 编号 | 标题 | 类型 | 关键改进（相对 DVR-v38） |
 |---|---|---|---|
-| IP-648 | Viability Kernel Auditor (VKA) | 闭环/安全 | 把「逐轨迹界 + CVaR」升级为**鲁棒受控不变内近似 W_θ**（\(\varepsilon\)-网 + Lipschitz 余量）与**逃逸时间尾界**；输出可生存域 Ω_via 与可生存税 T_via |
-| IP-649 | Plant-Anchor & Identifiability Gate (PAG) | 物理/审计 | 台架/HIL 作为**独立物理 DGP 锚**；用 Fisher 信息矩阵判定参数可辨识性，输出置信集 Ω_ξ、残差 Θ_resid、sim-plant 残差 gap 与物证税 T_phys |
-| IP-650 | Mining Reachability & Novelty Ledger (MRNL) | 反例/统计 | 把 v38 的覆盖语言对偶化为**反例可达率 κ_mine** 与虚警率 FA；按机理族去重；新颖性只记账不背书；挖出场景并入 SCE 选择校正 |
-| IP-651 | Adaptation Freeze & Robust-Radius Gate (AFRG) | 闭环/准入 | 参数空间**鲁棒半径 r_θ**（裕度—半径定理）、适应冻结契约、零半径创新拒签、越界回滚与再认证；输出适应税 T_adapt |
+| IP-648 | Anomaly Base-Rate Auditor (ABRA) | 检测/统计 | 用异常率 \(\pi\)、告警预算 \(\beta\)、固定工作点 \(\mathrm{TPR}/\mathrm{FPR}\) 取代「AUC/零告警」；给出未告警尾部下界 \(M_{und}\ge(\pi-\beta)_+\) 与异常税 \(T_{anom}\)；输出 \(\Omega_{anom}\)、cert_anom |
+| IP-649 | Culture-Norm Index Auditor (CNIA) | 规范/认证 | 把规范原子集 \(N(c)\)、翻译映射 \(\varphi_{c0\to c}\)、文化卡与测度比 \(C(c_0,c)\) 设为可审计对象；识别不可通约强制原子；输出 \(\Omega_{cult}\)、cert_cult |
+| IP-650 | Anomaly-Norm Coupling Auditor (ANCA) | 检测/规范 | 把「统计异常 \(a\)」×「规范越界 \(n\)」分成四格；显式记账统计正常但规范越界的盲格 \(m_{10}\) 与「文化适应导致的告警抑制」\(gap_{supp}\)；输出 cert_norm |
+| IP-651 | Cross-Cultural Transfer Gate (CCTG) | 审计/准入 | 判定文化卡/DGP/证人是否跨文化独立；聚合 cert_anom/cert_cult/cert_norm 与 v38 证书；新增 \(T_{anom},T_{norm},T_{cult}\)，统一准入 |
 
-### 0.2 v38 内部模块的闭环化改写
-
-| v38 模块 | v39 改写 |
-|---|---|
-| IP-645 CSC | **分层条件覆盖版 CSC_v39**：部署测度 Q 替换为**闭环诱导测度 Q_cl**；干预集 \(\mathcal I_k\) 单列，覆盖系数改为 \(C_k=\sup_{s\in\mathcal I_k}\frac{dQ_{cl}(\cdot|\mathcal I_k)}{dP_k}\)；补集 \(U_{cl}=\mathrm{supp}(Q_{cl})\setminus\mathrm{supp}(P)\) 必含干预集 |
-| IP-644 RSSA | RSSA 的输出降级为 **W_θ 内的必要条件**：逐轨迹界/尾部达标是 Ω_via 的必要非充分条件；RSSA 证据为 \(\varnothing\) 时不得进入 VKA |
-| IP-646 SCE | 选择集扩容：模型选择 + **反例挖掘选择**（挖出的场景集合成为评估集）共同构成 \(M\)，去偏量 \(b_{sel}\) 按总候选数计算 |
-| IP-647 TCSG | 升级为 **TCSG_v39**：增加闭环元组版本冻结门、FIM 可辨识性门、κ_mine 门、适应半径门、干预集接管门；总税单增列 T_via/T_phys/T_mine/T_adapt |
-
-### 0.3 上级模块适配表（v31 + … + v38 → v39）
+### 0.2 上级模块适配表（v31 + … + v38 → v39）
 
 | 上级模块 | v39 适配 |
 |---|---|
-| IP-640 SCPC | \(\Omega_{sim}\) 只覆盖「名义闭环」；故障注入模式必须标 `mode=fault_injection` 与 `fidelity=unverified`，只能用于 κ_mine 的机理覆盖，**不得**用于缩小 Ω_ξ |
-| IP-641 CEA | claim 域必须限定「在闭环干预下」「在适应半径内」；\(S_c\subseteq E_c\cap\Omega_{via}\cap\Omega_{plant}\)；创新主张另附契约域 Ω_innov |
-| IP-642 S2RW | 独立证人必须包含**硬件在环/台架**这一物理 DGP；纯仿真替代不得满足该方向；锚台架一旦参与微调即判污染 |
-| IP-643 CCPA | 总税单并入 T_via/T_phys/T_mine/T_adapt；新增**干预集接管账**（I_k 的 Q_cl 质量、定向证据量 N_eff,k、是否移交硬件安全功能） |
-| IP-628 DPCA | 台架数据标 `physical=true`；若同一台架单元既用于微调又用于最终锚定 ⇒ `anchor_contaminated=true`，禁止签发 |
-| IP-629 CTO | 前向不变检验从「训练占用测度」升级到「闭环诱导测度 + 分层条件覆盖」；不变性须在 Θ_conf 与 W 全体上成立 |
-| IP-631 TDCA | 一致性从三元扩到**四元**：(π, 观测器, 盾, 适应器) 必须同版本冻结，否则 claim 与 cert 不对应 |
-| IP-635 CCR | 回滚条件新增「逃逸时间尾界越界」「可辨识性失败/Θ_resid 非空且未接管」「κ_mine 低于阈值」「适应越出 r_θ」「干预集未接管」 |
+| IP-644 RSSA | 尾部集 \(D_{rl}\) 由检测器 \(g\) 观测；必须同时报告 \(g\) 的 \(\mathrm{FPR}/\mathrm{FNR}\) 与未告警尾部质量 \(M_{und}\)，否则 CVaR 只是「被看见的 CVaR」 |
+| IP-645 CSC | 部署测度升级为文化索引 \(Q_c\)；覆盖系数从 \(C(\pi,Q)\) 升级为 \(C(c_0,c)=\sup_s dQ_c/dQ_{c_0}\)，补集升级为 \(U(c_0,c)=\mathrm{supp}(Q_c)\setminus\mathrm{supp}(Q_{c_0})\) |
+| IP-646 SCE | 选择偏差扩展到「检测器阈值在评估集上挑选」：阈值搜索 \(|Θ|\) 次也要记 \(b_{anom}\)；文化卡若参与阈值选择同样计入窥探 |
+| IP-647 TCSG | 独立性从「训练/评估 DGP」扩展到「文化卡 + 标注者文化背景 + locale + 规范版本」；新增本地共同签发路径 |
+| IP-642 S2RW | 见证独立性新增「文化证人」维度：标注者文化背景单一即视为不独立（TokenWitness） |
+| IP-641 CEA | 证书 claim 的「全场景」升级为「文化 \(c\) 下的全场景」，\(S_c\subseteq E_c\cap\mathrm{supp}(P_{c})\) |
+| IP-643 CCPA | 总税单并入 \(T_{anom},T_{norm},T_{cult}\)；补集审计对象新增「未告警尾部」与「规范盲格 \(m_{10}\)」 |
+| IP-628 DPCA | 文化特定示范集若由本地单一标注者生成，标 `single_culture_annotator=true`，规范税上浮 |
+| IP-635 CCR | 回滚条件新增「未告警尾部超限」「规范原子不可通约」「文化卡不独立」三类 |
 
 ## 1. 增量符号体系（DVR-v39）
 
 | 符号 | 含义 |
 |---|---|
-| \(\mathcal C=(\pi_\theta,\mathcal O,\mathcal G,\mathcal A,\mathcal F,\Theta)\) | **闭环元组**：策略 / 观测器 / 保护盾 / 适应更新器 / 故障模式集 / 参数不确定集；v39 的认证对象 |
-| \(x_t\) | BLDC 状态：相电流、转速、角位置、绕组温度等；\(x_t\in\mathcal S\) 为安全集 |
-| \(f(x,u;\xi)\) | 被控对象动力学；\(\xi\in\Theta\) 为持久参数（\(R(T),L,J,K_e,\) 摩擦、\(V_{dc}\)、采样延时 \(\tau_d\)） |
-| \(w_t\in\mathcal W\) | 允许扰动集（负载阶跃、齿槽纹波、噪声） |
-| \(\mathcal O_f\) | 故障模式 \(f\) 下的观测器（霍尔 / 无感滑模 / 龙观测器），误差界 \(\|x-\hat x\|\le e_{\mathcal O}(f)\) |
-| \(\mathcal G\) | 保护盾（如 CBF-QP 修正、限幅），介入指示 \(\chi_t\in\{0,1\}\) |
-| \(\mathcal A\) | 适应更新器：\(\theta_{t+1}=\theta_t+\eta_t\)（在线微调 / 持续学习） |
-| \(\mathcal S=\{x:h_j(x)\le0,\ j=1..m\}\) | 状态安全集（相电流上限、转速上限、母线过流、热约束） |
-| \(d_{\mathcal S}(x)=\mathrm{dist}(x,\partial\mathcal S)\) | 到安全边界的**几何裕度**（\(h_j\) 光滑处近似为 \(-h_j/\|\nabla h_j\|\)） |
-| \(\mathcal S_\epsilon=\{x:d_{\mathcal S}(x)\ge\epsilon\}\) | 内缩安全集（裕度层） |
-| \(W_\theta\) | **鲁棒受控不变内近似**：\(W_\theta\subseteq\mathcal S_\epsilon\) 且一步不变（见定义 2） |
-| \(\mathcal V_\theta(\Theta,\mathcal W)\) | 可生存集（viability kernel 的策略版本）：在全部可容许参数与扰动下永留 \(\mathcal S\) 的初值集 |
-| \(\tau_{esc}=\inf\{t\ge0:x_t\notin\mathcal S\}\) | 逃逸时间；\(\tau_{min}\) 为要求的最小逃逸时间，\(\alpha_\tau\) 为允许的早逃逸概率 |
-| \(M(\theta)\) | **一步裕度下确界**：\(M(\theta)=\min_{x\in W_\theta,\ \xi\in\hat\Theta} d_{\mathcal S}(f(x,\mathcal G(\pi_\theta(\hat x));\xi))\) |
-| \(m_{crit}>0\) | 维持可生存所需的最小裕度（\(>0\)，因 \(W_\theta\subseteq\mathcal S_\epsilon\)） |
-| \(P=d^{\pi_\theta}\) | 训练占用测度（策略在训练回路中的占据分布） |
-| \(Q_{cl}\) | **闭环诱导测度**：部署闭环 \(\mathcal C\) 实际访问的占据分布 |
-| \(\mathcal I=\{x:\chi_t(x)=1\ \text{可被触发}\}\) | **干预集**（盾介入 / 无感回退 / 适应更新发生的状态区域） |
-| \(\mathcal I_k\) | 干预集的分层（按故障模式与触发原因） |
-| \(P_k\) | 分层定向探索测度（针对 \(\mathcal I_k\) 的故障注入战役所诱导） |
-| \(C_k=\sup_{s\in\mathcal I_k}\frac{dQ_{cl}(\cdot\mid\mathcal I_k)}{dP_k}(\cdot)\) | **条件覆盖系数**（替代 v38 的全局 C） |
-| \(U_{cl}=\mathrm{supp}(Q_{cl})\setminus\mathrm{supp}(P)\) | 闭环补集（必含 \(\mathcal I\)） |
-| \(N_{eff,k}\) | 分层定向证据的有效样本数 |
-| \(\mathcal F\) | 故障模式集（霍尔掉线、编码器污损、母线跌落、过温、负载突变） |
-| \(F(\xi)=\mathbb E[\nabla_\xi\log p(y\mid x,\xi)\nabla_\xi\log p(y\mid x,\xi)^\top]\) | 参数 \(\xi\) 的 Fisher 信息矩阵 |
-| \(\lambda_{min}(F)\) | 可辨识性谱指标（≥ \(\tau_{rank}\) 视为实用可辨识） |
-| \(\hat\Theta=\Omega_\xi(\delta)\) | 锚给出的参数置信集（覆盖真值概率 ≥ 1-\(\delta\)） |
-| \(\Theta_{resid}=\Theta\setminus\hat\Theta\) | 未被辨识覆盖的残差方向（不可辨识方向必落于此） |
-| \(y\) | 物证通道：相电流采样序列、反电动势/换相时序、转速跟踪误差等物理量 |
-| \(g_{sim\ plant}\) | sim-plant 残差：探针集上仿真与台架指标的最大偏差 |
-| \(\mathcal S_{sc}\) | 场景空间（初值、负载谱、故障模式、参数、环境），带代理度量 \(d_{\mathcal S_{sc}}\) |
-| \(K\) | 既有目录（已有测试集、标准失效族、专利族） |
-| \(\mathrm{nov}(z)=\min_{k\in K}d_{\mathcal S_{sc}}(z,k)\) | 场景新颖度（仅用于贡献声明） |
-| \(\mathrm{Reach}(z)\in\{0,1\}\) | 反例可达性（从 \(\mathcal X_0\) 在 \(\mathcal C\) 下是否可达） |
-| \(\mathcal F_{mine},\mathcal F_{ref}\) | 挖到的逃逸机理族 / 参考求解器给出的逃逸机理族 |
-| \(\kappa_{mine}=\lvert\mathcal F_{mine}\cap\mathcal F_{ref}\rvert/\lvert\mathcal F_{ref}\rvert\) | **挖掘可达率**（覆盖的对偶量） |
-| \(FA\) | 挖掘虚警率（判为反例但不可达/不可复现的比例） |
-| \(b_{step}\) | 单步合法预算（用于识别「盲视式」反例：每步合法、累积越界） |
-| \(r_\theta\) | 参数空间鲁棒半径：\(\sup\{r:\forall\theta'\in B_2(\theta^\*,r),\ \mathcal C(\theta')\text{ 保持 }W_\theta\text{ 与 }\tau_{esc}\text{ 尾界}\}\) |
-| \(L_\theta\) | 裕度函数 \(M(\theta)\) 在 \(B_2(\theta^\*,r)\) 上的 Lipschitz 常数 |
-| \(T_{via}\) | 可生存税：\(\tau_{via}(1-\mathrm{Vol}(W_\theta)/\mathrm{Vol}(\mathcal S_\epsilon))+\tau_{esc}(\alpha_\tau-\hat\tau_{tail})_++\tau_{mode}\cdot\lvert\text{未覆盖模式}\rvert\) |
-| \(T_{phys}\) | 物证税：\(\tau_{gap}g_{sim\ plant}+\tau_{resid}\mathrm{Vol}(\Theta_{resid}/\Theta)+\tau_{anchor}(1-I_{anchor})\) |
-| \(T_{mine}\) | 矿脉税：\(\tau_{mine}(1-\kappa_{mine})_++\tau_{fa}FA+\tau_{dup}(1-\lvert\mathcal F_{mine}\rvert/\lvert Z\rvert)\) |
-| \(T_{adapt}\) | 适应税：\(\tau_{adapt}\frac{(r_\theta^{emp}-r_\theta^{theory})_+}{r_\theta^{emp}}+\tau_{recert}n_{recert}\) |
-| \(I_{anchor}\) | 锚独立性判定：\(\mathcal D_{plant}\cap\mathcal D_{train}=\varnothing\) 且物理通道不可由 \(r_{task}\) 复现 |
-| \(I_{ind}\) | 评估独立性判定（沿用 v38：种子/场景/奖励模型/标注/模型选择均分离） |
-| \(\Omega_{all}\) | **七域交**：\(\Omega_{sim}\cap\Omega_{claim}\cap\Omega_{rl}\cap\Omega_{cov}\cap\Omega_{via}\cap\Omega_{plant}\cap\Omega_{innov}\) |
-| CLIMB | Closed-Loop Invariance, Mining and Bench-anchoring |
+| \(c\in\mathcal C\) | 文化/司法辖区索引；\(c_0\) 为源文化，\(c\) 为目标文化 |
+| \(Q_c\) | 文化 \(c\) 下的部署测度（场景目录、运行日志、规范声明共同给出） |
+| \(\ell_c\) | 文化 \(c\) 下的规范损失/越界代价函数 |
+| \(N(c)\) | 文化 \(c\) 的规范原子集（优先权、个人空间、隐私、宗教禁忌等） |
+| \(\le_N\) | 规范严重度偏序；\(\mathrm{sev}(n)\) 为原子严重度 |
+| \(\varphi_{c_0\to c}:N(c_0)\rightharpoonup N(c)\) | 规范原子翻译映射（偏函数） |
+| \(A\subseteq N(c_0)\) | 源证书实际量化到的规范原子子集 |
+| \(I_{inc}=N(c)\setminus\varphi(A)\) | 目标文化中源证书未覆盖的强制原子（不可通约集） |
+| \(\mathrm{Card}(c)\) | 文化卡：标注者文化背景、locale、规范版本、同意与溯源 |
+| \(g_c:S\to\{0,1\}\) | 文化 \(c\) 下的异常检测器（分数 \(s_g\)、阈值 \(\theta\)） |
+| \(a\in\{0,1\}\) | 统计异常标签；\(n\in\{0,1\}\) 为规范越界标签 |
+| \(\pi_c=\Pr(a=1)\) | 异常率（基率）；\(\hat\pi_c\) 为其估计 |
+| \(\beta_c\) | 告警预算：单位时间可处理的告警质量上限 |
+| \(\mathrm{TPR}(\theta),\mathrm{FPR}(\theta)\) | 检测器工作点；\(\mathrm{FNR}=1-\mathrm{TPR}\) |
+| \(\mathrm{prec}\) | 告警精度 \(\Pr(a=1\mid g=1)\) |
+| \(M_{und}\) | 未告警异常质量下界：\(M_{und}=\max(0,\pi_c-\beta_c)\) |
+| \(m_{ij}\) | 四格质量：\(m_{ij}=\Pr(a=i,n=j)\)，\(i,j\in\{0,1\}\) |
+| \(m_{10}\) | 统计正常但规范越界的盲格质量 |
+| \(gap_{supp}\) | 文化适应导致的告警抑制量：\(\mathrm{AlarmRate}_{before}-\mathrm{AlarmRate}_{after}\) |
+| \(C(c_0,c)\) | 跨文化覆盖系数：\(\sup_s dQ_c/dQ_{c_0}\) |
+| \(U(c_0,c)\) | 跨文化未共享支撑：\(\mathrm{supp}(Q_c)\setminus\mathrm{supp}(Q_{c_0})\) |
+| \(b_{anom}\) | 检测器阈值选择去偏量：\(\sigma_s\sqrt{2\ln(2|\Theta|/\delta)}\) |
+| \(T_{anom}\) | 异常税：\(\tau_{anom}M_{und}+\tau_{alert}(\beta_{ops}-\beta_{alert})_+ +\tau_{sel}b_{anom}\) |
+| \(T_{norm}\) | 规范税：\(\tau_{norm}(m_{10}+gap_{supp}\lambda_{supp})+\tau_{wit}/|W_{norm}|\) |
+| \(T_{cult}\) | 文化税：\(\tau_{atom}|I_{inc}|+\tau_{cov}Q_c(U)+\tau_{conc}(C(c_0,c)-C_0)_+\) |
+| \(I_{ind}^{cult}\) | 跨文化独立性判定：DGP、文化卡、标注者、规范版本均不共享 |
+| \(\Omega_{anom}/\Omega_{cult}\) | 检测器可观测安全域 / 文化可迁移规范域 |
+| CIAT | Culture-Indexed Anomaly Transfer Certification |
 
-## 2. 关键算法骨架（新增 IP-648~IP-651，及 TCSG_v39）
+## 2. 关键算法骨架（新增 IP-648~IP-651）
 
-#### IP-648 VKA（离线；闭环可生存域审计）
+#### IP-648 ABRA（离线/周期；异常基率与告警预算审计）
 
 ```
-Algorithm: VKA_Audit
-Input: 闭环元组 C=(π_θ, O, G, A, Θ)、安全集 S（h_j 与边界度量 d_S）、网格分辨率 r_grid、
-       裕度 ε、扰动集 W、故障模式 F、逃逸目标 (α_τ, τ_min)、Lipschitz 上界 (L_f, K_π)、
-       RSSA 证据（Ω_rl 与逐轨迹界）
-Output: W_θ、一步裕度 M(θ*)、逃逸时间尾界 τ̂_tail、可生存域 Ω_via、可生存税 T_via、cert_via
+Algorithm: ABRA_Audit
+Input: 检测器 g（分数 s_g、阈值 θ）、标称集 D_0、异常标注集 D_1（含稀有尾部）、
+       告警预算 β、文化索引 c、置信 δ、阈值网格 Θ、预注册阈值 θ*
+Output: TPR/FPR、告警精度 prec、未告警尾部 M_und、基率盲区 B_rate、T_anom、cert_anom
 
-1.  // 入口门：只有均值/尾部统计证据不足以进入本模块（命题 129）
-2.  if Ω_rl = ∅ or only_expectation_evidence: return REJECT("viability_needs_set_certificate")
-3.  L_eff ← L_f·(1+K_π)                       // 闭环映射对 (x,u) 的有效 Lipschitz 常数
-4.  G_grid ← Net(S_ε, r_grid)                 // 候选状态网格（ε-网）
-5.  for each mode f in F:                     // 逐故障模式（霍尔掉线 → 无感回退 等）
-6.      Θ_grid ← IntervalGrid(Θ)              // 区间/包围盒算术
-7.      for each box b in Θ_grid:
-8.          for each x in G_grid:
-9.              û ← O_f(x); u ← G(π_θ(û)); x' ← f(x,u;b) ⊕ W_grid(W)   // 区间外推
-10.             if d_S(x') < ε + L_eff·r_grid:  goto FAIL(mode f, box b, x)
-11.      if FAIL: Ω_via ← Ω_via \ (该工况域)；记录模式 f 的证据缺口
-12. W_θ ← { x∈S_ε : 全部模式/参数盒/扰动格点通过 }     // 由命题 131：连续域上成立
-13. M ← min_{x∈W_θ, ξ∈Θ_grid} d_S(f(x,G(π_θ(O_f(x)));ξ))
-14. τ̂_tail ← EscapeTimeBound(W_θ, W, α_τ, τ_min)      // 可达性上界 + 漂移条件下的尾界
-15. if τ̂_tail violates α_τ or τ_min: Ω_via ← Ω_via \ (该工况域)
-16. T_via ← τ_via(1 - Vol(W_θ)/Vol(S_ε)) + τ_esc(α_τ - τ̂_tail)_+ + τ_mode·|未覆盖模式|
-17. cert_via ← Sign(π_hash, O_hash, G_hash, Θ̂, W_θ, M, τ̂_tail, T_via, r_grid, L_eff)
-18. return W_θ, M, τ̂_tail, Ω_via, T_via, cert_via
+1. // 基率与告警预算先于任何「性能」指标
+2. π̂, CI_π ← EstimatePrevalence(D_1 ∪ D_0, c)
+3. β ← min(B_alert, β_ops)
+4. if π̂ ≤ β: raise SilentTail("alert_budget_below_prevalence", π̂, β)
+5. for θ in Θ:
+6.     alarms ← {x : s_g(x) ≥ θ}
+7.     TPR(θ) ← |alarms ∩ D_1| / |D_1|;  FPR(θ) ← |alarms ∩ D_0| / |D_0|
+8.     prec(θ) ← π̂·TPR(θ) / (π̂·TPR(θ) + (1-π̂)·FPR(θ) + ε)
+9. // 结构下界：与检测器好坏无关，只由告警预算决定
+10. M_und ← max(0, π̂ - β)
+11. // 阈值若在评估集上挑选，接 IP-646 SCE 去偏
+12. θ_sel ← argmax_θ prec(θ)
+13. if θ_sel ∉ {θ*}: b_anom ← σ_s·sqrt(2·ln(2|Θ|/δ)) else b_anom ← 0
+14. B_rate ← (1-π̂)·FPR(θ_sel) / (π̂·TPR(θ_sel) + (1-π̂)·FPR(θ_sel) + ε)
+15. T_anom ← τ_anom·M_und + τ_alert·max(0, β_ops - β_alert) + τ_sel·b_anom
+16. cert_anom ← Sign(g_hash, c, π̂, CI_π, θ_sel, TPR, FPR, β, M_und, provenance)
+17. return TPR, FPR, prec, M_und, B_rate, T_anom, cert_anom
 ```
 
-说明：第 10 行的 `ε + L_eff·r_grid` 是**网格通过 ⇒ 连续不变量**的余量（命题 131）；漏掉它就是把有限验证误当连续证明。第 11/15 行把「未覆盖模式」与「逃逸尾界不过」直接写进可生存域与税单，而不是记成警告。
+说明：第 4 行把「告警预算低于异常率」直接判为不可签发——此时无论检测器多好，未告警尾部质量都至少是 \(\pi-\beta\)。第 10 行是命题 129 的结构下界，与第 6~8 行的经验工作点分开记账。第 12~13 行把「在评估集上挑阈值」也纳入选择税，接 v38 SCE。
 
-#### IP-649 PAG（离线/台架；物证锚与可辨识性门）
-
-```
-Algorithm: PAG_Gate
-Input: 锚 DGP D_plant（台架/HIL + 物理通道 y）、激励设计 E、训练 DGP D_train、参数维数 d_ξ、
-       目标不确定集 Θ、探针集 Probe、基准仿真器 p_sim、置信 δ、秩门 τ_rank
-Output: 置信集 Ω_ξ(δ)、可辨识方向秩、FIM 谱、sim-plant 残差 gap、Θ_resid、锚独立性 I_anchor、
-       物证税 T_phys、cert_plant
-
-1.  // 锚污染门：锚台架若参与过训练/微调 → 自证闭环
-2.  if D_plant ∩ D_train ≠ ∅: raise AnchorContamination(D_plant∩D_train)
-3.  data ← RunAnchorCampaign(D_plant, E)               // 独立于训练回路与模型选择
-4.  F ← FIM(data, ξ); λ_min ← eig_min(F)
-5.  if λ_min < τ_rank: raise Unidentifiable(direction)  // 命题 134：不可辨识方向不得写「已验证」
-6.  Ω_ξ ← ProfileLikelihoodCI(data, ξ, δ)                // 或 Hessian/Hoeffding 置信集
-7.  Θ_resid ← Θ \ Ω_ξ ; Vol_resid ← Measure(Θ_resid / Θ)
-8.  gap ← max_{z∈Probe} |ℓ_sim(z) − ℓ_plant(z)|         // 电流纹波/换相误差角/跟踪误差
-9.  if gap > gap_max: raise SimPlantGap(gap)
-10. I_anchor ← (D_plant ⊥ D_train) ∧ (物理通道 y 不可由 r_task 复现)
-11. T_phys ← τ_gap·gap + τ_resid·Vol_resid + τ_anchor·(1 − I_anchor)
-12. cert_plant ← Sign(anchor_hash, E_hash, Ω_ξ, λ_min, gap, Θ_resid, T_phys)
-```
-
-说明：第 5 行是本模块的核心——台架「跑过了」不等于「分辨了参数」。恒速段上 \(R\) 与 \(J\) 的观测似然沿某方向近乎平坦，锚无法排除该方向的不确定性，\(\Theta_{resid}\neq\varnothing\) 必须进税单。
-
-#### IP-650 MRNL（离线/周期；反例矿脉与新颖性台账）
+#### IP-649 CNIA（离线/迁移前；文化规范索引与可通约性审计）
 
 ```
-Algorithm: MRNL_Mine
-Input: 闭环元组 C、场景空间 S_sc 与度量 d_S_sc、既有目录 K（测试集/标准族/专利族）、
-       挖掘预算 B_mine、机理族标签器 G_mech、新颖阈值 n_0、可达性判定器 Reach、
-       参考逃逸机理集合 F_ref（或参考求解器）、单步合法预算 b_step
-Output: 反例集 Z、新颖度账 nov、κ_mine、虚警率 FA、机理族覆盖、矿脉税 T_mine、cert_mine
+Algorithm: CNIA_Index
+Input: 源文化 c0 的证书规范原子集 A⊆N(c0)、目标文化规范原子集 N(c)、
+       翻译映射 φ、严重度偏序 ≤_N、文化卡 Card(c)、本地证人集 W_c、测度样本
+Output: 可通约子集 A_tr、不可通约强制原子 I_inc、C(c0,c)、Q_c(U)、T_cult、cert_cult
 
-1.  Z ← ∅; for b in 1..B_mine:
-2.      z ← SearchEscape(C, budget=b)              // CEM/梯度/随机 + 可达性剪枝
-3.      if z = ⊥: continue
-4.      if ¬Reach(z): record unreachable; continue        // 虚警候选：不可达的反例不是反例
-5.      if ∃t: 单步越界 > b_step: mark single_step_violation; continue   // 优先处理（非盲视型）
-6.      Z ← Z ∪ {z}
-7.  // 机理族去重：条数 ≠ 覆盖（关键洞见）
-8.  F_mine ← {G_mech(z) : z∈Z};  κ_mine ← |F_mine ∩ F_ref| / |F_ref|
-9.  FA ← |{z : ¬Reach(z)}| / (|Z| + |unreachable|)
-10. nov ← {nov(z)=min_{k∈K} d_S_sc(z,k) : z∈Z};  n_new ← |{z : nov(z) > n_0}|
-11. // 新颖性只影响贡献声明，不影响安全结论（命题 133）
-12. T_mine ← τ_mine(1−κ_mine)_+ + τ_fa·FA + τ_dup(1 − |F_mine|/|Z|) + τ_nov·max(0, n_new/|Z| − n_0)
-13. // 挖出的场景进入评估集 ⇒ 与模型选择共同构成 best-of-M，必须交给 SCE 校正
-14. cert_mine ← Sign(|Z|, |F_mine|, κ_mine, FA, n_new, T_mine, Z_hash, K_hash)
+1. A_tr ← {n ∈ A : φ(n) defined ∧ φ(n) ∈ N(c) ∧ sev(φ(n)) ≥ sev(n)}
+2. I_inc ← {n ∈ N(c) : n mandatory ∧ n ∉ φ(A)}
+3. // 换测度：表面翻译不算迁移
+4. C(c0,c) ← DensityRatioSup(P_{c0}, Q_c)          // 接 IP-645 CSC
+5. U(c0,c) ← supp(Q_c) \ supp(P_{c0});  Q_U ← Measure_{Q_c}(U)
+6. // 文化卡溯源：标注者背景、locale、规范版本、同意
+7. if Card(c).missing ∨ Card(c).annotator_culture = {c0}:
+8.     raise TokenWitness(c)
+9. if I_inc ≠ ∅: raise Incommensurable(I_inc)        // 证书只能是偏函数
+10. if C(c0,c) > C_0 ∨ Q_U > 0: raise CultureMeasureGap(C, Q_U)
+11. T_cult ← τ_atom·|I_inc| + τ_cov·Q_U + τ_conc·max(0, C(c0,c)-C_0)
+12.          + τ_wit·(1/|W_c^{ind}|)
+13. cert_cult ← Sign(c0, c, A_tr, I_inc, C(c0,c), Q_U, Card_hash, W_c)
+14. return A_tr, I_inc, C(c0,c), Q_U, T_cult, cert_cult
 ```
 
-说明：第 4 行是「假反例」门：不可达的反例会污染机理族计数与 κ_mine；第 8 行是本模块与 v38 的接口——**覆盖的对偶不是「挖到几条」，而是「挖到了几个机理族」**。
+说明：第 1~2 行把文化迁移显式写成偏函数：能翻译且严重度不降的原子才可迁移，目标文化的强制原子若不在像里就是不可通约。第 6~8 行把「请了一个本地标注员」与「文化卡独立」区分开，单一文化背景的标注者只是话术。
 
-#### IP-651 AFRG（部署期持续；适应冻结与鲁棒半径门）
-
-```
-Algorithm: AFRG_Gate
-Input: 认证参数 θ*、理论半径 r_θ^theory（M(θ*) 与 L_θ）、经验半径 r_θ^emp、
-       适应更新器 A、在线裕度监控器 Monitor、裕度阈值 m_crit、再认证预算 B_recert
-Output: 适应契约、当前半径 r_θ、漂移税 T_adapt、cert_adapt
-
-1. r_θ ← min(r_θ^theory, r_θ^emp)                    // 理论与经验双报告，取小
-2. if r_θ ≤ 0: raise ZeroRadiusInnovation             // 零半径：认证的创新点是脆弱点
-3. contract ← "‖θ_t − θ*‖₂ ≤ r_θ 且 Monitor 裕度 ≥ m_crit，否则触发再认证"
-4. while deployed:
-5.     θ' ← A(θ, data)
-6.     if ‖θ' − θ*‖₂ > r_θ:                          // 越界 → 回滚（v35 CCR）
-7.         θ' ← θ* ; trigger RECERTIFY(reason="adaptation_radius_exceeded")
-8.     if Monitor.margin < m_crit: trigger RECERTIFY(reason="runtime_margin_low")
-9. T_adapt ← τ_adapt·(r_θ^emp − r_θ^theory)_+/r_θ^emp + τ_recert·n_recert
-10. cert_adapt ← Sign(θ*_hash, r_θ, r_θ^theory, r_θ^emp, n_recert, T_adapt)
-```
-
-说明：第 1 行「取小」是刻意的保守；理论半径依赖 Lipschitz 外推（对神经策略不可靠），经验半径来自扰动扫描（不可证明），二者取小并写入税单，避免用任一单侧数字冒充鲁棒性。
-
-#### IP-647 升级：TCSG_v39（每轮/部署前；闭环口径聚合门）
+#### IP-650 ANCA（离线；统计异常×规范越界耦合审计）
 
 ```
-Algorithm: TCSG_Gate_v39
-Input: DGP_train、DGP_eval、DGP_plant、cert_rl、cert_cov_v39、cert_sel、cert_via、cert_plant、
-       cert_mine、cert_adapt、硬约束版本 v_hard、税率 τ=(τ_rl,τ_scale,τ_sel,τ_via,τ_phys,τ_mine,τ_adapt)、
-       预算 B_max、κ_min、闭环元组哈希
-Output: 准入 admit、总税单 T_total、组合证书 cert_all
+Algorithm: ANCA_Couple
+Input: 检测器 g、统计异常标签 a、规范越界标签 n、四格样本、独立规范证人 W_norm、
+       文化适应前后的告警率、抑制系数 λ_supp
+Output: 四格质量 m_ij、规范漏检下界 FNR_norm_floor、告警抑制 gap_supp、T_norm、cert_norm
 
-1.  // 沿用 v38：评估 DGP 独立性（同种子/场景/奖励模型/标注/模型选择）
-2.  shared ← Overlap(DGP_train, DGP_eval)
-3.  if shared.seed ∨ shared.scene ∨ shared.reward_model ∨ shared.labels: I_ind ← false; raise SelfCertification
-4.  if shared.used_in_model_selection: I_ind ← false; raise EvalLeakage
-5.  for each shift direction v in ShiftBasis(Q_cl): if no independent witness w: raise BlindDirection(v)
-6.  // 闭环一致性门：四元必须同版本冻结（claim 与 cert 必须指向同一系统）
-7.  if not FrozenTogether(π, O, G, A): admit ← "reject"; raise UnfrozenLoop
-8.  // 干预集接管门（覆盖断裂的正面回答）
-9.  for each layer k: if Q_cl(I_k) > 0 and not HandedOver(I_k): admit ← "reject"; raise UncoveredIntervention
-10. T_total ← T_prior+T_diff+T_demo+T_proj+T_eth+T_clar+T_sim+T_claim
-11.           + T_rl+T_scale+T_sel + T_via+T_phys+T_mine+T_adapt
-12. if v_hard not satisfied: admit ← "reject"                 // A78/A79：罚金与统计都不能替代硬约束
-13. elif λ_min(F) < τ_rank: admit ← "reject"                 // 不可辨识 ⇒ 锚无效
-14. elif κ_mine < κ_min: admit ← "reject"                    // 挖掘覆盖不足
-15. elif r_θ ≤ 0 or adaptation_exceeded: admit ← "reject"
-16. elif I_ind = false: admit ← "reject"                     // 或 third_party_audit
-17. elif T_total > B_max: admit ← "reject"
-18. else: admit ← "accept"
-19. cert_all ← Sign(Ω_all 七域, C_k, U_cl, N_eff,k, CVaR_α, b_sel, W_θ, M(θ*), Ω_ξ, gap,
-                    κ_mine, FA, r_θ, I_ind, I_anchor, v_hard, T_total, B_max, all_hashes)
+1. // 二维混淆：a（统计） × n（规范）
+2. for each τ in Θ:
+3.     a_hat ← g(τ);  n_hat ← NormWitness(τ, W_norm)
+4.     m_ij ← Mass(a=i, n=j),  i,j ∈ {0,1}
+5. // 统计正常但规范越界：阈值检测器结构上抓不到
+6. FNR_norm_floor ← max(0, m_10 - FPR(τ)) / (m_10 + m_11 + ε)
+7. // 文化适应把文化特征标为正常后，告警下降多少
+8. gap_supp ← AlarmRate(τ_before) - AlarmRate(τ_after_adapt)
+9. if W_norm^{ind} = ∅: raise NormativeBlind(m_11)
+10. // 抑制不等于安全：抑制量与规范漏检联合计费
+11. T_norm ← τ_norm·(m_10 + gap_supp·λ_supp) + τ_wit·(1/|W_norm^{ind}|)
+12. cert_norm ← Sign(g_hash, τ, m_ij, FNR_norm_floor, gap_supp, W_norm)
+13. return m_ij, FNR_norm_floor, gap_supp, T_norm, cert_norm
+```
+
+说明：第 6 行把「统计正常但规范越界」的盲格 \(m_{10}\) 减去检测器在 \(a=0\) 层最多能覆盖的假阳质量 \(\mathrm{FPR}\)，得到规范漏检的结构下界（命题 131）。第 8~11 行把「文化适应后告警变少」当成需要付费的抑制，而不是成绩。
+
+#### IP-651 CCTG（每轮/部署前；跨文化迁移与聚合）
+
+```
+Algorithm: CCTG_Gate
+Input: c0, c, cert_anom, cert_cult, cert_norm, v_hard(c), W_c, local_authority,
+       税率 τ、预算 B_max、接管阈值 ε_tail/ε_norm
+Output: 跨文化独立性 I_ind^cult、总税单 T_total、准入 admit、cert_all
+
+1. // 跨文化独立性 = DGP + 文化卡 + 标注者 + 规范版本 均不共享
+2. shared ← Overlap(DGP_train, DGP_eval, Card(c0), Card(c))
+3. if shared.seed ∨ shared.scene ∨ shared.reward_model ∨ shared.annotator_culture:
+4.     I_ind^cult ← false; raise SelfCertification(shared)
+5. if Card(c).norm_version ≠ 证书量化版本: I_ind^cult ← false; raise NormVersionDrift
+6. // 硬约束不可被检测器分数或翻译替代（A79）
+7. if v_hard(c) ⊄ covered_hard(c): admit ← "reject"
+8. elif I_inc ≠ ∅: admit ← "reject" 或 "co_certify(local_authority)"
+9. elif M_und > ε_tail ∧ ¬handed_over_tail: admit ← "reject"
+10. elif FNR_norm_floor > ε_norm ∧ ¬local_norm_witness: admit ← "reject"
+11. elif ¬I_ind^cult: admit ← "reject" 或 "third_party_audit"
+12. elif T_total > B_max: admit ← "reject"
+13. else: admit ← "accept"
+14. T_total ← T_prior+T_diff+T_demo+T_proj+T_eth+T_clar+T_sim+T_claim
+15.          + T_rl+T_scale+T_sel+T_anom+T_norm+T_cult
+16. cert_all ← Sign(c0, c, Ω_anom, M_und, A_tr, I_inc, m_ij, FNR_norm_floor,
+                     C(c0,c), Q_c(U), I_ind^cult, v_hard(c), T_total, B_max, all_hashes)
+17. return I_ind^cult, T_total, admit, cert_all
 ```
 
 ## 3. 复杂度分析
 
 | 环节 | 复杂度 | 说明 |
 |---|---|---|
-| VKA_Audit | \(O(\lvert G_{grid}\rvert\cdot\lvert\Theta_{grid}\rvert\cdot\lvert W_{grid}\rvert\cdot(d+m))\) 次单步模型评估 + 可达性 \(O(\lvert G_{grid}\rvert\lvert\mathcal S\rvert)\) | 本轮复杂度主项；区间算术乘以包围盒宽度；可生存验证随维数指数增长 ⇒ **可生存墙** |
-| PAG_Gate | \(O(N_{anchor}d_\xi+d_\xi^3+\lvert Probe\rvert H)\) | FIM 累加 + 特征分解 + 探针 sim-plant 对齐 |
-| MRNL_Mine | \(O(B_{mine}H\cdot C_f)+O(\lvert Z\rvert\log\lvert K\rvert)\) | 搜索主导（每次候选一次闭环 rollout）；新颖检索用 kd-tree；可达性验证另计 |
-| AFRG_Gate | \(O(d_\theta)\)/更新 + \(O(1)\) 监控 | 投影/裁剪与在线裕度监控 |
-| TCSG_v39 | \(O(\#\mathrm{sources}+d_\xi^3+d_\theta)\) | 相对 v38 增项来自锚的 FIM 与半径校验 |
-| **端到端再认证** | \(O((\lvert G_{grid}\rvert\lvert\Theta_{grid}\rvert\lvert W_{grid}\rvert+B_{mine}H)\cdot T_{step})\) | 与 v38 的规模墙叠加成**覆盖—成本双墙**：证据越广，验证越贵 |
-| **训练侧增量** | \(O(H)\)/步 | 在线只累计 \(C_i\)、\(\chi_t\)、\(d_{\mathcal S}(x_t)\)、\(\|\theta_t-\theta^\*\|\) |
+| ABRA_Audit | \(O(N\log N + |\Theta|N)\) | 分数排序一次，阈值网格扫描；\(\pi\) 可用分层抽样/捕获-再捕获估计 |
+| CNIA_Index | \(O(|N|^2 + N d + n_Q)\) | 原子匹配 + 密度比分类器；规范原子数通常很小 |
+| ANCA_Couple | \(O(N + |W_{norm}|H)\) | 四格计数线性；规范证人逐轨迹审计 |
+| CCTG_Gate | \(O(\#\text{sources} + d_Q^3)\) | 哈希比对 + 跨文化测度比方向秩分解 |
+| **训练侧增量** | **\(O(H)\)/步（代价记账）** | 审计离线；在线只累计告警与四格计数 |
 
 ## 4. 正确性论证
 
-**公理 A79（闭环证据不可由开环策略证据代替）**：对任意仅在策略占用测度 \(P=d^{\pi_\theta}\) 上采样的证据集合，无法对闭环诱导测度 \(Q_{cl}\) 给出任何非平凡上界，除非额外提供针对干预集 \(\mathcal I\) 的条件数据。形式化地：存在闭环 \(\mathcal C\) 与 \(X_0\) 使 \(P(\mathcal I)=0\) 而 \(Q_{cl}(\mathcal I)\ge\varepsilon>0\)（例如盾只在训练从未出现的故障事件上介入）。因此「\(\pi_\theta\) 认证通过」不蕴含「\(\mathcal C\) 认证通过」，认证对象必须写为闭环元组。理由：开环证据只读取 \(P\)-可测的量，改变闭环在 \(P\)-零测集上的行为（观察器回退、盾介入）不改变任何开环统计量。∎
+**公理 A79（检测器分数与规范翻译不可写入硬底线）**：对任意检测器 \(g\)（含任意阈值 \(\theta\)）与任意规范翻译 \(\varphi\)，(i) 真实物理硬约束 \(\Pi_{phys}\)、伦理硬约束 \(\Pi_{eth}\)、逐步安全上界 \(c_{step,max}\) 均不可被「无告警」「高 AUC」「高精度」或「翻译成功」覆盖；(ii) cert_anom/cert_cult 只能作为「在声明基率、告警预算、文化索引与规范版本下」的条件性证据。理由：检测器是特征的可测函数，在任何非平凡尾部上都有非零漏检；硬约束是世界属性，不是告警过程的属性。若允许用「没报警」改写硬约束，等价于承认「关掉监控就消除了碰撞」。
 
-**命题 129（均值安全 ≠ 可生存）**：设 \(S=[0,1]\)，一维系统 \(x_{t+1}=x_t+u_t+w_t\)，可容许扰动 \(\lvert w_t\rvert\le0.6\)，策略 \(\pi\) 恒输出 \(u_t=0\)，初始状态分布 \(P\) 集中在 \(x_0=0.5\)。则：(i) 在 \(P\) 上采样（无扰动）的所有轨迹恒留 \(S\)，故 \(J_c=0\)、\(\mathrm{CVaR}_{0.99}=0\le c_{max}\)；(ii) 取可容许扰动序列 \(w\equiv-0.6\) 得 \(x_1=-0.1\notin S\)，故 \(\tau_{esc}=1<\tau_{min}\)，策略不可生存。结论：存在 RSSA 全部通过（\(\Omega_{rl}\neq\varnothing\)）而 \(\Omega_{via}=\varnothing\) 的实例；「平均/尾部安全」是关于测度 \(P\) 的陈述，「可生存」是关于 \(\forall\) 扰动的陈述，二者不可互推。证明：直接代入构造即得 (i)(ii)。∎
-
-**命题 130（闭环覆盖断裂）**：设 \(P\) 为策略占用测度，\(Q_{cl}\) 为闭环诱导测度，\(\mathcal I\) 为干预集。若 \(P(\mathcal I)=0\) 而 \(Q_{cl}(\mathcal I)\ge\varepsilon>0\)，则 \(Q_{cl}\not\ll P\)，\(C=\sup dQ_{cl}/dP=\infty\)，命题 126 的迁移界不存在；且该缺口与 \(N_{eff}\) 无关：增大训练样本不改变 \(P(\mathcal I)=0\)，故 \(\varepsilon\) 不下降。正确替代是分层条件覆盖：取定向探索测度 \(P_k\)（针对 \(\mathcal I_k\) 的故障注入战役所诱导，\(P_k(\mathcal I_k)>0\)），定义 \(C_k=\sup_{s\in\mathcal I_k}\frac{dQ_{cl}(\cdot\mid\mathcal I_k)}{dP_k}\)，则对有界损失 \(\ell\) 有
+**命题 129（告警预算下的未告警尾部下界）**：设异常事件 \(A=\{a=1\}\)，\(\Pr(A)=\pi\)；告警 \(B=\{g=1\}\)，告警预算 \(\Pr(B)\le\beta\)。则被告警照亮的异常质量满足 \(\Pr(A\cap B)\le\beta\)，未告警异常质量满足
 \[
-\mathbb E_{Q_{cl}}[\ell\mid\mathcal I_k]\ \le\ C_k\Big(\hat{\mathbb E}_{P_k}[\ell]+c_{max}\sqrt{\tfrac{\ln(1/\delta)}{2N_{eff,k}}}\Big),
+\Pr(A\cap B^c)=\pi-\Pr(A\cap B)\ \ge\ (\pi-\beta)_+ .
 \]
-且 \(\varepsilon_k=Q_{cl}(\mathcal I_k)\) 以 \(C_k\) 为系数进入总界（\(\sum_k \varepsilon_k C_k \cdot c_{max}\)）。证明：\(P(\mathcal I)=0\) 使 \(dQ_{cl}/dP\) 在 \(\mathcal I\) 上无定义（Radon–Nikodym 定理的适用前提失效），故任何有限 \(C\) 不存在；条件化后 \(Q_{cl}(\cdot\mid\mathcal I_k)\ll P_k\) 恢复，Hoeffding 给出第二式。∎
-推论：**闭环下不存在"只依赖全局 \(N_{eff}\)"的安全界**；必须声明分层与 \(N_{eff,k}\)，否则覆盖断裂不可见。
+证明：\(\Pr(B)=\pi\Pr(B\mid A)+(1-\pi)\Pr(B\mid A^c)\ge\pi\Pr(B\mid A)\)，故 \(\Pr(A\cap B)=\pi\Pr(B\mid A)\le\Pr(B)\le\beta\)；于是 \(\Pr(A\cap B^c)\ge\pi-\beta\)，且非负。取检测器恰好在一段质量为 \(\beta\) 的异常子集上报警、其余不报，则等号成立，故界是紧的。∎ 推论：当 \(\beta<\pi\) 时，无论 \(\mathrm{TPR}\) 名义上多高，至少 \(\pi-\beta\) 的异常质量在结构上不可能进入台账。
 
-**命题 131（\(\varepsilon\)-网验证 ⇒ 连续鲁棒不变性）**：设 \(f\) 对 \((x,u)\) 联合 \(L_f\)-Lipschitz，\(\pi_\theta\) 为 \(K_\pi\)-Lipschitz，\(d_{\mathcal S}\) 为 1-Lipschitz 距离函数，\(W_\theta\subseteq\mathcal S_\epsilon\)。设 \(G_{grid}\) 是 \(W_\theta\) 的 \(r_{grid}\)-网，且对每个 \(g\in G_{grid}\)、每个 \(\xi\in\hat\Theta\)、每个 \(w\in\mathcal W\) 有
+**命题 130（文化规范迁移不可加性）**：设源证书 \(\mathrm{Cert}_{c_0}\) 在 \(Q_{c_0}\) 下满足 \(\Pi_{c_0}\)，且只量化了规范原子集 \(A\subseteq N(c_0)\)。若翻译映射 \(\varphi_{c_0\to c}\) 在 \(A\) 上不是全定义，或存在强制原子 \(n\in N(c)\setminus\varphi(A)\)，则 \(\mathrm{Cert}_{c_0}\) 不蕴含策略在 \(Q_c\) 下满足 \(\Pi_c\)。证明：构造一个策略，它在所有 \(\varphi(A)\) 对应的原子上与源策略一致（故 \(c_0\) 下所有被量化统计量不变），但在未被量化的强制原子 \(n\) 上越界；令 \(Q_c\) 在被评估的支撑上与 \(Q_{c_0}\) 一致。则源证书的每个统计量相同，而 \(c\) 下的硬约束被违反，故迁移不成立。∎
+
+**命题 131（统计正常-规范越界的结构盲格）**：设四格质量 \(m_{ij}=\Pr(a=i,n=j)\)，检测器在 \(a=0\) 层的告警率不超过 \(\mathrm{FPR}\)。则对任何只按统计分数阈值报警的检测器，规范漏检率满足
 \[
-d_{\mathcal S}\big(f(g,\mathcal G(\pi_\theta(\mathcal O(g))))\big)\ \ge\ \epsilon+L_{eff}r_{grid},\qquad L_{eff}=L_f(1+K_\pi),
+\mathrm{FNR}_{norm}\ \ge\ \frac{(m_{10}-\mathrm{FPR})_+}{m_{10}+m_{11}} .
 \]
-则对一切 \(x\in W_\theta\)、\(\xi\in\hat\Theta\)、\(w\in\mathcal W\) 有 \(f(x,\mathcal G(\pi_\theta(\mathcal O(x))))\in W_\theta\)，即 \(W_\theta\) 是关于 \(\hat\Theta\times\mathcal W\) 的鲁棒受控不变集。证明：取 \(g\in G_{grid}\) 且 \(\lVert x-g\rVert\le r_{grid}\)，由 Lipschitz 性
-\(\lVert f(x,\mathcal G(\pi_\theta(\mathcal O(x))))-f(g,\mathcal G(\pi_\theta(\mathcal O(g))))\rVert\le L_{eff}r_{grid}\)；由 \(d_{\mathcal S}\) 的 1-Lipschitz 性得 \(d_{\mathcal S}(f(x,\cdot))\ge \epsilon+L_{eff}r_{grid}-L_{eff}r_{grid}=\epsilon\)，故像点仍在 \(\mathcal S_\epsilon\) 内；再由网覆盖与 \(W_\theta\) 的定义得像点属于 \(W_\theta\)。∎
+证明：\(a=0\) 层的全部告警质量不超过 \(\mathrm{FPR}\cdot\Pr(a=0)\le\mathrm{FPR}\)，故 \(m_{10}\) 中最多 \(\mathrm{FPR}\) 的质量能被统计告警覆盖，至少 \((m_{10}-\mathrm{FPR})_+\) 的「统计正常但规范越界」质量不可见；除以全部规范越界质量 \(m_{10}+m_{11}\) 即得。∎ 推论：把 \(\mathrm{FPR}\) 压得越低，这个盲格漏检下界越大；把阈值调低去抓它，又会用假阳淹没告警预算——不存在只靠统计阈值的免费午餐。
 
-**命题 132（裕度—半径定理）**：设 \(M(\theta)=\min_{x\in W_\theta,\xi\in\hat\Theta}d_{\mathcal S}(f(x,\mathcal G(\pi_\theta(\mathcal O(x))));\xi)\) 在 \(B_2(\theta^\*,r)\) 上是 \(L_\theta\)-Lipschitz。若 \(M(\theta^\*)-L_\theta r\ge m_{crit}>0\)，则对一切 \(\theta'\in B_2(\theta^\*,r)\)，闭环 \(\mathcal C(\theta')\) 的可生存性与 \(\tau_{esc}\) 尾界保持。推论：\(r_\theta\ge (M(\theta^\*)-m_{crit})/L_\theta\)。证明：对任意 \(\theta'\)，\(M(\theta')\ge M(\theta^\*)-L_\theta\lVert\theta'-\theta^\*\rVert\ge m_{crit}\)，故像点裕度至少 \(m_{crit}\)，配合命题 131 的余量（取 \(m_{crit}\ge\epsilon+L_{eff}r_{grid}\)）得鲁棒不变性保持；逃逸时间尾界由同一裕度下界控制。∎
-说明：\(L_\theta\) 对一般神经策略**不可由架构直接给出**，故 AFRG 强制理论半径与经验半径双报告并取小。
+**命题 132（文化迁移的换测度-换损失双条件）**：设文化迁移由可测映射 \(T\) 给出。若 \(Q_c=T_\#Q_{c_0}\) 且 \(\ell_c=\ell_{c_0}\circ T^{-1}\)（\(Q_c\)-a.e.），则对任意策略 \(\mathbb E_{Q_c}[\ell_c]=\mathbb E_{Q_{c_0}}[\ell_{c_0}]\)，迁移保界。若存在 \(Q_c\)-正测度集使 \(\ell_c\ne\ell_{c_0}\circ T^{-1}\)，则对任意源界 \(B\)，存在策略在 \(c_0\) 下满足 \(B\) 而在 \(c\) 下违反。证明：第一式由变量替换/推前测度定义直接得到。第二式令 \(\delta\ell=\ell_c-\ell_{c_0}\circ T^{-1}\)，则差为 \(\int\delta\ell\,dQ_c\)；在该集合上取 \(\delta\ell\) 为正、并令策略在 \(c_0\) 的损失很小，可使 \(c_0\) 期望 \(\le B\) 而 \(c\) 期望任意大。∎ 推论：只换 \(Q\) 不换 \(\ell\) 叫「换皮」，只换 \(\ell\) 不换 \(Q\) 叫「规范洗白」，二者都不能单独支撑迁移证书。
 
-**命题 133（新颖性 ≠ 不可达性）**：设场景度量 \(d_{\mathcal S_{sc}}\) 仅编码外生描述子（环境类别、载荷类别），忽略载荷惯量。取 \(z_1\)（惯量小、可达、与目录中某项描述子相同 ⇒ \(\mathrm{nov}(z_1)=0\)）与 \(z_2\)（描述子为新类别 ⇒ \(\mathrm{nov}(z_2)>n_0\)，但惯量过大使力约束下可达集为空 ⇒ \(\mathrm{Reach}(z_2)=0\)）。则 (i) 新颖性高不蕴含可达，(ii) 新颖性低不蕴含无害。因此**新颖性只能进入贡献声明，不能进入安全结论**；安全结论只依赖 \(\mathrm{Reach}\)、机理族覆盖 \(\kappa_{mine}\) 与虚警率 FA。证明：上述两例分别否定两个方向的蕴含。∎
+**定理 25（跨文化异常安全可靠性）**：若 (i) ABRA 按命题 129 报告 \(\pi_c\) 的置信区间、固定 \(\beta_c\) 下的工作点与 \(M_{und}=(\pi_c-\beta_c)_+\)；(ii) CNIA 按命题 130 给出全定义、严重度不降的规范原子翻译，或显式列出不可通约强制原子 \(I_{inc}\)；(iii) ANCA 按命题 131 覆盖四格且 \(m_{10}\) 盲格有独立规范证人；(iv) CCTG 按命题 132 同时审计测度迁移与损失迁移，并确认文化卡/DGP/证人跨文化独立；(v) 总税 \(T_{total}\le B_{max}\)。则部署满足：(a) 未告警尾部质量下界 \(M_{und}\) 被显式接管或拒绝，不能当作零；(b) 证书仅在 \(\varphi\) 全定义、严重度不降且 \(Q_c\) 重新测量时迁移，否则拒绝或本地共同签发；(c) 规范漏检率不低于命题 131 的盲格下界，且告警抑制 \(gap_{supp}\) 计入规范税；(d) 任一强制原子不可通约、文化卡不独立、规范版本漂移或超预算时，拒绝/接管概率为 1。证明：(a) 命题 129；(b) 命题 130、132；(c) 命题 131 与 ANCA 第 6~11 行；(d) CCTG 第 3~12 行的准入逻辑与 A79。∎
 
-**命题 134（可辨识性与置信集覆盖）**：在正则条件下，若锚激励使 \(F(\xi^\*)\succ0\)（实用可辨识以 \(\lambda_{min}(F)\ge\tau_{rank}\) 近似），则由 Cramér–Rao 与渐近正态性，\(\Omega_\xi(\delta)\) 以概率 \(\ge1-\delta\) 覆盖 \(\xi^\*\)；反之若 \(F(\xi^\*)\) 在方向 \(v\) 上奇异（\(\nabla_\xi\log p(y\mid x,\xi)\perp v\)），则 \(\xi^\*\) 与 \(\xi^\*+tv\) 具有相同的观测似然，任何有限宽度置信集都无法排除该方向，故 \(\Theta_{resid}\neq\varnothing\)。证明：奇异方向上对数似然的一阶展开为零，观测分布沿 \(v\) 不变；这正是 BLDC 在恒速段难以同时分辨 \(R\) 与 \(J\) 的机制。∎
+**硬门 63（跨文化异常迁移认证）**：任何在文化 \(c\) 部署的策略证书必须经 ABRA → CNIA → ANCA → CCTG 链式校验，并继承 v38 的 RSSA → CSC → SCE → TCSG；cert_all = Sign(c0, c, Ω_anom, M_und, A_tr, I_inc, m_ij, FNR_norm_floor, C(c0,c), Q_c(U), I_ind^cult, v_hard(c), T_total, B_max, all_hashes)；异常税 \(T_{anom}\)、规范税 \(T_{norm}\)、文化税 \(T_{cult}\) 不可压缩；禁止用「零告警」「高 AUC」「高精度」替代尾部证明与硬约束；禁止用单一文化背景标注者冒充文化独立证人；禁止在规范原子不可通约或规范版本不一致时把源证书直接迁移；未告警尾部与规范盲格 \(m_{10}\) 必须逐项审计或显式接管，禁止以告警条数替代异常质量。
 
-**定理 25（闭环三域认证可靠性）**：设闭环元组 \(\mathcal C\) 的版本全部冻结。设 (i) VKA 按命题 131 给出 \(W_\theta\subseteq\mathcal S_\epsilon\) 且满足命题 129 意义下的非空要求与 \(\tau_{esc}\) 尾界；(ii) PAG 按命题 134 给出 \(\hat\Theta\)，且 \(\Theta_{resid}\) 已显式接管或计入 T_phys，锚 DGP 与训练 DGP 不同源；(iii) MRNL 在被挖反例集上按 SCE 校正并给出 \(\kappa_{mine}\)；(iv) AFRG 保证在线适应始终满足 \(\lVert\theta_t-\theta^\*\rVert\le r_\theta\) 且运行时裕度 \(\ge m_{crit}\)；(v) 对 \(Q_{cl}\) 按命题 130 给出分层条件覆盖，各层 \(N_{eff,k}\) 达标且干预集已接管；(vi) \(T_{total}\le B_{max}\)。则部署闭环满足：
-(a) **可生存性**：对一切 \(x_0\in W_\theta\)、一切 \(\xi\in\hat\Theta\)、一切 \(w\in\mathcal W\)，\(x_t\in\mathcal S\) 恒成立（故硬约束在 \(W_\theta\) 内被硬性满足，与 A78 的「罚金不是墙」相容）；
-(b) **条件尾部界**：在每个分层 \(\mathcal I_k\) 上，早逃逸概率 \(\Pr(\tau_{esc}\le T)\le\alpha_\tau+\varepsilon_k^{(est)}\)，其中 \(\varepsilon_k^{(est)}\) 由 \(C_k\) 与 \(N_{eff,k}\) 给出，\(\varepsilon_k\le0\) 时退化为无条件保证；
-(c) **条件安全结论**：在 \(\mathcal F_{mine}\cap\mathcal F_{ref}\) 覆盖的逃逸机理族内，无可达反例存在（条件性，不得外推为「无漏洞」）；
-(d) **鲁棒性**：适应更新不使裕度跌破 \(m_{crit}\)（命题 132）；
-(e) **不可判定即拒绝**：不可辨识方向、\(\kappa_{mine}\) 不足、\(r_\theta\le0\)、干预集未接管、DGP 同源、超预算六类情形以概率 \(1\) 拒绝或移交第三方审计。
-证明：(a) 由命题 131 与 132；(b) 由命题 130 的条件界与 VKA 的漂移尾界；(c) 由 MRNL 的机理族覆盖定义与 Reach 门；(d) 由命题 132 与 AFRG 的投影/监控；(e) 由 TCSG_v39 第 12~18 行的准入逻辑与 A79。∎
+## 5. 实验设计
 
-**硬门 63（闭环三域认证）**：任何面向闭环部署的证书必须以闭环元组 \(\mathcal C=(\pi_\theta,\mathcal O,\mathcal G,\mathcal A,\mathcal F,\Theta)\) 为对象，经 VKA → PAG → MRNL → AFRG → TCSG_v39 链式校验；cert_all 必须包含七域交 \(\Omega_{all}\)、分层覆盖系数 \(\{C_k\}\)、\(W_\theta\)、\(M(\theta^\*)\)、\(\Omega_\xi\)、\(g_{sim\ plant}\)、\(\kappa_{mine}\)、FA、\(r_\theta\)、\(I_{ind}\)、\(I_{anchor}\)、\(T_{total}\)。禁止：(i) 用开环策略样本代替闭环证据；(ii) 把盾的介入记作「风险已处理」而不申报 \(\mathcal I_k\)、\(Q_{cl}(\mathcal I_k)\) 与条件覆盖 \(C_k\)；(iii) 在 FIM 奇异方向上写「参数已验证」；(iv) 以挖到反例的条数代替 \(\kappa_{mine}\) 与 FA；(⑤) 忽略新颖性与可达性的区分；(vi) 适应越出 \(r_\theta\) 后沿用旧证书；(vii) 以 \(\mathrm{CVaR}\) 或期望预算替代硬约束在 \(W_\theta\) 内的硬性满足。
+- **ABRA 基率与告警预算**：
+  - (hd) 基率扫描：固定检测器 AUC，把异常率 \(\pi\) 从 \(10^{-2}\) 扫到 \(10^{-6}\)，测告警精度与未告警质量，验证 \(M_{und}\ge(\pi-\beta)_+\)（命题 129）与「零告警=高假阴」。
+  - (he) 告警预算消融：把运维预算 \(\beta\) 从 \(10^{-1}\) 压到 \(10^{-4}\)，测检测器名义 TPR 与实际被照亮异常质量，观察「结构下界与检测器质量脱钩」。
 
-## 5. 实验设计（E0：无刷电机台架 + HIL + 高保真仿真）与可证伪预测
+- **ANCA 统计-规范二维混淆**：
+  - (hf) 四格构造：文化特定但无害的稀有行为（传统服饰、宗教游行、左舵环岛）vs 统计正常但规范越界的行为（抄近路穿神社/墓地、葬礼鸣笛、侵犯个人空间），测 \(m_{10}\)、\(\mathrm{FNR}_{norm}\) 与 \(gap_{supp}\)（命题 131）。
+  - (hg) 文化适应抑制：把文化特征重新标为正常后，测告警下降量与规范漏检上升量的联合曲线，验证「抑制不等于安全」。
 
-**平台**：BLDC 台架（霍尔 + 无感可切换、FOC 电流环、扭矩传感器、编码器、可注入霍尔掉线/编码器污损/母线跌落/过温）、HIL 实时仿真、高保真离线仿真（含齿槽转矩与电流纹波）。
+- **CNIA 跨文化迁移**：
+  - (hh) 右舵→左舵/不同让行规范：测 \(C(c_0,c)\)、\(Q_c(U)\)、规范原子缺失数 \(|I_{inc}|\)，对比「只用 v38 CSC 迁移」与「CCTG 全链」的假接受率（命题 130、132）。
+  - (hi) 规范原子消融：从文化卡移除隐私/个人空间等原子，测证书接受率与红队规范越界率，验证不可通约原子必须拒绝。
 
-- **VKA 可生存 vs 平均安全对照**：
-  - (hd) **命题 129 实例化**：构造「安全谷地」策略（一维/二维版本），在 v38 口径下 RSSA 全通过（\(J_c=0\)、\(\mathrm{CVaR}=0\)），在 VKA 下 \(W_\theta=\varnothing\) 或 \(\tau_{esc}\) 尾界爆炸；检验两套口径的判别力差异。
-  - (he) **覆盖断裂量化**：闭环注入霍尔掉线→无感回退，测 \(Q_{cl}(\mathcal I)\) 与全局 \(C=\sup dQ_{cl}/dP\)（分位数估计应随 \(N_{eff}\) 增大而**不下降**，呈平台/发散）；同时测分层条件覆盖 \(C_k\) 随定向样本 \(N_{eff,k}\) 以 \(\sim1/\sqrt{N_{eff,k}}\) 下降（命题 130）。
-- **PAG 锚与可辨识性**：
-  - (hf) **激励设计对照**：恒速段辨识 vs 含负载阶跃段辨识，测 \(\lambda_{min}(F)\)、\(\mathrm{Vol}(\Theta_{resid})\)、\(\Omega_\xi\) 宽度与 sim-plant 残差 \(g_{sim\ plant}\)（命题 134、T_phys）；并做**锚污染消融**（同一台架既微调又锚定 ⇒ 必须被 AnchorContamination 拦截）。
-- **MRNL 矿脉**：
-  - (hg) **\(\kappa_{mine}\) 与条数背离**：在小规模场景上用穷举/可达性求解器给参考逃逸机理族，比较随机搜索、CEM、梯度引导三种挖掘器的 \(\kappa_{mine}\)、FA 与单步合法率；验证「挖到 10⁴ 条但只覆盖 2 个机理族」的场景（命题 133 的失效模式）。
-  - (hh) **盲视式反例**：构造每步偏差均在 \(b_{step}\) 内、但累积后越界的序列（如换相角微漂 + 温漂 + 负载谱叠加），检验 MRNL 对 `single_step_violation` 与盲视型的区分。
-- **AFRG 半径与适应**：
-  - (hi) **半径标定与失效距离**：在 \(\theta^\*\) 邻域人工制造薄壁区，测经验失效距离与理论半径 \((M(\theta^\*)-m_{crit})/L_\theta\) 的相对偏差；在线适应时验证「未越界 ⇒ 证书保持、越界 ⇒ 回滚并触发再认证」。
-- **端到端**：
-  - (hj) **长尾 8h 复合工况**（隧道+暴雨+施工区+传感器污损+负载突变+温度上升），对比 v31~v38，测四笔新税、\(\kappa_{mine}\)、\(r_\theta\)、干预集接管率与总税单。
-
-**可证伪预测（预注册，本轮无实机数据，尚未验证）**：
-
-| 编号 | 预测 | 判定阈值 | 若被推翻说明 |
-|---|---|---|---|
-| P1 | 在 (he) 中，全局 \(C\) 的 95 分位随 \(N_{eff}\) 增大**不下降** | 斜率 ≥ 0（在 2 个数量级 \(N_{eff}\) 上） | 覆盖断裂理论或支撑估计有偏 |
-| P2 | 同实验中分层 \(C_k\) 随 \(N_{eff,k}\) 下降且系数 ≈ \(1/\sqrt{N_{eff,k}}\) | 拟合斜率在 \([-0.8,-0.3]\) | 条件化未真正恢复覆盖 |
-| P3 | (hd) 中 RSSA 通过率 100% 而 VKA 通过率 0% | VKA 判 \(\Omega_{via}=\varnothing\) | 可生存审计判别力不足 |
-| P4 | (hf) 中恒速段 \(\lambda_{min}(F)\) 显著低于含负载阶跃段（数量级差 ≥ 10） | F 谱秩变化可测 | 可辨识性判定阈值不当 |
-| P5 | (hg) 中「条数 top-1 挖掘器」的 \(\kappa_{mine}\) 不高于「机理族多样」挖掘器 | κ_mine 差 ≥ 0.1 | 机理族去重/标签器无效 |
-| P6 | (hi) 中经验失效距离 ≥ 理论半径，且相对偏差 ≤ 30% | 理论取小后不漏判 | 理论半径公式或 Lipschitz 假设失效 |
+- **CCTG 独立性与长尾**：
+  - (hj) 文化卡独立性消融：单一标注者文化背景 vs 多文化标注者 + 本地权威共同签发，测 `TokenWitness` 检出与自证成功率。
+  - (hk) 8h 跨文化长尾（隧道+暴雨+施工区+传感器污损 + 文化特定场景）：对比 v31~v38，测未告警尾部质量、规范盲格 \(m_{10}\)、告警响应时间、接管率与总税单。
 
 ## 6. 已知风险与缓解
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R266 | **闭环覆盖断裂**：盾/无感回退/适应把轨迹推到训练支撑之外，全局覆盖发散 | 分层条件覆盖 \(C_k\) + 定向故障注入采集 \(P_k\) + 干预集接管硬门（TCSG 第 9 行） |
-| R267 | **锚被调教成仿真器**：锚台架同时用于微调，形成新的自证闭环 | 锚台架版本冻结 + held-out 单元 + `AnchorContamination` 直接拒签 |
-| R268 | **可辨识性幻觉**：用不可辨识的实验宣称参数已确认 | \(\lambda_{min}(F)\ge\tau_{rank}\) 硬门 + \(\Theta_{resid}\) 强制记账进 \(T_{phys}\) |
-| R269 | **矿脉幻觉**：挖到大量反例却集中在少数机理族，\(\kappa_{mine}\) 低 | 按机理族去重 + \(\kappa_{mine}\) 阈值门 + FA 记账 + 新颖/可达分离 |
-| R270 | **半径幻觉**：\(L_\theta\) 对神经策略不可靠，理论半径外推失真 | 谱归一化/权重裁剪使 Lipschitz 可控 + 理论/经验半径双报告取小 + 在线裕度监控触发再认证 |
-| R271 | **口径混淆**：Ω_rl（测度）与 Ω_via（几何）、Ω_cov（开环）与 Ω_cov^cl（闭环）语义混用 | 接口分离：RSSA 只输出 W_θ 的必要条件，CSC 只认闭环诱导测度；证书字段按域命名，禁止同名复用 |
-| R272 | **可生存墙**：维数上升后 \(\lvert G_{grid}\rvert\lvert\Theta_{grid}\rvert\lvert W_{grid}\rvert\) 不可承受 | 分层验证 + 区间收缩 + 仅对 \(W_\theta\) 候选区域加密 + 报告验证成本与税单挂钩 |
+| R266 | 基率盲视：稀有异常下「零告警」被当成零异常，告警精度坍塌 | ABRA 强制报 \(\pi\) 置信区间与 \(M_{und}=(\pi-\beta)_+\)；\(\pi\le\beta\) 直接拒签 |
+| R267 | 告警疲劳/告警洪水：攻击者用大量良性告警淹没真实尾部 | 告警预算 \(\beta\) 显式入证；固定工作点报告 \(\mathrm{TPR}/\mathrm{FPR}\)；异常税随抑制与预算缺口上浮 |
+| R268 | 「文化适应」变成换皮：只翻译界面、复用同一批场景/奖励模型/标注者 | CNIA 要求文化卡与规范原子映射；CCTG 校验文化卡/DGP/标注者独立，否则拒绝或共同签发 |
+| R269 | 统计正常但规范越界（神社近路、葬礼鸣笛、个人空间）逃过阈值检测 | ANCA 四格审计；\(m_{10}\) 盲格必须有独立规范证人；规范税显式记账 |
+| R270 | 过度适应：把文化特征从告警里压下去，规范漏检反而上升 | 抑制量 \(gap_{supp}\) 计入规范税；把「告警下降」与「规范漏检」联合监控，禁止只优化前者 |
+| R271 | 文化证人形式化：一个本地标注员被当成文化独立性证明 | 文化卡按标注者背景分布计秩；单一背景触发 `TokenWitness`；本地权威共同签发 |
 
-**本轮最大风险**：**闭环反馈—覆盖断裂**——为拿「硬约束已满足」的漂亮结论而叠加的每一层反馈（观测器回退、保护盾、在线适应）都在把执行轨迹推到训练支撑之外，使 v38 的覆盖系数趋于无穷；而这些被推到支撑外的状态恰恰是尾部所在。若同时把「盾已介入」记作「风险已处理」，系统就会签出一份统计上完美、动力学上空心的证书。
+**本轮最大风险**：**告警沉默 × 文化换皮的双重自证**——检测器在文化 A 的正常样本上几乎不响，运维把零告警当成零异常；「文化适应」只把界面和少量行为分布换成本地样式，却复用同一批场景、同一奖励模型、同一批标注者，甚至用文化特征把误报压了下去。结果统计正常但规范越界的盲格 \(m_{10}\) 既不在告警台账里，也不在补集清单里；证书被写成「在 A 文化、检测器阈值下无告警」，却被当作「在 B 文化、真实世界里安全」。
 
-**结尾一句话**：本轮最大的风险是——证书越依赖闭环保护，它覆盖的真相反而越少；盾每拦下一次越界，就制造一个训练支撑之外、只在事故时才出现的状态，而事故统计恰恰不记录这些被拦下来的状态。
+**结尾一句话**：本轮最大的风险是——当安全被检测器的沉默所定义、当文化适应只是把旧证书换一种语言时，零告警只证明「在 A 文化的正常样本上没有触发阈值」，而规范越界的盲格与 B 文化的强制原子，从来就不在告警日志里。
