@@ -363,7 +363,7 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      6. structured: extra_notes (must not be None), workspace (str/number scalar)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       8. rounds: dir, repo, judge_command must be non-None
     """
@@ -372,6 +372,7 @@ def _validate(cfg: Config) -> None:
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
+    _validate_expansion(cfg)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
@@ -452,7 +453,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # YAML 的 !!binary（bytes）/ !!set（set）等非标量类型不能 str() 成
+    # Python repr：只接受字符串与数字标量，数字照旧转成字符串。
+    if not isinstance(cfg.workspace, (str, int, float, bool)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
