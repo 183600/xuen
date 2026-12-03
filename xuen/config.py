@@ -425,6 +425,19 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.timeout")
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
+    # 模板里没有会被兑现的占位符时提示词会被静默丢弃：agent 收不到任何
+    # 输入，循环空转。判据必须复用 ShellAgent 的实际渲染逻辑，不能用
+    # 正则近似匹配 "$prompt" 子串：被转义的 \$prompt、$$prompt_file
+    # （占位符不兑现）虽然包含子串，渲染时并不会替换。
+    # 延迟导入：避免 --help 等路径也背上 agents 的依赖
+    if agent.command.strip():
+        from .agents import command_receives_prompt
+        if not command_receives_prompt(agent.command):
+            raise ValueError(
+                "agent.command 必须包含会被实际替换的 $prompt 或 "
+                "$prompt_file 占位符（被转义的 \\$prompt、$$prompt_file "
+                "之类的写法不会被替换），否则提示词无法传给外部 agent"
+            )
 
 
 def _validate_prompt(prompt: PromptConfig) -> None:
@@ -441,8 +454,13 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, str):
+    # 只把标量（数字/布尔）转成字符串：YAML 的 !!binary（bytes）/ !!set
+    # （set）不是字符串，str() 会得到 "b'ws'" / "{'ws'}" 这样的 Python
+    # repr，后面还会被当成真实路径/目录名使用。
+    if isinstance(cfg.workspace, (int, float)):
         cfg.workspace = str(cfg.workspace)
+    if not isinstance(cfg.workspace, str):
+        raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
@@ -460,10 +478,13 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-            except ValueError:
-                raise ValueError("judge_command")
+            # judge_command 留空表示复用 agent.command（见 config.example.yaml）：
+            # 此时没有独立的命令要校验，不能按「不能为空」拒绝整份配置。
+            if cfg.rounds.judge_command:
+                try:
+                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+                except ValueError:
+                    raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
