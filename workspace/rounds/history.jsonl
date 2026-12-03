@@ -8996,3 +8996,4 @@
 {"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261203-185746-r1", "changed": ["idea", "artifact"], "ts": "2026-12-03 19:22:47"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-03 19:33:37"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-03 20:36:38"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-03 21:30:39"}
