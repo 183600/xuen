@@ -453,8 +453,6 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    # YAML 的 !!binary（bytes）/ !!set（set）等非标量类型不能 str() 成
-    # Python repr：只接受字符串与数字标量，数字照旧转成字符串。
     if not isinstance(cfg.workspace, (str, int, float, bool)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
