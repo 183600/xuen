@@ -178,14 +178,16 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
 
 
 def _has_valid_expansion(command: str) -> bool:
-    """Check if command has $prompt or $prompt_file that will actually expand."""
-    if not command:
-        return False
-    has_prompt, has_prompt_file = _check_placeholder(command, _PROMPT, _PROMPT_LEN)
-    if has_prompt:
-        return True
-    _, has_prompt_file = _check_placeholder(command, _PROMPT_FILE, _PROMPT_FILE_LEN)
-    return has_prompt_file
+    """命令里是否有会被实际替换的提示词占位符。
+
+    以渲染器的实际行为为准（agents.command_receives_prompt，dry_run 不落盘）：
+    连续的 $ 按渲染器的配对规则处理，$$prompt / $$prompt_file 是字面量、
+    不会被兑现；占位符只出现在注释、heredoc 正文等无法安全替换的语境时
+    同样不算兑现——这些模板提示词送不到外部 agent，必须在配置阶段拒绝。
+    """
+    from .agents import command_receives_prompt
+
+    return command_receives_prompt(command)
 
 
 def _validate_expansion(cfg: Config) -> None:
@@ -363,12 +365,9 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str/scalar,
-         not bytes/set/list/dict)
-      7. expansion: agent.command & rounds.judge_command placeholders must
-         actually be replaced
-      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      9. rounds: dir, repo, judge_command must be non-None
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      8. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -376,7 +375,6 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -459,10 +457,7 @@ def _validate_structured(cfg: Config) -> None:
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        if isinstance(cfg.workspace, (int, float)):
-            cfg.workspace = str(cfg.workspace)
-        else:
-            raise ValueError("workspace")
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
