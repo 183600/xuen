@@ -82,6 +82,22 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
+def _coerce_str_field(value: Any, key: str) -> str:
+    """把标量配置值转成字符串字段；容器/二进制等非标量必须拒绝。
+
+    YAML 的 !!binary（bytes）/ !!set（set）等不是字符串：str() 只会得到
+    Python repr（"b'ws'"/"{'ws'}"），把它当成工作区路径或提示词附加说明
+    毫无意义（运行时还会以 AttributeError/坏路径的形式炸掉），必须在
+    配置阶段明确报错。数字/布尔这类标量按字面转成字符串（workspace: 2024
+    → "2024"），与既有口径一致。
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool) or isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f"{key} 必须是字符串")
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -195,11 +211,16 @@ def _validate_expansion(cfg: Config) -> None:
 
     连续的 $ 按渲染器的配对规则处理：落单的 $ 才开启占位符，$$prompt /
     $$prompt_file 是字面量、提示词送不到外部 agent，配置阶段必须拒绝。
+
+    非字符串的命令（程序化构造 Config 绕过 load_config 时可能出现）由
+    各自的类型校验负责报错，这里只跳过，避免渲染器收到非字符串模板。
     """
-    if cfg.agent.command and not _has_valid_expansion(cfg.agent.command):
+    command = cfg.agent.command
+    if isinstance(command, str) and command and not _has_valid_expansion(command):
         raise ValueError("agent.command 必须包含会被实际替换")
     judge_command = cfg.rounds.judge_command
-    if judge_command and not _has_valid_expansion(judge_command):
+    if (isinstance(judge_command, str) and judge_command
+            and not _has_valid_expansion(judge_command)):
         raise ValueError("rounds.judge_command 必须包含会被实际替换")
 
 
@@ -365,10 +386,12 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
-      9. expansion: agent.command & rounds.judge_command placeholders must render
+      6. structured: extra_notes / workspace (string fields, not list/dict/
+           bytes/set)
+      7. expansion: agent.command & rounds.judge_command must contain a
+           prompt placeholder that is really substituted
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -376,9 +399,9 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
-    _validate_expansion(cfg)
 
 
 def _validate_words(words: WordsConfig) -> None:
@@ -452,14 +475,8 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 
 
 def _validate_structured(cfg: Config) -> None:
-    if cfg.extra_notes is None:
-        raise ValueError("extra_notes")
-    if cfg.workspace is None:
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, bytes, set)):
-        raise ValueError("workspace")
-    if not isinstance(cfg.workspace, str):
-        cfg.workspace = str(cfg.workspace)
+    cfg.extra_notes = _coerce_str_field(cfg.extra_notes, "extra_notes")
+    cfg.workspace = _coerce_str_field(cfg.workspace, "workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
