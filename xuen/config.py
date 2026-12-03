@@ -363,8 +363,11 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. command expansion: must contain $prompt or $prompt_file that actually expands
+      6. structured: extra_notes (must not be None), workspace (str, not
+         list/dict/bytes/set)
+      7. expansion: agent.command & rounds.judge_command must contain a
+         placeholder that the renderer actually replaces ($prompt /
+         $prompt_file; $$-escaped literals do not count)
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -454,9 +457,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (bytes, set)):
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes)):
+        # YAML 的 !!set / !!binary 会解析成 set / bytes：str() 只能得到
+        # Python repr（"{'ws'}"/"b'ws'"），不是配置作者想要的路径。
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
