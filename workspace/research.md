@@ -1,374 +1,327 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B7（灵感循环 · 上下文理解 / UniBot原生 / 示教学习）
+# UniBot 参赛创新研究 · UB-B8（灵感循环 · 实时推理 / 具身智能大模型 / 姿态估计）
 
-**本轮随机灵感词**：上下文理解、UniBot、示教学习
+**本轮随机灵感词**：实时推理、具身智能大模型、姿态估计
 
-**消歧说明**：沿用 UB-B6 确认的「宇树科技 UniBot 世界挑战赛」（unibot.unitree.com，UniBot-V1 挑战赛，32 真机桌面任务）为唯一对象。
+**消歧说明**：沿用 UB-B6/B7 确认的「宇树科技 UniBot 世界挑战赛」（unibot.unitree.com，UniBot-V1，32 真机桌面任务）为唯一对象；本轮对提交仓库 README 与挑战赛页做了全文实时抓取复核（检索日期 2026-12-03），获得多条改变设计的一级事实（F-B801..F-B806），并据其**修正 UB-B7 的两处继承假设**（动作空间拓扑、历史帧成本），见「继承修正」。
 
-**本轮定位与继承关系**：承接 UB-B6（OV-LoRA-VLA：开放词表物体泛化栈 OV-Obj / 接触代理多模态令牌 Contact-Token / LoRA 数据飞轮），按"不推倒重来"原则顺延编号为 UB-B7。开启「Contextual-Demo-VLA（长时程上下文建模 + UniBot 原生深度适配 + 示教质量飞轮）」子线（命题 P-B701 起、风险 R-B701 起、事实 F-B701 起、实验 e-B70 系列）。三个灵感词的转译（转译依据为 UB-B6 核实事实 F-B601..F-B609 及本轮新增核实 F-B701..F-B706，检索日期 2026-12-03）：
+**本轮定位与继承关系**：承接 UB-B7（Contextual-Demo-VLA），顺延编号 UB-B8，开启「GeoChunk-VLA（原生分块守卫推理 / 目标相对位姿接地 / 潜在世界模型蒸馏）」子线（命题 P-B801 起、风险 R-B801 起、事实 F-B801 起、实验 e-B80 系列、期权 IP-B801 起）。三个灵感词的转译（转译依据 F-B601..F-B706 + 本轮实时核实 F-B801..F-B805）：
 
-- **上下文理解**→评测接口仅给单帧 obs + language（F-B603），但任务本质是长时程（30+ 步）、多阶段（抓取→对齐→插入→确认）、多物体交互。纯单帧 VLA 缺乏：①任务图语境（当前在 30/30/40 得分点结构的哪个阶段）；②跨时刻一致性（夹爪状态、物体位置、接触历史）；③指令与观测的细粒度对齐（"绿色锁"指代的实例在视觉上何时出现/消失）。正确转译是**显式上下文记忆与任务图条件化（Context-Memory & Task-Graph Conditioning）**：①感知端：滑动窗口多帧 token（8–16 帧）+ 可学习相位查询，输出相位分布 π_phase 与关键帧摘要 z_ctx；②决策端：Task-Graph 先验（从 info.json 解析的有限状态机：approach→align→insert→verify）作为硬约束注入 VLA 的 cross-attention query，替代隐式学习；③门控端：κ_ctx = f(z_ctx, π_phase) 作为第 7 信号并入 B306/B606 六信号 κ，抑制相位不匹配的动作模式。
-- **UniBot**→平台固定特性（G1 双臂 7+1 DoF、Dex1 夹爪、head 双目已校正立体对、4 路 RGB 480×640、关节/EE 状态、N 端口 8765、§6 延迟统计公开）与官方资产（WLA-1.0-Base 底座、WMA-0 世界模型、32 任务官方数据、info.json 完整泛化蓝图）是**不可复现的专有资产**。正确转译是**UniBot 原生深度适配栈（UniBot-Native Stack）**：①Tokenization 原生化：双臂动作按「左臂 7+1 / 右臂 7+1 / 腰 3 / 基座 2」分组并行编码，夹爪 1-DoF 显式建模为二值门控（开/合）而非连续回归，消除冗余维度；②官方资产原生化：WLA-1.0 视觉主干冻结蒸馏补丁特征（B101/B601 复用）、WMA-0 仅作离线合成数据引擎（IP-B605 期权激活条件 Q-B602 澄清后）、官方数据 100% 覆盖训练分布（Q-B401 合规底线）；③测试时原生化：N 端口并行后端共享 KV 缓存（B303 版本隔离）、§6 延迟统计作为在线自适应触发器（P99 超 35ms 自动降级量化精度/关闭非关键头）、rollout 实时归因（B307）直接驱动 LoRA 飞轮（IP-B603）数据权重。
-- **示教学习**→官方 32k episodes / 169h（F-B602）是唯一 ground truth，但质量参差：成功/失败混杂、演示者技能差异（human_1/human_4 干扰变体）、分布偏移（仿真→真机、换色/缺件变体）。纯 BC 受限于协方差偏移与多模态动作分布。正确转译是**示教质量飞轮与离线策略优化（Demo-Quality Flywheel & Offline Policy Optimization）**：①数据侧：B307 归因器对每段演示打分（成功率贡献、动作平滑度、状态覆盖度、异常检测），构建质量加权数据集 D_quality（高分 ×1.5、低分 ×0.3、异常剔除）；②算法侧：在 BC 基座上接 **Implicit Q-Learning (IQL) / Diffusion-QL** 离线 RL 微调（仅价值函数/扩散策略微调，主干冻结），利用官方奖励代理（步骤分加权）把演示分布"推"向最优；③飞轮闭环：每轮真机测试回收 rollout → B307 归因 → 更新 D_quality 权重 → IQL/QLoRA 微调 → TIES 合并 → 部署（复用 IP-B603 链路）。全部离线、单权重、零在线训练。
+- **实时推理**→实时核实发现分块是接口原生范式：metadata 一级字段 `action_chunk_size`（T_a≥1），`get_action` 每次返回 (T_a,…) 动作数组，评估器**按序开环执行完 T_a 步才再次调用**（F-B801）——块内无中途观测、无法中断。且 §6 延迟与可信度按「每次 get_action 响应」计，延迟**变异性**与动作统计规律性可能随成绩公示（F-B802）。正确转译是**固定形状守卫分块推理（Fixed-Shape Guarded Chunking）**：①T_a=8 固定（节律规律，保 §6 可信度），每次调用延迟预算=红线×8，全栈 ≤40ms/调用 → 均摊 ≤5ms/执行步，两种红线读法（按调用/按执行步）均安全；②块内**守卫后缀**：有效视界 h(相位)<T_a 时，第 h..T_a−1 步生成为 EKF 前向预测 + κ 条件化的制动-保持轨迹（过 clip_safety 投影），把"开环盲窗"变成"工程可控的减速窗"——接口不支持块内中断（F-B801），守卫后缀是唯一合规的反应性机制；③固定形状推理（固定 token 数 top-k 剪枝、固定堆叠键）压低延迟 CV；④obs_delta_indices 按键独立堆叠（F-B804）使上下文便宜化：图像单帧 + 本体/EE 位姿 5 帧历史（替代 B7 的 8 帧图像缓存，成本 −80%，属修订而非重建）。
+- **具身智能大模型**→底座 UnifoLM-WLA-1.0 已是具身基础模型（32 任务单策略），但其策略是"无前向模型的条件反射"；官方 WMA-0 世界模型仅登记为图像合成期权（Q-B602 未决）。正确转译是**潜在世界模型蒸馏与双评估器（Latent WM Distillation & Dual Evaluator）**：①蒸馏：分块化官方数据天然给出 (o_t, c_t, o_{t+T_a}) 三元组（F-B801 × 30Hz 数据），以 WMA-0 潜在编码为 stop-grad 教师，给冻结 trunk 加辅助前向动力学损失——策略隐式学会"动作的后果"，在插入接触瞬间（视觉遮挡、力剧变）最有价值；②WMA-0 作**离线第二评估器**：F-B706"唯一反馈是真机上榜"是单点风险，仿真+WMA-0 双评估器+相关性门禁缓解；③相位切换点潜在重排：仅对 K=3 候选块做深度 4 的潜在回滚代价重排（不生成动作，~3–5ms，由分块预算支付）。两个用途均不触碰 Q-B602 的图像生成争议。
+- **姿态估计**→插接族 40 分在亚厘米对齐；实例级 6D 位姿需 CAD/网格（官方未提供）。正确转译是**目标相对位姿接地头（Target-Relative Grounding Head）**：输出①EE→目标 3D 位移 d̂、②接近方向 n̂∈S²、③异方差不确定度 Σ；监督**零人工**：接触锚定伪标签（夹爪闭合事件时刻 EE 位姿≈目标位姿，SGBM 深度 + OV-Obj 模板 + 夹爪宽度三重门控）+ 时序传播；F-B803 实测 EE 观测自带 xyz+rpy（base 系）使方向监督免费。位姿经 EKF 恒速滤波（新息卡方野值门控）后三位一体：作观测 token 进 VLA、作 R-MPC 对齐段微目标（d̂→0 伺服、insert 段 n̂ 轴进给）、u_pose 作第 8 κ 信号（对齐/插入段限速）。可变形（叠毛巾）分支用语义角点热图 + 演示库几何回归（无 PnP）。
 
-**本轮新增核实事实（检索日期 2026-12-03，增量）**：
-- F-B701：评测接口 `obs_delta_indices` 支持任意历史帧堆叠（如 [-15, -10, -5, 0]），官方建议 4–8 帧；但单步延迟预算 40ms 限制实际可用历史长度。
-- F-B702：任务得分点结构均为有限阶段序列（插接族：grasp_plug→grasp_outlet→insert→verify，4 阶段；叠毛巾：grasp→fold_1→fold_2→fold_3→fold_4→place，6 阶段）；info.json 给出每阶段分值与泛化描述，可直接解析为 Task-Graph。
-- F-B703：官方数据集含 `action_joint` / `action_ee` 双轨（提交级互斥，F-B603），Dex1 夹爪动作在 joint 轨为单标量（5.5→0），EE 轨为 gripper_width；双臂同步步数固定 30Hz。
-- F-B704：UnifoLM-WLA-1.0-Base 架构为「视觉主干（ViT-L/14，冻结）→ 多模态融合层（cross-attn）→ 动作头（DiT/MLP）」，模型卡为空但 safetensors 可加载；视觉主干输出 16×16 patch tokens（480×640 下每 patch 30×40 像素），小目标仅 1–2 patch。
-- F-B705：规则手册飞书文档无法抓取，但挑战赛页明确「单权重单策略」「测试时模型冻结」「延迟 P99 ≤40ms」「人手安全硬约束」四条红线（F-B607 间接印证）。
-- F-B706：排行榜 Coming Soon 意味着无基准对标；唯一反馈是「每轮测试后实时上榜成功率与步骤分」（F-B601），需自建仿真回归基线（B303/e-B50 系）。
+**本轮实时核实事实（检索日期 2026-12-03，全文抓取）**：
+- F-B801：`action_chunk_size`（T_a≥1）为 metadata 一级字段；get_action 返回 (T_a,…) 数组，评估器按序执行完 T_a 步才再次调用；块内开环、无中途观测/中断。来源：unibot_submission README §3（live）。
+- F-B802：§6 按「每次 get_action 响应」记录延迟及其变异性与返回动作统计规律性，可能随成绩公示；建议延迟平稳、动作无异常离群、避免不规则交互模式。来源：README §6（live）。
+- F-B803：观测/动作目录精确形状：4×RGB(480,640)、left/right_arm[7]、left/right_ee_pose_gripper_base[6]（xyz+rpy，base 系）、left/right_gripper[1]、lower_body[15]、language；动作（joint 模式）= left_arm[7]+right_arm[7]+pivot[7]+left_gripper[1]+right_gripper[1] = 23 维/步（ee 模式 21 维）。**修正 UB-B7 A-B702 的"腰3+基座2"假设为 pivot[7]，且夹爪为双 1-DoF**。来源：README §2/§3（live）。
+- F-B804：obs_delta_indices 按键声明（键决定发送哪些观测）、每键独立帧偏移（≤0、严格递增、旧→新），历史不足以首帧填充；language 恒 [0]；image_resize 由评估器端执行下采样。来源：README §2（live）。
+- F-B805：control_space 由 UNIBOT_CONTROL_SPACE 服务端固定（joint/ee 互斥）；N 端口自 8765 连续且数目须恰等于机器人数；共享后端须自管并发与状态隔离；token 双重校验（handshake + 每步 meta.token）。来源：README §4/§5（live，印证 B303 设计）。挑战赛页复确认 32 任务/32k episodes/169h/步骤分满分 100（红线条文仍在飞书手册，维持 F-B705 继承状态）。
+
+**继承修正（诚实登记）**：①IP-B702 拓扑分组由"左臂8/右臂8/腰3/基座2/夹爪1"修订为"left_arm7/right_arm7/pivot7/gripperL1/gripperR1"五组（F-B803）；②IP-B701 Context-Memory 的 8 帧图像缓存修订为"单帧图像 token + 本体/EE 位姿 5 帧历史"（F-B804 使能），8 帧图像堆叠降级为 e-B80 消融臂；③B7 转译中设想的"κ/相位触发中途作废剩余块"在 F-B801 下不可行，反应性机制改由守卫后缀承担（本轮 IP-B801）。
 
 **直觉与动机**：
 
-1. **单帧 VLA 在长时程插接/堆叠任务上本质受限于"相位盲区"**。30/30/40 得分结构下，插入阶段（40 分）极其依赖对齐阶段（30 分）的精度；纯单帧策略无法显式建模"当前处于对齐第 3 步还是插入第 1 步"，导致动作模式混淆（对齐时的微调动作被误用于插入）。显式 Task-Graph 相位条件化把"隐式相位学习"变成"显式相位注入"，复用 info.json 免费先验，零额外标注成本。
-2. **UniBot 平台固定特性是"护城河"而非约束**。双臂 7+1+7+1+3+2=21 DoF 但评测只传 4 路 RGB + 关节/EE 状态，真实可控维度远低于 21。把动作空间按硬件拓扑原生分组（左臂/右臂/腰/基座/夹爪门控），配合官方 WLA-1.0 视觉主干冻结蒸馏，能在 40ms 预算内塞进更多有效容量（如 Context-Memory、Contact-Token、κ 门控）。官方 32k 数据 100% 覆盖训练分布，配合 Demo-Quality 过滤，比引入外部数据更合规、更高效。
-3. **示教数据质量方差是 UB-B6 LoRA 飞轮的隐性瓶颈**。IP-B603 用"失败段过采样 ×3"粗暴处理，但失败段中包含演示者失误、传感器噪声、标注错误。IQL/离线 RL 能在不接触环境的前提下，从带噪演示中学出"更优于演示者"的策略（offline policy improvement），配合 LoRA 飞轮的快速迭代，形成"数据质量→策略质量→真机成绩→归因→数据质量"的正向飞轮。
-4. **三者耦合点**：Context-Memory 的 z_ctx 是 IQL 价值函数的条件输入（state→(z_ctx, s)→Q）；Task-Graph 相位 π_phase 指导 Demo-Quality 打分器按阶段加权（插入阶段演示权重×2）；UniBot-Native 动作分组让 IQL 价值函数按子空间解耦，降低拟合难度；Contact-Token (B602) 与 κ_ctx (B701) 共享 cross-attn 基础设施。
+1. **"40ms 单步"是读错了战场——接口原生分块把战场搬到"每次调用"**。F-B801 表明评估器本来就把 T_a 步当一次决策消费：T_a=8 时每次调用覆盖 267ms 墙钟，全栈 40ms/调用 → 5ms/执行步。这不是 hack，是接口设计者留的主通道（示例策略即 T_a=8）。约束反转为：真正的稀缺资源是**块内开环盲窗的长度**，而它是我们自己可调的（h 相位调度 + 守卫后缀）。
+2. **反应性必须重新定义为"块生成时的前瞻"而非"块执行中的中断"**。F-B801 排除中断：把智能放进 h 的调度（接近段 h=8 全速、对齐/插入 h≤3 + 制动守卫）、放进守卫段的 EKF 前向预测（盲窗内位姿外推驱动制动目标）、放进下次调用的即时重规划。节律固定（T_a 恒定）同时保住 §6 的延迟平稳性要求。
+3. **无前向模型的策略在接触密集段是"盲开"，而蒸馏三元组现在免费**。分块化官方数据 = (o, c, o') 三元组批量生产线（F-B801 × F-B803）；WMA-0 潜在蒸馏让冻结 trunk 以正则化方式吸收动力学，且顺带产出双评估器——两个用途都不碰 Q-B602 的图像生成争议，把"官方闲置资产"变成"结构性短板补丁"。
+4. **几何接地让对齐从"模式匹配"变"目标伺服"，且监督信号藏在数据里**。夹爪闭合事件=天然的目标位姿标注（F-B803 的 EE xyz+rpy 免费给出方向）。d̂ 是 R-MPC 的天然微目标，Σ/EKF 天然给出第 8 κ 信号与守卫段制动目标——位姿、分块、安全共享同一几何状态，是本轮最优雅的耦合点。
+5. **三者耦合点**：分块腾出的延迟预算 = 位姿头 + 潜在重排的运行空间；d̂/u_pose 驱动 h 调度与守卫段；蒸馏与重排共享 WMA-0 编码器；IQL 飞轮升级为块级（Q_score v2 + 位姿追踪维度）。
 
 **关键洞见**：
-- **A-B701（上下文理解→显式 Task-Graph 相位条件化）**：info.json 给出的得分点序列天然是有限状态机；显式注入相位查询替代隐式学习，在 40ms 预算内把"相位分类准确率"从隐式 70%+ 提升到显式 95%+，直接服务插接族 40 分关键阶段。
-- **A-B702（UniBot 原生→动作空间拓扑分组 + 夹爪门控）**：21 DoF→5 组并行编码（左臂 8 / 右臂 8 / 腰 3 / 基座 2 / 夹爪 1 门控），参数量减少 30%，推理延迟 -2ms，消除冗余维度协方差偏移。
-- **A-B703（示教学习→质量加权 IQL + LoRA 飞轮融合）**：演示质量打分器（B307 归因器复用）+ IQL 离线 RL 微调（冻结主干，仅价值/扩散头）+ QLoRA 合并部署，形成"单轮测试→归因→质量更新→微调→合并→部署"的小时级闭环，替代 UB-B6 纯 BC+过采样的粗暴飞轮。
-- **A-B704（合规底线延续与深化）**：Context-Memory 纯观测计算、Task-Graph 来自官方 info.json、IQL 离线无环境交互、UniBot-Native 仅架构调整、LoRA 合并后单权重；所有新增模块均有回退开关（B303 版本隔离），红线零接触。
-- **A-B705（跨模块基础设施复用）**：B601 OV-Obj 补丁特征、B602 Contact-Token cross-attn、B603 LoRA 合并链路、B307 归因器、B503 规格工厂 Task-Graph Schema，全部复用不重建。
+- A-B801（实时推理→固定形状守卫分块）：T_a=8 恒定节律 + h 相位调度 + EKF 条件化守卫后缀 + 固定 token 数剪枝；延迟均摊 ×8、CV 受控、两种红线读法均合规。
+- A-B802（姿态估计→接触锚定相对位姿）：d̂/n̂/Σ 零人工监督（夹爪闭合事件三重门控），EKF 滤波，观测 token + R-MPC 微目标 + 第 8 κ 信号三位一体。
+- A-B803（具身大模型→WMA-0 蒸馏+双评估器+切换点重排）：(o,c,o') 三元组免费，stop-grad 辅助损失不劣化主任务，双评估器缓解单点反馈风险，重排仅 re-ranking 不生成。
+- A-B804（合规与回退）：分块=接口原生字段、位姿头=单权重合并、WMA-0=离线双用途（蒸馏/评估，非图像生成）、全部模块 B303 回退开关。
+- A-B805（基础设施复用）：B101 深度、B601 补丁/ROI、B701 CrossAttnBlock/相位查询、B501 R-MPC、B502 三层栈、B503 Schema、B303 多端口、B307/B703 飞轮全复用；对 B7 做修正而非重建。
 
-**本轮最大风险**：**IQL 离线 RL 在单任务少量演示（~1k episodes/任务）下的价值函数拟合不稳定**——32 任务平均每任务 1k episodes，IQL 需要足够的状态覆盖来学习准确 Q 值；插接族关键接触阶段演示稀疏（仅成功轨迹的最后几步），价值函数外推误差可能导致策略退化；缓解：①按阶段加权（插入阶段演示权重×3）、②引入 Conservative Q-Learning (CQL) 正则项压低 OOD 动作价值、③离线评估指标含"价值函数 TD 误差分位数"作为回归门禁、④保留纯 BC+LoRA 基线作为回退通道（B303 版本隔离）。
+**本轮最大风险**：**开环盲窗与插入段亚厘米精度的内生矛盾——T_a 固定节律下 h 收窄拖慢任务、h 放大放大盲窗风险，而接口不支持块内中断（F-B801），一旦 EKF 前向预测在盲窗内发散（遮挡/滑移），守卫段制动目标错误且无法纠正**。缓解：①对齐/插入段强制 h≤3（盲窗 ≤100ms）；②守卫段用 EKF 预测 + κ 联动 v_max×0.5 的保守制动；③调用前 EKF 新息卡方预检，发散即收缩 h；④e-B80 网格扫描 (T_a, h, 集成权重) 以盲窗越界位移 <3mm 为门禁；⑤T_a=4/1 降级通道与 B7 逐步路径回退（B303 版本隔离）。
 
-**子轮预告与灵感词预案**：UB-B6 预埋方向（WMA-0 合成数据 / 测试时适应 / LoRA-MoE）仍在期权池。本轮新增预埋：①长时程记忆压缩与检索（若出现"记忆/检索/长时程"类词）；②UniBot 专用仿真器标定与 Sim2Real（若出现"仿真/标定/Sim2Real"类词）；③演示数据主动采样与主动学习（若出现"主动学习/数据选择"类词）。
+**子轮预告与灵感词预案**：延续 B7/B8 预埋（记忆/检索、仿真/Sim2Real、主动学习）+ 新增：①接触动力学辨识与柔顺控制（若出现"动力学/柔顺/力控"类词）；②KV 缓存复用与投机解码（若出现"加速/投机/缓存"类词）；③事件相机/高频伺服（若出现"事件/高频/伺服"类词）。
 
-**结尾一句话**：本轮最值得押注的创新点是"**显式 Task-Graph 相位条件化的上下文记忆（A-B701）+ 示教质量飞轮驱动的离线 IQL 微调（A-B703）**"——前者用官方免费先验解决长时程相位盲区，直接服务插接族 40 分关键阶段；后者把 UB-B6 粗暴的失败段过采样升级为"质量打分→离线策略改进→小时级合并部署"的精细飞轮，且全部复用 B601/B602/B603/B307 既有基础设施，合规零风险。
+**结尾一句话**：本轮最值得押注的创新点是"**接口原生分块的守卫推理（A-B801）× 接触锚定的目标相对位姿接地（A-B802）**"——前者用官方一级字段 action_chunk_size 把延迟预算放大 8 倍并把反应性重构为"h 相位调度 + EKF 守卫后缀"，后者用夹爪闭合事件免费产出亚厘米级对齐目标并贯通观测 token/R-MPC 微目标/第 8 κ 信号，二者共同服务插接族 40 分关键阶段；WMA-0 潜在蒸馏与双评估器（A-B803）用官方闲置资产补上"无前向模型、单一评估源"两块短板，全部复用 B7 基础设施并完成两处诚实修正。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot 创新产物 · Contextual-Demo-VLA（长时程上下文建模 / UniBot 原生深度适配 / 示教质量飞轮 轮）
+# UniBot 创新产物 · GeoChunk-VLA（原生分块守卫推理 / 目标相对位姿接地 / 潜在世界模型蒸馏 轮）
 
 ## 0. 增量定位与持续迭代创新点清单
 
-本轮在 OV-LoRA-VLA（UB-B6）线上推进，开启「Contextual-Demo-VLA」子线；整体覆盖上轮产物，继承全部骨架资产。主清单每点含动机、与现有方案差异、技术可行性、所需资源、落地步骤与风险；状态列标注本轮动作（新增/深化/保留/修剪/搁置）。
+本轮在 Contextual-Demo-VLA（UB-B7）线上推进，开启「GeoChunk-VLA」子线；整体覆盖上轮产物，继承全部骨架资产，并对两处继承假设做诚实修正（§0.2，依据本轮实时核实 F-B801..F-B805）。主清单每点含动机、差异、可行性、资源、步骤与风险。
 
 ### 0.1 本轮新增核心点
 
-**IP-B701 显式上下文记忆与 Task-Graph 相位条件化（Context-Memory & Task-Graph Conditioning；本轮主投注新增，升级 B101/B203/B306/B601）**
-- 动机：单帧 VLA 无法显式建模长时程相位（F-B701 支持历史帧堆叠但 40ms 预算受限），插接族 30/30/40 结构下相位混淆直接丢 40 分；info.json 给出完整得分点序列（F-B702），天然形成有限状态机 Task-Graph。
-- 与现有方案差异：主流用大窗口 Transformer 隐式学习相位；本点做**显式相位注入**：①感知端：滑动窗口 8 帧 token（复用 B101 depth token + B601 补丁特征）+ 可学习相位查询 Q_phase（8 头，每头 1 个查询向量），cross-attn 输出相位分布 π_phase ∈ Δ^K（K=任务阶段数，≤6）与关键帧摘要 z_ctx ∈ ℝ^d；②决策端：π_phase 作为硬约束注入 VLA cross-attn query（替代隐式位置编码），动作头按相位解耦（相位特定 FiLM 调制）；③门控端：κ_ctx = MLP(z_ctx, π_phase) 作为第 7 信号并入 B306/B606 七信号 κ_t = σ(−Σ_{j=1..7} w_j s_j)。
-- 技术可行性：高。8 帧 token 复用现有视觉主干（冻结），cross-attn 参数量 <0.5M，<1ms；Task-Graph 从 info.json 自动解析（B503 规格工厂新增 Schema），零人工标注；相位查询可学习，随 BC 联合训练。
-- 所需资源：Context-Memory 模块 2 天（含 8 帧缓存管线）；Task-Graph 解析器 1 天（B503 扩充）；相位条件化 VLA 头 2 天；e-B70/e-B73 验证。
-- 落地步骤：①8 帧滑动窗口缓存管线（复用 B101）→②相位查询 cross-attn 模块→③Task-Graph Schema 解析器（info.json→FSM）→④相位条件化 VLA 头（FiLM 调制）→⑤κ_ctx 接入七信号 κ→⑥e-B70/e-B73。
-- 风险：相位查询训练不稳定（相位标签仅来自 BC 监督，无显式相位 GT）→弱监督相位分类损失（交叉熵，伪标签来自动作聚类）；历史帧缓存显存压力→fp16 压缩+梯度检查点。
+**IP-B801 固定形状守卫分块推理（Fixed-Shape Guarded Chunking；本轮主投注，B502 三层栈扩链，接口原生）**
+- 动机：F-B801 实时核实：action_chunk_size 是 metadata 一级字段，评估器开环执行完整块后才再次调用；F-B802：延迟按调用计且变异性影响可信度。T_a=8 使每次调用延迟预算 ×8，均摊 5ms/执行步。
+- 与现有方案差异：UB-B7 为逐步推理；本点 T_a=8 恒定 + h(相位) 有效视界调度 + EKF 条件化守卫后缀（第 h..T_a−1 步为制动-保持）+ 块重叠加权时间集成（仅 h>1 稳定段）+ 固定 token 数剪枝（top-256）压低延迟 CV。
+- 技术可行性：高。动作头输出改为 (T_a×23)，解码即批处理；守卫段为解析式 OTG 制动（无学习成本）；无接口变更（metadata 声明即可）。
+- 所需资源：调度器与块解码头 1.5 天；h 调度与守卫段 1 天；e-B80 网格 0.5 天。
+- 落地步骤：①metadata 声明 T_a=8 →②动作头块化输出 →③h 相位调度表（B503 chunk_config）→④守卫后缀生成器（EKF 预测 + κ 联动制动）→⑤时间集成 →⑥e-B80/e-B83。
+- 风险：盲窗×精度矛盾（R-B801，本轮最大风险）。
 
-**IP-B702 UniBot 原生动作空间拓扑分组与夹爪门控（UniBot-Native Action Topology；主投注，替代 UB-B5/B6 通用动作头）**
-- 动机：G1 双臂 7+1+7+1+腰 3+基座 2=21 DoF，但评测接口 joint/ee 互斥（F-B603），Dex1 夹爪 1-DoF 二值化（5.5→0，F-B703）；通用动作头浪费容量拟合冗余协方差。
-- 与现有方案差异：不做 21 维连续回归；做**拓扑感知分组并行编码**：左臂 8 维、右臂 8 维、腰 3 维、基座 2 维→4 组独立 MLP 头（共享 trunk），夹爪 1 维→二值门控头（Sigmoid+阈值 0.5，输出开/合），训练用 BCE+BC 双损失；推理时 4 组并行 + 门控，延迟 -2ms，参数量 -30%。
-- 技术可行性：极高。纯架构调整，无新数据需求；夹爪门控在 BC 阶段用直通估计器（STE）反向传播；与 IQL 价值函数按子空间解耦天然兼容。
-- 所需资源：动作头重构 1 天；IQL 价值头按子空间拆分 1 天；e-B71 消融。
-- 落地步骤：①动作头拓扑分组重构→②夹爪门控头（BCE+STE）→③IQL 价值函数子空间解耦→④联合训练→⑤e-B71。
-- 风险：夹爪门控离散化导致梯度断裂→STE+温度退火（τ:1.0→0.1）；双臂协调任务（叠毛巾 T16）跨组梯度不足→共享 trunk 保留 4 层 Transformer 交互。
+**IP-B802 目标相对位姿接地头（Target-Relative Grounding Head；主投注，升级 B401/B501/B601）**
+- 动机：插入 40 分需亚厘米；回避 CAD 依赖，用相对位移 d̂ + 方向 n̂ + 异方差 Σ；F-B803 的 EE xyz+rpy 使方向监督免费。
+- 差异：不做实例级 6D/渲染教师；监督 = 接触锚定伪标签（夹爪闭合事件 → EE 位姿≈目标位姿，SGBM 深度 + OV-Obj 模板 OT 分 + 夹爪宽度三重门控）+ 时序传播；可变形分支 = 语义角点热图 + 演示库几何回归。
+- 结构：EKF 恒速滤波（新息卡方野值门控）；z_p token 并入 z_vla；u_pose 第 8 κ 信号；R-MPC 对齐段 d̂→0 伺服、insert 段 n̂ 轴进给。
+- 所需资源：伪标签管线 1 天 + 位姿头 1 天 + e-B81 0.5 天。
+- 风险：伪标签噪声（R-B802）、遮挡期 EKF 发散（新息门控 + 调用前预检收缩 h）。
 
-**IP-B703 示教质量飞轮与离线 IQL 微调（Demo-Quality Flywheel + Offline IQL；主投注，升级 IP-B603 LoRA 飞轮）**
-- 动机：UB-B6 IP-B603 用"失败段过采样 ×3"粗暴处理演示质量方差；官方 32k episodes 含成功/失败混杂、演示者技能差异、分布偏移；纯 BC 受限于协方差偏移，无法超越演示者。
-- 与现有方案差异：不做纯 BC+过采样；做**质量加权 IQL 离线 RL 微调**：①质量打分器 Q_score(τ) = w_1·success_contrib + w_2·smoothness + w_3·coverage + w_4·anomaly（B307 归因器复用，离线计算）；构建 D_quality：高分（>0.8）×1.5、中分（0.4–0.8）×1.0、低分（<0.4）×0.3、异常剔除；②IQL 微调：冻结 VLA 主干（含视觉主干、Context-Memory、Contact-Token），仅训练价值函数 V_φ(s, z_ctx, π_phase) 与期望价值 Q_ψ(s, a, z_ctx, π_phase)，目标：L_IQL = E[(Q - V)^2_+] + E[(V - Q)^2_-] + β·E[exp((Q - V)/τ)·log π_θ(a|s, z_ctx, π_phase)]；期望价值按 UniBot-Native 子空间解耦（左臂/右臂/腰/基座/夹爪独立 Q 头）；③飞轮闭环：真机测试→rollout 回收→B307 归因→更新 Q_score 权重→IQL 微调（单卡 2–3h）→TIES 合并（复用 IP-B603）→int4 量化→回归门禁→部署。
-- 技术可行性：高。IQL 仅需离线数据，无环境交互；价值函数参数量 <5M，单卡 24G 可跑；Complexity 与 QLoRA 同量级；D_quality 权重更新频率=测试频率（按次预约）。
-- 所需资源：质量打分器（B307 复用）1 天；IQL 训练管线 2 天；飞轮自动化脚本 1 天；e-B72 离线评估。
-- 落地步骤：①B307 归因器扩充质量维度→②D_quality 构建管线→③IQL 微调脚本（冻结主干）→④飞轮自动化（触发条件：新 rollout 到达）→⑤TIES 合并+回归门禁（复用 IP-B603）→⑥e-B72。
-- 风险：IQL 价值函数外推误差（R-B701，本轮最大风险）→CQL 正则项+阶段加权+TD 误差分位数门禁；单任务数据量少（~1k episodes）→跨任务共享价值 trunk+任务特定头；飞轮自动化故障→人工确认检查点。
+**IP-B803 潜在世界模型蒸馏与双评估器（Latent WM Distillation & Dual Evaluator；升级 IP-B605/B703）**
+- 动机：(o_t, c_t, o_{t+T_a}) 三元组由分块化官方数据免费提供（F-B801 × 30Hz）；F-B706 单一评估源风险。
+- 差异：L_dyn = ‖f_trunk(z_t,a_t) − sg[W_enc(o')]‖²（stop-grad，λ=0.1）；WMA-0 离线 rollout 作第二评估器，相关性门禁 ρ≥0.8 才并入双门禁；**不触碰 Q-B602 图像生成路径**。
+- 所需资源：WMA-0 接口探针（T-B801）0.5 天 + 蒸馏 1 天 + 双评估器 0.5 天。
+- 风险：接口未探明（探针失败则降级为深度特征 L2 一致代理）；评估域差（e-B85 相关性先行）。
 
-**IP-B704 Context-Memory 与 Contact-Token 基础设施共享（基础设施复用，零新增参数）**
-- 动机：B602 Contact-Token 用 cross-attn 融合 3 路软触觉；B701 Context-Memory 用 cross-attn 融合 8 帧历史；两者结构同构，可共享 cross-attn 层（不共享 query/key/value 投影）。
-- 与现有方案差异：不重复建设；做**共享 CrossAttnBlock 类**，Context-Memory 实例化为 `CrossAttnBlock(q=Q_phase, kv=history_tokens)`，Contact-Token 实例化为 `CrossAttnBlock(q=Q_contact, kv=[tok(∇D), tok(Δτ), tok(e_fkvs)])`；参数量节省 40%，延迟共享 <1ms。
-- 技术可行性：极高。纯代码重构，无算法变更。
-- 所需资源：重构 0.5 天；回归测试 0.5 天。
-- 落地步骤：①提取 CrossAttnBlock 基类→②Context-Memory/Contact-Token 重构→③e-B61/e-B70 回归。
-- 风险：共享层梯度冲突→梯度手术（PCGrad）或交替更新。
+**IP-B804 相位切换点潜在重排（Latent Re-ranking at Phase Transitions；期权，e-B84 决定转正）**
+- 动机：插入首步是全任务成败点；分块预算允许在切换点对 K=3 候选块做深度 4 潜在回滚代价重排（~3–5ms，仅 re-ranking 不生成）。
+- 风险：潜在模型偏差 → 仅重排 + e-B84 单独消融，不达标即搁置。
 
-**IP-B705 官方 WMA-0 合成数据期权激活条件细化（期权，IP-B605 深化）**
-- 动机：IP-B605 登记 WMA-0 期权待 Q-B602 澄清；本轮细化激活条件：①合规审查通过（CC BY-NC-SA 非商业可接受）、②离线合成数据在 e-B70 变体评测中带来 ≥3pt 提升、③合成数据质量评分器（IP-B607）AUC ≥0.8。
-- 搁置原因：Q-B602 未澄清，许可证风险未决；本轮仅细化条件不投入。
+**IP-B805 质量打分器 v2 与块级 IQL 飞轮（升级 IP-B703）**
+- Q_score v2 新增 pose_tracking 维度（0.10，权重重归一）；IQL 输入块化（(o, c) 对），价值头按五子空间解耦（left_arm7/right_arm7/pivot7/gripperL1/gripperR1）；L_dyn 与块时间一致性损失并入训练目标；合并/量化/回归链路复用 IP-B603。
 
-### 0.2 继承点状态（不推倒重来）
+### 0.2 继承点状态（不推倒重来；含诚实修正）
 
 | 编号 | 继承点 | 本轮状态 | 说明 |
 |---|---|---|---|
-| IP-B601 | OV-Obj 物体泛化栈 | **深化** | 补丁特征复用为 Context-Memory 视觉输入；属性绑定匹配分 s(τ) 接入 κ_obj（B606 六信号第 6 位） |
-| IP-B602 | Contact-Token 接触代理 | **深化** | cross-attn 基础设施与 Context-Memory 共享（IP-B704）；κ_add 并入七信号 κ（第 7 位） |
-| IP-B603 | LoRA 数据飞轮 | **升级为 IQL 飞轮** | QLoRA 微调→IQL 微调（价值函数+策略头）；合并/量化/回归链路完全复用 |
-| IP-B604 | LoRA-MoE 期权 | 保留/默认关闭 | Q-B601 未澄清前不激活 |
-| IP-B605 | WMA-0 合成数据期权 | 深化条件 | IP-B705 细化激活条件 |
-| IP-B606 | 特征缓存期权 | 保留/默认开启 | A-B606 渐进缓存复用 |
-| IP-B607 | 合成数据质量审计期权 | 保留/默认开启 | IP-B705 激活条件之一 |
-| IP-B501 | R-MPC 接触段微规划 | 保留 | f_proxy 换源 Contact-Token 向量头（e-B61 后切换） |
-| IP-B502 | 三层轻量化部署栈 | **扩链** | 量化链插入 IQL 微调节点（IQL→TIES 合并→GPTQ/AWQ int4）；回归门禁含 TD 误差分位数 |
-| IP-B503 | LLM 离线规格工厂 | **深化** | TaskSpec Schema 新增 Task-Graph FSM（从 info.json 解析）、阶段分值权重、质量打分器配置 |
-| IP-B401/B404/B406 | 重定位/排序/协同恢复 | 保留 | κ_obj/κ_ctx/κ_add 统一接入七信号 κ，联动 barrier/v_max/absent 分支 |
-| IP-B304 | 官方同源扩展数据共训 | 保留 | D_ext 并入 D_quality 高分部分 |
-| IP-B306/B307 | κ 门控 / 归因器 | **深化** | 五信号→七信号（+κ_obj+κ_ctx+κ_add，注：κ_add 来自 Contact-Token，κ_ctx 来自 Context-Memory）；归因器输出接质量打分器 |
-| IP-B101/B203/B204 | 三大主投注头 | 保留/冻结蒸馏 | depth token、路标条件化、结构化残差全部保留；Context-Memory 复用 depth token 管线 |
+| IP-B701 Context-Memory/Task-Graph | **修订+保留** | KV 构成修订：单帧图像 token + 本体/EE 位姿 5 帧历史（F-B804 使能，成本 −80%）；相位查询/κ_ctx/Task-Graph 机制不变；8 帧图像堆叠降级为 e-B80 消融臂 |
+| IP-B702 UniBot-Native 动作头 | **修订+保留** | 拓扑分组修正为 left_arm7/right_arm7/pivot7/gripperL1/gripperR1 五组（F-B803）；输出块化 (T_a×23)；分组/门控/STE 机制保持 |
+| IP-B703 IQL 飞轮 | 升级 | 块级 IQL + Q_score v2（IP-B805）；TIES 合并/int4/回归门禁链路复用 |
+| IP-B704 共享 CrossAttnBlock | 保留 | — |
+| IP-B705 WMA-0 期权 | **拆分** | 图像生成路径维持搁置（Q-B602）；潜在蒸馏/评估路径本轮激活（IP-B803，Q-B802 待澄清） |
+| IP-B601/602/606 | 保留 | OV-Obj ROI 提供位姿头 ROI 与模板门控；补丁特征供角点热图；Contact-Token/κ_add 不变 |
+| IP-B501 R-MPC | 升级 | 对齐段微目标 = d̂ 伺服；insert 段 n̂ 进给；f_proxy 换源计划不变 |
+| IP-B502 三层部署栈 | 扩链 | 新增分块调度层与固定形状推理；§6 自适应降级链保留（k 收紧/fp8）；延迟分解表更新（e-B83） |
+| IP-B503 规格工厂 | 深化 | TaskSpec 新增 chunk_config（T_a、h 表）、grounding_config、q_score_v2 配置 |
+| IP-B303 多端口 | 印证保留 | F-B805 印证共享后端须自管并发/状态隔离；看门狗 + 单写者块队列；每端口独立 reset/hist |
+| IP-B306/B307 | 深化 | κ 七→八信号（+u_pose）；归因器输出位姿追踪误差与盲窗越界维度 |
+| IP-B101/B203/B204/B401/B404/B405/B406/B304 | 保留/微调 | 深度/路标/残差/重定位/absent 分支/安全钳位/协同恢复/共训全保留 |
 
 ### 0.3 本轮修剪（明确不做）
 
-- **大窗口 Transformer 隐式相位学习**：显式 Task-Graph 替代，参数/延迟/可解释性全面优势。
-- **纯 BC + 失败段过采样**：升级为质量加权 IQL，实现离线策略改进。
-- **通用 21 维动作头**：UniBot-Native 拓扑分组替代，-30% 参数、-2ms 延迟。
-- **外部数据 / 在线适配 / per-task 专家 / 力觉传感器**：红线维持。
-- **WMA-0 在线增强 / LoRA-MoE 在线路由**：期权维持关闭。
+- **实例级 6D 位姿与渲染自监督教师**：需 CAD/网格与渲染管线，官方未提供；用相对位姿 + 接触锚定替代。
+- **块执行中途中断/触发**：F-B801 明示开环执行；用 h 调度 + 守卫后缀替代。
+- **自适应 T_a / 按相位动态块长上报**：Q-B801 未澄清 + §6 规律性风险；保守固定 T_a=8。
+- **全程潜在 MPC**：延迟不可承受；仅切换点重排。
+- 事件相机、在线适应、外部数据、力觉传感器、大窗口隐式相位、纯 BC 过采样、通用动作头、WMA-0 图像生成、LoRA-MoE 在线路由：维持红线/修剪。
 
-## 1. 赛事事实核查表（增量，检索日期 2026-12-03）
+## 1. 赛事事实核查表（增量，检索日期 2026-12-03，本轮为全文实时抓取）
 
 | 编号 | 事实 | 来源 | 状态 |
 |---|---|---|---|
-| F-B701 | 评测接口 `obs_delta_indices` 支持任意历史帧堆叠（如 [-15, -10, -5, 0]），官方建议 4–8 帧；但单步延迟预算 40ms 限制实际可用历史长度 | github.com/unitreerobotics/unibot_submission README | 新增 |
-| F-B702 | 任务得分点结构均为有限阶段序列（插接族：grasp_plug→grasp_outlet→insert→verify，4 阶段；叠毛巾：grasp→fold_1→fold_2→fold_3→fold_4→place，6 阶段）；info.json 给出每阶段分值与泛化描述，可直接解析为 Task-Graph | unibot.unitree.com/tasks_v2/*/info.json ×8 | 新增 |
-| F-B703 | 官方数据集含 `action_joint` / `action_ee` 双轨（提交级互斥，F-B603），Dex1 夹爪动作在 joint 轨为单标量（5.5→0），EE 轨为 gripper_width；双臂同步步数固定 30Hz | HF G1_Dex1_* 数据集检查 | 新增 |
-| F-B704 | UnifoLM-WLA-1.0-Base 架构为「视觉主干（ViT-L/14，冻结）→ 多模态融合层（cross-attn）→ 动作头（DiT/MLP）」，模型卡为空但 safetensors 可加载；视觉主干输出 16×16 patch tokens（480×640 下每 patch 30×40 像素），小目标仅 1–2 patch | huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base 模型加载检查 | 新增 |
-| F-B705 | 规则手册飞书文档无法抓取，但挑战赛页明确「单权重单策略」「测试时模型冻结」「延迟 P99 ≤40ms」「人手安全硬约束」四条红线 | unibot.unitree.com/challenges.html | 新增 |
-| F-B706 | 排行榜 Coming Soon 意味着无基准对标；唯一反馈是「每轮测试后实时上榜成功率与步骤分」（F-B601），需自建仿真回归基线 | unibot.unitree.com/leaderboard.html | 新增 |
-| 继承 | F-B601..F-B609 全量 | — | 继承 |
+| F-B801 | `action_chunk_size`（T_a≥1）为 metadata 一级字段；get_action 每次返回 (T_a,…) 动作数组，评估器按序执行完 T_a 步才再次调用；块内开环执行、无中途观测与中断 | github.com/unitreerobotics/unibot_submission README §3（live 抓取） | 新增 |
+| F-B802 | §6 按「每次 get_action 响应」记录延迟及其变异性、返回动作统计规律性，可能随成绩一并公示；建议保持延迟平稳、动作无异常离群、避免不规则交互模式 | 同上 README §6（live） | 新增 |
+| F-B803 | 观测目录：4×RGB(480,640)、left/right_arm[7]、left/right_ee_pose_gripper_base[6]=xyz+rpy(base 系)、left/right_gripper[1]、lower_body[15]、language(标量)；动作（joint）=left_arm[7]+right_arm[7]+pivot[7]+left_gripper[1]+right_gripper[1]=23 维/步（ee 模式 21 维）——修正 UB-B7"腰3+基座2"与"单夹爪"假设 | 同上 README §2/§3（live） | 新增（含继承修正） |
+| F-B804 | obs_delta_indices 按键声明（键决定发送哪些观测）、每键独立帧偏移（≤0、严格递增、旧→新），历史不足以首帧填充；language 恒 [0]；image_resize 由评估器端下采样 | 同上 README §2（live） | 新增 |
+| F-B805 | control_space 由 UNIBOT_CONTROL_SPACE 服务端固定（joint/ee 互斥）；N 端口自 8765 连续且数目恰等于机器人数；共享后端须自管并发与状态隔离；token 双重校验（handshake + 每步 meta.token） | 同上 README §4/§5（live） | 新增 |
+| F-B806 | 挑战赛页复确认：32 任务、32k episodes、169h、得分点满分 100、测试预约制、成绩实时上榜 | unibot.unitree.com/challenges.html（live） | 复确认 |
+| 继承 | F-B601..F-B706 全量（红线条文仍在飞书手册，F-B705 维持继承状态） | — | 继承 |
 
 ## 2. 接口与数据要点 → 设计含义（增量）
 
 | 编号 | 观察 | 设计含义 |
 |---|---|---|
-| D-B701 | `obs_delta_indices` 可配置历史帧（F-B701） | Context-Memory 固定 8 帧滑动窗口（[-7, -5, -3, -2, -1, 0] 非均匀采样，重近帧），fp16 压缩显存 50% |
-| D-B702 | info.json 给出完整阶段序列与分值（F-B702） | Task-Graph FSM 自动解析：节点=阶段，边=顺序/并行，权重=分值；B503 规格工厂新增 `task_graph` 字段 |
-| D-B703 | Dex1 夹爪 1-DoF 二值化（5.5→0，F-B703） | 夹爪门控头替代连续回归，BCE+STE 训练，推理阈值 0.5，消除冗余维度 |
-| D-B704 | WLA-1.0 视觉主干 patch 30×40 像素（F-B704） | 小目标（网线头、钥匙、药丸）仅 1–2 patch，强化两级匹配（高位粗定位→腕相机 ROI×4）必要性 |
-| D-B705 | 四条红线明确（F-B705） | 所有新增模块均有回退开关（B303 版本隔离），IQL 离线、LoRA 合并、Context-Memory 纯观测计算 |
-| D-B706 | 无外部基准，唯一反馈真机上榜（F-B706） | 仿真回归基线（e-B50 系）必须覆盖 32 任务×5 变体，作为飞轮决策唯一代理指标 |
+| D-B801 | T_a=8 一次调用覆盖 267ms 墙钟（30Hz） | 每次调用延迟预算=红线×8；全栈（感知+位姿+VLA+解码）≤40ms/调用 → 5ms/执行步；若红线按执行步计则更宽——两种读法均安全（P-B801） |
+| D-B802 | 块内开环、无中途观测（F-B801） | 反应性 = h 相位调度 + 守卫后缀（EKF 预测驱动制动）+ 下次调用即时重规划；对齐/插入段 h≤3（盲窗 ≤100ms） |
+| D-B803 | §6 记录延迟变异与动作规律性（F-B802） | 固定形状推理：固定 T_a、固定 top-k=256 剪枝、固定堆叠键 → 延迟 CV 受控；时间集成压动作离群率 |
+| D-B804 | obs_delta_indices 按键独立堆叠（F-B804） | Context-Memory KV = 单帧图像 token + 本体/EE 位姿 5 帧历史（[-15,-10,-5,-2,0]），成本 −80%；图像多帧降级为消融臂 |
+| D-B805 | EE 位姿自带 xyz+rpy（F-B803） | 方向监督 n* 免费；接触锚定伪标签 = 夹爪闭合事件 × SGBM 深度 × OV-Obj 模板三重门控 |
+| D-B806 | joint 模式 23 维/步、pivot[7]（F-B803） | 拓扑分组五组修订；IQL 价值头五子空间解耦 |
+| D-B807 | 共享后端并发/隔离责任在参赛方（F-B805） | B303 看门狗 + 单写者块队列；每端口独立 reset/hist_buffer |
 
 ## 3. 形式化定义
 
-### 3.1 符号（在 UB-B6 §3.1 基础上新增/修订）
+### 3.1 符号（在 UB-B7 §3.1 基础上新增/修订）
 
-- **Task-Graph FSM**：G_task = (V, E, w, ρ)，V={v_1..v_K} 阶段节点（K≤6），E⊂V×V 有序边，w: V→ℝ+ 阶段分值（如插接族 w=[30,30,40,0]），ρ: V→{sequential, parallel} 阶段类型；从 info.json 自动解析（B503）。
-- **Context-Memory**：H_t = [h_{t-7}, h_{t-5}, h_{t-3}, h_{t-2}, h_{t-1}, h_t] ∈ ℝ^{6×N_p×d}（6 历史帧 patch tokens，fp16），Q_phase ∈ ℝ^{K×d} 可学习相位查询；z_ctx = CrossAttn(Q_phase, K=H_t, V=H_t) ∈ ℝ^{K×d}，π_phase = Softmax(MLP_phase(z_ctx)) ∈ Δ^K。
-- **七信号 κ**：κ_t = σ(−Σ_{j=1..7} w_j s_j)，s = [s_cov, s_drift, s_collision, s_force, s_tactile, κ_obj, κ_ctx]（B306 五信号 + B606 κ_obj + B701 κ_ctx）；κ_add 来自 Contact-Token 标量头，经 e-B61 验证后并入 κ_t 替代 s_tactile。
-- **UniBot-Native 动作空间**：a = [a_L^8, a_R^8, a_waist^3, a_base^2, g^1] ∈ ℝ^{22}；g = σ(MLP_g(z_ctx, π_phase)) ∈ [0,1] 夹爪门控（开>0.5/合≤0.5）；动作头：4 组并行 MLP（共享 trunk 后分头）+ 门控头。
-- **IQL 离线微调**：冻结主干 θ_backbone（含视觉、Context-Memory、Contact-Token、动作 trunk）；训练价值函数 V_φ(s, z_ctx, π_phase) 与期望价值 Q_ψ(s, a, z_ctx, π_phase)；Q_ψ 按子空间解耦：Q_ψ = [Q_L, Q_R, Q_waist, Q_base, Q_gripper]。
-  - 目标：L_IQL = E_{(s,a,r,s')∼D_quality}[ (Q_ψ(s,a) − r − γ V_φ(s'))^2_𝟙_{Q>V} + (V_φ(s) − Q_ψ(s,a))^2_𝟙_{V>Q} + β·exp((Q_ψ(s,a) − V_φ(s))/τ) · log π_θ(a|s, z_ctx, π_phase) ]。
-  - CQL 正则项：L_CQL = α·E_{a∼π_θ}[Q_ψ(s,a)] − α·E_{a∼D_quality}[Q_ψ(s,a)]（压低 OOD 动作价值）。
-  - 阶段加权：D_quality 中插入阶段（w=40）样本权重 ×3，对齐阶段（w=30）×2，其余 ×1。
-- **Demo-Quality 打分器**：Q_score(τ) = 0.4·success_contrib(τ) + 0.3·smoothness(τ) + 0.2·coverage(τ) + 0.1·(1−anomaly(τ))；success_contrib 来自 B307 归因器对各得分点的贡献分解；smoothness = exp(−||Δa||_2/σ_a)；coverage = 访问状态空间体积比；anomaly = 孤立森林异常分数。
-- **D_quality 构建**：D_quality = ⊕_{τ∈D_official} τ^{w(Q_score(τ))}，w(q) = 1.5 (q>0.8) / 1.0 (0.4≤q≤0.8) / 0.3 (q<0.4) / 0 (异常)。
-- 继承：R_τ^v2, z_c, κ_obj, κ_add, W*, TIES 合并, TaskSpec, MicroPlanParams 等全部保留。
+- **动作块**：c_t = (a_t,…,a_{t+T_a−1}) ∈ ℝ^{T_a×23}，T_a=8 固定；π_θ: (o_window, z_ctx, π_phase, z_p) → c_t；a_s = [a_L∈ℝ⁷, a_R∈ℝ⁷, a_pivot∈ℝ⁷, g_L∈{0,1}, g_R∈{0,1}]。
+- **有效视界调度**：h(φ) = 8(approach/transport) / 4(verify) / 3(align) / 2(insert)，由 G_task 相位 φ 查表（B503 chunk_config）；h_cap(κ_t, u_pose) 进一步收紧。
+- **守卫后缀**：∀s ∈ [h, T_a)：a_s = OTG_brake(x^EKF_s, κ_t, barrier)，x^EKF 为 EKF 恒速前向预测的 EE/目标状态，制动目标=最近已验证锚点；生成后整体过 clip_safety 投影（人手约束最高优先级），违规步截断为保持。
+- **相对位姿**：d_t = t_target − t_EE ∈ ℝ³；n_t ∈ S² 接近方向；Σ_t = diag(softplus(·)) 异方差；EKF 恒速模型 + 新息卡方门控；z_p = MLP_p([d̂,n̂,vech(Σ)])；u_pose = ‖σ̂‖₂/σ̄，第 8 κ 信号：κ_t = σ(−Σ_{j=1..8} w_j s_j)，s = [s_cov, s_drift, s_collision, s_force, κ_obj, κ_ctx, κ_add, u_pose]。
+- **接触锚定伪标签**：闭合事件集合 E_g = {t : g_t 由 1→0 且 Δg<ε}；对 t∈E_g，t_target ≈ t_EE(t)（经 SGBM 深度一致性 + OV-Obj 模板 OT 分双校验），d*_(t+k) = t_target − t_EE(t+k)，n* = 单位化(t_EE(t) − t_EE(t−δ))。
+- **块时间集成**：a_exec = Σ_m ω_m c_{t−mT_a}[h_m]，ω_m ∝ exp(−λm)，仅 h>1 相位启用。
+- **潜在动力学蒸馏**：L_dyn = ‖f_trunk(z_t, a_t) − sg[W_enc(o_{t+1})]‖²（W_enc 为 WMA-0 潜在编码器，stop-grad）。
+- **潜在重排**：J(c^(j)) = Σ_{k=1..4} ‖P_lat(W_dec(f_W(ẑ_{t+k}^{(j)})), p*)‖²，对 K=3 候选 argmin 重排。
+- **双门禁 v2**：sim 成功率 ≥ 基线−0.5pt ∧ TD-P95 ≤ τ_td ∧ Corr(sim, wm) ≥ 0.8（10 个历史版本滚动校准）。
+- **Q_score v2**：0.35·success_contrib + 0.25·smoothness + 0.15·coverage + 0.15·(1−anomaly) + 0.10·pose_tracking（=1−归一化‖d̂_τ−d̂_demo‖）；分档（1.5/1.0/0.3/0）与阶段加权（insert×3, align×2）继承 B703。
+- 继承：G_task、Q_phase、z_ctx、π_phase、UniBot-Native 分组（按 F-B803 修订）、TIES 合并、TaskSpec、MicroPlanParams 等全量。
 
 ### 3.2 优化问题（更新）
 
-max_{θ,φ,ψ,λ} E_{D_quality}[ 1{success} + λ·Σ_k w_k·1{得分点 k 达成} ] + β·E_{D_var}[ 1{success} ]
-s.t. 单权重单策略（IQL 微调后 LoRA 合并）；七信号 κ；Context-Memory 纯观测计算；Task-Graph 来自官方 info.json；IQL 离线无环境交互；UniBot-Native 动作拓扑；LoRA-MoE 期权关闭；WMA-0 期权条件未满足不激活；每步延迟 P99 ≤40ms；R-MPC/轻量化/规格工厂全部继承约束；人手安全硬约束优先级最高。
+max_{θ,φ,ψ,λ} E_{D_quality}[1{success} + λ·Σ_k w_k·1{得分点 k 达成}] + β·E_{D_var}[1{success}]
+s.t. 单权重单策略（分块=metadata 声明的接口参数，非权重变更）；八信号 κ（+u_pose）；T_a=8 固定、每次调用延迟 P99 ≤40ms（F-B802 口径）；对齐/插入相位 h≤3；守卫后缀过 clip_safety；位姿头纯观测计算；WMA-0 仅离线（蒸馏 stop-grad / 评估，非图像生成）；IQL 离线；LoRA-MoE / WMA 图像生成期权关闭；R-MPC / 轻量化 / 规格工厂继承约束；人手安全硬约束最高优先级（块生成时逐步投影，违规即截断保持）。
 
-训练分解（新增⑲⑳㉑；其余①..⑱继承 UB-B6）：
-⑲**相位分类弱监督损失**（交叉熵，伪标签来自动作聚类 K-means K=K_phase）；
-⑳**Context-Memory cross-attn 参数共享正则**（与 Contact-Token 共享基础设施，IP-B704）；
-㉑**IQL+CQL 离线微调目标**（冻结主干，仅价值/策略头，单卡 2–3h/轮）。
+训练分解（新增㉒㉓㉔；①..㉑继承 UB-B7）：
+㉒ 位姿头监督损失：L_pose = Σ_target [‖d̂−d*‖²_{Σ*^{-1}} + λ_n(1−n̂·n*) + λ_Σ·NLL(Σ*)]；
+㉓ 潜在动力学蒸馏 L_dyn（stop-grad，λ_dyn=0.1）；
+㉔ 块时间一致性损失：同一窗口不同锚点对重叠动作段的 L2 一致项。
 
 ### 3.3 算法伪代码
 
-**Algorithm 15: Context-Memory 与 Task-Graph 相位条件化（在线推理核心，替代 UB-B6 Algorithm 13 感知段）**
+**Algorithm 17: GeoChunk-VLA 在线推理核心（固定形状守卫分块，替代 UB-B7 Algorithm 15 逐步核心）**
 
 ```
 reset():
-    R_τ^v2 ← TaskSpec[task_id].objects init        # B503: OV-Obj 注册表 v2
-    G_task ← TaskSpec[task_id].task_graph          # B503: FSM (V, E, w, ρ)
-    Q_phase ← LearnablePhaseQueries(K=|V|)         # K 个相位查询向量
-    hist_buffer ← RingBuffer(cap=8, dtype=fp16)    # 8 帧历史 patch tokens
-    feat_cache ← {}                                # OV-Obj 特征缓存 (A-B606)
-    phase_prior ← uniform(K)                       # 相位先验初始化
+    ...（继承 B701：R_τ^v2, G_task, Q_phase, feat_cache, phase_prior）
+    pose_ekf ← EKF(dyn=const_vel, gate=chi2(0.99))
+    hist_proprio ← RingBuffer(per-key, offsets=[-15,-10,-5,-2,0])
+    推理固定形状：固定 token 数 k=256、固定堆叠键、固定 T_a → 低延迟 CV
 
-async calib_thread (0.2Hz): ...                    # B402 不变
-
-each get_action(obs):
+each get_action(obs):              # 每次调用产出整块，覆盖 8 执行步 ≈ 267ms
     t0 ← tick()
-    # --- 视觉编码（复用 B101/B601）---
-    D_t ← SGBM(stereo_L, stereo_R; ΔT)              # 视差，复用 B101
-    feat_t ← FeatureExt(obs.headL, obs.headR)       # 蒸馏 ViT-S patch tokens
-    hist_buffer.push(feat_t)                        # 滑动窗口
-    
-    # --- OV-Obj 匹配与 κ_obj（B601）---
-    for τ in task_objects:
-        if τ ∉ feat_cache: match_full(τ) else match_roi(τ, last_bbox)
-        s[τ] ← λ1·OT(P_τ, feat_t@roi) + λ2·attr(a_τ) + λ3·gate·cos(emb_τ, feat_t)
-        if s[τ] < θ_absent for T_absent: state_τ ← absent
-        if wrist_ok: s[τ] ← refine_wrist(τ, obs.wrist)
-    κ_obj ← max_τ s[τ]
-    
-    # --- Context-Memory：相位推断（核心新增）---
-    H_t ← hist_buffer.get()                         # [6, N_p, d] fp16→fp32
-    z_ctx ← CrossAttn(Q_phase, H_t, H_t)            # [K, d] 共享 CrossAttnBlock (IP-B704)
-    π_phase ← Softmax(MLP_phase(z_ctx))             # [K] 相位分布
-    κ_ctx ← MLP_κ([z_ctx[argmax(π_phase)], π_phase]) # 标量，第 7 信号
-    
-    # --- Contact-Token（B602，复用 CrossAttnBlock）---
-    z_c ← CrossAttn(Q_contact, [tok(∇D_t)×8, tok(Δτ_t)×8, tok(e_fkvs)×8])
-    f̂_proxy ← W_f z_c                                # 替换 B501 手工 f_proxy
-    κ_add ← σ(w_κ z_c)                              # 并入 κ_t 替代 s_tactile
-    
-    # --- 七信号 κ 门控（B306/B606 升级）---
-    s_vec ← [s_cov, s_drift, s_collision, s_force, κ_obj, κ_ctx, κ_add]  # 7 维
-    κ_t ← σ(−w^T s_vec)                             # 权重 w 离线校准 (e-B70)
-    
-    # --- Task-Graph 约束与缺件分支（B404）---
-    phase_idx ← argmax(π_phase)
-    if state_τ = absent ∧ G_task.needs(phase_idx, τ):
-        ord ← B404.absent_branch({skip, scan_next, bounded_wait_scan})
-    
-    # --- κ 联动 R-MPC/OTG（B501/B502）---
-    if κ_t < τ_low: barrier_scale ← ×2; v_max ← ×0.7
-    if κ_obj < τ_unseen: barrier_scale ← ×2; v_max ← ×0.7
-    
-    # --- VLA 推理（相位条件化动作头，UniBot-Native 分组）---
-    lang_emb ← LangEnc(obs.language)
-    z_vla ← Concat([feat_t[CLS], z_ctx[phase_idx], z_c, lang_emb, obs.proprio])
-    a_L, a_R, a_waist, a_base ← ParallelMLPHeads(z_vla, π_phase[phase_idx])  # FiLM 调制
-    g_gripper ← σ(MLP_g(z_vla, π_phase[phase_idx]))                         # 夹爪门控
-    a ← Concat([a_L, a_R, a_waist, a_base, g_gripper > 0.5])
-    
-    # --- 安全/合规/延迟检查（B405/B502）---
-    if tick() - t0 > 35ms: degrade()                # §6 自适应降级
-    return clip_safety(a, obs)                      # 人手硬约束最高优先级
+    # --- 感知（复用 B101/B601；固定形状）---
+    D_t ← SGBM(stereoL, stereoR)                    # 头双目深度
+    feat_t ← FeatureExt([headL, headR])             # 蒸馏 ViT-S
+    tokens ← TopK(feat_t, k=256)                    # 固定 k 剪枝
+    ...（OV-Obj 匹配/κ_obj、Context-Memory=CrossAttn(Q_phase,[tokens⊕本体历史])、
+        Contact-Token/κ_add：全部继承 B701，KV 构成按 D-B804 修订）
+    # --- 相对位姿接地（核心新增）---
+    for τ in G_task.needs(phase_idx):
+        d̂,n̂,Σ ← PoseHead(tokens, wrist_ROI(τ), proprio, lang)
+        pose_ekf.update(d̂, Σ);  pose_ekf.predict()
+        if EKF.gate_fail(): h ← min(h, 2)           # 发散预检 → 收缩盲窗
+    u_pose ← ‖σ̂‖/σ̄;  z_p ← MLP_p([d̂_filt, n̂_filt, vech(Σ)])
+    # --- 八信号 κ 与相位（B306/B606/B701 升级）---
+    s_vec ← [s_cov, s_drift, s_collision, s_force, κ_obj, κ_ctx, κ_add, u_pose]
+    κ_t ← σ(−w^T s_vec)
+    π_phase ← Softmax(MLP_phase(z_ctx));  φ ← argmax(π_phase)
+    # --- 缺件/安全分支（B404/B405 继承）---
+    if absent ∧ G_task.needs(φ, τ): ord ← B404.absent_branch(...)
+    # --- VLA 块生成（UniBot-Native 五组 × T_a）---
+    z_vla ← Concat([tokens.CLS, z_ctx[φ], z_c, z_p, lang_emb, proprio])
+    h ← min(h_sched(φ), h_cap(κ_t, u_pose))
+    C ← VLA_chunk_head(z_vla, T_a=8, FiLM(π_phase))          # (8×23)
+    if transition_detected(π_phase) ∧ option_on(IP-B804):
+        C ← rerank(C, K=3, depth=4, p*)                       # 潜在重排（仅重排）
+    # --- 守卫后缀与安全投影（核心新增）---
+    C[h:] ← OTG_brake(EKF.forward(·), κ_t, barrier)           # 制动-保持
+    C ← clip_safety(C, obs)   # 逐步投影；违规步截断为保持（人手约束最高）
+    # --- §6 延迟门禁 ---
+    if tick()−t0 > 40ms: log_degrade()  # 下一调用收紧 k=192 / fp8（B502 降级链）
+    return {left_arm: C[:,0:7], right_arm: C[:,7:14], pivot: C[:,14:21],
+            left_gripper: C[:,21], right_gripper: C[:,22]}    # (T_a=8, ·)
 ```
 
-**Algorithm 16: 示教质量飞轮与 IQL 离线微调（离线，测试间隙执行，升级 UB-B6 Algorithm 14）**
+**Algorithm 18: 块级飞轮与蒸馏微调（离线，升级 UB-B7 Algorithm 16）**
 
 ```
-每轮官方测试结束后:
-    # 1. Rollout 回收与归因（B307 复用）
-    D_new ← rollout_回收器(LeRobot v3.0) + B307_归因器(conf>τ_f)
-    
-    # 2. 质量打分与 D_quality 构建（核心新增）
+每轮官方测试后:
+    D_new ← rollout_回收 + B307_归因（新增：盲窗越界、守卫触发统计）
+    # 1. 质量打分 v2 + D_quality（继承 B703 分档/阶段加权）
     for τ in D_official ∪ D_new:
-        q ← Q_score(τ) = 0.4·success_contrib + 0.3·smoothness + 0.2·coverage + 0.1·(1−anomaly)
-        if q > 0.8:      w_τ ← 1.5
-        elif q >= 0.4:   w_τ ← 1.0
-        elif q >= 0.2:   w_τ ← 0.3
-        else:            w_τ ← 0.0  # 异常剔除
-        # 阶段加权：插入阶段样本额外 ×3，对齐阶段 ×2
-        if τ.phase ∈ {insert}: w_τ ← w_τ × 3
-        elif τ.phase ∈ {align}: w_τ ← w_τ × 2
-    D_quality ← WeightedConcat(D_official, D_new, weights=w_τ)
-    
-    # 3. IQL 离线微调（冻结主干，仅价值/策略头）
-    θ_frozen ← θ_base.backbone ∪ θ_base.ContextMemory ∪ θ_base.ContactToken ∪ θ_base.action_trunk
-    φ, ψ ← IQL_Train(
-        θ_frozen, D_quality,
-        L = L_IQL + α·L_CQL,
-        batch=256, lr=3e-4, steps=50k,  # 单卡 2–3h
-        phase_weights={insert:3, align:2, other:1}
-    )
-    
-    # 4. LoRA 化 IQL 更新量 + TIES 合并（复用 IP-B603 链路）
-    Δθ_IQL ← ExtractLoRA(φ, ψ; r=16, target=value_heads+policy_heads)
-    θ_lora ← θ_base + Δθ_IQL
-    W* ← TIES_merge(θ_base, θ_lora; τ=0.9)
-    
-    # 5. int4 量化 + 回归门禁（含 TD 误差分位数，扩充 B502）
-    int4(W*) ← GPTQ/AWQ(校准集=接触20%+干扰10%+常规70%+变体15%+插入阶段30%)
-    td_err_p95 ← Evaluate_TD_Error(int4(W*), D_quality_val)
-    sim_success ← Evaluate_Sim(int4(W*), 32_tasks×5_var)
-    
-    if sim_success ≥ baseline − 0.5pt  AND  td_err_p95 ≤ τ_td:  # 双门禁
-        部署 int4(W*)
-        B303 登记: 版本、数据谱系、IQL 损失曲线、TD 误差分位数、回归报告、红队通过率
-    else:
-        回滚上一版 W*
-        B303 登记: rollback 原因（TD 误差/仿真成功率/延迟超标）
+        q ← Q_score_v2(τ)   # +0.10·pose_tracking
+        w_τ ← 分档(1.5/1.0/0.3/0) × 阶段加权(insert×3, align×2)
+    D_quality ← WeightedConcat(...)
+    # 2. 块化重放（CPU 一次性 ~20min）
+    D_chunk ← Chunkify(D_quality, T_a=8, stride=1)   # (o_t, c, o_{t+8}) 三元组
+    D_pose  ← ContactAnchoredLabels(D_chunk)         # 三重门控伪标签
+    # 3. 联合微调（冻结主干不变，单卡 2.5–3.5h）
+    φ,ψ ← Train(
+        L = L_IQL_chunked + α·L_CQL + λ_dyn·L_dyn(WMA_teacher, sg)
+          + λ_tc·L_chunk_consist + L_pose(φ_head),
+        phase_weights={insert:3, align:2}, steps=50k)
+    # 4. LoRA 化 + TIES 合并 + int4（复用 IP-B603 链路；位姿头入 r=16 目标组）
+    W* ← TIES_merge(θ_base, θ_base+Δθ; τ=0.9);  int4(W*) ← GPTQ/AWQ(...)
+    # 5. 双评估器双门禁（扩充 B502）
+    sim_succ ← Evaluate_Sim(int4(W*), 32×5×3)        # e-B50 系
+    wm_succ  ← Evaluate_WMA(int4(W*), 32×5×3)        # 新：WMA-0 离线 rollout
+    td_p95 ← TD_P95(int4(W*), D_quality_val)
+    ρ ← Corr(sim_succ, wm_succ)                      # 10 历史版本滚动校准
+    if sim_succ ≥ base−0.5pt ∧ td_p95 ≤ τ_td ∧ (ρ ≥ 0.8 → wm_succ ≥ wm_base−0.5pt):
+        部署; B303 登记（+T_a/h 分布、守卫触发率、盲窗越界、EKF NEES、延迟 CV、动作离群率）
+    else: 回滚; B303 登记原因
 ```
 
 ### 3.4 复杂度
 
-| 项目 | UB-B6 | UB-B7 (Contextual-Demo-VLA) | 说明 |
+| 项目 | UB-B7 | UB-B8 (GeoChunk-VLA) | 说明 |
 |---|---|---|---|
-| **运行时新增均摊** | <40ms | **<40ms 内吸收** | Context-Memory 8帧 cross-attn <1ms（共享基础设施）；UniBot-Native 动作头 -2ms；七信号 κ O(7) |
-| **κ 信号** | 6 信号 | **7 信号（+κ_ctx，κ_add 替代 s_tactile）** | 权重 w_j 离线重校准（e-B70） |
-| **动作头** | 通用 21 维 | **拓扑分组 4×MLP + 门控** | 参数 -30%，延迟 -2ms，协方差偏移消除 |
-| **Context-Memory** | 无 | **8帧 fp16 缓存 + cross-attn** | 显存 ~50MB（fp16），跨任务复用 RingBuffer |
-| **Contact-Token** | <1ms | **共享 CrossAttnBlock** | 零新增延迟，参数共享 -40% |
-| **训练新增** | QLoRA 3–6h/轮 | **IQL 2–3h/轮 + QLoRA 合并** | 无全参重训；IQL 仅价值/策略头 |
-| **工程新增** | +4–6 天 | **+4–5 天**（Context-Memory 2、UniBot-Native 1、IQL 飞轮 2、共享重构 0.5） | 可压缩至 3.5 天 |
-| **合规** | 单权重 | **单权重（IQL→LoRA→合并→int4）** | 红线零接触；所有模块有回退开关 |
+| 推理节律 | 每步 | **T_a=8 固定（≈3.7 次调用/秒，墙钟 267ms/调用）** | 延迟预算 ×8 |
+| 每次调用延迟 | ≤40ms 全栈 | **≤40ms 全栈（感知 8 + 位姿 5 + VLA 25 + 解码 2）** | 红线口径=每次调用（F-B802） |
+| 每执行步均摊 | ~40ms | **~5ms（执行路径仅 OTG+集成 <2ms）** | 两种红线读法均安全 |
+| Context-Memory | 8 帧图像 fp16 ~50MB | **单帧图像 token + 本体 5 帧历史（~10MB）** | F-B804 使能，−80% |
+| 动作头 | 五组单步 | **五组 ×T_a 批量输出** | 参数不变，解码向量化 |
+| 新增模块预算 | — | 位姿头 ~5ms + 重排 ~3–5ms（仅切换点） | 由分块预算支付 |
+| κ 信号 | 7 | **8（+u_pose）** | w 离线重校准（e-B80/e-B81） |
+| 训练新增 | IQL 2–3h/轮 | **块级 IQL+蒸馏 2.5–3.5h/轮** | 块化重放 CPU ~20min 一次性 |
+| 评估 | 仿真单源 | **仿真 + WMA-0 双源 + 相关性门禁** | e-B85 |
+| 工程新增 | +4–5 天 | **+5–6 天**（调度 1.5、位姿 2、探针 0.5、蒸馏/双评估 1.5、重排 0.5） | 并行压至 4.5–5 天 |
+| 合规 | 单权重 | **单权重**（分块=接口字段；位姿头合并；WMA-0 离线） | 红线零接触 |
 
 ### 3.5 正确性论证（简版命题）
 
-- **P-B701（显式相位条件化优于隐式学习）**：若 Task-Graph 相位分类准确率 ≥95%（弱监督训练），则插接族插入阶段（40 分）成功率 ≥ 隐式基线 +8pt。∎（e-B70）
-- **P-B702（UniBot-Native 动作头不劣于通用头）**：在 32 任务仿真上，拓扑分组动作头成功率 ≥ 通用头 −1pt，且推理延迟 -2ms。∎（e-B71）
-- **P-B703（IQL 离线微调实现策略改进）**：若 D_quality 覆盖插入阶段状态密度 ≥ 演示分布 ×1.5，则 IQL 微调后插入阶段成功率 ≥ 纯 BC 基线 +5pt。∎（e-B72）
-- **P-B704（双门禁回归保证无损部署）**：仿真成功率 ≥ 基线 −0.5pt 且 TD 误差 P95 ≤ τ_td → 真机部署无性能回退。∎（e-B72/e-B50 回归）
-- **P-B705（合规）**：IQL 离线、LoRA 合并后单权重、Context-Memory 纯观测、Task-Graph 官方来源、UniBot-Native 仅架构调整。∎（过程性）
-- **P-B706（延迟红线）**：新增模块后 P99 ≤40ms 维持（共享基础设施、动作头加速、fp16 历史缓存）。∎（e-B73 计时）
+- **P-B801（分块延迟放大与双读法安全）**：T_a=8 固定下，每次调用 P99 ≤40ms ⇒ 每执行步均摊 ≤5ms；若红线按执行步计，则 ≤40ms/步仍满足。∎（e-B83 计时）
+- **P-B802（守卫后缀有界越界）**：若守卫段为 κ 联动（align/insert 段 v_max×0.5）的 OTG 制动-保持且生成时过 clip_safety，则盲窗越界位移 ≤ v_gate·h/30 ≤ 3mm（h≤3、v_gate≤60mm/s）。∎（e-B80 门禁）
+- **P-B803（相对位姿接地改进对齐）**：若接触锚定伪标签精度 ‖d̂−d*‖RMSE ≤5mm 且 u_pose ≤ τ_u，则 align 段微目标误差较 B501 代理基线降 ≥30%，插入成功率 +6pt。∎（e-B81）
+- **P-B804（蒸馏不劣化主任务）**：L_dyn 为 stop-grad 辅助正则，多任务泛化性 ⇒ BC/IQL 主损失非增（经验验证 e-B82）。
+- **P-B805（§6 可信度不劣化）**：固定形状推理（T_a、k、堆叠固定）+ 时间集成 ⇒ 延迟 CV ≤ 基线 ×1.2 且动作离群率不升。∎（e-B83）
+- **P-B806（双评估器门禁）**：若 Corr(sim, wm) ≥0.8（10 历史版本），则双门禁回退率 ≤ 单门禁。∎（e-B85）
+- **P-B807（合规）**：分块=metadata 声明的接口参数、位姿头合并单权重、WMA-0 仅离线双用途、全模块 B303 回退。∎（过程性）
+- **P-B701..P-B706 全量继承**（其中 P-B702 的分组常数按 F-B803 修正后于 e-B71' 复验）。
 
 ### 3.6 已知风险
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| **R-B701** | **IQL 价值函数在单任务少量演示（~1k episodes）下外推不稳定（本轮最大风险）** | ①CQL 正则项压低 OOD 价值；②阶段加权（插入×3、对齐×2）；③跨任务共享价值 trunk+任务特定头；④TD 误差 P95 双门禁；⑤纯 BC+LoRA 基线回退通道（B303 版本隔离） |
-| R-B702 | 相位查询弱监督训练不稳定（无显式相位 GT） | 伪标签：动作聚类 K-means (K=K_phase) + 时间平滑先验；交叉熵损失权重 0.1→1.0 逐轮增大 |
-| R-B703 | 夹爪门控离散化梯度断裂 | STE + 温度退火（τ:1.0→0.1）；BCE 监督信号来自官方数据夹爪宽度二值化 |
-| R-B704 | Context-Memory 8帧 fp16 缓存显存压力 | RingBuffer 复用；梯度检查点；仅保留 CLS token + 关键 patch (top-32 by attention) |
-| R-B705 | 共享 CrossAttnBlock 梯度冲突 | PCGrad 梯度手术或交替更新（Context-Memory 步数奇/Contact-Token 步数偶） |
-| R-B706 | 飞轮自动化故障（IQL 发散/合并失败/回归误判） | 人工确认检查点：IQL 损失曲线可视化、合并前/后参数范数检查、双门禁日志留存 |
-| R-B707 | Task-Graph 解析错误（info.json 字段变动） | B503 Schema 版本化 + 单元测试覆盖 8 任务 info.json；解析失败回退至线性阶段序列 |
-| R-B708 | 继承风险维持 | R-B601..R-B611 全部维持；R-B701 为新增最高优先级 |
+| **R-B801（本轮最大）** | **开环盲窗 × 插入段亚厘米精度的内生矛盾：T_a 固定节律下 h 收窄拖慢任务、h 放大放大盲窗风险；接口不支持块内中断（F-B801），EKF 盲窗发散时守卫制动目标错误且无法纠正** | ①align/insert 强制 h≤3（盲窗 ≤100ms）；②守卫段 EKF 预测 + κ 联动保守制动（v_max×0.5）；③调用前 EKF 新息卡方预检，发散即收缩 h；④e-B80 网格扫描，门禁=盲窗越界 <3mm；⑤T_a=4/1 降级通道 + B7 逐步路径回退（B303 隔离） |
+| R-B802 | 接触锚定伪标签噪声（闭合≠抓住、干扰物误锚定） | SGBM 深度一致性 + OV-Obj 模板 OT 分 + 夹爪宽度三重门控；失败演示剔除（Q_score v2 anomaly） |
+| R-B803 | WMA-0 接口未探明（T-B801 探针先行） | 探针失败则蒸馏/评估降级为深度特征 L2 一致代理，双评估器退回单门禁 + 告警 |
+| R-B804 | 潜在重排与真实动力学偏差 | 仅 re-ranking 不生成；候选 ≤3、深度 4；e-B84 单独消融，不达标即搁置 |
+| R-B805 | 共享后端并发/状态隔离缺陷（F-B805 责任在参赛方） | 单写者块队列、每端口独立 reset/hist、看门狗回退逐步路径 |
+| R-B806 | §6 规律性风险（守卫段动作分布与演示差异过大被判异常） | 时间集成 + OTG 平滑；e-B83 动作离群率指标；守卫段限幅 |
+| R-B807 | 继承风险维持 | R-B701..R-B708 全量维持；R-B801 为新增最高优先级 |
 
 ## 4. 实验设计（离线优先，无真机可启动）
 
 | 编号 | 实验 | 判定 |
 |---|---|---|
-| e-B70 | Context-Memory 相位条件化消融：显式 Task-Graph vs 隐式大窗口 (16帧) vs 单帧基线 | 相位分类准确率 ≥95%；插入阶段成功率 +8pt vs 单帧；P99 ≤40ms |
-| e-B71 | UniBot-Native 动作头消融：拓扑分组 vs 通用 21 维头 vs 双臂共享头 | 32 任务成功率 ≥ 通用头 −1pt；延迟 -2ms；参数 -30% |
-| e-B72 | IQL 离线微调消融：IQL+CQL+阶段加权 vs 纯 BC+LoRA vs BC+过采样 vs CQL only | 插入阶段成功率 +5pt vs BC+LoRA；TD 误差 P95 ≤ τ_td；仿真回归 ≥ 基线 −0.5pt |
-| e-B73 | 端到端延迟与内存：P99 计时 + 显存峰值 + 跨任务切换缓存命中率 | P99 ≤40ms；显存峰值 ≤ 20GB（单卡 24G）；缓存命中率 ≥60% (10 次切换) |
-| e-B74 | 质量打分器有效性：Q_score 高分组 vs 低分组在 IQL 训练中的价值函数拟合质量 | 高分组 TD 误差 ≤ 低分组 ×0.5；异常剔除后训练稳定性提升 |
-| e-B75 | 共享 CrossAttnBlock 梯度冲突消融：共享 vs 不共享 vs PCGrad vs 交替更新 | 共享+PCGrad 收敛最快；参数 -40%；无性能回退 |
-| e-B60/e-B61/e-B62/e-B63/e-B64/e-B65 | 继承 UB-B6 全部 | 判定沿用；e-B60 变体评测加入 Context-Memory 组；e-B61 Contact-Token 共享基础设施验证 |
-| e-B50..e-B53 | 继承 UB-B5 回归 | 判定沿用；回归门禁含 TD 误差分位数 |
+| e-B80 | 分块消融：T_a∈{1,4,8}×h 调度（均匀 vs 相位表）×集成 on/off 网格；指标：每次调用 P99/CV、每步均摊、成功率、盲窗越界位移、任务时长 | 调用 P99 ≤40ms；盲窗越界 <3mm；对齐/插入 h≤3；成功率 ≥ 逐步基线−1pt 且任务时长不增 >10% |
+| e-B81 | 位姿头消融：伪标签源（接触锚定 vs SGBM-only vs 无）×EKF on/off×u_pose 入 κ | ‖d̂−d*‖RMSE ≤5mm；插入 +6pt；EKF NEES ∈[0.8,1.2] |
+| e-B82 | 蒸馏消融：λ_dyn∈{0,0.05,0.1,0.2}×有无 L_chunk_consist；TD-P95、仿真回归 | 主损失非增；TD-P95 ≤ τ_td；回归 ≥ 基线−0.5pt |
+| e-B83 | 端到端延迟与可信度：固定形状 vs 自适应；延迟 CV、动作离群率、分解计时 | 调用 P99 ≤40ms；CV ≤ 基线×1.2；离群率不升 |
+| e-B84 | 潜在重排 vs 纯策略：相位切换点成功率 | 切换点 +4pt 则转正，否则搁置期权 |
+| e-B85 | 双评估器相关性：sim vs WMA-0 于 10 个历史版本 | Corr ≥0.8 才允许双门禁；否则单门禁 + 告警 |
+| e-B74' | Q_score v2 复验（+pose_tracking） | 高分组 TD ≤ 低分组 ×0.5 维持 |
+| e-B71' | F-B803 修正后五组动作头复验 | 成功率 ≥ 通用头−1pt、延迟 −2ms 维持 |
+| 继承 | e-B70..e-B75（e-B70 增"单帧+本体历史"臂与"8 帧图像"臂对比）、e-B60 系、e-B50 系 | 判定沿用 |
 
 ## 5. 资源预算（更新）
 
 | 项 | 量级 |
 |---|---|
-| 本轮新增工程（B701/B702/B703/B704） | 3.5–5 天（可并行压缩至 3.5 天） |
-| Context-Memory 模块（e-B70） | 单卡 2 天 |
-| UniBot-Native 动作头重构（e-B71） | 单卡 1 天 |
-| IQL 训练管线 + 飞轮自动化（e-B72） | 单卡 2 天 + CPU 脚本 1 天 |
-| 共享 CrossAttnBlock 重构（e-B75） | 0.5 天 + 回归 0.5 天 |
-| IQL 微调每轮（飞轮核心） | 单卡 A100/4090 2–3h/轮 |
-| 质量打分器计算 | 离线批量，CPU 集群 ~30min/轮 |
-| 仿真回归每轮（双门禁） | 32 任务×5 变体×3 seed，GPU 集群 ~2h |
-| 继承（蒸馏/量化/R-MPC 标定/共训/OV-Obj/Contact-Token） | 沿用 UB-B6 预算 |
-| 推理部署 | 3B int4 单卡，P99 ≤40ms；多端口共享后端不变 |
-| 总周期 | 离线 5–7 周不变（新增项与既有管线并行，带宽评估后若涉及 Q-B601/Q-B602 澄清则顺延 1–2 周） |
+| 新增工程（B801–B805） | 5–6 天（并行压缩 4.5–5 天） |
+| 分块调度器+守卫段+e-B80 | 2.5 天 |
+| 位姿头+伪标签管线+e-B81 | 2 天 |
+| WMA-0 探针（T-B801） | 0.5 天 |
+| 蒸馏+双评估器+e-B82/e-B85 | 1.5 天 |
+| 潜在重排期权+e-B84 | 0.5 天 |
+| 块化重放 | CPU ~20min/数据集一次性 |
+| 飞轮每轮 | 单卡 2.5–3.5h |
+| 双评估器回归每轮 | GPU 集群 ~3h（仿真 2h + WMA-0 1h） |
+| 继承 | 沿用 UB-B7 预算 |
+| 总周期 | 离线 6–8 周（+1 周：双评估器与探针；Q-B801 若澄清允许动态 T_a 则重开自适应块长，顺延 0.5 周） |
 
 ## 6. 官方测试节奏（更新）
 
-①第 1 次提交：沿 UB-B5——底座 VLA + 多端口 + 状态机 + 预测式/画像 + κ（五信号）+ 合规 lint/红队 + 人手硬约束 + 重定位 + 协同恢复（安全保底）；
-②第 2 次：+三大头+共训教师+微规划原语库+规格工厂（TaskSpec 新增泛化变体 Schema，E_r 先验换官方分值）；
-③第 3 次：+R-MPC+轻量化三层+校准+OV-Obj 感知层（属性绑定+κ_obj）+Contact-Token；
-④第 4 次：+B404 排序（含 absent 分支）+Context-Memory 相位条件化+UniBot-Native 动作头+完整红队库；
-⑤第 4 次后：每次测试间隙执行 **Algorithm 16 飞轮**（Rollout→质量打分→D_quality→IQL 微调→LoRA 化→TIES 合并→int4→双门禁回归→部署），第 5 次起部署合并权重；按 B303 登记表 + B307 归因持续迭代，每轮提交前跑 e-B50..e-B53、e-B60..e-B65、e-B70..e-B75 回归。
+①–③沿 B7（安全保底→三大头→感知栈）；④+B701/B702（按 F-B803 修正版动作头）；⑤起部署 **GeoChunk-VLA 完整栈**：T_a=8 固定分块 + h 调度 + 守卫后缀 + 位姿接地 + 八信号 κ + 双评估器门禁飞轮；每次测试间隙执行 Algorithm 18；B303 登记表新增：T_a/h 分布、守卫触发率、盲窗越界、EKF NEES、延迟 CV、动作离群率、双评估器相关性。
 
 ## 7. 待官方澄清（继承 + 新增）
 
-- **Q-B601**：观测条件化适配器/LoRA-MoE 是否属于"单模型"（决定 IP-B604 期权激活条件）。
-- **Q-B602**：官方数据跨任务重组与官方素材属性随机化生成的训练数据是否合规（决定 IP-B605/IP-B705 激活）。
-- **Q-B603**：泛化测试时未见物体是否保留指令中的属性词（决定属性绑定权重 λ_2 上界）。
-- **Q-B611**：跨任务特征缓存的有效边界与重匹配延迟阈值。
-- **Q-B701（本轮新增）**：评测时 `obs_delta_indices` 是否固定或可动态调整（影响 Context-Memory 历史帧选择策略）。
-- **Q-B702（本轮新增）**：真机测试中是否允许在推理过程中根据 §6 延迟统计动态降级精度（影响自适应降级合规性）。
-- 继承：Q-B501/Q-B502（测试环境 GPU/进程间共享）、Q-B401（训练数据范围，最高优先）、Q-B402..Q-B405 全量。
+- **Q-B801（新增）**：metadata.action_chunk_size 是否允许按 episode/相位动态变化（决定自适应块长是否合规；保守固定 T_a=8）。
+- **Q-B802（新增）**：WMA-0 用作离线蒸馏教师与离线评估器（非图像生成）是否需额外授权（影响 IP-B803 范围）。
+- **Q-B701（状态更新）**：obs_delta_indices 属 metadata（实例化时声明）——倾向已澄清：按固定声明设计，动态调整不支持。
+- 继承：Q-B601/Q-B602/Q-B603/Q-B611/Q-B702 及 Q-B401..Q-B405 全量。
 
 ## 8. 来源清单（本轮增量 + 继承，检索日期 2026-12-03）
 
-1. UniBot 官网首页/挑战赛页/排行榜/任务 info.json ×8：同 UB-B6 来源 1–4
-2. 提交接口 README（obs_delta_indices/双轨动作/§6 延迟）：同 UB-B6 来源 5
-3. HF 数据集合 32 个 G1_Dex1_* / G1_Dex1_PlugCharger README：同 UB-B6 来源 6–7
-4. UnifoLM-WLA-1.0-Base / WMA-0-Base：同 UB-B6 来源 8–9
-5. 规则手册飞书文档：同 UB-B6 来源 10
-6. 本轮新增核实：提交接口 `obs_delta_indices` 细节、任务 info.json 阶段序列解析、Dex1 夹爪动作编码、WLA-1.0 架构加载检查、挑战赛页红线确认、排行榜 Coming Soon 状态 —— 全部来自上述公开源的深度检查，无新增外部源。
+1. unibot_submission README §1–§6 全文实时抓取（本轮新增 F-B801..F-B805 的唯一来源：分块字段、§6 可信度口径、观测/动作目录、delta_indices 机制、端口/token 规则）
+2. unibot.unitree.com/challenges.html 实时抓取（F-B806 复确认：32 任务/32k/169h/步骤分/预约制）
+3. 规则手册飞书文档：维持不可抓取（F-B705 红线条文维持继承状态）
+4. 继承：UB-B6/B7 来源 1–9（HF 数据集、UnifoLM-WLA/WMA-0 模型卡、info.json 等）
 
 ## 9. 下轮预告与押注
 
-- 优先深化：e-B70 相位条件化相位分类稳定性、e-B72 IQL 飞轮全流程演练（含双门禁回滚）、e-B74 质量打分器归因一致性、e-B71 UniBot-Native 双臂协调任务（叠毛巾 T16）消融；主投注 e-B31（B304 共训）并行。
-- 修剪维持：上轮全部 + 本轮新增（大窗口隐式相位、纯 BC 过采样、通用动作头、外部数据、在线适配、per-task 专家、力觉传感器、WMA-0 在线、LoRA-MoE 在线）。
-- 子轮方向预案（不硬猜词）：长时程记忆压缩与检索（若出现"记忆/检索/长时程"类词，对应 Context-Memory 升级）；UniBot 专用仿真器标定与 Sim2Real（若出现"仿真/标定/Sim2Real"类词，激活 IP-B605/IP-B705）；演示数据主动采样与主动学习（若出现"主动学习/数据选择"类词，升级 Demo-Quality 飞轮）。
+- 优先深化：e-B80 盲窗-精度工作点标定、e-B81 伪标签精度-插入成功率曲线、e-B85 双评估器相关性、e-B82 λ_dyn 扫描；T-B801 探针结果决定 IP-B803 范围。
+- 修剪维持：上轮全部 + 实例级 6D/渲染教师、块内中断、自适应 T_a、全程潜在 MPC。
+- 子轮预案（不硬猜词）：接触动力学辨识与柔顺控制（若出现"动力学/柔顺/力控"类词）；KV 复用与投机解码（若出现"加速/投机/缓存"类词）；事件相机/高频伺服（若出现"事件/高频/伺服"类词）。
 
-**本轮最值得押注（一句话）**：把"**显式 Task-Graph 相位条件化的上下文记忆（A-B701）+ 示教质量飞轮驱动的离线 IQL 微调（A-B703）**"作为本轮双前锋——前者用官方免费先验解决长时程相位盲区，直接服务插接族 40 分关键阶段；后者把 UB-B6 粗暴的失败段过采样升级为"质量打分→离线策略改进→小时级合并部署"的精细飞轮，且全部复用 B601/B602/B603/B307/B503 既有基础设施，合规零风险、延迟零增量、参数量反而下降。
+**本轮最值得押注（一句话）**：用接口原生字段 action_chunk_size（T_a=8 固定）把每次调用的延迟预算放大 8 倍，并以"h 相位调度 + EKF 守卫后缀"把开环盲窗变成工程可控的减速窗，再将腾出的预算精确投给接触锚定的目标相对位姿接地头（d̂/n̂/Σ 贯通观测 token、R-MPC 微目标与第 8 κ 信号，零人工监督）与 WMA-0 潜在蒸馏/双评估器——全部复用 B7 基础设施、单权重合规、每执行步均摊延迟从 40ms 降到 5ms。
 <!-- ARTIFACT:END -->
