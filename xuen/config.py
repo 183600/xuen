@@ -178,14 +178,16 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
 
 
 def _has_valid_expansion(command: str) -> bool:
-    """Check if command has $prompt or $prompt_file that will actually expand."""
-    if not command:
-        return False
-    has_prompt, has_prompt_file = _check_placeholder(command, _PROMPT, _PROMPT_LEN)
-    if has_prompt:
-        return True
-    _, has_prompt_file = _check_placeholder(command, _PROMPT_FILE, _PROMPT_FILE_LEN)
-    return has_prompt_file
+    """Check if command has $prompt or $prompt_file that will actually expand.
+
+    直接复用渲染器的实际行为（agents.command_receives_prompt）判断，而不是
+    按子串近似匹配：注释、heredoc 正文、被转义或被连续 $ 吃掉的占位符都
+    不会兑现，提示词送不到外部 agent——这类模板必须在配置阶段拒绝
+    （见 README「提示词占位符」）。
+    """
+    from .agents import command_receives_prompt
+
+    return command_receives_prompt(command)
 
 
 def _validate_expansion(cfg: Config) -> None:
@@ -194,10 +196,12 @@ def _validate_expansion(cfg: Config) -> None:
     连续的 $ 按渲染器的配对规则处理：落单的 $ 才开启占位符，$$prompt /
     $$prompt_file 是字面量、提示词送不到外部 agent，配置阶段必须拒绝。
     """
-    if cfg.agent.command and not _has_valid_expansion(cfg.agent.command):
+    command = cfg.agent.command
+    if isinstance(command, str) and command and not _has_valid_expansion(command):
         raise ValueError("agent.command 必须包含会被实际替换")
     judge_command = cfg.rounds.judge_command
-    if judge_command and not _has_valid_expansion(judge_command):
+    if (isinstance(judge_command, str) and judge_command
+            and not _has_valid_expansion(judge_command)):
         raise ValueError("rounds.judge_command 必须包含会被实际替换")
 
 
@@ -363,11 +367,9 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not
-         list/dict/bytes/set)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. expansion: agent.command & rounds.judge_command must contain a
-         placeholder that the renderer actually replaces ($prompt /
-         $prompt_file; $$-escaped literals do not count)
+           placeholder that is really substituted
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -455,11 +457,11 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if cfg.workspace is None:
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes)):
-        # YAML 的 !!set / !!binary 会解析成 set / bytes：str() 只能得到
-        # Python repr（"{'ws'}"/"b'ws'"），不是配置作者想要的路径。
+    # YAML 的 !!binary / !!set 不是字符串：str() 会得到 Python repr
+    # （"b'ws'" / "{'ws'}"），工作区会静默指向一个不存在的目录。
+    # 字符串字段只接受字符串与纯数字标量（workspace: 2024 仍按 "2024" 处理）。
+    if (not isinstance(cfg.workspace, (str, int, float))
+            or isinstance(cfg.workspace, bool)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
