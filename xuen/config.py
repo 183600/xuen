@@ -363,8 +363,8 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. expansion: agent.command & rounds.judge_command must have valid placeholder
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict/bytes/set)
+      7. expansion: agent.command & rounds.judge_command must contain real placeholders
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -451,6 +451,8 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
+        raise ValueError("extra_notes")
+    if not isinstance(cfg.extra_notes, str):
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
