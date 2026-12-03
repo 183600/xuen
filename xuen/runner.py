@@ -61,8 +61,9 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
         try:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       str(workspace))
-            # judge_command 留空表示复用 agent.command（见 config.example.yaml）：
-            # 没有独立命令要校验，agent.command 已复核过
+            # rounds.judge_command 留空表示复用 agent.command（见
+            # rounds._run_judge），上面已按解析后的真实路径校验过它；
+            # 与 config._validate_windows_specific 同口径，空值不拒绝
             if cfg.rounds.judge_command:
                 _validate_windows_command("rounds.judge_command",
                                           cfg.rounds.judge_command,

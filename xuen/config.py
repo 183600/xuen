@@ -351,7 +351,8 @@ def _validate(cfg: Config) -> None:
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      7. Windows-specific: agent.command & rounds.judge_command (non-empty)
+           with $prompt/$prompt_file; empty judge_command falls back to agent.command
       8. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
@@ -425,19 +426,6 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.timeout")
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
-    # 模板里没有会被兑现的占位符时提示词会被静默丢弃：agent 收不到任何
-    # 输入，循环空转。判据必须复用 ShellAgent 的实际渲染逻辑，不能用
-    # 正则近似匹配 "$prompt" 子串：被转义的 \$prompt、$$prompt_file
-    # （占位符不兑现）虽然包含子串，渲染时并不会替换。
-    # 延迟导入：避免 --help 等路径也背上 agents 的依赖
-    if agent.command.strip():
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(agent.command):
-            raise ValueError(
-                "agent.command 必须包含会被实际替换的 $prompt 或 "
-                "$prompt_file 占位符（被转义的 \\$prompt、$$prompt_file "
-                "之类的写法不会被替换），否则提示词无法传给外部 agent"
-            )
 
 
 def _validate_prompt(prompt: PromptConfig) -> None:
@@ -452,15 +440,14 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # YAML 的 !!binary / !!set 标签解出来是 bytes / set：str() 只会得到
+    # Python repr（"b'ws'" / "{'ws'}"），按仓库卫生口径拒绝（缩进写错
+    # 落进的 list / dict 同理拒绝）；标量 int / float 仍转成字符串
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes,
+                                  bytearray)):
         raise ValueError("workspace")
-    # 只把标量（数字/布尔）转成字符串：YAML 的 !!binary（bytes）/ !!set
-    # （set）不是字符串，str() 会得到 "b'ws'" / "{'ws'}" 这样的 Python
-    # repr，后面还会被当成真实路径/目录名使用。
-    if isinstance(cfg.workspace, (int, float)):
-        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.workspace, str):
-        raise ValueError("workspace")
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
@@ -478,13 +465,26 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            # judge_command 留空表示复用 agent.command（见 config.example.yaml）：
-            # 此时没有独立的命令要校验，不能按「不能为空」拒绝整份配置。
+            # rounds.judge_command 留空表示复用 agent.command（见
+            # rounds._run_judge 的 `judge_command.strip() or agent.command`），
+            # 空值不能再按「不能为空」拒绝；非空时才与 agent.command 同口径校验
             if cfg.rounds.judge_command:
                 try:
                     _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
                 except ValueError:
                     raise ValueError("judge_command")
+                # $$prompt / $$prompt_file 里的占位符不会兑现（$$ 是 cmd 的
+                # PID 字面量，渲染器按字面量保留）：提示词会被静默丢弃，
+                # 与 POSIX 侧 command_receives_prompt 返回 False 同口径，
+                # 配置必须明确拒绝而不是放行
+                if not _has_valid_expansion(cfg.rounds.judge_command):
+                    raise ValueError(
+                        "judge_command 必须包含会被实际替换的占位符"
+                        "（$prompt / $prompt_file）")
+            if not _has_valid_expansion(cfg.agent.command):
+                raise ValueError(
+                    "agent.command 必须包含会被实际替换的占位符"
+                    "（$prompt / $prompt_file）")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
