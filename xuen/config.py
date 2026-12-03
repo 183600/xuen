@@ -77,9 +77,9 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
+    if isinstance(value, (list, dict, bytes, set)):
         raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    return str(value)
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -341,13 +341,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -368,6 +368,7 @@ def _validate(cfg: Config) -> None:
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       8. rounds: dir, repo, judge_command must be non-None
+      9. expansion: agent.command & rounds.judge_command must contain valid placeholders
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -376,8 +377,8 @@ def _validate(cfg: Config) -> None:
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
-    _validate_expansion(cfg)
     _validate_required_fields(cfg.rounds)
+    _validate_expansion(cfg)
 
 
 def _validate_words(words: WordsConfig) -> None:
@@ -455,7 +456,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, bytes, set, frozenset)):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
