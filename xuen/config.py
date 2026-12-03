@@ -363,8 +363,10 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. placeholders: agent.command & rounds.judge_command must actually expand
-      7. structured: extra_notes (must not be None), workspace (str, not list/dict/set/bytes)
+      6. structured: extra_notes (must not be None), workspace (str/scalar,
+         not bytes/set/list/dict)
+      7. expansion: agent.command & rounds.judge_command placeholders must
+         actually be replaced
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -373,8 +375,8 @@ def _validate(cfg: Config) -> None:
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
-    _validate_expansion(cfg)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -454,12 +456,13 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    # YAML 的 !!binary → bytes、!!set → set：str() 只会得到 Python repr
-    # （"b'ws'" / "{'ws'}"），与 list/dict 一样必须在配置阶段拒绝。
-    if isinstance(cfg.workspace, (list, dict, set, bytes)):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        cfg.workspace = str(cfg.workspace)
+        if isinstance(cfg.workspace, (int, float)):
+            cfg.workspace = str(cfg.workspace)
+        else:
+            raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
