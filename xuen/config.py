@@ -166,9 +166,9 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            if ph == _PROMPT_FILE and dollars % 2 == 0:
+            if ph == _PROMPT_FILE and dollars % 2 == 1:
                 has_prompt_file = True
-            elif ph == _PROMPT and dollars % 2 == 0:
+            elif ph == _PROMPT and dollars % 2 == 1:
                 has_prompt = True
             i = end
             continue
