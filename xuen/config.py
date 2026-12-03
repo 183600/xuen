@@ -166,10 +166,10 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-if ph == _PROMPT_FILE and dollars % 2 == 0:
-        has_prompt_file = True
-    elif ph == _PROMPT and dollars % 2 == 0:
-    has_prompt = True
+            if ph == _PROMPT_FILE and dollars % 2 == 0:
+                has_prompt_file = True
+            elif ph == _PROMPT and dollars % 2 == 0:
+                has_prompt = True
             i = end
             continue
 
@@ -188,6 +188,19 @@ def _has_valid_expansion(command: str) -> bool:
     return has_prompt_file
 
 
+def _validate_expansion(cfg: Config) -> None:
+    """命令模板必须含有会被实际替换的提示词占位符。
+
+    连续的 $ 按渲染器的配对规则处理：落单的 $ 才开启占位符，$$prompt /
+    $$prompt_file 是字面量、提示词送不到外部 agent，配置阶段必须拒绝。
+    """
+    if cfg.agent.command and not _has_valid_expansion(cfg.agent.command):
+        raise ValueError("agent.command 必须包含会被实际替换")
+    judge_command = cfg.rounds.judge_command
+    if judge_command and not _has_valid_expansion(judge_command):
+        raise ValueError("rounds.judge_command 必须包含会被实际替换")
+
+
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not command:
         raise ValueError(f"{field} 不能为空")
@@ -196,9 +209,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         command, _PROMPT, _PROMPT_LEN
     )
     _, has_prompt_file = _check_placeholder(command, _PROMPT_FILE, _PROMPT_FILE_LEN)
-
-    if not has_prompt and not has_prompt_file:
-        raise ValueError(f"{field} 必须包含会被实际替换")
 
     if has_prompt:
         raise ValueError(f"{field} 包含 $prompt，Windows 不安全")
