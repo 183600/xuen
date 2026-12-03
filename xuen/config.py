@@ -348,11 +348,12 @@ def _validate(cfg: Config) -> None:
       2. loop: iterations (optional int >= 1 or None)
       3. rounds: enabled (bool), verify (enum), fallback (enum),
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
-      4. agent: command (nonempty str), timeout (positive finite)
+      4. agent: command (nonempty str, must hold an expandable $prompt/
+           $prompt_file placeholder), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command (non-empty)
-           with $prompt/$prompt_file; empty judge_command falls back to agent.command
+      6. structured: extra_notes (must not be None), workspace (str or
+           numeric scalar, not list/dict/set/binary)
+      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       8. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
@@ -422,6 +423,9 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     if not isinstance(agent.command, str):
         raise ValueError("agent.command")
+    if agent.command.strip() and not _has_valid_expansion(agent.command):
+        raise ValueError(
+            "agent.command 必须包含会被实际替换的 $prompt 或 $prompt_file")
     if not isinstance(agent.timeout, (int, float)) or isinstance(agent.timeout, bool):
         raise ValueError("agent.timeout")
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
@@ -440,13 +444,10 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    # YAML 的 !!binary / !!set 标签解出来是 bytes / set：str() 只会得到
-    # Python repr（"b'ws'" / "{'ws'}"），按仓库卫生口径拒绝（缩进写错
-    # 落进的 list / dict 同理拒绝）；标量 int / float 仍转成字符串
-    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes,
-                                  bytearray)):
-        raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
+        # YAML 的 !!binary / !!set 不是字符串：不能 str() 成 Python repr
+        if not isinstance(cfg.workspace, (int, float)):
+            raise ValueError("workspace")
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
@@ -465,26 +466,14 @@ def _validate_windows_specific(cfg: Config) -> None:
                 _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
             except ValueError:
                 raise ValueError("agent.command")
-            # rounds.judge_command 留空表示复用 agent.command（见
-            # rounds._run_judge 的 `judge_command.strip() or agent.command`），
-            # 空值不能再按「不能为空」拒绝；非空时才与 agent.command 同口径校验
-            if cfg.rounds.judge_command:
-                try:
-                    _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
-                except ValueError:
-                    raise ValueError("judge_command")
-                # $$prompt / $$prompt_file 里的占位符不会兑现（$$ 是 cmd 的
-                # PID 字面量，渲染器按字面量保留）：提示词会被静默丢弃，
-                # 与 POSIX 侧 command_receives_prompt 返回 False 同口径，
-                # 配置必须明确拒绝而不是放行
-                if not _has_valid_expansion(cfg.rounds.judge_command):
-                    raise ValueError(
-                        "judge_command 必须包含会被实际替换的占位符"
-                        "（$prompt / $prompt_file）")
-            if not _has_valid_expansion(cfg.agent.command):
-                raise ValueError(
-                    "agent.command 必须包含会被实际替换的占位符"
-                    "（$prompt / $prompt_file）")
+            try:
+                judge_cmd = cfg.rounds.judge_command
+                # 空命令回退到 agent.command（见 rounds 的取值逻辑），
+                # 不能按「缺少占位符」拒绝：agent.command 已单独校验过
+                if judge_cmd and judge_cmd.strip():
+                    _validate_windows_command("rounds.judge_command", judge_cmd, cfg.workspace)
+            except ValueError:
+                raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
