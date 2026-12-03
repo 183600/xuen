@@ -363,11 +363,11 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict/bytes/set)
-      7. expansion: agent.command & rounds.judge_command must contain a placeholder
-         that the renderer will actually replace ($$-escaped literals rejected)
-      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      9. rounds: dir, repo, judge_command must be non-None
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+       8. rounds: dir, repo, judge_command must be non-None
+       9. expansion: agent.command & rounds.judge_command must contain a
+          placeholder that is actually replaced ($$-escaped literals don't count)
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -455,12 +455,8 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    # YAML 的 !!binary / !!set / !!timestamp 等标签不会产出 str：
-    # bytes/set 的 str() 是 Python repr（"b'ws'" / "{'ws'}"），绝不能
-    # 静默接受当成路径使用。
-    if isinstance(cfg.workspace, (bytes, bytearray, set, frozenset)):
+    if isinstance(cfg.workspace, (list, dict, bytes, bytearray, set, frozenset)):
+        # YAML 的 !!binary / !!set 也不是字符串：不能 str() 成 Python repr
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
