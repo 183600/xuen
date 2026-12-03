@@ -188,6 +188,19 @@ def _has_valid_expansion(command: str) -> bool:
     return has_prompt_file
 
 
+def _validate_expansion(cfg: Config) -> None:
+    """命令模板必须含有会被实际替换的提示词占位符。
+
+    连续的 $ 按渲染器的配对规则处理：落单的 $ 才开启占位符，$$prompt /
+    $$prompt_file 是字面量、提示词送不到外部 agent，配置阶段必须拒绝。
+    """
+    if cfg.agent.command and not _has_valid_expansion(cfg.agent.command):
+        raise ValueError("agent.command 必须包含会被实际替换")
+    judge_command = cfg.rounds.judge_command
+    if judge_command and not _has_valid_expansion(judge_command):
+        raise ValueError("rounds.judge_command 必须包含会被实际替换")
+
+
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not command:
         raise ValueError(f"{field} 不能为空")
@@ -196,9 +209,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         command, _PROMPT, _PROMPT_LEN
     )
     _, has_prompt_file = _check_placeholder(command, _PROMPT_FILE, _PROMPT_FILE_LEN)
-
-    if not has_prompt and not has_prompt_file:
-        return
 
     if has_prompt:
         raise ValueError(f"{field} 包含 $prompt，Windows 不安全")
@@ -356,6 +366,8 @@ def _validate(cfg: Config) -> None:
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       8. rounds: dir, repo, judge_command must be non-None
+      9. expansion: agent.command & rounds.judge_command must contain a
+           placeholder that is actually replaced ($$-escaped literals rejected)
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -363,6 +375,7 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -442,7 +455,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, tuple, bytes, bytearray)):
+    # YAML 的 !!binary → bytes、!!set → set：不是字符串，不能 str() 成
+    # Python repr 当作路径用。
+    if isinstance(cfg.workspace, (list, dict, bytes, set, frozenset)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
@@ -459,18 +474,16 @@ def _validate_windows_specific(cfg: Config) -> None:
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            if not _has_valid_expansion(cfg.agent.command):
-                raise ValueError(
-                    "agent.command 必须包含会被实际替换的 $prompt 或 $prompt_file"
-                )
-            _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
-            judge_cmd = cfg.rounds.judge_command
-            if judge_cmd:
-                if not _has_valid_expansion(judge_cmd):
-                    raise ValueError(
-                        "rounds.judge_command 必须包含会被实际替换的 $prompt 或 $prompt_file"
-                    )
-                _validate_windows_command("rounds.judge_command", judge_cmd, cfg.workspace)
+            try:
+                _validate_windows_command("agent.command", cfg.agent.command, cfg.workspace)
+            except ValueError:
+                raise ValueError("agent.command")
+            try:
+                judge_cmd = cfg.rounds.judge_command
+                if judge_cmd:
+                    _validate_windows_command("rounds.judge_command", judge_cmd, cfg.workspace)
+            except ValueError:
+                raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
