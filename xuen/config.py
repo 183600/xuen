@@ -365,11 +365,12 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-       7. expansion: agent.command & rounds.judge_command must contain a
-            placeholder that is actually replaced at render time
-       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-       9. rounds: dir, repo, judge_command must be non-None
+      6. structured: extra_notes (must not be None), workspace (str/scalar,
+         not list/dict/bytes/set)
+       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+       8. rounds: dir, repo, judge_command must be non-None
+       9. expansion: command templates must contain a placeholder that the
+          renderer actually substitutes (agent.command / rounds.judge_command)
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -457,9 +458,13 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float, bool)):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
+        if not isinstance(cfg.workspace, (int, float, bool)):
+            # YAML 的 !!binary / !!set 等非字符串标量（bytes/set/…）不能
+            # str() 成 Python repr：必须在配置阶段拒绝。
+            raise ValueError("workspace")
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
