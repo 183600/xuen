@@ -367,7 +367,9 @@ def _validate(cfg: Config) -> None:
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
+       8. rounds: dir, repo, judge_command must be non-None
+       9. expansion: agent.command & rounds.judge_command must contain a
+          placeholder that is actually substituted
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -455,7 +457,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes, bytearray)):
+    if not isinstance(cfg.workspace, (str, int, float, bool)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
