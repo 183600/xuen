@@ -375,8 +375,8 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
+    _validate_expansion(cfg)
     _validate_required_fields(cfg.rounds)
 
 
@@ -455,7 +455,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, bytes)):
+    if isinstance(cfg.workspace, (list, dict, bytes, set, frozenset)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
