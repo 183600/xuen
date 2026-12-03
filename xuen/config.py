@@ -178,14 +178,19 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
 
 
 def _has_valid_expansion(command: str) -> bool:
-    """Check if command has $prompt or $prompt_file that will actually expand."""
-    if not command:
+    """命令模板里是否有会被实际替换的 $prompt / $prompt_file。
+
+    直接复用 ShellAgent 的实际渲染逻辑（dry_run，不落盘提示词文件）判断：
+    注释、heredoc 正文、算术/命令替换、被反斜杠转义等语境里的占位符都
+    不会被替换，光靠 "$prompt" 子串匹配会放行一个「提示词被静默丢弃」的
+    模板；连续 $$ 配对规则也必须与渲染器一致（$$prompt_file 是字面量、
+    $$$prompt_file 的第三个 $ 才兑现），否则两端口径会打架。
+    """
+    if not isinstance(command, str) or not command:
         return False
-    has_prompt, has_prompt_file = _check_placeholder(command, _PROMPT, _PROMPT_LEN)
-    if has_prompt:
-        return True
-    _, has_prompt_file = _check_placeholder(command, _PROMPT_FILE, _PROMPT_FILE_LEN)
-    return has_prompt_file
+    from .agents import command_receives_prompt
+
+    return command_receives_prompt(command)
 
 
 def _validate_expansion(cfg: Config) -> None:
@@ -362,15 +367,18 @@ def _validate(cfg: Config) -> None:
       3. rounds: enabled (bool), verify (enum), fallback (enum),
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
-      5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
+      5. expansion: agent.command & rounds.judge_command must contain a
+           placeholder that is really substituted
+      6. prompt: max_state_chars (int > 0)
+      7. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
+    _validate_expansion(cfg)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
@@ -452,7 +460,11 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # YAML 的 !!binary（bytes）/ !!set（set）等不是字符串：str() 只会得到
+    # Python repr（"b'ws'" / "{'ws'}"），工作区会变成一个垃圾目录名；
+    # list/dict 同理（按 argv 数组写、按映射写都会落到这里）。
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, tuple,
+                                  bytes, bytearray)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
