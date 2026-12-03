@@ -26,17 +26,6 @@ def _is_finite(value: Any) -> bool:
         return False
 
 
-# 容器与二进制标量：YAML 的 list/dict/set（!!set）与 bytes（!!binary）
-# 都不是字符串，str() 会得到 Python repr（"b'ws'" / "{'ws'}"），不能当
-# 字符串字段使用。
-_STRUCTURED_TYPES = (list, dict, set, frozenset, tuple, bytes, bytearray)
-
-
-def _is_structured_value(value: Any) -> bool:
-    """值是否是容器/二进制标量（不能 str() 成字符串字段）。"""
-    return isinstance(value, _STRUCTURED_TYPES)
-
-
 @dataclass
 class AgentConfig:
     command: str = ""
@@ -378,9 +367,7 @@ def _validate(cfg: Config) -> None:
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. expansion: agent.command & rounds.judge_command must contain a
-           placeholder that the renderer actually substitutes
-      9. rounds: dir, repo, judge_command must be non-None
+      8. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -389,7 +376,6 @@ def _validate(cfg: Config) -> None:
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
-    _validate_expansion(cfg)
     _validate_required_fields(cfg.rounds)
 
 
@@ -468,7 +454,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if _is_structured_value(cfg.workspace):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
