@@ -166,10 +166,10 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            if ph == _PROMPT_FILE and dollars % 2 == 0:
-                has_prompt_file = True
-            elif ph == _PROMPT and dollars % 2 == 0:
-                has_prompt = True
+if ph == _PROMPT_FILE and dollars % 2 == 0:
+        has_prompt_file = True
+    elif ph == _PROMPT and dollars % 2 == 0:
+    has_prompt = True
             i = end
             continue
 
@@ -196,6 +196,9 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         command, _PROMPT, _PROMPT_LEN
     )
     _, has_prompt_file = _check_placeholder(command, _PROMPT_FILE, _PROMPT_FILE_LEN)
+
+    if not has_prompt and not has_prompt_file:
+        raise ValueError(f"{field} 必须包含会被实际替换")
 
     if has_prompt:
         raise ValueError(f"{field} 包含 $prompt，Windows 不安全")
@@ -461,7 +464,9 @@ def _validate_windows_specific(cfg: Config) -> None:
             except ValueError:
                 raise ValueError("agent.command")
             try:
-                _validate_windows_command("rounds.judge_command", cfg.rounds.judge_command, cfg.workspace)
+                judge_cmd = cfg.rounds.judge_command
+                if judge_cmd:
+                    _validate_windows_command("rounds.judge_command", judge_cmd, cfg.workspace)
             except ValueError:
                 raise ValueError("judge_command")
     except (NotImplementedError, AttributeError, ImportError):
