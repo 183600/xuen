@@ -61,8 +61,11 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
         try:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       str(workspace))
-            _validate_windows_command("rounds.judge_command",
-                                      cfg.rounds.judge_command, str(workspace))
+            # judge_command 默认为空（评审走 agent.command 或人工评分），
+            # 空命令按 config._validate_windows_specific 的口径跳过
+            if cfg.rounds.judge_command:
+                _validate_windows_command("rounds.judge_command",
+                                          cfg.rounds.judge_command, str(workspace))
         except ValueError as e:
             raise SystemExit(f"配置错误：{e}")
     try:
