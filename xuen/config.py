@@ -378,7 +378,6 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -461,10 +460,7 @@ def _validate_structured(cfg: Config) -> None:
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        if isinstance(cfg.workspace, (int, float)):
-            cfg.workspace = str(cfg.workspace)
-        else:
-            raise ValueError("workspace")
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
