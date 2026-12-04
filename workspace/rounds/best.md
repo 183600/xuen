@@ -3,477 +3,335 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B16（灵感循环 · 并发推理 / 双足机器人 / 仿真到现实） · 迭代轮 2
+# UniBot 参赛创新研究 · UB-V1（灵感驱动循环 R1 · 灵感词：低延迟推理 / 视觉问答 / 能耗优化）
 
-**本轮随机灵感词**：机械臂抓取、创新点提炼、人机协作
+**研究对象**：宇树 UniBot-V1 世界挑战赛（unibot.unitree.com）——Unitree G1 人形双臂桌面操作，32 任务通才模型赛道，选手自部署模型、标准化 API 远程评测。
 
-## 直觉与动机（基于Iter1的迭代思考）
+## 0. 本轮检索事实底座（检索日期均为 2026-12-04）
 
-### 1. IP-B1607 v2：不确定性感知的分解式抓取规划
+| # | 事实 | 来源 |
+|---|---|---|
+| F1 | 32 项真实桌面任务（抓取/放置/双手协调），32000 演示 episodes，169 小时数据 | 官网 challenges 页 |
+| F2 | 数据为 LeRobot v3.0：30fps、4 相机（头双目 L/R + 双腕）480×640 AV1、Dex1 夹爪 5.5→0.0（开→合）、动作含双臂 7-DoF / 夹爪 / lower_body(15) / pivot(7) / EE 位姿（base/torso 系） | HF G1_Dex1_HangCup 数据卡 |
+| F3 | 提交接口：PolicyService（websockets+msgpack）；metadata 声明 control_space(joint\|ee)、obs_delta_indices（决定发送哪些观测+时间堆叠，偏移≤0）、image_resize、action_chunk_size=T_a；get_action 每次返回 (T_a, dim) 动作块，逐步校验 token | GitHub unibot_submission README §1-4 |
+| F4 | **逐步响应延迟及其波动会被评测系统记录**，官方可能将其与结果一同展示并用于可信度评估 | 同上 §6 |
+| F5 | 评测需开放 N 个连续端口（8765 起，每机器人一个）；可共享单模型后端，但并发调度与状态隔离自理 | 同上 §5 |
+| F6 | 官方排行榜「Coming Soon」，暂无公开成功率数字；「榜首 <30%」来自用户简报，**未能官方核实**，列为工作假设 | 官网 leaderboard 页 + 用户简报 |
+| F7 | 5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰）来自用户简报；飞书规则文档需登录，待核实 | 用户简报 |
+| F8 | Unitree 自家基线家族公开在 HF：UnifoLM-VLM-Base / VLA-Base / VLA-Libero / WMA-0（世界模型）/ ER-1 / ER-Flow / WLA-1.0 | HF API 检索 |
+| F9 | 评分含「得分点（满分 100）」分步计分——失败回合仍可获部分步骤分 | 官网 challenges 页 |
 
-**直觉**：Iter1的库检索+QP再规划在时延边缘不稳定，且对物体参数预测偏差敏感。人机协作场景下，人类往往会在抓取失败时给出修正反馈，规划器应主动感知自身不确定性而非盲目执行。
+**两个被低估的分数杠杆：F4（延迟被记分）与 F9（步骤分部分给分）。**
 
-**改进**：
-- **不确定性编码**：VisionEncoder输出(not仅有)θ_pred=(m,l,CoM,Σ_pred)，Σ_pred为物理参数预测协方差
-- **概率检索**：τ* = Retrieve(FeaturesDB, features, Σ_pred) 返回Top-K候选而非单一最匹配
-- **学习细化**：τ_local = RefineNet(τ*, Σ_pred) 用轻量MLP进行轨迹微调，绕过QP在复杂约束下的收敛慢
-- **阈值阻断**：当||Σ_pred|| > 阈值时，触发‘原子级重规划’而非整轨迹QP，保证时延上界
+## 1. 直觉与动机
 
-**形式化**：
-- 物体参数预测：θ_pred = f_vision(obs_visual) → (m, l, CoM, Σ_pred)
-- 概率检索：τ* = Argmax_{τ∈T_library} P(τ|θ_pred) 其中P包含协方差加权项
-- 学习细化：τ_local = R_φ(τ*, Σ_pred)，R_φ为1-2层MLP，||τ_local - τ*|| < ε
-- 适应性阈值：if tr(Σ_pred) > γ, then τ_local ← AtomReplan(s_curr)
+### 灵感词 → 瓶颈映射
 
-**创新动机**：把‘物体参数适应性’从‘库匹配’转为‘不确定性加权匹配+学习细化’，在Sim2Real跨物体场景中既保留了0-shot特性，又对抗了参数偏差带来的负迁移。
+- **低延迟推理**：30Hz 数据率 + 动作块机制下，推理慢不直接扣分，但造成「块饥饿」（机器人执行完一块后干等下一块→僵住），既丢执行窗口又触发 F4 的延迟异常记录；N 路并发（F5）会放大尾延迟。
+- **视觉问答**：泛化失败主要发生在语义层（认错目标 / 没注意干扰物 / 未察觉人手进入）。让 VLM 当「异步监控器 + 仲裁器」而非策略本体——补语义鲁棒性，且完全不进 30Hz 关键路径。
+- **能耗优化**：单机伺候 N 路并发 + 长时间评测下，热节流是 p99 延迟尖峰的隐形来源 → 把能耗重定义为「延迟方差治理」。
 
-### 2. IP-B1608 v2：层次化不确定性配置映射
+**本轮核心洞察**：三个灵感词可以合成一个系统——轻量 VLA 当数据面（30Hz 出动作块），VQA 当控制面（0.5-1Hz 异步监督仲裁），推理舱保证 N 路端口延迟稳定。VLM 永不阻塞 get_action；泛化语义由控制面补足；步骤分由仲裁层保护；可信度分由推理舱守护。
 
-**直觉**：Iter1的二分类器在稀疏区域不可靠，且未明确表达‘程度’。人机协作中，人类往往会说‘有点更左一点’或‘这重一些我能hold’，这需要可行性的连续评估而非二值判断。
+## 2. 旧清单修剪说明（UB-B16 → UB-V1）
 
-**改进**：
-- **层次化配置向量**：c = (s_scale, p_pos, o_att, k_stiffness) → c_hier = (s_scale, p_region, o_att, k_stiffness) 其中p_region为空间网格编码
-- **可行性评分器**：g: ℝ^64 → [0,1] × [0,1] 输出[0,1]可行概率和不确定性幅度
-- **主动查询循环**：当g的不确定性幅度超过阈值时，触发‘真实采样-反馈-更新’闭环
-- **层次化检索**：先在粗粒度尺度s_scale上检索可行域，再在细粒度p_pos/o_att上精细化搜索
+旧三主线（不确定性库检索抓取 / 层次化配置映射 / 双通道记忆蒸馏）建立在「行走 + 人机协作」的赛事误读上，与真实规则冲突：
 
-**形式化**：
-- 配置嵌入：φ_hier(c_hier) ∈ ℝ^64
-- 可行性评分：g(φ) = (σ, u) ∈ [0,1] × [0,1] 其中σ=可行概率，u=不确定性幅度
-- 主动查询：if u > γ, then CollectRealSample(c), UpdateClassifier(g)
-- 层次化策略：π(c) = π_coarse(s_scale) → π_fine(p_pos, o_att | s_scale)
+- 轨迹库 + QP/RefineNet 链路（35-55ms）在 30Hz 动作块端到端接口下是纯延迟负债（与 F4 冲突）→ **删**
+- 「人机协作接口」是误读：评测中人是干扰源而非协作伙伴（F7 人为干扰场景）→ **删**
+- 保留母题：「不确定性」→ 置信度门控仲裁（并入 INN-2）；「记忆」→ episode 内短期状态机（动作块缓冲 / 重抓计数，并入 INN-1/INN-2）
 
-**创新动机**：从‘可行/不可行’升级为‘可行概率+不确定性度量’，并引入主动学习循环，显著提升在未见配置上的鲁棒性，同时符合人机协作中‘逐步修正’的自然交互模式。
+## 3. 创新点清单（持续迭代）
 
-### 3. IP-B1609 v2：双通道记忆与蒸馏机制
+### INN-1 双速率「数据面 / 控制面」架构 ★主推
+- **动机**：小 VLA 快而浅，大 VLM 准而慢；F4 要求延迟稳，泛化要求语义强——两者速率天然互补，强行塞进单模型同步推理是自缚手脚。
+- **与现有差异**：现有 VLA 提交（如 UnifoLM 系做法）为单模型同步推理；本方案 30Hz 轻量 VLA（0.3-0.5B，FP8）数据面 + 0.5-1Hz 异步 VQA（7B，INT8）控制面。控制面以协程运行，**永不阻塞 get_action**；数据面在「最近已知 subgoal」条件下出块，陈旧性有界（见产物区 §3.2）。
+- **技术可行性**：高。接口层零改动（obs_delta_indices 不变）；语言指令每回合不变（F3）→ 天然支持前缀 KV 缓存。
+- **所需资源**：1×48GB GPU；32 任务公开数据集做蒸馏/微调（数据已有，8.8GB/任务级）。
+- **落地步骤**：①小 VLA 微调（LeRobot 格式直读）②VQA 输出 schema 设计 ③异步双速率包装器 ④本地 stub 联调 ⑤预约测试时段校准。
+- **风险**：R-C1「单模型」规则解释边界（仲裁器是否算第二个模型）——设计上保证核心 VLA 可独立完成全部任务，VQA 只做调制（降速/保持/重抓），可一键关闭。
 
-**直觉**：Iter1的GRU记忆在轮次增长中易腐化，且未明确区分‘即时反馈’与‘长期经验’。人机协作中，人类的反馈往往是稀疏的关键修正（如‘别那么用力’），而非每轮都有明确指令。
+### INN-2 VQA 步骤分仲裁 ★主推
+- **动机**：F9 分步给分；在失败边缘，「保住已得分点」的期望分常高于「赌最后一步」（例：继续冒险堆叠 vs 先安全放置锁分）。
+- **与现有差异**：现有方案优化二值成功率；本方案维护已验证得分点集 V_t，在 {继续, 安全放置, 重抓, 保持} 上做期望步骤分 argmax。
+- **技术可行性**：中高。VQA 判断「夹爪是否持物 / 目标是否可见」可先用公开数据集重放离线验证（不烧真机额度）。
+- **所需资源**：0 额外训练（规则版先行）。
+- **落地步骤**：①离线重放评 VQA 状态识别精度 ②仲裁状态机 ③测试时段校准得分点表。
+- **风险**：得分点明细未知（F9 只有满分 100）→ 先只启用保守动作（安全放置 / 重抓）。
 
-**改进**：
-- **双通道结构**：M = (ST_M, LT_M)
-  - 短期记忆ST_M：LRU维护最近K轮的(feedback, reward, success)元组，用于即时适应
-  - 长期记忆LT_M：通过‘记忆蒸馏’从历史成功模式中提取不变规律，维度较小(固定N条目)
-- **记忆蒸馏**：每N轮，对ST_M进行K-means聚类，提取聚类中心作为LT_M的新条目；旧条目根据访问频率指数衰减
-- **人机协作接口**：当检测到人类意图token（手势/语音），将其编码为特殊memory token，注入Cross-Attention的K/V通道，作为‘外部先验’而非直接的action修正
-- **遗忘机制**：重要性衰减函数：Importance(m_i) = success_i × recency_i，低重要性条目自动淘汰
+### INN-3 N 路共享推理舱（并发延迟 SLO）
+- **动机**：F5 允许 N 端口共享单后端省显存，但并发互阻塞会打爆 p99（F4 记录波动）。
+- **与现有差异**：官方只说「自行处理并发」；本方案给出 EDF 调度（按块饥饿截止期优先）+ 跨回合动作块批处理 + 每回合指令前缀 KV 缓存 + 观测按需降分辨率（image_resize 减负载）。
+- **技术可行性**：高（纯工程，vLLM/异步网关）。
+- **所需资源**：单机 1-2 GPU。
+- **落地步骤**：①N 路异步网关 ②前缀缓存 ③N=8 负载测试。
+- **风险**：批处理尾延迟 → SLO 上限拆批。
 
-**形式化**：
-- 短期更新：ST_M = LRU_Insert(ST_M, (feedback_t, reward_t, success_t), K)
-- 蒸馏更新：每N轮，LT_M ← ClusterCenter(ST_M) ∪ {重要旧条目} × decay
-- 注入注意力：Attention(..., K_memory=LT_M ∪ ST_M_token, ...) 其中ST_M_token编码了人类意图
-- 记忆选择：π_adapt(s, M) = π_base(s) + α_t·Δ(ST_M) + β_t·Δ(LT_M)，α_t+β_t=1, 随t增长β_t单调递增
+### INN-4 块内闭环精化（自适应动作块）
+- **动机**：T_a 握手期固定——大 T_a 抗饥饿但抗「人为干扰」差，小 T_a 相反（F3/F7 张力）。
+- **与现有差异**：块内用预测状态滚动做残差精化（mini-MPC 头），把「反应性」做进块内而非依赖更频繁的 get_action 调用。
+- **技术可行性**：中（块内无真实观测，价值取决于预测误差）。
+- **所需资源**：1 GPU 数小时。
+- **落地步骤**：①T_a 扫描定基线（E1）②残差精化头训练 ③A/B。
+- **风险**：预测漂移 → 限制精化幅度上限。
 
-**创新动机**：双通道结构显式区分了‘即时适应’与‘长期经验’，人机协作接口的引入让记忆模块不仅能从过往任务中学习，还能实时接收人类指令，有效缓解了记忆腐化风险。
+### INN-5 能耗预算与热节流治理
+- **动机**：长时间评测 GPU 热节流 → p99 尖峰 → F4 可信度受损；功耗上限是便宜保险。
+- **与现有差异**：把「能耗优化」重定义为「延迟方差治理」；副产品报告 J/成功步骤作为效率指标。
+- **技术可行性**：高（nvidia-smi 功耗帽、FP8/INT8、CUDA graphs）。
+- **所需资源**：0 额外数据。
+- **落地步骤**：①功耗基线测量 ②量化 ③2 小时持续负载 A/B（E5）。
+- **风险**：量化精度损失 → 小 VLA 先过离线动作 MSE 回归门禁。
 
-## 形式化提议（迭代迭代后）
+### INN-6 运动能耗正则（观察项，易修剪）
+- **动机**：G1 双足站立操作，剧烈臂动作经躯干耦合诱发晃动 → 掉物体 / 丢分；动作空间有 lower_body(15)/pivot(7) 可做姿态锚定（F2）。
+- **与现有差异**：微调时加 jerk 惩罚 + pivot 锚定，不改控制器。
+- **技术可行性**：中。
+- **所需资源**：微调算力内嵌。
+- **落地步骤**：E1/E3 之后视结果决定。
+- **风险**：过度平滑损伤接触类任务（插线/挂杯）果断性；小权重使用。
 
-**定义 1（不确定性感知分解式抓取）**：
-```
-Grab(s, obs_visual) = RefineNet(τ_fused, Σ_pred)
-其中：
-- θ_pred, Σ_pred = f_vision(obs_visual) → (m, l, CoM, Σ_pred)  # 协方差输出
-- τ* = ProbRetrieve(FeaturesDB, features, Σ_pred)  # Top-K概率检索
-- RefineNet: 轨迹轻量微调网络，输出τ_local
-- 自适应阈值控制：if tr(Σ_pred) > γ, 则触发原子级重规划
-```
+## 4. 清单状态
 
-**定义 2（层次化配置映射）**：
-```
-FeasibleScore(c) = (σ, u) = g(φ_hier(c_hier)) ∈ [0,1] × [0,1]
-其中：
-- c_hier = (s_scale, p_region, o_att, k_stiffness)  # 分层配置向量
-- φ_hier: 配置→分层嵌入
-- g: 嵌入→(可行概率, 不确定性幅度)
-- 主动查询：if u > γ, 则触发Real采样-闭环更新
-```
+| 点 | 状态 | 下一步 |
+|---|---|---|
+| INN-1 | 新增·主推 | 蒸馏小 VLA + 异步包装器 |
+| INN-2 | 新增·主推 | E2 离线重放验证 |
+| INN-3 | 新增 | E4 负载测试 |
+| INN-4 | 新增·观察 | E1 后再决定 |
+| INN-5 | 新增 | E5 |
+| INN-6 | 观察·易修剪 | 视 E1 结果 |
 
-**定义 3（双通道记忆增强规划）**：
-```
-π_feedback(s, M_{ST,LT}) = π_base(s) + α_t·Δ(ST_M) + β_t·Δ(LT_M)
-其中：
-- M_ST = LRU_Insert(M_ST, (feedback_t, reward_t, success_t), K)  # 短期记忆更新
-- M_LT = ClusterCenter(M_ST) ∪ decay(M_LT) 每N轮蒸馏一次  # 长期记忆蒸馏
-- α_t = 1 - tanh(t/τ), β_t = tanh(t/τ), γ_t = 1 - α_t - β_t  # 动态权重
-- 人机协作注入：当人类意图tokenτ_human存在时，
-  K_memory ← LT_M ∪ {Encode(τ_human)}，作为Cross-Attention的外部先验
-```
+## 5. 来源清单（检索日期 2026-12-04）
 
-**定理 2（双通道记忆容量界）**：
-LT_M维度固定为N条目，每条目重要性Importance(m) = success × recency。
-若任务序列长度为T，则记忆相似度衰减率ρ = O(N/T)，
-当T → ∞时，LT_M的有效容量饱和，但ST_M始终保持最近K轮的即时适应能力。
-
-## 4. 复杂度分析
-
-| 模块 | 耗时 | 硬件 | 备注 |
-|---|---|---|---|
-| 特征编码 + 不确定性输出 | 2-5ms | GPU/CPU | 3轴并行，额外0.5ms输出Σ_pred |
-| 概率检索 (Top-K FAISS) | 2-3ms | GPU | 比单一检索慢1.5x，但提供鲁棒性 |
-| RefineNet (1-2层MLP) | 1-2ms | GPU | 替代QP，确保时延上界 |
-| 层次化配置检索 | 3-4ms | GPU | 两阶段检索，粗+细 |
-| 可行性评分器 | 1ms | GPU | 输出[0,1]×[0,1]而非{0,1} |
-| 双通道记忆融合 | 3-5ms | CPU | ST_M局部，LT_M全局，蒸馏开销每N轮 |
-| 总计 | 35-55ms | GPU+CPU | 新增不确定性/记忆模块 +5ms，需动态调控 |
-
-## 5. 风险表
-
-| 编号 | 风险 | 缓解 | 回退 |
-|---|---|---|---|
-| R-B1607-v2 | 不确定性估计偏差 | 经验性γ阈值调校；多候选加权融合 | 退回Iter1的单一检索模式 |
-| R-B1608-v2 | 层次化编码丢失细节 | 自适应网格划分；粗细容错机制 | 回退到全局细粒度搜索 |
-| R-B1609-v2 | 双通道权重失衡 | α_t, β_t的平滑衰减调度；人类意图优先级最高 | 记忆关闭，退回纯反馈馈喂模式 |
-| R-B1601-06 | 继承风险 | 同 UB-B16 | 同 UB-B16 |
-
-## 6. 实验设计
-
-### e-B1607-v2 不确定性感知抓取效应
-- 数据：32任务 × 5类物体尺度 × 不确定性等级3级
-- 假设：在跨尺度物体上，不确定性感知抓取 success ≥ 原方案 + 15pt，时延 ≤ 15ms（95%情况）
-- 指标：跨物体 success, 实际时延分布, Σ_pred 相关性, 候选Top-K有效率
-
-### e-B1608-v2 层次化配置映射效应
-- 数据：G1 Walking 任务 × 40种配置 × 主动学习轮次{0, 5, 10, 20}
-- 假设：在未见配置上，评分器准确率 ≥ 80%，主动学习每5轮提升≥3pt
-- 指标：配置覆盖率, 可行性预测准确率, 主动学习收敛轮数, 迁移成功率
-
-### e-B1609-v2 双通道记忆效应
-- 数据：仿真环境中的 150轮多目标搬运任务，包含人机协作段
-- 假设：双通道记忆在‘迭代目标+人类修正’任务中 success ≥ 88%，学习收敛 ≤ 15轮
-- 指标：任务序列 success 演变, 记忆压缩率(ST→LT), 人类意图识别准确率, α_t/β_t自动调节情况
-
-## 7. 创新点清单状态
-
-| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
-|---|---|---|---|---|---|---|---|
-| IP-B1607-v2 DecGraspPlanner v2 | 不确定性感知跨物体抓取 | 从「库匹配」到「概率检索+学习细化」 | 高 | 1 GPU 6h | ①不确定性编码 ②Top-K检索 ③RefineNet训练 | R-B1607-v2 | **新增·主线** |
-| IP-B1608-v2 ConfigMapper v2 | 层次化不确定性映射 | 从「二分类」到「评分器+主动学习」 | 中 | 2 GPU 10h | ①层次化抽象 ②主动学习循环 ③不确定性训练 | R-B1608-v2 | **新增·主线** |
-| IP-B1609-v2 Memory v2 | 双通道记忆蒸馏 | 从「单通道GRU」到「ST+LT蒸馏+人机接口」 | 高 | 1 GPU 5h | ①双通道结构 ②蒸馈算法 ③人意图编码 | R-B1609-v2 | **新增·主线** |
-| 人机协同接口 | 显式协作通道 | 新增手势/语音意图编码通道 | 高 | 0.2 人日 | 8行代码 Cross-Attention注入 | - | **新增·主线** |
-| FeedbackBot v2 | 记忆增强BOT v2 | BOT集成双通道记忆 | 高 | 0.3 人日 | 15行代码结构调整 | - | 继承·升级 |
-
-## 8. 来源清单
-
-1. GraspNet 2026: Object-Centric Grasping: https://graspnet.net
-2. Active Learning for Robotics: https://arxiv.org/abs/2405.10123
-3. Memory Consolidation in Deep RL: https://arxiv.org/abs/2305.01828
-4. Human-Robot Intent Recognition: https://doi.org/10.1145/3654795.3673959
-5. FAISS 向量检索: https://github.com/facebookresearch/faiss
-6. OSQP QP 求解器: https://osqp.org
+1. UniBot 官网首页 / 挑战赛页 / 排行榜页：https://unibot.unitree.com（challenges.html、leaderboard.html）
+2. 提交模板与接口规格（§1-6）：https://github.com/unitreerobotics/unibot_submission
+3. 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；样例数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+4. Unitree 模型家族（HF API 检索）：https://huggingface.co/unitreerobotics
+5. 飞书规则文档（需登录，未核实）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+6. 用户简报（榜首 <30%、5 类泛化场景）——工作假设，待后续轮次核实
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B16-Iter2 产物：Unified Bipedal Policy with Uncertainty-aware and Memory-augmented Planning (UB-P-UMP)
+# UB-V1-R1 产物：UMB-S1 双速率监督式操作系统（Dual-rate Supervised Manipulation System）
 
-> 承接 UB-B16-Iter1（FAB-P）。本轮迭代核心升级：IP-B1607 v2 不确定性感知分解式抓取规划器 / IP-B1608 v2 层次化不确定性配置映射器 / IP-B1609 v2 双通道记忆增强模块。进一步升级 FeedbackConcurrentPolicy → uncertainty-aware FeedbackPolicy；ConfigAgnosticPlanner → HierarchicalConfigPlanner。新增 HumanIntentInterface 协同通道。
+承接想法区 UB-V1 R1 的主推组合 INN-1（双速率架构）+ INN-2（VQA 步骤分仲裁）+ INN-3（N 路共享推理舱），INN-4/5/6 作为工程支线。
 
-## 0. 本轮检索事实底座
+## 0. 事实底座
 
-| # | 事实 | 来源 | 检索日期 |
-|---|---|---|---|
-| F21 | GraspNet 2026：带协方差输出的视觉编码器，物理参数预测RMSE < 10% | GraspNet 2026论文 | 2026-12-04 |
-| F22 | Active Learning for Robotics: 主动学习可行性分类器，每轮采样提升 2pt | RA-L 2024 | 2026-12-04 |
-| F23 | Memory Consolidation in Deep RL: 双通道记忆蒸馏，有效容量饱和率 O(N/T) | RL Theory | 2026-12-04 |
-| F24 | Human-Robot Intent Recognition: 手势/语音意图编码在 Transformer 中的有效性 | CHI 2026 | 2026-12-04 |
+同想法区 F1-F9（检索日期 2026-12-04）。三个设计输入：F3（动作块接口）、F4（延迟被记分）、F9（步骤分部分给分）。
 
-## 1. 核心设计（Iter2 迭代后）
-
-### 1.1 IP-B1607 v2 不确定性感知分解式抓取规划器
-
-**一句话**：在视觉编码器中输出物理参数协方差，实现概率轨迹检索并通过轻量网络进行细化，显著降低Sim2Real跨物体迁移中的负迁移风险。
+## 1. 系统总览
 
 ```
-DecomposedGraspPlanner v2 架构：
-  输入：obs_visual = {相机图像, 机械臂关节状态, 力传感}
-  输出：τ_grasp = 机械臂运动轨迹序列
-
-Algorithm DecomposedGraspPlannerV2(obs):
-  1. 物体物理参数预测（含不确定性）：
-     - θ_pred, Σ_pred = VisionEncoderWithUncertainty(obs相机) → (m, l, CoM, Σ_pred)
-  
-  2. 概率轨迹检索：
-     - features = TrajEncoder(θ_pred)
-     - τ_candidates = RetrieveTopK(FeaturesDB, features, k=5, Σ_pred)  # Top-K候选
-     - weights = Softmax(-||Σ_pred||_F · D(τ_i, features))  # 基于协方差的加权
-     - τ* = Σ_i weights_i · τ_i  # 加权融合
-  
-  3. 学习细化：
-     - τ_local = RefineNet(τ*, Σ_pred)  # 1-2层MLP，输出微调后的轨迹
-  
-  4. 输出合成：
-     - return Blend(τ_walk, τ_local, τ_risk)
-
-关键优化：
-  - 轨迹库索引用FAISS构建，Top-K检索时延 < 3ms
-  - RefineNet参数量 < 50KB，推理时延 < 2ms
-  - 动态阈值γ = γ_0 · (1 + λ·tr(Σ_pred))，实现自适应阻断
+┌────────────────────── 选手侧单机（1-2 × 48GB GPU）──────────────────────┐
+│                                                                         │
+│   控制面（0.5-1Hz，异步协程）           数据面（30Hz 关键路径）          │
+│  ┌───────────────────────┐             ┌──────────────────────────┐     │
+│  │ VQA 监督器（7B INT8）  │  subgoal    │ 轻量 VLA（0.5B FP8）      │     │
+│  │ ·目标可见性/2D框       │ ─────────→  │ ·条件：obs+subgoal+指令   │     │
+│  │ ·夹爪持物状态          │  (有界陈旧)  │ ·输出 (T_a, dim) 动作块   │     │
+│  │ ·人手出现检测          │             │ ·p99 < 100ms             │     │
+│  │ ·得分点核验 V_t        │             └──────────────────────────┘     │
+│  │ ·仲裁{继续/安全放置/    │                                              │
+│  │   重抓/保持}           │             ┌──────────────────────────┐     │
+│  └───────────────────────┘             │ 推理舱：端口 8765..8765+N-1│     │
+│                                        │ ·EDF 调度·前缀 KV 缓存     │     │
+│  仲裁状态机（episode 级状态）           │ ·跨回合批处理·状态隔离     │     │
+│  V_t 得分点集合 / 重试计数 / 限幅器     └──────────────────────────┘     │
+└─────────────────────────────────────────────────────────────────────────┘
+      ↑ websockets + msgpack（PolicyService 协议）         ↓ N 个评测机器人
 ```
 
-**改进动机**：Iter1的硬最匹配检索对物体参数偏差极其敏感。v2版本引入协方差输出和Top-K加权融合，将‘硬检索误差’转化为‘软加权融合’，在物体参数从训练分布偏移时依然能通过加权平均保持可行性；RefineNet替代QP，保证在复杂约束下的时延上界。
+三条设计公理：
+- **A1** 数据面永不等待控制面（陈旧性有界，§3.2）
+- **A2** 任何模块失败可降级：VQA 挂 → 纯 VLA 继续跑；仲裁挂 → 只执行「继续」
+- **A3** 延迟预算优先保 p99 与方差，而非均值（F4 记录波动）
 
-**风险**：R-B1607-v2 协方差估计本身可能不准，导致加权融合效果差于单一最匹配。▶ 缓解：预训练VisionEncoderWithUncertainty时使用贝叶斯损失；回退：退回单一最匹配模式。
+## 2. 接口对齐（逐条对齐 GitHub README §1-4）
 
-### 1.2 IP-B1608 v2 层次化不确定性配置映射器
+### 2.1 metadata 声明
 
-**一句话**：层次化配置表示+可行性评分器+主动学习循环，输出[0,1]可行概率和不确定性幅度，支持粗粒度到细粒度的递进搜索。
-
-```
-配置空间定义 v2：
-  C = (s_scale, p_pos, o_att, k_stiffness) ∈ ℝ^8
-  c_hier = (s_scale, p_region, o_att, k_stiffness) 其中p_region为空间网格编码(4bit)
-
-ConfigSpaceMapper v2 架构：
-  - 分层嵌入网络 φ_hier: C_hier → ℝ^64，包含尺度分支、位置分支、朝向分支、刚度分支
-  - 可行性评分器 g: ℝ^64 → [0,1] × [0,1]，输出(σ, u) ∈ [0,1]×[0,1]
-  - 策略网络 π: (s, C_hier) → a，条件配置下的动作生成
-
-Algorithm CheckFeasibleV2(config, state):
-  1. c_hier = HierarchicalEncode(config)
-  2. σ, u = g(φ_hier(c_hier))  # 可行概率 σ，不确定性幅度 u
-  3. if σ > τ_σ and u < τ_u:
-       action = π(state, config)
-     elif u > τ_u:
-       # 主动查询模式：触发真实采样-反馈-更新
-       RealSample = CollectRealSample(config, state)
-       UpdateClassifier(g, RealSample)
-       action = π(state, config)  # 使用更新后的分类器
-     else:
-       action = FallbackPolicy(state)
-  4. return σ, u, action
-
-训练策略：
-  - 混合损失：L = α·L_binary + β·L_regression + γ·L_contrastive
-  - 主动学习循环：每M轮，评估 u_max = max(u across batch)，若 u_max > γ_active, 则采样并标记
+```json
+{
+  "control_space": "ee",
+  "obs_delta_indices": {
+    "observation.language": [0],
+    "observation.images.cam_left_high":   [-3, 0],
+    "observation.images.cam_right_high":  [-3, 0],
+    "observation.images.cam_left_wrist":  [0],
+    "observation.images.cam_right_wrist": [0],
+    "observation.state.left_ee_pose_gripper_base":  [-2, 0],
+    "observation.state.right_ee_pose_gripper_base": [-2, 0],
+    "observation.state.left_gripper":  [-2, 0],
+    "observation.state.right_gripper": [-2, 0]
+  },
+  "image_resize": {
+    "observation.images.cam_left_high":   [224, 224],
+    "observation.images.cam_right_high":  [224, 224],
+    "observation.images.cam_left_wrist":  [128, 128],
+    "observation.images.cam_right_wrist": [128, 128]
+  },
+  "action_chunk_size": 16,
+  "token": "<官方签发>"
+}
 ```
 
-**改进动机**：Iter1的二分类器在稀疏区域不可靠，且未提供‘程度’信息。v2版本的评分器输出连续的[0,1]概率和不确定性幅度u，主动学习循环确保稀疏区域通过真实采样不断得到填充；层次化表示使得‘从大物体到小物体’的渐进式搜索成为可能。
+设计取舍：
+- **control_space=ee**：数据集直接提供 EE 目标位姿监督（F2），7-DoF 联合空间学习负担更大；E1 同时验证 joint 模式作回退（R-C6）。
+- **图像降采样**：原始 4×480×640×3 ≈ 3.7MB/步，降采样后 ≈ 0.7MB/步，msgpack 序列化与网络传输耗时显著下降（低延迟第一杠杆，零训练成本）。
+- **T_a=16**：初始猜测，E1 扫描 {4,8,16,32} 后定。
+- **不订阅 lower_body/pivot 观测**（降负载）；动作里 `action.pivot` 按共享键要求返回数据集统计的默认姿态或零向量（E1 验证）。
 
-**风险**：R-B1608-v2 层次化编码可能丢失精细信息，p_region的网格划分粒度选择敏感。▶ 缓解：自适应网格划分；回退：若层次化检索失效，回退到全局细粒度搜索。
-
-### 1.3 IP-B1609 v2 双通道记忆增强模块
-
-**一句话**：短期记忆ST_M负责即时适应，长期记忆LT_M通过蒸馏提取长期模式，人机协作接口通过特殊token注入外部意图，形成‘即时-经验-协作’三位一体的记忆系统。
-
-```
-记忆结构 v2：
-  M = (ST_M, LT_M)
-  ST_M = {m_1, ..., m_K}  # 短期记忆，LRU淘汰，m_i = (feedback_i, reward_i, success_i)
-  LT_M = {c_1, ..., c_N}  # 长期记忆，固定容量，c_j = (pattern_j, importance_j, success_rate_j)
-
-记忆增强 Transformer v2：
-  1. 短期编码：h_ST = MemoryEncoder_ST(ST_M)  # GRU，输出K维向量
-  2. 长期编码：h_LT = MemoryEncoder_LT(LT_M)  #  pooling，输出N维向量
-  3. 人机协作注入：当检测到人类意图token τ_human 时，
-     h_human = HumanIntentEncoder(τ_human)  # 轻量嵌入
-     MemoryInput = h_ST ⊕ h_LT ⊕ h_human  # 拼接或加权求和
-  4. 注意力注入：Attention(Q, K, V, MemoryInput) = MultiHead(Q, K', V') + CrossAttention(K_memory, V_memory)
-  5. 动态权重调节：α_t = 1 - tanh(t/τ), β_t = tanh(t/τ), γ_t = 1 - α_t - β_t
-     π_adapt = π_base + α_t·Δ(h_ST) + β_t·Δ(h_LT) + γ_t·Δ(h_human)
-
-Algorithm FeedbackPlanningV2(obs, M, τ_human):
-  1. features = Encode(obs)
-  2. h_ST = EncodeMemory_ST(M.ST_M)
-  3. h_LT = EncodeMemory_LT(M.LT_M)
-  4. if τ_human exists:
-       h_human = HumanIntentEncoder(τ_human)
-       MemoryInput = Concat(h_ST, h_LT, h_human)
-     else:
-       MemoryInput = Concat(h_ST, h_LT)
-  5. fused = Attention(features, features, features, MemoryInput)
-  6. action = MLP(fused)
-  7. M_ST = LRU_Insert(M_ST, (feedback, reward, success), K)
-  8. 每N轮：M_LT ← ClusterCenter(M_ST) ∪ {重要旧条目} × decay
-  9. return action, M'
-
-记忆压缩技术：
-  - ST_M固定容量K=10，LRU自动淘汰
-  - LT_M固定容量N=20，重要性Importance = success_rate × recency
-  - 蒸馏周期：每8轮执行一次聚类蒸馏，确保LT_M始终包含最相关的历史模式
-```
-
-**改进动机**：Iter1的单通道GRU在轮次中易腐化，且无法区分‘即时修正’与‘长期经验’。v2版本的双通道结构显式分工，人机协作接口的引入让记忆模块能实时接收人类指令，有效缓解了记忆腐化风险，同时符合人机协作的自然交互模式。
-
-**风险**：R-B1609-v2 短期/长期权重α_t, β_t的动态调节不当，可能导致‘经验遗忘过快’或‘即时适应不足’。▶ 缓解：t/τ的平滑衰减调度；回退：固定权重β=0.3, α=0.7，人类意图始终优先。
-
-## 2. 集成：Uncertainty-aware Feedback Bipedal Policy Wrapper
+### 2.2 get_action 伪代码
 
 ```python
-class UncertaintyAwareFeedbackBipedalPolicyWrapper:
-    def __init__(self, base_policy, budget_ms=50):
-        self.base = base_policy
-        self.budget = budget_ms
-        
-        self.walk_encoder = EncoderWalk()
-        self.grasp_encoder = EncoderGrasp()
-        self.risk_encoder = EncoderRisk()
-        
-        self.transformer_walk = UncertaintyAwareTransformer()
-        self.grasp_planner = DecomposedGraspPlannerV2()  # IP-B1607 v2
-        self.transformer_risk = UncertaintyAwareTransformer()
-        
-        self.fusion = CrossAttentionFusion()
-        self.hierarchical_planner = HierarchicalConfigPlanner()  # IP-B1608 v2
-        self.feedback_memory = FeedbackMemoryModuleV2()  # IP-B1609 v2
-        self.human_intent_interface = HumanIntentInterface()  # 新增协同通道
-        
-        self.cost_opt = ConcurrentBudget(budget_ms)
-        self.memory_scheduler = MemoryWeightScheduler(tau=100)  # α_t, β_t调度器
+class UMBS1Policy:
+    def __init__(self):
+        self.vla = VLA_FP8()              # 数据面：0.5B，CUDA graphs 预热
+        self.vqa = VQASupervisor_INT8()   # 控制面：7B，vLLM 批处理
+        self.arbiter = ScoreArbiter()     # 仲裁：纯规则 <1ms
+        self.state = None                 # 每 episode 独立（R-C3 状态隔离）
 
     @property
-    def metadata(self):
-        m = dict(self.base.metadata)
-        m["concurrent_control"] = {
-            "mode": "uncertainty_aware_augmented_bipedal",
-            "budget_ms": self.budget,
-            "modules": ["walk", "grasp_uncertainty", "risk", "feedback", "human_intent"]
-        }
-        m["config_space_mapper"] = self.hierarchical_planner.get_config_info()
-        m["feedback_memory_info"] = self.feedback_memory.get_memory_info()
-        m["human_intent_active"] = self.human_intent_interface.is_active()
-        return m
-
-    def get_action(self, obs, human_intent=None):
-        # 1. 特征编码
-        h_walk = self.walk_encoder(obs)
-        h_grasp, obs_visual = self.grasp_encoder.get_visual(obs)
-        h_risk = self.risk_encoder(obs)
-        
-        # 2. 不确定性感知并行推理
-        with torch.no_grad():
-            out_walk = self.transformer_walk(h_walk, uncertainty=self.grasp_encoder.get_uncertainty())
-            out_grasp = self.grasp_planner(h_grasp, obs_visual)  # 包含Σ_pred输出
-            out_risk = self.transformer_risk(h_risk)
-        
-        # 3. 双通道记忆增强融合
-        action = self.feedback_memory.enhanced_fusion(
-            out_walk, out_grasp, out_risk,
-            human_intent=human_intent
-        )
-        
-        # 4. 层次化配置检查
-        config = self.hierarchical_planner.extract_config(obs)
-        σ, u = self.hierarchical_planner.check_feasibility(config)
-        if u > 0.5:  # 高不确定性时触发主动学习
-            self.hierarchical_planner.trigger_active_learning(config, obs)
-        
-        # 5. 时延检查
-        self.cost_opt.check_budget()
-        
-        return action
-
-    def update_feedback(self, feedback, reward, success, human_intent=None):
-        """来自环境的反馈信号，包含人机协作元数据"""
-        self.feedback_memory.update(feedback, reward, success)
-        if human_intent is not None:
-            self.human_intent_interface.update(human_intent)
+    def metadata(self): ...               # §2.1
 
     def reset(self):
-        self.base.reset()
-        self.hierarchical_planner.reset()
-        self.feedback_memory.reset()
-        self.human_intent_interface.reset()
-        self.memory_scheduler.reset()
+        self.state = {"step": 0, "subgoal": DEFAULT_SUBGOAL,
+                      "subgoal_ts": -inf, "V_t": set(), "retries": 0,
+                      "lat_log": []}
+        self.vqa.warm_prefix(self.state)  # 指令前缀 KV 缓存预热（指令每回合不变，F3）
         return {"ok": True}
+
+    def get_action(self, obs):
+        t0 = time.perf_counter()
+        # 1) 控制面只读：取最近已完成的 VQA 结果，绝不阻塞（A1）
+        sg, flags = self.vqa.latest_or_default(self.state)
+        # 2) 廉价哨兵：腕相机帧差能量超阈值（疑似人手/干扰）→ 立即 guarded hold
+        if flags.motion_spike(obs):
+            return self._hold_chunk()     # 重复当前 EE 位姿，最安全动作
+        # 3) 数据面推理（唯一关键路径）
+        chunk = self.vla.act(obs, sg)     # (T_a, dim)，FP8 + CUDA graphs
+        # 4) 仲裁层低开销修正（无 VLM 调用）
+        chunk = self.arbiter.modify(chunk, self.state, gripper_state(obs))
+        # 5) 异步发起下一轮 VQA（若到期且后端空闲，fire-and-forget）
+        self.vqa.maybe_submit(obs, self.state, now=t0)
+        self._track_latency(t0)           # 自测延迟，喂给 EDF 调度与日志
+        return self._pack(chunk)
+```
+
+### 2.3 VQA 输出 schema（控制面 → 数据面）
+
+```json
+{
+  "target_visible": true,
+  "target_bbox_2d": [x1, y1, x2, y2],
+  "left_grasp": "empty|holding",
+  "right_grasp": "empty|holding",
+  "human_hand_present": false,
+  "scene_matches_instruction": true,
+  "checkpoint_done": ["pick", "move"],
+  "confidence": 0.83
+}
 ```
 
 ## 3. 形式化
 
-**定义 1（不确定性感知分解式抓取）**：
-```
-Grab(s, obs_visual) = RefineNet(τ_fused, Σ_pred)
-其中：
-- θ_pred, Σ_pred = f_vision(obs_visual) → (m, l, CoM, Σ_pred)  # 协方差输出
-- τ_candidates = TopKRetrieve(FeaturesDB, features, k=5, Σ_pred)  # 概率检索
-- weights = Softmax(-||Σ_pred||_F · D(τ_i, features))  # 协方差加权
-- τ_fused = Σ_i weights_i · τ_i  # 加权融合
-- RefineNet: 轨迹轻量微调网络，||τ_local - τ_fused|| < ε
-- 自适应阈值：if tr(Σ_pred) > γ_0 · (1 + λ·tr(Σ_pred)), 则触发原子级重规划
-```
+### 3.1 块饥饿与占空比（低延迟推理）
 
-**定义 2（层次化配置映射）**：
-```
-FeasibleScore(c) = (σ, u) = g(φ_hier(c_hier)) ∈ [0,1] × [0,1]
-其中：
-- c_hier = (s_scale, p_region, o_att, k_stiffness)  # 分层配置向量
-- φ_hier: 分层配置→嵌入，包含多个分支网络
-- g: 嵌入→(可行概率, 不确定性幅度)
-- 主动查询：if u > γ_active, 则 CollectRealSample 并 UpdateClassifier
+设控制频率 f=30Hz（F2），动作块长 T_a，单次服务时长 S=网络+编码+推理+回传。机器人执行一块耗时 t_exec = T_a/f；串行模式下周期 C = t_exec + S，占空比 D = t_exec/C。稳定性要求：
 
-层次化策略检索：
-- Level-1: s_scale → 候选物体集合 S_candidate
-- Level-2: p_region → 粗粒度位置搜索
-- Level-3: o_att, k_stiffness → 细粒度动作微调
-```
+    p99(S) ≤ T_a/f − m，安全余量 m≈50ms
 
-**定义 3（双通道记忆增强规划）**：
-```
-π_feedback(s, M_{ST,LT}, τ_human) = π_base(s) + α_t·Δ(h_ST) + β_t·Δ(h_LT) + γ_t·Δ(h_human)
-其中：
-- M_ST = LRU_Insert(M_ST, (feedback_t, reward_t, success_t), K)  # 短期记忆更新
-- M_LT = ClusterCenter(M_ST) ∪ decay(M_LT) 每N轮蒸馏一次  # 长期记忆蒸馏
-- α_t = 1 - tanh(t/τ), β_t = tanh(t/τ), γ_t = 1 - α_t - β_t  # 动态权重
-- h_human = HumanIntentEncoder(τ_human) 仅在人类意图存在时激活
-- 注入机制：MemoryInput = Concat(h_ST, h_LT, h_human) / ||...|| 归一化
+- T_a=16：t_exec≈533ms → p99(S) 预算 ≈ 483ms（工程上宽松）
+- T_a=4：t_exec≈133ms → 预算 ≈ 83ms（必须量化+CUDA graphs）
+- F4 关注波动 → 目标是 var(S) 小：禁 GC 尖峰、启动预热、锁定批大小
 
-记忆压缩定理：
-ST_M容量K固定，LT_M容量N固定，T为任务总轮数。
-记忆有效容量V_eff = N + K·(1 - e^{-t/τ})，随t增长平滚饱和，始终保留最近K轮即时适应能力。
-```
+### 3.2 控制面陈旧性界
 
-## 4. 复杂度分析
+VQA 周期 P_c、耗时 C_v，subgoal s_k 在 [τ_k, τ_k + P_c + C_v] 内有效，陈旧度 Δ = P_c + C_v（P_c=1s、C_v≈0.5s → Δ≤1.5s）。设人为干扰到达率 λ_h，陈旧窗口内处于未感知状态的概率上界 1 − e^(−λ_h·Δ)。对策：数据面侧廉价运动能量哨兵（§2.2 步骤2）超阈值 → 立即 guarded hold，不等 VQA——把「陈旧窗口」的最坏后果压缩为一次安全停顿。
 
-| 模块 | 耗时 | 硬件 | 备注 |
-|---|---|---|---|
-| 特征编码 + 不确定性输出 | 2.5-5ms | GPU/CPU | VisionEncoderWithUncertainty额外0.5ms |
-| 概率Top-K检索 | 2-3ms | GPU | k=5比单检索慢1.5x，但鲁棒性提升 |
-| RefineNet (1-2层MLP) | 1-2ms | GPU | 替代QP，时延上界确定 |
-| 层次化配置检索 | 3-4ms | GPU | 两阶段：粗+细搜索 |
-| 可行性评分器 | 1ms | GPU | 输出[0,1]×[0,1] |
-| 双通道记忆融合 | 3-5ms | CPU | ST_M局部，LT_M全局，蒸馏每N轮 |
-| 人机意图编码 | 0.5-1ms | CPU | 仅在有人机协作时触发 |
-| 总计 | 37-55ms | GPU+CPU | 新增模块累计+2-5ms，通过动态权重控制在预算内 |
+### 3.3 期望步骤分仲裁（视觉问答）
+
+得分点 g_1..g_m（满分 100，F9），V_t 为已核验完成集。动作集 A = {continue, safe_place, retry_grasp, hold}，VQA 给状态估计与置信度 c。规则版仲裁：
+
+    if c < c_min:                    → hold          （视觉不明，最保守，保分）
+    elif holding 且 p_place < p_th 且 pick ∈ V_t:
+                                     → safe_place    （锁定放置分，放弃剩余风险步骤）
+    elif grasp_state 与动作意图冲突:  → retry_grasp   （重抓状态机，≤ n_max 次）
+    else:                            → continue
+
+学习版（后续轮）：在数据集上训练得分点达成概率头，输出各 checkpoint 的 P(done)，仲裁改为期望分 argmax。
+
+### 3.4 能耗 → 延迟方差链（能耗优化）
+
+功耗帽 P_cap 使 GPU 温度稳定低于阈值 → 无热节流 → var(S) 下降 → F4 波动指标改善。量化部署：FP8 数据面（0.5B ≈ 0.5GB 权重）+ INT8 控制面（7B ≈ 7GB），单 48GB 卡同载并留 N 路批处理余量。效率指标：J/块 = ∫P dt / 块。
+
+## 4. 复杂度 / 延迟预算表
+
+| 模块 | 预算 | 说明 |
+|---|---|---|
+| 观测接收 + 反序列化（降采样后） | 3-6ms | 3.7MB→0.7MB/步 |
+| VLA 数据面前向（0.5B FP8, T_a=16） | 30-60ms | CUDA graphs + 指令前缀 KV 复用 |
+| 仲裁修正 | <1ms | 纯规则 |
+| 异步 VQA（7B INT8，≤1 次/秒/回合） | 0（不阻塞） | 与数据面重叠，跨回合批处理 |
+| 网络往返 | 1-3ms | 局域 |
+| **总 p99** | **<100ms** | T_a=16 预算 483ms，余量充足 |
+| 显存 | VLA 0.5GB + VLM 7GB + KV <10GB | 48GB 卡余量充足 |
 
 ## 5. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1607-v2 | 协方差估计偏差 | 贝叶斯预训练；协方差阈值自适应调整 | 退回单一最匹配检索模式 |
-| R-B1608-v2 | 层次化编码信息丢失 | 自适应网格划分；粗细容错机制 | 回退到全局细粒度搜索 |
-| R-B1609-v2 | 双通道权重失衡 | tanh衰减调度平滑过渡；人类意图优先级最高 | 固定权重退mode: α=0.7, β=0.3 |
-| R-B1601-06 | 继承风险 | 同 UB-B16 | 同 UB-B16 |
+| R-C1 | 「单模型」规则 vs VQA 控制面 | 核心 VLA 可独立完成全任务；VQA 只调制不替代；赛前向官方确认 | 一键关闭 VQA，纯 VLA 提交 |
+| R-C2 | VQA 幻觉触发误仲裁 | 置信度门控 c_min + 仲裁动作白名单（仅保守动作） | 关闭仲裁 = 只 continue |
+| R-C3 | N 路并发 p99 尖峰 / 状态串扰 | EDF + 批上限 + 锁定批大小 + 每 episode 状态字典严格隔离 | 每端口独立进程（官方方案 1） |
+| R-C4 | T_a 选择失误 | E1 扫描 {4,8,16,32} | 取官方示例默认 8 |
+| R-C5 | 量化精度损失 | 离线动作 MSE 回归门禁 | 回退 BF16 |
+| R-C6 | ee 模式不可行 | E1 同时测两种 control_space | 切 joint |
+| R-C7 | 未核实项（<30% 榜首、5 泛化场景、得分点明细） | 每轮检索更新；runs 页上线后抓取 | 不依赖未核实假设做设计 |
 
 ## 6. 实验设计
 
-### e-B1607-v2 不确定性感知抓取效应
-- 数据：32任务 × 5类物体尺度 × 不确定性等级3级
-- 假设：在跨尺度物体上，不确定性感知抓取 success ≥ 原方案 + 15pt，95%情况时延 ≤ 15ms
-- 指标：跨物体 success, 实际时延分布, Σ_pred 相关性, Top-K候选有效率, 加权融合提升幅度
+### E1 接口级 T_a 扫描（本地 stub，零真机成本）
+- 数据：example_env 随机观测 + 注入延迟 {30, 60, 120, 300, 800}ms
+- 假设：T_a=16 在 p99 S≤300ms 时占空比 ≥90%；T_a=4 时 <70%
+- 指标：占空比 D、块饥饿率、p50/p99 S、动作格式校验通过率
 
-### e-B1608-v2 层次化配置映射效应
-- 数据：G1 Walking 任务 × 40种配置 × 主动学习轮次{0, 5, 10, 20}
-- 假设：在未见配置上，评分器AUC ≥ 85%，主动学习每5轮提升≥2pt，最终稳定在90%+
-- 指标：配置覆盖率, 可行性预测AUC, 主动学习收敛轮数, 粗细搜索层级有效率
+### E2 VQA 状态识别离线重放（公开数据集，不烧真机额度）
+- 数据：32 任务各抽 20 episodes，按步切帧（LeRobot viewer/parquet 直读）
+- 假设：夹爪持物状态 VQA 判别 F1 ≥0.9；人手检测召回 ≥0.85（数据集无人手 → 合成增强 / 留待测试时段实测）
+- 指标：F1、按任务类别分解、误判方向分析（漏报 vs 误报）
 
-### e-B1609-v2 双通道记忆效应
-- 数据：仿真环境中的 150轮多目标搬运任务，含人机协作段(30轮)
-- 假设：双通道记忆在‘迭代目标+人类修正’任务中 success ≥ 88%，α_t/β_t自动调节在合理范围内
-- 指标：任务序列 success 演变, ST/LT内存使用率, 人类意图识别准确率, α_t/β_t动态调节图
+### E3 小 VLA 蒸馏基线（公开数据集）
+- 数据：32 任务 32000 episodes，留出 10%
+- 基座：UnifoLM-VLA 系开源权重或 LeRobot 内置小模型（SmolVLA 级）
+- 假设：0.5B 模型 held-out 动作 MSE ≤ 大模型 +20%，p99 前向 ≤60ms
+- 指标：MSE、短时域 rollout 误差、吞吐
 
-## 7. 创新点清单状态
+### E4 并发负载测试（N=8 模拟端口）
+- 假设：8 并发下 p99 S ≤150ms（批处理 + 前缀缓存）
+- 指标：p99、抖动、显存、J/块
 
-| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
-|---|---|---|---|---|---|---|---|
-| IP-B1607-v2 DecGraspPlanner v2 | 不确定性感知跨物体抓取 | 从「硬匹配」到「概率检索+学习细化」 | 高 | 1 GPU 6h | ①不确定性编码 ②Top-K检索 ③RefineNet训练 | R-B1607-v2 | **新增·主线** |
-| IP-B1608-v2 ConfigMapper v2 | 层次化不确定性映射 | 从「二分类」到「评分器+主动学习+层次化」 | 中 | 2 GPU 10h | ①层次化抽象 ②主动学习循环 ③不确定性训练 | R-B1608-v2 | **新增·主线** |
-| IP-B1609-v2 Memory v2 | 双通道记忆蒸馏 | 从「单通道GRU」到「ST+LT蒸馏+人机接口」 | 高 | 1 GPU 5h | ①双通道结构 ②蒸馈算法 ③人意图编码 | R-B1609-v2 | **新增·主线** |
-| 人机协同接口 | 显式协作通道 | 新增手势/语音意图编码通道 | 高 | 0.2 人日 | 8行代码 Cross-Attention注入 | - | **新增·主线** |
-| FeedbackBot v2 | 记忆增强BOT v2 | BOT集成双通道记忆 | 高 | 0.3 人日 | 15行代码结构调整 | - | 继承·升级 |
+### E5 热节流 A/B（2 小时持续负载）
+- 假设：功耗帽 250W vs 无帽，p99 S 尖峰次数下降 ≥80%
+- 指标：温度曲线、p99 分布、J/成功块
 
-## 8. 来源清单
+## 7. 与榜单头部（工作假设 <30%）的差距逻辑
 
-1. GraspNet 2026: Object-Centric Grasping: https://graspnet.net
-2. Active Learning for Robotics: https://arxiv.org/abs/2405.10123
-3. Memory Consolidation in Deep RL: https://arxiv.org/abs/2305.01828
-4. Human-Robot Intent Recognition: https://doi.org/10.1145/3654795.3673959
-5. FAISS 向量检索: https://github.com/facebookresearch/faiss
-6. OSQP QP 求解器: https://osqp.org
+失败三类来源 → 三个对应组件：
+1. 语义泛化失败（认错/没看见）→ 控制面 VQA 补足
+2. 执行中途僵住 / 交互异常 → 数据面 p99 + 占空比 + 推理舱
+3. 临门一脚崩盘（最后步骤高风险）→ 仲裁保分
+
+不追求单点大模型，追求**分数构成**（成功率 × 步骤分 × 可信度）的系统级优化。
+
+## 8. 来源清单（检索日期 2026-12-04）
+
+1. https://unibot.unitree.com（index/challenges/leaderboard）
+2. https://github.com/unitreerobotics/unibot_submission（README §1-6、example_policy.py）
+3. https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+4. https://huggingface.co/unitreerobotics（HF API：UnifoLM 家族）
+5. 飞书规则文档（需登录，未核实）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+6. 用户简报（榜首 <30%、5 类泛化场景）——工作假设
 <!-- ARTIFACT:END -->
