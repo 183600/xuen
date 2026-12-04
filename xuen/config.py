@@ -158,12 +158,12 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
 
         if i + ph_len <= n and command[i:i+ph_len] == ph:
             end = i + ph_len
-            if end < n and _WORD_CHAR.match(command[end]):
-                i += 1
-                continue
-            k = i - 1
-            dollars = 0
-            while k >= 0 and command[k] == '$':
+if end < n and (command[end] == '"' or command[end] == ' ' or _WORD_CHAR.match(command[end])):
+                 i = end
+                 continue
+k = i - 1
+dollars = 0
+while k >= 0 and command[k] == "$:$":
                 dollars += 1
                 k -= 1
             if ph == _PROMPT_FILE and dollars % 2 == 1:
