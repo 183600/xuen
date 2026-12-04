@@ -166,9 +166,9 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            if ph == _PROMPT_FILE and dollars % 2 == 0:
+            if ph == _PROMPT_FILE and dollars % 2 == 1:
                 has_prompt_file = True
-            elif ph == _PROMPT and dollars % 2 == 0:
+            elif ph == _PROMPT and dollars % 2 == 1:
                 has_prompt = True
             i = end
             continue
@@ -375,7 +375,6 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -455,7 +454,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
