@@ -3,320 +3,318 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B16（灵感循环 · 并发推理 / 双足机器人 / 仿真到现实） · 迭代轮 3
+# UniBot 参赛创新研究 · UB-B16（灵感循环 · 并发推理 / 双足机器人 / 仿真到现实） · 迭代轮 4
 
-**本轮随机灵感词**：面部表情识别、大语言模型、因果推理
+**本轮随机灵感词**：共情表达、视觉-语言-动作模型、状态估计
 
-## 0. 继承关系：Iter2 留下了什么、缺什么
+## 0. 继承关系：Iter3 留下了什么、缺什么
 
-Iter2 三主线（IP-B1607 v2 不确定性抓取 / IP-B1608 v2 层次化评分器+主动学习 / IP-B1609 v2 双通道记忆+人机接口）本轮全部保留，只替换其「证据来源」与「调度依据」。自查 Iter2 遗留四个病根：
+Iter3 四主线（IP-B1610 干预式因果映射 / IP-B1611 LLM 反馈解析 / IP-B1612 表情感知门控 / IP-B1609 v3 因果记忆蒸馏）本轮全部保留，接口与回退路径不动。自查 Iter3 遗留四个病根：
 
-| # | 病根 | Iter2 的临时缓解 | 为何不彻底 |
+| # | 病根 | Iter3 的临时缓解 | 为何不彻底 |
 |---|---|---|---|
-| W1 | 人机通道只有显式信号（手势/语音），人类最自然的隐性情绪信号被浪费 | 无 | 感知通道缺失 |
-| W2 | 主动学习是「观测式采样」，混杂因子（光照/摩擦/纹理）下伪相关照样进训练集 | 不确定性阈值触发 | 观测 ≠ 干预：看到的是相关性 |
-| W3 | 记忆蒸馏按 K-means 中心晋升，伪相关直接写入 LT_M | 重要性指数衰减 | 衰减只压制旧伪相关，防不住新写入 |
-| W4 | α_t/β_t 按时间 tanh 调度，与记忆实际可信度无关 | 平滑过渡防抖动 | 调度依据错位：时间 ≠ 可信度 |
+| W5 | 混杂 Z 只有粗糙代理（光照/纹理哈希）：backdoor adjustment 系统性偏差大；u_c 靠「观测/调整事后分歧」才报警，干预预算常花在混杂已暴露之后 | 观测/调整分歧探测器 + do-探针兜底 | 摩擦/坡度/光照是可感知物理量（足底力蠕变、IMU 谱、图像统计），放弃感知=浪费干预预算 |
+| W6 | 验证管道输入表达力受限：只收参数级修正（Δc∈R⁴）与参数级因果假设，「机器人不会的技能」（上坡步态/湿滑恢复）无任何入口 | LLM 语言→参数级假设 | 产能瓶颈（Iter3 最大风险）与输入瓶颈叠加 |
+| W7 | 单向共情：只读人（FER）不表达自己；管道积压时机器人静默，人不知其在干什么→重复打扰→烦躁→DeferredQuery 积压→假设供给枯竭→管道更积压（正反馈恶化） | 门控降低打扰频率 | 门控只能少问，不能解释静默 |
+| W8 | conf 是二值标志，继承哈希代理的粗糙度，读出降权只有 0/1 两档 | exp(−η·conf) | 无法表达「混杂的可能性程度」 |
 
-三个灵感词恰好一一击中：**因果推理 → W2+W3**（观测采样升级为 do-干预，蒸馏升级为因果晋升）；**大语言模型 → W2 的先验来源**（稀疏语言反馈 → 结构化因果假设，为干预指路）；**面部表情识别 → W1+W4**（隐性情绪通道，调节「何时求助」并作为调度的辅助信号）。
+三个灵感词恰好从三面夹击 Iter3 最大风险（干预预算有限+验证管道瓶颈）：
 
-## 直觉与动机（基于Iter2的迭代思考）
+**状态估计 → W5+W8**（预算供给侧）：Z 代理升级为在线贝叶斯估计 Ẑ（后验均值+协方差），backdoor adjustment 用 Ẑ 后验直接识别大部分因果效应，do-探针只花在 Ẑ 不确定度高处——省预算；conf 从二值升级为 Ẑ 后验加权的混杂概率。**视觉-语言-动作模型 → W6**（输入表达侧）：快慢双系统，VLA 慢系统（异步、事件触发）把语言意图+失败轨迹翻译成技能级提案，仿真 do-预验证（cheap probe）→真机小样本终验证→以技能级条目入库；仿真预筛同时为真机预算节流。**共情表达 → W7**（人类合作侧）：机器人如实播报内部状态（σ、u_c、管道队列、预计等待），打断「烦躁→积压」正反馈；暴露不确定维度引导人类假设更聚焦——假设供给的质量与数量双升。
 
-### 1. IP-B1610：干预式因果配置映射（CausalConfigMapper）
+一句话：Iter3 建了「因果证据链」，本轮给这条链**更便宜的协变量（状态估计）、更宽的入口（VLA 慢系统）、更稳的社会环境（共情表达）**。
 
-**直觉**：Iter2 的评分器在 u 高时「去看一眼」，但看的是观测样本——若光照亮时人类总把物体放左侧，评分器学到「左侧易失败」，真相是光照混杂。把「看一眼」升级为「动手试一下」：固定其余维度、只动目标维度的 do-干预切断混杂路径 C_j ← Z → Y；且只在因果不可识别处花干预预算，预算外区域退回 Iter2 观测式采样。
+## 直觉与动机（基于 Iter3 的迭代思考）
 
-**形式化**：
-- SCM：Z ~ P(Z) 环境混杂（光照/摩擦/纹理，不可观测）；C=(s,p,o,k) 可干预变量；Y∈{0,1} 成败；Y = f_Y(C, Z, ε)
-- 因果效应量：ACE_j = E[Y|do(C_j=c_j+δ)] − E[Y|do(C_j=c_j)]
-- 评分器输出升级：g(c) → (σ, u_e, u_c)，u_e=认知不确定性（样本稀疏度），u_c=因果不可识别度（混杂敏感度上界）
-- 干预选择：j* = argmax_j VarRed(ACE_j) s.t. Cost(j) ≤ b_j，总预算 B_do 内执行 do-探针
-- 回写：bootstrap 置信区间 CI_j，供记忆晋升与调度使用
+### 1. IP-B1613：环境状态估计器（EnvStateEstimator）
 
-**创新动机**：把「数据采集」从「哪里不确定看哪里」升级为「哪里混杂干预哪里」，主动学习的每一分预算都花在切断混杂上。
+**直觉**：与其花干预预算「试出」摩擦，不如花 1ms「算出」摩擦。足底六维力的滑动前蠕变、IMU 振动谱矩、图像光照/纹理统计，都是隐环境状态 z=(μ, θ, φ_L, I_L, grit) 的充分统计量碎片。关键：估计器输出**后验分布**而非点估计——方差大 = 承认不知道 = 这才是该花干预预算的地方。Ẑ 从两个口子进入因果链：(i) 调整协变量（Ĉ_adj 用 Ẑ 后验采样做 backdoor adjustment）；(ii) 混杂概率（conf_prob 随 s_z 与模式相关性变化）。滤波器带 χ² 一致性自检：残差超界→粒子重置事件（异步兜底多峰）。
 
-### 2. IP-B1611：LLM 语义反馈解析器（LLM-FeedbackParser）
+**形式化**：z_t∈R⁵，转移 z_t=f(z_{t−1})+w（缓漂随机游走）；观测特征 h(z)（足底力蠕变斜率、IMU 谱矩、图像光照统计）；贝叶斯滤波 p(z_t|o_{1:t})，EKF 主路径 + 事件触发粒子滤波（N=64）兜底；输出 (μ̂_t, Σ_t)，s_z = tr(Σ_t)/d_z 归一化不确定度。u_c 升级：u_c = max_j|Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)| + λ_s·s_z。
 
-**直觉**：「抓太紧了会滑」一句话含三层信息：维度（k_stiffness）、方向（↓）、后果链（紧→滑→失败）。LLM 把稀疏语言反馈解析为结构化干预提议+符号化因果假设。关键纪律：**LLM 只出假设、不进控制回路**——假设入队，由 IP-B1610 的 do-探针验证后才生效；解析异步执行，不占 50ms 控制预算。
+**创新动机**：把混杂探测从「事后分歧」（要等两种估计器打架）升级为「事前不确定度」（滤波器直接告诉你哪里看不清），干预预算的每一次花销都对准真正不可识别处。
 
-**形式化**：
-- Parse(ℓ_t, κ_t) → Π_t = (Δc_t, h_t, p_t, s_t)：Δc_t∈ℝ^4 稀疏修正（通常单维度）、h_t 符号化假设（如 k↑ → slip → fail）、p_t∈[0,1] 解析置信度、s_t∈{local,session,global} 作用域
-- 约束解码至类型化 schema；违例或 p_t < p_min → 经表情门控判断时机后请求澄清，或退回数值反馈
-- 一致性校验：Δc 支撑维度存在 + 方向满足单调性物理先验 + 安全包络 ‖Δc‖ ≤ ‖Δc‖_max
-- h_t 入假设队列 H_q，等 do-探针验证；Δc_t 仅作软先验微调 φ_hier 提议分布，不直接改动作
+### 2. IP-B1614：VLA 慢系统提案器（VLA-SlowProposer）
 
-**创新动机**：把人从「调参员」升格为「假设提供者」，同时用 schema+验证纪律把 LLM 幻觉关在控制回路之外——补齐 Iter2 人机接口只收「结构化 token」所丢失的语言表达力。
+**直觉**：50ms 快系统是执行者，慢系统（事件触发：意图到达/失败检测/周期巡检，0.3-3s）是参谋。VLA 做三件事：human_intent 语言→技能提案；失败轨迹→结构化归因假设；仿真 do-预验证（N_sim=20 次干跑）→真机小样本终验证（n_v=8）。纪律继承 Iter3 并升级：**提案≠生效**，必须过双闸（仿真预筛 ρ_sim≥ρ_min + 真机 CI 排零）；**原语白名单**——VLA 不发明新动作，只能在安全原语集合 A_safe 内参数化组合（把 Iter3 的「参数空间纪律」推广到「技能空间」）。
 
-### 3. IP-B1612：表情感知协作调节（AffectModulator）
+**形式化**：提案 Π_v=(a_prim, θ_p, h_v, v_p)：动作原语∈A_safe、参数向量、符号假设、来源置信度。约束解码至类型化 schema；白名单/包络校验失败→拦截记日志；仿真预筛证伪→负样本库；终验证通过→LT_M 入库（lvl=skill）。
 
-**直觉**：反复打扰会让人类烦躁；烦躁表情是「该闭嘴/该改策略」的免费信号。表情作为隐性满意度代理调节求助时机——不确定时先看人脸：人在烦就进延迟队列，人在耐心就立刻问。纪律：表情只做辅助（shaping 权重 λ_aff≤0.1 + 门控信号），绝不作唯一奖励，设备端推理、可一键关闭。
+**创新动机**：验证管道「产能」不变（B_do 与 n_v 有限），但「输入表达力」从参数级扩到技能级；且仿真预筛是真机预算的节流阀——同样在缓解 Iter3 最大风险。
 
-**形式化**：
-- e_t = FER(frame)：8 类情绪概率 + (v_t, a_t)∈[−1,1]² 价效度 + 熵 H(e_t)
-- 满意度代理：ρ_t = w_v·v_t − w_a·a_t − w_H·H(e_t)
-- 求助门控：ask ⟺ u_t > γ_u ∧ (ρ_t < ρ_low ∨ ∃高置信澄清路径)；否则推入 DeferredQuery 队列
-- 辅助奖励：r_t^aff = λ_aff·clip(v_t)，仅 shaping
+### 3. IP-B1615：共情表达调节器（EmpatheticExpressionModulator）
 
-**创新动机**：补齐 W1 缺失的隐性通道；表情不确定度 H(e_t) 反向进入 ρ_t——模型「看不清脸」时自动降低情绪证据权重，与全局不确定性处理哲学一致。
+**直觉**：Iter3 只读不写。机器人说「我在验证刚度假设，约需 2 分钟，期间先用保守策略」，一句话同时完成：管理期望（防烦躁）、解释静默（减少重复打扰）、暴露不确定维度（人知道机器人在怀疑「刚度」时，给的假设更准）。表达纪律：内容**全部引用真实内部状态**（σ、u_c、n_quar、budget、ETA），禁止表演性自信；限频每回合 ≤1 次——表达本身也是打扰，过度表达反噬（定理 5 给出精确条件，实验直接检验）。
 
-### 4. IP-B1609 v3：因果记忆蒸馏（CausalMemoryDistillation）
+**形式化**：expr_t = Expr(u_t, u_c, n_quar, budget, ρ_t)：何时说（进度节点/状态突变事件触发，烦躁时降频）、说什么（模板槽位填充：不确定什么+在做什么+预计多久+当前策略）、怎么说（模态：ρ_t 低→静默或 LED，正常→语音/表情屏，全异步）。
 
-**直觉**：LT_M 条目从「聚类中心」升级为「(模式, 因果效应, 置信区间, 混杂标志)」。晋升必须过因果验证（CI 排零或 do-证实），验证不过者滞留有界隔离区；β_t 不再按时间 tanh，而按「已验证条目占比」调度——记忆可信才敢信记忆。
+**创新动机**：补齐 W7 的「表达侧」；共情从单向读取升级为双向通道，且表达对烦躁的因果作用本身也可被消融实验 do-验证——共情也过因果链，方法论自洽。
 
-**形式化**：
-- 条目：m_j = (pattern_j, ĉ_j, CI_j, conf_j, imp_j)；未验证者滞留隔离区 Q（FIFO 有界）
-- 晋升规则：|ĉ_j| > ε_c ∧ CI_j ∌ 0，或 h∈H_q 被 do-探针证实
-- 混杂标志：与 Z 代理（光照/纹理哈希）强相关 → conf_j=1，读出时降权 exp(−η·conf_j)
-- 调度：β_t = β_max·n_verified/(n_verified+n_quar+κ)；γ_t（人类意图权重）恒定优先
+### 4. IP-B1609 v4：概率混杂记忆蒸馏（CausalMemoryDistillation v4）
 
-**创新动机**：直接拆掉 W3+W4 两个病根，定理 1 给出 Iter2 K-means 蒸馏不具备的伪因果占比上界。
+**直觉**：conf 从二值→概率：conf_prob = P(混杂 | corr(pattern, Ẑ.μ̂), s_z)，经可靠性图（reliability diagram）监控校准；条目扩展 lvl∈{param, skill}；调度计数按**证据等级加权**：do-证实=1.0，Ẑ 调整识别=0.5·exp(−s_z)——证据强度进入可信度，而非只数条目个数。
+
+**形式化**：m_j = (pattern_j, ĉ_j, CI_j, conf_prob_j, imp_j, lvl_j)；晋升判据继承 v3（CI 排零或 do-证实）+ skill 级需终验证通过；β_t = β_max·Σw_e/(Σw_e + n_quar + κ)；读出 w_j = exp(−η·conf_prob_j)。
+
+**创新动机**：拆掉 W8；Ẑ 在线更新使 conf_prob 随环境漂移即时变化（Iter3 的二值 conf 只能等下次蒸馏刷新），伪因果滞留时间进一步缩短。
 
 ### 创新动机（一句话）
 
-把 Iter2 的「观测式适应」整体升级为「干预式因果适应」：反馈→LLM→假设→do-探针→因果记忆→可信度调度，形成一条可审计的因果证据链。
+把 Iter3 的「干预式因果适应」升级为「感知增强 + 产能扩容 + 社会疏导」的因果适应系统 v2：状态估计给证据链供协变量（省预算），VLA 给证据链开技能级入口（宽输入），共情表达给证据链稳住人类合作（打断正反馈）——三面夹击 Iter3 最大风险。
 
 ## 形式化提议（迭代后）
 
-**定义 1（干预式因果配置映射）**
+**定义 5（状态估计辅助因果识别）**
 ```
-SCM: Z ~ P(Z)；C_j 可干预；Y = f_Y(C, Z, ε_Y)
-ACE_j(c) = E[Y | do(C_j = c_j + δ)] − E[Y | do(C_j = c_j)]
-g_causal(c) → (σ, u_e, u_c)，u_c = max_j |Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)|
-j* = argmax_j VarRed(ACE_j) s.t. Cost(j) ≤ b_j, Σ b_j ≤ B_do
-```
-
-**定义 2（LLM 反馈解析纪律）**
-```
-Parse(ℓ, κ) → Π = (Δc, h, p, s)
-生效条件：p ≥ p_min ∧ schema 合法 ∧ 一致性校验通过 ∧ h 经 do-探针证实
-未生效的 Π 仅以权重 p·η_p 作软先验，不直接修改动作
+z_t = (μ, θ, φ_L, I_L, grit) ∈ R⁵；z_t = f(z_{t−1}) + w_t；观测特征 y_t = h(z_t) + v_t
+贝叶斯滤波：p(z_t|o_{1:t}) ∝ P(y_t|z_t)·∫p(z_t|z_{t−1})p(z_{t−1}|o_{1:t−1})dz_{t−1}
+EKF 主路径；χ² 残差一致性 νᵀS⁻¹ν > χ²_{0.99} → 异步粒子重置（N=64）
+Ẑ_t = (μ̂_t, Σ_t)，s_z = tr(Σ_t)/d_z
+Ĉ_adj(c) = (1/K)Σ_k E[Y|c, z_k]，z_k ~ N(μ̂, Σ)   # backdoor with Ẑ posterior, K=16
+u_c(c) = max_j |Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)| + λ_s·s_z
+j* = argmax_j V(j; s_z) s.t. Cost(j) ≤ b_j   # Neyman 聚焦：残余方差大者优先
 ```
 
-**定义 3（表情门控）**
+**定义 6（VLA 提案纪律）**
 ```
-ρ_t = w_v·v_t − w_a·a_t − w_H·H(e_t)
-ask ⟺ u_t > γ_u ∧ (ρ_t < ρ_low ∨ ∃澄清路径)；else DeferredQuery
-r_aff = λ_aff·clip(v_t), λ_aff ∈ [0, 0.1]
-```
-
-**定义 4（因果记忆与可信度调度）**
-```
-m_j = (pattern_j, ĉ_j, CI_j, conf_j, imp_j)
-晋升 ⟺ |ĉ_j| > ε_c ∧ CI_j ∌ 0，或 h ∈ H_q 被 do-证实；否则滞留 Q（|Q| ≤ 16）
-β_t = β_max·n_verified/(n_verified + n_quar + κ)，γ_t ≡ 0.2
-读出：w_j = exp(−η·conf_j)
+Π_v = (a_prim, θ_p, h_v, v_p)，a_prim ∈ A_safe（原语白名单，约束解码强制）
+生效条件：白名单/参数包络校验 ∧ 仿真预筛 ρ_sim ≥ ρ_min ∧ 真机终验证 CI ∌ 0
+未生效 Π_v 只以 v_p·η_v 作软先验；慢系统全异步，绝不阻塞 50ms 控制回路
 ```
 
-**定理 1（伪因果记忆界）** 设因果验证程序的错误发现率为 FDR_proc（bootstrap 置换校准），则 T 轮后 LT_M 中伪因果条目占比的期望 ≤ FDR_proc；隔离区 Q 与 conf 标志只延迟/降权、不影响该界。Iter2 的 K-means 蒸馏对混杂相关性无判别力，故无此界。
+**定义 7（表达策略与烦躁动力学）**
+```
+expr_t = Expr(u_t, u_c, n_quar, budget, ρ_t)，内容仅引用真实内部状态；限频 ≤1/回合
+烦躁动力学：x_{t+1} = (1−δ)·x_t + α·D_t − β·E_t，x ≥ 0
+D_t∈{0,1} 打扰；E_t∈{0,1} 有效表达；有效表达使下次打扰概率乘 (1−κ_e)
+稳态：E[x_∞|表达] = max(0, (α·D̄·(1−κ_e) − β·ē)/δ) < α·D̄/δ ⟺ β·ē > α·D̄·κ_e
+条件失效（过度表达挤占任务/触发新打扰）时反噬——e-B1615 直接检验
+```
 
-**定理 2（干预样本效率）** 线性 SEM 近似 Y = θᵀC + γᵀZ + ε 下，按 A-最优设计选择 do-探针，预算 B_do 内 θ̂ 估计误差以高概率 O(√(tr(M⁻¹)/B_do))；均匀随机干预对应 M ∝ I，误差 O(√(d/B_do))。维度间混杂敏感度差异大时 tr(M⁻¹) ≪ d，干预式严格占优。非线性/非高斯下退化为部分识别区间界，此时 u_c 相应放大。
+**定义 8（概率混杂与证据加权调度）**
+```
+m_j = (pattern_j, ĉ_j, CI_j, conf_prob_j, imp_j, lvl_j)，lvl ∈ {param, skill}
+conf_prob_j = σ(a·corr(pattern_j, Ẑ.μ̂) + b·s_z)   # 可靠性图监控校准
+晋升 ⟺ |ĉ_j| > ε_c ∧ CI_j ∌ 0，或 h 被 do-证实；skill 级另需终验证通过；否则滞留 Q（|Q|≤16）
+β_t = β_max·Σ_j w_e(j) / (Σ_j w_e(j) + n_quar + κ)，w_do=1.0，w_adj=0.5·exp(−s_z)
+读出：w_j = exp(−η·conf_prob_j)
+```
+
+**定理 3（Ẑ 误差下的调整偏差界）** 设 E[Y|c,z] 对 z 为 L-Lipschitz，Y∈[0,Y_max]，滤波后验近似 P̂ 与真实后验的 TV 距离为 ε_tv，则
+|E[Y|do(c)] − ∫E[Y|c,z]dP̂(z)| ≤ L·E_{P̂}‖Z − Z*‖ + 2ε_tv·Y_max，其中 Z* 为真实后验。s_z 是第一项的在线可计算代理（Lipschitz 常数以边界工况校准）→ u_c 的 s_z 项不是启发式而是偏差上界代理；s_z→0 且滤波一致时恢复完全识别。∎
+
+**论证要点**：do 项分解 = 真实调整估计（用真实后验）与后验近似误差之和；前者由 Lipschitz 条件控制后验内采样误差，后者由 TV 距离控制。EKF 一致性自检（χ²）恰是 ε_tv 失控的在线报警器。
+
+**定理 4（Neyman 聚焦的干预预算效率）** 各 (状态区域, 维度) 层的混杂残余方差 V(j,·) 互异时，把 B_do 个探针按 Neyman 分配（n_j ∝ √V_j）相对均匀分配的方差降低因子为 (Σ_j√V_j)²/(d·Σ_j V_j) ≥ 1；V_j 差异越大（正对应 s_z 分布越不均）增益越大。∎
+
+**定理 5（表达对烦躁动力学的稳态改善）** |1−δ|<1 时上述线性递推稳态存在；加表达后稳态严格下降 ⟺ β·ē > α·D̄·κ_e。推论：存在最优表达频率 ē*——过度表达使「表达触发新打扰」项 α 增大，条件反转，烦躁反升。∎
+
+**诚实边界**：非线性/非高斯观测模型下 EKF 有偏，粒子滤波兜底但计算异步；Lipschitz 常数校准依赖边界工况覆盖度，覆盖不足时定理 3 的界失效方向未知——此时应放大 λ_s 并增加干预，系统在 s_z 高时自动如此。
 
 ## 4. 复杂度分析
 
 | 模块 | 耗时 | 硬件 | 备注 |
 |---|---|---|---|
-| FER + VA 头 | 2-4ms | 设备端 GPU/NPU | <2M 参数；opt-out 后 0ms |
-| 因果查表 + u_c 计算 | 0.2-0.5ms | CPU | registry O(1) 查表 |
-| LLM 解析 | 300-900ms | 云/本地大模型 | **异步**，不进控制回路 |
-| do-探针 | 秒级-分钟级 | 真机/仿真 | 事件级，B_do 限频 |
-| 因果记忆读出+conf 降权 | 1-2ms | CPU | 替代 GRU 编码，更省 |
-| 继承模块（编码/检索/RefineNet/融合） | 33-48ms | GPU+CPU | 同 Iter2 |
-| 控制回路总计 | 37-55ms | GPU+CPU | 预算 50ms 内；FER +2ms 由记忆模块省出抵消 |
+| EKF 更新+特征增量 | 0.8-1.5ms | CPU | 5 维；特征复用 obs_visual，不重复前向 |
+| Ẑ 后验采样调整（K=16） | 0.5-1ms | CPU | 并入因果查表路径 |
+| 粒子滤波兜底 | 异步/事件触发 | CPU | N=64，χ² 一致性触发，不进控制回路 |
+| VLA 慢系统 | 0.3-3s | 云/本地大模型 | **异步**，事件触发，绝不进控制回路 |
+| 表达模板+调度 | <0.5ms | CPU | 语音合成/表情渲染异步 |
+| 因果记忆读出 v4 | 1-2ms | CPU | 同 Iter3 + conf_prob 查表 |
+| 继承模块（编码/检索/RefineNet/融合） | 33-48ms | GPU+CPU | 同 Iter3 |
+| 控制回路总计 | 38-56ms | GPU+CPU | 预算 50ms；超载降级序：Ẑ 降频（每 2 帧）→FER 关闭→干预暂停 |
 
 ## 5. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1610 | 干预预算有限+混杂不可识别，u_c 误判 | 观测/调整分歧作混杂探测器；部分识别时输出区间界 | 退回 Iter2 观测式主动学习 |
-| R-B1611 | LLM 幻觉因果假设 | schema 约束+一致性硬校验+do 验证三道闸，零容忍拦截 | 退回数值反馈通道（Iter2 行为） |
-| R-B1612 | FER 误读/隐私/文化差异 | 仅门控不改动作；H(e_t) 降权；设备端+opt-out；λ_aff≤0.1 | 关闭表情通道，等价 Iter2 |
-| R-B1609-v3 | 验证管道积压（Q 满导致晋升停滞） | 有界 FIFO；降级晋升；κ 平滑 | 退回 Iter2 tanh 时间调度 |
-| R-B1601-06 | 继承风险 | 同 UB-B16 | 同 UB-B16 |
+| R-B1613 | Ẑ 滤波误差时序自相关（缓变偏置），调整估计系统性失准且校准失效方向一致 | χ² 一致性自检+粒子重置；协方差老化（Q 膨胀）；可靠性图监控 | 退回 Iter3 哈希代理+分歧探测 |
+| R-B1613-b | EKF 挤占 50ms 预算 | 特征复用；超载降级序 | Ẑ 冻结为最后估计 |
+| R-B1614 | VLA 提案产能淹没终验证管道（提案率>验证率→积压，重演 Iter3 最大风险） | 仿真预筛节流+优先级队列（imp·v_p·新颖性）+有界提案队列 | 退回纯语言假设通道（Iter3） |
+| R-B1615 | 过度表达/表达挤占任务/内容失真 | 限频 ≤1/回合；模板只引用真实内部状态；烦躁时自动降频静默 | 关闭表达通道，等价 Iter3 |
+| R-B1609-v4 | conf_prob 校准漂移（Ẑ 误差相关时高估可信度） | 可靠性图监控+定期置换重校准 | 退回二值 conf（Iter3） |
+| R-B1610-12 | 继承 Iter3 风险 | 同 Iter3 | 同 Iter3 |
 
 ## 6. 实验设计
 
-### e-B1610 干预式因果映射效应
-- 数据：G1 Walking × 40 配置 × 注入混杂因子（光照↔位置伪相关强度 3 档）× B_do∈{0,10,30,60}
-- 假设：B_do=30 时未见配置 AUC ≥ Iter2+5pt；LT_M 伪因果率 ≤ 5%（Iter2 ~20%+）
-- 指标：AUC、ACE 估计误差、伪因果滞留率、u_c 与真实混杂强度的相关性
+### e-B1613 状态估计效应
+- 数据：G1 Walking × 可测真值场地（摩擦/坡度/光照可控）× 传感消融（力觉+/−、视觉+/−）× B_do∈{0,5,10,15,30}
+- 假设：Ẑ 误差 <15% 满量程时，相同 AUC 所需 B_do 从 Iter3 的 30 降至 ≤15；Ĉ_adj 偏差对比哈希代理降 ≥40%；u_c 与真实混杂强度相关性显著提升
+- 指标：Ẑ 估计误差、B_do-AUC 曲线、Ĉ_adj 偏差、u_c-混杂相关性、χ² 报警率
 
-### e-B1611 LLM 反馈解析效应
-- 数据：300 条剧本化反馈 × 6 类（参数修正/后果描述/比喻/否定/歧义/域外）
-- 假设：解析准确率 ≥ 85%；应用 Δc 后对应任务成功率 +10pt；幻觉拦截率 100%
-- 指标：解析准确率、Δc 应用增益、拦截率、澄清请求率
+### e-B1614 VLA 慢系统效应
+- 数据：新技能需求场景（上坡/湿滑/跨越）× 200 轮 × 人类语言级技能建议
+- 假设：仿真预筛后真机终验证通过率 ≥70%（对比直接真机 ~50%）；技能入库后相关场景成功率 +15pt；控制回路零超时（VLA 全异步回归证明）；白名单外提案拦截率 100%
+- 指标：提案生成率、预筛通过率、终验证通过率、技能增益、控制回路延迟分布、提案队列积压
 
-### e-B1612 表情感知门控效应
-- 数据：仿真会话 × 剧本化人类情绪轨迹（耐心/烦躁/中性）× 60 轮
-- 假设：打扰率 ↓40% 且成功率不降；烦躁期主动静默 ≥ 80%
-- 指标：打扰率、成功率、信任分（模拟）、烦躁恢复时间、FER 关闭消融
+### e-B1615 共情表达效应
+- 数据：会话 × 剧本烦躁轨迹 × 表达{关, 标准, 过度（频率×3）}
+- 假设：打扰率相对 Iter3 门控基线再 ↓25%、烦躁恢复时间 ↓30%；**过度表达反噬**（烦躁回升）——直接检验定理 5 条件的单调性边界
+- 指标：打扰率、烦躁轨迹、信任分、表达消融、过度表达反噬曲线、表达内容与真实状态的一致率
 
-### e-B1609-v3 因果记忆蒸馏效应
-- 数据：300 轮长程多目标搬运 × 注入伪相关（前期光照与失败耦合，后期解除）
-- 假设：耦合解除后 20 轮内 success 恢复 ≥ 95%（Iter2 因伪因果滞留约 70%）；Q 积压 ≤ 16 恒成立
-- 指标：success 演变、伪因果滞留时长、n_verified/n_quar 调度曲线、β_t 动态图
+### e-B1609-v4 概率混杂标志效应
+- 数据：300 轮长程多目标搬运 × 注入伪相关（前期光照-失败耦合，后期解除）× Ẑ 传感
+- 假设：耦合解除后 10 轮内 success 恢复 ≥95%（Iter3 为 20 轮）；conf_prob 与真实混杂的 AUROC ≥ 0.85 且校准曲线不漂移
+- 指标：恢复速度、conf_prob 校准曲线（reliability diagram）、Q 积压 ≤16、证据加权调度曲线
 
 ### 消融
-去 FER / 去 LLM / 相关性蒸馏 vs 因果蒸馏 / u_c 关闭——验证四个升级的贡献可分离。
+去 Ẑ（退哈希代理）/ 去 VLA / 去表达 / 去 Neyman 聚焦 / 去 conf_prob（退二值）——验证五个升级贡献可分离；全关后与 UB-P-CAB 输出逐位一致（回归测试项）。
 
 ## 7. 创新点清单状态
 
 | 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1610 CausalConfigMapper | 混杂下的因果可行性映射 | 从「观测采样」到「do-探针+混杂探测」 | 中 | 2 GPU 8h | ①SCM 建模 ②u_c 探测器 ③A-最优干预 | R-B1610 | **新增·主线** |
-| IP-B1611 LLM-FeedbackParser | 语言反馈→因果假设 | 从「结构化 token」到「LLM 解析+假设纪律」 | 高 | 0.5 人日 + API | ①schema 约束 ②一致性校验 ③假设队列 | R-B1611 | **新增·主线** |
-| IP-B1612 AffectModulator | 隐性情绪通道 | 从「显式意图」到「显式+表情门控」 | 高 | 1 GPU 4h | ①FER 接入 ②门控 ③shaping | R-B1612 | **新增·主线** |
-| IP-B1609-v3 CausalMemoryDistillation | 记忆伪因果免疫 | 从「聚类晋升+时间调度」到「因果晋升+可信度调度」 | 高 | 1 GPU 5h | ①条目扩展 ②晋升判据 ③调度替换 | R-B1609-v3 | **升级·主线** |
-| MultimodalIntentInterface | 双通道人机接口 | 显式手势/语音 + 隐式表情 | 高 | 0.3 人日 | 合并 Iter2 接口与 AffectGate | R-B1612 | **升级** |
-| DecGraspPlannerV2（条件化） | 失败归因细化 RefineNet | RefineNet 以 conf 模式为条件 | 高 | 0.5 人日 | 归因模式 one-hot 注入 | 继承 R-B1607-v2 | **继承·小改** |
-| FeedbackBot v3 | 因果记忆 BOT | BOT 集成 v3 记忆 | 高 | 0.2 人日 | 10 行代码 | - | 继承·升级 |
+| IP-B1613 EnvStateEstimator | 可感知混杂不该靠干预硬试 | 从「哈希代理+事后分歧」到「在线后验+χ² 自检+预算聚焦」 | 中高 | 1 GPU 6h | ①EKF+特征复用 ②χ² 自检 ③Neyman 聚焦 | R-B1613 | **新增·主线** |
+| IP-B1614 VLA-SlowProposer | 技能级提案入口 | 从「参数级假设」到「白名单技能提案+仿真预筛双闸」 | 中 | 2 GPU 10h + API | ①VLA 接入 ②原语白名单 ③仿真预验证 | R-B1614 | **新增·主线** |
+| IP-B1615 EmpatheticExpression | 双向共情输出 | 从「只读不写」到「如实状态播报+限频+反噬边界」 | 高 | 0.5 人日 | ①模板槽位 ②限频调度 ③烦躁动力学校准 | R-B1615 | **新增·主线** |
+| IP-B1610-v2 预算聚焦干预 | 干预预算花在刀刃 | 从「A-最优」到「Neyman 分层×s_z 聚焦」 | 高 | 0.5 人日 | VarRed→V(j,s_z) | R-B1613 | **升级** |
+| IP-B1611-v2 假设通道扩展 | 接纳技能级假设 | H_q 支持 h_v 与 h 并存 | 高 | 0.2 人日 | 队列 schema 扩展 | - | 升级·小改 |
+| IP-B1612-v2 门控吸收管道状态 | 门控依据更全 | AffectGate 加入 n_quar/进度/budget | 高 | 0.3 人日 | 门控特征扩展 | R-B1615 | 升级·小改 |
+| IP-B1609-v4 CausalMemoryDistillation | 概率混杂+证据强度 | 从「二值 conf+计数调度」到「conf_prob+加权调度」 | 高 | 1 GPU 4h | ①条目扩展 ②校准监控 ③调度替换 | R-B1609-v4 | **升级·主线** |
+| MultimodalIntentInterface v2 | 三通道人机接口 | 显式手势/语音 + 隐式读取 + 主动表达 | 高 | 0.3 人日 | 合并 Iter3 接口+表达 | R-B1615 | 升级 |
+| DecGraspPlannerV2 / FeedbackBot | 继承 | 同 Iter3 条件化 | 高 | 0.2 人日 | lvl 条件注入 | 继承 | 继承 |
 
 ## 8. 来源清单
 
-1. AffectNet 表情数据集: http://mohammadmahoor.com/affectnet/
-2. FER2013: https://www.kaggle.com/c/challenges-in-representation-learning-facial-expression-recognition-challenge
-3. OpenFace 2.0（AU/VA 检测）: https://github.com/TadasBaltrusaitis/OpenFace
-4. Eureka: Human-Level Reward Design via Coding LLMs: https://arxiv.org/abs/2310.12931
-5. Text2Reward: https://arxiv.org/abs/2309.11489
-6. Language to Rewards for Robotic Skill Synthesis: https://arxiv.org/abs/2306.08647
-7. Causal Confusion in Imitation Learning: https://arxiv.org/abs/1905.11979
-8. DoWhy: https://github.com/py-why/dowhy
-9. 继承 Iter2 来源 1-6（GraspNet / Active Learning / Memory Consolidation / Intent Recognition / FAISS / OSQP）
+1. Thrun, Burgard, Fox, *Probabilistic Robotics*（EKF/粒子滤波/一致性检验标准方法）
+2. RT-2: Vision-Language-Action Models: https://arxiv.org/abs/2307.15818
+3. OpenVLA: An Open-Source Vision-Language-Action Model: https://arxiv.org/abs/2406.09246
+4. Octo: An Open-Source Generalist Robot Policy: https://arxiv.org/abs/2405.12213
+5. EmpatheticDialogues (Rashkin et al.): https://arxiv.org/abs/1811.00207
+6. Neyman 分配/分层抽样（标准统计方法，见 Lachin et al.）
+7. 继承 Iter3 来源 1-9（AffectNet / FER2013 / OpenFace / Eureka / Text2Reward / L2R / Causal Confusion / DoWhy / Iter2 来源）
 
 ## 9. 本轮最大风险（一句话）
 
-最大风险：干预预算有限与 LLM 假设先验偏差叠加，低预算下「因果验证管道」本身可能成为新瓶颈，把未充分验证的伪因果以更高置信度写入长期记忆——错误比 Iter2 更隐蔽、更难撤销。
+最大风险：状态估计的滤波器动力学使 Ẑ 误差具有时序自相关（缓变偏置而非独立噪声），置换/bootstrap 校准的独立性前提被打破——「已调整」的伪因果将以校准失效的方式批量晋升，且 Neyman 聚焦会主动把干预预算从「Ẑ 看似自信」的区域挪走，形成「最自信处最错」的逆选择，比 Iter3 的「未验证写入」更隐蔽、更难被现有闸门发现。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B16-Iter3 产物：Causal-Affect-Augmented Bipedal Policy (UB-P-CAB)
+# UB-B16-Iter4 产物：Causal-State-Empathetic Bipedal Policy (UB-P-CASE)
 
-> 承接 UB-B16-Iter2（UB-P-UMP）。本轮核心升级：IP-B1610 干预式因果配置映射 / IP-B1611 LLM 语义反馈解析器 / IP-B1612 表情感知协作调节 / IP-B1609 v3 因果记忆蒸馏。DecomposedGraspPlannerV2 保留并小幅条件化；HumanIntentInterface → MultimodalIntentInterface（显式手势/语音 + 隐式表情双通道）。全部升级不改变 Iter2 的接口与回退路径，模块全关时行为与 UB-P-UMP 逐位一致（回归测试项）。
+> 承接 UB-B16-Iter3（UB-P-CAB）。本轮核心升级：IP-B1613 环境状态估计器 / IP-B1614 VLA 慢系统提案器 / IP-B1615 共情表达调节器 / IP-B1610-v2 Neyman 聚焦干预 / IP-B1609 v4 概率混杂记忆蒸馏。Iter3 四主线全部保留：IP-B1611 假设通道扩展（接纳技能级假设）、IP-B1612 门控吸收管道状态、MultimodalIntentInterface 升级为三通道（显式手势/语音 + 隐式表情读取 + 主动表达）。全部升级不改变 Iter3 的接口与回退路径，模块全关时行为与 UB-P-CAB 逐位一致（回归测试项）。
 
 ## 0. 本轮检索事实底座
 
 | # | 事实 | 来源 | 检索日期 |
 |---|---|---|---|
-| F25 | AffectNet/FER2013 上 <2M 参数轻量 FER 可设备端推理 2-4ms，8 类准确率 75-85%，价效度回归可用 | AffectNet / FER2013 / OpenFace 2.0 | 2026-12-04 |
-| F26 | Eureka / Text2Reward：LLM 将自然语言映射为结构化奖励/参数，经 ground-truth 验证后用于 RL，幻觉由验证环节拦截 | arXiv:2310.12931, 2309.11489 | 2026-12-04 |
-| F27 | Causal Confusion：模仿/RL 中的伪相关导致策略腐化，干预式数据可解除混杂 | arXiv:1905.11979 | 2026-12-04 |
-| F28 | DoWhy 提供因果效应估计 + 反驳检验（refute）标准工具链，bootstrap CI 排零为常用显著性判据 | github.com/py-why/dowhy | 2026-12-04 |
-| F21-F24 | 继承 Iter2 事实底座（GraspNet 协方差编码 / 主动学习 / 双通道记忆 / 意图识别） | 同 Iter2 | 2026-12-04 |
+| F29 | EKF/粒子滤波是机器人状态估计标准工具；5 维低维状态解析更新在 CPU 上亚毫秒级；χ² 残差一致性检验（Normalized Innovation Squared）是滤波器失准的标准在线报警器 | Thrun/Burgard/Fox, Probabilistic Robotics | 2026-12-04 |
+| F30 | RT-2/OpenVLA/Octo 证明 VLA 可将视觉-语言输入映射为动作 token 序列；推理延迟 0.3-3s 量级，不适合 50ms 控制回路，但适合低频慢系统；约束解码可限定输出到指定动作集合 | arXiv:2307.15818, 2406.09246, 2405.12213 | 2026-12-04 |
+| F31 | 共情表达（如实状态播报）实证上降低对话方烦躁、提升信任与等待意愿；但过度/虚假表达反噬信任 | EmpatheticDialogues 及后续实证研究, arXiv:1811.00207 | 2026-12-04 |
+| F32 | Neyman 分配（n_j ∝ √V_j）是分层实验方差最小化的标准结果，均匀分配的方差损失因子为 (Σ√V_j)²/(d·ΣV_j) ≥ 1 | 分层实验设计标准文献 | 2026-12-04 |
+| F25-F28 | 继承 Iter3 事实底座（轻量 FER / Eureka 验证纪律 / Causal Confusion / DoWhy bootstrap CI） | 同 Iter3 | 2026-12-04 |
 
 ## 1. 符号总表（本轮新增/变更）
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| C=(C_1..C_4) | 配置维度（尺度 s/位置 p/朝向 o/刚度 k），可干预 | 继承 Iter2 c_hier |
-| Z | 环境混杂（光照/摩擦/纹理），不可观测 | 新增 |
-| Y∈{0,1} | 任务成败 | 继承 |
-| ACE_j | 维度 j 的平均因果效应 E[Y|do(C_j=c_j+δ)]−E[Y|do(C_j=c_j)] | 新增 |
-| CI_j | ACE_j 的 bootstrap 置信区间（B=200） | 新增 |
-| (σ, u_e, u_c) | 可行概率 / 认知不确定性 / 因果不可识别度 | Iter2 的 u 拆分 |
-| j*, b_j, B_do | 干预维度选择 / 单维度预算 / 总预算 | 新增 |
-| Π_t=(Δc_t, h_t, p_t, s_t) | LLM 解析产物：修正向量/因果假设/置信度/作用域 | 新增 |
-| H_q / Q | 假设队列 / 未验证隔离缓冲（FIFO，|Q|≤16） | 新增 |
-| e_t, (v_t,a_t), H(e_t) | 表情嵌入 / 价效度 / 表情熵 | 新增 |
-| ρ_t | 人类满意度代理 | 新增 |
-| m_j=(pattern_j, ĉ_j, CI_j, conf_j, imp_j) | LT_M 因果条目 | Iter2 条目扩展 |
-| n_verified, n_quar | 已验证 / 隔离中条目数 | 调度依据 |
-| λ_aff, p_min, ε_c, κ | shaping 上限 / 解析阈值 / 因果阈值 / 调度平滑 | 新增超参 |
+| z=(μ,θ,φ_L,I_L,grit) | 隐环境状态：摩擦/坡度/光照方向/光强/纹理粒度，R⁵ | Iter3 的 Z 代理升级 |
+| μ̂_t, Σ_t, s_z | Z 后验均值/协方差/归一化不确定度 tr(Σ)/d_z | 新增 |
+| Ẑ 调整估计 Ĉ_adj | (1/K)Σ_k E[Y\|c,z_k], z_k~N(μ̂,Σ)，K=16 | 替代哈希分层 |
+| A_safe | 动作原语白名单（stepping/grasping/recovery/...） | 新增，约束解码强制 |
+| Π_v=(a_prim,θ_p,h_v,v_p) | VLA 技能提案：原语/参数/符号假设/来源置信度 | 新增 |
+| ρ_sim, n_v | 仿真预筛通过率与干跑次数（N_sim=20）/ 真机终验证样本（8） | 新增 |
+| expr_t | 表达输出：模板槽位（不确定什么+在做什么+ETA+当前策略） | 新增 |
+| x_t, α, β, δ, κ_e | 烦躁水平动力学参数 | 新增 |
+| conf_prob_j | 概率混杂标志 = σ(a·corr+b·s_z) | Iter3 二值 conf 升级 |
+| lvl_j ∈ {param, skill} | 记忆条目层级 | 新增 |
+| w_e(j) | 证据权重：do-证实=1.0，Ẑ 调整识别=0.5·exp(−s_z) | 调度计数加权 |
+| λ_s, τ_s, ρ_min, η_v | u_c 的 s_z 系数 / 聚焦阈值 / 预筛阈值 / 软先验系数 | 新增超参 |
 
 ## 2. 核心设计
 
-### 2.1 IP-B1610 CausalConfigMapper（迭代自 IP-B1608 v2）
-
-**一句话**：把 Iter2 的「u 高→观测采样」升级为「u_c 高→do-探针干预、u_e 高→观测采样（预算耗尽回退）」，评分器输出三元组并维护各维度因果效应表。
+### 2.1 IP-B1613 EnvStateEstimator（控制回路内，EKF 主路径）
 
 ```
-Algorithm CausalCheckFeasible(config, state):
+Algorithm EnvEstimate(obs, prev=(μ̂,Σ)):
+  1. 特征增量提取（复用 obs_visual，不重复前向）：
+     f_foot ← 足底六维力滑动前蠕变特征（斜率+方差比）
+     f_imu  ← IMU 振动谱矩（2-8Hz / 8-20Hz 能量比）
+     f_vis  ← 图像光照方向/强度统计 + 纹理粒度直方图
+  2. EKF 预测：μ̂ ← f(μ̂)；Σ ← FΣFᵀ + Q   # f=缓漂随机游走，F≈I；Q 带老化膨胀
+  3. EKF 更新：K ← ΣHᵀ(HΣHᵀ+R)⁻¹；μ̂ ← μ̂ + K(z_feat − h(μ̂))；Σ ← (I−KH)Σ
+  4. 一致性自检：ν ← z_feat − h(μ̂)；S ← HΣHᵀ+R
+     if νᵀS⁻¹ν > χ²_{0.99}(5)：触发粒子重置事件（异步，N=64 粒子）
+  5. s_z ← tr(Σ)/d_z；return (μ̂, Σ, s_z)
+```
+
+**改进动机**：Iter3 的 Z 代理（光照/纹理哈希）是粗粒度、无不确定度的点值；本版给后验。s_z 直接进入 u_c 与 conf_prob——「看不清的地方」被显式建模，而不是等两种估计器打架才报警。
+
+### 2.2 IP-B1610-v2 CausalConfigMapper（Neyman 聚焦干预）
+
+```
+Algorithm CausalCheckFeasibleV2(config, state, Ẑ):
   1. c_hier ← HierarchicalEncode(config)
-  2. (σ, u_e, u_c) ← g_causal(φ_hier(c_hier))
-  3. if σ > τ_σ and u_c < τ_c:
-       return π(state, config)
-  4. j* ← argmax_j VarRed(ACE_j; CI_j)  s.t. b_j > 0, Cost(j) ≤ b_j
-     # VarRed：干预前后 ACE_j 方差降幅；线性近似下由 Fisher 信息 A-最优准则给出
-  5. if j* 存在 and budget_do > 0:
-       执行 do(C_{j*} = c_{j*} + δ)（固定其余维度与 Z 代理）
-       记录 (C, Y) 干预对；ACE_{j*} ← 更新；CI_{j*} ← bootstrap(B=200)
-       budget_do ← budget_do − 1
-  6. elif u_e > τ_e:   # 干预预算耗尽时的回退（Iter2 行为）
-       观测采样
-  7. else:
-       action ← FallbackPolicy(state)
-  8. return (σ, u_e, u_c, action)
-
-u_c 的定义（混杂敏感度上界，不需要知道 Z 的真实结构）：
-  u_c(c) = max_j |Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)|
-  其中 Ĉ_obs 用朴素观测差分，Ĉ_adj 用 Z 代理（光照/纹理哈希）分层调整；
-  两者分歧越大 → 混杂嫌疑越重 → 越优先干预。
+  2. Ĉ_adj(c) ← (1/K)Σ_k E[Y|c, z_k], z_k ~ N(μ̂, Σ)   # backdoor with Ẑ posterior
+  3. (σ, u_e, u_c) ← g_causal(φ_hier(c_hier), Ẑ)
+     u_c(c) = max_j |Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)| + λ_s·s_z
+  4. if σ > τ_σ and u_c < τ_c: return π(state, config)
+  5. 预算聚焦：j* ← argmax_j V(j; s_z, CI_j)  s.t. Cost(j) ≤ b_j, budget_do > 0
+     # V 为混杂残余方差；Neyman：n_j ∝ √V_j（定理 4），s_z 高的 (区域,维度) 优先
+  6. if j* 存在 and s_z > τ_s:
+       do(C_{j*} = c_{j*}+δ)（固定其余维度与 Ẑ 分层）；更新 ACE/CI；budget_do−1
+  7. elif s_z ≤ τ_s and u_e > τ_e:  # Ẑ 调整已识别，仅观测采样补充
+       观测采样（不烧 do 预算）
+  8. else: action ← FallbackPolicy(state)
+  9. return (σ, u_e, u_c, action)
 ```
 
-**改进动机**：Iter2 主动学习「哪里不确定看哪里」，对混杂盲；本版「哪里混杂干预哪里」，并以观测/调整估计的分歧作为混杂探测器。
+**改进动机**：Iter3 干预选择只看 VarRed(ACE_j)；本版加入 s_z 聚焦——Ẑ 后验已识别的区域不烧预算，把 B_do 全部对准「看不清 + 混杂嫌疑重」的层（定理 4 保证严格不劣）。
 
-### 2.2 IP-B1611 LLM-FeedbackParser（异步，不进控制回路）
-
-```
-Algorithm ParseFeedback(ℓ_t, κ_t):   # 事件驱动，延迟 300-900ms 可容忍
-  1. prompt ← Schema{Δc: vec4, h: (dim_j, dir, effect), p: float, s: enum}
-              + κ_t(压缩任务上下文) + ℓ_t
-  2. Π_t ← LLM.constrained_decode(prompt)   # JSON-schema 约束解码
-     schema 违例 → p_t ← 0
-  3. if p_t < p_min(=0.6):
-       经 AffectGate 判断时机后请求澄清；或退回数值反馈通道
-  4. 一致性校验（硬拦截，零容忍）：
-       a. Δc 支撑维度 ∈ {s, p, o, k}
-       b. dir 满足单调性物理先验（如 k↑ → slip↑ 方向声明自洽）
-       c. ‖Δc‖ ≤ 安全包络 ‖Δc‖_max
-       任一失败 → 丢弃并记入 parse_log（供 e-B1611 幻觉拦截率统计）
-  5. H_q ← H_q ∪ {(h_t, p_t, t)}；Δc_t 以软先验方式微调 φ_hier 提议分布：
-       φ_hier ← φ_hier + η_p·p_t·Proj(Δc_t)   # 只影响提议，不直接改动作
-```
-
-**改进动机**：Iter2 人机接口只接受结构化 token，表达力窄；LLM 补齐语言层，但以「假设纪律」（schema+校验+do 验证）吸收 Eureka 经验：LLM 输出必须经验证才可信赖。
-
-### 2.3 IP-B1612 AffectModulator（隐性人机通道）
+### 2.3 IP-B1614 VLA-SlowProposer（异步，事件触发）
 
 ```
-Algorithm AffectGate(obs_visual, u_t, H_q):
-  1. f ← FaceDetect(crop(obs_visual));  e_t ← FER(f)   # on-device CNN <2M 参数
-  2. (v_t, a_t) ← VA_head(e_t);  H_e ← entropy(e_t)
-  3. ρ_t ← w_v·v_t − w_a·a_t − w_H·H_e    # H_e 大 → 看不清脸 → 情绪证据降权
-  4. 求助决策：
-     if u_t > γ_u and (ρ_t < ρ_low or ∃ h∈H_q, p_t ≥ p_min):
-        立即求助（显式询问或播报已验证修正）
-     else:
-        DeferredQuery.push((u_t, config))   # 人情绪恢复后批处理
-  5. r_t^aff ← λ_aff·clip(v_t), λ_aff ≤ 0.1  # 仅辅助 shaping，可 opt-out
-  6. return ρ_t, r_t^aff
+Algorithm SlowPropose(event):   # event ∈ {intent, failure, 周期巡检 N=20 回合}
+  1. Π_v ← VLA.constrained_decode(意图/失败轨迹摘要, 原语白名单 A_safe)
+     # 约束解码：a_prim 只能取 A_safe 内 token；θ_p 有安全包络
+  2. 校验：a_prim ∈ A_safe ∧ ‖θ_p‖ ≤ 包络 ∧ schema 合法；任一失败 → 拦截记日志
+  3. 仿真 do-预验证：N_sim=20 次干跑（固定其余维度），统计通过率 ρ_sim
+     ρ_sim < ρ_min(=0.7) → 证伪，写入负样本库，h_v 记为 unsupported
+  4. else 入真机终验证队列（有界，容量 8；优先级 = imp·v_p·新颖性）
+  5. 真机终验证：n_v=8 小样本 → bootstrap CI 排零 → h_v 证实 → LT_M 入库（lvl=skill）
+  6. 全程异步；提案队列满时拒新提案并触发 IP-B1615 表达告知等待时间
 ```
 
-**设计纪律**：FER 误读的代价被三层限制——(i) 只影响「何时问」，不影响「做什么」；(ii) H(e_t) 高时自动降权；(iii) λ_aff 上限 0.1 且可关闭，关闭后行为等价 Iter2。
+**改进动机**：Iter3 验证管道只收参数级假设（W6）；本版开技能级入口，且仿真预筛使真机预算（B_do/n_v）只花在预筛存活者身上——管道产能不变、有效输入翻倍。原语白名单把 LLM 纪律从参数空间推广到技能空间：VLA 永远不能发明动作，只能组合。
 
-### 2.4 IP-B1609 v3 CausalMemoryDistillation（迭代自 IP-B1609 v2）
+### 2.4 IP-B1615 EmpatheticExpressionModulator（限频，全异步输出）
 
 ```
-Algorithm Distill(ST_M, LT_M, H_q, Z_proxy):   # 每 N=8 轮
-  1. for m ∈ ST_M 中待晋升者（按 imp 排序）:
-       if ∃ h∈H_q 覆盖 m.pattern 且 do-探针已证实:
-           m̂ ← (pattern, ĉ_h, CI_h, conf=0, imp) → LT_M
-       elif bootstrap |ĉ| > ε_c and CI ∌ 0:
-           m̂ ← (pattern, ĉ, CI, conf=0, imp) → LT_M
-       else:
-           Q ← Q ∪ {m}   # FIFO，容量 |Q| ≤ 16；Q 满时挤掉 imp 最低者
-  2. conf 标注：corr(m.pattern, Z_proxy) > ρ_z → conf_j ← 1
-  3. H_q 中已被 do-证实/证伪的假设出队；证伪者写入负样本库
-  4. 调度更新：
-     β_t ← β_max · n_verified / (n_verified + n_quar + κ),  κ=5
-     α_t ← 1 − β_t − γ_t,  γ_t ≡ 0.2（人类意图恒定优先）
-  5. 读出降权：w_j ← exp(−η·conf_j)，π_adapt 融合时乘 w_j
+Algorithm Empathize(state, ρ_t):   # 事件触发：进度节点/状态突变；限频 ≤1/回合
+  1. if not expr_on: return
+  2. if ρ_t < ρ_low and 已表达: return        # 烦躁时降频——表达也是打扰
+  3. 模板槽位填充（只引用真实内部状态）：
+     「我不确定 {argmax u_c 维度}，正在 {do-探针/等待验证}，
+       预计 {ETA(budget, n_quar)}，期间用 {Fallback 策略名}」
+  4. 模态选择：ρ_t < ρ_low → LED/静默；否则语音/表情屏（合成异步，不占控制预算）
+  5. 内容一致性自检：播报的 n_quar/budget 必须取自当帧内存快照（禁止表演性自信）
 ```
 
-**与 Iter2 的差异**：晋升依据从「聚类中心+recency」改为「因果验证」，调度依据从「时间 tanh」改为「验证占比」，读出增加混杂降权。接口与回退不变（conf 全 1 或 Q 空时退化为 Iter2 行为）。
+**设计纪律**：表达只改「何时说、说什么」，绝不改动作选择；限频与烦躁降频是定理 5 反噬条件（β·ē > α·D̄·κ_e 可能反转）的直接工程化。
 
-## 3. 集成：CausalAffectFeedbackBipedalPolicyWrapper
+### 2.5 IP-B1609 v4 CausalMemoryDistillation（每 N=8 轮）
+
+```
+Algorithm DistillV4(ST_M, LT_M, H_q, Ẑ):
+  1. for m ∈ ST_M 待晋升者（按 imp 排序）:
+       if ∃h_v ∈ H_q 覆盖 m.pattern 且终验证通过:
+           m̂ ← (pattern, ĉ, CI, conf_prob, imp, lvl=skill) → LT_M
+       elif bootstrap |ĉ| > ε_c ∧ CI ∌ 0:
+           m̂ ← (pattern, ĉ, CI, conf_prob, imp, lvl=param) → LT_M
+       else: Q ← Q ∪ {m}（FIFO，|Q| ≤ 16，满则挤 imp 最低者）
+  2. conf_prob ← σ(a·corr(pattern, Ẑ.μ̂) + b·s_z)   # 可靠性图监控，月度置换重校准
+  3. H_q 出队已证伪假设 → 负样本库
+  4. 证据加权调度：β_t ← β_max·Σ_j w_e(j)/(Σ_j w_e(j) + n_quar + κ)，κ=5
+     w_e(do-证实)=1.0；w_e(Ẑ 调整识别)=0.5·exp(−s_z)——证据强度进可信度
+  5. 读出降权：w_j ← exp(−η·conf_prob_j)
+```
+
+**与 Iter3 的差异**：conf 二值→概率（随 Ẑ 在线更新，不等下次蒸馏）；条目加 lvl；调度从「数条目」改为「加权证据」。回退不变：conf_prob 退二值、lvl 恒 param、w_e 恒 1 时逐位退化为 v3。
+
+### 2.6 集成：CausalStateEmpathyBipedalPolicyWrapper
 
 ```python
-class CausalAffectFeedbackBipedalPolicyWrapper:
+class CausalStateEmpathyBipedalPolicyWrapper:
     def __init__(self, base_policy, budget_ms=50):
         self.base = base_policy
         self.walk_encoder = EncoderWalk()
@@ -324,14 +322,17 @@ class CausalAffectFeedbackBipedalPolicyWrapper:
         self.risk_encoder = EncoderRisk()
 
         self.transformer_walk = UncertaintyAwareTransformer()
-        self.grasp_planner = DecomposedGraspPlannerV2()      # Iter2 保留
+        self.grasp_planner = DecomposedGraspPlannerV2()      # Iter2/3 保留
         self.transformer_risk = UncertaintyAwareTransformer()
 
         self.fusion = CrossAttentionFusion()
-        self.causal_planner = CausalConfigMapper()            # IP-B1610 新增
-        self.feedback_memory = CausalMemoryModuleV3()         # IP-B1609 v3 升级
-        self.intent_interface = MultimodalIntentInterface()   # IP-B1612 升级（显式+表情）
-        self.llm_queue = AsyncLLMFeedbackQueue()              # IP-B1611 异步通道
+        self.env_estimator = EnvStateEstimator()              # IP-B1613 新增
+        self.causal_planner = CausalConfigMapperV2()          # IP-B1610-v2 升级
+        self.feedback_memory = CausalMemoryModuleV4()         # IP-B1609 v4 升级
+        self.intent_interface = TrilateralIntentInterface()   # 三通道：显式+读取+表达
+        self.llm_queue = AsyncLLMFeedbackQueue()              # Iter3 保留
+        self.slow_proposer = VLASlowProposer(whitelist=A_SAFE)  # IP-B1614 新增
+        self.expression = EmpatheticExpression()              # IP-B1615 新增
 
         self.cost_opt = ConcurrentBudget(budget_ms)
 
@@ -339,16 +340,20 @@ class CausalAffectFeedbackBipedalPolicyWrapper:
     def metadata(self):
         m = dict(self.base.metadata)
         m["concurrent_control"] = {
-            "mode": "causal_affect_augmented_bipedal",
+            "mode": "causal_state_empathy_bipedal",
             "budget_ms": self.cost_opt.budget,
             "modules": ["walk", "grasp_uncertainty", "risk",
-                        "causal_config", "causal_memory", "multimodal_intent"],
+                        "env_state_estimation", "causal_config",
+                        "causal_memory", "trilateral_intent", "vla_slow"],
         }
+        m["state_estimate"] = self.env_estimator.summary()   # μ̂ 对角 + s_z
         m["causal_registry"] = self.causal_planner.registry_summary()
-        m["memory_status"] = self.feedback_memory.status()
+        m["memory_status"] = self.feedback_memory.status()   # 含 conf_prob 校准状态
+        m["pipeline"] = self.slow_proposer.queue_status()    # 提案/验证队列
         return m
 
-    def get_action(self, obs, human_intent=None, affect_on=True):
+    def get_action(self, obs, human_intent=None, affect_on=True,
+                   estimate_on=True, expr_on=True):
         with torch.no_grad():
             h_walk = self.walk_encoder(obs)
             h_grasp, obs_visual = self.grasp_encoder.get_visual(obs)
@@ -358,162 +363,188 @@ class CausalAffectFeedbackBipedalPolicyWrapper:
             out_grasp = self.grasp_planner(h_grasp, obs_visual)
             out_risk = self.transformer_risk(h_risk)
 
-        # 1) 隐性情绪门控（控制回路内，仅 FER 轻量推理）
+        # 1) 环境状态估计（控制回路内，特征复用 obs_visual）
+        Zhat = self.env_estimator.update(obs, obs_visual) if estimate_on \
+               else self.env_estimator.frozen()          # 关闭→冻结哈希代理
+
+        # 2) 隐性情绪门控（Iter3 保留 + 管道状态输入）
         rho, r_aff = self.intent_interface.affect_gate(
-            obs_visual, u_t=self.causal_planner.last_u(), active=affect_on)
+            obs_visual, u_t=self.causal_planner.last_u(),
+            n_quar=self.feedback_memory.n_quar, active=affect_on)
 
-        # 2) 因果配置检查（查表 O(1)；必要时触发 do-探针，事件级不占预算）
-        action_cfg = self.causal_planner.check(obs, rho)
+        # 3) 因果配置检查（查表 O(1) + Ẑ 调整；必要时触发 do-探针，事件级）
+        action_cfg = self.causal_planner.check(obs, Zhat, rho)
 
-        # 3) 因果记忆融合（conf 降权读取）
+        # 4) 因果记忆融合（conf_prob 降权读取）
         action = self.feedback_memory.enhanced_fusion(
             out_walk, out_grasp, out_risk, action_cfg,
             human_intent=human_intent)
 
-        # 4) 异步消化 LLM 解析结果（不阻塞控制回路）
+        # 5) 异步消化：LLM 解析 + VLA 提案终验证结果（不阻塞控制回路）
         self.llm_queue.drain_into(self.causal_planner.hypothesis_queue,
                                   self.feedback_memory)
+        self.slow_proposer.drain_verified(self.feedback_memory)
 
-        self.cost_opt.check_budget()
+        # 6) 共情表达（事件触发，异步输出，限频）
+        if expr_on:
+            self.expression.maybe_emit(self.causal_planner.snapshot(),
+                                       self.feedback_memory.status(), rho)
+
+        self.cost_opt.check_budget()   # 超载降级序：Ẑ 降频→FER 关→干预暂停
         return action
 
     def on_feedback(self, feedback, reward, success, utterance=None,
-                    human_intent=None):
+                    human_intent=None, failure_traj=None):
         self.feedback_memory.update(feedback, reward, success)
-        if utterance is not None:                 # 语言反馈 → LLM 异步解析
+        if utterance is not None:
             self.llm_queue.submit(utterance, context=self.causal_planner.summary())
+        if failure_traj is not None:              # 失败轨迹 → VLA 慢系统提案
+            self.slow_proposer.submit(failure_traj,
+                                      context=self.causal_planner.summary())
         if human_intent is not None:
             self.intent_interface.update(human_intent)
 
     def reset(self):
         self.base.reset()
+        self.env_estimator.reset()
         self.causal_planner.reset()
         self.feedback_memory.reset()
         self.intent_interface.reset()
         self.llm_queue.reset()
+        self.slow_proposer.reset()
+        self.expression.reset()
         return {"ok": True}
 ```
 
-## 4. 形式化与正确性论证
+## 3. 形式化与正确性论证
 
-**定义 1（干预式因果配置映射）**
+**定义 5（状态估计辅助因果识别）**
 ```
-SCM: Z ~ P(Z)；C_j 可干预；Y = f_Y(C, Z, ε_Y)
-ACE_j(c) = E[Y | do(C_j = c_j + δ)] − E[Y | do(C_j = c_j)]
-g_causal(c) → (σ, u_e, u_c) ∈ [0,1]³
-u_c(c) = max_j |Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)|   # 观测差分 vs Z 代理分层调整的分歧
-j* = argmax_j VarRed(ACE_j) s.t. Cost(j) ≤ b_j, Σ_j b_j ≤ B_do
-```
-
-**定义 2（LLM 反馈解析纪律）**
-```
-Parse(ℓ, κ) → Π = (Δc, h, p, s)
-生效条件：p ≥ p_min ∧ schema 合法 ∧ 一致性校验通过 ∧ h 经 do-探针证实
-未生效的 Π 仅以权重 p·η_p 作软先验，不直接修改动作
+z_t ∈ R⁵；z_t = f(z_{t−1}) + w_t；y_t = h(z_t) + v_t
+贝叶斯滤波 p(z_t|o_{1:t}) ∝ P(y_t|z_t)·∫p(z_t|z_{t−1})p(z_{t−1}|o_{1:t−1})dz_{t−1}
+EKF 主路径；χ² 一致性自检 → 异步粒子重置；Ẑ_t = (μ̂_t, Σ_t)，s_z = tr(Σ_t)/d_z
+Ĉ_adj(c) = (1/K)Σ_k E[Y|c, z_k], z_k ~ N(μ̂, Σ)
+u_c(c) = max_j |Ĉ_obs(ACE_j) − Ĉ_adj(ACE_j)| + λ_s·s_z
+j* = argmax_j V(j; s_z) s.t. Cost(j) ≤ b_j（Neyman 聚焦）
 ```
 
-**定义 3（表情门控）**
+**定义 6（VLA 提案纪律）**
 ```
-ρ_t = w_v·v_t − w_a·a_t − w_H·H(e_t)
-ask ⟺ u_t > γ_u ∧ (ρ_t < ρ_low ∨ ∃澄清路径)；else DeferredQuery
-r_aff = λ_aff·clip(v_t), λ_aff ∈ [0, 0.1]
-```
-
-**定义 4（因果记忆与可信度调度）**
-```
-m_j = (pattern_j, ĉ_j, CI_j, conf_j, imp_j)
-晋升 ⟺ |ĉ_j| > ε_c ∧ CI_j ∌ 0，或 h ∈ H_q 被 do-证实；否则滞留 Q（|Q| ≤ 16）
-β_t = β_max·n_verified/(n_verified + n_quar + κ)，γ_t ≡ 0.2
-读出：w_j = exp(−η·conf_j)
+Π_v = (a_prim, θ_p, h_v, v_p)，a_prim ∈ A_safe（约束解码强制）
+生效 ⟺ 白名单/包络校验 ∧ ρ_sim ≥ ρ_min ∧ 真机终验证 CI ∌ 0
+未生效 Π_v 仅以 v_p·η_v 作软先验；慢系统全异步，绝不进 50ms 控制回路
 ```
 
-**定理 1（伪因果记忆界）** 设因果验证程序的错误发现率为 FDR_proc（bootstrap CI 排零判据下由 bootstrap 置换分布校准），则 T 轮后 LT_M 中伪因果条目占比的期望 ≤ FDR_proc；隔离区 Q 与 conf 标志只延迟/降权，不影响该界。Iter2 的 K-means 蒸馏对混杂相关性无判别力，故无此界。
+**定义 7（表达策略与烦躁动力学）**
+```
+expr_t = Expr(u_t, u_c, n_quar, budget, ρ_t)；内容仅引用真实内部状态；限频 ≤1/回合
+x_{t+1} = (1−δ)x_t + α·D_t − β·E_t，x ≥ 0；有效表达使下次打扰概率 ×(1−κ_e)
+E[x_∞|表达] = max(0, (α·D̄(1−κ_e) − β·ē)/δ) < α·D̄/δ ⟺ β·ē > α·D̄·κ_e
+```
 
-**论证要点**：伪因果条目进入 LT_M 的唯一通道是晋升判据。在 H0（无因果效应）下 CI 排零的概率即检验的 FDR，由置换校准；do-证实通道同理——探针在干预下切断混杂路径 C_j←Z→Y，伪效应的条件期望为 0。两条通道均受 FDR_proc 控制。∎
+**定义 8（概率混杂与证据加权调度）**
+```
+m_j = (pattern_j, ĉ_j, CI_j, conf_prob_j, imp_j, lvl_j)
+conf_prob_j = σ(a·corr(pattern_j, Ẑ.μ̂) + b·s_z)（可靠性图监控）
+晋升 ⟺ |ĉ_j| > ε_c ∧ CI ∌ 0，或 do-证实；skill 级另需终验证通过；否则滞留 Q（|Q|≤16）
+β_t = β_max·Σw_e/(Σw_e + n_quar + κ)，w_do=1.0，w_adj=0.5·exp(−s_z)
+读出：w_j = exp(−η·conf_prob_j)
+```
 
-**定理 2（干预样本效率）** 线性 SEM 近似 Y = θᵀC + γᵀZ + ε 下，按 A-最优设计选择 do-探针，预算 B_do 内 θ̂ 的估计误差以高概率 O(√(tr(M⁻¹)/B_do))，M 为设计矩阵的期望信息阵；均匀随机干预对应 M ∝ I，误差 O(√(d/B_do))。当维度间混杂敏感度差异大（M 对角占优）时 tr(M⁻¹) ≪ d，干预式严格优于均匀式。∎
+**定理 3（Ẑ 误差下的调整偏差界）** 设 E[Y|c,z] 对 z 为 L-Lipschitz，Y∈[0,Y_max]，后验近似 P̂ 与真实滤波后验的 TV 距离为 ε_tv，则
+|E[Y|do(c)] − ∫E[Y|c,z]dP̂(z)| ≤ L·E_{P̂}‖Z−Z*‖ + 2ε_tv·Y_max，Z* 为真实后验。
+**论证要点**：把估计量拆为「真实后验下的调整估计」（do-识别目标，误差仅由后验内变差引起，受 Lipschitz 控制）与「后验近似误差」（受 TV 控制）。EKF 的 χ² 一致性检验恰是 ε_tv 失控的在线报警器（NIS 超界→粒子重置）。s_z 是第一项的在线可计算代理→u_c 的 s_z 项不是启发式。s_z→0 且滤波一致时恢复完全识别。∎
 
-**诚实边界**：非线性/非高斯下仅有部分识别保证（ACE 退化为区间界）；此时 u_c 相应放大，系统自动把预算转移到可识别维度。
+**定理 4（Neyman 聚焦的干预预算效率）** 各层混杂残余方差 V(j,·) 互异时，按 n_j ∝ √V_j 分配 B_do 个探针，相对均匀分配的方差降低因子为 (Σ_j√V_j)²/(d·Σ_jV_j) ≥ 1。
+**论证要点**：分层估计总方差 Σ V_j²/n_j 在 Neyman 约束下取最小（Lagrange 乘子法），均匀分配是其可行点；V_j 差异越大（正对应 s_z 分布越不均）增益越大，故聚焦「严格不劣、通常严格优」。∎
+
+**定理 5（表达对烦躁动力学的稳态改善）** |1−δ|<1 时线性递推稳态存在且为 (α·D̄(1−κ_e)−β·ē)/δ（截断于 0）；加表达严格降低稳态 ⟺ β·ē > α·D̄·κ_e。推论：存在最优表达频率 ē*；超过后「表达触发新打扰」使有效 α 增大，条件反转，烦躁反升——过度表达反噬的机理。∎
+
+**定理 1/2（继承）**：Iter3 的伪因果记忆界（≤FDR_proc）与干预样本效率界继续成立；v4 的 conf_prob 与 w_e 只改变读出权重与调度速度，不改变「进入 LT_M 的唯一通道是晋升判据」这一结构，故定理 1 的界不被破坏。
+
+**诚实边界**：(i) 非线性/非高斯观测下 EKF 有偏，粒子兜底异步；Lipschitz 常数校准依赖边界工况覆盖度，覆盖不足时定理 3 界失效方向未知——系统以 λ_s 放大与干预增加自动保守化。(ii) Ẑ 误差时序自相关是定理 3 未覆盖的系统性威胁（见风险 R-B1613 与本轮最大风险）。(iii) 定理 5 是线性化模型，人类烦躁动力学实际非线性，条件只作设计指导、由 e-B1615 实证校准。
 
 **正确性论证（模块级回退单调性）**
-- 干预预算为 0 或 Z 代理缺失时，CausalCheckFeasible 逐步退化为 Iter2 的 CheckFeasibleV2（步骤 6→观测采样，步骤 7→Fallback），接口不变。
-- FER 关闭（affect_on=False）时 ρ_t 恒取中性值，门控退化为 Iter2 的纯 u 阈值。
-- LLM 队列清空时 φ_hier 无软先验项；conf 全 1 时读出等价无降权。
-- 四项全关后 wrapper 行为与 UB-P-UMP 逐位一致（回归测试必须项）。
+- estimate_on=False：Ẑ 冻结为哈希代理值、Σ=大常数使 λ_s·s_z 项取 0、Ĉ_adj 用哈希分层——逐步退化为 Iter3 的 CheckFeasible，接口不变。
+- expr_on=False：表达通道静默，门控退化为 Iter3 的 AffectGate。
+- VLA 关闭：llm_queue 仍工作，技能提案通道空转，行为=Iter3。
+- conf_prob 退二值、lvl 恒 param、w_e 恒 1：DistillV4 逐位退化为 v3。
+- 全关后 wrapper 与 UB-P-CAB 输出逐位一致（回归测试必须项）。
 
-## 5. 复杂度分析
+## 4. 复杂度分析
 
 | 模块 | 耗时 | 硬件 | 备注 |
 |---|---|---|---|
-| FER + VA 头（IP-B1612） | 2-4ms | 设备端 GPU/NPU | <2M 参数；opt-out 后 0ms |
-| 因果查表 + u_c 计算（IP-B1610） | 0.2-0.5ms | CPU | registry O(1) 查表 |
-| LLM 解析（IP-B1611） | 300-900ms | 云/本地大模型 | **异步**，不进控制回路 |
-| do-探针 | 秒级-分钟级 | 真机/仿真 | 事件级，预算 B_do 限制频率 |
-| 因果记忆读出 + conf 降权 | 1-2ms | CPU | 替代 Iter2 的 GRU 编码，省 1-2ms |
-| 继承模块（编码/检索/RefineNet/融合） | 33-48ms | GPU+CPU | 同 Iter2 |
-| 控制回路总计 | 37-55ms | GPU+CPU | 预算 50ms 内；FER +2ms 由记忆模块省出抵消 |
+| EKF 更新+特征增量（IP-B1613） | 0.8-1.5ms | CPU | 5 维解析更新；特征复用 obs_visual |
+| Ẑ 后验采样调整（K=16） | 0.5-1ms | CPU | 并入因果查表路径 |
+| 粒子滤波兜底 | 异步/事件触发 | CPU | N=64，χ² 触发，不进控制回路 |
+| VLA 慢系统（IP-B1614） | 0.3-3s | 云/本地大模型 | **异步**，事件触发（intent/failure/巡检） |
+| 表达模板+调度（IP-B1615） | <0.5ms | CPU | 语音合成/表情渲染全异步 |
+| 因果记忆读出 v4 | 1-2ms | CPU | 同 Iter3 + conf_prob 查表 |
+| 继承模块（编码/检索/RefineNet/融合） | 33-48ms | GPU+CPU | 同 Iter3 |
+| 控制回路总计 | 38-56ms | GPU+CPU | 预算 50ms；超载降级序：Ẑ 降频（每 2 帧）→FER 关→干预暂停 |
 
-## 6. 风险表
+## 5. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1610 | 干预预算有限+混杂不可识别，u_c 误判 | 观测/调整分歧作混杂探测器；部分识别时输出区间界 | 退回 Iter2 观测式主动学习 |
-| R-B1611 | LLM 幻觉因果假设 | schema 约束+一致性硬校验+do 验证三道闸，零容忍拦截 | 退回数值反馈通道（Iter2 行为） |
-| R-B1612 | FER 误读/隐私/文化差异 | 仅门控不改动作；H(e_t) 降权；设备端+opt-out；λ_aff≤0.1 | 关闭表情通道，等价 Iter2 |
-| R-B1609-v3 | 验证管道积压（Q 满导致晋升停滞） | 有界 FIFO；降级晋升（imp 高者优先入 Q 头部）；κ 平滑 | 退回 Iter2 tanh 时间调度 |
-| R-B1607-v2 | 继承：协方差估计偏差 | 同 Iter2 | 退回单一最匹配检索 |
-| R-B1601-06 | 继承风险 | 同 UB-B16 | 同 UB-B16 |
+| R-B1613 | Ẑ 滤波误差时序自相关（缓变偏置），调整估计系统性失准且校准失效方向一致；Neyman 聚焦在「Ẑ 自信处」不设防 | χ² NIS 一致性自检+粒子重置；协方差老化（Q 膨胀）；可靠性图监控；s_z 高时不撤防（保留最小干预配额） | 退回 Iter3 哈希代理+分歧探测 |
+| R-B1613-b | EKF 挤占 50ms 预算 | 特征复用不重复前向；超载降级序 | Ẑ 冻结为最后估计 |
+| R-B1614 | VLA 提案产能淹没终验证管道（提案率>验证率→积压，重演 Iter3 最大风险） | 仿真预筛节流（ρ_min 淘汰）+优先级队列+有界提案队列（容量 8，满则拒新并表达告知） | 退回纯语言假设通道（Iter3） |
+| R-B1615 | 过度表达/表达挤占任务/内容失真 | 限频 ≤1/回合+烦躁降频；模板只引用真实内部状态快照；一致性自检 | 关闭表达通道，等价 Iter3 |
+| R-B1609-v4 | conf_prob 校准漂移（Ẑ 误差相关时高估可信度） | 可靠性图监控+定期置换重校准；漂移超阈自动退二值 | 退回二值 conf（Iter3） |
+| R-B1610-12 | 继承 Iter3 风险（干预预算/u_c 误判、LLM 幻觉、FER 误读、Q 积压） | 同 Iter3 三道闸等机制 | 同 Iter3 |
 
-## 7. 实验设计
+## 6. 实验设计
 
-### e-B1610 干预式因果映射效应
-- 数据：G1 Walking × 40 配置 × 注入混杂因子（光照↔位置伪相关强度 3 档）× B_do∈{0,10,30,60}
-- 假设：B_do=30 时未见配置 AUC ≥ Iter2+5pt；LT_M 伪因果率 ≤ 5%（Iter2 ~20%+）
-- 指标：AUC、ACE 估计误差、伪因果滞留率、u_c 与真实混杂强度的相关性
+### e-B1613 状态估计效应
+- 数据：G1 Walking × 可测真值场地（摩擦/坡度/光照可控）× 传感消融（力觉+/−、视觉+/−）× B_do∈{0,5,10,15,30}
+- 假设：Ẑ 误差 <15% 满量程时，相同 AUC 所需 B_do 从 Iter3 的 30 降至 ≤15；Ĉ_adj 偏差对比哈希代理降 ≥40%；u_c 与真实混杂强度相关性提升
+- 指标：Ẑ 估计误差、B_do-AUC 曲线、Ĉ_adj 偏差、u_c-混杂相关性、χ² 报警率与重置后恢复时间
 
-### e-B1611 LLM 反馈解析效应
-- 数据：300 条剧本化反馈 × 6 类（参数修正/后果描述/比喻/否定/歧义/域外）
-- 假设：解析准确率 ≥ 85%；应用 Δc 后对应任务成功率 +10pt；幻觉拦截率 100%（一致性校验兜底后）
-- 指标：解析准确率、Δc 应用增益、拦截率、澄清请求率
+### e-B1614 VLA 慢系统效应
+- 数据：新技能需求场景（上坡/湿滑/跨越）× 200 轮 × 人类语言级技能建议
+- 假设：仿真预筛后真机终验证通过率 ≥70%（直接真机 ~50%）；技能入库后相关场景成功率 +15pt；控制回路零超时（VLA 全异步回归证明）；白名单外提案拦截率 100%
+- 指标：提案生成率、预筛通过率、终验证通过率、技能增益、控制回路延迟分布、提案队列积压曲线
 
-### e-B1612 表情感知门控效应
-- 数据：仿真会话 × 剧本化人类情绪轨迹（耐心/烦躁/中性）× 60 轮
-- 假设：打扰率 ↓40% 且成功率不降；烦躁期主动静默 ≥ 80%
-- 指标：打扰率、成功率、信任分（模拟）、烦躁恢复时间、FER 关闭消融
+### e-B1615 共情表达效应
+- 数据：会话 × 剧本烦躁轨迹 × 表达{关, 标准, 过度（频率×3）}
+- 假设：打扰率相对 Iter3 门控基线再 ↓25%、烦躁恢复时间 ↓30%；过度表达反噬（烦躁回升）出现——直接检验定理 5 条件边界
+- 指标：打扰率、烦躁轨迹、信任分（模拟）、表达消融、过度表达反噬曲线、表达内容与真实状态一致率（须 =100%）
 
-### e-B1609-v3 因果记忆蒸馏效应
-- 数据：300 轮长程多目标搬运 × 注入伪相关（前期光照与失败耦合，后期解除）
-- 假设：耦合解除后 20 轮内 success 恢复 ≥ 95%（Iter2 因伪因果滞留约 70%）；Q 积压 ≤ 16 恒成立
-- 指标：success 演变、伪因果滞留时长、n_verified/n_quar 调度曲线、β_t 动态图
+### e-B1609-v4 概率混杂标志效应
+- 数据：300 轮长程多目标搬运 × 注入伪相关（前期光照-失败耦合，后期解除）× Ẑ 传感
+- 假设：耦合解除后 10 轮内 success 恢复 ≥95%（Iter3 为 20 轮内 95%）；conf_prob 与真实混杂 AUROC ≥ 0.85 且校准曲线不漂移
+- 指标：恢复速度、conf_prob 校准曲线（reliability diagram）、Q 积压 ≤16 恒成立、证据加权调度曲线
 
 ### 消融
-去 FER / 去 LLM / 相关性蒸馏 vs 因果蒸馏 / u_c 关闭——各自对照，验证四个升级的贡献可分离；并验证模块全关后与 UB-P-UMP 输出逐位一致。
+去 Ẑ（退哈希代理）/ 去 VLA / 去表达 / 去 Neyman 聚焦 / 去 conf_prob（退二值）——五个升级贡献可分离；全关后与 UB-P-CAB 输出逐位一致（回归测试项）。
 
-## 8. 创新点清单状态
+## 7. 创新点清单状态
 
 | 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1610 CausalConfigMapper | 混杂下的因果可行性映射 | 从「观测采样」到「do-探针+混杂探测」 | 中 | 2 GPU 8h | ①SCM 建模 ②u_c 探测器 ③A-最优干预 | R-B1610 | **新增·主线** |
-| IP-B1611 LLM-FeedbackParser | 语言反馈→因果假设 | 从「结构化 token」到「LLM 解析+假设纪律」 | 高 | 0.5 人日 + API | ①schema 约束 ②一致性校验 ③假设队列 | R-B1611 | **新增·主线** |
-| IP-B1612 AffectModulator | 隐性情绪通道 | 从「显式意图」到「显式+表情门控」 | 高 | 1 GPU 4h | ①FER 接入 ②门控 ③shaping | R-B1612 | **新增·主线** |
-| IP-B1609-v3 CausalMemoryDistillation | 记忆伪因果免疫 | 从「聚类晋升+时间调度」到「因果晋升+可信度调度」 | 高 | 1 GPU 5h | ①条目扩展 ②晋升判据 ③调度替换 | R-B1609-v3 | **升级·主线** |
-| MultimodalIntentInterface | 双通道人机接口 | 显式手势/语音 + 隐式表情 | 高 | 0.3 人日 | 合并 Iter2 接口与 AffectGate | R-B1612 | **升级** |
-| DecGraspPlannerV2（条件化） | 失败归因细化 RefineNet | RefineNet 以 conf 模式为条件 | 高 | 0.5 人日 | 归因模式 one-hot 注入 | 继承 R-B1607-v2 | **继承·小改** |
-| FeedbackBot v3 | 因果记忆 BOT | BOT 集成 v3 记忆 | 高 | 0.2 人日 | 10 行代码 | - | 继承·升级 |
+| IP-B1613 EnvStateEstimator | 可感知混杂不该靠干预硬试 | 从「哈希代理+事后分歧」到「在线后验+χ² 自检」 | 中高 | 1 GPU 6h | ①EKF+特征复用 ②χ² 自检 ③粒子兜底 | R-B1613 | **新增·主线** |
+| IP-B1614 VLA-SlowProposer | 技能级提案入口 | 从「参数级假设」到「白名单技能提案+仿真预筛双闸」 | 中 | 2 GPU 10h + API | ①VLA 接入 ②原语白名单 ③仿真预验证 | R-B1614 | **新增·主线** |
+| IP-B1615 EmpatheticExpression | 双向共情输出 | 从「只读不写」到「如实状态播报+限频+反噬边界」 | 高 | 0.5 人日 | ①模板槽位 ②限频调度 ③动力学校准 | R-B1615 | **新增·主线** |
+| IP-B1610-v2 聚焦干预 | 干预预算花在刀刃 | 从「A-最优」到「Neyman 分层×s_z 聚焦」 | 高 | 0.5 人日 | VarRed→V(j,s_z) | R-B1613 | **升级** |
+| IP-B1611-v2 假设通道扩展 | 接纳技能级假设 | H_q 支持 h_v 与 h 并存 | 高 | 0.2 人日 | 队列 schema 扩展 | - | 升级·小改 |
+| IP-B1612-v2 门控吸收管道状态 | 门控依据更全 | AffectGate 加 n_quar/进度/budget | 高 | 0.3 人日 | 门控特征扩展 | R-B1615 | 升级·小改 |
+| IP-B1609-v4 CausalMemoryDistillation | 概率混杂+证据强度 | 从「二值 conf+计数调度」到「conf_prob+加权调度」 | 高 | 1 GPU 4h | ①条目扩展 ②校准监控 ③调度替换 | R-B1609-v4 | **升级·主线** |
+| TrilateralIntentInterface | 三通道人机接口 | 显式手势/语音 + 隐式读取 + 主动表达 | 高 | 0.3 人日 | 合并 Iter3 接口+表达 | R-B1615 | 升级 |
+| DecGraspPlannerV2 / FeedbackBot v4 | 继承 | 同 Iter3 条件化 + lvl 注入 | 高 | 0.2 人日 | lvl 条件注入 | 继承 | 继承·小改 |
 
-## 9. 来源清单
+## 8. 来源清单
 
-1. AffectNet 表情数据集: http://mohammadmahoor.com/affectnet/
-2. FER2013: https://www.kaggle.com/c/challenges-in-representation-learning-facial-expression-recognition-challenge
-3. OpenFace 2.0（AU/VA 检测）: https://github.com/TadasBaltrusaitis/OpenFace
-4. Eureka: Human-Level Reward Design via Coding LLMs: https://arxiv.org/abs/2310.12931
-5. Text2Reward: https://arxiv.org/abs/2309.11489
-6. Language to Rewards for Robotic Skill Synthesis: https://arxiv.org/abs/2306.08647
-7. Causal Confusion in Imitation Learning: https://arxiv.org/abs/1905.11979
-8. DoWhy: https://github.com/py-why/dowhy
-9. 继承 Iter2 来源 1-6（GraspNet / Active Learning / Memory Consolidation / Intent Recognition / FAISS / OSQP）
+1. Thrun, Burgard, Fox, *Probabilistic Robotics*（EKF/粒子滤波/一致性检验）
+2. RT-2: Vision-Language-Action Models: https://arxiv.org/abs/2307.15818
+3. OpenVLA: An Open-Source Vision-Language-Action Model: https://arxiv.org/abs/2406.09246
+4. Octo: An Open-Source Generalist Robot Policy: https://arxiv.org/abs/2405.12213
+5. EmpatheticDialogues (Rashkin et al.): https://arxiv.org/abs/1811.00207
+6. Neyman 分配/分层抽样标准结果（分层实验设计文献）
+7. 继承 Iter3 来源 1-9（AffectNet / FER2013 / OpenFace 2.0 / Eureka / Text2Reward / L2R / Causal Confusion / DoWhy / Iter2 来源 1-6）
 
-## 10. 本轮最大风险（一句话）
+## 9. 本轮最大风险（一句话）
 
-最大风险：干预预算有限与 LLM 假设先验偏差叠加，低预算下「因果验证管道」本身可能成为新瓶颈，把未充分验证的伪因果以更高置信度写入长期记忆——错误比 Iter2 更隐蔽、更难撤销。
+最大风险：状态估计的滤波器动力学使 Ẑ 误差具有时序自相关（缓变偏置而非独立噪声），置换/bootstrap 校准的独立性前提被打破——「已调整」的伪因果将以校准失效的方式批量晋升，且 Neyman 聚焦会主动把干预预算从「Ẑ 看似自信」的区域挪走，形成「最自信处最错」的逆选择，比 Iter3 的「未验证写入」更隐蔽、更难被现有闸门发现。
 <!-- ARTIFACT:END -->
