@@ -61,12 +61,8 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
         try:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       str(workspace))
-            # judge_command 未配置时不必校验（与 config._validate_windows_specific
-            # 同口径）：空命令不是「坏路径」，只是没启用 AI 评审
-            judge_command = cfg.rounds.judge_command
-            if judge_command:
-                _validate_windows_command("rounds.judge_command",
-                                          judge_command, str(workspace))
+            _validate_windows_command("rounds.judge_command",
+                                      cfg.rounds.judge_command, str(workspace))
         except ValueError as e:
             raise SystemExit(f"配置错误：{e}")
     try:
