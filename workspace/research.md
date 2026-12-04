@@ -1,175 +1,173 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B14（灵感循环 · 行为树 / 演示方案 / 对比实验）
+# UniBot 参赛创新研究 · UB-B15（灵感循环 · 真机评测 / 多视角视觉 / 轨迹优化）
 
-**本轮随机灵感词**：行为树、演示方案、对比实验
+**本轮随机灵感词**：真机评测、多视角视觉、轨迹优化
 
-**消歧说明**：继续按「宇树科技 UniBot 世界挑战赛」理解。官网复核（2026-12-04）：四页均无变化——32 任务 / 32000 episodes / 169h、提交流程与 §6 交互质量条款不变，**leaderboard 与 runs 仍 Coming Soon**（逐次评测「完整评测视频」仍是最值得等的对手情报源）。灵感循环顺延编号 UB-B14；B13 的 ATLAS 子线（OMS/EMF/BCA/PGT-v2）整体继承，本轮开启「ARGO」子线：结构先验的三条注入路径。
+**消歧说明**：继续按「宇树科技 UniBot 世界挑战赛」理解（unibot.unitree.com，本轮四页复核无变化见下）。用户提示的 `HuggingFace unitreerobotics/unibot-v1-challenge` 单数据集仓库 API 实为 404——官方链接是 collection「unibot-v1-challenge-dataset」，32 任务集事实仍以 B13/B14 核实的 G1_Dex1_*（2026-10-14 批）为准。灵感循环顺延编号 UB-B15；B14 的 ARGO 子线（BOT/DM/EMB + OMS/EMF/BCA/PGT/RTC/MFD/SSM/CBF）整体继承，本轮开启「METEOR」子线：**执行闭环的三条注入路径**——多视角视觉 = 感知升级（MVC）、轨迹优化 = 动作升级（STO）、真机评测 = 评测纪律（RME）。
 
-**本轮定位**：B11-B13 建成的栈是「度量（PGT）—地图（OMS）—融合（EMF）—仲裁（BCA/DSR）—节奏（RTC/MFD）」，但至今**没有任务级结构**：SSM 只是观测侧的阶段分类器，栈知道「发生了什么」，不知道「任务本应走到哪、脱轨了多远、恢复应回到哪一步」。本轮三个灵感词恰好合成一个方向——**结构先验的三条注入路径**：行为树 = 结构的运行时表示（编排层 BOT）；演示方案 = 结构的离线来源（演示挖掘 DM）；对比实验 = 结构的校准方法（实验矩阵 EMB）。三者闭成一条管线：**DM 从 32k 演示离线挖出结构 → BOT 在运行时执行并守护结构 → EMB 用矩阵实验校准结构参数**。全部仍是 base 无关 wrapper 组件。
+**本轮定位**：B14 建成了「结构闭环」——DM 离线挖结构 → BOT 运行时守护结构 → EMB 实验校准结构。但栈仍有三层缺口，恰被本轮三个灵感词一一命中：①**感知只有 2D 语义**——OMS 靠单目检测 + 先验抬升、CBF 只有 bbox 半径，而评测协议 §2 本来就提供 4 路相机（头左右 + 双腕），端到端方案把它们压进网络里平均掉了；②**动作只有「意图」**——base 输出的 8 步 chunk 直接经 RTC/CBF/OTG 后发，没有显式的可行性/平滑/块间连续优化，碰倒物体=步骤分损失；③**评测缺运行时纪律**——EMB 是「评测前」的实验纪律，而 §6 把「每步响应延迟及其波动性、返回动作的统计规律」写进了可信度评估，评测时缺一个预检-台账-统计门的常驻机制。三者闭成一条执行管线：**MVC 给 OMS/CBF 更准的 3D 状态 → STO 把 chunk 变成可行平滑轨迹 → RME 保证这一切在真机评测协议下可信**。
 
-**检索核实与对 B13 的修正**（全部 2026-12-04 检索）：
+**检索核实与对 B14 的补充/修正**（全部 2026-12-04 检索）：
 
-1. **（修正）unifolm-vla 并非近期更新**：GitHub 单仓 API 显示 push 2026-01-29；B13 的「2026-11-30 更新」是把 org 列表其他仓库的时间误读到了它头上。unifolm-wla（push 2026-09-29）、unifolm-world-model-action（push 2026-03-18）均未归档。base 候选情报以本条为准。
-2. **（新）官方数据资产在挑战集之外持续扩张**：HF 上 2026-11-14~11-20 新增一批 Apache-2.0、1000 episodes 标准规模数据集——G1_Dex1_Packaged_Bread、Wash_Cherries、Toolbox_Storage、Tie_Sandal_Straps、Take_Out_The_Fan_And_Turn_It_On、Store_The_Badminton_Balls、Pink_Tool_Storage_Hard、Assemble_Stool、Fold_Clothes（1000 ep / 1.18M frames / 10.9h）与 G1_Brainco_Make_Sandwich（BrainCo 灵巧手末端）。**挑战 32 任务集（10-14 批）未变**——这批是训练资产而非新赛道；对通才模型训练合法可用（评测只看表现），对 wrapper 的 DM 管线也是额外结构挖掘素材。
-3. **（新）数据集 schema 全貌**（StackBowls README）：数据侧字段远比评测 obs 丰富——`state_torso`(6)、`ee_pose_gripper_torso`（torso 系）、`waist_state_joint`(3)、`action_torso`、`action_d435`、`base_command`、`gripper_controls`、`recomputed_ee_valid`(1)；图像为 head_stereo_left/right + wrist_left/right。→ torso↔base 变换、相机-躯干外参可直接从数据学；`recomputed_ee_valid` 提示 ee FK 存在无效帧，BCA 消费评测 ee 位姿时须健壮（无效时跳过对约束）。
-4. **（新）数据规模**：G1_Dex1_* 数据集已见 100 个（API 上限截断），G1_Brainco_* 49 个——官方数据生态双末端并行扩张（评测只用 Dex1）。
-5. LeRobot v3 结构复核：`meta/tasks.parquet`（语言指令）、`meta/info.json`、`meta/stats.json`、`meta/episodes/`——DM 管线可按 episode 元数据批量回放。
-6. example_policy.py 复核一致：`lower_body` 在最小键声明内（[-4,-2,0]）、cam_right_high 不在——B13 结论维持。
-7. README §5（N 连续端口/状态隔离）与 §6（延迟稳定性与动作统计规律影响可信度）复核一致——EMB 的回归纪律与 §6 直接相关。
-8. 规则手册（feishu zh/en）仍登录墙；「榜首 <30%」仍为用户先验，未核实。
-9. DuckDuckGo/Bing HTML 搜索被反爬拦截，新闻侧无增量可采；以官网与 GitHub/HF 一手源为准。
+1. 官网四页复核（index/challenges/leaderboard/runs）：32 任务 / 32000 episodes / 169h 不变；提交流程七步不变；leaderboard 与 runs 仍 Coming Soon——对手情报（完整评测视频）仍不可得，「榜首 <30%」仍是用户先验（未核实）。
+2. **（新，关键）提交仓库 git 全史**（HTML 抓取，绕过 API 限流）：unibot_submission 仅 2 个 commit——2026-07-10 first commit；2026-08-21 version 2「支持观测跳帧堆叠、评测端图像缩放、图像传输序列化改造」。README §2 的 obs_delta_indices/image_resize/msgpack 语义都来自 v2；**8-21 后零变更**——接口契约完全稳定，B14 结论维持。
+3. **（新，关键）§2 观测目录复核**：评测 obs 目录本身含 4 路相机——cam_left_high / cam_right_high / cam_left_wrist / cam_right_wrist，全部原生 [480,640,3] RGB；而 example_policy.py 只声明 3 路（cam_right_high 未声明）。与数据集侧「head_stereo_left/right + wrist_left/right」对照：**评测给的是同款双目头 + 双腕的多视角配置**（左右 high 即双目对为推断，待 e-B1501 对极验证）。「多视角」是协议免费给的，只是没人显式消费。
+4. **（新）§6 复核原文确认**：评测全程记录每步 get_action 延迟与内容，「每步响应延迟及其波动性、返回动作的统计规律」可能随成绩一并公示——动作统计是显式的评分/可信度对象，动作统计工程是条款而非玄学。
+5. GitHub REST API 本轮两次限流（org repos 列表未刷新）；B14 的 F4 修正（unifolm-vla push=2026-01-29 等）无新证据推翻，维持。
+6. **（新）HF 数据生态增量**：unitree_sim_isaaclab_usds（2026-12-03，Apache-2.0，modality:3d+image，imagefolder 格式，1.34GB assets.zip，README 仅 3 行）——官方首个公开仿真资产，内容待解包确认；若为 Isaac Lab 仿真数据可作 sim-to-real 训练补充（情报项，本轮不动）。另补录 B14 未单列的 G1_WBT_SMPL_{Brainco,Inspire}_* 全身移动操作数据批次（11-07/11-08）——同为训练资产，非挑战 32 任务集。
+7. **（新）HF 模型家族全貌**（8 个）：UnifoLM-WLA-1.0-Base（09-28）、WMA-0-Dual/0-Base（09-13，world-model-action）、ER-Flow/ER-1（09-11）、VLA-Libero/VLA-Base/VLM-Base（03-06）。base 候选情报：WLA-1.0 仍是最新最大官方 base。
+8. 规则手册（feishu）仍登录墙；collections API 枚举失败（返回无关内容），collection 内 32 任务清单本轮未能程序化枚举。
 
 **直觉与动机**：
 
-1. **行为树 → 编排层，而非规划器**：BT 不负责「想出动作」（那是 base 的事），只做三件事——①上下文注入：活动节点给 SSM 的 (c,u) 提供结构语义；②恢复决策：结构断言失败时回退到最近稳定节点，恢复策略查 DM 片段库；③结构记账：memory Sequence 记忆已完成步骤，已 placed 的资产永不重做（步骤分防守的运行时形式化）。SSM 与 BT 的关系是「观测 vs 期望」：SSM 说 base 在做什么，BT 说任务本应处于什么阶段；偏差 d_align 就是「任务脱轨」信号——B11 DSR 的逐事件恢复由此升级为**结构驱动恢复**。BT 模板按任务族参数化（单臂抓放/双臂对称/双臂交接/插入工具/堆叠），条件谓词全部读 OMS/EMF/PGT——B13 的地图与证据融合在 BT 里找到消费方，也首次被「任务结构」串成整体。
-2. **演示方案 → 别人拿 32k 演示训模型，我们再免费挖一层结构**：32.2k episodes 的「第二用途」是结构知识库。离线批量回放（5Hz 重采样 + PGT/OMS）即可从每段演示无监督挖出四类资产：**阶段时序图**（先抓后放、双臂先后/交接结构）；**布局先验**（初始/目标位置分布 → OMS 初始置信、PGT ROI）；**物体尺度表**（CBF 避让半径、bi-H 测高先验）；**恢复片段库**——演示中人类的失败-纠正片段（抓空重试、掉落重抓、放置失败重放），由阶段串的非单调模式自动检出。核心洞见：评测里一定会出错，而「怎么从错误里恢复」在演示数据里是现成的人类答案；头部端到端方案把这些片段和正确片段一起喂进梯度里平均掉了，我们把它们显式提取为恢复模板——这是榜单方案几乎不可能拥有的免费结构先验。
-3. **对比实验 → 从调参到可证伪的取舍**：真机评测有真实随机性（初始布局、人为干扰时机），没有方差估计，一切「提升 2pt」都可能只是噪声。EMB 把 B13 的 e-B130x 升格为工程纪律：配置驱动矩阵（任务×场景×模块开关×base×种子）、同段配对 A/B、显著性门槛（Δ≥3pt 且配对 p<0.05 才采纳）、base 无关性验证（≥2 个 base 上 wrapper 增益方向一致才算数）、发布前标准回归集（32 任务×≥20 段，快筛/标准/全量三档）。README §6 明说延迟稳定性与动作统计规律会影响可信度评估——回归纪律同时是可信度工程。
+1. **多视角视觉 → MVC（Multi-View Consistency）**：评测协议给双目头 + 双腕四视角，数据 schema（B14 F7）给 torso 系 ee 位姿——两者拼成「免训练 3D 感知升级包」：①离线从 32k 演示挖标定资产（立体内外参、手眼外参、头-躯干外参——DM 的第三用途：标定挖掘）；②在线校正双目 → SGBM → 真实立体深度（CBF 从「bbox 半径」升级为「点云半平面」，避碰质变）；③腕相机手眼在线 EKF 自标定（OMS 地标当标定场，应对 mount 漂移）；④跨视角交叉验证——头视角被手臂遮挡时腕视角接管、单视角消失而腕视角确认=掉落/挪动证据（EMF 免费事件源）。
+2. **轨迹优化 → STO（Short-horizon Trajectory Optimizer）**：base 的 chunk 是「意图」不是「轨迹」。STO 把每个 8 步 chunk 当参考解一个 ~1ms 稠密 QP：分相位跟踪 + 加加速度平滑 + 块间 C¹ 连续 + CBF 半平面（含 BOT 已 placed 资产 keep-out 球——B14 记忆记账首次获得几何执行力）+ DM per-phase 速度包络 + 夹爪时机约束（闭合时 ee 必须慢——抓空主因之一）。成功率（可行）、步骤分（少碰倒）、§6 统计（jerk 有界且类人）三点同时受益，全 base 通用、零训练。
+3. **真机评测 → RME（Real-Machine Evaluation discipline）**：评测是网络服务不是离线基准——§5 的 N 连续端口/并发/状态隔离、§6 的延迟与动作统计都是「评测即工程」的条款。RME 四件事：episode 预检（帧到达/曝光/ee FK 有效率/立体健康/token 双处）+ 降级矩阵；延迟台账（p50/p95/p99，warm-up 消毛刺）；动作统计对齐（与 DM 人类演示分布比 JS 散度——DM 第四消费方）；发布门（EMB 回归绿 ∧ 预检绿 ∧ 统计门 ∧ 延迟门 → 才提交）。
 
 **直觉核心洞见**：
 
-- **结构是免费的，问题只是从哪取**：任务结构信息同时存在于（a）演示数据里（DM）、（b）语言指令里（OMS grounding）、（c）运行时观测里（SSM/BT 对齐）。B11-B13 用了 (b)(c)，本轮补上 (a)——三者第一次闭环。
-- **失败片段比成功片段值钱**：成功率 30% 量级的赛事里，恢复能力直接兑换成分数；演示中的纠正行为是被所有人忽略的监督信号。
-- **没有显著性门槛的实验都是自欺**：先建方差估计，再谈改进；否则一切模块取舍都是在拟合噪声。
+- **多视角是协议自带的，标定数据是免费的**：32k 演示里的 torso 系 ee 位姿就是标定真值锚点；别人拿数据训策略，我们把数据再当「标定靶场」用一次。
+- **chunk 是意图，轨迹才是交付物**：端到端方案把平滑性/可行性交给低层执行器兜底；谁把可行性显式写进 chunk 后处理的凸优化里，谁白拿步骤分。
+- **§6 是出题人把「可信度」写进了规则**：延迟台账 + 类人动作统计，既是合规也是稳定器——它约束所有提交者，做得好的就是差异化。
 
-**形式化骨架**：
+**形式化骨架**：STO = 严格凸 QP（跟踪 + Δ²/Δ³ 平滑 + 块间连续项；约束 = CBF 半平面 ∩ 速度包络 ∩ 工作空间盒 ∩ 夹爪时机），唯一解 = 到可行集的最近投影，jerk 有上界；MVC = 立体深度误差 δz≈z²δd/(Bf)（标定挖掘定 B,f）+ 手眼 EKF（OMS 地标为标定场、激励可观测）；RME = D_JS(P_act‖P_human^DM) 统计门 + 延迟分位数台账。
 
-- BT：T=(V,E)，Reactive Selector 优先级 Intervention>Safety>Recovery>Task（Task 为 memory Sequence）；谓词 = MapQuery(OMS)/EventQuery(EMF)/PoseQuery(PGT)。
-- 结构断言：d_align(t)=dist(σ_SSM(t), σ_BT(t))>θ_div → diverge 事件 → 恢复计划 = DM 片段库最近邻模式；memory 完成节点集合在恢复切换下单调不减（placed 资产不被重复操作）。
-- 阶段分段：g(帧序列)→7 阶段串（free/approach/pregrasp/grasp/transport/place/retreat），按 gripper 事件 + ee 速度分位 + 持有状态转移切分；一致性 = 同任务跨演示编辑距离中位数。
-- 恢复片段：阶段串局部非单调模式（place→grasp=放置失败重做；grasp→approach=抓空重试；transport→grasp=掉落重抓）→ 聚类 K 类恢复模式，各带参数（重试上限、重抓位姿偏移分布）。
-- EMB 采纳规则：Δ≥3pt ∧ 配对 p<0.05（回放方差估计；真机方差比 λ≥1 保守上界）。
+**最大风险 R-B1501**：cam_left/right_high 即数据集 head_stereo 左右目是**推断**，且低纹理/反光桌面立体深度会失效 → e-B1501 先用对极残差裁决配对假设；运行时健康门控（纹理熵/有效视差比/左右一致性），不达标自动回退 mono + dm.scales 半径（= B13 行为，无净损失）。次级风险 R-B1502：STO 过平滑滞后 base 意图 → per-phase 权重 + EMB 配对 A/B + 一键回退 OTG。
 
-**最大风险 R-B1401**：挖掘出的结构在评测泛化变体（未见物品/位置/背景）下失配 → 模板只编码「阶段结构」不编码实例，grounding 动态绑定，阶段图允许跳段（缺省默认为可跳过节点）；一切结构资产在 EMB 里按开/关可消融，失配即关。次级风险 R-B1402：DM 分段噪声（演示本身冗余）→ 鲁棒统计 + 跨演示聚类 + 抽样人工核对。
+**修剪**：B13 OTG → 吸收进 STO（tail-hold 为回退路径）；B12「立体蒸馏」backlog → 并入 MVC 免训练路线（去 GPU 依赖）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B14 产物：ARGO —— 行为树编排 × 演示挖掘 × 实验矩阵
+# UB-B15 产物：METEOR —— 多视角证据 × 短时程轨迹优化 × 真机评测纪律
 
-> 承接 UB-B13（ATLAS）。本轮新增 3 个核心点（IP-B1401 BOT / IP-B1402 DM / IP-B1403 EMB），升级 3 个继承点（DSR→v2、SSM→对齐、MFD→参照分布），修正 1 处 B13 事实误读（unifolm-vla 时间）。所有事实标注来源与检索日期 2026-12-04；推断标注「推断」。
+> 承接 UB-B14（ARGO）。本轮新增 3 个核心点（IP-B1501 MVC / IP-B1502 STO / IP-B1503 RME），升级 4 个继承点（PGT→v3、OMS→v2、CBF3D→点云版、DM→+标定挖掘+统计参照），合并/吸收 2 个旧点（OTG→STO 回退路径；B12 立体蒸馏→MVC 免训练路线）。B14 BOT/DM/EMB 主线维持。所有事实标注来源与检索日期 2026-12-04；推断标注「推断」。
 
 ## 0. 本轮检索事实底座
 
 | # | 事实 | 来源 | 检索日期 |
 |---|---|---|---|
-| F1 | 官网四页复核：32 任务/32000 episodes/169h 不变；提交流程（登记→预约→自动连真机→成功率+步骤分实时上榜）不变；leaderboard/runs 仍 Coming Soon | unibot.unitree.com（index/challenges/leaderboard/runs.html） | 2026-12-04 |
-| F2 | README §1-§6 复核一致：metadata 契约、obs/action 目录、token 双处校验、§5 N 连续端口 8765..8765+N−1 + 并发/状态隔离、§6 延迟稳定性与动作统计规律影响可信度评估 | raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 2026-12-04 |
-| F3 | example_policy.py 复核：chunk=8、lower_body 在最小键声明（[-4,-2,0]）、cam_right_high 不在声明中、图像栈 [-10,-5,-2,0] | 同上 example/example_policy.py | 2026-12-04 |
-| F4 | **修正 B13**：unifolm-vla push=2026-01-29（非 11-30，B13 误读 org 列表时间）；unifolm-world-model-action push=2026-03-18；unifolm-wla push=2026-09-29；均未归档 | api.github.com/repos/unitreerobotics/{unifolm-vla,unifolm-world-model-action,unifolm-wla} | 2026-12-04 |
-| F5 | **挑战集外新数据批次（2026-11-14~11-20）**：G1_Dex1_Packaged_Bread、Wash_Cherries、Toolbox_Storage、Tie_Sandal_Straps、Take_Out_The_Fan_And_Turn_It_On、Store_The_Badminton_Balls、Pink_Tool_Storage_Hard、Assemble_Stool、Fold_Clothes、G1_Brainco_Make_Sandwich；挑战 32 任务集（10-14 批）未变 | HF datasets API author=unitreerobotics（lastModified 排序） | 2026-12-04 |
-| F6 | Fold_Clothes README：1000 episodes / 1,177,275 frames / 10.9h / 30Hz / 双臂 / 随机放置于臂运动范围与头相机视野内 / 「数据非一次采集，条目间存在差异，训练需考虑」；license Apache-2.0 | HF G1_Dex1_Fold_Clothes README | 2026-12-04 |
-| F7 | StackBowls README 数据 schema 全貌：含 state_torso(6)、ee_pose_gripper_torso、waist_state_joint(3)、action_torso、action_d435、base_command(4)、pivot(7)、gripper_controls(4)、recomputed_ee_valid(1)；图像 head_stereo_left/right + wrist_left/right | HF G1_Dex1_StackBowls README | 2026-12-04 |
-| F8 | G1_Dex1_* 数据集 ≥100 个（API limit 截断）、G1_Brainco_* 49 个；LeRobot v3：meta/{tasks.parquet, info.json, stats.json, episodes/} | HF datasets API + StackBowls meta tree | 2026-12-04 |
-| F9 | 规则手册（feishu zh/en）登录墙（B13 已实测，本轮未重试）；「榜首 <30%」仍为用户先验未核实 | — | 2026-12-04 |
+| F1 | 官网四页复核不变：32 任务/32000 episodes/169h；提交流程（注册→登录→提交模型→申请测试→本地部署 API→自动连真机→成功率+步骤分实时上榜）不变；leaderboard/runs 仍 Coming Soon | unibot.unitree.com（index/challenges/leaderboard/runs.html） | 2026-12-04 |
+| F2 | **unibot_submission git 全史仅 2 commits**：2026-07-10 first commit；2026-08-21 v2「观测跳帧堆叠 + 评测端图像缩放 + 传输序列化改造」；其后零变更——接口契约稳定 | github.com/unitreerobotics/unibot_submission/commits/main（HTML 抓取） | 2026-12-04 |
+| F3 | README §1-§6 复核一致；**§2 obs 目录含 4 路相机**（cam_left/right_high + cam_left/right_wrist，原生 480×640 RGB）；§3 control_space=joint/ee 互斥、chunk=T_a；§5 N 连续端口 8765..8765+N−1（数量必须恰为 N，并发+状态隔离）；§6 每步延迟及波动、返回动作统计规律可能随成绩公示 | raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 2026-12-04 |
+| F4 | example_policy.py 复核：只声明 3 路相机（**cam_right_high 未声明**）；图像栈 [-10,-5,-2,0]、lower_body [-4,-2,0]、image_resize {cam_left_high:[240,320], cam_left_wrist:[128,128]}、chunk=8 | 同上 example/example_policy.py | 2026-12-04 |
+| F5 | GitHub REST API 限流（org repos 未刷新；B14 F4 unifolm 修正无新证据推翻，维持） | api.github.com | 2026-12-04 |
+| F6 | **新仿真资产**：unitree_sim_isaaclab_usds（2026-12-03，Apache-2.0，modality:3d+image，imagefolder，assets.zip 1.34GB，README 仅 license，downloads 3219）——内容待解包 | HF datasets API + tree | 2026-12-04 |
+| F7 | HF 数据生态补录：G1_WBT_SMPL_{Brainco,Inspire}_* 全身移动操作批次（2026-11-07/11-08）；G1_Dex1_*/G1_Brainco 批次与 B14 一致；**挑战 32 任务集（10-14 批）未变** | HF datasets API（lastModified 排序 limit=50） | 2026-12-04 |
+| F8 | HF 模型家族 8 个：UnifoLM-WLA-1.0-Base(09-28)、WMA-0-Dual/0-Base(09-13)、ER-Flow/ER-1(09-11)、VLA-Libero/VLA-Base/VLM-Base(03-06)——base 候选情报 | HF models API | 2026-12-04 |
+| F9 | `unitreerobotics/unibot-v1-challenge` 单数据集 API 404/401；官方实为 collection「unibot-v1-challenge-dataset」；collections API 枚举失败（返回无关内容） | HF API | 2026-12-04 |
+| F10 | 「榜首成功率 <30%」仍为用户先验，未核实（榜单 Coming Soon） | — | 2026-12-04 |
 
 ## 1. 核心设计
 
-### 1.1 IP-B1401 BOT：行为树编排层（Behavior-Orchestration Tree）
+### 1.1 IP-B1501 MVC：多视角一致性引擎（Multi-View Consistency）
 
-**一句话**：以参数化行为树为运行时任务结构——Reactive Selector 优先级（Intervention > Safety > Recovery > Task），条件谓词全部读 B13 的 OMS/EMF/PGT；BT 只做上下文注入、结构断言驱动的恢复、memory 记账三件事，绝不指挥具体动作（那是 base 的事）。
-
-```
-树骨架（抓放任务族模板，32 任务参数化实例）:
-  Root(Reactive Selector, 优先级降序):
-    1. Intervention 子树 ← EMF 事件（人为干扰/掉落/误抓）挂起主分支
-    2. Safety 子树       ← CBF3D/BCA 使能开关
-    3. Recovery 子树     ← 结构断言失败时激活; 参数查 DM 恢复片段库
-    4. Task 骨架(memory Sequence):
-       Locate(target∈T) → Approach → Grasp → Verify(held) →
-       Transport → Place → Verify(placed) → [双臂任务: 角色序列/交接节点]
-       （节点缺省可跳过: 泛化变体下允许阶段缺失）
-
-Algorithm BOT-Tick (每步, O(depth)):
-  1. 更新谓词: MapQuery(OMS: is_placed/held_by/dist)、EventQuery(EMF)、PoseQuery(PGT)
-  2. tick: 沿活动路径评估; memory Sequence 完成节点集合单调不减
-     （invalidation 仅由 REMOVE(placed) 真实损失触发）
-  3. 结构断言: d_align = dist(ssm.phase, bt.expected_stage) > θ_div
-     → diverge 事件 → 恢复计划 = DM 片段库最近邻模式（含重试上限）
-  4. 输出: d = {stage_hint, context(c,u 增量), diverge, recovery_plan}
-  干预纪律: 仅在断言失败/事件到达时改变行为; 触发率日志目标 ≤5%
-```
-
-**任务族模板**（推断，按 32 任务名分组）：单臂抓放（PackPhone/StoreEarphones…）、双臂对称（ArrangePlates/StackBowls…）、双臂顺序/交接（SyringeWaterTransfer/ZipUp…）、插入工具（PlugCharger/Unlock…）、堆叠（PaperCupStacking/SpellRobot…）。每实例仅参数化：目标地标数、placed 判据、双臂角色。
-
-**动机**：SSM 与 BT 构成「观测 vs 期望」对——B11 DSR 从逐事件恢复升级为结构驱动恢复；步骤分防守从「CBF 被动物理保护」升级为「memory 记账 + 回退到最近稳定节点」的主动结构保护。
-
-**风险**：R-B1401 结构失配泛化变体（最大）；R-B1403 BOT 与 base 冲突。
-
-### 1.2 IP-B1402 DM：演示挖掘管线（Demonstration Mining）
-
-**一句话**：32.2k 演示的「第二用途」——离线批量回放 PGT/OMS，无监督挖出四类结构资产（阶段时序图 / 布局先验 / 物体尺度表 / 恢复片段库），喂养 BOT/MFD/CBF/OMS 四个模块；零 GPU、一次离线、全 base 通用。
+**一句话**：把评测协议自带的「双目头 + 双腕」四视角（F3/F4）与 32k 演示的 torso 系 ee 真值锚点（B14 F7）接成一条免训练 3D 感知管线——离线挖标定，在线出深度/可见性/手眼健康，喂养 OMS/CBF/PGT/EMF/RME 五个消费方。
 
 ```
-Algorithm DM-Mine (离线, 一次性):
-  输入: 32 个 G1_Dex1_* 子集 (LeRobot v3 parquet, meta 可批量枚举; F8)
-  for each episode (重采样 30Hz→5Hz):
-    1. 回放 PGT/OMS → 地标轨迹 + 夹爪/ee 速度/持有状态序列
-    2. 阶段分段 g(): free→approach→pregrasp→grasp→transport→place→retreat
-       （gripper 开合事件 + ee 速度分位 + 持有状态转移切分）
-    3. 恢复片段检出: 阶段串局部非单调模式
-       place→grasp = 放置失败重做; grasp→approach = 抓空重试;
-       transport→grasp = 掉落重抓  → 跨演示聚类 K 类恢复模式
-       （各带: 重试上限、重抓位姿偏移分布、成功率先验）
-    4. 统计: 初始/目标布局分布(位置先验→OMS 初始置信/PGT ROI);
-       物体尺度表(直径/高度→CBF 半径/bi-H 测高先验);
-       双臂时序图(谁先动/交接点→双臂模板角色);
-       正常残差分布→MFD 参照(替代手工阈值)
-  输出: assets/{stage_graph, layout_prior, scales, recovery_patterns, mfd_ref}
-  成本: 32.2k ep × ~1200 帧 × 5Hz × PGT 2ms ≈ 3.5 CPU·h; 16 核 <1h（推断）
+离线一次（DM 管线扩展, 16 核 ~2h, 推断）:
+  对 32 子集抽样 episodes:
+    静态段帧对 → 特征匹配 → 立体标定 (K_L, K_R, R, T, 基线 B)
+    torso 系 ee FK 轨迹 ↔ 头/腕视角观测 → 手眼外参/头-躯干外参 (AX=XB 批式)
+    质量门: 重投影残差分位; 产出 calib_assets/{stereo, hand_eye, head_pose, f}
+    （标定挖掘 = DM 第三用途; 32k 演示就是标定靶场）
+
+在线每 chunk (Algorithm MVC-Update):
+  1. 立体深度: 校正(cam_left/right_high @ [0], 用挖掘标定) → SGBM → 视差 → 深度
+     质量门: 纹理熵 / 有效视差比 / 左右一致性 → conf_st
+     conf_st < θ → mono 回退（bbox + dm.scales 半径 = B13 行为, 无净损失）
+  2. 手眼 EKF: 状态 E_w(6); 测量 = OMS 已确认地标在腕相机重投影残差
+     激励度量 ρ_exc(方向余弦张成) < 阈值 → 冻结更新（防发散）
+  3. 跨视角交叉验证: 每地标 l → 投影三视角(head L/R + wrist 可用时)
+     可见集 V(l) + per-view 置信; 单视角消失 ∧ 腕视角确认 → 掉落/挪动证据 → EMF
+     头视角遮挡预测: ee FK 投影为遮挡代理 → 该区域置信转腕视角
+  输出: obstacle_pts(桌面 ROI 内降采样点云), V(l), conf, E_w 健康
 ```
 
-**核心洞见**：演示中的失败-纠正片段是最值钱的部分——端到端训练把它们在梯度里平均掉，DM 把它们显式提取为恢复模板。评测成功率 30% 量级（用户先验，F9）意味着恢复能力直接兑换分数。
+**消费方**：OMS-v2（视角置信更新地图）、CBF3D（点云半平面，半径回退）、PGT-v3（ROI/测高/健康）、EMF（跨视角消失=事件证据）、RME（立体健康入预检）。
 
-**风险**：R-B1401 挖掘结构失配评测变体；R-B1402 分段噪声 → 鲁棒统计 + e-B1401 抽样核对；R-B1405 恢复片段过拟合演示者习惯 → 跨演示聚类取众数、保留 top-K 多样模式。
+**动机**：CBF3D 现在只有 bbox 半径——立体点云给真 3D 避碰；遮挡是桌面任务误检主因之一——跨视角验证免费解决；mount 漂移无法离线标死——在线 EKF 兜住。
 
-### 1.3 IP-B1403 EMB：实验矩阵 harness（Experiment Matrix & Baseline）
+### 1.2 IP-B1502 STO：短时程轨迹优化器（Short-horizon Trajectory Optimizer）
 
-**一句话**：把 B13 的 e-B130x 从「实验设计」升格为工程纪律——配置驱动矩阵、同段配对 A/B、显著性门槛、base 无关性验证、发布前标准回归集（同时服务 README §6 可信度条款）。
+**一句话**：base 的 8 步 chunk 是「意图」不是「轨迹」——STO 把每个 chunk 当参考，解 ~1ms 稠密 QP 输出可行平滑块：分相位跟踪 + jerk 平滑 + 块间 C¹ 连续 + CBF 半平面（含 BOT placed keep-out）+ DM 速度包络 + 夹爪时机。
 
 ```
-harness: config = {task_subset, scenario, module_switches, base, seed}
-指标分层: 任务成功率 / 步骤分代理 / 事件 F1 / 干预率 / 延迟统计(§6)
-显著性: 同一回放段配对 A/B → Δ成功率 ≥ 3pt 且配对 p<0.05 才采纳
-  （方差由回放注入的重复实验估计; 真机方差比 λ≥1 保守上界）
-base 无关性: ≥2 base × {wrapper on/off} → 增益方向一致性矩阵
-  （没有它, 所有 wrapper 收益可能是单 base 的偶然）
-回归门槛: 标准回归集 32 任务 × ≥20 段; 快筛 2min / 标准 15min / 全量三档
-  发布前必跑; 任一任务步骤分代理回退 >门槛 → 拒绝发布
+Algorithm STO-Solve (每 chunk, 预算 ≤2ms):
+输入: 参考块 r_1..r_H (ee 绝对位姿目标 + 夹爪), H=8 (chunk_size, F3/F4)
+      已执行尾部 (x̄_1, Δx̄_1) ← 上一块最后 2 waypoint
+      障碍球 {(c_j, ρ_j)} ← OMS 地标(dm.scales) + BOT placed 球 + MVC 立体点云聚类
+      速度包络 v̄(phase) ← DM per-phase p95; 夹爪时机 v_grip ← DM grasp 统计
+变量: x_1..x_H ∈ R³ (+ 旋转增量 u_i 线性化)
+min  Σ w_i(phase)||x_i − r_i||² + λ_R Σ||u_i||²
+   + λ2 Σ||Δ²x_i||² + λ3 Σ||Δ³x_i||²
+   + λ_c (||x_1 − x̄_1 − Δx̄_1||² + ||Δx_1 − Δx̄_1||²)
+s.t. CBF 半平面(2 次扫掠线性化): n_ijᵀ(x_i − c_j) ≥ ρ_j + margin
+     ||x_i − x_{i−1}|| ≤ v̄(phase)·Δt      （DM 包络, Δt 运行时实测）
+     工作空间盒(OMS 桌面 ROI); ||u_i|| ≤ κ_max（旋转步长帽）
+     夹爪时机: toggle_i ⇒ ||x_i − x_{i−1}|| ≤ v_grip·Δt
+     （违反时默认放慢 ee 而非改夹爪序列——修改最小化原则）
+求解: 稠密 QP(OSQP, warm start, 2×CBF 扫掠)
+回退: 逐点速度钳制 + CBF 球投影 + tail-hold（= B13 OTG 行为零损失保留）
+输出: 平滑可行块
 ```
 
-**动机**：真机评测噪声（布局/干扰时机随机）下，「先建方差估计再谈改进」；EMB 是所有结构资产（BOT/DM 产物）的开关与消融平台，失配即关。
+**接口契约（防多级过滤冲突）**：STO=可行性整形（上游）、CBF=最后一级安全、BCA=协议层；每级过滤归因入日志（R-B1503 缓解）。
 
-**风险**：R-B1404 成本失控 → 三档回归集分预算。
+**与 B14 的耦合**：BOT memory 的 placed 集合 → STO keep-out 球（结构记账首次获得几何执行力）；SSM phase → 跟踪/平滑权重与包络分相位；DM → 包络/时机/（恢复片段的）重抓偏移先验。
+
+### 1.3 IP-B1503 RME：真机评测纪律（Real-Machine Evaluation discipline）
+
+**一句话**：评测是网络服务（§5 N 端口/并发/状态隔离、§6 延迟与动作统计）——RME 做预检、降级、台账、统计门四件事，并给出发布门。
+
+```
+preflight (reset 时, 异步, 预算 ≤3 步):
+  warm-up: 假观测推理 1 次(预编译/预分配); N 端口本机 listen 自检(8765..8765+N−1)
+  检查: 帧到达/时间戳间隔; 曝光/模糊; ee FK 有效率(F7 recomputed_ee_valid 启示);
+        关节盒; 立体健康(对极残差+有效视差比); token 双处就绪(F3 §4)
+  降级矩阵: 立体差→mono+dm.scales; 腕相机死→视图集收缩;
+            FK 无效突发→BCA 跳对约束; 延迟毛刺→RTC 集成降档
+每步: 台账 {t_infer, t_wrap, ‖Δp‖, jerk, gripper toggle, pause}
+每 episode 汇总: p50/p95/p99; D_JS(P_act || P_human^DM) per task-family
+发布门: EMB 回归绿 ∧ preflight 绿 ∧ D_JS<θ_6 ∧ 延迟 p99<deadline → 才提交
+部署: 默认 per-port 独立进程(README §5 称最稳健); 资源紧时共享后端+并发/状态隔离
+```
+
+**合规立场（R-B1504）**：只做真实平滑（STO）与延迟稳定（warm-up/缓冲/无 GC 停顿），不触碰上报通道；台账全程透明可审计。
 
 ### 1.4 继承点升级
 
-1. **DSR → v2**：恢复策略从「逐事件规则」变为「BT 回退到最近稳定节点 + DM 片段库最近邻模式」；恢复计划带重试上限与位姿偏移先验。
-2. **SSM → 期望-观测对齐**：新增 d_align 通道（BT 期望阶段 vs SSM 观测阶段），脱轨信号进入 RTC invalidate 条件。
-3. **MFD → 参照分布**：正常残差参照从手工阈值改为 DM 跨演示统计（per-task 分位数表）。
-4. **OMS/PGT/EMF/BCA/CBF3D/OTG/RTC**：维持 B13 设计；CBF 避让半径接入 dm.scales；BCA 消费 ee 位姿时处理无效帧（F7 `recomputed_ee_valid` 启示，推断）。
+1. **OTG → 吸收进 STO**：tail-hold 成为 STO 失败回退路径（B13 行为零损失）。
+2. **PGT-v2 → v3**：+立体深度通道、per-landmark 可见集、外参/健康门控输入。
+3. **OMS → v2**：per-landmark 视角置信（跨视角重投影残差）；障碍点云输出。
+4. **CBF3D → 点云版**：立体障碍点 → 半平面约束优先，dm.scales 半径回退。
+5. **DM → 第三/第四用途**：标定挖掘资产（MVC）；正常动作统计参照（RME 的 D_JS 分布）。
+6. **EMB → +RME 发布门**：回归绿 ∧ 预检绿 ∧ 统计门 ∧ 延迟门四条件。
+7. B14 BOT/EMF/BCA/RTC/MFD/SSM：维持（BCA 消费 ee 无效帧条款不变）。
 
-## 2. 集成：PolicyWrapper v4
+## 2. 集成：PolicyWrapper v5
 
 ```python
-class ArgoPolicy:
-    def __init__(self, base_policy, assets="dm_assets/"):
-        self.base = base_policy          # WLA-1.0 / unifolm-vla / π0.5 ...
-        self.pgt = PGTv2()               # B13: H_L/H_R + 腰门控 + bi-H + 标定健康
-        self.oms = OMS(prior=assets)     # B13: 物体地图（初始置信 ← layout_prior）
+class MeteorPolicy:
+    def __init__(self, base_policy, assets="dm_assets/", calib="calib_assets/"):
+        self.base = base_policy
+        self.pgt = PGTv3(calib=calib)      # v3: 立体深度/可见集/外参健康
+        self.mvc = MVC(calib=calib)        # IP-B1501: 立体+手眼EKF+交叉验证
+        self.oms = OMSv2(prior=assets)     # 视角置信 + 障碍点云
         self.emf = EMF(); self.bca = BCA()
-        self.mfd = MFD(ref=assets)       # 参照分布 ← DM
-        self.ssm = SSM(); self.cbf = CBF3D(radii=assets)
-        self.otg = OTG(); self.rtc = RTC()
-        self.dm  = DMAssets.load(assets) # IP-B1402: 离线结构资产
-        self.bot = BOT(dm=self.dm)       # IP-B1401: 编排树
+        self.mfd = MFD(ref=assets); self.ssm = SSM()
+        self.cbf = CBF3D(radii=assets)     # 点云半平面优先, 半径回退
+        self.sto = STO(envelopes=assets)   # IP-B1502: 吸收 OTG
+        self.rtc = RTC(); self.bot = BOT(dm=assets)
+        self.rme = RME()                   # IP-B1503: 预检/台账/统计门
 
     @property
     def metadata(self):
-        m = dict(self.base.metadata)     # 与 B13 相同的收窄透传（无新键需求）
+        m = dict(self.base.metadata)       # 收窄透传同 B14
         m["obs_delta_indices"] = {**m["obs_delta_indices"],
             "observation.state.left_ee_pose_gripper_base":  [-4, -2, 0],
             "observation.state.right_ee_pose_gripper_base": [-4, -2, 0],
             "observation.state.lower_body": [-4, -2, 0],
-            "observation.images.cam_right_high": [0]}
+            "observation.images.cam_right_high": [0]}   # MVC 立体对右目(F4)
         m["image_resize"] = {**m.get("image_resize", {}),
             "observation.images.cam_left_high":  [240, 320],
             "observation.images.cam_right_high": [240, 320],
@@ -177,126 +175,139 @@ class ArgoPolicy:
         return m
 
     def get_action(self, obs):
-        m  = self.pgt.update(obs)
-        mp = self.oms.update(m, obs)                    # 地图 + map-diff 事件
-        f  = self.mfd.residuals(obs, mp, self.rtc.pending)   # 参照=DM 分布
+        self.rme.tick_begin(obs)           # 台账+在线检查(异步不阻塞)
+        m  = self.pgt.update(obs)          # v3: +立体深度/可见集
+        mv = self.mvc.update(obs, m)       # 手眼EKF/交叉验证/障碍点
+        mp = self.oms.update(m, obs, mv)   # 地图+map-diff(视角置信)
+        f  = self.mfd.residuals(obs, mp, self.rtc.pending)
         e  = self.emf.fuse(mp.events, f.evidence, self.pgt.health)
         self.bca.sync(mp, e)
-        d  = self.bot.tick(mp, e, self.ssm.phase)       # 结构断言+恢复决策+上下文
+        d  = self.bot.tick(mp, e, self.ssm.phase)
         c, u = self.ssm.update(mp, e, hint=d.stage_hint)
-        if e or d.diverge: self.rtc.invalidate()        # 事件/脱轨 → 弃用剩余 chunk
+        if e or d.diverge: self.rtc.invalidate()
         chunk = self.rtc.next_chunk(
             lambda: self._infer(obs, c, u), deadline=2 * self.rtc.p95)
+        chunk = self.sto.solve(chunk, mp, d, mv,      # QP 整形
+                               placed=self.bot.placed_set(),
+                               phase=self.ssm.phase)
+        chunk = self.cbf.filter3d(chunk, mp, points=mv.obstacle_pts)
         chunk = self.bca.filter(chunk, obs, valid=self.pgt.ee_valid)
-        chunk = self.cbf.filter3d(chunk, mp)            # 半径 ← dm.scales
-        return self.otg.tail_hold(chunk, phase=self.ssm.phase)
+        self.rme.tick_end(chunk, obs)      # 动作统计/延迟入账
+        return chunk                       # OTG tail-hold 已内化于 STO 回退
 
     def _infer(self, obs, c, u):
         return self.rtc.ensemble(self.base.get_action(obs, context=(c, u)))
 
     def reset(self):
-        self.bot.reset(); self.oms.reset(); self.emf.reset(); self.bca.reset()
-        self.mfd.reset(); self.ssm.reset(); self.rtc.reset()
-        self.pgt.reset_episode()   # H/腰门控自愈保留; 地图/缓冲清空
-        self.base.reset()          # 官方语义（F2/F3）
+        self.rme.preflight()               # warm-up + 预检(异步)
+        for mod in (self.mvc, self.oms, self.emf, self.bca, self.mfd,
+                    self.ssm, self.rtc, self.bot, self.cbf, self.sto):
+            mod.reset()
+        self.pgt.reset_episode(); self.base.reset()   # 官方语义(F3/F4)
         return {"ok": True}
 ```
 
 ## 3. 形式化
 
-**定义 1（行为树与结构断言）**：树 T=(V,E)，节点类型 {Selector, Sequence(m), Parallel, Condition, Action}；σ_BT(t) = 活动路径中最深已确认节点的阶段标签；d_align(t) = dist(σ_SSM(t), σ_BT(t))；diverge ⟺ d_align > θ_div。
+**定义 4（STO）**：J(x)=Σ w_i||x_i−r_i||² + λ_RΣ||u_i||² + λ2Σ||Δ²x_i||² + λ3Σ||Δ³x_i||² + λ_c(||x_1−x̄_1−Δx̄_1||²+||Δx_1−Δx̄_1||²)；可行集 F = CBF 半平面 ∩ 速度球(v̄·Δt) ∩ 工作空间盒 ∩ 夹爪时机 ∩ 旋转帽。
 
-**命题 1（memory 单调性与资产不变式）**：memory Sequence 的完成节点集合 C(t) 在恢复切换下单调不减，除非显式 invalidation；invalidation 仅由 REMOVE(placed) 地图事件触发（物理损失）。故对任意 t，若 landmark l 的 placed 节点在 C(t) 中且 l 未被 REMOVE，则 Task 分支不会重做 l 对应子序列。证明：memory 语义下 Sequence 只增改标记位；Recovery/Intervention 分支不含 Task 子节点的完成标记；invalidation 条件由构造限制为 REMOVE(placed)。□（步骤分防守的运行时保证）
+**命题 4（唯一性与 jerk 上界）**：F 凸、J 严格凸（w_i>0, λ2,λ3>0）⇒ x* 唯一；若参考块 r∈F 则 x*=r（跟踪零损失）。对任意可行 x，‖Δ³x_i‖∞ ≤ 2·v̄(phase)/Δt（速度球约束的差分推论，半形式化）⇒ STO 输出 jerk 有界且落回 DM 包络支撑集 → §6 统计有界。□（数值验证留 e-B1502）
 
-**定义 2（阶段分段与一致性）**：g(帧序列)→{free,approach,pregrasp,grasp,transport,place,retreat}*，由 gripper 事件、ee 速度分位、持有状态转移的规则切分；跨演示一致性 = 同任务演示对编辑距离的中位数 med ED。
+**定义 5（立体深度误差）**：z=Bf/d ⇒ δz=z²·δd/(Bf)。标定挖掘估计 (B,f)（推断：G1 头双目 B~6cm、f~300px @240×320）；z=0.6m、δd=0.5px ⇒ δz≈1cm 量级——满足桌面 CBF 需求；不达标即门控回退。□（参数实测留 e-B1501）
 
-**命题 2（恢复片段可检出性）**：失败-纠正片段在阶段串上表现为局部非单调模式（回退步长 ≥1）。若分段边界错误率 ≤ε（每边界至多引入 1 个阶段误差），则含 ≥2 步回退的片段被模式匹配检出的召回 ≥ 1−2ε。证明：片段两端边界各至多损失一个模式原子；内部阶段误差不改变非单调性。□
+**定义 6（手眼在线标定）**：状态 E_w∈SE(3)（腕相机←夹爪），测量 z_l,t=π(K·(E_w⊕p_l^base))−u_l,t，p_l^base 取 OMS 已确认地标（标定场）；EKF 标准更新，激励度量 ρ_exc=地标方向余弦张成维数。
 
-**定义 3（EMB 采纳规则）**：配置变更采纳 ⟺ Δ成功率 ≥ 3pt ∧ 同段配对检验 p<0.05；方差由 n 次回放注入重复估计。
+**命题 6（可观测性条件，半形式化）**：滑动窗口内地标方向张成 ≥4 维且 ee 姿态变化 ≥2 轴 ⇒ E_w 六维可观测；reaching 阶段自然满足；RME 监控 ρ_exc，不满足冻结更新（先验协方差下限防发散）。□
 
-**命题 3（假采纳率控制，半形式化）**：若回放注入的重复实验给出成功率方差 σ̂²，配对检验在显著性 α 下假采纳率 ≤α；真机方差 σ_real = λ·σ̂（λ≥1 未知的保守上界）时，实际假采纳率仍 ≤ α·λ，超出部分由「Δ≥3pt 门槛」的效应量约束吸收（3pt ≥ 2·1.96·σ̂ 的样本量设计）。闭式功效分析留待 e-B1403 拟合。□
+**定义 7（§6 统计距离）**：D_JS(P_act‖P_human^DM)，维度 {‖Δp‖, jerk, gripper toggle rate, pause ratio}，per task-family；门限 θ_6 取 DM 跨演示分位（如 p75，e-B1503 校准）。
+
+**命题 7（构造性 §6 满足，半形式化）**：STO（jerk 有界 + 速度 ∈ DM 包络支撑集）∧ RME 台账（p99 ≤ deadline 且稳定）⇒ D_JS ≤ θ_6 可达。□
 
 ## 4. 复杂度
 
 | 模块 | 耗时 | 硬件 |
 |---|---|---|
-| BOT tick（O(depth) 谓词评估） | <0.1ms | CPU |
-| DM-Mine（离线一次性） | ~3.5 CPU·h（5Hz；16 核 <1h） | CPU |
-| EMB 快筛/标准回归 | 2min / 15min per config | CPU + 本地 base |
-| B13 栈（PGT/OMS/EMF/MFD/BCA/CBF/OTG） | ~12-19ms | CPU |
-| base 推理 | 50-150ms | GPU |
+| MVC 立体（校正+SGBM @240×320） | 4-10ms（推断） | CPU |
+| MVC 手眼 EKF + 交叉验证 | <0.5ms | CPU |
+| STO QP（H=8, 2 次扫掠, warm start） | 0.5-2ms | CPU |
+| RME 台账 | <0.2ms/步 | CPU |
+| B14 栈（PGT/OMS/EMF/MFD/BCA/CBF/BOT） | 12-19ms | CPU |
+| base 推理（RTC 集成） | 50-150ms | GPU |
 
-说明：BOT 每步评估的是活动路径（深度 ≤6），不是全树；DM 一次性成本摊销到全部任务/全部模块。
+每 get_action 增量 ≈6-13ms，wrapper 总开销 ≈ base 推理的 10-20%，RTC deadline（2×p95）预算内。离线标定挖掘摊销（DM 管线顺带，16 核 ~2h，推断）。DM-Mine（B14）一次性 ~3.5 CPU·h 不变。
 
 ## 5. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1401 | 挖掘结构失配泛化变体（**最大**） | 只编码阶段结构不编码实例；节点缺省可跳过；EMB 开关消融 | 关 BOT 结构断言，仅保留 memory 记账 |
-| R-B1402 | DM 分段噪声（演示冗余/多解） | 鲁棒统计（分位/众数）+ 跨演示聚类 | 抽样人工校对后重跑 |
-| R-B1403 | BOT 与 base 冲突/过度干预 | 仅断言失败时干预 + 触发率 ≤5% 日志 | 一键旁路（回归保障） |
-| R-B1404 | EMB 成本失控 | 三档回归集分预算 | 只跑标准集 |
-| R-B1405 | 恢复片段过拟合演示者习惯 | 跨演示聚类取众数 + top-K 多样模式 | 只保留重试上限类参数 |
-| R-B1301~07 | B13 全表维持 | 不变 | 不变 |
+| R-B1501 | cam_right_high 配对假设错误 / 立体低纹理反光（**最大**） | e-B1501 对极验证先行；运行时健康门控（纹理熵/有效视差比/左右一致性） | mono + dm.scales 半径（=B13 行为，无净损失） |
+| R-B1502 | STO 过平滑/滞后 base 意图 | per-phase 权重（transport 重跟踪、pregrasp 重平滑）；EMB 配对 A/B | 一键回退 OTG tail-hold |
+| R-B1503 | STO/CBF/BCA 多级过滤冲突 | 接口契约：可行性/安全/协议分层；过滤归因日志 | 关 STO（OTG 路径） |
+| R-B1504 | §6 统计工程被误读「表演」 | 只做真实平滑与延迟稳定，不触碰上报通道；台账透明 | 仅台账记录，不做统计门 |
+| R-B1505 | 手眼 EKF 发散 | 激励监控 ρ_exc + 先验协方差下限 | 冻结在线更新，用离线挖掘外参 |
+| R-B1506 | USDS 仿真资产内容未知 | 解包评估后另立决策 | 仅情报，不进本轮管线 |
+| R-B1401~05 / R-B1301~07 | B14/B13 全表维持 | 不变 | 不变 |
 
 ## 6. 继承点升级与修剪
 
 | 旧点 | 状态 | 说明 |
 |---|---|---|
-| B11 DSR | **升级 → v2** | 恢复 = BT 回退 + DM 片段库最近邻模式（含重试上限/位姿先验） |
-| B11 SSM | **升级** | +d_align 期望-观测对齐通道；脱轨信号入 RTC invalidate |
-| B12 MFD | **升级** | 正常残差参照 ← DM per-task 分位数表 |
-| B13 OMS | 维持·新消费方 | 谓词接口 MapQuery() 暴露给 BT；初始置信 ← layout_prior |
-| B13 EMF/PGT-v2/RTC | 维持 | 事件流成为 BOT Intervention 分支驱动 |
-| B13 BCA | 维持·健壮化 | ee 无效帧时跳过对约束（F7 recomputed_ee_valid 启示，推断） |
-| B13 CBF3D | 维持·参数化 | 避让半径 ← dm.scales（替代手工逐任务调参） |
-| B13 e-B130x | **升格 → EMB** | 从实验设计升为常驻 harness + 回归纪律（IP-B1403） |
-| B12 SLCE / 立体蒸馏 | 维持 backlog | base 未定 |
-| B13 unifolm-vla 时间情报 | **修正（F4）** | push=2026-01-29；非 11-30 更新 |
+| B13 OTG | **合并 → STO** | tail-hold 成为 STO 回退路径；B13 行为零损失保留 |
+| B12 立体蒸馏 | **修剪 → 并入 MVC** | 免训练 SGBM + 标定挖掘取代学习蒸馏（去 GPU 依赖） |
+| B13 PGT-v2 | 升级 → v3 | +立体深度/可见集/外参健康 |
+| B13 OMS | 升级 → v2 | +视角置信/障碍点云输出 |
+| B13 CBF3D | 升级 | 点云半平面优先，半径回退 |
+| B14 DM | 升级 | 第三用途=标定挖掘；第四消费方=RME 统计参照 |
+| B14 BOT | 维持·新消费方 | placed 集 → STO keep-out（结构↔几何首次耦合） |
+| B14 EMB | 升级 | +RME 发布门四条件 |
+| B12 SLCE / 跨端口统计共享 | 维持 backlog | 不变（R-B1306） |
+| B14 unifolm 时间情报 | 维持（F5 无新证据） | push=2026-01-29 |
 
 ## 7. 实验设计
 
-### e-B1401 DM 资产质量
-- **数据**：32 子集全量 5Hz 回放（挖掘产物）+ 抽样 200 段人工核对
-- **假设**：阶段分段边界准确率 ≥90%；恢复片段在注入失败的合成段上召回 ≥85%；布局先验与评测分布卡方一致性（p>0.05）；med ED < 2（跨演示一致性）
-- **指标**：分段边界准确率、片段召回、ED 中位数、资产覆盖率（每任务均产出 stage_graph/scales）
+### e-B1501 标定与多视角质量（离线，先行——配对假设的裁决实验）
+- 数据：32 子集 held-out episodes（标定挖掘用训练 split）
+- 假设：①对极残差确认 cam_left/right_high=双目对（中位残差 <1px，**裁决 R-B1501**）；②标定资产重投影残差 p95 <2px；③立体深度在 ee FK 有效帧锚点上中位误差 <2.5cm @z≤0.8m；④遮挡事件（单视角消失+腕确认）检出 F1 ≥0.8
+- 指标：对极残差、重投影残差、深度误差分布、F1、mono 回退触发率
 
-### e-B1402 BOT 端到端（回放注入）
-- **数据**：B13 扰动注入库（人为挪动/掉落/加入各 ≥100 例）× {无编排(B13 栈), +BOT}
-- **假设**：干扰后任务续行成功率 +10pt；重复劳动率（已 placed 被重动次数）→ 0；干预率 ≤5%；步骤分代理提升 ≥3pt（达 EMB 采纳门槛）
-- **指标**：续行成功率、重复劳动计数、干预率、步骤分代理、配对显著性
+### e-B1502 STO 端到端（回放注入）
+- 数据：B13/B14 扰动注入库 × {B14 栈+OTG, +STO}；≥2 base（EMB 条款）
+- 假设：成功率 Δ≥3pt 且配对 p<0.05（EMB 门）；步骤分代理 ≥+3pt；块边界不连续度 ‖Δx_1−Δx̄_1‖ 下降 ≥50%；jerk 对 DM 人类参照的 D_JS 下降 ≥50%；CBF 干预次数下降（STO 预避开障）
+- 指标：成功率/步骤分代理/不连续度/D_JS/CBF 干预计数/回退触发率
 
-### e-B1403 EMB 校准与 base 无关性
-- **数据**：≥2 base × {wrapper on/off} × 32 任务标准回归集；方差估计用 10 次重复注入
-- **假设**：wrapper 增益在两个 base 上方向一致（符号一致率 ≥90%）；σ̂ 估计稳定（相对标准误 <20%）；§6 延迟统计（p95/p99）在回归中受监控
-- **指标**：增益方向矩阵、σ̂、采纳/拒绝决策日志
+### e-B1503 RME 与 §6 合规
+- 数据：1000 步长跑 ×5 种子 × {正常, 故障注入（模糊帧/陈旧帧/腕相机失效/FK 无效率升高/延迟毛刺）}
+- 假设：①延迟 p99 ≤ deadline 且集间相对标准误 <20%；②全部故障注入走正确降级路径（100%）；③正常路径 D_JS<θ_6（θ_6=DM p75 分位）；④N 端口并发+状态隔离冒烟通过
+- 指标：p50/p95/p99、降级正确率、D_JS、端口冒烟结果
 
 ## 8. 创新点清单状态
 
 | 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1402 DM | 32k 演示的结构第二用途；失败片段是免费恢复先验 | 头部方案把演示只当训练燃料 | 高（纯 CPU 离线） | 32 子集数据 + 16 核一次性 | ①回放管线 ②分段/片段挖掘 ③资产导出 | 失配 R-B1401 / 分段噪声 R-B1402 | **新增·主线·押注** |
-| IP-B1401 BOT | 栈缺任务级结构；步骤分防守需记账 | SSM 观测侧 vs BT 期望侧；memory 记账+回退 | 高 | 无 | ①模板库 ②谓词接入 ③断言/恢复 | 失配 R-B1401 / 冲突 R-B1403 | **新增·主线** |
-| IP-B1403 EMB | 真机噪声下无显著性=自欺；§6 可信度 | 调参 → 可证伪取舍 + 回归纪律 | 高 | 本地 CPU + 回放库 | ①harness ②方差估计 ③base 矩阵 | 成本 R-B1404 | **新增·主线** |
-| DSR-v2/SSM/MFD（继承） | 结构驱动恢复 + 对齐信号 + 参照分布 | — | 高 | — | — | — | 继承·升级 |
-| OMS/EMF/BCA/PGT-v2/RTC/CBF3D（继承） | B13 主线维持；新增消费方 | — | 高 | — | — | — | 继承·维持 |
-| 跨端口统计共享 | 维持 backlog（R-B1306） | — | 低 | — | — | — | 隔离·backlog |
-| SLCE / 立体深度蒸馏 | 维持 backlog | — | — | — | — | — | backlog |
+| IP-B1502 STO | chunk 是意图非轨迹；碰倒=步骤分损失；§6 统计 | 榜单端到端把可行性交低层兜底 | 高（稠密 QP 纯 CPU） | 无数据无训练；16 核+本地 base | ①QP+包络 ②CBF/keep-out 接入 ③EMB A/B | 过平滑 R-B1502/冲突 R-B1503 | **新增·主线·押注** |
+| IP-B1501 MVC | 协议自带 4 视角未消费；CBF 需真 3D | 免训练立体+手眼自标定+跨视角验证 | 高（标定挖掘先行裁决） | 32 子集数据（已有） | ①标定挖掘 ②SGBM 管线 ③EKF/交叉验证 | 配对假设 R-B1501 | **新增·主线** |
+| IP-B1503 RME | §6 把延迟/动作统计写进可信度；评测即工程 | 调参 → 预检+台账+统计门+发布门 | 高 | 本地 CPU | ①预检/降级矩阵 ②台账 ③统计门 | 误读 R-B1504 | **新增·主线** |
+| IP-B1402 DM（B14） | 演示的结构/标定/统计三重第二用途 | 头部方案把演示只当训练燃料 | 高 | 已有 | 维持+标定挖掘扩展 | R-B1401/02 | 继承·升级 |
+| IP-B1401 BOT（B14） | 任务级结构+记账 | placed→STO keep-out（结构↔几何耦合） | 高 | 无 | 维持 | R-B1401/03 | 继承·维持 |
+| IP-B1403 EMB（B14） | 显著性纪律 | +RME 发布门 | 高 | 本地 CPU | 维持 | R-B1404 | 继承·升级 |
+| PGT-v3/OMS-v2/CBF 点云/EMF/BCA/RTC/MFD/SSM（B13） | 主线维持+多视角升级 | — | 高 | — | — | — | 继承·升级/维持 |
+| OTG（B13）/ 立体蒸馏（B12） | — | 已合并/修剪 | — | — | — | — | 合并→STO·MVC |
+| SLCE / 跨端口统计共享 | 维持 backlog | — | 低 | — | — | R-B1306 | backlog |
+| USDS 仿真资产利用（F6） | 官方首个仿真资产（12-03） | sim-to-real 训练补充候选 | 待解包 | 1.34GB 下载 | ①解包 ②内容评估 | 内容未知 R-B1506 | 新增·情报 |
 
 ## 9. 来源清单（检索日期均为 2026-12-04）
 
 1. 官网四页（index/challenges/leaderboard/runs.html）：https://unibot.unitree.com
 2. unibot_submission README §1-§6：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md
 3. example_policy.py：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py
-4. GitHub 单仓 API（unifolm-vla / unifolm-world-model-action / unifolm-wla）：https://api.github.com/repos/unitreerobotics/unifolm-vla 等
-5. GitHub org repos（pushed 排序）：https://api.github.com/orgs/unitreerobotics/repos?sort=pushed
-6. HF datasets API（author=unitreerobotics，lastModified 排序；G1_Dex1 ≥100 / G1_Brainco 49）：https://huggingface.co/api/datasets?author=unitreerobotics
-7. G1_Dex1_Fold_Clothes README（1000ep/10.9h/随机放置/数据差异声明）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Fold_Clothes/raw/main/README.md
-8. G1_Brainco_Make_Sandwich README（BrainCo 末端/多步任务）：https://huggingface.co/datasets/unitreerobotics/G1_Brainco_Make_Sandwich/raw/main/README.md
-9. G1_Dex1_StackBowls README（schema 全貌）+ meta 树（tasks.parquet/info.json）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_StackBowls
-10. 「榜首成功率 <30%」：用户先验，仍未核实（榜单 Coming Soon）
+4. **unibot_submission git 提交史（全史 2 commits，2026-08-21 v2 后零变更）**：https://github.com/unitreerobotics/unibot_submission/commits/main
+5. HF datasets API（author=unitreerobotics，lastModified 排序 limit=50；USDS 2026-12-03 居首）：https://huggingface.co/api/datasets?author=unitreerobotics
+6. USDS 数据集元数据与文件树（assets.zip 1.34GB / README 3 行）：https://huggingface.co/datasets/unitreerobotics/unitree_sim_isaaclab_usds
+7. HF models API（UnifoLM 家族 8 个）：https://huggingface.co/api/models?author=unitreerobotics
+8. GitHub REST API（本轮限流，org repos 未刷新）：https://api.github.com/orgs/unitreerobotics/repos
+9. 「榜首成功率 <30%」：用户先验，仍未核实（榜单 Coming Soon）
 
 ## 10. 本轮最值得押注
 
-**DM（演示挖掘管线）**——把 32k 演示当结构知识库而不是训练燃料：零 GPU、一次离线，挖出的恢复片段库同时喂养 BOT 恢复、MFD 参照、CBF/OMS 先验；「人类演示中的失败-纠正片段」是榜单端到端方案几乎不可能想到去提取的免费结构先验。
+**STO（短时程轨迹优化器）**——把 base 的 8 步 chunk 从「意图」变成「可行平滑轨迹」的 ~1ms 稠密 QP：全 base 通用、零训练零数据，同时改善成功率（速度包络+夹爪时机防抓空）、步骤分（CBF 半平面+placed keep-out 防碰倒）与 §6 可信度（jerk 有界、类人统计），并把 B14 的 DM 包络与 BOT 记账变成几何约束——三个灵感词（轨迹优化/真机评测/多视角）中它同时兑现两个，且 e-B1501 的标定挖掘是它和 MVC 共同的免费地基。
 <!-- ARTIFACT:END -->
