@@ -142,7 +142,13 @@ def _mapping_section(raw, name):
 
 
 def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
-    """Check for $prompt or $prompt_file in command. Returns (has_prompt, has_prompt_file)."""
+    """Check for $prompt or $prompt_file in command. Returns (has_prompt, has_prompt_file).
+
+    连续 $ 的配对与渲染器同口径（agents._windows_placeholder_starts /
+    agents._dollar_starts_expansion）：占位符左侧紧邻的 $ 个数为偶数
+    （含 0）时才会兑现——$prompt_file / $$$prompt_file 兑现，
+    $$prompt_file / $$$$prompt_file 是字面量。
+    """
     has_prompt = False
     has_prompt_file = False
     i = 0
@@ -166,9 +172,9 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            if ph == _PROMPT_FILE and dollars % 2 == 1:
+            if ph == _PROMPT_FILE and dollars % 2 == 0:
                 has_prompt_file = True
-            elif ph == _PROMPT and dollars % 2 == 1:
+            elif ph == _PROMPT and dollars % 2 == 0:
                 has_prompt = True
             i = end
             continue
@@ -366,8 +372,10 @@ def _validate(cfg: Config) -> None:
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
+      7. expansion: agent.command & rounds.judge_command must contain a
+           placeholder that is really substituted
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -375,6 +383,7 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -454,7 +463,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # YAML 的 !!binary / !!set 不是字符串：str() 会把它们变成 Python repr
+    #（"b'ws'" / "{'ws'}"），拼进路径后必然指向错误的位置，必须拒绝。
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes, bytearray)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
