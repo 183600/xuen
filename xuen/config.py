@@ -376,7 +376,6 @@ def _validate(cfg: Config) -> None:
     _validate_loop(cfg.loop)
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
-    _validate_expansion(cfg)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
@@ -458,9 +457,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float, bool)):
-        # !!binary → bytes、!!set → set 等 YAML 类型 str() 后只剩 Python
-        # repr，不能当作路径使用；标量（str/int/float/bool）照常接受。
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
