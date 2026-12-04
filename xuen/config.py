@@ -460,7 +460,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # !!binary → bytes、!!set → set：这些不是字符串标量，
+    # str() 成 Python repr 会把 b'ws' / {'ws'} 当成路径名，必须拒绝。
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes, bytearray)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
