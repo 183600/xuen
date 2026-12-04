@@ -77,9 +77,11 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float, bool)):
+        return str(value)
+    raise ValueError(f"{key or '字段'} 必须是字符串")
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -344,13 +346,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -367,9 +369,9 @@ def _validate(cfg: Config) -> None:
       3. rounds: enabled (bool), verify (enum), fallback (enum),
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
-      5. expansion: agent.command & rounds.judge_command placeholders actually substituted
-      6. prompt: max_state_chars (int > 0)
-      7. structured: extra_notes (must not be None), workspace (str or number)
+      5. prompt: max_state_chars (int > 0)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      7. expansion: agent.command & rounds.judge_command must have valid placeholder
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -377,9 +379,9 @@ def _validate(cfg: Config) -> None:
     _validate_loop(cfg.loop)
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
-    _validate_expansion(cfg)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -459,9 +461,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float, bool)):
-        # list/dict/set/bytes（YAML !!binary）等结构化值不是路径：
-        # str() 成 Python repr 会静默产生坏目录名/坏路径，必须拒绝
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)

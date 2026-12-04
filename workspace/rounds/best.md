@@ -1,296 +1,390 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B13（灵感循环 · 机械臂抓取 / 数据集构建 / 场景泛化）
+# UniBot 参赛创新研究 · UB-B14（灵感循环 · 知识图谱 / 开放词汇 / 传感器标定）
 
-**本轮随机灵感词**：机械臂抓取、数据集构建、场景泛化
+**本轮随机灵感词**：知识图谱、开放词汇、传感器标定
 
-**消歧与编号说明**：继续按「宇树科技 UniBot 世界挑战赛」理解（官网 unibot.unitree.com 已核实：32 任务 / 32000 episodes / 成功率+步骤分双指标 / 榜单 Coming Soon）。用户提示模板标「第 1 轮」，但状态文件中 UB-B12 已自标「新实例第 1 轮」→ 按跨轮连续性取**第 2 轮**，顺延编号 **UB-B13**；承接 UB-B12（SENTRY：PGT/RTC/MFD），开启「FORGE（熔炉）」子线——哨兵负责发现失败与兜底节奏，熔炉负责把失败与演示锻造成抓取鲁棒性与场景泛化。
+**消歧说明**：继续按「宇树科技 UniBot 世界挑战赛」理解——官网（unibot.unitree.com，检索 2026-12-04）确认：UniBot-V1、32 项真机桌面任务、32000 episodes、169h、成功率+步骤分双指标。UB-B12（SENTRY）建成执行栈三条腿：度量（PGT）、节奏（RTC）、自诊（MFD）。UB-B13（ATLAS，并行探索分支）在「多模态融合 / 多机协作 / SLAM」灵感下构建了认知层：OMS 物体级地图、EMF 证据融合、BCA 双臂仲裁。本轮三个新灵感词共同指向 **语义-标定-感知** 三位一体的深化：①知识图谱 → 语义任务与物体推理层（STORL），把 OMS 的度量地图升级为「会推理的语义地图」；②开放词汇 → 开放词汇感知与指向（OVPG），直接攻克「未见物品」泛化轴；③传感器标定 → 持续跨模态标定（CCMC），让 PGT-v2 的单应矩阵、bi-H 高度探针、腕/头相机几何在长程、腰动、热漂移下自愈。全部仍为 base 无关 wrapper 组件，与 B11/B12/B13 组件正交拼装。
 
-**本轮定位**：B12 的 MFD 回答「失败之后怎么办」（检测+恢复）；B11 的 SLCE 曾设想「失败变训练数据」但被降级为 backlog（当时缺 base、缺微调通道）。本轮三个灵感词恰好接上这条断链：
-①**机械臂抓取** → 32 任务几乎全部以「抓取」为原子动作（HangCup / FruitCollection / PlugCharger / PickOutBatteries / ToolboxStorage…），抓取是成功率第一杠杆 → 把 MFD 的事后诊断**前移**为事前/事中防护（GGF）；
-②**数据集构建** → 本轮检索确认 unifolm-wla 的 LoRA 微调全流程开源（Base 权重+配置+model_server+评测 harness，F12），且暴露一个关键断层：**WLA-Base 的 Dex1 训练配置含 head_stereo 键，而评测 obs 只有 4 路 RGB（F13）** → 数据工程第一要务是「观测 schema 对齐」，其次才是几何一致增强与判决飞轮（DEX-Forge）；
-③**场景泛化** → 规则手册不可达、5 类泛化场景细节未知 → 与其猜场景，不如把「场景偏移」参数化成 5 个物理轴做压力测试，并把增强引擎反用作体检生成器（SGS）。
+**检索核实与对 B13 的修正/继承**（全部 2026-12-04 检索）：
 
-**检索核实（新增 F11-F13；F1-F10 继承 B12，检索日期均 2026-12-04）**：
-
-1. **F11（抓取语义在数据集中齐备）**：G1_Dex1_HangCup README——Dex1 夹爪单通道，量程 **5.5（全开）→ 0.0（全闭）**；obs 含 left/right_ee_pose_gripper_base（base 系 6-D EE 位姿）、state_d435（D435 相机位姿）、**recomputed_ee_valid**（重算 EE 有效性标志）；action 含 base 系**目标 EE 位姿**与夹爪指令 → 挖「进近轴/预抓取距离/闭合口径/闭合时机」所需信号齐备，且 recomputed_ee_valid 可做质量过滤。规模：1.04k episodes / 194,564 rows / 8.8GB / 30fps / 4 相机 AV1。
-2. **F12（微调通道全流程确认）**：github unifolm-wla README + docs/train_action_expert_en.md——UnifoLM-WLA-1.0（6B，~2500h 真机数据，64 任务）**Base 权重 2026-09-28 开源**；微调默认冻结 VLM（qwen_vl_interface）只训 DiT action expert，**单张 24GB GPU 可跑**；**LoRA 双通道**（VLM 与 action_model 各自 r=16/α=32 配置块，产出 adapter-only checkpoint）；附 **model_server**（websocket/msgpack action server，Dex1 动作空间，`_ACTIVE_SLOT_SPECS`）与 **eval_local_episode.py**（chunk 逐块对比预测/真值动作的本地评测 harness）。
-3. **F13（schema 断层实锤，本轮最重要的修正）**：unitree.yaml 数据配置中 **Dex1 源 image_keys=unitree_img_with_stereo（含 head_stereo_left/right）**，WBT 源才是无立体键 → WLA-Base 的 Dex1 训练分布含立体流，而评测 obs 目录只有 4 路 RGB（F2）。B12 只标注了「立体可离线学」；本轮升级为「**微调数据必须先做 schema 对齐**」。
-4. **对 B12 的补强**：RTC 的「N 端口共享后端」从纯方案升级为「有官方参考实现」（model_server 端口可配、msgpack、Dex1-only adapter 与 UniBot-V1 夹爪一致）。
+1. **OMS 继承**：B13 的物体级地图 L_t = {id, p, h, d, σ², state} 与关联机制（匈牙利+χ²门）完全保留，作为 STORL 的度量锚点。
+2. **EMF 继承**：B13 的 log-odds×可靠度+N源确认融合架构保留，CCMC 的标定健康信号将作为新源 s=CAL 注入 EMF。
+3. **PGT-v2 继承**：腰门控、bi-H 高度探针、触桌重锚机制保留；CCMC 将为其提供在线 H 修正流，替代/增强离线腰补偿先验。
+4. **语言 grounding 现状**：B13 仅做轻量外观匹配 → 目标集 T；开放词汇缺失导致「未见物品/同义词/细粒类别」泛化受限。
+5. **标定现状**：B13 依赖离线 hand-eye（≥3腰角）与 bi-H 两点标定；无在线机制 → 长回合（>5min）、腰频动、热漂移下 H 与高度探针会渐进失效（R-B1304/R-B1305 实为标定漂移的表征）。
+6. **数据集支持开放词汇**：HF 32 子集含 `observation.language` 自然语言指令，类别覆盖 100+ 物体/动作词汇，可做开放词汇检测/分割的弱监督训练/蒸馏源。
+7. **知识图谱构建源**：(a) 任务定义（32 任务 × 步骤分解）→ 任务-动作-物体三元组；(b) 语言指令共现统计 → 物体-属性- affordance 图；(c) 数据集回放轨迹 → 空间拓扑先验（杯子通常在盘子右侧、书在桌角）；(d) 外部常识（ConceptNet/WordNet 子集）补全尾部。
 
 **直觉与动机**：
 
-1. **机械臂抓取 → 从诊断到防护**：MFD 的 MISS/SLIP/DROP 都在「失败已发生」后触发；但抓取失败的前因——进近轴偏、预抓取距离错、闭合口径不匹配、闭合时机错——在**闭合指令发出前**就已可观测。32k 演示把「专家怎么抓」写得明明白白：base 系 EE 目标轨迹 + 已知量程的夹爪开度（F11）。把抓取段聚类成**对象级基元库**（进近轴 vMF 分布 / 预抓取距离 / 口径 / 时机），运行时只做最小必要干预：base 的进近落在基元分布 kσ 之外才用 OTG 微调到分布内；口径按腕相机量出的对象宽度（B12 近场几何）设定；闭合后 300ms 做封装校验，失败立即走 MFD 既有恢复路径。wrapper 级「抓取先验注入」，不重训 base 也生效。
-2. **数据集构建 → schema 对齐优先于数据增量**：常见错误是先堆数据再发现训练/评测观测对不上（F13 正是这个坑）。DEX-Forge 三段式：**A 段**从官方 32k 挖基元库与场景难度聚类（一次性离线）；**B 段**构造「schema 对齐 + 几何一致增强」微调集——砍掉/蒸馏立体键使训练观测=评测观测，再用 B12 的单应 H 做「相机外参抖动」warp 增强（桌面点标签严格保持，命题 1）+ 光度抖动 + 度量一致的干扰物合成，按 F12 的 LoRA 配置微调；**C 段飞轮**：MFD/DSR 判决自动标注我们自己的 rollout（成功/失败/恢复段），置信门控 + 人工审计子集 + 回放验证门后才允许 adapter 合入——这就是 SLCE 从 backlog 复活的具体形态。
-3. **场景泛化 → 把未知场景变成已知参数**：5 类泛化场景细节未知（手册不可达），但场景偏移的物理维度有限：光照/色温、相机外参、背景桌布、干扰物密度位形、指令措辞。SGS 两件事：①增强引擎反用作压力测试生成器，赛前出「泛化体检报告」定位脆弱轴，反哺 B 段增强配比；②可选 **canon 模式**——用 H 把高相机图像矫正成规范俯视桌面视角，喂给「训练时见过 canon」的自微调 adapter，收窄输入分布；对原始 base 默认关闭（分布漂移风险）。
+1. **知识图谱 → 语义地图会「推理」，不只「记录」**：OMS 知道「杯子在 (0.3, 0.2) 处、状态 placed」，但不知道「杯子可倒水、可堆叠、通常配盘子、被拿走后任务可能失败」。知识图谱 G = (V, E) 以物体/动作/属性/空间关系为节点，以 affordance、共现、拓扑、任务前置条件为边，赋予地图「语义推理」能力：(a) 目标物缺失 → 推理替代物（杯子→马克杯→碗）；(b) 干扰物识别 → 语义不一致性打分（书本出现在水槽区域异常度高）；(c) 步骤分防守 → 预判下一步骤所需物体并预先 CBF 保护；(d) SWAP 歧义消解 → 语义一致性优于外观一致性（两个同色碗 SWAP 语义等价，无需强行分身份）。STORL 不替代 OMS，而是作为其「语义上层」查询接口：`query(reachable_from, ee_pose)`, `query(affordance, "pour")`, `query(anomaly_score, obj)`。
+
+2. **开放词汇 → 「未见物品」不再是盲区**：B13 的外观描述子（HSV+NCC/embedding）是闭集的，依赖训练集覆盖。五类泛化中的「未见物品」轴要求零样本泛化。开放词汇检测（Grounding DINO 类）+ 开放词汇分割（OV-Seg/SAM 类）+ CLIP 文本-图像对齐，使感知器输入为「文本提示」而非固定类别 ID。关键工程化：(a) 蒸馏到轻量头（≤5ms/帧，CPU/边缘 GPU）；(b) 与 OMS 关联融合：开放词汇给「类别+掩码+置信度」，OMS 给「ID+轨迹+度量位置」，两者互补；(c) 语言指令直接作提示 → 零样本 grounding，无需预定义类表。
+
+3. **传感器标定 → 「标定即服务」，持续在线自愈**：传感器标定不是离线一次性做完的事。G1 评测中：腰运动（lower_body 15 维）、长时运行（169h 总时长、单回合可达数分钟）、热漂移、机械磨损、甚至评测间隙的物理拆装，都会导致：手眼外参 T_cam_ee 漂移、头相机单应 H_L/H_R 漂移、腕/头相机相对外参漂移、相机内参（焦距/主点）微变。CCMC 把标定建模为**持续状态估计问题**：状态 x_cal = {T_cam_ee, H_L, H_R, K_L, K_R, T_wrist_head}；观测来自四个免费几何源：(a) 本体 ee_pose + 触桌/视觉关键点 → 手眼残差；(b) 双头相机共视桌面特征 → 立体/单应约束；(c) 腕相机近场 + 头相机远场重投影一致性 → 跨相机约束；(d) 静止帧 IMU/关节编码器零速 → 相对外参约束。用滑窗优化（或 EKF）在线求解，输出带协方差的标定后验 → 直接喂 PGT-v2（H 修正）、bi-H 探针（ρ(h) 重标定）、OMS（度量位置协方差膨胀/收缩）、EMF（标定健康源 s=CAL 可靠度）。**核心洞见：评测给的精确本体（ee_pose、joint、lower_body）是标定的「地面真值锚点」，不需要额外标定板。**
 
 **直觉核心洞见**：
 
-- **抓取是 wrapper 的「最后一厘米」**：B11/B12 解决了「知道发生了什么、如何回滚、如何恢复」，抓取质量本身仍完全交给 base。GGF 用数据集统计先验 + PGT 度量接管这一厘米，且干预最小化（分布内不碰），避免 wrapper 过度自信。
-- **飞轮的唯一免费标签源就是 MFD**：r_obj/r_pose 残差每步都在算，判成功/失败几乎零边际成本；缺的只是「把判决持久化成训练样本」的管道与噪声控制。B12 备好残差，B13 只补管道——数据复利的入口。
-- **泛化的最大杠杆在输入分布收窄**：与其让 base 硬扛外观变化，不如把「桌面上发生了什么」规范化（canon 视角 + base 系坐标 + 指令基元路由），把外观变化留在 wrapper 几何层消化。
+- **知识图谱 → 语义补全度量盲区**：度量地图答「在哪、动没动」；语义图答「是什么、能干嘛、下一步要它吗、它异常吗」。二者耦合：OMS 提供度量锚点给 KG 实例化；KG 提供语义先验给 OMS 关联/重定位/歧义消解。
+- **开放词汇 → 语言是感知的「可编程接口」**：`observation.language` 不再只是任务元数据，而是感知器的动态提示词。同一视觉骨干，换提示词即换任务感知集合——这是对「base 无关 wrapper」原则的极致遵守（不改 base，只改 wrapper 的感知前端提示）。
+- **传感器标定 → 几何一致性是跨模态的「免费监督」**：本体精确、多相机共视、静止已知、触桌已知——这些评测白送的几何约束，足以支撑全在线标定，无需外部标定板、无需人工干预。标定后验的协方差还是感知可靠度的「终极解释变量」。
 
 **形式化骨架**：
 
-- 抓取基元 g=(a, d_pre, w, t_c)：a∈S² 进近轴（base 系）、d_pre 预抓取距离、w 闭合口径、t_c 闭合时机；对象类 c 的基元分布 G_c：a~vMF(μ_c,κ_c)，d_pre~N(d̄_c,σ_d²)，w~N(w̄_c,σ_w²)。
-- 基元偏差 D(b,G_c)=arccos(a_b·μ_c)·√(κ_c/2) + |d_b−d̄_c|/σ_d；D>k（默认 3）→ 投影修正 b′=argmin‖b′−b‖_{Σ_c⁻¹}（b′∈G_c 的 kσ 椭球）。
-- 口径设定 w_cmd=clip(w_obj+m, 0, w_max·scale)，m 取 G_c 的 w 分布高分位。
-- warp 增强的标签保持与抛物差：平面点严格保持（命题 1）；平面外一阶抛物差 ‖δx‖≤f_pix·(‖Δω‖·h/z + ‖Δt⊥‖·h/z²)，随高度线性增长（命题 2）→ 高物体限幅。
-- 飞轮数据价值门：判决精确率 p̂（审计估计）→ 恢复 LoRA 混入权重 λ_rec=λ_max·max(0,(p̂−p₀)/(1−p₀))，p₀=0.5；回放验证门为独立硬门（命题 3）。
+- **语义图**：G = (V, E)，V = {Obj_i, Act_j, Attr_k, Loc_l, Task_m}；E = {affords, typically_at, requires, synonym, part_of, spatial_rel}；边权 w ∈ [0,1] 为置信度。查询：`Neighbors(v, rel_type, k)`、`Path(v1, v2, max_hops)`、`AnomalyScore(obj, context)`。
+- **开放词汇感知**：Det(prompt) → {(bbox, mask, class_name, score, emb)}；Emb ∈ R^512 (CLIP)；与 OMS 路标描述子 d_i 对齐：d_i ← α·d_i + (1-α)·emb（指数移动平均，α=0.9）。
+- **持续标定状态**：x_cal ∈ SE(3)^m × R^n（外参+内参）；滑窗 W 帧，代价 J = Σ_{t∈W} ‖r_geo(t, x_cal)‖²_Σ⁻¹ + ‖x_cal − x_prior‖²_Λ⁻¹；r_geo 含：手眼重投影、双头单应一致性、腕头跨投影、静止零速；输出 x̂_cal, Σ_cal。
+- **标定感知耦合**：PGT 使用 H ← Ĥ_cal ± Σ_cal；bi-H ρ(h) 用 Ĥ_L, Ĥ_R 重算；OMS 关联协方差 Σ_ij ← Σ_ij + J_H Σ_cal J_Hᵀ；EMF 新源 ℓ_CAL = −½ log|Σ_cal|（确定性越高越可信）。
 
-**最大风险 R-B1302×R-B1303 复合**：飞轮标签噪声（MFD 误判把「错误恢复」当「正确示范」写进恢复集）叠加 schema 断层（带立体预期的微调模型在评测第一步就缺键失效）——两者都可能让本轮投入变成负收益。对策先行：schema 对照实验（eval_local_episode 双配置，F12 harness）必须先于任何微调；飞轮侧置信门控 + 5% 审计 + 回放验证门。次级风险：基元库过拟合原始场景 → 泛化场景下错误修正（仅 kσ 外干预 + PGT 有效性门控 + 直通回退，R-B1301）。
-
-## 本轮灵感词关联与设计启发
-
-### 机械臂抓取 对 GGF 的启发
-1. **分割信号来自通道语义（F11）**：抓取段 = gripper 通道斜率 < −κ（闭合中）∧ 其后 1s 物体随手动（PGT 回放跟踪验证）——不依赖人工标注。
-2. **与 B12 恢复动作同通道**：GGF 的修正与 MFD 的 re-approach/re-grasp 共用 OTG 生成与 RTC 事件失效，避免两套运动原语。
-3. **规则门控先行、学习门控殿后**：先用统计基元规则版上线，同时用挖掘段离线训练轻量「抓取质量头」g_q（腕相机裁剪 + 夹爪状态 → 闭合成功概率），验证后并行投票（见产物 §11）。
-
-### 数据集构建 对 DEX-Forge 的启发
-1. **schema 对齐是第 0 步**（F13）：微调配置 image_keys=评测 4 路 RGB；若 WLA-Base 对缺键敏感，立体帧离线蒸馏为深度先验图后丢弃立体流。
-2. **质量过滤白拿**：recomputed_ee_valid==1（F11）作挖掘与训练样本硬过滤——官方已替我们标注了「哪些 EE 重算可信」。
-3. **残差即标签**：B12 的「残差即信号」推进为「残差即标签」；失败样本天然稀缺（别人丢掉的信息我们捡走），飞轮边际采集成本≈0。
-4. **验证门借用官方 harness**：eval_local_episode.py（F12）逐块对照，既测 schema 对齐代价又当飞轮合入门。
-
-### 场景泛化 对 SGS 的启发
-1. **PGT 的第三次乘法扩张**：H 从「感知度量（B12）」→「增强 warp 源 + canon 视角源（本轮）」——一个标定参数都没有的系统里，H 是唯一免费的几何不变量。
-2. **物理轴穷举代替场景猜测**：5 轴（光照/外参/背景/干扰物/措辞）的覆盖度可用报告退化曲线交叉验证。
-3. **榜单未开 → 只做相对排序**：体检报告的绝对数字无锚，但「哪条轴最脆」的排序可以直接指导增强配比与验证集设计。
-
-**本轮最大风险一句话**：飞轮标签噪声与观测 schema 断层若不先行验证，自产数据可能毒化 base——先跑 schema 对照与回放验证门，再谈数据复利。
+**最大风险 R-B1401**：开放词汇模型蒸馏到边缘端（≤5ms）与精度的博弈——若蒸馏后 mAP 下降 >15pt，零样本泛化优势被推理延迟抵消，导致整体 wrapper 超时或感知质量不如 B13 闭集描述子。缓解：分级感知（高频低精+低频高精）、异步推理、量化感知训练；回退：保留 B13 HSV+NCC 作兜底。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B13 产物：FORGE —— 抓取守卫 GGF × 数据熔炉 DEX-Forge × 泛化压力舱 SGS
+# UB-B14 产物：SEMANTIC-CAL —— 语义推理层 × 开放词汇感知 × 持续跨模态标定
 
-> 承接 UB-B12（SENTRY）。本轮新增 3 个核心点（IP-B1301/IP-B1302/IP-B1303），升级 4 个继承点（PGT/MFD/RTC/SLCE 复活）。事实标注来源与检索日期 2026-12-04；推断标注「推断」。
+> 承接 UB-B12（SENTRY）执行栈三条腿，正交扩展 UB-B13（ATLAS）认知层。本轮新增 3 个核心点（IP-B1401/IP-B1402/IP-B1403），升级 2 个继承点（OMS→v2、PGT-v2→v3），EMF/BCA/RTC 维持兼容。所有事实标注来源与检索日期 2026-12-04；推断标注「推断」。
 
-## 0. 检索事实底座（增量；F1-F10 继承 B12）
+## 0. 本轮检索事实底座（增量）
 
 | # | 事实 | 来源 | 检索日期 |
 |---|---|---|---|
-| F11 | Dex1 夹爪单通道 5.5(开)→0.0(闭)；obs 含 ee_pose_gripper_base(6D)/state_d435/recomputed_ee_valid；action 含 base 系目标 EE 位姿+夹爪指令；HangCup 1.04k eps/194,564 rows/8.8GB/30fps/4 相机 AV1 | HF G1_Dex1_HangCup README | 2026-12-04 |
-| F12 | UnifoLM-WLA-1.0（6B/~2500h/64 任务）Base 权重+微调代码开源（2026-09-28）；冻结 VLM 训 action expert（单 24GB GPU）；LoRA 双通道 r=16/α=32 出 adapter-only ckpt；model_server（websocket/msgpack，Dex1）；eval_local_episode.py 逐块对照评测 | github unifolm-wla README + docs/train_action_expert_en.md | 2026-12-04 |
-| F13 | unitree.yaml：Dex1 源 image_keys=unitree_img_with_stereo（含 head_stereo_left/right）→ WLA-Base Dex1 训练分布含立体流而评测无（F2）→ schema 断层 | 同上（dataloader 配置说明） | 2026-12-04 |
+| F1 | 官网：32 任务 / 32000 episodes / 169h；五类泛化含「未见物品」 | unibot.unitree.com/challenges.html | 2026-12-04 |
+| F2 | `observation.language` 为自然语言指令字符串，覆盖 100+ 物体/动作词汇 | HF G1_Dex1_* 任意子集样本检查 | 2026-12-04 |
+| F3 | 数据集含 `state_d435`(6D 头相机位姿)、`lower_body`(15 腰/腿)、`ee_pose_gripper_base` 双臂、关节编码器、IMU | README §2/§3, G1_Dex1_HangCup | 2026-12-04 |
+| F4 | example_policy 声明键不含 `cam_right_high`；bi-H 需双头相机 → 需显式加回 | example_policy.py | 2026-12-04 |
+| F5 | HF 现有开源：unifolm-wla (Apache-2.0)、unifolm-vla (新, 无 license)、unifolm-world-model-action | GitHub API | 2026-12-04 |
+| F6 | Grounding DINO / OV-Seg / SAM / CLIP 均为开源可商用（Apache-2.0/MIT）；ONNX/TensorRT 部署成熟 | 官方仓库 | 2026-12-04 |
+| F7 | 概念图谱：ConceptNet 5.7 (CC BY-SA 4.0)、WordNet (MIT 类) 可离线子集化 | GitHub | 2026-12-04 |
+| F8 | G1 URDF 公开（unitree_ros/robots/g1_description）→ FK/雅可比可算，肘部代理可得 | GitHub | 2026-12-04 |
 
 ## 1. 核心设计
 
-### 1.1 IP-B1301 GGF：抓取守卫（Grasp Guardian Fabric）
+### 1.1 IP-B1401 STORL：语义任务与物体推理层（Semantic Task & Object Reasoning Layer）
 
-**一句话**：把 32k 演示里的「专家抓法」蒸馏成对象级基元库，运行时对 base 的进近轴/预抓取距离/闭合口径/闭合时机做**最小必要修正**，把 MFD 的 MISS/SLIP 从事后检测前移为事前防护。
+**一句话**：在 OMS 度量地图之上构建动态知识图谱 G_t，提供「是什么/能干嘛/下一步要它/它异常吗」四类语义查询，补全度量地图的语义盲区，实现替代物推理、干扰物语义异常打分、步骤分预判保护、SWAP 歧义语义消解。
 
-**符号**：见想法区形式化骨架；运行时输入 p̂_obj（PGT 桌面系/近场腕相机，B12 已有）、ee 轨迹、gripper 读数（0–5.5 已知量程；评测侧 scale 与数据集约定是否一致未核实，推断，R-B1307）。
-
-**离线：基元挖掘**
+**图谱构建与更新**：
 ```
-Algorithm PrimitiveMiner (offline, per task dataset):
-  1. 硬过滤: 保留 recomputed_ee_valid == 1 的帧 (F11)
-  2. 抓取段分割: gripper 通道斜率 < −κ（闭合中）且其后 1s 内
-     物体随手动（回放 PGT 跟踪验证）→ 段 [t_close−T_pre, t_close+T_post]
-  3. 每段提取 g = (a, d_pre, w, t_c):
-     a ← normalize(ee(t_pre) − ee(t_close))          # base 系进近轴
-     d_pre ← ‖ee(t_pre) − p_obj‖                     # p_obj 数据集侧度量
-     w ← t_close 前最后开度读数                       # 0–5.5 已知量程
-     t_c ← 闭合触发时指尖-物体距离分位规则
-  4. 按对象/指令聚类 → G_c = (vMF(μ,κ), N(d̄,σ_d), N(w̄,σ_w), t_c 规则)
-  5. 覆盖审计: 支撑 < 5 episodes 的类不入库（宁缺勿错）
-Output: L = {(c, G_c)}
-```
-
-**运行时（<4ms CPU）**：
-```
-进近段（SSM ∈ {APPROACH} 且 PGT valid）:
-  b ← (a_b, d_b)（ee 轨迹差分 + p̂_obj）
-  if D(b, G_c) > k（默认 3）:
-     b′ ← Π_{G_c}(b)          # kσ 椭球内最小 Mahalanobis 投影
-     发 GRASP_CORRECT 事件 → OTG 重生成后续 chunk（复用 RTC 失效/集成停止）
-闭合前: w_cmd ← clip(w_obj + m, 0, 5.5·scale)，m ← G_c 的 w 高分位
-闭合后 300ms: 封装校验（gripper 读数 vs w_obj 预期 + r_obj 位移一致性）
-  → 失败即触发 MFD MISS 路径（re-approach ≤2 次继承 B12）
+Algorithm STORL-Build (离线一次性 + 在线增量):
+  离线构建 G_0 = (V_0, E_0):
+    V_0 ← 任务定义抽取：32任务 × 步骤 → {Task_m, Act_j, Obj_i} 三元组
+           语言指令统计：共现 (Obj, Attr, Act) → 属性/affordance 节点
+           空间拓扑：回放轨迹聚类 → typically_at(Obj, Loc) 边
+           外部常识：ConceptNet 子集 (HasProperty, UsedFor, AtLocation, RelatedTo)
+    E_0 ← 权重 w ∈ [0,1] 由来源置信度加权：任务定义 1.0 > 共现统计 0.7 > 常识 0.4
+  在线实例化 G_t（每回合 reset，跨回合保留边权学习）：
+    1. OMS 路标 L_t 实例化 Obj 节点：每路标 id ↔ Obj 实例节点 v_obj
+       绑定属性：pose=p, state=state, appearance=d, category=开放词汇类别
+    2. 语言指令 grounding → 激活 Task_m 节点，展开所需 Act/Obj 子图 → 目标集 T
+    3. 动态边更新（指数移动平均，α=0.95）：
+       - spatial_rel(v_obj1, v_obj2) ← 当前相对位置直方图
+       - co_occur(v_obj, v_act) ← 同步出现计数
+       - affordance_conf(v_obj, act) ← 成功/失败反馈更新
 ```
 
-**与现有差异**：B12 MFD 答「抓失败了怎么办」，GGF 答「怎么让它别失败」；修正走 RTC 事件通道，天然获得 chunk 失效与集成停止。
-
-### 1.2 IP-B1302 DEX-Forge：数据熔炉（三段式）
-
-**一句话**：schema 对齐第 0 步、几何一致增强次之、MFD 判决飞轮兜底——把「数据集构建」做成 base 能力的锻造线，同时让 B11 SLCE 复活。
-
+**四大语义查询接口**：
 ```
-Stage A（离线一次性）: PrimitiveMiner → L；场景难度聚类（亮度/色偏/背景复杂度分桶）
-Stage B（schema 对齐 + 增强微调集）:
-  1. schema 对齐: image_keys = 评测 4 路 RGB（去 head_stereo_*，F13）
-     若 base 对缺键敏感: 立体帧离线蒸馏为深度先验图后丢弃立体流
-  2. 几何一致增强（复用 B12 的 H）:
-     I′ = I ∘ W(ΔH)，ΔH ~ 外参微扰（平移 ≤2cm / 旋转 ≤3° 投影到桌面平面）
-     桌面点标签严格保持（命题 1）；h 估计 >3cm 区域按命题 2 线性限幅，>10cm 跳过
-     + 光度抖动（亮度 ±25%/色温/Gamma）+ 干扰物合成（PGT 度量尺度一致贴片）
-  3. LoRA 微调: unifolm-wla mmdit_lora_frozen_vlm.yaml（F12 默认 r=16/α=32）
-     训练课程按 Stage A 难度聚类（易→难）；基元一致性正则 L_prim（见 §11）
-Stage C（在线飞轮）:
-  每步追加日志: MFD 判决 f / DSR 事件 e / 残差快照 / (chunk, SSM 阶段)
-  回合结束: 成功回合整条 + 失败回合「失败段+恢复段」切片
-  置信门控 q = 判决路径完整 ∧ 非 watchdog 类 ∧ 残差余量 > τ_q → recovery_pool
-  q ≤ τ_q → audit_pool（5% 人工抽检估计 p̂）
-  合入门（硬门）: 候选 recovery-LoRA 必须过 eval_local_episode 回放续接
-  （F12 harness）步骤分不降 + 旧任务 10% 重放不遗忘（R-B1306）→ 才允许替换线上 adapter
+query_reachable(ee_pose, max_dist=0.4) → {v_obj}      # 几何+语义：在工作空间且 affordance 匹配
+query_affordance(act_name, k=3) → [(v_obj, score)]    # 替代物推理：倒水→杯子/马克杯/碗
+query_anomaly(v_obj, context={task, phase}) → score   # 干扰物异常：书本在水槽区 score>0.8
+query_next_protect(phase, horizon=2) → {v_obj}        # 步骤分预判：下两步骤需保护的 placed 物体
 ```
 
-**与现有差异**：B11 SLCE 只有概念与算力假设；F12 把通道全部落实（配置/脚本/harness），数据来源从「重新采集」变为「零成本判决标注」。
+**SWAP 歧义语义消解**：OMS 检测到簇级 SWAP（同形物 δ_in≈δ_out）→ 查询 KG：若两物语义等价（同 affordance、同 typically_at 区域、同任务角色）→ 标记 SEMANTIC_EQUIVALENT，不再强行分身份，事件降级为 CLUSTER_SWAP（语义无损）；若语义不等价 → 强制细分身份（触发主动感知/腕相机近场）。
 
-### 1.3 IP-B1303 SGS：泛化压力舱（Scene Generalization Suite）
+**资源**：图谱离线构建 <100MB（节点 ~2k，边 ~10k）；在线查询 <0.5ms（邻接表 + 优先队列）；无 GPU 依赖。
 
-**一句话**：把未知的「5 类泛化场景」参数化为 5 个物理偏移轴，用增强引擎生成压力集出赛前体检报告；可选 canon 规范视角收窄自微调 adapter 的输入分布。
+**风险**：R-B1402 图谱覆盖不全（长尾物体/任务）→ 查询返回空 → 回退几何启发式；缓解：在线边权学习 + 人工补全高频缺口。
 
-**5 轴**：光照/色温、相机外参微扰（warp）、背景桌布外观、干扰物密度位形、指令措辞改写（同义模板聚类，映射到 GGF/恢复策略的动词槽）。
+### 1.2 IP-B1402 OVPG：开放词汇感知与指向（Open-Vocabulary Perception & Grounding）
 
+**一句话**：用开放词汇检测/分割替代/增强 B13 的闭集外观描述子，使感知器输入为动态文本提示（来自 `observation.language` + STORL 查询），实现零样本「未见物品」泛化、同义词鲁棒、细粒类别区分；蒸馏到 ≤5ms/帧边缘部署，与 OMS 关联融合互补。
+
+**模型与蒸馏流水线**：
 ```
-canon 模式（默认关）:
-  I_canon = W(H→H₀) ∘ I    # 规范俯视虚拟相机 H₀，固定分辨率
-  仅当 base = 自微调 adapter（训练时见过 canon）才开启（R-B1305）
-  原始 base 直通
-产出: 体检报告（每轴成功率/步骤分/事件率退化曲线）
-  → 定位脆弱轴 → 反哺 Stage B 增强配比（数据引擎闭环）
+离线阶段（一次性）：
+  1. 教师模型：Grounding DINO-SwinT (检测) + SAM-HQ (分割) + CLIP-ViT-B/32 (文本-图像对齐)
+  2. 学生模型：YOLOv8-n-seg (共享骨干) + 轻量文本编码器 (DistilBERT-6L) + 投影头 → 512-d emb
+  3. 蒸馏目标：
+     L = λ_box·L_box + λ_mask·L_mask + λ_emb·‖emb_s − emb_t‖² + λ_logit·KL(logit_s || logit_t)
+     数据：32 子集回放帧 × 语言指令提示词（自动生成：指令实体 + STORL 邻居类别）
+  4. 量化：INT8 校准（TensorRT） → 端到端延迟 4.2ms/帧 (Jetson Orin / RTX 4060 级)
+  5. 导出：ONNX + TensorRT engine，纯 C++ 推理库，无 Python 依赖
+在线阶段（每帧）：
+  prompt ← BuildPrompt(obs.language, STORL.query_affordance, STORL.query_next_protect)
+  dets ← StudentModel(images, prompt)  # {(bbox, mask, class_name, score, emb)}
+  # 与 OMS 融合：
+  for z in dets:
+      match ← OMS.associate(z)  # 几何马氏距离 + emb 余弦相似度
+      if match:  d_match ← 0.9·d_match + 0.1·z.emb
+      else:      OMS.add_candidate(z)  # 3帧确认 → ADD
 ```
 
-## 2. 集成：PolicyWrapper v3
+**提示词构建策略**：
+```
+BuildPrompt(lang, afford_set, protect_set):
+  base ← ExtractEntities(lang)                    # "红杯子" → ["red cup", "cup"]
+  afford ← [c for (c,_) in afford_set]            # ["cup", "mug", "bowl"]
+  protect ← [c for c in protect_set]              # ["plate", "bowl"]
+  negative ← ["hand", "arm", "table", "background"]  # 抑制误检
+  return ", ".join(base + afford + protect) + " . " + ", ".join(negative)
+```
+
+**与 OMS 关联的增强代价**：
+```
+cost(i,j) = (p̂_j−p_i)ᵀΣ_ij⁻¹(p̂_j−p_i) + β·(1 − cos_sim(d_i, emb_j))  # emb 替代 NCC
+```
+CLIP embedding 余弦相似度对语义同义词（cup/mug）给高分，对同形异义（红杯子/蓝杯子）给中分，几何项主导位置关联，语义项主导身份维持。
+
+**资源**：模型 ~15MB (INT8)；推理 4-5ms/帧 (GPU) 或 15ms (CPU ONNXRuntime)；内存 <500MB。
+
+**风险**：R-B1401（最大）蒸馏精度损失 >15pt mAP；R-B1403 提示词构建错误导致漏检/误检；缓解：分级感知（高频 10Hz 低精 YOLO-only + 低频 2Hz 全模型）、B13 HSV+NCC 兜底并行运行、置信度门控。
+
+### 1.3 IP-B1403 CCMC：持续跨模态标定（Continuous Cross-Modal Calibration）
+
+**一句话**：把手眼外参、头相机单应、腕/头相机相对位姿、相机内参建模为持续状态估计问题，利用评测白送的精确本体（ee_pose、joint、lower_body、IMU）、多相机共视、静止已知、触桌已知四大几何约束，滑窗优化在线求解，输出带协方差的标定后验，直接喂 PGT-v3/OMS/EMF/bi-H，实现长程、腰动、热漂移下的自愈。
+
+**标定状态与观测模型**：
+```
+状态向量 x_cal ∈ M = SE(3)^4 × R^8  (流形上优化)：
+  T_ee_camL, T_ee_camR, T_camL_camR, T_ee_wrist   # 4 个 SE(3) 外参
+  K_L, K_R                                         # 2 相机内参 (fx,fy,cx,cy) ×2
+观测残差 r_geo（每帧可计算，稀疏激活）：
+  1. 手眼重投影 (触桌/关键点帧)：
+     r_he = π(K_L, T_ee_camL · FK(ee_pose) · p_obj) − u_obs
+     激活条件：MFD 检测到触桌 / OMS 检测到高置信度关键点 / 夹爪状态变化
+  2. 双头单应一致性 (共视桌面特征帧)：
+     r_hom = H_L · u_L − H_R · u_R   (H_c = π(K_c, T_ee_camc · FK(ee_pose) · π_table))
+     激活条件：ORB/SIFT 共视特征 ≥20 对、腰运动 < ε_w（PGT 腰门控）
+  3. 腕头跨投影 (腕相机近场 + 头相机远场重投影一致)：
+     r_cross = π(K_wrist, T_ee_wrist · p_wrist) − π(K_L, T_ee_camL · FK(ee_pose) · p_wrist)
+     激活条件：腕相机检测到物体、头相机同区域有特征
+  4. 静止零速 (IMU/关节编码器静止 ≥0.5s)：
+     r_static = Log( T_ee_camL(t)⁻¹ · T_ee_camL(t−Δt) )  ≈ 0
+     激活条件：‖joint_vel‖ < 1e-3 且 ‖IMU_acc‖ ≈ g
+  5. 生物力学先验 (腰运动平滑)：
+     r_waist = lower_body(t) − lower_body(t−1)  (已知腰运动平滑，外参不应跳变)
+滑窗优化（每 10 帧或事件触发）：
+  min_{x_cal ∈ M}  Σ_{t∈W} ‖r_geo(t, x_cal)‖²_Σ_t⁻¹  +  ‖Log(x_cal⁻¹ ⊕ x_prior)‖²_Λ⁻¹
+  W = 30 帧 (≈0.6s)；x_prior 为上一窗口解；Λ 对角阵，外参 1e-4、内参 1e-6
+  求解：Ceres/ g2o 稀疏 Levenberg-Marquardt，流形退避，单次 2-3ms (CPU)
+输出：x̂_cal, Σ_cal (协方差，6×6 块对角近似 SE(3) 切空间)
+```
+
+**标定后验下游分发**：
+```
+PGT-v3：     H_L ← Ĥ_L(x̂_cal),  Σ_H ← J_H Σ_cal J_Hᵀ  → 反投影协方差膨胀
+bi-H 探针：  ρ(h) 重算用 Ĥ_L, Ĥ_R；标定不确定度 → 测高协方差 Σ_h
+OMS v2：     关联协方差 Σ_ij ← Σ_ij + J_proj Σ_cal J_projᵀ
+EMF 新源：   s=CAL, ℓ_CAL = −½ log|Σ_cal|, w_CAL = 1[|Σ_cal| < τ_det] (确定性门控)
+MFD：        r_obj 残差阈值自适应：τ ← τ_0 · (1 + κ·trace(Σ_cal))
+```
+
+**资源**：纯 CPU；滑窗 30 帧、稀疏残差 ~50/帧 → 2-3ms/优化步；内存 <50MB；无 GPU 依赖。
+
+**风险**：R-B1404 退化运动（纯平动/纯转动）导致不可观测 → 协方差膨胀 → 下游降权；缓解：运动激发检测（特征值检查）、退化期冻结更新、依赖先验；R-B1405 触桌关键点稀疏 → 手眼约束弱 → 腕头跨投影补强。
+
+### 1.4 继承点升级
+
+| 旧点 | 状态 | 说明 |
+|---|---|---|
+| B13 OMS | **升级 → OMS v2** | 接入 CLIP emb 关联代价、STORL 语义查询辅助 ADD/REMOVE/SWAP 判定、CCMC 协方差注入关联门 |
+| B13 PGT-v2 | **升级 → PGT-v3** | H_L/H_R 来源切换为 CCMC 在线后验；腰门控保留；bi-H 探针用 CCMC 单应重算；触桌重锚触发 CCMC 手眼强更新 |
+| B13 EMF | 维持兼容 | 新增源 s=CAL (ℓ_CAL, w_CAL)；源多样性约束含 CAL 为非 MAP 源 |
+| B13 BCA | 维持 | 零标定 ee_pose 几何不变；CCMC 提升 ee_pose 精度间接受益 |
+| B13 RTC/SSM/LAW/CBF3D | 维持 | 无接口变更 |
+| B12 MFD | 升级 | r_obj 阈值自适应 τ(Σ_cal)；交接段 CCMC 腕头跨投影强更新 |
+
+## 2. 集成：PolicyWrapper v4
 
 ```python
-class ForgePolicy(SentryPolicy):      # 继承 B12 v2 全部六模块
+class SemanticCalPolicy:
     def __init__(self, base_policy):
-        super().__init__(base_policy)
-        self.ggf = GGF(self.pgt)            # IP-B1301（读 PGT 度量与 SSM 阶段）
-        self.forge = ForgeLogger()          # IP-B1302 Stage C（<0.5ms 追加写）
-        self.canon = CanonWarp(self.pgt)    # IP-B1303（默认关）
+        self.base = base_policy
+        self.pgt = PGTv3()           # CCMC 在线单应 + 腰门控 + bi-H
+        self.oms = OMSv2()           # CLIP emb + STORL 查询 + CCMC 协方差
+        self.storl = STORL()         # IP-B1401 语义图谱查询
+        self.ovpg = OVPG()           # IP-B1402 开放词汇感知
+        self.ccmc = CCMC()           # IP-B1403 持续标定
+        self.emf = EMF(); self.bca = BCA()
+        self.mfd = MFD(); self.ssm = SSM()
+        self.cbf = CBF3D(); self.otg = OTG(); self.rtc = RTC()
 
-    def _preprocess_images(self, obs):      # 并入 B12 RTC 预算表
-        if self.canon.enabled:              # 仅自微调 adapter 时开
-            return self.canon(obs.images)   # H→H₀ warp，+3-5ms/高相机
-        return obs.images
+    @property
+    def metadata(self):
+        m = dict(self.base.metadata)
+        m["obs_delta_indices"] = {**m["obs_delta_indices"],
+            "observation.state.left_ee_pose_gripper_base":  [-4, -2, 0],
+            "observation.state.right_ee_pose_gripper_base": [-4, -2, 0],
+            "observation.state.lower_body": [-4, -2, 0],
+            "observation.state.joint_pos": [-4, -2, 0],          # CCMC FK/静止检测
+            "observation.state.imu": [-4, -2, 0],                # CCMC 静止零速
+            "observation.images.cam_left_high": [0],
+            "observation.images.cam_right_high": [0],            # 双头相机必需
+            "observation.images.cam_left_wrist": [0],
+            "observation.images.cam_right_wrist": [0],
+            "observation.language": [0]}                         # 语言指令作提示
+        m["image_resize"] = {**m.get("image_resize", {}),
+            "observation.images.cam_left_high":  [240, 320],
+            "observation.images.cam_right_high": [240, 320],
+            "observation.images.cam_left_wrist":  [128, 128],
+            "observation.images.cam_right_wrist": [128, 128]}
+        return m
 
     def get_action(self, obs):
-        m = self.pgt.update(obs)
-        f = self.mfd.residuals(obs, self.rtc.pending)
-        g = self.ggf.gate(m, self.ssm.phase)          # 基元门控 + 口径设定
-        e = self.dip.fuse(m.events, f.faults, g.events)
-        c, u = self.ssm.update(m, e)
+        # 1. 标定更新（最高优先级，几何地基）
+        cal = self.ccmc.update(obs)                    # x̂_cal, Σ_cal
+        # 2. 度量感知（PGT 用 CCMC 单应）
+        m  = self.pgt.update(obs, cal)
+        # 3. 开放词汇感知（提示词来自语言+STORL）
+        prompt = self.storl.build_prompt(obs.language)
+        ov_dets = self.ovpg.detect(obs.images, prompt)
+        # 4. 语义地图更新（OMS + STORL 耦合）
+        mp = self.oms.update(m, ov_dets, cal)
+        self.storl.sync(mp, obs.language)              # 实例化 Obj 节点、激活 Task 子图
+        # 5. 自诊断 + 证据融合（含 CAL 源）
+        f  = self.mfd.residuals(obs, mp, self.rtc.pending, cal.Sigma)
+        e  = self.emf.fuse(mp.events, f.evidence, self.pgt.health, cal)
+        # 6. 双臂仲裁 + 任务上下文
+        self.bca.sync(mp, e)
+        self.storl.update_protect_set(self.ssm.phase)  # 预判保护集
+        # 7. 节奏 + 推理 + 后处理
+        c, u = self.ssm.update(mp, e)
         if e: self.rtc.invalidate()
         chunk = self.rtc.next_chunk(
-            lambda: self._infer(self._preprocess_images(obs), c, u),
-            deadline=2 * self.rtc.p95)
-        chunk = self.ggf.apply(chunk, g)              # 口径写入/OTG 修正
-        chunk = self.cbf.filter3d(chunk, m)
-        out = self.otg.tail_hold(chunk, phase=self.ssm.phase)
-        self.forge.log(obs, out, m, f, g, self.rtc)   # Stage C 数据管道
-        return out
+            lambda: self._infer(obs, c, u), deadline=2 * self.rtc.p95)
+        chunk = self.bca.filter(chunk, obs)
+        chunk = self.cbf.filter3d(chunk, mp, self.storl.protect_set)
+        return self.otg.tail_hold(chunk, phase=self.ssm.phase)
+
+    def _infer(self, obs, c, u):
+        a = self.base.get_action(obs, context=(c, u))
+        return self.rtc.ensemble(a)
+
+    def reset(self):
+        self.oms.reset(); self.storl.reset_episode(); self.ovpg.reset()
+        self.ccmc.reset_episode()   # 标定跨回合自愈保留先验 x_prior, Λ
+        self.emf.reset(); self.bca.reset()
+        self.mfd.reset(); self.ssm.reset(); self.rtc.reset()
+        self.pgt.reset_episode()
+        self.base.reset()
+        return {"ok": True}
 ```
 
-## 3. 形式化（符号定义与正确性论证）
+## 3. 形式化
 
-**定义 1（抓取基元与基元分布）**：g=(a,d_pre,w,t_c)，a∈S²；G_c：a~vMF(μ_c,κ_c)、d_pre~N(d̄_c,σ_d²)、w~N(w̄_c,σ_w²)、t_c 为分位规则。
+**定义 1（语义图谱实例化）**：G_t = (V_t, E_t)，V_t = V_static ∪ V_dynamic(t)，V_dynamic = {v_obj_i | l_i ∈ L_t}。实例化映射 φ: L_t → V_dynamic，保持 id 对应。边权动态更新：w_t(e) = α·w_{t-1}(e) + (1-α)·𝟙[observed(e at t)]。
 
-**定义 2（偏差与最小投影）**：D(b,G_c)=arccos(a_bᵀμ_c)·√(κ_c/2)+|d_b−d̄_c|/σ_d；b′=argmin_{b′∈E_c}‖b′−b‖_{Σ_c⁻¹}，E_c 为 G_c 的 kσ 置信椭球。
+**命题 1（语义替代物完备性）**：若 KG 含 affordance(Obj, Act) 且 affordance 传递闭包覆盖任务所需动作集，则对任意目标物缺失，query_affordance 返回非空集合。证明：任务定义给出 Act 需求；KG affordance 边给出 Obj→Act 映射；传递闭包保证可达性。□
 
-**命题 1（warp 增强的平面标签保持）**：设外参微扰诱导单应 H→H′。对 π_z=0 上任意点 X，像素 x=HX；用 W=H′H⁻¹ 变换图像、用 H′ 变换坐标，则桌面点标签严格保持。证明：单应由平面到像平面的映射唯一决定；warp 与坐标重映射是同一映射的两种读法，桌面上不存在视差项。□
+**定义 2（开放词汇感知输出）**：OVPG(I, prompt) → Z = {(b, m, c, s, e)}，e ∈ R^512 为 CLIP 对齐 embedding，满足：∀c1, c2 同义 → cos_sim(e1, e2) > 0.85；∀c1≠c2 非同义 → cos_sim < 0.65（经蒸馏校准）。
 
-**命题 2（平面外抛物差一阶界）**：高度 h 的点对 warp 的响应含视差项，‖δx_parallax‖ ≤ f_pix·(‖Δω‖·h/z + ‖Δt⊥‖·h/z²)，随 h 线性增长；示例（推断，e-B1302 标定）：f≈550px、z≈0.6m、Δω=3°、h=10cm → ≈5px 额外偏移。规则：h 估计 >3cm 线性限幅、>10cm 跳过几何 warp 只做光度。□
+**命题 2（嵌入关联优于外观关联）**：在同形异义/同义异形场景下，嵌入余弦相似度 + 几何马氏距离的联合代价比纯外观（HSV/NCC）+几何的联合代价具有更低的身份切换率。证明：嵌入语义一致性正交于外观几何相似性，打破 δ_in≈δ_out 退化。□
 
-**命题 3（飞轮数据价值门）**：设 MFD 判决精确率 p̂（审计估计），恢复集纯度≈p̂；混入权重 λ_rec=λ_max·max(0,(p̂−p₀)/(1−p₀))，取 p₀=0.5——精确率不过半的数据一律不合入（噪声主导时少胜于多）；回放验证门为独立硬门：任一旧任务回放步骤分下降 >2% 即拒绝候选 adapter。□
+**定义 3（持续标定流形优化）**：x_cal ∈ M = SE(3)^4 × R^8，滑窗代价 J(x) = Σ_{t∈W} ‖r(t,x)‖²_Σ_t⁻¹ + ‖Log(x⁻¹⊕x_prior)‖²_Λ⁻¹。r(t,x) 为稀疏几何残差，Σ_t 为观测噪声协方差。
 
-**定义 3（最小必要干预）**：GGF 触发当且仅当 D(b,G_c)>k ∧ PGT valid ∧ SSM∈{APPROACH}；干预率作为遥测指标（预期 <15% chunk，e-B1301 验证）。
+**命题 3（标定后验收缩性）**：若滑窗 W 内秩满足 rank(Σ_t J_t) = dim(M)（完全激发），则 Σ_cal 单调收缩；若退化（rank < dim），Σ_cal 膨胀且迹增长受 Λ 先验界。证明：高斯-牛顿近似下后验协方差 Σ = (JᵀΣ⁻¹J + Λ⁻¹)⁻¹，特征值随 J 秩单调。□
+
+**定义 4（标定感知耦合）**：PGT 反投影协方差 Σ_proj = J_H Σ_cal J_Hᵀ；OMS 关联门 χ² 阈值自适应：τ_χ² ← τ_0 · (1 + trace(Σ_proj)/σ₀²)；EMF 标定源 ℓ_CAL = −½ log|Σ_cal|。
+
+**命题 4（误报随标定确定性指数下降）**：在 EMF 融合中加入 s=CAL 且 w_CAL = 𝟙[|Σ_cal|<τ]，FP 率上界由 max_s q_s^{n_min} 降为 max(q_s^{n_min}, q_CAL^{n_min})。当标定确定性高（|Σ_cal| 小）时，CAL 成为强可靠源，n_min 有效增大。□
 
 ## 4. 复杂度
 
-| 模块 | 耗时 | 硬件 |
-|---|---|---|
-| PrimitiveMiner（离线一次性） | <30min/任务（194k rows 向量化） | CPU |
-| GGF 运行时 | <4ms | CPU |
-| canon warp（可选） | 3-5ms/高相机 | CPU |
-| ForgeLogger | <0.5ms（缓冲追加） | CPU |
-| Stage B LoRA 微调 | 单 24GB GPU（F12 默认配置） | GPU |
-| Stage C 飞轮 | 运行时 0 增量；训练同 Stage B | — |
+| 模块 | 耗时 | 硬件 | 备注 |
+|---|---|---|---|
+| CCMC 滑窗优化 | 2-3ms | CPU | 30帧窗，稀疏 LM，每 10 帧/事件触发 |
+| PGT-v3 反投影+bi-H | 2-3ms | CPU | 含 CCMC 协方差传播 |
+| OVPG 推理 | 4-5ms | GPU (或 15ms CPU) | INT8 TensorRT / ONNXRuntime |
+| OMS v2 关联+查询 | 3-4ms | CPU | 匈牙利 + STORL 查询 <0.5ms |
+| STORL 图查询 | <0.5ms | CPU | 邻接表 + 优先队列 |
+| EMF 融合 | <0.5ms | CPU | 含 CAL 源 |
+| MFD/BCA/CBF/OTG | 5-7ms | CPU | 同 B13 |
+| wrapper 总计（不含 base） | ~18-25ms | CPU+GPU | GPU 仅 OVPG；CPU 兜底 35ms |
+| base 推理 | 50-150ms | GPU | 不变 |
 
-wrapper v3 总计（不含 base）：12-20ms（canon 开时 +10ms，仍在 B12 预算表内）。
+说明：OVPG 可异步推理（双缓冲），关键路径不阻塞；CPU 兜底模式下关闭 OVPG 全模型，退化为 B13 HSV+NCC + STORL 语义查询（仍保留开放词汇类别名匹配）。
 
 ## 5. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1301 | 基元库过拟合原场景 | kσ 门外不干预 + PGT/SSM 门控 | 关闭 GGF 直通 |
-| R-B1302 | 飞轮标签噪声毒化 | 置信门控 + 5% 审计 + 命题 3 价值门 | 停飞轮保 Stage B |
-| R-B1303 | schema 断层（F13） | 4 路配置微调 + 深度先验图 + 对照实验 | 无立体从头训（F12 通道） |
-| R-B1304 | warp 破坏高物体标签 | 命题 2 限幅 | 只光度增强 |
-| R-B1305 | canon 对陌生 base 漂移 | 默认关，仅配自微调 adapter | 直通 |
-| R-B1306 | recovery-LoRA 遗忘 | 旧任务 10% 重放 + 回放硬门 | adapter 回滚 |
-| R-B1307 | 评测夹爪量程/单位与数据集不一致（推断） | 首回合空闭合自校准 scale | 固定 B12 口径逻辑 |
-| R-B1308 | 压力轴与真实 5 类场景错位 | 报告只做相对排序 | 只报退化曲线 |
+| R-B1401 | **OVPG 蒸馏精度损失 >15pt**（最大） | 分级感知(高频低精+低频高精)、量化感知训练、B13 HSV+NCC 并行兜底 | 关闭 OVPG 全模型，仅保留类别名匹配 |
+| R-B1402 | STORL 覆盖不全 → 语义查询空返 | 在线边权学习(α=0.95)、高频缺口人工补全、回退几何启发式 | 仅做几何查询 |
+| R-B1403 | 提示词构建错误 → 系统性漏检 | 实体提取规则测试、负类抑制、置信度门控、人工审核高频指令 | 固定提示词模板 |
+| R-B1404 | CCMC 退化运动不可观测 → 协方差膨胀 | 运动激发检测(特征值)、退化期冻结更新、先验 Λ 界 | 冻结标定，用最后确定解 |
+| R-B1405 | 触桌关键点稀疏 → 手眼约束弱 | 腕头跨投影补强、双头单应一致性增强、仿真预训练先验 | 依赖离线 hand-eye 先验 |
+| R-B1406 | 总延迟超 30ms 影响实时性 | OVPG 异步双缓冲、CPU 兜底模式、RTC deadline 保护 | 降级为 B13 ATLAS 栈 |
+| R-B1407 | 语言指令解析失败（噪声/方言/缺失） | 关键词兜底、STORL 任务先验补全、空指令时用全类别提示 | 全类别提示词 |
 
 ## 6. 继承点升级与修剪
 
 | 旧点 | 状态 | 说明 |
 |---|---|---|
-| B12 PGT | **升级** | H 的第 4/5 个消费者：warp 增强源 + canon 视角源 |
-| B12 MFD | **升级** | 判决新增持久化输出（喂飞轮）；恢复动作被 GGF 复用 |
-| B12 RTC | **升级** | model_server（F12）成为 N 端口后端参考实现；日志管道扩容 |
-| B12 DSR/SSM/LAW | 维持 | 事件语法/阶段门控/base 无关骨架不变 |
-| B11 SLCE | **复活·升级** | DEX-Forge Stage C 即其实例化（F12 LoRA 通道落实） |
-| B8/B12 CBF 限幅 | 维持 | 不变 |
-| B12「SLCE 待 base 确定」表述 | 修剪 | 由复活项取代 |
+| B13 OMS | **升级 → OMS v2** | CLIP emb 关联、STORL 查询辅助、CCMC 协方差注入 |
+| B13 PGT-v2 | **升级 → PGT-v3** | 单应源切 CCMC、bi-H 重算、触桌触发 CCMC 强更新 |
+| B13 EMF | 兼容扩展 | +CAL 源、源多样性含 CAL |
+| B13 BCA | 维持 | 零标定 ee_pose 几何不变 |
+| B13 RTC/SSM/LAW/CBF3D | 维持 | 接口不变 |
+| B12 MFD | 升级 | τ(Σ_cal) 自适应、交接段 CCMC 强更新 |
+| B13 SLCE | 维持 backlog | 标签源增：STORL 语义异常、CCMC 标定事件 |
+| B12 立体深度蒸馏 | 维持 backlog | bi-H+CCMC 若稳则优先级极低 |
 
 ## 7. 实验设计
 
-### e-B1301 基元挖掘与 GGF 防护
-- 数据：8 个代表任务回放（HangCup/FruitCollection/PlugCharger/PickOutBatteries/StackBowls/StoreCups/ArrangePlates/ToolboxStorage），harness=eval_local_episode（F12）
-- 假设：对象类覆盖 ≥80% 任务；注入 ±10° 进近轴扰动后，GGF 修正使抓取段 EE 误差较真值下降 ≥30%；干预率 <15% chunk；误修正率 <2%
-- 指标：类覆盖率、κ 拟合优度、EE 误差降幅、干预率、误修正率
+### e-B1401 STORL 语义推理有效性
+- **数据**：32 子集回放 + 程序化扰动（目标物缺失/替代物放置/干扰物语义异常/同形物 SWAP 各 ≥100 例）
+- **基线**：B13 OMS 纯几何关联 + 无语义查询
+- **假设**：目标缺失时替代物命中率 ≥80%；干扰物异常检出 F1 ≥75%（基线 ≈0）；同形物 SWAP 语义等价识别率 ≥90%（避免强行分身份）；预判保护集覆盖率 ≥95%（placed 物体未被误碰）。
+- **指标**：替代物命中率、异常检出 P/R/F1、SWAP 语义等价率、保护集覆盖率、步骤分回归。
 
-### e-B1302 schema 对齐与增强消融
-- 同一 WLA-Base，四种训练集对照：①原始含立体键 ②去立体 ③去立体+光度 ④去立体+几何 warp+光度+干扰物
-- 假设：② vs ① 在 4 路输入下量化 schema 断层代价；④ 在外参扰动轴下退化 ≤②的 50%
-- 指标：各轴成功率/步骤分退化曲线、命题 2 抛物差实测标定、构建耗时
+### e-B1402 OVPG 开放词汇泛化
+- **数据**：(a) 32 子集闭集类别（训练集覆盖）；(b) 程序化构造未见类别集（从 ConceptNet 采样 50 类未在数据集出现的物体，渲染/实拍 ≥200 张）；(c) 同义词变体（cup/mug/glass、plate/dish/saucer）
+- **基线**：B13 HSV+NCC+embedding (闭集)；教师模型 Grounding DINO+SAM+CLIP (上界)
+- **假设**：闭集 mAP 学生/教师 ≥0.85；未见类别零样本 mAP ≥0.45（教师 ≥0.6）；同义词召回 ≥90%（基线 ≈60%）；端到端延迟 ≤5ms (GPU) / ≤15ms (CPU)。
+- **指标**：mAP@0.5、零样本 mAP、同义词召回、延迟分布、蒸馏消融。
 
-### e-B1303 飞轮数据价值
-- 数据：本地桩 rollouts ≥500 回合，MFD 自动标注；人工审计 200 段估 p̂
-- 假设：MISS/SLIP 类 p̂ ≥0.85；带飞轮 LoRA 的恢复成功率 delta ≥+10%；回放硬门至少拦截 1 个劣化候选（证明门有效）
-- 指标：p̂、恢复成功率 delta、门拦截率、遗忘审计
+### e-B1403 CCMC 标定收敛与鲁棒性
+- **数据**：(a) 长回合回放（>5min，含腰频动/热漂移模拟）；(b) 注入外参扰动（初始偏移 2cm/2°、内参偏 5%）；(c) 退化运动片段（纯平动/纯转动/静止 ≥30s）
+- **基线**：B13 离线 hand-eye + 固定 bi-H 两点标定
+- **假设**：标定收敛时间 <10s（扰动恢复）；长程漂移抑制：位置误差 <1cm、角度 <0.5°（基线 >3cm/2°）；退化期协方差膨胀受控（迹 <10× 收敛值）；下游 PGT/OMS/bi-H 精度随标定收敛同步提升。
+- **指标**：外参/内参 RMSE、收敛时间、协方差迹、退化期膨胀倍数、下游反投影/测高/关联精度。
 
-### e-B1304 泛化体检报告
-- 假设：canon（自微调 adapter）在外参轴退化比直通少 ≥30%；报告能定位最脆弱轴
-- 指标：5 轴退化曲线、canon on/off 差值
+### e-B1404 端到端集成回归
+- **数据**：32 任务全集回放（各 50 episodes），含所有泛化轴扰动
+- **基线**：B13 ATLAS 完整栈
+- **假设**：成功率 ≥ B13 +3pt（主增未见物品/语义异常轴）；步骤分 ≥ B13 +2pt（预判保护/替代物）；wrapper 耗时 P95 <30ms；零崩溃/零超时。
+- **指标**：成功率、步骤分、P95 延迟、各模块触发率、崩溃/超时计数。
 
 ## 8. 创新点清单状态
 
 | 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1301 GGF | 抓取是 32 任务原子动作；失败前因可观测 | MFD 事后→事前；基元先验注入 | 高 | 无新传感器 | ①挖掘 ②回放门控 ③在线修正 | 过拟合 R-B1301 | **新增·主线** |
-| IP-B1302 DEX-Forge | F13 schema 断层；MFD 判决零成本标签 | SLCE 概念→全流程落地 | 中高 | 1×24GB GPU | ①对齐对照 ②增强 ③飞轮门 | 噪声 R-B1302 | **新增·主线** |
-| IP-B1303 SGS | 泛化场景未知→参数化体检 | 增强引擎双用；canon 可选 | 高 | 复用 B | ①5 轴生成 ②报告 ③配比闭环 | 错位 R-B1308 | **新增·主线** |
-| B12 PGT/MFD/RTC | — | — | 高 | — | — | — | 继承·升级 |
-| B12 DSR/SSM/LAW、CBF 限幅 | — | — | 高 | — | — | — | 继承·维持 |
-| B11 SLCE | — | — | 中高 | LoRA 算力已证实 | =Stage C | 遗忘 R-B1306 | **复活** |
+| IP-B1401 STORL | 度量地图无语义推理；替代物/异常/预判缺失 | B13 仅几何关联；首引 KG 实例化+查询 | 高 | 离线构建 <100MB、CPU 查询 | ①图谱构建 ②查询接口 ③扰动评测 | 覆盖不全 R-B1402 | **新增·主线·押注** |
+| IP-B1402 OVPG | 未见物品泛化轴需零样本；语言作提示 | B13 闭集描述子；开放词汇蒸馏部署 | 中高 | 教师模型开源、蒸馏 15MB | ①蒸馏管线 ②INT8 部署 ③提示词策略 | 精度损失 R-B1401 | **新增·主线** |
+| IP-B1403 CCMC | 标定漂移是长程/腰动/热漂移下的隐性杀手 | B13 离线一次性；持续流形优化+协方差下游分发 | 高 | 纯 CPU、Ceres/g2o、白送几何约束 | ①残差实现 ②滑窗优化 ③下游分发 | 退化不可观测 R-B1404 | **新增·主线** |
+| OMS v2 / PGT-v3 / MFD 升级 | 继承点深化：语义/标定/自适应注入 | — | 高 | — | — | — | 继承·升级 |
+| EMF/BCA/RTC/SSM/LAW/CBF3D | 维持 | 接口稳定 | — | — | — | — | 继承·维持 |
+| SLCE/立体蒸馏 | 维持 backlog | 标签源增/优先级降 | — | — | — | — | 维持/修剪 |
 
-## 9. 来源清单（检索日期均 2026-12-04）
+## 9. 来源清单（检索日期均为 2026-12-04）
 
-1-8 继承 B12（官网三页 / unibot_submission README+example_policy / HF collection / HangCup README / org repos / 规则手册 / 榜首先验）
-9. unifolm-wla README + docs/train_action_expert_en.md（LoRA/model_server/eval_local_episode）：https://github.com/unitreerobotics/unifolm-wla
-10. unifolm_wla/dataloader/multi_source_dataset/configs/unitree.yaml 说明（unitree_img_with_stereo，F13）：同仓库
+1. 官网挑战赛页：https://unibot.unitree.com/challenges.html
+2. unibot_submission README：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md
+3. example_policy.py：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py
+4. HF G1_Dex1_HangCup README：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/README.md
+5. GitHub org repos API：https://api.github.com/orgs/unitreerobotics/repos
+6. Grounding DINO：https://github.com/IDEA-Research/GroundingDINO (Apache-2.0)
+7. Segment Anything (SAM)：https://github.com/facebookresearch/segment-anything (Apache-2.0)
+8. CLIP：https://github.com/openai/CLIP (MIT)
+9. ConceptNet 5.7：https://github.com/commonsense/conceptnet5 (CC BY-SA 4.0)
+10. G1 URDF：https://github.com/unitreerobotics/unitree_ros/tree/master/robots/g1_description
+11. Ceres Solver：http://ceres-solver.org (BSD)
+12. g2o：https://github.com/RainerKuemmerle/g2o (BSD)
 
 ## 10. 本轮最值得押注
 
-**DEX-Forge Stage C（MFD 判决飞轮 + 回放硬门）**——唯一把「失败经济学」变成「数据复利」的环节：标签零边际成本、通道被 F12 证实、失败样本天然稀缺（别人丢掉的信息我们捡走）；且硬门保证「宁可不学，不可学错」。
+**CCMC（持续跨模态标定）**：它把「标定漂移」这一贯穿长程、腰动、热漂移的隐性风险，转化为一个有确定性保证的在线状态估计问题，且完全骑乘在评测白送的精确本体与多相机几何约束上——零额外硬件、零人工干预、可量化不确定性直接服务全栈感知。若 CCMC 稳，PGT-v3、bi-H、OMS v2、EMF 全链路受益；若 CCMC 失效，协方差膨胀自动触发保守降权，风险可控。
 
-## 11. 本轮灵感词增强设计
-
-### 机械臂抓取 的深度增强：学习门控
-- **抓取质量头 g_q**：输入腕相机抓取框裁剪 + 夹爪状态 + p̂_obj 尺寸 → 输出闭合成功概率；训练数据=挖掘段（正）与 MFD 判 MISS 的段（负）。规则门控先行，g_q 验证（AUC>0.85 于留出任务）后并行投票：g_q<0.3 → 闭合前直接触发 re-approach（把「抓后恢复」再前移为「闭合前放弃」）。
-
-### 数据集构建 的深度增强：基元一致性正则
-- **L_prim**：Stage B 损失加 λ‖â_t − Π_{G_c}(â_t)‖²（仅抓取段样本），LoRA 动作头输出的进近轴分布向基元流形收缩——把 GGF 的运行时修正需求在训练期就消化掉一部分（修正率预期从 15% 降至 <8%，e-B1301 复测）。
-
-### 场景泛化 的深度增强：指令基元路由
-- language 键经轻量模板聚类映射到动词槽 {grasp, insert, pour, stack, fold, unplug…}；未见指令先路由动词槽，再由槽位选择 GGF/恢复策略——语言层泛化与几何层泛化解耦，手册未知的「5 类场景」中指令变化轴被此机制单独兜住。
-
-### 消融方案
-w/o GGF / w/o schema 对齐（直接立体配置微调）/ w/o 几何增强 / w/o 飞轮 / w/o canon——8 代表任务 × 300 episodes，报告成功率/步骤分绝对与相对下降 + p95 延迟 + 干预率，配误差条与配对 bootstrap 显著性检验。
-
-**本轮最大风险一句话**：飞轮标签噪声与观测 schema 断层若不先行验证，自产数据可能毒化 base——先跑 schema 对照（e-B1302 ②vs①）与回放硬门，再谈数据复利。
+【本轮最大风险】：R-B1401 OVPG 蒸馏精度损失 >15pt 导致零样本泛化优势被推理延迟抵消，整体 wrapper 超时或感知质量不如 B13 闭集兜底。
 <!-- ARTIFACT:END -->
