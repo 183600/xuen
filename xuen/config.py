@@ -460,7 +460,8 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes, bytearray)):
+        # YAML 的 !!binary / !!set 也不是字符串，同样不能 str() 成 repr。
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
