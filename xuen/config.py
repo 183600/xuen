@@ -82,24 +82,6 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
-def _as_text(value: Any, key: str) -> str:
-    """把标量配置值转成字符串。
-
-    YAML 的 !!binary（bytes）/ !!set（set）等不是字符串：str() 会得到
-    Python repr（"b'ws'" / "{'ws'}"），必须带字段名拒绝而不是静默接受。
-    数字/布尔等标量按字面量转成字符串（与既有行为一致）。
-    """
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (bool, int, float)):
-        return str(value)
-    if isinstance(value, os.PathLike):
-        fspath = os.fspath(value)
-        if isinstance(fspath, str):
-            return fspath
-    raise ValueError(key)
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -385,7 +367,8 @@ def _validate(cfg: Config) -> None:
       5. expansion: agent.command & rounds.judge_command must contain a
            placeholder that is really substituted
       6. prompt: max_state_chars (int > 0)
-      7. structured: extra_notes & workspace (str; not list/dict/binary/set)
+      7. structured: extra_notes (must not be None), workspace (str, not
+           list/dict/bytes/set)
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -471,8 +454,18 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 
 
 def _validate_structured(cfg: Config) -> None:
-    cfg.extra_notes = _as_text(cfg.extra_notes, "extra_notes")
-    cfg.workspace = _as_text(cfg.workspace, "workspace")
+    if cfg.extra_notes is None:
+        raise ValueError("extra_notes")
+    if cfg.workspace is None:
+        raise ValueError("workspace")
+    if not isinstance(cfg.workspace, str):
+        # YAML 的 !!binary / !!set 不是字符串：str() 会得到 Python repr
+        # （b'ws' / {'ws': None}），拿它当路径用必然出错，必须报错。
+        # 普通标量（数字/布尔）仍按原样转成字符串。
+        if isinstance(cfg.workspace, (bool, int, float)):
+            cfg.workspace = str(cfg.workspace)
+        else:
+            raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
