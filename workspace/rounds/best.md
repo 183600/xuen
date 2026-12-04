@@ -3,335 +3,417 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-V1（灵感驱动循环 R1 · 灵感词：低延迟推理 / 视觉问答 / 能耗优化）
+# UniBot 参赛创新研究 · UB-B16（UniBot-V1 挑战赛 · G1 桌面泛化操作）· 灵感循环轮 1（对齐轮）
 
-**研究对象**：宇树 UniBot-V1 世界挑战赛（unibot.unitree.com）——Unitree G1 人形双臂桌面操作，32 任务通才模型赛道，选手自部署模型、标准化 API 远程评测。
+**本轮随机灵感词**：可重构机构、文化适应性、传感器融合
 
-## 0. 本轮检索事实底座（检索日期均为 2026-12-04）
+## 0. 赛事核实与战略再定位
 
-| # | 事实 | 来源 |
+### 0.1 检索事实底座（检索日期均为 2026-12-04）
+
+| # | 事实 | 来源 | 备注 |
+|---|---|---|---|
+| F1 | UniBot-V1 挑战赛：32 项真实桌面任务（抓取/放置/双手协调），32000 演示样本，169 小时数据，G1 平台 | unibot.unitree.com 首页/challenges 页 | 与任务描述一致，确认为宇树赛事 |
+| F2 | 官方榜单页显示「即将发布 Coming Soon」；DDG/Bing 检索未获公开头部成绩 | leaderboard.html；两轮搜索 | **「榜首<30%」无法在线核实**，按用户口径处理并标注 |
+| F3 | 评测观测目录：4 路 RGB（cam_left/right_high=头部双目、cam_left/right_wrist）+ 双臂 7 关节 + EE 位姿 6 维 + 夹爪开度 1 维 + lower_body 15 维 + 语言指令字符串；**无深度、无力/触觉、无电流** | github unitreerobotics/unibot_submission §2 | 「贫传感器」配置是本轮最重要的公开约束 |
+| F4 | 评测记录每步响应延迟及其波动、返回动作统计规律，用于结果可信度评估，可能与成绩一并展示 | 同上 §6 | 延迟稳定性是**显式评分维度** |
+| F5 | control_space joint/ee 互斥（metadata 全局声明）；action_chunk_size≥1，chunk 依序执行完才再次调用 get_action | 同上 §1/§3 | 闭环率由 chunk 大小决定 |
+| F6 | 评测时 N 台机器人随机顺序，需暴露 8765 起 N 个连续端口；共享单模型时须自行处理并发与逐回合状态隔离 | 同上 §5 | 旧主线「并发推理」直接命中 |
+| F7 | 数据集为 32 个 LeRobot v3.0 数据集（unitreerobotics/G1_Dex1_*），每任务约 1000 episodes，AV1 480×640@30fps 4 相机 | HF collection 页 | 训练数据与评测观测同构 |
+| F8 | 数据集卡片证实：head_stereo_left/right 为**已校正立体对**；state_d435 存在（头部 D435 硬件存在，但评测 API 只发 RGB）；Dex1 夹爪开度连续 5.5→0（open→close）；action 含 pivot[7] 下身 | HF G1_Dex1_HangCup 卡片 | 双目深度可**纯软件重建**，合规 |
+| F9 | 每任务有「得分点（满分 100）Scoring Steps」分步评分结构；参赛流程为注册→提交模型→预约时段→评测系统自动连真机→成功率与步骤分自动计算上榜 | challenges.html | 任务级 info.json 被防站墙拦截，得分点明细未获取 |
+| F10 | 规则手册在飞书（scnhkkqlu12w.feishu.cn/docx/...），JS 渲染无法抓取正文 | challenges.html 链接 | 泛化场景 5 类的官方措辞待后续轮次补核 |
+
+### 0.2 战略再定位（为什么不对标头部方案）
+
+F2 表明头部方案细节公开不可得。继续围绕「榜首怎么做」做文章是空中楼阁。但 F3-F6 是**公开且确定**的，评测机制本身已推出四个瓶颈：①单模型通才约束下 32 任务平均成功率被长尾任务拖累（偏科即出局）；②步骤分激励「快而稳」；③延迟波动直接进可信度审查；④贫观测配置下，抓-放失败与滑落没有任何触觉兜底。本轮全部创新围绕这四点展开。
+
+## 1. 修剪记录（先做减法：Iter3 遗产在赛事形态下的处置）
+
+赛事形态三个硬约束：**无人协作在环**（远程自动评测）、**reset() 清回合态**（逐回合隔离是明文要求）、**真机时段稀缺**（预约制）。据此处置：
+
+| 模块（Iter3） | 处置 | 理由 |
 |---|---|---|
-| F1 | 32 项真实桌面任务（抓取/放置/双手协调），32000 演示 episodes，169 小时数据 | 官网 challenges 页 |
-| F2 | 数据为 LeRobot v3.0：30fps、4 相机（头双目 L/R + 双腕）480×640 AV1、Dex1 夹爪 5.5→0.0（开→合）、动作含双臂 7-DoF / 夹爪 / lower_body(15) / pivot(7) / EE 位姿（base/torso 系） | HF G1_Dex1_HangCup 数据卡 |
-| F3 | 提交接口：PolicyService（websockets+msgpack）；metadata 声明 control_space(joint\|ee)、obs_delta_indices（决定发送哪些观测+时间堆叠，偏移≤0）、image_resize、action_chunk_size=T_a；get_action 每次返回 (T_a, dim) 动作块，逐步校验 token | GitHub unibot_submission README §1-4 |
-| F4 | **逐步响应延迟及其波动会被评测系统记录**，官方可能将其与结果一同展示并用于可信度评估 | 同上 §6 |
-| F5 | 评测需开放 N 个连续端口（8765 起，每机器人一个）；可共享单模型后端，但并发调度与状态隔离自理 | 同上 §5 |
-| F6 | 官方排行榜「Coming Soon」，暂无公开成功率数字；「榜首 <30%」来自用户简报，**未能官方核实**，列为工作假设 | 官网 leaderboard 页 + 用户简报 |
-| F7 | 5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰）来自用户简报；飞书规则文档需登录，待核实 | 用户简报 |
-| F8 | Unitree 自家基线家族公开在 HF：UnifoLM-VLM-Base / VLA-Base / VLA-Libero / WMA-0（世界模型）/ ER-1 / ER-Flow / WLA-1.0 | HF API 检索 |
-| F9 | 评分含「得分点（满分 100）」分步计分——失败回合仍可获部分步骤分 | 官网 challenges 页 |
+| IP-B1612 表情感知门控 | **剪除** | 评测无协作对象；干扰者非协作方，读其表情既无收益又有隐私/伦理风险 |
+| IP-B1611 LLM 实时反馈解析 | **剪除在线形态** | 评测中唯一语言是 episode 指令（observation.language，逐回合固定）；保留其「指令多样性」思想，转入 IP-B1616 |
+| IP-B1610 在线 do-探针 | **降级为离线因果审计** | 真机时段稀缺，在线干预不经济；训练前对 32k episodes 做混杂审计（相关性≠因果），成本为零 |
+| IP-B1609 v3 因果记忆（跨回合学习） | **收编** | 跨回合记忆有可信度审查风险且任务随机分配价值有限；其「失败检测→恢复」内核并入 IP-B1614 的回合内使用 |
+| 并发推理/延迟预算主线 | **保留并升格为主线 IP-B1613** | 直接命中 F4/F6：延迟稳定性是显式评分维度，N 端口部署是明文要求 |
+| DecGraspPlannerV2 不确定性抓取 | **保留，并入 IP-B1614** | 伪触觉为其提供其设计时就缺的接触证据 |
 
-**两个被低估的分数杠杆：F4（延迟被记分）与 F9（步骤分部分给分）。**
+## 2. 三个灵感词的映射（直觉）
 
-## 1. 直觉与动机
+### 2.1 传感器融合 → 贫观测下的伪触觉栈（最大机会）
 
-### 灵感词 → 瓶颈映射
+评测只给 RGB+本体（F3），而 32 任务中杯/碗/盘/瓶类易滑物体密集。市面 VLA 在无触觉时对「抓没抓住、是否在滑、压没压翻」全靠端到端隐式估计。创新：**把融合做在信号层而非特征层**——头部双目（F8 证实为校正立体对）在线重建稀疏深度；指令-状态残差（EE 目标 vs 实际、夹爪指令 vs 开度）构成伪力觉；腕部相机帧间光流+夹爪状态构成滑移检测。三路证据全部来自评测免费发放的信号，零硬件改动、完全合规，输出接触置信度/滑移风险/深度不确定度三个标量级证据，馈给抓取规划与失败检测。
 
-- **低延迟推理**：30Hz 数据率 + 动作块机制下，推理慢不直接扣分，但造成「块饥饿」（机器人执行完一块后干等下一块→僵住），既丢执行窗口又触发 F4 的延迟异常记录；N 路并发（F5）会放大尾延迟。
-- **视觉问答**：泛化失败主要发生在语义层（认错目标 / 没注意干扰物 / 未察觉人手进入）。让 VLM 当「异步监控器 + 仲裁器」而非策略本体——补语义鲁棒性，且完全不进 30Hz 关键路径。
-- **能耗优化**：单机伺候 N 路并发 + 长时间评测下，热节流是 p99 延迟尖峰的隐形来源 → 把能耗重定义为「延迟方差治理」。
+### 2.2 可重构机构 → 「软机构」三层重构
 
-**本轮核心洞察**：三个灵感词可以合成一个系统——轻量 VLA 当数据面（30Hz 出动作块），VQA 当控制面（0.5-1Hz 异步监督仲裁），推理舱保证 N 路端口延迟稳定。VLM 永不阻塞 get_action；泛化语义由控制面补足；步骤分由仲裁层保护；可信度分由推理舱守护。
+硬件机构不可改（统一评测机器人），但「机构可重构」可严格转译为三个算法自由度：**(a) 控制构型**：joint/ee 互斥下，在选定空间内做任务条件化约束整形（EE 空间任务轴虚拟导轨、关节空间限幅）——等效于运行时可变的运动学机构；**(b) 端构型**：Dex1 开度是全系统唯一连续可编程机构自由度（F8：5.5→0），预开度剖面+闭合速率轨迹本身就是「可编程夹具」；**(c) 双手角色构型**：主手/夹具手/包抄构型的角色分配（syring_water、zip_up、plug_in_ethernet 等任务双手角色本质不同）。32 任务按 affordance 聚成构型族，一个路由器+共享骨干满足「单模型通才」约束（F1）。
 
-## 2. 旧清单修剪说明（UB-B16 → UB-V1）
+### 2.3 文化适应性 → 人为干扰=人因行为分布覆盖度
 
-旧三主线（不确定性库检索抓取 / 层次化配置映射 / 双通道记忆蒸馏）建立在「行走 + 人机协作」的赛事误读上，与真实规则冲突：
+赛事评的不是文化，是 5 类泛化场景中的「人为干扰」（任务描述+F10）。文化差异在评测中的可操作形态是**人因行为分布**：干扰者的接近距离、速度、打断时机、肢体幅度、指令表达风格（口语/指代/中英混杂）的分布差异。训练侧做参数化人因分布增强（干扰行为模板+参数随机化+指令改写），策略侧做干扰感知调度（检测→分类→保守恢复）。转译声明：文化适应性被严格操作化为「人因分布覆盖度」，可测、可控、与评分直接挂钩。
 
-- 轨迹库 + QP/RefineNet 链路（35-55ms）在 30Hz 动作块端到端接口下是纯延迟负债（与 F4 冲突）→ **删**
-- 「人机协作接口」是误读：评测中人是干扰源而非协作伙伴（F7 人为干扰场景）→ **删**
-- 保留母题：「不确定性」→ 置信度门控仲裁（并入 INN-2）；「记忆」→ episode 内短期状态机（动作块缓冲 / 重抓计数，并入 INN-1/INN-2）
+## 3. 新主线直觉与动机
 
-## 3. 创新点清单（持续迭代）
+### 3.1 IP-B1613：延迟确定性服务层（Latency-Deterministic Serving）
 
-### INN-1 双速率「数据面 / 控制面」架构 ★主推
-- **动机**：小 VLA 快而浅，大 VLM 准而慢；F4 要求延迟稳，泛化要求语义强——两者速率天然互补，强行塞进单模型同步推理是自缚手脚。
-- **与现有差异**：现有 VLA 提交（如 UnifoLM 系做法）为单模型同步推理；本方案 30Hz 轻量 VLA（0.3-0.5B，FP8）数据面 + 0.5-1Hz 异步 VQA（7B，INT8）控制面。控制面以协程运行，**永不阻塞 get_action**；数据面在「最近已知 subgoal」条件下出块，陈旧性有界（见产物区 §3.2）。
-- **技术可行性**：高。接口层零改动（obs_delta_indices 不变）；语言指令每回合不变（F3）→ 天然支持前缀 KV 缓存。
-- **所需资源**：1×48GB GPU；32 任务公开数据集做蒸馏/微调（数据已有，8.8GB/任务级）。
-- **落地步骤**：①小 VLA 微调（LeRobot 格式直读）②VQA 输出 schema 设计 ③异步双速率包装器 ④本地 stub 联调 ⑤预约测试时段校准。
-- **风险**：R-C1「单模型」规则解释边界（仲裁器是否算第二个模型）——设计上保证核心 VLA 可独立完成全部任务，VQA 只做调制（降速/保持/重抓），可一键关闭。
+直觉：F4 让「每步延迟的均值与方差」进入可信度审查，F6 让 N 端口并发成为部署前提。chunk 大小 T_a 决定重规划周期 T_a·h（h=33ms@30fps），即每次 get_action 的延迟预算；T_a 大→延迟风险小但开环偏移大（成功率受损），T_a 小→闭环好但延迟违约概率升。给出 T_a 的显式折中公式而非拍脑袋。服务层：N 端口共享单模型（显存 1/N），逐回合状态按连接隔离，全链路固定预算调度（图像解码→推理→后处理），延迟抖动来源逐项消除（预解码、常驻显存、无 GC 抖动的推理路径）。
 
-### INN-2 VQA 步骤分仲裁 ★主推
-- **动机**：F9 分步给分；在失败边缘，「保住已得分点」的期望分常高于「赌最后一步」（例：继续冒险堆叠 vs 先安全放置锁分）。
-- **与现有差异**：现有方案优化二值成功率；本方案维护已验证得分点集 V_t，在 {继续, 安全放置, 重抓, 保持} 上做期望步骤分 argmax。
-- **技术可行性**：中高。VQA 判断「夹爪是否持物 / 目标是否可见」可先用公开数据集重放离线验证（不烧真机额度）。
-- **所需资源**：0 额外训练（规则版先行）。
-- **落地步骤**：①离线重放评 VQA 状态识别精度 ②仲裁状态机 ③测试时段校准得分点表。
-- **风险**：得分点明细未知（F9 只有满分 100）→ 先只启用保守动作（安全放置 / 重抓）。
+### 3.2 IP-B1614：立体-本体伪触觉感知栈（StereoProprioStack）
 
-### INN-3 N 路共享推理舱（并发延迟 SLO）
-- **动机**：F5 允许 N 端口共享单后端省显存，但并发互阻塞会打爆 p99（F4 记录波动）。
-- **与现有差异**：官方只说「自行处理并发」；本方案给出 EDF 调度（按块饥饿截止期优先）+ 跨回合动作块批处理 + 每回合指令前缀 KV 缓存 + 观测按需降分辨率（image_resize 减负载）。
-- **技术可行性**：高（纯工程，vLLM/异步网关）。
-- **所需资源**：单机 1-2 GPU。
-- **落地步骤**：①N 路异步网关 ②前缀缓存 ③N=8 负载测试。
-- **风险**：批处理尾延迟 → SLO 上限拆批。
+直觉见 2.1。关键纪律：**所有证据计算必须活在 chunk 预算内**——立体匹配只算目标 ROI 内稀疏点（≤1/8 分辨率），残差是纯 CPU 减法，光流只在腕部 ROI。失败检测触发回合内恢复（重抓/换构型），不跨回合。动机：把「成功率的最大损失源」（抓-放-滑）从端到端黑箱变为显式证据驱动，这正是无触觉平台与有触觉平台之间的可软件化差距。
 
-### INN-4 块内闭环精化（自适应动作块）
-- **动机**：T_a 握手期固定——大 T_a 抗饥饿但抗「人为干扰」差，小 T_a 相反（F3/F7 张力）。
-- **与现有差异**：块内用预测状态滚动做残差精化（mini-MPC 头），把「反应性」做进块内而非依赖更频繁的 get_action 调用。
-- **技术可行性**：中（块内无真实观测，价值取决于预测误差）。
-- **所需资源**：1 GPU 数小时。
-- **落地步骤**：①T_a 扫描定基线（E1）②残差精化头训练 ③A/B。
-- **风险**：预测漂移 → 限制精化幅度上限。
+### 3.3 IP-B1615：任务条件化软机构库（ReconfigSoftMechanism）
 
-### INN-5 能耗预算与热节流治理
-- **动机**：长时间评测 GPU 热节流 → p99 尖峰 → F4 可信度受损；功耗上限是便宜保险。
-- **与现有差异**：把「能耗优化」重定义为「延迟方差治理」；副产品报告 J/成功步骤作为效率指标。
-- **技术可行性**：高（nvidia-smi 功耗帽、FP8/INT8、CUDA graphs）。
-- **所需资源**：0 额外数据。
-- **落地步骤**：①功耗基线测量 ②量化 ③2 小时持续负载 A/B（E5）。
-- **风险**：量化精度损失 → 小 VLA 先过离线动作 MSE 回归门禁。
+直觉见 2.2。路由器 L(指令 embedding, 视觉场景) → 构型族 k*，族内轻量适配（LoRA/前缀）+共享骨干；开度剖面 g_o 由族参数化；双手角色 ρ ∈ {主手, 夹具手, 包抄}。兜底：路由置信度低时退回通用 pick-place 构型。动机：32 任务平均分的分母惩罚偏科——构型族让每个任务族拿到「像专用机」的行为先验，同时保持单模型合规。
 
-### INN-6 运动能耗正则（观察项，易修剪）
-- **动机**：G1 双足站立操作，剧烈臂动作经躯干耦合诱发晃动 → 掉物体 / 丢分；动作空间有 lower_body(15)/pivot(7) 可做姿态锚定（F2）。
-- **与现有差异**：微调时加 jerk 惩罚 + pivot 锚定，不改控制器。
-- **技术可行性**：中。
-- **所需资源**：微调算力内嵌。
-- **落地步骤**：E1/E3 之后视结果决定。
-- **风险**：过度平滑损伤接触类任务（插线/挂杯）果断性；小权重使用。
+### 3.4 IP-B1616：人因多样性引擎（HumanFactorDiversity）
 
-## 4. 清单状态
+直觉见 2.3。训练侧：干扰行为模板库（接近/挥手/推挤/遮挡/拿走目标物）× 参数分布（距离、速度、相位、幅度）合成增强；指令改写（同义、口语化、指代变体、双语混排）对齐语言多样性。策略侧：干扰指示 d_t（视觉显著变化∧目标区域遮挡）→ 检测后动作缩放/短时冻结，恢复策略按干扰类型分流。动机：人为干扰是 5 类泛化中唯一「分布外的是人而非物」的场景，数据增强是最便宜的覆盖度来源。
 
-| 点 | 状态 | 下一步 |
+### 一句话动机
+
+把三个灵感词全部压进评测机制的四个瓶颈里：伪触觉攻成功率、软机构攻任务均衡、延迟服务攻步骤分与可信度、人因分布攻干扰泛化——每条都有公开事实背书，不依赖无法核实的榜单情报。
+
+## 4. 风险表（新主线级，模块级见产物区）
+
+| 编号 | 风险 | 缓解 |
 |---|---|---|
-| INN-1 | 新增·主推 | 蒸馏小 VLA + 异步包装器 |
-| INN-2 | 新增·主推 | E2 离线重放验证 |
-| INN-3 | 新增 | E4 负载测试 |
-| INN-4 | 新增·观察 | E1 后再决定 |
-| INN-5 | 新增 | E5 |
-| INN-6 | 观察·易修剪 | 视 E1 结果 |
+| R-C1 | 伪触觉误检引发误重试，反噬成功率与步骤分 | CUSUM 低误报率设计+残差/视觉双证据与门；离线回放先校准 |
+| R-C2 | 立体匹配延迟抖动破坏延迟确定性 | 稀疏点预算+固定算子形态+超时降级单目 |
+| R-C3 | 构型路由错分导致行为突变 | 置信度门控+通用构型兜底+路由混淆矩阵离线评估 |
+| R-C4 | 共享后端状态串扰（F6 明文警告） | 逐连接状态字典+端口-回合绑定单测+并发压测 |
+| R-C5 | 人因增强分布与真实干扰失配 | 参数网格覆盖度评估+保守恢复兜底（增强只影响训练分布） |
+| R-C6 | 榜单信息缺失导致方向误判 | 所有创新绑定公开评测机制而非榜单传闻；榜单发布后立即校准 |
 
-## 5. 来源清单（检索日期 2026-12-04）
+## 5. 实验设计（三线）
 
-1. UniBot 官网首页 / 挑战赛页 / 排行榜页：https://unibot.unitree.com（challenges.html、leaderboard.html）
-2. 提交模板与接口规格（§1-6）：https://github.com/unitreerobotics/unibot_submission
-3. 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；样例数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-4. Unitree 模型家族（HF API 检索）：https://huggingface.co/unitreerobotics
-5. 飞书规则文档（需登录，未核实）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-6. 用户简报（榜首 <30%、5 类泛化场景）——工作假设，待后续轮次核实
+- **E1 离线回放**：32 个 LeRobot 数据集上回放 episodes，构造接触/滑移伪标签（开度-位移一致性+人工标注子集 500 段），测伪触觉三证据的检测 AUC 与误报率。
+- **E2 仿真 A/B**：G1 桌面仿真（Isaac/MuJoCo）注入干扰与未见物体，测软机构库路由准确率、干扰调度对成功率的净效应、chunk 大小 T_a 扫描验证延迟-闭环折中公式。
+- **E3 接口压测**：example_env/run_client 多客户端并发 N=3 端口共享后端，测 p50/p99 延迟、方差、状态隔离正确性（F6 场景完整复现）。
+
+## 6. 创新点清单状态（持续迭代表，本轮：剪 2、降级 1、收编 1、升格 1、新增 4）
+
+| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
+|---|---|---|---|---|---|---|---|
+| IP-B1613 延迟确定性服务层 | F4/F6：延迟稳定性是显式评分维度 | 从「模型快」到「延迟分布确定+N端口共享」 | 高 | 0.5 人日+1 GPU | ①共享后端 ②状态隔离 ③预算调度 | R-C4 | **升格·主线** |
+| IP-B1614 立体-本体伪触觉栈 | F3：无触觉平台的抓-滑失分 | 从「端到端隐式估计」到「信号层三路显式证据」 | 中-高 | 2 GPU 8h | ①稀疏立体 ②残差伪力觉 ③滑移光流 ④CUSUM | R-C1/R-C2 | **新增·主线** |
+| IP-B1615 任务条件化软机构库 | 32 任务平均分惩罚偏科 | 从「一个策略硬吃全任务」到「构型族+路由+兜底」 | 中 | 2 GPU 10h | ①affordance 聚族 ②路由器 ③开度剖面 ④双手角色 | R-C3 | **新增·主线** |
+| IP-B1616 人因多样性引擎 | 人为干扰=人因分布覆盖度 | 从「被动鲁棒」到「分布增强+干扰感知调度」 | 中 | 1.5 GPU 6h | ①干扰模板库 ②参数化增强 ③指令改写 ④干扰调度 | R-C5 | **新增·主线** |
+| IP-B1610 因果审计（离线版） | 训练前混杂检测成本为零 | 从「在线 do-探针」到「离线因果审计」 | 高 | 0.5 GPU 2h | ①混杂探测 ②数据清洗建议 | 继承 R-B1610 | **降级·保留** |
+| IP-B1609 失败恢复内核 | 回合内重试价值 | 跨回合记忆→回合内恢复 | 高 | 0.3 人日 | 并入 1614 | - | **收编** |
+| IP-B1611/1612 | - | - | - | - | - | - | **剪除**（理由见 §1） |
+| DecGraspPlannerV2 | 不确定性抓取 | 由伪触觉供证据 | 高 | 0.5 人日 | 并入 1614 | 继承 | **保留·并入** |
+
+## 7. 来源清单（检索日期 2026-12-04）
+
+1. UniBot 官网首页（任务规模/愿景）: https://unibot.unitree.com
+2. Challenges 页（32 任务 slug 清单/得分点结构/参赛流程）: https://unibot.unitree.com/challenges.html
+3. Leaderboard 页（榜单 Coming Soon）: https://unibot.unitree.com/leaderboard.html
+4. 提交模板仓库（接口/观测/动作/端口/可信度条款）: https://github.com/unitreerobotics/unibot_submission
+5. HF Collection（32 个 LeRobot 数据集）: https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+6. G1_Dex1_HangCup 数据集卡片（校正立体对/state_d435/Dex1 开度/pivot）: https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+7. 参赛规则手册（JS 渲染未抓取正文，待补）: https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+8. 「榜首<30%」：用户提供口径，公开渠道截至检索日未能核实（见 F2）
+9. 继承 Iter2/3 来源（GraspNet/主动学习/记忆/CUSUM 前置文献等）
+
+## 8. 本轮最大风险（一句话）
+
+最大风险：伪触觉证据栈的误检与立体匹配的延迟抖动叠加——在延迟被记入可信度审查（F4）的赛制下，一个「为了多抓 2% 成功率而引入延迟方差」的感知模块可能整体上净亏分。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V1-R1 产物：UMB-S1 双速率监督式操作系统（Dual-rate Supervised Manipulation System）
+# UB-B16-C1 产物：UniBot-V1 贫观测参赛系统方案（UB-P-LPS：Latency-deterministic Pseudo-haptic Soft-mechanism system）
 
-承接想法区 UB-V1 R1 的主推组合 INN-1（双速率架构）+ INN-2（VQA 步骤分仲裁）+ INN-3（N 路共享推理舱），INN-4/5/6 作为工程支线。
+> 承接 UB-B16-Iter3。本轮修剪：IP-B1611/1612 剪除、IP-B1610 降级离线、IP-B1609 收编为回合内失败恢复。新增主线：IP-B1613 延迟确定性服务层 / IP-B1614 立体-本体伪触觉栈 / IP-B1615 任务条件化软机构库 / IP-B1616 人因多样性引擎（训练侧）。全部设计以 2026-12-04 检索的公开评测机制（GitHub 接口规范 §1-§6）为约束基准。
 
-## 0. 事实底座
+## 0. 事实底座（检索日期 2026-12-04）
 
-同想法区 F1-F9（检索日期 2026-12-04）。三个设计输入：F3（动作块接口）、F4（延迟被记分）、F9（步骤分部分给分）。
+| # | 事实 | 来源 |
+|---|---|---|
+| F1 | 32 任务/32000 eps/169h，G1+Dex1，抓取/放置/双手协调 | unibot.unitree.com |
+| F2 | 榜单 Coming Soon；「榜首<30%」为用户口径，未能在线核实 | leaderboard.html + 检索 |
+| F3 | 观测=4×RGB（头部双目+双腕）+双臂7关节+EE6维+夹爪1维+下身15维+指令字符串；无深度/力/触觉/电流 | unibot_submission §2 |
+| F4 | 每步响应延迟及波动、动作统计规律被记录并计入可信度，可能与成绩一并展示 | unibot_submission §6 |
+| F5 | control_space joint/ee 互斥；action_chunk_size≥1，chunk 执行完才再次调用 | unibot_submission §1/§3 |
+| F6 | N 台机器人随机顺序，8765 起 N 连续端口；共享模型须自处理并发+状态隔离 | unibot_submission §5 |
+| F7 | 32 个 LeRobot v3.0 数据集，AV1 480×640@30fps 4 相机 | HF collection |
+| F8 | head_stereo_left/right 为校正立体对；state_d435 存在但评测不发深度；Dex1 开度连续 5.5→0；action 含 pivot[7] | G1_Dex1_HangCup 卡片 |
+| F9 | 每任务「得分点（满分100）Scoring Steps」分步评分；成功率+步骤分自动计算 | challenges.html |
+| F10 | 规则手册在飞书，正文未抓取；5 类泛化场景细节待补核 | challenges.html 链接 |
 
-## 1. 系统总览
+**评测形态→设计约束直译表**：
+
+| 评测事实 | 设计约束 | 对应模块 |
+|---|---|---|
+| F3 贫观测 | 触觉信息必须从 RGB+本体「构造」 | IP-B1614 |
+| F4 延迟进可信度 | 延迟均值与方差同为优化目标 | IP-B1613 |
+| F5 chunk 决定闭环率 | T_a 需显式折中而非默认 | IP-B1613 定理 2 |
+| F6 N 端口并发 | 共享后端+逐回合状态隔离 | IP-B1613 |
+| F1/F9 通才+分步得分 | 任务族均衡，禁偏科 | IP-B1615 |
+| 任务描述：人为干扰泛化 | 人因分布覆盖度 | IP-B1616 |
+| F8 双目为校正立体对 | 纯软件深度重建合规 | IP-B1614 |
+
+## 1. 符号总表（本轮）
+
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| h | 执行节拍（30fps → 33ms） | 数据集帧率 F7 |
+| T_a | action_chunk_size | F5；决策变量 |
+| D | 单次 get_action 端到端延迟 | F4 被记录 |
+| B = T_a·h | 延迟预算（两次调用间隔） | 推理须在 B 内 |
+| I_L, I_R | 头部双目 RGB（校正对） | F8 |
+| Z_s(p) | 稀疏立体深度（ROI 内） | 新增 |
+| r^ee_t = ‖a_target − s_ee‖ | EE 指令-状态残差 | 伪力觉 |
+| r^g_t = ‖g_cmd − g_state‖ | 夹爪指令-开度残差 | 伪触觉 |
+| ĉ_t, ŝ_t, u^z_t | 接触置信 / 滑移风险 / 深度不确定度 | 三证据 |
+| K, G_k | 构型族数 / 第 k 族（开度剖面 g_o^k、接近模板、闭合速率 v_c^k、双手角色 ρ^k） | IP-B1615 |
+| L(τ, v) | 路由器：指令 embedding × 视觉场景 → k* | 置信度门控 |
+| d_t | 干扰指示（显著变化∧目标遮挡） | IP-B1616 |
+| κ_t ∈ [0,1] | 干扰感知动作缩放 | 保守调度 |
+| Λ_N | N 端口共享推理后端 | F6 |
+
+## 2. 核心设计
+
+### 2.1 IP-B1613 延迟确定性服务层
+
+**预算分析**：F5 下 get_action 的间隔为 B=T_a·h。30fps 数据分布下 T_a=8 → B≈267ms。延迟违约（>B）意味着机器人等待，直接伤步骤分并放大波动；延迟方差本身进 F4 审查。因此优化目标是「分布尾部」而非均值。
+
+**T_a 折中（定理 2 预告）**：开环 chunk 的跟踪偏移以 E(T_a) ≈ ½·a_max·(T_a·h)² 增长（匀加速最坏情形近似），延迟违约概率 p_to(T_a)=P(D+B_exec>T_a·h) 随 T_a 增大而下降；取 T_a* = argmin_T [λ_s·E(T) + λ_r·p_to(T)·C_miss]，其中 C_miss 为一次违约的回合级代价。D 的分布由 E3 压测校准，参数可实证。
 
 ```
-┌────────────────────── 选手侧单机（1-2 × 48GB GPU）──────────────────────┐
-│                                                                         │
-│   控制面（0.5-1Hz，异步协程）           数据面（30Hz 关键路径）          │
-│  ┌───────────────────────┐             ┌──────────────────────────┐     │
-│  │ VQA 监督器（7B INT8）  │  subgoal    │ 轻量 VLA（0.5B FP8）      │     │
-│  │ ·目标可见性/2D框       │ ─────────→  │ ·条件：obs+subgoal+指令   │     │
-│  │ ·夹爪持物状态          │  (有界陈旧)  │ ·输出 (T_a, dim) 动作块   │     │
-│  │ ·人手出现检测          │             │ ·p99 < 100ms             │     │
-│  │ ·得分点核验 V_t        │             └──────────────────────────┘     │
-│  │ ·仲裁{继续/安全放置/    │                                              │
-│  │   重抓/保持}           │             ┌──────────────────────────┐     │
-│  └───────────────────────┘             │ 推理舱：端口 8765..8765+N-1│     │
-│                                        │ ·EDF 调度·前缀 KV 缓存     │     │
-│  仲裁状态机（episode 级状态）           │ ·跨回合批处理·状态隔离     │     │
-│  V_t 得分点集合 / 重试计数 / 限幅器     └──────────────────────────┘     │
-└─────────────────────────────────────────────────────────────────────────┘
-      ↑ websockets + msgpack（PolicyService 协议）         ↓ N 个评测机器人
+Algorithm ServeStep(obs, episode_state):        # 目标 p99(D) < 0.9·B
+  1. decode: image_resize 由 metadata 声明（头部双目 240×320，腕部 192×256）
+     —— 传输量降 75%，解码耗时固定（evaluator 端 resize，见 F5 image_resize 语义）
+  2. evidence: StereoProprioStack(obs, episode_state)   # ≤8ms，见 2.2
+  3. route: k* ← L(lang_emb, visual_scene)             # ≤1ms；conf<τ_r → 兜底构型 G_0
+  4. infer: chunk ← Policy(obs_small, k*_adapter, evidence_scalars)
+  5. post: 机构整形（2.3）+ 干扰调度（2.4）作用于 chunk 的每步动作
+  6. return chunk  # T_a 步，首步立即执行
+部署（F6 合规）：
+  - 主进程 1 个推理后端 Λ_N，常驻显存、CUDA graph 固定算子形态
+  - 8765..8765+N-1 各起轻量 ws 端点，转发至 Λ_N；请求带 port_id
+  - episode_state 按 (port, episode) 键隔离存字典；reset(port) 只清该键
+  - 全链路无动态内存分配热路径；GC 预算外预触发
 ```
 
-三条设计公理：
-- **A1** 数据面永不等待控制面（陈旧性有界，§3.2）
-- **A2** 任何模块失败可降级：VQA 挂 → 纯 VLA 继续跑；仲裁挂 → 只执行「继续」
-- **A3** 延迟预算优先保 p99 与方差，而非均值（F4 记录波动）
+**改进动机**：把「延迟」从工程附属品升格为与成功率并列的优化目标；显存 1/N 化使 N 台机器人评测（F6）在单卡内可行，N 份独立模型方案在此预算下不可行。
 
-## 2. 接口对齐（逐条对齐 GitHub README §1-4）
+### 2.2 IP-B1614 立体-本体伪触觉感知栈（StereoProprioStack）
 
-### 2.1 metadata 声明
-
-```json
-{
-  "control_space": "ee",
-  "obs_delta_indices": {
-    "observation.language": [0],
-    "observation.images.cam_left_high":   [-3, 0],
-    "observation.images.cam_right_high":  [-3, 0],
-    "observation.images.cam_left_wrist":  [0],
-    "observation.images.cam_right_wrist": [0],
-    "observation.state.left_ee_pose_gripper_base":  [-2, 0],
-    "observation.state.right_ee_pose_gripper_base": [-2, 0],
-    "observation.state.left_gripper":  [-2, 0],
-    "observation.state.right_gripper": [-2, 0]
-  },
-  "image_resize": {
-    "observation.images.cam_left_high":   [224, 224],
-    "observation.images.cam_right_high":  [224, 224],
-    "observation.images.cam_left_wrist":  [128, 128],
-    "observation.images.cam_right_wrist": [128, 128]
-  },
-  "action_chunk_size": 16,
-  "token": "<官方签发>"
-}
+```
+Algorithm StereoProprioStack(obs, st):
+  # A. 稀疏立体深度（≤6ms GPU）
+  ROI ← 由上一步抓取目标 bbox 扩张 1.5×（无目标时全桌 1/8 分辨率网格）
+  (u,v) ← ShiTomasi(ROI, N≤120 点)
+  Z_s ← StereoMatch(I_L, I_R, (u,v), window=9, SAD+左右一致性)
+  u^z ← 一致性失败点占比；目标表面平面拟合残差 → 支撑面高度估计
+  # B. 指令-状态伪力觉（<0.1ms CPU）
+  r^ee_t ← ‖a_target(t-1) − s_ee(t)‖_xyz ；r^g_t ← ‖g_cmd(t-1) − g_state(t)‖
+  # C. 滑移检测（≤2ms CPU，腕部 ROI 160×120）
+  flow ← LK(I_wrist(t-1), I_wrist(t))
+  ŝ_t ← P(slip | flow_mag_in_gripper_mask, r^g_t, ĝ_state 速率)   # 逻辑回归，离线校准
+  # D. 接触检测（CUSUM，单边，α=0.01）
+  H0: r^ee ~ 亚高斯(μ_0, σ_0)（自由空间执行器跟踪误差，离线按任务族校准）
+  S_t ← max(0, S_{t-1} + r^ee_t − μ_0 − k_c)  ；ĉ_t ← 1{S_t > τ_S}
+  证据与门: contact ⟺ ĉ_t ∧ ŝ_t < 0.5 ∧ 视觉夹爪-物体间距 < ε_c
+  输出: (Z_s, u^z, ĉ_t, ŝ_t) → 标量级注入 policy token + 抓取规划器
+失败恢复（回合内，收编自 IP-B1609 内核）:
+  if grasp_attempt ∧ ¬contact(T_a·h 内) or ŝ_t > 0.8:
+      触发重抓原语（退 3cm→调 g_o^k ±0.5→再闭合，限 2 次）；
+      恢复失败 → 冻结进保守持握，等待回合超时（避免甩飞物体伤步骤分）
 ```
 
-设计取舍：
-- **control_space=ee**：数据集直接提供 EE 目标位姿监督（F2），7-DoF 联合空间学习负担更大；E1 同时验证 joint 模式作回退（R-C6）。
-- **图像降采样**：原始 4×480×640×3 ≈ 3.7MB/步，降采样后 ≈ 0.7MB/步，msgpack 序列化与网络传输耗时显著下降（低延迟第一杠杆，零训练成本）。
-- **T_a=16**：初始猜测，E1 扫描 {4,8,16,32} 后定。
-- **不订阅 lower_body/pivot 观测**（降负载）；动作里 `action.pivot` 按共享键要求返回数据集统计的默认姿态或零向量（E1 验证）。
+**改进动机**：Iter2/3 的不确定性抓取只有协方差先验、无接触证据；本模块补上「闭合瞬间到底发生了什么」的显式观测——无触觉硬件下此差距的可软件化部分全部在此。
 
-### 2.2 get_action 伪代码
+### 2.3 IP-B1615 任务条件化软机构库（ReconfigSoftMechanism）
+
+```
+构型族构造（训练期离线）:
+  1. 32 任务按 affordance 标注聚族：
+     K1 通用 pick-place（organize_*/pack_*/store_*  ~14 任务）
+     K2 易滑容器（stack_cups/stack_bowls_three/clear_plates/paper_cup_stacking）
+     K3 轴孔/插拔（plug_charger/plug_in_ethernet/disconnect_ethernet/unlock）
+     K4 双手角色分工（syring_water/zip_up/fold_towel/hang_the_cup/…）
+     K5 柔体/精细（fold_towel, remove_pinned_note, open_pill_bottle）
+     （族划分是先验，落地时用路由混淆矩阵迭代修正）
+  2. 每族参数：预开度剖面 g_o^k(o_class)（按物体类别查表，Dex1 量程 5.5→0），
+     闭合速率 v_c^k（易滑族低速+接触后力限速），接近模板（直插/弧线/绕背），
+     双手角色 ρ^k ∈ {single, main+fixture, bimanual-symmetric}
+运行期:
+  k* ← L(lang_emb τ, scene_emb v)；conf < τ_r → G_0（通用兜底）
+  chunk 整形:
+    ee 空间（选定 control_space=ee，理由：与数据集 action.ee_pose 同构 F7/F8）：
+      任务轴约束 A_k：K3 族把主轴对齐偏差限幅（虚拟导轨，偏差>θ_lat 时侧向分量衰减 η=0.2）
+      关节限幅整形：EE→IK 解算后对各关节做任务族限幅，防奇异位形突变
+    开度轨迹: g(t) 按 g_o^k 剖面 + 接触后 v_c^k 力限速（r^g 增速超阈→闭合力封顶）
+    双手角色: ρ^k=main+fixture 时，fixture 手只输出位姿保持项（低增益），释放主手自由度
+训练: 共享骨干 + 族 LoRA 适配器（rank=8），路由器 2 层 MLP；
+     单模型单进程（F1 通才约束合规），适配器以 bit-mask 融合，零额外进程
+```
+
+**改进动机**：市面通才 VLA 用同一个行为先验硬吃 32 任务，长尾任务（插拔/柔体/双手）拿不到专用机先验；构型族以「机构参数」而非「多模型」的方式实现专用化，保持通才合规。
+
+### 2.4 IP-B1616 人因多样性引擎（训练侧为主）
+
+```
+数据增强（训练前离线，零真机成本）:
+  1. 干扰行为模板库 T_int = {接近停驻, 挥手掠过, 轻推桌面, 拿走目标物, 遮挡镜头路径}
+     参数分布: 距离 d~U(15,60)cm，速度 v~U(5,40)cm/s，相位 φ~U(0,2π)（相对抓取节奏），
+     幅度 A~U(小,大)，个体习惯参数（左右手偏好、节奏规律性）→ 文化/个体差异的算子化
+  2. 合成途径: 仿真人在环注入 + 真实干扰片段视频合成叠加（抠像/扩播）
+  3. 指令改写: 每任务指令模板 × {同义词, 口语化, 指代变体(那个/左边/红色那个), 中英混排}
+     → 语言多样性覆盖（吸收被剪除的 IP-B1611 思想）
+策略侧（在线，极轻）:
+  d_t ← 1{视觉显著变化 ∧ 目标区域遮挡概率>0.5}      # ~1ms，复用腕部/头部特征
+  κ_t ← 1 − κ_max·d_t·1{阶段∈{transport,insert}}     # 运送/插入阶段减速
+  被拿走目标物 → 检测目标消失 → 回合内重搜索（≤1 次）→ 报告失败
+```
+
+**改进动机**：人为干扰是 5 类泛化中唯一「分布外的是人」的场景；行为分布的覆盖度（而非模型容量）是该场景成功率的一阶因子，且增强成本近零。文化差异被严格操作化为行为/语言分布的参数差异（转译声明，见想法区 §2.3）。
+
+## 3. 集成：UnibotPolicyWrapper（与官方接口逐字段对齐）
 
 ```python
-class UMBS1Policy:
+class UnibotPolicy:
     def __init__(self):
-        self.vla = VLA_FP8()              # 数据面：0.5B，CUDA graphs 预热
-        self.vqa = VQASupervisor_INT8()   # 控制面：7B，vLLM 批处理
-        self.arbiter = ScoreArbiter()     # 仲裁：纯规则 <1ms
-        self.state = None                 # 每 episode 独立（R-C3 状态隔离）
+        self.token = os.environ["UNIBOT_SUBMISSION_TOKEN"]
+        self.backend = SharedInferenceBackend()   # Λ_N：常驻模型+族适配器
+        self.stacks = PseudoHapticStack()         # IP-B1614
+        self.mech = SoftMechanismLibrary()        # IP-B1615
+        self.sched = InterferenceScheduler()      # IP-B1616
 
     @property
-    def metadata(self): ...               # §2.1
-
-    def reset(self):
-        self.state = {"step": 0, "subgoal": DEFAULT_SUBGOAL,
-                      "subgoal_ts": -inf, "V_t": set(), "retries": 0,
-                      "lat_log": []}
-        self.vqa.warm_prefix(self.state)  # 指令前缀 KV 缓存预热（指令每回合不变，F3）
-        return {"ok": True}
+    def metadata(self):
+        return {
+            "control_space": "ee",                # F5 互斥；与数据集 ee_pose 同构
+            "obs_delta_indices": {
+                "observation.language": [0],
+                "observation.images.cam_left_high":  [0],
+                "observation.images.cam_right_high": [0],
+                "observation.images.cam_left_wrist": [0],
+                "observation.images.cam_right_wrist":[0],
+                "observation.state.left_ee_pose_gripper_base":  [-4, -2, 0],
+                "observation.state.right_ee_pose_gripper_base": [-4, -2, 0],
+                "observation.state.left_gripper":  [-4, -2, 0],
+                "observation.state.right_gripper": [-4, -2, 0],
+                "observation.state.lower_body":    [0],
+            },
+            "image_resize": {                      # 传输量降 75%，解码耗时固定
+                "observation.images.cam_left_high":  [240, 320],
+                "observation.images.cam_right_high": [240, 320],
+                "observation.images.cam_left_wrist": [192, 256],
+                "observation.images.cam_right_wrist":[192, 256],
+            },
+            "action_chunk_size": 8,                # 定理 2 实证校准后调整
+            "token": self.token,
+        }
 
     def get_action(self, obs):
-        t0 = time.perf_counter()
-        # 1) 控制面只读：取最近已完成的 VQA 结果，绝不阻塞（A1）
-        sg, flags = self.vqa.latest_or_default(self.state)
-        # 2) 廉价哨兵：腕相机帧差能量超阈值（疑似人手/干扰）→ 立即 guarded hold
-        if flags.motion_spike(obs):
-            return self._hold_chunk()     # 重复当前 EE 位姿，最安全动作
-        # 3) 数据面推理（唯一关键路径）
-        chunk = self.vla.act(obs, sg)     # (T_a, dim)，FP8 + CUDA graphs
-        # 4) 仲裁层低开销修正（无 VLM 调用）
-        chunk = self.arbiter.modify(chunk, self.state, gripper_state(obs))
-        # 5) 异步发起下一轮 VQA（若到期且后端空闲，fire-and-forget）
-        self.vqa.maybe_submit(obs, self.state, now=t0)
-        self._track_latency(t0)           # 自测延迟，喂给 EDF 调度与日志
-        return self._pack(chunk)
+        st = self.stacks.get(obs)                  # (Z_s, u^z, ĉ, ŝ) ≤8ms
+        k, conf = self.mech.route(obs["observation.language"], st.scene)
+        chunk = self.backend.infer(obs, k, st.scalars)   # 常驻后端，无冷启动
+        chunk = self.mech.shape(chunk, k, st)            # 轴约束/开度剖面/角色
+        chunk = self.sched.scale(chunk, st)              # 干扰调度 κ_t
+        return {"meta.token": self.token,
+                "action.left_ee_pose_gripper_base":  chunk.left_ee,
+                "action.right_ee_pose_gripper_base": chunk.right_ee,
+                "action.left_gripper":  chunk.left_g,
+                "action.right_gripper": chunk.right_g,
+                "action.pivot":         chunk.pivot}
+
+    def reset(self):
+        self.stacks.reset(); self.mech.reset(); self.sched.reset()
+        return {"ok": True}
 ```
 
-### 2.3 VQA 输出 schema（控制面 → 数据面）
+## 4. 形式化与论证
 
-```json
-{
-  "target_visible": true,
-  "target_bbox_2d": [x1, y1, x2, y2],
-  "left_grasp": "empty|holding",
-  "right_grasp": "empty|holding",
-  "human_hand_present": false,
-  "scene_matches_instruction": true,
-  "checkpoint_done": ["pick", "move"],
-  "confidence": 0.83
-}
+**定义 1（伪触觉三证据）**
+```
+Z_s: ROI 稀疏立体深度（左右一致性筛选）
+r^ee_t = ‖a_target(t−1) − s_ee(t)‖_xyz,  r^g_t = ‖g_cmd(t−1) − g_state(t)‖
+(ĉ_t, ŝ_t, u^z_t): 接触置信 / 滑移风险 / 深度不确定度
+contact ⟺ ĉ_t ∧ ŝ_t < 0.5 ∧ visual_gap < ε_c（三证据与门）
 ```
 
-## 3. 形式化
+**定理 1（接触检测误报控制）** 设自由空间下残差 r^ee 服从独立亚高斯分布（参数 μ_0, σ_0 由离线数据按任务族校准），单步 CUSUM 增量 S_t = max(0, S_{t-1} + r^ee_t − μ_0 − k_c)。取阈值 τ_S = c·σ_0，则无接触下首次误报的平均运行长度 ARL ≥ exp(c²/2)·(τ_S/k_c) 量级（Page 1954 的标准 CUSUM ARL 结果在亚高斯尾界下的推广）；故 α=0.01 水平下回合内误报概率 ≤ T_ep/ARL，T_ep 为回合步数。∎
 
-### 3.1 块饥饿与占空比（低延迟推理）
+**定义 2（软机构构型族）** G_k = (g_o^k: 物体类→开度剖面, A_k: 任务轴约束, v_c^k: 闭合速率, ρ^k: 双手角色)；路由 L(τ,v)→argmax_k P(k|τ,v)，conf = max_k P，conf<τ_r → G_0。
 
-设控制频率 f=30Hz（F2），动作块长 T_a，单次服务时长 S=网络+编码+推理+回传。机器人执行一块耗时 t_exec = T_a/f；串行模式下周期 C = t_exec + S，占空比 D = t_exec/C。稳定性要求：
+**定理 2（chunk 大小折中）** 设执行节拍 h、最坏加速度 a_max、单次推理延迟 D 与超时阈值 B=T_a·h。开环段跟踪偏移上界 E(T_a) ≤ ½·a_max·(T_a·h)²（匀加速最坏近似）；超时概率 p_to(T_a) = P(D + B_exec > T_a·h) 随 T_a 单调不增。回合期望损失 J(T_a) = λ_s·E(T_a) + λ_r·p_to(T_a)·C_miss 为两单调反向项之和，存在有限最优 T_a*；由 E3 压测所得 D 的经验分布可数值求解。T_a→∞ 退化为纯开环（E 项发散），T_a→1 退化为逐步闭环（p_to 项发散），两端均劣。∎
 
-    p99(S) ≤ T_a/f − m，安全余量 m≈50ms
+**诚实边界**：(i) 定理 1 的亚高斯假设在执行器饱和/打滑时失真，故加视觉证据与门兜底；(ii) 定理 2 的偏移近似仅一阶有效，不替代实证扫描；(iii) 立体深度在弱纹理桌面场景可能失效，u^z 高时自动降级单目+平面先验。
 
-- T_a=16：t_exec≈533ms → p99(S) 预算 ≈ 483ms（工程上宽松）
-- T_a=4：t_exec≈133ms → 预算 ≈ 83ms（必须量化+CUDA graphs）
-- F4 关注波动 → 目标是 var(S) 小：禁 GC 尖峰、启动预热、锁定批大小
+**回退单调性（回归测试项）**：伪触觉全关→行为等价纯 VLA 基线；路由 conf 恒低→恒用 G_0；干扰调度关闭→κ_t≡1；共享后端退化为每端口独立进程（F6 方案一）。四项全关与基线逐位一致。
 
-### 3.2 控制面陈旧性界
+## 5. 复杂度分析（延迟预算 B≈267ms @ T_a=8）
 
-VQA 周期 P_c、耗时 C_v，subgoal s_k 在 [τ_k, τ_k + P_c + C_v] 内有效，陈旧度 Δ = P_c + C_v（P_c=1s、C_v≈0.5s → Δ≤1.5s）。设人为干扰到达率 λ_h，陈旧窗口内处于未感知状态的概率上界 1 − e^(−λ_h·Δ)。对策：数据面侧廉价运动能量哨兵（§2.2 步骤2）超阈值 → 立即 guarded hold，不等 VQA——把「陈旧窗口」的最坏后果压缩为一次安全停顿。
+| 模块 | 耗时 | 硬件 | 备注 |
+|---|---|---|---|
+| 图像解码+resize 校验 | 2-4ms | CPU | evaluator 已按 metadata resize（F5） |
+| 稀疏立体（120 点 ROI） | 4-6ms | GPU | 失败降级单目 |
+| 残差+CUSUM+滑移 LK | 1-2ms | CPU | 纯标量/稀疏光流 |
+| 路由器 | <1ms | GPU | 2 层 MLP |
+| 主干推理（chunk=8） | 60-150ms | GPU | 常驻显存+CUDA graph，方差控制重点 |
+| 机构整形+干扰调度 | <1ms | CPU | 逐步标量运算 |
+| 端到端 D（p99 目标） | **<240ms** | - | 预算 267ms，留 10% 余量 |
+| 显存（N=3 共享） | 1×模型 | 1 GPU | F6 方案二；独立模型方案需 3× |
 
-### 3.3 期望步骤分仲裁（视觉问答）
-
-得分点 g_1..g_m（满分 100，F9），V_t 为已核验完成集。动作集 A = {continue, safe_place, retry_grasp, hold}，VQA 给状态估计与置信度 c。规则版仲裁：
-
-    if c < c_min:                    → hold          （视觉不明，最保守，保分）
-    elif holding 且 p_place < p_th 且 pick ∈ V_t:
-                                     → safe_place    （锁定放置分，放弃剩余风险步骤）
-    elif grasp_state 与动作意图冲突:  → retry_grasp   （重抓状态机，≤ n_max 次）
-    else:                            → continue
-
-学习版（后续轮）：在数据集上训练得分点达成概率头，输出各 checkpoint 的 P(done)，仲裁改为期望分 argmax。
-
-### 3.4 能耗 → 延迟方差链（能耗优化）
-
-功耗帽 P_cap 使 GPU 温度稳定低于阈值 → 无热节流 → var(S) 下降 → F4 波动指标改善。量化部署：FP8 数据面（0.5B ≈ 0.5GB 权重）+ INT8 控制面（7B ≈ 7GB），单 48GB 卡同载并留 N 路批处理余量。效率指标：J/块 = ∫P dt / 块。
-
-## 4. 复杂度 / 延迟预算表
-
-| 模块 | 预算 | 说明 |
-|---|---|---|
-| 观测接收 + 反序列化（降采样后） | 3-6ms | 3.7MB→0.7MB/步 |
-| VLA 数据面前向（0.5B FP8, T_a=16） | 30-60ms | CUDA graphs + 指令前缀 KV 复用 |
-| 仲裁修正 | <1ms | 纯规则 |
-| 异步 VQA（7B INT8，≤1 次/秒/回合） | 0（不阻塞） | 与数据面重叠，跨回合批处理 |
-| 网络往返 | 1-3ms | 局域 |
-| **总 p99** | **<100ms** | T_a=16 预算 483ms，余量充足 |
-| 显存 | VLA 0.5GB + VLM 7GB + KV <10GB | 48GB 卡余量充足 |
-
-## 5. 风险表
+## 6. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-C1 | 「单模型」规则 vs VQA 控制面 | 核心 VLA 可独立完成全任务；VQA 只调制不替代；赛前向官方确认 | 一键关闭 VQA，纯 VLA 提交 |
-| R-C2 | VQA 幻觉触发误仲裁 | 置信度门控 c_min + 仲裁动作白名单（仅保守动作） | 关闭仲裁 = 只 continue |
-| R-C3 | N 路并发 p99 尖峰 / 状态串扰 | EDF + 批上限 + 锁定批大小 + 每 episode 状态字典严格隔离 | 每端口独立进程（官方方案 1） |
-| R-C4 | T_a 选择失误 | E1 扫描 {4,8,16,32} | 取官方示例默认 8 |
-| R-C5 | 量化精度损失 | 离线动作 MSE 回归门禁 | 回退 BF16 |
-| R-C6 | ee 模式不可行 | E1 同时测两种 control_space | 切 joint |
-| R-C7 | 未核实项（<30% 榜首、5 泛化场景、得分点明细） | 每轮检索更新；runs 页上线后抓取 | 不依赖未核实假设做设计 |
+| R-C1 | 伪触觉误检→误重试伤步骤分 | CUSUM α=0.01+三证据与门；离线回放校准 | 关闭恢复原语，等价基线 |
+| R-C2 | 立体匹配延迟抖动 | 稀疏点预算+固定算子+u^z 降级 | 单目+平面先验 |
+| R-C3 | 构型路由错分 | conf 门控+G_0 兜底+混淆矩阵迭代 | 恒用 G_0 |
+| R-C4 | 共享后端状态串扰（F6 明文警告） | (port,episode) 键隔离+隔离单测+并发压测 | 每端口独立进程（F6 方案一） |
+| R-C5 | 人因增强分布失配 | 参数网格覆盖度评估；增强只进训练分布 | 去增强训练 |
+| R-C6 | T_a 选取失当 | 定理 2+E3 实证扫描定标 | T_a=8（示例值） |
+| R-C7 | ee 空间选择与数据/评测不匹配 | E3 桩上双空间跑通验证 | 切 joint 空间（互斥重声明） |
 
-## 6. 实验设计
+## 7. 实验设计
 
-### E1 接口级 T_a 扫描（本地 stub，零真机成本）
-- 数据：example_env 随机观测 + 注入延迟 {30, 60, 120, 300, 800}ms
-- 假设：T_a=16 在 p99 S≤300ms 时占空比 ≥90%；T_a=4 时 <70%
-- 指标：占空比 D、块饥饿率、p50/p99 S、动作格式校验通过率
+- **E1 离线回放（伪触觉有效性）**：32 数据集回放+500 段人工标注接触/滑移伪标签；指标：接触检测 AUC≥0.90、滑移检测 AUC≥0.85、CUSUM 误报率≤1%/回合、单任务族校准参数迁移退化≤5pt。
+- **E2 仿真 A/B（构型与干扰）**：G1 桌面仿真， unseen 物体×干扰模板网格；指标：G_k 路由准确率≥90%、K3/K4 族任务成功率 vs 通用构型 +8pt、干扰场景成功率净变化（增强训练 vs 无增强）、T_a∈{1,4,8,16} 扫描验证 J(T_a) 形状。
+- **E3 接口压测（延迟确定性）**：run_server+run_client×N=3 并发；指标：p50≤120ms、p99≤240ms、延迟标准差≤15ms、状态隔离零串扰（断言测试）、显存占用 1×模型。
+- **消融**：去伪触觉 / 去构型库（恒 G_0）/ 去干扰增强 / 独立 N 进程 vs 共享后端——四项贡献可分离；全关与基线逐位一致。
+- **真机验证（预约时段）**：按 F9 流程提交，首轮仅跑基线+伪触觉（风险最低组合），按真实得分反哺 T_a 与 α 校准。
 
-### E2 VQA 状态识别离线重放（公开数据集，不烧真机额度）
-- 数据：32 任务各抽 20 episodes，按步切帧（LeRobot viewer/parquet 直读）
-- 假设：夹爪持物状态 VQA 判别 F1 ≥0.9；人手检测召回 ≥0.85（数据集无人手 → 合成增强 / 留待测试时段实测）
-- 指标：F1、按任务类别分解、误判方向分析（漏报 vs 误报）
+## 8. 创新点清单状态
 
-### E3 小 VLA 蒸馏基线（公开数据集）
-- 数据：32 任务 32000 episodes，留出 10%
-- 基座：UnifoLM-VLA 系开源权重或 LeRobot 内置小模型（SmolVLA 级）
-- 假设：0.5B 模型 held-out 动作 MSE ≤ 大模型 +20%，p99 前向 ≤60ms
-- 指标：MSE、短时域 rollout 误差、吞吐
+| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
+|---|---|---|---|---|---|---|---|
+| IP-B1613 延迟确定性服务层 | F4/F6 显式评分维度 | 延迟分布为优化目标；N 端口共享 | 高 | 0.5 人日 | ①共享后端 ②隔离 ③压测定 T_a | R-C4/C6 | 主线 |
+| IP-B1614 StereoProprioStack | F3 贫观测抓-滑失分 | 信号层三路显式证据 vs 端到端隐式 | 中-高 | 2 GPU 8h | ①立体 ②残差 ③滑移 ④CUSUM ⑤恢复 | R-C1/C2 | **新增·主线** |
+| IP-B1615 软机构库 | 32 任务平均分禁偏科 | 机构参数级专用化 vs 多模型 | 中 | 2 GPU 10h | ①聚族 ②路由 ③开度剖面 ④角色 | R-C3 | **新增·主线** |
+| IP-B1616 人因多样性引擎 | 干扰泛化=分布覆盖度 | 参数化人因增强+在线调度 | 中 | 1.5 GPU 6h | ①模板库 ②增强 ③改写 ④调度 | R-C5 | **新增·主线** |
+| IP-B1610 离线因果审计 | 训练数据混杂零成本检测 | 在线 do→离线审计 | 高 | 0.5 GPU 2h | 混杂探测+清洗建议 | 继承 | 降级·保留 |
+| IP-B1609 回合内恢复 | 重抓价值 | 跨回合记忆→回合内恢复 | 高 | 0.3 人日 | 并入 1614 | - | 收编 |
+| DecGraspPlannerV2 | 不确定性抓取 | 由伪触觉供证据 | 高 | 0.5 人日 | 并入 1614 | 继承 | 保留·并入 |
+| IP-B1611 / IP-B1612 | - | - | - | - | - | - | **剪除** |
 
-### E4 并发负载测试（N=8 模拟端口）
-- 假设：8 并发下 p99 S ≤150ms（批处理 + 前缀缓存）
-- 指标：p99、抖动、显存、J/块
+## 9. 来源清单（检索日期 2026-12-04）
 
-### E5 热节流 A/B（2 小时持续负载）
-- 假设：功耗帽 250W vs 无帽，p99 S 尖峰次数下降 ≥80%
-- 指标：温度曲线、p99 分布、J/成功块
+1. UniBot 官网首页: https://unibot.unitree.com
+2. Challenges 页（任务 slug/得分点结构/流程）: https://unibot.unitree.com/challenges.html
+3. Leaderboard 页（Coming Soon）: https://unibot.unitree.com/leaderboard.html
+4. 提交模板仓库（接口/观测/动作/端口/可信度）: https://github.com/unitreerobotics/unibot_submission
+5. HF Collection: https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+6. G1_Dex1_HangCup 数据集卡片: https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+7. 参赛规则手册（未抓取正文，待补）: https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+8. Page, E. S. (1954). Continuous inspection schemes. Biometrika 41(1-2), 100-115（CUSUM ARL）
+9. RAFT-Stereo（稀疏立体匹配参照）: https://arxiv.org/abs/2109.07547
+10. 「榜首<30%」为用户口径，公开渠道截至检索日未能核实（见 F2）
+11. 继承 Iter2/3 来源 1-9
 
-## 7. 与榜单头部（工作假设 <30%）的差距逻辑
+## 10. 本轮最大风险（一句话）
 
-失败三类来源 → 三个对应组件：
-1. 语义泛化失败（认错/没看见）→ 控制面 VQA 补足
-2. 执行中途僵住 / 交互异常 → 数据面 p99 + 占空比 + 推理舱
-3. 临门一脚崩盘（最后步骤高风险）→ 仲裁保分
+最大风险：伪触觉误检与立体匹配延迟抖动在 F4 可信度审查下叠加净亏分——必须先用 E1/E3 离线把误报率与延迟方差压到阈值以下，再上真机时段。
 
-不追求单点大模型，追求**分数构成**（成功率 × 步骤分 × 可信度）的系统级优化。
+## 11. 押注结论（一句话）
 
-## 8. 来源清单（检索日期 2026-12-04）
-
-1. https://unibot.unitree.com（index/challenges/leaderboard）
-2. https://github.com/unitreerobotics/unibot_submission（README §1-6、example_policy.py）
-3. https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-4. https://huggingface.co/unitreerobotics（HF API：UnifoLM 家族）
-5. 飞书规则文档（需登录，未核实）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-6. 用户简报（榜首 <30%、5 类泛化场景）——工作假设
+当前最值得押注的创新点：**IP-B1614 立体-本体伪触觉感知栈**——它直击贫观测赛制下成功率的最大损失源（抓-放-滑），完全合规零硬件改动，且与延迟预算兼容（≤8ms），是唯一同时改善成功率和步骤分的新增主线。
 <!-- ARTIFACT:END -->
