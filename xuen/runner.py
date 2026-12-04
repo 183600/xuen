@@ -61,9 +61,6 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
         try:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       str(workspace))
-            # judge_command 未配置（空串）是合法状态：与
-            # config._validate_windows_specific 的口径一致，只校验非空值，
-            # 否则「不能为空」会掩盖 agent.command 的元字符错误
             if cfg.rounds.judge_command:
                 _validate_windows_command("rounds.judge_command",
                                           cfg.rounds.judge_command,
