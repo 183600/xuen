@@ -142,7 +142,12 @@ def _mapping_section(raw, name):
 
 
 def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
-    """Check for $prompt or $prompt_file in command. Returns (has_prompt, has_prompt_file)."""
+    """Check for $prompt or $prompt_file in command. Returns (has_prompt, has_prompt_file).
+
+    连续的 $ 按渲染器的配对规则两两成对：紧邻占位符左侧的 $ 个数为偶数时
+    该占位符才真正生效（$$prompt / $$prompt_file 是字面量，$$$prompt_file
+    的第三个 $ 才开启占位符），口径与 agents._dollar_starts_expansion 一致。
+    """
     has_prompt = False
     has_prompt_file = False
     i = 0
@@ -366,8 +371,9 @@ def _validate(cfg: Config) -> None:
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. expansion: agent.command & rounds.judge_command must have valid placeholders
-      8. Windows-specific: $prompt/$prompt_file with workspace metacharacters
+      7. expansion: agent.command & rounds.judge_command must contain a
+           placeholder that is really substituted
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
@@ -456,13 +462,12 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # YAML 的 !!binary / !!set 不是文本：str() 出来是 Python repr
+    # （b'ws' / {'ws'}），当成路径会得到一个诡异的目录名，必须拒绝
+    if isinstance(cfg.workspace, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        if isinstance(cfg.workspace, (int, float)):
-            cfg.workspace = str(cfg.workspace)
-        else:
-            raise ValueError("workspace")
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
