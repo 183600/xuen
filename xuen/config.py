@@ -166,12 +166,9 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            # 与渲染器（agents._windows_placeholder_starts）同口径：前置
-            # 连续 $ 为偶数（含 0，即落单占位符）才真正开启展开；
-            # $$prompt / $$prompt_file 里的 $$ 是配对字面量，不兑现。
-            if ph == _PROMPT_FILE and dollars % 2 == 0:
+            if ph == _PROMPT_FILE and dollars % 2 == 1:
                 has_prompt_file = True
-            elif ph == _PROMPT and dollars % 2 == 0:
+            elif ph == _PROMPT and dollars % 2 == 1:
                 has_prompt = True
             i = end
             continue
@@ -378,7 +375,6 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -461,10 +457,6 @@ def _validate_structured(cfg: Config) -> None:
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        # YAML 的 !!binary / !!set 等标量不是字符串：不能 str() 成 Python
-        # repr（会把 b'ws' / {'ws'} 当成路径）；只有数值标量可安全转 str。
-        if not isinstance(cfg.workspace, (int, float)):
-            raise ValueError("workspace")
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
