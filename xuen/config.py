@@ -159,17 +159,16 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
         if i + ph_len <= n and command[i:i+ph_len] == ph:
             end = i + ph_len
             if end < n and _WORD_CHAR.match(command[end]):
-                i += 1
+                i = end
                 continue
             k = i - 1
             dollars = 0
-            while k >= 0 and command[k] == '$':
+            while k >= 0 and command[k] == "$":
                 dollars += 1
                 k -= 1
-            # 前置连续 $ 为偶数（含 0）才真正开启占位符：$prompt /
-            # $$$prompt 兑现，$$prompt / $$$$prompt 是字面量。
-            # 与渲染器同口径（agents._windows_placeholder_starts、
-            # agents._dollar_starts_expansion 都是「前置 $ 为偶数才兑现」）
+            # 与渲染器（agents._windows_placeholder_starts）的配对口径一致：
+            # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启展开，
+            # $$prompt / $$prompt_file 是字面量、不兑现。
             if ph == _PROMPT_FILE and dollars % 2 == 0:
                 has_prompt_file = True
             elif ph == _PROMPT and dollars % 2 == 0:
@@ -368,22 +367,21 @@ def _validate(cfg: Config) -> None:
       3. rounds: enabled (bool), verify (enum), fallback (enum),
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
-      5. command templates: agent.command / rounds.judge_command must contain
-           a placeholder that is really substituted ($$prompt & co. are literals)
-      6. prompt: max_state_chars (int > 0)
-      7. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      9. rounds: dir, repo, judge_command must be non-None
+      5. prompt: max_state_chars (int > 0)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      8. rounds: dir, repo, judge_command must be non-None
+      9. expansion: command templates must contain a really-replaced placeholder
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
-    _validate_expansion(cfg)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
+    _validate_expansion(cfg)
 
 
 def _validate_words(words: WordsConfig) -> None:
@@ -461,12 +459,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
+    if isinstance(cfg.workspace, (list, dict)):
+        raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        # YAML 的 !!binary / !!set 不是字符串：str() 会得到 Python repr
-        # （b'ws' / "{'ws'}"），拿它当路径必然出错，必须拒绝；
-        # 只有标量数字（YAML 允许 workspace: 2024）才转成字符串
-        if not isinstance(cfg.workspace, (int, float)):
-            raise ValueError("workspace")
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
