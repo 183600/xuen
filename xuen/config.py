@@ -367,15 +367,17 @@ def _validate(cfg: Config) -> None:
       3. rounds: enabled (bool), verify (enum), fallback (enum),
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
-      5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
+      5. expansion: agent.command & rounds.judge_command placeholders actually substituted
+      6. prompt: max_state_chars (int > 0)
+      7. structured: extra_notes (must not be None), workspace (str or number)
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
+    _validate_expansion(cfg)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
@@ -457,7 +459,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    if not isinstance(cfg.workspace, (str, int, float, bool)):
+        # list/dict/set/bytes（YAML !!binary）等结构化值不是路径：
+        # str() 成 Python repr 会静默产生坏目录名/坏路径，必须拒绝
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
