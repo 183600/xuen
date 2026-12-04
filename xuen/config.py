@@ -166,6 +166,10 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
+            # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启展开：
+            # $prompt / $$$prompt_file 兑现，$$prompt / $$prompt_file 里
+            # 的 $$ 是字面量，不兑现（与 agents 渲染器 _windows_placeholder_
+            # starts / _dollar_starts_expansion 的配对口径一致）。
             if ph == _PROMPT_FILE and dollars % 2 == 0:
                 has_prompt_file = True
             elif ph == _PROMPT and dollars % 2 == 0:
@@ -364,11 +368,10 @@ def _validate(cfg: Config) -> None:
       3. rounds: enabled (bool), verify (enum), fallback (enum),
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
-      5. expansion: agent.command & rounds.judge_command must contain a
-           placeholder that is really substituted
-      6. prompt: max_state_chars (int > 0)
-      7. structured: extra_notes (must not be None), workspace (str, not
-           list/dict/bytes/set)
+      5. prompt: max_state_chars (int > 0)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      7. expansion: agent.command & rounds.judge_command must contain a
+           placeholder the renderer actually replaces ($$prompt* is literal)
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -376,9 +379,9 @@ def _validate(cfg: Config) -> None:
     _validate_loop(cfg.loop)
     _validate_rounds(cfg.rounds)
     _validate_agent(cfg.agent)
-    _validate_expansion(cfg)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -458,14 +461,13 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
+    if not isinstance(cfg.workspace, (str, int, float)):
+        # YAML 的 !!binary / !!set 与 list/dict 一样不是文本标量：
+        # str() 只能得到 Python repr（"b'…'" / "{'…'}"），必须直接拒绝；
+        # int/float 等标量写法仍按字符串语义接受
+        raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
-        # YAML 的 !!binary / !!set 不是字符串：str() 会得到 Python repr
-        # （b'ws' / {'ws': None}），拿它当路径用必然出错，必须报错。
-        # 普通标量（数字/布尔）仍按原样转成字符串。
-        if isinstance(cfg.workspace, (bool, int, float)):
-            cfg.workspace = str(cfg.workspace)
-        else:
-            raise ValueError("workspace")
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
