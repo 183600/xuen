@@ -166,9 +166,14 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            if ph == _PROMPT_FILE and dollars % 2 == 1:
+            # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启展开：
+            # $prompt_file / $$$prompt_file 兑现，$$prompt_file / $$$$prompt_file
+            # 里的 $$ 是字面量、不兑现。与渲染器口径一致
+            # （agents._windows_placeholder_starts / _dollar_starts_expansion），
+            # 否则会把字面量当占位符拦下、或漏掉真正的占位符。
+            if ph == _PROMPT_FILE and dollars % 2 == 0:
                 has_prompt_file = True
-            elif ph == _PROMPT and dollars % 2 == 1:
+            elif ph == _PROMPT and dollars % 2 == 0:
                 has_prompt = True
             i = end
             continue
@@ -366,8 +371,10 @@ def _validate(cfg: Config) -> None:
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
-      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. rounds: dir, repo, judge_command must be non-None
+      7. expansion: agent.command & rounds.judge_command must contain a
+           placeholder that is really substituted
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -375,6 +382,7 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
+    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -454,7 +462,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
+    # YAML 的 !!binary / !!set 不是字符串：str() 会把它们变成 Python repr
+    # （b'ws' / {'ws'}），静默当成路径/目录名用必然出错，必须拒绝
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes, bytearray)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
