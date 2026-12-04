@@ -166,12 +166,9 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == '$':
                 dollars += 1
                 k -= 1
-            # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启占位符：
-            # $prompt_file / $$$prompt_file 兑现，$$prompt_file / $$$$prompt_file
-            # 里的 $$ 是字面量、不兑现。口径必须与 Windows 渲染器
-            # （agents._windows_placeholder_starts）一致，否则会漏判
-            # 渲染器真会替换的占位符：含 cmd 元字符的工作区路径会被
-            # 裸插进 cmd 命令。
+            # 与渲染器（agents._windows_placeholder_starts）同口径：前置
+            # 连续 $ 为偶数（含 0，即落单占位符）才真正开启展开；
+            # $$prompt / $$prompt_file 里的 $$ 是配对字面量，不兑现。
             if ph == _PROMPT_FILE and dollars % 2 == 0:
                 has_prompt_file = True
             elif ph == _PROMPT and dollars % 2 == 0:
@@ -373,9 +370,7 @@ def _validate(cfg: Config) -> None:
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      8. expansion: agent.command & rounds.judge_command must contain a
-           placeholder that is really substituted
-      9. rounds: dir, repo, judge_command must be non-None
+      8. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -383,8 +378,8 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_windows_specific(cfg)
     _validate_expansion(cfg)
+    _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
 
@@ -458,26 +453,18 @@ def _validate_prompt(prompt: PromptConfig) -> None:
         raise ValueError("prompt.max_state_chars 必须大于 0")
 
 
-def _is_scalar(value: Any) -> bool:
-    """是否是可安全转成字符串的标量。
-
-    只接受 str 与数字：YAML 的 !!binary（bytes）、!!set（set）等不是字符串，
-    str() 出来是 Python repr（b'ws' / '{None}'），拿去做路径/提示词只会
-    造出用户没写的目录名或乱码，必须在配置阶段拒绝。
-    """
-    if isinstance(value, bool):
-        return False
-    return isinstance(value, (str, int, float))
-
-
 def _validate_structured(cfg: Config) -> None:
-    if not _is_scalar(cfg.extra_notes):
+    if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if not isinstance(cfg.extra_notes, str):
-        cfg.extra_notes = str(cfg.extra_notes)
-    if not _is_scalar(cfg.workspace):
+    if cfg.workspace is None:
+        raise ValueError("workspace")
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
+        # YAML 的 !!binary / !!set 等标量不是字符串：不能 str() 成 Python
+        # repr（会把 b'ws' / {'ws'} 当成路径）；只有数值标量可安全转 str。
+        if not isinstance(cfg.workspace, (int, float)):
+            raise ValueError("workspace")
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
