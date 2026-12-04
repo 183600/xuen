@@ -17,10 +17,6 @@ _PROMPT_LEN = 7  # len('$prompt')
 _PROMPT_FILE = "$prompt_file"
 _PROMPT = "$prompt"
 
-# YAML 结构化 / 二进制标量（!!set、!!binary、序列与映射等）：它们不是
-# 字符串，不能 str() 成 Python repr 后当命令或路径用（见 _validate_structured）
-_STRUCTURED_YAML_TYPES = (list, dict, set, frozenset, tuple, bytes, bytearray)
-
 
 def _is_finite(value: Any) -> bool:
     """安全地判断数值是否为有限：math.isfinite 对超大整数会抛 OverflowError。"""
@@ -372,12 +368,9 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not
-         list/dict/set/bytes)
-      7. agent: command & rounds.judge_command must contain a placeholder
-         that the renderer actually replaces ($$prompt is a literal)
-      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-      9. rounds: dir, repo, judge_command must be non-None
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      8. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -385,7 +378,6 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_expansion(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
@@ -465,10 +457,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    # !!binary → bytes、!!set → set：它们同样不是字符串，str() 只会得到
-    # Python repr（"b'ws'" / "{'ws'}"），被当成工作区路径时会创建出名字
-    # 荒谬的目录，必须与 list/dict 同口径拒绝而不是静默转换
-    if isinstance(cfg.workspace, _STRUCTURED_YAML_TYPES):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
