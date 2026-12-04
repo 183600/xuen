@@ -166,9 +166,9 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
             while k >= 0 and command[k] == "$":
                 dollars += 1
                 k -= 1
-            # 与渲染器（agents._windows_placeholder_starts）的配对口径一致：
-            # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启展开，
-            # $$prompt / $$prompt_file 是字面量、不兑现。
+            # 前置连续 $ 为偶数（含 0，即落单占位符）才真正开启展开：
+            # $$prompt / $$prompt_file 是字面量，$$$prompt_file 才兑现，
+            # 配对口径与渲染器 _windows_placeholder_starts 一致。
             if ph == _PROMPT_FILE and dollars % 2 == 0:
                 has_prompt_file = True
             elif ph == _PROMPT and dollars % 2 == 0:
@@ -371,7 +371,6 @@ def _validate(cfg: Config) -> None:
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       8. rounds: dir, repo, judge_command must be non-None
-      9. expansion: command templates must contain a really-replaced placeholder
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -381,7 +380,6 @@ def _validate(cfg: Config) -> None:
     _validate_structured(cfg)
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
-    _validate_expansion(cfg)
 
 
 def _validate_words(words: WordsConfig) -> None:
