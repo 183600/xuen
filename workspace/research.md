@@ -3,405 +3,406 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B16（UniBot-V1 挑战赛 · G1 桌面泛化操作）· 灵感循环轮 2
+# UniBot 参赛创新研究 · UB-B16（UniBot-V1 挑战赛 · G1 桌面泛化操作）· 灵感循环轮 3
 
-**本轮随机灵感词**：移动底盘、指标体系、快速原型
+**本轮随机灵感词**：情感计算、LoRA、可靠性
 
 ## 0. 赛事核实与事实更新（检索日期 2026-12-04）
 
-### 0.1 新增事实（本轮检索，编号接轮 1 的 F1-F10）
+### 0.1 新增事实（编号接轮 2 的 F11-F17）
 
 | # | 事实 | 来源 | 备注 |
 |---|---|---|---|
-| F11 | **`action.pivot` `[7]` 是 shared 动作键**：无论 control_space 选 joint 还是 ee，每次 get_action **都必须返回**，评测器执行之；官方描述为 "Lower-body / pivot target" | unibot_submission README §3（raw 抓取全文核实） | **「移动底盘」的接口入口真实存在**，这是本轮最重要发现 |
-| F12 | G1_Dex1 数据集特征维度全表：state 侧含 lower_body[15]、left_leg[6]、right_leg[6]、waist_state_joint[3]、state_torso[6]、state_d435[6]、ee_pose_gripper_{base,torso}[6]、recomputed_ee_valid；action 侧另含 pivot[7]、base_command[4]、waist_action_joint[3]、action_torso[6]、gripper_controls[4] | HF datasets-server /info + /first-rows API（G1_Dex1_HangCup） | **lower_body[15] = 左腿6 + 右腿6 + 腰3**（维度精确对上） |
-| F13 | 数据证据（HangCup + OrganizeBookshelf 双任务抽查）：`action.pivot` 恒为 `[0,0,0, 0, 0.15, 0, 0.74]`；`pivot[6]=0.74 与 base_command[3] 相同`（躯干高度量纲，m），`pivot[4]=0.15`（前倾角量纲，rad）；而 `waist_action_joint` 在数据中随操作**微动**（yaw 0.155→0.173 等，±0.02~0.05 rad） | HF datasets-server /rows API 两数据集多偏移抽样 | pivot 是**躯干位姿类高层指令**且在演示中恒定；腰部真实微动但不可在线直接命令 |
-| F14 | `action.base_command[4]`（行走底盘指令）存在于数据集，但**评测 API 动作目录无对应键**——底盘行走被赛制排除 | F11 动作目录 vs F12 数据特征交叉比对 | 「移动底盘」只能落在**躯干/腰**这一层，不能落在轮式/步行底盘 |
-| F15 | 官方 ExamplePolicy 参考实现返回**全零动作 chunk**（含全零 pivot） | unibot_submission README §4 代码示例 | 与 F13 数据常量 `[0,0,0,0,0.15,0,0.74]` **不一致**——照抄官方模板的参赛者可能集体踩坑（若评测器执行 pivot） |
-| F16 | unitreerobotics 名下 G1_Dex1_* 数据集共 100 个（含 sim 与 DiverseManip 系列），官方 32 任务为其子集；含 WBT（全身遥操作） Washing Machine 数据集 | HF API /datasets?author=unitreerobotics | 任务分层素材；WBT 暗示官方有全身移动操作管线（前瞻观察项） |
-| F17 | 榜单复核：仍「Coming Soon」，综合排序口径为 "ranked by average success rate and step score, filterable by user, model and task" | leaderboard.html 渲染页（本轮重抓） | F2 维持；**综合公式（成功率与步骤分的权重）未知**——指标体系创新的直接输入缺口 |
+| F18 | **评测桩源码证实：动作校验只有结构级四类**——token（hmac 比对）、键齐全/无多余、shape=(T_a,·)、dtype=float32，**对 pivot（及一切动作键）无任何取值校验**；且 README §5 明言该桩 "validates returned actions with the same checks as the production evaluator" | example/example_env.py 逐行核读 + README §5（raw 抓取） | **关闭轮 2 E4 的一半**：全零/常量 pivot 都不可能被「拒收」；剩余未知只有「生产评测器是否物理执行 pivot」 |
+| F19 | `unitreerobotics/unibot-v1-challenge` 聚合数据集为 **gated/私有**（HF API 401；datasets-server 报 "private or gated"）；而 100 个 G1_Dex1_* 公开数据集仍全部可访问（API 200 + datasets-server /info /rows 正常） | HF API + datasets-server 双路实测 | 训练素材以 G1_Dex1 系列为事实基线；聚合版需注册审批——**尽早注册是时间线硬动作** |
+| F20 | challenges 页数字卡确认：32 任务 / 32,000 episodes / 169 小时；参赛七步流程（注册→提交模型→预约测试→本地部署 API→评测系统自动连真机→成功率与步骤分自动计算→实时上榜） | unibot.unitree.com/challenges.html 重抓 | F7/F9 维持；「实时反映到排行榜」与 F17 口径一致 |
+| F21 | 官网愿景第 2 条明示「实现跨任务、跨物品、**抗干扰**的泛化操作性能」 | unibot.unitree.com 首页重抓 | 干扰鲁棒性是官方明示评测愿景——「人为干扰」泛化场景（轮 1 手册）的正名交叉证据 |
+| F22 | openpi（π0/π0-FAST/π0.5）官方支持 **LoRA 微调**：LoRA 路径显存 >22.5GB（单卡 RTX 4090 级），全量微调 >70GB（A100/H100）；底座预训练于 10k+ 小时机器人数据；注意 PyTorch 实现暂不支持 LoRA（仅 JAX 路径） | openpi README（raw 抓取） | IP-B1621 的工程可行性锚点；候选底座不必从零训练 |
 
-### 0.2 战略态势（轮 1 结论的保持与更新）
+### 0.2 战略态势（轮 1/2 结论保持与更新）
 
-轮 1 四瓶颈（长尾偏科、步骤分激励、延迟可信度、贫观测无触觉兜底）全部维持。本轮「移动底盘」灵感词催生第五瓶颈：**⑤下身自由度的处理是接口级的集体盲区**——官方模板教全零、数据里是 0.74m+0.15rad 常量、评测器必收必执行，三方信息从未在同一处被对照。F17 的「综合排序公式未知」则意味着指标体系必须做**双目标对冲**而非单目标优化。
+榜单本轮重抓仍 Coming Soon（F2/F17 维持）。五瓶颈维持（长尾偏科、步骤分激励、延迟可信度、贫观测无触觉、下身自由度接口盲区）。本轮新增**第六瓶颈：⑥ 干扰鲁棒性是训练数据与评测愿景之间的结构性缺口**——F21 表明官方明确考核「抗干扰」，但 32k 公开演示（F20）全部为干净遥操作、无干扰剧本，全行业 VLA 在该维度均为 OOD；这不是某家的弱点，是所有参赛者的共同盲区，谁先系统性补上谁吃增量。F18 同时退役一个风险（pivot 拒收风险不存在），防守层（IP-B1617）成本收益比进一步改善。
 
-## 1. 修剪记录（本轮：无剪除，一轮结构性继承）
+## 1. 修剪记录（本轮：1 处吸收式剪除、3 处合并声明）
 
-轮 1 已完成大清理（剪 1611/1612、降级 1610、收编 1609）。本轮三个灵感词全部为**增量深化**，不做剪除；仅做两处**合并声明**：
-- IP-B1613 吸收「动作统计规律整形」子项（F4/§6 的 well-formed 要求 → 输出限幅/平滑 CI 断言），与 IP-B1615 的机构整形共用一套 chunk 后处理管道；
-- IP-B1615 的兜底层扩展为两级：G_0（通用构型）之下再挂「骨架回放兜底」（数据先验，见 2.3 快速原型产物），使失败模式的最后防线从「乱试」变为「回放已知成功轨迹」。
+- **吸收式剪除**：IP-B1616（人因多样性引擎）作为独立主线终止，整体并入 IP-B1620 的数据翼——它要解决的「数据里没有人因/干扰多样性」只有与运行时响应层配对才有分数意义；
+- 合并 1：IP-B1615 机构库的 G_k 实现方式由「每族独立小模型」升级为「共享底座 + LoRA 族适配器」（IP-B1621），语义不变、实现升级；
+- 合并 2：IP-B1613（进程内延迟确定性，热路径）与 IP-B1622（进程级可靠性：监督/校准/统计）划界写死，避免职责重叠；
+- 合并 3：轮 2 的 gate_mode/安全降级判定阈值（IP-B1618 §2.4）改由 IP-B1622 的共形校准统一供给，不再各自手调。
 
 ## 2. 三个灵感词的映射（直觉 → 严格转译）
 
-### 2.1 移动底盘 → 「躯干即底盘」：pivot 合规 + 躯干微动补偿（最大意外发现）
+### 2.1 情感计算 → 「读人不读心」：干扰意图感知与社交响应层（本轮最大增量）
 
-底盘行走被赛制排除（F14），但转译链条完整：**评测必收 pivot[7]（F11）→ 数据证明合法 pivot 是 0.74m/0.15rad 常量而非零（F13）→ 官方模板教全零（F15）→ 全零与数据的差异可能触发下身控制器异常**。由此三层递进：
-1. **防守层（零成本免费期权）**：输出数据常量 pivot 而非全零。成本≈一行代码，收益依赖评测器行为（不可在线验证，但「与训练数据一致」在分布意义上严格优于「全零」）；
-2. **补偿层（低风险纯增益）**：lower_body[15] 在线观测可得（F3/F12）。腰部微摆 = 头部相机与 base 系之间**时变外参漂移**——用 lower_body 做前向运动学补偿，提升立体深度重建与 EE 控制精度；这是「移动底盘」的观测侧正确用法（把躯干微动当里程计漂移补偿）；
-3. **探索层（高风险，默认关闭）**：pivot 非零控制（躯干升降/前倾/偏航）扩展工作空间 + 主动视觉。数据无「下身运动+操作」演示（F13 pivot 恒定），学不出协调，且有失稳摔倒风险（评测中断=任务失败）——必须仿真先行、真机单步验证后才考虑开启。
+情感计算的可操作内核不是识别情绪标签，而是**从可观测信号推断他人内部状态并做出恰当的社会性响应**。对桌面操作评测，唯一有分数意义的人机交互就是「人为干扰」泛化场景（F21 官方愿景明示「抗干扰」）。转译链完整：评测有人为干扰（轮 1 手册 + F21）→ 训练数据零干扰（F20）→ 所有 VLA 对干扰 OOD、行为不可控（可能继续执行撞人/甩飞/丢物体）→ **外挂一个「感知-冻结-恢复」监督层，把 OOD 失败转化为「暂停后重试」**。三层递进：
+1. **感知层**：头显相机（视野最宽）跑轻量手部/人体检测 + 工作空间多边形判定 + 朝被操作物体/机械臂的接近速度与 TTC（time-to-contact）——意图即几何：手在工作空间内、朝目标闭合运动 = 干扰前兆；异步旁路线运行，零关键路径开销；
+2. **响应层（FSM）**：NORMAL→ALERT（收缩实际执行步数、提高重推理频率）→FREEZE（保持当前安全位姿；未持物时沿 −z 微撤；停发指令即不与人「抢」）→RESUME（无风险窗口后**用新鲜观测重新推理**，绝不回放陈旧 chunk）；物体被拿走→重规划抓取（目标仍可见）或 PARK 保已得步骤分（与 1618 安全降级对齐）；
+3. **校准层**：触发阈值不做手调魔法数，由共形校准（IP-B1622）供给，误触发预算显式化（每回合假触发 ≤0.1 次），灵敏度做成可独立摘除的开关。
 
-### 2.2 指标体系 → 分数分解树 + 边际分数成本（把「评分」变成可优化的对象）
+### 2.2 LoRA → 「适配器矩阵」：训练经济学 + 机构库实例化 + 实验血统管理
 
-F9（得分点分步给分）+ F17（成功率×步骤分综合排序、权重未知）联合推出：参赛者真正的优化对象是一个**未知的双目标函数在 32×得分点粒度上的分解**。创新：把官方指标逆向工程为内部代理指标树——
-- **失败模式分桶**：每个失败 episode 记录「最后达成的得分点」，得 32 任务 × m 得分点的失败矩阵；迭代优先级 = Δ分数潜力 ÷ 修复成本，而非「哪个任务最难」；
-- **边际分数成本曲线**：每个模块（伪触觉/构型库/干扰调度）给出（期望Δ分, 真机时段消耗, 方差风险）三元组，真机时段只在 L0-L2 证据全过且失败模式无法离线复现时消耗；
-- **安全降级设计**：对完成概率低的回合，主动锁定已达成得分点后安全收手（避免甩飞导致后续得分点全灭）——做成可配置开关，对冲 F17 综合公式未知的风险。
+LoRA 的严格转译不是「用 LoRA 训个模型」（常识），而是三个结构性用法：
+1. **训练经济学**：F22 表明 LoRA 微调单卡 4090 级可跑（4-12 GPU·h/run），全量微调需 A100/H100 多卡数天——在边际分数成本纪律（IP-B1618）下，单次实验成本压低一个数量级，同一资源预算下 A/B 轮次多一个数量级；
+2. **机构库实例化**：IP-B1615 的族构型 G_k 不再是 K 个独立模型，而是「共享底座 + K 个 LoRA 族适配器 + 语言路由器」——显存从 K×模型坍缩为 1×模型 + K×适配器（每个约 1-3% 参数），README §5 方案二（共享后端）成为唯一合理架构；
+3. **实验血统管理**：每个候选改动 = 固定底座上的一个 LoRA delta；赢家 merge 进下一版底座，输家丢弃即回滚——CI-10「与基线逐位一致」从测试项变成结构性质。
 
-### 2.3 快速原型 → 评测镜像三级火箭 + MVP 骨架回退（基础设施即创新）
+### 2.3 可靠性 → 三层可靠性工程（官方明示的「可信度」条款，不是洁癖）
 
-真机时段稀缺（预约制）+ 官方已提供 example_env 桩（README §5）+ 数据集与评测观测同构（F7/F8）——三者拼起来就是一个完整的离线评测镜像。创新：
-- **L0 数据回放 / L1 官方桩 / L2 仿真 / L3 真机** 四级证据门槛，任何模块必须逐级通过才消耗更贵的一级；
-- **提交前 CI 检查单**：接口字段校验、延迟 p99<0.9B、状态隔离断言、全零基线逐位一致性、动作统计白名单（F4 的 well-formed 要求变成自检断言）；
-- **MVP 骨架回退（新想法）**：从 32k episodes 中按任务聚类提取 2-3 条成功动作骨架（approach→pregrasp→grasp→lift→transport→place 关键帧序列），作为策略的最终兜底——路由低置信 + 视觉场景与训练分布匹配时回放骨架。**第 0 周即可拥有一个可上真机的提交**（纯检索+轨迹跟踪，零训练），先拿保底分再谈模型；泛化场景下骨架误触发由「路由置信度 × 场景相似度」双门控把守。
+README §6 明言组织方记录每步延迟与波动、动作统计规律，「可能随成绩一同公示」；§5 要求 N 端口各自「独立、可靠地完成全部交互」——**可靠性是评分邻近项**。三层转译：
+1. **部署可靠性**：进程监督（看门狗/自动重启/健康心跳）、GPU OOM 自愈降档、deadline-guarded inference（强制部分=按期产出合法 chunk；可选部分=模型精细化；超时输出回退 chunk，永不违约）；
+2. **校准可靠性**：全方案所有置信阈值（骨架回放 τ_v、路由 margin、干扰恢复、gate_mode）从手调改为 split conformal 校准，给出分布无关的覆盖保证；
+3. **统计可靠性**：仿真 A/B 用配对种子、真机小样本用 Wilson 区间、提交配置预注册冻结——榜单样本少，模型选择纪律比模型本身更容易漏分。
 
 ### 一句话动机
 
-三个灵感词分别命中：一个被官方模板亲手埋下、所有对手都可能踩的接口暗坑（pivot 全零 vs 数据常量）；一个把盲目的「修任务」变成有成本收益纪律的「修得分点」（指标体系）；一个让真机时段稀缺的赛制下迭代速度不被锁死（评测镜像+MVP）。
+三个灵感词分别命中：一个所有参赛者共同 OOD、官方明示要考的结构性盲区（干扰响应，全榜单独一份的免费增量）；一个把迭代速度放大一个数量级、并把机构库从愿景变成部署现实的训练经济学（LoRA 适配器矩阵）；一个把 §5/§6 可信度条款从被动接受变成主动工程、并把全方案手调阈值升级为有统计保证的校准门控（可靠性）。
 
 ## 3. 新主线直觉与动机
 
-### 3.1 IP-B1617：躯干-腰微底盘三层栈（TrunkPivotStack）
+### 3.1 IP-B1620：InterferSense 干扰感知-响应监督层（情感计算）
 
-直觉见 2.1。防守层与补偿层合计 ≤0.5 人日、零真机消耗；探索层单列观察项（PivotExplore），不进主线承诺。与 IP-B1614 协同：躯干补偿直接改善立体深度质量（相机外参更准）；与 IP-B1613 协同：lower_body 是第 11 个观测键，声明它有传输成本，需进延迟预算核算。
+直觉见 2.1。与 IP-B1616（数据翼）合并：1616 的合成干扰增强同时喂两处——VLA 底座的鲁棒性 delta 微调 + 检测器训练。与 IP-B1618 协同：干扰触发时按 gate_mode 重估完成概率。与 IP-B1619 协同：FREEZE/RESUME 是兜底链上又一种「弃用当前 chunk」路径，共用同一弃用机制。成本 3-5 人日 + 仿真改造，真机时段零消耗（全部 L0-L2 可验）。
 
-### 3.2 IP-B1618：分数分解与边际分数成本体系（ScoreDecomposition）
+### 3.2 IP-B1621：LoRABank 适配器矩阵（LoRA）
 
-直觉见 2.2。它是「元创新」——不直接加分数，而是决定所有其他创新的资源分配顺序。产物是三张表：失败模式矩阵（真机/仿真回填）、模块 Δ分-成本三元组表（每轮更新）、真机时段预算账本。
+直觉见 2.2。它同时兑现三条既有主线：1615 的实现升级、1618 的执行引擎、1619 CI-10 的结构性保障。底座锚点 F22（openpi JAX LoRA 路径）；PyTorch 路径暂不支持 LoRA 的事实决定工程路线（JAX 训练，备选训后导出推理）。
 
-### 3.3 IP-B1619：评测镜像三级火箭（EvalMirror）
+### 3.3 IP-B1622：ReliaCore 生产可靠性 + 共形门控 + 统计协议（可靠性）
 
-直觉见 2.3。两级产出：短期是 CI 检查单（防止接口级送分失误，与 1617 防守层互补）；中期是 MVP 骨架回退（第一个可上真机的完整策略，也是所有 A/B 实验的共同基线）。骨架提取本身是纯数据工程（LeRobot parquet + 聚类），一周内可完成。
+直觉见 2.3。产物四件：看门狗 + 故障注入测试套件（CI-11..14）、deadline-guarded 推理包装器、共形校准器（供全方案阈值）、统计纪律协议（配对种子/Wilson/预注册）。
 
 ## 4. 风险表（新增主线级）
 
 | 编号 | 风险 | 缓解 |
 |---|---|---|
-| R-C8 | pivot 语义未知，非数据常量值可能触发下身异常/摔倒 | 防守层只用数据常量；探索层默认关闭；仿真验证 + 真机单步试探后才评估开启 |
-| R-C9 | 全零 pivot 行为未知（官方模板本身如此） | 用 example_env 桩验证其对 pivot 的校验逻辑；首轮真机提交一律用数据常量 |
-| R-C10 | 骨架回退在泛化场景（移位/未见物/干扰）误触发，回放错位轨迹 | 路由置信度 × 视觉相似度双门控；回放首步后校验跟踪残差，超阈立即切回 VLA |
-| R-C11 | 综合排序公式未知导致成功率/步骤分权重押错 | 双目标对冲 + 安全降级做成配置开关；榜单发布后立即拟合权重 |
-| R-C12 | lower_body 声明增加传输与解析开销，侵蚀延迟预算 | 计入 E3 压测；若超预算，降频采样（obs_delta_indices 历史堆叠仅需单帧） |
+| R-C13 | 干扰检测误触发（FP）在干净场景白丢时间/步骤分 | TTC+工作空间多边形双条件、共形阈值、每回合 FP 预算 ≤0.1、灵敏度独立开关 |
+| R-C14 | 「冻结-恢复」恢复成功率 P_resume 只有仿真证据 | E5 参数化干扰谱先行；真机首战遇干扰按失败记账、不追加冒险动作；FP 趋零渐近关闭 |
+| R-C15 | LoRA 对双手协调类任务欠拟合（低秩瓶颈） | rank 扫描 {16,32,64}；最重要任务族终局预留一次全量微调预算 |
+| R-C16 | LoRA 路由误选族适配器，反而差于通用适配器 | margin < τ 共形门控即回退 G0；τ 由 1622 标定 |
+| R-C17 | 适配器热插拔/三路合批引入延迟抖动，触碰 §6 可信度条款 | 族切换限定 episode 边界或改判时；E3 加 3 路并发合批压测；SLO 仪表自动降档 |
+| R-C18 | JAX 工程栈（openpi）与自研服务层集成成本 | 提前 1 周 POC；备选：JAX 训练→导出推理（放弃热插拔、保留训练侧收益） |
 
 ## 5. 实验设计（增量）
 
-- **E0（新增）MVP 骨架提取与回放**：32 数据集聚类提骨架 → L0 回放器开环一致性（动作与数据重放误差）+ L1 桩闭环冒烟；指标：骨架覆盖 32/32 任务、开环重放均误差 < 数据集动作步长、L1 桩全程无 ACTION REJECTED。
-- **E1（继承+扩展）**：伪触觉校准协议不变；新增 lower_body 躯干补偿消融（立体深度误差 with/without 补偿）。
-- **E2（继承）**：仿真 A/B 不变；新增 pivot 探索层的安全边界测试（躯干指令幅值扫描，找失稳阈值）。
-- **E3（继承+扩展）**：接口压测不变；新增第 11 观测键（lower_body）与动作统计白名单断言。
-- **E4（新增）pivot 桩行为验证**：example_env 对全零/常量/越界 pivot 的处理差异，输出行为对照表。
+- **E5（新增）干扰仿真谱系**：MuJoCo 桌面注入参数化干扰（伸向物体/推臂/遮挡相机三类 × 速度/时机网格），测 TPR/FPR、with/without 完成率、恢复成功率；导出共形标定集；通过线 d≥0.8、FP≤0.1/回合、配对 CI 下界 Δ>0；
+- **E6（新增）LoRA 消融**：rank 扫描 × {G0-only, G0+K 族} ×（小子集）全量 FT 对照；L0 开环一致性 + L2 配对种子 A/B；输出「哪些任务族值得族适配器」清单回填 1615；
+- **E7（新增）故障注入套件**：CI-11/12/14 脚本化 + 24h 浸泡（3 端口合成负载、内存泄漏监视、MTTR 统计）；通过线 MTTR<10s、违约 0、适配器确定性逐位一致；
+- E0-E3 继承；E4 缩减：拒收半问已由 F18 关闭，仅保留「物理执行与否」观察项。
 
-## 6. 创新点清单状态（持续迭代表，本轮：新增 3 主线、合并 2 处、探索项 1）
+## 6. 创新点清单状态（持续迭代表）
 
 | 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1617 躯干-腰微底盘三层栈 | F11/F13/F15：pivot 集体盲区 + 躯干微动外参漂移 | 从「忽略下身」到「合规常量+运动学补偿+可选探索」 | 高（防守/补偿）/低（探索） | 0.5 人日 | ①pivot 常量 ②lower_body 声明 ③FK 补偿 ④探索项隔离 | R-C8/9/12 | **新增·主线** |
-| IP-B1618 分数分解与边际成本体系 | F9/F17：评分粒度+综合公式未知 | 从「修任务」到「修得分点×成本纪律」 | 高 | 0.5 人日 | ①失败矩阵 ②Δ分-成本表 ③时段账本 | R-C11 | **新增·主线** |
-| IP-B1619 评测镜像三级火箭 | 真机稀缺+官方桩+数据同构 | 从「直接上真机试」到「四级证据门槛+MVP 保底」 | 高 | 1 人日 | ①CI 检查单 ②骨架提取 ③回放器 ④MVP | R-C10 | **新增·主线** |
-| IP-B1613 延迟确定性服务层 | （继承） | +动作统计白名单断言 | 高 | 已计 | 合并机构整形管道 | R-C4 | 深化 |
-| IP-B1614 立体-本体伪触觉栈 | （继承） | +躯干补偿改善立体质量 | 中-高 | 已计 | 吸收 1617 补偿层输出 | R-C1/2 | 深化 |
-| IP-B1615 软机构库 | （继承） | +两级兜底（G_0→骨架回放） | 中 | 已计 | 骨架回退挂接 | R-C3/10 | 深化 |
-| IP-B1616 人因多样性引擎 | （继承） | 不变 | 中 | 已计 | - | R-C5 | 保留 |
+| IP-B1620 InterferSense | F20/F21：官方考抗干扰、数据零干扰、全行业 OOD | 从「祈祷 VLA 稳」到「感知-冻结-恢复」监督层 | 中-高 | 3-5 人日 | ①检测器 ②TTC/FSM ③E5 谱系 ④共形阈值 | R-C13/14 | **新增·主线** |
+| IP-B1621 LoRABank | F22：训练经济学+机构库实例化+血统管理 | K 模型 → 1 底座+K 适配器；实验=delta | 高 | 2-3 人日+GPU | ①底座 POC ②数据转换 ③K 族训练 ④热插拔服务 | R-C15/16/17/18 | **新增·主线** |
+| IP-B1622 ReliaCore | §5/§6 可信度条款+全方案阈值校准需求 | 手调阈值→共形门控；无监督→看门狗+故障注入 | 高 | 2 人日 | ①看门狗 ②deadline guard ③共形器 ④统计协议 | R-C17 | **新增·主线** |
+| IP-B1617 TrunkPivotStack | （继承） | F18 后防守层拒收风险退役，收益比再升 | 高 | 已计 | E4 缩减为执行观察项 | R-C8/9/12 | 维持·主线 |
+| IP-B1618 ScoreDecomposition | （继承） | gate_mode 阈值改由 1622 共形供给 | 高 | 已计 | 合并校准 | R-C11 | 深化 |
+| IP-B1619 EvalMirror | （继承） | 骨架门控改共形；CI-11..14 入列 | 高 | 已计 | 合并 | R-C10 | 深化 |
+| IP-B1613 延迟服务 | （继承） | +deadline guard 热路径部分 | 高 | 已计 | 合并 | R-C4 | 深化 |
+| IP-B1614 伪触觉栈 | （继承） | 不变 | 中-高 | 已计 | - | R-C1/2 | 主仓维持 |
+| IP-B1615 软机构库 | （继承） | G_k 由 1621 适配器实现 | 中 | 已计 | 实现升级 | R-C3 | 深化 |
+| IP-B1616 人因多样性引擎 | 数据无干扰多样性 | 并入 1620 数据翼 | - | 已计 | 作为 1620① 数据源 | R-C5 | **独立线终止（吸收）** |
 | IP-B1610 离线因果审计 | （继承） | 不变 | 高 | 已计 | - | - | 保留 |
-| PivotExplore 躯干主动控制 | 工作空间/主动视觉扩展 | 数据无演示支撑，纯仿真先行 | 低 | 待估 | E2 安全边界→单步真机 | R-C8 | **观察项·默认关闭** |
-| IP-B1611/1612 | - | - | - | - | - | - | 剪除（轮 1） |
+| PivotExplore | （继承） | 不变 | 低 | 待估 | - | R-C8 | 观察项·关 |
 
 ## 7. 来源清单（本轮新增，检索日期 2026-12-04）
 
-1. unibot_submission README 全文（raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md）——F11/F14/F15、§6 动作统计条款
-2. HF datasets-server /info 与 /first-rows（dataset=unitreerobotics/G1_Dex1_HangCup）——F12 特征维度全表
-3. HF datasets-server /rows（G1_Dex1_HangCup offset=100/3000；G1_Dex1_OrganizeBookshelf offset=0/3000）——F13 pivot 恒定与腰部微动证据
-4. HF API /datasets?author=unitreerobotics&search=G1_Dex1——F16 的 100 数据集清单
-5. leaderboard.html 重抓——F17 综合排序口径
-6. 轮 1 来源 1-11 全部继承
+1. example/example_env.py 源码：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_env.py （F18）
+2. HF API /datasets/unitreerobotics/unibot-v1-challenge（401 gated）+ datasets-server /info 报错（F19）
+3. HF API /datasets?author=unitreerobotics&search=G1_Dex1（200，100 个公开；F19 对照面）
+4. unibot.unitree.com/challenges.html 重抓（F20）
+5. unibot.unitree.com 首页重抓（F21 抗干扰愿景）
+6. openpi README：https://raw.githubusercontent.com/Physical-Intelligence/openpi/main/README.md （F22）
+7. 轮 1/轮 2 来源全部继承
 
 ## 8. 本轮最大风险（一句话）
 
-最大风险：pivot 的评测器侧行为不可在线验证——防守层（数据常量）的收益依赖「评测器真的执行 pivot」这一无法本地证伪的假设，须把 E4 桩验证 + 首轮真机对照设计成最小可证伪实验。
+最大风险：InterferSense 的恢复成功率 P_resume 只有仿真证据——E5 的 d≥0.8/FP≤0.1 通过线若在真机失效，该模块从净收益退化为净噪声，必须靠高精度门控（宁可漏检不可误触发）+ 独立灵敏度开关 + 「FP 趋零渐近关闭」回退路径保底。
 
 ## 9. 押注结论（一句话）
 
-当前最值得押注的创新点：**IP-B1617 防守+补偿层**——用一行代码避开官方模板亲手埋下的 pivot 全零暗坑、用 lower_body 运动学补偿白捡立体深度精度，合计 ≤0.5 人日零真机消耗，是期望值/成本比压倒性占优的免费期权（主仓位仍维持轮 1 押注的 IP-B1614 伪触觉栈）。
+当前最值得押注的创新点：**IP-B1620 InterferSense 干扰感知-响应层**——官方愿景明示考核「抗干扰」而 32k 训练数据零干扰、全行业 VLA 结构性 OOD，一个不依赖训练数据、可独立摘除的外挂监督层是全榜单独一份的确定性分数增量（工程仓位维持 1617/1614，迭代引擎交由 1621 LoRABank，门控纪律交由 1622 ReliaCore）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B16-C2 产物：UB-P-LPS v2（Latency-deterministic Pseudo-haptic Soft-mechanism system + TrunkPivot / ScoreDecomposition / EvalMirror）
+# UB-B16-C3 产物：UB-P-LPS v3（Latency-deterministic Pseudo-haptic Soft-mechanism system + InterferSense / LoRABank / ReliaCore）
 
-> 承接 UB-B16-C1。本轮新增三主线：**IP-B1617 躯干-腰微底盘三层栈**（移动底盘的严格转译）、**IP-B1618 分数分解与边际成本体系**（指标体系）、**IP-B1619 评测镜像三级火箭 + MVP 骨架回退**（快速原型）。四条既有主线（1613/1614/1615/1616）深化合并。全部新增设计以本轮 raw 抓取的 unibot_submission README 全文与 HF datasets-server 实测数据为证据基线（检索日期 2026-12-04）。
+> 承接 UB-B16-C2。本轮新增三主线：**IP-B1620 InterferSense**（情感计算的严格转译：干扰感知-响应监督层）、**IP-B1621 LoRABank**（LoRA 适配器矩阵训练/服务策略）、**IP-B1622 ReliaCore**（生产可靠性 + 共形门控 + 统计协议）。**IP-B1616 吸收进 1620 数据翼，独立线终止**（本轮唯一剪除）。事实底座新增 F18-F22（检索日期 2026-12-04）。延迟预算 B≈267ms @ T_a=8 口径继承 v1/v2。
 
-## 0. 事实底座 v2（新增 F11-F17，F1-F10 继承轮 1）
+## 0. 事实底座 v3（F18-F22 新增，F1-F17 继承）
 
 | # | 事实 | 来源 | 对设计的影响 |
 |---|---|---|---|
-| F11 | action.pivot[7] 为 shared 动作键，必返回、评测器执行；描述 "Lower-body / pivot target" | unibot_submission README §3 | 下身目标在线可控（语义待定标） |
-| F12 | lower_body[15]=左腿6+右腿6+腰3；数据集另有 waist_state_joint[3]、state_torso[6]、state_d435[6]、ee_pose_gripper_{base,torso}[6]、base_command[4]、recomputed_ee_valid | HF datasets-server /info+rows 实测 | 躯干 FK 补偿的观测基础 |
-| F13 | pivot 恒为 [0,0,0,0,0.15,0,0.74]（HangCup+OrganizeBookshelf 双任务多偏移抽查）；pivot[6]=0.74=base_command[3]（高度量纲 m）；pivot[4]=0.15（前倾 rad）；waist_action_joint 随操作微动 ±0.02~0.05 rad | 同上 | pivot 合法常量≠0；腰部微动真实存在 |
-| F14 | base_command（行走）不在评测动作目录 | F11 目录 vs F12 特征交叉 | 底盘行走被赛制排除 |
-| F15 | ExamplePolicy 参考实现返回全零 chunk（含 pivot） | README §4 代码 | 官方模板与数据常量不一致的集体暗坑 |
-| F16 | G1_Dex1_* 共 100 数据集，32 任务为其子集；含 WBT 全身遥操作数据 | HF API | 任务分层素材；移动操作前瞻观察项 |
-| F17 | 榜单综合排序 "average success rate and step score"，权重未知；仍 Coming Soon | leaderboard.html 重抓 | 双目标对冲设计 |
+| F18 | 评测桩四类结构校验（token hmac / 键齐全 / shape=(T_a,·) / dtype=float32），**无任何取值校验**；README §5：桩与生产评测器 "same checks" | example_env.py 逐行核读 | pivot 常量不可能被拒收；E4 缩减为「是否物理执行」观察项 |
+| F19 | unibot-v1-challenge gated（API 401）；100 个 G1_Dex1_* 公开可用（API 200 + datasets-server 正常） | HF API / datasets-server | 训练基线=G1_Dex1 系列；注册审批尽早 |
+| F20 | 32 任务 / 32,000 episodes / 169h；七步参赛流程；评分自动计算实时上榜 | challenges.html | 与 F7/F9/F17 一致 |
+| F21 | 官方愿景明示「实现跨任务、跨物品、**抗干扰**的泛化操作性能」 | 首页 | InterferSense 的正名依据 |
+| F22 | openpi 官方支持 LoRA 微调（JAX 路径）：LoRA >22.5GB 单卡、全量 >70GB；PyTorch 暂不支持 LoRA | openpi README | 1621 工程路线锚点 |
 
-**评测形态→设计约束直译表 v2（增量行）**：
+**评测形态→设计约束直译表 v3（增量行）**：
 
 | 评测事实 | 设计约束 | 对应模块 |
 |---|---|---|
-| F11 pivot 必收必执行 | pivot 输出必须有依据，不可拍脑袋置零 | IP-B1617 防守层 |
-| F13 数据 pivot 常量 | 合法值已知：[0,0,0,0,0.15,0,0.74] | IP-B1617 防守层 |
-| F12 lower_body 可选观测 | 躯干 FK 补偿免费可得（+1 观测键成本） | IP-B1617 补偿层 |
-| F15 官方模板全零 | CI 必查「pivot ≠ 全零」防抄模板失误 | IP-B1619 CI |
-| F9+F17 评分粒度+权重未知 | 失败分桶+双目标对冲 | IP-B1618 |
-| 真机预约稀缺 | 四级证据门槛+MVP 保底 | IP-B1619 |
+| F21 官方考核抗干扰 | 必须有显式干扰响应机制，不能指望 VLA 自发鲁棒 | IP-B1620 |
+| F20 数据零干扰 | 响应层不可端到端学习 → 感知+规则+共形校准 | IP-B1620 |
+| F22 LoRA 单卡可训 | 每个候选改动 = LoRA delta 的实验血统制 | IP-B1621 |
+| §5 N 端口各自可靠 | 看门狗+故障注入为提交前置条件 | IP-B1622 |
+| §5 N 端口共享后端 | 串行后端必违约（命题 4）→ batch 并发/分片 | 1621+1622 |
+| §6 延迟波动可公示 | 延迟 SLO 仪表 + deadline guard | 1613+1622 |
 
-## 1. IP-B1617：躯干-腰微底盘三层栈（TrunkPivotStack）
+## 1. IP-B1620：InterferSense 干扰感知-响应监督层
 
-### 1.1 防守层（默认开启，一行代码）
-
-```
-PIVOT_CONST = np.array([0.0, 0.0, 0.0, 0.0, 0.15, 0.0, 0.74], dtype=np.float32)
-# 依据：F13 双任务抽查恒定值；与 base_command[3]=0.74（躯干高度）及
-# state_torso 姿态分量自洽。输出该常量而非全零（F15 暗坑规避）。
-# 诚实边界：pivot 逐维语义（Δx,Δy,Δyaw,?,pitch,roll,height）为量纲推断，
-# 待 E4 桩验证 + 真机单步对照定标；在语义定标前只用整段常量，不拼装。
-```
-
-### 1.2 补偿层（默认开启，≤0.1ms CPU）
-
-躯干微动（腰 yaw/roll/pitch ±0.02~0.05 rad，F13）使头部相机系相对 base 系产生时变外参。立体深度在相机系测量，EE 控制在 base 系——不补偿则深度→base 投影有系统性漂移。
+### 1.1 感知层（异步旁路线，零关键路径开销）
 
 ```
-Algorithm TrunkCompensation(lower_body_t, camera_extrinsic_static):
-  # lower_body[15] = [L_leg(6), R_leg(6), waist(3)]（F12 维度证实）
-  q_waist ← lower_body[12:15]
-  # 躯干位姿前向运动学（G1 躯干链：waist 3-DoF）：
-  T_torso_base ← FK_waist(q_waist)          # 3×3 旋转 + 平移，查表/解析
-  # 头部双目相机刚连躯干：静态外参 T_cam_torso 由数据集标定值先验
-  T_cam_base(t) ← T_torso_base(q_waist_t) · T_cam_torso
-  # 对 IP-B1614 的稀疏深度 Z_s（相机系）做系间变换：
-  Z_base ← T_cam_base(t) ⊕ Z_s              # 点级变换，N≤120 点，<0.1ms
-  # 同时对 EE 目标做逆向补偿（目标在 base 系 → 相机系投影一致）：
-  target_cam ← T_cam_base(t)⁻¹ ⊕ target_base
-  return Z_base, target_cam
-校准来源：state_torso[6]（躯干位姿真值）+ waist_state_joint[3] 在 32k episodes
-上回归 FK 参数（最小二乘，离线一次性）；残差 >2σ 的 episode 剔除。
+线程 I（CPU，~10Hz，头显左目降采样 240×320）：
+  d_hands, kps ← HandDetector(frame)            # 轻量检测器（MediaPipe/YOLO-nano 级）
+  p_wrist  ← project(kps.wrist, depth_proxy)    # 复用 1614 立体深度栈反投影到 base 系
+  in_ws    ← point_in_workspace_polygon(p_wrist)
+  v_hand   ← d(p_wrist)/dt                      # 指数平滑 closing 速度
+  target   ← argmin_{o∈{held_obj, arm_ee}} ‖p_wrist − o‖
+  TTC      ← ‖p_wrist − target‖ / max(v_closing, ε)
+  occ      ← occlusion_ratio(frame, last_scene)  # 相机被遮挡比例
+  事件 e = (in_ws, TTC, target, occ) → 共享环形缓冲；FSM 每控制步非阻塞读最新事件
 ```
 
-### 1.3 探索层（PivotExplore，默认关闭，观察项）
-
-数据无「下身运动+操作」演示（F13），学不出协调 → 不训练、只测边界：
-- E2 仿真中扫描躯干指令幅值（pitch∈[0,0.3]rad、height∈[0.70,0.78]m），找失稳阈值与工作空间增益曲线；
-- 仅当「某任务族在通用躯干位姿下物理不可达」时才对该族评估开启，且需真机单步验证通过；
-- 摔倒=评测中断=该回合归零，故默认关闭是唯一理性选择。
-
-**改进动机**：全市场方案都从官方模板出发（F15），大概率集体输出全零 pivot、集体忽略躯干微动——这是一个不依赖任何榜单情报、纯靠公开材料交叉比对发现的**免费分**。
-
-## 2. IP-B1618：分数分解与边际分数成本体系（ScoreDecomposition）
-
-### 2.1 分数分解模型
+### 1.2 响应 FSM（与调度器 / gate_mode 联动）
 
 ```
-设任务 t ∈ {1..32}，得分点序列 (s_t1..s_tm_t)，权重 w_ti，Σ_i w_ti = 100（F9）
-步骤分_t = Σ_i w_ti · 1{点 i 达成}；  成功率_t = 1{任务完成}
-榜单综合 S = f( (1/32)Σ_t 成功率_t , (1/32)Σ_t 步骤分_t/100 )，f 权重未知（F17）
-内部代理：期望分 E[S] ≈ (1/32)Σ_t Σ_i w_ti · P_i(t)
-其中 P_i(t) = P(点 i 达成 | 前序点达成) —— 由失败模式矩阵估计
+状态转移（每控制步；输入：最新事件 e、任务阶段 phase、gate_mode）：
+  NORMAL ──(in_ws ∧ TTC<τ_ttc)──────────────▶ ALERT
+  ALERT  ──(TTC<τ_freeze ∨ occ>τ_occ)───────▶ FREEZE
+  ALERT  ──(¬in_ws 持续 T_calm)─────────────▶ NORMAL
+  FREEZE ──(held ∧ held_obj 从期望位姿消失)──▶ REACQUIRE   # 目标可见 → VLA 全新推理
+  FREEZE ──(held_obj 离开工作空间)──────────▶ PARK        # 保已得步骤分（1618 §2.4 对齐）
+  FREEZE ──(¬in_ws 持续 T_calm)─────────────▶ RESUME
+行为映射：
+  NORMAL : 调度器全速执行 chunk
+  ALERT  : k_exec ← min(k_exec, ⌈T_a/2⌉)，重推理频率 ×2（提前索取新观测）
+  FREEZE : 停发新指令（不与人「抢」）；未持物 → 上一目标位姿 + 沿 −z 撤 δ=2cm；持物 → 保持
+  RESUME : 丢弃当前 chunk 残余 → 新鲜 obs 重推理 → 回 NORMAL（绝不回放陈旧 chunk）
+  REACQUIRE/PARK : 语言指令语义重估；PARK 输出安全 home 位姿、gripper 保持
 ```
 
-### 2.2 失败模式矩阵与迭代优先级
+### 1.3 校准层（阈值全部由 IP-B1622 共形器供给）
+
+τ_ttc、τ_freeze、T_calm 非手调常数：以 E5 仿真谱为标定集，在「每回合误触发 ≤0.1」与「漏检率 ≤α_miss」双约束下共形定标；真机首战回填后重标定。InterferSense 整体为独立开关：关闭时主策略行为与 v2 逐位一致（CI-10 回归口径）。
+
+### 1.4 数据翼（原 IP-B1616，并入本模块）
+
+- VLA 鲁棒性 delta（叠在 1621 通用适配器上）：对 32k 干净 episodes 做帧级增强（随机贴入半透明手/臂遮罩 + 物体位姿抖动）与轨迹级增强（在 approach/transport 段插入 2-5 步「暂停-重试」模式，教 VLA 停住等待是合法行为）；
+- 检测器训练：公开手部数据集预训练（100DOH 一类）+ 仿真渲染 G1 视角微调；
+- 诚实边界：增强不得引入系统性色彩/几何偏差以致深度与模板匹配链路退化（E1 消融把关）。
+
+**命题 3（InterferSense 期望分不等式）** 设回合内干扰事件概率 q；无监督层开环续行完成率 P_cont；监督层检出率 d、事件级误触发率 f、冻结-恢复后完成率 P_res（≤ 无干扰完成率 P_0）；每事件暂停机会成本 c。则
+ΔE = q·[d·(P_res − P_cont) − f·(P_0 − P_res) − c] ≥ 0 ⟺ d·(P_res − P_cont) ≥ f·(P_0 − P_res) + c。
+取 P_cont≈0.2P_0（OOD 开环大概率失败）、P_res≈0.7P_0、d≈0.85、f≈0.1、c≈0.05P_0：
+左 0.85×0.5P_0 = 0.425P_0 ≥ 右 0.1×0.3P_0 + 0.05P_0 = 0.08P_0，净增益 ≈ 0.35q·P_0。
+量级参照：若「人为干扰」桶占综合分 1/5、该桶基线成功率 30%，理论上限 ≈ 桶内 +10pt，折合综合均分 ~2pt 量级。诚实边界：P_cont/P_res 无公开数据，全部依赖 E5 仿真标定与真机首战回填。∎
+
+## 2. IP-B1621：LoRABank 适配器矩阵训练/服务策略
+
+### 2.1 底座与训练配置
 
 ```
-M[t, i] = # episodes of task t whose last achieved score point = i  （真机/仿真回填）
-迭代优先级:  i* = argmax_{t,i}  w_ti · ΔP_i(t) / C_fix(t,i)
-  ΔP_i(t): 修复该失败模式后 P_i 的估计增量（E1/E2 证据）
-  C_fix:   修复成本（人日 + GPU 时 + 是否需真机时段）
-纪律：每轮迭代只做 top-3 优先级项；「哪个任务最难」不是有效排序依据，
-「哪个得分点 × 修复成本最低」才是。
+底座：π0.5（openpi，flow-matching 头，10k+ h 预训练）[F22]
+  备选：π0（更快，延迟旋钮）/ GR00T N1.5（其 LoRA 支持待验证后再议）
+训练：openpi JAX LoRA 路径（PyTorch 暂不支持 LoRA [F22] → 工程路线定为 JAX 训练）
+  rank 扫描 {16, 32, 64}；目标模块 attention qkv/o 先行，MLP 视欠拟合追加
+  显存：LoRA >22.5GB → 单卡 4090/A6000 级；单 run ≈ 4-12 GPU·h（全量需 A100/H100×多卡×天）
+数据：G1_Dex1 系列 32k episodes → LeRobot 格式 → openpi 管道
+  动作侧映射（control_space=joint）：双臂 14 维 + 双 gripper 2 维 = 评测动作目录
+  pivot 不进模型（1617 防守层常量负责），不为恒定输出浪费模型容量
 ```
 
-### 2.3 边际真机时段账本
+### 2.2 任务族划分与路由
 
 ```
-真机时段预算 B_week（预约制，次数有限）：
-消耗门槛（同时满足才允许预约）：
-  ① L0 数据回放通过（开环一致性）
-  ② L1 官方桩通过（接口/延迟/隔离断言）
-  ③ L2 仿真通过（该改动在其目标失败模式上有净正效应）
-  ④ 该失败模式无法在 L0-L2 复现（真机信息增益 > 0）
-每次真机回填 → 更新 M 与 ΔP 校准 → 重排优先级
+族划分（与 1615 机构库同一分类学，K≈6 预设）：
+  G1 单臂抓放 / G2 双臂交接 / G3 插入按压 / G4 倾倒翻转 / G5 布料柔性 / G0 通用（全量数据）
+路由器：observation.language → 底座 VLM 文本嵌入（复用，零额外编码器）→ 最近族质心 + margin
+  margin < τ_r → 回退 G0；τ_r 共形标定（1622）
+训练预算：G0 全量 LoRA 1 次 + 每族 delta 各 1 次 ≈ 7 runs ≈ 3-5 GPU·天（单卡可排期）
 ```
 
-### 2.4 安全降级与双目标对冲（R-C11 对冲）
+### 2.3 服务：共享底座 + 适配器热插拔（README §5 方案二的正确打开方式）
 
 ```
-switch(gate_mode):
-  case "success_first":   # 假设 f 以成功率为主
-      低完成概率回合 → 保守执行（慢速、大幅安全边距），绝不冒险甩掷
-  case "step_first":      # 假设 f 含独立步骤分权重
-      P(完成) < p* 时 → 锁定已达成得分点后安全收手（放稳、撤手、停）
-  判定：榜单发布后用少量真机数据拟合 f 的权重，再固化 gate_mode。
-  默认 success_first（与任务描述口径一致）。
+部署：1×推理后端进程（底座 bf16 常驻）+ N=3 轻量端口（8765-8767）转发
+  有界队列 + 按端口状态隔离（1613 CI-8 已有）；三路请求 batch 合批并发（见命题 4）
+适配器：K+1 个 LoRA 权重常驻 host 内存，族切换时 H2D 热加载（≈0.2ms，命题 4）
+切换频率约束：族在 episode 内不切换（语言指令恒定）；仅 episode 边界或路由改判时发生
+显存账：3B 级底座 bf16 ≈ 6-8GB + K=7 适配器 ≈ 0.15-0.25GB/个 + 激活/合批余量
+  → 单卡 24GB 可行、48GB 从容（对照方案一：3×模型副本的显存爆炸）
 ```
 
-**改进动机**：把「创新点值多少钱」变成可计算的对象——1614/1615/1616/1617 每个模块都要在 Δ分-成本三元组表里领工资，领不到的模块降级或剪除。
+**命题 4（共享后端的最坏排队与适配器预算）** N=3 端口共享单后端：最坏三路 get_action 同时到达，若串行执行，队尾延迟 ≈ 3×t_inf ≈ 3×250ms = 750ms > 0.9B（240ms）——**串行后端在 §5 方案二下必然违约**。故后端必须 batch 合批：JAX/XLA 下 batch=3 延迟 ≈ t_inf×(1.1~1.2)，最坏 ≈ 300ms 仍压线，需组合降档旋钮：π0 更小底座 / fp8-int8 量化 / 双后端分片（8765→A，8766-8767→B）。适配器热加载 = 2ρP_b/BW：P_b=3B、ρ=3% → 180MB / 1TB/s ≈ 0.2ms，可忽略；「族切换仅限 episode 边界」规避 §6 波动条款。∎
 
-## 3. IP-B1619：评测镜像三级火箭（EvalMirror）
-
-### 3.1 四级证据门槛
+### 2.4 实验血统管理（模型注册表）
 
 ```
-L0 数据回放（分钟级/配置）：
-  LeRobot parquet → 按评测 schema 生成 obs dict → policy(obs) vs dataset action
-  开环一致性误差 = 骨架/策略输出与专家动作的步间偏差（BC 代理指标）
-L1 官方桩（分钟级）：
-  example_env.py + run_client.py：接口字段、token 双处携带、chunk 形状、
-  延迟分布、状态隔离、ACTION REJECTED=0（README §5 全流程）
-L2 仿真（小时级）：
-  G1 MuJoCo/Isaac 桌面场景：泛化网格（位置×物体×干扰）上的成功率 A/B
-L3 真机（预约制）：
-  按 2.3 账本门槛消耗
+registry: base_v0（openpi 官方底座）→ delta_d1, delta_d2, …
+  每个 delta = {data_slice, config_hash, rank, eval_report（L0/L2 结果）}
+晋升规则：L0 开环一致性 → L2 配对种子 A/B（1622 统计协议）→ 赢家 merge 进 base_v(k+1) 或保留为族适配器
+回滚：删除 delta 即回滚；CI-10（关开关=基线逐位一致）由结构保证
+纪律：任何「直接改底座权重」的改动必须新开 base_v(k+1) 并重跑全量 CI——禁止无血统热改
 ```
 
-### 3.2 提交前 CI 检查单（L1 硬断言，任何提交前必须全绿）
+**改进动机**：把 IP-B1618 的「边际分数成本」从账本变成可执行机制——LoRA 让每个候选改动的实验成本进入「人人做得起」区间，迭代速度而非单次训练质量成为竞争力来源；同时 LoRABank 是 1615 机构库的部署形态、1619 CI-10 的结构保障。
+
+## 3. IP-B1622：ReliaCore 生产可靠性 + 共形门控 + 统计协议
+
+### 3.1 部署可靠性（进程级）
 
 ```
-CI-1  obs_delta_indices 键全部合法（§2 目录）且 offset ≤0 严格递增
-CI-2  language 的 offset list == [0]（README 明文特例）
-CI-3  image_resize 键 ⊆ obs_delta_indices 键（README 明文约束）
-CI-4  get_action 返回含 meta.token + 全部 shared 键 + 所选空间双臂键
-CI-5  所有 action 数组首维 == action_chunk_size
-CI-6  pivot != 全零向量（防模板抄袭暗坑，F15）——本方案输出 F13 常量
-CI-7  p99(D) < 0.9·B 且 σ(D) < 15ms（N=3 并发压测）
-CI-8  状态隔离断言：双端口交叉 reset 后互相无泄漏（F6）
-CI-9  动作统计白名单：幅值上界、步间增量上界、无高频振荡（F4/§6
-      "well-formed, free of anomalous outliers" 的自检形式化）
-CI-10 全开关关闭模式与纯基线逐位一致（回退单调性回归）
+supervisor（每端口一个 worker 子进程 + 共享后端进程）：
+  心跳：worker 每次 get_action 后 touch health 文件（mtime 即心跳）
+  看门狗：mtime 超龄 > 5×B → kill -9 → 重启 worker → 状态目录隔离复验（CI-8）
+  后端 OOM 自愈：捕获 CUDA OOM → 重启后端 → 降档（fp8/int8 量化档）→ 仍失败 → 降级方案一（每端口独立进程，显存换稳健）
+deadline-guarded inference（不精确计算模式）：
+  强制部分：T_inf = 0.85B 硬闹钟；超时 → 输出回退 chunk：
+    chunk_fb = 前一 chunk 未执行步的前向外推（EE 匀速 + gripper 保持）或安全微位姿
+    永远 shape/dtype 合法、永不违约（CI-12 验证）
+  可选部分：模型在窗内完成 → 用模型结果替换回退 chunk 的未执行步
+延迟 SLO 仪表：每端口每回合 p50/p99/σ 实时记录；p99 > 0.9B 连续 2 回合 → 告警 + 自动降档
+  （§6「延迟与波动可能随成绩公示」的主动对冲）
 ```
 
-### 3.3 MVP 骨架提取与回放（第 0 周即可上真机的完整策略）
+### 3.2 共形门控（全方案统一阈值供给）
 
 ```
-离线提取（一次性，纯数据工程）：
-  for task t in 32:
-    episodes ← G1_Dex1_{t} 成功 episodes（约 1000/任务，F7）
-    以 EE 轨迹分段聚类（approach→pregrasp→grasp→lift→transport→place）
-    取簇中心轨迹 + 分位带（±1σ）→ 骨架 B_t^(1..3)
-    记录每骨架的抓取位姿分布与物体检测模板（首帧匹配用）
-在线回放（作为 IP-B1615 兜底链的末级）：
-  路由链：L 置信 ≥ τ_r → 构型族 G_k（VLA 主路）
-         τ_r > conf ≥ τ_s 且场景相似度 sim(v, B_t 场景模板) ≥ τ_v
-                            → 骨架回放（首帧定位 → 轨迹跟踪，跟踪残差超阈即弃）
-         conf < τ_s 或 回放失配 → VLA 通用构型 G_0
-  防御（R-C10）：骨架首步执行后校验 ‖s_ee − B_t[0]‖ < ε；物体模板匹配置信度
-  低于阈值（未见物体/位置大移）立即切 VLA——泛化场景下骨架只做「场景确实
-  像训练分布」时的保底，不做盲回放。
-MVP 配置（第 0 周提交物）：
-  骨架回放为主 + VLA 小模型为辅 + 1613 服务层 + 1617 防守层
-  → 首轮真机时段即可拿到「保底基线分」，同时校准全部 CI 参数与延迟分布 D。
+split conformal（每个门控点独立标定）：
+  标定集 D_cal = {(s_j, y_j)}：s=门控分数（场景相似度/路由 margin/TTC 逆），y=成功与否
+  τ ← D_cal 中「成功样本」分数的第 ⌈(n+1)(1−α)⌉/n 经验分位点
+  保证：交换性假设下 P(y=1 | s ≥ τ) ≥ 1−α（分布无关）
+门控点清单：
+  ① 骨架回放 τ_v（1619 MVP）            α=0.2
+  ② LoRA 路由 margin τ_r（1621）        α=0.2，fallback=G0
+  ③ 干扰阈值 τ_ttc/τ_freeze/T_calm（1620） 双约束（FP 预算 ∧ α_miss）
+  ④ gate_mode 切换阈值（1618 §2.4）      α=0.3（保守）
+诚实边界：交换性在「标定条件 ≠ 评测条件」时被破坏（泛化场景）→ 按条件分桶标定；
+  条件缺数据时退化为保守阈值 + 人工复核；CI-13 校验留出集覆盖不达标禁止上线。
 ```
 
-**改进动机**：预约制赛制下，「首个可上真机的东西」决定信息获取速度——MVP 让第一笔真机时段投资买到的是：基线分、延迟分布 D 的真值、评分行为样本、CI 参数校准，而非裸模型的风险验证。
+**命题 5（共形覆盖）** 交换性假设下，split conformal 阈值 τ 使新样本（s≥τ）的期望覆盖率 ≥ 1−α（τ 取成功分数的 (n+1)(1−α)/n 经验分位点，标准 split conformal 论证）。∎
 
-## 4. 集成：UnibotPolicyWrapper v2（增量部分）
+### 3.3 统计可靠性协议
+
+```
+① 仿真 A/B：配对种子（同 scene/干扰/初始位姿种子对比两配置）→ 方差缩减；
+   报告配对差均值 ± 95% CI；「均值高 2pt 但 CI 跨零」不晋级
+② 真机小样本：Wilson 95% 区间；<10 episodes/任务时只做方向性判断、不做晋级决策
+③ 预注册：每次提交配置 hash 冻结（metadata+模型版本+开关组合），防事后挑配置
+④ 记分口径：内部成功率先行（F17 权重未知），步骤分同步记录为次级指标
+```
+
+### 3.4 CI 扩展（CI-11..14，接 v2 的 CI-1..10）
+
+```
+CI-11 故障注入-进程：episode 中途 kill -9 worker → MTTR <10s、重启后该端口继续可服务、跨端口零泄漏
+CI-12 故障注入-延迟：注入 2×T_inf 推理停顿 → 回退 chunk 过校验、零超时违约、恢复后正常
+CI-13 共形校准报告：留出集经验覆盖 ≥ 1−α−ε（ε=0.05），不达标禁止该门控上线
+CI-14 适配器确定性：同一 obs + 同一适配器，热加载前后输出逐位一致
+```
+
+## 4. 集成：UnibotPolicyWrapper v3（增量部分）
 
 ```python
 class UnibotPolicy:
-    PIVOT_CONST = np.array([0.,0.,0.,0.,0.15,0.,0.74], np.float32)   # 1617 防守层
-
+    # v2 全部保留：PIVOT_CONST / trunk(FK 补偿) / ci(CI-1..10) / fallback(骨架回放)
     def __init__(self):
-        # ... v2 新增/变更：
-        self.trunk = TrunkCompensator(calib="fk_waist_reg.npz")   # 1617 补偿层
-        self.ci = PreSubmissionCI()                                # 1619 CI-1..10
-        self.fallback = SkeletonReplay("skeletons_32t/")           # 1619 MVP 兜底
-
-    @property
-    def metadata(self):
-        md = super().metadata
-        md["obs_delta_indices"]["observation.state.lower_body"] = [0]  # +1 键
-        # CI-1..5 在构造期自检，不合法直接 raise（防部署期静默错误）
-        self.ci.validate_metadata(md)
-        return md
+        ...
+        self.interferon = InterferSense(cfg="conformal_1620.json")      # 1620：异步感知线程 + FSM
+        self.router     = LoRARouter(adapters="lorabank_v1/",
+                                     tau="conformal_1621.json")          # 1621：margin 共形门控
+        self.guard      = DeadlineGuard(T_inf=0.85*B, fb=self._fb_chunk) # 1622：CI-12
 
     def get_action(self, obs):
-        lb = obs.get("observation.state.lower_body")               # [15]（F12）
-        st = self.stacks.get(obs, trunk=self.trunk.feed(lb))       # 补偿后的 Z_base
-        k, conf = self.mech.route(obs["observation.language"], st.scene)
-        if conf < self.mech.tau_s and self.fallback.match(st.scene, obs_lang):
-            chunk = self.fallback.replay(st)          # 骨架回放（MVP 兜底）
-        else:
-            chunk = self.backend.infer(obs, k, st.scalars)
+        ev   = self.interferon.latest()                      # 非阻塞读最新干扰事件
+        st   = self.stacks.get(obs, trunk=self.trunk.feed(
+                              obs.get("observation.state.lower_body")))
+        mode = self.interferon.mode(ev, self.gate_mode)      # NORMAL/ALERT/FREEZE/RESUME/PARK
+        if mode == "FREEZE": return self.interferon.freeze_chunk(obs, self.T_a)
+        if mode == "PARK":   return self.interferon.park_chunk(obs, self.T_a)
+        k, margin = self.router.route(obs["observation.language"])   # margin<τ → G0
+        chunk = self.guard.run(                              # deadline-guarded（命题 4 合批后端）
+            lambda: self.backend.infer(obs, k, st.scalars))
+        if mode == "ALERT":  self.sched.shrink()             # 实际执行步数减半 + 提前重查
         chunk = self.mech.shape(chunk, k, st)
-        chunk = self.sched.scale(chunk, st)
-        out = self._wrap_actions(chunk)
-        out["action.pivot"] = np.tile(self.PIVOT_CONST, (self.T_a, 1))  # F11/F13
-        self.ci.assert_actions(out, obs)                          # CI-4/5/6/9
+        out   = self._wrap_actions(chunk)
+        out["action.pivot"] = np.tile(self.PIVOT_CONST, (self.T_a, 1))  # F11/F13/F18
+        self.ci.assert_actions(out, obs)                     # CI-1..10（1622 扩至 14）
+        self.interferon.post_step(out, st)                   # 喂 FSM 下一帧事件
         return out
 ```
 
-## 5. 形式化与论证（本轮增量）
-
-**命题 1（躯干补偿的误差缩减）** 设头部相机系到 base 系的静态外参误差为 δR, δt（未补偿），腰关节扰动 q̃ = q − q̄ 引起的外参时变项 T(q̃)。若 |δR| ≤ ε_r、|T(q̃) − I| ≤ ε_q，则未补偿的深度→base 投影误差上界为 ε_r·‖Z‖ + ε_q·‖Z‖；补偿后残余为标定残差 ε_c ≪ ε_q（F13 显示 q̃ 幅值 0.02–0.05 rad，桌面尺度 ‖Z‖≈0.6m 下 ε_q·‖Z‖ 量级为 12–30mm，而手眼标定残差 ε_c·‖Z‖ 可达 <2mm）。故补偿在抓取容差（典型 ±10mm）边缘任务上是净增益。∎
-
-**命题 2（骨架回放的安全条件）** 骨架回放在回合内不造成状态恶化的充分条件：(i) 首帧物体定位置信度 ≥ τ_v；(ii) 首步跟踪残差 ‖s_ee(1) − B_t[1]‖ < ε_t；(iii) 回放期间任一步残差超阈即终止回放切 VLA。三条件均只依赖在线可观测信号（F3 观测目录），故可执行。∎
-
-**诚实边界**：(i) 命题 1 的 ε_q 量级基于两数据集抽查，全 32 任务分布待 E1 全量统计；(ii) pivot 逐维语义是量纲推断（0.74m/0.15rad 自洽），E4+真机对照前不用于控制；(iii) F17 综合权重未知，gate_mode 默认保守。
-
-## 6. 复杂度/延迟预算增量（B≈267ms @ T_a=8）
+## 5. 复杂度/延迟预算增量（B≈267ms @ T_a=8）
 
 | 新增模块 | 耗时 | 备注 |
 |---|---|---|
-| 躯干 FK 补偿 | <0.1ms CPU | 3×3 变换 × ≤120 点 |
-| lower_body 观测传输 | +~60B/步 | 可忽略（4 张 JPEG 才是大头） |
-| 骨架匹配（仅低置信时） | 2-5ms CPU | 首帧模板匹配 + 相似度；高置信路径零开销 |
-| CI 断言 | <0.5ms | 标量检查，不进热路径热点 |
+| 干扰感知线程 | 0（异步旁路） | CPU ~10Hz、240×320；只与 FSM 交换事件 |
+| FSM 判定 | <0.1ms | 标量阈值比较 |
+| LoRA 路由 | ~1-2ms | 复用底座 VLM 文本嵌入 + 余弦 |
+| 适配器热加载 | ~0.2ms/次 | 仅 episode 边界或改判时（命题 4） |
+| batch 合批（3 路） | 单次推理 +10-20% | 最坏同时到达的保障（命题 4）；E3 实测校准 |
+| deadline guard | ≈0 | 闹钟+分支；超时才走回退路径 |
+| 共形门控 | <0.1ms | 查表比较 |
 
-延迟预算表其余行继承 v1（§5），p99 目标不变 <240ms。
+p99 目标维持 <240ms；新增最大不确定项 = batch=3 合批的实际推理延迟，E3 新增 3 路并发合批压测。其余行继承 v2 §6。
 
-## 7. 风险表 v2
+## 6. 风险表 v3
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-C1..C7 | （继承 v1 全表） | 不变 | 不变 |
-| R-C8 | pivot 非常量值致下身异常/摔倒 | 只用数据常量；探索层默认关闭；E2 扫边界 | 恒常量输出 |
-| R-C9 | 全零 pivot 行为未知 | E4 桩对照 + 首轮真机 A/B（常量 vs 全零，各 1 回合） | 官方模板行为 |
-| R-C10 | 骨架回放泛化失配 | 双门控+首步残差校验+单步即弃 | 纯 VLA G_0 |
-| R-C11 | 综合权重未知 | 双目标对冲 + gate_mode 可配置 | success_first |
-| R-C12 | lower_body 增观测成本 | E3 计入；obs_delta_indices 仅 [0] 单帧 | 撤键（补偿退化为静态外参） |
+| R-C1..C12 | （继承 v2 全表） | 不变 | 不变 |
+| R-C13 | 干扰误触发白丢分 | TTC+多边形双条件、共形阈值、FP 预算、独立灵敏度开关 | 关闭=纯 VLA（模块可独立摘除） |
+| R-C14 | P_resume 仿真外推失真 | 高精度门控（宁漏检不误触）、真机首战回填重标定 | FP→0 渐近关闭 |
+| R-C15 | LoRA 欠拟合双手协调 | rank 扫描；终局预留 1 次全量微调（A100 租用） | 全量底座 |
+| R-C16 | 路由误选族适配器 | margin 共形门控 + fallback G0 | 恒 G0 |
+| R-C17 | 热插拔/合批延迟抖动 | episode 边界切换；E3 3 路合批压测；SLO 仪表自动降档 | fp8 量化档 / 分片后端 / 方案一 |
+| R-C18 | JAX 栈集成成本 | 提前 1 周 POC | JAX 训→导出推理（保训练收益弃热插拔） |
 
-## 8. 实验设计 v2（E0/E4 新增，E1-E3 扩展）
+## 7. 实验设计 v3（E5/E6/E7 新增，E0-E4 继承/缩减）
 
-- **E0 MVP 骨架**：32 任务骨架覆盖率 32/32；L0 开环重放误差 < 专家动作步间增量；L1 桩全程 ACTION REJECTED=0；骨架 vs 随机初始化 VLA 在 L2 仿真基线对比。
-- **E1（+补偿消融）**：伪触觉指标继承（接触 AUC≥0.90、滑移 AUC≥0.85、误报≤1%/回合）；新增：躯干补偿 on/off 的深度投影误差对比（预期 −10mm 量级）与 32 任务 q̃ 全量分布统计。
-- **E2（+pivot 边界）**：继承项不变；新增躯干指令幅值扫描（失稳阈值、工作空间增益曲线），输出 PivotExplore 的 go/no-go 报告。
-- **E3（+CI 断言）**：继承 p50/p99/σ/隔离断言；新增 CI-9 动作统计白名单在 N=3 并发下的误报率（目标 0）。
-- **E4 pivot 桩行为对照**：example_env 对 {全零, F13 常量, 越界} pivot 的校验与回显差异表；输出「评测器是否校验 pivot 取值」的结论，直接决定 R-C9 的真机 A/B 是否必要。
-- **真机首战（L3）**：MVP（骨架+1613+1617 防守层）优先；同时段内若允许多配置，插入常量-vs-全零 pivot 单回合对照（R-C9 最小可证伪实验）。
+- **E5 干扰仿真谱系**：MuJoCo 桌面 + 参数化干扰臂（3 类干扰 {伸向物体, 推臂, 遮挡相机} × 速度 {0.3,0.6,1.0} m/s × 时机 {approach,grasp,transport,place}）；指标：TPR/FPR、with/without 完成率（配对种子 CI）、恢复成功率；导出 1620/1622 共形标定集；通过线：d≥0.8、FP≤0.1/回合、配对 CI 下界 Δ>0；
+- **E6 LoRA 消融**：{rank 16/32/64} × {G0-only, G0+K 族} ×（小子集）全量 FT 对照；L0 开环一致性 + L2 配对种子 A/B；输出「哪些任务族值得族适配器」清单回填 1615；
+- **E7 故障注入**：CI-11/12/14 脚本化 + 24h 浸泡（3 端口合成负载、内存泄漏监视、MTTR 统计）；通过线：MTTR<10s、违约 0、适配器确定性逐位一致；
+- **E3 扩展**：3 路并发合批压测（在原 N=3 并发压测上加 batch 语义）；
+- **E4 缩减**：拒收半问已由 F18 关闭；仅保留「生产评测器是否物理执行 pivot」观察项（真机首战常量-vs-全零单回合对照不变）。
 
-## 9. 创新点清单状态 v2
+## 8. 创新点清单状态 v3
 
-| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
-|---|---|---|---|---|---|---|---|
-| IP-B1617 TrunkPivotStack | F11/F13/F15 pivot 集体盲区+躯干微动 | 常量合规+FK 补偿+隔离探索 | 高 | 0.5 人日 | ①常量 ②+键 ③FK 回归 ④E4 | R-C8/9/12 | **新增·主线** |
-| IP-B1618 ScoreDecomposition | F9/F17 评分粒度+权重未知 | 修得分点×成本纪律 vs 修任务 | 高 | 0.5 人日 | ①M 矩阵 ②优先级 ③账本 ④gate_mode | R-C11 | **新增·主线** |
-| IP-B1619 EvalMirror | 预约稀缺+官方桩+数据同构 | 四级证据门槛+MVP 保底 | 高 | 1 人日 | ①CI-1..10 ②骨架 ③回放器 ④MVP | R-C10 | **新增·主线** |
-| IP-B1613 延迟服务 | 继承 | +CI-9 动作白名单 | 高 | 已计 | 合并整形管道 | R-C4 | 深化 |
-| IP-B1614 伪触觉栈 | 继承 | +躯干补偿输入 | 中-高 | 已计 | 补偿消融 | R-C1/2 | 深化 |
-| IP-B1615 软机构库 | 继承 | +骨架末级兜底 | 中 | 已计 | 挂接 fallback 链 | R-C3 | 深化 |
-| IP-B1616 人因多样性 | 继承 | 不变 | 中 | 已计 | - | R-C5 | 保留 |
-| IP-B1610 离线因果审计 | 继承 | 不变 | 高 | 已计 | - | - | 保留 |
-| PivotExplore | 工作空间/主动视觉 | 数据无支撑，仿真先行 | 低 | 待估 | E2 边界→单步真机 | R-C8 | 观察项·关 |
-| IP-B1611/1612 | - | - | - | - | - | - | 剪除（轮 1） |
+| 点 | 实现要点 | 证据依赖 | 状态 |
+|---|---|---|---|
+| IP-B1620 InterferSense | 异步检测线程+TTC+FSM+共形阈值；数据翼=合成干扰增强（1616 并入） | F20/F21；E5 | **新增·主线** |
+| IP-B1621 LoRABank | openpi JAX LoRA；K+1 适配器；热插拔；实验=delta 血统制 | F22；E6 | **新增·主线** |
+| IP-B1622 ReliaCore | 看门狗+deadline guard+共形器+统计协议；CI-11..14 | §5/§6；E7 | **新增·主线** |
+| IP-B1617 TrunkPivotStack | 常量+FK 补偿（v2 已定） | F11/F13/F15/F18 | 维持（R-C9 拒收半问退役） |
+| IP-B1618 ScoreDecomposition | 阈值由 1622 共形供给 | F9/F17 | 深化 |
+| IP-B1619 EvalMirror | 骨架门控改共形 | F7/F8 | 深化 |
+| IP-B1613 延迟服务 | +deadline guard 热路径 | F4/F6 | 深化 |
+| IP-B1614 伪触觉栈 | 不变（主仓） | - | 主仓维持 |
+| IP-B1615 软机构库 | G_k=1621 族适配器 | - | 深化（实现升级） |
+| IP-B1616 人因多样性 | 并入 1620 数据翼 | - | **独立线终止（吸收）** |
+| IP-B1610 离线因果审计 | 不变 | - | 保留 |
+| PivotExplore | 不变 | - | 观察项·关 |
 
-## 10. 来源清单 v2（本轮新增均检索于 2026-12-04）
+## 9. 来源清单 v3（本轮新增均检索于 2026-12-04）
 
-1. unibot_submission README 全文: https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md （F11/F14/F15、§6 动作统计）
-2. HF datasets-server /info、/first-rows、/rows（G1_Dex1_HangCup、G1_Dex1_OrganizeBookshelf）: https://datasets-server.huggingface.co （F12/F13 特征与数值证据）
-3. HF API 数据集清单: https://huggingface.co/api/datasets?author=unitreerobotics&search=G1_Dex1 （F16）
-4. leaderboard.html 重抓（F17）: https://unibot.unitree.com/leaderboard.html
-5. 轮 1 来源 1-11 全部继承（官网/challenges/飞书手册/HF 卡片/Page 1954/RAFT-Stereo 等）
+1. example_env.py：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_env.py （F18）
+2. HF API /datasets/unitreerobotics/unibot-v1-challenge（401 gated）+ datasets-server 报错（F19）
+3. HF API /datasets?author=unitreerobotics&search=G1_Dex1（100 个公开，F19 对照面）
+4. challenges.html（F20）：https://unibot.unitree.com/challenges.html
+5. 首页（F21 抗干扰愿景）：https://unibot.unitree.com/
+6. openpi README（F22）：https://raw.githubusercontent.com/Physical-Intelligence/openpi/main/README.md
+7. 轮 1/轮 2 来源全部继承（官网/challenges/飞书手册/HF datasets-server/Page 1954/RAFT-Stereo 等）
 
-## 11. 本轮最大风险（一句话）
+## 10. 本轮最大风险（一句话）
 
-最大风险：pivot 评测器侧行为不可本地证伪——防守层收益依赖「评测器执行 pivot」假设，必须用 E4 桩对照 + 首轮真机单回合 A/B 把它变成最小可证伪实验，而非当作既定事实。
+最大风险：InterferSense 的恢复成功率 P_resume 只有仿真证据——E5 的 d≥0.8/FP≤0.1 通过线若在真机失效，模块退化为噪声源，因此其上线开关必须独立于主策略、灵敏度可调、并预设「FP 趋零渐近关闭」的回退路径。
 
-## 12. 押注结论（一句话）
+## 11. 押注结论（一句话）
 
-当前最值得押注的创新点：**IP-B1617 防守+补偿层**——一行常量规避官方模板埋下的全零 pivot 暗坑、一个 3-DoF FK 补偿白捡立体深度精度，合计 ≤0.5 人日零真机消耗（期望值/成本比全场最高；重仓位维持 IP-B1614 伪触觉栈，迭代纪律交由 IP-B1618 指标体系执掌）。
+当前最值得押注的创新点：**IP-B1620 InterferSense**——官方愿景明示「抗干扰」而 32k 训练数据零干扰、全行业 VLA 结构性 OOD，一个可独立摘除的外挂感知-冻结-恢复层是当前唯一不依赖训练资源、纯靠公开材料交叉推理得出的确定性分数增量（工程仓位维持 1617/1614，迭代引擎 = 1621 LoRABank，门控纪律 = 1622 ReliaCore）。
 <!-- ARTIFACT:END -->
