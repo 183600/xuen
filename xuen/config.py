@@ -370,8 +370,7 @@ def _validate(cfg: Config) -> None:
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
       7. expansion: agent.command & rounds.judge_command must contain a
-           placeholder the renderers actually replace ($$prompt / $$prompt_file
-           是字面量，不算兑现)
+         placeholder that the renderer actually substitutes
       8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
       9. rounds: dir, repo, judge_command must be non-None
     """
@@ -461,9 +460,11 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, bytes, bytearray)):
-        # YAML 的 !!set / !!binary（以及 list/dict）不是字符串：
-        # str() 只会得到 Python repr，绝不能拿来当路径用。
+    # list/dict 之外，YAML 的 !!binary（bytes）/ !!set（set）等结构化值
+    # 也不是路径字符串：str() 只会得到 "b'ws'" / "{'ws'}" 这类 repr，
+    # 工作区会被建到错误目录，与 list/dict 同口径拒绝
+    if isinstance(cfg.workspace, (list, dict, set, frozenset, tuple, bytes,
+                                   bytearray)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)

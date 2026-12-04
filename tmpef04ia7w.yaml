@@ -1,0 +1,4 @@
+
+agent:
+  command: 'opencode run "$prompt"'
+workspace: !!set {ws: null}

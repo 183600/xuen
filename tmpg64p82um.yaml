@@ -1,0 +1,4 @@
+
+agent:
+  command: 'opencode run "$prompt"'
+workspace: !!binary d3M=
