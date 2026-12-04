@@ -368,11 +368,12 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (scalar; bytes/set rejected)
-       7. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
-       8. rounds: dir, repo, judge_command must be non-None
-       9. expansion: agent.command & rounds.judge_command must actually
-          receive the prompt (renderer-verified, platform-independent)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      7. expansion: agent.command & rounds.judge_command must contain a
+           placeholder the renderer actually replaces ($$prompt / $$prompt_file
+           are literals; heredoc/comment contexts never reach the agent)
+      8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
+      9. rounds: dir, repo, judge_command must be non-None
     """
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -380,8 +381,8 @@ def _validate(cfg: Config) -> None:
     _validate_agent(cfg.agent)
     _validate_prompt(cfg.prompt)
     _validate_structured(cfg)
-    _validate_windows_specific(cfg)
     _validate_expansion(cfg)
+    _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
 
@@ -460,7 +461,10 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float, bool)):
+    # YAML 的 !!binary / !!set（以及程序化构造的同类容器）不是字符串：
+    # str() 只会得到 Python repr，不能静默兜底成路径
+    if isinstance(cfg.workspace, (list, dict, bytes, bytearray,
+                                  set, frozenset, tuple)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
