@@ -1,181 +1,175 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B13（灵感循环 · 多模态融合 / 多机协作 / SLAM）
+# UniBot 参赛创新研究 · UB-B14（灵感循环 · 行为树 / 演示方案 / 对比实验）
 
-**本轮随机灵感词**：多模态融合、多机协作、SLAM
+**本轮随机灵感词**：行为树、演示方案、对比实验
 
-**消歧说明**：继续按「宇树科技 UniBot 世界挑战赛」理解——官网（unibot.unitree.com，检索 2026-12-04）确认：UniBot-V1、32 项真机桌面任务、32000 episodes、169h、成功率+步骤分双指标、榜单与运行记录页均仍「Coming Soon」。新证据澄清：新浪科技（2026-07-10）报道原文「挑战赛任务共有两个」实指 ①基于 G1 的通才模型泛化评测（五类泛化场景）②32 项任务集——**不存在第二个多机器人赛道**；「多机」在赛事语境 = 愿景中的「多机评测集群」（N 台真机并行评测同一模型，README §5）+ 任务内「双手协调」。灵感循环新实例第 1 轮，顺延编号 UB-B13；承接 UB-B12（SENTRY），开启「ATLAS」子线。
+**消歧说明**：继续按「宇树科技 UniBot 世界挑战赛」理解。官网复核（2026-12-04）：四页均无变化——32 任务 / 32000 episodes / 169h、提交流程与 §6 交互质量条款不变，**leaderboard 与 runs 仍 Coming Soon**（逐次评测「完整评测视频」仍是最值得等的对手情报源）。灵感循环顺延编号 UB-B14；B13 的 ATLAS 子线（OMS/EMF/BCA/PGT-v2）整体继承，本轮开启「ARGO」子线：结构先验的三条注入路径。
 
-**本轮定位**：B12 建成执行栈三条腿——度量（PGT）、节奏（RTC）、自诊（MFD）。本轮三个灵感词共同指向缺失的**认知层**：①SLAM → 桌面物体级持久地图（事件从「像素位移」升级为「地图差分」语义）；②多模态融合 → 证据级融合（把 ad-hoc 事件融合升级为带状态可靠度的原则化融合，替代 DIP）；③多机协作 → 双臂仲裁（零标定 FK/ee 精确几何）+ 集群服务工程（归 RTC 继承）。全部仍是 base 无关 wrapper 组件，与 B11/B12 拼成完整栈。
+**本轮定位**：B11-B13 建成的栈是「度量（PGT）—地图（OMS）—融合（EMF）—仲裁（BCA/DSR）—节奏（RTC/MFD）」，但至今**没有任务级结构**：SSM 只是观测侧的阶段分类器，栈知道「发生了什么」，不知道「任务本应走到哪、脱轨了多远、恢复应回到哪一步」。本轮三个灵感词恰好合成一个方向——**结构先验的三条注入路径**：行为树 = 结构的运行时表示（编排层 BOT）；演示方案 = 结构的离线来源（演示挖掘 DM）；对比实验 = 结构的校准方法（实验矩阵 EMB）。三者闭成一条管线：**DM 从 32k 演示离线挖出结构 → BOT 在运行时执行并守护结构 → EMB 用矩阵实验校准结构参数**。全部仍是 base 无关 wrapper 组件。
 
-**检索核实与对 B12 的修正**（全部 2026-12-04 检索）：
+**检索核实与对 B13 的修正**（全部 2026-12-04 检索）：
 
-1. **榜单/运行记录均未开放**：leaderboard.html 与 runs.html 均 Coming Soon；但 runs 页说明将发布「完整评测视频」（按用户/模型/任务过滤）→ 头部方案逐次评测录像将成为未来最直接的对手情报源，设为常驻监控点。
-2. **修正（重要）**：评测动作目录含 `action.pivot`（7 维下肢/腰部目标），obs 含 `lower_body`（15 维 = 双腿 + 腰 yaw/roll/pitch）→ **躯干/腰运动在评测中真实存在且由策略控制** → B12 标注的「base/躯干移动改变外参」不是边缘风险而是预期工作条件：PGT 必须有腰运动门控（staleness）与触桌重锚机制。
-3. **数据侧相机位姿被记录**：数据集 README 复核确认含 `state_d435`（头部 D435 相机 6D 位姿）、`action_d435`、`base_command`（vx,vy,angle_z,height）、`pivot`(7) → 腰/底盘-相机运动模式可离线从数据学习，用于 PGT 腰补偿先验。
-4. **最小键声明是官方示范**：example_policy 的 obs_delta_indices 不含 `cam_right_high` → 声明哪些键是策略自由；bi-H 高度探针需显式加回右头相机（带宽换几何）。
-5. **数据规模**：挑战页 32000 episodes / 169h；unitree.com/data 写「超 160 小时、3.3 万段」→ 以挑战页为准（B12 写法维持）。
-6. **开源资产更新**：unifolm-wla（Apache-2.0）、unifolm-world-model-action（NOASSERTION）确认；新发现 unifolm-vla 仓库（2026-11-30 更新、暂无 license 文件）→ 候选 base 情报更新（GitHub API）。
-7. **规则手册仍不可达**：zh/en 两个 feishu 链接均 302 登录墙；「榜首 <30%」仍为用户先验，未核实。
+1. **（修正）unifolm-vla 并非近期更新**：GitHub 单仓 API 显示 push 2026-01-29；B13 的「2026-11-30 更新」是把 org 列表其他仓库的时间误读到了它头上。unifolm-wla（push 2026-09-29）、unifolm-world-model-action（push 2026-03-18）均未归档。base 候选情报以本条为准。
+2. **（新）官方数据资产在挑战集之外持续扩张**：HF 上 2026-11-14~11-20 新增一批 Apache-2.0、1000 episodes 标准规模数据集——G1_Dex1_Packaged_Bread、Wash_Cherries、Toolbox_Storage、Tie_Sandal_Straps、Take_Out_The_Fan_And_Turn_It_On、Store_The_Badminton_Balls、Pink_Tool_Storage_Hard、Assemble_Stool、Fold_Clothes（1000 ep / 1.18M frames / 10.9h）与 G1_Brainco_Make_Sandwich（BrainCo 灵巧手末端）。**挑战 32 任务集（10-14 批）未变**——这批是训练资产而非新赛道；对通才模型训练合法可用（评测只看表现），对 wrapper 的 DM 管线也是额外结构挖掘素材。
+3. **（新）数据集 schema 全貌**（StackBowls README）：数据侧字段远比评测 obs 丰富——`state_torso`(6)、`ee_pose_gripper_torso`（torso 系）、`waist_state_joint`(3)、`action_torso`、`action_d435`、`base_command`、`gripper_controls`、`recomputed_ee_valid`(1)；图像为 head_stereo_left/right + wrist_left/right。→ torso↔base 变换、相机-躯干外参可直接从数据学；`recomputed_ee_valid` 提示 ee FK 存在无效帧，BCA 消费评测 ee 位姿时须健壮（无效时跳过对约束）。
+4. **（新）数据规模**：G1_Dex1_* 数据集已见 100 个（API 上限截断），G1_Brainco_* 49 个——官方数据生态双末端并行扩张（评测只用 Dex1）。
+5. LeRobot v3 结构复核：`meta/tasks.parquet`（语言指令）、`meta/info.json`、`meta/stats.json`、`meta/episodes/`——DM 管线可按 episode 元数据批量回放。
+6. example_policy.py 复核一致：`lower_body` 在最小键声明内（[-4,-2,0]）、cam_right_high 不在——B13 结论维持。
+7. README §5（N 连续端口/状态隔离）与 §6（延迟稳定性与动作统计规律影响可信度）复核一致——EMB 的回归纪律与 §6 直接相关。
+8. 规则手册（feishu zh/en）仍登录墙；「榜首 <30%」仍为用户先验，未核实。
+9. DuckDuckGo/Bing HTML 搜索被反爬拦截，新闻侧无增量可采；以官网与 GitHub/HF 一手源为准。
 
 **直觉与动机**：
 
-1. **SLAM → 桌面是地图，物体是路标**：SLAM 的本质不是「机器人移动」，而是「在噪声观测上维护一张带身份的持久地图」。桌面任务是其镜像问题：相机不动、物体动——路标会自己走。B12 的 PGT 给了 cm 级位置流，但没有身份、没有记忆：人把两个杯子对调，位移检测只看到「两个东西都动了」，DSR 无法表达「对调」。物体级地图把事件从「像素位移」升级为「地图差分」：MOVE / REMOVE / SWAP / ADD / RETURN 五类，恰好覆盖人为干扰轴的全部基本操作；遮挡后重见（loop closure）保住 ID 与历史；大扰动后全局重定位（relocalization）；同形物体（StackBowls 同色碗）自动降级为簇级事件。地图还是「已完成步骤」的物理账本：placed 地标 = 已得分资产，CBF 保护它 = 步骤分防守；语言指令经轻量 grounding 关联到地标 → 目标集 T，非目标地标即干扰物（KNOCK 判别、WRONG_TARGET 校验的前提）。
-2. **多模态融合 → 在证据层融合，而不是像素层**：像素级/特征级融合要动 base 或加重型网络，违反 wrapper 轻量与 base 无关原则；证据级融合（log-odds × 可靠度 + N 源确认）把 B11-B12 所有检测器（头相机×2、腕相机×2、本体残差、地图动力学）统一成「带权投票」，B11 的双帧确认只是其特例（两个时间片 → 推广为 M 个源/片的加权确认）。关键增量是**状态条件化可靠度**：运动模糊 → 视觉降权、目标被手遮挡 → 腕相机接管、曝光/背景阶跃 → 外观降权几何保持、冻结帧 → 权重归零、腰运动 → H 失稳降权——直接攻击整条 wrapper 线最大的历史风险（误报，R-B1101/R-B1207）。副产物「双单应高度探针」：两个头相机各有桌面单应 H_L/H_R，同一高度 h 的点经两个 H 反投影到桌面得到两个不同交点，视差 ‖p_L−p_R‖=ρ(h) 随 h 单调增长，用 ee 已知高度（本体精确给出）两点标定即可免深度测高——HangCup/PlacePhotoFrame 这类「悬空/竖立」任务从「腕相机兜底」升级为「头相机直接量」。
-3. **多机协作 → 双臂是两个共享地图的智能体**：双臂 ee_pose 均在 obs 中以 base 系直接给出 → 臂-臂距离是**零标定的精确几何**，双臂对约束（pairwise CBF）比 B8/B12 的「臂-物 CBF」更免费更可靠（后者还要靠 PGT）。再叠：目标物互斥锁（地图上同一地标同一时刻只允许一只臂持有，防双臂抢同一杯）；交接 watch（双 ee 接近 + 夹爪状态互补 → 进入交接段：r_obj 阈值收紧、tail-hold 强化、抑制被持物的 MOVE 误报——交接是合法移动）。N 机并行评测一侧归 RTC 继承（Approach 2 共享后端 + 严格端口状态隔离）；「跨端口统计共享」疑似触碰状态隔离红线 → 隔离进 backlog，默认关闭。
+1. **行为树 → 编排层，而非规划器**：BT 不负责「想出动作」（那是 base 的事），只做三件事——①上下文注入：活动节点给 SSM 的 (c,u) 提供结构语义；②恢复决策：结构断言失败时回退到最近稳定节点，恢复策略查 DM 片段库；③结构记账：memory Sequence 记忆已完成步骤，已 placed 的资产永不重做（步骤分防守的运行时形式化）。SSM 与 BT 的关系是「观测 vs 期望」：SSM 说 base 在做什么，BT 说任务本应处于什么阶段；偏差 d_align 就是「任务脱轨」信号——B11 DSR 的逐事件恢复由此升级为**结构驱动恢复**。BT 模板按任务族参数化（单臂抓放/双臂对称/双臂交接/插入工具/堆叠），条件谓词全部读 OMS/EMF/PGT——B13 的地图与证据融合在 BT 里找到消费方，也首次被「任务结构」串成整体。
+2. **演示方案 → 别人拿 32k 演示训模型，我们再免费挖一层结构**：32.2k episodes 的「第二用途」是结构知识库。离线批量回放（5Hz 重采样 + PGT/OMS）即可从每段演示无监督挖出四类资产：**阶段时序图**（先抓后放、双臂先后/交接结构）；**布局先验**（初始/目标位置分布 → OMS 初始置信、PGT ROI）；**物体尺度表**（CBF 避让半径、bi-H 测高先验）；**恢复片段库**——演示中人类的失败-纠正片段（抓空重试、掉落重抓、放置失败重放），由阶段串的非单调模式自动检出。核心洞见：评测里一定会出错，而「怎么从错误里恢复」在演示数据里是现成的人类答案；头部端到端方案把这些片段和正确片段一起喂进梯度里平均掉了，我们把它们显式提取为恢复模板——这是榜单方案几乎不可能拥有的免费结构先验。
+3. **对比实验 → 从调参到可证伪的取舍**：真机评测有真实随机性（初始布局、人为干扰时机），没有方差估计，一切「提升 2pt」都可能只是噪声。EMB 把 B13 的 e-B130x 升格为工程纪律：配置驱动矩阵（任务×场景×模块开关×base×种子）、同段配对 A/B、显著性门槛（Δ≥3pt 且配对 p<0.05 才采纳）、base 无关性验证（≥2 个 base 上 wrapper 增益方向一致才算数）、发布前标准回归集（32 任务×≥20 段，快筛/标准/全量三档）。README §6 明说延迟稳定性与动作统计规律会影响可信度评估——回归纪律同时是可信度工程。
 
 **直觉核心洞见**：
 
-- **SLAM → 事件语义化**：五类泛化场景（位置/干扰物/背景/未见物品/人为干扰）在「地图差分」视角下统一成一个问题——「地图哪里变了、变得可解释吗」。这是把五个评测轴折叠成一个机制的统一抽象，也是 OMS 最值得押注的理由。
-- **融合 → 可靠度是免费信息**：每一步观测里已经藏着「哪个模态现在可信」的信号（模糊度/遮挡接近度/曝光漂移/帧冻结/腰运动），不利用它，所有阈值只能按最坏情况设置 → 要么迟钝要么误报。
-- **协作 → 最便宜的几何先放最前**：本体 ee 位姿与关节都是评测白送的精确几何，应先于任何学习型感知使用；学习型感知（外观描述子）只用于几何无法分辨的身份问题。
+- **结构是免费的，问题只是从哪取**：任务结构信息同时存在于（a）演示数据里（DM）、（b）语言指令里（OMS grounding）、（c）运行时观测里（SSM/BT 对齐）。B11-B13 用了 (b)(c)，本轮补上 (a)——三者第一次闭环。
+- **失败片段比成功片段值钱**：成功率 30% 量级的赛事里，恢复能力直接兑换成分数；演示中的纠正行为是被所有人忽略的监督信号。
+- **没有显著性门槛的实验都是自欺**：先建方差估计，再谈改进；否则一切模块取舍都是在拟合噪声。
 
 **形式化骨架**：
 
-- 地图：L_t = {(id_i, p_i∈R², d_i(外观), σ_i, state_i∈{free,held_L,held_R,placed,gone})}；关联代价 c(i,j) = 马氏距离²(p̂_j, l_i) + β·外观距离²；匈牙利 + χ² 门。
-- SWAP 可辨识性：跨匹配残差均 < δ_in 且原位匹配残差 > δ_out → SWAP 成立；同形物 δ_in ≈ δ_out → 不可辨识 → 簇级事件降级。
-- 证据融合：S(h) = Σ_s w_s(x_t)·ℓ_s(h)；触发需 S(h) > τ ∧ 独立源计数 ≥ n_min（源多样性约束：至少一个非地图源）。
-- 双单应高度：ρ(h) = ‖p_L(h) − p_R(h)‖ 在两相机光轴不平行于桌面法线时严格递增（h=0 时 ρ=0）；ee 已知高度两点标定后单调反演。
-- 双臂对约束：h(q) = ‖p_L − p_R‖² − d_min²；最小范数修正仅作用于次臂，单步位置扰动 ≤ v_sec·Δt。
+- BT：T=(V,E)，Reactive Selector 优先级 Intervention>Safety>Recovery>Task（Task 为 memory Sequence）；谓词 = MapQuery(OMS)/EventQuery(EMF)/PoseQuery(PGT)。
+- 结构断言：d_align(t)=dist(σ_SSM(t), σ_BT(t))>θ_div → diverge 事件 → 恢复计划 = DM 片段库最近邻模式；memory 完成节点集合在恢复切换下单调不减（placed 资产不被重复操作）。
+- 阶段分段：g(帧序列)→7 阶段串（free/approach/pregrasp/grasp/transport/place/retreat），按 gripper 事件 + ee 速度分位 + 持有状态转移切分；一致性 = 同任务跨演示编辑距离中位数。
+- 恢复片段：阶段串局部非单调模式（place→grasp=放置失败重做；grasp→approach=抓空重试；transport→grasp=掉落重抓）→ 聚类 K 类恢复模式，各带参数（重试上限、重抓位姿偏移分布）。
+- EMB 采纳规则：Δ≥3pt ∧ 配对 p<0.05（回放方差估计；真机方差比 λ≥1 保守上界）。
 
-**最大风险 R-B1301**：同形/高相似物体（StackBowls、同色纸杯、SpellRobot 字块）使外观描述子失去分辨力，密集场景中关联身份漂移 → MOVE/SWAP 事件误语义。缓解：运动门控主导 + 簇级事件降级 + 歧义显式标记（宁可少说不可说错，误报直接烧步骤分）。次级风险 R-B1302：可靠度权重失准 → shadow 影子模式先行、保守回退 B12 双帧确认。
+**最大风险 R-B1401**：挖掘出的结构在评测泛化变体（未见物品/位置/背景）下失配 → 模板只编码「阶段结构」不编码实例，grounding 动态绑定，阶段图允许跳段（缺省默认为可跳过节点）；一切结构资产在 EMB 里按开/关可消融，失配即关。次级风险 R-B1402：DM 分段噪声（演示本身冗余）→ 鲁棒统计 + 跨演示聚类 + 抽样人工核对。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B13 产物：ATLAS —— 物体级桌面地图 × 证据融合 × 双臂仲裁
+# UB-B14 产物：ARGO —— 行为树编排 × 演示挖掘 × 实验矩阵
 
-> 承接 UB-B12（SENTRY）。本轮新增 3 个核心点（IP-B1301/IP-B1302/IP-B1303），升级 1 个继承点（PGT→v2），替代 1 个（DIP→EMF），修剪 1 项（立体蒸馏）。所有事实标注来源与检索日期 2026-12-04；推断标注「推断」。
+> 承接 UB-B13（ATLAS）。本轮新增 3 个核心点（IP-B1401 BOT / IP-B1402 DM / IP-B1403 EMB），升级 3 个继承点（DSR→v2、SSM→对齐、MFD→参照分布），修正 1 处 B13 事实误读（unifolm-vla 时间）。所有事实标注来源与检索日期 2026-12-04；推断标注「推断」。
 
 ## 0. 本轮检索事实底座
 
 | # | 事实 | 来源 | 检索日期 |
 |---|---|---|---|
-| F1 | 官网：32 任务 / 32000 episodes / 169h；提交流程=主页登记模型→预约测试时段→评测系统自动连真机→成功率+步骤分实时上榜单 | unibot.unitree.com（index/challenges.html） | 2026-12-04 |
-| F2 | leaderboard.html 与 runs.html 均 Coming Soon；runs 页将发布逐次评测的「完整评测视频」（可按用户/模型/任务过滤）→ 未来头部方案情报源 | 同上（leaderboard/runs.html） | 2026-12-04 |
-| F3 | README §1-§6 复核一致；§5：N 台测试机随机顺序评测、须暴露 8765..8765+N−1 连续端口、每端口独立完成全流程、共享后端必须并发+状态隔离 | github unibot_submission README | 2026-12-04 |
-| F4 | example_policy.py：chunk=8、图像栈 [-10,-5,-2,0]、resize 240×320/128×128、声明键**不含 cam_right_high**（最小键声明是官方示范）、reset 清回合态 | 同上 example/example_policy.py | 2026-12-04 |
-| F5 | 评测动作目录含 `action.pivot`(7)（下肢/腰部目标）；obs `lower_body`(15)=双腿+腰(yaw,roll,pitch) → 躯干运动评测中真实存在且可控 | README §2/§3 | 2026-12-04 |
-| F6 | 数据集含 `state_d435`(6)（头部相机位姿）、`action_d435`、`base_command`(4)、head_stereo rectified | HF G1_Dex1_HangCup README | 2026-12-04 |
-| F7 | HF collection 32 个 G1_Dex1_* 子集，各 0.97k-1.53k episodes（合计≈32.2k），2026-10-14 更新 | HF collection | 2026-12-04 |
-| F8 | 新浪科技（2026-07-10）：「两个任务」=①G1 通才模型评测（五类泛化场景）②32 任务集；**无第二多机赛道**；愿景含「多机评测集群」 | news.sina.cn | 2026-12-04 |
-| F9 | unitree.com/data 写「超 160 小时、3.3 万段」与挑战页 32000/169h 并存 → 以挑战页为准 | unitree.com/data | 2026-12-04 |
-| F10 | GitHub API：unifolm-wla（Apache-2.0）、unifolm-world-model-action（NOASSERTION）、**unifolm-vla（新，2026-11-30 更新，无 license 文件）** | api.github.com/orgs/unitreerobotics | 2026-12-04 |
-| F11 | 规则手册 zh/en（feishu 两链接）均 302 登录墙 | challenges.html 外链实测 | 2026-12-04 |
-| F12 | 「榜首成功率 <30%」：用户先验，仍未核实（榜单 Coming Soon） | — | 2026-12-04 |
+| F1 | 官网四页复核：32 任务/32000 episodes/169h 不变；提交流程（登记→预约→自动连真机→成功率+步骤分实时上榜）不变；leaderboard/runs 仍 Coming Soon | unibot.unitree.com（index/challenges/leaderboard/runs.html） | 2026-12-04 |
+| F2 | README §1-§6 复核一致：metadata 契约、obs/action 目录、token 双处校验、§5 N 连续端口 8765..8765+N−1 + 并发/状态隔离、§6 延迟稳定性与动作统计规律影响可信度评估 | raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 2026-12-04 |
+| F3 | example_policy.py 复核：chunk=8、lower_body 在最小键声明（[-4,-2,0]）、cam_right_high 不在声明中、图像栈 [-10,-5,-2,0] | 同上 example/example_policy.py | 2026-12-04 |
+| F4 | **修正 B13**：unifolm-vla push=2026-01-29（非 11-30，B13 误读 org 列表时间）；unifolm-world-model-action push=2026-03-18；unifolm-wla push=2026-09-29；均未归档 | api.github.com/repos/unitreerobotics/{unifolm-vla,unifolm-world-model-action,unifolm-wla} | 2026-12-04 |
+| F5 | **挑战集外新数据批次（2026-11-14~11-20）**：G1_Dex1_Packaged_Bread、Wash_Cherries、Toolbox_Storage、Tie_Sandal_Straps、Take_Out_The_Fan_And_Turn_It_On、Store_The_Badminton_Balls、Pink_Tool_Storage_Hard、Assemble_Stool、Fold_Clothes、G1_Brainco_Make_Sandwich；挑战 32 任务集（10-14 批）未变 | HF datasets API author=unitreerobotics（lastModified 排序） | 2026-12-04 |
+| F6 | Fold_Clothes README：1000 episodes / 1,177,275 frames / 10.9h / 30Hz / 双臂 / 随机放置于臂运动范围与头相机视野内 / 「数据非一次采集，条目间存在差异，训练需考虑」；license Apache-2.0 | HF G1_Dex1_Fold_Clothes README | 2026-12-04 |
+| F7 | StackBowls README 数据 schema 全貌：含 state_torso(6)、ee_pose_gripper_torso、waist_state_joint(3)、action_torso、action_d435、base_command(4)、pivot(7)、gripper_controls(4)、recomputed_ee_valid(1)；图像 head_stereo_left/right + wrist_left/right | HF G1_Dex1_StackBowls README | 2026-12-04 |
+| F8 | G1_Dex1_* 数据集 ≥100 个（API limit 截断）、G1_Brainco_* 49 个；LeRobot v3：meta/{tasks.parquet, info.json, stats.json, episodes/} | HF datasets API + StackBowls meta tree | 2026-12-04 |
+| F9 | 规则手册（feishu zh/en）登录墙（B13 已实测，本轮未重试）；「榜首 <30%」仍为用户先验未核实 | — | 2026-12-04 |
 
 ## 1. 核心设计
 
-### 1.1 IP-B1301 OMS：物体级桌面地图（Object-map & Relocalization System）
+### 1.1 IP-B1401 BOT：行为树编排层（Behavior-Orchestration Tree）
 
-**一句话**：在 PGT 的 cm 级度量地基上维护一张带身份、带记忆的物体级地图，把 DSR 事件从「像素位移」升级为「地图差分」五类语义（MOVE/REMOVE/SWAP/ADD/RETURN），并以 placed 地标保护与语言 grounding 服务于步骤分防守与干扰判别。
-
-**地图与关联**：
-```
-Algorithm OMS-Update (每步，事件驱动全量关联):
-  landmarks L = {l_i = (id, p∈R²(base系), h(高度,可空), d(外观),
-                        σ², state∈{free,held_L,held_R,placed,gone}, c)}
-  1. detections Z ← 2 头相机 ROI 跟踪 + 腕相机近场（经 PGT-v2 反投影/高度）
-  2. cost(i,j) = (p̂_j−p_i)ᵀΣ_ij⁻¹(p̂_j−p_i) + β·d_app²(ẑ_j, d_i)
-     → 匈牙利匹配，χ² 门拒绝；开销 O(n³), n≤20 → <1ms
-  3. 未匹配检测 → 候选新路标（连续 K=3 帧确认 → ADD）
-     未匹配路标 → lost 计数 > T_lost → gone（REMOVE 候选）
-  4. 地图差分事件（对比上一稳定地图）:
-     MOVE(id, p_old→p_new)   非持有时位移>τ_k   → 人挪动目标/干扰物
-     REMOVE(id)              非持有时消失       → 人拿走
-     ADD(id_new)             新物体出现         → 放入干扰物
-     SWAP(id_a,id_b)         双向位移 + 外观跨匹配确认（d_a 出现在 b 旧位、
-                             d_b 出现在 a 旧位，残差<δ_in 且原位匹配>δ_out）
-     RETURN(id)              lost 路标重关联（loop closure）→ 保 ID 保历史
-  5. 重定位：lost 比例 > θ_r → 全局外观优先重关联；
-     匹配率 < θ_m → 整图重建（丢 ID 重来）
-  6. 歧义标记：两路标外观距离 < δ_in 且空间接近 → 结成簇，
-     事件降级为 CLUSTER_MOVE（宁少说不错说）
-```
-
-**语言 grounding**：解析 `observation.language` → 目标物提及列表 → 与路标外观匹配 → 目标集 T；非目标路标 = 干扰物/受保护；KNOCK 判别（protected/placed 位移）与 WRONG_TARGET 校验（持物 ∉ T）由此获得语义。
-
-**事件 → DSR 动作映射**：MOVE(placed) → 步骤分防守（CBF 重新避让）；SWAP → 目标语义位置更新（重指认）；REMOVE(target) → 任务可能不可达 → DSR 重调度；ADD → 干扰物登记 → CBF 避让区扩张；RETURN → 恢复历史、抑制重复 ADD。
-
-**动机**：五类泛化场景在地图差分视角下统一为「地图哪里变了、可解释吗」；SWAP/RETURN 语义是任何像素位移方案表达不了的。
-
-**资源**：无新传感器；描述子用 HSV 直方图 + 64×64 模板 NCC（可选 128-d 小模型 embedding），<1ms/路标；纯 CPU。
-
-**风险**：R-B1301 同形物身份漂移（最大）；R-B1307 关联超预算 → 事件驱动全量关联 + ROI。
-
-### 1.2 IP-B1302 EMF：证据级多模态融合（Evidence-level Multimodal Fusion）
-
-**一句话**：把全部检测器统一为「log-odds 证据 × 状态条件化可靠度 + N 源确认」的原则化融合，替代 B12 的 ad-hoc DIP；B11 双帧确认成为其特例；直接攻击整条 wrapper 线的最大历史风险（误报）。
-
-**源与可靠度**：
-```
-sources s ∈ {HL, HR, WL, WR, PROP(本体残差), MAP(地图动力学), SHADOW(可选阴影base)}
-ℓ_s(h) = log P(evidence_s | h) / P(evidence_s | ¬h)     # 各检测器原生分数的 z 化
-w_s(x_t) ∈ [0,1] 由可观测健康特征调制:
-  运动模糊(帧差/Laplacian 方差大) → 视觉源降权
-  目标接近 ee（遮挡）→ 头相机降权、腕相机升权
-  曝光/背景直方图阶跃 → 外观通道降权、几何通道保持
-  冻结帧（哈希不变）→ 该相机权重=0
-  |Δwaist| 大（lower_body）→ PGT/头相机源降权直至重锚   # 新增 F5 修正
-  SHADOW：异步第二 base 对上一 chunk 的一致度（GPU 允许时）
-融合: S(h) = Σ_s w_s·ℓ_s(h)
-触发: S(h) > τ_h  且  #{s: w_s·ℓ_s(h)>0} ≥ n_min(默认2)
-      且源多样性约束（至少一个非 MAP 源）
-```
-双帧确认 = n_min=2、两源取同一检测器的两个时间片 → 被自然包含。
-
-**标定健康三元组**（跨模态自诊断）：MAP（头-H）vs 腕相机几何 vs 本体 ee 三者一致性残差 r_cal → H 漂移检测 → 触发 PGT 重锚（喂 PGT-v2）。
-
-**动机**：阈值按最坏情况设置必然「迟钝或误报」二选一；可靠度信息免费地藏在 obs 里。
-
-**风险**：R-B1302 权重失准 → shadow 模式先行 + 回退双帧确认。
-
-### 1.3 IP-B1303 BCA：双臂协作仲裁（Bimanual Collaboration Arbitration）
-
-**一句话**：把双臂视为共享一张 OMS 地图的两个智能体：零标定臂-臂对约束（ee 位姿白送）+ 目标物互斥锁 + 交接 watch；N 机评测侧归 RTC 继承，跨端口共享隔离进 backlog。
+**一句话**：以参数化行为树为运行时任务结构——Reactive Selector 优先级（Intervention > Safety > Recovery > Task），条件谓词全部读 B13 的 OMS/EMF/PGT；BT 只做上下文注入、结构断言驱动的恢复、memory 记账三件事，绝不指挥具体动作（那是 base 的事）。
 
 ```
-Algorithm BCA-Filter (每 chunk，最小干预):
-  1. 臂-臂对约束: h = ‖p_L_ee − p_R_ee‖² − d_min²
-     （p_L,p_R 直接取 obs 双臂 ee_pose_gripper_base —— 零标定精确几何；
-       肘部代理需 G1 URDF FK，公开可获，作为增强不作为依赖）
-     若 ḣ<0 且 h<margin → 最小范数修正使 ḣ ≥ −αh，只作用于「次臂」
-     （次臂 = 当前 SSM 阶段非执行臂）
-  2. 目标互斥锁: 双臂 SSM 上下文指向同一 OMS 地标 → 次臂 hold 直至主臂完成
-  3. 交接 watch: d_ee < d_c(≈12cm) 且夹爪状态互补（一闭一开）
-     → 交接段：r_obj 阈值×0.5、tail-hold 强化、抑制被持物 MOVE 事件
-  4. 触发率日志：被修改动作步比例监控（目标 ≤5%）
+树骨架（抓放任务族模板，32 任务参数化实例）:
+  Root(Reactive Selector, 优先级降序):
+    1. Intervention 子树 ← EMF 事件（人为干扰/掉落/误抓）挂起主分支
+    2. Safety 子树       ← CBF3D/BCA 使能开关
+    3. Recovery 子树     ← 结构断言失败时激活; 参数查 DM 恢复片段库
+    4. Task 骨架(memory Sequence):
+       Locate(target∈T) → Approach → Grasp → Verify(held) →
+       Transport → Place → Verify(placed) → [双臂任务: 角色序列/交接节点]
+       （节点缺省可跳过: 泛化变体下允许阶段缺失）
+
+Algorithm BOT-Tick (每步, O(depth)):
+  1. 更新谓词: MapQuery(OMS: is_placed/held_by/dist)、EventQuery(EMF)、PoseQuery(PGT)
+  2. tick: 沿活动路径评估; memory Sequence 完成节点集合单调不减
+     （invalidation 仅由 REMOVE(placed) 真实损失触发）
+  3. 结构断言: d_align = dist(ssm.phase, bt.expected_stage) > θ_div
+     → diverge 事件 → 恢复计划 = DM 片段库最近邻模式（含重试上限）
+  4. 输出: d = {stage_hint, context(c,u 增量), diverge, recovery_plan}
+  干预纪律: 仅在断言失败/事件到达时改变行为; 触发率日志目标 ≤5%
 ```
 
-**集群服务（继承深化）**：RTC Approach 2 共享后端 + per-port 状态隔离（F3 硬规则）；**跨端口统计共享/异构 per-port 配置 → backlog，默认关闭**，待规则确认（R-B1306）。
+**任务族模板**（推断，按 32 任务名分组）：单臂抓放（PackPhone/StoreEarphones…）、双臂对称（ArrangePlates/StackBowls…）、双臂顺序/交接（SyringeWaterTransfer/ZipUp…）、插入工具（PlugCharger/Unlock…）、堆叠（PaperCupStacking/SpellRobot…）。每实例仅参数化：目标地标数、placed 判据、双臂角色。
 
-**风险**：R-B1303 BCA 与 base 意图冲突（「打架」）→ 最小干预 + 触发率日志 + 阈值放宽。
+**动机**：SSM 与 BT 构成「观测 vs 期望」对——B11 DSR 从逐事件恢复升级为结构驱动恢复；步骤分防守从「CBF 被动物理保护」升级为「memory 记账 + 回退到最近稳定节点」的主动结构保护。
 
-### 1.4 PGT-v2（继承点升级）
+**风险**：R-B1401 结构失配泛化变体（最大）；R-B1403 BOT 与 base 冲突。
 
-1. **腰运动门控**：监控 lower_body 腰部三轴，|Δ| > ε_w → H 标记 stale（EMF 同步降权），下次 ee 触桌重锚；触桌间隙可用「腰补偿刚体变换」预测 H'——相机-腰刚体外参由 ≥3 个不同腰角下的 H 估计（hand-eye 式）离线解出，数据集侧用 state_d435 + 腰状态直接学习（F6）。
-2. **双单应高度探针**：H_L、H_R 各自反投影同一点到桌面 → ρ(h)=‖p_L−p_R‖ 单调（光轴不平行于桌面法线时），h=0 时 ρ=0；用 ee 已知高度（本体精确）在 5/10/15/20cm 四档标定 ρ⁻¹ → 免深度测高，服务 HangCup/PlacePhotoFrame 类悬空/竖立任务；头相机近共线致 SNR 不足时回退腕相机近场几何（R-B1305，B12 已有）。
-3. **跨模态标定健康**（见 EMF）喂重锚触发。
+### 1.2 IP-B1402 DM：演示挖掘管线（Demonstration Mining）
 
-## 2. 集成：PolicyWrapper v3
+**一句话**：32.2k 演示的「第二用途」——离线批量回放 PGT/OMS，无监督挖出四类结构资产（阶段时序图 / 布局先验 / 物体尺度表 / 恢复片段库），喂养 BOT/MFD/CBF/OMS 四个模块；零 GPU、一次离线、全 base 通用。
+
+```
+Algorithm DM-Mine (离线, 一次性):
+  输入: 32 个 G1_Dex1_* 子集 (LeRobot v3 parquet, meta 可批量枚举; F8)
+  for each episode (重采样 30Hz→5Hz):
+    1. 回放 PGT/OMS → 地标轨迹 + 夹爪/ee 速度/持有状态序列
+    2. 阶段分段 g(): free→approach→pregrasp→grasp→transport→place→retreat
+       （gripper 开合事件 + ee 速度分位 + 持有状态转移切分）
+    3. 恢复片段检出: 阶段串局部非单调模式
+       place→grasp = 放置失败重做; grasp→approach = 抓空重试;
+       transport→grasp = 掉落重抓  → 跨演示聚类 K 类恢复模式
+       （各带: 重试上限、重抓位姿偏移分布、成功率先验）
+    4. 统计: 初始/目标布局分布(位置先验→OMS 初始置信/PGT ROI);
+       物体尺度表(直径/高度→CBF 半径/bi-H 测高先验);
+       双臂时序图(谁先动/交接点→双臂模板角色);
+       正常残差分布→MFD 参照(替代手工阈值)
+  输出: assets/{stage_graph, layout_prior, scales, recovery_patterns, mfd_ref}
+  成本: 32.2k ep × ~1200 帧 × 5Hz × PGT 2ms ≈ 3.5 CPU·h; 16 核 <1h（推断）
+```
+
+**核心洞见**：演示中的失败-纠正片段是最值钱的部分——端到端训练把它们在梯度里平均掉，DM 把它们显式提取为恢复模板。评测成功率 30% 量级（用户先验，F9）意味着恢复能力直接兑换分数。
+
+**风险**：R-B1401 挖掘结构失配评测变体；R-B1402 分段噪声 → 鲁棒统计 + e-B1401 抽样核对；R-B1405 恢复片段过拟合演示者习惯 → 跨演示聚类取众数、保留 top-K 多样模式。
+
+### 1.3 IP-B1403 EMB：实验矩阵 harness（Experiment Matrix & Baseline）
+
+**一句话**：把 B13 的 e-B130x 从「实验设计」升格为工程纪律——配置驱动矩阵、同段配对 A/B、显著性门槛、base 无关性验证、发布前标准回归集（同时服务 README §6 可信度条款）。
+
+```
+harness: config = {task_subset, scenario, module_switches, base, seed}
+指标分层: 任务成功率 / 步骤分代理 / 事件 F1 / 干预率 / 延迟统计(§6)
+显著性: 同一回放段配对 A/B → Δ成功率 ≥ 3pt 且配对 p<0.05 才采纳
+  （方差由回放注入的重复实验估计; 真机方差比 λ≥1 保守上界）
+base 无关性: ≥2 base × {wrapper on/off} → 增益方向一致性矩阵
+  （没有它, 所有 wrapper 收益可能是单 base 的偶然）
+回归门槛: 标准回归集 32 任务 × ≥20 段; 快筛 2min / 标准 15min / 全量三档
+  发布前必跑; 任一任务步骤分代理回退 >门槛 → 拒绝发布
+```
+
+**动机**：真机评测噪声（布局/干扰时机随机）下，「先建方差估计再谈改进」；EMB 是所有结构资产（BOT/DM 产物）的开关与消融平台，失配即关。
+
+**风险**：R-B1404 成本失控 → 三档回归集分预算。
+
+### 1.4 继承点升级
+
+1. **DSR → v2**：恢复策略从「逐事件规则」变为「BT 回退到最近稳定节点 + DM 片段库最近邻模式」；恢复计划带重试上限与位姿偏移先验。
+2. **SSM → 期望-观测对齐**：新增 d_align 通道（BT 期望阶段 vs SSM 观测阶段），脱轨信号进入 RTC invalidate 条件。
+3. **MFD → 参照分布**：正常残差参照从手工阈值改为 DM 跨演示统计（per-task 分位数表）。
+4. **OMS/PGT/EMF/BCA/CBF3D/OTG/RTC**：维持 B13 设计；CBF 避让半径接入 dm.scales；BCA 消费 ee 位姿时处理无效帧（F7 `recomputed_ee_valid` 启示，推断）。
+
+## 2. 集成：PolicyWrapper v4
 
 ```python
-class AtlasPolicy:
-    def __init__(self, base_policy):
+class ArgoPolicy:
+    def __init__(self, base_policy, assets="dm_assets/"):
         self.base = base_policy          # WLA-1.0 / unifolm-vla / π0.5 ...
-        self.pgt = PGTv2()               # H_L/H_R + 腰门控 + bi-H 高度 + 标定健康
-        self.oms = OMS()                 # IP-B1301 物体地图 + map-diff 事件
-        self.emf = EMF()                 # IP-B1302 证据融合（替代 DIP）
-        self.bca = BCA()                 # IP-B1303 双臂仲裁
-        self.mfd = MFD(); self.ssm = SSM()
-        self.cbf = CBF3D(); self.otg = OTG(); self.rtc = RTC()
+        self.pgt = PGTv2()               # B13: H_L/H_R + 腰门控 + bi-H + 标定健康
+        self.oms = OMS(prior=assets)     # B13: 物体地图（初始置信 ← layout_prior）
+        self.emf = EMF(); self.bca = BCA()
+        self.mfd = MFD(ref=assets)       # 参照分布 ← DM
+        self.ssm = SSM(); self.cbf = CBF3D(radii=assets)
+        self.otg = OTG(); self.rtc = RTC()
+        self.dm  = DMAssets.load(assets) # IP-B1402: 离线结构资产
+        self.bot = BOT(dm=self.dm)       # IP-B1401: 编排树
 
     @property
     def metadata(self):
-        m = dict(self.base.metadata)     # 透传 base 契约并收窄
+        m = dict(self.base.metadata)     # 与 B13 相同的收窄透传（无新键需求）
         m["obs_delta_indices"] = {**m["obs_delta_indices"],
             "observation.state.left_ee_pose_gripper_base":  [-4, -2, 0],
             "observation.state.right_ee_pose_gripper_base": [-4, -2, 0],
-            "observation.state.lower_body": [-4, -2, 0],      # 腰门控（F5）
-            "observation.images.cam_right_high": [0]}         # bi-H 需双头相机
+            "observation.state.lower_body": [-4, -2, 0],
+            "observation.images.cam_right_high": [0]}
         m["image_resize"] = {**m.get("image_resize", {}),
             "observation.images.cam_left_high":  [240, 320],
             "observation.images.cam_right_high": [240, 320],
@@ -183,133 +177,126 @@ class AtlasPolicy:
         return m
 
     def get_action(self, obs):
-        m  = self.pgt.update(obs)                      # H 状态 + 像素/高度流
-        mp = self.oms.update(m, obs)                   # 地图 + 关联 + map-diff
-        f  = self.mfd.residuals(obs, mp, self.rtc.pending)
-        e  = self.emf.fuse(mp.events, f.evidence, self.pgt.health)  # 证据级融合
-        self.bca.sync(mp, e)                           # 目标锁 + 交接 watch
-        c, u = self.ssm.update(mp, e)
-        if e: self.rtc.invalidate()                    # 弃用剩余 chunk、停集成
+        m  = self.pgt.update(obs)
+        mp = self.oms.update(m, obs)                    # 地图 + map-diff 事件
+        f  = self.mfd.residuals(obs, mp, self.rtc.pending)   # 参照=DM 分布
+        e  = self.emf.fuse(mp.events, f.evidence, self.pgt.health)
+        self.bca.sync(mp, e)
+        d  = self.bot.tick(mp, e, self.ssm.phase)       # 结构断言+恢复决策+上下文
+        c, u = self.ssm.update(mp, e, hint=d.stage_hint)
+        if e or d.diverge: self.rtc.invalidate()        # 事件/脱轨 → 弃用剩余 chunk
         chunk = self.rtc.next_chunk(
             lambda: self._infer(obs, c, u), deadline=2 * self.rtc.p95)
-        chunk = self.bca.filter(chunk, obs)            # 臂-臂最小干预
-        chunk = self.cbf.filter3d(chunk, mp)           # 物体级限幅（保护 placed 地标）
+        chunk = self.bca.filter(chunk, obs, valid=self.pgt.ee_valid)
+        chunk = self.cbf.filter3d(chunk, mp)            # 半径 ← dm.scales
         return self.otg.tail_hold(chunk, phase=self.ssm.phase)
 
     def _infer(self, obs, c, u):
-        a = self.base.get_action(obs, context=(c, u))
-        return self.rtc.ensemble(a)                    # 事件时停用
+        return self.rtc.ensemble(self.base.get_action(obs, context=(c, u)))
 
     def reset(self):
-        self.oms.reset(); self.emf.reset(); self.bca.reset()
+        self.bot.reset(); self.oms.reset(); self.emf.reset(); self.bca.reset()
         self.mfd.reset(); self.ssm.reset(); self.rtc.reset()
-        self.pgt.reset_episode()   # H 与腰门控跨回合自愈保留；地图/跟踪/缓冲清空
-        self.base.reset()          # 官方语义：清每回合状态（F4）
+        self.pgt.reset_episode()   # H/腰门控自愈保留; 地图/缓冲清空
+        self.base.reset()          # 官方语义（F2/F3）
         return {"ok": True}
 ```
 
 ## 3. 形式化
 
-**定义 1（物体地图与关联）**：L_t 如上；关联代价 c(i,j) = (p̂_j−p_i)ᵀΣ_ij⁻¹(p̂_j−p_i) + β·d_app²(ẑ_j,d_i)，匈牙利最小化，χ² 门拒绝劣匹配。
+**定义 1（行为树与结构断言）**：树 T=(V,E)，节点类型 {Selector, Sequence(m), Parallel, Condition, Action}；σ_BT(t) = 活动路径中最深已确认节点的阶段标签；d_align(t) = dist(σ_SSM(t), σ_BT(t))；diverge ⟺ d_align > θ_div。
 
-**命题 1（SWAP 可辨识性）**：若描述子满足类内距 < δ_in、类间距 > δ_out（可由数据集统计标定），则 SWAP 判定充分条件为跨匹配残差 < δ_in 且原位匹配残差 > δ_out；同形物 δ_in ≈ δ_out 时不可辨识 → 必须降级簇事件。证明：跨匹配是两类间最近邻配对的置换检验，δ_in<δ_out 是置换可检测的充要间隙；δ_in→δ_out 时检验功效→0。□
+**命题 1（memory 单调性与资产不变式）**：memory Sequence 的完成节点集合 C(t) 在恢复切换下单调不减，除非显式 invalidation；invalidation 仅由 REMOVE(placed) 地图事件触发（物理损失）。故对任意 t，若 landmark l 的 placed 节点在 C(t) 中且 l 未被 REMOVE，则 Task 分支不会重做 l 对应子序列。证明：memory 语义下 Sequence 只增改标记位；Recovery/Intervention 分支不含 Task 子节点的完成标记；invalidation 条件由构造限制为 REMOVE(placed)。□（步骤分防守的运行时保证）
 
-**命题 2（双单应高度单调性）**：对桌面上方高度 h 的点 X，相机 c 的视线与 π_z=0 的交点 p_c(h) 满足 ρ(h)=‖p_L(h)−p_R(h)‖，h=0 时 ρ=0；当两相机中心连线在桌面法向分量非零（即两相机不互为对方的桌面镜像）时 ρ 严格递增 → ee 已知高度两点（h₁,h₂）线性标定即可反演。证明：视线-平面交点对高度仿射，视差向量 = (I−Π)·B·h/(深度因子)，B 为基线的水平-法向耦合项，法向分量非零保证耦合非零。□
+**定义 2（阶段分段与一致性）**：g(帧序列)→{free,approach,pregrasp,grasp,transport,place,retreat}*，由 gripper 事件、ee 速度分位、持有状态转移的规则切分；跨演示一致性 = 同任务演示对编辑距离的中位数 med ED。
 
-**定义 2（证据融合）**：S(h)=Σ_s w_s(x_t)·ℓ_s(h)；触发当且仅当 S(h)>τ_h ∧ 独立源计数 ≥ n_min ∧ 源多样性满足。
+**命题 2（恢复片段可检出性）**：失败-纠正片段在阶段串上表现为局部非单调模式（回退步长 ≥1）。若分段边界错误率 ≤ε（每边界至多引入 1 个阶段误差），则含 ≥2 步回退的片段被模式匹配检出的召回 ≥ 1−2ε。证明：片段两端边界各至多损失一个模式原子；内部阶段误差不改变非单调性。□
 
-**命题 3（FP 抑制，非正式）**：若各源证据在给定 h 下条件弱相关、w_s 只衰减幅度不翻转符号，则「加权门限 + n_min 源确认」的 FP 率被单源 FP 的组合积上界控制（≲ max_s q_s^{n_min}·C），随 n_min 指数下降；代价是少量召回，由 e-B1302 定标 τ。闭式留待实验拟合替代。□
+**定义 3（EMB 采纳规则）**：配置变更采纳 ⟺ Δ成功率 ≥ 3pt ∧ 同段配对检验 p<0.05；方差由 n 次回放注入重复估计。
 
-**定义 3（双臂对约束）**：h(q)=‖p_L−p_R‖²−d_min²；滤波为最小范数修正使 ḣ ≥ −αh，仅作用次臂。
-
-**命题 4（最小干预界）**：单步位置扰动 ≤ v_sec·Δt·cosθ（θ 为修正方向与原运动夹角），且次臂单步 ≤ 1 帧步长 → 语义轨迹偏移有界。□
+**命题 3（假采纳率控制，半形式化）**：若回放注入的重复实验给出成功率方差 σ̂²，配对检验在显著性 α 下假采纳率 ≤α；真机方差 σ_real = λ·σ̂（λ≥1 未知的保守上界）时，实际假采纳率仍 ≤ α·λ，超出部分由「Δ≥3pt 门槛」的效应量约束吸收（3pt ≥ 2·1.96·σ̂ 的样本量设计）。闭式功效分析留待 e-B1403 拟合。□
 
 ## 4. 复杂度
 
 | 模块 | 耗时 | 硬件 |
 |---|---|---|
-| PGT-v2 跟踪+反投影+bi-H | 2-4ms | CPU |
-| OMS 关联（事件驱动全量）+描述子 | 2-4ms | CPU |
-| EMF 融合 | <0.5ms | CPU |
-| MFD 残差 | <3ms | CPU |
-| BCA 对约束+滤波 | 1-2ms | CPU |
-| CBF3D + OTG tail-hold | 3-5ms | CPU |
-| wrapper 总计（不含 base） | ~12-19ms | CPU |
+| BOT tick（O(depth) 谓词评估） | <0.1ms | CPU |
+| DM-Mine（离线一次性） | ~3.5 CPU·h（5Hz；16 核 <1h） | CPU |
+| EMB 快筛/标准回归 | 2min / 15min per config | CPU + 本地 base |
+| B13 栈（PGT/OMS/EMF/MFD/BCA/CBF/OTG） | ~12-19ms | CPU |
 | base 推理 | 50-150ms | GPU |
 
-说明：wrapper 每 get_action 调用一次（摊销到 8 步 chunk），20ms 级开销占比可接受；OMS 关联仅检测变化时全量运行（R-B1307）。
+说明：BOT 每步评估的是活动路径（深度 ≤6），不是全树；DM 一次性成本摊销到全部任务/全部模块。
 
 ## 5. 风险表
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1301 | 同形物身份漂移（**最大**） | 运动门控主导 + 簇级降级 + 歧义标记 | 只做簇级事件 |
-| R-B1302 | EMF 权重失准 | shadow 影子模式先行、离线标定 | 回退 B12 双帧确认 |
-| R-B1303 | BCA 与 base 冲突 | 最小干预 + 触发率日志 ≤5% | 关闭滤波只留 watch |
-| R-B1304 | 腰运动致 H 失效 | 腰门控 + 数据集学腰补偿 | 触桌重锚 + 2D 退化 |
-| R-B1305 | bi-H 探针 SNR 不足 | 实测验证 | 腕相机近场几何（B12） |
-| R-B1306 | 跨端口共享违反状态隔离 | 默认关闭 | 规则确认前不做 |
-| R-B1307 | 关联超预算 | 事件驱动 + ROI | 降频至每 2 帧 |
+| R-B1401 | 挖掘结构失配泛化变体（**最大**） | 只编码阶段结构不编码实例；节点缺省可跳过；EMB 开关消融 | 关 BOT 结构断言，仅保留 memory 记账 |
+| R-B1402 | DM 分段噪声（演示冗余/多解） | 鲁棒统计（分位/众数）+ 跨演示聚类 | 抽样人工校对后重跑 |
+| R-B1403 | BOT 与 base 冲突/过度干预 | 仅断言失败时干预 + 触发率 ≤5% 日志 | 一键旁路（回归保障） |
+| R-B1404 | EMB 成本失控 | 三档回归集分预算 | 只跑标准集 |
+| R-B1405 | 恢复片段过拟合演示者习惯 | 跨演示聚类取众数 + top-K 多样模式 | 只保留重试上限类参数 |
+| R-B1301~07 | B13 全表维持 | 不变 | 不变 |
 
 ## 6. 继承点升级与修剪
 
 | 旧点 | 状态 | 说明 |
 |---|---|---|
-| B12 PGT | **升级 → PGT-v2** | +腰门控/腰补偿、+bi-H 高度探针、+标定健康输出；成为 OMS 度量地基 |
-| B11 DSR | **升级** | 事件语义：像素位移 → 地图差分（MOVE/REMOVE/SWAP/ADD/RETURN） |
-| B12 MFD | **升级** | r_obj 接入地图速度场；交接段阈值×0.5 |
-| B12 DIP | **被替代 → EMF** | ad-hoc 融合（双帧+简单合并）→ log-odds×可靠度+N 源确认 |
-| B12 RTC | 维持 | 集群服务细节继承；跨端口共享隔离进 backlog（R-B1306） |
-| B11 SSM/LAW | 维持 | wrapper 骨架扩为 v3 八模块 |
-| B12 SLCE | 维持 backlog | base 未定；MFD/OMS 事件继续是其天然标签源 |
-| B12 立体深度蒸馏 | **修剪 → 可选 backlog** | bi-H 探针若成立则优先级进一步下降；GPU 成本高 |
-| B8/B12 CBF3D | 维持 | 物体级限幅；BCA 补「臂-臂」轴（FK/ee 精确零标定） |
+| B11 DSR | **升级 → v2** | 恢复 = BT 回退 + DM 片段库最近邻模式（含重试上限/位姿先验） |
+| B11 SSM | **升级** | +d_align 期望-观测对齐通道；脱轨信号入 RTC invalidate |
+| B12 MFD | **升级** | 正常残差参照 ← DM per-task 分位数表 |
+| B13 OMS | 维持·新消费方 | 谓词接口 MapQuery() 暴露给 BT；初始置信 ← layout_prior |
+| B13 EMF/PGT-v2/RTC | 维持 | 事件流成为 BOT Intervention 分支驱动 |
+| B13 BCA | 维持·健壮化 | ee 无效帧时跳过对约束（F7 recomputed_ee_valid 启示，推断） |
+| B13 CBF3D | 维持·参数化 | 避让半径 ← dm.scales（替代手工逐任务调参） |
+| B13 e-B130x | **升格 → EMB** | 从实验设计升为常驻 harness + 回归纪律（IP-B1403） |
+| B12 SLCE / 立体蒸馏 | 维持 backlog | base 未定 |
+| B13 unifolm-vla 时间情报 | **修正（F4）** | push=2026-01-29；非 11-30 更新 |
 
 ## 7. 实验设计
 
-### e-B1301 OMS 地图与事件（含 bi-H 探针）
-- **数据**：32 子集回放采样 + 程序化扰动注入（对调/搬走/加入/遮挡后归还各 ≥100 例）
-- **基线**：B12 像素位移 + 双帧确认
-- **假设**：事件宏 F1 ≥ 基线 +15pt（SWAP/ADD 召回 ≥75%）；遮挡后 ID 保持率 ≥90%；重定位成功率 ≥85%；歧义簇场景误报 ≤2/100 步；bi-H 静物测高误差 ≤2cm（若 SNR 不足则记录并归入腕相机路线）
-- **指标**：关联 ID 保持率（MOTA 式）、事件 P/R/F1、重定位成功率、测高误差
+### e-B1401 DM 资产质量
+- **数据**：32 子集全量 5Hz 回放（挖掘产物）+ 抽样 200 段人工核对
+- **假设**：阶段分段边界准确率 ≥90%；恢复片段在注入失败的合成段上召回 ≥85%；布局先验与评测分布卡方一致性（p>0.05）；med ED < 2（跨演示一致性）
+- **指标**：分段边界准确率、片段召回、ED 中位数、资产覆盖率（每任务均产出 stage_graph/scales）
 
-### e-B1302 EMF 误报抑制
-- **数据**：回放注入模态退化（运动模糊/遮挡/冻结帧/曝光阶跃）× 真实事件，各 ≥50 例
-- **假设**：同等召回 ≥85% 下 FP ≤1/1000 步（基线 ~10/100 步量级 → 100× 改善）；消融：无可靠度 vs 有；SHADOW 消融（GPU 允许时）
-- **指标**：FP/千步、召回、检测延迟、消融差
+### e-B1402 BOT 端到端（回放注入）
+- **数据**：B13 扰动注入库（人为挪动/掉落/加入各 ≥100 例）× {无编排(B13 栈), +BOT}
+- **假设**：干扰后任务续行成功率 +10pt；重复劳动率（已 placed 被重动次数）→ 0；干预率 ≤5%；步骤分代理提升 ≥3pt（达 EMB 采纳门槛）
+- **指标**：续行成功率、重复劳动计数、干预率、步骤分代理、配对显著性
 
-### e-B1303 BCA 双臂仲裁
-- **数据**：双臂任务回放（StackBowls/StoreCups/ArrangePlates/PackBag）+ 注入交接掉落 ≥50 例
-- **假设**：滤波后臂-臂距离违规 = 0；被修改动作步 ≤5%；交接段 DROP 检出召回 ≥80%；与 B12 相比步骤分回归测试无回退
-- **指标**：违规数、修改率、交接检出 P/R、端到端步骤分回归
+### e-B1403 EMB 校准与 base 无关性
+- **数据**：≥2 base × {wrapper on/off} × 32 任务标准回归集；方差估计用 10 次重复注入
+- **假设**：wrapper 增益在两个 base 上方向一致（符号一致率 ≥90%）；σ̂ 估计稳定（相对标准误 <20%）；§6 延迟统计（p95/p99）在回归中受监控
+- **指标**：增益方向矩阵、σ̂、采纳/拒绝决策日志
 
 ## 8. 创新点清单状态
 
 | 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1301 OMS | 五类泛化轴统一为地图差分；SWAP/RETURN 语义独有 | 像素位移方案无身份无记忆 | 高 | 无新传感器 | ①关联实现 ②扰动注入评测 ③重定位 | 同形物 R-B1301 | **新增·主线·押注** |
-| IP-B1302 EMF | 误报是 wrapper 线最大历史风险 | DIP ad-hoc → 原则化证据融合 | 高 | 无（SHADOW 需 2×GPU） | ①可靠度特征 ②log-odds 融合 ③消融 | 权重失准 R-B1302 | **新增·主线** |
-| IP-B1303 BCA | 双臂协调被评分；ee 零标定精确 | 臂-物 CBF 之外的「臂-臂」轴+互斥锁+交接 | 高 | 无（肘 FK 需公开 URDF） | ①对约束 ②锁/watch ③交接评测 | 与 base 冲突 R-B1303 | **新增·主线** |
-| PGT-v2（继承） | 腰动是预期条件（F5）；悬空物需高度 | B12 无腰门控无测高 | 高 | 数据集离线 | ①腰门控 ②bi-H 标定 | SNR R-B1304/05 | 继承·升级 |
-| DSR/MFD（继承） | 事件语义化后检测与恢复更准 | — | 高 | — | — | — | 继承·升级 |
-| RTC/SSM/LAW/SLCE/CBF3D | — | — | — | — | — | — | 继承·维持 |
-| 跨端口统计共享 | 多机协作的直接外推 | 疑违反状态隔离 | 低 | — | 规则确认后评估 | 违规 R-B1306 | 隔离·backlog |
-| 立体深度蒸馏 | 悬空物深度 | GPU 成本；bi-H 可替代 | 中 | 1×GPU | 待 bi-H 结论 | 成本 | 修剪·backlog |
+| IP-B1402 DM | 32k 演示的结构第二用途；失败片段是免费恢复先验 | 头部方案把演示只当训练燃料 | 高（纯 CPU 离线） | 32 子集数据 + 16 核一次性 | ①回放管线 ②分段/片段挖掘 ③资产导出 | 失配 R-B1401 / 分段噪声 R-B1402 | **新增·主线·押注** |
+| IP-B1401 BOT | 栈缺任务级结构；步骤分防守需记账 | SSM 观测侧 vs BT 期望侧；memory 记账+回退 | 高 | 无 | ①模板库 ②谓词接入 ③断言/恢复 | 失配 R-B1401 / 冲突 R-B1403 | **新增·主线** |
+| IP-B1403 EMB | 真机噪声下无显著性=自欺；§6 可信度 | 调参 → 可证伪取舍 + 回归纪律 | 高 | 本地 CPU + 回放库 | ①harness ②方差估计 ③base 矩阵 | 成本 R-B1404 | **新增·主线** |
+| DSR-v2/SSM/MFD（继承） | 结构驱动恢复 + 对齐信号 + 参照分布 | — | 高 | — | — | — | 继承·升级 |
+| OMS/EMF/BCA/PGT-v2/RTC/CBF3D（继承） | B13 主线维持；新增消费方 | — | 高 | — | — | — | 继承·维持 |
+| 跨端口统计共享 | 维持 backlog（R-B1306） | — | 低 | — | — | — | 隔离·backlog |
+| SLCE / 立体深度蒸馏 | 维持 backlog | — | — | — | — | — | backlog |
 
 ## 9. 来源清单（检索日期均为 2026-12-04）
 
-1. 官网首页/挑战赛/榜单/运行记录：https://unibot.unitree.com（index/challenges/leaderboard/runs.html）
+1. 官网四页（index/challenges/leaderboard/runs.html）：https://unibot.unitree.com
 2. unibot_submission README §1-§6：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md
 3. example_policy.py：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py
-4. HF collection「UniBot-V1 Challenge Dataset」：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-5. G1_Dex1_HangCup README：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/README.md
-6. GitHub org repos API（unifolm-wla / unifolm-world-model-action / unifolm-vla）：https://api.github.com/orgs/unitreerobotics/repos
-7. 新浪科技 2026-07-10 报道（「两个任务」澄清）：https://www.sina.cn/news/detail/5319217530274059.html
-8. 宇树官方数据页（33k/160h 口径）：https://www.unitree.com/data/
-9. 规则手册 zh/en（feishu，302 登录墙）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh / https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-10. 「榜首成功率 <30%」：用户先验，未核实（榜单 Coming Soon）
+4. GitHub 单仓 API（unifolm-vla / unifolm-world-model-action / unifolm-wla）：https://api.github.com/repos/unitreerobotics/unifolm-vla 等
+5. GitHub org repos（pushed 排序）：https://api.github.com/orgs/unitreerobotics/repos?sort=pushed
+6. HF datasets API（author=unitreerobotics，lastModified 排序；G1_Dex1 ≥100 / G1_Brainco 49）：https://huggingface.co/api/datasets?author=unitreerobotics
+7. G1_Dex1_Fold_Clothes README（1000ep/10.9h/随机放置/数据差异声明）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Fold_Clothes/raw/main/README.md
+8. G1_Brainco_Make_Sandwich README（BrainCo 末端/多步任务）：https://huggingface.co/datasets/unitreerobotics/G1_Brainco_Make_Sandwich/raw/main/README.md
+9. G1_Dex1_StackBowls README（schema 全貌）+ meta 树（tasks.parquet/info.json）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_StackBowls
+10. 「榜首成功率 <30%」：用户先验，仍未核实（榜单 Coming Soon）
 
 ## 10. 本轮最值得押注
 
-**OMS（物体级桌面地图）**——它把五类泛化评测轴折叠成一个统一的「地图差分」机制，SWAP/RETURN 等语义是所有像素位移方案表达不了的，且完全骑乘在已建成的 PGT 度量地基上。
+**DM（演示挖掘管线）**——把 32k 演示当结构知识库而不是训练燃料：零 GPU、一次离线，挖出的恢复片段库同时喂养 BOT 恢复、MFD 参照、CBF/OMS 先验；「人类演示中的失败-纠正片段」是榜单端到端方案几乎不可能想到去提取的免费结构先验。
 <!-- ARTIFACT:END -->
