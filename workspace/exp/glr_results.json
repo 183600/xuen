@@ -1,0 +1,228 @@
+{
+  "config": {
+    "K": 8,
+    "N_REAL": 24,
+    "N_SIM": 400,
+    "SE_OFF": 0.03,
+    "TOP_R": 4,
+    "alpha": 0.2,
+    "regimes": {
+      "clean": {
+        "beta": 0.0,
+        "rho_shared": 0.0,
+        "sim_bias_frac": 0.0,
+        "sim_diff_bias": 0.0
+      },
+      "same_source": {
+        "beta": 0.05,
+        "rho_shared": 0.8,
+        "sim_bias_frac": 1.0,
+        "sim_diff_bias": 0.02
+      },
+      "shift": {
+        "beta": 0.1,
+        "rho_shared": 0.2,
+        "sim_bias_frac": 0.2,
+        "sim_diff_bias": 0.05
+      }
+    },
+    "sigma_d": 0.18,
+    "trials_per_cell": 600,
+    "weights": {
+      "off": 0.4,
+      "real": 1.0,
+      "sim": 0.7
+    }
+  },
+  "leaderboard": {
+    "clean": {
+      "b17_consistency": {
+        "champion_accuracy": 0.9433333333333334,
+        "disc_rate": 0.8133333333333334,
+        "discoveries_per_trial": 3.11,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 0.0,
+        "true_discoveries_per_trial": 3.11
+      },
+      "b17_plus_real": {
+        "champion_accuracy": 0.7533333333333333,
+        "disc_rate": 0.6616666666666666,
+        "discoveries_per_trial": 2.19,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 74.64,
+        "true_discoveries_per_trial": 2.19
+      },
+      "dalf_brown_bh": {
+        "champion_accuracy": 0.7383333333333333,
+        "disc_rate": 0.6633333333333333,
+        "discoveries_per_trial": 1.9733333333333334,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 84.52,
+        "true_discoveries_per_trial": 1.9733333333333334
+      },
+      "iu_fusion": {
+        "champion_accuracy": 0.7383333333333333,
+        "disc_rate": 0.6633333333333333,
+        "discoveries_per_trial": 1.9733333333333334,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 84.52,
+        "true_discoveries_per_trial": 1.9733333333333334
+      },
+      "prod_evalue_ebh": {
+        "champion_accuracy": 0.9216666666666666,
+        "disc_rate": 0.8533333333333334,
+        "discoveries_per_trial": 2.7533333333333334,
+        "fdp_mean": 0.0027777777777777775,
+        "fdr_mean": 0.0027777777777777775,
+        "real_episodes_per_trial": 84.52,
+        "true_discoveries_per_trial": 2.7483333333333335
+      },
+      "proxy": {
+        "champion_accuracy": 0.95,
+        "disc_rate": 0.0,
+        "discoveries_per_trial": 0.0,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 0.0,
+        "true_discoveries_per_trial": 0.0
+      }
+    },
+    "same_source": {
+      "b17_consistency": {
+        "champion_accuracy": 0.9066666666666666,
+        "disc_rate": 0.83,
+        "discoveries_per_trial": 3.065,
+        "fdp_mean": 0.0010317460317460319,
+        "fdr_mean": 0.0010317460317460319,
+        "real_episodes_per_trial": 0.0,
+        "true_discoveries_per_trial": 3.058333333333333
+      },
+      "b17_plus_real": {
+        "champion_accuracy": 0.7466666666666667,
+        "disc_rate": 0.6683333333333333,
+        "discoveries_per_trial": 2.1616666666666666,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 73.56,
+        "true_discoveries_per_trial": 2.1616666666666666
+      },
+      "dalf_brown_bh": {
+        "champion_accuracy": 0.7366666666666667,
+        "disc_rate": 0.6683333333333333,
+        "discoveries_per_trial": 1.9683333333333333,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 83.8,
+        "true_discoveries_per_trial": 1.9683333333333333
+      },
+      "iu_fusion": {
+        "champion_accuracy": 0.7366666666666667,
+        "disc_rate": 0.6683333333333333,
+        "discoveries_per_trial": 1.9683333333333333,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 83.8,
+        "true_discoveries_per_trial": 1.9683333333333333
+      },
+      "prod_evalue_ebh": {
+        "champion_accuracy": 0.93,
+        "disc_rate": 0.8716666666666667,
+        "discoveries_per_trial": 2.7316666666666665,
+        "fdp_mean": 0.006388888888888889,
+        "fdr_mean": 0.006388888888888889,
+        "real_episodes_per_trial": 83.8,
+        "true_discoveries_per_trial": 2.72
+      },
+      "proxy": {
+        "champion_accuracy": 0.9483333333333334,
+        "disc_rate": 0.0,
+        "discoveries_per_trial": 0.0,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 0.0,
+        "true_discoveries_per_trial": 0.0
+      }
+    },
+    "shift": {
+      "b17_consistency": {
+        "champion_accuracy": 0.9166666666666666,
+        "disc_rate": 0.825,
+        "discoveries_per_trial": 2.966666666666667,
+        "fdp_mean": 0.0010317460317460319,
+        "fdr_mean": 0.0010317460317460319,
+        "real_episodes_per_trial": 0.0,
+        "true_discoveries_per_trial": 2.96
+      },
+      "b17_plus_real": {
+        "champion_accuracy": 0.765,
+        "disc_rate": 0.6816666666666666,
+        "discoveries_per_trial": 2.1133333333333333,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 71.2,
+        "true_discoveries_per_trial": 2.1133333333333333
+      },
+      "dalf_brown_bh": {
+        "champion_accuracy": 0.7466666666666667,
+        "disc_rate": 0.6816666666666666,
+        "discoveries_per_trial": 1.9416666666666667,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 83.36,
+        "true_discoveries_per_trial": 1.9416666666666667
+      },
+      "iu_fusion": {
+        "champion_accuracy": 0.7466666666666667,
+        "disc_rate": 0.6816666666666666,
+        "discoveries_per_trial": 1.9416666666666667,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 83.36,
+        "true_discoveries_per_trial": 1.9416666666666667
+      },
+      "prod_evalue_ebh": {
+        "champion_accuracy": 0.9383333333333334,
+        "disc_rate": 0.875,
+        "discoveries_per_trial": 2.7183333333333333,
+        "fdp_mean": 0.0013888888888888887,
+        "fdr_mean": 0.0013888888888888887,
+        "real_episodes_per_trial": 83.36,
+        "true_discoveries_per_trial": 2.715
+      },
+      "proxy": {
+        "champion_accuracy": 0.945,
+        "disc_rate": 0.0,
+        "discoveries_per_trial": 0.0,
+        "fdp_mean": 0.0,
+        "fdr_mean": 0.0,
+        "real_episodes_per_trial": 0.0,
+        "true_discoveries_per_trial": 0.0
+      }
+    }
+  },
+  "paired_vs_unpaired": {
+    "gap": 0.12,
+    "paired_power": {
+      "20": 0.1925,
+      "40": 0.3025,
+      "80": 0.5225,
+      "160": 0.7275,
+      "320": 0.9425
+    },
+    "unpaired_power": {
+      "20": 0.2375,
+      "40": 0.245,
+      "80": 0.4375,
+      "160": 0.6925,
+      "320": 0.9225
+    }
+  },
+  "rank_inversion_clean": {
+    "kendall_tau_mean": 0.8446428571428571,
+    "rank_inversion_rate": 0.0
+  }
+}

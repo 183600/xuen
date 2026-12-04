@@ -5,6 +5,8 @@ import math
 import os
 import re
 import sys
+from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -74,6 +76,21 @@ class Config:
     workspace: str = ""
     tui: bool = False
     color: bool = False
+
+
+def _is_text_value(value: Any) -> bool:
+    """标量值可以安全地转成字符串；二进制与容器不行。
+
+    YAML 的 !!binary / !!set / 序列 / 映射被 str() 得到的是 Python repr
+    （"b'ws'" / "{'ws'}" / "['a']"），不是用户写下的文本，配置阶段必须拒绝。
+    """
+    if isinstance(value, str):
+        return True
+    if isinstance(value, (bytes, bytearray)):
+        return False
+    if isinstance(value, (Mapping, AbstractSet, Sequence)):
+        return False
+    return True
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
@@ -369,6 +386,7 @@ def _validate(cfg: Config) -> None:
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
       6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+        （!!binary / !!set 等二进制与容器值同样拒绝，不能 str() 成 Python repr）
        7. expansion: agent.command & rounds.judge_command must contain a
             placeholder that will actually be substituted
        8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
@@ -458,9 +476,11 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
+    if not _is_text_value(cfg.extra_notes):
+        raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, set, frozenset, bytes, bytearray)):
+    if not _is_text_value(cfg.workspace):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
