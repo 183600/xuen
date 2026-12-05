@@ -82,15 +82,6 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
-def _parse_workspace(value: Any) -> Any:
-    """workspace 是字符串字段：YAML 数值标量（如 workspace: 2024）按字面量
-    转成字符串，避免下游 Path()/realpath() 收到 int/float；其余类型原样
-    返回，由 _validate_structured 统一拒绝（list/dict/bytes 等）。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
@@ -366,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
