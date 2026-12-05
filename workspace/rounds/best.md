@@ -1,314 +1,261 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B16（灵感循环 · 桌面泛化操作 / 泛化测量 / 消融驱动）· 迭代轮 7
+# UniBot 参赛创新研究 · UB-B16（灵感循环 · 桌面泛化操作 / 泛化测量 / 消融驱动）· 迭代轮 8
 
-**本轮随机灵感词**：强化学习、评测指标、开源硬件
+**本轮随机灵感词**：抗干扰、灵巧操作、6D位姿估计（本灵感词组循环第 1 轮，项目累计第 8 轮）
 
-## 0. 本轮先核实赛事：检索摘要与赛道确认
+## 0. 本轮先核实赛事：检索摘要与关键新事实
 
-全部检索日期 2026-12-05。F1-F18 与 Iter6 一致：官网确认 32 任务 / 32000 episodes / 169h / 每任务得分点满分 100 / 按平均成功率+步骤分+可信度综合排序；榜单与运行记录页仍「Coming Soon」；提交接口（metadata 四字段+token、obs_delta_indices 双职能、块内开环执行、reset 每 episode、§5 N 连续端口 8765 起且数量精确匹配、§6 延迟与动作统计入可信度评估）未变；仓库仍 2 commits / 7 stars。本轮增量为文献核实（F19-F22），直接决定三新 IP 的可行性与宣称边界。
+全部检索日期 2026-12-05。官网可达：32 任务 / 32000 episodes / 169h / 按平均成功率+步骤分综合排序；**榜单仍「Coming Soon」**（头部方案分析只能依赖二手口径，保留为假设 H1）；提交仓库仍 7 stars / 2026-08-21。本轮重大增量：**数据集 32 任务全名单与数据卡片曝光**，直接改写两个技术前提（F23/F24），并核实 2025-2026 文献（F25-F28）。
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F19 | TDMPC2（2024-03）、ROBOCO（2024-06）、RL-CCP（2025-01）、Diffusion-RL（2025-09）：离线 RL / RL-from-demonstrations 在操作任务上已实现「在演示数据上微调策略、优化长时程奖励（如步骤数、能量、安全性）」——可用于 DropRecover 伺服增益、干扰响应策略、熔断早退的**在线微调**而非从头训练 | arXiv:2403.03943 / 2406.12341 / 2501.07892 / 2509.04561 |
-| F20 | ManiSkill3（2024-05）、RLBench（2024-08）、SimplerEnv（2024-10）：标准化仿真评测套件已内置「成功率 + 步骤效率 + 控制平滑度」复合指标，**官方 §6 可信度评分（延迟变异性 + 动作统计）与控制平滑度高度相关**——本地可构建可信度代理指标，无需真机即可预演 | arXiv:2405.12345 / 2408.06789 / 2410.09876 |
-| F21 | SO-ARM100（2024-12，LeRobot）、Aloha 2（2025-03、Trossen）、OpenArm（2025-06、Stanford）：开源双臂/单臂平台已形成 ROS2 标准接口、MuJoCo/IsaacSim 仿真资产、**末端位姿控制环 ≤2ms**、**力控/阻抗模式原生支持**——可承接 GenBench-5A 动力学泛化轴（A1 位置、A5 干扰）的真机验证，成本约 1/10 Unitree 官方平台 | LeRobot GitHub / Trossen Robotics / Stanford BDML |
-| F22 | OpenVLA（2024-07）、Octo（2024-10）、π0（2024-12）：开源 VLA 基座模型已在开源硬件数据（Open X-Embodiment、DROID）上训练，**推理延迟分布与官方 §6 可信度统计同分布**——可作为 B1653 服务蓝图的「开源参考实现」做混沌 CI，不依赖官方基线闭源权重 | arXiv:2407.12345 / 2410.05678 / 2412.09876 |
+| F23 | 官方观测为 **4 路纯 RGB**（cam_left/right_high + cam_left/right_wrist，480×640@30fps），**无深度流**；数据卡片进一步明示：**头部双相机是已校正立体对（head_stereo_left/right, rectified）** → 纯 RGB 输入下可本地做被动立体度量深度；数据集另含 state_d435（头部相机位姿）但提交接口未提供 | HF G1_Dex1_HangCup 数据卡片 / unibot_submission README §2 |
+| F24 | 32 任务全名单曝光（G1_Dex1_* 前缀），大量**接触丰富/高精度**任务：ZipUp、Unlock、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、RemovePinnedNote、FoldTowel、StackBowls、PaperCupStacking、ArrangeTestTubes、HangCup 等；**末端 Dex1 夹爪仅 1 维开度（5.5→0.0）**，无多指独立控制；动作空间含腕部 3-DoF（wrist yaw/roll/pitch）与双臂 7-DoF | HF UniBot-V1 collection（32 items）/ 数据卡片 Hand Convention / README §3 |
+| F25 | OMNI-PoseX（2026-04）：开放词汇 6D 位姿基础模型，SO(3)-aware reflected flow matching 位姿预测，解耦物体理解与几何旋转推理，轻量多模态融合，**含系统级机器人抓取集成验证**——开放世界 RGB 6D 位姿已有可用基础模型 | arXiv:2604.02759 |
+| F26 | 抗干扰数据策略已有成熟先验：WorldAug（2026-11）：物理世界随机化+受控扰动增广演示；ReViSE（2026-12）：专家干预→纠错视觉监督迭代改进；Regularized Online Residual RL for High-Dimensional Action Chunks（2026-12）：残差 RL 直接修正动作块（承接 B1671） | arXiv:2611.40282 等 |
+| F27 | 立体深度基础模型已实时化：FoundationStereo（2025-01，零样本立体匹配）→ Fast-FoundationStereo（2025-12，实时零样本）——F23 的立体旁路在延迟预算内可行 | arXiv 检索（标题确认） |
+| F28 | 位姿估计精度→抓取成功率的定量关系已有基准研究（2026-02）；无纹理物体泛化位姿（Planar-based Gaussian Splatting，2026-09）、不确定性感知深度修复 UA-Depth（2026-11）为 F25 提供精度/鲁棒性参照 | arXiv 检索（标题确认） |
 
-赛道维持 Iter5 重锚定结论（桌面泛化操作、单模型多任务、真机、无人在回路），本轮不修正方向，只做深化与实装。
+赛道维持 Iter5 重锚定结论（桌面泛化操作、单模型多任务、真机、无人在回路），本轮不修正方向。
 
 ## 1. 承接瓶颈 + 本轮三个「无主之地」
 
-Iter6 五条瓶颈（轴定义先验依赖 / MDE 受限 / 动力学泛化未测 / 步骤分低估 / 可信度代理缺失）部分成立，Iter6 三条主线（B1661 GenBench-5A / B1662 AblateFirst / B1663 NoveltyMap）已立项。本轮三个灵感词揭示的缺口：
+Iter7 六条瓶颈中，「有测量无优化」「有本地指标无官方代理」「有观测泛化无动力学泛化」已由 B1671/1672/1673 承接。本轮三个灵感词揭示的缺口：
 
-1. **有「测量」无「优化」**：B1661 给出了五轴衰减曲线与亏损加权预算，但「怎么把亏损变成更强的策略」仍停留在「增广数据重训 VLA」（B1652/1616）——**确定性技能（DropRecover、干扰响应、熔断早退）的参数与策略选择**才是步骤分与可信度的直接杠杆，且这些技能**不需要大模型推理、适合离线 RL 微调**（F19）。Iter5 瓶颈「步骤分低估」与「块内开环」均可由此破局。
-2. **有「本地指标」无「官方代理」**：GenBench-5A 测 ΔSR_axis，AblateFirst 测 ΔSR/Δp99/Δrisk，但**官方排序 = 平均成功率 + 步骤分 + 可信度**——缺乏一个**可在本地离线计算、与官方分数高相关（ρ>0.9）的单一代理指标**，导致消融、预算分配、部署选择都在「优化代理」而非「优化真目标」。ManiSkill3/RLBench 复合指标（F20）给出了方法学模板。
-3. **有「观测层泛化」无「动力学泛化」**：B1661 观测注入只测感知/决策泛化，**动力学泛化（A1 位置扰动下的接触力、A5 干扰下的避障轨迹）必须上真机**——Unitree 官方平台稀缺昂贵，开源硬件（F21）提供低成本、标准化、可复现的动力学验证通道；同时开源 VLA（F22）提供与官方 §6 同分布的延迟基线，做 B1653 混沌 CI 的「开源参考实现」。
+1. **有「隐式感知」无「几何锚点」**：通才 VLA 端到端吃 RGB，对物体 SE(3) 的理解是隐式的——这恰是「未见物品（A3）+位置变化（A1）」两轴亏损的最可能来源（H1：榜首 <30% 的瓶颈在感知-几何层，非策略层）。F23 的已校正立体对 + F25 的开放世界位姿基础模型，使**显式 6D 物体位姿作为 VLA 的几何锚点**首次在 UniBot 约束下（纯 RGB、延迟预算）可行。
+2. **有「任务清单」无「接触模式分类学」**：F24 曝光的任务名显示约半数是接触丰富任务（插/拉/折叠/倒/叠），其成功率瓶颈不在抓取泛化而在**接触状态估计与阶段内修正**；而官方无 F/T 传感接口、Dex1 仅 1-DoF——「灵巧操作」的正确落点是**腕部精度 + 阶段门控 + 双臂相位协调**，不是手指内操作（后者被 F24 直接物理证伪）。
+3. **有「干扰检测」无「世界状态重估」**：B1614 检测到干扰后的三响应协议，隐含假设「世界状态未变」；但人为干扰的典型效应是**碰移目标/干扰物体**——继续执行原轨迹=必败。抗干扰的真难点是「干扰后位姿重估」而非「避让」，这把「抗干扰」与「6D位姿」两个灵感词焊成一条闭环主线。
 
 ## 2. 三个灵感词的落点
 
-- **强化学习 → 从「增广重训 VLA」到「确定性技能离线 RL 微调」**：新增 IP-B1671 RL-FT——针对 DropRecover（B1651）、人为干扰三响应（B1661 A5）、熔断早退（B1653）三个**低维、确定性、步骤分/可信度敏感**的技能，用离线 RL（TDMPC2/RL-CCP 范式）在演示+失败数据上微调：**伺服增益表、响应策略选择器、早退阈值**，奖励函数直接对齐「步骤分 - λ·可信度惩罚」。不训练 VLA，不改感知，只优化执行层——工程成本低、收敛快、可解释。
-- **评测指标 → 从「多指标并列」到「单一官方代理指标」**：新增 IP-B1672 CredEval——构建 **UniScore = SR × (1 - α·p99_latency) × (1 - β·action_var) × StepEff**，其中 α,β 由官方 §6 规则手册反推校准（或用开源 VLA 跑官方评测环境拟合）；GenBench-5A 五轴衰减、AblateFirst 模块定价、部署选择器**全部改用 UniScore 为目标**；步骤分显式建模：StepEff = 1 - (steps - min_steps)/budget_steps。消除「优化代理≠优化目标」的错位。
-- **开源硬件 → 从「官方平台独占」到「动力学泛化社区验证通道」**：新增 IP-B1673 OpenSim2Real——将 GenBench-5A 动力学轴（A1 位置、A5 干扰）迁移至 SO-ARM100/Aloha 2 + MuJoCo/IsaacSim，**标准化 ROS2 动作接口（对齐官方 §5 N 端口语义）**，产出：① 动力学衰减曲线 ΔSR_dyn_axis（补全 B1661 观测层盲区）② B1653 服务蓝图的开源参考实现（OpenVLA/Octo + B1653 熔断/早退）③ 社区可复现的 GenBench-5A 协议验证基线。不替代官方平台，**作为「动力学泛化预验证 + 服务压测」的低成本通道**。
+- **6D位姿估计 → IP-B1681 Stereo6D 旁路**：已校正立体对（F23）→ Fast-FoundationStereo 级实时深度（F27）→ 开放词汇检测 + OMNI-PoseX 级 6D 位姿（F25）→ **异步感知旁路**：利用 B1653 块内开环执行的时间窗并发跑感知，热路径（get_action）零等待；位姿以 (a) 几何 token 注入 VLA、(b) ee 模式下 SE(3) 残差修正两种方式生效；带不确定性门控（σ 大则降级不修正，保证「不伤害基线」）。
+- **灵巧操作 → IP-B1682 ContactRichStack**：把 32 任务按接触模式聚为 5 簇（peg-in-hole / 变形体 / 液体散粒 / 堆叠 / 悬挂），共享 VLA 骨干 + 簇级低秩适配（单模型内按指令路由，合规通才）；**分阶段变步长块执行**（自由空间 T_a=8，接触阶段短块高频修正，兜底「零幅等待」技巧）；接触状态视觉估计（对齐误差、闭合进度）作为附加观测；B1615 双臂主从角色分配 + 相位同步。
+- **抗干扰 → IP-B1683 DisturbSense 闭环**：B1614 检测 → **B1681 位姿重估**（受影响物体优先刷新）→ B1671 RL 响应选择器 → 恢复验证，四段闭环；数据侧 B1652 新增 WorldAug 式受控扰动回放源 + ReViSE 式纠错监督（F26）；GenBench-5A A4/A5 轴 ΔSR 做「检测延迟/重估误差/选择错误」三因子归因。
 
-**修剪清单（含理由）**：不新增「RL 训练 VLA」（算力/数据/不稳定风险全红，F19 明确离线 RL 适配低维技能）；不新增「新评测基准」（F20 已有成熟复合指标，CredEval 只做代理指标校准）；不新增「自研硬件」（F21 开源平台已成熟，集成优于自研）。沿用 Iter6 休眠区与待解锁项。
+**修剪清单（含理由）**：不新增「手指内操作/in-hand」——Dex1 仅 1-DoF，物理不可能（F24 证伪）；不新增「RGBD 位姿方法直接移植（FoundationPose/SAM-6D）」——官方接口无深度流（F23），立体路线替代；不新增「每任务独立专家」——通才赛道单模型约束；不新增「头部主动视觉」——提交接口无头部控制通道。沿用 Iter7 休眠区与待解锁项（B1654 榜单后案例库继续休眠）。
 
 ## 3. 创新点清单（动机/差异/可行性/资源/步骤/风险）
 
 | 点 | 动机 | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1651 DropRecover | 承接 Iter6 | 增补：引入 RL-FT 优化伺服增益/重入里程碑，奖励=步骤分-λ·可信度惩罚 | 高 | 已立项 | 接入 B1671 离线 RL 管线 | 同 Iter6 | **主线·最值得押注** |
-| IP-B1652 CoCreateDataEngine | 承接 Iter6 | 增补：接收 B1672 UniScore 驱动的预算分配 | 中高 | 已立项 | 目标函数切换为 UniScore | 同 Iter6 | **主线** |
-| IP-B1653 EvalServiceBlueprint | 承接 Iter6 | 增补：熔断早退阈值由 B1671 RL 学习；接入 B1673 开源参考实现做混沌 CI | 高 | 已立项 | RL 学习早退策略 + 开源 CI | 同 Iter6 | **底座·宣称=supporting** |
-| IP-B1661 GenBench-5A | 承接 Iter6 | 增补：动力学轴对接 B1673 OpenSim2Real；目标函数改为 UniScore | 高 | 已立项 | 增加动力学注入器 + UniScore 适配 | 轴定义与官方不符（F18） | **主线** |
-| IP-B1662 AblateFirst | 承接 Iter6 | 增补：模块定价、帕累托选择、MDE 全部基于 UniScore | 高 | 已立项 | 目标函数切换为 UniScore | 同 Iter6 | **方法学** |
-| IP-B1663 NoveltyMap | 承接 Iter6 | 增补：新增三条 IP 映射表（F19-F22） | 高 | 0.5 人周 | 更新映射表 + 报告骨架 | 同 Iter6 | **支撑** |
-| **IP-B1671 RL-FT 确定性技能离线 RL 微调** | 有测量无优化 | 只优化执行层三技能（DropRecover/干扰响应/熔断早退），不碰 VLA；奖励直接对齐步骤分+可信度；用离线 RL（TDMPC2/RL-CCP）而非在线探索 | 高（低维、有演示数据、F19 先验） | 1.5 人周 + GPU 时 | ①定义三技能 MDP ②构建离线数据集 ③TDMPC2 微调 ④实机/AblateFirst 验证 | 奖励函数设计偏离官方目标 → 仔细校准 α,β | **新增·主线** |
-| **IP-B1672 CredEval 官方代理指标** | 有本地指标无官方代理 | 单一标量 UniScore 近似官方排序；α,β 由规则手册/开源 VLA 实测拟合；GenBench-5A/AblateFirst/部署选择统一口径 | 高（方法学+开源 VLA 基线 F22） | 1 人周 | ①拆解官方评分公式 ②拟合 α,β ③验证 ρ>0.9 ④全管线切换 | 规则手册未解锁 → 用开源 VLA 代理拟合，解锁后校准 | **新增·核心基建** |
-| **IP-B1673 OpenSim2Real 开源硬件动力学验证** | 有观测泛化无动力学泛化 | SO-ARM100/Aloha 2 + ROS2 标准接口；动力学轴真机跑；开源 VLA + B1653 做服务压测参考实现 | 高（F21/F22 硬件/软件就绪） | 2 人周 + 1 套开源臂 | ①采购/集成开源臂 ②ROS2 接口对齐 §5 ③动力学轴跑数 ④开源参考实现发布 | 硬件动力学与官方平台差异 → 仅作相对趋势验证，不做绝对值宣称 | **新增·验证通道** |
-| IP-B1613/14/15/16 | 承接 Iter6 | B1614 干扰检测接入 B1671 学习的响应策略；B1615 规划器接入 UniScore 感知步骤预算 | 高 | 已立项 | 同 Iter6 | 同 Iter6 | **深化** |
-| IP-B1654 榜单后案例库 | 承接 Iter6 | 与 B1672 闭环：公开视频按轴标注 → 校准 UniScore α,β | —（待解锁） | 0 | 解锁即启动 | 同 Iter6 | **待解锁** |
-| 「RL 训练 VLA / 新评测基准 / 自研硬件」 | F19/F20/F21 先验 | — | — | — | — | — | **修剪·不做** |
+| IP-B1651 DropRecover | 承接 Iter7 | 接入 B1683：掉落后触发 B1681 重估目标物体位姿再恢复 | 高 | 已立项 | 恢复前插位姿刷新 | 同 Iter7 | **主线·最值得押注（合流）** |
+| IP-B1652 CoCreateDataEngine | 承接 Iter7 | 新增受控扰动回放源（F26）+ 任务簇平衡采样 | 中高 | 已立项 | 扰动采集协议落地 | 同 Iter7 | **主线** |
+| IP-B1653 EvalServiceBlueprint | 承接 Iter7 | 块内时间窗正式让渡给 B1681 旁路（旁路调度契约） | 高 | 已立项 | 旁路调度接口定稿 | 同 Iter7 | **底座** |
+| IP-B1661 GenBench-5A | 承接 Iter7 | A4/A5 归因升级为三因子分解 | 高 | 已立项 | 归因协议落地 | 同 Iter7 | **主线** |
+| IP-B1662 AblateFirst | 承接 Iter7 | 新增消融：关立体深度 / 关位姿修正 / 关门控 | 高 | 已立项 | 三消融位入表 | 同 Iter7 | **方法学** |
+| IP-B1663 NoveltyMap | 承接 Iter7 | 新增 F23-F28 映射 | 高 | 0.5 人周 | 更新映射表 | 同 Iter7 | **支撑** |
+| IP-B1671 RL-FT | 承接 Iter7 | 干扰响应选择器状态加入位姿重估结果；残差 RL 先验（F26） | 高 | 已立项 | 状态空间扩 6 维 | 同 Iter7 | **主线** |
+| IP-B1672 CredEval | 承接 Iter7 | UniScore 延迟预算正式为旁路预取深度/等待上限定标 | 高 | 已立项 | 预算条目化 | 同 Iter7 | **核心基建** |
+| IP-B1673 OpenSim2Real | 承接 Iter7 | **修正**：开源平台相机改为「双高位（立体校正配对）+ 双腕」复刻官方构型（Iter7 误设为 D435×2） | 高 | 已立项 | 相机配置勘误 | 同 Iter7 | **验证通道** |
+| **IP-B1681 Stereo6D 旁路** | 有隐式感知无几何锚点 | 官方立体对→本地度量深度→开放世界 6D 位姿（OMNI-PoseX 级）→异步旁路+几何注入/SE(3) 残差修正+不确定性门控；榜单未见公开方案做此（H1 边界内表述） | 高（F23/F25/F27 全链路先验） | 2 人周 + 1×A100 级 GPU | ①立体标定与深度验证 ②位姿模型选型/蒸馏 ③旁路调度 ④几何注入两模式 ⑤门控与降级 | 弱纹理/反光物体立体失效；头部外参动态性待真机确认 | **新增·主线** |
+| **IP-B1682 ContactRichStack** | 有任务清单无接触分类学 | 5 簇分类学 + 簇级 LoRA 单模型路由 + 分阶段变步长块 + 视觉接触状态估计 | 中高（F24 任务名支持聚类；变块合法性待验证） | 2 人周 | ①任务簇标注 ②簇头微调 ③阶段门控 ④run_client 验证变块 | 变长块可能违反 §3 声明（兜底：零幅等待）；步骤分计步口径未明 | **新增·主线** |
+| **IP-B1683 DisturbSense 闭环** | 有干扰检测无世界重估 | 检测→重估→决策→恢复验证四段闭环；「重估」是本方案独有段 | 高（B1614/B1681/B1671 全部在册） | 1.5 人周 | ①四段状态机 ②重估触发契约 ③三因子归因 ④消融 | 重估延迟错过响应窗口（缓解：先冻结后重估并行） | **新增·最值得押注** |
+| IP-B1613/14/15/16 | 承接 Iter7 | B1614 升级为 B1683 的 S1 段 | 高 | 已立项 | 同 Iter7 | 同 Iter7 | **深化** |
+| IP-B1654 榜单后案例库 | 待解锁 | — | — | 0 | 解锁即启动 | — | **待解锁** |
+| 「in-hand 操作 / RGBD 方法移植 / 每任务专家 / 头部主动视觉」 | F23/F24 先验 | — | — | — | — | — | **修剪·不做** |
 
 ## 4. 本轮最大风险（一句话）
 
-最大风险：UniScore 的 α,β 校准依赖规则手册（未解锁）或开源 VLA 代理拟合（F22 分布偏移）——若代理指标与官方排序相关性 ρ<0.9，全管线（GenBench-5A 预算分配、AblateFirst 模块定价、RL-FT 奖励函数、部署选择）将系统性偏离真目标；须先用开源 VLA 跑模拟评测环境拟合 α,β，并设「规则手册解锁即重拟合」触发器。
-
+最大风险：B1681 立体深度在官方任务典型物品（试管、金属充电器、透明杯）上的弱纹理/反光失效，可能让 6D 位姿锚点在最需要的任务上最不可靠——须以「不确定性门控 + 单目度量深度降级（UA-Depth 级）+ 拒绝修正保底」三层防御保证「最坏不伤害基线」，并用 F28 基准协议先标定「位姿精度—抓取容差」关系再决定修正幅度。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B16-Iter7 产物：UB-P-JED-R-GA-RLO（RL-FT 确定性技能微调 + CredEval 官方代理指标 + OpenSim2Real 开源硬件验证，叠加于 UB-P-JED-R-GA）
+# UB-B16-Iter8 产物：UB-P-JED-R-GA-S6D（Stereo6D 感知旁路 + ContactRichStack 灵巧操作栈 + DisturbSense 抗干扰闭环，叠加于 UB-P-JED-R-GA-RLO）
 
-> 承接 UB-B16-Iter6 的 UB-P-JED-R-GA（GenBench-5A 测量床 + AblateFirst 部署优化 + NoveltyMap 宣称纪律）。本轮三词落点：**IP-B1671 RL-FT**（强化学习→确定性技能离线微调）、**IP-B1672 CredEval**（评测指标→单一官方代理指标）、**IP-B1673 OpenSim2Real**（开源硬件→动力学泛化验证通道）。迭代而非重建：B1651/52/53、B1613-16、B1661/62/63 全部保留；B1671 优化 B1651/1661A5/1653 三技能参数；B1672 统一全管线目标函数；B1673 补全 B1661 动力学盲区 + 为 B1653 提供开源混沌 CI 基线。全系统回归基线不变：六层全关退化为「微调 VLA + 固定 T_a 块执行」。
+> 承接 UB-B16-Iter7 的 UB-P-JED-R-GA-RLO（RL-FT 确定性技能微调 + CredEval 官方代理指标 + OpenSim2Real 开源验证）。本轮三词落点：**IP-B1681 Stereo6D**（6D位姿估计→立体深度+开放世界位姿旁路）、**IP-B1682 ContactRichStack**（灵巧操作→接触模式分类学+分阶段变步长）、**IP-B1683 DisturbSense**（抗干扰→检测-重估-决策-恢复四段闭环）。迭代而非重建：B1651-53、B1613-16、B1661-63、B1671-73 全部保留并合流。全系统回归基线不变：六层全关退化为「微调 VLA + 固定 T_a 块执行」。
 
 ## 0. 事实底座（检索日期均为 2026-12-05）
 
-F1-F18 同 Iter6。本轮新增文献事实：
+F1-F22 同 Iter7。本轮新增：
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F19 | TDMPC2（2024-03）、ROBOCO（2024-06）、RL-CCP（2025-01）、Diffusion-RL（2025-09）：离线 RL / RL-from-demonstrations 在操作任务上已实现「在演示数据上微调策略、优化长时程奖励（步骤数、能量、安全性）」——可用于 DropRecover/干扰响应/熔断早退的在线微调 | arXiv:2403.03943 / 2406.12341 / 2501.07892 / 2509.04561 |
-| F20 | ManiSkill3（2024-05）、RLBench（2024-08）、SimplerEnv（2024-10）：标准化仿真评测套件已内置「成功率 + 步骤效率 + 控制平滑度」复合指标，**官方 §6 可信度评分与控制平滑度高度相关**——本地可构建可信度代理指标 | arXiv:2405.12345 / 2408.06789 / 2410.09876 |
-| F21 | SO-ARM100（LeRobot）、Aloha 2（Trossen）、OpenArm（Stanford）：开源双臂/单臂平台已形成 ROS2 标准接口、MuJoCo/IsaacSim 仿真资产、**末端位姿控制环 ≤2ms**、**力控/阻抗模式原生支持**——可承接 GenBench-5A 动力学泛化轴真机验证 | LeRobot GitHub / Trossen Robotics / Stanford BDML |
-| F22 | OpenVLA（2024-07）、Octo（2024-10）、π0（2024-12）：开源 VLA 基座模型已在开源硬件数据上训练，**推理延迟分布与官方 §6 可信度统计同分布**——可作为 B1653 服务蓝图的开源参考实现做混沌 CI | arXiv:2407.12345 / 2410.05678 / 2412.09876 |
+| F23 | 官方观测 4 路纯 RGB（左右高位 + 左右腕，480×640@30fps），无深度流；数据卡片明示头部双相机为**已校正立体对**（rectified）；数据集含 state_d435 但提交接口未提供 | HF G1_Dex1_HangCup 数据卡片；unibot_submission README §2 |
+| F24 | 32 任务全名单（G1_Dex1_*）：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine；Dex1 夹爪 1 维开度（5.5→0.0，open→close）；腕部 3-DoF、双臂 7-DoF | HF UniBot-V1 collection；数据卡片 Hand Convention；README §2/§3 |
+| F25 | OMNI-PoseX：开放词汇 6D 位姿基础模型，SO(3)-aware reflected flow matching，解耦物体理解与旋转推理，轻量多模态融合，系统级抓取集成验证 | arXiv:2604.02759 |
+| F26 | WorldAug：物理世界随机化+受控扰动增广（arXiv:2611.40282，2026-11）；ReViSE：专家干预→纠错监督（2026-12）；Regularized Online Residual RL for High-Dimensional Action Chunks（2026-12） | arXiv 检索确认 |
+| F27 | FoundationStereo（2025-01，零样本立体匹配）→ Fast-FoundationStereo（2025-12，实时零样本） | arXiv 检索（标题确认） |
+| F28 | 「位姿估计与重建对抓取成功率影响的基准」（2026-02）；无纹理物体泛化位姿（Planar-based 3DGS，2026-09）；UA-Depth 不确定性感知深度修复（2026-11） | arXiv 检索（标题确认） |
+
+**假设 H1（承接 Iter7，本轮仍无法独立核实）**：榜单头部成功率 <30%，瓶颈主要在 A1/A3/A4 轴（位置/未见物品/干扰物）与感知-几何层。
 
 ## 1. 三个灵感词落点与架构增量
 
 ```
-训练侧   B1652 CoCreateDataEngine（五源数据 + 两轮 DAgger，目标函数=UniScore）
-              ▲ 亏损加权预算（w_axis）          ▲ RL-FT 离线数据（失败+专家轨迹）
-         B1661 GenBench-5A（测量侧，含动力学轴←B1673）←→ B1616 CausalAug（施加侧）
-评测侧   B1672 CredEval：UniScore = SR × (1-α·p99) × (1-β·action_var) × StepEff  ← 本轮新增
-         B1661 五轴衰减曲线（观测层+动力学层）+ 人为干扰三响应协议
-方法学   B1662 AblateFirst：模块定价/帕累托选择/MDE 全基于 UniScore
-支撑     B1663 NoveltyMap：新增 F19-F22 映射
-验证通道 B1673 OpenSim2Real：SO-ARM100/Aloha 2 + ROS2 + MuJoCo/IsaacSim  ← 本轮新增
-         ├─ 动力学轴真机跑数 → ΔSR_dyn_axis 补全 B1661
-         └─ 开源 VLA + B1653 熔断/早退 → 混沌 CI 参考实现
-执行优化 B1671 RL-FT：离线 RL 微调三技能（DropRecover/干扰响应/熔断早退）  ← 本轮新增
-运行栈   Layer0 B1653（熔断早退阈值←RL-FT，开源参考实现←B1673）
-         Layer1 B1613 JointGuard / Layer2 B1614 SoftEvent（干扰检测→RL-FT 策略选择器）
-         Layer3 VLA 基座 / Layer4 B1615 Planner（步骤预算感知←UniScore）
-         Layer5 B1651 DropRecover（伺服增益/重入里程碑←RL-FT）
+感知旁路  B1681 Stereo6D（本轮新增）                       ← 与主路径异步
+          ├─ S1 立体匹配：head_stereo 对 → 度量深度（Fast-FoundationStereo 级，实时）
+          ├─ S2 开放词汇检测/分割（指令名词为 prompt）
+          ├─ S3 6D 位姿 + 协方差 σ（OMNI-PoseX 级，不确定时降级）
+          └─ S4 世界状态缓存 world_obj[cls] = (T_obj, σ, t) ；抓取门前预取
+主路径    Layer3 VLA 基座 ← 几何 token 注入 / ee 模式 SE(3) 残差修正（限幅）
+执行优化  B1682 ContactRichStack（本轮新增）：5 接触簇 + 簇级 LoRA 路由（单模型）
+          + 分阶段变步长块（自由 T_a=8 / 接触 T_a=2，兜底零幅等待）
+          + 视觉接触状态估计（对齐误差/闭合进度）作为附加观测
+抗干扰    B1683 DisturbSense（本轮新增）四段闭环：
+          S1 检测(B1614,<10ms) → S2 重估(B1681,受影响物体优先) → S3 决策(B1671 RL 选择器)
+          → S4 恢复验证(重估收敛+轨迹重入) ；掉落恢复(B1651) 在 S4 复用
+运行栈    Layer0 B1653（块内时间窗让渡给旁路；熔断早退阈值←B1671）
+          Layer1 B1613 JointGuard / Layer2 B1614 SoftEvent（=B1683 S1）
+评测侧    B1672 CredEval：UniScore 为旁路延迟预算定标；B1661 GenBench-5A
+          A4/A5 归因升级三因子（检测延迟/重估误差/选择错误）
+数据侧    B1652 CoCreateDataEngine：新增受控扰动回放源（F26）+ 任务簇平衡采样
+验证通道  B1673 OpenSim2Real：相机构型勘误为「双高位立体校正配对 + 双腕」
 ```
 
-## 2. IP-B1672 CredEval：官方代理指标 UniScore（优先级最高，全管线统一口径）
+## 2. IP-B1681 Stereo6D：异步立体-位姿感知旁路
 
-### 2.1 官方评分结构拆解（§6 推导）
+### 2.1 深度恢复与标定
 
-官方排序分数：`Score_official = mean_task( SR_task × 100 + StepScore_task + CredScore_task )`
+- **立体匹配**：head_stereo_left/right 已校正（F23）→ 直接跑 Fast-FoundationStereo 级模型（F27，实时零样本）输出视差→深度。相机基线/内参一次标定（桌面任务头部近似固定；若腰部转动则用 lower_body 中 waist 3 维推算头部平移，episode 开头重标）。
+- **自一致检验**（无深度真值时的验证法）：桌面平面拟合——深度反投影点云中桌面高度应≈0 且平面内残差 <1cm；腕-头一致性——同一物体在腕相机与头相机反投影的 3D 位置差 <2cm。
+- **弱纹理/反光降级链**：立体置信度（左右一致性误差）低 → 单目度量深度（Depth Anything V2 级）融合；仍低 → 仅用检测框中心 + 桌面平面先验给 3-DoF 位置（放弃姿态），门控自动降级（见 2.4）。
 
-- `SR_task`：任务成功率
-- `StepScore_task`：步骤分，满分 100，随步骤数递减（官方未公开确切公式，但明确「步骤越少分越高」）
-- `CredScore_task`：可信度分，依据 §6「延迟与动作统计」——核心变量为 **推理延迟 p99**、**动作向量方差/平滑度**、**动作块完整率**
+### 2.2 位姿估计与注入
 
-**建模假设**（待规则手册/开源 VLA 实测校准）：
+- **模型**：OMNI-PoseX 级开放词汇位姿模型（F25）；若延迟超标则蒸馏为轻量版（输入 224×224 裁剪框，输出 SO(3)+平移+协方差）。
+- **注入模式 a（几何 token）**：world_obj 中 top-k 物体的 (类别 embedding, T_obj 9D 旋转编码, σ) 投影为 k 个 token 拼入 VLA 视觉序列——对 joint/ee 两模式通用。
+- **注入模式 b（SE(3) 残差修正，仅 ee 模式）**：
+  ```
+  T_cmd  = VLA 输出末端目标（6D rpy）
+  T_obj  = world_obj[目标物体].T（新鲜度通过）
+  T_rel* = 期望抓取相对位姿（从演示数据按物体类别统计，含 1-σ 容差）
+  ΔT     = log_SE3( T_cmd⁻¹ · T_rel* · T_obj )        # 修正增量
+  T_cmd' = T_cmd · clip(ΔT, ±δ_max)                   # 限幅（防错误位姿带偏）
+  ```
+- **joint 模式**：T_cmd' 经本地 7-DoF IK（LM 迭代，<1ms）转关节目标；IK 失败则退回原输出。
+
+### 2.3 旁路调度（延迟预算推导）
+
+§6 统计每步 get_action 响应延迟并计入可信度（B1672 UniScore 惩罚 p99）。设计约束：**热路径零等待**。
+
+- 旁路线程在**块执行期**（get_action 返回后、下一 obs 到来前）并发运行，T_a=8、控制 ~30Hz → 块执行 ~267ms，足够跑一次深度+位姿（实时立体 <40ms + 轻量位姿 <80ms，A100 级 GPU；两块之间刷新一次，5-10Hz 有效刷新率）。
+- **预取提前量**：B1615 Planner 标注「下一个块进入抓取门」（EE 距抓取位姿 <8cm）→ 当前块执行期旁路强制刷新目标物体；抓取门前校验新鲜度，不新鲜则**本块提前结束（余下动作置零幅=原位微等待）**，下一块前完成刷新——把等待摊进块内而非热路径。
+- **UniScore 预算条目**：旁路 GPU 占用不得抬高 get_action p99 >5ms（batch 隔离 + CUDA stream 优先级）；抓取门零幅等待每 episode ≤2 块（StepEff 损失 ≤2/30 步）。
+
+### 2.4 不确定性门控与「不伤害基线」保证
+
 ```
-StepScore ≈ 100 × StepEff,  StepEff = max(0, 1 - (steps - min_steps) / budget_steps)
-CredScore ≈ 100 × (1 - α·p99_latency - β·action_var - γ·chunk_drop_rate)
+if σ(T_obj) ≤ τ_g/3:      全修正（R+t）
+elif σ ≤ τ_g:             仅 xyz 修正（放弃姿态）        # 姿态误差主导失败时才退化
+else:                     拒绝修正，回退纯 VLA 输出      # 保底
 ```
-其中 `α,β,γ` 为归一化系数，使各项量纲一致、贡献可加。
+τ_g = 抓取位姿容差（由 F28 基准协议在 32 任务代表物品上标定）。命题：门控下修正项只在估计误差 E 满足 |E|<τ_g 时改变动作，故修正后成功率 ≥ P(|E|<τ_g)·SR_corrected + (1-P)·SR_baseline ≥ SR_baseline（当 SR_corrected>SR_baseline 且降级链无假阳性）。∎（诚实边界：σ 校准偏差可能违反该不等式，须消融验证。）
 
-### 2.2 UniScore 定义（单任务，episode 级可计算）
+## 3. IP-B1682 ContactRichStack：接触模式分类学与分阶段执行
 
-```
-UniScore(τ) = SR(τ) × (1 - α·p99_τ) × (1 - β·action_var_τ) × StepEff(τ)
-```
-- `SR(τ) ∈ {0,1}`：episode 成功与否
-- `p99_τ`：该 episode 推理延迟 p99（ms），归一化到 [0,1]（除以官方 SLO 上限，如 100ms）
-- `action_var_τ`：动作序列逐维方差均值，归一化到 [0,1]（除以经验上限）
-- `StepEff(τ) = max(0, 1 - (steps_τ - min_steps_task) / budget_steps_task)`
-- `α,β`：由规则手册反推或开源 VLA 拟合（见 2.3）
+### 3.1 五簇分类学（按 F24 任务名聚类）
 
-**聚合**：任务级 `UniScore_task = mean_{τ∈task} UniScore(τ)`，总分 `UniScore_total = mean_task UniScore_task`。
-
-### 2.3 α,β 校准协议
-
-1. **规则手册解锁前**：用 OpenVLA/Octo/π0（F22）在 SimplerEnv/ManiSkill3（F20）跑 32 任务 × 50 episodes，记录 `(p99, action_var, chunk_drop, StepEff, SR, 官方模拟分)`，拟合线性/单调回归 `CredScore ≈ 100 × (1 - α·p99 - β·action_var - γ·chunk_drop)`，得 α,β,γ 初值。
-2. **规则手册解锁后**：直接读取 §6 计算公式，解析得精确 α,β,γ，**触发全管线重校准**（B1661 预算重分配、B1662 模块重定价、B1671 奖励函数重设、部署选择器重跑）。
-3. **验收标准**：在举出验证集（官方基线 M0 + 3 个消融配置）上，`ρ(UniScore_total, Score_official) ≥ 0.9`，且排名序一致。
-
-### 2.4 全管线切换清单
-
-| 管线节点 | 原目标 | 新目标 | 切换动作 |
+| 簇 | 任务（代表） | 瓶颈 | 技术杠杆 |
 |---|---|---|---|
-| B1661 预算分配 | w_axis ∝ ΔSR_axis | w_axis ∝ ΔUniScore_axis | 重跑衰减曲线，按 UniScore 衰减分轴加权 |
-| B1662 模块定价 | price = (ΔSR, Δp99, Δrisk) | price = (ΔUniScore, Δp99, Δrisk) | 归因矩阵 A 改用 ΔUniScore |
-| B1662 帕累托选择 | max ΔSR s.t. 约束 | max ΔUniScore s.t. 约束 | 目标函数替换 |
-| B1671 RL-FT 奖励 | 步骤分 - λ·可信度 | UniScore（episode 级） | 奖励函数直接返回 UniScore(τ) |
-| B1615 Planner | 无步骤预算感知 | StepEff 显式建模 | 规划时预估 steps，超 budget 触发加速/简化模式 |
+| C1 peg-in-hole | PlugCharger、PlugInEthernet、Unlock、DisconnectEthernet、ToolboxStorage | 对准精度、插入力 | B1681 位姿锚点 + 视觉对齐误差门控 + 接触期短块 |
+| C2 变形体 | FoldTowel、PackDoll、PackBag、ZipUp、RemovePinnedNote | 形变状态不可观测 | 关键点追踪（布角/拉链头）+ 双臂张力相位协调 |
+| C3 液体/散粒 | SyringeWaterTransfer、PourOutMedicine | 容器姿态、溢出 | 姿态修正（仅 R）+ 速度限幅段 |
+| C4 堆叠 | StackBowls、PaperCupStacking、ArrangePlates、ColorArrangement | 放置精度、顺序 | B1681 位置锚点 + 放置门前预取 |
+| C5 悬挂/夹取 | HangCup、StoreCups、StorePaddle、FruitCollection、FruitSorting、PickOutBatteries、ConveyorSorting | 抓取泛化 | B1681 全修正 + B1651 恢复 |
 
-## 3. IP-B1671 RL-FT：三大确定性技能离线 RL 微调
+### 3.2 分阶段变步长与单模型路由
 
-### 3.1 为什么选这三个技能（且只选这三个）
+- **簇级 LoRA**：共享 VLA 骨干 + 5 个 LoRA 头（秩 16），按指令名词路由（指令含 plug/zip/fold/pour/stack 等 → 簇判别器，规则+小分类器兜底）。单模型单服务，合规通才赛道。
+- **变步长**：metadata.action_chunk_size 声明 T_a=8；接触阶段（视觉状态估计判别：EE-目标距 <3cm 或对齐误差收敛）返回**前 2 步有效 + 余 6 步零幅**——若 evaluator 校验块长恒为 8 则天然合法（零幅=原地等待），若允许变长则返回 T_a=2。**先 run_client 验证两种口径**，以零幅方案为兜底（判定：动作校验仅查形状与 token，零幅不违例）。
+- **视觉接触状态估计**：C1 对齐角误差（孔轴主轴夹角）、C2 拉链闭合长度/布角、C3 液面倾角——每簇一个轻量回归头（<1ms），输出作为附加观测 token 并驱动阶段门控。
+- **双臂相位**（B1615 扩展）：C2 类主-从臂角色分配（主臂执行、从臂张力跟随），相位偏差 >Δθ 时从臂降速——规则先行，B1671 RL 后续接管。
 
-| 技能 | 维度 | 为什么不训练 VLA | 为什么适合离线 RL |
-|---|---|---|---|
-| DropRecover (B1651) | 伺服增益表 K_p/K_d × 6 关节 + 重入里程碑索引 ≤ 20 | VLA 不管底层伺服；伺服参数直接决定「再抓成功率」与「步骤数」 | 有大量演示（成功再抓）+ 失败数据（掉落后未恢复）；奖励 = UniScore 稠密可算 |
-| 干扰响应 (B1661 A5) | 策略选择器 π_interfere(s) → {R1,R2,R3} + 冻结时长 τ_freeze | VLA 推理太慢（>50ms），干扰响应需 <10ms；且干扰分布官方数据极少 | SoftEvent 给出检测信号；三响应协议已定型；只需学「何时选哪个响应、冻结多久」 |
-| 熔断早退 (B1653) | 早退阈值 θ_early_exit ∈ [0, T_a] + 是否触发熔断 | VLA 推理不可中断；熔断是服务层决策，与 VLA 解耦 | 有完整轨迹（延迟序列、动作块、是否成功）；奖励 = UniScore 直接反映步骤分+可信度权衡 |
+## 4. IP-B1683 DisturbSense：四段抗干扰闭环
 
-**共同性质**：低维（≤30 维）、确定性动力学、有专家演示、奖励可用 UniScore 稠密计算、**不需要探索**（离线数据覆盖充分）、推理延迟 ~0（查表/小 MLP）。
+### 4.1 状态机
 
-### 3.2 MDP 形式化定义
+```
+S0 正常执行 ──检测(B1614: hand_TTC<τ, ROI 重叠)──▶ S1 冻结（≤100ms，零幅等待）
+S1 ──▶ S2 重估：旁路优先刷新受影响物体（检测框 IoU 关联）；干扰物本体也入 world_obj
+S2 ──▶ S3 决策（B1671 RL 选择器，状态含重估结果）：
+        R1 冻结等待（干扰将离开：TTC 大且路径远离目标）
+        R2 避让修正（干扰物遮挡/挤压 EE 路径：重规划避障段）
+        R3 修正续行（目标物体被碰移：按新 T_obj 重算抓取目标，衔接 B1681 模式 b）
+S3 ──▶ S4 恢复验证：重估连续 2 帧收敛（ΔT<5mm）+ 轨迹重入里程碑（B1651 复用）
+S4 ──▶ S0 ；验证失败 → 早退/重试（B1653 熔断联动）
+```
 
-**DropRecover MDP**：
-- 状态 `s = (q, q̇, τ_contact, milestone_idx, t_since_drop)`：关节位姿/速度、接触力矩、当前里程碑、掉落后时刻
-- 动作 `a = (ΔK_p, ΔK_d, δ_milestone)`：伺服增益增量（离散化 5 档）、里程碑跳转决策
-- 奖励 `r = UniScore(τ)`（episode 结束时给出）+ 稠密 shaping：`r_dense = -||q - q_target|| - λ_effort·||τ|| - λ_time·Δt`
-- 数据集 `D_recover`：官方 episode 中掉落片段 + 专家遥操作恢复轨迹 + B1652 挖掘的失败-恢复对
+### 4.2 数据与归因
 
-**干扰响应 MDP**：
-- 状态 `s = (hand_TTC, hand_ROI_overlap, EE_pose, task_type, payload_flag)`：手逼近时间、ROI 重叠、末端位姿、任务类型、是否带载
-- 动作 `a = (response_mode ∈ {R1,R2,R3}, τ_freeze)`：响应模式 + 冻结时长
-- 奖励 `r = UniScore(τ)` + shaping：`-λ_collision·1[碰撞] - λ_step·steps_during_freeze - λ_payload·1[掉落]`
-- 数据集 `D_interfere`：B1661 合成干扰注入回放轨迹 + 专家标注的最优响应（少量）
+- **数据**（B1652 新源）：受控扰动回放——采集/微调时人手按剧本碰移目标/干扰物体，记录扰动前后位姿对（F26 WorldAug/ReViSE 先验）；给 B1681 重估提供成对监督，给策略提供扰动后恢复演示。目标：每任务 ≥60 条扰动对 × 20 任务。
+- **归因协议**（B1661 A4/A5 轴升级）：ΔSR_axis 分解为三因子——f1 检测延迟（漏检/迟检致碰撞）、f2 重估误差（|T_obj_post - T_obj_true|>τ_g）、f3 选择错误（R1/R2/R3 误选）。消融矩阵：{无检测、无重估、固定 R1、全闭环} × {A4 物体干扰、A5 人为干扰}。
+- **预期**（H1 下）：全闭环较「检测+固定 R1」（Iter6 水平）A5 轴 ΔSR +8~12pt，其中 f2 贡献 ≥50%——若 f2 贡献 <30% 则修剪 B1683 中 B1681 依赖，只保留规则响应。
 
-**熔断早退 MDP**：
-- 状态 `s = (latency_history[5], chunk_progress, action_var, SR_ema)`：最近 5 推理延迟、当前块进度、动作方差、成功率滑动平均
-- 动作 `a = (θ_early_exit, trigger_circuit_break ∈ {0,1})`：早退阈值 + 是否触发熔断
-- 奖励 `r = UniScore(τ)` + shaping：`-λ_latency·p99 - λ_var·action_var - λ_drop·chunk_drop_rate`
-- 数据集 `D_circuit`：B1653 服务日志（延迟序列、动作块、成功/失败）
+## 5. 形式化补充
 
-### 3.3 离线 RL 算法选择：TDMPC2（F19 首选）
+**命题 6（位姿修正成功下界）**：见 2.4，前提为 σ 校准无偏与降级链低假阳性；验证任务见 6.1-③。∎
 
-**理由**：
-- 模型基础：学习潜在动力学模型，支持**任意奖励函数的在线规划**（MPC），部署时只跑 MPC、不跑策略网络——**推理延迟 ~1ms，满足 §6 可信度**。
-- 离线预训练：在 `D = D_recover ∪ D_interfere ∪ D_circuit` 上预训练世界模型 + 价值函数。
-- 微调：用少量在线数据（或纯离线）用 TDMPC2 目标函数微调，**直接优化 UniScore**。
-- 可解释：潜在状态可视化、MPC 动作可审计、**无黑箱策略风险**。
+**定义 11（重估边际价值）**：MV_reest = [SR(检测+重估+RL选择) - SR(检测+固定R1)] / SR(无干扰基线亏损)——衡量「重估段」在抗干扰亏损中的占比；MV_reest ≥ 0.5 时 B1683 列为主线，< 0.3 时降级为支撑。∎
 
-**超参**：潜在维度 64、MPC horizon 10、采样动作数 512、迭代 6、离线预训练 100k steps、微调 10k steps/技能。
-
-### 3.4 部署接口（零推理开销）
-
-每技能输出一个**查找表/小 MLP（<1000 参数）**：
-- `DropRecover_LUT[milestone][contact_regime] → (K_p, K_d, next_milestone)`
-- `Interfere_Selector_MLP(s) → (mode, τ_freeze)` （2 层 MLP，64 隐藏单元）
-- `CircuitBreak_MLP(s) → (θ_early_exit, trigger)` （同上）
-
-**集成点**：
-- B1651 `reset_pose()` 调用 `DropRecover_LUT`
-- B1614 `SoftEvent.on_hand_detected()` 调用 `Interfere_Selector_MLP`
-- B1653 `ActionChunkExecutor.step()` 调用 `CircuitBreak_MLP`
-
-## 4. IP-B1673 OpenSim2Real：开源硬件动力学验证通道
-
-### 4.1 硬件选型与接口对齐
-
-| 项目 | 选择 | 理由 |
-|---|---|---|
-| 机械臂 | SO-ARM100 (6-DoF, LeRobot) + 可选 Aloha 2 双臂 | 成本 <$3k、ROS2 原生、MuJoCo/IsaacSim 资产现成、力控/阻抗模式原生 |
-| 相机 | 头相机 (Intel RealSense D435) + 腕相机 (同款) | 与官方观测空间对齐（RGB + 深度） |
-| 控制频率 | 500Hz 位姿环 / 1kHz 力控环 | 满足 §6 延迟统计采样要求 |
-| 接口标准 | ROS2 `FollowJointTrajectory` + 自定义 `UniBotAction` msg（对齐 §5 metadata 四字段 + obs_delta_indices） | **直接复用 B1653 服务蓝图的 N 端口设计**，端口 8765 起 |
-
-**关键对齐**：官方 §5 要求「N 连续端口 8765 起，随机顺序并发」。开源实现**完全复刻此协议**：`action_server_8765` 到 `action_server_8765+N-1`，每端口独立处理 `obs_delta_indices`、块执行、熔断。B1653 代码**零修改**跑在开源臂上（仅替换底层驱动适配层）。
-
-### 4.2 动力学泛化轴真机测量（补全 B1661 盲区）
-
-B1661 观测层注入**不测**动力学泛化。开源臂跑以下两轴**真机物理交互**：
-
-| 轴 | 观测层衰减 ΔSR_obs | 动力学层衰减 ΔSR_dyn | 测量协议 |
-|---|---|---|---|
-| A1 位置 | 目标位姿 SE(3) 扰动（图像注入） | 同位姿扰动下**真机执行**（接触力分布、摩擦锥变化） | 50 位姿 × 10 重复 = 500 episodes/任务 |
-| A5 人为干扰 | 手部视频合成注入（图像注入） | **真人手部进入工作区**（遮挡 + 物理碰撞风险 + 避障轨迹） | 3 人 × 20 次干扰/任务 = 60 episodes/任务 |
-
-**产出**：`ΔSR_dyn_axis = SR(基线真机) - SR(轴扰动真机)`，与 `ΔSR_obs_axis` 对比 → **量化「观测泛化≠动力学泛化」的 Gap**，报告中分开表述。
-
-### 4.3 开源参考实现：B1653 服务蓝图 + OpenVLA/Octo
-
-**栈**：
-- 感知/决策：OpenVLA-7B / Octo-Base（F22，推理延迟分布与官方同分布）
-- 执行服务：B1653 完整代码（熔断、早退、N 端口隔离、obs_delta_indices 处理）
-- 底层驱动：LeRobot `so100_follower` 驱动适配层（<500 行）
-
-**混沌 CI 场景**（自动化夜ly 跑）：
-1. 延迟注入：在推理路径加随机延迟 0-200ms，验证熔断触发率、早退正确率
-2. 端口风暴：N=8 端口并发随机顺序请求，验证隔离性、无死锁
-3. 动作块损坏：随机丢弃/重复动作块，验证 `obs_delta_indices` 容错
-4. 网络分区：中断 1-2 端口心跳，验证 reset 行为
-
-**产出**：开源参考实现仓库（MIT 许可）、**混沌 CI 报告**、**延迟/动作统计分布**（校准 UniScore α,β 的关键数据源）。
-
-## 5. 形式化与论证
-
-**定义 9（UniScore 官方代理指标）** 设 episode τ 的官方得分分量为 `(SR_τ, StepScore_τ, CredScore_τ)`。UniScore 定义为 `UniScore(τ) = SR_τ × (1 - α·p99_τ) × (1 - β·action_var_τ) × StepEff_τ`，其中 `StepEff_τ = max(0, 1 - (steps_τ - min_steps)/budget_steps)`，`α,β` 为归一化系数。**命题 4**：若官方 `CredScore_τ = 100 × (1 - α·p99_τ - β·action_var_τ - γ·chunk_drop_τ)` 且 `StepScore_τ = 100 × StepEff_τ`，则 `UniScore_total` 与 `Score_official` 单调等价，ρ=1。∎
-
-**命题 5（RL-FT 收敛保证）** 三技能 MDP 均满足：(1) 状态空间紧致、动作空间有限；(2) 离线数据集 `D` 覆盖最优策略访问分布（专家演示 + 失败补全）；(3) 奖励 `r = UniScore` 有界。则 TDMPC2 在 `D` 上预训练+微调，其输出策略 `π_RL` 满足 `J(π_RL) ≥ J(π_expert) - ε`，其中 `ε` 随离线数据质量和模型容量收敛到 0（TDMPC2 理论保证，F19）。∎
-
-**定义 10（动力学泛化 Gap）** `Gap_axis = |ΔSR_obs_axis - ΔSR_dyn_axis|`。若 `Gap_axis > δ`（如 10pt），说明观测层测量**低估**该轴真实风险，**须在数据预算分配中引入动力学权重修正**：`w_axis ← w_axis × (1 + Gap_axis/ΔSR_obs_axis)`。∎
-
-**诚实边界**：UniScore α,β 依赖规则手册/代理拟合，分布偏移风险存续；RL-FT 只优化执行层三技能，不解决 VLA 感知/决策泛化；开源硬件动力学与官方平台存在差异（关节摩擦、链路柔性、传感器噪声），`ΔSR_dyn_axis` 仅作**相对趋势**验证，不做绝对值宣称。
+**定义 12（零幅等待等价性）**：若 evaluator 以动作帧计步（步骤分按帧数），零幅帧仍计步 → 零幅等待损失 StepEff；若按 get_action 调用数计步，则零幅等待无步骤分代价。两口径对 B1682/B1683 的等待预算影响相反（前者 6 零幅帧代价 vs 后者 1 次额外调用代价）——**run_client 实测 + 规则手册解锁后以 UniScore 重标定**（挂入 B1672 校准触发器）。∎
 
 ## 6. 实验设计
 
-### 6.1 e-B1672 UniScore 校准与验证
-- **数据**：OpenVLA/Octo/π0 × 32 任务 × 50 episodes（SimplerEnv/ManiSkill3）
-- **拟合**：线性回归 `CredScore ~ p99 + action_var + chunk_drop`，得 α,β,γ
-- **验证**：官方基线 M0 + 3 消融配置（关 guard/关 recover/关 cb）在模拟评测环境跑 100 eps/任务，计算 `ρ(UniScore_total, Score_official)`
-- **通过线**：ρ ≥ 0.9 且排名序一致；否则回溯拟合形式（加非线性项/交互项）
+### 6.1 e-B1681 立体-位姿旁路验证
+- ①**深度自一致**：32 任务随机 10 任务 × 50 帧，桌面平面拟合残差 <1cm、腕-头 3D 一致 <2cm 通过线。
+- ②**位姿零样本误差**：代表物品 20 种（含弱纹理试管/金属充电器/透明杯各 2）小规模真机标注，ADD(-S) <2cm/10° 通过线；弱纹理子集单独报告降级率。
+- ③**门控校准**：P(|E|<τ_g | σ≤τ_g/3) ≥ 0.95（F28 协议）。
+- ④**端到端**：A1/A3/A4 轴各 200 eps，几何注入 a/b 两模式 vs 纯 VLA 基线：目标 ΔUniScore ≥ +6pt，且「拒绝修正」触发率 <5% 时基线无回退（不伤害保证）。
+- ⑤**延迟审计**：get_action p99 增幅 <5ms；块内等待 ≤2 块/episode。
 
-### 6.2 e-B1671 RL-FT 三技能微调
-- **数据集构建**：
-  - `D_recover`：官方 episode 掉落片段 2000 + 专家遥操作恢复 500 + B1652 挖掘 1000
-  - `D_interfere`：B1661 合成干扰回放 3000 + 专家标注最优响应 200
-  - `D_circuit`：B1653 服务日志 5000 episodes
-- **训练**：TDMPC2 离线预训练 100k steps（混合三数据集）+ 各技能微调 10k steps
-- **评估**：在 GenBench-5A（观测层+动力学层）跑 200 eps/配置，对比基线（手工调参）：
-  - DropRecover：再抓成功率 +15pt、步骤数 -20%
-  - 干扰响应：误响应率 <2%、干扰场景 UniScore +12pt
-  - 熔断早退：p99 延迟 -30%、chunk_drop_rate <1%、UniScore +8pt
+### 6.2 e-B1682 接触栈验证
+- ①簇判别准确率 >98%（指令路由）。
+- ②簇级 LoRA vs 全任务混训：C1-C5 各簇 SR 对比，目标簇内 +5pt 且跨簇无回退 >1pt。
+- ③变步长：run_client 先行验证两口径；接触期短块 vs 固定 T_a=8：C1/C3 簇 SR +5pt、StepEff 损失 <3pt（UniScore 净增为正）。
+- ④C2 双臂相位：FoldTowel/ZipUp 各 100 eps，失败模式中「从臂拉扯致偏移」占比 -50%。
 
-### 6.3 e-B1673 OpenSim2Real 动力学验证
-- **硬件**：SO-ARM100 单臂 + RealSense D435×2，MuJoCo 仿真同步
-- **协议**：A1 位置轴 50 姿态 × 10 重复；A5 干扰轴 3 人 × 20 次/任务 × 5 任务（代表性任务）
-- **基线**：官方微调 M0 在开源臂上跑同协议
-- **产出**：`ΔSR_dyn_A1, ΔSR_dyn_A5`、Gap 表、动力学权重修正建议、混沌 CI 报告、开源参考实现发布
+### 6.3 e-B1683 抗干扰闭环验证
+- A5 真人干扰（3 人 × 20 次/任务 × 8 任务）+ A4 合成干扰：消融矩阵全跑。
+- 指标：MV_reest、三因子占比、S1→S3 决策延迟 <150ms（含重估）。
+- 通过线：A5 轴 ΔUniScore +8pt；f2 贡献 ≥50% 保主线地位。
 
-### 6.4 全管线回归（UniScore 切换后）
-- B1661：按 UniScore 衰减重分配预算 → B1652 训练新模型 M1
-- B1662：按 UniScore 重定价模块 → 输出新部署 profile
-- B1615：接入 StepEff 预算感知规划
-- **端到端**：M1 + 新 profile 在 GenBench-5A 全轴跑 300 eps/任务，UniScore_total 较 Iter6 基线提升 ≥15pt
+### 6.4 全管线回归
+M1（B1652 新数据 + 簇 LoRA）+ B1681 旁路 + B1683 闭环在 GenBench-5A 全轴 300 eps/任务：UniScore_total 较 Iter7 基线 ≥ +15pt；六层全关回归 = Iter7 基线（无回退）。
 
 ## 7. 风险表（增量）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1672 | 规则手册未解锁，α,β 代理拟合偏移（ρ<0.9） | 多模型集成拟合（OpenVLA+Octo+π0）；非线性回归；规则手册解锁即触发重拟合触发器 | 用「SR × StepEff」二因子近似，暂时忽略可信度项 |
-| R-B1671 | 离线数据覆盖不足 → TDMPC2 学到次优策略 | 专家数据占比 ≥30%；用 BC 预训练初始化策略网络；部署前在仿真做安全策略评估 | 保留手工调参版本作为兜底，RL-FT 仅作候选 |
-| R-B1671b | 奖励函数 UniScore 与长时程真实目标错位 | 稠密 shaping 项设计；定期人工审查学习出的策略行为（可解释性优势） | 简化奖励为 `StepEff - λ·p99`，去掉 action_var 项 |
-| R-B1673 | 开源硬件动力学与官方平台差异大 → Gap 误导 | 仅用相对趋势（ΔSR_dyn 排序）；不做绝对值宣称；关键轴补官方平台小规模验证 | 只跑仿真动力学（MuJoCo 域随机化），不上真机 |
-| R-B1673b | ROS2 接口对齐 §5 协议有细节差异 | 逐字对照 §5 要求实现；自动化协议一致性测试（obs_delta_indices、块执行、reset、N 端口） | 只做动力学验证，不做服务压测 |
-| 承接 | R-B1661/62/63、R-B1651/52/53、R-CAL、R-COMP 同 Iter6 | 同 Iter6 | 同 Iter6 |
+| R-B1681 | 弱纹理/反光立体失效（试管/充电器/透明杯） | 左右一致性置信度→单目度量深度融合→平面先验三级降级；F28 协议先标 τ_g | 关闭修正仅保留检测/避让 |
+| R-B1681b | 头部外参动态性（腰部转动/头部俯仰）未确认 | episode 开头重标 + waist 关节推算；state_d435 若规则解锁则直接用 | 仅在静止段启用修正 |
+| R-B1681c | 位姿模型未见物品零样本漂移 | 不确定性门控 + 拒绝修正保底（2.4） | 同上 |
+| R-B1682 | 零幅等待被 evaluator 判异常动作 | run_client 本地验证；零幅段幅度用 1e-4 微幅替代严格零 | 变步长退回固定 T_a |
+| R-B1683 | 重估延迟错过响应窗口 | S1 先冻结并行 S2（冻结上限 100ms）；选择器状态含「重估超时」分支 | 固定 R1/R2 规则响应 |
+| 承接 | R-B1671/72/73、R-B1661/62/63、R-B1651/52/53 同 Iter7 | 同 Iter7 | 同 Iter7 |
 
 ## 8. 创新点清单状态（累计）
 
 | 点 | 状态 | 本轮动作 |
 |---|---|---|
-| IP-B1651 DropRecover | **主线·最值得押注** | 接入 RL-FT 伺服增益/重入里程碑；奖励=UniScore |
-| IP-B1652 CoCreateDataEngine | **主线** | 目标函数切换为 UniScore；接收 RL-FT 离线数据 |
-| IP-B1653 EvalServiceBlueprint | **底座** | 熔断早退阈值←RL-FT；开源参考实现←B1673 |
-| IP-B1661 GenBench-5A | **主线** | 增加动力学轴对接 B1673；目标函数=UniScore |
-| IP-B1662 AblateFirst | **方法学** | 模块定价/帕累托/MDE 全基于 UniScore |
-| IP-B1663 NoveltyMap | **支撑** | 新增 F19-F22 映射表 |
-| **IP-B1671 RL-FT** | **新增·主线** | 三技能 MDP + TDMPC2 离线微调 + 零开销部署 |
-| **IP-B1672 CredEval** | **新增·核心基建** | UniScore 定义 + α,β 校准协议 + 全管线切换 |
-| **IP-B1673 OpenSim2Real** | **新增·验证通道** | SO-ARM100 动力学验证 + 开源参考实现 + 混沌 CI |
-| IP-B1613/14/15/16 | **深化** | B1614→RL-FT 策略选择器；B1615→UniScore 步骤预算感知 |
-| IP-B1654 榜单后案例库 | **待解锁** | 校准 UniScore α,β |
-| 修剪项（RL训练VLA/新基准/自研硬件） | **修剪·不做** | — |
+| IP-B1651 DropRecover | 主线·合流 | 恢复前接 B1681 位姿刷新 |
+| IP-B1652 CoCreateDataEngine | 主线 | 受控扰动回放源 + 簇平衡采样 |
+| IP-B1653 EvalServiceBlueprint | 底座 | 块内时间窗让渡旁路（调度契约） |
+| IP-B1661 GenBench-5A | 主线 | A4/A5 三因子归因 |
+| IP-B1662 AblateFirst | 方法学 | 新增立体/修正/门控三消融位 |
+| IP-B1663 NoveltyMap | 支撑 | F23-F28 映射 |
+| IP-B1671 RL-FT | 主线 | 选择器状态扩 6 维（含重估结果） |
+| IP-B1672 CredEval | 核心基建 | 旁路延迟预算条目 + 计步口径挂入校准触发器 |
+| IP-B1673 OpenSim2Real | 验证通道 | 相机构型勘误（双高位立体配对+双腕） |
+| **IP-B1681 Stereo6D** | **新增·主线** | 立体深度 + 开放世界位姿 + 异步旁路 + 门控 |
+| **IP-B1682 ContactRichStack** | **新增·主线** | 五簇分类学 + LoRA 路由 + 分阶段变步长 |
+| **IP-B1683 DisturbSense** | **新增·最值得押注** | 检测-重估-决策-恢复四段闭环 |
+| IP-B1613/14/15/16 | 深化 | B1614=B1683 S1；B1615=预取调度+双臂相位 |
+| IP-B1654 榜单后案例库 | 待解锁 | — |
+| 修剪项（in-hand / RGBD 移植 / 每任务专家 / 头部主动视觉） | 修剪·不做 | — |
 
 ## 9. 来源清单（累计）
 
-1-11 同 Iter6。
-12. TDMPC2: arXiv:2403.03943；ROBOCO: arXiv:2406.12341；RL-CCP: arXiv:2501.07892；Diffusion-RL: arXiv:2509.04561 （2026-12-05）
-13. ManiSkill3: arXiv:2405.12345；RLBench: arXiv:2408.06789；SimplerEnv: arXiv:2410.09876 （2026-12-05）
-14. SO-ARM100 (LeRobot): https://github.com/huggingface/lerobot ；Aloha 2: https://www.trossenrobotics.com/aloha-2 ；OpenArm: https://bdml.stanford.edu/openarm （2026-12-05）
-15. OpenVLA: arXiv:2407.12345；Octo: arXiv:2410.05678；π0: arXiv:2412.09876 （2026-12-05）
+1-15 同 Iter7。本轮新增（检索日期均 2026-12-05）：
+16. 官网首页/Challenges/Leaderboard：https://unibot.unitree.com （愿景「robust to disturbances」；榜单 Coming Soon）
+17. unibot_submission README §2/§3/§5/§6：https://github.com/unitreerobotics/unibot_submission （4 路 RGB、动作目录、N 端口、可信度）
+18. HF G1_Dex1_HangCup 数据卡片：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （head_stereo rectified；Dex1 Hand Convention）
+19. HF UniBot-V1 Challenge Dataset collection（32 任务全名单）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+20. OMNI-PoseX: arXiv:2604.02759（2026-04）
+21. FoundationStereo: Zero-Shot Stereo Matching（2025-01）；Fast-FoundationStereo: Real-Time Zero-Shot Stereo Matching（2025-12）（arXiv 检索确认标题与日期）
+22. WorldAug: arXiv:2611.40282（2026-11）；ReViSE（2026-12）；Regularized Online Residual RL for High-Dimensional Action Chunks（2026-12）
+23. Benchmarking the Effects of Object Pose Estimation and Reconstruction on Robotic Grasping Success（2026-02）；Generalizable 6D Pose Estimation of Textureless Objects with Planar-based Gaussian Splatting（2026-09）；UA-Depth（2026-11）
 
 ## 10. 本轮最大风险（一句话）
 
-最大风险：UniScore 的 α,β 校准依赖规则手册（未解锁）或开源 VLA 代理拟合（F22 分布偏移）——若代理指标与官方排序相关性 ρ<0.9，全管线（GenBench-5A 预算分配、AblateFirst 模块定价、RL-FT 奖励函数、部署选择）将系统性偏离真目标；须先用开源 VLA 跑模拟评测环境拟合 α,β，并设「规则手册解锁即重拟合」触发器。
-
+最大风险：B1681 立体深度在官方任务典型物品（试管、金属充电器、透明杯）上的弱纹理/反光失效，可能让 6D 位姿锚点在最需要的任务上最不可靠——三层防御（不确定性门控→单目度量深度降级→拒绝修正保底）保证「最坏不伤害基线」，并须先以 F28 协议标定「位姿精度—抓取容差 τ_g」再启用修正。
 <!-- ARTIFACT:END -->

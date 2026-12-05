@@ -89,24 +89,15 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_path_str(value: Any, key: str) -> str:
-    """路径类字符串字段：只接受标量，数字按字面转成字符串。
-
-    YAML 会把 `workspace: 2024` 解析成整数，把 `workspace: []` 解析成列表：
-    整数要按字面转成字符串（下游 Path() 只接受字符串），而 list/dict 这类
-    结构化值 str() 后只会得到 Python repr（如 "[]"），必须带字段名报错，
-    否则运行时会创建出名为 "[]" 的目录。
-    """
+def _parse_scalar_str(value: Any, key: str) -> str:
+    """字符串字段接受 YAML 标量：str 原样返回，int/float/bool 转成 str。
+    list/dict/bytes/set 等结构化值必须带字段名报错，不能 str() 成 repr。"""
     _reject_non_text(value, key)
-    if isinstance(value, (list, tuple, dict)):
-        raise ValueError(f"{key} 必须是字符串")
-    if isinstance(value, bool):
-        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, str):
+        return value
     if isinstance(value, (int, float)):
         return str(value)
-    if not isinstance(value, str):
-        raise ValueError(f"{key} 必须是字符串")
-    return value
+    raise ValueError(f"{key} 必须是字符串")
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -377,7 +368,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_path_str(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=_parse_scalar_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
