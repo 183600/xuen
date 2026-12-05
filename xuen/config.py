@@ -77,13 +77,9 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if isinstance(value, bool):
+    if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, (list, dict, set, frozenset, bytearray, bytes)):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, str):
-        return value
-    return str(value)
+    return value
 
 
 def _reject_non_text(value: Any, key: str) -> None:
@@ -91,6 +87,18 @@ def _reject_non_text(value: Any, key: str) -> None:
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
     if isinstance(value, (bytes, bytearray, set, frozenset)):
         raise ValueError(f"{key} 必须是字符串")
+
+
+def _parse_workspace(value: Any) -> Any:
+    """workspace 是字符串字段：YAML 数值标量（未加引号的 workspace: 2024）
+    按字符串接受并转成 str；bool/None/list/dict/bytes/set 原样交回，由
+    _validate_structured 带字段名拒绝——绝不能 str() 成 Python repr
+    （"[]"、"[2024]"、"True"、"b'ws'" 之类会被当成目录名/路径）。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return value
+    if not _is_finite(value):
+        raise ValueError("workspace 值超出范围")
+    return str(value)
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -361,7 +369,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
