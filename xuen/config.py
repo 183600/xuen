@@ -89,18 +89,6 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_scalar_str(value: Any, key: str) -> Any:
-    """字符串字段接受标量：int/float 归一成 YAML 原文的字符串形式，
-    list/dict/bytes/set（缩进写错、argv 数组、!!binary/!!set）带字段名报错，
-    绝不在 str() 之后把 Python repr 当配置值带进下游。"""
-    _reject_non_text(value, key)
-    if isinstance(value, (list, dict)):
-        raise ValueError(f"{key} 必须是字符串")
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -144,6 +132,19 @@ def _parse_bool(val: Any, key: str) -> bool:
         if lower in ("on", "true", "yes"):
             return True
     raise ValueError(f"{key} 必须是布尔值")
+
+
+def _scalar_to_str(value: Any) -> Any:
+    """把 YAML 数值标量（int/float）按字符串字段语义转成 str。
+
+    其余类型（None/list/dict/bytes/set/bool）原样返回，
+    交由 _validate_structured 带字段名拒绝，不能 str() 成 Python repr。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    return value
 
 
 def _config_value(raw, key, default=None):
@@ -363,15 +364,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_parse_scalar_str(
-            _config_value(raw, "extra_notes", ""), "extra_notes"),
+        extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_scalar_str(
-            _config_value(raw, "workspace", ""), "workspace"),
+        workspace=_scalar_to_str(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
