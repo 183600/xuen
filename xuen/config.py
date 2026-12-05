@@ -142,6 +142,16 @@ def _config_value(raw, key, default=None):
     return raw.get(key, default)
 
 
+def _coerce_workspace(value: Any) -> Any:
+    """标量工作区路径统一为字符串：YAML 会把 `workspace: 2024` 解析成 int，
+    必须转成 "2024"，而不能保留数字或隐式 str() 结构化值。"""
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    return value
+
+
 def _mapping_section(raw, name):
     if raw is None:
         return {}
@@ -350,11 +360,6 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace = _config_value(raw, "workspace", "")
-    if isinstance(workspace, (int, float)) and not isinstance(workspace, bool):
-        # YAML 标量数字（workspace: 2024）按字符串字段语义归一化，
-        # 避免下游 Path()/正则拿到 int 而非 str。
-        workspace = str(workspace)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -362,7 +367,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=workspace,
+        workspace=_coerce_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
