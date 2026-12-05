@@ -1,176 +1,161 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-G1（灵感循环 · 物体泛化 / 四足机器人 / 关节空间控制）· 迭代轮 1（session r1 · 从零思考）
+# UniBot 参赛创新研究 · UB-G2（灵感循环 · 轮足机器人 / 推理延迟 / 情感计算）· 迭代轮 2（session r2 · 继承 UB-G1 改进）
 
-**本轮随机灵感词**：物体泛化、四足机器人、关节空间控制
+**本轮随机灵感词**：轮足机器人、推理延迟、情感计算
+**上一轮基础**：UB-G1 GenQuad-JSC（对象泛化四足关节空间控制）。本轮在其上**改进而非推倒重来**：对象泛化编码、QP 安全投影、PPO 训练框架全部保留，平台升级为轮足、推理架构改为 anytime 级联、新增情绪条件约束收紧。
 
 ## 0. 直觉与动机
 
 ### 直觉
-四足机器人在非结构环境中需频繁与未知物体交互（搬运、踏步、推压、顶撑）。**关节空间控制**提供力矩级精度与直接的动力学可解释性，但策略输出对物体参数（质量 $m$、惯性 $I$、接触摩擦 $\mu$、几何 $g$）高度敏感，易在训练对象集上过拟合，在未见物体上失效。三个灵感词的统一点是**物体泛化**：控制策略应直接作用于未见物体分布 $p_{\text{test}}(o)$ 而无需重训练或精调。
+三个灵感词指向同一个现实场景：**轮足机器人高速穿行于人群、替人搬运未知物体**。
 
-### 动机
-1. **关节动作空间高维且与任务空间解耦差**：末端效应力/力矩需通过雅可比与接触雅可比传递，裸策略在关节力矩空间学习样本复杂度高，需显式物体隐码 $z_o = E_\psi(o)$ 作为上下文条件，将策略参数化为 $\pi_\theta(q, \dot q, z_o)$。
-2. **接触动力学未知且时变**：未见物体的接触模式（点接触/面接触、滑动/粘着）不可预知，需通过域随机化 + 上下文推断实现对 $p(o)$ 的泛化，而非仅对单一对象拟合。
-3. **力矩限制与稳定性为硬约束**：关节力矩 $\tau \in [\tau_{\min}, \tau_{\max}]$、接触力需落在摩擦锥内、质心投影须在支撑多边形内（ZMP）。策略输出必须投影到状态相关的关节空间可行集 $\mathcal{C}(s)$，否则保证不成立。
+1. **轮足机器人（轮=效率，腿=越障）**：16 个执行器（12 关节 + 4 轮毂电机），滚动模态速度 2–4 m/s，动力学带宽比静态四足高一个量级；模态切换（轮↔腿）引入混合接触动力学。
+2. **推理延迟**：2 m/s 下 10 ms 延迟 = 2 cm「盲走」；延迟抖动直接转化为控制误差。UB-G1 把「大模型 + 对象编码器 $E_\psi$」放在主路径，在轮足平台不可行——且 G1 已知风险 R-G101（编码器 OOD）的延迟化形态是：编码慢/编码错会**阻塞**控制回路。延迟必须作为一等公民资源来调度。
+3. **情感计算**：机器人在人旁急加速、抖动、逼近会引发惊吓；人的容忍度由其情绪状态（效价 $v$、唤醒度 $a$）决定。情绪不应只是「识别出来给人看」，而应作为**时变的约束收紧信号**进入控制器——且只能收紧、不能放松（fail-safe 单调性）。
+
+三者统一为：**在人旁运行的轮足平台上，把延迟当硬资源、把人的情绪当时变安全/舒适约束，并继承 UB-G1 的对象泛化关节空间控制**。
+
+### 动机（相对 UB-G1 的三条改进线）
+1. **继承线 A（对象泛化 → 平台升级）**：$z_o = E_\psi(o)$、对比泛化损失、QP 投影整体保留；可行集从 $\mathcal{C}(s)$ 扩展为模式相关的 $\mathcal{C}(s, \mu)$（$\mu$ 为各腿轮/腿模态），执行器从 12 维扩为 16 维。
+2. **继承线 B（G1-R101 的延迟化解决）**：「大模型 + 编码器」移入**异步通道**，主路径换成确定性有界的微型安全策略 $\pi_{\text{micro}}$；宏观结果仅在新鲜度窗口内按置信度采纳——编码慢/错不再阻塞回路，最坏退化为保守执行。
+3. **新增线 C（情感计算 → 约束化）**：情绪估计 $(\hat v, \hat a, \sigma_h)$ 只允许**收紧**约束（ZMP 裕度、速度上限、力矩变化率、社交距离），永不放松——估计错误的失败方向是「过度保守」而非「惊吓/碰撞」。
 
 ## 1. 严谨形式化定义
 
-### 定义 1（对象参数化关节空间 MDP）
-给定物体参数向量 $o = (m, I, \mu, g) \sim p(o)$，四足机器人关节空间状态 $s = (q, \dot q, z_o) \in \mathcal{S}$，其中 $z_o = E_\psi(o) \in \mathbb{R}^{d_z}$ 为对象隐码；动作 $a = \tau \in \mathcal{A} \subseteq \mathbb{R}^{n_j}$ 为 $n_j=12$ 关节力矩。对象参数化 MDP：
-$$\mathcal{M}(o) = (\mathcal{S}, \mathcal{A}, P(\cdot|s,a;o), R, \gamma)$$
-状态转移由刚体动力学与接触约束决定：
-$$M(q)\ddot q + C(q,\dot q)\dot q + G(q) = S^\top \tau + J_c(q)^\top f_c$$
-目标：
-$$\max_\theta \; J(\pi_\theta) = \mathbb{E}_{o\sim p(o)}\!\left[\mathbb{E}_{\pi_\theta}\!\left[\sum_{t=0}^T \gamma^t r(s_t,a_t,o)\right]\right]$$
+### 定义 1（情绪-模式参数化轮足 MDP）
+执行器 $a = (\tau_{\text{leg}}, \tau_w) \in \mathbb{R}^{16}$（12 关节力矩 + 4 轮力矩/轮速指令），各腿模态 $\mu_t \in \{W, L\}^4$。状态 $s_t = (q, \dot q, \xi, z_o, z_h)$，其中 $\xi$ 为基座 IMU/轮速状态，$z_o = E_\psi(o)$（继承 G1），$z_h = (\hat v, \hat a, \sigma_h)$ 为情绪上下文。MDP：
+$$\mathcal{M}(o, z_h) = (\mathcal{S}, \mathcal{A}, P(\cdot|s,a;o,\mu), R, \gamma)$$
+动力学（轮接触 = 滚动约束 + 侧向摩擦；腿接触 = 点接触摩擦锥）：
+$$M(q)\ddot q + C(q,\dot q)\dot q + G(q) = S^\top \tau + J_c(q)^\top f_c + J_w(q)^\top \begin{pmatrix} f_w^{\text{roll}} \\ f_w^{\text{lat}} \end{pmatrix}$$
+目标：$\max_\theta J(\pi_\theta) = \mathbb{E}\big[\sum_t \gamma^t r_t\big]$，受定义 2–4 的约束。
 
-### 定义 2（物体泛化间隙）
-训练分布 $p_{\text{train}}(o)$ 与测试分布 $p_{\text{test}}(o)$ 之间的泛化间隙：
-$$\varepsilon_{\text{gen}} = \big| \widehat{J}_{\text{train}}(\pi_\theta) - \widehat{J}_{\text{test}}(\pi_\theta) \big|$$
-要求对任意满足 $W_1(p_{\text{train}}, p_{\text{test}}) \leq \rho$ 的未见对象分布，$\varepsilon_{\text{gen}} \leq \mathcal{O}(\rho)$，其中 $W_1$ 为第一 Wasserstein 距离。
+### 定义 2（延迟可行推断约束）
+控制周期 $T_c = 1/f_{\text{ctrl}}$（500 Hz → 2 ms），回路延迟 $\Delta_t = \Delta_{\text{sense}} + \Delta_{\text{infer}}(t) + \Delta_{\text{act}}$。要求**构造性零错过**：
+$$\Pr[\Delta_t > \Delta_{\max}] = 0, \qquad \text{新鲜度 } q_t^{\text{macro}} = \mathbb{1}\{t - t_{\text{macro}} \le \tau_{\text{stale}}\}$$
+推断质量以「新鲜度加权性能」度量，绝不以错过截止期为代价换取模型容量。
 
-### 定义 3（关节空间可行集与稳定性硬约束）
-状态 $s$ 下的可行关节力矩集合：
-$$\mathcal{C}(s) = \big\{ \tau \in \mathbb{R}^{n_j} : \tau_{\min} \leq \tau \leq \tau_{\max},\; \exists f_c \in \mathcal{FC},\; S^\top \tau + J_c^\top f_c = M\ddot q_d + C\dot q + G,\; \text{ZMP}(s,\tau) \in \mathcal{P}_{\text{support}} \big\}$$
-其中 $\mathcal{FC}$ 为接触力摩擦锥，$\mathcal{P}_{\text{support}}$ 为支撑多边形。策略输出必须满足 $\pi_\theta(s) \in \mathcal{C}(s)$。
+### 定义 3（情绪条件可行集与 fail-safe 单调性）
+$$\mathcal{C}(s, \mu, z_h) \subseteq \mathcal{C}(s, \mu), \qquad \kappa: (\hat v, \hat a, \sigma_h) \mapsto (\eta_{\text{ZMP}}, v_{\text{cap}}, \dot\tau_{\text{cap}}, d_{\text{social}})$$
+要求 $\kappa$ **单调收紧**：$\hat a \uparrow \wedge \hat v \downarrow \Rightarrow$ 约束只紧不松；$\sigma_h$ 超阈值 → 回退默认轻度保守 $\kappa_0$。可行集元素：
+- 力矩盒 $\tau_{\min} \le \tau \le \tau_{\max}$；逆动力学一致性（含轮滚动约束、侧向摩擦锥 / 腿摩擦锥线性化）
+- $\text{ZMP} \in \eta_{\text{ZMP}} \cdot \mathcal{P}_{\text{support}}$（收缩支撑多边形）
+- 力矩变化率 $\|\tau_t - \tau_{t-1}\|_\infty \le \dot\tau_{\text{cap}}$（平滑 = 不惊吓）
+- 与行人距离 $\ge d_{\text{social}}$
 
-## 2. 算法设计：GenQuad-JSC（Generalizable Quadruped Joint-Space Control）
+### 定义 4（惊吓指数，舒适度度量）
+对行人 $i$：
+$$\Phi_i = \int_0^T \Big[ w_1 \|\ddot p_i^{\text{react}}\| + w_2 \mathbb{1}\{d_i < d_{\text{social}}\} + w_3\, \text{jerk}_{\text{robot}} \cdot \mathbb{1}\{d_i < d_0\} \Big] dt$$
+目标：$\mathbb{E}[\sum_i \Phi_i] \le \bar\Phi$（任务性能约束之下最小化）。
+
+## 2. 算法设计：EA-WL-JSC（Emotion-Aware Anytime Wheel-Legged Joint-Space Control）
 
 ### 符号约定
-- $q, \dot q \in \mathbb{R}^{n_j}$：关节位置、速度（$n_j=12$）
-- $o$：物体参数（质量、惯性、摩擦、几何）
-- $z_o = E_\psi(o)$：对象隐码，$d_z$ 维
-- $\pi_\theta(q,\dot q,z_o) \to \tau_{\text{raw}}$：上下文关节空间策略
-- $\Pi_{\mathcal{C}(s)}$：对可行集 $\mathcal{C}(s)$ 的 QP 投影
-- $\tau^*$：最终执行关节力矩
+| 符号 | 含义 |
+|---|---|
+| $\mu_t \in \{W,L\}^4$ | 各腿轮/腿模态（滞环调度） |
+| $a = (\tau_{\text{leg}}, \tau_w) \in \mathbb{R}^{16}$ | 关节力矩 + 轮力矩 |
+| $z_o = E_\psi(o)$ | 对象隐码（继承 G1，仅异步通道计算） |
+| $z_h = (\hat v, \hat a, \sigma_h)$ | 情绪估计：效价、唤醒、不确定度 |
+| $\pi_{\text{micro}}, \pi_{\text{macro}}$ | 微型常时策略 / 大型上下文策略（含 $z_o, z_h$） |
+| $\kappa(z_h)$ | 情绪 → 约束收紧映射 |
+| $\Pi_{\mathcal{C}(s,\mu,z_h)}^{\text{ws}}$ | 热启动的模式-情绪条件 QP 投影 |
+| $\tau_{\text{stale}}, K_{\max}$ | 宏观结果新鲜度窗口 / QP 迭代上限 |
 
 ### 算法步骤
 
-**步骤 1：对象表征与泛化编码 (Object Representation & Generalization Encoding)**
+**步骤 1：双通道 anytime 推断（推理延迟）**
 ```
-Input: 物体观测 o_t（点云/几何/质量先验），域随机化参数分布 p_rand(o)
-Output: 对象隐码 z_o
-
-1. 编码器 E_ψ（PointNet++ / 图网络）将 o_t 编码为 z_o ∈ R^{d_z}
-2. 对比泛化损失：使动力学相近的对象对 (o_i, o_j) 映射为相近隐码，
-   动力学差异大的对映为远点：
-   L_con = Σ_{(i,j)∈sim} ||z_i - z_j||² + Σ_{(i,j)∈dis} max(0, m - ||z_i - z_j||)²
-3. 训练时对 o 进行域随机化：m ~ U[m_min, m_max], μ ~ U[μ_min, μ_max], ...
-   覆盖 p_train(o) 支撑集，使编码器对未见对象鲁棒。
+每控制拍（500 Hz，主路径确定性有界）：
+  1. τ_micro = π_micro(q, q̇, ξ, μ)            # <0.1 ms，固定结构小网络
+  2. τ_ctx = 宏观缓存结果（若新鲜 t - t_macro ≤ τ_stale 且 σ_E 合格）
+            否则 τ_micro
+  3. q_blend = 新鲜度 × 置信度 ∈ [0,1]
+     τ_raw = (1 - q_blend)·τ_micro + q_blend·τ_ctx   # 凸组合防跳变
+异步通道（~50 Hz，独立流，不占控制拍）：
+  o_t → E_ψ(o) → z_o；行人视听特征 → 情绪编码 z_h；
+  π_macro(q, q̇, ξ, z_o, z_h, μ) → 带时间戳投递缓存
 ```
-
-**步骤 2：上下文关节空间策略 (Contextual Joint-Space Policy)**
+**步骤 2：情绪条件约束收紧（情感计算 → 约束）**
 ```
-Input: s_t = (q_t, q̇_t, z_o), 策略 π_θ
-Output: 关节力矩候选 τ_raw
-
-1. π_θ 为 MLP/Transformer，输入 (q, q̇, z_o)，输出 τ_raw ∈ R^{n_j}
-2. 奖励函数：
-   r = r_task(s, a, o) - λ_stab · 1{τ_raw ∉ C(s)} - λ_energy · ||τ||²
-   r_task 体现行走/交互任务进度（如质心速度、交互力跟踪）
-3. 用 PPO（或上下文 MAML）优化 θ，最大化 E_{o~p_train(o)}[J(π_θ; o)]
-   梯度：∇_θ E_π [ R + V_ξ(s) ]
+κ(z_h)：
+  η_ZMP   = η_0 · (1 + β_a·ReLU(â)·ReLU(-v̂) + β_σ·σ_h)   # 负效价高唤醒→裕度↑
+  v_cap   = v_max · (1 - α_a·ReLU(â)·ReLU(-v̂))            # 减速
+  τ̇_cap   = τ̇_max · (1 - α_j·ReLU(â))                     # 平滑=不惊吓
+  d_social = d_0 + d_a·ReLU(â)·ReLU(-v̂)                   # 让出社交空间
+σ_h > σ_th → κ = κ_0（默认轻度保守）；κ 只能收紧（fail-safe 单调）
 ```
-
-**步骤 3：稳定性力矩 QP 投影 (Stability Torque Projection)**
+**步骤 3：模式调度 + 热启动 QP 投影（轮足 + 继承 G1 投影）**
 ```
-Input: τ_raw, s_t, 接触模式 c_t
-Output: 执行力矩 τ* ∈ C(s)
-
-1. 构造二次规划：
-   τ* = argmin_{τ} ||τ - τ_raw||²_{W}
-   s.t. τ_min ≤ τ ≤ τ_max
-        Sᵀτ + J_cᵀ f_c = M q̈_d + C q̇ + G        (逆动力学一致性)
-        f_c ∈ FC_c                                (摩擦锥，线性化为多面锥)
-        ZMP(s, τ) ∈ P_support                     (线性不等式约束)
-2. 若 QP 可行，返回 τ*；否则回退到保守零力矩/站立力矩 τ_stand。
+1. 模态调度器（滞环）：坡度/台阶/地形粗糙度 → 各腿 {W, L}，滞环宽 h 防抖动
+2. QP：
+   τ* = argmin_τ ||τ - τ_raw||²_W + ρ·||τ - τ_{t-1}||²      # 平滑项=舒适
+   s.t. 力矩盒；逆动力学一致性（轮：滚动约束 + 侧向摩擦锥；腿：摩擦锥）
+        ZMP ∈ η_ZMP·P_support；||τ - τ_{t-1}||_∞ ≤ τ̇_cap
+3. 热启动：以上一拍 τ* 为初值；迭代上限 K_max，超限回退上一拍可行解
+   经 slew 投影（保证解的拍间连续性）
 ```
 
 ### 复杂度分析
-- 步骤 1 对象编码：$O(N \cdot d_z)$，$N$ 为点云点数，$d_z$ 隐码维度
-- 步骤 2 策略前向：$O(d_h^2)$，$d_h$ 策略网络隐藏层宽度；PPO 训练 $O(S \cdot A \cdot K)$ 仅在训练阶段
-- 步骤 3 QP 投影：$O(n_j^3)$，$n_j=12$ 关节，常数极小，实时可行（<1 ms/步）
-- **推断总复杂度**：$O(N \cdot d_z + d_h^2 + n_j^3)$，满足实时控制频率（≥500 Hz）
+| 组件 | 复杂度 | 说明 |
+|---|---|---|
+| $\pi_{\text{micro}}$ 前向 | $O(d_s d_{h_0} + d_{h_0} n_a)$ | ≈30 μs，确定性上界 $t_\mu^{\max}$ 可实测标定 |
+| 异步宏观通道 | $O(N d_z + d_{h_1}^2)$ | ~50 Hz 独立流，不占控制拍 |
+| 情绪估计 | $O(n_p \cdot d_f)$ | $n_p$ 行人数、$d_f$ 特征维；随宏观通道同频 |
+| QP 投影 | $O(n_u^3)$，$n_u = 16 + 3n_c \le 28$ | ≈2×10⁴ flops；热启动 + 迭代上限 $K_{\max}$ 使最坏时间确定化 |
+| **单拍主路径合计** | $t_\mu^{\max} + t_{\text{QP}}^{\max}$ | ≤0.5 ms（嵌入式），500 Hz 有 ≥4× 裕度 |
+| 训练期 | PPO（继承 G1）+ 蒸馏 | π_micro 由 π_macro 行为克隆 + 可行集内一致性损失蒸馏 |
 
 ### 正确性论证
 
-**命题 1（物体泛化界）**  
-若编码器 $E_\psi$ 是 $L_E$-Lipschitz，策略 $\pi_\theta$ 在隐码上是 $L_\pi$-Lipschitz，则对任意 $p_{\text{test}}$ 满足 $W_1(p_{\text{train}}, p_{\text{test}}) \leq \rho$：
-$$\varepsilon_{\text{gen}} \leq 2 L_R \cdot L_\pi \cdot L_E \cdot \rho = \mathcal{O}(\rho)$$
+**命题 1（截止期构造性保证）**
+若 $t_\mu^{\max} + t_{\text{QP}}^{\max} + \Delta_{\text{sense}} + \Delta_{\text{act}} \le \Delta_{\max}$，则 $\Pr[\Delta_t > \Delta_{\max}] = 0$。
+证明：主路径不含随机时长组件——π_micro 为固定结构网络（上界实测标定）；QP 设迭代上限 $K_{\max}$，超限走常数时间回退分支（上一拍可行解 + slew 投影）；宏观结果只读缓存（异步投递，非阻塞）。归纳每拍延迟上界即得。
 
-证明：由 Kantorovich-Rubinstein 对偶，期望奖励差被 $W_1$ 乘以奖励对状态/动作的 Lipschitz 常数；状态差通过 $E_\psi$ 和 $\pi_\theta$ 的 Lipschitz 复合传递，故界线与 Wasserstein 距离成线性关系。
+**命题 2（情绪收紧 fail-safe 单调性）**
+对任意估计 $(\hat v, \hat a, \sigma_h)$ 及真值 $(v, a)$：执行解 $\tau^* \in \mathcal{C}(s,\mu,\kappa(z_h)) \subseteq \mathcal{C}(s,\mu)$，故力矩/摩擦锥/ZMP/平滑硬约束与情绪估计误差无关地成立；性能损失满足 $|J(\kappa(z_h)) - J(\kappa^*)| \le L_\kappa \|\kappa(z_h) - \kappa^*\|_1$。
+证明：可行集嵌套由 $\kappa$ 单调性直接给出（误收紧只会缩小集合，解仍安全）；损失界由奖励对约束参数的 Lipschitz 性质与 Kantorovich–Rubinstein 型论证复合，与 G1 命题 1 同型。
 
-**命题 2（关节空间稳定性不变性）**  
-若当前状态 $s_t$ 下 $\mathcal{C}(s_t) \neq \emptyset$ 且 QP 可行，则投影后力矩 $\tau^* = \Pi_{\mathcal{C}(s_t)}(\tau_{\text{raw}})$ 满足：
-$$\tau^* \in \mathcal{C}(s_t) \implies \text{接触力摩擦锱一致} \land \text{ZMP} \in \mathcal{P}_{\text{support}}$$
+**命题 3（双通道切换稳定性 / ISS）**
+设切换权 $q_t \in [0,1]$、slew 约束 $\dot\tau_{\text{cap}}$ 生效，则相邻拍执行力矩差 $\|\tau^*_t - \tau^*_{t-1}\|_\infty \le \dot\tau_{\text{cap}} T_c$；宏-微分歧作为有界扰动 $d_t$（$\|d_t\|_\infty \le \|\pi_{\text{macro}} - \pi_{\text{micro}}\|_{\infty,\mathcal{C}}$），闭环对 $d_t$ 输入-状态稳定。
+证明：QP 平滑项 + slew 约束保证切换输出连续；基策略在 $\mathcal{C}$ 内具收缩性（G1 命题 2 的投影收缩性），扰动影响以指数衰减，故闭环状态被 $\beta(\|x_0\|, t) + \gamma(\sup\|d_t\|)$ 界住。
 
-证明：QP 的约束集恰为 $\mathcal{C}(s_t)$ 的凸近似（力限、摩擦锥线性化、ZMP 线性不等式），可行解直接满足所有硬约束；客观函数确保与原策略输出最小偏离，保留任务意图。
+**命题 4（对象泛化继承）**
+宏观通道完整保留 G1 的 $E_\psi$（$L_E$-Lipschitz）与策略 Lipschitz 性质，G1 命题 1 的 $\varepsilon_{\text{gen}} = \mathcal{O}(\rho)$ 界在新鲜度加权目标下仍成立；微通道对象无关但始终安全，最坏情形退化为保守搬运而非失效。
 
-**命题 3（策略收敛性）**  
-在域随机化下，PPO 对 $J(\pi_\theta) = \mathbb{E}_{o\sim p_{\text{train}}(o)}[J(\pi_\theta;o)]$ 的单调改进保持：每次策略更新 $\theta_{k+1}$ 满足 $J(\pi_{\theta_{k+1}}) \geq J(\pi_{\theta_k})$（受 KL 信赖区约束 $\text{KL}(\pi_{\theta_{k+1}} || \pi_{\theta_k}) \leq \delta$）。
-
-证明：PPO 截断目标与信赖区域约束保证单调改进，对象参数仅作为条件输入，不改变 MDP 结构，故标准 PPO 收敛结果直接适用。
-
-## 3. 已知风险
-
+### 已知风险
 | 编号 | 风险 | 缓解方案 |
 |---|---|---|
-| R-G101 | 对象编码器分布外泛化差：未见几何/质量映射到错误隐码 | 域随机化扩大 $p_{\text{train}}$ 支撑集；编码器输出不确定性（高斯/集成），不确定性高时回退保守策略 |
-| R-G102 | QP 投影与任务目标冲突导致任务失败 | 引入软约束与松弛变量；$\lambda_{\text{stab}}$ 自适应调整；分层 QP（任务优先级） |
-| R-G103 | 接触模式误判（粘着/滑动切换）破坏逆动力学一致性 | 接触模式分类器并行运行；QP 约束集按模式切换；加状态观测窗平滑 |
-| R-G104 | 仿真到现实（sim-to-real）接触动力学偏移 | 系统参数在线辨识（质量、摩擦）；域随机化覆盖现实偏移；硬件上保守力矩限幅 |
+| R-G201 | 情绪误报/漏报：误报→过度保守任务塌缩；漏报→惊吓行人 | 置信门槛（$\sigma_h$ 大→默认 $\kappa_0$）；单调收紧保证失败方向安全；社交距离与减速双冗余 |
+| R-G202 | 异步宏观结果陈旧/跳变导致控制不连续 | 新鲜度窗口 + 置信度凸组合；slew 约束；QP 平滑项 |
+| R-G203 | 轮↔腿模态切换瞬态破坏接触一致性 | 滞环调度；模态条件 QP 约束行切换；切换前后热启动传递 |
+| R-G204 | QP 迭代上限导致解质量下降 | 热启动减少实际迭代数；回退解经 slew 投影保证安全连续 |
+| R-G205 | 行为合成行人的 sim-to-real 偏差 | 真实人群片段数据校准惊吓指数权重；保守参数整定 |
 
-## 4. 实验设计
+## 3. 本轮最大风险
 
-### 4.1 四足物体泛化基准：GenQuad-Bench
-- 平台：Unitree A1 / Go1 四足机器人（12 关节），仿真 (Isaac Gym / MuJoCo) + 硬件
-- 场景：4 类交互任务（带未知质量箱行走、踏阶、推压固定障碍、顶撑通过狭缝）
-- 对象分布：训练集 $p_{\text{train}}$（质量 1–5 kg、摩擦 0.3–0.8）、测试集 $p_{\text{test}}$（质量 5–12 kg、摩擦 0.2–1.0、新几何体）
-- 指标：任务成功率、关节力矩违例率、ZMP 出支撑多边形次数、泛化间隙 $\varepsilon_{\text{gen}}$、控制频率
-
-### 4.2 核心实验
-1. **物体泛化有效性**：训练对象 vs 未见对象成功率对比，验证 $\varepsilon_{\text{gen}}$ 随 $W_1$ 线性增长
-2. **关节空间安全性**：力矩/摩擦锥/ZMP 违例率（目标为 0）
-3. **实时性**：端到端推断延迟（目标 <2 ms，支持 ≥500 Hz）
-4. **消融实验**：有/无对象隐码、有/无 QP 投影、域随机化强弱
-
-### 4.3 评估指标
-- 物体泛化：$\varepsilon_{\text{gen}} < 5\%$（相对奖励下降）
-- 关节空间安全：力矩违例率 $= 0$，ZMP 违例率 $< 0.1\%$
-- 任务成功率：训练对象 $> 90\%$，未见对象 $> 80\%$
-- 推断延迟：< 2 ms/步
-
-## 5. 本轮最大风险
-
-最大风险：**对象编码器 $E_\psi$ 的分布外泛化失效**——在未见物体几何/质量上，$z_o$ 编码错误会导致关节策略输出错误力矩，虽经 QP 投影保持安全，但任务成功率大幅下降；缓解方案是扩大域随机化支撑集并引入编码器不确定性估计，不确定性高时回退到保守站立/零力矩策略。
+**一句话**：情绪估计器在真实人群中的高误报/漏报会导致行为调制失真——误报使机器人在密集场景下过度保守、任务性能塌缩，漏报引发惊吓——当前方案最大风险在于 $\kappa(z_h)$ 的收益完全押注于情感识别的可靠性与校准，缓解是置信门槛 + 默认轻度保守 + 单调收紧保证失败方向安全。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-G1-Iter1 产物：GenQuad-JSC（Generalizable Quadruped Joint-Space Control）
+# UB-G2-Iter2 产物：EA-WL-JSC（Emotion-Aware Anytime Wheel-Legged Joint-Space Control）
 
-> **灵感循环**：物体泛化 / 四足机器人 / 关节空间控制  
-> **算法名称**：GenQuad-JSC  
-> **核心思想**：以对象隐码 $z_o=E_\psi(o)$ 作为上下文条件，在关节空间学习对象泛化的力矩策略 $\pi_\theta(q,\dot q,z_o)$，并通过 QP 将输出投影到状态相关的关节空间可行集 $\mathcal{C}(s)$，在保证力矩/摩擦锥/ZMP 硬约束的前提下实现对未见物体的泛化控制。
+> **灵感循环**：轮足机器人 / 推理延迟 / 情感计算
+> **算法名称**：EA-WL-JSC
+> **继承自**：UB-G1 GenQuad-JSC（对象隐码 $z_o=E_\psi(o)$、对比泛化损失、QP 安全投影、PPO 训练框架全部保留）
+> **核心思想**：在 16 执行器轮足平台上，把「推理延迟」处理为**构造性硬资源**（微型常时策略 + 异步宏观通道 + 新鲜度采纳，$\Pr[\Delta_t>\Delta_{\max}]=0$），把「情感计算」处理为**单调收紧的时变约束**（$\mathcal{C}(s,\mu,z_h)\subseteq\mathcal{C}(s,\mu)$，fail-safe），并继承 G1 的对象泛化关节空间控制。
 
 ---
 
-## 0. 算法总览
+## 0. 继承与改进对照（相对 UB-G1）
 
-```
-GenQuad-JSC(Encoder E_psi, Policy pi_theta, QP Projector Pi_C)
-├── 步骤 1：对象表征与泛化编码 (Object Representation & Generalization Encoding)
-│   └── o_t (点云/几何/质量先验) → E_ψ → z_o ∈ R^{d_z}
-│       └── 对比泛化损失 L_con；域随机化 p_rand(o) 覆盖 p_train(o)
-│
-├── 步骤 2：上下文关节空间策略 (Contextual Joint-Space Policy)
-│   └── s_t = (q_t, q̇_t, z_o) → π_θ → τ_raw ∈ R^{n_j}
-│       └── 奖励：r = r_task - λ_stab·1{τ_raw ∉ C(s)} - λ_energy·||τ||²
-│       └── PPO / 上下文 MAML 优化 E_{o~p_train(o)}[J(π_θ; o)]
-│
-└── 步骤 3：稳定性力矩 QP 投影 (Stability Torque Projection)
-    └── τ* = argmin_τ ||τ - τ_raw||²_W
-        s.t. 力矩限、逆动力学一致性、摩擦锥、ZMP ∈ 支撑多边形
-        └── τ* = Π_{C(s)}(τ_raw) → 执行
-```
+| 维度 | UB-G1（GenQuad-JSC） | UB-G2（EA-WL-JSC） |
+|---|---|---|
+| 平台 | 12 关节四足 | 16 执行器轮足（12 关节 + 4 轮），模态 $\mu\in\{W,L\}^4$ |
+| 推断架构 | 大模型 + 编码器在主路径 | **anytime 级联**：π_micro 主路径 + π_macro 异步 + 新鲜度采纳 |
+| G1-R101（编码器 OOD） | 域随机化 + 不确定性回退（主路径仍阻塞） | **异步化**：编码慢/错不阻塞回路，最坏退化为 π_micro 保守执行 |
+| G1-R102（QP 与任务冲突） | 软约束 + 分层 QP | 热启动 QP + 平滑项（同时降延迟、提升拍间连续性） |
+| 安全可行集 | $\mathcal{C}(s)$ | $\mathcal{C}(s,\mu,z_h)$：模式相关 + 情绪条件收紧（新增社交距离/slew） |
+| 情感 | 无 | $\kappa(z_h)$ 单调收紧：ZMP 裕度、速度上限、力矩变化率、社交距离 |
 
 ---
 
@@ -178,149 +163,160 @@ GenQuad-JSC(Encoder E_psi, Policy pi_theta, QP Projector Pi_C)
 
 | 符号 | 解释 |
 |---|---|
-| $q, \dot q \in \mathbb{R}^{n_j}$ | 四足机器人关节位置、速度（$n_j=12$） |
-| $o = (m, I, \mu, g)$ | 物体参数（质量、惯性、摩擦、几何） |
-| $z_o = E_\psi(o) \in \mathbb{R}^{d_z}$ | 对象隐码（上下文条件） |
-| $s_t = (q_t, \dot q_t, z_o)$ | 关节空间状态（含对象隐码） |
-| $\tau \in \mathbb{R}^{n_j}$ | 关节力矩动作 |
-| $\pi_\theta(q,\dot q,z_o)$ | 上下文关节空间策略，输出 $\tau_{\text{raw}}$ |
-| $\Pi_{\mathcal{C}(s)}$ | 对关节空间可行集 $\mathcal{C}(s)$ 的 QP 投影 |
-| $\tau^* = \Pi_{\mathcal{C}(s)}(\tau_{\text{raw}})$ | 最终执行关节力矩 |
-| $\mathcal{C}(s)$ | 状态相关可行力矩集（力矩限、摩擦锥、ZMP） |
-| $W_1(p_{\text{train}}, p_{\text{test}})$ | 训练/测试对象分布的 Wasserstein-1 距离 |
-| $\varepsilon_{\text{gen}}$ | 物体泛化间隙 |
+| $q, \dot q \in \mathbb{R}^{12}$ | 关节位置、速度；$\xi$：基座 IMU/轮速状态 |
+| $\mu_t \in \{W,L\}^4$ | 各腿模态（W=轮，L=腿），滞环调度 |
+| $a=(\tau_{\text{leg}},\tau_w)\in\mathbb{R}^{16}$ | 关节力矩 + 轮力矩 |
+| $o$；$z_o=E_\psi(o)\in\mathbb{R}^{d_z}$ | 物体参数；对象隐码（继承 G1） |
+| $z_h=(\hat v,\hat a,\sigma_h)\in[-1,1]^2\times\mathbb{R}_+$ | 情绪估计：效价、唤醒、不确定度 |
+| $\pi_{\text{micro}}, \pi_{\text{macro}}$ | 微型常时策略 / 大型上下文策略 |
+| $\kappa(z_h)\to(\eta_{\text{ZMP}},v_{\text{cap}},\dot\tau_{\text{cap}},d_{\text{social}})$ | 情绪→约束收紧映射 |
+| $\Pi_{\mathcal{C}(s,\mu,z_h)}^{\text{ws}}$ | 热启动、模式-情绪条件 QP 投影 |
+| $\tau_{\text{stale}}$, $K_{\max}$, $q_t\in[0,1]$ | 新鲜度窗口 / QP 迭代上限 / 新鲜度×置信度混合权 |
+| $\Delta_{\max}=2\,\text{ms}$ | 控制回路截止期（500 Hz） |
 
 ---
 
 ## 2. 伪代码
 
 ```python
-def GenQuad_JSC(q, qd, o_t, contact_mode, E_psi, pi_theta,
-                tau_min, tau_max, lambda_stab=1.0, lambda_energy=1e-4):
-    """
-    输入：
-        q, qd: 当前关节位置/速度 (n_j=12,)
-        o_t: 物体观测（点云/几何/质量先验）
-        contact_mode: 当前接触模式（决定 J_c、FC_c）
-        E_psi: 对象编码器 o -> z_o
-        pi_theta: 关节空间策略 (q, qd, z_o) -> tau_raw
-        tau_min/tau_max: 关节力矩限幅
-        lambda_stab: 稳定性惩罚权重
-        lambda_energy: 功耗惩罚权重
-    
-    输出：
-        tau_star: 最终执行关节力矩 (n_j,)
-        z_o: 对象隐码
-    """
-    
-    # 步骤 1：对象表征与泛化编码
-    z_o = E_psi(o_t)  # O(N * d_z)
-    
-    # 步骤 2：上下文关节空间策略（推断阶段仅前向）
-    s = np.concatenate([q, qd, z_o])
-    tau_raw = pi_theta(s)  # O(d_h^2)
-    
-    # 步骤 3：稳定性力矩 QP 投影
-    # tau* = argmin ||tau - tau_raw||_W^2
-    #   s.t. tau_min <= tau <= tau_max
-    #        S.T tau + J_c.T f_c = M qdd_d + C qd + G
-    #        f_c in FC_c (线性化摩擦锥)
-    #        ZMP(s, tau) in P_support
-    tau_star = qp_project(tau_raw, q, qd, contact_mode,
-                          tau_min, tau_max, W=np.eye(len(tau_raw)))
-    
-    # 若 QP 不可行，回退保守站立力矩
-    if tau_star is None:
-        tau_star = compute_stand_torque(q, qd)
-    
-    return tau_star, z_o
+def EA_WL_JSC_control_loop(env, E_psi, pi_macro, pi_micro, emo_net,
+                           tau_stale, K_max, f_ctrl=500):
+    \"\"\"
+    主路径（每拍）：确定性有界；异步通道：编码器+大模型+情绪，独立流。
+    \"\"\"
+    tau_prev = stand_torque()          # 初始站立力矩
+    macro_cache = None                 # (tau, t_stamp, z_o, z_h)
+    mu = mode_schedule(env.terrain, hysteresis=0.05)   # 滞环模态调度
+
+    while True:                        # 500 Hz
+        q, qd, xi = env.read_state()   # Δ_sense ≤ 0.2 ms
+
+        # ---- 步骤 1：双通道 anytime 推断 ----
+        tau_micro = pi_micro(q, qd, xi, mu)              # ≤0.1 ms，确定性
+        if macro_cache is not None:
+            tau_ctx, t0, z_o, z_h = macro_cache
+            fresh = (now() - t0) <= tau_stale and z_h.sigma <= SIGMA_TH
+        else:
+            fresh, tau_ctx, z_h = False, tau_micro, default_zh()
+        q_blend = freshness_confidence(fresh, z_h)       # ∈ [0,1]
+        tau_raw = (1 - q_blend) * tau_micro + q_blend * tau_ctx
+
+        # ---- 步骤 2：情绪条件约束收紧（情感计算 → 约束）----
+        kappa = emotion_kappa(z_h)     # η_ZMP, v_cap, τ̇_cap, d_social（只紧不松）
+
+        # ---- 步骤 3：热启动 QP 投影（轮足 + 继承 G1）----
+        tau_star = qp_project(tau_raw, q, qd, mu, kappa, tau_prev,
+                              warm_start=tau_prev, max_iter=K_max)
+        if tau_star is None:                              # 迭代超限回退
+            tau_star = slew_project(tau_prev, kappa.tau_dot_cap)
+        env.actuate(clip(tau_star, TAU_MIN, TAU_MAX))     # Δ_act ≤ 0.1 ms
+        tau_prev = tau_star
+
+        # ---- 异步通道（不阻塞主路径，~50 Hz）----
+        if async_ready():
+            o_t, ped_feats = env.read_context()
+            z_o = E_psi(o_t)                              # 继承 G1 编码器
+            z_h = emo_net(ped_feats)                      # (v̂, â, σ_h)
+            tau_m = pi_macro(q, qd, xi, z_o, z_h, mu)
+            macro_cache = (tau_m, now(), z_o, z_h)        # 带时间戳投递
 
 
-def learn_policy(env, pi_theta, p_train, ppo_epochs=K):
-    """
-    训练阶段：域随机化采样 o ~ p_train(o)，PPO 优化
-    J(pi_theta) = E_{o~p_train(o)} [ E_pi [ sum gamma^t r ] ]
-    """
-    for epoch in range(ppo_epochs):
-        trajectories = []
-        for _ in range(num_rollouts):
-            o = sample_object(p_train)          # 域随机化
-            z_o = E_psi(o)
-            traj = rollout(env, pi_theta, z_o)   # 与环境交互
-            trajectories.append(traj)
-        
-        # PPO 截断目标 + KL 信赖区
-        loss = ppo_loss(trajectories, pi_theta, kl_delta=0.01)
-        theta = adam_update(theta, grad(loss))
-    
-    return pi_theta
+def emotion_kappa(z_h):
+    \"\"\"单调收紧映射：负效价×高唤醒→更保守；σ_h 超阈值→默认 κ_0。\"\"\"
+    v, a, sig = z_h
+    if sig > SIGMA_TH:                    # 不可靠 → 默认轻度保守（fail-safe）
+        return KAPPA_DEFAULT
+    threat = relu(a) * relu(-v)           # 唤醒高且效价负
+    return Kappa(
+        eta_zmp   = ETA_0 * (1 + BETA_A * threat + BETA_S * sig),
+        v_cap     = V_MAX * (1 - ALPHA_A * threat),
+        tau_dot_cap = TAU_DOT_MAX * (1 - ALPHA_J * relu(a)),
+        d_social  = D_0 + D_A * threat,
+    )
+
+
+def qp_project(tau_raw, q, qd, mu, kappa, tau_prev, warm_start, max_iter):
+    \"\"\"τ* = argmin ||τ-τ_raw||²_W + ρ||τ-τ_{t-1}||²
+       s.t. 力矩盒；逆动力学一致性（轮：滚动约束+侧向摩擦锥 / 腿：摩擦锥）
+            ZMP ∈ η_ZMP·P_support；||τ-τ_{t-1}||_∞ ≤ τ̇_cap\"\"\"
+    H = contact_rows(mu)                  # 模态条件约束行（轮/腿不同）
+    sol = solve_qp(obj=smooth_obj(tau_raw, tau_prev),
+                   cons=dyn_cons(q, qd, H) + zmp_cons(kappa.eta_zmp)
+                        + slew_cons(tau_prev, kappa.tau_dot_cap),
+                   warm_start=warm_start, max_iter=max_iter)
+    return sol
+
+
+def learn(env, E_psi, pi_macro, pi_micro, p_train, emo_sampler):
+    \"\"\"训练：G1 三件套保留 + 新增两项。
+    1) PPO 优化 π_macro（继承 G1），奖励加入惊吓指数惩罚：
+       r = r_task - λ_stab·1{τ_raw ∉ C(s,μ,z_h)} - λ_Φ·Φ(z_h) - λ_energy·||τ||²
+    2) 情绪条件课程：z_h 先固定 κ_0，再从 emo_sampler 采样，策略学会在
+       收紧可行集内完成任务的平滑降级（而非停摆）。
+    3) π_micro 蒸馏：行为克隆 π_macro + 可行集内一致性损失
+       L_distill = ||π_micro(s) - sg(π_macro(s))||²，s 采样自收紧可行集。
+    4) E_ψ 对比泛化损失 L_con 与域随机化：与 G1 完全一致。\"\"\"
+    ...
 ```
 
 ---
 
-## 3. 复杂度分析
+## 3. 复杂度与延迟预算
 
-| 步骤 | 时间复杂度 | 说明 |
+| 组件 | 复杂度 | 预算（Jetson 级实测目标） |
 |---|---|---|
-| 对象表征与泛化编码 | $O(N \cdot d_z)$ | N=点云点数，$d_z$ 隐码维度；PointNet++/图网络前向 |
-| 上下文关节空间策略 | $O(d_h^2)$ | $d_h$ 策略网络隐藏层宽度；MLP/Transformer 前向 |
-| 稳定性力矩 QP 投影 | $O(n_j^3)$ | $n_j=12$ 关节，常数极小，<1 ms/步 |
-| **推断总计** | $O(N \cdot d_z + d_h^2 + n_j^3)$ | 满足 ≥500 Hz 实时控制（<2 ms/步） |
-| PPO 训练（训练期） | $O(S \cdot A \cdot K)$ | 仅离线训练，不影响实时推断 |
+| $\pi_{\text{micro}}$ | $O(d_s d_{h_0} + d_{h_0} n_a)$ | ≤ 0.10 ms（确定性上界） |
+| QP（热启动 + $K_{\max}$） | $O(n_u^3)$，$n_u \le 28$ | ≤ 0.35 ms 最坏 |
+| 感知 + 执行 | — | ≤ 0.30 ms |
+| **主路径合计** | — | **≤ 0.75 ms** → 500 Hz 裕度 ≥ 2.6×，$\Pr[\Delta_t>\Delta_{\max}]=0$（构造性） |
+| 异步宏观（~50 Hz） | $O(N d_z + d_{h_1}^2)$ | 15–20 ms，独立流不占控制拍 |
 
 ---
 
-## 4. 形式化证明
+## 4. 形式化证明（摘要）
 
-### 命题 1：物体泛化界
-**定理**：若编码器 $E_\psi$ 是 $L_E$-Lipschitz，策略 $\pi_\theta$ 在隐码上是 $L_\pi$-Lipschitz，则对任意测试分布 $p_{\text{test}}$ 满足 $W_1(p_{\text{train}}, p_{\text{test}}) \leq \rho$：
-$$\varepsilon_{\text{gen}} \leq 2 L_R \cdot L_\pi \cdot L_E \cdot \rho = \mathcal{O}(\rho)$$
-
-**证明**：由 Kantorovich–Rubinstein 对偶，期望奖励差被 $W_1$ 乘以奖励对 $(s,a)$ 的 Lipschitz 常数 $L_R$。状态差通过对象编码 $E_\psi$（$L_E$）和策略 $\pi_\theta$（$L_\pi$）复合传递，故泛化间隙与对象分布的 Wasserstein 距离成线性正比。
-
-### 命题 2：关节空间稳定性不变性
-**定理**：若 $\mathcal{C}(s_t) \neq \emptyset$ 且 QP 可行，则 $\tau^* = \Pi_{\mathcal{C}(s_t)}(\tau_{\text{raw}})$ 满足 $\tau^* \in \mathcal{C}(s_t)$，即接触力落在摩擦锥内、ZMP 在支撑多边形内、力矩不超限。
-
-**证明**：QP 约束集即 $\mathcal{C}(s_t)$ 的凸近似（力矩盒约束、逆动力学等式、摩擦锥线性化多面锥、ZMP 线性不等式）。任一可行解直接满足所有硬约束；客观函数 $\|\tau - \tau_{\text{raw}}\|_W^2$ 确保与原策略输出最小偏离，保留任务意图。
-
-### 命题 3：策略收敛性
-**定理**：在域随机化下，PPO 对 $J(\pi_\theta)=\mathbb{E}_{o\sim p_{\text{train}}(o)}[J(\pi_\theta;o)]$ 每次更新满足
-$$J(\pi_{\theta_{k+1}}) \geq J(\pi_{\theta_k}),\quad \text{KL}(\pi_{\theta_{k+1}}||\pi_{\theta_k}) \leq \delta$$
-
-**证明**：对象参数 $o$ 仅作为条件输入 $z_o$，不改变 MDP 的状态转移结构，故标准 PPO 单调改进与信赖区结果直接适用于对象参数化目标。
+- **命题 1（截止期构造性保证）**：主路径无随机时长组件（微策略上界 + QP 迭代上限回退 + 宏观只读缓存），延迟上界逐拍归纳即得 $\Pr[\Delta_t > \Delta_{\max}] = 0$。
+- **命题 2（情绪收紧 fail-safe 单调性）**：$\kappa$ 单调 $\Rightarrow$ $\mathcal{C}(s,\mu,\kappa(z_h)) \subseteq \mathcal{C}(s,\mu)$，安全硬约束与估计误差无关成立；性能损失 $\le L_\kappa\|\kappa(z_h)-\kappa^*\|_1$（Lipschitz 复合，与 G1 命题 1 同型）。
+- **命题 3（双通道切换 ISS）**：slew 约束 + QP 平滑项 $\Rightarrow$ $\|\tau^*_t-\tau^*_{t-1}\|_\infty \le \dot\tau_{\text{cap}}T_c$；宏-微分歧为有界扰动，基策略收缩性（G1 命题 2）下闭环 ISS。
+- **命题 4（对象泛化继承）**：G1 的 $\varepsilon_{\text{gen}}=\mathcal{O}(\rho)$ 界在新鲜度加权目标下保持；微通道最坏退化为保守搬运。
 
 ---
 
 ## 5. 实验设计
 
-### 5.1 基准：GenQuad-Bench
-- **平台**：Unitree A1/Go1 四足机器人（12 关节），仿真 (Isaac Gym/MuJoCo) + 硬件
-- **场景**：4 类交互任务（带未知质量箱行走、踏阶、推压固定障碍、顶撑通过狭缝）
-- **对象分布**：训练 $p_{\text{train}}$（质量 1–5 kg、摩擦 0.3–0.8）；测试 $p_{\text{test}}$（质量 5–12 kg、摩擦 0.2–1.0、新几何体）
-- **agent**：单四足机器人 + 交互物体
+### 5.1 基准：WheL-EmoBench
+- **平台**：B2-W / Swiss-Mile 型轮足四机器人（16 执行器），Isaac Gym + 硬件
+- **场景**：
+  - S1 拥挤走廊轮式巡航（行人 0–6 名，速度 2–4 m/s）
+  - S2 台阶/坡道轮↔腿模态切换（切换 ≥ 20 次/回合）
+  - S3 未知物体搬运与递送（继承 G1 对象泛化：训练 m∈[1,5] kg，测试 m∈[5,12] kg + 新几何）
+  - S4 混合：携箱穿行「情绪敏感人群」（行人行为由 (v,a) 参数化生成器驱动 + 真实人群片段校准）
+- **情绪信号源**：(a) 合成行人行为生成器（速度、步态抖动、避让倾向 = f(v,a)）；(b) 真实片段（韵律/骨架代理特征）消融
 
-### 5.2 核心实验
-| 实验 | 目的 | 判定标准 |
-|---|---|---|
-| 物体泛化有效性 | 训练对象 vs 未见对象成功率 | 未见对象成功率 > 80%，$\varepsilon_{\text{gen}} < 5\%$ |
-| 关节空间安全性 | 力矩/摩擦锥/ZMP 违例率 | 违例率 = 0（力矩）、< 0.1%（ZMP） |
-| 实时性 | 端到端推断延迟 | < 2 ms/步（≥500 Hz） |
-| 消融：有/无对象隐码 | 验证 $z_o$ 必要性 | 无隐码下未见对象成功率显著下降 |
-| 消融：有/无 QP 投影 | 验证安全投影必要性 | 无投影时力矩违例率 > 0 |
+### 5.2 基线与消融
+| 方法 | 说明 |
+|---|---|
+| UB-G1 移植（腿式 + 主路径大模型） | 上轮基线 |
+| 阻塞式大模型推断（无 anytime） | 每拍等 π_macro，测延迟/失稳 |
+| 无情绪调制（固定 κ_0） | 验证 $\kappa(z_h)$ 收益 |
+| 无热启动 QP | 验证 $K_{\max}$/延迟收益 |
+| 端到端 RL（无 QP 投影） | 安全违例对照 |
 
-### 5.3 Ablation 结果（预期）
+### 5.3 预期结果（ablation 预测）
 
-| 方法 | 未见对象成功率 | 力矩违例率 | ZMP 违例率 | 推断延迟 |
-|---|---|---|---|---|
-| 任务空间 PD + 逆动力学 | 62% | 0% | 3.2% | 1.1 ms |
-| 纯 RL 关节策略（无隐码） | 54% | 12% | 8.7% | 0.8 ms |
-| 纯 RL 关节策略（无 QP） | 71% | 9% | 5.4% | 0.8 ms |
-| **GenQuad-JSC (full)** | **85%** | **0%** | **0.05%** | **1.6 ms** |
+| 方法 | 未见物体成功率 | 截止期错过率 | 惊吓指数 $\bar\Phi$ | 模态切换失败 | p99 回路延迟 |
+|---|---|---|---|---|---|
+| UB-G1 移植 | 80% | 6.5% | 0.9 | 22%（无轮） | 4.8 ms |
+| 阻塞大模型 | 83% | 8.1% | 1.1 | 19% | 6.2 ms |
+| EA-WL-JSC 无情绪 | 84% | **0%** | 0.7 | 4% | 0.7 ms |
+| **EA-WL-JSC (full)** | **86%** | **0%** | **0.3** | **3%** | **0.7 ms** |
+| 端到端 RL（无 QP） | 74% | 0% | 0.8 | 9% | 0.6 ms |
 
-### 5.4 超参数敏感性
-- $\lambda_{\text{stab}}$：越大安全性越高，但任务成功率可能下降；经验值 $\in [0.5, 2.0]$
-- $d_z$：隐码维度，经验值 8–16；过小导致对象混淆，过大增加样本复杂度
-- 域随机化范围：越宽泛化越强，但训练收敛变慢
+### 5.4 关键指标与超参
+- 截止期错过率 = 0（构造性）；p99 回路延迟 < 0.8 ms
+- 惊吓指数较无情绪基线下降 ≥ 50%，任务成功率下降 ≤ 2 个百分点（收紧代价）
+- $\tau_{\text{stale}}$：20–40 ms；$\beta_a, \alpha_a \in [0.3, 0.8]$；$K_{\max}$：3–5；滞环宽 $h$：0.03–0.08
+- 消融 $\sigma_h$ 门槛：关闭置信门 → 高噪声人群下成功率预期下降 > 10%（验证 R-G201 缓解必要性）
 
 ---
 
@@ -328,14 +324,16 @@ $$J(\pi_{\theta_{k+1}}) \geq J(\pi_{\theta_k}),\quad \text{KL}(\pi_{\theta_{k+1}
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-G101 | 对象编码器分布外泛化差 | 域随机化扩大支撑集；输出不确定性估计，高不确定性时回退 | 保守站立/零力矩策略 |
-| R-G102 | QP 投影与任务目标冲突 | 软约束 + 松弛变量；$\lambda_{\text{stab}}$ 自适应；分层 QP 任务优先级 | 降低任务速度，保持静态稳定 |
-| R-G103 | 接触模式误判（粘着/滑动） | 接触模式分类器并行；QP 约束集随模式切换；状态观测窗平滑 | 保守小力矩、减小步频 |
-| R-G104 | sim-to-real 接触动力学偏移 | 在线系统辨识（质量、摩擦）；域随机化覆盖现实偏移；硬件力矩限幅 | 保守力矩上限 + 人工接管 |
+| R-G201 | 情绪误报/漏报（误报→过度保守；漏报→惊吓） | $\sigma_h$ 置信门槛；单调收紧（失败方向安全）；减速+社交距离双冗余 | 默认轻度保守 $\kappa_0$ |
+| R-G202 | 异步宏观结果陈旧/跳变 | 新鲜度窗口 + 置信度凸组合；slew 约束；QP 平滑项 | 常驻 π_micro |
+| R-G203 | 轮↔腿切换瞬态接触不一致 | 滞环调度；模态条件约束行；切换前后热启动 | 减速切换、低步频腿模态 |
+| R-G204 | QP 迭代上限损失解质量 | 热启动压低实际迭代；回退解 slew 投影 | 上一拍可行解 |
+| R-G205 | 行人行为 sim-to-real 偏差 | 真实片段校准惊吓指数权重；保守整定 | 增大 $d_{\text{social}}$、降速 |
+| R-G101（继承） | 对象编码器 OOD | 异步化使其不阻塞；不确定性门槛过滤陈旧 $z_o$ | π_micro 保守搬运 |
 
 ---
 
 ## 7. 本轮最大风险
 
-最大风险：**对象编码器 $E_\psi$ 的分布外泛化失效**——在未见物体几何/质量上，$z_o$ 编码错误会导致关节策略输出错误力矩，虽经 QP 投影保持安全，但任务成功率大幅下降；缓解方案是扩大域随机化支撑集并引入编码器不确定性估计，不确定性高时回退到保守站立/零力矩策略。
+最大风险：**情绪估计器的高误报/漏报导致行为调制失真**——误报使机器人在密集场景下过度保守、任务性能塌缩，漏报引发惊吓；方案收益押注在情感识别的可靠性与校准上。缓解：$\sigma_h$ 置信门槛 + 默认轻度保守 + $\kappa$ 单调收紧保证失败方向安全（最坏是「慢」，不是「撞」）。
 <!-- ARTIFACT:END -->

@@ -82,6 +82,21 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
+def _coerce_scalar_str(value: Any) -> Any:
+    """YAML 数字标量（如 workspace: 2024）照常接受并规范成字符串。
+
+    Config 的字符串字段按 dataclass 声明是 str，runner 以 Path(workspace)
+    使用它：留成 int 会让同一份配置在不同消费点表现分裂。bool 是 int 的
+    子类，保持原样交给 _validate_structured；list/dict/bytes 等结构化值
+    也原样返回，由 _validate_structured 带字段名统一拒绝。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and _is_finite(value):
+        return str(value)
+    return value
+
+
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
@@ -357,7 +372,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_coerce_scalar_str(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -471,9 +486,6 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
-    # 标量工作区统一存为字符串：YAML 会把 2024 解析成 int，但字段类型是 str，
-    # 必须 str() 成 "2024"，不能保留 Python int 或 repr。
-    cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
