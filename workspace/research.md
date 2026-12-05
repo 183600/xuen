@@ -1,487 +1,366 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-G2（灵感循环 · 轮足机器人 / 推理延迟 / 情感计算）· 迭代轮 3（session r3 · 在 UB-G2 基础上改进）
+# UniBot 参赛创新研究 · UB-V1（灵感循环 · 成功率 / 目标检测 / 机器人竞赛）· session r1 · 第 2 轮
 
-**本轮随机灵感词**：轮足机器人、推理延迟、情感计算
-**上一轮基础**：UB-G2 EA-WL-JSC（情感感知随时可用轮足关节空间控制）。本轮在其上**改进而非推倒重来**：情绪调制置信度重塑、时滞情绪滤波、自适应新鲜度窗口、模态条件约束参数、层级情绪优先级，全部在已有双通道架构、QP 投影、对象泛化继承下叠加。
+**本轮随机灵感词**：成功率、目标检测、机器人竞赛
+**上一轮基础**：第 1 轮（语义地图 / 手眼标定 / 数据规模）立项的 SC2M 主线（P-01 自标定典范化、P-02 BEV 语义地图、P-03 地图条件化 VLA、P-04 3D 一致增广、P-07 服务工程）全部保留为地基；本轮在其上新增闭环验证-重试（P-08）、检测锚定对象中心接地（P-09，吸收原 P-06）、竞赛运营学（P-11），并依据新核实的规则对 P-05 / P-10 做合规重划。UB-G2 线维持封存。
 
-## 0. 直觉与动机
+## 0. 赛事核实 v2（检索日期：2026-12-05；★ = 本轮新增或更新）
 
-### 直觉
-三个灵感词指向同一个现实场景：**轮足机器人高速穿行于人群、替人搬运未知物体**。
-
-1. **轮足机器人（轮=效率，腿=越障）**：16 个执行器（12 关节 + 4 轮毂电机），滚动模态速度 2–4 m/s，动力学带宽比静态四足高一个量级；模态切换（轮↔腿）引入混合接触动力学。UB-G2 的模态调度已可工作，但情绪与模态的耦合处仍有提升空间。
-
-2. **推理延迟**：2 m/s 下 10 ms 延迟 = 2 cm「盲走」；延迟抖动直接转化为控制误差。UB-G2 把「大模型 + 编码器」移入异步通道，主路径换成确定性有界的微型安全策略 π_micro；宏观结果仅在新鲜度窗口内按置信度采纳。本轮进一步：自适应新鲜度窗口根据实时 latency jitter 动态调节，并引入模态条件下的情绪新鲜度评估。
-
-3. **情感计算**：机器人在人旁急加速、抖动、逼近会引发惊吓；人的容忍度由其情绪状态（效价 v、唤醒度 a）决定。UB-G2 把情绪作为时变的约束收紧信号——只能收紧、不能放松（fail-safe 单调性）。本轮进一步：情绪调制不再是单一增益，而是通过**置信度加权、时滤平滑、模态调制、层级优先**五维度重塑，使收紧既平滑又有效，失败仍朝安全方向。
-
-三者统一为：**在人旁运行的轮足平台上，把延迟当硬资源、把人的情绪当时变安全/舒适约束，并继承 UB-G1/G2 的对象泛化关节空间控制。**
-
-### 动机（相对 UB-G2 的五条改进线）
-1. **继承线 A（对象泛化 → 平台升级）**：$z_o = E_\psi(o)$、对比泛化损失、QP 投影整体保留；可行集从 $\mathcal{C}(s)$ 扩展为模式相关的 $\mathcal{C}(s, \mu)$，执行器从 12 维扩为 16 维——沿用 UB-G2。
-2. **继承线 B（延迟化解决）**：双通道 anytime 推断保留，新增**自适应新鲜度窗口**：$\tau_{\text{stale}}$ 根据最近 $N$ 次推断延迟的均值和方差实时调节，保证 $\Pr[\Delta_t > \Delta_{\max}] = 0$ 的构造性保证不受牺牲。
-3. **新增线 C（情绪调制置信度重塑）**：引入**置信度加权情绪调制**（CAEM），将原本的硬阈值 $\sigma_h > \sigma_{th} \rightarrow \kappa_0$ 替换为 sigmoid 负相关映射，既保持单调收紧性，又在高置信度下给予情绪更大影响，在低置信度下平滑退至默认保守——消除 R-G201 的误报/漏报尖锐切换。
-4. **新增线 D（时滤情绪平滑）**：情绪估计 $z_h$ 通过泛函 EMA 过滤，消除高频 jitter，约滤后的 $\bar z_h$ 进入约束映射 $\kappa$。关键设计：EMA 的方向惯性约束确保 $\bar z_h$ 的极值单调性随滤波窗口单调扩展，避免约束频繁开合。
-5. **新增线 E（模态条件约束参数 + 层级情绪优先）**：约束收紧参数 $\beta_a, \alpha_a, \dot\tau_{\text{cap}}, d_{\text{social}}$ 各自随模态 $\mu_t$ 条件化——轮模态下社交距离权重更高，腿模态下平滑变化率权重更高。引入**层级情绪优先级**：当效价负、唤醒高、不确定度中等时→收紧 ZMP/速度；当效价负、唤醒高、不确定度高时→最多仅收紧平滑变化率，保留较宽裕的 ZMP/速度以避免突碰——安全优先但兼顾任务完成。
-
-## 1. 严谨形式化定义
-
-### 定义 1（情绪-模式参数化轮足 MDP）
-执行器 $a = (\tau_{\text{leg}}, \tau_w) \in \mathbb{R}^{16}$（12 关节力矩 + 4 轮力矩/轮速指令），各腿模态 $\mu_t \in \{W, L\}^4$。状态 $s_t = (q, \dot q, \xi, z_o, z_h)$，其中 $\xi$ 为基座 IMU/轮速状态，$z_o = E_\psi(o)$（继承 G1/G2），$z_h = (\hat v, \hat a, \sigma_h)$ 为情绪上下文。MDP：
-$$\mathcal{M}(o, z_h) = (\mathcal{S}, \mathcal{A}, P(\cdot|s,a;o,\mu), R, \gamma)$$
-动力学（轮接触 = 滚动约束 + 侧向摩擦；腿接触 = 点接触摩擦锥）：
-$$M(q)\ddot q + C(q,\dot q)\dot q + G(q) = S^\top \tau + J_c(q)^\top f_c + J_w(q)^\top \begin{pmatrix} f_w^{\text{roll}} \\ f_w^{\text{lat}} \end{pmatrix}$$
-目标：$\max_\theta J(\pi_\theta) = \mathbb{E}\big[\sum_t \gamma^t r_t\big]$，受定义 2–5 的约束。
-
-### 定义 2（延迟可行推断约束）
-控制周期 $T_c = 1/f_{\text{ctrl}}$（500 Hz → 2 ms），回路延迟 $\Delta_t = \Delta_{\text{sense}} + \Delta_{\text{infer}}(t) + \Delta_{\text{act}}$。要求**构造性零错过**：
-$$\Pr[\Delta_t > \Delta_{\max}] = 0, \qquad \text{新鲜度 } q_t^{\text{macro}} = \mathbb{1}\{t - t_{\text{macro}} \le \tau_{\text{stale}}(j_t)\}$$
-其中 $j_t$ 为最近 $N$ 次控制拍延迟方差。推断质量以「新鲜度加权性能」度量，绝不以错过截止期为代价换取模型容量。
-
-### 定义 3（置信度加权情绪调制 CAEM）
-$$\kappa(z_h, \sigma_h) \text{ 为情绪-不确定度条件约束收映射}$$
-设 $\theta = \beta_a \cdot \sigma_{\text{sig}}(\hat a, \hat v)$ 其中 $\sigma_{\text{sig}}(x) = \frac{1}{1+e^{-\lambda x}}$ 为 sigmoid 调制函数：
-$$\eta_{\text{ZMP}}   = \eta_0 \cdot \big(1 + \theta \cdot \text{ReLU}(\hat a)\cdot\text{ReLU}(-\hat v)\big)$$
-$$v_{\text{cap}}     = v_{\max} \cdot \big(1 - \alpha_a \cdot \sigma_{\text{sig}}(\hat a)\cdot\text{ReLU}(-\hat v)\big)$$
-$$\dot\tau_{\text{cap}} = \dot\tau_{\max} \cdot \big(1 - \alpha_j \cdot \sigma_{\text{sig}}(\hat a)\big)$$
-$$d_{\text{social}} = d_0 + d_a \cdot \sigma_{\text{sig}}(\hat a)\cdot\text{ReLU}(-\hat v)$$
-其中 sigmoid 的置信度权重 $\lambda$ 由 recent $\sigma_h$ 的样本均值在线调节：$\lambda_t = \lambda_0 + \lambda_1 \cdot \mathbb{E}_{k\in\mathcal{N}_t}[\sigma_h^{(k)}]$。
-当 $\sigma_h$ 样本均值 $\rightarrow 0$（高可靠）时 $\lambda_t \rightarrow \lambda_0$（原 UB-G2 行为）；当 $\sigma_h$ 样本均值 $\rightarrow 1$（低可靠）时 $\lambda_t \rightarrow \infty$，$\sigma_{\text{sig}} \rightarrow 1$ 且收紧被置信度饱和控制而非硬切换。
-
-**单调收紧性质保证**：$\forall \sigma_h \in [0,1],\; \kappa$ 关于“威胁程度” $T = \text{ReLU}(\hat a)\text{ReLU}(-\hat v)$ 的单调性不受 $\sigma_h$ 影响——$\partial \kappa / \partial T$ 始终 $\ge 0$。$\sigma_h$ 仅通过 $\lambda_t$ 调节 $T$ 的影响幅度，而非反转方向。
-
-### 定义 4（时滤情绪与 EMA 方向惯性）
-情绪估计 $z_h^{(t)}$ 通过指数移动平均过滤：
-$$\bar z_h^{(t)} = \gamma \cdot \bar z_h^{(t-1)} + (1 - \gamma) \cdot z_h^{(t)}, \qquad \gamma \in (0, 1)$$
-**方向惯性约束**：定义情绪威胁方向序列 $T^{(t)} = \text{ReLU}(\hat a^{(t)})\text{ReLU}(-\hat v^{(t)})$，其 EMA $\bar T^{(t)}$ 满足：
-$$\bar T^{(t)} \ge \bar T^{(t-1)} \cdot \gamma \quad \text{（单调扩展性）}$$
-即：过滤后的威胁方向永不在上一时刻的 EMA 值基础上逆转，仅可能因新观测而缓慢扩展。这防止了约束因情绪噪声而频繁开合。
-
-### 定义 5（模态条件约束参数 + 层级情绪优先）
-约束收紧参数随模态 $\mu_t$ 条件化：
-$$\beta_a(\mu_t),\; \alpha_a(\mu_t),\; \dot\tau_{\text{cap}}(\mu_t),\; d_{\text{social}}(\mu_t)$$
-其中轮模态 $\mu_t = W$ 下：$d_{\text{social}}^W = d_0 + d_a^W \cdot \sigma_{\text{sig}}(\hat a)\text{ReLU}(-\hat v)$，$d_a^W > d_a^L$；
-腿模态 $\mu_t = L$ 下：$\dot\tau_{\text{cap}}^L = \dot\tau_{\max} \cdot (1 - \alpha_j^L \cdot \sigma_{\text{sig}}(\hat a))$，$\alpha_j^L > \alpha_j^W$（腿模态更看平滑，避免踏步抖动惊吓）。
-
-层级情绪优先级：定义三级优先级序列 $\mathcal{P} = (P_{\text{safe}}, P_{\text{comf}}, P_{\text{task}})$：
-- $P_{\text{safe}}$：ZMP 裕度 $\eta_{\text{ZMP}}$ 与力矩盒 $\tau_{\min/max}$——**永不放松**，即使 $\sigma_h \rightarrow 1$ 也必保持
-- $P_{\text{comf}}$：速度上限 $v_{\text{cap}}$ 与力矩变化率 $\dot\tau_{\text{cap}}$——在 $P_{\text{safe}}$ 被满足的前提下收紧
-- $P_{\text{task}}$：任务效率（搬运进度）——仅在 $P_{\text{safe}}, P_{\text{comf}}$ 双满足时才被考虑牺牲
-
-优先级比较函数 $\prec$：$\kappa_1 \prec \kappa_2 \iff$ 在相同状态下，$\kappa_1$ 的可行集 $\mathcal{C}(s,\mu,\kappa_1) \subseteq \mathcal{C}(s,\mu,\kappa_2)$。
-
-### 定义 6（情绪条件可行集与 fail-safe 单调性）
-$$\mathcal{C}(s, \mu, z_h, \sigma_h) \subseteq \mathcal{C}(s, \mu)$$
-要求 $\kappa$ **单调收紧**：$\bar z_h$ 的威胁方向 $\bar T$ 单调扩展 $\Rightarrow$ 约束只紧不松；$\sigma_h$ 超阈值 → 通过 $\lambda_t$ 调节而非硬退至 $\kappa_0$。可行集元素同定义 3，额外含模态条件参数。
-
-### 定义 7（惊吓指数，舒适度度量）
-对行人 $i$：
-$$\Phi_i = \int_0^T \Big[ w_1 \|\ddot p_i^{\text{react}}\| + w_2 \mathbb{1}\{d_i < d_{\text{social}}\} + w_3\, \text{jerk}_{\text{robot}} \cdot \mathbb{1}\{d_i < d_0\} \Big] dt$$
-目标：$\mathbb{E}[\sum_i \Phi_i] \le \bar\Phi$（任务性能约束之下最小化）。
-
-## 2. 算法设计：EA-WL-JSC-v3（Emotion-Aware Anytime Wheel-Legged Joint-Space Control v3）
-
-### 符号约定
-| 符号 | 含义 |
-|---|---|
-| $\mu_t \in \{W,L\}^4$ | 各腿轮/腿模态（滞环调度） |
-| $a = (\tau_{\text{leg}}, \tau_w) \in \mathbb{R}^{16}$ | 关节力矩 + 轮力矩 |
-| $z_o = E_\psi(o)$ | 对象隐码（继承 G1/G2，仅异步通道计算） |
-| $z_h = (\hat v, \hat a, \sigma_h)$ | 情绪估计：效价、唤醒、不确定度 |
-| $\pi_{\text{micro}}, \pi_{\text{macro}}$ | 微型常时策略 / 大型上下文策略 |
-| $\kappa(z_h, \sigma_h)$ | 置信度加权情绪→约束收紧映射（CAEM） |
-| $\Pi_{\mathcal{C}(s,\mu,z_h,\sigma_h)}^{\text{ws}}$ | 热启动、模式-情绪条件 QP 投影 |
-| $\tau_{\text{stale}}, K_{\max}, q_t\in[0,1]$ | 新鲜度窗口 / QP 迭代上限 / 新鲜度×置信度混合权 |
-| $\Delta_{\max}=2\,\text{ms}$ | 控制回路截止期（500 Hz） |
-| $\bar z_h, \bar T$ | 滤波后的情绪估计及其威胁方向 EMA |
-| $\mathcal{P} = (P_{\text{safe}}, P_{\text{comf}}, P_{\text{task}})$ | 三级情绪优先级层级 |
-
-### 算法步骤
-
-**步骤 1：自适应新鲜度双通道 anytime 推断（推理延迟）**
-```
-每控制拍（500 Hz，主路径确定性有界）：
-  1. τ_micro = π_micro(q, q̇, ξ, μ)            # ≤0.1 ms，固定结构小网络
-  2. j_t = var{Δ_τ[ t-N : t ]}                 # 最近 N 次延迟方差
-     τ_stale = adapt_stale(j_t)                # 自适应新鲜度窗口（见定义 2）
-     fresh = (now() - t_macro) <= τ_stale
-  3. τ_ctx = 宏观缓存结果（若 fresh 且 σ_E 合格）
-            否则 τ_micro
-  4. q_blend = 新鲜度 × 置信度 ∈ [0,1]
-     τ_raw = (1 - q_blend)·τ_micro + q_blend·τ_ctx   # 凸组合防跳变
-异步通道（~50 Hz，独立流，不占控制拍）：
-  o_t → E_ψ(o) → z_o；行人视听特征 → 情绪编码 z_h；
-  π_macro(q, q̇, ξ, z_o, z_h, μ) → 带时间戳投递缓存
-  同时更新：λ_t = λ_0 + λ_1 · E[σ_h]（在线调节 CAEM 置信度权重）
-
-**步骤 2：置信度加权情绪调制 CAEM（情感计算 → 约束）**
-```
-κ(z_h, σ_h)：
-  ① 计算情绪威胁方向：T = ReLU(â)·ReLU(-v̂)
- ② 根据 recent σ_h 样本均值在线调节 λ_t = λ_0 + λ_1 · mean(σ_h samples)
- ③ 置信度调制增益：g = σ_sig(T; λ_t) = 1/(1+exp(-λ_t·T))
- ④ 模态条件参数选择：β = β(μ_t), α = α(μ_t), τ̇_cap = τ̇_cap(μ_t), d_social = d_social(μ_t)
- ⑤ 收紧映射：
-     η_ZMP   = η_0 · (1 + β·g)
-     v_cap   = v_max · (1 - α·g)
-     τ̇_cap   = τ̇_max · (1 - α_j·g)
-     d_social= d_0 + d_a·g
- ⑥ 层级优先级检查：
-     - 若 η_ZMP 已违反 → 强制收紧至 η_0（P_safe 优先）
-     - 若 v_cap 已违反 → 收紧至 v_min（P_comf 优先）
-     - 苝 τ̇_cap 已违反 → 收紧至 τ̇_min（P_comf 优先）
- ⑦ σ_h 超大（样本均值） → g 被 sigmoid 饱和在有效上限，避免硬切换至 κ_0
-```
-
-**步骤 3：模态条件热启动 QP 投影（轮足 + 继承 G1/G2）**
-```
-1. 模态调度器（滞环）：坡度/台阶/地形粗糙度 → 各腿 {W, L}，滞环宽 h 防抖动
-2. QP：
-   τ* = argmin_τ ||τ - τ_raw||²_W + ρ·||τ - τ_{t-1}||²      # 平滑项=舒适
-   s.t. 力矩盒；逆动力学一致性（轮：滚动约束 + 侧向摩擦锥；腿：摩擦锥）
-        ZMP ∈ η_ZMP(μ_t, κ)·P_support（模态条件收缩支撑多边形）
-        ||τ - τ_{t-1}||_∞ ≤ τ̇_cap(μ_t, κ)
-   经 slew 投影（保证解的拍间连续性）
-3. 热启动：以上一拍 τ* 为初值；迭代上限 K_max，超限回退上一拍可行解
-```
-
-**步骤 4：层级情绪优先级调制（新增）**
-```
-在 QP 约束构建前：
-  1. 检查 P_safe（ZMP/力矩盒）：若当前解已违反 → 强制收紧 η_ZMP 至 η_0，跳过 P_comf/P_task 检查
-  2. 检查 P_comf（v_cap / τ̇_cap）：若当前解违反 → 收紧 v_cap 至 v_max·(1-α·g)，或 τ̇_cap 至 τ̇_max·(1-α_j·g)
-  3. 仅当 P_safe & P_comf 双满足时，才检查 P_task（任务优先级降低）
-  4. QP 使用调制后的参数构建约束集
-```
-
-### 复杂度分析
-| 组件 | 复杂度 | 说明 |
+| # | 已核实事实 | 来源 |
 |---|---|---|
-| $\pi_{\text{micro}}$ 前向 | $O(d_s d_{h_0} + d_{h_0} n_a)$ | ≈30 μs，确定性上界 $t_\mu^{\max}$ 可实测标定 |
-| 自适应新鲜度判定 | $O(N)$，$N$ 为延迟窗口长度 | $N=5$，计算最近 $5$ 次延迟方差，<1 μs |
-| CAEM 情绪调制 | $O(1)$ | sigmoid 计算 + 模态参数查表，<5 μs |
-| 时滤 EMA | $O(1)$ | $\bar z_h = \gamma \bar z_h^{(t-1)} + (1-\gamma)z_h^{(t)}$，<1 μs |
-| QP 投影 | $O(n_u^3)$，$n_u = 16 + 3n_c \le 28$ | ≈2×10⁴ flops；热启动 + 迭代上限 $K_{\max}$ 使最坏时间确定化 |
-| **单拍主路径合计** | $t_\mu^{\max} + t_{\text{QP}}^{\max} + t_{\text{CAEM}} + t_{\text{EMA}}$ | ≤0.65 ms（嵌入式），500 Hz 有 ≥3× 裕度，$\Pr[\Delta_t>\Delta_{\max}]=0$（构造性） |
-| 异步宏观（~50 Hz） | $O(N d_z + d_{h_1}^2)$ | 15–20 ms，独立流不占控制拍 |
-| 训练期 | PPO（继承 G1/G2）+ 蒸馏 | π_micro 由 π_macro 行为克隆 + 可行集内一致性损失蒸馏；CAEM 参数 $\lambda_t$ 在线自适应 |
+| F1 | 32 项真实桌面操作任务（抓取/放置/双手协作），32,000 episodes / 169 小时官方数据，平均成功率 + 步骤分综合排名；官网任务页给出每任务「得分点（满分 100）」分步计分 | unibot.unitree.com（首页 / challenges.html） |
+| F2 | 排行榜页与**运行记录页（Runs，含每条评测视频）**今日均仍显示「Coming Soon」；外部检索无公开成绩；「榜首成功率 <30%」仍为用户情报，按其成立处理并持续跟踪 | unibot.unitree.com/leaderboard.html、/runs.html（2026-12-05） |
+| F3 | ★ 32 任务精确清单（HF 集合页抓全）：ArrangePlates、ArrangeTestTubes、ColorArrangement、ConveyorSorting、DisconnectEthernet、FoldTowel、FruitCollection、FruitSorting、HangCup、OrganizeBookshelf、OrganizePencilCase、OrganizeStationery、OrganizeTools、PackBag、PackDoll、PackPhone、PaperCupStacking、PickOutBatteries、PlacePhotoFrame、PlugCharger、PlugInEthernet、PourOutMedicine、RemovePinnedNote、SpellRobot、StackBowls、StoreCups、StoreEarphones、StorePaddle、SyringeWaterTransfer、ToolboxStorage、Unlock、ZipUp | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| F4 | 数据字段复核无误：头部为**校正立体对** head_stereo_left/right；`state_d435`/`action_d435`（头部相机位姿被主动控制，动作里含 D435 目标位姿）；EE 位姿双坐标系；`pivot[7] = (vx, vy, angle_z, pivot_3..5, height)`（pivot_3..5 语义仍未明）；LeRobot v3.0 / 30fps / 480×640 AV1 | HF unitreerobotics/G1_Dex1_HangCup 数据卡 |
+| F5 | 提交接口（仓库 v2，2026-08-21 推送）：Policy 类 metadata / get_action(obs) / reset()；obs=4 路 RGB + 双臂 7-DOF + EE pose + 夹爪 + lower_body[15] + 语言；动作=joint/ee 二选一 + 夹爪 + **必返 action.pivot[7]**；N 台真机随机评测、8765 起 N 个连续端口；**§6：逐步延迟及其变异性可能计入结果可信度展示** | github.com/unitreerobotics/unibot_submission（README + commits API） |
+| F6 | ★ **规则手册正文首次抓取成功**（上轮失败的飞书文档经 r.jina.ai 渲染代理读取；至 §2.2，其后章节仍因懒加载截断）：见 F6a–F6g | scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（2026-12-05） |
+| F6a | ★ **强制单模型**：「所有任务须基于同一模型完成，不得混合使用多个模型一起进行测试，但对模型类型不作限制（World Model、VLA 均可）」 | 规则手册 §1.1 |
+| F6b | ★ **评测分布量化**：通才赛道 = 32 任务 × 每任务 10 次运行；**5 类泛化各出现 2 次**（位置 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰）；未见物品=同类不同外观替换物；人为干扰=执行中临时改变物品位置 | 规则手册 §2.1 |
+| F6c | ★ 单次执行上限 **180 秒**，超时记失败、按执行情况计步骤分 | 规则手册 §2.1 |
+| F6d | ★ 排序：32 任务总平均成功率 → 总平均步骤分 → **提交日期早者靠前** | 规则手册 §1.2 / §4.3 |
+| F6e | ★ **不计分的单任务测试通道**开放（评测单任务成功率与过程分，不入排行榜）——官方认可的调试飞轮 | 规则手册 §1.2 |
+| F6f | ★ 每队可获得 32 任务全部真机数据；数据集合集官方链接 | 规则手册 §2.2 |
+| F6g | 手册 §2.3–§6（部署规范细节、4.2 得分计算公式、4.3.1 入围条件、5 赛事声明、联系方式）**未能抓取**；评测数据留存/训练合规条款仍未核实，P-05 合规闸门保留 | 同 F6（懒加载截断） |
 
-### 正确性论证
+## 1. 由新事实导出的四个赛制洞察（本轮所有创新的地基）
 
-**命题 1（截止期构造性保证）**
-若 $t_\mu^{\max} + t_{\text{QP}}^{\max} + \Delta_{\text{sense}} + \Delta_{\text{act}} \le \Delta_{\max}$，则 $\Pr[\Delta_t > \Delta_{\max}] = 0$。
-证明：主路径无随机时长组件——π_micro 为固定结构网络（上界实测标定）；QP 设迭代上限 $K_{\max}$，超限走常数时间回退分支（上一拍可行解 + slew 投影）；自适应 $\tau_{\text{stale}}(j_t)$ 由最近延迟方差计算，始终保证 $t - t_{\text{macro}} \le \tau_{\text{stale}}$ 的新鲜度判断非阻塞；宏观结果只读缓存（异步投递，非阻塞）。归纳每拍延迟上界即得。
+1. **每任务 20% 的计分运行必然被人为干扰**（F6b：5 类 × 2 次，其中 2 次是执行中搬动物体）。无「重感知 + 恢复」能力的模型在该轴结构性趋零；即使其余四轴全对，任务成功率天花板也被压到 ~80%。结合「榜首 <30%」情报：**失败质量里必有大量「可检测、可恢复」的近失败**（抓偏、放错槽、被拨动后停滞）。
+2. **单模型规则（F6a）划定了合法的自适应边界**：参数侧路由/多模型切换被禁；但「一个模型 + episode 内非参数记忆（自标定、语义地图、检索缓存）」仍是单模型——**自适应预算应从权重侧移到感知/记忆侧**，这正是 SC2M 的架构取向，规则反而强化了它。
+3. **单任务不计分通道（F6e）是官方认可的调试飞轮**：可在不打脏排行榜的情况下按任务迭代；「评测期数据能否用于训练」仍需查 §5（F6g），P-05 保留合规闸门但风险大降。
+4. **180 秒预算（F6c）把「重试」变成可计算的资源分配问题**：T_a=16 @30fps ⇒ 每次调用 0.53s，180s ≈ 337 次调用；一次恢复重试约耗 10–20s，全程最多容纳 ~2–3 次重试；临近超时应切换「步骤分止损」模式（保已完成步骤的分而不是追求完成）。
 
-**命题 2（置信度加权情绪调制单调性）**
-设 CAEM 映射 $\kappa(z_h, \sigma_h)$，其中 sigmoid 调制增益 $g = \sigma_{\text{sig}}(T; \lambda_t)$ 满足 $0 \le g \le 1$ 且 $\partial g / \partial T \ge 0$。则 $\kappa$ 关于威胁方向 $T$ 的单调性不受 $\sigma_h$ 影响：$\partial \kappa / \partial T \ge 0$ 始终成立。进一步，EMA 方向惯性约束 $\bar T^{(t)} \ge \bar T^{(t-1)} \cdot \gamma$ 确保滤波后的威胁方向单调扩展。因此执行解 $\tau^* \in \mathcal{C}(s,\mu,\kappa(z_h,\sigma_h)) \subseteq \mathcal{C}(s,\mu)$，安全硬约束与估计误差无关地成立；性能损失满足 $|J(\kappa) - J(\kappa^*)| \le L_\kappa \|\kappa - \kappa^*\|_1$（Lipschitz 复合，与 G1/G2 命题 1 同型）。
+## 2. 头部方案画像与瓶颈假设（榜单未公开，推断 + 新证据强化）
 
-**命题 3（双通道切换 ISS / 自适应新鲜度稳定）**
-设切换权 $q_t \in [0,1]$、slew 约束 $\dot\tau_{\text{cap}}$ 生效，则相邻拍执行力矩差 $\|\tau^*_t - \tau^*_{t-1}\|_\infty \le \dot\tau_{\text{cap}} T_c$；宏-微分歧作为有界扰动 $d_t$（$\|d_t\|_\infty \le \|\pi_{\text{macro}} - \pi_{\text{micro}}\|_{\infty,\mathcal{C}}$），闭环对 $d_t$ 输入-状态稳定。自适应 $\tau_{\text{stale}}(j_t)$ 由延迟方差 $j_t$ 实时调节，当 $j_t$ 较小（延迟稳定）时窗口打开，当 $j_t$ 较大（延迟抖动）时窗口关闭，始终保持 $\Pr[\Delta_t > \Delta_{\max}] = 0$。
+画像不变：π0 / OpenVLA-OFT / GR00T 级 VLA，32k episodes 微调，joint + 动作块，4 路相机原始帧。新证据带来的更新：
+- **B1（未见物品）**：F6b 确认「同类不同外观」——正是对象中心接地（P-09）的构造性目标场景。
+- **B2/B5（干扰物 / 人为干扰）**：F6b 确认人为干扰=执行中改变物品位置 ⇒ 逐帧 egocentric 特征既无持续记忆也无重定位机制 ⇒ **该轴是头部方案最可能的共性失分区**（20% 运行 × 高失败率）。
+- **B4（精细接触）**：PlugCharger / PlugInEthernet / SyringeWaterTransfer / Unlock / ZipUp 无力觉天花板仍在；步骤分可部分捞回（F6c：按执行进度给分）。
+- **B6（新）时间管理**：180s 上限 + 步骤分 ⇒ 「卡死在某一阶段直到超时」是最差行为；需要显式预算与止损。
 
-证明：QP 平滑项 + slew 约束保证切换输出连续；基策略在 $\mathcal{C}$ 内具收缩性（G1/G2 命题 2 的投影收缩性），扰动影响以指数衰减，故闭环状态被 $\beta(\|x_0\|, t) + \gamma(\sup\|d_t\|)$ 界住；$\tau_{\text{stale}}(j_t)$ 的自适应非增减性质确保窗口关闭时仍保证截止期约束。
+## 3. 灵感词交叉分析 → 统一命题
 
-**命题 4（对象泛化继承）**
-宏观通道完整保留 G1/G2 的 $E_\psi$（$L_E$-Lipschitz）与策略 Lipschitz 性质，G1/G2 命题 1 的 $\varepsilon_{\text{gen}} = \mathcal{O}(\rho)$ 界在新鲜度加权目标下仍成立；微通道对象无关但始终安全，最坏情形退化为保守搬运而非失效。CAEM 的置信度调制进一步确保：当 $z_o$ 陈旧或 OOD 时，$\sigma_h$ 样本均值升高，$\lambda_t$ 膨胀，$g$ 被 sigmoid 饱和在低影响区，情绪调制不再引入额外风险。
+- **成功率（词 1）是度量，其余两词是它的两条实现路径**：p' = p + (1−p)·d·b·q − p·f·ε（命题 3）表明提升成功率的两个乘法因子——检出率 d 与恢复成功率 q——分别由「目标检测」（词 2）与「恢复宏动作」提供。
+- **目标检测（词 2）是三重底座**：对象中心动作解码（未见物品轴）、位移/干扰检测信号（人为干扰轴）、目标槽占用判定（成功/进展信号）。它宿生于上轮的 BEV 语义地图，把 P-02 从「地图」升级为「检测-地图-验证」的感知闭环。
+- **机器人竞赛（词 3）是元层**：单模型规则重划 P-10；单任务不计分通道重划 P-05；提交日期 tie-break 决定提交节奏；180s 预算决定重试经济学。竞赛视角还引入「checkpoint 锦标赛」（离线 replay 上模型自竞争选部署权重）。
 
-**命题 5（层级情绪优先级安全性）**
-设层级优先级比较 $\prec$ 为真实部分序序：$\forall \kappa_1, \kappa_2$，若 $\kappa_1 \prec \kappa_2$ 则 $\mathcal{C}(s,\mu,\kappa_1) \subseteq \mathcal{C}(s,\mu,\kappa_2)$。QP 构建按 $P_{\text{safe}} \succ P_{\text{comf}} \succ P_{\text{task}}$ 顺序检查并收紧，故执行解必然满足高优先级约束，低优先级仅在高优先级全部满足时被考虑牺牲。这保证了 fail-safe 方向的单调性：$\kappa$ 的变化仅可能在 $P_{\text{safe}}$ 合格的前提下收紧 $P_{\text{comf}}$，$P_{\text{comf}}$ 合格的前提下收紧 $P_{\text{task}}$，任何方向的失败均朝向可行集扩展（即更保守）。
+**统一命题（SC2M-2）**：在 SC2M 四级流水线（自标定 → 典范化 → 语义地图 → 地图条件化策略）之上，加装 **VCR 闭环（Verify–Correct–Retry）**：检测栈提供对扰动的持续观测，验证器把地图状态折叠成「阶段 × 失败模式」判定，恢复宏在 180s 预算内做受控重试，并把五泛化轴的失分转化为「检出→恢复」的可优化问题。
 
-### 已知风险
-| 编号 | 风险 | 缓解方案 |
-|---|---|---|
-| R-G201 | 情绪误报/漏报：误报→过度保守任务塌缩；漏报→惊吓行人 | CAEM 的置信度加权：高置信度下情绪影响大，低置信度下平滑退至默认保守；单调收紧保证失败方向安全；社交距离与减速双冗余 |
-| R-G202 | 自适应新鲜度窗口震荡：$j_t$ 变化导致 $\tau_{\text{stale}}$ 频繁开合 | $\tau_{\text{stale}}$ 的低通滤波：$\tau_{\text{stale}}^{(t)} = \rho \cdot \tau_{\text{stale}}^{(t-1)} + (1-\rho) \cdot \hat\tau_{\text{stale}}$，$\rho \in (0,1)$；最小变化步长 $\delta_{\min}$ |
-| R-G203 | 轮↔腿模态切换瞬态破坏接触一致性 | 滞环调度；模态条件 QP 约束行切换；切换前后热启动传递；模态条件约束参数 $\beta(\mu_t), \alpha(\mu_t)$ |
-| R-G204 | QP 迭代上限导致解质量下降 | 热启动压低实际迭代；回退解 slew 投影保证安全连续；$K_{\max}$ 设为 3–5 已在实测中保证收敛 |
-| R-G205 | 行人行为 sim-to-real 偏差 | 真实片段校准惊吓指数权重；保守整定；CAEM 的 $\lambda_t$ 自适应调节可在实测中快速整定 |
-| R-G206 | 层级优先级僵化：$P_{\text{task}}$ 从不被执行 | 层级优先级的动态重评估：当任务进度指标 $p_{\text{progress}} > \theta_{\text{task}}$ 时，允许有限幅度的 $P_{\text{task}}$ 牺牲；$\theta_{\text{task}}$ 由任务重要性在线调节 |
-| R-G207 | EMA 滤波延迟导致情绪滞后 | EMA 参数 $\gamma$ 的上界限制：$\gamma \le 1 - \frac{T_{\min}}{T_{\text{ctrl}}}$，确保滤波延迟小于一个控制周期；若需更长滞后，改用前向预测 |
+## 4. 创新点清单（持续迭代 · 第 2 版）
 
-## 3. 本轮最大风险
+> 字段：动机 / 与现有方案差异 / 可行性 / 所需资源 / 落地步骤 / 风险 / 状态。
 
-**一句话**：CAEM 的置信度权重 $\lambda_t$ 在极端噪声人群中可能被错误地膨胀，导致情绪调制被过度饱和至安全边界，任务性能不必要塌缩——缓解是 $\lambda_t$ 的下界锁定 + $\gamma$ 的 EMA 滤波下界 + 层级优先级的动态重评估（确保 $P_{\text{task}}$ 在安全/舒适双满足后仍有有限执行路径），最坏是「比必要时更慢」，而非「撞人」。
+### P-01 在线自标定与观测典范化（手眼标定）【第 1 轮立项 · 本轮维持 · 深化】
+- 动机/差异/可行性/步骤/风险：同第 1 轮（AX=XB 无标定板自标定 → 典范化到桌面系 W；F4/F5 提供全部所需字段；N 机随机评测下「整机不变性」收益）。本轮补充：F6b 的多机评测与 F5 §6 延迟可信度均不改变其设计；标定自检残差门限 15 mm 不变。
+- 状态：深化中；第一优先级仍是用官方数据实测 (ε_R, ε_t) 残差分布（假设 A1 验证）。
 
---- IDEA:END
+### P-02 桌面 BEV 语义地图记忆（语义地图）【第 1 轮立项 · 本轮角色升级】
+- 本轮升级：地图新增宿主职责——为 P-08 验证器提供「目标槽占用 / 实例位移 / 遮挡传播」状态流；为 P-09 提供检测融合的追踪层。地图实例新增字段：`slot_binding`（是否目标槽）、`displacement_since_seen`、`grasp_affordance`（由 P-09 关键点头填充）。
+- 状态：深化中；与 P-08/P-09 联合设计接口。
+
+### P-03 地图条件化 VLA + 辅助关键点头（架构）【第 1 轮立项 · 维持】
+- 本轮补充：与 P-09 的对象中心解码二选一或叠加（E2 消融裁决）；F6a 单模型规则不影响本项（仍是单模型）。cycle 损失与辅助头设计不变。
+- 状态：维持；等 P-01/P-02 原型数据到位后启动阶段①训练。
+
+### P-04 3D 一致数据增广 ×32k（数据规模）【第 1 轮立项 · 本轮对齐泛化轴】
+- 本轮升级：增广算子与 F6b 的五泛化轴**逐一对齐命名**（A_pose→位置轴、A_dist→干扰物轴、A_bg→背景轴、A_obj→未见物品轴），并新增 **A_int：人为干扰轴专用变体**——在 episode 中段对被操作物体施加瞬时位移（对应官方干扰形式），产生「扰动后重对准」的监督数据，直接服务 P-08 训练。
+- 状态：立项；A_int 为本轮新增算子。
+
+### P-05 评测数据飞轮（数据规模 · **本轮重划：冻结 → 条件启用**）
+- 动机：F6e 单任务不计分通道 = 官方认可的调试路径；在该通道的运行中，评测端照常把 obs 推给选手服务器，地图可做伪标签（目标槽占用）。
+- 重划内容：启用范围从「一切评测运行」收缩为「仅单任务不计分通道」；计分运行的数据只落盘不训练，直到 §5 条款核实或官方书面确认。
+- 步骤：① 落盘所有通道 obs（本方服务器技术上必然持有）；② 仅在单任务通道上跑拒绝采样微调实验；③ 向官方确认留存条款后决定是否扩展。
+- 风险：§5 赛事声明未核实（F6g）；若明文禁止训练使用，则彻底关闭训练侧、仅保留失败诊断用途。
+- 状态：**条件启用**（合规闸门保留，范围缩小）。
+
+### P-06 腕相机近距微策略【第 1 轮 backlog · 本轮修剪：并入 P-09】
+- 理由：其「近距二次确认 + 闭环伺服」机制与 P-09 的对象中心接地共享同一检测/关键点栈，独立立项造成重复工程；并入后作为 P-09 的近距阶段（final-5cm 伺服）。
+- 状态：**已并入 P-09**（修剪记录）。
+
+### P-07 推理服务与接口工程（接口工程）【第 1 轮立项 · 本轮纳入时间预算】
+- 本轮升级：F6c 180s 预算纳入服务层——每端口维护 episode 计时器，向 P-08 提供「剩余预算」信号；超时前 40s 触发止损模式建议（仅供验证器参考）。pivot_3..5 语义确认事项保留（官方渠道）。
+- 状态：随 P-03 落地。
+
+### P-08 闭环验证-重试层 VCR：Verify–Correct–Retry（成功率）【本轮新增 · 核心】
+- **动机**：F6b 人为干扰轴占每任务 20% 计分运行且形式明确（搬动物体）；「榜首 <30%」意味着失败质量大、可恢复比例高；F6c 180s 预算允许 2–3 次受控重试。命题 3 给出期望收益：p=0.25, d=0.7, q=0.45, b=0.85 ⇒ p'≈0.45（+20pp）。
+- **差异**：现有 VLA 动作块输出是开环的——扰动发生后策略继续执行过期计划直至超时；本方案把「检测到失败模式」显式化为仲裁事件：截断当前动作块、注入恢复宏。官方明文允许 World Model 路线（F6a），验证器可视为「地图级微型世界模型」（预测下一步地图状态并比对），为后续升级留口。
+- **可行性**：高。验证器输入全部来自 P-02 地图 + 本体状态（无新传感器）；失败模式可从 32k episodes + P-04/A_int 扰动变体自动标注；恢复宏 = 受条件约束的短动作段（重接近/重抓取/拨开干扰物/重典范化），复用主 VLA 加 prompt/条件即可，无需新训练范式。
+- **失败模式库**：m1 目标位移（地图 Δ>5cm）→ 重定目标；m2 抓空（夹爪闭合 ∧ 力/视觉判空）→ 腕相机关键点重伺服；m3 中途掉落 → 重接近；m4 外部移动（F6b 形式）→ 刷新地图重规划；m5 超时风险 → 步骤分止损。
+- **资源**：验证器为地图 token 上的小 MLP/GRU 头（<10M 参数，1 GPU 天）；恢复宏复用主模型。
+- **步骤**：① episodes 上自动标注阶段-失败事件，训验证器；② E5 扰动 replay 测 (d, q, 误触发率 f)；③ 接入 get_action 仲裁（滞回：连续 2 次检出 + 最小间隔 1s + 每阶段 ≤2 次重试）。
+- **风险**：误触发打断正常执行（缓解：滞回 + 弃权模式 + ε 预算）；恢复宏震荡（缓解：阶段间滞回 + 尝试上限）；验证器分布偏移（缓解：A_int 增广 + 单任务通道实测校准）。
+- **状态**：本轮立项，与 P-02/P-09 联合设计。
+
+### P-09 检测锚定对象中心接地 OCG：Object-Centric Grounding（目标检测）【本轮新增 · 吸收 P-06】
+- **动机**：F6b 未见物品=同类不同外观 ⇒ 像素纹理记忆必然失效；把动作解码锚定在检测框/关键点定义的对象坐标系上，泛化问题从「策略的 OOD」收缩为「检测器的召回」——后者可用开放词汇 + 增广（P-04）压到很低。检测同时是 P-08 的信号源（位移=框残差）与 P-02 的实例来源。
+- **差异**：现有 VLA 直接从像素回归动作；本方案 VLA 动作头输出对象系偏移 δ（位置以 bbox 尺度归一化、抓取偏航以对象主轴为参考），a = T_o ⊕ δ；检测置信度低时回退地图系。近距阶段（final-5cm）用腕相机关键点伺服（原 P-06 并入于此）。
+- **可行性**：中高。检测栈 = YOLO-World-S（开放词汇，词表=32 任务物品名 + object 兜底）+ SAM2-Fast 掩码 + 轻量抓取关键点头（<30M，异步 10 Hz，不进策略关键路径）；监督来源：32k episodes 的夹爪闭合时刻 EE 位姿反投影到对象掩码（自监督，无需人工标注）。
+- **资源**：1×A100 数天（检测栈 + 关键点头）；VLA 解码器改造并入 P-03 训练。
+- **步骤**：① 32k 帧自动标注（SAM2 + 闭合时刻事件）；② 训关键点头 + 对象系解码器（P-03 阶段②并入）；③ 腕相机 5Hz 近距验证；④ 未见物品分层留出评测（E6）。
+- **风险**：检测漏检罕见物品（缓解：object 兜底类 + 腕相机确认 + 低置信回退地图系）；对象系与策略系坐标冲突（缓解：置信度门控平滑切换）。
+- **状态**：本轮立项（含 P-06 遗产）。
+
+### P-10 单模型合规的权重特化（机器人竞赛 · **合规重划**）【本轮重划】
+- 原方案（第 1 轮未立项，本轮 inspiration 触发时曾考虑「专才 LoRA + 指令路由」）因 **F6a「不得混合使用多个模型」** 被否——运行时路由/适配器切换实质构成多模型，禁用。
+- **重划内容**：任务聚类（放置族 / 插入精密族 / 变形物族 / 双手族）训 LoRA 专才 → **权重合并（task arithmetic / model soup）成单一权重集**部署——部署形态是单模型，合规；无任何运行时分发。
+- 可行性：中（合并后性能不一定超过共享底座，E2 消融裁决；不达预期即放弃，沉没成本低——LoRA 训练本身已在 P-03 阶段②）。
+- 风险：合并损益不可控（缓解：仅合并同族专家、保留共享底座初始化）；规则解释歧义（缓解：合并后无推理时分发，属保守解释）。
+- 状态：**重划立项**（低优先级，P-03 主线见效后再做）。
+
+### P-11 竞赛运营学（机器人竞赛）【本轮新增】
+- **动机**：F6d 提交日期 tie-break、F6e 单任务免费调试通道、F6c 180s 预算、F1 每任务分步得分点——竞赛分数不只由模型决定，还由「迭代节奏 × 工程时间分配 × 提交策略」决定。
+- **内容**：① 32 任务 ROI 表（技能聚类 × 步骤分拿分点 × 预估难度），决定增广/调参优先级；② 提交节奏：E1 离线门通过后立即提交 v0 占位（tie-break 收益），此后每轮迭代重提交；③ 单任务通道迭代日历（每周按失败归因选 2–3 个任务定向调试）；④ checkpoint 锦标赛：离线 replay 上让候选权重互相「比赛」（分轴成功率 + MMD），选部署权重——竞赛即评测方法学。
+- 可行性：高（纯流程 + 已有基础设施）。
+- 风险：过拟合单任务通道观测到的场景（缓解：通道与计分运行共享泛化随机化设定 F6b，风险可控）。
+- 状态：本轮立项，随 E3 真机轮次生效。
+
+**修剪记录（第 2 轮）**：P-06 并入 P-09（共享检测栈，避免重复工程）；P-10 的「运行时路由」分支因 F6a 删除；P-05 启用范围收缩至单任务不计分通道。UB-G2 维持封存。
+
+## 5. 形式化骨架（在第 1 轮定义 1–5 / 命题 1–2 之上新增）
+
+### 定义 6（进展验证器与失败模式）
+给定地图状态 $M_t$（定义 3）与本体状态 $s_t$，验证器
+$$V_\psi(M_t, s_t) = (\hat{\text{stage}}_t,\ \hat{m}_t,\ c_t),\quad \hat m \in \{\text{正常}\} \cup \{m_1..m_5\}$$
+阶段机 $\hat{\text{stage}} \in \{\text{接近}, \text{抓取}, \text{搬运}, \text{放置}\}$；$c_t$ 为置信度。仲裁规则：当 $\hat m \ne \text{正常}$ 连续 $\tau=2$ 次且距上次恢复 $\ge 1\,\text{s}$ 且该阶段重试次数 $<2$ 时，截断当前动作块并注入失败模式 $m$ 对应的恢复宏 $\rho(m)$；全程受 180s 预算约束（F6c），$t_{\text{rem}}<40\,\text{s}$ 时建议切换止损模式（保已达成步骤的分值）。
+
+### 定义 7（对象中心动作解码）
+检测栈输出目标实例位姿估计 $T_o \in SE(2)$（桌面系）与尺度 $\sigma_o$；动作头输出 $a_t = T_o \oplus (\sigma_o \odot \delta_\theta)$，$\delta_\theta$ 为 VLA 在对象系中的归一化偏移。检测置信度低于阈值时回退 $a_t = \delta_\theta^{(W)}$（地图系直出）。
+
+### 命题 3（受控重试的期望成功率增益）
+设基础单尝试成功率 $p$，验证器对失败的检出率 $d$、误触发率 $f$（误触发造成的成功损失折算 $\varepsilon$），检出后恢复宏在剩余预算内成功的联合概率 $b\cdot q$，则
+$$p' \;=\; p \;+\; (1-p)\,d\,b\,q \;-\; p\,f\,\varepsilon .$$
+取保守场景 $p=0.25,\ d=0.7,\ b=0.85,\ q=0.45,\ f\varepsilon=0.05$：$p' \approx 0.25 + 0.201 - 0.0125 \approx 0.44$（**+19pp**）。关键结构：人为干扰运行（F6b 每任务 2 次）中 $p$ 显著更低而 $d$ 显著更高（位移是显性信号，地图直接可见），故增益集中于最弱轴——**重试的边际收益与泛化弱轴重合**。步骤分侧：失败后恢复通常保留已达成步骤的分值（F6c 按执行进度计分），故上式还低估总分类收益。
+
+### 命题 4（对象中心不变性）
+设物体放置变换 $g \in SE(2)$，检测器给出 $\hat T_o = g\,T_o^{true} + \eta$（估计噪声 $\eta$）。若解码器仅以 $(\hat T_o, \sigma_o)$ 为参考输出 $\delta_\theta$ 且策略对 $\eta$ Lipschitz，则成功率对 $g$ 不变性成立：
+$$\pi(a \mid g\cdot o) \;=\; g \cdot \pi(a \mid o) + O(L\,\|\eta\|).$$
+即「未见物品/位置」两轴的泛化缺口从策略侧 $O(\text{OOD}_{policy})$ 转移为检测器侧 $O(\|\eta\|)$——后者由 P-04 增广与开放词汇词表直接压制。与命题 1（整机不变性）同构：**把分布偏移从策略必须吸收的量，变成感知模块内部有界可估计的误差项**。
+
+### 命题 1/2（承第 1 轮）
+标定误差传播与整机不变性（$\|\Delta p_W\| \lesssim 2.5$ cm，与具体机器无关）；干扰物抑制的信息论证（互信息预算重定向到任务充分统计量）。均维持，且命题 2 的增广随机化项由 P-04/A_int 扩展到人为干扰轴。
+
+## 6. 本轮最大风险
+
+**一句话**：VCR 链条（P-08）的收益押在「失败可检测（d 高）且恢复宏在 180s 内可完成（b 高）」上——若头部方案的失败其实是「抓取阶段就系统性失败」（而非后段可恢复失败），重试只是重复失败；因此 E5 扰动 replay 必须先测出失败模式的**阶段分布**（接近/抓取/搬运/放置各占多少），验证「可恢复失败占多数」后再投入仲裁工程；同时用单任务不计分通道（F6e）在 2–3 个任务上做最小真机验证，把 (d, q) 从假设变成实测。
+
+## 7. 外部信息来源（检索日期：2026-12-05）
+
+1. UniBot 官网：https://unibot.unitree.com ；challenges.html（任务集 + 每任务得分点）；leaderboard.html 与 runs.html（均「Coming Soon」）
+2. ★ 参赛规则手册（本轮经 r.jina.ai 渲染代理抓取成功，至 §2.2）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （任务介绍 wiki：https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg 为 JS 表格，未能抓取）
+3. 提交模板与接口规范（v2，2026-08-21）：https://github.com/unitreerobotics/unibot_submission ；commits API
+4. 官方数据集合集（32 任务清单核实）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；数据卡 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+5. 外部检索（DuckDuckGo lite/html）：无公开榜单成绩或头部方案报道
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-G2-Iter3 产物：EA-WL-JSC-v3（Emotion-Aware Anytime Wheel-Legged Joint-Space Control v3）
+# UB-V1-R2 产物：SC2M-2 = SC2M ⊕ VCR ⊕ OCG（自标定 · 语义地图 · 闭环验证-重试 · 对象中心接地）
 
-> **灵感循环**：轮足机器人 / 推理延迟 / 情感计算
-> **算法名称**：EA-WL-JSC-v3
-> **继承自**：UB-G2 EA-WL-JSC（情感感知随时可用轮足关节空间控制），进一步引入：CAEM 置信度加权情绪调制、时滤 EMA、自适应新鲜度窗口、模态条件约束参数、层级情绪优先级
-> **核心思想**：在 16 执行器轮足平台上，把「推理延迟」处理为**构造性硬资源**（微型常时策略 + 异步宏观通道 + 自适应新鲜度采纳，$\Pr[\Delta_t>\Delta_{\max}]=0$），把「情感计算」处理为**置信度加权、时滤平滑、模态条件收紧的时变约束**（$\mathcal{C}(s,\mu,z_h,\sigma_h)\subseteq\mathcal{C}(s,\mu)$，fail-safe），并继承 G1/G2 的对象泛化关节空间控制。
-
----
-
-## 0. 继承与改进对照（相对 UB-G2）
-
-| 维度 | UB-G2（EA-WL-JSC） | UB-G2-Iter3（EA-WL-JSC-v3） |
-|---|---|---|
-| 平台 | 16 执行器轮足，模态 $\mu\in\{W,L\}^4$ | 同，新增模态条件约束参数微调 |
-| 推断架构 | anytime 级联：π_micro 主路径 + π_macro 异步 + 新鲜度采纳 | **新增**：自适应新鲜度窗口 $\tau_{\text{stale}}(j_t)$，延迟方差实时调节 |
-| G1-R101（编码器 OOD） | 异步化：编码慢/错不阻塞回路 | **增强**：CAEM 置信度调制使情绪 OOD 非阻塞且非硬切换 |
-| G1-R102（QP 与任务冲突） | 热启动 QP + 平滑项 | **增强**：层级情绪优先级 QP 构建，$P_{\text{safe}} \succ P_{\text{comf}} \succ P_{\text{task}}$ |
-| 安全可行集 | $\mathcal{C}(s,\mu,z_h)$：模式相关 + 情绪条件收紧 | **增强**：$\mathcal{C}(s,\mu,z_h,\sigma_h)$：含置信度加权、时滤平滑、模态条件参数 |
-| 情感 | $\kappa(z_h)$ 单调收紧：ZMP 裕度、速度上限、力矩变化率、社交距离 | **增强**：CAEM 置信度加权、EMA 时滤、模态条件参数、层级优先级 |
-| 新增 | 无 | CAEM、EMA 滤波、自适应 $\tau_{\text{stale}}$、模态条件参数、层级优先级 |
+> **灵感循环**：成功率 / 目标检测 / 机器人竞赛（session r1 · 第 2 轮）
+> **算法名称**：SC2M-2（第 1 轮 SC2M 的增量升级，地基不变）
+> **核心思想**：在「自标定 → 典范化 → metric BEV 语义地图 → 地图条件化 VLA」四级流水线之上，加装两个由本轮规则核实直接催生的层——**VCR 闭环验证-重试层**（Verify–Correct–Retry：检测栈持续观测 → 地图状态折叠成阶段×失败模式判定 → 180s 预算内受控恢复宏仲裁）与 **OCG 检测锚定对象中心接地**（开放词汇检测 + 抓取关键点 → 动作以对象坐标系解码，未见物品泛化由构造保证）；数据侧新增 A_int 人为干扰增广算子，运营侧新增竞赛 ROI 与提交节奏策略。
+> **对接赛事**：Unitree UniBot-V1——本轮新核实：单模型强制（World Model/VLA 均可）、每任务 10 次运行（5 泛化类型各 2 次）、180s 上限、单任务不计分测试通道、提交日期 tie-break。来源与检索日期见想法区 §0/§7。
 
 ---
 
-## 1. 符号定义（算法接口）
+## 0. 赛事事实 → 设计决策映射（本轮新增视图）
 
-| 符号 | 解释 |
+| 核实事实（想法区 §0） | 设计决策 |
 |---|---|
-| $q, \dot q \in \mathbb{R}^{12}$ | 关节位置、速度；$\xi$：基座 IMU/轮速状态 |
-| $\mu_t \in \{W,L\}^4$ | 各腿模态（W=轮，L=腿），滞环调度 |
-| $a=(\tau_{\text{leg}},\tau_w)\in\mathbb{R}^{16}$ | 关节力矩 + 轮力矩 |
-| $o$；$z_o=E_\psi(o)\in\mathbb{R}^{d_z}$ | 物体参数；对象隐码（继承 G1/G2） |
-| $z_h=(\hat v,\hat a,\sigma_h)\in[-1,1]^2\times\mathbb{R}_+$ | 情绪估计：效价、唤醒、不确定度 |
-| $\pi_{\text{micro}}, \pi_{\text{macro}}$ | 微型常时策略 / 大型上下文策略 |
-| $\kappa(z_h,\sigma_h)$ | CAEM 置信度加权情绪→约束收紧映射 |
-| $\bar z_h, \bar T$ | EMA 滤波后的情绪估计及其威胁方向 |
-| $\tau_{\text{stale}}, K_{\max}, q_t\in[0,1]$ | 新鲜度窗口 / QP 迭代上限 / 新鲜度×置信度混合权 |
-| $\Delta_{\max}=2\,\text{ms}$ | 控制回路截止期（500 Hz） |
-| $\lambda_t$ | CAEM 置信度权重（在线自适应） |
-| $\gamma$ | EMA 平滑系数，$\gamma\in(0,1)$ |
-| $\mathcal{P} = (P_{\text{safe}}, P_{\text{comf}}, P_{\text{task}})$ | 三级情绪优先级层级 |
-| $\mathcal{N}_t$ | 最近 $N$ 次情绪/延迟样本集 |
+| F6b：每任务 10 次运行，人为干扰 2 次（执行中搬动物体） | VCR 层（模块 H）为一等公民；A_int 增广算子；干扰轴是最大失分面 |
+| F6a：单模型强制，World Model/VLA 均可 | 无运行时多模型分发；自适应全部放在感知/记忆侧（P-01/02/09 的状态）；验证器可表述为「地图级微型世界模型」 |
+| F6c：180s 上限 + 超时按进度给步骤分 | 每 episode 计时预算管理；恢复尝试上限 2–3 次；t_rem<40s 止损模式 |
+| F6d：提交日期 tie-break | E1 离线门通过后立即提交 v0；每轮迭代重提交 |
+| F6e：单任务不计分通道 | 迭代主通道：失败归因 → 定向修复 → 离线复测 → 再上通道 |
+| F4：action_d435（演示中头相机被主动控制） | 评测端 pivot 语义未明（F5），v1 头相机静止假设 + 恢复宏含「重典范化」分支（若头相机被拨动） |
 
----
+## 1. 系统总览（SC2M-2）
 
-## 2. 伪代码
-
-```python
-def EA_WL_JSC_v3_control_loop(env, E_psi, pi_macro, pi_micro, emo_net,
-                               tau_stale_base, K_max, f_ctrl=500):
-    \"\"\"主路径（每拍）：确定性有界；异步通道：编码器+大模型+情绪，独立流。
-    新增：CAEM、EMA、自适应新鲜度、层级优先级。
-    \"\"\"
-    tau_prev = stand_torque()                # 初始站立力矩
-    macro_cache = None                       # (tau, t_stamp, z_o, z_h)
-    mu = mode_schedule(env.terrain, hysteresis=0.05)   # 滞环模态调度
-    
-    # EMA 初始化
-    z_h_ema = None                           # 滤波后的情绪估计
-    tau_stale = tau_stale_base               # 自适应新鲜度窗口基值
-    lambda_t = lambda_0                      # CAEM 置信度权重初值
-    
-    # 层级优先级阈值
-    theta_task = 0.7                         # 任务优先级激活阈值
-    progress = 0.0                           # 任务进度指标
-
-    while True:                        # 500 Hz
-        q, qd, xi = env.read_state()   # Δ_sense ≤ 0.2 ms
-
-        # ---- 步骤 1：自适应新鲜度双通道 anytime 推断 ----
-        tau_micro = pi_micro(q, qd, xi, mu)              # ≤0.1 ms，确定性
-        
-        # 1a. 自适应新鲜度窗口调节
-        j_t = variance{latency_buffer[-N:]}                # 最近 N 次延迟方差
-        tau_stale = tau_stale_base * (1 - rho) + variance_decay * rho  # EMA平滑
-        tau_stale = clip(tau_stale, tau_min, tau_max)      # 受控上下界
-        fresh = (now() - t_macro) <= tau_stale
-        
-        # 1b. CAEM 置信度权重在线调节
-        sigma_mean = mean{sigma_h_buffer[-M:]}             # 最近 M 次 σ_h 样本均值
-        lambda_t = lambda_0 + lambda_1 * sigma_mean        # 膨胀/收回
-        lambda_t = clip(lambda_t, lambda_min, lambda_max)  # 受控边界
-        
-        if macro_cache is not None:
-            tau_ctx, t0, z_o, z_h = macro_cache
-            fresh = (now() - t0) <= tau_stale and sigma_mean <= SIGMA_TH
-        else:
-            fresh, tau_ctx, z_h = False, tau_micro, default_zh()
-        
-        # 1c. 新鲜度 × 置信度混合权
-        q_blend = freshness_confidence(fresh, z_h)       # ∈ [0,1]，含 CAEM 权重
-        tau_raw = (1 - q_blend) * tau_micro + q_blend * tau_ctx
-
-        # ---- 步骤 2：CAEM 置信度加权情绪调制 ----
-        T = relu(z_h[1]) * relu(-z_h[0])                   # 威胁方向 T
-        g = 1.0 / (1.0 + exp(-lambda_t * T))              # sigmoid 调制增益
-        
-        # EMA 滤波（时滤情绪）
-        if z_h_ema is None:
-            z_h_ema = z_h
-        else:
-            z_h_ema = gamma * z_h_ema + (1 - gamma) * z_h
-        T_bar = relu(z_h_ema[1]) * relu(-z_h_ema[0])      # 滤波后威胁方向
-        
-        # 模态条件参数选择
-        beta = beta_map[mu]                                # μ_t 条件化增益
-        alpha = alpha_map[mu]                              # μ_t 条件化减速
-        alpha_j = alpha_j_map[mu]                          # μ_t 条件化平滑
-        d_social_0 = d_social_map[mu]                      # μ_t 条件化社交距离
-        
-        # CAEM 收紧映射（单调，置信度调制）
-        kappa = Kappa(
-            eta_zmp   = ETA_0 * (1 + beta * g),
-            v_cap     = V_MAX * (1 - alpha * g),
-            tau_dot_cap = TAU_DOT_MAX * (1 - alpha_j * g),
-            d_social  = d_0 + d_a * g,                      # d_a 也受 μ_t 影响
-        )
-        
-        # 层级优先级检查与强制
-        # P_safe：ZMP 裕度——若当前 τ_raw 已违反 ZMP 约束，强制收紧至 η_0
-        if not zmp_in_support(kappa.eta_zmp, support_polygon(mu)):
-            kappa.eta_zmp = ETA_0                     # 强制回到默认裕度
-        # P_comf：速度上限——若 v_raw 超过 v_cap，收紧至 v_cap
-        if v_raw > kappa.v_cap:
-            kappa.v_cap = min(kappa.v_cap, v_raw * 0.8)  # 有限幅度收紧，避免突变
-        # P_task：任务进度——当进度指标足够高时允许有限牺牲
-        if progress > theta_task:
-            # 允许 v_cap 略有扩展，或 τ̇_cap 稍微放宽，但仍保持在 κ 的约束下
-            pass
-        
-        # ---- 步骤 3：模态条件热启动 QP 投影 ----
-        tau_star = qp_project(tau_raw, q, qd, mu, kappa, tau_prev,
-                              warm_start=tau_prev, max_iter=K_max)
-        if tau_star is None:                              # 迭代超限回退
-            tau_star = slew_project(tau_prev, kappa.tau_dot_cap)
-        env.actuate(clip(tau_star, TAU_MIN, TAU_MAX))     # Δ_act ≤ 0.1 ms
-        tau_prev = tau_star
-
-        # ---- EMA 与缓冲更新 ----
-        # 更新情绪 EMA 缓冲
-        push_to_buffer(sigma_h_buffer, sigma_h)          # 用于 λ_t 自适应
-        push_to_buffer(latency_buffer, now() - t_last_macro)
-        z_h_ema_buffer_push(z_h_ema)
-        
-        # ---- 异步通道（不阻塞主路径，~50 Hz）----
-        if async_ready():
-            o_t, ped_feats = env.read_context()
-            z_o = E_psi(o_t)                              # 继承 G1/G2 编码器
-            z_h = emo_net(ped_feats)                      # (v̂, â, σ_h)
-            tau_m = pi_macro(q, qd, xi, z_o, z_h, mu)
-            macro_cache = (tau_m, now(), z_o, z_h)        # 带时间戳投递
-
-
-def emotion_kappa_v3(z_h, sigma_h, mu, gamma, lambda_0, lambda_1):
-    \"\"\"CAEM v3：置信度加权情绪→约束收映射（见定义 3）。\"\"\"
-    v, a, sig = z_h
-    
-    # ① 计算情绪威胁方向
-    T = relu(a) * relu(-v)
-    
-    # ② 在线调节 CAEM 置信度权重
-    sigma_mean = mean_recent(sig)                        # 样本均值
-    lambda_t = lambda_0 + lambda_1 * sigma_mean
-    lambda_t = clip(lambda_t, LAMBDA_MIN, LAMBDA_MAX)
-    
-    # ③ sigmoid 调制增益：0 ≤ g ≤ 1，单调非减 w.r.t. T
-    g = 1.0 / (1.0 + exp(-lambda_t * T))
-    
-    # ④ EMA 滤波（时滤，见定义 4）
-    # 已在控制主路径中调用，此处仅返回调制增益 g 和滤波后的 T_bar
-    # T_bar = EMA_filter(T, gamma) 由主路径传入
-    
-    # 模态条件参数查表
-    beta = BETA_MAP[mu]                                  # 轮模态权重更高
-    alpha = ALPHA_MAP[mu]                                # 腿模态平滑权重更高
-    alpha_j = ALPHA_J_MAP[mu]
-    d_social_0 = D_SOCIAL_MAP[mu]
-    
-    # CAEM 收紧映射
-    return Kappa(
-        eta_zmp   = ETA_0 * (1 + beta * g),
-        v_cap     = V_MAX * (1 - alpha * g),
-        tau_dot_cap = TAU_DOT_MAX * (1 - alpha_j * g),
-        d_social  = D_0 + D_A * g,                        # d_a 也受 μ_t 影响
-    )
+```
+评测端（N 台 G1，obs → 选手服务器，8765..8765+N-1，每任务 10 次运行 × 180s）
+   │  obs: 4×RGB(2 头 + 2 腕) + 双臂 7-DOF + EE pose + 夹爪 + lower_body[15] + language
+   ▼
+┌────────────────────────── 选手服务器（共享推理后端 · 单模型） ─────────────────────────┐
+│  ws worker ×N（per-port episode 状态隔离 + 180s 预算计时器）                            │
+│      │                                                                                │
+│      ├── [A] 自标定与典范化（reset() 时 1–2s）→ 桌面系 W + 典范化算子 K   〔第 1 轮〕   │
+│      ├── [B] 感知闭环线程（异步 10 Hz）                                 〔本轮升级〕    │
+│      │       立体深度 + YOLO-World-S 开放词汇 + SAM2 掩码 + 抓取关键点头（模块 G）      │
+│      │       → BEV 实例追踪 → M_t（实例 + 目标槽 + 干扰物 + 位移 + affordance）          │
+│      ├── [H] VCR 验证器（消费 M_t + 本体 + 预算计时）                    〔本轮新增〕    │
+│      │       (stage, failure_mode, conf)；滞回仲裁 → 截断/注入恢复宏 ρ(m)              │
+│      └── [C] VLA 策略路径                                               〔第 1 轮 + G〕 │
+│              π_θ(a | o_{t-k:t}, Enc_φ(M_{t'}), ℓ)                                      │
+│              动作解码：对象系 δ（置信高）↔ 地图系（置信低），门控平滑切换                │
+│              动作块 T_a=16 + 指数时间集成；FP8 量化 + 连续批处理                         │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+   │  action: joint/ee 双臂 + 夹爪 + pivot[7]（v1 保守均值，语义待官方确认）
+   ▼
 ```
 
+## 2. 模块规格
 
----
+### 模块 A：在线自标定与典范化〔第 1 轮，维持〕
+规格同第 1 轮产物：reset() 时双臂 3 静置位姿 × 5 帧；夹爪 keypoint 网 + 校正立体深度 + FK 最小二乘解头相机外参；LoFTR 头↔腕匹配解腕外参（<30 对则降级）；重投影残差中位数 >15mm 触发重采，再失败则无标定回退。本轮仅新增：恢复宏 ρ(重典范化) 可在任何时刻重跑本模块（应对头相机意外移动，对应 F4 action_d435 的行为空间）。
 
-## 3. 复杂度与延迟预算
-
-| 组件 | 复杂度 | 预算（Jetson 级实测目标） |
+### 模块 B：BEV 语义地图〔第 1 轮，角色升级〕
+第 1 轮规格维持（10 Hz 异步、匈牙利追踪、目标槽、遮挡传播、干扰物集合）。本轮实例状态机扩展：
+| 字段 | 含义 | 消费方 |
 |---|---|---|
-| $\pi_{\text{micro}}$ 前向 | $O(d_s d_{h_0} + d_{h_0} n_a)$ | ≤ 0.10 ms（确定性上界） |
-| 自适应新鲜度判定 | $O(N)$，$N=5$ | < 1 μs（延迟方差计算） |
-| CAEM 情绪调制 | $O(1)$ | < 5 μs（sigmoid + 模态参数查表） |
-| 时滤 EMA | $O(1)$ | < 1 μs（$\bar z_h = \gamma \bar z_h^{(t-1)} + (1-\gamma)z_h^{(t)}$） |
-| QP 投影 | $O(n_u^3)$，$n_u = 16 + 3n_c \le 28$ | ≤ 0.35 ms 最坏 |
-| **主路径合计** | — | **≤ 0.65 ms** → 500 Hz 裕度 ≥ 3.0×，$\Pr[\Delta_t>\Delta_{\max}]=0$（构造性） |
-| 异步宏观（~50 Hz） | $O(N d_z + d_{h_1}^2)$ | 15–20 ms，独立流不占控制拍 |
-| 训练期 | PPO（继承 G1/G2）+ 蒸馏 + CAEM 学习 | π_micro 由 π_macro 行为克隆 + 可行集内一致性损失蒸馏；CAEM 参数 $\lambda_t, \gamma$ 在线自适应 |
+| `slot_binding` | 实例是否为指令目标槽（src/dst） | 验证器 m4/成功判定 |
+| `displacement_since_seen` | 最近两次观测的 3D 位移 | 验证器 m1/m4 触发 |
+| `grasp_affordance` | 抓取关键点分布（模块 G 填充） | OCG 解码 / m2 重抓取 |
+| `stale_Σ` | 遮挡期协方差膨胀 | token 降权 + 验证器弃权 |
 
----
-
-## 4. 形式化证明（摘要）
-
-- **命题 1（截止期构造性保证）**：主路径无随机时长组件（微策略上界 + QP 迭代上限回退 + 自适应 $\tau_{\text{stale}}$ 非阻塞 + 宏观只读缓存），延迟上界逐拍归纳即得 $\Pr[\Delta_t > \Delta_{\max}] = 0$。
-- **命题 2（CAEM 置信度加权单调性）**：CAEM 映射 $\kappa(z_h, \sigma_h)$ 中 sigmoid 调制增益 $g = \sigma_{\text{sig}}(T; \lambda_t)$ 满足 $0 \le g \le 1$ 且 $\partial g / \partial T \ge 0$。$\lambda_t$ 仅调节 $T$ 的影响幅度，不改变单调性方向。EMA 方向惯性约束 $\bar T^{(t)} \ge \bar T^{(t-1)} \cdot \gamma$ 确保滤波后威胁方向单调扩展。因此 $\tau^* \in \mathcal{C}(s,\mu,\kappa(z_h,\sigma_h)) \subseteq \mathcal{C}(s,\mu)$，安全硬约束与估计误差无关地成立。
-- **命题 3（双通道切换 ISS / 自适应新鲜度稳定）**：slew 约束 + QP 平滑项 $\Rightarrow$ $\|\tau^*_t - \tau^*_{t-1}\|_\infty \le \dot\tau_{\text{cap}} T_c$；自适应 $\tau_{\text{stale}}(j_t)$ 的低通滤波确保窗口变化平滑，始终维持 $\Pr[\Delta_t > \Delta_{\max}] = 0$。宏-微分歧为有界扰动，基策略收缩性下闭环 ISS。
-- **命题 4（对象泛化继承）**：G1/G2 的 $\varepsilon_{\text{gen}} = \mathcal{O}(\rho)$ 界在新鲜度加权目标下保持；CAEM 的置信度调制进一步确保：当 $z_o$ 陈旧/OOD 时，$\sigma_h$ 样本均值升高，$\lambda_t$ 膨胀，$g$ 被 sigmoid 饱和在低影响区，情绪调制不再引入额外风险。
-- **命题 5（层级情绪优先级安全性）**：层级比较 $\prec$ 为真实部分序序：$\kappa_1 \prec \kappa_2 \iff \mathcal{C}(s,\mu,\kappa_1) \subseteq \mathcal{C}(s,\mu,\kappa_2)$。QP 按 $P_{\text{safe}} \succ P_{\text{comf}} \succ P_{\text{task}}$ 顺序检查并收紧，故执行解必然满足高优先级约束，低优先级仅在高优先级全部满足时被考虑牺牲。任何失败方向均朝向可行集扩展（更保守）。
-
----
-
-## 5. 实验设计
-
-### 5.1 基准：WheL-EmoBench-v3
-- **平台**：B2-W / Swiss-Mile 型轮足四机器人（16 执行器），Isaac Gym + 硬件
-- **版本**：在 WheL-EmoBench 的基础上引入 v3 组件消融测试
-- **场景**：
-  - S1 拥挤走廊轮式巡航（行人 0–6 名，速度 2–4 m/s）
-  - S2 台阶/坡道轮↔腿模态切换（切换 ≥ 20 次/回合）
-  - S3 未知物体搬运与递送（继承 G1/G2 对象泛化：训练 m∈[1,5] kg，测试 m∈[5,12] kg + 新几何）
-  - S4 混合：携箱穿行「情绪敏感人群」（行人行为由 (v,a) 参数化生成器驱动 + 真实人群片段校准）
-  - S5 自适应延迟压力测试：在主路径注入人为延迟抖动，验证自适应 $\tau_{\text{stale}}$ 与固定窗口的差异
-- **情绪信号源**：(a) 合成行人行为生成器（速度、步态抖动、避让倾向 = f(v,a)）；(b) 真实片段（韵律/骨架代理特征）消融
-
-### 5.2 基线与消融
-| 方法 | 说明 |
+### 模块 G（新增）：OCG 检测栈与对象中心解码（对应灵感词「目标检测」，吸收原 P-06）
+| 项 | 规格 |
 |---|---|
-| UB-G2 EA-WL-JSC | 上一轮基线 |
-| EA-WL-JSC-v3 无 CAEM | 移除置信度加权，恢复硬阈值 $\sigma_h > \sigma_{th} \rightarrow \kappa_0$ |
-| EA-WL-JSC-v3 无 EMA | 移除时滤情绪，直接使用原始 $z_h$ |
-| EA-WL-JSC-v3 固定 $\tau_{\text{stale}}$ | 将自适应新鲜度窗口固定为常数，测试对延迟抖动的鲁棒性 |
-| EA-WL-JSC-v3 无层级优先级 | 移除 $P_{\text{safe}} \succ P_{\text{comf}} \succ P_{\text{task}}$，全部参数平滑收紧 |
-| EA-WL-JSC-v3 全部开启 | **预期最佳** |
+| 开放词汇检测 | YOLO-World-S；词表 = 32 任务物品名（HF 集合页核实清单）+ 「object」兜底类；DETR 式集合预测免 NMS，控制尾延迟 |
+| 实例掩码 | SAM2-Fast，仅对高置信框精化 |
+| 抓取关键点头 | <30M CNN，224 crop 输入；监督 = 32k episodes 中「夹爪闭合时刻」EE 位姿反投影到对象掩码（自监督，零人工标注）；输出多假设抓取点热图 |
+| 对象系解码 | VLA 动作头输出 δ（对象系归一化）：位置偏移 / bbox 尺度 σ_o、偏航 / 对象主轴；a = T_o ⊕ (σ_o ⊙ δ)；置信度 < 阈值时门控回退地图系直出（平滑插值防抖） |
+| 近距伺服（原 P-06） | 腕相机 5 Hz：final-5cm 段用关键点伺服修正；m2 重抓取时同栈复用 |
+| 延迟 | 全部在异步感知线程（10 Hz，~35–45 ms/帧），不进策略关键路径 |
 
-### 5.3 预期结果（ablation 预测）
+### 模块 H（新增）：VCR 闭环验证-重试层（对应灵感词「成功率」）
+| 项 | 规格 |
+|---|---|
+| 输入 | M_t（异步最新地图）+ 本体（EE pose、夹爪、关节）+ episode 预算计时（模块 F 提供） |
+| 输出 | (stage, failure_mode, conf)：阶段机 {接近, 抓取,搬运, 放置}；失败模式 m1–m5 |
+| 失败模式库 | m1 目标位移（地图 Δ>5cm）→ ρ1 重定目标；m2 抓空（夹爪闭合 ∧ 视觉判空）→ ρ2 腕关键点重伺服；m3 中途掉落（对象在搬运路径下方重现）→ ρ3 重接近；m4 外部移动（F6b 干扰形式：执行中物品被挪动）→ ρ4 刷新地图重规划（必要时 ρ0 重典范化）；m5 预算风险（t_rem<40s 且 stage 未达放置）→ 止损：放弃完成，保已达成步骤分值 |
+| 仲裁 | 滞回：连续 2 次检出 + 距上次恢复 ≥1s + 每阶段重试 <2 次 + 总重试 ≤3 次（180s 预算内 10–20s/次）；触发则截断当前块、输出恢复宏段 |
+| 训练 | 验证器 = 地图 token 上的 MLP/GRU 头（<10M）；正样本 = episodes 阶段-事件自动标注（EE/夹爪/对象状态规则）；负样本 = P-04/A_int 扰动变体 + 失败 replay；1 GPU 天 |
+| 验证宏实现 | 恢复段 = 主 VLA 条件生成（对 ρ(m) 注入地图刷新后的目标条件），无需独立训练第二个模型——**保持 F6a 单模型合规** |
+| 演进口 | 验证器可升级为「预测下一步地图状态的微型世界模型」并与实测比对（F6a 明文允许 World Model 路线）；本轮仅保留接口 |
 
-| 方法 | 未见物体成功率 | 截止期错过率 | 惊吓指数 $\bar\Phi$ | 模态切换失败 | p99 回路延迟 | 自适应 $\tau_{\text{stale}}$ 效果 |
-|---|---|---|---|---|---|---|
-| UB-G2 EA-WL-JSC | 86% | 0% | 0.3 | 3% | 0.7 ms | — |
-| -无 CAEM | 83% | 0% | 0.5 | 4% | 0.7 ms | — |
-| -无 EMA | 85% | 0% | 0.4 | 3% | 0.7 ms | — |
-| -固定 $\tau_{\text{stale}}$ | 84% | **0.8%** | 0.6 | 5% | 1.1 ms | 频繁开合，延迟抖动下失效 |
-| -无层级优先级 | 85% | 0% | 0.45 | 4% | 0.7 ms | — |
-| **EA-WL-JSC-v3 (full)** | **87%** | **0%** | **0.2** | **2%** | **0.7 ms** | **最平滑**，抖动下 $\tau_{\text{stale}}$ 动态调节 |
+### 模块 D：3D 一致增广管线〔第 1 轮，新增 A_int 算子〕
+第 1 轮四算子（A_bg/A_dist/A_obj/A_pose，质量门与混比不变）维持，并与 F6b 五泛化轴逐一对齐。**新增 A_int（人为干扰轴）**：在 episode 中段随机时刻对被操作物体施加瞬时位移（10–30cm，对应官方「临时改变物品位置」），生成「扰动前正常段 + 扰动瞬间 + 扰动后重对准段」三段数据——为验证器提供 (d, f) 训练信号，为恢复宏提供 (q) 训练信号。质量门同第 1 轮（重投影 >2px 或检测一致性下降 >20% 丢弃）。
 
-### 5.4 关键指标与超参
-- 截止期错过率 = 0（构造性）；p99 回路延迟 < 0.8 ms
-- 惊吓指数较无情绪基线下降 ≥ 55%，任务成功率下降 ≤ 2 个百分点（收紧代价）
-- $\tau_{\text{stale}}$ 基值：20–40 ms；$\lambda_t$ 调节范围：$\lambda_t \in [\lambda_{\min}, \lambda_{\max}]$；$\lambda_{\min}$ 锁定防止过度膨胀
-- EMA 参数 $\gamma \in [0.7, 0.95]$；滤波延迟 < 1 控制周期
-- 模态条件参数：$d_a^W > d_a^L$，$\alpha_j^L > \alpha_j^W$；$\beta^W \in [0.5, 0.8]$, $\beta^L \in [0.3, 0.6]$
-- 层级阈值 $\theta_{\text{task}} \in [0.6, 0.8]$；任务进度指标 $p_{\text{progress}} \in [0, 1]$
-- 消融 $\lambda_{\min}$：锁定下界 $\lambda_{\min} = 0.5$ → 防止极端噪声下 $\lambda_t$ 膨胀，成功率预期下降 < 3%（验证 R-G206 缓解必要性）
+### 模块 E：评测数据飞轮〔第 1 轮冻结 → 本轮条件启用〕
+范围收缩：仅使用 F6e 单任务不计分通道的运行做拒绝采样微调实验；计分运行数据只落盘。前置条件：手册 §5 留存条款核实（F6g 未能抓取）或官方书面确认；未确认前不训练。失败诊断用途（归因报告）不受限。
 
----
+### 模块 F：服务工程〔第 1 轮，新增预算计时〕
+第 1 轮规格（N 端口共享后端、连续批处理、FP8、软超时回放、p99≤150ms）维持。新增：per-port **180s 倒计时**贯穿 reset/get_action，向验证器提供 t_rem；止损模式（m5）的执行建议由服务层发出。
 
-## 6. 风险表
+## 3. 伪代码（关键增量：VCR 仲裁 + 对象系解码）
+
+```python
+class SC2M2Policy(SC2MPolicy):                       # 继承第 1 轮接口实现
+    def __init__(self):
+        super().__init__()                           # VLA / 检测栈 / 立体 / 地图 / 标定
+        self.verifier = ProgressVerifier(<10M)       # 模块 H：地图 token 上的小头
+        self.budget   = EpisodeBudget(180.0)         # 模块 F：F6c 计时
+        self.retries  = {}                           # stage -> count, per episode
+
+    def reset(self, port_id):
+        super().reset(port_id)                       # 自标定 + 地图初始化（第 1 轮）
+        self.budget.start(); self.retries = defaultdict(int)
+
+    def get_action(self, obs):
+        pid  = current_port(); t_rem = self.budget.remaining()
+        M    = self.maps[pid].latest()               # 异步地图（新鲜度约束沿用）
+        stage, mode, conf = self.verifier(M, obs)    # 消费地图 + 本体 + t_rem
+
+        if mode != "ok" and self._hysteresis_ok(stage, mode) and self.retries[stage] < 2 and t_rem > 40:
+            self.retries[stage] += 1
+            chunk = self._recovery_chunk(mode, M, obs)   # ρ1..ρ4：主 VLA 条件生成（单模型）
+            if mode == "m5":                              # 止损：朝最近已达成步骤收尾
+                chunk = self._salvage_chunk(M, obs)
+        else:
+            o_frame, scale, dconf = self.ocg.current_frame(pid)   # 模块 G：对象系估计
+            chunk = self.vla.act(obs, M, obs.language, T_a=16,
+                                 action_frame=("object", o_frame, scale) if dconf > 0.5
+                                              else "map")          # 门控解码
+            chunk = temporal_ensemble(chunk, self.prev_chunk_tail)  # 第 1 轮集成
+
+        self.prev_chunk_tail = tail(chunk)
+        return self._pack(chunk)                     # joint + grippers + pivot[7] 均值 + token
+
+    def _hysteresis_ok(self, stage, mode):
+        return self.verifier.consecutive_hits(mode) >= 2 and self._since_last_recovery() >= 1.0
+```
+
+验证器事件标注（离线，用于训练）：
+```python
+def label_stage_events(ep):                          # 32k episodes 自动标注，零人工
+    stages = rule_stage(ep.ee, ep.gripper, ep.obj)   # 接近→抓取→搬运→放置
+    events = []
+    for t in stages.transitions:
+        events.append((t, stage, "ok"))
+    events.append((ep.grasp_close_t, "grasp", "ok"))
+    if ep.is_augmented_int:                          # A_int 扰动变体
+        t_move = ep.perturb_t
+        events.append((t_move, stage, "m4"))         # 外部移动 → 正样本
+        events.append((t_move + Δ, stage, "ok"))     # 重对准后
+    return events                                    # 训 (stage, m, conf) 三头
+```
+
+## 4. 形式化要点
+
+- **命题 3（重试期望增益）**：$p' = p + (1-p)\,d\,b\,q - p\,f\varepsilon$；保守参数 $p{=}0.25, d{=}0.7, b{=}0.85, q{=}0.45, f\varepsilon{=}0.05$ ⇒ $p' \approx 0.44$（+19pp）。增益结构性地集中在人为干扰轴（p 低、d 高的运行）——与 F6b 的 20% 计分占比相乘即每任务期望 +4–8pp，32 任务总平均同量级。步骤分（F6c 按进度计分）使总收益被低估。
+- **命题 4（对象中心不变性）**：$a = T_o \oplus (\sigma_o \odot \delta_\theta)$ 下，策略对放置变换 $g\in SE(2)$ 等变，泛化缺口从 $\text{OOD}_{policy}$ 转移为检测误差 $\|\eta\|$；与命题 1（整机不变性）同构。
+- **延迟预算（更新）**：验证器 <1ms（地图缓存特征上）；对象系解码零额外前向（与 P-03 注入共享）；恢复宏 = 一次额外 VLA 前向（仅在仲裁触发时）；其余沿用第 1 轮（策略路径 80–150ms，p99≤150ms，533ms 硬预算 3× 裕度）。
+
+## 5. 实验设计（E1–E4 沿用第 1 轮，新增 E5–E7）
+
+### E5 VCR 扰动 replay（本轮第一优先级）
+- 在官方 episodes replay 上注入 A_int 扰动（位置/时刻随机），测：检出率 d、误触发率 f、恢复成功率 q、预算内完成率 b，以及**失败模式的阶段分布**（接近/抓取/搬运/放置）。
+- 决策门：若「可恢复失败（m1–m4 类）占失败总量 <40%」，则 VCR 降级为仅 m4（人为干扰）触发，仲裁工程投入减半。
+- 指标：Δsuccess（命题 3 实测校准）、平均步骤分增量、误触发造成的时间损耗。
+
+### E6 OCG 未见物品分层评测
+- 按物品家族分层留出（与 E1 未见物品轴一致），比较「地图系直出 vs 对象系解码」在留出家族上的成功率与关键点命中率；验证命题 4 的泛化转移。
+- 附带测检测栈在 A_obj 增广物品上的召回（目标 <5% 漏检）。
+
+### E7 运营演练（对应 P-11）
+- 单任务不计分通道 dry-run：选 1 个放置族 + 1 个插入族任务，走通「通道测试 → 失败归因（阶段分布 + 地图回放）→ 离线修复 → 复测」闭环，实测每迭代周期墙钟时间。
+- 提交演练：E1 离线门通过后 48h 内提交 v0（tie-break 占位）。
+
+### E1–E4（第 1 轮维持）
+离线 replay 泛化协议、5 消融、真机评测协议（新增记录：per-run 阶段分布与恢复触发日志）、服务压测（新增 180s 预算计时与止损路径测试）。
+
+## 6. 资源预算（增量）
+
+| 项 | 量 |
+|---|---|
+| VCR 验证器训练 | 1×A100 ×1 天（<10M 头）+ 标注脚本 |
+| OCG 检测栈 | 1×A100 ×2–3 天；32k 帧自动标注（SAM2 批处理）数小时 |
+| A_int 增广 | 并入第 1 轮增广管线（8×A100 数天，一次性） |
+| 推理服务 | 不变（2×A100/H100 共享后端）；验证器 <1ms |
+| 人力 | VCR+OCG ~2 人周；运营演练 ~0.5 人周 |
+
+## 7. 创新点状态表（跨轮维护 · 第 2 版）
+
+| ID | 创新点 | 状态 | 下一步 |
+|---|---|---|---|
+| P-01 | 在线自标定与典范化 | 深化 | 官方数据实测 (ε_R, ε_t)；假设 A1 验证 |
+| P-02 | 桌面 BEV 语义地图（+验证器宿主字段） | 深化 | 3 任务数据打通；字段接口冻结 |
+| P-03 | 地图条件化 VLA + 辅助头 | 维持 | 阶段① 冻结底座训练 |
+| P-04 | 3D 一致增广（+A_int） | 立项 | A_int 算子原型 + 事件标注 |
+| P-05 | 评测数据飞轮 | **条件启用**（单任务通道；§5 条款核实前不训练） | 归因报告先行 |
+| P-06 | 腕相机微策略 | **已并入 P-09** | — |
+| P-07 | 服务工程（+180s 预算计时） | 立项 | 与 P-03 同步；确认 pivot_3..5 语义 |
+| P-08 | VCR 闭环验证-重试 | **本轮立项 · 核心** | E5 replay 测 (d,q,f) + 阶段分布 |
+| P-09 | OCG 对象中心接地（含原 P-06） | **本轮立项** | 检测栈训练 + E6 |
+| P-10 | 权重合并单模型特化 | 重划立项（低优先级） | P-03 见效后 soup 消融 |
+| P-11 | 竞赛运营学 | 立项 | E7 dry-run + 提交节奏表 |
+
+## 8. 风险表（新增 R-V109–R-V112，其余沿用第 1 轮 R-V101–108）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-G201 | 情绪误报/漏报（误报→过度保守；漏报→惊吓） | CAEM 置信度加权：高置信度下情绪影响大，低置信度下平滑退至默认保守；单调收紧保证失败方向安全；社交距离与减速双冗余 | 默认轻度保守 $\kappa_0$ |
-| R-G202 | 自适应新鲜度窗口震荡：$j_t$ 变化导致 $\tau_{\text{stale}}$ 频繁开合 | $\tau_{\text{stale}}$ 的低通滤波：$\tau_{\text{stale}}^{(t)} = \rho \cdot \tau_{\text{stale}}^{(t-1)} + (1-\rho) \cdot \hat\tau_{\text{stale}}$，$\rho \in (0,1)$；最小变化步长 $\delta_{\min}$ | 常驻 π_micro |
-| R-G203 | 轮↔腿模态切换瞬态破坏接触一致性 | 滞环调度；模态条件 QP 约束行切换；切换前后热启动传递；模态条件约束参数 $\beta(\mu_t), \alpha(\mu_t)$ | 减速切换、低步频腿模态 |
-| R-G204 | QP 迭代上限导致解质量下降 | 热启动压低实际迭代；回退解 slew 投影保证安全连续；$K_{\max}$ 设为 3–5 已在实测中保证收敛 | 上一拍可行解 |
-| R-G205 | 行人行为 sim-to-real 偏差 | 真实片段校准惊吓指数权重；保守整定；CAEM 的 $\lambda_t$ 自适应调节可在实测中快速整定 | 增大 $d_{\text{social}}$、降速 |
-| R-G206 | 层级优先级僵化：$P_{\text{task}}$ 从不被执行 | 层级优先级的动态重评估：当任务进度指标 $p_{\text{progress}} > \theta_{\text{task}}$ 时，允许有限幅度的 $P_{\text{task}}$ 牺牲；$\theta_{\text{task}}$ 由任务重要性在线调节 | 退化为无层级模式，全部参数平滑收紧 |
-| R-G207 | EMA 滤波延迟导致情绪滞后 | EMA 参数 $\gamma$ 的上界限制：$\gamma \le 1 - \frac{T_{\min}}{T_{\text{ctrl}}}$，确保滤波延迟小于一个控制周期 | 关闭 EMA，直接使用原始 $z_h$（退化至 UB-G2 情绪处理） |
-| R-G208 | CAEM $\lambda_t$ 膨胀导致情绪调制被过度饱和 | $\lambda_t$ 的下界锁定 $\lambda_{\min}$ + 样本均值 EMA 滤波 + 模态条件参数上限裁剪 | 退化至硬阈值 $\sigma_h > \sigma_{th} \rightarrow \kappa_0$（即移除 CAEM，恢复 UB-G2） |
+| R-V109 | 验证器误触发打断正常执行 | 滞回（2 连续 + 1s 间隔 + 每阶段 2 次上限）+ 置信门控 + 弃权模式 | 仅 m4（人为干扰）触发 |
+| R-V110 | 恢复宏震荡 / 重复失败 | 阶段间滞回 + 尝试上限 + 180s 预算约束 | 关闭恢复，保留检测日志做归因 |
+| R-V111 | 单模型合规边界（F6a 解释歧义） | 恢复宏 = 主模型条件生成，无第二模型；无运行时分发 | 纯单策略无仲裁 |
+| R-V112 | 手册 §5 数据留存条款未核实（F6g） | P-05 只用单任务不计分通道 + 计分数据只落盘 | 彻底关闭训练侧使用 |
+| R-V113 | 可恢复失败占比不足（失败集中在抓取初期） | E5 先测阶段分布，决策门 <40% 则降级 VCR | VCR 仅作干扰轴专用 |
 
----
+## 9. 本轮最值得押注的创新点
 
-## 7. 本轮最大风险
+**一句话**：把 20% 计分运行必然发生的人为干扰（F6b）从「开环失分」改造成「检出→恢复」的 **VCR 闭环验证-重试层（P-08）**——它建在本队已有的检测-地图-典范化基座上、参数代价 <10M、期望收益经命题 3 估算 +15–20pp（榜首 <30% 情报下意味着直接争榜），且 E5 扰动 replay 可在一周内把 (d, q) 从假设变成实测数字。
 
-**一句话**：CAEM 的置信度权重 $\lambda_t$ 在极端噪声人群中可能被错误地膨胀，导致情绪调制被过度饱和至安全边界，任务性能不必要塌缩——缓解是 $\lambda_t$ 的下界锁定 $\lambda_{\min}$ + $\gamma$ 的 EMA 滤波下界 + 层级优先级的动态重评估（确保 $P_{\text{task}}$ 在安全/舒适双满足后仍有有限执行路径），最坏是「比必要时更慢」，而非「撞人」。
-
---- ARTIFACT:END
+## 10. 来源（检索日期 2026-12-05）
+1. https://unibot.unitree.com （首页 / challenges.html——每任务得分点；leaderboard.html、runs.html——均「Coming Soon」）
+2. ★ https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （规则手册，经 r.jina.ai 渲染代理抓取至 §2.2；任务介绍 wiki 为 JS 表格未抓取）
+3. https://github.com/unitreerobotics/unibot_submission （v2 接口规范、§6 延迟可信度；GitHub API：pushed 2026-08-21）
+4. https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 任务清单核实）；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （字段复核：校正立体对、action_d435、pivot[7] 构成）
+5. DuckDuckGo（html/lite）：无公开榜单成绩或头部方案报道
 <!-- ARTIFACT:END -->
