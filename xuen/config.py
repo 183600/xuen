@@ -350,6 +350,11 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    raw_workspace = _config_value(raw, "workspace", "")
+    if isinstance(raw_workspace, (int, float)):
+        workspace = str(raw_workspace)
+    else:
+        workspace = raw_workspace
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -357,7 +362,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=workspace,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )

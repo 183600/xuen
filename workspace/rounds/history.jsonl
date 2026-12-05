@@ -9068,3 +9068,4 @@
 {"event": "candidate", "id": "20261205-161131-r1", "round": 1, "changed": ["idea"], "ts": "2026-12-05 16:11:31"}
 {"event": "verdict", "id": "20261205-161131-r1", "round": 1, "verifier": "ai", "score": 6.5, "result": "rejected", "reason": "AI 评分 6.5（阈值 7）", "ts": "2026-12-05 16:12:00"}
 {"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261205-154020-r1", "changed": ["idea"], "ts": "2026-12-05 16:12:00"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-05 18:31:48"}
