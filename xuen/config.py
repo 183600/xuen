@@ -357,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace = str(_config_value(raw, "workspace", "")) if isinstance(_config_value(raw, "workspace", ""), (int, float)) else _config_value(raw, "workspace", ""),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -471,6 +471,8 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
+    if isinstance(cfg.workspace, (int, float)):
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
