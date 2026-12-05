@@ -142,6 +142,16 @@ def _config_value(raw, key, default=None):
     return raw.get(key, default)
 
 
+def _scalar_str(value: Any) -> Any:
+    """标量数值（如 YAML 的 workspace: 2024）转成字符串；其余原样返回，
+    交给后续校验拒绝 list/dict/bytes/set 等结构化值。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    return value
+
+
 def _mapping_section(raw, name):
     if raw is None:
         return {}
@@ -357,7 +367,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_scalar_str(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
