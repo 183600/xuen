@@ -89,12 +89,15 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_scalar_str(value: Any, key: str) -> str:
+def _parse_workspace(value: Any) -> str:
+    """工作区路径字段：YAML 里写成数字的标量统一转成字符串路径；
+    list/dict/bytes/set 等结构化值必须报错，不能 str() 成 Python repr。"""
+    _reject_non_text(value, "workspace")
     if isinstance(value, str):
         return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("workspace 必须是字符串")
+    return str(value)
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -359,15 +362,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_parse_scalar_str(
-            _config_value(raw, "extra_notes", ""), "extra_notes"),
+        extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_scalar_str(
-            _config_value(raw, "workspace", ""), "workspace"),
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
