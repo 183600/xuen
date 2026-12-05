@@ -82,16 +82,6 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
-def _parse_workspace(value: Any) -> str:
-    """workspace 允许 YAML 标量（如 2024），统一转成字符串；
-    list/dict/bytes/set 等结构化类型不能 str() 成 repr，必须带字段名报错。"""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    raise ValueError("workspace 必须是字符串")
-
-
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
@@ -360,6 +350,12 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    workspace_raw = _config_value(raw, "workspace", "")
+    if isinstance(workspace_raw, (int, float)) and not isinstance(workspace_raw, bool):
+        # YAML 数字标量（workspace: 2024）语义上是目录路径，归一化成字符串；
+        # list/dict/bytes/set 等结构化值仍由 _validate_structured 拒绝。
+        workspace_raw = str(workspace_raw)
+
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -367,7 +363,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
+        workspace=workspace_raw,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
