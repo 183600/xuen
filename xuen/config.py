@@ -89,14 +89,6 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _scalar_to_str(value: Any) -> Any:
-    """YAML 数值标量（int/float）转成字符串（如 workspace: 2024 → "2024"），
-    其余类型原样返回，交由 _validate_structured 校验。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -365,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_scalar_to_str(_config_value(raw, "workspace", "")),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -479,6 +471,8 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
+    if isinstance(cfg.workspace, (int, float)):
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
