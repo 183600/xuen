@@ -1,0 +1,364 @@
+{
+  "E1_chunk_tube_barrier": {
+    "tube_covers_disturbance": {
+      "step_nominal": {
+        "violation_rate": 0.3975,
+        "graze_rate": 0.4125,
+        "reach_rate": 0.5325,
+        "hard_brake_steps_per_ep": 23.695,
+        "chunk_rejection_rate": 0.0,
+        "median_min_clearance_m": 0.03947573600233926,
+        "reaction_latency_steps_median": null
+      },
+      "step_tube": {
+        "violation_rate": 0.395,
+        "graze_rate": 0.41,
+        "reach_rate": 0.5325,
+        "hard_brake_steps_per_ep": 24.12,
+        "chunk_rejection_rate": 0.0,
+        "median_min_clearance_m": 0.03947573600233926,
+        "reaction_latency_steps_median": null
+      },
+      "chunk_only": {
+        "violation_rate": 0.3825,
+        "graze_rate": 0.39,
+        "reach_rate": 0.5325,
+        "hard_brake_steps_per_ep": 0.0,
+        "chunk_rejection_rate": 0.28215127875544965,
+        "median_min_clearance_m": 0.04153999600142475,
+        "reaction_latency_steps_median": null
+      },
+      "chunk_step": {
+        "violation_rate": 0.395,
+        "graze_rate": 0.41,
+        "reach_rate": 0.5325,
+        "hard_brake_steps_per_ep": 23.985,
+        "chunk_rejection_rate": 0.28335001239672086,
+        "median_min_clearance_m": 0.03947573600233926,
+        "reaction_latency_steps_median": null
+      }
+    },
+    "tube_underestimates_disturbance": {
+      "step_nominal": {
+        "violation_rate": 0.4225,
+        "graze_rate": 0.44,
+        "reach_rate": 0.565,
+        "hard_brake_steps_per_ep": 37.69,
+        "chunk_rejection_rate": 0.0,
+        "median_min_clearance_m": 0.027974910008442443,
+        "reaction_latency_steps_median": null
+      },
+      "step_tube": {
+        "violation_rate": 0.42,
+        "graze_rate": 0.4375,
+        "reach_rate": 0.565,
+        "hard_brake_steps_per_ep": 37.9725,
+        "chunk_rejection_rate": 0.0,
+        "median_min_clearance_m": 0.027974910008442443,
+        "reaction_latency_steps_median": null
+      },
+      "chunk_only": {
+        "violation_rate": 0.4125,
+        "graze_rate": 0.415,
+        "reach_rate": 0.5625,
+        "hard_brake_steps_per_ep": 0.0,
+        "chunk_rejection_rate": 0.33878892500737556,
+        "median_min_clearance_m": 0.03797491000844245,
+        "reaction_latency_steps_median": null
+      },
+      "chunk_step": {
+        "violation_rate": 0.42,
+        "graze_rate": 0.4375,
+        "reach_rate": 0.565,
+        "hard_brake_steps_per_ep": 37.3375,
+        "chunk_rejection_rate": 0.33901220141221744,
+        "median_min_clearance_m": 0.027974910008442443,
+        "reaction_latency_steps_median": null
+      }
+    }
+  },
+  "E2_identity_chain_gating": {
+    "transient_confusion": {
+      "no_gate": {
+        "wrong_grasp_rate": 0.15833333333333333,
+        "false_hold_rate": 0.0,
+        "mean_flip_detection_latency_frames": null
+      },
+      "conf_gate": {
+        "wrong_grasp_rate": 0.11833333333333333,
+        "false_hold_rate": 0.05333333333333334,
+        "mean_flip_detection_latency_frames": null
+      },
+      "identity_chain": {
+        "wrong_grasp_rate": 0.01,
+        "false_hold_rate": 0.15,
+        "mean_flip_detection_latency_frames": 0.0
+      },
+      "chain_plus_multiview": {
+        "wrong_grasp_rate": 0.0,
+        "false_hold_rate": 0.22166666666666668,
+        "mean_flip_detection_latency_frames": null
+      }
+    },
+    "persistent_confusion": {
+      "no_gate": {
+        "wrong_grasp_rate": 0.3616666666666667,
+        "false_hold_rate": 0.0,
+        "mean_flip_detection_latency_frames": null
+      },
+      "conf_gate": {
+        "wrong_grasp_rate": 0.3433333333333333,
+        "false_hold_rate": 0.04,
+        "mean_flip_detection_latency_frames": null
+      },
+      "identity_chain": {
+        "wrong_grasp_rate": 0.22166666666666668,
+        "false_hold_rate": 0.155,
+        "mean_flip_detection_latency_frames": 0.022556390977443608
+      },
+      "chain_plus_multiview": {
+        "wrong_grasp_rate": 0.04,
+        "false_hold_rate": 0.3616666666666667,
+        "mean_flip_detection_latency_frames": 0.0
+      }
+    }
+  },
+  "E3_probe_granularity_matching": {
+    "chunk_outcome_transient": {
+      "mean_estimate": 0.014412500000000002,
+      "bias_vs_true_step_effect": -0.1355875,
+      "attenuation_ratio": 0.09608333333333335,
+      "power_at_alpha_0.05": 0.06,
+      "false_rejection_rate_under_null": 0.0475,
+      "null_estimate_sd": 0.04893540225388977
+    },
+    "chunk_outcome_transient_decay_corrected": {
+      "mean_estimate": 0.146875,
+      "bias_vs_true_step_effect": -0.003124999999999989,
+      "attenuation_ratio": 0.9791666666666667,
+      "power_at_alpha_0.05": 0.0675,
+      "false_rejection_rate_under_null": 0.0475,
+      "null_estimate_sd": 0.04847184105230583
+    },
+    "step_outcome_transient": {
+      "mean_estimate": 0.14935,
+      "bias_vs_true_step_effect": -0.0006499999999999839,
+      "attenuation_ratio": 0.9956666666666668,
+      "power_at_alpha_0.05": 0.8375,
+      "false_rejection_rate_under_null": 0.0525,
+      "null_estimate_sd": 0.04732993238955661
+    },
+    "chunk_outcome_sustained": {
+      "mean_estimate": 0.1501375,
+      "bias_vs_true_step_effect": 0.0001375000000000126,
+      "attenuation_ratio": 1.0009166666666667,
+      "power_at_alpha_0.05": 0.865,
+      "false_rejection_rate_under_null": 0.0425,
+      "null_estimate_sd": 0.04793286972422995
+    },
+    "naive_confounded_estimate": 0.06324518854639333,
+    "naive_confounded_bias": -0.08675481145360667
+  },
+  "E4_gripper_slip_watchdog": {
+    "soft|normal|immediate": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 0,
+      "drop_rate": 0.0,
+      "damage_rate": 0.0,
+      "clean_success_rate": 1.0
+    },
+    "soft|normal|filtered_3": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 3,
+      "drop_rate": 0.2035,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.7965
+    },
+    "soft|normal|filtered_6": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 6,
+      "drop_rate": 0.2935,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.7065
+    },
+    "soft|normal|none": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": null,
+      "drop_rate": 0.4325,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.5675
+    },
+    "soft|delicate|immediate": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 0,
+      "drop_rate": 0.0,
+      "damage_rate": 0.0,
+      "clean_success_rate": 1.0
+    },
+    "soft|delicate|filtered_3": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 3,
+      "drop_rate": 0.198,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.802
+    },
+    "soft|delicate|filtered_6": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 6,
+      "drop_rate": 0.277,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.723
+    },
+    "soft|delicate|none": {
+      "grip_force": 0.35,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": null,
+      "drop_rate": 0.4455,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.5545
+    },
+    "nominal|normal|immediate": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 0,
+      "drop_rate": 0.0,
+      "damage_rate": 0.0,
+      "clean_success_rate": 1.0
+    },
+    "nominal|normal|filtered_3": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 3,
+      "drop_rate": 0.081,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.919
+    },
+    "nominal|normal|filtered_6": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 6,
+      "drop_rate": 0.133,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.867
+    },
+    "nominal|normal|none": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": null,
+      "drop_rate": 0.1755,
+      "damage_rate": 0.0,
+      "clean_success_rate": 0.8245
+    },
+    "nominal|delicate|immediate": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 0,
+      "drop_rate": 0.0,
+      "damage_rate": 0.022,
+      "clean_success_rate": 0.978
+    },
+    "nominal|delicate|filtered_3": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 3,
+      "drop_rate": 0.076,
+      "damage_rate": 0.012,
+      "clean_success_rate": 0.912
+    },
+    "nominal|delicate|filtered_6": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 6,
+      "drop_rate": 0.1185,
+      "damage_rate": 0.015,
+      "clean_success_rate": 0.8675
+    },
+    "nominal|delicate|none": {
+      "grip_force": 0.6,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": null,
+      "drop_rate": 0.181,
+      "damage_rate": 0.0185,
+      "clean_success_rate": 0.801
+    },
+    "firm|normal|immediate": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 0,
+      "drop_rate": 0.0,
+      "damage_rate": 0.01,
+      "clean_success_rate": 0.99
+    },
+    "firm|normal|filtered_3": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 3,
+      "drop_rate": 0.0285,
+      "damage_rate": 0.0105,
+      "clean_success_rate": 0.962
+    },
+    "firm|normal|filtered_6": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": 6,
+      "drop_rate": 0.0485,
+      "damage_rate": 0.012,
+      "clean_success_rate": 0.9395
+    },
+    "firm|normal|none": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.7,
+      "detection_latency_steps": null,
+      "drop_rate": 0.0855,
+      "damage_rate": 0.0085,
+      "clean_success_rate": 0.9065
+    },
+    "firm|delicate|immediate": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 0,
+      "drop_rate": 0.0,
+      "damage_rate": 0.104,
+      "clean_success_rate": 0.896
+    },
+    "firm|delicate|filtered_3": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 3,
+      "drop_rate": 0.0285,
+      "damage_rate": 0.0865,
+      "clean_success_rate": 0.887
+    },
+    "firm|delicate|filtered_6": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": 6,
+      "drop_rate": 0.0475,
+      "damage_rate": 0.08,
+      "clean_success_rate": 0.874
+    },
+    "firm|delicate|none": {
+      "grip_force": 0.85,
+      "fragility_threshold": 0.4,
+      "detection_latency_steps": null,
+      "drop_rate": 0.0675,
+      "damage_rate": 0.0825,
+      "clean_success_rate": 0.852
+    }
+  },
+  "meta": {
+    "note": "synthetic mechanism check, NOT benchmark evidence",
+    "generator": "b17i3_gci_sim.py (pure stdlib, seeded)",
+    "E1": "400 paired episodes per variant per scenario",
+    "E2": "600 episodes per gate per confusion regime",
+    "E3": "400 replications x 200 matched pairs per design",
+    "E4": "2000 episodes x 120 held steps per configuration"
+  }
+}
