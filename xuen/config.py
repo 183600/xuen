@@ -77,17 +77,9 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if isinstance(value, (list, dict)):
+    if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, (bytes, bytearray, set, frozenset)):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, bool):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    raise ValueError(f"{key or '字段'} 必须是字符串")
+    return value
 
 
 def _reject_non_text(value: Any, key: str) -> None:
@@ -358,9 +350,6 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace_raw = _config_value(raw, "workspace", "")
-    if workspace_raw is None:
-        workspace_raw = ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -368,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_str(workspace_raw, "workspace"),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -476,8 +465,14 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if not isinstance(cfg.workspace, str):
+    if cfg.workspace is None:
         raise ValueError("workspace")
+    if isinstance(cfg.workspace, (list, dict)):
+        raise ValueError("workspace")
+    if not isinstance(cfg.workspace, (str, int, float)) or isinstance(cfg.workspace, bool):
+        raise ValueError("workspace")
+    if isinstance(cfg.workspace, (int, float)):
+        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
