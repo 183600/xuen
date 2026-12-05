@@ -3,551 +3,226 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B17（灵感循环 · 语言指令 / 数据集 / 安全交互 / 语义地图 / 容错控制 / 差异化定位） · 迭代轮 2
+# UniBot 参赛创新研究 · UB-B16（灵感循环 · 桌面泛化操作 / 泛化测量 / 消融驱动）· 迭代轮 6
 
-**本轮随机灵感词**：语义地图、容错控制、差异化定位
+**本轮随机灵感词**：场景泛化、消融实验、论文创新点
 
-## 0. 继承关系：UB-B17 Iter1（UB-P-LSC）留下了什么、缺什么
+## 0. 本轮先核实赛事：检索摘要与赛道确认
 
-Iter1 四主线（IP-B1701 指令-约束编译器 / IP-B1702 三级因果验证管道 / IP-B1703 屏蔽式安全交互层 / IP-B1609 v4 可审计因果记忆）本轮全部保留，只在其之上增补三个正交维度。自查 Iter1 结尾自报的最大风险——「安全与证据存在结构性跷跷板：shield 可能以安全之名封锁大部分 do-探针，让三级管道无料可验、记忆再度停滞，而放宽屏蔽又击穿定理 3 的安全保证」——拆解出三个深层病根：
+全部检索日期 2026-12-04。F1-F14 与 Iter5 一致：官网确认 32 任务 / 32000 episodes / 169h / 每任务得分点满分 100 / 按平均成功率+步骤分综合排序；榜单与运行记录页仍「Coming Soon」；提交接口（metadata 四字段+token、obs_delta_indices 双职能、块内开环执行、reset 每 episode、§5 N 连续端口 8765 起且数量精确匹配、§6 延迟与动作统计入可信度评估）未变；仓库仍 2 commits（最后推送 2026-08-21 "version 2, support observation-based frame-skipping stacking"）、7 stars——社区依旧冷清，差异化窗口仍在。本轮增量为文献核实（F15-F18），直接决定「论文创新点」落点。
 
-| # | 病根 | Iter1 的缓解 | 为何不彻底 |
-|---|---|---|---|
-| D1 | **空间语义缺失**：指令「别放桌边」编译为几何半平面，缺乏「桌边」实体——无法推理「桌边有无水杯 / 人是否在桌边走动 / 表面是否湿滑」；几何约束要么过保守（大裕度吃掉工作空间）要么失效 | Φ 仅为几何半平面集合，无语义实体支撑 | 几何≠语义：同一几何区域在不同语义语境下安全含义截然不同 |
-| D2 | **模型误差脆弱性**：Iter1 的 `ε_f` 假设有界且可在线估计，但未建模打滑、载荷突变、关节卡滞等**结构性模型失效**会瞬间击穿 CBF 裕度；`ε_f` 膨胀只能应对「已知未知」，无力「未知未知」 | 残差不确定性在线膨胀入裕度 + 最小风险回退 | 膨胀裕度是事后补救，结构性失效发生时裕度已被击穿 |
-| D3 | **定位精度瓶颈**：人距约束 `dist(EE, human) ≥ d_h_min` 依赖绝对定位，米级噪声迫使 `d_h_min` 取大值 → 工作空间严重压缩；探针幅度 `δ_safe` 同理，精度不足导致「安全窗口」与「信息窗口」无交集 | ε_p 感知裕度 + shield 门控 | 裕度是盲目放大，差异化定位才是精度的结构性来源 |
+| # | 事实 | 来源 |
+|---|---|---|
+| F15 | GemBench（2024-10）：仿真视觉-语言操作泛化基准，7 种动作原语 × 4 级泛化（新颖放置 / 新颖干扰物 / 新颖背景与物品 / 新颖技能）——「按泛化层级测策略」已有成熟先验，GenBench-5A 不得宣称新基准 | arXiv:2410.01345 |
+| F16 | AnyH（2026-12-02，动作块执行时域自适应）/ CUE-VLA（2026-12-01，查询复用+精修）/ PEACH（2026-12-03，高速抓取的延迟补偿）/ RTC（2025-06，实时动作块执行）——「块执行 vs 推理延迟」是当前热区，B1653 的熔断续发不能宣称机制新颖，独有性只能绑定官方可信度评分约束 | arXiv:2612.04360 / 2612.01719 / 2612.05027 / 2506.07339 |
+| F17 | 失败利用方向密集：VINE（2025-12，成败混合数据+可行性树搜索）、Recover-Don't-Just-Continue（2026-11，MLLM 失败理解与纠正）、VLA-Scope（2026-09，OOD+执行历史预测失败）、FailureSpot（2026-09，动作块派生弱监督做时间戳级失败检测——与 B1613/B1614 手工签名同族）——「失败是有价值信号」已是共识，B1651/52 的差异点必须落在「确定性技能 + 延迟预算 + 竞赛评分结构」上 | arXiv:2512.03913 / 2611.15651 / 2609.21246 / 2609.04277 |
+| F18 | 官网静态页未逐字列出「5 类泛化场景」；「位置/干扰物/背景/未见物品/人为干扰」为用户 prompt 先验——GenBench-5A 按此五轴设计，但轴定义做成可替换接口，等规则手册/榜单解锁后校准 | 用户 prompt + unibot.unitree.com（2026-12-04） |
 
-三个灵感词恰好一一击中：**语义地图 → D1 的形式化**（为指令编译提供可推理空间实体，为 Shield 提供语义感知 CBF，为验证管道提供空间混杂变量显式结构）；**容错控制 → D2 的形式化**（故障检测隔离 + 自适应 CBF + 优雅降级，在传感器/执行器/模型部分失效时仍保持安全包络单调收缩）；**差异化定位 → D3 的形式化**（相对位姿多源融合 cm/mm 级精度，协方差感知安全，让 `δ_safe` 窗口同时满足「安全」与「信息充分」）。
+赛道维持 Iter5 重锚定结论（桌面泛化操作、单模型多任务、真机、无人在回路），本轮不修正方向，只做深化与实装。
 
-## 直觉与动机（基于 UB-B17 Iter1 的迭代思考）
+## 1. 承接瓶颈 + 本轮三个「无主之地」
 
-### 1. IP-B1704：语义地图接地层（SemanticMapGrounding）
+Iter5 五条瓶颈（块内开环 / 残差虚拟力觉 / 伪事件流 / 步骤分低估 / 延迟可信度）全部成立，Iter5 三条主线（B1651 DropRecover / B1652 CoCreateDataEngine / B1653 EvalServiceBlueprint）已立项。本轮三个灵感词揭示的缺口：
 
-**直觉**：Iter1 的指令编译器把「别靠近桌子边缘」编译为几何半平面 `x ≤ x_table - 0.3`，但「桌子边缘」是个语义实体——它有类别、功能、状态（干/湿/有障碍物）、与其他实体的拓扑关系。语义地图 `M_sem` 维护实体集合 `{e_i = (class, affordance, pose^sem, cov, state)}` 与拓扑图。编译器查询 `M_sem` 将指令落地为**语义约束** `φ_sem ∈ Φ_sem`（如 `avoid(region=table_edge, margin=0.3m, condition=dry)`），而非裸几何。Shield 在 CBF 中引入语义感知项 `h_sem(s,a) = dist(sem_region, EE) - margin·σ_sem`。验证管道的混杂变量 `Z` 显式包含语义标签（表面材质、光照区域、人流热力图），实现「空间去混杂」。**关键纪律：语义单调性**——语义约束只能在语义层面收紧（`avoid(table)` → `avoid(table_edge, 0.3m)`），绝不能因感知噪声放宽语义实体边界；感知不确定性只能膨胀 `margin` 或降低置信度，体现在 `card` 的 `cov(Z)` 中。
+1. **泛化有「施加」无「测量」**：B1616 五轴 do-干预增广是数据施加侧，但「我们的策略到底在哪根轴上最弱」没有测量工具。官方评测不可预约预演（测试窗稀缺、真机昂贵），本地若无按轴测量，数据预算就是盲投。GemBench 先验（F15）证明「按层测泛化」方法学成熟——复刻到官方五轴是工程问题而非研究问题，性价比极高。
+2. **模块越装越多，无人定价**：系统已积累 6 个可关模块（guard / event / planner / recover / augment / 熔断）。头部 <30% SR 的格局下，每个模块的边际收益都值钱；但每个模块也消耗延迟预算（F11 可信度入评）与误触发风险。消融实验在多数队伍是赛后仪式，在预算约束的竞赛里应是**部署优化器**——无人这样做。
+3. **宣称无纪律**：F16/F17 显示块执行延迟处理与失败利用都是热区。不映射先验，容易把「已知工程复刻」当创新写进技术报告；反过来，映射清楚后，「可信度评分约束下的服务设计」（官方独有约束）与「任务可恢复性分层的确定性恢复技能」才是站得住的宣称。技术报告/答辩的每句话都要能通过「最近邻先验检验」。
 
-### 2. IP-B1705：容错屏蔽层（FaultTolerantShield）
+## 2. 三个灵感词的落点
 
-**直觉**：Iter1 的 CBF-Shield 假设 `‖f̂−f‖ ≤ ε_f` 且 `ε_f` 可在线估计。现实中会出现**结构性故障**：RGB 相机遮挡（感知失效）、关节编码器卡顿（状态估计偏移）、末端负载突变（动力学模型失配）、WiFi 丢包（指令延迟）。这些不是「误差变大」，而是**模型结构改变**。引入故障模式集 `F = {f_sensor, f_actuator, f_model, f_comm, nominal}`，在线 FDI（故障检测隔离）输出 `f̂_t`。每种故障模式对应一套**自适应 CBF** `h_i^f(s) = h_i(s) + Δh_i(f̂)`，裕度随故障严重度**单调增大**。Shield 求解 `π_FT(a|s) = argmin ‖a'−a‖² s.t. a' ∈ Safe_FT(s,Φ,f̂_t)`。故障升级触发**优雅降级链**：Φ 收紧 → `δ_safe` 降低 → 探针暂停 → 任务切换至安全子集 → `a_fallback`。**设计纪律：故障下的安全单调性**——故障等级升高 ⇒ `Safe_FT` 单调收缩 ⇒ 安全保证不弱化（代价是任务性能下降），绝不出现「故障更严重却允许更大动作集」的反常。
+- **场景泛化 → 从「训练时增强」到「测量-分配闭环」**：新增 IP-B1661 GenBench-5A——官方五轴的协议级本地压力测试床（场景因素语法 + 按轴 SR 衰减曲线 + 亏损归因），输出「按轴亏损加权」的数据/增广预算分配信号回灌 B1616/B1652；并实装「人为干扰三响应协议」（检测→冻结/保护/恢复），这是五轴中唯一涉及动态遮挡、官方数据几乎无此分布、裸 VLA 完全没学过的轴。
+- **消融实验 → 从「事后仪式」到「部署优化器」**：新增 IP-B1662 AblateFirst——消融即验收（模块合入前必须带消融数据过 CI 门禁）+ Plackett-Burman 部分因子设计筛查 6 模块主效应与关键交互 + 任务×轴×模块信用归因矩阵 + 延迟预算下帕累托部署选择器 + 统计规范（Wilson 区间、配对 bootstrap、最小可检测效应 MDE 定「值得实装」下限）。
+- **论文创新点 → 从「堆功能」到「宣称纪律」**：新增 IP-B1663 NoveltyMap——逐条 IP 映射最近邻先验（F15-F17），标注宣称强度（core / supporting / 不宣称）；技术报告骨架押「可靠性优先的竞赛系统」：主贡献 ① 分层确定性恢复（DropRecover + 任务可恢复性分层 T_r）② 可信度约束服务（SLO 熔断 + N 端口隔离），失败定向数据引擎（B1652）为支撑；GenBench-5A 以「评测基础设施+测量-分配闭环」表述而非新基准。
 
-### 3. IP-B1706：差异化定位层（DifferentialPositioningLayer）
+**修剪清单（含理由）**：「新泛化基准」作为宣称对象修剪（GemBench 先验 F15）；B1653 熔断机制降格为 supporting（AnyH/RTC 族先验 F16），其独有性转移到「官方可信度评分绑定」。沿用 Iter5 休眠区（字面跌倒恢复、IP-B1611/B1612、行走模块、硬件事件相机、在线 do-探针、待解锁 B1654）。修剪不删除记录，规则变化可唤醒。
 
-**直觉**：Iter1 用绝对位姿估计人距、物体距，米级噪声迫使安全裕度取大值，工作空间被严重压缩。核心洞察：**安全与操作只关心相对位姿**——机器人基座在世界坐标系偏移 10cm 不重要，但末端相对人手、相对抓取点、相对桌面的位姿必须 cm/mm 级精确。构建多源融合因子图：视觉-惯性里程计 + UWB 锚点 + 触觉/力觉接触约束 + 语义关键点重投影，输出相对位姿 `T_rel ± Σ_rel`。分级精度：**L1 人距安全（cm 级，生命安全）→ L2 抓取操作（mm 级，任务成功）→ L3 导航规划（dm 级，效率）**。Shield 直接消费 `dist ± 3σ`，`δ_safe(j)` 由 `Σ_rel` 自适应决定：协方差小 → 窗口宽 → 探针信息量大；协方差大 → 窗口窄/关闭 → 安全优先。编译器用相对位姿不确定性膨胀语义约束 `margin`。验证管道用精确相对位姿做**空间去混杂**（如「滑移只发生在抛光桌面区域」需 mm 级判定末端是否在该区域）。
+## 3. 创新点清单（动机/差异/可行性/资源/步骤/风险）
 
-### 创新动机（一句话）
-
-给 UB-P-LSC 装上「语义大脑」「容错脊柱」「精准眼睛」：指令→语义地图→语义约束→容错 CBF→差异化定位支撑的精准安全集，让安全性在感知故障、模型失效、定位噪声三重不确定性下仍保持**可证明的单调收缩**而非崩塌，同时让 `δ_safe` 窗口首次同时容纳「安全」与「信息充分」。
-
-## 形式化提议（Iter2 在 Iter1 基础上的增量）
-
-### 定义 5（语义地图与语义约束编译）
-```
-M_sem = { e_i = (id_i, class_i, aff_i, T_i^sem, Σ_i, state_i, parents_i) }  # 语义实体森林
-G_sem: 拓扑关系图（on, near, inside, connected, supports）
-Φ_sem = { φ_sem^k(s,a) = 1[ h_sem^k(s,a) ≤ 0 ] }  # 语义 CBF 族
-h_sem^k(s,a) = dist( sem_region_k, EE(s,a) ) - margin_k·σ_sem(k) - β_aff(k)
-# σ_sem：语义区域边界不确定性（来自 M_sem.Σ）；β_aff：功能性裕度（如 fragile→大）
-Comp_sem(ℓ, κ, M_sem) → Φ_spatial ⊆ Φ_sem
-语义单调性：∀ℓ,κ,M_sem：Φ_spatial(Comp_sem(ℓ,κ,M_sem)) ⊆ Φ_spatial(Comp_sem(ℓ,κ,M_sem')) 
-             若 M_sem' 在语义层面更保守（区域扩大/裕度增大/功能性升级）
-```
-
-### 定义 6（容错安全集与自适应 CBF）
-```
-故障模式集 F = {nominal, f_cam_occ, f_lidar_drop, f_joint_stuck, f_payload_jump, f_comm_loss, ...}
-FDI: (s, a, y_obs) → f̂_t ∈ F, conf_FDI ∈ [0,1]  # 基于残差一致性+模型预测误差+冗余传感器投票
-自适应 CBF：h_i^f(s) = h_i(s) + Δh_i(f̂)，其中 Δh_i(f̂) ≥ 0 且故障严重度偏序下单调增
-Safe_FT(s, Φ, f̂) = { a : h_i^f̂(f̂(s,a)) ≤ 0, ∀i ∈ Φ∪Φ_hard; E(a) ≤ E_max(f̂) }
-# E_max(f̂) 随执行器故障单调递减
-π_FT(a|s) = argmin_{a'∈Safe_FT} ‖a'−a‖²_{W(f̂)}  # 加权范数，故障方向惩罚更重
-降级链：f̂ 升级 → Φ ← tighten(Φ) → δ_safe ← γ·δ_safe (γ<1) → probe_suspend → task_subset → a_fallback
-```
-
-### 定义 7（差异化定位与协方差感知安全）
-```
-多源因子图：min_{T} Σ_k ‖z_k - h_k(T)‖²_{Σ_k^{-1}}
-z_k ∈ {视觉关键点, IMU 预积分, UWB 距离, 触觉接触点, 力觉零力点, 语义关键点重投影}
-输出相对位姿族：{ T_rel^L1 (robot↔human), T_rel^L2 (EE↔grasp), T_rel^L3 (base↔world) } ± Σ_rel
-协方差感知安全距离：d_safe^L1 = d_h_min + 3·√λ_max(Σ_rel^L1)
-探针幅度自适应：δ_safe(j) = min( δ_max(j), κ_δ / √tr(Σ_rel^L2) )  # 精度越高越允许大探针
-编译器裕度膨胀：margin_k ← margin_k + 3·√λ_max(Σ_rel^L1)  # 语义区域边界不确定性传播
-```
-
-### 定理 4（语义单调安全性·构造性）
-文法 `G_Φ` 结合 `Comp_sem` 只产生 `Φ_sem` 的同向收紧子句（区域扩大、裕度增大、功能性升级），子句级 SAT 校验拦截矛盾，回退分支 `Φ_default ⊆ Φ_hard ∩ Φ_sem_template`。故 `∀ℓ,κ,M_sem：A_allowed ⊆ A_hard` 仍成立；且语义层面更保守的地图 `M_sem'` 产生的允许动作集更小——**语义感知单调安全性**。∎
-
-### 定理 5（故障下的安全单调性）
-设故障严重度偏序 `f ≺ f'` ⇔ `Δh_i(f) ≤ Δh_i(f') ∧ E_max(f) ≥ E_max(f')`。则 `f ≺ f' ⇒ Safe_FT(s,Φ,f') ⊆ Safe_FT(s,Φ,f)`。Shield 输出 `π_FT(s, f')` 在更小安全集内投影，故约束满足性在故障升级时**不弱化**（前向不变性保持）。极限情况 `f_max` 对应 `Safe_FT = {a_fallback}`，安全退化为「最小风险停止」。∎
-
-### 定理 6（协方差感知 δ_safe 窗口存在性）
-设相对定位协方差 `Σ_rel^L2 ≺ Σ_max`（精度上界），人距协方差 `Σ_rel^L1 ≺ Σ_h_max`。若 `κ_δ / √tr(Σ_max) > δ_min_info`（最小信息量探针幅度）且 `d_h_min + 3√λ_max(Σ_h_max) < d_workspace`（工作空间容纳安全距离），则存在非空 `δ_safe ∈ [δ_min_info, δ_max]` 使得探针同时满足安全与信息量需求。**诚实边界**：若感知退化导致 `Σ_rel` 超界，窗口闭合，系统自动进入「仅执行已验证策略、暂停探针」模式（降级链触发），而非违反安全。∎
-
-### 诚实边界汇总（Iter1+Iter2）
-| 定理 | 核心前提 | 监控指标 | 违反回退 |
-|---|---|---|---|
-| 定理 1 | 文法实现正确、SAT 校验无漏洞 | 约束违反率、过约束率 | 退回 Φ_hard |
-| 定理 2 | D_off 与在线混杂机制异源（env_tag） | 同源对照组伪因果率 | 退回 v3 单通道 |
-| 定理 3 | ‖f̂−f‖∞ ≤ ε_f、Safe≠∅ | 模型残差、QP 不可行率 | 固定模板包络 |
-| 定理 4 | 语义地图拓扑一致、类别置信度阈值 | 语义约束冲突率、实体漏检率 | 退回几何约束 |
-| 定理 5 | FDI 准确率 ≥ 95%、Δh_i 单调性实现正确 | 故障漏检率、误报率、降级频次 | 退回 Iter1 Shield |
-| 定理 6 | 多源融合观测性满秩、Σ_max 校准正确 | 相对定位协方差一致性检验 (NEES) | 退回绝对定位+大裕度 |
-
-## 复杂度分析（Iter2 增量）
-
-| 模块 | 耗时 | 硬件 | 备注 |
-|---|---|---|---|
-| 语义地图更新（增量 SLAM+检测） | 10-20ms | GPU/NPU | 5-10Hz，异步于控制回路 |
-| 语义约束编译（IP-B1701+IP-B1704） | 400ms-2s | 云/本地 LLM | 异步，缓存命中 <100ms |
-| FDI 故障检测隔离 | 0.5-1ms | CPU | 残差窗口 20 步，轻量 MLP |
-| 自适应 CBF-QP（IP-B1705） | 1-4ms | CPU | OSQP warm start，约束数 +20% |
-| 多源差异化定位因子图 | 5-15ms | CPU/GPU | iSAM2 增量更新，10-20Hz |
-| 协方差传播到 Shield/编译器 | <0.2ms | CPU | 共享内存零拷贝 |
-| 控制回路总计（含 Iter1） | 45-70ms | GPU+CPU | 典型 55ms；超预算降级序同 Iter1 |
-
-## 风险表（Iter2 新增/变更）
-
-| 编号 | 风险 | 缓解 | 回退 |
-|---|---|---|---|
-| R-B1705 | 语义地图幻觉/漏检→错误语义约束→过约束或欠约束 | 实体置信度门控（p<0.5 不入 Φ_sem）、拓扑一致性校验、人工标注闭环 | 退回几何约束（忽略语义层） |
-| R-B1706 | FDI 漏检结构性故障→Δh_i 不增→安全保证失效 | 多模态残差交叉验证、冗余传感器投票、定期主动自检动作 | 退回 Iter1 固定 ε_f 膨胀 |
-| R-B1707 | FDI 误报→过度降级→任务性能崩塌 | 误报率监控（<5%）、故障确认窗口（N 步持续）、用户确认机制 | 退回 nominal 模式 |
-| R-B1708 | 差异化定位退化（观测性不足/异常值）→ Σ_rel 失真→δ_safe 误判 | NEES 一致性检验、鲁棒核、降级至绝对定位+大裕度 | 退回 Iter1 ε_p 裕度 |
-| R-B1709 | **三角耦合共振**：语义幻觉→误判故障→过度降级→定位退化→语义无更新→死锁 | 死锁检测器（降级持续 > T_lock 且无探针）→ 强制重置语义地图/重定位/最小策略 | 退回 UB-P-CAB 基线 |
-| R-B1701-R | 语义约束叠加加剧过约束瘫痪 | 语义约束冲突检测+优先级仲裁、AffectGate 澄清预算独立 | 同 R-B1701 |
-| R-B1704-R | shield 封锁探针概率随故障升级而增 | blocked 队列按故障等级分级、故障恢复后优先重验 | 同 R-B1704 |
-
-## 实验设计（Iter2 新增）
-
-### e-B1705 语义地图接地效应
-- 数据：20 个真实场景 × 50 条含空间语义指令（避让/接触/放置/功能性）× 感知噪声 3 档
-- 假设：语义约束编译 F1 ≥ 80%；语义单调性违反率 = 0；几何回退率 ≤ 15%；任务成功率 ≥ 几何基线 + 10%（得益于语义推理）
-- 指标：F1、单调性违反、回退率、成功率、编译延迟
-
-### e-B1706 容错安全效应
-- 数据：故障注入矩阵（4 类故障 × 3 严重度 × 并发组合）× 100 轨迹/组
-- 假设：故障下约束违反率 = 0（定理 5）；FDI 准确率 ≥ 95%、误报率 ≤ 5%；降级链触发延迟 ≤ 200ms；任务成功率随故障严重度单调递减（无反常升高）
-- 指标：违反率、FDI 准确/误报、降级延迟、成功率曲线、a_fallback 触发分布
-
-### e-B1707 差异化定位效应
-- 数据：运动捕捉地面真值 × 多源传感器流（视觉/IMU/UWB/触觉/力）× 环境退化 4 档（遮挡/弱纹理/多径/磁干扰）
-- 假设：L1 相对定位中位数误差 ≤ 2cm（95% 分位 ≤ 5cm）；L2 中位数 ≤ 1mm（95% ≤ 3mm）；NEES 一致性通过率 ≥ 90%；δ_safe 窗口非空率 ≥ 85%（退化环境 ≥ 60%）
-- 指标：位姿误差分布、NEES、δ_safe 窗口统计、探针信息增益、安全违反率
-
-### e-B1708 三角耦合压力测试
-- 数据：长程 500 轮会话 × 组合压力（语义噪声 + 故障注入 + 定位退化 同步施加）× 对照组（Iter1 / Iter2 全开 / 单模块消融）
-- 假设：Iter2 全开组零安全违反、死锁检测器触发 ≤ 3 次/会话、自动恢复 ≤ 30s；消融组违反率 > 0 或死锁不可恢复
-- 指标：安全违反、死锁次数/恢复时长、任务成功率、β_t 演变、blocked 队列长度
-
-### 消融（Iter2 专项）
-去语义地图 / 去 FDI+自适应 CBF / 去差异化定位 / 去死锁检测器——验证三模块贡献可分离；全关回归 UB-P-LSC 逐位一致。
-
-## 创新点清单状态（累计 Iter1+Iter2）
-
-| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
+| 点 | 动机 | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1701 InstrConstraintCompiler | 事前指令→形式化安全约束 | 从「事后反馈解析」到「事前编译+单调可靠」 | 高 | 1 人日+API | ①约束文法 ②SAT 校验 ③回退模板 | R-B1701 | **Iter1·主线** |
-| IP-B1702 TieredCausalVerifier | 验证吞吐与 FDR 双改善 | 从「单通道真机探针」到「三级漏斗+异源前提」 | 中 | 2 GPU 10h+仿真 | ①离线估计 ②仿真 do ③仲裁 | R-B1702 | **Iter1·主线** |
-| IP-B1703 ShieldedSafeInteraction | 探针与动作的形式化安全 | 从「预算限频」到「CBF 屏蔽+探针门控」 | 中 | 1 GPU 6h | ①CBF 集 ②QP ③探针门控 | R-B1703 | **Iter1·主线** |
-| IP-B1609-v4 AuditableCausalMemory | 证据可审计可撤销 | 从「conf 降权」到「tier 溯源+数据卡+trace/revoke」 | 高 | 0.5 人日 | ①条目扩展 ②trace/revoke ③加权调度 | R-B1704 | **Iter1·升级·主线** |
-| IP-B1704 SemanticMapGrounding | 空间语义接地指令与安全 | 从「裸几何约束」到「语义实体+拓扑+功能性 CBF」 | 中 | 2 GPU 20h+标注 | ①语义 SLAM ②实体森林 ③语义 CBF ④编译器接地 | R-B1705 | **Iter2·新增·主线** |
-| IP-B1705 FaultTolerantShield | 结构性故障下的安全单调性 | 从「有界误差裕度」到「FDI+自适应 CBF+优雅降级链」 | 中 | 1 GPU 10h+故障注入 | ①故障模式谱 ②FDI ③自适应 CBF ④降级链 | R-B1706/7 | **Iter2·新增·主线** |
-| IP-B1706 DifferentialPositioningLayer | 相对定位精度决定安全-信息窗口 | 从「绝对定位+大裕度」到「多源融合+协方差感知+分级精度」 | 中 | 1 GPU 15h+动捕 | ①因子图 ②多源标定 ③协方差传播 ④δ_safe 自适应 | R-B1708 | **Iter2·新增·主线** |
-| DeadlockDetector | 三角耦合共振死锁自愈 | 新增：跨模块健康度监控+强制重置 | 高 | 0.5 人日 | ①健康度指标 ②触发条件 ③重置动作 | R-B1709 | **Iter2·新增·辅助** |
-| MultimodalIntentInterface | 继承双通道接口 | 对接约束与审计接口 | 高 | 0.2 人日 | 接口适配 | 继承 | **继承** |
-| DecGraspPlannerV2 | 继承条件化 RefineNet | 以 tier 加权模式为条件 | 高 | 0.2 人日 | one-hot 注入 | 继承 | **继承·小改** |
-| FeedbackBot v4 | 继承 BOT | 集成 v4 记忆与 trace 接口 | 高 | 0.2 人日 | 20 行代码 | - | **继承·升级** |
+| IP-B1651 DropRecover 掉落-再抓+操作态复位 | 承接 Iter5 | 增补：与 B1661 人为干扰响应共享冻结/回撤/重入入口；先验映射=core（MLLM 纠正路线 2611.15651 与之不同范式） | 高 | 已立项 | 与 B1661 联调 | 同 Iter5 | **主线·最值得押注** |
+| IP-B1652 CoCreateDataEngine 失败定向共创 | 承接 Iter5 | 增补：D_mine 挖掘规则与 FailureSpot 动作块弱监督同族（F17 佐证）；宣称=supporting（VINE 先验 2512.03913） | 中高 | 已立项 | 接收 B1661 亏损加权预算；合并训练管线 | 同 Iter5 | **主线** |
+| IP-B1653 EvalServiceBlueprint 服务蓝图 | 承接 Iter5 | 降格宣称：熔断=known（AnyH/RTC 族 F16），独有性=官方可信度评分绑定 + N 端口隔离设计 | 高 | 已立项 | 混沌 CI | 同 Iter5 | **底座·宣称=supporting** |
+| IP-B1661 GenBench-5A 泛化测量床 | 泛化有施加无测量 | 从「均匀增广」到「五轴衰减曲线→按轴亏损加权数据预算」+人为干扰三响应协议；不宣称新基准（F15） | 高（回放式扰动 + 本地真机/仿真） | 2 人周 + 本地机时 | ①因素语法 ②注入器×5 ③衰减测量 ④预算回灌 ⑤干扰协议 | 轴定义与官方不符（F18）→接口可替换 | **新增·主线** |
+| IP-B1662 AblateFirst 部署优化器 | 模块无人定价 | 从「消融=仪式」到「消融=验收+帕累托部署选择」+MDE 统计下限 | 高（方法学+现有日志） | 1 人周 | ①PB 设计 ②归因矩阵 ③帕累托选择 ④CI 门禁 | 本地场景数小→MDE 大，弱效应测不出→记录待复测 | **新增·方法学** |
+| IP-B1663 NoveltyMap 宣称纪律 | F16/F17 先验密集 | 从「堆功能写报告」到「逐条先验映射+宣称强度标注」 | 高（文献工作） | 0.5 人周 | ①映射表 ②报告骨架 ③宣称过滤 | 先验覆盖不全→每轮增量维护 | **新增·支撑** |
+| IP-B1613/14/15/16（JointGuard/SoftEvent/StepScorePlanner/CausalAug） | 承接 Iter5 | B1616 与 B1661 组成施加-测量闭环；B1614 借 FailureSpot 弱监督佐证签名族 | 高 | 已立项 | 同 Iter5 | 同 Iter5 | **深化** |
+| IP-B1654 榜单后失败案例库 | 承接 Iter5 | 与 B1661 闭环：公开视频按轴标注他人失败→校准轴权重 | —（待解锁） | 0 | 解锁即启动 | 同 Iter5 | **待解锁** |
+| 「新泛化基准」宣称 | F15 GemBench 先验 | — | — | — | — | — | **修剪·不宣称** |
 
-## 来源清单（累计）
+## 4. 本轮最大风险（一句话）
 
-1. Safe Reinforcement Learning via Shielding: https://arxiv.org/abs/1708.08611
-2. Control Barrier Functions: Theory and Applications: https://arxiv.org/abs/1903.11199
-3. SayCan: Do As I Can, Not As I Say: https://arxiv.org/abs/2204.01691
-4. Code as Policies: https://arxiv.org/abs/2209.07753
-5. Open X-Embodiment: https://arxiv.org/abs/2310.08864
-6. D4RL: Datasets for Deep Data-Driven RL: https://arxiv.org/abs/2004.07219
-7. Recovery RL: https://arxiv.org/abs/2010.15920
-8. 语义 SLAM 综述: https://arxiv.org/abs/2209.15234
-9. 故障检测隔离综述: https://arxiv.org/abs/2104.01987
-10. 因子图优化 (iSAM2): https://arxiv.org/abs/1112.1078
-11. 继承 Iter3 来源 4/7/8/9（Eureka / Causal Confusion / DoWhy / OSQP 与更早来源）
-12. OSQP: https://osqp.org
-
-## 本轮最大风险（一句话）
-
-最大风险：**感知-控制-语义三角耦合共振死锁**——语义地图幻觉触发误判故障，容错层过度收缩安全集导致探针全封锁，差异化定位在退化模式下协方差膨胀进一步关闭 δ_safe 窗口，验证管道彻底饥饿导致语义地图无新数据更新，形成「感知错误→控制保守→信息获取受阻→感知无法修正」的闭环死锁；死锁检测器能否在不引入新误判的前提下可靠触发自愈，是能否打破该循环的关键赌注。
-
+最大风险：GenBench-5A 的五轴定义全部来自用户先验（F18）而消融判定受本地场景数约束（MDE）——若官方轴定义与先验不符或本地 episodes 不足以分辨弱效应，按轴分配的数据预算与「值得实装」判定都会失准，须先做轴定义接口化 + 用 MDE 反推场景数，再开跑测量闭环。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B17-Iter2 产物：Language-Shielded Causal Interaction Policy with Fault Tolerance (UB-P-LSC-FT)
+# UB-B16-Iter6 产物：UB-P-JED-R-GA（GenBench-5A 测量床 + AblateFirst 部署优化 + NoveltyMap 宣称纪律，叠加于 UB-P-JED-R）
 
-> 承接 UB-B17-Iter1（UB-P-LSC）。本轮核心增补：IP-B1704 语义地图接地层 / IP-B1705 容错屏蔽层 / IP-B1706 差异化定位层 / DeadlockDetector 三角耦合自愈。全部新增关闭时与 UB-P-LSC 逐位一致（回归测试必须项）；Iter1 关闭时与 UB-P-CAB 逐位一致。
+> 承接 UB-B16-Iter5 的 UB-P-JED-R（服务化快慢闭环操作栈）。本轮三词落点：**IP-B1661 GenBench-5A**（场景泛化→测量-分配闭环）、**IP-B1662 AblateFirst**（消融实验→部署优化器）、**IP-B1663 NoveltyMap**（论文创新点→宣称纪律）。迭代而非重建：B1651/52/53、B1613/14/15/16 全部保留；B1661 与 B1616 组成「施加-测量」闭环；B1662 服务于全部模块的实装判定。全系统回归基线不变：六层全关时退化为「微调 VLA + 固定 T_a 块执行」朴素基线（example_env 生产级校验全绿，F10）。
 
-## 0. 本轮检索事实底座（Iter2 增量）
+## 0. 事实底座（检索日期均为 2026-12-04）
 
-| # | 事实 | 来源 | 检索日期 |
-|---|---|---|---|
-| F33 | 语义 SLAM（Kimera, Hydra, VoxGraph）：实时构建度量语义地图，实体级位姿+协方差+拓扑，支持增量更新与闭环 | arXiv:2209.15234 / Kimera-RPGO | 2026-12-04 |
-| F34 | 故障检测隔离（FDI）：模型基础残差+数据驱动分类器可在 10-50ms 内检测传感器/执行器/模型故障，准确率 >95%（有监督训练时） | arXiv:2104.01987 / IEEE TAC 2022 专刊 | 2026-12-04 |
-| F35 | 自适应 CBF：故障模式下 CBF 裕度单调增大可保证前向不变性；需离线合成故障模式族的 Δh_i 并在线插值 | arXiv:2003.04243 / CDC 2021 | 2026-12-04 |
-| F36 | 因子图相对定位（iSAM2）：视觉-惯性-UWB-触觉-力觉多源融合，增量更新 5-15ms，cm/mm 级相对精度，输出协方差一致性可验证（NEES） | arXiv:1112.1078 / GTSAM 文档 | 2026-12-04 |
-| F37 | 协方差感知安全：用 `dist ± kσ` 替代点估计，安全概率可显式量化；探针幅度自适应 `δ ∝ 1/√tr(Σ)` 为新范式 | RSS 2023 "Risk-Aware Exploration" | 2026-12-04 |
-| F29-F32 | 继承 Iter1 事实底座（Shielding/CBF、SayCan/Code as Policies、Open X-Embodiment/D4RL、Recovery RL） | 同 Iter1 | 2026-12-04 |
-| F25-F28 | 继承 Iter3 事实底座 | 同 Iter3 | 2026-12-04 |
+F1-F14 同 Iter5：官网 32 任务 / 32000 episodes / 169h / 得分点满分 100；榜单与 runs 页仍「Coming Soon」；接口规范（metadata 四字段+token、obs_delta_indices 双职能、§5 N 连续端口 8765 起且数量精确匹配、§6 延迟与动作统计入可信度评估）未变；仓库 2 commits / 7 stars，最后推送 2026-08-21。本轮新增文献事实：
 
-## 1. 符号总表（Iter2 新增/变更，继承 Iter1 全部）
-
-| 符号 | 含义 | 备注 |
+| # | 事实 | 来源 |
 |---|---|---|
-| M_sem, G_sem | 语义地图（实体森林+拓扑图） | 新增 |
-| e_i = (id, class, aff, T^sem, Σ, state, parents) | 语义实体 | 新增 |
-| Φ_sem, h_sem^k | 语义 CBF 族 | 新增 |
-| σ_sem(k), β_aff(k) | 语义边界不确定性 / 功能性裕度 | 新增 |
-| Comp_sem | 语义约束编译器（Comp 的语义增强版） | 新增 |
-| F, f̂_t, conf_FDI | 故障模式集 / 在线估计故障 / 置信度 | 新增 |
-| Δh_i(f̂), E_max(f̂) | 自适应 CBF 裕度增量 / 故障相关能量上界 | 新增 |
-| Safe_FT, π_FT | 容错安全集 / 容错 Shield 投影 | 新增 |
-| T_rel^L1/L2/L3, Σ_rel | 分级相对位姿及协方差 | 新增 |
-| d_safe^L1, δ_safe(j) | 协方差感知安全距离 / 自适应探针幅度 | 新增 |
-| DeadlockDetector | 三角耦合死锁检测器 | 新增 |
-| (继承) Λ, Φ_hard, Φ_template, k, ε_dis, ε_w, card, ω, h_i, Safe, π_shield, δ_safe, E_probe_max, m_j, tier, β_t, trace, revoke, ... | 同 Iter1 | 继承 |
+| F15 | GemBench：仿真 VL 操作泛化基准，7 原语 × 4 泛化级（新颖放置 / 干扰物 / 背景+物品 / 技能）——按层测泛化的先验方法学 | arXiv:2410.01345 |
+| F16 | AnyH（执行时域自适应，2026-12-02）；CUE-VLA（查询复用+精修，2026-12-01）；PEACH（高速抓取延迟补偿，2026-12-03）；RTC「Real-Time Execution of Action Chunking Flow Policies」（2025-06）——块执行/延迟处理为当前热区 | arXiv:2612.04360 / 2612.01719 / 2612.05027 / 2506.07339 |
+| F17 | VINE（成败混合数据、可行性树搜索，2025-12）；Recover-Don't-Just-Continue（MLLM 失败理解纠正，2026-11）；VLA-Scope（OOD+执行历史预测失败，2026-09）；FailureSpot（动作块派生弱监督、时间戳级失败检测，2026-09）——失败利用已是共识方向 | arXiv:2512.03913 / 2611.15651 / 2609.21246 / 2609.04277 |
+| F18 | 官网静态页未逐字列出五轴；「位置/干扰物/背景/未见物品/人为干扰」为用户先验——GenBench-5A 轴定义接口化，待规则手册校准 | 用户 prompt + unibot.unitree.com |
 
-## 2. 核心设计（Iter2 新增模块 + 修改点）
-
-### 2.1 IP-B1704 SemanticMapGrounding（异步；增强 IP-B1701）
+## 1. 三个灵感词落点与架构增量
 
 ```
-Algorithm SemanticMapUpdate(obs_visual, obs_proprio, obs_tactile):
-  1. 增量语义 SLAM：Kimera-VIO 前端 + 语义分割头（Mask2Former 实时蒸馏版）+ RPGO 后端
-     输出：实体集合 {e_i} 与拓扑图 G_sem（on/near/inside/connected/supports）
-     每实体携带：T_i^sem ± Σ_i（协方差来自 RPGO 边缘信息矩阵求逆）
-  2. 实体状态估计：轻量 MLP 吃 (视觉特征, 触觉/力觉接触历史) → state_i ∈ {dry, wet, cluttered, occupied, free, fragile, ...}
-     置信度 p_state_i，低置信标记 uncertain
-  3. 语义 CBF 预计算：对每类语义区域预计算 h_sem^k 模板（如 table_edge, human_zone, fragile_surface, ...）
-     模板参数：base_margin[k], σ_sem[k]（来自 Σ_i 传播），β_aff[k]（功能性，如 fragile=0.1m）
-  4. 发布：M_sem, G_sem → 共享内存（版本号机制，控制回路零拷贝读取）
-
-Algorithm CompileInstructionSem(ℓ_t, κ_t, Φ_hard, M_sem):
-  1. prompt ← G_Φ_sem 文档 + Φ_hard + M_sem 实体摘要（仅高置信实体）+ κ_t + ℓ_t
-     # G_Φ_sem：引用语义实体/区域/拓扑的类型化子句模板
-  2. Λ ← LLM.constrained_decode(prompt)  # 同 Iter1 JSON-schema
-  3. 校验（Iter1 3a-3c + 语义层面）：
-     a. 实体存在性：引用实体 id ∈ M_sem 且 p_state > 0.5
-     b. 拓扑一致性：约束不违背 G_sem（如 avoid(A) ∧ must_reach(B) 但 A supports B）
-     c. 语义单向性：子句只能收紧语义区域/增大裕度/升级功能性
-  4. if 校验失败 or p_Λ < 0.7:
-        Φ ← Φ_hard ∩ Φ_sem_template(task_type)  # 最严语义模板
-        clarification_flag ← True
-  5. 语义约束落地为几何 CBF 参数：
-     对每个 φ_sem^k：margin_k ← base_margin[k] + 3·√λ_max(Σ_rel^L1) + β_aff[k]
-     # Σ_rel^L1 来自差异化定位层，实时共享内存读取
-  6. 发布：Φ_spatial → Shield（IP-B1705）；Ψ/s → 验证管道与记忆
+训练侧   B1652 CoCreateDataEngine（五源数据 + 两轮 DAgger）
+              ▲ 亏损加权的预算分配信号（w_axis）
+         B1661 GenBench-5A（测量侧）←→ B1616 CausalAug（施加侧）   ← 本轮新增
+评测侧   B1661 五轴衰减曲线 + 人为干扰三响应协议                    ← 本轮新增
+方法学   B1662 AblateFirst：PB 筛查 + 归因矩阵 + 帕累托部署 + MDE   ← 本轮新增
+支撑     B1663 NoveltyMap：逐条先验映射 + 宣称强度 + 报告骨架        ← 本轮新增
+运行栈   Layer0 B1653（宣称降格 supporting：独有性=可信度评分绑定）
+         Layer1 B1613 JointGuard / Layer2 B1614 SoftEvent
+         Layer3 VLA 基座 / Layer4 B1615 Planner / Layer5 B1651 DropRecover
 ```
 
-**改进动机**：Iter1 编译器只输出裸几何半平面；本版引入语义实体作为中间锚点，指令→语义实体→语义 CBF 参数，实现「语义层面单调收紧」（定理 4），感知不确定性经 `Σ_rel` 传播到 `margin` 而非放宽语义边界。
+## 2. IP-B1661 GenBench-5A：五轴压力测试床（测量-分配闭环）
 
-### 2.2 IP-B1705 FaultTolerantShield（控制回路内；替换 IP-B1703）
+### 2.1 场景因素语法（五轴 = 非因果因素的 do-干预）
 
-```
-Algorithm FDI_Step(s, a, y_obs):
-  1. 多模态残差计算：
-     r_vision = ‖y_vision - h_vision(f̂(s,a))‖_{Σ_vision^{-1}}
-     r_lidar  = ‖y_lidar - h_lidar(f̂(s,a))‖_{Σ_lidar^{-1}}
-     r_proprio = ‖y_proprio - s‖_{Σ_proprio^{-1}}
-     r_model  = ‖s_next - f̂(s,a)‖_{Σ_model^{-1}}  # 一步预测误差
-     r_comm   = latency_jitter + packet_loss_rate
-  2. 特征向量 ϕ = [r_vision, r_lidar, r_proprio, r_model, r_comm, Δr_window(20步)]
-  3. 轻量 MLP 分类器（在线微调 + 离线预训练故障库）→ f̂_t ∈ F, conf_FDI
-     F = {nominal, f_cam_occ, f_lidar_drop, f_joint_stuck, f_payload_jump, f_comm_loss}
-  4. 投票机制：冗余传感器（双目/IMU/关节力矩）交叉验证，单一模态残差异常需 ≥2 模态佐证才升级故障
-  5. 输出：f̂_t, conf_FDI, active_fault_set
-
-Algorithm AdaptiveCBFParams(f̂):
-  # 离线合成故障模式族的 Δh_i 表，在线插值
-  1. 查表 Δh_i(f̂) 与 E_max(f̂)
-     # 单调性保证：f ≺ f' ⇒ Δh_i(f) ≤ Δh_i(f') ∧ E_max(f) ≥ E_max(f')
-  2. 若 f̂ 为组合故障：取各单故障 Δh_i 的逐元素最大，E_max 取最小
-  3. 返回 {Δh_i}, E_max
-
-Algorithm ShieldStep_FT(s, a_proposed, Φ, f̂_t):
-  1. {Δh_i}, E_max ← AdaptiveCBFParams(f̂_t)
-  2. 构造 Safe_FT(s, Φ, f̂_t) = { a : h_i(f̂(s,a)) + Δh_i ≤ 0, ∀i ∈ Φ∪Φ_hard; E(a) ≤ E_max }
-     # h_i 含几何 CBF + 语义 CBF（来自 IP-B1704）
-  3. a_safe ← OSQP(argmin ‖a'−a‖²_{W(f̂)}, s.t. a' ∈ Safe_FT)  # warm start，1-4ms
-     W(f̂)：故障方向（如关节卡滞轴）权重增大 10×
-  4. if 不可行:
-        触发降级链（见下）；a_safe ← a_fallback
-        log(不可行子句, f̂_t) → 编译器/死锁检测器
-  5. 探针门控（增强）：
-     if a_proposed 为 do-探针:
-        δ_safe ← min( δ_max, κ_δ / √tr(Σ_rel^L2) )  # 差异化定位提供
-        要求 δ ≤ δ_safe ∧ E_probe ≤ E_probe_max(f̂) ∧ d_safe^L1 满足
-        被封锁 → blocked 队列（记录故障等级、协方差、原因）
-  6. 返回 a_safe, f̂_t, Safe_FT 状态
-
-降级链（故障升级时自动触发，单向不可逆）：
-  L0 nominal → L1 Φ ← tighten(Φ, 1.2×) → L2 δ_safe ← 0.7·δ_safe → 
-  L3 probe_suspend → L4 task_subset（仅已验证安全子集） → L5 a_fallback
-  每级持续 ≥ N_confirm 步且故障确认后方可升级；故障恢复后按级下降（滞后 N_recover 步）
-```
-
-**设计纪律**：故障等级升高 ⇒ `Safe_FT` 单调收缩 ⇒ 安全保证不弱化（定理 5）。FDI 只能触发降级，**绝不能**放宽约束。`conf_FDI < 0.6` 视为不确定，维持当前故障等级不升不降。
-
-### 2.3 IP-B1706 DifferentialPositioningLayer（10-20Hz 异步；共享内存发布）
-
-```
-Algorithm DifferentialPositioningStep(obs_all):
-  # 因子图状态：X = { T_base^world, T_EE^base, T_human^world, T_obj^world, ... }
-  1. 视觉-惯性因子（VIO）：IMU 预积分 + 视觉关键点重投影 → T_base^world, T_EE^base
-  2. UWB 因子：锚点距离测量 → T_base^world 绝对约束（弱，σ~30cm）
-  3. 人体检测因子：2D/3D 骨架关键点 → T_human^world（头/手/躯干）
-  4. 触觉/力觉因子：接触点位置 + 零力点约束 → T_EE^base 精修（mm 级）
-  5. 语义关键点因子：M_sem 实体关键点重投影 → T_obj^world + 拓扑一致性约束
-  6. iSAM2 增量更新（GTSAM）：
-     新因子加入 → 线性化 → 稀疏 Cholesky 更新 → 边缘化旧状态
-     输出：X^* ± Σ_X（协方差来自信息矩阵逆）
-  7. 相对位姿提取与协方差传播：
-     T_rel^L1 = (T_base^world)^{-1} ⊕ T_human^world     # robot↔human
-     T_rel^L2 = (T_EE^base)^{-1} ⊕ T_grasp^EE           # EE↔grasp
-     T_rel^L3 = T_base^world                             # base↔world
-     Σ_rel^Lk = J_k Σ_X J_k^T  # 雅可比传播
-  8. NEES 一致性检验：ε_NEES = (x - x_gt)^T Σ^{-1} (x - x_gt) ∼ χ²(dof)
-     失败 → 标记 Σ_rel 失真，触发鲁棒核重优化 / 降级绝对定位
-  9. 发布共享内存（版本号）：
-     { T_rel^L1 ± Σ_rel^L1, T_rel^L2 ± Σ_rel^L2, T_rel^L3 ± Σ_rel^L3, NEES_status, timestamp }
-```
-
-**改进动机**：Iter1 用绝对位姿+大裕度；本版以相对位姿+协方差为核心货币。Shield 直接消费 `d_safe^L1 = d_h_min + 3√λ_max(Σ_rel^L1)`，探针幅度 `δ_safe = min(δ_max, κ_δ/√tr(Σ_rel^L2))`，编译器 `margin += 3√λ_max(Σ_rel^L1)`。精度分级让生命安全（L1）最严、任务成功（L2）次之、效率（L3）最宽。
-
-### 2.4 DeadlockDetector（监控回路；1Hz 轻量）
-
-```
-Algorithm DeadlockMonitor():
-  1. 收集健康度指标（滑动窗口 50 步）：
-     h_sem = 语义实体置信度均值（p_state > 0.5 的比例）
-     h_fdi = 故障等级（0=nominal ... 5=a_fallback）
-     h_loc = NEES 通过率 + tr(Σ_rel^L1) 归一化
-     h_ver = 验证管道吞吐 T_eff（假设/小时）
-     h_probe = 探针执行率（实际/计划）
-  2. 死锁判据（同时满足持续 > T_lock=30s）：
-     (h_sem < 0.4) ∨ (h_fdi ≥ 3) ∧ (h_loc > θ_loc) ∧ (h_ver < 0.2·T_nominal) ∧ (h_probe < 0.1)
-     # 语义不可信 + 故障降级 + 定位退化 + 验证饥饿 + 探针全封
-  3. if 死锁触发:
-     强制重置序列（单向，不可中断）：
-     a. 语义地图：保留高置信实体（p>0.8），其余标记 uncertain，触发重定位
-     b. 定位层：重置因子图至 VIO+UWB 先验，清空触觉/语义因子
-     c. Shield：故障等级强制降为 L1（tighten Φ），δ_safe 设为模板下界
-     d. 验证管道：清空 blocked 队列，Tier-0/1 重新估计所有待验假设
-     e. 记忆：β_t 重置为 β_v3(t)·0.5（冷启动保护）
-     f. 记录死锁事件（时间、触发指标、重置动作）供事后分析
-  4. 发布：deadlock_flag, reset_actions → 监控面板
-```
-
-**设计纪律**：死锁检测器**只重置、不放宽**。重置动作旨在打破「感知错误→控制保守→信息饥饿→感知无法修正」闭环，代价是暂时丢失部分语义/定位精度、回退到更保守策略，但**绝不**违反安全单调性。
-
-### 2.5 现有模块修改点（Iter1 → Iter2）
-
-| 模块 | 修改 | 影响 |
-|---|---|---|
-| IP-B1701 InstrConstraintCompiler | 调用 `CompileInstructionSem`，读取 `M_sem` 与 `Σ_rel^L1` | 异步，接口兼容（Φ 输出格式不变） |
-| IP-B1702 TieredCausalVerifier | Tier-0 混杂调整显式引入语义标签 Z_sem（材质/光照/人流）；Tier-1 仿真域随机化覆盖故障模式；Tier-2 探针前查 `δ_safe` 与 `d_safe^L1` | card 增加 `cov(Z_sem)`、`fault_mode` 字段 |
-| IP-B1609 v4 AuditableCausalMemory | 数据卡 `card` 新增 `semantic_context`（实体 id、拓扑路径）、`fault_mode`、`Σ_rel` 快照；`trace` 可回溯语义/故障/定位上下文 | 审计粒度细化 |
-| MultimodalIntentInterface | AffectGate 输入增加 `deadlock_flag`（死锁时强制提高 ρ_t 寻求人工介入） | 接口兼容 |
-
-## 3. 集成：LangShieldedCausalPolicyWrapper_FT（UB-P-LSC-FT）
-
-```python
-class LangShieldedCausalPolicyWrapper_FT:
-    def __init__(self, base_policy, budget_ms=60):  # 预算微增容纳 FDI+定位
-        # 继承 UB-P-LSC 所有模块
-        self.causal_verifier = TieredCausalVerifier()        # IP-B1702（增强版）
-        self.feedback_memory = AuditableCausalMemoryV4()     # IP-B1609 v4（增强版）
-        self.intent_interface = MultimodalIntentInterface()  # 继承（增强版）
-        self.llm_queue = AsyncLLMQueue()
-        self.compiler = InstrConstraintCompiler()            # IP-B1701（语义增强版）
-        self.semantic_map = SemanticMapGrounding()           # IP-B1704 新增
-        self.shield = FaultTolerantShield()                  # IP-B1705 新增（替换 CBFShield）
-        self.diff_loc = DifferentialPositioningLayer()       # IP-B1706 新增
-        self.deadlock_detector = DeadlockDetector()          # 新增
-        self.cost_opt = ConcurrentBudget(budget_ms)
-
-    def get_action(self, obs, human_intent=None, affect_on=True):
-        with torch.no_grad():
-            out_walk, out_grasp, obs_visual = self.encode_all(obs)
-            out_risk = self.transformer_risk(self.risk_encoder(obs))
-            a_proposed = self.fusion(out_walk, out_grasp, out_risk)
-        
-        # 1) 差异化定位（异步已更新共享内存，此处零拷贝读取）
-        T_rel_L1, Sigma_L1 = self.diff_loc.get_rel_L1()
-        T_rel_L2, Sigma_L2 = self.diff_loc.get_rel_L2()
-        
-        # 2) 容错安全屏蔽（控制回路内，QP 1-4ms）
-        f_hat = self.shield.get_fault_mode()  # FDI 已在上一步完成
-        a_safe = self.shield.step(obs, a_proposed,
-                                  Phi=self.compiler.active_constraints(),
-                                  T_rel_L1=T_rel_L1, Sigma_L1=Sigma_L1,
-                                  T_rel_L2=T_rel_L2, Sigma_L2=Sigma_L2,
-                                  fault_mode=f_hat)
-        
-        # 3) 表情门控（继承：死锁时强制提高 ρ_t）
-        rho, r_aff = self.intent_interface.affect_gate(
-            obs_visual, active=affect_on, deadlock=self.deadlock_detector.flag)
-        
-        # 4) 因果记忆融合（tier 加权读出）
-        action = self.feedback_memory.enhanced_fusion(
-            a_safe, human_intent=human_intent, rho=rho)
-        
-        # 5) 异步消化：指令编译 / 反馈解析 / 分级验证 / 语义地图 / 定位 / 死锁监控
-        self.llm_queue.drain_into(self.compiler, self.causal_verifier,
-                                  self.feedback_memory)
-        self.semantic_map.update_async(obs)
-        self.diff_loc.update_async(obs)
-        self.deadlock_detector.monitor()
-        self.cost_opt.check_budget()
-        return action
-
-    def on_instruction(self, utterance):
-        self.llm_queue.submit_compile(
-            utterance,
-            context=self.causal_verifier.summary(),
-            Phi_hard=self.shield.hard_limits(),
-            M_sem=self.semantic_map.current_map())
-
-    def on_feedback(self, feedback, reward, success, utterance=None,
-                    human_intent=None):
-        self.feedback_memory.update(feedback, reward, success)
-        if utterance is not None:
-            self.llm_queue.submit_parse(utterance,
-                context=self.causal_verifier.summary())
-        if human_intent is not None:
-            self.intent_interface.update(human_intent)
-
-    def audit(self, pattern=None):
-        return self.feedback_memory.trace(pattern)
-
-    def reset(self):
-        self.base.reset(); self.shield.reset()
-        self.causal_verifier.reset(); self.feedback_memory.reset()
-        self.compiler.reset(); self.llm_queue.reset()
-        self.semantic_map.reset(); self.diff_loc.reset()
-        self.deadlock_detector.reset()
-        return {"ok": True}
-```
-
-## 4. 形式化与正确性论证（Iter2 增量）
-
-**定义 5（语义地图与语义约束编译）**：见想法区。
-
-**定义 6（容错安全集与自适应 CBF）**：见想法区。
-
-**定义 7（差异化定位与协方差感知安全）**：见想法区。
-
-**定理 4（语义单调安全性·构造性）**：文法 `G_Φ_sem` 结合 `Comp_sem` 只产生 `Φ_sem` 的同向收紧子句（区域扩大、裕度增大、功能性升级），子句级 SAT 校验拦截矛盾，回退分支 `Φ_default ⊆ Φ_hard ∩ Φ_sem_template`。故 `∀ℓ,κ,M_sem：A_allowed ⊆ A_hard` 仍成立；且语义层面更保守的地图 `M_sem'` 产生的允许动作集更小——**语义感知单调安全性**。∎
-
-**定理 5（故障下的安全单调性）**：设故障严重度偏序 `f ≺ f'` ⇔ `Δh_i(f) ≤ Δh_i(f') ∧ E_max(f) ≥ E_max(f')`。则 `f ≺ f' ⇒ Safe_FT(s,Φ,f') ⊆ Safe_FT(s,Φ,f)`。Shield 输出 `π_FT(s, f')` 在更小安全集内投影，故约束满足性在故障升级时**不弱化**（前向不变性保持）。极限情况 `f_max` 对应 `Safe_FT = {a_fallback}`，安全退化为「最小风险停止」。∎
-
-**定理 6（协方差感知 δ_safe 窗口存在性）**：设相对定位协方差 `Σ_rel^L2 ≺ Σ_max`，人距协方差 `Σ_rel^L1 ≺ Σ_h_max`。若 `κ_δ / √tr(Σ_max) > δ_min_info` 且 `d_h_min + 3√λ_max(Σ_h_max) < d_workspace`，则存在非空 `δ_safe ∈ [δ_min_info, δ_max]` 使得探针同时满足安全与信息量需求。**诚实边界**：若感知退化导致 `Σ_rel` 超界，窗口闭合，系统自动进入「仅执行已验证策略、暂停探针」模式（降级链触发），而非违反安全。∎
-
-**定理 7（死锁检测器不破坏安全单调性）**：死锁重置动作仅执行：语义地图不确定化、定位因子图回退先验、Shield 故障等级降至 L1、验证管道重估、β_t 冷启动。所有动作均使 `Safe_FT` 进一步收缩或维持，`Φ` 进一步收紧或维持，`δ_safe` 进一步减小或维持。故重置前后 `A_allowed` 单调不增，安全单调性（定理 1,4,5）不被破坏。∎
-
-**正确性论证（模块级回退单调性，累计 Iter1+Iter2）**
-- 语义地图关闭 → 编译器退回几何模式（Iter1 行为），Shield 退回几何 CBF。
-- FDI+自适应 CBF 关闭 → Shield 退回 Iter1 固定 `ε_f` 膨胀模式。
-- 差异化定位关闭 → Shield/编译器退回 `ε_p` 绝对定位裕度模式。
-- 死锁检测器关闭 → 无自动重置，人工干预兜底。
-- 全部 Iter2 新增关闭 → Wrapper 退回 UB-P-LSC 逐位一致。
-- 全部 Iter1+Iter2 新增关闭 → Wrapper 退回 UB-P-CAB 逐位一致（回归测试必须项）。
-
-## 5. 复杂度分析（累计 Iter1+Iter2）
-
-| 模块 | 耗时 | 硬件 | 备注 |
+| 轴 | 因素 | 本地注入方式（回放式，无需真机即可测感知/决策层） | 官方先验置信 |
 |---|---|---|---|
-| 语义地图更新（增量 SLAM+检测） | 10-20ms | GPU/NPU | 5-10Hz，异步于控制回路 |
-| 语义约束编译（IP-B1701+IP-B1704） | 400ms-2s | 云/本地 LLM | 异步，缓存命中 <100ms |
-| FDI 故障检测隔离 | 0.5-1ms | CPU | 残差窗口 20 步，轻量 MLP |
-| 自适应 CBF-QP（IP-B1705） | 1-4ms | CPU | OSQP warm start，约束数 +20% |
-| 多源差异化定位因子图 | 5-15ms | CPU/GPU | iSAM2 增量更新，10-20Hz |
-| 协方差传播到 Shield/编译器 | <0.2ms | CPU | 共享内存零拷贝 |
-| TieredCausalVerifier / AuditableMemory / 编码器等 | 同 Iter1 | | |
-| 控制回路总计 | 45-70ms | GPU+CPU | 典型 55ms；超预算降级序：跳帧 FER → 缓存 shield 解 → 降 QP 迭代 |
+| A1 位置 | 目标/容器位姿 | 官方 episode 目标位姿重采样（SE(3) 扰动，工作区包络内采样） | 高 |
+| A2 干扰物 | 非目标物体集合 | 图像级复制-粘贴合成（分割遮罩）+ 关节/EE 轨迹不变 | 中 |
+| A3 背景 | 外观纹理 | 背景区域纹理迁移/颜色抖动（头相机上半幅 + 腕相机桌面纹理） | 中 |
+| A4 未见物品 | 目标 instance | 数据集内 held-out instance 划分 + 同类目替换 | 高 |
+| A5 人为干扰 | 人手进入 | 分割手部视频合成注入工作区轨迹 + 腕相机遮挡贴片 | 低（F18，接口可替换） |
 
-## 6. 风险表（累计 Iter1+Iter2 关键项）
+关键工程约束：**观测在 obs→action 边界注入，动作按原 episode 回放**——测的是「策略对场景因素的敏感性」（感知/决策泛化），不是动力学泛化；动力学泛化只能靠本地真机时段补测。两层测量互补，报告中分开表述。
+
+### 2.2 人为干扰三响应协议（A5 执行侧，接 B1651/B1614/B1615）
+
+```
+检测（SoftEvent 扩展）: hand_in_workspace = 腕/头相机手部分割命中工作区 ROI
+  ∧ 与 EE 末端的逼近时间 TTC < τ_h
+响应（Planner 新增 mode=interfered，由任务分层 T_r(τ) 决定三选一）:
+  R1 freeze-and-wait:   冻结队列+回撤 2cm，等待手离开（默认；最安全，耗步骤时间）
+  R2 protect-and-yield: 带载时臂向容器侧收拢再冻结（fragile 任务：PourOutMedicine 等）
+  R3 resume-after:      手离开确认 ≥3 帧 → FSM 重入最高已确认里程碑（复用 B1651 reset_pose）
+预算: 干扰响应 ≤3 次/episode，超限转 R1 常驻；干扰期间不调用 VLA（省推理预算）
+```
+
+诚实边界：官方若不考人为干扰轴（F18 低置信），本协议退化为「人手安全停机」通用能力，无负收益。
+
+### 2.3 测量与分配闭环
+
+- 指标：per-axis 衰减 ΔSR_axis = SR(基线场景) − SR(axis 注入场景)，配 bootstrap CI。
+- 分配公式（接 B1652/B1616）：预算权重 w_axis ∝ (ΔSR_axis)^γ / C_axis（γ=1 起步，C_axis=该轴单条增广样本成本）；每轮测量后重分配，直至各轴边际收益 < MDE（B1662 给出）。
+- 与 B1654 闭环：榜单解锁后，公开评测视频按轴标注他人失败分布，校准 γ 与轴定义。
+
+## 3. IP-B1662 AblateFirst：消融即部署优化
+
+### 3.1 消融格与筛查设计
+
+- 6 个可关模块 M = {guard, event, planner, recover, augment, cb(熔断)} → 全格 64 配置。
+- 第一阶段：Plackett-Burman 12-run 设计估主效应（分辨率 III）；第二阶段：对主效应显著者验证关键对交互（guard×recover、event×planner、cb×guard，2×2 各一次）；第三阶段：入选配置全因子确认。
+- 每配置在 GenBench-5A 分层场景集上跑（基线场景 + 最弱两轴），n 由 MDE 反推（见 3.3）。
+
+### 3.2 信用归因矩阵与帕累托部署选择器
+
+```
+归因矩阵 A[axis×task][module] = ΔSR(关闭 module | 该轴×任务场景集)   ← 反事实回放
+模块定价:  price(m) = (ΔSR_m, Δp99_m, Δrisk_m)
+             ΔSR_m  = Σ_axis w_axis · A[axis][m]      （收益）
+             Δp99_m = 该模块链路耗时增量               （F11 可信度成本）
+             Δrisk_m = 误触发率增量                    （如 recover 误检打断正常任务）
+部署选择: 给定可信度预算 B（每步 p99 ≤ B）与风险上限 ρ_max，
+         求 S ⊆ M 使 Σ price 达帕累托最优（ΔSR 最大 s.t. Δp99 ≤ 剩余预算, Δrisk ≤ ρ_max）
+         → 输出「任务分层部署 profile」：recoverable 全开 / fragile 关 recover / precise 收紧 guard
+```
+
+### 3.3 统计规范（防止被噪声带偏）
+
+- 区间：成功率用 Wilson 95% CI；配置对比用配对 bootstrap（同场景集重放）。
+- 最小可检测效应：n episodes、双侧 α=0.05、功效 80% 时 MDE ≈ 2.8·√(p(1−p)/n)。示例：p=0.25、n=300 → MDE≈7.6pt；n=1000 → MDE≈4.2pt。**准则：效应 < MDE 的模块不实装，只记录待复测**——直接防止「装了六个模块其实只有两个有用」。
+- CI 门禁：合入新模块前必须在 CI 重跑其消融行，ΔSR 置信下界 > 0 且 MDE 满足才合入（消融即验收）。
+
+## 4. IP-B1663 NoveltyMap：宣称纪律与报告骨架
+
+### 4.1 逐条先验映射（宣称强度）
+
+| IP | 最近邻先验 | 先验内容 | 我们的差异 | 宣称强度 |
+|---|---|---|---|---|
+| B1651 DropRecover | 2611.15651 Recover-Don't-Just-Continue | MLLM 理解失败原因并纠正决策 | 确定性伺服技能（~0 推理）+ 延迟预算内仲裁 + T_r 任务分层（恢复价值密度排序），不依赖大模型认知 | **core**（竞赛评分结构支撑） |
+| B1652 CoCreateDataEngine | 2512.03913 VINE；2611.15651 | 成败混合数据；MLLM 纠正 | 在线 DAgger 式失败状态定向补样 + 脚本专家纠正（非认知层）；挖掘规则与 FailureSpot 动作块弱监督同族（2609.04277） | supporting |
+| B1653 服务设计 | 2612.04360 AnyH；2612.01719 CUE-VLA；2506.07339 RTC | 执行时域自适应；查询复用；实时块执行 | 独有约束：官方把延迟变异性与动作统计入评（§6）+ N 端口随机顺序并发（§5）——「可信度感知服务」绑定官方评分结构 | supporting（机制不宣称新） |
+| B1661 GenBench-5A | 2410.01345 GemBench | 仿真泛化基准（4 级） | 官方五轴协议级本地复刻 + 数据预算闭环（测量-分配），非新基准 | core（以「评测基础设施+闭环」表述） |
+| B1662 AblateFirst | 方法学标准（PB 设计 / Wilson CI） | — | 消融即部署优化器 + 可信度预算联合定价（竞赛场景独有用法） | supporting |
+| B1654 失败案例库 | —（待解锁） | — | 榜单视频按 5 轴标注 | 待定 |
+
+### 4.2 技术报告骨架（题目候选）
+
+《可靠性优先的具身竞赛系统：分层确定性恢复 + 可信度感知服务（UniBot-V1）》
+1 引言（评分结构分析：成功率+步骤分+可信度）→ 2 方法（快慢栈 + DropRecover + GenBench-5A 闭环）→ 3 可靠性分析（SLO/熔断/混沌）→ 4 消融（B1662 全矩阵）→ 5 泛化分析（五轴衰减）→ 6 局限与诚实边界。先验映射表进附录——评委问「与 X 有何不同」时直接引用。
+
+## 5. 形式化与论证
+
+**定义 7（场景因素与五轴干预）** 场景因素集合 S = (s_pose, s_distract, s_appear, s_instance, s_human)，策略 π 的泛化亏损 D_axis = E_{s~D_train}[R] − E_{do(s_factor←q_axis)}[R]，do(·) 为对非因果因素的干预。GenBench-5A 是 D_axis 的蒙特卡洛估计器；观测层注入对应「感知-决策泛化」，真机注入对应「动力学泛化」。∎
+
+**命题 2（按轴亏损加权分配的收敛加速）** 设增广算子 g_axis 对轴 axis 的亏损减少率与当前亏损成正比（脆弱性越强增益越大，VLA 微调的经验规律），则固定总预算 K 下，按 w_axis ∝ D_axis 分配比均匀分配的总亏损减少量多 Σ_k (D_k/K)·(D_max/K − D_k/K)·K ≥ 0，等号当且仅当各轴亏损相等。∎（与命题 1 同构：定向优于均匀，从失败簇推广到泛化轴）
+
+**定义 8（消融格与可辨识性）** 消融格 L = 2^M（M 个可关模块），配置 z∈L 的期望得分 μ(z)。PB 设计在分辨率 III 下主效应估计无偏当且仅当三阶及以上交互可忽略；对判定实装的对 (m_i, m_j) 显式验证交互项。∎
+
+**命题 3（预算约束下的部署选择）** 若模块收益/延迟/风险三元组可加且近似独立（由消融交互验证），帕累托选择退化为带两个线性约束的 0/1 背包，按 ΔSR/Δp99 贪心在标准近似比内最优。∎
+
+**诚实边界**：观测层注入不测动力学泛化；轴定义来自用户先验（F18）须接口化待校准；模块独立性由消融验证而非假设；MDE 由本地场景数决定，弱效应模块可能被错杀（记录待复测）。
+
+## 6. 实验设计
+
+- **e-B1661 五轴衰减曲线**：官方基线微调 M0 在 32 任务 × 5 轴 × 各 ≥100 场景注入。假设：A4 未见物品与 A5 人为干扰衰减最大（≥15pt）、A1 位置最小（<5pt）；干扰三响应使 A5 场景失败 episode 步骤分 +20%、误响应 <3%/episode。产出：按轴亏损表 → 第一轮预算重分配。
+- **e-B1662 消融筛查**：PB 12-run + 关键交互 2×2 ×3 + 全因子确认 top-4 配置。假设：主效应排序 recover > cb > guard > event；guard×recover 存在正交互（恢复依赖守卫签名）；至少一个模块效应 < MDE 被剔除。产出：部署 profile（recoverable / fragile / precise 三档）。
+- **e-B1663 报告产出**：NoveltyMap 表 + 报告骨架 v1 + 每条 IP 的「最近邻差异」段落；验收：每条宣称都有先验引用或差异证据，无「未映射宣称」。
+- **合规回归**：五轴注入仅用于本地评测与训练期增广，评测期 obs 流不做任何转换（红线）；B1661 注入器代码与评测服务物理隔离。
+
+## 7. 风险表（增量）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1701 | 指令歧义→过约束瘫痪 | 过约束率监控+AffectGate 澄清+模板上界 | 忽略指令约束仅留 Φ_hard |
-| R-B1702 | 离线/仿真与在线同源→定理 2 失效 | env_tag 异源强制+域随机化+Tier-2 仲裁 | 退回 v3 单通道 |
-| R-B1703 | 模型误差超预算击穿 shield | 残差膨胀+鲁棒裕度+最小风险回退 | 固定模板包络 |
-| R-B1704 | shield 封锁探针→管道饿死 | blocked 队列+降幅重试+人远离窗口调度 | 临时放宽 δ_safe 至模板上界 |
-| R-B1705 | 语义地图幻觉/漏检→错误约束 | 置信度门控+拓扑校验+人工闭环 | 退回几何约束 |
-| R-B1706 | FDI 漏检结构性故障 | 多模态残差交叉验证+冗余投票+主动自检 | 退回 Iter1 固定 ε_f |
-| R-B1707 | FDI 误报→过度降级 | 误报率监控+确认窗口+用户确认 | 退回 nominal 模式 |
-| R-B1708 | 差异化定位退化→Σ_rel 失真 | NEES 检验+鲁棒核+降级绝对定位 | 退回 Iter1 ε_p 裕度 |
-| R-B1709 | **三角耦合共振死锁** | 死锁检测器（降级持续 >30s 且无探针）→ 强制重置 | 退回 UB-P-CAB 基线 |
-| R-B1609-v4 | tier 加权冷启动 | κ 平滑+v3 时间调度下限混合 | 退回 v3 tanh 调度 |
-| R-B1610/11/12 | 继承 Iter3 | 同 UB-B16 Iter3 | 同 UB-B16 |
+| R-B1661 | 轴定义与官方不符（F18） | 轴定义接口化（配置文件），规则手册/榜单解锁后 0.5 天内重标 | 只保 A1/A4 高置信两轴 |
+| R-B1661b | 图像级合成与真实域差大 | 合成结果仅用于相对排序（衰减曲线），不做绝对值宣称；关键轴补真机时段 | 全真机小规模 |
+| R-B1662 | 本地场景数不足 → MDE 大 → 弱效应模块被错杀 | MDE 预算反推场景数再开跑；被剔除模块记录待复测 | 接受保守集（少模块、低延迟） |
+| R-B1663 | 先验覆盖不全（未检索到的同期论文） | 每轮迭代增量检索；宣称只写「据我们检索所及」 | — |
+| 承接 | R-B1651/52/53、R-CAL（example_env 真机标定未发生）、R-COMP 同 Iter5 | 同 Iter5 | 同 Iter5 |
 
-## 7. 实验设计（累计 Iter1+Iter2 核心新增）
+## 8. 创新点清单状态
 
-### e-B1701 指令编译效应（Iter1）
-300 条剧本指令 × 6 类；假设：约束 F1 ≥ 85%、危险放行率=0、过约束率≤20%、澄清率≤15%。
+| 点 | 状态 | 本轮动作 |
+|---|---|---|
+| IP-B1651 DropRecover | **主线·最值得押注**（承 Iter5） | 接入人为干扰三响应入口；NoveltyMap 宣称=core |
+| IP-B1652 CoCreateDataEngine | **主线** | 接收 B1661 亏损加权预算；宣称=supporting |
+| IP-B1653 EvalServiceBlueprint | **底座** | 宣称降格 supporting，独有性=可信度评分绑定 |
+| IP-B1661 GenBench-5A | **新增·主线** | 五轴语法 + 衰减测量 + 预算闭环 + 干扰三响应 |
+| IP-B1662 AblateFirst | **新增·方法学** | PB 筛查 + 归因矩阵 + 帕累托部署 + MDE 门禁 |
+| IP-B1663 NoveltyMap | **新增·支撑** | 先验映射表 + 报告骨架 + 宣称过滤 |
+| IP-B1613/14/15/16 | **深化** | B1614 借 FailureSpot 弱监督佐证；B1616 与 B1661 组成施加-测量闭环 |
+| IP-B1654 榜单后案例库 | **待解锁** | 与 B1661 闭环校准 |
+| 「新泛化基准」宣称 | **修剪·不宣称**（GemBench 先验） | — |
+| 休眠区（字面跌倒恢复 / B1611 / B1612 / 行走 / 硬件事件相机 / 在线 do-探针） | **休眠**（沿用） | — |
 
-### e-B1702 三级管道效应（Iter1）
-伪相关 3 档 × 异源/同源 × Tier 消融；假设：伪因果率≤2%、Tier-2 预算≤30%、吞吐≥3×v3、同源对照回升。
+## 9. 来源清单
 
-### e-B1703 屏蔽安全效应（Iter1）
-人机对抗 × 模型误差 3 档；假设：违反率=0、激活率≤25%、探针事故=0。
-
-### e-B1704 可审计记忆效应（Iter1）
-300 轮长程 × 伪相关注入-解除；假设：trace 100%、撤销≤5 轮、解除后 20 轮 success≥95%。
-
-### e-B1705 语义地图接地效应（Iter2 新增）
-20 场景 × 50 空间语义指令 × 感知噪声 3 档；假设：语义 F1≥80%、单调性违反=0、几何回退≤15%、成功率≥几何基线+10%。
-
-### e-B1706 容错安全效应（Iter2 新增）
-故障注入矩阵（4 类×3 严重度×并发）×100 轨迹；假设：违反率=0、FDI 准确≥95%/误报≤5%、降级延迟≤200ms、成功率单调递减。
-
-### e-B1707 差异化定位效应（Iter2 新增）
-动捕地面真值 × 多源传感器 × 退化 4 档；假设：L1 中位≤2cm(95%≤5cm)、L2 中位≤1mm(95%≤3mm)、NEES 通过≥90%、δ_safe 窗口非空≥85%。
-
-### e-B1708 三角耦合压力测试（Iter2 新增）
-500 轮长程 × 组合压力 × 对照（Iter1/全开/消融）；假设：全开组零违反、死锁≤3次/会话、恢复≤30s、消融组违反>0 或死锁不可恢复。
-
-### 消融（全累计）
-去编译器 / 去 Tier-0 / 去 Tier-1 / 去 shield / 去数据卡 / 去语义地图 / 去 FDI+自适应 CBF / 去差异化定位 / 去死锁检测器——验证八模块贡献可分离；全关回归 UB-P-CAB 逐位一致。
-
-## 8. 创新点清单状态（最终累计）
-
-| 点 | 动机 | 与现有差异 | 可行性 | 资源 | 落地步骤 | 风险 | 状态 |
-|---|---|---|---|---|---|---|---|
-| IP-B1701 InstrConstraintCompiler | 事前指令→形式化安全约束 | 从「事后反馈解析」到「事前编译+单调可靠」 | 高 | 1 人日+API | ①约束文法 ②SAT 校验 ③回退模板 | R-B1701 | **Iter1·主线** |
-| IP-B1702 TieredCausalVerifier | 验证吞吐与 FDR 双改善 | 从「单通道真机探针」到「三级漏斗+异源前提」 | 中 | 2 GPU 10h+仿真 | ①离线估计 ②仿真 do ③仲裁 | R-B1702 | **Iter1·主线** |
-| IP-B1703 ShieldedSafeInteraction | 探针与动作的形式化安全 | 从「预算限频」到「CBF 屏蔽+探针门控」 | 中 | 1 GPU 6h | ①CBF 集 ②QP ③探针门控 | R-B1703 | **Iter1·主线** |
-| IP-B1609-v4 AuditableCausalMemory | 证据可审计可撤销 | 从「conf 降权」到「tier 溯源+数据卡+trace/revoke」 | 高 | 0.5 人日 | ①条目扩展 ②trace/revoke ③加权调度 | R-B1704 | **Iter1·升级·主线** |
-| IP-B1704 SemanticMapGrounding | 空间语义接地指令与安全 | 从「裸几何约束」到「语义实体+拓扑+功能性 CBF」 | 中 | 2 GPU 20h+标注 | ①语义 SLAM ②实体森林 ③语义 CBF ④编译器接地 | R-B1705 | **Iter2·新增·主线** |
-| IP-B1705 FaultTolerantShield | 结构性故障下的安全单调性 | 从「有界误差裕度」到「FDI+自适应 CBF+优雅降级链」 | 中 | 1 GPU 10h+故障注入 | ①故障模式谱 ②FDI ③自适应 CBF ④降级链 | R-B1706/7 | **Iter2·新增·主线** |
-| IP-B1706 DifferentialPositioningLayer | 相对定位精度决定安全-信息窗口 | 从「绝对定位+大裕度」到「多源融合+协方差感知+分级精度」 | 中 | 1 GPU 15h+动捕 | ①因子图 ②多源标定 ③协方差传播 ④δ_safe 自适应 | R-B1708 | **Iter2·新增·主线** |
-| DeadlockDetector | 三角耦合共振死锁自愈 | 新增：跨模块健康度监控+强制重置 | 高 | 0.5 人日 | ①健康度指标 ②触发条件 ③重置动作 | R-B1709 | **Iter2·新增·辅助** |
-| MultimodalIntentInterface | 继承双通道接口 | 对接约束与审计接口 | 高 | 0.2 人日 | 接口适配 | 继承 | **继承** |
-| DecGraspPlannerV2 | 继承条件化 RefineNet | 以 tier 加权模式为条件 | 高 | 0.2 人日 | one-hot 注入 | 继承 | **继承·小改** |
-| FeedbackBot v4 | 继承 BOT | 集成 v4 记忆与 trace 接口 | 高 | 0.2 人日 | 20 行代码 | - | **继承·升级** |
-
-## 9. 来源清单（最终累计）
-
-1. Safe Reinforcement Learning via Shielding: https://arxiv.org/abs/1708.08611
-2. Control Barrier Functions: Theory and Applications: https://arxiv.org/abs/1903.11199
-3. SayCan: Do As I Can, Not As I Say: https://arxiv.org/abs/2204.01691
-4. Code as Policies: https://arxiv.org/abs/2209.07753
-5. Open X-Embodiment: https://arxiv.org/abs/2310.08864
-6. D4RL: Datasets for Deep Data-Driven RL: https://arxiv.org/abs/2004.07219
-7. Recovery RL: https://arxiv.org/abs/2010.15920
-8. 语义 SLAM 综述: https://arxiv.org/abs/2209.15234
-9. 故障检测隔离综述: https://arxiv.org/abs/2104.01987
-10. 因子图优化 (iSAM2): https://arxiv.org/abs/1112.1078
-11. 继承 Iter3 来源 4/7/8/9（Eureka / Causal Confusion / DoWhy / OSQP 与更早来源）
-12. OSQP: https://osqp.org
+1. 官网挑战赛页: https://unibot.unitree.com/challenges.html （2026-12-04）
+2. 排行榜/运行记录（仍 Coming Soon）: https://unibot.unitree.com/leaderboard.html ; /runs.html （2026-12-04）
+3. 提交仓库（README §1-§6 未变；2 commits，最后推送 2026-08-21；7 stars）: https://github.com/unitreerobotics/unibot_submission （2026-12-04）
+4. 数据集集合: https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （2026-12-04）
+5. 官方基线: https://huggingface.co/collections/unitreerobotics/unifolm-vla-0 （2026-12-04）
+6. GemBench: arXiv:2410.01345 （2026-12-04 检索）
+7. AnyH: arXiv:2612.04360；CUE-VLA: arXiv:2612.01719；PEACH: arXiv:2612.05027；RTC: arXiv:2506.07339 （2026-12-04 检索）
+8. VINE: arXiv:2512.03913；Recover-Don't-Just-Continue: arXiv:2611.15651；VLA-Scope: arXiv:2609.21246；FailureSpot: arXiv:2609.04277 （2026-12-04 检索）
+9. 规则手册（飞书，需登录，未能在线读取）: https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （2026-12-04）
+10. 五轴泛化场景（位置/干扰物/背景/未见物品/人为干扰）: 用户 prompt（2026-12-04，官网静态页未逐字核实，F18）
+11. 方法学: Plackett-Burman 设计（Box & Hunter）；Wilson 区间（Wilson 1927）；0/1 背包近似（Vazirani 2003）
 
 ## 10. 本轮最大风险（一句话）
 
-最大风险：**感知-控制-语义三角耦合共振死锁**——语义地图幻觉触发误判故障，容错层过度收缩安全集导致探针全封锁，差异化定位在退化模式下协方差膨胀进一步关闭 δ_safe 窗口，验证管道彻底饥饿导致语义地图无新数据更新，形成「感知错误→控制保守→信息获取受阻→感知无法修正」的闭环死锁；死锁检测器能否在不引入新误判的前提下可靠触发自愈，是能否打破该循环的关键赌注。
-
+最大风险：GenBench-5A 的五轴定义来自用户先验（F18）且消融判定受本地场景数约束（MDE）——若官方轴定义与先验不符或场景数不足以分辨弱效应，按轴数据预算与「值得实装」判定将失准；须先接口化轴定义并用 MDE 反推场景数，再开跑测量闭环。
 <!-- ARTIFACT:END -->
