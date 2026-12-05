@@ -77,9 +77,13 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
+    if isinstance(value, bool):
         raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    if isinstance(value, (list, dict, set, frozenset, bytearray, bytes)):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    if isinstance(value, str):
+        return value
+    return str(value)
 
 
 def _reject_non_text(value: Any, key: str) -> None:
@@ -132,16 +136,6 @@ def _parse_bool(val: Any, key: str) -> bool:
         if lower in ("on", "true", "yes"):
             return True
     raise ValueError(f"{key} 必须是布尔值")
-
-
-def _scalar_to_str(value: Any) -> Any:
-    """YAML 数值标量在字符串字段里转成 str 接受（workspace: 2024 → "2024"），
-    不做 str() 的 repr 化：list/dict/bytes/set 仍由 _validate 带字段名拒绝。"""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    return value
 
 
 def _config_value(raw, key, default=None):
@@ -367,7 +361,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_scalar_to_str(_config_value(raw, "workspace", "")),
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
