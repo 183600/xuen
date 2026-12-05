@@ -82,6 +82,17 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
+def _parse_scalar_str(value: Any, key: str) -> str:
+    """字符串字段：接受 str，YAML 解析出的数字标量转成 str（2024 → "2024"）；
+    None / bool / list / dict / bytes / set 一律带字段名报错，
+    不能 str() 成 Python repr（"[]" 目录名、b'ws'、{'ws'}）。"""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    raise ValueError(f"{key} 必须是字符串")
+
+
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
@@ -357,7 +368,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_scalar_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -471,7 +482,6 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
-    cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
