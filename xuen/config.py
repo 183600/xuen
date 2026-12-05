@@ -350,6 +350,12 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    workspace_raw = _config_value(raw, "workspace", "")
+    if isinstance(workspace_raw, (int, float)):
+        workspace = str(workspace_raw)
+    else:
+        workspace = workspace_raw
+
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -357,7 +363,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=workspace,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -469,9 +475,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (int, float)):
-        cfg.workspace = str(cfg.workspace)
-    if not isinstance(cfg.workspace, str):
+    if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
