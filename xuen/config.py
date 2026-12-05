@@ -142,16 +142,6 @@ def _config_value(raw, key, default=None):
     return raw.get(key, default)
 
 
-def _coerce_workspace(value: Any) -> Any:
-    """标量工作区路径统一为字符串：YAML 会把 `workspace: 2024` 解析成 int，
-    必须转成 "2024"，而不能保留数字或隐式 str() 结构化值。"""
-    if isinstance(value, bool) or value is None:
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    return value
-
-
 def _mapping_section(raw, name):
     if raw is None:
         return {}
@@ -367,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_coerce_workspace(_config_value(raw, "workspace", "")),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -479,7 +469,9 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)):
+    if isinstance(cfg.workspace, (int, float)):
+        cfg.workspace = str(cfg.workspace)
+    if not isinstance(cfg.workspace, str):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
