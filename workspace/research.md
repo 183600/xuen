@@ -1,408 +1,366 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-V1（灵感循环 · 语义地图 / 手眼标定 / 数据规模）· session r1 · 第 1 轮
+# UniBot 参赛创新研究 · UB-V1（灵感循环 · 成功率 / 目标检测 / 机器人竞赛）· session r1 · 第 2 轮
 
-**本轮随机灵感词**：语义地图、手眼标定、数据规模
-**上一轮基础**：无直接继承。状态文件遗留的 UB-G2（轮足机器人 / 推理延迟 / 情感计算）线针对的是另一平台设定（16 执行器轮足、B2-W 型场景），与本轮核实的官方赛事（Unitree G1 人形、32 项桌面操作、泛化评测）不匹配，**本轮起封存 UB-G2 线**，仅将其「异步双通道 + 置信度加权采纳」思想转世到接口工程（见清单 P-07）。本清单为灵感循环新 session 的第 1 版。
+**本轮随机灵感词**：成功率、目标检测、机器人竞赛
+**上一轮基础**：第 1 轮（语义地图 / 手眼标定 / 数据规模）立项的 SC2M 主线（P-01 自标定典范化、P-02 BEV 语义地图、P-03 地图条件化 VLA、P-04 3D 一致增广、P-07 服务工程）全部保留为地基；本轮在其上新增闭环验证-重试（P-08）、检测锚定对象中心接地（P-09，吸收原 P-06）、竞赛运营学（P-11），并依据新核实的规则对 P-05 / P-10 做合规重划。UB-G2 线维持封存。
 
-## 0. 赛事核实（检索日期：2026-12-05）
+## 0. 赛事核实 v2（检索日期：2026-12-05；★ = 本轮新增或更新）
 
 | # | 已核实事实 | 来源 |
 |---|---|---|
-| F1 | UniBot 世界挑战赛为宇树官方赛事：32 项真实世界桌面操作任务（抓取、放置、双手协调），**32,000 演示 episodes、169 小时**；按平均成功率 + 步骤分综合排名；报名-提交-预约测试-真机自动评测的流程 | unibot.unitree.com（首页 / challenges.html） |
-| F2 | **官方排行榜页显示「即将发布」，暂无公开成绩**；外部检索（DuckDuckGo，2026-12-05）未见任何公开成绩报道。「榜首成功率 <30%」来自用户给定情报，**未能从官方来源核实**，本轮按其成立处理并持续跟踪 | unibot.unitree.com/leaderboard.html；html.duckduckgo.com 检索结果 |
-| F3 | 数据集 = 32 个 `G1_Dex1_*` 数据集（HangCup、PlugCharger、ZipUp、PlugInEthernet、DisconnectEthernet、SpellRobot、ColorArrangement、FoldTowel、PourOutMedicine、SyringeWaterTransfer 等），每个约 1k episodes；LeRobot v3.0；30fps；4 路 640×480 AV1 相机；apache-2.0 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
-| F4 | 数据字段关键点：(a) 头部为**校正立体对** `head_stereo_left/right`；(b) 存在 `state_d435` / `action_d435`——**演示中头部相机位姿被主动控制（主动感知）**；(c) EE 位姿同时给 base 系与 torso 系，另有 `recomputed_ee_valid`（EE 位姿经重算校验）；(d) `pivot[7]`（vx, vy, angle_z, pivot_3..5, height）与 `lower_body[15]`、`waist_action_joint[3]` 并存 | HF unitreerobotics/G1_Dex1_HangCup 数据卡 |
-| F5 | 评测接口（unibot_submission）：单 Policy 类暴露 `metadata` / `get_action(obs)` / `reset()`；观测=4 路 RGB（2 头部 + 2 腕部，480×640）+ 双臂 7-DOF + EE pose + 夹爪 + `lower_body[15]` + 语言指令；动作=joint 或 ee 二选一 + 夹爪 + **必返 `action.pivot[7]`**；动作块 `action_chunk_size≥1`；**N 台真机随机评测、需开放 8765 起的 N 个连续端口**（每端口独立进程或共享后端+并发/状态隔离）；**逐步响应延迟及其变异性被记录，可能计入结果可信度展示** | github.com/unitreerobotics/unibot_submission（README，含 §6「Interaction quality」） |
-| F6 | 规则手册在飞书（中文/英文两份链接），JS 渲染抓取失败，**五类泛化维度与计分细则未能直接核实**，按任务给定描述（位置/干扰物/背景/未见物品/人为干扰）处理 | unibot.unitree.com/challenges.html → scnhkkqlu12w.feishu.cn/docx/…（2026-12-05 抓取失败） |
+| F1 | 32 项真实桌面操作任务（抓取/放置/双手协作），32,000 episodes / 169 小时官方数据，平均成功率 + 步骤分综合排名；官网任务页给出每任务「得分点（满分 100）」分步计分 | unibot.unitree.com（首页 / challenges.html） |
+| F2 | 排行榜页与**运行记录页（Runs，含每条评测视频）**今日均仍显示「Coming Soon」；外部检索无公开成绩；「榜首成功率 <30%」仍为用户情报，按其成立处理并持续跟踪 | unibot.unitree.com/leaderboard.html、/runs.html（2026-12-05） |
+| F3 | ★ 32 任务精确清单（HF 集合页抓全）：ArrangePlates、ArrangeTestTubes、ColorArrangement、ConveyorSorting、DisconnectEthernet、FoldTowel、FruitCollection、FruitSorting、HangCup、OrganizeBookshelf、OrganizePencilCase、OrganizeStationery、OrganizeTools、PackBag、PackDoll、PackPhone、PaperCupStacking、PickOutBatteries、PlacePhotoFrame、PlugCharger、PlugInEthernet、PourOutMedicine、RemovePinnedNote、SpellRobot、StackBowls、StoreCups、StoreEarphones、StorePaddle、SyringeWaterTransfer、ToolboxStorage、Unlock、ZipUp | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| F4 | 数据字段复核无误：头部为**校正立体对** head_stereo_left/right；`state_d435`/`action_d435`（头部相机位姿被主动控制，动作里含 D435 目标位姿）；EE 位姿双坐标系；`pivot[7] = (vx, vy, angle_z, pivot_3..5, height)`（pivot_3..5 语义仍未明）；LeRobot v3.0 / 30fps / 480×640 AV1 | HF unitreerobotics/G1_Dex1_HangCup 数据卡 |
+| F5 | 提交接口（仓库 v2，2026-08-21 推送）：Policy 类 metadata / get_action(obs) / reset()；obs=4 路 RGB + 双臂 7-DOF + EE pose + 夹爪 + lower_body[15] + 语言；动作=joint/ee 二选一 + 夹爪 + **必返 action.pivot[7]**；N 台真机随机评测、8765 起 N 个连续端口；**§6：逐步延迟及其变异性可能计入结果可信度展示** | github.com/unitreerobotics/unibot_submission（README + commits API） |
+| F6 | ★ **规则手册正文首次抓取成功**（上轮失败的飞书文档经 r.jina.ai 渲染代理读取；至 §2.2，其后章节仍因懒加载截断）：见 F6a–F6g | scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（2026-12-05） |
+| F6a | ★ **强制单模型**：「所有任务须基于同一模型完成，不得混合使用多个模型一起进行测试，但对模型类型不作限制（World Model、VLA 均可）」 | 规则手册 §1.1 |
+| F6b | ★ **评测分布量化**：通才赛道 = 32 任务 × 每任务 10 次运行；**5 类泛化各出现 2 次**（位置 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰）；未见物品=同类不同外观替换物；人为干扰=执行中临时改变物品位置 | 规则手册 §2.1 |
+| F6c | ★ 单次执行上限 **180 秒**，超时记失败、按执行情况计步骤分 | 规则手册 §2.1 |
+| F6d | ★ 排序：32 任务总平均成功率 → 总平均步骤分 → **提交日期早者靠前** | 规则手册 §1.2 / §4.3 |
+| F6e | ★ **不计分的单任务测试通道**开放（评测单任务成功率与过程分，不入排行榜）——官方认可的调试飞轮 | 规则手册 §1.2 |
+| F6f | ★ 每队可获得 32 任务全部真机数据；数据集合集官方链接 | 规则手册 §2.2 |
+| F6g | 手册 §2.3–§6（部署规范细节、4.2 得分计算公式、4.3.1 入围条件、5 赛事声明、联系方式）**未能抓取**；评测数据留存/训练合规条款仍未核实，P-05 合规闸门保留 | 同 F6（懒加载截断） |
 
-**由 F4/F5 得出的三个赛制洞察**（后续所有创新点的地基）：
-1. **评测时只有 RGB、没有深度**，但头相机是校正立体对 → 评测端可自行算深度（立体重建），标定模块有物理抓手。
-2. **多机评测（N 台、随机顺序）+ 单一模型** → 各台机器的相机外参/安装差异是隐性系统性误差源；谁能让一个模型「感知层面对整机差异不变」，谁就白拿泛化分。
-3. **官方演示数据里头相机在动（`action_d435`）** → 赛方认可「主动感知」行为；同时 `pivot` 通道语义未明（pivot_3..5），是接口工程中需向官方确认的高杠杆开关。
+## 1. 由新事实导出的四个赛制洞察（本轮所有创新的地基）
 
-## 1. 头部方案画像与瓶颈假设（榜单未公开，以下为推断）
+1. **每任务 20% 的计分运行必然被人为干扰**（F6b：5 类 × 2 次，其中 2 次是执行中搬动物体）。无「重感知 + 恢复」能力的模型在该轴结构性趋零；即使其余四轴全对，任务成功率天花板也被压到 ~80%。结合「榜首 <30%」情报：**失败质量里必有大量「可检测、可恢复」的近失败**（抓偏、放错槽、被拨动后停滞）。
+2. **单模型规则（F6a）划定了合法的自适应边界**：参数侧路由/多模型切换被禁；但「一个模型 + episode 内非参数记忆（自标定、语义地图、检索缓存）」仍是单模型——**自适应预算应从权重侧移到感知/记忆侧**，这正是 SC2M 的架构取向，规则反而强化了它。
+3. **单任务不计分通道（F6e）是官方认可的调试飞轮**：可在不打脏排行榜的情况下按任务迭代；「评测期数据能否用于训练」仍需查 §5（F6g），P-05 保留合规闸门但风险大降。
+4. **180 秒预算（F6c）把「重试」变成可计算的资源分配问题**：T_a=16 @30fps ⇒ 每次调用 0.53s，180s ≈ 337 次调用；一次恢复重试约耗 10–20s，全程最多容纳 ~2–3 次重试；临近超时应切换「步骤分止损」模式（保已完成步骤的分而不是追求完成）。
 
-**画像**：竞品大概率是 π0 / OpenVLA-OFT / GR00T N1.5 级 VLA，在 32k episodes 上微调，joint 空间 + 动作块输出，4 路相机原始帧输入。
+## 2. 头部方案画像与瓶颈假设（榜单未公开，推断 + 新证据强化）
 
-**瓶颈假设**（对应五类泛化轴）：
-- B1（未见物品）：VLA 对训练分布外物品的抓取点泛化弱 → 需要开放词汇感知 + 几何 affordance 先验。
-- B2（干扰物）：逐帧 egocentric 特征无时间持续性，干扰物入画即污染特征 → 需要场景级记忆与「注意什么/忽略什么」的显式结构。
-- B3（背景/位置）：背景变化破坏低层纹理特征；位置变化叠加多机外参差异，双重放大 → 需要度量统一的典范坐标系。
-- B4（精细接触）：PlugCharger / ZipUp / SyringeWaterTransfer / PlugInEthernet 类任务无力觉，纯视觉成功天花板低 → 步骤分主要捞分点，但短期难根治，优先保「接近-对准」质量。
-- B5（人为干扰）：评测者拨动物体 → 需要快速重感知与目标重定位，同样指向场景记忆。
+画像不变：π0 / OpenVLA-OFT / GR00T 级 VLA，32k episodes 微调，joint + 动作块，4 路相机原始帧。新证据带来的更新：
+- **B1（未见物品）**：F6b 确认「同类不同外观」——正是对象中心接地（P-09）的构造性目标场景。
+- **B2/B5（干扰物 / 人为干扰）**：F6b 确认人为干扰=执行中改变物品位置 ⇒ 逐帧 egocentric 特征既无持续记忆也无重定位机制 ⇒ **该轴是头部方案最可能的共性失分区**（20% 运行 × 高失败率）。
+- **B4（精细接触）**：PlugCharger / PlugInEthernet / SyringeWaterTransfer / Unlock / ZipUp 无力觉天花板仍在；步骤分可部分捞回（F6c：按执行进度给分）。
+- **B6（新）时间管理**：180s 上限 + 步骤分 ⇒ 「卡死在某一阶段直到超时」是最差行为；需要显式预算与止损。
 
-**结论**：B1/B2/B3/B5 四条瓶颈都指向同一个缺口——**「稳定的、度量统一的、跨帧持续的场景级感知基座」**。这正是三个灵感词的交汇处。
+## 3. 灵感词交叉分析 → 统一命题
 
-## 2. 灵感词交叉分析 → 统一命题
+- **成功率（词 1）是度量，其余两词是它的两条实现路径**：p' = p + (1−p)·d·b·q − p·f·ε（命题 3）表明提升成功率的两个乘法因子——检出率 d 与恢复成功率 q——分别由「目标检测」（词 2）与「恢复宏动作」提供。
+- **目标检测（词 2）是三重底座**：对象中心动作解码（未见物品轴）、位移/干扰检测信号（人为干扰轴）、目标槽占用判定（成功/进展信号）。它宿生于上轮的 BEV 语义地图，把 P-02 从「地图」升级为「检测-地图-验证」的感知闭环。
+- **机器人竞赛（词 3）是元层**：单模型规则重划 P-10；单任务不计分通道重划 P-05；提交日期 tie-break 决定提交节奏；180s 预算决定重试经济学。竞赛视角还引入「checkpoint 锦标赛」（离线 replay 上模型自竞争选部署权重）。
 
-三个词不是三个孤立创新点，而是一条感知基座链：
+**统一命题（SC2M-2）**：在 SC2M 四级流水线（自标定 → 典范化 → 语义地图 → 地图条件化策略）之上，加装 **VCR 闭环（Verify–Correct–Retry）**：检测栈提供对扰动的持续观测，验证器把地图状态折叠成「阶段 × 失败模式」判定，恢复宏在 180s 预算内做受控重试，并把五泛化轴的失分转化为「检出→恢复」的可优化问题。
 
-- **手眼标定（词 2）**：机械臂本身就是标定板。episode 开始时双臂处于已知 FK 位姿（obs 直接给出 `*_ee_pose_gripper_base`），在头相机图像里检测夹爪 + 立体深度 → 求头相机外参（AX=XB / PnP 最小二乘）；头↔腕相机特征匹配（LoFTR 类）→ 求腕相机外参。全程无标定板、每台评测机自动完成、秒级。
-- **语义地图（词 1）**：在标定出的桌面坐标系里，把头相机双目深度 + 开放词汇检测 + 实例追踪，升维成一张 **metric BEV 语义地图**：每个物品有类别 / 3D 位置 / 外观 embedding / affordance / 不确定度；指令解析出目标槽；被手腕遮挡的物品走遮挡传播（记忆 + 协方差膨胀）。它直接对抗 B2/B5，并把「未见物品」问题拆成「检测任意物品 + 学几何化 affordance」两个更易泛化的子问题。
-- **数据规模（词 3）**：有了「标定 + 地图 + 分割掩码」，32k 原始 episodes 可以被 **3D 一致地**增广：换背景（inpainting/重光照）、塞干扰物（贴合透视的 cut-paste）、换物品实例、抖相机位姿（重投影）——每个原始 episode 产出 O(10–100) 个对齐五泛化轴的变体，等效数据放大 1–2 个数量级而零真机时间。同时地图给 VLA 提供稠密辅助监督（图像系抓取/目标关键点头），把「数据规模」同时用于「更多数据」和「更高效用数据」。
-
-**统一命题**：把评测端的「看」重构成 **「自标定 → 典范化 → 语义地图 → 地图条件化策略」** 四级流水线；数据侧用同一套 3D 表示做一致增广。名字：**SC2M（Self-Calibrating Semantic Scene Memory）**。
-
-## 3. 创新点清单（持续迭代 · 第 1 版）
+## 4. 创新点清单（持续迭代 · 第 2 版）
 
 > 字段：动机 / 与现有方案差异 / 可行性 / 所需资源 / 落地步骤 / 风险 / 状态。
 
-### P-01 在线自标定与观测典范化（手眼标定）【本轮新增 · 核心】
-- **动机**：F5 的 N 台真机随机评测 + 单模型 ⇒ 单元间相机外参差异是纯亏的系统性误差；官方数据（F4）已提供全部标定所需字段（FK 位姿 + ee pose + 立体对）。
-- **差异**：现有 VLA 参赛方案直接吃原始像素，把单元差异当「分布偏移」硬扛；本方案在 `reset()` 里 1–2 秒内完成每机自标定，把所有机器的观测拉齐到同一桌面坐标系。
-- **可行性**：高。AX=XB/PnP 均为成熟方法；头相机立体对给深度；腕相机用头↔腕特征匹配。无需任何标定板。
-- **资源**：无 GPU 训练需求；实现约 2 人周；标定仅在 episode 开始执行。
-- **步骤**：① 表平面 RANSAC + 工作区边界 → 桌面系 W 定义；② 夹爪检测（小 keypoint 网络，用官方数据自监督训练）+ 立体深度 → 多姿态最小二乘解头相机外参；③ LoFTR 头↔腕匹配 → PnP 解腕相机外参；④ 输出典范化算子 K（BEV 单应 + ee pose 坐标变换）。
-- **风险**：腕相机与头相机视差过大导致匹配失败（缓解：双臂静置示教位姿态 + 多帧聚合 + 失败时退化为「腕相机不标定、仅作原始视觉上下文」）。
-- **状态**：本轮立项，进入深化。
+### P-01 在线自标定与观测典范化（手眼标定）【第 1 轮立项 · 本轮维持 · 深化】
+- 动机/差异/可行性/步骤/风险：同第 1 轮（AX=XB 无标定板自标定 → 典范化到桌面系 W；F4/F5 提供全部所需字段；N 机随机评测下「整机不变性」收益）。本轮补充：F6b 的多机评测与 F5 §6 延迟可信度均不改变其设计；标定自检残差门限 15 mm 不变。
+- 状态：深化中；第一优先级仍是用官方数据实测 (ε_R, ε_t) 残差分布（假设 A1 验证）。
 
-### P-02 桌面 BEV 语义地图记忆（语义地图）【本轮新增 · 核心】
-- **动机**：B2/B5（干扰物、人为干扰）是逐帧感知的结构性缺陷；32 任务多为多物体场景（OrganizeBookshelf、SpellRobot、FruitSorting），目标槽必须持久跟踪。
-- **差异**：现有 VLA 无显式场景记忆；本方案维护 allocentric 地图：实例（类别/3D 位置/外观/affordance/不确定度）+ 指令解析出的目标槽 + 干扰物集合 + 遮挡传播。
-- **可行性**：高。YOLO-World 开放词汇检测 + SGBM/RAFT-Stereo + 匈牙利匹配追踪，均为现成组件；10 Hz 异步线程即可。
-- **资源**：单卡推理 ~25–45 ms/帧；训练仅需轻量 keypoint/追踪头。
-- **步骤**：① 立体深度管线；② 开放词汇检测 + 掩码（SAM2 Fast）；③ BEV 投影 + 实例追踪 + 目标槽解析（小 LLM 或规则模板）；④ 遮挡传播与不确定度管理。
-- **风险**：短基线深度噪声（缓解：平面先验 + 时序滤波）；开放词汇漏检新物品（缓解：腕相机近距二次确认 + 检测器阈值放宽 + 地图侧保守补全）。
-- **状态**：本轮立项，进入深化。
+### P-02 桌面 BEV 语义地图记忆（语义地图）【第 1 轮立项 · 本轮角色升级】
+- 本轮升级：地图新增宿主职责——为 P-08 验证器提供「目标槽占用 / 实例位移 / 遮挡传播」状态流；为 P-09 提供检测融合的追踪层。地图实例新增字段：`slot_binding`（是否目标槽）、`displacement_since_seen`、`grasp_affordance`（由 P-09 关键点头填充）。
+- 状态：深化中；与 P-08/P-09 联合设计接口。
 
-### P-03 地图条件化 VLA + 辅助关键点头（架构）【本轮新增】
-- **动机**：地图必须「喂给」策略而非仅作外挂；稠密辅助监督提升 32k episodes 的数据利用效率。
-- **差异**：现有 VLA 仅吃图像 token；本方案给骨干（π0 类 flow-matching 或 OpenVLA-OFT）追加地图 token（每实例一个 + 目标槽 + 干扰物标记）与 BEV patch token，并加两个辅助头：图像系抓取关键点热图、EE 目标关键点；另加 cycle 一致损失（动作解码的 EE 目标反投影进 BEV 必须落在地图实例上）。
-- **可行性**：中高。token 注入在主流 VLA 骨干上都是小改动；辅助头是标准多任务损失。
-- **资源**：8×A100/H100 数天微调；LoRA 可省一半。
-- **步骤**：① 冻结底座 → 训地图编码器与辅助头；② 全参/LoRA 联训；③ cycle 损失加权调度。
-- **风险**：地图-策略信用分配弱（缓解：cycle 损失 + 辅助头 + 课程式注入）；token 挤占视觉容量（缓解：实例 token ≤ 16 个）。
-- **状态**：本轮立项，与 P-02 联动。
+### P-03 地图条件化 VLA + 辅助关键点头（架构）【第 1 轮立项 · 维持】
+- 本轮补充：与 P-09 的对象中心解码二选一或叠加（E2 消融裁决）；F6a 单模型规则不影响本项（仍是单模型）。cycle 损失与辅助头设计不变。
+- 状态：维持；等 P-01/P-02 原型数据到位后启动阶段①训练。
 
-### P-04 3D 一致数据增广 ×32k（数据规模）【本轮新增】
-- **动机**：五泛化轴恰好对应四类可控变化（位置/背景/干扰物/物品）；真机数据不可再采集（无机器人权限），唯一规模化路径是把 169 小时官方数据「结构化放大」。
-- **差异**：普通 2D 增广破坏动作-视觉对齐；本方案在「BEV 地图 + 分割掩码 + 标定相机参数」表示上做增广再重渲染，动作轨迹经坐标变换保持 3D 一致。
-- **可行性**：中高。透视贴合 cut-paste + 扩散重光照/inpainting + 重投影均为可用工具；一致性由标定保证。
-- **资源**：增广管线 GPU 数天；存储 ~1 TB。
-- **步骤**：① 每 episode 离线提取地图+掩码+相机参数；② 四类增广算子（背景/干扰物/物品/位姿）；③ 质量过滤（重投影误差 + 检测器一致性）。
-- **风险**：增广伪影造成域差距（缓解：增广强度课程 + 真实数据混比 ≥30%）；扩散编辑改变物体身份导致标签漂移（缓解：仅对非任务关键区域做生成式编辑）。
-- **状态**：本轮立项。
+### P-04 3D 一致数据增广 ×32k（数据规模）【第 1 轮立项 · 本轮对齐泛化轴】
+- 本轮升级：增广算子与 F6b 的五泛化轴**逐一对齐命名**（A_pose→位置轴、A_dist→干扰物轴、A_bg→背景轴、A_obj→未见物品轴），并新增 **A_int：人为干扰轴专用变体**——在 episode 中段对被操作物体施加瞬时位移（对应官方干扰形式），产生「扰动后重对准」的监督数据，直接服务 P-08 训练。
+- 状态：立项；A_int 为本轮新增算子。
 
-### P-05 评测槽位数据飞轮（数据规模 · 合规冻结）【本轮新增 · 冻结】
-- **动机**：评测接口本身把 obs 推给选手服务器——每次预约评测都在产出真实评测分布上的轨迹；用地图做伪标签（物品是否到达目标槽）可得稀疏奖励，支持拒绝采样微调（RT 式）。
-- **差异**：所有方案都在「测」，没人把评测运行变成「训练数据」。
-- **可行性**：技术可行性高；**合规性未知**——规则手册（F6）未能核实是否允许留存评测期数据。
-- **资源**：复用 P-03 训练栈。
-- **步骤**：先向官方确认合规 → 若允许，两轮评测间做拒绝采样微调 + 失败案例 DAgger（地图显示「近失」的回合）。
-- **风险**：过拟合评测场景（评测随机化场景，风险可控但需监控）；违反规则则取消资格。
-- **状态**：**冻结**，仅保留设计，合规确认前绝不启用。
+### P-05 评测数据飞轮（数据规模 · **本轮重划：冻结 → 条件启用**）
+- 动机：F6e 单任务不计分通道 = 官方认可的调试路径；在该通道的运行中，评测端照常把 obs 推给选手服务器，地图可做伪标签（目标槽占用）。
+- 重划内容：启用范围从「一切评测运行」收缩为「仅单任务不计分通道」；计分运行的数据只落盘不训练，直到 §5 条款核实或官方书面确认。
+- 步骤：① 落盘所有通道 obs（本方服务器技术上必然持有）；② 仅在单任务通道上跑拒绝采样微调实验；③ 向官方确认留存条款后决定是否扩展。
+- 风险：§5 赛事声明未核实（F6g）；若明文禁止训练使用，则彻底关闭训练侧、仅保留失败诊断用途。
+- 状态：**条件启用**（合规闸门保留，范围缩小）。
 
-### P-06 接触精细任务腕相机微策略（backlog）【保留】
-- **动机**：B4。PlugCharger/ZipUp 等任务的「最后一厘米」。
-- **差异**：主 VLA 输出粗目标 → 腕相机近距微策略（小 CNN + 闭环伺服）接管插入/拉链段；两段式架构。
-- **可行性**：中；段切换判据（地图状态：夹爪已闭合+EE 在目标邻域）可定义。
-- **状态**：backlog，待 P-01~04 主线见效后启动（避免首轮摊子过大）。
+### P-06 腕相机近距微策略【第 1 轮 backlog · 本轮修剪：并入 P-09】
+- 理由：其「近距二次确认 + 闭环伺服」机制与 P-09 的对象中心接地共享同一检测/关键点栈，独立立项造成重复工程；并入后作为 P-09 的近距阶段（final-5cm 伺服）。
+- 状态：**已并入 P-09**（修剪记录）。
 
-### P-07 推理服务与接口工程：共享后端 + 时间集成 + 量化（接口工程）【本轮新增】
-- **动机**：F5 §6：逐步延迟及其变异计入结果可信度；N 端口共享后端需并发与状态隔离；动作块间平滑度影响执行质量。
-- **差异**：把 UB-G2 遗产的「异步双通道 + 置信度加权采纳」转世为：感知线程（地图）异步于策略推理；动作块重叠 + 指数时间集成抑制抖动；FP8/INT8 量化 + 连续批处理稳定尾延迟。
-- **可行性**：高，纯工程。
-- **步骤**：① 每端口轻量 ws worker + 全局 batched 推理服务；② per-port episode 状态隔离（reset/历史）；③ `obs_delta_indices` 最小化（只订 4 相机 + 3 帧状态历史）+ `image_resize` 降载；④ 尾延迟监控。
-- **风险**：并发下 GPU 排队导致尾延迟（缓解：保守并发上限 + 每端口软超时回放上一动作块尾部）。
-- **状态**：本轮立项，随 P-03 落地。
+### P-07 推理服务与接口工程（接口工程）【第 1 轮立项 · 本轮纳入时间预算】
+- 本轮升级：F6c 180s 预算纳入服务层——每端口维护 episode 计时器，向 P-08 提供「剩余预算」信号；超时前 40s 触发止损模式建议（仅供验证器参考）。pivot_3..5 语义确认事项保留（官方渠道）。
+- 状态：随 P-03 落地。
 
-**修剪记录**：UB-G2 全线（轮足/情感计算）因平台不匹配封存；其可迁移思想仅保留 P-07 一条。
+### P-08 闭环验证-重试层 VCR：Verify–Correct–Retry（成功率）【本轮新增 · 核心】
+- **动机**：F6b 人为干扰轴占每任务 20% 计分运行且形式明确（搬动物体）；「榜首 <30%」意味着失败质量大、可恢复比例高；F6c 180s 预算允许 2–3 次受控重试。命题 3 给出期望收益：p=0.25, d=0.7, q=0.45, b=0.85 ⇒ p'≈0.45（+20pp）。
+- **差异**：现有 VLA 动作块输出是开环的——扰动发生后策略继续执行过期计划直至超时；本方案把「检测到失败模式」显式化为仲裁事件：截断当前动作块、注入恢复宏。官方明文允许 World Model 路线（F6a），验证器可视为「地图级微型世界模型」（预测下一步地图状态并比对），为后续升级留口。
+- **可行性**：高。验证器输入全部来自 P-02 地图 + 本体状态（无新传感器）；失败模式可从 32k episodes + P-04/A_int 扰动变体自动标注；恢复宏 = 受条件约束的短动作段（重接近/重抓取/拨开干扰物/重典范化），复用主 VLA 加 prompt/条件即可，无需新训练范式。
+- **失败模式库**：m1 目标位移（地图 Δ>5cm）→ 重定目标；m2 抓空（夹爪闭合 ∧ 力/视觉判空）→ 腕相机关键点重伺服；m3 中途掉落 → 重接近；m4 外部移动（F6b 形式）→ 刷新地图重规划；m5 超时风险 → 步骤分止损。
+- **资源**：验证器为地图 token 上的小 MLP/GRU 头（<10M 参数，1 GPU 天）；恢复宏复用主模型。
+- **步骤**：① episodes 上自动标注阶段-失败事件，训验证器；② E5 扰动 replay 测 (d, q, 误触发率 f)；③ 接入 get_action 仲裁（滞回：连续 2 次检出 + 最小间隔 1s + 每阶段 ≤2 次重试）。
+- **风险**：误触发打断正常执行（缓解：滞回 + 弃权模式 + ε 预算）；恢复宏震荡（缓解：阶段间滞回 + 尝试上限）；验证器分布偏移（缓解：A_int 增广 + 单任务通道实测校准）。
+- **状态**：本轮立项，与 P-02/P-09 联合设计。
 
-## 4. 形式化骨架
+### P-09 检测锚定对象中心接地 OCG：Object-Centric Grounding（目标检测）【本轮新增 · 吸收 P-06】
+- **动机**：F6b 未见物品=同类不同外观 ⇒ 像素纹理记忆必然失效；把动作解码锚定在检测框/关键点定义的对象坐标系上，泛化问题从「策略的 OOD」收缩为「检测器的召回」——后者可用开放词汇 + 增广（P-04）压到很低。检测同时是 P-08 的信号源（位移=框残差）与 P-02 的实例来源。
+- **差异**：现有 VLA 直接从像素回归动作；本方案 VLA 动作头输出对象系偏移 δ（位置以 bbox 尺度归一化、抓取偏航以对象主轴为参考），a = T_o ⊕ δ；检测置信度低时回退地图系。近距阶段（final-5cm）用腕相机关键点伺服（原 P-06 并入于此）。
+- **可行性**：中高。检测栈 = YOLO-World-S（开放词汇，词表=32 任务物品名 + object 兜底）+ SAM2-Fast 掩码 + 轻量抓取关键点头（<30M，异步 10 Hz，不进策略关键路径）；监督来源：32k episodes 的夹爪闭合时刻 EE 位姿反投影到对象掩码（自监督，无需人工标注）。
+- **资源**：1×A100 数天（检测栈 + 关键点头）；VLA 解码器改造并入 P-03 训练。
+- **步骤**：① 32k 帧自动标注（SAM2 + 闭合时刻事件）；② 训关键点头 + 对象系解码器（P-03 阶段②并入）；③ 腕相机 5Hz 近距验证；④ 未见物品分层留出评测（E6）。
+- **风险**：检测漏检罕见物品（缓解：object 兜底类 + 腕相机确认 + 低置信回退地图系）；对象系与策略系坐标冲突（缓解：置信度门控平滑切换）。
+- **状态**：本轮立项（含 P-06 遗产）。
 
-### 定义 1（评测形式化）
-评测为部分可观测 MDP：策略 $\pi_\theta(a_t \mid o_{t-k:t}, \ell)$，$\ell$ 为语言指令；泛化轴 $g \in \{\text{位置},\text{干扰物},\text{背景},\text{未见物品},\text{人为干扰}\}$；得分 = 平均成功率 ⊕ 步骤分（分步给分，满分 100）。SC2M 引入内部状态 $M_t$，策略变为 $\pi_\theta(a_t \mid o_{t-k:t}, M_{t'}, \ell)$，$t'$ 为最近一次地图刷新（异步，新鲜度约束见 P-07）。
+### P-10 单模型合规的权重特化（机器人竞赛 · **合规重划**）【本轮重划】
+- 原方案（第 1 轮未立项，本轮 inspiration 触发时曾考虑「专才 LoRA + 指令路由」）因 **F6a「不得混合使用多个模型」** 被否——运行时路由/适配器切换实质构成多模型，禁用。
+- **重划内容**：任务聚类（放置族 / 插入精密族 / 变形物族 / 双手族）训 LoRA 专才 → **权重合并（task arithmetic / model soup）成单一权重集**部署——部署形态是单模型，合规；无任何运行时分发。
+- 可行性：中（合并后性能不一定超过共享底座，E2 消融裁决；不达预期即放弃，沉没成本低——LoRA 训练本身已在 P-03 阶段②）。
+- 风险：合并损益不可控（缓解：仅合并同族专家、保留共享底座初始化）；规则解释歧义（缓解：合并后无推理时分发，属保守解释）。
+- 状态：**重划立项**（低优先级，P-03 主线见效后再做）。
 
-### 定义 2（自标定与典范化）
-桌面系 $W$：原点为桌面中心、$z$ 轴向上、$x$ 轴沿机器人基座朝向。episode 开始时双臂静置于已知位姿 $q^{(j)}$，obs 给出 FK 末端位姿 $p_B^{(j)} \in \mathbb{R}^3$（基座系）；头相机图像中检测夹爪得像素 $u^{(j)}$，立体对校正后深度 $d^{(j)}$ → 相机系 3D 点 $p_C^{(j)}$。头相机外参 $(R_h, t_h)$ 由最小二乘
-$$(R_h, t_h) = \arg\min_{R \in SO(3),\, t} \sum_j \| R\, p_C^{(j)} + t - p_B^{(j)} \|^2$$
-解出（即在线手眼标定，无标定板）。腕相机外参同理：头↔腕静止场景特征匹配点对 $\{(p_C^{(i)}, p_{Cw}^{(i)})\}$ 代入同式。**典范化算子** $\mathcal{K}$：把头相机图像经桌面平面单应重投为 metric BEV（δ=5mm/px），并把 `*_ee_pose_gripper_base` 表达到 $W$。
+### P-11 竞赛运营学（机器人竞赛）【本轮新增】
+- **动机**：F6d 提交日期 tie-break、F6e 单任务免费调试通道、F6c 180s 预算、F1 每任务分步得分点——竞赛分数不只由模型决定，还由「迭代节奏 × 工程时间分配 × 提交策略」决定。
+- **内容**：① 32 任务 ROI 表（技能聚类 × 步骤分拿分点 × 预估难度），决定增广/调参优先级；② 提交节奏：E1 离线门通过后立即提交 v0 占位（tie-break 收益），此后每轮迭代重提交；③ 单任务通道迭代日历（每周按失败归因选 2–3 个任务定向调试）；④ checkpoint 锦标赛：离线 replay 上让候选权重互相「比赛」（分轴成功率 + MMD），选部署权重——竞赛即评测方法学。
+- 可行性：高（纯流程 + 已有基础设施）。
+- 风险：过拟合单任务通道观测到的场景（缓解：通道与计分运行共享泛化随机化设定 F6b，风险可控）。
+- 状态：本轮立项，随 E3 真机轮次生效。
 
-### 定义 3（语义地图）
-$$M_t = \{(\hat c_i, \hat p_i, \hat b_i, \phi_i, a_i, \Sigma_i)\}_{i=1}^{n_t} \;\cup\; S_{\text{goal}}(\ell) \;\cup\; D_t$$
-其中实例 $i$：类别、$W$ 系 3D 位置、bbox、外观 embedding、affordance（抓取点分布）、协方差；$S_{\text{goal}}(\ell)$ 为指令解析出的目标槽集合；$D_t$ 为干扰物集合。更新：匈牙利匹配（BEV IoU + 外观余弦）→ 卡尔曼式位置更新；遮挡时位置 dead-reckoning、$\Sigma$ 膨胀；$\Sigma$ 超限实例仅提供低权重 token。
+**修剪记录（第 2 轮）**：P-06 并入 P-09（共享检测栈，避免重复工程）；P-10 的「运行时路由」分支因 F6a 删除；P-05 启用范围收缩至单任务不计分通道。UB-G2 维持封存。
 
-### 定义 4（地图条件化策略）
-$$\pi_\theta(a_t \mid o_{t-k:t},\, \text{Enc}_\phi(M_{t'}),\, \ell), \quad \text{Enc}_\phi(M) = [\,z_{i_1},\dots,z_{i_n},\, z^{S}_{\text{goal}},\, z^{D},\, \text{BEV patches}\,]$$
-辅助头：图像系抓取关键点热图 $H_{\text{grasp}}$、EE 目标关键点 $H_{\text{ee}}$；cycle 损失 $L_{\text{cyc}} = \mathrm{Chamfer}(\text{BEV}(\hat p^{\text{ee}}_{\text{decode}}),\, \{\hat p_i\})$。
+## 5. 形式化骨架（在第 1 轮定义 1–5 / 命题 1–2 之上新增）
 
-### 定义 5（3D 一致增广算子）
-$\mathcal{A} = \{A_{\text{bg}}, A_{\text{dist}}, A_{\text{obj}}, A_{\text{pose}}\}$，均定义在（原始帧 + 掩码 + 地图 + 标定参数）上：$A_{\text{bg}}$ 换背景（inpainting/重光照）、$A_{\text{dist}}$ 插入干扰物（透视贴合 cut-paste）、$A_{\text{obj}}$ 替换任务无关/任务物品外观（保几何）、$A_{\text{pose}}$ 相机位姿抖动（重投影）。动作与状态经坐标变换保持 3D 一致，故监督信号不漂移。
+### 定义 6（进展验证器与失败模式）
+给定地图状态 $M_t$（定义 3）与本体状态 $s_t$，验证器
+$$V_\psi(M_t, s_t) = (\hat{\text{stage}}_t,\ \hat{m}_t,\ c_t),\quad \hat m \in \{\text{正常}\} \cup \{m_1..m_5\}$$
+阶段机 $\hat{\text{stage}} \in \{\text{接近}, \text{抓取}, \text{搬运}, \text{放置}\}$；$c_t$ 为置信度。仲裁规则：当 $\hat m \ne \text{正常}$ 连续 $\tau=2$ 次且距上次恢复 $\ge 1\,\text{s}$ 且该阶段重试次数 $<2$ 时，截断当前动作块并注入失败模式 $m$ 对应的恢复宏 $\rho(m)$；全程受 180s 预算约束（F6c），$t_{\text{rem}}<40\,\text{s}$ 时建议切换止损模式（保已达成步骤的分值）。
 
-### 命题 1（标定误差传播与整机不变性）
-设自标定后残差为旋转 $\epsilon_R$、平移 $\epsilon_t$，头相机距桌面高 $h$，则 BEV 位置误差
-$$\|\Delta p_W\| \le \epsilon_t + \epsilon_R \cdot h + \epsilon_{\text{depth}}$$
-取 $\epsilon_R \le 1^\circ,\ \epsilon_t \le 5\,\text{mm},\ h \approx 1.1\,\text{m}$ 得 $\|\Delta p_W\| \lesssim 2.5\,\text{cm}$（与手部抓取容差同量级）。关键性质：典范化把 N 台评测机的观测分布**拉齐到同一 $W$ 系分布**——单元差异从「策略必须吸收的分布偏移」变为「感知模块内部一个有界的、可估计的误差项」。若策略对 $W$ 系输入 $L_p$-Lipschitz，则成功率损失被 $L_p \cdot \|\Delta p_W\|$ 一致地界住，且**与具体哪台机器无关**。
+### 定义 7（对象中心动作解码）
+检测栈输出目标实例位姿估计 $T_o \in SE(2)$（桌面系）与尺度 $\sigma_o$；动作头输出 $a_t = T_o \oplus (\sigma_o \odot \delta_\theta)$，$\delta_\theta$ 为 VLA 在对象系中的归一化偏移。检测置信度低于阈值时回退 $a_t = \delta_\theta^{(W)}$（地图系直出）。
 
-### 命题 2（干扰物抑制的信息论证）
-标准 VLA 的输入互信息含非任务变异项 $I(o; \text{背景}, \text{干扰物})$；SC2M 把干扰物身份编码进 $z^D$ 并施加注意力偏置，等效于策略的充分统计量从 $o$ 收缩到 $(o \downarrow M\setminus D_t)$。训练分布经 $A_{\text{dist}}$ 增广后，背景/干扰物边缘分布被随机化，$I$ 项被显式最小化（与 VIB 同型论证）：策略的互信息预算被重定向到「实例位置 × 目标槽」这一任务充分统计量上。这是 B2/B3 轴泛化增益的机制解释。
+### 命题 3（受控重试的期望成功率增益）
+设基础单尝试成功率 $p$，验证器对失败的检出率 $d$、误触发率 $f$（误触发造成的成功损失折算 $\varepsilon$），检出后恢复宏在剩余预算内成功的联合概率 $b\cdot q$，则
+$$p' \;=\; p \;+\; (1-p)\,d\,b\,q \;-\; p\,f\,\varepsilon .$$
+取保守场景 $p=0.25,\ d=0.7,\ b=0.85,\ q=0.45,\ f\varepsilon=0.05$：$p' \approx 0.25 + 0.201 - 0.0125 \approx 0.44$（**+19pp**）。关键结构：人为干扰运行（F6b 每任务 2 次）中 $p$ 显著更低而 $d$ 显著更高（位移是显性信号，地图直接可见），故增益集中于最弱轴——**重试的边际收益与泛化弱轴重合**。步骤分侧：失败后恢复通常保留已达成步骤的分值（F6c 按执行进度计分），故上式还低估总分类收益。
 
-## 5. 本轮最大风险
+### 命题 4（对象中心不变性）
+设物体放置变换 $g \in SE(2)$，检测器给出 $\hat T_o = g\,T_o^{true} + \eta$（估计噪声 $\eta$）。若解码器仅以 $(\hat T_o, \sigma_o)$ 为参考输出 $\delta_\theta$ 且策略对 $\eta$ Lipschitz，则成功率对 $g$ 不变性成立：
+$$\pi(a \mid g\cdot o) \;=\; g \cdot \pi(a \mid o) + O(L\,\|\eta\|).$$
+即「未见物品/位置」两轴的泛化缺口从策略侧 $O(\text{OOD}_{policy})$ 转移为检测器侧 $O(\|\eta\|)$——后者由 P-04 增广与开放词汇词表直接压制。与命题 1（整机不变性）同构：**把分布偏移从策略必须吸收的量，变成感知模块内部有界可估计的误差项**。
 
-**一句话**：整条 SC2M 链条的收益都押在「评测端立体对 + FK 位姿足以支撑 cm 级自标定」这一假设上——若官方头相机基线过短或评测端图像与数据集校正参数不一致（假设 A1 未验证），标定误差将超过抓取容差并连带地图失准；因此下周第一优先级是用官方数据复现标定管线并测残差分布，在拿到真机评测前把 $\epsilon_R, \epsilon_t$ 的可达范围变成实测数字，而不是设计假设。
+### 命题 1/2（承第 1 轮）
+标定误差传播与整机不变性（$\|\Delta p_W\| \lesssim 2.5$ cm，与具体机器无关）；干扰物抑制的信息论证（互信息预算重定向到任务充分统计量）。均维持，且命题 2 的增广随机化项由 P-04/A_int 扩展到人为干扰轴。
 
-## 6. 外部信息来源（检索日期 2026-12-05）
+## 6. 本轮最大风险
 
-1. UniBot 世界挑战赛官网（赛事愿景/任务集/榜单）：https://unibot.unitree.com ；challenges.html；leaderboard.html
-2. 参赛规则手册（飞书，未能抓取正文）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （中文）、https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （英文）
-3. 提交模板与接口规范：https://github.com/unitreerobotics/unibot_submission
-4. 官方数据集合集与数据卡：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-5. 外部检索（榜单/新闻，无公开成绩）：html.duckduckgo.com，关键词「UniBot-V1 challenge Unitree leaderboard」「UniBot Unitree 挑战赛 成功率」
+**一句话**：VCR 链条（P-08）的收益押在「失败可检测（d 高）且恢复宏在 180s 内可完成（b 高）」上——若头部方案的失败其实是「抓取阶段就系统性失败」（而非后段可恢复失败），重试只是重复失败；因此 E5 扰动 replay 必须先测出失败模式的**阶段分布**（接近/抓取/搬运/放置各占多少），验证「可恢复失败占多数」后再投入仲裁工程；同时用单任务不计分通道（F6e）在 2–3 个任务上做最小真机验证，把 (d, q) 从假设变成实测。
+
+## 7. 外部信息来源（检索日期：2026-12-05）
+
+1. UniBot 官网：https://unibot.unitree.com ；challenges.html（任务集 + 每任务得分点）；leaderboard.html 与 runs.html（均「Coming Soon」）
+2. ★ 参赛规则手册（本轮经 r.jina.ai 渲染代理抓取成功，至 §2.2）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （任务介绍 wiki：https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg 为 JS 表格，未能抓取）
+3. 提交模板与接口规范（v2，2026-08-21）：https://github.com/unitreerobotics/unibot_submission ；commits API
+4. 官方数据集合集（32 任务清单核实）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；数据卡 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+5. 外部检索（DuckDuckGo lite/html）：无公开榜单成绩或头部方案报道
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V1-R1 产物：SC2M——自标定 · 桌面语义地图 · 地图条件化 VLA（Self-Calibrating Semantic Scene Memory）
+# UB-V1-R2 产物：SC2M-2 = SC2M ⊕ VCR ⊕ OCG（自标定 · 语义地图 · 闭环验证-重试 · 对象中心接地）
 
-> **灵感循环**：语义地图 / 手眼标定 / 数据规模（session r1 · 第 1 轮）
-> **算法名称**：SC2M-VLA
-> **核心思想**：把评测端的「看」重构为四级流水线——**episode 开始在线自标定（无标定板）→ 观测典范化到统一桌面坐标系 → metric BEV 语义地图（跨帧持续 + 目标槽 + 干扰物折扣）→ 地图 token 注入 VLA 并施加稠密辅助监督**；数据侧用同一套 3D 表示对 32k 官方 episodes 做 3D 一致增广，把「数据规模」变成对齐五泛化轴的结构化放大。
-> **对接赛事**：Unitree UniBot-V1（G1、32 任务、五泛化轴、N 机随机评测、8765 起 N 端口、延迟计入可信度）——来源与检索日期见想法区 §0/§6。
+> **灵感循环**：成功率 / 目标检测 / 机器人竞赛（session r1 · 第 2 轮）
+> **算法名称**：SC2M-2（第 1 轮 SC2M 的增量升级，地基不变）
+> **核心思想**：在「自标定 → 典范化 → metric BEV 语义地图 → 地图条件化 VLA」四级流水线之上，加装两个由本轮规则核实直接催生的层——**VCR 闭环验证-重试层**（Verify–Correct–Retry：检测栈持续观测 → 地图状态折叠成阶段×失败模式判定 → 180s 预算内受控恢复宏仲裁）与 **OCG 检测锚定对象中心接地**（开放词汇检测 + 抓取关键点 → 动作以对象坐标系解码，未见物品泛化由构造保证）；数据侧新增 A_int 人为干扰增广算子，运营侧新增竞赛 ROI 与提交节奏策略。
+> **对接赛事**：Unitree UniBot-V1——本轮新核实：单模型强制（World Model/VLA 均可）、每任务 10 次运行（5 泛化类型各 2 次）、180s 上限、单任务不计分测试通道、提交日期 tie-break。来源与检索日期见想法区 §0/§7。
 
 ---
 
-## 0. 系统总览与接口对接
+## 0. 赛事事实 → 设计决策映射（本轮新增视图）
+
+| 核实事实（想法区 §0） | 设计决策 |
+|---|---|
+| F6b：每任务 10 次运行，人为干扰 2 次（执行中搬动物体） | VCR 层（模块 H）为一等公民；A_int 增广算子；干扰轴是最大失分面 |
+| F6a：单模型强制，World Model/VLA 均可 | 无运行时多模型分发；自适应全部放在感知/记忆侧（P-01/02/09 的状态）；验证器可表述为「地图级微型世界模型」 |
+| F6c：180s 上限 + 超时按进度给步骤分 | 每 episode 计时预算管理；恢复尝试上限 2–3 次；t_rem<40s 止损模式 |
+| F6d：提交日期 tie-break | E1 离线门通过后立即提交 v0；每轮迭代重提交 |
+| F6e：单任务不计分通道 | 迭代主通道：失败归因 → 定向修复 → 离线复测 → 再上通道 |
+| F4：action_d435（演示中头相机被主动控制） | 评测端 pivot 语义未明（F5），v1 头相机静止假设 + 恢复宏含「重典范化」分支（若头相机被拨动） |
+
+## 1. 系统总览（SC2M-2）
 
 ```
-评测端（N 台 G1，obs 经网络推给选手服务器，8765..8765+N-1）
-   │  obs: cam_left_high / cam_right_high / cam_left_wrist / cam_right_wrist (RGB)
-   │       left/right_arm[7], *_ee_pose_gripper_base[6], *_gripper[1], lower_body[15], language
+评测端（N 台 G1，obs → 选手服务器，8765..8765+N-1，每任务 10 次运行 × 180s）
+   │  obs: 4×RGB(2 头 + 2 腕) + 双臂 7-DOF + EE pose + 夹爪 + lower_body[15] + language
    ▼
-┌────────────────────────── 选手服务器（共享推理后端） ──────────────────────────┐
-│  ws worker ×N（每端口一个，per-episode 状态隔离）                              │
-│      │                                                                       │
-│      ├── [A] 自标定与典范化（reset() 时执行一次，1–2 s，非评分时段）            │
-│      │       头相机外参 (R_h,t_h) ← 夹爪检测 + 立体深度 + FK 最小二乘           │
-│      │       腕相机外参 ← 头↔腕特征匹配 + PnP；输出典范化算子 K               │
-│      │                                                                       │
-│      ├── [B] 语义地图线程（异步 ~10 Hz，不阻塞策略路径）                        │
-│      │       立体深度(SGBM/RAFT-Stereo) + YOLO-World 开放词汇 + SAM2 掩码      │
-│      │       → BEV 投影 → 匈牙利实例追踪 → M_t（实例+目标槽+干扰物+协方差）     │
-│      │                                                                       │
-│      └── [C] VLA 策略路径（每 get_action 调用一次）                            │
-│              π_θ(a | o_{t-k:t}, Enc_φ(M_{t'}), ℓ)  + 辅助关键点头              │
-│              动作块 T_a=16，重叠 + 指数时间集成；FP8 量化 + 连续批处理           │
-└──────────────────────────────────────────────────────────────────────────────┘
-   │  action: action.left_arm/right_arm[7] (joint 空间) + *_gripper[1] + pivot[7]
+┌────────────────────────── 选手服务器（共享推理后端 · 单模型） ─────────────────────────┐
+│  ws worker ×N（per-port episode 状态隔离 + 180s 预算计时器）                            │
+│      │                                                                                │
+│      ├── [A] 自标定与典范化（reset() 时 1–2s）→ 桌面系 W + 典范化算子 K   〔第 1 轮〕   │
+│      ├── [B] 感知闭环线程（异步 10 Hz）                                 〔本轮升级〕    │
+│      │       立体深度 + YOLO-World-S 开放词汇 + SAM2 掩码 + 抓取关键点头（模块 G）      │
+│      │       → BEV 实例追踪 → M_t（实例 + 目标槽 + 干扰物 + 位移 + affordance）          │
+│      ├── [H] VCR 验证器（消费 M_t + 本体 + 预算计时）                    〔本轮新增〕    │
+│      │       (stage, failure_mode, conf)；滞回仲裁 → 截断/注入恢复宏 ρ(m)              │
+│      └── [C] VLA 策略路径                                               〔第 1 轮 + G〕 │
+│              π_θ(a | o_{t-k:t}, Enc_φ(M_{t'}), ℓ)                                      │
+│              动作解码：对象系 δ（置信高）↔ 地图系（置信低），门控平滑切换                │
+│              动作块 T_a=16 + 指数时间集成；FP8 量化 + 连续批处理                         │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+   │  action: joint/ee 双臂 + 夹爪 + pivot[7]（v1 保守均值，语义待官方确认）
    ▼
 ```
 
-**接口选型**（依据 F5）：
-- `control_space = "joint"`（官方数据原生双标注 joint+ee，joint 对标定误差更鲁棒；ee 模式作为第二提交备选）。
-- `obs_delta_indices`：4 相机各 `[0]`；`*_arm` `[-3,-2,0]`；`*_ee_pose_gripper_base` `[0]`；`*_gripper` `[-3,0]`；`lower_body` `[0]`；`language` `[0]`——最小订阅降带宽。
-- `image_resize`：全部 4 相机 → `[256, 320]`（骨干内再中心裁剪 224）。
-- `action_chunk_size = 16`（30 fps ⇒ 单次调用预算 ~533 ms，实际目标 ≤150 ms，留 3× 裕度）。
-- `action.pivot[7]`：**未验证字段**。pivot_3..5 语义未知（疑为腰部/头部控制，对应数据集 `waist_action_joint`/`action_d435`）。v1 策略：输出训练数据中该通道的逐任务均值（保守回放），同时向官方渠道确认语义后再启用主动相机/腰部控制（潜在加分项，见清单 P-07 跟进）。
+## 2. 模块规格
 
-## 1. 模块规格
+### 模块 A：在线自标定与典范化〔第 1 轮，维持〕
+规格同第 1 轮产物：reset() 时双臂 3 静置位姿 × 5 帧；夹爪 keypoint 网 + 校正立体深度 + FK 最小二乘解头相机外参；LoFTR 头↔腕匹配解腕外参（<30 对则降级）；重投影残差中位数 >15mm 触发重采，再失败则无标定回退。本轮仅新增：恢复宏 ρ(重典范化) 可在任何时刻重跑本模块（应对头相机意外移动，对应 F4 action_d435 的行为空间）。
 
-### 模块 A：在线自标定与典范化（对应灵感词「手眼标定」）
+### 模块 B：BEV 语义地图〔第 1 轮，角色升级〕
+第 1 轮规格维持（10 Hz 异步、匈牙利追踪、目标槽、遮挡传播、干扰物集合）。本轮实例状态机扩展：
+| 字段 | 含义 | 消费方 |
+|---|---|---|
+| `slot_binding` | 实例是否为指令目标槽（src/dst） | 验证器 m4/成功判定 |
+| `displacement_since_seen` | 最近两次观测的 3D 位移 | 验证器 m1/m4 触发 |
+| `grasp_affordance` | 抓取关键点分布（模块 G 填充） | OCG 解码 / m2 重抓取 |
+| `stale_Σ` | 遮挡期协方差膨胀 | token 降权 + 验证器弃权 |
+
+### 模块 G（新增）：OCG 检测栈与对象中心解码（对应灵感词「目标检测」，吸收原 P-06）
 | 项 | 规格 |
 |---|---|
-| 触发 | `reset()` 调用时执行一次；多帧聚合（双臂 3 个已知静置位姿 × 每位姿 5 帧检测平均） |
-| 头相机标定 | 对每个静置位姿 j：FK 得 $p_B^{(j)}$（`*_ee_pose_gripper_base` 直接给出）；夹爪 keypoint 网（4 点：左右指尖+腕心+标记点）检测像素 $u^{(j)}$；校正立体对 SGBM 取深度 $d^{(j)}$；最小二乘解 $(R_h, t_h)$；RANSAC 剔除外点 |
-| 腕相机标定 | 头↔腕静止场景 LoFTR 匹配 ≥50 对 → 已知头外参下 PnP 解 $(R_{w}, t_{w})$；匹配不足（<30 对）时**降级**：腕相机不参与度量计算，仅作原始视觉上下文（干净回退，不阻塞） |
-| 典范化 K | 桌面平面拟合 → $W$ 系定义（原点=工作区中心）→ 头相机图像经平面单应重投 metric BEV（5 mm/px，覆盖 1.2 m × 0.8 m）；`ee_pose` 与动作在 $W$ 系表达 |
-| 自检 | 标定后用「重投影残差中位数」自检：>15 mm 则重采一轮；仍失败则该机回退到「无标定模式」（直接用原始观测喂 VLA，等价于竞品基线，保证可用性） |
+| 开放词汇检测 | YOLO-World-S；词表 = 32 任务物品名（HF 集合页核实清单）+ 「object」兜底类；DETR 式集合预测免 NMS，控制尾延迟 |
+| 实例掩码 | SAM2-Fast，仅对高置信框精化 |
+| 抓取关键点头 | <30M CNN，224 crop 输入；监督 = 32k episodes 中「夹爪闭合时刻」EE 位姿反投影到对象掩码（自监督，零人工标注）；输出多假设抓取点热图 |
+| 对象系解码 | VLA 动作头输出 δ（对象系归一化）：位置偏移 / bbox 尺度 σ_o、偏航 / 对象主轴；a = T_o ⊕ (σ_o ⊙ δ)；置信度 < 阈值时门控回退地图系直出（平滑插值防抖） |
+| 近距伺服（原 P-06） | 腕相机 5 Hz：final-5cm 段用关键点伺服修正；m2 重抓取时同栈复用 |
+| 延迟 | 全部在异步感知线程（10 Hz，~35–45 ms/帧），不进策略关键路径 |
 
-### 模块 B：BEV 语义地图（对应灵感词「语义地图」）
+### 模块 H（新增）：VCR 闭环验证-重试层（对应灵感词「成功率」）
 | 项 | 规格 |
 |---|---|
-| 频率 | 异步 10 Hz（观测流 30 Hz 降采样），地图刷新与策略解耦，`t'` 为最近刷新时刻（新鲜度随 P-07 一起管理） |
-| 感知 | RAFT-Stereo-small（或 SGBM@320×240）深度；YOLO-World-S 开放词汇检测（词表 = 32 任务物品名 + 「object」兜底类）；SAM2-Fast 实例掩码 |
-| 地图状态 | $M_t = \{(\hat c_i, \hat p_i, \hat b_i, \phi_i, a_i, \Sigma_i)\} \cup S_{\text{goal}}(\ell) \cup D_t$；追踪：匈牙利（BEV IoU≥0.3 ∧ 外观余弦≥0.5）；位置卡尔曼平滑 |
-| 目标槽 | 指令 → 槽位模板（小解析器 + 兜底 LLM-1B 离线批处理，非实时路径）：「把 X 放到 Y」→ $S_{\text{goal}}=\{\text{src}(X), \text{dst}(Y)\}$；Y 为容器/区域实例时绑定其 $\hat p$ 并随实例移动更新 |
-| 遮挡传播 | 实例被腕/手遮挡 → 保持 $\hat p$ 不变、$\Sigma$ 按运动模型膨胀；连续 3 s 未重观测 → 状态降级为 `stale`（token 权重 ×0.3） |
-| 干扰物集合 $D_t$ | 不在 $S_{\text{goal}}$ 且与任务无关的实例 → 打 `distractor` 标记，注入策略时施加注意力偏置 |
+| 输入 | M_t（异步最新地图）+ 本体（EE pose、夹爪、关节）+ episode 预算计时（模块 F 提供） |
+| 输出 | (stage, failure_mode, conf)：阶段机 {接近, 抓取,搬运, 放置}；失败模式 m1–m5 |
+| 失败模式库 | m1 目标位移（地图 Δ>5cm）→ ρ1 重定目标；m2 抓空（夹爪闭合 ∧ 视觉判空）→ ρ2 腕关键点重伺服；m3 中途掉落（对象在搬运路径下方重现）→ ρ3 重接近；m4 外部移动（F6b 干扰形式：执行中物品被挪动）→ ρ4 刷新地图重规划（必要时 ρ0 重典范化）；m5 预算风险（t_rem<40s 且 stage 未达放置）→ 止损：放弃完成，保已达成步骤分值 |
+| 仲裁 | 滞回：连续 2 次检出 + 距上次恢复 ≥1s + 每阶段重试 <2 次 + 总重试 ≤3 次（180s 预算内 10–20s/次）；触发则截断当前块、输出恢复宏段 |
+| 训练 | 验证器 = 地图 token 上的 MLP/GRU 头（<10M）；正样本 = episodes 阶段-事件自动标注（EE/夹爪/对象状态规则）；负样本 = P-04/A_int 扰动变体 + 失败 replay；1 GPU 天 |
+| 验证宏实现 | 恢复段 = 主 VLA 条件生成（对 ρ(m) 注入地图刷新后的目标条件），无需独立训练第二个模型——**保持 F6a 单模型合规** |
+| 演进口 | 验证器可升级为「预测下一步地图状态的微型世界模型」并与实测比对（F6a 明文允许 World Model 路线）；本轮仅保留接口 |
 
-### 模块 C：地图条件化 VLA（架构）
-- 底座：π0 类 flow-matching 3B（首选，官方数据 30fps/块状动作契合）或 OpenVLA-OFT 7B LoRA（备选）。
-- 注入：实例 token $z_i = \text{MLP}(\hat c_i, \hat p_i/\text{norm}, \phi_i, \Sigma_i)$（≤16 个）+ 目标槽 token + 干扰物 token + BEV 图（256×160 → ViT patch 8×5=40 token）拼入 cross-attention 层。
-- 辅助头（稠密监督，提数据效率）：① 图像系抓取关键点热图（ supervision 来自官方 episodes 的夹爪闭合时刻 ee pose 反投影）；② EE 目标关键点（来自放置时刻）。损失 $\mathcal{L} = \mathcal{L}_{\text{flow}} + \lambda_1 \mathcal{L}_{\text{kp}} + \lambda_2 \mathcal{L}_{\text{cyc}}$，$\mathcal{L}_{\text{cyc}}$ = 解码 EE 目标反投影进 BEV 与地图实例位置的 Chamfer 距离（地图仅作监督时以增广前原地图为准）。
-- 训练：阶段① 冻结底座训注入层+辅助头（1 天）；阶段② LoRA 全联训（2–3 天，8×A100）。
+### 模块 D：3D 一致增广管线〔第 1 轮，新增 A_int 算子〕
+第 1 轮四算子（A_bg/A_dist/A_obj/A_pose，质量门与混比不变）维持，并与 F6b 五泛化轴逐一对齐。**新增 A_int（人为干扰轴）**：在 episode 中段随机时刻对被操作物体施加瞬时位移（10–30cm，对应官方「临时改变物品位置」），生成「扰动前正常段 + 扰动瞬间 + 扰动后重对准段」三段数据——为验证器提供 (d, f) 训练信号，为恢复宏提供 (q) 训练信号。质量门同第 1 轮（重投影 >2px 或检测一致性下降 >20% 丢弃）。
 
-### 模块 D：3D 一致增广管线（对应灵感词「数据规模」）
-离线一次性处理 32k episodes（~6.1M 帧）：
-1. 每 episode 提取（帧 + SAM2 掩码 + 地图 + 标定参数）缓存；
-2. 算子：$A_{\text{bg}}$ 背景 inpainting（SDXL-inpaint + 重光照一致化）；$A_{\text{dist}}$ 干扰物 cut-paste（透视贴合 + 阴影合成，物体来自跨数据集物品库）；$A_{\text{obj}}$ 任务物品外观替换（保几何：仅改纹理/颜色，物品身份标签不漂移）；$A_{\text{pose}}$ 相机位姿抖动（±3 cm / ±5°，重投影渲染）；
-3. 每 episode 采样 8–32 个变体，动作/状态经 $W$ 系坐标变换保持一致；
-4. 质量门：重投影误差 >2 px 或检测器一致性下降 >20% 的变体丢弃；
-5. 产出等效 0.3–1M episodes 的训练集，五泛化轴全覆盖（位置轴主要靠 $A_{\text{pose}}$ + 天然多 episode 位置多样性 + 典范化）。
+### 模块 E：评测数据飞轮〔第 1 轮冻结 → 本轮条件启用〕
+范围收缩：仅使用 F6e 单任务不计分通道的运行做拒绝采样微调实验；计分运行数据只落盘。前置条件：手册 §5 留存条款核实（F6g 未能抓取）或官方书面确认；未确认前不训练。失败诊断用途（归因报告）不受限。
 
-### 模块 E：评测槽位数据飞轮【冻结——合规确认前不启用】
-技术设计就绪（评测 obs 落盘 + 地图伪标签「物品是否到达目标槽」+ 拒绝采样微调），启用前置条件：官方书面确认允许留存评测期数据。仅作为清单项保留。
+### 模块 F：服务工程〔第 1 轮，新增预算计时〕
+第 1 轮规格（N 端口共享后端、连续批处理、FP8、软超时回放、p99≤150ms）维持。新增：per-port **180s 倒计时**贯穿 reset/get_action，向验证器提供 t_rem；止损模式（m5）的执行建议由服务层发出。
 
-### 模块 F：服务工程（对应 F5 §6 延迟可信度）
-- N 端口 = N 个轻量 ws worker + 1 个共享 batched 推理后端（连续批处理，最大并发 = GPU 显存上限的 70%）；per-port 字典隔离 `reset()` 与历史缓冲。
-- 稳定性：动作块重叠执行 + 指数时间集成（后块权重大）；软超时 250 ms，超时回放上一动作块尾部（保证输出连续、无异常值——直接服务「结果可信度」条款）。
-- 量化：FP8 权重 + INT8 KV；TensorRT-LLM/自定义 CUDA graph；目标 p99 单步延迟 ≤150 ms。
-
-## 2. 伪代码
+## 3. 伪代码（关键增量：VCR 仲裁 + 对象系解码）
 
 ```python
-class SC2MPolicy:                                   # 对接 unibot_submission 接口
+class SC2M2Policy(SC2MPolicy):                       # 继承第 1 轮接口实现
     def __init__(self):
-        self.vla      = load_vla("pi0_3b_sc2m", fp8=True)
-        self.det      = YOLOWorldS(class_names=TASK_OBJECTS + ["object"])
-        self.stereo   = RAFTStereoSmall()           # 头相机校正立体对 → 深度
-        self.matcher  = LoFTR()                     # 头↔腕匹配（仅标定用）
-        self.kpnet    = GripperKeypointNet()        # 夹爪 4 点检测
-        self.maps     = {}                          # port_id -> SemanticMap
-        self.cals     = {}                          # port_id -> Calibration
+        super().__init__()                           # VLA / 检测栈 / 立体 / 地图 / 标定
+        self.verifier = ProgressVerifier(<10M)       # 模块 H：地图 token 上的小头
+        self.budget   = EpisodeBudget(180.0)         # 模块 F：F6c 计时
+        self.retries  = {}                           # stage -> count, per episode
 
-    @property
-    def metadata(self):
-        return dict(control_space="joint",
-                    obs_delta_indices={
-                        "observation.language": [0],
-                        "observation.images.cam_left_high":  [0],
-                        "observation.images.cam_right_high": [0],
-                        "observation.images.cam_left_wrist": [0],
-                        "observation.images.cam_right_wrist":[0],
-                        "observation.state.left_arm":  [-3, -2, 0],
-                        "observation.state.right_arm": [-3, -2, 0],
-                        "observation.state.left_ee_pose_gripper_base":  [0],
-                        "observation.state.right_ee_pose_gripper_base": [0],
-                        "observation.state.left_gripper":  [-3, 0],
-                        "observation.state.right_gripper": [-3, 0],
-                        "observation.state.lower_body": [0]},
-                    image_resize={k: [256, 320] for k in IMG_KEYS},
-                    action_chunk_size=16,
-                    token=self.token)
+    def reset(self, port_id):
+        super().reset(port_id)                       # 自标定 + 地图初始化（第 1 轮）
+        self.budget.start(); self.retries = defaultdict(int)
 
-    def reset(self, port_id):                        # 每回合开始：自标定（≈1–2 s）
-        frames = collect_static_frames(port_id, n_poses=3, k=5)   # 双臂已知静置位姿
-        cal = calibrate(frames, self.kpnet, self.stereo, self.matcher)
-        #  cal: (R_h, t_h, R_w, t_w, table_plane, K_bev) + 自检残差
-        if cal.reproj_median > 15mm:                 # 自检失败 → 重采一轮
-            frames = collect_static_frames(port_id, n_poses=3, k=5)
-            cal = calibrate(frames, self.kpnet, self.stereo, self.matcher)
-        self.cals[port_id]  = cal                    # 仍失败 → cal.degraded=True（无标定回退）
-        self.maps[port_id]  = SemanticMap(table=cal.table_plane, goal_slots=None)
+    def get_action(self, obs):
+        pid  = current_port(); t_rem = self.budget.remaining()
+        M    = self.maps[pid].latest()               # 异步地图（新鲜度约束沿用）
+        stage, mode, conf = self.verifier(M, obs)    # 消费地图 + 本体 + t_rem
 
-    def get_action(self, obs):                       # 评测主路径
-        pid   = current_port()
-        cal   = self.cals[pid]; mp = self.maps[pid]
-        bev   = cal.canonicalize(obs) if not cal.degraded else None   # metric BEV + W 系 ee
-        if mp.needs_refresh():                       # 异步地图线程的结果缓存；策略不等待
-            mp.update_async(bev, self.det, self.stereo, obs.language)
-        M = mp.latest()                              # M_{t'}：最近一次刷新的地图
-        chunk = self.vla.act(obs, M, obs.language,   # 地图 token 注入 + 辅助头仅训练用
-                             T_a=16)
-        chunk = temporal_ensemble(chunk, self.prev_chunk_tail)        # 重叠+指数集成
+        if mode != "ok" and self._hysteresis_ok(stage, mode) and self.retries[stage] < 2 and t_rem > 40:
+            self.retries[stage] += 1
+            chunk = self._recovery_chunk(mode, M, obs)   # ρ1..ρ4：主 VLA 条件生成（单模型）
+            if mode == "m5":                              # 止损：朝最近已达成步骤收尾
+                chunk = self._salvage_chunk(M, obs)
+        else:
+            o_frame, scale, dconf = self.ocg.current_frame(pid)   # 模块 G：对象系估计
+            chunk = self.vla.act(obs, M, obs.language, T_a=16,
+                                 action_frame=("object", o_frame, scale) if dconf > 0.5
+                                              else "map")          # 门控解码
+            chunk = temporal_ensemble(chunk, self.prev_chunk_tail)  # 第 1 轮集成
+
         self.prev_chunk_tail = tail(chunk)
-        return {                                     # joint 空间 + 必返 pivot
-            "meta.token": self.token,
-            "action.left_arm":  chunk.left_arm,      # (16, 7)
-            "action.right_arm": chunk.right_arm,     # (16, 7)
-            "action.left_gripper":  chunk.left_gripper,
-            "action.right_gripper": chunk.right_gripper,
-            "action.pivot": per_task_mean_pivot(obs.language),   # v1 保守均值；语义待官方确认
-        }
+        return self._pack(chunk)                     # joint + grippers + pivot[7] 均值 + token
 
-
-def calibrate(frames, kpnet, stereo, matcher):
-    # ① 头相机外参：AX=XB 式在线手眼标定（无标定板）
-    corr = []
-    for pose_j, (img_h, ee_B) in frames:             # ee_B: FK 末端位姿(基座系, obs 给出)
-        kps   = kpnet(img_h)                         # 夹爪 4 点像素
-        depth = stereo.disparity_depth(img_h)        # 校正立体对 → 深度
-        p_C   = backproject(kps, depth)              # 相机系 3D 点
-        corr.append((p_C, ee_B.position))
-    R_h, t_h = ransac_abs_quat(corr)                 # min Σ||R·p_C + t − p_B||²
-    # ② 腕相机外参：头↔腕静止场景匹配 + PnP；失败 → 腕相机降级为纯视觉上下文
-    matches = matcher(img_head_static, img_wrist_static)
-    R_w, t_w = pnp(matches, R_h, t_h) if len(matches) >= 30 else DEGRADED
-    # ③ 桌面系与典范化算子
-    plane = ransac_plane(stereo.pointcloud(img_head_static))      # 桌面平面
-    K_bev = homography_to_table_top(plane, R_h, t_h, res=5*mm)    # metric BEV 单应
-    return Calibration(R_h, t_h, R_w, t_w, plane, K_bev,
-                       reproj_median=median_residual(corr, R_h, t_h))
-
-def SemanticMap_update(bev, det, lang):              # 异步 10 Hz
-    dets  = det(bev.rgb) + wrist_closeup_dets()      # 开放词汇 + 腕相机近距二次确认
-    insts = project_to_bev(dets, depth)              # W 系 3D 实例
-    match = hungarian(insts, prev, iou≥0.3, cos≥0.5) # 追踪 + 卡尔曼平滑
-    for i in unobserved_3s(match): mark_stale(i)     # 遮挡传播：Σ 膨胀 / stale
-    S_goal = parse_goal_slots(lang, match)           # 「把 X 放到 Y」→ src/dst 槽
-    D      = {i for i in match if i.cls not in S_goal.objects}    # 干扰物集合
-    return MapState(match, S_goal, D)
+    def _hysteresis_ok(self, stage, mode):
+        return self.verifier.consecutive_hits(mode) >= 2 and self._since_last_recovery() >= 1.0
 ```
 
-## 3. 形式化要点（完整推导见想法区 §4）
+验证器事件标注（离线，用于训练）：
+```python
+def label_stage_events(ep):                          # 32k episodes 自动标注，零人工
+    stages = rule_stage(ep.ee, ep.gripper, ep.obj)   # 接近→抓取→搬运→放置
+    events = []
+    for t in stages.transitions:
+        events.append((t, stage, "ok"))
+    events.append((ep.grasp_close_t, "grasp", "ok"))
+    if ep.is_augmented_int:                          # A_int 扰动变体
+        t_move = ep.perturb_t
+        events.append((t_move, stage, "m4"))         # 外部移动 → 正样本
+        events.append((t_move + Δ, stage, "ok"))     # 重对准后
+    return events                                    # 训 (stage, m, conf) 三头
+```
 
-- **命题 1（标定误差传播与整机不变性）**：$\|\Delta p_W\| \le \epsilon_t + \epsilon_R h + \epsilon_{\text{depth}} \approx 2.5\,\text{cm}$（$\epsilon_R\le1^\circ, \epsilon_t\le5\,\text{mm}, h\approx1.1\,\text{m}$）。典范化使 N 台机器的观测分布拉齐到同一 $W$ 系分布；策略 $L_p$-Lipschitz 时成功率损失被 $L_p\|\Delta p_W\|$ 一致界住且与具体机器无关——这是「多机随机评测 + 单模型」赛制下把单元差异从策略侧移到感知侧的结构性收益。
-- **命题 2（干扰物抑制的信息论证）**：增广随机化背景/干扰物边缘分布 + $z^D$ 注意力偏置 ⇒ 策略输入互信息中非任务变异项 $I(o;\text{背景},\text{干扰物})$ 被显式最小化（VIB 同型），互信息预算重定向到「实例位置 × 目标槽」任务充分统计量——B2/B3 轴泛化增益的机制解释。
-- **延迟预算**（A100 级）：立体深度 10–15 ms、检测 15–25 ms、追踪 <1 ms、地图编码 <2 ms——全部在异步地图线程；策略路径仅「取缓存地图 + VLA 前向」：FP8 π0-3B、chunk 16 ⇒ 目标 80–150 ms/调用，p99 ≤150 ms，满足 533 ms 硬预算且余量 ≥3×；时间集成保证输出连续，直接服务 §6 可信度条款。
+## 4. 形式化要点
 
-## 4. 实验设计
+- **命题 3（重试期望增益）**：$p' = p + (1-p)\,d\,b\,q - p\,f\varepsilon$；保守参数 $p{=}0.25, d{=}0.7, b{=}0.85, q{=}0.45, f\varepsilon{=}0.05$ ⇒ $p' \approx 0.44$（+19pp）。增益结构性地集中在人为干扰轴（p 低、d 高的运行）——与 F6b 的 20% 计分占比相乘即每任务期望 +4–8pp，32 任务总平均同量级。步骤分（F6c 按进度计分）使总收益被低估。
+- **命题 4（对象中心不变性）**：$a = T_o \oplus (\sigma_o \odot \delta_\theta)$ 下，策略对放置变换 $g\in SE(2)$ 等变，泛化缺口从 $\text{OOD}_{policy}$ 转移为检测误差 $\|\eta\|$；与命题 1（整机不变性）同构。
+- **延迟预算（更新）**：验证器 <1ms（地图缓存特征上）；对象系解码零额外前向（与 P-03 注入共享）；恢复宏 = 一次额外 VLA 前向（仅在仲裁触发时）；其余沿用第 1 轮（策略路径 80–150ms，p99≤150ms，533ms 硬预算 3× 裕度）。
 
-### E1 离线 replay 泛化协议（关键评估台，真机评测前的主战场）
-在官方 32k episodes 上构造四个 held-out 轴的验证集：
-- **未见物品**：按物品类别分层留出（如整个物品家族不进训练）；
-- **背景**：原始帧做扩散背景替换后作为「新场景」验证；
-- **干扰物**：重放时在回放轨迹旁注入干扰物实例（$A_{\text{dist}}$ 生成的干净变体做 GT）；
-- **位置/整机差异**：对验证集注入合成外参扰动（$\epsilon_R\in[0,2^\circ], \epsilon_t\in[0,2\,\text{cm}]$），比较「有/无典范化」的策略输入分布距离（MMD）与动作误差。
-指标：分轴成功率代理（动作终态与 GT 轨迹的 EE 距离阈值判定）、辅助头命中率、MMD。
+## 5. 实验设计（E1–E4 沿用第 1 轮，新增 E5–E7）
 
-### E2 消融（2 底座 × 5 消融）
-| 配置 | 预期 |
-|---|---|
-| 底座 VLA（π0-3B / OpenVLA-OFT，纯原始帧） | 基线 |
-| + 自标定典范化（P-01） | 位置/整机轴显著增益；外参扰动下 MMD 下降 |
-| + 语义地图（P-02，无增广） | 干扰物/人为干扰轴增益 |
-| + 3D 增广（P-04） | 背景/未见物品轴增益 |
-| + 辅助头 + cycle（P-03） | 数据效率：同等数据下全部轴小幅增益 |
-| SC2M 全量 | **预期最佳**；分轴增益可分解归因 |
+### E5 VCR 扰动 replay（本轮第一优先级）
+- 在官方 episodes replay 上注入 A_int 扰动（位置/时刻随机），测：检出率 d、误触发率 f、恢复成功率 q、预算内完成率 b，以及**失败模式的阶段分布**（接近/抓取/搬运/放置）。
+- 决策门：若「可恢复失败（m1–m4 类）占失败总量 <40%」，则 VCR 降级为仅 m4（人为干扰）触发，仲裁工程投入减半。
+- 指标：Δsuccess（命题 3 实测校准）、平均步骤分增量、误触发造成的时间损耗。
 
-### E3 真机评测协议（预约测试槽）
-- 首测目标：全 32 任务走通 + 分任务成功率/步骤分基线；重点记录 per-task 失败模式（接近失败 vs 抓取失败 vs 放置失败 vs 干扰致失败）。
-- 关键指标（SC2M 特有）：**per-unit 成功率方差**（标定价值的直接证据）、p99 单步延迟、动作异常率、重置标定耗时。
-- 迭代节奏：每轮评测 → 失败模式归因 → 回到 E1/E2 定位改进轴 → 微调 → 下轮评测。
+### E6 OCG 未见物品分层评测
+- 按物品家族分层留出（与 E1 未见物品轴一致），比较「地图系直出 vs 对象系解码」在留出家族上的成功率与关键点命中率；验证命题 4 的泛化转移。
+- 附带测检测栈在 A_obj 增广物品上的召回（目标 <5% 漏检）。
 
-### E4 服务压测
-N=3 端口并发 + 人为延迟抖动注入；验证软超时回放、per-port 状态隔离、p99 延迟稳定性（对照 F5 §6 条款）。
+### E7 运营演练（对应 P-11）
+- 单任务不计分通道 dry-run：选 1 个放置族 + 1 个插入族任务，走通「通道测试 → 失败归因（阶段分布 + 地图回放）→ 离线修复 → 复测」闭环，实测每迭代周期墙钟时间。
+- 提交演练：E1 离线门通过后 48h 内提交 v0（tie-break 占位）。
 
-## 5. 资源预算
+### E1–E4（第 1 轮维持）
+离线 replay 泛化协议、5 消融、真机评测协议（新增记录：per-run 阶段分布与恢复触发日志）、服务压测（新增 180s 预算计时与止损路径测试）。
+
+## 6. 资源预算（增量）
+
 | 项 | 量 |
 |---|---|
-| 训练 | 8×A100-80G：阶段① 1 天 + 阶段② 2–3 天；LoRA 备选减半 |
-| 增广管线 | 8×A100 数天（一次性）；存储 ~1 TB |
-| 推理服务 | 2×A100/H100（评测机本地部署；N=3 共享后端） |
-| 人力 | 标定+地图模块 ~2 人周；VLA 训练栈 ~2 人周；服务工程 ~1 人周 |
+| VCR 验证器训练 | 1×A100 ×1 天（<10M 头）+ 标注脚本 |
+| OCG 检测栈 | 1×A100 ×2–3 天；32k 帧自动标注（SAM2 批处理）数小时 |
+| A_int 增广 | 并入第 1 轮增广管线（8×A100 数天，一次性） |
+| 推理服务 | 不变（2×A100/H100 共享后端）；验证器 <1ms |
+| 人力 | VCR+OCG ~2 人周；运营演练 ~0.5 人周 |
 
-## 6. 创新点清单状态表（跨轮维护，详单见想法区 §3）
+## 7. 创新点状态表（跨轮维护 · 第 2 版）
 
 | ID | 创新点 | 状态 | 下一步 |
 |---|---|---|---|
-| P-01 | 在线自标定与典范化 | **立项深化** | 官方数据复现标定管线，实测 $\epsilon_R,\epsilon_t$ 残差分布 |
-| P-02 | 桌面 BEV 语义地图 | **立项深化** | 深度/检测/追踪管线在 3 个任务数据上打通 |
-| P-03 | 地图条件化 VLA + 辅助头 | 立项 | 阶段① 冻结底座训练 |
-| P-04 | 3D 一致增广 ×32k | 立项 | 增广算子原型 + 质量门 |
-| P-05 | 评测数据飞轮 | **冻结**（合规未确认） | 向官方确认评测数据留存规则 |
-| P-06 | 接触精细任务腕相机微策略 | backlog | 主线见效后启动 |
-| P-07 | 服务工程：共享后端+时间集成+量化 | 立项 | 与 P-03 同步落地；确认 pivot_3..5 语义 |
+| P-01 | 在线自标定与典范化 | 深化 | 官方数据实测 (ε_R, ε_t)；假设 A1 验证 |
+| P-02 | 桌面 BEV 语义地图（+验证器宿主字段） | 深化 | 3 任务数据打通；字段接口冻结 |
+| P-03 | 地图条件化 VLA + 辅助头 | 维持 | 阶段① 冻结底座训练 |
+| P-04 | 3D 一致增广（+A_int） | 立项 | A_int 算子原型 + 事件标注 |
+| P-05 | 评测数据飞轮 | **条件启用**（单任务通道；§5 条款核实前不训练） | 归因报告先行 |
+| P-06 | 腕相机微策略 | **已并入 P-09** | — |
+| P-07 | 服务工程（+180s 预算计时） | 立项 | 与 P-03 同步；确认 pivot_3..5 语义 |
+| P-08 | VCR 闭环验证-重试 | **本轮立项 · 核心** | E5 replay 测 (d,q,f) + 阶段分布 |
+| P-09 | OCG 对象中心接地（含原 P-06） | **本轮立项** | 检测栈训练 + E6 |
+| P-10 | 权重合并单模型特化 | 重划立项（低优先级） | P-03 见效后 soup 消融 |
+| P-11 | 竞赛运营学 | 立项 | E7 dry-run + 提交节奏表 |
 
-## 7. 风险表
+## 8. 风险表（新增 R-V109–R-V112，其余沿用第 1 轮 R-V101–108）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-V101 | 头相机短基线深度噪声 / 评测端图像校正参数与数据集不一致（假设 A1 未验证） | 标定自检 + 残差门限；平面先验 + 时序滤波 | 无标定回退模式（等价竞品基线） |
-| R-V102 | 开放词汇漏检未见物品 | 「object」兜底类 + 腕相机近距二次确认 + 检测阈值放宽 | 地图降级为纯 BEV 点云 |
-| R-V103 | 地图-策略信用分配弱，token 注入不涨分 | cycle 损失 + 辅助头 + 课程注入；E2 消融定位 | 地图仅用于干扰物注意力偏置（最小有效形态） |
-| R-V104 | 增广伪影造成域差距 | 强度课程 + 真实数据混比 ≥30% + 质量门 | 仅保留 $A_{\text{pose}}$（几何类零伪影增广） |
-| R-V105 | pivot_3..5 语义未知导致底座/头部错误动作 | v1 输出数据均值；向官方确认 | 置零 |
-| R-V106 | 共享后端并发导致尾延迟尖峰 | 保守并发上限 + 每端口软超时回放 | 每端口独立进程（N 份模型副本，N 小时可承受） |
-| R-V107 | LoFTR 头↔腕匹配失败率高 | 双臂静置示教位 + 多帧聚合 | 腕相机不标定，仅作原始视觉上下文 |
-| R-V108 | 地图刷新滞后（t' 过旧）误导策略 | 新鲜度阈值 + stale 实例降权（与 P-07 新鲜度管理合并） | 关闭地图注入，退回纯视觉 |
+| R-V109 | 验证器误触发打断正常执行 | 滞回（2 连续 + 1s 间隔 + 每阶段 2 次上限）+ 置信门控 + 弃权模式 | 仅 m4（人为干扰）触发 |
+| R-V110 | 恢复宏震荡 / 重复失败 | 阶段间滞回 + 尝试上限 + 180s 预算约束 | 关闭恢复，保留检测日志做归因 |
+| R-V111 | 单模型合规边界（F6a 解释歧义） | 恢复宏 = 主模型条件生成，无第二模型；无运行时分发 | 纯单策略无仲裁 |
+| R-V112 | 手册 §5 数据留存条款未核实（F6g） | P-05 只用单任务不计分通道 + 计分数据只落盘 | 彻底关闭训练侧使用 |
+| R-V113 | 可恢复失败占比不足（失败集中在抓取初期） | E5 先测阶段分布，决策门 <40% 则降级 VCR | VCR 仅作干扰轴专用 |
 
-## 8. 本轮最值得押注的创新点
+## 9. 本轮最值得押注的创新点
 
-**一句话**：把「手眼标定」从实验室前置工序改造成评测现场每台机器 reset() 时的**在线自标定与观测典范化**（P-01）——它是 SC2M 链条的地基、唯一同时改善「位置/背景/干扰物/未见物品」四轴与「多机一致性」的结构性创新，且完全建立在官方数据已给字段（FK 位姿 + 校正立体对）之上，技术风险最低、证据可最先在离线 replay 中验证。
+**一句话**：把 20% 计分运行必然发生的人为干扰（F6b）从「开环失分」改造成「检出→恢复」的 **VCR 闭环验证-重试层（P-08）**——它建在本队已有的检测-地图-典范化基座上、参数代价 <10M、期望收益经命题 3 估算 +15–20pp（榜首 <30% 情报下意味着直接争榜），且 E5 扰动 replay 可在一周内把 (d, q) 从假设变成实测数字。
 
-## 9. 来源（检索日期 2026-12-05）
-1. https://unibot.unitree.com （首页 / challenges.html / leaderboard.html——榜单「即将发布」）
-2. https://github.com/unitreerobotics/unibot_submission （接口规范、N 端口、§6 延迟可信度）
-3. https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （数据格式、state_d435/action_d435、校正立体对、Dex1 夹爪）
-4. https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （规则手册，JS 渲染抓取失败，泛化维度按任务给定描述处理）
-5. DuckDuckGo HTML 检索（2026-12-05）：无公开榜单成绩报道
+## 10. 来源（检索日期 2026-12-05）
+1. https://unibot.unitree.com （首页 / challenges.html——每任务得分点；leaderboard.html、runs.html——均「Coming Soon」）
+2. ★ https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （规则手册，经 r.jina.ai 渲染代理抓取至 §2.2；任务介绍 wiki 为 JS 表格未抓取）
+3. https://github.com/unitreerobotics/unibot_submission （v2 接口规范、§6 延迟可信度；GitHub API：pushed 2026-08-21）
+4. https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 任务清单核实）；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （字段复核：校正立体对、action_d435、pivot[7] 构成）
+5. DuckDuckGo（html/lite）：无公开榜单成绩或头部方案报道
 <!-- ARTIFACT:END -->
