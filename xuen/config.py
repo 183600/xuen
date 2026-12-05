@@ -89,20 +89,6 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_dir_str(value: Any) -> Any:
-    """目录类字段（workspace）：标量按字面量转成字符串。
-
-    `workspace: 2024` 照常接受，得到 "2024"；list/dict/bytes/set 等结构化
-    值原样返回，交给 _validate_structured 带字段名报错——不能 str() 成
-    Python repr（如 "[]"、"{'path': '/tmp/x'}"），那会悄悄造出名叫 "[]" 的目录。
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    return value
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -154,6 +140,14 @@ def _config_value(raw, key, default=None):
     if not isinstance(raw, dict):
         return default
     return raw.get(key, default)
+
+
+def _coerce_workspace_scalar(val: Any) -> Any:
+    """workspace 的 YAML 数字标量（如 2024）照常接受，但统一转成 str：
+    Config.workspace 与下游 Path(cfg.workspace) 都按字符串处理。"""
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return str(val)
+    return val
 
 
 def _mapping_section(raw, name):
@@ -371,7 +365,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_dir_str(_config_value(raw, "workspace", "")),
+        workspace=_coerce_workspace_scalar(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
