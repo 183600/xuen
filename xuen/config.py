@@ -77,6 +77,12 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
+    if isinstance(value, (list, dict)):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    if isinstance(value, (bytes, bytearray)):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
     if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
     return value
@@ -350,19 +356,14 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    raw_workspace = _config_value(raw, "workspace", "")
-    if isinstance(raw_workspace, (int, float)):
-        workspace = str(raw_workspace)
-    else:
-        workspace = raw_workspace
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=workspace,
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -470,11 +471,7 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if cfg.workspace is None:
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)):
+    if not isinstance(cfg.workspace, str):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
