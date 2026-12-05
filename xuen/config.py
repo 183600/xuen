@@ -469,10 +469,11 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)) or isinstance(cfg.workspace, bool):
+    if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (int, float)):
-        cfg.workspace = str(cfg.workspace)
+    # 标量工作区统一存为字符串：YAML 会把 2024 解析成 int，但字段类型是 str，
+    # 必须 str() 成 "2024"，不能保留 Python int 或 repr。
+    cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
