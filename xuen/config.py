@@ -82,20 +82,6 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
-def _parse_text(value: Any, key: str) -> str:
-    """字符串字段：str 原样返回，int/float 标量按字面量转成字符串。
-
-    list/dict/YAML !!binary/!!set 不是文本：str() 只会得到 Python repr
-    （如 "['a', 'b']"、"{'ws'}"），会把缩进写错、argv 数组等配置失误
-    伪装成合法值，必须带字段名报错。
-    """
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    raise ValueError(f"{key} 必须是字符串")
-
-
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
@@ -146,6 +132,13 @@ def _parse_bool(val: Any, key: str) -> bool:
         if lower in ("on", "true", "yes"):
             return True
     raise ValueError(f"{key} 必须是布尔值")
+
+
+def _parse_workspace(value: Any) -> Any:
+    """workspace 标量（int/float）转成字符串，list/dict 留给校验报错。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
 
 
 def _config_value(raw, key, default=None):
@@ -365,13 +358,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_parse_text(_config_value(raw, "extra_notes", ""), "extra_notes"),
+        extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_text(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
