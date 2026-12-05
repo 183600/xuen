@@ -1,261 +1,280 @@
 <!-- IDEA:START -->
-# UniBot 参赛创新研究 · UB-B16（灵感循环 · 桌面泛化操作 / 泛化测量 / 消融驱动）· 迭代轮 8
+# UniBot 参赛创新研究 · UB-B16（灵感循环 · 桌面泛化操作 / 泛化测量 / 消融驱动）· 迭代轮 9
 
-**本轮随机灵感词**：抗干扰、灵巧操作、6D位姿估计（本灵感词组循环第 1 轮，项目累计第 8 轮）
+**本轮随机灵感词**：运动学、仿真到现实、抓取位姿估计（本灵感词组循环第 1 轮，项目累计第 9 轮）
 
 ## 0. 本轮先核实赛事：检索摘要与关键新事实
 
-全部检索日期 2026-12-05。官网可达：32 任务 / 32000 episodes / 169h / 按平均成功率+步骤分综合排序；**榜单仍「Coming Soon」**（头部方案分析只能依赖二手口径，保留为假设 H1）；提交仓库仍 7 stars / 2026-08-21。本轮重大增量：**数据集 32 任务全名单与数据卡片曝光**，直接改写两个技术前提（F23/F24），并核实 2025-2026 文献（F25-F28）。
+全部检索日期 2026-12-05。官网可达：32 任务 / 32000 episodes / 169h / 100 分制得分点（Scoring Steps 100 pts）；**榜单仍「Coming Soon」**（头部方案分析维持假设 H1，无法独立核实）；提交仓库仍 7 stars / 2 commits（2026-08-21），§1-§6 接口与 Iter8 记录完全一致（4 路 RGB、joint/ee 互斥、T_a 块、N 端口、可信度条款）；HF collection 确认 32 任务数据集齐备：**每任务约 1k episodes、总量约 33k，更新至 2026-10-14**；challenges 页确认 7 步参赛流程（邮箱注册→提交模型→预约测试→本地部署 API→真机评测→计分实时上榜）与飞书规则手册链接。本轮文献增量：**real2sim2real 范式在 2026-11/12 密集爆发**（F29/F30/F32），开放词汇抓取系统已成熟（F31），VLA 运动学/具身中心监督有先验（F33）。
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F23 | 官方观测为 **4 路纯 RGB**（cam_left/right_high + cam_left/right_wrist，480×640@30fps），**无深度流**；数据卡片进一步明示：**头部双相机是已校正立体对（head_stereo_left/right, rectified）** → 纯 RGB 输入下可本地做被动立体度量深度；数据集另含 state_d435（头部相机位姿）但提交接口未提供 | HF G1_Dex1_HangCup 数据卡片 / unibot_submission README §2 |
-| F24 | 32 任务全名单曝光（G1_Dex1_* 前缀），大量**接触丰富/高精度**任务：ZipUp、Unlock、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、RemovePinnedNote、FoldTowel、StackBowls、PaperCupStacking、ArrangeTestTubes、HangCup 等；**末端 Dex1 夹爪仅 1 维开度（5.5→0.0）**，无多指独立控制；动作空间含腕部 3-DoF（wrist yaw/roll/pitch）与双臂 7-DoF | HF UniBot-V1 collection（32 items）/ 数据卡片 Hand Convention / README §3 |
-| F25 | OMNI-PoseX（2026-04）：开放词汇 6D 位姿基础模型，SO(3)-aware reflected flow matching 位姿预测，解耦物体理解与几何旋转推理，轻量多模态融合，**含系统级机器人抓取集成验证**——开放世界 RGB 6D 位姿已有可用基础模型 | arXiv:2604.02759 |
-| F26 | 抗干扰数据策略已有成熟先验：WorldAug（2026-11）：物理世界随机化+受控扰动增广演示；ReViSE（2026-12）：专家干预→纠错视觉监督迭代改进；Regularized Online Residual RL for High-Dimensional Action Chunks（2026-12）：残差 RL 直接修正动作块（承接 B1671） | arXiv:2611.40282 等 |
-| F27 | 立体深度基础模型已实时化：FoundationStereo（2025-01，零样本立体匹配）→ Fast-FoundationStereo（2025-12，实时零样本）——F23 的立体旁路在延迟预算内可行 | arXiv 检索（标题确认） |
-| F28 | 位姿估计精度→抓取成功率的定量关系已有基准研究（2026-02）；无纹理物体泛化位姿（Planar-based Gaussian Splatting，2026-09）、不确定性感知深度修复 UA-Depth（2026-11）为 F25 提供精度/鲁棒性参照 | arXiv 检索（标题确认） |
+| F29 | Real2Worlds2Real（2026-11-23）：agentic real2sim2real——有限视觉观测+任务描述 → 数字孪生 → 扩展为多样化「数字表亲」→ 编排数据生成/策略学习/精炼闭环，蒸馏可复用技能；世界保真度与真机成功率双提升 | arXiv 检索（标题+摘要确认） |
+| F30 | SimScale（2026-11-30）：类别级程序化资产生成器 + 单次仿真演示跨几何变体扩展成千上万里程 → RGB 视觉运动策略零样本迁移真机（5000+ 真机试验验证，超真机演示训练） | arXiv 检索（标题+摘要确认） |
+| F31 | 开放词汇抓取系统成熟：CLARO（2026-10，VLM agent 开放词汇抓取编排）、AffordGrasp/GLOVER（任务导向开放词汇抓取）、MapleGrasp（2025-06，language-driven）、HiFi-CS（开放词汇 grounding 抓取）——「从感知生成抓取位姿」已是可用组件 | arXiv API 检索（标题+日期确认） |
+| F32 | DexFaith（2026-12-01，单目视频→忠实灵巧重放的 real2sim）、EmbodiVerse（2026-12-02，real-to-sim 构建 1000 任务/143 具身基准含扰动评测）、Demo2Skill（2026-11-29）、GigaEvo-Robotics（2026-12-01，失败 rollout→可复用技能）——real2sim 管线的资产重建/重放验证/技能蒸馏组件均有先验 | arXiv 检索（标题+摘要确认） |
+| F33 | VLA 运动学/具身中心监督先验：ELAN4D（2026-05-28，embodiment-centric 4D 监督 plug-and-play）、GRASP（2026-10-16，双臂空间-物理 grounding）、Pose-Robust Few-Shot VLA（2026-11-18）、DexEngine（2026-11-25，人类演示→物理可执行数据） | arXiv 检索（标题+日期确认） |
+| F34 | challenges 页明示「得分点（满分 100）Scoring Steps (100 pts)」：评分细则含步骤分结构；规则手册在飞书文档（中英双版） | unibot.unitree.com/challenges.html |
+| F35 | HF collection：32 数据集每任务 969–1.53k episodes（如 ColorArrangement 1.53k 最多、PaperCupStacking 969 最少），合计约 33k，与官网 32000 一致；collection updated Sep 11、数据更新至 Oct 14 | HF UniBot-V1 collection |
 
 赛道维持 Iter5 重锚定结论（桌面泛化操作、单模型多任务、真机、无人在回路），本轮不修正方向。
 
 ## 1. 承接瓶颈 + 本轮三个「无主之地」
 
-Iter7 六条瓶颈中，「有测量无优化」「有本地指标无官方代理」「有观测泛化无动力学泛化」已由 B1671/1672/1673 承接。本轮三个灵感词揭示的缺口：
+Iter8 六层栈（B1651-53 / B1613-16 / B1661-63 / B1671-73 / B1681-83）中，「感知旁路」「接触分类学」「抗干扰闭环」已立项。本轮三个灵感词揭示的新缺口：
 
-1. **有「隐式感知」无「几何锚点」**：通才 VLA 端到端吃 RGB，对物体 SE(3) 的理解是隐式的——这恰是「未见物品（A3）+位置变化（A1）」两轴亏损的最可能来源（H1：榜首 <30% 的瓶颈在感知-几何层，非策略层）。F23 的已校正立体对 + F25 的开放世界位姿基础模型，使**显式 6D 物体位姿作为 VLA 的几何锚点**首次在 UniBot 约束下（纯 RGB、延迟预算）可行。
-2. **有「任务清单」无「接触模式分类学」**：F24 曝光的任务名显示约半数是接触丰富任务（插/拉/折叠/倒/叠），其成功率瓶颈不在抓取泛化而在**接触状态估计与阶段内修正**；而官方无 F/T 传感接口、Dex1 仅 1-DoF——「灵巧操作」的正确落点是**腕部精度 + 阶段门控 + 双臂相位协调**，不是手指内操作（后者被 F24 直接物理证伪）。
-3. **有「干扰检测」无「世界状态重估」**：B1614 检测到干扰后的三响应协议，隐含假设「世界状态未变」；但人为干扰的典型效应是**碰移目标/干扰物体**——继续执行原轨迹=必败。抗干扰的真难点是「干扰后位姿重估」而非「避让」，这把「抗干扰」与「6D位姿」两个灵感词焊成一条闭环主线。
+1. **有「物体位姿」无「抓取位姿」**：B1681 解决「物体在哪」（T_obj），但其模式 b 依赖 T_rel\*（从演示数据按物体**类别**统计的相对抓取位姿）——对 A3（未见物品）**系统性失效**：无演示 → 无统计先验 → 修正项退化为噪声或被门控拒绝。「抓取位姿估计」的正确落点不是重复物体位姿估计，而是补上「怎么抓」这一层：开放词汇抓取候选生成（点云输入，F31 成熟先验）+ 可行性过滤。这是感知→动作链条的最后一公里，直接补 H1 中的 A3 轴。
+2. **有「感知修正」无「运动学守卫」**：所有 SE(3) 修正最终要经 IK 落到 7-DoF 冗余关节；修正后的目标可能不可达、自碰撞或落入奇异区；joint 模式 VLA 输出也无运动学一致性约束（块边界关节跳变、FK 不自洽、抖动伤 UniScore 动作统计规律性）。「运动学」的正确落点是**守卫+选择+自监督**三件套，不是 MPC 级轨迹重规划（热路径 <80ms 预算证伪）。
+3. **有「真机数据」无「合成数据工厂」**：上轮最大风险 R-B1681（试管/金属充电器/透明杯的弱纹理/反光立体失效）靠真机补数据昂贵且不可控；real2sim2real（F29/F30/F32）恰好提供「官方 RGB+立体 → 资产重建 → 材质/几何随机化 → 完美监督合成数据」的完整路线——唯一能系统性覆盖最难样本的数据工厂，同时为 B1671 RL 提供仿真训练场、为 B1673 提供训练+预筛通道。
 
 ## 2. 三个灵感词的落点
 
-- **6D位姿估计 → IP-B1681 Stereo6D 旁路**：已校正立体对（F23）→ Fast-FoundationStereo 级实时深度（F27）→ 开放词汇检测 + OMNI-PoseX 级 6D 位姿（F25）→ **异步感知旁路**：利用 B1653 块内开环执行的时间窗并发跑感知，热路径（get_action）零等待；位姿以 (a) 几何 token 注入 VLA、(b) ee 模式下 SE(3) 残差修正两种方式生效；带不确定性门控（σ 大则降级不修正，保证「不伤害基线」）。
-- **灵巧操作 → IP-B1682 ContactRichStack**：把 32 任务按接触模式聚为 5 簇（peg-in-hole / 变形体 / 液体散粒 / 堆叠 / 悬挂），共享 VLA 骨干 + 簇级低秩适配（单模型内按指令路由，合规通才）；**分阶段变步长块执行**（自由空间 T_a=8，接触阶段短块高频修正，兜底「零幅等待」技巧）；接触状态视觉估计（对齐误差、闭合进度）作为附加观测；B1615 双臂主从角色分配 + 相位同步。
-- **抗干扰 → IP-B1683 DisturbSense 闭环**：B1614 检测 → **B1681 位姿重估**（受影响物体优先刷新）→ B1671 RL 响应选择器 → 恢复验证，四段闭环；数据侧 B1652 新增 WorldAug 式受控扰动回放源 + ReViSE 式纠错监督（F26）；GenBench-5A A4/A5 轴 ΔSR 做「检测延迟/重估误差/选择错误」三因子归因。
+- **抓取位姿估计 → IP-B1691 GraspSelect**：B1681 立体深度点云 + 开放词汇分割 → 双通道抓取候选（类别先验库 + 开放词汇抓取生成器）→ 四重可行性过滤（IK 可达/碰撞/Dex1 开度硬约束 5.5/与 VLA 输出一致性）→ 最优候选 T_grasp\* 替换类别统计 T_rel\* 进入既有 SE(3) 残差修正框架；门控沿用 B1681 三级降级 + 候选置信度。异步旁路（B1653 时间窗）零热路径等待。
+- **运动学 → IP-B1692 KinematicGuard**：①抓取门前 IK 可达性+自碰撞预检，不可达 → 次优候选/零幅早退（B1653 熔断联动），守住 StepEff；②7-DoF 冗余 IK 多解 → 零空间最小位移解（min‖q−q_cur‖，避免奇异区与关节跳变）；③训练期 FK 一致性自监督 + 关节平滑正则 + 块边界过渡插值——同时提升动作质量与 UniScore 动作统计规律性（B1672 联动）。
+- **仿真到现实 → IP-B1693 Real2SimFactory**：官方 RGB+立体 → GSplat/mesh 场景与物体重建（透明杯失败则程序化 CAD 兜底）→ Isaac/Blender 复刻 B1673 双高位立体构型 → 材质{弱纹理/反光/透明}×光照×几何变体族（SimScale 式数字表亲，F30）随机化渲染 → 立体对+视差/6D 位姿/抓取真值完美监督 → 立体匹配微调、位姿模型合成预训练、抓取生成器仿真预训练三路投喂；B1673 从「验证通道」升级为「训练+验证」双通道。
 
-**修剪清单（含理由）**：不新增「手指内操作/in-hand」——Dex1 仅 1-DoF，物理不可能（F24 证伪）；不新增「RGBD 位姿方法直接移植（FoundationPose/SAM-6D）」——官方接口无深度流（F23），立体路线替代；不新增「每任务独立专家」——通才赛道单模型约束；不新增「头部主动视觉」——提交接口无头部控制通道。沿用 Iter7 休眠区与待解锁项（B1654 榜单后案例库继续休眠）。
+**修剪清单（含理由）**：不新增「MPC 级轨迹重规划」——热路径预算证伪，LM-IK+限幅已够；不新增「全套数字孪生评测代理」——官方真机评测不可代理，收缩为 B1673 训练+预筛；不新增「AnyGrasp 直接商用部署」——非商用许可风险，改自训轻量生成器（B1693 供数）或开源等价；不新增「全身运动学优化」——lower_body 15 维观测但桌面任务以双臂为主，收益低（降级为观察项）。沿用 Iter8 修剪（in-hand 操作物理不可能 F24 / RGBD 方法移植无深度流 F23 / 每任务专家违通才约束 / 头部主动视觉无控制通道）。沿用 Iter7 休眠区与待解锁项（B1654 榜单后案例库继续休眠）。
 
 ## 3. 创新点清单（动机/差异/可行性/资源/步骤/风险）
 
 | 点 | 动机 | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|
-| IP-B1651 DropRecover | 承接 Iter7 | 接入 B1683：掉落后触发 B1681 重估目标物体位姿再恢复 | 高 | 已立项 | 恢复前插位姿刷新 | 同 Iter7 | **主线·最值得押注（合流）** |
-| IP-B1652 CoCreateDataEngine | 承接 Iter7 | 新增受控扰动回放源（F26）+ 任务簇平衡采样 | 中高 | 已立项 | 扰动采集协议落地 | 同 Iter7 | **主线** |
-| IP-B1653 EvalServiceBlueprint | 承接 Iter7 | 块内时间窗正式让渡给 B1681 旁路（旁路调度契约） | 高 | 已立项 | 旁路调度接口定稿 | 同 Iter7 | **底座** |
-| IP-B1661 GenBench-5A | 承接 Iter7 | A4/A5 归因升级为三因子分解 | 高 | 已立项 | 归因协议落地 | 同 Iter7 | **主线** |
-| IP-B1662 AblateFirst | 承接 Iter7 | 新增消融：关立体深度 / 关位姿修正 / 关门控 | 高 | 已立项 | 三消融位入表 | 同 Iter7 | **方法学** |
-| IP-B1663 NoveltyMap | 承接 Iter7 | 新增 F23-F28 映射 | 高 | 0.5 人周 | 更新映射表 | 同 Iter7 | **支撑** |
-| IP-B1671 RL-FT | 承接 Iter7 | 干扰响应选择器状态加入位姿重估结果；残差 RL 先验（F26） | 高 | 已立项 | 状态空间扩 6 维 | 同 Iter7 | **主线** |
-| IP-B1672 CredEval | 承接 Iter7 | UniScore 延迟预算正式为旁路预取深度/等待上限定标 | 高 | 已立项 | 预算条目化 | 同 Iter7 | **核心基建** |
-| IP-B1673 OpenSim2Real | 承接 Iter7 | **修正**：开源平台相机改为「双高位（立体校正配对）+ 双腕」复刻官方构型（Iter7 误设为 D435×2） | 高 | 已立项 | 相机配置勘误 | 同 Iter7 | **验证通道** |
-| **IP-B1681 Stereo6D 旁路** | 有隐式感知无几何锚点 | 官方立体对→本地度量深度→开放世界 6D 位姿（OMNI-PoseX 级）→异步旁路+几何注入/SE(3) 残差修正+不确定性门控；榜单未见公开方案做此（H1 边界内表述） | 高（F23/F25/F27 全链路先验） | 2 人周 + 1×A100 级 GPU | ①立体标定与深度验证 ②位姿模型选型/蒸馏 ③旁路调度 ④几何注入两模式 ⑤门控与降级 | 弱纹理/反光物体立体失效；头部外参动态性待真机确认 | **新增·主线** |
-| **IP-B1682 ContactRichStack** | 有任务清单无接触分类学 | 5 簇分类学 + 簇级 LoRA 单模型路由 + 分阶段变步长块 + 视觉接触状态估计 | 中高（F24 任务名支持聚类；变块合法性待验证） | 2 人周 | ①任务簇标注 ②簇头微调 ③阶段门控 ④run_client 验证变块 | 变长块可能违反 §3 声明（兜底：零幅等待）；步骤分计步口径未明 | **新增·主线** |
-| **IP-B1683 DisturbSense 闭环** | 有干扰检测无世界重估 | 检测→重估→决策→恢复验证四段闭环；「重估」是本方案独有段 | 高（B1614/B1681/B1671 全部在册） | 1.5 人周 | ①四段状态机 ②重估触发契约 ③三因子归因 ④消融 | 重估延迟错过响应窗口（缓解：先冻结后重估并行） | **新增·最值得押注** |
-| IP-B1613/14/15/16 | 承接 Iter7 | B1614 升级为 B1683 的 S1 段 | 高 | 已立项 | 同 Iter7 | 同 Iter7 | **深化** |
+| IP-B1651 DropRecover | 承接 Iter8 | 恢复前接 B1681 位姿刷新不变 | 高 | 已立项 | — | 同 Iter8 | **主线·合流** |
+| IP-B1652 CoCreateDataEngine | 承接 Iter8 | 新增 B1693 合成源接入（扰动回放+簇平衡+合成变体三源） | 中高 | 已立项 | 合成源采样权重定标 | 同 Iter8 | **主线** |
+| IP-B1653 EvalServiceBlueprint | 承接 Iter8 | 旁路调度契约扩展：抓取候选预取槽位 | 高 | 已立项 | 槽位接口定稿 | 同 Iter8 | **底座** |
+| IP-B1661 GenBench-5A | 承接 Iter8 | 新增 A3 轴 Cov_grasp 领先指标 | 高 | 已立项 | 指标接入 | 同 Iter8 | **主线** |
+| IP-B1662 AblateFirst | 承接 Iter8 | 新增消融：关抓取生成器 / 关 IK 预检 / 关 FK 正则 / 关合成数据 | 高 | 已立项 | 四消融位入表 | 同 Iter8 | **方法学** |
+| IP-B1663 NoveltyMap | 承接 Iter8 | 新增 F29-F35 映射 | 高 | 0.5 人周 | 更新映射表 | 同 Iter8 | **支撑** |
+| IP-B1671 RL-FT | 承接 Iter8 | RL 训练场扩至 B1693 仿真（仿真 rollout 廉价探索） | 高 | 已立项 | 仿真 reward 接口 | 同 Iter8 | **主线** |
+| IP-B1672 CredEval | 承接 Iter8 | 新增「关节跳变/动作平滑度」统计条目（B1692 联动） | 高 | 已立项 | 条目化 | 同 Iter8 | **核心基建** |
+| IP-B1673 OpenSim2Real | 承接 Iter8 | **升级**：从验证通道 → 训练+验证双通道（B1693 承载训练） | 高 | 已立项 | 训练管线接入 | 同 Iter8 | **验证通道** |
+| IP-B1681 Stereo6D | 承接 Iter8 | T_rel\* 来源升级：类别统计 → B1691 实例特化候选 | 高 | 已立项 | 接口替换 | 同 Iter8 | **主线** |
+| IP-B1682 ContactRichStack | 承接 Iter8 | C1 簇对准精度受益于 B1691/B1692（插孔位姿候选+可达预检） | 中高 | 已立项 | — | 同 Iter8 | **主线** |
+| IP-B1683 DisturbSense | 承接 Iter8 | R3「修正续行」的抓取目标重算接入 B1691（干扰后重选抓取候选） | 高 | 已立项 | 触发契约扩展 | 同 Iter8 | **主线** |
+| **IP-B1691 GraspSelect** | 有物体位姿无抓取位姿 | 官方立体点云 → 开放词汇抓取候选 + 四重可行性过滤 + 实例特化修正；补 A3 未见物品的 T_rel\* 空洞（榜单未见公开方案做此，H1 边界内表述） | 高（F31 组件成熟 + F23 点云来源在册 + F30 仿真供数） | 2 人周 + 复用 A100 | ①候选生成器选型/自训 ②四重过滤实现 ③与 B1681 门控融合 ④A3 轴验证 | 生成器许可（自训规避）；与 VLA 输出分布冲突（一致性打分+限幅） | **新增·最值得押注** |
+| **IP-B1692 KinematicGuard** | 有感知修正无运动学守卫 | IK 可达预检 + 零空间冗余解 + FK 自监督三件套；修正动作的物理可行性保险 | 高（F33 先验；LM-IK 已在 B1681） | 1.5 人周 | ①IK 守卫 ②冗余解选择 ③FK 正则接入训练 ④块边界插值 | 预检假阳性误杀（可跳过开关）；FK 损失与模仿冲突（λ 退火） | **新增·主线** |
+| **IP-B1693 Real2SimFactory** | 有真机数据无合成数据工厂 | real2sim2real 数据工厂：官方数据重建资产 → 材质/几何随机化 → 完美监督；直攻 R-B1681 弱纹理最大风险 | 中高（F29/F30/F32 管线先验密集；重建质量是变量） | 3 人周 + 1×A100 级 GPU + Isaac/Blender | ①资产重建 ②随机化渲染 ③三路训练投喂 ④gap 度量 | 透明/反光物体重建失败（CAD 兜底）；sim2real gap（域随机化+真机微调） | **新增·主线** |
+| IP-B1613/14/15/16 | 承接 Iter8 | 同 Iter8 | 高 | 已立项 | — | 同 Iter8 | **深化** |
 | IP-B1654 榜单后案例库 | 待解锁 | — | — | 0 | 解锁即启动 | — | **待解锁** |
-| 「in-hand 操作 / RGBD 方法移植 / 每任务专家 / 头部主动视觉」 | F23/F24 先验 | — | — | — | — | — | **修剪·不做** |
+| 「MPC 重规划 / 数字孪生评测代理 / AnyGrasp 商用 / 全身运动学」 | 本轮新修剪 | — | — | — | — | — | **修剪·不做** |
+| 「in-hand / RGBD 移植 / 每任务专家 / 头部主动视觉」 | 承接修剪 | — | — | — | — | — | **修剪·不做** |
 
 ## 4. 本轮最大风险（一句话）
 
-最大风险：B1681 立体深度在官方任务典型物品（试管、金属充电器、透明杯）上的弱纹理/反光失效，可能让 6D 位姿锚点在最需要的任务上最不可靠——须以「不确定性门控 + 单目度量深度降级（UA-Depth 级）+ 拒绝修正保底」三层防御保证「最坏不伤害基线」，并用 F28 基准协议先标定「位姿精度—抓取容差」关系再决定修正幅度。
+最大风险：B1693 的 real2sim 资产重建在最难样本（透明杯、反光金属）上恰恰最可能失败——重建失败的物体拿不到合成数据，等于「最需要合成的样本合成不出」——须以程序化 CAD 模板兜底 + 重建质量门槛 + gap 度量先行，若合成对弱纹理子集的改善 <+20% 则降级为「仅位姿模型预训练」，避免 3 人周沉没。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-B16-Iter8 产物：UB-P-JED-R-GA-S6D（Stereo6D 感知旁路 + ContactRichStack 灵巧操作栈 + DisturbSense 抗干扰闭环，叠加于 UB-P-JED-R-GA-RLO）
+# UB-B16-Iter9 产物：UB-P-JED-R-GA-S6D-GK（Stereo6D 感知旁路 + GraspSelect 抓取位姿层 + KinematicGuard 运动学守卫 + Real2SimFactory 数据工厂，叠加 DisturbSense/ContactRichStack）
 
-> 承接 UB-B16-Iter7 的 UB-P-JED-R-GA-RLO（RL-FT 确定性技能微调 + CredEval 官方代理指标 + OpenSim2Real 开源验证）。本轮三词落点：**IP-B1681 Stereo6D**（6D位姿估计→立体深度+开放世界位姿旁路）、**IP-B1682 ContactRichStack**（灵巧操作→接触模式分类学+分阶段变步长）、**IP-B1683 DisturbSense**（抗干扰→检测-重估-决策-恢复四段闭环）。迭代而非重建：B1651-53、B1613-16、B1661-63、B1671-73 全部保留并合流。全系统回归基线不变：六层全关退化为「微调 VLA + 固定 T_a 块执行」。
+> 承接 UB-B16-Iter8 的 UB-P-JED-R-GA-S6D。本轮三词落点：**IP-B1691 GraspSelect**（抓取位姿估计→开放词汇抓取候选+可行性过滤）、**IP-B1692 KinematicGuard**（运动学→IK 守卫+冗余解+FK 自监督）、**IP-B1693 Real2SimFactory**（仿真到现实→real2sim2real 数据工厂）。迭代而非重建：B1651-53、B1613-16、B1661-63、B1671-73、B1681-83 全部保留并合流。全系统回归基线不变：七层全关退化为「微调 VLA + 固定 T_a 块执行」。
 
 ## 0. 事实底座（检索日期均为 2026-12-05）
 
-F1-F22 同 Iter7。本轮新增：
+F1-F28 同 Iter7/Iter8。本轮新增：
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F23 | 官方观测 4 路纯 RGB（左右高位 + 左右腕，480×640@30fps），无深度流；数据卡片明示头部双相机为**已校正立体对**（rectified）；数据集含 state_d435 但提交接口未提供 | HF G1_Dex1_HangCup 数据卡片；unibot_submission README §2 |
-| F24 | 32 任务全名单（G1_Dex1_*）：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine；Dex1 夹爪 1 维开度（5.5→0.0，open→close）；腕部 3-DoF、双臂 7-DoF | HF UniBot-V1 collection；数据卡片 Hand Convention；README §2/§3 |
-| F25 | OMNI-PoseX：开放词汇 6D 位姿基础模型，SO(3)-aware reflected flow matching，解耦物体理解与旋转推理，轻量多模态融合，系统级抓取集成验证 | arXiv:2604.02759 |
-| F26 | WorldAug：物理世界随机化+受控扰动增广（arXiv:2611.40282，2026-11）；ReViSE：专家干预→纠错监督（2026-12）；Regularized Online Residual RL for High-Dimensional Action Chunks（2026-12） | arXiv 检索确认 |
-| F27 | FoundationStereo（2025-01，零样本立体匹配）→ Fast-FoundationStereo（2025-12，实时零样本） | arXiv 检索（标题确认） |
-| F28 | 「位姿估计与重建对抓取成功率影响的基准」（2026-02）；无纹理物体泛化位姿（Planar-based 3DGS，2026-09）；UA-Depth 不确定性感知深度修复（2026-11） | arXiv 检索（标题确认） |
+| F29 | Real2Worlds2Real（2026-11-23）：agentic real2sim2real——有限观测→数字孪生→数字表亲扩展→数据生成/策略学习/精炼闭环 | arXiv 检索（摘要确认） |
+| F30 | SimScale（2026-11-30）：类别级程序化生成器+单演示跨几何扩展→RGB 策略零样本 sim2real（5000+ 真机试验） | arXiv 检索（摘要确认） |
+| F31 | 开放词汇抓取成熟：CLARO（2026-10）、AffordGrasp（2025-03）、GLOVER（2024-11）、MapleGrasp（2025-06）、HiFi-CS（2024-09） | arXiv API 检索（标题+日期确认） |
+| F32 | DexFaith（2026-12-01）、EmbodiVerse（2026-12-02，1000 任务/143 具身 real-to-sim 基准含扰动）、Demo2Skill（2026-11-29）、GigaEvo（2026-12-01） | arXiv 检索（摘要确认） |
+| F33 | ELAN4D（2026-05-28，embodiment-centric 4D 监督）、GRASP 双臂 grounding（2026-10-16）、Pose-Robust Few-Shot VLA（2026-11-18）、DexEngine（2026-11-25） | arXiv 检索（标题+日期确认） |
+| F34 | challenges 页：得分点满分 100（Scoring Steps 100 pts）；7 步参赛流程；飞书规则手册（中英） | unibot.unitree.com/challenges.html |
+| F35 | HF collection：32 任务每任务 969–1.53k episodes（约 33k 总量），数据更新至 2026-10-14 | HF UniBot-V1 collection |
 
-**假设 H1（承接 Iter7，本轮仍无法独立核实）**：榜单头部成功率 <30%，瓶颈主要在 A1/A3/A4 轴（位置/未见物品/干扰物）与感知-几何层。
+**假设 H1（承接，仍无法独立核实）**：榜单头部成功率 <30%，瓶颈主要在 A1/A3/A4 轴与感知-几何层。
 
 ## 1. 三个灵感词落点与架构增量
 
 ```
-感知旁路  B1681 Stereo6D（本轮新增）                       ← 与主路径异步
-          ├─ S1 立体匹配：head_stereo 对 → 度量深度（Fast-FoundationStereo 级，实时）
-          ├─ S2 开放词汇检测/分割（指令名词为 prompt）
-          ├─ S3 6D 位姿 + 协方差 σ（OMNI-PoseX 级，不确定时降级）
-          └─ S4 世界状态缓存 world_obj[cls] = (T_obj, σ, t) ；抓取门前预取
-主路径    Layer3 VLA 基座 ← 几何 token 注入 / ee 模式 SE(3) 残差修正（限幅）
-执行优化  B1682 ContactRichStack（本轮新增）：5 接触簇 + 簇级 LoRA 路由（单模型）
-          + 分阶段变步长块（自由 T_a=8 / 接触 T_a=2，兜底零幅等待）
-          + 视觉接触状态估计（对齐误差/闭合进度）作为附加观测
-抗干扰    B1683 DisturbSense（本轮新增）四段闭环：
-          S1 检测(B1614,<10ms) → S2 重估(B1681,受影响物体优先) → S3 决策(B1671 RL 选择器)
-          → S4 恢复验证(重估收敛+轨迹重入) ；掉落恢复(B1651) 在 S4 复用
-运行栈    Layer0 B1653（块内时间窗让渡给旁路；熔断早退阈值←B1671）
-          Layer1 B1613 JointGuard / Layer2 B1614 SoftEvent（=B1683 S1）
-评测侧    B1672 CredEval：UniScore 为旁路延迟预算定标；B1661 GenBench-5A
-          A4/A5 归因升级三因子（检测延迟/重估误差/选择错误）
-数据侧    B1652 CoCreateDataEngine：新增受控扰动回放源（F26）+ 任务簇平衡采样
-验证通道  B1673 OpenSim2Real：相机构型勘误为「双高位立体校正配对 + 双腕」
+感知旁路  B1681 Stereo6D（Iter8）                 ← 异步，块执行期运行
+          ├─ S1 立体深度 → S2 开放词汇分割 → S3 6D 位姿+σ → S4 world_obj 缓存
+          └─ 【本轮】S5 抓取候选（B1691）：点云 → 双通道候选 → 四重过滤 → T_grasp*
+运动学层  B1692 KinematicGuard（本轮新增）        ← 热路径内 <1ms + 旁路内预检
+          ├─ G1 IK 可达性+自碰撞预检（抓取门前，旁路）
+          ├─ G2 零空间最小位移 IK 冗余解（ee→joint 转换，热路径）
+          ├─ G3 FK 一致性自监督 + 关节平滑正则（训练期）
+          └─ G4 块边界过渡插值（防关节跳变，B1672 统计条目）
+数据工厂  B1693 Real2SimFactory（本轮新增）       ← 离线，训练期
+          ├─ D1 real2mesh：官方 RGB+立体 → GSplat/mesh 重建（透明杯→CAD 兜底）
+          ├─ D2 随机化渲染：复刻双高位立体构型 × 材质{弱纹理/反光/透明}×光照×几何变体族
+          └─ D3 三路投喂：立体匹配微调 / 位姿模型预训练 / 抓取生成器仿真预训练
+主路径    Layer3 VLA 基座 ← T_grasp* 残差修正（升级自 T_rel* 类别统计）
+抗干扰    B1683 DisturbSense：R3 修正续行的抓取目标重算接入 B1691
+执行优化  B1682 ContactRichStack：C1 簇受益 B1691/B1692
+评测侧    B1661 新增 A3 轴 Cov_grasp 指标；B1662 新增四消融位；B1672 新增平滑度条目
+数据侧    B1652 三源采样：真机扰动回放 + 簇平衡 + B1693 合成变体
+验证通道  B1673 升级：训练+验证双通道（训练由 B1693 承载）
 ```
 
-## 2. IP-B1681 Stereo6D：异步立体-位姿感知旁路
+## 2. IP-B1691 GraspSelect：开放词汇抓取位姿生成与选择
 
-### 2.1 深度恢复与标定
+### 2.1 双通道候选生成（旁路内异步）
 
-- **立体匹配**：head_stereo_left/right 已校正（F23）→ 直接跑 Fast-FoundationStereo 级模型（F27，实时零样本）输出视差→深度。相机基线/内参一次标定（桌面任务头部近似固定；若腰部转动则用 lower_body 中 waist 3 维推算头部平移，episode 开头重标）。
-- **自一致检验**（无深度真值时的验证法）：桌面平面拟合——深度反投影点云中桌面高度应≈0 且平面内残差 <1cm；腕-头一致性——同一物体在腕相机与头相机反投影的 3D 位置差 <2cm。
-- **弱纹理/反光降级链**：立体置信度（左右一致性误差）低 → 单目度量深度（Depth Anything V2 级）融合；仍低 → 仅用检测框中心 + 桌面平面先验给 3-DoF 位置（放弃姿态），门控自动降级（见 2.4）。
+- **通道 A（类别先验库）**：对 32 任务常见类别（杯沿、插头柄、碗沿、试管中部、拉链头、毛巾角），从演示数据按类别统计 T_local 分布（均值+协方差），叠加人工模板兜底。对见过类别方差小、可靠。
+- **通道 B（开放词汇生成器）**：以 B1681 立体深度反投影点云 + 分割 mask 为输入的轻量抓取生成网络，输出 top-k 候选 {T_local, 开度 w, 置信度 c}。许可规避：**自训**（B1693 仿真预训练 + 少量真机微调）或开源等价（GraspNet-baseline 系）；AnyGrasp 仅作精度参照不做商用部署（F31）。
+- 两通道候选合并去重（SE(3) 距离 <1cm 视为同候选）。
 
-### 2.2 位姿估计与注入
-
-- **模型**：OMNI-PoseX 级开放词汇位姿模型（F25）；若延迟超标则蒸馏为轻量版（输入 224×224 裁剪框，输出 SO(3)+平移+协方差）。
-- **注入模式 a（几何 token）**：world_obj 中 top-k 物体的 (类别 embedding, T_obj 9D 旋转编码, σ) 投影为 k 个 token 拼入 VLA 视觉序列——对 joint/ee 两模式通用。
-- **注入模式 b（SE(3) 残差修正，仅 ee 模式）**：
-  ```
-  T_cmd  = VLA 输出末端目标（6D rpy）
-  T_obj  = world_obj[目标物体].T（新鲜度通过）
-  T_rel* = 期望抓取相对位姿（从演示数据按物体类别统计，含 1-σ 容差）
-  ΔT     = log_SE3( T_cmd⁻¹ · T_rel* · T_obj )        # 修正增量
-  T_cmd' = T_cmd · clip(ΔT, ±δ_max)                   # 限幅（防错误位姿带偏）
-  ```
-- **joint 模式**：T_cmd' 经本地 7-DoF IK（LM 迭代，<1ms）转关节目标；IK 失败则退回原输出。
-
-### 2.3 旁路调度（延迟预算推导）
-
-§6 统计每步 get_action 响应延迟并计入可信度（B1672 UniScore 惩罚 p99）。设计约束：**热路径零等待**。
-
-- 旁路线程在**块执行期**（get_action 返回后、下一 obs 到来前）并发运行，T_a=8、控制 ~30Hz → 块执行 ~267ms，足够跑一次深度+位姿（实时立体 <40ms + 轻量位姿 <80ms，A100 级 GPU；两块之间刷新一次，5-10Hz 有效刷新率）。
-- **预取提前量**：B1615 Planner 标注「下一个块进入抓取门」（EE 距抓取位姿 <8cm）→ 当前块执行期旁路强制刷新目标物体；抓取门前校验新鲜度，不新鲜则**本块提前结束（余下动作置零幅=原位微等待）**，下一块前完成刷新——把等待摊进块内而非热路径。
-- **UniScore 预算条目**：旁路 GPU 占用不得抬高 get_action p99 >5ms（batch 隔离 + CUDA stream 优先级）；抓取门零幅等待每 episode ≤2 块（StepEff 损失 ≤2/30 步）。
-
-### 2.4 不确定性门控与「不伤害基线」保证
+### 2.2 四重可行性过滤（打分）
 
 ```
-if σ(T_obj) ≤ τ_g/3:      全修正（R+t）
-elif σ ≤ τ_g:             仅 xyz 修正（放弃姿态）        # 姿态误差主导失败时才退化
-else:                     拒绝修正，回退纯 VLA 输出      # 保底
-```
-τ_g = 抓取位姿容差（由 F28 基准协议在 32 任务代表物品上标定）。命题：门控下修正项只在估计误差 E 满足 |E|<τ_g 时改变动作，故修正后成功率 ≥ P(|E|<τ_g)·SR_corrected + (1-P)·SR_baseline ≥ SR_baseline（当 SR_corrected>SR_baseline 且降级链无假阳性）。∎（诚实边界：σ 校准偏差可能违反该不等式，须消融验证。）
-
-## 3. IP-B1682 ContactRichStack：接触模式分类学与分阶段执行
-
-### 3.1 五簇分类学（按 F24 任务名聚类）
-
-| 簇 | 任务（代表） | 瓶颈 | 技术杠杆 |
-|---|---|---|---|
-| C1 peg-in-hole | PlugCharger、PlugInEthernet、Unlock、DisconnectEthernet、ToolboxStorage | 对准精度、插入力 | B1681 位姿锚点 + 视觉对齐误差门控 + 接触期短块 |
-| C2 变形体 | FoldTowel、PackDoll、PackBag、ZipUp、RemovePinnedNote | 形变状态不可观测 | 关键点追踪（布角/拉链头）+ 双臂张力相位协调 |
-| C3 液体/散粒 | SyringeWaterTransfer、PourOutMedicine | 容器姿态、溢出 | 姿态修正（仅 R）+ 速度限幅段 |
-| C4 堆叠 | StackBowls、PaperCupStacking、ArrangePlates、ColorArrangement | 放置精度、顺序 | B1681 位置锚点 + 放置门前预取 |
-| C5 悬挂/夹取 | HangCup、StoreCups、StorePaddle、FruitCollection、FruitSorting、PickOutBatteries、ConveyorSorting | 抓取泛化 | B1681 全修正 + B1651 恢复 |
-
-### 3.2 分阶段变步长与单模型路由
-
-- **簇级 LoRA**：共享 VLA 骨干 + 5 个 LoRA 头（秩 16），按指令名词路由（指令含 plug/zip/fold/pour/stack 等 → 簇判别器，规则+小分类器兜底）。单模型单服务，合规通才赛道。
-- **变步长**：metadata.action_chunk_size 声明 T_a=8；接触阶段（视觉状态估计判别：EE-目标距 <3cm 或对齐误差收敛）返回**前 2 步有效 + 余 6 步零幅**——若 evaluator 校验块长恒为 8 则天然合法（零幅=原地等待），若允许变长则返回 T_a=2。**先 run_client 验证两种口径**，以零幅方案为兜底（判定：动作校验仅查形状与 token，零幅不违例）。
-- **视觉接触状态估计**：C1 对齐角误差（孔轴主轴夹角）、C2 拉链闭合长度/布角、C3 液面倾角——每簇一个轻量回归头（<1ms），输出作为附加观测 token 并驱动阶段门控。
-- **双臂相位**（B1615 扩展）：C2 类主-从臂角色分配（主臂执行、从臂张力跟随），相位偏差 >Δθ 时从臂降速——规则先行，B1671 RL 后续接管。
-
-## 4. IP-B1683 DisturbSense：四段抗干扰闭环
-
-### 4.1 状态机
-
-```
-S0 正常执行 ──检测(B1614: hand_TTC<τ, ROI 重叠)──▶ S1 冻结（≤100ms，零幅等待）
-S1 ──▶ S2 重估：旁路优先刷新受影响物体（检测框 IoU 关联）；干扰物本体也入 world_obj
-S2 ──▶ S3 决策（B1671 RL 选择器，状态含重估结果）：
-        R1 冻结等待（干扰将离开：TTC 大且路径远离目标）
-        R2 避让修正（干扰物遮挡/挤压 EE 路径：重规划避障段）
-        R3 修正续行（目标物体被碰移：按新 T_obj 重算抓取目标，衔接 B1681 模式 b）
-S3 ──▶ S4 恢复验证：重估连续 2 帧收敛（ΔT<5mm）+ 轨迹重入里程碑（B1651 复用）
-S4 ──▶ S0 ；验证失败 → 早退/重试（B1653 熔断联动）
+g.score = c_g                                    # 生成器置信度
+        · 1[ik_feasible(T_obj·T_local, q_cur)]   # G1 可达性（B1692，旁路内）
+        · 1[collision_free(T_obj·T_local, 场景点云)]
+        · 1[w ≤ 5.5]                             # Dex1 开度硬约束（F24）
+        · max(0, 1 − d_SE3(T_obj·T_local, T_cmd_vla)/τ_c)   # 与 VLA 输出一致性
+T_grasp* = argmax_cands(g.score)；世界缓存 world_obj[obj].T_grasp* = (T_grasp*, σ, t)
 ```
 
-### 4.2 数据与归因
+τ_c 取 8cm：一致性项仅作 tie-breaker，不否决高置信候选（防「VLA 抓法错误时将错就错」）。
 
-- **数据**（B1652 新源）：受控扰动回放——采集/微调时人手按剧本碰移目标/干扰物体，记录扰动前后位姿对（F26 WorldAug/ReViSE 先验）；给 B1681 重估提供成对监督，给策略提供扰动后恢复演示。目标：每任务 ≥60 条扰动对 × 20 任务。
-- **归因协议**（B1661 A4/A5 轴升级）：ΔSR_axis 分解为三因子——f1 检测延迟（漏检/迟检致碰撞）、f2 重估误差（|T_obj_post - T_obj_true|>τ_g）、f3 选择错误（R1/R2/R3 误选）。消融矩阵：{无检测、无重估、固定 R1、全闭环} × {A4 物体干扰、A5 人为干扰}。
-- **预期**（H1 下）：全闭环较「检测+固定 R1」（Iter6 水平）A5 轴 ΔSR +8~12pt，其中 f2 贡献 ≥50%——若 f2 贡献 <30% 则修剪 B1683 中 B1681 依赖，只保留规则响应。
+### 2.3 修正接口（替换 B1681 模式 b 的 T_rel\*）
+
+```
+# 热路径内（ee 模式，抓取门前；沿用 B1681 三级门控 + 候选置信度）
+if fresh(T_grasp*) and σ(T_grasp*) ≤ τ_g and g.score ≥ τ_gscore:
+    ΔT  = log_SE3(T_cmd⁻¹ · T_grasp*)
+    T_cmd' = T_cmd · clip(ΔT, ±δ_max)
+elif 仅 σ 位置分量通过:
+    仅 xyz 修正
+else:
+    T_cmd' = T_cmd                    # 拒绝修正，回退纯 VLA（保底）
+```
+
+与类别统计先验的本质差异：T_rel\* 是**类别均值**（对类内形状/位姿变化只含一阶信息），T_grasp\* 是**本实例**根据当前点云/位姿特化的候选——对 A3 未见物品，通道 B 仍可用（开放词汇不依赖演示），通道 A 自动失效但被通道 B 补位。
+
+### 2.4 干扰后重选（B1683 联动）
+
+DisturbSense R3「修正续行」原按新 T_obj 重算抓取目标 = T_obj_new · T_rel\*；升级为触发 B1691 重选（受影响物体候选刷新），因为碰移常改变物体朝向，类别统计的相对位姿对新朝向失效。
+
+## 3. IP-B1692 KinematicGuard：运动学守卫三件套
+
+### 3.1 G1 可达性预检（旁路内，抓取门前）
+
+- G1 双臂各 7-DoF 冗余 → LM 迭代 IK + 零空间最小位移：`q_ik = argmin_q ‖e(q)‖² + λ‖q − q_cur‖²` s.t. 关节限位、速度限位、自碰撞球体近似（关键连杆 8 球近似，<0.5ms）。
+- 预检失败处理：次优候选重选（B1691 top-k）→ 全部失败 → 本块提前结束（余下动作零幅=原地等待）+ B1653 熔断联动 + 事件记录（B1661 A 轴归因的「不可达」标签）。
+- 预检假阳性防护：仅抓取门前启用且阈值保守（可达集外扩 5° 关节余量）；提供「预检开关」消融位。
+
+### 3.2 G2 冗余解选择与热路径 IK（ee 模式）
+
+- B1681 的 LM-IK 升级：解集中选 ‖q−q_cur‖ 最小者（零空间流形上最小位移），避免关节跳变与奇异区（条件数 >κ_max 拒绝）；FK 校验 ‖FK(q_ik)−T_cmd'‖ < 2mm 否则退回原输出。
+- joint 模式：VLA 输出关节目标直接经过 G4；ee 修正目标经 G2 转 joint。
+
+### 3.3 G3 FK 一致性自监督（训练期，F33 先验）
+
+```
+L = L_bc + λ_fk·‖FK(q̂_t) − ê_t‖₂ + λ_sm·(‖q̂_{t+1}−q̂_t‖² + ‖q̂_{t+2}−2q̂_{t+1}+q̂_t‖²)
+```
+
+- joint 模式：FK(输出关节) 与（演示中记录的）末端位姿一致——物理自洽，抑制「关节看着对、末端飞了」的模仿伪影。
+- λ_fk: 0→0.1 线性退火（前 20% 训练步），λ_sm=0.01（消融定标）。
+- 附带收益：动作平滑度直接改善 §6 统计的动作规律性（B1672 UniScore 条目：关节速度方差、块边界跳变计数）。
+
+### 3.4 G4 块边界过渡
+
+相邻块首帧关节差 >Δq_max（按关节速度限位×块间隔推算）→ 线性插值 1-2 过渡帧（占用块内配额，不新增调用）。防抖动 + 降低机械冲击。
+
+## 4. IP-B1693 Real2SimFactory：real2sim2real 数据工厂
+
+### 4.1 三层管线
+
+- **D1 real2mesh**：官方 RGB+立体深度（F23 已校正对）→ GSplat 场景重建 + 分割引导多视角物体 mesh；重建质量门槛（Chamfer <5mm vs 多视角点云）；**透明杯/反光金属重建失败 → 程序化 CAD 模板兜底**（杯/试管/插头 20 类参数化模板，F24 任务物品枚举）。
+- **D2 随机化渲染**：Isaac Sim / Blender 复刻 B1673 勘误后构型（双高位立体校正配对+双腕，基线/内参按官方数据标定）→ 材质域{弱纹理、反光、透明、哑光}× 光照域{3 种}× 桌面纹理× 几何变体族（SimScale 式类别级程序化生成器：试管/杯/碗/插头各生成 50-200 个数字表亲，F30）× 物体姿态 → 输出**立体对 + 视差/深度 + 6D 位姿 + 抓取真值**（渲染引擎完美监督）。
+- **D3 三路投喂**：①立体匹配模型弱纹理微调（攻 R-B1681）；②位姿模型（OMNI-PoseX 级，F25）合成预训练→真机小样本微调；③抓取生成器（B1691 通道 B）仿真预训练——仿真内执行反馈筛成功抓取（真值抓取=物理可行性已验证），对应 F30 的「一次演示跨变体扩展」与 F32 DexFaith 的「仿真执行解抓取不确定性」。
+
+### 4.2 sim2real gap 度量（B1673 升级为训练+验证双通道）
+
+- 位姿链：合成→真机零样本 ADD(-S) 漂移 ΔADD；立体链：真机视差端点误差 vs 合成；抓取链：候选 top-k 重叠率（合成真值 vs 真机估计）。
+- gap 超标（ΔADD >1cm）→ 加域随机化强度/真实感渲染（PBR 材质）而非加真机数据（成本不对称）。
+- B1673 仿真验证与真机评测相关性持续跟踪（榜单解锁后标定，挂 B1654）。
+
+### 4.3 与 B1652 采样融合
+
+B1652 三源采样权重：真机演示（主）、真机扰动回放（F26）、B1693 合成变体（权重 w_sim 起始 0.2，按消融定标）。合成数据用于**预训练与难例补齐**（弱纹理子集过采样），不替代真机分布。
 
 ## 5. 形式化补充
 
-**命题 6（位姿修正成功下界）**：见 2.4，前提为 σ 校准无偏与降级链低假阳性；验证任务见 6.1-③。∎
+**命题 7（实例特化先验的方差优势）**：设同一物体实例下抓取相对位姿真值为 T_rel\*，类别统计先验误差 E_c、实例特化误差 E_i。由条件方差分解 Var[E_c] = Var[E_i] + E[Var[T_rel\*|实例]] ≥ Var[E_i]（生成器无偏时），故 P(|E_i|<τ_g) ≥ P(|E_c|<τ_g)，B1691 门控下修正成功率下界不低于 B1681 类别统计版（承接命题 6 框架）。前提：生成器误差 P(|E_g|<τ_g) 不低于类别先验对应概率——由 e-B1691-② 直接检验。∎
 
-**定义 11（重估边际价值）**：MV_reest = [SR(检测+重估+RL选择) - SR(检测+固定R1)] / SR(无干扰基线亏损)——衡量「重估段」在抗干扰亏损中的占比；MV_reest ≥ 0.5 时 B1683 列为主线，< 0.3 时降级为支撑。∎
+**定义 13（抓取覆盖度）**：Cov_grasp = (检测物体中存在 score≥τ_gscore 可行候选的比例)。Cov_grasp 是 A3 轴的领先指标：Cov_grasp 低 → 修正被门控拒绝 → 退化为纯 VLA。列入 B1661 指标。∎
 
-**定义 12（零幅等待等价性）**：若 evaluator 以动作帧计步（步骤分按帧数），零幅帧仍计步 → 零幅等待损失 StepEff；若按 get_action 调用数计步，则零幅等待无步骤分代价。两口径对 B1682/B1683 的等待预算影响相反（前者 6 零幅帧代价 vs 后者 1 次额外调用代价）——**run_client 实测 + 规则手册解锁后以 UniScore 重标定**（挂入 B1672 校准触发器）。∎
+**命题 8（可达性预检的步骤分守恒）**：IK 不可达的抓取目标在真机必然进入失败模式（卡死/超时/掉落），期望消耗步骤数 ≥ s_fail；预检剔除成本为最多 2 块零幅等待（B1681 调度契约）。故当 s_fail > 2 且预检查全率 r_recall ≥ 0.9、假阳率 r_fa ≤ 0.1 时，期望步骤分增益非负。r_recall/r_fa 由 e-B1692-① 测定。∎
+
+**定义 14（合成数据边际价值）**：MV_sim = [SR(真实+合成) − SR(仅真实)] / SR(仅真实) ÷ (合成成本/真机成本)。MV_sim ≥ 0.3 保 B1693 主线；< 0.1 降级为「仅位姿模型预训练」。∎
 
 ## 6. 实验设计
 
-### 6.1 e-B1681 立体-位姿旁路验证
-- ①**深度自一致**：32 任务随机 10 任务 × 50 帧，桌面平面拟合残差 <1cm、腕-头 3D 一致 <2cm 通过线。
-- ②**位姿零样本误差**：代表物品 20 种（含弱纹理试管/金属充电器/透明杯各 2）小规模真机标注，ADD(-S) <2cm/10° 通过线；弱纹理子集单独报告降级率。
-- ③**门控校准**：P(|E|<τ_g | σ≤τ_g/3) ≥ 0.95（F28 协议）。
-- ④**端到端**：A1/A3/A4 轴各 200 eps，几何注入 a/b 两模式 vs 纯 VLA 基线：目标 ΔUniScore ≥ +6pt，且「拒绝修正」触发率 <5% 时基线无回退（不伤害保证）。
-- ⑤**延迟审计**：get_action p99 增幅 <5ms；块内等待 ≤2 块/episode。
+### 6.1 e-B1691 抓取候选验证
+- ①候选质量：真机 20 物种（含弱纹理试管/金属充电器/透明杯各 2）× 10 位姿：可行候选（过四重过滤）≥3 的覆盖率 >85%；Cov_grasp 按物种分层报告。
+- ②生成器误差检验（命题 7 前提）：标注抓取真值，P(|E_g|<τ_g) ≥ P(|E_c|<τ_g)（类别先验基线）。
+- ③端到端：A3 轴 200 eps（未见物品）：B1691 修正 vs B1681 类别统计 vs 纯 VLA 三臂；目标 ΔSR +5pt（未见物品子集）；A1/A5 各 100 eps 无回退。
+- ④延迟：候选生成全部在旁路（块内时间窗）；抓取门前仅查缓存，热路径零新增等待。
 
-### 6.2 e-B1682 接触栈验证
-- ①簇判别准确率 >98%（指令路由）。
-- ②簇级 LoRA vs 全任务混训：C1-C5 各簇 SR 对比，目标簇内 +5pt 且跨簇无回退 >1pt。
-- ③变步长：run_client 先行验证两口径；接触期短块 vs 固定 T_a=8：C1/C3 簇 SR +5pt、StepEff 损失 <3pt（UniScore 净增为正）。
-- ④C2 双臂相位：FoldTowel/ZipUp 各 100 eps，失败模式中「从臂拉扯致偏移」占比 -50%。
+### 6.2 e-B1692 运动学守卫验证
+- ①预检有效性：不可达目标剔除率与真机失败的相关性：r_recall >0.9、r_fa <0.1（命题 8 前提）。
+- ②G2 精度：LM-IK <1ms（B1681 已有基线）、FK 残差 <2mm、奇异区拒绝率。
+- ③G3 消融：±FK 正则训练 joint 模式各一版：A1 轴 ΔSR、关节速度方差 -30%、块边界跳变 -50%。
+- ④UniScore 联动：B1672 平滑度条目在 G3+G4 开启后的可信度分变化。
 
-### 6.3 e-B1683 抗干扰闭环验证
-- A5 真人干扰（3 人 × 20 次/任务 × 8 任务）+ A4 合成干扰：消融矩阵全跑。
-- 指标：MV_reest、三因子占比、S1→S3 决策延迟 <150ms（含重估）。
-- 通过线：A5 轴 ΔUniScore +8pt；f2 贡献 ≥50% 保主线地位。
+### 6.3 e-B1693 数据工厂验证
+- ①核心（攻 R-B1681）：合成微调 vs 纯真机微调的立体匹配，弱纹理子集（试管/充电器/透明杯）真机视差误差与降级率：目标降级率 -50%。
+- ②位姿链：合成预训练+真机微调 vs 纯真机：ADD(-S) +20%。
+- ③抓取链：仿真预训练生成器真机 top-k 候选质量 vs 从零真机训练。
+- ④gap 度量：ΔADD、视差端点误差、候选重叠率三指标入册；MV_sim 定标。
+- 决策门：弱纹理改善 <+20% → B1693 降级为「仅位姿预训练」（省 2 人周）。
 
 ### 6.4 全管线回归
-M1（B1652 新数据 + 簇 LoRA）+ B1681 旁路 + B1683 闭环在 GenBench-5A 全轴 300 eps/任务：UniScore_total 较 Iter7 基线 ≥ +15pt；六层全关回归 = Iter7 基线（无回退）。
+M2 = Iter8 栈 + B1691/B1692/B1693 在 GenBench-5A 全轴 300 eps/任务：UniScore_total 较 Iter8 目标 ≥ +10pt（叠加于 Iter8 的 +15 目标之上）；七层全关回归 = Iter7 基线（无回退）；四新增消融位（关抓取生成器/关 IK 预检/关 FK 正则/关合成数据）全部独立可关。
 
 ## 7. 风险表（增量）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-B1681 | 弱纹理/反光立体失效（试管/充电器/透明杯） | 左右一致性置信度→单目度量深度融合→平面先验三级降级；F28 协议先标 τ_g | 关闭修正仅保留检测/避让 |
-| R-B1681b | 头部外参动态性（腰部转动/头部俯仰）未确认 | episode 开头重标 + waist 关节推算；state_d435 若规则解锁则直接用 | 仅在静止段启用修正 |
-| R-B1681c | 位姿模型未见物品零样本漂移 | 不确定性门控 + 拒绝修正保底（2.4） | 同上 |
-| R-B1682 | 零幅等待被 evaluator 判异常动作 | run_client 本地验证；零幅段幅度用 1e-4 微幅替代严格零 | 变步长退回固定 T_a |
-| R-B1683 | 重估延迟错过响应窗口 | S1 先冻结并行 S2（冻结上限 100ms）；选择器状态含「重估超时」分支 | 固定 R1/R2 规则响应 |
-| 承接 | R-B1671/72/73、R-B1661/62/63、R-B1651/52/53 同 Iter7 | 同 Iter7 | 同 Iter7 |
+| R-B1691a | 抓取生成器许可（AnyGrasp 非商用） | 自训轻量版（B1693 仿真供数）或开源等价 | 仅类别先验 + B1681 |
+| R-B1691b | 候选与 VLA 输出分布冲突（修正引入 OOD 动作） | 一致性 tie-breaker + 残差限幅 δ_max + 三级门控拒绝保底 | 关闭通道 B |
+| R-B1691c | 立体深度失效时点云质量不足以支撑候选生成 | 沿用 B1681 降级链；深度降级时通道 B 输入改用平面先验伪点云 | 通道 A 类别先验 |
+| R-B1692a | IK 预检假阳性误杀可达目标 | 可达集外扩 5°；预检开关消融；仅抓取门前启用 | 关预检 |
+| R-B1692b | FK/平滑正则与模仿目标冲突 | λ 退火 + 小权重 + 消融定标 | λ→0 |
+| R-B1693a | 透明/反光物体重建失败（最难样本恰最难重建） | 程序化 CAD 模板兜底 + 重建质量门槛 | CAD-only 工厂 |
+| R-B1693b | sim2real gap（渲染域差距） | 域随机化 + PBR + 真机小样本微调；gap 三指标先行 | 合成仅用于预训练初始化 |
+| 承接 | R-B1681/82/83、R-B1671/72/73、R-B1661/62/63、R-B1651/52/53 同 Iter8 | 同 Iter8 | 同 Iter8 |
 
 ## 8. 创新点清单状态（累计）
 
 | 点 | 状态 | 本轮动作 |
 |---|---|---|
-| IP-B1651 DropRecover | 主线·合流 | 恢复前接 B1681 位姿刷新 |
-| IP-B1652 CoCreateDataEngine | 主线 | 受控扰动回放源 + 簇平衡采样 |
-| IP-B1653 EvalServiceBlueprint | 底座 | 块内时间窗让渡旁路（调度契约） |
-| IP-B1661 GenBench-5A | 主线 | A4/A5 三因子归因 |
-| IP-B1662 AblateFirst | 方法学 | 新增立体/修正/门控三消融位 |
-| IP-B1663 NoveltyMap | 支撑 | F23-F28 映射 |
-| IP-B1671 RL-FT | 主线 | 选择器状态扩 6 维（含重估结果） |
-| IP-B1672 CredEval | 核心基建 | 旁路延迟预算条目 + 计步口径挂入校准触发器 |
-| IP-B1673 OpenSim2Real | 验证通道 | 相机构型勘误（双高位立体配对+双腕） |
-| **IP-B1681 Stereo6D** | **新增·主线** | 立体深度 + 开放世界位姿 + 异步旁路 + 门控 |
-| **IP-B1682 ContactRichStack** | **新增·主线** | 五簇分类学 + LoRA 路由 + 分阶段变步长 |
-| **IP-B1683 DisturbSense** | **新增·最值得押注** | 检测-重估-决策-恢复四段闭环 |
-| IP-B1613/14/15/16 | 深化 | B1614=B1683 S1；B1615=预取调度+双臂相位 |
+| IP-B1651 DropRecover | 主线·合流 | 不变 |
+| IP-B1652 CoCreateDataEngine | 主线 | 三源采样（+B1693 合成源，w_sim=0.2 起始） |
+| IP-B1653 EvalServiceBlueprint | 底座 | 旁路契约扩展：抓取候选预取槽位 |
+| IP-B1661 GenBench-5A | 主线 | 新增 A3 轴 Cov_grasp 领先指标 |
+| IP-B1662 AblateFirst | 方法学 | 新增四消融位 |
+| IP-B1663 NoveltyMap | 支撑 | F29-F35 映射 |
+| IP-B1671 RL-FT | 主线 | RL 训练场扩至 B1693 仿真 |
+| IP-B1672 CredEval | 核心基建 | 新增动作平滑度统计条目 |
+| IP-B1673 OpenSim2Real | 验证通道 | 升级训练+验证双通道 |
+| IP-B1681 Stereo6D | 主线 | T_rel\* 来源升级为 B1691 实例特化候选 |
+| IP-B1682 ContactRichStack | 主线 | C1 簇受益 B1691/B1692 |
+| IP-B1683 DisturbSense | 主线 | R3 重算接入 B1691 重选 |
+| **IP-B1691 GraspSelect** | **新增·最值得押注** | 开放词汇抓取候选 + 四重过滤 + 实例特化修正 |
+| **IP-B1692 KinematicGuard** | **新增·主线** | IK 守卫 + 冗余解 + FK 自监督 + 块边界过渡 |
+| **IP-B1693 Real2SimFactory** | **新增·主线** | real2sim2real 数据工厂，直攻弱纹理最大风险 |
+| IP-B1613/14/15/16 | 深化 | 同 Iter8 |
 | IP-B1654 榜单后案例库 | 待解锁 | — |
-| 修剪项（in-hand / RGBD 移植 / 每任务专家 / 头部主动视觉） | 修剪·不做 | — |
+| 修剪项（MPC 重规划 / 数字孪生评测代理 / AnyGrasp 商用 / 全身运动学 / in-hand / RGBD 移植 / 每任务专家 / 头部主动视觉） | 修剪·不做 | — |
 
 ## 9. 来源清单（累计）
 
-1-15 同 Iter7。本轮新增（检索日期均 2026-12-05）：
-16. 官网首页/Challenges/Leaderboard：https://unibot.unitree.com （愿景「robust to disturbances」；榜单 Coming Soon）
-17. unibot_submission README §2/§3/§5/§6：https://github.com/unitreerobotics/unibot_submission （4 路 RGB、动作目录、N 端口、可信度）
-18. HF G1_Dex1_HangCup 数据卡片：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （head_stereo rectified；Dex1 Hand Convention）
-19. HF UniBot-V1 Challenge Dataset collection（32 任务全名单）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-20. OMNI-PoseX: arXiv:2604.02759（2026-04）
-21. FoundationStereo: Zero-Shot Stereo Matching（2025-01）；Fast-FoundationStereo: Real-Time Zero-Shot Stereo Matching（2025-12）（arXiv 检索确认标题与日期）
-22. WorldAug: arXiv:2611.40282（2026-11）；ReViSE（2026-12）；Regularized Online Residual RL for High-Dimensional Action Chunks（2026-12）
-23. Benchmarking the Effects of Object Pose Estimation and Reconstruction on Robotic Grasping Success（2026-02）；Generalizable 6D Pose Estimation of Textureless Objects with Planar-based Gaussian Splatting（2026-09）；UA-Depth（2026-11）
+1-23 同 Iter7/Iter8。本轮新增（检索日期均 2026-12-05）：
+24. Real2Worlds2Real: Scaling Self-Improving Agentic Real2Sim2Real for Robot Manipulation（arXiv，2026-11-23，标题+摘要确认）
+25. SimScale: Agentic Simulation Data Scaling for Sim-to-Real Policy Learning（arXiv，2026-11-30，标题+摘要确认）
+26. CLARO（2026-10-16）；AffordGrasp（2025-03）；GLOVER（2024-11）；MapleGrasp（2025-06）；HiFi-CS（2024-09）（arXiv API 检索，标题+日期确认）
+27. DexFaith（2026-12-01）；EmbodiVerse（2026-12-02）；Demo2Skill（2026-11-29）；GigaEvo-Robotics（2026-12-01）（arXiv 检索，标题+摘要确认）
+28. ELAN4D（2026-05-28）；GRASP: Global-Local Representation Alignment and Spatial-Physical Grounding for Bimanual Robotic Manipulation（2026-10-16）；Towards Pose-Robust Few-Shot VLA Models（2026-11-18）；DexEngine（2026-11-25）（arXiv 检索，标题+日期确认）
+29. UniBot 官网 Challenges 页（得分点 100 分制 / 7 步流程 / 飞书规则手册）：https://unibot.unitree.com/challenges.html
+30. HF UniBot-V1 collection episode 统计（每任务 969–1.53k，约 33k 总量）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
 
 ## 10. 本轮最大风险（一句话）
 
-最大风险：B1681 立体深度在官方任务典型物品（试管、金属充电器、透明杯）上的弱纹理/反光失效，可能让 6D 位姿锚点在最需要的任务上最不可靠——三层防御（不确定性门控→单目度量深度降级→拒绝修正保底）保证「最坏不伤害基线」，并须先以 F28 协议标定「位姿精度—抓取容差 τ_g」再启用修正。
+最大风险：B1693 的 real2sim 重建在最难样本（透明杯、反光金属）上恰恰最可能失败——「最需要合成的样本合成不出」——须以程序化 CAD 模板兜底 + 重建质量门槛 + gap 三指标先行，若合成对弱纹理子集改善 <+20% 则降级为「仅位姿模型预训练」，避免 3 人周沉没。
 <!-- ARTIFACT:END -->

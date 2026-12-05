@@ -89,17 +89,6 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_scalar_str(value: Any, key: str) -> str:
-    """字符串字段接受 YAML 标量：str 原样返回，int/float/bool 转成 str。
-    list/dict/bytes/set 等结构化值必须带字段名报错，不能 str() 成 repr。"""
-    _reject_non_text(value, key)
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    raise ValueError(f"{key} 必须是字符串")
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -361,6 +350,11 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    workspace_val = _config_value(raw, "workspace", "")
+    if isinstance(workspace_val, (int, float)) and not isinstance(workspace_val, bool):
+        # YAML 标量（workspace: 2024）照常接受，但统一成字符串，
+        # 避免下游 Path()/正则拿到 int；list/dict/bytes/set 仍被拒绝。
+        workspace_val = str(workspace_val)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -368,7 +362,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_scalar_str(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=workspace_val,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
