@@ -134,6 +134,15 @@ def _parse_bool(val: Any, key: str) -> bool:
     raise ValueError(f"{key} 必须是布尔值")
 
 
+def _stringify_numeric_scalar(value: Any) -> Any:
+    """数字标量（int/float，非 bool）转成字符串：workspace 等字符串字段
+    收到 `workspace: 2024` 这类标量时照常接受，但必须归一化为 str，
+    不能把 int/float 原样带进下游（Path()/字符串拼接会崩）。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
@@ -357,7 +366,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_stringify_numeric_scalar(
+            _config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
