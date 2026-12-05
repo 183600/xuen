@@ -134,15 +134,6 @@ def _parse_bool(val: Any, key: str) -> bool:
     raise ValueError(f"{key} 必须是布尔值")
 
 
-def _stringify_numeric_scalar(value: Any) -> Any:
-    """数字标量（int/float，非 bool）转成字符串：workspace 等字符串字段
-    收到 `workspace: 2024` 这类标量时照常接受，但必须归一化为 str，
-    不能把 int/float 原样带进下游（Path()/字符串拼接会崩）。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
@@ -280,6 +271,15 @@ def _parse_loop_config(raw, section):
     return LoopConfig(iterations=iterations)
 
 
+def _parse_workspace(value: Any) -> Any:
+    """workspace 是字符串字段：数值标量按字符串收下（2024 → "2024"）；
+    list/dict 等结构化值原样透传，由 _validate_structured 带字段名报错，
+    绝不能 str() 成 Python repr。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _parse_agent_config(raw, section):
     """Parse agent configuration from raw YAML dict.
 
@@ -366,8 +366,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_stringify_numeric_scalar(
-            _config_value(raw, "workspace", "")),
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
