@@ -82,18 +82,13 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
-def _parse_text(value: Any, key: str) -> str:
-    """字符串字段：str 原样返回，int/float 标量按字面量转成字符串。
-
-    list/dict/YAML !!binary/!!set 不是文本：str() 只会得到 Python repr
-    （如 "['a', 'b']"、"{'ws'}"），会把缩进写错、argv 数组等配置失误
-    伪装成合法值，必须带字段名报错。
-    """
-    if isinstance(value, str):
-        return value
+def _parse_workspace(value: Any) -> Any:
+    """workspace 是字符串字段：YAML 数值标量（如 workspace: 2024）按字面量
+    转成字符串，避免下游 Path()/realpath() 收到 int/float；其余类型原样
+    返回，由 _validate_structured 统一拒绝（list/dict/bytes 等）。"""
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
-    raise ValueError(f"{key} 必须是字符串")
+    return value
 
 
 def _reject_non_text(value: Any, key: str) -> None:
@@ -365,13 +360,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_parse_text(_config_value(raw, "extra_notes", ""), "extra_notes"),
+        extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_text(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )

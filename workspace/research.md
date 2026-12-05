@@ -1,391 +1,392 @@
 <!-- IDEA:START -->
-# UB-V1 参赛创新研究（灵感循环 · 域随机化 / 差异化定位 / 预测性维护）· session r1 · 第 5 轮
+# UB-V1 参赛创新研究（灵感循环 · 人形机器人 / 边缘计算 / 产学研合作）· session r1 · 第 6 轮
 
-**本轮随机灵感词**：域随机化、差异化定位、预测性维护（任务模板标「第 1 轮」，按状态文件实际进度记为第 5 轮）
-**上一轮基础**：SC2M-4 全量继承——两条公理化管线（前置意图-预算 / 后置动作中间件 CCM→LCM→AGC→CAS 安全末位）、GRC 参数分层 $W_0\oplus\Delta_{\rm task}\oplus\{P_{\theta_c},\lambda_c\Delta_c\}$、SGP 得分贪心调度与地基 P-01–P-14 规格不变。**灵感词复用规则**：三词均为新词，各立一项；差异化定位兼作战略消费（零等价回退=架构定位）。本轮落地：域随机化→**P-18 DRG 双轨**（训练轨=P-04 深化归并；验证轨=净新增的「用域随机化验证而非仅训练」）；预测性维护→**P-19 PHM 在线风险预测**（前瞻层）；差异化定位→**P-20 DRT 差异化重试定位**（恢复层）。本轮新增组件**全部零 arm/grip 通道写入**——R4 公理红利（「新增层免重证安全」）首次兑现。UB-G2 维持封存。
+**本轮随机灵感词**：人形机器人、边缘计算、产学研合作（任务模板标「第 1 轮」，按状态文件实际进度记为第 6 轮）
+**上一轮基础**：SC2M-5 全量继承——两条公理化管线（前置意图-预算 / 后置动作中间件 CCM→LCM→AGC→CAS 安全末位）、GRC 参数分层 $W_0\oplus\Delta_{\rm task}\oplus\{P_{\theta_c},\lambda_c\Delta_c\}$、SGP/BPM、免疫层 DRG（P-18）/ 前瞻层 PHM（P-19）/ 恢复层 DRT（P-20）、零等价回退（定义 16）、地基 P-01–P-14 规格不变。**灵感词复用规则**：三词均为新词，各立一项；产学研合作兼作战略消费（资产分级借力=统一合规门 G5，收编 P-05）。本轮落地：人形机器人→**P-21 WBH 全身微位形**（空间边界层，承 E-pivot 轴正式立项）；边缘计算→**P-22 EIE 吞吐经济学**（时间边界层，**本轮押注**）；产学研合作→**P-23 OAI 资产分级供给**（数据边界层，条件立项于 G5）。**统一命题：SC2M-5 管「给定空间/时间/数据之内怎么调度」，SC2M-6 把空间、时间、数据三个边界本身变成决策变量。** 本轮新增运行时组件依旧零 arm/grip 通道写入（WBH 仅写 pivot 通道并补全链 FK oracle；EIE 零通道写入；OAI 离线）——命题 7 连续第二轮零重证。UB-G2 维持封存。
 
-## 0. 赛事核实 v5
+## 0. 赛事核实 v6（2026-12-05 第二遍复核；F1–F14 承同日第 4–5 轮核实，不重复列表）
 
-| # | 已核实事实 | 来源 |
+| # | 本轮新增/复核事实 | 来源 |
 |---|---|---|
-| F1–F14 | 全部承第 4 轮核实（检索日期 2026-12-05，与本轮同日，不重复检索、不重复列表）。要点回顾：F5 延迟计入展示 / F6a 单模型 / F6c 180s / F8–F9 底座与后处理同源开源 / F10 UNICALIB / F13 成功率+步骤分双通道实时计分 / F14 提交仓库无新 commit | 承想法区 R4 §0 |
-| — | 本轮无新增动态假设：排行榜/Runs 页状态、规则手册 §2.3–§6 缺口、§5 条款闸门（F6）均维持 R4 原状 | — |
+| F15 | 提交模板 v2（unibot_submission @edd0a1c9，commit 未变，承 F14）**全文系统化读取**：metadata 为声明式旋钮面——①`obs_delta_indices` 的键决定**传输哪些观测**（未声明键不传输）+ 帧偏移堆叠（≤0、严格递增、不足补首帧）；②`image_resize` 由**评测端发送前缩放**（原生 480×640）；③`action_chunk_size=T_a` ≥1 **每提交固定**；`get_action` 为**串行调用**（chunk 按序执行完才被再次调用）；依赖 numpy/msgpack/websockets/Pillow（v2 commit 自述「修改传输前序列化」——图像编码推测存在，以实测为准） | github.com/unitreerobotics/unibot_submission README §1–§5，检索 2026-12-05 |
+| F16 | 动作目录含 **`action.pivot` [7]（"Lower-body / pivot target"，shared 必返键，joint/ee 互斥之外恒需返回）**；观测含 `observation.state.lower_body` [15]；例程返回全零 | 同上 §2–§3 |
+| F17 | UNICALIB v0.2.1 URDF 表：**G1(29 DoF) 运动链 = pelvis → waist yaw/roll/pitch → arm**（G1_D 为 AGV+lift+waist pitch+yaw；腰锁定版本不支持 eye-in-hand）；`g1_29dof_rev_1_0.urdf` 随仓可取——腰三自由度 + 全链 FK 的官方依据 | github.com/unitreerobotics/uni_calib README，检索 2026-12-05 |
+| F18 | UnifoLM-WLA-1.0：6B、约 2,500h 真机数据、**单模型协调 64 任务（桌面操作+全身操作）**、tagline「One Model Driven, Whole-Body Coordination」；底座 starVLA + Qwen-Image；已发布 UnifoLM-ER-1/ER-Flow/WLA-1.0-Base；数据 collections：unibot-v1-challenge-dataset / **unifolm-wbt-dataset**（全身操作数据）/ unifolm-g1-dex1-dataset | github.com/unitreerobotics/unifolm-wla README @0a1aa87b，检索 2026-12-05 |
+| F19 | **UnifoLM-WMA-0-Base / WMA-0-Dual 存在**（gated:auto，license tag Apache-2.0，创建 2025-09-17，lastModified 2026-09-13，68 likes；文件含 world_model_interaction.gif、unifolm_wma_base.ckpt）——官方世界模型系列（语义待卡验证，卡面 gated） | HF API api/models/unitreerobotics/UnifoLM-WMA-0-{Base,Dual}，检索 2026-12-05 |
+| F20 | unibot-v1-challenge / unifolm-g1-dex1-diversemanip-dataset / unifolm-vla-0 直接 API 均返回 Invalid username or password——**数据集 gated/restricted**（存在性确认，获取需授权申请） | HF API，检索 2026-12-05 |
+| F21 | unitreerobotics org 另有 ~30+ **公开**数据集（G1_Dex1/Dex3/Z1_Dual 系列，实机+仿真；`unitree_sim_isaaclab_usds` lastModified **2026-12-03**，3647 下载）——官方体系内 Embodiment 高度匹配的补充数据在持续更新 | HF API api/datasets?author=unitreerobotics，检索 2026-12-05 |
+| F22 | 官网 unibot.unitree.com 本轮 HTTP 567（WAF）榜单页不可达；DuckDuckGo 检索见启动期媒体报道（32 任务/32k 样本口径一致），**无榜单更新信号**；排行榜状态承前（榜首 <30%，2026-12-05 同日早前核实） | curl + html.duckduckgo.com，检索 2026-12-05 |
 
-## 1. 赛制洞察 v5（洞察 1–9 承第 4 轮；新增）
+（无新增动态假设：规则手册 §2.3–§6 仍未获取——G5 合规闸门维持未决，P-05/P-23 共用。）
 
-10. **同质化底座下，唯一可持续的差异化是「可验证的可靠性」**：F8/F9 使头部方案的模型与执行栈趋同（裸 chunk + 官方后处理 + 各自微调），排行榜分离度只能来自可靠性工程——训练分布的广度（DR）、失败的前瞻性（预测）、恢复的多样性（差异化重试）。这三样都不是「换模型」能买到的，而是工程结构性质——与 R4 押注的脚手架差异化一脉相承，本轮为其补上数据侧与时间轴侧。
-11. **失败是相关的，重试是有经济学的**：多实例任务（同构干扰物，F1 多子目标 ≈10/32）中失败呈**实例相关**（同一只杯子的遮挡/缺陷导致重复失败），固定目标重试落入重尾陷阱（Luby 重启理论的经典场景）；且 F13 步骤分 + F6c 180s 使每次无谓重试的机会成本可直接计价 = 其他子目标密度 × 被耗时间。被动恢复（硬失败后才触发）每次浪费 5–15s——前瞻与多样化恢复是性价比最高的 pp 来源。
-12. **R4 公理投入的首张红利支票**：A1/A2 使「新增层不占 arm/grip 通道即免重证安全」成为结构性质——本轮三个新组件（DRG 验证轨 / PHM / DRT）恰好全部是 ctx 写者或只读监视器，命题 7 零重证；A4（上下文单调、重放确定）使「域随机化模糊测试」有了可判定 oracle（同输入双跑 hash 相等）。公理化的价值不在 R4 当轮，而在其后每一轮的扩张成本递减——这验证了 R4 洞察 7 的验收标准。
+## 1. 赛制洞察 v6（洞察 1–12 承第 5 轮；新增）
 
-## 2. 头部方案画像与瓶颈假设 v5
+13. **官方把「人形」明码写进了协议**：`obs.lower_body[15]`（腿 12+腰 3 假设）+ `action.pivot[7]`（shared 必返）+ UNICALIB 的 G1 腰三自由度链 + WLA-1.0 本身就是「全身协调」底座（F18）——全身通道是官方留的免费变量；而 32k 桌面任务微调大概率把腰压成常量（演示数据以桌面坐姿/站姿为主）。用**脚手架层（非模型层）**在子目标边界重新激活腰部微位形，扩展可达集与腕姿包络——同质化底座下又一个「换模型买不到」的差异化轴，且与 DRT 的方位多样化正交叠加（位形偏移 ∈ 方位集的扩张）。
+14. **提交模板 v2 的 metadata 就是「边缘计算」考卷的官方题面**：传输子集、端前缩放、chunk 节拍三个旋钮直接进「$d_t\times$duty cycle」乘积链，且全部声明式合规；串行调用协议（F15）使 duty $=T\Delta t/(\hat d_t+T\Delta t)$ 存在内点最优（命题 16）。头部方案大概率拿例程默认值一交了之（全键、原分辨率、默认 T_a）——这是**零模型风险**的步骤分杠杆：F5 使 d_t 可测量、可跨轮迭代，量化/部署位置纯服务器工程，全部不碰单模型合规（F6a）。
+15. **产学研的真实形态是「资产分级借力」**：官方体系内（WLA/WBT/Dex1 collections、WMA-0 gated 世界模型、IsaacLab sim 数据两天前还在更新，F19–F21）→ 学界（DROID 跨 13 校协作类）→ 产业（AgiBot World 类）三级漏斗；32k 官方演示是地板不是天花板。合规唯一闸门是未核的 §5（G5）——**双轨预备**（α_ext=0/α_ext>0 两条分支）使任一分支都可部署；WMA-0 的 gated 申请本身就是零成本产学研动作，先排队再验证。
 
-**画像 v5 = v4 + 被动恢复**：裸 chunk 执行（F9）+ 固定顺序至超时 + 失败后才触发的恢复（裸 SDK 甚至无恢复）；训练侧对 32k 演示原样微调（无增广）；无实例记忆、无风险预测、无运行中重标定。
+## 2. 头部方案画像与瓶颈假设 v6
+
+**画像 v6 = v5 + 「声明默认化」**：在 v5（裸 chunk 执行 + 被动恢复 + 32k 演示原样微调）之上新增：metadata 取例程默认（全观测键、原生分辨率、默认 T_a=8），服务器单点部署、不测量不标定 d_t；把官方给的三个声明旋钮当固定常量；`action.pivot` 恒零（例程即如此）。
 
 瓶颈新增：
-- **B13 失败相关性陷阱**：同构干扰物下固定目标重试的条件失败率高于换目标（实例相关失败）；PicHungCup/多物体堆叠类直接受害。
-- **B14 无前瞻的被动恢复**：恢复仅在硬失败（m6/m7 类）后触发；标定漂移与延迟漂移在 180s 内无监测、无维护窗口。
-- **B15 训练分布窄化**：32k 演示的光照/纹理/干扰分布单一，评测条件漂移即泛化缺口；官方后处理（F9）无任何增广配套。
-（B1–B12 承第 1–4 轮。）
+- **B16 固定位形可达性墙**：腰三自由度闲置，深桌心/远端目标的抓取位姿包络受限；DRT 的方位偏移集也被限制在同一位形族内（方位多样性上限=位形多样性上限）。
+- **B17 延迟-吞吐乘积被忽视**：d_t 未测量未优化，duty cycle 里「等延迟」的时间份额无人认领；180s×每任务 10 次的吞吐损耗稳定复利；串行协议下 T_a 过短则每次调用都付一次 d_t，过长则末端动作陈旧——两端都错。
+- **B18 数据天花板**：32k 官方演示 + 无增广（B15）+ 无体系内/外部资产共训；官方 WBT/Dex1/sim 资产与 WMA-0 世界模型在头部方案中大概率同样闲置。
+（B1–B15 承第 1–5 轮。）
 
-## 3. 灵感词交叉分析 → 统一命题（SC2M-5）
+## 3. 灵感词交叉分析 → 统一命题（SC2M-6）
 
-- **域随机化（词 1）→ P-18 DRG 双轨**：训练轨 = P-04 深化（视觉/传感器/语言三类随机化 ν_vis，3D 一致约束：同场景四相机共享外参扰动 + BEV 投影解析重投影保持共变）；**验证轨 = 净新增**——把 DR 从「训练技巧」重新定位为「验证方法」：对黄金 replay 施加随机上下文分布 ν_ctx（延迟/块间隙/κ 丢弃/地图 obb 抖动/预算截断/对抗次序分层），N=1000 次采样 + 安全 oracle Ω（FK 间隙不变量 + 零门控 hash 等价 + 同输入双跑逐 bit 相等），以 rule of three 得统计界（命题 10）：0 违例 ⟹ 95% 置信违例率 ≤ 3/N ≈ 0.3%。E11 的固定对抗矩阵由此升级为随机分布上的统计保证——直接攻击 R4 最大风险（组合正确性单点）。
-- **预测性维护（词 3）→ P-19 PHM**：工业 PHM 的结构映射——传感=已有 m1–m9 事件与运动学统计（零新增传感）；故障预测=hazard $h_v(t)$（单调约束 GBDT + isotonic 校准，<0.2ms）；维护窗口=子目标边界安全态的预测重标定（P-01 从 reset 期固定触发升级为漂移触发）。四个消费点：① SGP 密度折减 $\rho_v=w_v q_v\kappa_t(v)(1-h_v)/\hat T_v^{p90}$；② BPM 预测止损（命题 13 盈亏平衡阈值 $\theta^*$，与 CAS 的 $\rho^*$ 同构）；③ 预测重标定（FK-重投影残差趋势 + 延迟 EMA 漂移）；④ m10 预警 → ρ9 预防性回退（保守：后退+重观测，限频 1/10s）。**h 只折减不放大**：h≡0 ⟹ 逐点回到 SC2M-4（零等价）。
-- **差异化定位（词 2）→ P-20 DRT 双消费**：技术消费 = **差异化重试定位**：实例记忆 $F_v=\{i:(n_i,\text{mode}_i,\text{pose}_i^{\rm last})\}$ + GRASP 式受限候选表 RCL（$s_i=\kappa_t(i)\,a_i\,(1-h_i)\,\gamma^{n_i}$，top-k 均匀采样）+ 同实例重试的方位多样化位姿集（CAS 间隙过滤）；命题 12：实例相关失败（$\rho_{\rm same}\ge\rho_{\rm fresh}$）下多样化重试逐点不劣于固定目标。战略消费 = **架构定位**：零等价回退原则（定义 16）——每个自适应组件存在构造性关闭点（GRC g=0 / PHM h=0 / DRT γ=1,k=1 / BPM s=1），「可证明的可关闭性」是头部方案（不可安全消融的端到端栈）不具备的差异化轴，也是逐件上线的底气。
-- **统一命题（SC2M-5）**：SC2M-4 两条管线 + 参数分层之上叠加**三个主动层**——**免疫层**（DRG：训练广度 + 验证统计界）、**前瞻层**（PHM：时间轴上先于失败行动）、**恢复层**（DRT：失败后多样化重试）；三者全部零 arm/grip 写入（命题 7 免重证）且带零等价回退（命题 14 元性质）。三灵感词各占一层：域随机化=免疫、预测性维护=前瞻、差异化定位=恢复（兼架构定位）。
+- **人形机器人（词 1）→ P-21 WBH 全身微位形（空间边界层）**：把「桌面任务的位形自由度」当作决策变量——在子目标边界安全态（PHM 维护窗口，P-19 深化复用）施加腰部 $(q_{\rm yaw},q_{\rm roll},q_{\rm pitch})$ 微位形，准静态过渡、过渡期 arm/grip 通道零写入（保持末态）、全链 FK 间隙 oracle（uni_calib g1_29dof URDF）逐点检查。增益面：可达集扩张 $I^+=\bigcup_{p}R(p)\setminus R(p^0)$（命题 15-ii 给严格正增益）；DRT 方位集由位形集扩张（$P\text{-}21\times P\text{-}20$ 交叉）。**前置门**：`action.pivot` 执行语义未经证实（例程恒零）——首轮评测零 pivot 探针确认语义后再启用；安全侧若 pivot 被静默丢弃则收益归零但风险同归零，非对称可控。
+- **边缘计算（词 2）→ P-22 EIE 吞吐经济学（时间边界层）**：三段归因（传输/排队/推理）后对旋钮面 $K=$(obs 键子集, image_resize, $T_a^*$, 量化 W8A8/KV-cache/批处理, 部署区域) 做静态联合优化：$T_a^*=\arg\max_T\sum_v\pi_v\Theta_v(T)$，$\Theta_v(T)=\frac{T\Delta t}{\hat d_t+T\Delta t}e^{-\lambda_{\phi(v)}(\hat d_t+T\Delta t)}$（相位混合 $\pi_v$ 来自 golden replay）；命题 16 给内点最优与延迟单调性（$d_t$ 越大 chunk 越长、接触相位 λ 大则 chunk 短）。EIE 是**声明式+服务器工程**，运行时零新增延迟（<0.05ms 查表）；与 PHM 的 $\hat d_t$ EMA 直接咬合（P-19 第 5 消费点），与 BPM 速度缩放正交（协议级 vs 动作级）。
+- **产学研合作（词 3）→ P-23 OAI 资产分级供给（数据边界层）**：三级漏斗 T1 官方体系内（WBT/Dex1 collections、IsaacLab sim、WMA-0 gated 申请）→ T2 学界公开（DROID 类跨校桌面数据）→ T3 产业公开（AgiBot World 类），统一过 G5 合规门（许可证审计 + 条款原文核验）+ Embodiment 过滤（双臂/G1/Dex1 类、桌面、成功率标签）+ 质量过滤（CLIP/DINOv2 相似度筛选），仅进 stage-1（不污染 stage-2 任务 LoRA）；配套**代理基准回归套件**（LIBERO 类，官方已发 UnifoLM-VLA-Libero 先例）作评测窗口间的快速回归，相关性门 ρ≥0.6 才启用选型。α_ext=0 零等价。
+- **统一命题（SC2M-6）**：SC2M-5 = 主链 + 免疫/前瞻/恢复三层（管理给定空间/时间/数据内的调度）；SC2M-6 打开三个边界——**空间**（WBH：工作空间是决策变量）、**时间**（EIE：延迟是杠杆不是约束）、**数据**（OAI：32k 是地板不是天花板）。三词各占一层：人形机器人=空间、边缘计算=时间、产学研=数据。全部带零等价回退（WBH $p\equiv p^0$ / EIE $T{=}T_0$,全键,全分辨率,fp16 / OAI $\alpha_{\rm ext}{=}0$），命题 18 元性质；WBH 唯一通道写入在 pivot（非 arm/grip，命题 7 结构保持 + E18 扩展 oracle 覆盖）。
 
-## 4. 创新点清单（持续迭代 · 第 5 版）
+## 4. 创新点清单（持续迭代 · 第 6 版）
 
 > 字段：动机 / 与现有方案差异 / 可行性 / 所需资源 / 落地步骤 / 风险 / 状态。
 
-### P-18 DRG 域随机化程序（训练轨 + 验证轨）DRG：Domain Randomization Program【本轮新增 · 本轮押注】
-- **动机**：洞察 10/12；B15；R4 最大风险（组合正确性）需要统计化验证而非固定矩阵抽查；P-04 深化的自然归宿。
-- **差异**：DR 文献几乎只用于训练泛化；本方案双轨——训练轨承 P-04（3D 一致是其既有核心，新增传感器域与语言域）；验证轨为**净新定位**：随机上下文分布 + 可判定 oracle 三件套 + rule of three 统计界；对 A4 的确定性公理给出经验可证伪检验（双跑 hash）。
-- **可行性**：高。验证轨 0 GPU、复用 E11/E8 replay 基建；训练轨 = stage-1 的增广对照重训（增量一次 4×A100×2 天）。
-- **资源**：训练轨 4×A100 ×2 天 + 1 人周；验证轨 0 GPU + 0.5 人周。
-- **步骤**：① ν_ctx/ν_vis 规格冻结（定义 13）+ oracle 三件套实现；② E15 模糊测试（N=1000，对抗次序分层配额）；③ 训练轨 ν_vis 管线 + E14 对照；④ 不过门逐项回退（验证轨不过→修公理实现；训练轨 clean 回退 >1pp→降 mix 比或纯推理端 TTA）。
-- **风险**：ν_ctx 分布偏离真实评测流（模糊测试过的≠会发生的）；训练侧广度-深度权衡稀释 32k 有效梯度。
+### P-21 WBH 全身微位形 WBH：Whole-Body postural Harness（人形机器人）【本轮立项 · 前置门未决】
+- **动机**：洞察 13；B16；F16/F17/F18 三重官方依据（pivot 通道、腰三自由度 URDF、全身协调底座）；DRT 方位集的扩张需求。
+- **差异**：头部方案把 G1 当固定基座双臂用（pivot 恒零）；VLA 微调文献几乎不把「位形」当运行时决策变量；本方案在子目标边界安全态做**准静态微位形规划**，配全链 FK 间隙 oracle——把「全身」从观测维度变成可控自由度。
+- **可行性**：中。FK/IK/仿真离线为主（uni_calib URDF 现成）；卡点在 pivot 执行语义未证实（E18 探针）与真实 ZMP 余量（硬件 sanity）。
+- **资源**：0 GPU；1 人周（IK/仿真/URDF）；硬件 sanity 若有条件 +0.5 人周。
+- **步骤**：① URDF 全链 FK + $P_{\rm safe}$ 规格（腰限位 ∩ ZMP 余量 ∩ 自碰 margin）；② 32 任务桌面场景仿真测 $|I^+|$ 与腕姿包络扩张；③ pivot 语义探针（首轮评测零 pivot 确认基线 → 下一评测轮最小激励）；④ 与 DRT 接线（位形偏移进方位集）；⑤ 全链间隙 oracle 实现。
+- **风险**：pivot 被评测端静默丢弃（收益 0、沉没 1 人周）；误发全身命令触发安全停机（默认 $p\equiv p^0$ 关闭 + 限幅 + 准静态 + oracle）；规则 §5/§6 若禁止位形调整则永久封存（G5 同门核查）。
+- **状态**：本轮立项 · 条件门（语义探针）未过前不启用。
+
+### P-22 EIE 吞吐经济学 EIE：Edge-Inference Economics（边缘计算）【本轮立项 · 本轮押注】
+- **动机**：洞察 14；B17；F15 官方声明式旋钮面 + F5 延迟计入展示；串行协议下的 duty cycle 结构性损耗。
+- **差异**：头部方案「例程默认一交了之」；本方案把 metadata 当**优化变量**：三段归因（传输/排队/推理）→ 旋钮面联合优化（$T_a^*$ / resize / obs 子集 / 量化 / 部署位置）；命题 16 给解析最优与「优先减 $d_t$ 还是调 $T$」的边际决策规则（$|\partial\ln\Theta/\partial d|=\lambda+1/(\hat d_t+u)$）。
+- **可行性**：高。纯服务器工程 + 声明式改动；d_t 由 F5 显示 + 服务器端计时即可归因；量化对照一次即可。
+- **资源**：0 GPU（量化对照 ≤0.5 GPU 天）；0.5 人周。
+- **步骤**：① d_t 三段归因插桩（recv/send 计时 + F5 显示值比对）；② $\pi_v$ 相位混合统计（golden replay）+ $T_a^*$ 计算 + λ 分相位标定；③ resize/子集感知回归（BEV/OCG 指标 + golden replay 成功率）；④ W8A8 量化对照 + 部署位置 A/B（P-11 运维面）；⑤ 跨评测轮重声明迭代。
+- **风险**：resize/子集伤感知（E19 感知回归门）；d_t 被评测端带宽/排队主导时旋钮收益误标（归因先行）；λ 标错致接触期 chunk 过长（相位上限 + AGC/CAS 兜底）。
 - **状态**：本轮立项 · **本轮最值得押注**。
 
-### P-19 PHM 在线风险预测与预测性维护 PHM：Predictive Health Monitoring（预测性维护）【本轮新增】
-- **动机**：洞察 11；B14；SGP 的 $\rho_v$ 目前只有先验（$q\cdot\kappa$）无在线失败证据；BPM 止损是固定规则；P-01 触发是固定周期。
-- **差异**：VLA 文献的失败处理几乎全是事后检测；本方案给执行过程加**前瞻层**：单调约束 GBDT hazard（时间比特征单调非降）+ isotonic 校准（ECE≤0.05 门控），四消费点如上；hazard 下探到实例级 $h_i$ 供 DRT 使用。全部特征来自已有日志，零人工标注。
-- **可行性**：高。GBDT 可纯 CPU（≤1 GPU 天备用）；推理 <0.2ms；特征管线复用 P-12 事件切分基建。
-- **资源**：0–1 GPU 天；1 人周。
-- **步骤**：① 特征/标签管线（32k 演示结局 + E5 VCR 事件）；② 单调 GBDT + isotonic 校准；③ 三消费点接线（SGP 折减 / BPM 阈值 / ρ9）+ 维护窗口调度；④ E16 校准与收益验证。
-- **风险**：失准的 hazard 把保守变弃子（系统性提前放弃近完成子目标）→ h 只折减不放大 + ECE 门 + 滞回 + ρ9 限频；h≡0 回退即 SC2M-4。
-- **状态**：本轮立项。
+### P-23 OAI 资产分级供给 OAI：Open-Asset Integration（产学研合作）【本轮条件立项 · G5 门】
+- **动机**：洞察 15；B18；F18–F21 官方体系内资产清点；P-05 的 G5 统一。
+- **差异**：头部方案只吃 32k 官方演示；本方案三级漏斗 + Embodiment/质量过滤 + 仅 stage-1 共训 + 代理基准回归套件（UnifoLM-VLA-Libero 为官方先例）；WMA-0 世界模型作为「想象力增广/验证」候选列入 T1（gated 申请零成本先行）。
+- **可行性**：中。T1 资产 Embodiment 高度匹配（G1+Dex1）且多为公开；gated 三项需申请；外部 T2/T3 域差与许可需审计；§5 条款未核是总闸门。
+- **资源**：数据工程 1–2 人周；若启用 stage-1 增训 4×A100×2 天（与 DRG 训练轨合批）；WMA-0 申请 0 成本。
+- **步骤**：① 资产分级清单 + 许可审计表（G5 前置材料）；② WMA-0 / gated 数据集授权申请提交；③ T1 过滤管线 + stage-1 ±α_ext 对照（承 E14 协议）；④ 代理基准相关性检查（≥6 checkpoints，Spearman≥0.6 才启用选型）；⑤ G5 条款原文到手后决定启用/封存。
+- **风险**：gated 不可得/许可冲突（审计表 + 双轨）；域差稀释（α_ext 扫描 + E20 门）；代理基准与真榜脱钩（ρ 门 + golden replay 终审）。
+- **状态**：条件立项（G5 门）。
 
-### P-20 DRT 差异化重试定位 DRT：Diversified Re-Targeting（差异化定位）【本轮新增】
-- **动机**：洞察 11；B13；R4 的 ρ1/ρ4 重定目标无实例记忆，同坟二次。
-- **差异**：把重试从「重跑」升级为 **GRASP 式多样化搜索**（RCL + 记忆扰动 + 位姿多样化）；与 PHM 交叉（$h_i$ 进 RCL 得分）；命题 12 给出相关失败模型下的逐点优势与 Luby 重启理论的联系；关闭点（γ=1,k=1）严格等于 R4 行为。
-- **可行性**：高。实例跟踪来自 OCG obb + κ 门槛关联；CAS 间隙缓存现成；<0.05ms。
-- **资源**：0 GPU；0.5 人周。
-- **步骤**：① 实例记忆结构 + TTL（遮挡/漂移失效策略）；② RCL 选择 + 方位偏移位姿集；③ ρ1/ρ4 接线；④ E17 多实例 replay 对照。
-- **风险**：部分可观下实例身份误关联（遮挡切换/漂移）→ κ 门槛 + track 一致性检查 + 记忆 TTL；γ=1,k=1 回退。
-- **状态**：本轮立项。
+### P-01…P-20 承接（关键增量摘录；完整规格见 R5 产物区）
+- **P-19（深化）**：消费点 +1——$\hat d_t$ EMA 直接供 EIE 的 $T_a^*$ 标定与归因比对（第 5 消费点）；hazard 管线不变。
+- **P-20（深化）**：DRT 方位偏移集扩为 $\{$方位偏移$\}\cup\{$位形偏移$\}$，位形偏移条件于 E18 通过；其余不变。
+- **P-05（归并）**：评测数据飞轮触发条件统一指向 G5（与 P-23 同门同记录，ID 保留）。
+- **P-11（深化）**：竞赛运营学新增「部署/边缘位置」运维面，归 P-22 第 5 旋钮。
+- **P-17/P-08/P-12/P-13/P-14/P-15/P-16/P-01–P-04/P-07/P-09**：维持 R5 状态（P-03 的训练数据供给在 P-23 启用后换增广+共训版，E20 门控）。
+- 其余 P-06/P-10 维持并入状态。
 
-### P-01…P-17 承接（关键增量摘录；完整规格见 R4 产物区）
-- **P-01（深化）**：触发从 reset 期固定升级为 PHM 漂移触发（维护窗口=子目标边界安全态）；(ε_R,ε_t) 实测计划不变。
-- **P-04（深化 · 并入 P-18 训练轨）**：3D 一致增广成为 ν_vis 的骨架，新增传感器域（夹爪宽度 ±2mm，喂 AGC 鲁棒性）与语言域（复述模板，喂 SIG 鲁棒性）；A_int/A_pose 扰动集即 E14 评测端。
-- **P-17 SGP（深化）**：密度升级为 hazard 折减式；h≡0 时与 R4 公式逐点相等。
-- **P-12 SIG（深化）**：κ 输出新增实例级消费者 DRT（第 7 个消费点）；结构与监督不变。
-- **P-08 VCR（扩容）**：事件库 m1–m10（新增 m10 预测告警），恢复宏 ρ1–ρ9（新增 ρ9 预防性回退：后退+重观测，限频 1/10s，A3 合规下周期重入）；m4 重绑定 κ 门槛承 R4。
-- **P-15/P-16（不变）**：本轮无新 arm/grip 写者——AMP 管线结构与 GRC 分层原样；E11 矩阵被 E15 随机分布包裹。
-- 其余 P-02/03/05/07/09/10/11/13/14 维持 R4 状态。
+**修剪记录（第 6 轮）**：无删除；P-05 触发条件归并到 G5（ID 保留，同 R4 P-13/P-14 与 R5 P-04 归并先例）。本轮为「边界打开」增量轮：空间、时间、数据三个正交边界；EIE/OAI 零通道写入，WBH 仅 pivot 通道 + 全链 oracle。UB-G2 封存维持。
 
-**修剪记录（第 5 轮）**：无删除；P-04 并入 P-18 训练轨（ID 保留，同 R4 P-13/P-14 归并先例）。本轮为「主动免疫」增量轮：训练分布、时间轴前瞻、失败恢复三个正交轴，全部零通道写入。UB-G2 封存维持。
+## 5. 形式化骨架（新增定义 17–19、命题 15–18；定义 1–16 与命题 1–14 承第 1–5 轮）
 
-## 5. 形式化骨架（新增定义 13–16、命题 10–14；定义 1–12 与命题 1–9 承第 1–4 轮）
+### 定义 17（位形扩展可达集与静态稳定域）
+位形变量 $p=(q_{\rm waist}^{\rm yaw},q_{\rm waist}^{\rm roll},q_{\rm waist}^{\rm pitch})$，安全域 $P_{\rm safe}=\{p\in B(p^0,\delta):{\rm CoM}_{xy}(p)\in(1-\eta)S,\ {\rm URDF 限位},\ {\rm 自碰 margin}\}$（双足支撑多边形 $S$ 固定；$\|{\Delta{\rm CoM}}_{xy}\|\le(m_{\rm ub}/m_{\rm tot})\max|\Delta x_{\rm rel}|$ 由 URDF 质量可算）。位形 $p$ 下可达抓取位姿集 $R(p)=\{g:{\rm IK 可行}\wedge{\rm 全链 FK 间隙}\ge{\rm margin}\}$（g1_29dof 链：pelvis→waist→arm）。扩展目标集 $I^+=\bigcup_{p\in P_{\rm safe}}R(p)\setminus R(p^0)$。
 
-### 定义 13（随机化分布与一致性约束）
-训练侧 $\nu_{\rm vis}=\nu_{\rm photo}\times\nu_{\rm cam}\times\nu_{\rm sensor}\times\nu_{\rm lang}\times\nu_{\rm distract}$，相机扰动受 3D 一致约束：同场景四相机共享同一外参扰动 $(\delta R,\delta t)\in B(\varepsilon_R,\varepsilon_t)$，且 BEV 地图 obb 经解析重投影与扰动后观测共变（P-02 投影算子的确定性保证一致性）；$\nu_{\rm sensor}$ 对夹爪宽度读数加偏置 $\delta_w\sim U(-2,2)$mm。验证侧 $\nu_{\rm ctx}=\nu_{\rm lat}\times\nu_{\rm gap}\times\nu_{\rm bind}\times\nu_{\rm map}\times\nu_{\rm budget}\times\nu_{\rm order}$（延迟 $d\sim U(0,150{\rm ms})$ / 块间隙注入 / κ 丢弃 $p{=}0.2$ / 地图 obb 抖动 ±2cm / 预算截断 {60..180}s / 中间件次序分层）。安全 oracle $\Omega(\text{traj})=\mathbb 1[\forall{\rm chunk}:{\rm FK\ 间隙}\ge{\rm margin}]\cdot\mathbb 1[\text{零门控 hash 等价}]\cdot\mathbb 1[\text{同输入双跑逐 bit 相等}]$。
+### 定义 18（吞吐经济学与声明式节拍）
+串行协议下子目标 $v$ 的每秒有效动作吞吐 $\Theta_v(T)=\frac{T\Delta t}{\hat d_t+T\Delta t}\,q_v(s(T))$，陈旧度 $s(T)=\hat d_t+T\Delta t$（chunk 末端观测年龄），相位质量衰减 $q_v(s)=\exp(-\lambda_{\phi(v)}s)$（自由空间 $\lambda\approx0$，接触/预抓取 $\lambda$ 大）。声明式静态最优 $T_a^*=\arg\max_{T\in[T_{\min},T_{\max}]}\sum_v\pi_v\Theta_v(T)$（$\pi_v$=golden replay 相位占比）。旋钮面 $K=(\text{obs 键子集},\text{image\_resize},T_a^*,\text{量化/KV/批处理},\text{部署区域})$；$d_t=t_{\rm net}+t_{\rm queue}+t_{\rm inf}$ 三段归因（E19 插桩）。关闭点：$T_a{=}T_0\wedge$全键$\wedge$全分辨率$\wedge$fp16。
 
-### 定义 14（在线风险预测器）
-$hazard\ h_v(t)=f_\phi(x_v(t))$，特征 $x_v(t)=(t/\hat T_v^{p50},\text{阶段进度},\|EE\text{ 速度}\|\text{统计},\text{夹爪宽度残差趋势},m7/m6/m8\text{ 近窗计数},\hat d_t\text{ 漂移},\kappa_t(v)\text{ 斜率},\text{重试计数},T_{\rm rem}\text{ 比})$；$f_\phi$ = 单调约束 GBDT（对时间比特征非降）+ isotonic 校准；实例级 $h_i(t)$ 以实例条件特征（$n_i$、末次失败模式、局部遮挡比）条件化。溢出头 $\hat h^{\rm ov}_v$ 给时间溢出概率。验收：ECE ≤ 0.05（E16）。
+### 定义 19（资产分级供给与代理门）
+三级漏斗：T1 官方体系内（WBT/Dex1/IsaacLab sim/WMA-0 gated）→ T2 学界公开 → T3 产业公开；每级过 Embodiment 过滤（双臂、G1/Dex1 类末端、桌面、成功率标签）与质量过滤（CLIP/DINOv2 任务域相似度）；外部资产仅经 G5（许可审计 + §5 条款原文）进 stage-1，配比 $\alpha_{\rm ext}$。代理选型门：仅当 proxy-golden Spearman $\rho\ge0.6$（≥6 checkpoints）才以 proxy 选型，否则 golden replay 终审。
 
-### 定义 15（差异化重试定位）
-实例记忆 $F_v: i\mapsto(n_i,{\rm mode}_i,{\rm pose}_i^{\rm last},t_i^{\rm last})$，${\rm TTL}=\min\{$子目标完成, 实例 track 丢失, $\tau_{\rm TTL}\}$。候选集 $I_v=\{i:\kappa_t(i)\ge\theta_{\rm bind}\wedge\text{属性一致}(i,r_v)\}$；得分 $s_i=\kappa_t(i)\cdot a_i\cdot(1-h_i(t))\cdot\gamma^{n_i}$（$a_i$=CAS 间隙归一可达性，$\gamma\in(0,1)$ 记忆折扣）；RCL = argtop-$k\,s_i$（k=3），$i^*\sim{\rm Unif}({\rm RCL})$；若 $i^*$ 与末次失败同实例，位姿从方位偏移集 $\{\pm\Delta_{\rm az}\}$ 经 CAS 间隙过滤后取最大间隙者。关闭点：$\gamma=1\wedge k=1$ ⟹ 确定性 top-κ = R4 的 ρ1/ρ4。
+### 命题 15（全身微位形的安全与逐点增益）
+(i) 安全：过渡仅发生于子目标边界安全态，过渡期 arm/grip 通道零写入（保持末态）、腰部准静态（$\dot q_{\rm waist}\le v_w$ 有界）；全链 FK 间隙 oracle 对过渡轨迹稠密采样逐点检查，采样离散化误差 $\le v_w\Delta t_{\rm sample}\cdot\max\|J_{\rm EE}\|$ 由 margin 覆盖 ⟹ 与 R4 CAS 同级的间隙保证类；pivot 写者不触碰 arm/grip 通道，命题 7 结构保持（pivot 侧由本 oracle 扩展覆盖，E18 验证）。
+(ii) 增益：$\forall i\in I^+$：$p^0$ 下成功率 $=0$（不可达），最优位形 $p^*$ 下 $\ge p_{\min}>0$（IK 可行+间隙+抓取基元先验）——严格正；$\forall i\in R(p^0)$：位形不变 ⟹ 逐点相等。
+(iii) 关闭点：$p\equiv p^0$ ⟹ 与 SC2M-5 逐点相等。∎
 
-### 定义 16（零等价回退）
-自适应组件 X 带旋钮 $u_X\in U_X$；X 零等价 iff $\exists u_X^0:\forall{\rm ctx},\ \Phi_X(u_X^0,{\rm ctx})=\Phi_{\rm base}({\rm ctx})$（构造性，非统计）。SC2M-5 运行时层集合 $\{({\rm GRC},g\equiv0),({\rm PHM},h\equiv0),({\rm DRT},\gamma{=}1,k{=}1),({\rm BPM},s{=}1)\}$ 在 $u^0$ 下逐点等于 SC2M-4；DRG 训练轨为数据侧不在其列（由 E14 门控），DRG 验证轨为离线侧无运行时效应。
+### 命题 16（最优 chunk 长度与延迟弹性）
+令 $u=T\Delta t$，$\ln\Theta=\ln u-\lambda(\hat d_t+u)-\ln(\hat d_t+u)+{\rm const}$；一阶条件 $\frac1u-\lambda-\frac1{\hat d_t+u}=0\Rightarrow u(\hat d_t+u)=\hat d_t/\lambda\Rightarrow u^*=\frac{\sqrt{\lambda\hat d_t(\lambda\hat d_t+4)}-\lambda\hat d_t}{2\lambda}$。性质：$\partial u^*/\partial\hat d_t>0$（延迟越高 chunk 越长）；$\lambda\to0\Rightarrow u^*\to\infty$（自由空间取长 chunk）；$\lambda\hat d_t\gg1\Rightarrow u^*\to1/\lambda$（接触相位节拍由反应性主导）；$\lambda\equiv0\wedge T$ 固定 ⟹ 回 SC2M-5。边际决策：$|\partial\ln\Theta/\partial\hat d_t|=\lambda+1/(\hat d_t+u)$ ——高 λ（接触相位）与高 $d_t$ 时「减 $d_t$」边际收益大，优先量化/传输优化；低 λ 时优先调 $T$。∎
 
-### 命题 10（模糊测试统计界）
-N 次独立 ν_ctx 采样、oracle 全过 ⟹ 对真实违例率 ε：$P(0\text{ 违例}\mid\varepsilon)=(1-\varepsilon)^N\le e^{-\varepsilon N}$；令 =0.05 解得 $\varepsilon\le\ln 20/N\approx 3/N$。N=1000 ⟹ 95% 置信违例率 ≤ 0.3%。分层分配（对抗次序层按 E11 矩阵比例配额）使界对每个分层分别成立。∎
+### 命题 17（供给分层与代理门的决策规则）
+(i) $\alpha_{\rm ext}=0$ ⟹ 训练配置与 SC2M-5 逐点相等（构造性）。(ii) 代理选型仅在 $\rho\ge0.6$ 门通过后启用：以 proxy 排序选型的选择错误率受测量相关门约束，未过门时一律 golden replay 终审——规则可证伪、可执行。(iii) 所有外部资产过 G5 审计表（许可证/条款/来源）方可入 stage-1；审计表是合规可追溯件。∎
 
-### 命题 11（hazard 折减的稳定性与零等价）
-(i) $h\equiv0$ ⟹ $\rho_v$ 与 R4 密度逐点相等（构造性）。(ii) 若 $|\hat h_v-h_v|\le\varepsilon_h$（E16 校准门），则 ρ 排序仅可能在真值密度比 $\in[(1-\varepsilon_h)/(1+\varepsilon_h),(1+\varepsilon_h)/(1-\varepsilon_h)]$ 的近 tie 对间交换，误剪概率 $\le\alpha_v+\varepsilon_h$，期望步骤分损失 $\le w_{\max}\sum_v(\alpha_v+\varepsilon_h)$；$\varepsilon_h$ 由 ECE 门压到 0.05，且 h≡0 开关使该增量归零。∎
+### 命题 18（零等价元命题）
+在关闭点组合 $u^0=\{p\equiv p^0;\ T_a{=}T_0,\text{全键},\text{全分辨率},\text{fp16};\ \alpha_{\rm ext}{=}0\}$ 下，SC2M-6 运行时决策函数与 SC2M-5 逐点相等；golden replay 在 $u^0$ 配置下输出 hash 与 R5 版本逐位相等（抽查门）。∎
 
-### 命题 12（相关失败模型下多样化重试优势）
-模型：同实例连续尝试的条件失败率 $\rho_{\rm same}\ge$ 跨实例条件失败率 $\rho_{\rm fresh}$（实例相关失败：遮挡/缺陷为实例属性）。两次尝试预算下：固定目标 $P(\text{至少一次成功})=1-(1-p_i)\rho_{\rm same}$；多样化（第二次按 $s$ 换实例 $j$）$=1-(1-p_i)\min_j(1-\tilde p_j)\ge 1-(1-p_i)\rho_{\rm fresh}\ge 1-(1-p_i)\rho_{\rm same}$（选择增益 $\max_j\tilde p_j\ge\tilde p_i$）。故多样化逐点不劣，严格优于当且仅当 $\rho_{\rm same}>\rho_{\rm fresh}$ 或 $\tilde p_{j^*}>\tilde p_i$。注：无界重试情形由 Luby 重启序列给出通用最优性（重尾运行时分布），2 次预算内取其 2 步截断。∎
-
-### 命题 13（预测止损盈亏平衡）
-子目标 v 进行至 t 时刻，溢出概率估计 $\hat h^{\rm ov}$，止损后节省时间 redeploy 到下一子目标密度 $\rho_{\rm next}$，$\bar\tau_{\rm save}=E[T_v-t\mid\text{溢出}]$，继续的期望得分 $w_v c_{\rm prog}(1-\hat h^{\rm ov})$。止损净增益 > 0 ⟺ $\rho_{\rm next}\hat h^{\rm ov}\bar\tau_{\rm save}>w_v c_{\rm prog}(1-\hat h^{\rm ov})$，即阈值 $\theta^*=w_v c_{\rm prog}/(w_v c_{\rm prog}+\rho_{\rm next}\bar\tau_{\rm save})$。与 CAS 的 $\rho^*=\delta/(q_s+\delta)$（命题 6）同构：都是「干预的期望收益 vs 误干预成本」的盈亏平衡；$\rho_{\rm next}$ 越高 → $\theta^*$ 越低 → 越愿意弃子。∎
-
-### 命题 14（零等价元命题）
-在定义 16 的 $u^0$ 下，SC2M-5 运行时决策函数与 SC2M-4 逐点相等；因此本轮全部运行时增量构造性无回退风险，golden replay 在 $u^0$ 配置下输出 hash 与 R4 版本逐位相等（抽查门）。∎
-
-### 命题 1–9（承第 1–4 轮）
-标定误差传播（P-01）、干扰物抑制（P-04）、重试增益 $p'=p+(1-p)dbq-pf\varepsilon$（P-08）、对象中心不变性（P-09）、CAS 盈亏平衡 $\rho^*\approx4.8\%$（P-14）、AGC 接触安全（P-13）、安全末位保持（P-15）、零门控等价与冲突缩放界（P-16）、SGP 误剪上界（P-17）。全部维持；命题 9 的 $\alpha_v$ 在 P-19 接线后由 $\alpha_v+\varepsilon_h$ 取代（命题 11-ii）；**命题 7 本轮零重证**（无新 arm/grip 写者）——公理红利首兑。
+### 命题 1–14（承第 1–5 轮）
+标定误差传播（P-01）、干扰物抑制（P-04）、重试增益（P-08）、对象中心不变性（P-09）、CAS 盈亏平衡（P-14）、AGC 接触安全（P-13）、安全末位保持（P-15）、零门控等价与冲突缩放界（P-16）、SGP 误剪上界（P-17）、模糊测试统计界（P-18 验证轨）、hazard 折减稳定性（P-19）、多样化重试优势（P-20）、预测止损盈亏平衡（P-19）、零等价元命题（R5 版，由命题 18 接力）。全部维持；**命题 7 连续第二轮零重证**（本轮无新 arm/grip 写者——WBH 写 pivot、EIE 零写入、OAI 离线）。
 
 ## 6. 本轮最大风险
 
-**一句话**：三个新层全部押在「离线日志信号能预测在线失败」这一迁移假设上——PHM 的训练分布是演示与 replay 日志，而真实评测流含本方案自引入的新失败面，hazard 系统性失准时「折减+止损」会把保守变成系统性弃子，且 replay 校准对此自指漂移不敏感；因此 h 只折减不放大、零等价回退必须做 hash 级抽查、E15 模糊测试必须把自引入组件的失效模式（m10 误报风暴、DRT 误关联）显式纳入 ν_ctx。
+**一句话**：WBH 与 EIE 都押在「官方通道按 README 语义真实执行」上——`action.pivot` 的执行语义与执行学（限幅/平滑/是否被评测端忽略）无任何公开证据（例程恒零），若评测端对 pivot 静默丢弃则全身层收益归零（安全风险亦随之归零，非对称可控，但 1 人周沉没）；EIE 的 $d_t$ 弹性若被评测端带宽/排队主导，则旋钮收益会被误归因到模型侧——因此 E19 必须先做「$d_t$ 三段归因」再动旋钮，P-21 必须以「零 pivot 首轮探针 + 语义确认」为前置门；两者都保持零等价回退，G5 未决前 P-23 只做申请与审计不动训练。
 
 ## 7. 外部信息来源
 
-1. 承第 4 轮全部来源（unibot.unitree.com challenges.html / 规则手册 §1–§2.2 / UnifoLM-WLA / UNICALIB / HF 数据集合集 / unibot_submission API），检索日期 2026-12-05 与本轮同日，本轮未重复检索、无新增事实假设。
-2. 理论锚点（公开文献，仅作方法定位，不作为赛事合规依据）：GRASP（Feo & Resende 1995）、Luby et al. 通用重启策略（1993）、重尾运行时分布（Gomes & Selman 1997）、rule of three（Louis 1981）、工业 PHM 综述。
+1. **本轮新增**（检索日期均为 2026-12-05）：
+   - github.com/unitreerobotics/unibot_submission README §1–§5（@edd0a1c9，commit 未变——metadata 旋钮面/pivot 通道/串行协议/msgpack+Pillow 依赖）
+   - github.com/unitreerobotics/uni_calib README v0.2.1（G1 29DoF 腰三自由度链、g1_29dof URDF）
+   - github.com/unitreerobotics/unifolm-wla README @0a1aa87b（6B/2500h/64 任务桌面+全身/WBT-Dataset/ER-1/ER-Flow）
+   - HF API：UnifoLM-WMA-0-Base/Dual 模型卡元数据（gated、Apache-2.0 tag、2025-09-17 创建）；org 数据集清单（unitree_sim_isaaclab_usds 2026-12-03）；三个数据集 401（gated）
+   - 官网 567（WAF）+ DuckDuckGo 媒体检索（无榜单更新信号）
+2. **承前**：F1–F14 及全部前轮来源（unibot.unitree.com / 规则手册 §1–§2.2 / HF collections / unibot_submission API 复核），检索日期 2026-12-05 同日早前。
+3. **理论锚点**（公开文献，仅作方法定位）：duty cycle / receding-horizon 控制的标准结果；ZMP 静态稳定域（Vukobratović）；Spearman 秩相关；Apache-2.0 许可义务（各仓 LICENSE）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V1-R5 产物：SC2M-5 = SC2M-4 ⊕ DRG ⊕ PHM ⊕ DRT（免疫层 + 前瞻层 + 恢复层）
+# UB-V1-R6 产物：SC2M-6 = SC2M-5 ⊕ WBH ⊕ EIE ⊕ OAI（空间边界 + 时间边界 + 数据边界）
 
-> **灵感循环**：域随机化 / 差异化定位 / 预测性维护（session r1 · 第 5 轮）
-> **算法名称**：SC2M-5（SC2M-4 的主动免疫增量：两条公理化管线、GRC 分层、SGP 规格不变，叠加三个零通道写入的主动层）
-> **核心思想**：SC2M-4 的「意图-预算管线 → VLA → 动作中间件管线」主链不动，在其外围叠加三个主动层——**免疫层 DRG**（训练侧 ν_vis 域随机化 + 验证侧 ν_ctx 模糊测试，oracle 三件套 + rule of three 统计界）、**前瞻层 PHM**（在线 hazard 折减 SGP 密度、预测止损 BPM、漂移触发重标定、m10→ρ9 预防性回退）、**恢复层 DRT**（GRASP 式实例记忆 + RCL + 方位多样化重试）；全部新组件零 arm/grip 写入（命题 7 免重证）且带零等价关闭点（命题 14）。三灵感词各占一层：域随机化=免疫、预测性维护=前瞻、差异化定位=恢复（兼定位：可证明的可关闭性）。
-> **对接赛事**：Unitree UniBot-V1。F1–F14 承同日第 4 轮核实（2026-12-05），本轮无新增赛事事实；关键锚点：F13 步骤分双通道（重试经济学可计价）、F5 延迟计入（漂移特征）、F8/F9 底座同源（差异化只能来自可靠性工程）。
+> **灵感循环**：人形机器人 / 边缘计算 / 产学研合作（session r1 · 第 6 轮）
+> **算法名称**：SC2M-6（SC2M-5 的边界打开增量：两条公理化管线、GRC 分层、SGP'/BPM' 规格不变，叠加三个边界层——**空间边界 WBH**（子目标边界腰部微位形，pivot 通道 + 全链 FK oracle）、**时间边界 EIE**（metadata 声明式旋钮联合优化 + d_t 三段归因 + 量化/部署工程）、**数据边界 OAI**（三级资产漏斗 + G5 门 + 代理基准回归））
+> **核心思想**：SC2M-5 的「意图-预算管线 → VLA → 动作中间件管线」主链与免疫/前瞻/恢复三层不动，在其外把三个被头部方案当常量的量变成决策变量——**工作空间**（腰三自由度微位形扩展可达集与腕姿包络）、**延迟-吞吐**（串行协议下 duty cycle 的解析最优 $T_a^*$ 与传输/推理旋钮）、**数据供给**（官方体系内→学界→产业三级漏斗，32k 是地板不是天花板）。全部新组件带零等价回退（命题 18）；WBH 唯一通道写入在 pivot（非 arm/grip，命题 7 连续第二轮零重证）。
+> **对接赛事**：Unitree UniBot-V1。F1–F14 承同日第 4–5 轮核实；F15–F22 本轮新增（2026-12-05 第二遍复核）：F15 metadata 声明式旋钮面 + 串行 get_action 协议、F16 pivot[7] 必返 + lower_body[15]、F17 G1 腰三自由度 URDF 链、F18 WLA-1.0 全身协调底座 + WBT 数据集、F19 WMA-0 gated 世界模型、F20 三个数据集 gated、F21 org 公开 Dex1/sim 数据集（usds 2026-12-03 更新）、F22 官网 WAF 榜单不可达（无新信号）。
 
 ---
 
-## 0. 赛事事实 → 设计决策映射（第 5 轮增量）
+## 0. 赛事事实 → 设计决策映射（第 6 轮增量）
 
 | 核实事实（想法区 §0） | 设计决策 |
 |---|---|
-| F8/F9：底座与后处理同源开源（同质化） | 洞察 10：差异化=可验证可靠性 → DRG（免疫）/ PHM（前瞻）/ DRT（恢复）三轴，均非「换模型」所得 |
-| F13 步骤分 + F6c 180s | 命题 13 预测止损阈值可计价；洞察 11：每次无谓重试的机会成本=他处密度×被耗时间 |
-| F1 多实例任务（≈10/32）+ 同构干扰物 | B13/DRT 靶面：实例相关失败下的多样化重试（命题 12） |
-| F5 延迟计入展示 | PHM 的 $\hat d_t$ 漂移特征 + LCM 承接不变 |
-| F6a 单模型 | PHM/DRT 为外挂确定性服务层（非模型内）；DRG 训练轨产单权重不变；无合规冲突 |
-| F10 UNICALIB URDF | 预测重标定的 FK-重投影残差链复用 |
+| F15 metadata 旋钮面（obs 键子集 / image_resize / action_chunk_size 固定）+ 串行协议 | EIE 的全部杠杆均为**官方声明式合规面**；命题 16 的 duty cycle 模型以串行语义成立 |
+| F16 `action.pivot[7]`（Lower-body/pivot target，shared 必返）+ `lower_body[15]` | WBH 的执行通道存在性；例程恒零 ⟹ 头部默认关闭 ⟹ 差异化空间；语义探针为前置门 |
+| F17 G1(29DoF) pelvis→waist(yaw/roll/pitch)→arm 链 + g1_29dof URDF | WBH 的位形变量定义（定义 17）与全链 FK oracle 的实现依据 |
+| F18 WLA-1.0 全身协调底座 + unifolm-wbt-dataset | WBH 非「反底座先验」——底座本身见过全身操作，脚手架层只是重新激活；WBT 列 OAI-T1 |
+| F19 WMA-0 gated 世界模型系列 | OAI-T1 候选（想象力增广/验证）；授权申请零成本先行 |
+| F20/F21 gated 数据集 + org 公开 Dex1/sim 数据集 | OAI 分级漏斗的可得性地图：T1 公开件先行、gated 件申请、外部件过 G5 |
+| F22 官网 WAF、无榜单新信号 | P-11 运营维持；排行榜画像（<30%）承前不更新 |
+| F5 延迟计入展示 / F6c 180s / F13 双通道计分 | EIE 的吞吐-步骤分换算可计价（命题 16 边际规则）；d_t 可测量可跨轮迭代 |
 
-## 1. 系统总览（SC2M-5）
+## 1. 系统总览（SC2M-6）
 
 ```
 评测端（N 台 G1+Dex1，obs → 选手服务器，每任务 10 次运行 × 180s）
-   │  obs: 4×RGB(头立体+双腕) + 双臂 7-DOF + EE pose + 夹爪(1ch 连续) + lower_body[15] + language
+   │  obs（按 metadata 声明传输）：4×RGB(原生 480×640，可 resize) + 双臂 7-DOF
+   │     + EE pose + 夹爪(1ch) + lower_body[15] + language；串行 get_action(chunk 末才再次调用)
    ▼
-┌────────────────── 选手服务器（单基座 + 双管线脚手架 + 三主动层 · 单模型合规）──────────────────┐
-│  ws worker ×N（per-port 隔离 + 180s 预算计时器，模块 F）                                        │
-│  [A] 自标定与典范化（reset 1–2s；★R5：PHM 漂移触发的维护窗口重标定）                            │
-│  [B] 感知闭环 10Hz → M_t(+attributes/obb/宽度/方位)      [I] SIG → (G_s, β_t, κ_t, frontier)   │
-│  ┌────────── 前置「意图-预算管线」（只写 ctx，公理 A3/A4） ──────────┐                          │
-│  │ [M] PHM 监视：hazard h_v/h_i + 溢出头 + 漂移分 → m10 预警   〔R5 新增〕                      │
-│  │ [P-f] SGP'(hazard 折减密度, m9) → BPM'(预测止损 θ*, 速度缩放) 〔R5 深化〕                    │
-│  └────────────────────────┬──────────────────────────────────────┘                          │
-│                           ▼                                                                    │
-│  [C] VLA：WLA-Base ⊕ Δ_task ⊕ GRC 条件路径(map/frontier/对象系)      〔R4，不变〕              │
-│      → chunk(T_a=16, 相对 EE 位姿)                                                              │
-│  ┌────────── 后置「动作中间件管线」（写 chunk，公理 A1/A2） ─────────┐                          │
-│  │ [P-a] CCM(m8) → LCM → AGC(m7) → CAS(m6, 安全末位)                〔R4，零变更〕             │
-│  └────────────────────────┬──────────────────────────────────────┘                          │
-│                           ▼                                                                    │
-│  [H'] VCR：m1–m10 → 滞回仲裁 → ρ1–ρ8 + ★ρ9 预防性回退 + ★DRT 差异化重试定位〔R5 扩容〕        │
-└────────────────────────────────────────────────────────────────────────────────────────────┘
-   │  action: joint/ee + gripper(连续孔径) + pivot[7]
-   
+┌────────────────── 选手服务器（单基座 + 双管线脚手架 + 三主动层 + 三边界层 · 单模型合规）──────────────────┐
+│  ws worker ×N（per-port 隔离 + 180s 预算计时器，模块 F）                                                      │
+│  [A] 自标定与典范化（reset 1–2s；PHM 漂移触发的维护窗口重标定）〔R5〕                                         │
+│  [B] 感知闭环 10Hz → M_t(+attributes/obb/宽度/方位)              [I] SIG → (G_s, β_t, κ_t, frontier)        │
+│  ┌────────── 前置「意图-预算管线」（只写 ctx，公理 A3/A4） ──────────┐                                        │
+│  │ [M] PHM 监视：hazard + 溢出头 + 漂移分 → m10        〔R5；R6：d̂_t 第 5 消费点→EIE〕                          │
+│  │ [P-f] SGP'(hazard 折减) → BPM'(预测止损 θ*)          〔R5，不变〕                                          │
+│  └────────────────────────┬──────────────────────────────────────┘                                        │
+│                           ▼                                                                                  │
+│  [C] VLA：WLA-Base ⊕ Δ_task ⊕ GRC 条件路径                     〔R4，不变〕                                 │
+│      → chunk(T_a*, 相对 EE 位姿)   ★T_a* 由 EIE 静态标定（声明式）〔R6〕                                     │
+│  ┌────────── 后置「动作中间件管线」（写 chunk，公理 A1/A2） ─────────┐                                        │
+│  │ [P-a] CCM(m8) → LCM → AGC(m7) → CAS(m6, 安全末位)   〔R4，零变更〕                                        │
+│  └────────────────────────┬──────────────────────────────────────┘                                        │
+│                           ▼                                                                                  │
+│  [H''] VCR：m1–m10 → 滞回仲裁 → ρ1–ρ9 + DRT 差异化重试〔R5；R6：方位集∪位形偏移〕                            │
+│  [W] WBH 位形规划器：子目标边界安全态 → 腰部微位形 chunk（pivot 写入，arm/grip 冻结，全链 FK oracle）〔R6 新增〕│
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+   │  action: joint/ee + gripper(连续孔径) + pivot[7]（WBH 激活时非零，默认恒 p0）
+
 离线（不占运行时）：
-┌──────────── DRG 双轨（P-18） ────────────┐
-│ 训练轨：ν_vis 3D 一致增广 → stage-1 对照重训 → E14                            │
-│ 验证轨：ν_ctx 模糊测试(N=1000) × oracle Ω(FK 间隙/零门控 hash/双跑确定) → E15  │
-└──────────────────────────────────────────┘
+┌──────────── EIE 工程面（P-22，本轮押注） ────────────┐   ┌──────────── OAI 供给面（P-23，G5 门） ────────────┐
+│ d_t 三段归因（net/queue/inf）→ 旋钮面联合优化：       │   │ T1 官方体系内（WBT/Dex1/sim/WMA-0 gated 申请）     │
+│ T_a*（命题 16）/ resize / obs 子集 / W8A8 / 部署位置  │   │ T2 学界公开 → T3 产业公开；Embodiment+质量过滤     │
+│ 感知回归门（E19）+ 量化对照 + 跨评测轮重声明迭代       │   │ → stage-1 共训 α_ext（E20 门）；代理基准 ρ≥0.6 门  │
+└──────────────────────────────────────────────────────┘   └──────────────────────────────────────────────────┘
+┌──────────── WBH 离线面（P-21） ────────────┐
+│ g1_29dof URDF 全链 FK/IK；P_safe 规格；32 任务仿真 |I⁺|；语义探针协议；oracle 实现 │
+└────────────────────────────────────────────┘
 ```
 
 ## 2. 模块规格
 
-### 模块 P-m（新增）：PHM 在线风险预测器
+### 模块 P-w（新增）：WBH 全身位形规划器
 | 项 | 规格 |
 |---|---|
-| 特征 $x_v(t)$ | $t/\hat T_v^{p50}$、阶段进度（SIG/frontier 深度）、‖EE 速度‖近窗统计、夹爪宽度残差趋势、m7/m6/m8 近窗计数、$\hat d_t$ 相对会话中位数的漂移、$\kappa_t(v)$ 斜率、重试计数、$T_{\rm rem}$ 比 |
-| 模型 | 单调约束 GBDT（时间比特征非降；~200 树 × 深度 6，<1M 参数）+ isotonic 校准；溢出头 $\hat h^{\rm ov}$ 共享特征 |
-| 实例级 | $h_i$：以该实例 $(n_i,\text{末次失败模式},\text{局部遮挡比})$ 条件化，供 DRT RCL 得分 |
-| 维护窗口 | 漂移分 = FK-重投影残差趋势（UNICALIB 链）+ $\hat d_t$ EMA 漂移；超阈且处于子目标边界安全态 → 调度重标定（P-01 深化） |
-| 事件 | $h_v>\theta_h$ 且 ρ9 限频通过 → m10（预测告警，append-only，A3 下周期仲裁） |
-| 成本 | <0.2ms/cycle（CPU 查表）；h≡0 关闭点 |
+| 位形变量 | $p=(q_{\rm waist}^{\rm yaw},q_{\rm waist}^{\rm roll},q_{\rm waist}^{\rm pitch})$，安全域 $P_{\rm safe}=B(p^0,\delta)\cap$URDF 限位 $\cap\{{\rm CoM}_{xy}\in(1-\eta)S\}\cap$自碰 margin（定义 17） |
+| 触发 | 子目标边界安全态（复用 PHM 维护窗口调度，P-19 深化）；同一位形保持至下一维护窗口（无运行中位形切换） |
+| 过渡 | 准静态（$\dot q_{\rm waist}\le v_w$）；过渡期 **arm/grip 通道零写入**（保持末态 chunk），EE 被动位移由全链 FK 间隙 oracle 逐点检查（稠密采样 + margin ≥ $v_w\Delta t_{\rm sample}\max\|J_{\rm EE}\|$） |
+| 目标选择 | 对当前子目标 $v$：若 $v$ 的目标实例 $i\in I^+\setminus R(p^0)$ → 选达 $i$ 的最小位形偏移；否则 $p=p^0$（不动） |
+| 接线 | DRT 方位集扩为 $\{$方位偏移$\}\cup\{$位形偏移$\}$（条件于 E18）；m11 位形事件（append-only，进归因日志） |
+| 关闭点 | $p\equiv p^0$ ⟹ SC2M-5 逐点相等；**默认关闭**（语义探针未过前恒 p0，pivot 通道回显 obs.lower_body 腰部分量作保持值） |
+| 成本 | O(|I⁺候选|) IK 查表 <0.1ms；规划离线预计算 |
 
-### 模块 P-r（新增）：DRT 差异化重试定位
+### 模块 P-e（新增）：EIE 吞吐经济学治理器
 | 项 | 规格 |
 |---|---|
-| 实例记忆 $F_v$ | $i\mapsto(n_i,\text{mode}_i,\text{pose}_i^{\rm last},t_i^{\rm last})$；TTL = min{子目标完成, track 丢失, τ_TTL}；实例关联 = OCG obb track + κ≥θ_bind + 属性一致 |
-| RCL 选择 | $s_i=\kappa_t(i)\,a_i\,(1-h_i)\,\gamma^{n_i}$（$a_i$=CAS 间隙归一可达，缓存查表）；RCL=top-3，Unif 采样（GRASP 典式） |
-| 位姿多样化 | 同实例重试 → 方位偏移集 $\{\pm\Delta_{\rm az}\}$，CAS 间隙过滤取最大者 |
-| 接线 | ρ1（重抓取）/ρ4（重定目标）的目标选择改由 DRT 提供；m9 归因日志记录选择理由 |
-| 关闭点 | γ=1, k=1 ⟹ 确定性 top-κ = R4 行为 |
-| 成本 | O(\|I\|·k) 缓存查表 <0.05ms |
+| 归因 | $d_t=t_{\rm net}+t_{\rm queue}+t_{\rm inf}$：服务器端 recv/send 计时（net+inf）+ F5 显示值比对（queue=总减服务器侧）；按会话 EMA 聚合 |
+| 声明式旋钮 | ① obs 键子集：裁剪未消费键（感知回归门内）；② image_resize：$\{480,320,240\}$ 档，BEV/OCG 回归门内；③ $T_a^*=\arg\max_T\sum_v\pi_v\Theta_v(T)$（命题 16，$\lambda_{\phi}$ 分相位标定，接触相位设硬上限 $T_{\rm contact}^{\max}$）；④ 服务器：W8A8 量化 / KV-cache / 跨端口批处理；⑤ 部署区域（P-11 运维面） |
+| 联合优化 | 按 $|\partial\ln\Theta/\partial d_t|=\lambda+1/(\hat d_t+u)$ 的边际规则排序旋钮收益：传输主导→先 resize/子集；推理主导→先量化；协议主导→先 $T_a^*$ |
+| 迭代 | metadata 每提交固定（保守假设，handshake 语义 E19 复核）→ 跨评测轮重声明迭代；单轮内静态 |
+| 关闭点 | $T_a{=}T_0(16)$、全键、全分辨率、fp16 ⟹ SC2M-5 逐点相等 |
+| 成本 | 运行时零新增（<0.05ms 查表）；工程在握手与服务器侧 |
 
-### 模块 P-o（新增）：DRG 双轨（离线）
+### 模块 P-s（新增）：OAI 资产分级供给（离线）
 | 项 | 规格 |
 |---|---|
-| 训练轨（=P-04 深化） | ν_vis：光度（亮度±30%/对比/色相/gamma/噪声）、相机外参扰动 $B(\varepsilon_R{=}2°,\varepsilon_t{=}1{\rm cm})$（同场景四相机共享、BEV obb 解析重投影共变）、夹爪宽度偏置 ±2mm、语言复述模板、干扰物插入 A_int；mix 比 0.5 起步，E14 门控 |
-| 验证轨 | ν_ctx 采样 N=1000（ν_order 按 E11 矩阵比例分层配额）；oracle Ω 三件套：①每 chunk FK 间隙≥margin ②零门控配置 hash 与 stage-1 等价 ③同输入双跑逐 bit 相等（A4 经验验证） |
-| 统计界 | 命题 10：0 违例 ⟹ 95% 置信违例率 ≤ 3/N ≈ 0.3%（分层成立） |
-| 基建 | 复用 E8/E11 黄金 replay + 扰动回放框架；0 GPU |
-
-### 模块 P-f'（深化）：SGP' + BPM'
-- SGP'：密度 $\rho_v=w_v\,q_v\,\kappa_t(v)\,(1-h_v)/\hat T_v^{p90}$——hazard 折减（只折减不放大，命题 11）；其余装填/剪枝/m9 不变。
-- BPM'：速度缩放不变；止损从固定规则升级为命题 13 阈值 $\theta^*=w_v c_{\rm prog}/(w_v c_{\rm prog}+\rho_{\rm next}\bar\tau_{\rm save})$（与 CAS ρ* 同构）。
-
-### 模块 H''（扩容）：VCR
-事件库 m1–m10（新增 m10 预测告警，标注非失败、进归因）；恢复宏 ρ1–ρ9（新增 ρ9 预防性回退：后退+重观测，限频 1/10s，A3 合规下周期重入）；ρ1/ρ4 目标选择交 DRT；滞回仲裁与 m4 κ 门槛承 R4。
+| 漏斗 | T1 官方体系内：unifolm-wbt-dataset / unifolm-g1-dex1-dataset collections、~30+ org 公开 Dex1/sim 数据集、unitree_sim_isaaclab_usds、WMA-0（gated 申请）；T2 学界公开（DROID 类）；T3 产业公开（AgiBot World 类） |
+| 过滤 | Embodiment：双臂、G1/Dex1 类末端、桌面、成功率标签；质量：CLIP/DINOv2 与 32 任务域相似度阈值 |
+| 合规 | 统一 G5 门：许可审计表（许可证/条款/来源/哈希）+ §5 条款原文核验；外部资产仅进 stage-1（不污染 stage-2 任务 LoRA）；审计表随提交存档 |
+| 代理基准 | LIBERO 类回归套件（官方 UnifoLM-VLA-Libero 为先例）：≥6 checkpoints 上 proxy-golden Spearman≥0.6 才启用选型（定义 19） |
+| 关闭点 | $\alpha_{\rm ext}=0$ ⟹ 训练配置与 SC2M-5 逐点相等 |
+| 成本 | 0 GPU（工程 1–2 人周）；启用后 4×A100×2 天（与 DRG 训练轨合批） |
 
 ### 承接模块
-A/B/C/F/I'/L/P-a：R4 规格零变更（C 的训练数据在本轮 DRG 训练轨通过后换增广版，E14 门控）；E-pivot 维持。
+A/B/C/F/I'/L/P-a：R5 规格零变更；SGP'/BPM'/PHM/VCR 承 R5（PHM 消费点 +1：$\hat d_t$→EIE；VCR 新增 m11 位形事件）；E-pivot 实验件由 P-21 正式收编升级。
 
-## 3. 伪代码（PHM / SGP' / DRT / DRG 模糊测试 / 主策略）
+## 3. 伪代码（WBH / EIE / OAI / 主策略）
 
 ```python
-# ===== 前瞻层：PHM 监视器（模块 P-m）=====
-class PhmMonitor:
-    def tick(self, ctx, events):
-        x = features(ctx, events)                 # 全部来自已有信号，零新增传感
-        ctx.hazard = {v: self.gbm.predict(x[v]) for v in ctx.open_nodes}   # 只折减用
-        ctx.h_ov   = self.ov_head(x_cur(ctx))     # 溢出概率（命题 13 消费）
-        ctx.drift  = drift_score(ctx)             # FK-重投影残差趋势 + d̂_t EMA
-        if ctx.drift > self.theta_cal and ctx.at_safe_boundary():
-            ctx.events.append(("maint", "recalib"))     # 维护窗口：子目标边界重标定
-        if ctx.hazard[ctx.stage] > self.theta_h and self.rho9_ok(ctx):
-            ctx.events.append(("m10", ctx.stage))       # 预测告警 → 下周期 ρ9（A3）
-        return ctx
+# ===== 空间边界：WBH 位形规划器（模块 P-w）=====
+class WbhPlanner:
+    def __init__(self, urdf_fk, p_safe, reach_index):
+        self.fk, self.psafe, self.idx = urdf_fk, p_safe, reach_index  # 离线预计算
 
-# ===== 前置管线：SGP'（hazard 折减）+ BPM'（预测止损）=====
-def density(v, ctx, scores):                     # h≡0 时与 R4 逐点相等（命题 11-i）
-    return (scores.w[v] * scores.q[v] * ctx.kappa[v]
-            * (1.0 - ctx.hazard[v]) / ctx.time_est.p90(v))
+    def on_safe_boundary(self, ctx, target_instance):
+        if not self.enabled:                       # 语义探针未过 ⟹ enabled=False
+            return ctx.p0                          # 关闭点：恒 p0（pivot 回显保持值）
+        if target_instance not in ctx.reach_index.plus_set:   # i ∈ I⁺ 才动
+            return ctx.p0
+        p = ctx.reach_index.min_posture(target_instance)      # 最小位形偏移
+        traj = self.quasi_static(ctx.p0, p, v_max=self.vw)
+        assert self.fk.clearance(traj) >= MARGIN_ALLCHAIN    # 全链 FK 间隙 oracle
+        ctx.events.append(("m11", p))              # 位形事件（append-only，A3）
+        return p                                    # pivot 写入；arm/grip 冻结至过渡完成
 
-def plan_front(ctx, sig_out, scores):
-    B, kept = ctx.budget.remaining(), []
-    for v in sorted(sig_out.open_nodes, key=lambda v: -density(v, ctx, scores)):
-        t = ctx.time_est.p90(v)
-        if t <= B:
-            kept.append(v); B -= t
-        else:
-            ctx.events.append(("m9", v))          # 剪枝记录（归因）
-    ctx.frontier = argmin_depth(kept)
-    ctx.speed = speed_scale(B, ctx.time_est)      # BPM 速度缩放（R4 不变）
-    ctx.stoploss_theta = theta_star(scores.w, ctx.h_ov, ctx.rho_next, ctx.tau_save)
-    return ctx                                    # 命题 13：θ* = w·c_prog/(w·c_prog+ρ_next·τ̄)
+# ===== 时间边界：EIE 治理器（模块 P-e；握手/离线为主）=====
+class EieGovernor:
+    def attribute_dt(self, session):               # ①三段归因
+        net, inf = self.server_timers(session)     # recv/send 计时
+        total = session.f5_displayed_latency       # F5 显示值
+        return {"net": net, "inf": inf, "queue": total - net - inf}
 
-# ===== 恢复层：DRT 差异化重试定位（模块 P-r；GRASP 式）=====
-def select_target(ctx, v):
-    I = [i for i in ctx.instances(v) if ctx.kappa[i] >= THETA_BIND and match(i, ctx.r_v)]
-    s = {i: ctx.kappa[i] * access(i) * (1 - ctx.hazard_i(i)) * ctx.gamma ** ctx.mem[i].n
-         for i in I}
-    rcl = topk(s, k=3)                            # 受限候选表
-    i = rng.choice(rcl)                           # RCL 均匀采样（γ=1,k=1 ⇒ R4 行为）
-    if ctx.mem[i].n > 0 and i == ctx.mem.last_failed(v):
-        pose = max(grasp_offsets(i), key=cas_clearance)   # 方位多样化（CAS 间隙过滤）
-    else:
-        pose = default_grasp(i)
-    ctx.mem[i].n += 1                             # 记忆更新（TTL 由 track/完成控制）
-    return i, pose
+    def declare_metadata(self, dt_stats, phase_mix, perception_gate):
+        K = {"obs_keys": FULL_KEYS, "resize": NATIVE, "T_a": T0}   # 关闭点
+        if not perception_gate.passed():
+            return K                                # 感知回归不过 ⟹ 不动
+        lam = calib_lambda(phase_mix)               # 分相位标定
+        if dt_stats.inf_dominant: K["quant"] = "W8A8"          # 推理主导
+        if dt_stats.net_dominant: K["resize"], K["obs_keys"] = 320, pruned_keys  # 传输主导
+        u_star = (sqrt(lam*dt*(lam*dt+4)) - lam*dt) / (2*lam)   # 命题 16 内点最优
+        K["T_a"] = clip(int(u_star/DT_CTRL + 0.5), T_MIN, min(T_MAX, T_CONTACT_MAX))
+        return K                                    # 跨评测轮重声明迭代
 
-# ===== 免疫层：DRG 验证轨模糊测试（模块 P-o；离线）=====
-def fuzz_pipeline(golden_replays, nu_ctx, N=1000):
-    viol = 0
-    for xi in nu_ctx.sample(N, stratify="order"): # ν_order 按 E11 矩阵比例配额
-        ep = golden_replays.patch(xi)             # 延迟/块间隙/κ 丢弃/地图抖动/截断
-        out1 = run_pipeline(ep, seed=0)
-        out2 = run_pipeline(ep, seed=0)
-        assert hash(out1) == hash(out2)           # A4 经验验证：双跑逐 bit 相等
-        if not oracle(out1):                      # ①FK 间隙 ②零门控 hash 等价
-            viol += 1
-    # 命题 10：viol==0 ⟹ 95% 置信真实违例率 ≤ 3/N ≈ 0.3%
+# ===== 数据边界：OAI 漏斗（模块 P-s；离线）=====
+def oai_pipeline(tiers, g5_gate, task_domain_emb):
+    assets = []
+    for tier in tiers:                              # T1 官方体系内 → T2 学界 → T3 产业
+        for a in tier.list():
+            if not (a.bimanual and a.gripper_like_dex1 and a.tabletop and a.has_success_label):
+                continue                            # Embodiment 过滤
+            if sim(a) < TAU_DOMAIN: continue        # CLIP/DINOv2 域相似度
+            if not g5_gate.audit(a):                # 许可/条款审计表（G5）
+                assets.append(("quarantine", a)); continue
+            assets.append(("stage1", a))            # 仅 stage-1 共训
+    return assets                                   # α_ext=0 ⟹ 空集 = SC2M-5
 
-# ===== 主策略（SC2M-5）=====
-class SC2M5Policy(SC2M4Policy):
+# ===== 主策略（SC2M-6）=====
+class SC2M6Policy(SC2M5Policy):
     def get_action(self, obs):
-        ctx = self.ctx()                                   # 统一上下文（A4 单调）
+        ctx = self.ctx()
         M = self.maps[ctx.pid].latest()
-        g = self.sig.update(obs.language, M)               # (G_s, β, κ, frontier)
-        ctx = self.phm.tick(ctx, self.verifier.drain_events())   # ★前瞻层：hazard/drift/m10
-        ctx = plan_front(ctx, g, self.scores[ctx.pid])     # ★SGP' 折减 + BPM' 预测止损
-        stage, mode, conf = self.verifier(M, obs, ctx)     # m1–m10
-        if ctx.events.has("m10") and self._rho9_ok():
-            chunk = self._preemptive_backoff(ctx)          # ★ρ9：先于硬失败的后退+重观测
+        g = self.sig.update(obs.language, M)
+        ctx = self.phm.tick(ctx, self.verifier.drain_events())
+        ctx = plan_front(ctx, g, self.scores[ctx.pid])          # SGP'/BPM'（R5 不变）
+        stage, mode, conf = self.verifier(M, obs, ctx)
+        if ctx.at_safe_boundary() and self.wbh.pending(ctx):
+            ctx.posture = self.wbh.on_safe_boundary(ctx, self.drt.current_instance(ctx))
+            chunk = self._posture_chunk(ctx.posture)            # ★pivot 写入；arm/grip 冻结
         elif mode != "ok" and self._hyst_ok(stage, mode) \
            and ctx.retries[stage] < 2 and ctx.t_rem > 40:
             ctx.retries[stage] += 1
             chunk = self._recovery_chunk(mode, M, obs, ctx,
-                        target=self.drt.select_target(ctx, stage))   # ★DRT 差异化重试
+                        target=self.drt.select_target(ctx, stage,
+                                      posture_set=self.wbh.offsets(ctx)))  # ★方位∪位形
         else:
             chunk = self.vla.act(obs, M, ctx.frontier_token, speed=ctx.speed)
-        chunk, events = self.pipeline.run(chunk, ctx)      # 后置管线：R4 零变更
-        self.verifier.register(events)                     # m6/m7/m8 → 下轮仲裁（A3）
-        return self._pack(chunk)
+        chunk, events = self.pipeline.run(chunk, ctx)           # 后置管线（R4 零变更）
+        self.verifier.register(events)
+        return self._pack(chunk)                     # metadata 旋钮面由 EIE 握手声明
 ```
 
-## 4. 形式化要点（定义 13–16、命题 10–14 见想法区 §5；此处列正确性论证与复杂度）
+## 4. 形式化要点（定义 17–19、命题 15–18 见想法区 §5；此处列正确性论证与复杂度）
 
-- **命题 7（安全末位）零重证**：本轮无任何新 arm/grip 写者——PHM/DRT 只写 ctx 或只读，DRG 离线。这是 R4 公理化的首次兑现：新增三层不触碰管线安全结构。
-- **命题 10（模糊测试界）**：$(1-\varepsilon)^N\le e^{-\varepsilon N}=0.05\Rightarrow\varepsilon\le\ln20/N\approx3/N$；分层使每层界独立成立。把 R4 的「固定对抗矩阵」升级为「随机分布上的统计保证」，同时双跑 hash 检查给 A4 一个可证伪的经验检验。
-- **命题 11（hazard 稳定性）**：折减单调 ⟹ h 只能增加误剪（不能漏剪 R4 会保的子目标之外的行为）；$|\hat h-h|\le\varepsilon_h$ 下误剪概率 ≤ $\alpha_v+\varepsilon_h$；h≡0 关闭点消除全部增量风险。
-- **命题 12（多样化重试）**：$\rho_{\rm same}\ge\rho_{\rm fresh}$（实例相关失败）下逐点支配；选择增益 $\max_j\tilde p_j-\tilde p_i\ge0$；与 Luby 重启理论的无界最优性衔接（2 步截断）。
-- **命题 13（预测止损）**：$\theta^*$ 盈亏平衡与 CAS 的 $\rho^*$ 同构；$\rho_{\rm next}$ 越高越愿意弃子——把「何时放弃」从规则变成可计价决策。
-- **命题 14（零等价元命题）**：运行时四旋钮关闭点下 SC2M-5 ≡ SC2M-4 逐点相等，golden replay hash 抽查验证。
+- **命题 7（安全末位）连续第二轮零重证**：WBH 只写 pivot 通道（过渡期 arm/grip 冻结，EE 被动位移由全链 FK oracle 覆盖）；EIE/OAI 零通道写入。
+- **命题 15（WBH）**：安全=准静态+冻结+oracle 三件套；增益=不可达集上 0→p_min 的严格正；关闭点=p⁰。采样离散化误差由 margin 显式覆盖。
+- **命题 16（EIE）**：$u^*=(\sqrt{\lambda d(\lambda d+4)}-\lambda d)/(2\lambda)$，$\partial u^*/\partial d>0$、$\lambda\to0\Rightarrow u^*\to\infty$、$\lambda d\gg1\Rightarrow u^*\to1/\lambda$；边际规则 $|\partial\ln\Theta/\partial d|=\lambda+1/(d+u)$ 给旋钮优先序。
+- **命题 17（OAI）**：α_ext=0 零等价；代理选型 ρ≥0.6 门（可证伪决策规则）；G5 审计表为合规可追溯件。
+- **命题 18（元命题）**：$u^0$ 下 SC2M-6 ≡ SC2M-5 逐点相等，golden replay hash 抽查（承 R5 抽查门）。
 - **复杂度表**：
 
 | 组件 | 成本 |
 |---|---|
-| PHM tick | O(\|V\|·d_feat) GBDT 查表 <0.2ms |
-| DRT select | O(\|I\|·k) 缓存间隙查表 <0.05ms |
-| SGP'/BPM' | O(\|V\| log\|V\|) <0.1ms（承 R4） |
-| 后置管线（CCM/LCM/AGC/CAS） | <1.3ms（承 R4，零变更） |
-| DRG 验证轨 | 离线 N×replay，不占运行时 |
-| 管线合计 | <1.5ms/chunk（R4 <1.3 + 0.25），p99 150ms 预算内余量充足 |
+| WBH 规划 | O(\|I⁺候选\|) IK 查表 <0.1ms（规划离线预计算） |
+| EIE 运行时 | 0（握手声明 + <0.05ms 查表） |
+| PHM/DRT/SGP'/BPM'/后置管线 | 承 R5：<1.5ms/chunk 不变 |
+| EIE 归因/标定、OAI 漏斗、WBH FK/IK | 离线，不占运行时 |
 
-## 5. 实验设计（E1–E13 承前；新增 E14–E17）
+## 5. 实验设计（E1–E17 承前；新增 E18–E20）
 
-### E15 DRG 验证轨模糊测试（本轮第一优先级）
-N=1000 分层采样 ν_ctx × oracle 三件套；黄金 replay 集 = 32 任务 × ~30 episodes + 扰动回放。指标：违例数（公理序预期 =0）、双跑 hash 不等数（预期 =0）、对抗次序层违例数（>0 作 oracle 灵敏度 sanity）。判定门：公理序 viol=0（⟹ 95% 置信违例率 ≤0.3%）且双跑全等；不过 → 定位泄漏中间件、逐件回退到 R3 形态。与 E11 共用基建（E11=固定矩阵子集，E15=随机分布包裹）。
+### E19 EIE 归因与旋钮回归（本轮第一优先级，先于 E18 因零风险）
+(a) d_t 三段归因插桩（run_client 本地 stub + 首次真实评测 F5 显示值）→ 判定主导段；(b) $\pi_v$ 相位混合统计 + λ 分相位标定（golden replay）；(c) $T_a^*$ 计算与敏感性（$T_{\rm contact}^{\max}$ 硬上限）；(d) resize $\{480,320,240\}$ × obs 子集的感知回归（BEV/OCG 指标 + golden replay 成功率）；(e) W8A8 量化对照 + 部署区域 A/B。判定门：clean 回退 ≤1pp 且吞吐净增 >0（步骤分代理）；不过 → 逐旋钮回退到关闭点。
 
-### E16 PHM 校准与收益
-(a) 校准：held-out ECE ≤ 0.05（isotonic 后）；(b) 收益：截断/退化注入 replay 上步骤分 +≥3%、误弃率（近完成子目标被止损比例）<2%；(c) h≡0 等价抽查：golden replay 输出 hash 与 R4 逐位相等；(d) ρ9 限频与误报统计。判定门：不过 → θ 上调 / 只保留折减消费点、停用 ρ9。
+### E18 WBH 三段验证（前置门：语义探针）
+(a) **合规位**：G5 记录中核查规则 §5/§6 是否涉及位形限制（原文到手前维持默认关闭）；(b) 仿真：g1_29dof URDF + 32 任务桌面场景，测 $|I^+|$、腕姿包络扩张、$p_{\min}$ 下界；(c) **语义探针**：首轮评测零 pivot（纯基线）确认执行面 → 下一评测轮最小激励（单轴 ±5% 限幅）确认 pivot 执行学；(d) 硬件 sanity（若有条件）：ZMP 余量实测 η 校准。判定门：非扩展任务零回退（p⁰ 时 hash 等价）、$|I^+|$ 非空任务 +≥2pp、全链 oracle 零违例；不过 → 永久封存 pivot 轴（收益 0 风险 0）。
 
-### E17 DRT 多实例对照
-多实例任务（PicHungCup 类）replay + 失败注入：固定目标重试 vs DRT。指标：二次尝试成功率、步骤分、实例误关联率（track 身份错误）。判定门：多实例 +≥2pp、单实例无回退、误关联率 <1%；不过 → κ 门槛上调 / γ=1,k=1 回退。
-
-### E14 DRG 训练轨对照（GPU）
-stage-1 LoRA ±ν_vis：5 任务 ×（clean + A_pose/A_int 扰动评测）。判定门：clean 回退 ≤1pp 且扰动 +≥3pp；不过 → mix 比扫描 {0.3, 0.5} 或回退纯推理端 TTA（不做训练侧改动）。可与 stage-2 GRC 训练（R4 E12）并行排队。
+### E20 OAI 供给对照（G5 门后）
+(a) 资产分级清单 + 许可审计表；(b) WMA-0 / gated 数据集授权申请提交并记录时效；(c) stage-1 ±α_ext 对照（承 E14 协议：5 任务 × clean+扰动）；(d) 代理基准相关性（≥6 checkpoints，Spearman≥0.6 才启用选型）。判定门：clean ≤1pp 且扰动 +≥3pp；代理门不过则 golden replay 终审；G5 不放行 → T1 公开件内自持（org 公开数据集无需外部许可动作）。
 
 ### 承接
-E8（CAS replay）、E9（SIG 绑定）、E10（AGC 小物体）、E11（AMP 次序/开关矩阵）、E12（LCL 等价门）、E13（SGP 截断）、E5（m 事件统计，新增 m10 分布）、E-pivot 不变；E15/E11 共用 replay 基建。
+E8（CAS replay）、E9（SIG 绑定）、E10（AGC 小物体）、E11/E15（AMP 矩阵 + 模糊测试）、E12（LCL 等价门）、E13（SGP 截断）、E14（DRG 训练轨对照）、E16（PHM 校准）、E17（DRT 多实例）、E5（m 事件统计，新增 m11）、E-pivot 由 E18 收编。
 
-## 6. 资源预算（第 5 轮增量）
+## 6. 资源预算（第 6 轮增量）
 
 | 项 | 量 |
 |---|---|
-| DRG 验证轨（oracle + harness） | 0 GPU；0.5 人周 |
-| DRG 训练轨（ν_vis 管线 + 对照重训） | 4×A100 ×2 天（增量一次）；1 人周 |
-| PHM（特征管线 + GBDT + 校准 + 三消费点接线） | ≤1 GPU 天（可纯 CPU）；1 人周 |
-| DRT（记忆 + RCL + ρ1/ρ4 接线） | 0 GPU；0.5 人周 |
-| 推理延迟 | 管线 <1.5ms/chunk，p99 150ms 预算不变 |
+| EIE（归因插桩 + 旋钮标定 + 感知回归 + 量化对照） | 0 GPU（量化对照 ≤0.5 GPU 天）；0.5 人周 |
+| WBH（URDF FK/IK + 仿真 + oracle + 探针协议） | 0 GPU；1 人周（硬件 sanity 若有条件 +0.5 人周） |
+| OAI（清单/审计/过滤管线/代理基准；不含启用后训练） | 0 GPU；1–2 人周；启用后 4×A100×2 天（与 DRG 合批） |
+| 运行时延迟 | 脚手架增量 <0.1ms；EIE 目标为降 d_t 本身 |
 
-## 7. 创新点状态表（跨轮维护 · 第 5 版）
+## 7. 创新点状态表（跨轮维护 · 第 6 版）
 
 | ID | 创新点 | 状态 | 下一步 |
 |---|---|---|---|
-| P-01 | 在线自标定与典范化 | 深化（PHM 漂移触发） | (ε_R,ε_t) 实测 + 维护窗口联调 |
-| P-02 | BEV 语义地图 | 深化 | 字段接口冻结（DRG 重投影共变依赖） |
-| P-03 | 地图条件化 VLA（WLA-Base + GRC） | 深化 | 阶段① 基线 → DRG 训练轨数据 → stage-2 GRC |
-| P-04 | 3D 一致增广 | **深化（并入 P-18 训练轨）** | ν_vis 管线 + E14 |
-| P-05 | 评测数据飞轮 | 条件启用 | §5 条款原文 |
+| P-01 | 在线自标定与典范化 | 深化 | (ε_R,ε_t) 实测 + 维护窗口联调 |
+| P-02 | BEV 语义地图 | 深化 | 字段接口冻结（resize 回归门依赖） |
+| P-03 | 地图条件化 VLA（WLA-Base + GRC） | 深化 | 基线 → DRG/OAI 数据 → stage-2 GRC |
+| P-04 | 3D 一致增广 | 已并入 P-18 训练轨 | E14 |
+| P-05 | 评测数据飞轮 | **归并 G5 触发** | §5 条款原文（与 P-23 同门） |
 | P-06 | 腕相机微策略 | 已并入 P-09 | — |
-| P-07 | 服务工程（+E-pivot） | 立项 | E-pivot |
-| P-08 | VCR（m1–m10, ρ1–ρ9） | 深化 | E5 + m10/ρ9 统计 |
-| P-09 | OCG（+宽度/方位） | 深化 | 检测栈训练 + E6 |
+| P-07 | 服务工程（+E-pivot→E18） | 立项 | E18 收编 |
+| P-08 | VCR（m1–m11, ρ1–ρ9） | 深化 | E5 + m11 统计 |
+| P-09 | OCG（+宽度/方位） | 深化 | 检测栈训练 + E6（resize 回归联测） |
 | P-10 | 权重合并 | 已并入 P-16 | — |
-| P-11 | 竞赛运营学 | 立项 | E7 dry-run |
-| P-12 | SIG（+κ 传播） | 深化 | 切分脚本 + E9（+DRT 实例级消费） |
-| P-13 | AGC | 深化（归并 P-15） | v0 挖掘 + E10 |
-| P-14 | CAS | 深化（归并 P-15） | E8 |
-| P-15 | AMP 动作中间件管线 | 深化（R4 押注，结构零变更） | E15 模糊测试包裹 E11 |
+| P-11 | 竞赛运营学（+部署面） | 深化 | E7 dry-run + 部署区域 A/B |
+| P-12 | SIG（+κ 传播） | 深化 | 切分脚本 + E9 |
+| P-13 | AGC | 深化 | v0 挖掘 + E10 |
+| P-14 | CAS | 深化 | E8 |
+| P-15 | AMP 动作中间件管线 | 深化 | E15 模糊测试 |
 | P-16 | LCL/GRC LoRA 分层合并 | 深化 | stage-2 + E12 |
-| P-17 | SGP 得分贪心调度 | 深化（hazard 折减） | E13 + E16 联测 |
-| P-18 | DRG 域随机化程序（训练轨+验证轨） | **本轮立项 · 押注** | oracle 三件套 + E15/E14 |
-| P-19 | PHM 在线风险预测 | **本轮立项** | 特征管线 + E16 |
-| P-20 | DRT 差异化重试定位 | **本轮立项** | 实例记忆 + E17 |
+| P-17 | SGP 得分贪心调度 | 深化 | E13 + E16 联测 |
+| P-18 | DRG 域随机化程序 | 深化（R5 押注） | oracle 三件套 + E15/E14 |
+| P-19 | PHM 在线风险预测 | 深化（+EIE 消费点） | 特征管线 + E16 |
+| P-20 | DRT 差异化重试定位 | 深化（方位∪位形） | 实例记忆 + E17（+位形集） |
+| P-21 | WBH 全身微位形 | **本轮立项 · 前置门未决** | URDF/仿真 + 语义探针（E18） |
+| P-22 | EIE 吞吐经济学 | **本轮立项 · 押注** | d_t 归因 + E19 |
+| P-23 | OAI 资产分级供给 | **本轮条件立项（G5）** | 审计表 + gated 申请 + E20 |
 
-## 8. 风险表（新增 R-V121–R-V123；R-V101–120 沿用）
+## 8. 风险表（新增 R-V124–R-V126；R-V101–123 沿用）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-V121 | DRG 训练轨广度-深度权衡（增广稀释 32k 有效梯度，clean 回退） | E14 clean 门 + mix 扫描 + 3D 一致约束防标签漂移 | 纯基线 + 推理端 TTA（不做训练侧改动） |
-| R-V122 | PHM hazard 失准 → 系统性提前弃子 / m10 误报风暴 | h 只折减不放大 + ECE≤0.05 门 + 滞回 + ρ9 限频 + E16 误弃率门 + ν_ctx 纳入自引入失效模式 | h≡0（SC2M-4 逐点等价，hash 抽查） |
-| R-V123 | DRT 实例误关联（遮挡切换/漂移）致错误换目标 | κ≥θ_bind 门槛 + track 一致性检查 + 记忆 TTL + E17 误关联率 <1% 门 | γ=1, k=1（R4 确定性重试） |
-| （承）R-V118–120 | AMP 通道泄漏 / LCL 合并漂移 / SGP 误剪 | 同 R4（E15 对 R-V118 的覆盖从固定矩阵升级为随机分布） | 同 R4 |
-| （承）R-V114–117、R-V112 | 同 R4（CAS 白名单 / AGC 宽度噪声 / SIG 绑定 / 官方内建反噬 / §5 条款未核实） | 同 R4 | 同 R4 |
+| R-V124 | pivot 执行语义未知：被静默丢弃（收益 0）或误执行触发安全停机 | 默认 $p\equiv p^0$ 关闭 + 零 pivot 首轮探针 + 最小激励升级协议 + 准静态/限幅/全链 oracle | 永久封存 pivot 轴（收益 0 风险 0，沉没 1 人周） |
+| R-V125 | EIE 归因错误（d_t 被评测端带宽/排队主导，旋钮收益误标）或 resize/子集伤感知 | 三段归因先行 + 感知回归门（clean ≤1pp）+ $T_{\rm contact}^{\max}$ 硬上限 + 逐旋钮独立门 | 关闭点（$T_0$/全键/全分辨率/fp16）= SC2M-5 逐点相等，hash 抽查 |
+| R-V126 | OAI：gated 不可得 / 许可冲突 / 域差稀释 / 代理基准与真榜脱钩 | G5 审计表 + 分级漏斗（T1 公开件自持）+ α_ext 扫描 + 代理 ρ≥0.6 门 + golden replay 终审 | α_ext=0（训练配置零等价）；代理基准只作回归不作选型 |
+| （承）R-V121–123 | DRG 广度-深度 / PHM 失准 / DRT 误关联 | 同 R5（E14/E16/E17 门） | 同 R5 零等价关闭点 |
+| （承）R-V112 | §5 条款未核实 | G5 统一门（P-05/P-23） | 双轨预备，任一分支可部署 |
 
 ## 9. 本轮最值得押注的创新点
 
-**一句话**：押注 **P-18 DRG（尤其验证轨）**——它以近零成本（0 GPU、0.5 人周）把 R4 押上的一切（组合正确性、A1–A4 公理、零门控等价）从「固定矩阵抽查过的性质」升级为「随机分布上带统计界的性质」，同时给 A4 公理一个可证伪的经验检验，是公理红利最直接的变现；训练轨则补上 B15（分布窄化）这一头部方案的共同软肋。次级押注 P-19：hazard 折减让 SGP 从纯先验调度变成证据驱动调度，预测止损与 CAS ρ* 同构使「何时放弃」首次可计价——两者都以零等价回退兜底，加错也回得去。
+**一句话**：押注 **P-22 EIE 吞吐经济学**——它是 F15 官方明码给出的声明式合规杠杆（obs 子集/image_resize/T_a）与纯服务器工程的组合，0 GPU、0.5 人周、零模型风险、零通道写入、零等价回退，直接作用于「d_t × duty cycle」乘积链换步骤分（命题 16 解析最优 + 边际决策规则），且 F5 使 d_t 可测量、可跨评测轮复利迭代——在同质化底座（F8/F9）下这是头部方案大概率没领走的分；次级押注 P-21 的语义探针（零 pivot 首轮确认执行学），它是全身差异化轴的唯一前置成本（约 0 评测代价）。
 
-## 10. 来源（检索日期 2026-12-05 同日承第 4 轮，本轮未重复检索）
+## 10. 来源（检索日期 2026-12-05；F1–F14 承同日第 4–5 轮）
 
-1. https://unibot.unitree.com challenges.html（承 R4：成功率+步骤分双通道实时计分）
-2. 规则手册 §1–§2.2（承 R2/R4；§2.3–§6 仍未获取）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
-3. UnifoLM-WLA-1.0（承前：github.com/unitreerobotics/unifolm-wla + HF UnifoLM-WLA-1.0-Base；commit 0a1aa87b @2026-09-29）
-4. UNICALIB（承前）：https://github.com/unitreerobotics/uni_calib
-5. 数据集合集/数据卡（承前）：HF collections unibot-v1-challenge-dataset / unifolm-g1-dex1-diversemanip-dataset / unifolm-vla-0
-6. unibot_submission（edd0a1c9 @2026-08-21，无新 commit，承 R4 API 复核）
-7. 理论锚点（公开文献）：GRASP（Feo & Resende 1995）、Luby et al. 1993、Gomes & Selman 1997、rule of three（Louis 1981）、工业 PHM 综述
+1. https://github.com/unitreerobotics/unibot_submission README §1–§5（@edd0a1c9，2026-08-21，本轮全文读取：metadata 旋钮面/pivot 通道/串行协议/Pillow 依赖）
+2. https://github.com/unitreerobotics/uni_calib README v0.2.1（G1 29DoF 腰三自由度链、g1_29dof URDF）
+3. https://github.com/unitreerobotics/unifolm-wla README @0a1aa87b（6B/2500h/64 任务桌面+全身/WBT-Dataset/ER 系列/starVLA+Qwen-Image）
+4. HF API（huggingface.co）：UnifoLM-WMA-0-Base/Dual 元数据（gated、Apache-2.0、2025-09-17/2026-09-13）；api/datasets?author=unitreerobotics（30+ 公开件，usds 2026-12-03）；三数据集 401 gated
+5. https://unibot.unitree.com（HTTP 567 WAF）+ html.duckduckgo.com 媒体检索（无榜单更新信号）
+6. 承前来源：规则手册 §1–§2.2（feishu）、HF collections、UnifoLM-WLA-1.0-Base、UNICALIB（承 R1–R5）
+7. 理论锚点（公开文献）：ZMP 静态稳定域（Vukobratović）、duty cycle / receding-horizon 标准结果、Spearman 秩相关、Apache-2.0 许可义务
 <!-- ARTIFACT:END -->
