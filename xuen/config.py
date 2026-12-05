@@ -89,6 +89,17 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _coerce_scalar_workspace(value: Any) -> Any:
+    """YAML 把 `workspace: 2024` 解析成 int：工作区语义上是路径字符串，
+    数字标量照常接受但转成 str，避免下游 Path()/os.path 收到非字符串；
+    list/dict/bytes 等结构化值不在此 str() 成 repr，仍交由校验拒绝。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    return value
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -132,19 +143,6 @@ def _parse_bool(val: Any, key: str) -> bool:
         if lower in ("on", "true", "yes"):
             return True
     raise ValueError(f"{key} 必须是布尔值")
-
-
-def _scalar_to_str(value: Any) -> Any:
-    """把 YAML 数值标量（int/float）按字符串字段语义转成 str。
-
-    其余类型（None/list/dict/bytes/set/bool）原样返回，
-    交由 _validate_structured 带字段名拒绝，不能 str() 成 Python repr。
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    return value
 
 
 def _config_value(raw, key, default=None):
@@ -370,7 +368,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_scalar_to_str(_config_value(raw, "workspace", "")),
+        workspace=_coerce_scalar_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
