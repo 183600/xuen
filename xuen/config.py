@@ -89,6 +89,14 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_scalar_str(value: Any, key: str) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f"{key} 必须是字符串")
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -351,13 +359,15 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_scalar_str(
+            _config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_scalar_str(
+            _config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -375,9 +385,7 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (text field:
-            list/dict/bytes/set rejected with the field name, other scalars
-            coerced to their textual form)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
        7. expansion: agent.command & rounds.judge_command must contain a
             placeholder that will actually be substituted
        8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
@@ -469,11 +477,10 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    _reject_non_text(cfg.workspace, "workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, str):
-        cfg.workspace = str(cfg.workspace)
+    if not isinstance(cfg.workspace, (str, int, float)):
+        raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
