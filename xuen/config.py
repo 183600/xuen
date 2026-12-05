@@ -77,9 +77,17 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
+    if isinstance(value, (list, dict)):
         raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    if isinstance(value, (bytes, bytearray, set, frozenset)):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    if isinstance(value, bool):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f"{key or '字段'} 必须是字符串")
 
 
 def _reject_non_text(value: Any, key: str) -> None:
@@ -140,17 +148,6 @@ def _config_value(raw, key, default=None):
     if not isinstance(raw, dict):
         return default
     return raw.get(key, default)
-
-
-def _coerce_scalar_to_str(value: Any) -> Any:
-    """字符串字段的数字标量按十进制字面量转成 str（workspace: 2024 → "2024"）。
-
-    结构化值（list/dict/bytes/set/bool/None）原样返回，交由
-    _validate_structured 带字段名拒绝，绝不 str() 成 Python repr。
-    """
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
 
 
 def _mapping_section(raw, name):
@@ -361,6 +358,9 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    workspace_raw = _config_value(raw, "workspace", "")
+    if workspace_raw is None:
+        workspace_raw = ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -368,7 +368,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_coerce_scalar_to_str(_config_value(raw, "workspace", "")),
+        workspace=_parse_str(workspace_raw, "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -476,11 +476,7 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if cfg.workspace is None:
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)):
+    if not isinstance(cfg.workspace, str):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
