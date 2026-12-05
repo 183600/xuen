@@ -469,6 +469,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
+    _reject_non_text(cfg.workspace, "workspace")
     if not isinstance(cfg.workspace, str):
         cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
