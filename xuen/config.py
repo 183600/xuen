@@ -134,6 +134,16 @@ def _parse_bool(val: Any, key: str) -> bool:
     raise ValueError(f"{key} 必须是布尔值")
 
 
+def _scalar_to_str(value: Any) -> Any:
+    """YAML 数值标量在字符串字段里转成 str 接受（workspace: 2024 → "2024"），
+    不做 str() 的 repr 化：list/dict/bytes/set 仍由 _validate 带字段名拒绝。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    return value
+
+
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
@@ -357,7 +367,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_scalar_to_str(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -471,8 +481,6 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (int, float)):
-        cfg.workspace = str(cfg.workspace)
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
