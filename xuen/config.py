@@ -89,17 +89,6 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _coerce_scalar_workspace(value: Any) -> Any:
-    """YAML 把 `workspace: 2024` 解析成 int：工作区语义上是路径字符串，
-    数字标量照常接受但转成 str，避免下游 Path()/os.path 收到非字符串；
-    list/dict/bytes 等结构化值不在此 str() 成 repr，仍交由校验拒绝。"""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return str(value)
-    return value
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -361,6 +350,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    workspace_value = _config_value(raw, "workspace", "")
+    if isinstance(workspace_value, (int, float)) and not isinstance(workspace_value, bool):
+        workspace_value = str(workspace_value)
+
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -368,7 +361,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_coerce_scalar_workspace(_config_value(raw, "workspace", "")),
+        workspace=workspace_value,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
