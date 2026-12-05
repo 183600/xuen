@@ -89,6 +89,18 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_scalar_str(value: Any, key: str) -> Any:
+    """字符串字段接受标量：int/float 归一成 YAML 原文的字符串形式，
+    list/dict/bytes/set（缩进写错、argv 数组、!!binary/!!set）带字段名报错，
+    绝不在 str() 之后把 Python repr 当配置值带进下游。"""
+    _reject_non_text(value, key)
+    if isinstance(value, (list, dict)):
+        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -140,14 +152,6 @@ def _config_value(raw, key, default=None):
     if not isinstance(raw, dict):
         return default
     return raw.get(key, default)
-
-
-def _coerce_workspace_scalar(val: Any) -> Any:
-    """workspace 的 YAML 数字标量（如 2024）照常接受，但统一转成 str：
-    Config.workspace 与下游 Path(cfg.workspace) 都按字符串处理。"""
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
-        return str(val)
-    return val
 
 
 def _mapping_section(raw, name):
@@ -359,13 +363,15 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_scalar_str(
+            _config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_coerce_workspace_scalar(_config_value(raw, "workspace", "")),
+        workspace=_parse_scalar_str(
+            _config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
