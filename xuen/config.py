@@ -465,17 +465,12 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    _reject_non_text(cfg.extra_notes, "extra_notes")
-    if not isinstance(cfg.extra_notes, str):
-        cfg.extra_notes = str(cfg.extra_notes)
-
     if cfg.workspace is None:
         raise ValueError("workspace")
-    _reject_non_text(cfg.workspace, "workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, str):
-        cfg.workspace = str(cfg.workspace)
+    if not isinstance(cfg.workspace, (str, int, float)):
+        raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
