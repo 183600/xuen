@@ -271,15 +271,6 @@ def _parse_loop_config(raw, section):
     return LoopConfig(iterations=iterations)
 
 
-def _parse_workspace(value: Any) -> Any:
-    """workspace 是字符串字段：数值标量按字符串收下（2024 → "2024"）；
-    list/dict 等结构化值原样透传，由 _validate_structured 带字段名报错，
-    绝不能 str() 成 Python repr。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _parse_agent_config(raw, section):
     """Parse agent configuration from raw YAML dict.
 
@@ -366,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
