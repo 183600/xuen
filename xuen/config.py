@@ -148,6 +148,16 @@ def _mapping_section(raw, name):
     return raw.get(name, {})
 
 
+def _scalar_to_text(value: Any) -> Any:
+    """把 YAML 数值标量（int/float）平化成字符串，供 workspace 这类
+    路径字段接受 `workspace: 2024` 的写法；list/dict/bytes/set 等结构化
+    值原样放行，由 _validate_structured 带字段名拒绝，不能 str() 成
+    Python repr（如 "[]"、"b'ws'"）。bool 保持原样，不悄悄变成 "True"。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
     """Check for $prompt or $prompt_file in command. Returns (has_prompt, has_prompt_file)."""
     has_prompt = False
@@ -357,7 +367,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_scalar_to_text(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
