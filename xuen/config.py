@@ -77,15 +77,23 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if isinstance(value, (list, dict)):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, (bytes, bytearray)):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
     if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
     return value
+
+
+def _parse_text(value: Any, key: str) -> str:
+    """字符串字段：str 原样返回，int/float 标量按字面量转成字符串。
+
+    list/dict/YAML !!binary/!!set 不是文本：str() 只会得到 Python repr
+    （如 "['a', 'b']"、"{'ws'}"），会把缩进写错、argv 数组等配置失误
+    伪装成合法值，必须带字段名报错。
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    raise ValueError(f"{key} 必须是字符串")
 
 
 def _reject_non_text(value: Any, key: str) -> None:
@@ -357,13 +365,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
+        extra_notes=_parse_text(_config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=_parse_text(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -471,7 +479,11 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if not isinstance(cfg.workspace, str):
+    if cfg.workspace is None:
+        raise ValueError("workspace")
+    if isinstance(cfg.workspace, (list, dict)):
+        raise ValueError("workspace")
+    if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
