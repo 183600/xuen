@@ -89,14 +89,18 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_workspace(value: Any) -> str:
-    """工作区路径字段：YAML 里写成数字的标量统一转成字符串路径；
-    list/dict/bytes/set 等结构化值必须报错，不能 str() 成 Python repr。"""
-    _reject_non_text(value, "workspace")
+def _parse_scalar_str(value: Any, key: str) -> str:
+    """把标量解析成字符串：数字等标量写法照常接受，结构化值必须报错。
+
+    YAML 的 `workspace: 2024` 是合法写法，但要落成字符串，否则下游
+    Path()/正则拿到的是 int；list/dict/set/bytes 这类结构化值 str()
+    后只是 Python repr（如 "[]"、"{'ws'}"），必须带字段名报错。
+    """
+    _reject_non_text(value, key)
     if isinstance(value, str):
         return value
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("workspace 必须是字符串")
+        raise ValueError(f"{key} 必须是字符串")
     return str(value)
 
 
@@ -368,7 +372,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
+        workspace=_parse_scalar_str(
+            _config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
