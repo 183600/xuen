@@ -142,6 +142,17 @@ def _config_value(raw, key, default=None):
     return raw.get(key, default)
 
 
+def _coerce_scalar_to_str(value: Any) -> Any:
+    """字符串字段的数字标量按十进制字面量转成 str（workspace: 2024 → "2024"）。
+
+    结构化值（list/dict/bytes/set/bool/None）原样返回，交由
+    _validate_structured 带字段名拒绝，绝不 str() 成 Python repr。
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _mapping_section(raw, name):
     if raw is None:
         return {}
@@ -357,7 +368,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_coerce_scalar_to_str(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -469,9 +480,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (int, float)):
-        cfg.workspace = str(cfg.workspace)
-    if not isinstance(cfg.workspace, str):
+    if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
