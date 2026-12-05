@@ -89,6 +89,19 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_path_str(value: Any, key: str) -> str:
+    """路径类字符串字段：标量统一转成字符串。
+
+    YAML 的 `workspace: 2024` 会解析成 int，直接传给 Path() 会 TypeError；
+    而 list/dict/bytes/set 这类结构化值必须报错，不能 str() 成 Python repr
+    （否则 `workspace: []` 会创建名为 "[]" 的目录）。
+    """
+    _reject_non_text(value, key)
+    if not isinstance(value, (str, int, float)):
+        raise ValueError(f"{key} 必须是字符串")
+    return str(value)
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -357,7 +370,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_path_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
