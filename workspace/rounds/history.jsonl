@@ -9078,3 +9078,4 @@
 {"event": "verdict", "id": "20261206-001941-r1", "round": 1, "verifier": "ai", "score": 7.5, "result": "adopted", "reason": "AI 评分 7.5（阈值 7）", "ts": "2026-12-06 00:21:02"}
 {"event": "skipped", "round": 1, "reason": "退出码 1", "ts": "2026-12-06 01:09:33"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 02:03:38"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 02:40:49"}
