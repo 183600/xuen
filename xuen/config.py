@@ -142,6 +142,15 @@ def _config_value(raw, key, default=None):
     return raw.get(key, default)
 
 
+def _workspace_as_str(value: Any) -> Any:
+    """workspace 允许写成 YAML 数字标量（如 workspace: 2024 表示名为
+    "2024" 的目录）：构造 Config 前统一转成 str，避免 str 字段里残留
+    int/float。list/dict/None 等结构化值交由 _validate_structured 拒绝。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _mapping_section(raw, name):
     if raw is None:
         return {}
@@ -357,7 +366,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_workspace_as_str(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
