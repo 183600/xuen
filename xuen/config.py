@@ -235,18 +235,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
             raise ValueError(f"{field} 包含 $prompt_file，工作区路径必须不含 cmd 元字符")
 
 
-def _parse_workspace(raw_ws: Any) -> str:
-    """workspace 只接受 YAML 标量：list/dict/bytes/set 等结构化值
-    str() 后只会得到 Python repr（如 "[]"、b'ws'），必须带字段名
-    在配置阶段报错，不能拖到运行时才崩。标量照常转成字符串。"""
-    if raw_ws is None:
-        return ""
-    if isinstance(raw_ws, (list, dict)):
-        raise ValueError("workspace")
-    _reject_non_text(raw_ws, "workspace")
-    return str(raw_ws)
-
-
 def _parse_words_config(raw, section):
     """Parse words configuration from raw YAML dict.
 
@@ -362,7 +350,18 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
+    raw_ws = _config_value(raw, "workspace", "")
+    if raw_ws is None:
+        workspace = ""
+    elif isinstance(raw_ws, str):
+        workspace = raw_ws
+    elif isinstance(raw_ws, (int, float)):
+        # 标量照常接受（含布尔，与 str() 行为一致）
+        workspace = str(raw_ws)
+    else:
+        # list/dict/bytes/set 等结构化值不能 str() 成 Python repr
+        _reject_non_text(raw_ws, "workspace")
+        raise ValueError("workspace 必须是字符串")
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
