@@ -134,6 +134,15 @@ def _parse_bool(val: Any, key: str) -> bool:
     raise ValueError(f"{key} 必须是布尔值")
 
 
+def _parse_workspace(value: Any) -> Any:
+    """workspace 是目录路径：数字标量（如 workspace: 2024）按其字符串形式
+    接受，不能把 int 原样带进 Config（Path() 会 TypeError、目录名也错）；
+    list/dict/bytes/set 等非标量原样返回，交由 _validate_structured 拒绝。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
@@ -357,7 +366,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
