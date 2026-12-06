@@ -9083,3 +9083,7 @@
 {"event": "verdict", "id": "20261206-010359-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-06 01:04:15"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 01:45:00"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-06 02:11:35"}
+{"event": "candidate", "id": "20261206-035503-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-06 03:55:03"}
+{"event": "verdict", "id": "20261206-035503-r1", "round": 1, "verifier": "ai", "score": 8.8, "result": "adopted", "reason": "AI 评分 8.8（阈值 7）", "ts": "2026-12-06 03:55:39"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 04:41:32"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 05:21:58"}
