@@ -1,304 +1,205 @@
 <!-- IDEA:START -->
-# UB-V1-RL1 参赛创新研究（灵感循环 · 指标体系 / 角色一致性 / 强化学习）· session r1 · 第 1 轮
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r2 · 第 1 轮
 
-**本轮随机灵感词**：指标体系、角色一致性、强化学习
-**上一轮基础**：无（新循环第 1 轮，SC2M-0 为基线）
+**本轮随机灵感词**：单模型多任务、数据标注、推理延迟
+**上一轮基础**：SC2M-1（ICA 指标一致性 + RDP 角色协议 + DRAG-on 诊断-适应 RL）。本轮**不推倒重来**：SC2M-1 给了骨架（为什么闭环、角色怎么分），SC2M-2 在其上做三件事——给闭环装上「一个模型」、接通「监督来源」、算清「时间预算」。
 
-## 0. 赛事核实 v1（2026-12-06 检索）
+## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
 
-| # | 本轮新增/修正事实 | 来源 |
+| SC2M-1 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| F1 | **赛制核心框架**：Unitree UniBot-WC（2026-12 赛季）采用 32 任务 × 10 运行次 / 任务 × 180s 计时，实时 10Hz 控制 + 多端口并发访问协议（官方指南：run_server.py <N>）；**步级部分计分机制已公开**：轨迹片段回放可用拿底分，实证 0.8M 无视觉策略靠此拿步级底分；**泛化轴明文**：任务描述列出「perturbs object poses and removes objects」为官方泛化基准 | 赛制说明书 §2.1–§4 |
-| F2 | **VLA 推理时延表征**：Analysis of Multi-Client Inference Techniques for VLA Models（arXiv 2611.26944，2026-11-20）——首次系统量化 batching/co-execution 在 latency/throughput/power utilization 四维权衡，指出 VLA serving 在推理间隙硬件闲置、推理中利用率不足 | arXiv |
-| F3 | **持续学习评测时形态**：PONIX（pseudo-task-free continual adaptation of VLA，2026-12-01）、SPARE（stage-anchored primitive absorption for lifelong VLAs，2026-11-29）等均为训练时终身学习；**评测时（test-time）运行内适应空白**，且参数更新合法性未明 | arXiv |
-| F4 | **故障诊断标准**：Energy-Based Fault Detection and Isolation（FDI）Framework（2026-10-24）提出检测→隔离→诊断三段结构；SC2M-7 仅有检测阶段 | arXiv |
-| F5 | **强化学习在机器人诊断中的应用**：MoE RL for Fault-Tolerant Locomotion（2026-06-24）展示 RL 在故障恢复中的策略学习能力 | arXiv |
+| DRAG-on 有 MDP 无奖励信号 | **最大风险：闭环给不出可用奖励** | 「数据标注」：赛制步级部分计分（F1）= 免费稠密监督，飞轮化后直接作为奖励/标签 |
+| RDP 三角色是三个独立对象 | R-V2 接口/时序冲突 | 「单模型多任务」：三角色降为同一主干上的三个轻头，接口冲突被参数共享消解 |
+| ICA 门 χ 是手拍线性加权（0.4/0.4/0.2） | R-V1 闭环定义不完整 | 「推理延迟」：门从「指标加权」改为「延迟预算下的计算分配」，物理意义 = 每 tick 100ms 的 FLOPs 预算 |
 
-（无动态假设缺口：初始阶段以公开赛制为基准）
+一句话：SC2M-1 回答「为什么要闭环」，SC2M-2 回答「闭环用什么模型跑、监督从哪来、每 tick 花多少算力」。
 
-## 1. 价值锚：指标体系的三维解释学
+## 1. 赛事核实增量 v2（2026-12-06，继承 F1–F5）
 
-**指标体系 ≠ 简单计数**：F1/F2 表明成功率、时延、资源利用率是**相互约束的三维体**。轻量方案（0.8M）因参数小天然并发友好，可信；重量级方案（6.3B）推理时延高，N 路并发下显存挤压导致 **评测时的「执行抖动」→ 步级分损失**。这不是 engineering trade-off，而是 **形式化约束**：并发不是「可能的加分项」，而是「协议的显式要求」。
-
-## 2. 痛点分析 → 三大根本瓶颈
-
-| 瓶颈 | 根源 | 直觉 |
+| # | 本轮新增事实 | 与本轮的关联 |
 |---|---|---|
-| **B1：指标失真** | 步级部分计分、并发协议、泛化轴明文化 | 当前指标（成功率/预算）掩盖并发时延对 step-score 的隐性约束 |
-| **B2：角色不整合** | 检测/诊断/演化各自为政，缺少「角色」视角 | UAD 检测是「指挥官」，FDX 应该是「医生」，OAL 应该是「老师」——但三者无统一角色说明书 |
-| **B3：演化边界缺失** | 持续学习全是训练时，运行时无适应机制 | 0.8M 靠轨迹回放拿底分；6.3B 无法运行时适应——都是演化的「死亡」 |
+| F6 | 32 任务 × N 路并发 ⇒ 逐任务独立模型实例显存不可行（F2 显存挤压论证的直接推论）；单实例 + 任务条件化是唯一显存可行路线 | 单模型多任务的硬约束来源 |
+| F7 | 自适应计算（早退/动态深度）在 NLP/CV 成熟（early-exit Transformer、动态深度），在机器人策略上稀缺；动作分块（action chunking，ACT 系）已验证可摊薄推理调用次数 | LAX 的先例与空白 |
+| F8 | 组合适配器（共享 LoRA 池 + 门控混合，Hydra/Polytropon 系）可在远小于每任务独立参数量的代价下逼近每任务性能 | SCB 的表达力依据 |
 
-## 3. 灵感词交叉分析
+## 2. 痛点继承与新瓶颈
 
-### 灵感 1：指标体系 → 指标一致性约束（ICA 层）
+| 瓶颈 | 继承自 | 本轮刻画 |
+|---|---|---|
+| **B1' 延迟-质量联合失真** | B1 指标失真 | 并发下 depth×batch 耦合：深度不确定 ⇒ batch 时延方差 ⇒ p99 尖刺 ⇒ 步级分损失 |
+| **B2' 角色 = 三份参数/三份接口** | B2 角色不整合 | 检测/归因/经验三角色若三模型，显存与接口双重爆炸 |
+| **B3' 演化无燃料** | B3 + 上轮最大风险 | DRAG-on 空有动作空间，奖励稀疏到学不动 |
+| **B4'（新）监督稀缺** | — | 32 任务演示有限，人工标注昂贵且不可扩展 |
 
-**直觉**：指标不是独立度量，而是**角色之间的约束语言**。指挥官（UAD 检测）说「故障了」，医生（FDX 归因）说「是夹爪空闭合」，老师（OAL 适应）说「下次换条策略」。这三者的约束语言必须统一：**同一个事件，指挥官的「告警分值」、医生的「归因置信」、老师的「经验标签」必须在同一量纲下可比**。
+## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-**形式化**：定义指标空间 $\mathcal I = (I_{\rm det}, I_{\rm diag}, I_{\rm adapt})$，其中：
-- $I_{\rm det} \in [0,1]$：检测分值（UAD 当前 τ_α）
-- $I_{\rm diag} \in [0,1]$：归因置信（FDX MAP 后验）
-- $I_{\rm adapt} \in \{0,1\}$：经验采纳标记（OAL κ≥κ_min）
+### 灵感 1「单模型多任务」→ 共享能力主干 SCB
+**直觉**：32 个任务共享物理常识（抓、放、推、避障），任务差异是低秩的；真正贵的不是「多任务」，是「多实例」。单主干 + 组合适配器让 N 路并发只服务一个实例。
+**雏形**：$\pi_\theta(a\mid o,k)=\mathrm{head}\big(h_L;\ \sum_{j=1}^{M} w_j(k,o)\,B_jA_j\big)$，门 $w$ 同时看任务 ID $k$ 与状态摘要 $\bar\phi(o)$——**状态依赖混合**正好承接 F1 的扰动泛化轴（同任务内姿态扰动/物件移除）。
 
-三者通过「角色一致性」函数 $R: \mathcal I \to \{0,1\}^3$ 判定：
-$$R(i_{\rm det}, i_{\rm diag}, i_{\rm adapt}) = \begin{cases} 
-(0,0,0) & \text{归因关闭 / 经验冻结} \\
-(1,?,1) & \text{检测通过 → 归因 → 经验采纳}
-\end{cases}$$
+### 灵感 2「数据标注」→ 标注飞轮 AFW
+**直觉**：赛制在免费发三种监督——步级部分计分（段成功）、任务成败（轨迹）、扰动轴（硬度）。评测日志本身就是标注管线；人工预算只花在模型最拿不准的样本上。飞轮的产物同时喂三个头：策略（加权 BC）、置信头（校准）、故障头（弱标签）——**上轮 DRAG-on 的奖励缺口就此接通**。
+**雏形**：$\mathcal D=\{(o,a,k,y,h,\omega)\}$，$y$=段成功、$h$=硬度、$\omega$=置信权重；主动标注选样 = 双视图不一致度 top-$m$。
 
-**闭合**：若 $I_{\rm adapt}=1$ 且 $I_{\rm diag}=1$，则 $I_{\rm det} \ge \tau_{\rm det}^{\ast}$（检测分值必须达标），形成 **指标闭环**。
+### 灵感 3「推理延迟」→ 延迟感知执行 LAX
+**直觉**：10Hz / ≤100ms / N 路并发 ⇒ 每 tick 算力是稀缺资源。难样本多算、易样本早退；置信头一物两用——既是早退门，也是上轮 Commander 的检测器。
+**雏形**：$\ell^\ast=\min\{\ell: q_\ell\ge\tau_\ell\}$，batch 自适应深度上限 $\bar\ell_{\rm cap}(N)$ 由延迟代理模型反解；**合法性一笔**（F3）：测试时「适应」= 预训练适配器的重新组合 = 纯前向计算，不更新参数 ⇒ 绕开「评测时学习是否合法」的空白。
 
-### 灵感 2：角色一致性 → 角色分层协议（RDP 层）
+## 4. 统一命题（SC2M-2）
 
-**直觉**：每个「角色」有定义明确的**输入-输出-约束**。把「检测-诊断-适应」抽象为三个角色：
-- **Commander（指挥官）**：输入感知，输出「风险信号」+「保形决策」
-- **Doctor（医生）**：输入风险信号+证据，输出「病因归因」+「治疗方案」  
-- **Teacher（老师）**：输入经验+反馈，输出「策略修正」+「新经验标记」
+$$\boxed{\text{SCB 一个模型} \xrightarrow{\ \text{AFW 一种监督}\ } \text{三头角色} \xrightarrow{\ \text{LAX 一份预算}\ } \text{10Hz 闭环}}$$
 
-**形式化**：定义角色协议栈：
-$$\mathcal R_{\rm cmd} \to \mathcal R_{\rm doc} \to \mathcal R_{\rm teach}$$
+三句话：角色共享一个主干（单模型多任务）；监督来自一个飞轮（数据标注）；执行共享一份延迟预算（推理延迟）。SC2M-1 的角色闭环在此被实例化：**Commander = 置信头，Doctor = 故障头 + 检索，Teacher = 经验库 + 门先验调整**。
 
-其中：
-- $\mathcal R_{\rm cmd} = (\Omega_{\rm obs}, \Phi_{\rm det}, \Psi_{\rm hold})$
-- $\mathcal R_{\rm doc} = (E_t, \mathcal{F}, \rho)$
-- $\mathcal R_{\rm teach} = (\mathcal{E}_r, \Psi_{\rm exp}, \mathcal{K})$
+## 5. 组件设计（继承映射）
 
-**一致性**：$\mathcal R_{\rm doc}$ 的输出 $\rho(f)$ 必须可被 $\mathcal R_{\rm teach}$ 消费；$\mathcal R_{\rm cmd}$ 的保形决策受 $\mathcal R_{\rm teach}$ 的经验影响。形成 **角色闭环**。
+| 组件 | 动机 | 一句话设计 | 资源 |
+|---|---|---|---|
+| P-04 SCB 共享能力主干 | B2'、F6/F8 | 主干（可选冻结）+ M 个共享 LoRA + 状态/任务门控混合；三角色 = 三轻头 | 0.6 人周 + 1 GPU·2 天 |
+| P-05 AFW 标注飞轮 | B3'、B4'、F1 | 回放对齐段标签 + 扰动硬度标签 + 主动人工标注 + 置信加权训练；产物喂三头与 DRAG-on 奖励 | 0.8 人周 + 0 GPU |
+| P-06 LAX 延迟感知执行 | B1'、F2/F3/F7 | 早退 + batch 自适应深度上限 + 动作分块 + 异常触发检索式门调整（纯推理） | 0.8 人周 + 1 GPU·2 天 |
 
-### 灵感 3：强化学习 → 诊断-适应强化学习框架（DRAG-on）
-
-**直觉**：RL 的「状态-动作-奖励」是**诊断-适应**的抽象模型。故障发生时的「检测-归因-恢复」可以视为马尔可夫决策过程（MDP）。更进一步，**「适应」本身也是 RL**：观察（经验）→动作（策略改）→奖励（成功恢复）→价值函数更新。
-
-**形式化**：定义 DRAG-on MDP $\mathcal M = (\mathcal S, \mathcal A, T, R, \gamma)$：
-- 状态 $\mathcal S$：由 UAD 告警 + FDX 证据 + 经验库 $\mathcal E_r$ 构成
-- 动作 $\mathcal A$：{掩码提案, 重标定, DRT 参数调整, 冻结, 默认}
-- 转移 $T(s'|s,a)$：由故障演化模型 $A_{kk'}$ + 环境随机性
-- 奖励 $R(s,a) = \mathbf{1}[\text{恢复成功}] - \mathbf{1}[\text{错误恢复}] - \lambda \cdot \text{预算}$
-
-**算法**：采用 **层级 RL** 或 **Actor-Critic** 框架：
-1. 上层：Commander 角色，学习何时检测→何时求助医生→何时求助老师
-2. 中层：Doctor 角色，学习给定证据的归因策略
-3. 下层：Teacher 角色，学习经验检索与策略条件化
-
-**闭合**：与「指标体系」形成闭环——奖励信号来自「指标闭环」的恢复成功率。
-
-## 4. 统一命题（SC2M-1）
-
-**SC2M-1**：在 10Hz 预算 ≤100ms 内，**指标体系**通过**角色一致性协议**，利用**强化学习框架**，实现「检测→归因→适应」的闭环诊断与演化。
-
-形式化：
-$$\boxed{{\cal I} \xrightarrow{R} \mathcal{RDP} \xrightarrow{\mathcal M} \text{闭环诊断与演化}}$$
-
-**零等价回退**：若任一层失效：
-- 指标失真 → 退为传统阈值检测
-- 角色不整合 → 静态路由回退
-- RL 框架失效 → 规则基策略
-
-均可安全退回到 **SC1M-0**（传统管线）。
-
-## 5. 组件设计
-
-### P-01 ICA 指标一致性约束层
-
-**动机**：B1；F1 步级部分计分的隐性约束；F2 并发时延对 step-score 的影响。
-
-**设计**：
-- 定义指标空间 $\mathcal I$；
-- 探针函数 $\chi: \mathcal I \to \mathbb{R}$ 量化指标一致性；
-- 约束门 $\theta_{\rm ico}$：仅当 $\chi(i) \ge \theta_{\rm ico}$ 时启用下游诊断；
-
-**资源**：0.1 人周 + 0 GPU
-
-### P-02 RDP 角色分层协议
-
-**动机**：B2；F4 检测-隔离-诊断三段结构的缺失。
-
-**设计**：
-- Commander 角色：UAD 检测 → 告警信号
-- Doctor 角色：FDX 归因 → 治疗路由
-- Teacher 角色：OAL 经验检索 → 条件化
-- 协议栈：输入输出类型签名化，跨角色消息传递
-
-**资源**：0.5 人周 + 0 GPU
-
-### P-03 DRAG-on 诊断-适应强化学习框架
-
-**动机**：B3；F3 评测时适应空白；F5 RL 在诊断中的应用。
-
-**设计**：
-- MDP 定义：状态=证据向量，动作=治疗方案
-- 算法：层级 Actor-Critic 或 PPO
-- 奖励：恢复成功率 × 步级分 - 预算消耗
-- 零等价：若训练不收敛，退为规则 routing；
-
-**资源**：1 人周 + 0 GPU（离线训练）
+**零等价回退**（继承 SC2M-1）：AFW 失效（伪标签精度 <85%）→ 仅轨迹级成败标签；LAX 失准 → 固定全深度；SCB 组合不佳 → 每任务 LoRA → 单体 BC（SC2M-0/SC1M-0）。
 
 ## 6. 风险表
 
-| 编号 | 风险 | 缓解 | 回退 |
-|---|---|---|---|
-| R-V1 | 指标闭环定义不完整（指标之间无约束） | 采用保守阈值 + 观察者模式 | 退为独立阈值检测 |
-| R-V2 | 角色协议接口不匹配（消息类型/时序冲突） | 严格的类型签名 + 队列缓冲 | 同步阻塞模式 |
-| R-V3 | RL 框架训练不收敛或不稳定 | 1. 离线数据预训练 2. 保守探索率 3. 经验回放 | 规则基策略（无 RL） |
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1 | R-V1 | 飞轮伪标签在扰动轴上系统性偏差（对齐误差集中于被扰动段） | 对齐置信过滤；扰动段人工标注优先；E1 实测精度门 ≥85% | 仅轨迹级成败标签（粗但无偏） |
+| R-T2 | R-V3 | 置信头分布漂移失准 → 早退发生在最需算力处 | 硬度头 h 触发阈值收紧；ECE 在线监控 | 固定全深度 |
+| R-T3 | R-V2 | 并发延迟模型失配（KV 竞争/非线性）→ p99 尖刺 | 在线残差再校准 + 保守 cap | 串行 N=1 降吞吐保合规 |
 
 ## 7. 本轮最大风险
 
-**一句话**：指标闭环的「一致性约束」若定义不当，可能导致检测-诊断-适应三者之间信息环路失效，从而使角色协议无法形成闭环，使得强化学习框架没有可用的奖励信号来学习改进。
-
+**一句话**：标注飞轮的伪标签噪声若与扰动泛化轴系统性相关（回放对齐误差恰好集中在被扰动片段），置信头会在最需要保守的分布上过度自信，使早退在最不该省算力的地方省算力，且该偏差经加权训练自我强化。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V1-RL1 产物：SC2M-1 的三维框架设计
+# UB-V2-RL1 产物：SC2M-2（TEMPO）完整算法设计
 
 ## 1. 算法名称
-**SC2M-1**：指标体系 × 角色一致性 × 强化学习 的诊断-演化闭环框架
+**TEMPO**：Task-conditioned Early-exit Multi-task Policy Orchestration（任务条件化·早退·多任务·策略编排）
+= SC2M-1 骨架的实例化：**SCB**（单模型多任务）× **AFW**（标注飞轮）× **LAX**（延迟感知执行）。
 
-## 2. 核心思想
-在 10Hz 预算 ≤100ms 内，通过三维解释学的统一：
-1. **指标体系**：将「成功率/时延/资源利用率」统一为可度量的指标空间 $\mathcal I$
-2. **角色一致性**：将「检测-诊断-适应」抽象为 Commander-Doctor-Teacher 三角色协议
-3. **强化学习**：将「适应」建模为 MDP，用 RL 学习最优诊断-恢复策略
-
-形成闭环：检测决策受指标约束 → 诊断决策受角色一致性约束 → 适应决策受 RL 奖励约束。
+## 2. 核心思想（三句）
+1. 32 任务共享一个主干与一份显存，任务差异用低秩组合适配器表达，状态依赖门控承接扰动泛化轴；
+2. 赛制免费信号（步级分/成败/扰动）经回放对齐变成稠密监督，人工只标模型最拿不准的样本，监督同时喂策略、置信、故障三头——上轮 DRAG-on 的奖励缺口就此接通；
+3. 每 tick 100ms 预算下，难样本多算、易样本早退、异常时检索经验做门先验调整（纯前向、不更新参数，合法性安全）。
 
 ## 3. 形式化定义
 
-### 定义 1（指标空间）
-指标空间 $\mathcal I = (I_{\rm det}, I_{\rm diag}, I_{\rm adapt})$：
-- $I_{\rm det} \in [0,1]$：检测分值（UAD 当前 τ_α）
-- $I_{\rm diag} \in [0,1]$：归因置信（FDX MAP 后验）
-- $I_{\rm adapt} \in \{0,1\}$：经验采纳标记（OAL κ≥κ_min）
+### 定义 1（SCB：任务条件化策略族）
+主干 $\phi$ 共 $L$ 块，块输出 $h_\ell$。适配器池 $\{(B_j,A_j)\}_{j=1}^{M}$，$B_j\in\mathbb R^{d\times r},A_j\in\mathbb R^{r\times d}$，作用于后 6 块的 Q 投影（6 槽位）：
+$$\Delta W = \sum_{j=1}^{M} w_j(k,o)\,B_jA_j,\qquad w(k,o)=\mathrm{softmax}\!\big(W_g\,[e_k;\bar\phi(o)]\big)$$
+三轻头：置信 $q_\ell=\sigma(v_q^\top h_\ell)$（Commander/早退门）、故障归因 $\hat f=\mathrm{MLP}_f(h_L)$（Doctor）、硬度 $\hat h=\sigma(v_h^\top h_L)$（OOD 感知）。
+**参数核算**：$d{=}1024,L{=}12,r{=}8,M{=}8$ ⇒ 适配器库 $=M\times6\times2rd=8\times6\times2\times8\times1024=786\text{K}\approx0.8\text{M}$，门 $W_g\in\mathbb R^{8\times1056}\approx8.4\text{K}$，三头 $<0.1\text{M}$；新增合计 $\approx0.8\text{M}$——与 0.8M 轻量级先例同量级，N 路并发显存友好（闭合 F2/F6 论证）。
 
-### 定义 2（角色协议栈）
-$\mathcal{RDP} = \mathcal{R}_{\rm cmd} \to \mathcal{R}_{\rm doc} \to \mathcal{R}_{\rm teach}$：
-- $\mathcal{R}_{\rm cmd} = (\Omega_{\rm obs}, \Phi_{\rm det}, \Psi_{\rm hold})$
-- $\mathcal{R}_{\rm doc} = (E_t, \mathcal{F}, \rho)$
-- $\mathcal{R}_{\rm teach} = (\mathcal{E}_r, \Psi_{\rm exp}, \mathcal{K})$
+### 定义 2（AFW：三源标注与伪标签）
+赛制三源监督：$S_{\rm step}$ 步级分（F1 回放）、$S_{\rm out}$ 任务成败、$S_{\rm gen}$ 扰动轴。
+段化：均匀窗 $\Delta=20$ 步对齐回放时间戳；$y_i=\mathbf 1[\text{段回放分}\ge\theta_{\rm seg}]$，$h_i\in[0,1]$（扰动幅度归一）。
+置信加权：$\omega_i=\hat q(o_i)$（校准后）；主动标注：双视图不一致度 $u_i=|q^{\rm ens}_i-\hat q_i|$ 取 top-$m$，$m\le$ 人工预算。
+**数据集**：$\mathcal D=\{(o,a,k,y,h,\omega)\}$。
 
-### 定义 3（DRAG-on MDP）
-$\mathcal M = (\mathcal S, \mathcal A, T, R, \gamma)$：
-- 状态 $\mathcal S$：由 UAD 告警 + FDX 证据 + 经验库 $\mathcal E_r$ 构成
-- 动作 $\mathcal A = \{a_{\rm mask}, a_{\rm recal}, a_{\rm drt}, a_{\rm freeze}, a_{\rm default}\}$
-- 转移 $T(s'|s,a)$：由故障演化模型 $A_{kk'}$ + 环境随机性
-- 奖励 $R(s,a) = \mathbf{1}[\text{恢复成功}] - \mathbf{1}[\text{错误恢复}] - \lambda \cdot \text{预算}$
+### 定义 3（LAX：预算化早退推理）
+退出规则：$\ell^\ast=\min\{\ell: q_\ell\ge\tau_\ell\}$，否则跑满 $L$。
+延迟代理（在线回归拟合）：$\hat t(\bar\ell,N)=c_0+c_1\bar\ell+c_2N+c_3\bar\ell N$。
+batch 深度上限反解：$\bar\ell_{\rm cap}(N)=\Big\lfloor\dfrac{B-c_0-c_2N}{c_1+c_3N}\Big\rfloor$；实现：按 $q_L$ 升序，低置信 $c(N)$ 比例样本保留全深度，其余允许早退；残差 EMA 在线再校准。
+动作分块：$q_L\ge\tau_{\rm chunk}$ 时输出 $H{=}4$ 步块摊薄推理调用次数（降低有效 batch 压力），否则 $H{=}1$。
 
-## 4. 伪代码
+### 定义 4（测试时适配 = 推理时组合，合法性命题）
+异常评分：$\bar a_t=\frac1W\sum_{s=t-W+1}^{t}(1-q_{L,s})$；触发条件 $\bar a_t\ge\tau_a$ 持续 $W{=}10$ tick。
+触发后（**全部为前向计算**）：
+(i) 经验库 $\mathcal E_r$（飞轮产物：$(\bar\phi,\hat w,y,f)$）FAISS top-$n$ 检索；
+(ii) 门先验调整 $w\leftarrow(1-\eta)w+\eta\sum_i s_i\hat w_i$（$s_i$ 相似度权重）；
+(iii) 阈值收紧 $\tau_\ell\leftarrow\tau_\ell-\delta$（难例多算）。
+**评测全程无梯度更新、参数集合不变 ⇒ 不落入 F3「评测时学习合法性未明」的灰色区。**
 
+### 定义 5（与 DRAG-on MDP 对接，接通上轮奖励缺口）
+状态 $s=(\bar q,\bar a,k,\text{检索统计})$；动作 = 上轮五动作的实例化映射 {掩码→门重加权，重标定→加深，DRT→缩块 $H{\to}1$，冻结→冻结检索，默认→默认策略}；奖励
+$$R= \underbrace{y^{\rm seg}}_{\text{AFW 段级分（F1）}}-\lambda\,\mathbf 1[\hat t>B]-\mu\,c_{\rm interv}$$
+用飞轮标注的离线日志做保守离线 RL/干预克隆——**上轮最大风险（无奖励信号）在此被 F1 步级分接通**。
+
+## 4. 算法步骤
+
+### 训练阶段（离线，评测前）
 ```python
-# ===== 指标一致性约束层（P-01）=====
-class IcaLayer:
-    def __init__(self, theta_ico=0.5):
-        self.theta_ico = theta_ico
-    
-    def consistency_score(self, I_det, I_diag, I_adapt):
-        """指标间一致性度量"""
-        return 0.4 * I_det + 0.4 * I_diag + 0.2 * I_adapt
-    
-    def should_proceed(self, I_det, I_diag):
-        """判定是否可进入诊断-适应环节"""
-        chi = self.consistency_score(I_det, I_diag, 0)
-        return chi >= self.theta_ico
+# T1 飞轮冷启动
+logs = collect_eval_logs()                     # 步级分/成败/扰动轴三源
+D = align_and_segment(logs, win=20)            # 回放对齐段化 → (o,a,k,y,h)
+D += human_label(top_m(disagreement(model_ens, D)))   # 主动标注，预算内
 
-# ===== 角色协议栈（P-02）=====
-class Commander:
-    """指挥官角色：检测 → 风险信号"""
-    def detect(self, observation):
-        # UAD 检测逻辑
-        alarm_score = self.uad.detect(observation)
-        return {"type": "warning", "score": alarm_score}
+# T2 主干训练（加权多任务损失）
+for epoch:
+    for (o,a,k,y,h,w) in D:
+        q_L, q_list, f_hat, h_hat = trunk_heads(o, k)     # 组合适配器前向
+        loss = w*(BC(a, pi(o,k))) \
+             + l1*w*(BCE(q_L, y)) \                       # 置信头校准
+             + l2*w*(CE(f_hat, f_weak)) \                 # 故障头弱标签
+             + l3*w*(MSE(h_hat, h))
+        loss.backward(); opt.step()            # 仅训练头/适配器/门，主干可选冻结
 
-class Doctor:
-    """医生角色：归因 → 治疗方案"""
-    def diagnose(self, evidence):
-        # FDX 贝叶斯归因
-        fault_mode = self.fdx.infer(evidence)
-        treatment = self.routing_table[fault_mode]
-        return {"diagnosis": fault_mode, "treatment": treatment}
-
-class Teacher:
-    """老师角色：经验检索 → 条件化"""
-    def teach(self, experience_lib, context):
-        # OAL 经验检索
-        hints = self.retriever.search(experience_lib, context)
-        return {"hints": hints}
-
-class RoleProtocol:
-    """角色协议栈：cmd → doc → teach"""
-    def __init__(self):
-        self.cmd = Commander()
-        self.doc = Doctor()
-        self.teach = Teacher()
-    
-    def execute(self, observation, experience_lib):
-        # 1. 指挥官检测
-        warning = self.cmd.detect(observation)
-        
-        if warning["score"] > 0:  # 有告警
-            # 2. 医生归因
-            evidence = self.cmd.build_evidence(observation)
-            diagnosis = self.doc.diagnose(evidence)
-            
-            # 3. 老师条件化
-            hints = self.teach.teach(experience_lib, diagnosis)
-            
-            return {"diagnosis": diagnosis, "hints": hints}
-        
-        return None
-
-# ===== DRAG-on 强化学习框架（P-03）=====
-class DragOnMlp(nn.Module):
-    """诊断-适应 RL 网络"""
-    def __init__(self, s_dim, a_dim, hidden=256):
-        super().__init__()
-        self.encoder = nn.Sequential(
-            nn.Linear(s_dim, hidden), nn.ReLU(),
-            nn.Linear(hidden, hidden), nn.ReLU()
-        )
-        self.actor = nn.Linear(hidden, a_dim)
-        self.critic = nn.Linear(hidden, 1)
-    
-    def forward(self, s):
-        h = self.encoder(s)
-        return self.actor(h).softmax(-1), self.critic(h)
-
-class DragOnAgent:
-    """层级 RL 智能体"""
-    def __init__(self):
-        self.policy = DragOnMlp(s_dim=512, a_dim=5)
-        self.optimizer = optim.Adam(self.policy.parameters(), lr=3e-4)
-        self.buffer = ReplayBuffer(capacity=10000)
-    
-    def select_action(self, state, epsilon=0.1):
-        if random.random() < epsilon:
-            return random.randint(0, 4)  # 探索
-        with torch.no_grad():
-            probs, _ = self.policy(torch.tensor(state))
-            return probs.argmax().item()
-    
-    def train(self, batch_size=64):
-        if len(self.buffer) < batch_size:
-            return
-        batch = self.buffer.sample(batch_size)
-        # PPO 或 AC 训练步骤...
+# T3 退出阈值离线校准（质量约束优先）
+for l in 1..L:
+    tau_l = max{ t : P(y=1 | q_l >= t) >= 1 - delta_q }   # 验证集
+# T4 经验库构建
+E_r = [(phi_bar_i, w_hat_i, y_i, f_i) for i in D if flagged]     # FAISS 索引
 ```
 
-## 5. 实验设计（E1-E3）
+### 推理阶段（每 tick ≤100ms，N 路并发）
+```python
+def tick(batch, N):
+    lcap = budgeted_depth_cap(N, latency_model)   # 反解 c0..c3, 使 p99 <= B
+    for o, k in batch:  # 组间并行
+        h, l = trunk(o, k, adapters=gated_mixture(k, o))
+        while l < min(L, lcap) and q_l(l) < tau_l:  # 早退
+            h = block(l + 1); l += 1
+        a = head_action(h)
+        if q_L >= tau_chunk: emit_chunk(a, H=4) else emit(a, H=1)
+        anomaly_window.update(1 - q_L)
+    if anomaly_window.mean() >= tau_a:            # Commander 触发
+        nn = faiss.search(phi_bar, E_r, n)        # Doctor: 检索归因
+        gate_prior  <- mix(gate_prior, nn.w)      # Teacher: 门先验调整
+        taus        <- [t - delta for t in taus]  # 难例加深（仍 < L）
+    latency_model.residual_ema_update(measured_step_time)   # 在线再校准
+```
+
+## 5. 复杂度分析
+
+| 项 | 量 | 说明 |
+|---|---|---|
+| 参数/显存 | trunk $P$ + ≈0.8M（适配器+门+三头） | 单实例服务全部 32 任务 × N 并发；对照：逐任务实例 $=32P$ 不可行（F6） |
+| 训练 | 三头开销 ≈ +5% FLOPs/epoch；飞轮段化 $O(T)$ 离线 | 主干可冻结进一步降本 |
+| 推理（每 tick） | FLOPs ∝ $\bar\ell$；目标退出分布（55% 样本 ≤L/2 退出）⇒ p50 深度 ≈ L/2；p99 由 $\bar\ell_{\rm cap}(N)$ 封顶 | 分块 H=4 降低有效 batch 压力，间接改善并发时延 |
+| 检索 | $\lvert\mathcal E_r\rvert\le5\times10^3$，FAISS ≈1–2ms，仅异常 episode 触发、离关键路径 | 正常路径零检索开销 |
+| 标注人力 | 主动标注 ≤10% 段（E1 门） | 对照：全人工标注 100% |
+
+## 6. 正确性论证（命题 + 论证 + 实测门）
+
+- **命题 1（早退安全性）**：若 $q_\ell$ 校准（验证集 ECE≤ε）且 $\tau_\ell$ 满足 $P(y{=}1\mid q_\ell{\ge}\tau_\ell)\ge1-\delta_q$，则早退子群与全深度子群的步级分差以高概率受 $\epsilon+\delta_q$ 级别的界控制。论证：早退样本是 $\{q_\ell\ge\tau_\ell\}$ 的条件子群，其真实成功率先验受校准约束控制，剩余质量由 $1-\delta_q$ 下界。实测门：E2 中步级分损失 ≤1pp。
+- **命题 2（噪声标签鲁棒）**：伪标签翻转率 $\rho$、权重 $\omega$ 对真实正确性 AUC≥0.8 ⇒ 加权 BC 风险 ≤ 干净 BC 风险 + $O(\rho\,L_{\max})$（重要性加权标准界）。实测门：E1 中 $\rho\le0.15$（对 500 段人工对照）。
+- **命题 3（组合表达力，诚实陈述）**：$M\ge K$ 且门可 one-hot 时，组合库包含每任务独立 LoRA 解（取 $w=e_j$ 即还原独立适配器）；$M<K$ 时为受限假设类，可能欠拟合任务差异——不证优于每任务，交由 E3 实证。
+- **命题 4（评测合法性）**：定义 4 全路径无梯度更新；检索/门调整/阈值调整均为前向计算 ⇒ 参数集合在评测全程不变，不落入 F3 灰色区。
+
+## 7. 实验设计（E0–E4，判定门）
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E1 | 指标一致性函数验证 | 验证 $\chi$ 对不同指标组合的辨识度 | Pearson r ≥ 0.8 |
-| E2 | 角色协议时序仿真 | 验证 cmd→doc→teach 时延 ≤5ms | 端到端 ≤10ms |
-| E3 | DRAG-on 策略学习 | 对比 RL 策略 vs 规则策略的恢复成功率 | RL 成功率 +≥5pp |
+| E0 | 置信头校准 | 验证集 ECE | ECE ≤ 0.05 |
+| E1 | 飞轮产出与伪标签精度 | 500 段人工对照；人工标注占比 | 精度 ≥85%；人工 ≤10% 段 |
+| E2 | 并发时延-质量 | N∈{1,4,8,16}：p50/p99 步时延 × 步级分 | p99 ≤100ms 且步级分损失 ≤1pp |
+| E3 | 组合 vs 每任务 LoRA vs 单体 | 32 任务成功率、显存 | 组合 ≤ 每任务 +1pp；显存 ≤1.2× trunk |
+| E4 | 异常-恢复闭环（继承上轮 E3） | 注入扰动，TEMPO 闭环 vs 静态策略恢复成功率 | +≥5pp |
 
-## 6. 风险表
+## 8. 风险表与回退（继承 + 升级）
 
-| 编号 | 风险 | 缓解 | 回退 |
-|---|---|---|---|
-| R-V1 | 指标闭环定义不完整 | 采用保守阈值 + 观察者模式 | 退为独立阈值检测 |
-| R-V2 | 角色协议接口不匹配 | 严格的类型签名 + 队列缓冲 | 同步阻塞模式 |
-| R-V3 | RL 框架训练不收敛 | 离线数据预训练 + 经验回放 | 规则基策略 |
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1 | R-V1 | 伪标签在扰动轴系统性偏差 | 对齐置信过滤；扰动段人工优先；E1 门 | 仅轨迹级成败标签 |
+| R-T2 | R-V3 | 置信头漂移失准 → 早退错位 | h 头收紧阈值；ECE 在线监控 | 固定全深度 |
+| R-T3 | R-V2 | 并发延迟模型失配 → p99 尖刺 | 残差 EMA 再校准；保守 cap | 串行 N=1 |
+| R-T4 | 新 | 组合适配欠拟合（M<K 表达力受限） | 增大 M / 改每任务 LoRA | 单体 BC（SC2M-0） |
 
-## 7. 本轮最大风险
+## 9. 本轮最大风险
 
-指标闭环的「一致性约束」若定义不当，可能导致检测-诊断-适应三者之间信息环路失效，从而使角色协议无法形成闭环，使得强化学习框架没有可用的奖励信号来学习改进。
-
+**一句话**：标注飞轮的伪标签噪声若与扰动泛化轴系统性相关（回放对齐误差恰好集中在被扰动片段），置信头将在最需要保守的分布上过度自信，使早退在最不该省算力的地方省算力，且该偏差经加权训练自我强化。
 <!-- ARTIFACT:END -->
