@@ -90,16 +90,16 @@ def _reject_non_text(value: Any, key: str) -> None:
 
 
 def _parse_workspace(value: Any) -> str:
-    """工作区字段：拒绝 list/dict 等结构化值与 YAML 的 !!binary/!!set。
-
-    这些值 str() 后只会得到 Python repr（如 "[]"、"b'ws'"），配置若放行，
-    运行时会直接创建名为 "[]" 的目录，必须在配置阶段带字段名报错。
-    """
+    """工作区字段：标量按字符串处理；list/dict 与 YAML 的 !!binary / !!set
+    不是路径，str() 后只会得到 Python repr（如 "[]"、"b'ws'"、"{'ws'}"），
+    必须带字段名报错，而不是拿 repr 当目录名。"""
     if value is None:
         return ""
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, tuple, dict)):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (list, dict, tuple)):
         raise ValueError("workspace 必须是字符串")
+    _reject_non_text(value, "workspace")
     return str(value)
 
 
@@ -364,7 +364,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
+    raw_ws = _config_value(raw, "workspace", "")
+    workspace = _parse_workspace(raw_ws)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,

@@ -9124,3 +9124,4 @@
 {"event": "heartbeat", "round": 1, "ts": "2026-12-06 19:15:01"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 21:15:14"}
 {"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261206-181542-r1", "changed": ["idea"], "ts": "2026-12-06 21:15:14"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-06 21:52:00"}
