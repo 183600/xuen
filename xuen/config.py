@@ -353,7 +353,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     raw_ws = _config_value(raw, "workspace", "")
     _reject_non_text(raw_ws, "workspace")
     if isinstance(raw_ws, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
+        raise ValueError("workspace")
     workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
