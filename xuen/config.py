@@ -142,15 +142,6 @@ def _config_value(raw, key, default=None):
     return raw.get(key, default)
 
 
-def _coerce_workspace_scalar(value):
-    """workspace 是 str 字段：YAML 数值标量（workspace: 2024）必须转成
-    字符串，不能把 int/float 留给 Path() 去抛 TypeError；bool 不是路径
-    标量，list/dict/None 等结构化值原样交由 _validate_structured 报错。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _mapping_section(raw, name):
     if raw is None:
         return {}
@@ -344,6 +335,15 @@ def load_config(path: str) -> Config:
     return _config_dict_to_obj(raw)
 
 
+def _coerce_workspace(value: Any) -> Any:
+    """workspace 允许写成未加引号的数字（workspace: 2024），
+    YAML 会解析成 int/float：校验放行后必须归一成字符串，
+    否则下游 Path(cfg.workspace)/.strip() 会拿到数字。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _config_dict_to_obj(raw: Any) -> Config:
     if raw is None:
         raw = {}
@@ -366,7 +366,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_coerce_workspace_scalar(_config_value(raw, "workspace", "")),
+        workspace=_coerce_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
