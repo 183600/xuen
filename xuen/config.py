@@ -89,6 +89,18 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_path_str(value: Any, key: str) -> str:
+    """路径类字符串字段：YAML 标量（数字）按字面量转成字符串；
+    list/dict 等结构化值必须带字段名报错——str() 出来的 Python repr
+    （如 "[]"、"{'path': '/tmp/x'}"）会被当成真实的路径真的使用。"""
+    if isinstance(value, str):
+        return value
+    _reject_non_text(value, key)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    raise ValueError(f"{key} 必须是字符串")
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -140,15 +152,6 @@ def _config_value(raw, key, default=None):
     if not isinstance(raw, dict):
         return default
     return raw.get(key, default)
-
-
-def _workspace_as_str(value: Any) -> Any:
-    """workspace 允许写成 YAML 数字标量（如 workspace: 2024 表示名为
-    "2024" 的目录）：构造 Config 前统一转成 str，避免 str 字段里残留
-    int/float。list/dict/None 等结构化值交由 _validate_structured 拒绝。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
 
 
 def _mapping_section(raw, name):
@@ -366,7 +369,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_workspace_as_str(_config_value(raw, "workspace", "")),
+        workspace=_parse_path_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -474,11 +477,7 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if cfg.workspace is None:
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)):
+    if not isinstance(cfg.workspace, str):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
