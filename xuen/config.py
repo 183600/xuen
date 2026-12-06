@@ -76,27 +76,17 @@ class Config:
     color: bool = False
 
 
+def _parse_str(value: Any, key: str | None = None) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{key or '字段'} 必须是字符串")
+    return value
+
+
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
     if isinstance(value, (bytes, bytearray, set, frozenset)):
         raise ValueError(f"{key} 必须是字符串")
-
-
-def _parse_str(value: Any, key: str | None = None) -> str:
-    """字符串字段解析：结构化值必须报错，标量按 str() 归一。
-
-    YAML 的裸标量会被解析成 int/float/bool（如 `workspace: 2024`），
-    原样带进下游会让 Path()/正则拿到非字符串；归一成 str 后仍是用户
-    写下的文本，行为与显式加引号完全一致。list/dict 属于结构化值，
-    str() 后只是 Python repr，绝不能放行。
-    """
-    if isinstance(value, str):
-        return value
-    _reject_non_text(value, key or "字段")
-    if value is None or isinstance(value, (list, dict)):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    return str(value)
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -360,18 +350,22 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
+    raw_ws = _config_value(raw, "workspace", "")
+    if raw_ws is None:
+        raw_ws = ""
     cfg = Config(
-        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
+        extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
+        workspace=raw_ws,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
     _validate(cfg)
+    cfg.workspace = str(cfg.workspace)
     return cfg
 
 
@@ -385,7 +379,7 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes / workspace (must be str)
+      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
        7. expansion: agent.command & rounds.judge_command must contain a
             placeholder that will actually be substituted
        8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
@@ -473,9 +467,13 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 
 
 def _validate_structured(cfg: Config) -> None:
-    if not isinstance(cfg.extra_notes, str):
+    if cfg.extra_notes is None:
         raise ValueError("extra_notes")
-    if not isinstance(cfg.workspace, str):
+    if cfg.workspace is None:
+        raise ValueError("workspace")
+    if isinstance(cfg.workspace, (list, dict)):
+        raise ValueError("workspace")
+    if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
