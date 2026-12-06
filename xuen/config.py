@@ -134,20 +134,21 @@ def _parse_bool(val: Any, key: str) -> bool:
     raise ValueError(f"{key} 必须是布尔值")
 
 
-def _scalar_as_str(value: Any) -> Any:
-    """字符串字段收到未加引号的数字标量（如 workspace: 2024）时按原写法
-    转成 str；bool 与 list/dict/bytes 等结构化类型原样保留，交给校验报错。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
     if not isinstance(raw, dict):
         return default
     return raw.get(key, default)
+
+
+def _coerce_workspace_scalar(value):
+    """workspace 是 str 字段：YAML 数值标量（workspace: 2024）必须转成
+    字符串，不能把 int/float 留给 Path() 去抛 TypeError；bool 不是路径
+    标量，list/dict/None 等结构化值原样交由 _validate_structured 报错。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
 
 
 def _mapping_section(raw, name):
@@ -365,7 +366,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_scalar_as_str(_config_value(raw, "workspace", "")),
+        workspace=_coerce_workspace_scalar(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
