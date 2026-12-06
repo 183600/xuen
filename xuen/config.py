@@ -89,20 +89,6 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
-def _parse_workspace(value: Any) -> str:
-    """工作区路径字段：标量照旧转成字符串，结构化值必须带字段名报错。
-
-    回归：`workspace: []` 曾被 str() 成 "[]"，运行时直接创建出名为 "[]"
-    的目录；YAML 的 !!binary / !!set 同理会变成 Python repr。
-    """
-    if value is None:
-        return ""
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    return str(value)
-
-
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -365,7 +351,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    workspace = _parse_workspace(raw_ws)
+    _reject_non_text(raw_ws, "workspace")
+    if isinstance(raw_ws, (list, dict)):
+        raise ValueError("workspace")
+    workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
