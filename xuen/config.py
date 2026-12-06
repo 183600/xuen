@@ -89,6 +89,20 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_workspace(value: Any) -> str:
+    """workspace 必须是标量字符串。
+
+    list/dict 等结构化值以及 YAML 的 !!binary / !!set 不能 str() 成 Python
+    repr（如 "[]"、"b'ws'"），否则会创建名为 "[]" 的目录，必须带字段名报错。
+    """
+    if value is None:
+        return ""
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict, tuple)):
+        raise ValueError("workspace 必须是字符串")
+    return str(value)
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -351,13 +365,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is None:
-        workspace = ""
-    else:
-        _reject_non_text(raw_ws, "workspace")
-        if isinstance(raw_ws, (list, dict, tuple)):
-            raise ValueError("workspace 必须是字符串")
-        workspace = str(raw_ws)
+    workspace = _parse_workspace(raw_ws)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -475,6 +483,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
+    _reject_non_text(cfg.workspace, "workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
