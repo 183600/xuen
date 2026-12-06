@@ -354,11 +354,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
     if raw_ws is None:
         workspace = ""
     else:
-        # 列表/字典/bytes/set 等结构化值不能 str() 成 Python repr
-        # （"[]"会 creating 目录、b'ws' 是无意义路径），必须带字段名拒绝；
-        # 标量（含数字）照常 str() 成字符串。
         _reject_non_text(raw_ws, "workspace")
-        if not isinstance(raw_ws, (str, int, float)):
+        if isinstance(raw_ws, (list, dict, tuple)):
             raise ValueError("workspace 必须是字符串")
         workspace = str(raw_ws)
     cfg = Config(
