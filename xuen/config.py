@@ -350,10 +350,14 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-# Ensure workspace is string (coerce numeric values)
-    workspace_raw = _config_value(raw, "workspace", "")
-    if isinstance(workspace_raw, (int, float)):
-        workspace_raw = str(workspace_raw)
+    ws_value = _config_value(raw, "workspace", "")
+    if isinstance(ws_value, (int, float)) and not isinstance(ws_value, bool):
+        # YAML 标量（如 workspace: 2024）按路径语义接受，但必须归一成
+        # str：workspace 一路以字符串流向 Path()/比较运算，int 原样
+        # 漏下去只会在运行时炸。list/dict/bytes/set 仍交给
+        # _validate_structured 带字段名拒绝。
+        ws_value = str(ws_value)
+
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -361,7 +365,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=workspace_raw,
+        workspace=ws_value,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -473,7 +477,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    if not isinstance(cfg.workspace, str):
+    if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
