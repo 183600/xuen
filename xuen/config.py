@@ -134,14 +134,6 @@ def _parse_bool(val: Any, key: str) -> bool:
     raise ValueError(f"{key} 必须是布尔值")
 
 
-def _coerce_text_scalar(value: Any) -> Any:
-    """YAML 标量数字（如 workspace: 2024）按字符串字段语义转成 str；
-    布尔与容器等非文本类型保持原样，交由校验带字段名拒绝。"""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    return value
-
-
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
@@ -365,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_coerce_text_scalar(_config_value(raw, "workspace", "")),
+        workspace=_config_value(raw, "workspace", ""),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
