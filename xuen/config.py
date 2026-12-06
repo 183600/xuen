@@ -77,21 +77,19 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
-    if not isinstance(value, str):
-        raise ValueError(f"{key or '字段'} 必须是字符串")
-    return value
+    """把 YAML 标量解析成字符串：list/dict 等结构化值必须报错。
 
-
-def _parse_workspace(value: Any) -> str:
-    """workspace 允许字符串或数字标量，数字标量统一转成字符串。
-
-    list/dict（缩进写错、按 argv 数组写命令）与 YAML 的 !!binary / !!set
-    不是路径标量：str() 只会得到 Python repr，必须带字段名报错。
+    缩进写错会把字符串字段写成数组/映射（如 agent.command: [opencode, run]），
+    str() 后只剩 Python repr（"['opencode', 'run']"），命令校验在 repr 里看到
+    $prompt 竟会放行，运行时才以 `sh: [opencode,: not found` 崩溃；
+    数字标量按字面量转成字符串（workspace: 2024 → "2024"）。
     """
+    name = key or "字段"
     if isinstance(value, str):
         return value
+    _reject_non_text(value, name)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("workspace")
+        raise ValueError(f"{name} 必须是字符串")
     return str(value)
 
 
@@ -364,13 +362,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=_parse_str(_config_value(raw, "extra_notes", ""), "extra_notes"),
         words=words,
         loop=loop,
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
+        workspace=_parse_str(_config_value(raw, "workspace", ""), "workspace"),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
@@ -388,7 +386,7 @@ def _validate(cfg: Config) -> None:
            adopt_score (0-10 float), timeout/verify_timeout (positive finite)
       4. agent: command (nonempty str), timeout (positive finite)
       5. prompt: max_state_chars (int > 0)
-      6. structured: extra_notes (must not be None), workspace (str, not list/dict)
+      6. structured: extra_notes (str), workspace (str)
        7. expansion: agent.command & rounds.judge_command must contain a
             placeholder that will actually be substituted
        8. Windows-specific: agent.command & rounds.judge_command with $prompt/$prompt_file
@@ -476,13 +474,9 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 
 
 def _validate_structured(cfg: Config) -> None:
-    if cfg.extra_notes is None:
+    if not isinstance(cfg.extra_notes, str):
         raise ValueError("extra_notes")
-    if cfg.workspace is None:
-        raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
-    if not isinstance(cfg.workspace, (str, int, float)):
+    if not isinstance(cfg.workspace, str):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
         raise ValueError("tui")
