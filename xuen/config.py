@@ -90,11 +90,15 @@ def _reject_non_text(value: Any, key: str) -> None:
 
 
 def _parse_workspace(value: Any) -> str:
-    """workspace 必须是标量字符串：list/dict/bytes/set 不能 str() 成 Python repr。"""
+    """工作区字段：拒绝 list/dict 等结构化值与 YAML 的 !!binary/!!set。
+
+    这些值 str() 后只会得到 Python repr（如 "[]"、"b'ws'"），配置若放行，
+    运行时会直接创建名为 "[]" 的目录，必须在配置阶段带字段名报错。
+    """
     if value is None:
         return ""
     _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
+    if isinstance(value, (list, tuple, dict)):
         raise ValueError("workspace 必须是字符串")
     return str(value)
 
