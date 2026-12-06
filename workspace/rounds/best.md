@@ -1,143 +1,141 @@
 <!-- IDEA:START -->
-# UB-V1 参赛创新研究（灵感循环 · 视觉编码器 / 模型蒸馏 / 分层规划）· session r1 · 第 7 轮
+# UB-V1 参赛创新研究（灵感循环 · 异常检测 / 自然语言指令 / 机器人）· session r1 · 第 7 轮
 
-**本轮随机灵感词**：视觉编码器、模型蒸馏、分层规划（任务模板标「第 1 轮」，按状态文件实际进度记为第 7 轮）
-**上一轮基础**：SC2M-6 全量继承——SC2M-5 主链（前置意图-预算管线 / 后置动作中间件 CCM→LCM→AGC→CAS、GRC 参数分层 $W_0\oplus\Delta_{\rm task}\oplus\{P_{\theta_c},\lambda_c\Delta_c\}$、SGP/BPM、DRG/PHM/DRT 三层、零等价回退定义 16）⊕ 三边界层：P-21 WBH 全身微位形（空间，前置门=pivot 语义探针 E18）、P-22 EIE 吞吐经济学（时间，**上轮押注**）、P-23 OAI 资产分级供给（数据，G5 门）。**灵感词复用规则**：三词均为新词，各立一项；无战略消费词。本轮落地：视觉编码器→**P-24 VEG 域对齐表征移植**（感知边界，V1 旁路档零 VLA 重训）；模型蒸馏→**P-25 DLT 蒸馏-吞吐闭环**（容量边界，**本轮押注**，与 EIE 在 $d_t$ 上闭环）；分层规划→**P-26 HRP 价值门控分层重规划**（粒度边界，P-17 归并于此）。**统一命题：SC2M-5 管「给定模型之内怎么调度」，SC2M-6 把外部空间/时间/数据边界变成决策变量，SC2M-7 把模型内部结构——表征、容量、决策粒度——变成决策变量。** 本轮新增运行时组件依旧零 arm/grip 通道写入（VEG-V1 为感知旁路、DLT 纯离线、HRP 在前置管线只写 ctx，公理 A3/A4）——命题 7 连续第三轮零重证。UB-G2 封存维持。
+**本轮随机灵感词**：异常检测、自然语言指令、机器人（任务模板标「第 1 轮」，按状态文件实际进度记为第 7 轮）
+**上一轮基础**：SC2M-6 全量继承——两条公理化管线（前置意图-预算 / 后置动作中间件 CCM→LCM→AGC→CAS 安全末位）、GRC 参数分层 $W_0\oplus\Delta_{\rm task}\oplus\{P_{\theta_c},\lambda_c\Delta_c\}$、SGP'/BPM'、免疫层 DRG（P-18）/ 前瞻层 PHM（P-19）/ 恢复层 DRT（P-20）、三边界层 WBH（P-21，语义探针前置门未决）/ EIE（P-22，上轮押注）/ OAI（P-23，G5 门）、零等价回退（命题 18）、地基 P-01–P-14 规格不变。**灵感词复用规则**：三词均新词各立一项；「机器人」与 R6「人形机器人」同族但**不重开位形轴**（位形自由度已在 P-21 制度化），其增量轴立为「会话内学习体」，兼作战略消费——uni_calib v0.2.1 的 eye-to-hand 标定升级（F30）直接服务 P-01 自标定深化。本轮落地：异常检测→**P-24 UAD 统一异常总线**（统计边界层）；自然语言指令→**P-25 SGV 符号成功谓词**（符号边界层，**本轮押注**）；机器人→**P-26 CRM 跨运行记忆**（记忆边界层，G5 门）。**统一命题：SC2M-6 把空间/时间/数据三个资源边界变成决策变量；SC2M-7 再把三个信息边界变成决策变量——分布（观测流 vs 训练分布）、规范（自然语言 vs 可机检谓词）、时间尺度（单运行重试 vs 跨运行先验）。** 本轮新增运行时组件依旧零 arm/grip 通道写入（UAD 写 ctx/告警、SGV 写验证/调度、CRM 写先验检索）——命题 7 连续第三轮零重证。UB-G2 维持封存。
 
-## 0. 赛事核实 v7（2026-12-05 第三遍复核；F1–F22 承前不重复列表）
+## 0. 赛事核实 v7（2026-12-05 第三遍复核；F1–F22 承同日第 4–6 轮，不重复列表）
 
 | # | 本轮新增/复核事实 | 来源 |
 |---|---|---|
-| F23 | WMA-0-Base gated:**auto** 复核确认（模型详情 API：siblings 含 `unifolm_wma_base.ckpt`、`world_model_interaction.gif`；downloads=0、likes=68）——gated 状态与 F19 一致，列表 API 的 gated 字段缺省不可作依据；申请仍未见放行 | HF API api/models/unitreerobotics/UnifoLM-WMA-0-Base，检索 2026-12-05 |
-| F24 | **WLA-1.0-Base 非 gated（gated:False）且全权重开放**：`checkpoints/model.safetensors` + `config.yaml` + tokenizer 全套，lastModified 2026-09-28——底座结构可从配置文件级透明审计 | HF API + resolve/config.yaml，检索 2026-12-05 |
-| F25 | **config.yaml 全文读取**：架构 QwenMMDiT；VLM 基座=Qwen-VL 族（`base_vlm: ./tokenizer`）；动作头=**DiT-L 流匹配**（16 层×32 头、cross_attention_dim 2560、input_embedding_dim 1536、`num_inference_timesteps: 4` × `repeated_diffusion_steps: 4` ⟹ **每次 get_action 约 8 次去噪前向**）；action_horizon=30、action_dim=54（训练口径）；robot_state_projector input_dim=120 | UnifoLM-WLA-1.0-Base/resolve/main/config.yaml，检索 2026-12-05 |
-| F26 | unifolm-world-model-action README：**WMA-0 双功能官方明码——(a) 仿真引擎生成合成数据；(b) Policy Enhancement（世界模型预测未来交互以优化决策）**；WMA-0-Dual 在 5 个 Unitree 公开数据集上以「决策+仿真」双模式微调；开源计划训练/推理/权重/部署全勾 | github.com/unitreerobotics/unifolm-world-model-action README，检索 2026-12-05 |
-| F27 | 官方公开 **G1_Dex1_DiverseManip_{DualArm,SingleArm}_{256x256,128x128}** 世界模型训练数据集（~30s/episode，自述「适合训练视频生成模型、世界模型及下游应用」）——低分辨率变体与 EIE 的 image_resize 旋钮天然对齐 | 同上 README §Dataset，检索 2026-12-05 |
-| F28 | org 公开数据集清点 v2：**45+ 个 G1_Dex1_\* 单任务数据集**（2026-11 批量发布，单件 2k–6k 下载）+ G1_WBT_SMPL_Brainco_\* 全身件（2026-11-08）+ unitree_sim_isaaclab_usds（2026-12-03，3647 下载），**全部 gated:False**——域内表征预训练的合规燃料在官方 org 内自持 | HF API api/datasets?author=unitreerobotics，检索 2026-12-05 |
-| F29 | org 新 repo：**unitree_robotskills**（官方技能库：SKILL.md+代码工具、agent harness 范式、9 技能；平台 R1-D/R1-7a/G1-D 而非 G1 29DoF；2026-12-04）、unitree_rl_mjlab（2026-12-05）、unitree_rl_lab / unitree_sim_isaaclab（2026-12-03）——**官方把「分层 agent-over-skills」范式明码开源**（非本赛平台，理念参考） | GitHub API orgs/unitreerobotics/repos，检索 2026-12-05 |
-| F30 | unibot_submission README 关键行复读：metadata 三旋钮（obs_delta_indices 键=传输选择+堆叠 / image_resize / action_chunk_size ≥1）+ `action.pivot[7]` shared 必返 + `observation.state.lower_body[15]` **逐条复核一致**；commit @edd0a1c9（2026-08-21）未变——F15/F16 维持 | raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md，检索 2026-12-05 |
-| F31 | 官网 unibot.unitree.com 持续 HTTP 567（WAF），检索无榜单更新信号；**排行榜状态承前（榜首 <30%，2026-12-05 同日早前核实）** | curl + 检索，2026-12-05 |
-| F32 | 文献锚点核实（arXiv API）：Voltron 2302.12766（语言驱动机器人表征学习）、TinyVLA 2409.12514、Hi Robot 2502.19417（层级 VLA：VLM 规划器→VLA 执行）、Fast ECoT 2506.07639（思想复用降延迟）、SmolVLA 2506.01844、**2609.14146（2026-09-12：更快 VLA 部署会改变闭环行为——SmolVLA 跨 PyTorch/ONNX 变体的成功-延迟系统分析）**、**SmolVLA-MoE 2610.30732（2026-10-22：稀疏 MoE 动作专家）** | export.arxiv.org API，检索 2026-12-05 |
+| F23 | **参赛者实证**：ezhoureal/lingbot-vla-v2-unibot-lora（2026-08-02，Apache-2.0，merged safetensors 10K steps）= LingBot-VLA 2.0（6.3B）+ LoRA rank64/alpha32（65M 可训）**单卡 RTX 4090**，val/loss 0.085；joint 控制空间 arms(14)+grippers(2)+**waist(4)**+base(3)，**state-relative deltas**（subtract_state）+ meanstd 归一化；卡面自述数据口径「**UniBot G1_Dex1 — 32 tasks, 33,276 episodes**」 | HF API + 模型卡 README，检索 2026-12-05 |
+| F24 | LingBot-VLA 2.0 底座：Qwen3-VL-4B-Instruct 骨干 + Qwen2 动作专家 MoE；预训练 60k h（50k 机器人轨迹×20 配置 + 10k 自我中心视频）；统一动作空间含腰/头/底盘；预测动力学（DINO-Video 时序先验 + LingBot-Depth 几何先验）；arXiv 2607.06403 | github.com/Robbyant/lingbot-vla-v2 README，检索 2026-12-05 |
+| F25 | org 公开数据集 = **100 个**，其中 **G1_Dex1_\* 58 个单任务件**（LeRobot 格式、Apache-2.0、**非 gated**；样本 Sort_The_Pills：101 集 / 209,758 帧 / 30fps / robot_type unitree_g1 / 100K<n<1M 行）；另有 Dex3×14、Brainco×8、WBT×13、Z1、unitree_sim_isaaclab_usds（2026-12-03 更新）、RoboCupFootball | HF API api/datasets?author=unitreerobotics，检索 2026-12-05 |
+| F26 | G1_Dex1 公开件 schema 与提交协议**逐字吻合**：4×RGB（head_stereo_l/r + wrist_l/r）全 **480×640** + 4×IR；observation.state：left/right_arm[7]、gripper[1]×2、**lower_body[15]**、ee_pose_gripper_base[6]×2、waist_state_joint[3]、leg[6]×2；action 含 **pivot[7]**、lower_body[15]、gripper_controls[4]、base_command[4]——官方 teleop 数据是 pivot/lower_body 非零演示的载体；**meta/tasks.parquet：单任务 = 5 条改写指令以 @ 并联**（「…placing the same-colored ones on the left and right respectively@Sort the two colors of pills…」），英文祈使句 + 左右空间锚 | HF resolve meta/info.json + meta/tasks.parquet，检索 2026-12-05 |
+| F27 | **UnifoLM-WMA-0-Dual ckpt 公开**（gated=False，文件树 unifolm_wma_dual.ckpt 16.7GB 可列）；WMA-0-Base 仍 gated:auto（10.4GB）；unibot-v1-challenge-dataset / unifolm-wbt-dataset / unifolm-g1-dex1-dataset 仍 401 gated | HF API models/tree，检索 2026-12-05 |
+| F28 | 官网 HTTP 200 但正文仍 WAF JS 挑战页（正文挑战码 567、7.3KB、无链接）；DuckDuckGo html/lite 检索均 0 结果（被拦）——榜单无新信号（承 F22：榜首 <30% 维持） | curl + html.duckduckgo.com，检索 2026-12-05 |
+| F29 | 方法锚点活跃（cs.RO 近月）：JEPA-Shield（latent world model + conformal shielding，2026-11-22）、Physics-Grounded STL Monitoring from Image Observations（2026-11-15）、CPNav（校准 VLN 未见环境，2026-11-07）——保形异常门与图像观测符号监控均有先例 | arXiv API cat:cs.RO，检索 2026-12-05 |
+| F30 | unibot_submission 未变（@edd0a1c9，2026-08-21）；uni_calib v0.2.1（2026-11-27 release：+focus detection、+eye-to-hand calibration） | GitHub API，检索 2026-12-05 |
+| F31 | 其余参赛者痕迹：guomeng0820/unibot_ee17_v1 空壳（仅 .gitattributes）；robyk01/unibot 教学型 R&D repo（无榜单/规则信息）；HF 全站搜「unibot」无其他实质参赛件 | HF API + GitHub API，检索 2026-12-05 |
 
-（规则手册 §2.3–§6 仍未获取：G5 合规闸门维持未决，P-05/P-23 共用；新增注意 F26/F29 表明官方自身在推世界模型前瞻与分层范式——合规面大概率友好但仍以 §5 原文为准。）
+（无新增动态假设：规则手册 §2.3–§6 仍未获取——G5 合规闸门维持未决，P-05/P-23/P-26 共用。）
 
-## 1. 赛制洞察 v7（洞察 1–15 承第 5–6 轮；新增）
+## 1. 赛制洞察 v7（洞察 1–15 承第 6 轮；新增）
 
-16. **官方底座开源到了「配置文件级」**（F24/F25）：视觉塔家族、动作头结构、去噪步数、chunk 长度全部可审计——头部方案与我们的底座**完全同构**（F8/F9 同质化的铁证级确认）。同构底座下，榜单差异只能来自「配置之外」的三个内部自由度：**表征**（用什么视觉特征）、**容量**（花多少算力换延迟）、**粒度**（chunk 之上有没有决策层）——本轮三词恰好一一对应。
-17. **t_inf 主导从假设升级为有据推断**：F25 的 `4×4=8` 次去噪前向 + 4 路图像 VLM 前向 ⟹ 每次 get_action 的推理开销结构清晰；且 obs 子集/resize（P-22 服务器侧）与蒸馏/步数削减（P-25 模型侧）作用于**同一条前向路径**——上轮的 d_t 乘积链在本轮闭合为「服务器侧×模型侧」双杠杆闭环（命题 20）。
-18. **「分层」与「世界模型前瞻」是官方背书的方向，不是我们的异端风险**：WMA-0 的 Policy Enhancement（F26）与 RobotSkills 的 agent-over-skills（F29）表明官方生态已两次开源分层范式——单模型赛道内的合规做法是**模型内小头**（规划头+价值头在同一权重内）而非外挂 LLM；WMA-0 gated（F23，downloads=0）意味着头部方案大概率同样拿不到，前瞻打分的差异化窗口仍在。
+16. **官方把 5 类泛化中至少 3 类（干扰物/背景/未见物品）出成了同一张「分布偏移考卷」**：评测观测空间可被完整刻画（F26 schema + F25 的 58 件公开数据分布画像 + F23 的 33,276 episodes 口径），因此「观测流相对训练分布的异常得分」**原理上可校准**——异常检测不是附加技巧，是官方考纲的显式对应物；头部方案（F23 实证：裸 LoRA 全量微调）对 OOD 无任何显式机制。
+17. **语言通道是被官方明码提供却最少被工程化的输入**：指令是「改写不变的执行规范」（F26：单任务 5 条改写并联），其符号内容（实体、抓放关系、左右空间锚）在改写下不变——把改写族编译成**一个典范谓词**，验证器从「VLM 看图判断」升级为「符号 ∧ VLM」双通道（AND 的假阳性 ≤ min），未见物品由开放词汇绑定直攻；「respectively」类表述还暴露坐标系约定（机器人系 vs 相机系左右）这一隐性失败模式，谓词编译必须显式钉死锚系。
+18. **「机器人」的增量轴不在位形（P-21 已立）而在「会话内学习体」**：每任务 10 次运行、平均成功率计分 ⟹ 后 7 次运行的每次提升满额计分；跨运行记忆把 i.i.d. 白送的重采样变成先验收敛（bandit 标准结果）；F26 的 pivot/lower_body 非零演示 + F23 的 waist(4) 动作空间证明「方位/位形先验」有真实数据载体；唯一闸门是跨运行状态持久化的合法性（§5 未核，G5）。
 
 ## 2. 头部方案画像与瓶颈假设 v7
 
-**画像 v7 = v6 + 「三层全裸」**：在 v6（裸 chunk 执行 + 被动恢复 + 32k 演示原样微调 + metadata 默认化）之上新增：底座 fp16 原样（8 次去噪 × 4 图全量前向）、Qwen-VL 通用表征原样（未做域内适配）、chunk 级盲执行（无子目标价值验证，WMA-0 前瞻与 RobotSkills 式分层均未接入）。
-
+**画像 v7 = v6 + 参赛者实证**：v6 画像（裸 chunk 执行 + 被动恢复 + 32k 演示原样微调 + metadata 默认 + pivot 恒零）新增实证维度：第三方 6.3B 底座（LingBot-VLA 2.0）+ LoRA rank64 全量数据一把吞（33k episodes）、单卡 4090、joint 空间 + state-relative deltas、30fps 数据全吞吐。验证与异常处理承 v6：无显式机制。
 瓶颈新增：
-- **B19 表征域差墙**：通用 web 预训练表征对 Dex1 夹爪特写、桌面小物体、反光/透明物欠适配；EIE 若启用 resize（320/240）细节进一步丢失——表征鲁棒性缺失会放大 resize 旋钮的感知风险（E19 门卡死旋钮收益）。
-- **B20 推理延迟墙**：8 次去噪 + 4 图 VLM 前向的 t_inf 份额无人认领；d_t 里「等推理」的时间全额承担，180s×10 次的吞吐复利被 6B 锁死。
-- **B21 子目标盲执行墙**：chunk 内无前瞻、边界处无价值排序——失败滞后一整个 chunk 才被发现（被动恢复），子目标选择仍靠启发式得分（若头部方案连 SIG/SGP 式脚手架都没有则更裸）。
+- **B19 OOD 裸奔**：对干扰物/背景/未见物品无显式检测与路由（F23 画像中无任何 OOD 组件），扰动场景成功率塌方（强化 B3/B15）。
+- **B20 验证单通道**：成功判定靠 VLM 或不验，假阳性提前收尾（丢后续步骤分）、假阴性烧预算；F26 的 5 条改写之间的语义漂移（如「respectively」的左右分配）未被对齐。
+- **B21 跨运行零学习**：10 次运行独立重复，同一失败模式（同一方位/宽度/时序）可重复出现 10 次，重复采样价值被丢弃。
 （B1–B18 承第 1–6 轮。）
 
 ## 3. 灵感词交叉分析 → 统一命题（SC2M-7）
 
-- **视觉编码器（词 1）→ P-24 VEG 域对齐表征移植（感知边界）**：把「视觉特征从哪来」当作决策变量。两档设计：**V1 旁路档（零 VLA 重训）**——用 org 公开域内件（F27/F28，0 合规动作）训练域内小编码器/微调检测栈，仅供 BEV/OCG 感知栈（P-02/P-09）消费，经 frontier token/ctx 间接喂 VLA，回归门内改善感知；**V2 主塔档**——Qwen-VL 视觉塔域内继续预训练 + adapter 渐进移植 + stage-1 短重对齐（Voltron 式语言驱动表征为方法锚点）。与 EIE 联动：resize 鲁棒训练（320/240 档）直接解开 E19 的感知回归死结。零等价点=保留原塔。
-- **模型蒸馏（词 2）→ P-25 DLT 蒸馏-吞吐闭环（容量边界，本轮押注）**：把「花多少算力」当作决策变量。教师=6B 基线（F25 前向结构）；学生两步走：**步 1 去噪步数蒸馏**（8→2，渐进/一致性蒸馏，只动动作头推理、参数不动，t_inf 削减立竿见影）→ **步 2 VLM 容量蒸馏**（6B→~2B，层剪枝+蒸馏恢复，TinyVLA/SmolVLA 路线，需 stage-1）；蒸馏数据用 **on-policy 状态**（golden replay 轨迹上采样，DAgger 式）防分布漂移；蒸馏后 $d_t$ 下降 ⟹ 命题 16 的 $u^*$ 重解下降 ⟹ EIE 跨评测轮重声明 $T_a^*$——**P-22 的收益被 P-25 复利放大**。2609.14146 的核心教训直接写进门：**更快部署会改变闭环行为，离线指标不算数，必须 golden replay 闭环+F5 实测**。零等价点=学生=教师。
-- **分层规划（词 3）→ P-26 HRP 价值门控分层重规划（粒度边界）**：把「决策粒度」当作决策变量。SIG/SGP 的启发式子目标层升级为「**生成+价值门控**」：32k 演示自动分段（P-12 切分脚本复用）训练模型内规划头 $\Pi_\theta$（候选子目标）+ 价值头 $V_\psi$（标签=分段内成功率/耗时）；边界处 $V_\psi$ 给 SGP 候选打分排序、低于 $\theta_V$ 提前进 BPM 止损、失败接 DRT 重试集；前瞻打分双轨——WMA-0 gated 申请（F23/F26 官方明码 Policy Enhancement）可得则加世界模型 rollout 分支，不可得则 PHM 统计价值头兜底。**P-17 归并于本项**（启发式得分=无学习退化版，ID 保留）。合规：不外挂 LLM（单模型歧义），全部在模型内；只写 ctx/frontier token（A3/A4）。
-- **统一命题（SC2M-7）**：SC2M-6 打开**外部三边界**（空间 WBH/时间 EIE/数据 OAI），SC2M-7 打开**内部三边界**——感知表征（VEG）、容量-延迟（DLT）、决策粒度（HRP）。三词各占一界：视觉编码器=表征、模型蒸馏=容量、分层规划=粒度。全部带零等价回退（原塔/学生=教师/价值门禁用，命题 22）；新增组件零 arm/grip 写者（命题 7 连续第三轮零重证）。
+- **异常检测（词 1）→ P-24 UAD 统一异常总线（统计边界层）**：定义异常流 $a_t=(a_t^{\rm obs},a_t^{\rm act},a_t^{\rm evt})$（观测 OOD 嵌入距离 / 动作-执行残差 / m-event 流），对 golden replay clean 段做**保形校准** $\tau_\alpha$（定义 20；命题 19-i），协变量偏移（干扰物/背景）下以 weighted conformal 保持边际覆盖（命题 19-ii），$m$ 个消费者过 BH-FDR ≤ $q$ 控多重误报（命题 19-iii）。四消费者：① PHM hazard 加权（P-19 第 6 消费点）；② VCR 挂起可疑成功（防 B20 假阳性收尾）；③ 人为干扰事件 → 冻结 & 重定位（接 DRT，P-20）；④ 干扰物掩码提案 → VLA 输入域裁剪（接管 P-04 的运行时半边，训练半边不动）。异常注入源三件套：DRG 合成 + **WMA-0-Dual 反事实图像**（F27 公开——世界模型作想象力异常源，与 P-23-T1 合流）+ F25 sim 渲染。关闭点 $\tau=\infty$ ⟹ 零告警零等价。
+- **自然语言指令（词 2）→ P-25 SGV 符号成功谓词（符号边界层）**：指令 → 典范谓词 $p_\ell$（定义 21：实体 + 抓放关系 + 左右锚，锚系显式钉死机器人系）；F26 的 5 条改写编译到同一 $p_\ell$（**改写不变性免费获得指令鲁棒性**）；未见物品走开放词汇绑定（置信 $c_o$，$c_o<\theta$ 不启用符号否决）；VCR 新增 ρ10 = 符号 ∧ VLM 双通道（AND 假阳性 $\le\min(\varepsilon_{\rm sym},\varepsilon_{\rm VLM})$，命题 20-ii——**只收紧不放松**，纯防御性升级）；SGP 前置条件 DAG 门控调度；开放词汇检测事件触发（绑定/验证时刻），延迟并入 EIE 旋钮面（P-22 归因对象 +1）。关闭点：谓词关闭 ⟹ VLM 单通道（现行为）。
+- **机器人（词 3）→ P-26 CRM 跨运行记忆（记忆边界层）**：任务级记忆 $\mu_r$（方位-位形先验 / 夹爪宽度先验 / 时序先验 / 失败归因计数），run 结束事件更新，UCB 选择先验方向（命题 21-i：$\Pr({\rm select}\,d^*)\ge 1-c/k$）；消费 DRT（方位∪位形先验）、SGP（预算再分配）、VLA（检索条件 token）。合法性 G5 门（§5 跨运行状态未核）；关闭 $\mu=\varnothing$ ⟹ 零等价。
+- **统一命题（SC2M-7）**：SC2M-6 = 主链 + 三层 + 资源三边界（空间/时间/数据）；SC2M-7 = ⊕ 信息三边界（**统计**：分布外观测是显式考纲、**符号**：语言规范可机检、**记忆**：跨运行先验收敛）。全部带零等价回退（$\tau=\infty$ / 谓词关闭 / $\mu=\varnothing$，命题 22 元命题）；新增组件全部零 arm/grip 通道写入（命题 7 连续第三轮零重证）。UB-G2 维持封存。
 
 ## 4. 创新点清单（持续迭代 · 第 7 版）
 
 > 字段：动机 / 与现有方案差异 / 可行性 / 所需资源 / 落地步骤 / 风险 / 状态。
 
-### P-24 VEG 域对齐表征移植 VEG：Visual Encoder Grafting（视觉编码器）【本轮立项】
-- **动机**：洞察 16；B19；F24/F25（底座可审计）+ F27/F28（域内数据官方自持）；E19 resize 旋钮的感知死结。
-- **差异**：头部方案用通用 Qwen-VL 表征原样；Voltron/DINOv2 类表征工作只到「域内预训练有用」，未在「评测端可 resize 压缩」约束下设计鲁棒表征——**表征对传输旋钮的鲁棒性**是本赛特有维度。
-- **可行性**：V1 高（感知栈旁路，不碰 VLA）；V2 中（主塔移植需重对齐）。
-- **资源**：V1 ≤0.5 GPU 天 + 0.5 人周；V2 4×A100×1–2 天 + 1.5 人周。
-- **步骤**：① 域内数据汇编（45+ Dex1 件 + DiverseManip + sim usds，全部公开 0 合规动作）；② 表征探针（BEV/OCG 线性探针 + 检测 mAP 基线）；③ V1 旁路编码器 + resize 鲁棒训练 {480,320,240}；④ V2 主塔域内继续预训练 + adapter 移植 + stage-1 短重对齐（条件于 V1 探针显著为正）；⑤ E19 感知回归门联测。
-- **风险**：V2 对齐不足伤 VLA（表征探针前置门 + 渐进 adapter + 原塔回退）；域内数据与 32 任务仍有分布差（DiverseManip 是通用操作非赛题任务——探针先行验证）。
-- **状态**：本轮立项 · V1 先行。
+### P-24 UAD 统一异常总线 UAD：Unified Anomaly-Detection bus（异常检测）【本轮立项】
+- **动机**：洞察 16；B19；F25/F26 使训练分布可完整刻画（保形校准的前提）；F29 方法锚点（JEPA-Shield 类）证明保形屏蔽是活跃方向。
+- **差异**：头部方案无任何 OOD 机制（F23）；P-04 是训练侧增广、P-19 是特征级风险预测——UAD 是**观测流级的统一告警总线**，用分布无关（保形）阈值统一驱动既有消费者，而非新增孤立检测器；P-04 的运行时半边（掩码提案）由 UAD 接管，职责显式切分。
+- **可行性**：高。嵌入器复用 OAI 过滤栈（DINOv2 级）；校准只用 golden replay；异常注入源三件套全部现成（DRG / WMA-0-Dual 公开 / F25 sim）。
+- **资源**：1 人周 + ≤0.5 GPU 天（画像/校准/对照）；运行时 ≤3ms/tick。
+- **步骤**：① 训练分布画像（golden replay + F25 公开件嵌入原型集/核密度）；② 保形阈值标定（$\alpha\in\{0.01,0.05\}$）+ weighted conformal 域分类器；③ 四消费者逐个接线与回归（E21）；④ BH-FDR 端到端误报统计；⑤ 跨评测轮重标定迭代。
+- **风险**：真评测交换性不成立（覆盖失准，weighted conformal + 分相位校准缓解）；掩码提案伤感知（E21 感知回归门 clean ≤1pp）；消费者误报烧预算（BH-FDR + 消费者级回退）。
+- **状态**：本轮立项 · E21 第一优先级（与 E22 共享校准基础设施）。
 
-### P-25 DLT 蒸馏-吞吐闭环 DLT：Distillation-Latency Thesis（模型蒸馏）【本轮立项 · 本轮押注】
-- **动机**：洞察 17；B20；F25 的 8 次去噪×4 图前向结构；F5 使 d_t 可测；P-22 的 EIE 归因直接给出 t_inf 占比——**蒸馏是 d_t 乘积链上最大的单一模型侧杠杆**。
-- **差异**：头部方案 6B fp16 原样；VLA 蒸馏文献（TinyVLA/SmolVLA/MoE）均为「通用效率」视角，无人做「蒸馏后 $T_a^*$ 重标定」的闭环——本方案把蒸馏当**吞吐工程**而非单纯压缩，与 EIE 在命题 16 上咬合；2609.14146 首次系统警示「更快部署改变闭环行为」，本方案把该警示转成可证伪的评测门。
-- **可行性**：步 1（步数蒸馏）高——只动推理步数、参数不动；步 2（容量蒸馏）中——4×A100×2 天在 LoRA/层剪枝口径下可行。
-- **资源**：步 1 ≤1 GPU 天；步 2 4×A100×2 天 + 1.5 人周；与 DRG/OAI 训练轨合批。
-- **步骤**：① E19 归因确认 t_inf 占比（前置门：t_inf<30% 则押注降级）；② 步数蒸馏 8→2→4 对照（教师 logits/流场蒸馏 + on-policy 状态）；③ 容量蒸馏学生 ~2B（层剪枝+蒸馏恢复）；④ 5 任务 × clean+扰动闭环对照（**golden replay 闭环而非离线损失**）；⑤ 蒸馏后重算 $T_a^*$ + 重跑 E19 + F5 实测 d_t 复核。
-- **风险**：闭环行为退化（2609.14146 警示）——on-policy 蒸馏 + 闭环门 + 学生=教师回退；步数蒸馏在接触相位的精度损失（分相位 λ 标定复用，$T_{\rm contact}^{\max}$ 硬上限兜底）。
-- **状态**：本轮立项 · **本轮最值得押注**（前置门：归因数据到手）。
+### P-25 SGV 符号成功谓词 SGV：Symbolic Goal-predicate Verification（自然语言指令）【本轮立项 · 本轮押注】
+- **动机**：洞察 17；B20；F26 的 5 条改写并联 + 左右空间锚是指令可编译为形式规范的直接证据；未见物品是显式计分场景，开放词汇绑定是成熟杠杆（GroundingDINO/OWL-ViT 级）；F29 的 STL-monitoring 先例。
+- **差异**：头部方案把 language 当「喂给 VLA 的字符串」（F23 画像）；本方案把指令当**可机检规范**：验证器从 VLM 单通道升级为「符号 ∧ VLM」双通道（命题 20：假阳性 ≤ min，只收紧不放松），未见物品由开放词汇绑定直攻（而非靠 VLA 泛化裸奔）；5 条改写 → 一个典范谓词 = 指令鲁棒性的形式化来源。
+- **可行性**：高。32 任务谓词人工标注一次成型（F26 指令格式规整、祈使句 + 左右锚）；开放词汇检测器现成；事件触发不占 10Hz 常开。
+- **资源**：1–2 人周 + 开放词汇模型推理（事件触发，单卡即可，50–150ms/次计入 duty）。
+- **步骤**：① 谓词文法 G 与 32 任务典范谓词标注（改写一致率门 100%）；② 开放词汇绑定器接入（c_o 校准 + θ 门）；③ VCR ρ10 双通道接线（E22 精度实测）；④ SGP 前置条件 DAG 门控；⑤ 延迟并入 EIE 旋钮面复核（duty 预算）。
+- **风险**：谓词编译错误 → 错误否定成功（AND 只收紧，假阴性增量受重试预算约束 + 绑定置信门 $c_o\ge\theta$）；开放词汇误绑定 → 拒真（E22 误绑率门）；锚系歧义（机器人系 vs 相机系）→ 谓词显式钉死锚系并标注。
+- **状态**：本轮立项 · **本轮最值得押注**。
 
-### P-26 HRP 价值门控分层重规划 HRP：Hierarchical Re-Planning（分层规划）【本轮立项 · 含 P-17 归并】
-- **动机**：洞察 18；B21；F26（WMA-0 Policy Enhancement 官方明码）+ F29（RobotSkills 分层范式背书）；SIG/SGP 启发式层的升级空间。
-- **差异**：头部方案 flat chunk 盲执行；Hi Robot 式层级用外挂 VLM 规划器（单模型歧义+延迟），本方案用**模型内小头**（规划头+价值头同权重，合规干净）；价值打分双轨（WMA-0 前瞻 ∥ PHM 统计兜底）——不把增益押在 gated 资产可得性上。
-- **可行性**：中高。分段监督与两个小头均轻量；风险在价值标签质量（分段内成功率从演示+PHM 统计来，样本量有限）。
-- **资源**：≤0.5 GPU 天 + 1 人周；WMA-0 分支 0 边际成本（申请已排队）。
-- **步骤**：① 演示自动分段（P-12 脚本）+ 价值标签构建；② 规划头/价值头训练（VLA 隐层上 LoRA 小头）；③ SGP 得分替换为 $V_\psi$ 排序（滞回+θ_V 门，BPM/DRT 接线）；④ WMA-0 可得则加前瞻分支对照；⑤ golden replay + 扰动集验证。
-- **风险**：价值失准致误止损/误排序（校准门 + θ_V 保守初始化 + 关闭点=禁用价值门退回 SGP）；多价值源冲突（HRP 只产出候选+先验，**仲裁权仍在 VCR 滞回**——单一写者原则）。
-- **状态**：本轮立项 · P-17 归并（ID 保留）。
+### P-26 CRM 跨运行记忆 CRM：Cross-Run Memory（机器人）【本轮条件立项 · G5 门】
+- **动机**：洞察 18；B21；每任务 10 次运行 × 平均计分的重复采样结构；F26 的 pivot/lower_body 非零演示 + F23 的 waist(4) 证明方位/位形先验有真实载体。
+- **差异**：头部方案把 10 次运行当 i.i.d. 白送（B21）；DRT 的实例记忆是运行内时间尺度——CRM 把记忆扩展到**跨运行**时间尺度（第 k 次运行结局回馈第 k+1 次先验），bandit 集中不等式给收敛保证；「机器人」词消费为「会话内学习体」而非平台位形（P-21 已立）。
+- **可行性**：中。技术上轻（0 GPU，0.5 人周，回放模拟先行）；卡点纯在合法性（§5 是否允许跨运行状态持久化——G5）。
+- **资源**：0 GPU；0.5 人周（回放模拟 + 记录结构）；若 G5 放行 +0.5 人周接线。
+- **步骤**：① §5 条款原文申请（与 P-05/P-23 同门同批）；② golden replay 重排 10 运行序列模拟 UCB 增益上界（E23-a）；③ 最小合规面设计：只存先验摘要（方位/宽度/时序/失败归因计数），不持久化原始观测；④ G5 放行后接 DRT/SGP/VLA 检索条件；⑤ 未放行 → 永久封存（收益 0 风险 0）。
+- **风险**：§5 禁止跨运行状态（封存）；环境每次运行重置 i.i.d. 使先验无价值（E23-a 模拟先行验证增益上界）；先验自锁（前 2 次失败的方位被永久抑制——UCB 探索项防锁）。
+- **状态**：条件立项（G5 门）· 回放模拟可先行。
 
 ### P-01…P-23 承接（关键增量摘录；完整规格见 R6 产物区）
-- **P-22（深化）**：EIE 归因升级为 DLT 前置门（t_inf 占比 <30% 则押注降级）；蒸馏后 $T_a^*$ 重声明进跨评测轮迭代闭环。
-- **P-19（深化）**：PHM hazard 统计兼作 HRP 价值头兜底标签源（第 6 消费点）。
-- **P-17（归并）**：SGP 启发式得分 = HRP 价值头的无学习退化版；触发条件统一到 HRP 价值门（ID 保留，承 R4/R5/R6 归并先例）。
-- **P-12（深化）**：切分脚本复用为 HRP 分段监督管线。
-- **P-23（深化）**：WMA-0 gated 申请升级为 HRP 前瞻分支的候选资产（F26 双功能确认后用途从「想象力增广」明确为「候选打分」）。
-- **P-21/P-18/P-08/P-16/P-01–P-04/P-07/P-09/P-11/P-13–P-15/P-20**：维持 R6 状态。
-- 其余 P-05（G5 门）/P-06/P-10 维持并入状态。
+- **P-04（职责切分）**：训练半边（3D 一致增广，在 P-18 训练轨）不变；运行时半边（干扰物抑制）由 UAD 的掩码提案消费者接管（E21 感知回归门联测）。
+- **P-19（深化）**：消费点 +1——UAD 告警作 hazard 加权项（第 6 消费点）；$\hat d_t$ EMA→EIE 消费点不变。
+- **P-20（深化）**：DRT 消费 CRM 方位先验（G5 门后）与 UAD 人为干扰冻结事件（无门）；方位∪位形集不变。
+- **P-22（深化）**：归因对象 +1——SGV 开放词汇检测延迟并入 duty cycle 核算（事件触发型负载）；$T_a^*$ 标定不变。
+- **P-23（大扩容）**：T1 资产清点上修——58 个 G1_Dex1 单任务公开件（F25，Embodiment+相机+schema 全匹配）+ **WMA-0-Dual ckpt 公开**（F27，世界模型想象力增广从「申请」变「即取」）；E20 材料直接可用；gated 三件申请维持。
+- **P-01（深化）**：uni_calib v0.2.1 的 eye-to-hand calibration + focus detection（F30）纳入自标定参考实现清单。
+- **P-12 SIG（澄清）**：SIG 继续生成 $(G_s,\beta_t,\kappa_t,\rm frontier)$（调度用目标描述）；SGV 新增的是其上的**谓词语义层**（验证用可机检规范）——接口正交，不重立。
+- 其余 P-02/P-03/P-05/P-07/P-08/P-09/P-11/P-13–P-18/P-21 维持 R6 状态。
 
-**修剪记录（第 7 轮）**：无删除；P-17 归并入 P-26（启发式→价值门控升级，ID 保留）。本轮为「内部边界打开」增量轮：表征、容量、粒度三个正交内部自由度；VEG-V1/DLT/HRP 全部零 arm/grip 通道写入。UB-G2 封存维持。
+**修剪记录（第 7 轮）**：无删除；P-04 职责切分、P-12 接口澄清均为非破坏性修订（ID 保留，承 R4/R5/R6 归并先例的「保留 ID、修订触发条件」精神）。本轮为「信息边界打开」增量轮：统计、符号、记忆三个正交边界；UAD/SGV/CRM 全部零动作通道写入。UB-G2 封存维持。
 
 ## 5. 形式化骨架（新增定义 20–22、命题 19–22；定义 1–19 与命题 1–18 承第 1–6 轮）
 
-### 定义 20（域对齐表征与移植误差）
-编码器 $E_0$（原塔）与域内表征 $E_S$（VEG 产物），移植算子 $G$（adapter/重对齐）作用于 VLA 主干 $f$；表征误差 $\epsilon_{\rm rep}=\sup_{x\in\mathcal{D}_{\rm eval}}\|f(E_S(x))-f(E_0(x))\|$；下游不变量由感知回归门（BEV/OCG 指标 + golden replay 成功率）显式测量。resize 鲁棒性 $\epsilon_{\rm rep}(r)$ 定义在分辨率档 $r\in\{480,320,240\}$ 上（VEG 特有维度：对 $r$ 的一致性）。
+### 定义 20（异常流、保形阈值与告警总线）
+异常流 $a_t=(a_t^{\rm obs},a_t^{\rm act},a_t^{\rm evt})$：$a^{\rm obs}_t=1-\max_k\cos(f_{\rm emb}(o_t),\mu_k)$（$f_{\rm emb}$=DINOv2 级嵌入，$\{\mu_k\}$=训练分布画像原型集，由 golden replay clean 段 + F25 公开件构造）；$a^{\rm act}_t$=chunk 预期执行效果与实测反馈的不一致度；$a^{\rm evt}_t$=m-event 指示。得分 $s_t=\max$ 通道归一化值。校准集 $\mathcal D_{\rm cal}$ 取自 golden replay clean 段，$\tau_\alpha=\mathrm{Quant}_{1-\alpha}(\{s_i\}_{i\in\mathcal D_{\rm cal}})$；告警 $s_t>\tau_\alpha$ 后经 BH-FDR（水平 $q$）路由至消费者集 $C$。关闭点 $\tau=\infty$。
 
-### 定义 21（容量-延迟-成功三元组与蒸馏前沿）
-学生配置 $s$（步数 $n_{\rm denoise}(s)$、参数量 $|s|$）⟹ 延迟 $d_t(s)=t_{\rm net}+t_{\rm queue}+t_{\rm inf}(s)$、吞吐 $\Theta(s)$（定义 18 以 $d_t(s)$ 代入，$T_a$ 按命题 16 重解）、成功率 $\pi(s)$。评测分 $J(s)=w_1\pi(s)+w_2\bar{k}(s)$（F13 双通道：成功率 × 步骤分）；蒸馏前沿 $\mathcal{F}=\{(\pi(s),\Theta(s))\}_s$，选型=前沿上 $J$ 最大化点。
+### 定义 21（典范谓词与开放词汇绑定）
+指令 $\ell$ → 典范谓词 $p_\ell::={\rm on}(o_1,o_2)\mid{\rm in}(o_1,o_2)\mid{\rm at}(o,r)\mid{\rm held}(o)\mid{\rm left/right}(o_1,o_2)\mid\cdots$，实体词元 $o$ 经绑定函数 $\beta(o;M_t)$ 对应感知实例；改写族 $L(\tau)=\{\ell_1,\dots,\ell_5\}$（F26）编译到同一 $p_\ell$（改写不变）。未见物品走开放词汇绑定（文本-图像对齐检测器），置信 $c_o\in[0,1]$，$c_o<\theta$ 时不启用符号否决（命题 20-iii）。锚系约定：谓词中 left/right 一律机器人系，编译时显式换算。
 
-### 定义 22（子目标候选与价值门控）
-规划头 $\Pi_\theta(b_t,\ell)\to\{v_1,\dots,v_K\}$（候选子目标），价值头 $V_\psi(v\mid M_t,\mathrm{ctx})$（标签=分段内成功率/耗时，源=演示分段 + PHM hazard 统计；可选 WMA-0 前瞻分支）。承诺规则：执行 $v$ 当且仅当 $\max_k V_\psi(v_k)\ge\theta_V$（滞回）；低于阈进 BPM 止损、失败接 DRT 重试集（方位∪位形承 R6）。HRP 输出仅为 ctx/frontier 先验，**仲裁权在 VCR 滞回（单一写者）**。
+### 定义 22（跨运行记忆与先验收敛）
+任务 $\tau$ 第 $r$ 次运行的记忆 $\mu_r=(\pi_r^{\rm app},w_r^{\rm grip},\tau_r^{\rm timing},\phi_r^{\rm fail})$（方位-位形先验分布 / 夹爪宽度先验 / 时序先验 / 失败归因计数）。run 结束事件 $(\text{outcome},\text{approach},\text{width},\text{timing})$ 更新 $\mu_{r+1}$；选择规则 UCB：$\arg\max_d\,\hat p_r(d)+c\sqrt{\ln r/N_r(d)}$。关闭点 $\mu=\varnothing$。
 
-### 命题 19（表征移植稳定性界）
-若 VLA 决策对嵌入 $L$-Lipschitz 且 $E_S$ 经门后 $\epsilon_{\rm rep}\le\epsilon$，则逐点成功概率变化 $\le L\epsilon$（一阶稳定性类，承 SGP 误剪上界的论证风格）；$E_S=E_0$ ⟹ 变化为 0（关闭点）。$\epsilon_{\rm rep}$ 由定义 20 的门显式测量而非假设。∎
+### 命题 19（保形告警的误报控制与零等价）
+(i) null 交换性（校准段与测试段同为 clean 分布）下 $\Pr(s_t>\tau_\alpha)\le\alpha$；(ii) 协变量偏移（干扰物/背景类场景）下，以域分类器估计权重 $\hat w(o)$ 的 weighted conformal 阈值保持边际覆盖 $\ge1-\alpha$（Tibshirani 类结果）；(iii) $m=|C|$ 个消费者在水平 $q$ 下 BH 门控时 $\mathrm{FDR}\le q$；(iv) 关闭点 $\tau=\infty$ ⟹ 无告警 ⟹ SC2M-7 与 SC2M-6 逐点相等。∎
 
-### 命题 20（蒸馏-节拍闭环与盈亏平衡）
-(i) 吞吐单调：$\partial\Theta/\partial \hat d_t<0$（命题 16 直接推论）⟹ 蒸馏降 $t_{\rm inf}$ 必增 duty。(ii) 闭环二阶收益：$\partial u^*/\partial\hat d_t>0$ ⟹ 蒸馏后 $u^*$ 下降、chunk 变短、反应性提升——DLT 与 EIE 的杠杆相乘而非相加。(iii) 启用条件（盈亏平衡）：$w_2\,\Delta\bar{k}(s)\ \ge\ w_1\,\Delta\pi_{\rm loss}(s)$，两侧均由 E21 闭环对照测量（承 2609.14146：离线指标不计入）。(iv) 零等价：$s=$ 教师（步数与参数不动）⟹ $d_t,\pi,\Theta$ 逐点相等。∎
+### 命题 20（双通道验证的假阳性上界与门）
+(i) 符号通道假阳性 $\varepsilon_{\rm sym}\le\varepsilon_b+\varepsilon_p$（绑定误差与感知事实误差，假设 A-S1/A-S2 显式登记）；(ii) AND 组合：$\Pr({\rm FS}_{\wedge})=\Pr(A\cap B)\le\min(\varepsilon_{\rm sym},\varepsilon_{\rm VLM})$——双通道**只收紧不放松**；(iii) 假阴性增量由 $\Pr(c_o<\theta)$ 控制且受重试预算约束（承 P-08/P-14 的 ρ 与盈亏平衡框架），仅在 $c_o\ge\theta$ 时启用符号否决；(iv) 改写不变性：$L(\tau)\to p_\ell$ 单射 ⟹ 谓词不含改写自由度，指令鲁棒性免费获得。关闭点：谓词关闭 ⟹ VLM 单通道（SC2M-6 行为）。∎
 
-### 命题 21（价值门控止损的时间界）
-设校准误差 $\sup_v|V_\psi(v)-P({\rm success}\mid v)|\le\delta_{\rm cal}$（E23 测量）。误止损的期望损失 $\le\delta_{\rm cal}\cdot c_{\rm restart}$，漏止损的期望节省 $\ge(\hat P_{\rm fail}-\theta_V)c_{\rm stuck}$；净收益为正当且仅当 $\delta_{\rm cal}$ 低于门（承 P-19/BPM 预测止损盈亏平衡结构）；候选排序的悔界 $\le$ 排序误差 × 单次错误子目标的恢复成本（承 P-17 误剪上界结构，P-17 归并后由本命题接力）。关闭点：价值门禁用 ⟹ 退回 SGP 启发式排序（R6 行为）。∎
+### 命题 21（跨运行先验收敛与增益）
+(i) UCB 选择下 $\Pr({\rm select}\,d^*)\ge 1-c'/k$（$k$=已完成运行数，标准 bandit 集中不等式）；(ii) 期望成功率增益 $\Delta_k\ge0$（先验质量单调假设下），上界 $p(d^*)-p_{\rm base}$；(iii) 探索项防先验自锁；(iv) 关闭点 $\mu=\varnothing$ ⟹ SC2M-7 与 SC2M-6 逐点相等。合法性：跨运行持久化需过 G5（§5 原文），未过即封存。∎
 
-### 命题 22（零等价元命题 v7）
-在关闭点组合 $u^0_7=\{E_S=E_0;\ s={\rm teacher};\ {\rm 价值门禁用}\}$ 下，SC2M-7 运行时决策函数与 SC2M-6 逐点相等；golden replay 在 $u^0_7$ 配置下输出 hash 与 R6 版本逐位相等（抽查门）。∎
+### 命题 22（零等价元命题 R7 版）
+在关闭集 $u^0=\{\tau=\infty;\ \text{谓词关闭};\ \mu=\varnothing\}\cup u^0_{\rm R6}$ 下，SC2M-7 运行时决策函数与 SC2M-6 逐点相等；golden replay 在 $u^0$ 配置下输出 hash 与 R6 版本逐位相等（抽查门）。∎
 
 ### 命题 1–18（承第 1–6 轮）
-标定误差传播（P-01）、干扰物抑制（P-04）、重试增益（P-08）、对象中心不变性（P-09）、CAS/AGC/安全末位与零门控等价（P-13–P-16）、SGP 误剪上界（P-17，归并后由命题 21 接力其决策规则）、模糊测试统计界（P-18）、hazard 折减与预测止损（P-19）、多样化重试（P-20）、WBH 安全与增益（命题 15）、EIE 最优 chunk（命题 16）、OAI 供给门（命题 17）、零等价元命题 R6 版（由命题 22 接力）。全部维持；**命题 7 连续第三轮零重证**（本轮无新 arm/grip 写者——VEG 感知旁路/离线、DLT 离线、HRP 前置管线只写 ctx）。
+标定误差传播（P-01）、干扰物抑制（P-04）、重试增益（P-08）、对象中心不变性（P-09）、CAS 盈亏平衡（P-14）、AGC 接触安全（P-13）、安全末位保持（P-15）、零门控等价与冲突缩放界（P-16）、SGP 误剪上界（P-17）、模糊测试统计界（P-18 验证轨）、hazard 折减稳定性（P-19）、多样化重试优势（P-20）、预测止损盈亏平衡（P-19）、零等价元命题（R5/R6 版，由命题 22 接力）、全身微位形（命题 15）、吞吐经济学（命题 16）、供给分层（命题 17）。全部维持；**命题 7 连续第三轮零重证**（本轮无新动作通道写者——UAD 写 ctx/告警、SGV 写验证/调度、CRM 写先验）。
 
 ## 6. 本轮最大风险
 
-**一句话**：DLT 的全部收益押在「t_inf 占比高」与「蒸馏不伤闭环」两个经验前提上——前者由 E19/EIE 归因可测（<30% 则押注降级，风险可控），后者正是 2609.14146 系统证明的「离线好≠闭环好」陷阱，因此 E21 必须以 golden replay 闭环 + F5 实测 d_t 为唯一裁决门、以「学生=教师」为零等价回退；VEG-V2 与 HRP 分别以表征探针、价值校准门为前置门，全部默认关闭点运行——三个新轴没有一个把「必须成功」押注在未证实机制上。
+**一句话**：SGV 与 UAD 都押在「评测端语言指令与 F26 公开件格式同构」这一未直接证实的外推上——gated 33k 数据集（F20）的指令格式只从 58 个公开姊妹件（F25/F26）间接推断，若评测端指令为模板外自由文本或非英文，谓词文法 G 覆盖率会打折（缓解：编译器对未知模板回退「VLM 单通道 + 告警挂起」，零等价不破坏）；UAD 的保形校准在真评测分布漂移下覆盖可能失准（weighted conformal + 分相位校准 + E21 注入检出率门缓解）；CRM 纯 G5 门后项，未放行前零成本零风险。
 
 ## 7. 外部信息来源
 
 1. **本轮新增**（检索日期均为 2026-12-05）：
-   - HF API api/models/unitreerobotics/UnifoLM-WMA-0-Base（gated:auto 复核、siblings、downloads=0）
-   - HF api/models/unitreerobotics/UnifoLM-WLA-1.0-Base（gated:False）+ resolve/main/config.yaml 全文（QwenMMDiT/DiT-L/4×4 去噪/action_horizon 30/projector 120）
-   - github.com/unitreerobotics/unifolm-world-model-action README（WMA-0 双功能：仿真引擎 + Policy Enhancement；DiverseManip 256/128 公开件）
-   - HF API api/datasets?author=unitreerobotics（45+ G1_Dex1_* 单任务件、G1_WBT_SMPL_Brainco_*、usds 2026-12-03，全公开）
-   - GitHub API orgs/unitreerobotics/repos（unitree_robotskills 2026-12-04、unitree_rl_mjlab 2026-12-05 等）
-   - raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（关键行复读，@edd0a1c9 未变）
-   - export.arxiv.org API：2302.12766 / 2409.12514 / 2502.19417 / 2506.07639 / 2506.01844 / 2609.14146 / 2610.30732
-   - unibot.unitree.com（HTTP 567 WAF 持续）
-2. **承前**：F1–F22 及全部前轮来源（规则手册 §1–§2.2 feishu、HF collections、uni_calib、unifolm-wla README @0a1aa87b），检索日期 2026-12-05 同日早前。
-3. **理论锚点**（公开文献，仅作方法定位）：Voltron（2302.12766）语言驱动表征；TinyVLA（2409.12514）/SmolVLA（2506.01844）/SmolVLA-MoE（2610.30732）VLA 效率化；2609.14146 成功-延迟闭环分析；Hi Robot（2502.19417）/Fast ECoT（2506.07639）层级化与延迟；ZMP/一致性蒸馏/DAgger 为标准结果。
+   - HF：ezhoureal/lingbot-vla-v2-unibot-lora 模型卡与 API（LingBot-VLA 2.0 6.3B + LoRA rank64 + RTX 4090 + 「32 tasks, 33,276 episodes」口径）
+   - github.com/Robbyant/lingbot-vla-v2 README（Qwen3-VL-4B + Qwen2 动作专家 MoE、60k h 预训练、统一动作空间、DINO-Video/Depth 先验、arXiv 2607.06403）
+   - HF API api/datasets?author=unitreerobotics（100 件、G1_Dex1_\*×58）；G1_Dex1_Sort_The_Pills meta/info.json + meta/tasks.parquet（schema 逐字吻合 + 5 条改写并联指令）
+   - HF API models/tree：UnifoLM-WMA-0-Dual ckpt 公开（16.7GB）、WMA-0-Base gated:auto；三数据集 401 维持
+   - unibot.unitree.com（HTTP 200 但 WAF JS 挑战正文）；DuckDuckGo html/lite（0 结果，被拦）
+   - arXiv API cs.RO：JEPA-Shield（2026-11-22）、Physics-Grounded STL Monitoring（2026-11-15）、CPNav（2026-11-07）
+   - GitHub API：unibot_submission @edd0a1c9 未变；uni_calib v0.2.1（2026-11-27）；robyk01/unibot；HF：guomeng0820/unibot_ee17_v1 空壳
+2. **承前**：F1–F22 及全部前轮来源（unibot.unitree.com / 规则手册 §1–§2.2 / HF collections / unibot_submission README / uni_calib / unifolm-wla），检索日期 2026-12-05 同日早前。
+3. **理论锚点**（公开文献，仅作方法定位）：split/weighted conformal prediction（Vovk；Tibshirani et al. 2019）、Benjamini–Hochberg FDR、UCB 集中不等式、STL 监控与 open-vocabulary detection（GroundingDINO/OWL-ViT）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V1-R7 产物：SC2M-7 = SC2M-6 ⊕ VEG ⊕ DLT ⊕ HRP（表征边界 + 容量边界 + 粒度边界）
+# UB-V1-R7 产物：SC2M-7 = SC2M-6 ⊕ UAD ⊕ SGV ⊕ CRM（统计边界 + 符号边界 + 记忆边界）
 
-> **灵感循环**：视觉编码器 / 模型蒸馏 / 分层规划（session r1 · 第 7 轮）
-> **算法名称**：SC2M-7（SC2M-6 的内部边界打开增量：主链与三外部边界层规格不变，叠加三个内部层——**表征边界 VEG**（域对齐视觉编码器移植：V1 感知旁路档 + V2 主塔档）、**容量边界 DLT**（蒸馏-吞吐闭环：去噪步数蒸馏→VLM 容量蒸馏→$T_a^*$ 重声明）、**粒度边界 HRP**（价值门控分层重规划：规划头+价值头模型内小头，P-17 归并））
-> **核心思想**：SC2M-6 把外部空间/时间/数据边界变成决策变量，SC2M-7 把**模型内部结构**变成决策变量——F24/F25 证明底座开源到配置文件级（同构铁证），榜单差异只能来自表征（用什么视觉特征）、容量（花多少算力换延迟）、粒度（chunk 之上有没有决策层）三个配置之外的自由度。DLT 与 EIE 在 $d_t$ 上闭环（命题 20：杠杆相乘）。全部新组件带零等价回退（命题 22）；零 arm/grip 写者（命题 7 连续第三轮零重证）。
-> **对接赛事**：Unitree UniBot-V1。F1–F22 承前；F23–F32 本轮新增（2026-12-05 第三遍复核）：F23 WMA-0 gated:auto 复核、F24 WLA-1.0-Base 全权重非 gated、F25 config.yaml（8 次去噪×4 图前向）、F26 WMA-0 双功能（Policy Enhancement）、F27 DiverseManip 256/128 公开件、F28 45+ Dex1 公开件、F29 RobotSkills 分层范式、F30 提交模板逐条复读一致、F31 官网 WAF 无新信号、F32 文献锚点（含 2609.14146 成功-延迟闭环警示）。
+> **灵感循环**：异常检测 / 自然语言指令 / 机器人（session r1 · 第 7 轮）
+> **算法名称**：SC2M-7（SC2M-6 的信息边界打开增量：两条公理化管线、GRC 分层、SGP'/BPM'、PHM/DRT/DRG、WBH/EIE/OAI 规格不变，叠加三个信息边界层——**统计边界 UAD**（统一异常总线：保形校准 + 四消费者）、**符号边界 SGV**（指令→典范谓词 + 开放词汇绑定 + 符号∧VLM 双通道验证）、**记忆边界 CRM**（跨运行先验收敛，G5 门））
+> **核心思想**：SC2M-6 打开了空间/时间/数据三个资源边界；SC2M-7 再打开三个信息边界——**分布**（泛化 5 类中 3 类本质是分布偏移，且训练分布可被 F25/F26 完整刻画，故异常得分原理上可保形校准）、**规范**（指令是改写不变的执行规范，编译成典范谓词后验证器只收紧不放松）、**时间尺度**（每任务 10 次运行的重复采样从 i.i.d. 白送变成跨运行先验收敛）。全部新组件带零等价回退（命题 22）；零 arm/grip 通道写入（命题 7 连续第三轮零重证）。
+> **对接赛事**：Unitree UniBot-V1。F1–F22 承同日第 4–6 轮核实；F23–F31 本轮新增（2026-12-05 第三遍复核）：F23 参赛者实证（LingBot-VLA 2.0 6.3B + LoRA rank64 + 单卡 4090 + 「32 tasks, 33,276 episodes」）、F24 第三方底座细节、F25 org 公开数据 100 件（G1_Dex1×58）、F26 schema 逐字吻合 + 5 条改写并联指令 + pivot[7] 非零演示载体、F27 WMA-0-Dual ckpt 公开、F28 官网 WAF 维持、F29 保形/STL 方法锚点活跃、F30 uni_calib v0.2.1、F31 其余参赛者痕迹无实质。
 
 ---
 
@@ -145,259 +143,263 @@
 
 | 核实事实（想法区 §0） | 设计决策 |
 |---|---|
-| F24/F25 config.yaml：QwenMMDiT、DiT-L 流匹配 16×32、`4×4=8` 次去噪前向、4 图 VLM、action_horizon 30 | DLT 的蒸馏对象与前向成本模型；t_inf 主导从假设升级为有据推断；$T_a$ 域上限 30（EIE 的 $T_a^*$ 搜索域修正） |
-| F26 WMA-0 双功能（仿真引擎 + Policy Enhancement） | HRP 前瞻分支的官方依据：世界模型候选打分不是我们的发明，是官方开源件的明码功能 |
-| F23 WMA-0 gated:auto + downloads=0 | 前瞻分支只能双轨：PHM 统计价值头兜底，WMA-0 可得性不押注 |
-| F27/F28 域内公开数据自持（45+ Dex1 件 + DiverseManip 256/128 + sim） | VEG 的合规燃料 0 成本可得；DiverseManip 低分辨率变体与 EIE resize 档天然对齐 |
-| F29 RobotSkills（agent-over-skills，非本赛平台） | 分层范式官方背书（理念参考）；合规路线选模型内小头而非外挂 LLM |
-| F30 提交模板复读一致（commit @edd0a1c9 未变） | P-22 旋钮面/WBH pivot 通道前提全部维持；跨轮迭代计划不变 |
-| F32 2609.14146（更快部署改变闭环行为） | E21 裁决门设计：golden replay 闭环 + F5 实测为唯一标准，离线损失不入门 |
-| F5 延迟计入展示 + F13 双通道计分 | DLT 盈亏平衡（命题 20-iii）两侧均可测量；$J(s)$ 可计价 |
+| F23 参赛者实证：裸 LoRA 全量微调 + 单卡 4090 + joint 空间 + state-relative deltas | 画像 v7 实证锚；B19/B20/B21 的现实性上升；头部对 OOD/验证/跨运行均无显式机制 ⟹ 三层差异化空间 |
+| F25/F26 训练分布可完整刻画（58 件公开件同 schema 同相机 480×640 + 33k episodes 口径） | UAD 保形校准的**前提条件**成立（定义 20 的 $\mathcal D_{\rm cal}$ 与画像原型集来源） |
+| F26 meta/tasks.parquet：单任务 5 条改写并联 + 左右空间锚 + 祈使句 | SGV 的输入格式实证：改写不变谓词编译（定义 21）+ 锚系显式钉死 |
+| F26 action.pivot[7]/lower_body[15] 在官方 teleop 数据中为非零演示载体 | CRM 方位-位形先验的数据支撑 + P-21（WBH）探针收益的间接证据 |
+| F27 WMA-0-Dual ckpt 公开 | UAD 异常注入源（反事实图像）+ P-23-T1 世界模型增广从「申请」变「即取」 |
+| F29 JEPA-Shield / STL Monitoring / CPNav | P-24 保形屏蔽与 P-25 符号监控的文献先例（可行性外部佐证） |
+| F30 uni_calib v0.2.1（eye-to-hand + focus detection） | P-01 自标定参考实现清单更新（战略消费） |
+| F31 其余参赛者痕迹无实质 | 竞争情报面安静；P-11 运营维持 |
+| F20/F22 榜单不可达 + gated 33k | 外推风险显式登记（§6 最大风险）；谓词文法覆盖率以公开件近似并留回退 |
 
 ## 1. 系统总览（SC2M-7）
 
 ```
 评测端（N 台 G1+Dex1，obs → 选手服务器，每任务 10 次运行 × 180s）
-   │  obs（按 metadata 声明传输）：4×RGB(原生 480×640，可 resize) + 双臂 7-DOF
-   │     + EE pose + 夹爪(1ch) + lower_body[15] + language；串行 get_action（chunk 末才再次调用）
+   │  obs（按 metadata 声明传输）：4×RGB(480×640，可 resize) + 双臂 7-DOF
+   │     + EE pose + 夹爪(1ch) + lower_body[15] + language（F26 格式：改写族采样）
    ▼
-┌──────────── 选手服务器（单基座 + 双管线脚手架 + 三主动层 + 三外部边界层 + 三内部边界层 · 单模型合规）────────────┐
-│  ws worker ×N（per-port 隔离 + 180s 预算计时器，模块 F）                                                      │
-│  [A] 自标定与典范化 〔R5〕  [B] 感知闭环 10Hz → M_t  ← ★VEG-V1：域内旁路编码器喂检测栈〔R7〕                    │
-│  ┌────────── 前置「意图-预算管线」（只写 ctx，公理 A3/A4） ──────────┐                                        │
-│  │ [M] PHM 监视 → m10（+d̂_t→EIE、hazard 统计→HRP 价值兜底）〔R5/R7〕  │                                        │
-│  │ [P-h] HRP：Π_θ 候选 + V_ψ 价值门控（θ_V 滞回）→ SGP'/BPM' 先验〔R7〕│  ★P-17 启发式得分被 V_ψ 排序替换       │
-│  │ [P-f] SGP'(V_ψ 排序) → BPM'(θ_V 止损接线)            〔R5 骨架不变〕│                                        │
-│  └────────────────────────┬──────────────────────────────────────┘                                        │
-│                           ▼                                                                                  │
-│  [C] VLA：WLA-Base ⊕ Δ_task ⊕ GRC 条件路径                    〔R4，不变〕                                 │
-│      ★DLT：VLM 塔域内(VEG-V2)/蒸馏学生、去噪步数 n_den↓8→2、T_a* 重声明〔R7〕                                │
-│  ┌────────── 后置「动作中间件管线」（写 chunk，公理 A1/A2） ─────────┐                                        │
-│  │ [P-a] CCM → LCM → AGC → CAS(安全末位)                〔R4，零变更〕│                                        │
-│  └────────────────────────┬──────────────────────────────────────┘                                        │
-│                           ▼                                                                                  │
-│  [H''] VCR：m1–m11 → 滞回仲裁（HRP 只供先验，仲裁权在此）→ ρ1–ρ9 + DRT〔R5/R6〕                               │
-│  [W] WBH 位形规划器：pivot 写入（语义探针前置门）〔R6〕                                                        │
-└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-   │  action: joint/ee + gripper + pivot[7]（WBH 激活时非零）
+┌──────────── 选手服务器（单基座 + 双管线脚手架 + 三主动层 + 六边界层 · 单模型合规）────────────┐
+│  ws worker ×N（per-port 隔离 + 180s 预算计时器，模块 F）                                        │
+│  [A] 自标定与典范化（reset 1–2s；uni_calib v0.2.1 eye-to-hand 参考实现）〔R7 来源更新〕          │
+│  [B] 感知闭环 10Hz → M_t(+attributes/obb/宽度/方位)            [I] SIG → (G_s, β_t, κ_t, frontier) │
+│  [G] SGV 谓词编译器（事件触发）：language → 典范谓词 p_ℓ + 前置 DAG + 开放词汇绑定〔R7 新增〕    │
+│  ┌────────── 前置「意图-预算管线」（只写 ctx，公理 A3/A4） ──────────┐                          │
+│  │ [M] PHM 监视：hazard + 溢出头 + 漂移分 → m10                     │                          │
+│  │     〔R5；R6 d̂_t→EIE；R7 hazard 加权 ← UAD 告警（第 6 消费点）〕  │                          │
+│  │ [P-f] SGP'(hazard 折减 + 前置条件 DAG 门控) → BPM'(预测止损 θ*)   │                          │
+│  └────────────────────────┬──────────────────────────────────────────┘                          │
+│  [X] UAD 异常总线 10Hz ≤3ms：a_t=(obs OOD, 执行残差, m-event) → 保形 τ_α                    │
+│      → BH-FDR → {①PHM 加权 ②VCR 挂起 ③人为干扰冻结→DRT ④掩码提案}〔R7 新增，零动作通道〕    │
+│                           ▼                                                                    │
+│  [C] VLA：WLA-Base ⊕ Δ_task ⊕ GRC 条件路径 → chunk(T_a*, 相对 EE 位姿)   〔R4/R6，T_a* 承 EIE〕  │
+│  ┌────────── 后置「动作中间件管线」（写 chunk，公理 A1/A2） ─────────┐                          │
+│  │ [P-a] CCM(m8) → LCM → AGC(m7) → CAS(m6, 安全末位)   〔R4，零变更〕  │                          │
+│  └────────────────────────┬──────────────────────────────────────────┘                          │
+│  [H''] VCR：m1–m11 → 滞回仲裁 → ρ1–ρ9 + ρ10 符号∧VLM 双通道 + DRT 差异化重试〔R7：+ρ10〕        │
+│  [W] WBH 位形规划器：子目标边界腰部微位形（pivot 写入，arm/grip 冻结）〔R6，语义探针前置门〕     │
+│  [Y] CRM 跨运行记忆：run 结束事件 → μ_r；UCB 方位先验 → DRT/SGP/VLA 检索〔R7 新增，G5 门〕      │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘
+   │  action: joint/ee + gripper(连续孔径) + pivot[7]（WBH 激活时非零，默认恒 p0）
 
 离线（不占运行时）：
-┌──── DLT 蒸馏面（P-25，本轮押注） ────┐  ┌──── VEG 表征面（P-24） ────┐  ┌──── HRP 训练面（P-26） ────┐
-│ 教师=6B 基线；学生两步：              │  │ 域内数据汇编（45+ Dex1 件） │  │ 演示自动分段（P-12 脚本）   │
-│ ①步数蒸馏 8→2（流场蒸馏+on-policy）  │  │ 表征探针（BEV/OCG/mAP）    │  │ Π_θ/V_ψ 小头训练（LoRA）   │
-│ ②容量蒸馏 6B→~2B（剪枝+蒸馏恢复）    │  │ V1 旁路编码器+resize 鲁棒  │  │ 价值标签=分段成功率/耗时    │
-│ golden replay 闭环门 + T_a* 重声明   │  │ V2 主塔移植（探针门后）     │  │ WMA-0 前瞻分支（gated 双轨）│
-└──────────────────────────────────────┘  └────────────────────────────┘  └────────────────────────────┘
-（EIE 工程面 P-22、OAI 供给面 P-23、WBH 离线面 P-21 承 R6 不变）
+┌─ EIE 工程面（P-22，承 R6 押注）─┐ ┌─ OAI 供给面（P-23，G5 门；R7 大扩容）──────┐
+│ d_t 三段归因 → 旋钮面联合优化   │ │ T1：58×G1_Dex1 公开件 + WBT/sim +          │
+│ （+SGV 事件触发延迟核算 R7）    │ │ WMA-0-Dual ckpt（公开！）；T2/T3 过 G5     │
+└────────────────────────────────┘ └────────────────────────────────────────────┘
+┌─ UAD 离线面（P-24）─────────────────┐ ┌─ SGV 离线面（P-25）──────────────────────┐
+│ 训练分布画像（golden replay+F25 嵌入）│ │ 谓词文法 G + 32 任务典范谓词标注          │
+│ 保形 τ_α + weighted conformal 标定   │ │ 开放词汇绑定器接入 + c_o 校准             │
+│ 异常注入：DRG / WMA-0-Dual 反事实 /sim│ │ 改写一致率 100% 门                        │
+└─────────────────────────────────────┘ └──────────────────────────────────────────┘
 ```
 
 ## 2. 模块规格
 
-### 模块 P-v（新增）：VEG 域对齐表征移植器
+### 模块 P-u（新增）：UAD 统一异常总线
 | 项 | 规格 |
 |---|---|
-| V1 旁路档 | 域内小编码器/微调检测栈，仅供 BEV/OCG（P-02/P-09）消费，经 frontier token/ctx 间接喂 VLA——**零 VLA 重训、零通道写入**；resize 鲁棒训练在 {480,320,240} 档（与 EIE 旋钮联动） |
-| V2 主塔档 | Qwen-VL 视觉塔域内继续预训练（Voltron 式语言驱动目标 + 域内 SSL）→ adapter 渐进移植 → stage-1 短重对齐；**前置门=V1 探针显著为正** |
-| 数据 | org 公开件自持：45+ G1_Dex1_\* 单任务件 + DiverseManip_{Dual,Single}_{256,128} + unitree_sim_isaaclab_usds（F27/F28，全部 gated:False，0 合规动作） |
-| 门 | 表征探针（BEV/OCG 线性探针 + 检测 mAP ≥ 基线）+ golden replay 成功率 ≥ 基线−0.5pp + resize 档位矩阵联测（E19） |
-| 关闭点 | $E_S=E_0$（保留原塔）⟹ SC2M-6 逐点相等 |
-| 成本 | V1 ≤0.5 GPU 天 + 0.5 人周；V2 4×A100×1–2 天 + 1.5 人周 |
+| 特征通道 | ① 观测 OOD：$1-\max_k\cos(f_{\rm emb}(o_t),\mu_k)$（DINOv2 级嵌入；画像 = golden replay clean 段 + F25 公开件原型集）；② 动作-执行残差：chunk 预期效果 vs 实测反馈（夹爪/EE/m-event）不一致度；③ m-event 流指示 |
+| 校准 | golden replay clean 段 → 保形 $\tau_\alpha$（$\alpha\in\{0.01,0.05\}$）；域分类器 → weighted conformal（干扰物/背景类偏移下保持覆盖，命题 19-ii）；分相位校准（自由/接近/接触） |
+| 异常注入源 | ① DRG 合成扰动；② **WMA-0-Dual 反事实图像**（F27 公开）；③ F25 sim 渲染异常（usds） |
+| 消费者（BH-FDR ≤ q） | ① PHM hazard 加权（P-19 第 6 消费点）；② VCR 挂起可疑成功（防 B20 假阳性收尾）；③ 人为干扰事件 → 冻结 & 重定位（DRT）；④ 干扰物掩码提案 → VLA 输入域裁剪（接管 P-04 运行时半边） |
+| 关闭点 | $\tau=\infty$ ⟹ 无告警 ⟹ SC2M-6 逐点相等 |
+| 成本 | 运行时 ≤3ms/tick（10Hz 预算内）；零动作通道写入；嵌入器复用 OAI 过滤栈 |
 
-### 模块 P-d（新增）：DLT 蒸馏-吞吐闭环治理器
+### 模块 P-g（新增）：SGV 符号成功谓词
 | 项 | 规格 |
 |---|---|
-| 前置门 | E19/EIE 的 d_t 三段归因：t_inf 占比 <30% ⟹ 押注降级（只做步数蒸馏小步试探） |
-| 步 1 步数蒸馏 | 去噪步数 8→2（渐进/一致性蒸馏，教师流场/ logits 监督；参数不动）——t_inf 削减立竿见影，风险最低 |
-| 步 2 容量蒸馏 | VLM 6B→~2B（层剪枝 + 蒸馏恢复，TinyVLA/SmolVLA 路线；DiT-L 动作头保留）；需 stage-1 |
-| 蒸馏数据 | 32k 演示 + **on-policy 状态**（golden replay 轨迹上采样，DAgger 式防分布漂移） |
-| 闭环 | 蒸馏后 $d_t\downarrow$ ⟹ 命题 16 重解 $u^*$（chunk 变短、反应性提升）⟹ EIE 跨评测轮重声明 $T_a^*$；F5 实测复核 |
-| 裁决门 | **golden replay 闭环 + F5 实测为唯一标准**（2609.14146：离线损失不入门）；clean ≤1pp 且 duty 净增 >0 才启用 |
-| 关闭点 | $s=$ 教师（步数与参数不动）⟹ 逐点相等 |
-| 成本 | 步 1 ≤1 GPU 天；步 2 4×A100×2 天 + 1.5 人周（与 DRG/OAI 合批） |
+| 编译 | language → 典范谓词 $p_\ell$（文法 G：on/in/at/held/left-right 关系 + 实体 + 左右锚，锚系显式钉死机器人系并记录换算）；F26 改写族 $\{\ell_1..\ell_5\}$ → 同一 $p_\ell$（改写一致率门 100%） |
+| 绑定 | 封闭类实例绑定（OGC 栈）→ 未命中走开放词汇绑定（GroundingDINO/OWL-ViT 级），置信 $c_o$；$c_o<\theta$ 不启用符号否决（命题 20-iii） |
+| 消费 | ① VCR ρ10：符号 ∧ VLM 双通道（事件触发：子目标边界/疑似成功/告警挂起时刻），$\Pr({\rm FS})\le\min(\varepsilon_{\rm sym},\varepsilon_{\rm VLM})$；② SGP 前置条件 DAG 门控调度；③ UAD 告警挂起时的复核通道 |
+| 延迟 | 开放词汇检测 50–150ms/次，仅事件触发；计入 EIE 旋钮面（P-22 归因对象 +1） |
+| 关闭点 | 谓词关闭 ⟹ VLM 单通道（SC2M-6 行为） |
+| 成本 | 32 任务谓词人工标注 1 次（F26 格式规整）；单卡推理即可 |
 
-### 模块 P-h（新增）：HRP 价值门控分层重规划器
+### 模块 P-m（新增）：CRM 跨运行记忆
 | 项 | 规格 |
 |---|---|
-| 结构 | VLA 隐层上 LoRA 小头：规划头 $\Pi_\theta$（候选子目标 k 个）+ 价值头 $V_\psi$；**模型内，单模型合规**（不外挂 LLM） |
-| 标签 | 演示自动分段（P-12 脚本）→ 分段内成功率/耗时；PHM hazard 统计补充（兜底源）；WMA-0 前瞻分支（gated，可得则加） |
-| 推理 | 子目标边界：$\Pi_\theta$ 提候选 → $V_\psi$ 排序（替换 SGP 启发式得分，P-17 归并）→ 低于 $\theta_V$ 进 BPM 止损、失败接 DRT 重试集 |
-| 仲裁 | HRP 只产出候选+先验（写 ctx/frontier token，A3/A4），**仲裁权在 VCR 滞回（单一写者原则）** |
-| 关闭点 | 价值门禁用 ⟹ 退回 SGP 启发式排序（R6 行为） |
-| 成本 | ≤0.5 GPU 天 + 1 人周 |
+| 记忆对象 | $\mu_\tau=(\pi_r^{\rm app}, w_r^{\rm grip}, \tau_r^{\rm timing}, \phi_r^{\rm fail})$（方位-位形先验 / 夹爪宽度先验 / 时序先验 / 失败归因计数） |
+| 更新 | run 结束事件 $(\text{outcome},\text{approach},\text{width},\text{timing})$ → $\mu_{r+1}$；UCB 选择 $\arg\max_d\hat p_r(d)+c\sqrt{\ln r/N_r(d)}$（防先验自锁，命题 21-iii） |
+| 消费 | DRT 方位∪位形先验、SGP 预算再分配、VLA 检索条件 token |
+| 合法性 | **G5 门**：§5 跨运行状态持久化合法性未核；最小合规面 = 只存先验摘要、不持久化原始观测 |
+| 关闭点 | $\mu=\varnothing$ ⟹ SC2M-6 逐点相等 |
+| 成本 | 0 GPU；0.5 人周（回放模拟先行，接线 G5 放行后 +0.5 人周） |
 
 ### 承接模块
-A/B/C/F/I'/L/P-a：R5/R6 规格零变更；SGP'/BPM'/PHM/VCR 承 R6（PHM 消费点 +1：hazard 统计→HRP 兜底；VCR 仲裁语义显式化）；EIE/OAI/WBH 离线面承 R6；E-pivot 维持 E18 收编。
+A/B/C/F/I'/L/P-a：R6 规格零变更；SGP'/BPM'/PHM/VCR 承 R6（PHM 消费点 +1：UAD 告警；VCR +ρ10；SGP' +前置条件 DAG 门控）；WBH/EIE/OAI 承 R6（OAI-T1 上修：58×Dex1 公开件 + WMA-0-Dual 公开）；P-01 参考实现清单 + uni_calib v0.2.1。
 
-## 3. 伪代码（VEG / DLT / HRP / 主策略）
+## 3. 伪代码（UAD / SGV / CRM / 主策略增量）
 
 ```python
-# ===== 表征边界：VEG 移植器（模块 P-v）=====
-class VegGraft:
-    def probe(self, enc):                    # 表征探针（前置门）
-        return {"bev_iou": ..., "ocg_ap": ..., "map": ...}
-    def train_v1_bypass(self, domain_data):  # V1：感知栈旁路（零 VLA 重训）
-        enc = ssl_pretrain(domain_data, resize_robust=[480, 320, 240])
-        return enc if self.probe(enc) >= BASELINE else None
-    def graft_v2(self, vla, domain_data):    # V2：主塔渐进移植（探针门后）
-        if self.probe(self.v1) - BASELINE < EPS_POSITIVE:
-            return vla                       # 门不过 ⟹ 原塔（关闭点）
-        tower = domain_continue_pretrain(vla.vision_tower, domain_data)
-        vla = adapter_progressive_graft(vla, tower)   # adapter 渐进
-        return stage1_short_realign(vla, alpha_ext=0)  # OAI 关闭点下短重对齐
+# ===== 统计边界：UAD 统一异常总线（模块 P-u）=====
+class UadBus:
+    def __init__(self, profile, tau, consumers):
+        self.profile = profile          # 训练分布画像：golden replay + F25 公开件嵌入
+        self.tau = tau                  # 保形阈值（定义 20）；inf = 关闭点
+        self.consumers = consumers      # [PHM加权, VCR挂起, DRT冻结, 掩码提案]
 
-# ===== 容量边界：DLT 治理器（模块 P-d）=====
-class DltGovernor:
-    def gate(self, dt_stats):                # 前置门：t_inf 占比
-        return dt_stats.inf_share >= 0.30
-    def distill_steps(self, teacher, replay_states, n_target=2):
-        # 渐进/一致性蒸馏：8→2 去噪步，教师流场监督，on-policy 状态
-        return progressive_distill(teacher, replay_states, n_target)
-    def distill_capacity(self, teacher, replay_states, target=2e9):
-        return prune_and_recover(teacher, target, dagger=replay_states)  # 步 2
-    def decide(self, student, teacher, gate_meta):
-        J_s = closed_loop_score(student, golden_replay, f5_latency=True)  # 唯一裁决
-        J_t = closed_loop_score(teacher, golden_replay, f5_latency=True)
-        if J_s.clean_drop > 1.0 or J_s.duty_gain <= 0:
-            return teacher                   # 门不过 ⟹ 学生=教师（零等价）
-        gate_meta["T_a*"] = resolve_u_star(dt_after(student))  # 命题 16 重解
-        return student
+    def score(self, obs_emb, act_res, m_evt):
+        s_obs = 1.0 - max(cos(obs_emb, mu) for mu in self.profile.protos)
+        return max(s_obs, act_res, m_evt)          # 通道归一化取 max
 
-# ===== 粒度边界：HRP 重规划器（模块 P-h）=====
-class HrpReplanner:
-    def propose(self, ctx, M, lang):
-        return self.pi_head(ctx.belief, lang)            # k 个候选子目标
-    def value(self, cand, ctx):
-        v = self.v_head(cand, ctx.M, ctx)                # 模型内价值头
-        if self.wma_available():                          # 双轨：gated 可得才加
-            v += self.wma_lookahead(cand, ctx)            # F26 Policy Enhancement
-        return v
-    def on_boundary(self, ctx, sgp_candidates):
-        if not self.enabled:                              # 关闭点：退回 SGP
-            return sgp_candidates.best_by_heuristic()
-        ranked = sorted(sgp_candidates, key=lambda v: -self.value(v, ctx))
-        if self.value(ranked[0], ctx) < self.theta_V:     # 价值门
-            return ctx.bpm.stop_loss(ranked[0])           # → BPM 止损/DRT
-        ctx.frontier_token = ranked[0].token              # 只写 ctx（A3/A4）
-        return ranked[0]
+    def tick(self, ctx, obs):
+        s = self.score(...)
+        if s <= self.tau:
+            return ctx                              # 无告警：零介入
+        alarms = self.bh_fdr(self.consumers, s, ctx, q=0.05)   # 命题 19-iii
+        for c in alarms: c.notify(ctx, s)           # 只写 ctx/告警，零动作通道
+        return ctx
 
-# ===== 主策略（SC2M-7）=====
+# ===== 符号边界：SGV 符号成功谓词（模块 P-g）=====
+class SgvCompiler:
+    def compile(self, instruction):                 # 改写不变（F26：5 条并联 → 1 谓词）
+        ents, rels, anchor = self.parse(instruction)   # anchor 显式钉死机器人系
+        return self.canon(ents, rels, anchor)          # p_ℓ（定义 21）
+
+    def bind(self, pred, M_t):
+        for o in pred.entities:                     # 未见物品走开放词汇
+            o.inst = self.ogc_bind(o, M_t) or self.openvocab_bind(o, M_t)
+        return all(o.conf >= THETA for o in pred.entities)   # 命题 20-iii 门
+
+    def check(self, pred, M_t):                     # VCR ρ10：符号 ∧ VLM
+        sym = eval_pred(pred, M_t.facts)            # ε_sym ≤ ε_b + ε_p
+        vlm = self.vlm_check(M_t, pred)             # 现行为（SC2M-6）
+        return sym and vlm                          # P(FS) ≤ min (命题 20-ii)
+
+# ===== 记忆边界：CRM 跨运行记忆（模块 P-m；G5 门）=====
+class CrmMemory:
+    def __init__(self, g5): self.g5 = g5; self.mu = {}   # μ=∅ ⟹ 零等价
+    def on_run_end(self, task, outcome, approach, width, timing):
+        if not self.g5.allow_cross_run: return      # §5 未核 ⟹ 恒空
+        self.mu.setdefault(task, {}).update(approach=approach,
+            width=width, timing=timing, outcome=outcome)
+    def prior(self, task):                          # UCB（命题 21-i）
+        return ucb_select(self.mu.get(task, {}), c=1.0)
+    # 消费：DRT 方位先验 / SGP 预算再分配 / VLA 检索条件 token
+
+# ===== 主策略增量（SC2M-7，承 SC2M6Policy）=====
 class SC2M7Policy(SC2M6Policy):
     def get_action(self, obs):
-        ctx = self.ctx()
-        M = self.maps[ctx.pid].latest()                   # VEG-V1 域内编码器供检测栈
+        ctx = self.uad.tick(self.ctx(), obs)        # ★告警总线（只写 ctx）
+        if ctx.freeze_requested:                    # 人为干扰 → 冻结 & 重定位（DRT）
+            return self._safe_hold_chunk(ctx)
+        M = self.maps[ctx.pid].latest()
         g = self.sig.update(obs.language, M)
+        self.pred[ctx.pid] = self.pred[ctx.pid] or self.sgv.compile(obs.language)
         ctx = self.phm.tick(ctx, self.verifier.drain_events())
-        ctx = plan_front(ctx, g, self.scores[ctx.pid],
-                         hrp=self.hrp)                    # ★V_ψ 排序/θ_V 门进 SGP'/BPM'
-        stage, mode, conf = self.verifier(M, obs, ctx)
+        if self.uad.suspect_success(ctx) and self.sgv.bind(self.pred[ctx.pid], M):
+            if not self.sgv.check(self.pred[ctx.pid], M):      # ★ρ10 双通道
+                ctx.hold_success()                  # 挂起可疑成功，防假阳性收尾
         if ctx.at_safe_boundary() and self.wbh.pending(ctx):
-            chunk = self._posture_chunk(self.wbh.on_safe_boundary(ctx, ...))
-        elif mode != "ok" and self._hyst_ok(stage, mode) \
-           and ctx.retries[stage] < 2 and ctx.t_rem > 40:
-            chunk = self._recovery_chunk(...)
+            ctx.posture = self.wbh.on_safe_boundary(ctx, self.drt.current_instance(ctx))
+            chunk = self._posture_chunk(ctx.posture)
+        elif mode != "ok" and self._hyst_ok(stage, mode) and ctx.retries[stage] < 2 \
+           and ctx.t_rem > 40:
+            chunk = self._recovery_chunk(mode, M, obs, ctx,
+                        target=self.drt.select_target(ctx, stage,
+                                  prior=self.crm.prior(ctx.pid),       # ★CRM 先验
+                                  posture_set=self.wbh.offsets(ctx)))
         else:
-            chunk = self.vla.act(obs, M, ctx.frontier_token,
-                                 n_denoise=self.dlt.n_denoise,   # ★蒸馏学生/步数
-                                 speed=ctx.speed)
-        chunk, events = self.pipeline.run(chunk, ctx)     # 后置管线（R4 零变更）
+            chunk = self.vla.act(obs, M, self.sgv.frontier_token(ctx), speed=ctx.speed)
+        chunk, events = self.pipeline.run(chunk, ctx)
         self.verifier.register(events)
-        return self._pack(chunk)                          # metadata 由 EIE 声明（含 T_a*）
+        return self._pack(chunk)
 ```
 
 ## 4. 形式化要点（定义 20–22、命题 19–22 见想法区 §5；此处列正确性论证与复杂度）
 
-- **命题 7（安全末位）连续第三轮零重证**：VEG-V1 为感知旁路（不改 VLA 输出路径）、VEG-V2/DLT 为离线训练面；HRP 在前置管线只写 ctx/frontier token（A3/A4）；后置管线与 CAS 安全末位零变更。
-- **命题 19（移植稳定性）**：$\epsilon_{\rm rep}$ 由探针门显式测量；$L$-Lipschitz 假设下成功变化 ≤ $L\epsilon$；原塔=关闭点。
-- **命题 20（蒸馏-节拍闭环）**：$\partial\Theta/\partial\hat d_t<0$（吞吐单调增）+ $\partial u^*/\partial\hat d_t>0$（chunk 重解下降）⟹ DLT×EIE 杠杆相乘；启用条件 $w_2\Delta\bar{k}\ge w_1\Delta\pi_{\rm loss}$ 两侧由 E21 闭环实测；学生=教师=零等价。
-- **命题 21（价值门控时间界）**：净收益为正当 $\delta_{\rm cal}$ 低于校准门；误止损损失与漏止损节省显式对偶；关闭点=退回 SGP（R6 行为）。
-- **命题 22（元命题 v7）**：$u^0_7=\{E_S=E_0;\ s={\rm teacher};\ {\rm 价值门禁用}\}$ 下 SC2M-7 ≡ SC2M-6 逐点相等，golden replay hash 抽查（承 R5/R6 抽查门）。
+- **命题 7（安全末位）连续第三轮零重证**：UAD/SGV/CRM 全部只写 ctx/告警/验证/先验，零动作通道写入；后置管线（CAS 安全末位）不变。
+- **命题 19（UAD）**：null 交换性下误报 ≤ α；偏移下 weighted conformal 保覆盖；BH-FDR ≤ q 控多重误报；$\tau=\infty$ 零等价。
+- **命题 20（SGV）**：AND 双通道假阳性 ≤ min（只收紧不放松）；假阴性增量受 $\Pr(c_o<\theta)$ 与重试预算双重控制；改写不变性使指令鲁棒性免费获得。
+- **命题 21（CRM）**：UCB 集中不等式给 $\Pr({\rm select}\,d^*)\ge 1-c'/k$；探索项防自锁；$\mu=\varnothing$ 零等价；合法性 G5。
+- **命题 22（元命题）**：$u^0$ 下 SC2M-7 ≡ SC2M-6 逐点相等，golden replay hash 抽查（承 R5/R6 抽查门）。
 - **复杂度表**：
 
 | 组件 | 成本 |
 |---|---|
-| VEG-V1 旁路 | 检测栈前向 ≤2ms/帧（与 P-09 同量级，计入既有 10Hz 感知闭环） |
-| VEG-V2 / DLT | 0（离线训练面；学生推理更快，d_t 本身下降） |
-| HRP 规划头/价值头 | O(k) 头前向 <1ms/边界（边界频度低，均摊 ≈0） |
-| SGP'/BPM'/PHM/后置管线 | 承 R5/R6：<1.5ms/chunk 不变 |
+| UAD 总线 | ≤3ms/tick（10Hz 预算内）；画像/校准离线 |
+| SGV 编译/绑定/验证 | 事件触发 50–150ms/次（不占 10Hz 常开；延迟入 EIE 核算） |
+| CRM | O(1) 查表；离线模拟先行 |
+| WBH/EIE/PHM/DRT/SGP'/BPM'/后置管线 | 承 R6：<1.5ms/chunk 不变 |
 
 ## 5. 实验设计（E1–E20 承前；新增 E21–E23）
 
-### E21 DLT 蒸馏-吞吐闭环（本轮第一优先级；前置门=E19 归因）
-(a) t_inf 占比确认（E19/EIE 三段归因；<30% ⟹ 押注降级为步数小步试探）；(b) 步数蒸馏 8→2（教师流场监督 + golden replay on-policy 状态）；(c) 容量蒸馏学生 ~2B（剪枝+恢复）；(d) **闭环裁决**：5 任务 × clean+扰动，golden replay 成功率 + F5 实测 d_t（离线损失不入门，承 2609.14146）；(e) 蒸馏后 $T_a^*$ 重解 + E19 重跑 + $T_{\rm contact}^{\max}$ 硬上限复核。判定门：clean ≤1pp 且 duty 净增 >0；不过 ⟹ 逐级回退（容量蒸馏→仅步数→教师）。
+### E21 UAD 校准与检出（本轮第一优先级，与 E22 共享嵌入/校准栈）
+(a) 训练分布画像：golden replay clean 段 + F25 公开件（58×Dex1）嵌入原型集；(b) 保形标定 $\tau_\alpha$（$\alpha\in\{0.01,0.05\}$）+ 域分类器（weighted conformal）+ 分相位校准；(c) 注入检出率：DRG 合成 ∪ WMA-0-Dual 反事实 ∪ F25 sim 渲染，目标检出 ≥70%；(d) 四消费者逐个回归：PHM 联测（hazard 折减不回退）、VCR 挂起误伤率、人为干扰冻结触发率（回放人手入画段）、掩码提案感知回归（clean ≤1pp）；(e) BH-FDR 端到端误报统计（null 段实测 ≤ α）。判定门：null 误报 ≤ α 且扰动检出 ≥70% 且 clean 回退 ≤1pp；不过 → 逐消费者回退，最终 $\tau=\infty$。
 
-### E22 VEG 域对齐表征（V1 先行）
-(a) 域内数据汇编与许可自检（全公开件，0 合规动作，审计表入 G5 材料备用）；(b) 表征探针基线（BEV/OCG 线性探针 + 检测 mAP）；(c) V1 旁路编码器 + resize 鲁棒训练 {480,320,240}；(d) V1×E19 联测（resize 档位矩阵：VEG 表征是否解开 320/240 档的感知回归死结）；(e) V2 主塔移植（探针显著为正后）：adapter 渐进 + stage-1 短重对齐 + golden replay 成功率门。判定门：探针 ≥ 基线、golden replay ≥ 基线−0.5pp；不过 ⟹ 原塔。
+### E22 SGV 谓词精度与绑定（本轮押注实验）
+(a) 谓词真值：32 任务指令人工标注典范谓词（以 58 公开件任务近似覆盖 gated 33k 口径，覆盖率缺口登记）；(b) 改写一致率：5 改写 → 同一谓词，编译一致率 100% 才过（F26 格式）；(c) 绑定：未见物品合成集（sim 换物体 + WMA 反事实）开放词汇绑定成功率/误绑率 + $c_o$ 校准（θ 扫描）；(d) 双通道精度：符号 vs VLM vs AND 的 P(FS)/P(FN) 实测（golden replay 人工复核为终审）；(e) 事件触发延迟并入 duty（EIE 归因复核）。判定门：P(FS) 相对 VLM 单通道下降 ≥30% 且 P(FN) 增量 ≤ 重试预算等价损失；不过 → 谓词关闭（VLM 单通道零等价）。
 
-### E23 HRP 价值门控分层
-(a) 演示自动分段 + 价值标签构建（分段成功率/耗时 + PHM hazard 统计）；(b) Π_θ/V_ψ 小头训练（≤0.5 GPU 天）；(c) 校准测量 $\delta_{\rm cal}$（ECE 于 held-out 分段）；(d) golden replay + 扰动集：止损时间节省 − 误止损损失 > 0 且 clean ≤1pp；(e) WMA-0 可得性复查（gated:auto，申请中）⟹ 可得则加前瞻分支对照（F26 Policy Enhancement 复现）。判定门：$\delta_{\rm cal}$ 低于门且净收益为正；不过 ⟹ 价值门禁用（退回 SGP）。
+### E23 CRM 跨运行模拟（G5 门后启用，模拟先行零风险）
+(a) §5 条款原文申请记录（与 P-05/P-23 同批）；(b) golden replay 重排 10 运行序列，模拟 UCB 先验对「平均成功率」的增益上界（目标 +≥2pp）；(c) 若 G5 放行：最小合规面接线（只存先验摘要）；(d) 未放行 → 永久封存（收益 0 风险 0）。判定门：模拟增益 +≥2pp 且 G5 放行；否则 μ=∅。
 
 ### 承接
-E8（CAS replay）、E9（SIG 绑定）、E10（AGC 小物体）、E11/E15（AMP 矩阵+模糊测试）、E12（LCL 等价门）、E14（DRG 训练轨）、E16（PHM 校准，+HRP 标签联动）、E17（DRT 多实例）、E18（WBH 语义探针）、E19（EIE 归因，+DLT 前置门）、E20（OAI 对照，+WMA-0 时效记录）。
+E8（CAS replay）、E9（SIG 绑定）、E10（AGC 小物体）、E11/E15（AMP 矩阵 + 模糊测试）、E12（LCL 等价门）、E13（SGP 截断）、E14（DRG 训练轨对照）、E16（PHM 校准）、E17（DRT 多实例 + CRM 先验联测）、E18（WBH 语义探针）、E19（EIE 归因，+SGV 延迟核算）、E20（OAI 供给对照，T1 材料大扩容后重跑清单）。
 
 ## 6. 资源预算（第 7 轮增量）
 
 | 项 | 量 |
 |---|---|
-| DLT（步 1 步数蒸馏 + 步 2 容量蒸馏 + 闭环对照） | 步 1 ≤1 GPU 天；步 2 4×A100×2 天 + 1.5 人周（与 DRG/OAI 合批） |
-| VEG（V1 旁路 + V2 主塔档） | V1 ≤0.5 GPU 天 + 0.5 人周；V2 4×A100×1–2 天 + 1.5 人周（条件立项于探针门） |
-| HRP（分段+小头+校准） | ≤0.5 GPU 天 + 1 人周 |
-| 运行时延迟 | VEG-V1 ≤2ms/帧（既有感知闭环内）；HRP <1ms/边界；DLT 目标为降 t_inf 本身 |
+| UAD（画像 + 校准 + 注入 + 四消费者回归） | 1 人周 + ≤0.5 GPU 天；运行时 ≤3ms/tick |
+| SGV（文法/标注 + 绑定器 + ρ10 + 延迟核算） | 1–2 人周 + 开放词汇单卡推理（事件触发） |
+| CRM（回放模拟 + 记录结构；接线另计） | 0 GPU；0.5 人周 |
+| 运行时延迟增量 | UAD ≤3ms/tick + SGV 事件触发；其余 <0.1ms |
 
 ## 7. 创新点状态表（跨轮维护 · 第 7 版）
 
 | ID | 创新点 | 状态 | 下一步 |
 |---|---|---|---|
-| P-01 | 在线自标定与典范化 | 深化 | (ε_R,ε_t) 实测 + 维护窗口联调 |
-| P-02 | BEV 语义地图 | 深化 | 字段接口冻结（VEG-V1 消费方联测） |
-| P-03 | 地图条件化 VLA（WLA-Base + GRC） | 深化 | 基线 → DRG/OAI 数据 → stage-2 GRC（+DLT 学生载体） |
-| P-04 | 3D 一致增广 | 已并入 P-18 训练轨 | E14 |
-| P-05 | 评测数据飞轮 | 归并 G5 触发 | §5 条款原文（与 P-23 同门） |
+| P-01 | 在线自标定与典范化 | 深化 | +uni_calib v0.2.1 eye-to-hand 参考实现（F30） |
+| P-02 | BEV 语义地图 | 深化 | 字段接口冻结（resize/掩码提案回归门依赖） |
+| P-03 | 地图条件化 VLA（WLA-Base + GRC） | 深化 | 基线 → DRG/OAI 数据 → stage-2 GRC |
+| P-04 | 3D 一致增广 | 已并入 P-18 训练轨 | E14；运行时半边移交 UAD 掩码提案（E21 联测） |
+| P-05 | 评测数据飞轮 | 归并 G5 触发 | §5 条款原文（与 P-23/P-26 同门） |
 | P-06 | 腕相机微策略 | 已并入 P-09 | — |
 | P-07 | 服务工程（+E-pivot→E18） | 立项 | E18 收编 |
-| P-08 | VCR（m1–m11, ρ1–ρ9） | 深化 | E5 + m11 统计 |
-| P-09 | OCG（+宽度/方位） | 深化 | 检测栈训练 + E6/E22 联测 |
+| P-08 | VCR（m1–m11, ρ1–ρ10） | 深化 | E5 + m11 统计 + **E22（ρ10 双通道）** |
+| P-09 | OCG（+宽度/方位） | 深化 | 检测栈训练 + E6 |
 | P-10 | 权重合并 | 已并入 P-16 | — |
 | P-11 | 竞赛运营学（+部署面） | 深化 | E7 dry-run + 部署区域 A/B |
-| P-12 | SIG（+κ 传播） | 深化 | 切分脚本 → HRP 分段管线复用 |
+| P-12 | SIG（+κ 传播） | 深化 | 切分脚本 + E9；谓词语义层接口与 SGV 正交 |
 | P-13 | AGC | 深化 | v0 挖掘 + E10 |
 | P-14 | CAS | 深化 | E8 |
 | P-15 | AMP 动作中间件管线 | 深化 | E15 模糊测试 |
-| P-16 | LCL/GRC LoRA 分层合并 | 深化 | stage-2 + E12（+VEG-V2/DLT 权重合并口） |
-| P-17 | SGP 得分贪心调度 | **归并 P-26** | 由 HRP 价值门接力（ID 保留） |
-| P-18 | DRG 域随机化程序 | 深化 | oracle 三件套 + E15/E14 |
-| P-19 | PHM 在线风险预测 | 深化（+HRP 兜底标签） | 特征管线 + E16 |
-| P-20 | DRT 差异化重试定位 | 深化（方位∪位形） | 实例记忆 + E17 |
+| P-16 | LCL/GRC LoRA 分层合并 | 深化 | stage-2 + E12 |
+| P-17 | SGP 得分贪心调度 | 深化 | E13 + E16 联测；+前置条件 DAG 门控（E22 联测） |
+| P-18 | DRG 域随机化程序 | 深化（R5 押注） | oracle 三件套 + E15/E14 |
+| P-19 | PHM 在线风险预测 | 深化（+UAD 消费点） | 特征管线 + E16/E21 联测 |
+| P-20 | DRT 差异化重试定位 | 深化（方位∪位形∪CRM 先验） | 实例记忆 + E17 |
 | P-21 | WBH 全身微位形 | 立项 · 前置门未决 | URDF/仿真 + 语义探针（E18） |
-| P-22 | EIE 吞吐经济学 | 深化（上轮押注 → DLT 前置门） | d_t 归因 + E19（+T_a 域上限 30 修正） |
-| P-23 | OAI 资产分级供给 | 条件立项（G5） | 审计表 + gated 申请 + E20 |
-| P-24 | VEG 域对齐表征移植 | **本轮立项** | V1 旁路先行 + 探针（E22） |
-| P-25 | DLT 蒸馏-吞吐闭环 | **本轮立项 · 押注** | 归因门 + 步数蒸馏 + E21 |
-| P-26 | HRP 价值门控分层重规划 | **本轮立项（含 P-17 归并）** | 分段标签 + 校准门（E23） |
+| P-22 | EIE 吞吐经济学 | 立项（R6 押注） | d_t 归因 + E19（+SGV 延迟核算） |
+| P-23 | OAI 资产分级供给 | 条件立项（G5）· **T1 大扩容** | 58×Dex1 清单 + WMA-0-Dual 取数 + E20 |
+| P-24 | UAD 统一异常总线 | **本轮立项** | 画像/校准 + E21（与 E22 共享栈） |
+| P-25 | SGV 符号成功谓词 | **本轮立项 · 押注** | 文法/标注 + 开放词汇绑定 + E22 |
+| P-26 | CRM 跨运行记忆 | **本轮条件立项（G5）** | 回放模拟（E23-a）先行 + §5 申请 |
 
 ## 8. 风险表（新增 R-V127–R-V129；R-V101–126 沿用）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-V127 | DLT 闭环行为退化（2609.14146：更快部署改变闭环行为；离线好≠闭环好） | on-policy 状态蒸馏（DAgger 式防漂移）+ golden replay 闭环+F5 实测为唯一裁决门 + 分相位 $T_{\rm contact}^{\max}$ 兜底 + t_inf<30% 押注降级 | 逐级回退：容量蒸馏→仅步数→教师（零等价） |
-| R-V128 | VEG-V2 主塔对齐不足伤 VLA；域内数据与 32 任务分布差 | 表征探针前置门 + adapter 渐进移植 + resize 档位矩阵联测（E19 联动） | V1 旁路档独立成立；原塔关闭点 |
-| R-V129 | HRP 价值失准致误止损/误排序；多价值源（PHM/SGP/WMA-0）冲突 | 校准门 $\delta_{\rm cal}$ + θ_V 保守初始化 + HRP 只产出先验、**仲裁权在 VCR 滞回（单一写者）** + WMA-0 分支双轨不押注 | 价值门禁用 ⟹ 退回 SGP 启发式（R6 行为） |
-| （承）R-V124–126 | pivot 语义 / EIE 归因 / OAI gated | 同 R6（E18/E19/E20 门） | 同 R6 零等价关闭点 |
-| （承）R-V112 | §5 条款未核实 | G5 统一门 | 双轨预备 |
+| R-V127 | UAD：真评测分布漂移使交换性失效（保形覆盖失准）；掩码提案伤感知；消费者误报烧预算 | weighted conformal + 分相位校准 + 注入检出率门（E21）+ 感知回归门 clean ≤1pp + BH-FDR + 消费者级回退 | $\tau=\infty$ ⟹ 无告警，SC2M-6 逐点相等（hash 抽查） |
+| R-V128 | SGV：评测端指令为模板外自由文本/非英文（F26 外推风险）；谓词编译错误错误否定成功；开放词汇误绑定拒真 | 未知模板回退「VLM 单通道 + 告警挂起」；AND 只收紧不放松 + 假阴性受重试预算约束 + $c_o\ge\theta$ 门 + E22 误绑率门 | 谓词关闭 ⟹ VLM 单通道（SC2M-6 行为零等价） |
+| R-V129 | CRM：§5 禁止跨运行状态；环境重置 i.i.d. 使先验无价值；先验自锁 | G5 门（与 P-05/P-23 同批申请）+ E23-a 回放模拟先行验增益上界 + UCB 探索项防锁 | $\mu=\varnothing$ ⟹ 零等价；未放行永久封存 |
+| （承）R-V121–126 | DRG/PHM/DRT/pivot 语义/EIE 归因/OAI gated | 同 R5/R6（E14–E20 门） | 同 R5/R6 零等价关闭点 |
 
 ## 9. 本轮最值得押注的创新点
 
-**一句话**：押注 **P-25 DLT 蒸馏-吞吐闭环**——F25 config.yaml 给出 t_inf 主导的直接证据（8 次去噪×4 图前向），EIE 归因（F5 可测）使收益可预期可复核，命题 16 使蒸馏后 $T_a^*$ 自动重解（DLT×EIE 杠杆相乘），2609.14146 把最大风险（闭环退化）转化成可证伪的评测门，学生仍是单模型合规、回退只需一个 flag——在同构底座（F24/F25）下，「把 6B 的延迟花得更值」是头部方案最不可能已有、而我们证据链最完整的一步；次级押注 P-24-V1（零 VLA 重训的感知旁路，与 resize 旋钮联动的即期收益）。
+**一句话**：押注 **P-25 SGV 符号成功谓词**——F26 实证指令是「5 条改写并联 + 左右空间锚」的可机检规范（语言通道是官方明码提供、头部方案只当字符串喂的消费洼地），把验证器升级为「符号 ∧ VLM」双通道在数学上只收紧不放松（命题 20：假阳性 ≤ min），并用开放词汇绑定直攻「未见物品」这一显式计分场景：0 训练、事件触发延迟可控（并入 EIE 核算）、关闭点零等价、且与 P-24 共享嵌入/校准栈（边际成本近零）；P-26 CRM 的回放模拟（E23-a）可零风险先行。
 
-## 10. 来源（检索日期 2026-12-05；F1–F22 承同日早前轮次）
+## 10. 来源（检索日期 2026-12-05；F1–F22 承同日第 4–6 轮）
 
-1. HF API api/models/unitreerobotics/UnifoLM-WMA-0-Base（gated:auto、siblings、downloads=0）+ UnifoLM-WLA-1.0-Base（gated:False）
-2. https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base/resolve/main/config.yaml（QwenMMDiT / DiT-L / num_inference_timesteps 4 × repeated_diffusion_steps 4 / action_horizon 30 / projector input_dim 120）
-3. https://github.com/unitreerobotics/unifolm-world-model-action README（WMA-0 双功能：Simulation Engine + Policy Enhancement；G1_Dex1_DiverseManip_{Dual,Single}_{256x256,128x128} 公开件）
-4. HF API api/datasets?author=unitreerobotics（45+ G1_Dex1_\* 件 2026-11 批量、G1_WBT_SMPL_Brainco_\*、unitree_sim_isaaclab_usds 2026-12-03，全 gated:False）
-5. GitHub API api/orgs/unitreerobotics/repos（unitree_robotskills 2026-12-04 / unitree_rl_mjlab 2026-12-05 / unibot_submission @edd0a1c9 未变）
-6. https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（metadata 三旋钮/pivot[7]/lower_body[15] 复读一致）
-7. https://unibot.unitree.com（HTTP 567 WAF 持续，无榜单新信号）
-8. export.arxiv.org API：2302.12766（Voltron）/ 2409.12514（TinyVLA）/ 2502.19417（Hi Robot）/ 2506.07639（Fast ECoT）/ 2506.01844（SmolVLA）/ **2609.14146（成功-延迟闭环分析，2026-09-12）** / 2610.30732（SmolVLA-MoE，2026-10-22）
-9. 承前来源：规则手册 §1–§2.2（feishu）、HF collections、unifolm-wla README @0a1aa87b、uni_calib v0.2.1（承 R1–R6）
-10. 理论锚点（公开文献）：一致性蒸馏/渐进蒸馏、DAgger、ECE 校准、Lipschitz 稳定性论证为标准结果
+1. https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora（模型卡：LingBot-VLA 2.0 6.3B + LoRA rank64 + RTX 4090 + 「UniBot G1_Dex1 — 32 tasks, 33,276 episodes」）
+2. https://github.com/Robbyant/lingbot-vla-v2 README（Qwen3-VL-4B 骨干 + Qwen2 动作专家 MoE、60k h 预训练、统一动作空间含腰/头/底盘、DINO-Video/LingBot-Depth 先验、arXiv 2607.06403）
+3. HF API：api/datasets?author=unitreerobotics（100 件、G1_Dex1_\*×58、LeRobot/Apache-2.0/非 gated）；G1_Dex1_Sort_The_Pills resolve meta/info.json（101 集/209,758 帧/30fps/unitree_g1/480×640×4+IR）+ meta/tasks.parquet（5 条改写并联指令）
+4. HF API：UnifoLM-WMA-0-Dual/tree/main（ckpt 16.7GB 公开）、UnifoLM-WMA-0-Base（gated:auto）、三数据集 401（gated 维持）
+5. unibot.unitree.com（HTTP 200，正文 WAF JS 挑战 567）+ html.duckduckgo.com / lite.duckduckgo.com（0 结果，被拦）——榜单无新信号
+6. arXiv API（export.arxiv.org cat:cs.RO）：JEPA-Shield（2026-11-22）、Physics-Grounded STL Monitoring from Image Observations（2026-11-15）、CPNav（2026-11-07）
+7. GitHub API：unibot_submission @edd0a1c9（未变）；uni_calib v0.2.1（2026-11-27，+focus detection + eye-to-hand calibration）；robyk01/unibot；HF：guomeng0820/unibot_ee17_v1（空壳）
+8. 承前来源：规则手册 §1–§2.2（feishu）、HF collections、UnifoLM-WLA-1.0-Base、UNICALIB（承 R1–R6）
+9. 理论锚点（公开文献，仅作方法定位）：split/weighted conformal prediction（Vovk；Tibshirani et al. 2019）、Benjamini–Hochberg FDR、UCB 集中不等式、STL 监控、open-vocabulary detection（GroundingDINO/OWL-ViT）
 <!-- ARTIFACT:END -->
