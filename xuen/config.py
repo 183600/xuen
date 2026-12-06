@@ -350,10 +350,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace_val = _config_value(raw, "workspace", "")
-    if isinstance(workspace_val, (bytes, bytearray, set, frozenset, list, dict)):
-        raise ValueError("workspace")
-    workspace = workspace_val if isinstance(workspace_val, str) else str(workspace_val)
+    workspace = _config_value(raw, "workspace", "")
+    if isinstance(workspace, (int, float)) and not isinstance(workspace, bool):
+        workspace = str(workspace)
+
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
