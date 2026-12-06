@@ -89,6 +89,21 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_workspace(value: Any) -> str:
+    """工作区路径只接受标量。
+
+    list/dict（YAML 结构化值）与 bytes/set（!!binary / !!set）必须带字段名报错，
+    不能 str() 成 Python repr 后当成真实路径：repr 里既藏着无效字符，
+    又会真的创建名为 "[]" 的目录。
+    """
+    if value is None:
+        return ""
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict, tuple)):
+        raise ValueError("workspace 必须是字符串")
+    return str(value)
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -351,10 +366,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    _reject_non_text(raw_ws, "workspace")
-    if isinstance(raw_ws, (list, dict)):
-        raise ValueError("workspace")
-    workspace = str(raw_ws) if raw_ws is not None else ""
+    workspace = _parse_workspace(raw_ws)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
