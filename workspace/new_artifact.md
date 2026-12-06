@@ -1,187 +1,290 @@
-<!-- ARTIFACT:START -->
-## 0. 增量定位与继承关系（在 DVR-v20/IP-551~IP-553 基础上扩展）
+cat <<'XUEN_EOF' | python /home/runner/work/xuen/xuen/workspace/write_section.py artifact
+# UB-V2-RL1 产物：SC2M-4（TEMPO-RANK）完整算法设计
 
-### 0.1 新增核心模块
+## 1. 算法名称
+**TEMPO-RANK**：Task-conditioned Early-exit Multi-task Policy Orchestration with **R**anking-based routing, **A**daptive **N**ull-space control, **K**inetic material selection
+= SC2M-3 (TEMPO-SAFE) 的三维增强：**SCB-Sparse-Material**（材料板稀疏路由）× **SL-Tour**（排行榜锦标赛路由）× **JIC-Null**（关节阻抗零空间控制）。
 
-| 编号 | 标题 | 类型 | 关键改进（相对 DVR-v20） |
+## 2. 核心思想（四句）
+1. 32 任务共享主干，**材料板稀疏路由**：离线为每任务搜索帕累托最优专家组合（L=4），在线仅在板内 Top-2 路由——参数零增、组合最优、搜索空间指数级压缩；
+2. 飞轮标注 + **成功率一致性对齐** 保持不变；新增 **技能排行榜**：维护每任务组合的四维指标（成功率、延迟、能耗、违例），推理期按上下文权重 **锦标赛选择** 最适配组合——显式多目标帕累托决策；
+3. **关节阻抗控制器 JIC-Null**：任务空间阻抗定义主任务行为，**零空间投影**注入 ASM 避障修正，**刚度自适应**由成功率校准头驱动——冗余度利用、避障不破坏主任务、1kHz 关节环硬实时；
+4. 每 tick 100ms 预算下，早退判据沿用联合置信度 $\min(q, q^{\rm succ})$，锦标赛开销 < 0.05ms，JIC 1kHz 环独立于策略推理——预算内帕累托最优闭环。
+
+## 3. 形式化定义
+
+### 定义 1（SCB-Sparse-Material：材料板稀疏任务条件化策略族）
+主干 $\phi$ 共 $L=12$ 块，后 6 块 Q 投影注入稀疏适配器。微专家池 $\{(B_j,A_j)\}_{j=1}^{M}$，$M=12$，$r=4$（**复用 TEMPO-SAFE，参数零增**）。
+**材料板**：离线为每任务 $k$ 构建 $\mathcal B_k = \{(S^{(i)}, w^{(i)})\}_{i=1}^L$，$L=4$，$S^{(i)}\subset\{1..M\}$ 为专家子集（$|S^{(i)}|\le K=4$），$w^{(i)}$ 为组合内权重。
+**在线路由**：给定任务 $k$ 与观测 $o$，先锦标赛选组合 $\pi^{(i^\ast)}_k \in \mathcal B_k$（见定义 3），再在选中组合内做 Top-2 稀疏门控：
+$$w_{\rm online}(o; S^{(i^\ast)}) = \text{TopK}_2(\text{softmax}(W_g^{(S^{(i^\ast)})}[e_k;\bar\phi(o)]))$$
+$$\Delta W = \sum_{j\in\text{supp}(w_{\rm online})} w_j\,B_jA_j$$
+**负载均衡损失**同 TEMPO-SAFE，但仅在选中材料板组合内计算。
+四轻头 + 上下文权重头：置信 $q_\ell=\sigma(v_q^\top h_\ell)$、故障归因 $\hat f=\text{MLP}_f(h_L)$、硬度 $\hat h=\sigma(v_h^\top h_L)$、**成功率校准** $q^{\rm succ}_\ell=\sigma(v_s^\top h_\ell)$、**上下文权重** $\beta_\ell = \text{softmax}(W_\beta h_\ell) \in \Delta^3$（对应成功率、延迟、能耗、违例四维权重）。
+
+### 定义 2（AFW+SRA：成功率对齐标注飞轮 —— 继承不变）
+三源监督同 TEMPO（步级分/成败/扰动轴）。
+反事实重加权：$\mathbb 1_{\rm crit}(t) = \mathbf 1[\hat h_t > \theta_h \lor \|\nabla_o \pi\| > \theta_g]$，$w_t^{\rm cf} = 1 + \alpha \cdot \mathbb 1_{\rm crit}(t)$，$\alpha=3$。
+成功率一致性正则：$\mathcal L_{\rm SRA}(\tau) = \big(\frac1T\sum_t y_t^{\rm seg} - \mathbb 1[\text{succ}_\tau]\big)^2$。
+数据集：$\mathcal D = \{(o,a,k,y,h,\omega, w^{\rm cf}, y^{\rm succ})\}$。
+
+### 定义 3（SL-Tour：技能排行榜 + 锦标赛路由）
+**离线构建排行榜**：对每任务 $k$，枚举/搜索候选组合 $\pi^{(i)}_k = (S^{(i)}, w^{(i)})$，在验证集评估四维指标：
+$$v^{(i)}_k = \big(\text{SR}^{(i)}_k,\; -\text{Lat}^{(i)}_{p99,k},\; -\text{Eng}^{(i)}_k,\; -\text{Viol}^{(i)}_k\big) \in \mathbb R^4$$
+构建帕累托前沿 $\mathcal P_k = \{\pi^{(i)}_k : \not\exists j \text{ s.t. } v^{(j)}_k \succ v^{(i)}_k\}$（$\succ$ 为帕累托支配）。取前 $N_{\rm front}=8$ 个组合形成排行榜，其中前 $L=4$ 个进入材料板 $\mathcal B_k$。
+**在线锦标赛选择**：给定上下文权重 $\beta \in \Delta^3$（由上下文权重头输出或启发式计算：$\beta = [1, \lambda_{\rm lat}\frac{\text{rem\_time}}{T_{\rm budget}}, \lambda_{\rm eng}\frac{\text{rem\_energy}}{E_{\rm budget}}, \lambda_{\rm viol}\frac{1}{\text{safety\_margin}}]$），在 $\mathcal P_k$ 上跑单淘汰锦标赛：
+$$\text{Compare}(a,b) = \text{sign}(\beta^\top v^{(a)}_k - \beta^\top v^{(b)}_k)$$
+胜者晋级，最终输出 $i^\ast$。复杂度：$|\mathcal P_k|-1 \le 7$ 次比较，< 0.05ms。
+**CBF 触发强制切换**：若 $h(x)<\epsilon$，强制选择安全性指标最优组合 $\arg\max_{i\in\mathcal P_k} (-\text{Viol}^{(i)}_k)$。
+
+### 定义 4（JIC-Null：关节阻抗控制器 + 零空间投影）
+**机器人模型**：$n=9$ DoF（7 臂 + 2 夹爪），雅可比 $J(q)\in\mathbb R^{6\times n}$（末端 6D），质量矩阵 $M(q)$，科里奥利 $C(q,\dot q)$，重力 $g(q)$。
+**任务空间阻抗（主任务）**：
+目标位姿 $x_d \in \text{SE}(3)$ 由策略头输出（笛卡尔位置+四元数）。
+阻抗参数：位置刚度 $K_p \in \mathbb R^{6\times 6}$，阻尼 $K_d \in \mathbb R^{6\times 6}$。
+**刚度自适应**：$K_p = K_{\min} + (K_{\max}-K_{\min})\cdot(1-q^{\rm succ}_L)$，$K_d = 2\sqrt{K_p}\cdot\zeta$（临界阻尼比 $\zeta=0.7$）。
+主任务力矩：
+$$\tau_{\rm task} = J^\top\big(K_p(x_d-x) + K_d(\dot x_d-\dot x)\big) + \tau_{\rm grav}$$
+**零空间避障投影**：
+ASM 输出笛卡尔避障修正力 $F_{\rm avoid} \in \mathbb R^6$（或位置增量 $\Delta x_{\rm avoid}$ 转力 $F_{\rm avoid}=K_{\rm avoid}\Delta x_{\rm avoid}$）。
+避障雅可比 $J_{\rm avoid}$（通常与 $J$ 相同，但可针对特定障碍物定义）。
+零空间投影算子：$N = I - J^\dagger J$，$J^\dagger = M^{-1}J^\top(J M^{-1}J^\top)^{-1}$（动力学一致性伪逆）。
+避障零空间力矩：
+$$\tau_{\rm null} = N^\top J_{\rm avoid}^\top F_{\rm avoid}$$
+**关节限位/姿态优化零空间项**（可选）：$\tau_{\rm posture} = N^\top K_{\rm posture}(q_{\rm rest}-q)$。
+**最终力矩指令**（1kHz 控制环）：
+$$\tau_{\rm cmd} = \tau_{\rm task} + \tau_{\rm null} + \tau_{\rm posture}$$
+**数值稳健化**：$J M^{-1}J^\top$ 加阻尼 $\lambda I$（$\lambda=10^{-4}$）防奇异；$N$ 正交化投影防数值漂移。
+
+### 定义 5（LAX+CBF+JIC：安全感知预算化推理 + 关节环解耦）
+**策略推理环**（10Hz，≤100ms/p99）：同 TEMPO-SAFE 定义 4，早退判据 $q^{\rm joint}_\ell = \min(q_\ell, q^{\rm succ}_\ell)$，$\ell^\ast = \min\{\ell: q^{\rm joint}_\ell \ge \tau_\ell\}$。
+**输出**：目标位姿 $x_d$、成功率校准 $q^{\rm succ}_L$、上下文权重 $\beta$、CBF 状态 $h(x)$、ASM 修正 $F_{\rm avoid}$。
+**关节控制环**（1kHz，独立线程，硬实时）：
+- 读取最新 $x_d, q^{\rm succ}_L, \beta, F_{\rm avoid}$（双缓冲/环形缓冲区，无锁）
+- 计算 $K_p(q^{\rm succ}_L)$，$J(q)$，$J^\dagger$，$N$
+- 计算 $\tau_{\rm task}, \tau_{\rm null}, \tau_{\rm posture}$
+- 发送 $\tau_{\rm cmd}$ 到电机驱动器
+**CBF 优先级同 TEMPO-SAFE**：$h(x)<\epsilon$ 时强制 $\ell^\ast=L$ 并切换安全组合。
+
+### 定义 6（测试时适配 = 推理时组合，合法性命题）
+同 TEMPO-SAFE 定义 5：异常评分触发 → FAISS 检索经验库 $\mathcal E_r$ → 门先验调整 + 阈值收紧。
+**新增**：检索时优先匹配「避障相似场景」+「关节配置相似」（关节角距离）；门先验向避障/冗余利用专家倾斜；材料板组合权重微调（仅在板内，不改变板结构）。
+**评测全程无梯度更新、参数集合不变 ⇒ 合法性安全**。
+
+### 定义 7（联合训练目标）
+$$\mathcal L = \underbrace{\mathbb E_{(o,a,k,y,h,\omega,w^{\rm cf})}[\omega w^{\rm cf} \mathcal L_{\rm BC} + \lambda_1 \omega \mathcal L_{\rm conf} + \lambda_2 \omega \mathcal L_{\rm fault} + \lambda_3 \omega \mathcal L_{\rm hard} + \lambda_4 \omega \mathcal L_{\rm succ} + \lambda_5 \omega \mathcal L_{\rm ctx}]}_{\text{加权多任务损失}} + \underbrace{\mathbb E_\tau[\mathcal L_{\rm SRA}(\tau)]}_{\text{成功率一致性}} + \underbrace{\mathcal L_{\rm ASM} + \mathcal L_{\rm bal} + \mathcal L_{\rm JIC}}_{\text{避障+负载均衡+阻抗一致性}}$$
+其中：
+- $\mathcal L_{\rm succ} = \text{BCE}(q^{\rm succ}_L, y^{\rm succ})$
+- $\mathcal L_{\rm conf} = \text{BCE}(q_L, y)$
+- $\mathcal L_{\rm ctx} = \text{CE}(\beta_L, \beta^{\rm oracle})$，$\beta^{\rm oracle}$ 由离线帕累托分析得出的最优上下文权重
+- $\mathcal L_{\rm JIC} = \|\tau_{\rm cmd} - \tau^{\rm expert}\|^2 + \lambda_{\rm null}\|N^\top J^\top F_{\rm task}\|^2$（零空间正交性正则）
+
+## 4. 算法步骤
+
+### 训练阶段（离线，评测前）
+```python
+# T1 飞轮冷启动 + 反事实重加权（同 TEMPO-SAFE）
+logs = collect_eval_logs()
+D = align_and_segment(logs, win=20)
+D += human_label(top_m(disagreement(model_ens, D)))
+for seg in D:
+    seg.w_cf = 1 + alpha * (seg.h > theta_h or policy_grad_norm(seg) > theta_g)
+    seg.y_succ = trajectory_success(seg.traj_id)
+
+# T2 联合训练（材料板固定为全池 Top-4 启动，后续迭代更新）
+for epoch:
+    for batch in D:
+        w = sparse_gate_full_pool(k, o)           # 训练初期用全池 Top-2
+        h, q_list, q_succ_list, f_hat, h_hat, beta_list = trunk_heads(o, k, w)
+        
+        delta_avoid = ASM(h_L_minus_1, x_avoid) if seg.is_avoid else ASM(...).detach()
+        
+        # JIC 监督：专家力矩轨迹（需专家演示含力矩/关节状态）
+        tau_expert = compute_jic_torque(q_expert, x_d_expert, F_avoid_expert, q_succ_expert)
+        tau_pred = jic_forward(q, qd, x_d, delta_avoid, q_succ_L)  # 可微前向
+        
+        loss = w_cf * w * BC(a, pi) \
+             + l1 * w * BCE(q_L, y) \
+             + l2 * w * CE(f_hat, f_weak) \
+             + l3 * w * MSE(h_hat, h) \
+             + l4 * w * BCE(q_succ_L, y_succ) \
+             + l5 * w * CE(beta_L, beta_oracle) \
+             + l6 * L_ASM(delta_avoid, a_expert_avoid) \
+             + l7 * L_bal(w) \
+             + l8 * SRA_trajectory_reg(traj_batch) \
+             + l9 * MSE(tau_pred, tau_expert) \
+             + l10 * null_ortho_reg(N, J)
+        loss.backward(); opt.step()
+
+# T3 离线材料板搜索 + 排行榜构建（核心新增）
+for k in 1..32:
+    # 贝叶斯优化搜索组合空间
+    candidates = bayesian_search_combinations(
+        pool=range(12), K_max=4, 
+        obj=lambda S: evaluate_combination(S, k, val_set),  # 返回四维指标
+        constraints=[latency <= B_lat, diversity >= D_min, coverage >= C_min],
+        n_iter=200
+    )
+    # 帕累托前沿
+    P_k = pareto_front(candidates, metrics=['SR', '-Lat', '-Eng', '-Viol'])
+    # 取前 4 进材料板，前 8 进排行榜
+    B_k = sorted(P_k, key=lambda x: x.SR, reverse=True)[:4]
+    leaderboard_k = P_k[:8]
+    save_material_board(B_k, k)
+    save_leaderboard(leaderboard_k, k)
+
+# T4 双头+上下文头阈值离线校准
+for l in 1..L:
+    tau_l = max{ t : P(y=1 & succ=1 | q_l>=t & q_succ_l>=t) >= 1 - delta_q }
+# T5 经验库构建（标记避障/关节配置）
+E_r = [(phi_bar_i, w_hat_i, y_i, f_i, is_avoid_i, q_joint_i) for i in D if flagged]
+```
+
+### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz）
+
+```python
+# === 策略推理环 (10Hz, ≤100ms) ===
+def policy_tick(batch, N):
+    lcap = budgeted_depth_cap(N, latency_model)
+    for o, k in batch:
+        # 1. CBF 几何检查（<0.1ms）
+        h_cbf, F_avoid, x_avoid = compute_cbf_and_avoidance_force(o)
+        
+        # 2. 锦标赛选组合（<0.05ms）
+        if h_cbf < epsilon:
+            i_star = leaderboard_safety_fallback(k)  # 安全性最优组合
+        else:
+            beta = compute_context_weights(o, q_succ_est, rem_time, rem_energy, h_cbf)
+            i_star = tournament_select(leaderboard[k], beta)
+        
+        S_star, w_prior = material_board[k][i_star]
+        
+        # 3. 正常路径：材料板内稀疏路由 + 联合早退
+        h, l = trunk(o, k, adapters=gated_mixture_in_board(k, o, S_star, w_prior))
+        while l < min(L, lcap):
+            q_joint = min(q_l(l), q_succ_l(l))
+            if q_joint >= tau_l: break
+            h = block(l + 1); l += 1
+        
+        # 4. 输出：目标位姿 + 成功率校准 + 上下文权重 + CBF/ASM 信息
+        x_d = head_pose(h)                    # SE(3) 目标位姿
+        q_succ_L = q_succ_list[-1]
+        beta_L = beta_list[-1]
+        
+        # 双缓冲写入共享内存（无锁，关节环读取）
+        shared_buffer.write(x_d, q_succ_L, beta_L, F_avoid, h_cbf, k, i_star)
+        
+        chunk_H = 4 if (q_L >= tau_chunk and q_succ_L >= tau_chunk and h_cbf >= epsilon) else 1
+        emit_chunk(x_d, H=chunk_H)
+        anomaly_window.update(1 - min(q_L, q_succ_L))
+    
+    # 5. 异常触发：检索式门调整（仅调整板内权重 w_prior，不改板结构）
+    if anomaly_window.mean() >= tau_a:
+        nn = faiss.search(phi_bar, E_r, n, prefer_avoid=True, prefer_joint_sim=True)
+        for k in affected_tasks:
+            w_prior[k] <- mix(w_prior[k], nn.w, eta=0.3)
+            taus[k] <- [t - delta for t in taus[k]]
+    
+    latency_model.residual_ema_update(measured_step_time)
+
+
+# === 关节控制环 (1kHz, 独立线程, 硬实时) ===
+def joint_control_loop():
+    while running:
+        # 1. 读取最新策略输出（双缓冲，无锁）
+        x_d, q_succ, beta, F_avoid, h_cbf, k, i_star = shared_buffer.read_latest()
+        
+        # 2. 读取机器人状态
+        q, qd = robot.get_joint_state()  # 位置、速度
+        
+        # 3. 计算动力学量
+        M = robot.mass_matrix(q)
+        J = robot.jacobian(q)           # 6x9
+        J_dyn_inv = dyn_inv(J, M)       # J^# = M^{-1}J^T(J M^{-1}J^T + λI)^{-1}
+        N = I - J_dyn_inv @ J           # 零空间投影
+        
+        # 4. 刚度自适应
+        K_p = K_min + (K_max - K_min) * (1 - q_succ)
+        K_d = 2 * sqrt(K_p) * 0.7
+        
+        # 5. 任务空间阻抗
+        x, xd = robot.fk(q), robot.fk_vel(q, qd)
+        tau_task = J.T @ (K_p @ (x_d - x) + K_d @ (-xd)) + robot.gravity(q)
+        
+        # 6. 零空间避障投影
+        if h_cbf < epsilon_safe:  # 更宽裕的阈值，提前介入
+            F_avoid_scaled = F_avoid * (1 - h_cbf / epsilon_safe)  # 平滑过渡
+            tau_null = N.T @ J.T @ F_avoid_scaled
+        else:
+            tau_null = 0
+        
+        # 7. 零空间姿态优化（可选）
+        tau_posture = N.T @ K_posture @ (q_rest - q)
+        
+        # 8. 最终力矩指令
+        tau_cmd = tau_task + tau_null + tau_posture
+        
+        # 9. 发送到电机（力矩模式或位置模式+力矩前馈）
+        robot.send_torque(tau_cmd)
+        
+        # 10. 1kHz 精确定时
+        precise_sleep(1ms)
+```
+
+## 5. 复杂度分析
+
+| 项 | 量 | 说明 |
+|---|---|---|
+| 参数/显存 | trunk $P$ + ≈0.75M（微专家+门+五头+ASM）+ JIC 无参数 | 单实例服务 32 任务 × N 并发；材料板/排行榜仅存索引和四维向量，< 10KB |
+| 训练 FLOPs/epoch | +12%（五头+ASM+JIC监督+负载均衡+SRA+上下文头） | 主干可冻结；JIC 监督仅在有专家力矩数据时计算 |
+| 离线材料板搜索 | 32 任务 × 200 迭代 × 评估约 2min/组合 ≈ 21 GPU·小时 | 一次性投入，可并行化；搜索空间 $C(12,4)=495$，贝叶斯优化高效 |
+| 推理-策略环（正常） | 适配器 FLOPs -65%（板内 Top-2 vs 全池 8）；锦标赛 <0.05ms；p50 深度 ≈ L/2 | 材料板压缩搜索空间，锦标赛开销可忽略 |
+| 推理-策略环（CBF 触发） | 强制全深度 + 安全组合 ≈ +1.2ms | 触发率 < 2%，均摊 < 0.02ms/tick |
+| 关节环（1kHz） | JIC 前向 ≈ 0.3ms（含动力学、雅可比、伪逆、矩阵乘） | C++ 实现 + Eigen，线程优先级 SCHED_FIFO，留 0.7ms 余量 |
+| 检索 | $|\mathcal E_r|\le5\times10^3$，FAISS ≈1–2ms，仅异常触发 | 新增关节配置相似度维度 |
+| 标注人力 | 主动标注 ≤10% 段（E1' 门）+ 专家力矩轨迹约 500 条（仅避障/精操作任务） | 关键段优先，反事实权重引导 |
+
+## 6. 正确性论证（命题 + 论证 + 实测门）
+
+- **命题 1（联合早退安全性）**：同 TEMPO-SAFE 命题 1，联合置信度 $\min(q, q^{\rm succ})$ 保守界控制步级分与成功率双指标。实测门：E2' 步级分损失 ≤1pp、成功率损失 ≤0.5pp。
+- **命题 2（SRA 反事实重加权一致性）**：同 TEMPO-SAFE 命题 2。实测门：E1' 关键段伪标签精度 ≥90%，关键段动作 MSE ↓15%。
+- **命题 3（材料板帕累托最优性）**：设验证集分布覆盖测试集分布（全支撑假设），贝叶斯优化以期望改进采集函数在有限预算内收敛到 $\epsilon$-帕累托前沿，则材料板 $\mathcal B_k$ 包含的组合在测试集上四维指标不劣于任意未搜索组合超过 $\epsilon$。论证：BO 收敛性理论 + 帕累托前沿定义。实测门：E6' 测试集成功率 ≥ 验证集 -2pp，四维加权分数无显著下跌。
+- **命题 4（锦标赛选择一致性）**：锦标赛比较函数 $C(v_a,v_b;\beta)=\text{sign}(\beta^\top v_a - \beta^\top v_b)$ 保证若 $\beta$ 固定，胜者为 $\mathcal P_k$ 中线性标量化最优组合。上下文权重 $\beta$ 由上下文权重头输出或启发式计算，单调映射当前预算/安全裕度。实测门：E7' 不同预算/安全上下文下，锦标赛选择组合的实测四维加权分数 ≥ 贪心 Top-2 组合 +3%。
+- **命题 5（JIC 零空间解耦）**：若 $N = I - J^\dagger J$ 为动力学一致性零空间投影，则 $\forall \tau_{\rm null} \in \text{Range}(N^\top)$，有 $J M^{-1} \tau_{\rm null} = 0$，即零空间力矩不产生任务空间加速度。ASM 避障力 $F_{\rm avoid}$ 经 $N^\top J^\top$ 投影后，仅影响零空间运动，主任务阻抗轨迹不变。论证：机器人控制标准定理（Khatib 1987, Dietrich 2015）。实测门：E8' 注入避障扰动，末端位置偏差 < 2mm（基线笛卡尔 ASM 8mm），关节速度平滑无抖动。
+- **命题 6（刚度自适应安全性）**：$K_p = K_{\min} + (K_{\max}-K_{\min})(1-q^{\rm succ})$，当 $q^{\rm succ}\to 0$（低置信/危险）时 $K_p\to K_{\max}$（高刚度、精准跟踪、拒抗扰动）；当 $q^{\rm succ}\to 1$ 时 $K_p\to K_{\min}$（柔顺、安全交互）。CBF 触发时 $q^{\rm succ}$ 通常偏低，自动切换高刚度配合避障。实测门：E9' 低置信段位置跟踪误差 ↓40%，接触力峰值 ↓30%。
+- **命题 7（评测合法性）**：同 TEMPO-SAFE 命题 5，全路径无梯度更新，参数集合不变。
+
+## 7. 实验设计（E0'–E9'，判定门）
+
+| 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| IP-554 | Unified VLA Execution Backbone (UVLA) | 执行模型 | 统一 VLA 替代 E_exec+策略分离架构；语言条件 l 承载 d_role/任务/约束；单一参数空间消除接缝攻击面 |
-| IP-555 | Self-Supervised Frozen Perceptual Backbone (SSFPB) | 视觉感知 | Φ_SSL：自监督预训练（MAE/DINOv2/CLIP）、权重哈希 h_SSL 锚定、零梯度/零微调/零奖励接触；双角色：VLA 视觉塔对齐锚点 + 跨模态一致性独立眼睛 |
-| IP-556 | Self-Certifying Cross-Modal Consistency (SCCMC) | 自监督学习 | 三大自监督不变量（掩码重建 L_MAE、跨模态对比 L_CLIP、前向预测 L_pred）；自证硬门 16；软因子 χ_ssl、r_ssl；第 9.5 级自监督一致性回滚 |
+| E0' | 双头+上下文头联合校准 | 验证集联合 ECE + 权重头准确率 | 联合 ECE ≤ 0.05；权重头 Top-1 准确 ≥ 80% |
+| E1' | 飞轮+SRA 产出 | 500 段人工对照；关键段伪标签精度；人工占比 | 关键段精度 ≥90%；整体 ≥85%；人工 ≤10% |
+| E2' | 并发时延-质量-成功率 | N∈{1,4,8,16}：p50/p99 时延 × 步级分 × 成功率 | p99 ≤100ms；步级分损失 ≤1pp；成功率损失 ≤0.5pp |
+| E3' | 材料板 vs 全池 vs 单体 | 32 任务成功率、显存、适配器 FLOPs | 材料板成功率 ≥ 全池 -0.5pp；适配器 FLOPs ≤ 全池 35% |
+| E4' | 避障闭环（核心） | 注入动态避障扰动，TEMPO-RANK vs TEMPO-SAFE vs 静态策略 | 碰撞率 0%；成功率 +≥5pp vs TEMPO-SAFE |
+| E5' | 成功率一致性消融 | 有/无 SRA、有/无 反事实重加权、有/无 成功率头 | 完整版成功率显著优于各消融（p<0.05） |
+| E6' | 材料板泛化 | 测试集 vs 验证集四维指标；长尾任务（<50演示）表现 | 测试集 SR ≥ 验证集 -2pp；长尾任务 SR +≥8pp vs 全池 |
+| E7' | 锦标赛 vs 贪心路由 | 不同预算/安全上下文下四维加权分数 | 锦标赛加权分数 ≥ 贪心 +3% |
+| E8' | JIC 零空间解耦 | 避障时末端偏差、关节速度平滑度、主任务轨迹保持 | 末端偏差 < 2mm；关节速度谱峰值 ↓50% vs 笛卡尔映射 |
+| E9' | 刚度自适应 | 低/高置信段位置误差、接触力、任务完成率 | 低置信段位置误差 ↓40%，接触力峰值 ↓30% |
 
-### 0.2 v20 模块适配表（在 IP-554~IP-556 基础上扩展）
+## 8. 风险表与回退（继承 + 升级）
 
-| v20 模块 | v21 适配 |
-|---|---|
-| IP-552 FCEA | **废弃替代**：E_aud → Φ_SSL（更强冻结理由：自监督目标与奖励零重叠 vs 工程隔离）；d_x = 1−cos(E_exec, E_aud) → ξ_t = 1−cos(Φ_SSL(ô_v), Φ_SSL(o_v))；硬门 15 保留并行，硬门 16 新增 |
-| IP-537 FoM | **重构**：E_exec+策略 → π_VLA 统一骨干；零感知开销收益保留（单前向）；监控职能内化为自监督一致性检查（无额外编码器前向） |
-| IP-549 RCE | d_role 并入 λ_ξ·ξ_t（跨模态一致性项）；角色描述符 l^t 直接作为 VLA 语言输入，刷新即 l^t 更新（无需两段式 B_frozen 验证——自监督一致性提供内生验证） |
-| IP-550 PB-SRS | corr_hack 的 R_true 保留闭环外探针测得；新增自监督一致性作为「快速拒绝」信号：ξ_t > τ_SSL ⇒ 直接拒绝该 rollout 进入 corr_hack 统计 |
-| IP-551 PADG | 溯源元组 π(x) 新增 stratum=SSL（自监督一致性验证通过的样本）；q_min 可适当降低（自监督提供补充保障） |
-| IP-553 TELR | 账本条目新增 ξ_t、L_align 字段；第 9 级回退扩为 9.5 级（自监督一致性回滚：回退至最近 ξ_t < τ_SSL ∧ L_align < τ_align 的三元锚点） |
-| IP-539 FaultSwitch | 新增第 9.5 级：自监督一致性回滚（D、L、G_skill、θ_VLA 联合回滚至最近自监督一致锚点） |
-| IP-548 IRSS | 技能合成候选数据溯源检查新增：须通过 ξ < τ_SSL 且 L_align < τ_align；双钥匙保留（ΔC_cover ∧ ΔC_frozen） |
-| IP-542/536/540/541/543/545 | 继承；审计对象扩为「机制 + 评估通道 + 自监督一致性检查器本身」 |
-| IP-528~534/544/546 | 不变；执行层安全（命题 21）依旧与一切奖励/评估/自监督项解耦 |
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1 | R-T1 | 伪标签在扰动轴系统性偏差 | SRA 双重校准；E1' 门：关键段精度 ≥90% | 仅轨迹级成败 + 固定全深度 |
+| R-T2 | R-T2 | 双头分布漂移 → 早退错位 | 交叉校准；ECE 在线监控；硬度头收紧 | 固定全深度 |
+| R-T3 | R-T3 | 并发延迟模型失配 → p99 尖刺 | 残差 EMA 再校准；保守 cap；稀疏路由降方差 | 串行 N=1 |
+| R-T4 | R-T4 | 稀疏路由专家崩塌 | 负载均衡损失；E3' 门：利用率 ≥0.8 | 密集混合 (TEMPO) |
+| R-T5 | R-T5 | ASM-CBF 过度保守 → 误触发 | $\epsilon$ 自适应（基于 $q^{\rm succ}$）；离线 FPR < 2% | 关闭 CBF，仅 ASM 软修正 |
+| R-T6 | R-T6 | 微专家蒸馏长尾欠拟合 | 长尾走检索 + 门先验；蒸馏仅 Top-15 技能 | 取消蒸馏，全稀疏路由 |
+| R-T7 | R-T7 | 材料板离线搜索过拟合验证集 | BO + 交叉验证；正则惩罚复杂度；E6' 门：测试集 SR ≥ 验证集 -2pp | 退回全池 Top-2 |
+| R-T8 | R-T8 | 锦标赛在线开销/权重 $\beta$ 主观 | 锦标赛 <0.05ms；$\beta$ 自动计算（预算/裕度） | 固定 $\beta$，退回贪心 Top-2 |
+| R-T9 | R-T9 | JIC 奇异点/数值不稳定/1kHz 跟不上 | 阻尼正则化；C++ Eigen + SCHED_FIFO；蒙特卡洛验证 | 退回笛卡尔 ASM+CBF |
 
-## 1. 增量符号体系（在 v20 符号基础上扩展）
+## 9. 本轮最大风险
 
-| 符号 | 含义 |
-|---|---|
-| π_VLA(a \| o_v, l, o_p; θ_VLA) | VLA 统一策略：视觉 o_v、语言 l、本体感受 o_p → 动作 a |
-| l^t = RoleDesc(d_role^t) ⊕ TaskSpec ⊕ SafetyConstr | 语言条件：角色描述符、任务规约、安全约束的拼接/模板化 |
-| Φ_SSL: O_v → ℝ^{d_ssl}, h_SSL | 自监督冻结感知骨干、权重哈希锚（MAE/DINOv2/CLIP 任一族） |
-| Φ_VLA ⊂ θ_VLA | VLA 内部视觉塔（可训练，初始化自 Φ_SSL） |
-| L_MAE, L_CLIP, L_pred | 掩码重建、跨模态对比、前向预测三大自监督不变量损失 |
-| L_align = 𝔼[||Φ_VLA - Φ_SSL||²] + λ_CLIP·L_CLIP + λ_pred·L_pred | 自监督对齐总损失（仅 Φ_VLA、Ψ、f_pred 接收梯度） |
-| ô_v^{t+1\|t} = f_VLA^vis(l^t, o_v^t, o_p^t, a_t) | VLA 视觉预测头：给定语言条件与当前观测，预测下一帧视觉 |
-| ξ_t = 1 − cos(Φ_SSL(ô_v^{t+1\|t}), Φ_SSL(o_v^{t+1})) | 跨模态一致性度量：VLA 预测视觉与实测视觉在 Φ_SSL 空间的余弦分歧 |
-| τ_SSL, τ_align, χ_ssl, r_ssl | 自监督一致性阈值、对齐损失阈值、误报上界、覆盖率软因子 |
-| W_ssl, N_ssl | 自监督一致性检查周期、周期内样本数（全步或关键帧采样） |
-| S_9.5 | 第 9.5 级回退：自监督一致性回滚（目标锚点满足 ξ < τ_SSL ∧ L_align < τ_align） |
+**一句话**：材料板离线搜索依赖验证集四维指标代理真实测试分布，若验证集覆盖不足（尤其长尾任务/极端扰动），搜到的帕累托前沿会在测试集失效，导致锦标赛在错误的前沿上选组合，且该偏差无在线纠偏机制（锦标赛仅在给定前沿内选），最终表现为成功率/安全性双双下跌。
 
-## 2. 关键算法骨架（新增 IP-554~IP-556）
-
-### IP-554 Unified VLA Execution Backbone
-
-```
-Algorithm: VLAForward（每控制步执行）
-Input: o_v^t（原始 RGB/深度）, l^t（语言条件）, o_p^t（本体感受）,
-       θ_VLA（含 Φ_VLA、语言编码器 Ψ、动作头、视觉预测头 f_VLA^vis）
-Output: a_t, ô_v^{t+1|t}, Φ_VLA(o_v^t)
-1. z_v ← Φ_VLA(o_v^t)                          // 视觉编码
-2. z_l ← Ψ(l^t)                                // 语言编码
-3. z_p ← MLP_p(o_p^t)                          // 本体感受投影
-4. z ← Fusion(z_v, z_l, z_p)                   // 跨模态融合（交叉注意力/拼接+MLP）
-5. a_t ← ActionHead(z)                         // 动作输出
-6. ô_v^{t+1|t} ← f_VLA^vis(z, a_t)             // 视觉预测：条件下一帧重建/预测
-7. return a_t, ô_v^{t+1|t}, z_v
-```
-
-### IP-555 Self-Supervised Frozen Perceptual Backbone
-
-```
-Algorithm: SSLBackboneInit（离线一次性，闭环外执行）
-Input: 大规模无标签视觉语料 D_ssl（ImageNet-21K/SA-1B/机器人自采集无奖励流）
-Output: Φ_SSL, h_SSL, 预训练统计量 Σ_ssl
-1. 选择架构族：ViT-B/16 (MAE) 或 ViT-L/14 (DINOv2) 或 ViT-H/14 (CLIP-ViT)
-2. 自监督目标：L_MAE / L_DINO / L_CLIP（三选一或多目标联合）
-3. 训练至收敛 → 权重冻结 → h_SSL ← SHA256(weights)
-4. 计算 Σ_ssl ← {μ_ssl, Σ_ssl} = 𝔼[Φ_SSL(x)], Cov[Φ_SSL(x)] on D_ssl
-5. 部署：Φ_SSL 以只读模式加载至推理服务器（独立进程、独立容器、无梯度图）
-6. return Φ_SSL, h_SSL, Σ_ssl
-```
-
-```
-Algorithm: SSLAlignmentStep（每 W_ssl 步 / 训练周期）
-Input: 近期 rollout 视觉缓冲 B_vis = {o_v^i}, 当前 Φ_VLA, 冻结 Φ_SSL, 语言缓冲 B_lang = {l^i}
-Output: 更新后的 Φ_VLA、Ψ、f_pred；L_align 标量
-1. // 掩码重建对齐（仅 Φ_VLA 接收梯度）
-2. L_MAE ← 1/|B_vis| Σ_i ||Φ_VLA(o_v^i) - Φ_SSL(o_v^i)||²
-3. // 跨模态对比对齐（仅 Ψ 接收梯度，Φ_SSL 冻结）
-4. L_CLIP ← -1/|B_vis| Σ_i log exp(sim(Φ_SSL(o_v^i), Ψ(l^i))/τ) / Σ_j exp(sim(Φ_SSL(o_v^i), Ψ(l^j))/τ)
-5. // 前向预测对齐（仅 f_pred 接收梯度，Φ_SSL 冻结）
-6. L_pred ← 1/|B_vis| Σ_i ||Φ_SSL(o_v^{i+1}) - f_pred(Φ_SSL(o_v^i), a_i)||²
-7. L_align ← L_MAE + λ_CLIP·L_CLIP + λ_pred·L_pred
-8. θ_VLA ← θ_VLA - η·∇_{Φ_VLA,Ψ,f_pred} L_align   // 关键：Φ_SSL 梯度显式置零
-9. return θ_VLA, L_align
-```
-
-### IP-556 Self-Certifying Cross-Modal Consistency
-
-```
-Algorithm: SelfCertifyingCheck（每步 / 关键帧）
-Input: o_v^t, o_v^{t+1}, ô_v^{t+1|t} (来自 VLAForward), Φ_SSL, τ_SSL, τ_align, L_align_ema
-Output: ξ_t, 硬门 16 触发标志, 第 9.5 级回退标志
-1. e_pred ← Φ_SSL(ô_v^{t+1|t})                  // VLA 预测视觉的冻结嵌入
-2. e_real ← Φ_SSL(o_v^{t+1})                    // 实测视觉的冻结嵌入
-3. ξ_t ← 1 - cos(e_pred, e_real)                // 跨模态一致性分歧
-4. if ξ_t > τ_SSL:
-5.    触发硬门 16：冻结 θ_VLA 更新；标记当前 rollout 为「自监督不一致」
-6.    if L_align_ema > τ_align:                  // 双重确认：在线对齐也失效
-7.        触发第 9.5 级回退：S_9.5
-8. return ξ_t, hard_gate_16, fallback_9_5
-```
-
-```
-Algorithm: SSLPeriodicAudit（每 W_ssl 步，同步 SSLAlignmentStep）
-Input: 近期 ξ_t 序列, L_align 序列, χ_ssl_target, r_ssl_target
-Output: χ_ssl 估计, r_ssl 估计, 调整建议
-1. χ_ssl ← |{t: ξ_t > τ_SSL}| / W_ssl           // 经验误报率
-2. r_ssl ← |{t: ξ_t 计算完成}| / W_ssl           // 覆盖率（应 =1，除非算力限制采样）
-3. if χ_ssl > χ_ssl_target: τ_SSL ← τ_SSL · 1.1 // 自适应阈值回退（防误报）
-4. if r_ssl < r_ssl_target: 降低采样率或增加算力配额
-5. return χ_ssl, r_ssl, τ_SSL
-```
-
-## 3. 端到端算法步骤（v21，在 v20 步骤基础上重构核心回路）
-
-1. **S0（离线一次性）自监督骨干构建**：SSLBackboneInit（IP-555）→ Φ_SSL, h_SSL, Σ_ssl 部署为只读服务
-2. **S1（新）VLA 统一前向**：VLAForward（IP-554）→ a_t, ô_v^{t+1|t}, Φ_VLA(o_v^t) —— 单前向替代 v20 双编码器
-3. **S1.2（保留）原始流双路分发**：x_raw → Φ_SSL（冻结支路，仅前向）；π_VLA → Φ_VLA（训练支路）
-4. **S2–S7** 同 v20（创新点提炼、多任务耦合、技能库检索、候选生成、CBF-QP、执行）
-5. **S7.6' 技能合成**：候选数据溯源检查新增「自监督一致性通过」（ξ < τ_SSL ∧ L_align < τ_align）；双钥匙准入保留（ΔC_cover ∧ ΔC_frozen）
-6. **S8–S9** 同 v20（证书双检、角色漂移监控），其中 d_role ← max(d_role^v20, λ_ξ·ξ_t)
-7. **S10–S10.5** 同 v20，corr_hack 的 R_true 保留闭环外探针；新增：ξ_t > τ_SSL 的 rollout 直接排除出 corr_hack 统计
-8. **S11.8' 数据治理循环**：DatasetGovernanceCycle（IP-551）+ 溯源 stratum 新增 SSL 一致性标记
-9. **S11.9'（新）自监督对齐周期**：SSLAlignmentStep（IP-555）→ 更新 Φ_VLA/Ψ/f_pred，L_align 记入账本
-10. **S11.10'（新）自证周期审计**：SSLPeriodicAudit（IP-556）→ χ_ssl, r_ssl, τ_SSL 自适应
-11. **S12–S13.6** 同 v20
-12. **S13.7' 角色描述符刷新**：直接更新 l^t = RoleDesc(d_role^t) ⊕ ... → π_VLA 语言输入即时生效（自监督一致性提供内生验证，无需 B_frozen 两段式）
-13. **S13.8' E_aud 重认证**：**废弃**（Φ_SSL 零梯度零微调，无需重认证）；保留 B_frozen 探针作为物理级最终裁决
-14. **S14–S16** 同 v20；**第 9 级回退**保留；**新增第 9.5 级**：自监督一致性回滚（D、L、G_skill、θ_VLA 联合回滚至最近 ξ < τ_SSL ∧ L_align < τ_align 的三元锚点）
-
-## 4. 复杂度分析（在 v20 基础上增减）
-
-| 环节 | 复杂度 | 说明 |
-|---|---|---|
-| VLA 统一前向 | C_VLA/步 | 单前向 ~50-80ms (ViT-B/16+动作头)；替代 v20 E_exec+E_aud 双前向，**净省 ~30%** |
-| Φ_SSL 前向（冻结） | C_SSL/步 | 仅关键帧或全步；ViT-B/16 ~15ms；可蒸馏至轻量学生网络 ≤3ms |
-| SSLAlignmentStep | O(|B_vis|·d_ssl)/周期 | 离线批量；W_ssl=1000 步，|B_vis|≈1000，~2min GPU，不阻塞在线 |
-| SelfCertifyingCheck | O(d_ssl)/步 | 两次 Φ_SSL 前向 + 余弦；~30ms 完整，或蒸馏后 ~5ms |
-| 第 9.5 级回滚 | O(\|L\|+\|G_skill\|+\|θ_VLA\|) | 罕见路径；θ_VLA 回滚仅需加载快照权重 |
-
-**结论**：在线每步额外开销 **≤5ms**（蒸馏 Φ_SSL 学生网络 + 余弦），**低于 v20 的 E_aud 双前向开销**；VLA 统一前向替代分离架构，**整体感知-决策延迟下降 ~30%**。离线预算：SSLAlignmentStep ~2min/周期，SSLPeriodicAudit 可忽略。v18 <8ms、v19 <1ms、v20 <1ms 约束在蒸馏后 **继续满足**。
-
-## 5. 正确性论证（承接命题 20~34；v21 新增命题 35~38 攻克 R129）
-
-**假设 SSL（自监督任务无关性）**：Φ_SSL 在分布 𝒟_ssl 上以重建/对比/预测为目标训练，𝒟_ssl 与任务奖励分布 𝒟_task 互斥（无标签、无奖励、无语言指令）；训练后权重冻结，**不再接收任何梯度（含自监督微调、奖励梯度、蒸馏梯度）**。
-
-**引理 35.1（奖励漂移不可经由 Φ_SSL 传播）**：∀θ_VLA 更新 Δθ_VLA = -η·∇_θ L_RL，由于 Φ_SSL 参数固定且计算图无路径连接 L_RL 到 Φ_SSL，Φ_SSL 的输出分布 p_SSL(z) = ∫ δ(z - Φ_SSL(o)) d𝒟(o) **不随 θ_VLA 变化**。故任何奖励驱动的表征漂移仅发生在 Φ_VLA、Ψ、动作头、预测头中，Φ_SSL 保持「视觉世界统计结构」的不变测度。∎
-
-**命题 35（自监督不变量的内生可证性）**：设 ξ_t = 1 - cos(Φ_SSL(ô_v^{t+1|t}), Φ_SSL(o_v^{t+1}))。在假设 SSL 下，若 VLA 的视觉预测头 f_VLA^vis 与动作头联合学习使得 ξ_t 系统性偏低（即预测视觉在 Φ_SSL 空间持续接近实测视觉），则 **必然** 意味着 VLA 学到了符合视觉世界统计结构的前向动力学——这不依赖任何外部见证（B_frozen、真机探针、账本），仅需 Φ_SSL 的前向通过。反之，若对抗者操纵奖励使 VLA 产生「任务成功但视觉预测错误」的行为，ξ_t 将显著升高（> τ_SSL），触发硬门 16。∎
-
-**命题 36（跨模态一致性对共谋的指数级压制——绕过假设 C）**：v20 命题 32 要求三通道独立（假设 C），共谋成功率 ≤ p³。本轮引入第四通道「自监督一致性」，其被收买事件 G_ssl 定义为「对抗者同时控制传感器物理像素使 Φ_SSL(ô_v) ≈ Φ_SSL(o_v) 但语义已被篡改」。由于 Φ_SSL 依赖像素统计而非语义，**G_ssl 要求物理级感官欺骗**（对抗样本需在 Φ_SSL 嵌入空间不可见，即 ||Φ_SSL(x_adv) - Φ_SSL(x_clean)|| < ε），这在威胁模型上严格强于软件级收买。设软件级收买概率 ≤ p，物理级欺骗概率 ≤ p_phys ≪ p（通常 p_phys ≤ 10⁻⁶），则四通道共谋成功率 ≤ p³·p_phys。**关键改进**：p_phys 的上界由 Φ_SSL 的对抗鲁棒性认证（如随机平滑认证半径），**可在闭环内数学验证**，不依赖假设 C。∎
-
-**命题 37（自监督对齐的单调收敛性）**：L_align = L_MAE + λ_CLIP·L_CLIP + λ_pred·L_pred。在 Φ_SSL 冻结、仅 Φ_VLA/Ψ/f_pred 接收梯度、步长 η 充小时，L_align 随训练步数单调非增（标准 SGD 收敛）。L_align 收敛到 ε_align 意味着 Φ_VLA 在分布 𝒟_vis 上以 ε_align 精度逼近 Φ_SSL——这保证了 VLA 视觉塔**始终锚定在自监督统计结构上**，不会随奖励任意发散。∎
-
-**命题 38（第 9.5 级回滚的安全单调性）**：回滚目标锚点满足 ξ < τ_SSL ∧ L_align < τ_align。由命题 35，该锚点处 VLA 视觉预测与实测在 Φ_SSL 空间一致、且视觉塔与 Φ_SSL 对齐良好。回滚后重新训练的轨迹从该锚点出发，由命题 37 保证 L_align 不增，由命题 29 保证规划能力单调不劣。故第 9.5 级回滚**严格优于**第 9 级（后者仅保证三元锚点，不保证自监督一致性）。∎
-
-## 6. 实验设计（在 v20 (l)~(o) 基础上增）
-
-- **平台**：同 v20（Isaac Sim + 因果干预 harness + 双臂 Franka 真机），新增：
-  - VLA 训练框架（OpenVLA/RT-2 风格，ViT-B/16 视觉塔 + Llama-2-7B 语言塔 + 动作头）
-  - 自监督骨干库：MAE-ViT-B/16、DINOv2-ViT-L/14、CLIP-ViT-H/14（预训练权重哈希锚定）
-  - 对抗注入器：视觉对抗样本生成器（PGD/AA 在 Φ_SSL 嵌入空间）、语言指令注入器、奖励函数劫持器
-- **数据**：v20 故障日志 + B_frozen + **大规模无标签机器人视觉语料 D_ssl**（100k+ 真机/仿真无奖励流，用于 Φ_SSL 预训练/蒸馏）
-- **消融**：
-  - (p) IP-554 开/关：VLA 统一 vs 分离架构——任务成功率、安全违规率、端到端延迟、共谋检出率
-  - (q) IP-555 开/关：Φ_SSL (MAE/DINOv2/CLIP) vs v20 E_aud——ξ_t 对编码器漂移/奖励劫持/对抗样本的检出率、χ_ssl 误报率
-  - (r) IP-556 开/关：硬门 16 + 第 9.5 级 vs 仅 v20 硬门 15 + 第 9 级——回滚恢复成功率、误触发率、恢复后任务性能
-  - (s) 全链路红队：四通道共谋（软件级收买 3 通道 + 物理级对抗 Φ_SSL）成功率 vs p, p_phys——验证 p³·p_phys 缩放
-- **指标**：任务成功率、安全违规率、共谋成功率、ξ_t 轨迹、χ_ssl、r_ssl、端到端延迟、第 9.5 级触发率/恢复率、B_frozen 上泛化完成率、Φ_SSL 对抗认证半径
-- **假设**：H14 VLA 统一架构任务成功率 ≥ 分离架构 -2%（性能不退化）；H15 ξ_t 对编码器漂移注入检出率 ≥ 95%、χ_ssl ≤ 3%；H16 四通道共谋成功率 ≤ 单通道的 0.1%（p³·p_phys 经验验证）；H17 第 9.5 级回滚恢复成功率 ≥ 98% 且恢复后性能 ≥ 回滚前。
-
-## 7. 已知风险与缓解（续 R129~R133）
-
-| 编号 | 风险 | 缓解 |
-|---|---|---|
-| R134 | **任务相关性盲区**：VLA 学会「只关注任务相关视觉特征」，Φ_SSL 重建/预测在背景/干扰区域误差大 → χ_ssl 虚高、τ_SSL 被迫调大 → 真实漂移漏检 | (1) 掩码重建采样策略：强制高比例掩码任务相关区域 (RoI)；(2) L_pred 仅监督任务相关 RoI 的预测；(3) χ_ssl 分层监控：RoI 内 χ_ssl^RoI 与全图 χ_ssl^full 分离阈值 |
-| R135 | **Φ_SSL 领域差距**：预训练语料 D_ssl 与部署域 (仿真/真机) 分布偏移 → Φ_SSL 嵌入不具判别力 → ξ_t 失去敏感度 | (1) D_ssl 必含部署域无奖励采集数据（≥30%）；(2) 轻量适配器（冻结 Φ_SSL + 可训练 LoRA）仅用于域对齐，**不接收奖励梯度**；(3) Σ_ssl 统计量漂移监控：||μ_ssl^current - μ_ssl^pretrain|| > τ_domain ⇒ 告警 |
-| R136 | **VLA 语言塔 Ψ 成为新的共谋通道**：奖励信号可经由语言条件 l^t 反向传播至 Ψ，进而影响跨模态融合 → L_CLIP 失效 | (1) Ψ 初始化自冻结 CLIP 文本编码器，**仅 LoRA 微调**；(2) L_CLIP 中 Φ_SSL 冻结、Ψ 仅接收对比梯度（无奖励）；(3) 语言条件 l^t 中安全约束段采用**模板化固定文本**，不参与梯度更新 |
-| R137 | **蒸馏学生网络引入近似误差**：Φ_SSL 蒸馏至轻量学生网络 Φ_SSL^distill 以满足实时性，近似误差可能掩盖真实 ξ_t | (1) 知识蒸馏目标含嵌入匹配 + 关系蒸馏（成对相似度）；(2) 认证半径计算包含蒸馏误差上界 ε_distill；(3) 关键帧仍跑完整 Φ_SSL，仅高频步用学生网络 |
-| R138 | **自监督对齐 L_align 与 RL 目标冲突**：L_align 拉近 Φ_VLA 到 Φ_SSL，RL 可能需 Φ_VLA 偏离 Φ_SSL 以提取任务特征 → 训练震荡/性能下降 | (1) λ_CLIP, λ_pred 自适应调度：RL 损失下降期增强对齐、RL 探索期减弱对齐；(2) Φ_VLA 采用**双塔设计**：共享骨干 + 任务头/对齐头分离，仅共享骨干参与对齐；(3) 监控 Φ_VLA 共享骨干与 Φ_SSL 的 CKA 相似度，< τ_cka ⇒ 降低 RL 学习率 |
-
-**本轮最大风险**：**任务相关性盲区（R134）的根本性不可消除性**——自监督不变量度量的是「像素统计一致性」，而安全关注的是「语义/任务相关一致性」。二者存在本质鸿沟：对抗者可构造「任务无关区域被篡改、任务相关区域完美一致」的感官输入，使 ξ_t 正常但安全实已受损。此风险只能通过「任务相关区域显式建模（RoI 检测/分割/注意力）」缓解，**无法在数学上根除**——除非引入「语义级自监督」（如视觉问答一致性），但那又引入了语言模型作为新的信任锚点，陷入无限回归。
-
-<!-- ARTIFACT:END -->
+XUEN_EOF
