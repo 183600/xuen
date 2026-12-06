@@ -350,14 +350,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    ws_value = _config_value(raw, "workspace", "")
-    if isinstance(ws_value, (int, float)) and not isinstance(ws_value, bool):
-        # YAML 标量（如 workspace: 2024）按路径语义接受，但必须归一成
-        # str：workspace 一路以字符串流向 Path()/比较运算，int 原样
-        # 漏下去只会在运行时炸。list/dict/bytes/set 仍交给
-        # _validate_structured 带字段名拒绝。
-        ws_value = str(ws_value)
-
+    workspace_val = _config_value(raw, "workspace", "")
+    if isinstance(workspace_val, (bytes, bytearray, set, frozenset, list, dict)):
+        raise ValueError("workspace")
+    workspace = workspace_val if isinstance(workspace_val, str) else str(workspace_val)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -365,7 +361,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=ws_value,
+        workspace=workspace,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
