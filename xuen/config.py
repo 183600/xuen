@@ -235,6 +235,18 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
             raise ValueError(f"{field} 包含 $prompt_file，工作区路径必须不含 cmd 元字符")
 
 
+def _parse_workspace(value: Any) -> str:
+    """workspace 允许 YAML 数值标量（如 2024），统一转成字符串；
+    list/dict/bool 等非文本值必须带字段名报错，不能 str() 成 Python repr。"""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if not _is_finite(value):
+            raise ValueError("workspace 必须是字符串")
+        return str(value)
+    raise ValueError("workspace 必须是字符串")
+
+
 def _parse_words_config(raw, section):
     """Parse words configuration from raw YAML dict.
 
@@ -350,10 +362,6 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace_raw = _config_value(raw, "workspace", "")
-    if isinstance(workspace_raw, (int, float)):
-        workspace_raw = str(workspace_raw)
-
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -361,7 +369,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=workspace_raw,
+        workspace=_parse_workspace(_config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
