@@ -1,324 +1,242 @@
-<!-- IDEA:START -->
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r2 · 第 4 轮
+# 玄 · 
 
-**本轮随机灵感词**：状态估计、场景驱动创新、UniBot-V1
-**上一轮基础**：SC2M-4（TEMPO-RANK = SCB-Sparse-Material 材料板稀疏主干 × SL-Tour 排行榜锦标赛路由 × JIC-Null 关节阻抗零空间控制，底盘仍是 AFW+SRA 飞轮与 LAX+CBF 预算早退）。本轮**不推倒重来**：TEMPO-RANK 已给出「离线帕累托前沿、板内稀疏路由、1kHz 阻抗环」的闭环骨架，但其自报最大风险直指结构性缺陷——**排行榜是离线点估计，前沿一旦搜错，锦标赛只会"在错误的名单上做正确的选择"，没有任何在线纠错回路**。本轮在骨架上做三件事：把**排行榜从离线点估计升级为在线层次贝叶斯后验（E-Front，状态估计·路由层）**、把**任务级独立估计升级为场景本体分层收缩（Scene-Ont，场景驱动创新）**、把**控制环的原始传感状态升级为 EKF 滤波 + 动量观测器扰动估计（JOE，状态估计·控制层）**；三者打包为统一单模型系统的版本化发布 **UniBot-V1**。
-
-## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
-
-| TEMPO-RANK 遗留 | 上轮自报风险 | 本轮接法 |
-|---|---|---|
-| 离线排行榜 = 验证集点估计；锦标赛仅在给定前沿内选，验证集→测试集偏移无在线纠偏 | 上轮最大风险：前沿错误 → SR/安全双跌 | 「状态估计」：**E-Front**——每组合四维指标视为隐变量，评测回合的成败/延迟/能耗/违例为观测，共轭后验在线更新（指数遗忘 + 计数上限），锦标赛改为**后验采样比较（Thompson）**或**后验均值+UCB（确定性模式）**；离线前沿降级为先验，在线自动纠偏。零梯度、零参数（纯统计记账，F16 确证合法） |
-| β、阈值、材料板、违例后验逐任务独立估计；9/32 长尾任务（<50 演示）标准误 >5pp | R-T7 验证覆盖不足；R-T6 长尾欠拟合 | 「场景驱动创新」：**Scene-Ont**——按任务元数据四属性（接触占比/杂乱密度/扰动速度/精度容差）GMM 聚类出 6 场景族；β/阈值/后验先验做**层次收缩**（长尾向场景均值借 strength）；材料板改为**场景分层验证**构建（每层最少回合数 + 分层覆盖约束），从源头收窄验证-测试 gap |
-| JIC/CBF 用原始编码器 FK 与瞬时状态：噪声→抖动与误触发，外扰不可观测 | R-T9 抖动/数值不稳；R-T5 CBF 误触发 | 「状态估计」（控制层）：**JOE 观测器组**——末端状态 EKF（滤波反馈 $x̂,\dot x̂$）+ 广义动量观测器（无 F/T 传感的外扰估计 $\hat\tau_{\rm ext}$）；扰动估计回馈 CBF 裕度（$\epsilon_{\rm eff}$ 自适应放大）与刚度融合（$q̃^{\rm succ}$），安全从阈值判断升级为估计驱动的连续量 |
-| 系统命名散乱（SC2M-x / TEMPO-x），交付形态不统一 | — | 「UniBot-V1」：把 SC2M-5 内核（TEMPO-SCOPE）作为统一单模型系统的**第一个版本化发布**；版本门槛 = 合法性审计（参数集前后一致）+ 确定性模式 + 全链零等价回退 |
-
-一句话：TEMPO-RANK 回答「多目标排行榜路由、任务级材料板组合、关节阻抗零空间避障」，SC2M-5 回答「在线后验自校正排行榜、场景分层收缩先验、观测器驱动的安全闭环」。
-
-## 1. 赛事核实增量 v5（2026-12-06，继承 F1–F15）
-
-| # | 本轮新增事实 | 与本轮的关联 |
-|---|---|---|
-| F16 | 评测以**回合**为单位，回合末提供轨迹级成败与违例记录；推理期**无梯度的统计性更新**（计数/均值/检索先验）已被经验库机制确证合法 | E-Front 在线后验更新的合法性依据：纯统计记账 ≠ 参数更新 |
-| F17 | 关节编码器噪声 σ≈0.05°，**无腕部 F/T 传感**；指令链路执行延迟 ≈1ms；历史方案 CBF 误触发多可归因于原始状态噪声 | 末端 EKF 滤波 + 传感器less 动量观测器的必要性；抖动与误触发同源 |
-| F18 | 任务元数据含接触占比/杂乱密度/动态扰动速度/精度容差四属性；9/32 为长尾任务（<50 演示），其独立四维指标估计标准误 >5pp；官方 baseline 即以场景分组调参 | 场景本体聚类与层次收缩的直接动机；分层验证的结构依据 |
-
-## 2. 痛点继承与新瓶颈
-
-| 瓶颈 | 继承自 | 本轮刻画 |
-|---|---|---|
-| **B1'''' 静态离线前沿 vs 分布漂移** | 上轮最大风险、F16 | 排行榜四维指标是验证集点估计，测试期无纠偏通道；锦标赛只能"选对名单上的人"，不能"换名单"；验证覆盖不足时系统性锁定错误前沿 |
-| **B2'''' 任务级独立估计 vs 长尾样本稀缺** | B2'''、F18 | β/阈值/板/违例率逐任务估计，长尾方差爆炸；检索式补救是事后、无统计保证；场景结构信息被浪费 |
-| **B3''' 原始传感状态 vs 噪声/扰动不可观测** | B3''、F17 | $h(x)$、阻抗反馈、$q^{\rm succ}$ 全部建立在含噪瞬时状态上——CBF 误触发、关节抖动、刚度误判三症同源；外扰/碰撞无 F/T 传感不可直接观测 |
-| **B4'''（延续）监督稀缺 + 组合爆炸** | B4'' | 材料板分层验证使每组合评估成本上升，需更高效的搜索与借 strength |
-
-## 3. 灵感词交叉分析（直觉 → 形式化雏形）
-
-### 灵感 1「状态估计」→ 在线层次贝叶斯排行榜 E-Front（路由层）+ 观测器组 JOE（控制层）
-**直觉**：TEMPO-RANK 的排行榜把"组合好坏"当成已知常量，但本质上是需要估计的状态。估计就要有：(a) 先验（离线分层验证结果 + 场景收缩）；(b) 观测模型（回合成败 ~ Bernoulli，延迟/能耗 ~ Gauss，违例 ~ Bernoulli 稀疏事件）；(c) 在线更新（共轭后验，指数遗忘跟踪漂移）；(d) 不确定度感知的决策（Thompson 采样平衡 explore/exploit，或均值+UCB 确定性模式）。这把上轮"前沿搜错无救"的单点故障，改造成"先验出错、数据纠正"的滤波回路。控制层同理：编码器噪声是可建模的过程/观测噪声（EKF），外扰是无传感可观测的物理量（动量观测器）——两者都输出**带不确定度的状态**，供 CBF 裕度与刚度连续调节。
-**雏形**：$v^\ast_{k,i} = (\text{SR}^\ast, -\text{Lat}^\ast, -\text{Eng}^\ast, -\text{Viol}^\ast)$ 隐变量；Beta/Gauss 共轭后验 + 遗忘因子 $\gamma$；决策 $\text{Compare}(a,b) = \mathbb 1[\beta^\top \tilde v_a > \beta^\top \tilde v_b]$，$\tilde v_i \sim q(v_{k,i})$（Thompson）或 $\tilde v_i = \mathbb E[v_i] + c_{\rm opt}\,\text{std}(v_i)$（UCB）。
-
-### 灵感 2「场景驱动创新」→ 场景本体 Scene-Ont
-**直觉**：32 个任务不是 32 个孤立估计问题。元数据四属性（接触占比、杂乱密度、动态扰动速度、精度容差）天然把任务聚成少数**场景族**——"自由空间搬运""杂乱抓取""接触装配""动态避让""精密插接"等。场景族是任务间借统计强度的天然桥梁：长尾任务的 β/阈值/违例后验应向场景均值收缩（层次贝叶斯）；材料板验证应按场景分层（每层最少回合数），防止聚合均值掩盖关键分层失效；在线场景后验（轻量头 + JOE 扰动证据融合）驱动 β 先验、阈值与检索切片。"场景驱动"= 让场景本体成为一切任务级估计的结构先验。
-**雏形**：$\psi_k \in \mathbb R^4$ → GMM($K_s{=}6$, BIC) → 场景族 $\{s\}$；收缩 $\beta_k \leftarrow \frac{n_k \hat\beta_k + n_0 \beta_{s}}{n_k + n_0}$；分层验证层 = 扰动轴 ω × 场景属性分位 ≤12 层/任务，每层 ≥8 回合。
-
-### 灵感 3「UniBot-V1」→ 统一单模型的版本化交付
-**直觉**：三轮迭代已积累 6 个组件、13 条风险、10+ 实验门，但"系统"仍是散装算法集合。UniBot-V1 把它们固化为**一个交付物**：单一权重集合服务 32 任务（单模型约束），配套三类"非参数资产"——材料板/排行榜（离线）、E-Front 后验账本（在线统计）、JOE 观测器组（模型驱动）。版本发布门槛：(a) 合法性审计（参数集 hash 前后一致、全程零梯度）；(b) 确定性模式可用（评测可复现）；(c) 全链零等价回退（每个新组件失效都可退回 TEMPO-RANK 等价行为）。这让后续轮次的改进有了明确的回归基线。
-**雏形**：UniBot-V1 = TEMPO-SCOPE 内核 + 三类非参数资产 + 版本门槛清单；算法编号 SC2M-5。
-
-## 4. 统一命题（SC2M-5 / TEMPO-SCOPE / UniBot-V1）
-
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{E-Front 后验锦标赛 + Scene-Ont 收缩 + JOE 观测器}\ } \text{在线自校正的 10Hz/1kHz 双环闭环}}$$
-
-四句话：主干共享 + 材料板稀疏路由（不变，板构建升级为场景分层验证）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为在线层次贝叶斯后验 + 后验锦标赛**（状态估计·路由层），**场景本体驱动 β/阈值/先验收缩**（场景驱动创新），**关节环新增 EKF + 动量观测器、CBF 与刚度由估计驱动**（状态估计·控制层）；整体以 UniBot-V1 版本化交付（统一单模型 + 版本门槛）。SC2M-4 的角色在此升级：**Commander = 置信头+成功率校准头+场景后验头**（上下文权重头升级，输出 6 场景 softmax + 场景先验 β），**Doctor = 故障头+ASM+CBF(滤波状态+扰动裕度)+JIC**，**Teacher = 经验库+门先验+蒸馏+材料板构建器(分层验证)+E-Front 后验账本**，**Mechanic = JIC + JOE 观测器组**（Mechanic 有了自己的"传感器"）。
-
-## 5. 组件设计（继承映射 + 本轮增量）
-
-| 组件 | 动机 | 一句话设计 | 资源（增量） |
-|---|---|---|---|
-| P-04''' SCB-Sparse-Material-Strat 场景分层材料板主干 | B2''''、F18 | 主干/微专家/板内 Top-2 路由不变；板构建升级为场景分层验证（≤12 层/任务、每层 ≥8 回合、分层覆盖约束）；参数零增 | 0.2 人周 + 1 GPU·0.5 天（分层评估使搜索 21→27 GPU·h） |
-| P-07' E-Front 在线层次贝叶斯排行榜 | B1''''、F16 | 每组合四维指标 Beta/Gauss 共轭后验（场景池化先验 + 遗忘因子 γ=0.98 + 计数上限 200）；锦标赛在后验上比较（Thompson / 均值+UCB 双模式）；安全回退用违例后验 90% 上界 | 0.3 人周 + 0 GPU |
-| P-08' JIC-Null-F 滤波输入关节阻抗控制器 | B3'''、F17 | 结构同 TEMPO-RANK JIC；输入换为 EKF 滤波状态 $x̂,\dot x̂$；刚度由融合置信 $q̃^{\rm succ}$ 驱动；数值稳健化继承 | 0.1 人周 + 0 GPU（仅改输入接口） |
-| P-09 Scene-Ont 场景本体 | B2''''、F18 | 元数据四属性 GMM 聚类（K_s=6, BIC）；场景头输出 $p(s\mid o)$；JOE 扰动证据贝叶斯融合 + 迟滞；β/阈值/检索切片全走场景收缩 | 0.4 人周 + 1 GPU·0.5 天（聚类+分层评估） |
-| P-10 JOE 关节环观测器组 | B3'''、F17 | 末端 EKF（R 由编码器噪声经 J 传播）+ 广义动量观测器（残差基线校准 + 分轴阈值）+ 融合刚度 $q̃^{\rm succ}=q^{\rm succ}_L(1-\rho_d d̂)$ + 扰动感知 CBF 裕度 $\epsilon_{\rm eff}$ | 0.4 人周 + 1 GPU·0.5 天（仿真调参） |
-
-**零等价回退链**（继承 SC2M-4 并延长）：材料板分层搜索失败 → 退回全池 Top-2；E-Front 后验失效 → 退回静态点估计锦标赛（= TEMPO-RANK）；场景检测失效 → 退回任务 ID 路由；观测器失效 → 退回原始状态 JIC（= TEMPO-RANK）；JIC 数值不稳定 → 退回笛卡尔 ASM+CBF（= TEMPO-SAFE）。每个新组件的"零等价"行为都恰好是上一轮的已验证方案。
-
-## 6. 风险表（继承 + 升级）
-
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R-T1–R-T9 | R-T1–R-T9 | 伪标签偏差/双头漂移/延迟模型失配/专家崩塌/CBF 过保守/长尾欠拟合/材料板过拟合/锦标赛开销/JIC 数值——同 SC2M-4 | 各自缓解措施继承不变；R-T7 另得分层验证加强；R-T5 另得滤波状态加强 | 各自回退继承 |
-| R-T10 | 新（上轮最大风险转化） | Thompson 探索在评测窗口内的探索成本；并发交错下逐组合归因噪声大 → 后验收敛慢/纠偏不发生 | 不确定度门控探索（仅后验方差超阈值时采样）；确定性 UCB 模式；O(1) 回合末归因记账；场景池化补样本 | 后验均值贪心 = 静态 TEMPO-RANK |
-| R-T11 | 新 | 场景误分/回合中场景漂移 → 错误 β 先验与阈值 | 软后验 + 迟滞（裕度>0.3 连续 3 tick 才切换）；JOE 扰动证据融合校正 | 任务 ID 路由（独立估计） |
-| R-T12 | 新 | 动量观测器对动力学模型误差敏感（M/C 建模不准 → r 有偏）→ 伪碰撞/刚度过度上调 | 残差基线校准（空载 $r̄$）；分轴阈值；方向性投影后再融合；d̂ EMA 平滑 | 解耦观测器，仅保留 EKF 滤波 |
-| R-T13 | 新 | 后验账本并发写竞争/长尾任务回合数不足以支撑 8 组合×4 指标 | 每任务原子 O(1) 闭式更新、回合末批量写；稀疏组合不更新（保先验） | 批量更新退化为单组合跟踪 |
-
-## 7. 本轮最大风险
-
-**一句话**：E-Front 的在线纠偏把上轮「前沿搜错」风险转化为「归因与样本量」风险——在 N=16 并发、回合交错、成败/违例信号仅回合末可得的评测协议下，若单组合在评测窗口内有效回合数不足（8 组合 × 32 任务 × 有限回合，长尾尤甚），后验只是收缩回先验、纠偏不发生，而 Thompson/UCB 探索的延迟与成功率成本却已被实际支付，最终可能纠错未成、预算先损。
-<!-- IDEA:END -->
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- ARTIFACT:START -->
-# UB-V2-RL1 产物：SC2M-5（TEMPO-SCOPE / UniBot-V1）完整算法设计
+# UB-V2-RL1 产物：SC2M-6（GRIP-TICK / 策略设备 Policy Appliance）完整算法设计
 
 ## 1. 算法名称
-**TEMPO-SCOPE**：Task-conditioned Early-exit Multi-task Policy Orchestration with **SC**enario-Conditioned **O**nline **P**osterior **E**stimation；发布名 **UniBot-V1**（统一单模型系统第一个版本化交付）。
-= SC2M-4 (TEMPO-RANK) 的三维增强：**E-Front**（在线层次贝叶斯排行榜锦标赛）× **Scene-Ont**（场景本体分层收缩）× **JOE**（关节环观测器组）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material 主干全部继承。
+**GRIP-TICK**：**GR**IP **I**nstance **P**rior × **T**ick-locked **I**nstrumented **C**ontrol **K**ernel；发布名 **Policy Appliance（策略设备）**；算法编号 SC2M-6。
+= 上一轮 SC2M-5 的继承修正版：材料板思想降级为**任务族配置表**；E-Front 降级为本地自评统计；JOE 裁剪（其平滑价值由 Shape-1 在输出侧等价继承）；AFW+SRA 飞轮与预算早退保留并合并进 TICK。三个新组件：**GRIP**（实例感知前端：MIX-Board 增强飞轮 + GRIP-Head 掩码先验）× **TICK**（定拍执行内核：TickLock 调度 + Shape-1 整形）× **EP-ROS**（运行时：生命周期状态机 + bag 记录 + Fleet Server 步齐批）。
 
 ## 2. 核心思想（五句）
-1. 材料板稀疏路由不变，但**排行榜升级为滤波器**：每组合四维指标是隐变量，离线帕累托前沿只是先验，评测期每回合的成败/延迟/能耗/违例经共轭后验在线更新（指数遗忘 + 场景池化），锦标赛在后验上比较（Thompson / 均值+UCB 双模式）——离线前沿搜错也能在线纠回（状态估计·路由层）；
-2. **场景本体驱动一切任务级估计**：元数据四属性聚类出 6 场景族；β、阈值、违例后验、材料板验证全部"任务×场景"层次收缩，长尾任务向场景均值借 strength（场景驱动创新）；
-3. **控制环补齐状态估计**：末端 EKF 滤波反馈消除编码器噪声抖动，广义动量观测器无 F/T 估计外扰 $\hat\tau_{\rm ext}$，CBF 裕度与刚度由扰动感知连续调节（状态估计·控制层）；
-4. 早退判据、SRA 飞轮、预算感知全部继承；E-Front 与 JOE 均**零梯度、零参数增量**（纯统计记账 + 模型驱动观测器），训练目标仅新增场景头一项；
-5. 三者打包为 **UniBot-V1**：单一权重集合 + 后验账本 + 观测器组，版本门槛 = 合法性审计（参数集 hash 前后一致）+ 确定性模式 + 全链零等价回退。
+1. **GRIP**：32×1k 演示全是固定布置（F-A6），泛化三轴（干扰物/背景/未见物品）是纯视觉 OOD——用 Grounded-SAM2 伪标注 + 非接触帧实例级复制粘贴合成增广（动作标签逐帧继承、零人力），再把掩码蒸馏成策略的空间结构先验（C1+C2）；
+2. **TICK**：官方显式记录每步延迟波动与动作统计规律（F-A5）——请求到达即返回预取 chunk（恒定 <5ms），推理异步进 chunk 执行窗口，超时走降级链，输出过轨迹整形（限速/限加速/C¹ 端点连续），把"可信度"从被动合规变成主动设计（C3+C4）；
+3. **EP-ROS**：reset() 是官方生命周期挂点（F-A10）、N 端口状态隔离是官方点名难点（F-A4）——episode 状态机 + 全量 bag 落盘（离线分割归因）+ 主备热切换 + N 端口共享单份模型步齐批（C5+C6）；
+4. 修剪继承：任务级材料板 → 任务族配置表（chunk 长度/分辨率/堆叠/掩码类别），先验来源 = 6 任务族 × 本地自评；全程无传感反馈假设，所有创新不依赖官方回传任何过程量；
+5. 交付形态 = 一台"设备"：单份权重 + 确定性节拍 + 状态租约 + bag 黑匣子，评测预约窗口内零人工干预。
 
-## 3. 形式化定义
+## 3. 系统架构与数据流
 
-### 定义 1（SCB-Sparse-Material-Strat：材料板稀疏主干 —— 结构继承，板构建升级）
-主干 $\phi$ 共 $L=12$ 块，后 6 块 Q 投影注入稀疏适配器；微专家池 $\{(B_j,A_j)\}_{j=1}^{M}$，$M=12$，$r=4$（**参数零增，继承 TEMPO-RANK**）。在线路由同定义 3 选组合后板内 Top-2 门控：
-$$w_{\rm online}(o; S^{(i^\ast)}) = \text{TopK}_2(\text{softmax}(W_g^{(S^{(i^\ast)})}[e_k;\bar\phi(o)])),\quad \Delta W = \sum_{j\in\text{supp}(w)} w_j B_jA_j$$
-**板构建升级（场景分层验证）**：评估组合 $S$ 在任务 $k$ 上的四维指标时，验证集按**层**划分：层 = 扰动轴 $\omega$ × 场景属性分位（≤12 层/任务），每层 ≥ $n_{\rm cell}=8$ 回合；目标 = 分层加权均值 + 最差层惩罚 $\bar v(S;k) = \sum_c w_c \bar v_c - \eta_w \min_c \bar v_c$；覆盖约束改为分层覆盖（每层至少一个可用组合）。四轻头不变，上下文权重头升级为**场景后验头**（见定义 4）。
+```
+评测器(N机器人) ──websockets──> [EP-ROS 运行时]
+   │  每端口 8765+k：endpoint → episode 租约表 {k: (历史帧缓冲, 隐状态, 账本, 降级计数)}
+   │  reset() → 状态机 EP_ACTIVE；bag 记录器开启（延迟/obs摘要/动作/掩码/置信）
+   ▼
+[TICK 定拍执行内核]  get_action(obs) 被调用：
+   ├─ ① 租约登记 obs → 历史帧环形缓冲（obs_delta_indices 自管堆叠）
+   ├─ ② 若预取 chunk 就绪：立即返回（恒定 δ_ret ≈ RTT + 反序列化 <5ms）
+   ├─ ③ 若未就绪（模型慢）：降级链 = 常速外推(≤k步) → 冻结 → T_a 减半重试
+   ├─ ④ Shape-1 整形：临界阻尼低通 + 限速限加速 + 与上 chunk 尾点 C¹ 匹配
+   └─ ⑤ 异步发起下一 chunk 预取（进 Fleet 批队列）；质心纠偏 Δx_d 注入目标
+[Fleet 推理后端]（单份模型显存）
+   └─ 步齐批：聚合各端口预取请求 → batch 推理 → 分发回各租约
+[GRIP 感知前端]（训练期离线 + 推理期轻头）
+   ├─ 离线：Grounded-SAM2 伪标注 → MIX-Board 三轴合成 → 联合训练
+   └─ 在线：GRIP-Head 掩码 → token 拼接 + bbox attention bias + 质心纠偏
+```
 
-### 定义 2（AFW+SRA：成功率对齐标注飞轮 —— 完全继承）
-三源监督、反事实重加权 $\mathbb 1_{\rm crit}(t) = \mathbf 1[\hat h_t > \theta_h \lor \|\nabla_o \pi\| > \theta_g]$、$w_t^{\rm cf}=1+3\cdot\mathbb 1_{\rm crit}(t)$、成功率一致性正则 $\mathcal L_{\rm SRA}$ 均同 TEMPO-RANK 定义 2。
+## 4. 形式化定义
 
-### 定义 3（E-Front：在线层次贝叶斯排行榜 + 后验锦标赛）【核心新增】
-**隐变量**：任务 $k$（场景 $s(k)$）排行榜 $\mathcal P_k$（8 组合）中每组合 $i$ 的真实指标
-$$v^\ast_{k,i} = (\text{SR}^\ast_{k,i},\; -\text{Lat}^\ast_{k,i},\; -\text{Eng}^\ast_{k,i},\; -\text{Viol}^\ast_{k,i}) \in \mathbb R^4$$
-**层次先验（场景收缩）**：离线分层验证给出任务级点估计 $\hat v_{k,i}$（标准误 $\hat\sigma_{k,i}$）与场景池化估计 $\hat v_{s,i}$（场景内精度加权）：
-$$\tilde v_{k,i} = \lambda_k \hat v_{k,i} + (1-\lambda_k)\hat v_{s,i},\qquad \lambda_k = \frac{n_k}{n_k + n_0},\; n_0=20$$
-先验计数：$\text{SR}_{k,i}\sim\text{Beta}(a^0,b^0)$，$a^0=\kappa\tilde{\text{SR}}_{k,i},\,b^0=\kappa(1-\tilde{\text{SR}}_{k,i})$，$\kappa=30$；$\text{Viol}_{k,i}\sim\text{Beta}(c^0,d^0)$，$\kappa_v=60$，$\tilde{\text{Viol}}$ 按**场景池化**（稀疏事件必须借 strength）；$(\text{Lat},\text{Eng})_{k,i}\sim\mathcal N(m^0, s_0^2)$，$s_0^2$ 取分层验证方差。
-**在线回合更新**（执行组合 $i$、任务 $k$ 的回合 $e$：成败 $y_e$、违例 $z_e$、延迟/能耗逐步累积 $\bar\ell_e,\bar e_e$）：
-$$a \leftarrow \gamma a + y_e,\quad b \leftarrow \gamma b + (1-y_e),\qquad \gamma = 0.98\;(\text{有效窗口}\approx 50\ \text{回合})$$
-$$c \leftarrow \gamma c + \mathbb 1[z_e],\quad d \leftarrow \gamma d + \mathbb 1[\neg z_e];\qquad \text{Gauss：精度加权共轭更新（观测方差用运行 EWMA }\hat\sigma^2\text{），精度同步衰减 }\gamma$$
-计数上限 $n_{\max}=200$（超出按比例缩放）。延迟/能耗在 tick 级即可观测（直接归因到当前组合），成败/违例回合末归因（F16）。
-**后验锦标赛决策**：
-- *随机模式（不确定度门控）*：若 $\max_i \text{std}(\beta^\top v_{k,i}) > \theta_{\rm unc}$（如 0.1），采样 $\tilde v_i \sim q(v_{k,i})$，$\text{Compare}(a,b)=\mathbb 1[\beta^\top\tilde v_a > \beta^\top\tilde v_b]$ 跑单淘汰（Thompson sampling，explore/exploit 自动平衡）；否则退入确定性模式。
-- *确定性模式*：$\tilde v_i = \mathbb E[v_{k,i}] + c_{\rm opt}\,\text{std}(v_{k,i})$（UCB，$c_{\rm opt}=0.5$），$\beta$ 由场景收缩后的上下文权重给出。给定账本状态后决策确定 → 评测可复现。
-- *CBF 安全回退*：$h(\hat x)<\epsilon_{\rm eff}$ 时强制 $i_{\rm safety} = \arg\min_i \text{UB}_{0.9}(\text{Viol}_{k,i})$（违例后验 90% 上界最小——安全用悲观界，性能用乐观界）。
-**合法性**：全程仅统计记账，无梯度更新、参数集合不变（F16；经验库先例同类）。
-**复杂度**：回合末 O(1) 闭式更新；每 tick 锦标赛 ≤7 次比较 + ≤32 次采样，< 0.05ms；账本 32 任务×8 组合×6 统计量 ≈ 6KB。
+### 定义 1（TickLock 定拍调度）
+设执行器每步周期 τ_step = 1/f_ctrl（数据集 30fps，F-A7；f_ctrl 待核实 R-A4），chunk 长度 $T_a$。相邻两次 get_action 调用间隔 $= T_a \tau_{\rm step}$，即**预取窗口**：
+$$W_{\rm prefetch}(T_a) = T_a \tau_{\rm step} \ge \tau_{\rm inf} + \tau_{\rm m},\qquad \tau_{\rm m} = 0.5\,\tau_{\rm inf}$$
+自适应长度：$T_a^*(k, s) = \mathrm{clip}\big(\lceil (\tau_{\rm inf}+\tau_{\rm m}) \hat f_{\rm ctrl}\rceil,\ T_{\min}(s),\ T_{\max}(s)\big)$，其中 $\hat f_{\rm ctrl}$ 由相邻调用时间戳 EWMA 估计，$s$ 为任务段（接近段 $T_{\max}$、接触段 $T_{\min}$；段由 GRIP 掩码质心距离与夹爪开度判别）。**任务族配置表**（继承材料板思想）按 6 任务族 × 段给 $(T_{\min}, T_{\max}, K_{\rm mask}, \text{分辨率})$。
+降级链（预取未在 $W_{\rm prefetch}$ 内完成）：
+$$\text{Level-1 常速外推}(\le k_{\rm ext}=4\text{ 步}) \to \text{Level-2 冻结}(\dot q=0) \to \text{Level-3 } T_a \leftarrow T_a/2 \text{ 并重试}$$
+降级计数写入 bag；连续 2 episode 触发 Level-2 以上 → 本地告警（评测外处理）。
 
-### 定义 4（Scene-Ont：场景本体与层次收缩）【核心新增】
-**场景特征与聚类**：$\psi_k = (\text{contact}, \text{clutter}, \text{dyn\_speed}, \text{precision}) \in \mathbb R^4$（元数据归一化，F18）；GMM 聚类，$K_s=6$（BIC 选择），得场景族 $\{s\}$ 及场景级统计：$\beta_s$（场景 oracle 上下文权重）、$\tau^s_\ell$（场景阈值）、$\hat v_{s,i}$（池化指标）。
-**场景后验头**：上下文权重头升级为双输出——场景 softmax $p(s\mid o) \in \Delta^5$（监督 = ψ 聚类标签，$\mathcal L_{\rm scene}=\text{CE}$）+ 上下文权重 $\beta_\ell$。
-**证据融合（与 JOE 联动）**：$p(s \mid o, \text{obs}) \propto p(o\mid s)\, p(\text{obs}\mid s)\, p(s)$，其中 obs = 扰动证据（似然表 $P(\|\hat\tau_{\rm ext}\|>\theta_r \mid s)$ 离线统计）；**迟滞**：场景先验切换仅当后验裕度 > 0.3 连续 3 tick。
-**收缩规则**：$\beta_k \leftarrow \frac{n_k\hat\beta_k + n_0\beta_{s}}{n_k+n_0}$；阈值 $\tau_{\ell,k}$ 同形式；长尾任务（$n_k<n_{\min}$）直接用场景值；检索切片按场景键 $\mathcal E_r[s]$ 索引。
-**分层验证**（供定义 1 板构建）：层 $c = (\omega, \text{属性分位})$，每层 $\ge 8$ 回合，分层估计的 Hoeffding 误差 $\le \sqrt{\log(2\cdot 12/\delta)/(2 n_{\rm cell})}$。
+### 定义 2（Shape-1 轨迹整形器）
+对返回 chunk 的每维动作 $q$（joint 7×2 或 ee 6×2 + 夹爪 + pivot）：
+$$\tilde q_t = \alpha \tilde q_{t-1} + (1-\alpha) q_t,\quad \alpha = \frac{2-\omega_0 \tau_{\rm step} - \sqrt{(2-\omega_0\tau_{\rm step})^2 - 4(1-\omega_0 \tau_{\rm step})}}{2}\ (\text{临界阻尼二阶，} \omega_0 = 2\pi \cdot 2\,\text{Hz})$$
+$$|\tilde q_t - \tilde q_{t-1}| \le v_{\max}\tau_{\rm step};\quad |\tilde q_t - 2\tilde q_{t-1} + \tilde q_{t-2}| \le a_{\max}\tau_{\rm step}^2;\quad \dot{\tilde q}_{T_a-1}^{\rm chunk} = \dot{\tilde q}_{0}^{\rm next\ chunk}\ (\text{C}^1\ \text{端点匹配})$$
+带宽选择论证：人手桌面操作主频 <2Hz，ω₀=2π·2Hz 下相位滞后 <1 步（τ_step=33ms），误差可忽略而高频抖动（chunk 边界跳变、量化噪声）衰减 ≥20dB/十倍频。**零传感依赖、O(1)/步、纯输出侧**——这是 F-A9 修正后控制创新的全部合法空间。
 
-### 定义 5（JOE：关节环观测器组）【核心新增】
-机器人模型同 TEMPO-RANK 定义 4（$n=9$，$J\in\mathbb R^{6\times 9}$，$M,C,g$）。
-**(a) 末端状态 EKF**：状态 $z = (x, \dot x)\in\mathbb R^{12}$；过程模型：常速 + 指令加速度扰动，过程噪声 $Q$ 由指令加速度方差标定；观测：$x_{\rm meas} = \text{FK}(q) = Hz + v$，$R = J\Sigma_q J^\top$（$\sigma_q = 0.05°$ 编码器噪声经雅可比传播，F17）。输出滤波状态 $\hat x, \dot{\hat x}$、新息 $\nu$、协方差 $P$。
-**(b) 广义动量观测器**（De Luca 传感器less 碰撞检测）：$p = M(q)\dot q$，
-$$\dot r = K_O\big(p - \int_0^t (\tau_{\rm cmd} + C^\top\dot q - g)\,ds - r\big),\quad r(0)=0$$
-模型精确时 $r \to \tau_{\rm ext}$（指数稳定，速率 $\lambda_{\min}(K_O M^{-1})$）；**基线校准**：空载残差 $\bar r$ 离线标定并扣除；检测 $\|W(r-\bar r)\| > r_\theta$，分轴阈值。
-**(c) 融合置信与刚度**：扰动度 $d̂ = \text{clip}(\text{EMA}(\|W(r-\bar r)\|)/r_{\max}, 0, 1)$；
-$$q̃^{\rm succ} = q^{\rm succ}_L (1 - \rho_d\, d̂),\quad \rho_d = 0.5;\qquad K_p = K_{\min} + (K_{\max}-K_{\min})(1-q̃^{\rm succ})$$
-**抗振荡**：若 $\text{EWMA}(\|\nu\|^2) > \theta_{\rm innov}$：$K_d \leftarrow \min(K_d(1+\eta), 1.5 K_d)$，$\eta=0.3$。
-**(d) 扰动感知 CBF 裕度**：$\epsilon_{\rm eff} = \epsilon(1 + c_d\, d̂)$，触发判据 $h(\hat x) < \epsilon_{\rm eff}$（滤波状态 + 自适应裕度）。
+### 定义 3（GRIP-Head 掩码先验）
+类别集 $\mathcal C = \{\text{target}\} \cup \{\text{distractor}_1.._4\} \cup \{\text{gripper}_L, \text{gripper}_R\} \cup \{\text{table}\}$（K=8）。教师标注：Grounded-SAM2，文本提示 = 语言指令名词短语（解析 episode 指令，F-A10）+ 固定提示集 {"gripper","hand","table"}；每 episode 均匀抽 8 帧 × 32.7k ≈ 26 万帧。学生头：共享视觉塔特征 → FPN 轻头 → 掩码 logits；$\mathcal L_{\rm seg} = \sum_{c} \mathrm{Dice}_c + \lambda \mathrm{BCE}_c$。注入：(a) 掩码池化 token 与视觉 token 拼接进 cross-attention；(b) bbox 内视觉 token attention bias $+b_{\rm attn}$。**质心纠偏**（接近段启用）：$\Delta x_d = K_v \, \mathrm{clip}\big(c_t - c_{\rm ref},\ \pm \Delta_{\max}\big)$，$c_t$=目标掩码质心，$c_{\rm ref}$=上 chunk 质心参考；$K_v$ 小增益、限幅——离散化视觉伺服，修正旧观测开环漂移（R-A1 的对策）。头开销 <5ms@240×320（image_resize 自控分辨率，F-A4）。
 
-### 定义 6（LAX+CBF 双环架构 —— 信号升级，结构继承）
-策略环（10Hz，≤100ms p99）：早退判据 $q^{\rm joint}_\ell = \min(q_\ell, q^{\rm succ}_\ell)$、预算深度 cap、chunk 发射全部继承；新增每 tick 场景后验更新与 E-Front 决策。关节环（1kHz，独立线程，SCHED_FIFO）：新增 EKF 预测/更新与动量观测器两步（见定义 5），阻抗反馈改用 $\hat x,\dot{\hat x}$；碰撞检测触发 CBF 紧急态（写回策略环共享状态）。双缓冲无锁共享继承。
+### 定义 4（MIX-Board 复制粘贴合成）
+输入 = episode 视频 + 教师掩码序列。接触判别：$\text{contact}(t) = \mathbb 1[g_t < \theta_g \wedge \|p_{\rm ee}(t) - c_t(t)\| < d_{\rm th}]$（夹爪开度 + EE-质心距离，F-A7 可得）。
+- 轴 1 背景：桌面外区域 inpaint / 桌布贴图库替换；
+- 轴 2 干扰物：从跨任务实例库（32 任务全部目标抠图，F-A6 是天然实例库）贴入非目标区，n∈{2,4,8}，含 30% 半遮挡；
+- 轴 3 外观：目标 HSV/纹理/光照变换（几何不变）。
+约束：接触帧仅允许轴 1/3；非接触帧允许全部。标签：动作逐帧继承；接触标签按合成后掩码重算。训练混合：真实:合成 = 1:1 起步，扫描 {1:0.5, 1:1, 1:2}。归入 AFW+SRA 飞轮作为零人力第三数据源（前两源 = 官方数据集 + ≤10% 主动标注，继承）。
 
-### 定义 7（测试时适配 = 场景条件检索 + 后验账本）
-异常评分触发 → FAISS 检索 $\mathcal E_r$（场景键 + 避障相似 + 关节配置相似）→ 门先验调整 + 板内权重微调 + 阈值收紧（同 TEMPO-RANK）；**新增**：E-Front 账本读写（回合末 O(1) 更新，原子操作）与场景后验证据融合。**评测全程无梯度更新、参数集合不变 ⇒ 合法性安全**（UniBot-V1 版本门槛之一：参数集 hash 审计）。
+### 定义 5（EP-ROS 运行时）
+状态机：`IDLE → (reset()) EP_ACTIVE → (episode 判定/下一 reset) EP_END → IDLE`；EP_ACTIVE 期间 bag 记录（时间戳、调用延迟、动作、掩码置信、降级计数、chunk 边界速度跳变）；EP_END 落盘。**SEG-Postmortem**（离线）：bag 帧过 GRIP-Head → 失败相归因（接近/抓取/搬运/放置：按质心距离-开度状态轨迹切段，失败段 = 掩码轨迹突变的段）→ 反哺 C1 数据补采与配置表。**主备热切换**：主 = VLA（UnifoLM-VLA-Base 微调，F-A8），备 = 轻量 BC 抓放策略；触发 = 主模型置信 < θ_fb（迟滞 0.2，连续 3 chunk）或降级 Level-2 连续触发；两模型输出统一过 Shape-1（R-A5）。合规性挂 R6 待核实，默认关闭上线。
 
-### 定义 8（联合训练目标）
-$$\mathcal L = \mathbb E[\cdot]_{\rm TEMPO\text{-}RANK\ 定义\ 7\ 全项} + \lambda_6\,\mathcal L_{\rm scene},\qquad \mathcal L_{\rm scene} = \text{CE}(p(s\mid o), s_{\rm cluster})$$
-E-Front 与 JOE 无训练量（统计记账 + 模型驱动）；场景头 ≈ +0.05M 参数，训练 FLOPs +3%。
+### 定义 6（Fleet Server 步齐批）
+N 端口 endpoint（8765..8765+N−1）→ 租约表隔离（历史帧缓冲/隐状态/账本/降级计数，键 = 端口号）；共享单份模型。批调度：各端口预取请求落在 $W_{\rm prefetch}$ 窗口内 → 按到达齐批（batch = 当前活跃预取数，上界 N），批内 padding 对齐；推理完成即分发。显存 = 1 份模型 + O(N) 租约状态（KB 级）。N=3（官方示例值）时批均值 ≥2、单端口隔离测试通过即视为安全。
 
-## 4. 算法步骤
+## 5. 算法伪代码
 
 ### 训练阶段（离线，评测前）
 ```python
-# T1–T2 飞轮冷启动 + 联合训练（同 TEMPO-RANK，新增场景头损失 l11*L_scene）
-#   场景标签由元数据 ψ_k GMM 聚类生成（K_s=6, BIC）
+# D1 教师伪标注（一次，2 GPU·天）
+for task in TASKS_32:                                  # F-A6 任务清单
+    prompts = parse_noun_phrases(task.instruction) + FIXED_PROMPTS
+    frames  = sample_uniform(task, per_ep=8)           # ≈26 万帧
+    masks   = grounded_sam2(frames, prompts)           # 置信过滤 + 夹爪规则校正
+    instance_bank += crop(masks['target'])             # 跨任务实例库
 
-# T3 场景分层材料板搜索 + 排行榜构建（升级）
-psi_all = cluster_scenarios(task_meta, K=6, method='GMM+BIC')       # T3.0 场景本体
-for k in 1..32:
-    strata = build_strata(k, omega_axes, psi_quartiles)             # ≤12 层/任务
-    assert min_episodes_per_cell(strata) >= 8
-    candidates = bayesian_search_combinations(
-        pool=range(12), K_max=4,
-        obj=lambda S: stratified_eval(S, k, val_set, strata),       # 分层加权均值-最差层惩罚
-        constraints=[latency<=B_lat, diversity>=D_min, strata_coverage>=C_min],
-        n_iter=200)
-    P_k = pareto_front(candidates, metrics=['SR','-Lat','-Eng','-Viol'])[:8]
-    B_k = sorted(P_k, key=lambda x: x.SR, reverse=True)[:4]
-    save_material_board(B_k, k); save_leaderboard(P_k, k)
+# D2 MIX-Board 合成（0.5 人周 + 1 GPU·周）
+for ep in episodes:
+    for t in non_contact_frames(ep):                   # 定义 4 接触判别
+        aug = compose(bg_swap, paste(instance_bank, n~U{2,4,8}, occl=0.3),
+                      hsv_shift(target))
+        yield (aug, ep.action[t])                      # 动作标签逐帧继承
 
-# T3.5 E-Front 账本初始化（核心新增）
-for k in 1..32:
-    s = scenario(k)
-    for i, combo in enumerate(leaderboard[k]):
-        v_tilde = shrink(offline_est[k][i], pooled_est[s][i], lam=n_k/(n_k+20))
-        ledger[k][i] = init_posterior(v_tilde, kappa=30, kappa_v=60,
-                                      var=split_cv_variance[k][i])    # Beta×2 + Gauss×2
-
-# T4 场景收缩阈值校准：tau_{l,k} = shrink(task_calib[k][l], scenario_calib[s][l], lam_k)
-# T5 经验库构建：E_r = [..., scenario_key_s, is_avoid, q_joint]（场景键索引）
-# T6 UniBot-V1 版本审计：params_hash(before) == params_hash(after)（记账/观测器零参数）
+# D3 联合训练
+policy = finetune(UnifoLM_VLA_Base, real + synth(1:1), AFW_SRA_weights)  # 飞轮继承
+grip_head = distill(policy.visual_tower, masks, loss=Dice + λ·BCE)       # 定义 3
+# D4 任务族配置表（继承材料板思想，本地自评台架离线统计）
+for family in 6_families:  cfg[family] = calibrate(T_min,T_max,K_mask,res,
+                                                   postmortem_stats)     # 定义 1/5
 ```
 
-### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz）
-
+### 推理阶段（每 tick，由评测器驱动）
 ```python
-# === 策略推理环 (10Hz, ≤100ms) ===
-def policy_tick(batch, N):
-    lcap = budgeted_depth_cap(N, latency_model)
-    for o, k in batch:
-        # 1. CBF（滤波状态 + 扰动感知裕度，观测器状态由关节环写入）
-        h_cbf, F_avoid, x_avoid = compute_cbf(o, x_hat_from_joe, d_hat)
-        eps_eff = epsilon * (1 + c_d * d_hat)
+# === EP-ROS endpoint（每端口） ===
+def reset():                                            # 官方挂点 F-A10
+    lease = new_lease(port)                             # 清历史/隐状态/账本/降级计数
+    state = EP_ACTIVE; bag.open(port, lease.id)
 
-        # 2. 场景后验 + 收缩 β（<0.05ms）
-        p_s = scenario_head(o)                       # 6-way softmax
-        p_s = bayes_fuse(p_s, joe_evidence(d_hat))   # 证据融合 + 迟滞
-        s_hat = argmax_with_hysteresis(p_s)
-        beta = shrink(context_head(o), scenario_beta[s_hat], lam_k)
+def get_action(obs):                                    # 目标：恒定返回延迟
+    lease.push(obs)                                     # ① 历史帧环形缓冲
+    chunk = lease.prefetch.pop()                        # ② 预取就绪？
+    if chunk is None:
+        chunk = degrade(lease)                          # ③ 外推≤4步 → 冻结 → T_a/2
+        lease.degrade_cnt += 1
+    chunk = shape1(chunk, lease.last_tail)              # ④ 整形+C¹ 端点匹配
+    bag.log(latency, chunk, lease.mask_conf)
+    schedule_prefetch(lease)                            # ⑤ 异步进批队列（不阻塞返回）
+    return chunk
 
-        # 3. E-Front 后验锦标赛选组合（<0.05ms）
-        if h_cbf < eps_eff:
-            i_star = argmin_viol_upper_bound(ledger[k])          # 安全回退（悲观界）
-        elif posterior_spread(ledger[k], beta) > theta_unc:
-            i_star = thompson_tournament(ledger[k], beta)        # 随机模式（门控）
-        else:
-            i_star = ucb_tournament(ledger[k], beta, c_opt=0.5)  # 确定性模式
-
-        S_star, w_prior = material_board[k][i_star]
-
-        # 4. 板内稀疏路由 + 联合早退（同 TEMPO-RANK）
-        h, l = trunk(o, k, adapters=gated_mixture_in_board(k, o, S_star, w_prior))
-        while l < min(L, lcap):
-            if min(q_l(l), q_succ_l(l)) >= tau_l: break
-            h = block(l + 1); l += 1
-
-        # 5. 输出 + 共享缓冲（新增 d̂、x̂ 通道）
-        x_d = head_pose(h); q_succ_L = q_succ_list[-1]
-        shared_buffer.write(x_d, q_succ_L, beta, F_avoid, h_cbf, d_hat, k, i_star, s_hat)
-        emit_chunk(x_d, H=4 if (q_L>=tau_chunk and q_succ_L>=tau_chunk and h_cbf>=eps_eff) else 1)
-        anomaly_window.update(1 - min(q_L, q_succ_L))
-
-    # 6. 异常触发：场景键检索 + 板内权重微调（同 TEMPO-RANK）
-    if anomaly_window.mean() >= tau_a:
-        nn = faiss.search(phi_bar, E_r[s_hat], prefer_avoid=True, prefer_joint_sim=True)
-        w_prior[k] <- mix(w_prior[k], nn.w, eta=0.3); taus[k] <- tighten(taus[k])
-
-    # 7. 回合末：E-Front 账本 O(1) 共轭更新（原子，按任务加锁）
-    for (k, i_star, y_e, z_e, lat_e, eng_e) in finished_episodes:
-        ledger[k][i_star].update(y_e, z_e, lat_e, eng_e, gamma=0.98, n_max=200)
-
-    latency_model.residual_ema_update(measured_step_time)
-
-
-# === 关节控制环 (1kHz, 独立线程, 硬实时, C++/Eigen) ===
-def joint_control_loop():
-    while running:
-        x_d, q_succ, beta, F_avoid, h_cbf, d_hat_s, k, i_star, s_hat = shared_buffer.read_latest()
-        q, qd, tau_meas = robot.get_joint_state()
-
-        # 1. EKF：预测 + FK 观测更新（R = J Σ_q J^T）→ x̂, x̂̇, ν, P
-        x_hat, xd_hat, nu, P = ekf_step(x_hat, P, q, qd, x_d)
-
-        # 2. 动量观测器：r(t) ≈ τ̂_ext（基线校准 r̄ 已扣除）
-        r = momentum_observer_step(M(q), C(q,qd), g(q), tau_cmd_prev, qd, r)
-        d_hat = ema(clip(norm(W @ (r - r_bar)) / r_max, 0, 1))
-
-        # 3. 融合刚度 + 抗振荡
-        q_tilde = q_succ * (1 - 0.5 * d_hat)
-        K_p = K_min + (K_max - K_min) * (1 - q_tilde)
-        K_d = min(2*sqrt(K_p)*0.7 * (1 + 0.3*osc_flag(nu)), 1.5 * K_d_base)
-
-        # 4. 动力学量 + 滤波阻抗
-        J = robot.jacobian(q); J_dag = dyn_inv(J, M(q)); N = I - J_dag @ J
-        tau_task = J.T @ (K_p @ (x_d - x_hat) + K_d @ (-xd_hat)) + robot.gravity(q)
-
-        # 5. 零空间避障 + 姿态（同 TEMPO-RANK）
-        tau_null = N.T @ J.T @ F_avoid_scaled(h_cbf, eps_eff) if h_cbf < eps_eff else 0
-        tau_posture = N.T @ K_posture @ (q_rest - q)
-        tau_cmd = tau_task + tau_null + tau_posture
-
-        # 6. 碰撞检测 → CBF 紧急态（写回策略环）
-        if norm(W @ (r - r_bar)) > r_theta: set_cbf_emergency(k)
-
-        robot.send_torque(tau_cmd)
-        precise_sleep(1ms)
+# === Fleet 推理后端（共享单份模型） ===
+def prefetch_worker():
+    while True:
+        batch = collect_ready_leases(window=W_prefetch) # 步齐批（定义 6）
+        outs = model.infer(batch, cfg[family_of(batch)])# GRIP-Head 掩码同批输出
+        for lease, out in zip(batch, outs):
+            delta = centroid_correction(out.mask, lease)  # 接近段启用（定义 3）
+            lease.prefetch.put(out.chunk + delta)
 ```
 
-## 5. 复杂度分析
+## 6. 复杂度与延迟预算
 
 | 项 | 量 | 说明 |
 |---|---|---|
-| 参数/显存 | trunk $P$ + ≈0.80M（微专家+门+六头+ASM+场景头 +0.05M）；**E-Front/JOE 零参数** | 单实例服务 32 任务；后验账本 32×8×6 浮点 ≈ 6KB，场景表 <1KB |
-| 训练 FLOPs/epoch | +3%（场景头）；E-Front/JOE 无训练量 | 主干可冻结；JIC 监督继承 |
-| 离线搜索 | 32 任务 × 200 迭代 × 分层评估 ≈ 27 GPU·小时（较上轮 +30%） | 分层验证成本换 R-T7 收窄；可并行 |
-| 推理-策略环（正常） | 场景头 <0.05ms + 证据融合/迟滞 <0.01ms + 锦标赛采样 ≤32 次 <0.02ms；合计增量 <0.1ms | p99 100ms 预算不变；p50 深度 ≈ L/2 继承 |
-| 推理-策略环（CBF 触发） | 强制全深度 + 安全回退（argmin 违例上界）≈ +1.2ms | 触发率 <2%，均摊 <0.02ms/tick |
-| 关节环（1kHz） | EKF（12 维，≈0.02ms）+ 动量观测器 O(n²)≈0.01ms + JIC ≈0.3ms ≈ **0.33ms** | C++/Eigen + SCHED_FIFO，余量 0.67ms |
-| 账本更新 | 回合末 O(1)/组合，闭式共轭；按任务原子锁 | 并发 N=16 安全 |
-| 标注人力 | 继承 ≤10% 主动标注 + 专家力矩轨迹 500 条 | 分层验证用评测回合自动分流，无新增人力 |
+| 返回延迟 δ_ret | ≈ RTT + msgpack 反序列化 + 整形 O(1) ≈ **<5ms 恒定** | 与 τ_inf 解耦；F-A5 可信度项直接变现 |
+| 预取窗口 | T_a·τ_step：T_a=8, 30fps → 264ms | τ_inf=80–150ms 的 VLA 单批可容纳；批 N=3 时 ~×1.5 仍 < 窗口（步齐批摊薄） |
+| GRIP-Head | <5ms @240×320 | 蒸馏轻头；image_resize 自控（F-A4） |
+| Shape-1 | O(1)/步，微秒级 | 纯输出侧 |
+| 显存 | 单份模型 + O(N) 租约（KB 级） | Fleet Server；N 份方案的 1/N |
+| 参数增量 | GRIP-Head ≈ +2M；TICK/EP-ROS 零参数 | 底盘 = UnifoLM-VLA-Base（F-A8） |
+| 训练成本 | 伪标注 2 GPU·天 + 合成 1 GPU·周 + 微调（底盘常规） | 合成数据零标注人力 |
 
-## 6. 正确性论证（命题 + 论证 + 实测门）
-
-- **命题 1（联合早退安全性）/ 命题 2（SRA 一致性）**：同 TEMPO-RANK 命题 1–2。实测门：E2'、E1' 继承。
-- **命题 3（分层验证的帕累托最优性，升级）**：若测试分布是验证层分布的混合且各层权重属于 $[w_{\min}, w_{\max}]$，则分层估计误差 $\le \sum_c w_c \sqrt{\log(2C/\delta)/(2n_{\rm cell})} + \eta_w$（逐层 Hoeffding），配合 BO 收敛得 $\epsilon$-帕累托前沿。实测门：E6'' 测试-验证 gap ≤1pp（上轮 2pp 收窄）。
-- **命题 4（E-Front 后验锦标赛一致性与遗憾）**：平稳设定下，后验似然正确 + 固定动作集 $|\mathcal P_k|=8$ 的标量化 bandit，Thompson 采样期望遗憾 $O(|\mathcal P_k|\log T/\Delta)$（Agrawal–Goyal 型论证；Gauss/Beta 共轭满足条件）；指数遗忘 γ 下，度量漂移变化预算 $V_T$ 内动态遗憾 $O(\sqrt{T V_T})$ 量级；确定性 UCB 模式同经典 UCB1 遗憾界。实测门：E10' 注入前沿偏置后 100 回合内恢复 ≥90% oracle 加权分。
-- **命题 5（JIC 零空间解耦，滤波不变性）**：零空间投影代数不变（$J M^{-1}\tau_{\rm null}=0$ 仍成立）；滤波仅改变反馈信号频谱，EKF 群延迟 $\le$ 滤波器带宽倒数（<5ms），远小于阻抗环时间常数。实测门：E8'' 末端偏差 <2mm 保持，抖动进一步下降。
-- **命题 6（刚度自适应单调安全性，升级）**：$q̃^{\rm succ} = q^{\rm succ}_L(1-\rho_d d̂) \le q^{\rm succ}_L$，故 $K̃_p \ge K_p$（逐点），扰动只会提高刚度——融合是单边的（fail-safe 方向）；抗振荡项 $K_d$ 上界 1.5× 防过阻尼失稳。实测门：E9' 继承 + E12' 高扰动段无刚度振荡。
-- **命题 7（EKF 一致性）**：线性化高斯假设下 EKF 是 MMSE 最优；阻抗反馈用 $\hat x$ 替代原始 $x$，噪声致力矩抖动方差由 $K_p R K_p^\top$ 量级降至 $K_p P_{xx} K_p^\top$，且 $P_{xx} \preccurlyeq R$（滤波平滑性）。实测门：E12' 关节速度谱峰值较 TEMPO-RANK JIC 再 ↓30%。
-- **命题 8（动量观测器精确性）**：模型精确时观测器误差 $e = r - \tau_{\rm ext}$ 满足 $\dot e = -K_O M^{-1} e + \nu(t)$（有界噪声），指数收敛，检测延迟 $\approx \log(\|\tau_{\rm ext}\|/\theta)/\lambda_{\min}(K_O M^{-1})$；基线校准吸收恒定模型偏差。实测门：E12' recall ≥95%、FPR ≤2%、延迟 ≤10ms。
-- **命题 9（场景收缩的偏差-方差权衡）**：收缩估计量 $\tilde v = \lambda_k \hat v_k + (1-\lambda_k)\hat v_s$ 的 MSE 在 $\lambda_k = n_k/(n_k+n_0)$、$n_0 = \sigma^2_\tau/\sigma^2_\mu$ 时达到任务级/场景级估计 MSE 的支配点（James–Stein 型论证：收缩估计 MSE ≤ min(两者) + O(1)）。实测门：E11' 长尾 SR +≥5pp vs TEMPO-RANK。
-- **命题 10（评测合法性）**：全路径无梯度更新；参数集 hash 前后一致；账本/检索/先验均为统计记账（F16）；确定性模式保证可复现。实测门：E13'。
-
-## 7. 实验设计（E0'–E14'，判定门；E0'–E5'、E7'、E9' 继承 SC2M-4）
+## 7. 实验设计（本地可测；官方榜单 Coming Soon，F-A3，故全部设本地判定门）
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E0' | 双头+场景头联合校准 | 联合 ECE + 场景头准确率 | ECE ≤0.05；场景 Top-1 ≥85%；β 头准确 ≥80% |
-| E1'–E5' | 飞轮/并发/材料板/避障闭环/SRA 消融 | 同 SC2M-4（E4' 基线换 TEMPO-RANK 对照） | 各门继承 |
-| E6'' | 材料板分层泛化 | 测试 vs 验证四维指标；长尾任务 | 测试-验证 gap ≤1pp；长尾 SR +≥10pp vs 全池、+≥5pp vs TEMPO-RANK |
-| E7' | 后验锦标赛 vs 贪心路由 | 不同预算/安全上下文加权分 | ≥ 贪心 +3%（继承） |
-| E8'' | JIC+JOE 零空间解耦 | 末端偏差、速度谱、轨迹保持 | 偏差 <2mm；速度谱峰值 ↓60% vs 笛卡尔、↓30% vs 上轮 JIC |
-| E9' | 刚度自适应 | 低置信/高扰动段误差、接触力 | 位置误差 ↓40%，接触力峰值 ↓30%（继承） |
-| E10' | **E-Front 在线纠偏（核心）** | 人为注入前沿偏置（置换两组合指标/加噪），追踪 100 回合/任务恢复曲线；对照静态 TEMPO-RANK；探索成本 | 恢复 ≥90% oracle 加权分；静态对照无恢复；前 20 回合 p99 增幅 ≤3ms |
-| E11' | 场景收缩收益 | 长尾任务（<50 演示）SR；场景误分敏感性 | 长尾 +≥5pp vs TEMPO-RANK；误分率 <10% 时收益仍为正 |
-| E12' | JOE 观测器 | 碰撞检测 recall/FPR/延迟；滤波抖动；CBF 误触发 | recall ≥95%；FPR ≤2%；延迟 ≤10ms；CBF 误触发 ≤1.5%（上轮 2%） |
-| E13' | UniBot-V1 合法性与确定性审计 | 参数集 hash、零梯度审计；确定性 vs 随机模式 | 审计通过；两模式分数差 ≤1% |
-| E14' | 端到端官方加权分 | $0.5\text{SR}-0.2\text{Lat}-0.2\text{Eng}-0.1\text{Viol}$：UniBot-V1 vs TEMPO-RANK | +≥4%；任一单指标回退 ≤1pp |
+| E-A | 延迟稳定性（TickLock on/off，官方 run_server+run_client 环境） | p50/p99/抖动 σ | TickLock on：p99−p50 ≤5ms 且 σ≤2ms；off 作为对照 |
+| E-B | 动作平滑（Shape-1 on/off） | chunk 边界速度跳变、加加速度谱 | 边界跳变 ≤0.5×（off）；主频段增益平坦（<2Hz 衰减 ≤1dB） |
+| E-C | 降级链韧性（注入 τ_inf 尖刺 200–800ms） | episode 存活、REJECT 次数 | 100% episode 完成；ACTION REJECTED = 0 |
+| E-D | MIX-Board 增强收益（底盘 ± 合成 1:1，本地复现台架） | 干扰物/背景/未见物品三轴 SR | 三轴平均 +≥5pp；真实轴不回退 >1pp |
+| E-E | GRIP-Head 消融（±掩码先验、±质心纠偏） | 未见物品 SR、头开销 | +≥3pp；开销 ≤5ms；伪掩码噪声敏感性（±20% 标签噪声下收益仍 >0） |
+| E-F | 并发压力（N=3 端口同时预取） | 批推理 vs 串行 | 每端口 δ_ret p99 ≤10ms；批均值 ≥2；无队头超窗 |
+| E-G | 状态隔离（交错 reset 双 episode） | 租约串扰 | 历史/账本零串扰（断言级测试） |
+| E-H | 端到端（官方 example 全流程 + N=3） | 合规性 | 零 REJECT、token 校验通过、两 control_space 均可跑 |
+| E-I | 任务族配置表（6 族 × 段 chunk 策略） | 步骤分（更短步数完成） | 平均步数 −10% vs 固定 T_a=8 |
 
-## 8. 风险表与回退（继承 + 升级）
+## 8. 风险与回退（对应想法区 §4）
 
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R-T1–R-T9 | R-T1–R-T9 | 同 SC2M-4（伪标签偏差/双头漂移/延迟失配/专家崩塌/CBF 过保守/长尾欠拟合/板过拟合/锦标赛开销/JIC 数值） | 继承；R-T7 另得分层验证；R-T5 另得滤波状态 | 继承回退链 |
-| R-T10 | 新 | 探索成本 + 并发归因噪声 → 后验收敛慢/纠偏不发生 | 不确定度门控探索；UCB 确定性模式；O(1) 回合末归因；场景池化补样本；E10' 门 | 后验均值贪心 = 静态 TEMPO-RANK |
-| R-T11 | 新 | 场景误分/回合中漂移 → 错误先验 | 软后验 + 迟滞 + JOE 证据融合；E11' 敏感性门 | 任务 ID 路由 |
-| R-T12 | 新 | 动量观测器模型误差敏感 → 伪碰撞/刚度过度上调 | 基线校准 $\bar r$；分轴阈值；方向性投影；d̂ EMA；单边融合（只会增刚度） | 解耦观测器，仅留 EKF |
-| R-T13 | 新 | 账本并发写竞争/稀疏组合样本不足 | 每任务原子闭式更新；稀疏组合保先验不更新 | 回合末批量更新 |
+R6 合规 → 热备默认关闭、合成仅训练；R-A1 开环误差 → 分段 chunk + 质心纠偏 → 回退同步推理；R-A2 域差 → 非接触帧限定 + 混合比扫描 → 仅背景轴；R-A3 掩码噪声 → 抽检/置信过滤/规则校正 → 弱标签降权；R-A4 f_ctrl 未知 → EWMA 自估计 → 固定 T_a=8；R-A5 切换抖动 → 迟滞 + 统一整形 → 关闭热备；R-A6 队头阻塞 → 步齐批 + 优先级 → 每端口独立小模型。
 
-## 9. 本轮最大风险
-
-**一句话**：E-Front 的在线纠偏把上轮「前沿搜错」风险转化为「归因与样本量」风险——在 N=16 并发、回合交错、成败/违例信号仅回合末可得的评测协议下，若单组合在评测窗口内有效回合数不足（8 组合 × 32 任务 × 有限回合，长尾尤甚），后验只是收缩回先验、纠偏不发生，而 Thompson/UCB 探索的延迟与成功率成本却已被实际支付，最终可能纠错未成、预算先损。
+## 9. 待核实清单（下轮优先）
+1. 参赛手册原文（飞书）：合成数据/自采数据/多模型组件合规边界、每步执行频率 f_ctrl、obs 相机与数据集的键名对应（cam_*_high ↔ head_stereo_*）、步骤分精确定义；
+2. 榜单开启后：头部方案的延迟分布与失败模式（对照 GRIP-TICK 的 tick 统计）；
+3. UnifoLM-VLA-Base 与 UnifoLM-WMA-0-Base 的权重规模/许可（world model 候选立项前置）。
 <!-- ARTIFACT:END -->
+
+<!-- IDEA:START -->
+# UB-V2-RL1 参赛创新研究（灵感循环 · 实例感知 / 定拍执行 / 策略设备化运行时）· session r3 · 第 1 轮
+
+**本轮随机灵感词**：嵌入式系统、实例分割、机器人操作系统
+**上一轮基础**：SC2M-5（TEMPO-SCOPE = 材料板稀疏路由 × 在线后验排行榜 E-Front × 场景收缩 Scene-Ont × JOE 观测器，底盘 AFW+SRA 飞轮与预算早退）。本轮**不推倒重来，但先做强制事实审计**：联网核实发现上一轮三条关键"事实"（F16 回合末成败/违例记录可回传、F17 编码器噪声/力矩链路、F18 任务元数据四属性）**均无法从官方渠道核实**，其中力矩级设计与官方接口的"目标位置伺服"语义直接冲突——因此本轮做**修剪**（降级 E-Front、裁剪 JOE、轻量化 Scene-Ont），并把三个灵感词注入到经核实的三处官方痛点上：交互质量可信度（F-A5）、N 端口并发部署（F-A4）、5 类泛化场景（F-A1）。检索确认用户所指即宇树 UniBot 世界挑战赛（unibot.unitree.com），无需改道。
+
+## 0. 赛事核实 v6（检索日期均为 2026-12-06；F-A 系列为本轮新增）
+
+| # | 本轮核实事实 | 来源 | 与本轮的关联 |
+|---|---|---|---|
+| F-A1 | 单模型多任务泛化操作评测；抓取/放置/双手协调；排行榜按平均成功率与步骤分综合排序 | [unibot.unitree.com](https://unibot.unitree.com) 首页 | 排名 = SR 主 + 步骤分（快而稳的短步骤得分）→ "快"与"稳"同权 |
+| F-A2 | 32 真机桌面任务 / 32000 episodes / 169 小时；参赛 = 部署 observation→action API，预约时段后平台**自动连接真机**评测，结果实时上榜 | [challenges.html](https://unibot.unitree.com/challenges.html) | 评测是预约制真机窗口，无法在线迭代 → 离线准备质量决定一切 |
+| F-A3 | **排行榜与运行记录页均"Coming Soon"**；用户提示"榜首 <30%"无法从官方渠道核实，按用户给定先验处理 | [leaderboard.html](https://unibot.unitree.com/leaderboard.html)、[runs.html](https://unibot.unitree.com/runs.html) | 无头部方案可分析 → 押注"与底盘无关的确定性收益"（工程稳态 + 感知泛化） |
+| F-A4 | 接口 = 单 policy 类 {metadata, get_action(obs), reset()}；obs 目录固定枚举（4×480×640 RGB 相机、双臂 7×2、EE pose 6×2、夹爪 1×2、下肢 15、语言指令无时间轴）；obs_delta_indices 决定发送键 + 历史帧堆叠；image_resize 可降分辨率；action_chunk_size = T_a 步依序执行；N 台机器人随机顺序、N 个连续端口（8765 起）；部署两法：每端口独立进程（N 份显存）vs 共享后端（须自行解决并发 + 状态隔离） | [github.com/unitreerobotics/unibot_submission](https://github.com/unitreerobotics/unibot_submission) README §1–5 | 三个灵感词全部落在这份规范上（§2）；share-one-model 的并发/隔离正是官方点名难点 |
+| F-A5 | 评测全程记录**每步响应延迟与波动、返回动作的统计规律**，可与成绩一同展示；官方建议：延迟稳定、动作格式良好无异常离群、避免不规则交互模式 | 同上 README §6 | "交互质量"是显式可信度维度 → 嵌入式定拍执行直接变现 |
+| F-A6 | 官方数据集 32 个 G1_Dex1_* 任务：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine；每任务 ~1k episodes（总 ~32.7k） | [HF collection unibot-v1-challenge-dataset](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) | 任务面 = 刚性抓放/可变形/插拔/动态分拣/收纳排列/精细操作六族 → 实例分割类别按并集设计 |
+| F-A7 | 数据为 LeRobot v3.0：30fps、4 相机 AV1 640×480（head_stereo_left/right 矫正 + wrist×2）、Dex1 夹爪 1 维（5.5→0.0 开→合）、动作含 pivot[7]；~194,564 行/1.04k episodes ≈ 6 s/episode | [G1_Dex1_HangCup 数据卡](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup) | 30fps → 每步执行周期 ~33ms → get_action 计算预算可直接推导（产物 §6）；1 维夹爪 → 抓取成败高度依赖 EE 位姿精度 → 掩码纠偏价值高 |
+| F-A8 | Unitree 开源底座模型家族公开可下载：UnifoLM-VLA-Base/-Libero、UnifoLM-WMA-0-Base/-Dual（world model）、UnifoLM-VLM-Base、UnifoLM-WLA-1.0-Base、UnifoLM-ER-1/-Flow；UnifoLM-VLA-0 模型页 gated(401) | [HF API author=unitreerobotics](https://huggingface.co/api/models?author=unitreerobotics) | 底盘候选 = UnifoLM-VLA-Base 微调；WMA-0 列为后续轮 world-model 候选 |
+| F-A9 | control_space joint/ee 均为**目标位置伺服**语义（发目标关节/末端位姿），观测与动作中**无力矩、无 F/T 通道**，执行器侧为黑盒 | F-A4 推论 | **硬修正**：上轮 JOE 动量观测器（需 τ_cmd + 动力学模型）在本接口下不成立 → 裁剪；控制创新收敛到"发给黑盒的轨迹形状" |
+| F-A10 | reset() 每 episode 显式调用；语言指令每 episode 一条、全程不变 | F-A4 README §1–2 | episode 边界由官方显式通知 → ROS 式生命周期管理有官方挂点 |
+
+规则手册（飞书文档）本轮抓取失败（仅返回追踪像素），列为待核实项——特别是**合成数据 / 自采数据 / 多模型组件的合规边界**（R6）。核实状态：F16（回合末成败回传）、F17（编码器噪声 σ、力矩链路）、F18（任务四属性元数据）自上一轮起均**未获官方来源**，本轮按"未证实"处理并已反映到继承修剪。
+
+## 1. 继承声明：上一轮内容的修剪与保留
+
+| 上轮组件 | 处置 | 理由 |
+|---|---|---|
+| 材料板稀疏路由（SCB-Sparse-Material） | **保留思想、降级**为"任务级轻量配置表"：chunk 长度 / 相机分辨率 / 历史堆叠 / 掩码类别按任务族切换；不再假设离线排行榜可在线验证 | F-A2 预约制窗口、F-A3 榜单未开 |
+| E-Front 在线后验排行榜 | **降级**：接口无回合成败回传通道（F16 未证实）→ 后验统计改为**本地自评台架**上的离线计算，仅用于配置表校准与回归测试 | F-A2、F-A4 |
+| Scene-Ont 场景收缩 | **轻量化**：四属性元数据不存在（F18 未证实）；改为按 F-A6 任务面聚成 6 任务族（刚性抓放/可变形/插拔/动态分拣/收纳排列/精细操作），先验粒度"任务"→"任务族" | F-A6 |
+| JOE 观测器组 | **裁剪**：位置伺服接口下无 τ_cmd 观测（F-A9）；其"滤波/平滑"价值由 TickLock 轨迹整形在**输出侧**等价继承 | F-A9 |
+| AFW+SRA 标注飞轮 | **保留**：真机演示 + ≤10% 主动标注不变；本轮 MIX-Board 为其新增"分割驱动合成增广"这一零人力来源 | — |
+| 预算早退 / chunk 发射 | **合并**进 TickLock 定拍执行器（早退 = 快，TickLock = 快且稳） | F-A5 |
+| "10Hz/1kHz 双环" | **收敛**为 TickLock 单节拍：1kHz 关节环在官方黑盒执行器侧，选手只控制 get_action 节拍与轨迹形状 | F-A9 |
+
+## 2. 灵感词交叉分析（直觉 → 形式化雏形）
+
+### 灵感 1「实例分割」→ GRIP：实例感知前端
+**直觉**：5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰）中至少三条（干扰物/背景/未见物品）本质是**视觉分布外**——32×1k 演示全是固定布置、目标外观单一（F-A6）。分割是唯一能把"任务相关实例"从像素中钉住的可控工具，且一鱼三吃：**离线**（Grounded-SAM2 伪标注 → 复制粘贴合成增广，动作标签逐帧继承）、**在线**（蒸馏轻量掩码头 → 空间先验 + 质心纠偏）、**事后**（自录评测 bag → 分割驱动失败归因）。
+**雏形**：$g_\psi(o) \to \{$目标, 干扰物×K_d, 夹爪×2, 桌面$\}$；语言指令做开放词汇文本提示；$\mathcal L_{\rm seg}=\text{Dice}+\lambda\text{BCE}$；合成约束 = 仅非接触帧（夹爪开度>θ_g 且 EE-目标距离>d_th，F-A7 可判）允许动几何。
+
+### 灵感 2「嵌入式系统」→ TICK：定拍执行内核
+**直觉**：F-A5 把"延迟稳定 + 动作统计规律"写成显式可信度维度，而 VLA 选手默认形态（请求→推理 50–300ms→返回）天然抖动；嵌入式思维 = 把不确定性关进确定性节拍：**请求到达即返回**预取 chunk（恒定 <5ms）、推理挪进 chunk 执行窗口异步完成、超时走降级链（外推→冻结→短 chunk）、输出过轨迹整形（限速/限加速度/chunk 边界速度连续）。
+**雏形**：$T_a = \mathrm{clip}\big(\lceil(\tau_{\rm inf}+\tau_{\rm m}) f_{\rm ctrl}\rceil,\, T_{\min},\, T_{\max}\big)$，τ_m=0.5·τ_inf 安全余量；整形器 = 临界阻尼二阶低通 + $|\Delta q|\le v_{\max}\tau_{\rm step}$ + $|\Delta^2 q|\le a_{\max}\tau_{\rm step}^2$ + chunk 首点速度 = 上 chunk 尾点速度（C¹ 连续）。
+
+### 灵感 3「机器人操作系统」→ EP-ROS：策略设备化运行时
+**直觉**：接口给了 reset() 挂点（F-A10）+ 点名要求 N 端口 episode 状态严格隔离（F-A4）——这正是 ROS 的节点生命周期 + 参数服务器 + bag 思想。选手侧运行时 = 生命周期状态机（IDLE→EP_ACTIVE→EP_END）+ 全量 bag 落盘（延迟/动作/掩码/置信，评测后离线归因）+ 主备模型热切换（VLA 主 + 轻量 BC 备）+ Fleet Server（N 端口共享单份模型、episode 租约、步齐批推理）。
+**雏形**：episode_id → 租约（历史帧缓冲/隐状态/账本/降级计数）；批推理窗口对齐各端口预取节拍；主备切换带迟滞且统一过轨迹整形。
+
+**一句话**：GRIP 解决「看得对」，TICK 解决「发得稳」，EP-ROS 解决「跑得住」；三者合体为统一交付物 **SC2M-6 = GRIP-TICK（策略设备 Policy Appliance）**——把参赛系统当一台硬实时嵌入式设备交付，而不是一个模型文件夹。
+
+## 3. 创新点清单（持续迭代；本轮深化 6 项、修剪 2 项）
+
+| # | 创新点 | 动机 | 与现有方案差异 | 可行性 | 资源 | 落地步骤 | 风险 |
+|---|---|---|---|---|---|---|---|
+| C1 | **MIX-Board 分割增强飞轮**（实例分割·数据） | 干扰物/背景/未见物品 = 视觉 OOD；32×1k 演示布置固定（F-A6） | 现有方案靠真机重录或纯域随机化；本点用分割掩码做**实例级**复制粘贴，动作标签逐帧继承、零标注人力 | Grounded-SAM2/SAM2 开源成熟；非接触帧约束保证物理一致性；混合比可扫 | 2 GPU·周 + 0.5 人周 | 伪标注 26 万帧 → 实例库构建 → 三轴合成（背景/干扰物 n∈{2,4,8}/外观）→ 混合 1:1 训练 → 混合比扫描 | 合成-真实域差（R-A2）；接触帧几何破坏（非接触帧限定规避） |
+| C2 | **GRIP-Head 掩码空间先验**（实例分割·推理） | 干扰物吸走注意力；未见物品缺乏语义锚 | 别人把分割当离线工具；本点把掩码蒸馏成**模型结构先验**（token 拼接 + bbox attention bias）并输出质心纠偏 | 蒸馏到共享视觉塔是常规操作；头 <5ms@240×320（image_resize 自控，F-A4） | 1 GPU·周 + 0.3 人周 | 教师标注复用 C1 → 轻头蒸馏 → 注入消融 → 质心纠偏接入 TickLock（接近段启用） | 伪掩码噪声（R-A3）；对严重遮挡失效 |
+| C3 | **TickLock 定拍执行器**（嵌入式·延迟） | F-A5 延迟波动显式影响可信度；VLA 推理 50–300ms 抖动 | 从"推理尽量快"改为"**返回恒定快、推理异步化**"——请求即返回预取 chunk，超时降级链（外推→冻结→短 chunk） | 纯工程：asyncio + 双缓冲；预取窗口 = chunk 执行时间（30fps 下 T_a=8 → ~264ms 预算） | 0.5 人周 + 0 GPU | 参考实现改造 → 预取流水线 → 降级链 → 延迟尖刺注入测试 | 旧观测开环误差（任务分段 chunk + C2 纠偏缓解；R-A1） |
+| C4 | **Shape-1 轨迹整形器**（嵌入式·动作统计） | F-A5"动作统计规律"= 边界跳变/高频抖动会被视为异常模式 | 在**输出侧**（黑盒执行器之前）整形，不依赖任何传感反馈——继承上轮 JOE 的平滑意图但接口合法 | 二阶临界阻尼低通 + 限速限加速 + C¹ 端点匹配；O(1)/步 | 0.2 人周 + 0 GPU | 整形器实现 → 边界速度跳变测量 → 参数扫描 | 过度整形引入相位滞后（带宽 ≥ 2Hz 足够，30fps 步长下滞后 ~1 步） |
+| C5 | **EP-ROS 运行时**（ROS·生命周期） | reset() 是官方挂点（F-A10）；评测无过程反馈 → 自录 bag 是唯一改进闭环 | 把"策略脚本"升级为"**策略设备**"：状态机 + bag 全量记录 + 主备热切换 | 状态机/记录器为纯工程；热备 = 同一提交内组件声明（合规待 R6 核实） | 0.5 人周 + 0 GPU | 状态机 → bag 记录（延迟/动作/掩码/置信）→ 离线 SEG-Postmortem 归因器（失败相：接近/抓/运/放）→ 热备切换 | 规则合规（R6）；切换边界抖动（迟滞 + 统一过 Shape-1，R-A5） |
+| C6 | **Fleet Server 步齐批**（ROS·并发） | 官方点名共享后端须自行解决并发+状态隔离（F-A4）；N 份显存不可行 | N 端口共享**单份**模型；episode 租约隔离；批窗口对齐各端口预取节拍（步齐批） | vLLM 式 continuous batching 思想移植；msgpack/websockets 参考实现已给 | 0.5 人周 + 1 GPU | N endpoint → 租约管理 → 步齐批调度 → 交错 reset 压力测试 | 批内队头阻塞（预取窗口天然对齐 + 端口优先级缓解） |
+| ✂ | E-Front 在线后验（上轮） | 官方无回合成败回传（F16 未证实） | 降级为本地自评台架的离线统计，仅校准 C1–C4 的任务族配置表 | — | — | — | — |
+| ✂ | JOE 观测器（上轮） | 位置伺服接口下无 τ_cmd（F-A9） | 平滑价值由 C4 在输出侧等价继承 | — | — | — | — |
+
+**后续轮候选**（本轮不展开）：UnifoLM-WMA-0-Base（官方开源 world model，F-A8）做干扰物场景的 latent 想象增广与鲁棒训练；待 R6 合规核实与榜单开启后按头部瓶颈再立项。
+
+## 4. 风险表（新轮）
+
+| 编号 | 风险 | 缓解 | 回退 |
+|---|---|---|---|
+| R6 | 飞书规则未抓到：合成数据/自采数据/多模型组件的合规边界未知 | 每轮重抓规则文档；合成数据仅用于训练（不伪造评测观测）；热备组件在提交中显式声明 | 关闭热备；增强仅用背景轴 |
+| R-A1 | 预取 chunk 基于旧观测 → 开环误差 | 任务分段 chunk（接近段长/接触段短）+ C2 质心纠偏 + T_a 自适应 | 退化为同步推理（标准形态，损失仅延迟稳定性） |
+| R-A2 | 复制粘贴域差 | 非接触帧限定 + 混合比扫描 1:0.5/1/2 + 光照保序 | 仅背景轴增强 |
+| R-A3 | Grounded-SAM 伪掩码噪声 | 100 帧人工抽检 + 置信过滤 + 夹爪区域规则校正 | 弱标签降权训练 |
+| R-A4 | 官方每步执行频率 f_ctrl 未知（README 未公布） | policy 端自测相邻 get_action 时间戳估计节奏；T_a 自适应 | 固定 T_a=8（示例值） |
+| R-A5 | 热备切换边界抖动 | 迟滞 + 两模型输出统一过 Shape-1 | 关闭热备 |
+| R-A6 | 批推理队头阻塞 | 步齐批（预取窗口对齐）+ 端口优先级 | 每端口独立小模型 |
+
+## 5. 本轮最大风险
+
+**一句话**：GRIP-TICK 的全部收益建立在"官方接口规范按 README 字面执行"之上，而参赛手册（飞书）尚未核实——若实际评测对 obs 键/频率/合成数据有未公开的额外约束，C1/C2 的数据层创新可能被合规性一票否决，因此下一轮第一优先级是拿到并核实手册原文，其次才是深化掩码先验。
+<!-- IDEA:END -->
