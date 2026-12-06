@@ -1,161 +1,153 @@
 <!-- IDEA:START -->
-# UB-V1 参赛创新研究（灵感循环 · 全身控制 / 社会规范理解 / 流匹配策略）· session r1 · 第 8 轮
+# UB-V1 参赛创新研究（灵感循环 · 多端口部署 / 故障诊断 / 持续学习）· session r1 · 第 8 轮
 
-**本轮随机灵感词**：全身控制、社会规范理解、流匹配策略（任务模板标「第 1 轮」，按状态文件实际进度记为第 8 轮）
-**上一轮基础**：SC2M-7 全量继承——SC2M-6 两条公理化管线（前置意图-预算 / 后置动作中间件 CCM→LCM→AGC→CAS 安全末位）、GRC 参数分层 $W_0\oplus\Delta_{\rm task}\oplus\{P_{\theta_c},\lambda_c\Delta_c\}$、SGP'/BPM'、免疫层 DRG（P-18）/ 前瞻层 PHM（P-19）/ 恢复层 DRT（P-20）、三边界层 WBH（P-21，语义探针前置门未决）/ EIE（P-22）/ OAI（P-23，G5 门）、R7 三信息边界层 UAD（P-24）/ SGV（P-25，R7 押注）/ CRM（P-26，G5 门）、零等价回退（命题 22）、地基 P-01–P-14 规格不变。**灵感词复用规则**：①「全身控制」与 P-21「位形自由度」同族但**不重开位形轴**，增量轴立为「工作空间扩展轴」——本轮核实（F35）显示评测 API 的全身通道恰为共享动作键 pivot[7]，立 **P-27 MBX**（新 G6 门：pivot 语义未核）；②「社会规范理解」新词，但**不重开 UAD 的人为干扰事件轴**（R7 已制度化），增量轴立为「人因轴」（意图-礼让-重锚-恢复），立 **P-28 SYL**；③「流匹配策略」新词，**不重开主链**（P-03/P-16）与训练侧（P-18），增量轴立为「动作来源轴」——F36 实证官方底座动作头即 DiT 扩散头，立 **P-29 FSM**（**本轮押注**，v0 零训练）。**统一命题：SC2M-6 把空间/时间/数据三个资源边界变成决策变量；SC2M-7 把统计/符号/记忆三个信息边界变成决策变量；SC2M-8 再把动作本身的三个边界变成决策变量——载体（臂端 vs 全身 pivot）、来源（确定性单样本 vs 可采样分布+验证选择）、语境（独处 vs 有人共处）。** 本轮新增组件写通道：MBX 经 P-21 安全边界写入器写 pivot（G6 门）；SYL 写 ctx/事件响应；FSM 写 ctx.candidates——**无新增绕过后置管线的动作写入者**（命题 7 修订版，见命题 25-iii）。UB-G2 维持封存。
+**本轮随机灵感词**：多端口部署、故障诊断、持续学习（任务模板标「第 1 轮」，按状态文件实际进度记为第 8 轮）
+**上一轮基础**：SC2M-7 全量继承——两条公理化管线（前置意图-预算 / 后置动作中间件 CCM→LCM→AGC→CAS 安全末位）、GRC 参数分层 $W_0\oplus\Delta_{\rm task}\oplus\{P_{\theta_c},\lambda_c\Delta_c\}$、SGP'/BPM'、免疫层 DRG（P-18）/ 前瞻层 PHM（P-19）/ 恢复层 DRT（P-20）、资源三边界 + 信息三边界层 WBH（P-21，语义探针前置门未决）/ EIE（P-22）/ OAI（P-23，G5 门）/ UAD（P-24）/ SGV（P-25，R7 押注）/ CRM（P-26，G5 门）、零等价回退（命题 22）、地基 P-01–P-14 规格不变。**灵感词复用规则**：三词均新词各立一项；「多端口部署」与 P-11（竞赛运营学 + 部署面）同族但**不重开运营轴**（P-11 是流程学，增量轴立为「并发调度算法」）；「故障诊断」与 P-24 UAD 同族但 UAD 只到「检测」，增量轴立为「归因链」（检测→隔离→归因→路由）；「持续学习」与 P-26 CRM 同族但 CRM 是跨运行先验，增量轴立为「运行内演化」（零参数保守面 + 参数化 G6 封存）。本轮落地：多端口部署→**P-27 MPS 多端口 deadline 批调度**（并发边界层）；故障诊断→**P-28 FDX 贝叶斯故障归因**（因果边界层，**本轮押注**）；持续学习→**P-29 OAL 运行内在线适应**（演化边界层，零参数面先行 / 参数化 G6 封存）。**统一命题：SC2M-6 把空间/时间/数据三个资源边界变成决策变量；SC2M-7 把统计/符号/记忆三个信息边界变成决策变量；SC2M-8 再把并发（部署拓扑）、因果（诊断链深度）、演化（经验→条件延迟）三个系统边界变成决策变量——运行体生命周期的最后一层：部署时、运行中、演化中。** 本轮新增运行时组件依旧零 arm/grip 通道写入（MPS 调度请求不改动作内容、FDX 写归因路由、OAL 写条件 token/校准阈值）——命题 7 连续第四轮零重证。UB-G2 维持封存；新增 **G6 门**（单模型合规 × 运行内参数更新，OAL-c 专用，默认封存）。
 
-## 0. 赛事核实 v8（2026-12-06 第四遍复核；F1–F31 承 R1–R7，不重复列表）
+## 0. 赛事核实 v8（2026-12-06 检索；F1–F31 承 2026-12-05 第 4–7 轮，不重复列表）
 
-本轮核实方式升级：**r.jina.ai 代理首次穿透官网与飞书 WAF**（F32），前七轮不可达的排行榜/任务页/规则手册/提交协议全文首次读取——F22（榜首 <30% 模糊口径）精确化，F20（gated 数据不可得）按手册 2.2 修正，F28（官网 WAF）部分解除。
-
-| # | 本轮新增/复核事实 | 来源 |
+| # | 本轮新增/修正事实 | 来源 |
 |---|---|---|
-| F32 | **排行榜首次可读（8 队全量）**：1 MolmoAct/DexHacker 29.7%/39.0；2 WALLOSS/Generalist Robotics 28.5%/38.9；3 DreamZero/World Model Lab 27.9%/37.9；4 spirit/VLAGO 25.9%/34.4；5 DM/Embodied AI Institute 23.5%/31.7；6 PI/RoboReasoner 22.8%/30.6；7 GigaBrain/xembody 22.6%/29.5；8 gr00t/Humanoid Dynamics 20.5%/28.1——F22「榜首<30%」精确化为 29.7%；runs 页 256 条运行记录（8×32）可按任务过滤，竞争情报面从无信号变可跟踪 | r.jina.ai → unibot.unitree.com/leaderboard.html + runs.html，检索 2026-12-06 |
-| F33 | **挑战页首次可读**：32 任务全清单 T01–T32（挂杯子/水果收集/装娃娃/水果分类/拔网线/颜色排列/摆放相框/整理书架/工具箱收纳/插插头/挑出电池/开锁/整理试管/倒出药品/整理工具/叠毛巾/整理文具/收拾书包/拉上拉链/纸杯堆叠/餐盘排列/字母拼写/球拍收纳/**传送带分拣（动态传送带）**/整理纸杯/插网线/碗具堆叠/装耳机/装手机/移除固定便签/整理文具袋/**针管转移液体（流体操作）**）；官方统计 **32 tasks / 32,000 episodes / 169 hours**（与 F23 参赛者口径 33,276 差 <1%）；每任务「得分点（满分 100）」步骤分制 + 演示视频；注册=邮件申请 challenge_support@unitree.com | r.jina.ai → unibot.unitree.com/challenges.html，检索 2026-12-06 |
-| F34 | **规则手册（中英）§1–2.2 首次可读**：① 单模型强制、**架构不限（World Model、VLA 均可）**；② 每任务 10 次独立运行 = **5 类泛化 × 各 2 次**（位置/干扰物/背景/未见物品/人为干扰，官方定义逐条读取）；③ 单次 180s 超时=失败+按执行计步骤分；④ 排序=32 任务总平均成功率→总平均步骤分→提交日期早者优先；⑤ **「每支参赛队伍可获得 32 个任务的全部真机采集数据，用于模型训练与调试」**（手册 2.2）——F20 的 gated 33k 是注册发放而非公开障碍，训练分布对每队一视同仁；⑥ §2.3+ 仍因飞书懒加载截断（G5 门收窄未闭合，跨运行状态条款原文仍未读） | r.jina.ai → feishu 参赛手册（中 Uz7OdFBcDoqP1dxgH62cHW1CnMh / 英 ZNHIdaGx0oPOlBxNVxkcswqqnnh），检索 2026-12-06 |
-| F35 | **提交协议 README 全文首次读取**（repo @edd0a1c9 不变）：obs 目录 = 4×RGB(480×640) + 双臂[7] + EE pose[6]×2 + gripper[1]×2 + **lower_body[15]** + language（单字符串全程不变）；**动作目录：shared = gripper×2 + pivot[7]（Lower-body/pivot target），control_space ∈ {joint, ee} 互斥**——评测 API 的全身通道恰为 pivot[7]，无底盘速度指令键；obs_delta_indices 声明式选键+帧堆叠（language 必 [0]）；image_resize 可降采样（例 240×320）；**N 机器人 = N 连续端口 8765+，端口间状态隔离强制**；**reset() 语义 = 「清除每回合状态」⟹ 策略实例跨回合存活，架构上支持任务级记忆（G5 合法性间接证据 +）**；**§6：每步响应延迟及波动被记录、可能随成绩公示——延迟稳定性是公信力审计维度** | raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md，检索 2026-12-06 |
-| F36 | **UnifoLM-WLA-1.0-Base config.yaml 公开可读**：动作头 = **DiT-L 扩散头**（QwenMMDiT：action_dim 54 / action_horizon 30 / num_inference_timesteps 4 / repeated_diffusion_steps 4 / ada_norm / cross_attention_dim 2560 / 16 层）——**官方通才底座的动作头本身就是生成式采样器**；「单样本确定性使用」是用法惯例而非架构限制 | HF raw config.yaml（unitreerobotics/UnifoLM-WLA-1.0-Base），检索 2026-12-06 |
-| F37 | **UnifoLM-ER-Flow 全量公开**（~9.7GB safetensors，非 gated）：光流动态区域预测（VQ-VAE 离散 token）+ RVQ 离散动作 tokens（**EEF pose / EEF joint / lower-body 三分量独立编码**）——官方自研路线即「世界模型 × 动作」混合，lower-body 在官方动作空间有独立席位；骨干 Qwen3-VL（config.json） | HF 模型卡 + config.json，检索 2026-12-06 |
-| F38 | **头部范式考古**：榜单 8 队中至少 π0.5（#6）、GR00T N1.5（#8）、WALL-OSS（#2）公开资料为流匹配/扩散类动作头（π0 arXiv 2410.24164；GR00T N1 arXiv 2503.14734；WALL-OSS 技术报告），MolmoAct（#1）为生成式动作解码（细节待核）——**流匹配/扩散头在头部已是标配，未普及的是推理时用法（K=1 确定性 vs best-of-K+验证器选择）** | arXiv + 各模型公开报告，检索 2026-12-06 |
-| F39 | **方法锚点（近月活跃）**：RoboMonkey「Scaling Test-Time Sampling and Verification for VLA Models」（2506.17811）；DQ-Flow「Depth-Supervised Query Flow Matching for Humanoid Whole-Body Loco-Manipulation」（2612.01427，2026-12-01）；GUIDER 2.0「Switch-Aware Human Intent Inference for Mobile Manipulation」（2611.39597）；HumanCOIN「12,500-Hour Dataset for Human Intent in Egocentric Manipulation」（2611.26434）；Thor2「Force-Aware Humanoid Whole-Body Control」（2612.05666）；Self-Imagination Post-Training for World Action Models（2612.06153） | arXiv API cat:cs.RO，检索 2026-12-06 |
+| F32 | **方法锚点三连命中**（cs.RO 近月）：① **Analysis of Multi-Client Inference Techniques for VLA Models（arXiv 2611.26944，2026-11-20）**——首次系统表征 VLA 多客户端服务的技术（batching / co-execution）在 latency/throughput/power/utilization 的权衡，指出 VLA serving 在推理间隙硬件闲置、推理中利用率不足；② 持续学习爆发窗：**PONIX**（pseudo-task-free continual adaptation of VLA，2026-12-01）、**SPARE**（stage-anchored primitive absorption for lifelong VLAs，2026-11-29）、**Compatibility-Conditioned Policy Preservation**（2026-11-28）、**LLM-Guided Compositional Continual Learning with Gated Low-Rank Experts**（2026-11-23）、DexScale（live-editable continual learning framework）；③ 故障诊断先例：**Energy-Based Fault Detection and Isolation（FDI）Framework**（2026-10-24）、**Safe Real-Time Active Fault Diagnosis via Differentiable Reachability**（2026-06-17）、MoE RL for Fault-Tolerant Locomotion（2026-06-24） | arXiv API（HTTPS），检索 2026-12-06 |
+| F33 | **F25 修正（测量仪表故障）**：org 公开数据集实际 **262 件**、其中 **G1_Dex1×149**（单次 limit=1000 全量查询，2026-12-06）；**R7 的「100 件 / 58 个」为 API 默认 limit=100 分页截断的测量假象**（R7 检索命令未带全量分页参数）。G1_Dex1 首词去重 104 个任务名（含 DiverseManip/DualRobot/DisconnectEthernet 等非 32 挑战任务——公开库≠挑战 32 任务清单，覆盖对齐需按任务名映射）。新件抽查 G1_Dex1_Wipe_Table：gated=False、30fps、930 集/343,060 帧、4×RGB（head_stereo_l/r + wrist_l/r）+2×IR **schema 与 F26 逐字一致** | HF API（limit=1000 单次全量），检索 2026-12-06 |
+| F34 | **第二个实质参赛者实证**：palontologist/unibot-muscle-memory（pushed 2026-10-09）——「UniBot **World** Challenge」submission；**looped-transformer motor policy（800,513 params）**，behavior cloning 于 **17/32 challenge task datasets**；**「served one process per robot port via run_server.py <N>」+ UNIBOT_CONTROL_SPACE=joint + UNIBOT_SUBMISSION_TOKEN=<token>**（官方模板明文接口：多端口分进程部署是提交协议的一部分）；**「proprioception + language only — no vision」「cannot observe where the objects are」**，自述 success near zero，靠**「bank partial step-score credit by replaying trajectory fragments」**拿步级底分；并引用官方任务描述：**「the challenge deliberately perturbs object poses and removes objects（each task's description lists these as generalization axes）」——泛化轴是官方任务描述的明文清单** | GitHub API（repo + README + MODEL.md 原文），检索 2026-12-06 |
+| F35 | **owner 归属修正**：unibot_submission 实际为 **unitreerobotics/unibot_submission**（pushed 2026-08-21T14:23 未变——R7 记录的 @edd0a1c9 为 commit 哈希非 owner，沿用其哈希不变性）；uni_calib 实际为 **unitreerobotics/uni_calib**（release 2026-11-27 未变） | GitHub API search，检索 2026-12-06 |
+| F36 | 官网 unibot.unitree.com 仍 HTTP 567 / 7.3KB WAF JS 挑战页——榜单无新信号（承 F22/F28：榜首 <30% 维持，榜单不可达） | curl，检索 2026-12-06 |
 
-（规则手册 §3+ 原文仍未获取：G5（跨运行状态合法性）收窄未闭合——F35 的 reset() 语义与端口隔离条款是新增间接证据；**G6（pivot[7] 评测端语义与有效性）本轮新立**，与 G5 同批申请；单任务测试通道（F34，不计分）为 G6 探针提供合法试验场。）
+（无新增动态假设：规则手册 §2.3–§6 仍未获取——G5 合规闸门维持未决（P-05/P-23/P-26 共用）；**新增事实缺口 F-Δ1**：评测端并发时序未核（N 台是否同 tick 并发、每端口是否独立会话）——MPS 以 N(t) 在线观测自适应使其无害化；**新增事实缺口 F-Δ2**：步级部分计分的精确定义未核（F34 只实证其存在）——与规则手册 §3–§4 同批申请；**新增 G6 门**：运行内参数更新与单模型合规的边界未核——OAL-c 默认封存。）
 
-## 1. 赛制洞察 v8（洞察 1–18 承 R1–R7；新增）
+## 1. 赛制洞察 v8（洞察 1–18 承第 6–7 轮；新增）
 
-19. **步骤分是「部分信用」计分学**：每任务得分点满分 100（F33）、超时也按执行计步骤分（F34）⟹ 「挂起-验证-重试」不只有成功率意义，还有步骤分意义——SGV/UAD 的挂起逻辑从纯防御升级为计分最优策略的组成部分；但成功率排序优先、步骤分仅破平局（F34）⟹ 期望成功率仍是第一目标函数。8 队步骤分/成功率比稳定在 1.31–1.37（F32）⟹ 各队步骤分结构同源，差距主要在成功率。
-20. **泛化考纲是显式均衡的**：10 次运行 = 5 类 × 各 2 次（F34）⟹ 每类泛化恰好贡献该任务成功率的 1/5，单类全败 = 该任务封顶 80% 且方差极大——**类别级防御组件的边际收益可直接按 1/5 权重估算**（UAD↔干扰物/背景、SGV↔未见物品、SYL↔人为干扰），这是前轮「感知泛化考纲」直觉的定量版本。
-21. **数据面前人人平等，差距在用法**：手册 2.2 承诺每队全量数据（F34）+ 底座动作头本身是扩散采样器（F36）+ 头部三队已用流匹配头（F38）⟹ 「同数据、同范式、榜首却 29.7%」说明瓶颈不在模仿学习容量，而在 OOD 泛化、验证与恢复这些「用法层」——与 B19/B20/B21 的瓶颈假设形成实证闭环。
-22. **延迟是被审计的成绩维度**：§6 明示每步延迟与波动被记录、可能随成绩公示（F35）⟹ 任何推理时扩展（best-of-K、事件触发验证）必须以「恒定 duty」形态实现；EIE（P-22）从吞吐经济学升格为「吞吐 × 公信力」双目标。
+19. **多端口并发接入是评测协议的明文结构而非假设**：F34 实锤「one process per robot port via run_server.py <N>」——官方模板（unibot_submission Sections 1–6：policy interface / data format / workflow）本身就规定多端口服务，第二参赛者按端口分进程部署。由此推论：**部署拓扑是考纲的一部分**——轻量方案（0.8M）天然并发友好，重量级方案（F23 的 6.3B 单卡）在 N 路并发下有显存/算力挤压；VLA 多客户端 batching/co-execution 已有系统表征（F32①）——并发调度不是工程细节，是成功率等价物（chunk 迟到 = 执行抖动 = 步级分损失）。
+20. **「步级部分计分」浮出水面**：F34 的「bank partial step-score credit by replaying trajectory fragments」实证评分含**步级部分分**——这解释了 0.8M 无视觉策略提交的理性（轨迹片段回放拿底分），也把 BPM'（预测止损）与 SGP（预算再分配）的盈亏平衡从「成功率 vs 预算」细化为**「步级边际分 vs 时间预算」**（承 P-14/P-19 框架，F-Δ2 申请精确定义）。轨迹片段回放是头部可见的保守策略；SC2M 的差异化空间仍在真实成功率——但止损数学现在有了实证锚。
+21. **泛化轴从推断升级为明文**：F34 引官方任务描述「deliberately perturbs object poses and removes objects…listed as generalization axes」——R7 洞察 16 的「分布偏移考卷」从 5 类泛化的推断升级为**任务描述明文清单**；UAD（P-24）的保形校准对应官方明码考纲，事实强度 +1。
+22. **持续学习正处于 VLA 爆发窗口但全部是「训练时终身学习」**：F32② 的四篇（PONIX/SPARE/Compatibility/Gated-LoRA-Experts）全部面向训练侧 lifelong adaptation——**评测时（test-time）的运行内适应是空白**，且评测时参数更新的合法性未明（G6）。SC2M-8 的 OAL 走「运行内经验检索 + 在线校准」零参数路线正好占据空白并绕开合规未明区；Gated Low-Rank Experts 与 GRC 分层（$W_0\oplus\Delta_{\rm task}$）同构——G6 若解封，路线图现成（Δ_task 的运行内热更新）。
+23. **测量仪表本身会故障（F33 修正 F25）**：R7 的 100/58 是 API 分页截断假象——**跨轮事实必须连同测量方法一起继承**；本轮起所有计数类事实标注测量窗口（limit/offset/单次全量）。这是「故障诊断」的第一课应用于自身：诊断对象包括自己的测量管线。149 件 G1_Dex1 使 UAD 画像原型集与 SGV 绑定器的统计基础增强约 2.6 倍。
 
 ## 2. 头部方案画像与瓶颈假设 v8
 
-**画像 v8 = v7 + 榜单实证**：8 队全部为知名基座系（MolmoAct / WALL-OSS / DreamZero / Spirit / DM0 / π0.5 / GigaBrain-0 / GR00T N1.5），至少 3 队公开资料为流匹配/扩散动作头（F38）；榜首 29.7%/39.0。承 v7 画像：裸 chunk 执行 + 被动恢复 + 数据原样微调 + metadata 默认 + pivot 恒零 + 无显式 OOD/验证/跨运行机制（官方页无队伍披露此类组件）。
+**画像 v8 = v7 + 第二参赛者实证**：v7 画像（裸 chunk 执行 + 被动恢复 + 32k 演示原样微调 + metadata 默认 + pivot 恒零 + 6.3B 底座 LoRA 全量微调）新增双极实证：**重量级极**（F23：6.3B + LoRA，单卡 4090）与**轻量级极**（F34：0.8M looped-transformer，无视觉，按端口分进程，轨迹片段回放拿步级底分）。两极共同点：对 OOD/诊断/运行内演化均无显式机制；差异点在部署面——轻量极天然多端口友好，重量级极单卡装不下 N 份。
 瓶颈新增：
-- **B22 全身通道闲置**：pivot[7] 是提交 API 的一级共享动作键（F35）、官方 teleop 数据中非零（F26）、官方自研动作空间含 lower-body（F37），但画像 v7 的头部用法 pivot 恒零——宽桌任务/远目标/干扰后重定位的可达性失败无全身补偿。
-- **B23 人因单事件层**：对「人为干扰」的已有设计（UAD ③）是反应式事件响应（冻结&重定位）；缺意图预测（何时让）、缺重锚（人挪物后场景图过期 → 抓错/找错）、缺恢复协议（何时恢复、恢复前置校验）——过度冻结烧 180s 预算（人为干扰恰占每任务 2/10 运行，F34），恢复过早则二次冲突。
-- **B24 采样单一性**：底座是扩散头（F36）却按 K=1 确定性用（惯例而非限制）；多峰动作分布（物体左右侧、双手分配、接近路径选择）处单样本等效回归取均值 → 系统性失败；重试多样性靠目标/位形扰动而非分布采样。
-（B1–B21 承 R1–R7。）
+- **B22 并发裸奔**：评测协议是多端口并发接入（F34），R6 模块 F 只有「per-port 隔离」的工程配置而无调度保证——N 路 10Hz 共享单卡推理时串行排队使第 k 路等待 (k−1)·T_inf，chunk 迟到 → 执行抖动 → 步级分损失（洞察 19/20）；重量级方案还叠加显存挤压。
+- **B23 检测-恢复断层**：UAD（P-24）告警只有分值，消费者路由是静态映射（告警→①②③④全发）——同一分值下不同故障（干扰物入画 vs 标定漂移 vs 夹爪空闭合）需要不同恢复，静态路由产生恢复错配烧预算；F32③ 的 FDI 三段（检测→隔离→诊断）是标准结构，SC2M 只有第一段。
+- **B24 运行内不演化**：DRT 实例记忆是运行内**结构化字段级**、CRM 是**跨运行**（G5 门后）——run 内 180s 的失败-重试循环中，重试不知道前次失败的嵌入级细节；UAD 阈值 run 内冻结；持续学习的评测时形态（F32② 爆发窗）完全未被利用。
+（B1–B21 承第 1–7 轮。）
 
 ## 3. 灵感词交叉分析 → 统一命题（SC2M-8）
 
-- **全身控制（词 1）→ P-27 MBX pivot 工作空间扩展（载体边界）**：定义扩展触发 $m(o)>\theta_m$（目标 obb 中心超出臂端舒适包络的 reach margin）且相位安全 ⟹ 在安全边界以 P-21 写入器写 pivot 子目标（arm/grip 冻结）；pivot[7] 语义由全量数据（F34 到位后）非零段的通道-效应回归 + WBT 件（F25）交叉验证挖掘（E24-a），评测端有效性 G6 门探针走单任务测试通道（不计分，F34）。与 P-21 的分工：P-21 管「包络内的微位形」，P-27 管「包络外的可达性扩展」，触发相位互斥、共用安全边界写入器。关闭点 pivot≡p0 ⟹ 零等价。
-- **社会规范理解（词 2）→ P-28 SYL 人因规范层（语境边界）**：四算子 {意图估计 $H_t$（4 相机人手/人体检测 + 0.5–2s 轨迹预测 + 冲突时间 $\tau_h$）、礼让策略（$\tau_h<\theta_{\rm yield}$ → yield 微撤 + 挂起 chunk 执行）、重锚算子 $\rho_a$（人移物后关联重识别 + 场景图更新 + 置信门 $c_a$，不过门 → 全量重感知回退）、恢复协议（SGV 前置复检 ∧ 人体离场检测 → DRT 从失败步骤恢复，不整段重置）}；规范分类表 {伸手入域 / 遮挡视线 / 移动物体 / 递物} × {让位暂停 / 让位+重锚 / 重锚+继续 / 观察}；UAD ③ 事件升级为 SYL 输入（检测层与规范响应层正交，不重立）。关闭点 SYL off ⟹ UAD ③ 原反应式行为。
-- **流匹配策略（词 3）→ P-29 FSM 候选-验证采样源（来源边界）**：v0 零训练——底座 DiT 扩散头（F36）K∈{2,4,8} 候选采样（初噪声多样化 = 模式多样化），critic 用既有验证器特征栈（OGC 抓取质量 / PHM hazard / 碰撞裕度 / SGV 前置）打分选优；仅在 DRT 重试路径与 PHM 高风险时刻启用；**恒定 K=4 + chunk 间隔补偿**满足 §6 延迟公信力（洞察 22）；候选写 ctx.candidates，动作写入者仍是既有 DRT/恢复发生器（经 CAS 末位）。与 DRT 的关系：DRT 出约束（目标/实例/位形），FSM 出候选（轨迹模式），正交互补。v1 可选：全量数据 LoRA 提升候选质量（F34 数据到位后）。关闭点 K=1/池空 ⟹ 零等价。
-- **统一命题（SC2M-8）**：SC2M-7 ⊕ 动作三边界——**载体**（动作从臂端扩展到全身 pivot 通道，G6 门）、**语境**（动作从独处优化升级为有人共处的规范响应）、**来源**（动作从确定性单样本升级为「可采样分布 + 验证器选择」的推理时扩展，RoboMonkey 类先例 F39）。三边界全部带零等价回退（pivot≡0 / SYL off / 池空，命题 26）；无新增绕过后置管线的写入者（命题 25-iii）。UB-G2 维持封存。
+- **多端口部署（词 1）→ P-27 MPS 多端口 deadline 批调度（并发边界层）**：把「部署拓扑」变成决策变量。端口集 $P=\{p_1..p_N\}$（活跃数 $N(t)$ 在线观测——F-Δ1 无害化）；EDF 批调度：请求按 deadline 排序，批形成规则「最早 deadline 的 $b^*=\lfloor(D_{\rm eff}-T_0)/T_1\rfloor$ 个或等待窗 $w$ 到期」（定义 23）；充分条件 $w+T_{\inf}(\min(N,b^*))\le D_{\rm eff}$ ⟹ 零 miss（命题 23-i）；故障域隔离：单 worker 崩溃只影响其端口（supervisor 重启 + BPM' 溢出头安全 hold，命题 23-iii）；N=1 直通 ⟹ 与 SC2M-7 逐点相等（命题 23-iv）。批处理把 GPU 调用从 N 次/tick 减至 ⌈N/b*⌉ 次/tick——并发本身成为吞吐来源（洞察 19）。
+- **故障诊断（词 2）→ P-28 FDX 贝叶斯故障归因（因果边界层，本轮押注）**：把「诊断链深度」变成决策变量。故障模式集 $\mathcal F=\{f_1..f_8,f_?\}$（干扰物/背景变化/标定漂移/夹爪空闭合/碰撞卡阻/掉落/人为干扰/传感器退化/未知占位）；证据向量 $e_t=(a^{\rm obs},a^{\rm act},a^{\rm evt},h^{\rm PHM},o^{\rm OCG},m_t)$ **零新增感知**（全复用 UAD 三通道 + PHM 特征 + OCG 事件 + m-event）；在线贝叶斯滤波 $\Pr(f_t{=}k|e_{1:t})\propto g_k(e_t)\sum_{k'}A_{k'k}\Pr(f_{t-1}{=}k')$（定义 24）；决策 = MAP + 置信门 $\theta_{\rm diag}$ + 未知类拒识 $\theta_{\rm unk}$；路由表 $f_k\to$（掩码提案/重标定/DRT 参数/冻结）。**对角占优启用门**（命题 24-iii）：混淆矩阵实测 $\sum_k\pi_k M_{kk}\ge\sum_k\pi_k\max_{j\ne k}M_{kj}$ 才启用——不占优即退回静态路由，**只增益不倒退**（与 R7 押注 SGV「只收紧不放松」同构）。EIE 的离线 d_t 三段归因与 FDX 在线归因形成交叉审计（不一致率 = 免费质量审计器）。关闭点：归因关闭 ⟹ UAD 静态路由（SC2M-7 行为）。
+- **持续学习（词 3）→ P-29 OAL 运行内在线适应（演化边界层）**：把「经验→条件的延迟」从跨运行缩到运行内。零参数保守面：① 运行内经验库 $\mathcal E_r$（嵌入级 (φ(o),χ,ω,κ) 条目，入库门 $\kappa\ge\kappa_{\min}$ 防错误经验反噬），DRT 重试触发时余弦最近邻检索 → 经验提示 token $\psi_{\rm exp}$ 进 VLA 条件路径（承 CRM 检索条件先例通道）；② UAD 分相位阈值在线重校准（Beta 后验更新，在线保形标准结果）。时间尺度谱系补全：**DRT 实例（运行内结构化）→ OAL 经验（运行内嵌入级+条件化）→ CRM 先验（跨运行摘要）**——三层正交互补不重叠。参数化适应（运行内 LoRA 热更新）= OAL-c，G6 门默认封存（F32② 的 Gated Low-Rank Experts 保留为解封路线图）。关闭点：$\mathcal E=\varnothing$ ∧ 校准冻结 ⟹ 零等价。
+- **统一命题（SC2M-8）**：SC2M-6 = 主链 + 三层 + 资源三边界（空间/时间/数据）；SC2M-7 = ⊕ 信息三边界（统计/符号/记忆）；SC2M-8 = ⊕ **系统三边界（并发：部署拓扑随 N(t) 自适应；因果：告警→归因→路由的链路深度；演化：经验→条件的延迟尺度）**。全部带零等价回退（N=1 直通 / 归因关闭 / $\mathcal E=\varnothing$∧校准冻结，命题 26 元命题）；新增组件全部零 arm/grip 通道写入（命题 7 连续第四轮零重证）。UB-G2 封存维持；G6 门新立（OAL-c 专用）。
 
 ## 3.1 灵感词细化与落地
 
-### 痛点分析 → B22/B23/B24 与三动作边界的正交映射
-三大瓶颈共享同一根源：头部方案把「动作」当作臂端、单样本、独处的常量，而赛事结构在三个方向上都给了自由度。MBX 把载体变成变量（pivot 通道是 API 一级键却无人用）；SYL 把语境变成变量（人为干扰占 1/5 权重却只有反应式响应）；FSM 把来源变成变量（扩散头的分布能力被 K=1 浪费）。三者正交：MBX 改「用什么动」，SYL 改「何时何地能动」，FSM 改「动作从哪来」——互不侵入彼此的写通道，联合退化路径清晰（R-V137 分层回退）。
+### 痛点分析 → B22/B23/B24 的正交化解耦
+三大瓶颈共享一个根源：运行体的「系统维度」未被形式化——并发只被当作工程配置（B22）、诊断只有第一段（B23）、演化只有跨运行一段（B24）。MPS 把并发形式化为带 deadline 界的调度问题（排队论 + EDF）；FDX 把诊断形式化为故障模式集上的贝叶斯滤波（HMM 标准结果 + 实测启用门）；OAL 把演化形式化为经验库检索与在线重校准（检索门 + 反噬界）。三者分别作用于生命周期三阶段（部署时/运行中/演化中），接口正交：MPS 调度的是推理请求（不改动作内容），FDX 消费的是 UAD 告警（写归因路由），OAL 写的是条件 token 与校准阈值——无共享写对象，无联合推理竞争（承 R-V130 的有序触发协议，本轮仅扩容消费者列表）。
 
-### 价值对齐 → 考纲逐项对应与计分学
-(1) 5 类泛化 ×2 的均衡结构（F34）使三层防御的收益可按 1/5 权重先验估算：SYL 直攻人为干扰 2/10 运行，FSM 全场景生效，MBX 主要改善位置泛化与干扰后重定位；(2) 步骤分部分信用（F33/F34）使「挂起-验证-重试」成为计分最优而非纯保守——与 R7 SGV 挂起逻辑互证；(3) §6 延迟审计（F35）把 EIE 从吞吐经济学升格为吞吐×公信力双目标，FSM 的恒定 K 设计即对该条款的直接对齐；(4) 单任务测试通道不计分（F34）为 G6 探针（E24-b）与 best-of-K 实测（E26-b）提供合法试验场——价值对齐：官方明码提供的测试面，不占用计分额度。
+### 价值对齐 → 协议明文与计分结构的正向对应
+价值对齐三更新：(1) MPS 直接对应官方模板明文的多端口接口（F34：run_server.py <N> 是提交协议一部分）——并发调度不是「可能的加分项」而是「协议的显式要求」；(2) F34 实证步级部分计分（bank partial step-score credit）——BPM'/SGP 的止损与再分配数学从「成功率 vs 预算」细化为「步级边际分 vs 时间预算」（F-Δ2 申请精确定义后参数化）；(3) F34 引任务描述明文列出泛化轴（扰动位姿/移除物体）——UAD/SGV 的考纲对应从推断升级为明文，E21/E22 的价值强度 +1。三者均保持零等价回退：任何一层信息不足或门不过，SC2M-8 逐点退回 SC2M-7。
 
-### 推理延迟 → 10Hz 票据预算与 §6 审计下的联合调度
-MBX：安全边界事件触发（相位门），pivot 子目标写入 <5ms 规划，不占 10Hz 常开；SYL：人因栈事件触发 30–80ms/次（4 相机检测 + 短时预测），仅人为干扰类运行高频，duty 入 EIE 核算；FSM：重试路径 K=4 × 扩散头 4 步 ≈ 单次 <200ms 非常开，恒定 K=4 保持延迟分布平稳（§6 合规），chunk 间隔补偿防节流尖峰。关键路径（常开）UAD(≤3ms)→PHM→VCR→动作选择 <10ms/tick 不变；新增三者全部非常开负载。
+### 推理延迟 → 三组件的延迟边界与批调度的反直觉收益
+运行时 10Hz 预算（每 tick ≤100ms）是硬约束。本轮延迟核算：(1) MPS 调度本体 O(N log N) <0.5ms/tick（N≤16 堆操作），批等待窗 $w\le$ 数 ms 且 N=1 时直通零开销——**批调度反而降低 per-tick GPU 占用**（N 次前向 → ⌈N/b*⌉ 次），是延迟面的反直觉收益；(2) FDX 仅告警时刻触发，O(K)/告警（K≤9 类向量运算）<0.5ms；(3) OAL 检索仅 DRT 重试时刻触发，M≤128 暴力余弦 <1ms；重校准 O(1) run 内事件触发。关键路径：UAD（≤3ms，承 R7）→ FDX（仅告警，<0.5ms）→ PHM → VCR → 动作选择，仍 <10ms/tick；经验提示 token 与谓词 token 同走条件路径不占常开（承 R7 SGV 先例）。
 
 ## 4. 创新点清单（持续迭代 · 第 8 版）
 
 > 字段：动机 / 与现有方案差异 / 可行性 / 所需资源 / 落地步骤 / 风险 / 状态。
 
-### P-27 MBX pivot 工作空间扩展 MBX：Mobile-Body eXtension（全身控制）【本轮立项 · G6 门】
-- **动机**：B22；F35（pivot[7] 为 API 一级共享动作键）+ F26（官方 teleop 数据 pivot/lower_body 非零）+ F37（官方 ER-Flow 动作空间含 lower-body）+ F34（全量数据每队可得，语义挖掘原料平等）；F39 的 DQ-Flow/Thor2 证明人形全身-操作耦合是活跃方向。
-- **差异**：头部用法 pivot 恒零（画像 v7/v8）；P-21 WBH 管「包络内微位形」、P-27 管「包络外可达性扩展」——不重开位形轴，新增的是 pivot 通道的**功能语义**（工作空间扩展）与触发规则；与第三方 F23 的 waist(4)/base(3) 用法互证全身通道有真实收益空间。
-- **可行性**：中。技术上轻（0 训练：通道-效应回归 + 触发规则）；卡点在 G6（pivot[7] 评测端语义与有效性未核）。
-- **资源**：0 GPU；1 人周（数据挖掘 + 规则设计）；G6 放行后 +0.5 人周接线。
-- **步骤**：① 全量数据 pivot 非零段挖掘 + 通道-效应回归（WBT 件交叉验证，E24-a）；② G6 探针：单任务测试通道（不计分，F34）发标定 pivot 序列观测 EE 位移（E24-b）；③ 离线拟合 reach margin $m(o)$ 模型；④ 触发规则接线：$m(o)>\theta_m$ 且安全相位 → P-21 写入器写 pivot 子目标（arm/grip 冻结）；⑤ AGC/CAS 联测（AGC 监视面扩到 pivot 引发的接触）。
-- **风险**：pivot 通道评测端无效/语义不明（G6 封存）；pivot 移动引发接触（安全边界门 + AGC 扩面）；通道歧义（多解回归 → WBT 交叉验证）。
-- **状态**：条件立项（G6 门）· 数据挖掘可先行。
+### P-27 MPS 多端口 deadline 批调度 MPS：Multi-Port Serving with deadline-aware batching（多端口部署）【本轮立项】
+- **动机**：洞察 19；B22；F34 实锤评测协议是多端口分进程接入（run_server.py <N>），F32① 表征了 VLA 多客户端 batching/co-execution 的延迟-吞吐权衡——方法与需求双实证。
+- **差异**：头部两极均无并发调度算法——轻量极（F34）按端口复制进程（0.8M 无所谓，6.3B 单卡装不下 N 份），重量极（F23）单卡全吞吐未提并发；R6 模块 F 只有 per-port 隔离的工程配置——MPS 把它升级为**带 deadline 界的形式化调度器**（EDF + 批形成规则 + 充分条件零 miss 证明），并把故障域隔离（worker 崩溃不传播）从运维经验升级为 supervisor 协议。
+- **可行性**：高。T_inf(b) 单卡实测拟合（线性近似）；mock N 路回放压测零风险先行；N(t) 在线观测使并发度未知（F-Δ1）无害化。
+- **资源**：1 人周 + 0 GPU 额外（复用现有推理服务实测 T_inf(b)）。
+- **步骤**：① T_inf(b) 拟合（b∈{1,2,4,8,16} 实测）；② EDF 批调度器实现 + w* 扫描（E25）；③ supervisor 隔离协议（kill 演练）；④ N=1 直通 hash 等价抽查；⑤ 部署面接入 P-11 dry-run（E7 联测）。
+- **风险**：评测端并发时序与假设不符（串行分时段 → 增益归零，但 mock 成本已沉没且直通等价无损）；批等待窗挤占 deadline（w* 扫描 + 充分条件门）；GPU 服务单点崩溃（全线降级缓存重放 + 安全 hold）。
+- **状态**：本轮立项 · E25 压测先行。
 
-### P-28 SYL 人因规范层 SYL：Social-norm Yielding Layer（社会规范理解）【本轮立项】
-- **动机**：B23；人为干扰恰占每任务 2/10 运行（F34）→ 类别级期望权重 1/5；F39 锚点（GUIDER 2.0 意图推断、HumanCOIN 意图数据集）证明短时人因预测是成熟杠杆；UAD ③ 只解决了「知道有人干扰」，没解决「知道了怎么办」。
-- **差异**：头部对人为干扰无显式机制（画像 v8）；UAD ③ 是事件级反应（冻结&重定位），SYL 是规范级响应（意图-礼让-重锚-恢复四算子）；重锚算子直攻「人挪物后场景图过期」这一具体失败模式（与 P-02 BEV/P-09 OGC 关联匹配复用）；恢复协议用 SGV 前置复检把「恢复时机」形式化（R7 组件的免费协同）。
-- **可行性**：高。人手检测 + 短时预测用现成栈（单卡事件触发）；重锚 = 检测关联问题非学习问题；0 训练。
-- **资源**：0 GPU 训练；1–1.5 人周；单卡事件触发推理（30–80ms/次入 duty）。
-- **步骤**：① 人手/人体检测 + 0.5–2s 轨迹预测栈接入（4 相机融合）；② τ_h 阈值标定：回放干扰段 + 合成人手轨迹（E25-a）；③ 重锚精度评测：人移物合成集，关联匹配 + 置信门 $c_a$（E25-b）；④ 恢复协议与 SGV/DRT 联测（E25-c）；⑤ duty 入 EIE 核算 + 滞回防抖。
-- **风险**：τ_h 预测误差 → 误让/漏让（盈亏平衡标定 + 滞回，命题 24-i）；重锚错绑 → 抓错物体（置信门 + 全量重感知回退）；恢复时人未退净（恢复前人体在场检测硬门）。
-- **状态**：本轮立项 · E25 第一优先级（与 E21/E22 共享感知栈）。
-
-### P-29 FSM 候选-验证采样源 FSM：Flow-matching Sampler（流匹配策略）【本轮立项 · 本轮押注】
-- **动机**：B24；F36（底座动作头即 DiT 扩散采样器，v0 零训练）；F38（头部三队已是流匹配头——范式已普及、推理时用法未普及）；F39（RoboMonkey：VLA 测试时采样+验证的直接先例）；洞察 21（同数据同范式榜首 29.7% → 用法层是差距来源）。
-- **差异**：头部按 K=1 确定性使用生成式动作头（F36/F38）；FSM 把「采样能力」变成推理时算力-成功率兑换器：K 候选 × 验证器选择；与 DRT 正交（DRT 出约束、FSM 出候选）；critic 复用既有验证器特征栈（零新增感知组件）；恒定 K=4 + 间隔补偿对齐 §6 延迟审计（洞察 22）。
-- **可行性**：高（v0）。纯推理改造，无训练；候选池经 ctx.candidates 由既有恢复发生器消费，写路径安全。
-- **资源**：v0 0 GPU 训练；0.5–1 人周 + E26 评测；v1 可选 +1 GPU 天（全量数据 LoRA）。
-- **步骤**：① 扩散头 K 采样接口改造 + 初噪声多样化（E26-a）；② critic 打分器：验证器特征 → 轻量打分头（离线以专家排序/回放成功标签拟合，校准门 Rank 相关系数）；③ DRT/PHM 触发接线 + ctx.candidates 通道 + 恒定 K 调度（间隔补偿）；④ §6 延迟统计对照（重试期 vs 常规期方差达标）；⑤ E26-b：best-of-K 成功率上移曲线（公开数据回放 + 单任务测试通道实测）；⑥ 视 E26 结果决定 v1 训练。
-- **风险**：critic 与真实成功弱相关 → best-of-K 无增益甚至选差（E26 相关性门，K=1 回退）；候选质量受底座限制（v1 缓解）；重试期延迟上升被 §6 审计注意（恒定 K + duty 核算缓解）。
+### P-28 FDX 贝叶斯故障归因 FDX：Bayesian Fault Diagnosis & attribution（故障诊断）【本轮立项 · 本轮押注】
+- **动机**：洞察 20/21；B23；UAD（P-24）已立项使证据源零成本可得；F32③ 的 FDI/active diagnosis 文献先例；EIE 离线归因（P-22）的特征工程可直接复用到在线。
+- **差异**：UAD 回答「有没有问题」（检测），FDX 回答「是什么问题」（隔离+归因）——把 UAD 的静态全发消费者路由升级为**归因条件路由**：同一告警分值下干扰物入画→掩码提案、夹爪空闭合→DRT 差异化重试、标定漂移→P-01 重标定、人为干扰→冻结；**对角占优启用门**（命题 24-iii）使归因路由只在实测优于默认路由时启用——只增益不倒退；EIE（离线轮间归因）与 FDX（在线毫秒归因）交叉审计。
+- **可行性**：高。证据向量零新增感知（UAD 三通道 + PHM + OCG + m-event 全现成）；故障段构造 = golden replay 标注 + 注入合成三件套（DRG/WMA-0-Dual 反事实/sim，全现成）；K≤9 类滤波 <0.5ms。
+- **资源**：1.5 人周 + ≤0.5 GPU 天（故障段标注/估计/混淆矩阵实测）。
+- **步骤**：① 9 类故障段构造与标注（golden replay + 注入合成）；② 似然 g_k / 转移 A / 先验 π 估计 + 后验校准；③ 混淆矩阵实测（对角占优门，E24）；④ 路由表接线（消费者 ①–④ + DRT + P-01 触发）；⑤ 归因路由 vs 静态路由端到端对照；⑥ 与 EIE 离线归因交叉审计（不一致率统计）。
+- **风险**：故障模式集覆盖不足（真评测故障超出 9 类原型 → 未知类占位 + θ_unk 拒识退回默认路由）；先验/转移/似然估计偏差（golden replay 与真评测分布差异）；错误归因触发错误恢复（置信门 + 对角占优门 + 逐类回退）。
 - **状态**：本轮立项 · **本轮最值得押注**。
 
-### P-01…P-26 承接（关键增量摘录；完整规格见 R7 产物区）
-- **P-21/P-27（接口澄清）**：共用「安全边界写入器」先例——pivot 通道双消费者（微位形 / 可达性扩展），触发相位互斥（持物/接触相位仅允许 P-21）。
-- **P-20 DRT（接口扩展）**：候选源 ∪ FSM 候选池（原扰动源保留）；DRT 选择器消费 ctx.candidates 时受同一滞回与预算约束。
-- **P-22 EIE（升格）**：+§6 延迟公信力维度（F35）——duty cycle 核算范围 +SYL 事件触发 +FSM K 候选；「吞吐 × 公信力」双目标。
-- **P-24 UAD（协同）**：③ 号消费者（人为干扰冻结）升级为 SYL 的输入源；检测层/规范层分工固定。
-- **P-25 SGV（协同）**：前置复检成为 SYL 恢复协议的正式组件（E25-c 联测）。
-- **P-26 CRM（G5 证据 +）**：F35 的 reset() 语义（只清每回合状态）与端口隔离条款（只禁跨端口共享）使任务级记忆的架构合法性增强；§5 原文仍未核，G5 门维持。
-- **P-23 OAI（扩容）**：+F37 UnifoLM-ER-Flow 全量公开（世界模型资产 +1）；F34 全量数据到位后 T1/T2 供给面从「公开件近似」升级为「官方全量」。
-- **P-11 运营（新增动作项）**：注册=邮件申请（F33）；账号 + 全量数据 + 手册 §3+ 原文（G5/G6 条款）三件套同批申请。
-- 其余 P-01–P-10/P-12–P-19 维持 R7 状态。
+### P-29 OAL 运行内在线适应 OAL：Online Adaptation Layer（持续学习）【本轮立项 · 零参数面先行，OAL-c G6 封存】
+- **动机**：洞察 22；B24；F32② 持续学习 VLA 爆发窗但全部训练侧——评测时运行内适应是空白；F34 实证步级部分计分使 run 内重试的边际价值可量化；CRM（P-26）先例的检索条件通道直接复用。
+- **差异**：CRM 是跨运行先验摘要（G5 门后），DRT 是运行内结构化实例——OAL 补**运行内嵌入级经验**这一档：失败-重试循环的 (obs 嵌入, 动作摘要, 结局, 终审置信) 入库，重试时最近邻检索生成经验提示 token 条件化 VLA（DRT 改重试目标/参数，OAL 改 VLA 输入条件——通道正交）；外加 UAD 阈值在线重校准（Beta 后验，零参数）。**零参数设计绕开 G6 未明区**：不更新模型权重、不加载第二模型（经验 token 是条件输入、重校准只改阈值）。
+- **可行性**：高。检索栈 = 嵌入器复用 OAI/UAD 栈 + 暴力余弦（M≤128 <1ms）；入库门用 VCR 终审置信（现成）；重校准数据 = 告警→终审反馈流（现成）。
+- **资源**：1 人周 + 0 GPU。
+- **步骤**：① 经验库结构与入库门实现（κ_min 校准）；② θ_sim 扫描 + 检索相关性实测（E26）；③ 经验提示 token 通道接线（复用 CRM 先例格式）；④ 在线重校准接线 + null 误报实测；⑤ OAL-c 路线图登记（Gated Low-Rank Experts 式 Δ_task 热更新，G6 解封后评估）。
+- **风险**：检索条件化引入 VLA 输入分布偏移（θ_sim 硬门 + 反噬 ≤1pp 门，E26 实测）；错误经验反噬（入库门 κ_min + 终审置信过滤）；重校准过拟合 run 内噪声（Beta 先验收缩 + null 段实测）。
+- **状态**：本轮立项 · 零参数面先行；OAL-c 条件封存（G6）。
 
-**修剪记录（第 8 轮）**：无删除；两处接口澄清（P-21/P-27 写入器互斥、P-20/DRT 候选源扩展）均为非破坏性修订；P-22 升格为双目标（范围扩大非重立）。本轮为「动作边界打开」增量轮：载体、语境、来源三个正交边界；MBX/SYL/FSM 无新增绕过后置管线的写入者。UB-G2 封存维持。
+### P-01…P-26 承接（关键增量摘录；完整规格见 R6/R7 产物区）
+- **P-24 UAD（深化）**：分相位阈值 $(\tau_{\alpha,p})$ 由 OAL 在线重校准消费（运行内演化）；告警流成为 FDX 的主证据通道；掩码提案消费者不变。
+- **P-19 PHM（深化）**：PHM 特征向量 $h^{\rm PHM}$ 兼作 FDX 证据通道（第 7 消费点：证据供给）；hazard 加权消费不变。
+- **P-20 DRT（深化）**：重试触发时消费 OAL 经验提示（条件 token）+ FDX 归因（$f_4/f_5/f_6$ 类归因差异化重试参数）；方位∪位形∪CRM 先验不变。
+- **P-22 EIE（深化）**：归因对象 +1——FDX 在线归因与 EIE 离线 d_t 归因的**交叉审计**（同一事件两种归因的不一致率 = FDX 免费质量审计器）；延迟核算 +MPS 调度与 OAL 检索事件。
+- **P-11 运营学（深化）**：MPS 是其部署面的算法内核——E7 dry-run 增加多端口压测科目（E25 联测）。
+- **P-01（深化）**：FDX 的 $f_3$（标定漂移）归因触发 P-01 在线重标定——诊断-标定闭环。
+- **P-14/P-19（澄清）**：F34 实证步级部分计分后，BPM'/SGP 盈亏平衡参数待 F-Δ2（规则手册 §3–§4 精确定义）校准——框架不变，参数来源升级。
+- **P-12 SIG（澄清）**：经验提示 token 与谓词 token 同走条件路径，接口正交不重立。
+- 其余 P-02/P-03/P-05/P-07/P-08/P-09/P-13/P-15–P-18/P-21/P-23/P-25/P-26 维持 R7 状态（P-25 SGV 承 R7 押注进入 E22；P-26 CRM 承 G5 门 + E23-a 模拟先行）。
 
-## 5. 形式化骨架（新增定义 23–25、命题 23–26；定义 1–22 与命题 1–22 承 R1–R7）
+**修剪记录（第 8 轮）**：无删除；P-11（+算法内核）、P-19/P-20/P-22/P-24（消费点 +1）均为非破坏性修订（ID 保留，承 R4–R7 先例）。本轮为「系统边界打开」增量轮：并发、因果、演化三个正交边界；MPS/FDX/OAL 全部零动作通道写入。UB-G2 封存维持；G6 门新立（OAL-c 专用，默认封存）。
 
-### 定义 23（pivot 扩展集与可达性触发）
-臂端舒适包络 $\mathcal E_{\rm arm}$（由标定与自碰检查界定）；reach margin $m(o)=\mathrm{dist}(\mathrm{center}(\mathrm{obb}(o^*)),\mathcal E_{\rm arm})$。扩展触发条件：$m(o)>\theta_m$ 且当前相位 ∈ 安全相位集（未持物、臂速 $\|\dot q_{\rm arm}\|\approx 0$）。可行 pivot 集 $\mathcal X_p\subseteq\mathbb R^7$ 由数据回归给出：$\sigma:\mathcal X_p\to\Delta_{\rm effect}$（pivot[7] → 基座/腰/骨盆效应），$\sigma$ 由全量数据非零段通道-效应回归 + WBT 交叉验证估计（G6 门：$\sigma$ 与评测端有效性未核）。
+## 5. 形式化骨架（新增定义 23–25、命题 23–26；定义 1–22 与命题 1–22 承第 1–7 轮）
 
-### 定义 24（人因状态与礼让策略）
-人因状态 $H_t=(\hat y_t,\hat T_t,\tau_h)$：人手/人体检测 $\hat y_t$、短时轨迹预测 $\hat T_t$（0.5–2s）、冲突时间 $\tau_h=\min\{s:\mathrm{dist}(\hat T_t(s),\mathcal W)=0\}$（$\mathcal W$=工作空间核）。礼让策略：$\tau_h<\theta_{\rm yield}$ → yield（臂端微撤 + 挂起 chunk 执行），滞回宽度 $\delta$ 防抖。重锚算子 $\rho_a$：对被移动物体做关联重识别，置信 $c_a\ge\theta_a$ 时更新场景图，否则全量重感知回退。恢复协议：SGV 前置复检 ∧ 人体离场检测 → DRT 从失败步骤恢复。
+### 定义 23（多端口服务、EDF 批调度与故障域）
+端口集 $P=\{p_1,\dots,p_N\}$（活跃连接数 $N(t)$ 在线观测）；tick 周期 $D=100$ms，中间件余量 $\delta_{\rm mid}$（承 R6 <1.5ms）与调度余量 $\delta_{\rm sched}$ ⟹ 有效推理截止 $D_{\rm eff}=D-\delta_{\rm mid}-\delta_{\rm sched}$；批前向延迟 $T_{\inf}(b)\approx T_0+T_1 b$（单卡实测线性拟合，$T_0$ 固定开销、$T_1$ 单样本增量）。EDF 批调度：请求按 deadline 最小堆排序；批形成规则：最早 deadline 请求的等待超过 $w$ 或堆深达 $b^*=\max(1,\lfloor(D_{\rm eff}-T_0)/T_1\rfloor)$ 即发批；请求 $r$ 完成延迟 $\ell(r)=w_{\rm wait}(r)+T_{\inf}(b)$。故障域：单端口 worker 崩溃由 supervisor 重启（≤5s）并进入安全 hold，不传播至其他端口。关闭点：$N=1$ 或调度关闭 ⟹ 直通单路。
 
-### 定义 25（候选池与验证选择）
-候选池 $C_t=\{c_1,\dots,c_K\}\sim p_\theta(\cdot\mid o_t,\mathrm{ctx})$（底座扩散头 K 次采样，初噪声独立）；critic $g(c;\phi)\approx\Pr({\rm success}\mid c,\mathrm{ctx})$（验证器特征栈上的轻量打分头）；选择 $c^*=\arg\max_{c\in C_t}g(c;\phi)$；写路径：$C_t\to\mathrm{ctx.candidates}\to{\rm DRT}\to$ 既有恢复 chunk 发生器 $\to$ CAS 末位。触发：DRT 重试路径 ∨ PHM hazard $>\theta_h$。恒定 duty：K 固定 + chunk 间隔补偿。
+### 定义 24（故障模式集、证据流与贝叶斯归因）
+故障模式集 $\mathcal F=\{f_1,\dots,f_8,f_?\}$：$f_1$ 干扰物入画、$f_2$ 背景变化、$f_3$ 标定漂移、$f_4$ 夹爪空闭合、$f_5$ 碰撞/卡阻、$f_6$ 掉落、$f_7$ 人为干扰、$f_8$ 传感器退化（相机模糊/曝光——F30 focus detection 呼应）、$f_?$ 未知占位。证据向量 $e_t=(a^{\rm obs}_t,a^{\rm act}_t,a^{\rm evt}_t,h^{\rm PHM}_t,o^{\rm OCG}_t,m_t)$（UAD 三通道 + PHM 特征 + OCG 检测事件 + m-event，零新增感知）。观测似然 $g_k(e)$ 由 golden replay 标注故障段 + 注入合成估计；在线滤波 $\Pr(f_t{=}k|e_{1:t})\propto g_k(e_t)\sum_{k'}A_{k'k}\Pr(f_{t-1}{=}k')$（转移矩阵 $A$ 含故障持续/自愈/转换）。决策：$\hat f=\arg\max_k\Pr(f_t{=}k|e_{1:t})$，启用条件 = 后验 $\ge\theta_{\rm diag}$ 且 $\hat f\ne f_?$ 且 $\Pr(f_?)\le 1-\theta_{\rm unk}$；否则输出默认路由。路由表 $\rho:\mathcal F\to\{$掩码提案, 重标定, DRT 参数, 冻结重定位, 默认$\}$。关闭点：归因关闭 ⟹ UAD 静态路由。
 
-### 命题 23（pivot 扩展的安全性与零等价）
-(i) 关闭点 pivot≡p0 ⟹ SC2M-8 与 SC2M-7 逐点相等；(ii) G6 放行且触发条件含安全相位门（arm/grip 冻结 + 未持物）⟹ pivot 运动期间不存在持物接触对，AGC 监视面扩至 pivot 引发的潜在接触后，接触风险不增（单调 hazard 界）；(iii) reach margin 单调改善假设（A-M1 显式登记）下期望成功率增益 $\Delta\ge 0$，上界 = 可达性失败占比。合法性：pivot 语义与有效性需过 G6，未过即封存。∎
+### 定义 25（运行内经验库与在线重校准）
+run 内经验库 $\mathcal E_r=\{(\phi(o_s),\chi_s,\omega_s,\kappa_s)\}_{s\le t}$（obs 嵌入 / 动作 chunk 摘要 / 结局事件 / VCR 终审置信），容量 $M_{\max}$（LRU）；入库门 $\kappa_s\ge\kappa_{\min}$（防错误经验反噬）。检索：DRT 重试触发时，余弦最近邻集 $\mathcal N_{\theta_{\rm sim}}(\phi(o_t))$ 非空 ⟹ 生成经验提示 token $\psi_{\rm exp}$ 进 VLA 条件路径（与 CRM/SGV 条件 token 同通道先例）。在线重校准：UAD 分相位阈值 $(\tau_{\alpha,p})_{p\in{\rm phases}}$ 依「告警→VCR 终审→确认/驳回」反馈做 Beta 后验更新 $\alpha_p$（先验 $\mathrm{Beta}(\alpha_0,\beta_0)$ 收缩防 run 内噪声过拟合）。关闭点：$\mathcal E=\varnothing$ ∧ 校准冻结。合法性：run 内内存对象不涉跨运行持久化（G5 不触）；零参数更新（G6 不触）。
 
-### 命题 24（礼让盈亏平衡与恢复单调性）
-(i) 盈亏平衡：误让率 $p_{\rm fa}(\theta)$ 与漏让率 $p_{\rm miss}(\theta)$ 随 $\theta_{\rm yield}$ 反向变化，期望损失 $L(\theta)=p_{\rm fa}(\theta)\,t_{\rm yield}+p_{\rm miss}(\theta)\,C_{\rm retry}$（承 P-14 CAS 盈亏平衡框架），$L$ 的驻点给出 $\theta_{\rm yield}^*$ 闭式；滞回 $\delta$ 抑制抖动项 $O(\delta/T)$；(ii) 恢复单调性：SGV 前置复检过滤「前置已破坏」的盲目恢复，$\Pr({\rm success}\mid{\rm 复检通过后恢复})\ge\Pr({\rm success}\mid{\rm 直接恢复})$；(iii) 重锚错误率受置信门控制：$\Pr({\rm 错绑})\le\Pr(c_a<\theta_a)$ 段回退全量重感知 ⟹ 错误不放大；(iv) 关闭点 SYL off ⟹ UAD ③ 原行为（R7 逐点相等）。∎
+### 命题 23（并发调度的 deadline 界、隔离性与退化等价）
+(i) 确定性到达近似（各端口 tick 同步、每 tick 每端口至多一请求）下，充分条件 $w+T_{\inf}(\min(N,b^*))\le D_{\rm eff}$ ⟹ 全部端口零 miss；(ii) 过载（$N>b^*$）时 EDF 优先序下被延迟端口的 miss 比例 ≤ $1-b^*/N$，其 chunk 迟到由 BPM' 溢出头承接为安全 hold（承 P-15 安全末位，不产生不安全动作）；(iii) 故障域隔离：单 worker 崩溃的影响集合 = 其端口（supervisor 重启 ≤5s + 安全 hold），其余端口决策函数不变；(iv) 关闭点 $N=1$ ⟹ 调度器直通 ⟹ SC2M-8 与 SC2M-7 在该端口逐点相等。∎
 
-### 命题 25（best-of-K 单调性与延迟合规）
-(i) critic 校准假设（A-F1：$g$ 与真实成功的 Rank 相关系数 $\ge\rho_{\min}$）下 $\mathbb E[{\rm success}({\rm best\ of\ }K)]\ge\mathbb E[{\rm success}(K{=}1)]$，且增益随候选分布熵单调（多峰分布处增益更大——B24 的形式对应）；(ii) 延迟上界：$K\cdot t_{\rm head}+t_{\rm critic}\le$ duty 预算，恒定 K ⟹ 每步延迟分布平稳（§6 公信力条款合规，洞察 22）；(iii) **命题 7 修订版**：FSM 本体零动作通道写入（写 ctx.candidates），动作写入者仍是既有 DRT/恢复发生器且经 CAS 末位——无新增绕行写入者；MBX/SYL 同理（pivot 经 P-21 写入器、SYL 只写 ctx/事件）；(iv) 关闭点 K=1 ∧ 池空 ⟹ DRT 退回原扰动源 ⟹ SC2M-7 逐点相等。∎
+### 命题 24（贝叶斯归因的保守性与对角占优启用门）
+(i) 模型正确（$g,A,\pi$ 与真过程一致）时，MAP 归因错误率随证据长度指数衰减（HMM 滤波标准收敛结果）；(ii) 保守性：置信门保证后验不足即拒识走默认路由——错误归因率由混淆矩阵 $M$（归因 $k$、实际 $j$）实测控制，不作无据断言；(iii) **对角占优启用门**：归因路由的期望恢复成功率 ≥ 默认路由的充分条件为 $\sum_k\pi_k M_{kk}\ge\sum_k\pi_k\max_{j\ne k}M_{kj}$（$\pi$ 为故障先验分布）——E24 实测过门才启用归因路由，不过则静态路由（只增益不倒退）；(iv) 关闭点：归因关闭 ⟹ UAD 告警走 SC2M-7 静态路由 ⟹ 逐点相等。∎
+
+### 命题 25（运行内演化的反噬界、覆盖保持与合法性）
+(i) 反噬界：入库门 + 终审置信过滤下，错误经验被检索并影响动作的概率 ≤ $\Pr(\kappa<\kappa_{\min}\text{ 事件被误入库})\cdot\Pr(\text{检索命中}|\mathcal E)$——由 $\kappa_{\min}$ 与 θ_sim 双门直接控制（E26 实测失败增量 ≤1pp）；(ii) 检索相似度硬门 θ_sim 保证提示与当前状态语义相关，VLA 输入分布偏移增量 ≤ 未见物品场景的自然偏移（同尺度实测对照）；(iii) 在线重校准的覆盖保持：Beta 先验收缩下 null 段实测误报 ≤ α+ε（在线保形标准结果）；(iv) 关闭点 $\mathcal E=\varnothing$ ∧ 校准冻结 ⟹ 逐点相等。合法性：run 内内存对象不触 G5；零参数更新不触 G6；OAL-c（运行内梯度更新）默认封存待 G6。∎
 
 ### 命题 26（零等价元命题 R8 版）
-在关闭集 $u^0=\{pivot\equiv p_0;\ {\rm SYL\ off};\ C_t\equiv\varnothing\}\cup u^0_{\rm R7}$ 下，SC2M-8 运行时决策函数与 SC2M-7 逐点相等；golden replay 在 $u^0$ 配置下输出 hash 与 R7 版本逐位相等（抽查门）。∎
+在关闭集 $u^0=\{N{=}1\text{ 直通};\ \text{归因关闭};\ \mathcal E=\varnothing\wedge\text{校准冻结}\}\cup u^0_{\rm R7}$ 下，SC2M-8 运行时决策函数与 SC2M-7 逐点相等；golden replay 在 $u^0$ 配置下输出 hash 与 R7 版本逐位相等（抽查门）。∎
 
 ### 命题 1–22（承第 1–7 轮）
-标定误差传播（P-01）、干扰物抑制（P-04）、重试增益（P-08）、对象中心不变性（P-09）、CAS 盈亏平衡（P-14）、AGC 接触安全（P-13）、安全末位保持（P-15）、零门控等价与冲突缩放界（P-16）、SGP 误剪上界（P-17）、模糊测试统计界（P-18）、hazard 折减稳定性（P-19）、多样化重试优势（P-20）、预测止损盈亏平衡（P-19）、全身微位形（命题 15）、吞吐经济学（命题 16）、供给分层（命题 17）、保形告警（命题 19）、双通道验证（命题 20）、跨运行先验收敛（命题 21）、零等价元命题 R5–R7 版（由命题 26 接力）。全部维持；**命题 7 以修订版（命题 25-iii）延续**：本轮三新组件全部无绕过后置管线的写入者（MBX 经 P-21 写入器且 G6 门控、SYL 写 ctx/事件、FSM 写 ctx.candidates）。
+标定误差传播（P-01）、干扰物抑制（P-04）、重试增益（P-08）、对象中心不变性（P-09）、CAS 盈亏平衡（P-14）、AGC 接触安全（P-13）、安全末位保持（P-15）、零门控等价与冲突缩放界（P-16）、SGP 误剪上界（P-17）、模糊测试统计界（P-18 验证轨）、hazard 折减稳定性（P-19）、多样化重试优势（P-20）、预测止损盈亏平衡（P-19）、全身微位形（命题 15）、吞吐经济学（命题 16）、供给分层（命题 17）、保形告警误报控制（命题 19）、双通道验证假阳性上界（命题 20）、跨运行先验收敛（命题 21）、零等价元命题（R5–R7 版，由命题 26 接力）。全部维持；**命题 7 连续第四轮零重证**（本轮无新动作通道写者——MPS 调度请求不改动作内容、FDX 写归因路由、OAL 写条件 token/校准阈值）。
 
 ## 6. 本轮最大风险
 
-**一句话**：FSM 的增益押在「验证器特征栈能构成合格 critic」这一未实测假设上（A-F1）——若 $g$ 与真实成功 Rank 相关不足，best-of-K 无增益甚至选差（缓解：E26 相关性门先行、K=1 零等价回退、v1 训练校准）；SYL 的 τ_h 标定依赖干扰段回放/合成的真实性（真机人因行为分布可能偏移，滞回 + 盈亏平衡保守侧缓解）；MBX 纯 G6 门后项且 pivot[7] 语义未核（封存回退零成本）；手册 §3+ 原文仍未获取使 G5/G6 合规判断带外推（F35 的 reset()/端口条款是间接证据，§3+ 原文申请是本轮运营第一动作）。
+**一句话**：FDX 押在「评测故障可被 9 类原型（含未知占位）覆盖、且混淆矩阵对角占优」这一可实测但未证实的外推上——其先验/转移/似然全部由 golden replay 与合成注入估计，若真评测故障分布超出原型集，诊断层退化为静态路由（零等价不破坏但增益归零，与 R7 的 SGV 指令外推同构）；MPS 的增益悬于并发时序事实 F-Δ1（若评测端串行分时段运行则增益归零，但 N(t) 自适应 + 直通等价使其无害）；OAL 的检索条件化可能引入 VLA 输入分布偏移（θ_sim 硬门 + 反噬 ≤1pp 实测门缓解）；三者的缓解全部是实测启用门 + 零等价关闭点——**赌注被结构性地限制在「增益归零」而非「倒退」**。
 
 ## 7. 外部信息来源
 
-1. **本轮新增**（检索日期均为 2026-12-06）：
-   - r.jina.ai 代理 → unibot.unitree.com/leaderboard.html（8 队榜单：MolmoAct 29.7/39.0、WALLOSS 28.5/38.9、DreamZero 27.9/37.9、Spirit 25.9/34.4、DM0 23.5/31.7、PI-0.5 22.8/30.6、GigaBrain-0 22.6/29.5、GR00T N1.5 20.5/28.1）+ runs.html（256 条运行记录）
-   - r.jina.ai → unibot.unitree.com/challenges.html（32 任务 T01–T32 全清单 + 32 tasks/32,000 episodes/169 hours + 得分点满分 100 + 注册邮箱 challenge_support@unitree.com）
-   - r.jina.ai → feishu 参赛手册中文版 Uz7OdFBcDoqP1dxgH62cHW1CnMh 与英文版 ZNHIdaGx0oPOlBxNVxkcswqqnnh（§1–2.2：单模型/架构不限/5 类泛化×2/180s/排序规则/每队全量数据；2.3+ 懒加载截断）
-   - raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md 全文（接口三成员/obs 与 action 目录/pivot[7] 共享键/端口隔离/reset() 语义/§6 延迟审计）
-   - HF：unitreerobotics/UnifoLM-WLA-1.0-Base config.yaml（DiT-L 扩散头、num_inference_timesteps 4）+ models?author=unitreerobotics（8 件模型库；UnifoLM-ER-Flow 公开 ~9.7GB）
-   - HF：unitreerobotics/UnifoLM-ER-Flow README + config.json（光流动态区域预测 + RVQ 离散动作 EEF/lower-body 三分量）
-   - arXiv API：RoboMonkey 2506.17811；DQ-Flow 2612.01427；GUIDER 2.0 2611.39597；HumanCOIN 2611.26434；Thor2 2612.05666；Self-Imagination 2612.06153
-   - 数据集复核：HF api/datasets?author=unitreerobotics（100 件，最新 unitree_sim_isaaclab_usds 2026-12-03，无新增）
-2. **承前**：F1–F31 及全部前轮来源（检索日期 2026-12-05 及更早）；本 轮 F22/F20/F28 状态更新见 F32/F34。
-3. **理论锚点**（公开文献）：π0 流匹配 VLA（arXiv 2410.24164）、GR00T N1（2503.14734）、WALL-OSS 技术报告、test-time compute/best-of-N 与 verifier（RoboMonkey 2506.17811）。
+1. **本轮新增**（检索日期均为 2026-12-06，全部 HTTPS）：
+   - arXiv API：2611.26944（Analysis of Multi-Client Inference Techniques for VLA Models，2026-11-20——batching/co-execution 权衡表征）；PONIX（2026-12-01）/ SPARE（2026-11-29）/ Compatibility-Conditioned（2026-11-28）/ LLM-Guided Gated Low-Rank Experts（2026-11-23）/ DexScale；Energy-Based FDI（2026-10-24）/ Real-Time Active Fault Diagnosis via Differentiable Reachability（2026-06-17）/ MoE RL Fault-Tolerant（2026-06-24）
+   - HF API（limit=1000 单次全量）：org 数据集 262 件、G1_Dex1×149（F33 对 R7 F25 分页截断假象的修正）；G1_Dex1_Wipe_Table meta（930 集/343,060 帧/schema 与 F26 一致）
+   - GitHub API：palontologist/unibot-muscle-memory（README + MODEL.md 原文：0.8M looped-transformer、17/32 任务 BC、无视觉、run_server.py <N> 多端口分进程、步级部分计分自述、泛化轴明文引用）；unitreerobotics/unibot_submission（pushed 2026-08-21 未变）与 unitreerobotics/uni_calib（2026-11-27 未变）的 owner 归属修正（F35）
+   - unibot.unitree.com（HTTP 567 WAF 维持，F36）
+2. **承前**：F1–F31 及全部前轮来源（unibot.unitree.com / 规则手册 §1–§2.2 / HF collections / unibot_submission README / uni_calib / unifolm-wla / lingbot-vla-v2 / WMA-0-Dual），检索日期 2026-12-05 同日早前。
+3. **理论锚点**（公开文献，仅作方法定位）：EDF 调度与 deadline-aware batching（排队论标准结果）、HMM 贝叶斯滤波与 MAP 归因、FDI 三段结构、在线保形（online conformal）与 Beta-伯努利后验、LRU 最近邻检索、VLA 多客户端推理（2611.26944）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V1-R8 产物：SC2M-8 = SC2M-7 ⊕ MBX ⊕ SYL ⊕ FSM（载体边界 + 语境边界 + 来源边界）
+# UB-V1-R8 产物：SC2M-8 = SC2M-7 ⊕ MPS ⊕ FDX ⊕ OAL（并发边界 + 因果边界 + 演化边界）
 
-> **灵感循环**：全身控制 / 社会规范理解 / 流匹配策略（session r1 · 第 8 轮）
-> **算法名称**：SC2M-8（SC2M-7 的动作边界打开增量：两条公理化管线、GRC 分层、SGP'/BPM'、PHM/DRT/DRG、WBH/EIE/OAI、UAD/SGV/CRM 规格不变，叠加三个动作边界层——**载体边界 MBX**（pivot[7] 工作空间扩展，G6 门）、**语境边界 SYL**（人因规范层：意图-礼让-重锚-恢复四算子）、**来源边界 FSM**（底座扩散头 K 候选采样 + 验证器选择的推理时扩展，**本轮押注**））
-> **核心思想**：SC2M-6 打开资源三边界、SC2M-7 打开信息三边界；SC2M-8 把「动作」本身的三个自由度变成决策变量——**载体**（评测 API 的一级共享动作键 pivot[7] 在头部用法中恒零，F35）、**来源**（底座动作头本身就是 DiT 扩散采样器，F36，却被按 K=1 确定性使用——「同数据同范式榜首 29.7%」说明差距在用法层，F32/F38）、**语境**（人为干扰占每任务 2/10 运行，F34，却只有反应式事件响应）。全部新组件带零等价回退（命题 26）；无新增绕过后置管线的写入者（命题 25-iii，命题 7 修订版）；全部推理时扩展按「恒定 duty」设计以通过 §6 延迟公信力审计（F35，洞察 22）。
-> **对接赛事**：Unitree UniBot-V1。F1–F31 承 R1–R7；F32–F39 本轮新增（2026-12-06 第四遍复核，**r.jina.ai 代理首次穿透 WAF**）：F32 榜单 8 队全量（榜首 MolmoAct 29.7%/39.0）、F33 32 任务全清单 + 32k episodes/169h 官方口径、F34 规则手册 §1–2.2（单模型/架构不限/5 类泛化×2/180s/每队全量数据）、F35 提交协议全文（pivot[7] 共享键/端口隔离/reset() 语义/§6 延迟审计）、F36 底座 DiT-L 扩散头实证、F37 UnifoLM-ER-Flow 公开、F38 头部三队流匹配头考古、F39 文献锚点（RoboMonkey/DQ-Flow/GUIDER 2.0/HumanCOIN）。
+> **灵感循环**：多端口部署 / 故障诊断 / 持续学习（session r1 · 第 8 轮）
+> **算法名称**：SC2M-8（SC2M-7 的系统边界打开增量：两条公理化管线、GRC 分层、SGP'/BPM'、PHM/DRT/DRG、WBH/EIE/OAI/UAD/SGV/CRM 规格不变，叠加三个系统边界层——**并发边界 MPS**（多端口 deadline 批调度：EDF + 批形成规则 + 故障域隔离）、**因果边界 FDX**（贝叶斯故障归因：9 类原型 + 在线滤波 + 对角占优启用门）、**演化边界 OAL**（运行内经验检索 + 在线校准重校准，零参数面；OAL-c G6 封存））
+> **核心思想**：SC2M-6 打开资源三边界（空间/时间/数据）；SC2M-7 打开信息三边界（分布/规范/时间尺度）；SC2M-8 打开**系统三边界**——**并发**（评测协议明文要求多端口分进程接入，F34 实锤；批调度把 N 路共享推理的 chunk 迟到从裸奔变为有 deadline 界的受控量，且 N 次前向合成 ⌈N/b*⌉ 次反而降低 GPU 占用）、**因果**（UAD 只回答「有没有问题」，FDX 回答「是什么问题」——归因条件路由取代静态全发路由，启用门只增益不倒退）、**演化**（run 内失败-重试循环产生的嵌入级经验被检索条件化，UAD 阈值在线重校准——零参数设计绕开 G6 合规未明区，时间尺度谱系 DRT→OAL→CRM 补全）。全部新组件带零等价回退（命题 26）；零 arm/grip 通道写入（命题 7 连续第四轮零重证）。
+> **对接赛事**：Unitree UniBot-V1（World Challenge）。F1–F31 承 2026-12-05；F32–F36 本轮新增（2026-12-06）：F32 方法锚点三连（Multi-Client VLA Inference 2611.26944 / 持续学习四连发 / FDI 先例）、F33 数据集全量修正（262 件、G1_Dex1×149——R7 的 100/58 为分页截断假象）、F34 第二参赛者实证（0.8M 无视觉 + 多端口分进程 + 步级部分计分 + 泛化轴明文）、F35 owner 归属修正、F36 官网 WAF 维持。
 
 > **本轮灵感词落地映射**：
-> - 痛点分析 → B22（载体闲置）/B23（人因单事件层）/B24（采样单一性）正交化解耦：MBX/SYL/FSM 各自承担对应动作边界的 Formal 解
-> - 价值对齐 → 考纲 5 类×2 均衡结构（类别防御 1/5 权重估算）/步骤分部分信用（挂起-重试计分最优）/§6 延迟审计（恒定 duty）/单任务测试通道（G6 探针与 E26 的合法试验场）
-> - 推理延迟 → 常开关键路径 <10ms/tick 不变；MBX/SYL/FSM 全部事件触发或重试路径负载；FSM 恒定 K=4 + 间隔补偿保持延迟分布平稳
+> - 痛点分析 → B22（并发裸奔）/B23（检测-恢复断层）/B24（运行内不演化）正交化解耦：MPS 并发边界、FDX 因果边界、OAL 演化边界 各自承担对应痛点的 Formal 解
+> - 价值对齐 → 协议明文（多端口接口是提交协议一部分）/计分结构（步级部分分实证 → 止损数学参数来源升级）/考纲明文（泛化轴列入任务描述 → UAD/SGV 事实强度 +1）的正向对应设计
+> - 推理延迟 → 10Hz 票据预算内：MPS 调度 O(N log N) <0.5ms 且批前向降低 GPU 占用、FDX 仅告警触发 <0.5ms、OAL 仅重试触发 <1ms；关键路径仍 <10ms/tick
 
 ---
 
@@ -163,270 +155,291 @@ MBX：安全边界事件触发（相位门），pivot 子目标写入 <5ms 规�
 
 | 核实事实（想法区 §0） | 设计决策 |
 |---|---|
-| F32 榜首 29.7%/39.0，8 队步骤分/成功率比 1.31–1.37 | 期望成功率仍是第一目标函数；步骤分结构同源 ⟹ 差距在成功率层（用法层），验证 B19–B24 瓶颈假设的现实性 |
-| F33 32 任务清单（T24 传送带动态分拣、T32 针管液体转移）| 难点任务画像：动态/流体任务支撑 FSM 多样性候选与 SYL 事件响应的必要性；步骤分满分 100 制证实「部分信用」计分学 |
-| F34 5 类泛化 ×2 + 每队全量数据 + 单任务测试通道不计分 | UAD/SGV/SYL 的 1/5 权重收益估算；FSM v1 训练数据从「公开件近似」升级「官方全量」；G6 探针与 E26-b 的合法试验场 |
-| F35 pivot[7] 共享动作键 + reset() 语义 + §6 延迟审计 | P-27 立项（G6 门）；P-26 G5 证据 +；EIE 升格「吞吐×公信力」双目标；FSM 恒定 K 设计 |
-| F36 底座动作头 = DiT-L 扩散头（4 步推理） | P-29 v0 零训练可行；B24 的「范式已普及、用法未普及」实证 |
-| F37 UnifoLM-ER-Flow 公开（lower-body 动作分量） | P-23 OAI 世界模型资产 +1；全身动作有官方自研先例（P-27 佐证） |
-| F38 头部三队流匹配头 | P-29 的差异化定位：不拼范式、拼推理时用法 |
-| F39 RoboMonkey / DQ-Flow / GUIDER 2.0 / HumanCOIN | P-29/P-27/P-28 的文献先例（可行性外部佐证） |
+| F34 实锤评测协议多端口分进程接入（run_server.py <N> + UNIBOT_CONTROL_SPACE + UNIBOT_SUBMISSION_TOKEN） | MPS 的需求实证：部署拓扑是考纲一部分；per-port worker + 共享推理服务 + supervisor 隔离的架构定形；N(t) 在线观测应对并发时序未知（F-Δ1） |
+| F32① Multi-Client VLA Inference（2611.26944）：batching/co-execution 的 latency/throughput/power 权衡已被系统表征 | MPS 批调度的方法锚：T_inf(b) 线性拟合 + EDF + w* 扫描（E25）——文献先例证明技术路线成立 |
+| F34 轻量极（0.8M 无视觉）与重量极（F23 6.3B）双实证；轻量极靠轨迹片段回放拿步级底分 | B22 的现实性（重量极多端口显存挤压）；**BPM'/SGP 止损数学的参数来源升级**（步级边际分，F-Δ2 申请精确定义） |
+| F34 引任务描述明文列出泛化轴（扰动位姿/移除物体） | UAD/SGV 考纲对应从推断升级为明文（洞察 21）；E21/E22 价值强度 +1 |
+| F33 数据集全量修正：262 件、G1_Dex1×149（R7 100/58 为分页截断假象）；首词去重 104 ≠ 32 挑战任务 | UAD 画像原型集与 SGV 绑定器统计基础 ×2.6；「公开库≠挑战清单」→ 覆盖对齐需按任务名映射；**测量方法随事实继承**（计数类事实标注测量窗口） |
+| F32② 持续学习 VLA 爆发窗但全部训练侧（PONIX/SPARE/Compatibility/Gated-LoRA-Experts） | OAL 占据「评测时运行内适应」空白；零参数面绕开 G6 未明区；Gated Low-Rank Experts 与 GRC 分层同构 → OAL-c 解封路线图现成 |
+| F32③ FDI 三段（Energy-Based FDI / Active Fault Diagnosis） | FDX 的方法锚：检测→隔离→归因是标准结构，SC2M-7 只有第一段；FDX 补全 |
+| F35/F36 owner 修正 + 官网 WAF 维持 | 情报面安静；unibot_submission @edd0a1c9 哈希不变性沿用（owner 归属记录修正） |
 
 ## 1. 系统总览（SC2M-8）
 
 ```
-评测端（N 台 G1+Dex1，obs → 选手服务器，每任务 10 次运行 = 5 类泛化 × 2，单次 ≤180s）
-   │  obs（按 obs_delta_indices 声明传输，F35）：4×RGB(480×640) + 双臂 7-DOF
-   │     + EE pose×2 + gripper×2 + lower_body[15] + language（单字符串全程不变）
+评测端（N 台 G1+Dex1，多端口并发接入 → 选手服务器，每任务 10 次运行 × 180s）
+   │  obs（按 metadata 声明传输）：4×RGB(480×640) + 双臂 7-DOF + EE pose
+   │     + 夹爪(1ch) + lower_body[15] + language（F26 格式：改写族采样）
    ▼
-┌──────────── 选手服务器（单基座 + 双管线脚手架 + 三主动层 + 六边界层 + 三动作边界层 · 单模型合规）──────┐
-│  ws worker ×N（N 连续端口 8765+，端口间状态隔离强制，F35；180s 预算计时器，模块 F）                       │
-│  [A] 自标定与典范化（reset 1–2s；uni_calib v0.2.1 eye-to-hand 参考实现）                                 │
-│  [B] 感知闭环 10Hz → M_t(+attributes/obb/宽度/方位)            [I] SIG → (G_s, β_t, κ_t, frontier)      │
-│  [G] SGV 谓词编译器（事件触发）→ p_ℓ + 前置 DAG + 开放词汇绑定    〔R7〕                                  │
-│  [S] SYL 人因层（事件触发 30–80ms）：H_t=(检测,预测,τ_h) → 礼让/重锚 ρ_a/恢复协议        〔R8 新增〕     │
-│  ┌────────── 前置「意图-预算管线」（只写 ctx，公理 A3/A4） ──────────┐                                   │
-│  │ [M] PHM 监视：hazard + 溢出头 + 漂移分 → m10（UAD 告警加权承 R7） │                                   │
-│  │ [P-f] SGP'(hazard 折减 + 前置 DAG 门控) → BPM'(预测止损 θ*)      │                                   │
-│  └────────────────────────┬─────────────────────────────────────────┘                                   │
-│  [X] UAD 异常总线 10Hz ≤3ms → BH-FDR → {PHM 加权/VCR 挂起/人为干扰事件→SYL/掩码提案}〔R7；③升级为 SYL 输入〕│
-│                           ▼                                                                             │
-│  [C] VLA：WLA-Base(DiT-L 扩散头,F36) ⊕ Δ_task ⊕ GRC 条件路径 → chunk(T_a*, 相对 EE 位姿)                 │
-│  [Q] FSM 候选源（重试/高风险触发）：K=4 候选采样 → critic(验证器特征栈) → ctx.candidates  〔R8 新增〕     │
-│  ┌────────── 后置「动作中间件管线」（写 chunk，公理 A1/A2） ─────────┐                                   │
-│  │ [P-a] CCM(m8) → LCM → AGC(m7, 监视面+pivot) → CAS(m6, 安全末位)   │                                   │
-│  └────────────────────────┬──────────────────────────────────────────┘                                   │
-│  [H''] VCR：m1–m11 + ρ10 符号∧VLM + DRT 差异化重试（候选源 ∪ FSM 池）〔R7+R8 接口扩展〕                  │
-│  [W] WBH 位形规划器 ∪ [T] MBX pivot 扩展（共用安全边界写入器，触发相位互斥，G6 门）〔R6+R8〕             │
-│  [Y] CRM 跨运行记忆（run 结束事件 → μ_r；G5 门）〔R7〕                                                    │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-   │  action: joint/ee + gripper(连续孔径) + pivot[7]（WBH 微位形 / MBX 可达性扩展时非零，默认恒 p0）
+┌──────────── 选手服务器（单基座 + 双管线脚手架 + 三主动层 + 九边界层 · 单模型合规）────────────┐
+│  ws worker ×N（per-port 隔离 + 180s 预算计时器，模块 F）                                        │
+│  [X] MPS 端口服务面：PortSupervisor（kill→重启≤5s→安全 hold，故障域隔离）                        │
+│      + EdfBatchScheduler（EDF 最小堆；批形成规则 w 到期或堆深 b*；共享 VLA 批前向）〔R8 新增〕    │
+│      N=1 直通 ⟹ 与 SC2M-7 逐点相等（命题 23-iv）                                                │
+│  [A] 自标定与典范化（reset 1–2s；uni_calib v0.2.1）〔FDX f_3 归因触发在线重标定 R8 闭环〕        │
+│  [B] 感知闭环 10Hz → M_t(+attributes/obb/宽度/方位)            [I] SIG → (G_s, β_t, κ_t, frontier) │
+│  [G] SGV 谓词编译器（事件触发）〔R7，规格不变〕                                                  │
+│  ┌────────── 前置「意图-预算管线」（只写 ctx，公理 A3/A4） ──────────┐                          │
+│  │ [M] PHM 监视：hazard + 溢出头 + 漂移分 → m10                       │                          │
+│  │     〔R7：hazard ← UAD 告警；R8：h^PHM 兼作 FDX 证据（第 7 消费点）〕│                          │
+│  │ [P-f] SGP'(hazard 折减 + 前置 DAG 门控) → BPM'(预测止损 θ*；       │                          │
+│  │       步级边际分参数化——F34/F-Δ2 参数来源升级)                     │                          │
+│  └────────────────────────┬──────────────────────────────────────────┘                          │
+│  [X] UAD 异常总线 10Hz ≤3ms：a_t → 保形 τ_α（分相位，OAL 在线重校准）                          │
+│      → BH-FDR → {①PHM 加权 ②VCR 挂起 ③人为干扰冻结 ④掩码提案}〔R7；R8 静态路由降为 FDX 拒识回退〕│
+│  [D] FDX 贝叶斯归因（仅告警触发 <0.5ms）：e_t=(a^obs,a^act,a^evt,h^PHM,o^OCG,m)                  │
+│      → 在线滤波 → MAP + θ_diag/θ_unk 门 → 路由表 ρ(f_k)                                         │
+│      {f1/f2→掩码提案 f3→重标定 f4/f5/f6→DRT 差异化参数 f7→冻结 f8→曝光/聚焦 f?→默认}〔R8 新增〕  │
+│                           ▼                                                                    │
+│  [C] VLA：WLA-Base ⊕ Δ_task ⊕ GRC 条件路径 → chunk(T_a*, 相对 EE 位姿)   〔条件 token：SGV+CRM+OAL〕│
+│  ┌────────── 后置「动作中间件管线」（写 chunk，公理 A1/A2） ─────────┐                          │
+│  │ [P-a] CCM(m8) → LCM → AGC(m7) → CAS(m6, 安全末位)   〔R4，零变更〕  │                          │
+│  └────────────────────────┬──────────────────────────────────────────┘                          │
+│  [H''] VCR：m1–m11 → 滞回仲裁 → ρ1–ρ10 + DRT 差异化重试〔R7，规格不变〕                          │
+│  [W] WBH 位形规划器〔R6，语义探针前置门〕                                                        │
+│  [Y] CRM 跨运行记忆〔R7，G5 门〕                                                                  │
+│  [E] OAL 在线适应：经验库 E_r（入库门 κ≥κ_min）→ DRT 触发时检索 θ_sim 门                          │
+│      → 经验提示 token ψ_exp → VLA 条件路径；UAD 分相位 α Beta 后验重校准〔R8 新增，零参数〕      │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘
+   │  action: joint/ee + gripper(连续孔径) + pivot[7]（WBH 激活时非零，默认恒 p0）
 
 离线（不占运行时）：
-┌─ FSM 离线面（P-29）──────────────────┐ ┌─ SYL 离线面（P-28）───────────────────┐
-│ critic 打分头拟合（验证器特征→专家排序）│ │ τ_h 阈值标定（干扰段回放+合成）          │
-│ K 采样接口改造 + 延迟分布平稳性验证     │ │ 重锚关联匹配评测（人移物合成集）          │
-│ E26：best-of-K 上移曲线                │ │ E25：盈亏平衡 + 恢复协议联测             │
-└───────────────────────────────────────┘ └─────────────────────────────────────────┘
-┌─ MBX 离线面（P-27，G6 门）───────────┐ ┌─ EIE 工程面（P-22 升格）────────────────┐
-│ pivot 通道-效应回归（全量数据+WBT 交叉）│ │ duty cycle：+SYL 事件触发 +FSM K 候选    │
-│ reach margin 模型拟合                  │ │ 吞吐 × 公信力双目标（§6 延迟审计，F35）   │
-│ E24：G6 探针（单任务通道，不计分）      │ │ 承 R6 押注 + SGV/SYL/FSM 延迟核算         │
-└───────────────────────────────────────┘ └─────────────────────────────────────────┘
+┌─ FDX 离线面（P-28）──────────────────┐ ┌─ MPS 离线面（P-27）────────────────────┐
+│ 9 类故障段构造（golden replay+注入合成）│ │ T_inf(b) 单卡拟合（b∈{1,2,4,8,16}）      │
+│ 似然 g_k/转移 A/先验 π 估计 + 后验校准  │ │ w* 扫描 + mock N 路压测（E25）           │
+│ 混淆矩阵实测（对角占优门 E24）          │ │ kill 演练 + N=1 直通 hash 等价           │
+└───────────────────────────────────────┘ └──────────────────────────────────────────┘
+┌─ OAL 离线面（P-29）──────────────────┐ ┌─ EIE/OAI 承 R7（EIE 归因对象 +FDX 交叉审计；│
+│ κ_min/θ_sim 校准 + 检索相关性实测(E26)│ │ OAI T1 扩容至 149×Dex1 画像材料）          │
+│ OAL-c 路线图登记（G6 封存）           │ └──────────────────────────────────────────┘
+└───────────────────────────────────────┘
 ```
 
 ## 2. 模块规格
 
-### 模块 P-t（新增）：MBX pivot 工作空间扩展
+### 模块 P-x（新增）：MPS 多端口 deadline 批调度
 | 项 | 规格 |
 |---|---|
-| 触发 | $m(o)>\theta_m$（目标 obb 中心超出臂端舒适包络）且相位 ∈ 安全相位集（未持物、$\|\dot q_{\rm arm}\|\approx 0$）——价值对齐：单任务测试通道（不计分，F34）为触发规则验证提供合法试验场 |
-| 语义 | $\sigma:\mathcal X_p\to\Delta_{\rm effect}$：pivot[7] → 基座/腰/骨盆效应，由全量数据（F34）非零段通道-效应回归 + WBT 件（F25）交叉验证估计；**G6 门**：σ 与评测端有效性未核 |
-| 写入 | 经 P-21 安全边界写入器写 pivot 子目标（arm/grip 冻结）；与 WBH 触发相位互斥（持物/接触相位仅允许 WBH） |
-| 安全 | AGC 监视面扩至 pivot 引发的潜在接触；CAS 末位不变（命题 23-ii） |
-| 关闭点 | pivot≡p0 ⟹ SC2M-7 逐点相等 |
-| 成本 | 0 GPU；1 人周（挖掘+规则）；接线 G6 放行后 +0.5 人周 |
+| 端口面 | 端口集 $P$，活跃数 $N(t)$ 在线观测（F-Δ1 无害化）；每端口独立 worker + 180s 预算计时器（承 R6 模块 F 的工程隔离）；共享单卡 VLA 推理服务（批前向 $T_{\inf}(b)\approx T_0+T_1 b$，单卡拟合） |
+| 调度 | EDF 最小堆（deadline 序）；批形成规则：最早 deadline 等待 > $w$ 或堆深达 $b^*=\max(1,\lfloor(D_{\rm eff}-T_0)/T_1\rfloor)$ 即发批；$D_{\rm eff}=D-\delta_{\rm mid}-\delta_{\rm sched}$；充分条件 $w+T_{\inf}(\min(N,b^*))\le D_{\rm eff}$ ⟹ 零 miss（命题 23-i） |
+| 隔离 | PortSupervisor：单 worker 崩溃 → 重启 ≤5s + 该端口安全 hold（BPM' 溢出头承接），其余端口决策函数不变（命题 23-iii）；GPU 服务崩溃 → 全线降级缓存重放 + 安全 hold |
+| 关闭点 | $N=1$ 或调度关闭 ⟹ 直通单路 ⟹ SC2M-7 逐点相等（hash 抽查） |
+| 成本 | 调度 O(N log N) <0.5ms/tick；批前向把 GPU 调用 N 次/tick → ⌈N/b*⌉ 次/tick（延迟面反直觉收益）；零动作通道写入 |
 
-### 模块 P-s（新增）：SYL 人因规范层
+### 模块 P-d（新增）：FDX 贝叶斯故障归因
 | 项 | 规格 |
 |---|---|
-| 意图估计 | 4 相机人手/人体检测 + 0.5–2s 轨迹预测 → 冲突时间 $\tau_h$（推理延迟：事件触发 30–80ms/次，不占 10Hz 常开，入 EIE duty） |
-| 礼让策略 | $\tau_h<\theta_{\rm yield}$ → yield（臂端微撤 + 挂起 chunk 执行）；滞回 $\delta$ 防抖；规范分类表 {伸手入域/遮挡/移物/递物} × {让位暂停/让位+重锚/重锚+继续/观察} |
-| 重锚算子 $\rho_a$ | 人移物 → 关联重识别（P-02 BEV/P-09 OGC 栈复用）→ 置信 $c_a\ge\theta_a$ 更新场景图；不过门 → 全量重感知回退（错误不放大，命题 24-iii） |
-| 恢复协议 | SGV 前置复检 ∧ 人体离场检测 → DRT 从失败步骤恢复（不整段重置；恢复单调性，命题 24-ii） |
-| 与 UAD | UAD ③（人为干扰事件）升级为 SYL 输入源；检测层/规范层分工固定，不重立 |
-| 关闭点 | SYL off ⟹ UAD ③ 原反应式行为（R7） |
-| 成本 | 0 GPU 训练；1–1.5 人周；单卡事件触发推理 |
+| 模式集 | $\mathcal F=\{f_1..f_8,f_?\}$：干扰物入画/背景变化/标定漂移/夹爪空闭合/碰撞卡阻/掉落/人为干扰/传感器退化/未知占位（9 类） |
+| 证据 | $e_t=(a^{\rm obs},a^{\rm act},a^{\rm evt},h^{\rm PHM},o^{\rm OCG},m_t)$——**零新增感知**（UAD 三通道 + PHM 特征 + OCG 事件 + m-event 全复用） |
+| 滤波 | 在线贝叶斯 $\Pr(f_t{=}k|e_{1:t})\propto g_k(e_t)\sum_{k'}A_{k'k}\Pr(f_{t-1}{=}k')$（似然/转移/先验由 golden replay 标注故障段 + 注入合成三件套估计；后验校准图核对） |
+| 决策 | MAP + 置信门 $\theta_{\rm diag}$ + 未知拒识 $\theta_{\rm unk}$；不过门 ⟹ 默认路由（UAD 静态路由，SC2M-7 行为） |
+| 启用门 | **对角占优**（命题 24-iii）：E24 实测混淆矩阵 $\sum_k\pi_k M_{kk}\ge\sum_k\pi_k\max_{j\ne k}M_{kj}$ 才启用归因路由——只增益不倒退 |
+| 路由表 | $f_1/f_2$→掩码提案；$f_3$→P-01 在线重标定；$f_4/f_6$→DRT 差异化重试参数；$f_5$→AGC/CAS 复核+DRT 定位；$f_7$→冻结&重定位；$f_8$→曝光/聚焦调整（F30 focus detection 呼应）；$f_?$→默认 |
+| 审计 | FDX 在线归因 × EIE 离线 d_t 归因交叉审计（同事件不一致率 = 免费质量审计器，入 E19） |
+| 关闭点 | 归因关闭 ⟹ UAD 静态路由 ⟹ SC2M-7 逐点相等 |
+| 成本 | 仅告警触发，O(K)/告警 <0.5ms（K≤9 向量运算）；1.5 人周 + ≤0.5 GPU 天；零动作通道写入 |
 
-### 模块 P-q（新增）：FSM 候选-验证采样源
+### 模块 P-e（新增）：OAL 运行内在线适应
 | 项 | 规格 |
 |---|---|
-| 候选生成 | 底座 DiT 扩散头（F36：num_inference_timesteps 4）K=4 次采样，初噪声独立 → 模式多样化；仅 DRT 重试路径 ∨ PHM hazard $>\theta_h$ 时触发 |
-| critic | 验证器特征栈（OGC 抓取质量/PHM hazard/碰撞裕度/SGV 前置）→ 轻量打分头 $g(c;\phi)$（离线以专家排序/回放成功标签拟合）；**校准门：Rank 相关系数 ≥ ρ_min**（A-F1） |
-| 写路径 | $C_t\to$ ctx.candidates → DRT 选择 → 既有恢复 chunk 发生器 → CAS 末位（命题 25-iii：零绕行写入者） |
-| 恒定 duty | K 固定 4（不动态变 K）+ chunk 间隔补偿 ⟹ 每步延迟分布平稳（§6 公信力审计合规，F35） |
-| v1 可选 | 官方全量数据（F34）LoRA 微调头部，提升候选质量（+1 GPU 天） |
-| 关闭点 | K=1 ∧ 池空 ⟹ DRT 退回原扰动源 ⟹ SC2M-7 逐点相等 |
-| 成本 | v0 0 GPU 训练；0.5–1 人周 + E26；v1 +1 GPU 天 |
+| 经验库 | $\mathcal E_r=\{(\phi(o_s),\chi_s,\omega_s,\kappa_s)\}$（嵌入/动作摘要/结局/终审置信），$M_{\max}$ LRU；**入库门** $\kappa_s\ge\kappa_{\min}$（VCR 终审置信，防错误经验反噬） |
+| 检索 | DRT 重试触发时余弦最近邻 $\mathcal N_{\theta_{\rm sim}}(\phi(o_t))$ → 经验提示 token $\psi_{\rm exp}$ 进 VLA 条件路径（与 CRM/SGV 条件 token 同通道先例；M≤128 暴力 <1ms） |
+| 重校准 | UAD 分相位 $\tau_{\alpha,p}$ 的 Beta 后验在线更新（告警→终审→确认/驳回反馈流；$\mathrm{Beta}(\alpha_0,\beta_0)$ 先验收缩防 run 内噪声过拟合） |
+| 合法性 | run 内内存对象不触 G5（跨运行）；零参数更新不触 G6（单模型）；**OAL-c**（运行内 LoRA 热更新，Gated Low-Rank Experts 式 Δ_task 演化）默认封存待 G6 |
+| 关闭点 | $\mathcal E=\varnothing$ ∧ 校准冻结 ⟹ SC2M-7 逐点相等 |
+| 成本 | 检索 <1ms（仅重试触发）+ 重校准 O(1)（run 内事件触发）；1 人周 + 0 GPU；零动作通道写入 |
 
 ### 承接模块
-A/B/C/F/I/G/M/P-f/P-a/H''/W/Y：R7 规格零变更；SGP'/BPM'/PHM/VCR 承 R7（VCR +ρ10 承 R7）；AGC 监视面 +pivot（R8）；DRT 候选源 ∪ FSM 池（R8 接口扩展）；WBH/MBX 共用写入器（R8）；EIE 升格双目标（R8）；OAI-T1 +ER-Flow（R8）；CRM 承 R7（G5 证据 +：F35 reset() 语义）。
+A/B/C/F/I'/L/P-a：R7 规格零变更；PHM +证据供给消费点（第 7）；DRT +FDX 归因路由 +OAL 经验提示；UAD 分相位阈值由 OAL 消费、静态路由降为 FDX 拒识回退；SGP'/BPM' 承 R7（BPM' 止损参数来源升级：步级边际分，F-Δ2）；SGV/CRM/WBH/EIE/OAI 承 R7（OAI-T1 材料扩容至 149×Dex1 画像）；P-11 部署面 +MPS 算法内核（E7 联测）。
 
-## 3. 伪代码（MBX / SYL / FSM / 主策略增量）
+## 3. 伪代码（MPS / FDX / OAL / 主策略增量）
 
 ```python
-# ===== 载体边界：MBX pivot 工作空间扩展（模块 P-t；G6 门）=====
-class MbxExtender:
-    def __init__(self, reach_model, sigma, g6):
-        self.reach = reach_model      # m(o): reach margin 模型（E24-a 离线拟合）
-        self.sigma = sigma            # pivot[7] → 效应（数据回归；G6 未核则 None）
-        self.g6 = g6
-    def propose(self, ctx, M):
-        if not self.g6.allow_pivot or self.sigma is None:
-            return None                                # 关闭点：pivot≡p0
-        if m := self.reach.margin(M.target_obb) <= THETA_M:
-            return None                                # 包络内：WBH 足矣
-        if not ctx.safe_phase():                       # 未持物 + 臂速≈0
-            return None                                # 与 WBH 触发相位互斥
-        return self.sigma.pivot_subgoal(M.target_obb)  # 经 P-21 写入器，arm/grip 冻结
+# ===== 并发边界：MPS 多端口 deadline 批调度（模块 P-x）=====
+class EdfBatchScheduler:
+    def __init__(self, D_eff, T0, T1, b_max):
+        self.heap = []                 # (deadline, pid, req) EDF 最小堆
+        self.D_eff, self.T0, self.T1, self.b_max = D_eff, T0, T1, b_max
 
-# ===== 语境边界：SYL 人因规范层（模块 P-s）=====
-class SylLayer:
-    def tick_event(self, ctx, cams):                   # 事件触发 30–80ms
-        H = self.intent.estimate(cams)                 # 检测 + 0.5–2s 轨迹预测
-        tau_h = self.conflict_time(H, ctx.workspace_core)
-        if tau_h < THETA_YIELD - DELTA and not ctx.yielded:
-            ctx.yielded = True                         # 滞回：让位暂停 + 臂端微撤
-            return ctx.hold_chunk()                    # 挂起执行（防二次冲突）
-        if tau_h > THETA_YIELD + DELTA and ctx.yielded:
-            ctx.yielded = False                        # 滞回：人已退，进入恢复协议
-            if self.sgv.precheck(ctx) and not self.human_present(cams):
-                ctx.resume_at(self.drt.failed_step(ctx))   # SGV 前置复检 ∧ 离场硬门
-        if H.object_moved:                             # 人移物 → 重锚
-            c_a = self.reanchor.associate(M.objects, cams)  # 关联匹配 + 外观嵌入
-            ctx.scene_update(c_a) if c_a >= THETA_A else ctx.full_reperception()
-        return ctx
+    def submit(self, pid, req):        # 各端口 worker 到达（10Hz）
+        heapq.heappush(self.heap, (req.deadline, pid, req))
 
-# ===== 来源边界：FSM 候选-验证采样源（模块 P-q）=====
-class FsmSampler:
-    K = 4                                              # 恒定 K：延迟分布平稳（§6 合规）
-    def propose(self, ctx, obs):
-        if not (ctx.in_retry or self.phm.hazard(ctx) > THETA_H):
-            return []                                  # 关闭点：池空
-        cands = self.dit_head.sample(obs, ctx, K=self.K)   # 底座扩散头，初噪声独立
-        scored = [(c, self.critic(c, ctx)) for c in cands] # 验证器特征栈打分
-        ctx.candidates = sorted(scored, key=lambda x: -x[1])   # 只写 ctx.candidates
-        return ctx                                     # DRT 消费；写入者仍经 CAS 末位
+    def b_star(self):                  # 批容量上界（命题 23-i 充分条件）
+        return max(1, min(self.b_max, int((self.D_eff - self.T0) / self.T1)))
+
+    def dispatch(self, now):
+        if not self.heap: return None
+        dl, _, _ = self.heap[0]
+        if now - dl >= 0 or len(self.heap) >= self.b_star():   # 等待窗到期或批满
+            return [heapq.heappop(self.heap)
+                    for _ in range(min(self.b_star(), len(self.heap)))]
+        return None                    # 一次批前向 T_inf(b)≈T0+T1·b（GPU 调用 ↓）
+
+class PortSupervisor:                  # 故障域隔离（命题 23-iii）
+    def on_worker_crash(self, pid):
+        self.restart(pid, timeout=5)   # 单端口重启，其余端口决策函数不变
+        self.ports[pid].enter_safe_hold()   # BPM' 溢出头承接
+
+# ===== 因果边界：FDX 贝叶斯故障归因（模块 P-d）=====
+class FdxDiagnoser:
+    def __init__(self, g, A, pi0, routes, theta_diag, theta_unk):
+        self.g, self.A, self.belief = g, A, pi0   # 似然/转移/先验（离线估计）
+        self.routes, self.th_d, self.th_u = routes, theta_diag, theta_unk
+
+    def update(self, e_t):             # 仅告警时刻触发（<0.5ms，O(K)）
+        post = {k: self.g[k](e_t) * sum(self.A[kp][k] * self.belief[kp]
+                                       for kp in self.belief)
+                for k in self.belief}
+        z = sum(post.values())
+        self.belief = {k: v / z for k, v in post.items()}
+        k_hat = max(self.belief, key=self.belief.get)
+        if k_hat != "?" and self.belief[k_hat] >= self.th_d \
+           and self.belief["?"] <= 1 - self.th_u:
+            return self.routes[k_hat]  # 归因路由（对角占优门启用，E24）
+        return DEFAULT_ROUTE           # 拒识 → UAD 静态路由（零等价回退）
+
+# ===== 演化边界：OAL 运行内经验检索 + 在线重校准（模块 P-e）=====
+class OalExperience:
+    def __init__(self, m_max, kap_min, theta_sim):
+        self.buf = deque(maxlen=m_max)            # (φ(o),χ,ω,κ) LRU
+    def record(self, obs_emb, chunk_sum, outcome, kappa):
+        if kappa >= self.kap_min:                 # 入库门：防错误经验反噬
+            self.buf.append((obs_emb, chunk_sum, outcome, kappa))
+    def hint(self, obs_emb):                      # DRT 重试触发时检索（<1ms）
+        hits = [e for e in self.buf if cos(obs_emb, e[0]) >= self.theta_sim]
+        return self.make_token(hits[-1]) if hits else None   # ψ_exp → 条件路径
+
+class OnlineRecalib:                   # UAD 分相位 α 的 Beta 后验更新（零参数）
+    def __init__(self, a0, b0):
+        self.ab = {p: (a0, b0) for p in PHASES}
+    def feedback(self, phase, confirmed):         # 告警→VCR 终审→确认/驳回
+        a, b = self.ab[phase]
+        self.ab[phase] = (a + (0 if confirmed else 1),
+                          b + (1 if confirmed else 0))
+    def tau(self, phase):                          # 重校准阈值（在线保形，E26 实测）
+        return conformal_quantile(1 - beta_mean(*self.ab[phase]), CAL[phase])
 
 # ===== 主策略增量（SC2M-8，承 SC2M7Policy）=====
 class SC2M8Policy(SC2M7Policy):
     def get_action(self, obs):
-        ctx = self.uad.tick(self.ctx(), obs)                       # R7：≤3ms/tick
-        ctx = self.syl.tick_event(ctx, obs.cams)                   # ★R8：人因事件
-        if ctx.yielded:
-            return self._safe_withdraw_chunk(ctx)                  # 礼让微撤
+        ctx = self.uad.tick(self.ctx(), obs)       # R7：UAD 总线（≤3ms）
+        if ctx.freeze_requested:
+            return self._safe_hold_chunk(ctx)
+        if ctx.alarm_fired:                        # ★ FDX：告警→归因→路由
+            ctx.route = self.fdx.update(ctx.evidence())   # 拒识→静态路由
+            if ctx.route == RECALIBRATE:
+                self.calib.relocalize()            # ★ f_3 → P-01 闭环
         M = self.maps[ctx.pid].latest()
-        self.pred[ctx.pid] = self.pred[ctx.pid] or self.sgv.compile(obs.language)
-        ctx = self.phm.tick(ctx, self.verifier.drain_events())
-        if ctx.at_safe_boundary():
-            piv = self.mbx.propose(ctx, M) or self.wbh.on_safe_boundary(ctx, M)
-            if piv is not None:
-                return self._posture_chunk(piv)                    # ★R8：pivot 子目标（G6 门）
-        if self.uad.suspect_success(ctx) and self.sgv.bind(self.pred[ctx.pid], M):
-            if not self.sgv.check(self.pred[ctx.pid], M):
-                ctx.hold_success()                                 # R7：ρ10 挂起
-        if mode != "ok" and self._hyst_ok(stage, mode) and ctx.retries[stage] < 2 \
-           and ctx.t_rem > 40:
-            ctx = self.fsm.propose(ctx, obs)                       # ★R8：K=4 候选入池
-            chunk = self._recovery_chunk(mode, M, obs, ctx,
-                        target=self.drt.select_target(ctx, stage,
-                                  candidates=ctx.candidates,       # ★候选源 ∪ 原扰动源
-                                  posture_set=self.wbh.offsets(ctx)))
-        else:
-            chunk = self.vla.act(obs, M, self.sgv.frontier_token(ctx), speed=ctx.speed)
-        chunk, events = self.pipeline.run(chunk, ctx)              # CCM→LCM→AGC→CAS 末位
+        if ctx.in_retry and (h := self.oal.hint(emb(obs))):
+            ctx.exp_token = h                      # ★ OAL：经验提示→条件路径
+        chunk = super().get_action(obs)            # SC2M-7 主链零变更
+        chunk, events = self.pipeline.run(chunk, ctx)   # 后置管线/CAS 不变
         self.verifier.register(events)
-        return self._pack(chunk)
+        self.oal.record(emb(obs), summarize(chunk), events.outcome,
+                        events.vcr_kappa)          # ★ OAL：终审置信入库门
+        return chunk
+    # 部署面（每端口 worker 内）：scheduler.submit → 共享 VLA 批前向
+    # supervisor.on_worker_crash → 重启 + 安全 hold（N=1 直通 ⟹ 命题 23-iv）
 ```
 
 ## 4. 形式化要点（定义 23–25、命题 23–26 见想法区 §5；此处列正确性论证与复杂度）
 
-- **命题 7 修订版（安全末位）**：MBX 经 P-21 写入器（G6 门 + 安全相位互斥）、SYL 只写 ctx/事件、FSM 只写 ctx.candidates——动作写入者仍是既有 DRT/恢复发生器与主 VLA，全部经 CCM→LCM→AGC→CAS 末位；**无新增绕行写入者**（命题 25-iii）。
-- **命题 23（MBX）**：pivot≡0 零等价；安全相位门下接触风险不增；reach margin 单调假设下 Δ≥0。
-- **命题 24（SYL）**：θ_yield* 盈亏平衡闭式（承 CAS 框架）；恢复前置复检 ⟹ 恢复成功率单调不降；重锚置信门 ⟹ 错误不放大；SYL off ⟹ R7 逐点相等。
-- **命题 25（FSM）**：critic 校准（A-F1）下 best-of-K 期望成功单调不降，增益随候选分布熵增；恒定 K ⟹ 延迟分布平稳（§6 合规）；K=1/池空 ⟹ SC2M-7 逐点相等。
-- **命题 26（元命题）**：$u^0_{\rm R8}$ 下 SC2M-8 ≡ SC2M-7 逐点相等，golden replay hash 抽查（承 R5–R7 抽查门）。
+- **命题 7（安全末位）连续第四轮零重证**：MPS/FDX/OAL 全部只写调度请求/归因路由/条件 token/校准阈值，零动作通道写入；后置管线（CAS 安全末位）不变。
+- **命题 23（MPS）**：充分条件 $w+T_{\inf}(\min(N,b^*))\le D_{\rm eff}$ ⟹ 零 miss；过载时 miss 比例 ≤ $1-b^*/N$ 且由 BPM' 溢出头承接为安全 hold；故障域隔离影响集 = 单端口；$N=1$ 直通零等价。
+- **命题 24（FDX）**：模型正确时 MAP 错误率随证据长度指数衰减；置信门保证不强行归因；**对角占优启用门**使归因路由只在实测优于默认路由时启用（只增益不倒退）；关闭 ⟹ 静态路由零等价。
+- **命题 25（OAL）**：入库门 + 相似度硬门双控反噬（实测 ≤1pp）；Beta 先验收缩保在线重校准覆盖（null 实测 ≤ α+ε）；run 内对象不触 G5、零参数不触 G6；关闭 ⟹ 零等价。
+- **命题 26（元命题）**：$u^0$ 下 SC2M-8 ≡ SC2M-7 逐点相等，golden replay hash 抽查（承 R5–R7 抽查门）。
 - **复杂度表**：
 
 | 组件 | 成本 |
 |---|---|
-| MBX 触发/规划 | 安全边界事件触发，<5ms/次（G6 门） |
-| SYL 人因栈 | 事件触发 30–80ms/次（不占 10Hz 常开；入 EIE duty） |
-| FSM K=4 候选 | 重试/高风险触发，单次 <200ms 非常开；恒定 K + 间隔补偿 |
-| 承接层（UAD/SGV/PHM/VCR/CRM/管线） | 承 R7：<10ms/tick 常开不变 |
+| MPS 调度 | O(N log N) <0.5ms/tick；批前向 GPU 调用 N→⌈N/b*⌉ 次/tick；N=1 直通零开销 |
+| FDX 归因 | 仅告警触发 <0.5ms（K≤9 向量运算）；估计/混淆矩阵离线 |
+| OAL 检索/重校准 | 检索 <1ms（仅 DRT 重试触发，M≤128 暴力）；重校准 O(1) 事件触发 |
+| UAD/SGV/CRM/PHM/DRT/SGP'/BPM'/WBH/EIE/后置管线 | 承 R7：<10ms/tick 关键路径不变 |
 
 ## 5. 实验设计（E1–E23 承前；新增 E24–E26）
 
-### E24 MBX 语义挖掘与 G6 探针（G6 门后项，挖掘先行零风险）
-(a) 全量数据（F34 到位后）pivot 非零段通道-效应回归 + WBT 件交叉验证，产出 σ 与置信区间；(b) G6 探针：单任务测试通道（不计分，F34）发标定 pivot 序列，观测 EE/基座位移，验证 σ 评测端有效性——**价值对齐：官方明码提供的不计分测试面**；(c) reach margin 模型拟合 + 触发规则回放；(d) AGC/CAS 联测（pivot 引发接触的注入测试）。判定门：σ 预测误差 < 阈值 且 探针位移与 σ 一致 且 联测零接触违规；不过 → 封存（pivot≡0 零等价）。
+### E24 FDX 归因混淆矩阵与恢复增益（本轮押注实验）
+(a) 故障段构造：golden replay 标注 + 注入合成三件套（DRG 扰动 ∪ WMA-0-Dual 反事实 ∪ F33 sim 渲染——其中传感器退化类用曝光/模糊/失焦合成，呼应 F30 focus detection），9 类 × 各 ≥50 段；(b) 似然 $g_k$ / 转移 $A$ / 先验 $\pi$ 估计 + 后验校准图核对（可靠性图偏离对角 ≤ 0.05）；(c) **混淆矩阵实测**：held-out 故障段上「归因 k / 实际 j」矩阵，**对角占优门**（命题 24-iii）——不过门 ⟹ 归因关闭（静态路由零等价）；(d) 端到端对照：归因路由 vs 静态路由的「恢复成功率 / 预算消耗」——目标恢复成功率 +≥5pp 或预算消耗 -≥20%；(e) 未知类拒识率：θ_diag/θ_unk 扫描（拒识率-错误归因率 ROC，取工作点）；(f) 与 EIE 离线归因交叉审计（同事件不一致率统计入 E19）。判定门：对角占优 + 恢复增益门；不过 → 归因关闭。
 
-### E25 SYL 盈亏平衡与重锚精度（本轮与 E21/E22 共享感知栈）
-(a) 干扰段回放 + 合成人手轨迹 → τ_h 分布与 θ_yield* 标定（盈亏平衡，命题 24-i）——**价值对齐：人为干扰占 2/10 运行**；(b) 人移物合成集重锚评测：关联匹配精度/误绑率 + c_a 校准，误绑率门；(c) 恢复协议联测：SGV 前置复检 ∧ 离场硬门 → DRT 步级恢复，恢复成功率 vs 直接恢复对照（命题 24-ii 验证）；(d) duty 核算入 EIE。判定门：P(漏让) 下降 ≥30% 且 P(误让) 增量 ≤ t_yield 等价损失 且 重锚误绑 < 门；不过 → SYL off（UAD ③ 原行为零等价）。
+### E25 MPS 并发压测（dry-run 先行零风险）
+(a) $T_{\inf}(b)$ 单卡实测拟合（b∈{1,2,4,8,16}，线性近似残差核对）；(b) mock N 路回放（N∈{1,2,4,8,16}，golden replay 负载重放）—— w* 扫描 → miss 率曲线（验证命题 23-i 充分条件的经验紧致性）；(c) 隔离性演练：随机 kill 单 worker ×100 次 → 其他端口零影响（100% 隔离）+ 重启 ≤5s 实测；(d) GPU 服务 kill → 全线降级缓存重放演练；(e) N=1 直通 hash 等价（逐位抽查）。判定门：N≤4 零 miss 且隔离 100% 且 N=1 逐位等价；过载路径（N>4）仅登记上界不设门（真并发度未知 F-Δ1）。
 
-### E26 FSM best-of-K 上移曲线（本轮押注实验）
-(a) K 采样接口改造 + 初噪声多样性验证（候选集模式数统计）；(b) critic 拟合与校准：验证器特征 → 专家排序/回放成功标签，**Rank 相关系数门 ρ_min**（A-F1）；(c) best-of-K 曲线：公开数据回放（K∈{1,2,4,8}）+ 单任务测试通道实测（不计分，F34），目标 K=4 相对 K=1 成功率 +≥5pp——**价值对齐：榜首 29.7% 与 8 队步骤分比同源，成功率层增益直接换排名**；(d) §6 合规：重试期 vs 常规期每步延迟方差对照（恒定 K + 间隔补偿后应无显著差异）；(e) v1 决策点：E26 增益不足 → 全量数据 LoRA 重训 critic/头部（+1 GPU 天）。判定门：K=4 增益 +≥5pp 且 critic Rank 相关系数 ≥ ρ_min 且延迟方差达标；不过 → K=1 零等价。
+### E26 OAL 经验检索与重校准对照
+(a) 经验库构建：golden replay run 内失败-重试序列（终审置信入库）；(b) κ_min 校准（入库门 ROC：错误经验入库率 vs 库覆盖）；(c) θ_sim 扫描 + 检索相关性人工抽检（命中率 ≥80% 相关）；(d) 条件化增益：重试成功率对照（经验提示 vs 无提示，目标 +≥3pp——对应 run 内重试循环的边际价值）；(e) 反噬率实测（错误经验导致的失败增量 ≤1pp——命题 25-i 的经验验证）；(f) 在线重校准 null 误报实测 ≤ α+ε（在线保形核对）。判定门：增益 +≥3pp 且反噬 ≤1pp；不过 → 库清空 + 校准冻结（零等价）。
 
 ### 承接
-E8（CAS replay）、E9（SIG 绑定）、E10（AGC 小物体，+pivot 注入）、E11/E15（AMP 矩阵 + 模糊测试）、E12（LCL 等价门）、E13（SGP 截断）、E14（DRG 训练轨对照）、E16（PHM 校准）、E17（DRT 多实例 + FSM 池联测）、E18（WBH 语义探针，与 E24-b 共享探针基建）、E19（EIE 归因，+SYL/FSM 延迟核算）、E20（OAI 供给对照，+ER-Flow）、E21（UAD 校准）、E22（SGV 谓词精度）、E23（CRM 跨运行模拟，G5 证据 + 后优先级上移）。
+E8（CAS replay）、E9（SIG 绑定）、E10（AGC 小物体）、E11/E15（AMP 矩阵 + 模糊测试）、E12（LCL 等价门）、E13（SGP 截断）、E14（DRG 训练轨对照）、E16（PHM 校准）、E17（DRT 多实例 + CRM 先验 + **FDX 归因 + OAL 经验提示联测**）、E18（WBH 语义探针）、E19（EIE 归因，+FDX 交叉审计 + MPS/OAL 延迟核算）、E20（OAI 供给对照，材料扩容至 149×Dex1 画像重跑）、E21（UAD 校准，分相位阈值与 OAL 重校准联测）、E22（SGV 谓词，承 R7 押注）、E23（CRM 跨运行模拟，G5 门）。
 
 ## 6. 资源预算（第 8 轮增量）
 
 | 项 | 量 |
 |---|---|
-| FSM（K 接口 + critic + E26） | 0 GPU 训练；0.5–1 人周；v1 可选 +1 GPU 天 |
-| SYL（人因栈 + E25） | 0 GPU 训练；1–1.5 人周；单卡事件触发推理 |
-| MBX（挖掘 + E24） | 0 GPU；1 人周；接线 G6 放行后 +0.5 人周 |
-| 运行时延迟增量 | 常开关键路径不变（<10ms/tick）；SYL/FSM/MBX 全部事件触发或重试路径负载；恒定 K=4 保持延迟分布平稳（§6 合规） |
-| 运营三件套（P-11） | 账号申请 + 全量数据申请 + 手册 §3+ 原文（G5/G6 条款）同批邮件（F33） |
+| FDX（故障段构造 + 估计 + 混淆矩阵 + 路由接线 + 交叉审计） | 1.5 人周 + ≤0.5 GPU 天；运行时仅告警触发 <0.5ms |
+| MPS（T_inf 拟合 + 调度器 + 压测 + 演练） | 1 人周 + 0 GPU 额外（复用现有推理服务）；运行时 <0.5ms/tick |
+| OAL（经验库 + 检索 + 重校准 + 对照） | 1 人周 + 0 GPU；运行时 <1ms（事件触发） |
+| 运行时延迟增量 | 关键路径 UAD ≤3ms + FDX <0.5ms（仅告警）+ OAL <1ms（仅重试）+ MPS <0.5ms；批前向降低 GPU 占用；总计仍 <10ms/tick，预留 10Hz 票据余量 |
+| 本轮合计 | ~3.5 人周 + 0.5 GPU 天（全部零等价回退，风险被结构性限制在「增益归零」） |
 
 ## 7. 创新点状态表（跨轮维护 · 第 8 版）
 
 | ID | 创新点 | 状态 | 下一步 |
 |---|---|---|---|
-| P-01 | 在线自标定与典范化 | 深化 | uni_calib v0.2.1 参考实现（F30 承） |
-| P-02 | BEV 语义地图 | 深化 | +SYL 重锚消费（E25-b 联测） |
-| P-03 | 地图条件化 VLA（WLA-Base + GRC） | 深化 | 基线 → 全量数据（F34）→ stage-2 GRC |
-| P-04 | 3D 一致增广 | 已并入 P-18 | E14；运行时半边承 UAD |
-| P-05 | 评测数据飞轮 | 归并 G5 触发 | §3+ 原文申请（P-11 三件套） |
+| P-01 | 在线自标定与典范化 | 深化 | +FDX f_3 归因触发闭环（诊断-标定联动）；uni_calib v0.2.1 参考实现（承） |
+| P-02 | BEV 语义地图 | 深化 | 字段接口冻结（承） |
+| P-03 | 地图条件化 VLA（WLA-Base + GRC） | 深化 | 基线 → DRG/OAI 数据 → stage-2 GRC（承） |
+| P-04 | 3D 一致增广 | 已并入 P-18 训练轨 | E14；运行时半边归 UAD 掩码提案（承） |
+| P-05 | 评测数据飞轮 | 归并 G5 触发 | §5 条款原文（与 P-23/P-26 同门）（承） |
 | P-06 | 腕相机微策略 | 已并入 P-09 | — |
-| P-07 | 服务工程（+E-pivot→E18） | 立项 | E18/E24 共享探针基建 |
-| P-08 | VCR（m1–m11, ρ1–ρ10） | 深化 | E5 + E22（ρ10） |
-| P-09 | OCG（+宽度/方位） | 深化 | 检测栈训练 + E6 + E25-b 联测 |
+| P-07 | 服务工程 | 立项 | +MPS 部署面接入（E25 联测） |
+| P-08 | VCR（m1–m11, ρ1–ρ10） | 深化 | E5 + E22（ρ10 双通道，承 R7 押注） |
+| P-09 | OCG（+宽度/方位） | 深化 | 检测栈训练 + E6（承） |
 | P-10 | 权重合并 | 已并入 P-16 | — |
-| P-11 | 竞赛运营学（+部署面+注册） | 深化 | **三件套邮件申请（本轮新增第一动作）** + E7 dry-run |
-| P-12 | SIG（+κ 传播） | 深化 | E9；与 SGV 接口正交（承 R7） |
-| P-13 | AGC | 深化 | v0 挖掘 + E10 + **监视面 +pivot（E24-d）** |
-| P-14 | CAS | 深化 | E8 |
-| P-15 | AMP 动作中间件管线 | 深化 | E15 模糊测试 |
-| P-16 | LCL/GRC LoRA 分层合并 | 深化 | stage-2 + E12 |
-| P-17 | SGP 得分贪心调度 | 深化 | E13 + E16；+前置 DAG（E22 联测） |
-| P-18 | DRG 域随机化程序 | 深化 | oracle 三件套 + E15/E14 |
-| P-19 | PHM 在线风险预测 | 深化 | E16/E21；+FSM 触发源（E26） |
-| P-20 | DRT 差异化重试定位 | 深化 | 实例记忆 + E17 + **候选源 ∪ FSM 池（E26）** |
-| P-21 | WBH 全身微位形 | 立项 · 前置门未决 | URDF/仿真 + E18（与 E24 共享写入器） |
-| P-22 | EIE 吞吐经济学 | 立项 · **升格双目标** | d_t 归因 + E19 + §6 延迟公信力核算（F35） |
-| P-23 | OAI 资产分级供给 | 条件立项（G5）· 扩容 | +ER-Flow（F37）+ 全量数据到位重列 T1/T2 |
-| P-24 | UAD 统一异常总线 | 深化（R7 立项） | E21；③号消费者 → SYL 输入（E25 联测） |
-| P-25 | SGV 符号成功谓词 | 深化（R7 押注） | E22；+SYL 恢复协议复检（E25-c） |
-| P-26 | CRM 跨运行记忆 | 条件立项（G5）· 证据 + | F35 reset() 语义入档；E23 模拟先行 |
-| P-27 | MBX pivot 工作空间扩展 | **本轮立项（G6 门）** | E24-a 挖掘先行 + 探针 |
-| P-28 | SYL 人因规范层 | **本轮立项** | E25 第一优先级 |
-| P-29 | FSM 候选-验证采样源 | **本轮立项 · 押注** | E26 + 恒定 duty 调度 |
+| P-11 | 竞赛运营学（+部署面） | 深化 | E7 dry-run + **MPS 算法内核**（E25 联测） |
+| P-12 | SIG（+κ 传播） | 深化 | 切分脚本 + E9；谓词/经验 token 通道正交（承） |
+| P-13 | AGC | 深化 | v0 挖掘 + E10（承） |
+| P-14 | CAS | 深化 | E8；止损参数来源升级（F-Δ2） |
+| P-15 | AMP 动作中间件管线 | 深化 | E15 模糊测试（承） |
+| P-16 | LCL/GRC LoRA 分层合并 | 深化 | stage-2 + E12（承） |
+| P-17 | SGP 得分贪心调度 | 深化 | E13 + E16 联测；步级边际分参数化（F-Δ2） |
+| P-18 | DRG 域随机化程序 | 深化 | oracle 三件套 + E15/E14（承） |
+| P-19 | PHM 在线风险预测 | 深化 | E16/E21；**+证据供给消费点（第 7，FDX）** |
+| P-20 | DRT 差异化重试定位 | 深化 | E17；**+FDX 归因路由 + OAL 经验提示** |
+| P-21 | WBH 全身微位形 | 立项 · 前置门未决 | URDF/仿真 + 语义探针（E18）（承） |
+| P-22 | EIE 吞吐经济学 | 立项 | E19；**+FDX 交叉审计**（离线×在线归因不一致率） |
+| P-23 | OAI 资产分级供给 | 条件立项（G5） | E20；T1 材料扩容至 149×Dex1 画像（F33） |
+| P-24 | UAD 统一异常总线 | 深化 | E21；分相位阈值交 OAL 重校准；静态路由降为 FDX 拒识回退 |
+| P-25 | SGV 符号成功谓词 | 深化（R7 押注） | E22 推进（承） |
+| P-26 | CRM 跨运行记忆 | 条件立项（G5） | E23-a 模拟先行（承） |
+| P-27 | MPS 多端口 deadline 批调度 | **本轮立项** | T_inf 拟合 + E25 压测 |
+| P-28 | FDX 贝叶斯故障归因 | **本轮立项 · 押注** | 故障段构造 + E24（对角占优门） |
+| P-29 | OAL 运行内在线适应 | **本轮立项**（零参数面；OAL-c G6 封存） | E26 对照 + G6 条款申请 |
 
-## 8. 风险表（新增 R-V133–R-V137；R-V101–132 沿用）
+## 8. 风险表（新增 R-V133–R-V136；R-V101–132 沿用）
 
 | 编号 | 风险 | 缓解 | 回退 |
 |---|---|---|---|
-| R-V133 | MBX：pivot[7] 评测端语义/有效性未核（G6）；通道歧义 | E24-a 数据回归 + WBT 交叉验证；单任务通道探针（不计分） | pivot≡p0 ⟹ SC2M-7 逐点相等（封存零成本） |
-| R-V134 | MBX：pivot 移动引发接触/失稳 | 安全相位门（未持物+臂速≈0）+ arm/grip 冻结 + AGC 监视面扩至 pivot + E24-d 注入测试 | 触发规则回退至仅 WBH |
-| R-V135 | SYL：τ_h 预测误差 → 误让烧 180s / 漏让二次冲突；重锚错绑抓错物体 | 盈亏平衡标定（命题 24-i）+ 滞回 + 恢复离场硬门 + c_a 置信门 + 全量重感知回退 | SYL off ⟹ UAD ③ 原行为（R7 零等价） |
-| R-V136 | FSM：critic 与真实成功弱相关 → best-of-K 无增益甚至选差；重试期延迟波动触发 §6 审计注意 | E26 Rank 相关门先行 + 恒定 K=4 + 间隔补偿 + duty 核算；v1 全量数据重训校准 | K=1 ∧ 池空 ⟹ DRT 原扰动源（SC2M-7 逐点相等） |
-| R-V137 | 手册 §3+ 原文仍未获取（G5/G6 合规判断带外推）；多层联合推理的交互风险 | P-11 三件套申请（本轮第一动作）；分层回退协议：先关 MBX（pivot≡0）→ 再关 FSM（K=1）→ 最后关 SYL（off），逐层还原 SC2M-7 行为（承 R-V130 分层回退先例） | $u^0_{\rm R8}$ 全关 ⟹ SC2M-7（命题 26 hash 抽查） |
-| （承）R-V127–132 | UAD/SGV/CRM 及三层联合风险 | 同 R7（E21–E23 门） | 同 R7 零等价关闭点 |
+| R-V133 | MPS：评测端并发时序与假设不符（串行分时段 → 增益归零）；批等待窗挤占 deadline；GPU 服务单点崩溃 | N(t) 在线观测自适应（F-Δ1 无害化）+ 充分条件零 miss 门（命题 23-i）+ w* 扫描（E25）+ PortSupervisor 隔离演练 + 降级缓存重放 | $N=1$ 直通 ⟹ SC2M-7 逐点相等（hash 抽查） |
+| R-V134 | FDX：故障模式集覆盖不足（真评测故障超出 9 类原型）；先验/转移/似然估计偏差（golden replay ≠ 真评测分布）；错误归因触发错误恢复烧预算 | 未知占位类 $f_?$ + θ_unk 拒识 + θ_diag 置信门 + **对角占优启用门**（E24 实测不过门即静态路由）+ 注入合成三件套扩源 + EIE 交叉审计 | 归因关闭 ⟹ UAD 静态路由（SC2M-7 行为零等价） |
+| R-V135 | OAL：检索条件化引入 VLA 输入分布偏移；错误经验反噬；重校准过拟合 run 内噪声 | θ_sim 相似度硬门 + 入库门 κ_min（终审置信）+ 反噬 ≤1pp 实测门（E26）+ Beta 先验收缩 + null 段误报实测 | $\mathcal E=\varnothing$ ∧ 校准冻结 ⟹ 零等价；OAL-c 维持 G6 封存 |
+| R-V136 | 痛点/价值/延迟三线联合：MPS 批延迟 × FDX 误路由 × OAL 反噬的复合交互风险 | 消费者列表扩容但有序触发协议承 R-V130（UAD→FDX→PHM→VCR→OAL→CRM，非并行）；每层仅在前层通过时消费；延迟核算承 R-V132（批前向反而降低 GPU 占用） | 分层回退：先关 OAL（库清空）→ 再关 FDX（归因关闭）→ 最后 MPS 直通（N=1），逐层还原 SC2M-7/SC2M-6 |
+| （承）R-V127–R-V132 | UAD/SGV/CRM 及三层交互/对齐/延迟 | 同 R7（E21–E23 门） | 同 R7 零等价关闭点 |
+| （承）R-V101–126 | DRG/PHM/DRT/pivot 语义/EIE 归因/OAI gated 等 | 同 R5/R6（E14–E20 门） | 同 R5/R6 零等价关闭点 |
 
 ## 9. 本轮最值得押注的创新点
 
-**一句话**：押注 **P-29 FSM 候选-验证采样源**——本轮三项核实使它从「可能」变「几乎免费」：底座动作头本身就是 DiT 扩散采样器（F36，v0 零训练）、头部三队已用流匹配头而按 K=1 确定性使用（F38，范式已普及、用法未普及）、RoboMonkey 已给出 VLA 测试时采样+验证的直接先例（F39）——把「采样能力 × 验证器特征栈」变成推理时算力-成功率兑换器，恒定 K=4 + 间隔补偿对齐 §6 延迟审计（F35），候选只写 ctx.candidates 且写入者仍经 CAS 末位（命题 25-iii），K=1 零等价回退（命题 26）；SYL（E25，0 GPU）为快速跟进的第二优先级，MBX（E24，G6 门）挖掘先行零风险。
+**一句话**：押注 **P-28 FDX 贝叶斯故障归因**——UAD（P-24）已把检测段建好，证据向量零新增感知（全复用 UAD 三通道 + PHM + OCG + m-event），FDX 补全 FDI 标准三段的最后一环（检测→隔离→归因→路由），把 UAD 的静态全发消费者路由升级为归因条件路由（干扰物→掩码、夹爪空闭合→DRT 差异化重试、标定漂移→P-01 闭环、人为干扰→冻结）；其**对角占优启用门**（命题 24-iii：混淆矩阵实测不过门即退回静态路由）与 R7 押注 SGV 的「只收紧不放松」同构——**只增益不倒退**，赌注被结构性限制在「增益归零」而非「倒退」；0.5 GPU 天 + 1.5 人周的低成本、<0.5ms 的事件触发延迟、与 EIE 的交叉审计（免费质量审计器）、以及 F32③ 的 FDI 文献先例共同构成押注依据；P-27 MPS 的 mock 压测（E25）与 P-29 OAL 的对照实验（E26）均可零风险先行——三者全部带零等价关闭点，SC2M-8 的任何一层失败都安全退回 SC2M-7（命题 26）。
 
-## 10. 来源（检索日期 2026-12-06；F1–F31 承 R1–R7）
+## 10. 来源（检索日期 2026-12-06；F1–F31 承 2026-12-05 第 4–7 轮）
 
-1. r.jina.ai 代理 → https://unibot.unitree.com/leaderboard.html（8 队榜单）+ /runs.html（256 条运行记录）+ /challenges.html（32 任务 T01–T32 + 32 tasks/32,000 episodes/169 hours + 得分点满分 100 + challenge_support@unitree.com）
-2. r.jina.ai 代理 → 规则手册：中文 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh + 英文 https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh（§1–2.2 可读；2.3+ 懒加载截断）
-3. https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md 全文（policy 接口/obs-action 目录/pivot[7] 共享键/端口隔离/reset() 语义/§6 延迟审计）
-4. https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base/raw/main/config.yaml（DiT-L 扩散头/action_dim 54/horizon 30/num_inference_timesteps 4）
-5. https://huggingface.co/unitreerobotics/UnifoLM-ER-Flow（README + config.json：光流动态区域预测 + RVQ 离散动作 EEF/lower-body；~9.7GB 公开）
-6. HF API：api/models?author=unitreerobotics（8 件）；api/datasets?author=unitreerobotics（100 件，最新 2026-12-03，无新增）
-7. arXiv：RoboMonkey 2506.17811（test-time sampling+verification for VLA）；DQ-Flow 2612.01427（humanoid whole-body loco-manipulation 流匹配）；GUIDER 2.0 2611.39597（human intent inference）；HumanCOIN 2611.26434（12,500h 意图数据集）；Thor2 2612.05666；Self-Imagination 2612.06153；π0 2410.24164；GR00T N1 2503.14734
-8. 承前来源：F1–F31（unibot.unitree.com / 规则手册 / HF collections / unibot_submission / uni_calib / UnifoLM-WLA，检索日期 2026-12-05 及更早）
-9. 理论锚点（公开文献）：test-time compute / best-of-N with verifier（RoboMonkey）；流匹配与扩散策略采样（π0）；人因意图预测（GUIDER 2.0 / HumanCOIN）；全身控制（DQ-Flow / Thor2）
+1. arXiv API（HTTPS）：arXiv 2611.26944——Analysis of Multi-Client Inference Techniques for Vision-Language-Action Models（2026-11-20：batching/co-execution 在 latency/throughput/power/utilization 的权衡表征）
+2. arXiv API：PONIX——Pseudo-Task-Free Continual Adaptation of VLA Models（2026-12-01）；SPARE——Stage-Anchored Primitive Absorption for Lifelong VLAs（2026-11-29）；Compatibility-Conditioned Policy Preservation for Continual VLA Learning（2026-11-28）；LLM-Guided Compositional Continual Learning with Gated Low-Rank Experts（2026-11-23）；DexScale（live-editable continual learning framework）
+3. arXiv API：Energy-Based Fault Detection and Isolation Framework（2026-10-24）；Safe, Real-Time Active Model Discrimination and Fault Diagnosis via Differentiable Reachability（2026-06-17）；Mixture-of-Experts RL for Fault-Tolerant Legged Locomotion（2026-06-24）
+4. HF API（limit=1000 单次全量）：api/datasets?author=unitreerobotics（262 件、G1_Dex1×149、首词去重 104）——F33 对 R7 F25（100/58）分页截断假象的修正；G1_Dex1_Wipe_Table meta/info.json（930 集/343,060 帧/30fps/4×RGB+2×IR，schema 与 F26 一致）
+5. GitHub API：palontologist/unibot-muscle-memory（README + MODEL.md：looped-transformer 800,513 params、BC on 17/32 challenge task datasets、proprioception+language only 无视觉、「served one process per robot port via run_server.py <N>」、「bank partial step-score credit by replaying trajectory fragments」、泛化轴明文引用「perturbs object poses and removes objects…listed as generalization axes」）——F34
+6. GitHub API：unitreerobotics/unibot_submission（pushed 2026-08-21 未变）、unitreerobotics/uni_calib（2026-11-27 未变）——owner 归属修正（F35）
+7. unibot.unitree.com（HTTP 567 / 7.3KB WAF JS 挑战页）——F36，榜单无新信号（承 F22/F28）
+8. 承前来源：规则手册 §1–§2.2（feishu）、HF collections、UnifoLM-WLA-1.0-Base、UNICALIB、lingbot-vla-v2、WMA-0-Dual ckpt（承 R1–R7）
+9. 理论锚点（公开文献，仅作方法定位）：EDF 调度与 deadline-aware batching、排队论 M/G/1 近似、HMM 贝叶斯滤波与 MAP 归因、FDI 三段结构、在线保形（online conformal）、Beta-伯努利后验收缩、LRU 最近邻检索、VLA 多客户端推理（2611.26944）
 <!-- ARTIFACT:END -->
