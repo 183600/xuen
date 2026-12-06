@@ -351,14 +351,13 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is None:
-        workspace = ""
-    elif isinstance(raw_ws, str):
-        workspace = raw_ws
-    elif isinstance(raw_ws, (int, float)):
+    if raw_ws is not None:
+        _reject_non_text(raw_ws, "workspace")
+        if isinstance(raw_ws, (list, dict)):
+            raise ValueError("workspace 必须是字符串")
         workspace = str(raw_ws)
     else:
-        raise ValueError("workspace")
+        workspace = ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
