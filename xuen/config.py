@@ -351,14 +351,11 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    workspace = ""
     if raw_ws is not None:
-        # list/dict/bytes/set 不能 str() 成 Python repr（如 "[]"、b'ws'），
-        # 必须带字段名报错；标量（str/int/float/bool/date）照常接受。
-        if isinstance(raw_ws, (list, dict, tuple)):
-            raise ValueError("workspace 必须是字符串")
         _reject_non_text(raw_ws, "workspace")
-        workspace = str(raw_ws)
+        if isinstance(raw_ws, (list, dict)):
+            raise ValueError("workspace 必须是字符串")
+    workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
