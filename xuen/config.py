@@ -335,6 +335,15 @@ def load_config(path: str) -> Config:
     return _config_dict_to_obj(raw)
 
 
+def _coerce_workspace_scalar(value: Any) -> Any:
+    """workspace 的数字标量（YAML 未加引号的 2024 等）转成字符串；
+    list/dict/bytes/set 等结构化值原样放行，交由 _validate_structured 报错，
+    绝不能 str() 成 Python repr。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
 def _config_dict_to_obj(raw: Any) -> Config:
     if raw is None:
         raw = {}
@@ -357,7 +366,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=_config_value(raw, "workspace", ""),
+        workspace=_coerce_workspace_scalar(
+            _config_value(raw, "workspace", "")),
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
