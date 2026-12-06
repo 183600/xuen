@@ -83,9 +83,9 @@ def _parse_str(value: Any, key: str | None = None) -> str:
 
 
 def _reject_non_text(value: Any, key: str) -> None:
-    """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
-    str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
-    if isinstance(value, (bytes, bytearray, set, frozenset)):
+    """拒绝 YAML 的 !!binary / !!set 以及 list/dict：它们不是字符串，
+    str() 后只会得到 Python repr（如 b'ws'、{'ws'}、[]），必须带字段名报错。"""
+    if isinstance(value, (bytes, bytearray, set, frozenset, list, dict)):
         raise ValueError(f"{key} 必须是字符串")
 
 
@@ -351,7 +351,11 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    workspace = str(raw_ws) if raw_ws is not None else ""
+    if raw_ws is None:
+        workspace = ""
+    else:
+        _reject_non_text(raw_ws, "workspace")
+        workspace = str(raw_ws)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
