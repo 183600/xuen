@@ -77,6 +77,7 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
+    _reject_non_text(value, key or "字段")
     if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
     return value
@@ -288,7 +289,10 @@ def _parse_rounds_config(raw, section):
     if raw is None:
         raw = {}
     enabled = _parse_bool(_config_value(raw, "enabled", True), "rounds.enabled")
-    dir_val = _parse_str(_config_value(raw, "dir", "rounds"), "rounds.dir")
+    dir_raw = _config_value(raw, "dir", "rounds")
+    if isinstance(dir_raw, (list, dict)):
+        raise ValueError("rounds.dir")
+    dir_val = _parse_str(dir_raw, "rounds.dir")
 
     verify_value = _config_value(raw, "verify", "auto")
     # 显式设置 verify: false 时，把其视为 "off" 模式；
@@ -309,7 +313,10 @@ def _parse_rounds_config(raw, section):
     if not (0.0 <= adopt_score <= 10.0):
         raise ValueError("rounds.adopt_score 必须在 0-10 之间")
     verify_timeout = _parse_float(_config_value(raw, "verify_timeout", 30.0), "rounds.verify_timeout")
-    repo = _parse_str(_config_value(raw, "repo", ""), "rounds.repo")
+    repo_raw = _config_value(raw, "repo", "")
+    if isinstance(repo_raw, (list, dict)):
+        raise ValueError("rounds.repo")
+    repo = _parse_str(repo_raw, "rounds.repo")
     judge_command = _parse_str(_config_value(raw, "judge_command", ""), "rounds.judge_command")
     judge_timeout = _parse_float(_config_value(raw, "judge_timeout", 120.0), "rounds.judge_timeout")
     return RoundsConfig(
@@ -351,8 +358,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    _reject_non_text(raw_ws, "workspace")
-    if isinstance(raw_ws, (list, dict)):
+    if isinstance(raw_ws, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("workspace")
     workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
