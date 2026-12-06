@@ -349,8 +349,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     agent = _parse_agent_config(_mapping_section(raw, "agent"), "agent")
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
-
-    raw_ws = _config_value(raw, "workspace", "")
+    raw_ws = raw.get("workspace")
     if raw_ws is None:
         workspace = ""
     elif isinstance(raw_ws, str):
@@ -358,7 +357,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     elif isinstance(raw_ws, (int, float)):
         workspace = str(raw_ws)
     else:
-        raise ValueError("workspace 必须是字符串")
+        raise ValueError("workspace")
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
