@@ -351,8 +351,12 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is None:
-        raw_ws = ""
+    _reject_non_text(raw_ws, "workspace")
+    if isinstance(raw_ws, (list, dict)) or not isinstance(
+        raw_ws, (str, int, float)
+    ):
+        raise ValueError("workspace")
+    workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -360,12 +364,11 @@ def _config_dict_to_obj(raw: Any) -> Config:
         agent=agent,
         rounds=rounds,
         prompt=prompt,
-        workspace=raw_ws,
+        workspace=workspace,
         tui=_parse_bool(_config_value(raw, "tui", False), "tui"),
         color=_parse_bool(_config_value(raw, "color", False), "color"),
     )
     _validate(cfg)
-    cfg.workspace = str(cfg.workspace)
     return cfg
 
 
