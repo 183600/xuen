@@ -89,6 +89,22 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_path_str(value: Any, key: str) -> str:
+    """解析 workspace 这类路径字段：标量按 str() 接受（"2024" → "2024"），
+    但 list/dict/!!binary/!!set 必须带字段名报错。
+
+    回归：`workspace: []`（或缩进写错导致的 list/dict）若直接 str() 会得到
+    "[]"、"{'path': '/tmp/x'}" 这类 Python repr，运行时就按字面量建目录；
+    `!!binary` / `!!set` 同样只会在 repr 里隐身后患。
+    """
+    if value is None:
+        return ""
+    _reject_non_text(value, key)
+    if isinstance(value, (list, dict, tuple)):
+        raise ValueError(f"{key} 必须是字符串")
+    return str(value)
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -351,11 +367,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is not None:
-        _reject_non_text(raw_ws, "workspace")
-        if isinstance(raw_ws, (list, dict)):
-            raise ValueError("workspace 必须是字符串")
-    workspace = str(raw_ws) if raw_ws is not None else ""
+    workspace = _parse_path_str(raw_ws, "workspace")
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
