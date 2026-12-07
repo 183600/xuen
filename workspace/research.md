@@ -3,655 +3,401 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot-V3 / CARE-VLA 参赛创新研究（灵感循环 · 手眼标定 / 具身智能大模型 / 云边协同）· session r4 · 第 1 轮
+# UniBot-V4 / CARE-VLA v2 参赛创新研究（灵感循环 · 人形机器人 / Gazebo / 专利布局）· session r5 · 第 1 轮
 
-**本轮随机灵感词**：手眼标定、具身智能大模型、云边协同
-**上一轮基础**：UniBot-V2 / SC2M-6（HTD 分层任务分解 + SPAC 仿真预测避障 + VSEC 虚实融合进化）。本轮不推倒重来，但先做事实核查与剪枝：保留“层次化任务分解、在线自适应、多端口服务”的问题意识；剪除无法通过官方接口落地的 1kHz 关节环/力矩控制、未证实的仿真接口与子任务标注、以及有“多模型混合”合规风险的材料板路由。最终收敛为 **UniBot-V3 / CARE-VLA v1**：一个以 UnifoLM-WLA-1.0 为底座、以官方评分点为里程碑监督、以腕眼跨视角一致性做最后一步修复、以逻辑云边分层推理保证时延稳定的单模型系统。
+**本轮随机灵感词**：人形机器人、Gazebo、专利布局
+**上一轮基础**：UniBot-V3 / CARE-VLA v1（评分点里程碑进度头 RGPM + 腕眼跨视角一致性 W-XVC + 逻辑云边分层推理 LCES + 五轴定向增广 GS + 兼容性 harness COMPAT）。本轮不推倒重来：先核查事实（官网榜单/运行记录当前均为空快照；接口重读出两个关键新信号），再用三个灵感词对 v1 做深化、补强与剪枝，收敛为 **CARE-VLA v2**。
 
 ## 0. 本轮思考过程（先测量，再下注）
 
-1. **榜单**：官方排行榜快照显示 8 个模型，第 1 名 MolmoAct/DexHacker 平均成功率 29.7%、步骤分 39.0；第 8 名 20.5%/28.1%。这确认了“榜首不到 30%”的前提，但也显示**成功率与步骤分之间存在约 7–10 分的稳定差距**。官方规则明确：先按 32 任务总平均成功率排序，成功率相同才看步骤分。因此“步骤分”不是效率，而是官方评分点带来的部分完成分；**成功率的最后一公里**才是主战场。[榜单](https://unibot.unitree.com/leaderboard.html)（2026-12-07）
-2. **规则**：单模型完成全部 32 任务，不得混合多个模型；每任务 10 次，5 类泛化各 2 次；单次真机最长 180 秒；选手自部署，官方远程 API 调用；成功或失败/超时即停。[中文手册](https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh) / [English Handbook](https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh)（2026-12-07，经 r.jina.ai 镜像读取）
-3. **任务卡**：32 个 `info.json` 给出每任务的难度、2–5 个官方评分点及权重、以及 5 类泛化的具体扰动描述。权重分布为 50/50、30/30/40、25×4、20×5；2–3 步任务的最后一步占 40–50 分，4–5 步任务为 20–25 分；最后一步多为插入、拉链、锁、挂、倒、合盖等**接触密集/最后一厘米**动作。[任务页](https://unibot.unitree.com/challenges.html)、示例 [HangCup info.json](https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json?v=2026-07)（2026-12-07）
-4. **接口**：观测只有 4 路相机（左右高位 + 左右腕）、双臂关节/EE 位姿、夹爪、15 维下半身和语言；动作只有 joint 或 ee 两选一，外加 7 维 pivot；`action_chunk_size` 在握手时固定；`obs_delta_indices` 可声明任意历史帧堆叠；`image_resize` 可逐相机降分辨率；服务需暴露 N 个连续端口，允许多端口共享一个模型，但必须做并发与状态隔离；官方会记录每步时延及其波动。[提交模板](https://github.com/unitreerobotics/unibot_submission)（2026-12-07）
-5. **数据**：32 任务、32,000 演示、169 小时、30fps、LeRobot v3.0；4 路视频为 head_stereo_left/right + wrist_left/right；状态含 `state_d435`、`state_torso`、EE base/torso 双坐标系，但挑战观测**不提供** `state_d435`/`state_torso`。[数据集集合](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)（2026-12-07）
-6. **关键核查**：我们统计了 HangCup、FoldTowel、PlugCharger、ToolboxStorage 等 8 个任务的 `meta/stats.json`：`state_d435` 的均值在任务间几乎一致（x≈0.11–0.14 m，pitch≈0.97–1.02 rad），任务内标准差最大仅约 0.05；`state_torso` 也几乎恒定。这说明**全局相机外参在采集数据中基本固定，单纯的“全局手眼标定误差”不是主要瓶颈**。手眼灵感应改写为：腕部相机与夹爪之间的**局部手眼闭环**，用于最后一步的视觉伺服与跨视角一致性校验，而不是重新估计全局外参。[HangCup stats](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/stats.json)（2026-12-07）
-7. **底座**：UnifoLM-WLA-1.0 为 6B（UnifoLM-ER-1 4B VLM + MMDiT action expert），约 2500 小时真机数据、64 任务，支持并行夹爪与灵巧手；训练文档直接以 `G1_Dex1_HangCup` 为例，说明该底座很可能已见过本赛事任务/数据分布。UnifoLM-VLA-0 为 Qwen2.5-VL-7B + action head、约 340 小时数据。**因此从零训练不划算，正确打法是“底座微调 + 泛化轴补强 + 最后一步修复”**。[WLA 项目页](https://unigen-x.github.io/unifolm-wla.github.io/)、[WLA 训练文档](https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md)、[VLA 项目页](https://unigen-x.github.io/unifolm-vla.github.io/)（2026-12-07）
-8. **剪枝结论**：上一轮的 F19–F22（官方子任务标注、MuJoCo/Brax 仿真接口 <50μs、未见动态障碍轨迹、官方分阶段 baseline）无法从公开来源证实，降级为假设或删除；1kHz 关节环/力矩/SPAC/JIC/CBF 在“只返回 action chunk”的官方接口下不可落地，删除；材料板多组合在线路由有“多模型混合”合规风险，改为单模型辅助头；步骤分不是与成功率并列的主指标，而是 tie-break 与稠密训练信号。保留的是：**层次化里程碑、在线进度/停滞检测、多端口共享服务、针对性数据增广**。
+1. **榜单状态变化（重要）**：今天直接抓取排行榜页与新增的「运行记录 / Runs」页，两者当前均为空表 + "即将发布 Coming Soon"；上一轮（r4）记录的 8 条快照（榜首 MolmoAct/DexHacker 29.7% SR / 39.0 步骤分）已无法在公开页面复现。处理：把 29.7% 降级为**历史快照参考**，排名目标改为**绝对增益目标**；同时 Runs 页承诺"点击详情查看完整评测视频"——一旦上线，这就是**免费的对手失败视频诊断数据源**，列入监控清单。[leaderboard](https://unibot.unitree.com/leaderboard.html)、[runs](https://unibot.unitree.com/runs.html)（2026-12-07）
+2. **接口重读出的两个新信号**（[README](https://github.com/unitreerobotics/unibot_submission)，2026-12-07）：
+   - **`action.pivot[7]` 是每次 `get_action` 必须返回的 "shared" 动作键，官方语义 "Lower-body / pivot target"**。人形机器人全身通道其实存在：骨盆/下半身目标就是 pivot。r4 统计显示 pivot 近似恒定（HangCup 仅高度维 0.006 std）→ 演示里几乎没人挪身体；若位置泛化把物体放远，模型大概率没学过"挪骨盆够远处的物体"。机会：保守限幅的 pivot 调制（默认关闭）。
+   - **README §6 明确：官方记录每步时延、波动、以及"返回动作的统计规律性"（statistical regularity of returned actions）用于结果可信度评估**。这直接打击 best-of-K 候选选择（K>1 引入动作方差与不规则模式）——v1 §4.5 的 K=2~4 默认值降级为 K=1，K>1 只留离线消融。
+3. **数据特征级核查**：用 HF datasets-server 拉取 HangCup 特征表：`observation.state` 含 left/right_arm[7]、left/right_gripper[1]、**lower_body[15]**、left/right_leg[6]、left/right_ee_pose_gripper_base[6]、state_torso[6]、state_d435[6]、left/right_ee_pose_gripper_torso[6]、**waist_state_joint[3]**、recomputed_ee_valid。3+6+6=15 强烈提示 **lower_body[15] = 腰(3)+双腿(12)**——挑战观测里的 lower_body 很可能就是腰腿关节状态，可作为"被撞/失稳/干扰"的本体异常检测信号（人形机器人灵感的直接落点）。[features](https://datasets-server.huggingface.co/info?dataset=unitreerobotics%2FG1_Dex1_HangCup)（2026-12-07）
+4. **任务卡复核**：HangCup `info.json` 复核成功：T01/Easy，评分点"抓住杯把 50 分 / 挂到杯架标记位置 50 分"；泛化字段具体到物体与方向（unseen_object_3"缺少红色杯子和塑料架子"、human_1"杯子向后"、human_4"杯子向右"）。RGPM 的原料不变。[info.json](https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json)（2026-12-07）
+5. **专利灵感的第一铲子**：Google Patents XHR 被反爬，改用 DuckDuckGo html 端点（`site:patents.google.com`），检索到一篇高度相关的在审申请：**US20260094437A1 / WO2026075893A1，GDM Holding LLC（Google DeepMind），"Systems and methods for task progress estimation using a generative model with shuffled video inputs"**，优先权 2024-10-01，公开 2026-04-02，发明人含 Danny Driess、Ted Xiao、Fei Xia、Dorsa Sadigh 等。内容：用 VLM 对乱序视频帧输出 0–100% 任务进度，用途含数据质控、成功检测、策略训练。**这是"视频任务进度估计用于机器人"的直接现有技术**——RGPM 若泛泛表述为"用模型估计任务进度"即撞车，差异化钉死三点：①监督源=**官方 32 任务评分点**（离散、有序、带权重、任务特定），不是通用连续进度；②弱标注=**本体事件（夹爪指令-观测残差、开合事件、语言-视频对齐）**，不依赖大 VLM 提示工程；③用途=**固定 chunk 远程 API 上的在线控制决策**（成功即停/停滞重规划/回退检测），不是离线数据质控。[US20260094437A1](https://patents.google.com/patent/US20260094437A1/en)（2026-12-07）
+6. **Gazebo 落点核查**：官方**不提供仿真接口**（提交=真机远程 API），仿真只能离线用。生态核查：Unitree 官方 `unitree_ros` 提供 `g1_description` / `g1_d_description` / `g1_with_brainco_hand` URDF；DeepMind MuJoCo Menagerie 收录官方级 `unitree_g1`（含 MJX 与含灵巧手版本）；社区已有 Gazebo+G1 桌面操作先例（`sudo-apt-life-update/Gazebo-Manipulation` 螺丝刀托盘操作、`yangyang1978-1/g1-parcel-sorting-sim` 双手分拣）。结论：**仿真不进在线链路**（时延与视觉域都不允许），只做离线**数字孪生**：数据回放校验、候选块几何预检的标定来源、干扰剧本回放、位置轴增广的可达性投影；在线侧用无仿真的轻量运动学预检（Pinocchio FK/IK+自碰）承接孪生成果。[unitree_ros](https://github.com/unitreerobotics/unitree_ros)、[menagerie](https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1)、[Gazebo-Manipulation](https://github.com/sudo-apt-life-update/Gazebo-Manipulation)（2026-12-07）
+7. **专利布局的合规面**：底座 UnifoLM-WLA-1.0-Base 在 HF 标注 **Apache-2.0**（可商用/可修改），FTO 无障；r4 榜单前 8（MolmoAct、WALL-OSS-0.5、DreamZero、Spirit-v1.5、DM0、PI-0.5、GigaBrain-0、GR00T N1.5）几乎全是公开 VLA 基线 → 本赛事实质是"开源底座微调 + 系统工程"锦标赛，**可主张的空白在系统层**：评分点弱监督、夹爪残留事件、rubric 条件化的块评分。云边机器人推理专利密集（大厂多年布局）→ LCES 坚持**单机多端口**部署（官方 Approach 1/2 均在同一台机器上），不触碰跨网云编排专利域，作为工程实现而非创新点主张。[WLA-Base](https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base)（2026-12-07）
+8. **剪枝**：见 §2。最大一条：best-of-K 候选选择降级为 K=1 默认（README §6 动作统计规律性审查）；其次：榜单排名目标 → 绝对增益目标；RGPM 表述全面差异化以避开 GDM 专利。
 
-## 1. 本轮核实事实（2026-12-07，重新编号）
+## 1. 本轮核实事实（2026-12-07，接续 r4 F1–F12，重新编号）
 
 | # | 事实 | 来源/备注 |
 |---|---|---|
-| F1 | 排行榜快照 8 条：第 1 名 29.7% SR / 39.0 步骤分；第 8 名 20.5% / 28.1；页面仍有“即将发布”字样 | [leaderboard](https://unibot.unitree.com/leaderboard.html)；视为阶段性快照，最终以官方为准 |
-| F2 | 单模型跑 32 任务；每任务 10 次；5 类泛化各 2 次；单次 180s；成功优先、步骤分 tie-break；单任务测试不计榜 | 飞书手册（中/英），2026-12-07 |
-| F3 | 32 个任务卡给出 2–5 个评分点与权重；2–3 步任务最后一步为 40–50 分，4–5 步为 20–25 分；每任务附 5 类泛化具体扰动 | [challenges](https://unibot.unitree.com/challenges.html) + 32 个 `tasks_v2/<slug>/info.json`，2026-12-07 |
-| F4 | 难度分布 12 Easy / 12 Medium / 8 Hard；长程任务 FoldTowel、OrganizeStationery 为 5 步；双手/接触密集任务集中在 FoldTowel、PackBag、ZipUp、StorePaddle、OrganizePencilCase、ToolboxStorage、StoreEarphones、PlugCharger、PlugInEthernet、DisconnectEthernet、Unlock、SyringeWaterTransfer | 任务卡统计，2026-12-07 |
-| F5 | 观测/动作接口：4 相机、2 种控制空间、固定 chunk、历史帧堆叠、逐图 resize、N 端口、共享模型、时延记录 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission)，2026-12-07 |
-| F6 | 数据集 32k/169h/30fps；`state_d435`/`state_torso` 存在于数据但不在挑战观测；8 任务统计显示 D435 位姿近似固定 | [HF collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)、[HangCup stats](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/stats.json)，2026-12-07 |
-| F7 | WLA-1.0 6B（ER-1 4B + MMDiT）、2500h、64 任务；训练文档示例含 G1_Dex1_HangCup；VLA-0 7B/340h | [WLA](https://unigen-x.github.io/unifolm-wla.github.io/)、[train doc](https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md)、[VLA](https://unigen-x.github.io/unifolm-vla.github.io/)，2026-12-07 |
-| F8 | 榜单前 8：MolmoAct、WALL-OSS-0.5、DreamZero、Spirit-v1.5、DM0、PI-0.5、GigaBrain-0、GR00T N1.5；无逐任务公开细分 | leaderboard 快照，2026-12-07 |
-| F9 | “步骤分”由官方评分点决定（部分完成分），不是执行步数/效率；榜首 SR 与步骤分差约 9.3 分 | F1+F3 推导；逐任务差距需官方细分验证 |
-| F10 | 任务卡的人类干扰是“移动物体、合上/打开、拿走、拉回”等具体干预，不是高速动态障碍避让 | 任务卡 `generalization` 字段，2026-12-07 |
+| F13 | 排行榜与运行记录页当前均为空表+Coming Soon；r4 的 8 条快照不可再复现，29.7%/39.0 降级为历史参考 | [leaderboard](https://unibot.unitree.com/leaderboard.html)、[runs](https://unibot.unitree.com/runs.html)，2026-12-07 |
+| F14 | Runs 页承诺按 run 提供完整评测视频（"点击详情查看完整评测视频"）→ 上线后是头部模型失败诊断的免费数据源 | runs.html，2026-12-07 |
+| F15 | `action.pivot[7]` 为必返回的 shared 动作键，官方语义 "Lower-body / pivot target"；joint/ee 互斥；动作目录含 left/right_gripper 指令 | [README §3](https://github.com/unitreerobotics/unibot_submission)，2026-12-07 |
+| F16 | README §6：官方记录每步时延、波动、返回动作的统计规律性，用于结果可信度评估 → K>1 采样/路由有合规暴露 | README §6，2026-12-07 |
+| F17 | HangCup 特征表：lower_body[15]；数据集另有 left/right_leg[6]+waist_state_joint[3]（3+6+6=15，指向腰+双腿）、state_torso[6]、state_d435[6]、*_ee_pose_gripper_torso、recomputed_ee_valid | [datasets-server info](https://datasets-server.huggingface.co/info?dataset=unitreerobotics%2FG1_Dex1_HangCup)，2026-12-07 |
+| F18 | HangCup 评分点 50/50（抓杯把/挂上）；泛化扰动具体到物体与方向（缺少红色杯子、杯子向后/向右） | [info.json](https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json)，2026-12-07 |
+| F19 | US20260094437A1/WO2026075893A1（GDM）：VLM+乱序帧的通用任务进度估计，在审（优先权 2024-10-01）；用途含数据质控/成功检测/策略训练 → RGPM 需按 §0.5 三点差异化 | [Google Patents](https://patents.google.com/patent/US20260094437A1/en)，2026-12-07 |
+| F20 | G1 仿真资产齐备：unitree_ros g1_description/g1_d_description/g1_with_brainco_hand；menagerie unitree_g1（MJX、含手版本）；社区已有 Gazebo+G1 桌面操作/分拣项目 | GitHub API + 仓库页，2026-12-07 |
+| F21 | UnifoLM-WLA-1.0-Base license = Apache-2.0（FTO 无障） | [HF](https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base)，2026-12-07 |
+| F22 | 32 任务/32k 演示/169h 再确认；提交流程=注册→登记模型→预约时段→平台连接真机评测 | [challenges](https://unibot.unitree.com/challenges.html)，2026-12-07 |
+| F23 | 通用视觉伺服/抓取成功检测的专利检索本轮未完成（DDG 限流），列为下周 TODO；GDM 进度专利已核实 | 方法记录见产物 §9 |
 
-## 2. 剪枝与纠错（上一轮 → 本轮）
+## 2. 剪枝与纠错（r4 → r5）
 
-| 上一轮 | 本轮处理 | 理由 |
+| r4 | r5 处理 | 理由 |
 |---|---|---|
-| 官方子任务阶段标注 | **删除** | 公开页面只有评分点，没有阶段标注；评分点可替代，但需自行弱标注 |
-| MuJoCo MJX/Brax 仿真接口、<50μs | **删除** | 官方提交接口不提供仿真/力矩/1kHz 访问 |
-| 未见动态障碍轨迹 | **删除/改写** | 任务卡的人类干扰是具体物体干预，不是非马尔可夫动态障碍 |
-| 官方分阶段 baseline +8% SR | **删除** | 无公开来源 |
-| SPAC/JIC/CBF 1kHz 控制环 | **删除** | 选手只能通过 action chunk 远程控制，接触不到关节环 |
-| 材料板 8 组合在线路由 | **降级/改写** | “单模型”规则下多模型/多组合路由有合规风险；改为单模型辅助头 + 单检查点 |
-| 全局手眼标定 | **改写为腕眼局部闭环** | D435 位姿统计近似固定，全局外参不是主瓶颈 |
-| 步骤分与成功率并列 | **纠正** | 官方先按成功率排序，步骤分只做 tie-break；优化目标应成功优先 |
-| “排行榜 Coming Soon” | **修正** | 页面有 8 条快照，但仍标注即将发布，按 provisional 处理 |
+| best-of-K 候选选择（K=2~4 默认） | **降级为 K=1 默认**，K>1 仅离线消融 | README §6 审查"动作统计规律性"；采样方差=合规暴露（F16） |
+| 榜单排名目标（对标 29.7%） | 改为**绝对增益目标**（相对自建基线 +2~5 pts） | 榜单已清空，快照失效（F13） |
+| RGPM 表述"进度头" | 全面差异化：评分点序数头 + 本体弱标注 + 在线控制用途 | 避开 GDM 专利（F19） |
+| pivot=常数输出 | 升级为 **PMG 保守调制**（限幅残差、默认关闭、消融后启用） | pivot 是全身通道（F15），演示分布没学过挪身体 |
+| LCES 云边分层 | 保留，明确**单机多端口**边界，FTO 通过 | 云边编排专利密集，不碰跨网域 |
+| GS 五轴增广 | 保留，位置轴加 GDT 可达性投影 | Gazebo 灵感落地 |
+| W-XVC | 保留（门控+最后一步伺服），评估挂到 GDT 干扰剧本 | — |
 
-## 3. 痛点与机会（按预期增益排序）
+## 3. 痛点与机会（主线不变 + 本轮增量）
 
-### B1 最后一公里（最大机会）
-榜首 SR 29.7% 对步骤分 39.0：模型平均能完成约四成里程碑，却在最后一步/最后一段失败。最后一步占 20–50 分（视任务步数而定），且是插头、网口、拉链、锁、挂杯、倒药、合盖等**接触密集、需要局部视觉闭环**的动作。腕部相机是唯一近距离视角，但常见 VLA 做法是把四路图统一编码，未显式做“计划动作 → 腕部预期运动 → 实际运动”的一致性校验。机会：**腕眼跨视角一致性 + 最后一步视觉伺服/修复**。
+- **B1 最后一公里**（不变，最大）：接触密集的最后一步（插/挂/拉链/锁/合盖）是失分重灾区。本轮回填两个新杠杆：**GRE 抓取成败检测（失败即重抓）**与 **KPF 运动学预检（不可行块拦截）**。
+- **B2 长程/双手**（不变）：RGPM 承接，标签源升级为 GRE 事件驱动。
+- **B3 人为干扰**（不变+强化）：lower_body[15] 腰腿状态是"被撞/拉扯"的本体信号（F17）；干扰剧本在 GDT 里可复现（human_1"杯子向后"→ 脚本化推物）。
+- **B4 时延**（不变）：LCES 单机多端口；K=1 后方差更低、调度更简单。
+- **B5 五类泛化**（不变）：GS 承接，位置轴用 GDT 投影保证可达性。
+- **B6 新增——演示分布缺口**：pivot 近恒定（r4 stats）说明演示里没有"挪身体够远处物体"的示范；位置泛化轴撞上模型没见过的行为。PMG 是唯一低风险补法（限幅+可关）。
 
-### B2 长程与双手协调
-5 步任务（FoldTowel、OrganizeStationery）和 4 步任务（ToolboxStorage、OrganizeTools、PackBag、SpellRobot、StoreEarphones）需要顺序、双手分工、状态保持；单块动作预测容易在中途丢失进度。机会：**官方评分点驱动的里程碑进度头**，用于阶段切换、停滞检测、成功即停与候选块选择。
+## 4. 创新点清单（持续迭代，r5 版）
 
-### B3 人为干扰
-每任务 10 次中有 2 次人为干扰，具体是移动物体、合上/打开、拿走、拉回等。固定 chunk 让策略在 chunk 内“看不见”干扰；长 chunk 更严重。机会：**短 chunk + 进度回退检测 + 事件触发的重规划/恢复**；用历史帧堆叠做场景变化检测。
+> 每点：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。I1–I2 主注，I3–I4 本轮新增，I5–I8 承接。
 
-### B4 云边/多端口时延
-N 个机器人、N 个端口、共享模型；官方记录每步时延和波动。6B 模型若每 chunk 全量跑 VLM，时延高且抖动；若 chunk 太长，又降低干扰响应。机会：**逻辑云边分层推理**——慢 VLM 计划缓存 + 快 action expert 每 chunk 执行 + 多端口动态批处理 + 固定候选数/超时回退。
+### I1 GRE 夹爪残留事件（新增 · 高优先）
+- **动机**：抓取失败（空抓/滑脱）是 Easy/Medium 任务成功率损失的直接原因；观测有 `left/right_gripper`（实际开度）、动作有 `action.*_gripper`（指令开度），指令-观测残差是免费的抓取成败信号。
+- **差异**：工业上抓取检测多用电流/力矩（专利密集）；我们不加任何传感器，只用接口内已有指令/观测对；且在 VLA 框架里一鱼两吃：①在线重抓触发器，②RGPM 里程碑弱标签（"抓住杯把"50 分的自动化标注）。
+- **可行性**：纯规则+阈值；先 COMPAT 验证语义（指令是位置目标还是速度、单位、归一化）；无训练成本。
+- **资源**：无 GPU；1 人日 + E0 验证。
+- **步骤**：①E0 核对 gripper 指令/观测语义与单位；②统计 32 任务"闭合指令后残差分布"定阈值；③实现重抓原语（张开→回退 2–3cm→腕视修正→再闭合）；④接入 RGPM 标签源；⑤离线回放消融（注入失败→恢复率）。
+- **风险**：指令与观测单位/时序不同步（E0 先行）；柔性物体（毛巾）残差语义弱 → 按任务类型开关。
 
-### B5 五类泛化
-位置、干扰物、背景、未见物品、人为干扰各 2 次；数据主要是干净演示。机会：**针对官方五轴的定向合成**（背景/纹理随机化、干扰物 copy-paste、未见物体替换、位置扰动、干预回放），而不是通用增广。
+### I2 RGPM 评分点里程碑进度头（承接 · 差异化强化）
+- **动机**：官方评分点是免费的任务特定稠密监督；成功优先、步骤分 tie-break；长程任务需要阶段切换/停滞/回退信号。
+- **差异（对 GDM 专利 F19）**：监督源=官方 32 任务评分点 vs 通用连续进度；标注=本体事件（GRE、夹爪开合、EE 位移、语言-视频 DTW）+160 例人工校准 vs 大 VLM 提示；用途=固定 chunk API 在线控制决策 vs 离线数据质控；结构=共享 backbone 的小序数头（单调约束）vs VLM 逐帧生成。
+- **可行性**：32 info.json 解析脚本 + 弱标注管线（r4 已设计），本轮加 GRE 标签源。
+- **资源**：1 GPU；1–2 人周标注校准。
+- **步骤**：r4 §5.4 流程不变，第②步改为 GRE+开合事件优先、DTW 兜底。
+- **风险**：弱标注噪声（人工子集校准）；跨任务过拟合（共享任务嵌入+正则）。
 
-### B6 接口/数据兼容
-数据集相机名（head_stereo/wrist）与挑战相机名（cam_*_high/wrist）不同；数据集有 `state_d435`/`state_torso`，挑战没有；joint/ee 两套动作；历史帧堆叠与 resize 都会影响时延。机会：**P0 兼容性 harness**，先用官方 client 回放数据集，确认映射、时序、形状、时延，再谈模型。
+### I3 GDT 数字孪生离线环 + KPF 在线预检（新增 · 中优先）
+- **动机**：官方无仿真接口，但候选 EE 块的可达性/自碰/桌碰是纯几何问题，不该占用真机评测时段；干扰剧本（杯子向后/向右）可在孪生里低成本复现。
+- **差异**：不把仿真当训练主域（视觉域差大），只做几何/运动学级：①数据回放 FK 一致性校验；②KPF 预检参数标定；③干扰剧本回放生成"检测→重规划"评估对；④位置轴增广可达性投影。在线侧 KPF 只做 Pinocchio FK/IK+自碰（<1ms 级），不跑物理引擎。
+- **可行性**：官方 URDF + menagerie MJX 模型 + 社区 Gazebo 先例（F20）；MuJoCo 起步更快（menagerie 原生），Gazebo 作为 URDF-first 备选。
+- **资源**：CPU 起步；1–2 人周；无真机。
+- **步骤**：①导入 G1 URDF+桌面/杯子占位几何；②回放 HangCup 数据对齐 FK；③实现 chunk 预检（IK 可达、自碰、桌碰）；④干扰剧本 YAML（对齐任务卡 human_note）；⑤预检蒸馏成 KPF 接入在线链路（只拦硬违规，其余打日志）。
+- **风险**：URDF 与真机差异（KPF 只拦明显违规，误杀率进消融）；仿真工程量失控（只做 3 个代表任务）。
 
-## 4. 三个灵感词 → 三个候选创新
+### I4 PMG pivot 保守调制（新增 · 低优先/默认关）
+- **动机**：pivot[7] 是唯一全身通道（F15）；位置泛化可能把物体放到单臂舒适域边缘；演示里 pivot 近恒定 → 模型没学过挪身体。
+- **差异**：不重训全身策略（危险），只做输出侧保守调制：pivot 输出=任务统计均值+限幅残差（水平 ≤2cm、高度 ≤1cm、姿态 ≤2°），残差由"进度+可达缺口"小头产生；lower_body 观测异常（腰/腿速度尖峰）→ 冻结 pivot 并 hold。
+- **可行性**：输出侧改动小；平衡风险靠限幅+menagerie MJX 离线检查。
+- **资源**：1 GPU（小头）；MJX 离线平衡检查。
+- **步骤**：①统计各任务 pivot 均值；②限幅残差头离线训练；③MJX 检查骨盆小位移稳定性；④真机单任务灰度；⑤消融"开/关 PMG × 位置泛化轴"。
+- **风险**：真机失稳（默认关闭、灰度先行）；收益不确定（演示无此类示范）。
 
-### I1 手眼标定 → 腕眼跨视角一致性（W-XVC）
-- **动机**：全局外参稳定（F6），但最后一步需要局部毫米级对准；腕部相机与夹爪的刚体变换可从数据/URDF 得到，是天然的“眼在手上”闭环。
-- **与现有方案差异**：不做全局 extrinsic 估计，也不额外标定评测机器人；用“计划动作在腕部图像中的预期光流/物体位移”与“实际腕部光流”做一致性校验，一致性低时进入精度模式或触发重规划。
-- **技术可行性**：数据有腕部视频、EE 位姿、夹爪状态；可用自监督光流/前后帧预测训练；挑战观测提供腕部图像和 EE 位姿；无需额外硬件。
-- **所需资源**：1 张 GPU；数据集；轻量一致性头（<50M 参数）；无需仿真。
-- **落地步骤**：①用 URDF/数据估计腕相机-夹爪变换；②训练腕部光流/动作条件预测器；③在验证集上标定一致性阈值；④接入最后一步精度模式；⑤消融“有/无一致性门控”。
-- **风险**：腕部遮挡、运动模糊、目标不在视野；缓解：仅作门控不做硬约束，失败回退高位相机/开环 VLA。
+### I5 W-XVC 腕眼跨视角一致性（承接，无变化）
+门控+最后一步伺服；本轮仅把评估挂到 GDT 干扰剧本上。动机/步骤/风险见 r4。
 
-### I2 具身智能大模型 → 评分点驱动的里程碑进度头（RGPM）
-- **动机**：官方评分点是免费的、任务特定的稠密监督；成功率优先、步骤分 tie-break；最后一步需要“知道现在到哪了、是否该停/重试”。
-- **与现有方案差异**：不是通用 reward model，而是把 32 个任务的官方评分点解析成有序里程碑，用夹爪开合事件 + 语言-视频对齐做弱标注，训练在 VLA 特征上的进度头；推理时用于候选块选择、成功即停、停滞/回退检测。
-- **技术可行性**：32 任务 × 2–5 个里程碑；演示数据含夹爪事件；少量人工标注即可校准；进度头可共享 VLM 特征，推理开销小。
-- **所需资源**：1 张 GPU；1–2 人周标注/校验；数据集；无需额外真机。
-- **落地步骤**：①解析 32 个 `info.json` 评分点；②规则化弱标注（夹爪开合、物体接触、语言对齐）；③人工校验小子集；④训练进度头（序数回归/单调约束）；⑤接入 chunk 选择与 hold；⑥消融。
-- **风险**：弱标注噪声、里程碑边界模糊、过拟合任务；缓解：置信度加权、单调约束、人工子集校准、失败回退到成功二分类器。
+### I6 GS 五轴定向增广（承接 + GDT 投影）
+位置轴增广先经 GDT 可达性投影，剔除/拉回不可达标签；其余四轴不变（r4 §5.6）。
 
-### I3 云边协同 → 逻辑云边分层推理 + 多端口批处理（LCES）
-- **动机**：6B 模型全量推理时延高；N 端口共享模型；官方记录时延波动；人为干扰需要更短反应周期。
-- **与现有方案差异**：不引入第二个策略模型（避免违反单模型规则）；把同一个 WLA 的 VLM 计划与 action expert 解耦成“慢计划/快执行”两个阶段，计划缓存、事件刷新；多端口动态批处理、每端口状态隔离、固定候选数、超时回退。
-- **技术可行性**：WLA 本身就是 VLM + MMDiT action expert；提交模板明确支持多端口共享一个模型；官方 README 给出 Approach 2（共享后端）并提醒并发/状态隔离。
-- **所需资源**：1–2 张 GPU；服务端代码；无需额外数据。
-- **落地步骤**：①实现共享后端 + 每端口 session；②动态批处理与延迟预算；③计划缓存/刷新策略；④时延压测（p50/p95/p99）；⑤故障回退（缓存计划/保持动作）。
-- **风险**：单模型合规解释、物理云边网络抖动、批处理尾延迟；缓解：单检查点、同机部署优先、固定 batch/候选数、超时回退。
+### I7 LCES 单机多端口调度（承接 + 合规边界）
+坚持单机多端口（Approach 1/2）；不涉及跨网云端编排（专利域规避）；K=1 后调度更简单，尾延迟更低。
 
-### I4 数据引擎 → 五轴定向合成（GS，支撑项）
-- **动机**：五类泛化各 2 次，数据以干净演示为主；未见物体/背景/干扰物/人为干预是主要分布外因素。
-- **与现有方案差异**：严格对齐官方五轴与任务卡的具体扰动，不做泛泛的随机增广；2D 编辑（背景/纹理/干扰物/物体替换）+ 3D 几何（位置/相机扰动）+ 干预回放（移动物体/合上/拿走后的重规划）。
-- **技术可行性**：数据集 + 开源分割/扩散/风格化工具；无需真机；可在离线验证集上筛选。
-- **所需资源**：1–2 张 GPU；1–2 人周；数据集。
-- **落地步骤**：①按任务卡建立五轴扰动库；②生成增广数据并人工抽检；③与真实数据混合微调；④按轴消融。
-- **风险**：编辑不真实、域 gap；缓解：保守混合比例、真实数据优先、离线筛选。
+### I8 IPS 知识产权护栏（新增 · 流程项）
+- **动机**：专利布局的落地：①FTO——底座 Apache-2.0（F21）；②现有技术——GDM 进度专利（F19）已迫使 RGPM 差异化；③防御性公开——评分点弱监督、GRE 事件、rubric 条件化块评分，组合成赛后技术报告（时间戳留痕）；④监控——官方 Runs 页上线即抓取头部模型失败视频做诊断；每周一次专利/官网复查。
+- **资源**：0.5 人周建立流程，之后每周 0.5 小时。
+- **风险**：检索覆盖不足（方法与 TODO 记录在产物 §9）；比赛保密义务优先于一切公开。
 
-### I5 工程底座 → 数据集-评测兼容性 harness（COMPAT，P0）
-- **动机**：相机名/动作空间/缺失模态/时序对齐任何一处错，后续全部白费。
-- **与现有方案差异**：用官方 `run_client.py` 回放数据集观测，验证 shape/dtype/时序/时延；建立相机映射与归一化配置。
-- **技术可行性**：官方示例代码 + 数据集；1 人周。
-- **所需资源**：CPU + 1 张 GPU（时延测试）；数据集。
-- **落地步骤**：①下载 2–3 个任务；②建立 head_stereo→cam_*_high、wrist→cam_*_wrist 映射；③回放并可视化；④记录端到端时延；⑤CI 冒烟测试。
-- **风险**：映射不一致；缓解：以官方 client 实际收到的 key 为准，必要时只用挑战观测可用的模态训练。
+## 5. 统一命题：UniBot-V4 / CARE-VLA v2
 
-## 5. 统一命题：UniBot-V3 / CARE-VLA v1
+**CARE-VLA v2** = v1（C 腕眼一致性 + A 评分点里程碑 + R 干扰恢复 + E 单机云边）**+ GRE 夹爪残留事件（失败即重抓+弱标签） + GDT/KPF 数字孪生离线环与运动学预检 + PMG pivot 保守调制（默认关） + IPS 护栏**；K=1 默认，绝对增益为目标。
 
-**CARE-VLA** = **C**alibration-aware（腕眼一致性） + **A**ction-progress（评分点里程碑） + **R**ecovery/Replanning（干扰恢复） + **E**dge-cloud（逻辑云边分层推理）。
+一句话：**还是那一个 UnifoLM-WLA-1.0 检查点，但让它在最后一步"知道自己抓没抓住"（GRE）、"知道进行到哪一步"（RGPM）、"知道这个动作够不够得着"（KPF）；抓不住就重抓、卡住就重规划、够不着才（可选）挪身体（PMG）。**
 
-一句话：**以一个 UnifoLM-WLA-1.0 检查点为底座，用官方评分点训练里程碑进度头，用腕眼跨视角一致性驱动最后一步修复，用逻辑云边分层推理保证 N 端口下的时延稳定；所有模块共享同一个 backbone/checkpoint，不做任务级模型路由。**
+预期增益（待验证）：成功率 +3–6 绝对点（重抓 + 里程碑 + 预检）；步骤分 +3–8；p95 时延 < H/30；无合规告警。
 
-预期增益（待验证）：
-- 成功率：+2–5 个绝对点（最后一步修复 + 干扰恢复 + 泛化增广）；
-- 步骤分：+3–8 分（里程碑切换/成功即停/候选选择）；
-- 时延：p95 控制在 chunk 时长以内（chunk 8–15 @30fps ≈ 267–500ms），多端口批处理提升吞吐；
-- 合规：单模型、单检查点、无任务级路由；辅助头可关断回退。
+## 6. 本轮结论
 
-## 6. 风险与回退（Top 8）
-
-| 风险 | 缓解 | 回退 |
-|---|---|---|
-| 单模型合规解释 | 一个 checkpoint；辅助头共享 backbone；不按任务选模型；文档说明 | 关闭辅助头，仅用 WLA 原 action expert |
-| 进度弱标注噪声 | 夹爪事件 + 语言对齐 + 人工子集；单调/置信度约束 | 退回成功二分类/无进度头 |
-| 腕眼遮挡/模糊 | 仅作门控；高位相机兜底；阈值保守 | 退回开环 VLA |
-| 时延/尾延迟 | 固定候选数、动态 batch、计划缓存、p99 压测 | 退回缓存计划/hold |
-| 增广域 gap | 保守混合、真实数据优先、离线筛选 | 关闭增广，仅用原始数据 |
-| 人为干扰恢复数据不足 | 进度回退检测 + 重规划 + 原语；少量遥操作补充（若允许） | 短 chunk + 保守重试 |
-| 相机/动作映射错 | COMPAT 先行，官方 client 回放 | 只用挑战观测可用模态 |
-| 榜单快照非最终 | 以绝对增益为目标，不赌排名 | 持续跟踪官方更新 |
-
-## 7. 本轮结论
-
-**最值得押注的一句话**：不是再换一个更大的 VLA，而是把官方评分点变成模型内的**里程碑进度头**，用它驱动**最后一步的腕眼闭环修复与成功即停**——这是当前 29.7%→更高成功率最直接、最合规、最可验证的杠杆。
+**最值得押注的一句话**：官方评分点弱监督的里程碑进度头（RGPM）+ 夹爪指令-观测残差的抓取成败检测（GRE）驱动的"失败即重抓"——两者都只消耗接口内已有的观测/动作通道，零新增硬件、完全合规，是冲击 30%+ 成功率最直接可验证的杠杆；Gazebo 孪生与全身调制（PMG）只做辅助，不上主注。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot-V3 / CARE-VLA v1 产物：单模型、评分点进度、腕眼闭环、逻辑云边
+# UniBot-V4 / CARE-VLA v2 产物：评分点里程碑 + 夹爪残留事件 + 数字孪生预检 + 保守全身调制
 
-## 0. 版本与继承
+## 0. 版本与继承（v1 → v2 delta）
 
-**版本**：UniBot-V3 / CARE-VLA v1（从 UniBot-V2 / SC2M-6 收敛）。
-**保留**：层次化任务分解 → 官方评分点里程碑；在线自适应 → 进度/停滞/回退检测；多端口服务 → 共享后端 + 状态隔离。
-**剪除**：1kHz 关节环/力矩/SPAC/JIC/CBF；未证实的 MuJoCo/Brax 接口与子任务标注；有“多模型混合”合规风险的材料板路由；把步骤分当并列主指标。
-**新增**：官方评分点弱监督进度头（RGPM）；腕眼跨视角一致性（W-XVC）；逻辑云边计划缓存/多端口批处理（LCES）；五轴定向增广（GS）；P0 兼容性 harness（COMPAT）。
-**来源约定**：本文外部事实均来自 §11 链接，检索日期 2026-12-07；未标注的量化结论为基于这些来源的推算/假设，需在真机验证。
+**版本**：UniBot-V4 / CARE-VLA v2（session r5 · 第 1 轮；从 CARE-VLA v1 增量演化，不推倒重来）。
+**保留**：RGPM / W-XVC / LCES / GS / COMPAT（r4 设计不变）。
+**修改**：K=1 默认（合规）；RGPM 差异化 + GRE 标签源；GS 位置轴加 GDT 投影。
+**新增**：GRE（夹爪残留事件）；GDT（Gazebo/MuJoCo 数字孪生离线环）；KPF（在线运动学预检）；PMG（pivot 保守调制，默认关）；IPS（知识产权护栏）。
+**剪除**：best-of-K 默认值（README §6 动作统计规律性审查）；榜单排名目标（快照失效）。
+**来源约定**：外部事实来自 §10 链接，检索日期 2026-12-07；未标注的量化结论为基于这些来源的推算/假设，需真机验证。
 
-## 1. 名称与一句话
+## 1. 本轮核实事实（F13–F23，接 r4 F1–F12）
 
-**CARE-VLA v1** = **C**alibration-aware（腕眼一致性） + **A**ction-progress（评分点里程碑） + **R**ecovery/Replanning（干扰恢复） + **E**dge-cloud（逻辑云边分层推理）。
+| # | 事实 | 来源（检索 2026-12-07） |
+|---|---|---|
+| F13 | 排行榜/运行记录页当前空表+Coming Soon；r4 快照（8 条、榜首 29.7%/39.0）不可复现，降级为历史参考 | unibot.unitree.com/leaderboard.html, /runs.html |
+| F14 | Runs 页将提供逐 run 完整评测视频（上线后=免费失败诊断数据） | unibot.unitree.com/runs.html |
+| F15 | action.pivot[7] 必返回，语义 "Lower-body / pivot target"；joint/ee 互斥；动作含 left/right_gripper 指令 | github.com/unitreerobotics/unibot_submission §3 |
+| F16 | 官方记录每步时延/波动/动作统计规律性用于可信度评估 | 同上 §6 |
+| F17 | HangCup 特征：lower_body[15]；数据集 left/right_leg[6]+waist[3]（3+6+6=15）、state_torso[6]、state_d435[6] | datasets-server.huggingface.co info |
+| F18 | HangCup 评分点 50/50；泛化：unseen_object_3"缺少红色杯子和塑料架子"、human_1"杯子向后"、human_4"杯子向右" | unibot.unitree.com/tasks_v2/hang_the_cup/info.json |
+| F19 | GDM 专利申请 US20260094437A1/WO2026075893A1：VLM+乱序帧通用任务进度估计（在审，优先权 2024-10-01） | patents.google.com/patent/US20260094437A1/en |
+| F20 | G1 仿真资产：unitree_ros g1_description/g1_d_description/g1_with_brainco_hand；menagerie unitree_g1（MJX+手）；社区 Gazebo+G1 桌面操作先例 | GitHub |
+| F21 | UnifoLM-WLA-1.0-Base = Apache-2.0 | huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base |
+| F22 | 32 任务/32k 演示/169h；提交=登记模型→预约→平台连真机 | unibot.unitree.com/challenges.html |
+| F23 | 视觉伺服/抓取检测专利细查未完成（DDG 限流），TODO | §9 方法记录 |
 
-**一句话**：以 **UnifoLM-WLA-1.0-Base 的单个检查点**为底座，用 32 个任务的官方评分点训练里程碑进度头，用腕眼跨视角一致性驱动最后一步修复，用逻辑云边分层推理保证 N 端口下的时延稳定；所有学习模块共享同一个 backbone/checkpoint，不做任务级模型路由。
+## 2. RGPM vs 现有技术差异化表（对应 F19）
 
-## 2. 合规性声明（单模型）
+| 维度 | GDM US20260094437A1 | CARE-VLA v2 RGPM |
+|---|---|---|
+| 监督源 | 通用 VLM 提示（乱序帧→0–100%） | 官方 32 任务 info.json 评分点（离散、有序、带权重） |
+| 标注 | VLM 生成/数据质控 | 本体事件（GRE 残差、夹爪开合、EE 位移）+ 语言-视频 DTW + 160 例人工校准 |
+| 形式 | 通用值函数 V(o)=t/T | 序数里程碑累积概率（单调约束）+ 成功头 + 双手角色 token |
+| 用途 | 离线数据质控、策略训练 | 固定 chunk 远程 API 在线控制：成功即停/停滞重规划/回退检测/候选评分 |
+| 部署 | 大 VLM（离线） | <50M 小头共享 backbone（在线，时延预算内） |
 
-1. **一个策略类、一个检查点、一个权重版本**：所有任务共用同一套权重；不按任务 ID/语言选择不同模型；不调用外部模型 API。
-2. **慢 VLM + 快 action expert 是同一个 WLA 模型的两个推理阶段**，不是两个策略；二者联合训练/同一 checkpoint，计划缓存只是同一模型内部特征的复用。
-3. **RGPM / W-XVC 是共享 backbone 上的辅助头**；推理时可关断，关断后退化为原生 WLA action expert。
-4. **非学习组件**（视觉伺服控制器、hold 原语、调度器）是控制/服务包装，不是任务专用模型；不参与“按任务选模型”。
-5. **多端口共享后端**是官方 README 明确支持的部署方式（Approach 2），每端口仅做 session 隔离。
-6. 提交前提供一页“单模型合规说明”：模型图、检查点 hash、辅助头开关、无外部调用声明。
+## 3. 形式化补充（v2 新增模块）
 
-## 3. 系统总览
+### 3.1 GRE 夹爪残留事件
 
-```text
-Observation (4 cameras + arm/EE/gripper/lower_body + language + history)
-        │
-        ▼
-┌────────────────── COMPAT ──────────────────┐
-│ camera map / action-space map / normalize  │
-│ temporal stack / resize / shape validation │
-└────────────────────┬───────────────────────┘
-                     ▼
-        ┌────────────────────────────┐
-        │ Shared WLA backbone        │
-        │  ER-1 4B VLM (LoRA)        │
-        │  + MMDiT action expert     │
-        └───────┬──────────┬─────────┘
-                │          │
-     slow plan  │          │  fast chunk
-     (every Kp  │          │  (every call)
-      chunks or │          │
-      event)    ▼          ▼
-        ┌──────────┐  ┌──────────────────┐
-        │ z_plan   │  │ candidate chunks │
-        │ cache    │  │ (K fixed seeds)  │
-        └────┬─────┘  └────────┬─────────┘
-             │                 │
-             ▼                 ▼
-     ┌─────────────┐   ┌─────────────────────┐
-     │ RGPM        │   │ W-XVC               │
-     │ progress /  │   │ wrist flow /        │
-     │ success /   │   │ consistency         │
-     │ stall/regress│  └─────────┬───────────┘
-     └──────┬──────┘             │
-            └────────┬───────────┘
-                     ▼
-          ┌─────────────────────┐
-          │ Selector            │
-          │ progress + success  │
-          │ + consistency       │
-          │ + smoothness        │
-          └──────────┬──────────┘
-                     ▼
-          ┌─────────────────────┐
-          │ Action chunk        │
-          │ (EE absolute + grip │
-          │  + pivot)           │
-          └──────────┬──────────┘
-                     ▼
-          ┌─────────────────────┐
-          │ LCES scheduler      │
-          │ N ports / batching  │
-          │ latency budget      │
-          │ per-port isolation  │
-          └─────────────────────┘
-```
+设指令开度 \(g^{\text{cmd}}_t\)（`action.*_gripper`）、实际开度 \(g^{\text{obs}}_t\)（`observation.state.*_gripper`），归一化到 [0,1]（0=全闭）。残差 \(e_t = g^{\text{cmd}}_{t-1} - g^{\text{obs}}_t\)。
 
-**回退链**：任一辅助头异常 → 原生 WLA action expert；计划缓存过期 → 立即刷新；时延超预算 → 执行缓存/上一块安全动作；腕眼不可用 → 高位相机 + 开环 VLA。
+事件定义（单臂，双臂独立）：
+- 抓取尝试 \(A_t\)：\(g^{\text{cmd}}_{t-1} > \theta_o\) 且 \(g^{\text{cmd}}_t < \theta_c\)（从开到闭）；
+- 抓取成功 \(S_t\)：\(A_t\) 后 \(\tau\) 步内 \(\theta_l \le g^{\text{obs}}_{t+\tau} \le \theta_h\)（夹爪停在物体宽度处，未到底）；
+- 抓取失败（空抓/穿透）\(F_t\)：\(A_t\) 后 \(g^{\text{obs}}_{t+\tau} < \theta_b\)（到底：夹空或物体过薄/过软）；
+- 滑脱 \(D_t\)：曾 \(S_t\)，随后 \(g^{\text{obs}}\) 向 0 漂移超过 \(\delta_d\)。
 
-## 4. 形式化定义
+触发逻辑：
+- \(F_t\) 或 \(D_t\)，且 RGPM 未过"放置/操作"类里程碑 → **重抓原语**：张开 → 沿 -approach 回退 2–3cm → 腕部视觉目标修正（W-XVC 精度模式）→ 再闭合；每 episode 重抓上限 2 次，超限 hold。
+- 事件流 \((A,S,F,D)_t\) 作为 RGPM 弱标签：里程碑"抓住杯把" \(\Leftarrow S_t\)，依任务映射表推广到 32 任务。
 
-### 4.1 任务与里程碑
+参数：\(\theta_o,\theta_c,\theta_l,\theta_h,\theta_b,\delta_d,\tau\) 从 32 任务数据统计 + 每任务 5 例人工核对得到（E0）。
 
-- 任务 \(k \in \{1,\dots,32\}\)，官方评分点 \(m_{k,1},\dots,m_{k,S_k}\)，\(S_k \in \{2,3,4,5\}\)，权重 \(w_{k,s}\)，\(\sum_s w_{k,s}=100\)。
-- 演示 \(e\)：帧 \(o_{1:T}\)，动作 \(a_{1:T}\)，语言 \(\ell_k\)。
-- 里程碑完成标签 \(y_t \in \{0,\dots,S_k\}\)：到时刻 \(t\) 已完成的评分点数。
-- 弱标注函数 \(\hat y_t = L(o_{1:t}, a_{1:t}, \ell_k)\)：夹爪开合事件 + 物体接触/放置检测 + 语言-视频单调对齐 + 少量人工校验。
+### 3.2 KPF 运动学预检（在线，无仿真）
 
-### 4.2 相对 EE 动作（与 WLA 对齐）
+对候选块 \(\hat a_{t:t+H}\)（ee 模式：绝对 EE 位姿序列）：
+1. IK：\(\exists q:\ \text{FK}(q)=T^{\text{cmd}}_{t+k},\ q \in [q_{\min},q_{\max}]\)，初值取当前 `observation.state.*_arm`；
+2. 关节限速：\(\|q_{k+1}-q_k\|_\infty \le \dot q_{\max}/30\)；
+3. 自碰：胶囊体近似双臂+躯干，检查穿透；
+4. 桌碰：EE/gripper 与桌面 \(z=z_{\text{table}}\) 距离 < 5mm 且非"接触密集最后一步"标记 → 警告不拦截。
 
-WLA 使用相对 SE(3) 动作；挑战要求 base 系绝对 EE 位姿。定义：
+输出 `(ok, reason)`；`ok=False` 仅拦"IK 无解 / 限速超限 / 硬自碰"，其余降级为日志（防误杀）。实现用 Pinocchio（<1ms/步）；桌高、胶囊半径、限速等参数由 GDT 孪生离线标定。
+
+### 3.3 PMG pivot 保守调制（默认关）
 
 \[
-\Delta T_{t,k} = \exp(\hat\xi_{t,k}) \in SE(3),\qquad
-\hat T^{B}_{t+k} = T^{B}_{t}\,\Delta T_{t,k}
+\text{pivot}_t = \bar p_k + \Delta p_t,\qquad
+\Delta p_t = \mathrm{clip}\big(h_\psi(\rho_t, \text{reach\_deficit}_t),\ \Delta p_{\max}\big)
 \]
 
-- 训练目标：相对 xyz + rotvec（6D），按 WLA `robot_action_state_processing` 的 `rel_norm_type` 归一化。
-- 推理输出：用当前 `observation.state.*_ee_pose_gripper_base` 左乘相对变换，再转 rpy，写入 `action.*_ee_pose_gripper_base`。
-- 这样对 base 系漂移/全局标定误差不敏感；joint 空间只做辅助 loss，不作为主控制空间。
-- `pivot` 7D：统计显示桌面任务中近似常数（HangCup 的 pivot 仅高度维有 0.006 标准差）；初始化用数据集均值 + 学习小残差，避免无意义抖动。
+- \(\Delta p_{\max}\)：水平 0.02m、竖直 0.01m、rpy 2°；\(\bar p_k\) 为任务 k 演示统计均值（HangCup：仅高度维有 0.006 std，r4）。
+- \(\text{reach\_deficit}\)：目标 EE 与当前可达球半径之差。
+- 异常冻结：\(\|\text{lower\_body}_t-\text{lower\_body}_{t-5}\|_1 > \eta\) 或腰/腿关节速度尖峰 → \(\Delta p_t \leftarrow 0\) 并 hold（疑似被撞/失稳；F17 下 lower_body≈腰+双腿）。
+- 启用条件：MJX 离线平衡检查通过 + 单任务真机灰度 + 消融显示位置轴增益 > 回退损失；否则保持关闭。
 
-### 4.3 里程碑进度头（RGPM）
+### 3.4 GDT 数字孪生（离线）
 
-\[
-h_t = f_\theta(o_{1:t}, \ell_k, z_{\text{plan}}),\qquad
-q_{t,s} = P(y_t \ge s \mid o_{1:t}),\ s=1,\dots,S_k
-\]
+- 资产：`unitree_ros/g1_description` URDF（或 `g1_d_description`）；MuJoCo Menagerie `unitree_g1.xml`（MJX/含手版本）；桌面 0.75m 假设 + 任务占位几何（杯/架/插头等，先做 HangCup、PlugCharger、ToolboxStorage 三个代表任务）。
+- 功能：①回放校验：数据集关节序列 FK vs `*_ee_pose_gripper_base` 一致性（COMPAT 映射验证的副产品）；②KPF 参数标定（桌高/限速/胶囊）；③干扰剧本：YAML 驱动，对齐任务卡 human_note；④位置轴投影：GS 生成的目标位置若 IK 无解/超工作空间则剔除或拉回边界内。
+- 选型：MuJoCo（menagerie 原生）为主线；Gazebo（gz-sim）为 URDF-first 备选（社区先例见 F20）。两者都不进在线链路。
 
-- 输出 \(S_k\) 个累积概率，强制单调 \(q_{t,1}\ge q_{t,2}\ge\dots\ge q_{t,S_k}\)（cumulative sigmoid / 单调重参数化）。
-- 进度 \(\rho_t = \sum_{s=1}^{S_k} q_{t,s} / S_k\)；成功概率 \(p^{\text{succ}}_t = q_{t,S_k}\)。
-- 对双手任务，额外输出 bimanual role token \(r_t \in \{\text{左稳定/右操作},\text{右稳定/左操作},\text{交换}\}\)，用夹爪事件与双臂运动量弱标注，作为 action expert 的条件；目标是把“谁稳住、谁操作”显式化，减少双手抢同一物体/同时移动导致的失败。
-- 损失：
-
-\[
-\mathcal L_{\text{RGPM}} =
-\text{BCE}(q_{t,s}, \mathbb 1[\hat y_t \ge s])
-+ \lambda_m \sum_s \max(0, q_{t,s+1}-q_{t,s})
-+ \lambda_t \|\rho_t-\rho_{t-1}\|^2
-+ \lambda_s \text{BCE}(p^{\text{succ}}_t, y^{\text{succ}})
-\]
-
-- 弱标签来源：
-  1. **夹爪事件**：close→抓取/操作里程碑；open→放置/释放里程碑；对 2 步任务几乎直接可用。
-  2. **物体接触/位移**：用轻量分割/光流检测目标物体与夹爪的相对运动；接触后开始、离开后结束。
-  3. **语言-视频对齐**：用 UnifoLM-ER-1 / CLIP 特征对评分点文本与帧做单调对齐（DTW），生成伪边界。
-  4. **人工子集**：每任务 5 个 episode（共 160 个）标注边界，用于校准与阈值选择。
-- 推理用途：
-  - **成功即停**：\(p^{\text{succ}}_t > \tau_s\) 连续 2 个 chunk → 输出 hold 块（当前 EE 位姿 + 当前夹爪 + pivot），避免完成后继续动作把任务做坏。
-  - **停滞**：\(\rho_t - \rho_{t-N} < \epsilon\) 连续 \(N\) 个 chunk → 触发重规划/恢复原语。
-  - **回退**：\(\rho_t < \rho_{t-1} - \delta\) → 检测到人为干扰/任务被破坏 → 立即重规划。
-  - **候选选择**：见 4.5。
-
-### 4.4 腕眼跨视角一致性（W-XVC）
-
-- 腕部图像 \(I^w_t\)，EE 位姿 \(T_t\)，计划块 \(\hat a_{t:t+H}\)。
-- 预期腕部光流 \(\hat F^w_t = g_\phi(I^w_t, T_t, \hat a_{t:t+H})\)；实际光流 \(F^w_t = \text{Flow}(I^w_t, I^w_{t+1})\)。
-- 一致性 \(c_t = \exp(-\| \hat F^w_t - F^w_t \|_1 / \sigma)\)。
-- 训练：自监督（连续腕帧 + EE 位姿），动作扰动作为负样本做对比学习；无需人工标签。
-- 手眼变换 \(T^E_C\)：优先用 URDF/数据标定；若未知，学习线性流雅可比 \(J\)，使 \(F^w \approx J\,\Delta\xi\)。
-- 复用 WLA 的 ER-Flow dynamic-region token 作为场景变化/人为干扰的辅助特征；当动态区域预测与腕眼一致性同时异常时，提高重规划优先级。
-- 用途：
-  - **门控**：\(c_t < \tau_c\) 连续 \(M\) 个 chunk → 进入精度模式/重规划。
-  - **最后一步视觉伺服**：当 RGPM 显示只剩最后里程碑且 \(c_t\) 低时，用腕部目标关键点（插头/孔/拉链/锁）做图像空间误差反馈，生成小步 EE 修正；这是非学习控制器，作为 action chunk 的前几步，剩余步 hold。
-  - **跨视角校验**：高位相机检测到的物体位置与腕部预测不一致时，优先相信腕部近距离视图；高位相机做全局兜底。
-
-### 4.5 候选块选择
-
-固定候选数 \(K\)（默认 1；时延预算允许时 2；最多 4），固定随机种子，保证时延稳定、动作规律：
-
-\[
-J(\hat a^{(i)}) =
-\alpha\,\Delta\rho^{(i)}
-+ \beta\,p^{\text{succ}(i)}
-+ \gamma\,c^{(i)}
-+ \delta\,\text{smooth}(\hat a^{(i)})
-- \eta\,\|\hat a^{(i)} - a_{\text{prev}}\|_2
-\]
-
-- 选 \(i^\ast = \arg\max_i J\)；若 \(\max_i J < \tau_J\)，输出 hold 或触发重规划。
-- 不做无上限 best-of-N，避免时延抖动和动作异常；K 与种子写入配置并可复现。
-
-### 4.6 逻辑云边调度
-
-- **慢计划**：VLM 每 \(K_p\) 个 chunk 或事件（进度停滞/回退、腕眼不一致、场景突变）刷新一次 \(z_{\text{plan}}\)。
-- **快执行**：action expert 每次 `get_action` 都运行，消费缓存的 \(z_{\text{plan}}\) + 当前本体/腕部特征。
-- **多端口**：共享后端，动态 batch \(B\le B_{\max}\)，每端口独立 session；等待超过预算 \(L\) 时用缓存计划/上一块安全动作。
-- **时延目标**：\(p95 \le H/30\) 秒（H=8→267ms；H=15→500ms）；p99 超预算时降 K/降刷新率/降分辨率。
-
-## 5. 数据与训练管线
-
-### 5.1 Stage 0：COMPAT（必须先做）
-
-1. 下载 2–3 个任务（HangCup、FoldTowel、PlugCharger）。
-2. 建立相机映射假设并用官方 client 回放验证：
-   - `head_stereo_left → cam_left_high`
-   - `head_stereo_right → cam_right_high`
-   - `wrist_left → cam_left_wrist`
-   - `wrist_right → cam_right_wrist`
-3. 用 `example_env.py` 的 spec 检查 shape/dtype/时序；用 `run_client.py` 做端到端 token/action 校验。
-4. 记录单帧传输、图像 resize、历史堆叠、模型前向的端到端时延。
-5. 输出 `compat/camera_map.yaml`、`compat/replay_report.md`、`compat/latency_baseline.json`。
-
-### 5.2 预处理
-
-- 30fps；动作块 \(H \in \{8,10,15,30\}\) 做课程/消融；默认 10–15。
-- 历史堆叠：图像 2–4 帧（如 `[-4,-2,0]`），状态 4 帧（`[-4,-2,0]` 或 `[-10,-5,-2,0]`）；语言 `[0]`。
-- 分辨率：高位 240×320，腕部 160×160（或 128×128）；先保证腕部细节，再降高位。
-- 语言：官方英文/中文指令为主；加同义改写，但不改变任务语义。
-- 动作：相对 EE 6D + gripper + pivot；按数据集统计归一化；EE 用相对 z-score，gripper 用 minmax。
-- 划分：按 episode 划分 train/val；若官方泛化数据不可得，用任务卡五轴合成做 val，并保留真实 held-out episode。
-
-### 5.3 Stage 1：WLA 底座 SFT
-
-- 初始化 `unitreerobotics/UnifoLM-WLA-1.0-Base`（6B）。
-- VLM 侧 LoRA（r=16–32），action expert 全参或 LoRA；bf16 + gradient checkpointing。
-- 损失：动作 flow matching / L1 + 辅助 joint loss + 语言 grounding（可选）。
-- 训练数据：32 任务混合采样，按任务难度/数据量做温度采样，避免 Easy 任务主导。
-- 评估：离线动作 L1/旋转误差；官方 client 回放；每任务 20 个 held-out episode。
-
-### 5.4 Stage 2：RGPM
-
-1. 解析 32 个 `info.json`，生成 `rubrics.json`：任务、评分点、权重、泛化备注。
-2. 规则弱标注：
-   - 夹爪事件阈值（开/合）从数据统计得到；
-   - 目标物体接触/位移用轻量分割+光流；
-   - 语言-视频单调对齐用 ER-1/CLIP 特征 + DTW。
-3. 人工校验 160 个 episode（5/任务），修正边界，得到 `milestone_labels_val.json`。
-4. 训练进度头：2 层 Transformer/MLP，输入 VLM 池化特征 + 本体 + 语言；单调约束；温度校准。
-5. 指标：里程碑 F1、边界 MAE、成功 AUC、停滞/回退检测的 precision/recall。
-6. 阈值 \(\tau_s,\epsilon,\delta\) 在 val 上选，按任务难度分层。
-
-### 5.5 Stage 3：W-XVC
-
-- 数据：腕部视频 + EE 位姿 + 动作；连续帧对。
-- 模型：轻量 flow predictor（如 4 层 CNN/Transformer，<50M）或复用 VLM 视觉特征 + 小解码头。
-- 损失：光流 L1 + 对比（正确动作 vs 扰动动作）+ 时序平滑。
-- 评估：流误差、一致性分数的正/负样本 AUC、遮挡子集鲁棒性。
-- 集成：只在最后里程碑/低一致性时启用精度模式；不影响常规 chunk。
-
-### 5.6 Stage 4：五轴定向增广（GS）
-
-| 轴 | 合成方法 | 训练用途 | 风险控制 |
-|---|---|---|---|
-| 位置 | 2D 平移/旋转 + 3D 目标位置扰动；保持相对动作 | 目标重定位、相对动作鲁棒性 | 不改变任务语义；人工抽检 |
-| 干扰物 | 分割 copy-paste 无关物体；随机摆放 | 语言 grounding、抗干扰 | 不遮挡目标关键区域 |
-| 背景 | 桌布颜色/纹理/光照风格化 | 视觉域鲁棒 | 保留接触阴影/几何 |
-| 未见物品 | 同类别不同颜色/形状/材质替换（任务卡备注） | 类别级 affordance | 用分割+扩散，人工筛选 |
-| 人为干扰 | 干预回放：移动物体/合上/拿走/拉回；截断后重规划 | 进度回退检测、恢复 | 仅用观测/进度监督，不强行用原动作监督 |
-
-- 混合比例：真实数据 ≥70%，合成 ≤30%；先小规模验证，再逐步加。
-- 对人为干扰，优先训练“检测+重规划”，不伪造恢复动作；若允许少量遥操作，再补 1–2 小时恢复数据。
-
-### 5.7 Stage 5：时延优化
-
-- FP8/INT8 量化、FlashAttention、CUDA graphs、TensorRT（若可用）。
-- 计划缓存：VLM 每 Kp 个 chunk 跑一次；action expert 每 chunk 跑。
-- 多端口 batch：动态 batch + 固定最大 batch；p99 压测。
-- 分辨率/历史帧消融：在精度损失 <1% 的前提下降低传输/前向成本。
-- 若 p95 仍超预算：优先增大 H（8→15），其次降 K，最后降分辨率；保持动作平滑。
-
-## 6. 推理伪代码
+## 4. 推理伪代码（v2 delta）
 
 ```python
-class CAREVLAPolicy:
+class CAREVLAPolicyV2:
+    """delta vs v1: K=1; GRE events; KPF pre-flight; PMG (default off)."""
+
     def __init__(self, cfg):
-        self.cfg = cfg
-        self.token = os.environ["UNIBOT_SUBMISSION_TOKEN"]
-        self.control_space = "ee"          # primary; joint fallback
-        self.H = cfg.chunk_size            # 8..15
-        self.model = load_wla(cfg.ckpt)    # one checkpoint
-        self.rgpm = load_head(cfg.rgpm)
-        self.wxvc = load_head(cfg.wxvc)
-        self.reset()
-
-    @property
-    def metadata(self):
-        return {
-            "control_space": self.control_space,
-            "obs_delta_indices": {
-                "observation.language": [0],
-                "observation.images.cam_left_high": [-4, -2, 0],
-                "observation.images.cam_right_high": [-4, -2, 0],
-                "observation.images.cam_left_wrist": [-4, -2, 0],
-                "observation.images.cam_right_wrist": [-4, -2, 0],
-                "observation.state.left_arm": [-4, -2, 0],
-                "observation.state.right_arm": [-4, -2, 0],
-                "observation.state.left_ee_pose_gripper_base": [-4, -2, 0],
-                "observation.state.right_ee_pose_gripper_base": [-4, -2, 0],
-                "observation.state.left_gripper": [-4, -2, 0],
-                "observation.state.right_gripper": [-4, -2, 0],
-                "observation.state.lower_body": [-4, -2, 0],
-            },
-            "image_resize": {
-                "observation.images.cam_left_high": [240, 320],
-                "observation.images.cam_right_high": [240, 320],
-                "observation.images.cam_left_wrist": [160, 160],
-                "observation.images.cam_right_wrist": [160, 160],
-            },
-            "action_chunk_size": self.H,
-            "token": self.token,
-        }
-
-    def reset(self):
-        self.buf = deque(maxlen=16)
-        self.z_plan = None
-        self.plan_age = 0
-        self.progress_hist = []
-        self.last_action = None
-        self.hold = False
+        ...
+        self.gre = GRE(cfg.gre)              # per-arm residual event detector
+        self.kpf = PreFlight(cfg.kpf)        # pinocchio FK/IK + capsule self-collision
+        self.pmg = PMG(cfg.pmg)              # enabled=False by default
+        self.regrasp_budget = 2
 
     def get_action(self, obs):
-        x = self.preprocess(obs)                  # COMPAT + normalize
+        x = self.preprocess(obs)
         self.buf.append(x)
 
-        if self.z_plan is None:
+        # 1) events: grasp residual + progress
+        ev = self.gre.update(obs, self.last_action)      # {attempt, success, fail, slip}
+        rho, p_succ = self.rgpm(x, self.z_plan, ev)
+        c = self.wxvc(x, self.last_action)
+
+        if self.should_refresh(rho, c, x, ev):
             self.z_plan = self.model.vlm_plan(x, obs["observation.language"])
-            self.plan_age = 0
 
-        rho, p_succ = self.rgpm(x, self.z_plan)
-        c_prev = self.wxvc(x, self.last_action)   # wrist consistency for gating
+        # 2) success-hold (unchanged from v1)
+        if p_succ > self.cfg.tau_success:
+            self.hold_count += 1
+            if self.hold_count >= 2:
+                return self.hold_chunk(obs)
+        else:
+            self.hold_count = 0
 
-        if self.should_refresh(rho, c_prev, x):
-            self.z_plan = self.model.vlm_plan(x, obs["observation.language"])
-            self.plan_age = 0
-        self.plan_age += 1
+        # 3) grasp failure -> scripted regrasp (budget-limited)
+        if (ev.fail or ev.slip) and self.regrasp_used < self.regrasp_budget \
+           and not self.rgpm.past_final_milestone():
+            self.regrasp_used += 1
+            return self.gre.regrasp_chunk(obs, ev)   # open -> retreat 2-3cm -> re-close
 
-        if p_succ > self.cfg.tau_success and self.progress_hist[-2:] == [rho, rho]:
-            self.hold = True
-        if self.hold:
-            return self.hold_chunk(obs)
+        # 4) action chunk, K=1 (compliance: stable action statistics, F16)
+        chunk = self.model.action_expert(x, self.z_plan, K=1)
 
-        cands = self.model.action_expert(x, self.z_plan, K=self.cfg.K)
-        best = max(cands, key=lambda a: self.score(a, x, rho, p_succ))
-        if self.score(best, x, rho, p_succ) < self.cfg.tau_J:
-            self.hold = True
-            return self.hold_chunk(obs)
+        # 5) kinematic pre-flight: hard-reject only
+        ok, reason = self.kpf.check(chunk, x)
+        if not ok:
+            self.log.warning("kpf_reject", reason)
+            chunk = self.kpf.safe_clip(chunk, x)     # clip to last feasible step + hold
+            if chunk is None:
+                return self.hold_chunk(obs)
 
-        self.progress_hist.append(rho)
-        self.last_action = best
-        return self.to_action_dict(best, obs)
+        # 6) conservative pivot modulation (default disabled)
+        chunk = self.pmg.apply(chunk, x, rho)        # no-op when disabled
 
-    def should_refresh(self, rho, c, x):
-        if self.z_plan is None:
-            return True
-        if self.plan_age >= self.cfg.Kp:
-            return True
-        if len(self.progress_hist) >= self.cfg.N_stall and \
-           rho - self.progress_hist[-self.cfg.N_stall] < self.cfg.eps:
-            return True
-        if len(self.progress_hist) >= 2 and \
-           rho < self.progress_hist[-1] - self.cfg.delta:
-            return True
-        if c < self.cfg.tau_c:
-            return True
-        return False
-
-    def score(self, a, x, rho, p_succ):
-        c_i = self.wxvc(x, a)                    # per-candidate consistency
-        return (self.cfg.alpha * self.rgpm.delta_rho(x, a)
-                + self.cfg.beta * p_succ
-                + self.cfg.gamma * c_i
-                + self.cfg.delta * smoothness(a)
-                - self.cfg.eta * dist(a, self.last_action))
-
-    def hold_chunk(self, obs):
-        T = self.H
-        ee_l = np.tile(obs["observation.state.left_ee_pose_gripper_base"][-1], (T, 1))
-        ee_r = np.tile(obs["observation.state.right_ee_pose_gripper_base"][-1], (T, 1))
-        grip_l = np.tile(obs["observation.state.left_gripper"][-1], (T, 1))
-        grip_r = np.tile(obs["observation.state.right_gripper"][-1], (T, 1))
-        pivot = np.tile(self.cfg.pivot_mean, (T, 1))
-        return {
-            "meta.token": self.token,
-            "action.left_ee_pose_gripper_base": ee_l.astype(np.float32),
-            "action.right_ee_pose_gripper_base": ee_r.astype(np.float32),
-            "action.left_gripper": grip_l.astype(np.float32),
-            "action.right_gripper": grip_r.astype(np.float32),
-            "action.pivot": pivot.astype(np.float32),
-        }
+        self.last_action = chunk
+        return self.to_action_dict(chunk, obs)
 ```
-
-**说明**：
-- `rgpm.delta_rho(x, a)` 是“执行该候选块后进度增量的预测”；训练时用相邻 chunk 的标签差监督。
-- `hold_chunk` 保持当前 EE/夹爪/pivot；若夹爪需要保持抓取，使用当前 gripper 值，不切换到 0。
-- `control_space="ee"` 为主；若官方或客户端对 EE 支持有差异，切 `joint`，用辅助 joint head 输出绝对关节目标。
-
-## 7. 服务端伪代码
 
 ```python
-class PortSession:
-    def __init__(self, backend, token):
-        self.backend = backend
-        self.policy = CAREVLAPolicy(...)   # per-port state, shared weights
-        self.token = token
+class GRE:
+    """gripper command-vs-observation residual events (per arm)."""
+    def __init__(self, th):
+        self.th = th; self.prev_cmd = None; self.state = "idle"; self.t = 0
 
-    def reset(self):
-        self.policy.reset()
+    def update(self, obs, last_action):
+        g_obs = obs["observation.state.left_gripper"][-1]
+        g_cmd = last_action["action.left_gripper"][-1] if last_action else None
+        ev = Event()
+        if g_cmd is None:
+            self.t += 1
+            return ev
+        if self.state == "idle" and g_cmd < self.th.close and self.prev_cmd > self.th.open:
+            self.state, self.t_close = "closing", self.t          # attempt
+        if self.state == "closing" and self.t - self.t_close >= self.th.tau:
+            if g_obs < self.th.bottom:
+                ev.fail = True                     # bottomed out: nothing in gripper
+            elif self.th.low <= g_obs <= self.th.high:
+                ev.success = True                  # stopped on an object
+            self.state = "idle"
+        if ev.success and g_obs < self.th.slip:
+            ev.slip = True                         # drifted toward closed after success
+        self.prev_cmd, self.t = g_cmd, self.t + 1
+        return ev
 
-    def get_action(self, obs):
-        return self.policy.get_action(obs)
-
-
-class SharedBackend:
-    def __init__(self, model, max_batch=4, latency_budget=0.25):
-        self.model = model
-        self.q = asyncio.Queue()
-        self.max_batch = max_batch
-        self.latency_budget = latency_budget
-        self.metrics = Metrics()
-
-    async def infer(self, request):
-        await self.q.put(request)
-        return await request.future
-
-    async def loop(self):
-        while True:
-            batch = await self._collect(self.max_batch, self.latency_budget)
-            try:
-                outputs = self.model.batch_forward([b.x for b in batch])
-                for b, y in zip(batch, outputs):
-                    b.future.set_result(y)
-            except Exception as e:
-                for b in batch:
-                    b.future.set_exception(e)
-
-
-async def serve(ports, backend):
-    servers = []
-    for p in ports:
-        session = PortSession(backend, token)
-        servers.append(await start_ws_server(p, session))
-    await asyncio.gather(*servers)
+    def regrasp_chunk(self, obs, ev):
+        traj = build_retraj(obs, retreat=0.025, wrist_fix=True)  # open->retreat->close
+        return pad_to_T(traj, self.cfg.H)
 ```
 
-**调度要点**：
-- `_collect` 最多等 `latency_budget`，凑不满 batch 也发；避免尾延迟。
-- 每端口一个 `PortSession`，`reset` 清空该端口所有状态；禁止跨端口共享 buffer。
-- 失败回退：模型异常/超时 → 返回上一块安全动作或 hold；记录 `fallback_count`。
-- 监控：p50/p95/p99、batch size、队列长度、fallback、动作范数/异常值；与官方“交互质量”对齐。
+```python
+# gdt/preflight.py — offline twin calibrates; online checker is engine-free
+class PreFlight:
+    def check(self, chunk, obs):
+        q = stack(obs["observation.state.left_arm"][-1],
+                  obs["observation.state.right_arm"][-1])
+        for ee in chunk_ee_pose(chunk):                 # ee control space
+            ok, qk = self.ik(ee, q_init=q)
+            if not ok:                  return False, "ik_no_solution"
+            if self.vel_exceeds(q, qk): return False, "joint_velocity"
+            if self.self_collision(qk): return False, "self_collision"
+            q = qk
+        return True, None
+```
 
-## 8. 实验矩阵
+```yaml
+# gdt/interference/hang_the_cup.yaml — scripts mirror task-card human notes
+hang_the_cup:
+  table_height: 0.75
+  props: [cup, rack]
+  interference:
+    - at_progress: 0.50        # human_1_note: 杯子向后
+      action: push_object { obj: cup, dxyz: [-0.05, 0, 0] }
+    - at_progress: 0.80        # human_4_note: 杯子向右
+      action: push_object { obj: cup, dxyz: [0, -0.05, 0] }
+```
 
-| 编号 | 实验 | 目的 | 数据/指标 |
+## 5. 服务端（不变）
+
+v1 §7 的 SharedBackend / PortSession 原样保留；v2 变化仅在 policy 内部（K=1、GRE、KPF、PMG）。合规重申：单 checkpoint、辅助头可关断、每端口独立 session/reset、p50/p95/p99 与 fallback 监控、动作统计规律性报告（F16）。
+
+## 6. 实验矩阵（v2）
+
+| 编号 | 实验 | 目的 | 指标/判据 |
 |---|---|---|---|
-| E0 | COMPAT 回放 | 验证相机/动作/时序/时延 | 2–3 任务；shape/dtype/时延 |
-| E1 | 离线动作/进度 | 底座 SFT + RGPM + W-XVC 是否可学 | 动作 L1/旋转误差、里程碑 F1、成功 AUC |
-| E2 | 回放/扰动 | 五轴合成与干扰恢复 | held-out episode；进度/恢复率 |
-| E3 | 真机 32×10 | 最终排名指标 | 成功率、步骤分、泛化轴分解 |
-| E4 | 消融 | 每个模块的增益 | base / +RGPM / +W-XVC / +LCES / +GS |
-| E5 | 时延 | 是否满足 chunk 预算 | p50/p95/p99、batch、fallback |
-| E6 | 合规 | 单模型/无外部调用 | 检查点 hash、辅助头开关、日志 |
+| E0 | COMPAT 回放（含 gripper 语义验证） | 指令/观测单位、时序、映射、时延基线 | GRE 参数可标定；latency_baseline.json |
+| E1 | WLA SFT 底座 | 离线动作质量 | 动作 L1/旋转误差 |
+| E2 | RGPM 训练与校准 | 里程碑头可用性 | 里程碑 F1、成功 AUC、回退检测 P/R |
+| E3 | W-XVC | 一致性门控 | 流误差、正/负样本 AUC |
+| E4 | GRE 重抓消融 | 失败注入→恢复率 | 离线回放：失败检出率、重抓成功率、误触发率 |
+| E5 | GDT/KPF | 预检有效性 | 拦截的不可行块比例、误杀率（真机抽查） |
+| E6 | GS+GDT 投影 | 五轴增广 | 按轴 held-out 表现 |
+| E7 | 时延/多端口 | p95 < H/30 | p50/p95/p99、fallback |
+| E8 | 真机 32×10 | 最终指标 | 成功率、步骤分、泛化轴分解 |
+| E9 | PMG 灰度（若 E5+MJX 通过） | pivot 调制收益/风险 | 位置轴成功率、失稳次数（默认关） |
+| E10 | 合规审计 | 单模型/动作规律性 | 检查点 hash、动作统计报告 |
 
-**基线**：WLA-1.0-Base zero-shot；WLA-1.0 SFT；VLA-0 SFT；榜单前 8（若可复现/可获取）。
-**成功标准**：相对最强基线 +2% 绝对成功率；步骤分 +3；p95 时延 < H/30；动作异常率不升；无合规告警。
+**成功标准**：相对自建最强基线 +3% 绝对成功率（重抓+里程碑+预检合计）；步骤分 +3；p95 < H/30；无合规告警。
 
-## 9. 风险/回退表
+## 7. 风险与回退（v2 增量）
 
-| 编号 | 风险 | 触发信号 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R1 | 单模型合规解释 | 官方质疑辅助头 | 单 checkpoint、共享 backbone、文档、辅助头可关 | 关闭 RGPM/W-XVC，仅 WLA |
-| R2 | 进度弱标注噪声 | val F1 低 | 人工子集、单调约束、置信度加权 | 成功二分类/无进度头 |
-| R3 | 腕眼遮挡/模糊 | 一致性低但视觉正常 | 仅门控、阈值保守、高位兜底 | 开环 VLA |
-| R4 | 时延尾延迟 | p99 > H/30 | 固定 K、动态 batch、计划缓存、降分辨率 | 缓存计划/hold |
-| R5 | 增广域 gap | 合成 val 好、真实 val 差 | 降合成比例、真实优先、离线筛选 | 关闭 GS |
-| R6 | 人为干扰恢复不足 | 回退检测多、恢复率低 | 短 chunk、重规划、恢复原语 | 保守重试/hold |
-| R7 | 相机映射错 | 回放画面/动作不对 | COMPAT 先行、官方 client 校验 | 只用挑战可用模态 |
-| R8 | EE 控制空间差异 | 动作被拒/抖动 | joint 辅助头、切换 control_space | joint 空间 |
-| R9 | 进度头过拟合任务 | 跨任务 F1 掉 | 任务 embedding 共享、跨任务训练、正则 | 任务无关成功头 |
-| R10 | 候选选择导致动作异常 | 动作范数/方差异常 | 固定 K/种子、平滑惩罚、异常检测 | K=1，仅 hold/replan |
-| R11 | 榜单/规则更新 | 官方页面变化 | 每周复核、配置化 | 以官方最新为准 |
-| R12 | 多端口状态泄漏 | 跨端口行为异常 | 每端口 session、reset 清空、隔离测试 | 每端口独立进程 |
+| 编号 | 风险 | 缓解 | 回退 |
+|---|---|---|---|
+| R13 | pivot 调制致失稳 | 限幅、MJX 离线检查、单任务灰度 | PMG 默认关闭 |
+| R14 | KPF 误杀可行块 | 只拦硬违规、其余打日志、误杀率进 E5 | 关闭 KPF |
+| R15 | gripper 指令/观测语义不符预期 | E0 先行、按任务开关 GRE | 关闭 GRE |
+| R16 | 专利图景变化/检索盲区 | 每周复查、差异化记录留痕 | 赛后技术报告防御性公开 |
+| R17 | Runs 视频上线打乱诊断结论 | 视频诊断做成增量更新而非推翻 | 维持自建基线路线 |
 
-## 10. 交付物
+（v1 R1–R12 继续有效。）
+
+## 8. 交付物（v2 目录树增量）
 
 ```text
 care_vla/
-├── compat/
-│   ├── camera_map.yaml
-│   ├── replay_dataset.py
-│   ├── validate_shapes.py
-│   └── latency_bench.py
-├── train/
-│   ├── sft_wla.py
-│   ├── progress_head.py
-│   ├── wrist_eye.py
-│   ├── augment_five_axes.py
-│   └── configs/
-│       ├── base.yaml
-│       ├── chunk10.yaml
-│       └── chunk15.yaml
-├── serve/
-│   ├── policy.py
-│   ├── backend.py
-│   ├── scheduler.py
-│   └── monitor.py
-├── eval/
-│   ├── offline_metrics.py
-│   ├── ablation.py
-│   └── real_protocol.md
-└── reports/
-    ├── diagnosis.md
-    ├── ablation.md
-    └── latency.md
+├── compat/          # + gripper_semantics.py（GRE 语义验证）
+├── gre/
+│   ├── events.py        # GRE 检测器
+│   ├── regrasp.py       # 重抓原语
+│   └── calib_stats.py   # 32 任务残差统计
+├── gdt/
+│   ├── twin/            # URDF/MJX 导入 + 桌面场景
+│   ├── preflight.py     # KPF 在线预检（pinocchio）
+│   ├── interference/    # 干扰剧本 YAML
+│   └── projection.py    # GS 位置轴可达性投影
+├── pmg/
+│   └── pivot_head.py    # 限幅残差头（默认 off）
+├── ip/
+│   ├── fto_license.md   # Apache-2.0 等许可审计
+│   ├── prior_art.md     # 专利扫描记录（GDM 等）
+│   └── monitoring.md    # Runs 视频/官网/专利周检流程
+├── train/ serve/ eval/ reports/   # 同 v1
 ```
 
-**里程碑**：
-- W1：COMPAT + 数据回放 + 时延基线。
-- W2–W3：WLA SFT + 离线动作评估。
-- W4：RGPM 弱标注 + 训练 + 校准。
-- W5：W-XVC + 精度模式。
-- W6：LCES 多端口 + 压测。
-- W7：GS 五轴 + 消融。
-- W8：真机 32×10 + 报告。
+里程碑：W1 COMPAT+GRE 语义 → W2 SFT → W3 RGPM（GRE 标签）→ W4 GDT+KPF → W5 W-XVC → W6 LCES 压测 → W7 GS+消融 → W8 真机 32×10 → W9 IPS 报告。
 
-## 11. 参考来源（检索日期 2026-12-07）
+## 9. 专利/情报扫描方法与 TODO（F23）
 
-1. UniBot 官网首页/任务页/排行榜：https://unibot.unitree.com/ 、https://unibot.unitree.com/challenges.html 、https://unibot.unitree.com/leaderboard.html
-2. 参赛手册（中）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
-3. Participant Handbook（英）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-4. 提交模板与接口：https://github.com/unitreerobotics/unibot_submission
-5. 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-6. HangCup 数据统计：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/stats.json
-7. 任务卡示例：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json?v=2026-07 （其余 31 个同构 URL）
-8. UnifoLM-WLA-1.0：https://unigen-x.github.io/unifolm-wla.github.io/ 、https://github.com/unitreerobotics/unifolm-wla
-9. WLA 动作/状态规范：https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/robot_action_state_processing_en.md
-10. WLA 训练文档：https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md
-11. UnifoLM-VLA-0：https://unigen-x.github.io/unifolm-vla.github.io/
-12. WLA-1.0-Base 权重：https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
+- 方法：Google Patents XHR 被反爬 → DuckDuckGo html 端点 `site:patents.google.com` 检索（本轮限流，仅完成"任务进度估计"方向）；补充通道：Espacenet classic、USPTO PatFT/AppFT、FreePatentsOnline。
+- TODO（下周）：①eye-in-hand 视觉伺服专利族（US/EP/CN 主要申请人）；②抓取成功检测（电流/位置残差）专利族；③动作分块（action chunk）推理相关专利；④云端机器人推理 FTO 复核；⑤runs.html 上线监控（失败视频诊断）。
+- 防御性公开清单（赛后）：评分点弱监督序数头、GRE 指令-观测残差事件、rubric 条件化块评分、干扰剧本孪生回放。
+
+## 10. 参考来源（检索日期 2026-12-07）
+
+1. UniBot 官网：https://unibot.unitree.com/ ；任务页 https://unibot.unitree.com/challenges.html ；排行榜（当前空快照）https://unibot.unitree.com/leaderboard.html ；运行记录（空，承诺评测视频）https://unibot.unitree.com/runs.html
+2. 参赛手册（中）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ；（英）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+3. 提交模板与接口（§3 动作目录、§6 交互质量）：https://github.com/unitreerobotics/unibot_submission
+4. 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+5. HangCup 任务卡：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json
+6. HangCup 特征表：https://datasets-server.huggingface.co/info?dataset=unitreerobotics%2FG1_Dex1_HangCup
+7. UnifoLM-WLA-1.0-Base（Apache-2.0）：https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
+8. WLA 项目页/训练文档：https://unigen-x.github.io/unifolm-wla.github.io/ ；https://github.com/unitreerobotics/unifolm-wla
+9. GDM 专利申请（任务进度估计）：https://patents.google.com/patent/US20260094437A1/en （WO2026075893A1 同族）
+10. unitree_ros（g1_description 等）：https://github.com/unitreerobotics/unitree_ros
+11. MuJoCo Menagerie unitree_g1：https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1
+12. 社区 Gazebo+G1 先例：https://github.com/sudo-apt-life-update/Gazebo-Manipulation ；https://github.com/yangyang1978-1/g1-parcel-sorting-sim ；https://github.com/shaoxiang/awesome-unitree-robots
+13. r4 历史快照（榜单 8 条、29.7%/39.0）：r4 轮记录，现不可公开复现（F13）
 <!-- ARTIFACT:END -->
