@@ -9146,3 +9146,4 @@
 {"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261207-045741-r1", "changed": ["idea", "artifact"], "ts": "2026-12-07 05:52:32"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-07 06:34:32"}
 {"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261207-045741-r1", "changed": ["idea", "artifact"], "ts": "2026-12-07 06:34:32"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-07 07:19:34"}
