@@ -351,12 +351,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is not None:
-        # list/dict/bytes/set 是结构化值，str() 只会得到 Python repr
-        # （如 "['ws']"），必须带字段名拒绝；标量（含数字）照常 str() 接受
-        _reject_non_text(raw_ws, "workspace")
-        if isinstance(raw_ws, (list, dict)):
-            raise ValueError("workspace")
+    if raw_ws is not None and not isinstance(raw_ws, (str, int, float)):
+        raise ValueError("workspace")
     workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
