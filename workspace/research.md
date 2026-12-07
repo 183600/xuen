@@ -919,5 +919,4 @@ $$\xrightarrow{\ \text{VLA 语言条件}\ }\ \xrightarrow{\ \text{Small-Shot 元
 **一句话**：VLA 语言分布偏移（R-T14）把零-shot 迁移的潜在收益转化为实际性能风险——若测试语言描述覆盖的物体/类别组合未在训练 CLIP 中出现，语言条件 $\tilde o$ 的错误映射会同时误导 E-Front 后验、Scene-Ont 场景分类与材料板 Top-2 路由，导致系统在错误的语义区域做正确的选择，且无在线语言适配通道（CLIP 固 freeze），最终可能语义错配导致 SR 跌破基线，预算在错误策略上浪费。
 
 --- 产物区更新开始 ---
-
 <!-- IDEA:END -->
