@@ -453,671 +453,1161 @@ def joint_loop():
 
 
 <!-- ARTIFACT:START -->
-# GSC-V1：抓取锚点驱动的技能组合与测试时最优控制
+# SCALE：分值编译自动机、结构预算与可用性契约（GSC-V2）
 
-> 版本：v1（2026-12-07）｜面向 Unitree UniBot World Challenge / UniBot-V1
-> 一句话：以抓取/放置位姿为几何锚点，把 32 项任务拆成可验证的 transport/interaction 技能单元，用 chunk 级 EE-MPC 精修接触密集阶段；最终交付一个 checkpoint、一个 policy server。
-> 目标不是“再大一点的端到端 VLA”，而是“在官方评分结构上更稳、更可恢复、更省延迟”的单模型闭环。
+> 产物版本：GSC-V2｜日期：2026-12-07｜平台：Unitree G1 / UniBot-V1
+> 一句话：把 94 个官方评分点编译成**可验证、可撤销、可恢复的守卫层次状态机**，让符号状态决定技能专家与采样预算，再用 U-CARD 可用性契约约束提交。
 
-## 0. 事实基线（先排除噪声）
+## 0. 结论先行
 
-- 官方任务集：32 项真实桌面任务，32,000 条演示，169 小时；Unitree G1；平均成功率 + 步骤分综合排序；5 类泛化（位置变化、干扰物、背景差异、未见物体、人为干扰）。
-- 当前 `runs.html` / `leaderboard.html` 为“即将发布 Coming Soon”；页面源码明确说明表格数据是随机生成占位。此前流传的 22.8%/30.6%/27.9% 等数字不能作为真实榜单证据。因此本方案不围绕未知排名做 SOTA 追逐，而围绕官方任务与评分点做第一性优化。
-- 任务 JSON 可读：每个任务 100 分、2–5 个评分点；32 任务共 94 个评分点；单点 20/25/30/40/50 分；难度为容易 12、中等 12、困难 8。大量任务第一步就是抓取/拿起/放入，价值 25–50 分。
-- 数据：LeRobot v3.0；4 路相机（head stereo left/right 为 rectified，wrist left/right）；480×640、30 fps；单任务约 1,000 episodes；状态含关节、夹爪、EE pose（base/torso，6D）、torso/D435 pose；动作含关节、EE pose、base_command、pivot；Dex1 夹爪 5.5–0.0。
-- 接口：一个 policy 类，`get_action(obs)` 返回 action chunk；action 60 维；state 54/60 维；控制空间 `joint` 或 `ee`；chunk ≤ 60；4 相机；多机器人从 8765 连续端口接入；评测监控延迟与动作统计。
-- 规则未知：评分公式、外部数据/预训练模型政策、是否强制单 checkpoint、控制频率/超时。保守假设：只使用公开数据 + 开源预训练模型；32 任务共享一个 checkpoint；评测期不做训练/在线学习；不依赖外部 API。
+UniBot 的评分结构不是“完成/未完成”的二值判断，而是 32 个任务、94 个评分点、每任务 2–5 个阶段、单点 20/25/30/40/50 分的**部分得分系统**。官方人为干扰还会撤销已完成状态（叠好的毛巾被翻开、拉好的拉链被拉开、拧开的瓶子被拧回去、合上的笔盒被重新打开）。因此，最优策略不是“训练一个更大的端到端 VLA 然后祈祷”，而是：
 
-## 1. 设计原则
+1. **把评分点编译成任务自动机**：每个评分点对应状态/子目标，每个转移有物理守卫和校准 verifier。
+2. **维护双账本**：`L+` 记录“曾经达成”，`L-` 记录“当前有效”，二者之差是风险分；结束前做审计/修复。
+3. **让状态决定算力**：接触/恢复状态用全模型、多相机、多采样步；运输/审计状态用稀疏专家、少相机、少步数。
+4. **用 U-CARD 约束提交**：接口契约、延迟、鲁棒性、安全、恢复、可复现、分数保真，全部变成可执行的通过/不通过门槛。
 
-1. **锚点优先于像素**：先估计“抓哪里/放哪里”，再让 VLA 生成动作；几何锚点同时用于 token、技能终止和 MPC 终端代价。
-2. **运输与交互分离**：自由空间运输用 VLA chunk；接触密集交互用锚点 + 控制。不同阶段用不同控制律。
-3. **验证后再转移**：每个技能有可观测的成功/失败条件；失败局部恢复，不把错误级联到下一阶段。
-4. **一个 checkpoint，多个头**：共享 VLA 主干 + 技能 embedding + 技能动作头 + 抓取/进度/验证头；不做多模型注册表/集成。
-5. **步骤分优先**：先保证可观测的阶段完成，再追求最终成功；独立子目标按“期望得分/置信度”排序。
-6. **延迟是硬约束**：MPC 只在 interaction 阶段启用；异步 chunk、量化、缓存、超时守卫。
+SCALE 的“新”不在单个模块，而在**联合设计**：状态机定义何时做什么，结构优化定义用多少算力做，可用性契约定义在真实远程评测下是否可信。
 
-## 2. 系统架构
+## 1. 事实基线
+
+### 1.1 赛事与规则
+
+| 项目 | 事实 | 来源 |
+|---|---|---|
+| 平台 | Unitree G1 人形机器人，Dex1 手 | 官方站/手册 |
+| 任务 | 32 项真实桌面操作，抓取/放置/双臂协调 | `challenges.html` |
+| 数据 | 32,000 条演示，169 小时 | 官方站 |
+| 泛化 | 位置、干扰物、背景、未见物体、人为干扰 | 官方站/手册 |
+| 赛道 | 仅 Generalist Model Track；一个模型完成全部 32 任务 | 手册 |
+| 运行 | 每任务 10 次，5 类泛化各 2 次 | 手册 |
+| 排名 | 总平均成功率 → 总平均步骤分 → 更早提交 | 手册 |
+| 评测 | 选手自部署推理服务；官方远程调用；单任务调试不计分 | 手册/README |
+| 监控 | 记录每步延迟、延迟波动、动作统计规律；可能展示并用于可信度评估 | README v2 |
+
+### 1.2 评分点统计
+
+- 94 个评分点，3200 总分；每任务满分 100。
+- 25/32 个任务只有 2–3 个评分点；显式自动机完全可行。
+- 50/40 分点合计 36 个，1660 分，占 51.9%；高价值点集中在少数阶段。
+
+| 每任务点数 | 任务数 | 占比 |
+|---:|---:|---:|
+| 2 | 11 | 34.4% |
+| 3 | 14 | 43.8% |
+| 4 | 5 | 15.6% |
+| 5 | 2 | 6.3% |
+
+| 单点分值 | 点数 | 合计 | 占总分 |
+|---:|---:|---:|---:|
+| 50 | 22 | 1100 | 34.4% |
+| 40 | 14 | 560 | 17.5% |
+| 30 | 28 | 840 | 26.3% |
+| 25 | 20 | 500 | 15.6% |
+| 20 | 10 | 200 | 6.3% |
+
+### 1.3 接口 v2（必须以当前 README 为准）
+
+| 项目 | 事实 |
+|---|---|
+| 相机 | `cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`，480×640×3 uint8 RGB |
+| 状态 | `left_arm`/`right_arm` 各 7；`left_ee_pose_gripper_base`/`right_ee_pose_gripper_base` 各 6（xyz+rpy）；`left_gripper`/`right_gripper` 各 1；`lower_body` 15；`language` 字符串 |
+| 动作 | `joint`：7+7+1+1+7；`ee`：6+6+1+1+7；双臂 + 夹爪 + 底盘/腰部；不含未来帧 |
+| 元数据 | `control_space`（joint/ee 互斥）、`obs_delta_indices`、`image_resize`、`action_chunk_size`（int ≥1，示例 8）、`token` |
+| 生命周期 | `reset()` 每个 episode 调用一次；`get_action` 每次带 `meta.token` |
+| 部署 | 选手自托管；官方远程调用；N 台机器人、N 个连续端口（N 由官方另行公布，必须精确匹配）；多端口可共享后端但必须状态隔离 |
+| 约束 | 不用未来观测；不读隐藏状态；动作必须有限、形状正确；单模型 |
+
+**旧轮修正**：不是 60 维 action、不是 4×4 EE pose、不是 chunk ≤60、不是固定单端口 8765。8765 是示例起始端口；实际是 N 台机器人、N 个连续端口，N 由官方另行公布。评测控制频率/超时也未在 README 明确，需 E0 实测。
+
+## 2. 核心观察：分数不是单调进度条
+
+### 2.1 官方人为干扰会撤销评分点
+
+从任务 JSON 的 human_1/human_4 备注可见：
+
+| 任务 | 干扰 | 对评分点的影响 |
+|---|---|---|
+| FoldTowel | 把叠好的毛巾重新展开 | 折叠点可能失效 |
+| ZipUp | 拉上拉链后再拉开 | 拉链点失效 |
+| PourOutMedicine | 拧开瓶盖后再拧回去 | 打开点失效 |
+| OrganizeStationery | 合上笔盒后手动打开 | 收纳点失效 |
+| ToolboxStorage | 移动胶带等物品 | 干扰收纳，可能破坏已收纳状态 |
+| PackPhone | 移开外壳盖 | 合盖/装配状态可能被破坏 |
+
+这意味着：
+
+- 如果官方按**最终状态**评分，已得分可以被撤销；
+- 如果官方按**过程**评分，已得分可以锁存；
+- 官方公式未完整确认，必须对两种语义都稳健。
+
+### 2.2 单调进度假设的后果
+
+PGX、ProbeAct、MUCO 等状态机大多以“阶段完成即前进”为主，没有“已得分但可能丢失”的概念。在 UniBot 上，这会导致：
+
+- 过早结束：毛巾已叠好但被人为展开，最后按终态评分丢分；
+- 过度修复：为低价值点反复审计，消耗时间，导致高价值点来不及做；
+- 无法决策：不知道当前“风险分”是多少，无法判断继续修复还是结束。
+
+因此 SCALE 的核心不是“状态机”，而是**带风险账本的状态机**。
+
+## 3. 设计原则
+
+1. **分数是状态变量，不是奖励标量**：评分点有效性进入状态，参与守卫和转移。
+2. **验证后再转移**：每个转移至少一个物理/视觉证据；没有证据就停留在当前状态或恢复。
+3. **可逆状态必须有审计环**：高价值、可逆的点在结束前复查；低价值、不可逆的点快速通过。
+4. **状态决定算力**：接触/恢复全量，运输/审计轻量；不追求全局最大模型。
+5. **单一 checkpoint**：共享主干 + 技能专家 + verifier + 分值头；推理期不调用外部模型/API。
+6. **可用性是约束，不是事后指标**：U-CARD P0 不通过，分数再高也不提交。
+7. **有界恢复**：重试、回退、换锚点、重新抓取、跳过、结束，全部有预算/冷却/上限。
+8. **对未知稳健**：官方评分语义、时间预算、控制频率未完全确认时，用双账本、保守阈值和可回退策略。
+
+## 4. 系统总览
 
 ```
-obs: 4 cameras + joint/EE state + language
-  │
-  ├─ Perception (10–15 Hz, cached)
-  │    ├─ rectified stereo depth (or monocular + scale)
-  │    ├─ open-vocab detection/segmentation (language)
-  │    ├─ object pose/shape (category-level or open-set)
-  │    └─ grasp/place anchor proposer (top-K, quality, confidence)
-  │
-  ├─ Backbone: VLA (UnifoLM-WLA-1.0 6B / Spirit-v1.5 4B)
-  │    ├─ visual/language tokens
-  │    ├─ anchor tokens (SE(3) + width + quality + mask embedding)
-  │    ├─ skill token + progress token
-  │    └─ heads: transport chunk | interaction chunk | gripper | base
-  │
-  ├─ Skill Composer
-  │    ├─ skill policy / transition model
-  │    ├─ verifier (success/fail/progress)
-  │    └─ recovery + score-aware scheduler
-  │
-  ├─ Control
-  │    ├─ transport: VLA chunk + smoothing
-  │    └─ interaction: anchor-MPPI (EE space, 10–30 Hz)
-  │
-  └─ Server: async inference, per-port state, chunk blending, latency guard
+                        ┌─────────────────────────────────────┐
+                        │            SCALE Runtime            │
+                        │                                     │
+  observations ────────►│  U0 Contract Check                  │
+                        │      │                              │
+                        │      ▼                              │
+                        │  Verifier / Progress / Score Heads  │
+                        │      │                              │
+                        │      ▼                              │
+                        │  Dual Ledger  L+ / L-  ──► gap      │
+                        │      │                              │
+                        │      ▼                              │
+                        │  Score-Aware Scheduler (SMDP)       │
+                        │      │                              │
+                        │      ▼                              │
+                        │  Guarded HSM (task automaton)       │
+                        │      │                              │
+                        │      ▼                              │
+                        │  Skill Router ─► Sparse Experts     │
+                        │      │              │               │
+                        │      ▼              ▼               │
+                        │  Anytime Flow   Observation Gate   │
+                        │      └──────┬───────┘               │
+                        │             ▼                       │
+                        │  Action Chunk + Safety Filter       │
+                        └─────────────┬───────────────────────┘
+                                      │
+                                      ▼
+                              actions to G1
 ```
 
-数据流：`obs → anchors → skill → nominal chunk → (optional) MPC refine → verifier/progress → action chunk`。
-
-## 3. 形式化
-
-**观测**：
-```
-o_t = (I_t^HL, I_t^HR, I_t^WL, I_t^WR, q_t, x_t^L, x_t^R, l)
-```
-其中 `q_t` 为关节/夹爪，`x_t^L/R ∈ SE(3)` 为左右 EE pose，`l` 为语言。
-
-**动作**（接口层 60 维；内部可只用 EE 子空间）：
-```
-a_t = (Δx_t^L, Δx_t^R, g_t^L, g_t^R)
-```
-chunk 长度 `H ≤ 60`，推荐 30；输出频率与评测一致。
-
-**抓取/放置锚点**：
-```
-G_t = {(T_i, w_i, c_i, m_i)}_{i=1..K},  T_i ∈ SE(3), w_i ∈ [0,1], c_i ∈ [0,1]
-P_t = {(T_j, p_j)}_{j=1..M}
-```
-`w_i` 为抓取质量（力闭合/碰撞/可达性），`c_i` 为置信度，`m_i` 为物体 mask/类别 embedding。
-
-**技能**：
-```
-z_t ∈ Z = {APPROACH, GRASP, LIFT, MOVE, PLACE, INSERT, PULL,
-           ROTATE, POUR, FOLD, ZIP, UNLOCK, CLOSE, HANDOVER}
-π_θ(a_{t:t+H} | o_t, G_t, P_t, z_t)
-z_{t+1} ~ T_ψ(z_t, o_t, p_t, G_t)
-```
-`p_t ∈ [0,1]` 为进度；`T_ψ` 为技能转移模型。
-
-**验证器**：
-```
-V_φ(o_t, z_t, G_t) → (success, fail, progress)
-```
-
-**锚点 MPC**：
-```
-min_{u_{0:H-1}} J = ||p_H - p*||_{W_p}^2 + ||Log(R_H^T R*)||_{W_r}^2
-  + Σ_k ||u_k||_{W_u}^2 + ||u_k - u_{k-1}||_{W_s}^2
-  + λ_col C_col(τ; P) + λ_joint C_joint(q_k) + λ_bi C_bi(T_L,k, T_R,k)
-s.t. x_{k+1} = f(x_k, u_k)
-```
-`f = f_kin + f_res_θ`：G1 运动学 + 学习残差；`P` 为场景点云；`C_bi` 为双臂相对位姿约束。
-
-**MPPI 更新**：
-```
-for m = 1..M:
-    U_m ~ N(U_mean, Σ)
-    roll out f under U_m
-    J_m = cost(rollout)
-w_m = softmax(-J_m / λ)
-U_mean = Σ_m w_m U_m
-```
-`M=128–256`，2–3 次迭代；warm start 用 VLA chunk。
-
-## 4. 创新点 A1：双目几何抓取/放置锚点
-
-### 4.1 动机
-
-- 官方评分点中，抓取/拿起/放入经常是第一步，值 25–50 分；抓取失败会直接丢掉第一段分数并导致后续无法执行。
-- 5 类泛化中的“未见物体、位置变化、干扰物”首先冲击抓取；纯 RGB 端到端 VLA 缺少米制几何，容易在遮挡/透明物体/密集场景中失手。
-- 数据里有 rectified 双目、腕部相机、夹爪状态和 EE pose，天然支持“从 demo 自监督抓取标签”。
-
-### 4.2 与现有方案差异
-
-- 不是直接调用 AnyGrasp 做开环抓取；而是“物体位姿/形状 + 对跖采样 + 学习残差 + 置信度门控”的模块化锚点，证据上在 clutter/force closure 更稳（arXiv:2605.26944）。
-- 不是只做 2D 热力图；输出 6-DoF SE(3) + 夹爪宽度 + 质量分，直接作为 VLA token 与 MPC 终端约束。
-- 不是只服务抓取；同一套锚点也生成放置位姿（杯架标记、盘子颜色、盒子槽位、网口、插座），把“抓”和“放”统一为几何目标。
-
-### 4.3 技术可行性
-
-- 输入：`head_stereo_left/right`（README 标注 rectified）+ `wrist_left/right`；可用 SGBM/RAFT-Stereo/FoundationStereo 估深；若无内参/基线，用 G1 已知相机参数或单目深度 + 夹爪尺度校准，锚点置信度门控。
-- 物体：语言 grounding（Grounding DINO/SAM 2）→ mask → 点云；物体位姿用 FoundationPose/类别级模型；未见物体用开放集形状先验/补全，失败回退 AnyGrasp/GraspVLA。
-- 标签：demo 中夹爪从 open 到 close 的时刻，取该帧 EE pose 作为正样本；对平移/旋转/夹爪宽度扰动生成负样本；用物体 mask 排除错误物体；32k demo 足够任务内自监督。
-- 训练：小型 anchor head（MLP/Transformer）接在 VLA 视觉特征或点云编码器上；预测 `T_i, w_i, c_i`；推理 top-K + NMS。
-- 资源：1–2 张 A100 训练 anchor head；推理与 VLA 共享视觉编码，额外 <20 ms；存储 32 任务数据（可降采样到 240p/10 fps 训练）。
-
-### 4.4 所需资源
-
-- 数据：32 任务 demo + 自动抓取标签；公开抓取数据/仿真负样本作为补充。
-- 算力：1–2×A100 训练 anchor head；推理与 VLA 共享视觉编码，额外 <20 ms。
-- 接口：仅需 4 相机 + EE/关节状态；不依赖力/力矩；深度可由双目计算。
-- 存储：32 任务视频可降采样到 240p/10–15 fps 训练，关键帧全分辨率。
-
-### 4.5 落地步骤
-
-1. 解析 32 任务数据：对齐 `observation.state.*_ee_pose_gripper_base`、`left/right_gripper`、`action.*`，提取夹爪闭合事件。
-2. 生成抓取标签：正样本 + 扰动负样本 + 跨物体硬负样本；按任务/物体分层。
-3. 实现锚点 proposer：点云采样、对跖候选、力闭合/碰撞/可达性评分；接一个学习残差头。
-4. 接入 VLA：把 top-K 锚点编码为 tokens（SE(3) 6D + width + quality + mask embedding），与视觉/语言 tokens 交叉注意。
-5. 放置锚点：用任务语义 + demo 末段 EE pose + 目标物体 mask；对杯架/盘子/盒子/网口等做关键点/槽位估计。
-6. 评估：6 个代表任务（HangCup、ArrangeTestTubes、PlugCharger、DisconnectEthernet、FoldTowel、StackBowls）上的抓取成功率、放置误差、端到端步骤分。
-
-### 4.6 风险与回退
-
-- 双目内参/基线未在 README 给出：先用已知 G1 相机参数/离线标定；失败则单目深度 + 腕部近景，锚点只做粗定位。
-- 透明/反光物体（试管、针管、杯子）深度差：多视角 + 腕部、置信度门控；低置信度回退 VLA-only。
-- 抓取标签只有成功样本：引入公开抓取数据/仿真负样本；学习质量头时做 hard negative mining。
-- 物体位姿/形状误差：锚点不追求绝对精度，而是“相对物体/槽位的局部坐标”；MPC 用视觉伺服修正。
+两个环：
 
-## 5. 创新点 A2/A3/A6：技能组合、验证恢复、分值排序
+- **慢环 5–10 Hz**：VLM 编码、verifier、账本更新、状态转移、SMDP 决策。
+- **内部快环 30–50 Hz**：动作 chunk 执行、安全滤波、守卫监控、事件抢占；评测执行频率未在 README 明确，以 E0 实测为准。
 
-### A2：transport/interaction 解耦的单 checkpoint 技能 MoE
+事件（物体移动、力/电流异常、超时、相机掉线）可以中断快环并触发慢环重规划。
 
-- **动机**：32 任务平均 2.9 个评分点，长程任务多；扁平 VLA 的单一 chunk 策略难以同时处理自由空间运输与接触密集交互，误差会跨阶段级联。评分点中大量“放到/插入/拉上/盖上”发生在交互阶段，而运输阶段只需要稳定到达预操作位姿，二者控制目标不同。
-- **与现有方案差异**：对比 Spirit/DreamZero/MolmoAct/WLA 的扁平 chunk，显式切分 transport 与 interaction；对比 MUCO/LiLo-VLA 的多模块/注册表，把技能单元压进一个 checkpoint（共享 VLA 主干 + skill embedding + 轻量技能头），不做多模型集成；对比固定脚本，技能边界由夹爪/速度/视觉自动分段学习。
-- **技术可行性**：夹爪开合、EE 速度、物体 mask 变化/光流、接触代理可自动生成边界标签；技能头只增加少量参数；高层 composer 只输出下一技能，不生成底层动作。
-- **所需资源**：32k demo 自动分段；新增参数 <5% 主干；8×A100 级别微调；不增加评测期接口依赖。
-- **落地步骤**：① 为 32 任务建技能图（串行/并行/条件）；② 自动分段并训练边界/技能分类器；③ 在 VLA 注入 skill token、训练技能头；④ 用 demo 技能序列训练转移模型/composer；⑤ 在 6 个代表任务做“扁平 vs 技能 MoE”消融。
-- **风险与回退**：分段错误时串行任务用固定模板保底，学习分段只用于并行/重复任务；技能样本不平衡用重采样/分层；技能头过拟合则回退扁平 VLA。
+## 5. 形式化
 
-### A3：验证门控的技能转移、进度头与局部恢复
+### 5.1 任务自动机
 
-- **动机**：官方泛化备注大量涉及“人为移动/拿走/打开/合上/移动底座”，开环执行无法应对；失败会级联，步骤分也会丢。评测期不能在线学习，恢复必须靠冻结的 verifier + 有限状态机。
-- **与现有方案差异**：对比 RePlan-VLA 的外挂重规划，把进度/验证头训练进单 checkpoint，推理期不更新权重；对比 MUCO 的多模型验证/注册表，用同一主干的多任务头做 verifier；对比固定时长/开环 chunk，每个技能有可观测 success/fail 条件，失败局部重试/回退/跳过。
-- **技术可行性**：验证信号 = 视觉（mask/pose/夹爪宽度/物体是否移动）+ 本体（EE 到位、夹爪闭合、关节限位）+ 锚点距离；标签来自 demo 成功段 + 扰动/失败 rollout；恢复策略为重试、回退上一技能、跳过独立子目标，配最大重试/冷却防死循环。
-- **所需资源**：验证/进度头 <1% 主干参数；失败数据可由增强/仿真生成；推理开销 <10 ms；需要把 94 个官方评分点转成可观测条件。
-- **落地步骤**：① 把官方评分点转成每技能 success/fail 条件；② 用成功段 + 扰动失败段训练 verifier/progress；③ 实现恢复 FSM 并接 composer；④ 在人为干扰/遮挡/移动物体场景评估恢复率与步骤分；⑤ 校准 verifier 置信度，避免误触发。
-- **风险与回退**：误判用多信号投票 + 高阈值，不确定时继续执行或请求重试；死循环用最大重试 + 冷却 + 子目标跳过；评分判定未知时优先可观测阶段，规则确认后再调阈值。
+任务 \(k\) 的评分点集合
 
-### A6：独立子目标的分值感知排序
+\[
+P_k=\{(p_i,w_i)\}_{i=1}^{n_k},\qquad \sum_{i=1}^{n_k}w_i=100.
+\]
 
-- **动机**：32 任务中有大量独立子目标（水果 1/2/3、工具 1–4、杯子 1–3、试管 1–3、电池 1–3），评分点可加（30/30/40、4×25 等）。失败是随机的；固定 demo 顺序可能把高分/易项留到最后，导致全盘失败。先拿稳“可拿的分”能显著提高期望步骤分。
-- **与现有方案差异**：对比扁平 VLA/固定脚本，按“期望得分 × 成功置信度 / 预计耗时”排序，而不是照抄演示顺序；对比纯成功率优化，显式优化步骤分，允许部分失败时仍保留高分阶段；对比随机顺序，用 anchor confidence + verifier 估计成功率做贪心/束搜索。
-- **技术可行性**：为每任务建串行/并行/条件任务图；只有独立子目标允许重排（水果、工具、杯子），有依赖的（折叠、上锁、堆叠）保持顺序；置信度来自抓取锚点质量/可见性 + verifier 历史；调度开销可忽略。
-- **所需资源**：无需额外训练资源；只需为 32 任务标注任务图（可半自动）；需要官方评分判定方式确认，未知时保守按 demo 顺序。
-- **落地步骤**：① 建“可重排/不可重排”图；② 用 anchor confidence + verifier 估计子目标成功率；③ 实现期望得分排序/束搜索；④ 在 FruitSorting/OrganizeTools/StoreCups/ArrangeTestTubes 上 A/B；⑤ 加重排安全回退，异常时回到 demo 顺序。
-- **风险与回退**：任务语义依赖时只对独立子目标重排；置信度不准时用 verifier 校准，低置信度按 demo 顺序；评分判定未知时先保守，规则确认后启用。
+自动机
 
-## 6. 创新点 A4/A7：锚点条件 EE-MPC 与双臂协调
+\[
+\mathcal{A}_k=(Q_k,q_0,F_k,\Sigma_k,\delta_k,\mathcal{G}_k,\mathcal{W}_k),
+\]
 
-### A4：锚点条件 EE-MPC 精修接触密集阶段
+其中：
 
-- **动机**：插头、网线、针管、叠碗、拉链、开锁等任务的最后一步值 40–50 分，纯 chunk 开环容易差几毫米/几度；接口不提供力矩/力控，但提供 EE pose 与关节状态，可在 EE 空间做短时域最优控制，用视觉/本体反馈代替力传感。
-- **与现有方案差异**：VLA+MPC 已有先例（Procedia CIRP 2026），但本方案把抓取/放置锚点作为终端代价，并且只对 interaction 阶段启用，transport 不付 MPC 延迟；不做 1 kHz 力矩 MPC，而是在 chunk 级（10–30 Hz）优化 EE 增量；接触密集阶段用“对准—接触—螺旋/微扰搜索—插入”的合规控制。
-- **技术可行性**：G1 URDF + IK；残差动力学用 demo 的 `(x_t, a_t, x_{t+1})` 训练小 MLP/GRU；MPPI/CEM 128–256 样本、2–3 迭代；状态/控制 6–12 维；碰撞用点云/包围球，关节限位用 IK 可行性；可用 MPC 精修 chunk 蒸馏 interaction head。
-- **所需资源**：CPU/GPU 均可，目标 <30 ms；需要 G1 运动学、仿真/真机调参；32k demo 可生成残差数据；推理可与 VLA 异步。
-- **落地步骤**：① 建 G1 运动学/IK 与 EE 动作映射；② 训练残差动力学；③ 实现 MPPI 成本与约束，先在 PlugCharger/DisconnectEthernet 调参；④ 加 free/contact/stuck 模式与退避-重对准-螺旋搜索；⑤ 蒸馏 interaction head，做“有 MPC/无 MPC/蒸馏”对比。
-- **风险与回退**：残差模型不准/遮挡时加视觉伺服项，失败回退 nominal chunk + 阻尼；MPC 延迟则限制样本/horizon、只在最后 20–30% 启用、蒸馏；透明/反光物体用腕部近景 + 多视角，保守停止。
+- \(Q_k\)：评分点状态 + 恢复状态（`RETRY`、`REANCHOR`、`REGRASP`、`BACKTRACK`、`AUDIT`、`DONE`）；
+- \(\Sigma_k\)：技能 option（reach/grasp/lift/insert/hang/fold/pour/wipe/pull/press/handover 等）；
+- \(\delta_k\subseteq Q_k\times\Sigma_k\times Q_k\)：带守卫的转移；
+- \(\mathcal{G}_k\)：物理谓词 + verifier 概率 + 安全 + 时间预算；
+- \(\mathcal{W}_k\)：评分点权重。
 
-### A7：双臂相对位姿锚点与联合 MPC
+### 5.2 双账本
 
-- **动机**：拔网线、插插头、开锁、叠毛巾等任务需要“一手稳住、一手操作”，独立双臂策略容易互相干扰；官方评分点中这类任务的第一步/第二步常是“夹住网口再夹住网线”“抓住插排/抓住插头”，双臂协调直接对应分数。
-- **与现有方案差异**：对比两个独立控制器，用联合状态 + 相对位姿约束；对比多模型双臂策略，仍在单 checkpoint 内用统一 action head 输出双臂动作；对比只做视觉对齐，加入相对位姿终端代价与碰撞互斥。
-- **技术可行性**：联合状态 12 维（左右 EE），MPPI 仍可实时；相对位姿约束用 `T_L^{-1} T_R` 的范数；先做“主从”约束（一手固定、一手操作），再扩展到联合优化；数据里有左右 EE pose 与双臂 demo。
-- **所需资源**：复用 A4 的 MPC 基础设施；需要双臂任务数据/仿真；调参成本主要在碰撞与相对位姿权重。
-- **落地步骤**：① 标注双臂角色（主/从）与相对位姿目标；② 在 A4 的 MPPI 中加入联合状态与 `C_bi`；③ 先在 DisconnectEthernet/PlugCharger 验证，再扩到 FoldTowel/Unlock；④ 与独立双臂基线对比。
-- **风险与回退**：耦合过强导致优化困难时退回主从约束；延迟升高时只对从手做 MPC；碰撞模型不准时加保守距离阈值，失败回退 nominal chunk。
+对每个评分点维护：
 
-## 7. 创新点 A5：面向 5 类泛化的数据引擎
+- \(\ell_i^+\in\{0,1\}\)：累计账本，一旦确认达成即锁存；
+- \(\ell_i^-\in\{0,1\}\)：有效账本，可被后续证据撤销；
+- 证据 \(v_i(o_t)\in\{0,1,\bot\}\)，带滞回（连续 \(m\) 帧）和冷却。
 
-### 7.1 动机
+更新规则：
 
-- 官方 5 类泛化（位置、干扰物、背景、未见物体、人为干扰）是评分维度；公开 demo 主要是干净场景，直接 BC 容易过拟合。
-- 抓取锚点、技能验证、恢复都需要“失败样本”，而 demo 只有成功轨迹。
+\[
+\ell_i^+(t)=\max\big(\ell_i^+(t-1),\hat v_i(t)\big),
+\]
 
-### 7.2 与现有方案差异
+\[
+\ell_i^-(t)=
+\begin{cases}
+1, & \hat v_i(t)=1,\\
+0, & \hat v_i(t)=0\text{ 且连续 }m\text{ 帧确认},\\
+\ell_i^-(t-1), & \text{否则}.
+\end{cases}
+\]
 
-- 不是通用随机增强；针对 5 条轴分别设计，且与锚点/技能标签联动。
-- 不是纯图像增强；3D 物体变换、遮挡、背景替换、物体替换都尽量保持几何一致。
-- 用失败挖掘生成 verifier/recovery 数据，而不是只做成功 BC。
+风险分：
 
-### 7.3 技术可行性
+\[
+\mathrm{gap}(t)=\sum_{i=1}^{n_k} w_i\big(\ell_i^+(t)-\ell_i^-(t)\big).
+\]
 
-- 位置：对物体 mask/点云做 3D 变换，重投影到图像；同步变换 demo 的 EE 目标。
-- 干扰物：从其他任务/公开物体库 copy-paste；3D 放置 + 碰撞检查。
-- 背景：分割背景，替换为室内纹理/其他桌面；保持光照一致。
-- 未见物体：替换物体 mesh/texture；开放词表分割；仿真资产（Objaverse/YCB）。
-- 人为干扰：在头/腕视角加手/臂遮挡；仿真中施加外力/移动物体；生成恢复数据。
-- 资源：数据管线 CPU/GPU；仿真可选（Isaac/RoboTwin/MuJoCo）；不要求新增真机数据。
+分数区间：
 
-### 7.4 所需资源
+\[
+S_{\min}=\sum_i w_i\ell_i^-,\qquad
+S_{\max}=\sum_i w_i\ell_i^+.
+\]
 
-- 数据：32k demo；公开物体库/仿真资产；无需新增真机。
-- 算力：数据管线 CPU/GPU；增强可在线生成或离线缓存。
-- 接口：图像/点云/mask/EE 轨迹；不依赖评测期外部服务。
-- 存储：增强数据可在线生成，避免数据膨胀。
+官方若按终态评分，真实分接近 \(S_{\min}\)；若按过程评分，接近 \(S_{\max}\)。策略用风险调整分
 
-### 7.5 落地步骤
+\[
+S_\rho=\sum_i w_i\big((1-\rho)\ell_i^-+\rho\ell_i^+\big),\qquad \rho\in[0,1]
+\]
 
-1. 为每任务建立物体 mask/点云/EE 轨迹索引。
-2. 实现 3D-aware 位置/干扰物/背景/物体替换增强。
-3. 训练时按 5 轴平衡采样；验证集按轴分层。
-4. 用扰动/失败 rollout 训练 verifier/recovery；难例挖掘。
-5. 评估各轴增益；剔除不真实增强。
+做决策；保守模式取 \(\rho=0\)，乐观模式取 \(\rho=1\)。结束前若 \(\mathrm{gap}\) 高，进入 `AUDIT`。
 
-### 7.6 风险与回退
+### 5.3 守卫转移
 
-- 增强不真实/Sim-to-real gap：先在真实 held-out 上验证；只保留有效增强。
-- 物体替换破坏任务语义：按任务约束（可抓/可放/尺寸）过滤。
-- 人为干扰难模拟：真机/人工演示补充；至少做遮挡与移动扰动。
-- 资源不足：优先位置/干扰物/背景三条轴，未见物体/人为干扰后置。
+转移 \(\tau=(q\xrightarrow{z}q')\) 的守卫：
 
-## 8. 创新点 A10：多端口异步服务与延迟守卫
+\[
+g_\tau(o_t,L_t)=
+\underbrace{\prod_{r\in\mathrm{pre}(z)}r(o_t)}_{\text{物理前置}}
+\cdot
+\underbrace{\mathbf{1}[\hat p_\tau(o_t)\ge\tau_\tau]}_{\text{校准 verifier}}
+\cdot
+\underbrace{\mathbf{1}[\mathrm{safe}(o_t)]}_{\text{安全}}
+\cdot
+\underbrace{\mathbf{1}[t\le T_{\max}]}_{\text{预算}}
+\cdot
+\underbrace{\mathbf{1}[\mathrm{cooldown}=0]}_{\text{防抖}}.
+\]
 
-### 8.1 动机
+要求守卫连续 \(k\) 帧成立才转移；反向转移也允许，但必须满足前驱守卫且期望分更高。
 
-- 评测多台机器人从 8765 连续端口连接；6B VLA + 4 相机 + 锚点/MPC 容易超时。
-- 延迟和动作统计被监控；不稳定会直接影响可信度与得分。
+### 5.4 技能 option 与分值感知 SMDP
 
-### 8.2 与现有方案差异
+技能 option：
 
-- 不是单机 demo 脚本；按“每端口隔离状态 + 共享推理后端 + 异步 chunk 队列”设计。
-- 不是盲目压模型；用 chunk 缓存/混合、量化、CUDA graphs、动态批处理，按延迟预算分层。
+\[
+o=(z,\pi_z,\beta_z),
+\]
 
-### 8.3 技术可行性
+\(\pi_z\) 是技能策略，\(\beta_z\) 是终止条件。option 的奖励：
 
-- 每端口一个轻量会话（obs 缓冲、技能状态、进度、chunk 队列）；共享 GPU 后端。
-- 异步：推理未完成时返回缓存 chunk 或 hold；新 chunk 到达后按时间戳混合。
-- 量化：FP8/INT8（视觉编码器/TensorRT）；动作头保持 FP16。
-- 监控：p50/p95/p99、队列长度、超时次数、动作饱和率。
+\[
+r(s,o)=\Delta S_\rho(s,o)-c_t\Delta t(s,o)-c_r\rho_{\text{fail}}(s,o)-c_a\mathbf{1}[\text{audit}],
+\]
 
-### 8.4 所需资源
+其中 \(\Delta t\) 是 option 时长，\(\rho_{\text{fail}}\) 是失败风险，\(c_a\) 是审计成本。Bellman：
 
-- 算力：1×A100/H100 服务 4–8 机器人（异步），或按端口数扩展。
-- 软件：WebSocket/FastAPI、CUDA graphs、TensorRT/FP8、进程隔离。
-- 接口：8765 连续端口；每端口状态；动作 60 维。
-- 监控：延迟/队列/超时/动作统计。
+\[
+V(s)=\max_{o\in\mathcal{O}_{\text{adm}}(s)}
+\left[r(s,o)+\gamma^{\Delta t}\mathbb{E}_{s'}[V(s')]\right],
+\]
 
-### 8.5 落地步骤
+约束：
 
-1. 用本地 mock server 压测 4–8 端口；测 p99。
-2. 实现 per-port 状态与异步 chunk 队列；超时守卫。
-3. 量化/编译视觉编码器；动态批处理。
-4. 故障注入：断连、慢请求、重复请求；确保隔离。
-5. 远程评测前做 30 分钟稳定性测试。
+\[
+P(T_{\text{remaining}}>B)\le\delta,\qquad
+P(\text{safety violation})\le\epsilon.
+\]
 
-### 8.6 风险与回退
+自动机只有 2–5 个评分点状态，离线值迭代可行；在线用 1–2 步滚动时域 + 校准估计，不需要学一个巨大的 POMDP。
 
-- 并发 bug：进程隔离（每端口一进程）作为保底。
-- 量化掉点：只量化视觉编码器；动作头 FP16；AB 测试。
-- 延迟仍超：缩小模型/蒸馏；MPC 后置；chunk 长度加大。
+### 5.5 有界恢复
 
-### A8：best-of-K chunk + 锚点/进度验证器（测试时算力）
+恢复动作集合：
 
-- **动机**：VLA 的动作分布是多模态的；单次采样可能选中差模式。评测允许一定延迟预算时，采样 K 个 chunk 并用锚点/进度验证器选最优，是低成本的测试时增益。
-- **与现有方案差异**：对比单次采样，增加 K=2–4 的候选选择；对比完整 MPC，best-of-K 不需要动力学模型，只做打分；对比随机集成，验证器用抓取锚点距离 + 进度 + 碰撞粗检，不做在线学习。
-- **技术可行性**：VLA 支持 temperature/top-p 采样；K 个 chunk 可批处理；验证器复用 A1/A3 的头；只在 interaction/低置信度时启用；用延迟守卫控制 K。
-- **所需资源**：K× 动作头推理（视觉编码器可共享）；GPU 显存增加有限；需要校准验证器分数与真实成功率。
-- **落地步骤**：① 实现 K 采样与批处理；② 用锚点距离/进度/碰撞打分；③ 选择并混合；④ 在精密任务 A/B；⑤ 加延迟守卫，超时回退 K=1。
-- **风险与回退**：延迟升高时降低 K 或只对关键技能启用；验证器偏差用真实 rollout 校准；模式坍缩时加 diversity 正则/温度；失败回退单样本。
-
-### A9：轻量动态 verifier（关键点/占据预测，不做全视频）
-
-- **动机**：DreamZero 等世界模型证明动态预测有价值，但全视频生成太重；我们只需要“是否滑动/碰撞/卡住/即将失败”的信号，用于触发恢复。
-- **与现有方案差异**：对比全视频 WAM，预测短时域物体关键点/占据/夹爪相对位移，成本低；对比只用进度头，增加物理动态信号；作为监控器而非策略，不改变主 action head。
-- **技术可行性**：32k demo 可提供关键点/分割/EE 轨迹标签；小模型（<1B）在 10 Hz 推理；可接在 VLA 视觉特征上；输出风险分数给 A3。
-- **所需资源**：少量训练算力；推理 <20 ms；需要物体 mask/关键点标注或自监督（光流/跟踪）。
-- **落地步骤**：① 定义预测目标（物体关键点/占据/夹爪-物体相对位移）；② 用 demo + 增强训练；③ 接 verifier/恢复；④ 在滑动/碰撞/卡住场景 A/B；⑤ 校准风险阈值。
-- **风险与回退**：预测误差/遮挡时只用进度头；目标太难则退化为二分类失败预测；推理超时则异步/降频。
-
-## 9. 模型与训练
-
-### 9.1 主干选择
-
-| 候选 | 参数 | 优势 | 风险 | 角色 |
-|---|---:|---|---|---|
-| UnifoLM-WLA-1.0 | 6B | Unitree 域内、64 任务、30 步 chunk、Apache 2.0 | 较重、延迟 | 主基线/教师 |
-| Spirit-v1.5 | 4B | 强 VLM、60 步 chunk、MIT | 非 Unitree 域 | 轻量备选/蒸馏学生 |
-| MolmoAct2 | 3B/7B | 3D-aware、空间计划 | 需适配 | 消融 |
-| π0.5 / GR00T | 3B/更大 | 通用强基线 | 域差距 | 对照 |
-
-建议：先用 WLA-1.0 6B 建立 in-domain 基线；用 Spirit-v1.5 4B 做轻量学生/延迟对照；最终提交一个 checkpoint（6B 或蒸馏后的 4B）。
-
-### 9.2 训练阶段
-
-1. **Baseline BC**：32 任务，EE action chunk（H=30），语言 + 4 相机 + 本体；复现强基线。
-2. **Anchor 辅助**：加抓取/放置位姿与质量预测头；用 demo 自监督标签；anchor token 注入。
-3. **Skill/Progress/Verifier**：加技能边界、技能分类、进度、验证头；多任务联合训练。
-4. **Interaction 精修**：用 MPC 精修 chunk 做蒸馏；接触密集任务加权。
-5. **恢复/失败数据**：扰动/失败 rollout 微调 verifier/recovery；置信度校准。
-
-### 9.3 损失
-
-```
-L = L_action + λ_g L_grasp + λ_p L_place
-  + λ_s L_skill + λ_progress L_progress + λ_v L_verifier
-  + λ_d L_distill + λ_c L_confidence
-```
-
-`L_action`：chunk 的 L1/L2 + 方向/夹爪项；`L_grasp`：位姿 + 质量 + 置信度；`L_skill`：边界/分类；`L_distill`：interaction head 对齐 MPC 精修。
-
-### 9.4 算力与数据
-
-- 训练：8×A100/H100，LoRA/全参 1–2 周；4×A100 可跑 4B 学生。
-- 推理：1×A100/H100 服务 4–8 机器人（异步 chunk）；FP8/INT8 视觉编码器。
-- 数据：32k demos + 自动标签 + 增强；视频可降采样到 240p/10–15 fps 训练，评测用全分辨率关键帧。
-
-## 10. 接口与部署
-
-- 控制空间：优先 `ee`（锚点/MPC 自然）；若 IK/动作约定不匹配，回退 `joint` + 辅助 EE 头。
-- 动作：60 维接口；内部 EE 增量 + 夹爪；base/pivot 默认零/小幅。
-- 服务：`GSCPolicy.reset(port)` / `get_action(obs)`；每端口状态；异步 chunk；超时守卫。
-- 安全：动作限幅、关节限位、碰撞粗检、低置信度回退、异常 hold。
-- 日志：延迟、队列、置信度、恢复事件、动作饱和；不记录敏感信息。
-
-### 10.1 推理伪代码
-
-```python
-class GSCPolicy:
-    def __init__(self, ckpt, cfg):
-        self.vla = load_vla(ckpt)
-        self.anchor = AnchorHead(ckpt)
-        self.skill = SkillComposer(ckpt)
-        self.mpc = AnchorMPPI(cfg)
-        self.state = {}
-
-    def reset(self, port):
-        self.state[port] = SessionState()
-
-    def get_action(self, obs):
-        s = self.state[obs.port]
-        depth, masks = self.perceive(obs)          # cached 10–15 Hz
-        anchors = self.anchor(obs, depth, masks)    # top-K + confidence
-        z = self.skill.select(obs, anchors, s.progress)
-        chunk = self.vla.act(obs, anchors, z)       # nominal H=30
-        if z.is_interaction and anchors.conf > 0.6:
-            chunk = self.mpc.refine(obs, chunk, anchors, z)
-        s.progress = self.skill.verify(obs, z, chunk, s.progress)
-        if self.skill.failed(s):
-            chunk = self.skill.recover(obs, s)
-        return chunk[:60]
-```
-
-### 10.2 训练伪代码
-
-```python
-for batch in loader:
-    obs, lang, act, g, p, skill, prog = batch
-    pred_act, pred_g, pred_p, pred_skill, pred_prog = model(obs, lang)
-    loss = bc(pred_act, act)
-    loss += λg * grasp_loss(pred_g, g)
-    loss += λp * place_loss(pred_p, p)
-    loss += λs * skill_loss(pred_skill, skill)
-    loss += λprog * progress_loss(pred_prog, prog)
-    loss += λd * distill_loss(pred_act, mpc_target)
-    loss.backward(); opt.step()
-```
-
-## 11. 实验设计与门槛
-
-| 实验 | 内容 | 指标 | 门槛 |
+| 动作 | 触发 | 代价 | 上限 |
 |---|---|---|---|
-| E0 | 接口/延迟/多端口 | p50/p95/p99、超时率、动作饱和 | p99 < 200 ms（chunk） |
-| E1 | 锚点 vs AnyGrasp/端到端 | 抓取成功率、力闭合、碰撞、延迟 | 代表任务 +10% 抓取 |
-| E2 | 技能分段/进度/验证 | 边界 F1、进度 MAE、verifier AUROC | F1 > 0.85；AUROC > 0.85 |
-| E3 | 恢复 vs 无恢复 | 人为干扰下步骤分、恢复率、无效动作 | 步骤分 +10 |
-| E4 | MPC vs nominal vs 蒸馏 | 精密任务成功率、完成时间、平滑性 | 精密任务 +5–8% |
-| E5 | 5 轴增强消融 | 各轴成功率/步骤分 | 至少 3 轴正增益 |
-| E6 | 全系统 vs 强基线 | 8–12 任务成功率/步骤分 | 成功 +8–12 pp；步骤分 +10–15 |
-| E7 | 远程评测 | 官方成功率/步骤分/延迟 | 稳定提交，无超时 |
+| `RETRY` | verifier 低分、短暂失败 | 低 | 每点 1–2 次 |
+| `REANCHOR` | 物体/锚点漂移 | 中 | 每段 2 次 |
+| `REGRASP` | 滑落、夹持不稳 | 中 | 每点 2 次 |
+| `BACKTRACK` | 前驱状态被破坏 | 高 | 每任务 1–2 次 |
+| `SKIP` | 独立点不可达/低价值 | 低 | 每任务不限 |
+| `FINISH` | 边际收益 < 成本 | 0 | 一次 |
 
-实验任务建议：HangCup（抓取+悬挂）、ArrangeTestTubes（精密放置）、PlugCharger（双臂+插入）、DisconnectEthernet（双臂+拔插）、FoldTowel（变形物+多步）、StackBowls（堆叠）、SyringeWaterTransfer（精密+液体）。
+修复的期望价值：
 
-## 12. 风险与回退
+\[
+\mathrm{EV}_{\text{repair}}(i)=w_i\hat p_{\text{repair},i}
+-c_t\Delta t_i-c_r(1-\hat p_{\text{repair},i}).
+\]
 
-| 风险 | 概率 | 影响 | 缓解 | 回退 |
+只有当 \(\mathrm{EV}_{\text{repair}}(i)>\max(\mathrm{EV}_{\text{next unearned}},\mathrm{EV}_{\text{finish}})\) 时才修复；否则结束或做下一个点。
+
+### 5.6 状态条件计算预算
+
+对每个状态 \(s\)，选择计算配置 \(\pi_{\text{comp}}(s)\)：
+
+- 激活哪些技能专家（top-1/top-2）；
+- 用几路相机（4/2/1）；
+- 图像分辨率（480p/320p/240p）；
+- flow matching 步数（16/8/4）；
+- 是否复用缓存/KV；
+- 是否启用全量 verifier。
+
+约束优化：
+
+\[
+\max_{\pi_{\text{comp}}}\ \mathbb{E}[S]
+\quad\text{s.t.}\quad
+\mathbb{E}[T_{p99}(s)]\le B_s,\quad
+\mathbb{E}[R(s)]\le R_s,\quad
+\mathrm{U\text{-}CARD}\ge U_{\min}.
+\]
+
+用离线 Pareto 表实现：对每个状态枚举配置，测分数/延迟/显存，选满足预算的最高分。运行时不跑梯度，只查表 + 事件覆盖。
+
+## 6. 结构优化
+
+### 6.1 从 32 个任务编译自动机
+
+编译器输入：32 个 `info.json` 的评分点与描述；输出：每个任务的自动机模板 + 技能图 + 守卫模板。
+
+规则：
+
+- 每个评分点至少一个“达成状态”；
+- 评分点之间的物理依赖决定有向边；
+- 独立评分点并行/可重排，形成子自动机；
+- 人为干扰备注触发“可逆”标记，插入 `AUDIT` 环；
+- 动态目标（传送带/人移动物体）触发“重新观测/重新锚定”转移；
+- 每个状态标注默认计算预算与最大停留时间。
+
+伪代码：
+
+```
+compile(task_json):
+    points = parse_score_points(task_json)
+    edges = infer_dependencies(points, task_json.description)
+    automaton = new_automaton()
+    for p in points:
+        automaton.add_state(p.id, weight=p.weight, verifier=p.predicate)
+    for (a, b) in edges:
+        automaton.add_transition(a, b, skill=infer_skill(a, b))
+    if task_json.human_interference:
+        automaton.add_audit_loop(reversible_points(points))
+    if task_json.dynamic_target:
+        automaton.add_reobserve_transitions()
+    return automaton
+```
+
+### 6.2 技能图与稀疏专家
+
+共享技能家族（约 10–14 个）：
+
+- `reach`, `grasp`, `lift`, `place`, `insert`, `hang`, `fold`, `pour`, `wipe`, `pull`, `press`, `handover`, `sort`, `recover`.
+
+网络：
+
+- 共享 VLM/视觉主干；
+- 共享专家 + 每技能 top-1 稀疏 FFN/action expert；
+- 符号状态给出允许专家集合，学习路由器只在集合内选；
+- 安全/接触/恢复状态有确定性 override；
+- 辅助头：技能分类、阶段完成、评分点有效性、剩余时间。
+
+为什么不是纯学习路由：SafeRoute-MoE 报告语义路由器会把 77.6%–85.3% 的突发危险误路由到非应急专家；在真实机器人上，安全关键状态不能交给纯学习路由。SCALE 用符号状态硬约束，学习路由只做细粒度选择。
+
+### 6.3 观测 gating 与元数据
+
+`obs_delta_indices` 和 `image_resize` 是提交前固定的接口级结构变量：它们决定评测端**发送什么**，运行时不能改变。运行时 gating 只能决定模型**使用**收到的哪些观测，不能减少传输，也不能把低分辨率恢复成原生分辨率。因此静态配置要按最需要精度的状态（接触/插入）设定，运行时再对运输/审计状态降采样。推荐初始配置（需 E0 验证）：
+
+| 键 | delta | 理由 |
+|---|---|---|
+| 4 路图像 | `[0]` 或 `[-2,0]` | 当前帧为主；腕部可加短历史 |
+| 双臂关节 | `[-2,0]` | 速度/趋势 |
+| EE pose | `[-2,0]` | 运动方向/接触对准 |
+| 夹爪 | `[-2,0]` | 开合趋势 |
+| lower_body | `[0]` | 仅在需要底盘时使用 |
+| language | `[0]` | 指令 |
+
+| 图像 | 初始分辨率 | 理由 |
+|---|---|---|
+| 头部 | 240×320 | 场景/目标定位 |
+| 腕部 | 320×400 | 接触/精细操作 |
+
+运行时 gating（只影响模型使用哪些已收到的观测）：
+
+- 接触/插入/折叠：4 路 + 原始静态分辨率 + 全 verifier；
+- 运输/移动：2 路头部 + 对已收图像进一步降采样 + 轻量 verifier；
+- 审计/保持：1–2 路 + 缓存 + 事件触发；
+- 安全异常：立即全量 + 安全策略 override。
+
+因此元数据层面保留 4 路相机和接触态所需的分辨率，运行时再按状态省算力；若 E0 证明传输/编码是瓶颈，才考虑静态减少相机或分辨率。
+
+### 6.4 Anytime flow 与 chunk
+
+- `action_chunk_size` 在 handshake 固定，不能按状态切换；提交前 sweep {1,4,8,16}。
+- 每个 chunk 内部，flow matching 步数可 anytime：接触 16 步、运输 8 步、审计 4 步。
+- 假设评测执行频率约 30 Hz（README 未明确，需 E0 实测）：chunk 8 覆盖约 267 ms 的执行窗口；若推理 p99 超过窗口，必须异步预取/队列，否则会出现动作间隙。
+- 事件可在 chunk 边界抢占；安全事件在 chunk 内立即覆盖。
+- 低层安全滤波：关节限位、速度/加速度、EE 工作空间、碰撞代理、夹爪力上限；`ee` 模式先做 IK + 关节限位投影再输出 EE 目标，`joint` 模式直接限幅。
+
+### 6.5 异步双环与多端口
+
+```
+slow loop (5-10 Hz):
+    encode images -> verifier -> ledger -> HSM -> SMDP -> select option
+
+fast loop (30-50 Hz):
+    pop action chunk -> safety filter -> send -> monitor guards
+
+event loop:
+    force anomaly / object moved / timeout / camera dropout
+    -> preempt fast loop
+    -> mark state dirty
+    -> slow loop replan
+```
+
+多端口：
+
+- 单模型实例，多份 episode context（图像缓冲、账本、自动机状态、RNG、动作队列）；
+- 每端口独立锁/队列，禁止共享可变状态；
+- GPU 批处理并发请求；超时隔离；
+- 一个端口崩溃不影响其他端口；watchdog 重启；
+- 端口级日志：延迟、队列长度、动作统计、异常。
+
+### 6.6 结构优化的目标函数
+
+\[
+\max_{\theta,\phi,\pi_{\text{comp}}}\ 
+\mathbb{E}[S]
+-\lambda_t\mathbb{E}[T_{p99}]
+-\lambda_r\mathbb{E}[R]
+-\lambda_c\mathbb{E}[\text{compute}]
+\]
+
+约束：U-CARD P0 100%、P1 ≥95%、单 checkpoint、动作安全。
+
+这不是“模型越大越好”，而是“在状态预算内，把参数/采样/相机花在最影响分数的状态”。
+
+## 7. 任务自动机示例
+
+### 7.1 HangCup（2×50）
+
+```
+IDLE
+  -> REACH_HANDLE      [cup detected, handle visible]
+  -> GRASP             [EE near handle, gripper open]
+  -> LIFT              [gripper closed, current > threshold, cup lifted 2cm]
+  -> MOVE_TO_HANGER    [cup stable, hanger detected]
+  -> ALIGN             [rim above hanger, tilt < 5deg, z error < 1cm]
+  -> HANG              [release, cup on hanger]
+  -> VERIFY_HANG       [cup stable 1s, no slip]
+  -> DONE
+```
+
+评分点：
+
+- `p1` 抓住杯把（50）：`GRASP` 后通过闭合电流 + 抬升测试；
+- `p2` 挂到杯架（50）：`VERIFY_HANG` 通过。
+
+恢复：
+
+- 滑落 → `REGRASP`；
+- 杯架定位漂移 → `REANCHOR`；
+- 碰撞/倾斜 → `BACKTRACK` 到 `MOVE_TO_HANGER`；
+- 两次失败 → 放弃 p2，保留 p1。
+
+### 7.2 FoldTowel（5×20，可逆）
+
+```
+SPREAD
+  -> FOLD_TB
+  -> FOLD_L
+  -> FOLD_R
+  -> PLACE
+  -> AUDIT
+       -> FOLD_TB / FOLD_L / FOLD_R   [if invalidated]
+       -> DONE                        [if stable]
+```
+
+评分点与守卫：
+
+| 点 | 分值 | 守卫 |
+|---|---:|---|
+| 挥正/铺平 | 20 | 四角可见、边缘直、无大褶皱 |
+| 上下对折 | 20 | 上边缘与下边缘对齐误差 < 3 cm |
+| 左折 | 20 | 左边缘对齐、无夹层 |
+| 右折 | 20 | 右边缘对齐、无夹层 |
+| 放到旁边 | 20 | 毛巾在目标区域、稳定 1 s |
+
+可逆处理：
+
+- 人为干扰后 `AUDIT` 发现 `L-` 下降；
+- 若 `gap` ≥ 20（一个点），回到对应折叠状态；
+- 修复预算最多 2 次；否则结束，保留 `L+` 的锁存分（若官方按过程评分）。
+
+### 7.3 DisconnectEthernet（2×50，双臂接触）
+
+```
+LOCATE_PORT
+  -> LEFT_GRASP_CONNECTOR   [left gripper at connector body]
+  -> RIGHT_GRASP_CABLE      [right gripper at cable boot]
+  -> COUNTER_PULL           [both closed, force differential, cable tension < limit]
+  -> EXTRACT                [connector displacement > threshold]
+  -> VERIFY
+  -> DONE
+```
+
+评分点：
+
+- `p1` 夹住网口 + 夹住网线（50）：两个夹持同时成立；
+- `p2` 拔出网线（50）：位移 + 无损伤。
+
+守卫：
+
+- 不能只拉网线；必须左夹连接器、右夹网线；
+- 拉力上限保护网口；
+- 若连接器旋转/滑脱 → `REGRASP`；
+- 若网线滑脱 → `REANCHOR`；
+- 若检测到网口损伤风险 → 放弃 p2，保留 p1。
+
+### 7.4 ArrangeTestTubes（30+30+40，独立点）
+
+```
+SCAN -> ORDER(points by w/estimated reachability)
+  -> for each tube:
+       REACH -> GRASP -> LIFT -> MOVE -> PLACE -> VERIFY
+  -> DONE
+```
+
+- 三个点独立，允许重排/跳过；
+- 先做 40 分点（若可达），再做 30 分点；
+- 每点失败 1 次后跳过，避免耗尽预算；
+- 不需要全局审计，只需放置稳定性检查。
+
+### 7.5 自动机编译表
+
+| 任务 | 点 | 类型 | 关键守卫 | 恢复 |
 |---|---|---|---|---|
-| 双目内参/基线未知 | 中 | 高 | 已知 G1 参数/离线标定 | 单目深度 + 腕部；锚点粗定位 |
-| 透明/反光物体深度差 | 高 | 中 | 多视角、置信度门控 | VLA-only |
-| 抓取标签偏成功样本 | 高 | 中 | 公开抓取数据/仿真负样本 | 预训练 AnyGrasp/GraspVLA |
-| 技能分段错误 | 中 | 中 | 规则模板 + 学习分段 | 固定脚本/扁平 VLA |
-| 验证器误判 | 中 | 中 | 多信号投票/高阈值 | 固定时长/继续执行 |
-| MPC 延迟/模型误差 | 中 | 高 | 限制 horizon/样本；蒸馏 | nominal chunk + 阻尼 |
-| Sim-to-real gap | 高 | 中 | 真机 held-out 验证；域随机化 | 只用真实数据增强 |
-| 单 checkpoint 规则 | 中 | 高 | 所有学习头在同一 ckpt；冻结感知 | 蒸馏感知进主干 |
-| 外部数据/模型政策 | 中 | 高 | 只用公开数据/开源模型 | 仅官方数据；从头训练 |
-| 多端口并发 | 中 | 高 | 进程隔离/压测 | 每端口一进程 |
-| 评分判定未知 | 高 | 中 | 优先可观测阶段；规则确认 | 保守执行完整任务 |
+| HangCup | 50+50 | 顺序 | 夹持电流、抬升、悬挂稳定 | regrasp/reanchor |
+| FoldTowel | 5×20 | 顺序+可逆 | 边缘对齐、无夹层、稳定 | audit/backtrack |
+| DisconnectEthernet | 50+50 | 双臂接触 | 双夹持、拉力上限、位移 | regrasp/reanchor |
+| PlugCharger | 30+30+40 | 双臂顺序 | 插排夹持、插头对准、插入深度 | retry/backtrack |
+| ArrangeTestTubes | 30+30+40 | 独立 | 管座对准、稳定 | skip/retry |
+| ConveyorSorting | 50+50 | 动态 | 目标跟踪、拦截窗口、放置 | reobserve/skip |
 
-## 13. 与现有方案差异
+## 8. U-CARD：可用性契约与就绪诊断
 
-| 维度 | Spirit-v1.5 | DreamZero | MolmoAct | UnifoLM-WLA | GSC-V1 |
-|---|---|---|---|---|---|
-| 几何锚点 | 无显式 | 隐式视频 | depth tokens | 隐式 | 显式 6-DoF 抓/放锚点 |
-| 技能结构 | 扁平 chunk | 扁平 WAM | 空间计划 | 扁平 chunk | transport/interaction + 技能 MoE（单 ckpt） |
-| 验证/恢复 | 无 | 无 | 有限 | 无 | 每技能 verifier + 局部恢复 |
-| 测试时控制 | 无 | 异步 | 无 | 无 | 锚点 EE-MPC（按需） |
-| 步骤分优化 | 隐式 | 隐式 | 隐式 | 隐式 | 分值感知子目标排序 |
-| 部署 | 4B | 14B | 7B | 6B | 6B/4B + 异步多端口 |
+### 8.1 七个维度、24 项测试
 
-核心差异不是“模块更多”，而是**把评分结构显式建进模型与控制回路**：抓取/放置锚点拿第一段分，技能/恢复拿中间分，MPC 拿最后精度分。
+| 维度 | 测试 | 通过标准 | 优先级 |
+|---|---|---|---|
+| U0 接口契约 | metadata 键完整；shape/dtype；token/reset；control_space/chunk 一致 | 100% | P0 |
+| U1 延迟 | 分状态 p50/p95/p99；抖动；启动/吞吐；队列溢出 | p99 ≤ 预算；无 timeout | P0 |
+| U2 鲁棒性 | 缺失/重复/过期观测；NaN/极值；相机掉线；语言变体/并发 | 不崩溃；安全 hold；可恢复 | P1 |
+| U3 安全 | 关节/EE 限位；速度/加速度；碰撞代理；watchdog/急停 | 0 违规；watchdog <100 ms | P0 |
+| U4 恢复 | verifier AUROC/ECE；重试/回退；崩溃重启；端口隔离 | AUROC ≥0.85；ECE ≤0.05；恢复 ≥80% | P1 |
+| U5 可复现 | seed/config/checkpoint hash；确定性回放 | 同配置可复现 | P1 |
+| U6 分数保真 | 预测分 vs 官方分；score regret；账本一致性 | regret ≤5；ECE ≤0.05 | P1 |
 
-## 14. 8 周路线图
+### 8.2 延迟预算（初始目标，按实测调整）
+
+| 状态 | 慢环 p99 | 快环 | chunk | 说明 |
+|---|---:|---:|---:|---|
+| 接触/插入/折叠 | ≤250 ms | 30–50 Hz（内部） | 8 | 精度优先 |
+| 运输/移动 | ≤150 ms | 30–50 Hz（内部） | 8 | 吞吐优先 |
+| 审计/保持 | ≤100 ms | 30–50 Hz（内部） | 4 | 轻量 |
+| 安全异常 | ≤50 ms | 立即 | 0 | override |
+
+若 p99 超预算：降分辨率 → 减相机 → 降 flow 步数 → 换更小专家 → 异步预取。不能牺牲 U3。
+
+### 8.3 故障注入矩阵
+
+| 注入 | 期望行为 |
+|---|---|
+| 单路相机全黑 | 检测 → 降级到其他相机 → 必要时安全 hold |
+| 相机延迟 200 ms | 使用时间戳/队列；过期帧丢弃；不崩溃 |
+| 重复帧 | 去重；账本不重复更新 |
+| 分辨率错误 | U0 拒绝；回退到配置 |
+| 缺失 language | 使用任务默认指令；记录警告 |
+| NaN/Inf 状态 | 安全 hold；重置该端口 |
+| 关节极值 | 限幅/拒绝；watchdog |
+| 动作形状错误 | U0 拒绝；不发送 |
+| reset 中途 | 清空队列/账本；重新开始 |
+| 并发 reset | 端口锁；状态隔离 |
+| 服务重启 | 健康检查；自动恢复；不丢其他端口 |
+| 网络抖动 | 重试/超时；客户端可见错误；不挂死 |
+
+### 8.4 验收
+
+- U0/U3 100%；U1/U2/U4/U5/U6 ≥95%；
+- 加权 U ≥0.90；
+- 按官方公布的 N 配置端口（本地压力测试覆盖 1/2/4/8），30 分钟 soak：0 崩溃、0 串扰、0 未处理异常；
+- 动作统计：无长期饱和、无高频抖动、无非法值；
+- 预测分与代理官方分 regret ≤5 分。
+
+## 9. 训练与蒸馏
+
+### 9.1 数据
+
+- 官方 32k demos / 169h，覆盖 32 任务与 5 类泛化；
+- 失败/恢复数据：对 demo 做初始位姿扰动、干扰物、背景替换、相机掉线、物体中途移动；
+- verifier 标签：阶段完成、评分点有效、失败类型、可恢复性；
+- 不依赖外部数据/模型；如使用预训练 VLM，需确认规则允许并记录。
+
+### 9.2 阶段
+
+1. **基线**：SmolVLA 类共享主干 + flow action expert，32 任务 BC，EE 空间，4 相机，chunk 8。先复现稳定基线。
+2. **验证器**：在共享特征上加评分点/阶段/成功率头；温度校准；per-point 阈值；用合成失败增广。
+3. **技能专家**：共享专家 + top-1 技能专家；技能分类辅助损失；负载均衡；符号状态约束路由。
+4. **Anytime 蒸馏**：全量教师（16 步、4 相机）蒸馏到预算学生（4/8 步、1–4 相机）；动作 + verifier 同时蒸馏。
+5. **恢复策略**：在失败注入数据上训练 RETRY/REANCHOR/REGRASP/BACKTRACK 的价值头；校准。
+6. **联合微调**：分数账本、审计阈值、SMDP 成本参数用离线搜索/贝叶斯优化。
+
+损失：
+
+\[
+\mathcal{L}=
+\mathcal{L}_{\text{act}}
++\lambda_v\mathcal{L}_{\text{ver}}
++\lambda_s\mathcal{L}_{\text{skill}}
++\lambda_c\mathcal{L}_{\text{cal}}
++\lambda_d\mathcal{L}_{\text{distill}}
++\lambda_u\mathcal{L}_{\text{compute}}.
+\]
+
+`L_compute` 惩罚激活参数/采样步数/相机数，推动结构稀疏。
+
+### 9.3 单一 checkpoint
+
+- 共享视觉/语言主干；
+- 技能专家（稀疏 FFN/action head）；
+- verifier/score/skill 辅助头；
+- 动作归一化统计、元数据配置、任务自动机表作为 buffer/常量；
+- 推理期不调用外部 API；深度/分割若需要，优先蒸馏进主干或用非学习几何，避免“多模型”规则风险。
+
+### 9.4 资源
+
+- 训练：8×A100 80GB，3–5 天（基线 + 专家 + 蒸馏）；可降到 4×A100 加长时间。
+- 推理：1×A100 80GB 在 N≤4–6 时估算可支持（chunk 8、FP16、图像 resize）；1×4090 估算支持 1–2 端口（INT8/更小分辨率）；最终按官方 N 与 E0 实测调整。
+- 存储：checkpoint ≤10GB；日志/回放按端口滚动。
+
+## 10. 推理伪代码
+
+```python
+def scale_runtime(obs, ctx):
+    check_contract(obs, ctx.meta)                  # U0
+    ctx.ledger.update(obs, ctx.verifier)           # L+ / L-
+    if safety_event(obs, ctx):
+        return safety_override(obs, ctx)           # U3, immediate
+
+    if ctx.ledger.gap > ctx.audit_threshold and ctx.time_left > ctx.audit_budget:
+        option = ctx.hsm.audit_option(ctx.ledger)  # repair high-value reversible points
+    else:
+        option = ctx.smdp.select(ctx.state, ctx.ledger, ctx.time_left)
+
+    experts = ctx.router.allowed(option.skill)     # symbolic hard constraint
+    config = ctx.pareto.lookup(ctx.state, option.skill, ctx.latency_budget)
+    action_chunk = ctx.policy.sample(
+        obs, option, experts, config.steps, config.cameras
+    )
+    action_chunk = ctx.safety.filter(action_chunk, obs)  # U3
+    ctx.hsm.advance_if_guarded(obs, ctx.ledger, option)
+    ctx.log(obs, option, config, action_chunk)     # U5/U6
+    return action_chunk
+```
+
+事件抢占：
+
+```python
+def on_event(event, ctx):
+    if event.kind in {"force_anomaly", "object_moved", "camera_dropout", "timeout"}:
+        ctx.fast_loop.preempt()
+        ctx.hsm.mark_dirty(event.state)
+        ctx.slow_loop.wake()
+```
+
+## 11. 实验设计
+
+### 11.1 任务子集
+
+| 任务 | 原型 | 关键指标 |
+|---|---|---|
+| HangCup | 顺序 | 抓取成功率、悬挂成功率、步骤分 |
+| FoldTowel | 顺序+可逆 | 5 点步骤分、审计恢复率、干扰后分 |
+| DisconnectEthernet | 双臂接触 | 双夹持成功率、拔出成功率、损伤率 |
+| ArrangeTestTubes | 独立 | 排序增益、跳过率、步骤分 |
+| ConveyorSorting | 动态 | 延迟-成功率曲线、拦截率 |
+
+### 11.2 实验矩阵
+
+| ID | 实验 | 变量 | 主要指标 |
+|---|---|---|---|
+| E0 | 接口/结构 sweep | chunk {1,4,8,16}、分辨率 {240,320,480}、2/4 相机、EE/joint | 分数、p99、显存 |
+| E1 | 基线 | flat BC / flat VLA / 单调 FSM / SCALE | 分数、成功率 |
+| E2 | 验证器校准 | 温度/阈值/滞回 | AUROC、ECE、Brier |
+| E3 | 双账本 | 开/关、审计开/关 | 可逆任务分、额外时间 |
+| E4 | 稀疏专家 | dense vs top-1/top-2 | 分数、p99、激活参数 |
+| E5 | Anytime | 固定 16 步 vs 状态预算 | 分数、p99、超时率 |
+| E6 | U-CARD | 故障注入 | P0/P1、崩溃、串扰 |
+| E7 | 多端口 | 1/2/4/8 端口 30 min | p99、吞吐、稳定性 |
+| E8 | 全任务 | 32 任务，5 类泛化 | 平均成功率、平均步骤分 |
+
+### 11.3 成功标准
+
+- E2：AUROC ≥0.85，ECE ≤0.05；
+- E3：可逆任务步骤分 +≥5，额外时间 ≤10%；
+- E4：p99 降低 ≥30%，分数损失 ≤2%；
+- E5：p99 降低 ≥20%，分数损失 ≤2%；
+- E6：P0 100%，P1 ≥95%，30 min 0 崩溃/0 串扰；
+- E8：相对 flat 基线平均步骤分 +≥5，平均成功率 +≥3 个百分点；
+- 全系统 score regret ≤5 分（对代理官方评分）。
+
+## 12. 解析示例（合成参数，仅示意）
+
+### 12.1 重试的价值
+
+单点权重 \(w=40\)，单次成功 \(p=0.5\)，最多重试 \(R=2\)（共 3 次）：
+
+\[
+p_{\text{success}}=1-(1-p)^{R+1}=1-0.5^3=0.875,\qquad
+\mathbb{E}[\text{point}]=40\times0.875=35.
+\]
+
+不重试的期望为 20；重试增益 15 分。若重试耗时相当于 2 分，净增益仍为 13 分。
+
+### 12.2 分值感知排序
+
+三个独立点权重 30/30/40，单次成功 \(p=0.5\)，总尝试预算 3 次；失败可在同一点重试，也可换点。精确枚举：
+
+| 策略 | 期望分 |
+|---|---:|
+| 官方顺序 30→30→40，失败重试 | 46.25 |
+| 30→40→30 | 50.00 |
+| 40→30→30（分值优先） | 53.75 |
+| 最优自适应 | 53.75 |
+| 不重试、各试一次 | 50.00 |
+
+结论：**盲目按官方顺序重试会低于“各试一次”**；按分值优先可提升 7.5 分。调度器必须把权重、成功率、剩余预算一起算，而不是固定顺序。
+
+### 12.3 可逆点的审计价值
+
+权重 \(w=20\)，达成概率 \(p=0.8\)，达成后被干扰概率 \(q=0.2\)，审计检出率 \(d=0.9\)，修复成功率 \(r=0.7\)，审计成本 \(c=1\) 分。
+
+无审计（终态评分）：
+
+\[
+\mathbb{E}=w p(1-q)=20\times0.8\times0.8=12.8.
+\]
+
+有审计：
+
+\[
+\mathbb{E}=w p\big[(1-q)+qdr\big]-c
+=16\times[0.8+0.2\times0.9\times0.7]-1
+=14.816-1=13.816.
+\]
+
+审计仍净赚 1.016 分。审计条件：
+
+\[
+qdrw>c.
+\]
+
+当 \(qdrw\le c\) 时，应该结束而不是审计；这就是 `FINISH` 的判据。
+
+### 12.4 延迟与 chunk
+
+假设评测执行频率约 30 Hz（README 未明确）：chunk 8 覆盖 \(8/30=267\) ms。若慢环 p99=250 ms，必须异步预取，否则每个 chunk 边界会出现 0–250 ms 的空隙；若 p99=400 ms，有效控制频率降到约 \(8/(0.4+0.267)\approx12\) Hz，动态任务会明显掉分。因此：
+
+- chunk 8 是初始值，E0 必须 sweep；
+- 接触态可以 chunk 4 + 更高推理频率；
+- 运输态 chunk 8–16 + 轻量模型；
+- 审计态 chunk 4 + 缓存。
+
+## 13. 风险与回退
+
+| 风险 | 影响 | 缓解 | 回退 |
+|---|---|---|---|
+| 官方评分语义未知（过程 vs 终态） | 双账本权重错 | 双账本 + 两种语义都评估 | 保守 \(\rho=0\) |
+| 时间预算/超时未知 | 审计/重试超时 | 预算参数化；E0 实测 | 缩短审计，优先高分点 |
+| 单模型规则限制外部组件 | 方案不合规 | 单 checkpoint；组件内化 | 去掉外部深度/分割 |
+| 预训练模型/外部数据政策不明 | 提交风险 | 只用官方数据；记录来源 | 从零/小模型 |
+| verifier 误判 | 提前/错误转移 | 校准、滞回、代价敏感阈值 | 物理守卫兜底 |
+| 人为干扰对抗 | 分数被撤销 | 重新观测 + 审计/修复 | 放弃低价值点 |
+| 延迟超标 | 动作间隙/超时 | 异步、resize、稀疏、量化 | 降相机/降步数 |
+| 多端口串扰 | 评测污染 | 端口隔离、锁、批处理 | 单端口串行 |
+| 过拟合 5 个验证任务 | 全任务掉分 | 32 任务训练；留一任务验证 | 扩大验证集 |
+| 硬件不足 | 无法复现 | 1×A100/4090 配置；INT8 | 降低分辨率/专家数 |
+
+## 14. 八周路线图
 
 | 周 | 目标 | 交付 |
 |---|---|---|
-| W1 | 基线/数据/接口 | WLA/Spirit BC 基线；E0 延迟；数据解析 |
-| W2 | 锚点标签/模块 | 抓取事件标签；AnchorHead v0；E1 初测 |
-| W3 | 技能分段/头 | 技能边界/分类；skill token；E2 |
-| W4 | 验证/恢复 | verifier/progress；恢复 FSM；E3 |
-| W5 | MPC/蒸馏 | G1 运动学；MPPI；精密任务 E4 |
-| W6 | 全系统/增强 | 技能 MoE + 锚点 + MPC；5 轴增强 E5 |
-| W7 | 全任务/调优 | 32 任务训练；8–12 任务 E6；延迟优化 |
-| W8 | 远程评测/收尾 | 官方提交；E7；消融/报告；最终 checkpoint |
+| W1 | 基线复现 + 接口/U-CARD 骨架 | 32 任务数据管线、E0 配置表、U0/U3 测试 |
+| W2 | 任务自动机 + verifier 数据 | 32 个自动机模板、评分点标签、校准基线 |
+| W3 | G-HSM + 双账本 | HangCup/FoldTowel 闭环、审计/修复 |
+| W4 | 双臂接触 + 恢复 | DisconnectEthernet/PlugCharger、恢复价值头 |
+| W5 | 稀疏专家 + anytime | E4/E5 结果、Pareto 表 |
+| W6 | U-CARD + 多端口 | 24 项测试、故障注入、30 min soak |
+| W7 | 全任务训练 + 消融 | E8、32 任务分数、失败分析 |
+| W8 | 冻结/提交/演练 | checkpoint、元数据、远程 dry run、回滚包 |
 
-## 15. 结论
+## 15. 与近邻工作的差异
 
-**当前最值得押注：抓取/放置锚点 + 单 checkpoint 技能组合 + chunk 级 EE-MPC 的“几何—技能—控制”闭环。** 它不是为了追求一个更大的端到端模型，而是用官方评分结构（94 个评分点、抓取/放置常占 25–50 分）和接口约束（chunk、无力矩、多端口）设计一个更稳、更可恢复、更省延迟的参赛系统。
+| 工作 | 它做了什么 | SCALE 的不同 |
+|---|---|---|
+| PGX | 物理谓词状态机 + VLA 技能 + 世界坐标锁定 | 评分点编译、双账本、可逆审计、分值调度、U-CARD |
+| EmbodiedSkills | 技能运行时 + guarded transition | 分数证据进入守卫；单一 checkpoint 结构预算 |
+| VLA-Corrector | 预训练 VLA + 校正器 + 阶段恢复 | 不靠 prompt 补救；状态机/账本显式决策 |
+| ProbeAct | 运动学状态机 + CBF 安全 | 增加评分语义、审计/修复、延迟预算 |
+| MUCO | 操作单元 + 验证器 | 单一 checkpoint、符号状态路由、可逆分数；MUCO 依赖多模型 registry |
+| SMP / SmolVLA-MoE / CoRE-VLA | 稀疏/条件计算降延迟 | 路由由符号状态硬约束；与评分/恢复联动 |
+| SafeRoute-MoE | 安全应急专家 | 用状态机 override 解决学习路由误判 |
+| VLALagBench / VLA-HWBench / IndustrialVLA-Bench | 延迟/部署评估 | 把评估变成 U-CARD 提交门槛 |
 
-一句话：*先用地锚拿稳抓取/放置分，再用技能与恢复拿全阶段分，最后用 MPC 把接触精度做对。*
+一句话差异：**别人把阶段当状态，SCALE 把分数当状态；别人优化模型，SCALE 优化“状态—算力—可信度”的联合约束。**
 
 ## 16. 来源（检索日 2026-12-07）
 
-- UniBot 官网：https://unibot.unitree.com/
-- Challenges：https://unibot.unitree.com/challenges.html
-- Runs（占位说明）：https://unibot.unitree.com/runs.html
-- Leaderboard（占位说明）：https://unibot.unitree.com/leaderboard.html
-- 任务 JSON 示例：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json
-- HF 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-- HF HangCup 数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-- 提交仓库：https://github.com/unitreerobotics/unibot_submission
-- Spirit-v1.5：https://github.com/Spirit-AI-Team/spirit-v1.5
-- DreamZero：https://dreamzero0.github.io/ ；https://arxiv.org/abs/2602.15922
-- MolmoAct：https://arxiv.org/html/2508.07917v3
-- GigaBrain-0.7：https://arxiv.org/abs/2608.15875
-- UnifoLM-WLA：https://github.com/unitreerobotics/unifolm-wla
-- Object Pose/Shape for Grasping：https://arxiv.org/abs/2605.26944
-- MUCO：https://arxiv.org/abs/2610.19913
-- LiLo-VLA：https://arxiv.org/abs/2602.21531
-- RePlan-VLA：https://arxiv.org/abs/2611.23843
-- VLA + MPC：https://doi.org/10.1016/j.procir.2026.02.165
-- PACE-Bench：https://arxiv.org/abs/2611.36256
-- SO-101 benchmark：https://arxiv.org/abs/2606.08881
+### 官方
+
+- UniBot World Challenge：<https://unibot.unitree.com/>
+- Challenges：<https://unibot.unitree.com/challenges.html>
+- Runs：<https://unibot.unitree.com/runs.html>
+- Leaderboard：<https://unibot.unitree.com/leaderboard.html>
+- Profile/评测模式：<https://unibot.unitree.com/profile.html>
+- 提交仓库：<https://github.com/unitreerobotics/unibot_submission>
+- 数据集集合：<https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset>
+- HangCup 数据卡：<https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup>
+- 参赛手册（中文）：<https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh>
+- 参赛手册（英文）：<https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh>
+
+### 状态机/验证/恢复
+
+- PGX：<https://arxiv.org/abs/2611.26596>
+- EmbodiedSkills：<https://arxiv.org/html/2609.01281v1>
+- VLA-Corrector：<https://arxiv.org/html/2609.06508v1>
+- ProbeAct：<https://arxiv.org/abs/2606.09740>
+- MUCO：<https://arxiv.org/html/2610.19913>
+- LOGIV：<https://arxiv.org/abs/2610.40016>
+- MoMaStage：<https://arxiv.org/html/2603.08383v2>
+- RePlan-VLA：<https://arxiv.org/abs/2611.23843>
+
+### 结构稀疏/条件计算
+
+- SMP：<https://proceedings.iclr.cc/paper_files/paper/2026/file/5fc5cad933c5ad19427268828cfd7d11-Paper-Conference.pdf>
+- SmolVLA-MoE：<https://arxiv.org/abs/2610.30732>
+- CoRE-VLA：<https://arxiv.org/html/2607.03693>
+- SafeRoute-MoE：<https://arxiv.org/abs/2612.03080>
+- VLA across XPUs：<https://proceedings.mlr.press/v306/zhou26e.html>
+
+### 可用性/部署评估
+
+- VLALagBench：<https://arxiv.org/abs/2611.03103>
+- VLA-HWBench：<https://arxiv.org/html/2610.34717v2>
+- IndustrialVLA-Bench：<https://arxiv.org/abs/2609.25562>
+- ROEP：<https://pmc.ncbi.nlm.nih.gov/articles/PMC13469403/>
+- Eval-Actions：<https://arxiv.org/abs/2601.18723>
+- VLA-Perf：<https://arxiv.org/abs/2602.18397>
+
+> 注：以上论文均为公开预印本/会议论文；具体数字以原文为准。本文中的解析计算使用合成参数，仅用于说明决策逻辑，不代表官方评测结果。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 第 1 轮研究日志：抓取位姿、技能组合与最优控制的交叉点
+# 第 2 轮研究日志：结构优化、状态机与可用性评估的交叉点
 
-> 轮次：2026-12-07｜灵感词：抓取位姿估计、技能组合、最优控制
-> 对象：Unitree UniBot World Challenge（UniBot-V1，G1 人形，32 项真实桌面任务）
-> 结论先行：本轮最值得押注的不是再训练一个更大的端到端 VLA，而是把“抓取/放置位姿”作为第一等公民，嵌入单 checkpoint 的技能组合与 EE 空间测试时最优控制闭环。它同时对齐官方评分结构、接口约束与公开证据。
+> 轮次：2026-12-07｜灵感词：结构优化、状态机、可用性评估
+> 对象：Unitree UniBot World Challenge（UniBot-V1，Unitree G1，32 项真实桌面任务）
+> 结论先行：本轮最值得押注的不是再堆一个更大的端到端 VLA，而是把 94 个官方评分点编译成**可验证、可撤销、可恢复的守卫状态机**（SCALE），让状态决定算力分配，再用**可用性契约**约束提交。它同时对齐评分结构、单模型规则、远程自部署接口与官方对延迟/动作统计的监控。
 
 ## 0. 本轮检索与核查方法
 
 - 官方入口：<https://unibot.unitree.com/>、<https://unibot.unitree.com/challenges.html>、<https://unibot.unitree.com/runs.html>、<https://unibot.unitree.com/leaderboard.html>（检索日 2026-12-07）。
-- 任务级官方数据：`tasks_v2/<slug>/info.json`，本轮逐个读取 32 个任务 JSON，拿到官方中英文名、难度、任务描述、评分点、泛化备注与示例 episode。
-- 数据与接口：Hugging Face `unitreerobotics/unibot-v1-challenge-dataset`、`G1_Dex1_HangCup` 的 README/info.json；GitHub `unitreerobotics/unibot_submission`。
-- 公开模型与论文：Spirit-v1.5、DreamZero、MolmoAct、GigaBrain-0.7、UnifoLM-WLA-1.0、GR00T/π0.5；以及抓取合成、MUCO、LiLo-VLA、RePlan-VLA、VLA+MPC、PACE-Bench 等。
-- 原则：先核实、再推理；不可访问的规则文档明确标注为未知；不把占位数据当证据。
+- 任务级官方数据：逐个读取 32 个 `tasks_v2/<slug>/info.json`，拿到中英文名、难度、任务描述、评分点、泛化备注与示例 episode。完整任务列表与分值统计见本文第 2 节。
+- 规则与接口：飞书参赛手册英文版/中文版；GitHub `unitreerobotics/unibot_submission` 当前 README v2；Hugging Face `unitreerobotics/unibot-v1-challenge-dataset` 与 `G1_Dex1_HangCup` 数据卡。
+- 公开研究：状态机/验证恢复（PGX、EmbodiedSkills、VLA-Corrector、ProbeAct、MUCO、LOGIV、MoMaStage）、结构稀疏/条件计算（SMP、SmolVLA-MoE、CoRE-VLA、SafeRoute-MoE）、可用性/部署评估（VLALagBench、VLA-HWBench、IndustrialVLA-Bench、ROEP、Eval-Actions、VLA-Perf）。
+- 原则：先核实、再推理；无法访问或未确认的规则明确标注为未知；不把占位榜单当证据，不把合成实验当官方结果。
 
-## 1. 必须修正的事实：榜单数字是占位样例
+## 1. 必须修正的事实基线
 
-当前 `runs.html` 与 `leaderboard.html` 都显示“即将发布 Coming Soon”。更关键的是，页面源码明确注释：
+### 1.1 榜单仍是占位，不能围绕“榜首不到 30%”设计
 
-> “The real, randomly-generated run records are rendered here purely to sit (blurred) behind the '运行记录即将公开' overlay.”
-> “The real, randomly-generated leaderboard is rendered here purely to sit (blurred) behind the '排行榜即将公开' overlay.”
+`runs.html` 与 `leaderboard.html` 仍显示“即将发布 Coming Soon”。页面源码明确说明表格数据是随机生成的占位样例；搜索缓存里能看到的 DreamZero 22.8%、Spirit 30.6%、DM 22.1%、MolmoAct 27.9% 等 8 条记录，不是真实评测结果。因此“榜首成功率不到 30%”目前不能作为已验证事实。
 
-也就是说，之前流传的 DreamZero 22.8%、Spirit 30.6%、MolmoAct 27.9%、GR00T 19.4% 等 8 条记录，是前端随机生成的占位样例，不是真实评测结果；完整榜单尚未发布。因此“榜首成功率不到 30%”目前不能作为已验证事实。这个修正很重要：它把策略从“追逐一个未知的 SOTA 数字”拉回到“围绕官方任务与评分结构做第一性优化”。
+这并不意味着“头部很强”或“头部很弱”；它意味着**不要在未知的绝对成功率上做假设**，而应围绕官方任务、评分点和接口约束做第一性优化。外部真实基准（如 RoboDojo 中 π0.5 的 12.8%、LocoManiLab 未见场景 8.2%）只能说明真实桌面操作仍然很难，不能替代 UniBot 榜单。
 
-可验证的事实是：32 项任务、32,000 条演示、169 小时数据、G1 真机、平均成功率 + 步骤分综合排序、5 类泛化场景（位置变化、干扰物、桌面背景差异、未见物体、人为干扰）。规则文档在飞书，本轮访问受限（504 / tracking pixel），所以评分公式、外部数据/预训练模型政策、是否强制单 checkpoint 仍待确认。
+### 1.2 规则确认：单模型、10 次/任务、成功率优先、步骤分破平
 
-## 2. 官方任务与评分结构：步骤分是强信号
+已从参赛手册确认：
 
-从 32 个 `info.json` 可以还原出一套非常明确的评分结构：
+- 只设**多任务通才模型赛道**；必须提交一个能完成全部 32 个任务的单一模型，不能混合多个模型，也不能只提交部分任务。
+- 每个任务独立执行 **10 次**，覆盖 5 类泛化（位置变化、干扰物、背景差异、未见物体、人为干扰），每类出现 2 次。
+- 排行榜先按**总平均成功率**排序；平局按**总平均步骤分**；再平局按**更早提交**。
+- 单任务测试通道不计分，只用于调试。
+- 参赛队**自行部署和维护推理服务**；官方通过远程 API 调用，不直接执行选手代码/权重；要求稳定的在线推理能力。
+- 手册后半部分（评分公式细节、外部数据/预训练模型政策、控制频率/超时）在本轮抓取中被截断，仍标注为未知。
 
-- 每个任务满分 100，包含 2–5 个评分点；32 个任务合计 94 个评分点。
-- 单个评分点通常为 20/25/30/40/50 分；没有超过 50 分的单步。
-- 难度分布：容易 12 项、中等 12 项、困难 8 项。
-- 大量任务的第一步就是“抓住/抓起/拿起”或“抓住后放入”，通常值 25–50 分。也就是说，**抓取不是前置动作，而是直接得分点**；即使后续失败，稳定的抓取/放置仍可能拿到可观的步骤分。
+### 1.3 接口 v2 修正：旧轮的若干说法需要更新
 
-代表例子（官方 JSON）：
+当前 README v2（2026-08-21 之后）与旧轮记录有差异，必须以 v2 为准：
 
-| 任务 | 评分点 | 分值 |
+| 项目 | 旧轮说法 | 当前 v2 事实 |
 |---|---|---|
-| HangCup 挂杯子 | 抓住杯把；挂到杯架标记位置 | 50 + 50 |
-| DisconnectEthernet 拔网线 | 夹住网口再夹住网线；拔出网线 | 50 + 50 |
-| PlugCharger 插插头 | 抓住插排；抓住插头；插入插排 | 30 + 30 + 40 |
-| ArrangeTestTubes 整理试管 | 试管 1/2/3 放回指定位置 | 30 + 30 + 40 |
-| FoldTowel 叠毛巾 | 挥正、上下对折、左折、右折、放到旁边 | 5 × 20 |
-| ToolboxStorage 工具箱收纳 | 收 2 个工具、收完、盖盖、上锁 | 4 × 25 |
-| SyringeWaterTransfer 针管转移 | 从大杯吸水；注入小杯 | 50 + 50 |
-| RemovePinnedNote 移除便签 | 拔出所有工字钉并收纳；标签纸收纳 | 50 + 50 |
+| 相机 | head stereo left/right + wrist | `cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`，均为 480×640×3 uint8 RGB |
+| EE pose | 4×4 矩阵 | `left/right_ee_pose_gripper_base` 为 6 维：xyz(3)+rpy(3) |
+| action | 60 维 | joint 模式：7+7+1+1+7；ee 模式：6+6+1+1+7；不是固定 60 维 |
+| chunk | ≤60 | `action_chunk_size` 为 int ≥1，示例为 8；没有 ≤60 的硬约束 |
+| 端口 | 未确认/8765 | README 示例使用 8765/8766/8767；实际为 N 台机器人、N 个连续端口（N 由官方另行公布，必须精确匹配）；可共享后端，但必须处理并发与状态隔离 |
+| 观测选择 | 未强调 | `obs_delta_indices` 决定发哪些键、如何时序堆叠；`image_resize` 决定每路图像分辨率 |
+| 认证 | 未强调 | `metadata.token` 与每次 `get_action` 的 `meta.token` 必须匹配 |
+| 部署 | 未强调 | 官方远程调用，选手自部署；延迟、延迟波动、动作统计规律会被记录，可能随成绩展示，并用于可信度评估 |
 
-这条结构与“抓取位姿估计”灵感词高度同构：**抓取/放置位姿的质量直接决定第一段分数**。同时，94 个评分点意味着“部分完成”是可优化的：技能组合、进度判断、失败恢复和子目标排序都能转化为步骤分，而不只是最终成功率。
+这意味着一个重要机会：**提交元数据本身就是结构优化变量**。选择哪些观测、堆叠几帧、每路图像多大、chunk 多长、joint 还是 ee，都是可以在提交前离线搜索的“接口级结构”。
 
-## 3. 数据与接口：能做什么、不能做什么
+### 1.4 32 任务与 94 个评分点的精确统计
 
-数据侧（Hugging Face）：
+从 32 个 `info.json` 解析得到：
 
-- LeRobot v3.0；4 路相机：`head_stereo_left/right`（README 明确为 rectified 双目）、`wrist_left/right`；480×640、30 fps、AV1。
-- 单个任务约 1,000 条 episode（HangCup 为 1,043 条、194,564 帧）；总计约 32,000 条、169 小时。
-- 状态含左右臂 7 维关节、夹爪、腿/腰、`left/right_ee_pose_gripper_base` 与 `_torso`（x,y,z,roll,pitch,yaw）、`state_torso`、`state_d435`；动作含关节、EE 位姿、base_command、pivot、夹爪命令。Dex1 夹爪范围 5.5–0.0（open → close）。
-- 这意味着：**抓取锚点标签可以从 demo 自监督得到**——夹爪闭合时刻的 EE 位姿就是一次成功抓取；物体 mask 可由语言/分割模型获得；放置锚点可由任务语义 + demo 末段位姿得到。
+- 每个任务满分 100；32 任务共 **94 个评分点**，合计 **3200 分**。
+- 难度：容易 12、中等 12、困难 8。
+- 每任务评分点数：2 点 11 个任务、3 点 14 个、4 点 5 个、5 点 2 个。也就是说，**25/32 个任务只有 2–3 个评分点**，任务自动机很小，完全可以显式编译。
+- 单点分值只有 20/25/30/40/50：50 分 22 个、40 分 14 个、30 分 28 个、25 分 20 个、20 分 10 个。
+- 50 分与 40 分的评分点合计 36 个，占总分 **1660/3200 = 51.9%**。高价值点集中在少数阶段，值得优先保护。
+- 官方 slug 与英文名并不总是一致，例如 T13 slug 是 `organize_test_cube`，英文名是 `ArrangeTestTubes`；T32 slug 是 `syring_water`（官方拼写），英文名是 `SyringeWaterTransfer`。写接口/实验时用 slug，写任务名时用英文名，避免 404。
 
-接口侧（`unibot_submission`）：
+## 2. 从 94 个评分点看任务结构
 
-- 一个 policy 类，暴露 metadata 与 `get_action(obs)`，返回 action chunk；控制空间 `joint` 或 `ee`；action 60 维；state 54/60 维；chunk ≤ 60。
-- 观测含 4 路相机、左右 EE pose（4×4，base 系）、关节、语言指令；评测机从 8765 连续端口连接多台机器人，并监控延迟与动作统计。
-- **不能做**：1 kHz 力矩控制、直接读关节电流/力传感器、依赖未提供的深度图、在评测期做在线训练。能做的是：chunk 级 EE 动作、异步推理、视觉/几何后处理、有限状态机与恢复。
+### 2.1 评分点分布
 
-## 4. 公开方案与可借鉴证据
+| 每任务评分点数 | 任务数 | 占总任务 |
+|---:|---:|---:|
+| 2 | 11 | 34.4% |
+| 3 | 14 | 43.8% |
+| 4 | 5 | 15.6% |
+| 5 | 2 | 6.3% |
 
-由于榜单是占位，不能从 runs 推断真实排名。但公开模型与论文仍提供了可靠的技术坐标：
+| 单点分值 | 点数 | 合计 |
+|---:|---:|---:|
+| 50 | 22 | 1100 |
+| 40 | 14 | 560 |
+| 30 | 28 | 840 |
+| 25 | 20 | 500 |
+| 20 | 10 | 200 |
+| 合计 | 94 | 3200 |
 
-- **Spirit-v1.5**：Qwen3-VL-4B + DiT flow-matching action head，60 步 chunk，~150M frames / 200k+ trajectories，MIT 开源。强语言/物体泛化，但纯 RGB 端到端，无显式几何锚点。
-- **DreamZero**：14B World Action Model，视频与动作联合 flow matching，150 ms/chunk、7 Hz 异步闭环。强动态预测，但算力/延迟重，且不直接给米制精度。
-- **MolmoAct**：7B-D Action Reasoning Model，depth-aware perception tokens，可编辑空间轨迹计划。说明 3D/空间 token 有价值，但仍以端到端计划为主。
-- **GigaBrain-0.7**：3.5B/4B，三系统（理解/预测/动作）路线；世界模型作为内部表征。
-- **UnifoLM-WLA-1.0**：6B，~2,500 小时、64 任务、30 步 chunk @30 Hz，Unitree 域内模型，Apache 2.0；是最现实的 in-domain 基线/教师。
-- **GR00T / π0.5**：强通用基线，但在真实桌面长程任务上仍受抓取、接触与恢复拖累。
+代表任务（官方 JSON）：
 
-近期论文给出的直接支撑：
+| 任务 | 评分点 | 分值 | 结构 |
+|---|---|---|---|
+| HangCup 挂杯子 | 抓住杯把；挂到杯架标记位置 | 50 + 50 | 顺序依赖 |
+| DisconnectEthernet 拔网线 | 夹住网口再夹住网线；拔出网线 | 50 + 50 | 双臂/接触 |
+| PlugCharger 插插头 | 抓住插排；抓住插头；插入插排 | 30 + 30 + 40 | 双臂/顺序 |
+| FoldTowel 叠毛巾 | 挥正；上下对折；左折；右折；放到旁边 | 5×20 | 顺序 + 可逆 |
+| ToolboxStorage 工具箱 | 收 2 个工具；收完；盖盖；上锁 | 4×25 | 顺序 + 可逆风险 |
+| ArrangeTestTubes 整理试管 | 试管 1/2/3 放回指定位置 | 30 + 30 + 40 | 独立子目标 |
+| FruitCollection 收水果 | 水果 1/2 放入篮子 | 50 + 50 | 独立子目标 |
+| ConveyorSorting 传送带分拣 | 分拣 2 个物品 | 50 + 50 | 动态目标 |
 
-- **Object Pose and Shape Estimation for Grasping: Does it Work?**（arXiv:2605.26944）：模块化“物体位姿/形状 + 对跖抓取采样”在 clutter/force closure 上可优于端到端抓取；但位姿/形状误差与遮挡仍是瓶颈。→ 抓取锚点应模块化、带置信度、失败可回退。
-- **MUCO**（arXiv:2610.19913）：manipulation units + 可验证的 success/failure 条件 + 局部恢复；组合长程任务，不联合训练。→ 技能单元与验证门控有效，但我们要把多模型/注册表压进单 checkpoint。
-- **LiLo-VLA**（arXiv:2602.21531）：把 transport 与 interaction 解耦，object-centric interaction，动态重规划与技能复用，真实 8 任务 85%。→ “运输 vs 交互”是最值得借鉴的技能切分。
-- **RePlan-VLA**（arXiv:2611.23843）：progress-aware replanning，无需微调。→ 进度监控与重规划是长程刚需。
-- **VLA + MPC**（Procedia CIRP 2026, DOI:10.1016/j.procir.2026.02.165）：MPC 把低频 VLA 动作精修为高频可行运动，改善平滑性与成功率。→ 测试时最优控制可行，但必须 chunk 级、低延迟。
-- **PACE-Bench**（arXiv:2611.36256）：把失败归因到 Approach/Contact/Grasp/Stable Hold/Goal Completion；pre-grasp 与 post-grasp 都有显著贡献。→ 抓取前后要分别优化，不能只看最终成功。
-- **SO-101 VLA benchmark**（arXiv:2606.08881）：真实低成本平台上的失败与恢复分析，抓取不稳定、接触误差、恢复能力不足是共性。→ 恢复与抓取质量是真实瓶颈。
+### 2.2 四种任务原型
 
-综合判断：**结构化（几何锚点 + 技能 + 控制）有充分证据，但必须做成一个可部署 checkpoint，而不是多模型拼装。** 这正是本轮的差异化空间。
+把评分点语义和泛化备注放在一起，可以把 32 个任务压缩成四种原型：
 
-## 5. 三个灵感词的交叉：三个瓶颈、一个闭环
+1. **独立收集/排列**：FruitCollection、ArrangeTestTubes、ColorArrangement、ArrangePlates、OrganizeTools 等。各评分点对应不同物体，允许重排和跳过；适合“分值感知调度”。
+2. **顺序装配**：HangCup、PlugCharger、DisconnectEthernet、ToolboxStorage、ZipUp、Unlock 等。后一个点依赖前一个点的物理前置条件；适合“守卫状态机”。
+3. **可逆状态**：FoldTowel、ZipUp、PourOutMedicine、OrganizeStationery 等。官方人为干扰备注明确写了“把叠完的毛巾翻开”“拉上拉链之后拉开”“拧开盖子之后拧动回来”“笔盒合上之后手动打开”。这些评分点不是单调进度条，已经得到的分数可能被人为撤销。
+4. **动态/对抗**：ConveyorSorting（“可乐快到了然后放回传送带起点”）、以及所有 human_1/human_4 会移动物体的任务。目标会移动或被拿走，必须重新观测、重新锚定、放弃或重排。
 
-### 5.1 抓取位姿估计 → 几何锚点（Geometric Anchor）
+这张分类表直接决定了状态机不能只有“顺序阶段”，还要有**并行子自动机、审计环、重新观测/重新锚定转移**。
 
-- 目标：从 rectified 双目 + 腕部 RGB 得到语言条件的 6-DoF 抓取/放置位姿集合，带质量分与置信度。
-- 方法：语言 grounding（开放词表检测/分割）→ 双目深度/点云 → 物体位姿/形状（类别级或开放集）→ 对跖采样 + 力闭合/碰撞/可达性评分 → 学习式残差精修；AnyGrasp/GraspVLA 作为 fallback。
-- 标签：demo 中夹爪闭合时刻的 EE 位姿为正样本；平移/旋转扰动、错误物体、碰撞位姿为负样本；32k demo 足够做任务内自监督。
-- 用途：作为 VLA 的 anchor tokens、作为技能终止条件、作为 MPC 的终端约束。**一个锚点，三处复用。**
+### 2.3 关键观察：分数不是单调的
 
-### 5.2 技能组合 → 时间锚点（Temporal Anchor）
+标准的长程状态机（PGX、ProbeAct、MUCO 等）大多以“阶段完成即前进”为主，缺少显式的可撤销分数账本。但 UniBot 的评分点可能被人的干扰撤销：
 
-- 切分：transport（自由空间移动）与 interaction（抓取/放置/插入/旋转/拉链/折叠）分离；前者用 VLA chunk，后者用锚点 + 控制。
-- 技能词表：APPROACH、GRASP、LIFT、MOVE、PLACE、INSERT、PULL、ROTATE、POUR、FOLD、ZIP、UNLOCK、CLOSE、HANDOVER。
-- 组合：离线用夹爪状态、EE 速度、物体 mask/光流自动分段；在线用轻量 skill policy + 转移模型；每个技能有可观测的成功/失败条件。
-- 验证与恢复：技能边界做视觉/本体验证；失败则局部重试、回退或换子目标；不做在线权重更新。
-- 步骤分：进度头 + 子目标排序；独立子目标（水果、工具、杯子）按抓取置信度排序，先“落袋”高分易项，避免全盘失败。
+- FoldTowel：人工把叠好的毛巾翻开；
+- ZipUp：人工拉上后再拉开；
+- PourOutMedicine：人工拧开后再拧回去；
+- OrganizeStationery：人工把合上的笔盒重新打开；
+- ToolboxStorage：人工移动胶带，可能破坏已收纳状态；
+- PackPhone：人工移开外壳盖。
 
-### 5.3 最优控制 → 动态锚点（Dynamic Anchor）
+官方评分公式尚未完整确认：可能按最终状态判定，也可能在过程中判定。为了对两种语义都稳健，SCALE 维护**双账本**：
 
-- 在 EE 空间做短时域 MPPI/CEM：终端代价拉向抓取/放置锚点，约束碰撞、关节限位、平滑性与双臂相对位姿。
-- 只对 interaction 阶段启用；transport 阶段直接用 VLA chunk，避免无谓延迟。
-- 接触密集任务（插头、网线、针管、叠碗、拉链、开锁）用“对准—接触—螺旋/微扰搜索—插入”的合规控制；用腕部视觉与 EE 跟踪误差做成功/卡住判断。
-- 双臂任务（拔网线、插插头、开锁、叠毛巾）用联合状态与相对位姿约束，而不是两只手各自为政。
-- 关键约束：API 只给 chunk，所以 MPC 在 chunk 级（10–30 Hz）运行，不做 1 kHz 力矩环。
+- `L+`：**累计账本**，评分点一旦被确认就锁存（对应“过程中给分”语义）；
+- `L-`：**当前有效账本**，评分点可被后续证据撤销（对应“最终状态给分”语义）；
+- `gap = L+ - L-`：**风险分**，表示已经拿到但当前可能丢失的分数。
 
-### 5.4 闭环
+状态机在结束前进入 `AUDIT`：如果 `gap` 超过阈值，优先修复高价值、可修复的点；否则尽快结束，避免为了低价值点冒险。这是本轮与现有单调进度状态机最本质的区别。
 
-> 看 → 抓取/放置锚点 → 选技能 → VLA 出 nominal chunk → MPC 精修 → 验证进度 → 恢复/重规划
+## 3. 三个灵感词的交叉
 
-这条闭环把三个灵感词从“三个模块”变成“一个控制回路”：锚点提供空间目标，技能提供时间结构，MPC 提供可行且精确的运动。
+### 3.1 结构优化：从“更大的模型”到“状态条件计算图”
 
-## 6. 首轮候选创新点清单
+旧轮 GSC-V1 的结构是“锚点 + 技能 + MPC”的模块堆叠；本轮把“结构”提升为三层：
+
+1. **任务结构**：32 个任务 → 94 个评分点 → 2–5 个状态的自动机 → 共享技能图。25/32 个任务只有 2–3 个点，自动机可以显式写出来，不需要学一个巨大的 POMDP。
+2. **网络结构**：共享 VLM 主干 + 技能条件稀疏专家（top-1/top-2）+ 共享专家；技能路由由**符号状态**决定，而不是只靠 token 学习路由。这样更稳定、可解释，也允许安全硬切换。
+3. **运行时结构**：慢环（5–10 Hz，VLM/验证器/状态机）与快环（30–50 Hz，chunk 执行/安全滤波；评测执行频率未在 README 明确，以 E0 实测为准）分离；接触/恢复状态用全模型，运输/审计状态用轻量模型或缓存。
+
+证据上，SMP 用 sticky routing 只激活约 30% 自身参数，推理 107.3 ms，低于 DP 的 120.3 ms；CoRE-VLA 通过条件计算把端到端延迟从 555.7 ms 降到 346.9 ms；SmolVLA-MoE 用稀疏 FFN 专家在 LIBERO 四套件上达到 84.25%，高于 dense SmolVLA 的 82.75%。VLA-HWBench 进一步指出：延迟跨度可达 82×，参数量只能解释 ≤15% 的方差，**动作生成方式（chunk 长度/去噪步数）**往往比模型大小更决定延迟。这支持“按状态分配采样步数/专家”的结构优化，而不是盲目换更大模型。
+
+但现有 MoE 的弱点也很清楚：SafeRoute-MoE 发现语义路由器会把 77.6%–85.3% 的突发危险误路由到非应急专家。SCALE 的应对是：**技能/安全路由由状态机的符号状态和物理守卫硬约束**，学习路由器只负责同一状态内的细粒度专家选择；接触、恢复、安全状态有确定性 override。
+
+### 3.2 状态机：从“技能序列”到“可撤销分数账本”
+
+PGX 已经证明 predicate-based state machine + VLA skills + world-coordinate locking 在 G1 长程 loco-manipulation 上有效；EmbodiedSkills 给出了 guarded runtime transition 的形式化；VLA-Corrector 和 ProbeAct 证明 verifier + 阶段化 recovery 可以提升闭环可靠性。SCALE 与它们的差异不在“有没有状态机”，而在：
+
+- **评分点编译**：状态不是凭经验划分的阶段，而是从官方 94 个评分点反向编译出来的可验证子目标；
+- **双账本 + 审计/修复**：显式处理可逆评分点，这是 PGX/ProbeAct/MUCO 没有的；
+- **分值感知 SMDP**：技能是带时长和风险的 option，转移不仅看“是否成功”，还看“期望得分/时间/风险”；
+- **有界恢复**：重试、回退、换锚点、重新抓取、跳过、结束，全部有预算和冷却，不会死循环；
+- **可用性约束**：状态机的每次转移都要满足延迟/安全/接口契约，而不是只在仿真里跑通。
+
+形式化上，任务 \(k\) 的评分点集合为 \(P_k=\{(p_i,w_i)\}_{i=1}^{n_k}\)，\(\sum_i w_i=100\)。运行结束时的分数为
+
+\[
+S(o_{0:T})=\sum_i w_i\,\mathbf{1}[v_i(T)=1],
+\]
+
+其中 \(v_i(T)\) 是评分点在评估时刻的有效性。双账本分别维护 \(\ell_i^+\)（是否曾达成）和 \(\ell_i^-\)（当前是否有效），风险分
+
+\[
+\mathrm{gap}(T)=\sum_i w_i\,(\ell_i^+-\ell_i^-).
+\]
+
+守卫转移写成
+
+\[
+g_\tau(o_t,L_t)=
+\prod_{r\in\mathrm{pre}(z)} r(o_t)\cdot
+\mathbf{1}[\hat p_\tau(o_t)\ge \tau_\tau]\cdot
+\mathbf{1}[\mathrm{safe}(o_t)]\cdot
+\mathbf{1}[t\le T_{\max}],
+\]
+
+其中 \(\hat p_\tau\) 是校准后的转移成功概率，\(\tau_\tau\) 是代价敏感阈值，且要求连续 \(k\) 帧成立（滞回）以防抖。这样“验证后再转移”不是一句口号，而是可测试的运行时条件。
+
+### 3.3 可用性评估：从“最终成功率”到“部署契约”
+
+官方规则明确：选手自部署、官方远程调用、要求稳定在线推理；README 进一步说明每一步的延迟、延迟波动、动作统计规律会被记录，可能随成绩展示，并用于可信度评估。也就是说，**可用性不是赛后工程，而是比赛成绩的一部分**。
+
+现有 VLA 评估也在往这个方向走：VLALagBench 发现在 0.1 m/s 移动目标的某个任务上，100 ms 推理延迟使成功率从 71.5% 降到 40.5%；VLA-HWBench 发现只有约一半配置能跟上 20 Hz 控制；IndustrialVLA-Bench 把推理延迟、峰值显存、运行模式、证据状态列为部署维度；ROEP 把 runtime fidelity、timeout、恢复支持纳入 claim-level 评估；Eval-Actions 把过程级执行质量（专家评分、运动指标、可解释诊断）单独评估。这些工作说明：**只报成功率是不够的**。
+
+SCALE 定义 **U-CARD**（Usability Contract and Readiness Diagnostics），把可用性拆成 7 个维度、24 项测试：
+
+| 维度 | 关键测试 | 通过标准 | 优先级 |
+|---|---|---|---|
+| U0 接口契约 | metadata 键、shape、dtype、control_space、chunk、token、reset | 100% 符合 README v2 | P0 |
+| U1 延迟 | 分状态 p50/p95/p99、抖动、启动、吞吐、队列 | p99 ≤ 状态预算；无 timeout | P0 |
+| U2 鲁棒性 | 缺失/重复/过期观测、NaN、极值、相机掉线、语言变体、并发端口 | 不崩溃；安全 hold；可恢复 | P1 |
+| U3 安全 | 动作限幅、关节限位、速度/加速度、碰撞代理、watchdog | 0 违规；watchdog <100 ms | P0 |
+| U4 恢复 | verifier AUROC/ECE、重试/回退、崩溃重启、状态隔离 | AUROC ≥0.85；ECE ≤0.05；恢复率 ≥80% | P1 |
+| U5 可复现 | seed、checkpoint hash、config、日志 | 同配置可复现 | P1 |
+| U6 分数保真 | 预测分 vs 官方分、score regret、校准 | regret ≤5 分；ECE ≤0.05 | P1 |
+
+验收规则：P0 必须 100% 通过；P1 ≥95%；加权 U ≥0.90；按官方公布的 N 配置端口（本地压力测试覆盖 1/2/4/8），30 分钟 soak 无崩溃/无串扰。U-CARD 既是提交门槛，也是结构优化的约束：在满足 P0 的模型里选分数最高的，而不是在分数最高的模型里事后补测试。
+
+### 3.4 闭环
+
+> 评分点 → 编译成状态机 → 状态决定计算子图 → 验证器给证据 → 双账本更新 → 分值感知调度 → 审计/修复 → 结束或继续
+
+三个灵感词不是三个模块，而是同一条回路的三个面：**状态机定义“何时做什么”，结构优化定义“用多少算力做”，可用性评估定义“在真实部署约束下是否可信”。**
+
+## 4. 与现有方案的关系
+
+| 方案 | 状态机 | 可逆分数账本 | 单一模型/checkpoint | 符号状态路由 | 可用性契约 |
+|---|---|---|---|---|---|
+| PGX | 物理谓词状态机，强 | 无 | 是（VLA 技能） | 无（技能由阶段选） | 无 |
+| EmbodiedSkills | guarded runtime transition，强 | 无 | 是 | 部分 | 无 |
+| VLA-Corrector | 阶段化 verifier + prompt recovery | 无 | 是（冻结 VLA） | 无 | 无 |
+| ProbeAct | 运动学状态机 + CBF | 无 | 是 | 无 | 无 |
+| MUCO | manipulation units + verifier | 无 | 否（多模型 registry） | 无 | 无 |
+| SMP / SmolVLA-MoE / CoRE-VLA | 无 | 无 | 是 | 学习路由 | 无 |
+| SafeRoute-MoE | 无 | 无 | 是 | 安全 override | 部分（实时） |
+| **SCALE** | **评分点编译的 G-HSM** | **双账本 + 审计/修复** | **是** | **是（技能/安全硬路由）** | **U-CARD** |
+
+差异可以压缩成一句话：**别人把“阶段”当状态，SCALE 把“分数”当状态；别人优化模型，SCALE 优化“状态—算力—可信度”的联合约束。**
+
+## 5. 本轮候选创新点清单
 
 评分：影响 / 新颖 / 可行 / 资源友好 / 风险可控，各 1–5；总分 25。
 
 | ID | 创新点 | 影响 | 新颖 | 可行 | 资源 | 风险 | 总分 | 优先级 |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| A1 | 双目几何抓取/放置锚点 + demo 自监督 + 置信度门控 | 5 | 4 | 5 | 4 | 4 | 22 | P0 |
-| A2 | transport/interaction 解耦的单 checkpoint 技能 MoE | 5 | 4 | 4 | 4 | 4 | 21 | P0 |
-| A3 | 验证门控的技能转移 + 进度头 + 局部恢复 | 5 | 4 | 4 | 5 | 4 | 22 | P0 |
-| A4 | 锚点条件 EE-MPC（MPPI）精修接触密集阶段 | 4 | 4 | 3 | 4 | 3 | 18 | P1 |
-| A5 | 面向 5 类泛化的定向数据引擎 | 4 | 3 | 4 | 3 | 3 | 17 | P1 |
-| A6 | 独立子目标的分值感知排序（先易后难、先落袋） | 4 | 4 | 5 | 5 | 4 | 22 | P0 |
-| A7 | 双臂相对位姿锚点 + 联合 MPC | 4 | 4 | 3 | 4 | 3 | 18 | P1 |
-| A8 | best-of-K chunk + 锚点/进度验证器（测试时算力） | 3 | 3 | 4 | 4 | 4 | 18 | P2 |
-| A9 | 轻量动态 verifier（关键点/占据预测，不做全视频） | 3 | 4 | 3 | 3 | 3 | 16 | P2 |
-| A10 | 多端口异步 chunk 服务与延迟守卫 | 3 | 2 | 5 | 4 | 4 | 18 | P1 |
+| B1 | 评分点编译的守卫层次状态机（G-HSM）+ 双账本 + 审计/修复 | 5 | 5 | 4 | 4 | 4 | 22 | P0 |
+| B2 | 状态条件稀疏执行：技能专家 + 观测/采样预算 + anytime 推理 | 5 | 4 | 4 | 4 | 4 | 21 | P0 |
+| B3 | 校准 verifier + 有界恢复（重试/回退/换锚点/跳过/结束） | 5 | 4 | 4 | 4 | 4 | 21 | P0 |
+| B4 | 分值感知 SMDP 调度：独立子目标排序、结束 vs 修复决策 | 4 | 4 | 5 | 5 | 4 | 22 | P0 |
+| B5 | U-CARD 可用性契约 + 故障注入 + 分数保真 | 4 | 4 | 5 | 5 | 4 | 22 | P1 |
+| B6 | 32 任务自动机编译器（JSON → 技能图 → 守卫模板） | 4 | 4 | 5 | 4 | 4 | 21 | P1 |
+| B7 | 异步双环 runtime：慢环 VLM/验证、快环执行、事件抢占 | 4 | 3 | 4 | 4 | 4 | 19 | P1 |
+| B8 | 接触专家：锚点条件 EE-MPC / 合规搜索（GSC-V1 保留） | 4 | 4 | 3 | 3 | 3 | 17 | P2 |
+| B9 | 面向 verifier/recovery 的失败数据引擎（GSC-V1 保留） | 3 | 3 | 4 | 3 | 3 | 16 | P2 |
 
-优先做 A1、A3、A6，再把 A2 作为承载结构；A4/A7 在接触密集任务上做增量；A5/A10 是工程底座；A8/A9 是后续增益。
+优先做 B1+B2+B3+B4，B5/B6 是底座，B7 是部署保障，B8/B9 是增量。
 
-## 7. 上一轮状态的继承与修剪
+## 6. 继承与修剪：从 GSC-V1 到 SCALE
 
-上一轮 `research.md` 里的 SC2M-5 / TEMPO-SCOPE / UniBot-V1 是一套很庞大的设计。本轮不全盘推倒，但必须修剪：
+**保留**：
 
-**保留**：单 checkpoint 多任务、action chunking、校准/进度头、多端口服务、安全回退、数据引擎、技能/角色思想的合理内核。
+- A1 抓取/放置锚点 → B8 的接触专家，但不再作为全局组织原则；
+- A2 transport/interaction 技能解耦 → B2 的技能专家；
+- A3 验证门控 + 局部恢复 → B3；
+- A4 锚点 EE-MPC → B8，只在接触/精密阶段启用；
+- A5 五轴数据引擎 → B9，作为 verifier/recovery 的数据来源；
+- A6 分值感知排序 → B4；
+- A7 双臂相对位姿 → B8/B1；
+- A10 多端口异步 → B7，并升级为 U-CARD。
 
 **修剪**：
-- 1 kHz 关节力矩环 / CBF-QP / JOE 观测器：官方 API 只给 action chunk，没有力矩/力传感接口，无法落地。
-- 评测期在线学习 / 贝叶斯排行榜更新：规则未确认，且对比赛公平性风险高；本轮不做。
-- 未证实的 F16–F18（0.05° 编码器噪声、无腕部 F/T、1 ms 延迟、任务四属性、9/32 长尾 <50 演示等）：以官方接口/公开数据为准，降级为待验证假设。
-- Scene-Ont / 场景 GMM / 5-role 堆叠：缺少可观测元数据与数据支撑，先不做。
-- 多模型 capability registry：与“单模型提交”精神冲突；改为单 checkpoint 内的技能头。
 
-修剪不是否定上一轮，而是把“算法堆叠”收敛为“可参赛的最小闭环”。
+- 不再把“锚点 + MPC”当作全局第一原则；它们只是接触状态下的专家。
+- 不再假设进度单调；加入双账本、审计环和修复转移。
+- 不再追求“多模型 capability registry”；规则要求单一模型，所有组件尽量进一个 checkpoint。
+- 不再用“60 维 action、4×4 pose、chunk ≤60”等旧接口说法；以 README v2 为准。
+- 不再把 best-of-K、全视频 world model、1 kHz 力矩环作为核心；它们要么延迟不友好，要么接口不支持。
+- 不再把“更多模块”当创新；创新点是**状态—算力—可信度的联合设计**。
+
+## 7. 最小验证计划
+
+先做 5 个代表任务，覆盖四种原型：
+
+| 任务 | 覆盖原型 | 为什么选 |
+|---|---|---|
+| HangCup | 顺序依赖 + 抓取/悬挂 | 2×50，第一段抓取直接得分 |
+| FoldTowel | 顺序 + 可逆 | 5×20，官方人为干扰会翻开 |
+| DisconnectEthernet | 双臂 + 接触 + 人为干扰 | 2×50，夹网口/夹网线/拔出 |
+| ArrangeTestTubes | 独立子目标 | 30+30+40，可重排/跳过 |
+| ConveyorSorting | 动态目标 | 50+50，移动目标对延迟敏感 |
+
+指标：
+
+- 官方代理分：每任务 0–100 的步骤分 + 成功率；
+- verifier：AUROC、AUPRC、ECE、Brier；
+- 恢复：恢复成功率、无效恢复率、恢复耗时；
+- 延迟：分状态 p50/p95/p99、抖动、timeout；
+- 可信度：NaN/Inf、动作饱和、越界、端口串扰；
+- U-CARD：P0/P1 通过率、30 分钟 soak；
+- 分数保真：预测分与官方代理分的 regret。
+
+消融：
+
+1. Flat VLA vs 单调 FSM vs SCALE 双账本；
+2. 双账本开/关、审计/修复开/关；
+3. dense 主干 vs 状态条件稀疏专家；
+4. 固定采样步数 vs 状态预算 anytime；
+5. 元数据：chunk {1,4,8,16}、分辨率 {240p,320p,480p}、2 vs 4 相机；
+6. U-CARD 门槛开/关（看“高成功率但不稳定”的模型是否会被拦掉）。
+
+Go/No-Go：
+
+- verifier AUROC ≥0.85、ECE ≤0.05；
+- 双账本/审计在可逆任务上带来 ≥5 分步骤分增益，额外时间 ≤10%；
+- 稀疏执行把 p99 降低 ≥30%，分数损失 ≤2%；
+- 全系统在 5 个任务上平均步骤分高于 flat 基线 ≥5 分；
+- U-CARD P0 100%、P1 ≥95%，30 分钟无崩溃/无串口串扰。
 
 ## 8. 本轮下注
 
-**最值得押注：把抓取/放置位姿作为第一等公民，嵌入单 checkpoint 的 transport/interaction 技能组合，并用 chunk 级 EE-MPC 精修接触阶段；先优化“可观测的步骤分”，再追求最终成功率。**
+**最值得押注：把 94 个评分点编译成带双账本和审计/修复的守卫状态机（SCALE），让状态决定技能专家与采样预算，再用 U-CARD 把“能跑分”约束成“可部署地跑分”。**
 
-一句话：*用几何锚点拿稳前 50 分，用技能与恢复拿全剩余分，用 MPC 把最后一厘米做对。*
-
-下一轮建议：在 4 个代表任务上做最小原型——HangCup（抓取+悬挂）、DisconnectEthernet（双臂+拔插）、FoldTowel（变形物+多步）、PlugCharger（精密插入）；先验证锚点准确率、技能边界、步骤分和 p99 延迟，再扩展到 32 任务。
-
-## 9. 来源与检索日期
-
-| 来源 | 用途 | 链接 | 检索日 |
-|---|---|---|---|
-| UniBot 官网 | 赛事定位、入口 | https://unibot.unitree.com/ | 2026-12-07 |
-| Challenges 页 | 32 任务、32,000 episodes、169h、评分排序 | https://unibot.unitree.com/challenges.html | 2026-12-07 |
-| 任务 JSON（示例） | 官方任务名/描述/评分点/泛化备注 | https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json | 2026-12-07 |
-| Runs 页 | 占位数据说明、Coming Soon | https://unibot.unitree.com/runs.html | 2026-12-07 |
-| Leaderboard 页 | 占位数据说明、Coming Soon | https://unibot.unitree.com/leaderboard.html | 2026-12-07 |
-| HF 数据集集合 | 32 任务数据 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 2026-12-07 |
-| HF HangCup 数据卡 | 传感器/状态/动作/EE pose/夹爪 | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup | 2026-12-07 |
-| GitHub 提交仓库 | policy API/60 维 action/4 相机/端口 | https://github.com/unitreerobotics/unibot_submission | 2026-12-07 |
-| Spirit-v1.5 | 开源 VLA 基线 | https://github.com/Spirit-AI-Team/spirit-v1.5 | 2026-12-07 |
-| DreamZero | WAM 基线 | https://dreamzero0.github.io/ | 2026-12-07 |
-| MolmoAct | 3D-aware ARM | https://arxiv.org/html/2508.07917v3 | 2026-12-07 |
-| GigaBrain-0.7 | 三系统模型 | https://arxiv.org/html/2608.15875 | 2026-12-07 |
-| UnifoLM-WLA-1.0 | Unitree 域内基线 | https://github.com/unitreerobotics/unifolm-wla | 2026-12-07 |
-| Object Pose/Shape for Grasping | 模块化抓取证据 | https://arxiv.org/abs/2605.26944 | 2026-12-07 |
-| MUCO | 技能单元/验证/恢复 | https://arxiv.org/abs/2610.19913 | 2026-12-07 |
-| LiLo-VLA | transport/interaction 解耦 | https://arxiv.org/abs/2602.21531 | 2026-12-07 |
-| RePlan-VLA | 进度感知重规划 | https://arxiv.org/abs/2611.23843 | 2026-12-07 |
-| VLA + MPC | 测试时控制精修 | https://doi.org/10.1016/j.procir.2026.02.165 | 2026-12-07 |
-| PACE-Bench | 阶段归因 | https://arxiv.org/abs/2611.36256 | 2026-12-07 |
-| SO-101 benchmark | 真实失败/恢复分析 | https://arxiv.org/abs/2606.08881 | 2026-12-07 |
-| 36kr/ifeng 报道 | 赛事背景与 5 类泛化 | https://tech.ifeng.com/c/8ueO0H1KMK7 | 2026-12-07 |
+一句话：*先用状态机把分数结构写进控制流，再用结构优化把算力花在关键状态，最后用可用性契约保证它在远程评测里不出事。*
 <!-- IDEA:END -->
