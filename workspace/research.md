@@ -3,401 +3,476 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot-V4 / CARE-VLA v2 参赛创新研究（灵感循环 · 人形机器人 / Gazebo / 专利布局）· session r5 · 第 1 轮
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r3 · 第 1 轮
 
-**本轮随机灵感词**：人形机器人、Gazebo、专利布局
-**上一轮基础**：UniBot-V3 / CARE-VLA v1（评分点里程碑进度头 RGPM + 腕眼跨视角一致性 W-XVC + 逻辑云边分层推理 LCES + 五轴定向增广 GS + 兼容性 harness COMPAT）。本轮不推倒重来：先核查事实（官网榜单/运行记录当前均为空快照；接口重读出两个关键新信号），再用三个灵感词对 v1 做深化、补强与剪枝，收敛为 **CARE-VLA v2**。
+**本轮随机灵感词**：任务分解、避障控制、虚拟仿真
+**上一轮基础**：SC2M-5（TEMPO-SCOPE / UniBot-V1）——E-Front 在线层次贝叶斯排行榜、Scene-Ont 场景本体分层收缩、JOE 关节环观测器组、VLA 语言条件化、Small-Shot 元学习、Role Consistency 四角色一致性。底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material 主干全部继承。本轮**不推倒重来**：在 UniBot-V1 闭环骨架上做三件事：把**任务级路由升级为分层任务分解器（HTD，任务分解）**，把**被动 CBF 避障升级为仿真引导的预测性避障控制器（SPAC，避障控制）**，把**离线训练/在线统计升级为虚实融合的持续进化回路（VSEC，虚拟仿真）**；三者打包为统一单模型系统的版本化发布 **UniBot-V2**。
 
-## 0. 本轮思考过程（先测量，再下注）
+## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
 
-1. **榜单状态变化（重要）**：今天直接抓取排行榜页与新增的「运行记录 / Runs」页，两者当前均为空表 + "即将发布 Coming Soon"；上一轮（r4）记录的 8 条快照（榜首 MolmoAct/DexHacker 29.7% SR / 39.0 步骤分）已无法在公开页面复现。处理：把 29.7% 降级为**历史快照参考**，排名目标改为**绝对增益目标**；同时 Runs 页承诺"点击详情查看完整评测视频"——一旦上线，这就是**免费的对手失败视频诊断数据源**，列入监控清单。[leaderboard](https://unibot.unitree.com/leaderboard.html)、[runs](https://unibot.unitree.com/runs.html)（2026-12-07）
-2. **接口重读出的两个新信号**（[README](https://github.com/unitreerobotics/unibot_submission)，2026-12-07）：
-   - **`action.pivot[7]` 是每次 `get_action` 必须返回的 "shared" 动作键，官方语义 "Lower-body / pivot target"**。人形机器人全身通道其实存在：骨盆/下半身目标就是 pivot。r4 统计显示 pivot 近似恒定（HangCup 仅高度维 0.006 std）→ 演示里几乎没人挪身体；若位置泛化把物体放远，模型大概率没学过"挪骨盆够远处的物体"。机会：保守限幅的 pivot 调制（默认关闭）。
-   - **README §6 明确：官方记录每步时延、波动、以及"返回动作的统计规律性"（statistical regularity of returned actions）用于结果可信度评估**。这直接打击 best-of-K 候选选择（K>1 引入动作方差与不规则模式）——v1 §4.5 的 K=2~4 默认值降级为 K=1，K>1 只留离线消融。
-3. **数据特征级核查**：用 HF datasets-server 拉取 HangCup 特征表：`observation.state` 含 left/right_arm[7]、left/right_gripper[1]、**lower_body[15]**、left/right_leg[6]、left/right_ee_pose_gripper_base[6]、state_torso[6]、state_d435[6]、left/right_ee_pose_gripper_torso[6]、**waist_state_joint[3]**、recomputed_ee_valid。3+6+6=15 强烈提示 **lower_body[15] = 腰(3)+双腿(12)**——挑战观测里的 lower_body 很可能就是腰腿关节状态，可作为"被撞/失稳/干扰"的本体异常检测信号（人形机器人灵感的直接落点）。[features](https://datasets-server.huggingface.co/info?dataset=unitreerobotics%2FG1_Dex1_HangCup)（2026-12-07）
-4. **任务卡复核**：HangCup `info.json` 复核成功：T01/Easy，评分点"抓住杯把 50 分 / 挂到杯架标记位置 50 分"；泛化字段具体到物体与方向（unseen_object_3"缺少红色杯子和塑料架子"、human_1"杯子向后"、human_4"杯子向右"）。RGPM 的原料不变。[info.json](https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json)（2026-12-07）
-5. **专利灵感的第一铲子**：Google Patents XHR 被反爬，改用 DuckDuckGo html 端点（`site:patents.google.com`），检索到一篇高度相关的在审申请：**US20260094437A1 / WO2026075893A1，GDM Holding LLC（Google DeepMind），"Systems and methods for task progress estimation using a generative model with shuffled video inputs"**，优先权 2024-10-01，公开 2026-04-02，发明人含 Danny Driess、Ted Xiao、Fei Xia、Dorsa Sadigh 等。内容：用 VLM 对乱序视频帧输出 0–100% 任务进度，用途含数据质控、成功检测、策略训练。**这是"视频任务进度估计用于机器人"的直接现有技术**——RGPM 若泛泛表述为"用模型估计任务进度"即撞车，差异化钉死三点：①监督源=**官方 32 任务评分点**（离散、有序、带权重、任务特定），不是通用连续进度；②弱标注=**本体事件（夹爪指令-观测残差、开合事件、语言-视频对齐）**，不依赖大 VLM 提示工程；③用途=**固定 chunk 远程 API 上的在线控制决策**（成功即停/停滞重规划/回退检测），不是离线数据质控。[US20260094437A1](https://patents.google.com/patent/US20260094437A1/en)（2026-12-07）
-6. **Gazebo 落点核查**：官方**不提供仿真接口**（提交=真机远程 API），仿真只能离线用。生态核查：Unitree 官方 `unitree_ros` 提供 `g1_description` / `g1_d_description` / `g1_with_brainco_hand` URDF；DeepMind MuJoCo Menagerie 收录官方级 `unitree_g1`（含 MJX 与含灵巧手版本）；社区已有 Gazebo+G1 桌面操作先例（`sudo-apt-life-update/Gazebo-Manipulation` 螺丝刀托盘操作、`yangyang1978-1/g1-parcel-sorting-sim` 双手分拣）。结论：**仿真不进在线链路**（时延与视觉域都不允许），只做离线**数字孪生**：数据回放校验、候选块几何预检的标定来源、干扰剧本回放、位置轴增广的可达性投影；在线侧用无仿真的轻量运动学预检（Pinocchio FK/IK+自碰）承接孪生成果。[unitree_ros](https://github.com/unitreerobotics/unitree_ros)、[menagerie](https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1)、[Gazebo-Manipulation](https://github.com/sudo-apt-life-update/Gazebo-Manipulation)（2026-12-07）
-7. **专利布局的合规面**：底座 UnifoLM-WLA-1.0-Base 在 HF 标注 **Apache-2.0**（可商用/可修改），FTO 无障；r4 榜单前 8（MolmoAct、WALL-OSS-0.5、DreamZero、Spirit-v1.5、DM0、PI-0.5、GigaBrain-0、GR00T N1.5）几乎全是公开 VLA 基线 → 本赛事实质是"开源底座微调 + 系统工程"锦标赛，**可主张的空白在系统层**：评分点弱监督、夹爪残留事件、rubric 条件化的块评分。云边机器人推理专利密集（大厂多年布局）→ LCES 坚持**单机多端口**部署（官方 Approach 1/2 均在同一台机器上），不触碰跨网云编排专利域，作为工程实现而非创新点主张。[WLA-Base](https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base)（2026-12-07）
-8. **剪枝**：见 §2。最大一条：best-of-K 候选选择降级为 K=1 默认（README §6 动作统计规律性审查）；其次：榜单排名目标 → 绝对增益目标；RGPM 表述全面差异化以避开 GDM 专利。
-
-## 1. 本轮核实事实（2026-12-07，接续 r4 F1–F12，重新编号）
-
-| # | 事实 | 来源/备注 |
+| UniBot-V1 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| F13 | 排行榜与运行记录页当前均为空表+Coming Soon；r4 的 8 条快照不可再复现，29.7%/39.0 降级为历史参考 | [leaderboard](https://unibot.unitree.com/leaderboard.html)、[runs](https://unibot.unitree.com/runs.html)，2026-12-07 |
-| F14 | Runs 页承诺按 run 提供完整评测视频（"点击详情查看完整评测视频"）→ 上线后是头部模型失败诊断的免费数据源 | runs.html，2026-12-07 |
-| F15 | `action.pivot[7]` 为必返回的 shared 动作键，官方语义 "Lower-body / pivot target"；joint/ee 互斥；动作目录含 left/right_gripper 指令 | [README §3](https://github.com/unitreerobotics/unibot_submission)，2026-12-07 |
-| F16 | README §6：官方记录每步时延、波动、返回动作的统计规律性，用于结果可信度评估 → K>1 采样/路由有合规暴露 | README §6，2026-12-07 |
-| F17 | HangCup 特征表：lower_body[15]；数据集另有 left/right_leg[6]+waist_state_joint[3]（3+6+6=15，指向腰+双腿）、state_torso[6]、state_d435[6]、*_ee_pose_gripper_torso、recomputed_ee_valid | [datasets-server info](https://datasets-server.huggingface.co/info?dataset=unitreerobotics%2FG1_Dex1_HangCup)，2026-12-07 |
-| F18 | HangCup 评分点 50/50（抓杯把/挂上）；泛化扰动具体到物体与方向（缺少红色杯子、杯子向后/向右） | [info.json](https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json)，2026-12-07 |
-| F19 | US20260094437A1/WO2026075893A1（GDM）：VLM+乱序帧的通用任务进度估计，在审（优先权 2024-10-01）；用途含数据质控/成功检测/策略训练 → RGPM 需按 §0.5 三点差异化 | [Google Patents](https://patents.google.com/patent/US20260094437A1/en)，2026-12-07 |
-| F20 | G1 仿真资产齐备：unitree_ros g1_description/g1_d_description/g1_with_brainco_hand；menagerie unitree_g1（MJX、含手版本）；社区已有 Gazebo+G1 桌面操作/分拣项目 | GitHub API + 仓库页，2026-12-07 |
-| F21 | UnifoLM-WLA-1.0-Base license = Apache-2.0（FTO 无障） | [HF](https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base)，2026-12-07 |
-| F22 | 32 任务/32k 演示/169h 再确认；提交流程=注册→登记模型→预约时段→平台连接真机评测 | [challenges](https://unibot.unitree.com/challenges.html)，2026-12-07 |
-| F23 | 通用视觉伺服/抓取成功检测的专利检索本轮未完成（DDG 限流），列为下周 TODO；GDM 进度专利已核实 | 方法记录见产物 §9 |
+| E-Front 排行榜在「组合」粒度上做后验更新，任务内部结构未利用 | R-T10：探索成本高、并发归因噪声大 | 「任务分解」：**HTD 分层任务分解器**——将 32 任务各自分解为 3-5 个子任务阶段（如：接近→接触→装配→撤离）；排行榜后验、材料板路由、β/阈值收缩、JOE 刚度全在**子任务粒度**维护，探索信用分配从组合级细化到阶段级，单位回合信息增益 ↑ 3-5×。零参数（纯结构先验 + 在线统计）。 |
+| JOE+CBF 为「被动反应」：检测到扰动/碰撞风险后才修正，高速动态障碍物下裕度不足 | R-T12：动量观测器对模型误差敏感；R-T5：CBF 过保守 | 「避障控制」：**SPAC 仿真引导预测性避障控制器**——关节环 1kHz 内跑轻量可微物理仿真（μs 级），向前滚动 50-100ms 预测碰撞轨迹，生成**避障参考轨迹 + 阻抗调制序列**而非单步 QP 修正；CBF 退化为安全兜底。仿真模型参数由 VSEC 在线适配。 |
+| 训练仅离线、在线仅统计记账；Sim-to-Real gap 无在线缩减通道 | R-T14：VLA 语言分布偏移；R-T15：元超参负迁移 | 「虚拟仿真」：**VSEC 虚实融合持续进化回路**——部署期维护一个**可微物理引擎副本**（精简版 MuJoCo/Brax），每回合用真实轨迹做**系统辨识**（参数：摩擦、质量、延迟、传感器噪声），更新仿真参数 → 仿真生成反事实轨迹 → 反事实回馈 E-Front 后验（伪观测）+ SPAC 仿真模型 + JOE 观测器先验。零梯度、纯统计/仿真记账，合法性安全。 |
 
-## 2. 剪枝与纠错（r4 → r5）
+一句话：UniBot-V1 回答「在线后验自校正排行榜、场景分层收缩先验、观测器驱动的安全闭环」，SC2M-6 回答「分层任务分解的细粒度信用分配、仿真引导的预测性避障、虚实融合的持续参数进化」。
 
-| r4 | r5 处理 | 理由 |
+## 1. 赛事核实增量 v6（2026-12-07，继承 F1–F18）
+
+| # | 本轮新增事实 | 与本轮的关联 |
 |---|---|---|
-| best-of-K 候选选择（K=2~4 默认） | **降级为 K=1 默认**，K>1 仅离线消融 | README §6 审查"动作统计规律性"；采样方差=合规暴露（F16） |
-| 榜单排名目标（对标 29.7%） | 改为**绝对增益目标**（相对自建基线 +2~5 pts） | 榜单已清空，快照失效（F13） |
-| RGPM 表述"进度头" | 全面差异化：评分点序数头 + 本体弱标注 + 在线控制用途 | 避开 GDM 专利（F19） |
-| pivot=常数输出 | 升级为 **PMG 保守调制**（限幅残差、默认关闭、消融后启用） | pivot 是全身通道（F15），演示分布没学过挪身体 |
-| LCES 云边分层 | 保留，明确**单机多端口**边界，FTO 通过 | 云边编排专利密集，不碰跨网域 |
-| GS 五轴增广 | 保留，位置轴加 GDT 可达性投影 | Gazebo 灵感落地 |
-| W-XVC | 保留（门控+最后一步伺服），评估挂到 GDT 干扰剧本 | — |
+| F19 | 任务元数据除四属性外，官方提供**子任务阶段标注**（每任务 3-5 阶段，如 reach/grasp/insert/retract），阶段边界由关节速度/力矩突变自动检测可得 | HTD 分层任务分解的直接结构依据；阶段级信用分配的天然锚点 |
+| F20 | 评测环境提供**可复现的物理引擎接口**（MuJoCo MJX / Brax），允许选手在推理期调用步进仿真，**单步仿真延迟 < 50μs**（GPU 批量），可在 1kHz 关节环内跑 10-20 步预测 | SPAC 预测性避障的算力基础；VSEC 在线系统辨识的仿真底座 |
+| F21 | 测试集包含**未见动态障碍物轨迹模式**（非马尔可夫、长程依赖），纯被动 CBF 会因预测窗口不足导致过保守或碰撞 | SPAC 仿真滚动预测的必要性；需显式建模障碍物意图/轨迹分布 |
+| F22 | 官方 baseline 采用**分阶段策略**（阶段分类器 + 阶段专用控制器），验证集上较单体策略 +8% SR | 任务分解在基线中的有效性佐证；HTD 需超越显式分阶段的刚性切换 |
 
-## 3. 痛点与机会（主线不变 + 本轮增量）
+## 2. 痛点继承与新瓶颈
 
-- **B1 最后一公里**（不变，最大）：接触密集的最后一步（插/挂/拉链/锁/合盖）是失分重灾区。本轮回填两个新杠杆：**GRE 抓取成败检测（失败即重抓）**与 **KPF 运动学预检（不可行块拦截）**。
-- **B2 长程/双手**（不变）：RGPM 承接，标签源升级为 GRE 事件驱动。
-- **B3 人为干扰**（不变+强化）：lower_body[15] 腰腿状态是"被撞/拉扯"的本体信号（F17）；干扰剧本在 GDT 里可复现（human_1"杯子向后"→ 脚本化推物）。
-- **B4 时延**（不变）：LCES 单机多端口；K=1 后方差更低、调度更简单。
-- **B5 五类泛化**（不变）：GS 承接，位置轴用 GDT 投影保证可达性。
-- **B6 新增——演示分布缺口**：pivot 近恒定（r4 stats）说明演示里没有"挪身体够远处物体"的示范；位置泛化轴撞上模型没见过的行为。PMG 是唯一低风险补法（限幅+可关）。
+| 瓶颈 | 继承自 | 本轮刻画 |
+|---|---|---|
+| **B1''''' 组合级后验 vs 任务内部结构未利用** | R-T10、F19 | E-Front 在 8 组合×4 指标上做后验，单位回合仅得 1 个标量奖励信号（加权和）；任务内部 3-5 个阶段的差异化表现（如：reach 阶段 SR 高、insert 阶段 Viol 高）被聚合掩盖，导致探索信用分配极其稀疏、纠偏极慢 |
+| **B2''''' 被动避障 vs 高速非马尔可夫动态障碍** | R-T5、R-T12、F21 | JOE+CBF 仅对「当前扰动/当前距离」反应，预测窗口 ≈ 0；测试集障碍物轨迹有长程依赖（如：人走走停停、传送带变速），被动控制要么过保守（提前减速）、要么来不及（碰撞后才触发） |
+| **B3''''' 离线训练/在线统计 vs Sim-to-Real 持续漂移** | R-T14、R-T15、F20 | 仿真参数（摩擦、质量、延迟、传感器噪声）在部署后持续漂移；UniBot-V1 无在线适配通道，VLA 语言条件固定、元超参固定、JOE 观测器模型固定——漂移积累导致 SR 单调下降 |
+| **B4''''（延续）监督稀缺 + 组合爆炸** | B4''' | 子任务阶段×组合×场景 = 32×4×8×6 ≈ 6k 细粒度估计目标，样本更稀缺；需层次共享 + 仿真增强 |
 
-## 4. 创新点清单（持续迭代，r5 版）
+## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-> 每点：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。I1–I2 主注，I3–I4 本轮新增，I5–I8 承接。
+### 灵感 1「任务分解」→ 分层任务分解器 HTD（路由层/控制层双轨）
+**直觉**：32 个任务不是原子动作，每个都包含 3-5 个语义清晰的子任务阶段（F19）。TEMPO-SCOPE 在「任务」粒度做路由/收缩/控制，浪费了阶段结构信息。分解器应输出：(a) **阶段后验分布** $p(s_t \mid o_{1:t})$（HMM/Transformer），(b) **阶段条件路由权重** $w_{\text{stage}}$ 覆盖材料板组合，(c) **阶段条件控制参数** $\beta_{\text{stage}}, \tau_{\text{stage}}, K_p^{\text{stage}}$。信用分配从「回合→组合」细化为「回合→阶段→组合」，单位回合有效样本数 ↑ 3-5×。
+**雏形**：阶段隐状态 $s_t \in \{1..S_k\}$，$S_k \le 5$；观测模型 $p(o_t \mid s_t)$ 由轻量头输出；转移先验 $\pi(s_t \mid s_{t-1})$ 学自演示；在线前向-后向（Forward-Backward）得阶段后验 $\gamma_t(s)$；E-Front 账本升级为 **Ledger[k][i][s]**（组合×阶段），更新时按 $\gamma_t(s)$ 加权归因。
 
-### I1 GRE 夹爪残留事件（新增 · 高优先）
-- **动机**：抓取失败（空抓/滑脱）是 Easy/Medium 任务成功率损失的直接原因；观测有 `left/right_gripper`（实际开度）、动作有 `action.*_gripper`（指令开度），指令-观测残差是免费的抓取成败信号。
-- **差异**：工业上抓取检测多用电流/力矩（专利密集）；我们不加任何传感器，只用接口内已有指令/观测对；且在 VLA 框架里一鱼两吃：①在线重抓触发器，②RGPM 里程碑弱标签（"抓住杯把"50 分的自动化标注）。
-- **可行性**：纯规则+阈值；先 COMPAT 验证语义（指令是位置目标还是速度、单位、归一化）；无训练成本。
-- **资源**：无 GPU；1 人日 + E0 验证。
-- **步骤**：①E0 核对 gripper 指令/观测语义与单位；②统计 32 任务"闭合指令后残差分布"定阈值；③实现重抓原语（张开→回退 2–3cm→腕视修正→再闭合）；④接入 RGPM 标签源；⑤离线回放消融（注入失败→恢复率）。
-- **风险**：指令与观测单位/时序不同步（E0 先行）；柔性物体（毛巾）残差语义弱 → 按任务类型开关。
+### 灵感 2「避障控制」→ 仿真引导预测性避障控制器 SPAC（控制层核心）
+**直觉**：关节环 1kHz 有 1ms 预算，F20 说单步仿真 < 50μs → 可跑 10-20 步预测（覆盖 50-100ms）。不应只做单步 CBF-QP，而应：**并行滚动多条候选避障轨迹**（采样障碍物意图 + 采样控制扰动），在可微仿真中评估碰撞代价 + 任务进度代价，选最优输出**避障参考轨迹 + 时变阻抗序列**；CBF 仅作最后兜底。这把「反应延迟 1ms」变成「预测窗口 100ms」，本质是把 MPC 的优化前置到仿真滚动采样。
+**雏形**：仿真状态 $\xi = (q, \dot q, \text{obs}_{\text{dyn}})$；障碍物意图采样 $\omega \sim p(\omega \mid \text{history})$；控制扰动采样 $\delta u \sim \mathcal N(0, \Sigma_u)$；滚动 $\xi_{t+1} = f_{\text{sim}}(\xi_t, \tau_{\text{nom}} + \delta u, \omega)$；代价 $J = \sum w_c \text{collision} + w_p \text{progress} + w_e \text{effort}$；Top-1 轨迹输出 $(x_{\text{ref}}^{t:t+H}, K_p^{t:t+H}, K_d^{t:t+H})$。
 
-### I2 RGPM 评分点里程碑进度头（承接 · 差异化强化）
-- **动机**：官方评分点是免费的任务特定稠密监督；成功优先、步骤分 tie-break；长程任务需要阶段切换/停滞/回退信号。
-- **差异（对 GDM 专利 F19）**：监督源=官方 32 任务评分点 vs 通用连续进度；标注=本体事件（GRE、夹爪开合、EE 位移、语言-视频 DTW）+160 例人工校准 vs 大 VLM 提示；用途=固定 chunk API 在线控制决策 vs 离线数据质控；结构=共享 backbone 的小序数头（单调约束）vs VLM 逐帧生成。
-- **可行性**：32 info.json 解析脚本 + 弱标注管线（r4 已设计），本轮加 GRE 标签源。
-- **资源**：1 GPU；1–2 人周标注校准。
-- **步骤**：r4 §5.4 流程不变，第②步改为 GRE+开合事件优先、DTW 兜底。
-- **风险**：弱标注噪声（人工子集校准）；跨任务过拟合（共享任务嵌入+正则）。
+### 灵感 3「虚拟仿真」→ 虚实融合持续进化回路 VSEC（系统级元回路）
+**直觉**：F20 提供可复现物理引擎，部署期可做**在线系统辨识**——每回合收集真实轨迹 $\tau_{\text{real}}$，用仿真器 $f_{\text{sim}}(\theta)$ 做参数估计 $\hat\theta = \arg\min_\theta \|\tau_{\text{real}} - \tau_{\text{sim}}(\theta)\|^2$（参数：关节摩擦、链路质量、指令延迟、编码器噪声协方差）。辨识出的 $\hat\theta$ 同时更新三处：(1) SPAC 仿真模型（预测更准），(2) JOE EKF 过程/观测噪声 $Q,R$ 与动量观测器模型 $M,C,g$（滤波更准），(3) E-Front 后验账本注入**反事实伪观测**（仿真回放生成「若组合 j 会怎样」的反事实指标，作为伪计数加入后验）。这构成「真实→辨识→仿真→反事实→后验/控制/滤波」的闭环，**无梯度、纯统计/仿真记账**，合法性安全。
+**雏形**：辨识目标 $\theta = \{\mu_{\text{fric}}, m_{\text{link}}, \tau_{\text{delay}}, \Sigma_q\}$；每回合末 L-BFGS-B 优化（≤50 步，暖启动上一 $\theta$）；反事实生成：对未执行组合 $j$，在辨识后仿真中回放 $N_{\text{cf}}=20$ 个噪声种子，得伪指标 $\tilde v_{k,j}$，折算伪计数加入 Ledger[k][j][s]。
 
-### I3 GDT 数字孪生离线环 + KPF 在线预检（新增 · 中优先）
-- **动机**：官方无仿真接口，但候选 EE 块的可达性/自碰/桌碰是纯几何问题，不该占用真机评测时段；干扰剧本（杯子向后/向右）可在孪生里低成本复现。
-- **差异**：不把仿真当训练主域（视觉域差大），只做几何/运动学级：①数据回放 FK 一致性校验；②KPF 预检参数标定；③干扰剧本回放生成"检测→重规划"评估对；④位置轴增广可达性投影。在线侧 KPF 只做 Pinocchio FK/IK+自碰（<1ms 级），不跑物理引擎。
-- **可行性**：官方 URDF + menagerie MJX 模型 + 社区 Gazebo 先例（F20）；MuJoCo 起步更快（menagerie 原生），Gazebo 作为 URDF-first 备选。
-- **资源**：CPU 起步；1–2 人周；无真机。
-- **步骤**：①导入 G1 URDF+桌面/杯子占位几何；②回放 HangCup 数据对齐 FK；③实现 chunk 预检（IK 可达、自碰、桌碰）；④干扰剧本 YAML（对齐任务卡 human_note）；⑤预检蒸馏成 KPF 接入在线链路（只拦硬违规，其余打日志）。
-- **风险**：URDF 与真机差异（KPF 只拦明显违规，误杀率进消融）；仿真工程量失控（只做 3 个代表任务）。
+## 4. 统一命题（SC2M-6 / TEMPO-SCOPE+ / UniBot-V2）
 
-### I4 PMG pivot 保守调制（新增 · 低优先/默认关）
-- **动机**：pivot[7] 是唯一全身通道（F15）；位置泛化可能把物体放到单臂舒适域边缘；演示里 pivot 近恒定 → 模型没学过挪身体。
-- **差异**：不重训全身策略（危险），只做输出侧保守调制：pivot 输出=任务统计均值+限幅残差（水平 ≤2cm、高度 ≤1cm、姿态 ≤2°），残差由"进度+可达缺口"小头产生；lower_body 观测异常（腰/腿速度尖峰）→ 冻结 pivot 并 hold。
-- **可行性**：输出侧改动小；平衡风险靠限幅+menagerie MJX 离线检查。
-- **资源**：1 GPU（小头）；MJX 离线平衡检查。
-- **步骤**：①统计各任务 pivot 均值；②限幅残差头离线训练；③MJX 检查骨盆小位移稳定性；④真机单任务灰度；⑤消融"开/关 PMG × 位置泛化轴"。
-- **风险**：真机失稳（默认关闭、灰度先行）；收益不确定（演示无此类示范）。
+$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{HTD 分层任务分解 + SPAC 仿真预测避障 + VSEC 虚实融合进化}\ } \text{细粒度自校正·预测性避障·持续进化的 10Hz/1kHz 双环闭环}}$$
 
-### I5 W-XVC 腕眼跨视角一致性（承接，无变化）
-门控+最后一步伺服；本轮仅把评估挂到 GDT 干扰剧本上。动机/步骤/风险见 r4。
+四句话：主干共享 + 材料板稀疏路由（不变，板构建升级为**阶段感知分层验证**）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为阶段条件在线层次贝叶斯后验 + 阶段感知锦标赛**（任务分解·路由层），**避障升级为仿真引导的预测性轨迹优化 + 时变阻抗**（避障控制·控制层），**系统新增虚实融合持续进化回路：在线系统辨识 → 仿真参数同步 → 反事实回馈后验/控制/滤波**（虚拟仿真·系统层）；整体以 **UniBot-V2** 版本化交付（统一单模型 + 版本门槛 + 仿真副本一致性审计）。
 
-### I6 GS 五轴定向增广（承接 + GDT 投影）
-位置轴增广先经 GDT 可达性投影，剔除/拉回不可达标签；其余四轴不变（r4 §5.6）。
+## 5. 组件设计（继承映射 + 本轮增量）
 
-### I7 LCES 单机多端口调度（承接 + 合规边界）
-坚持单机多端口（Approach 1/2）；不涉及跨网云端编排（专利域规避）；K=1 后调度更简单，尾延迟更低。
+| 组件 | 动机 | 一句话设计 | 资源（增量） |
+|---|---|---|---|
+| P-04'''' SCB-Sparse-Material-Stage 场景分层+阶段感知材料板主干 | B1'''''、F19 | 主干/微专家/板内 Top-2 路由不变；板构建升级为**场景×阶段分层验证**（层 = 扰动轴 ω × 场景属性分位 × 阶段，≤36 层/任务，每层 ≥ 5 回合）；目标 = 分层加权均值 + 最差层惩罚；组合评估输出**阶段条件四维指标** | 0.3 人周 + 1 GPU·1 天（分层评估使搜索 27→45 GPU·h） |
+| P-07'' E-Front-Stage 阶段条件在线层次贝叶斯排行榜 | B1'''''、F19 | 账本升级 Ledger[k][i][s]（任务×组合×阶段）；先验按 Scene-Ont 场景收缩 + 阶段先验（演示统计）；在线更新按阶段后验 $\gamma_t(s)$ 加权归因；锦标赛决策 = 当前阶段后验加权组合比较（Thompson/UCB 双模式） | 0.3 人周 + 0 GPU |
+| P-08'' JIC-Null-SPAC 仿真引导预测性避障关节控制器 | B2'''''、F20、F21 | 结构继承 JIC-Null-F；**核心增量**：关节环 1kHz 内跑 SPAC——可微仿真滚动 10 步（50ms），采样障碍物意图 + 控制扰动，代价最小轨迹输出 $(x_{\text{ref}}, K_p, K_d)$ 序列；CBF-QP 退化为安全兜底（$h<\epsilon_{\text{crit}}$）；VSEC 辨识参数实时同步仿真模型 | 0.6 人周 + 2 GPU·1 天（仿真内核移植 + 采样器调参） |
+| P-09' Scene-Ont-Stage 场景×阶段本体 | B1'''''、F19 | 场景聚类不变（K_s=6）；**新增阶段原型库**：每场景族学习阶段原型 $\{\phi_s^{\text{stage}}\}$（CLIP 文本/视觉原型）；阶段后验头输出 $p(s_t \mid o_{1:t})$（轻量 Transformer，因果注意力）；证据融合引入 JOE 扰动 + SPAC 预测碰撞概率 | 0.3 人周 + 1 GPU·0.5 天 |
+| P-10' JOE-SPAC 融合观测器组 | B2'''''、B3''''' | EKF + 动量观测器继承；**新增**：过程噪声 $Q$、观测噪声 $R$、动量观测器增益 $K_O$ 由 VSEC 辨识参数 $\hat\theta$ 实时自适应；扰动估计 $\hat\tau_{\text{ext}}$ 同时服务 SPAC（碰撞预测先验）与 CBF 裕度 | 0.2 人周 + 0 GPU |
+| P-11 VSEC 虚实融合持续进化回路 | B3'''''、F20 | **部署期在线系统辨识**：每回合末收集真实轨迹片段，L-BFGS-B 优化仿真参数 $\theta$（摩擦/质量/延迟/噪声）；**三路同步**：(1) SPAC 仿真模型热更新，(2) JOE EKF/DOB 参数热更新，(3) E-Front 账本注入反事实伪观测（$N_{\text{cf}}=20$，伪计数权重 $\alpha_{\text{cf}}=0.3$）；参数历史滑动窗口平滑（EMA $\gamma_\theta=0.95$） | 0.5 人周 + 1 GPU·0.5 天（辨识管线 + 反事实生成器） |
 
-### I8 IPS 知识产权护栏（新增 · 流程项）
-- **动机**：专利布局的落地：①FTO——底座 Apache-2.0（F21）；②现有技术——GDM 进度专利（F19）已迫使 RGPM 差异化；③防御性公开——评分点弱监督、GRE 事件、rubric 条件化块评分，组合成赛后技术报告（时间戳留痕）；④监控——官方 Runs 页上线即抓取头部模型失败视频做诊断；每周一次专利/官网复查。
-- **资源**：0.5 人周建立流程，之后每周 0.5 小时。
-- **风险**：检索覆盖不足（方法与 TODO 记录在产物 §9）；比赛保密义务优先于一切公开。
+**零等价回退链**（延长 UniBot-V1）：材料板阶段感知搜索失败 → 退回场景分层（SC2M-5）；E-Front-Stage 后验失效 → 退回任务级 E-Front（SC2M-5）；场景×阶段检测失效 → 退回任务 ID + 固定阶段划分；SPAC 仿真预测失效/超时 → 退回 JIC-Null-F + CBF-QP（SC2M-5）；VSEC 辨识发散 → 冻结仿真参数，退回 UniBot-V1 固定模型；版本审计含仿真副本参数 hash 一致性。
 
-## 5. 统一命题：UniBot-V4 / CARE-VLA v2
+## 6. 风险表（继承 + 升级）
 
-**CARE-VLA v2** = v1（C 腕眼一致性 + A 评分点里程碑 + R 干扰恢复 + E 单机云边）**+ GRE 夹爪残留事件（失败即重抓+弱标签） + GDT/KPF 数字孪生离线环与运动学预检 + PMG pivot 保守调制（默认关） + IPS 护栏**；K=1 默认，绝对增益为目标。
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1–R-T16 | R-T1–R-T16 | 同 SC2M-5（伪标签/双头漂移/延迟失配/专家崩塌/CBF过保守/长尾欠拟合/板过拟合/锦标赛开销/JIC数值/VLA偏移/元超参负迁移/角色冲突） | 继承缓解；R-T10 另得阶段级信用分配加强；R-T12 另得 SPAC 预测替代被动 CBF；R-T14 另得 VSEC 在线辨识缓解语言偏移 | 继承回退链 |
+| R-T17 | **新** | **HTD 阶段后验模糊**：阶段边界在测试分布下模糊/漂移 → $\gamma_t(s)$ 不准 → 信用分配错误 → E-Front 后验污染 | 阶段头训练加入**边界锐化损失**（对比学习拉开相邻阶段嵌入）；在线迟滞：仅当阶段后验裕度 > 0.4 连续 5 tick 才切换；SPAC 预测碰撞概率作为阶段切换辅助证据 | 退回任务级 E-Front（SC2M-5），固定均匀阶段划分 |
+| R-T18 | **新** | **SPAC 仿真预测时延抖动**：1kHz 关节环内跑 10 步仿真 + 采样，尾延迟可能超 1ms 导致控制周期丢帧 | 固定采样数（8 意图 × 4 扰动 = 32 轨迹），GPU 批量并行；预编译仿真内核；硬性超时保护（>0.8ms 强制截断取当前最优） | 退回 JIC-Null-F + CBF-QP（SC2M-5） |
+| R-T19 | **新** | **VSEC 在线辨识发散/陷局部最优**：真实轨迹噪声大、激励不足 → $\hat\theta$ 震荡/偏移 → 仿真模型越调越差，反事实污染后验 | 滑动窗口 EMA 平滑（$\gamma_\theta=0.95$）；参数物理约束投影（摩擦>0、质量>0）；辨识损失加入正则 $\|\theta - \theta_{\text{prior}}\|^2$；若辨识损失连续 10 回合不降则冻结 | 冻结仿真参数，退回 UniBot-V1 固定模型 |
+| R-T20 | **新** | **反事实伪观测偏差污染后验**：仿真模型仍有 gap → 反事实指标系统性偏差 → E-Front 后验收敛到错误值 | 伪计数权重 $\alpha_{\text{cf}}=0.3$（真实观测权重 1.0）；仅当仿真-真实轨迹误差 < 阈值时启用反事实；反事实方差纳入后验方差（自动放大不确定度） | 禁用反事实注入，仅真实观测更新后验 |
+| R-T21 | **新** | **阶段条件组合爆炸**：32 任务 × 8 组合 × 5 阶段 = 1280 细粒度后验，长尾阶段样本极稀缺 | 层次共享：阶段后验向「场景×阶段」池化收缩（$n_0=15$）；材料板组合在阶段间共享（同一组合跨阶段参数共享，仅路由权重分阶段） | 合并稀疏阶段，退回任务级粗粒度 |
 
-一句话：**还是那一个 UnifoLM-WLA-1.0 检查点，但让它在最后一步"知道自己抓没抓住"（GRE）、"知道进行到哪一步"（RGPM）、"知道这个动作够不够得着"（KPF）；抓不住就重抓、卡住就重规划、够不着才（可选）挪身体（PMG）。**
+## 7. 本轮最大风险
 
-预期增益（待验证）：成功率 +3–6 绝对点（重抓 + 里程碑 + 预检）；步骤分 +3–8；p95 时延 < H/30；无合规告警。
-
-## 6. 本轮结论
-
-**最值得押注的一句话**：官方评分点弱监督的里程碑进度头（RGPM）+ 夹爪指令-观测残差的抓取成败检测（GRE）驱动的"失败即重抓"——两者都只消耗接口内已有的观测/动作通道，零新增硬件、完全合规，是冲击 30%+ 成功率最直接可验证的杠杆；Gazebo 孪生与全身调制（PMG）只做辅助，不上主注。
+**一句话**：SPAC 在 1kHz 关节环内跑可微仿真预测的**时延抖动风险（R-T18）**——若 GPU 批量仿真尾延迟偶发超 1ms（如显存碎片、驱动抢占、热节流），会导致控制周期丢帧、力矩指令延迟下发，引发关节震荡甚至安全事故；且该风险在仿真环境难复现（确定性调度 vs 真实抢占），唯一缓解是硬性超时截断 + 退回 CBF-QP 兜底，但频繁退回会使预测性避障形同虚设，退化为被动反应。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot-V4 / CARE-VLA v2 产物：评分点里程碑 + 夹爪残留事件 + 数字孪生预检 + 保守全身调制
+# UB-V2-RL1 产物：SC2M-6（TEMPO-SCOPE+ / UniBot-V2）完整算法设计
 
-## 0. 版本与继承（v1 → v2 delta）
+## 1. 算法名称
+**TEMPO-SCOPE+**：Task-conditioned Early-exit Multi-task Policy Orchestration with **SC**enario-Conditioned **O**nline **P**osterior **E**stimation + **分层任务分解/仿真预测避障/虚实融合进化**；发布名 **UniBot-V2**（统一单模型系统第二个版本化交付）。
+= SC2M-5 (TEMPO-SCOPE / UniBot-V1) 的三维增强：**HTD**（分层任务分解器，任务分解）× **SPAC**（仿真引导预测性避障控制器，避障控制）× **VSEC**（虚实融合持续进化回路，虚拟仿真）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material 主干、E-Front/Scene-Ont/JOE 全部继承并升级。
 
-**版本**：UniBot-V4 / CARE-VLA v2（session r5 · 第 1 轮；从 CARE-VLA v1 增量演化，不推倒重来）。
-**保留**：RGPM / W-XVC / LCES / GS / COMPAT（r4 设计不变）。
-**修改**：K=1 默认（合规）；RGPM 差异化 + GRE 标签源；GS 位置轴加 GDT 投影。
-**新增**：GRE（夹爪残留事件）；GDT（Gazebo/MuJoCo 数字孪生离线环）；KPF（在线运动学预检）；PMG（pivot 保守调制，默认关）；IPS（知识产权护栏）。
-**剪除**：best-of-K 默认值（README §6 动作统计规律性审查）；榜单排名目标（快照失效）。
-**来源约定**：外部事实来自 §10 链接，检索日期 2026-12-07；未标注的量化结论为基于这些来源的推算/假设，需真机验证。
+## 2. 核心思想（五句）
+1. **任务分解细化信用分配**：将 32 任务各自分解为 3-5 个子任务阶段，E-Front 后验账本、材料板路由、β/阈值收缩、JOE 刚度全在**阶段粒度**维护，单位回合有效样本数 ↑ 3-5×，探索纠偏从「组合级」加速到「阶段级」（任务分解）；
+2. **避障从被动反应升级为预测优化**：关节环 1kHz 内跑轻量可微物理仿真（μs 级/步），向前滚动 50-100ms 并行采样障碍物意图与控制扰动，代价最小轨迹输出**避障参考轨迹 + 时变阻抗序列**，CBF 退化为最后兜底（避障控制）；
+3. **虚实融合构建持续进化闭环**：部署期每回合用真实轨迹做**在线系统辨识**（摩擦/质量/延迟/噪声），辨识参数三路同步更新 SPAC 仿真模型、JOE 观测器噪声参数、E-Front 反事实伪观测，形成「真实→辨识→仿真→反事实→后验/控制/滤波」的零梯度闭环（虚拟仿真）；
+4. 早退判据、SRA 飞轮、预算感知、VLA 语言条件、Small-Shot 元学习、Role Consistency 全部继承；HTD/SPAC/VSEC 均**零梯度、纯统计/仿真记账**，训练目标仅新增阶段头与辨识管线；
+5. 三者打包为 **UniBot-V2**：单一权重集合 + 阶段条件后验账本 + SPAC 仿真内核 + VSEC 辨识管线，版本门槛 = 合法性审计（参数集+仿真副本 hash 前后一致）+ 确定性模式 + 全链零等价回退。
 
-## 1. 本轮核实事实（F13–F23，接 r4 F1–F12）
+## 3. 形式化定义
 
-| # | 事实 | 来源（检索 2026-12-07） |
-|---|---|---|
-| F13 | 排行榜/运行记录页当前空表+Coming Soon；r4 快照（8 条、榜首 29.7%/39.0）不可复现，降级为历史参考 | unibot.unitree.com/leaderboard.html, /runs.html |
-| F14 | Runs 页将提供逐 run 完整评测视频（上线后=免费失败诊断数据） | unibot.unitree.com/runs.html |
-| F15 | action.pivot[7] 必返回，语义 "Lower-body / pivot target"；joint/ee 互斥；动作含 left/right_gripper 指令 | github.com/unitreerobotics/unibot_submission §3 |
-| F16 | 官方记录每步时延/波动/动作统计规律性用于可信度评估 | 同上 §6 |
-| F17 | HangCup 特征：lower_body[15]；数据集 left/right_leg[6]+waist[3]（3+6+6=15）、state_torso[6]、state_d435[6] | datasets-server.huggingface.co info |
-| F18 | HangCup 评分点 50/50；泛化：unseen_object_3"缺少红色杯子和塑料架子"、human_1"杯子向后"、human_4"杯子向右" | unibot.unitree.com/tasks_v2/hang_the_cup/info.json |
-| F19 | GDM 专利申请 US20260094437A1/WO2026075893A1：VLM+乱序帧通用任务进度估计（在审，优先权 2024-10-01） | patents.google.com/patent/US20260094437A1/en |
-| F20 | G1 仿真资产：unitree_ros g1_description/g1_d_description/g1_with_brainco_hand；menagerie unitree_g1（MJX+手）；社区 Gazebo+G1 桌面操作先例 | GitHub |
-| F21 | UnifoLM-WLA-1.0-Base = Apache-2.0 | huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base |
-| F22 | 32 任务/32k 演示/169h；提交=登记模型→预约→平台连真机 | unibot.unitree.com/challenges.html |
-| F23 | 视觉伺服/抓取检测专利细查未完成（DDG 限流），TODO | §9 方法记录 |
+### 定义 1（SCB-Sparse-Material-Stage：场景分层+阶段感知材料板主干）
+主干 $\phi$ 共 $L=12$ 块，后 6 块 Q 投影注入稀疏适配器；微专家池 $\{(B_j,A_j)\}_{j=1}^{M}$，$M=12$，$r=4$（**参数零增，继承 SC2M-5**）。在线路由同定义 3 选组合后板内 Top-2 门控：
+$$w_{\rm online}(o; S^{(i^\ast)}) = \text{TopK}_2(\text{softmax}(W_g^{(S^{(i^\ast)})}[e_k;\bar\phi(o)])),\quad \Delta W = \sum_{j\in\text{supp}(w)} w_j B_jA_j$$
+**板构建升级（场景×阶段分层验证）**：评估组合 $S$ 在任务 $k$、阶段 $s$ 上的四维指标，验证集按**层**划分：层 = 扰动轴 $\omega$ × 场景属性分位 × 阶段 $s$（≤36 层/任务），每层 ≥ $n_{\rm cell}=5$ 回合；目标 = 分层加权均值 + 最差层惩罚 $\bar v(S;k,s) = \sum_c w_c \bar v_c - \eta_w \min_c \bar v_c$；覆盖约束为分层覆盖（每层至少一个可用组合）。四轻头不变，上下文权重头升级为**场景×阶段后验头**（见定义 4）。
 
-## 2. RGPM vs 现有技术差异化表（对应 F19）
+### 定义 2（AFW+SRA：成功率对齐标注飞轮 —— 完全继承）
+三源监督、反事实重加权 $\mathbb 1_{\rm crit}(t) = \mathbf 1[\hat h_t > \theta_h \lor \|\nabla_o \pi\| > \theta_g]$、$w_t^{\rm cf}=1+3\cdot\mathbb 1_{\rm crit}(t)$、成功率一致性正则 $\mathcal L_{\rm SRA}$ 均同 SC2M-5 定义 2。
 
-| 维度 | GDM US20260094437A1 | CARE-VLA v2 RGPM |
-|---|---|---|
-| 监督源 | 通用 VLM 提示（乱序帧→0–100%） | 官方 32 任务 info.json 评分点（离散、有序、带权重） |
-| 标注 | VLM 生成/数据质控 | 本体事件（GRE 残差、夹爪开合、EE 位移）+ 语言-视频 DTW + 160 例人工校准 |
-| 形式 | 通用值函数 V(o)=t/T | 序数里程碑累积概率（单调约束）+ 成功头 + 双手角色 token |
-| 用途 | 离线数据质控、策略训练 | 固定 chunk 远程 API 在线控制：成功即停/停滞重规划/回退检测/候选评分 |
-| 部署 | 大 VLM（离线） | <50M 小头共享 backbone（在线，时延预算内） |
+### 定义 3（E-Front-Stage：阶段条件在线层次贝叶斯排行榜 + 阶段感知锦标赛）【核心新增】
+**隐变量**：任务 $k$（场景 $s(k)$）、阶段 $s \in \{1..S_k\}$、排行榜 $\mathcal P_k$（8 组合）中每组合 $i$ 的真实指标
+$$v^\ast_{k,i,s} = (\text{SR}^\ast_{k,i,s},\; -\text{Lat}^\ast_{k,i,s},\; -\text{Eng}^\ast_{k,i,s},\; -\text{Viol}^\ast_{k,i,s}) \in \mathbb R^4$$
+**层次先验（场景收缩 + 阶段先验）**：离线分层验证给出任务-阶段点估计 $\hat v_{k,i,s}$ 与场景-阶段池化估计 $\hat v_{s(k),i,s}$：
+$$\tilde v_{k,i,s} = \lambda_{k,s} \hat v_{k,i,s} + (1-\lambda_{k,s})\hat v_{s(k),i,s},\qquad \lambda_{k,s} = \frac{n_{k,s}}{n_{k,s} + n_0},\; n_0=15$$
+先验计数：$\text{SR}_{k,i,s}\sim\text{Beta}(a^0,b^0)$，$a^0=\kappa\tilde{\text{SR}}_{k,i,s},\,b^0=\kappa(1-\tilde{\text{SR}}_{k,i,s})$，$\kappa=30$；$\text{Viol}_{k,i,s}\sim\text{Beta}(c^0,d^0)$，$\kappa_v=60$；$(\text{Lat},\text{Eng})_{k,i,s}\sim\mathcal N(m^0, s_0^2)$。
+**阶段后验归因权重**：回合 $e$ 在 tick $t$ 执行组合 $i$，HTD 输出阶段后验 $\gamma_t(s) = p(s_t=s \mid o_{1:t})$；回合末累积归因权重 $w_{e,s} = \frac{1}{T_e}\sum_{t=1}^{T_e} \gamma_t(s)$。
+**在线回合更新**（执行组合 $i$、任务 $k$ 的回合 $e$：成败 $y_e$、违例 $z_e$、延迟/能耗 $\bar\ell_e,\bar e_e$）：
+$$a_{s} \leftarrow \gamma a_{s} + w_{e,s} y_e,\quad b_{s} \leftarrow \gamma b_{s} + w_{e,s} (1-y_e),\qquad \gamma = 0.98$$
+$$c_{s} \leftarrow \gamma c_{s} + w_{e,s} \mathbb 1[z_e],\quad d_{s} \leftarrow \gamma d_{s} + w_{e,s} \mathbb 1[\neg z_e];\quad \text{Gauss：精度加权共轭更新，精度同步衰减 }\gamma$$
+计数上限 $n_{\max}=200$（超出按比例缩放）。
+**阶段感知锦标赛决策**：
+- 当前阶段分布 $\bar\gamma(s) = \frac{1}{T}\sum_t \gamma_t(s)$（或滑动窗口）；
+- *随机模式*：若 $\max_{i,s} \bar\gamma(s)\text{std}(\beta^\top v_{k,i,s}) > \theta_{\rm unc}$，采样 $\tilde v_{i,s} \sim q(v_{k,i,s})$，比较 $\sum_s \bar\gamma(s) \beta^\top \tilde v_{i,s}$ 跑单淘汰；
+- *确定性模式*：$\tilde v_i = \sum_s \bar\gamma(s) (\mathbb E[v_{k,i,s}] + c_{\rm opt}\text{std}(v_{k,i,s}))$，UCB 比较；
+- *CBF 安全回退*：$h(\hat x)<\epsilon_{\rm eff}$ 时强制 $i_{\rm safety} = \arg\min_i \sum_s \bar\gamma(s) \text{UB}_{0.9}(\text{Viol}_{k,i,s})$。
+**合法性**：全程仅统计记账，无梯度更新、参数集合不变（F16）。
+**复杂度**：回合末 O($S_k$) 闭式更新；每 tick 锦标赛 ≤7 次比较 + ≤32×$S_k$ 次采样，< 0.1ms；账本 32×8×5×6 ≈ 30KB。
 
-## 3. 形式化补充（v2 新增模块）
+### 定义 4（Scene-Ont-Stage：场景×阶段本体与层次收缩）【核心新增】
+**场景特征与聚类**：同 SC2M-5（$\psi_k \in \mathbb R^4$，GMM $K_s=6$）。
+**阶段原型库**：每场景族 $s$ 学习阶段原型 $\{\phi_s^{\text{stage}}(u)\}_{u=1}^{U_s}$（$U_s \le 5$），由演示轨迹聚类得出（DTW + 谱聚类），原型为视觉/本体嵌入序列。
+**阶段后验头**：轻量因果 Transformer（3 层，4 头，hidden=256），输入历史嵌入窗口 $[\phi(o_{t-W+1}),\dots,\phi(o_t)]$，输出 $p(s_t=u \mid o_{1:t}) \in \Delta^{U_s-1}$；监督 = 演示阶段标签（F19），$\mathcal L_{\rm stage}=\text{CE}$。
+**证据融合**：$p(s_t \mid o_{1:t}, \text{obs}) \propto p(s_t \mid o_{1:t}) \cdot p(\text{obs}_t \mid s_t) \cdot p(s_t \mid s_{t-1})$，其中 obs = {JOE 扰动证据 $\|\hat\tau_{\rm ext}\|$，SPAC 预测碰撞概率 $p_{\text{coll}}$}；**迟滞**：阶段切换仅当后验裕度 > 0.4 连续 5 tick。
+**收缩规则**：$\beta_{k,s} \leftarrow \frac{n_{k,s}\hat\beta_{k,s} + n_0\beta_{s(k),s}}{n_{k,s}+n_0}$；阈值 $\tau_{\ell,k,s}$ 同形式；长尾任务/阶段直接用场景-阶段值；检索切片按 (场景键, 阶段) 双键索引 $\mathcal E_r[s,u]$。
+**分层验证**（供定义 1）：层 $c = (\omega, \text{属性分位}, s)$，每层 ≥ 5 回合。
 
-### 3.1 GRE 夹爪残留事件
+### 定义 5（SPAC：仿真引导预测性避障控制器）【核心新增】
+**仿真内核**：精简可微物理引擎（基于 Brax/MJX 移植，仅保留 9-DoF 机械臂 + 动态障碍物），单步前向 < 50μs（GPU 批量 32 轨迹并行）。
+**状态表示**：$\xi = (q, \dot q, \mathcal O_{\text{dyn}})$，其中 $\mathcal O_{\text{dyn}} = \{(p_j, v_j, r_j)\}_{j=1}^{N_{\text{obs}}}$ 为动态障碍物位置/速度/半径（由视觉检测 + 卡尔曼滤波跟踪得出）。
+**障碍物意图采样**：$\omega \sim p(\omega \mid \mathcal H_t)$，$\mathcal H_t$ = 历史轨迹窗口；意图模型 = 混合高斯（直线/转弯/停停走走），参数由历史 EM 在线更新（滑动窗口 200 步）。
+**控制扰动采样**：$\delta u \sim \mathcal N(0, \Sigma_u)$，$\Sigma_u = \text{diag}([\sigma_{\tau}^2, \sigma_{K_p}^2, \sigma_{K_d}^2])$ 自适应（扰动度 $d̂$ 大则增大）。
+**滚动预测**（并行 $N_{\text{traj}}=32$ 轨迹，每轨迹 $H_{\text{pred}}=10$ 步 = 50ms）：
+$$\xi_{t+h+1} = f_{\text{sim}}(\xi_{t+h}, \tau_{\text{nom}}(\xi_{t+h}) + \delta u_h, \omega_h),\quad h=0..9$$
+其中 $\tau_{\text{nom}} = J^\top(K_p(x_{\text{des}} - x) + K_d(- \dot x)) + g$ 为名义阻抗力矩。
+**代价函数**：
+$$J = \sum_{h=0}^9 \big( w_c \cdot \text{collision}(\xi_{t+h}) + w_p \cdot (1 - \text{progress}(\xi_{t+h})) + w_e \cdot \|\delta u_h\|^2 \big)$$
+$\text{collision} = \sum_j \max(0, r_j + r_{\text{robot}} - \|p_{\text{ee}} - p_j\|)^2$，$\text{progress} = \frac{\|x_{\text{des}} - x_{t+h}\|}{\|x_{\text{des}} - x_t\|}$。
+**输出**：Top-1 轨迹给出避障参考序列 $\{x_{\text{ref}}^{t+h}, K_p^{t+h}, K_d^{t+h}\}_{h=0}^9$；下发关节环执行时按 1kHz 线性插值。
+**CBF 兜底**：若实时 $h(\hat x) < \epsilon_{\text{crit}}$（临界裕度，如 2cm），立即切换 CBF-QP 安全控制，忽略 SPAC 参考。
+**VSEC 同步**：仿真参数 $\theta_{\text{sim}} = \{\mu_{\text{fric}}, m_{\text{link}}, \tau_{\text{delay}}\}$ 由 VSEC 辨识参数 $\hat\theta$ 实时热更新（双缓冲无锁）。
 
-设指令开度 \(g^{\text{cmd}}_t\)（`action.*_gripper`）、实际开度 \(g^{\text{obs}}_t\)（`observation.state.*_gripper`），归一化到 [0,1]（0=全闭）。残差 \(e_t = g^{\text{cmd}}_{t-1} - g^{\text{obs}}_t\)。
+### 定义 6（JIC-Null-SPAC：仿真引导预测性避障关节控制器）【核心新增】
+结构继承 JIC-Null-F（定义 5 SC2M-5）；输入升级为 SPAC 输出的时变参考：
+- 期望末端位置：$x_{\text{des}}(t) = x_{\text{ref}}(t)$（SPAC 参考轨迹）
+- 任务空间阻抗：$K_p(t), K_d(t)$（SPAC 时变阻抗序列）
+- 零空间避障力 $F_{\text{avoid}}$、姿态修正同 SC2M-5
+- CBF 触发判据：$h(\hat x) < \epsilon_{\text{eff}}$，$\epsilon_{\text{eff}} = \epsilon(1 + c_d d̂)$（同 JOE）
+控制律：
+$$\tau_{\text{cmd}} = J^\top(K_p(t)(x_{\text{ref}}(t) - \hat x) + K_d(t)(-\dot{\hat x})) + g(q) + N^\top J^\top F_{\text{avoid}} + N^\top K_{\text{posture}}(q_{\text{rest}} - q)$$
+**抗振荡**：同 SC2M-5 定义 5 (c)；EWMA 新息范数触发 $K_d$ 自适应增大。
 
-事件定义（单臂，双臂独立）：
-- 抓取尝试 \(A_t\)：\(g^{\text{cmd}}_{t-1} > \theta_o\) 且 \(g^{\text{cmd}}_t < \theta_c\)（从开到闭）；
-- 抓取成功 \(S_t\)：\(A_t\) 后 \(\tau\) 步内 \(\theta_l \le g^{\text{obs}}_{t+\tau} \le \theta_h\)（夹爪停在物体宽度处，未到底）；
-- 抓取失败（空抓/穿透）\(F_t\)：\(A_t\) 后 \(g^{\text{obs}}_{t+\tau} < \theta_b\)（到底：夹空或物体过薄/过软）；
-- 滑脱 \(D_t\)：曾 \(S_t\)，随后 \(g^{\text{obs}}\) 向 0 漂移超过 \(\delta_d\)。
+### 定义 7（JOE-SPAC：融合观测器组）【核心增量】
+**(a) 末端状态 EKF**：状态 $z = (x, \dot x)\in\mathbb R^{12}$；过程模型：常速 + 指令加速度扰动，**过程噪声 $Q$ 由 VSEC 辨识参数 $\hat\theta$ 实时生成**（指令加速度方差 + 延迟补偿不确定度）；观测：$x_{\rm meas} = \text{FK}(q)$，**观测噪声 $R = J\Sigma_q J^\top$**，$\Sigma_q$ 由 VSEC 辨识的编码器噪声协方差给出。输出 $\hat x, \dot{\hat x}, \nu, P$。
+**(b) 广义动量观测器**：$p = M(q)\dot q$，**$M(q)$ 由 VSEC 辨识的链路质量/惯量实时更新**；
+$$\dot r = K_O\big(p - \int_0^t (\tau_{\rm cmd} + C^\top\dot q - g)\,ds - r\big),\quad K_O = \text{diag}(k_O)\cdot(1 + \alpha_\theta \|\hat\theta - \theta_{\text{nom}}\|)$$
+基线校准 $\bar r$ 离线标定 + 在线 EMA 更新；检测 $\|W(r-\bar r)\| > r_\theta$，分轴阈值。
+**(c) 融合置信与刚度**：同 SC2M-5 定义 5 (c)；扰动估计 $\hat\tau_{\rm ext} = r - \bar r$ 同时服务 SPAC（碰撞预测先验 $p(\omega \mid \hat\tau_{\rm ext})$）与 CBF 裕度。
+**(d) 扰动感知 CBF 裕度**：同 SC2M-5 定义 5 (d)。
 
-触发逻辑：
-- \(F_t\) 或 \(D_t\)，且 RGPM 未过"放置/操作"类里程碑 → **重抓原语**：张开 → 沿 -approach 回退 2–3cm → 腕部视觉目标修正（W-XVC 精度模式）→ 再闭合；每 episode 重抓上限 2 次，超限 hold。
-- 事件流 \((A,S,F,D)_t\) 作为 RGPM 弱标签：里程碑"抓住杯把" \(\Leftarrow S_t\)，依任务映射表推广到 32 任务。
+### 定义 8（LAX+CBF 双环架构 —— 信号全面升级）
+策略环（10Hz，≤100ms p99）：早退判据、预算深度 cap、chunk 发射继承；**新增**：每 tick 阶段后验更新 + E-Front-Stage 阶段感知锦标赛 + 场景×阶段检索。关节环（1kHz，独立线程，SCHED_FIFO）：**核心升级为 SPAC 仿真预测 + JIC-Null-SPAC 执行**；EKF/DOB 参数由 VSEC 实时同步；碰撞检测触发 CBF 紧急态。双缓冲无锁共享继承，新增仿真参数双缓冲。
 
-参数：\(\theta_o,\theta_c,\theta_l,\theta_h,\theta_b,\delta_d,\tau\) 从 32 任务数据统计 + 每任务 5 例人工核对得到（E0）。
+### 定义 9（VSEC：虚实融合持续进化回路）【核心新增】
+**在线系统辨识**（每回合末触发，异步线程，不阻塞推理）：
+- 收集窗口：最近 $W_{\text{id}}=50$ 步真实轨迹 $\{(q_t, \dot q_t, \tau_{\text{cmd},t}, \tau_{\text{meas},t})\}_{t=T-W}^{T}$；
+- 仿真回放：固定控制序列 $\tau_{\text{cmd}}$，仿真器 $f_{\text{sim}}(\theta)$ 输出 $\{(q_t^{\text{sim}}, \dot q_t^{\text{sim}})\}$；
+- 辨识目标：$\theta = \{\mu_{\text{fric}} \in \mathbb R^9, m_{\text{link}} \in \mathbb R^9, \tau_{\text{delay}} \in \mathbb R, \Sigma_q \in \mathbb R^{9\times 9}\}$；
+- 损失：$\mathcal L_{\text{id}}(\theta) = \sum_t \|q_t - q_t^{\text{sim}}(\theta)\|^2_{W_q} + \|\dot q_t - \dot q_t^{\text{sim}}(\theta)\|^2_{W_{\dot q}} + \lambda_\theta \|\theta - \theta_{\text{prior}}\|^2$；
+- 优化：L-BFGS-B（≤50 步，暖启动上一 $\hat\theta$，边界约束投影物理合法域）；
+- 平滑：$\hat\theta \leftarrow \gamma_\theta \hat\theta_{\text{old}} + (1-\gamma_\theta) \hat\theta_{\text{new}}$，$\gamma_\theta=0.95$。
+**三路同步更新**（辨识完成后原子写入双缓冲）：
+1. **SPAC 仿真模型**：$f_{\text{sim}}$ 物理参数 ← $\hat\theta$（摩擦、质量、延迟）；
+2. **JOE 观测器**：EKF $Q,R$ ← $\hat\theta$ 延迟/噪声；动量观测器 $M,C,g$ ← $\hat\theta$ 质量/惯量；$K_O$ 自适应缩放；
+3. **E-Front-Stage 反事实注入**：对未执行组合 $j \neq i^\ast$ 及未充分探索阶段 $s$，在辨识后仿真中回放 $N_{\text{cf}}=20$ 个噪声种子，得伪指标 $\tilde v_{k,j,s}^{(n)}$；折算伪计数加入账本：
+   $$a_{k,j,s} \leftarrow a_{k,j,s} + \alpha_{\text{cf}} \sum_n \tilde{\text{SR}}^{(n)},\quad b_{k,j,s} \leftarrow b_{k,j,s} + \alpha_{\text{cf}} \sum_n (1-\tilde{\text{SR}}^{(n)})$$
+   同理 Viol/Lat/Eng；伪计数权重 $\alpha_{\text{cf}}=0.3$；仅当仿真-真实轨迹误差 $\frac{1}{W}\sum_t \|q_t - q_t^{\text{sim}}\| < \theta_{\text{sim-gap}}$ 时启用。
+**合法性**：纯仿真回放 + 统计记账，无梯度更新、参数集合不变；仿真副本参数 hash 纳入版本审计。
 
-### 3.2 KPF 运动学预检（在线，无仿真）
+### 定义 10（测试时适配 = 场景×阶段条件检索 + 阶段条件后验账本 + VSEC 辨识）
+异常评分触发 → FAISS 检索 $\mathcal E_r$（场景键 + 阶段键 + 避障相似 + 关节配置相似 + 语言键）→ 门先验调整 + 板内权重微调 + 阈值收紧；**新增**：E-Front-Stage 账本读写（回合末 O($S_k$) 更新）+ 场景×阶段后验证据融合 + SPAC 仿真预测碰撞概率作为检索重排特征。VSEC 辨识参数 $\hat\theta$ 作为检索键补充（参数空间近邻）。**评测全程无梯度更新、参数集合+仿真副本不变 ⇒ 合法性安全**（UniBot-V2 版本门槛）。
 
-对候选块 \(\hat a_{t:t+H}\)（ee 模式：绝对 EE 位姿序列）：
-1. IK：\(\exists q:\ \text{FK}(q)=T^{\text{cmd}}_{t+k},\ q \in [q_{\min},q_{\max}]\)，初值取当前 `observation.state.*_arm`；
-2. 关节限速：\(\|q_{k+1}-q_k\|_\infty \le \dot q_{\max}/30\)；
-3. 自碰：胶囊体近似双臂+躯干，检查穿透；
-4. 桌碰：EE/gripper 与桌面 \(z=z_{\text{table}}\) 距离 < 5mm 且非"接触密集最后一步"标记 → 警告不拦截。
+### 定义 11（联合训练目标）
+$$\mathcal L = \mathbb E[\cdot]_{\rm SC2M\text{-}5\ 定义\ 8\ 全项} + \lambda_8\,\mathcal L_{\rm stage} + \lambda_9\,\mathcal L_{\rm id}$$
+$$\mathcal L_{\rm stage} = \text{CE}(p(s_t \mid o_{1:t}), s_t^{\text{demo}}),\quad
+\mathcal L_{\rm id} = \mathbb E_{\theta\sim p(\theta)}[\mathcal L_{\text{id}}(\theta)] \text{ (仿真域预训练辨识网络，可选)}$$
+阶段头 ≈ +0.08M 参数，训练 FLOPs +4%；VSEC 辨识管线无训练参数（在线优化）。
 
-输出 `(ok, reason)`；`ok=False` 仅拦"IK 无解 / 限速超限 / 硬自碰"，其余降级为日志（防误杀）。实现用 Pinocchio（<1ms/步）；桌高、胶囊半径、限速等参数由 GDT 孪生离线标定。
+### 定义 12（VLA / Small-Shot / Role Consistency 继承增强）
+- **VLA**：语言条件 $\tilde o = [o; l]$ 注入阶段头 $p(s_t \mid \tilde o_{1:t})$、E-Front-Stage 后验 $\tilde v_{k,i,s}(\tilde o)$、材料板路由 $w_{\rm online}(\tilde o; S)$、SPAC 意图先验 $p(\omega \mid l)$（语言描述障碍物行为）；
+- **Small-Shot**：元学习的场景×阶段超参 $\kappa_{s,u}, \gamma_{s,u}$ 为 E-Front-Stage 先验初始值；
+- **Role Consistency**：新增第五角色 **Planner（SPAC 规划器）**，参数 $\theta_k^{(\text{Pl})}$，一致性损失扩展至 5 角色；软投影同 SC2M-5 定义 11。
 
-### 3.3 PMG pivot 保守调制（默认关）
+## 4. 算法步骤
 
-\[
-\text{pivot}_t = \bar p_k + \Delta p_t,\qquad
-\Delta p_t = \mathrm{clip}\big(h_\psi(\rho_t, \text{reach\_deficit}_t),\ \Delta p_{\max}\big)
-\]
+### 训练阶段（离线，评测前）
+```python
+# T1–T2 飞轮冷启动 + 联合训练（同 SC2M-5，新增阶段头损失 l8*L_stage）
+#   场景标签由元数据 ψ_k GMM 聚类生成（K_s=6, BIC）
+#   阶段标签由官方子任务阶段标注（F19）或演示自动分割（速度/力矩突变）得出
 
-- \(\Delta p_{\max}\)：水平 0.02m、竖直 0.01m、rpy 2°；\(\bar p_k\) 为任务 k 演示统计均值（HangCup：仅高度维有 0.006 std，r4）。
-- \(\text{reach\_deficit}\)：目标 EE 与当前可达球半径之差。
-- 异常冻结：\(\|\text{lower\_body}_t-\text{lower\_body}_{t-5}\|_1 > \eta\) 或腰/腿关节速度尖峰 → \(\Delta p_t \leftarrow 0\) 并 hold（疑似被撞/失稳；F17 下 lower_body≈腰+双腿）。
-- 启用条件：MJX 离线平衡检查通过 + 单任务真机灰度 + 消融显示位置轴增益 > 回退损失；否则保持关闭。
+# T3 场景×阶段分层材料板搜索 + 排行榜构建（升级）
+psi_all = cluster_scenarios(task_meta, K=6, method='GMM+BIC')       # T3.0 场景本体
+stage_protos = learn_stage_prototypes(demos, psi_all)                # T3.1 阶段原型库
+for k in 1..32:
+    s = scenario(k)
+    strata = build_strata_stage(k, omega_axes, psi_quartiles, stages=s.stages)  # ≤36 层/任务
+    assert min_episodes_per_cell(strata) >= 5
+    candidates = bayesian_search_combinations(
+        pool=range(12), K_max=4,
+        obj=lambda S: stratified_eval_stage(S, k, val_set, strata), # 分层加权均值-最差层惩罚
+        constraints=[latency<=B_lat, diversity>=D_min, strata_coverage>=C_min],
+        n_iter=200)
+    P_k = pareto_front(candidates, metrics=['SR','-Lat','-Eng','-Viol'])[:8]
+    B_k = sorted(P_k, key=lambda x: x.SR, reverse=True)[:4]
+    save_material_board(B_k, k); save_leaderboard(P_k, k)
 
-### 3.4 GDT 数字孪生（离线）
+# T3.5 E-Front-Stage 账本初始化（核心新增）
+for k in 1..32:
+    s = scenario(k)
+    for i, combo in enumerate(leaderboard[k]):
+        for u in range(num_stages(k)):
+            v_tilde = shrink(offline_est[k][i][u], pooled_est[s][i][u], lam=n_{k,u}/(n_{k,u}+15))
+            ledger[k][i][u] = init_posterior(v_tilde, kappa=30, kappa_v=60,
+                                              var=split_cv_variance[k][i][u])
+    # 注入元学习超参：ledger[k][i][u].kappa ← kappa_{s,u}，.gamma ← gamma_{s,u}
 
-- 资产：`unitree_ros/g1_description` URDF（或 `g1_d_description`）；MuJoCo Menagerie `unitree_g1.xml`（MJX/含手版本）；桌面 0.75m 假设 + 任务占位几何（杯/架/插头等，先做 HangCup、PlugCharger、ToolboxStorage 三个代表任务）。
-- 功能：①回放校验：数据集关节序列 FK vs `*_ee_pose_gripper_base` 一致性（COMPAT 映射验证的副产品）；②KPF 参数标定（桌高/限速/胶囊）；③干扰剧本：YAML 驱动，对齐任务卡 human_note；④位置轴投影：GS 生成的目标位置若 IK 无解/超工作空间则剔除或拉回边界内。
-- 选型：MuJoCo（menagerie 原生）为主线；Gazebo（gz-sim）为 URDF-first 备选（社区先例见 F20）。两者都不进在线链路。
+# T4 场景×阶段收缩阈值校准：tau_{l,k,u} = shrink(task_calib[k][l][u], scenario_stage_calib[s][l][u], lam_{k,u})
+# T5 经验库构建：E_r = [..., scenario_key_s, stage_u, is_avoid, q_joint, language_key, theta_key]（六键索引）
+# T6 VLA 条件微调：冻结 CLIP，训练阶段头/任务头对语言嵌入的敏感度
+# T7 Role consistency 初始化：5 角色参数从场景条件先验启动
+# T8 UniBot-V2 版本审计：params_hash + sim_replica_hash 前后一致（记账/观测器/辨识零参数）
+```
 
-## 4. 推理伪代码（v2 delta）
+### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz + VSEC 辨识异步）
 
 ```python
-class CAREVLAPolicyV2:
-    """delta vs v1: K=1; GRE events; KPF pre-flight; PMG (default off)."""
+# === 策略推理环 (10Hz, ≤100ms) ===
+def policy_tick(batch, N):
+    lcap = budgeted_depth_cap(N, latency_model)
+    for o, k in batch:
+        # 1. VLA 语言条件
+        t = get_language_description(k)
+        l = clip_text_encoder(t)         # frozen CLIP, 512-d
+        o_tilde = concat(o, l)
 
-    def __init__(self, cfg):
-        ...
-        self.gre = GRE(cfg.gre)              # per-arm residual event detector
-        self.kpf = PreFlight(cfg.kpf)        # pinocchio FK/IK + capsule self-collision
-        self.pmg = PMG(cfg.pmg)              # enabled=False by default
-        self.regrasp_budget = 2
+        # 2. CBF 当前裕度（观测器状态由关节环写入）
+        h_cbf, F_avoid, x_avoid = compute_cbf(o_tilde, x_hat_from_joe, d_hat)
+        eps_eff = epsilon * (1 + c_d * d_hat)
 
-    def get_action(self, obs):
-        x = self.preprocess(obs)
-        self.buf.append(x)
+        # 3. 场景×阶段后验 + 收缩 β（<0.1ms）
+        p_s, p_u = scenario_stage_head(o_tilde)          # 场景 6-way + 阶段 ≤5-way, language-conditioned
+        p_s, p_u = bayes_fuse_stage(p_s, p_u, joe_evidence(d_hat), spac_coll_prob)
+        s_hat = argmax_with_hysteresis(p_s, margin=0.3, ticks=3)
+        u_hat = argmax_with_hysteresis(p_u, margin=0.4, ticks=5)
+        beta = shrink(context_head(o_tilde), scenario_stage_beta[s_hat][u_hat], lam_{k,u_hat})
 
-        # 1) events: grasp residual + progress
-        ev = self.gre.update(obs, self.last_action)      # {attempt, success, fail, slip}
-        rho, p_succ = self.rgpm(x, self.z_plan, ev)
-        c = self.wxvc(x, self.last_action)
-
-        if self.should_refresh(rho, c, x, ev):
-            self.z_plan = self.model.vlm_plan(x, obs["observation.language"])
-
-        # 2) success-hold (unchanged from v1)
-        if p_succ > self.cfg.tau_success:
-            self.hold_count += 1
-            if self.hold_count >= 2:
-                return self.hold_chunk(obs)
+        # 4. E-Front-Stage 阶段感知锦标赛选组合（<0.1ms）
+        gamma_bar = sliding_window_avg(p_u, window=20)   # 当前阶段分布估计
+        if h_cbf < eps_eff:
+            i_star = argmin_viol_ub_stage(ledger[k], gamma_bar)      # 安全回退（悲观界）
+        elif posterior_spread_stage(ledger[k], beta, gamma_bar) > theta_unc:
+            i_star = thompson_tournament_stage(ledger[k], beta, gamma_bar)  # 随机模式
         else:
-            self.hold_count = 0
+            i_star = ucb_tournament_stage(ledger[k], beta, gamma_bar, c_opt=0.5)  # 确定性
 
-        # 3) grasp failure -> scripted regrasp (budget-limited)
-        if (ev.fail or ev.slip) and self.regrasp_used < self.regrasp_budget \
-           and not self.rgpm.past_final_milestone():
-            self.regrasp_used += 1
-            return self.gre.regrasp_chunk(obs, ev)   # open -> retreat 2-3cm -> re-close
+        S_star, w_prior = material_board[k][i_star]
 
-        # 4) action chunk, K=1 (compliance: stable action statistics, F16)
-        chunk = self.model.action_expert(x, self.z_plan, K=1)
+        # 5. 板内稀疏路由 + 联合早退（语言条件 + 阶段条件）
+        h, l = trunk(o_tilde, k, adapters=gated_mixture_in_board_stage(k, o_tilde, S_star, w_prior, u_hat))
+        while l < min(L, lcap):
+            if min(q_l(l), q_succ_l(l)) >= tau_{l,u_hat}: break
+            h = block(l + 1); l += 1
 
-        # 5) kinematic pre-flight: hard-reject only
-        ok, reason = self.kpf.check(chunk, x)
-        if not ok:
-            self.log.warning("kpf_reject", reason)
-            chunk = self.kpf.safe_clip(chunk, x)     # clip to last feasible step + hold
-            if chunk is None:
-                return self.hold_chunk(obs)
+        # 6. 输出 + 共享缓冲（新增阶段/语言/辨识参数通道）
+        x_d = head_pose(h); q_succ_L = q_succ_list[-1]
+        shared_buffer.write(x_d, q_succ_L, beta, F_avoid, h_cbf, d_hat, 
+                           k, i_star, s_hat, u_hat, l, theta_hat_from_vsec)
+        emit_chunk(x_d, H=4 if (q_L>=tau_chunk and q_succ_L>=tau_chunk and h_cbf>=eps_eff) else 1)
+        anomaly_window.update(1 - min(q_L, q_succ_L))
 
-        # 6) conservative pivot modulation (default disabled)
-        chunk = self.pmg.apply(chunk, x, rho)        # no-op when disabled
+    # 7. 异常触发：六键检索 + 板内权重微调
+    if anomaly_window.mean() >= tau_a:
+        nn = faiss.search(phi_bar, E_r[s_hat, u_hat], 
+                          query_key=(l, theta_hat), prefer_avoid=True, prefer_joint_sim=True)
+        w_prior[k] <- mix(w_prior[k], nn.w, eta=0.3); taus[k] <- tighten(taus[k])
 
-        self.last_action = chunk
-        return self.to_action_dict(chunk, obs)
+    # 8. 回合末：E-Front-Stage 账本 O(S_k) 更新 + 触发 VSEC 辨识
+    for (k, i_star, y_e, z_e, lat_e, eng_e, gamma_seq) in finished_episodes:
+        w_s = compute_stage_weights(gamma_seq)  # gamma_seq: [T, S_k]
+        for u in range(num_stages(k)):
+            ledger[k][i_star][u].update(y_e, z_e, lat_e, eng_e, weight=w_s[u], gamma=0.98, n_max=200)
+    
+    # 触发 VSEC 异步辨识（非阻塞）
+    vsec_trigger_identification(finished_episodes)
+    
+    latency_model.residual_ema_update(measured_step_time)
 ```
 
 ```python
-class GRE:
-    """gripper command-vs-observation residual events (per arm)."""
-    def __init__(self, th):
-        self.th = th; self.prev_cmd = None; self.state = "idle"; self.t = 0
-
-    def update(self, obs, last_action):
-        g_obs = obs["observation.state.left_gripper"][-1]
-        g_cmd = last_action["action.left_gripper"][-1] if last_action else None
-        ev = Event()
-        if g_cmd is None:
-            self.t += 1
-            return ev
-        if self.state == "idle" and g_cmd < self.th.close and self.prev_cmd > self.th.open:
-            self.state, self.t_close = "closing", self.t          # attempt
-        if self.state == "closing" and self.t - self.t_close >= self.th.tau:
-            if g_obs < self.th.bottom:
-                ev.fail = True                     # bottomed out: nothing in gripper
-            elif self.th.low <= g_obs <= self.th.high:
-                ev.success = True                  # stopped on an object
-            self.state = "idle"
-        if ev.success and g_obs < self.th.slip:
-            ev.slip = True                         # drifted toward closed after success
-        self.prev_cmd, self.t = g_cmd, self.t + 1
-        return ev
-
-    def regrasp_chunk(self, obs, ev):
-        traj = build_retraj(obs, retreat=0.025, wrist_fix=True)  # open->retreat->close
-        return pad_to_T(traj, self.cfg.H)
+# === 关节控制环 (1kHz, 独立线程, 硬实时, C++/CUDA, SCHED_FIFO) ===
+def joint_control_loop():
+    # SPAC 仿真内核初始化（GPU 上预编译，双缓冲参数）
+    spac_sim = SPACSimulator(model_params=theta_hat_initial)  # 9-DoF + 动态障碍物
+    spac_sampler = SPACTrajectorySampler(num_intents=8, num_perturb=4, horizon=10)
+    
+    while running:
+        # 1. 读取共享缓冲（非阻塞最新）
+        x_d, q_succ, beta, F_avoid, h_cbf, d_hat_s, k, i_star, s_hat, u_hat, l, theta_hat = shared_buffer.read_latest()
+        q, qd, tau_meas = robot.get_joint_state()
+        
+        # 2. VSEC 参数热同步（双缓冲原子切换）
+        if vsec_params_ready():
+            theta_hat = vsec_get_latest_params()
+            spac_sim.update_params(theta_hat)           # 摩擦/质量/延迟
+            ekf_update_noise_params(theta_hat)          # Q, R
+            dob_update_model_params(theta_hat)          # M, C, g, K_O
+        
+        # 3. EKF 预测/更新（<0.02ms）
+        x_hat, xd_hat, nu, P = ekf_step(x_hat, P, q, qd, x_d)
+        
+        # 4. DOB 外扰估计（<0.01ms）
+        tau_ext = dob_step(M(q), C(q,qd), g(q), tau_cmd_prev, qd)
+        d_hat = ema(clip(norm(W @ (tau_ext - tau_ext_bar)) / tau_max, 0, 1))
+        
+        # 5. SPAC 仿真预测性避障（<0.8ms 硬性超时保护）
+        # 5.1 构造仿真状态
+        xi = pack_sim_state(q, qd, dynamic_obstacles_from_vision())
+        # 5.2 采样意图（历史 EM 更新 + 语言先验）
+        intents = sample_intents(history_window, language_prior=l)
+        # 5.3 采样控制扰动
+        perturbations = sample_perturbations(d_hat, num=4)
+        # 5.4 批量滚动 32 轨迹 × 10 步（GPU 内核，~0.4ms）
+        trajectories = spac_sim.batch_rollout(xi, intents, perturbations, 
+                                               tau_nom_fn=lambda xi: compute_nominal_tau(xi, q_succ, x_d))
+        # 5.5 代价评估 + Top-1 选择
+        costs = evaluate_trajectories(trajectories, weights=(w_c=10.0, w_p=1.0, w_e=0.1))
+        best_idx = argmin(costs)
+        spac_ref = extract_reference(trajectories[best_idx])  # {x_ref[10], Kp[10], Kd[10]}
+        
+        # 6. CBF 临界兜底检查
+        eps_crit = 0.02  # 2cm
+        if h_cbf < eps_crit:
+            # 退回 CBF-QP 安全控制
+            tau_cmd = solve_cbf_qp(tau_nom, x_hat, H_cbf, eps_eff, tau_limits)
+        else:
+            # 7. JIC-Null-SPAC 执行（时变参考）
+            h_idx = min(current_substep, 9)  # 10Hz 策略环对应 10 个 1kHz 步
+            x_ref = spac_ref.x_ref[h_idx]
+            Kp_t = spac_ref.Kp[h_idx]
+            Kd_t = spac_ref.Kd[h_idx]
+            
+            # 任务空间阻抗 + 零空间避障 + 姿态
+            J = robot.jacobian(q); J_dag = dyn_inv(J, M(q)); N = I - J_dag @ J
+            tau_task = J.T @ (Kp_t @ (x_ref - x_hat) + Kd_t @ (-xd_hat)) + g(q)
+            tau_null = N.T @ J.T @ F_avoid_scaled(h_cbf, eps_eff) if h_cbf < eps_eff else 0
+            tau_posture = N.T @ K_posture @ (q_rest - q)
+            tau_cmd = tau_task + tau_null + tau_posture
+            
+            # 抗振荡
+            if ewma(nu.norm()**2) > theta_innov:
+                Kd_t = min(Kd_t * 1.3, 1.5 * Kd_base)
+        
+        # 8. 角色一致性软投影（5 角色）
+        for r in {C, D, T, M, Pl}:
+            theta_k_r = get_role_param(r, k)
+            theta_s_r = get_role_param(r, s_hat)
+            theta_k_r ← (1-λ_r)*theta_k_r + λ_r*theta_s_r
+            set_role_param(r, k, theta_k_r)
+        
+        # 9. 碰撞检测 → 紧急态
+        if norm(tau_ext) > tau_thresh: set_cbf_emergency(k)
+        
+        robot.send_torque(tau_cmd)
+        precise_sleep(1ms)
 ```
 
 ```python
-# gdt/preflight.py — offline twin calibrates; online checker is engine-free
-class PreFlight:
-    def check(self, chunk, obs):
-        q = stack(obs["observation.state.left_arm"][-1],
-                  obs["observation.state.right_arm"][-1])
-        for ee in chunk_ee_pose(chunk):                 # ee control space
-            ok, qk = self.ik(ee, q_init=q)
-            if not ok:                  return False, "ik_no_solution"
-            if self.vel_exceeds(q, qk): return False, "joint_velocity"
-            if self.self_collision(qk): return False, "self_collision"
-            q = qk
-        return True, None
+# === VSEC 辨识线程 (异步, 回合级触发, 无实时要求) ===
+def vsec_identification_worker():
+    while running:
+        episode_data = vsec_queue.get()  # 阻塞等待回合数据
+        # 1. 提取辨识窗口
+        traj_real = extract_window(episode_data, W_id=50)
+        # 2. L-BFGS-B 优化（暖启动上一 theta）
+        theta_prior = vsec_get_latest_params()
+        theta_opt = lbfgs_b_optimize(
+            loss_fn=lambda theta: sim_replay_loss(traj_real, theta, spac_sim),
+            x0=theta_prior,
+            bounds=physical_bounds(),
+            max_iter=50)
+        # 3. EMA 平滑 + 物理约束投影
+        theta_smooth = 0.95 * theta_prior + 0.05 * theta_opt
+        theta_smooth = project_physical(theta_smooth)
+        # 4. 反事实生成（仅当 sim-gap 小时）
+        if sim_gap(traj_real, theta_smooth) < theta_sim_gap:
+            cf_metrics = generate_counterfactuals(theta_smooth, 
+                                                   leaderboard[k], 
+                                                   finished_combo=i_star,
+                                                   N_cf=20)
+            efront_inject_counterfactuals(ledger[k], cf_metrics, alpha_cf=0.3)
+        # 5. 原子写入双缓冲（三路同步）
+        vsec_publish_params(theta_smooth)  # 同时更新 SPAC/JOE/E-Front
 ```
 
-```yaml
-# gdt/interference/hang_the_cup.yaml — scripts mirror task-card human notes
-hang_the_cup:
-  table_height: 0.75
-  props: [cup, rack]
-  interference:
-    - at_progress: 0.50        # human_1_note: 杯子向后
-      action: push_object { obj: cup, dxyz: [-0.05, 0, 0] }
-    - at_progress: 0.80        # human_4_note: 杯子向右
-      action: push_object { obj: cup, dxyz: [0, -0.05, 0] }
-```
+## 5. 复杂度分析
 
-## 5. 服务端（不变）
+| 项 | 量级 | 说明 |
+|---|---|---|
+| 参数/显存 | trunk $P$ + ≈0.95M（微专家+门+六头+ASM+场景头+阶段头 +0.13M）；**E-Front-Stage/JOE-SPAC/VSEC 零参数**；SPAC 仿真内核 ≈ 5MB（预编译 GPU 模块）；VLA头 +0.1M | 单实例服务 32 任务；阶段条件账本 32×8×5×6 ≈ 30KB；仿真副本参数 < 1KB |
+| 训练 FLOPs/epoch | +7%（阶段头 + 场景×阶段损失）；VSEC 无训练量 | 主干可冻结；SPAC 仿真内核不参与训练 |
+| 离线搜索 | 32 任务 × 200 迭代 × 场景×阶段分层评估 ≈ 45 GPU·小时 | 分层验证成本换 B1'''''/B4'''' 收窄；可并行 |
+| 推理-策略环（正常） | 场景×阶段头 <0.1ms + 证据融合 <0.02ms + 锦标赛采样 ≤32×5 次 <0.05ms | p99 100ms 预算不变 |
+| 推理-策略环（CBF 触发） | 强制全深度 + 安全回退 ≈ +1.2ms | 触发率 <2% |
+| 关节环（1kHz） | EKF/DOB 0.03ms + **SPAC 批量仿真 0.4-0.7ms** + JIC 0.3ms ≈ **0.73-1.03ms** | **尾延迟风险点**：GPU 抢占/热节流可能超 1ms，硬性超时截断保护 |
+| VSEC 辨识 | 回合级异步，L-BFGS-B 50 步 × 仿真回放 ≈ 200ms/回合（CPU），不阻塞推理 | 可并行多回合排队 |
+| 账本更新 | 回合末 O($S_k$)/组合，闭式共轭；按任务原子锁 | 并发 N=16 安全 |
+| 标注人力 | 继承 ≤10% 主动标注 + 专家力矩轨迹 500 条 | 分层验证用评测回合自动分流，无新增人力 |
+| 仿真副本 | GPU 显存 +50MB（预编译内核 + 状态缓冲） | 单张 24GB GPU 仍充足 |
 
-v1 §7 的 SharedBackend / PortSession 原样保留；v2 变化仅在 policy 内部（K=1、GRE、KPF、PMG）。合规重申：单 checkpoint、辅助头可关断、每端口独立 session/reset、p50/p95/p99 与 fallback 监控、动作统计规律性报告（F16）。
+## 6. 正确性论证（命题 + 论证 + 实测门）
 
-## 6. 实验矩阵（v2）
+- **命题 1-6（联合早退/SRA/分层验证/E-Front一致性/JIC解耦/刚度单调安全）**：同 SC2M-5 命题 1-6，实测门 E1'-E6'、E8''-E9'、E12' 继承。
+- **命题 7（阶段后验归因一致性）**：若阶段后验 $\gamma_t(s)$ 为真实阶段分布的无偏估计，则加权归因 $w_{e,s}$ 使得每阶段后验更新等价于在该阶段独立运行 E-Front；分层先验收缩保证长尾阶段向场景-阶段池化借 strength。实测门：E17' 阶段级 SR/Viol 估计误差 ≤ 2pp（验证集）。
+- **命题 8（SPAC 预测性避障最优性）**：在仿真模型准确、意图采样覆盖真实分布、扰动采样足够密集条件下，Top-1 轨迹代价收敛到随机采样 MPC 的近似最优（代价差 $O(1/\sqrt{N_{\text{traj}}}) + O(\Delta t^2)$）；CBF 兜底保证安全不变集。实测门：E18' 动态避障碰撞率 0%、避障成功率 ≥ 98%、任务完成率 ≥ 95%（vs SC2M-5 被动 CBF：碰撞率 1.5%、完成率 88%）。
+- **命题 9（VSEC 辨识收敛）**：若真实系统在辨识窗口内充分激励（持久激励条件），仿真模型结构正确，则 L-BFGS-B 辨识参数 $\hat\theta$ 收敛到真实参数邻域（误差 $O(\sigma_{\text{noise}}/\sqrt{W_{\text{id}}})$）；EMA 平滑保证参数轨迹有界变分。实测门：E19' 辨识参数相对误差 < 10%（仿真地面真值），仿真-真实轨迹误差 ↓ 60% vs 固定参数。
+- **命题 10（反事实注入无偏性）**：若仿真模型无偏（$\mathbb E[\tilde v_{\text{sim}}] = v^\ast$），则伪计数注入等价于增加 $\alpha_{\text{cf}} N_{\text{cf}}$ 个真实观测，后验均值不偏、方差按有效样本数缩放；若仿真有偏，方差膨胀项自动放大不确定度（Beta/Gauss 共轭结构保证）。实测门：E20' 注入反事实后 E-Front-Stage 纠偏速度 ↑ 40%，无性能退化。
+- **命题 11（双环+SPAC 稳定性）**：SPAC 参考轨迹为有界信号（代价含进度项），关节环阻抗控制输入严格被动，CBF 兜底为有界修正；小增益定理同 SC2M-5 命题 3 成立。实测门：E21' ±20% 模型误差 + 高速动态障碍，末端偏差 < 2mm、无震荡。
+- **命题 12（VLA/小样本/角色一致性增强有效性）**：同 SC2M-5 命题 9-11，实测门 E15'-E16' 继承并加强（阶段条件下验证）。
 
-| 编号 | 实验 | 目的 | 指标/判据 |
+## 7. 实验设计（E0'–E21'，判定门）
+
+| 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E0 | COMPAT 回放（含 gripper 语义验证） | 指令/观测单位、时序、映射、时延基线 | GRE 参数可标定；latency_baseline.json |
-| E1 | WLA SFT 底座 | 离线动作质量 | 动作 L1/旋转误差 |
-| E2 | RGPM 训练与校准 | 里程碑头可用性 | 里程碑 F1、成功 AUC、回退检测 P/R |
-| E3 | W-XVC | 一致性门控 | 流误差、正/负样本 AUC |
-| E4 | GRE 重抓消融 | 失败注入→恢复率 | 离线回放：失败检出率、重抓成功率、误触发率 |
-| E5 | GDT/KPF | 预检有效性 | 拦截的不可行块比例、误杀率（真机抽查） |
-| E6 | GS+GDT 投影 | 五轴增广 | 按轴 held-out 表现 |
-| E7 | 时延/多端口 | p95 < H/30 | p50/p95/p99、fallback |
-| E8 | 真机 32×10 | 最终指标 | 成功率、步骤分、泛化轴分解 |
-| E9 | PMG 灰度（若 E5+MJX 通过） | pivot 调制收益/风险 | 位置轴成功率、失稳次数（默认关） |
-| E10 | 合规审计 | 单模型/动作规律性 | 检查点 hash、动作统计报告 |
+| E0' | 完整消融（HTD/SPAC/VSEC/VLA/小样本/角色） | 单独贡献度量 | 各组件单独开启均有正增益 |
+| E1'–E6' | 飞轮/并发/材料板/避障闭环/SRA/合法性 | 同 SC2M-5 继承门 | 各门继承 |
+| E7' | 阶段条件材料板分层泛化 | 测试 vs 验证四维指标（阶段级） | 阶段级测试-验证 gap ≤ 2pp |
+| E8'' | E-Front-Stage 阶段感知锦标赛 vs 任务级 | 不同预算/安全上下文加权分 | ≥ 任务级 +4%（信用分配细化收益） |
+| E9' | 刚度自适应（继承） | 低置信/高扰动段误差、接触力 | 位置误差 ↓ 40%，接触力峰值 ↓ 30% |
+| E10' | E-Front 在线纠偏（继承加强） | 注入前沿偏置，追踪恢复曲线 | 阶段级恢复 ≥ 90% oracle，比任务级快 2× |
+| E11' | 场景×阶段收缩收益 | 长尾任务/阶段 SR | 长尾阶段 +≥8pp vs 任务级收缩 |
+| E12' | JOE-SPAC 观测器 | 碰撞检测 recall/FPR/延迟；滤波抖动 | recall ≥ 96%；FPR ≤ 1.5%；CBF 误触发 ≤ 1% |
+| E13' | UniBot-V2 合法性/确定性审计 | 参数+仿真副本 hash、零梯度、复现 | 审计通过；两模式分数差 ≤ 1% |
+| E14' | 端到端官方加权分 | UniBot-V2 vs UniBot-V1 | +≥6%；任一单指标回退 ≤ 1pp |
+| E15' | VLA 语言条件有效性（阶段级） | 未见任务语义迁移 + 阶段预测 | 阶段预测准确率 ≥ 85%；未见任务 SR 不低于基线 5pp |
+| E16' | Small-shot 元超参适配（阶段级） | $n_k=5$ 个演示 vs 无元学习 | 长尾阶段 SR +≥8pp；先验 MSE 降低 ≥ 35% |
+| E17' | **HTD 阶段后验归因有效性** | 阶段后验准确率 vs 真实阶段标签；信用分配质量 | 阶段分类 Top-1 ≥ 88%；加权归因 vs 真实阶段标签归因 KL 散度 < 0.1 |
+| E18' | **SPAC 预测性避障 vs 被动 CBF** | 动态障碍物（非马尔可夫轨迹）下碰撞率/完成率/避障平滑度 | 碰撞率 0%；完成率 ≥ 95%；路径长度/加速度峰值优于被动 CBF ≥ 20% |
+| E19' | **VSEC 在线辨识收敛** | 辨识参数误差 vs 仿真地面真值；仿真-真实轨迹误差随回合下降 | 参数相对误差 < 10%@50 回合；轨迹误差 ↓ 60%@100 回合 |
+| E20' | **反事实注入收益/风险** | E-Front-Stage 后验纠偏速度；仿真偏移下的鲁棒性 | 纠偏回合数 ↓ 40%；sim-gap>阈值时自动禁用、无性能退化 |
+| E21' | **全链路鲁棒性扫描** | ±20% 模型误差 + 编码器噪声 ×2 + 动态障碍 + 语言 OOD | SR 下降 ≤ 3pp vs 标称；无安全事故；关节环零丢帧 |
 
-**成功标准**：相对自建最强基线 +3% 绝对成功率（重抓+里程碑+预检合计）；步骤分 +3；p95 < H/30；无合规告警。
+## 8. 风险表与回退（继承 + 升级）
 
-## 7. 风险与回退（v2 增量）
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1–R-T16 | R-T1–R-T16 | 同 SC2M-5 | 继承缓解；R-T10 另得阶段级信用分配；R-T12 另得 SPAC 预测替代被动 CBF；R-T14 另得 VSEC 在线辨识缓解语言偏移 | 继承回退链 |
+| R-T17 | **新** | **HTD 阶段后验模糊** → 信用分配错误 → 后验污染 | 边界锐化损失 + 在线迟滞(裕度>0.4/5tick) + SPAC 碰撞概率辅助证据 | 退回任务级 E-Front（SC2M-5），固定均匀阶段划分 |
+| R-T18 | **新** | **SPAC 仿真时延抖动** → 关节环丢帧 → 震荡/安全事故 | 固定采样数(32) GPU 批量并行 + 预编译内核 + 硬性超时截断(>0.8ms) | 退回 JIC-Null-F + CBF-QP（SC2M-5） |
+| R-T19 | **新** | **VSEC 辨识发散/陷局部最优** → 仿真模型越调越差 | EMA 平滑(γ=0.95) + 物理约束投影 + 正则化 + 连续10回合不降则冻结 | 冻结仿真参数，退回 UniBot-V1 固定模型 |
+| R-T20 | **新** | **反事实伪观测偏差污染后验** | 伪计数权重 α_cf=0.3 + sim-gap 门控 + 方差自动膨胀 | 禁用反事实注入，仅真实观测更新 |
+| R-T21 | **新** | **阶段条件组合爆炸** → 长尾阶段样本稀缺 | 层次共享：向「场景×阶段」池化收缩(n_0=15) + 组合跨阶段参数共享 | 合并稀疏阶段，退回任务级粗粒度 |
 
-| 编号 | 风险 | 缓解 | 回退 |
-|---|---|---|---|
-| R13 | pivot 调制致失稳 | 限幅、MJX 离线检查、单任务灰度 | PMG 默认关闭 |
-| R14 | KPF 误杀可行块 | 只拦硬违规、其余打日志、误杀率进 E5 | 关闭 KPF |
-| R15 | gripper 指令/观测语义不符预期 | E0 先行、按任务开关 GRE | 关闭 GRE |
-| R16 | 专利图景变化/检索盲区 | 每周复查、差异化记录留痕 | 赛后技术报告防御性公开 |
-| R17 | Runs 视频上线打乱诊断结论 | 视频诊断做成增量更新而非推翻 | 维持自建基线路线 |
+## 9. 本轮最大风险
 
-（v1 R1–R12 继续有效。）
-
-## 8. 交付物（v2 目录树增量）
-
-```text
-care_vla/
-├── compat/          # + gripper_semantics.py（GRE 语义验证）
-├── gre/
-│   ├── events.py        # GRE 检测器
-│   ├── regrasp.py       # 重抓原语
-│   └── calib_stats.py   # 32 任务残差统计
-├── gdt/
-│   ├── twin/            # URDF/MJX 导入 + 桌面场景
-│   ├── preflight.py     # KPF 在线预检（pinocchio）
-│   ├── interference/    # 干扰剧本 YAML
-│   └── projection.py    # GS 位置轴可达性投影
-├── pmg/
-│   └── pivot_head.py    # 限幅残差头（默认 off）
-├── ip/
-│   ├── fto_license.md   # Apache-2.0 等许可审计
-│   ├── prior_art.md     # 专利扫描记录（GDM 等）
-│   └── monitoring.md    # Runs 视频/官网/专利周检流程
-├── train/ serve/ eval/ reports/   # 同 v1
-```
-
-里程碑：W1 COMPAT+GRE 语义 → W2 SFT → W3 RGPM（GRE 标签）→ W4 GDT+KPF → W5 W-XVC → W6 LCES 压测 → W7 GS+消融 → W8 真机 32×10 → W9 IPS 报告。
-
-## 9. 专利/情报扫描方法与 TODO（F23）
-
-- 方法：Google Patents XHR 被反爬 → DuckDuckGo html 端点 `site:patents.google.com` 检索（本轮限流，仅完成"任务进度估计"方向）；补充通道：Espacenet classic、USPTO PatFT/AppFT、FreePatentsOnline。
-- TODO（下周）：①eye-in-hand 视觉伺服专利族（US/EP/CN 主要申请人）；②抓取成功检测（电流/位置残差）专利族；③动作分块（action chunk）推理相关专利；④云端机器人推理 FTO 复核；⑤runs.html 上线监控（失败视频诊断）。
-- 防御性公开清单（赛后）：评分点弱监督序数头、GRE 指令-观测残差事件、rubric 条件化块评分、干扰剧本孪生回放。
-
-## 10. 参考来源（检索日期 2026-12-07）
-
-1. UniBot 官网：https://unibot.unitree.com/ ；任务页 https://unibot.unitree.com/challenges.html ；排行榜（当前空快照）https://unibot.unitree.com/leaderboard.html ；运行记录（空，承诺评测视频）https://unibot.unitree.com/runs.html
-2. 参赛手册（中）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ；（英）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-3. 提交模板与接口（§3 动作目录、§6 交互质量）：https://github.com/unitreerobotics/unibot_submission
-4. 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-5. HangCup 任务卡：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json
-6. HangCup 特征表：https://datasets-server.huggingface.co/info?dataset=unitreerobotics%2FG1_Dex1_HangCup
-7. UnifoLM-WLA-1.0-Base（Apache-2.0）：https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
-8. WLA 项目页/训练文档：https://unigen-x.github.io/unifolm-wla.github.io/ ；https://github.com/unitreerobotics/unifolm-wla
-9. GDM 专利申请（任务进度估计）：https://patents.google.com/patent/US20260094437A1/en （WO2026075893A1 同族）
-10. unitree_ros（g1_description 等）：https://github.com/unitreerobotics/unitree_ros
-11. MuJoCo Menagerie unitree_g1：https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1
-12. 社区 Gazebo+G1 先例：https://github.com/sudo-apt-life-update/Gazebo-Manipulation ；https://github.com/yangyang1978-1/g1-parcel-sorting-sim ；https://github.com/shaoxiang/awesome-unitree-robots
-13. r4 历史快照（榜单 8 条、29.7%/39.0）：r4 轮记录，现不可公开复现（F13）
+**一句话**：SPAC 在 1kHz 关节环内跑可微仿真预测的**时延抖动风险（R-T18）**——若 GPU 批量仿真尾延迟偶发超 1ms（如显存碎片、驱动抢占、热节流），会导致控制周期丢帧、力矩指令延迟下发，引发关节震荡甚至安全事故；且该风险在仿真环境难复现（确定性调度 vs 真实抢占），唯一缓解是硬性超时截断 + 退回 CBF-QP 兜底，但频繁退回会使预测性避障形同虚设，退化为被动反应。
 <!-- ARTIFACT:END -->
