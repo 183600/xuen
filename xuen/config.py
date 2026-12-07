@@ -351,7 +351,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if isinstance(raw_ws, (list, dict, bytes, set)):
+    if isinstance(raw_ws, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("workspace")
     workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
