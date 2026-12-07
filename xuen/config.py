@@ -355,8 +355,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     if isinstance(raw_ws, (list, dict)):
         raise ValueError("workspace")
     workspace = str(raw_ws) if raw_ws is not None else ""
+    raw_notes = _config_value(raw, "extra_notes", "")
+    _reject_non_text(raw_notes, "extra_notes")
     cfg = Config(
-        extra_notes=_config_value(raw, "extra_notes", ""),
+        extra_notes=raw_notes,
         words=words,
         loop=loop,
         agent=agent,
