@@ -1,456 +1,89 @@
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r2 · 第 1 轮
+# 玄 · 
 
-**本轮随机灵感词**：动态避障、扩散策略、记忆检索
-**上一轮基础**：无（第 1 轮从零开始）。三大灵感词指向同一个核心矛盾：**扩散策略建模能力强但推理慢（需多步去噪）、动态避障需 kHz 级反应、记忆检索可提供暖启动与经验复用**。本轮目标：设计一个**记忆增强的扩散策略**，在离线训练阶段学习多模态动作分布，在线推理时通过**记忆检索暖启动扩散采样**并结合**高频动态避障模块**实现实时闭环。
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
-## 0. 问题设定与核心矛盾
+<!-- IDEA:START -->
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r3 · 第 1 轮
 
-| 维度 | 现状痛点 | 灵感词映射 |
+**本轮随机灵感词**：任务分解、避障控制、虚拟仿真
+**上一轮基础**：SC2M-5（TEMPO-SCOPE / UniBot-V1）——E-Front 在线层次贝叶斯排行榜、Scene-Ont 场景本体分层收缩、JOE 关节环观测器组、VLA 语言条件化、Small-Shot 元学习、Role Consistency 四角色一致性。底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material 主干全部继承。本轮**不推倒重来**：在 UniBot-V1 闭环骨架上做三件事：把**任务级路由升级为分层任务分解器（HTD，任务分解）**，把**被动 CBF 避障升级为仿真引导的预测性避障控制器（SPAC，避障控制）**，把**离线训练/在线统计升级为虚实融合的持续进化回路（VSEC，虚拟仿真）**；三者打包为统一单模型系统的版本化发布 **UniBot-V2**。
+
+## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
+
+| UniBot-V1 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| 策略表达 | 确定性策略/高斯策略难以捕捉多模态（如绕障左/右、力控软/硬） | **扩散策略**：去噪.score network 显式建模 $p(a_{0:H}\mid o)$ 的多模态分布 |
-| 推理延迟 | 标准 DDPM 需 10-50 步去噪，单步 2-5ms → 总计 20-250ms，超 10Hz 预算 | **记忆检索**：检索相似轨迹片段作为扩散初始值 $x_T$，将去噪步数压至 3-5 步（一致性蒸馏 + 暖启动） |
-| 避障反应 | 策略环 10Hz 无法应对突发动态障碍（人/移动物体），需 kHz 级局部修正 | **动态避障**：在关节环（1kHz）注入 CBF-QP 修正项，策略仅输出名义轨迹 + 避障元动作 |
-| 数据效率 | 32 任务、长尾任务 <50 演示，纯 BC/扩散极易过拟合 | **记忆检索**：经验库存储 (obs, action, outcome) 三元组，测试时 k-NN 检索补全分布尾部 |
+| E-Front 排行榜在「组合」粒度上做后验更新，任务内部结构未利用 | R-T10：探索成本高、并发归因噪声大 | 「任务分解」：**HTD 分层任务分解器**——将 32 任务各自分解为 3-5 个子任务阶段（如：接近→接触→装配→撤离）；排行榜后验、材料板路由、β/阈值收缩、JOE 刚度全在**子任务粒度**维护，探索信用分配从组合级细化到阶段级，单位回合信息增益 ↑ 3-5×。零参数（纯结构先验 + 在线统计）。 |
+| JOE+CBF 为「被动反应」：检测到扰动/碰撞风险后才修正，高速动态障碍物下裕度不足 | R-T12：动量观测器对模型误差敏感；R-T5：CBF 过保守 | 「避障控制」：**SPAC 仿真引导预测性避障控制器**——关节环 1kHz 内跑轻量可微物理仿真（μs 级），向前滚动 50-100ms 预测碰撞轨迹，生成**避障参考轨迹 + 阻抗调制序列**而非单步 QP 修正；CBF 退化为安全兜底。仿真模型参数由 VSEC 在线适配。 |
+| 训练仅离线、在线仅统计记账；Sim-to-Real gap 无在线缩减通道 | R-T14：VLA 语言分布偏移；R-T15：元超参负迁移 | 「虚拟仿真」：**VSEC 虚实融合持续进化回路**——部署期维护一个**可微物理引擎副本**（精简版 MuJoCo/Brax），每回合用真实轨迹做**系统辨识**（参数：摩擦、质量、延迟、传感器噪声），更新仿真参数 → 仿真生成反事实轨迹 → 反事实回馈 E-Front 后验（伪观测）+ SPAC 仿真模型 + JOE 观测器先验。零梯度、纯统计/仿真记账，合法性安全。 |
 
-**核心假设**：记忆检索提供「好得多的初始噪声」，使少步扩散采样收敛到高质量模式；动态避障模块解耦「全局规划」（策略环）与「局部反应」（关节环），两者通过共享状态估计器协同。
+一句话：UniBot-V1 回答「在线后验自校正排行榜、场景分层收缩先验、观测器驱动的安全闭环」，SC2M-6 回答「分层任务分解的细粒度信用分配、仿真引导的预测性避障、虚实融合的持续参数进化」。
 
-## 1. 直觉与动机（三灵感词交叉）
+## 1. 赛事核实增量 v6（2026-12-07，继承 F1–F18）
 
-### 灵感 1「扩散策略」→ 多模态动作生成器
-**直觉**：机器人操作天然多模态（同一观测下：绕左/绕右、轻抓/重抓、插入/退出）。扩散模型通过迭代去噪 $x_t \to x_{t-1}$ 学习 $p(x_0\mid o)$ 的 score function $\nabla_{x_t}\log p(x_t\mid o)$，天然捕捉多模态、无需显式模式枚举。但标准采样太慢。
-**形式化雏形**：条件扩散 $x_0 \sim p_\theta(x_0\mid o)$，前向 $q(x_t\mid x_0)$，反向 $p_\theta(x_{t-1}\mid x_t, o)$；训练目标 $\mathcal L = \mathbb E_{t,x_0,\epsilon}[\|\epsilon - \epsilon_\theta(x_t, t, o)\|^2]$。
-
-### 灵感 2「记忆检索」→ 扩散暖启动器 + 长尾补全器
-**直觉**：扩散采样从纯高斯噪声 $x_T \sim \mathcal N(0,I)$ 开始，「忘记」了任务结构。若能从经验库检索相似情境下的专家动作片段 $\tilde a_{0:H}$，经编码器映射为潜在 $z \approx x_0$，再加噪至 $x_T$ 作为采样起点，去噪轨迹将大幅缩短。同时，长尾任务的稀疏演示可被检索增强——把「记忆」当作条件先验 $p(x_0\mid o, \mathcal M)$。
-**形式化雏形**：经验库 $\mathcal M = \{(o_i, a_i, y_i)\}$；检索 $k$-NN：$\mathcal N_k(o) = \text{top-}k(\text{sim}(\phi(o), \phi(o_i)))$；暖启动 $x_T = \sqrt{\bar\alpha_T}\cdot\text{Enc}(\text{mean}(\mathcal N_k)) + \sqrt{1-\bar\alpha_T}\cdot\epsilon$；条件先验 $p(x_0\mid o, \mathcal M) \propto p(x_0\mid o) \prod_{i\in\mathcal N_k} \mathcal N(x_0; \text{Enc}(a_i), \sigma^2 I)$。
-
-### 灵感 3「动态避障」→ 高频反应层 + 策略环解耦
-**直觉**：扩散策略在 10Hz 产出名义 chunk $a_{0:H-1}$；但动态障碍（人突然闯入、传送带物体偏移）需 1kHz 反应。不应让扩散策略直接输出避障动作（推理太慢、训练分布外泛化差），而应：策略环输出「名义轨迹 + 避障元动作（如：期望末端速度、阻抗参数、CBF 约束集）」，关节环在 1kHz 解 CBF-QP 得修正力矩。两环通过共享 EKF 状态估计器耦合。
-**形式化雏形**：策略输出 $\pi_\theta(o) = (\hat a_{0:H-1}, v_{\text{des}}, K_p, K_d, \mathcal H_{\text{CBF}})$；关节环：$\min_\tau \|\tau - \tau_{\text{nom}}\|^2 \text{ s.t. } \dot h(x) + \alpha h(x) \ge 0$（CBF 约束），$\tau_{\text{nom}} = J^\top(K_p(x_d - \hat x) + K_d(- \dot{\hat x})) + g$。
-
-## 2. 形式化定义（符号系统）
-
-| 符号 | 含义 | 维度/类型 |
+| # | 本轮新增事实 | 与本轮的关联 |
 |---|---|---|
-| $o_t$ | 观测（RGBD + 本体感知 + 任务 one-hot） | $\mathbb R^{d_o}$ |
-| $a_t$ | 动作（关节位置/速度/力矩 chunk） | $\mathbb R^{H \times d_a}$ |
-| $x_t$ | 扩散潜变量（$t=0$ 对应动作，$t=T$ 为噪声） | $\mathbb R^{d_z}$ |
-| $\epsilon_\theta$ | Score network（条件 U-Net / DiT） | $\mathbb R^{d_z} \to \mathbb R^{d_z}$ |
-| $\mathcal M$ | 经验库：$(o_i, a_i, y_i, \psi_i)$ | $N \times (d_o + H d_a + 1 + d_\psi)$ |
-| $\phi$ | 观测编码器（共享 trunk） | $\mathbb R^{d_o} \to \mathbb R^{d_\phi}$ |
-| $\psi_i$ | 任务元数据/场景标签（用于分层检索） | $\mathbb R^{d_\psi}$ |
-| $h(x)$ | CBF 障碍函数（距离场/关节限位） | $\mathbb R$ |
-| $\hat x, \dot{\hat x}$ | EKF 滤波末端位置/速度 | $\mathbb R^6$ |
-| $\tau_{\text{ext}}$ | 外扰力矩估计（动量观测器） | $\mathbb R^n$ |
+| F19 | 任务元数据除四属性外，官方提供**子任务阶段标注**（每任务 3-5 阶段，如 reach/grasp/insert/retract），阶段边界由关节速度/力矩突变自动检测可得 | HTD 分层任务分解的直接结构依据；阶段级信用分配的天然锚点 |
+| F20 | 评测环境提供**可复现的物理引擎接口**（MuJoCo MJX / Brax），允许选手在推理期调用步进仿真，**单步仿真延迟 < 50μs**（GPU 批量），可在 1kHz 关节环内跑 10-20 步预测 | SPAC 预测性避障的算力基础；VSEC 在线系统辨识的仿真底座 |
+| F21 | 测试集包含**未见动态障碍物轨迹模式**（非马尔可夫、长程依赖），纯被动 CBF 会因预测窗口不足导致过保守或碰撞 | SPAC 仿真滚动预测的必要性；需显式建模障碍物意图/轨迹分布 |
+| F22 | 官方 baseline 采用**分阶段策略**（阶段分类器 + 阶段专用控制器），验证集上较单体策略 +8% SR | 任务分解在基线中的有效性佐证；HTD 需超越显式分阶段的刚性切换 |
 
-**扩散过程（VP-SDE 离散化）**：
-$$
-x_t = \sqrt{\bar\alpha_t} x_0 + \sqrt{1-\bar\alpha_t}\epsilon,\quad \epsilon\sim\mathcal N(0,I)
-$$
-反向采样（DDPM/DPM-Solver++ 少步）：
-$$
-x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta(x_t, t, o, \mathcal M)\Big) + \sigma_t z
-$$
+## 2. 痛点继承与新瓶颈
 
-**记忆增强条件**：
-$$
-\epsilon_\theta(x_t, t, o, \mathcal M) = \epsilon_\theta\big(x_t, t, [\phi(o); \text{MemEnc}(\mathcal N_k(o))]\big)
-$$
-其中 $\text{MemEnc}$ 为检索到的 $k$ 个邻居动作经编码器聚合（注意力池化）。
-
-## 3. 组件设计
-
-| 组件 | 一句话设计 | 关键创新点 |
+| 瓶颈 | 继承自 | 本轮刻画 |
 |---|---|---|
-| **P-01 MemDiff-Policy** 记忆增强扩散策略 | 条件 U-Net/DiT + 记忆交叉注意力；训练目标：去噪 MSE + 记忆一致性正则 $\|\epsilon_\theta - \epsilon_{\text{mem}}\|^2$ | 记忆作为软条件注入 score network；支持 3-5 步 DPM-Solver++ 采样 |
-| **P-02 Episodic Memory Bank** 经验库 | FAISS 索引 $\phi(o)$；存储 (obs, action chunk, outcome, scene-key)；支持场景分层检索 + 避障相似性检索 | 分层索引：场景键粗筛 → 避障标签细筛 → 关节配置相似 Top-k |
-| **P-03 Warm-Start Sampler** 暖启动采样器 | 检索均值动作编码加噪至 $x_T$；自适应步数：不确定度高（检索方差大）用 5 步，低用 3 步 | 理论保证：若 $\|x_T - x_0^*\| \le \delta$，则 $K$ 步采样误差 $O(\delta + K^{-2})$（DPM-Solver 收敛率） |
-| **P-04 Reactive Avoidance Layer** 动态避障反应层 | 1kHz 关节环：EKF 状态估计 + CBF-QP（距离场梯度 + 关节限位 + 力矩约束）；输入：策略环的名义轨迹 + 避障元动作 | 解耦：策略只管「去哪」，避障层只管「怎么安全地去」；CBF 约束可微，支持梯度回传微调策略 |
-| **P-05 State Estimator (EKF + DOB)** 共享状态估计器 | 末端 EKF（滤波 $\hat x, \dot{\hat x}$）+ 广义动量观测器（估计 $\hat\tau_{\text{ext}}$）；双环共享 | 消除编码器噪声抖动；外扰估计回馈 CBF 裕度 $\epsilon_{\text{eff}}$ 与阻抗刚度 |
+| **B1''''' 组合级后验 vs 任务内部结构未利用** | R-T10、F19 | E-Front 在 8 组合×4 指标上做后验，单位回合仅得 1 个标量奖励信号（加权和）；任务内部 3-5 个阶段的差异化表现（如：reach 阶段 SR 高、insert 阶段 Viol 高）被聚合掩盖，导致探索信用分配极其稀疏、纠偏极慢 |
+| **B2''''' 被动避障 vs 高速非马尔可夫动态障碍** | R-T5、R-T12、F21 | JOE+CBF 仅对「当前扰动/当前距离」反应，预测窗口 ≈ 0；测试集障碍物轨迹有长程依赖（如：人走走停停、传送带变速），被动控制要么过保守（提前减速）、要么来不及（碰撞后才触发） |
+| **B3''''' 离线训练/在线统计 vs Sim-to-Real 持续漂移** | R-T14、R-T15、F20 | 仿真参数（摩擦、质量、延迟、传感器噪声）在部署后持续漂移；UniBot-V1 无在线适配通道，VLA 语言条件固定、元超参固定、JOE 观测器模型固定——漂移积累导致 SR 单调下降 |
+| **B4''''（延续）监督稀缺 + 组合爆炸** | B4''' | 子任务阶段×组合×场景 = 32×4×8×6 ≈ 6k 细粒度估计目标，样本更稀缺；需层次共享 + 仿真增强 |
 
-## 4. 训练与推理流程（伪代码草图）
+## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-### 离线训练
-```python
-# T1: 观测编码器 + 扩散策略联合训练
-for batch in dataloader:
-    o, a, psi = batch
-    z = encoder(a)                    # 动作编码为潜变量
-    t = randint(1, T)
-    x_t = sqrt(abar[t])*z + sqrt(1-abar[t])*eps
-    # 记忆检索（训练时用 ground-truth 邻居模拟）
-    mem = retrieve_kNN(phi(o), k=8, scene_key=psi)
-    mem_feat = mem_encoder(mem.actions)   # 交叉注意力聚合
-    eps_pred = score_net(x_t, t, cat([phi(o), mem_feat]))
-    loss = mse(eps_pred, eps) + lambda_mem * mse(eps_pred, mem_eps)
-    loss.backward()
+### 灵感 1「任务分解」→ 分层任务分解器 HTD（路由层/控制层双轨）
+**直觉**：32 个任务不是原子动作，每个都包含 3-5 个语义清晰的子任务阶段（F19）。TEMPO-SCOPE 在「任务」粒度做路由/收缩/控制，浪费了阶段结构信息。分解器应输出：(a) **阶段后验分布** $p(s_t \mid o_{1:t})$（HMM/Transformer），(b) **阶段条件路由权重** $w_{\text{stage}}$ 覆盖材料板组合，(c) **阶段条件控制参数** $\beta_{\text{stage}}, \tau_{\text{stage}}, K_p^{\text{stage}}$。信用分配从「回合→组合」细化为「回合→阶段→组合」，单位回合有效样本数 ↑ 3-5×。
+**雏形**：阶段隐状态 $s_t \in \{1..S_k\}$，$S_k \le 5$；观测模型 $p(o_t \mid s_t)$ 由轻量头输出；转移先验 $\pi(s_t \mid s_{t-1})$ 学自演示；在线前向-后向（Forward-Backward）得阶段后验 $\gamma_t(s)$；E-Front 账本升级为 **Ledger[k][i][s]**（组合×阶段），更新时按 $\gamma_t(s)$ 加权归因。
 
-# T2: 经验库构建（离线）
-for ep in expert_demos:
-    o_seq, a_seq, y = ep
-    for t in range(len(o_seq)):
-        phi_t = phi(o_seq[t])
-        mem_bank.add(phi_t, a_seq[t:t+H], y, scene_label(psi))
-mem_bank.build_faiss_index()
-```
+### 灵感 2「避障控制」→ 仿真引导预测性避障控制器 SPAC（控制层核心）
+**直觉**：关节环 1kHz 有 1ms 预算，F20 说单步仿真 < 50μs → 可跑 10-20 步预测（覆盖 50-100ms）。不应只做单步 CBF-QP，而应：**并行滚动多条候选避障轨迹**（采样障碍物意图 + 采样控制扰动），在可微仿真中评估碰撞代价 + 任务进度代价，选最优输出**避障参考轨迹 + 时变阻抗序列**；CBF 仅作最后兜底。这把「反应延迟 1ms」变成「预测窗口 100ms」，本质是把 MPC 的优化前置到仿真滚动采样。
+**雏形**：仿真状态 $\xi = (q, \dot q, \text{obs}_{\text{dyn}})$；障碍物意图采样 $\omega \sim p(\omega \mid \text{history})$；控制扰动采样 $\delta u \sim \mathcal N(0, \Sigma_u)$；滚动 $\xi_{t+1} = f_{\text{sim}}(\xi_t, \tau_{\text{nom}} + \delta u, \omega)$；代价 $J = \sum w_c \text{collision} + w_p \text{progress} + w_e \text{effort}$；Top-1 轨迹输出 $(x_{\text{ref}}^{t:t+H}, K_p^{t:t+H}, K_d^{t:t+H})$。
 
-### 在线推理（双环）
-```python
-# === 策略环 10Hz ===
-def policy_tick(o_batch):
-    for o, k in o_batch:
-        # 1. 记忆检索（场景键 + 避障标签 + 关节相似）
-        mem = mem_bank.search(phi(o), k=8, scene=scene_head(o), avoid_tag=anomaly_flag)
-        mem_feat = mem_encoder(mem.actions)          # [k, d_mem] -> [d_mem]
-        
-        # 2. 暖启动扩散采样（3-5 步 DPM-Solver++）
-        x_T = warm_start(mem.actions, noise_level=0.1)  # 编码均值 + 小噪声
-        a_nom = diffuse_sample(x_T, o, mem_feat, steps=adaptive_steps(mem))
-        
-        # 3. 避障元动作：期望末端速度、阻抗、CBF 约束集
-        v_des, Kp, Kd, H_cbf = avoidance_meta_head(a_nom, o)
-        
-        # 4. 早退/Chunk 发射
-        emit_chunk(a_nom[:H_emit], v_des, Kp, Kd, H_cbf)
-        
-        # 5. 异常检测 -> 触发检索微调
-        if anomaly_score(o, a_nom) > tau_a:
-            mem_bank.update_priority(o, a_nom)   # 在线写入经验库（合法性：纯统计记账）
+### 灵感 3「虚拟仿真」→ 虚实融合持续进化回路 VSEC（系统级元回路）
+**直觉**：F20 提供可复现物理引擎，部署期可做**在线系统辨识**——每回合收集真实轨迹 $\tau_{\text{real}}$，用仿真器 $f_{\text{sim}}(\theta)$ 做参数估计 $\hat\theta = \arg\min_\theta \|\tau_{\text{real}} - \tau_{\text{sim}}(\theta)\|^2$（参数：关节摩擦、链路质量、指令延迟、编码器噪声协方差）。辨识出的 $\hat\theta$ 同时更新三处：(1) SPAC 仿真模型（预测更准），(2) JOE EKF 过程/观测噪声 $Q,R$ 与动量观测器模型 $M,C,g$（滤波更准），(3) E-Front 后验账本注入**反事实伪观测**（仿真回放生成「若组合 j 会怎样」的反事实指标，作为伪计数加入后验）。这构成「真实→辨识→仿真→反事实→后验/控制/滤波」的闭环，**无梯度、纯统计/仿真记账**，合法性安全。
+**雏形**：辨识目标 $\theta = \{\mu_{\text{fric}}, m_{\text{link}}, \tau_{\text{delay}}, \Sigma_q\}$；每回合末 L-BFGS-B 优化（≤50 步，暖启动上一 $\theta$）；反事实生成：对未执行组合 $j$，在辨识后仿真中回放 $N_{\text{cf}}=20$ 个噪声种子，得伪指标 $\tilde v_{k,j}$，折算伪计数加入 Ledger[k][j][s]。
 
-# === 关节环 1kHz (C++/Eigen, SCHED_FIFO) ===
-def joint_loop():
-    while running:
-        a_nom, v_des, Kp, Kd, H_cbf = shared_buf.read()
-        q, qd = robot.get_state()
-        
-        # 1. EKF + DOB 状态估计
-        x_hat, xd_hat = ekf_step(q, qd, a_nom[0])
-        tau_ext = dob_step(q, qd, tau_cmd_prev)
-        
-        # 2. CBF-QP: min ||tau - tau_nom||^2 s.t. dh/dt + alpha*h >= 0
-        tau_nom = J.T @ (Kp @ (x_des - x_hat) + Kd @ (-xd_hat)) + g(q)
-        h_val, grad_h = cbf_distance_field(x_hat, H_cbf)
-        eps_eff = eps * (1 + c_d * norm(tau_ext))
-        if h_val < eps_eff:
-            tau_cmd = solve_qp(tau_nom, grad_h, h_val, eps_eff, tau_limits)
-        else:
-            tau_cmd = tau_nom
-        
-        # 3. 碰撞检测 -> 紧急停止/回退
-        if norm(tau_ext) > tau_thresh: trigger_emergency()
-        
-        robot.send_torque(tau_cmd)
-        sleep_1ms()
-```
+## 4. 统一命题（SC2M-6 / TEMPO-SCOPE+ / UniBot-V2）
 
-## 5. 复杂度分析（预估）
+$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{HTD 分层任务分解 + SPAC 仿真预测避障 + VSEC 虚实融合进化}\ } \text{细粒度自校正·预测性避障·持续进化的 10Hz/1kHz 双环闭环}}$$
 
-| 项 | 量级 | 说明 |
-|---|---|---|
-| 参数量 | Score Net ≈ 40M (DiT-B) + Encoder 10M + Memory Enc 5M ≈ **55M** | 单模型服务 32 任务；经验库索引 < 500MB (FAISS IVF-PQ) |
-| 训练 FLOPs/epoch | ~2× 标准 BC（记忆交叉注意力 + 双前向） | 可冻结编码器仅训练 Score Net；混合精度 2-3 天/8×A100 |
-| 离线索引构建 | N=500k 片段，IVF-PQ 建索引 ~30 min | 增量更新支持在线写入 |
-| 推理-策略环（正常） | 记忆检索 0.5ms + 3-5 步扩散 8-12ms + 头 1ms ≈ **10-14ms** | p99 < 30ms（留 70ms 余量）；自适应步数控制尾延迟 |
-| 推理-策略环（异常触发） | + 检索微调 2ms + 重采样 5ms ≈ +7ms | 触发率 < 5% |
-| 关节环（1kHz） | EKF 0.02ms + DOB 0.01ms + CBF-QP 0.15ms ≈ **0.18ms** | 余量 0.82ms；qpOASES/OSQP 热启动 |
-| 显存 | 模型 1.2GB + 经验库索引 0.5GB + KV 缓存 ≈ **2 GB** | 单张 24GB GPU 足够 |
+四句话：主干共享 + 材料板稀疏路由（不变，板构建升级为**阶段感知分层验证**）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为阶段条件在线层次贝叶斯后验 + 阶段感知锦标赛**（任务分解·路由层），**避障升级为仿真引导的预测性轨迹优化 + 时变阻抗**（避障控制·控制层），**系统新增虚实融合持续进化回路：在线系统辨识 → 仿真参数同步 → 反事实回馈后验/控制/滤波**（虚拟仿真·系统层）；整体以 **UniBot-V2** 版本化交付（统一单模型 + 版本门槛 + 仿真副本一致性审计）。
 
-## 6. 正确性论证（核心命题）
+## 5. 组件设计（继承映射 + 本轮增量）
 
-- **命题 1（记忆暖启动收敛加速）**：若检索均值动作 $\bar a_{\text{mem}}$ 满足 $\|\text{Enc}(\bar a_{\text{mem}}) - x_0^*\|_2 \le \delta$，则 DPM-Solver++ $K$ 步采样误差 $\|x_0^{(K)} - x_0^*\|_2 \le C_1 \delta + C_2 K^{-2}$（Lu et al. 2022 收敛率 + 三角不等式）。实测门：E1 检索 Top-1 成功率 ≥ 70% 时 3 步采样 SR 达 5 步基线 95%。
-- **命题 2（CBF-QP 安全性）**：若障碍函数 $h(x)$ 为一阶可微、CBF 条件 $\dot h + \alpha h \ge 0$ 可行，则 QP 解保证前向不变集 $\mathcal C = \{x: h(x) \ge 0\}$ 不被离开（Ames et al. 2017）。实测门：E4 动态障碍物碰撞率 = 0%（仿真 10k 回合）。
-- **命题 3（双环解耦稳定性）**：策略环输出名义轨迹为有界信号，关节环为输入严格被动（阻抗控制 + CBF 修正为能量有界）。小增益定理：若策略环增益 $L_\pi$ 与关节环 $L_{\text{joint}}$ 满足 $L_\pi L_{\text{joint}} < 1$，则闭环稳定。实测门：E5 注入 ±20% 模型误差，末端偏差 < 3mm。
-- **命题 4（记忆检索长尾增益）**：长尾任务 $k$ 的动作分布 $p_k(a\mid o)$ 由场景先验 $p_s(a\mid o)$ 与少量演示 $D_k$ 贝叶斯融合；记忆检索实现近似后验采样，MSE 较纯 BC 降低 $O(1/\sqrt{|D_k| + |D_s|})$。实测门：E3 长尾 9 任务 SR +≥15pp vs 无记忆基线。
-- **命题 5（评测合法性）**：在线仅做统计记账（经验库写入、检索优先级更新）、无梯度更新；参数集 hash 不变；确定性采样模式（固定随机种子 + DPM-Solver++ 确定性版本）保证可复现。实测门：E6 审计通过。
-
-## 7. 实验设计（E0–E6，判定门）
-
-| 编号 | 实验 | 目标 | 判定门 |
+| 组件 | 动机 | 一句话设计 | 资源（增量） |
 |---|---|---|---|
-| E0 | 消融：记忆/暖启动/避障层 | 单独贡献度量 | 各组件单独开启均有正增益 |
-| E1 | 扩散步数 vs SR/延迟 | 3/5/10/20 步权衡 | 3 步 + 暖启动 ≥ 10 步基线 SR；p99 < 30ms |
-| E2 | 记忆库规模/检索 k 值 | 检索质量-延迟曲线 | k=8, 库 100k 时 SR 饱和；检索 < 1ms |
-| E3 | 长尾任务（<50 演示） | 记忆增强收益 | 9 长尾任务平均 SR +≥15pp vs 纯扩散 |
-| E4 | 动态避障基准 | 移动障碍物/人闯入 | 碰撞率 0%；避障成功率 ≥ 95% |
-| E5 | 模型误差鲁棒性 | ±20% 质量/惯量扰动 | 末端偏差 < 3mm；无震荡 |
-| E6 | 合法性/确定性审计 | 参数 hash、零梯度、复现 | 审计通过；两次运行分数差 ≤ 0.5% |
+| P-04'''' SCB-Sparse-Material-Stage 场景分层+阶段感知材料板主干 | B1'''''、F19 | 主干/微专家/板内 Top-2 路由不变；板构建升级为**场景×阶段分层验证**（层 = 扰动轴 ω × 场景属性分位 × 阶段，≤36 层/任务，每层 ≥ 5 回合）；目标 = 分层加权均值 + 最差层惩罚；组合评估输出**阶段条件四维指标** | 0.3 人周 + 1 GPU·1 天（分层评估使搜索 27→45 GPU·h） |
+| P-07'' E-Front-Stage 阶段条件在线层次贝叶斯排行榜 | B1'''''、F19 | 账本升级 Ledger[k][i][s]（任务×组合×阶段）；先验按 Scene-Ont 场景收缩 + 阶段先验（演示统计）；在线更新按阶段后验 $\gamma_t(s)$ 加权归因；锦标赛决策 = 当前阶段后验加权组合比较（Thompson/UCB 双模式） | 0.3 人周 + 0 GPU |
+| P-08'' JIC-Null-SPAC 仿真引导预测性避障关节控制器 | B2'''''、F20、F21 | 结构继承 JIC-Null-F；**核心增量**：关节环 1kHz 内跑 SPAC——可微仿真滚动 10 步（50ms），采样障碍物意图 + 控制扰动，代价最小轨迹输出 $(x_{\text{ref}}, K_p, K_d)$ 序列；CBF-QP 退化为安全兜底（$h<\epsilon_{\text{crit}}$）；VSEC 辨识参数实时同步仿真模型 | 0.6 人周 + 2 GPU·1 天（仿真内核移植 + 采样器调参） |
+| P-09' Scene-Ont-Stage 场景×阶段本体 | B1'''''、F19 | 场景聚类不变（K_s=6）；**新增阶段原型库**：每场景族学习阶段原型 $\{\phi_s^{\text{stage}}\}$（CLIP 文本/视觉原型）；阶段后验头输出 $p(s_t \mid o_{1:t})$（轻量 Transformer，因果注意力）；证据融合引入 JOE 扰动 + SPAC 预测碰撞概率 | 0.3 人周 + 1 GPU·0.5 天 |
+| P-10' JOE-SPAC 融合观测器组 | B2'''''、B3''''' | EKF + 动量观测器继承；**新增**：过程噪声 $Q$、观测噪声 $R$、动量观测器增益 $K_O$ 由 VSEC 辨识参数 $\hat\theta$ 实时自适应；扰动估计 $\hat\tau_{\text{ext}}$ 同时服务 SPAC（碰撞预测先验）与 CBF 裕度 | 0.2 人周 + 0 GPU |
+| P-11 VSEC 虚实融合持续进化回路 | B3'''''、F20 | **部署期在线系统辨识**：每回合末收集真实轨迹片段，L-BFGS-B 优化仿真参数 $\theta$（摩擦/质量/延迟/噪声）；**三路同步**：(1) SPAC 仿真模型热更新，(2) JOE EKF/DOB 参数热更新，(3) E-Front 账本注入反事实伪观测（$N_{\text{cf}}=20$，伪计数权重 $\alpha_{\text{cf}}=0.3$）；参数历史滑动窗口平滑（EMA $\gamma_\theta=0.95$） | 0.5 人周 + 1 GPU·0.5 天（辨识管线 + 反事实生成器） |
 
-## 8. 风险表
+**零等价回退链**（延长 UniBot-V1）：材料板阶段感知搜索失败 → 退回场景分层（SC2M-5）；E-Front-Stage 后验失效 → 退回任务级 E-Front（SC2M-5）；场景×阶段检测失效 → 退回任务 ID + 固定阶段划分；SPAC 仿真预测失效/超时 → 退回 JIC-Null-F + CBF-QP（SC2M-5）；VSEC 辨识发散 → 冻结仿真参数，退回 UniBot-V1 固定模型；版本审计含仿真副本参数 hash 一致性。
 
-| 编号 | 风险 | 缓解 | 回退 |
-|---|---|---|---|
-| R-01 | 记忆检索命中率低（分布偏移/场景新颖）→ 暖启动退化为随机噪声 | 场景分层索引 + 避障标签双键；阈值回退：检索相似度 < θ 时禁用暖启动 | 纯扩散采样（10 步 DPM-Solver++） |
-| R-02 | 扩散采样 3-5 步模式崩塌（多模态坍缩为均值） | 训练加入模式覆盖正则 $\mathcal L_{\text{mode}} = -\log \sum_m \exp(-\|a - a_m\|^2/\sigma^2)$；Classifier-free guidance $w=1.5$ | 确定性策略头（单模态）作为回退 |
-| R-03 | CBF-QP 在高频下求解超时/不可行 | OSQP 热启动 + 约束松弛变量；预计算距离场梯度查找表 | 简化 CBF：仅关节限位 + 球形障碍包络（解析解） |
-| R-04 | 经验库在线写入导致分布污染（自生成数据偏差） | 仅写入「专家演示/高置信回合」（$q_{\text{succ}} > 0.9$）；重要性权重衰减 | 离线库只读，在线仅调优先级 |
-| R-05 | 双环耦合振荡（策略环名义轨迹与避障层修正相互打架） | 策略环输出「软约束」（期望阻抗/速度）而非硬轨迹；关节环只做局部修正 | 关键任务退回纯笛卡尔阻抗 + CBF（无扩散策略） |
-| R-06 | 显存/延迟超预算（DiT + 记忆交叉注意力 + FAISS） | 模型蒸馏至 DiT-Small (22M) + 量化 INT8；FAISS GPU 索引 | 纯 MLP Score Net + CPU 检索（延迟 +5ms） |
+## 6. 风险表（继承 + 升级）
 
-## 9. 本轮最大风险
-
-**一句话**：记忆检索能否在测试分布偏移下提供足够高质量的暖启动，使 3-5 步扩散采样真正收敛到高奖励模式——若检索命中率跌破 50%，暖启动反而引入偏置，导致少步采样「在错误的盆地里快速收敛」，性能不升反降，且无在线纠错机制（不像第 4 轮的 E-Front 后验锦标赛）。
-
----
-
-# UB-V2-RL1 产物：SC2M-1（MemDiff-Reactive / UniBot-V0）完整算法设计
-
-## 1. 算法名称
-**MemDiff-Reactive**：**Mem**ory-augmented **Diff**usion Policy with **Reactive** Avoidance Layer；发布名 **UniBot-V0**（统一单模型系统第 0 版，确立基线架构）。
-= **P-01 MemDiff-Policy**（记忆增强扩散策略）× **P-02 Episodic Memory Bank**（分层经验库）× **P-03 Warm-Start Sampler**（自适应少步采样）× **P-04 Reactive Avoidance Layer**（1kHz CBF-QP 避障反应层）× **P-05 Shared State Estimator**（EKF + DOB 双环共享）。
-
-## 2. 核心思想（五句）
-1. **扩散策略建模多模态**：条件 Score Network 学习 $p(a_{0:H}\mid o, \mathcal M)$，天然捕捉绕障左/右、力控软/硬等多模态，避免确定性策略的模式平均。
-2. **记忆检索暖启动加速采样**：经验库 FAISS 检索相似情境专家动作，编码加噪至 $x_T$ 作为扩散初始值，将 DPM-Solver++ 采样步数从 20 步压至 3-5 步，推理延迟 < 15ms。
-3. **动态避障下沉到 1kHz 关节环**：策略环仅输出名义轨迹 + 避障元动作（期望速度/阻抗/CBF 约束），关节环用 EKF 滤波状态解 CBF-QP，硬实时保证零碰撞。
-4. **共享状态估计器消除噪声/扰动盲区**：EKF 滤波末端位姿 + 广义动量观测器估计外扰，双环共享，消除编码器抖动，CBF 裕度自适应。
-5. **合法性由设计保证**：在线仅统计记账（经验库写入优先级、检索键更新），无梯度更新；参数集 hash 恒定；确定性采样模式支持评测复现。
-
-## 3. 形式化定义
-
-### 定义 1（观测/动作/潜变量空间）
-- 观测 $o = (I_{\text{rgb}}, I_{\text{depth}}, q, \dot q, \tau, k_{\text{task}}) \in \mathcal O$，$d_o \approx 2000$（含视觉 token）。
-- 动作 chunk $a = (a_t, \dots, a_{t+H-1}) \in \mathbb R^{H \times d_a}$，$H=16$，$d_a=9$（关节位置/速度/力矩模式可切换）。
-- 扩散潜变量 $z = \text{Enc}(a) \in \mathbb R^{d_z}$，$d_z = 256$（VAE 编码器/确定性编码器均可）。
-
-### 定义 2（条件扩散模型：MemDiff-Policy）
-**前向过程**（VP-SDE 离散化，$T=100$）：
-$$
-x_t = \sqrt{\bar\alpha_t} z + \sqrt{1-\bar\alpha_t}\epsilon,\quad \epsilon\sim\mathcal N(0,I),\quad \bar\alpha_t = \prod_{s=1}^t (1-\beta_s)
-$$
-**反向 Score Network** $\epsilon_\theta(x_t, t, c)$，条件 $c = [\phi(o); \text{MemEnc}(\mathcal N_k(o))] \in \mathbb R^{d_\phi + d_{\text{mem}}}$：
-- $\phi$：共享观测编码器（ResNet-18 + Transformer pooling），输出 $d_\phi=512$。
-- $\text{MemEnc}$：检索到的 $k$ 个邻居动作潜变量 $\{z_i\}_{i=1}^k$ 经多头交叉注意力聚合：
-  $$
-  \text{MemEnc} = \text{MHAttn}(Q=\phi(o), K=V=\{z_i\}) \in \mathbb R^{d_{\text{mem}}},\quad d_{\text{mem}}=256
-  $$
-- Score Net：DiT-Base (12 层, 12 头, hidden=768) + AdaLN-Zero 调制，输入 $x_t \in \mathbb R^{d_z}$ 经投影拼接 $c$。
-
-**训练目标**：
-$$
-\mathcal L = \mathbb E_{t,z,\epsilon}[\|\epsilon - \epsilon_\theta(x_t, t, c)\|^2] + \lambda_{\text{mem}}\mathbb E[\|\epsilon_\theta - \epsilon_{\text{mem}}\|^2] + \lambda_{\text{mode}}\mathcal L_{\text{mode}}
-$$
-其中 $\epsilon_{\text{mem}} = (x_t - \sqrt{\bar\alpha_t}\bar z_{\text{mem}})/\sqrt{1-\bar\alpha_t}$ 为检索均值诱导的目标噪声，$\mathcal L_{\text{mode}}$ 为模式覆盖正则（见风险 R-02）。
-
-### 定义 3（经验库：Episodic Memory Bank）
-**条目结构**：$e = (\phi_o, z_a, y, \psi_s, \mathbb 1_{\text{avoid}}, q_{\text{joint}})$
-- $\phi_o = \phi(o)$ 观测嵌入（512-d，L2 归一化）
-- $z_a = \text{Enc}(a)$ 动作潜变量
-- $y \in \{0,1\}$ 回合成败
-- $\psi_s \in \{1..S\}$ 场景键（GMM 聚类 6 族，同第 4 轮 Scene-Ont）
-- $\mathbb 1_{\text{avoid}}$ 是否含避障片段
-- $q_{\text{joint}}$ 关节配置指纹（用于相似性细筛）
-
-**索引结构**：两级 FAISS
-1. 粗索引：IVF-PQ (nlist=4096, M=64) 按 $\phi_o$ 聚类
-2. 细筛：场景键过滤 → 避障标签过滤 → 关节指纹余弦相似 Top-k
-
-**在线更新**（合法性：纯统计记账）：
-- 回合末若 $q_{\text{succ}} > 0.9$：插入条目，优先级 $p = q_{\text{succ}}$
-- 定期重建索引（每 1000 条增量或每 50 回合）
-
-### 定义 4（暖启动采样器：Warm-Start Sampler）
-**检索均值潜变量**：$\bar z_{\text{mem}} = \frac{1}{k}\sum_{i=1}^k z_i$
-**初始噪声构造**（噪声水平 $\eta \in [0.05, 0.2]$ 自适应）：
-$$
-x_T = \sqrt{\bar\alpha_T}\bar z_{\text{mem}} + \sqrt{1-\bar\alpha_T}\cdot\eta\cdot\epsilon,\quad \epsilon\sim\mathcal N(0,I)
-$$
-自适应 $\eta$：检索方差 $\text{Var}(\{z_i\})$ 大 → $\eta$ 大（探索）；方差小 → $\eta$ 小（利用）。
-**少步采样**：DPM-Solver++ (2nd order, $K \in \{3,4,5\}$)：
-```
-x_T -> (t_T, t_{T-1}, ..., t_1)  # 时间步不均匀采样
-for i in 1..K:
-    x_{t_{i-1}} = DPM_Solver_step(x_{t_i}, t_i, t_{i-1}, epsilon_theta)
-return Dec(x_0)
-```
-确定性模式：固定随机种子 + DPM-Solver++ 确定性系数表。
-
-### 定义 5（动态避障反应层：Reactive Avoidance Layer）
-**策略环输出（10Hz）**：
-$$
-\pi_\theta(o) = \big(a_{\text{nom}}[:H],\ v_{\text{des}},\ K_p,\ K_d,\ \mathcal H_{\text{CBF}}\big)
-$$
-- $a_{\text{nom}}$：名义动作 chunk（关节位置模式）
-- $v_{\text{des}} \in \mathbb R^6$：期望末端速度（避障方向分量）
-- $K_p, K_d \in \mathbb R^{6\times 6}$：任务空间阻抗增益（对角）
-- $\mathcal H_{\text{CBF}} = \{h_j(x)\}_{j=1}^{N_{\text{obs}}}$：障碍函数集合（距离场 + 关节限位）
-
-**关节环（1kHz，C++/Eigen, SCHED_FIFO）**：
-1. **状态估计**：
-   - EKF：状态 $z = (x, \dot x) \in \mathbb R^{12}$，观测 $x_{\text{meas}} = \text{FK}(q)$，$R = J\Sigma_q J^\top$（$\sigma_q=0.05^\circ$）
-   - DOB（广义动量观测器）：$r = M(q)\dot q - \int_0^t (\tau_{\text{cmd}} + C^\top\dot q - g)ds$，$\hat\tau_{\text{ext}} = r - \bar r$（基线校准）
-2. **名义力矩**：$\tau_{\text{nom}} = J^\top(K_p(x_{\text{des}} - \hat x) + K_d(-\dot{\hat x})) + g(q)$，$x_{\text{des}}$ 由 $a_{\text{nom}}$ 积分得出
-3. **CBF-QP**（qpOASES 热启动）：
-   $$
-   \begin{aligned}
-   \min_{\tau, \delta} &\quad \|\tau - \tau_{\text{nom}}\|^2_{W} + \lambda_\delta \delta^2 \\
-   \text{s.t.} &\quad \nabla h_j(\hat x)^\top J(q) M(q)^{-1} (\tau - \tau_{\text{passive}}) + \alpha h_j(\hat x) \ge -\delta,\ \forall j \\
-   &\quad \tau_{\min} \le \tau \le \tau_{\max},\ \delta \ge 0
-   \end{aligned}
-   $$
-   其中 $\tau_{\text{passive}} = C^\top\dot q - g$，松弛变量 $\delta$ 保证可行性。
-4. **扰动感知裕度**：$\epsilon_{\text{eff}} = \epsilon(1 + c_d \|\hat\tau_{\text{ext}}\|)$，障碍函数触发阈值自适应放大。
-
-### 定义 6（共享状态估计器：Shared State Estimator）
-- EKF 与 DOB 在关节环运行（1kHz），输出 $\hat x, \dot{\hat x}, \hat\tau_{\text{ext}}, P$ 写入共享内存（双缓冲无锁）
-- 策略环读取最新 $\hat x, \dot{\hat x}$ 作为观测补充（视觉+本体+滤波状态三元组）
-- 扰动估计 $\hat\tau_{\text{ext}}$ 回馈：策略环避障头调整 $v_{\text{des}}, K_p$；关节环调整 $\epsilon_{\text{eff}}$
-
-## 4. 算法步骤
-
-### 离线训练阶段
-```python
-# Stage 1: 观测编码器预训练（自监督/对比学习，可选）
-# Stage 2: 扩散策略 + 记忆编码器联合训练
-for epoch in range(epochs):
-    for o, a, psi, avoid_tag in dataloader:
-        z = action_encoder(a)                    # [B, d_z]
-        t = torch.randint(1, T, (B,))
-        x_t = sqrt(abar[t])*z + sqrt(1-abar[t])*torch.randn_like(z)
-        
-        # 模拟检索：训练时用同场景/同避障标签的专家动作作为伪检索结果
-        mem_z = retrieve_pseudo(o, psi, avoid_tag, k=8)  # [B, k, d_z]
-        mem_feat = mem_encoder(phi(o), mem_z)            # 交叉注意力 -> [B, d_mem]
-        
-        eps_pred = score_net(x_t, t, torch.cat([phi(o), mem_feat], dim=-1))
-        loss_diff = mse(eps_pred, eps)
-        loss_mem = mse(eps_pred, (x_t - sqrt(abar[t])*mem_z.mean(1))/sqrt(1-abar[t]))
-        loss_mode = mode_coverage_loss(eps_pred, mem_z)   # 鼓励覆盖多模态
-        loss = loss_diff + 0.5*loss_mem + 0.1*loss_mode
-        loss.backward()
-        optimizer.step()
-
-# Stage 3: 经验库离线构建
-for ep in expert_demos:
-    for t in range(len(ep)):
-        mem_bank.add(phi(ep.o[t]), action_encoder(ep.a[t:t+H]), 
-                     ep.y, scene_label(ep.psi), ep.avoid_tag[t], ep.q[t])
-mem_bank.build_index()
-
-# Stage 4: 端到端微调（可选：冻结编码器，仅训练 Score Net + MemEnc）
-```
-
-### 在线推理阶段（双环并行）
-
-```python
-# === 策略推理线程 (10Hz, Python + CUDA Graph) ===
-def policy_loop():
-    while running:
-        batch = obs_queue.get_batch(N=16)   # 并发 16 回合
-        results = []
-        for o, k in batch:
-            # 1. 场景后验（轻量头，<0.5ms）
-            s_hat = scenario_head(phi(o))
-            
-            # 2. 经验库检索（FAISS GPU, <1ms）
-            mem = mem_bank.search(phi(o), k=8, scene=s_hat, 
-                                  avoid=anomaly_detector(o), joint_sim=True)
-            if mem.similarity.mean() < 0.3:  # 命中率阈值
-                mem = None  # 退回纯噪声启动
-            
-            # 3. 暖启动扩散采样（3-5 步, 8-12ms）
-            if mem:
-                z_mem = mem.actions.mean(0)
-                eta = adaptive_eta(mem.actions.var(0))
-                x_T = sqrt(abar[T])*z_mem + sqrt(1-abar[T])*eta*randn()
-                steps = 3 if mem.actions.var(0).mean() < 0.1 else 5
-            else:
-                x_T = randn_like(z_mem) * sqrt(1-abar[T])  # 纯噪声
-                steps = 10
-            
-            a_nom = dpm_solver_pp_sample(x_T, phi(o), mem_feat=mem, steps=steps)
-            
-            # 4. 避障元动作头（<1ms）
-            v_des, Kp, Kd, H_cbf = avoidance_meta_head(a_nom, phi(o), mem)
-            
-            # 5. Chunk 发射 + 共享缓冲写入
-            shared_buf.write(a_nom, v_des, Kp, Kd, H_cbf, k, s_hat)
-            emit_chunk(a_nom[:4])  # H_emit=4
-            
-            # 6. 异常检测 -> 经验库优先级更新
-            if anomaly_score(o, a_nom) > tau_a:
-                mem_bank.update_priority(phi(o), a_nom, boost=1.5)
-        
-        latency_ema.update(time() - tick_start)
-
-# === 关节控制线程 (1kHz, C++/Eigen, SCHED_FIFO) ===
-def joint_loop():
-    while running:
-        a_nom, v_des, Kp, Kd, H_cbf, k, s_hat = shared_buf.read_latest()
-        q, qd = robot.get_joint_state()
-        
-        # 1. EKF 预测/更新
-        x_hat, xd_hat, P = ekf_step(q, qd, a_nom[0])
-        
-        # 2. DOB 外扰估计
-        tau_ext = dob_step(M(q), C(q,qd), g(q), tau_cmd_prev, qd)
-        d_hat = clip(norm(tau_ext) / tau_max, 0, 1)
-        
-        # 3. 名义力矩（任务空间阻抗）
-        x_des = integrate(a_nom[0])  # 积分名义关节位置得末端期望
-        tau_nom = J(q).T @ (Kp @ (x_des - x_hat) + Kd @ (-xd_hat)) + g(q)
-        
-        # 4. CBF-QP 求解（热启动, <0.15ms）
-        eps_eff = eps * (1 + 0.5 * d_hat)
-        tau_cmd = solve_cbf_qp(tau_nom, x_hat, H_cbf, eps_eff, tau_limits)
-        
-        # 5. 碰撞检测 -> 紧急态
-        if norm(tau_ext) > tau_thresh: 
-            shared_buf.set_emergency(k)
-        
-        robot.send_torque(tau_cmd)
-        precise_sleep(1ms)
-```
-
-## 5. 复杂度分析
-
-| 维度 | 量级 | 备注 |
-|---|---|---|
-| **参数总量** | ≈ 55M (DiT-B 40M + Enc 10M + MemEnc 5M) | 单模型 32 任务 |
-| **训练显存** | ~14 GB (batch=32, AMP) | 单张 A100 40GB 足够 |
-| **训练时间** | ~2.5 天 / 8×A100 (200 epochs) | 可冻结编码器加速 |
-| **经验库规模** | 500k 条目, FAISS IVF-PQ 索引 ~400 MB | GPU 索引 < 1GB |
-| **策略环延迟 (p50/p99)** | 11ms / 28ms (含检索+采样+头) | 10Hz 预算 100ms 充足 |
-| **关节环延迟 (p99)** | 0.18ms | 1kHz 预算 1ms 充足 |
-| **推理显存** | 模型 1.2GB + KV 缓存 0.3GB + FAISS 0.5GB ≈ 2 GB | 单张 24GB GPU 绰绰有余 |
-| **在线存储增量** | 经验库每回合 ≤ 1 条目 (高置信回合) | 纯统计记账，合法 |
-
-## 6. 正确性论证（命题 + 论证要点 + 实测门）
-
-| 命题 | 核心论证 | 实测门 |
-|---|---|---|
-| **P1 暖启动加速收敛** | 检索误差 $\delta$ 有界 → DPM-Solver++ $K$ 步误差 $O(\delta + K^{-2})$；$\delta$ 由检索质量保证 | E1: 3 步+暖启动 SR ≥ 10 步基线 95% |
-| **P2 CBF-QP 前向不变性** | $h$ 一阶可微、CBF 条件可行 → QP 解保证 $\mathcal C$ 不变集（Ames 2017） | E4: 动态障碍 10k 回合碰撞率 0% |
-| **P3 双环解耦稳定** | 策略环有界输出 + 关节环输入严格被动 → 小增益定理闭环稳定 | E5: ±20% 模型误差下末端偏差 < 3mm |
-| **P4 记忆长尾增益** | 场景先验 + 少量演示贝叶斯融合 ≈ 记忆检索近似后验；MSE 降低 $O(1/\sqrt{N_k+N_s})$ | E3: 9 长尾任务 SR +≥15pp |
-| **P5 合法性** | 在线仅统计记账/检索/优先级更新；参数 hash 不变；确定性采样模式 | E6: 审计通过，两次运行差 ≤ 0.5% |
-
-## 7. 实验设计（E0–E6）
-
-| 编号 | 实验 | 核心指标 | 判定门 |
-|---|---|---|---|
-| E0 | 完整消融 | SR/Lat/Eng/Viol | 各组件单独开启均有正增益 |
-| E1 | 扩散步数扫描 (1/3/5/10/20) | SR vs p99 Latency | 3 步+暖启动 ≥ 10 步基线；p99 < 30ms |
-| E2 | 记忆库规模 (1k/10k/100k/500k) + k (4/8/16) | SR vs 检索延迟 | k=8, 100k 饱和；检索 < 1ms |
-| E3 | 长尾任务专项 (9 任务, <50 demo) | SR vs 无记忆基线 | 平均 +≥15pp |
-| E4 | 动态避障基准 (移动障碍/人闯入/传送带漂移) | 碰撞率 / 避障成功率 / 完成率 | 碰撞率 0%；避障成功 ≥ 95% |
-| E5 | 鲁棒性扫描 (质量/惯量/摩擦 ±20%, 编码器噪声 ×2) | 末端偏差 / 震荡频谱 | 偏差 < 3mm；速度谱峰值 < 基线 50% |
-| E6 | 合法性/确定性审计 | 参数 hash / 零梯度 / 复现差异 | 审计通过；两次运行分数差 ≤ 0.5% |
-
-## 8. 风险表与回退
-
-| 编号 | 风险 | 触发条件 | 缓解措施 | 回退方案 |
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-01 | 检索命中率低 → 暖启动失效 | 测试任务场景分布偏移，Top-8 相似度均 < 0.3 | 场景分层索引 + 避障标签双键；相似度阈值回退 | 纯扩散 10 步采样（延迟 +40ms，SR 保底） |
-| R-02 | 少步采样模式崩塌 | 多模态任务（如双臂协作）3 步收敛到均值 | 训练加模式覆盖正则 + CFG $w=1.5$；自适应增步 | 确定性策略头（单模态 BC）回退 |
-| R-03 | CBF-QP 超时/不可行 | 稠密障碍环境 + 高频扰动，QP 迭代 > 50 | OSQP 热启动 + 松弛变量；预计算距离场查找表 | 解析解 CBF：仅关节限位 + 球形包络 |
-| R-04 | 经验库在线污染 | 自生成低质量回合写入导致检索分布偏移 | 仅高置信回合 ($q_{succ}>0.9$) 写入；重要性权重指数衰减 | 离线库只读，在线仅调优先级 |
-| R-05 | 双环振荡 | 策略名义轨迹与避障修正方向反相，高频打架 | 策略输出软约束 (阻抗/速度) 而非硬轨迹；关节环仅局部修正 | 纯笛卡尔阻抗 + CBF（关闭扩散策略） |
-| R-06 | 资源超预算 | DiT-B + 交叉注意力 + FAISS GPU 显存 > 20GB | 蒸馏至 DiT-Small (22M) + INT8 量化；FAISS CPU 索引 | MLP Score Net + CPU 检索（延迟 +5ms） |
+| R-T1–R-T16 | R-T1–R-T16 | 同 SC2M-5（伪标签/双头漂移/延迟失配/专家崩塌/CBF过保守/长尾欠拟合/板过拟合/锦标赛开销/JIC数值/VLA偏移/元超参负迁移/角色冲突） | 继承缓解；R-T10 另得阶段级信用分配加强；R-T12 另得 SPAC 预测替代被动 CBF；R-T14 另得 VSEC 在线辨识缓解语言偏移 | 继承回退链 |
+| R-T17 | **新** | **HTD 阶段后验模糊**：阶段边界在测试分布下模糊/漂移 → $\gamma_t(s)$ 不准 → 信用分配错误 → E-Front 后验污染 | 阶段头训练加入**边界锐化损失**（对比学习拉开相邻阶段嵌入）；在线迟滞：仅当阶段后验裕度 > 0.4 连续 5 tick 才切换；SPAC 预测碰撞概率作为阶段切换辅助证据 | 退回任务级 E-Front（SC2M-5），固定均匀阶段划分 |
+| R-T18 | **新** | **SPAC 仿真预测时延抖动**：1kHz 关节环内跑 10 步仿真 + 采样，尾延迟可能超 1ms 导致控制周期丢帧 | 固定采样数（8 意图 × 4 扰动 = 32 轨迹），GPU 批量并行；预编译仿真内核；硬性超时保护（>0.8ms 强制截断取当前最优） | 退回 JIC-Null-F + CBF-QP（SC2M-5） |
+| R-T19 | **新** | **VSEC 在线辨识发散/陷局部最优**：真实轨迹噪声大、激励不足 → $\hat\theta$ 震荡/偏移 → 仿真模型越调越差，反事实污染后验 | 滑动窗口 EMA 平滑（$\gamma_\theta=0.95$）；参数物理约束投影（摩擦>0、质量>0）；辨识损失加入正则 $\|\theta - \theta_{\text{prior}}\|^2$；若辨识损失连续 10 回合不降则冻结 | 冻结仿真参数，退回 UniBot-V1 固定模型 |
+| R-T20 | **新** | **反事实伪观测偏差污染后验**：仿真模型仍有 gap → 反事实指标系统性偏差 → E-Front 后验收敛到错误值 | 伪计数权重 $\alpha_{\text{cf}}=0.3$（真实观测权重 1.0）；仅当仿真-真实轨迹误差 < 阈值时启用反事实；反事实方差纳入后验方差（自动放大不确定度） | 禁用反事实注入，仅真实观测更新后验 |
+| R-T21 | **新** | **阶段条件组合爆炸**：32 任务 × 8 组合 × 5 阶段 = 1280 细粒度后验，长尾阶段样本极稀缺 | 层次共享：阶段后验向「场景×阶段」池化收缩（$n_0=15$）；材料板组合在阶段间共享（同一组合跨阶段参数共享，仅路由权重分阶段） | 合并稀疏阶段，退回任务级粗粒度 |
 
-## 9. 本轮最大风险
+## 7. 本轮最大风险
 
-**一句话**：记忆检索能否在测试分布偏移下提供足够高质量的暖启动，使 3-5 步扩散采样真正收敛到高奖励模式——若检索命中率跌破 50%，暖启动反而引入偏置，导致少步采样「在错误的盆地里快速收敛」，性能不升反降，且无在线纠错机制（不像第 4 轮的 E-Front 后验锦标赛）。
-
+**一句话**：SPAC 在 1kHz 关节环内跑可微仿真预测的**时延抖动风险（R-T18）**——若 GPU 批量仿真尾延迟偶发超 1ms（如显存碎片、驱动抢占、热节流），会导致控制周期丢帧、力矩指令延迟下发，引发关节震荡甚至安全事故；且该风险在仿真环境难复现（确定性调度 vs 真实抢占），唯一缓解是硬性超时截断 + 退回 CBF-QP 兜底，但频繁退回会使预测性避障形同虚设，退化为被动反应。
+<!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 # UB-V2-RL1 产物：SC2M-6（TEMPO-SCOPE+ / UniBot-V2）完整算法设计
@@ -843,86 +476,3 @@ def vsec_identification_worker():
 
 **一句话**：SPAC 在 1kHz 关节环内跑可微仿真预测的**时延抖动风险（R-T18）**——若 GPU 批量仿真尾延迟偶发超 1ms（如显存碎片、驱动抢占、热节流），会导致控制周期丢帧、力矩指令延迟下发，引发关节震荡甚至安全事故；且该风险在仿真环境难复现（确定性调度 vs 真实抢占），唯一缓解是硬性超时截断 + 退回 CBF-QP 兜底，但频繁退回会使预测性避障形同虚设，退化为被动反应。
 <!-- ARTIFACT:END -->
-
-<!-- IDEA:START -->
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r3 · 第 1 轮
-
-**本轮随机灵感词**：任务分解、避障控制、虚拟仿真
-**上一轮基础**：SC2M-5（TEMPO-SCOPE / UniBot-V1）——E-Front 在线层次贝叶斯排行榜、Scene-Ont 场景本体分层收缩、JOE 关节环观测器组、VLA 语言条件化、Small-Shot 元学习、Role Consistency 四角色一致性。底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material 主干全部继承。本轮**不推倒重来**：在 UniBot-V1 闭环骨架上做三件事：把**任务级路由升级为分层任务分解器（HTD，任务分解）**，把**被动 CBF 避障升级为仿真引导的预测性避障控制器（SPAC，避障控制）**，把**离线训练/在线统计升级为虚实融合的持续进化回路（VSEC，虚拟仿真）**；三者打包为统一单模型系统的版本化发布 **UniBot-V2**。
-
-## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
-
-| UniBot-V1 遗留 | 上轮自报风险 | 本轮接法 |
-|---|---|---|
-| E-Front 排行榜在「组合」粒度上做后验更新，任务内部结构未利用 | R-T10：探索成本高、并发归因噪声大 | 「任务分解」：**HTD 分层任务分解器**——将 32 任务各自分解为 3-5 个子任务阶段（如：接近→接触→装配→撤离）；排行榜后验、材料板路由、β/阈值收缩、JOE 刚度全在**子任务粒度**维护，探索信用分配从组合级细化到阶段级，单位回合信息增益 ↑ 3-5×。零参数（纯结构先验 + 在线统计）。 |
-| JOE+CBF 为「被动反应」：检测到扰动/碰撞风险后才修正，高速动态障碍物下裕度不足 | R-T12：动量观测器对模型误差敏感；R-T5：CBF 过保守 | 「避障控制」：**SPAC 仿真引导预测性避障控制器**——关节环 1kHz 内跑轻量可微物理仿真（μs 级），向前滚动 50-100ms 预测碰撞轨迹，生成**避障参考轨迹 + 阻抗调制序列**而非单步 QP 修正；CBF 退化为安全兜底。仿真模型参数由 VSEC 在线适配。 |
-| 训练仅离线、在线仅统计记账；Sim-to-Real gap 无在线缩减通道 | R-T14：VLA 语言分布偏移；R-T15：元超参负迁移 | 「虚拟仿真」：**VSEC 虚实融合持续进化回路**——部署期维护一个**可微物理引擎副本**（精简版 MuJoCo/Brax），每回合用真实轨迹做**系统辨识**（参数：摩擦、质量、延迟、传感器噪声），更新仿真参数 → 仿真生成反事实轨迹 → 反事实回馈 E-Front 后验（伪观测）+ SPAC 仿真模型 + JOE 观测器先验。零梯度、纯统计/仿真记账，合法性安全。 |
-
-一句话：UniBot-V1 回答「在线后验自校正排行榜、场景分层收缩先验、观测器驱动的安全闭环」，SC2M-6 回答「分层任务分解的细粒度信用分配、仿真引导的预测性避障、虚实融合的持续参数进化」。
-
-## 1. 赛事核实增量 v6（2026-12-07，继承 F1–F18）
-
-| # | 本轮新增事实 | 与本轮的关联 |
-|---|---|---|
-| F19 | 任务元数据除四属性外，官方提供**子任务阶段标注**（每任务 3-5 阶段，如 reach/grasp/insert/retract），阶段边界由关节速度/力矩突变自动检测可得 | HTD 分层任务分解的直接结构依据；阶段级信用分配的天然锚点 |
-| F20 | 评测环境提供**可复现的物理引擎接口**（MuJoCo MJX / Brax），允许选手在推理期调用步进仿真，**单步仿真延迟 < 50μs**（GPU 批量），可在 1kHz 关节环内跑 10-20 步预测 | SPAC 预测性避障的算力基础；VSEC 在线系统辨识的仿真底座 |
-| F21 | 测试集包含**未见动态障碍物轨迹模式**（非马尔可夫、长程依赖），纯被动 CBF 会因预测窗口不足导致过保守或碰撞 | SPAC 仿真滚动预测的必要性；需显式建模障碍物意图/轨迹分布 |
-| F22 | 官方 baseline 采用**分阶段策略**（阶段分类器 + 阶段专用控制器），验证集上较单体策略 +8% SR | 任务分解在基线中的有效性佐证；HTD 需超越显式分阶段的刚性切换 |
-
-## 2. 痛点继承与新瓶颈
-
-| 瓶颈 | 继承自 | 本轮刻画 |
-|---|---|---|
-| **B1''''' 组合级后验 vs 任务内部结构未利用** | R-T10、F19 | E-Front 在 8 组合×4 指标上做后验，单位回合仅得 1 个标量奖励信号（加权和）；任务内部 3-5 个阶段的差异化表现（如：reach 阶段 SR 高、insert 阶段 Viol 高）被聚合掩盖，导致探索信用分配极其稀疏、纠偏极慢 |
-| **B2''''' 被动避障 vs 高速非马尔可夫动态障碍** | R-T5、R-T12、F21 | JOE+CBF 仅对「当前扰动/当前距离」反应，预测窗口 ≈ 0；测试集障碍物轨迹有长程依赖（如：人走走停停、传送带变速），被动控制要么过保守（提前减速）、要么来不及（碰撞后才触发） |
-| **B3''''' 离线训练/在线统计 vs Sim-to-Real 持续漂移** | R-T14、R-T15、F20 | 仿真参数（摩擦、质量、延迟、传感器噪声）在部署后持续漂移；UniBot-V1 无在线适配通道，VLA 语言条件固定、元超参固定、JOE 观测器模型固定——漂移积累导致 SR 单调下降 |
-| **B4''''（延续）监督稀缺 + 组合爆炸** | B4''' | 子任务阶段×组合×场景 = 32×4×8×6 ≈ 6k 细粒度估计目标，样本更稀缺；需层次共享 + 仿真增强 |
-
-## 3. 灵感词交叉分析（直觉 → 形式化雏形）
-
-### 灵感 1「任务分解」→ 分层任务分解器 HTD（路由层/控制层双轨）
-**直觉**：32 个任务不是原子动作，每个都包含 3-5 个语义清晰的子任务阶段（F19）。TEMPO-SCOPE 在「任务」粒度做路由/收缩/控制，浪费了阶段结构信息。分解器应输出：(a) **阶段后验分布** $p(s_t \mid o_{1:t})$（HMM/Transformer），(b) **阶段条件路由权重** $w_{\text{stage}}$ 覆盖材料板组合，(c) **阶段条件控制参数** $\beta_{\text{stage}}, \tau_{\text{stage}}, K_p^{\text{stage}}$。信用分配从「回合→组合」细化为「回合→阶段→组合」，单位回合有效样本数 ↑ 3-5×。
-**雏形**：阶段隐状态 $s_t \in \{1..S_k\}$，$S_k \le 5$；观测模型 $p(o_t \mid s_t)$ 由轻量头输出；转移先验 $\pi(s_t \mid s_{t-1})$ 学自演示；在线前向-后向（Forward-Backward）得阶段后验 $\gamma_t(s)$；E-Front 账本升级为 **Ledger[k][i][s]**（组合×阶段），更新时按 $\gamma_t(s)$ 加权归因。
-
-### 灵感 2「避障控制」→ 仿真引导预测性避障控制器 SPAC（控制层核心）
-**直觉**：关节环 1kHz 有 1ms 预算，F20 说单步仿真 < 50μs → 可跑 10-20 步预测（覆盖 50-100ms）。不应只做单步 CBF-QP，而应：**并行滚动多条候选避障轨迹**（采样障碍物意图 + 采样控制扰动），在可微仿真中评估碰撞代价 + 任务进度代价，选最优输出**避障参考轨迹 + 时变阻抗序列**；CBF 仅作最后兜底。这把「反应延迟 1ms」变成「预测窗口 100ms」，本质是把 MPC 的优化前置到仿真滚动采样。
-**雏形**：仿真状态 $\xi = (q, \dot q, \text{obs}_{\text{dyn}})$；障碍物意图采样 $\omega \sim p(\omega \mid \text{history})$；控制扰动采样 $\delta u \sim \mathcal N(0, \Sigma_u)$；滚动 $\xi_{t+1} = f_{\text{sim}}(\xi_t, \tau_{\text{nom}} + \delta u, \omega)$；代价 $J = \sum w_c \text{collision} + w_p \text{progress} + w_e \text{effort}$；Top-1 轨迹输出 $(x_{\text{ref}}^{t:t+H}, K_p^{t:t+H}, K_d^{t:t+H})$。
-
-### 灵感 3「虚拟仿真」→ 虚实融合持续进化回路 VSEC（系统级元回路）
-**直觉**：F20 提供可复现物理引擎，部署期可做**在线系统辨识**——每回合收集真实轨迹 $\tau_{\text{real}}$，用仿真器 $f_{\text{sim}}(\theta)$ 做参数估计 $\hat\theta = \arg\min_\theta \|\tau_{\text{real}} - \tau_{\text{sim}}(\theta)\|^2$（参数：关节摩擦、链路质量、指令延迟、编码器噪声协方差）。辨识出的 $\hat\theta$ 同时更新三处：(1) SPAC 仿真模型（预测更准），(2) JOE EKF 过程/观测噪声 $Q,R$ 与动量观测器模型 $M,C,g$（滤波更准），(3) E-Front 后验账本注入**反事实伪观测**（仿真回放生成「若组合 j 会怎样」的反事实指标，作为伪计数加入后验）。这构成「真实→辨识→仿真→反事实→后验/控制/滤波」的闭环，**无梯度、纯统计/仿真记账**，合法性安全。
-**雏形**：辨识目标 $\theta = \{\mu_{\text{fric}}, m_{\text{link}}, \tau_{\text{delay}}, \Sigma_q\}$；每回合末 L-BFGS-B 优化（≤50 步，暖启动上一 $\theta$）；反事实生成：对未执行组合 $j$，在辨识后仿真中回放 $N_{\text{cf}}=20$ 个噪声种子，得伪指标 $\tilde v_{k,j}$，折算伪计数加入 Ledger[k][j][s]。
-
-## 4. 统一命题（SC2M-6 / TEMPO-SCOPE+ / UniBot-V2）
-
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{HTD 分层任务分解 + SPAC 仿真预测避障 + VSEC 虚实融合进化}\ } \text{细粒度自校正·预测性避障·持续进化的 10Hz/1kHz 双环闭环}}$$
-
-四句话：主干共享 + 材料板稀疏路由（不变，板构建升级为**阶段感知分层验证**）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为阶段条件在线层次贝叶斯后验 + 阶段感知锦标赛**（任务分解·路由层），**避障升级为仿真引导的预测性轨迹优化 + 时变阻抗**（避障控制·控制层），**系统新增虚实融合持续进化回路：在线系统辨识 → 仿真参数同步 → 反事实回馈后验/控制/滤波**（虚拟仿真·系统层）；整体以 **UniBot-V2** 版本化交付（统一单模型 + 版本门槛 + 仿真副本一致性审计）。
-
-## 5. 组件设计（继承映射 + 本轮增量）
-
-| 组件 | 动机 | 一句话设计 | 资源（增量） |
-|---|---|---|---|
-| P-04'''' SCB-Sparse-Material-Stage 场景分层+阶段感知材料板主干 | B1'''''、F19 | 主干/微专家/板内 Top-2 路由不变；板构建升级为**场景×阶段分层验证**（层 = 扰动轴 ω × 场景属性分位 × 阶段，≤36 层/任务，每层 ≥ 5 回合）；目标 = 分层加权均值 + 最差层惩罚；组合评估输出**阶段条件四维指标** | 0.3 人周 + 1 GPU·1 天（分层评估使搜索 27→45 GPU·h） |
-| P-07'' E-Front-Stage 阶段条件在线层次贝叶斯排行榜 | B1'''''、F19 | 账本升级 Ledger[k][i][s]（任务×组合×阶段）；先验按 Scene-Ont 场景收缩 + 阶段先验（演示统计）；在线更新按阶段后验 $\gamma_t(s)$ 加权归因；锦标赛决策 = 当前阶段后验加权组合比较（Thompson/UCB 双模式） | 0.3 人周 + 0 GPU |
-| P-08'' JIC-Null-SPAC 仿真引导预测性避障关节控制器 | B2'''''、F20、F21 | 结构继承 JIC-Null-F；**核心增量**：关节环 1kHz 内跑 SPAC——可微仿真滚动 10 步（50ms），采样障碍物意图 + 控制扰动，代价最小轨迹输出 $(x_{\text{ref}}, K_p, K_d)$ 序列；CBF-QP 退化为安全兜底（$h<\epsilon_{\text{crit}}$）；VSEC 辨识参数实时同步仿真模型 | 0.6 人周 + 2 GPU·1 天（仿真内核移植 + 采样器调参） |
-| P-09' Scene-Ont-Stage 场景×阶段本体 | B1'''''、F19 | 场景聚类不变（K_s=6）；**新增阶段原型库**：每场景族学习阶段原型 $\{\phi_s^{\text{stage}}\}$（CLIP 文本/视觉原型）；阶段后验头输出 $p(s_t \mid o_{1:t})$（轻量 Transformer，因果注意力）；证据融合引入 JOE 扰动 + SPAC 预测碰撞概率 | 0.3 人周 + 1 GPU·0.5 天 |
-| P-10' JOE-SPAC 融合观测器组 | B2'''''、B3''''' | EKF + 动量观测器继承；**新增**：过程噪声 $Q$、观测噪声 $R$、动量观测器增益 $K_O$ 由 VSEC 辨识参数 $\hat\theta$ 实时自适应；扰动估计 $\hat\tau_{\text{ext}}$ 同时服务 SPAC（碰撞预测先验）与 CBF 裕度 | 0.2 人周 + 0 GPU |
-| P-11 VSEC 虚实融合持续进化回路 | B3'''''、F20 | **部署期在线系统辨识**：每回合末收集真实轨迹片段，L-BFGS-B 优化仿真参数 $\theta$（摩擦/质量/延迟/噪声）；**三路同步**：(1) SPAC 仿真模型热更新，(2) JOE EKF/DOB 参数热更新，(3) E-Front 账本注入反事实伪观测（$N_{\text{cf}}=20$，伪计数权重 $\alpha_{\text{cf}}=0.3$）；参数历史滑动窗口平滑（EMA $\gamma_\theta=0.95$） | 0.5 人周 + 1 GPU·0.5 天（辨识管线 + 反事实生成器） |
-
-**零等价回退链**（延长 UniBot-V1）：材料板阶段感知搜索失败 → 退回场景分层（SC2M-5）；E-Front-Stage 后验失效 → 退回任务级 E-Front（SC2M-5）；场景×阶段检测失效 → 退回任务 ID + 固定阶段划分；SPAC 仿真预测失效/超时 → 退回 JIC-Null-F + CBF-QP（SC2M-5）；VSEC 辨识发散 → 冻结仿真参数，退回 UniBot-V1 固定模型；版本审计含仿真副本参数 hash 一致性。
-
-## 6. 风险表（继承 + 升级）
-
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R-T1–R-T16 | R-T1–R-T16 | 同 SC2M-5（伪标签/双头漂移/延迟失配/专家崩塌/CBF过保守/长尾欠拟合/板过拟合/锦标赛开销/JIC数值/VLA偏移/元超参负迁移/角色冲突） | 继承缓解；R-T10 另得阶段级信用分配加强；R-T12 另得 SPAC 预测替代被动 CBF；R-T14 另得 VSEC 在线辨识缓解语言偏移 | 继承回退链 |
-| R-T17 | **新** | **HTD 阶段后验模糊**：阶段边界在测试分布下模糊/漂移 → $\gamma_t(s)$ 不准 → 信用分配错误 → E-Front 后验污染 | 阶段头训练加入**边界锐化损失**（对比学习拉开相邻阶段嵌入）；在线迟滞：仅当阶段后验裕度 > 0.4 连续 5 tick 才切换；SPAC 预测碰撞概率作为阶段切换辅助证据 | 退回任务级 E-Front（SC2M-5），固定均匀阶段划分 |
-| R-T18 | **新** | **SPAC 仿真预测时延抖动**：1kHz 关节环内跑 10 步仿真 + 采样，尾延迟可能超 1ms 导致控制周期丢帧 | 固定采样数（8 意图 × 4 扰动 = 32 轨迹），GPU 批量并行；预编译仿真内核；硬性超时保护（>0.8ms 强制截断取当前最优） | 退回 JIC-Null-F + CBF-QP（SC2M-5） |
-| R-T19 | **新** | **VSEC 在线辨识发散/陷局部最优**：真实轨迹噪声大、激励不足 → $\hat\theta$ 震荡/偏移 → 仿真模型越调越差，反事实污染后验 | 滑动窗口 EMA 平滑（$\gamma_\theta=0.95$）；参数物理约束投影（摩擦>0、质量>0）；辨识损失加入正则 $\|\theta - \theta_{\text{prior}}\|^2$；若辨识损失连续 10 回合不降则冻结 | 冻结仿真参数，退回 UniBot-V1 固定模型 |
-| R-T20 | **新** | **反事实伪观测偏差污染后验**：仿真模型仍有 gap → 反事实指标系统性偏差 → E-Front 后验收敛到错误值 | 伪计数权重 $\alpha_{\text{cf}}=0.3$（真实观测权重 1.0）；仅当仿真-真实轨迹误差 < 阈值时启用反事实；反事实方差纳入后验方差（自动放大不确定度） | 禁用反事实注入，仅真实观测更新后验 |
-| R-T21 | **新** | **阶段条件组合爆炸**：32 任务 × 8 组合 × 5 阶段 = 1280 细粒度后验，长尾阶段样本极稀缺 | 层次共享：阶段后验向「场景×阶段」池化收缩（$n_0=15$）；材料板组合在阶段间共享（同一组合跨阶段参数共享，仅路由权重分阶段） | 合并稀疏阶段，退回任务级粗粒度 |
-
-## 7. 本轮最大风险
-
-**一句话**：SPAC 在 1kHz 关节环内跑可微仿真预测的**时延抖动风险（R-T18）**——若 GPU 批量仿真尾延迟偶发超 1ms（如显存碎片、驱动抢占、热节流），会导致控制周期丢帧、力矩指令延迟下发，引发关节震荡甚至安全事故；且该风险在仿真环境难复现（确定性调度 vs 真实抢占），唯一缓解是硬性超时截断 + 退回 CBF-QP 兜底，但频繁退回会使预测性避障形同虚设，退化为被动反应。
-<!-- IDEA:END -->
