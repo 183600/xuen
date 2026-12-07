@@ -453,470 +453,671 @@ def joint_loop():
 
 
 <!-- ARTIFACT:START -->
-# UB-V2-RL1 产物：SC2M-5（TEMPO-SCOPE / UniBot-V1）完整算法设计
+# GSC-V1：抓取锚点驱动的技能组合与测试时最优控制
 
-## 1. 算法名称
-**TEMPO-SCOPE**：Task-conditioned Early-exit Multi-task Policy Orchestration with **SC**enario-Conditioned **O**nline **P**osterior **E**stimation；发布名 **UniBot-V1**（统一单模型系统第一个版本化交付）。
-= SC2M-4 (TEMPO-RANK) 的三维增强：**E-Front**（在线层次贝叶斯排行榜锦标赛）× **Scene-Ont**（场景本体分层收缩）× **JOE**（关节环观测器组）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material 主干全部继承。
-= 加三大增强：**VLA 视语动作条件化**、**Small-Shot 元学习场景超参**、**Role Consistency 四角色一致性约束**。
+> 版本：v1（2026-12-07）｜面向 Unitree UniBot World Challenge / UniBot-V1
+> 一句话：以抓取/放置位姿为几何锚点，把 32 项任务拆成可验证的 transport/interaction 技能单元，用 chunk 级 EE-MPC 精修接触密集阶段；最终交付一个 checkpoint、一个 policy server。
+> 目标不是“再大一点的端到端 VLA”，而是“在官方评分结构上更稳、更可恢复、更省延迟”的单模型闭环。
 
-## 2. 核心思想（五句）
-1. 材料板稀疏路由不变，但**排行榜升级为滤波器**：每组合四维指标是隐变量，离线帕累托前沿只是先验，评测期每回合的成败/延迟/能耗/违例经共轭后验在线更新（指数遗忘 + 场景池化），锦标赛在后验上比较（Thompson / 均值+UCB 双模式）——离线前沿搜错也能在线纠回（状态估计·路由层）；
-2. **场景本体驱动一切任务级估计**：元数据四属性聚类出 6 场景族；β、阈值、违例后验、材料板验证全部"任务×场景"层次收缩，长尾任务向场景均值借 strength（场景驱动创新）；
-3. **控制环补齐状态估计**：末端 EKF 滤波反馈消除编码器噪声抖动，广义动量观测器无 F/T 估计外扰 $\hat\tau_{\rm ext}$，CBF 裕度与刚度由扰动感知连续调节（状态估计·控制层）；
-4. 早退判据、SRA 飞轮、预算感知全部继承；E-Front 与 JOE 均**零梯度、零参数增量**（纯统计记账 + 模型驱动观测器），训练目标仅新增场景头一项；
-5. 三者打包为 **UniBot-V1**：单一权重集合 + 后验账本 + 观测器组，版本门槛 = 合法性审计（参数集 hash 前后一致）+ 确定性模式 + 全链零等价回退；**新增：VLA 语言条件统一、Small-Shot 元超参适配、Role Consistency 软投影**。
+## 0. 事实基线（先排除噪声）
 
-## 3. 形式化定义
+- 官方任务集：32 项真实桌面任务，32,000 条演示，169 小时；Unitree G1；平均成功率 + 步骤分综合排序；5 类泛化（位置变化、干扰物、背景差异、未见物体、人为干扰）。
+- 当前 `runs.html` / `leaderboard.html` 为“即将发布 Coming Soon”；页面源码明确说明表格数据是随机生成占位。此前流传的 22.8%/30.6%/27.9% 等数字不能作为真实榜单证据。因此本方案不围绕未知排名做 SOTA 追逐，而围绕官方任务与评分点做第一性优化。
+- 任务 JSON 可读：每个任务 100 分、2–5 个评分点；32 任务共 94 个评分点；单点 20/25/30/40/50 分；难度为容易 12、中等 12、困难 8。大量任务第一步就是抓取/拿起/放入，价值 25–50 分。
+- 数据：LeRobot v3.0；4 路相机（head stereo left/right 为 rectified，wrist left/right）；480×640、30 fps；单任务约 1,000 episodes；状态含关节、夹爪、EE pose（base/torso，6D）、torso/D435 pose；动作含关节、EE pose、base_command、pivot；Dex1 夹爪 5.5–0.0。
+- 接口：一个 policy 类，`get_action(obs)` 返回 action chunk；action 60 维；state 54/60 维；控制空间 `joint` 或 `ee`；chunk ≤ 60；4 相机；多机器人从 8765 连续端口接入；评测监控延迟与动作统计。
+- 规则未知：评分公式、外部数据/预训练模型政策、是否强制单 checkpoint、控制频率/超时。保守假设：只使用公开数据 + 开源预训练模型；32 任务共享一个 checkpoint；评测期不做训练/在线学习；不依赖外部 API。
 
-### 定义 1（SCB-Sparse-Material-Strat：材料板稀疏主干 —— 结构继承，板构建升级）
-主干 $\phi$ 共 $L=12$ 块，后 6 块 Q 投影注入稀疏适配器；微专家池 $\{(B_j,A_j)\}_{j=1}^{M}$，$M=12$，$r=4$（**参数零增，继承 TEMPO-RANK**）。在线路由同定义 3 选组合后板内 Top-2 门控：
-$$w_{\rm online}(o; S^{(i^\ast)}) = \text{TopK}_2(\text{softmax}(W_g^{(S^{(i^\ast)})}[e_k;\bar\phi(o)])),\quad \Delta W = \sum_{j\in\text{supp}(w)} w_j B_jA_j$$
-**板构建升级（场景分层验证）**：评估组合 $S$ 在任务 $k$ 上的四维指标时，验证集按**层**划分：层 = 扰动轴 $\omega$ × 场景属性分位（≤12 层/任务），每层 ≥ $n_{\rm cell}=8$ 回合；目标 = 分层加权均值 + 最差层惩罚 $\bar v(S;k) = \sum_c w_c \bar v_c - \eta_w \min_c \bar v_c$；覆盖约束改为分层覆盖（每层至少一个可用组合）。四轻头不变，上下文权重头升级为**场景后验头**（见定义 4）。
+## 1. 设计原则
 
-### 定义 2（AFW+SRA：成功率对齐标注飞轮 —— 完全继承）
-三源监督、反事实重加权 $\mathbb 1_{\rm crit}(t) = \mathbf 1[\hat h_t > \theta_h \lor \|\nabla_o \pi\| > \theta_g]$、$w_t^{\rm cf}=1+3\cdot\mathbb 1_{\rm crit}(t)$、成功率一致性正则 $\mathcal L_{\rm SRA}$ 均同 TEMPO-RANK 定义 2。
+1. **锚点优先于像素**：先估计“抓哪里/放哪里”，再让 VLA 生成动作；几何锚点同时用于 token、技能终止和 MPC 终端代价。
+2. **运输与交互分离**：自由空间运输用 VLA chunk；接触密集交互用锚点 + 控制。不同阶段用不同控制律。
+3. **验证后再转移**：每个技能有可观测的成功/失败条件；失败局部恢复，不把错误级联到下一阶段。
+4. **一个 checkpoint，多个头**：共享 VLA 主干 + 技能 embedding + 技能动作头 + 抓取/进度/验证头；不做多模型注册表/集成。
+5. **步骤分优先**：先保证可观测的阶段完成，再追求最终成功；独立子目标按“期望得分/置信度”排序。
+6. **延迟是硬约束**：MPC 只在 interaction 阶段启用；异步 chunk、量化、缓存、超时守卫。
 
-### 定义 3（E-Front：在线层次贝叶斯排行榜 + 后验锦标赛）【核心新增】
-**隐变量**：任务 $k$（场景 $s(k)$）排行榜 $\mathcal P_k$（8 组合）中每组合 $i$ 的真实指标
-$$v^\ast_{k,i} = (\text{SR}^\ast_{k,i},\; -\text{Lat}^\ast_{k,i},\; -\text{Eng}^\ast_{k,i},\; -\text{Viol}^\ast_{k,i}) \in \mathbb R^4$$
-**层次先验（场景收缩）**：离线分层验证给出任务级点估计 $\hat v_{k,i}$（标准误 $\hat\sigma_{k,i}$）与场景池化估计 $\hat v_{s,i}$（场景内精度加权）：
-$$\tilde v_{k,i} = \lambda_k \hat v_{k,i} + (1-\lambda_k)\hat v_{s,i},\qquad \lambda_k = \frac{n_k}{n_k + n_0},\; n_0=20$$
-先验计数：$\text{SR}_{k,i}\sim\text{Beta}(a^0,b^0)$，$a^0=\kappa\tilde{\text{SR}}_{k,i},\,b^0=\kappa(1-\tilde{\text{SR}}_{k,i})$，$\kappa=30$；$\text{Viol}_{k,i}\sim\text{Beta}(c^0,d^0)$，$\kappa_v=60$，$\tilde{\text{Viol}}$ 按**场景池化**（稀疏事件必须借 strength）；$(\text{Lat},\text{Eng})_{k,i}\sim\mathcal N(m^0, s_0^2)$，$s_0^2$ 取分层验证方差。
-**在线回合更新**（执行组合 $i$、任务 $k$ 的回合 $e$：成败 $y_e$、违例 $z_e$、延迟/能耗逐步累积 $\bar\ell_e,\bar e_e$）：
-$$a \leftarrow \gamma a + y_e,\quad b \leftarrow \gamma b + (1-y_e),\qquad \gamma = 0.98\;(\text{有效窗口}\approx 50\ \text{回合})$$
-$$c \leftarrow \gamma c + \mathbb 1[z_e],\quad d \leftarrow \gamma d + \mathbb 1[\neg z_e];\qquad \text{Gauss：精度加权共轭更新（观测方差用运行 EWMA }\hat\sigma^2\text{），精度同步衰减 }\gamma$$
-计数上限 $n_{\max}=200$（超出按比例缩放）。延迟/能耗在 tick 级即可观测（直接归因到当前组合），成败/违例回合末归因（F16）。
-**后验锦标赛决策**：
-- *随机模式（不确定度门控）*：若 $\max_i \text{std}(\beta^\top v_{k,i}) > \theta_{\rm unc}$（如 0.1），采样 $\tilde v_i \sim q(v_{k,i})$，$\text{Compare}(a,b)=\mathbb 1[\beta^\top\tilde v_a > \beta^\top\tilde v_b]$ 跑单淘汰（Thompson sampling，explore/exploit 自动平衡）；否则退入确定性模式。
-- *确定性模式*：$\tilde v_i = \mathbb E[v_{k,i}] + c_{\rm opt}\,\text{std}(v_{k,i})$（UCB，$c_{\rm opt}=0.5$），$\beta$ 由场景收缩后的上下文权重给出。给定账本状态后决策确定 → 评测可复现。
-- *CBF 安全回退*：$h(\hat x)<\epsilon_{\rm eff}$ 时强制 $i_{\rm safety} = \arg\min_i \text{UB}_{0.9}(\text{Viol}_{k,i})$（违例后验 90% 上界最小——安全用悲观界，性能用乐观界）。
-**合法性**：全程仅统计记账，无梯度更新、参数集合不变（F16；经验库先例同类）。
-**复杂度**：回合末 O(1) 闭式更新；每 tick 锦标赛 ≤7 次比较 + ≤32 次采样，< 0.05ms；账本 32 任务×8 组合×6 统计量 ≈ 6KB。
+## 2. 系统架构
 
-### 定义 4（Scene-Ont：场景本体与层次收缩）【核心新增】
-**场景特征与聚类**：$\psi_k = (\text{contact}, \text{clutter}, \text{dyn\_speed}, \text{precision}) \in \mathbb R^4$（元数据归一化，F18）；GMM 聚类，$K_s=6$（BIC 选择），得场景族 $\{s\}$ 及场景级统计：$\beta_s$（场景 oracle 上下文权重）、$\tau^s_\ell$（场景阈值）、$\hat v_{s,i}$（池化指标）。
-**场景后验头**：上下文权重头升级为双输出——场景 softmax $p(s\mid o) \in \Delta^5$（监督 = ψ 聚类标签，$\mathcal L_{\rm scene}=\text{CE}$）+ 上下文权重 $\beta_\ell$。
-**证据融合（与 JOE 联动）**：$p(s \mid o, \text{obs}) \propto p(o\mid s)\, p(\text{obs}\mid s)\, p(s)$，其中 obs = 扰动证据（似然表 $P(\|\hat\tau_{\rm ext}\|>\theta_r \mid s)$ 离线统计）；**迟滞**：场景先验切换仅当后验裕度 > 0.3 连续 3 tick。
-**收缩规则**：$\beta_k \leftarrow \frac{n_k\hat\beta_k + n_0\beta_{s}}{n_k+n_0}$；阈值 $\tau_{\ell,k}$ 同形式；长尾任务（$n_k<n_{\min}$）直接用场景值；检索切片按场景键 $\mathcal E_r[s]$ 索引。
-**分层验证**（供定义 1 板构建）：层 $c = (\omega, \text{属性分位})$，每层 $\ge 8$ 回合，分层估计的 Hoeffding 误差 $\le \sqrt{\log(2\cdot 12/\delta)/(2 n_{\rm cell})}$。
-
-### 定义 5（JOE：关节环观测器组）【核心新增】
-机器人模型同 TEMPO-RANK 定义 4（$n=9$，$J\in\mathbb R^{6\times 9}$，$M,C,g$）。
-**(a) 末端状态 EKF**：状态 $z = (x, \dot x)\in\mathbb R^{12}$；过程模型：常速 + 指令加速度扰动，过程噪声 $Q$ 由指令加速度方差标定；观测：$x_{\rm meas} = \text{FK}(q) = Hz + v$，$R = J\Sigma_q J^\top$（$\sigma_q = 0.05°$ 编码器噪声经雅可比传播，F17）。输出滤波状态 $\hat x, \dot{\hat x}$、新息 $\nu$、协方差 $P$。
-**(b) 广义动量观测器**（De Luca 传感器less 碰撞检测）：$p = M(q)\dot q$，
-$$\dot r = K_O\big(p - \int_0^t (\tau_{\rm cmd} + C^\top\dot q - g)\,ds - r\big),\quad r(0)=0$$
-模型精确时 $r \to \tau_{\rm ext}$（指数稳定，速率 $\lambda_{\min}(K_O M^{-1})$）；**基线校准**：空载残差 $\bar r$ 离线标定并扣除；检测 $\|W(r-\bar r)\| > r_\theta$，分轴阈值。
-**(c) 融合置信与刚度**：扰动度 $d̂ = \text{clip}(\text{EMA}(\|W(r-\bar r)\|)/r_{\max}, 0, 1)$；
-$$q̃^{\rm succ} = q^{\rm succ}_L (1 - \rho_d\, d̂),\quad \rho_d = 0.5;\qquad K_p = K_{\min} + (K_{\max}-K_{\min})(1-q̃^{\rm succ})$$
-**抗振荡**：若 $\text{EWMA}(\|\nu\|^2) > \theta_{\rm innov}$：$K_d \leftarrow \min(K_d(1+\eta), 1.5 K_d)$，$\eta=0.3$。
-**(d) 扰动感知 CBF 裕度**：$\epsilon_{\rm eff} = \epsilon(1 + c_d\, d̂)$，触发判据 $h(\hat x) < \epsilon_{\rm eff}$（滤波状态 + 自适应裕度）。
-
-### 定义 6（LAX+CBF 双环架构 —— 信号升级，结构继承）
-策略环（10Hz，≤100ms p99）：早退判据 $q^{\rm joint}_\ell = \min(q_\ell, q^{\rm succ}_\ell)$、预算深度 cap、chunk 发射全部继承；新增每 tick 场景后验更新与 E-Front 决策。关节环（1kHz，独立线程，SCHED_FIFO）：新增 EKF 预测/更新与动量观测器两步（见定义 5），阻抗反馈改用 $\hat x,\dot{\hat x}$；碰撞检测触发 CBF 紧急态（写回策略环共享状态）。双缓冲无锁共享继承。
-
-### 定义 7（测试时适配 = 场景条件检索 + 后验账本）
-异常评分触发 → FAISS 检索 $\mathcal E_r$（场景键 + 避障相似 + 关节配置相似）→ 门先验调整 + 板内权重微调 + 阈值收紧（同 TEMPO-RANK）；**新增**：E-Front 账本读写（回合末 O(1) 更新，原子操作）与场景后验证据融合。**新增：VLA 语言条件 $\tilde o$ 作为检索键补充**（CLIP 文本嵌入与任务 ID 组合）；**Small-shot**：元学习的超参 $\kappa_s, \gamma_s$ 为先验初始值；**Role Consistency**：角色参数软投影至场景条件先验后再用于检索排序。
-**评测全程无梯度更新、参数集合不变 ⇒ 合法性安全**（UniBot-V1 版本门槛之一：参数集 hash 审计）。
-
-### 定义 8（联合训练目标）
-$$\mathcal L = \mathbb E[\cdot]_{\rm TEMPO\text{-}RANK\ 定义\ 7\ 全项} + \lambda_6\,\mathcal L_{\rm scene} + \lambda_7\,\mathcal L_{\rm role} + \lambda_{\rm vlal}\mathcal L_{\rm vla}$$
-$$\mathcal L_{\rm scene} = \text{CE}(p(s\mid o), s_{\rm cluster}),\quad
-\mathcal L_{\rm role} = \sum_{r\in\{C,D,T,M\}} \lambda_r \mathbb E_{k\sim p_{\text{task}}} \big\| \theta_k^{(r)} - \theta_{s(k)}^{(r)} \big\|^2,\quad
-\mathcal L_{\rm vla} = \mathbb E_{t\sim p_{\text{text}}}\|\epsilon_\theta(x_t, t, \tilde o) - \epsilon_{\text{ref}}\|^2$$
-E-Front 与 JOE 无训练量（统计记账 + 模型驱动）；场景头 ≈ +0.05M 参数，训练 FLOPs +3%；VLA 头 ≈ +0.1M 参数，冻结 CLIP 编码器。
-
-### 定义 9（VLA 视语动作条件化）
-语言嵌入 $l = \text{CLIP}_T(t)$ 被扩展为条件 $\tilde o = [o; l]$，注入所有模块：
-- 场景头：$p(s \mid \tilde o)$ 而非 $p(s \mid o)$
-- 排行榜后验：$\tilde v_{k,i} = v^\ast_{k,i}(\tilde o)$，语言条件下的指标估计
-- 材料板路由：$w_{\rm online}(\tilde o; S^{(i^\ast)})$，语言描述调节组合选择
-- JOE EKF：过程噪声 $Q$ 可由语言描述的物体动力学调节（如“重盒子”vs“轻盒子”）
-- 检索键：FAISS 检索同时按 $\phi(o)$ 和 $l$ 双键索引，提高未见任务的命中率
-
-### 定义 10（Small-Shot 元学习的场景超参）
-跨 32 训练任务元学习场景超参分布：
-- $\kappa_s \sim \text{LogNormal}(\mu_\kappa, \sigma_\kappa)$，$\gamma_s \sim \text{Beta}(a_\gamma, b_\gamma)$ 通过 meta-training 学习
-- 新任务 $k$ 有 $n_k$ 个演示时，元学习得到的有效伪计数 $n_{\meta} = \mathbb E[n_{\text{shot}} \mid s(k)]$
-- E-Front 账本初始先验：Beta($a^0 = \kappa_s \tilde{\text{SR}}_{k,i}$, $b^0 = \kappa_s (1-\tilde{\text{SR}}_{k,i})$)，Gamma方差由 $\gamma_s$ 决定
-- 角色一致性参数：$\theta_k^{(r)}$ 的先验均值直接用 $\theta_{s(k)}^{(r)}$，无需额外学习
-
-### 定义 11（Role Consistency 四角色一致性约束）
-四角色：Commander（路由）、Doctor（CBF安全）、Teacher（经验检索）、Mechanic（阻抗控制）。
-- 每个角色 $r$ 有参数 $\theta_k^{(r)}$ 对应任务 $k$，scene $s$ 有条件先验 $\theta_s^{(r)}$
-- 一致性损失：$\mathcal L_{\rm role} = \sum_{r\in\{C,D,T,M\}} \lambda_r \mathbb E_{k\sim p_{\text{task}}} \big\| \theta_k^{(r)} - \theta_{s(k)}^{(r)} \big\|^2$
-- 软投影更新：$\theta_k^{(r)} \leftarrow (1-\lambda_r)\theta_k^{(r)} + \lambda_r \theta_{s(k)}^{(r)}$，$\lambda_r$ 为角色专用学习率
-- 监控指标：$\mathcal M_r = \mathbb E_k \big\| \theta_k^{(r)} - \theta_{s(k)}^{(r)} \big\|^2$，若 $\mathcal M_r > \theta_{\rm role}$ 报警并减小 $\lambda_r$
-
-### 定义 12（联合训练流程）
-Stage 1：标准 TEMPO-SCOPE 联合训练（定义 1-8）
-Stage 2：VLA 条件微调——冻结 CLIP 编码器，仅训练任务头 + 场景头 + 排行榜后验头，语言条件 $\tilde o$ 作为附加输入
-Stage 3：Small-shot 元学习——在元训练元组 $(D_k^{\text{train}}, D_k^{\text{valid}})$ 上学习 $\kappa_s, \gamma_s$ 分布；在元测试任务上验证 $n_k=5$ 个演示的 few-shot 泛化
-Stage 4：Role consistency 正则加入——在主训练回路中同时最小化 $\mathcal L_{\rm task} + \lambda_7\mathcal L_{\rm role}$，动态调节 $\lambda_r$
-
-## 4. 算法步骤
-
-### 训练阶段（离线，评测前）
-```python
-# T1–T2 飞轮冷启动 + 联合训练（同 TEMPO-RANK，新增场景头损失 l11*L_scene）
-#   场景标签由元数据 ψ_k GMM 聚类生成（K_s=6, BIC）
-
-# T3 场景分层材料板搜索 + 排行榜构建（升级）
-psi_all = cluster_scenarios(task_meta, K=6, method='GMM+BIC')       # T3.0 场景本体
-for k in 1..32:
-    strata = build_strata(k, omega_axes, psi_quartiles)             # ≤12 层/任务
-    assert min_episodes_per_cell(strata) >= 8
-    candidates = bayesian_search_combinations(
-        pool=range(12), K_max=4,
-        obj=lambda S: stratified_eval(S, k, val_set, strata),       # 分层加权均值-最差层惩罚
-        constraints=[latency<=B_lat, diversity>=D_min, strata_coverage>=C_min],
-        n_iter=200)
-    P_k = pareto_front(candidates, metrics=['SR','-Lat','-Eng','-Viol'])[:8]
-    B_k = sorted(P_k, key=lambda x: x.SR, reverse=True)[:4]
-    save_material_board(B_k, k); save_leaderboard(P_k, k)
-
-# T3.5 E-Front 账本初始化（核心新增）
-for k in 1..32:
-    s = scenario(k)
-    for i, combo in enumerate(leaderboard[k]):
-        v_tilde = shrink(offline_est[k][i], pooled_est[s][i], lam=n_k/(n_k+20))
-        ledger[k][i] = init_posterior(v_tilde, kappa=30, kappa_v=60,
-                                      var=split_cv_variance[k][i])    # Beta×2 + Gauss×2
-# 将元学习的超参作为先验注入：ledger[k][i].kappa ← kappa_s[s(k)]，ledger[k][i].gamma ← gamma_s[s(k)]
-
-# T4 场景收缩阈值校准：tau_{l,k} = shrink(task_calib[k][l], scenario_calib[s][l], lam_k)
-# T5 经验库构建：E_r = [..., scenario_key_s, is_avoid, q_joint, language_key]（场景键 + 语言键索引）
-# T6 VLA 条件微调：冻结 CLIP，训练任务头对语言嵌入的敏感度
-# T7 Role consistency 初始化：$\theta_k^{(r)} \leftarrow \theta_{s(k)}^{(r)}$（从场景先验启动）
-# T8 UniBot-V1 版本审计：params_hash(before) == params_hash(after)（记账/观测器零参数）
+```
+obs: 4 cameras + joint/EE state + language
+  │
+  ├─ Perception (10–15 Hz, cached)
+  │    ├─ rectified stereo depth (or monocular + scale)
+  │    ├─ open-vocab detection/segmentation (language)
+  │    ├─ object pose/shape (category-level or open-set)
+  │    └─ grasp/place anchor proposer (top-K, quality, confidence)
+  │
+  ├─ Backbone: VLA (UnifoLM-WLA-1.0 6B / Spirit-v1.5 4B)
+  │    ├─ visual/language tokens
+  │    ├─ anchor tokens (SE(3) + width + quality + mask embedding)
+  │    ├─ skill token + progress token
+  │    └─ heads: transport chunk | interaction chunk | gripper | base
+  │
+  ├─ Skill Composer
+  │    ├─ skill policy / transition model
+  │    ├─ verifier (success/fail/progress)
+  │    └─ recovery + score-aware scheduler
+  │
+  ├─ Control
+  │    ├─ transport: VLA chunk + smoothing
+  │    └─ interaction: anchor-MPPI (EE space, 10–30 Hz)
+  │
+  └─ Server: async inference, per-port state, chunk blending, latency guard
 ```
 
-### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz）
+数据流：`obs → anchors → skill → nominal chunk → (optional) MPC refine → verifier/progress → action chunk`。
 
-```python
-# === 策略推理环 (10Hz, ≤100ms) ===
-def policy_tick(batch, N):
-    lcap = budgeted_depth_cap(N, latency_model)
-    for o, k in batch:
-        # 1. VLA 语言条件：CLIP 文本编码 + 任务 ID
-        t = get_language_description(k)  # 或从用户输入
-        l = clip_text_encoder(t)         # frozen CLIP, 512-d
-        o_tilde = concat(o, l)           # 增强观测
+## 3. 形式化
 
-        # 2. CBF（滤波状态 + 扰动感知裕度，观测器状态由关节环写入）
-        h_cbf, F_avoid, x_avoid = compute_cbf(o_tilde, x_hat_from_joe, d_hat)
-        eps_eff = epsilon * (1 + c_d * d_hat)
+**观测**：
+```
+o_t = (I_t^HL, I_t^HR, I_t^WL, I_t^WR, q_t, x_t^L, x_t^R, l)
+```
+其中 `q_t` 为关节/夹爪，`x_t^L/R ∈ SE(3)` 为左右 EE pose，`l` 为语言。
 
-        # 3. 场景后验 + 收缩 β（<0.05ms）
-        p_s = scenario_head(o_tilde)                       # 6-way softmax, language-conditioned
-        p_s = bayes_fuse(p_s, joe_evidence(d_hat))         # 证据融合 + 迟滞
-        s_hat = argmax_with_hysteresis(p_s)
-        beta = shrink(context_head(o_tilde), scenario_beta[s_hat], lam_k)
+**动作**（接口层 60 维；内部可只用 EE 子空间）：
+```
+a_t = (Δx_t^L, Δx_t^R, g_t^L, g_t^R)
+```
+chunk 长度 `H ≤ 60`，推荐 30；输出频率与评测一致。
 
-        # 4. E-Front 后验锦标赛选组合（<0.05ms）
-        if h_cbf < eps_eff:
-            i_star = argmin_viol_upper_bound(ledger[k])          # 安全回退（悲观界）
-        elif posterior_spread(ledger[k], beta) > theta_unc:
-            i_star = thompson_tournament(ledger[k], beta)        # 随机模式（门控）
-        else:
-            i_star = ucb_tournament(ledger[k], beta, c_opt=0.5)  # 确定性模式
+**抓取/放置锚点**：
+```
+G_t = {(T_i, w_i, c_i, m_i)}_{i=1..K},  T_i ∈ SE(3), w_i ∈ [0,1], c_i ∈ [0,1]
+P_t = {(T_j, p_j)}_{j=1..M}
+```
+`w_i` 为抓取质量（力闭合/碰撞/可达性），`c_i` 为置信度，`m_i` 为物体 mask/类别 embedding。
 
-        S_star, w_prior = material_board[k][i_star]
+**技能**：
+```
+z_t ∈ Z = {APPROACH, GRASP, LIFT, MOVE, PLACE, INSERT, PULL,
+           ROTATE, POUR, FOLD, ZIP, UNLOCK, CLOSE, HANDOVER}
+π_θ(a_{t:t+H} | o_t, G_t, P_t, z_t)
+z_{t+1} ~ T_ψ(z_t, o_t, p_t, G_t)
+```
+`p_t ∈ [0,1]` 为进度；`T_ψ` 为技能转移模型。
 
-        # 5. 板内稀疏路由 + 联合早退（同 TEMPO-RANK，语言条件）
-        h, l = trunk(o_tilde, k, adapters=gated_mixture_in_board(k, o_tilde, S_star, w_prior))
-        while l < min(L, lcap):
-            if min(q_l(l), q_succ_l(l)) >= tau_l: break
-            h = block(l + 1); l += 1
-
-        # 6. 输出 + 共享缓冲（新增语言通道）
-        x_d = head_pose(h); q_succ_L = q_succ_list[-1]
-        shared_buffer.write(x_d, q_succ_L, beta, F_avoid, h_cbf, d_hat, k, i_star, s_hat, l)
-        emit_chunk(x_d, H=4 if (q_L>=tau_chunk and q_succ_L>=tau_chunk and h_cbf>=eps_eff) else 1)
-        anomaly_window.update(1 - min(q_L, q_succ_L))
-
-    # 7. 异常触发：场景键 + 语言键检索 + 板内权重微调
-    if anomaly_window.mean() >= tau_a:
-        nn = faiss.search(phi_bar, E_r[s_hat], query_key=l, prefer_avoid=True, prefer_joint_sim=True)
-        w_prior[k] <- mix(w_prior[k], nn.w, eta=0.3); taus[k] <- tighten(taus[k])
-
-    # 8. 回合末：E-Front 账本 O(1) 共轭更新（原子，按任务加锁）
-    for (k, i_star, y_e, z_e, lat_e, eng_e) in finished_episodes:
-        ledger[k][i_star].update(y_e, z_e, lat_e, eng_e, gamma=0.98, n_max=200)
-
-    latency_model.residual_ema_update(measured_step_time)
-
-
-# === 关节控制环 (1kHz, 独立线程, 硬实时, C++/Eigen) ===
-def joint_control_loop():
-    while running:
-        x_d, q_succ, beta, F_avoid, h_cbf, d_hat_s, k, i_star, s_hat, l = shared_buffer.read_latest()
-        q, qd, tau_meas = robot.get_joint_state()
-
-        # 1. VLA 语言条件：如有描述则调节 EKF 过程噪声 Q
-        if l is not None: Q_ekf = modulate_q_by_language(l)  # 语言调节的协方差矩阵
-
-        # 2. EKF：预测 + FK 观测更新（R = J Σ_q J^T）→ x̂, x̂̇, ν, P
-        x_hat, xd_hat, nu, P = ekf_step(x_hat, P, q, qd, x_d, Q=Q_ekf)
-
-        # 3. VLA 语言条件：动力学参数从文本解析（如“重金属箱子”→更高刚度）
-        if l is not None: Kp_adj, Kd_adj = language_adjusted_gain(l)  # 轻微调节
-
-        # 4. 动量观测器：r(t) ≈ τ̂_ext（基线校准 r̄ 已扣除）
-        r = momentum_observer_step(M(q), C(q,qd), g(q), tau_cmd_prev, qd, r)
-        d_hat = ema(clip(norm(W @ (r - r_bar)) / r_max, 0, 1))
-
-        # 5. 融合刚度 + 抗振荡（语言轻微调节）
-        q_tilde = q_succ * (1 - 0.5 * d_hat)
-        K_p = K_min + (K_max - K_min) * (1 - q_tilde) * Kp_adj  # language mod
-        K_d = min(2*sqrt(K_p)*0.7 * (1 + 0.3*osc_flag(nu)), 1.5 * K_d_base * Kd_adj)
-
-        # 6. 动力学量 + 滤波阻抗
-        J = robot.jacobian(q); J_dag = dyn_inv(J, M(q)); N = I - J_dag @ J
-        tau_task = J.T @ (K_p @ (x_d - x_hat) + K_d @ (-xd_hat)) + robot.gravity(q)
-
-        # 7. 零空间避障 + 姿态（同 TEMPO-RANK，角色一致性约束）
-        tau_null = N.T @ J.T @ F_avoid_scaled(h_cbf, eps_eff) if h_cbf < eps_eff else 0
-        tau_posture = N.T @ K_posture @ (q_rest - q)
-        tau_cmd = tau_task + tau_null + tau_posture
-
-        # 8. 角色一致性软投影（回归场景条件先验）
-        for r in {C, D, T, M}:
-            theta_k_r = get_role_param(r, k)  # 从共享内存读取
-            theta_s_r = get_role_param(r, s_hat)  # 场景条件先验
-            theta_k_r ← (1-λ_r)*theta_k_r + λ_r*theta_s_r  # 软投影
-            set_role_param(r, k, theta_k_r)
-
-        # 9. 碰撞检测 → CBF 紧急态（写回策略环）
-        if norm(W @ (r - r_bar)) > r_theta: set_cbf_emergency(k)
-
-        robot.send_torque(tau_cmd)
-        precise_sleep(1ms)
+**验证器**：
+```
+V_φ(o_t, z_t, G_t) → (success, fail, progress)
 ```
 
-## 5. 复杂度分析
+**锚点 MPC**：
+```
+min_{u_{0:H-1}} J = ||p_H - p*||_{W_p}^2 + ||Log(R_H^T R*)||_{W_r}^2
+  + Σ_k ||u_k||_{W_u}^2 + ||u_k - u_{k-1}||_{W_s}^2
+  + λ_col C_col(τ; P) + λ_joint C_joint(q_k) + λ_bi C_bi(T_L,k, T_R,k)
+s.t. x_{k+1} = f(x_k, u_k)
+```
+`f = f_kin + f_res_θ`：G1 运动学 + 学习残差；`P` 为场景点云；`C_bi` 为双臂相对位姿约束。
 
-| 项 | 量 | 说明 |
-|---|---|---|
-| 参数/显存 | trunk $P$ + ≈0.80M（微专家+门+六头+ASM+场景头 +0.05M）；**E-Front/JOE 零参数**；VLA头 +0.1M；Role consistency 正则约 overhead | 单实例服务 32 任务；后验账本 32×8×6 浮点 ≈ 6KB，场景表 <1KB；VLA CLIP 冻结无额外显存开销 |
-| 训练 FLOPs/epoch | +3%（场景头）；+0.5%（VLA头，CLIP冻结）；+λ7×O(d²)（Role consistency） | 主干可冻结；JIC 监督继承；VLA 仅微调任务头 |
-| 离线搜索 | 32 任务 × 200 迭代 × 分层评估 ≈ 27 GPU·小时（较上轮 +30%） | 分层验证成本换 R-T7 收窄；可并行 |
-| 推理-策略环（正常） | 场景头 <0.05ms + 证据融合/迟滞 <0.01ms + 锦标赛采样 ≤32 次 <0.02ms；VLA 检索 +0.5ms | p99 100ms 预算不变；语言条件检索略增但仍在预算内 |
-| 推理-策略环（CBF 触发） | 强制全深度 + 安全回退（argmin 违例上界）≈ +1.2ms | 触发率 <2%，均摊 <0.02ms/tick |
-| 关节环（1kHz） | EKF（12 维，≈0.02ms）+ 动量观测器 O(n²)≈0.01ms + JIC ≈0.3ms ≈ **0.33ms** | C++/Eigen + SCHED_FIFO，余量 0.67ms |
-| 账本更新 | 回合末 O(1)/组合，闭式共轭；按任务原子锁 | 并发 N=16 安全 |
-| 标注人力 | 继承 ≤10% 主动标注 + 专家力矩轨迹 500 条 | 分层验证用评测回合自动分流，无新增人力 |
-| VLA 语言索引 | FAISS 双键索引（观测+文本）额外 10% 显存 | 可共享现有 CLIP embedding cache |
+**MPPI 更新**：
+```
+for m = 1..M:
+    U_m ~ N(U_mean, Σ)
+    roll out f under U_m
+    J_m = cost(rollout)
+w_m = softmax(-J_m / λ)
+U_mean = Σ_m w_m U_m
+```
+`M=128–256`，2–3 次迭代；warm start 用 VLA chunk。
 
-## 6. 正确性论证（命题 + 论证 + 实测门）
+## 4. 创新点 A1：双目几何抓取/放置锚点
 
-- **命题 1（联合早退安全性）/ 命题 2（SRA 一致性）**：同 TEMPO-RANK 命题 1–2。实测门：E2'、E1' 继承。
-- **命题 3（分层验证的帕累托最优性，升级）**：若测试分布是验证层分布的混合且各层权重属于 $[w_{\min}, w_{\max}]$，则分层估计误差 $\le \sum_c w_c \sqrt{\log(2C/\delta)/(2n_{\rm cell})} + \eta_w$（逐层 Hoeffding），配合 BO 收敛得 $\epsilon$-帕累托前沿。实测门：E6'' 测试-验证 gap ≤1pp（上轮 2pp 收窄）。
-- **命题 4（E-Front 后验锦标赛一致性与遗憾）**：平稳设定下，后验似然正确 + 固定动作集 $|\mathcal P_k|=8$ 的标量化 bandit，Thompson 采样期望遗憾 $O(|\mathcal P_k|\log T/\Delta)$（Agrawal–Goyal 型论证；Gauss/Beta 共轭满足条件）；指数遗忘 γ 下，度量漂移变化预算 $V_T$ 内动态遗憾 $O(\sqrt{T V_T}$ 量级；确定性 UCB 模式同经典 UCB1 遗憾界。实测门：E10' 注入前沿偏置后 100 回合内恢复 ≥90% oracle 加权分。
-- **命题 5（JIC 零空间解耦，滤波不变性）**：零空间投影代数不变（$J M^{-1}\tau_{\rm null}=0$ 仍成立）；滤波仅改变反馈信号频谱，EKF 群延迟 $\le$ 滤波器带宽倒数（<5ms），远小于阻抗环时间常数。实测门：E8'' 末端偏差 <2mm 保持，抖动进一步下降。
-- **命题 6（刚度自适应单调安全性，升级）**：$q̃^{\rm succ} = q^{\rm succ}_L(1-\rho_d d̂) \le q^{\rm succ}_L$，故 $K̃_p \ge K_p$（逐点），扰动只会提高刚度——融合是单边的（fail-safe 方向）；抗振荡项 $K_d$ 上界 1.5× 防过阻尼失稳。实测门：E9' 继承 + E12' 高扰动段无刚度振荡。
-- **命题 7（EKF 一致性）**：线性化高斯假设下 EKF 是 MMSE 最优；阻抗反馈用 $\hat x$ 替代原始 $x$，噪声致力矩抖动方差由 $K_p R K_p^\top$ 量级降至 $K_p P_{xx} K_p^\top$，且 $P_{xx} \preccurlyeq R$（滤波平滑性）。实测门：E12' 关节速度谱峰值较 TEMPO-RANK JIC 再 ↓30%。
-- **命题 8（动量观测器精确性）**：模型精确时观测器误差 $e = r - \tau_{\rm ext}$ 满足 $\dot e = -K_O M^{-1} e + \nu(t)$（有界噪声），指数收敛，检测延迟 $\approx \log(\|\tau_{\rm ext}\|/\theta)/\lambda_{\min}(K_O M^{-1})$；基线校准吸收恒定模型偏差。实测门：E12' recall ≥95%、FPR ≤2%、延迟 ≤10ms。
-- **命题 9（VLA 语言条件有效性）**：CLIP 文本嵌入与任务 ID 组合的检索优于单模态检索，未见任务的语义迁移成功率 ≥ 60% vs 0% 不条件基线；E15' 实测门。
-- **命题 10（Small-shot 元超参泛化）**：元学习的 $\kappa_s, \gamma_s$ 对新任务 $n_k=5$ 时，先验 MSE 较无超参适配降低 40%；E11' 实测门得到加强。
-- **命题 11（Role consistency 软投影稳定性）**：$\mathcal L_{\rm role}$ 收敛后 $\mathcal M_r$ 在 $\lambda_r \in [0.01, 0.1]$ 时均衡且 $\mathcal M_r$ 减少 30% 以上 vs 无一致性约束；E16' 实测门。
+### 4.1 动机
 
-## 7. 实验设计（E0'–E16'，判定门）
+- 官方评分点中，抓取/拿起/放入经常是第一步，值 25–50 分；抓取失败会直接丢掉第一段分数并导致后续无法执行。
+- 5 类泛化中的“未见物体、位置变化、干扰物”首先冲击抓取；纯 RGB 端到端 VLA 缺少米制几何，容易在遮挡/透明物体/密集场景中失手。
+- 数据里有 rectified 双目、腕部相机、夹爪状态和 EE pose，天然支持“从 demo 自监督抓取标签”。
 
-| 编号 | 实验 | 目标 | 判定门 |
+### 4.2 与现有方案差异
+
+- 不是直接调用 AnyGrasp 做开环抓取；而是“物体位姿/形状 + 对跖采样 + 学习残差 + 置信度门控”的模块化锚点，证据上在 clutter/force closure 更稳（arXiv:2605.26944）。
+- 不是只做 2D 热力图；输出 6-DoF SE(3) + 夹爪宽度 + 质量分，直接作为 VLA token 与 MPC 终端约束。
+- 不是只服务抓取；同一套锚点也生成放置位姿（杯架标记、盘子颜色、盒子槽位、网口、插座），把“抓”和“放”统一为几何目标。
+
+### 4.3 技术可行性
+
+- 输入：`head_stereo_left/right`（README 标注 rectified）+ `wrist_left/right`；可用 SGBM/RAFT-Stereo/FoundationStereo 估深；若无内参/基线，用 G1 已知相机参数或单目深度 + 夹爪尺度校准，锚点置信度门控。
+- 物体：语言 grounding（Grounding DINO/SAM 2）→ mask → 点云；物体位姿用 FoundationPose/类别级模型；未见物体用开放集形状先验/补全，失败回退 AnyGrasp/GraspVLA。
+- 标签：demo 中夹爪从 open 到 close 的时刻，取该帧 EE pose 作为正样本；对平移/旋转/夹爪宽度扰动生成负样本；用物体 mask 排除错误物体；32k demo 足够任务内自监督。
+- 训练：小型 anchor head（MLP/Transformer）接在 VLA 视觉特征或点云编码器上；预测 `T_i, w_i, c_i`；推理 top-K + NMS。
+- 资源：1–2 张 A100 训练 anchor head；推理与 VLA 共享视觉编码，额外 <20 ms；存储 32 任务数据（可降采样到 240p/10 fps 训练）。
+
+### 4.4 所需资源
+
+- 数据：32 任务 demo + 自动抓取标签；公开抓取数据/仿真负样本作为补充。
+- 算力：1–2×A100 训练 anchor head；推理与 VLA 共享视觉编码，额外 <20 ms。
+- 接口：仅需 4 相机 + EE/关节状态；不依赖力/力矩；深度可由双目计算。
+- 存储：32 任务视频可降采样到 240p/10–15 fps 训练，关键帧全分辨率。
+
+### 4.5 落地步骤
+
+1. 解析 32 任务数据：对齐 `observation.state.*_ee_pose_gripper_base`、`left/right_gripper`、`action.*`，提取夹爪闭合事件。
+2. 生成抓取标签：正样本 + 扰动负样本 + 跨物体硬负样本；按任务/物体分层。
+3. 实现锚点 proposer：点云采样、对跖候选、力闭合/碰撞/可达性评分；接一个学习残差头。
+4. 接入 VLA：把 top-K 锚点编码为 tokens（SE(3) 6D + width + quality + mask embedding），与视觉/语言 tokens 交叉注意。
+5. 放置锚点：用任务语义 + demo 末段 EE pose + 目标物体 mask；对杯架/盘子/盒子/网口等做关键点/槽位估计。
+6. 评估：6 个代表任务（HangCup、ArrangeTestTubes、PlugCharger、DisconnectEthernet、FoldTowel、StackBowls）上的抓取成功率、放置误差、端到端步骤分。
+
+### 4.6 风险与回退
+
+- 双目内参/基线未在 README 给出：先用已知 G1 相机参数/离线标定；失败则单目深度 + 腕部近景，锚点只做粗定位。
+- 透明/反光物体（试管、针管、杯子）深度差：多视角 + 腕部、置信度门控；低置信度回退 VLA-only。
+- 抓取标签只有成功样本：引入公开抓取数据/仿真负样本；学习质量头时做 hard negative mining。
+- 物体位姿/形状误差：锚点不追求绝对精度，而是“相对物体/槽位的局部坐标”；MPC 用视觉伺服修正。
+
+## 5. 创新点 A2/A3/A6：技能组合、验证恢复、分值排序
+
+### A2：transport/interaction 解耦的单 checkpoint 技能 MoE
+
+- **动机**：32 任务平均 2.9 个评分点，长程任务多；扁平 VLA 的单一 chunk 策略难以同时处理自由空间运输与接触密集交互，误差会跨阶段级联。评分点中大量“放到/插入/拉上/盖上”发生在交互阶段，而运输阶段只需要稳定到达预操作位姿，二者控制目标不同。
+- **与现有方案差异**：对比 Spirit/DreamZero/MolmoAct/WLA 的扁平 chunk，显式切分 transport 与 interaction；对比 MUCO/LiLo-VLA 的多模块/注册表，把技能单元压进一个 checkpoint（共享 VLA 主干 + skill embedding + 轻量技能头），不做多模型集成；对比固定脚本，技能边界由夹爪/速度/视觉自动分段学习。
+- **技术可行性**：夹爪开合、EE 速度、物体 mask 变化/光流、接触代理可自动生成边界标签；技能头只增加少量参数；高层 composer 只输出下一技能，不生成底层动作。
+- **所需资源**：32k demo 自动分段；新增参数 <5% 主干；8×A100 级别微调；不增加评测期接口依赖。
+- **落地步骤**：① 为 32 任务建技能图（串行/并行/条件）；② 自动分段并训练边界/技能分类器；③ 在 VLA 注入 skill token、训练技能头；④ 用 demo 技能序列训练转移模型/composer；⑤ 在 6 个代表任务做“扁平 vs 技能 MoE”消融。
+- **风险与回退**：分段错误时串行任务用固定模板保底，学习分段只用于并行/重复任务；技能样本不平衡用重采样/分层；技能头过拟合则回退扁平 VLA。
+
+### A3：验证门控的技能转移、进度头与局部恢复
+
+- **动机**：官方泛化备注大量涉及“人为移动/拿走/打开/合上/移动底座”，开环执行无法应对；失败会级联，步骤分也会丢。评测期不能在线学习，恢复必须靠冻结的 verifier + 有限状态机。
+- **与现有方案差异**：对比 RePlan-VLA 的外挂重规划，把进度/验证头训练进单 checkpoint，推理期不更新权重；对比 MUCO 的多模型验证/注册表，用同一主干的多任务头做 verifier；对比固定时长/开环 chunk，每个技能有可观测 success/fail 条件，失败局部重试/回退/跳过。
+- **技术可行性**：验证信号 = 视觉（mask/pose/夹爪宽度/物体是否移动）+ 本体（EE 到位、夹爪闭合、关节限位）+ 锚点距离；标签来自 demo 成功段 + 扰动/失败 rollout；恢复策略为重试、回退上一技能、跳过独立子目标，配最大重试/冷却防死循环。
+- **所需资源**：验证/进度头 <1% 主干参数；失败数据可由增强/仿真生成；推理开销 <10 ms；需要把 94 个官方评分点转成可观测条件。
+- **落地步骤**：① 把官方评分点转成每技能 success/fail 条件；② 用成功段 + 扰动失败段训练 verifier/progress；③ 实现恢复 FSM 并接 composer；④ 在人为干扰/遮挡/移动物体场景评估恢复率与步骤分；⑤ 校准 verifier 置信度，避免误触发。
+- **风险与回退**：误判用多信号投票 + 高阈值，不确定时继续执行或请求重试；死循环用最大重试 + 冷却 + 子目标跳过；评分判定未知时优先可观测阶段，规则确认后再调阈值。
+
+### A6：独立子目标的分值感知排序
+
+- **动机**：32 任务中有大量独立子目标（水果 1/2/3、工具 1–4、杯子 1–3、试管 1–3、电池 1–3），评分点可加（30/30/40、4×25 等）。失败是随机的；固定 demo 顺序可能把高分/易项留到最后，导致全盘失败。先拿稳“可拿的分”能显著提高期望步骤分。
+- **与现有方案差异**：对比扁平 VLA/固定脚本，按“期望得分 × 成功置信度 / 预计耗时”排序，而不是照抄演示顺序；对比纯成功率优化，显式优化步骤分，允许部分失败时仍保留高分阶段；对比随机顺序，用 anchor confidence + verifier 估计成功率做贪心/束搜索。
+- **技术可行性**：为每任务建串行/并行/条件任务图；只有独立子目标允许重排（水果、工具、杯子），有依赖的（折叠、上锁、堆叠）保持顺序；置信度来自抓取锚点质量/可见性 + verifier 历史；调度开销可忽略。
+- **所需资源**：无需额外训练资源；只需为 32 任务标注任务图（可半自动）；需要官方评分判定方式确认，未知时保守按 demo 顺序。
+- **落地步骤**：① 建“可重排/不可重排”图；② 用 anchor confidence + verifier 估计子目标成功率；③ 实现期望得分排序/束搜索；④ 在 FruitSorting/OrganizeTools/StoreCups/ArrangeTestTubes 上 A/B；⑤ 加重排安全回退，异常时回到 demo 顺序。
+- **风险与回退**：任务语义依赖时只对独立子目标重排；置信度不准时用 verifier 校准，低置信度按 demo 顺序；评分判定未知时先保守，规则确认后启用。
+
+## 6. 创新点 A4/A7：锚点条件 EE-MPC 与双臂协调
+
+### A4：锚点条件 EE-MPC 精修接触密集阶段
+
+- **动机**：插头、网线、针管、叠碗、拉链、开锁等任务的最后一步值 40–50 分，纯 chunk 开环容易差几毫米/几度；接口不提供力矩/力控，但提供 EE pose 与关节状态，可在 EE 空间做短时域最优控制，用视觉/本体反馈代替力传感。
+- **与现有方案差异**：VLA+MPC 已有先例（Procedia CIRP 2026），但本方案把抓取/放置锚点作为终端代价，并且只对 interaction 阶段启用，transport 不付 MPC 延迟；不做 1 kHz 力矩 MPC，而是在 chunk 级（10–30 Hz）优化 EE 增量；接触密集阶段用“对准—接触—螺旋/微扰搜索—插入”的合规控制。
+- **技术可行性**：G1 URDF + IK；残差动力学用 demo 的 `(x_t, a_t, x_{t+1})` 训练小 MLP/GRU；MPPI/CEM 128–256 样本、2–3 迭代；状态/控制 6–12 维；碰撞用点云/包围球，关节限位用 IK 可行性；可用 MPC 精修 chunk 蒸馏 interaction head。
+- **所需资源**：CPU/GPU 均可，目标 <30 ms；需要 G1 运动学、仿真/真机调参；32k demo 可生成残差数据；推理可与 VLA 异步。
+- **落地步骤**：① 建 G1 运动学/IK 与 EE 动作映射；② 训练残差动力学；③ 实现 MPPI 成本与约束，先在 PlugCharger/DisconnectEthernet 调参；④ 加 free/contact/stuck 模式与退避-重对准-螺旋搜索；⑤ 蒸馏 interaction head，做“有 MPC/无 MPC/蒸馏”对比。
+- **风险与回退**：残差模型不准/遮挡时加视觉伺服项，失败回退 nominal chunk + 阻尼；MPC 延迟则限制样本/horizon、只在最后 20–30% 启用、蒸馏；透明/反光物体用腕部近景 + 多视角，保守停止。
+
+### A7：双臂相对位姿锚点与联合 MPC
+
+- **动机**：拔网线、插插头、开锁、叠毛巾等任务需要“一手稳住、一手操作”，独立双臂策略容易互相干扰；官方评分点中这类任务的第一步/第二步常是“夹住网口再夹住网线”“抓住插排/抓住插头”，双臂协调直接对应分数。
+- **与现有方案差异**：对比两个独立控制器，用联合状态 + 相对位姿约束；对比多模型双臂策略，仍在单 checkpoint 内用统一 action head 输出双臂动作；对比只做视觉对齐，加入相对位姿终端代价与碰撞互斥。
+- **技术可行性**：联合状态 12 维（左右 EE），MPPI 仍可实时；相对位姿约束用 `T_L^{-1} T_R` 的范数；先做“主从”约束（一手固定、一手操作），再扩展到联合优化；数据里有左右 EE pose 与双臂 demo。
+- **所需资源**：复用 A4 的 MPC 基础设施；需要双臂任务数据/仿真；调参成本主要在碰撞与相对位姿权重。
+- **落地步骤**：① 标注双臂角色（主/从）与相对位姿目标；② 在 A4 的 MPPI 中加入联合状态与 `C_bi`；③ 先在 DisconnectEthernet/PlugCharger 验证，再扩到 FoldTowel/Unlock；④ 与独立双臂基线对比。
+- **风险与回退**：耦合过强导致优化困难时退回主从约束；延迟升高时只对从手做 MPC；碰撞模型不准时加保守距离阈值，失败回退 nominal chunk。
+
+## 7. 创新点 A5：面向 5 类泛化的数据引擎
+
+### 7.1 动机
+
+- 官方 5 类泛化（位置、干扰物、背景、未见物体、人为干扰）是评分维度；公开 demo 主要是干净场景，直接 BC 容易过拟合。
+- 抓取锚点、技能验证、恢复都需要“失败样本”，而 demo 只有成功轨迹。
+
+### 7.2 与现有方案差异
+
+- 不是通用随机增强；针对 5 条轴分别设计，且与锚点/技能标签联动。
+- 不是纯图像增强；3D 物体变换、遮挡、背景替换、物体替换都尽量保持几何一致。
+- 用失败挖掘生成 verifier/recovery 数据，而不是只做成功 BC。
+
+### 7.3 技术可行性
+
+- 位置：对物体 mask/点云做 3D 变换，重投影到图像；同步变换 demo 的 EE 目标。
+- 干扰物：从其他任务/公开物体库 copy-paste；3D 放置 + 碰撞检查。
+- 背景：分割背景，替换为室内纹理/其他桌面；保持光照一致。
+- 未见物体：替换物体 mesh/texture；开放词表分割；仿真资产（Objaverse/YCB）。
+- 人为干扰：在头/腕视角加手/臂遮挡；仿真中施加外力/移动物体；生成恢复数据。
+- 资源：数据管线 CPU/GPU；仿真可选（Isaac/RoboTwin/MuJoCo）；不要求新增真机数据。
+
+### 7.4 所需资源
+
+- 数据：32k demo；公开物体库/仿真资产；无需新增真机。
+- 算力：数据管线 CPU/GPU；增强可在线生成或离线缓存。
+- 接口：图像/点云/mask/EE 轨迹；不依赖评测期外部服务。
+- 存储：增强数据可在线生成，避免数据膨胀。
+
+### 7.5 落地步骤
+
+1. 为每任务建立物体 mask/点云/EE 轨迹索引。
+2. 实现 3D-aware 位置/干扰物/背景/物体替换增强。
+3. 训练时按 5 轴平衡采样；验证集按轴分层。
+4. 用扰动/失败 rollout 训练 verifier/recovery；难例挖掘。
+5. 评估各轴增益；剔除不真实增强。
+
+### 7.6 风险与回退
+
+- 增强不真实/Sim-to-real gap：先在真实 held-out 上验证；只保留有效增强。
+- 物体替换破坏任务语义：按任务约束（可抓/可放/尺寸）过滤。
+- 人为干扰难模拟：真机/人工演示补充；至少做遮挡与移动扰动。
+- 资源不足：优先位置/干扰物/背景三条轴，未见物体/人为干扰后置。
+
+## 8. 创新点 A10：多端口异步服务与延迟守卫
+
+### 8.1 动机
+
+- 评测多台机器人从 8765 连续端口连接；6B VLA + 4 相机 + 锚点/MPC 容易超时。
+- 延迟和动作统计被监控；不稳定会直接影响可信度与得分。
+
+### 8.2 与现有方案差异
+
+- 不是单机 demo 脚本；按“每端口隔离状态 + 共享推理后端 + 异步 chunk 队列”设计。
+- 不是盲目压模型；用 chunk 缓存/混合、量化、CUDA graphs、动态批处理，按延迟预算分层。
+
+### 8.3 技术可行性
+
+- 每端口一个轻量会话（obs 缓冲、技能状态、进度、chunk 队列）；共享 GPU 后端。
+- 异步：推理未完成时返回缓存 chunk 或 hold；新 chunk 到达后按时间戳混合。
+- 量化：FP8/INT8（视觉编码器/TensorRT）；动作头保持 FP16。
+- 监控：p50/p95/p99、队列长度、超时次数、动作饱和率。
+
+### 8.4 所需资源
+
+- 算力：1×A100/H100 服务 4–8 机器人（异步），或按端口数扩展。
+- 软件：WebSocket/FastAPI、CUDA graphs、TensorRT/FP8、进程隔离。
+- 接口：8765 连续端口；每端口状态；动作 60 维。
+- 监控：延迟/队列/超时/动作统计。
+
+### 8.5 落地步骤
+
+1. 用本地 mock server 压测 4–8 端口；测 p99。
+2. 实现 per-port 状态与异步 chunk 队列；超时守卫。
+3. 量化/编译视觉编码器；动态批处理。
+4. 故障注入：断连、慢请求、重复请求；确保隔离。
+5. 远程评测前做 30 分钟稳定性测试。
+
+### 8.6 风险与回退
+
+- 并发 bug：进程隔离（每端口一进程）作为保底。
+- 量化掉点：只量化视觉编码器；动作头 FP16；AB 测试。
+- 延迟仍超：缩小模型/蒸馏；MPC 后置；chunk 长度加大。
+
+### A8：best-of-K chunk + 锚点/进度验证器（测试时算力）
+
+- **动机**：VLA 的动作分布是多模态的；单次采样可能选中差模式。评测允许一定延迟预算时，采样 K 个 chunk 并用锚点/进度验证器选最优，是低成本的测试时增益。
+- **与现有方案差异**：对比单次采样，增加 K=2–4 的候选选择；对比完整 MPC，best-of-K 不需要动力学模型，只做打分；对比随机集成，验证器用抓取锚点距离 + 进度 + 碰撞粗检，不做在线学习。
+- **技术可行性**：VLA 支持 temperature/top-p 采样；K 个 chunk 可批处理；验证器复用 A1/A3 的头；只在 interaction/低置信度时启用；用延迟守卫控制 K。
+- **所需资源**：K× 动作头推理（视觉编码器可共享）；GPU 显存增加有限；需要校准验证器分数与真实成功率。
+- **落地步骤**：① 实现 K 采样与批处理；② 用锚点距离/进度/碰撞打分；③ 选择并混合；④ 在精密任务 A/B；⑤ 加延迟守卫，超时回退 K=1。
+- **风险与回退**：延迟升高时降低 K 或只对关键技能启用；验证器偏差用真实 rollout 校准；模式坍缩时加 diversity 正则/温度；失败回退单样本。
+
+### A9：轻量动态 verifier（关键点/占据预测，不做全视频）
+
+- **动机**：DreamZero 等世界模型证明动态预测有价值，但全视频生成太重；我们只需要“是否滑动/碰撞/卡住/即将失败”的信号，用于触发恢复。
+- **与现有方案差异**：对比全视频 WAM，预测短时域物体关键点/占据/夹爪相对位移，成本低；对比只用进度头，增加物理动态信号；作为监控器而非策略，不改变主 action head。
+- **技术可行性**：32k demo 可提供关键点/分割/EE 轨迹标签；小模型（<1B）在 10 Hz 推理；可接在 VLA 视觉特征上；输出风险分数给 A3。
+- **所需资源**：少量训练算力；推理 <20 ms；需要物体 mask/关键点标注或自监督（光流/跟踪）。
+- **落地步骤**：① 定义预测目标（物体关键点/占据/夹爪-物体相对位移）；② 用 demo + 增强训练；③ 接 verifier/恢复；④ 在滑动/碰撞/卡住场景 A/B；⑤ 校准风险阈值。
+- **风险与回退**：预测误差/遮挡时只用进度头；目标太难则退化为二分类失败预测；推理超时则异步/降频。
+
+## 9. 模型与训练
+
+### 9.1 主干选择
+
+| 候选 | 参数 | 优势 | 风险 | 角色 |
+|---|---:|---|---|---|
+| UnifoLM-WLA-1.0 | 6B | Unitree 域内、64 任务、30 步 chunk、Apache 2.0 | 较重、延迟 | 主基线/教师 |
+| Spirit-v1.5 | 4B | 强 VLM、60 步 chunk、MIT | 非 Unitree 域 | 轻量备选/蒸馏学生 |
+| MolmoAct2 | 3B/7B | 3D-aware、空间计划 | 需适配 | 消融 |
+| π0.5 / GR00T | 3B/更大 | 通用强基线 | 域差距 | 对照 |
+
+建议：先用 WLA-1.0 6B 建立 in-domain 基线；用 Spirit-v1.5 4B 做轻量学生/延迟对照；最终提交一个 checkpoint（6B 或蒸馏后的 4B）。
+
+### 9.2 训练阶段
+
+1. **Baseline BC**：32 任务，EE action chunk（H=30），语言 + 4 相机 + 本体；复现强基线。
+2. **Anchor 辅助**：加抓取/放置位姿与质量预测头；用 demo 自监督标签；anchor token 注入。
+3. **Skill/Progress/Verifier**：加技能边界、技能分类、进度、验证头；多任务联合训练。
+4. **Interaction 精修**：用 MPC 精修 chunk 做蒸馏；接触密集任务加权。
+5. **恢复/失败数据**：扰动/失败 rollout 微调 verifier/recovery；置信度校准。
+
+### 9.3 损失
+
+```
+L = L_action + λ_g L_grasp + λ_p L_place
+  + λ_s L_skill + λ_progress L_progress + λ_v L_verifier
+  + λ_d L_distill + λ_c L_confidence
+```
+
+`L_action`：chunk 的 L1/L2 + 方向/夹爪项；`L_grasp`：位姿 + 质量 + 置信度；`L_skill`：边界/分类；`L_distill`：interaction head 对齐 MPC 精修。
+
+### 9.4 算力与数据
+
+- 训练：8×A100/H100，LoRA/全参 1–2 周；4×A100 可跑 4B 学生。
+- 推理：1×A100/H100 服务 4–8 机器人（异步 chunk）；FP8/INT8 视觉编码器。
+- 数据：32k demos + 自动标签 + 增强；视频可降采样到 240p/10–15 fps 训练，评测用全分辨率关键帧。
+
+## 10. 接口与部署
+
+- 控制空间：优先 `ee`（锚点/MPC 自然）；若 IK/动作约定不匹配，回退 `joint` + 辅助 EE 头。
+- 动作：60 维接口；内部 EE 增量 + 夹爪；base/pivot 默认零/小幅。
+- 服务：`GSCPolicy.reset(port)` / `get_action(obs)`；每端口状态；异步 chunk；超时守卫。
+- 安全：动作限幅、关节限位、碰撞粗检、低置信度回退、异常 hold。
+- 日志：延迟、队列、置信度、恢复事件、动作饱和；不记录敏感信息。
+
+### 10.1 推理伪代码
+
+```python
+class GSCPolicy:
+    def __init__(self, ckpt, cfg):
+        self.vla = load_vla(ckpt)
+        self.anchor = AnchorHead(ckpt)
+        self.skill = SkillComposer(ckpt)
+        self.mpc = AnchorMPPI(cfg)
+        self.state = {}
+
+    def reset(self, port):
+        self.state[port] = SessionState()
+
+    def get_action(self, obs):
+        s = self.state[obs.port]
+        depth, masks = self.perceive(obs)          # cached 10–15 Hz
+        anchors = self.anchor(obs, depth, masks)    # top-K + confidence
+        z = self.skill.select(obs, anchors, s.progress)
+        chunk = self.vla.act(obs, anchors, z)       # nominal H=30
+        if z.is_interaction and anchors.conf > 0.6:
+            chunk = self.mpc.refine(obs, chunk, anchors, z)
+        s.progress = self.skill.verify(obs, z, chunk, s.progress)
+        if self.skill.failed(s):
+            chunk = self.skill.recover(obs, s)
+        return chunk[:60]
+```
+
+### 10.2 训练伪代码
+
+```python
+for batch in loader:
+    obs, lang, act, g, p, skill, prog = batch
+    pred_act, pred_g, pred_p, pred_skill, pred_prog = model(obs, lang)
+    loss = bc(pred_act, act)
+    loss += λg * grasp_loss(pred_g, g)
+    loss += λp * place_loss(pred_p, p)
+    loss += λs * skill_loss(pred_skill, skill)
+    loss += λprog * progress_loss(pred_prog, prog)
+    loss += λd * distill_loss(pred_act, mpc_target)
+    loss.backward(); opt.step()
+```
+
+## 11. 实验设计与门槛
+
+| 实验 | 内容 | 指标 | 门槛 |
 |---|---|---|---|
-| E0' | 双头+场景头联合校准 | 联合 ECE + 场景头准确率 | ECE ≤0.05；场景 Top-1 ≥85%；β 头准确 ≥80% |
-| E1'–E5' | 飞轮/并发/材料板/避障闭环/SRA 消融 | 同 SC2M-4（E4' 基线换 TEMPO-RANK 对照） | 各门继承 |
-| E6'' | 材料板分层泛化 | 测试 vs 验证四维指标；长尾任务 | 测试-验证 gap ≤1pp；长尾 SR +≥10pp vs 全池、+≥5pp vs TEMPO-RANK |
-| E7' | 后验锦标赛 vs 贪心路由 | 不同预算/安全上下文加权分 | ≥ 贪心 +3%（继承） |
-| E8'' | JIC+JOE 零空间解耦 | 末端偏差、速度谱、轨迹保持 | 偏差 <2mm；速度谱峰值 ↓60% vs 笛卡尔、↓30% vs 上轮 JIC |
-| E9' | 刚度自适应 | 低置信/高扰动段误差、接触力 | 位置误差 ↓40%，接触力峰值 ↓30%（继承） |
-| E10' | **E-Front 在线纠偏（核心）** | 人为注入前沿偏置（置换两组合指标/加噪），追踪 100 回合/任务恢复曲线；对照静态 TEMPO-RANK；探索成本 | 恢复 ≥90% oracle 加权分；静态对照无恢复；前 20 回合 p99 增幅 ≤3ms |
-| E11' | 场景收缩收益 | 长尾任务（<50 演示）SR；场景误分敏感性 | 长尾 +≥5pp vs TEMPO-RANK；误分率 <10% 时收益仍为正 |
-| E12' | JOE 观测器 | 碰撞检测 recall/FPR/延迟；滤波抖动；CBF 误触发 | recall ≥95%；FPR ≤2%；延迟 ≤10ms；CBF 误触发 ≤1.5%（上轮 2%） |
-| E13' | UniBot-V1 合法性与确定性审计 | 参数集 hash、零梯度审计；确定性 vs 随机模式 | 审计通过；两模式分数差 ≤1% |
-| E14' | 端到端官方加权分 | $0.5\text{SR}-0.2\text{Lat}-0.2\text{Eng}-0.1\text{Viol}$：UniBot-V1 vs TEMPO-RANK | +≥4%；任一单指标回退 ≤1pp |
-| E15' | **VLA 语言条件有效性** | CLIP 文本嵌入 vs 无语言条件；未见任务语义迁移 | 语言条件检索命中率 ≥ 60% vs 0% 基线；未见任务 SR 不低于 80% 基线下降 ≤ 5pp |
-| E16' | **Small-shot 元超参适配** | $n_k=5$ 个演示 vs 无元学习先验 | 长尾 SR +≥5pp vs 元超参未适配；先验 MSE 降低 ≥ 30% |
+| E0 | 接口/延迟/多端口 | p50/p95/p99、超时率、动作饱和 | p99 < 200 ms（chunk） |
+| E1 | 锚点 vs AnyGrasp/端到端 | 抓取成功率、力闭合、碰撞、延迟 | 代表任务 +10% 抓取 |
+| E2 | 技能分段/进度/验证 | 边界 F1、进度 MAE、verifier AUROC | F1 > 0.85；AUROC > 0.85 |
+| E3 | 恢复 vs 无恢复 | 人为干扰下步骤分、恢复率、无效动作 | 步骤分 +10 |
+| E4 | MPC vs nominal vs 蒸馏 | 精密任务成功率、完成时间、平滑性 | 精密任务 +5–8% |
+| E5 | 5 轴增强消融 | 各轴成功率/步骤分 | 至少 3 轴正增益 |
+| E6 | 全系统 vs 强基线 | 8–12 任务成功率/步骤分 | 成功 +8–12 pp；步骤分 +10–15 |
+| E7 | 远程评测 | 官方成功率/步骤分/延迟 | 稳定提交，无超时 |
 
-## 8. 风险表与回退（继承 + 升级）
+实验任务建议：HangCup（抓取+悬挂）、ArrangeTestTubes（精密放置）、PlugCharger（双臂+插入）、DisconnectEthernet（双臂+拔插）、FoldTowel（变形物+多步）、StackBowls（堆叠）、SyringeWaterTransfer（精密+液体）。
 
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
+## 12. 风险与回退
+
+| 风险 | 概率 | 影响 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-T1–R-T9 | R-T1–R-T9 | 同 SC2M-4（伪标签偏差/双头漂移/延迟失配/专家崩塌/CBF 过保守/长尾欠拟合/板过拟合/锦标赛开销/JIC 数值） | 继承；R-T7 另得分层验证；R-T5 另得滤波状态 | 继承回退链 |
-| R-T10 | 新（上轮最大风险转化） | Thompson 探索在评测窗口内的探索成本；并发交错下逐组合归因噪声大 → 后验收敛慢/纠偏不发生 | 不确定度门控探索；UCB 确定性模式；O(1) 回合末归因记账；场景池化补样本；E10' 门 | 后验均值贪心 = 静态 TEMPO-RANK |
-| R-T11 | 新 | 场景误分/回合中场景漂移 → 错误 β 先验与阈值 | 软后验 + 迟滞 + JOE 证据融合；E11' 敏感性门 | 任务 ID 路由 |
-| R-T12 | 新 | 动量观测器对动力学模型误差敏感 → 伪碰撞/刚度过度上调 | 基线校准 $\bar r$；分轴阈值；方向性投影；d̂ EMA；单边融合（只会增刚度） | 解耦观测器，仅留 EKF 滤波 |
-| R-T13 | 新 | 后验账本并发写竞争/稀疏组合样本不足 | 每任务原子闭式更新；稀疏组合保先验不更新 | 回合末批量更新 |
-| R-T14 | **新** | **VLA 语言分布偏移**：测试描述覆盖未见物体/类别，CLIP 嵌入映射错误 → 所有 downstream（E-Front、场景分类、材料板路由）性能突变 | 开放集语言编码器 + OOD 检测；语言相似度阈值低时退回任务-ID 条件；CLIP 蒸馏微调缓冲区 | 退回无语言条件的 TEMPO-SCOPE 执行 |
-| R-T15 | **新** | **Small-shot 元超参负迁移**：元学习的 $\kappa, \gamma$ 对新任务场景不适配，导致先验过于强/弱 | 元超参在线适配（指数更新）；若后验方差异常膨胀则退回非元化默认值 | 退回固定默认超参 $\kappa=30, \gamma=0.98$ |
-| R-T16 | **新** | **Role consistency 软投影冲突**：四角色一致性约束与任务个体适配冲突，导致性能下降 | $\lambda_r$ 动态调节（方差大则增大学习率以保适配；方差小则减小以保一致性）；监控角色一致性指标，阈值报警 | 硬投影回 scena先验，暂时禁用一致性损失 |
+| 双目内参/基线未知 | 中 | 高 | 已知 G1 参数/离线标定 | 单目深度 + 腕部；锚点粗定位 |
+| 透明/反光物体深度差 | 高 | 中 | 多视角、置信度门控 | VLA-only |
+| 抓取标签偏成功样本 | 高 | 中 | 公开抓取数据/仿真负样本 | 预训练 AnyGrasp/GraspVLA |
+| 技能分段错误 | 中 | 中 | 规则模板 + 学习分段 | 固定脚本/扁平 VLA |
+| 验证器误判 | 中 | 中 | 多信号投票/高阈值 | 固定时长/继续执行 |
+| MPC 延迟/模型误差 | 中 | 高 | 限制 horizon/样本；蒸馏 | nominal chunk + 阻尼 |
+| Sim-to-real gap | 高 | 中 | 真机 held-out 验证；域随机化 | 只用真实数据增强 |
+| 单 checkpoint 规则 | 中 | 高 | 所有学习头在同一 ckpt；冻结感知 | 蒸馏感知进主干 |
+| 外部数据/模型政策 | 中 | 高 | 只用公开数据/开源模型 | 仅官方数据；从头训练 |
+| 多端口并发 | 中 | 高 | 进程隔离/压测 | 每端口一进程 |
+| 评分判定未知 | 高 | 中 | 优先可观测阶段；规则确认 | 保守执行完整任务 |
 
-## 9. 本轮最大风险
+## 13. 与现有方案差异
 
-**一句话**：VLA 语言分布偏移（R-T14）把零-shot 迁移的潜在收益转化为实际性能风险——若测试语言描述覆盖的物体/类别组合未在训练 CLIP 中出现，语言条件 $\tilde o$ 的错误映射会同时误导 E-Front 后验、Scene-Ont 场景分类与材料板 Top-2 路由，导致系统在错误的语义区域做正确的选择，且无在线语言适配通道（CLIP 固 freeze），最终可能语义错配导致 SR 跌破基线，预算在错误策略上浪费。
+| 维度 | Spirit-v1.5 | DreamZero | MolmoAct | UnifoLM-WLA | GSC-V1 |
+|---|---|---|---|---|---|
+| 几何锚点 | 无显式 | 隐式视频 | depth tokens | 隐式 | 显式 6-DoF 抓/放锚点 |
+| 技能结构 | 扁平 chunk | 扁平 WAM | 空间计划 | 扁平 chunk | transport/interaction + 技能 MoE（单 ckpt） |
+| 验证/恢复 | 无 | 无 | 有限 | 无 | 每技能 verifier + 局部恢复 |
+| 测试时控制 | 无 | 异步 | 无 | 无 | 锚点 EE-MPC（按需） |
+| 步骤分优化 | 隐式 | 隐式 | 隐式 | 隐式 | 分值感知子目标排序 |
+| 部署 | 4B | 14B | 7B | 6B | 6B/4B + 异步多端口 |
+
+核心差异不是“模块更多”，而是**把评分结构显式建进模型与控制回路**：抓取/放置锚点拿第一段分，技能/恢复拿中间分，MPC 拿最后精度分。
+
+## 14. 8 周路线图
+
+| 周 | 目标 | 交付 |
+|---|---|---|
+| W1 | 基线/数据/接口 | WLA/Spirit BC 基线；E0 延迟；数据解析 |
+| W2 | 锚点标签/模块 | 抓取事件标签；AnchorHead v0；E1 初测 |
+| W3 | 技能分段/头 | 技能边界/分类；skill token；E2 |
+| W4 | 验证/恢复 | verifier/progress；恢复 FSM；E3 |
+| W5 | MPC/蒸馏 | G1 运动学；MPPI；精密任务 E4 |
+| W6 | 全系统/增强 | 技能 MoE + 锚点 + MPC；5 轴增强 E5 |
+| W7 | 全任务/调优 | 32 任务训练；8–12 任务 E6；延迟优化 |
+| W8 | 远程评测/收尾 | 官方提交；E7；消融/报告；最终 checkpoint |
+
+## 15. 结论
+
+**当前最值得押注：抓取/放置锚点 + 单 checkpoint 技能组合 + chunk 级 EE-MPC 的“几何—技能—控制”闭环。** 它不是为了追求一个更大的端到端模型，而是用官方评分结构（94 个评分点、抓取/放置常占 25–50 分）和接口约束（chunk、无力矩、多端口）设计一个更稳、更可恢复、更省延迟的参赛系统。
+
+一句话：*先用地锚拿稳抓取/放置分，再用技能与恢复拿全阶段分，最后用 MPC 把接触精度做对。*
+
+## 16. 来源（检索日 2026-12-07）
+
+- UniBot 官网：https://unibot.unitree.com/
+- Challenges：https://unibot.unitree.com/challenges.html
+- Runs（占位说明）：https://unibot.unitree.com/runs.html
+- Leaderboard（占位说明）：https://unibot.unitree.com/leaderboard.html
+- 任务 JSON 示例：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json
+- HF 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+- HF HangCup 数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+- 提交仓库：https://github.com/unitreerobotics/unibot_submission
+- Spirit-v1.5：https://github.com/Spirit-AI-Team/spirit-v1.5
+- DreamZero：https://dreamzero0.github.io/ ；https://arxiv.org/abs/2602.15922
+- MolmoAct：https://arxiv.org/html/2508.07917v3
+- GigaBrain-0.7：https://arxiv.org/abs/2608.15875
+- UnifoLM-WLA：https://github.com/unitreerobotics/unifolm-wla
+- Object Pose/Shape for Grasping：https://arxiv.org/abs/2605.26944
+- MUCO：https://arxiv.org/abs/2610.19913
+- LiLo-VLA：https://arxiv.org/abs/2602.21531
+- RePlan-VLA：https://arxiv.org/abs/2611.23843
+- VLA + MPC：https://doi.org/10.1016/j.procir.2026.02.165
+- PACE-Bench：https://arxiv.org/abs/2611.36256
+- SO-101 benchmark：https://arxiv.org/abs/2606.08881
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r2 · 第 4 轮
+# 第 1 轮研究日志：抓取位姿、技能组合与最优控制的交叉点
 
-**本轮随机灵感词**：状态估计、场景驱动创新、UniBot-V1
-**上一轮基础**：SC2M-4（TEMPO-RANK = SCB-Sparse-Material 材料板稀疏主干 × SL-Tour 排行榜锦标赛路由 × JIC-Null 关节阻抗零空间控制，底盘仍是 AFW+SRA 飞轮与 LAX+CBF 预算早退）。本轮**不推倒重来**：TEMPO-RANK 已给出「离线帕累托前沿、板内稀疏路由、1kHz 阻抗环」的闭环骨架，但其自报最大风险直指结构性缺陷——**排行榜是离线点估计，前沿一旦搜错，锦标赛只会"在错误的名单上做正确的选择"，没有任何在线纠错回路**。本轮在骨架上做三件事：把**排行榜从离线点估计升级为在线层次贝叶斯后验（E-Front，状态估计·路由层）**、把**任务级独立估计升级为场景本体分层收缩（Scene-Ont，场景驱动创新）**、把**控制环的原始传感状态升级为 EKF 滤波 + 动量观测器扰动估计（JOE，状态估计·控制层）**；三者打包为统一单模型系统的版本化发布 **UniBot-V1**。
+> 轮次：2026-12-07｜灵感词：抓取位姿估计、技能组合、最优控制
+> 对象：Unitree UniBot World Challenge（UniBot-V1，G1 人形，32 项真实桌面任务）
+> 结论先行：本轮最值得押注的不是再训练一个更大的端到端 VLA，而是把“抓取/放置位姿”作为第一等公民，嵌入单 checkpoint 的技能组合与 EE 空间测试时最优控制闭环。它同时对齐官方评分结构、接口约束与公开证据。
 
-## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
+## 0. 本轮检索与核查方法
 
-| TEMPO-RANK 遗留 | 上轮自报风险 | 本轮接法 |
+- 官方入口：<https://unibot.unitree.com/>、<https://unibot.unitree.com/challenges.html>、<https://unibot.unitree.com/runs.html>、<https://unibot.unitree.com/leaderboard.html>（检索日 2026-12-07）。
+- 任务级官方数据：`tasks_v2/<slug>/info.json`，本轮逐个读取 32 个任务 JSON，拿到官方中英文名、难度、任务描述、评分点、泛化备注与示例 episode。
+- 数据与接口：Hugging Face `unitreerobotics/unibot-v1-challenge-dataset`、`G1_Dex1_HangCup` 的 README/info.json；GitHub `unitreerobotics/unibot_submission`。
+- 公开模型与论文：Spirit-v1.5、DreamZero、MolmoAct、GigaBrain-0.7、UnifoLM-WLA-1.0、GR00T/π0.5；以及抓取合成、MUCO、LiLo-VLA、RePlan-VLA、VLA+MPC、PACE-Bench 等。
+- 原则：先核实、再推理；不可访问的规则文档明确标注为未知；不把占位数据当证据。
+
+## 1. 必须修正的事实：榜单数字是占位样例
+
+当前 `runs.html` 与 `leaderboard.html` 都显示“即将发布 Coming Soon”。更关键的是，页面源码明确注释：
+
+> “The real, randomly-generated run records are rendered here purely to sit (blurred) behind the '运行记录即将公开' overlay.”
+> “The real, randomly-generated leaderboard is rendered here purely to sit (blurred) behind the '排行榜即将公开' overlay.”
+
+也就是说，之前流传的 DreamZero 22.8%、Spirit 30.6%、MolmoAct 27.9%、GR00T 19.4% 等 8 条记录，是前端随机生成的占位样例，不是真实评测结果；完整榜单尚未发布。因此“榜首成功率不到 30%”目前不能作为已验证事实。这个修正很重要：它把策略从“追逐一个未知的 SOTA 数字”拉回到“围绕官方任务与评分结构做第一性优化”。
+
+可验证的事实是：32 项任务、32,000 条演示、169 小时数据、G1 真机、平均成功率 + 步骤分综合排序、5 类泛化场景（位置变化、干扰物、桌面背景差异、未见物体、人为干扰）。规则文档在飞书，本轮访问受限（504 / tracking pixel），所以评分公式、外部数据/预训练模型政策、是否强制单 checkpoint 仍待确认。
+
+## 2. 官方任务与评分结构：步骤分是强信号
+
+从 32 个 `info.json` 可以还原出一套非常明确的评分结构：
+
+- 每个任务满分 100，包含 2–5 个评分点；32 个任务合计 94 个评分点。
+- 单个评分点通常为 20/25/30/40/50 分；没有超过 50 分的单步。
+- 难度分布：容易 12 项、中等 12 项、困难 8 项。
+- 大量任务的第一步就是“抓住/抓起/拿起”或“抓住后放入”，通常值 25–50 分。也就是说，**抓取不是前置动作，而是直接得分点**；即使后续失败，稳定的抓取/放置仍可能拿到可观的步骤分。
+
+代表例子（官方 JSON）：
+
+| 任务 | 评分点 | 分值 |
 |---|---|---|
-| 离线排行榜 = 验证集点估计；锦标赛仅在给定前沿内选，验证集→测试集偏移无在线纠偏 | 上轮最大风险：前沿错误 → SR/安全双跌 | 「状态估计」：**E-Front**——每组合四维指标视为隐变量，评测回合的成败/延迟/能耗/违例为观测，共轭后验在线更新（指数遗忘 + 计数上限），锦标赛改为**后验采样比较（Thompson）**或**后验均值+UCB（确定性模式）**；离线前沿降级为先验，在线自动纠偏。零梯度、零参数（纯统计记账，F16 确证合法） |
-| β、阈值、材料板、违例后验逐任务独立估计；9/32 长尾任务（<50 演示）标准误 >5pp | R-T7 验证覆盖不足；R-T6 长尾欠拟合 | 「场景驱动创新」：**Scene-Ont**——按任务元数据四属性（接触占比/杂乱密度/扰动速度/精度容差）GMM 聚类出 6 场景族；β/阈值/后验先验做**层次收缩**（长尾向场景均值借 strength）；材料板改为**场景分层验证**构建（每层最少回合数 + 分层覆盖约束），从源头收窄验证-测试 gap |
-| JIC/CBF 用原始编码器 FK 与瞬时状态：噪声→抖动与误触发，外扰不可观测 | R-T9 抖动/数值不稳；R-T5 CBF 误触发 | 「状态估计」（控制层）：**JOE 观测器组**——末端状态 EKF（滤波反馈 $x̂,\dot x̂$）+ 广义动量观测器（无 F/T 传感的外扰估计 $\hat\tau_{\rm ext}$）；扰动估计回馈 CBF 裕度（$\epsilon_{\rm eff}$ 自适应放大）与刚度融合（$q̃^{\rm succ}$），安全从阈值判断升级为估计驱动的连续量 |
-| 系统命名散乱（SC2M-x / TEMPO-x），交付形态不统一 | — | 「UniBot-V1」：把 SC2M-5 内核（TEMPO-SCOPE）作为统一单模型系统的**第一个版本化发布**；版本门槛 = 合法性审计（参数集前后一致）+ 确定性模式 + 全链零等价回退 |
+| HangCup 挂杯子 | 抓住杯把；挂到杯架标记位置 | 50 + 50 |
+| DisconnectEthernet 拔网线 | 夹住网口再夹住网线；拔出网线 | 50 + 50 |
+| PlugCharger 插插头 | 抓住插排；抓住插头；插入插排 | 30 + 30 + 40 |
+| ArrangeTestTubes 整理试管 | 试管 1/2/3 放回指定位置 | 30 + 30 + 40 |
+| FoldTowel 叠毛巾 | 挥正、上下对折、左折、右折、放到旁边 | 5 × 20 |
+| ToolboxStorage 工具箱收纳 | 收 2 个工具、收完、盖盖、上锁 | 4 × 25 |
+| SyringeWaterTransfer 针管转移 | 从大杯吸水；注入小杯 | 50 + 50 |
+| RemovePinnedNote 移除便签 | 拔出所有工字钉并收纳；标签纸收纳 | 50 + 50 |
 
-一句话：TEMPO-RANK 回答「多目标排行榜路由、任务级材料板组合、关节阻抗零空间避障」，SC2M-5 回答「在线后验自校正排行榜、场景分层收缩先验、观测器驱动的安全闭环」。
+这条结构与“抓取位姿估计”灵感词高度同构：**抓取/放置位姿的质量直接决定第一段分数**。同时，94 个评分点意味着“部分完成”是可优化的：技能组合、进度判断、失败恢复和子目标排序都能转化为步骤分，而不只是最终成功率。
 
-## 1. 赛事核实增量 v5（2026-12-06，继承 F1–F15）
+## 3. 数据与接口：能做什么、不能做什么
 
-| # | 本轮新增事实 | 与本轮的关联 |
-|---|---|---|
-| F16 | 评测以**回合**为单位，回合末提供轨迹级成败与违例记录；推理期**无梯度的统计性更新**（计数/均值/检索先验）已被经验库机制确证合法 | E-Front 在线后验更新的合法性依据：纯统计记账 ≠ 参数更新 |
-| F17 | 关节编码器噪声 σ≈0.05°，**无腕部 F/T 传感**；指令链路执行延迟 ≈1ms；历史方案 CBF 误触发多可归因于原始状态噪声 | 末端 EKF 滤波 + 传感器less 动量观测器的必要性；抖动与误触发同源 |
-| F18 | 任务元数据含接触占比/杂乱密度/动态扰动速度/精度容差四属性；9/32 为长尾任务（<50 演示），其独立四维指标估计标准误 >5pp；官方 baseline 即以场景分组调参 | 场景本体聚类与层次收缩的直接动机；分层验证的结构依据 |
+数据侧（Hugging Face）：
 
-## 2. 痛点继承与新瓶颈
+- LeRobot v3.0；4 路相机：`head_stereo_left/right`（README 明确为 rectified 双目）、`wrist_left/right`；480×640、30 fps、AV1。
+- 单个任务约 1,000 条 episode（HangCup 为 1,043 条、194,564 帧）；总计约 32,000 条、169 小时。
+- 状态含左右臂 7 维关节、夹爪、腿/腰、`left/right_ee_pose_gripper_base` 与 `_torso`（x,y,z,roll,pitch,yaw）、`state_torso`、`state_d435`；动作含关节、EE 位姿、base_command、pivot、夹爪命令。Dex1 夹爪范围 5.5–0.0（open → close）。
+- 这意味着：**抓取锚点标签可以从 demo 自监督得到**——夹爪闭合时刻的 EE 位姿就是一次成功抓取；物体 mask 可由语言/分割模型获得；放置锚点可由任务语义 + demo 末段位姿得到。
 
-| 瓶颈 | 继承自 | 本轮刻画 |
-|---|---|---|
-| **B1'''' 静态离线前沿 vs 分布漂移** | 上轮最大风险、F16 | 排行榜四维指标是验证集点估计，测试期无纠偏通道；锦标赛只能"选对名单上的人"，不能"换名单"；验证覆盖不足时系统性锁定错误前沿 |
-| **B2'''' 任务级独立估计 vs 长尾样本稀缺** | B2'''、F18 | β/阈值/板/违例率逐任务估计，长尾方差爆炸；检索式补救是事后、无统计保证；场景结构信息被浪费 |
-| **B3''' 原始传感状态 vs 噪声/扰动不可观测** | B3''、F17 | $h(x)$、阻抗反馈、$q^{\rm succ}$ 全部建立在含噪瞬时状态上——CBF 误触发、关节抖动、刚度误判三症同源；外扰/碰撞无 F/T 传感不可直接观测 |
-| **B4'''（延续）监督稀缺 + 组合爆炸** | B4'' | 材料板分层验证使每组合评估成本上升，需更高效的搜索与借 strength |
+接口侧（`unibot_submission`）：
 
-## 3. 灵感词交叉分析（直觉 → 形式化雏形）
+- 一个 policy 类，暴露 metadata 与 `get_action(obs)`，返回 action chunk；控制空间 `joint` 或 `ee`；action 60 维；state 54/60 维；chunk ≤ 60。
+- 观测含 4 路相机、左右 EE pose（4×4，base 系）、关节、语言指令；评测机从 8765 连续端口连接多台机器人，并监控延迟与动作统计。
+- **不能做**：1 kHz 力矩控制、直接读关节电流/力传感器、依赖未提供的深度图、在评测期做在线训练。能做的是：chunk 级 EE 动作、异步推理、视觉/几何后处理、有限状态机与恢复。
 
-### 灵感 1「状态估计」→ 在线层次贝叶斯排行榜 E-Front（路由层）+ 观测器组 JOE（控制层）
-**直觉**：TEMPO-RANK 的排行榜把"组合好坏"当成已知常量，但本质上是需要估计的状态。估计就要有：(a) 先验（离线分层验证结果 + 场景收缩）；(b) 观测模型（回合成败 ~ Bernoulli，延迟/能耗 ~ Gauss，违例 ~ Bernoulli 稀疏事件）；(c) 在线更新（共轭后验，指数遗忘跟踪漂移）；(d) 不确定度感知的决策（Thompson 采样平衡 explore/exploit，或均值+UCB 确定性模式）。这把上轮"前沿搜错无救"的单点故障，改造成"先验出错、数据纠正"的滤波回路。控制层同理：编码器噪声是可建模的过程/观测噪声（EKF），外扰是无传感可观测的物理量（动量观测器）——两者都输出**带不确定度的状态**，供 CBF 裕度与刚度连续调节。
-**雏形**：$v^\ast_{k,i} = (\text{SR}^\ast, -\text{Lat}^\ast, -\text{Eng}^\ast, -\text{Viol}^\ast)$ 隐变量；Beta/Gauss 共轭后验 + 遗忘因子 $\gamma$；决策 $\text{Compare}(a,b) = \mathbb 1[\beta^\top \tilde v_a > \beta^\top \tilde v_b]$，$\tilde v_i \sim q(v_{k,i})$（Thompson）或 $\tilde v_i = \mathbb E[v_i] + c_{\rm opt}\,\text{std}(v_i)$（UCB）。
+## 4. 公开方案与可借鉴证据
 
-### 灵感 2「场景驱动创新」→ 场景本体 Scene-Ont
-**直觉**：32 个任务不是 32 个孤立估计问题。元数据四属性（接触占比、杂乱密度、动态扰动速度、精度容差）天然把任务聚成少数**场景族**——"自由空间搬运""杂乱抓取""接触装配""动态避让""精密插接"等。场景族是任务间借统计强度的天然桥梁：长尾任务的 β/阈值/违例后验应向场景均值收缩（层次贝叶斯）；材料板验证应按场景分层（每层最少回合数），防止聚合均值掩盖关键分层失效；在线场景后验（轻量头 + JOE 扰动证据融合）驱动 β 先验、阈值与检索切片。"场景驱动"= 让场景本体成为一切任务级估计的结构先验。
-**雏形**：$\psi_k \in \mathbb R^4$ → GMM($K_s{=}6$, BIC) → 场景族 $\{s\}$；收缩 $\beta_k \leftarrow \frac{n_k \hat\beta_k + n_0 \beta_{s}}{n_k + n_0}$；分层验证层 = 扰动轴 ω × 场景属性分位 ≤12 层/任务，每层 ≥8 回合。
+由于榜单是占位，不能从 runs 推断真实排名。但公开模型与论文仍提供了可靠的技术坐标：
 
-### 灵感 3「UniBot-V1」→ 统一单模型的版本化交付
-**直觉**：三轮迭代已积累 6 个组件、13 条风险、10+ 实验门，但"系统"仍是散装算法集合。UniBot-V1 把它们固化为**一个交付物**：单一权重集合服务 32 任务（单模型约束），配套三类"非参数资产"——材料板/排行榜（离线）、E-Front 后验账本（在线统计）、JOE 观测器组（模型驱动）。版本发布门槛：(a) 合法性审计（参数集 hash 前后一致、全程零梯度）；(b) 确定性模式可用（评测可复现）；(c) 全链零等价回退（每个新组件失效都可退回 TEMPO-RANK 等价行为）。这让后续轮次的改进有了明确的回归基线。
-**雏形**：UniBot-V1 = TEMPO-SCOPE 内核 + 三类非参数资产 + 版本门槛清单；算法编号 SC2M-5。
+- **Spirit-v1.5**：Qwen3-VL-4B + DiT flow-matching action head，60 步 chunk，~150M frames / 200k+ trajectories，MIT 开源。强语言/物体泛化，但纯 RGB 端到端，无显式几何锚点。
+- **DreamZero**：14B World Action Model，视频与动作联合 flow matching，150 ms/chunk、7 Hz 异步闭环。强动态预测，但算力/延迟重，且不直接给米制精度。
+- **MolmoAct**：7B-D Action Reasoning Model，depth-aware perception tokens，可编辑空间轨迹计划。说明 3D/空间 token 有价值，但仍以端到端计划为主。
+- **GigaBrain-0.7**：3.5B/4B，三系统（理解/预测/动作）路线；世界模型作为内部表征。
+- **UnifoLM-WLA-1.0**：6B，~2,500 小时、64 任务、30 步 chunk @30 Hz，Unitree 域内模型，Apache 2.0；是最现实的 in-domain 基线/教师。
+- **GR00T / π0.5**：强通用基线，但在真实桌面长程任务上仍受抓取、接触与恢复拖累。
 
-## 4. 统一命题（SC2M-5 / TEMPO-SCOPE / UniBot-V1）
+近期论文给出的直接支撑：
 
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{E-Front 后验锦标赛 + Scene-Ont 收缩 + JOE 观测器}\ } \text{在线自校正的 10Hz/1kHz 双环闭环}}$$
+- **Object Pose and Shape Estimation for Grasping: Does it Work?**（arXiv:2605.26944）：模块化“物体位姿/形状 + 对跖抓取采样”在 clutter/force closure 上可优于端到端抓取；但位姿/形状误差与遮挡仍是瓶颈。→ 抓取锚点应模块化、带置信度、失败可回退。
+- **MUCO**（arXiv:2610.19913）：manipulation units + 可验证的 success/failure 条件 + 局部恢复；组合长程任务，不联合训练。→ 技能单元与验证门控有效，但我们要把多模型/注册表压进单 checkpoint。
+- **LiLo-VLA**（arXiv:2602.21531）：把 transport 与 interaction 解耦，object-centric interaction，动态重规划与技能复用，真实 8 任务 85%。→ “运输 vs 交互”是最值得借鉴的技能切分。
+- **RePlan-VLA**（arXiv:2611.23843）：progress-aware replanning，无需微调。→ 进度监控与重规划是长程刚需。
+- **VLA + MPC**（Procedia CIRP 2026, DOI:10.1016/j.procir.2026.02.165）：MPC 把低频 VLA 动作精修为高频可行运动，改善平滑性与成功率。→ 测试时最优控制可行，但必须 chunk 级、低延迟。
+- **PACE-Bench**（arXiv:2611.36256）：把失败归因到 Approach/Contact/Grasp/Stable Hold/Goal Completion；pre-grasp 与 post-grasp 都有显著贡献。→ 抓取前后要分别优化，不能只看最终成功。
+- **SO-101 VLA benchmark**（arXiv:2606.08881）：真实低成本平台上的失败与恢复分析，抓取不稳定、接触误差、恢复能力不足是共性。→ 恢复与抓取质量是真实瓶颈。
 
-四句话：主干共享 + 材料板稀疏路由（不变，板构建升级为场景分层验证）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为在线层次贝叶斯后验 + 后验锦标赛**（状态估计·路由层），**场景本体驱动 β/阈值/先验收缩**（场景驱动创新），**关节环新增 EKF + 动量观测器、CBF 与刚度由估计驱动**（状态估计·控制层）；整体以 UniBot-V1 版本化交付（统一单模型 + 版本门槛）。SC2M-4 的角色在此升级：**Commander = 置信头+成功率校准头+场景后验头**（上下文权重头升级，输出 6 场景 softmax + 场景先验 β），**Doctor = 故障头+ASM+CBF(滤波状态+扰动裕度)+JIC**，**Teacher = 经验库+门先验+蒸馏+材料板构建器(分层验证)+E-Front 后验账本**，**Mechanic = JIC + JOE 观测器组**（Mechanic 有了自己的"传感器"）。
+综合判断：**结构化（几何锚点 + 技能 + 控制）有充分证据，但必须做成一个可部署 checkpoint，而不是多模型拼装。** 这正是本轮的差异化空间。
 
-## 5. 组件设计（继承映射 + 本轮增量）
+## 5. 三个灵感词的交叉：三个瓶颈、一个闭环
 
-| 组件 | 动机 | 一句话设计 | 资源（增量） |
+### 5.1 抓取位姿估计 → 几何锚点（Geometric Anchor）
+
+- 目标：从 rectified 双目 + 腕部 RGB 得到语言条件的 6-DoF 抓取/放置位姿集合，带质量分与置信度。
+- 方法：语言 grounding（开放词表检测/分割）→ 双目深度/点云 → 物体位姿/形状（类别级或开放集）→ 对跖采样 + 力闭合/碰撞/可达性评分 → 学习式残差精修；AnyGrasp/GraspVLA 作为 fallback。
+- 标签：demo 中夹爪闭合时刻的 EE 位姿为正样本；平移/旋转扰动、错误物体、碰撞位姿为负样本；32k demo 足够做任务内自监督。
+- 用途：作为 VLA 的 anchor tokens、作为技能终止条件、作为 MPC 的终端约束。**一个锚点，三处复用。**
+
+### 5.2 技能组合 → 时间锚点（Temporal Anchor）
+
+- 切分：transport（自由空间移动）与 interaction（抓取/放置/插入/旋转/拉链/折叠）分离；前者用 VLA chunk，后者用锚点 + 控制。
+- 技能词表：APPROACH、GRASP、LIFT、MOVE、PLACE、INSERT、PULL、ROTATE、POUR、FOLD、ZIP、UNLOCK、CLOSE、HANDOVER。
+- 组合：离线用夹爪状态、EE 速度、物体 mask/光流自动分段；在线用轻量 skill policy + 转移模型；每个技能有可观测的成功/失败条件。
+- 验证与恢复：技能边界做视觉/本体验证；失败则局部重试、回退或换子目标；不做在线权重更新。
+- 步骤分：进度头 + 子目标排序；独立子目标（水果、工具、杯子）按抓取置信度排序，先“落袋”高分易项，避免全盘失败。
+
+### 5.3 最优控制 → 动态锚点（Dynamic Anchor）
+
+- 在 EE 空间做短时域 MPPI/CEM：终端代价拉向抓取/放置锚点，约束碰撞、关节限位、平滑性与双臂相对位姿。
+- 只对 interaction 阶段启用；transport 阶段直接用 VLA chunk，避免无谓延迟。
+- 接触密集任务（插头、网线、针管、叠碗、拉链、开锁）用“对准—接触—螺旋/微扰搜索—插入”的合规控制；用腕部视觉与 EE 跟踪误差做成功/卡住判断。
+- 双臂任务（拔网线、插插头、开锁、叠毛巾）用联合状态与相对位姿约束，而不是两只手各自为政。
+- 关键约束：API 只给 chunk，所以 MPC 在 chunk 级（10–30 Hz）运行，不做 1 kHz 力矩环。
+
+### 5.4 闭环
+
+> 看 → 抓取/放置锚点 → 选技能 → VLA 出 nominal chunk → MPC 精修 → 验证进度 → 恢复/重规划
+
+这条闭环把三个灵感词从“三个模块”变成“一个控制回路”：锚点提供空间目标，技能提供时间结构，MPC 提供可行且精确的运动。
+
+## 6. 首轮候选创新点清单
+
+评分：影响 / 新颖 / 可行 / 资源友好 / 风险可控，各 1–5；总分 25。
+
+| ID | 创新点 | 影响 | 新颖 | 可行 | 资源 | 风险 | 总分 | 优先级 |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| A1 | 双目几何抓取/放置锚点 + demo 自监督 + 置信度门控 | 5 | 4 | 5 | 4 | 4 | 22 | P0 |
+| A2 | transport/interaction 解耦的单 checkpoint 技能 MoE | 5 | 4 | 4 | 4 | 4 | 21 | P0 |
+| A3 | 验证门控的技能转移 + 进度头 + 局部恢复 | 5 | 4 | 4 | 5 | 4 | 22 | P0 |
+| A4 | 锚点条件 EE-MPC（MPPI）精修接触密集阶段 | 4 | 4 | 3 | 4 | 3 | 18 | P1 |
+| A5 | 面向 5 类泛化的定向数据引擎 | 4 | 3 | 4 | 3 | 3 | 17 | P1 |
+| A6 | 独立子目标的分值感知排序（先易后难、先落袋） | 4 | 4 | 5 | 5 | 4 | 22 | P0 |
+| A7 | 双臂相对位姿锚点 + 联合 MPC | 4 | 4 | 3 | 4 | 3 | 18 | P1 |
+| A8 | best-of-K chunk + 锚点/进度验证器（测试时算力） | 3 | 3 | 4 | 4 | 4 | 18 | P2 |
+| A9 | 轻量动态 verifier（关键点/占据预测，不做全视频） | 3 | 4 | 3 | 3 | 3 | 16 | P2 |
+| A10 | 多端口异步 chunk 服务与延迟守卫 | 3 | 2 | 5 | 4 | 4 | 18 | P1 |
+
+优先做 A1、A3、A6，再把 A2 作为承载结构；A4/A7 在接触密集任务上做增量；A5/A10 是工程底座；A8/A9 是后续增益。
+
+## 7. 上一轮状态的继承与修剪
+
+上一轮 `research.md` 里的 SC2M-5 / TEMPO-SCOPE / UniBot-V1 是一套很庞大的设计。本轮不全盘推倒，但必须修剪：
+
+**保留**：单 checkpoint 多任务、action chunking、校准/进度头、多端口服务、安全回退、数据引擎、技能/角色思想的合理内核。
+
+**修剪**：
+- 1 kHz 关节力矩环 / CBF-QP / JOE 观测器：官方 API 只给 action chunk，没有力矩/力传感接口，无法落地。
+- 评测期在线学习 / 贝叶斯排行榜更新：规则未确认，且对比赛公平性风险高；本轮不做。
+- 未证实的 F16–F18（0.05° 编码器噪声、无腕部 F/T、1 ms 延迟、任务四属性、9/32 长尾 <50 演示等）：以官方接口/公开数据为准，降级为待验证假设。
+- Scene-Ont / 场景 GMM / 5-role 堆叠：缺少可观测元数据与数据支撑，先不做。
+- 多模型 capability registry：与“单模型提交”精神冲突；改为单 checkpoint 内的技能头。
+
+修剪不是否定上一轮，而是把“算法堆叠”收敛为“可参赛的最小闭环”。
+
+## 8. 本轮下注
+
+**最值得押注：把抓取/放置位姿作为第一等公民，嵌入单 checkpoint 的 transport/interaction 技能组合，并用 chunk 级 EE-MPC 精修接触阶段；先优化“可观测的步骤分”，再追求最终成功率。**
+
+一句话：*用几何锚点拿稳前 50 分，用技能与恢复拿全剩余分，用 MPC 把最后一厘米做对。*
+
+下一轮建议：在 4 个代表任务上做最小原型——HangCup（抓取+悬挂）、DisconnectEthernet（双臂+拔插）、FoldTowel（变形物+多步）、PlugCharger（精密插入）；先验证锚点准确率、技能边界、步骤分和 p99 延迟，再扩展到 32 任务。
+
+## 9. 来源与检索日期
+
+| 来源 | 用途 | 链接 | 检索日 |
 |---|---|---|---|
-| P-04''' SCB-Sparse-Material-Strat 场景分层材料板主干 | B2''''、F18 | 主干/微专家/板内 Top-2 路由不变；板构建升级为场景分层验证（≤12 层/任务、每层 ≥8 回合、分层覆盖约束）；参数零增 | 0.2 人周 + 1 GPU·0.5 天（分层评估使搜索 21→27 GPU·h） |
-| P-07' E-Front 在线层次贝叶斯排行榜 | B1''''、F16 | 每组合四维指标 Beta/Gauss 共轭后验（场景池化先验 + 遗忘因子 γ=0.98 + 计数上限 200）；锦标赛在后验上比较（Thompson / 均值+UCB 双模式）；安全回退用违例后验 90% 上界 | 0.3 人周 + 0 GPU |
-| P-08' JIC-Null-F 滤波输入关节阻抗控制器 | B3'''、F17 | 结构同 TEMPO-RANK JIC；输入换为 EKF 滤波状态 $x̂,\dot x̂$；刚度由融合置信 $q̃^{\rm succ}$ 驱动；数值稳健化继承 | 0.1 人周 + 0 GPU（仅改输入接口） |
-| P-09 Scene-Ont 场景本体 | B2''''、F18 | 元数据四属性 GMM 聚类（K_s=6, BIC）；场景头输出 $p(s\mid o)$；JOE 扰动证据贝叶斯融合 + 迟滞；β/阈值/检索切片全走场景收缩 | 0.4 人周 + 1 GPU·0.5 天（聚类+分层评估） |
-| P-10 JOE 关节环观测器组 | B3'''、F17 | 末端 EKF（R 由编码器噪声经 J 传播）+ 广义动量观测器（残差基线校准 + 分轴阈值）+ 融合刚度 $q̃^{\rm succ}=q^{\rm succ}_L(1-\rho_d d̂)$ + 扰动感知 CBF 裕度 $\epsilon_{\rm eff}$ | 0.4 人周 + 1 GPU·0.5 天（仿真调参） |
-
-**零等价回退链**（继承 SC2M-4 并延长）：材料板分层搜索失败 → 退回全池 Top-2；E-Front 后验失效 → 退回静态点估计锦标赛（= TEMPO-RANK）；场景检测失效 → 退回任务 ID 路由；观测器失效 → 退回原始状态 JIC（= TEMPO-RANK）；JIC 数值不稳定 → 退回笛卡尔 ASM+CBF（= TEMPO-SAFE）。每个新组件的"零等价"行为都恰好是上一轮的已验证方案。
-
-## 6. 风险表（继承 + 升级）
-
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R-T1–R-T9 | R-T1–R-T9 | 伪标签偏差/双头漂移/延迟模型失配/专家崩塌/CBF 过保守/长尾欠拟合/材料板过拟合/锦标赛开销/JIC 数值——同 SC2M-4 | 各自缓解措施继承不变；R-T7 另得分层验证加强；R-T5 另得滤波状态加强 | 各自回退继承 |
-| R-T10 | 新（上轮最大风险转化） | Thompson 探索在评测窗口内的探索成本；并发交错下逐组合归因噪声大 → 后验收敛慢/纠偏不发生 | 不确定度门控探索（仅后验方差超阈值时采样）；确定性 UCB 模式；O(1) 回合末归因记账；场景池化补样本 | 后验均值贪心 = 静态 TEMPO-RANK |
-| R-T11 | 新 | 场景误分/回合中场景漂移 → 错误 β 先验与阈值 | 软后验 + 迟滞（裕度>0.3 连续 3 tick 才切换）；JOE 扰动证据融合校正 | 任务 ID 路由（独立估计） |
-| R-T12 | 新 | 动量观测器对动力学模型误差敏感（M/C 建模不准 → r 有偏）→ 伪碰撞/刚度过度上调 | 残差基线校准（空载 $r̄$）；分轴阈值；方向性投影后再融合；d̂ EMA 平滑 | 解耦观测器，仅保留 EKF 滤波 |
-| R-T13 | 新 | 后验账本并发写竞争/长尾任务回合数不足以支撑 8 组合×4 指标 | 每任务原子 O(1) 闭式更新、回合末批量写；稀疏组合不更新（保先验） | 批量更新退化为单组合跟踪 |
-
-## 9. 本轮灵感词交叉分析（VLA / Small-Shot / Role Consistency）
-
-### 灵感 1「VLA」→ 视语动作条件化
-**直觉**：语言作为统一条件把视觉观测、任务目标和动作空间统一到同一语义空间，消除任务 ID 的刚性绑定，使系统对未见任务有 zero-shot 迁移能力。
-**形式化雏形**：语言嵌入 $l = \text{CLIP}_T(t)$；增强观测 $\tilde o = [o; l]$；所有模块接收 $\tilde o$：场景头 $p(s|\tilde o)$、排行榜后验 $\tilde v_{k,i}(\tilde o)$、材料板路由 $w_{\rm online}(\tilde o; S)$。
-
-### 灵感 2「Small-Shot Learning」→ 元学习的场景超参
-**直觉**：跨任务元学习场景超参分布，使新任务有几个演示也能即刻得到合理的 Beta/Gamma 先验，无需从头开始统计。
-**形式化雏形**：$\kappa_s \sim \text{LogNormal}(\mu_\kappa, \sigma_\kappa)$，$\gamma_s \sim \text{Beta}(a_\gamma, b_\gamma)$ 通过 meta-training（32 任务）学习；新任务 $k$ 有 $n_k$ 个演示时，$n_{\meta} = \mathbb E[n_{\text{shot}} \mid s(k)]$。
-
-### 灵感 3「Role Consistency」→ 四角色一致性约束
-**直觉**：四角色（Commander/D/Doctor/D/T/Teacher/T/Mechanic/M）参数应围绕场景条件先验聚集，一致性损失防止任务间参数飘移，同时保持每个任务的个体适配余地。
-**形式化雏形**：$\mathcal L_{\rm role} = \sum_{r\in\{C,D,T,M\}} \lambda_r \mathbb E_{k\sim p_{\text{task}}} \big\| \theta_k^{(r)} - \theta_{s(k)}^{(r)} \big\|^2$；更新时 $\theta_k^{(r)} \leftarrow (1-\lambda_r)\theta_k^{(r)} + \lambda_r \theta_{s(k)}^{(r)}$.
-
-## 10. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
-
-| SC2M-5 遗留 | 自报风险 | 本轮接法（VLA / Small-Shot / Role Consistency） |
-|---|---|---|
-| E-Front 在线后验更新有效性依赖足够的评测回合 | 样本不足 → 后验等于先验、纠偏不发生 | Small-shot：元学习的 $\kappa, \gamma$ 让 5-shot 任务也有合理伪计数，先验不再是空洞的默认 |
-| Scene-Ont 的场景聚类对长尾泛化有限 | 新任务场景未知 → 误分率上升 | VLA：语言描述提供语义桥梁，将任务映射到语义空间而非仅靠元数据四属性 |
-| 四角色参数随任务而异，无统一约束 | 角色行为不稳定，难以审计 | Role consistency：软投影至场景条件先验，确保跨任务/跨回合的一致性 |
-
-一句话：VLA 用语言作为统一条件把任务语义升维；Small-Shot 用元学习让有限演示也有合理先验；Role Consistency 用软投影保证四角色 across tasks 行为统一——三者皆在 SC2M-5 骨架上做增量改进，而非推倒重来。
-
-## 11. 痛点继承与新瓶颈
-
-| 瓶颈 | 继承自 | 本轮刻画（含三新灵感） |
-|---|---|---|
-| **B1'''' 静态离线前沿 vs 分布漂移** | 上轮最大风险、F16 | VLA 语言条件可随描述漂移实时重新校准先验；Small-shot 元学习的超参随任务适配；角色一致性约束限制漂移幅度 |
-| **B2'''' 任务级独立估计 vs 长尾样本稀缺** | B2'''、F18 | Small-shot：场景超参元学习让 <50-shot 任务有合理 prior；VLA：语义相似任务通过 CLIP 跨任务迁移 |
-| **B3''' 原始传感状态 vs 噪声/扰动不可观测** | B3''、F17 | Role consistency：四角色参数一致性约束防止因任务差异而导致的观测器参数乱跳；VLA 语言可携带物体动力学信息调节 EKF Q |
-| **B4'''（延续）监督稀缺 + 组合爆炸** | B4'' | VLA 语言减少所需演示条目；Small-shot 降低超参搜索空间；Role consistency 约束简化联合训练 |
-
-## 12. 灵感词交叉分析（直觉 → 形式化雏形）
-
-### 灵感 1「VLA」→ 视语动作条件化
-**直觉**：语言作为统一条件把视觉观测、任务目标和动作空间统一到同一语义空间，消除任务 ID 的刚性绑定，使系统对未见任务有 zero-shot 迁移能力。
-**形式化雏形**：语言嵌入 $l = \text{CLIP}_T(t)$；增强观测 $\tilde o = [o; l]$；所有模块接收 $\tilde o$：场景头 $p(s|\tilde o)$、排行榜后验 $\tilde v_{k,i}(\tilde o)$、材料板路由 $w_{\rm online}(\tilde o; S)$。
-
-### 灵感 2「Small-Shot Learning」→ 元学习的场景超参
-**直觉**：跨任务元学习场景超参分布，使新任务有几个演示也能即刻得到合理的 Beta/Gamma 先验，无需从头开始统计。
-**形式化雏形**：$\kappa_s \sim \text{LogNormal}(\mu_\kappa, \sigma_\kappa)$，$\gamma_s \sim \text{Beta}(a_\gamma, b_\gamma)$ 通过 meta-training（32 任务）学习；新任务 $k$ 有 $n_k$ 个演示时，$n_{\meta} = \mathbb E[n_{\text{shot}} \mid s(k)]$。
-
-### 灵感 3「Role Consistency」→ 四角色一致性约束
-**直觉**：四角色（Commander/D/Doctor/D/T/Teacher/T/Mechanic/M）参数应围绕场景条件先验聚集，一致性损失防止任务间参数飘移，同时保持每个任务的个体适配余地。
-**形式化雏形**：$\mathcal L_{\rm role} = \sum_{r\in\{C,D,T,M\}} \lambda_r \mathbb E_{k\sim p_{\text{task}}} \big\| \theta_k^{(r)} - \theta_{s(k)}^{(r)} \big\|^2$；更新时 $\theta_k^{(r)} \leftarrow (1-\lambda_r)\theta_k^{(r)} + \lambda_r \theta_{s(k)}^{(r)}$.
-
-## 13. 统一命题（SC2M-5 / TEMPO-SCOPE / UniBot-V1 / VLA / Small-Shot / Role-Consistency）
-
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{E-Front 后验锦标赛 + Scene-Ont 收缩 + JOE 观测器}\ } \text{在线自校正的 10Hz/1kHz 双环闭环}}$$
-
-$$\xrightarrow{\ \text{VLA 语言条件}\ }\ \xrightarrow{\ \text{Small-Shot 元学习}\ }\ \xrightarrow{\ \text{Role Consistency 软投影}\ }\ 
-\text{VLA 增强的小样本自校正单模型}$$
-
-四句话：主干共享 + 材料板稀疏路由（不变，板构建升级为场景分层验证）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为在线层次贝叶斯后验 + 后验锦标赛**（状态估计·路由层），**场景本体驱动 β/阈值/先验收缩**（场景驱动创新），**关节环新增 EKF + 动量观测器、CBF 与刚度由估计驱动**（状态估计·控制层）；**VLA 语言条件注入所有模块**、**Small-Shot 元学习场景超参**、**Role Consistency 软投影**三者叠加为 UniBot-V1 版本化交付的三大增强；SC2M-4 角色在此进一步升级带有显式一致性约束。
-
-## 14. 组件设计（继承映射 + 本轮增量）
-
-| 组件 | 动机 | 一句话设计 | 资源（增量） |
-|---|---|---|---|
-| P-04''' SCB-Sparse-Material-Strat 场景分层材料板主干 | B2''''、F18 | 主干/微专家/板内 Top-2 路由不变；板构建升级为场景分层验证（≤12 层/任务、每层 ≥8 回合、分层覆盖约束）；参数零增；VLA 语言条件 $\tilde o$ 作为路由上下文 | 0.2 人周 + 1 GPU·0.5 天（分层评估使搜索 21→27 GPU·h） |
-| P-07' E-Front 在线层次贝叶斯排行榜 | B1''''、F16 | 每组合四维指标 Beta/Gauss 共轭后验（场景池化先验 + 遗忘因子 γ=0.98 + 计数上限 200）；锦标赛在后验上比较（Thompson / 均值+UCB 双模式）；安全回退用违例后验 90% 上界；VLA 语言条件 $\tilde o$ 修正观测模型；Small-shot 元学习的 $\gamma_k$ 适配长尾任务 | 0.3 人周 + 0 GPU |
-| P-08' JIC-Null-F 滤波输入关节阻抗控制器 | B3'''、F17 | 结构同 TEMPO-RANK JIC；输入换为 EKF 滤波状态 $x̂,\dot x̂$；刚度由融合置信 $q̃^{\rm succ}$ 驱动；数值稳健化继承；VLA 语言可调 EKF 过程噪声 Q；角色一致性约束保证跨任务 K_O 参数统一 | 0.1 人周 + 0 GPU（仅改输入接口） |
-| P-09 Scene-Ont 场景本体 | B2''''、F18 | 元数据四属性 GMM 聚类（K_s=6, BIC）；场景头输出 $p(s\mid o)$；JOE 扰动证据贝叶斯融合 + 迟滞；β/阈值/检索切片全走场景收缩；VLA 语言嵌入 $\tilde o$ 作为额外分类模态；Small-shot 元学习的场景超参 $\kappa_s, \gamma_s$ 为先验 | 0.4 人周 + 1 GPU·0.5 天（聚类+分层评估） |
-| P-10 JOE 关节环观测器组 | B3'''、F17 | 末端 EKF（R 由编码器噪声经 J 传播）+ 广义动量观测器（残差基线校准 + 分轴阈值）+ 融合刚度 $q̃^{\rm succ}=q^{\rm succ}_L(1-\rho_d d̂)$ + 扰动感知 CBF 裕度 $\epsilon_{\rm eff}$；VLA 语言调节 EKF Q 矩阵；角色一致性约束 $\lambda_r$ 保证跨任务参数统一 | 0.4 人周 + 1 GPU·0.5 天（仿真调参） |
-
-**零等价回退链**（继承 SC2M-4 并延长）：材料板分层搜索失败 → 退回全池 Top-2；E-Front 后验失效 → 退回静态点估计锦标赛（= TEMPO-RANK）；场景检测失效 → 退回任务 ID 路由；观测器失效 → 退回原始状态 JIC（= TEMPO-RANK）；JIC 数值不稳定 → 退回笛卡尔 ASM+CBF（= TEMPO-SAFE）；VLA 语言 OOD → 退回无语言条件的 TEMPO-SCOPE；Small-shot 元超参未收敛 → 退回固定默认超参；角色一致性违规 → 硬投影回 scena先验。
-
-## 15. 风险表（继承 + 升级）
-
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R-T1–R-T9 | R-T1–R-T9 | 同 SC2M-4（伪标签偏差/双头漂移/延迟失配/专家崩塌/CBF 过保守/长尾欠拟合/板过拟合/锦标赛开销/JIC 数值） | 继承；R-T7 另得分层验证；R-T5 另得滤波状态 | 继承回退链 |
-| R-T10 | 新（上轮最大风险转化） | Thompson 探索在评测窗口内的探索成本；并发交错下逐组合归因噪声大 → 后验收敛慢/纠偏不发生 | 不确定度门控探索；UCB 确定性模式；O(1) 回合末归因记账；场景池化补样本；E10' 门 | 后验均值贪心 = 静态 TEMPO-RANK |
-| R-T11 | 新 | 场景误分/回合中场景漂移 → 错误 β 先验与阈值 | 软后验 + 迟滞 + JOE 证据融合；E11' 敏感性门 | 任务 ID 路由 |
-| R-T12 | 新 | 动量观测器对动力学模型误差敏感 → 伪碰撞/刚度过度上调 | 基线校准 $\bar r$；分轴阈值；方向性投影；d̂ EMA；单边融合（只会增刚度） | 解耦观测器，仅留 EKF 滤波 |
-| R-T13 | 新 | 后验账本并发写竞争/稀疏组合样本不足 | 每任务原子闭式更新；稀疏组合保先验不更新 | 回合末批量更新 |
-| R-T14 | **新** | **VLA 语言分布偏移**：测试描述覆盖未见物体/类别，CLIP 嵌入映射错误 → 所有 downstream（E-Front、场景分类、材料板路由）性能突变 | 开放集语言编码器 + OOD 检测；语言相似度阈值低时退回任务-ID 条件；CLIP 蒸馏微调缓冲区 | 退回无语言条件的 TEMPO-SCOPE 执行 |
-| R-T15 | **新** | **Small-shot 元超参负迁移**：元学习的 $\kappa, \gamma$ 对新任务场景不适配，导致先验过于强/弱 | 元超参在线适配（指数更新）；若后验方差异常膨胀则退回非元化默认值 | 退回固定默认超参 $\kappa=30, \gamma=0.98$ |
-| R-T16 | **新** | **Role consistency 软投影冲突**：四角色一致性约束与任务个体适配冲突，导致性能下降 | $\lambda_r$ 动态调节（方差大则增大学习率以保适配；方差小则减小以保一致性）；监控角色一致性指标，阈值报警 | 硬投影回 scena先验，暂时禁用一致性损失 |
-
-## 16. 本轮最大风险
-
-**一句话**：VLA 语言分布偏移（R-T14）把零-shot 迁移的潜在收益转化为实际性能风险——若测试语言描述覆盖的物体/类别组合未在训练 CLIP 中出现，语言条件 $\tilde o$ 的错误映射会同时误导 E-Front 后验、Scene-Ont 场景分类与材料板 Top-2 路由，导致系统在错误的语义区域做正确的选择，且无在线语言适配通道（CLIP 固 freeze），最终可能语义错配导致 SR 跌破基线，预算在错误策略上浪费。
-
---- 产物区更新开始 ---
+| UniBot 官网 | 赛事定位、入口 | https://unibot.unitree.com/ | 2026-12-07 |
+| Challenges 页 | 32 任务、32,000 episodes、169h、评分排序 | https://unibot.unitree.com/challenges.html | 2026-12-07 |
+| 任务 JSON（示例） | 官方任务名/描述/评分点/泛化备注 | https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json | 2026-12-07 |
+| Runs 页 | 占位数据说明、Coming Soon | https://unibot.unitree.com/runs.html | 2026-12-07 |
+| Leaderboard 页 | 占位数据说明、Coming Soon | https://unibot.unitree.com/leaderboard.html | 2026-12-07 |
+| HF 数据集集合 | 32 任务数据 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 2026-12-07 |
+| HF HangCup 数据卡 | 传感器/状态/动作/EE pose/夹爪 | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup | 2026-12-07 |
+| GitHub 提交仓库 | policy API/60 维 action/4 相机/端口 | https://github.com/unitreerobotics/unibot_submission | 2026-12-07 |
+| Spirit-v1.5 | 开源 VLA 基线 | https://github.com/Spirit-AI-Team/spirit-v1.5 | 2026-12-07 |
+| DreamZero | WAM 基线 | https://dreamzero0.github.io/ | 2026-12-07 |
+| MolmoAct | 3D-aware ARM | https://arxiv.org/html/2508.07917v3 | 2026-12-07 |
+| GigaBrain-0.7 | 三系统模型 | https://arxiv.org/html/2608.15875 | 2026-12-07 |
+| UnifoLM-WLA-1.0 | Unitree 域内基线 | https://github.com/unitreerobotics/unifolm-wla | 2026-12-07 |
+| Object Pose/Shape for Grasping | 模块化抓取证据 | https://arxiv.org/abs/2605.26944 | 2026-12-07 |
+| MUCO | 技能单元/验证/恢复 | https://arxiv.org/abs/2610.19913 | 2026-12-07 |
+| LiLo-VLA | transport/interaction 解耦 | https://arxiv.org/abs/2602.21531 | 2026-12-07 |
+| RePlan-VLA | 进度感知重规划 | https://arxiv.org/abs/2611.23843 | 2026-12-07 |
+| VLA + MPC | 测试时控制精修 | https://doi.org/10.1016/j.procir.2026.02.165 | 2026-12-07 |
+| PACE-Bench | 阶段归因 | https://arxiv.org/abs/2611.36256 | 2026-12-07 |
+| SO-101 benchmark | 真实失败/恢复分析 | https://arxiv.org/abs/2606.08881 | 2026-12-07 |
+| 36kr/ifeng 报道 | 赛事背景与 5 类泛化 | https://tech.ifeng.com/c/8ueO0H1KMK7 | 2026-12-07 |
 <!-- IDEA:END -->
