@@ -352,7 +352,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
 
     raw_ws = _config_value(raw, "workspace", "")
     if raw_ws is not None and not isinstance(raw_ws, str):
-        raise ValueError("workspace")
+        if isinstance(raw_ws, (list, dict, bytes, bytearray, set, frozenset)):
+            raise ValueError("workspace")
     workspace = str(raw_ws) if raw_ws is not None else ""
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
