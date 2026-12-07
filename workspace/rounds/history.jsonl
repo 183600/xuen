@@ -9154,5 +9154,5 @@
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-07 15:17:08"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-07 15:30:18"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-07 16:09:26"}
-{"event": "candidate", "id": "20261207-190157-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-07 19:01:57"}
-{"event": "verdict", "id": "20261207-190157-r1", "round": 1, "verifier": "ai", "score": 9.1, "result": "adopted", "reason": "AI 评分 9.1（阈值 7）", "ts": "2026-12-07 19:03:04"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-07 18:50:01"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-07 19:47:29"}
