@@ -327,14 +327,20 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
+    """workspace 接受字符串或标量（int/float 会转成 str）。
+
+    list/dict/bytes/set 等结构化值不能当路径用：str() 后只会得到 Python
+    repr（如 "[]"、b'ws'），会创建名字离谱的工作区目录，必须带字段名报错。
+    """
     if value is None:
         return ""
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("workspace")
-    if not isinstance(value, str):
-        return str(value)
-    return value
+    if not _is_finite(value):
+        raise ValueError("workspace")
+    return str(value)
 
 
 def load_config(path: str) -> Config:
