@@ -355,8 +355,6 @@ def _config_dict_to_obj(raw: Any) -> Config:
         workspace = ""
     else:
         _reject_non_text(raw_ws, "workspace")
-        if isinstance(raw_ws, (list, dict)):
-            raise ValueError("workspace")
         if not isinstance(raw_ws, (str, int, float)):
             raise ValueError("workspace")
         workspace = str(raw_ws)

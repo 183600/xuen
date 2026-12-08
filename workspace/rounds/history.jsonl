@@ -9167,3 +9167,5 @@
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-07 23:47:57"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-08 00:29:15"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-08 01:12:39"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-08 02:15:21"}
+{"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261207-213630-r1", "changed": ["idea"], "ts": "2026-12-08 02:15:21"}
