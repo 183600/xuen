@@ -326,14 +326,21 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any) -> str:
+def _parse_workspace(value: Any) -> Optional[str]:
+    """workspace 字段：字符串照常接受，数值标量转成字符串；
+    list/dict/bytes/set 等结构化类型必须带字段名报错，不能 str() 成 repr。"""
     if value is None:
-        return ""
+        return None
+    _reject_non_text(value, "workspace")
+    if isinstance(value, str):
+        return value
     if isinstance(value, bool):
         raise ValueError("workspace 必须是字符串")
-    if not isinstance(value, (str, int, float)):
-        raise ValueError("workspace 必须是字符串")
-    return str(value)
+    if isinstance(value, (int, float)):
+        if not _is_finite(value):
+            raise ValueError("workspace 值超出范围")
+        return str(value)
+    raise ValueError("workspace 必须是字符串")
 
 
 def load_config(path: str) -> Config:
