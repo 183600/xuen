@@ -329,13 +329,11 @@ def _parse_prompt_config(raw, section):
 def _parse_workspace(value: Any) -> str:
     if value is None:
         return ""
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace")
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
         return str(value)
-    if not isinstance(value, str):
-        raise ValueError("workspace")
-    return value
+    raise ValueError("workspace 必须是字符串")
 
 
 def load_config(path: str) -> Config:

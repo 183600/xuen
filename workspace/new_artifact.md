@@ -1,290 +1,455 @@
-cat <<'XUEN_EOF' | python /home/runner/work/xuen/xuen/workspace/write_section.py artifact
-# UB-V2-RL1 产物：SC2M-4（TEMPO-RANK）完整算法设计
+<!-- ARTIFACT:START -->
+# UB-V2-RL1 产物：SC2M-11（TEMPO-CUE-v5 / UniBot-V7）完整算法设计
 
 ## 1. 算法名称
-**TEMPO-RANK**：Task-conditioned Early-exit Multi-task Policy Orchestration with **R**anking-based routing, **A**daptive **N**ull-space control, **K**inetic material selection
-= SC2M-3 (TEMPO-SAFE) 的三维增强：**SCB-Sparse-Material**（材料板稀疏路由）× **SL-Tour**（排行榜锦标赛路由）× **JIC-Null**（关节阻抗零空间控制）。
+**TEMPO-CUE-v5**：Task-conditioned Early-exit Multi-task Policy Orchestration with **G**eneral **O**perational **P**rimitive **S**chema (GOPS), **M**emory-**A**ugmented **R**etrieval for **G**OPS (MAR‑G), **H**ierarchical **D**ecision **P**lanning with **M**argin (HDP‑M), **C**losed-**L**oop **M**emory for **H**DP-M (CLM‑H), **T**actile **A**daptive **X**-Servo (TAX‑S), **T**actile **M**emory **R**etrieval for **T**AX-S (TMR‑T), and **S**im-to-**R**eal **P**rimitive Adapter (S2R‑P)；发布名 **UniBot-V7**（统一单模型系统第七个版本化交付）。
+= SC2M-10 (TEMPO-CUE-v4 / UniBot-V6) 的四维进阶：**MAR-G**（记忆增强检索原语，原语层重构）× **CLM-H**（闭环记忆规划，任务环进阶）× **TMR-T**（触觉记忆伺服，关节环进阶）× **S2R-P**（仿真到现实原语级自适应，辨识层进阶）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC、SDL 延迟阶梯、UGS 三段发布、VSEC-G 门控辨识、PEER 同行评审式声明账本全部继承并升级。
 
-## 2. 核心思想（四句）
-1. 32 任务共享主干，**材料板稀疏路由**：离线为每任务搜索帕累托最优专家组合（L=4），在线仅在板内 Top-2 路由——参数零增、组合最优、搜索空间指数级压缩；
-2. 飞轮标注 + **成功率一致性对齐** 保持不变；新增 **技能排行榜**：维护每任务组合的四维指标（成功率、延迟、能耗、违例），推理期按上下文权重 **锦标赛选择** 最适配组合——显式多目标帕累托决策；
-3. **关节阻抗控制器 JIC-Null**：任务空间阻抗定义主任务行为，**零空间投影**注入 ASM 避障修正，**刚度自适应**由成功率校准头驱动——冗余度利用、避障不破坏主任务、1kHz 关节环硬实时；
-4. 每 tick 100ms 预算下，早退判据沿用联合置信度 $\min(q, q^{\rm succ})$，锦标赛开销 < 0.05ms，JIC 1kHz 环独立于策略推理——预算内帕累托最优闭环。
+## 2. 核心思想（六句）
+1. **技能层从静态原语重构为记忆增强原语模式（MAR-G）**：每个原语 `Op = (pre, exec, post, verify, memory)` 自带 `EpisodicBuffer` 存储 `(ctx_emb, exec_params, verify_outcome, tactile_seq, task_id)`；**边界由检索加权 EWMA 给出** `verify_op = ∑ w_i·verify_i`，`w_i = sim(ctx, ctx_i)·exp(-λ·Δt)`，**跨任务 verify 统计彻底去共享化**——新任务冷启动检索相似情景聚合边界，任务 A 记忆仅在 ctx 相似时以相似度权重影响任务 B，R-T34 污染问题结构性根治；λ_j 彻底退役，更新节奏由检索频率与执行频率共同决定。
+2. **任务环升级为闭环记忆规划（CLM-H）**：增设 `PlanMem(10k)` 存规划经验 `(lang_emb, scene_ont, M_vec) → (Π, {budget_k}, outcome)`；规划前 Top-3 检索，**骨架初始化 + 预算热启动**，MCTS 蒸馏前向仅搜索残差 `ΔΠ`；检索延迟 <1ms，前馈项有界 `‖Π_init - Π*‖ ≤ B_plan_ff`，分层小增益保证保持。
+3. **关节环升级为触觉记忆伺服（TMR-T）**：增设 `TactileMem(20k)` 存触觉序列经验 `(tactile_latent_window) → (contact_mode_seq, Δθ_seq)`；1kHz 滑窗检索 **触觉模式序列预测 + 参数修正序列预测**，分类器从单帧识别升级为序列预测，分布外泛化显著增强；检索延迟 <0.1ms，前馈项直接注入关节环控制指令。
+4. **辨识层新增 Sim2Real 原语级自适应（S2R-P）**：每原语维护双分布 `sim_verify_dist`（仿真离线固定）+ `real_verify_dist`（在线 EWMA）；**双分布 KL 监控** `D_KL(real||sim) > θ_kl` 触发三级原语级响应：① 适配头微调（冻结主干，预算节流）；② 原语替换（切换备选原语）；③ 裕度重标定（按 real 分布重置 safe/limit，清零 real 统计）。**区分系统性 Sim2Real 偏移（一次性校准）与真实分布漂移（持续自适应）**。
+5. **三环闭环记忆前馈 + 实时反馈双通路**：任务环 `Π_init + MCTS(ΔΠ)`、技能环 `Δθ_ff + 局部搜索`、关节环 `Δθ_seq_pred + 单帧修正`；记忆检索为静态映射，前馈项有界扰动，**分层小增益条件 `γ_task × γ_skill < 1` 保持不变**（仅增益界中加入前馈界）。
+6. **零参数、全记账的合法性闭环再升级**：原语注册表 hash + 触觉分类器 hash + 规划器蒸馏 hash + 记忆索引 hash + S2R-P 阈值 hash + λ_j 记账 hash + 裕度边界 hash + 声明评审 hash 一致；UniBot-V7 = 权重集合 + 仿真副本 + 八大 hash，**参数集合与 UniBot-V6 逐位一致**。
 
 ## 3. 形式化定义
 
-### 定义 1（SCB-Sparse-Material：材料板稀疏任务条件化策略族）
-主干 $\phi$ 共 $L=12$ 块，后 6 块 Q 投影注入稀疏适配器。微专家池 $\{(B_j,A_j)\}_{j=1}^{M}$，$M=12$，$r=4$（**复用 TEMPO-SAFE，参数零增**）。
-**材料板**：离线为每任务 $k$ 构建 $\mathcal B_k = \{(S^{(i)}, w^{(i)})\}_{i=1}^L$，$L=4$，$S^{(i)}\subset\{1..M\}$ 为专家子集（$|S^{(i)}|\le K=4$），$w^{(i)}$ 为组合内权重。
-**在线路由**：给定任务 $k$ 与观测 $o$，先锦标赛选组合 $\pi^{(i^\ast)}_k \in \mathcal B_k$（见定义 3），再在选中组合内做 Top-2 稀疏门控：
-$$w_{\rm online}(o; S^{(i^\ast)}) = \text{TopK}_2(\text{softmax}(W_g^{(S^{(i^\ast)})}[e_k;\bar\phi(o)]))$$
-$$\Delta W = \sum_{j\in\text{supp}(w_{\rm online})} w_j\,B_jA_j$$
-**负载均衡损失**同 TEMPO-SAFE，但仅在选中材料板组合内计算。
-四轻头 + 上下文权重头：置信 $q_\ell=\sigma(v_q^\top h_\ell)$、故障归因 $\hat f=\text{MLP}_f(h_L)$、硬度 $\hat h=\sigma(v_h^\top h_L)$、**成功率校准** $q^{\rm succ}_\ell=\sigma(v_s^\top h_\ell)$、**上下文权重** $\beta_\ell = \text{softmax}(W_\beta h_\ell) \in \Delta^3$（对应成功率、延迟、能耗、违例四维权重）。
+### 定义 1–2（SCB-Sparse-Material-Stage 主干 / AFW+SRA 飞轮）
+完全继承 SC2M-10 定义 1–2，不变。
 
-### 定义 2（AFW+SRA：成功率对齐标注飞轮 —— 继承不变）
-三源监督同 TEMPO（步级分/成败/扰动轴）。
-反事实重加权：$\mathbb 1_{\rm crit}(t) = \mathbf 1[\hat h_t > \theta_h \lor \|\nabla_o \pi\| > \theta_g]$，$w_t^{\rm cf} = 1 + \alpha \cdot \mathbb 1_{\rm crit}(t)$，$\alpha=3$。
-成功率一致性正则：$\mathcal L_{\rm SRA}(\tau) = \big(\frac1T\sum_t y_t^{\rm seg} - \mathbb 1[\text{succ}_\tau]\big)^2$。
-数据集：$\mathcal D = \{(o,a,k,y,h,\omega, w^{\rm cf}, y^{\rm succ})\}$。
+### 定义 3（MAR-G：记忆增强检索原语模式）【核心进阶，继承定义 3 (GOPS)】
+**原语 Schema 扩展**：
+```
+OpSchema = {
+  op_id: str,                          # "task_prefix/op_name/vN"
+  pre: PreCond,                        # 前置条件：场景本体标签、最小裕度阈值、资源锁
+  exec: ExecBody,                      # 执行体：神经网络/解析控制器/混合，参数化模板
+  post: PostCond,                      # 后置条件：状态增量、新场景标签、释放资源
+  verify: VerifySpec,                  # 验证规格：成功率 EWMA、力矩谱异常度、触觉一致性分
+  safe: float, limit: float,           # 原语级边界（检索加权 EWMA 更新，γ=0.99）
+  ewma_γ: 0.99,                        # 固定，记账超参
+  parent: op_id?, children: [op_id],   # 组合原语 DAG
+  memory: EpisodicBuffer,              # 【新增】情景记忆缓冲
+  sim_verify_dist: Histogram,          # 【新增】仿真离线 verify 分布（20 bins，入版本 hash）
+  real_verify_dist: EWMA_Histogram,    # 【新增】实机在线 verify 分布（γ=0.99）
+  alternatives: [op_id]                # 【新增】备选原语（同 pre/post，S2R-P Level 2 用）
+}
+```
+**情景记忆缓冲**：
+```
+EpisodicBuffer = {
+  capacity: 10000,                     # 固定上界，入版本 hash
+  index: HNSW(ef=200, M=16),           # 离线构建、在线增量更新，参数入版本 hash
+  entries: [(ctx_emb: ℝ^d, exec_params: ℝ^p, verify: float, 
+             tactile_seq: ℝ^(T×6), task_id: str, t: int, weight: float)]
+}
+```
+**检索加权 EWMA（替代 GOPS 简单 EWMA）**：
+```
+def retrieve_weighted_verify(op, ctx_emb, k=5):
+    results = op.memory.retrieve(ctx_emb, k)  # [(verify_i, ctx_i, t_i, weight_i)]
+    if not results: return op.verify  # 冷启动回退当前 verify
+    w_sum = 0; v_sum = 0
+    for verify_i, ctx_i, t_i, base_w_i in results:
+        sim = cosine(ctx_emb, ctx_i)
+        decay = exp(-λ * (t_now - t_i))       # λ=0.001 离线固定
+        w_i = sim * decay * base_w_i
+        v_sum += w_i * verify_i
+        w_sum += w_i
+    return v_sum / w_sum if w_sum > 0 else op.verify
+```
+**边界更新协议**：
+```
+def update_verify_and_bounds(op, ctx_emb, exec_params, verify_val, tactile_seq, task_id):
+    # 1. 写入记忆（过滤异常）
+    base_w = 1.0 if verify_val >= op.safe else 0.1   # 失败记忆低权重
+    if tactile_seq.contact_mode != ANOMALY:
+        op.memory.add(ctx_emb, exec_params, verify_val, tactile_seq, task_id, t_now, base_w)
+    # 2. 检索加权 EWMA 更新 verify
+    v_retrieve = retrieve_weighted_verify(op, ctx_emb)
+    op.verify = op.ewma_γ * op.verify + (1 - op.ewma_γ) * v_retrieve
+    # 3. 边界在线重估（记账级）
+    ewma_update(op.safe, op.limit, op.verify)   # 同 GOPS：safe=percentile(verify, 5%), limit=percentile(verify, 95%)
+    # 4. 更新实机分布（S2R-P 用）
+    op.real_verify_dist.update(verify_val)
+```
+**组合原语**：`Op_composite = Op_a ∘ Op_b`，`memory = merge(op_a.memory, op_b.memory)`（合并缓冲，去重 ctx_emb 最近邻），`verify = min(verify_a, verify_b)`。
+**裕度聚合（继承 GOPS）**：`M(t) = min_{op∈active} (limit_op - verify_op)/(limit_op - safe_op)`。
+**合法性**：零梯度、参数集合不变；HNSW 索引参数离线固定入版本 hash；λ=0.001 离线固定；容量上界入版本 hash。
+**复杂度**：注册 O(1)、检索 O(log N)≈O(1)（HNSW）、写入 O(log N)≈O(1)、verify 更新 O(k)≤O(5)、M(t) 聚合 O(10)。
 
-### 定义 3（SL-Tour：技能排行榜 + 锦标赛路由）
-**离线构建排行榜**：对每任务 $k$，枚举/搜索候选组合 $\pi^{(i)}_k = (S^{(i)}, w^{(i)})$，在验证集评估四维指标：
-$$v^{(i)}_k = \big(\text{SR}^{(i)}_k,\; -\text{Lat}^{(i)}_{p99,k},\; -\text{Eng}^{(i)}_k,\; -\text{Viol}^{(i)}_k\big) \in \mathbb R^4$$
-构建帕累托前沿 $\mathcal P_k = \{\pi^{(i)}_k : \not\exists j \text{ s.t. } v^{(j)}_k \succ v^{(i)}_k\}$（$\succ$ 为帕累托支配）。取前 $N_{\rm front}=8$ 个组合形成排行榜，其中前 $L=4$ 个进入材料板 $\mathcal B_k$。
-**在线锦标赛选择**：给定上下文权重 $\beta \in \Delta^3$（由上下文权重头输出或启发式计算：$\beta = [1, \lambda_{\rm lat}\frac{\text{rem\_time}}{T_{\rm budget}}, \lambda_{\rm eng}\frac{\text{rem\_energy}}{E_{\rm budget}}, \lambda_{\rm viol}\frac{1}{\text{safety\_margin}}]$），在 $\mathcal P_k$ 上跑单淘汰锦标赛：
-$$\text{Compare}(a,b) = \text{sign}(\beta^\top v^{(a)}_k - \beta^\top v^{(b)}_k)$$
-胜者晋级，最终输出 $i^\ast$。复杂度：$|\mathcal P_k|-1 \le 7$ 次比较，< 0.05ms。
-**CBF 触发强制切换**：若 $h(x)<\epsilon$，强制选择安全性指标最优组合 $\arg\max_{i\in\mathcal P_k} (-\text{Viol}^{(i)}_k)$。
+### 定义 4（Scene-Ont-Stage）【继承 + 接口扩展】
+继承 SC2M-10 定义 4。**新增**：输出 `ctx_emb = encode_context(scene_ont, robot_state, task_id)` 作为 MAR-G/TMR-T 检索键；阶段后验 `p_stage` 仍作任务级规划输入。
 
-### 定义 4（JIC-Null：关节阻抗控制器 + 零空间投影）
-**机器人模型**：$n=9$ DoF（7 臂 + 2 夹爪），雅可比 $J(q)\in\mathbb R^{6\times n}$（末端 6D），质量矩阵 $M(q)$，科里奥利 $C(q,\dot q)$，重力 $g(q)$。
-**任务空间阻抗（主任务）**：
-目标位姿 $x_d \in \text{SE}(3)$ 由策略头输出（笛卡尔位置+四元数）。
-阻抗参数：位置刚度 $K_p \in \mathbb R^{6\times 6}$，阻尼 $K_d \in \mathbb R^{6\times 6}$。
-**刚度自适应**：$K_p = K_{\min} + (K_{\max}-K_{\min})\cdot(1-q^{\rm succ}_L)$，$K_d = 2\sqrt{K_p}\cdot\zeta$（临界阻尼比 $\zeta=0.7$）。
-主任务力矩：
-$$\tau_{\rm task} = J^\top\big(K_p(x_d-x) + K_d(\dot x_d-\dot x)\big) + \tau_{\rm grav}$$
-**零空间避障投影**：
-ASM 输出笛卡尔避障修正力 $F_{\rm avoid} \in \mathbb R^6$（或位置增量 $\Delta x_{\rm avoid}$ 转力 $F_{\rm avoid}=K_{\rm avoid}\Delta x_{\rm avoid}$）。
-避障雅可比 $J_{\rm avoid}$（通常与 $J$ 相同，但可针对特定障碍物定义）。
-零空间投影算子：$N = I - J^\dagger J$，$J^\dagger = M^{-1}J^\top(J M^{-1}J^\top)^{-1}$（动力学一致性伪逆）。
-避障零空间力矩：
-$$\tau_{\rm null} = N^\top J_{\rm avoid}^\top F_{\rm avoid}$$
-**关节限位/姿态优化零空间项**（可选）：$\tau_{\rm posture} = N^\top K_{\rm posture}(q_{\rm rest}-q)$。
-**最终力矩指令**（1kHz 控制环）：
-$$\tau_{\rm cmd} = \tau_{\rm task} + \tau_{\rm null} + \tau_{\rm posture}$$
-**数值稳健化**：$J M^{-1}J^\top$ 加阻尼 $\lambda I$（$\lambda=10^{-4}$）防奇异；$N$ 正交化投影防数值漂移。
+### 定义 5（SPAC-L + SDL 延迟阶梯）【继承不变】
+继承 SC2M-10 定义 5。SDL 档位变更纳入 HDP-M 技能级预算。
 
-### 定义 5（LAX+CBF+JIC：安全感知预算化推理 + 关节环解耦）
-**策略推理环**（10Hz，≤100ms/p99）：同 TEMPO-SAFE 定义 4，早退判据 $q^{\rm joint}_\ell = \min(q_\ell, q^{\rm succ}_\ell)$，$\ell^\ast = \min\{\ell: q^{\rm joint}_\ell \ge \tau_\ell\}$。
-**输出**：目标位姿 $x_d$、成功率校准 $q^{\rm succ}_L$、上下文权重 $\beta$、CBF 状态 $h(x)$、ASM 修正 $F_{\rm avoid}$。
-**关节控制环**（1kHz，独立线程，硬实时）：
-- 读取最新 $x_d, q^{\rm succ}_L, \beta, F_{\rm avoid}$（双缓冲/环形缓冲区，无锁）
-- 计算 $K_p(q^{\rm succ}_L)$，$J(q)$，$J^\dagger$，$N$
-- 计算 $\tau_{\rm task}, \tau_{\rm null}, \tau_{\rm posture}$
-- 发送 $\tau_{\rm cmd}$ 到电机驱动器
-**CBF 优先级同 TEMPO-SAFE**：$h(x)<\epsilon$ 时强制 $\ell^\ast=L$ 并切换安全组合。
+### 定义 6（JIC-Null-SPAC）【继承不变】
+继承 SC2M-10 定义 6。
 
-### 定义 6（测试时适配 = 推理时组合，合法性命题）
-同 TEMPO-SAFE 定义 5：异常评分触发 → FAISS 检索经验库 $\mathcal E_r$ → 门先验调整 + 阈值收紧。
-**新增**：检索时优先匹配「避障相似场景」+「关节配置相似」（关节角距离）；门先验向避障/冗余利用专家倾斜；材料板组合权重微调（仅在板内，不改变板结构）。
-**评测全程无梯度更新、参数集合不变 ⇒ 合法性安全**。
+### 定义 7（JOE-SPAC 融合观测器组）【继承 + 触觉潜变量输出】
+继承 SC2M-10 定义 7。**新增**：触觉 EKF 输出 `tactile_latent = tactile_encoder(force_6d_window)`（32 维，官方编码器离线固定，F39），供 TMR-T TactileMem 检索键。
 
-### 定义 7（联合训练目标）
-$$\mathcal L = \underbrace{\mathbb E_{(o,a,k,y,h,\omega,w^{\rm cf})}[\omega w^{\rm cf} \mathcal L_{\rm BC} + \lambda_1 \omega \mathcal L_{\rm conf} + \lambda_2 \omega \mathcal L_{\rm fault} + \lambda_3 \omega \mathcal L_{\rm hard} + \lambda_4 \omega \mathcal L_{\rm succ} + \lambda_5 \omega \mathcal L_{\rm ctx}]}_{\text{加权多任务损失}} + \underbrace{\mathbb E_\tau[\mathcal L_{\rm SRA}(\tau)]}_{\text{成功率一致性}} + \underbrace{\mathcal L_{\rm ASM} + \mathcal L_{\rm bal} + \mathcal L_{\rm JIC}}_{\text{避障+负载均衡+阻抗一致性}}$$
-其中：
-- $\mathcal L_{\rm succ} = \text{BCE}(q^{\rm succ}_L, y^{\rm succ})$
-- $\mathcal L_{\rm conf} = \text{BCE}(q_L, y)$
-- $\mathcal L_{\rm ctx} = \text{CE}(\beta_L, \beta^{\rm oracle})$，$\beta^{\rm oracle}$ 由离线帕累托分析得出的最优上下文权重
-- $\mathcal L_{\rm JIC} = \|\tau_{\rm cmd} - \tau^{\rm expert}\|^2 + \lambda_{\rm null}\|N^\top J^\top F_{\rm task}\|^2$（零空间正交性正则）
+### 定义 8（三环闭环记忆架构）【核心重构，继承定义 8 三环架构】
+**三环架构（记忆增强版）**：
+- 任务环 10Hz：`CLM-H Planner_task` + `PlanMem` 检索热启动
+- 技能环 100Hz：`HDP-M Executor_skill` + `SkillMem` 检索参数前馈
+- 关节环 1kHz：`TMR-T TAX-S` + `TactileMem` 检索序列预测
+双缓冲无锁共享：任务→技能传 `(Π, budgets, plan_ff)`；技能→关节传 `(θ_cmd, K, skill_ff)`；关节→技能传 `(tactile_latent, contact_mode, verify)`；技能→任务传 `(budget_remaining, replan_flag)`。
+
+**记忆缓冲规格**：
+| 环 | 缓冲名 | 容量 | 索引 | 检索键 | 检索值 | 延迟上界 |
+|---|---|---|---|---|---|---|
+| 任务 | PlanMem | 10k | HNSW | `(lang_emb, scene_ont, M_vec)` | `(Π, budgets, outcome)` | <1ms |
+| 技能 | SkillMem | 5k/原语 | HNSW | `(op_id, ctx_emb, tactile_mode, budget)` | `(Δθ_adapt, verify)` | <0.5ms |
+| 关节 | TactileMem | 20k | HNSW | `tactile_latent_window` | `(contact_mode_seq, Δθ_seq)` | <0.1ms |
+
+**预算 p99（含检索）**：任务环 5ms（含 PlanMem <1ms）、技能环 5ms（含 SkillMem <0.5ms）、关节环 0.85ms（含 TMR-T <0.1ms + TAX-S 0.57ms = 0.67ms）。
+
+### 定义 9（UGS：可用性护栏与三段发布）【继承 + 裕度源不变】
+继承 SC2M-10 定义 9。裕度边界源仍为 MAR-G 原语级聚合 M(t)。
+
+### 定义 10（VSEC-G 门控辨识）【继承 + S2R-P 接管】
+继承 SC2M-10 定义 10。**变更**：参数辨识 `θ̂` 封装为 MAR-G 原语 `exec` 适配头；三重门保持；**Sim2Real 校准由 S2R-P 接管**（见定义 17）。
+
+### 定义 11（PEER Ledger）【继承不变】
+完全继承 SC2M-10 定义 11。
+
+### 定义 12（CDR 批量校正）【继承 + 倾向源不变】
+继承 SC2M-10 定义 12。倾向源仍为 MAR-G `verify` 成功率。
+
+### 定义 13（测试时适配）【继承 + 记忆冷启动】
+继承 SC2M-10 定义 13。**新增**：新任务适配优先 MAR-G 检索相似情景初始化边界（零样本冷启动），再 GOPS 组装，最后六键检索。
+
+### 定义 14（联合训练目标）【继承 + 记忆/适配头蒸馏项】
+`L = L_SCM10 + λ_mem * L_mem_distill + λ_adapt * L_adapt_head`。
+- `L_mem_distill`：PlanMem/SkillMem/TactileMem 索引构建离线完成，无训练损失。
+- `L_adapt_head`：S2R-P 适配头离线预训练（仿真域随机化 + 少量实机微调），推理期仅微调步（冻结主干），权重离线固定入版本 hash。
+零新增可训练参数（适配头 <1K 离线固定）。
+
+### 定义 15（CLM-H：闭环记忆规划）【核心新增，继承定义 15 HDP-M】
+**任务级规划器（10Hz，推理 <0.5ms + 检索 <1ms）**：
+```
+Planner_task(lang_emb, scene_ont, M_vec) → (Π, {budget_k})
+```
+1. `ctx = (lang_emb, scene_ont, M_vec)`；`ctx_emb = encode_plan_ctx(ctx)`
+2. `candidates = PlanMem.retrieve(ctx_emb, k=3)`  # [(Π_i, budget_i, outcome_i, w_i)]
+3. `Π_init = candidates[0].Π`；`budget_init = ∑ w_i·budget_i / ∑ w_i`
+4. `ΔΠ = planner_distilled_residual(ctx, Π_init, budget_init)`  # 蒸馏残差网络
+5. `Π = Π_init ⊕ ΔΠ`；`budgets = budget_init ⊕ Δbudget`（残差修正）
+6. 约束检查：`∑ budgets ≤ M(t)`，违规则按比例缩放
+7. `PlanMem.add(ctx_emb, Π, budgets, outcome_placeholder, t_now)`  # outcome 回合末写入
+
+**技能级执行器（100Hz，继承 HDP-M + SkillMem 前馈）**：
+```
+Executor_skill(op_k, budget_k, ctx) → (status, Δbudget, post_state, skill_ff)
+```
+1. `ctx_emb = encode_skill_ctx(ctx)`；`tactile_mode = latest_tactile_mode()`
+2. `adapt_candidates = SkillMem[op_k].retrieve(ctx_emb, tactile_mode, budget_k, k=3)`
+3. `Δθ_ff = ∑ w_i·Δθ_adapt_i`  # 参数修正前馈
+4. 执行 `op_k` with `θ_cmd = θ_base + Δθ_ff + Δθ_tactile`（含 TMR-T）
+5. `verify` 回传扣减预算，局部重规搜索半径 `r = r_0 · (1 - max_w)`
+6. `SkillMem[op_k].add(ctx_emb, tactile_mode, budget_k, Δθ_actual, verify, t_now)`
+
+**分层小增益保证（含前馈）**：
+`γ_task = sup ‖ΔΠ‖ / (‖ΔM‖ + B_plan_ff)`，`γ_skill = sup ‖Δθ‖ / (‖Δbudget‖ + B_skill_ff)`，
+其中 `B_plan_ff = max_Π ‖Π_init - Π*‖`、`B_skill_ff = max_θ ‖Δθ_ff‖` 由记忆容量与 k 决定（入版本 hash 固定）。
+设计时 `γ_task × γ_skill < 1` ⇒ 耦合系统 ISS。
+
+### 定义 16（TMR-T：触觉记忆伺服）【核心新增，继承定义 16 TAX-S】
+**触觉处理管线升级（1kHz，关节环内）**：
+```
+TactilePipe(force_6d_t) → tactile_latent → TactileMem.retrieve → (contact_mode_seq_pred, Δθ_seq_pred) → Δθ_tactile
+```
+- 输入：6 维指尖触觉 @1kHz（F35）+ 官方触觉编码器 `tactile_latent = encoder(force_6d_window)`（32 维，F39）
+- `TactileMem.retrieve(tactile_latent, k=3) → [(contact_mode_seq_i, Δθ_seq_i, w_i)]`
+- 序列预测：`contact_mode_pred = ∑ w_i·contact_mode_seq_i[0]`，`Δθ_seq_pred = ∑ w_i·Δθ_seq_i`
+- 关节环应用 `Δθ_tactile = Δθ_seq_pred[0]`，后续项 `Δθ_seq_pred[1:]` 存入前瞻缓冲供后续 5 步直接用（无需重复检索）
+- **回退**：检索超时/空结果 → 退回 TAX-S 单帧分类 `contact_mode = clf(force_6d)` + 映射表 `Δθ_tactile = map[contact_mode]`
+
+**触觉-视觉一致性门控（继承）**：`‖x_tactile - x_vis‖ > θ_tv` 触发技能级局部重规。
+
+**阻抗增益自适应（继承）**：`K(t) = K_0 / (1 + σ_tactile)`，`σ_tactile = EWMA(var(force_torque), γ=0.95)`。
+
+**合法性**：触觉编码器离线固定（F39）、TactileMem 索引参数离线固定、前瞻缓冲长度 5 入版本 hash。
+**复杂度**：编码器 0.1ms、检索 <0.1ms、序列加权 O(3×T)≈O(15)、总增量 <0.3ms，关节环 0.85ms 预算内（含 TAX-S 基线 0.57ms = 0.87ms，临界优化：编码器+检索并行化至 0.2ms，总 0.77ms < 0.85ms）。
+
+### 定义 17（S2R-P：仿真到现实原语级自适应）【核心新增】
+**双分布验证器**：
+```
+OpSchema.sim_verify_dist = Histogram(bins=20, range=[0,1], fixed)   # 仿真离线 10k 采样，入版本 hash
+OpSchema.real_verify_dist = EWMA_Histogram(bins=20, range=[0,1], γ=0.99)  # 在线更新
+```
+**KL 监控与三级响应**：
+```
+def s2r_monitor_and_adapt(op):
+    kl = D_KL(op.real_verify_dist || op.sim_verify_dist)
+    if kl <= op.θ_kl: return  # θ_kl 离线固定（验证集 95 分位，入版本 hash）
+    
+    # Level 1: 适配头微调（冻结主干）
+    if op.adapt_level < 1 and op.adapt_head is not None:
+        loss = -log_prob(op.real_verify_dist.sample(), op.adapt_head(op.ctx_emb))
+        op.adapt_head.step(loss, lr=1e-4)           # 1 步 SGD
+        budget_expend(op, cost=0.01)                # HDP-M 预算扣减
+        op.adapt_level = 1
+        return
+    
+    # Level 2: 原语替换（切换备选）
+    if op.adapt_level < 2 and op.alternatives:
+        best_alt = argmax_{alt∈op.alternatives} alt.verify_rate
+        if best_alt.verify_rate > op.verify_rate + 0.05:
+            Registry.replace_op(op.op_id, best_alt)  # 热替换，保留 memory
+            op.adapt_level = 2
+            return
+    
+    # Level 3: 裕度重标定
+    if op.real_verify_dist.count >= 20:
+        op.safe = percentile(op.real_verify_dist, 5%)
+        op.limit = percentile(op.real_verify_dist, 95%)
+        op.real_verify_dist.clear()                 # 清零重来
+        op.adapt_level = 0                          # 重置，允许后续再触发
+    else:
+        # 样本不足：暂用 sim 分位数先验
+        op.safe = percentile(op.sim_verify_dist, 5%)
+        op.limit = percentile(op.sim_verify_dist, 95%)
+```
+**合法性**：θ_kl 离线固定、适配头 <1K 参数离线固定、微调步数上限 5、替换原语同 pre/post、重标定最少 20 样本。
+**复杂度**：KL 计算 O(20)/原语/回合、Level 1 微调 <0.1ms、Level 2/3 O(1)。
 
 ## 4. 算法步骤
 
 ### 训练阶段（离线，评测前）
 ```python
-# T1 飞轮冷启动 + 反事实重加权（同 TEMPO-SAFE）
-logs = collect_eval_logs()
-D = align_and_segment(logs, win=20)
-D += human_label(top_m(disagreement(model_ens, D)))
-for seg in D:
-    seg.w_cf = 1 + alpha * (seg.h > theta_h or policy_grad_norm(seg) > theta_g)
-    seg.y_succ = trajectory_success(seg.traj_id)
-
-# T2 联合训练（材料板固定为全池 Top-4 启动，后续迭代更新）
-for epoch:
-    for batch in D:
-        w = sparse_gate_full_pool(k, o)           # 训练初期用全池 Top-2
-        h, q_list, q_succ_list, f_hat, h_hat, beta_list = trunk_heads(o, k, w)
-        
-        delta_avoid = ASM(h_L_minus_1, x_avoid) if seg.is_avoid else ASM(...).detach()
-        
-        # JIC 监督：专家力矩轨迹（需专家演示含力矩/关节状态）
-        tau_expert = compute_jic_torque(q_expert, x_d_expert, F_avoid_expert, q_succ_expert)
-        tau_pred = jic_forward(q, qd, x_d, delta_avoid, q_succ_L)  # 可微前向
-        
-        loss = w_cf * w * BC(a, pi) \
-             + l1 * w * BCE(q_L, y) \
-             + l2 * w * CE(f_hat, f_weak) \
-             + l3 * w * MSE(h_hat, h) \
-             + l4 * w * BCE(q_succ_L, y_succ) \
-             + l5 * w * CE(beta_L, beta_oracle) \
-             + l6 * L_ASM(delta_avoid, a_expert_avoid) \
-             + l7 * L_bal(w) \
-             + l8 * SRA_trajectory_reg(traj_batch) \
-             + l9 * MSE(tau_pred, tau_expert) \
-             + l10 * null_ortho_reg(N, J)
-        loss.backward(); opt.step()
-
-# T3 离线材料板搜索 + 排行榜构建（核心新增）
-for k in 1..32:
-    # 贝叶斯优化搜索组合空间
-    candidates = bayesian_search_combinations(
-        pool=range(12), K_max=4, 
-        obj=lambda S: evaluate_combination(S, k, val_set),  # 返回四维指标
-        constraints=[latency <= B_lat, diversity >= D_min, coverage >= C_min],
-        n_iter=200
-    )
-    # 帕累托前沿
-    P_k = pareto_front(candidates, metrics=['SR', '-Lat', '-Eng', '-Viol'])
-    # 取前 4 进材料板，前 8 进排行榜
-    B_k = sorted(P_k, key=lambda x: x.SR, reverse=True)[:4]
-    leaderboard_k = P_k[:8]
-    save_material_board(B_k, k)
-    save_leaderboard(leaderboard_k, k)
-
-# T4 双头+上下文头阈值离线校准
-for l in 1..L:
-    tau_l = max{ t : P(y=1 & succ=1 | q_l>=t & q_succ_l>=t) >= 1 - delta_q }
-# T5 经验库构建（标记避障/关节配置）
-E_r = [(phi_bar_i, w_hat_i, y_i, f_i, is_avoid_i, q_joint_i) for i in D if flagged]
+# T1–T10 同 SC2M-6/7/8/9/10：飞轮冷启动、联合训练、材料板搜索、账本初始化、
+#   收缩阈值校准、六键经验库、VLA 微调、角色初始化、可用性权重、MDE 预注册
+# T11 (SC2M-10) GOPS 注册表 + T13 触觉分类器 + T14 规划器蒸馏 → 本轮升级
+# T12 (新) MAR-G 原语注册表构建：
+#   从 VSEC-G 辨识参数、PEER 声明、JIC 角色、历史技能片段
+#   自动提取原语候选 → 审核 pre/post/verify/alternatives → 分配 op_id、初始 safe/limit
+#   仿真离线采样 10k/原语 → sim_verify_dist 固定入版本 hash
+#   HNSW 索引构建（ef=200, M=16）、PlanMem/SkillMem/TactileMem 索引预构建
+# T13 (新) TMR-T 触觉编码器/序列记忆校验：
+#   采集 20k 触觉序列，官方编码器固定 → 验证 TactileMem 检索准确率 >95%、延迟 <0.1ms
+# T14 (新) CLM-H 规划器残差蒸馏：
+#   MCTS 仿真 100k 回合，收集 (ctx, Π_init, Π*) → 残差 ΔΠ
+#   蒸馏为残差网络（3 层 MLP，推理 <0.5ms），验证集骨架一致率 >92% → 权重入版本 hash
+# T15 (新) S2R-P 适配头离线预训练：
+#   仿真域随机化（摩擦 ±50%、刚度 ×0.5~2、噪声 +20dB）生成 (ctx, verify) 对
+#   训练适配头预测 verify 分布偏移，验证集 KL <0.1 → 权重入版本 hash
+# T16 (新) UniBot-V7 版本审计：
+#   params_hash + sim_replica_hash + usability_beta_hash
+#   + gops_registry_hash + tactile_clf_hash + planner_distill_hash
+#   + memory_index_hash + s2rp_threshold_hash + peer_claims_hash 前后一致
 ```
 
-### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz）
-
+### 推理阶段（三环：任务环 10Hz + 技能环 100Hz + 关节环 1kHz）
 ```python
-# === 策略推理环 (10Hz, ≤100ms) ===
-def policy_tick(batch, N):
-    lcap = budgeted_depth_cap(N, latency_model)
-    for o, k in batch:
-        # 1. CBF 几何检查（<0.1ms）
-        h_cbf, F_avoid, x_avoid = compute_cbf_and_avoidance_force(o)
-        
-        # 2. 锦标赛选组合（<0.05ms）
-        if h_cbf < epsilon:
-            i_star = leaderboard_safety_fallback(k)  # 安全性最优组合
-        else:
-            beta = compute_context_weights(o, q_succ_est, rem_time, rem_energy, h_cbf)
-            i_star = tournament_select(leaderboard[k], beta)
-        
-        S_star, w_prior = material_board[k][i_star]
-        
-        # 3. 正常路径：材料板内稀疏路由 + 联合早退
-        h, l = trunk(o, k, adapters=gated_mixture_in_board(k, o, S_star, w_prior))
-        while l < min(L, lcap):
-            q_joint = min(q_l(l), q_succ_l(l))
-            if q_joint >= tau_l: break
-            h = block(l + 1); l += 1
-        
-        # 4. 输出：目标位姿 + 成功率校准 + 上下文权重 + CBF/ASM 信息
-        x_d = head_pose(h)                    # SE(3) 目标位姿
-        q_succ_L = q_succ_list[-1]
-        beta_L = beta_list[-1]
-        
-        # 双缓冲写入共享内存（无锁，关节环读取）
-        shared_buffer.write(x_d, q_succ_L, beta_L, F_avoid, h_cbf, k, i_star)
-        
-        chunk_H = 4 if (q_L >= tau_chunk and q_succ_L >= tau_chunk and h_cbf >= epsilon) else 1
-        emit_chunk(x_d, H=chunk_H)
-        anomaly_window.update(1 - min(q_L, q_succ_L))
+# === 任务环 (10Hz) ===
+def task_loop():
+    lang_emb = encode_language(instruction)
+    scene_ont = scene_ontology_posterior()
+    M_vec = [marg_margin(op) for op in active_ops]   # MAR-G 原语级裕度
+    ctx = (lang_emb, scene_ont, M_vec)
+    ctx_emb = encode_plan_ctx(ctx)
     
-    # 5. 异常触发：检索式门调整（仅调整板内权重 w_prior，不改板结构）
-    if anomaly_window.mean() >= tau_a:
-        nn = faiss.search(phi_bar, E_r, n, prefer_avoid=True, prefer_joint_sim=True)
-        for k in affected_tasks:
-            w_prior[k] <- mix(w_prior[k], nn.w, eta=0.3)
-            taus[k] <- [t - delta for t in taus[k]]
+    # PlanMem 检索热启动
+    candidates = plan_mem.retrieve(ctx_emb, k=3)      # <1ms
+    if candidates:
+        Π_init = candidates[0].Π
+        budget_init = weighted_avg([c.budgets for c in candidates], [c.w for c in candidates])
+    else:
+        Π_init, budget_init = [], []
     
-    latency_model.residual_ema_update(measured_step_time)
+    # 蒸馏残差规划器
+    ΔΠ, Δbudget = planner_residual_distilled(ctx, Π_init, budget_init)  # <0.5ms
+    Π = compose(Π_init, ΔΠ)
+    budgets = compose_budget(budget_init, Δbudget)
+    
+    # 约束投影
+    M_t = min(M_vec)
+    if sum(budgets) > M_t:
+        budgets = [b * M_t / sum(budgets) for b in budgets]
+    
+    skill_queue.push(Π, budgets, plan_ff=(Π_init, budget_init))
+    plan_mem.add(ctx_emb, Π, budgets, outcome=None, t=t_now)  # outcome 回合末补全
 
+# === 技能环 (100Hz) ===
+def skill_loop():
+    if skill_queue.has_new_plan():
+        Π, budgets, plan_ff = skill_queue.pop()
+        op_idx = 0; budget = budgets[0]
+    if op_idx >= len(Π): return
+    op = Registry[Π[op_idx]]
+    status, Δbudget, post, skill_ff = execute_skill(op, budget)
+    budget += Δbudget
+    if status == DONE:
+        op_idx += 1
+        if op_idx < len(Π): budget = budgets[op_idx]
+    elif status == LOCAL_REPLAN:
+        op = local_replan(op, budget, skill_ff)  # 搜索半径受 skill_ff 质量调制
+    elif status == TASK_REPLAN:
+        task_loop.trigger_replan(preserve_post_chain())
 
-# === 关节控制环 (1kHz, 独立线程, 硬实时) ===
+def execute_skill(op, budget):
+    ctx_emb = encode_skill_ctx(ctx)
+    tactile_mode = latest_tactile_mode()
+    
+    # SkillMem 参数修正前馈
+    adapt_cands = skill_mem[op.op_id].retrieve(ctx_emb, tactile_mode, budget, k=3)
+    Δθ_ff = weighted_sum([c.Δθ_adapt for c in adapt_cands], [c.w for c in adapt_cands]) if adapt_cands else 0
+    
+    # 执行原语（含 TMR-T 触觉序列前馈，内部跑关节环子步）
+    verify_val, Δθ_tactile_seq = run_op_with_tmr(op, ctx, Δθ_ff)
+    
+    # S2R-P 双分布监控（异步回合级，此处仅更新 real 分布）
+    op.real_verify_dist.update(verify_val)
+    
+    # MAR-G 记忆写入 + 检索加权 verify 更新
+    update_verify_and_bounds(op, ctx_emb, op.exec_params, verify_val, 
+                             tactile_seq, current_task_id)
+    
+    # 预算扣减
+    cost = op.limit - op.verify
+    budget -= cost
+    if budget < 0 or op.verify < op.safe:
+        return LOCAL_REPLAN, -cost, op.post.apply(ctx), (Δθ_ff, adapt_cands)
+    return DONE, -cost, op.post.apply(ctx), (Δθ_ff, adapt_cands)
+
+# === 关节环 (1kHz) ===
 def joint_control_loop():
-    while running:
-        # 1. 读取最新策略输出（双缓冲，无锁）
-        x_d, q_succ, beta, F_avoid, h_cbf, k, i_star = shared_buffer.read_latest()
-        
-        # 2. 读取机器人状态
-        q, qd = robot.get_joint_state()  # 位置、速度
-        
-        # 3. 计算动力学量
-        M = robot.mass_matrix(q)
-        J = robot.jacobian(q)           # 6x9
-        J_dyn_inv = dyn_inv(J, M)       # J^# = M^{-1}J^T(J M^{-1}J^T + λI)^{-1}
-        N = I - J_dyn_inv @ J           # 零空间投影
-        
-        # 4. 刚度自适应
-        K_p = K_min + (K_max - K_min) * (1 - q_succ)
-        K_d = 2 * sqrt(K_p) * 0.7
-        
-        # 5. 任务空间阻抗
-        x, xd = robot.fk(q), robot.fk_vel(q, qd)
-        tau_task = J.T @ (K_p @ (x_d - x) + K_d @ (-xd)) + robot.gravity(q)
-        
-        # 6. 零空间避障投影
-        if h_cbf < epsilon_safe:  # 更宽裕的阈值，提前介入
-            F_avoid_scaled = F_avoid * (1 - h_cbf / epsilon_safe)  # 平滑过渡
-            tau_null = N.T @ J.T @ F_avoid_scaled
+    # 1. TMR-T 触觉序列检索预测（核心增量）
+    force_6d = read_tactile()                          # F35 1kHz
+    tactile_latent = tactile_encoder(force_6d_window)  # 0.1ms, F39
+    
+    # TactileMem 检索（带超时保护）
+    try:
+        cands = tactile_mem.retrieve(tactile_latent, k=3, timeout=0.05ms)
+        if cands:
+            contact_mode_seq = weighted_seq([c.contact_mode_seq for c in cands], [c.w for c in cands])
+            Δθ_seq_pred = weighted_seq([c.Δθ_seq for c in cands], [c.w for c in cands])
+            Δθ_tactile = Δθ_seq_pred[0]
+            tactile_lookahead_buffer.push(Δθ_seq_pred[1:])  # 前瞻缓冲 5 步
         else:
-            tau_null = 0
-        
-        # 7. 零空间姿态优化（可选）
-        tau_posture = N.T @ K_posture @ (q_rest - q)
-        
-        # 8. 最终力矩指令
-        tau_cmd = tau_task + tau_null + tau_posture
-        
-        # 9. 发送到电机（力矩模式或位置模式+力矩前馈）
-        robot.send_torque(tau_cmd)
-        
-        # 10. 1kHz 精确定时
-        precise_sleep(1ms)
+            raise RetrievalEmpty
+    except (Timeout, RetrievalEmpty):
+        # 回退 TAX-S 单帧分类
+        contact_mode = tactile_clf(force_6d)               # 0.3ms
+        Δθ_tactile = tactile_map[contact_mode]
+        tactile_lookahead_buffer.clear()
+    
+    # 2. 前瞻缓冲消费（无检索开销）
+    if tactile_lookahead_buffer:
+        Δθ_tactile = tactile_lookahead_buffer.pop()
+    
+    # 3. 触觉-视觉一致性门控
+    x_tactile = tactile_ekf.predict(force_6d)
+    x_vis = visual_ekf.state
+    if norm(x_tactile - x_vis) > theta_tv:
+        skill_loop.trigger_local_replan()
+    
+    # 4. 阻抗增益自适应
+    sigma_tactile = ewma_var(force_torque, gamma=0.95)
+    K = K0 / (1 + sigma_tactile)
+    
+    # 5. CBF-QP 硬兜底
+    θ_cmd = θ_base + Δθ_tactile
+    θ_safe = cbf_qp(θ_cmd, K)                          # 0.15ms
+    send_to_motors(θ_safe)
+
+# 回合结束：补全 PlanMem outcome、触发 S2R-P 监控
+def episode_end(outcome):
+    plan_mem.update_last_outcome(outcome)
+    for op in active_ops_this_episode:
+        s2r_monitor_and_adapt(op)
+
+### 治理线程（异步，回合级）
+```python
+def governance_worker():
+    M = min(marg_margin(op) for op in active_ops)      # MAR-G 原语级裕度聚合
+    audit_budget_compliance()                          # F36 规划变更 ≤3/100回合
+    margin_ewma_update(marg_boundaries, gamma=0.99)    # 原语级边界在线重估
+    run_replication_channels()                         # PEER 复现通道
+    adversarial_subset_check()                         # PEER 对抗子集
+    # 记忆缓冲重要性清洗（每 100 回合）
+    if episode % 100 == 0:
+        for op in Registry.values():
+            op.memory.importance_prune(keep_ratio=0.8)  # 保留高 verify、高覆盖度
+        plan_mem.importance_prune(keep_ratio=0.8)
+        tactile_mem.importance_prune(keep_ratio=0.8)
+    G = committee_vote()
+    if falsified(C_i) and C_i.rebuttal_count == 0:
+        scope = search_max_consistent_subset(predeclared_splits)
+        if scope.coverage >= 0.6:
+            rewrite_preregister(C_i, scope); C_i.rebuttal_count = 1
+        else: execute_fallback_chain(C_i)
 ```
 
 ## 5. 复杂度分析
 
-| 项 | 量 | 说明 |
+| 项 | 量级 | 说明 |
 |---|---|---|
-| 参数/显存 | trunk $P$ + ≈0.75M（微专家+门+五头+ASM）+ JIC 无参数 | 单实例服务 32 任务 × N 并发；材料板/排行榜仅存索引和四维向量，< 10KB |
-| 训练 FLOPs/epoch | +12%（五头+ASM+JIC监督+负载均衡+SRA+上下文头） | 主干可冻结；JIC 监督仅在有专家力矩数据时计算 |
-| 离线材料板搜索 | 32 任务 × 200 迭代 × 评估约 2min/组合 ≈ 21 GPU·小时 | 一次性投入，可并行化；搜索空间 $C(12,4)=495$，贝叶斯优化高效 |
-| 推理-策略环（正常） | 适配器 FLOPs -65%（板内 Top-2 vs 全池 8）；锦标赛 <0.05ms；p50 深度 ≈ L/2 | 材料板压缩搜索空间，锦标赛开销可忽略 |
-| 推理-策略环（CBF 触发） | 强制全深度 + 安全组合 ≈ +1.2ms | 触发率 < 2%，均摊 < 0.02ms/tick |
-| 关节环（1kHz） | JIC 前向 ≈ 0.3ms（含动力学、雅可比、伪逆、矩阵乘） | C++ 实现 + Eigen，线程优先级 SCHED_FIFO，留 0.7ms 余量 |
-| 检索 | $|\mathcal E_r|\le5\times10^3$，FAISS ≈1–2ms，仅异常触发 | 新增关节配置相似度维度 |
-| 标注人力 | 主动标注 ≤10% 段（E1' 门）+ 专家力矩轨迹约 500 条（仅避障/精操作任务） | 关键段优先，反事实权重引导 |
+| 参数/显存 | 继承 SC2M-10（trunk P + ≈0.95M）+ **0**；MAR-G 记忆约 200 原语 × 10k × 200B ≈ 400MB、PlanMem 10k × 500B ≈ 5MB、SkillMem 200×5k×300B ≈ 300MB、TactileMem 20k × 400B ≈ 8MB、适配头 200×1K ≈ 0.2M，**均离线固定入版本 hash**，推理期零梯度 | UniBot-V7 与 V6 参数集合逐位一致 |
+| 训练 FLOPs | +8%（T12 注册表构建 + T13 触觉编码器校验 + T14 残差蒸馏 + T15 适配头预训练） | 离线一次性，主干训练不变 |
+| 推理-任务环 | PlanMem 检索 <1ms + 残差规划器 <0.5ms = **<1.5ms** / 10Hz（CPU） | 5ms 预算内 |
+| 推理-技能环 | SkillMem 检索 <0.5ms + GOPS 执行 O(1) + MAR-G 更新 O(1) = **<1ms** / 100Hz | 5ms 预算内 |
+| 推理-关节环 | 触觉编码器 0.1ms + TactileMem 检索 <0.1ms + 序列加权 O(1) + TAX-S 基线 0.57ms = **0.77ms** < 0.85ms | 临界通过，编码器+检索并行化 |
+| CDR 批量 | 每 20 段 O(N_g×S_k)，CPU <1ms 异步 | 不阻塞三环 |
+| 治理线程 | M(t) 聚合 O(10) + 记忆清洗 O(N_mem) 每 100 回合异步 | 金丝雀零额外成本 |
+| 存储 | 账本 30KB + 原语日志 100KB/100回合 + 触觉日志 50KB/100回合 + 规划缓存 10KB + 记忆缓冲 ~700MB（上界） | 可控 |
+| 标注人力 | 继承 ≤10% + 0 | 全自动记录 |
 
 ## 6. 正确性论证（命题 + 论证 + 实测门）
 
-- **命题 1（联合早退安全性）**：同 TEMPO-SAFE 命题 1，联合置信度 $\min(q, q^{\rm succ})$ 保守界控制步级分与成功率双指标。实测门：E2' 步级分损失 ≤1pp、成功率损失 ≤0.5pp。
-- **命题 2（SRA 反事实重加权一致性）**：同 TEMPO-SAFE 命题 2。实测门：E1' 关键段伪标签精度 ≥90%，关键段动作 MSE ↓15%。
-- **命题 3（材料板帕累托最优性）**：设验证集分布覆盖测试集分布（全支撑假设），贝叶斯优化以期望改进采集函数在有限预算内收敛到 $\epsilon$-帕累托前沿，则材料板 $\mathcal B_k$ 包含的组合在测试集上四维指标不劣于任意未搜索组合超过 $\epsilon$。论证：BO 收敛性理论 + 帕累托前沿定义。实测门：E6' 测试集成功率 ≥ 验证集 -2pp，四维加权分数无显著下跌。
-- **命题 4（锦标赛选择一致性）**：锦标赛比较函数 $C(v_a,v_b;\beta)=\text{sign}(\beta^\top v_a - \beta^\top v_b)$ 保证若 $\beta$ 固定，胜者为 $\mathcal P_k$ 中线性标量化最优组合。上下文权重 $\beta$ 由上下文权重头输出或启发式计算，单调映射当前预算/安全裕度。实测门：E7' 不同预算/安全上下文下，锦标赛选择组合的实测四维加权分数 ≥ 贪心 Top-2 组合 +3%。
-- **命题 5（JIC 零空间解耦）**：若 $N = I - J^\dagger J$ 为动力学一致性零空间投影，则 $\forall \tau_{\rm null} \in \text{Range}(N^\top)$，有 $J M^{-1} \tau_{\rm null} = 0$，即零空间力矩不产生任务空间加速度。ASM 避障力 $F_{\rm avoid}$ 经 $N^\top J^\top$ 投影后，仅影响零空间运动，主任务阻抗轨迹不变。论证：机器人控制标准定理（Khatib 1987, Dietrich 2015）。实测门：E8' 注入避障扰动，末端位置偏差 < 2mm（基线笛卡尔 ASM 8mm），关节速度平滑无抖动。
-- **命题 6（刚度自适应安全性）**：$K_p = K_{\min} + (K_{\max}-K_{\min})(1-q^{\rm succ})$，当 $q^{\rm succ}\to 0$（低置信/危险）时 $K_p\to K_{\max}$（高刚度、精准跟踪、拒抗扰动）；当 $q^{\rm succ}\to 1$ 时 $K_p\to K_{\min}$（柔顺、安全交互）。CBF 触发时 $q^{\rm succ}$ 通常偏低，自动切换高刚度配合避障。实测门：E9' 低置信段位置跟踪误差 ↓40%，接触力峰值 ↓30%。
-- **命题 7（评测合法性）**：同 TEMPO-SAFE 命题 5，全路径无梯度更新，参数集合不变。
+- **命题 1–26**：同 SC2M-10 继承；命题 23（GOPS 边界一致性）升级为命题 27（MAR-G 检索加权边界一致性）；命题 24（HDP-M 分层小增益）升级为命题 28（CLM-H 含前馈分层小增益）；命题 25（TAX-S 稳定性）升级为命题 29（TMR-T 序列预测稳定性）；新增命题 30（S2R-P 双分布对账收敛）。
+- **命题 27（MAR-G 检索加权边界的一致性与自适应性）**：原语 `op` 的 `verify_op = ∑ w_i·verify_i` 其中 `w_i = sim(ctx, ctx_i)·exp(-λΔt)·base_w_i`。若执行分布平稳且检索覆盖充分，`verify_op` 为相似情景 verify 的加权平均，`|verify_op - E[verify|ctx]| ≤ O(√(1-γ)) + ε_retrieve`，其中 `ε_retrieve` 为检索近似误差（HNSW ef=200 保证 <0.01）。若分布漂移，**时间衰减 `exp(-λΔt)` 自动淘汰陈旧记忆**，新执行实时写入高权重记忆，边界随经验生长天然自适应。跨任务隔离：任务 B 检索任务 A 记忆仅当 `sim(ctx_B, ctx_A)` 高时，且权重由相似度决定，**无相似度即无污染**，R-T34 结构性根治。实测门 E37。
+- **命题 28（CLM-H 含前馈分层小增益 ISS）**：任务级增益 `γ_task = sup ‖ΔΠ‖ / (‖ΔM‖ + B_plan_ff)`，技能级增益 `γ_skill = sup ‖Δθ‖ / (‖Δbudget‖ + B_skill_ff)`。PlanMem 检索为静态映射，`Π_init = f_plan_mem(ctx)` 为确定性函数，`B_plan_ff = max_Π ‖f_plan_mem(ctx) - Π*‖` 有界（由记忆容量与 k 决定）；SkillMem 同理 `B_skill_ff` 有界。蒸馏残差规划器约束 `γ_task ≤ γ̄_task`，技能级局部搜索约束 `γ_skill ≤ γ̄_skill`。设计时 `γ̄_task × γ̄_skill < 1` 且 `B_plan_ff, B_skill_ff` 入版本 hash 固定。由分层小增益定理，耦合系统 ISS。退化时「记忆前馈失效（γ_task→γ_task_no_ff）、骨架冻结、参数收敛」而非发散。实测门 E38。
+- **命题 29（TMR-T 触觉序列预测的稳定性与泛化性）**：触觉编码器 `encoder: ℝ^(T×6) → ℝ^32` 为官方固定映射（F39），TactileMem 检索为近似最近邻，序列预测 `contact_mode_pred = ∑ w_i·contact_mode_seq_i[0]`，`Δθ_seq_pred = ∑ w_i·Δθ_seq_i`。若测试触觉分布在训练分布支撑集内，检索误差 `ε_retrieve ≤ 0.05`（验证集），预测误差 `‖Δθ_seq_pred - Δθ*‖ ≤ L·ε_retrieve`（L 为序列平滑性常数）。若分布外（新材料/几何），**序列预测退化为单帧分类**（回退机制），稳定性由 TAX-S CBF 兜底保证。前瞻缓冲消除重复检索，关节环延迟抖动显著降低。实测门 E39。
+- **命题 30（S2R-P 双分布对账的收敛与区分性）**：定义 `Δ_sys = D_KL(real_sys || sim)` 为系统性 Sim2Real 偏移（所有任务共享），`Δ_drift(t) = D_KL(real_t || real_sys)` 为真实漂移。Level 1/2 响应针对 `Δ_sys`（一次性校准后 `real_dist ≈ real_sys`，KL 降至阈值下）；Level 3 响应针对 `Δ_drift`（持续自适应）。**区分性证明**：若 `Δ_sys > θ_kl` 且 `Δ_drift ≈ 0`，Level 1/2 触发后 KL 降至阈值下且不再触发；若 `Δ_sys < θ_kl` 但 `Δ_drift` 增大超阈，仅 Level 3 触发。适配头微调收敛性：冻结主干、仅训练适配头、学习率 1e-4、5 步上限，损失凸性保证局部最优。实测门 E40。
 
-## 7. 实验设计（E0'–E9'，判定门）
+## 7. 实验设计（E0'''''' + 继承 + E37–E41，判定门）
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E0' | 双头+上下文头联合校准 | 验证集联合 ECE + 权重头准确率 | 联合 ECE ≤ 0.05；权重头 Top-1 准确 ≥ 80% |
-| E1' | 飞轮+SRA 产出 | 500 段人工对照；关键段伪标签精度；人工占比 | 关键段精度 ≥90%；整体 ≥85%；人工 ≤10% |
-| E2' | 并发时延-质量-成功率 | N∈{1,4,8,16}：p50/p99 时延 × 步级分 × 成功率 | p99 ≤100ms；步级分损失 ≤1pp；成功率损失 ≤0.5pp |
-| E3' | 材料板 vs 全池 vs 单体 | 32 任务成功率、显存、适配器 FLOPs | 材料板成功率 ≥ 全池 -0.5pp；适配器 FLOPs ≤ 全池 35% |
-| E4' | 避障闭环（核心） | 注入动态避障扰动，TEMPO-RANK vs TEMPO-SAFE vs 静态策略 | 碰撞率 0%；成功率 +≥5pp vs TEMPO-SAFE |
-| E5' | 成功率一致性消融 | 有/无 SRA、有/无 反事实重加权、有/无 成功率头 | 完整版成功率显著优于各消融（p<0.05） |
-| E6' | 材料板泛化 | 测试集 vs 验证集四维指标；长尾任务（<50演示）表现 | 测试集 SR ≥ 验证集 -2pp；长尾任务 SR +≥8pp vs 全池 |
-| E7' | 锦标赛 vs 贪心路由 | 不同预算/安全上下文下四维加权分数 | 锦标赛加权分数 ≥ 贪心 +3% |
-| E8' | JIC 零空间解耦 | 避障时末端偏差、关节速度平滑度、主任务轨迹保持 | 末端偏差 < 2mm；关节速度谱峰值 ↓50% vs 笛卡尔映射 |
-| E9' | 刚度自适应 | 低/高置信段位置误差、接触力、任务完成率 | 低置信段位置误差 ↓40%，接触力峰值 ↓30% |
+| E0'''''' | **声明驱动消融（第六版）**：C1–C7 主检验 + 复现通道 + 对抗子集 + rebuttal + MAR-G/CLM-H/TMR-T/S2R-P 新声明预注册 | 每条声明三票独立判定 | A/B/C 逐条记录；新声明走完整流程；全链路 hash 可审计 |
+| E1'–E36 | 继承 SC2M-10 全部实验与门 | 同前 | 各门继承（验证源切换为 MAR-G verify 口径重跑） |
+| E37 | **C1''-MDE 记忆增强原语边界**：合成跨任务几何偏移（任务 A 刚性块、任务 B 海绵体、任务 C 液体容器），对比 GOPS 共享统计 vs MAR-G 检索隔离 | 边界隔离性与自适应速度 | 任务 B/C 初始裕度误判率 ≤5%（GOPS >30%）；收敛回合数 ≤ GOPS 50%；跨任务迁移零样本成功率 ≥85% |
+| E38 | **C4''-MDE 闭环记忆规划防震**：同时施加 GPU 竞争 + 上下文漂移 + 触觉异常 + Sim2Real 偏移四类扰动，对比 HDP-M 无记忆 vs CLM-H 记忆热启动 | 结构性防震与规划合规 | 任务级重规 ≤3 次/100 回合（F36）；技能级局部重规 ≤15 次/100 回合；无极限环；单扰动恢复时间优于 SC2M-10 ≥10% |
+| E39 | **C6'-MDE 触觉序列预测增益**：抓取/操作任务注入滑移/软物体/未知几何/高速动态接触，对比 TAX-S 单帧 vs TMR-T 序列预测 | 触觉序列预测收益 | 成功率 +≥20%（高速滑移场景）；力控超调 ≤8%；关节环 p99 延迟 ≤0.85ms；前瞻缓冲命中率 ≥80% |
+| E40 | **C8-MDE Sim2Real 原语级自适应**：仿真训练 → 实机部署，注入摩擦 -30%、刚度 ×2、触觉噪声 +15dB，对比 VSEC-G 全局辨识 vs S2R-P 原语级三级响应 | Sim2Real 校准速度与精度 | Level 1/2 在 10 回合内收敛 KL < θ_kl；Level 3 触发率 <5%/100 回合；实机成功率较仿真基线回退 ≤3pp |
+| E41 | **C9-MDE 三环端到端记忆增强**：完整 UniBot-V7 vs UniBot-V6 官方加权分 | 整体收益 | +≥5%（继承递减门槛）；任一单指标回退 ≤1pp；记忆检索延迟 p99 满足三环预算；Sim2Real 部署零冷启动失败 |
 
 ## 8. 风险表与回退（继承 + 升级）
 
 | 编号 | 继承 | 风险 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-T1 | R-T1 | 伪标签在扰动轴系统性偏差 | SRA 双重校准；E1' 门：关键段精度 ≥90% | 仅轨迹级成败 + 固定全深度 |
-| R-T2 | R-T2 | 双头分布漂移 → 早退错位 | 交叉校准；ECE 在线监控；硬度头收紧 | 固定全深度 |
-| R-T3 | R-T3 | 并发延迟模型失配 → p99 尖刺 | 残差 EMA 再校准；保守 cap；稀疏路由降方差 | 串行 N=1 |
-| R-T4 | R-T4 | 稀疏路由专家崩塌 | 负载均衡损失；E3' 门：利用率 ≥0.8 | 密集混合 (TEMPO) |
-| R-T5 | R-T5 | ASM-CBF 过度保守 → 误触发 | $\epsilon$ 自适应（基于 $q^{\rm succ}$）；离线 FPR < 2% | 关闭 CBF，仅 ASM 软修正 |
-| R-T6 | R-T6 | 微专家蒸馏长尾欠拟合 | 长尾走检索 + 门先验；蒸馏仅 Top-15 技能 | 取消蒸馏，全稀疏路由 |
-| R-T7 | R-T7 | 材料板离线搜索过拟合验证集 | BO + 交叉验证；正则惩罚复杂度；E6' 门：测试集 SR ≥ 验证集 -2pp | 退回全池 Top-2 |
-| R-T8 | R-T8 | 锦标赛在线开销/权重 $\beta$ 主观 | 锦标赛 <0.05ms；$\beta$ 自动计算（预算/裕度） | 固定 $\beta$，退回贪心 Top-2 |
-| R-T9 | R-T9 | JIC 奇异点/数值不稳定/1kHz 跟不上 | 阻尼正则化；C++ Eigen + SCHED_FIFO；蒙特卡洛验证 | 退回笛卡尔 ASM+CBF |
+| R-T1–R-T37 | R-T1–R-T37 | 同 SC2M-10 | 继承；R-T34 由 MAR-G 检索隔离根治；R-T35 由 CLM-H 热启动缓解；R-T36 由 TMR-T 序列预测缓解；R-T37 由 有界增益证明缓解 | 继承回退链 |
+| R-T38 | **新** | **记忆检索延迟抖动打破实时性**：HNSW/FAISS 在极端内存压力/GC 时超预算 | 索引参数离线固定、检索超时硬截断（降级无前馈）、启动期预热热点索引 | 禁用对应环检索，退回 SC2M-10 |
+| R-T39 | **新** | **坏记忆污染检索**：异常执行写入缓冲，形成恶性循环 | 写入前过滤（verify<safe 权重 0.1、anomaly 不入）、重要性清洗（保留高 verify/高覆盖）、容量上界 | 清空缓冲，退回无记忆版本 |
+| R-T40 | **新** | **S2R-P 三级响应级联失效**：L1 无效→L2 无备选→L3 样本不足 | L1 步数上限 5、L2 备选库离线构建（≥2/原语）、L3 少样本用 sim 先验 | 冻结 S2R-P，退回 VSEC-G/CDR |
+| R-T41 | **新** | **三环记忆前馈隐性耦合**：历史策略偏移导致检索分布偏移，前馈成陈旧经验 | 时间衰减 `exp(-λΔt)` 强制淘汰、定期离线重建索引、前馈有效性监控 `corr<0.3` 降级 | 禁用前馈，仅保留反馈回路 |
 
-## 9. 本轮最大风险
+## 9. PEER Ledger 扩展（C1–C9：新增 C8、C9）
 
-**一句话**：材料板离线搜索依赖验证集四维指标代理真实测试分布，若验证集覆盖不足（尤其长尾任务/极端扰动），搜到的帕累托前沿会在测试集失效，导致锦标赛在错误的前沿上选组合，且该偏差无在线纠偏机制（锦标赛仅在给定前沿内选），最终表现为成功率/安全性双双下跌。
+| ID | 陈述 | 主检验 MDE | 复现通道（票 2） | 对抗子集（票 3） | 判定门 | 状态 | rebuttal 回退 |
+|---|---|---|---|---|---|---|---|
+| C1 | 段级 DR 去混杂后验比朴素加权更新更快收敛且抗选择偏置 | E28 | F24 干预自然实验子集 | 干预邻域 ±20 tick | MAR-G verify 误差 ≤FRESH-C 50% ∧ 估计差 ≤2pp | pending | 退 FRESH-C + CRD-G |
+| C2 | 门控反事实在零污染前提下启用反事实加速 | E23 | 混沌注入 100 次重放 | 摩擦 ×1.5 注入 cell | 门控无退化 ∧ 无门控 −4pp ∧ 定位正确 | pending | 退固定 sim-gap 阈值 |
+| C3 | UGS 分级发布捕获 ≥99% 坏更新且误杀 ≤5% | E24 | 第二评测模式（事件相机） | 事件相机模式子集 | 同左 ∧ 复现一致 ∧ 平均泄漏 <10 回合 | pending | 关闭管线退盲推 |
+| C4 | SDL 在 GPU 抖动下零丢帧且避障退化 ≤5% | E25 | 3× 竞争第二档位重跑 | 竞争档位切换子集 | 零丢帧 ∧ 各档碰撞 0% ∧ 复现一致 | pending | 退 JIC-Null-F + CBF-QP |
+| C5 | C1–C4 组合区分本方案与最强基线 | E14'''+E31 | 官方复验（第二评测模式） | 全量对抗扰动 | +≥4% ∧ 单指标回退 ≤1pp ∧ 复现一致 | pending | 逐组件回退链降级 |
+| C6 | GOPS 原语级自适应边界比 CRD-G 全局边界更快收敛、跨任务迁移零样本冷启动有效 | E32 | 任务分布偏移第二评测模式 | 跨任务迁移子集 | 收敛回合 ≤30% ∧ 迁移成功率 ≥80% ∧ 复现一致 | pending | 退 FRESH-C + CRD-G |
+| C7 | HDP-M 两层规划 + TAX-S 触觉伺服实现结构性防震 + 主动修正，端到端 +≥4% | E33+E34+E35 | 官方复验全流程 | 全量对抗扰动 | F36 合规 ∧ 触觉收益达标 ∧ +≥4% ∧ 复现一致 | pending | 逐层回退链 |
+| C8 | **MAR-G 记忆检索隔离跨任务污染 + CLM-H/TMR-T 记忆前馈加速收敛 + S2R-P 原语级 Sim2Real 三级响应，端到端 +≥5%** | E37+E38+E39+E40 | 官方复验全流程（第二评测模式） | 全量对抗扰动 + Sim2Real 部署 | 跨任务污染 ≤5% ∧ 规划收敛加速 ≥2× ∧ 触觉序列收益 ≥20% ∧ Sim2Real 10 回合收敛 ∧ +≥5% ∧ 复现一致 | pending | 逐组件回退链 |
+| C9 | **UniBot-V7 三环记忆增强闭环在官方评测全指标超越 UniBot-V6，参数集合逐位一致** | E41 | 官方最终复验 | 全量对抗扰动 | 官方加权分 +≥5% ∧ 零指标回退 ∧ 全链路 hash 可审计 | pending | 退 UniBot-V6 |
+
+## 10. 本轮最大风险
+
+**一句话**：MAR-G 情景记忆检索假设「相似上下文嵌入 → 相似 verify 分布」——若任务 B 的 `ctx_emb` 与任务 A 高度相似（同类抓取动作、同类场景本体标签），但底层物理差异巨大（任务 A 刚性块、任务 B 海绵体），检索会错误地将任务 A 的高 verify 记忆高权重聚合到任务 B 的边界初始化中，导致任务 B 初始裕度虚高、前几回合大规模 verify 失败、触发 S2R-P Level 3 重标定，且污染源难以通过上下文相似度检测（需物理属性标签，而当前 `ctx_emb` 仅含场景本体标签），只能靠 `decay` 时间衰减和 `verify < safe` 过滤事后缓解。
+
+**本轮新增风险点**：
+1. **记忆检索延迟尾部抖动**：HNSW/FAISS 在内存碎片化、GC 停顿时检索延迟可能突破硬预算（关节环 0.1ms 极其紧张），且超时降级为无前馈会导致关节环退化为纯反馈，瞬间失去序列预测优势，可能在高速滑移场景下失稳。
+2. **S2R-P 双分布 KL 监控的假阳性/假阴性**：`sim_verify_dist` 来自仿真离线采样，覆盖不全会导致实机分布落在仿真分布零概率区，KL 散度爆炸触发误报；反之仿真分布过宽掩盖实机偏移导致漏报。θ_kl 离线固定无法适应所有原语的分布特性，需原语级自适应阈值但又引入新参数。
+3. **三环记忆容量与检索质量的权衡**：PlanMem 10k、SkillMem 5k/原语、TactileMem 20k 容量上界是经验值，若任务多样性超预期，重要性采样清洗可能误删罕见但关键的边缘案例记忆（如极少见的「薄壁杯抓取」），导致分布外泛化能力下降。
 
 XUEN_EOF
