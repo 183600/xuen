@@ -326,20 +326,16 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any, key: str = "workspace") -> str:
-    """把 workspace 字段规范化为字符串。
-
-    只接受标量字符串/数值；list/dict/bytes/set 必须在配置阶段拒绝，
-    不能 str() 成 Python repr（否则 workspace: [] 会创建名为 "[]" 的目录）。
-    """
-    _reject_non_text(value, key)
+def _parse_workspace(value: Any) -> str:
     if value is None:
         return ""
-    if isinstance(value, (list, dict, tuple)):
-        raise ValueError(f"{key} 必须是字符串")
-    if isinstance(value, str):
-        return value
-    return str(value)
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    if not isinstance(value, str):
+        raise ValueError("workspace")
+    return value
 
 
 def load_config(path: str) -> Config:
