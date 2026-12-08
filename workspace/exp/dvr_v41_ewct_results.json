@@ -1,0 +1,234 @@
+{
+  "E1_evt_tail_wcet": {
+    "gumbel_domain": {
+      "family": "gumbel_domain",
+      "deadline_ms": 0.85,
+      "truth_per_level": {
+        "L0": {
+          "q9999": 0.6107626450929245,
+          "q999": 0.5721540074146197,
+          "p_miss_at_deadline": 0.0,
+          "mean": 0.4220466020758423
+        },
+        "L1": {
+          "q9999": 0.723546786976957,
+          "q999": 0.6729189089052252,
+          "p_miss_at_deadline": 0.0,
+          "mean": 0.4829050856744237
+        },
+        "L2": {
+          "q9999": 0.8626859968883814,
+          "q999": 0.7984463405225257,
+          "p_miss_at_deadline": 0.000165,
+          "mean": 0.5539382837474458
+        },
+        "L3": {
+          "q9999": 1.010812211956449,
+          "q999": 0.9265901895191982,
+          "p_miss_at_deadline": 0.0075075,
+          "mean": 0.6251089499709672
+        },
+        "L4": {
+          "q9999": 1.170793938403,
+          "q999": 1.0770064616667907,
+          "p_miss_at_deadline": 0.0829275,
+          "mean": 0.7068145801695537
+        }
+      },
+      "reference_level_true_risk_le_1e-4": 1,
+      "reference_capability": 0.57,
+      "evt_point_coverage": 0.9041666666666667,
+      "evt_upper_coverage": 1.0,
+      "chebyshev_coverage": 1.0,
+      "evt_point_mean_ratio_to_truth": 1.0140367721405794,
+      "chebyshev_mean_ratio_to_truth": 8.54921640950261,
+      "admitted_level_evt": 1.0,
+      "admitted_level_evt_guarded": 1.0,
+      "admitted_level_chebyshev": 0.0,
+      "capability_evt": 0.57,
+      "capability_evt_guarded": 0.57,
+      "capability_chebyshev": 0.34,
+      "capability_loss_evt_vs_reference": 0.0,
+      "capability_loss_guarded_vs_reference": 0.0,
+      "capability_loss_chebyshev_vs_reference": 0.22999999999999993,
+      "true_tail_risk_at_admitted_evt": 0.0,
+      "true_tail_risk_at_admitted_guarded": 0.0,
+      "true_tail_risk_at_admitted_chebyshev": 0.0,
+      "evt_point_below_observed_max_fraction": 0.6333333333333333,
+      "target_tail_risk": 0.0001
+    },
+    "heavy_tail": {
+      "family": "heavy_tail",
+      "deadline_ms": 0.85,
+      "truth_per_level": {
+        "L0": {
+          "q9999": 0.6140021750968109,
+          "q999": 0.5725154124252027,
+          "p_miss_at_deadline": 2.5e-05,
+          "mean": 0.422146826625025
+        },
+        "L1": {
+          "q9999": 0.7324559573082741,
+          "q999": 0.6760044632673196,
+          "p_miss_at_deadline": 5.25e-05,
+          "mean": 0.48309206981872543
+        },
+        "L2": {
+          "q9999": 1.1714519768493832,
+          "q999": 0.8007225428229998,
+          "p_miss_at_deadline": 0.0002925,
+          "mean": 0.5540332542580774
+        },
+        "L3": {
+          "q9999": 2.2201179219034586,
+          "q999": 1.0263926716486544,
+          "p_miss_at_deadline": 0.008445,
+          "mean": 0.6261535758685859
+        },
+        "L4": {
+          "q9999": 4.618790723459149,
+          "q999": 2.1434486801096706,
+          "p_miss_at_deadline": 0.09191,
+          "mean": 0.7147587937038862
+        }
+      },
+      "reference_level_true_risk_le_1e-4": 1,
+      "reference_capability": 0.57,
+      "evt_point_coverage": 0.26666666666666666,
+      "evt_upper_coverage": 0.6291666666666667,
+      "chebyshev_coverage": 1.0,
+      "evt_point_mean_ratio_to_truth": 0.8869447481027593,
+      "chebyshev_mean_ratio_to_truth": 5.551447990359494,
+      "admitted_level_evt": 0.55,
+      "admitted_level_evt_guarded": 0.85,
+      "admitted_level_chebyshev": 0.0,
+      "capability_evt": 0.46649999999999997,
+      "capability_evt_guarded": 0.5355,
+      "capability_chebyshev": 0.34,
+      "capability_loss_evt_vs_reference": 0.10349999999999998,
+      "capability_loss_guarded_vs_reference": 0.034499999999999975,
+      "capability_loss_chebyshev_vs_reference": 0.22999999999999993,
+      "true_tail_risk_at_admitted_evt": 4.0125e-05,
+      "true_tail_risk_at_admitted_guarded": 4.8375000000000004e-05,
+      "true_tail_risk_at_admitted_chebyshev": 2.5e-05,
+      "evt_point_below_observed_max_fraction": 0.9583333333333334,
+      "target_tail_risk": 0.0001
+    }
+  },
+  "E2_rta_admission": {
+    "trials": 250,
+    "utilization_bound_used": 1.0,
+    "variants": {
+      "none": {
+        "admitted": 250,
+        "admission_rate": 1.0,
+        "false_accept_rate": 0.016,
+        "false_reject_rate": 0.0,
+        "mean_risk_of_admitted_sets": 0.0012000000000000001
+      },
+      "util": {
+        "admitted": 143,
+        "admission_rate": 0.572,
+        "false_accept_rate": 0.027972027972027972,
+        "false_reject_rate": 1.0,
+        "mean_risk_of_admitted_sets": 0.0014918414918414918
+      },
+      "rta_mean": {
+        "admitted": 143,
+        "admission_rate": 0.572,
+        "false_accept_rate": 0.027972027972027972,
+        "false_reject_rate": 1.0,
+        "mean_risk_of_admitted_sets": 0.0014918414918414918
+      },
+      "rta_wcet": {
+        "admitted": 0,
+        "admission_rate": 0.0,
+        "false_accept_rate": 0.0,
+        "false_reject_rate": 0.984,
+        "mean_risk_of_admitted_sets": 0.0
+      }
+    }
+  },
+  "E3_fixed_point_cbf": {
+    "frac_bits": 16,
+    "lipschitz_L_h": 2.0,
+    "analytic_bound_B": 0.0001373291015625,
+    "max_observed_error": 3.2666716484719416e-05,
+    "bound_coverage": 1.0,
+    "bound_violations": 0,
+    "verdict_mismatch_rate_bulk": 0.0,
+    "boundary_samples": 14047,
+    "unsafe_without_margin": 69,
+    "unsafe_with_margin": 0,
+    "note": "margin inflation h >= B makes the fixed point verdict provably agree with the float verdict on the certified region"
+  },
+  "E4_uae_theta": {
+    "runs": 200,
+    "horizon": 400,
+    "arms": 5,
+    "dim": 4,
+    "greedy": {
+      "theta_error_mean": 1.3162093756975235,
+      "theta_error_se": 0.058609821217026396,
+      "reward_per_step": -1.6395775239413042,
+      "cumulative_cost": 1468.3256897635108,
+      "best_arm_error_rate": 0.425,
+      "task_regret_per_step": 0.2551699824252351
+    },
+    "thompson": {
+      "theta_error_mean": 0.42885710226951557,
+      "theta_error_se": 0.033280439762076154,
+      "reward_per_step": -2.11442555053202,
+      "cumulative_cost": 1451.6020314834293,
+      "best_arm_error_rate": 0.005,
+      "task_regret_per_step": 0.03976933928670725
+    },
+    "uae": {
+      "theta_error_mean": 0.17528429855667,
+      "theta_error_se": 0.02068424722081626,
+      "reward_per_step": -1.8745618719106993,
+      "cumulative_cost": 1431.610214280588,
+      "best_arm_error_rate": 0.005,
+      "task_regret_per_step": 0.2299217861825612
+    },
+    "uae_cost_ratio_vs_thompson": 0.9862277561141113,
+    "uae_theta_error_ratio_vs_thompson": 0.40872425250523764,
+    "uae_regret_ratio_vs_thompson": 5.781383103324819,
+    "greedy_regret_ratio_vs_thompson": 6.41624897476043
+  },
+  "E5_metamorphic_audit": {
+    "worlds": 40,
+    "clean_residual_95pct_thresholds": [
+      0.5551737073690889,
+      0.18146814723697746,
+      1e-09,
+      0.11111779703746477,
+      1e-09
+    ],
+    "combined_threshold_99pct": 0.5593683222111628,
+    "clean_false_alarm_rate": 0.025,
+    "detection_rate_by_bug": {
+      "ignore_accel": 0.95,
+      "world_frame_leak": 0.0,
+      "cov_sign": 0.1,
+      "time_misalign": 1.0
+    },
+    "mean_combined_score_by_bug": {
+      "ignore_accel": 0.9655602442118051,
+      "world_frame_leak": 0.41762433094735246,
+      "cov_sign": 0.4203663136468373,
+      "time_misalign": 2.2117235496802867
+    },
+    "mean_combined_score_clean": 0.4230573168868176,
+    "audit_score_vs_true_quality_spearman": -0.10403880400008833,
+    "note": "rigid body probe surrogate with unmodeled quadratic dynamics; the audit validates the machinery, the simulator itself still needs Gazebo runs"
+  },
+  "E6_pgp_prior": {
+    "worlds": 60,
+    "observations": 10,
+    "theta_error_weak_prior": 0.22034232832470377,
+    "theta_error_physics_grounded_prior": 0.19704688906512122,
+    "relative_reduction": 0.10572384995974815,
+    "note": "PGP: prior mean = nominal Gazebo parameters, prior covariance = 4 sigma^2 (Phi^T Phi)^-1 from the sensitivity sweep"
+  }
+}
