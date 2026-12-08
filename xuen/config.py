@@ -326,10 +326,22 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any, key: str = "workspace") -> str:
-    if not isinstance(value, (str, int, float, bool)) and value is not None:
-        raise ValueError(f"{key} 必须是字符串或数值")
-    return str(value)
+def _parse_workspace(value: Any) -> str:
+    """解析顶层 workspace 字段，统一返回字符串。
+
+    容器（list/dict，如缩进写错落成的 `workspace: []`）与 YAML 的
+    !!binary / !!set 不能 str() 成 Python repr 当目录名用，必须带字段名报错；
+    标量（如 `workspace: 2024`）转成 "2024"，布尔与 None 同样拒绝。
+    """
+    key = "workspace"
+    _reject_non_text(value, key)
+    if value is None or isinstance(value, (bool, list, dict, tuple)):
+        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, (int, float)):
+        if not _is_finite(value):
+            raise ValueError(f"{key} 值超出范围")
+        return str(value)
+    return _parse_str(value, key)
 
 
 def load_config(path: str) -> Config:
