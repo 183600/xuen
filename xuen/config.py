@@ -327,13 +327,24 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
+    """解析顶层 workspace 字段。
+
+    list/dict/bytes/set 一律带字段名报错（str() 只会得到 Python repr，
+    `workspace: []` 会创建名为 "[]" 的目录）；数字标量按 YAML 书写的
+    语义转成字符串（workspace: 2024 → "2024"）；未设置时回退空串。
+    """
     if value is None:
         return ""
-    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
-        raise ValueError("workspace")
-    if not isinstance(value, str):
+    _reject_non_text(value, "workspace")
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        raise ValueError("workspace 必须是字符串")
+    if isinstance(value, (int, float)):
+        if not _is_finite(value):
+            raise ValueError("workspace 值超出范围")
         return str(value)
-    return value
+    raise ValueError("workspace 必须是字符串")
 
 
 def load_config(path: str) -> Config:
