@@ -132,20 +132,6 @@ def _parse_bool(val: Any, key: str) -> bool:
         if lower in ("on", "true", "yes"):
             return True
     raise ValueError(f"{key} 必须是布尔值")
-def _parse_workspace(value: Any) -> str:
-    """Parse workspace value to string.
-
-    Accepts str, int, float; returns str representation.
-    Raises ValueError if type is invalid.
-"""
-
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float)):
-        if not _is_finite(value):
-            raise ValueError("workspace value must be finite")
-        return str(value)
-    raise ValueError("workspace must be a string, int or float")
 
 
 def _config_value(raw, key, default=None):
@@ -338,6 +324,17 @@ def _parse_prompt_config(raw, section):
         raw = {}
     max_state_chars = _parse_int(_config_value(raw, "max_state_chars", 60000), "prompt.max_state_chars")
     return PromptConfig(max_state_chars=max_state_chars)
+
+
+def _parse_workspace(value: Any, key: str = "workspace") -> str:
+    """把 workspace 规范化为字符串：拒绝 None/list/dict/二进制/集合，
+    接受 str/int/float 并 str() 转换。"""
+    _reject_non_text(value, key)
+    if value is None or isinstance(value, (list, dict)):
+        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, (str, int, float)):
+        return str(value)
+    raise ValueError(f"{key} 必须是字符串")
 
 
 def load_config(path: str) -> Config:
