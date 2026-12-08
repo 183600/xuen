@@ -326,6 +326,29 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
+def _parse_workspace(value: Any) -> Any:
+    """解析 workspace 字段。
+
+    标量按字符串处理：int/float（YAML 的 `workspace: 2024`）转成字符串，
+    避免后续 str()/join 得到 Python repr；list/dict/bytes/set 等结构化值
+    不能隐式 str() 成 repr（`workspace: []` 会建出名为 "[]" 的目录），
+    必须带字段名报错。None（显式写空值）交由 _validate_structured 拒绝，
+    与程序化构造 Config 的口径一致。
+    """
+    if value is None:
+        return value
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
+    if isinstance(value, bool):
+        raise ValueError("workspace 必须是字符串")
+    if isinstance(value, (int, float)):
+        return str(value)
+    if not isinstance(value, str):
+        raise ValueError("workspace 必须是字符串")
+    return value
+
+
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
@@ -350,14 +373,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is not None:
-        # 标量（int/float/bool 等）照常接受并 str() 化；list/dict 等
-        # 结构化值 str() 后只会得到 Python repr，必须带字段名报错。
-        if isinstance(raw_ws, (list, dict)):
-            raise ValueError("workspace")
-        _reject_non_text(raw_ws, "workspace")
-    workspace = str(raw_ws) if raw_ws is not None else ""
+    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
