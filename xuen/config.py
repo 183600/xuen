@@ -326,23 +326,6 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any) -> str:
-    """workspace 允许省略或写标量：字符串照常接受，数字标量转成字符串
-    （workspace: 2024 → "2024"）；list/dict/bytes/set 等结构化值必须带
-    字段名报错——workspace: [] 曾被 str() 成 "[]"，运行时会创建名为
-    "[]" 的目录。"""
-    if value is None:
-        raise ValueError("workspace 必须是字符串")
-    _reject_non_text(value, "workspace")
-    if isinstance(value, bool):
-        raise ValueError("workspace 必须是字符串")
-    if isinstance(value, (int, float)):
-        if not _is_finite(value):
-            raise ValueError("workspace 必须是字符串")
-        return str(value)
-    return _parse_str(value, "workspace")
-
-
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
