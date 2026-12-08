@@ -327,18 +327,20 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """解析 workspace 字段：字符串原样返回，标量数字转成字符串。
-
-    list/dict（缩进写错）与 YAML 的 !!binary / !!set（解析成 bytes/set）
-    str() 后只会得到 Python repr（如 "[]"、b'ws'），必须带字段名拒绝。
-    """
-    if isinstance(value, str):
-        return value
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    """workspace 允许省略或写标量：字符串照常接受，数字标量转成字符串
+    （workspace: 2024 → "2024"）；list/dict/bytes/set 等结构化值必须带
+    字段名报错——workspace: [] 曾被 str() 成 "[]"，运行时会创建名为
+    "[]" 的目录。"""
+    if value is None:
         raise ValueError("workspace 必须是字符串")
-    if not _is_finite(value):
+    _reject_non_text(value, "workspace")
+    if isinstance(value, bool):
         raise ValueError("workspace 必须是字符串")
-    return str(value)
+    if isinstance(value, (int, float)):
+        if not _is_finite(value):
+            raise ValueError("workspace 必须是字符串")
+        return str(value)
+    return _parse_str(value, "workspace")
 
 
 def load_config(path: str) -> Config:
