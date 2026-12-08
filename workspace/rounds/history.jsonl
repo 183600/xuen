@@ -9206,3 +9206,5 @@
 {"event": "heartbeat", "round": 1, "ts": "2026-12-08 17:08:53"}
 {"event": "candidate", "id": "20261208-185200-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-08 18:52:00"}
 {"event": "verdict", "id": "20261208-185200-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-08 18:52:48"}
+{"event": "candidate", "id": "20261208-191100-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-08 19:11:00"}
+{"event": "verdict", "id": "20261208-191100-r1", "round": 1, "verifier": "ai", "score": 9.5, "result": "adopted", "reason": "AI 评分 9.5（阈值 7）", "ts": "2026-12-08 19:11:39"}
