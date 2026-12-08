@@ -351,11 +351,16 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is not None:
+    if raw_ws is None:
+        workspace = ""
+    else:
+        # 只拒绝结构化值（list/dict/tuple 与 !!binary/!!set）：它们 str() 后
+        # 会变成 Python repr（"[]"、"{'ws'}"），被当成真实路径/目录名使用。
+        # 标量（数字/布尔等）照常接受，按字符串使用。
         _reject_non_text(raw_ws, "workspace")
-        if isinstance(raw_ws, bool) or not isinstance(raw_ws, (str, int, float)):
+        if isinstance(raw_ws, (list, dict, tuple)):
             raise ValueError("workspace")
-    workspace = str(raw_ws) if raw_ws is not None else ""
+        workspace = str(raw_ws)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
