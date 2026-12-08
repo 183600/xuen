@@ -327,13 +327,18 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
+    """Parse workspace configuration value.
+    
+    Workspace must be a string (path) or scalar. Defaults to empty string which
+    will be resolved to ./workspace by the caller.
+    """
     if value is None:
         return ""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+    if isinstance(value, (list, dict)):
         raise ValueError("workspace")
-    return str(value)
+    if isinstance(value, (int, float)):
+        return str(value)
+    return _parse_str(value, "workspace")
 
 
 def load_config(path: str) -> Config:
