@@ -3,351 +3,322 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot-V1 参赛创新研究（r6 · 第 6 轮）
+# UniBot-V1 参赛创新研究（r7 · 第 7 轮）
 
-**本轮灵感词**：通用机器人平台 / 跨任务泛化 / 产学研合作
-**一句话结论**：三个灵感词的字面版全部落不进计分面（跨本体无数据、签约合作不改变任何评分输入、换大基座被 N 端口显存与延迟预算卡死），但降维后指向同一条主线——**把"通用"从口号变成结构**：32 个任务先聚成 **3+1 任务族**（13 放置收纳 / 10 排列挑选 / 9 插接机构，Kinetic Blocks 任务分类佐证），在 PRC-VLA v2 上叠加五个跨任务模块——**SKL 共享技能词表**（HTP 节点类型化，subgoal 从自由文本收成 ~16 技能槽）、**MTR 多任务训练配方**（SuGA 的"噪声级梯度冲突"直接映射到粗放族 vs 细插族）、**RAM-CX 跨任务检索**（未见物品借相似技能的跨族近邻）、**TFE 任务族专家**（动作专家 FFN 内稀疏 MoE，路由隐式、合规）、**XPD 外部预训练**（"产学研"降维成借力开源数据与 MR0 三阶段配方）+ **WBX 全身通道**（`action.pivot` 7D = 底盘速度+高度，评测端真实可动——v2 完全没用上的平台能力）。
-**与上一轮的关系**：v2 的 S3P/PES/HTP/LWA/RAM/LAG/OCP 全部保留；本轮不换骨架，把"跨任务"这个 v2 只做了隐式假设的维度展开成显式结构与训练配方，并新增事实 F14–F25。
+**本轮灵感词**：少样本学习 / 本体感知 / 惯性测量单元
+**一句话结论**：「惯性测量单元」的字面版被本轮数据核查直接杀死（评测端 obs 目录与数据集全量 features 双重确认均无 IMU 通道，F27/F28），「少样本学习」的字面版（测试时 K-shot 微调）被规则禁止（在线学习/跨 episode 记忆默认禁止），「本体感知」的字面版 v2/v3 已部分使用——但三个词降维后汇成同一条主线：**给 v3 补上"信号层"**。v3 的结构层（任务族 × 技能词表 × 训练配方）解决"会做事"；本轮三个新模块解决"知道自己没做到、被碰了、以及怎么借别人演示的看头"：**PRP 本体接地**（官方 `obs_delta_indices` 多帧堆叠 → 差分出速度/加速度"虚拟惯性特征"；无力/触觉传感器下的抓空/卡阻/接触检测器，喂给 SKL 退出条件与 HTP 恢复决策）、**FSC 少样本上下文**（"少样本"从测试时微调降维为 in-context 条件化：训练期支持集条件 + 推理期静态检索库压缩 token，单模型前向、无参数更新，合规——ContextFlow/RA-VLA/JEDI 三篇 2026 论文背书）、**DSB 扰动哨兵**（IMU 的功能等价物：本体尖峰 + EE 跟踪误差 + 视觉剧变的 2/3 一致性检测，触发冻结→重观察→回退重入，补上五类泛化轴中唯一没有显式模块的"人为干扰"）。
+**与上一轮的关系**：v3 的 SKL/MTR/RAM-CX/TFE/XPD/WBX 与 v2 的 S3P/PES/HTP/LWA/LAG/OCP 全部保留；本轮不换骨架、不引入重训练架构，新增事实 F26–F32；PRP/SKL/RAM-CX/LWA 四处交叉升级，FSC 复用 RAM-CX 索引（零重复建库）。
 
-## 0. 本轮先做减法：三个灵感词的"字面版"为什么被剪
+## 0. 先做减法：字面版为什么被剪
 
-| 灵感词字面版 | 判定 | 依据（检索 2026-12-08） |
+| 灵感词字面版 | 判定 | 依据（本轮核查 2026-12-08） |
 |---|---|---|
-| 跨本体通用模型（12 本体联合训练、跨机器人零样本迁移，MR0/ReEmbody 式） | **剪** | 评测端 obs/action 目录只有 G1+Dex1 平行夹爪一套本体（README §2–§3，本轮全文复读）；数据集 32 个仓库全部是 G1 本体（[HF collection](https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset)）；跨本体收益无法落进本赛接口。 |
-| 产学研合作字面版（签协议/联合实验室/共办评测） | **剪（非计分项）** | 成绩只由"单模型 × N 台评测机 × 标准化接口"产生（README §5–§6）；合作不改变任何评分输入。降维成"借力"：开源数据、开源配方、开源工具（§2.3）。 |
-| 换更大基座（7B+ 级 VLA） | **降级** | 部署硬约束：N 个端口要么各挂一份模型副本、要么共享后端自担并发与状态隔离（README §5）；叠加 §6 逐步延迟+动作统计可能公示——**参数量在计分面内是负资产**。增益必须来自结构化条件化与数据配方。 |
-| 在线适配/测试时微调/跨 episode 学习 | **剪（规则）** | 跨 episode 持久记忆与在线学习默认禁止（r4 FAQ 记录，F 事实边界不变）；RAM-CX 检索库必须是训练期建好的静态资产。 |
+| 读取 IMU 原始数据（加速度计/陀螺仪） | **剪（两端无数据）** | 评测端 obs 目录全列表（README §2 本轮全文复读）只有 4 路图像 + 7 组状态 + language，无 imu/gyro/acc 键；数据集 info.json 全量 features（本轮首次完整核读）同样无 IMU。G1 真机有 IMU 但被接口截断，物理上拿不到。 |
+| 测试时少样本微调 / K-shot 在线适配 | **剪（规则）** | 跨 episode 持久记忆与在线学习默认禁止（r4 FAQ 边界，事实不变）。降维为"in-context 条件化"：检索演示作为模型输入、单次前向、无参数更新（RA-VLA：training-free adaptation 先例，ICML 2026）。 |
+| 纯本体盲操作技能（Blind Skateboarder 式） | **剪** | 32 任务全部需要视觉定位/识别（分拣/排列/插接），纯本体不成立；但"接触丰富阶段本体比视觉可靠"的思想保留，落进 F3 插接族的退出条件。 |
+| 全身虚拟 IMU（从腿关节+腰关节二次差分躯干加速度） | **降级** | lower_body 是关节角非躯干位姿，二次差分噪声大且无明确下游；只保留 EE 层差分（噪声低、任务直接相关）。 |
 
-**结论**：沿用 r4"三问"过滤器（① 只依赖 obs 与 `get_action`？② 固定 chunk、30Hz 串行下能工作？③ 180s/10 trials 内可验证？）。三个灵感词都被"降维后落在某一层"吸收：平台→全身通道+技能生态，泛化→显式任务族结构，合作→数据与配方的借力。
+三问过滤器复核：PRP/FSC/DSB 均 ① 只依赖 obs 与 `get_action`（检索库/演示统计均为训练期静态资产）② 固定 chunk、30Hz 串行下可工作 ③ 180s/10 trials 内可验证。全部通过。
 
-## 1. 事实更新（检索日 2026-12-08，GitHub API 限流处改用页面/raw 直读）
+## 1. 事实更新（检索日 2026-12-08）
 
 | # | 更新 | 来源 |
 |---|---|---|
-| F14 | 榜单页与运行记录页直连仍显示"Coming Soon"（页面结构含"按平均成功率与步骤分综合排序、可按用户/模型/任务筛选"的字样，但无数据行）。 | [Leaderboard](https://unibot.unitree.com/leaderboard.html)、[Runs](https://unibot.unitree.com/runs.html) |
-| F15 | 接口 README 全文复读，与 r5 记录一致（§6 延迟/动作统计公示条款原文未变）；**新提取的关键细节**：观测含 `observation.state.lower_body`[15]（双腿+腰 yaw/roll/pitch），动作含 `action.pivot`[7]（Lower-body / pivot target）——**评测端可下发底盘速度与高度**；`control_space` joint/ee 互斥、双臂键二选一；gripper 1 通道。 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission)（raw 直读 2026-12-08） |
-| F16 | 数据规模精确值：**33,276 episodes / 169 小时 / 18,282,246 帧@30fps / 约 811 GB / 32 仓库（均 ~25 GB）**；rectified 头部立体对 + 双腕相机；Dex1 平行夹爪（5.5–0.0，开→闭）；第三方对 32 仓库 meta 汇总。32 个数据集 lastModified 均为 2026-10-14，无新增。 | [Kinetic Blocks 索引页](https://kineticblocks.com/open-data/unitree-unibot-v1-challenge)、[HF collection API](https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset) |
-| F17 | 官方启动报道（2026-07-10）：赛事基于 G1，"**DAPTO 2**"挑战任务集，32 项真实桌面任务（抓取/放置/双手协调），**32,000 演示样本、累计 169 小时**，评分维度=五类泛化场景（位置变化/干扰物存在/桌面背景差异/未见物品/人为干扰），按**平均成功率+平均步骤分**计分。 | [凤凰网/腾讯新闻](https://news.qq.com/rain/a/20260710A09S2Q00)（2026-07-10） |
-| F18 | 基线 unifolm-vla 最后提交仍为 2026-01-29（GitHub commits 页直读），无官方更新。 | [commits 页](https://github.com/unitreerobotics/unifolm-vla/commits/main) |
-| F19 | 外部证据一：**SmolVLA-MoE**（[arXiv 2610.30732](https://arxiv.org/abs/2610.30732)，2026-10-22）——在 VLA 动作专家的 FFN 层引入稀疏 MoE + token 级路由，多任务能力提升且计算预算受限下有效。直接支撑 TFE（任务族专家）的架构选型与合规性（路由在模型内部，无显式任务切换）。 | arXiv 2610.30732 |
-| F20 | 外部证据二：**SuGA**（[arXiv 2612.06289](https://arxiv.org/abs/2612.06289)，2026-12-03）——多任务后训练的梯度冲突分析：①迁移收益在动作去噪**不同噪声级上会翻转符号**（高噪声级互利的任务在低噪声级（精细控制）互相干扰）；②冲突是**模块局部**的（视觉/语言/动作模块各自不同，大模块梯度掩盖局部冲突）。直接支撑 MTR 配方。 | arXiv 2612.06289 |
-| F21 | 外部证据三：**MARS**（[arXiv 2611.19324](https://arxiv.org/abs/2611.19324)，2026-11-14）——冻结通才 VLA + 动态路由 RL 原子技能，专攻抓取/对准/插入等关键阶段。支撑 SKL（技能类型化）与"通才+技能路由"混合形态。 | arXiv 2611.19324 |
-| F22 | 外部证据四：**CoSTA**（[arXiv 2612.10306](https://arxiv.org/abs/2612.10306)，2026-12-07）——多任务多场景组合泛化：**任务知识与场景知识应当分离参数化**，才能泛化到未见组合。支撑 S3P（场景轴）与 SKL（任务轴）的解耦设计。 | arXiv 2612.10306 |
-| F23 | 外部证据五：**Meituan-Robotics-0 / MR0**（[arXiv 2611.08577](https://arxiv.org/abs/2611.08577)，2026-11-05）——工业界桌面操作 VLA 基座：1.47 亿视觉语言样本 + 15,060 小时真机轨迹（12 本体），三阶段配方（离散动作 token 预训练 → flow-matching 中训练 → 真机后训练），Rollback+CFG-DAgger 数据引擎。"产"方路线图可直接借力；**未见公开权重发布**（DDG 检索 2026-12-08 无果），只能借配方不能借权重。 | arXiv 2611.08577 |
-| F24 | 外部证据六（簇）：**Robustness as a Transferable Skill**（[2611.18702](https://arxiv.org/abs/2611.18702)，2026-11-06，鲁棒性可跨任务迁移——支撑 S3P 共享）；**SPARE**（[2611.39458](https://arxiv.org/abs/2611.39458)，2026-11-29，阶段锚定原语吸收）；**Beyond Expert Replay**（[2611.31903](https://arxiv.org/abs/2611.31903)，2026-11-24，跨指令锚定持续学习）；**Inline Memory Meets Reusable Skills**（[2609.39794](https://arxiv.org/abs/2609.39794)，2026-09-30，记忆×可复用技能）；**HuGEM**（[2612.05026](https://arxiv.org/abs/2612.05026)，2026-12-03，人形操作数据集+成对目标级/执行级指令——XPD 外部数据候选）。 | arXiv（摘要直读 2026-12-08） |
+| F26 | 榜单页直读仍"Coming Soon"（页面骨架含"按平均成功率与步骤分综合排序、可按用户/模型/任务筛选"字样，无数据行）；总榜未开，无头部方案可析，沿用已固化背景（榜首 <30%）。 | [Leaderboard](https://unibot.unitree.com/leaderboard.html) |
+| F27 | 接口 README 全文复读：**评测端 obs 目录完备列表 = 4 路图像（cam_left/right_high + cam_left/right_wrist，480×640）+ left_arm[7] / right_arm[7] / left_ee_pose[6] / right_ee_pose[6] / left_gripper[1] / right_gripper[1] / lower_body[15] + language，无 IMU**；**`obs_delta_indices` 官方支持多帧历史堆叠**（偏移 ≤0、严格递增、不足补首帧，例 `[-10,-5,-2,0]`）——差分动力学特征有官方接口落点；`obs_delta_indices` 的键决定哪些 obs 被传输（按需声明）。 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission)（raw 直读 2026-12-08） |
+| F28 | 数据集 info.json 全量 features 首次完整核读：**无 IMU 原始通道**；但含 v6 未记录的通道——`state_torso[6]`（躯干位姿 x,y,z,rpy，G1 状态估计器输出=IMU+腿里程计融合）、`state_d435[6]`（D435 位姿）、`left/right_ee_pose_gripper_torso[6]`（躯干系 EE 位姿）、`gripper_controls[4]`（遥操作 trigger/squeeze 输入痕迹）、`action.base_command[4]`/`action.pivot[7]`/`waist_action_joint[3]`（与 r6 记录一致）。HangCup 单仓库：**1,043 episodes / 194,564 帧 / 30fps / LeRobot v3.0**；头部立体对 rectified（内参/畸变/外参齐全）；Dex1 夹爪 5.5–0.0（开→闭）。 | [G1_Dex1_HangCup info.json](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json)、[README](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/README.md) |
+| F29 | **ContextFlow**（[arXiv 2609.06852](https://arxiv.org/abs/2609.06852)，ECCV 2026）：flow-matching 框架内的 in-context imitation；perceiver 式多模态上下文压缩器把视觉+**本体**+动作演示序列蒸馏为紧凑 latent；LIBERO 未见任务配置上超 ICRT 35pp、追平任务专属微调的 π₀。FSC-I 的架构模板。 | arXiv 2609.06852 |
+| F30 | **RA-VLA**（[arXiv 2608.25585](https://arxiv.org/abs/2608.25585)，ICML 2026）：检索增强 VLA 的 training-free test-time adaptation，行为对齐检索解决"上下文→动作"的适配瓶颈；**JEDI**（[2610.40356](https://arxiv.org/abs/2610.40356)）：演示压缩 latent slots、many-shot 上下文、预测查询 episode 未来关键帧；**MatchingPolicy**（[2608.16715](https://arxiv.org/abs/2608.16715)）：对应关系驱动的跨对象 in-context learning，少样本泛化到未见物体实例与语义类别。三者共同支撑 FSC 的合规边界（单模型前向内完成适配）与未见物品轴机制。 | arXiv（摘要直读 2026-12-08） |
+| F31 | **IMPEL**（[arXiv 2611.37025](https://arxiv.org/abs/2611.37025)）：从视觉语言特征+**本体感知**显式预测 body-part engagement（各部位参与度+手的接触状态）作为动作头先验——仿真 74.3%（超 Ψ₀ 5pp）、**真实 G1 八任务 69.4%（+14.4pp）**；**RT²C**（[2611.38170](https://arxiv.org/abs/2611.38170)）：冻结骨干+轻量反射模块在 chunk 内每步用最新本体/触觉反馈重去噪滑动窗口动作——chunk 内闭环不需要等下一次 get_action；**CAP**（[2611.38921](https://arxiv.org/abs/2611.38921)）：从 live controller state 闭式导出可行动作集并投影（peg insertion 力约束）。 | arXiv（摘要直读 2026-12-08） |
+| F32 | **WACO**（[arXiv 2611.24360](https://arxiv.org/abs/2611.24360)）：少样本 VLA 的隐形杀手是 camera/base 外参漂移——"被碰过的三脚架/挪过几厘米的基座"让策略伸手到错的位置；用臂 FK 做度量标定靶+静态场景做世界锚即可自标定。G1 扰动背景：**HULK**（[2610.08970](https://arxiv.org/abs/2610.08970)，130N 躯干推扰）、**ReACT**（[2611.13929](https://arxiv.org/abs/2611.13929)，单手负载的速度跟踪偏差）、**ResGAC**（[2610.09479](https://arxiv.org/abs/2610.09479)，G1 真机 peg-in-hole 90% vs SONIC 50%）。 | arXiv（摘要直读 2026-12-08） |
 
 **事实边界不变**：总榜未开、逐任务步骤分权重未拿到、N/标定/GPU 未公布、跨 episode 持久记忆默认禁止。
 
 ## 2. 三个灵感词的接口化转译
 
-### 2.1 「通用机器人平台」→ 两层降维：全身通道 WBX + 技能生态 SKL
+### 2.1 「本体感知」→ PRP：43 维本体里藏着的三个未开发信号
 
-"平台"字面是"多机器人"，但真正的平台语义有两层可用：
+接口给了 43 维本体（双臂 14 + 夹爪 2 + EE 位姿 12 + lower_body 15），v2/v3 只把状态当普通输入。降维后的三个信号：
 
-1. **本体层（WBX）**：G1 不只是双臂——评测接口里 `action.pivot`[7]（含 vx/vy/angle_z/height）与 `observation.state.lower_body`[15]（含腰关节）真实存在，数据集动作流里 pivot = vx,vy,angle_z,…,height、另有 base_command/waist_action_joint 等通道（F15/F16）。放置收纳族 13 个任务（挂杯/书架收纳/放相框）大概率含**高位放置需要腰部/高度参与**。v2 全程没碰这条通道——这是"平台"送上门的免费自由度。安全钳位 + 演示统计先验即可，不需要新数据。
-2. **生态层（SKL）**：平台之"通用"的兑现处不在本体而在**技能生态**——32 个任务复用同一套技能原语（接近/抓取/搬运/对准/插入/放置…）。把 HTP 的每任务自由文本 subgoal 收编成**共享技能词表**，任务知识（族）与技能知识（原语）分离参数化（CoSTA，F22）。这是"跨任务泛化"的结构基础，见 2.2。
+1. **PRP-D 差分动力学特征**：`obs_delta_indices` 官方支持历史堆叠（F27），把 `ee_pose`[6]、`arm`[7]、`gripper`[1] 的堆叠帧差分成速度/加速度/角速度通道——**"虚拟 IMU"的本体版本**，30Hz 下 EE 位姿是状态估计量、噪声低于真 IMU，训练（数据集同构 30fps）与评测同构，零新数据。
+2. **PRP-C 接触/抓取状态检测器（无力传感器代理）**：①`holding ≈ (gripper_cmd < τ) ∧ (gripper_pos > cmd + ε)`——命令闭合但开口被物体撑住 = 抓到了，完全闭合仍无缝隙 = 抓空；②`jam ≈ ‖pose_cmd_{t-k} − pose_obs_t‖` 持续超演示同相位 p99——位置伺服的跟踪误差即外力/卡阻代理；③本体加速度尖峰 = 碰撞事件。三个信号喂给 SKL 技能退出条件（grasp→holding 确认才 transport；insert→jam 触发 back-off 重试）与 HTP 决策（抓空→回退 approach；卡阻→退 2cm 重对准 ≤3 次）。Blind Skateboarder（2612.11084）"接触驱动的交互感知"与 DexFIT/M-TaSA 的概念背书：接触状态可以从运动学代理读出。
+3. **PRP-G 躯干/重力先验**：数据集 `state_torso.rpy` 提供躯干姿态分布（F28），评测端虽不下发 torso 位姿，但可用 lower_body（腿+腰）+ ee_pose.rpy 推断躯干倾斜等级——PourOutMedicine（倒液）等任务的姿态参考，弱需求并入 WBX 统计。
 
-平台无关工程纪律（配置驱动的 obs/action 映射、控制空间适配器）并入 LAG 既有工作，不单列。
+**先验证后依赖**：夹爪 gap 信号与 EE 跟踪误差信号的有效性取决于底层伺服刚度（太硬则 pos≈cmd，无信息）——E18/E19 用数据集统计先行验证，不过门则 PRP-C 只保留可用的子信号。
 
-### 2.2 「跨任务泛化」→ 本轮主轴：任务族结构 + 训练配方 + 跨任务检索
+### 2.2 「少样本学习」→ FSC：从"测试时微调"降维到"in-context 条件化"
 
-通才赛道本来就要求单模型全任务，泛化的增量不在"更通用"的口号，而在三件具体的事：
+字面版被规则剪（§0），但"少样本"的两种合法形态：
 
-1. **显式任务族结构**：32 个任务按名称与操作语义聚成 **3+1 族**——放置收纳 13（HangCup/StoreCups/StoreEarphones/StorePaddle/ToolboxStorage/OrganizeBookshelf/OrganizePencilCase/OrganizeStationery/OrganizeTools/PlacePhotoFrame/PackDoll/PackBag/PackPhone）、排列挑选 10（ArrangePlates/ArrangeTestTubes/ColorArrangement/StackBowls/PaperCupStacking/SpellRobot/FruitSorting/FruitCollection/ConveyorSorting/PickOutBatteries）、插接机构 9（PlugCharger/PlugInEthernet/DisconnectEthernet/Unlock/SyringeWaterTransfer/ZipUp/RemovePinnedNote/PourOutMedicine/FoldTowel）——Kinetic Blocks 的任务分类（Pick & place / Tidying & put-away / Sorting & packing / Laundry & folding / Assembly / Electrical work，F16）独立佐证了这个粒度。族是"先验"，最终以演示统计（物体尺寸/抓取类型/DAG 形状）校准。
-2. **多任务训练配方（MTR）**：SuGA（F20）的核心发现与本赛任务族精确对上——"粗运动在高噪声级互利、精细控制在低噪声级互扰"＝放置收纳/排列族与插接机构族的关系。配方：族平衡采样＋按难度过采样难任务＋噪声条件化的族间损失权重＋动作专家模块级冲突监控。训练期成本，推理零成本。
-3. **跨任务检索（RAM-CX）**：v2 的 RAM 按任务索引；升级为全任务单一索引＋技能/相位过滤＋族内优先门控——未见物品 trial 检索不到同任务近邻时，跨族"相似技能+相似物体"的近邻仍能提供行为先验（RAGu F11 + Reusable Skills F24）。
+1. **FSC-T 支持集条件训练（训练期改动，推理零成本可关）**：训练时以 p=0.5 启用支持集——从同任务（70%）/同族同技能（30%）抽 K∈{0,1,2,4} 个演示片段（按 episode 索引隔离，绝不含当前 episode），perceiver 压缩为 M=8 个上下文 token 拼进 VLM 输入；K=0 时用可学习 null token（支持集 dropout）。模型学会"看演示做事"→ 低数据任务借高数据任务的结构，且直接教模型"从演示推断物体/位姿/方法变化"——这正是**未见物品轴**（0 演示泛化）所需的核心能力（MatchingPolicy/F30）。
+2. **FSC-I 推理上下文（依赖 RAM-CX 静态库，零重复建库）**：推理时常驻 K=4 近邻演示上下文（库=训练演示静态资产）；RAM-CX 检索距离中位数超阈（疑似未见配置）→ 上下文自然成为主要行为依据，K=0 训练过的模型也不会因无上下文而崩。与 RAM-CX 的分工：RAM-CX 把检索结果当**动作候选**（行为回退），FSC 把检索结果当**模型输入**（上下文学习）——机制正交，共享同一 FAISS 索引。
 
-架构层的任务族专家（TFE，稀疏 MoE）作为 P1 选项，排在 MTR/SKL 验证之后。
+合规论证：检索库训练期静态、无跨 episode 状态、单 checkpoint 单模型、无参数更新——三问过滤器通过；与 RA-VLA"training-free adaptation"同一形态。赛前向组委会书面确认"检索演示作为模型输入"的条款解读一次（与 TFE 的"单模型"确认合并为一个 TODO）。
 
-### 2.3 「产学研合作」→ 借力清单 XPD + 开源配方
+### 2.3 「惯性测量单元」→ DSB：IMU 的功能等价物 = 人为干扰轴的哨兵
 
-签约合作不进计分面，但"产/学"两边各有一条可借的力：
+IMU 在操作里的两大经典功能——扰动检测与重力参考——降维后：
 
-1. **学（数据/论文）**：XPD——外部操作语料（AgiBot World/RoboMind/DROID/OXE 子集、HuGEM 人形成对指令数据 F24）做阶段-0 预训练，然后 UniBot 33,276 episodes 做阶段-3 后训练；参照 MR0 三阶段配方（F23）。门控：仅当 UniBot-only 训练在留出集上平台化时启用。
-2. **产（工具/配方）**：MR0 的 Rollback+CFG-DAgger、SmolVLA-MoE 的负载均衡路由、LeRobot v3 数据栈——全部开源可用。自研演示的"人工修正片段"将来也可按 Rollback 方式回灌。
+1. **扰动检测（DSB，主功能）**：五类泛化轴中，位置变化/干扰物/背景/未见物品都有显式模块（LAG/S3P/OCP/FSC），唯独"人为干扰"（推机器人/碰桌面/挡视线/挪物体）没有。IMU 不可得（F27/F28），但其功能可由三路信号等价：z1=本体加速度尖峰（PRP-D）、z2=EE 跟踪误差突增（PRP-C）、z3=头部相机帧差能量突增（PES 已有）——**2/3 一致性投票**出扰动分，触发 HTP 恢复序列：作废当前 chunk → 冻结 0.5s → 重观察（OCP 重检测+位姿刷新）→ 回退到最近可重入节点。HULK/ReACT 佐证 G1 扰动语义的真实性。
+2. **重力参考（并入 PRP-G/WBX，弱功能）**：如 2.1.3。
 
-**继续不做**：跨本体训练、签约合作、更大基座、在线学习、跨 episode 记忆、物理仿真、事件相机硬件、LLM 在线规划（理由同 r5 §0 + 本轮 §0）。
+训练侧：DSB v1 = 纯部署层规则（零训练，阈值从演示统计标定）；v2（可选）= 用 S3P 物理扰动语法 + 演示中天然失误片段训练轻量扰动分类器。P1 先做 v1。
 
-## 3. 创新点清单 v6（在 r5 基础上增删改，每项含动机/差异/可行性/资源/步骤/风险）
+## 3. 创新点清单 v7（在 r6 基础上增删改，每项含动机/差异/可行性/资源/步骤/风险）
 
 | ID | 创新点 | 动机（瓶颈） | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 优先级 |
 |---|---|---|---|---|---|---|---|---|
-| **SKL**（HTP 升级） | 共享技能词表：~16 技能原语，DAG 节点=(族,技能,物体槽)，subgoal=技能槽 token，技能分类头跨任务共享 | 通才赛道平均成功率被 32 任务独立性拖累；任务知识与场景知识需分离（F22） | r5 HTP 的 subgoal 是每任务自由文本（32 套词表，易漂移）；SKL 收成共享词表，技能头一次训练全任务复用，DAG 变成"族级图+任务实例化" | 高 | 词表设计+演示统计聚类 1 人×1 周；与 HTP 注入合并重训 8 卡×3–5 天 | ① 演示统计聚类校准任务族 ② 词表定义 ③ 节点类型化 ④ 技能头+subgoal 重训 ⑤ 跨任务消融 | 聚类边界任务（FoldTowel 兼具 F3 特征）归错族→词表设计留"通用技能"并允许跨族边 | **P0** |
-| **MTR**（新增） | 多任务训练配方：族平衡采样+难度过采样+噪声条件化族间权重+模块级冲突监控 | SuGA：精细控制任务（插接族）在低噪声级被粗任务梯度干扰（F20）；平均成功率分母是 32 任务 | 现有训练是均匀混合；MTR 是首个把"噪声级梯度冲突"引入本赛配方的设计，纯训练期改动 | 高 | 零新数据；重训 8 卡×3–5 天；冲突监控脚本 1 人×3 天 | ① 族/难度采样权重 ② 噪声级损失权重曲线 ③ 动作专家梯度冲突监控 ④ 课程（粗族→细族+回放） ⑤ 消融 | 权重过拟合留出集→每档权重固定网格+单任务 debug 验证 | **P0** |
-| **RAM-CX**（RAM 升级） | 跨任务检索：全任务单一索引+技能/相位过滤+族内优先门控+指令锚定 | 未见物品 trial 同任务无近邻；低数据任务受益于相似技能任务的近邻（F11/F24） | v2 RAM 按任务隔离；RAM-CX 全局索引，族内优先、跨族置信折扣，防任务混淆 | 中高 | FAISS 跨任务重建 1–2 卡×1 天；门控 1 人×3 天 | ① 全局索引（键=特征+族+技能+相位） ② 族过滤门控 ③ 未见物品留出评测 | 跨族污染（检索回错误任务行为）→ 族折扣+相位过滤+距离门不变 | P1 |
-| **TFE**（新增） | 任务族专家：动作专家 FFN 稀疏 MoE（8 选 2，token 级路由+负载均衡） | 单一稠密动作专家承载 32 任务互相牵制（F19 SmolVLA-MoE） | MoE 路由在模型内部隐式发生（无显式任务 ID 切换），合规于"单模型"条款；关闭路由=稠密回退 v2 | 中 | 动作专家改造+重训 8 卡×5–7 天；1 人×1.5 周 | ① FFN 复制为 8 专家 ② token 级路由+负载均衡损失 ③ MTR 权重叠加 ④ 密集/稀疏消融 | 路由塌缩到单专家→负载均衡+专家 dropout；延迟+~10%→预算内复核 | P1 |
-| **XPD**（新增） | 外部预训练：阶段-0 外部操作语料 → UniBot 后训练，MR0 三阶段配方 | 33k episodes 对 32 任务偏少，语言/视觉先验可借外部语料（F23/F24） | "产学研"的功能等价物：借学界数据+工业配方；只在 UniBot-only 平台化后启用 | 中 | 外部数据清洗映射 2 人×1 周；预训练 200–500 GPU 时（门控后） | ① 选集（桌面操作优先，映射到 G1+Dex1 空间） ② 阶段-0 预训练 ③ UniBot 后训练 ④ 留出对比 | 本体/相机差距大→只借 VLM/视觉编码器先验或弃用；许可证核查 | P1 |
-| **WBX**（新增） | 全身通道：pivot 7D（底盘速度+高度）训练利用+安全钳位+下位肢观测接入 | 放置收纳族高位任务需要腰部/高度；v2 完全没用（F15） | v2 只输出臂+夹爪；WBX 补上平台送的自由度，零新数据 | 高 | pivot 统计+钳位 1 人×2 天 | ① 演示 pivot 通道统计（多少任务真在动） ② 训练含 pivot 输出 ③ 速度/高度钳位 ④ 消融（开/关 pivot） | 演示中 pivot 几乎不动→该通道退化为先验输出，无害但无益；底盘误动有风险→钳位+幅度先验 | P2 |
-| S3P（保留） | 场景扰动引擎 | 同 r5 | 新证据 F24（鲁棒性跨任务迁移）：S3P 语法按族共享训练更省 | 同 r5 | 同 r5 | 同 r5；语法按族绑定 | 同 r5 | **P0** |
-| PES（保留） | 伪事件流 | 同 r5 | — | 同 r5 | 同 r5 | 同 r5 | 同 r5 | **P0** |
-| HTP（保留，被 SKL 吸收节点定义） | 分层任务图 | 同 r5 | 节点由 SKL 类型化 | 同 r5 | 并入 SKL | 同 r5 | 同 r5 | **P0** |
-| LWA（保留） | 潜变量前向模型仲裁 | 同 r5 | — | 同 r5 | 同 r5 | 同 r5 | 同 r5 | P1 |
-| LAG（保留） | 延迟感知部署+平台无关配置纪律 | 同 r5+F15（N 端口） | 吸收"平台"词的工程纪律半边 | 高 | 同 r5 | 同 r5；+配置驱动适配器 | 同 r5 | **P0** |
-| OCP（保留） | 对象中心感知+语言重述 | 同 r5 | — | 同 r5 | 同 r5 | 同 r5 | 同 r5 | P1 |
+| **PRP**（新增） | 本体接地：差分动力学特征（PRP-D）+ 无力传感器接触/抓空/卡阻检测器（PRP-C）+ 躯干先验（PRP-G） | 榜首 <30% 的最大失分模式是"抓空继续搬/卡阻硬怼/插接失败不重试"——BC 策略不知道自己没做到（F27/F31） | v2/v3 本体只当普通输入；PRP 把 obs_delta_indices 的官方堆叠能力用满，检测信号直接接 SKL 退出条件与 HTP 恢复——零新数据、零架构改动 | 高 | 演示统计+阈值标定 1 人×3 天；E18/E19 验证 1 卡×1 天 | ① 数据集统计（gap/跟踪误差分布） ② 差分特征通道接入 ③ 检测器标定 ④ SKL/HTP 接线 ⑤ 消融 | 伺服太硬致信号无信息→E18 先行验证，无效子信号剔除；差分噪声→中值滤波+跨度差分 | **P0** |
+| **FSC**（新增） | 少样本上下文：FSC-T 支持集条件训练 + FSC-I 推理检索上下文（压缩 token 常驻） | 未见物品轴（0 演示）是平均成功率的最大拖累之一；BC 模型无从借演示（F29/F30） | RAM-CX 用检索做动作候选；FSC 用检索做模型输入——机制正交、共享索引；K=0 null token 保证无上下文退化 | 中高 | FSC-T 1 人×1 周+8 卡×4–6 天重训；FSC-I 压缩器 1 人×4 天+1 卡×1 天 | ① 上下文压缩器（perceiver，M=8） ② 支持集采样+dropout 重训 ③ 推理常驻接入 ④ 延迟复核（超门切"疑似未见才启用"） ⑤ E20/E21 消融 | 上下文 token 延迟 +8~15%（唯一显著增量）→ 门控回退；条款解读→赛前确认 | P1 |
+| **DSB**（新增） | 扰动哨兵：z1 本体尖峰 + z2 跟踪误差 + z3 视觉剧变的 2/3 融合 → 冻结-重观察-回退 | "人为干扰"轴无显式模块（LWA 只是隐式仲裁）；IMU 字面版两端无数据（F27/F28） | v1 纯部署层规则、零训练；恢复动作复用 HTP 重入语义（r5 已有）——不加新状态 | 高 | 1 人×3 天（阈值标定+接线）；零训练 | ① 三路信号标准化（演示 p99 阈值） ② 2/3 投票 ③ HTP 恢复序列 ④ 合成扰动留出评测 | 误报（正常快速运动）→ 2/3 一致性+速度门+恢复动作保守（freeze→re-observe，不粗暴重置） | P1 |
+| SLF（LAG 升级） | 自标定校验：臂 FK 度量靶 + 头部立体对一致性检查，逐 episode 检测标定漂移 | 少样本域差异的防守面：N 台评测机的手眼标定差异/碰撞漂移是 WACO 指出的隐形杀手（F32） | WACO 思想转化：检测到漂移→视觉-本体融合权重移向本体+动作幅度收缩（保守模式） | 中 | 1 人×3 天 | ① FK-立体对一致性指标 ② 漂移检测阈 ③ 保守模式开关 | 指标本身对漂移不敏感→只用一次自检记录进 LAG 面板，不强依赖 | P2 |
+| SKL（升级） | 技能退出条件接 PRP-C：grasp→holding 确认、insert→jam 检测、place→支撑面接触 | r6 词表已有 16 技能与检测信号列，但信号源全是视觉代理（PES/OCP） | PRP-C 提供第二信号源（本体），插接族 F3 退出条件双信号化 | 高 | 并入 PRP 工作量 | ① 退出条件双信号化 ② E12b 复测 | 本体信号无效→退回纯视觉代理（现状） | **P0** |
+| RAM-CX（升级） | 检索键加 PRP-D 差分特征（技能相位判别）；索引同时服务 FSC-I | 相位判别目前靠视觉特征，接触丰富阶段本体差分更可靠（F31） | 索引重建一次，键向量 +64 维 | 高 | 1–2 卡×0.5 天重建 | ① 键扩展 ② 重建 ③ E14 复测 | 本体特征跨机器人分布漂移→键加权降权 | P1 |
+| LWA（升级） | 仲裁特征加 contact 状态与扰动分 | 检索回退与 VLA 输出的仲裁目前无接触/扰动上下文 | 特征拼接级改动 | 高 | 并入 PRP/DSB | ① 特征拼接 ② E 复测 | — | P1 |
+| MTR/S3P/PES/HTP/LAG/OCP/TFE/XPD/WBX（保留） | 同 r6 | 同 r6 | S3P 扰动语法新增"物理扰动"类（供 DSB v2 训练，可选）；WBX 的 pivot 统计脚本与 PRP 统计合并执行 | 同 r6 | 同 r6 | 同 r6 | 同 r6 | 同 r6 |
 
-**剪除记录**：跨本体训练、签约合作、更大基座、在线适配（本轮 §0）；无 v5 项被删，SKL/HTP 合并、RAM→RAM-CX 为升级。
+**剪除记录**：真 IMU 通道、测试时微调、纯本体盲操作、全身虚拟 IMU（本轮 §0）；无 v6 项被删，SKL/RAM-CX/LWA/SLF 为升级。
 
-## 4. 交叉合成：PRC-VLA v3 一页图
+## 4. 交叉合成：PRC-VLA v4 一页图
 
 ```text
-数据层  S3P（场景轴，按族绑定语法） × XPD（任务轴，外部语料阶段-0）
-            │ 训练分布：族平衡 + 难度过采样 + 噪声条件化权重【MTR】
-感知层  PES（伪事件） + OCP（对象中心） + lower_body[15]（腰/腿状态）【WBX】
-            │ 观测增强
-决策层  HTP-SKL：任务族 × 共享技能词表的 DAG（推进/跳步/重复/中止/重入）
-            │ subgoal = 技能|物体槽 token；族级图 + 任务实例化
-架构层  TFE（可选）：动作专家稀疏 MoE，token 级隐式路由（关闭=稠密 v2）
-            │
-仲裁层  LWA（试滚） ←→ RAM-CX（跨任务检索，族内优先门控）
-            │
-执行层  v1/v2 不变 + WBX：臂/夹爪 + pivot 钳位 → 30Hz 串行 → 180s 预算
-部署层  LAG：N 端口隔离/共享后端、延迟与动作统计监控（README §5–§6）
+数据层  S3P（场景+物理扰动语法） × XPD（外部语料，门控）
+            │ 训练分布：MTR（族平衡+难度过采样+噪声条件化权重）
+            │ + FSC-T 支持集条件（K∈{0..4} dropout）           【新·少样本】
+感知层  PES（伪事件） + OCP（对象中心） + lower_body【WBX】
+            │ + PRP-D 差分动力学（速度/加速度通道，官方堆叠）  【新·本体】
+            │ + PRP-C contact 状态（holding/grasp_empty/jam）  【新·本体】
+            │ + DSB 扰动分（z1∧z2∧z3 2/3 投票）                【新·IMU 等价】
+决策层  HTP-SKL：族级图 × 16 技能词表；退出条件双信号化（视觉+本体）
+            │ + DSB 恢复序列（冻结→重观察→回退重入）
+架构层  TFE（可选 MoE）；动作头先验可引入 engagement（IMPEL 思想，P2 观察）
+条件层  FSC-I：K=4 检索演示 → perceiver 压缩 M=8 token 常驻进 VLM   【新·少样本】
+仲裁层  LWA（+contact/扰动分） ←→ RAM-CX（键+PRP 特征，族内优先门控）
+执行层  臂/夹爪 + pivot 钳位【WBX】+ RT²C 式 chunk 内反射（P2）
+            │ + SLF 自标定校验（漂移→保守模式）
+部署层  LAG：N 端口、延迟与动作统计监控（README §5–§6）
 ```
 
-一句串联：**族是结构，技能是词汇，配方是规则，检索是记忆，平台是自由度——五件事合起来才把"通用"两个字从赛道名称变成模型内部的组织方式。**
+一句串联：**结构层让模型会做事（v3），信号层让模型知道自己没做到、被碰了、还能借别人的演示看一眼（v4）——排行榜上从 30% 往上走的每一分，大概率先来自"不再重复明显失败"。**
 
 ## 5. 一句话押注
 
-**本轮最值得押注的是 SKL+MTR 组合——用 3+1 任务族和 ~16 技能词表把 32 个任务的"平均成功率"从一个分数变成三个可分别优化的分数，再用噪声条件化训练配方保住插接族的精细控制不被粗放族淹没：两者都是训练期改动、推理零延迟成本、有 SuGA/SmolVLA-MoE/CoSTA 三篇 2026 年 10–12 月论文直接背书，且是 HTP/PES 一切下游模块的地基。**
+**本轮最值得押注的是 PRP 本体接地——它零新数据、零架构改动、一天内可用数据集完成信号有效性验证（E18），直接打在"抓空/卡阻/插接失败"这个 30% 成率的最大失分模式上，并顺手把 SKL 退出条件、HTP 恢复、LWA 仲裁、RAM-CX 检索键四个既有模块全部升级；FSC-T（支持集条件训练）是次优押注，直攻未见物品轴但需要一次重训。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# PRC-VLA v3 产物：任务族 × 技能词表 × 训练配方（r6）
+# PRC-VLA v4 产物：信号层（PRP × FSC × DSB）（r7）
 
 ## 0. 版本定位与一句话
 
-**PRC-VLA v3 = v2（S3P/PES/HTP/LWA/RAM/LAG/OCP）+ 跨任务维度的显式化**：决策层节点由 **SKL** 类型化（共享技能词表），训练分布由 **MTR** 配方治理（族平衡+噪声条件化），检索升级为 **RAM-CX**（跨任务），架构可选 **TFE**（动作专家稀疏 MoE），数据可选 **XPD**（外部预训练），执行层补上 **WBX**（pivot 全身通道）。v2 的相位条件化、扰动引擎、伪事件、延迟部署全部保留。
+**PRC-VLA v4 = v3（结构层：SKL/MTR/RAM-CX/TFE/XPD/WBX + S3P/PES/HTP/LWA/LAG/OCP）+ 信号层**：**PRP**（本体接地：差分动力学特征 + 无力传感器接触检测）、**FSC**（少样本上下文：支持集条件训练 + 检索演示 in-context token）、**DSB**（扰动哨兵：IMU 功能等价物，人为干扰轴显式化）。v3 的族/技能/配方全部保留，本轮改动集中在感知条件与部署逻辑，除 FSC-I 的上下文 token 外全部推理近零成本。
 
-一句话：**32 个任务在 v3 里不再是 32 个独立问题，而是 3 个族 × 1 套技能词表 × 1 套训练配方——结构与配方代替参数量去赢"平均成功率"。**
+一句话：**v3 让模型会做事，v4 让模型知道自己没做到、被碰了、还能借演示看一眼——失分模式从"看不见的失败"变成"可检测、可恢复的失败"。**
 
 ## 1. 事实依据（复核日 2026-12-08）
 
-| 事实 | 对 v3 的影响 | 来源 |
+| 事实 | 对 v4 的影响 | 来源 |
 |---|---|---|
-| 接口 README 全文复读：obs 含 `lower_body`[15]（双腿+腰），action 含 `action.pivot`[7]（Lower-body/pivot target）；joint/ee 互斥；N 端口（8765…）两种部署形态；§6 延迟/动作统计公示条款原文未变 | WBX 有真实接口落点；模型规模受 N 副本显存与延迟约束 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission)（raw 直读 2026-12-08） |
-| 数据集动作流含 pivot=vx,vy,angle_z,…,height、base_command[4]、waist_action_joint[3]；Dex1 夹爪 5.5–0.0（开→闭）；rectified 头部立体对+双腕相机；30fps | pivot 语义可从数据统计直接标定 | [G1_Dex1_HangCup README](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup)、[Kinetic Blocks](https://kineticblocks.com/open-data/unitree-unibot-v1-challenge) |
-| 数据规模：33,276 episodes / 169h / 18.28M 帧 / ~811GB；32 仓库 lastModified 2026-10-14；官方公告 32,000 样本、DAPTO 2 任务集、五类泛化轴、平均成功率+步骤分 | 每任务均值 ~1,040 episodes——跨任务共享结构（SKL/MTR）的必要性成立 | [Kinetic Blocks](https://kineticblocks.com/open-data/unitree-unibot-v1-challenge)、[凤凰网/腾讯](https://news.qq.com/rain/a/20260710A09S2Q00)、[HF API](https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset) |
-| 榜单/Runs 仍 Coming Soon；unifolm-vla 最后提交 2026-01-29 | 无新官方信号；按 r5 路线推进 | [Leaderboard](https://unibot.unitree.com/leaderboard.html)、[commits](https://github.com/unitreerobotics/unifolm-vla/commits/main) |
-| SmolVLA-MoE（2610.30732）：动作专家 FFN 稀疏 MoE+token 级路由有效 | TFE 架构选型+合规性 | arXiv 2610.30732（2026-10-22） |
-| SuGA（2612.06289）：迁移收益在去噪噪声级间翻转符号；冲突模块局部 | MTR 配方核心依据 | arXiv 2612.06289（2026-12-03） |
-| MARS（2611.19324）：冻结通才+原子技能路由（抓取/对准/插入） | SKL+HTP 混合形态佐证 | arXiv 2611.19324（2026-11-14） |
-| CoSTA（2612.10306）：任务知识与场景知识分离参数化 | S3P（场景轴）×SKL（任务轴）解耦 | arXiv 2612.10306（2026-12-07） |
-| MR0（2611.08577）：15,060h/12 本体三阶段配方；Rollback+CFG-DAgger；未见公开权重 | XPD 配方模板（只借配方） | arXiv 2611.08577（2026-11-05）；DDG 权重检索 2026-12-08 无果 |
-| 鲁棒性跨任务迁移（2611.18702）；SPARE 原语吸收（2611.39458）；跨指令锚定（2611.31903）；记忆×可复用技能（2609.39794）；HuGEM 人形成对指令数据（2612.05026） | S3P 按族共享、SKL、RAM-CX、XPD 选集 | arXiv 摘要直读 2026-12-08 |
+| 评测端 obs 目录完备列表（4 图像 + 7 状态组 + language），**无 IMU**；`obs_delta_indices` 官方支持多帧历史堆叠（偏移 ≤0、严格递增、不足补首帧），键决定传输集合 | PRP-D 有官方接口落点；IMU 字面版被杀 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission)（raw 直读） |
+| 数据集 info.json 全量 features：**无 IMU**；`state_torso[6]`/`state_d435[6]`/`*_torso[6]`/`gripper_controls[4]` 为 v6 未记录通道；HangCup 1,043 ep / 194,564 帧 / 30fps / LeRobot v3.0；Dex1 5.5–0.0（开→闭） | PRP 差分与统计标定训练-评测同构；PRP-G 用 state_torso 分布 | [info.json](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json)、[README](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/README.md) |
+| 榜单仍 Coming Soon；总榜未开，无头部方案可析（沿用榜首 <30% 背景） | 策略仍以"基础可靠性"为主轴 | [Leaderboard](https://unibot.unitree.com/leaderboard.html) |
+| ContextFlow（2609.06852，ECCV 2026）：flow-matching ICIL + perceiver 多模态上下文压缩，LIBERO 未见配置 +35pp | FSC-I 架构模板 | arXiv 2609.06852 |
+| RA-VLA（2608.25585，ICML 2026）：检索增强 training-free 适配；JEDI（2610.40356）：压缩 many-shot；MatchingPolicy（2608.16715）：对应关系跨对象 ICL | FSC 合规边界（单模型前向）与未见物品机制 | arXiv 摘要直读 |
+| IMPEL（2611.37025）：本体+视觉 → body-part engagement 先验，真实 G1 69.4%（+14.4pp）；RT²C（2611.38170）：chunk 内本体反射闭环；CAP（2611.38921）：闭式动作投影 | PRP 有效性佐证；chunk 内反射（P2）；执行层安全 | arXiv 摘要直读 |
+| WACO（2611.24360）：外参漂移是少样本 VLA 隐形杀手，FK 自标定；HULK（2610.08970）/ReACT（2611.13929）/ResGAC（2610.09479）：G1 扰动与跟踪背景 | SLF（LAG 升级）；DSB 语义 | arXiv 摘要直读 |
 
-## 2. 任务族聚类与技能词表（SKL 离线部分）
+## 2. PRP：本体接地（P0，零新数据）
 
-### 2.1 32 → 3+1 任务族（名称先验，最终以演示统计校准）
-
-| 族 | 任务（n） | 操作语义 | 关键技能 | 难点 |
-|---|---|---|---|---|
-| **F1 放置收纳** | HangCup, StoreCups, StoreEarphones, StorePaddle, ToolboxStorage, OrganizeBookshelf, OrganizePencilCase, OrganizeStationery, OrganizeTools, PlacePhotoFrame, PackDoll, PackBag, PackPhone（13） | 抓 X → 放入/挂上/摆到 Y | approach, grasp, transport, place_in/on, hang, release | 高位放置（书架/挂钩）→ 需 WBX；容器开口小 |
-| **F2 排列挑选** | ArrangePlates, ArrangeTestTubes, ColorArrangement, StackBowls, PaperCupStacking, SpellRobot, FruitSorting, FruitCollection, ConveyorSorting, PickOutBatteries（10） | 多物体有序排列/堆叠/分拣/挑拣 | approach, grasp, transport, align, stack, place_on, sequence | 精确位姿（对齐/堆叠）；多物体记忆（序列） |
-| **F3 插接机构** | PlugCharger, PlugInEthernet, DisconnectEthernet, Unlock, SyringeWaterTransfer, ZipUp, RemovePinnedNote, PourOutMedicine, FoldTowel（9） | 插入/拔出/解锁/倒液/拉链/折叠 | approach, grasp, align, insert, twist, pull, pour, press | **接触丰富精细控制**——SuGA 的低噪声级冲突重灾区；FoldTowel 为软物边界任务 |
-| （跨族） | — | 双手协调任务散布各族 | handover, bimanual_hold | 族标签不改变双手处理方式（v2 已有） |
-
-校准脚本（离线，1 天）：对 32 数据集各抽 50 episodes，统计物体包围盒、抓取类型（顶抓/侧捏）、episode 时长、相位 DAG 形状相似度（图编辑距离）→ 层次聚类；与名称先验不一致的任务（预计 1–3 个，如 FoldTowel）人工裁决。**族的用途只有两个：采样权重与检索过滤——错了也只是次优权重，不会像硬路由那样毁掉任务。**
-
-### 2.2 共享技能词表（16 项）
-
-| # | 技能 | 定义 | 主要族 | 在线检测信号（HTP 退出条件用） |
-|---|---|---|---|---|
-| 1 | approach | EE 从自由空间接近物体 | 全部 | EE-物体像素距离 < 阈（OCP） |
-| 2 | grasp | 闭合夹爪抓取 | 全部 | PES 接触峰 + 夹爪命令 5.5→<1 |
-| 3 | regrasp | 松开重抓 | F1/F2 | 夹爪重开事件 |
-| 4 | transport | 载物平移 | 全部 | EE 位移朝目标分量单调 |
-| 5 | handover | 双手交接 | 跨族 | 双夹爪状态交替 |
-| 6 | align | 位姿对准（插入/堆叠前） | F2/F3 | EE 姿态误差 < 阈 |
-| 7 | insert | 插入/插接 | F3 | 力觉代理：腕部帧差持续小振荡+深度推进 |
-| 8 | twist | 旋转拧动 | F3 | EE rpy 单调旋转 |
-| 9 | pull | 直线拔出/拉链 | F3 | EE 位移沿轴 |
-| 10 | pour | 倾倒 | F3 | EE pitch 越过阈 + 目标容器变化 |
-| 11 | press | 按压/卡扣 | F3/F1 | 深度回弹特征 |
-| 12 | place_in | 放入容器/袋 | F1 | OCP 物体-容器包含关系 |
-| 13 | place_on | 放到面上 | F1/F2 | 物体静止+支撑面接触 |
-| 14 | hang | 挂上钩/架 | F1 | 释放瞬间物体静止于钩位 |
-| 15 | stack | 堆叠 | F2 | 新接触对出现 |
-| 16 | release | 松爪撤离 | 全部 | 夹爪命令→5.5 + EE 回退 |
-
-**节点 schema（替代 v2 的自由文本 subgoal）**：`node = (family, skill_id, object_slot, preconditions, exit_conditions, duration_stats)`；subgoal token = `"<skill_id>|<object_slot>"`（如 `"insert|charger"`），语言前缀 = `"task: <instruction> ; step: <skill> <object>"`。技能分类头跨任务共享（一次训练 32 任务复用），相位→技能是一对一映射的特例。DAG 变成**族级模板图 + 任务实例化**（F1 的 13 个任务共享同一模板，只换 object_slot 与退出阈值）——这是"步骤分"在每个族内复用的杠杆。
-
-## 3. MTR：多任务训练配方（P0，推理零成本）
-
-### 3.1 采样权重
+### 2.1 PRP-D 差分动力学特征
 
 ```python
-def sample_weight(task):                  # 每 episode 采样权重
-    w = 1.0 / family_size[task.family]    # 族平衡（F1=13, F2=10, F3=9）
-    w *= 1.0 + beta * difficulty[task]    # 难度过采样：留出集步骤分越低 beta 越大
-    return w                              # β∈[0.5, 1.0] 网格；difficulty 用基线单任务评测
+# metadata：利用官方 obs_delta_indices 历史堆叠（F27）
+OBS_STACK = {
+    "observation.state.left_ee_pose_gripper_base":  [-9, -6, -3, 0],   # (4,6)
+    "observation.state.right_ee_pose_gripper_base": [-9, -6, -3, 0],
+    "observation.state.left_arm":  [-6, -3, 0],                        # (3,7)
+    "observation.state.right_arm": [-6, -3, 0],
+    "observation.state.left_gripper":  [-6, -3, 0],                    # (3,1)
+    "observation.state.right_gripper": [-6, -3, 0],
+    "observation.state.lower_body":    [-3, 0],                        # (3,15)→(2,15)
+}
+
+def prp_diff(stacked, dt=1/30):
+    # ee_pose: 速度(3帧跨度平滑) + 加速度(跨跨度差分)
+    v   = (s[-1] - s[-3]) / (3*dt)                 # 平滑速度，抑单帧噪声
+    a   = (v_t - v_{t-3}) / (3*dt)                 # 加速度（EE 层）
+    w   = rot_rate(s[-1].rpy, s[-3].rpy, 3*dt)     # 角速度
+    return concat(v, a, w)                          # 每臂 ~15 维，双臂 30 维
 ```
 
-### 3.2 噪声条件化的族间损失权重（SuGA 映射）
+- 训练侧：数据集同构 30fps，直接对 `state` 序列做相同差分（含数据集独有 `state_torso`，可离线监督评测端近似的 torso 倾斜等级）。
+- 滤波：3 帧跨度中值+均值复合；关节角一阶差分即可，不二次差分（§0 降级决定）。
+- 通道拼接进 VLM 输入特征（与 PES.sig、lower_body_feat 并列）。
 
-流匹配/扩散头按去噪噪声级 t 分桶。经验设置（网格搜索校准）：
-
-| 噪声级 t | 高（粗运动包络） | 中 | 低（精细控制） |
-|---|---|---|---|
-| F1 权重 | 1.0 | 1.0 | 0.8 |
-| F2 权重 | 1.0 | 1.0 | 1.0 |
-| F3 权重 | 1.0 | 1.2 | **1.5**（保精细控制不被稀释） |
-
-依据：SuGA 发现"高噪声级互利的任务对，在低噪声级互扰"——粗放族帮学包络、害精细控制；F3 在低噪声级加权对冲。**只调动作专家的损失权重，视觉/语言模块不动**（F20：冲突是模块局部的）。
-
-### 3.3 课程与监控
-
-- 课程：前 25% step 均匀混合 → 中期加难度权重 → 后 25% F3 低噪声级权重升至 1.5 并回放 F1/F2 20%（防遗忘，F24 跨指令锚定思想）。
-- 监控：每 1k step 记录动作专家内各族梯度余弦（逐层，PCGrad 式投影只做告警不默认启用）；冲突率骤升 → 回退上一档权重。
-- Go/No-Go（E13）：插接族留出成功率 ≥ 均匀混合 +3pp 且 F1/F2 不回退 >1pp。
-
-## 4. RAM-CX：跨任务检索（RAM 升级，P1）
-
-### 4.1 索引与查询
+### 2.2 PRP-C 接触/抓取状态检测器（无力传感器代理）
 
 ```python
-# 建库（离线，1–2 卡×1 天）：33,276 episodes 全部入一个索引
-# key = [DINOv3 特征(4 路池化) ‖ 技能 embedding ‖ 相位 one-hot]，value = 动作 chunk + (task, family, phase)
-def retrieve_cx(x, node, instruction):
-    cands = faiss.search(x.key, k=32)
-    same_task = [c for c in cands if c.task == instruction.task]
-    same_fam  = [c for c in cands if c.family == instruction.task.family and c.task != instruction.task]
-    cross_fam = [c for c in cands if c.family != instruction.task.family]
-    pool = same_task[:8] + same_fam[:8] + cross_fam[:4]      # 族内优先
-    pool  = [c for c in pool if c.skill == node.skill_id]     # 技能过滤（TVH：指令锚定族）
-    return rank_by_distance(pool)                             # v1 距离门不变
+def contact_state(x, stats):                       # stats = 演示统计（离线标定）
+    holding    = (cmd_grip < stats.tau_closed) and \
+                 (obs_grip  > cmd_grip + stats.eps_gap)     # ① 开度被撑住=有物
+    grasp_empty = (cmd_grip < stats.tau_closed) and \
+                 (obs_grip  <= cmd_grip + stats.eps_gap)    # 完全闭合=抓空
+    e_t = norm(pose_cmd[t-k] - pose_obs[t])                # ② EE 跟踪误差
+    jam = e_t > stats.track_p99[phase] for 5 consecutive steps
+    spike = max(|a|) > stats.acc_p999                       # ③ 碰撞尖峰
+    return dict(holding, grasp_empty, jam, spike)          # 状态机输出
 ```
 
-- **未见物品轴**：同任务检索命中的是"同指令+新物体"演示仍为第一优先；无命中时跨任务同技能近邻（如把 F1 的 place_in 经验借给未见容器）兜底。
-- **任务混淆防线（TVH）**：检索库的 task 标签只用于过滤，episode 任务身份以 `observation.language` 指令锚定（指令→32 任务原型 embedding 最近邻，reset 时算一次）；族判断错误时退化为纯同技能过滤。
-- 规则合规：检索库为训练期静态资产，无跨 episode 状态（r4 边界不变）。
+- **伪标签标定（E18/E19）**：夹爪 gap 的有效性用数据集验证——抓取相位统计 `(cmd − pos)` 分布：若存在"撑住"持续 gap（伺服堵转读数停在接触点）→ 信号有效；若 pos≈cmd 恒成立 → 剔除，仅保留跟踪误差+尖峰；若两者都无信息 → PRP-C 整体降级为 PES 视觉代理（现状回退，无损失）。
+- 接线：①SKL 退出条件双信号化（`grasp` 退出 = holding 确认；`insert` 运行中 jam → back-off 2cm 重对准 ≤3 次；`transport` 前置 = holding）；②HTP 决策（grasp_empty → 回退 approach 节点重抓）；③LWA 仲裁特征；④RAM-CX 检索键 +PRP 特征（接触丰富相位判别）。
 
-## 5. TFE：动作专家稀疏 MoE（P1，MTR/SKL 验证后）
+### 2.3 PRP-G 躯干先验（并入 WBX 统计）
 
-- 结构：动作专家每层 FFN 复制 8 份 → token 级 router（输入=该 token 特征）top-2 加权，负载均衡辅助损失（SmolVLA-MoE 配方，F19）。
-- 初始化：8 专家 = 稠密 FFN 复制 + 微小扰动；路由器零初始化 → 起点等价稠密模型，训练自然分化。
-- **合规性**：路由在模型前向内部隐式发生，无显式"任务→模型"切换，仍是单 checkpoint 单模型；部署前确认 FAQ 对"单模型"的措辞（TODO：与组委会核实一次）。
-- 回退：路由熵超阈或延迟 +>10% → 冻结 router 为均匀平均（退化为稠密 v2）。
-- Go/No-Go（E15）：平均成功率 ≥ 稠密 +2pp 或 步骤分 +3，且 p99 延迟增量 ≤10%。
+数据集 `state_torso.rpy` 分布 → torso 倾斜等级聚类；评测端用 lower_body（腰）+ ee_pose.rpy 推断近似等级，作为 PourOutMedicine 等姿态敏感任务的辅助特征。弱需求，不设独立实验门。
 
-## 6. XPD：外部预训练（P1，门控后启用）
+## 3. FSC：少样本上下文（P1，一次重训）
 
-| 阶段 | 数据 | 目标 | 冻结 |
-|---|---|---|---|
-| 阶段-0 预训练 | 桌面操作优先：AgiBot World / RoboMind / DROID / OXE 子集 + HuGEM（人形成对指令，F24），映射到统一 (视觉,语言,动作) token | 学"操作先验"（物体交互、语言-动作对齐） | 无 |
-| 阶段-1 UniBot 后训练 | 33,276 episodes + S3P 扰动 + MTR 权重 | 任务适配 | VLM 骨干冻结前 50% 步 |
-| 阶段-2 蒸馏/量化 | 自蒸馏 + FP8 | 部署延迟 | — |
-
-- **映射约束**：外部动作空间 ≠ G1+Dex1（夹爪 5.5–0.0、pivot 7D）——只对齐视觉-语言-EE 位移层面的先验，末端控制层不迁移；许可证逐库核查（Apache/MIT 优先）。
-- **MR0 配方借力点**（F23）：三阶段顺序、Rollback 式"人工修正片段"回灌（自采演示时的修正对）、CFG-DAgger。权重未公开，只借配方。
-- 门控（E16）：先跑 UniBot-only 完整配方至平台化（连续 3 次评估 <1pp 提升）→ 才启动阶段-0；XPD 后留出集 +≥2pp 才并入主线。
-
-## 7. WBX：全身通道（P2，零新数据）
+### 3.1 FSC-T 支持集条件训练
 
 ```python
-# metadata 不变（joint/ee 照旧）；get_action 返回里补 pivot 通道
-def pivot_out(self, a_arm, x, node):
-    v = self.pivot_head(x)                       # 小头：从特征回归 7D pivot
-    v[:3] = np.clip(v[:3], -0.25, 0.25)          # 底盘速度钳位 (m/s, rad/s)
-    v[6]  = np.clip(v[6],  *self.height_range)   # 高度范围 = 演示统计 [p01, p99]
-    if not node.allow_locomotion:                # 非高位任务族锁零（保守）
-        v[:] = self.pivot_prior[node.family]     # 演示先验（近零）
-    return v
+def build_support(task, skill, exclude_ep, K):
+    pool = ram_cx.index.query(skill=skill, family=task.family, k=64)
+    pool = [p for p in pool if p.ep != exclude_ep]          # episode 隔离
+    same_task = [p for p in pool if p.task == task][:int(0.7*K)]
+    same_fam  = [p for p in pool if p.task != task][:K-len(same_task)]
+    return same_task + same_fam                              # K∈{0,1,2,4}
+
+# 训练循环（MTR 权重叠加在 batch 采样层，互不冲突）
+p_on = 0.5; K = rng.choice([0,1,2,4], p=[.25,.25,.25,.25]) if rng < p_on else 0
+ctx_tokens = perceiver_compress(support_clips, M=8) if K>0 else NULL_TOKEN
+loss = fm_loss(model(obs, lang, subgoal, context=ctx_tokens), a_star)
 ```
 
-- 第一步是**统计**：对 32 数据集统计 pivot 通道实际活动度（多少任务真的在动底盘/高度）——预期 F1 高位任务（HangCup/OrganizeBookshelf/PlacePhotoFrame）显著活跃；若整体近零，则 pivot 退化为先验输出（无害）。
-- `observation.state.lower_body`[15]（含腰 yaw/roll/pitch）接入特征：腰姿态是 EE 可达域的隐变量，对 F1 退出条件（挂上/放到）有判别力。
-- 安全：底盘速度钳位 ±0.25 m/s；episode 内 pivot 累计位移超演示 p99 → 强制回零并告警（LAG 监控面板新增一行）。
+- 支持片段 = 近邻演示的（关键帧图像对 + 8 帧动作摘要 + 技能标签），perceiver 压缩为 M=8 token（ContextFlow 模板，F29）。
+- K=0 null token：模型学会"无演示靠自己"，推理端允许任意退化。
+- 与 MTR 的关系：MTR 管 batch 采样权重（族/难度/噪声级），FSC 管 batch 内上下文构造——正交可叠加。
 
-## 8. 集成伪代码：get_action（v2 → v3 diff）
+### 3.2 FSC-I 推理上下文与延迟
+
+- 推理常驻 K=4（与训练 p=0.5 分布对齐，训练见过 K=0 故无上下文也不崩）；复用 RAM-CX FAISS 索引（零重复建库）。
+- 延迟：压缩器 ~2-3ms + VLM 额外 8 token（前向 +8~15%，唯一显著增量）。**预算复核门（E21）**：p99 ≤300ms 维持则常驻；超门 → 切"疑似未见才启用"门控（检索距离中位数 > 阈 → 挂上下文，否则 NULL）。
+- 分工不变：FSC 提供模型输入条件；RAM-CX 动作候选与 LWA 仲裁照旧。
+
+### 3.3 合规论证
+
+检索库=训练演示静态资产（r4 边界不变）；无跨 episode 状态（reset 清空 ctx）；单 checkpoint 单模型（上下文是输入不是参数）；无测试时梯度。TODO：与组委会书面确认"检索演示作为模型输入"条款（与 TFE"单模型"确认合并一次提交）。
+
+## 4. DSB：扰动哨兵（P1，v1 零训练）
 
 ```python
-class PRCPolicyV3(PRCPolicyV2):
-    # v2 全部保留：PES 帧差、HTP 图决策、LWA 仲裁、LAG 部署
+def disturbance_score(x, stats):
+    z1 = x.prp.acc_spike            > stats.acc_p999            # 本体尖峰
+    z2 = x.prp.track_err_jump       > stats.track_p99_jump      # 跟踪误差突增
+    z3 = self.pes.frame_diff_energy > stats.pes_p999            # 视觉剧变
+    fired = (z1 + z2 + z3) >= 2                                  # 2/3 一致性
+    return fired
+
+# HTP 恢复序列（复用 r5 重入语义，无新状态）
+if dsb.fired:
+    truncate_current_chunk(); freeze(0.5s)
+    ocp.re_detect(); htp.retreat_to_reentrant_node()             # 重观察→回退
+```
+
+- 阈值全部从演示统计标定（p99/p999），正常快速运动（速度门）与单信号毛刺不触发。
+- v1 = 纯部署规则；v2（可选，P2）= S3P"物理扰动"语法（合成本体冲击帧+物体位移）+ 演示天然失误片段训练轻量分类器，仅当 v1 留出评测误报率 >10% 时启动。
+- 评测语义："人为干扰"trial 中，恢复成功率（受扰后仍完成）是步骤分与成功率的直接保卫战。
+
+## 5. 集成伪代码：get_action（v3 → v4 diff）
+
+```python
+class PRCPolicyV4(PRCPolicyV3):
+    def __init__(self):
+        super().__init__()
+        self.prp = PRP(load_demo_stats())          # 差分+接触检测（E18/E19 标定）
+        self.dsb = DisturbanceSentinel(self.prp)   # v1 规则版
+        self.fsc = FSCContext(K=4, M=8, bank=self.ram_cx.index)
+
     def get_action(self, obs):
-        x = self.preprocess(obs)                    # + lower_body[15] 并入特征【WBX】
+        x = self.preprocess(obs)                   # + PRP-D 差分通道（官方堆叠）
         pes = self.pes(x)
-        x.feat = concat(x.feat, pes.sig, x.lower_body_feat)
+        x.feat = concat(x.feat, pes.sig, x.lower_body_feat, x.prp_diff)
 
-        if self.episode_start:                      # TVH：指令锚定任务/族（reset 后一次）
+        contact = self.prp.contact_state(x)        # PRP-C：holding/grasp_empty/jam
+        if self.dsb.fired(x):                      # DSB：2/3 投票
+            self.htp.handle_disturbance()          # 冻结→重观察→回退重入
+            return self.safe_hold()
+
+        if self.episode_start:
             self.task, self.family = self.anchor_task(obs["observation.language"])
+            self.ctx = self.fsc.build(self.task, x)     # K=4 压缩 token（静态库）
 
-        decision, node = self.htp_decide(x, pes, t_ratio=self.time_ratio())
-        # node 已是 SKL 类型化节点：(family, skill_id, object_slot, pre, exit)
+        decision, node = self.htp_decide(x, pes, contact=contact)   # SKL 退出双信号
         if decision != "advance": return self.dispatch(decision, node, x)
 
         a_vla = self.model.predict(x, phase=node.skill_id,
-                                   subgoal=f"{node.skill_id}|{node.object_slot}")
-                                   # 动作专家内部为 TFE MoE（router 隐式；可冻结退化稠密）
+                                   subgoal=f"{node.skill_id}|{node.object_slot}",
+                                   context=self.ctx)         # FSC-I 常驻
 
         cands = [a_vla]
         if self.retrieval_enabled(node):
-            pool = self.retrieve_cx(x, node, self.task)      # 【RAM-CX】跨任务+族过滤
+            pool = self.retrieve_cx(x, node, self.task)      # 键+PRP 特征
             if pool: cands.append(self.ram_gate(x, pool))
+        a = cands[0] if len(cands) == 1 else self.arbitrate(x, node, cands, contact)
 
-        a = cands[0] if len(cands) == 1 else self.arbitrate(x, node, cands)  # LWA 门不变
         a = self.smooth_and_clip(a, x)
-        return self.assemble(a, pivot=self.pivot_out(a, x, node))            # 【WBX】
+        return self.assemble(a, pivot=self.pivot_out(a, x, node))    # WBX 不变
 ```
 
-**延迟预算复核（T_a=25，r5 基础上）**：新增项全部近零——SKL token 替换文本（0ms）、TVH 每 episode 一次（~5ms/episode）、RAM-CX 同量级 FAISS 查询（~10ms）、MoE 前向 +≤10%（预算内）、pivot 头（<1ms）。p99 目标维持 <300ms（LAG 门不变）。
+**延迟预算复核（T_a=25）**：PRP 差分+检测 <2ms；DSB <1ms；FSC 压缩 ~3ms + VLM +8~15%（唯一显著项，E21 门控回退）；其余同 r6。p99 目标维持 <300ms（LAG 门不变）。§6 延迟/动作统计公示条款：所有新增信号是 obs 内计算，不改变动作统计形态；DSB 触发时的 freeze 会使 chunk 间隔出现 0.5s 停顿——属"异常交互模式"风险点，freeze 时长压到 0.3s 并在文档中说明其恢复语义（LAG 面板监控该停顿频率）。
 
-## 9. 实验矩阵（v3 新增 E12–E17；E1–E11 同 r5）
+## 6. 实验矩阵（v4 新增 E18–E22；E1–E17 同 r6）
 
 | # | 实验 | 目的 | Go/No-Go 门 |
 |---|---|---|---|
-| E12a | 任务族校准 | 演示统计聚类 vs 名称先验 | 族内 DAG 形状相似度（图编辑距离）≥ 80%；边界任务人工裁决记录在案 |
-| E12b | SKL 技能头 | 跨任务技能分类 | 留出任务上技能分类 ≥90%；subgoal 注入后单任务 debug 步骤分 +3 |
-| E13 | MTR 配方 | 噪声条件化权重 vs 均匀混合 | F3 留出成功率 +≥3pp 且 F1/F2 回退 ≤1pp；梯度冲突监控曲线附档 |
-| E14 | RAM-CX | 跨任务检索 vs 同任务检索 | 未见物品轴留出成功率 +≥3pp；同任务轴不回退；跨族污染率 <5% |
-| E15 | TFE MoE | 稀疏 vs 稠密动作专家 | 平均成功率 +≥2pp 或步骤分 +3，且 p99 延迟增量 ≤10%；不过门冻结 router |
-| E16 | XPD | 外部预训练增量 | UniBot-only 平台化后才启动；留出集 +≥2pp 才并入主线 |
-| E17 | WBX | pivot 通道开/关 | F1 高位子集成功率 +≥2pp；全程无底盘越界事件（LAG 告警为 0） |
+| E18 | PRP 信号有效性 | 数据集统计验证：夹爪 gap 分布、EE 跟踪误差分布、差分信噪比 | gap 存在"撑住"分布（双峰）或跟踪误差在接触相位显著抬升（p<0.01）→ PRP-C 保留对应信号；全无信息 → PRP-C 降级视觉代理 |
+| E19 | PRP-C 检测精度 | 抓空/卡阻判定 vs 伪标签（后续相位是否完成搬运） | 抓空检测 ≥90% 精度、卡阻 ≥75%；SKL 退出双信号后 E12b 步骤分 +3 |
+| E20 | FSC-T 支持集条件 | +上下文 vs K=0 训练 | 未见物品轴留出 +≥3pp；同任务轴不回退 >1pp |
+| E21 | FSC-I 推理上下文 | 常驻 vs 门控 vs 关闭 | 未见物品 +≥2pp 且 p99 延迟增量 ≤15%；超门切门控，再超关 FSC-I |
+| E22 | DSB 扰动恢复 | 合成扰动注入留出 trial（推/碰/挪物体三类） | 恢复成功率 ≥ 基线 +5pp；正常 trial 误触发率 <2%；freeze 停顿频率 LAG 面板可见且可解释 |
 
-**消融顺序更新**：基线 → +MTR（先调配方，零推理成本）→ +SKL/HTP（节点类型化）→ +S3P → +PES → +RAM-CX → +LWA → +TFE（过门才开）→ +WBX → +LAG 调优。每步留 checkpoint，不过门即回退（r4 §9.3 不变）。
+**消融顺序更新**：基线 → +MTR → +SKL/HTP（含 PRP-C 接线）→ +S3P → +PES → +PRP-D → +RAM-CX → +FSC（T→I）→ +DSB → +LWA → +TFE（过门才开）→ +WBX → +LAG/SLF 调优。每步留 checkpoint，不过门即回退（r4 §9.3 不变）。
 
-## 10. 风险与回退（v3 增量）
+## 7. 风险与回退（v4 增量）
 
 | 风险 | 影响 | 缓解 | 回退 |
 |---|---|---|---|
-| 任务族聚类错误 | 采样权重次优 | 族只用于权重与检索过滤，不做硬路由；E12a 校准 | 退回均匀混合 |
-| MTR 权重过拟合留出集 | 上线退化 | 固定小网格 + 单任务 debug + 每日时段 A/B 取最佳完整轮次 | 均匀混合 |
-| SKL 词表漏技能 | 节点无处安放 | 词表设计预留 `misc` 通用技能；DAG 未知转移兜底（r5） | 该节点退回自由文本 |
-| RAM-CX 跨族污染 | 检索回错误任务行为 | 指令锚定（TVH）+ 技能过滤 + 族折扣 + 距离门 | 关跨族层，仅族内 |
-| MoE 路由塌缩 | 多任务退化 | 负载均衡损失 + 专家 dropout + 路由熵监控 | 冻结 router=稠密 v2 |
-| XPD 本体差距 | 负迁移 | 只借视觉-语言-EE 位移先验；阶段-0 后必须过 E16 门 | 弃用 XPD |
-| pivot 误动 | 碰撞/失稳 | 钳位 + 非高位族锁零 + 累计位移告警 | 全局锁零 |
-| "单模型"条款解读 | 合规风险 | MoE 为模型内部路由非外挂切换；赛前向组委会书面确认一次 | 关 TFE |
+| 夹爪/跟踪误差信号无信息（伺服太硬） | PRP-C 落空 | E18 先行验证；子信号独立保留 | PRP-C 降级视觉代理（现状，无损失） |
+| 差分噪声放大 | 特征有害 | 3 帧跨度中值+均值复合滤波；仅 EE 层差分 | 去掉 PRP-D 通道 |
+| FSC 上下文延迟超门 | p99 破线 | M=8→4；"疑似未见才启用"门控 | K=0（null token 训练过，退化安全） |
+| FSC 条款解读争议 | 合规风险 | 静态库/无梯度/单模型三要素文档化；赛前书面确认 | 关 FSC-I（FSC-T 仍在训练期内，不受影响） |
+| DSB 误报 | 正常 trial 被打断 | 2/3 一致性+速度门+演示 p99 阈值 | 关 DSB（P1 可选模块） |
+| DSB freeze 停顿被 §6 判为异常交互 | 公示形象 | 停顿 ≤0.3s+文档说明+LAG 面板监控 | 取消 freeze，仅截断+回退 |
+| SLF 自检不敏感 | 无效防御 | 只做记录不强依赖 | 保留为 LAG 面板观测项 |
 
-## 11. 资源与时间增量
+## 8. 资源与时间增量
 
 | 项 | 估算 |
 |---|---|
-| MTR | 1 人 × 3 天（脚本）+ 8 卡 × 3–5 天（重训）；零新数据 |
-| SKL | 1 人 × 1 周（聚类校准+词表+标签自动生成）；与 HTP 注入合并重训 8 卡 × 3–5 天 |
-| RAM-CX | 1–2 卡 × 1 天建库 + 1 人 × 3 天门控 |
-| TFE | 1 人 × 1.5 周 + 8 卡 × 5–7 天；排 MTR/SKL 之后 |
-| XPD | 2 人 × 1 周选集映射 + 200–500 GPU 时（门控后才启动） |
-| WBX | 1 人 × 2 天（统计+钳位+消融） |
-| 与 r5 路线图合并 | S2 数据引擎 → S3P；S3 相位/恢复 → HTP-SKL+PES；S4 检索/延迟 → RAM-CX+LWA+LAG；MTR 并入 S2 训练配置；总周期 6–8 周不变 |
+| PRP | 1 人×3 天（统计+标定+接线）+ 1 卡×1 天（E18/E19）；零新数据、零重训（PRP-D 若进 VLM 输入需与下次重训合并，可先用小头独立编码） |
+| FSC-T | 1 人×1 周 + 8 卡×4–6 天重训（与 SKL/HTP 注入合并为一次重训更省） |
+| FSC-I | 1 人×4 天 + 1 卡×1 天（压缩器训练）；复用 RAM-CX 索引 |
+| DSB | 1 人×3 天（阈值+接线+合成扰动评测集） |
+| SLF | 1 人×3 天 |
+| 与 r6 路线合并 | S2 数据引擎 → S3P+MTR+FSC-T 一次重训打包；S3 相位/恢复 → HTP-SKL+PES+PRP；S4 检索/延迟 → RAM-CX+LWA+LAG+FSC-I；总周期 6–8 周不变 |
 
-## 12. 来源（检索日 2026-12-08）
+## 9. 来源（检索日 2026-12-08）
 
-- 官网/榜单/Runs：https://unibot.unitree.com/ 、…/leaderboard.html 、…/runs.html（仍 Coming Soon）
-- 提交接口 README 全文（§1–§6，obs/action 目录、N 端口、延迟与动作统计公示）：https://github.com/unitreerobotics/unibot_submission （raw 直读）
-- 数据集合（32 仓库，lastModified 2026-10-14）：https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset
-- 数据集结构示例（pivot/base_command/waist 通道、Dex1 夹爪约定）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-- 数据规模第三方索引（33,276 episodes / 169h / 18.28M 帧 / ~811GB）：https://kineticblocks.com/open-data/unitree-unibot-v1-challenge
-- 官方启动报道（DAPTO 2、32,000 样本、五类泛化轴、计分方式，2026-07-10）：https://news.qq.com/rain/a/20260710A09S2Q00
-- 基线（最后提交 2026-01-29）：https://github.com/unitreerobotics/unifolm-vla/commits/main
-- SmolVLA-MoE：https://arxiv.org/abs/2610.30732（2026-10-22）
-- SuGA：https://arxiv.org/abs/2612.06289（2026-12-03）
-- MARS：https://arxiv.org/abs/2611.19324（2026-11-14）
-- CoSTA：https://arxiv.org/abs/2612.10306（2026-12-07）
-- Meituan-Robotics-0：https://arxiv.org/abs/2611.08577（2026-11-05；权重公开性 DDG 检索 2026-12-08 无果）
-- 鲁棒性跨任务迁移：https://arxiv.org/abs/2611.18702（2026-11-06）
-- SPARE：https://arxiv.org/abs/2611.39458（2026-11-29）；Beyond Expert Replay：https://arxiv.org/abs/2611.31903（2026-11-24）；Inline Memory×Reusable Skills：https://arxiv.org/abs/2609.39794（2026-09-30）；HuGEM：https://arxiv.org/abs/2612.05026（2026-12-03）
+- 官网/榜单：https://unibot.unitree.com/leaderboard.html（仍 Coming Soon）
+- 接口 README 全文（obs/action 目录、obs_delta_indices 堆叠、N 端口、§6 公示条款）：https://github.com/unitreerobotics/unibot_submission（raw 直读）
+- 数据集结构（info.json 全量 features：无 IMU；state_torso/state_d435/gripper_controls；HangCup 1,043ep/194,564 帧）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json
+- 数据规模第三方索引：https://kineticblocks.com/open-data/unitree-unibot-v1-challenge ；官方启动报道：https://news.qq.com/rain/a/20260710A09S2Q00
+- ContextFlow（ECCV 2026）：https://arxiv.org/abs/2609.06852
+- RA-VLA（ICML 2026）：https://arxiv.org/abs/2608.25585 ；JEDI：https://arxiv.org/abs/2610.40356 ；MatchingPolicy：https://arxiv.org/abs/2608.16715
+- IMPEL：https://arxiv.org/abs/2611.37025 ；RT²C：https://arxiv.org/abs/2611.38170 ；CAP：https://arxiv.org/abs/2611.38921
+- WACO：https://arxiv.org/abs/2611.24360 ；HULK：https://arxiv.org/abs/2610.08970 ；ReACT：https://arxiv.org/abs/2611.13929 ；ResGAC：https://arxiv.org/abs/2610.09479 ；Blind Skateboarder：https://arxiv.org/abs/2612.11084
+- r6 既有来源（任务族/数据规模/接口细节）不变，见 r6 产物 §12
 
-## 13. 一句话押注
+## 10. 一句话押注
 
-**v3 的胜负手是 SKL+MTR——把 32 任务重组为"3 族 × 16 技能 × 噪声条件化配方"：训练期一次改动、推理零延迟成本、直接决定平均成功率的分子分母结构，且是 HTP/PES/RAM-CX 全部下游模块的地基；若 E13 过门，这是性价比最高的确定性增量。**
+**v4 的胜负手是 PRP——用官方 `obs_delta_indices` 堆叠把 43 维本体变成"虚拟惯性+接触传感"，零新数据、一天完成信号有效性验证（E18），直接堵住"抓空/卡阻/插接失败"这个 30% 成率的最大失分口，同时升级 SKL/HTP/LWA/RAM-CX 四个既有模块；FSC-T 次之（一次重训直攻未见物品轴），DSB 是零训练的保险单。**
 <!-- ARTIFACT:END -->

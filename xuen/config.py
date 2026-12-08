@@ -327,18 +327,15 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """workspace 顶层字段：字符串原样接受，忘加引号的数字
-    （workspace: 2024）按 str() 宽容接受；None/bytes/set/list/dict
-    等非字符串标量必须带字段名拒绝，不能 str() 成 Python repr 后
-    悄悄创建 "b'ws'" / "[]" 这样的目录。"""
+    """workspace 是标量字段：str 原样保留，int/float 转成字符串
+    （如年份式目录名 2024）；None、容器类型（list/dict/bytes/set）
+    必须带字段名报 ValueError，不能 str() 成 Python repr 静默通过。"""
     if value is None:
         raise ValueError("workspace")
+    _reject_non_text(value, "workspace")
     if isinstance(value, str):
         return value
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict, bool)):
-        raise ValueError("workspace")
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
         if not _is_finite(value):
             raise ValueError("workspace")
         return str(value)
