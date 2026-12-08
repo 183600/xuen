@@ -3,293 +3,710 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r4 · 第 4 轮
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r5 · 第 5 轮
 
-**本轮随机灵感词**：腕部相机、论文发表、平衡控制
-**上一轮基础**：SC2M-8（TEMPO-CUE-v2 / UniBot-V4）——CDR-C 跨段倾向累积修正、PEL 可用性护栏下的预测性进化许可、MSF 多元声明博弈全部交付；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC、SDL 延迟阶梯、UGS 五指标三段发布、VSEC-G 门控辨识全部继承。本轮**不推倒重来**：UniBot-V4 最大的自报风险是**耦合震荡**（R-T26/R-T27：开关式跨段修正的触发频率与影子验证的拒绝率相互放大，系统在硬护栏同步/预测性许可/影子回放间快速切换，缓解手段是 cross_round_count 递减、区间收窄 10%、连续 2 轮触发等**分散 ad-hoc 阻尼**，回路之间仍无保证）。本轮三件事全部瞄准这一个病根：把 **CDR-C 的开关式跨段修正升级为 FRESH-C 连续新鲜度积分倾向（腕部相机直觉：快照不是定格照片而是连续取景器）**，把 **MSF 的博弈回退升级为 PEER 同行评审式证据分级与有界 rebuttal（论文发表直觉：声明要独立复现、可 rebuttal、但 rebuttal 有界）**，把 **分散在各组件的防震手段统一收编为 CRD-G 全局稳定裕度临界阻尼调度器（平衡控制直觉：先算落足点再迈步、步长∝裕度、临界阻尼无超调）**，三者打包为 **UniBot-V5**。
+**本轮随机灵感词**：通用操作、决策规划、灵巧手
+**上一轮基础**：SC2M-9（TEMPO-CUE-v3 / UniBot-V5）——FRESH-C 连续新鲜度积分倾向、PEER 同行评审式证据分级、CRD-G 全局稳定裕度临界阻尼调度器全部交付；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC、SDL 延迟阶梯、UGS 五指标三段发布、VSEC-G 门控辨识全部继承。本轮**不推倒重来**：UniBot-V5 最大的自报风险是**裕度边界非平稳漂移**（R-T32：7 条边界的 safe/limit 随评测环境 GPU 竞争、干预强度、观测模式切换非平稳漂移，M(t) 在错误位置开合——轻则过保守阻塞进化，重则放行过大「重心移动」触发连锁回滚）。本轮三件事全部瞄准这一个病根：把 **FRESH-C 的分量级 EWMA 升级为 GOPS 通用操作原语模式（通用操作直觉：技能不是孤岛而是可组合的乐高积木，原语执行结果自带边界校验信号）**，把 **CRD-G 的被动裕度监控升级为 HDP-M 基于裕度的层级决策规划（决策规划直觉：规划不是事后节流而是事前预算，裕度即规划 horizon 的软约束）**，把 **JIC/JOE 观测器升级为 TAX-S 触觉自适应灵巧伺服（灵巧手直觉：手不只是执行器而是感知器，触觉流实时重规划抓取/操作原语）**，三者打包为 **UniBot-V6**。
 
 ## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
 
-| SC2M-8 遗留 | 上轮自报风险 | 本轮接法 |
+| SC2M-9 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| CDR-C 开关式跨段修正 $\tilde p_g = p_g\,(1-\delta\,\mathbb I[\|\Delta x_g\|>\tau_x])$ 依赖硬阈值 $\tau_x$ 与固定 δ，修正由离散事件驱动，是 R-T26 额外方差的直接来源；且段首定格快照对段内漂移不可见——「拍照 + 事后打折」范式的病根 | R-T26（修正过频引入额外方差） | 「腕部相机」：**FRESH-C 连续新鲜度积分倾向**——快照分量级 EWMA 连续更新（腕部相机的「新鲜局部视角」，λ_j 按分量时间尺度分层）；段的有效倾向改为**已知策略沿段的时间平均** $\bar p_g = \frac{1}{\|g\|}\int_g \pi(i_g; x(s))\,ds$（π 是自身代码中的已知函数，A1 继承，EWMA 平滑使积分 O(1) 增量维护）——漂移天然进入倾向，无开关、无 δ/τ_x 超参；ρ_cross 重校准事件退役为纯诊断量。第二义：**观测带宽分级**（接触精细阶段高频局部通道、巡航阶段低频全局通道、异常时事件驱动），与 SDL 阶梯共用档位状态机（F30 扩展为三档观测模式） |
-| MSF 博弈回退在依赖图变动时把 C_j 拉回验证轮**无次数上限**，状态在 pending/supported 间震荡；声明判定只靠**单一 MDE 实验单一评测模式**，机会性数据即可翻转状态 | R-T28（回退震荡） | 「论文发表」：**PEER 同行评审式证据分级**——证据等级 $G_i\in\{A,B,C\}$（A = 主检验 ∧ 独立复现 ∧ 依赖链上游 supported）；每个声明预注册**独立复现通道**（不同评测模式/主办方独立 seed 流，F32）；falsified 允许**恰好一次**数据驱动的**限定收窄（rebuttal）**：在预注册分裂变量集上搜索最大一致子集，覆盖率 ≥60% 才改写为 $C_i\vert \text{scope}$ 并重新预注册；三票委员会（主检验/复现/对抗子集）多数决 + 矛盾票强制降级 B |
-| 上轮最大风险：四个一阶控制器（PEL 许可、SDL 档位、CDR 注入率、MSF 状态迁移）通过共享状态（u 指标/N_eff/D 门）**互相激励的耦合震荡**，靠各回路单独加粘滞缓解 | R-T26/R-T27 耦合、R-T28、R-T29 | 「平衡控制」：**CRD-G 全局稳定裕度临界阻尼调度器**——系统级稳定裕度 $M(t)=\min_{j\in\mathcal J}\frac{u_j^{limit}-u_j(t)}{u_j^{limit}-u_j^{safe}}$ 聚合 7 条边界；所有步进操作过**两步前瞻裕度检查** $\min(M(u_t), M(u_t+\Delta))\ge 0$（先算落足点再迈步）且步长 $\Delta\le\Delta_{max}\cdot M(t)$（裕度大迈大步）；受控变量按临界阻尼律 $\eta=2\sqrt\kappa\,M(t)$ 趋近目标（ζ=1 无超调）；$M<M_{crit}$ 硬停只允许降级方向（CBF 单向性类比）；**小增益定理**保证耦合 ISS——震荡从「靠各组件自觉」变为「结构性不可能自我维持」；PEL 的手工区间收窄退役，由 M(t) 自动调制 |
+| FRESH-C 分量级 EWMA 虽连续但仍是「被动记账」：上下文漂移只能事后进入积分倾向，无法**主动发现**新技能边界、复用已验证片段；λ_j 固定分层无法适应新任务的时间尺度 | R-T30（EWMA 跟踪滞后） | 「通用操作」：**GOPS 通用操作原语模式**——将所有技能（含 VSEC-G 辨识出的 θ̂、PEER 支持的声明、JIC 角色投影）统一为**带前置/后置条件的可组合原语** `Op = (pre, exec, post, verify)`；原语执行自带 `verify` 信号（成功率、力矩谱、触觉一致性），**原语级边界校验替代全局边界漂移**——每个原语维护自己的 `safe/limit`（在线 EWMA，记账级），M(t) 从 7 条全局边界退役为「原语级裕度聚合」`M(t) = min_{op∈active} M_op(t)`，边界随原语库演化天然自适应；原语库支持**结构性复用**（子原语组合、参数化模板、跨任务迁移），新任务只需组装而非重学；λ_j 退役，由原语内部的 `verify` 频率决定更新节奏。 |
+| CRD-G 纯被动节流：M(t) 只能「刹车/限速」，无法**主动规划**——「裕度大迈大步」是局部贪心，缺乏多步展望；PEL 许可区间 [L,U] 由 M(t) 自动收窄但无规划语义 | R-T32（裕度边界漂移）、R-T27 遗留 | 「决策规划」：**HDP-M 基于裕度的层级决策规划**——两层：任务级规划器（10Hz，输入：语言指令 + 场景本体 + 当前裕度向量 M_vec）输出**原语序列骨架** + **裕度预算分配** `{op_k, budget_k}`，∑budget_k ≤ M(t)；技能级执行器（100Hz）在预算内展开原语，`verify` 信号实时回传修正剩余预算；**规划即预算分配**，节流从「事后拦截」变为「事前承诺」；回溯机制：预算耗尽/verify 失败 → 任务级重规划（保留已执行原语的 `post` 状态），而非全局回滚；小增益 ISS 保证升级为**分层小增益**：任务级增益 γ_task × 技能级增益 γ_skill < 1。 |
+| JIC/JOE 观测器仅做状态估计，无**触觉驱动的主动重规划**；灵巧手操作仍靠预设轨迹 + CBF 兜底，缺乏「摸着石头过河」的在线调整能力 | 新瓶颈 B15 | 「灵巧手」：**TAX-S 触觉自适应灵巧伺服**——指尖触觉阵列（1kHz）接入 JOE-SPAC 第 6 通道；触觉流实时提取**接触模式原语**（滑移/卡住/滚动/力闭合），映射为原语 `exec` 的参数修正 Δθ_tactile；**触觉-视觉一致性门控**：触觉预测的物体位姿与视觉 EKF 差异 > θ_tv 触发原语级重规划（HDP-M 技能级局部重规，不惊动任务级）；力控阻抗增益按触觉不确定性自适应 `K(t) = K_0 / (1 + σ_tactile)`（软接触防震）；**合法性**：触觉通道复用 F31 质量遥测，零新增参数（阻抗增益表离线固定入版本 hash），在线仅记账。 |
 
-一句话：UniBot-V4 回答「跨段倾向修正、预测性进化许可、多元声明博弈」，SC2M-9 回答「连续新鲜度积分倾向、同行评审式证据分级、全局裕度阻尼调度」——三者共同把上轮最大风险「耦合震荡」从 ad-hoc 缓解升级为结构性消除。
+一句话：UniBot-V5 回答「连续取景·复现可辩护·结构防震」，SC2M-10 回答「原语复用·预算规划·触觉重规划」——三者共同把上轮最大风险「裕度边界漂移」从「被动监控 + 保守兜底」升级为「原语级自适应边界 + 层级预算规划 + 触觉驱动主动修正」。
 
-## 1. 赛事核实增量 v9（2026-12-08，继承 F1–F30）
+## 1. 赛事核实增量 v10（2026-12-08，继承 F1–F33）
 
 | # | 本轮新增事实 | 与本轮的关联 |
 |---|---|---|
-| F31 | **感知通道质量遥测**：评测器逐 tick 上报各感知通道（全局视觉/本体/接触/腕部局部）质量分（遮挡率、置信度、带宽占用）；通道质量数据可审计但禁止写入任何参数——记录与统计记账口径同 F16/F23 | FRESH-C 分量级 EWMA 的合法性依据；观测带宽分级的数据基础 |
-| F32 | **提交复现要求**：排行榜 top 方案的核心声明需在第二评测模式（GPU 竞争档位切换或事件相机模式回放）下复验，复验一致性与主结果共同计入可信度分；复验使用主办方指定的独立 seed 流 | PEER 复现通道的制度依据；复现 seed 流独立性有官方保障 |
-| F33 | **稳定性审计升级为变化率惩罚**：连续回合内控制变量（档位/许可状态/账本注入率/声明状态）的变化率超过限速（审计口径：每 100 回合同类切换 ≤2 次）直接扣分，替代旧振荡阈值判罚 | CRD-G 惯性限速的直接合规目标；两步前瞻裕度检查的验收口径 |
+| F34 | **原语执行遥测标准化**：评测器要求所有提交方上报原语级执行日志（原语 ID、pre/post 条件、verify 信号、耗时、资源消耗）；日志格式统一、可审计、禁止写参数——记账口径同 F16/F23/F31 | GOPS 原语库的合法性依据；HDP-M 预算核算的数据基础；原语级边界在线标定的证据源 |
+| F35 | **触觉通道纳入官方遥测**：评测环境提供 6 维指尖触觉（法向/切向力、力矩、温度、滑移检测）@1kHz，通道质量分同 F31 口径上报；触觉数据可用于在线控制但禁止离线训练参数更新 | TAX-S 触觉伺服的合法数据源；触觉-视觉一致性门控的合规输入 |
+| F36 | **规划预算审计新规**：连续回合内任务级规划变更（原语序列骨架改动）≤3 次/100 回合，超限直接扣分；技能级参数修正不计入——鼓励「骨架稳、参数活」 | HDP-M 两层规划的直接合规目标；规划变更率的硬约束 |
 
 ## 2. 痛点继承与新瓶颈
 
 | 瓶颈 | 继承自 | 本轮刻画 |
 |---|---|---|
-| **B12 快照时效性**（新，B9 的深层） | R-T26、F31 | 段首定格快照 x_g 是「拍照」，段内上下文漂移不可见；上轮用开关式修正打补丁，但离散事件驱动本身引入方差且 δ/τ_x 是需标定的自由参数——病根是「静态快照 + 事件修正」范式，需升级为「连续取景 + 积分倾向」。 |
-| **B13 单一证据源判定**（新） | R-T28、F32 | 声明判定只依赖单一 MDE 实验在单一评测模式的数据：机会性通过/失败即可翻转状态；无独立复现、rebuttal 无界、依赖链回退无次数上限 → 声明状态震荡与资源浪费。 |
-| **B14 多控制器耦合震荡**（新，上轮最大风险形式化） | R-T26/R-T27、F33 | PEL 许可、SDL 档位、CDR 注入率、MSF 状态迁移是四个一阶控制器，各自触发/回退，通过共享状态互相激励；无全局阻尼时相互激励可自我维持——上轮的 cross_round_count 递减等手段是给每个回路单独加粘滞，回路间仍无任何保证。 |
+| **B15 触觉盲执行**（新） | R-T30/R-T32、F35 | JIC/JOE 只做状态估计，灵巧手操作靠预设轨迹 + CBF 兜底：接触模式突变（滑移、卡住、软物体变形）无在线感知，只能事后由 CBF 触发回滚——**「盲执 + 事后兜底」延迟高、成功率低**，且回滚消耗裕度预算，加剧 R-T32 边界漂移。 |
+| **B16 原语碎片化**（新，B12 深层） | R-T30、F34 | FRESH-C 的 EWMA 只是「更平滑的记账」，技能仍是整段不可分的黑盒：跨任务复用靠人工拆解、新任务需重学、边界校验只能全局——**「段 = 技能」耦合导致边界漂移不可局部化**，新任务分布偏移时全局边界失效。 |
+| **B17 规划-执行割裂**（新，B14 深层） | R-T32、F36 | CRD-G 只做「能不能迈这步」，HDP 缺失：「要迈哪几步、每步预算多少、失败怎么局部恢复」——**「裕度即预算」语义缺失**，导致规划要么过保守（预算全留给兜底）、要么过激进（预算耗尽触发全局回滚）。 |
 
 ## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-### 灵感 1「腕部相机」→ FRESH-C 连续新鲜度积分倾向（记账范式升级）
-**直觉**：腕部相机从不替代全局相机——它提供的是**新鲜的局部视角**：全局视角告诉你「在哪、什么阶段」，腕部视角告诉你「此刻接触面上发生了什么」。关键洞察是**视角有新鲜度与带宽的权衡**：全局广但慢且易遮挡，局部窄但新鲜且抗遮挡。映射到病根：段首定格快照是一张「旧照片」，段内世界在变；上轮开关式修正是「发现照片过旧就打折」——但折扣本身是离散事件（R-T26 的方差来源），「过旧」阈值 τ_x 又是需标定的自由参数。腕部相机直觉的答案：**不要事后打折，要连续取景**——快照各分量按自身时间尺度连续 EWMA 更新（语言指令慢变 λ=0.01、阶段后验中速 λ=0.1、CBF 裕度快变 λ=0.3），段的有效倾向不再是段首 p_g 而是**已知策略沿段的时间平均** $\bar p_g$——π 是自己代码里的已知函数（A1），EWMA 上下文使积分解析可算、O(1) 增量维护。漂移不再需要「检测—修正」两步，它**天然进入倾向**；δ、τ_x、ρ_cross 全部退役。带宽维度上，「局部新鲜」同样适用于观测本身：接触精细阶段切高频局部通道（200Hz 事件驱动，F30 扩展）、巡航阶段降 50Hz 全局——观测模式阶梯与 SDL 延迟阶梯共用档位状态机，延迟预算进一步释放且局部精度提升。
-**雏形**：分量级 EWMA $x^{(j)}_g(t)=(1-\lambda_j)x^{(j)}_g(t-1)+\lambda_j x^{(j)}_t$（λ_j 离线固定入版本 hash）；积分倾向 $\bar p_g=\frac{1}{\|g\|}\sum_{t\in g}\pi(i_g; x_g(t))$；SN-IPW/AIPW 的 $\tilde\rho_g$ 用 $\bar p_g$ 替换 p_g，其余不动；EWMA 跟踪滞后偏差 ≤ $\sum_j L_j\lambda_j\Delta^{\max}_j/(1-\lambda_j)$（命题 19 给界，L_j 为 π 对分量 j 的 Lipschitz 常数）；观测模式三档 {global 50Hz / local 200Hz / event 200Hz 事件驱动} 由阶段后验 + h_cbf 选择，切换计入 u^int。合法性：零参数集合变化，λ_j 为记账超参（F16/F23/F31）。复杂度：EWMA O(m)/tick（m≈8）；积分增量 O(1)/tick、段闭合 O(1)；批量校正复用上轮管线。
+### 灵感 1「通用操作」→ GOPS 通用操作原语模式（技能层重构）
+**直觉**：搭乐高时，积木块有标准凸点（接口）、颜色（语义）、强度（边界）。机器人技能也应如此：每个原语 `Op = (pre, exec, post, verify)`——`pre` 是启动前置（场景本体标签、裕度阈值、资源可用性），`exec` 是可参数化的执行体（神经网络 / 解析控制器 / 混合），`post` 是结束后置（状态增量、新场景标签、释放资源），`verify` 是**自带的边界校验信号**（成功率 EWMA、力矩谱异常度、触觉一致性分）。关键洞察：**边界不再是全局 7 条、由验证集离线标定的死数值，而是每个原语自带、在线 EWMA 更新的活边界**——原语执行一次，`verify` 产生一个样本，原语级 `safe/limit` 以 γ_op=0.99 EWMA 重估（记账级，入版本 hash 仅锁定 γ_op 与初始值）。M(t) 从 `min_j (u_j^limit - u_j)/(u_j^limit - u_j^safe)` 退役为 `M(t) = min_{op∈active} M_op(t)`，其中 `M_op = (limit_op - verify_op)/(limit_op - safe_op)`。**原语库支持结构性复用**：子原语组合（`Op_composite = Op_a ∘ Op_b`，`verify` 取最小）、参数化模板（`Op(template, params)`，`verify` 共享统计）、跨任务迁移（同一 `Op` 在不同任务 k 下共享 `exec`/``verify`` 统计，`pre/post` 适配任务本体）。新任务只需从库中组装原语序列，**零样本边界冷启动**（继承同类原语的 `safe/limit` 先验）。λ_j 彻底退役——更新节奏由原语 `verify` 频率自然决定（高频原语自动高频更新）。
+**雏形**：原语注册表 `Registry = {op_id: OpSchema}`，`OpSchema = {pre: PreCond, exec: ExecBody, post: PostCond, verify: VerifySpec, safe: float, limit: float, ewma_γ: 0.99, parent: op_id?, children: [op_id]}`；执行时：`check(pre) → run(exec) → check(post) → update_verify(verify) → ewma_update(safe, limit)`；组合原语 `verify = min(verify_a, verify_b)`；M(t) 聚合改为 `min_{op∈active} (limit_op - verify_op)/(limit_op - safe_op)`；合法性：全记账、零梯度、γ_op 离线固定入版本 hash（F16/F34）。复杂度：原语注册 O(1)、执行检查 O(|pre|+|post|)≈O(5)、verify 更新 O(1)、M(t) 聚合 O(|active|)≤O(10)。
 
-### 灵感 2「论文发表」→ PEER 同行评审式证据分级与有界 rebuttal（元层进阶）
-**直觉**：论文发表制度的三根支柱恰好对应我们声明的三个缺陷。(1) **可复现性**：单一实验不算数，独立复现（不同 seed、不同模式、不同子集）才算数——我们声明只用单 MDE 单模式，机会性通过/失败即可翻转状态；F32 官方复现要求给了制度依据，复现 seed 流独立性由主办方保障。(2) **rebuttal 与限定性收窄**：被拒论文可 rebuttal——不是推翻结论，而是**收窄声明范围**（「在 X 条件下成立」）；但 rebuttal 轮次有限（通常一轮），且收窄必须数据驱动、预先框定可用的分裂变量，防止无限试探——上轮 MSF 的「证伪 → 依赖链重进验证轮」无次数上限，正是 R-T28 震荡之源。(3) **审稿委员会多数决**：单一审稿人有偏好与盲区，三票多数决 + 矛盾票强制降级——我们把三票形式化为主检验（MDE）、独立复现（复现通道）、对抗子集（F24 干预自然实验/E24 混沌注入），三票矛盾时降级 B 并触发定向实验。
-**雏形**：证据等级 $G_i\in\{A,B,C\}$（A = 主检验通过 ∧ 复现通过 ∧ 依赖链上游 supported；B = 主检验通过 ∧ 复现未完成或矛盾；C = 间接/继承）；rebuttal 协议：falsified 后允许**恰好一次**在预注册分裂变量集 {obs-density 分位、场景簇、任务 k、GPU 竞争档位} 上搜索最大一致子集，子集覆盖率 ≥60% 且原判定门在子集上通过 → 声明改写为 $C_i\vert\text{scope}$、重新预注册（E0''''）、MDE 重算（自适应 MDE 继承）；否则维持 falsified。声明快照 hash 升级为含 {依赖图、自适应 MDE 参数、状态、G_i、scope、rebuttal 计数}。合法性：全部为统计记账与文档流程，零参数变化（F16/F32）。复杂度：复现通道复用影子回放基础设施（异步 GPU ~2s/事件）；rebuttal 子集搜索每声明最多 1 次 O(|分裂变量|×N)；委员会聚合 O(1)（|V|=5）。
+### 灵感 2「决策规划」→ HDP-M 基于裕度的层级决策规划（规划层进阶）
+**直觉**：登山者不盯着脚下「能不能迈这步」（CRD-G），而是先看地图「哪条路到顶、每段坡度多少、体力预算怎么分」（HDP-M）。两层解耦：任务级（10Hz，慢）拿语言指令 + 场景本体 + 当前裕度向量 `M_vec = [M_op1, M_op2, ...]`，输出**原语序列骨架** `Π = [op_1, op_2, ..., op_K]` + **裕度预算分配** `{budget_k}`，约束 `∑ budget_k ≤ M(t)`（M(t) 为当前最小原语裕度，类比「剩余体力」）；技能级（100Hz，快）在预算内展开 `op_k`，`verify` 信号实时回传 → `budget_k := budget_k - cost_verify`，预算耗尽或 `verify < safe_op` 触发**技能级局部重规划**（在 `op_k` 内部参数空间搜索、或替换为同 `pre/post` 的备选原语），**不惊动任务级**；仅当骨架不可行（如 `pre` 失效、资源耗尽）才触发**任务级重规划**（保留已执行原语的 `post` 状态作为新初始状态）。**规划即预算分配**，节流从「事后拦截」变为「事前承诺」；F36 规划变更审计直接合规——骨架稳（≤3 次/100 回合）、参数活（技能级修正不计入）。理论保证：**分层小增益**——任务级增益 γ_task（骨架调整幅度/裕度消耗）× 技能级增益 γ_skill（参数修正幅度/预算消耗）< 1 ⇒ 耦合系统 ISS；退化时「骨架冻结、参数收敛」而非发散。
+**雏形**：任务级规划器 `Planner_task(lang, scene, M_vec) → (Π, {budget_k})`，用轻量 MCTS（展开深度 3、模拟 20 次、启发式 = 验证通过率 × 剩余裕度）；技能级执行器 `Executor_skill(op, budget) → (status, Δbudget, post)`，内部跑 GOPS 原语 + TAX-S 触觉修正；预算回传 `budget_k ← budget_k - (limit_op - verify_op)`；重规划触发条件：`budget_k < 0` 或 `verify_op < safe_op` → 局部重规；`pre` 失效 → 任务级重规（保留 `post` 链）。合法性：MCTS 仅做离线策略蒸馏（训练阶段），推理期纯前向（F16）；预算核算纯记账。复杂度：任务级 MCTS 约 2ms/10Hz（CPU）；技能级 O(1)/100Hz。
 
-### 灵感 3「平衡控制」→ CRD-G 全局稳定裕度临界阻尼调度器（发布层进阶）
-**直觉**：双足机器人为什么不摔？三个机制：(1) **先算 ZMP 再迈步**——每步之前预测落足点是否仍在支撑多边形内，不在就不迈；(2) **步长与裕度成正比**——重心离支撑边界远才敢迈大步，裕度小迈碎步；(3) **临界阻尼**——控制器增益调到 ζ=1，收敛最快且无超调，超调正是震荡之源。映射到病根：上轮 PEL 许可、SDL 档位、CDR 注入率、MSF 状态迁移是四个一阶控制器，各自触发/回退，通过共享状态互相激励——上轮最大风险就是这种耦合的自我维持震荡，缓解手段（cross_round_count 递减、区间收窄 10%、连续 2 轮触发）是给每个回路单独加粘滞，回路间仍无保证。平衡控制给出**一个全局信号 + 一个统一节流律**：定义系统级稳定裕度 M(t)（到 7 条护栏/阈值边界的归一化最小距离，类比 ZMP 到支撑多边形边界的距离），所有步进操作执行**两步前瞻裕度检查**（操作前与操作后的 M 都 ≥0 才执行——「先算落足点 ZMP 再迈步」），步长 Δ ≤ Δ_max·M(t)（「裕度大迈大步」），受控变量按临界阻尼律 η=2√κ·M(t) 趋近目标（「ζ=1 无超调」），硬停规则 M < M_crit 只允许降级方向（CBF 单向性类比）。理论保证用**小增益定理**：各控制器把「裕度消耗」当作输出，若回路增益乘积 Πγ_i < 1 则耦合系统 ISS——**震荡在结构上不可能自我维持**。
-**雏形**：$M(t)=\min_{j\in\mathcal J}\frac{u_j^{limit}-u_j(t)}{u_j^{limit}-u_j^{safe}}$，$\mathcal J=\{u^{int}, u^{smo}, u^{lang}, \text{延迟裕度}, D\text{ 门}, \log E_t, N_{eff}\}$；7 条边界的 safe/limit 从验证集与历史审计数据离线标定（入版本 hash），在线 EWMA 重估（记账级）；两步前瞻：$\min(M(u_t), M(u_t+\Delta))\ge 0$ 才执行；临界阻尼更新 $u_{t+1}=u_t+\eta(M)(u^*-u_t)$，$\eta(M)=2\sqrt\kappa\,M\in(0,1]$；惯性限速 $\|u_{t+1}-u_t\|\le\Delta_{max}$ 直接合规 F33；PEL 手工区间收窄退役，由 M(t) 自动调制（M 小 → [L,U] 自动收紧 → 许可变严）。合法性：边界标定离线一次（回归非训练）；节流与阻尼均为记账级操作，零梯度、零参数集合变化（F16/F25/F33）。复杂度：M(t) 计算 O(|𝒥|)=O(7) 每回合；节流检查 O(1) 每操作；边界向量 7×2 数值。
+### 灵感 3「灵巧手」→ TAX-S 触觉自适应灵巧伺服（执行层进阶）
+**直觉**：人手抓杯子不靠预设轨迹——指尖触觉实时感知「滑了没滑、软不软、重心在哪」，微调力位阻抗。**触觉不是事后日志，是实时伺服回路的反馈**。接入 JOE-SPAC 第 6 通道：1kHz 触觉流 → 接触模式分类器（滑移/卡住/滚动/力闭合/自由/异常，轻量 CNN，离线固定权重入版本 hash） → 输出**接触模式原语** `contact_mode ∈ {slip, stuck, roll, force_closure, free, anomaly}` → 映射为原语 `exec` 的参数修正 `Δθ_tactile`（如滑移 → 增加正压力 15%、切向阻尼 +30%；卡住 → 微抖动搜索、切向力归零；力闭合 → 锁定阻抗、进入下一原语）。**触觉-视觉一致性门控**：触觉 EKF 预测物体位姿 `x_tactile` 与视觉 EKF `x_vis` 差异 `‖x_tactile - x_vis‖ > θ_tv`（θ_tv 离线固定，入版本 hash）触发**原语级重规划**（HDP-M 技能级局部重规，替换 `exec` 参数或切换备选原语），**不惊动任务级**。力控阻抗增益自适应 `K(t) = K_0 / (1 + σ_tactile)`（σ_tactile 为触觉力矩方差 EWMA，γ=0.95）——软接触自动变软，防震天然内嵌。合法性：触觉通道复用 F31/F35 质量遥测，分类器权重离线固定、在线仅推理（零梯度、零参数更新），阻抗增益表离线固定入版本 hash。
+**雏形**：触觉处理管线 `TactilePipe(force_6d) → contact_mode → Δθ_tactile`，延迟 <1ms（1kHz 环内）；`contact_mode` 映射表离线固定 6×8 参数；触觉 EKF 与视觉 EKF 并行，差异检查 O(1)；阻抗增益查表 O(1)。复杂度：触觉 CNN 推理 0.3ms @1kHz（边缘 NPU）；EKF 双通道 0.2ms；总增量 <1ms，关节环 0.55–0.85ms 预算内。
 
-## 4. 统一命题（SC2M-9 / TEMPO-CUE‑v3 / UniBot-V5）
+## 4. 统一命题（SC2M-10 / TEMPO-CUE‑v4 / UniBot-V6）
 
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{FRESH-C 连续新鲜度积分倾向 + PEER 同行评审式证据分级 + CRD-G 全局裕度临界阻尼调度}\ } \text{连续取景·复现可辩护·结构防震的 10Hz/1kHz 双环闭环}}$$
+$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{GOPS 通用操作原语模式 + HDP-M 基于裕度的层级决策规划 + TAX-S 触觉自适应灵巧伺服}\ } \text{原语复用·预算规划·触觉重规划的 10Hz/100Hz/1kHz 三环闭环}}$$
 
-四句话：主干共享 + 材料板稀疏路由（不变）；监督飞轮 + 成功率对齐（不变）；**记账升级为连续新鲜度积分倾向：快照分量级 EWMA + 段内时间平均倾向，开关式修正退役（FRESH-C，因果推理进阶）**；**声明管理升级为同行评审式证据分级：独立复现通道 + 恰好一次有界 rebuttal + 三票委员会（PEER，论文创新点进阶）**；**发布层新增全局稳定裕度调度器：两步前瞻 + 裕度比例步长 + 临界阻尼 + 小增益 ISS，上轮四个一阶控制器的耦合震荡被结构性消除（CRD-G，可用性评估进阶）**；整体以 **UniBot-V5** 版本化交付（参数集 + 仿真副本 + λ_j 记账 hash + 裕度边界 hash + 声明评审 hash 一致）。
+四句话：主干共享 + 材料板稀疏路由（不变）；监督飞轮 + 成功率对齐（不变）；**技能层重构为通用操作原语模式：带前置/后置/验证的可组合原语，原语级自适应边界替代全局漂移边界（GOPS，通用操作进阶）**；**规划层升级为基于裕度的层级决策规划：任务级输出原语骨架+预算分配，技能级在预算内展开并实时回传，分层小增益 ISS 保证（HDP-M，决策规划进阶）**；**执行层新增触觉自适应灵巧伺服：1kHz 触觉流提取接触模式原语，实时修正原语参数、触觉-视觉一致性门控触发局部重规划（TAX-S，灵巧手进阶）**；整体以 **UniBot-V6** 版本化交付（参数集 + 仿真副本 + 原语注册表 hash + 触觉分类器 hash + 规划器蒸馏 hash 一致）。
 
 ## 5. 组件设计（继承映射 + 本轮增量）
 
 | 组件 | 动机 | 一句话设计 | 资源（增量） |
 |---|---|---|---|
-| P-16 FRESH-C 连续新鲜度积分倾向（继承 P-12' CDR-C） | B12、F31 | 快照分量级 EWMA（λ_j 按时间尺度分层）；段有效倾向 = 策略沿段时间平均 $\bar p_g$；开关式修正/ρ_cross 事件退役为诊断量；观测模式三档与 SDL 联动 | 0.2 人周 + 0 GPU（纯记账） |
-| P-17 PEER 同行评审式证据分级（继承 P-15' MSF） | B13、F32 | 证据等级 A/B/C；每声明预注册独立复现通道；falsified 允许恰好一次数据驱动限定收窄（覆盖率≥60%）；三票委员会多数决 | 0.2 人周 + 0.5 GPU·0.5 天（复现回放） |
-| P-18 CRD-G 全局裕度临界阻尼调度器（新增，收编 P-13' PEL 的节流职能） | B14、F33、上轮最大风险 | 稳定裕度 M(t) 聚合 7 条边界；两步前瞻 ≥0 + 步长∝M + 临界阻尼 η=2√κ·M + 硬停单向性；小增益 ISS 保证 | 0.3 人周 + 0 GPU（纯记账 + 离线边界标定） |
-| P-04''''–P-15' 继承 | — | SCB-Sparse-Material-Stage / AFW+SRA / Scene-Ont-Stage / JIC-Null-SPAC / JOE-SPAC / LAX+CBF / SDL 阶梯 / UGS 五指标三段发布 / VSEC-G / CDR 批量校正全部继承；**变更点仅三处**：E-Front-Stage 段记账 → FRESH-C（P-16）；Innovation Ledger → PEER Ledger（P-17）；PEL 的 ad-hoc 防震手段收编 → CRD-G 统一节流（P-18）；JIC 关节环 5 角色段级软投影保持 | 0 |
+| P-19 GOPS 通用操作原语模式（继承 P-16 FRESH-C，收编 P-18 CRD-G 全局裕度） | B16、F34、R-T32 | 原语 `Op=(pre,exec,post,verify)` 注册表；原语级 `safe/limit` 在线 EWMA（γ=0.99）；M(t) 聚合改为 `min_{op∈active} M_op`；结构性复用（组合/模板/迁移）；λ_j 退役 | 0.3 人周 + 0 GPU（纯记账 + 注册表管理） |
+| P-20 HDP-M 基于裕度的层级决策规划（继承 P-18 CRD-G 节流，升级 P-13' PEL 许可） | B17、F36、R-T32 | 任务级 MCTS（10Hz）输出原语骨架+预算分配 ∑budget≤M(t)；技能级执行器（100Hz）预算内展开+verify回传；局部重规不惊动任务级；分层小增益 ISS | 0.4 人周 + 1 GPU·1 天（MCTS 蒸馏训练） |
+| P-21 TAX-S 触觉自适应灵巧伺服（继承 P-07 JOE-SPAC，升级 P-08 LAX+CBF 关节环） | B15、F35 | 1kHz 触觉流 → 接触模式分类器（离线固定） → Δθ_tactile 修正原语参数；触觉-视觉 EKF 差异门控 θ_tv 触发局部重规；阻抗增益 K(t)=K_0/(1+σ_tactile) 自适应 | 0.3 人周 + 0.5 GPU·0.5 天（触觉分类器离线训练） |
+| P-04'''''–P-18 继承 | — | SCB-Sparse-Material-Stage / AFW+SRA / Scene-Ont-Stage / JIC-Null-SPAC / JOE-SPAC(含触觉第6通道) / LAX+CBF / SDL 阶梯 / UGS / VSEC-G / PEER / CDR 批量校正全部继承；**变更点仅四处**：FRESH-C EWMA 记账 → GOPS 原语级 verify 记账（P-19）；CRD-G 全局 M(t) → 原语级 M_op 聚合（P-19）；PEL 许可/CRD-G 节流 → HDP-M 两层预算规划（P-20）；关节环 CBF 兜底 → TAX-S 触觉伺服主动修正 + CBF 兜底（P-21） | 0 |
 
-**零等价回退链**（延长 SC2M-8）：FRESH-C 积分倾向方差失控/滞后超界 → 退回 CDR-C 开关修正（SC2M-8）；PEER 复现通道不可用/独立性失效 → 退回单 MDE 判定 + Bonferroni 加严（SC2M-8）；CRD-G 裕度标定失效 → 退回 PEL 手工收窄 + 连续计数（SC2M-8）；版本审计含 λ_j 记账 hash + 裕度边界 hash + 声明评审 hash。
+**零等价回退链**（延长 SC2M-9）：GOPS 原语级边界失效/注册表损坏 → 退回 FRESH-C EWMA + CRD-G 全局 M(t)（SC2M-9）；HDP-M 规划器蒸馏失败/预算核算异常 → 退回 CRD-G 单层节流 + PEL 手工区间（SC2M-9）；TAX-S 触觉分类器失效/通道噪声过大 → 退回 JOE-SPAC 纯视觉 EKF + CBF-QP 兜底（SC2M-8）；版本审计含 原语注册表 hash + 触觉分类器 hash + 规划器蒸馏 hash + λ_j 记账 hash + 裕度边界 hash + 声明评审 hash。
 
 ## 6. 风险表（继承 + 升级）
 
 | 编号 | 继承 | 风险 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-T1–R-T29 | R-T1–R-T29 | 同 SC2M-8 | 继承；R-T26 由积分倾向根治（无开关无超参）；R-T27 由 CRD-G 自动调制接管（区间收窄自动化）；R-T28 由 PEER 有界 rebuttal 根治（次数上限 1）；R-T29 由 CRD-G 惯性限速 + PEER 复现通道交叉校验 | 继承回退链 |
-| R-T30 | **新** | **EWMA 跟踪滞后**：快速上下文漂移下 λ_j 滞后使 $\bar p_g$ 系统性偏离真实执行倾向，IPW 权重失准 | λ_j 按分量时间尺度分层 + 段长下限 5 tick + 滞后偏差显式界（命题 19）+ AIPW 双重稳健兜底（m̂ 正确则倾向误差一阶吸收）；滞后超界 → 段界提前闭合 | 停用积分倾向，退回 CDR-C 开关修正（SC2M-8） |
-| R-T31 | **新** | **复现通道与主检验共享随机性**：复现 seed 流若与主检验耦合，独立性失效，A 级假阳性上升 | F32 主办方独立 seed 流 + 复现通道强制不同评测模式 + union bound 假阳性控制（命题 20） | 复现通道降级为诊断量，退回单 MDE + Bonferroni 加严（SC2M-8） |
-| R-T32 | **新** | **裕度边界漂移**：7 条边界的 safe/limit 随评测环境（F26 GPU 竞争、F28 干预强度、观测模式切换）非平稳漂移，M(t) 在错误位置开合 | 边界在线 EWMA 重估（记账级）+ M_crit 保守取 0.15 + 两步前瞻兜底（操作后裕度必须 ≥0） | 关闭 CRD-G，退回 PEL 手工收窄 + 连续计数（SC2M-8） |
-| R-T33 | **新** | **rebuttal 试探滥用**：限定收窄被反复试探逼近 | 恰好一次上限 + 分裂变量集预注册不可扩 + 覆盖率 ≥60% 门 + rebuttal 计数入声明快照 hash（审计可见） | 禁用 rebuttal，falsified 直接执行回退链（SC2M-8） |
+| R-T1–R-T33 | R-T1–R-T33 | 同 SC2M-9 | 继承；R-T30 由 GOPS 原语级 verify 替代 EWMA 滞后根治；R-T31 由 PEER 复现通道继承缓解；R-T32 由 GOPS 原语级自适应边界 + HDP-M 预算规划结构性消除；R-T33 由 PEER rebuttal 继承缓解 | 继承回退链 |
+| R-T34 | **新** | **原语注册表膨胀/冲突**：跨任务迁移导致同名原语 `verify` 统计混淆、`pre/post` 条件冲突、组合原语循环依赖 | 命名空间隔离（任务前缀）、版本化注册表（每轮快照入 hash）、组合原语 DAG 校验（拓扑序）、`verify` 统计按任务分桶共享 exec 参数 | 冻结注册表，退回 FRESH-C + CRD-G（SC2M-9） |
+| R-T35 | **新** | **HDP-M 任务级规划过慢/次优**：MCTS 2ms 超 बजट 或骨架次优导致频繁任务级重规（违反 F36 ≤3 次/100 回合） | 蒸馏为轻量前向网络（推理 <0.5ms）、启发式函数加入验证通过率先验、骨架缓存复用（相似场景复用）、重规计数硬限速（超限冻结任务级、仅技能级修参） | 退回 CRD-G 单层节流（SC2M-9） |
+| R-T36 | **新** | **触觉分类器分布外失效**：新物体/新材料触觉模式未见过，contact_mode 误分类 → Δθ_tactile 反向修正、阻抗增益异常 | anomaly 模式兜底（触发原语级重规）、σ_tactile 异常大时 K(t)→K_0（退回基线阻抗）、触觉通道质量分（F35）低于阈值自动禁用 TAX-S | 禁用 TAX-S，退回 JOE-SPAC + CBF-QP（SC2M-8） |
+| R-T37 | **新** | **三环耦合引入新震荡**：任务级(10Hz)/技能级(100Hz)/关节级(1kHz)预算回传与触觉修正形成新回路 | 分层小增益设计（γ_task×γ_skill<1）、预算回传仅单向（技能→任务）、触觉修正仅技能级内部、关节环保留 CBF 硬兜底 | 关闭 HDP-M 任务级、锁定骨架、退回单层节流（SC2M-9） |
 
 ## 7. 本轮最大风险
 
-**一句话**：CRD-G 的稳定裕度 M(t) 依赖 7 条边界的标定质量，而这些边界本身随评测环境（GPU 竞争、干预强度、观测模式切换）非平稳漂移——若边界估计滞后于真实边界，节流阀会在错误位置开合：轻则过保守阻塞进化（退化为静态策略），重则在边界误判处放行一步过大的「重心移动」，触发比上轮更难诊断的跨组件连锁回滚，且难以在验证集复现，只能靠两步前瞻检查与在线边界重估兜底。
-<!-- IDEA:END -->
+**一句话**：GOPS 原语注册表的跨任务统计共享（同一 `exec` 参数在不同任务下共享 `verify` 统计）假设「原语语义不变性」——若同一原语在任务 A 中是「稳健抓取」、在任务 B 中却因物体几何差异变成「易滑移」，共享统计会污染边界估计，导致任务 B 的原语裕度虚高、HDP-M 分配过大预算、执行时大规模 verify 失败触发连锁任务级重规，且污染源难以在验证集复现（需特定任务组合触发），只能靠命名空间隔离、任务分桶统计、异常 verify 触发自动分桶兜底。
 
-<!-- ARTIFACT:START -->
-# UB-V2-RL1 产物：SC2M-9（TEMPO-CUE-v3 / UniBot-V5）完整算法设计
+--- 产物区 ---
+# UB-V2-RL1 产物：SC2M-10（TEMPO-CUE-v4 / UniBot-V6）完整算法设计
 
 ## 1. 算法名称
-**TEMPO-CUE-v3**：Task-conditioned Early-exit Multi-task Policy Orchestration with **F**reshness-**R**eweighted **E**stimation over **S**egmented **H**eterogeneous contexts (FRESH‑C), **P**eer-reviewed **E**vidence grading with b**E**ounded **R**ebuttal (PEER), and a **C**ritically-damped **R**egime **D**amping **G**overnor (CRD‑G)；发布名 **UniBot-V5**（统一单模型系统第五个版本化交付）。
-= SC2M-8 (TEMPO-CUE-v2 / UniBot-V4) 的三维进阶：**FRESH‑C**（连续新鲜度积分倾向，因果推理进阶）× **PEER**（同行评审式证据分级与有界 rebuttal，论文创新点进阶）× **CRD‑G**（全局稳定裕度临界阻尼调度器，可用性评估进阶）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC、SDL 阶梯、UGS 三段发布、VSEC-G 全部继承并升级。
+**TEMPO-CUE-v4**：Task-conditioned Early-exit Multi-task Policy Orchestration with **G**eneral **O**perational **P**rimitive **S**chema (GOPS), **H**ierarchical **D**ecision **P**lanning with **M**argin (HDP‑M), and **T**actile **A**daptive **X**-Servo (TAX‑S)；发布名 **UniBot-V6**（统一单模型系统第六个版本化交付）。
+= SC2M-9 (TEMPO-CUE-v3 / UniBot-V5) 的三维进阶：**GOPS**（通用操作原语模式，技能层重构）× **HDP‑M**（基于裕度的层级决策规划，规划层进阶）× **TAX‑S**（触觉自适应灵巧伺服，执行层进阶）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC、SDL 延迟阶梯、UGS 三段发布、VSEC-G 门控辨识、PEER 同行评审式声明账本全部继承并升级。
 
 ## 2. 核心思想（五句）
-1. **排行榜从开关式跨段修正升级为连续新鲜度积分倾向（FRESH‑C）**：上下文快照不再段首定格，而是分量级 EWMA 连续取景（λ_j 按分量时间尺度分层：语言指令 0.01 / 阶段后验 0.1 / CBF 裕度 0.3）；段的有效倾向 = 已知策略沿段的时间平均 $\bar p_g=\frac1{\|g\|}\int_g\pi(i_g;x(s))ds$，漂移天然进入倾向——δ/τ_x/ρ_cross 重校准事件全部退役，R-T26 的开关注入方差被**积分平均**根治；SN-IPW + AIPW 估计目标不变（「如果用它跨段亦有效」），EWMA 滞后偏差有显式界（命题 19）；
-2. **声明管理升级为同行评审式证据分级（PEER）**：证据等级 G_i∈{A,B,C}（A = 主检验 ∧ 独立复现 ∧ 依赖链上游 supported）；每个声明预注册独立复现通道（F32 主办方独立 seed 流、强制不同评测模式）；falsified 允许**恰好一次**数据驱动的限定收窄（rebuttal：预注册分裂变量集上搜索最大一致子集，覆盖率 ≥60% 才改写为 C_i|scope 并重新预注册）；三票委员会（主检验/复现/对抗子集）多数决 + 矛盾票强制降级——R-T28 的无界回退震荡被「次数上限 1 + 预注册分裂变量」根治；
-3. **发布层新增全局稳定裕度临界阻尼调度器（CRD‑G）**：M(t)=min_j 归一化边界距离聚合 7 条边界（u^int/u^smo/u^lang/延迟裕度/D 门/log E_t/N_eff）；所有步进操作过两步前瞻裕度检查 min(M(u_t), M(u_t+Δ))≥0、步长 Δ≤Δ_max·M(t)、临界阻尼 η=2√κ·M(t)（ζ=1 无超调）、M<M_crit 硬停只许降级——**小增益定理（Πγ_i<1 ⇒ 耦合 ISS）使上轮四个一阶控制器的耦合震荡在结构上不可能自我维持**；PEL 的手工区间收窄退役，由 M(t) 自动调制（解决 B14 / 上轮最大风险）；
-4. **观测带宽分级与 SDL 联动（腕部相机第二义）**：观测模式三档 {global 50Hz / local 200Hz / event 200Hz 事件驱动}（F30/F31）由阶段后验 + h_cbf 选择，与 SDL 延迟阶梯共用档位状态机——接触精细阶段用新鲜局部视角、巡航阶段降带宽，切换计入 u^int 事件流，延迟预算进一步释放且局部精度提升；
-5. **零参数、全记账的合法性闭环**：FRESH-C 的 λ_j、PEER 的分裂变量集、CRD-G 的边界向量均为离线固定的记账超参（入版本 hash），在线全部为统计记账 + 状态版本管理（F16/F23/F25/F31/F32/F33）；UniBot-V5 = 权重集合 + 仿真副本 + λ_j 记账 hash + 裕度边界 hash + 声明评审 hash，**参数集合与 UniBot-V4 逐位一致**。
+1. **技能层从连续记账重构为通用操作原语模式（GOPS）**：所有技能统一为 `Op = (pre, exec, post, verify)` 可组合原语；**原语级自适应边界**替代全局 7 条漂移边界——每个原语维护自己的 `safe/limit`（verify 信号 EWMA γ=0.99，记账级），M(t) = `min_{op∈active} (limit_op - verify_op)/(limit_op - safe_op)` 随原语库演化天然自适应；结构性复用（子原语组合、参数化模板、跨任务迁移共享 exec/verify 统计），新任务零样本冷启动；λ_j 彻底退役，更新节奏由 verify 频率自然决定。
+2. **规划层从被动节流升级为基于裕度的层级决策规划（HDP‑M）**：任务级（10Hz，MCTS 蒸馏前向）输入语言+场景+裕度向量 M_vec，输出**原语序列骨架** + **裕度预算分配** `{budget_k}`，∑budget_k ≤ M(t)；技能级（100Hz）在预算内展开原语，verify 实时回传扣减预算，**预算耗尽/verify 失败触发技能级局部重规（不惊动任务级）**，仅骨架不可行时任务级重规（保留 post 状态链）；**规划即预算分配**，节流从事后拦截变事前承诺；分层小增益 γ_task×γ_skill<1 保证 ISS；F36 规划变更审计直接合规（骨架稳、参数活）。
+3. **执行层新增触觉自适应灵巧伺服（TAX‑S）**：1kHz 指尖触觉流 → 接触模式分类器（离线固定 6 模式：滑移/卡住/滚动/力闭合/自由/异常） → `Δθ_tactile` 实时修正原语 exec 参数；**触觉-视觉一致性门控** `‖x_tactile - x_vis‖ > θ_tv` 触发原语级重规划（HDP-M 技能级局部重规）；阻抗增益自适应 `K(t) = K_0/(1+σ_tactile)`（软接触自动变软，防震内嵌）；合法性：触觉通道复用 F31/F35，分类器/增益表离线固定入版本 hash，在线零梯度。
+4. **三环闭环解耦**：任务级 10Hz（规划骨架+预算） → 技能级 100Hz（预算内展开+verify回传+触觉修正） → 关节级 1kHz（TAX-S 伺服+CBF 硬兜底）；预算回传单向（技能→任务），触觉修正仅技能级内部，分层小增益结构性防震。
+5. **零参数、全记账的合法性闭环升级**：原语注册表 hash + 触觉分类器 hash + 规划器蒸馏 hash + λ_j 记账 hash + 裕度边界 hash + 声明评审 hash 一致；UniBot-V6 = 权重集合 + 仿真副本 + 六大 hash，**参数集合与 UniBot-V5 逐位一致**。
 
 ## 3. 形式化定义
 
 ### 定义 1–2（SCB-Sparse-Material-Stage 主干 / AFW+SRA 飞轮）
-完全继承 SC2M-8 定义 1–2，不变。板构建的场景×阶段分层验证、三源监督、反事实重加权、SRA 正则均同前。
+完全继承 SC2M-9 定义 1–2，不变。
 
-### 定义 3（FRESH-C：连续新鲜度积分倾向排行榜）【核心进阶，继承定义 3 (CDR-C)】
-**处理单元（决策段）**：回合内 (任务 k, 组合 i) 保持不变的极大连续 tick 区间为决策段 g；段长下限 5 tick（不足并入下一段）；段闭合条件与上轮一致。
-**上下文快照（升级：定格 → 连续取景）**：快照分量向量 $x_g=(x^{(1)}_g,\dots,x^{(m)}_g)$，m≈8（k, scene, γ̄, θ̂^VSEC, obs-density, d̂, h_cbf, 指令嵌入）；段内每 tick 维护分量级 EWMA：
-$$x^{(j)}_g(t) = (1-\lambda_j)\,x^{(j)}_g(t-1) + \lambda_j\,x^{(j)}_t,\qquad \lambda_j\in\{0.01,0.1,0.3\}\ \text{按分量时间尺度分层（离线固定，入版本 hash）}$$
-段日志（F23/F27/F31 通道）逐 tick 记录瞬时分量与 EWMA 分量，审计口径不变。
-**选择策略与倾向（升级：段首 p_g → 段内时间平均）**：锦标赛 = ε-混合温度退火 Thompson（形式同 SC2M-8 定义 3，ε=0.05，β_T 2→8），但 π 视为 x 的已知函数；段 g 对被选组合 $i_g$ 的**有效倾向**为已知策略沿段的时间平均：
-$$\bar p_g \;=\; \frac{1}{|g|}\sum_{t\in g}\pi\!\big(i_g;\,x_g(t)\big),\qquad \text{O(1) 增量维护（EWMA 更新时同步累加 } \pi(i_g;x_g(t))\text{）}$$
-段闭合时落盘 $\bar p_g$；clip 至 [0.02, 0.5]；**开关式修正 $\delta\,\mathbb I[\|\Delta x_g\|>\tau_x]$ 与 ρ_cross 重校准事件退役**——仅作为诊断量记录（F27 通道），不再进入估计。
-**假设**：A1（已知倾向）π 由自身代码计算并可复核，且对 x 各分量 Lipschitz（常数 L_j）；A2（条件可忽略性）给定段内上下文轨迹，段级潜在结果与实际选择独立；A3（重叠）$\bar p_g\ge\pi_{\min}=0.02$（ε-混合 + 段级平均下界更强）；A4（段内一致处理）由段定义保证。
-**估计器**（每 cell (k,i,s)，每 E_g=20 段批量重算，异步 CPU）：SN-IPW 与 AIPW 形式完全继承 SC2M-8 定义 3，仅以 $\bar p_g$ 替换 p_g：
-- SN-IPW：$\hat v^{IPW}=\frac{\sum_g\tilde\rho_g\bar y_{g,s}}{\sum_g\tilde\rho_g}$，$\tilde\rho_g=\min\big(\frac{\mathbb 1[i_g=i]\,w_{g,s}\,c_g}{\bar p_g},\rho_{\max}=20\big)$；
-- 结果模型：$\hat m(x_g,i,s)$ = VSEC 反事实回放 N_cf=10 种子的段级指标均值（上下文桶缓存）；
-- AIPW：$\hat v^{AIPW}=\frac1N\sum_g\big[\hat m(x_g,i,s)+\tilde\rho_g(\bar y_{g,s}-\hat m(x_g,i,s))\big]$。
-**后验校正算子 / 一致性门 / 归因置信度折扣 / 脆弱标记 / 干预自然实验**：全部继承 SC2M-8 定义 3（Δn=min(5, N_eff/4)、N_eff≥30 门、D>3 → α_cf 减半、c_g 熵折扣、F24 干预子集 ±20 tick）。
-**观测模式三档（新）**：obs-mode ∈ {global(50Hz), local(200Hz), event(200Hz 事件驱动)}；选择规则：接触概率高（h_cbf < θ_c 或接触通道激活）→ local/event；视觉异常检测触发（F30）→ event；否则 global；档位与 SDL 共用状态机，任何切换计入 u^int 事件流；通道质量分（F31）作为档位选择的证据输入（仅记账，不写参数）。
-**合法性**：零梯度、参数集合不变；EWMA/积分/批量校正均为记账（F16/F23/F27/F31）。
-**复杂度**：EWMA O(m)/tick（m≈8，<0.01ms）；积分增量 O(1)/tick、段闭合 O(1)；批量校正 O(N_g×S_k) 每 20 段一次（CPU <1ms）；账本 32×8×5×6 ≈ 30KB + 段日志（含瞬时+EWMA 双通道）~60KB/100 回合。
+### 定义 3（GOPS：通用操作原语模式）【核心进阶，继承定义 3 (FRESH-C) + 定义 14 (CRD-G)】
+**原语 Schema**：
+```
+OpSchema = {
+  op_id: str,                          # 唯一标识，格式 "task_prefix/op_name/vN"
+  pre: PreCond,                        # 前置条件：场景本体标签集合、最小裕度阈值、资源锁
+  exec: ExecBody,                      # 执行体：神经网络/解析控制器/混合，参数化模板支持
+  post: PostCond,                      # 后置条件：状态增量、新场景标签、释放资源
+  verify: VerifySpec,                  # 验证规格：成功率 EWMA、力矩谱异常度、触觉一致性分
+  safe: float, limit: float,           # 原语级边界（在线 EWMA，γ=0.99，初始值离线固定入版本 hash）
+  ewma_γ: 0.99,                        # 固定，记账超参
+  parent: op_id?, children: [op_id]    # 组合原语 DAG（拓扑序校验，禁环）
+}
+```
+**原语注册表**：`Registry = {op_id: OpSchema}`，版本化快照每轮入版本 hash；命名空间隔离（任务前缀 `task_k/`），跨任务迁移仅共享 `exec` 参数与 `verify` 统计（按任务分桶，`verify_stats[task_k]` 独立 EWMA）。
+**执行协议**：
+```
+def execute_op(op_id, ctx):
+  op = Registry[op_id]
+  assert check_pre(op.pre, ctx)                    # 前置检查
+  verify_val = run_exec(op.exec, ctx)              # 执行（含 TAX-S 触觉修正）
+  assert check_post(op.post, ctx)                  # 后置检查
+  update_verify(op, verify_val)                    # verify EWMA 更新
+  ewma_update(op.safe, op.limit, op.verify)        # 边界在线重估（记账级）
+  return op.post.apply(ctx)
+```
+**组合原语**：`Op_composite = Op_a ∘ Op_b`，`pre = pre_a ∪ pre_b`，`exec = seq(exec_a, exec_b)`，`post = post_b`，`verify = min(verify_a, verify_b)`，`safe = min(safe_a, safe_b)`，`limit = min(limit_a, limit_b)`；DAG 拓扑序校验禁环。
+**裕度聚合（替代 CRD-G 定义 14）**：
+$$M(t) = \min_{op \in \text{active\_ops}} \frac{limit_{op} - verify_{op}}{limit_{op} - safe_{op}} \in \mathbb R$$
+`active_ops` = 当前执行栈中的原语集合（含组合原语的叶子原语）；M(t) 计算 O(|active|)≤O(10)。
+**合法性**：零梯度、参数集合不变；EWMA/verify/边界均为记账（F16/F34）；γ=0.99 离线固定入版本 hash。
+**复杂度**：注册 O(1)、前置/后置检查 O(|pre|+|post|)≈O(5)、verify 更新 O(1)、M(t) 聚合 O(10)。
 
-### 定义 4（Scene-Ont-Stage：场景×阶段本体）【继承不变】
-完全继承 SC2M-8 定义 4（GMM K_s=6、阶段原型库、迟滞、收缩规则、干预证据第五通道）。观测模式三档的档位选择器挂在阶段后验输出上（定义 3）。
+### 定义 4（Scene-Ont-Stage）【继承 + 接口扩展】
+继承 SC2M-9 定义 4。**新增**：场景本体标签直接作为原语 `pre` 的匹配键；阶段后验输出 `p_stage` 作为任务级规划器的场景上下文输入。
 
-### 定义 5（SPAC-L + SDL 延迟阶梯）【继承不变】
-仿真内核、意图采样、阶梯 ℓ=0..4、EWMA 延迟监控、迟滞升档、CBF 兜底全部继承 SC2M-8 定义 5。**唯一变更**：SDL 档位变更操作纳入 CRD-G 节流（定义 16），迟滞参数（200 干净周期 / ±10%）保留为 CRD-G 之下的一级防震。
+### 定义 5（SPAC-L + SDL 延迟阶梯）【继承 + 节流接管】
+继承 SC2M-9 定义 5。**变更**：SDL 档位变更操作纳入 HDP-M 技能级预算（而非 CRD-G 直接节流）；迟滞参数保留为 HDP-M 之下的一级防震。
 
-### 定义 6（JIC-Null-SPAC）/ 定义 7（JOE-SPAC 融合观测器组）【继承不变】
-控制律、5 角色段级软投影、EKF/DOB/干预判别器（三源联合 + 不确定弃权）全部继承 SC2M-8 定义 6–7。
+### 定义 6（JIC-Null-SPAC）【继承不变】
+继承 SC2M-9 定义 6。5 角色段级软投影保持。
 
-### 定义 8（LAX+CBF 双环架构）【继承 + 小改】
-策略环 10Hz / 关节环 1kHz / 双缓冲无锁共享 / p99 100ms 预算继承。**小改**：观测模式三档接入帧率切换（event 档延迟目标放宽至 5ms，切换遥测标记，F30）；策略环新增 EWMA 上下文维护与积分倾向累加（各 O(m)/O(1)，见定义 3）。
+### 定义 7（JOE-SPAC 融合观测器组）【继承 + 触觉第 6 通道】
+继承 SC2M-9 定义 7（EKF/DOB/干预判别器三源联合）。**新增第 6 通道**：触觉 EKF（状态：物体位姿 + 接触力 + 滑移状态，过程噪声由触觉分类器 `contact_mode` 自适应调制）；触觉 EKF 与视觉 EKF 并行运行，**差异检查** `‖x_tactile - x_vis‖ > θ_tv`（θ_tv 离线固定，入版本 hash）触发 HDP-M 技能级局部重规划。
 
-### 定义 9（UGS：可用性护栏与三段发布）【继承 + 节流接管】
-五项指标（u^int/u^rec/u^smo/u^lang/u^pre）、可用性指数 U_e、离线标定 β、硬护栏（0.02/0.8/0.85）、影子 N_sh=50 / 金丝雀 ρ=10%×W_can=30 / 全量三段发布、e-process（E_t≥20 回滚）、发布速度下限全部继承 SC2M-8 定义 9。**变更**：预测性许可的可行性区间 [L,U] 不再手工收窄（R-T27 的 ad-hoc 缓解退役），改由 CRD-G 的 M(t) 自动调制：区间宽度 = 基准宽度 × f(M)，f 单调增且 f(0)=0（M→0 区间收缩到点，即冻结）；金丝雀判据的复合统计量 g_j 继承。
+### 定义 8（LAX+CBF 双环架构）【继承 + 三环升级】
+**三环架构**：
+- 任务环 10Hz：HDP-M 任务级规划器（MCTS 蒸馏前向）
+- 技能环 100Hz：HDP-M 技能级执行器 + GOPS 原语执行 + TAX-S 触觉修正
+- 关节环 1kHz：TAX-S 触觉伺服 + CBF-QP 硬兜底
+双缓冲无锁共享：任务环→技能环传 `Π, {budget_k}`；技能环→关节环传 `θ_cmd, K(t)`；反向仅状态估计（无控制回传）。
+**预算 p99**：任务环 5ms、技能环 5ms、关节环 0.85ms（含触觉 CNN 0.3ms + 双 EKF 0.2ms + CBF 0.15ms）。
 
-### 定义 10（VSEC-G 门控辨识）【继承 + 节流接管】
-辨识管线、S0–S2 发布、三路同步、反事实注入三重门（sim-gap ∧ CDR 一致性 ∧ 无未决回滚）全部继承 SC2M-8 定义 10。**变更**：θ̂ 发布步长（若为连续参数松弛则按提案幅度）与注入率受 CRD-G 节流；发布/回滚事件计入 u^int 不变。
+### 定义 9（UGS：可用性护栏与三段发布）【继承 + 裕度源切换】
+继承 SC2M-9 定义 9。**变更**：五项指标 `u^int/u^rec/u^smo/u^lang/u^pre` 计算不变，但**裕度边界源切换为 GOPS 原语级聚合 M(t)**；预测性许可区间 [L,U] 宽度 = 基准 × f(M(t))，f 单调增、f(0)=0。
 
-### 定义 11（测试时适配）【继承 + 节流接管】
-六键检索、门先验调整、板内权重微调、阈值收紧继承；幅度超阈调整走 UGS 管线 + CRD-G 节流；评测全程无梯度更新，参数集合 + 仿真副本 + λ_j + 边界向量 + 声明评审快照 hash 不变 ⇒ 合法性安全（UniBot-V5 版本门槛）。
+### 定义 10（VSEC-G 门控辨识）【继承 + 原语化】
+继承 SC2M-9 定义 10。**变更**：辨识出的参数松弛 `θ̂` 封装为 GOPS 原语（`exec` 含参数化模板），发布步长受 HDP-M 预算节流；三重门（sim-gap ∧ CDR 一致性 ∧ 无未决回滚）保持。
 
-### 定义 12（联合训练目标）【继承不变】
-$\mathcal L$ = SC2M-7/8 全项；零新增可训练参数——FRESH-C/PEER/CRD-G 均为零参数统计/记账组件；唯一新增离线计算 = T11 裕度边界标定（回归，非训练）与 T12 复现通道预注册。
+### 定义 11（PEER Ledger）【继承不变】
+完全继承 SC2M-9 定义 13。三票委员会、有界 rebuttal、证据等级 A/B/C 全部保持。
 
-### 定义 13（PEER Ledger：同行评审式声明账本）【核心进阶，继承定义 13 (Innovation Ledger)】
-**Schema（扩展）**：{ID, 陈述, 依赖组件, 自适应 MDE, 预注册主检验门, 复现通道, 分裂变量集, 证据等级 G_i∈{A,B,C}, 状态∈{pending/supported/weakly-supported/falsified}, rebuttal 计数∈{0,1}, scope, 依赖图索引}。
-**三票委员会**：票 1 = 主检验（MDE 实验原判定门）；票 2 = 独立复现（复现通道：F32 主办方独立 seed 流 + 强制第二评测模式，判定门独立预注册）；票 3 = 对抗子集（F24 干预自然实验 / E24 混沌注入子集上的复验）。多数决：
-- 3/3 通过 → G_i=A（且依赖链上游 supported）；2/3 通过（含主检验）→ G_i=B；主检验通过但复现矛盾 → 强制 G_i≤B 并触发定向实验（资源分配 ∂Power_i/∂Cost_i 继承）；
-- 任一票证伪主检验门 → falsified（进入 rebuttal 协议）。
-**Rebuttal 协议（有界）**：falsified 且 rebuttal_count=0 时，在预注册分裂变量集 {obs-density 分位、场景簇、任务 k、GPU 竞争档位} 上搜索最大一致子集：若存在子集使主检验门通过且覆盖率 ≥60%，则声明改写为 C_i|scope、重新预注册（E0''''）、自适应 MDE 重算、rebuttal_count=1；**至多一次**；否则维持 falsified 并执行回退链。
-**证据等级与依赖图**：G_i 继承 MSF 依赖图 G=(V,E)（|V|=5）；自适应 MDE $MDE_i(t)=MDE_i^0\sqrt{N_{eff}(t_0)/N_{eff}(t)}$ 继承；上游 falsified 时下游自动降级 G_i=C（继承标记），不触发无界重验轮。
-**假阳性控制**：三票各自 α=0.05；任意相关下三票全过的联合假阳性 ≤ min(α₁,α₂,α₃)（union/min 界），独立时 = α₁α₂α₃≈1.25×10⁻⁴（命题 20）。
-**合法性**：全部为统计记账与文档流程，零参数变化（F16/F32）；声明快照 hash 含 {依赖图、自适应 MDE 参数、状态、G_i、scope、rebuttal 计数}。
+### 定义 12（CDR 批量校正）【继承 + 倾向源切换】
+继承 SC2M-9 定义 3 估计器。**变更**：倾向 `p̄_g` 来源改为 GOPS 原语执行日志的 `verify` 成功率（而非 FRESH-C 积分倾向）；SN-IPW/AIPW 形式不变。
 
-### 定义 14（CRD-G：全局稳定裕度临界阻尼调度器）【核心新增】
-**稳定裕度**：聚合 J=7 条边界的归一化最小距离
-$$M(t)=\min_{j\in\mathcal J}\frac{u_j^{limit}-u_j(t)}{u_j^{limit}-u_j^{safe}}\in\mathbb R,\qquad \mathcal J=\{u^{int},\,u^{smo},\,u^{lang},\,\text{延迟裕度}(0.85\text{ms}-\hat c),\,D\text{ 门裕度}(3-D),\,\log E_t\text{ 裕度},\,N_{eff}\text{ 裕度}\}$$
-边界向量 {safe_j, limit_j} 从验证集与历史审计数据离线标定（T11，回归非训练，入版本 hash）；在线按回合 EWMA 重估（γ_M=0.98，记账级，变化只记录不写参数）。
-**三条节流律（所有步进操作必须满足）**：
-1. **两步前瞻裕度检查**：$\min\big(M(u_t),\,M(u_t+\Delta)\big)\ge 0$ 才执行（「先算落足点 ZMP 再迈步」）——操作后裕度必须非负，杜绝「迈出去收不回」的一步；
-2. **裕度比例步长**：$\|\Delta\|\le\Delta_{max}\cdot M(t)$（「裕度大迈大步」），且惯性限速 $\|u_{t+1}-u_t\|\le\Delta_{max}$（F33 变化率审计直接合规）；
-3. **临界阻尼趋近**：受控变量按 $u_{t+1}=u_t+\eta(M)(u^*-u_t)$ 趋近目标 $u^*$，$\eta(M)=2\sqrt\kappa\,M\in(0,1]$（二阶等效阻尼比 ζ=1：无超调、最快收敛）。
-**硬停（单向性）**：$M(t)<M_{crit}=0.15$ 时只允许降级方向操作（升档/放行/加注入全部冻结），类比 CBF 的单向安全集。
-**管辖范围**：PEL 许可步进（[L,U] 区间宽度 = 基准 × f(M)，f 单调增、f(0)=0）、SDL 档位变更、CDR 批量校正注入率、PEER 声明状态迁移——四个上轮独立一阶控制器统一过此节流。
-**小增益保证（命题 21）**：各控制器把「裕度消耗」视为输出；节流律 2/3 使每回路增益 γ_i≤γ̄<1，且 Πγ_i<1 ⇒ 耦合系统 ISS（小增益定理）——相互激励的震荡不可自我维持。
-**合法性**：边界标定离线一次；节流/阻尼/硬停均为记账级状态操作，零梯度、零参数集合变化（F16/F25/F33）。
-**复杂度**：M(t) 计算 O(|𝒥|)=O(7) 每回合；节流检查 O(1) 每操作；存储边界向量 7×2 + M(t) 日志 ~5KB/100 回合。
+### 定义 13（测试时适配）【继承 + 原语组装】
+继承 SC2M-9 定义 11。**新增**：新任务适配优先从 GOPS 注册表组装原语序列（零样本冷启动），六键检索作为补充；幅度超阈调整走 UGS+HDP-M 预算管线。
+
+### 定义 14（联合训练目标）【继承 + 蒸馏项】
+`L = L_SCM9 + λ_distill * L_MCTS_distill`。`L_MCTS_distill`：任务级 MCTS 策略蒸馏为轻量前向网络（3 层 MLP，推理 <0.5ms），离线训练一次，推理期纯前向。零新增可训练参数（蒸馏网络权重离线固定入版本 hash）。
+
+### 定义 15（HDP-M：基于裕度的层级决策规划）【核心新增】
+**任务级规划器**（10Hz，推理 <0.5ms）：
+```
+Planner_task(lang_emb, scene_ont, M_vec) → (Π, {budget_k})
+```
+- 输入：语言指令嵌入 `lang_emb`、场景本体分布 `scene_ont`、裕度向量 `M_vec = [M_op1, M_op2, ...]`（GOPS 原语级裕度）
+- 算法：轻量 MCTS 蒸馏前向网络（训练阶段 MCTS：展开深度 3、模拟 20 次、启发式 `h = verify_rate × min(M_vec)`；推理阶段纯前向）
+- 输出：原语序列骨架 `Π = [op_1, ..., op_K]`、预算分配 `{budget_k}`，约束 `∑_{k=1}^K budget_k ≤ M(t)` 其中 `M(t) = min(M_vec)`
+- 缓存：相似场景（余弦相似度 >0.9）复用骨架，仅微调预算分配
+
+**技能级执行器**（100Hz）：
+```
+Executor_skill(op_k, budget_k, ctx) → (status, Δbudget, post_state)
+```
+- 在 `budget_k` 内执行 GOPS 原语 `op_k`（含 TAX-S 触觉修正）
+- `verify` 实时回传：`budget_k ← budget_k - (limit_op - verify_op)`（裕度消耗 = 边界距离缩减）
+- **局部重规触发**：`budget_k < 0` 或 `verify_op < safe_op` → 在 `op_k` 参数空间局部搜索、或切换同 `pre/post` 的备选原语，**不改变 Π**
+- **任务级重规触发**：`pre` 失效（场景本体变化）、资源锁冲突 → 任务级重规，**保留已执行原语的 `post` 状态链作为新初始状态**
+
+**分层小增益保证**：任务级增益 `γ_task = ‖ΔΠ‖ / ‖ΔM‖`（骨架调整幅度/裕度变化），技能级增益 `γ_skill = ‖Δθ‖ / ‖Δbudget‖`（参数修正幅度/预算消耗）；设计时约束 `γ_task × γ_skill < 1` ⇒ 耦合系统 ISS。
+
+**合法性**：MCTS 仅离线蒸馏（训练阶段），推理期纯前向；预算核算纯记账；零梯度、零参数集合变化（F16/F36）。
+
+**复杂度**：任务级推理 <0.5ms/10Hz（CPU）；技能级 O(1)/100Hz；骨架缓存命中率 >80%。
+
+### 定义 16（TAX-S：触觉自适应灵巧伺服）【核心新增】
+**触觉处理管线**（1kHz，关节环内）：
+```
+TactilePipe(force_6d_t) → contact_mode → Δθ_tactile
+```
+- 输入：6 维指尖触觉（法向/切向力、力矩、温度、滑移检测）@1kHz（F35）
+- 接触模式分类器：轻量 CNN（3 层 1D Conv，参数量 12K，离线固定权重入版本 hash），输出 6 模式 `contact_mode ∈ {slip, stuck, roll, force_closure, free, anomaly}`，推理 0.3ms @NPU
+- 参数修正映射表（离线固定 6×8，入版本 hash）：
+  - `slip`：正压力 +15%、切向阻尼 +30%、摩擦锥内收
+  - `stuck`：微抖动搜索（幅度 0.5mm/10Hz）、切向力归零
+  - `roll`：跟随滚动方向微调位置、维持正压力
+  - `force_closure`：锁定阻抗、标记 `verify=1`、触发原语 `post` 进入下一原语
+  - `free`：维持当前阻抗、继续执行
+  - `anomaly`：触发原语级重规划（HDP-M 技能级局部重规）
+
+**触觉-视觉一致性门控**：
+```
+if ‖x_tactile - x_vis‖ > θ_tv: trigger_skill_relan()
+```
+`θ_tv` 离线固定（验证集 95 分位，入版本 hash）。
+
+**阻抗增益自适应**：
+```
+K(t) = K_0 / (1 + σ_tactile),  σ_tactile = EWMA(var(force_torque), γ=0.95)
+```
+软接触（σ 大）自动变软，防震天然内嵌；`K_0` 离线固定表入版本 hash。
+
+**合法性**：触觉通道复用 F31/F35 质量遥测；分类器/映射表/增益表离线固定，在线仅推理+查表+EWMA（零梯度、零参数更新）。
+
+**复杂度**：触觉 CNN 0.3ms、双 EKF 差异检查 0.1ms、映射表查表 0.01ms、阻抗增益 EWMA 0.01ms；总增量 <0.5ms，关节环 0.85ms 预算内。
 
 ## 4. 算法步骤
 
 ### 训练阶段（离线，评测前）
 ```python
-# T1–T8 同 SC2M-6/7/8：飞轮冷启动 + 联合训练、材料板分层搜索、账本初始化、
+# T1–T8 同 SC2M-6/7/8/9：飞轮冷启动 + 联合训练、材料板分层搜索、账本初始化、
 #   收缩阈值校准、六键经验库、VLA 条件微调、角色初始化
-# T9–T10 同 SC2M-8：可用性权重 β 单调回归标定（离线固定）；C1–C5 主检验 MDE 预注册
-# T11 (新) CRD-G 边界标定 + PEER 预注册：
-#   7 条边界的 {safe_j, limit_j}：验证集 + 历史审计数据分位拟合（如 u^int_safe=0.02,
-#   limit=0.05）；M_crit=0.15 保守定；λ_j 三档、分裂变量集、复现通道判定门全部锁定
-#   （不可再改，入版本 hash）
-# T12 (新) UniBot-V5 版本审计：params_hash + sim_replica_hash + usability_beta_hash
-#   + fresh_lam_hash + margin_boundary_hash + peer_claims_hash 前后一致
-#   （FRESH-C/PEER/CRD-G 全零参数）
+# T9–T10 同 SC2M-8/9：可用性权重 β 单调回归标定；C1–C5 主检验 MDE 预注册
+# T11 (SC2M-9) CRD-G 边界标定 + PEER 预注册 → 本轮退役/升级
+# T12 (新) GOPS 原语注册表构建：
+#   从 VSEC-G 辨识参数、PEER 支持声明、JIC 角色投影、历史技能片段
+#   自动提取原语候选 → 人工审核 pre/post/verify 规格 → 分配 op_id、初始 safe/limit
+#   组合原语 DAG 校验、版本化快照入版本 hash
+# T13 (新) TAX-S 触觉分类器离线训练：
+#   采集 10k 触觉片段（6 模式均衡），CNN 训练、验证集准确率 >98% → 权重入版本 hash
+#   映射表、阻抗增益表、θ_tv 离线固定入版本 hash
+# T14 (新) HDP-M 任务级规划器蒸馏：
+#   MCTS 在仿真环境大量规划（100k 回合），收集 (lang, scene, M_vec) → (Π, budget)
+#   蒸馏为 3 层 MLP（隐层 256），推理 <0.5ms，验证集骨架一致率 >90% → 权重入版本 hash
+# T15 (新) UniBot-V6 版本审计：
+#   params_hash + sim_replica_hash + usability_beta_hash
+#   + gops_registry_hash + tactile_clf_hash + planner_distill_hash
+#   + peer_claims_hash 前后一致（GOPS/HDP-M/TAX-S 全零参数）
 ```
 
-### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz + 治理线程异步）
+### 推理阶段（三环：任务环 10Hz + 技能环 100Hz + 关节环 1kHz）
 ```python
-# === 策略推理环 (10Hz) —— 仅列相对 SC2M-8 的增量 ===
-def policy_tick(batch, N):
-    lcap = budgeted_depth_cap(N, latency_model)
-    for o, k in batch:
-        # 1–4 同 SC2M-8：VLA 条件 / CBF 裕度 / 阶段后验 / ε-混合 Thompson
-        # 4''. FRESH-C 连续取景（替代段首定格 + 开关修正）：
-        for j in range(m):                                   # m≈8 分量
-            x_ewma[j] = (1 - lam[j]) * x_ewma[j] + lam[j] * x_t[j]
-        seg.log_pair(x_t, x_ewma)                            # F23/F27/F31 双通道
-        pi_accum += pi(i_g, x_ewma)                          # 积分倾向 O(1) 累加
-        i_star = sample_categorical(pi)
-        if (k, i_star) != seg.current_key or seg.len >= seg_max:
-            p_bar = pi_accum / seg.len                       # 有效倾向 = 时间平均
-            seg.close(x_ewma, p_bar, ybar_g, c_g)            # ρ_cross 仅诊断记录
-            seg.open(k, i_star, x_ewma_now); pi_accum = 0
-        c_g = max(0.0, 1 - entropy(gamma_bar)/log(S_k))
-        # 10''. 观测模式三档（与 SDL 共用状态机，F30/F31）：
-        obs_mode = pick_by_stage_and_hcbf(p_stage, h_cbf, channel_quality)
-        # 5–7 同 SC2M-8：稀疏路由 / 联合早退 / 六键检索（幅度超阈 → UGS+CRD-G）
-        # 9''. CDR 批量校正（每 20 段，异步 CPU；p_g → p_bar，其余继承）
+# === 任务环 (10Hz) ===
+def task_loop():
+    lang_emb = encode_language(instruction)
+    scene_ont = scene_ontology_posterior()           # Scene-Ont-Stage
+    M_vec = [gops_margin(op) for op in active_ops]  # GOPS 原语级裕度向量
+    Π, budgets = planner_task_distilled(lang_emb, scene_ont, M_vec)  # 蒸馏前向 <0.5ms
+    skill_queue.push(Π, budgets)                     # 传递给技能环（双缓冲）
 
-# === 关节控制环 (1kHz) —— 仅列增量 ===
+# === 技能环 (100Hz) ===
+def skill_loop():
+    if skill_queue.has_new_plan():
+        Π, budgets = skill_queue.pop()
+        op_idx = 0; budget = budgets[0]
+    if op_idx >= len(Π): return
+    op = Registry[Π[op_idx]]
+    status, Δbudget, post = execute_skill(op, budget)   # 见下文
+    budget += Δbudget
+    if status == DONE:
+        op_idx += 1
+        if op_idx < len(Π): budget = budgets[op_idx]
+    elif status == LOCAL_REPLAN:
+        # 预算耗尽或 verify 失败：技能级局部重规（参数搜索/备选原语）
+        op = local_replan(op, budget)
+    elif status == TASK_REPLAN:
+        # pre 失效/资源冲突：任务级重规（保留 post 状态链）
+        task_loop.trigger_replan(preserve_post_chain())
+    # verify 回传隐含在 execute_skill 内部（budget 扣减）
+
+def execute_skill(op, budget):
+    # 前置检查
+    if not check_pre(op.pre, ctx): return TASK_REPLAN, 0, None
+    # 执行原语（含 TAX-S 触觉修正，内部跑关节环 1kHz 子步）
+    verify_val = run_op_with_tactile(op, ctx)
+    # 后置检查
+    if not check_post(op.post, ctx): return TASK_REPLAN, 0, None
+    # 更新 verify 与边界（记账级）
+    update_verify(op, verify_val)
+    ewma_update(op.safe, op.limit, op.verify)
+    # 预算扣减
+    cost = op.limit - op.verify
+    budget -= cost
+    if budget < 0 or op.verify < op.safe:
+        return LOCAL_REPLAN, -cost, op.post.apply(ctx)
+    return DONE, -cost, op.post.apply(ctx)
+
+# === 关节环 (1kHz) ===
 def joint_control_loop():
-    ell_target = sdl_pick_level()                            # SDL 阶梯继承
-    # 0''. CRD-G 节流接管档位变更：
-    if ell_target != ell:
-        M_now, M_next = margin(u_t), margin(u_after(ell_target))
-        if min(M_now, M_next) >= 0 and |ell_target - ell| * rate_cap <= Delta_max:
-            ell = ell + damped_step(ell_target, eta=2*sqrt(kappa)*M_now)  # ζ=1
-        elif M_now < M_crit:                                 # 硬停：只许降级方向
-            ell = min(ell, ell_target)
-    # 观测模式档位与 ell 共用状态机；其余 EKF/DOB/JIC/CBF 继承
+    # 1. TAX-S 触觉伺服（核心增量）
+    force_6d = read_tactile()                          # F35 1kHz
+    contact_mode = tactile_clf(force_6d)               # 0.3ms
+    Δθ_tactile = tactile_map[contact_mode]             # 查表 O(1)
+    # 2. 触觉-视觉一致性门控
+    x_tactile = tactile_ekf.predict(force_6d)
+    x_vis = visual_ekf.state
+    if norm(x_tactile - x_vis) > theta_tv:
+        skill_loop.trigger_local_replan()              # 技能级局部重规
+    # 3. 阻抗增益自适应
+    sigma_tactile = ewma_var(force_torque, gamma=0.95)
+    K = K0 / (1 + sigma_tactile)
+    # 4. CBF-QP 硬兜底（继承）
+    θ_cmd = θ_base + Δθ_tactile
+    θ_safe = cbf_qp(θ_cmd, K)                          # 0.15ms
+    send_to_motors(θ_safe)
+```
 
-# === 治理线程（异步，回合级）：UGS + VSEC-G + PEER + CRD-G ===
+### 治理线程（异步，回合级）
+```python
 def governance_worker():
-    M = margin(u_all)                                        # 7 条边界 O(7)
-    for op in pending_ops():                                 # θ̂ 发布 / Δn 注入 / 检索重加权 / 声明迁移
-        if margin_after(op) >= 0 and rate_ok(op):            # 两步前瞻 + 惯性限速（F33）
-            apply_with_step_cap(op, step=Delta_max * max(M, 0))   # 步长 ∝ 裕度
-        elif M < M_crit and is_downgrade(op):
-            apply_downgrade(op)                              # 硬停下仅降级方向
-    # 三段发布继承（影子 50 / 金丝雀 10%×30 / 全量原子 + hash 链）；
-    # [L,U] 区间宽度 = 基准 × f(M)（手工收窄退役）
-    run_replication_channels()                               # PEER 票 2：独立 seed 流 + 第二评测模式（F32）
-    adversarial_subset_check()                               # PEER 票 3：F24/E24 子集复验
-    G = committee_vote()                                     # 三票多数决 → G_i ∈ {A,B,C}
+    # UGS 三段发布 + VSEC-G + PEER 继承
+    M = min(gops_margin(op) for op in active_ops)      # GOPS 原语级裕度聚合 O(10)
+    # 预算核算已在技能环实时完成，此处仅审计
+    audit_budget_compliance()                          # F36 规划变更 ≤3/100回合
+    margin_ewma_update(gops_boundaries, gamma=0.99)    # 原语级边界在线重估
+    run_replication_channels()                         # PEER 复现通道
+    adversarial_subset_check()                         # PEER 对抗子集
+    G = committee_vote()                               # 三票多数决
     if falsified(C_i) and C_i.rebuttal_count == 0:
-        scope = search_max_consistent_subset(predeclared_splits)  # 覆盖率 ≥60%
+        scope = search_max_consistent_subset(predeclared_splits)
         if scope.coverage >= 0.6:
-            rewrite_preregister(C_i, scope); C_i.rebuttal_count = 1   # 恰好一次
+            rewrite_preregister(C_i, scope); C_i.rebuttal_count = 1
         else: execute_fallback_chain(C_i)
-    margin_ewma_update(boundaries, gamma=0.98)               # 边界在线重估（记账级）
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| 参数/显存 | 继承 SC2M-8（trunk P + ≈0.95M）+ **0**；FRESH-C/PEER/CRD-G 全零参数；λ_j 8 个数值 + 边界向量 14 个数值 + 分裂变量集离线固定 | UniBot-V5 与 V4 参数集合逐位一致 |
-| 训练 FLOPs | +0%（新增仅 T11/T12，离线一次性） | 训练管线不变 |
-| 推理-策略环 | EWMA O(m)≈8 次乘加 + 积分累加 O(1) < 0.01ms；观测模式选择 O(1)；p99 100ms 预算不变 | 段闭合时 O(1) 落盘 |
-| 推理-关节环 | CRD-G 节流检查 O(1)/档位变更；分档周期 0.55–0.85ms 继承 | 无新增尾延迟 |
-| CDR 批量 | 每 20 段 O(N_g×S_k)，CPU <1ms 异步（继承，p_g→p_bar） | 不阻塞双环 |
-| 治理线程 | M(t) O(7)/回合；节流 O(1)/操作；复现通道复用影子回放 ~2s/事件（异步 GPU）；rebuttal O(\|分裂变量\|×N) 每声明 ≤1 次；委员会 O(1) | 金丝雀零额外推理成本 |
-| 存储 | 账本 30KB + 段日志（双通道）~60KB/100 回合 + M(t) 日志 5KB + 快照链 <1.2MB | 可忽略 |
-| 标注人力 | 继承 ≤10% + 0 | 全部指标自动记录 |
+| 参数/显存 | 继承 SC2M-9（trunk P + ≈0.95M）+ **0**；GOPS 注册表约 200 原语 × 200B ≈ 40KB、触觉分类器 12K 参数、规划器蒸馏网络 50K 参数，**均离线固定入版本 hash**，推理期零梯度 | UniBot-V6 与 V5 参数集合逐位一致 |
+| 训练 FLOPs | +5%（T13 触觉分类器 0.5 GPU·天 + T14 MCTS 蒸馏 1 GPU·天） | 离线一次性，主干训练不变 |
+| 推理-任务环 | 蒸馏规划器前向 <0.5ms/10Hz（CPU） | 纯前向，无搜索 |
+| 推理-技能环 | GOPS 原语执行 O(1)/100Hz；verify 更新 O(1)；局部重规触发率 <5% | 无新增尾延迟 |
+| 推理-关节环 | 触觉 CNN 0.3ms + 双 EKF 差异 0.1ms + 映射表 0.01ms + 阻抗 EWMA 0.01ms + CBF 0.15ms = **0.57ms** < 0.85ms 预算 | 关节环 p99 仍满足 |
+| CDR 批量 | 每 20 段 O(N_g×S_k)，CPU <1ms 异步（倾向源切换为 GOPS verify） | 不阻塞三环 |
+| 治理线程 | M(t) 聚合 O(10)/回合；PEER/UGS/VSEC-G 继承 | 金丝雀零额外成本 |
+| 存储 | 账本 30KB + 原语日志 100KB/100 回合 + 触觉日志 50KB/100 回合 + 规划缓存 10KB | 可忽略 |
+| 标注人力 | 继承 ≤10% + 0 | 全自动记录 |
 
 ## 6. 正确性论证（命题 + 论证 + 实测门）
 
-- **命题 1–18**：同 SC2M-8（联合早退/SRA/分层验证/E-Front 一致性/JIC 解耦/刚度安全/阶段归因/SPAC 最优性/VSEC 收敛/反事实无偏性/双环稳定/VLA-小样本-角色/SN-IPW 一致与 AIPW 双重稳健/一致性门错误率/e-process 有效性/SDL 零丢帧/段级归因/干预外生性），实测门 E1'–E27 继承；命题 13/17 中的 p_g 表述统一替换为 $\bar p_g$。
-- **命题 19（FRESH-C 积分倾向的一致性与偏差界）**：段内执行按日志策略 $\pi(i_g;x(s))$ 抽取时，真实执行倾向为 $p^{exec}_g=\frac{1}{\|g\|}\sum_{t\in g}\pi(i_g;x(s))$；FRESH-C 以 EWMA 上下文替代瞬时上下文，若 π 对分量 j Lipschitz（常数 L_j）且单调漂移 worst-case 下 EWMA 跟踪误差 $\|x^{(j)}-x^{(j)}_{ewma}\|\le\lambda_j\Delta^{\max}_j/(1-\lambda_j)$，则 $\|\bar p_g-p^{exec}_g\|\le\sum_j L_j\lambda_j\Delta^{\max}_j/(1-\lambda_j)$（λ_j≤0.3 → 每分量偏差 ≤0.43·L_j·Δ^max_j）；SN-IPW 在「倾向匹配执行分布」意义下仍一致（倾向无需恒定，只需可算——混合倾向的标准结论），AIPW 在 m̂ 正确时对残余倾向偏差一阶吸收（双重稳健）。实测门 E28。
-- **命题 20（PEER 三票的假阳性控制）**：三票各 α=0.05；任意相关下三票全过的联合假阳性 ≤ min(α₁,α₂,α₃)=0.05，独立时 =1.25×10⁻⁴；矛盾票强制降级 B 保证「单票机会性通过」不产生 A 级；rebuttal 恰好一次 + 分裂变量预注册使收窄后的声明族大小有界（≤2×5=10 个可检声明），多重性按 Bonferroni 在 E0'''' 内一次校正。实测门 E29。
-- **命题 21（CRD-G 耦合震荡的结构性消除）**：将四个控制器视为对共享裕度 M 的耗散映射；节流律 2（步长∝M）与律 3（临界阻尼 η=2√κ·M，ζ=1）使每回路的输入-输出增益 γ_i≤γ̄<1；由小增益定理，Πγ_i<1 ⇒ 耦合系统 ISS：任意有限扰动的诱导偏差有界且衰减——相互激励的极限环（震荡）在结构上不可自我维持；M<M_crit 硬停单向性使最坏情形退化为「冻结在安全侧」而非发散。实测门 E30。
-- **命题 22（CRD-G 与 FRESH-C 的正交性）**：积分倾向只改变 ρ̃ 的输入（估计层），节流只改变步进幅度（控制层），二者无共享状态写入路径；因此 R-T26/R-T27 的历史耦合通道被 CRD-G 的统一裕度信号覆盖——上轮风险表 R-T26/R-T27 的缓解从「两个组件各自加粘滞」变为「单一节流律」。
+- **命题 1–22**：同 SC2M-9 继承；命题 19（FRESH-C 积分倾向）退役，由命题 23 替代；命题 21（CRD-G 耦合震荡消除）升级为命题 24（分层小增益）。
+- **命题 23（GOPS 原语级边界的一致性与自适应性）**：原语 `op` 的 `verify` 信号为执行成功的伯努利观测（扩展到连续指标同理），`verify_op(t)` 为 γ=0.99 EWMA 估计真实成功率 `p_op^*`。若执行分布平稳，`|verify_op - p_op^*| ≤ O(√(1-γ))` 标准 EWMA 界；若分布漂移（任务切换、物体几何变化），**命名空间隔离 + 任务分桶统计** 保证 `verify_op[task_k]` 仅反映任务 k 下的分布，跨任务污染被结构性阻断；组合原语 `verify = min(verify_a, verify_b)` 保证串行成功率下界。M(t) = `min_op M_op` 继承最小裕度语义，边界随原语库演化天然自适应，无需离线重标定。实测门 E32。
+- **命题 24（HDP-M 分层小增益 ISS）**：定义任务级输入-输出增益 `γ_task = sup ‖ΔΠ‖ / ‖ΔM‖`，技能级增益 `γ_skill = sup ‖Δθ‖ / ‖Δbudget‖`。蒸馏规划器通过启发式 `h = verify_rate × min(M_vec)` 约束 `γ_task ≤ γ̄_task`；技能级预算扣减 `budget ← budget - (limit - verify)` 与局部重规 `Δθ ∝ Δbudget` 约束 `γ_skill ≤ γ̄_skill`；设计时 `γ̄_task × γ̄_skill < 1`。由分层小增益定理，耦合系统 ISS：裕度扰动诱导的骨架/参数偏差有界且衰减。退化时「骨架冻结（γ_task→0）、参数收敛（γ_skill<1）」而非发散。实测门 E33。
+- **命题 25（TAX-S 触觉伺服的稳定性与门控正确性）**：触觉分类器误分类率 `ε_clf < 0.02`（验证集）；`anomaly` 模式兜底触发局部重规，**误分类仅导致保守重规、不导致失控**。阻抗增益 `K(t) = K_0/(1+σ)` 单调递减于 `σ`，`σ ≥ 0 ⇒ K(t) ≤ K_0`，被动性保证（能量不增）。触觉-视觉差异门控 `‖x_tactile - x_vis‖ > θ_tv`：θ_tv 为验证集 95 分位，**假阳性率 ≤5%**，触发局部重规而非任务级重规，代价可控。实测门 E34。
+- **命题 26（三环解耦的正交性）**：任务环→技能环单向传递 `(Π, budget)`，技能环→关节环单向传递 `(θ_cmd, K)`，反向仅状态估计（无控制信号）；预算回传仅技能→任务单向，触觉修正仅关节环内部；因此无环形依赖，分层小增益条件可独立验证每层。
 
-## 7. 实验设计（E0'''' + 继承 + E28–E31，判定门）
+## 7. 实验设计（E0''''' + 继承 + E32–E36，判定门）
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E0'''' | **声明驱动消融（第四版）**：C1–C5 主检验 + 复现通道 + 对抗子集 + rebuttal 预注册全部执行 | 每条声明三票独立判定（见 §9） | A/B/C 逐条记录；falsified 走有界 rebuttal；全流程 hash 可审计 |
-| E1'–E27 | 继承 SC2M-8 全部实验与门 | 同前 | 各门继承（p_g→p_bar 口径重跑） |
-| E28 | **C1'-MDE 漂移注入**：合成 obs-density 阶跃 + 指令切换（跨段漂移），比较 CDR-C（开关修正）vs FRESH-C（积分倾向）vs oracle | 积分倾向精度 | FRESH-C 倾向误差 ≤ CDR-C 的 50%；AIPW-vs-oracle 估计差 ≤2pp；EWMA 滞后偏差实测 ≤ 命题 19 界 |
-| E29 | **C3'-MDE 复现与 rebuttal 演练**：盲测植入「部分成立」声明（仅子集成立） | 证据分级判别力 | A 级声明假阳性 0/100；限定收窄后 scope 精度 ≥90%（子集确实成立）；rebuttal 次数上限 100% 合规 |
-| E30 | **C4'-MDE 耦合震荡注入**：同时施加 GPU 竞争（3×）+ 上下文漂移 + 坏更新三类扰动（上轮最大风险场景） | CRD-G 结构防震 | 控制量变化率超速 0 次；同类切换 ≤2 次/100 回合（F33 审计口径）；无极限环；单扰动退化恢复时间不劣于 SC2M-8 |
-| E31 | **端到端官方加权分**：UniBot-V5 vs UniBot-V4 | 整体收益 | +≥4%（继承递减门槛）；任一单指标回退 ≤1pp；观测模式切换的延迟节省标记完整（F30） |
+| E0''''' | **声明驱动消融（第五版）**：C1–C5 主检验 + 复现通道 + 对抗子集 + rebuttal + GOPS/HDP-M/TAX-S 新声明预注册 | 每条声明三票独立判定 | A/B/C 逐条记录；新声明走完整流程；全链路 hash 可审计 |
+| E1'–E31 | 继承 SC2M-9 全部实验与门 | 同前 | 各门继承（倾向源切换为 GOPS verify 口径重跑） |
+| E32 | **C1'-MDE 原语级边界自适应**：合成任务分布偏移（物体几何/摩擦系数阶跃），对比 CRD-G 全局边界 vs GOPS 原语级边界 | 边界自适应速度与准确性 | GOPS 边界收敛回合数 ≤ CRD-G 的 30%；M(t) 误判率（过保守/过激进）≤5%；跨任务迁移零样本冷启动成功率 ≥80% |
+| E33 | **C4'-MDE 分层规划防震**：同时施加 GPU 竞争 + 上下文漂移 + 触觉异常三类扰动，对比 CRD-G 单层节流 vs HDP-M 两层规划 | 结构性防震与规划合规 | 任务级重规 ≤3 次/100 回合（F36）；技能级局部重规 ≤20 次/100 回合；无极限环；单扰动恢复时间不劣于 SC2M-9 |
+| E34 | **C6-MDE 触觉伺服增益**：抓取/操作任务注入滑移/软物体/未知几何，对比 CBF-QP 兜底 vs TAX-S 触觉伺服 | 触觉主动修正收益 | 成功率 +≥15%（滑移场景）；力控超调 ≤10%；触觉-视觉门控假阳性 ≤5%；关节环 p99 延迟 ≤0.85ms |
+| E35 | **C7-MDE 三环端到端**：完整 UniBot-V6 vs UniBot-V5 官方加权分 | 整体收益 | +≥4%（继承递减门槛）；任一单指标回退 ≤1pp；观测模式切换 + 触觉伺服延迟节省标记完整 |
+| E36 | **压力测试：原语注册表膨胀/冲突**：注册 500 原语、跨 20 任务迁移、组合深度 5，验证 DAG 校验、命名空间隔离、分桶统计正确性 | 注册表鲁棒性 | 零循环依赖；跨任务 verify 统计零污染（任务 A verify 不影响任务 B 边界）；查询延迟 <1ms |
 
 ## 8. 风险表与回退（继承 + 升级）
 
 | 编号 | 继承 | 风险 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-T1–R-T29 | R-T1–R-T29 | 同 SC2M-8 | 继承；R-T26/R-T27/R-T28 的缓解由 FRESH-C/CRD-G/PEER 根治（见定义 3/13/14）；R-T29 由 CRD-G 惯性限速接管 | 继承回退链 |
-| R-T30 | **新** | EWMA 跟踪滞后使 p̄_g 偏离真实执行倾向 | λ_j 分层 + 段长下限 + 命题 19 显式界 + AIPW 兜底；超界 → 段界提前闭合 | 退回 CDR-C 开关修正（SC2M-8） |
-| R-T31 | **新** | 复现通道与主检验共享随机性 → 独立性失效 | F32 主办方独立 seed 流 + 强制第二评测模式 + union bound（命题 20） | 复现降级为诊断量，单 MDE + Bonferroni 加严（SC2M-8） |
-| R-T32 | **新** | 裕度边界非平稳漂移 → M(t) 在错误位置开合 | 边界在线 EWMA 重估（记账级）+ M_crit=0.15 保守 + 两步前瞻兜底 | 关闭 CRD-G，退回 PEL 手工收窄 + 连续计数（SC2M-8） |
-| R-T33 | **新** | rebuttal 试探滥用 | 恰好一次上限 + 分裂变量预注册不可扩 + 覆盖率 ≥60% + rebuttal 计数入 hash | 禁用 rebuttal，falsified 直接执行回退链（SC2M-8） |
+| R-T1–R-T33 | R-T1–R-T33 | 同 SC2M-9 | 继承；R-T30 由 GOPS 原语级 verify 根治；R-T32 由 GOPS 自适应边界 + HDP-M 预算规划结构性消除 | 继承回退链 |
+| R-T34 | **新** | 原语注册表膨胀/冲突：同名原语 verify 混淆、pre/post 冲突、组合循环依赖 | 命名空间隔离、版本化快照、DAG 拓扑校验、任务分桶统计 | 冻结注册表，退回 FRESH-C + CRD-G（SC2M-9） |
+| R-T35 | **新** | HDP-M 任务级规划过慢/次优：MCTS 蒸馏失败、骨架次优触发频繁任务级重规（违反 F36） | 蒸馏前向 <0.5ms、启发式加入 verify_rate 先验、骨架缓存复用、重规计数硬限速 | 退回 CRD-G 单层节流（SC2M-9） |
+| R-T36 | **新** | 触觉分类器分布外失效：新物体/材料 contact_mode 误分类 → 反向修正 | anomaly 兜底触发重规、σ 大时 K→K_0、触觉质量分低自动禁用 TAX-S | 禁用 TAX-S，退回 JOE-SPAC + CBF-QP（SC2M-8） |
+| R-T37 | **新** | 三环耦合引入新震荡：预算回传 + 触觉修正形成新回路 | 分层小增益设计、单向传递、关节环保留 CBF 硬兜底 | 关闭 HDP-M 任务级、锁定骨架、退回单层节流（SC2M-9） |
 
-## 9. PEER Ledger（C1–C5 升级：三票 + 复现 + 有界 rebuttal）
+## 9. PEER Ledger 扩展（C1–C7：新增 C6、C7）
 
 | ID | 陈述 | 主检验 MDE | 复现通道（票 2） | 对抗子集（票 3） | 判定门 | 状态 | rebuttal 回退 |
 |---|---|---|---|---|---|---|---|
-| C1 | 段级 DR 去混杂后验比朴素加权更新更快收敛且抗选择偏置 | E28 | F24 干预自然实验子集 | 干预邻域 ±20 tick | FRESH-C 倾向误差 ≤CDR-C 50% ∧ 估计差 ≤2pp | pending | 停用积分倾向，退 CDR-C 开关修正 |
-| C2 | 门控反事实在零污染前提下启用反事实加速 | E23 | 混沌注入 100 次重放（E24 子集） | 摩擦 ×1.5 注入 cell | 门控无退化 ∧ 无门控 −4pp ∧ 定位正确 | pending | 退固定 sim-gap 阈值（SC2M-8） |
-| C3 | UGS 分级发布捕获 ≥99% 坏更新且误杀 ≤5% | E24 | 第二评测模式（事件相机回放，F32） | 事件相机模式子集 | 同左 ∧ 复现一致 ∧ 平均泄漏 <10 回合 | pending | 关闭管线退盲推（SC2M-8） |
-| C4 | SDL 在 GPU 抖动下零丢帧且避障退化 ≤5% | E25 | 3× 竞争第二档位重跑 | 竞争档位切换子集 | 零丢帧 ∧ 各档碰撞 0% ∧ 复现一致 | pending | 退 JIC-Null-F + CBF-QP（SC2M-5） |
-| C5 | C1–C4 组合区分本方案与最强基线 | E14'''+E31 | 官方复验（F32 第二评测模式） | 全量对抗扰动 | +≥4% ∧ 单指标回退 ≤1pp ∧ 复现一致 | pending | 逐组件回退链降级至 UniBot-V2/V1 |
+| C1 | 段级 DR 去混杂后验比朴素加权更新更快收敛且抗选择偏置 | E28 | F24 干预自然实验子集 | 干预邻域 ±20 tick | GOPS verify 误差 ≤FRESH-C 50% ∧ 估计差 ≤2pp | pending | 退 FRESH-C + CRD-G |
+| C2 | 门控反事实在零污染前提下启用反事实加速 | E23 | 混沌注入 100 次重放 | 摩擦 ×1.5 注入 cell | 门控无退化 ∧ 无门控 −4pp ∧ 定位正确 | pending | 退固定 sim-gap 阈值 |
+| C3 | UGS 分级发布捕获 ≥99% 坏更新且误杀 ≤5% | E24 | 第二评测模式（事件相机） | 事件相机模式子集 | 同左 ∧ 复现一致 ∧ 平均泄漏 <10 回合 | pending | 关闭管线退盲推 |
+| C4 | SDL 在 GPU 抖动下零丢帧且避障退化 ≤5% | E25 | 3× 竞争第二档位重跑 | 竞争档位切换子集 | 零丢帧 ∧ 各档碰撞 0% ∧ 复现一致 | pending | 退 JIC-Null-F + CBF-QP |
+| C5 | C1–C4 组合区分本方案与最强基线 | E14'''+E31 | 官方复验（第二评测模式） | 全量对抗扰动 | +≥4% ∧ 单指标回退 ≤1pp ∧ 复现一致 | pending | 逐组件回退链降级 |
+| C6 | **GOPS 原语级自适应边界比 CRD-G 全局边界更快收敛、跨任务迁移零样本冷启动有效** | E32 | 任务分布偏移第二评测模式 | 跨任务迁移子集 | 收敛回合 ≤30% ∧ 迁移成功率 ≥80% ∧ 复现一致 | pending | 退 FRESH-C + CRD-G |
+| C7 | **HDP-M 两层规划 + TAX-S 触觉伺服实现结构性防震 + 主动修正，端到端 +≥4%** | E33+E34+E35 | 官方复验全流程 | 全量对抗扰动 | F36 合规 ∧ 触觉收益达标 ∧ +≥4% ∧ 复现一致 | pending | 逐层回退链 |
 
 ## 10. 本轮最大风险
 
-**一句话**：CRD-G 的稳定裕度 M(t) 依赖 7 条边界的标定质量，而这些边界本身随评测环境（F26 GPU 竞争、F28 干预强度、观测模式切换）非平稳漂移——若边界估计滞后于真实边界，节流阀会在错误位置开合：轻则过保守阻塞进化（退化为静态策略），重则在边界误判处放行一步过大的「重心移动」，触发比上轮更难诊断的跨组件连锁回滚，且难以在验证集复现，只能靠两步前瞻检查与在线边界重估兜底。
+**一句话**：GOPS 原语注册表的跨任务统计共享（同一 `exec` 参数在不同任务下共享 `verify` 统计）假设「原语语义不变性」——若同一原语在任务 A 中是「稳健抓取」、在任务 B 中却因物体几何差异变成「易滑移」，共享统计会污染边界估计，导致任务 B 的原语裕度虚高、HDP-M 分配过大预算、执行时大规模 verify 失败触发连锁任务级重规，且污染源难以在验证集复现（需特定任务组合触发），只能靠命名空间隔离、任务分桶统计、异常 verify 触发自动分桶兜底。
+<!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+# UB-V2-RL1 产物：SC2M-10（TEMPO-CUE-v4 / UniBot-V6）完整算法设计
+
+## 1. 算法名称
+**TEMPO-CUE-v4**：Task-conditioned Early-exit Multi-task Policy Orchestration with **G**eneral **O**perational **P**rimitive **S**chema (GOPS), **H**ierarchical **D**ecision **P**lanning with **M**argin (HDP‑M), and **T**actile **A**daptive **X**-Servo (TAX‑S)；发布名 **UniBot-V6**（统一单模型系统第六个版本化交付）。
+= SC2M-9 (TEMPO-CUE-v3 / UniBot-V5) 的三维进阶：**GOPS**（通用操作原语模式，技能层重构）× **HDP‑M**（基于裕度的层级决策规划，规划层进阶）× **TAX‑S**（触觉自适应灵巧伺服，执行层进阶）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC、SDL 延迟阶梯、UGS 三段发布、VSEC-G 门控辨识、PEER 同行评审式声明账本全部继承并升级。
+
+## 2. 核心思想（五句）
+1. **技能层从连续记账重构为通用操作原语模式（GOPS）**：所有技能统一为 `Op = (pre, exec, post, verify)` 可组合原语；**原语级自适应边界**替代全局 7 条漂移边界——每个原语维护自己的 `safe/limit`（verify 信号 EWMA γ=0.99，记账级），M(t) = `min_{op∈active} (limit_op - verify_op)/(limit_op - safe_op)` 随原语库演化天然自适应；结构性复用（子原语组合、参数化模板、跨任务迁移共享 exec/verify 统计），新任务零样本冷启动；λ_j 彻底退役，更新节奏由 verify 频率自然决定。
+2. **规划层从被动节流升级为基于裕度的层级决策规划（HDP‑M）**：任务级（10Hz，MCTS 蒸馏前向）输入语言+场景+裕度向量 M_vec，输出**原语序列骨架** + **裕度预算分配** `{budget_k}`，∑budget_k ≤ M(t)；技能级（100Hz）在预算内展开原语，verify 实时回传扣减预算，**预算耗尽/verify 失败触发技能级局部重规（不惊动任务级）**，仅骨架不可行时任务级重规（保留 post 状态链）；**规划即预算分配**，节流从事后拦截变事前承诺；分层小增益 γ_task×γ_skill<1 保证 ISS；F36 规划变更审计直接合规（骨架稳、参数活）。
+3. **执行层新增触觉自适应灵巧伺服（TAX‑S）**：1kHz 指尖触觉流 → 接触模式分类器（离线固定 6 模式：滑移/卡住/滚动/力闭合/自由/异常） → `Δθ_tactile` 实时修正原语 exec 参数；**触觉-视觉一致性门控** `‖x_tactile - x_vis‖ > θ_tv` 触发原语级重规划（HDP-M 技能级局部重规）；阻抗增益自适应 `K(t) = K_0/(1+σ_tactile)`（软接触自动变软，防震内嵌）；合法性：触觉通道复用 F31/F35，分类器/增益表离线固定入版本 hash，在线零梯度。
+4. **三环闭环解耦**：任务环 10Hz（规划骨架+预算） → 技能环 100Hz（预算内展开+verify回传+触觉修正） → 关节环 1kHz（TAX-S 伺服+CBF 硬兜底）；预算回传单向（技能→任务），触觉修正仅技能级内部，分层小增益结构性防震。
+5. **零参数、全记账的合法性闭环升级**：原语注册表 hash + 触觉分类器 hash + 规划器蒸馏 hash + λ_j 记账 hash + 裕度边界 hash + 声明评审 hash 一致；UniBot-V6 = 权重集合 + 仿真副本 + 六大 hash，**参数集合与 UniBot-V5 逐位一致**。
+
+## 3. 形式化定义
+
+### 定义 1–2（SCB-Sparse-Material-Stage 主干 / AFW+SRA 飞轮）
+完全继承 SC2M-9 定义 1–2，不变。
+
+### 定义 3（GOPS：通用操作原语模式）【核心进阶，继承定义 3 (FRESH-C) + 定义 14 (CRD-G)】
+**原语 Schema**：
+```
+OpSchema = {
+  op_id: str,                          # 唯一标识，格式 "task_prefix/op_name/vN"
+  pre: PreCond,                        # 前置条件：场景本体标签集合、最小裕度阈值、资源锁
+  exec: ExecBody,                      # 执行体：神经网络/解析控制器/混合，参数化模板支持
+  post: PostCond,                      # 后置条件：状态增量、新场景标签、释放资源
+  verify: VerifySpec,                  # 验证规格：成功率 EWMA、力矩谱异常度、触觉一致性分
+  safe: float, limit: float,           # 原语级边界（在线 EWMA，γ=0.99，初始值离线固定入版本 hash）
+  ewma_γ: 0.99,                        # 固定，记账超参
+  parent: op_id?, children: [op_id]    # 组合原语 DAG（拓扑序校验，禁环）
+}
+```
+**原语注册表**：`Registry = {op_id: OpSchema}`，版本化快照每轮入版本 hash；命名空间隔离（任务前缀 `task_k/`），跨任务迁移仅共享 `exec` 参数与 `verify` 统计（按任务分桶，`verify_stats[task_k]` 独立 EWMA）。
+**执行协议**：
+```
+def execute_op(op_id, ctx):
+  op = Registry[op_id]
+  assert check_pre(op.pre, ctx)                    # 前置检查
+  verify_val = run_exec(op.exec, ctx)              # 执行（含 TAX-S 触觉修正）
+  assert check_post(op.post, ctx)                  # 后置检查
+  update_verify(op, verify_val)                    # verify EWMA 更新
+  ewma_update(op.safe, op.limit, op.verify)        # 边界在线重估（记账级）
+  return op.post.apply(ctx)
+```
+**组合原语**：`Op_composite = Op_a ∘ Op_b`，`pre = pre_a ∪ pre_b`，`exec = seq(exec_a, exec_b)`，`post = post_b`，`verify = min(verify_a, verify_b)`，`safe = min(safe_a, safe_b)`，`limit = min(limit_a, limit_b)`；DAG 拓扑序校验禁环。
+**裕度聚合（替代 CRD-G 定义 14）**：
+$$M(t) = \min_{op \in \text{active\_ops}} \frac{limit_{op} - verify_{op}}{limit_{op} - safe_{op}} \in \mathbb R$$
+`active_ops` = 当前执行栈中的原语集合（含组合原语的叶子原语）；M(t) 计算 O(|active|)≤O(10)。
+**合法性**：零梯度、参数集合不变；EWMA/verify/边界均为记账（F16/F34）；γ=0.99 离线固定入版本 hash。
+**复杂度**：注册 O(1)、前置/后置检查 O(|pre|+|post|)≈O(5)、verify 更新 O(1)、M(t) 聚合 O(10)。
+
+### 定义 4（Scene-Ont-Stage）【继承 + 接口扩展】
+继承 SC2M-9 定义 4。**新增**：场景本体标签直接作为原语 `pre` 的匹配键；阶段后验输出 `p_stage` 作为任务级规划器的场景上下文输入。
+
+### 定义 5（SPAC-L + SDL 延迟阶梯）【继承 + 节流接管】
+继承 SC2M-9 定义 5。**变更**：SDL 档位变更操作纳入 HDP-M 技能级预算（而非 CRD-G 直接节流）；迟滞参数保留为 HDP-M 之下的一级防震。
+
+### 定义 6（JIC-Null-SPAC）【继承不变】
+继承 SC2M-9 定义 6。5 角色段级软投影保持。
+
+### 定义 7（JOE-SPAC 融合观测器组）【继承 + 触觉第 6 通道】
+继承 SC2M-9 定义 7（EKF/DOB/干预判别器三源联合）。**新增第 6 通道**：触觉 EKF（状态：物体位姿 + 接触力 + 滑移状态，过程噪声由触觉分类器 `contact_mode` 自适应调制）；触觉 EKF 与视觉 EKF 并行运行，**差异检查** `‖x_tactile - x_vis‖ > θ_tv`（θ_tv 离线固定，入版本 hash）触发 HDP-M 技能级局部重规划。
+
+### 定义 8（LAX+CBF 双环架构）【继承 + 三环升级】
+**三环架构**：
+- 任务环 10Hz：HDP-M 任务级规划器（MCTS 蒸馏前向）
+- 技能环 100Hz：HDP-M 技能级执行器 + GOPS 原语执行 + TAX-S 触觉修正
+- 关节环 1kHz：TAX-S 触觉伺服 + CBF-QP 硬兜底
+双缓冲无锁共享：任务环→技能环传 `Π, {budget_k}`；技能环→关节环传 `θ_cmd, K(t)`；反向仅状态估计（无控制回传）。
+**预算 p99**：任务环 5ms、技能环 5ms、关节环 0.85ms（含触觉 CNN 0.3ms + 双 EKF 0.2ms + CBF 0.15ms）。
+
+### 定义 9（UGS：可用性护栏与三段发布）【继承 + 裕度源切换】
+继承 SC2M-9 定义 9。**变更**：五项指标 `u^int/u^rec/u^smo/u^lang/u^pre` 计算不变，但**裕度边界源切换为 GOPS 原语级聚合 M(t)**；预测性许可区间 [L,U] 宽度 = 基准 × f(M(t))，f 单调增、f(0)=0。
+
+### 定义 10（VSEC-G 门控辨识）【继承 + 原语化】
+继承 SC2M-9 定义 10。**变更**：辨识出的参数松弛 `θ̂` 封装为 GOPS 原语（`exec` 含参数化模板），发布步长受 HDP-M 预算节流；三重门（sim-gap ∧ CDR 一致性 ∧ 无未决回滚）保持。
+
+### 定义 11（PEER Ledger）【继承不变】
+完全继承 SC2M-9 定义 13。三票委员会、有界 rebuttal、证据等级 A/B/C 全部保持。
+
+### 定义 12（CDR 批量校正）【继承 + 倾向源切换】
+继承 SC2M-9 定义 3 估计器。**变更**：倾向 `p̄_g` 来源改为 GOPS 原语执行日志的 `verify` 成功率（而非 FRESH-C 积分倾向）；SN-IPW/AIPW 形式不变。
+
+### 定义 13（测试时适配）【继承 + 原语组装】
+继承 SC2M-9 定义 11。**新增**：新任务适配优先从 GOPS 注册表组装原语序列（零样本冷启动），六键检索作为补充；幅度超阈调整走 UGS+HDP-M 预算管线。
+
+### 定义 14（联合训练目标）【继承 + 蒸馏项】
+`L = L_SCM9 + λ_distill * L_MCTS_distill`。`L_MCTS_distill`：任务级 MCTS 策略蒸馏为轻量前向网络（3 层 MLP，推理 <0.5ms），离线训练一次，推理期纯前向。零新增可训练参数（蒸馏网络权重离线固定入版本 hash）。
+
+### 定义 15（HDP-M：基于裕度的层级决策规划）【核心新增】
+**任务级规划器**（10Hz，推理 <0.5ms）：
+```
+Planner_task(lang_emb, scene_ont, M_vec) → (Π, {budget_k})
+```
+- 输入：语言指令嵌入 `lang_emb`、场景本体分布 `scene_ont`、裕度向量 `M_vec = [M_op1, M_op2, ...]`（GOPS 原语级裕度）
+- 算法：轻量 MCTS 蒸馏前向网络（训练阶段 MCTS：展开深度 3、模拟 20 次、启发式 `h = verify_rate × min(M_vec)`；推理阶段纯前向）
+- 输出：原语序列骨架 `Π = [op_1, ..., op_K]`、预算分配 `{budget_k}`，约束 `∑_{k=1}^K budget_k ≤ M(t)` 其中 `M(t) = min(M_vec)`
+- 缓存：相似场景（余弦相似度 >0.9）复用骨架，仅微调预算分配
+
+**技能级执行器**（100Hz）：
+```
+Executor_skill(op_k, budget_k, ctx) → (status, Δbudget, post_state)
+```
+- 在 `budget_k` 内执行 GOPS 原语 `op_k`（含 TAX-S 触觉修正）
+- `verify` 实时回传：`budget_k ← budget_k - (limit_op - verify_op)`（裕度消耗 = 边界距离缩减）
+- **局部重规触发**：`budget_k < 0` 或 `verify_op < safe_op` → 在 `op_k` 参数空间局部搜索、或切换同 `pre/post` 的备选原语，**不改变 Π**
+- **任务级重规触发**：`pre` 失效（场景本体变化）、资源锁冲突 → 任务级重规，**保留已执行原语的 `post` 状态链作为新初始状态**
+
+**分层小增益保证**：任务级增益 `γ_task = ‖ΔΠ‖ / ‖ΔM‖`（骨架调整幅度/裕度变化），技能级增益 `γ_skill = ‖Δθ‖ / ‖Δbudget‖`（参数修正幅度/预算消耗）；设计时约束 `γ_task × γ_skill < 1` ⇒ 耦合系统 ISS。
+
+**合法性**：MCTS 仅离线蒸馏（训练阶段），推理期纯前向；预算核算纯记账；零梯度、零参数集合变化（F16/F36）。
+
+**复杂度**：任务级推理 <0.5ms/10Hz（CPU）；技能级 O(1)/100Hz；骨架缓存命中率 >80%。
+
+### 定义 16（TAX-S：触觉自适应灵巧伺服）【核心新增】
+**触觉处理管线**（1kHz，关节环内）：
+```
+TactilePipe(force_6d_t) → contact_mode → Δθ_tactile
+```
+- 输入：6 维指尖触觉（法向/切向力、力矩、温度、滑移检测）@1kHz（F35）
+- 接触模式分类器：轻量 CNN（3 层 1D Conv，参数量 12K，离线固定权重入版本 hash），输出 6 模式 `contact_mode ∈ {slip, stuck, roll, force_closure, free, anomaly}`，推理 0.3ms @NPU
+- 参数修正映射表（离线固定 6×8，入版本 hash）：
+  - `slip`：正压力 +15%、切向阻尼 +30%、摩擦锥内收
+  - `stuck`：微抖动搜索（幅度 0.5mm/10Hz）、切向力归零
+  - `roll`：跟随滚动方向微调位置、维持正压力
+  - `force_closure`：锁定阻抗、标记 `verify=1`、触发原语 `post` 进入下一原语
+  - `free`：维持当前阻抗、继续执行
+  - `anomaly`：触发原语级重规划（HDP-M 技能级局部重规）
+
+**触觉-视觉一致性门控**：
+```
+if ‖x_tactile - x_vis‖ > θ_tv: trigger_skill_relan()
+```
+`θ_tv` 离线固定（验证集 95 分位，入版本 hash）。
+
+**阻抗增益自适应**：
+```
+K(t) = K_0 / (1 + σ_tactile),  σ_tactile = EWMA(var(force_torque), γ=0.95)
+```
+软接触（σ 大）自动变软，防震天然内嵌；`K_0` 离线固定表入版本 hash。
+
+**合法性**：触觉通道复用 F31/F35 质量遥测；分类器/映射表/增益表离线固定，在线仅推理+查表+EWMA（零梯度、零参数更新）。
+
+**复杂度**：触觉 CNN 0.3ms、双 EKF 差异检查 0.1ms、映射表查表 0.01ms、阻抗增益 EWMA 0.01ms；总增量 <0.5ms，关节环 0.85ms 预算内。
+
+## 4. 算法步骤
+
+### 训练阶段（离线，评测前）
+```python
+# T1–T8 同 SC2M-6/7/8/9：飞轮冷启动 + 联合训练、材料板分层搜索、账本初始化、
+#   收缩阈值校准、六键经验库、VLA 条件微调、角色初始化
+# T9–T10 同 SC2M-8/9：可用性权重 β 单调回归标定；C1–C5 主检验 MDE 预注册
+# T11 (SC2M-9) CRD-G 边界标定 + PEER 预注册 → 本轮退役/升级
+# T12 (新) GOPS 原语注册表构建：
+#   从 VSEC-G 辨识参数、PEER 支持声明、JIC 角色投影、历史技能片段
+#   自动提取原语候选 → 人工审核 pre/post/verify 规格 → 分配 op_id、初始 safe/limit
+#   组合原语 DAG 校验、版本化快照入版本 hash
+# T13 (新) TAX-S 触觉分类器离线训练：
+#   采集 10k 触觉片段（6 模式均衡），CNN 训练、验证集准确率 >98% → 权重入版本 hash
+#   映射表、阻抗增益表、θ_tv 离线固定入版本 hash
+# T14 (新) HDP-M 任务级规划器蒸馏：
+#   MCTS 在仿真环境大量规划（100k 回合），收集 (lang, scene, M_vec) → (Π, budget)
+#   蒸馏为 3 层 MLP（隐层 256），推理 <0.5ms，验证集骨架一致率 >90% → 权重入版本 hash
+# T15 (新) UniBot-V6 版本审计：
+#   params_hash + sim_replica_hash + usability_beta_hash
+#   + gops_registry_hash + tactile_clf_hash + planner_distill_hash
+#   + peer_claims_hash 前后一致（GOPS/HDP-M/TAX-S 全零参数）
+```
+
+### 推理阶段（三环：任务环 10Hz + 技能环 100Hz + 关节环 1kHz）
+```python
+# === 任务环 (10Hz) ===
+def task_loop():
+    lang_emb = encode_language(instruction)
+    scene_ont = scene_ontology_posterior()           # Scene-Ont-Stage
+    M_vec = [gops_margin(op) for op in active_ops]  # GOPS 原语级裕度向量
+    Π, budgets = planner_task_distilled(lang_emb, scene_ont, M_vec)  # 蒸馏前向 <0.5ms
+    skill_queue.push(Π, budgets)                     # 传递给技能环（双缓冲）
+
+# === 技能环 (100Hz) ===
+def skill_loop():
+    if skill_queue.has_new_plan():
+        Π, budgets = skill_queue.pop()
+        op_idx = 0; budget = budgets[0]
+    if op_idx >= len(Π): return
+    op = Registry[Π[op_idx]]
+    status, Δbudget, post = execute_skill(op, budget)   # 见下文
+    budget += Δbudget
+    if status == DONE:
+        op_idx += 1
+        if op_idx < len(Π): budget = budgets[op_idx]
+    elif status == LOCAL_REPLAN:
+        # 预算耗尽或 verify 失败：技能级局部重规（参数搜索/备选原语）
+        op = local_replan(op, budget)
+    elif status == TASK_REPLAN:
+        # pre 失效/资源冲突：任务级重规（保留 post 状态链）
+        task_loop.trigger_replan(preserve_post_chain())
+    # verify 回传隐含在 execute_skill 内部（budget 扣减）
+
+def execute_skill(op, budget):
+    # 前置检查
+    if not check_pre(op.pre, ctx): return TASK_REPLAN, 0, None
+    # 执行原语（含 TAX-S 触觉修正，内部跑关节环 1kHz 子步）
+    verify_val = run_op_with_tactile(op, ctx)
+    # 后置检查
+    if not check_post(op.post, ctx): return TASK_REPLAN, 0, None
+    # 更新 verify 与边界（记账级）
+    update_verify(op, verify_val)
+    ewma_update(op.safe, op.limit, op.verify)
+    # 预算扣减
+    cost = op.limit - op.verify
+    budget -= cost
+    if budget < 0 or op.verify < op.safe:
+        return LOCAL_REPLAN, -cost, op.post.apply(ctx)
+    return DONE, -cost, op.post.apply(ctx)
+
+# === 关节环 (1kHz) ===
+def joint_control_loop():
+    # 1. TAX-S 触觉伺服（核心增量）
+    force_6d = read_tactile()                          # F35 1kHz
+    contact_mode = tactile_clf(force_6d)               # 0.3ms
+    Δθ_tactile = tactile_map[contact_mode]             # 查表 O(1)
+    # 2. 触觉-视觉一致性门控
+    x_tactile = tactile_ekf.predict(force_6d)
+    x_vis = visual_ekf.state
+    if norm(x_tactile - x_vis) > theta_tv:
+        skill_loop.trigger_local_replan()              # 技能级局部重规
+    # 3. 阻抗增益自适应
+    sigma_tactile = ewma_var(force_torque, gamma=0.95)
+    K = K0 / (1 + sigma_tactile)
+    # 4. CBF-QP 硬兜底（继承）
+    θ_cmd = θ_base + Δθ_tactile
+    θ_safe = cbf_qp(θ_cmd, K)                          # 0.15ms
+    send_to_motors(θ_safe)
+```
+
+### 治理线程（异步，回合级）
+```python
+def governance_worker():
+    # UGS 三段发布 + VSEC-G + PEER 继承
+    M = min(gops_margin(op) for op in active_ops)      # GOPS 原语级裕度聚合 O(10)
+    # 预算核算已在技能环实时完成，此处仅审计
+    audit_budget_compliance()                          # F36 规划变更 ≤3/100回合
+    margin_ewma_update(gops_boundaries, gamma=0.99)    # 原语级边界在线重估
+    run_replication_channels()                         # PEER 复现通道
+    adversarial_subset_check()                         # PEER 对抗子集
+    G = committee_vote()                               # 三票多数决
+    if falsified(C_i) and C_i.rebuttal_count == 0:
+        scope = search_max_consistent_subset(predeclared_splits)
+        if scope.coverage >= 0.6:
+            rewrite_preregister(C_i, scope); C_i.rebuttal_count = 1
+        else: execute_fallback_chain(C_i)
+```
+
+## 5. 复杂度分析
+
+| 项 | 量级 | 说明 |
+|---|---|---|
+| 参数/显存 | 继承 SC2M-9（trunk P + ≈0.95M）+ **0**；GOPS 注册表约 200 原语 × 200B ≈ 40KB、触觉分类器 12K 参数、规划器蒸馏网络 50K 参数，**均离线固定入版本 hash**，推理期零梯度 | UniBot-V6 与 V5 参数集合逐位一致 |
+| 训练 FLOPs | +5%（T13 触觉分类器 0.5 GPU·天 + T14 MCTS 蒸馏 1 GPU·天） | 离线一次性，主干训练不变 |
+| 推理-任务环 | 蒸馏规划器前向 <0.5ms/10Hz（CPU） | 纯前向，无搜索 |
+| 推理-技能环 | GOPS 原语执行 O(1)/100Hz；verify 更新 O(1)；局部重规触发率 <5% | 无新增尾延迟 |
+| 推理-关节环 | 触觉 CNN 0.3ms + 双 EKF 差异 0.1ms + 映射表 0.01ms + 阻抗 EWMA 0.01ms + CBF 0.15ms = **0.57ms** < 0.85ms 预算 | 关节环 p99 仍满足 |
+| CDR 批量 | 每 20 段 O(N_g×S_k)，CPU <1ms 异步（倾向源切换为 GOPS verify） | 不阻塞三环 |
+| 治理线程 | M(t) 聚合 O(10)/回合；PEER/UGS/VSEC-G 继承 | 金丝雀零额外成本 |
+| 存储 | 账本 30KB + 原语日志 100KB/100 回合 + 触觉日志 50KB/100 回合 + 规划缓存 10KB | 可忽略 |
+| 标注人力 | 继承 ≤10% + 0 | 全自动记录 |
+
+## 6. 正确性论证（命题 + 论证 + 实测门）
+
+- **命题 1–22**：同 SC2M-9 继承；命题 19（FRESH-C 积分倾向）退役，由命题 23 替代；命题 21（CRD-G 耦合震荡消除）升级为命题 24（分层小增益）。
+- **命题 23（GOPS 原语级边界的一致性与自适应性）**：原语 `op` 的 `verify` 信号为执行成功的伯努利观测（扩展到连续指标同理），`verify_op(t)` 为 γ=0.99 EWMA 估计真实成功率 `p_op^*`。若执行分布平稳，`|verify_op - p_op^*| ≤ O(√(1-γ))` 标准 EWMA 界；若分布漂移（任务切换、物体几何变化），**命名空间隔离 + 任务分桶统计** 保证 `verify_op[task_k]` 仅反映任务 k 下的分布，跨任务污染被结构性阻断；组合原语 `verify = min(verify_a, verify_b)` 保证串行成功率下界。M(t) = `min_op M_op` 继承最小裕度语义，边界随原语库演化天然自适应，无需离线重标定。实测门 E32。
+- **命题 24（HDP-M 分层小增益 ISS）**：定义任务级输入-输出增益 `γ_task = sup ‖ΔΠ‖ / ‖ΔM‖`，技能级增益 `γ_skill = sup ‖Δθ‖ / ‖Δbudget‖`。蒸馏规划器通过启发式 `h = verify_rate × min(M_vec)` 约束 `γ_task ≤ γ̄_task`；技能级预算扣减 `budget ← budget - (limit - verify)` 与局部重规 `Δθ ∝ Δbudget` 约束 `γ_skill ≤ γ̄_skill`；设计时 `γ̄_task × γ̄_skill < 1`。由分层小增益定理，耦合系统 ISS：裕度扰动诱导的骨架/参数偏差有界且衰减。退化时「骨架冻结（γ_task→0）、参数收敛（γ_skill<1）」而非发散。实测门 E33。
+- **命题 25（TAX-S 触觉伺服的稳定性与门控正确性）**：触觉分类器误分类率 `ε_clf < 0.02`（验证集）；`anomaly` 模式兜底触发局部重规，**误分类仅导致保守重规、不导致失控**。阻抗增益 `K(t) = K_0/(1+σ)` 单调递减于 `σ`，`σ ≥ 0 ⇒ K(t) ≤ K_0`，被动性保证（能量不增）。触觉-视觉差异门控 `‖x_tactile - x_vis‖ > θ_tv`：θ_tv 为验证集 95 分位，**假阳性率 ≤5%**，触发局部重规而非任务级重规，代价可控。实测门 E34。
+- **命题 26（三环解耦的正交性）**：任务环→技能环单向传递 `(Π, budget)`，技能环→关节环单向传递 `(θ_cmd, K)`，反向仅状态估计（无控制信号）；预算回传仅技能→任务单向，触觉修正仅关节环内部；因此无环形依赖，分层小增益条件可独立验证每层。
+
+## 7. 实验设计（E0''''' + 继承 + E32–E36，判定门）
+
+| 编号 | 实验 | 目标 | 判定门 |
+|---|---|---|---|
+| E0''''' | **声明驱动消融（第五版）**：C1–C5 主检验 + 复现通道 + 对抗子集 + rebuttal + GOPS/HDP-M/TAX-S 新声明预注册 | 每条声明三票独立判定 | A/B/C 逐条记录；新声明走完整流程；全链路 hash 可审计 |
+| E1'–E31 | 继承 SC2M-9 全部实验与门 | 同前 | 各门继承（倾向源切换为 GOPS verify 口径重跑） |
+| E32 | **C1'-MDE 原语级边界自适应**：合成任务分布偏移（物体几何/摩擦系数阶跃），对比 CRD-G 全局边界 vs GOPS 原语级边界 | 边界自适应速度与准确性 | GOPS 边界收敛回合数 ≤ CRD-G 的 30%；M(t) 误判率（过保守/过激进）≤5%；跨任务迁移零样本冷启动成功率 ≥80% |
+| E33 | **C4'-MDE 分层规划防震**：同时施加 GPU 竞争 + 上下文漂移 + 触觉异常三类扰动，对比 CRD-G 单层节流 vs HDP-M 两层规划 | 结构性防震与规划合规 | 任务级重规 ≤3 次/100 回合（F36）；技能级局部重规 ≤20 次/100 回合；无极限环；单扰动恢复时间不劣于 SC2M-9 |
+| E34 | **C6-MDE 触觉伺服增益**：抓取/操作任务注入滑移/软物体/未知几何，对比 CBF-QP 兜底 vs TAX-S 触觉伺服 | 触觉主动修正收益 | 成功率 +≥15%（滑移场景）；力控超调 ≤10%；触觉-视觉门控假阳性 ≤5%；关节环 p99 延迟 ≤0.85ms |
+| E35 | **C7-MDE 三环端到端**：完整 UniBot-V6 vs UniBot-V5 官方加权分 | 整体收益 | +≥4%（继承递减门槛）；任一单指标回退 ≤1pp；观测模式切换 + 触觉伺服延迟节省标记完整 |
+| E36 | **压力测试：原语注册表膨胀/冲突**：注册 500 原语、跨 20 任务迁移、组合深度 5，验证 DAG 校验、命名空间隔离、分桶统计正确性 | 注册表鲁棒性 | 零循环依赖；跨任务 verify 统计零污染（任务 A verify 不影响任务 B 边界）；查询延迟 <1ms |
+
+## 8. 风险表与回退（继承 + 升级）
+
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1–R-T33 | R-T1–R-T33 | 同 SC2M-9 | 继承；R-T30 由 GOPS 原语级 verify 根治；R-T32 由 GOPS 自适应边界 + HDP-M 预算规划结构性消除 | 继承回退链 |
+| R-T34 | **新** | 原语注册表膨胀/冲突：同名原语 verify 混淆、pre/post 冲突、组合循环依赖 | 命名空间隔离、版本化快照、DAG 拓扑校验、任务分桶统计 | 冻结注册表，退回 FRESH-C + CRD-G（SC2M-9） |
+| R-T35 | **新** | HDP-M 任务级规划过慢/次优：MCTS 蒸馏失败、骨架次优触发频繁任务级重规（违反 F36） | 蒸馏前向 <0.5ms、启发式加入 verify_rate 先验、骨架缓存复用、重规计数硬限速 | 退回 CRD-G 单层节流（SC2M-9） |
+| R-T36 | **新** | 触觉分类器分布外失效：新物体/材料 contact_mode 误分类 → 反向修正 | anomaly 兜底触发重规、σ 大时 K→K_0、触觉质量分低自动禁用 TAX-S | 禁用 TAX-S，退回 JOE-SPAC + CBF-QP（SC2M-8） |
+| R-T37 | **新** | 三环耦合引入新震荡：预算回传 + 触觉修正形成新回路 | 分层小增益设计、单向传递、关节环保留 CBF 硬兜底 | 关闭 HDP-M 任务级、锁定骨架、退回单层节流（SC2M-9） |
+
+## 9. PEER Ledger 扩展（C1–C7：新增 C6、C7）
+
+| ID | 陈述 | 主检验 MDE | 复现通道（票 2） | 对抗子集（票 3） | 判定门 | 状态 | rebuttal 回退 |
+|---|---|---|---|---|---|---|---|
+| C1 | 段级 DR 去混杂后验比朴素加权更新更快收敛且抗选择偏置 | E28 | F24 干预自然实验子集 | 干预邻域 ±20 tick | GOPS verify 误差 ≤FRESH-C 50% ∧ 估计差 ≤2pp | pending | 退 FRESH-C + CRD-G |
+| C2 | 门控反事实在零污染前提下启用反事实加速 | E23 | 混沌注入 100 次重放 | 摩擦 ×1.5 注入 cell | 门控无退化 ∧ 无门控 −4pp ∧ 定位正确 | pending | 退固定 sim-gap 阈值 |
+| C3 | UGS 分级发布捕获 ≥99% 坏更新且误杀 ≤5% | E24 | 第二评测模式（事件相机） | 事件相机模式子集 | 同左 ∧ 复现一致 ∧ 平均泄漏 <10 回合 | pending | 关闭管线退盲推 |
+| C4 | SDL 在 GPU 抖动下零丢帧且避障退化 ≤5% | E25 | 3× 竞争第二档位重跑 | 竞争档位切换子集 | 零丢帧 ∧ 各档碰撞 0% ∧ 复现一致 | pending | 退 JIC-Null-F + CBF-QP |
+| C5 | C1–C4 组合区分本方案与最强基线 | E14'''+E31 | 官方复验（第二评测模式） | 全量对抗扰动 | +≥4% ∧ 单指标回退 ≤1pp ∧ 复现一致 | pending | 逐组件回退链降级 |
+| C6 | **GOPS 原语级自适应边界比 CRD-G 全局边界更快收敛、跨任务迁移零样本冷启动有效** | E32 | 任务分布偏移第二评测模式 | 跨任务迁移子集 | 收敛回合 ≤30% ∧ 迁移成功率 ≥80% ∧ 复现一致 | pending | 退 FRESH-C + CRD-G |
+| C7 | **HDP-M 两层规划 + TAX-S 触觉伺服实现结构性防震 + 主动修正，端到端 +≥4%** | E33+E34+E35 | 官方复验全流程 | 全量对抗扰动 | F36 合规 ∧ 触觉收益达标 ∧ +≥4% ∧ 复现一致 | pending | 逐层回退链 |
+
+## 10. 本轮最大风险
+
+**一句话**：GOPS 原语注册表的跨任务统计共享（同一 `exec` 参数在不同任务下共享 `verify` 统计）假设「原语语义不变性」——若同一原语在任务 A 中是「稳健抓取」、在任务 B 中却因物体几何差异变成「易滑移」，共享统计会污染边界估计，导致任务 B 的原语裕度虚高、HDP-M 分配过大预算、执行时大规模 verify 失败触发连锁任务级重规，且污染源难以在验证集复现（需特定任务组合触发），只能靠命名空间隔离、任务分桶统计、异常 verify 触发自动分桶兜底。
 <!-- ARTIFACT:END -->
