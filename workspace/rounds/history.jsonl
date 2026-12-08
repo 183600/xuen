@@ -9178,3 +9178,4 @@
 {"event": "candidate", "id": "20261208-062626-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-08 06:26:26"}
 {"event": "verdict", "id": "20261208-062626-r1", "round": 1, "verifier": "ai", "score": 7.5, "result": "adopted", "reason": "AI 评分 7.5（阈值 7）", "ts": "2026-12-08 06:27:43"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-08 07:05:17"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-08 07:51:14"}

@@ -326,27 +326,21 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any) -> Any:
-    """解析 workspace 字段。
+def _parse_workspace(value: Any, key: str = "workspace") -> str:
+    """解析 workspace：标量按字符串处理，结构化值必须带字段名报错。
 
-    标量按字符串处理：int/float（YAML 的 `workspace: 2024`）转成字符串，
-    避免后续 str()/join 得到 Python repr；list/dict/bytes/set 等结构化值
-    不能隐式 str() 成 repr（`workspace: []` 会建出名为 "[]" 的目录），
-    必须带字段名报错。None（显式写空值）交由 _validate_structured 拒绝，
-    与程序化构造 Config 的口径一致。
+    YAML 的 !!binary / !!set 会解析成 bytes/set，str() 后只会得到 Python
+    repr（如 b'ws'、{'ws'}），与 list/dict 一样必须拒绝——否则会拿
+    repr 去建目录。
     """
-    if value is None:
+    _reject_non_text(value, key)
+    if value is None or isinstance(value, bool):
+        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, str):
         return value
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    if isinstance(value, bool):
-        raise ValueError("workspace 必须是字符串")
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float)) and _is_finite(value):
         return str(value)
-    if not isinstance(value, str):
-        raise ValueError("workspace 必须是字符串")
-    return value
+    raise ValueError(f"{key} 必须是字符串")
 
 
 def load_config(path: str) -> Config:
