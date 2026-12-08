@@ -326,6 +326,21 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
+def _parse_workspace(value: Any, key: str = "workspace") -> str:
+    """把 workspace 字段解析为字符串。
+
+    只接受标量（str/int/float）：None、list/dict、YAML !!binary/!!set
+    都必须拒绝，避免 runner 把非字符串当作工作区路径。
+    """
+    if value is None or isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, bool):
+        raise ValueError(f"{key} 必须是字符串")
+    if isinstance(value, (int, float)):
+        return str(value)
+    return _parse_str(value, key)
+
+
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
