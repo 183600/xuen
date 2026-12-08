@@ -327,19 +327,16 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """workspace 是标量字段：str 原样保留，int/float 转成字符串
-    （如年份式目录名 2024）；None、容器类型（list/dict/bytes/set）
-    必须带字段名报 ValueError，不能 str() 成 Python repr 静默通过。"""
-    if value is None:
-        raise ValueError("workspace")
+    """workspace 字段：字符串原样接受；YAML 标量数字（如 2024）转成
+    字符串；!!binary / !!set、list/dict 等非文本值必须带字段名报错。"""
     _reject_non_text(value, "workspace")
     if isinstance(value, str):
         return value
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if not _is_finite(value):
-            raise ValueError("workspace")
+            raise ValueError("workspace 必须是字符串")
         return str(value)
-    raise ValueError("workspace")
+    raise ValueError("workspace 必须是字符串")
 
 
 def load_config(path: str) -> Config:
