@@ -17,6 +17,7 @@ _PROMPT_LEN = 7  # len('$prompt')
 _PROMPT_FILE = "$prompt_file"
 _PROMPT = "$prompt"
 
+
 def _is_finite(value: Any) -> bool:
     """安全地判断数值是否为有限：math.isfinite 对超大整数会抛 OverflowError。"""
     try:
@@ -24,10 +25,12 @@ def _is_finite(value: Any) -> bool:
     except OverflowError:
         return False
 
+
 @dataclass
 class AgentConfig:
     command: str = ""
     timeout: float = 1800.0
+
 
 @dataclass
 class WordsConfig:
@@ -36,13 +39,16 @@ class WordsConfig:
     pick: int = 2
     reuse: bool = True
 
+
 @dataclass
 class LoopConfig:
     iterations: Optional[int] = 5
 
+
 @dataclass
 class PromptConfig:
     max_state_chars: int = 60000
+
 
 @dataclass
 class RoundsConfig:
@@ -56,6 +62,7 @@ class RoundsConfig:
     judge_command: str = ""
     judge_timeout: float = 120.0
 
+
 @dataclass
 class Config:
     extra_notes: str = ""
@@ -68,16 +75,19 @@ class Config:
     tui: bool = False
     color: bool = False
 
+
 def _parse_str(value: Any, key: str | None = None) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
     return value
+
 
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
     if isinstance(value, (bytes, bytearray, set, frozenset)):
         raise ValueError(f"{key} 必须是字符串")
+
 
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
@@ -94,6 +104,7 @@ def _parse_int(value: Any, key: str) -> int:
         raise ValueError(f"{key} 值超出范围")
     return v
 
+
 def _parse_float(value: Any, key: str) -> float:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是数值")
@@ -104,6 +115,7 @@ def _parse_float(value: Any, key: str) -> float:
     if not _is_finite(v):
         raise ValueError(f"{key} 值超出范围")
     return v
+
 
 def _parse_bool(val: Any, key: str) -> bool:
     if isinstance(val, bool):
@@ -121,6 +133,7 @@ def _parse_bool(val: Any, key: str) -> bool:
             return True
     raise ValueError(f"{key} 必须是布尔值")
 
+
 def _config_value(raw, key, default=None):
     if raw is None:
         return default
@@ -128,10 +141,12 @@ def _config_value(raw, key, default=None):
         return default
     return raw.get(key, default)
 
+
 def _mapping_section(raw, name):
     if raw is None:
         return {}
     return raw.get(name, {})
+
 
 def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
     """Check for $prompt or $prompt_file in command. Returns (has_prompt, has_prompt_file)."""
@@ -171,6 +186,7 @@ def _check_placeholder(command: str, ph: str, ph_len: int) -> tuple[bool, bool]:
         i += 1
     return has_prompt, has_prompt_file
 
+
 def _has_valid_expansion(command: str) -> bool:
     """命令里是否有会被实际替换的提示词占位符。
 
@@ -183,6 +199,7 @@ def _has_valid_expansion(command: str) -> bool:
 
     return command_receives_prompt(command)
 
+
 def _validate_expansion(cfg: Config) -> None:
     """命令模板必须含有会被实际替换的提示词占位符。
 
@@ -194,6 +211,7 @@ def _validate_expansion(cfg: Config) -> None:
     judge_command = cfg.rounds.judge_command
     if judge_command and not _has_valid_expansion(judge_command):
         raise ValueError("rounds.judge_command 必须包含会被实际替换")
+
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not command:
@@ -216,6 +234,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         if re.search(r'[&%^|]', resolved):
             raise ValueError(f"{field} 包含 $prompt_file，工作区路径必须不含 cmd 元字符")
 
+
 def _parse_words_config(raw, section):
     """Parse words configuration from raw YAML dict.
 
@@ -232,6 +251,7 @@ def _parse_words_config(raw, section):
     reuse_val = _config_value(raw, "reuse", True)
     reuse = _parse_bool(reuse_val, "words.reuse")
     return WordsConfig(count=count, batch=batch, pick=pick, reuse=reuse)
+
 
 def _parse_loop_config(raw, section):
     """Parse loop configuration from raw YAML dict.
@@ -250,6 +270,7 @@ def _parse_loop_config(raw, section):
             raise ValueError("loop.iterations 必须在 1 或更多")
     return LoopConfig(iterations=iterations)
 
+
 def _parse_agent_config(raw, section):
     """Parse agent configuration from raw YAML dict.
 
@@ -261,6 +282,7 @@ def _parse_agent_config(raw, section):
     command = _parse_str(_config_value(raw, "command", ""), "agent.command")
     timeout = _parse_float(_config_value(raw, "timeout", 1800.0), "agent.timeout")
     return AgentConfig(command=command, timeout=timeout)
+
 
 def _parse_rounds_config(raw, section):
     if raw is None:
@@ -296,26 +318,23 @@ def _parse_rounds_config(raw, section):
         repo=repo, judge_command=judge_command, judge_timeout=judge_timeout
     )
 
+
 def _parse_prompt_config(raw, section):
     if raw is None:
         raw = {}
     max_state_chars = _parse_int(_config_value(raw, "max_state_chars", 60000), "prompt.max_state_chars")
     return PromptConfig(max_state_chars=max_state_chars)
 
-def _parse_workspace(value: Any) -> str:
-    """Parse workspace path from config value.
 
-    If value is empty, returns current working directory.
-    """
+def _parse_workspace(value: Any) -> str:
     if value is None:
-        raise ValueError("workspace must be a string")
-    if isinstance(value, (str, int, float, bool)):
-        value_str = str(value)
-    else:
-        raise ValueError("workspace must be a string")
-    if not value_str:
-        return os.getcwd()
-    return value_str
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace")
+    return str(value)
+
 
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
@@ -324,6 +343,7 @@ def load_config(path: str) -> Config:
     if raw is None:
         raise FileNotFoundError(path)
     return _config_dict_to_obj(raw)
+
 
 def _config_dict_to_obj(raw: Any) -> Config:
     if raw is None:
@@ -355,6 +375,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     _validate(cfg)
     return cfg
 
+
 def _validate(cfg: Config) -> None:
     """Validate all Config fields: types and value ranges.
 
@@ -381,6 +402,7 @@ def _validate(cfg: Config) -> None:
     _validate_windows_specific(cfg)
     _validate_required_fields(cfg.rounds)
 
+
 def _validate_words(words: WordsConfig) -> None:
     """Validate words configuration fields.
 
@@ -393,6 +415,7 @@ def _validate_words(words: WordsConfig) -> None:
             raise ValueError(f"words.{name}")
     if not isinstance(words.reuse, bool):
         raise ValueError("words.reuse")
+
 
 def _validate_loop(loop: LoopConfig) -> None:
     """Validate loop iterations configuration.
@@ -409,6 +432,7 @@ def _validate_loop(loop: LoopConfig) -> None:
         # Python 的 range()/len() 无法表示超过平台 ssize_t 上限的轮数，
         # 必须在配置阶段拒绝，避免 runner 抛 OverflowError 或无限空转。
         raise ValueError("loop.iterations 超出平台 range 能够表示的范围")
+
 
 def _validate_rounds(rounds: RoundsConfig) -> None:
     if not isinstance(rounds.enabled, bool):
@@ -432,6 +456,7 @@ def _validate_rounds(rounds: RoundsConfig) -> None:
     if rounds.judge_command and ("$prompt" not in rounds.judge_command and "$prompt_file" not in rounds.judge_command):
         raise ValueError("judge_command")
 
+
 def _validate_agent(agent: AgentConfig) -> None:
     if not isinstance(agent.command, str):
         raise ValueError("agent.command")
@@ -440,11 +465,13 @@ def _validate_agent(agent: AgentConfig) -> None:
     if not _is_finite(agent.timeout) or agent.timeout <= 0:
         raise ValueError("agent.timeout")
 
+
 def _validate_prompt(prompt: PromptConfig) -> None:
     if not isinstance(prompt.max_state_chars, int) or isinstance(prompt.max_state_chars, bool):
         raise ValueError("prompt.max_state_chars")
     if prompt.max_state_chars <= 0:
         raise ValueError("prompt.max_state_chars 必须大于 0")
+
 
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
@@ -459,6 +486,7 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("tui")
     if not isinstance(cfg.color, bool):
         raise ValueError("color")
+
 
 def _validate_windows_specific(cfg: Config) -> None:
     if os.name != "nt":
@@ -480,6 +508,7 @@ def _validate_windows_specific(cfg: Config) -> None:
     except (NotImplementedError, AttributeError, ImportError):
         pass
 
+
 def _validate_required_fields(rounds: RoundsConfig) -> None:
     """Check that rounds fields capable of being file paths are set.
 
@@ -494,6 +523,7 @@ def _validate_required_fields(rounds: RoundsConfig) -> None:
         raise ValueError("rounds.repo")
     if rounds.judge_command is None:
         raise ValueError("rounds.judge_command")
+
 
 def find_config_path(path: Optional[str] = None) -> str:
     if path is None:
