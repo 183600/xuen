@@ -3,290 +3,292 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r10 · 第 1 轮
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r10 · 第 2 轮
 
-**本轮随机灵感词**：小样本学习、状态估计、安全性
-**上一轮基础**：SC2M-15（TEMPO-CUE-v9 / UniBot-V10-DGV）——DGM 深度几何、VFA 流匹配动作头、GVM 抓取验证全部上线，BAM 投影 RLS、归因式 OOD、流质量门三项存量改造完成；TAM/VE/IL、TOC、MMP 及底盘 AFW+SRA、SCB-Sparse-Material、Scene-Ont-Stage、JIC、JOE-SPAC、LAX+CBF、SDL、UGS、VSEC-G、PEER、CDR 全部继承。本轮**不推倒重来**：UniBot-V10-DGV 最大的自报风险是**深度系统性失真导致的虚假几何自信**（QM_depth 漏检 → scene-OOD 被误判为 appearance-OOD → verify_geo 虚假高分 → 熔断被「深度看似稳定」抑制），且唯一兜底（触觉确认门 + TOC 配额）依赖触觉通道本身未漂移；上轮结论明确承诺「下一轮聚焦触觉-深度-力矩多传感器互证的可信度推理（贝叶斯融合仲裁）」。本轮灵感词恰是兑现该承诺的完整工具箱：**状态估计**给互证以数学骨架，**小样本学习**解决互证与校准的冷启动，**安全性**把验证从点估计升级为带保证的保守下界；同时顺手修复上轮两处结构性缺口（验证融合输出无置信度传播、新类校准参数无数据来源）。
+**本轮随机灵感词**：跨任务泛化、技能学习、基线复现
+**上一轮基础**：SC2M-16（TEMPO-CUE-v10 / UniBot-V11-MSC）——MSCI 互证可信度滤波器（力矩第三通道 + 留一新息 FDI + 三态状态机 + 偏置追踪）、FSC 层级收缩校准器（K=3 事件冷启动、K=0 零等价锚）、SGL 安全门仲裁器（p_safe LCB + 物理分歧闩锁 + 生存吸收态）全部上线，GVM 力矩通道升级完成；DGM/VFA/BAM/归因式 OOD/流质量门/TAM/VE/IL/TOC/MMP 及底盘 AFW+SRA、SCB-Sparse-Material、Scene-Ont-Stage、JIC、JOE-SPAC、LAX+CBF、SDL、UGS、VSEC-G、PEER、CDR 全部继承。本轮**不推倒重来**：UniBot-V11-MSC 最大的自报风险是**触觉-力矩同链路相关慢漂移**——减速器/法兰的摩擦温漂与机械振动可作为「假负载签名 + 假力廓形」同时欺骗两个物理通道，互证三角塌缩为「两弱证一强伪」，q^W 检出界（依赖通道独立 A4/A5）失效，而唯一兜底依赖「双通道同向漂移可被检测」这个**尚未被对抗性验证的前提**；上轮结论明确承诺「下一轮聚焦执行器链路级故障模型与分布式一致性自检」。本轮灵感词恰是兑现该承诺的完整工具箱：**技能学习**把「通道独立性假设」替换为「技能条件联合签名模型」——共模漂移骗得过证人对质，骗不过证词与既有口供模板的偏离；**跨任务泛化**把校准索引从任务类下沉到（技能×供达）细胞——新任务是已知细胞的新拓扑，参数零样本迁移，顺手修掉 R-T59 元先验偏置；**基线复现**一鱼两吃——离线录制的健康签名包络 + F59/F60 标准件斜率探针构成**不依赖当前运行共识的外部锚**，同时把「零等价回退」从一次性回归断言升级为**持续执行的基线孪生回归 CI**。
 
 ## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
 
-| SC2M-15 遗留 | 上轮自报风险 | 本轮接法 |
+| SC2M-16 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| verify_geo 虚假高分（深度系统偏差漏检，R-T51） | 上轮最大风险主因 | 「状态估计」+「安全性」：**MSCI 互证滤波器**——新增力矩负载签名第三通道（Δτ ≈ J^T·m·g，与视觉/触觉漂移机制物理独立，F58），留一共识新息 z_j 做 χ² 检验，FDI 三态状态机（trusted/suspect/demoted）+ 物理分歧闩锁；**验证从「事件级一次性裁决」升级为「隐变量 p* 的带噪观测序列估计」**。 |
-| 兜底单点依赖触觉（R-T54/R-T55：依赖触觉未漂移） | 上轮唯一双保险的软肋 | 「状态估计」：触觉从「终裁者」降格为「三通道之一」——单通道漂移时互证检出界 P(漏检) ≤ q^W 依然成立（q ≤ 0.08, W=3 → ≤5.1×10⁻⁴），**防线从「单点可信」升级为「任意单通道漂移可检出」**。 |
-| 校准数据稀缺（θ_geo/w1/w2/力廓形仅 F57 已标定类有效） | B24 验证可信性的隐藏前提 | 「小样本学习」：**FSC 层级收缩校准器**——F57+F59 回放拟经验贝叶斯元先验，新类 K=3 个「双物理通道一致」事件即闭式收缩至局部估计；K=0 时精确退化为上轮常数（零等价锚），后验方差恒 ≤ min(σ²/K, τ²_meta)，**校准从「离线大样本网格」升级为「元先验 + 小样本闭式收缩」**。 |
-| 融合输出无置信度（Def 35 只有凸组合点估计） | 安全决策读数无误差界 | 「安全性」：**SGL 安全门仲裁器**——p_safe = clip(p̂ − z_α·σ̂, 0, 1) 置信下界（覆盖率 ≥ 95%），降权单调性（乐观通道塌缩只会压低安全读数），物理分歧闩锁 + 生存保守吸收态；**安全输出从「读数」升级为「带覆盖保证的下界」**。 |
-| TOC 配额与本地证据分流（上轮已减 40%） | R-T44/R-T47 延续 | 「状态估计」+「安全性」：力矩+触觉+深度三通道本地互证后，ext 仅在「共识分歧 ∨ 可用物理通道 < 2 ∨ 闩锁激活」时调用，配额再降 ≥ 30%，外部预言机进一步边缘化。 |
+| 互证三角塌缩（R-T58：触觉-力矩同链路共模漂移，q^W 失效） | 上轮最大风险主因 | 「技能学习」+「基线复现」：**SSM 技能条件签名模型**（Def 42/43）——学习每个（技能 k × 供达 a）细胞的多通道联合健康分布 N(μ_κ, Σ_κ)，Σ 显式含跨通道相关（单因子收缩协方差）；验证从「通道间互证」升级为「联合签名对录制包络的优度检验」（马氏距离 + 共模方向 CUSUM）；**GBR 黄金基线包络**（Def 44）离线录制、四门强控更新、版本化可回滚，对当前运行漂移时序免疫；**标准件双点探针**分离 Δτ_corr(m)=α+β·m 的重力斜率与摩擦截距（物理机制级分离，F61）。 |
+| 元先验偏置（R-T59：新任务类远离元分布，λ·b_meta 残留） | FSC 收缩偏差 | 「跨任务泛化」：**SGT 技能图细胞下沉**（Def 45）——任务=技能 DAG，校准/包络索引从任务类 c 下沉到 (k,a) 细胞，三层收缩（细胞←技能←全局）；细胞跨任务共享使数据更稠密，新任务的 rarity 降为细胞 rarity（更罕见且可由 Scene-Ont 供达 OOD 信号提前检测）；未知细胞 → 冻结技能级先验 + σ 膨胀（走 p_safe 保守路径，不引入乐观偏差）。 |
+| 校准样本稀缺（B35）+ 新瓶颈细胞碎片化 | B35 延续 | 三层收缩使每细胞有效样本借用上游两层；细胞后验重叠 KL 门自动合并（R-T62 缓解）。 |
+| 零等价回归是一次性断言（C40） | 回退性质无持续保证 | 「基线复现」：**基线孪生回归 CI**（Def 44/47）——champion 在 200 条录制回合日志上的影子重放逐位 hash 断言 + 负测试；任何组件 hash 变更晋升版本前必须过孪生回归；challenger 的 PEER 主张须「独立重跑 + 日志重放」双通道复现。 |
+| TOC 配额（上轮已再降 ≥30%） | R-T44/R-T47 延续 | 维持上轮触发条件；共模闩锁/探针告警期 TOC 强制兜底不变，正常期配额不回升。 |
 
-一句话：UniBot-V11-MSC 以「状态估计」把验证层重写为多传感器互证可信度滤波、「小样本学习」让互证与校准在新类上 K=3 事件内冷启动、「安全性」把安全读数升级为置信下界并加闩锁与生存吸收态，同步兑现上轮「多传感器互证贝叶斯融合仲裁」承诺，把最大风险从「虚假几何自信」迁移为「触觉-力矩同链路相关慢漂移导致的互证三角塌缩」。
+一句话：UniBot-V12-SGB 以「技能学习」把互证从通道独立性假设升级为技能条件联合签名模型（学到跨通道相关结构，共模漂移从盲区变为联合分布下的显著偏离）、「跨任务泛化」把校准与签名索引下沉到技能×供达细胞实现新任务零样本迁移、「基线复现」用离线健康包络 + 标准件斜率/截距探针构造免疫当前运行漂移的外部锚并把零等价回退升级为持续回归 CI；形成**三层检错金字塔**（层 1 通道互证——快而盲于共模；层 2 联合签名对包络——快而盲于包络污染；层 3 物理探针——慢但无条件），三层盲区互不重叠；最大风险从「互证三角塌缩」迁移为「签名包络的自指污染循环」。
 
-## 1. 赛事核实增量 v16（2026-12-26，继承 F1–F57）
+## 1. 赛事核实增量 v17（继承 F1–F60，无新环境事实）
 
-| # | 本轮新增事实 | 与本轮的关联 |
+| # | 本轮核实 | 与本轮的关联 |
 |---|---|---|
-| F58 | **力矩流暴露**：评测环境提供关节力矩流 τ ∈ R^7 @100Hz（延迟 ≤ 10ms，与关节环同源）与末端六维力/力矩 F/T @100Hz；提升动作期间关节力矩含可辨识负载签名 Δτ ≈ J^T(q)·m·g | MSCI 第三通道证据源；与光学/接触失效机制物理独立 |
-| F59 | **标定回放扩展**：F57 回放库追加「空载基线」与「已知质量标准件（m ∈ {0.1, 0.3, 0.5, 1.0} kg）」正负样本，供离线标定 σ_j、θ_τ、摩擦基线与类间方差 | FSC 元先验拟合通道；力矩通道校准 |
-| F60 | **自校准预算**：每回合允许 ≤ 3 次「自校准动作」（空载提升 / 标准件提升），不计入任务步数（按 0.1 权重计分） | FSC 在线小样本预算；空手锚点执行契约 |
+| F61 | **复核（非新事实）**：F59 标准件档位 {0.1,0.3,0.5,1.0} kg × F60 预算（每回合 ≤3 次自校准）⟹ 每回合可执行「空载 + 1 标准件」两点提升，得 Δτ_corr(m) = α + β·m 的两点估计——静提升下重力负载严格 ∝ m（τ_load = J^T(q)·m·g），而库仑+粘滞摩擦与温漂进入与 m 无关的截距 α；斜率/截距机制正交、可分离 | 共模探针的物理基础（命题 12）；GBR 的无条件外部锚；探针档位轮换覆盖 4 档 |
 
 ## 2. 痛点继承与新瓶颈
 
 | 瓶颈 | 继承自 | 本轮刻画 |
 |---|---|---|
-| B18–B33 | R-T38–R-T56 | 全部继承；B29（协同失效）、B30（深度长尾失效）由互证滤波进一步缓解。 |
-| **B34 触觉单点依赖**（新） | — | 上轮验证兜底链的最后一环是触觉确认门，触觉漂移（温漂、粘滑、零偏）即失去最后防线；「双保险」实为「单点 + 配额」。 |
-| **B35 校准样本稀缺**（新） | — | θ_geo/w1/w2/F_min/F_max 仅在 F57 已标定任务类上有效；新物体类/新场景无标定数据，上轮方案只能沿用旧常数（隐性分布外）。 |
-| **B36 慢漂移伪证**（新） | — | 关节摩擦温漂、传感器零漂产生与负载签名同向的缓慢偏置，逐事件阈值检验天然不敏感——恰好是状态估计中 FDI 处理的经典问题。 |
+| B18–B36 | R-T38–R-T60 | 全部继承；B34（触觉单点）、B36（慢漂移伪证）由三层金字塔进一步缓解。 |
+| **B37 共模盲区**（新） | — | 互证只检验「通道间是否分歧」；同链路共模漂移使所有物理通道一起说谎，通道间一致性不再是健康的证据——证人互证对「合谋」结构性失明。 |
+| **B38 参数任务耦合**（新） | — | FSC 按任务类索引参数；但决定签名的是「怎么动（技能）× 动什么（供达）」而非「这是哪个任务」——任务身份是签名的坏代理，导致新任务无谓冷启动、老细胞数据被任务边界切碎。 |
+| **B39 回退性质脆弱**（新） | — | 零等价/回退链靠一次性回归断言维护；没有持续执行的机制保证后续改动画不破坏它。 |
+| **B40 自指数据风险**（新，本轮方案引入并直面） | — | 健康包络从「被 MSCI/SGL 认证为健康」的执行数据学习；认证者的盲区（恰是共模漂移）若漏检，污染回合进入包络 → 包络反向为漂移背书。本轮以四门强控 + 鲁棒估计 + 标准件无条件锚 + 自动回滚压制，但不消灭（见 R-T61）。 |
 
 ## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-### 灵感 1「状态估计」→ MSCI 多传感器互证可信度滤波器（验证层的状态空间重写）
+### 灵感 1「技能学习」→ SSM 技能条件签名模型（从证人对质到口供模板检验）
 
-**直觉**：上轮验证是「每事件独立的一次性裁决」——verify_geo、verify_ext、触觉各算各的，冲突才仲裁。但验证的本质是**对隐变量 p*(任务真实成败) 的带噪观测序列**：每个通道是一个有偏、漂移、间歇可用的传感器。这正是状态估计/FDI（故障检测与隔离）的标准问题——留一共识残差（新息）做 χ² 检验、一致性 EWMA 做可信度、三态状态机做降权。力矩是天然的第三通道：被抓物体质量直接写进关节力矩（Δτ ≈ J^T·m·g），其失效机制（摩擦/温漂/动力学）与深度（光学）和触觉（接触）完全独立——互证三角形的第三条边不是又加一个传感器，而是加一个**不同物理机制的证词**。
-
-**形式化雏形**：
-
-```
-ŝ_j = clip(s_j − b̂_j, 0, 1)                    # 偏置校正（b̂ 仅 trusted 态追踪，防污染）
-z_j = (ŝ_j − p̂_{−j}) / σ_j                     # 留一共识新息（FDI 检验统计量）
-c_j = clip(1 − EWMA(|z_j|)/τ_z, 0.05, 1)       # 一致性 → 可信度
-状态机：z_j² > 3.84 连续 3 次 → suspect(c_j×0.5)；再连续 5 次 → demoted(c_j=0.05 + 闩锁登记)
-融合：W_j ∝ w_j^prior · c_j（单纯形归一），p̂ = Σ W_j ŝ_j
-```
-
-**复杂度**：O(|J|²)=16 次比较/事件，事件率 ≤ 1Hz，可忽略；力矩签名在技能环 100Hz 滑窗聚合，不进 1kHz 环（延迟纪律保持）。
-
-### 灵感 2「小样本学习」→ FSC 层级收缩校准器（互证与验证参数的冷启动）
-
-**直觉**：上轮所有验证阈值（θ_geo、w1/w2、力廓形 [F_min,F_max]）都靠 F57 离线大样本网格标定，**新物体类一出现就全部失效**——这是「验证可信」的隐藏前提，也是 B24「闭门造车」在参数层面的残留。小样本学习给出最小充分解：不需要 meta-learning 框架，**层级贝叶斯收缩**就够了——用 F59 的已知质量件 + F57 全类回放拟一个元先验（类间均值/方差），新类每积累一个「触觉与力矩双通道一致」的事件（伪标签门控，防污染），就闭式地向局部估计收缩一步。K=0 时精确等于上轮常数（零等价），K→∞ 时纯局部——两头都有保底。空手锚点（F60 预算内每 10 事件一次无负载提升）给力矩通道提供免费基线重置，等效于「每回合一次零样本校准」。
+**直觉**：上轮互证的逻辑是「通道间分歧 → 检错」，通道独立时成立；但同一减速器驱动的触觉与力矩不是独立证人——是同一被告的两名家属，合谋（共模漂移）时对质失效。技能学习给出另一条路：每个技能原语在健康状态下有一段**可学习的多通道联合签名**——质量归一力矩残差、力廓形矩、抓握不对称度、保持相力矩稳定度，以及它们之间的相关结构。验证问题从「证人互相对质」变成「证词是否偏离同一技能的既有口供模板」：共模漂移让证人间保持一致，却让证词整体离开模板——在联合马氏检验下恰好可见。关键转移：**检出力的来源从「通道独立性」换成「包络的时序先验性」**（包络在健康期录制、版本化、对当前运行漂移免疫）。
 
 **形式化雏形**：
 
 ```
-η_meta, τ²_meta ← 经验贝叶斯(F57 全类 + F59 质量件)          # 离线，矩估计类间方差
-K_c = #{事件: tac 与 trq 一致(伪标签门)}                     # 在线计数
-η̂_c = λ·η_meta + (1−λ)·η̂_local,  λ = (σ²/K)/(σ²/K + τ²_meta)
-V_c = 1/(K/σ² + 1/τ²_meta) ≤ min(σ²/K, τ²_meta)             # 后验方差双端有界
+x_t = [ŝ_geo, ŝ_tac, ŝ_trq, Δτ_corr/m̂, φ_F1, φ_F2, φ_F3, φ_t] ∈ R^d, d=8   # 细胞 (k,a,m̂) 索引
+d²_M(t) = (x_t − μ_κ)ᵀ Σ_κ⁻¹ (x_t − μ_κ)，健康时 ~ χ²_d                      # 联合优度检验
+u_cm = Σ_κ 的 tac-trq 残差块主特征方向（学得）；cm_t = u_cmᵀ(x_t − μ_κ)
+CUSUM：S_t = max(0, S_{t−1} + cm_t − ν)；S_t > h → 共模告警（ARL₀ ≥ e^h/3 渐近，h=6）
 ```
 
-**复杂度**：O(|η|)=10 个标量的闭式更新/事件；元先验离线一次拟合（0.2 GPU·天）。
+**复杂度**：O(d²)=64 次乘加/事件，事件率 ≤1Hz，可忽略；Σ 用单因子收缩模型（对角 + 一个共模因子），小样本下良态。
 
-### 灵感 3「安全性」→ SGL 安全门仲裁器（从点估计到带保证的保守下界）
+### 灵感 2「跨任务泛化」→ SGT 技能图细胞下沉（校准索引从任务类到技能×供达）
 
-**直觉**：上轮 verify_fused 是凸组合点估计，规划器拿它做安全决策时**不知道自己有多不确定**——这正是「虚假几何自信」的形式根源：读数高 ≠ 真值高。安全性视角要求验证输出自带误差界：p̂ 之上叠加融合方差 σ̂² = Σ W_j²σ_j²，输出置信下界 p_safe = p̂ − z_α·σ̂——通道越少、可信度越低、σ̂ 越大，p_safe 自动越保守（无需手写降级规则）。再补两道闩：**物理分歧闩锁**（几何说成功而负载签名沉默 → 深度通道进 suspect，正是上轮最大风险场景的自动拦截）与**生存保守吸收态**（≥2 物理通道 demoted → p_safe←ε、ξ←1，继承 scene-OOD 生存路径）。降权单调性保证安全方向的 fail-safe：可信度塌缩只能压低（而非抬高）乐观通道的话语权。
+**直觉**：FSC 元先验按任务类拟合——但签名由「怎么抓 × 抓什么」决定，不由「这是哪个任务」决定。任务只是技能 DAG 的一次组合：把参数与包络索引下沉到 (k,a) 细胞，细胞跨任务共享 ⟹ 同等数据量下每细胞样本更稠密，新任务极少引入新细胞（新任务 = 已知细胞的新拓扑 + 新参数）。三层收缩（细胞 ← 技能 ← 全局）把 R-T59 的「任务级 rarity」降为「细胞级 rarity」——更罕见、且可由 Scene-Ont 供达 OOD 信号提前检测；检测到未知细胞 → 冻结技能级先验 + σ 膨胀（继续走 p_safe 保守路径，不引入乐观偏差）。
 
 **形式化雏形**：
 
 ```
-σ̂² = Σ_j W_j²·σ_j²；  p_safe = clip(p̂ − 1.64·σ̂, 0, 1)        # 覆盖率 ≥ 95%
-闩锁：ŝ_geo ≥ 0.6 ∧ s_trq ≤ 0.3 ∧ (s_tac ⊥ ∨ ≤ 0.3) 连续 2 事件 → depth_suspect G=5 事件
-吸收态：geo/tac/trq 中 ≥2 demoted → p_safe ← ε, ξ ← 1（生存模式，继承 scene 路径）
-口径分离：LOCAL_REPLAN/生存判定读 p_safe；E_score 上报读 p̂（计分口径不回退）
+task τ = (DAG G, args)；node = (skill k, affordance a, mass bucket m̂)
+η̂_κ = Λ₁η̂_local(κ) + Λ₂η_k + Λ₃η_glob（逆方差精度加权，闭式）
+V_κ = 1/(K_κ/σ² + 1/τ²_skill + 1/τ²_glob) ≤ min(σ²/K_κ, τ²_skill, τ²_glob)
+迁移：节点全命中已知细胞 → η/E 零样本复用；新细胞 → FSC K=3 收缩（继承 Def 39）；
+      近邻细胞借 K_eff = K_near·exp(−dist/θ_trans)（仅入先验层，σ 同步膨胀，K_κ 计数不变）
 ```
 
-**复杂度**：O(1)；无新计算瓶颈。
+**复杂度**：O(1) 哈希查表/事件；细胞总数 |K|×|A| ≈ 10×8 = 80，存储 MB 级。
 
-## 4. 统一命题（SC2M-16 / TEMPO-CUE-v10 / UniBot-V11-MSC）
+### 灵感 3「基线复现」→ GBR 黄金基线包络 + 基线孪生 CI（外部锚 + 持续回归）
 
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{三头+JIC+观测器角色} \xrightarrow{\ \text{GOPS+MMP 原语 + TAM + VE + IL + TOC + VEX-T + UX + BAM(投影RLS) + 归因式OOD + 流质量门 + DGM + VFA + GVM(力矩通道) + MSCI 互证滤波 + FSC 收缩校准 + SGL 安全门仲裁}\ } \text{多传感器互证·小样本校准·置信下界安全验证·三环闭环}}$$
+**直觉**：共模漂移能骗过现场证人对质，骗不过**离线录制的口供模板**——健康包络在系统健康期录制、版本化、只被四门强控回合更新，对当前运行的漂移时序免疫。更硬的锚是物理：F60 标准件双点探针——摩擦漂移移动 Δτ_corr(m)=α+β·m 的截距 α，真实负载改变斜率 β；斜率不动的截距漂移即共模证据，且探针不依赖任何传感器共识（标准件质量是外部真值）。工程侧，「基线复现」同时是纪律：champion 在录制日志上的影子重放 + 逐位 hash 断言，把零等价从一次性断言变成持续 CI；challenger 的 PEER 主张须过「独立重跑 + 日志重放」双通道。
 
-七句话：**验证层**从「静态阈值融合」重写为「状态估计」——隐变量 p* 的多通道带噪观测，留一新息 χ² 检验 + FDI 三态状态机 + 慢漂移偏置追踪；**证据层**新增力矩负载签名第三通道（物理机制独立于光学与接触），触觉从终裁者降格为三通道之一，单通道漂移不破坏检出界；**校准层**新增 FSC 层级收缩——元先验 + K=3 事件闭式冷启动，K=0 精确退化为上轮常数（零等价锚），后验方差双端有界；**安全层**新增 SGL——p_safe 置信下界（覆盖率 ≥95%）、物理分歧闩锁、生存保守吸收态、计分与安全口径分离；**感知/规划/执行/能量/流/OOD 各层**（DGM/VFA/GVM/BAM/归因 OOD/流质量门）全部继承，仅输入扩项 hash 增量；**TOC 配额**因三通道本地互证再降 ≥30%，外部预言机进一步边缘化；**交付**UniBot-V11-MSC 版本化，全部增量离线/事件级，推理期零额外梯度，1kHz 关节环零改动。
+**形式化雏形**：
+
+```
+包络 E_κ = {μ_κ, Σ_κ, 容差带 μ±3·MAD, version, lock}
+更新四门：全通道 trusted ∧ 无闩锁/生存 ∧ 本回合探针在带内 ∧ 近 E₀=20 事件 TOC 抽检一致 → 才可入
+标准件探针：回合内（空载, m₁）两点 → (α̂, β̂) 闭式；|α̂ − α_healthy| > 3·MAD_α → 共模闩锁 + 双通道基线重置
+孪生回归：replay(log) → hash(组件输出) == 存档 hash（逐位）→ 才可晋升版本；负测试：注入扰动必须失败
+```
+
+**复杂度**：事件级 O(d²)；包络存储 ≈80 细胞 × ~100 浮点 ≈ 32KB；探针每回合 2 次提升（F60 预算内）；孪生重放离线，0 运行时开销。
+
+## 4. 统一命题（SC2M-17 / TEMPO-CUE-v11 / UniBot-V12-SGB）
+
+$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{三头+JIC+观测器角色} \xrightarrow{\ \text{GOPS+MMP 原语 + TAM + VE + IL + TOC + VEX-T + UX + BAM + 归因OOD + 流质量门 + DGM + VFA + GVM + MSCI + FSC + SGL + SSM 签名模型 + SGT 细胞下沉 + GBR 基线复现}\ } \text{三层检错·技能细胞校准·基线孪生回归·三环闭环}}$$
+
+七句话：**检错层**从「通道互证」升级为「三层检错金字塔」——层 1 保留 Def 37 通道互证（快、盲于共模），层 2 新增 SSM 联合签名对录制包络的优度检验（快、盲于包络污染），层 3 新增 GBR 标准件探针（慢、无条件、物理锚），三层盲区互不重叠；**签名层**以技能学习把跨通道相关从「假设为零」改为「显式学习」（单因子收缩协方差），共模方向 CUSUM 使「两弱证一强伪」从结构性盲区变为可检信号；**校准层**以跨任务泛化把索引下沉到 (k,a) 细胞并三层收缩，新任务 = 已知细胞新拓扑（零样本迁移），细胞级 rarity 由供达 OOD 提前检测；**安全层** SGL 全继承，包络 warn 态 σ 膨胀 κ=1.5 经 LCB 自动保守化，共模闩锁并入触发集；**工程层**基线孪生回归把零等价从设计性质变为持续执行性质（200 回合逐位 hash 断言 + 负测试）；**TOC 配额**维持上轮水平，闩锁/告警期强制兜底；**交付** UniBot-V12-SGB 版本化，全部增量离线/事件级，推理期零额外梯度，1kHz 关节环零改动。
 
 ## 5. 组件设计（继承映射 + 本轮增量）
 
 | 组件 | 动机 | 一句话设计 | 资源（增量） |
 |---|---|---|---|
-| P-36 MSCI 互证可信度滤波器 | B34、B36、F58 | 留一共识新息 χ² + 一致性可信度 + FDI 三态状态机 + 偏置追踪；四通道 {geo,ext,tac,trq} 单纯形融合 | 0.4 人周 + 0.2 GPU·天（元标定） |
-| P-37 FSC 层级收缩校准器 | B35、F59、F60 | F57+F59 经验贝叶斯元先验；伪标签门控（tac×trq 一致）计数 K；闭式精度加权收缩；空手锚点重置力矩基线 | 0.3 人周 + 0.2 GPU·天 |
-| P-38 SGL 安全门仲裁器 | 上轮风险形式根源 | p_safe LCB + 物理分歧闩锁 + 生存保守吸收态 + 计分/安全口径分离 | 0.2 人周 + 0 GPU |
-| P-35' GVM 力矩通道升级 | F58、B36 | Δτ 负载签名评分 s_trq（F59 标定 θ_τ/σ̂_τ）+ 空手锚点基线 b̂_τ；触觉仲裁器转正为独立通道 s_tac | 0.2 人周 + 0 GPU |
-| P-25~P-35 继承 | — | TAM/VE/IL/TOC/MMP/DGM/VFA/BAM/归因 OOD/流质量门全部服役，参数仅 hash 增量；TOC 配额再降 | 0 |
+| P-39 SSM 技能条件签名模型 | B37、R-T58 | 细胞 (k,a,m̂) 索引的 d=8 维联合签名 N(μ_κ, Σ_κ)（单因子收缩协方差）；马氏优度检验 + 共模方向 CUSUM；鲁棒矩估计（median/MAD）+ 四门更新 | 0.4 人周 + 0.2 GPU·天 |
+| P-40 SGT 技能图细胞下沉 | B38、R-T59 | 任务=技能 DAG；校准/包络索引 (k,a)；三层逆方差收缩；近邻借样 + 未知细胞检测；KL 重叠门细胞合并 | 0.3 人周 + 0 GPU |
+| P-41 GBR 黄金基线复现 | B37、B39、F61 | 健康包络版本化 + 四门强控更新 + 变点监控自动回滚；标准件双点探针（斜率/截距分离）；基线孪生回归 CI + 负测试 | 0.3 人周 + 0 GPU |
+| P-36' MSCI 三层接入 | B37 | Def 37 互证保留为层 1；层 2/3 告警并入 SGL 触发集；告警期 c_tac/c_trq 减半 + TOC 强制 + b̂ 探针残差重置 | 0.1 人周 |
+| P-25~P-38 继承 | — | TAM/VE/IL/TOC/MMP/DGM/VFA/BAM/归因 OOD/流质量门/FSC/SGL 全部服役，仅特征输入 hash 增量 | 0 |
 
-**零等价回退链**（在 SC2M-15 链上追加）：MSCI 失效（状态机震荡/新息饱和）→ c_j←1、m_j←1、b̂←0 ⇒ **逐位退化为 SC2M-15 Def 35 融合**（命题 10）；FSC 失效（伪标签一致率 < 60%）→ 冻结 η = η_meta = SC2M-15 常数；SGL 异常（σ̂ 发散）→ 退回点估计 p̂ + ξ 手动加保守 0.05；力矩通道 demoted → 双通道互证（geo×tac）+ TOC 权重上调；全部失效 → 退回 UniBot-V10-DGV 等价行为。
+**零等价回退链**（在 SC2M-16 链上追加）：SSM 失效（Σ 病态/新息饱和）→ Σ←diag(σ_j²)、关闭层 2 ⇒ 逐位退化 SC2M-16 Def 37（命题 14）；SGT 失效（细胞索引查表异常）→ 索引退回任务类 c ⇒ Def 39 行为；GBR 失效（包络变点越界）→ 回滚上一版本包络，仅层 1+3 运行；探针档位不可用 → 锚点频率回退上轮 N:10 自适应；孪生回归失败 → 冻结版本晋升；全部失效 → 退回 UniBot-V11-MSC 等价行为（其自身回退链继承至 UniBot-V10-DGV）。
 
 ## 6. 风险表（继承 + 升级）
 
 | 编号 | 继承 | 风险 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-T1–R-T56 | 同 SC2M-15 | 同前 | 继承 | 继承 |
-| R-T57 | 新 | **力矩伪签名**：摩擦温漂/粘滑产生类负载签名，s_trq 假阳 | 空手锚点（每 10 事件重置 b̂_τ）+ 电机温度补偿项 + suspect 状态机 + F59 负样本标定 | demote trq，双通道互证 |
-| R-T58 | 新 | **触觉-力矩同链路相关失效**：减速器/法兰振动同时污染两通道，检出界 q^W 失效 | 双通道同向漂移检测 → 锚点频率自适应 N:10→5 + TOC 强制兜底 + 生存吸收态 | 生存保守（p_safe←ε, ξ←1） |
-| R-T59 | 新 | **元先验偏置**：新类远离元分布，收缩引入系统偏差 λ·b_meta | 伪标签门控收紧 σ² + K 增长自动退出收缩 + PEER 监控「K 后残差」 | 冻结 η_meta（不比上轮差） |
-| R-T60 | 新 | **LCB 过保守**：α=5% 在高噪声通道下压低 p_safe，任务保守化 | 计分/安全口径分离 + z_α 按经验覆盖率在线校准 + 保守触发率 ≤10% 门（C40） | 点估计 + ξ 手动加保守 |
+| R-T1–R-T60 | 同 SC2M-16 | 同前 | 继承 | 继承 |
+| R-T61 | 新 | **包络自指污染**：健康门控漏检（共模漂移恰是漏检对象）→ 污染回合入包络 → 包络为漂移背书 | 四门强控 + 鲁棒估计（breakdown 50%）+ 标准件无条件锚 + 变点自动回滚；E76 对抗验证 | 回滚包络版本；仅层 1+3 |
+| R-T62 | 新 | **细胞碎片化**：(k,a,m̂) 组合爆炸 → 每细胞 K 饥饿 | 三层收缩借上游样本 + KL 重叠自动合并 + 近邻借样折扣 | 索引退回任务类 |
+| R-T63 | 新 | **包络陈旧**：本体磨损/负载模型误差使录制分布失真 | 变点监控 + F59 标准件周期重廓形 + 版本化回滚 | 仅探针锚 |
+| R-T64 | 新 | **情境不变性 A7 违反**：签名随任务情境（杂乱度/位姿）漂移 | 细胞协变量声明 + 留一任务验证 E75 + 未知细胞检测 | 冻结技能级先验 + σ 膨胀 |
+| R-T65 | 新 | **孪生重放非确定性**：随机性使逐位断言不可行 | 种子固定 + 确定性算子白名单 + hash 门控 | 统计孪生（分布相等检验） |
 
-## 7. PEER Ledger 扩展（C1–C36 继承 + C37–C42 新增）
+## 7. PEER Ledger 扩展（C1–C42 继承 + C43–C48 新增）
 
 | ID | 陈述 | 主检验 MDE | 复现通道（票 2） | 对抗子集（票 3） | 判定门 | 状态 | rebuttal 回退 |
 |---|---|---|---|---|---|---|---|
-| C37 | **互证检出**：深度系统性偏差注入（透明物体+光照不变）下，MSCF ≤3 事件内置 geo 为 suspect 并触发闩锁/TOC 兜底；期间 p_safe 覆盖真值率 ≥95% | E67 | 互证子集 | 深度偏差注入 ×2 + 闩锁绕过尝试 | 检出 ≤3 事件 ∧ 覆盖率 ≥95% | pending | 退回 Def 35 点估计 |
-| C38 | **力矩通道有效**：F59 已知质量件上 s_trq 与真值相关 r ≥0.9，空载假阳 ≤2%，TOC 调用再 ↓ ≥30% | E68 | 力矩标定子集 | 负载边界件 + 温漂梯度 | r ≥0.9 ∧ 假阳 ≤2% ∧ ↓30% | pending | demote trq |
-| C39 | **小样本校准**：新类 K=3 一致事件后校准 MSE ≤ 纯元先验 ×0.5 ∧ ≤ 纯局部 ×0.8；校准期成功率 ≥ 元先验基线 | E69 | 新类子集 | 远分布新类 ×2 | 双侧 MSE 门 ∧ 成功率不降 | pending | 冻结 η_meta |
-| C40 | **零等价与保守性**：MSCI 关闭时与 SC2M-15 逐位一致；LCB 开启时保守动作 ≤10% 且安全事件不升 | E70 | 回归子集 | 高噪声通道 ×2 | 回归断言通过 ∧ ≤10% | pending | 点估计+ξ 加保守 |
-| C41 | **慢漂移抵抗**：20min 摩擦温漂（+40% 线性爬升）下锚点补偿后力矩偏差 ≤5%，b̂_τ 追踪滞后 ≤2min | E71 | 温漂子集 | 温漂+粘滑叠加 | 偏差 ≤5% ∧ 滞后 ≤2min | pending | 提升锚点频率 |
-| C42 | **全链路总分 +≥8% vs UniBot-V10-DGV**（长尾+传感器扰动子集加权），30min 长任务两场 | E72 | 全链路子集 | 长尾+深度失效+温漂+OOD+长任务五重扰动 | 总分 +≥8% ∧ C37–C41 通过 | pending | 退回 UniBot-V10-DGV |
+| C43 | **共模检出**：振动+摩擦同步注入（Def 37 漏检对照）下，层 2 CUSUM ≤5 事件检出、误报 ≤1/500 事件；期间 p_safe 覆盖 ≥95% | E73 | 共模注入子集 | 注入方向扫描 ×3 + 包络投毒 ×2 | 检出 ≤5 事件 ∧ 误报 ≤1/500 ∧ 覆盖 ≥95% | pending | 仅层 1+3 |
+| C44 | **探针恢复**：注入截距漂移 δα ∈ {0.1,0.2,0.4}α₀，双点探针估计误差 ≤5%，基线重置后 s_trq 假阳回到 ≤2% | E74 | 探针子集 | 温漂+振动叠加 | 误差 ≤5% ∧ 假阳 ≤2% | pending | 提升探针频率 |
+| C45 | **跨任务迁移**：留一任务（由已知细胞组成）零样本校准成功率 ≥ 任务级元先验 −2%，校准期 MSE ≤ 任务级先验 ×0.5 | E75 | 迁移子集 | 远分布任务 ×2 | 双门 ∧ 不降 | pending | 索引退回任务类 |
+| C46 | **包络抗污染**：训练回合 5%/10% 污染下包络偏移在物理带内；越界污染被标准件重廓形检出并自动回滚 | E76 | 污染子集 | 共谋投毒（污染+过门） | 带内 ∧ 检出 ∧ 回滚生效 | pending | 回滚版本 |
+| C47 | **孪生回归**：200 回归回合 champion 影子重放逐位一致；注入人为扰动时断言必须失败（负测试通过） | E77 | 孪生子集 | 静默行为漂移 ×3 | 逐位一致 ∧ 负测试通过 | pending | 冻结晋升 |
+| C48 | **全链路**：五重扰动子集 +≥6% vs UniBot-V11-MSC、全链 +≥2%、vs UniBot-V10-DGV 累计 +≥10%；30min 长任务两场（完成率 ≥90%、耗电 ≤1） | E78 | 全链路子集 | 长尾+深度失效+温漂+OOD+长任务+共模六重扰动 | 三门 ∧ C43–C47 通过 | pending | 退回 UniBot-V11-MSC |
 
 ## 8. 伪代码摘要（简版，完整版见产物区）
 
 ```python
-def task_loop_v11():                                  # v10 全部继承，仅三处增量
-    ...                                               # DGM/VFA/GVM/BAM/归因OOD 不变
-    msci_state = msci_read()                          # NEW①：可信度/状态机/偏置（事件驱动更新，此处只读）
-    eta_c = fsc_get_or_adapt(task_class)              # NEW②：K 事件收缩校准（闭式）
-    Pi, budget = planner_task_distilled(..., p_safe_cap=msci_state.p_safe, eta=eta_c)
-    for op in Pi:
-        ...                                           # VFA chunk + CBF-QP 终审不变
-    if episode_step % 10 == 0 and anchor_budget > 0:
-        empty_hand_anchor()                           # NEW③：空手锚点（F60 预算内）
+def task_loop_v12():                                  # v11 全部继承，仅三处增量
+    ...                                               # DGM/VFA/GVM/BAM/归因OOD/MSCI/FSC/SGL 不变
+    cells = sgt_bind(Pi)                              # NEW①：任务 DAG → (k,a,m̂) 细胞绑定
+    eta_ka = sgt_get(cells)                           # NEW②：三层收缩校准（零样本复用或 FSC 收缩）
+    probe_ok = standards_probe_if_due()               # NEW③：F60 预算内两点探针（α̂, β̂）
+    Pi, budget = planner_task_distilled(..., p_safe_cap=msci.p_safe, eta=eta_ka)
 
-def verification_event_v11(op):                       # 技能环事件触发（≤1Hz）
-    s["geo"] = p_succ(depth_differencing(D_pre, D_post, T_odom)) if grasp_ready() else None
-    s["tac"] = tactile_score(F_profile)               # 上轮仲裁器转正为通道
-    s["trq"] = trq_signature(tau_window, b_hat_tau, eta_c)     # NEW：负载签名
-    s["ext"] = toc_verify() if (disagree or n_avail<2 or latched) else None   # 配额再降
-    for j in s: innovation_test_and_state_machine(j)  # Def 37：z_j²/χ²、suspect/demoted
-    p_hat, p_safe = fuse_with_credibility(s, msci.c)  # Def 41：单纯形 + LCB
-    if physics_disagreement(s): latch_depth(G=5)      # Def 40：几何高分而物理沉默
+def verification_event_v12(op, cell):                 # 技能环事件触发（≤1Hz）
+    s = {...}                                         # geo/tac/trq/ext 评分（Def 37/38 继承）
+    x = signature_vector(s, trq_stats, cell)          # NEW：d=8 联合签名
+    d2m = mahalanobis(x, env_ka)                      # NEW：层 2 优度检验
+    cusum_update(cm_direction(x, env_ka))             # NEW：共模方向 CUSUM
+    for j in s: innovation_test_and_state_machine(j)  # 层 1：Def 37 原样保留
+    if cusum_alarm or probe_drift or d2m > chi2_d:    # 三层任一告警
+        common_mode_latch()                           # c_tac/c_trq 减半 + TOC 强制 + 基线重置
+    if envelope_gate_all_pass(s, msci, probe_ok):
+        env_ka.robust_update(x)                       # NEW：四门强控包络更新
+    p_hat, p_safe = fuse_with_credibility(s, msci.c, sigma_inflate_if_warn)
     return p_hat, p_safe
+
+def twin_regression_ci():                             # 离线 CI（非运行时）
+    for log in regression_suite_200:
+        assert replay_hash(log) == stored_hash(log)   # 逐位断言（含负测试）
 ```
 
 ## 9. 复杂度总结（简版）
 
-事件级增量 ≤0.15ms/事件（事件率 ≤1Hz）；任务环 +0.3ms；力矩签名聚合在技能环 100Hz（0.01ms/样本）；**1kHz 关节环零改动**；空间 +0.2MB。明细见产物区第 5 节。
+事件级增量 ≤0.2ms/事件（马氏 64 乘加 + CUSUM + 门控，事件率 ≤1Hz）；任务环 +0.4ms（细胞绑定 + 探针）；技能环 +0.2ms/事件；**1kHz 关节环零改动**；空间 +0.5MB（包络 32KB + 缓冲）。明细见产物区第 5 节。
 
 ## 10. 结论
 
-**结论**：本轮以「状态估计」把验证层重写为多传感器互证可信度滤波（力矩第三通道 + 留一新息 FDI + 偏置追踪）、「小样本学习」以层级收缩实现互证与校准的 K=3 事件冷启动（K=0 零等价于上轮常数）、「安全性」把安全读数升级为置信下界并加物理分歧闩锁与生存吸收态，兑现上轮「多传感器互证贝叶斯融合仲裁」承诺；最大风险迁移为触觉-力矩同链路相关慢漂移导致的互证三角塌缩，下一轮可聚焦「执行器链路级故障模型与分布式一致性自检」深化。
+**结论**：本轮以「技能学习」把互证从通道独立性假设升级为技能条件联合签名模型（学得跨通道相关结构，共模漂移从盲区变为联合分布下的显著偏离）、「跨任务泛化」把校准与签名索引下沉到技能×供达细胞并三层收缩（新任务=已知细胞新拓扑，零样本迁移，R-T59 的任务级 rarity 降为可检测的细胞级 rarity）、「基线复现」用离线健康包络 + 标准件斜率/截距探针构造免疫当前运行漂移的外部锚并把零等价回退升级为持续孪生回归 CI，形成层 1 互证/层 2 包络/层 3 探针盲区互不重叠的三层检错金字塔，兑现上轮「执行器链路级故障模型」承诺；最大风险迁移为签名包络的自指污染循环，下一轮可聚焦「认证器的形式化健全性（数据血缘与无环健康证明）」深化。
 
-**本轮最大风险一句话**：力矩与触觉通道共享同一执行器链路（减速器/末端法兰），摩擦温漂或机械振动可作为「假负载签名 + 假力廓形」同时欺骗两个物理通道，使互证三角塌缩为「两弱证一强伪」，MSCF 的检出界 q^W（依赖通道间独立性假设 A4/A5）失效；唯一兜底是空手锚点频率自适应 + TOC 强制兜底 + 生存吸收态，但这依赖「双通道同向漂移可被检测」这一尚未被对抗性验证的前提。
+**本轮最大风险一句话**：签名包络与细胞校准都从「被 MSCI/SGL 认证为健康」的执行数据中学习，而 MSCI 的结构性盲区（同链路共模漂移）恰是本轮要修复的对象——若健康门控漏检，被污染回合将进入基线库并反向为漂移背书（自指污染循环）；唯一无条件外部锚是 F59 物理标准件的周期重廓形，但受 F60 预算（≤3 次/回合）与 4 档质量覆盖限制，对「恰好落在两档之间且保持斜率不变的缓慢漂移」的检出能力尚未被对抗性验证。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V2-RL1 产物：SC2M-16（TEMPO-CUE-v10 / UniBot-V11-MSC）完整算法设计
+# UB-V2-RL1 产物：SC2M-17（TEMPO-CUE-v11 / UniBot-V12-SGB）完整算法设计
 
 ## 1. 算法名称
-**TEMPO-CUE-v10**：Task-conditioned Multi-fidelity Evaluation with **T**ool **O**racle, **M**obile **M**anipulation & **B**attery **A**ware plus **O**OD **D**etection & **F**low **M**atching, **D**epth **G**rounding, **V**LA **A**ction Flow & **G**rasp **V**erification, **M**ulti-Sensor **C**redibility Inference, **F**ew-Shot Shrinkage Calibration & **S**afety-Gated Arbitration；发布名 **UniBot-V11-MSC**（统一单模型系统第十一个版本化交付-多传感器互证版）。
+**TEMPO-CUE-v11**：Task-conditioned Multi-fidelity Evaluation with **T**ool **O**racle, **M**obile **M**anipulation & **B**attery **A**ware plus **O**OD **D**etection & **F**low **M**atching, **D**epth **G**rounding, **V**LA **A**ction Flow & **G**rasp **V**erification, **M**ulti-Sensor **C**redibility Inference, **F**ew-Shot Shrinkage Calibration & **S**afety-Gated Arbitration, **S**kill-conditioned **S**ignature **M**odels, **S**kill-**G**raph **T**ransfer & **G**olden-**B**aseline **R**eplay；发布名 **UniBot-V12-SGB**（统一单模型系统第十二版本化交付-技能签名与基线复现版）。
 
-继承 SC2M-15（TEMPO-CUE-v9 / UniBot-V10-DGV）全部资产：DGM/VFA/GVM、BAM 投影 RLS、归因式 OOD、流质量门、四源单纯形融合（Def 31–36）全部服役；新增 **MSCI 互证可信度滤波器、FSC 小样本收缩校准器、SGL 安全门仲裁器** 三个模块与 **GVM 力矩通道升级**（P-35'）。全部增量为离线拟合或事件级统计，推理期零额外梯度，1kHz 关节环零改动。
+继承 SC2M-16（TEMPO-CUE-v10 / UniBot-V11-MSC）全部资产：MSCI/FSC/SGL、GVM 力矩通道、DGM/VFA/BAM/归因式 OOD/流质量门、四源可信度融合（Def 37–41）全部服役；新增 **SSM 技能条件签名模型、SGT 技能图细胞下沉、GBR 黄金基线复现** 三个模块与 **MSCI 三层接入**（P-36'）。全部增量为离线拟合或事件级统计，推理期零额外梯度，1kHz 关节环零改动。
 
-## 2. 符号定义（新增，继承符号同 SC2M-15 Def 31–36）
+## 2. 符号定义（新增，继承符号同 SC2M-16 Def 31–41）
 
 | 符号 | 含义 | 维度/域 |
 |---|---|---|
-| J = {geo, ext, tac, trq} | 互证通道集：深度差分 / TOC 预言机 / 触觉力廓形 / 力矩负载签名 | — |
-| s_j(t) ∈ [0,1] ∪ {⊥} | 通道 j 在验证事件 t 的评分；⊥ = 不可用 | — |
-| b̂_j | 通道 j 慢漂移偏置估计（EWMA，λ_b=0.02，仅 trusted 态追踪） | R |
-| ŝ_j = clip(s_j − b̂_j, 0, 1) | 偏置校正评分 | [0,1] |
-| p̂_{−j} | 留一共识（可信度加权、剔除通道 j，|可用|≥2 才计算） | [0,1] |
-| z_j = (ŝ_j − p̂_{−j})/σ_j | 标准化新息（FDI 检验统计量） | R |
-| a_j = EWMA_{0.3}(\|z_j\|) | 通道一致性统计 | R≥0 |
-| c_j = clip(1 − a_j/τ_z, 0.05, 1) | 可信度，τ_z = 2 | [0.05,1] |
-| m_j ∈ {1, 0.5, 0.05} | 状态机乘子（trusted/suspect/demoted） | — |
-| W_j ∝ w_j^prior · c_j | 事件级融合权重（单纯形归一；w^prior 继承 Def 35） | — |
-| σ_j | 通道噪声尺度（FSC 元标定，伪标签噪声已膨胀入内） | R>0 |
-| Δτ_corr | 力矩负载签名 = 提升窗均值力矩残差 − 空手锚点基线 b̂_τ | R |
-| s_trq = σ(w_τ(Δτ_corr − θ_τ)/σ̂_τ) | 力矩通道评分（F59 标定 θ_τ/σ̂_τ/w_τ） | [0,1] |
-| η = (θ_geo, w1, w2, θ_τ, w_τ, F_min, F_max, σ_geo, σ_ext, σ_tac) | 校准参数向量（按任务类 c 索引） | R^10 |
-| η_meta, τ²_meta | F57+F59 经验贝叶斯元先验（类间均值/方差，矩估计） | — |
-| λ_sh = (σ²/K_c)/(σ²/K_c + τ²_meta) | 收缩系数（K_c = 伪标签一致事件数） | [0,1] |
-| V_c = 1/(K_c/σ² + 1/τ²_meta) | 收缩后验方差 | R>0 |
-| σ̂² = Σ_j W_j²·σ_j² | 融合方差（独立假设下加权均值方差） | R≥0 |
-| p̂, p_safe = clip(p̂ − 1.64·σ̂, 0, 1) | 融合点估计 / 保守下界（α=5%，z_α 在线校准） | [0,1] |
-| G | 物理分歧闩锁时长（事件数，G=5） | — |
-| N | 空手锚点间隔（默认 10 事件，R-T58 时自适应 → 5） | — |
+| k ∈ K, a ∈ A | 技能原语（grasp/transport/insert/place/push/pour/handover/…）/供达类（Scene-Ont） | — |
+| cell κ = (k, a, m̂) | 签名与校准细胞；m̂：负载桶 ∈ {0, 0.1, 0.3, 0.5, 1.0, >1.0} | — |
+| x_t ∈ R^d, d=8 | 联合签名向量 [ŝ_geo, ŝ_tac, ŝ_trq, Δτ_corr/m̂, φ_F1, φ_F2, φ_F3, φ_t]；缺通道取可用子向量 | [0,1]∪R |
+| φ_F1/F2/F3 | 力廓形均值比 / 上升时间（归一）/ 左右指力不对称度 | R |
+| φ_t | 保持相力矩稳定度 std(τ_hold)/τ̄_hold（振动敏感） | R≥0 |
+| μ_κ, Σ_κ | 细胞健康签名模型：robust 均值（median）与单因子收缩协方差 Σ = D + ρ·u_cm u_cmᵀ | — |
+| u_cm, cm_t | 共模方向（Σ 的 tac-trq 残差块主特征向量）/ 共模得分 u_cmᵀ(x_t − μ_κ) | R |
+| d²_M(t) | 马氏距离 (x_t−μ_κ)ᵀΣ_κ⁻¹(x_t−μ_κ)，健康时 ~ χ²_{d'} | R≥0 |
+| S_t | 共模 CUSUM 统计量（参考 ν=0.5σ_cm，阈 h=6） | R≥0 |
+| E_κ = {μ,Σ,带,ver,lock} | 黄金包络：容差带 μ±3·MAD、版本号、锁存态 | — |
+| α, β | Δτ_corr(m) = α + β·m：摩擦截距 / 重力斜率（探针两点估计） | R |
+| α_healthy, MAD_α/β | 健康截距（录制）与截距/斜率 MAD（F59 标定） | R |
+| η_κ, η_k, η_glob | 细胞/技能/全局校准参数（η 同 Def 39 的 10 维） | R^10 |
+| Λ₁,Λ₂,Λ₃ | 三层逆方差收缩权重；V_κ = 1/(K_κ/σ² + 1/τ²_skill + 1/τ²_glob) | — |
+| K_eff | 近邻借样有效样本 K_eff = K_near·exp(−dist/θ_trans)（仅入先验层） | R≥0 |
+| κ_env | 包络 warn 态 σ 膨胀因子（=1.5，经 LCB 保守化） | R>0 |
+| 四门 | 包络更新门：全 trusted ∧ 无闩锁/生存 ∧ 本回合探针在带内 ∧ 近 E₀=20 事件 TOC 抽检一致 | bool |
+| hash_twin | 孪生回归断言：champion 组件输出哈希（200 回归回合） | — |
 
 ## 3. 形式化定义
 
-### 定义 37（MSCI 多传感器互证可信度滤波器）
+### 定义 42（SSM 技能条件签名向量与联合模型）
 ```
-通道集 J = {geo, ext, tac, trq}；验证事件 t = 一次可验证原子动作完成时刻
-输入：s_j(t) ∈ [0,1] ∪ {⊥}（geo=Def 34 深度差分，ext=TOC，tac=触觉力廓形评分（上轮仲裁器转正），trq=Def 38）
-偏置校正：ŝ_j(t) = clip(s_j(t) − b̂_j, 0, 1)，b̂_j 仅 trusted 态追踪：b̂_j ← b̂_j + 0.02·r_j(t)
-留一共识：p̂_{−j}(t) = Σ_{k≠j, s_k≠⊥} W_k ŝ_k / Σ_{k≠j, s_k≠⊥} W_k（|可用|≥2 才计算，否则跳过检验）
-标准化新息：z_j = (ŝ_j − p̂_{−j})/σ_j
-一致性可信度：a_j ← 0.3·|z_j| + 0.7·a_j；c_j = clip(1 − a_j/τ_z, 0.05, 1)，τ_z = 2
-FDI 三态状态机（χ²_{1,0.05} = 3.84）：
-  trusted → suspect：z_j² > 3.84 连续 W₁=3 个事件
-  suspect → demoted：z_j² > 3.84 再连续 W₂=5 个事件 → c_j ← 0.05，PEER 告警，登记闩锁候选
-  suspect → trusted：连续 U=5 个事件 |z_j| ≤ 1 → c_j ← min(1, c_j + 0.25)（渐进复活，防抖动）
-  demoted → suspect：TOC 兜底或 2 次三通道一致确认后，重回 suspect 观察期
-融合权重：W_j ∝ w_j^prior · c_j（w^prior 继承 Def 35：β_eff/γ_eff/δ_geo/触觉基权），单纯形归一
-输出：p̂(t) = Σ_j W_j ŝ_j(t)，供 Def 41
+细胞索引：验证事件 t 绑定其技能原语 k、供达类 a、负载桶 m̂（抓取规划器质量估计 ∪ 探针实测）
+签名向量：x_t = [ŝ_geo, ŝ_tac, ŝ_trq, Δτ_corr/m̂, φ_F1, φ_F2, φ_F3, φ_t]
+  （ŝ_* 偏置校正后评分，b̂_j 追踪继承 Def 37；Δτ_corr 继承 Def 38；m̂>0 才启用归一力矩分量）
+健康模型：x ~ N(μ_κ, Σ_κ)，Σ_κ = D + ρ·u_cm u_cmᵀ（对角 D + 单共模因子；PSD 由凸组合保证）
+估计：鲁棒矩（coordinate-wise median / MAD）；EWMA 更新 λ=0.05；Σ 向技能级 Σ_k 收缩
+      （Ledoit-Wolf 型：Σ̂_κ = (1−ω)Σ̂_κ,raw + ω·Σ_k，ω 由样本量 n_κ 单调决定）
+缺通道：可用子向量 × Σ 对应子块（边缘分布），d²_M 用子块维数 d' 的 χ² 分位数
 ```
 
-### 定义 38（力矩负载签名通道与空手锚点——GVM 升级）
+### 定义 43（三层检错：层 1 互证保留 + 层 2 联合优度 + 层 3 物理探针）
 ```
-负载签名（提升窗口 T_w = 0.5s，技能环 100Hz 聚合，不进 1kHz 环）：
-  Δτ(t) = (1/T_w)·Σ ‖τ_meas(k) − τ̂_fric(T_motor)‖，τ̂_fric 为库仑+粘滞摩擦模型（电机温度线性补偿）
-  空手锚点：每回合开始 + 每 N=10 个验证事件，执行无负载提升，b̂_τ ← 0.5·b̂_τ + 0.5·Δτ_empty
-  校正签名：Δτ_corr = Δτ − b̂_τ
-  通道评分：s_trq = σ(w_τ·(Δτ_corr − θ_τ)/σ̂_τ)，θ_τ/σ̂_τ/w_τ 由 F59 已知质量件离线标定并入 FSC 元先验
-触觉通道转正：s_tac = 触觉力廓形评分（上轮 Def 34 仲裁逻辑），[F_min,F_max] 由 FSC 按类收缩标定
-物理依据：静提升时 Δτ ≈ J^T(q)·m·g，负载出现 ⇒ 签名阶跃；其失效机制（摩擦/温漂）与光学（深度）、
-接触（触觉）独立，构成互证三角的第三条边（R-T57 显式承认摩擦温漂伪签名的残余风险）
-```
-
-### 定义 39（FSC 层级收缩校准器）
-```
-参数向量（按任务类 c 索引）：η = (θ_geo, w1, w2, θ_τ, w_τ, F_min, F_max, σ_geo, σ_ext, σ_tac)
-离线（F57 全类回放 + F59 质量件）：经验贝叶斯拟合元先验 N(η_meta, diag(τ²_meta))（矩估计类间方差）；
-  对已标定类强制 η_meta(c) = SC2M-15 常数（零等价锚）
-在线（新类 c）：
-  伪标签门：事件 e 计入 K_c ⟺ (s_tac 与 s_trq 均可用 ∧ |s_tac − s_trq| ≤ 0.2)（双物理通道一致才可信）
-  交叉标定：被校准通道本身排除在自身伪标签共识之外——θ_geo 用 tac+trq 共识标定，
-            θ_τ 用 tac+geo 共识标定，F 廓形用 trq+geo 共识标定（阻断自我确认循环）
-  局部估计：η̂_local = 一致事件上的样本均值
-  收缩：η̂_c = λ·η_meta + (1−λ)·η̂_local，λ = (σ²/K_c)/(σ²/K_c + τ²_meta)
-  后验方差：V_c = 1/(K_c/σ² + 1/τ²_meta) ≤ min(σ²/K_c, τ²_meta)
-锚点预算（F60）：每回合 ≤3 次自校准动作（空载 ×1 + 标准件 ×2），事件计入 K_c；K_c=0 时 η̂_c = η_meta
+层 1（继承 Def 37，逐字保留）：留一共识新息 z_j、χ²_{1,0.05}=3.84、FDI 三态状态机、b̂ 追踪
+层 2（新增）：d²_M(t) > χ²_{d',0.01} → 签名告警；共模 CUSUM：S_t = max(0, S_{t−1} + cm_t − ν)，
+  S_t > h（h=6，ν=0.5σ_cm）→ 共模告警（渐近 ARL₀ ≥ e^h/3 ≈ 134 事件，Siegmund 近似，
+  以 E73 经验校验为准）
+层 3（新增，F60/F61）：每回合「空载 + 1 标准件（档位轮换 {0.1,0.3,0.5,1.0}）」两点提升 →
+  (α̂, β̂) 最小二乘闭式；|α̂ − α_healthy| > 3·MAD_α → 探针告警；|β̂ − β_healthy| > 3·MAD_β → 负载模型告警
+告警聚合（并入 SGL 触发集，Def 40 继承）：
+  共模闩锁 G=5 事件：c_tac ← 0.5·c_tac、c_trq ← 0.5·c_trq、w_ext ← 1.5·w_ext（TOC 强制）、
+  b̂_tac/b̂_τ 由探针残差重置；提前解锁 = 探针连续 2 回合在带内 ∧ 三通道一致确认
+生存吸收态：层 2+3 同时告警 或 ≥2 通道 demoted → p_safe ← 0.05、ξ ← 1（继承 Def 40）
 ```
 
-### 定义 40（SGL 安全门仲裁器）
+### 定义 44（GBR 黄金基线包络与基线孪生回归）
 ```
-LCB 输出：σ̂²(t) = Σ_j W_j²·σ_j²；p_safe(t) = clip(p̂(t) − 1.64·σ̂(t), 0, 1)（α=5%）
-物理分歧闩锁（针对 R-T51 场景的自动拦截）：
-  触发：ŝ_geo ≥ 0.6 ∧ s_trq ≤ 0.3 ∧ (s_tac = ⊥ ∨ s_tac ≤ 0.3) 连续 2 个事件
-  效果：depth_suspect 闩锁 G=5 个事件：c_geo ← 0.5·c_geo；期间强制 TOC 兜底（w_ext ← 1.5·w_ext），
-        或 2 次三通道一致确认后提前解锁
-生存保守吸收态：geo/tac/trq 中 ≥2 通道 demoted → p_safe ← 0.05、ξ ← 1
-  （继承 scene-OOD 生存路径：固定基座、禁工具调用、保守下界能量）
-口径分离：LOCAL_REPLAN/生存/回退判定一律读 p_safe；E_score 与 PEER 上报读 p̂（计分口径不回退）
+包络结构：E_κ = {μ_κ, Σ_κ, 容差带 [μ ± 3·MAD], version, lock}
+初始来源：F57/F59 回放（健康期录制）+ 上线后四门合格回合；版本化，仅追加不覆盖
+更新四门（全部满足才更新）：①当前可用物理通道全 trusted（m_j=1）②无闩锁 ∧ 无生存模式
+  ③本回合探针在带内 ④近 E₀=20 事件内被调用过的 TOC 与共识一致
+鲁棒更新：median/MAD 增量（breakdown 50%）；每 M_env=50 次更新版本 +1
+变点监控：对包络参数自身做 CUSUM（对照其历史），越物理带 → 自动回滚上一版本 + PEER 告警
+基线孪生回归（工程协议，离线）：
+  回归集：200 条录制回合日志（覆盖 C42 子集），存档各组件输出哈希
+  断言：replay(log) 输出哈希 == 存档（逐位）；负测试：注入人为行为扰动 → 断言必须失败
+  门槛：任何组件参数 hash 变更晋升版本前必须通过；失败 → 冻结晋升
 ```
 
-### 定义 41（验证融合 v2：可信度加权单纯形 + LCB 口径，含零等价）
+### 定义 45（SGT 技能图细胞校准）
 ```
-verify_fused^v11 = p̂（Def 37 可信度加权单纯形，替代 Def 35 固定权重单纯形）
-verify_safe^v11 = p_safe（规划器安全输入；Def 35 的 verify_fused 语义由 p̂ 承接）
-β_verify_final = W_raw + W_ext（规划器输入口径不变；raw/ux 通道不参与互证状态机）
-零等价命题：当 c_j ≡ 1 ∧ m_j ≡ 1（无 suspect/demoted）∧ b̂_j ≡ 0 ∧ 无闩锁 ∧ K_c=0（η = SC2M-15 常数）
-  时，Def 41 的 W_j ∝ w_j^prior 归一后与 Def 35 权重逐点相同，融合与安全路径逐位等于 SC2M-15
-  —— 回归测试 C40 的构造性基础；「MSCI 整体失效」的回退即「回到上轮」，不引入新故障模式。
+任务表示：task = (DAG G, args)；node = (skill k, affordance a, mass bucket m̂)
+三层收缩（闭式，逆方差精度加权）：
+  η̂_κ = Λ₁η̂_local(κ) + Λ₂η_k + Λ₃η_glob，V_κ = 1/(K_κ/σ² + 1/τ²_skill + 1/τ²_glob)
+  ≤ min(σ²/K_κ, τ²_skill, τ²_glob)；K_κ=0 时 η̂_κ 为技能级+全局级后验混合
+跨任务迁移：新任务节点全命中已知细胞 → η/E 零样本复用（迁移主通道）；
+  近邻细胞（供达嵌入距离 dist < θ_trans）→ 借 K_eff = K_near·exp(−dist/θ_trans)：
+  借样仅进入先验层（τ²_skill → τ²_skill·K_κ/(K_κ+K_eff)），K_κ 门控计数不变，
+  不破坏 Def 39 伪标签门控语义
+未知细胞检测：Scene-Ont 供达 OOD 信号 ∨ 情境马氏距离 > θ_ctx → 冻结技能级先验 + σ 膨胀 ×1.5 + PEER 登记
+细胞合并：两细胞 10 维参数后验 80% 区间重叠且连续 M=20 次更新保持 → 合并（池化数据，防碎片化）
+```
+
+### 定义 46（验证融合 v3：融合公式不动，检错/不确定度三层增强，含零等价）
+```
+p̂ 融合与 Def 41 逐字相同（W_j ∝ w_j^prior·c_j 单纯形）；η 输入由 η_c → η_κ（Def 45）
+σ̂ 增强：包络 warn 态（d²_M 越容差带但未越 χ² 门 ∨ 探针 warn）→ σ_tac, σ_trq ← 1.5·σ
+  （LCB 自动保守化：不确定度上升 → p_safe 下降，无需手写降级规则）
+闩锁触发集扩项：Def 40 物理分歧闩锁 ∨ 共模闩锁（Def 43）∨ 探针告警（Def 43）
+零等价命题：Σ_κ → diag(σ_j²) ∧ 层 2/3 关闭 ∧ 索引 κ → 任务类 c ∧ 包络关闭时，
+  Def 42–46 行为逐位等于 SC2M-16（Def 37–41）——孪生回归 C47 的构造性基础
+```
+
+### 定义 47（孪生回归与 champion-challenger 复现协议）
+```
+孪生回归：见 Def 44 末段（逐位 hash 断言 + 负测试 + 晋升门槛）
+champion-challenger 重放：challenger 的 PEER 主张须「独立重跑（票 2a）+ 日志重放（票 2b）」
+  双通道复现，两通道效应量 CI 重叠才计票（PEER 票 2 语义升级）
+非确定性防护：种子固定 + 确定性算子白名单；不可逐位时降级为统计孪生（分布相等检验，R-T65）
 ```
 
 ## 4. 算法步骤（伪代码）
 
-### 任务环（10Hz，v11 增量三处）
+### 任务环（10Hz，v12 增量三处）
 ```python
-def task_loop_v11():
-    D, QM = read_depth_aligned()                                  # F55，继承
-    phi_depth, H_map, normals, afford = dgm_forward(D)            # 继承 Def 31
+def task_loop_v12():
+    D, QM = read_depth_aligned()                                   # F55，继承
+    phi_depth, H_map, normals, afford = dgm_forward(D)             # 继承 Def 31
     P_sub = voxel_subsample(D, res=0.02, n_max=300)
-    ood_class = attribute_ood(d_rgb, d_depth)                     # 继承 Def 32
-    xi, f_joint, force_cons, E_pct, bam_ood = bam_step_projected_rls()   # 继承 Def 36
-    omega_flow = flow_quality_gate(recon_err)                     # 继承 P-32'
-    tau_eff, eta_eff = terrain_and_check(phi_rgb, phi_tactile, d_depth)  # TAM 继承
+    ood_class = attribute_ood(d_rgb, d_depth)                      # 继承 Def 32
+    xi, f_joint, force_cons, E_pct, bam_ood = bam_step_projected_rls()
+    omega_flow = flow_quality_gate(recon_err)
+    tau_eff, eta_eff = terrain_and_check(phi_rgb, phi_tactile, d_depth)
 
-    msci = msci_read()                                            # NEW①：只读可信度状态
-    eta_c = fsc_get_or_adapt(task_class)                          # NEW②：K 事件收缩校准（闭式）
-    delta_geo = gamma_geo_max * QM * msci.c_geo * msci.m_geo      # geo 先验权重乘可信度
-
-    gq = [grasp_quality(g, normals, base_pose) for g in topK(afford, 5)] \
-         if current_op.type == "grasp" and QM >= 0.6 else None
-    is_sparse_prime = geometric_sparse(scene_ont, gq, phi_rgb) * zeta(tau_eff)
-    beta_verify = (0.9*(1 - is_sparse_prime) + 0.1*is_sparse_prime) * eta_eff * xi
-
+    msci = msci_read()                                             # 层 1 状态只读（继承）
+    cells = sgt_bind(plan_draft, scene_ont)                        # NEW①：DAG → (k,a,m̂) 细胞绑定
+    eta_ka = {c: sgt_get(c) for c in cells}                        # NEW②：三层收缩校准（零样本复用）
+    if probe_due(episode_step, anchor_budget):
+        probe_ok, alpha_hat, beta_hat = standards_probe_2pt()      # NEW③：层 3 两点探针（F60 预算内）
+        gbr_probe_update(alpha_hat, beta_hat)                      # 截距/斜率告警判定（Def 43）
     Pi, budget = planner_task_distilled(lang_emb, scene_ont, M_adj, is_sparse_prime,
                                         beta_verify, xi, gamma_est, Q_obs_val, E_budget,
-                                        p_safe_cap=msci.p_safe, eta=eta_c, ood_class, gq)  # NEW③：安全口径
-    mobile_queue = []
+                                        p_safe_cap=msci.p_safe, eta=eta_ka, ood_class, gq)
     for op in Pi:
         op_m = mobile_primitive_plan_v10(op, H_map, P_sub, tau_eff, E_budget, ood_class)  # 继承
         if op_m.type in ("grasp", "insert", "place"):
@@ -296,115 +298,132 @@ def task_loop_v11():
                                                  omega_flow, QM, ood_class) else gops_nominal(op)
         mobile_queue.append(op_m)
     skill_queue.push(mobile_queue, budget)
-    if episode_step % 10 == 0 and anchor_budget > 0:
-        empty_hand_anchor()                                           # NEW：Def 38（F60 预算内）
 ```
 
-### 技能环（100Hz，事件驱动验证管线）
+### 技能环（100Hz，事件驱动验证管线 v12）
 ```python
-def verification_event_v11(op_mobile):
+def verification_event_v12(op_mobile, cell):
     s = {}
     if op_mobile.type == "grasp" and base_stationary(min_frames=2) and QM >= 0.6:
-        s["geo"] = p_succ(depth_differencing(D_pre, D_post, T_odom))         # Def 34
-    s["tac"] = tactile_score(F_profile, F_min, F_max, eta_c)                 # Def 38 触觉转正
-    s["trq"] = trq_signature(tau_window_0p5s, b_hat_tau, eta_c)              # Def 38 负载签名
+        s["geo"] = p_succ(depth_differencing(D_pre, D_post, T_odom))       # Def 34
+    s["tac"] = tactile_score(F_profile, F_min, F_max, eta_cell)            # Def 38
+    s["trq"] = trq_signature(tau_window_0p5s, b_hat_tau, eta_cell)         # Def 38
     trigger_ext = (msci.consensus_disagree() or n_avail_phys(msci) < 2
-                   or msci.latched or is_sparse_prime > 0.5)
-    s["ext"] = toc_verify(...) if trigger_ext else None                      # 配额再降 ≥30%
+                   or msci.latched or is_sparse_prime > 0.5 or gbr.latched)  # 触发集扩项
+    s["ext"] = toc_verify(...) if trigger_ext else None
 
-    for j in ("geo", "ext", "tac", "trq"):
+    for j in ("geo", "ext", "tac", "trq"):                                 # 层 1：Def 37 逐字保留
         if s[j] is None: continue
-        s_hat = clip(s[j] - msci.b[j], 0, 1)
-        msci.innovation_test(j, s_hat)            # Def 37：z_j、χ² 检验、状态机转移、b̂ 追踪
-    p_hat = simplex_fuse_credited(s, msci.c, msci.m, prior=(beta_eff, gamma_eff, delta_geo))
-    p_safe = lcb(p_hat, msci.sigma_hat, z_alpha=1.64)                        # Def 40 LCB
-    if physics_disagreement(s_hat_map): msci.latch_depth(G=5)                # Def 40 闩锁
+        msci.innovation_test(j, clip(s[j] - msci.b[j], 0, 1))
 
-    update_verify(op_mobile, p_hat * (1 - ux.uncertainty_bud))               # E_score 口径
+    x = signature_vector(s, trq_stats, cell)                               # NEW：层 2（Def 42）
+    d2m = mahalanobis(x, gbr.env[cell])
+    gbr.cusum_update(cm_score(x, gbr.env[cell]))
+    warn = (d2m > gbr.band[cell]) or gbr.warn                              # σ 膨胀触发
+    alarm = (d2m > CHI2_D_99) or gbr.cusum_alarm or gbr.probe_alarm
+
+    if alarm: common_mode_latch(G=5)                    # Def 43：c 减半 + TOC 强制 + b̂ 探针重置
+    if envelope_gate_pass(s, msci, gbr, probe_ok):
+        gbr.env[cell].robust_update(x)                                     # Def 44：四门强控更新
+
+    p_hat = simplex_fuse_credited(s, msci.c, msci.m, prior=(beta_eff, gamma_eff, delta_geo))
+    sigma_infl = inflate_sigma(msci.sigma_hat, warn, kappa=1.5)            # Def 46
+    p_safe = lcb(p_hat, sigma_infl, z_alpha=1.64)
+    if physics_disagreement(s_hat_map): msci.latch_depth(G=5)              # Def 40 继承
+    update_verify(op_mobile, p_hat * (1 - ux.uncertainty_bud))             # E_score 口径
     budget -= (op_mobile.limit - op_mobile.verify)
-    if p_safe < op_mobile.safe * eta_eff * xi or msci.survival_mode:
+    if p_safe < op_mobile.safe * eta_eff * xi or msci.survival_mode or gbr.survival:
         return LOCAL_REPLAN
-    if chunk_dev_monitor() > tau_dev:
-        return CHUNK_TRUNCATE_AND_FALLBACK                                   # 继承
+    if chunk_dev_monitor() > tau_dev: return CHUNK_TRUNCATE_AND_FALLBACK   # 继承
     return DONE
 
-def empty_hand_anchor():
-    lift_no_payload(T_w=0.5)
-    b_hat_tau = 0.5*b_hat_tau + 0.5*torque_residual()
-    anchor_budget -= 1                                                       # F60：每回合 ≤3 次
+def standards_probe_2pt():                                                 # 层 3（F60 预算内）
+    d0 = lift_no_payload(T_w=0.5);  b_hat_tau = 0.5*b_hat_tau + 0.5*d0.raw # 空载锚点（继承）
+    d1 = lift_standard_mass(rotating_bucket())                             # 档位轮换 {0.1,0.3,0.5,1.0}
+    alpha_hat, beta_hat = two_point_fit(d0, d1)                            # 闭式：α̂=d0, β̂=(d1−d0)/m₁
+    return in_band(alpha_hat, beta_hat), alpha_hat, beta_hat
+
+def twin_regression_ci():                                                  # 离线 CI，非运行时
+    for log in regression_suite(200):
+        h = replay_hash(log, components=pinned)
+        assert h == stored_hash(log)                                       # 逐位断言
+    assert all(negative_tests_fail_injection())                            # 负测试
 ```
 
 ### 关节环（1kHz，零改动）
-力矩流 τ @100Hz 本就用于力控（继承），负载签名聚合发生在技能环事件窗口；深度/签名禁入 1kHz 环，三环延迟纪律不变。
+力矩流 τ @100Hz 本就用于力控（继承）；签名/包络/探针聚合全部发生在技能环事件窗口与任务环；深度/签名禁入 1kHz 环，三环延迟纪律不变。
 
 ## 5. 复杂度分析
 
 | 模块 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| MSCI 新息 + 状态机 | O(\|J\|²) ≈ 16 次比较，≤0.05ms/事件 | O(\|J\|) | 事件率 ≤1Hz |
-| 力矩签名聚合 | 0.01ms/样本 @100Hz（技能环） | O(T_w) | 事件时评分 ≤0.05ms |
-| FSC 收缩 | O(\|η\|)=10 标量闭式，≤0.02ms/事件 | O(\|η\|·\|类\|) | 元先验离线 0.2 GPU·天 |
-| SGL LCB + 闩锁 | O(1) | O(1) | — |
-| 空手锚点 | ≤3 动作/回合 | — | F60 预算，非计算成本 |
-| 任务环增量 | +0.3ms ≪ 100ms 预算 | +0.2MB | 只读状态 |
-| 技能环增量 | ≤0.2ms/事件（事件触发） | — | 100Hz 周期充裕 |
-| **关节环** | **零改动（≤0.85ms p99 保持）** | — | 深度/力矩签名禁入，纪律保持 |
+| 层 2 马氏 + CUSUM | O(d²)=64 乘加，≤0.05ms/事件 | O(d²) | 事件率 ≤1Hz |
+| 层 3 两点探针 | O(1) 闭式/回合 | O(1) | 2 次提升，F60 预算内 |
+| SSM 包络鲁棒更新 | O(d²)/更新（四门合格才发生） | 80 细胞 × ~100 浮点 ≈ 32KB | 版本化，仅追加 |
+| SGT 细胞绑定/查表 | O(1) 哈希/节点 | O(|K|·|A|) ≈ 80 细胞 × 10 参数 | 三层收缩 O(10) 标量 |
+| SGL 增量（σ 膨胀 + 闩锁扩项） | O(1) | O(1) | — |
+| 任务环增量 | +0.4ms ≪ 100ms 预算 | +0.3MB | 细胞绑定 + 探针 |
+| 技能环增量 | ≤0.2ms/事件 | — | 100Hz 周期充裕 |
+| 孪生回归 | 离线，0 运行时 | 200 日志 × hash | 每次版本晋升跑一次 |
+| **关节环** | **零改动（≤0.85ms p99 保持）** | — | 纪律保持 |
 
 ## 6. 正确性论证（命题级，含假设与论证边界）
 
-**假设声明**：(A4) 通道噪声在给定隐变量 p* 条件下 sub-Gaussian 且偏置校正后无偏，跨通道条件独立；(A5) 验证事件间独立（不同抓取尝试的噪声不相关）；(A6) F57/F59 覆盖的任务类上，类间方差的矩估计一致（元先验可辨识）。
+**假设声明**：(A4') 偏置校正后通道残差在「健康包络 + 技能情境」条件下 sub-Gaussian；跨通道相关**不再假设为零**而是被 Σ_κ 显式建模（与上轮 A4 的关键差异）；(A5') 事件间弱依赖（CUSUM ARL 公式为渐近近似）；(A6) 元先验可辨识性（继承）；**（A7）情境不变性**：细胞 κ 的签名分布在任务情境间不变（情境效应经声明的协变量 m̂ 与供达嵌入吸收）——本轮新增的最强假设，由 E75 留一任务验证。
 
-**命题 6（互证检出界）**：设事件 t 上 geo 被系统性污染（ŝ_geo ≥ 0.8 而真值 x_t = 0），tac/trq 无偏、每事件以概率 ≥ 1−δ（δ ≤ 0.2，F57/F59 标定）给出低分。单事件未检出概率 q = P(无独立通道与 geo 分歧) ≤ δ² + (1−p_avail_tac)·δ；以 p_avail_tac ≥ 0.8 计 q ≤ 0.08。由 (A5)，连续 W₁=3 个被污染事件内未进入 suspect 的概率 ≤ q³ ≤ 5.1×10⁻⁴。经验检验即 C37（对抗子集含闩锁绕过尝试）。**边界**：q^W 依赖 (A4)(A5)——摩擦温漂与同链路振动造成跨事件、跨通道相关时失效，即 R-T57/R-T58，由锚点重置与生存吸收态兜底。
+**命题 11（共模检出：从独立性到时序先验）**：设触觉-力矩受同链路共模漂移污染，漂移使健康签名均值沿 u_cm 偏移 δ̃（以共模标准差为单位）。层 1 留一新息在共模下趋零（共识吸收漂移，上轮 R-T58 场景）——层 1 对此结构性失明；层 2 的 cm_t = u_cmᵀ(x_t − μ_κ) 期望漂移 δ̃·σ_cm，CUSUM（ν=0.5, h=6）在标准渐近下 ARL₀ ≥ e^h/3（保守近似）且平均检出时延 E[TD] ≈ h/δ̃ ≤ 4 事件（δ̃ ≥ 1.5）。**关键：检出力不依赖通道独立性，而依赖「包络录制于健康期且未被污染」（时序先验性）与 (A7)**。层 3 探针独立于层 2：截距漂移 |δα| > 3·MAD_α 时每回合以概率 ≥ 1−Φ(−3) ≈ 99.7% 告警。三层任一告警即触发闩锁。**边界**：包络若被污染（R-T61）则层 2 失效，仅余层 3（慢但无条件）；漂移落在探针档位之间且保持斜率时，层 3 盲区 → 仅 CUSUM 兜底。
 
-**命题 7（降权单调性 / fail-safe 方向性）**：p̂ = (1−λ)·p̂_{−j} + λ·ŝ_j，λ = W_j。若通道 j 从 trusted 降为 suspect/demoted（λ' ≤ λ），则 Δp̂ = (λ'−λ)(ŝ_j − p̂_{−j})。故仅当 j 此前比其余通道共识更乐观（ŝ_j > p̂_{−j}）时 p̂ 下降——乐观通道失声只会压低安全读数；悲观通道失声使 p̂ 回升（撤销误杀）。σ̂ 变化有界（σ̂ ≤ max_j σ_j），p_safe 同向。证毕（一行代数）。此即「可信度塌缩方向上安全输出只降不升」的 fail-safe 性质。
+**命题 12（斜率/截距机制可分离性）**：静提升下 τ_load(k) = J^T(q)·m·g（重力，严格 ∝ m），库仑+粘滞摩擦与温漂进入与 m 无关的项（截距）。两点探针 (m₀=0, m₁) 对 Δτ_corr(m) = α + β·m 精确辨识 (α̂, β̂)；摩擦漂移 δT 改变 α̂ 而不动 β̂，负载估计误差改变 β̂ 而不动 α̂——机制正交。以 F59 标定 MAD_α，探针假阳率 ≤ 2·Φ(−3) ≈ 0.27%/回合。**边界**：J^T(q) 位姿误差混入斜率（β̂ 方差 ∝ 位姿不确定性），由 F59 多位姿回放压入 MAD_β。
 
-**命题 8（LCB 覆盖）**：在 (A4) 下 p̂ 是 p* 的加权无偏估计，Var(p̂) = Σ W_j²σ_j² = σ̂²；由 sub-Gaussian 尾界，P(p̂ − p* ≥ z_α·σ̂) ≤ exp(−z_α²/2) = α（z_α = 1.64），故 P(p_safe ≤ p*) ≥ 95%。**边界**：慢漂移使 |b_j| > z_α·σ_j 时覆盖失效——此时不依赖覆盖性的机制接管（闩锁 → demoted → 生存吸收态，保守化与覆盖性解耦）。
+**命题 13（三层收缩方差优势）**：高斯层级共轭下，V_κ = 1/(K_κ/σ² + 1/τ²_skill + 1/τ²_glob) ≤ min(σ²/K_κ, τ²_skill, τ²_glob)；K_κ=0 时 η̂_κ 为技能级与全局级后验混合，在 (A7) 下严格不劣于任务级元先验（细胞数据跨任务池化 ⟹ τ²_skill ≤ 任务级类间方差）；近邻借样仅进入先验层、不改 K_κ 门控计数，不破坏 Def 39 伪标签语义。偏差端：细胞级 rarity 由供达 OOD 提前检测 → 冻结 + σ 膨胀（R-T64）。证毕（共轭闭式 + (A7) 下的池化单调性）。
 
-**命题 9（收缩后验方差双端有界）**：高斯层级模型下（共轭一步），V_c = 1/(K_c/σ² + 1/τ²_meta) ≤ min(σ²/K_c, τ²_meta)；K_c=0 ⟹ λ=1（纯元先验 = SC2M-15 常数），K_c→∞ ⟹ λ→0（纯局部）。伪标签噪声以 σ²_inflated = σ² + σ²_pseudo 计入，交叉标定（被校准通道不参与自身伪标签共识）阻断自我确认循环。故任意 K 下校准误差方差不劣于「元先验」与「局部估计」中较优者的方差；偏差端由 R-T59 承认（远离元分布时 λ·b_meta 仍在）。证毕（共轭高斯闭式）。
+**命题 14（零等价回退）**：由 Def 46 构造性陈述：Σ_κ → diag(σ_j²)、层 2/3 关闭、索引退回任务类、包络关闭时，全部行为逐位等于 SC2M-16；全部失效回退链最终退回 UniBot-V10-DGV 等价行为。证毕（构造）。
 
-**命题 10（零等价回退）**：由 Def 41 构造性陈述，c≡1 ∧ m≡1 ∧ b̂≡0 ∧ 无闩锁 ∧ K=0 时 Def 41 与 Def 35 逐点重合（权重、融合、口径全同）；全部失效回退即回到 UniBot-V10-DGV 等价行为。证毕（构造）。
+**命题 15（包络污染率上界）**：设单回合污染漏检概率 q_miss ≤ 5.1×10⁻⁴（上轮命题 6 的界，共模场景由层 2/3 进一步压低）；包络更新须过四门，其中门③（探针在带内）对污染回合的通过概率 ≤ δ_probe（F59 标定 ≤ 2%），门④（TOC 抽检一致）再乘 (1−δ_toc)。故污染回合入包络概率 ≤ q_miss·δ_probe·(1−δ_toc) ≤ 5.1×10⁻⁴ × 0.02 ≈ 10⁻⁵/回合；median/MAD 鲁棒估计在污染占比 ≤ 50% 时矩估计偏移有界（≤ 2·MAD），变点监控对累计偏移越物理带即回滚。**边界**：上界是逐回合独立近似（(A5')）；「共谋投毒」（污染恰好模拟健康签名 + 过探针）是残余风险，其唯一判据是标准件重廓形与版本身份（E76 对抗子集），不能被渐近论证消灭——登记为 R-T61 的检验项而非已证性质。
 
-**论证边界声明**：命题 7/9/10 为代数级/共轭级；命题 6/8 依赖 (A4)(A5)（独立性），其经验检验器为 C37/C40/C41，相关性失效场景即本轮最大风险。
+**论证边界声明**：命题 12/13/14 为物理代数级/共轭级/构造级；命题 11 依赖 (A4')(A5')(A7) 与包络未污染；命题 15 的共谋投毒残余风险不可渐近消灭，靠 E76 对抗检验与层 3 无条件锚兜底。相关性/污染失效场景即本轮最大风险。
 
-## 7. 实验设计（MDE E67–E72 + 消融）
+## 7. 实验设计（MDE E73–E78 + 消融）
 
-**消融组**（全部在 C42 全链路子集上运行）：
-- A6 −MSCI（回 Def 35 固定权重点估计）：预期深度偏差注入下虚假高分漏检率回升至 SC2M-15 水平——验证互证价值；
-- A7 −FSC（冻结 SC2M-15 常数）：预期新类校准期成功率下降、K 后残差不收敛——验证收缩校准价值；
-- A8 −trq（三通道→双通道）：预期单事件漏检从 q ≤ 0.08 恶化（检出界从 q³ 量级退化）——验证第三物理通道价值；
-- A9 LCB on/off：保守动作触发率 vs 安全事件数的权衡曲线（C40 直接对照）；
-- A10 锚点频率 N ∈ {5, 10, 20}：慢漂移抵抗（C41）与校准预算消耗的权衡。
+**消融组**（全部在 C48 全链路子集上运行）：
+- A11 −层 2（Σ→diag，仅层 1+3）：预期共模注入检出从 ≤5 事件退化到层 3 慢速（2–3 回合）——验证联合签名价值；
+- A12 −SGT（索引退回任务类）：预期新任务校准成本回升至 C39 前水平——验证细胞下沉价值；
+- A13 −包络（仅探针 + 层 1）：检出时延与闩锁精确率权衡——验证包络外部锚价值；
+- A14 探针档位 {1 点, 2 点, 3 点}：截距估计方差与 F60 预算消耗的权衡；
+- A15 细胞合并 off：碎片化下每细胞 K 增长曲线（R-T62 验证）。
 
-**主实验**：E72 全链路五重扰动（长尾物体 + 深度失效 + 温漂 + OOD + 长任务），总分 +≥8% vs UniBot-V10-DGV；30min 长任务两场（继承 C30/C35 口径，完成率 ≥ 90%、电量耗尽 ≤ 1 次）。
+**主实验**：E78 全链路六重扰动（长尾物体 + 深度失效 + 温漂 + OOD + 长任务 + 共模注入），五重扰动子集 +≥6% vs UniBot-V11-MSC、全链 +≥2% vs V11-MSC、累计 +≥10% vs UniBot-V10-DGV；30min 长任务两场（完成率 ≥90%、电量耗尽 ≤1，继承 C30/C35/C42 口径）。
 
-**校准实验**：F59 已知质量件网格标定 θ_τ/σ̂_τ/w_τ 与 σ_j（标定集与评测集按任务类分层切分防泄漏）；元先验拟合做留一类交叉验证（leave-one-class-out）验证 τ²_meta 可辨识性（A6 假设）。
+**校准/迁移实验**：E75 留一任务（leave-one-task-out）验证 (A7) 与 τ²_skill 可辨识性；F59 标准件网格标定 MAD_α/MAD_β（标定/评测按任务类分层切分防泄漏，继承上轮纪律）。
 
 ## 8. 风险表与回退链
 
-R-T1–R-T56 全部继承（缓解与回退同 SC2M-15）；新增 R-T57–R-T60 见想法区第 6 节。回退链增量（挂在 SC2M-15 链末级之前）：MSCI 失效 → 逐位退化 SC2M-15 融合（命题 10）；FSC 伪标签一致率 < 60% → 冻结 η_meta；SGL 异常（σ̂ 发散）→ 点估计 + ξ 手动加保守 0.05；力矩通道 demoted → 双通道互证（geo×tac）+ TOC 上调；任何末级失效 → 退回 UniBot-V10-DGV 等价行为。所有回退均为**零等价回退**（行为退化为上一版本本，不引入新故障模式）。
+R-T1–R-T60 全部继承（缓解与回退同 SC2M-16）；新增 R-T61–R-T65 见想法区第 6 节。回退链增量（挂在 SC2M-16 链末级之前）：SSM 失效 → Σ←diag、层 2 关闭（命题 14 逐位退化）；SGT 失效 → 索引退回任务类；GBR 包络变点越界 → 自动回滚上一版本包络；探针档位不可用 → 锚点频率回退上轮 N:10 自适应；孪生回归失败 → 冻结版本晋升；任何末级失效 → 退回 UniBot-V11-MSC（自身链继承至 UniBot-V10-DGV）。所有回退均为零等价回退，且由 Def 44 孪生 CI 持续强制（不再是一次性断言）。
 
 ## 9. 本轮最大风险
 
-**一句话**：力矩与触觉通道共享同一执行器链路（减速器/末端法兰），摩擦温漂或机械振动可作为「假负载签名 + 假力廓形」同时欺骗两个物理通道，使互证三角塌缩为「两弱证一强伪」，MSCF 的检出界 q^W（依赖通道间独立性假设 A4/A5）失效；唯一兜底是空手锚点频率自适应 + TOC 强制兜底 + 生存吸收态，但这依赖「双通道同向漂移可被检测」这一尚未被对抗性验证的前提。
+**一句话**：签名包络与细胞校准都从「被 MSCI/SGL 认证为健康」的执行数据中学习，而 MSCI 的结构性盲区（同链路共模漂移）恰是本轮要修复的对象——若健康门控漏检，被污染回合将进入基线库并反向为漂移背书（自指污染循环）；唯一无条件外部锚是 F59 物理标准件周期重廓形，但受 F60 预算（≤3 次/回合）与 4 档质量覆盖限制，对「恰好落在两档之间且保持斜率不变的缓慢漂移」的检出能力尚未被对抗性验证。
 
 ## 10. 版本一致性
 
 | 元件 | 版本 Hash | 变更 |
 |---|---|---|
-| 参数集 | UniBot-V10-DGV 基础 + MSCI/FSC/SGL 状态与元先验 hash + GVM 力矩通道 hash | 零增长（离线元先验 + 事件级统计量），推理期零梯度 |
-| MSCI 互证可信度滤波器 | 新建 | F58 接入；留一新息 χ²；FDI 三态状态机；偏置追踪 |
-| FSC 层级收缩校准器 | 新建 | F59 元先验拟合；F60 锚点预算；伪标签门控交叉标定 |
-| SGL 安全门仲裁器 | 新建 | p_safe LCB；物理分歧闩锁；生存吸收态；计分/安全口径分离 |
-| GVM 抓取验证模块 | 修订 | +力矩通道 s_trq；+空手锚点 b̂_τ；触觉仲裁器转正为通道 s_tac |
-| 验证融合 | 修订 | Def 35 固定单纯形 → Def 41 可信度加权单纯形 + LCB（零等价回退内建） |
-| TOC 工具调用预言机 | 继承 | 触发条件改写：共识分歧 ∨ 物理通道 < 2 ∨ 闩锁（配额再降 ≥30%） |
-| TAM/VE/IL/MMP/DGM/VFA/BAM/归因 OOD/流质量门 | 继承 | 特征输入扩项（c_j/m_j/p_safe/η̂_c），hash 增量 |
+| 参数集 | UniBot-V11-MSC 基础 + SSM/SGT/GBR 状态、包络与细胞先验 hash + 探针标定 hash | 零增长（离线包络 + 事件级统计量），推理期零梯度 |
+| SSM 技能条件签名模型 | 新建 | d=8 签名向量；单因子收缩协方差；马氏 + 共模 CUSUM（层 2） |
+| SGT 技能图细胞下沉 | 新建 | 任务=DAG；三层收缩；近邻借样；未知细胞检测；KL 合并 |
+| GBR 黄金基线复现 | 新建 | 健康包络版本化 + 四门强控 + 变点回滚；两点探针（层 3）；孪生回归 CI + 负测试 |
+| MSCI 互证可信度滤波器 | 修订 | 保留为层 1；告警聚合并入 SGL 触发集；b̂ 重置接探针残差 |
+| FSC 层级收缩校准器 | 修订 | 索引 c → κ=(k,a,m̂)；三层收缩包装（Def 39 语义保留为最内层） |
+| SGL 安全门仲裁器 | 修订 | σ 膨胀 κ_env=1.5（warn 态）；闩锁触发集扩项（共模/探针）；生存吸收态判据扩项 |
+| 验证融合 | 继承 | p̂ 融合公式不动（Def 41 逐字）；η 输入换细胞索引 |
+| TOC 工具调用预言机 | 继承 | 触发条件扩项（gbr.latched）；配额维持上轮水平 |
+| TAM/VE/IL/MMP/DGM/VFA/BAM/归因 OOD/流质量门 | 继承 | 特征输入扩项（κ/x_t/warn），hash 增量 |
 | 全身 CBF-QP | 继承 | 零改动 |
-| PEER Ledger | 扩展 | C37–C42 / E67–E72 |
+| PEER Ledger | 扩展 | C43–C48 / E73–E78 |
 
 ---
 
-**结论**：本轮以「状态估计」把验证层重写为多传感器互证可信度滤波（力矩第三通道物理独立于光学/接触，留一新息 FDI + 偏置追踪）、「小样本学习」以层级收缩实现互证与校准的 K=3 事件冷启动（K=0 精确零等价于上轮常数，后验方差双端有界）、「安全性」把安全读数升级为带覆盖保证的置信下界并加物理分歧闩锁与生存吸收态（降权单调 fail-safe），兑现上轮「多传感器互证贝叶斯融合仲裁」承诺；命题 6/8 依赖独立性假设，其失效场景已显式登记为本轮最大风险。
+**结论**：本轮以「技能学习」把互证从通道独立性升级为技能条件联合签名模型（共模漂移从盲区变为联合优度检验下的显著偏离）、「跨任务泛化」把校准/包络索引下沉到技能×供达细胞（新任务=已知细胞新拓扑，零样本迁移）、「基线复现」用离线健康包络 + 标准件斜率/截距探针构造免疫当前运行漂移的外部锚并把零等价升级为持续孪生回归 CI，形成层 1 互证/层 2 包络/层 3 探针三层盲区互不重叠的检错金字塔；命题 11/15 依赖包络未污染与情境不变性 (A7)，其失效场景已显式登记为本轮最大风险。
 
-**本轮最大风险一句话**：力矩与触觉通道共享同一执行器链路（减速器/末端法兰），摩擦温漂或机械振动可作为「假负载签名 + 假力廓形」同时欺骗两个物理通道，使互证三角塌缩为「两弱证一强伪」，MSCF 的检出界 q^W（依赖通道间独立性假设 A4/A5）失效；唯一兜底是空手锚点频率自适应 + TOC 强制兜底 + 生存吸收态，但这依赖「双通道同向漂移可被检测」这一尚未被对抗性验证的前提。
+**本轮最大风险一句话**：签名包络与细胞校准都从「被认证为健康」的执行数据中学习，而认证者的结构性盲区（同链路共模漂移）恰是本轮要修复的对象——若健康门控漏检，被污染回合将进入基线库并反向为漂移背书（自指污染循环）；唯一无条件外部锚是 F59 物理标准件周期重廓形，但受 F60 预算与 4 档质量覆盖限制，对「恰好落在两档之间且保持斜率不变的缓慢漂移」的检出能力尚未被对抗性验证。
 <!-- ARTIFACT:END -->
