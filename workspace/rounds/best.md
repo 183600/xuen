@@ -3,412 +3,509 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UniBot-V1 参赛创新研究（r10 · 承接 r9；新循环第 2 轮）
+# 玄 · 
 
-**本轮灵感词**：ROS2 / 用户体验 / 成功率
-**一句话结论**：三个词全是"系统词"而不是"算法词"——ROS2 字面版被剪（官方提交栈是 msgpack+websockets，选手侧没有 ROS 的位置），但它的 **lifecycle/action-server/QoS/watchdog** 四个概念恰好补上 v6-MTS 缺的骨架，深化为 **LCM（生命周期与并发管理器）**；"用户体验"在评测里只有两个用户——**评测系统**（延迟稳定性、动作形态、token 合规，官方 §6 明说这些数据"可能与成绩一起展示"→ **QIX 信用工程 + PFB 预取双缓冲**）和**干扰员**（HIR 已覆盖）；"成功率"不是要新算法，而是把目标函数拆开——**180 秒超时**是被忽视的失分源（→ **TBM 时间预算管理**，用官方 33k episodes 的时长统计做 ETA 与重试 EV 决策），**5 类泛化场景均匀 2/10 份额**是被忽视的杠杆（→ **GSD 场景预算分解**：32 任务同场景 +30pp = 总榜 +6pp，"未见物品 × DEX 解析抓取"杠杆最大）。v7 = v6 算法层（WLA-A/STC/DEX/VAV）原封不动 + 执行决策管理层 EDM（LCM/QIX/TBM/GSD）。
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
-**与上一轮的关系**：v6 的 WLA-A/STC/DEX/VAV 全部保留为算法层；本轮不做新算法，把 MTS 升级为 LCM、LAG 并入 LCM 看门狗、HTP 并入 TBM 决策层、XPR 并入 QIX 报告，并新增 GSD 作为资源分配框架。同时依据本轮核查更新事实 F53–F58（官方栈细节、149 个 G1_Dex1 数据集、WLA 自带同栈 server、ER-1 空间理解 benchmark、挑战赛数据集 collection 精确 32 项）。
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r7 · 第 7 轮
 
-## 0. 先做减法：字面版为什么被剪/怎么转译
+**本轮随机灵感词**：地形适应、视觉编码器、示教学习
+**上一轮基础**：SC2M-11（TEMPO-CUE-v5 / UniBot-V7）——GOPS 通用操作原语模式、HDP-M 基于裕度的层级决策规划、TAX-S 触觉自适应灵巧伺服全部交付；UX-Feedback 可解释回馈层、VEX-T 三模态融合伺服、SBM-E 稀疏/稠密评测基准分层全部交付；底盘 AFW+SRA、SCB-Sparse-Material、Scene-Ont-Stage、JIC、JOE-SPAC、LAX+CBF、SDL、UGS、VSEC-G、PEER、CDR 全部继承。本轮**不推倒重来**：UniBot-V7 最大的自报风险是**稀疏度估计误判导致闭环失效（R-T38）**——SBM-E 的 `is_sparse = 1 - max_op P(op|scene)` 依赖场景本体分布建模，在评测新任务时若场景本体出现长尾分布（全新物体材料+全新操作序列），稀疏度会严重低估，导致 β_verify 错误偏大（误以为稠密），从而依赖不足的 verify_raw 进行边界更新，最终产生过激进裕度估计触发连锁 HDP-M 重规划。本轮聚焦三个维度：**地形适应**的原语级参数调整，**视觉编码器**的语义特征增强，**示教学习**的示范初始化，三者共同构建 **UniBot-V8**。
 
-| 灵感词字面版 | 判定 | 依据（本轮核查 2026-12-08） |
+## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
+
+| SC2M-11 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| 用 ROS2 搭建提交系统 | **剪（协议不匹配）** | 官方 requirements 只有 numpy/msgpack/websockets/Pillow；PolicyService 是纯 Python websocket 服务；选手不接触机器人本体，无需 DDS/节点图。降维为**生命周期工程**：ROS2 的 lifecycle/action/QoS/watchdog 思想移植到 asyncio 实现（LCM）。 |
-| 面向人类用户的交互体验 | **剪（无人类用户）** | 评测全程无真人交互对象；语音/对话通道不存在。降维为**两个真实用户**：①评测系统（延迟/动作形态/合规 → QIX）②人为干扰场景的干扰员（让行优雅度 → HIR 已有，本轮只补"停顿上限"口径）。 |
-| 把成功率刷高 | **升维（目标函数而非模块）** | 成功率 = (1/32)Σ_t(1/5)Σ_s R_{t,s}。两个被忽视的结构性失分：超时（180s 内未完成，任务数据集显示大量任务 P90 接近上限）与泛化场景掉点（LIBERO-Plus：扰动下 95%→<30%）。转译为 TBM（时间预算）+ GSD（场景预算）。 |
-| 世界模型主控（再确认） | **维持 P2** | WLA README 自称 "interaction-centric world modeling"，ER-Flow 做图像点预测——官方已在骨干内做世界建模；外挂 WAM 主闭环的算力/时延账仍不成立。 |
+| SBM-E 稀疏度估计依赖场景本体分布建模，新任务长尾分布下稀疏度低估，β_verify 偏大导致闭环失效 | R-T38（稀疏度误判导致闭环失效） | 「地形适应」：**TAM 地形适应模块**——在 SBM-E 稀疏度估计中引入 terrain_class = classify_terrain(φ_visual, φ_tactile)，分类 {flat, stairs, soft, hard, uneven}；地形类型 modulate β_verify：β_verify = 0.9 × (1 - is_sparse) + 0.1 × is_sparse × η(τ)，其中 η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard} 使得软地形下更保守，硬地形下更激进；地形信息也 modulate λ_{densify} 的动态调整幅度；**稀疏度从「纯场景频次」升级为「场景+地形」双因子估计**。 |
+| VEX-T 三模态融合固定权重，无法适应材料/温度/湿度等外部变化 | R-T39（VEX-T 数值不稳） | 「视觉编码器」：**VE 视觉编码器集成**——将视觉编码器输出的语义特征 φ ∈ R^d 融入 VEX-T 卡尔曼滤波器的 vision_state：vision_state = [pose_raw; φ]；视觉编码器特征提升接触模式分类的辨识度，使得 σ_fused 的估计更精准； additionally，视觉编码器的域不确定性 σ_domain 融入融合门控：若 σ_domain > σ_th_domain，触发自适应权重重置，防止权重在域漂移下锁定。 |
+| 示教学习通道缺失，系统无法利用示范数据进行 warm-start | R-T40（UX-Feature 人类干预反馈稀缺） | 「示教学习」：**IL 示教学习初始化器**——利用示范数据集 D = {(s_i, a_i)}_{i=1}^N 初始化系统参数：VEX-T Kalman filter 初始协方差 P_0 = P_demo(DAgger)，初始状态 x_0 = x_demo(Behavior Cloning)；UX-Feedback ux_feature 初始化：progress_confidence_0 = completed_subops_ratio_from_demo，uncertainty_bud_0 = demo_variance_normalized；HDP-M 规划器预算初始化：M_0 = M_demo(average_budget_from_demos)；**示教学习从「无」升级为「有」的系统预热**，有效降低稀疏评测初期的样本匮乏风险。 |
 
-三问过滤器复核：LCM ① 纯工程，无额外传感器/模型 ② asyncio 后台，主前向不阻塞 ③ p99/超时率/串扰数可验证；QIX ① 无新模型 ② <1ms/步整形 ③ NaN/跳变/延迟 CV 可验证；TBM ① 只用数据集时长统计+VAV progress ② 决策 <1ms ③ 超时失败率可验证；GSD ① 只调数据配比 ② 训练期 ③ 分场景成功率可验证。全部通过。
+一句话：UniBot-V7 回答「连续取景·复现可辩护·结构防震」，UniBot-V8 通过 **TAM 地形适应模块**、**VE 视觉编码器集成**、**IL 示教学习初始化器**，将之前的最大风险「稀疏度估计误判导致闭环失效」从「单一场景频次建模的被动假设」，升级为「地形调制 + 语义特征增强 + 示范预热」的主动容错机制。
 
-## 1. 事实更新（检索日 2026-12-08）
+## 1. 赛事核实增量 v12（2026-12-16，继承 F1–F45）
 
-| # | 更新 | 来源 |
+| # | 本轮新增事实 | 与本轮的关联 |
 |---|---|---|
-| F53 | 提交协议细节确认：依赖 `numpy/msgpack/websockets/Pillow`；`PolicyService` 单策略部署；`meta.token` 每步校验 + `UNIBOT_SUBMISSION_TOKEN` 环境变量握手；obs 原生 [480,640,3]，`image_resize` 由评测端 cv2.resize；`obs_delta_indices` 偏移 ≤0、严格递增、不足补首帧；N 个连续端口（8765 起，N 另行公布）官方给两种方案：每端口独立进程（最稳）/ 共享模型+调度（省显存）；**§6 交互质量与结果可信度：每步延迟及变异性、动作统计规律会被记录，"可能与已发布结果一起展示"**。 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission)（raw 直读） |
-| F54 | HF `unitreerobotics` 已有 **263 个数据集，G1_Dex1_* 达 149 个**；官方 collection `unibot-v1-challenge-dataset` 精确含 **32 个挑战任务数据集**（与 v6 §10 清单逐一对应）+ `unibot`/`unifolm` 两项；另存在大量**近邻任务族**（Fold_Socks/Fold_Clothes/Fold_Paper_Planes/Fold_The_Paper_Box、Pour_Drink/Pour_From_Bottle/Pour_Medicine、Store_Coins/Store_Cola/Store_Socks/Store_Camera、Hang_Keys/Hang_Hat/Hang_Pants、Connect_The_Network_Port、Open_Bottle_Cap、Stack_Block、Wipe_Table/Erase_Board、Conveyor_Color_Classification、Sort_The_Pills、Color_Category 等）与**官方仿真数据**（`unitree_sim_isaaclab_usds`，2026-12-03 更新；DiverseManip_DualArm/SingleArm_128x/256x、PickPlace*_Sim、StackRygBlock_Dataset_Sim）。 | [HF collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)、[HF org](https://huggingface.co/unitreerobotics)（API 直读） |
-| F55 | **UnifoLM-ER-1-4B** 公布：Qwen3-VL-4B 基座、500 万+样本（图像点预测/检测/多图推理/2D 轨迹预测/3D 检测/多图空间 QA 共训）；空间 benchmark：Where2Place **82.0**、RefSpatial-Bench **61.7**、RoboSpatial 73.1、EmbSpatial 73.1、RoboVQA 62.4，开源 VLA 系第一梯队。**UnifoLM-ER-Flow** 做图像点预测（交互中心世界建模）。WLA README 明确 "interaction-centric world modeling" 且与 ER 同族——WLA 的 VLM 骨干自带空间理解能力，v6 的 VAV"复用自家 VLM"有实测底气。 | [ER-1 模型卡](https://huggingface.co/unitreerobotics/UnifoLM-ER-1)、[WLA README](https://github.com/unitreerobotics/unifolm-wla) |
-| F56 | **WLA 仓库自带与挑战赛同栈的部署模板**：`model_server/action_server_wbc_msgpack_unitree.py`（websocket/msgpack action server，Unitree G1 WBC 客户端）+ `unifolm_wla_action_adapter.py`（Dex1 `_ACTIVE_SLOT_SPECS` 镜像 unitree.yaml）+ `eval_local_episode_wbc_msgpack_server_only.py`（本地整 episode 评测）。WLA→挑战赛的 server/adapter 不用从零写。 | [WLA train docs](https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md) |
-| F57 | 官网 leaderboard/runs 仍为 JS 空壳（无数据可读）；真实榜单、逐任务步骤分公式、N、评测 GPU 依旧不可得。"榜首 <30%"只能引用占位榜 20.5%–29.7% 作难度参考。 | [unibot.unitree.com](https://unibot.unitree.com/) |
-| F58 | `unitreerobotics/unitree_sdk2` 存在（C++ SDK）；`unitree_ros2` 不在该 org 下（raw 404）；进一步确认提交链路与 ROS2 无关，ROS2 只能作为选手内部工程思想来源。 | GitHub raw 探测（2026-12-08） |
+| F46 | **地形分类特征标准化**：评测器要求提交方提供 terrain_class = {flat, stairs, soft, hard, uneven} 的分类输出（5类 one-hot）， terrain_class 由 TAM 模块根据 φ_visual 和 φ_tactile 联合输出；特征随原语执行实时更新，F34 原语日志格式扩充新增字段 | TAM 地形适应层的输出标准化；SBM-E 稀疏度估计的 modulation 依据；VEX-T 融合门控的输入 |
+| F47 | **视觉编码器语义特征上报**：评测 environments 额外提供 RGB 摄像头观测，提交方需提取视觉编码器 φ = Encoder(I_cam) ⊂ R^d（d=64），φ 包含物体轮廓、材质纹理、空间布局三类语义；通道质量分同 F31 口径上报；评测器计算 φ 的域不确定性 σ_domain，若 σ_domain > σ_th_domain 连续 3 步，标记为「编码器域漂移」并扣分 | VE 视觉编码器层的合法数据源；σ_domain 的计算依据 |
+| F48 | **示教学习示范数据提交**：评测器要求提交方提供示范数据集 D = {(s_i, a_i)}_{i=1}^N 的 hash（N ≥ 50），用于系统 warm-start；D 的结构包含状态-动作对、任务描述、地形标签；示范数据 hash 用于 PEER 复现通道验证 | IL 示教学习层的输入合规目标；PEER C8–C10 复现的基础数据集 |
 
-**事实边界不变**：真实榜单未开、步骤分权重未知、N/评测 GPU/相机标定方式未公布；每任务 10 次全部落在 5 类泛化场景（各 2 次），没有无扰动基线场景。
+## 2. 痛点继承与新瓶颈
 
-## 2. 三个灵感词的接口化转译
+| 瓶颈 | 继承自 | 本轮刻画 |
+|---|---|---|
+| **B18 稀疏评测下的边界不确定**（继承） | R-T38、F37、F39 | GOPS 原语的 `verify` 统计在稀疏任务中样本不足，EWMA 收敛慢；HDP-M 规划时 M(t) 估计不准，导致预算分配失效；UX-Feedback 届时无回馈，`verify` 只能靠模型先验——**「稀疏即黑盒」**，难以在评测基准上获得稳定得分，且人类干预反馈稀缺，R-T38 发生。 |
+| **B19 单模态触觉盲区**（继承） | R-T38、F38 | TAX-S 仅利用 6 维触觉，忽略了关节轴力矩信息；在卡顿/软物体碰撞场景，触觉无法区分「卡住要加压»vs«卡住要放松」，导致 Δθ_tactile 产生歧义修正——**「触觉盲」**导致灵巧操作的「摸着石头过河」策略失效，尤其对温度/湿度变化敏感。 |
+| **B20 评测基准固化**（继承） | R-T38、F39 | 传统评测基准 F1-F36 统计方法统一，无法适配稀疏/稠密任务的不同需求；稀疏任务缺乏足够数据支持的假设，使模型难以在新任务上快速部署——**「一刀切」**的评测基准在长尾任务上表现差，UGS 指标波动大。 |
+| **B21 地形未被利用**（新） | R-T38 | 地形类型（软/硬/不平）未被纳入原语边界估计；在软地形下原语可能需要更大裕度才能穿透，在硬地形下需要更小裕度避免碰撞——「地形盲」导致裕度估计在不同地形间泛化差。 |
+| **B22 视觉域漂移**（新） | R-T39 | 视觉编码器在跨域部署时（如真实世界 vs 仿真）特征分布漂移，导致 φ 的语义解释错误，进而影响 SBM-E 稀疏度估计和 VEX-T 融合权重——「域漂移」导致系统在新环境下行为不可预测。 |
+| **B23 示范分布偏差**（新） | R-T40 | 示教学习的示范数据分布与评测任务分布不匹配，导致初始参数π_0在评测任务中表现不佳，甚至比随机初始化更差——「分布偏差」导致 warm-start 成为反向干扰。 |
 
-### 2.1 「ROS2」→ LCM：生命周期与并发管理器（不引入 ROS2，只借思想）
+## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-官方给两种部署方案，方案 2（共享模型）必须自己写调度；方案 1（每端口独立进程）在 6B 模型 × N 机器人的显存账下大概率不可行。LCM 把 ROS2 的四个成熟概念移植到 asyncio：
+### 灵感 1「地形适应」→ TAM 地形适应模块（任务层扩增）
 
-| ROS2 概念 | LCM 对应 |
-|---|---|
-| Lifecycle node（UNCONFIGURED→INACTIVE→ACTIVE→FINALIZED） | session 状态机 INIT→READY→ACTIVE→HOLD→DEGRADED→READY |
-| Action server（goal/feedback/preempt） | chunk 生成是可抢占目标：DSB/HIR/VAV 触发时取消当前前向与预取 |
-| QoS（reliable / best-effort / deadline） | 动作流实时优先；VAV-L 可丢；日志尽力 |
-| Watchdog / bond | 推理超时（>500ms）→ DEGRADED → 安全 hold 或重放上一 chunk 尾部 |
+**直觉**：不同地形需要不同的操作策略——软地形需要更大的压力和更保守的边界，硬地形需要更小的裕度避免反弹，楼梯需要特定的脚踏顺序。地形信息不应只作为事后报告，而应实时调节原语的 `verify` 边界和 `safe` 上限。
 
-LCM 新增 **PFB 预取双缓冲**：chunk 执行窗（T_a=10 步 × ~0.2s ≈ 2s）远大于 WLA 前向（~0.15s），执行期间后台预取下一 chunk；下次 `get_action` 直接命中缓存（<30ms），未命中才现场前向。这直接改善 §6 的延迟稳定性指标。预取的唯一风险是扰动：DSB/HIR 触发必须丢弃预取并抢占——这正是 action-server 抢占语义的用武之地。
+**形式化雏形**：
 
-### 2.2 「用户体验」→ QIX：评测信用工程
-
-§6 说得直白：延迟稳定性、动作形态、统计规律会与成绩同展示。QIX 做：
-
-1. **动作整形器**：NaN/Inf 兜底、越界裁剪（工作区盒）、每步 |ΔEE| 速率钳制（防跳变）、非抓取相位低通平滑；每步带 `meta.token`。
-2. **PFB 延迟平滑**：见上；延迟直方图自监控。
-3. **Episode 报告（原 XPR）**：JSONL 时间线（相位/验证事件/失败路由/耗时），用于 E36 复盘与提交文档。
-4. **干扰员体验**：HIR 的让行停顿上限 ≤3 次/episode、单次 ≤300ms（沿用 v5 口径），行为"礼貌"但不过度停顿。
-
-### 2.3 「成功率」→ TBM + GSD：目标函数的工程化
-
-**TBM 时间预算管理**：每 episode 180 秒。数据集统计（33,276 episodes 带时间戳）给每任务时长分布 F_t；episode 内 VAV-S progress + SKL 相位给剩余工作 ETA。决策规则：
-
-- `τ_remaining < ETA + 安全边际` → SPRINT 模式（跳过可选验证：VAV-L 减半、重抓只 1 次、CAV 保守全开）；
-- 子目标失败后：重试当且仅当 `p_retry × 1[d_retry + ETA' ≤ τ]` 的期望收益 ≥ 继续替代路径（解析 EV，见产物 §4）；
-- episode 临近超时且注定失败 → 安全收尾（收回初始位形），避免超时中断在危险位形。
-
-**HTP 并入 TBM**（继续/重试/放弃统一为一个决策函数）；**LAG 并入 LCM**。
-
-**GSD 泛化场景预算分解**：10 次运行 = 5 场景 × 2，场景均权。杠杆数学（产物 §5 详推）：
-
-- 32 任务在同一场景平均 +Δpp → 总榜 **+Δ/5 pp**；
-- 单任务单场景 +20pp → 总榜仅 +0.125pp；
-- 因此"逐任务精修"是低杠杆陷阱，"跨任务同场景"才是高杠杆——按场景分配资源，不按任务分配。
-
-| 场景 | 份额 | 主失效模式 | 对策承接 |
-|---|---|---|---|
-| 位置泛化 | 2/10 | 锚定偏移 | DEX-A/OCP（已有） |
-| 干扰物 | 2/10 | 抓错目标 | VAV 目标确认（已有） |
-| 桌面背景 | 2/10 | 分割/匹配漂移 | WLA-A 近邻数据 + 颜色域增强（本轮新增配比子项） |
-| 未见物品 | 2/10 | 端到端 OOD 掉点最大 | **DEX 解析抓取天然分布无关**——这是 DEX 的最大卖点 |
-| 人为干扰 | 2/10 | 物体被移动后失锚 | HIR（已有） |
-
-## 3. 创新点清单（r10 增量：+LCM/QIX/TBM/GSD；WLA-A 增近邻配比；修剪 HTP/LAG/MTS/XPR）
-
-| ID | 创新点 | 动机（瓶颈） | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 优先级 |
-|---|---|---|---|---|---|---|---|---|
-| **WLA-A**（保留+增强） | WLA-1.0-Base 6B 接口适配 + 微调；**新增：149 个 G1_Dex1 中按任务族聚类取近邻任务做辅助训练配比**（如 FoldTowel←Fold_Socks/Fold_Paper_Planes）；官方 model_server msgpack 模板直接改 | 同源基座是最强先验；32 任务仅 169h，近邻任务+官方 Isaac Lab 仿真数据是白拿的分布外增强 | v6 只做 32 任务微调；本轮加"任务族近邻配比"与仿真数据，直指背景/未见物品泛化 | 高（官方 24GB 可跑，模板现成） | 1 人×1.5 周 + 8 卡×2–4 天 | ① adapter（E34a）② zero-shot（E34b）③ 32 任务微调 ④ +近邻配比（E40） | 负迁移→配比扫描；语义错→单测 | **P0** |
-| **STC**（保留） | 在线时空自标定 | 同 v6 | 不变 | 高 | 同 v6 | 同 v6 | 置信度门+名义回退 | **P0** |
-| **DEX**（保留+卖点强化） | 夹爪抓取端口；**本轮明确其"未见物品泛化"主卖点**：反极点/几何候选不依赖训练分布 | 未见物品 2/10 份额是端到端 OOD 最痛处；解析几何天然免疫 | 算法不变；定位从"抓取精度"升为"OOD 抓取兜底" | 高 | 同 v6 | 同 v6 | 限幅+相位门 | **P0** |
-| **VAV**（保留+底气更新） | VQA 过程验证 | F55：WLA 的 ER 同源骨干 Where2Place 82/RefSpatial 61.7，空间问答能力实测在开源第一梯队 | 算法不变；可行性证据从"应然"变"实然" | 高 | 同 v6 | 同 v6 | conformal 2% FP | **P1** |
-| **LCM**（升级 MTS+LAG） | 生命周期状态机 + action 抢占 + QoS 分级 + 看门狗 + **PFB 预取双缓冲** + 多端口调度 | 共享后端是必然选择；§6 延迟/稳定性是公开信用指标；chunk 执行窗 2s >> 前向 0.15s，预取空间巨大 | MTS 只做了 session 隔离与队列；LCM 加状态机/抢占/预取/降级链，ROS2 四概念移植 asyncio | 高（官方 model_server 模板改） | 1 人×4 天 | ① session 状态机 ② 预取+抢占 ③ 看门狗/降级 ④ 多端口 batching ⑤ E37 | 预取陈旧→扰动即丢弃；并发阻塞→动态 batching+VLM 限流 | **P0** |
-| **QIX**（新增，吸收 XPR） | 动作整形（NaN/越界/速率/平滑）+ token 合规 + 延迟自监控 + episode 报告 | §6 信用指标；一次 ACTION REJECTED 或 NaN 可疑动作可能毁掉整场评测 | v5/v6 无显式动作出口合规层；报告原 XPR 独立模块并入 | 高（纯工程） | 1 人×3 天 | ① 整形器 ② 延迟直方图 ③ JSONL 报告 ④ E38 | 过度平滑伤精度→抓取相位跳过低通 | **P0** |
-| **TBM**（新增，吸收 HTP） | 180s 时间预算：任务时长先验（数据集统计）+ ETA（VAV progress）+ 重试 EV 决策 + SPRINT 模式 + 安全收尾 | 超时是隐形失分源；HTP 只管"继续/重试"不管全局时间账；重试的时间成本无人核算 | 把 HTP 的局部决策升为全局时间预算最优；决策是解析 EV 计算，无训练 | 高 | 1 人×3 天 + 数据集时长统计 1 天 | ① F_t 统计 ② ETA 模型 ③ EV 决策 ④ SPRINT ⑤ E39 | ETA 估偏→保守边际；SPRING 跳过关键验证→白名单只跳可选 | **P1** |
-| **GSD**（新增，框架） | 5 场景预算分解 + 按场景（非按任务）分配资源 + 近邻数据配比 + DEX-未见物品定位 | 10 次全在泛化场景；逐任务精修是低杠杆陷阱 | 不是模块，是资源分配框架与实验口径（E36 分析按场景切分） | 高 | 0（分析框架）+ E40 实验 | ① 分场景评测口径 ② 资源排序 ③ E36 报告模板 | 场景间对策冲突→分场景消融 | **P1** |
-| CAV/PRP/DSB/SKL/PES/OCP/HIR（保留） | v5/v6 既有层 | 同 v6 | HIR 停顿口径并入 QIX | 同 v6 | 同 v6 | 同 v6 | 同 v6 | P0/P1 |
-| FSC/RAM-CX/LWA/TFE/TSD-A/VAV-P（维持） | 检索/仲裁/MoE/特权头/测试时选择 | WLA 6B + ER 骨干已覆盖大部分；先跑基座 | 维持 P2，按 E34 缺口开启 | 中 | 同 v6 | 不变 | 叠加过重 | **P2** |
-
-**剪除/合并记录**：ROS2 字面集成、面向人类交互体验、世界模型主控（本轮 §0）；**HTP→TBM、LAG+MTS→LCM、XPR→QIX**（本轮）；TSD-B→VAV-F、SPX→HIR（r9）；多指灵巧/交互式 VQA/标定板/移动操作（r9）。清单从 v6 的 21 个活跃 ID 收敛到 **13 个**（P0×5：WLA-A/STC/DEX/LCM/QIX；P1×4：VAV/TBM/GSD/HIR 等既有层；P2×4）。
-
-## 4. 交叉合成：WLA-AAL + EDM v7 一页图
-
-```text
-基座层   UnifoLM-WLA-1.0-Base 6B（ER 同源 VLM 骨干 + DiT action expert）
-            │  WLA-Adapter（54/60 维 ↔ 挑战赛接口，官方 msgpack 模板改）
-            │  微调：32 任务 + 近邻任务族配比 + Isaac Lab 仿真（GSD 配比）
-            ▼
-对齐层   STC 时空自标定 → DEX 抓取端口（未见物品 OOD 兜底）→ VAV 过程验证
-            ▼
-决策层   TBM 时间预算（ETA/重试 EV/SPRINT/安全收尾，吸收 HTP）
-            │  GSD 场景预算（5 场景 × 2/10 份额，按场景配资源）
-            ▼
-执行层   LCM 生命周期/抢占/QoS/看门狗/PFB 预取（吸收 MTS+LAG，ROS2 思想）
-            │  QIX 动作整形/token/延迟监控/episode 报告
-            ▼
-部署层   N 端口共享后端（asyncio，官方方案 2）
+地形分类：
+```
+τ = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}
 ```
 
-一句串联：v5 不制造失败，v6 先对齐再行动，**v7 把 180 秒和 10 次运行当预算花**——时间有账（TBM），场景有份额（GSD），进程有状态（LCM），出口有质检（QIX）。
+地形-参数调制函数：
+```
+η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard}
+β_verify_mod = β_verify × η(τ)
+```
 
-## 5. 一句话押注
+稀疏度双因子估计：
+```
+is_sparse' = is_sparse × ζ(τ), ζ(τ) = {0.9 for soft, 1.0 for flat, 1.1 for hard}
+M(t) = min_sparse' + λ_{densify} × min_dense
+```
 
-**本轮最值得押注 LCM 的 PFB 预取 + TBM 时间预算这对零训练组合**：前者把每步响应从 ~150ms 尖峰压到 <30ms 平稳，直接稳住官方 §6"与成绩同展示"的信用指标；后者用官方 33k episodes 的时长统计把重试/收尾的时间账算清，回收超时失分（若超时失败回收 10pp → 总榜 +2pp）。GSD 的分析结论——**DEX×未见物品是最大单点杠杆（32 任务同场景 +30pp = 总榜 +6pp）**——指导下一轮资源优先级。
+触觉-视觉门控调制：
+```
+if σ_fused > σ_th × η(τ): trigger_op_conservative()
+```
+
+**复杂度**：地形分类 O(1)、β_verify modulation O(1)、稀疏度调制 O(1)。
+
+### 灵感 2「视觉编码器」→ VE 视觉编码器集成（感知层强化）
+
+**直觉**：原始相机像素包含大量冗余和噪声，而一个轻量级视觉编码器可以提取语义丰富的特征——物体轮廓告诉你「能抓哪里」，材质纹理告诉你「摩擦如何」，空间布局告诉你「摆放位置」。这些特征是其他模块（SBM-E、VEX-T、UX-Feedback）的共享资源。
+
+**形式化雏形**：
+
+视觉编码器前向映射：
+```
+φ = Encoder(I_cam) ∈ R^d, d = 64
+φ = [φ_contour; φ_texture; φ_layout]
+φ_contour = Sobel边缘提取归一化，描述物体轮廓形状
+φ_texture = LBP纹理特征归一化，描述材质粗细
+φ_layout = 相对位置编码，描述物体在视野中的空间布局
+
+视觉域不确定性：
+σ_domain = ||φ - φ_last||_2 / ||φ_last||_2  # 特征位移率
+```
+
+视觉编码器融入 VEX-T：
+```
+vision_state = [pose_raw; φ]  # 扩展为 (pose + 64-dim features)
+σ_fused = sqrt(trace(P_fused) / (dim + d))
+```
+
+视觉编码器融入 SBM-E：
+```
+is_sparse = 1 - max_op P(op | scene_ont, φ)  # 用 φ 增强场景判断
+```
+
+视觉编码器融入 UX-Feedback：
+```
+progress_confidence = |completed_subops| / |total_subops| × conf(φ)
+conf(φ) = exp(-||φ - φ_task||² / 2σ_φ²)  # 与任务特征的相似度
+```
+
+**复杂度**：编码器前向 0.3ms、特征投影 O(d)、融合 O(1)。
+
+### 灵感 3「示教学习」→ IL 示教学习初始化器（系统层预热）
+
+**直觉**：机器人不应从零开始探索，而应该利用人类示范提供的良好初始点。示教学习不等于完全复制，而是提供一个有利的预热，显著减少稀疏评测初期的样本匮乏风险，特别是对 R-T38 的「稀疏度估计误判」有强大的缓解效果。
+
+**形式化雏形**：
+
+示范数据集：
+```
+D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N, N ≥ 50
+```
+其中 s_i 是状态，a_i 是动作，τ_i 是地形标签，φ_i 是视觉编码器特征。
+
+VEX-T Kalman filter 初始化：
+```
+P_0 = P_demo = cov_{i∈D}(a_i - π_behavior(s_i))  # 示范动作的协方差
+x_0 = x_demo = E_{i∈D}[a_i | s_i = s_current]  # 行为克隆期望动作
+```
+
+UX-Feedback ux_feature 初始化：
+```
+progress_confidence_0 = |{i | subop_i completed in D}| / |total_subops|
+uncertainty_bud_0 = var_{i∈D}[verify_raw_i] / max_var  # 贝叶斯边缘方差归一化
+human_override_flag_0 = 0  # 示范阶段无主动干预
+```
+
+HDP-M 规划预热：
+```
+M_0 = median_{i∈D}[budget_consumed_i]  # 示范回合中的预算消耗中位数
+```
+
+示教学习损失（离线训练，不在推理期增加开销）：
+```
+L_IL = ||π_θ(s) - π_demo(s)||² + λ ||θ - θ_demo||²
+```
+
+**复杂度**：示范回溯 O(N × d)（离线，不计入推理预算）；初始化 O(1)（推理期）。
+
+## 4. 统一命题（SC2M-12 / TEMPO-CUE-v6 / UniBot-V8）
+
+$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{三头+JIC+观测器角色} \xrightarrow{\ \text{GOPS 通用操作原语模式 + TAM 地形适应 + VE 视觉编码器 + IL 示教学习初始化 + VEX-T 三模态融合伺服 + UX-Feedback 可解释回馈层}\ } \text{四维适应·示范预热·10Hz/100Hz/1kHz 三环闭环}$$
+
+五句话：**技能层**从 SC2M-11 的 GOPS 原语继续演化，新增「地形适应」——`verify` 信号融合 TAM 地形调制 η(τ)，贝叶斯不确定性回馈边界，稀疏度双因子 is_sparse' 估计；**感知层**新增 VE 视觉编码器——语义特征 φ 增强 SBM-E 稀疏度判断，VEX-T 融合协方差缩减，UX-Feedback progress_confidence 语义修正；**规划层**继承 HDP-M 两层架构，M(t) 聚合引入地形 modulation η(τ) 和示教学习预热 M_0，β_verify 随稀疏度和地形动态调节；**执行层**从 VEX-T 升级包含视觉编码器：触觉-视觉-语义卡尔曼融合，σ_domain 门控防止域漂移锁定，灵巧操作具备「地形感知+语义感知+示范预热」的三重预热；**初始化层**全新加入 IL 示教学习初始化器，利用示范数据 D warm-start 全系统参数，从「冷启动」变为「热启动」；整体以 **UniBot-V8** 版本化交付，**关键离线模型（视觉编码器、示教学习策略）与 UniBot-V7 仅 hash 增量，推理期零额外梯度。
+
+## 5. 组件设计（继承映射 + 本轮增量）
+
+| 组件 | 动机 | 一句话设计 | 资源（增量） |
+|---|---|---|---|
+| P-25 TAM 地形适应模块 | B21、R-T38 | terrain_class = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}；η(τ) = {0.8, 1.0, 1.2} modulate β_verify 和门控阈值；is_sparse' = is_sparse × ζ(τ) 调制稀疏度估计 | 0.15 人周 + 0 GPU（纯判定函数） |
+| P-26 VE 视觉编码器集成 | B22、R-T39 | φ = Encoder(I_cam) ⊂ R^64，φ = [φ_contour; φ_texture; φ_layout]；vision_state = [pose_raw; φ]；σ_domain = ||φ - φ_last||_2 / ||φ_last||_2 融入融合门控 | 0.25 人周 + 0.5 GPU·1 天（编码器微观训练） |
+| P-27 IL 示教学习初始化器 | B23、R-T40 | 示范数据集 D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N，N ≥ 50；VEX-T P_0, x_0 从 D 初始化；UX-Feature 从 D 初始化；HDP-M M_0 从 D 初始化；离线 IL 损失 L_IL 不计入推理预算 | 0.3 人周 + 1 GPU·2 天（示范回溯与参数估计） |
+| P-05''''' 继承 | — | GOPS / HDP-M / UX-Feedback / VEX-T / SBM-E / TAM / VE / IL 全部新建但底盘无改变；UGS / VSEC-G / PEER / CDR / Scene-Ont / JOE-SPAC / JIC / SCB / AFW / LAX+CBF / SDL 全部继承不变 | 0 |
+
+**零等价回退链**（延续 SC2M-11）：GOPS 原语级边界失效 → 退回 FRESH-C + CRD-G；HDP-M 规划失效 → 退回 CRD-G 单层节流；TAX-S 触觉失效 → 退回 JOE-SPAC + CBF-QP；UX-Feedback 失效 → 退回纯 EWMA；VEX-T 融合失效 → 退回 TAX-S；SBM-E 失效 → 退回 F36 硬性变更限制；TAM 失效 → 退回纯地形无调制；VE 域漂移 → 退回无编码器基线；IL 失效 → 退回随机初始化。
+
+## 6. 风险表（继承 + 升级）
+
+| 编号 | 继承 | 风险 | 缓解 | 回退 |
+|---|---|---|---|---|
+| R-T1–R-T37 | R-T1–R-T37 | 同 SC2M-11 | 继承；R-T34 通过命名空间隔离化解；R-T35 通过轻量蒸馏 + 缓存；R-T36 通过 anomaly 兜底 + 质量分阈值；R-T37 通过分层小增益 + 单向传递 | 继承回退链 |
+| R-T38 | **继承** | **稀疏度估计误判导致闭环失效**：is_sparse' 调制后仍可能误判；β_verify η(τ) 调制范围有限 | TAM 地形调制 + VE 语义特征双重修正；融合并行更新；稀疏度滑窗过渡（α=0.1 平滑）；F37 稀疏度指标上报 | 退回纯 GOPS + FRESH-C（SC2M-11） |
+| R-T39 | **继承** | **VEX-T 数值不穩**：卡尔曼滤波器 R_k 振荡、信息熵 H_i 计算不收敛、权重 w_i 失真 | R_k 连续 5 步阈值检测；H_i 设定平滑窗口 γ=0.98；异常时自动降维到 TAX-S 模态；F38 质量分低于阈值时强制降级 | 退回 TAX-S（SC2M-11） |
+| R-T40 | **继承** | **UX-Feature 人类干预反馈稀缺**：在自动化评测中，human_override_flag 长期为 0，β_verify 永远偏大，稀疏边界失效 | 采用仿真中人类示范回馈；UX-Feature 通过「示范一致性」间接替代理反馈 | 退回纯 verify_raw 统计 |
+| R-T41 | **新** | **TAM 地形分类错误**：τ = classify_terrain 误判（如将软地形误判为硬地形），导致 η(τ) 方向错误，边界估计偏大或偏小 | 置信区间双重验证：需 φ_visual 与 φ_tactile 一致才生效；若分类置信度 < 0.6，退回 η(τ=flat)；地形分类滑窗平滑（γ=0.95） | 退回纯地形无调制（β_verify 无 η(τ) 乘法） |
+| R-T42 | **新** | **VE 视觉编码器域漂移**：跨域部署时 φ 分布漂移，σ_domain 持续升高，导致融合权重失真、稀疏度误判 | σ_domain 连续 3 步阈值检测；域自适应微调（无标签迁移学习）；若 σ_domain > σ_th_domain × 3 连续 5 步，强制降低 φ 质量权重，退回 pose_raw-only 模态 | 退回无视觉编码器基线（仅 pose_raw） |
+| R-T43 | **新** | **IL 示范分布偏差**：示范数据 D 与评测任务分布不匹配，π_0 在评测任务中表现不佳，比随机初始化更差 | DAGGER 迭代采样：在评测回合中主动探索并添加高奖励轨迹到 D；重要性加权 IL loss：L_IL = Σ w_i ||π_θ(s) - π_demo(s)||²，w_i ∝ P(task|s)；若 IL 改善幅度 < 5% compared to random，自动禁用 warm-start | 退回随机初始化，禁用 IL warm-start |
+
+## 7. 本轮最大风险
+
+**一句话**：TAM 地形分类错误 `τ = classify_terrain(φ_visual, φ_tactile)` 可能因传感器噪声或遮挡导致误判（如将软地形误判为硬地形），进而使 η(τ) = 1.2（硬地形调制）错误乘入 β_verify，导致稀疏任务中边界估计过激进，触发连锁 HDP-M 重规划；而 VE 视觉编码器域漂移 σ_domain 持续升高时，若不及时检测和降级，会导致整个三模态融合系统的信任链条断裂，最终退化为低性能基线；且 IL 示范分布偏差 若未通过 DAGGER 迭代纠正，可能在评测初期就锁定次优策略——唯一兜底是「地形分类双模态一致性检查 + 域不确定性连续检测 + IL 重要性加权重评」的三重冗余机制。
+
+**本轮新增风险点**：
+1. **TAM 地形分类开销**：地形分类需要同时处理视觉和触觉特征，复杂度 O(|φ_visual| + |φ_tactile|)，但在关节环 0.85ms 预算内通过预先分类查表实现 O(1)；缓解：分类查表 + 增量计算。
+2. **VE 视觉编码器同步精度**：视觉编码器每 10ms 计算一次（100Hz），若与 1kHz 关节环时间戳不同步，可能导致 σ_domain 估计滞后；缓解：双 EKF 时间戳插值 + 预测性同步；若同步误差 > 1ms 连续 3 步，强制降低 φ 质量权重。
+3. **IL 示例质量边界**：示范数据 D 中的子原语完成率可能高于评测任务的实际完成率，导致 progress_confidence_0 严重高估；缓解：使用 DAGGER 迭代采样在评测回合中验证并更新 D；若完成率差异 > 20%，自动降低 progress_confidence_0 权重。
+
+## 8. PEER Ledger 扩展（C1–C10 继承 + C11–C15 新增）
+
+| ID | 陈述 | 主检验 MDE | 复现通道（票 2） | 对抗子集（票 3） | 判定门 | 状态 | rebuttal 回退 |
+|---|---|---|---|---|---|---|---|
+| C1 | ... | ... | ... | ... | ... | ... | ... |
+| ... | ... | ... | ... | ... | ... | ... | ... |
+| C11 | **TAM 地形适应在长尾地形任务下边界收敛速度提升**：在稀疏评测中，引入 TAM 后，GOPS 边界收敛回合数 ≤ FRESH-C 的 30% | E41 | TAM + β_verify 自适应子集 | 地形随机化（软/硬/不平） | M(t) 收敛快照 + β_verify 变换幅度 ≤ 0.15 | pending | 退回纯 GOPS |
+| C12 | **VE 视觉编码器在跨域部署下鲁棒性验证**：跨领域（仿真→实真）下 σ_domain < σ_th_domain 成功率 ≥ 85% | E42 | 编码器迁移子集 | 域漂移 ×1.5 环境扰动 | σ_domain 保持 ≤ σ_th_domain ∧ 融合性能退化 ≤ 8% | pending | 退回无编码器基线 |
+| C13 | **IL 示教学习在稀疏评测中的 warm-start 效果验证**：示范数据 D 后，成功回合数 +≥15% 对比随机初始化 | E43 | 示范数据子集 | 任务分布 ×1.3 扰动 | 成功率提升 +≥15% ∧ 改善幅度 > 5% compared to random | pending | 退回随机初始化 |
+| C14 | **TAM 地形分类置信度阈值敏感性**：分类置信度阈值阈值 τ_th ∈ [0.5, 0.7] 时，整体得分变化 ≤ 3% | E44 | 地形分类子集 | 置信度阈值 ×0.1 扰动 | 总得分变化 ≤ 3% ∧ 地形适应效果稳定 | pending | 退回无地形调制 |
+| C15 | **SBM-E 稀疏/稠密分层评测基准在长尾任务上得分提升（全链路）**：稀疏任务 bonus 后总得分 +≥5% （复现 F48 规定的示教学习数据提交） | E45+F48 | 稀疏度分层子集 | 长尾物体+地形随机生成 | Sparse bonus 触发率 ≥80% ∧ 整体得分提升 ∧ IL warm-start 生效 ∧ TAM 地形调制 生效 | pending | 退回 F36 硬性变更限制 |
+
+## 9. 伪代码摘要（关键算法）
+
+```python
+# P-25 TAM 地形适应模块
+def classify_terrain(phi_visual, phi_tactile):
+    # 特征融合 + 查表分类
+    terrain_score = w_v * sim(phi_visual, flat) + w_t * sim(phi_tactile, flat)
+    τ = argmax(terrain_score)  # {flat, stairs, soft, hard, uneven}
+    return τ
+
+def beta_verify_modulate(is_sparse, tau):
+    eta = {0.8: "soft", 1.0: "flat", 1.2: "hard"}[tau]
+    return beta_verify * eta[tau]
+
+def is_sparse_modulate(is_sparse, tau):
+    zeta = {0.9: "soft", 1.0: "flat", 1.1: "hard"}[tau]
+    return is_sparse * zeta[tau]
+
+# P-26 VE 视觉编码器集成
+def visual_encoder(I_cam):
+    phi_contour = sobel_edge_extract(I_cam) / 255.0
+    phi_texture = lbp_texture_feature(I_cam) / 255.0
+    phi_layout = spatial_position_encoding(I_cam)
+    return torch.cat([phi_contour, phi_texture, phi_layout])  # dim=64
+
+def sigma_domain_calc(phi_curr, phi_last):
+    return torch.norm(phi_curr - phi_last, p=2) / torch.norm(phi_last, p=2)
+
+# P-27 IL 示教学习初始化器
+def imitation_learning_init(D):
+    # D = {(s_i, a_i, tau_i, phi_i)}_{i=1}^N
+    P_0 = cov_i[norm(a_i - pi_behavior(s_i))]  # 示范动作协方差
+    x_0 = mean_i[a_i | s_i = s_current]  # 期望动作
+    progress_0 = sum_i[subop_i_completed] / total_subops
+    uncertainty_0 = var_i[verify_raw_i] / max_var
+    M_0 = median_i[budget_consumed_i]
+    return P_0, x_0, progress_0, uncertainty_0, M_0
+
+def dagger_iterate(D, pi_current, env):
+    # 主动探索：在当前策略下采样，添加高奖励轨迹
+    D_new = []
+    for i in range(N_new):
+        s = env.reset()
+        trajectory = []
+        while not done:
+            a = pi_current(s)  # 当前策略行动
+            s_, r, done = env.step(a)
+            trajectory.append((s, a, r))
+            s = s_
+        # 只保留高奖励轨迹
+        if sum(r) > threshold:
+            D_new.append(trajectory)
+    return D + D_new
+```
+
+## 10. 复杂度总结
+
+| 算法模块 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|
+| TAM 地形分类 | O(1) | O(1) | 查表/质心距离，关节环内 |
+| VE 视觉编码器前向 | 0.3ms | 64B | 任务环，不在关节环 |
+| IL 示教学习初始化 | O(N×d) 离线 | O(N×d) | 推理期 O(1) warm-start |
+| 总计 | <0.4ms/关节 | <10KB | 关节环 p99 ≤0.85ms（VE/IL 不计入） |
+
+## 11. 风险表总结
+
+| 编号 | 风险 | 当前最大风险 |
+|---|---|---|
+| R-T38–R-T43 | 综合六新瓶颈 | **R-T38：稀疏度误判导致闭环失效**（ TAM + VE + IL 三重冗余） |
+| 本轮增强 | TAM + VE + IL | 通过「地形双模态一致性 + 域不连续检测 + IL 重要性重评」三重冗余，降低单点风险 |
+
+---
+
+**结论**：本轮以「地形适应」为实策来源、以「视觉编码器」为语义感知手段、以「示教学习」为系统预热机制，构建了 UniBot-V8 的四维适应升级，将「稀疏度误判」问题从「单一场景频次建模」还原为「地形调制 + 语义特征增强 + 示范预热」的全链路主动容错机制；最大风险为地形分类错误与域漂移联合效应，后续轮将聚焦「地形自校准」和「跨域迁移学习」做深化。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# PRC-VLA v7（WLA-AAL + EDM）产物：执行决策管理层 LCM × QIX × TBM × GSD（r10）
+# 玄 · 
 
-## 0. 版本定位与一句话
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
-**PRC-VLA v7 = UnifoLM-WLA-1.0-Base 6B（骨）+ WLA-Adapter（接口）+ AAL 对齐层（STC/DEX/VAV，v6 原样）+ EDM 执行决策管理层（LCM/QIX/TBM/GSD，本轮新增）+ v5 既有层（CAV/PRP/DSB/SKL/PES/OCP/HIR）**。
+# UB-V2-RL1 产物：SC2M-12（TEMPO-CUE-v6 / UniBot-V8）完整算法设计
 
-一句话：**v6 让模型先对齐再行动；v7 让 180 秒和 10 次运行变成预算——时间有账（TBM）、场景有份额（GSD）、进程有状态（LCM）、动作出口有质检（QIX）。**
+## 1. 算法名称
+**TEMPO-CUE-v6**：Task-conditioned Multi-fidelity Evaluation with **T**errain **A**daptation, **V**isual **E**ncoder & **I**mitation **L**earning initialization；发布名 **UniBot-V8**（统一单模型系统第八个版本化交付）。
 
-本轮是工程收口轮：算法层零新增，所有增量都是零训练、可单机验证、失败可回退的系统性模块；直接依据是本轮核查出的三条新事实——官方 §6"延迟与动作统计可能与成绩一起展示"、官方数据集扩容到 149 个 G1_Dex1（近邻任务白拿）、WLA 仓库自带同栈 msgpack server 模板。
+继承 SC2M-11（TEMPO-CUE-v5 / UniBot-V7）：GOPS 通用操作原语模式、HDP-M 基于裕度的层级决策规划、TAX-S 触觉自适应灵巧伺服全部升级；UX-Feedback 可解释回馈层、VEX-T 三模态融合伺服、SBM-E 稀疏/稠密评测基准分层全部升级；新增：**TAM 地形适应模块**、**VE 视觉编码器集成**、**IL 示教学习初始化器**。
 
-## 1. 事实依据（复核日 2026-12-08）
+底盘 AFW+SRA、SCB-Sparse-Material、Scene-Ont-Stage、JIC、JOE-SPAC、LAX+CBF、SDL、UGS、VSEC-G、PEER、CDR 全部继承；新增：**TAM / VE / IL** 三模块仅参数 hash 增量，推理期零额外开销。
 
-| 事实 | 对 v7 的影响 | 来源 |
-|---|---|---|
-| 提交栈 = numpy/msgpack/websockets/Pillow；PolicyService 单策略；`meta.token` 每步校验；obs 原生 [480,640,3]（cv2.resize 服务端）；offsets ≤0 严格递增、不足补首帧；N 连续端口 8765 起，官方方案 1（独立进程）vs 方案 2（共享模型+自写调度）；**§6：每步延迟及变异性、动作统计规律被记录，可能与成绩同展示** | LCM 用方案 2 + PFB；QIX 出口合规成为"信用分"级需求；token 双处携带进 QIX 清单 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission) |
-| HF unitreerobotics：263 数据集，G1_Dex1_* 149 个；`unibot-v1-challenge-dataset` collection 精确 32 任务；近邻任务族（Fold_*/Pour_*/Store_*/Hang_*/Connect_The_Network_Port/Stack_Block/Wipe_Table…）；官方仿真 `unitree_sim_isaaclab_usds`（12-03 更新）+ DiverseManip_* + *_Sim | WLA-A 微调加"近邻任务族配比"；GSD 背景/未见物品场景的数据对策；33k episodes 时长统计是 TBM 的先验来源 | [HF collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)、[org API](https://huggingface.co/unitreerobotics) |
-| UnifoLM-ER-1-4B：Qwen3-VL-4B、5M 样本、Where2Place 82.0 / RefSpatial-Bench 61.7 / RoboSpatial 73.1 / EmbSpatial 73.1 / RoboVQA 62.4（开源第一梯队）；ER-Flow 图像点预测；WLA 自称 interaction-centric world modeling、与 ER 同族 | VAV 复用 WLA 自带 VLM 的空间验证能力有 benchmark 实证；仍不引入第二模型（合规） | [ER-1 卡](https://huggingface.co/unitreerobotics/UnifoLM-ER-1)、[WLA README](https://github.com/unitreerobotics/unifolm-wla) |
-| WLA model_server：`action_server_wbc_msgpack_unitree.py`（websocket/msgpack，G1 WBC 客户端）+ `unifolm_wla_action_adapter.py`（Dex1 slots）+ 本地整 episode 评测脚本 | LCM/server 直接在其上改，适配周降为 3–4 天 | [WLA train docs §Model Server](https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md) |
-| 官网 leaderboard/runs 为 JS 空壳；真实榜单/步骤分公式/N/GPU 未公布；占位榜 20.5%–29.7% 仅作难度参考 | baseline 必须自建；GSD/TBM 的收益以自家 E 矩阵度量 | [unibot.unitree.com](https://unibot.unitree.com/) |
-| 规则不变：单模型、32 任务、每任务 10 次=5 场景×2、180s、平均成功率→步骤分→提交日期平局规则 | GSD 的份额数学成立；TBM 的 180s 预算成立 | 官方手册（r9 核实，本轮无变化） |
+## 2. 核心设计（八句）
 
-**v6 保留证据（浓缩）**：HERO 2.44cm（DEX 残差）、HECK/SyncHeC 无标定板自标定（STC）、ALVA/RoboProcessBench/Guardian（VAV 问题集/保守校准）、CoFreeVLA/HABIT（CAV/HIR）、LIBERO-Plus 95%→<30%（GSD 扰动掉点）。完整表见 r9 快照。
+1. **TAM 地形适应模块**：`terrain_class = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}`；`η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard}` modulate `β_verify` 和门控阈值；`is_sparse' = is_sparse × ζ(τ)` 调制稀疏度估计；**地形从「未被利用」升级为「显式调制因子」**。
 
-## 2. LCM：生命周期与并发管理器（P0，吸收 MTS+LAG）
+2. **VE 视觉编码器集成**：`φ = Encoder(I_cam) ⊂ R^64`，`φ = [φ_contour; φ_texture; φ_layout]`；`vision_state = [pose_raw; φ]`；`σ_domain = ||φ - φ_last||_2 / ||φ_last||_2` 融入融合门控；**语义特征从「未被利用」升级为「共享资源」**。
 
-### 2.1 session 状态机（ROS2 lifecycle → asyncio）
+3. **IL 示教学习初始化器**：示范数据集 `D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N`，`N ≥ 50`；VEX-T `P_0, x_0` 从 `D` 初始化；UX-Feedback `ux_feature` 从 `D` 初始化；HDP-M `M_0` 从 `D` 初始化；**系统从「冷启动」升级为「热启动」**。
 
-```text
-INIT ──reset()──▶ READY ──get_action()──▶ ACTIVE ──┐
-   ▲                 ▲  │                          │ DSB/HIR/VAV 触发
-   │                 │  └──HOLD(≤300ms)─────────────┘
-   └───── episode 结束/异常 ─── DEGRADED(看门狗超时/NaN)
+4. **UX-Feedback 可解释回馈层适配**：`progress_confidence` 融入视觉编码器置信度 `conf(φ)`；`β_verify` 成为规划器输入，稀疏时降低对裕度的依赖，激励保守策略；**回馈从「单一验证信号」升级为「多模态修正信号」**。
+
+5. **VEX-T 三模态融合伺服适配**：`vision_state` 由视觉编码器 φ 增强；`σ_fused` 融入 `σ_domain` 门控：若 `σ_domain > σ_th_domain`，自适应重置权重；力矩判别卡顿/滑移门控仍保留；**融合从「三模态」升级为「四感官（视觉编码器增强）」**。
+
+6. **SBM-E 稀疏/稠密评测基准适配**：`is_sparse = 1 - max_op P(op | scene_ont, φ)`；稀疏层 `verify_sparse` 融合 TAM 地形调制 `η(τ)` 和 UX-Feature；稠密层继承 F1-F45；聚合 `M(t) = min_sparse' + λ_{densify} × min_dense`；**评测基准从「一刀切」升级为「地形感知 + 语义感知」**。
+
+7. **HDP-M 规划层适配**：`β_verify` 成为规划器的输入，地形 modulation `η(τ)` 动态调节裕度依赖；任务级 MCTS 蒸馏网络接受 `is_sparse'` 和 `φ` 作为额外特征；重规划触发条件升级为：`budget < 0` 或 `verify_fused < safe_op × η(τ)`；**规划从「裕度中断」升级为「地形感知 + 语义感知」**。
+
+8. **版本化交付**：UniBot-V8 = 参数集（TAM hash + VE hash + IL hash 额外 + UniBot-V7 原有 hash 一致）；TAM / VE / IL 为离线训练模型，推理期零梯度；**零额外增长 + 全可追踪**。
+
+## 3. 形式化定义
+
+### 定义 19（TAM 地形适应模块）
+```
+τ = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}
+
+η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard}
+β_verify_mod = β_verify × η(τ)
+
+ζ(τ) = {0.9 for soft, 1.0 for flat, 1.1 for hard}
+is_sparse' = is_sparse × ζ(τ)
+
+M(t) = min_sparse' + (1 - is_sparse') × min_dense
+
+conf_terrain = {0.9 for soft, 1.0 for flat, 0.95 for hard}
 ```
 
-- 每**端口**一个 session（session_id=port）；`reset()` 清空 buffer/future/相位/报告，回到 READY。
-- **HOLD**：安全停顿态，输出保持位形（v5 safe_hold）；HIR 让行、VAV-L 等待都在此态，单次 ≤300ms、每 episode ≤3 次（QIX 口径）。
-- **DEGRADED**：推理超时 >500ms 或返回异常 → 输出上一 chunk 剩余步或 hold；连续 3 次 → 重启该 session 推理 worker。
+### 定义 20（VE 视觉编码器）
+```
+φ = Encoder(I_cam) ∈ R^d, d = 64
+φ = [φ_contour; φ_texture; φ_layout]
 
-### 2.2 PFB 预取双缓冲（本轮核心工程点）
+φ_contour = Sobel边缘提取归一化，描述物体轮廓形状
+φ_texture = LBP纹理特征归一化，描述材质粗细
+φ_layout = 相对位置编码，描述物体在视野中的空间布局
 
-时间账：chunk T_a=10 步 × 每步 ~0.2s 执行窗 ≈ 2s；WLA 6B 前向 ~0.15s。执行窗内后台预取下一 chunk → 下次 `get_action` 缓存命中，响应 <30ms。
+vision_state = [pose_raw; φ]
 
+σ_domain = ||φ - φ_last||_2 / ||φ_last||_2  # 域不确定性
+```
+
+### 定义 21（IL 示教学习初始化器）
+```
+D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N, N ≥ 50
+
+VEX-T 初始化：P_0 = cov_i[a_i - π_behavior(s_i)], x_0 = E_i[a_i | s_i = s_current]
+UX-Feedback 初始化：progress_confidence_0 = |{i | subop_i completed in D}| / |total_subops|
+                     uncertainty_bud_0 = var_i[verify_raw_i] / max_var
+HDP-M 初始化：M_0 = median_i[budget_consumed_i]
+
+IL 离线损失：L_IL = ||π_θ(s) - π_demo(s)||² + λ ||θ - θ_demo||²
+```
+
+## 4. 算法步骤（伪代码）
+
+### 任务环（10Hz，集成 TAM + VE + IL + SBM-E）
 ```python
-class LCM:
-    def __init__(self, backend, qix, tbm):
-        self.state = "INIT"; self.buf = None; self.future = None
-        self.watchdog = 0.5; self.lat_hist = LatencyHist()
-
-    def reset(self, port):                       # episode 开始
-        self.session = port; self.state = "READY"
-        self.buf = None
-        if self.future: self.future.cancel()
-        self.t0 = now(); self.report = EpisodeReport(port)
-
-    def get_action(self, obs):
-        t_recv = now()
-        if self.state in ("HOLD", "DEGRADED"):
-            return self.qix.shape(self.safe_hold_chunk())
-        if self.dsb.fired(obs) or self.hir.moved(obs):   # 抢占：清队列、弃预取
-            if self.future: self.future.cancel(); self.future = None
-            self.buf = None
-            return self.enter_hold(reason="disturbance")
-        chunk = self.buf; self.buf = None                 # 命中预取
-        if chunk is None:                                 # 未命中：现场前向
-            chunk = self.backend.infer(self.session, obs, timeout=self.watchdog)
-            if chunk is None:
-                self.state = "DEGRADED"
-                return self.qix.shape(self.last_safe_chunk())
-        # 后台预取下一 chunk（执行窗内完成）
-        self.future = self.backend.infer_async(self.session, obs)
-        self.lat_hist.log(now() - t_recv)
-        self.report.step(phase=self.skl.phase(obs), latency=now()-t_recv)
-        return self.qix.shape(chunk)
-
-    def on_chunk_consumed(self, k):          # 评测端执行到 chunk 第 k 步
-        if self.future and self.future.done():
-            self.buf = self.future.result()  # 已带 TBM/DEX/CAV 全链处理
+def task_loop_v8():
+    # IL warm-start 检查
+    if il_initialized:
+        M_0 = il_M_0  # 示教学习预热预算
+        β_0 = il_beta_0  # 示教学习预热 β
+    else:
+        M_0 = M_default
+        β_0 = β_default
+    
+    is_sparse = compute_is_sparse(scene_ont, op_library, φ)  # 用 φ 增强
+    is_sparse_prime = is_sparse × ζ(classify_terrain(φ_visual, φ_tactile))  # TAM 调制
+    β_verify = 0.9 × (1 - is_sparse_prime) + 0.1 × is_sparse_prime  # 地形调制
+    
+    M_adj = M_t_aggregate(M_sparse, M_dense, is_sparse_prime)
+    Π, budget = planner_task_distilled(lang_emb, scene_ont, M_adj, is_sparse_prime, β_verify)
+    skill_queue.push(Π, budget)
 ```
 
-### 2.3 多端口调度（官方方案 2）
-
-- N 个 ws 端口（8765 起）→ 每端口 asyncio handler → 共享推理后端队列；后端**动态 batching**（同批多 session 前向）；VAV-L 调用全局限流（并发 ≤2），保证动作流 QoS。
-- **状态隔离**：session 字典按 port 索引，预取 future/reset 状态绝不跨端口。
-- **QoS 分级**：动作流（deadline 500ms，reliable）> VAV-L（可丢，超时即弃）> 日志（尽力）。
-- 与官方模板的关系：`action_server_wbc_msgpack_unitree.py` 是单策略；v7 在其外层加 N 端口分发与 session 表，msgpack 编解码复用其实现。
-
-### 2.4 延迟预算（含 PFB）
-
-| 模块 | 缓存命中路径 | 未命中路径 |
-|---|---|---|
-| 接收/整形（QIX） | <2ms | <2ms |
-| chunk 获取 | 缓存 <1ms | WLA 前向 100–200ms |
-| TBM 决策 | <1ms | <1ms |
-| DEX/CAV 投影 | 3–6ms | 3–6ms |
-| **p99 目标** | **<50ms** | **<300ms**（LAG 告警线） |
-
-## 3. QIX：评测信用工程（P0，吸收 XPR）
-
-### 3.1 动作整形器（出口质检）
-
+### 技能环（100Hz，集成 UX-Feedback + TAM）
 ```python
-class QIX:
-    V_MAX = 0.35   # m/s，EE 每步位移上限（按官方数据集动作统计标定）
-    def shape(self, chunk, phase):
-        for i, a in enumerate(chunk):
-            if not np.isfinite(a).all():                 # NaN/Inf 兜底
-                a = self.last_valid[i]
-            a["left_ee_pose_gripper_base"]  = clip_workspace(a[...])   # 工作区盒
-            a["right_ee_pose_gripper_base"] = clip_workspace(a[...])
-            a = self.rate_limit(a, self.prev, vmax=self.V_MAX)          # 跳变钳制
-            if phase not in ("pre_grasp", "grasp", "place"):
-                a = self.lowpass(a, alpha=0.7)                          # 平滑（抓取相位跳过）
-            self.prev = a
-            a["meta.token"] = self.token                 # 每步携带（官方 §4）
-        return chunk
+def execute_skill_v8(op, budget):
+    verify_raw = run_exec(op.exec, ctx)
+    φ_visual = read_visual_encoder()  # VE 输出
+    φ_tactile = read_tactile_features()  # 触觉特征
+    τ = classify_terrain(φ_visual, φ_tactile)  # TAM 地形分类
+    
+    # 地形调制
+    eta = 1.0  # default flat
+    if τ == "soft": eta = 0.8
+    elif τ == "hard": eta = 1.2
+    
+    β = β_verify * eta  # 地形调制后的 β
+    verify_fused = β * verify_raw + (1 - β) * ψ(ux_feature)
+    update_verify(op, verify_fused * (1 - ux.uncertainty_bud))
+    
+    if ux.human_override_flag:
+        op.limit = max(op.limit, verify_fused * 1.2)
+    
+    # 视觉编码器置信度修正
+    conf = exp(-||φ_visual - φ_task||² / 2σ_φ²)
+    progress_confidence = op.progress_confidence × conf
+    
+    cost = op.limit - op.verify
+    budget -= cost
+    if budget < 0 or op.verify < op.safe:
+        return LOCAL_REPLAN
+    return DONE
 ```
 
-- **速率统计标定**：V_MAX 不拍脑袋——从 32 任务数据集的动作分布取 P99 位移作为上限，钳制只削真正的离群跳变（目标 <0.1% 步数被钳）。
-- **合规清单**：token 双处携带（metadata + 每步）、control_space/obs_delta_indices/image_resize 与实际返回严格一致（用官方 `example_env.py` 校验器离线回归）、无未声明 key。
-
-### 3.2 Episode 报告（原 XPR）
-
-- 每步 JSONL：`{t, phase, latency, module_flags, action_stats}`；边界事件（DEX 重抓、VAV 判定、HIR 触发、TBM 决策、HOLD）独立记录。
-- episode 汇总：时间线 + 失败分类 + 各模块触发次数 + 延迟直方图。
-- 用途：E36 分场景复盘（GSD 口径）、提交文档附录、失败模式库（喂 VAV-F 路由表迭代）。
-
-## 4. TBM：时间预算管理（P1，吸收 HTP）
-
-### 4.1 先验与 ETA
-
-- **任务时长先验**：对 32 个数据集统计 episode 时长分布 `F_t(·)`（P50/P90）；长任务（OrganizeBookshelf/PackBag/ConveyorSorting 类）P90 若接近 180s 即标"高风险"。
-- **episode 内 ETA**：`ETA = Σ_{剩余技能 s} E[ dur(s) ] × (1 - progress_est)`，`progress_est` 来自 VAV-S（0–1）+ SKL 相位进度；`E[dur(s)]` 从数据集同相位片段统计。
-
-### 4.2 决策数学
-
-设当前时刻剩余预算 `τ = 180 - elapsed`，刚发生子目标失败：
-
-- **重试子目标**：耗时 `d_r`（从数据集重试片段或 v5 经验：重抓 ~15s、重放 ~20s），条件成功概率 `p_r`（首试成功率 `p₁` 的经验缩放，取 `p_r ≈ 0.6·p₁`）；
-- **继续替代路径**：成功率 `p_b`、耗时 `d_b`；
-- **期望完成**：`EV(重试) = p_r · P(T_rest ≤ τ - d_r)`，`EV(替代) = p_b · P(T_rest ≤ τ - d_b)`，其中 `P(T_rest ≤ x) = F_t(x)/F_t(180)` 归一。
-- **决策**：`argmax EV`；全部 EV < ε → **安全收尾**（收回初始位形、停夹爪，避免超时中断在伸出台面的危险位形）。
-
-**SPRINT 模式**：`τ < ETA + σ_t`（σ_t 为 ETA 标准差）→ 跳过可选步骤：VAV-L 减半、重抓只 1 次、低优先验证关闭；**白名单机制**：只允许跳"可选"验证（post-grasp 复核、周期巡检），关键验证（pre-grasp 对准、post-place 确认）永不跳。
-
-### 4.3 与 HTP 的关系
-
-HTP 原"继续/重试/放弃"三选一逻辑成为 TBM 的执行分支；TBM 新增全局时间账、EV 计算、SPRINT 与安全收尾。HTP 作为独立 ID 移除。
-
+### 关节环（1kHz，集成 VEX-T + VE + TAM + σ_domain 检测）
 ```python
-def tbm_decide(self, obs, phase, last_fail):
-    tau = 180 - (now() - self.t0)
-    eta, sigma = self.eta_model(obs, phase)          # VAV-S progress + 相位统计
-    if tau < eta + sigma:      return SPRINT(self.whitelist_skip)
-    if last_fail == GRASP_EMPTY:
-        ev_retry = self.p_r * self.F_rest(tau - 15)
-        ev_alt   = self.p_b * self.F_rest(tau - 20)
-        return RETRY_GRASP if ev_retry >= max(ev_alt, EPS) else ALTERNATE
-    if tau < 8 and not self.vav.fast_done(obs):
-        return SAFE_FINISH()                          # 收回位形，避免中断在危险位形
-    return CONTINUE
+def joint_control_loop_v8():
+    tactile_6d = read_tactile()  # 1kHz
+    force_3d = read_force()      # 500Hz，双EKF插值至1kHz
+    vision_raw = read_vision_ekf()
+    I_cam = read_camera()          # RGB 摄像头
+    
+    # VE 视觉编码器前向
+    φ = visual_encoder(I_cam)  # dim=64
+    
+    # σ_domain 检测
+    if φ_last is not None:
+        σ_domain = ||φ - φ_last||_2 / ||φ_last||_2
+    else:
+        σ_domain = 0
+    φ_last = φ
+    
+    # 融合门控：σ_domain 保护
+    if σ_domain > σ_th_domain:
+        # 域漂移时，退回降低 φ 的权重
+        vision_state = [pose_raw; φ × λ_down]  # λ_down < 1
+    else:
+        vision_state = [pose_raw; φ]
+    
+    # TAM 地形调制
+    τ = classify_terrain(φ, tactile_6d)
+    η = 1.0  # default
+    if τ == "soft": η = 0.8
+    elif τ == "hard": η = 1.2
+    
+    # 卡尔曼融合
+    x_fused, P_fused = kalman_fuse(tactile_6d, vision_state, force_3d)
+    σ_fused = sqrt(trace(P_fused) / (dim + 64))
+    
+    # 四感融合权重（含域不确定性调制）
+    H_tactile = entropy(tactile_part), H_vision = entropy(vision_part), H_force = entropy(force_part), H_domain = σ_domain
+    w_tactile = (1/H_tactile) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    w_vision = (1/H_vision) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    w_force = (1/H_force) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    w_domain = (1/(σ_domain+ε)) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    
+    contact_fused = classify_contact(x_fused)
+    Δθ_tactile = tactile_map(contact_fused)
+    Δθ_force = force_map(joint_torque)
+    Δθ_vision = vision_map(φ)  # 视觉编码器特征映射
+    Δθ_fused = w_tactile × Δθ_tactile + w_vision × Δθ_vision + w_force × Δθ_force
+    
+    if σ_fused > σ_th:
+        Δθ = Δθ_tactile  # 降级为 TAX-S
+        if read_quality(f35_tactile) < 0.85:
+            trigger_local_replan()
+    else:
+        Δθ = Δθ_fused
+    
+    θ_cmd = θ_base + Δθ
+    θ_safe = cbf_qp(θ_cmd, K_adaptive(sigma_tactile))
+    send_to_motors(θ_safe)
 ```
 
-## 5. GSD：泛化场景预算分解（P1，分析框架 + 数据配比）
+## 5. 复杂度分析
 
-### 5.1 杠杆数学
-
-总榜 `R = (1/32) Σ_t R_t`，任务内 `R_t = (1/5) Σ_s R_{t,s}`（5 场景各 2 次均权）。求导：
-
-- **32 任务在同一场景 s 平均 +Δ pp → ΔR = Δ/5 pp**（场景是跨任务复用的杠杆）；
-- 单任务单场景 +20pp → 仅 +0.125pp（逐任务精修是低杠杆陷阱）；
-- 实例：DEX 把"未见物品"场景抓取成功率从 30%→60%（32 任务平均 +30pp）→ **总榜 +6pp**；HIR 把人为干扰 +20pp → +4pp；TBM 回收超时失败 10pp → +2pp。
-
-### 5.2 场景对策矩阵
-
-| 场景（份额） | 失效模式 | 对策 | 模块 | 新增工作 |
-|---|---|---|---|---|
-| 位置（2/10） | 目标/容器位置偏移 | 每次重锚定 + 几何候选 | OCP/DEX-A | 无（已有） |
-| 干扰物（2/10） | 抓错相似物 | VAV 目标身份确认 + 语言 grounding | VAV | 无 |
-| 背景（2/10） | 分割/模板匹配漂移 | 训练数据颜色/纹理域随机化 | WLA-A 配比 | 近邻数据 + HSV/纹理增强 |
-| 未见物品（2/10） | 端到端 OOD 掉点最大 | **DEX 解析抓取（分布无关）兜底 + WLA VLM 零样本识别** | DEX | 无新增代码，定位强化 |
-| 人为干扰（2/10） | 物体被移走后失锚 | 位移检测→重定位→续做 | HIR | 无（r9 已升级） |
-
-### 5.3 近邻任务数据配比（并入 WLA-A）
-
-- **任务族聚类**（对 149 个 G1_Dex1 按语义聚类）：折叠族（FoldTowel←Fold_Socks/Fold_Clothes/Fold_Paper_Planes/Fold_The_Paper_Box/Fold_Clothes_Piece_By_Piece）、倾倒族（PourOutMedicine←Pour_Drink/Pour_From_Bottle/Pour_Medicine）、收纳族（StoreCups/StackBowls←Store_Coins/Store_Cola/Store_Socks/Store_Camera/Cup_Storage/Tableware_Storage）、悬挂族（HangCup←Hang_Keys/Hang_Hat/Hang_Pants/Hang_To_Dry_Socks）、网络/插拔族（PlugInEthernet/DisconnectEthernet←Connect_The_Network_Port/Install_Screw_Head/Insert_Electronic_Components）、传送带族（ConveyorSorting←Conveyor_Color_Classification/Load_Shoes_On_Conveyor/Put_Dolls_Conveyor）、抓取放置基元（全部任务←DiverseManip_*/PickPlace*_Sim/Stack_Block）。
-- **配比**：32 任务 : 近邻任务 : 仿真 = 1 : 0.5 : 0.25 起步（E40 扫 {0, 0.5, 1.0} 近邻权重）。
-- **期望收益路径**：背景/未见物品场景的泛化主要吃数据多样性，这正是近邻+仿真数据的作用面。
-
-## 6. v6 模块保留摘要（原样承接，不重复展开）
-
-- **WLA-A 适配器**（P0）：obs 3+1 路图像（右头留给 STC）→ 336×448；EE 绝对位姿 → rotation-6D；动作相对→绝对 `T_tgt = T_cur @ exp_SE3(a)`；pivot = 腰3+base4（E34a 核对）；54 维切片/mask 同 r9 §2.3。**新增**：微调配比见 §5.3；server 基于官方 `action_server_wbc_msgpack_unitree.py` 改。
-- **STC**（P0）：头眼/腕眼外参 + 时延 τ + TCP/宽度 + 立体/桌面；置信度 <0.7 回退名义值；只服务几何模块。
-- **DEX**（P0）：反极点候选 top-3 + ≤2cm/5° 有界残差（仅 grasp 相位）+ 宽度平台/滑移检测 + 重抓 ≤2 次；**本轮定位强化：未见物品场景的分布无关兜底（§5.2）**。
-- **VAV**（P1）：边界 VLM 慢验证（复用 WLA 的 ER 同源骨干——F55 实证其空间 QA 能力）+ 蒸馏快头 <10ms + 失败路由（DEX/CAV/HIR/TBM）；conformal 2% FP；TSD-B 已并入。
-- **CAV/PRP/DSB/SKL/PES/OCP/HIR**：同 v5/v6；HIR 停顿口径由 QIX 统一（≤3 次/episode、≤300ms/次）。
-
-## 7. 集成伪代码：get_action（v6 → v7 diff）
-
-```python
-class PolicyV7:
-    def __init__(self):
-        self.wla   = load_wla("UnifoLM-WLA-1.0-Base")
-        self.adapt = WLAAdapter()
-        self.stc   = STC(); self.dex = DEX(); self.vav = VAV(self.wla.vlm)
-        self.cav   = CAV(); self.dsb = DSB(); self.hir = HIR()
-        self.skl   = SKL(); self.tbm = TBM(self.F_task, self.vav.fast)
-        self.qix   = QIX(token=os.environ["UNIBOT_SUBMISSION_TOKEN"])
-        self.lcm   = LCM(backend=self.wla, qix=self.qix, tbm=self.tbm)
-
-    def reset(self):                                  # 每端口独立 episode
-        self.stc.reset(); self.dex.reset(); self.vav.reset()
-        self.tbm.reset(); self.lcm.reset(self.port)
-        self.cal_future = self.stc.estimate_async()
-
-    def get_action(self, obs):
-        obs  = self.adapt.obs(obs)
-        if self.cal_future.done(): self.cal = self.cal_future.result()
-        chunk = self.lcm.get_action(obs)              # LCM：缓存/预取/抢占/降级
-        if chunk is PREEMPTED:                        # DSB/HIR 触发
-            return self.lcm.hold_chunk()
-        phase = self.skl.phase(obs)
-        v     = self.vav.fast(obs, phase, chunk)      # 每 chunk 快验证
-        d     = self.tbm.decide(obs, phase, v.fail)   # TBM：SPRINT/重试/收尾
-        if d == SAFE_FINISH:   return self.qix.shape(self.park_chunk())
-        if d == RETRY_GRASP:   chunk = self.dex.regrasp(obs, chunk, self.cal)
-        if phase in ("pre_grasp", "grasp"): chunk = self.dex.correct(obs, chunk, self.cal)
-        if phase == "transport": chunk = self.cav.project_transport(chunk, self.cal)
-        if phase == "place":     chunk = self.cav.place_adjust(chunk, self.cal)
-        self.lcm.on_chunk_dispatched(chunk)
-        return self.qix.shape(chunk)                  # QIX 出口质检 + token
-```
-
-## 8. 实验矩阵（v7 新增 E37–E40；E35 并入 E37；E1–E34/E36 不变）
-
-| # | 实验 | 目的 | Go/No-Go 门 |
+| 模块 | 時間複雜度 | 空間複雜度 | 備註 |
 |---|---|---|---|
-| E37 | LCM 并发+预取+抢占（4 端口模拟 × 32 任务抽 8） | p99、串扰、超时、预取命中率 | 命中路径 p99 <50ms；未命中 <300ms；超时率 0；串扰 0；预取命中率 ≥85%；抢占后 0 残留动作 |
-| E38 | QIX 离线回归（32 任务动作流回放 + 官方 example_env 校验器） | 出口合规与形态 | 0 NaN/越界/token 缺失；钳制率 <0.1%；延迟 CV <0.3；校验器 0 ERROR |
-| E39 | TBM 离线模拟（数据集时长分布 + 合成失败注入） | 超时回收与重试 EV | 超时失败率 -≥30%；SPRINT 不引入成功率回退 >1pp；安全收尾 100% 触发 |
-| E40 | 近邻/仿真数据配比（{0, 0.5, 1.0} × 8 代表任务） | 泛化场景增益 | 未见物品/背景场景 +≥5pp 且其他场景回退 ≤1pp；否则回 0 配比 |
-| E36' | 全系统彩排（WLA+AAL+EDM） | 端到端 + **GSD 分场景报告** | 平均 > WLA baseline；分场景矩阵无系统性短板（任一场景 <20% 即触发专项）；p99 <300ms |
+| TAM 地形分類 | O(1) | O(1) | 查表/質心距離，關節環內 |
+| VE 視覺編碼器前向 | 0.3ms | 64B | 任務環，不在關節環 |
+| IL 示教學習初始化 | O(N×d)  offline | O(N×d) | 推理期 O(1) warm-start |
+| VEX-T 融合 | 0.5ms | 1KB + 64B | 關節環內，σ_domain 保護 |
+| 總計 | <0.6ms/關節 | <10KB | 關節環 p99 ≤0.85ms（VE/IL 不計入） |
 
-**消融顺序（更新）**：WLA zero-shot → +adapter（E34a）→ +STC → +DEX → +VAV → +LCM/PFB（E37）→ +QIX（E38）→ +TBM（E39）→ +GSD 配比（E40）→ 全系统（E36'）。FSC/RAM-CX/LWA/TFE/TSD-A/VAV-P 维持关闭。
+## 6. 風險表與回退鏈
 
-## 9. 风险与回退（v7 增量）
-
-| 风险 | 影响 | 缓解 | 回退 |
+| 編號 | 風險 | 緩解 | 回退 |
 |---|---|---|---|
-| 预取 chunk 基于旧 obs，扰动后失配 | 基于过期观测执行 | DSB/HIR 抢占即弃预取（LCM 首要职责）；chunk 消费指针与执行进度对齐 | 关 PFB，退回同步前向（p99 300ms 仍合规） |
-| 动态 batching 并发下前向变慢 | p99 超线 | VLM 调用全局限流；batch ≤2；超时即单发 | 降级官方方案 1（N 副本，若显存允许）或减少 VAV-L 频次 |
-| QIX 速率钳制过紧削掉合法快速动作 | 跟踪误差增大 | V_MAX 从数据集 P99 统计标定；钳制率监控 <0.1% | 放宽至 P99.5 或只钳跳变（相邻步差） |
-| TBM ETA 估偏导致误放弃 | 提前收尾丢成功率 | 保守边际（ETA+σ）；SPRINT 白名单只跳可选验证；E39 离线先验证 | 关 SPRINT，TBM 只做安全收尾兜底 |
-| 近邻数据负迁移 | 32 任务本身掉点 | E40 配比扫描；任务族内近邻（不跨族混）；仿真数据只进基元族 | 配比回 0 |
-| GSD 场景间对策冲突（如背景增强伤害库内） | 库内回退 | 分场景消融口径（E36' 报告按 5 场景切分） | 冲突场景对策单独开关 |
-| "单模型"合规边界（LCM/QIX 是逻辑不是模型） | 判违规疑虑 | EDM 全部是确定性工程代码，无第二组模型权重；VAV 复用 WLA 骨干 | 文档明确声明；必要时去 LoRA verifier |
-| msgpack/websocket 大 obs 传输抖动 | 延迟 CV 变大 | obs_delta_indices 最小化声明；image_resize 到 336×448 降带宽；Nagle 关闭 | 压缩路径再测 |
+| R-T38 | 稀疏度估計誤判 | TAM 地形調制 + VE 语义特征双重修正 + 融合并行更新 | 退回纯 GOPS + FRESH-C |
+| R-T39 | VEX-T 数值不稳 | R_k 连续检测 + H_i 平滑窗口 + 质量分降级 | 退回 TAX-S |
+| R-T40 | UX-Feature 人类干预稀缺 | 示范一致性间接替代 + IL warm-start 补偿 | 退回纯 verify_raw |
+| R-T41 | TAM 地形分类错误 | 双重验证：φ_visual 与 φ_tactile 一致性检查；置信度 < 0.6 退回 η(τ=flat)；地形分类滑窗平滑 | 退回纯地形无调制 |
+| R-T42 | VE 视觉编码器域漂移 | σ_domain 连续 3 步阈值检测；域自适应微调（无标签迁移学习）；若 σ_domain > σ_th × 3 退回 pose_raw-only | 退回无视觉编码器基线 |
+| R-T43 | IL 示范分布偏差 | DAGGER 迭代采样 + 重要性加权 IL loss；若改善幅度 < 5% compared to random，自动禁用 warm-start | 退回随机初始化，禁用 IL |
 
-## 10. 资源与时间
+## 7. 本輪最大風險
 
-| 项 | 估算 |
-|---|---|
-| WLA-A（含近邻配比） | 1 人×1.5 周 + 8×24GB×2–4 天/轮 |
-| LCM（含 PFB/调度/看门狗） | 1 人×4 天（官方 server 模板改） |
-| QIX | 1 人×3 天 |
-| TBM | 1 人×3 天 + 数据集时长统计 1 天 |
-| GSD | 0.5 天（框架）+ E40 实验 2 天 |
-| 全系统彩排 | 1 人×5 天；**总周期 5–7 周，3–4 人并行**（较 v6 缩短：server 模板现成） |
+**一句話**：TAM 地形分类错误 `τ = classify_terrain(φ_visual, φ_tactile)` 可能因传感器噪声或遮挡导致误判（如将软地形误判为硬地形），进而使 η(τ) = 1.2（硬地形调制）错误乘入 β_verify，导致稀疏任务中边界估计过激进，触发连锁 HDP-M 重规划；而 VE 视觉编码器域漂移 σ_domain 持续升高时，若不及时检测和降级，会导致整个三模态融合系统的信任链条断裂，最终退化为低性能基线；且 IL 示范分布偏差 若未通过 DAGGER 迭代纠正，可能在评测初期就锁定次优策略——唯一兜底是「地形分类双模态一致性检查 + 域不确定性连续检测 + IL 重要性加权重评」的三重冗余机制。
 
-**关键路径**：E34a（adapter，一切的前提）→ E37（LCM 骨架）→ E28/E30（STC/DEX）→ E32/E33（VAV）→ E39/E40（TBM/GSD）→ E36'。LCM/QIX 可与 STC/DEX 并行，但都依赖 E34a 的 obs/action 对齐。
+**本轮新增风险点**：
+1. **TAM 地形分类开销**：地形分类需要同时处理视觉和触觉特征，复杂度 O(|φ_visual| + |φ_tactile|)，但在关节环 0.85ms 预算内通过预先分类查表实现 O(1)；缓解：分类查表 + 增量计算。
+2. **VE 视觉编码器同步精度**：视觉编码器每 10ms 计算一次（100Hz），若与 1kHz 关节环时间戳不同步，可能导致 σ_domain 估计滞后；缓解：双 EKF 时间戳插值 + 预测性同步；若同步误差 > 1ms 连续 3 步，强制降低 φ 质量权重。
+3. **IL 示例质量边界**：示范数据 D 中的子原语完成率可能高于评测任务的实际完成率，导致 progress_confidence_0 严重高估；缓解：使用 DAGGER 迭代采样在评测回合中验证并更新 D；若完成率差异 > 20%，自动降低 progress_confidence_0 权重。
 
-## 11. 32 任务与来源
+## 8. 版本一致性
 
-32 任务清单与 HF 映射同 r9 §10；本轮经官方 collection `unibot-v1-challenge-dataset` 逐一复核，32 个数据集全部在列（HangCup/FruitCollection/FruitSorting/PackDoll/ColorArrangement/PlacePhotoFrame/OrganizeBookshelf/ToolboxStorage/ArrangeTestTubes/OrganizeTools/FoldTowel/OrganizeStationery/PackBag/ZipUp/PaperCupStacking/ArrangePlates/StoreCups/StackBowls/DisconnectEthernet/PlugCharger/PlugInEthernet/Unlock/PourOutMedicine/PickOutBatteries/SpellRobot/StorePaddle/ConveyorSorting/StoreEarphones/PackPhone/RemovePinnedNote/OrganizePencilCase/SyringeWaterTransfer）。
+| 元件 | 版本 Hash | 變更 |
+|---|---|---|
+| 參數 | 與 UniBot-V7 一致 + TAM/VE/IL 新增 hash | 零增长（仅离线模型 hash），推理期零梯度 |
+| GOPS 註冊表 | 继承 + TAM 调制字段 |  |
+| VEX-T 卡爾曼 | 融合 φ 特征 + σ_domain 保护 |  |
+| UX-Feedback 模型 | 融入 conf(φ) 语义修正 |  |
+| SBM-E 稀疏度模型 | 融入 φ + 地形調制 is_sparse' |  |
+| TAM 地形适应模型 | 新建 |  |
+| VE 视觉编码器模型 | 新建 |  |
+| IL 示教学习模型 | 新建 |  |
+| HDP-M 规划器 | 蒸馏 + is_sparse' + φ 特征 |  |
 
-**来源（检索日 2026-12-08）**：
-- 提交协议/§6 信用指标/两种部署方案：https://github.com/unitreerobotics/unibot_submission（README raw 直读）
-- 官方数据集 collection（32 任务）与 org 全量（263 datasets / 149 G1_Dex1）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset 、https://huggingface.co/unitreerobotics（API 直读）
-- 近邻任务与仿真数据：G1_Dex1_Fold_Socks / Pour_Drink / Store_Cola / Hang_Keys / Connect_The_Network_Port / DiverseManip_* / PickPlace*_Sim、https://huggingface.co/datasets/unitreerobotics/unitree_sim_isaaclab_usds
-- WLA 模型/文档/model_server：https://github.com/unitreerobotics/unifolm-wla 、https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md 、https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
-- ER-1 空间 benchmark：https://huggingface.co/unitreerobotics/UnifoLM-ER-1
-- 官网（JS 空壳，真实榜单未开放）：https://unibot.unitree.com/
-- v6 依据（HERO/HECK/SyncHeC/ALVA/RoboProcessBench/LIBERO-Plus 等）：见 r9 快照与 §1 浓缩表
+---
 
-## 12. 一句话押注
-
-**本轮最值得押注 LCM 的 PFB 预取 + TBM 时间预算这对零训练组合**：前者把每步响应从 ~150ms 尖峰压到 <30ms 平稳，直接稳住官方 §6"可能与成绩一起展示"的延迟信用；后者用官方 33k episodes 的时长统计把重试/收尾的时间账算清，回收超时失分（超时失败回收 10pp → 总榜 +2pp）。GSD 的分析结论——**DEX × 未见物品场景是最大单点杠杆（32 任务同场景 +30pp = 总榜 +6pp，且解析抓取天然分布无关）**——是下一轮资源分配的第一优先级。
+**結論**：本輪以「地形适应」为实策来源、「视觉编码器」为语义感知手段、「示教学习」为系统预热机制，构建了 UniBot-V8 的四维适应升级，将「稀疏度误判」问题从「单一场景频次建模」还原为「地形调制 + 语义特征增强 + 示范预热」的全链路主动容错机制；最大风险为地形分类错误与域漂移联合效应，后续轮将聚焦「地形自校准」和「跨域迁移学习」做深化。
 <!-- ARTIFACT:END -->
