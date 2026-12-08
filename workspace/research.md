@@ -3,249 +3,231 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL2 参赛创新研究（灵感循环 R2 · 双臂协作 / 任务规划 / 共享控制）· session v3 · 第 2 轮
+# UB-V3-RL3 参赛创新研究（灵感循环 R3 · 具身智能 / 轮足机器人 / 记忆检索）· session v3 · 第 3 轮
 
-**本轮随机灵感词**：双臂协作、任务规划、共享控制
-**上一轮基础**：UB-V3-RL1（灵感词：数据标注 / 任务分解 / 本体感知）。其事实库 F1–F9、痛点 P-1~P-7、清单 I-1~I-8、验证协议与风险登记簿全部继承；本轮只做「增量核实 → 词汇交叉 → 深化修剪」，不推倒重来。
+**本轮随机灵感词**：具身智能、轮足机器人、记忆检索
+**上一轮基础**：UB-V3-RL2（灵感词：双臂协作 / 任务规划 / 共享控制）。其事实库 F1–F20、痛点 P-1~P-10、清单 I-1~I-11（I-7 已并入 I-11）、验证协议 E0–E7、风险登记簿全部继承；本轮只做「增量核实 → 词汇交叉 → 深化修剪」，不推倒重来。
 
-**轮次编号说明（诚实记录）**：任务模板文本写「第 1 轮」，但状态文件中已存在一轮完整记录（RL1，同日完成）。按「清单连续迭代、不推倒重来」的循环原则，本轮记为 **R2**；模板编号视为框架注入的常量，以状态文件实际状态为准。
+**轮次编号说明（诚实记录，沿 R2）**：任务模板文本写「第 1 轮」，状态文件已存在 RL1/RL2 两轮完整记录；本轮记为 **R3**，以状态文件实际状态为准。
+
+**指向性复核**：官网全文（F32/F33）与用户简报逐条吻合（单模型多任务 / 32 桌面任务 / 远程 API / 泛化评测）；外部检索无任何更匹配的其他「UniBot」信号——继续按「宇树科技 UniBot 世界挑战赛」展开。
 
 ## 0. 本轮方法
 
-1. **增量核实**（同日第二轮核查）：榜单页/挑战页复检；提交仓库 README 全文精读（拿到 RL1 未展开的接口原文细节）；FoldTowel 数据卡全读（双手任务样例）；unifolm-vla 仓库结构与 README（动作头线索与官方部署形态）；飞书规则文档二次尝试；外部搜索（DuckDuckGo）找队伍复盘。
-2. **词汇交叉**：三个灵感词各映射到一个结构性缺口——双臂协作→**动作空间缺臂间耦合表示**（P-8，新）；任务规划→**单块前向短视、演示的计划结构未被利用**（P-9，新）；共享控制→**模型输出与真机之间无不变量保护层**（P-10，新，与 §6 可信度指标直接对偶）。
-3. **深化**：I-4 展开为可执行的 I-4′（schema + 伪代码 + 无需人工规划标注的训练配方）；新增 I-9 / I-10 / I-11；I-7 并入 I-11 作为机制③。
-4. **修剪**：两个新点各设离线证伪闸门（E0/E1 对 I-9，E2 对 I-10），闸门不过即降级；「单模型」合规性逐项复核。
+1. **增量核实（方法升级）**：curl 直抓官网被腾讯 EdgeOne WAF 拦截（HTTP 567 拦截页）→ 改用 webfetch 成功**直读官网四页正文**（index/challenges/profile/leaderboard/runs）+ **首次拿到飞书规则文档 URL**；代码级精读 example_env.py / example_policy.py / DiT_ActionHeader.py（**关闭 R2 遗留 U-2**）；GitHub/HF API 核查仓库与社区动向；DDG 快照补充渲染文本。本轮核实收益为三轮最大：**评测双模式、得分点静态文案、评测 obs 目录、动作头类型、WAF 通道事实**全部落定。
+2. **词汇交叉**：具身智能→**身体图式/自洽信号缺位**（P-12，新）；轮足机器人→**基座机动通道地位未定 + 官方轮足语料族**（P-13，新）；记忆检索→**33k 演示无非参数实例记忆**（P-11，新）。
+3. **深化**：I-10（U-2 关闭、采样成本重估、+检索一致性项）、I-4′（计划先验检索化）、I-11（+机制⑥ pivot 治理）、I-6/I-3（obs 目录与腕相机坐实）；新增 I-12 / I-13 / I-14。
+4. **修剪**：U-2 从风险登记簿移除；A5 收敛（得分点文案坐实）；A4 升级为显式键映射表任务；新增 A6/A7；I-14b 挂双闸门入 backlog；未核验的外部学术引文一律不入清单（检索通道限流，诚实记录）。
 
-## 1. 核实增量（检索日期 2026-12-08，晚于 RL1 核查数小时）
+## 1. 核实增量（检索日期 2026-12-08，第三轮核查）
 
-- **F10** 排行榜页文案明确「按**平均成功率与步骤分**综合排序，支持按用户、模型、任务筛选」——**「步骤分」是官方计分词**，但定义仍在飞书规则里；榜单本身仍「即将发布」。来源：[leaderboard.html](https://unibot.unitree.com/leaderboard.html)
-- **F11** 接口三成员坐实：`metadata` property、`get_action(obs)`、**`reset()`——每条 episode 开局调用一次、清空 per-episode 状态**。reset 规划钩子（I-4 成本摊薄依据）从推断升级为 README 明文。来源：[README §1](https://github.com/unitreerobotics/unibot_submission)
-- **F12** chunk 执行语义官方原文：返回 `(T_a, …)`，「index 0 先执行、其余按序执行，直到评测器再次调用 get_action」——RL1 的「整块顺序执行完才再次调用」由推断升级为明文。来源：README §3
-- **F13** `action.pivot[7]` 官方描述 = **Lower-body / pivot target**；FoldTowel 卡给出 7 维含义：vx, vy, angle_z, pivot_3..5, height（基座/枢轴运动指令）。来源：README §3 + FoldTowel 卡
-- **F14** 观测历史不足时**缺失帧以首帧填充**：episode 开头堆叠窗口内全是同一帧——一切差分/速度类特征（含 I-3 接触头）冷启动期无效，必须设计回退。来源：README §2
-- **F15** 提交技术栈：**websockets + msgpack**（PolicyService / RemotePolicy + msgpack-NumPy adapter）；本地验证双件套 `example_env.py`（与生产评测器相同校验逻辑）+ `run_client.py`（模拟评测端逐步验证）——I-5 的基准工具与传输层假设全部坐实。来源：README §5 + repo tree
-- **F16** FoldTowel 卡全读：1050 eps / 814,363 帧 / 28.8GB → **平均 ≈776 帧 ≈25.9s/条**（对比 HangCup 6.2s）——双手任务是长时程任务主体；观测含 base/torso **双参考系 EE 位姿**、state_torso[6]、state_d435[6]、recomputed_ee_valid[1]；**动作同时含关节[7]与目标 EE 位姿[6]两套**（关节↔EE 成对监督可免 URDF 蒸馏 FK 代理）；gripper_controls[4]（trigger/squeeze）为遥操作映射残留、非提交通道。来源：[G1_Dex1_FoldTowel](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_FoldTowel)
-- **F17** HF 集合页逐项加总 ≈**33.3k eps**（第三方索引 33,276 吻合；官网口径 32,000）；各任务 0.97k–1.53k，ColorArrangement 1.53k 最大。来源：[collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) + kineticblocks.com
-- **F18** 宇树自家真机部署形态：服务端推理 + 机器人客户端经 SSH 隧道送观测——官方示范本身就是「共享单推理后端」形态，佐证 I-5 路线。来源：[unifolm-vla README](https://github.com/unitreerobotics/unifolm-vla)
-- **F19** 飞书规则文档二次抓取仍为 JS 壳（92KB pre-loading 页面，无正文无标题）→ F9 维持，规则正文仍不可读。
-- **F20** DuckDuckGo 外部检索：**无任何队伍复盘/榜单讨论**；仅第三方数据索引（kineticblocks、superdata）corroborate 数据规模与发布时间（2026-10 中旬）。榜单头部方案分析对象仍然缺席，A2 不可核实。
+- **F21（U-2 关闭）** 官方动作头 = **FlowmatchingActionHead（流匹配 + cross-attention DiT）**：`predict_action()` 从 randn 噪声出发、按 `num_inference_timesteps` 欧拉积分去噪；config 注释明言「N1.5 uses XEmbFlowmatchingPolicyHeadConfig」（GR00T N1.5 血统）。**K 候选采样 = 同一 trunk/vl_embs 前向下重复轻量 DiT 头**——I-10 的采样机制原生支持且成本重估为「head-only」。来源：[DiT_ActionHeader.py L76-260](https://github.com/unitreerobotics/unifolm-vla/blob/main/src/unifolm_vla/model/modules/action_model/DiT_ActionHeader.py)
+- **F22** 评测 obs 目录官方坐实（README §2 + example_env.py `OBSERVATION_SPEC` 常量）：**4 相机** cam_left/right_high + cam_left/right_wrist 全 [480,640,3] RGB；proprio：left/right_arm[7]、**left/right_ee_pose_gripper_base[6]**（xyz+rpy，gripper_base 系）、left/right_gripper[1]、lower_body[15]、language（标量 str 无时间轴）。与数据集卡键名（head_stereo/state_torso/d435）不同名 → 键映射表成为显式任务（A4 升级）。来源：[README §2](https://github.com/unitreerobotics/unibot_submission) + example/example_env.py
+- **F23** §5 评测拓扑：N 台测试机器人随机顺序、每机器人固定一端口，须暴露 8765..8765+N−1（示例 N=3）；两种部署形态（每端口独立进程 / 共享后端）；**端口间 reset/history 状态必须隔离、绝不共享**。跨 episode 状态未被禁止（A6 灰区）。来源：README §5
+- **F24** §6 原文：逐步记录 get_action 延迟与内容；可信度可能综合「逐步响应延迟及其变异性 + 返回动作的统计规律性」并随结果公开展示。来源：README §6
+- **F25** **runs.html 全文**：所有模型的运行记录公开、按用户/模型/任务过滤、**详情含完整评测视频**；当前「即将发布」——A2 的未来核实通道。来源：[runs.html](https://unibot.unitree.com/runs.html)
+- **F26** **profile.html 全文**：评测双模式——①**计分多任务**（覆盖 32 任务、计入榜单）②**不计分单任务调试**（仅 1 任务、不计入、摸底用）；排期表=「下一个工作日」、容量五级（空/少/中/较多/满）、北京时间、**管理员确认后才占位**。来源：[profile.html](https://unibot.unitree.com/profile.html)
+- **F27** leaderboard.html 全文（webfetch 直读）：「Ranking · Live」、按**平均成功率与步骤分**综合排序、按用户/模型/任务筛选、当前无条目；同日 curl 直抓同页被 **EdgeOne WAF 拦截（567）**——抓取通道分化：webfetch 通、curl 被拦。来源：[leaderboard.html](https://unibot.unitree.com/leaderboard.html)
+- **F28** example_env.py 校验逻辑全文：**仅查 token（hmac）、键存在、shape=(T,*spec)、dtype=float32——无数值范围与 NaN 检查**；obs_delta_indices 允许非连续堆叠（[-10,-5,-2,0]）、language 必须 [0]、不尾接 0 仅告警。example_policy.py：chunk=8、声明 3 相机（left_high+双 wrist，未要 right_high）、resize left_high→240×320 / wrist→128×128、proprio 堆叠 [-4,-2,0]、图像 [-10,-5,-2,0]。来源：example/example_env.py + example/example_policy.py
+- **F29** HF 全量盘点：unitreerobotics 名下 90 个 G1 系数据集；挑战 32 集之外存在**跨具身语料族**：G1_WB_Dex5（2026-03）、G1_Dex3_*（2025-09）、G1_Brainco_*（五指）、G1_Dex1_*_Sim；社区 unibot 相关模型仅 2 个、下载≈0——无头部队伍公开迹象。来源：[HF API](https://huggingface.co/api/datasets?author=unitreerobotics)
+- **F30** WB 数据卡（G1_WB_Dex5_Collect_Clothes）：ee_state[12]=双 EE FK（**root 系、含腰贡献**）、Inspire 五指 hand_state[6/手]、robot_q_current[36]=根位姿(xyz+quat)+29 关节——**参考系与手型均与挑战集不同构**（挑战=gripper_base 系+Dex1 二指）。来源：[G1_WBT_Inspire_Collect_Clothes_MainCamOnly](https://huggingface.co/datasets/unitreerobotics/G1_WBT_Inspire_Collect_Clothes_MainCamOnly)
+- **F31** 社区信号：unibot_submission 7 stars/6 forks（最新 fork 2026-10-31，数据释出后）；unifolm-vla 无更新（2026-01-29）；无队伍复盘；外部学术通道（arXiv API/Bing/DDG-lite）本轮限流封锁，相关工作逐篇核验挂起（诚实记录）。来源：GitHub/HF API + DDG（首批成功后限流）
+- **F32** **challenges.html 全文**：任务卡静态文案「**得分点（满分 100）Scoring Steps (100 pts)**」——A5 收敛为「步骤分=每任务 100 分的检查点得分点」；官方计数 32 任务/32000 eps/**169 小时**；参赛流程 7 步（邮箱申请→提交模型→预约时段→本地部署 obs→action API→平台自动连真机→成功率+步骤分自动计算**实时上榜**）；**飞书规则 URL 首次披露**：zh [Uz7OdFBcDoqP1dxgH62cHW1CnMh](https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh)（正文仍 JS 壳，webfetch 仅回追踪像素）。来源：[challenges.html](https://unibot.unitree.com/challenges.html)
+- **F33** **index.html 全文**：赛事定位=具身智能大模型真实世界泛化瓶颈、单模型多任务；愿景原文「跨任务、跨物品、**抗干扰**的泛化操作」——A1 干扰场景获官方侧证；联系方式=challenge_support@unitree.com + [Discord](https://discord.gg/mhbdQpkf9Z) + 赛事负责人微信。来源：[index.html](https://unibot.unitree.com/index.html)
 
-## 2. 新增痛点（P-8~P-10，接 RL1 的 P-1~P-7）
+## 2. 新增痛点（P-11~P-13，接 R2 的 P-1~P-10）
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-8 臂间耦合无表示** | F3 动作目录（两条独立 7-DoF 绝对目标）+ F2（双手协调为三大类别之一）+ F16（25.9s 长时程双手任务） | 同持刚体、毛巾不可延展、交接时序等耦合约束只存在于物理世界；动作空间里两条臂各自为政，一臂滞后→耦合违反（拉伸/滑落/脱手），且没有任何通道能检测它。 |
-| **P-9 单块前向短视** | F12（chunk 语义）+ F16（长任务多阶段）+ P-1/P-4 | 每次前向只有 T_a 步视野，无目标条件、无进度自感知；32k 条演示自带的「计划结构」（每条轨迹的阶段序列）被当作噪声丢掉，没有显式监督。 |
-| **P-10 输出无不变量保护** | F3 §6（动作统计规律计入可信度）+ F12 + P-3 | 模型输出直连真机：夹爪抖动、速度尖峰、持握中途松爪这类「违反相位不变量」的输出原样下发；而 chunk 返回前模型明明看得见自己要发什么——保护层是免费的，只是没人写。 |
+| **P-11 无非参数实例记忆** | F17（33.3k eps）+ F12（逐 chunk 决策） | 全部演示被压缩进参数权重；测试时模型对「我见过几乎一样的局面」零通道——检索增强（本体锚定键+相位序列值）是唯一便宜的非参数杠杆，且索引属离线静态模型工件，合规风险最低。 |
+| **P-12 身体图式未被利用** | F22（obs 自带双臂关节+双 EE 位姿+双夹爪+下身）+ F16（关节↔EE 成对动作、双参考系、ee_valid） | 观测被当无结构 token；「这具身体满足什么运动学约束」的自洽监督信号在数据与评测目录里免费存在；背景/干扰物/位置三泛化轴打不进本体通道，本体特征天然不变。 |
+| **P-13 基座机动地位未定** | F13/F22（pivot[7] 必填）+ F28（示例策略输出全零 pivot 且 env 接受） | 基座「冻结、包络、还是学习」三选一全无证据：32k 演示里基座到底动不动、哪些任务动、怎么动，从未被清点——BL 策略对 pivot 要么照抄要么噪声级输出，无治理。 |
 
 ## 3. 灵感词交叉分析（含直读弃用理由）
 
-**词汇直读的弃用判断**（先说清为什么不按字面做）：
-- 「共享控制」直读 = 人在环遥操作共享自主——评测中无人在环（A1 的「人为干扰」是人捣乱而非协作），直读不成立；其正确映射是**控制权在「模型」与「确定性控制器」之间的分配**，作用于 chunk 返回前的唯一干预窗口（F12）。
-- 「任务规划」直读 = 经典 TAMP——无场景模型、无仿真器、开环 chunk API，全套 TAMP 无处安放；其精神（子目标分解 + 约束检查 + 重规划）以学习化形式保留在 I-4′/I-10。
-- 「双臂协作」直读 = leader-follower 相对阻抗控制——执行期校正会与模型输出打架且依赖 FK；本轮先做**数据验证 + 监督/验证特征**（便宜、离线、可证伪），执行期校正留待 ee 模式二期。
+- **「具身智能」直读弃用**：领域名=赛事本身（index.html 副标题即 "Embodied AI · Manipulation · 2026"），不构成方案。有效映射两条：①**身体图式**（P-12→I-13）——把免费的自洽信号变成训练信号与验证特征；②具身闭环（自身动作塑造未来观测）已被 I-4′ 进度头与 I-11 覆盖，不重复造点。
+- **「轮足机器人」直读弃用**：G1 双足无轮，赛台硬件不可用。有效映射两条：①官方语料族确有**轮足分支**（F29/F30：G1_WB_Dex5 轮足双足+五指；社区 UnifoLM-WBT-* 系列佐证命名）→**跨具身预训练素材**（I-14b，P2 挂闸门）；②轮足类机器人的本质是「机动性与操作耦合」→ 映射到本赛事唯一机动通道 **pivot[7]**（I-14a，零成本治理，并入 I-11⑥）。
+- **「记忆检索」直读弃用**：LLM-RAG 检索外部文本——本赛事无外部文档需求。有效映射=**非参数演示记忆库**（P-11→I-12）：本体锚定键天然抗背景/干扰物/位置三泛化轴（A1）；三个消费端把 I-4′（计划先验）、I-10（验证器一致性项）、I-11（参数邻域化）串成记忆中枢；episode 内记忆合规保守，跨 episode 状态挂 A6 闸门。
 
-### 灵感 1「双臂协作」→ I-9 相对几何双臂表示（新）
-直觉：P-8。双手任务的物理约束定义在**相对位形空间**（两手的相对位姿/距离/朝向），而非各臂绝对关节。先用数据验证「相对流形更紧」（E1：逐相位对齐后 std(rel)/std(abs) < 0.5），再把相对位姿做成辅助头 + 耦合一致性损失/验证特征；关节模式下用数据自带的关节↔EE 成对监督（F16）蒸馏可微 FK 代理，免 URDF。与 I-3 联动：接触状态扩展双臂耦合态 {独立, 同物共持, 交接中}。
+## 4. 深化与修剪记录
 
-### 灵感 2「任务规划」→ I-4′ 深化 + I-10 测试时块搜索（新）
-关键洞察：**规划监督是免费的**——每条演示轨迹自身的阶段序列就是它的真值计划，(instruction, phase_sequence) 对在 32k 数据里现成存在；VLM 规划头只需学「指令→阶段序列」，无需任何人工规划标注。这是 I-4′ 能落地的根本原因。I-10 把「规划」推进到推理时：同一模型采样 K 个候选块，学习验证器（结果头：预测块末相位）+ 物理特征择优——推理时计算是单模型约束内唯一合法的「多模型」杠杆。
-
-### 灵感 3「共享控制」→ I-11 块级治理层（新，吸收 I-7）
-直觉：P-10。经典共享控制是「人提议、机器处置」；此处倒置为**「模型提议、治理层处置」**：模型每 chunk 返回前，治理层用确定性不变量检查/修补它——①夹爪状态机 ②速度包络 ③尾部阻尼（原 I-7，仅接触富集阶段）④恢复拼接（≤3 步解析式保持/重夹持微块）⑤置信仲裁（默认透传，保底=BL-1）。四机制零训练成本、回放即可验证；并把「开环 chunk 窗口」从纯劣势变成设计资源——返回前整块可见，恰好是唯一的干预时机。
-
-## 4. 修剪记录
-
-- **并入**：I-7 → I-11 机制③（避免两处维护同一机制，R1 条目移除）。
-- **闸门化**：I-9 过 E0/E1 才进训练；I-10 过 E2（验证器 Kendall τ≥0.3）才进推理预算。
-- **维持**：I-1（P1）、I-2（P2）、I-3（P0，扩展双臂耦合态 + F14 冷启动回退）、I-5（P0，F15/F18 坐实）、I-6（P0，新增 lower_body 拆分消融：F13 表明动作侧只有 pivot[7]，腿部 12 维观测或冗余、waist[3] 大概率关键）、I-8（backlog 不变）。
-- **合规复核**：I-4′/I-9/I-10/I-11 全部落在 README §1 三成员接口内——单策略类、单 trunk、K 采样=同模型推理时计算、治理层=确定性后处理。「单模型」约束逐项通过。
+- **深化 I-10**：U-2 关闭（F21）——采样原生、成本重估为 head-only（trunk 一次前向、DiT 头 K 次去噪）；验证器加 s5=检索一致性项（I-12b）；E2 仍为闸门。
+- **深化 I-4′**：reset() 计划来源从「仅 VLM 头」扩为 {检索先验（I-12a）、VLM 头、融合}——检索先验零训练、可先落地；E4 加第三臂。
+- **深化 I-11**：+机制⑥ **pivot 治理**（形态由 E8 决定：演示近静止→冻结≈0；任务性移动→按相位包络钳制）；参数表可按检索邻域细化（I-12c）。
+- **深化 I-6/I-3**：obs 目录坐实（F22/F28）；新增消融：right_high 冗余性、wrist 128² 充分性；I-3 输入加双腕相机（接触最强视图）。
+- **修剪**：U-2 移出风险登记簿（已核实）；A5 收敛（F32）；A4 升级为显式键映射表任务（1 人日，E 系列前置）；I-14b 挂双闸门入 backlog；未核验学术引文不入清单。
+- **合规复核**：I-12（静态索引=模型工件、episode 内记忆）、I-13（训练损失）、I-14a（确定性后处理）全部落在 F11/F23 接口与「单模型」约束内，逐项通过。
 
 ## 5. 下轮计划
 
-1. 执行 E0（双手任务清点）与 E1（相对几何分散度检验）→ 定 I-9 范围；
-2. 训练 HangCup 结果头原型 → E2 排序质量；
-3. governor 机制①②接入 example_env.py 桩（纯代码、无模型），回放验证触发率/误触发率；
-4. 若规则/榜单释出：检验 A1/A2/A5，重排 P0/P1。
+1. **E8** pivot/基座挖掘（0.5 GPU·h）→ 定 I-11⑥ 形态（冻结 vs 包络）；
+2. 键映射表（A4）+ 检索索引原型（HangCup+FoldTowel 两任务）→ **E9** 计划先验一致率 → 定 I-12a 去留；
+3. 遗留闸门：E0/E1（I-9）、E2 原型（I-10 含检索项）、governor ①②⑥ 桩接入 example_env；
+4. 通道监控：飞书规则正文（URL 已知）、Discord 入驻（F33 新通道）、runs.html 上线即核 A2；外部学术通道恢复后补 I-12/I-13 相关工作核验。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V3-RL2 产物：UniBot-V1 参赛创新点清单 v2（R2 深化 · 双臂协作 / 任务规划 / 共享控制）
+# UB-V3-RL3 产物：UniBot-V1 参赛创新点清单 v3（R3 · 具身智能 / 轮足机器人 / 记忆检索）
 
-## 1. 事实库 v2（F1–F9 继承 RL1；F10–F20 本轮新增，检索日期 2026-12-08）
+## 1. 事实库 v3（F1–F20 继承 R1/R2；F21–F33 本轮新增，检索日期 2026-12-08 第三轮）
 
-- F1–F9：见 RL1（官网定位 / 32 任务·32k eps·检查点计分 / 接口规范 / 32 个 HF 数据集 / 数据细节 / 示例策略 / UnifoLM-VLA-0 / WMA-0 gated / 飞书墙）。
-- **F10** 排行榜文案：「按**平均成功率与步骤分**综合排序」——步骤分为官方计分词、定义未公开；榜单仍 Coming Soon。来源：[leaderboard.html](https://unibot.unitree.com/leaderboard.html)
-- **F11** 接口三成员含 **reset()**（每 episode 开局一次，清空 per-episode 状态）。来源：[README §1](https://github.com/unitreerobotics/unibot_submission)
-- **F12** chunk 语义原文：整块按序执行完才再次调用 get_action。来源：README §3
-- **F13** pivot[7] = Lower-body / pivot target；数据卡 7 维 = vx, vy, angle_z, pivot_3..5, height。来源：README §3 + FoldTowel 卡
-- **F14** obs 历史不足时缺失帧以首帧填充（episode 开头差分特征无效）。来源：README §2
-- **F15** 技术栈 websockets+msgpack；`example_env.py` 与生产评测器同校验；`run_client.py` 端到端模拟评测端。来源：README §5
-- **F16** FoldTowel：1050 eps / 814,363 帧 / 28.8GB ≈ **25.9s/条**（长时程双手样例）；EE 位姿 base/torso 双参考系 + recomputed_ee_valid；**动作关节[7]与目标 EE 位姿[6]成对存在**（FK 代理可免 URDF 蒸馏）；gripper_controls[4] 为遥操作残留。来源：[G1_Dex1_FoldTowel](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_FoldTowel)
-- **F17** 集合页加总 ≈33.3k eps（0.97k–1.53k/任务，ColorArrangement 1.53k 最大）。来源：[collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)
-- **F18** 官方真机部署 = 服务端推理 + 客户端 SSH 隧道（共享单后端形态）。来源：[unifolm-vla](https://github.com/unitreerobotics/unifolm-vla)
-- **F19** 飞书规则二次抓取仍 JS 壳。**F20** 外部检索无队伍复盘（DuckDuckGo，2026-12-08）。
+- F1–F9：见 RL1。F10–F20：见 R2（榜单文案 / 接口三成员 / chunk 语义 / pivot[7] / 首帧填充 / 技术栈 / FoldTowel / 33.3k eps / 官方部署形态 / 飞书墙 / 无队伍复盘）。
+- **F21（U-2 关闭）** 动作头=FlowmatchingActionHead：流匹配+cross-attention DiT；predict_action()=randn→num_inference_timesteps 欧拉积分；「N1.5 uses XEmbFlowmatchingPolicyHeadConfig」（GR00T N1.5 血统）；**K 候选=共享 trunk、head-only 采样**。来源：[DiT_ActionHeader.py](https://github.com/unitreerobotics/unifolm-vla/blob/main/src/unifolm_vla/model/modules/action_model/DiT_ActionHeader.py)
+- **F22** 评测 obs 目录：4 相机（cam_left/right_high、cam_left/right_wrist，480×640 RGB）+ left/right_arm[7] + **left/right_ee_pose_gripper_base[6]** + left/right_gripper[1] + lower_body[15] + language(标量)。与数据集键名不同名。来源：[README §2](https://github.com/unitreerobotics/unibot_submission) + example_env.py
+- **F23** N 机器人、端口 8765..8765+N−1、端口间 reset/history 状态必须隔离；跨 episode 状态未被禁止（A6 灰区）。来源：README §5
+- **F24** §6 可信度=逐步延迟+变异性+动作统计规律性，随结果公开展示。来源：README §6
+- **F25** runs.html：全部运行记录公开+**完整评测视频**、按用户/模型/任务过滤，当前「即将发布」。来源：[runs.html](https://unibot.unitree.com/runs.html)
+- **F26** profile.html：评测双模式（①计分多任务计入榜单 ②**不计分单任务调试**）；排期=下一工作日、容量五级、管理员确认后占位。来源：[profile.html](https://unibot.unitree.com/profile.html)
+- **F27** leaderboard.html：「Ranking · Live」、平均成功率+步骤分、当前无条目；curl 直抓被 EdgeOne WAF 拦（567）、webfetch 通——抓取通道分化。来源：[leaderboard.html](https://unibot.unitree.com/leaderboard.html)
+- **F28** example_env 校验仅 token/键/shape/dtype——**无数值范围与 NaN 检查**；obs_delta_indices 支持非连续堆叠；示例策略 chunk=8、3 相机（left_high+双 wrist）、wrist→128²。来源：example_env.py + example_policy.py
+- **F29** HF 全量：90 个 G1 系数据集；挑战 32 集外有 **G1_WB_Dex5（轮足+五指）**、G1_Dex3、G1_Brainco（五指）、Sim 族；社区 unibot 模型仅 2 个、下载≈0。来源：[HF API](https://huggingface.co/api/datasets?author=unitreerobotics)
+- **F30** WB 数据卡：EE 位姿=root 系 FK 含腰、Inspire 五指、robot_q_current[36] 含根位姿——**与挑战集（gripper_base 系+Dex1 二指）不同构**。来源：[G1_WBT_Inspire_Collect_Clothes_MainCamOnly](https://huggingface.co/datasets/unitreerobotics/G1_WBT_Inspire_Collect_Clothes_MainCamOnly)
+- **F31** unibot_submission 7★/6 fork（最新 2026-10-31）；unifolm-vla 无更新；无队伍复盘；学术通道限流，引文核验挂起（诚实记录）。
+- **F32** challenges.html：任务卡「**得分点（满分 100）Scoring Steps (100 pts)**」；32 任务/32000 eps/169h；参赛 7 步流程、评测自动连接真机、结果实时上榜；**飞书规则 URL 首次披露**：[zh](https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh)（正文仍 JS 壳）。来源：[challenges.html](https://unibot.unitree.com/challenges.html)
+- **F33** index.html：愿景原文「跨任务、跨物品、**抗干扰**」；联系方式 challenge_support@unitree.com + [Discord](https://discord.gg/mhbdQpkf9Z)。来源：[index.html](https://unibot.unitree.com/index.html)
 
-## 2. 假设区 v2
+## 2. 假设区 v3
 
-- A1 五类泛化场景（位置/干扰物/背景/未见物品/人为干扰）——用户简报，仍未核实（F19）
-- A2 榜首平均成功率 <30%——用户简报，榜单未发布不可核实（F10/F20）
-- A3 评测控制频率 30fps——数据侧 30fps 已证实（F5/F16），评测侧仍假设
-- A4 相机键映射 head_stereo_* ↔ cam_*_high——未确证；F14 首帧填充使键映射的影响减小
-- **A5（新）步骤分定义未知**：候选解释（a）检查点部分分（b）完成步数/时长效率分——两种解释都支持「治理干预必须有界、罕见」，I-11 按此保守设计，规则释出后复审
+- **A1**（部分侧证）五类泛化场景——F33 官方愿景原文出现「抗干扰」；逐场景定义仍待规则正文。
+- **A2** 榜首成功率 <30%——仍不可核实；runs.html（F25）上线后可核。
+- **A3** 评测控制频率 30fps——不变（数据侧已证）。
+- **A4（升级为任务）** 数据集键↔评测键映射表：评测键已坐实（F22），数据集键不同名（F16/F30）——1 人日显式任务，E 系列前置。
+- **A5（收敛）** 步骤分=每任务 100 分的检查点得分点（F32 静态文案「得分点（满分 100）」）；精确定义仍待规则；「治理干预有界罕见」的保守设计不变。
+- **A6（新）跨 episode 会话记忆合法性**：README 仅要求端口间隔离（F23）、reset() 清 per-episode 状态；规则未读。保守设计：静态索引（公开数据构建的模型工件）+episode 内记忆=合规集；跨 episode 缓存挂规则闸门。
+- **A7（新）评测时段容量约束**：排期按下一工作日、容量五级（F26）；有不计分单任务调试缓解——策略=本地回放闸门（E3/E5/E9）前置，计分提测只在高置信时进行。
 
 ## 3. 基线（不变）
 
-BL-1 开源 VLA 在 32 数据集上直接微调（episode 级监督）；BL-2 每端口独立模型；BL-3 抄示例 metadata；BL-4 官方开源件原样使用。
+BL-1 开源 VLA 在 32 数据集直接微调；BL-2 每端口独立模型；BL-3 抄示例 metadata；BL-4 官方开源件原样使用。
 
-## 4. 创新点清单 v2（I-1~I-8 继承 + I-9/I-10/I-11 新增；I-7 并入 I-11）
+## 4. 创新点清单 v3（I-1~I-6、I-8~I-11 继承+深化；I-12/I-13/I-14 新增）
 
-### I-1 阶段化再标注【P1 · 继承】
-schema/流程同 RL1；新增证据：FoldTowel 平均 25.9s（F16）——任务越长、阶段标签对检查点得分价值越大。仍是 I-3/I-4′/I-11 的共同底座。
+### I-1 阶段化再标注【P1 · 继承，确定性上调】
+F32「得分点（满分 100）」坐实检查点部分分是官方计分框架——阶段标签直接对应得分点；仍是 I-3/I-4′/I-11 底座。
 
 ### I-2 泛化导向合成增强【P2 · 继承】
-2D 增强先行（≤20% 混合 + 同分布不掉点闸门）；世界模型支线维持 P2 延后。
+不变；A1 获官方侧证后优先级维持 P2（闸门前置）。
 
-### I-3 本体接触推断器【P0 · 扩展】
-状态集 {free, contact, grasp, hold, slip} + **双臂耦合态 {独立, 同物共持, 交接中}**（双爪均闭 ∧ EE 相对距离小 → 共持；共持中一爪开度增大 ∧ 相对距离增大 → 交接中）。新增设计约束：F14 首帧填充 → episode 前 h 帧输出回退为「无历史」先验而非强行差分。目标：伪标签 vs 200 段人工标注 F1≥0.85。
+### I-3 本体接触推断器【P0 · 微扩】
+输入加**双腕相机**（F22/F28：接触最近视图、可 128² 传输）；状态集、双臂耦合态、F14 冷启动回退同 R2。目标不变：伪标签 vs 200 段人工标注 F1≥0.85。
 
-### I-4′ 检查点感知的单模型分层【P1 · 本轮深化展开】
-- **Schema**：子目标 g = (phase ∈ canonical 6+K, obj_slot, predicate_refs)；计划 P=[g₁..g_K]。
-- **训练配方（关键：无需人工规划标注）**：① I-1 给每条演示产出阶段序列 = 真值计划；② 动作头以当前子目标 token 为条件做 chunk 预测（teacher forcing：条件取演示自身未来阶段）；③ 进度头 = 当前帧相位分类器；④ 结果头 = 给定 (obs_t, chunk) 预测 t+T_a 帧相位分布（自监督）；⑤ VLM 规划头学 instruction→phase_sequence（32k 对现成）。
-- **伪代码**：
-```python
-# reset():  P = vlm_plan(instruction, obs0); idx = 0; replans = 0
-def get_action(obs):
-    ph, conf = progress_head(obs)                      # I-1 标签监督
-    if regression(ph, P[idx]) and replans < 1:         # 进度回退 → 重定子目标
-        idx = nearest_reachable(P, ph); replans += 1
-    chunk = policy.decode(obs, P[idx].token, K=adaptive_K(ph))   # I-10 自适应采样
-    chunk = governor(chunk, obs, ph)                   # I-11 治理
-    if outcome_head(obs, chunk) == FAIL:               # 块末结果预测兜底
-        chunk = retreat_chunk(obs)
-    return chunk
-```
-- **消融（E4）**：HangCup / PlugCharger / FoldTowel 三任务，{有/无子目标条件} × {有/无进度回退恢复}，报各阶段 chunk MSE 与检查点到达率。
-- **风险**：子目标错→级联失败；缓解：软条件（进度头低置信时丢 token，退化为 BL-1）+ 每 episode 重规划 ≤1 次（摊薄成本，F11）。
+### I-4′ 检查点感知的单模型分层【P1 · 深化】
+- reset() 计划来源扩展：**P = 融合(检索先验 I-12a, VLM 规划头)**——检索先验零训练先落地，VLM 头作回退/融合项；
+- 训练配方与伪代码同 R2（进度回退、重规划 ≤1 次/episode、结果头兜底不变）；
+- E4 扩为三臂：{无子目标条件, 检索计划先验, VLM 规划头} × {有/无进度回退恢复}。
 
 ### I-5 延迟稳定服务【P0 · 继承】
-方案同 RL1（共享 trunk + 连续批处理 + 定长张量 + FP8 + 看门狗）；F15 坐实传输栈与基准工具，F18 佐证共享后端路线。72h 压测指标对齐 §6 口径。
+F23 端口隔离坐实必要性；F15/F18 同 R2；E7 不变。
 
 ### I-6 观测预算【P0 · 微扩】
-新增两个消融维度：① lower_body[15] 拆分——F13 表明动作侧只有 pivot[7]，腿部 12 维观测可能冗余、waist[3] 大概率关键；② F14 首帧填充提示冷启动差分不可靠——关键堆叠从 t=-2 起步而非更深。
+obs 目录坐实（F22）。新增消融：① cam_right_high 冗余性（示例策略未声明它，F28）；② wrist 128² 充分性（F28 示例佐证）；③ lower_body[15] 拆分与堆叠深度（R2 遗留）。
 
 ### I-8 世界模型混合【backlog · 不变】
 触发条件：榜单公布且插入/折叠类任务显著落后。
 
-### I-9 相对几何双臂表示与耦合监督【P1（闸门后）· 新 · 灵感词：双臂协作】
-- **动机**：P-8。官方动作 = 两条独立 7-DoF 绝对目标（F3）；双手协调是官方三大类别之一（F2）；FoldTowel 25.9s 长时程（F16）中耦合漂移是疑似主要失败形态（假设，待 E1 佐证）。
-- **差异**：BL 把双臂当两个独立输出头；本点加辅助相对位姿头 r̂ = T(EE_L)⁻¹·T(EE_R)（3+6D 旋转表示），训练加耦合一致性损失，推理作验证特征；关节模式用关节↔EE 成对监督（F16）蒸馏 FK-MLP 代理（欧氏误差 <5mm 才启用，免 URDF）。
-- **资源**：E0 1 人日 + E1 4 GPU·h + 头训练 1 GPU·天；无新数据。
-- **步骤**：① E0 清点双手任务（双臂速度能量 + 5% 抽帧人工核对）② E1 逐相位对齐后算 std(rel)/std(abs)，比值<0.5 且 ≥3 任务成立 → 进训练 ③ 辅助头 + 一致性损失混合微调 ④ 耦合特征接入 I-10 验证器与 I-3 状态机。
-- **风险**：双手任务判错（E0 兜底）；相对流形跨任务不通约（按任务族分别建头）；执行期耦合校正会与模型打架——本轮只做监督+验证特征，不做执行期校正（留给 ee 模式二期）。
+### I-9 相对几何双臂表示与耦合监督【P1（闸门后）· 继承】
+E0/E1 仍待执行；F22 提供测试时双 EE 位姿（gripper_base 系）——相对位姿头 r̂ 的推理期输入免费可得，比 R2 估计更可行。
 
-### I-10 测试时块搜索 + 学习验证器【P1（闸门后）· 新 · 灵感词：任务规划】
-- **动机**：P-9。单模型约束下，推理时计算（best-of-N + 验证器）是合法的容量放大器；验证器全部由演示自监督训练（I-4′ 配方）。
-- **设计**：
-```python
-def select_chunk(obs, subgoal, K):
-    C = policy.sample(obs, subgoal, K)      # 流匹配/扩散头天然可采样；确定性头→MC-dropout/输入抖动（U-2）
-    s = w1*E_Δphase(outcome_head(obs, c))   # 期望检查点推进
-      + w2*feasible(c, contact_head)        # 接触可行性（I-3 状态序列）
-      + w3*couple(c, rel_head)              # 双臂耦合一致性（I-9，仅双手任务）
-      + w4*envelope(c)                      # 平滑/包络（与 I-11 共用）
-    return C[argmax(s)]
-# 延迟保护（F3 §6）：进度头高置信且非接触富集 → K=1；K∈{1,4}；配合 I-5 批处理摊销
-```
-- **U-2（未确证）**：VLA-0 动作头类型——继承 Isaac-GR00T / InternVLA-M1（均流匹配系），疑支持采样，需读 model/modules 代码确认；若确定性回归，自训流匹配头成本 +1 GPU·天。
-- **闸门（E2）**：400 损坏块（噪声注入/错子目标/相位倒退）+ 400 真值块，验证器排序 Kendall τ≥0.3 才投入推理预算。
-- **风险**：评测分布偏离演示→结果头失真（E2 + ECE 校准）；K 倍延迟（自适应门控 + I-5）。
+### I-10 测试时块搜索 + 学习验证器【P1 · 升级】
+- U-2 关闭：流匹配头原生采样（F21）；**成本重估：K 候选只重复 DiT 头去噪、trunk 一次前向**——K∈{1,4} 可上调至 {1,4,8}（待 E7 延迟实测）；
+- 验证器加 **s5=检索一致性**：候选块与检索到的演示后续动作分布的距离（I-12b）；
+- E2 扩展：损坏块排序 + s5 有/无消融；闸门不变（Kendall τ≥0.3）。
 
-### I-11 块级治理层（共享控制）【P0 · 新 · 吸收 I-7 · 灵感词：共享控制】
-- **动机**：P-10。chunk 返回前整块可见（F12）是唯一干预时机；§6 把动作统计规律计入可信度（F3）；夹爪抖动/中途松爪/速度尖峰是可确定性修复的失败类。
-- **四机制 + 仲裁（伪代码）**：
-```python
-def governor(chunk, obs, phase_hat):
-    c_seq = contact_head(obs_hist, chunk_proprio(chunk))    # 前向预测块内接触序列
-    if c_seq.state == HOLDING:  chunk.gripper = HOLD_LEVEL  # ① 夹爪状态机：抑制抖动/中途松爪
-    if c_seq.state == APPROACH: chunk.gripper = clamp_min_open(chunk.gripper)
-    chunk = clamp_velocity(chunk, env_p995)                 # ② 速度包络：逐帧钳制到演示 p99.5
-    if phase_hat in CONTACT_RICH: chunk.tail = damp(chunk.tail)   # ③ 尾部阻尼（原 I-7）
-    if outcome_head(obs, chunk) == REGRESS:                 # ④ 恢复拼接
-        chunk = concat(analytic_hold_regrasp(obs, k<=3), chunk[:T_a-k])
-    return chunk                                            # ⑤ 低置信 → 原样透传（保底 = BL-1）
-```
-- **差异**：BL-1 输出直连真机；本点是模型与真机之间的确定性不变量层——同时作用于两大得分轴（成功率：掉落/松爪类失败直接消除；可信度：动作统计规律改善），零训练成本。
-- **资源**：1–2 人日 + 回放设施（与 E3 共用）；参数（HOLD_LEVEL、包络 p99.5）从 32k 演示按任务族统计。
-- **步骤**：① 统计各相位夹爪/速度不变量 ② 机制①②接入 example_env.py 桩（F15，纯代码联调）③ E3 回放消融 ④ 与 I-5 时间集成兼容性验证。
-- **风险**：状态机误判→错误钳制（保守触发：不变量违反 + 高置信双条件才干预，否则透传）；A5 若为效率口径，机制③④伤速（有界：③仅接触相位、④≤3 步且罕见）。
+### I-11 块级治理层【P0 · 扩展（吸收 I-14a）】
+六机制：①夹爪状态机 ②速度包络 ③尾部阻尼 ④恢复拼接 ⑤置信仲裁 ⑥**pivot 治理**（E8 定形态：演示近静止→冻结 pivot≈0——F28 证明全零 pivot 合法；任务性移动→按相位包络钳制 7 维分位）。参数表可按检索邻域细化（I-12c）。E3 扩展：+机制⑥回放消融。
 
-## 5. 统一部署架构（单模型合规视图）
+### I-12 本体锚定检索记忆库【P1（闸门后）· 新 · 灵感词：记忆检索】
+- **动机**：P-11。33.3k 演示（F17）只被参数化吸收；检索是单模型约束内合法的容量放大器，与 I-10 的采样机制（F21）天然配套。
+- **设计**：离线一次性建索引（键=**本体锚定特征**：EE 相对位姿 r̂（I-9）+双夹爪态+相位 token 为主，腕相机低维特征为辅；值={后续 chunk 序列、相位序列、夹爪/速度/pivot 统计}）。三个消费端：**a) 计划先验**（reset() 检索 k 近邻演示的相位序列，对齐投票→P，零训练先落地）；**b) 验证器一致性项**（I-10 s5）；**c) 治理参数邻域化**（I-11 的 HOLD_LEVEL/包络分位按邻域取值替代任务族均值）。
+- **合规**：索引=公开挑战数据离线产物（同训练数据，属模型工件）；episode 内记忆无跨 episode 状态（A6 保守集）；跨 episode 缓存挂规则闸门。
+- **资源**：索引构建 0.5–1 GPU·天；检索毫秒级（FAISS/内存）；无新数据。
+- **闸门（E9）**：①留出任务各 50 eps，检索计划先验与真值相位序列前缀一致率 ≥60% 且高于 VLM 头基线才启用 a)；②合成视觉干扰下本体键召回退化 <10% 才启用 b/c)。
+- **风险**：未见物品场景接触几何漂移→键漂移（本体键为主+E9②兜底）；检索延迟（毫秒级，I-5 兼容）。
+
+### I-13 身体图式自洽监督与本体不变性【P1 · 新 · 灵感词：具身智能】
+- **动机**：P-12。
+- **设计**：①关节↔EE 成对一致性（F16 两套动作+F22 obs 自带 EE 位姿→FK 代理蒸馏（I-9 共用）+循环一致性损失）；②ee_valid 掩码（F16 recomputed_ee_valid，剔除重算失败帧的监督）；③双参考系互译（数据侧 base/torso 双 EE 位姿对齐，训练期信号）；④本体锚定特征族（I-12 键、I-3 状态机输入共用）；⑤腕相机接触表征（I-3 消费）。
+- **差异**：BL 把观测当无结构 token；本点让表征携带「身体约束」——对背景/干扰物/位置三泛化轴（A1）天然不变。
+- **资源**：辅助损失+特征工程，0 新数据，1–2 GPU·天。**前置：A4 键映射表**。
+- **风险**：键映射错误污染自洽监督（映射表+逐键形状/量纲断言兜底）。
+
+### I-14 基座机动治理与跨具身语料【a) 并入 I-11⑥ P0 · b) backlog · 灵感词：轮足机器人】
+- **a) pivot 治理**：E8 挖掘 32k 演示 pivot 分布（非零率、|vx|+|vy|+|Δheight| 分布、按相位分组）→ 冻结（近静止）或按相位包络（任务性移动）——零训练，无论结论如何都产生一个免费不变量。
+- **b) 跨具身预训练（backlog，双闸门）**：G1_WB_Dex5 轮足+五指族（F29/F30）与 Dex3/Brainco/Sim 族作辅助语料；**不同构风险**（root 系 vs gripper_base 系、五指 vs 二指，F30）→ 只迁移视觉操作先验（冻结视觉 trunk 只调动作头先行）；触发=①规则确认语料合法（A6 同源灰区）②E5 显示 BL-1 在接触类任务卡死；探针：WB 语料预训练在 E5/E6 代理上的转移增益。
+
+## 5. 统一部署架构 v3（单模型合规视图）
 
 ```
-        ┌────────── reset()（每 episode 一次，F11）──────────┐
-        │ instruction+obs₀ → VLM规划头 → P=[g₁..g_K]（阶段×槽位+谓词）│
-        └────────────────────────────────────────────────┘
+离线（模型工件，一次性）：
+  32 数据集 → I-1 阶段化再标注 → A4 键映射表 → I-13 自洽特征
+           → 检索索引【I-12：本体锚定键 → (相位序列, chunk 序列, 统计参数)】
+
+        ┌── reset()（每 episode 一次，F11）──────────────────────────┐
+        │ instruction+obs₀ → 检索计划先验【I-12a】⊕ VLM规划头 → P=[g₁..g_K] │
+        └──────────────────────────────────────────────────────────┘
 每个 get_action(obs)（每 chunk 一次，F12；msgpack/websockets，F15）：
-  obs（I-6 预算裁剪）→ 共享 trunk（单模型）
-     ├─ 动作头 ×K（I-10 自适应采样；确定性头退化为噪声注入，U-2）
-     ├─ 进度头 phasê（I-1 监督）──→ 子目标切换/回退（I-4′，≤1 次/episode）
-     ├─ 接触头 c（I-3：五态 + 双臂耦合态）
-     ├─ 相对位姿头 r̂（I-9，双手任务）
-     └─ 结果头 outcome(phase@t+T_a)（I-10/I-4′ 验证器）
-  验证器选块（I-10）→ 治理层（I-11：①夹爪状态机 ②速度包络 ③尾部阻尼 ④恢复拼接）
-  → 返回 chunk（I-5 批处理服务，N 端口共享后端）
+  obs（I-6 预算裁剪：3–4 相机，wrist 128²）→ 共享 trunk（单模型）
+     ├─ 动作头 ×K（I-10：流匹配头原生采样，F21，head-only）
+     ├─ 进度头 phasê（I-1）──→ 子目标切换/回退（I-4′，≤1 次/episode）
+     ├─ 接触头 c（I-3：五态+双臂耦合态，腕相机输入）
+     ├─ 相对位姿头 r̂（I-9，双手任务；测试时 EE 位姿免费，F22）
+     ├─ 身体图式一致性（I-13 自洽特征/损失）
+     └─ 结果头 outcome(phase@t+T_a)（I-10 验证器）
+  验证器选块（I-10：含 s5 检索一致性 I-12b）
+  → 治理层（I-11：①夹爪 ②速度 ③尾部 ④恢复 ⑤仲裁 ⑥pivot 治理 I-14a）
+  → 返回 chunk（I-5 批处理服务，N 端口共享后端，端口间状态隔离 F23）
 ```
-合规检查：单策略类三成员（F11）、单 trunk、K 采样 = 同模型推理时计算、治理层 = 确定性后处理——「单模型」约束逐项通过。
+合规检查：单策略类三成员（F11）、单 trunk、K 采样=同模型推理时计算（F21 head-only）、治理层=确定性后处理、检索索引=离线静态模型工件（A6 保守集）——「单模型」约束逐项通过。
 
-## 6. 优先级矩阵 v2
+## 6. 优先级矩阵 v3
 
 | 优先级 | 创新点 | 确定性 | 预期影响 | 资源 | 闸门 |
 |---|---|---|---|---|---|
-| P0 | I-3 接触推断（+双臂态） | 高 | 高（接触类通底座） | 极低 | — |
-| P0 | **I-11 治理层（新）** | 高 | 高（成功率+可信度双轴） | 极低 | E3 |
+| P0 | I-3 接触推断（+腕相机） | 高 | 高 | 极低 | — |
+| P0 | I-11 治理层（+⑥pivot） | 高 | 高（成功率+可信度双轴） | 极低 | E3 |
 | P0 | I-5 延迟稳定服务 | 高 | 中高 | 低 | E7 |
 | P0 | I-6 观测预算 | 高 | 中 | 低 | — |
-| P1 | I-1 阶段化再标注 | 高 | 高 | 低 | — |
-| P1 | I-4′ 检查点分层 | 中高 | 高（长时程+部分分） | 中 | E4 |
-| P1 | I-9 相对几何双臂（新） | 中 | 中高（双手类） | 低 | E0/E1 |
-| P1 | I-10 测试时搜索（新） | 中 | 中高 | 中 | E2 |
-| P2 | I-2 合成增强 | 中 | 中高（泛化场景） | 中 | 消融闸门 |
+| P1 | I-1 阶段化再标注 | 高（F32 坐实） | 高 | 低 | — |
+| P1 | I-4′ 检查点分层（+检索先验臂） | 中高 | 高 | 中 | E4 |
+| P1 | **I-12 检索记忆库（新）** | 中高 | 高（三消费端枢纽） | 低 | E9 |
+| P1 | **I-13 身体图式自洽（新）** | 中高 | 中高（泛化三轴） | 低 | A4 |
+| P1 | I-10 测试时搜索（升级） | 高（F21） | 中高 | 中 | E2 |
+| P1 | I-9 相对几何双臂 | 中 | 中高（双手类） | 低 | E0/E1 |
+| P2 | I-2 合成增强 | 中 | 中高 | 中 | 消融闸门 |
+| backlog | **I-14b 跨具身预训练（新）** | 中低 | 未知 | 高 | 规则+探针 |
 | backlog | I-8 世界模型 | 中低 | 未知 | 高 | 榜单触发 |
 
-变化 vs R1：I-11 新入 P0；I-7 并入 I-11；I-9/I-10 闸门化入 P1；其余不变。
+变化 vs R2：I-12/I-13 新入 P1；I-10 确定性上调（U-2 关闭）；I-11 吸收 I-14a（⑥pivot）；I-1 确定性上调（A5 收敛）；I-14b 入 backlog。
 
-## 7. 验证协议 v2（E0–E7，全部无真机）
+## 7. 验证协议 v3（E0–E9，全部无真机）
 
-1. **E0** 双手任务清点：双臂速度能量比筛选 + 5% 抽帧人工核对（1 人日；闸门 I-9 范围）。
-2. **E1** 相对几何分散度：逐相位对齐后 std(rel)/std(abs) 比值检验（4 GPU·h；闸门 I-9）。
-3. **E2** 验证器排序：损坏块 vs 真值块，Kendall τ / AUC（0.5 GPU·天；闸门 I-10）。
-4. **E3** governor 回放消融：扰动注入（遮挡/位姿/噪声）下检查点到达率 + 动作异常率对比（闸门 I-11 机制③④）。
-5. **E4** 子目标条件消融：3 任务 × 2×2 矩阵（闸门 I-4′）。
-6. **E5** 模仿质量基线：每任务留出 50 eps，chunk MSE + 检查点到达率。
-7. **E6** LIBERO 代理泛化（F7 现成脚本）。
-8. **E7** 延迟/稳定性：run_client 双端基准 + N=3 并发 72h，p50/p99 延迟、动作突变率对齐 §6 口径（闸门 I-5）。
+E0–E7 同 R2（双手清点 / 相对几何 / 验证器排序+s5 消融 / governor 回放+⑥ / 子目标三臂 / 模仿基线 / LIBERO 代理 / 延迟压测）。新增：
+1. **E8** pivot/基座挖掘：32 数据集逐任务 pivot 非零率、|vx|+|vy|+|Δheight| 分布、按相位分组（0.5 GPU·h；闸门 I-11⑥ 形态）。
+2. **E9** 检索质量：①计划先验前缀一致率（留出任务各 50 eps，≥60% 且优于 VLM 头基线）②合成视觉干扰下本体键召回退化 <10%（1 GPU·天；闸门 I-12）。
+前置任务：**A4 键映射表**（1 人日，E0/E8/E9 共同前置）。
 
-## 8. 风险登记簿 v2（增量）
+## 8. 风险登记簿 v3（增量）
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| 规则正文未读（F19）：步骤分/泛化场景/时长全按假设 | 清单错位 | 持续获取；A5 两种解释下均保守设计 |
-| 榜单未发布（F10/F20）：竞争格局与瓶颈未知 | 优先级依据不足 | P0 四项为「无论榜单如何都成立」配置 |
-| U-2 动作头类型未确证 | I-10 采样机制分叉 | 读 model/modules 确认；确定性则自训流匹配头（+1 GPU·天） |
-| FK 代理精度（I-9） | 耦合特征失真 | 成对监督蒸馏 + 误差<5mm 启用门槛 |
-| 治理层误触发 | 反伤成功率 | 双条件触发 + 透传保底 + E3 回放验证 |
-| A1–A5 假设被推翻 | 相应重排 | 每轮核实增量更新本清单 |
+| 规则正文未读（F32 URL 已知仍 JS 壳） | A1/A5 精确口径错位 | 三通道：飞书 URL+Discord+邮箱；保守设计不变 |
+| 榜单/运行记录未上线（F25/F27） | 竞争格局未知 | P0/P1 为「无论榜单如何都成立」配置；runs 上线即核 A2 |
+| ~~U-2 动作头类型未确证~~ | — | **已关闭（F21）** |
+| 检索键跨任务/未见物品漂移（I-12） | 计划先验错、验证器失真 | 本体锚定键为主 + E9 双闸门；低置信退化为无检索 |
+| WB 语料不同构负迁移（I-14b） | 训练崩坏 | 只迁移视觉先验、冻结 trunk 先行、双闸门 |
+| 键映射表错误（A4） | 自洽监督/训练输入污染 | 逐键形状+量纲断言；映射表纳入 E 系列前置 |
+| 官网抓取通道不稳（F27 WAF） | 后续核实受阻 | webfetch 为主、DDG 快照备份、Discord/邮箱直连 |
+| 评测时段容量（A7） | 计分机会浪费 | 不计分调试模式 + 本地回放闸门（E3/E5/E9）前置 |
+| 治理层误触发 | 反伤成功率 | 双条件触发+透传保底+E3 回放（继承） |
 
 ## 9. 下轮迭代议程
 
-1. 执行 E0 + E1，产出双手任务清单与相对流形结论（定 I-9 范围或砍掉）；
-2. HangCup 结果头原型 + E2 排序质量（定 I-10 去留）；
-3. governor 机制①②接入 example_env.py 桩，回放验证触发率/误触发率；
-4. 规则/榜单若释出：检验 A1/A2/A5，重排 P0/P1。
+1. A4 键映射表（1 人日）→ E8 pivot 挖掘（0.5 GPU·h）→ 定 I-11⑥ 形态；
+2. 检索索引原型（HangCup+FoldTowel）→ E9 → 定 I-12a 去留；
+3. 遗留：E0/E1（I-9）、E2 原型（I-10+检索项）、governor ①②⑥ 桩接入 example_env；
+4. 通道：飞书规则正文、Discord 入驻、runs.html 上线即核 A2；学术通道恢复后补 I-12/I-13 相关工作核验。
 
 ---
 
-**本轮结论（最值得押注的一句话）**：当前最值得押注的创新点是 **I-11 块级治理层（共享控制，以 I-3 接触推断为神经）**——它把评测接口「整块可见再返回」（F12）这一被所有队伍当劣势的开环窗口变成唯一的干预资产，用夹爪状态机 + 速度包络等零训练成本的确定性不变量同时改善两大得分轴（成功率与 §6 动作统计可信度），是本轮三个灵感词的交汇点，且回放即可验证、保底退化为 BL-1。
+**本轮结论（最值得押注的一句话）**：当前最值得押注的创新点是 **I-12 本体锚定检索记忆库**——它把本轮三个灵感词拧成一股（本体键=具身智能、官方轮足/跨具身语料入库=轮足机器人、非参数记忆=记忆检索），以一个离线索引同时增强三个已投注方向（I-4′ 计划先验、I-10 验证器、I-11 治理参数），且 U-2 关闭（F21）后配套的采样成本已降为 head-only；I-11 治理层仍是零训练保底，I-12 是本轮新增的最大上行。
 <!-- ARTIFACT:END -->
