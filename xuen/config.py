@@ -10,14 +10,6 @@ from typing import Any, Optional
 
 import yaml
 
-def _parse_workspace(value: Any) -> str:
-    """Parse workspace config; returns string, raises if None or not a string, int, or float."""
-    if value is None:
-        raise ValueError("workspace cannot be None")
-    if not isinstance(value, (str, int, float)):
-        raise ValueError("workspace must be a string, int or float")
-    return str(value)
-
 _WORD_CHAR = re.compile(r'[A-Za-z0-9_]')
 _PROMPT_FILE_LEN = 12  # len('$prompt_file')
 _PROMPT_LEN = 7  # len('$prompt')
@@ -332,6 +324,20 @@ def _parse_prompt_config(raw, section):
         raw = {}
     max_state_chars = _parse_int(_config_value(raw, "max_state_chars", 60000), "prompt.max_state_chars")
     return PromptConfig(max_state_chars=max_state_chars)
+
+
+def _parse_workspace(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace")
+    if isinstance(value, bool):
+        raise ValueError("workspace")
+    if isinstance(value, (int, float)):
+        return str(value)
+    if not isinstance(value, str):
+        raise ValueError("workspace")
+    return value
 
 
 def load_config(path: str) -> Config:
