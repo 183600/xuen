@@ -89,6 +89,16 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_workspace(value: Any, key: str = "workspace") -> str:
+    """工作区路径：标量照常接受（数字转成字符串），结构化值必须报错。"""
+    _reject_non_text(value, key)
+    if value is None:
+        return ""
+    if isinstance(value, (list, dict)):
+        raise ValueError(key)
+    return str(value)
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -350,10 +360,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    raw_ws = _config_value(raw, "workspace", "")
-    if raw_ws is not None and not isinstance(raw_ws, (str, int, float)):
-        raise ValueError("workspace")
-    workspace = str(raw_ws) if raw_ws is not None else ""
+    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
