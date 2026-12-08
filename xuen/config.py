@@ -326,21 +326,24 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any, key: str = "workspace") -> str:
-    """解析 workspace：标量按字符串处理，结构化值必须带字段名报错。
+def _parse_workspace(value: Any) -> str:
+    """解析工作区路径：字符串原样返回，数字等标量按字面转成字符串。
 
-    YAML 的 !!binary / !!set 会解析成 bytes/set，str() 后只会得到 Python
-    repr（如 b'ws'、{'ws'}），与 list/dict 一样必须拒绝——否则会拿
-    repr 去建目录。
+    list/dict（缩进写错）与 YAML 的 !!binary/!!set 必须报带字段名的错误：
+    str() 之后只会得到 Python repr（如 "[]"、"b'ws'"），会被当成目录名建出来。
     """
-    _reject_non_text(value, key)
-    if value is None or isinstance(value, bool):
-        raise ValueError(f"{key} 必须是字符串")
+    _reject_non_text(value, "workspace")
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        raise ValueError("workspace 必须是字符串")
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
     if isinstance(value, str):
         return value
-    if isinstance(value, (int, float)) and _is_finite(value):
+    if isinstance(value, (int, float)):
         return str(value)
-    raise ValueError(f"{key} 必须是字符串")
+    raise ValueError("workspace 必须是字符串")
 
 
 def load_config(path: str) -> Config:
