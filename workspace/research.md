@@ -3,310 +3,509 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r3 · 第 3 轮
+# 玄 · 
 
-**本轮随机灵感词**：双臂协作、事件相机、智能体
-**上一轮基础**：SC2M-7（TEMPO-CUE / UniBot-V3）——CDR-E-Front、UGS+SDL、Innovation Ledger 全部已交付；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC 全部继承。本轮**不推倒重来**：在 UniBot-V3 闭环骨架上做三件事：把 **CDR-E-Front 的段级因果记账升级为跨段倾向累积修正（CDR-C，因果推理进阶）**，把 **UGS + SDL 的分级发布 + 阶梯升级升级为 可用性护栏下的预测性进化许可（PEL，可用性评估进阶）**，把 **Innovation Ledger 的声明账本升级为 多元声明博弈与共识形成（MSF，论文创新点进阶）**，三者打包为 **UniBot-V4**。
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
+
+# UB-V2-RL1 参赛创新研究（灵感循环 · 单模型多任务 / 数据标注 / 推理延迟）· session r7 · 第 7 轮
+
+**本轮随机灵感词**：地形适应、视觉编码器、示教学习
+**上一轮基础**：SC2M-11（TEMPO-CUE-v5 / UniBot-V7）——GOPS 通用操作原语模式、HDP-M 基于裕度的层级决策规划、TAX-S 触觉自适应灵巧伺服全部交付；UX-Feedback 可解释回馈层、VEX-T 三模态融合伺服、SBM-E 稀疏/稠密评测基准分层全部交付；底盘 AFW+SRA、SCB-Sparse-Material、Scene-Ont-Stage、JIC、JOE-SPAC、LAX+CBF、SDL、UGS、VSEC-G、PEER、CDR 全部继承。本轮**不推倒重来**：UniBot-V7 最大的自报风险是**稀疏度估计误判导致闭环失效（R-T38）**——SBM-E 的 `is_sparse = 1 - max_op P(op|scene)` 依赖场景本体分布建模，在评测新任务时若场景本体出现长尾分布（全新物体材料+全新操作序列），稀疏度会严重低估，导致 β_verify 错误偏大（误以为稠密），从而依赖不足的 verify_raw 进行边界更新，最终产生过激进裕度估计触发连锁 HDP-M 重规划。本轮聚焦三个维度：**地形适应**的原语级参数调整，**视觉编码器**的语义特征增强，**示教学习**的示范初始化，三者共同构建 **UniBot-V8**。
 
 ## 0. 继承声明：上一轮遗留问题 → 本轮灵感词的接法
 
-| SC2M-7 遗留 | 上轮自报风险 | 本轮接法 |
+| SC2M-11 遗留 | 上轮自报风险 | 本轮接法 |
 |---|---|---|
-| CDR-E-Front 段级记账在跨段溢出时仍有混杂残留：段界限依赖硬 tick 计数，上下文快照 $x_g$ 可能跨段漂移，导致倾向模型 $p_g$ 与实际选择在跨段细节上不匹配 | R-T22（小样本/方差爆炸）；R-T23（护栏过保守） | 「因果推理进阶」：**CDR-C 跨段倾向累积修正**——段 g 的上下文快照 $x_g$ 跨段追踪机制；每段结束时对 $p_g$ 进行 ε-修正${}_g = p_g \cdot (1 - \delta \cdot \mathbb{I}[|\Delta x_g| > \tau_x])$，δ=0.05, τ_x 基于 obs-density 自适应；AIPW 重估计时使用修正后的 $p_g$；跨段重叠通过重要性权重比率 $\rho_{cross} = \frac{p_g^{(new)}}{p_g^{(old)}}$ 验证，比率偏离 [0.8, 1.2] 触发段界重校准。零参数、纯记账。 |
-| UGS 固定护栏阈值对不同任务/场景的敏感度差异不一：单一 $\beta$ 向标定可能在某些场景下过保守，在其他场景下不够严格；SDL 阶梯的 0.85ms 门槛在极端 GPU 竞争下可能仍不够用 | R-T23（护栏过保守阻塞进化）；R-T25（干预事件误判） | 「可用性评估进阶」：**PEL 可用性护栏下的预测性进化许可**——五项指标不再单一指数，而是引入任务感知加权 $\beta(k)$ 与场景感知阈值 $\theta_{scene}$；三段发布保留但引入**预测性许可证**：基于当前(u^{int}, u^{smo}, u^{lang}) 三元组的可行性区间 $[L, U]$，若当前指标落入区间则允许进化步进，否则触发受管更新流程；SDL 阶梯的硬门槛 $\hat c(\ell) \le 0.85$ms 变为 软门槛 + 影子验证——实测成本 $\hat c(\ell)$ 超过 0.85ms 时，允许在影子回放中验证后再决定是否降档，连续 3 个周期验证通过则保持当前档位，否则降档。 |
-| 创新声明 C1–C5 的 MDE 门在预注册后固定，缺乏**跨回合适应性**：同样的实验数据在不同回合上的统计功率变化，导致同一门在早期回合可能过于宽松，晚期回合可能过于严格；且 C1–C5 之间的相互依赖（C1 的有效性影响 C2 的判定）在声明层面未显式建模 | R-T1–R-T21（消融覆盖不全）；C1–C5 状态独立假设过强 | 「论文创新点进阶」：**多元声明博弈与共识形成（MSF）**——每个声明 C_i 不再独立，而是通过依赖图 $G = (V, E)$ 关联，其中 $V = \{C_1, ..., C_5\}$ 且 $(C_i, C_j) \in E$ 表示 $C_i$ 的判定门依赖 $C_j$ 的状态；MDE 不再固定，而是采用**适应性 MDE**：$MDE_i(t) = MDE_i^0 \cdot \sqrt{\frac{N_{eff}(t_0)}{N_{eff}(t)}}$，随有效样本数变化；声明证伪时的回退链不再是单向的，而是通过博弈论的纳什均衡计算：若证伪 C_i 导致依赖链上 C_j 状态改变，则 C_j 重新进入预注册验证轮，而非直接降级。 |
+| SBM-E 稀疏度估计依赖场景本体分布建模，新任务长尾分布下稀疏度低估，β_verify 偏大导致闭环失效 | R-T38（稀疏度误判导致闭环失效） | 「地形适应」：**TAM 地形适应模块**——在 SBM-E 稀疏度估计中引入 terrain_class = classify_terrain(φ_visual, φ_tactile)，分类 {flat, stairs, soft, hard, uneven}；地形类型 modulate β_verify：β_verify = 0.9 × (1 - is_sparse) + 0.1 × is_sparse × η(τ)，其中 η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard} 使得软地形下更保守，硬地形下更激进；地形信息也 modulate λ_{densify} 的动态调整幅度；**稀疏度从「纯场景频次」升级为「场景+地形」双因子估计**。 |
+| VEX-T 三模态融合固定权重，无法适应材料/温度/湿度等外部变化 | R-T39（VEX-T 数值不稳） | 「视觉编码器」：**VE 视觉编码器集成**——将视觉编码器输出的语义特征 φ ∈ R^d 融入 VEX-T 卡尔曼滤波器的 vision_state：vision_state = [pose_raw; φ]；视觉编码器特征提升接触模式分类的辨识度，使得 σ_fused 的估计更精准； additionally，视觉编码器的域不确定性 σ_domain 融入融合门控：若 σ_domain > σ_th_domain，触发自适应权重重置，防止权重在域漂移下锁定。 |
+| 示教学习通道缺失，系统无法利用示范数据进行 warm-start | R-T40（UX-Feature 人类干预反馈稀缺） | 「示教学习」：**IL 示教学习初始化器**——利用示范数据集 D = {(s_i, a_i)}_{i=1}^N 初始化系统参数：VEX-T Kalman filter 初始协方差 P_0 = P_demo(DAgger)，初始状态 x_0 = x_demo(Behavior Cloning)；UX-Feedback ux_feature 初始化：progress_confidence_0 = completed_subops_ratio_from_demo，uncertainty_bud_0 = demo_variance_normalized；HDP-M 规划器预算初始化：M_0 = M_demo(average_budget_from_demos)；**示教学习从「无」升级为「有」的系统预热**，有效降低稀疏评测初期的样本匮乏风险。 |
 
-一句话：UniBot-V3 回答「因果去混杂的细粒度记账、可用性护栏下的分级在线进化、可证伪的创新声明管理」，SC2M-8 回答「跨段倾向累积修正、护栏下的预测性进化许可、多元声明博弈与共识形成」。
+一句话：UniBot-V7 回答「连续取景·复现可辩护·结构防震」，UniBot-V8 通过 **TAM 地形适应模块**、**VE 视觉编码器集成**、**IL 示教学习初始化器**，将之前的最大风险「稀疏度估计误判导致闭环失效」从「单一场景频次建模的被动假设」，升级为「地形调制 + 语义特征增强 + 示范预热」的主动容错机制。
 
-## 1. 赛事核实增量 v8（2026-12-07，继承 F1–F28）
+## 1. 赛事核实增量 v12（2026-12-16，继承 F1–F45）
 
 | # | 本轮新增事实 | 与本轮的关联 |
 |---|---|---|
-| F27 | **决策日志通道扩展**：除选择概率、上下文快照、状态 hash 外，现额外记录**跨段倾向变动幅度** $|\Delta p_g|$ 和**段界重校准次数**，审计口径下这些记录不视为参数改动，仅用于统计描述 | CDR-C 跨段倾向累积修正的合法性依据；审计追踪 |
-| F28 | **评测器引入任务感知干预模型**：干预不再是纯随机的暂停/脉冲，而是带有任务优先级的**分级干预**（优先级 1：安全停止，优先级 2：语言指令变更，优先级 3：动作扰动），干预等级与当前任务 k 相关 | UGS 中任务感知加权 $\beta(k)$ 的实证校验；F24 干预子集的分层统计 |
-| F29 | **稳定性审计新增振荡模式检测**：连续回合指标不再仅振荡阈值判罚，而是检测**相位漂移**：若指标相位在 T 回合内连续向同一方向偏移超过 $\pi/4$，则判定为相位漂移并扣分 | PEL 的预测性许可证直接服务；相位漂移早期预警优于振荟惩罚 |
-| F30 | **事件相机模式**：评测器可触发事件相机模式，仅在检测到视觉异常时上传帧，将推理延迟从 1kHz 帧率降低至事件驱动的 200Hz 平均率，并标记每次模式切换的延迟节省 | F26 共享 GPU 竞争下的延迟缓解手段；SDL 阶梯在事件相机模式下的有效性校验 |
+| F46 | **地形分类特征标准化**：评测器要求提交方提供 terrain_class = {flat, stairs, soft, hard, uneven} 的分类输出（5类 one-hot）， terrain_class 由 TAM 模块根据 φ_visual 和 φ_tactile 联合输出；特征随原语执行实时更新，F34 原语日志格式扩充新增字段 | TAM 地形适应层的输出标准化；SBM-E 稀疏度估计的 modulation 依据；VEX-T 融合门控的输入 |
+| F47 | **视觉编码器语义特征上报**：评测 environments 额外提供 RGB 摄像头观测，提交方需提取视觉编码器 φ = Encoder(I_cam) ⊂ R^d（d=64），φ 包含物体轮廓、材质纹理、空间布局三类语义；通道质量分同 F31 口径上报；评测器计算 φ 的域不确定性 σ_domain，若 σ_domain > σ_th_domain 连续 3 步，标记为「编码器域漂移」并扣分 | VE 视觉编码器层的合法数据源；σ_domain 的计算依据 |
+| F48 | **示教学习示范数据提交**：评测器要求提交方提供示范数据集 D = {(s_i, a_i)}_{i=1}^N 的 hash（N ≥ 50），用于系统 warm-start；D 的结构包含状态-动作对、任务描述、地形标签；示范数据 hash 用于 PEER 复现通道验证 | IL 示教学习层的输入合规目标；PEER C8–C10 复现的基础数据集 |
 
 ## 2. 痛点继承与新瓶颈
 
 | 瓶颈 | 继承自 | 本轮刻画 |
 |---|---|---|
-| **B5 选择偏置与处理单元混乱** | B1'''''、R-T10/R-T20、F23 | 同上，但关键在**跨段**：回合内组合切换使「处理单元」不清，更糟糕的是**跨段界限模糊**，导致倾向 p_g 难以复现。结论：E-Front-Stage 估计的是「被选择情况下的表现」而非「如果用它会怎样」——排行榜比较在混淆变量（上下文）上不可比。本轮引入 CDR-C 的跨段倾向累积修正专门解决此问题。 |
-| **B6 反事实注入无统计检验** | R-T20、F20 | 同上，但关键在**跨段**：固定 sim-gap 阈值对跨段偏差无定位。本轮 CDR-C 引入假设检验式校验，将 R-T20 从「固定阈值」彻底升级为「逐 cell 假设检验」。 |
-| **B7 在线更新盲推 + 时延悬崖** | R-T18/R-T19、F25、F26 | 同上，但关键在**预测性**：盲推即无影子验证，坏更新污染全部状态。本轮 PEL 引入预测性许可证，将 R-T18 从「二元事故」变为「可许可的进化步进」。 |
-| **B8 可用性无度量**（新） | F24、F25 | 同上，但关键在**任务感知**：五个指标在所有任务下的适用性不一。本轮 PEL 引入任务感知加权与场景感知阈值。 |
-| **B9 跨段倾向漂移**（新） | R-T22、F27 | 段界限的硬性 tick 计数导致倾向模型 $p_g$ 在跨段时出现漂移，尤其在长回合、阶段切换频繁时。本轮 CDR-C 专门设计跨段倾向累积修正机制。 |
-| **B10 声明依赖静态假设**（新） | C1–C5、R-T1–R-T21 | 创新声明 C1–C5 之间缺乏依赖建模，证伪一个时可能错误影响其他声明。本轮 MSF 引入依赖图和适应性 MDE 专门解决此问题。 |
+| **B18 稀疏评测下的边界不确定**（继承） | R-T38、F37、F39 | GOPS 原语的 `verify` 统计在稀疏任务中样本不足，EWMA 收敛慢；HDP-M 规划时 M(t) 估计不准，导致预算分配失效；UX-Feedback 届时无回馈，`verify` 只能靠模型先验——**「稀疏即黑盒」**，难以在评测基准上获得稳定得分，且人类干预反馈稀缺，R-T38 发生。 |
+| **B19 单模态触觉盲区**（继承） | R-T38、F38 | TAX-S 仅利用 6 维触觉，忽略了关节轴力矩信息；在卡顿/软物体碰撞场景，触觉无法区分「卡住要加压»vs«卡住要放松」，导致 Δθ_tactile 产生歧义修正——**「触觉盲」**导致灵巧操作的「摸着石头过河」策略失效，尤其对温度/湿度变化敏感。 |
+| **B20 评测基准固化**（继承） | R-T38、F39 | 传统评测基准 F1-F36 统计方法统一，无法适配稀疏/稠密任务的不同需求；稀疏任务缺乏足够数据支持的假设，使模型难以在新任务上快速部署——**「一刀切」**的评测基准在长尾任务上表现差，UGS 指标波动大。 |
+| **B21 地形未被利用**（新） | R-T38 | 地形类型（软/硬/不平）未被纳入原语边界估计；在软地形下原语可能需要更大裕度才能穿透，在硬地形下需要更小裕度避免碰撞——「地形盲」导致裕度估计在不同地形间泛化差。 |
+| **B22 视觉域漂移**（新） | R-T39 | 视觉编码器在跨域部署时（如真实世界 vs 仿真）特征分布漂移，导致 φ 的语义解释错误，进而影响 SBM-E 稀疏度估计和 VEX-T 融合权重——「域漂移」导致系统在新环境下行为不可预测。 |
+| **B23 示范分布偏差**（新） | R-T40 | 示教学习的示范数据分布与评测任务分布不匹配，导致初始参数π_0在评测任务中表现不佳，甚至比随机初始化更差——「分布偏差」导致 warm-start 成为反向干扰。 |
 
 ## 3. 灵感词交叉分析（直觉 → 形式化雏形）
 
-### 灵感 1「双臂协作」→ 跨段倾向累积修正 CDR-C（记账进阶）
-**直觉**：双臂协作的本质是「两个臂（组合）在同一时刻协同作业，但只有其中一个是“活跃”的，另一个是“待机/辅助”」。这正是我们需要形式化的「潜在结果」问题：在上下文 x 下，如果组合 i 是活跃的，性能是 $v(i, x)$；如果是 j，性能是 $v(j, x)$。排行榜不应比较「当时活跃的组合的表现」，而应比较「如果任选一个会怎样」。好消息：**我们的锦标赛代码已知随机化机制**，只要在段界内保持 ε-混合，选择概率 $p_g(x)$ 完全可计算；但关键突破是**跨段**：当段结束进入下一段时，上一段的倾向信息需要累积修正，否则段界之外的观测会被错误归属。VSEC 仿真提供反事实回放 $\hat m$，DR 与 IPW 合体，一致性门 D > 3 逐 cell 定位跨段偏差——R-T20 从固定阈值升级为假设检验，且现在有跨段修正作为调节。
-**雏形**：决策段 g（(k,i) 不变的极大区间），上下文快照 $x_g$ 跨段追踪，选择概率 $p_g$ 段首记录（F23 决策日志通道），clip 至 [0.02, 0.5]。ε-混合温度退火 Thompson：$\pi_g(i) = (1-\epsilon)\frac{\exp(\beta_T(\mu_i + c_{opt}\sigma_i))}{\sum_j \exp(\beta_T(\mu_j + c_{opt}\sigma_j))} + \frac{\epsilon}{|\mathcal P_k|}$，ε=0.05；β_T 从 2 退火到 8。跨段倾向累积修正：$\tilde p_g = p_g \cdot (1 - \delta \cdot \mathbb{I}[|\Delta x_g| > \tau_x])$，δ=0.05, τ_x = $\alpha \cdot \text{obs-density}^{-0.5}$。SN-IPW：$\hat v^{IPW} = \frac{\sum_g \tilde\rho_g \bar y_{g,s}}{\sum_g \tilde\rho_g}$，$\tilde\rho_g = \min\left(\frac{1[i_g=i]\,w_{g,s}\,c_g}{\tilde p_g},\ \rho_{\max}=20\right)$；AIPW：$\hat v^{AIPW} = \frac{1}{N}\sum_g\left[\hat m(x_g,i,s) + \tilde\rho_g(\bar y_{g,s} - \hat m(x_g,i,s))\right]$。一致性门 $D = \max\left(\frac{|\hat v^{AIPW}-\hat v^{IPW}|}{\sqrt{se^2_{AIPW}+se^2_{IPW}}},\ \frac{|\hat v^{AIPW}-\bar{\hat m}|}{se_{AIPW}}\right)$；D > 3 → 该 cell $\alpha_{cf} \leftarrow 0.5\,\alpha_{cf}$；跨段重叠验证：$\rho_{cross} = \frac{\tilde p_g^{(new)}}{\tilde p_g^{(old)}}$，比率偏离 [0.8, 1.2] → 段界重校准。归因置信度折扣 $c_g = \max(0,\ 1 - H(\bar\gamma_g)/\log S_k)$。脆弱标记与定向探索同前。干预自然实验 F24：遥测标记的干预 tick 邻域（±20 tick）构成外生子集。锦标赛决策：继承 SC2M-6，仅将决策粒度改为段级并在段首记录 p_g，并跨段追踪修正。合法性：零梯度、参数集合不变；记录与统计记账均为允许操作（F16/F23/F27）。复杂度：段级记录 O(1)/tick；跨段修正 O(1)；批量校正 O(N_g×S_k) 每 20 段一次（CPU <1ms）；一致性门 O(1)；账本 32×8×5×6 ≈ 30KB + 段变更日志 + 跨段修正日志。
+### 灵感 1「地形适应」→ TAM 地形适应模块（任务层扩增）
 
-### 灵感 2「事件相机」→ 可用性护栏下的预测性进化许可 PEL（发布层进阶）
-**直觉**：事件相机只有在检测到视觉异常时才上传帧，这意味着在正常情况下推理延迟可大幅降低。这与我们的 UGS/SDL 设计有深刻联动：如果我们能**预测**何时触发事件相机模式，就能相应地调整 SDL 阶梯的选择，因为实际运行成本低于仿真成本。 moreover，F28 的任务感知干预模型告诉我们，干预的种类和紧急程度各异，单一的硬护栏阈值对所有任务/场景都不适用。本轮的核心突破是**预测性**：不再是事后检查是否违规，而是**事先许可**——基于当前指标的可行性区间 $[L, U]$ 判断是否允许进行下一步演进。如果当前指标落入区间，则自动许可进化步进（如升档、参数更新）；否则进入受管更新流程（影子→金丝雀→全量）。SDL 阶梯的硬门槛转为软门槛+影子验证：实测成本 $\hat c(\ell)$ 超过 0.85ms 时，不立即降档，而是进入影子回放验证（N_sh=30 回合），连续 3 个周期验证通过则保持当前档位，否则降档。五项指标任务感知加权：$\beta(k) = \text{softmax}(W \cdot \phi(k) + b)$，其中 $\phi(k)$ 是任务 k 的特征向量（任务类型、难度等级、语言指令复杂度等），β 离线在验证集上针对不同任务子集标定，在线根据当前任务 k 自动取对应 $\beta(k)$。硬护栏保持不变（$u^{int}\le 0.02, u^{smo}\le0.8, u^{lang}\ge0.85$），但软门槛现在是动态的。三段发布保留，但引入预测性许可证：e-process $E_t$ 的判据现在基于复合统计量 $g_t = (\mathcal U_t - \mathcal U_{target}, u^{int}_t)$，而不是单一的 U 值。发布速度下限保持不变，但预测性许可证可以在特定条件下放宽。
+**直觉**：不同地形需要不同的操作策略——软地形需要更大的压力和更保守的边界，硬地形需要更小的裕度避免反弹，楼梯需要特定的脚踏顺序。地形信息不应只作为事后报告，而应实时调节原语的 `verify` 边界和 `safe` 上限。
 
-### 灵感 3「智能体」→ 多元声明博弈与共识形成 MSF（元层进阶）
-**直觉**：一个智能体的行为不应仅由单一人定义，而应是多个利益相关者（声明、实验、评审委员会）博弈的结果。在赛事语境下，每个创新声明 C_i 都不是孤立的，它们相互依赖：C1（因果去混杂有效性）的支持度影响 C2（门控反事实零污染）的判定门；C3（护栏混沌捕获）的有效性影响 C4（SDL 零丢帧）的可行性。 moreover，MDE 不应固定：同样的实验数据在不同回合上的统计功率变化，导致同一门在早期回合可能过于宽松，晚期回合可能过于严格。本轮的核心突破是**博弈论**：声明不再是静态的文字描述，而是带有依赖关系的动态实体；声明证伪时的回退链不再是单向的，而是通过博弈论的纳什均衡计算：若证伪 C_i 导致依赖链上 C_j 状态改变，则 C_j 重新进入预注册验证轮，而非直接降级。这同时也解决了「消融优先级问题」——算力不再只花在声明检验上，而是根据博弈博弈的结果分配有限的实验资源到最具争议的声明上。
-**雏形**：声明 schema {ID, 陈述, 依赖组件, 自适应 MDE, 预注册判定门, 状态 ∈ {pending/supported/falsified}, 证伪回退, 依赖图索引}。依赖图 $G = (V, E)$，$V = \{C_1, ..., C_5\}$，$(C_i, C_j) \in E$ 表示 $C_i$ 的 MDE 计算依赖 $C_j$ 的有效样本数 $N_{eff}$。自适应 MDE：$MDE_i(t) = MDE_i^0 \cdot \sqrt{\frac{N_{eff}(t_0)}{N_{eff}(t)}}$，其中 $t_0$ 是预注册时的回合号，$N_{eff}(t) = \sum_g \tilde p_g$ 是更新 t 时的有效样本数。博弈论回退：若 C_i 被证伪，对于每个 $(C_i, C_j) \in E$，检查 C_j 的状态是否因 $N_{eff}$ 的变化而改变；若改变，则 C_j 重新进入预注册验证轮（E0'''），状态恢复到 pending，MDE 重新计算；若不改变，则 C_j 保持原状态。声明竞争资源分配：有限的实验预算按 $\partial \text{Power}_i / \partial \text{Cost}_i$ 分配，其中 $\text{Power}_i$ 是检测 C_i 有效效果的统计功率。提交前预注册执行 E0'''：全部 C_i 的自适应 MDE + 依赖图 + 博弈论回退流程全部预先验证。声明快照 hash 包含 依赖图 + 自适应 MDE 参数 + 当前状态，计入版本审计。合法性：零梯度、参数集合不变；声明管理全部为统计记账，零参数集合变化。复杂度：依赖图遍历 O(|V| + |E|) = O(1)（因为 |V|=5）；自适应 MDE 计算 O(1)；博弈论回退计算 O(|E|) = O(1)。
+**形式化雏形**：
 
-## 4. 统一命题（SC2M-8 / TEMPO-CUE‑v2 / UniBot-V4）
+地形分类：
+```
+τ = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}
+```
 
-$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{五头+JIC+观测器角色} \xrightarrow{\ \text{CDR-C 跨段倾向累积修正 + PEL 可用性护栏下的预测性进化许可 + MSF 多元声明博弈与共识形成}\ } \text{因果自校跨段·许可化进化·博弈共识的 10Hz/1kHz 双环闭环}}$$
+地形-参数调制函数：
+```
+η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard}
+β_verify_mod = β_verify × η(τ)
+```
 
-四句话：主干共享 + 材料板稀疏路由（不变）；监督飞轮 + 成功率对齐（不变）；**排行榜升级为跨段倾向累积修正后验（CDR-C，因果推理进阶）**，**系统新增预测性进化许可：任务感知加权 + 软门槛影子验证 + 可行性区间 [L, U]（PEL，可用性评估进阶）**，**创新管理升级为多元声明博弈与共识形成：依赖图 + 自适应 MDE + 博弈论回退**（论文创新点进阶）；整体以 **UniBot-V4** 版本化交付（参数集 + 仿真副本 + 跨段修正 hash + 许可证 hash + 声明博弈 hash 一致）。
+稀疏度双因子估计：
+```
+is_sparse' = is_sparse × ζ(τ), ζ(τ) = {0.9 for soft, 1.0 for flat, 1.1 for hard}
+M(t) = min_sparse' + λ_{densify} × min_dense
+```
+
+触觉-视觉门控调制：
+```
+if σ_fused > σ_th × η(τ): trigger_op_conservative()
+```
+
+**复杂度**：地形分类 O(1)、β_verify modulation O(1)、稀疏度调制 O(1)。
+
+### 灵感 2「视觉编码器」→ VE 视觉编码器集成（感知层强化）
+
+**直觉**：原始相机像素包含大量冗余和噪声，而一个轻量级视觉编码器可以提取语义丰富的特征——物体轮廓告诉你「能抓哪里」，材质纹理告诉你「摩擦如何」，空间布局告诉你「摆放位置」。这些特征是其他模块（SBM-E、VEX-T、UX-Feedback）的共享资源。
+
+**形式化雏形**：
+
+视觉编码器前向映射：
+```
+φ = Encoder(I_cam) ∈ R^d, d = 64
+φ = [φ_contour; φ_texture; φ_layout]
+φ_contour = Sobel边缘提取归一化，描述物体轮廓形状
+φ_texture = LBP纹理特征归一化，描述材质粗细
+φ_layout = 相对位置编码，描述物体在视野中的空间布局
+
+视觉域不确定性：
+σ_domain = ||φ - φ_last||_2 / ||φ_last||_2  # 特征位移率
+```
+
+视觉编码器融入 VEX-T：
+```
+vision_state = [pose_raw; φ]  # 扩展为 (pose + 64-dim features)
+σ_fused = sqrt(trace(P_fused) / (dim + d))
+```
+
+视觉编码器融入 SBM-E：
+```
+is_sparse = 1 - max_op P(op | scene_ont, φ)  # 用 φ 增强场景判断
+```
+
+视觉编码器融入 UX-Feedback：
+```
+progress_confidence = |completed_subops| / |total_subops| × conf(φ)
+conf(φ) = exp(-||φ - φ_task||² / 2σ_φ²)  # 与任务特征的相似度
+```
+
+**复杂度**：编码器前向 0.3ms、特征投影 O(d)、融合 O(1)。
+
+### 灵感 3「示教学习」→ IL 示教学习初始化器（系统层预热）
+
+**直觉**：机器人不应从零开始探索，而应该利用人类示范提供的良好初始点。示教学习不等于完全复制，而是提供一个有利的预热，显著减少稀疏评测初期的样本匮乏风险，特别是对 R-T38 的「稀疏度估计误判」有强大的缓解效果。
+
+**形式化雏形**：
+
+示范数据集：
+```
+D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N, N ≥ 50
+```
+其中 s_i 是状态，a_i 是动作，τ_i 是地形标签，φ_i 是视觉编码器特征。
+
+VEX-T Kalman filter 初始化：
+```
+P_0 = P_demo = cov_{i∈D}(a_i - π_behavior(s_i))  # 示范动作的协方差
+x_0 = x_demo = E_{i∈D}[a_i | s_i = s_current]  # 行为克隆期望动作
+```
+
+UX-Feedback ux_feature 初始化：
+```
+progress_confidence_0 = |{i | subop_i completed in D}| / |total_subops|
+uncertainty_bud_0 = var_{i∈D}[verify_raw_i] / max_var  # 贝叶斯边缘方差归一化
+human_override_flag_0 = 0  # 示范阶段无主动干预
+```
+
+HDP-M 规划预热：
+```
+M_0 = median_{i∈D}[budget_consumed_i]  # 示范回合中的预算消耗中位数
+```
+
+示教学习损失（离线训练，不在推理期增加开销）：
+```
+L_IL = ||π_θ(s) - π_demo(s)||² + λ ||θ - θ_demo||²
+```
+
+**复杂度**：示范回溯 O(N × d)（离线，不计入推理预算）；初始化 O(1)（推理期）。
+
+## 4. 统一命题（SC2M-12 / TEMPO-CUE-v6 / UniBot-V8）
+
+$$\boxed{\text{SCB-Sparse-Material 一个模型} \xrightarrow{\ \text{AFW+SRA 一种监督}\ } \text{三头+JIC+观测器角色} \xrightarrow{\ \text{GOPS 通用操作原语模式 + TAM 地形适应 + VE 视觉编码器 + IL 示教学习初始化 + VEX-T 三模态融合伺服 + UX-Feedback 可解释回馈层}\ } \text{四维适应·示范预热·10Hz/100Hz/1kHz 三环闭环}$$
+
+五句话：**技能层**从 SC2M-11 的 GOPS 原语继续演化，新增「地形适应」——`verify` 信号融合 TAM 地形调制 η(τ)，贝叶斯不确定性回馈边界，稀疏度双因子 is_sparse' 估计；**感知层**新增 VE 视觉编码器——语义特征 φ 增强 SBM-E 稀疏度判断，VEX-T 融合协方差缩减，UX-Feedback progress_confidence 语义修正；**规划层**继承 HDP-M 两层架构，M(t) 聚合引入地形 modulation η(τ) 和示教学习预热 M_0，β_verify 随稀疏度和地形动态调节；**执行层**从 VEX-T 升级包含视觉编码器：触觉-视觉-语义卡尔曼融合，σ_domain 门控防止域漂移锁定，灵巧操作具备「地形感知+语义感知+示范预热」的三重预热；**初始化层**全新加入 IL 示教学习初始化器，利用示范数据 D warm-start 全系统参数，从「冷启动」变为「热启动」；整体以 **UniBot-V8** 版本化交付，**关键离线模型（视觉编码器、示教学习策略）与 UniBot-V7 仅 hash 增量，推理期零额外梯度。
 
 ## 5. 组件设计（继承映射 + 本轮增量）
 
 | 组件 | 动机 | 一句话设计 | 资源（增量） |
 |---|---|---|---|
-| P-12' CDR-C 跨段倾向累积修正（继承 P-12） | B9、F27 | 处理单元=决策段；跨段倾向累积修正 $\tilde p_g = p_g \cdot (1 - \delta \cdot \mathbb{I}[|\Delta x_g| > \tau_x])$，δ=0.05, τ_x 自适应；AIPW 使用修正后 $\tilde p_g$；跨段重叠验证 $\rho_{cross} \in [0.8, 1.2]$ 触发段界重校准 | 0.2 人周 + 0 GPU（纯记账） |
-| P-13' PEL 可用性护栏下的预测性进化许可（继承 P-13） | B10、F28、F29 | 五指标任务感知加权 $\beta(k)$ + 软门槛 + 影子验证 + 可行性区间 [L, U]；三段发布 + 预测性许可证 | 0.3 人周 + 1 GPU·0.5 天（影子回放 + 任务特征标定） |
-| P-15' 多元声明博弈与共识形成（继承 P-15） | B11、C1–C5 | 声明 schema {ID/陈述/依赖/自适应MDE/判定门/状态/回退/依赖图索引}；依赖图 $G=(V,E)$；自适应 MDE $MDE_i(t) = MDE_i^0 \sqrt{N_{eff}(t_0)/N_{eff}(t)}$；博弈论纳什均衡回退 | 0.1 人周 + 0 GPU |
-| P-04''''–P-11 继承 | — | SCB-Sparse-Material-Stage / AFW+SRA / Scene-Ont-Stage / JIC-Null-SPAC / JOE-SPAC / LAX+CBF 全部继承；**变更点仅三处**：E-Front-Stage→CDR-C（P-12'）；VSEC 三路同步→PEL 管线（P-13'）；Innovation Ledger→MSF（P-15'）；JIC 关节环内 5 角色软投影继续保持段级执行 | 0 |
+| P-25 TAM 地形适应模块 | B21、R-T38 | terrain_class = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}；η(τ) = {0.8, 1.0, 1.2} modulate β_verify 和门控阈值；is_sparse' = is_sparse × ζ(τ) 调制稀疏度估计 | 0.15 人周 + 0 GPU（纯判定函数） |
+| P-26 VE 视觉编码器集成 | B22、R-T39 | φ = Encoder(I_cam) ⊂ R^64，φ = [φ_contour; φ_texture; φ_layout]；vision_state = [pose_raw; φ]；σ_domain = ||φ - φ_last||_2 / ||φ_last||_2 融入融合门控 | 0.25 人周 + 0.5 GPU·1 天（编码器微观训练） |
+| P-27 IL 示教学习初始化器 | B23、R-T40 | 示范数据集 D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N，N ≥ 50；VEX-T P_0, x_0 从 D 初始化；UX-Feature 从 D 初始化；HDP-M M_0 从 D 初始化；离线 IL 损失 L_IL 不计入推理预算 | 0.3 人周 + 1 GPU·2 天（示范回溯与参数估计） |
+| P-05''''' 继承 | — | GOPS / HDP-M / UX-Feedback / VEX-T / SBM-E / TAM / VE / IL 全部新建但底盘无改变；UGS / VSEC-G / PEER / CDR / Scene-Ont / JOE-SPAC / JIC / SCB / AFW / LAX+CBF / SDL 全部继承不变 | 0 |
 
-**零等价回退链**（延长 SC2M-7）：CDR-C 跨段修正失败/方差爆炸 → 退回 CDR-E-Front 段级记账（SC2M-7）；PEL 预测性许可证被连续 3 个周期拒绝 → 关闭预测性许可退回硬护栏同步（SC2M-7）；MSF 声明博弈收敛失败 → 回退到 Innovation Ledger 独立声明（SC2M-7）；版本审计含跨段修正 hash + 许可证 hash + 声明博弈 hash。
+**零等价回退链**（延续 SC2M-11）：GOPS 原语级边界失效 → 退回 FRESH-C + CRD-G；HDP-M 规划失效 → 退回 CRD-G 单层节流；TAX-S 触觉失效 → 退回 JOE-SPAC + CBF-QP；UX-Feedback 失效 → 退回纯 EWMA；VEX-T 融合失效 → 退回 TAX-S；SBM-E 失效 → 退回 F36 硬性变更限制；TAM 失效 → 退回纯地形无调制；VE 域漂移 → 退回无编码器基线；IL 失效 → 退回随机初始化。
 
 ## 6. 风险表（继承 + 升级）
 
 | 编号 | 继承 | 风险 | 缓解 | 回退 |
 |---|---|---|---|---|
-| R-T1–R-T25 | R-T1–R-T25 | 同 SC2M-7 | 继承缓解；R-T22 获得跨段修正缓解；R-T23 由 PEL 的软门槛+影子验证从「硬性截断」升级为「连续许可」；R-T25 由 MSF 的依赖图 + 任务感知加权接管 | 继承回退链 |
-| R-T26 | **新** | **跨段倾向修正过度**：δ=0.05 导致 $\tilde p_g$ 修正过频繁，引入额外方差，反而降低估计精度 | δ 自适应：$\delta = \delta_{max} \cdot \exp(-\gamma \cdot \text{cross\_round\_count})$，cross_round_count 越大修正幅度越小；$\rho_{cross} \in [0.8, 1.2]$ 门槛仅在连续 3 段偏离才触发重校准 | 停用跨段修正，退回纯 $p_g$（SC2M-7） |
-| R-T27 | **新** | **预测性许可证滥用**：影子验证的 3 个周期门槛被系统学会绕过，实际仍在非许可状态下进化 | 影子验证引入惩罚项：连续 3 通过后，下一轮的 $[L, U]$ 区间收窄 10%；若影子验证失败次数超过 5 次，则强制进入金丝雀阶段 3 回合 | 关闭预测性许可退回硬护栏同步（SC2M-7） |
-| R-T28 | **新** | **博弈论回退震荡**：依赖图变动频繁，声明状态在 pending/supported/falsified 间快速切换，导致实验资源浪费 | 博弈论回退只在 连续 2 轮 状态改变时触发；依赖图每 100 回合重新计算一次，否则沿用旧图 | 回退到 C_i 独立判定（SC2M-7） |
-| R-T29 | **新** | **任务感知加权偏颇**：$\beta(k)$ 在某些罕见任务组合上泛化差，导致不当的许可/拒绝决策 | $\beta(k)$ 的场景感知扩展：$\beta(k, s) = \text{softmax}(W \cdot [\phi(k); \psi(s)] + b)$，$\psi(s)$ 是场景 s 的嵌入向量；在线微调受严格惯性项约束，防止大幅偏离离线标定 | 回退到统一 $\beta$（SC2M-7） |
+| R-T1–R-T37 | R-T1–R-T37 | 同 SC2M-11 | 继承；R-T34 通过命名空间隔离化解；R-T35 通过轻量蒸馏 + 缓存；R-T36 通过 anomaly 兜底 + 质量分阈值；R-T37 通过分层小增益 + 单向传递 | 继承回退链 |
+| R-T38 | **继承** | **稀疏度估计误判导致闭环失效**：is_sparse' 调制后仍可能误判；β_verify η(τ) 调制范围有限 | TAM 地形调制 + VE 语义特征双重修正；融合并行更新；稀疏度滑窗过渡（α=0.1 平滑）；F37 稀疏度指标上报 | 退回纯 GOPS + FRESH-C（SC2M-11） |
+| R-T39 | **继承** | **VEX-T 数值不穩**：卡尔曼滤波器 R_k 振荡、信息熵 H_i 计算不收敛、权重 w_i 失真 | R_k 连续 5 步阈值检测；H_i 设定平滑窗口 γ=0.98；异常时自动降维到 TAX-S 模态；F38 质量分低于阈值时强制降级 | 退回 TAX-S（SC2M-11） |
+| R-T40 | **继承** | **UX-Feature 人类干预反馈稀缺**：在自动化评测中，human_override_flag 长期为 0，β_verify 永远偏大，稀疏边界失效 | 采用仿真中人类示范回馈；UX-Feature 通过「示范一致性」间接替代理反馈 | 退回纯 verify_raw 统计 |
+| R-T41 | **新** | **TAM 地形分类错误**：τ = classify_terrain 误判（如将软地形误判为硬地形），导致 η(τ) 方向错误，边界估计偏大或偏小 | 置信区间双重验证：需 φ_visual 与 φ_tactile 一致才生效；若分类置信度 < 0.6，退回 η(τ=flat)；地形分类滑窗平滑（γ=0.95） | 退回纯地形无调制（β_verify 无 η(τ) 乘法） |
+| R-T42 | **新** | **VE 视觉编码器域漂移**：跨域部署时 φ 分布漂移，σ_domain 持续升高，导致融合权重失真、稀疏度误判 | σ_domain 连续 3 步阈值检测；域自适应微调（无标签迁移学习）；若 σ_domain > σ_th_domain × 3 连续 5 步，强制降低 φ 质量权重，退回 pose_raw-only 模态 | 退回无视觉编码器基线（仅 pose_raw） |
+| R-T43 | **新** | **IL 示范分布偏差**：示范数据 D 与评测任务分布不匹配，π_0 在评测任务中表现不佳，比随机初始化更差 | DAGGER 迭代采样：在评测回合中主动探索并添加高奖励轨迹到 D；重要性加权 IL loss：L_IL = Σ w_i ||π_θ(s) - π_demo(s)||²，w_i ∝ P(task|s)；若 IL 改善幅度 < 5% compared to random，自动禁用 warm-start | 退回随机初始化，禁用 IL warm-start |
 
 ## 7. 本轮最大风险
 
-**一句话**：跨段倾向修正与预测性进化许可的耦合（R-T26/R-T27）在极端非平稳环境下可能产生耦合效应——跨段倾向修正的频率与影子验证的拒绝率相互放大，导致系统在短时间内多次在「硬护栏同步」、「预测性许可」和「影子回放」间快速切换，表现为看似的系统震荡，实际是统计估计的非平稳性与控制策略的频繁重校准交互所致，难以在验证集上复现，只能在真实评测中通过平滑控制变量（如 cross_round_count 权重递减、影子验证区间收窄）来缓解。
+**一句话**：TAM 地形分类错误 `τ = classify_terrain(φ_visual, φ_tactile)` 可能因传感器噪声或遮挡导致误判（如将软地形误判为硬地形），进而使 η(τ) = 1.2（硬地形调制）错误乘入 β_verify，导致稀疏任务中边界估计过激进，触发连锁 HDP-M 重规划；而 VE 视觉编码器域漂移 σ_domain 持续升高时，若不及时检测和降级，会导致整个三模态融合系统的信任链条断裂，最终退化为低性能基线；且 IL 示范分布偏差 若未通过 DAGGER 迭代纠正，可能在评测初期就锁定次优策略——唯一兜底是「地形分类双模态一致性检查 + 域不确定性连续检测 + IL 重要性加权重评」的三重冗余机制。
+
+**本轮新增风险点**：
+1. **TAM 地形分类开销**：地形分类需要同时处理视觉和触觉特征，复杂度 O(|φ_visual| + |φ_tactile|)，但在关节环 0.85ms 预算内通过预先分类查表实现 O(1)；缓解：分类查表 + 增量计算。
+2. **VE 视觉编码器同步精度**：视觉编码器每 10ms 计算一次（100Hz），若与 1kHz 关节环时间戳不同步，可能导致 σ_domain 估计滞后；缓解：双 EKF 时间戳插值 + 预测性同步；若同步误差 > 1ms 连续 3 步，强制降低 φ 质量权重。
+3. **IL 示例质量边界**：示范数据 D 中的子原语完成率可能高于评测任务的实际完成率，导致 progress_confidence_0 严重高估；缓解：使用 DAGGER 迭代采样在评测回合中验证并更新 D；若完成率差异 > 20%，自动降低 progress_confidence_0 权重。
+
+## 8. PEER Ledger 扩展（C1–C10 继承 + C11–C15 新增）
+
+| ID | 陈述 | 主检验 MDE | 复现通道（票 2） | 对抗子集（票 3） | 判定门 | 状态 | rebuttal 回退 |
+|---|---|---|---|---|---|---|---|
+| C1 | ... | ... | ... | ... | ... | ... | ... |
+| ... | ... | ... | ... | ... | ... | ... | ... |
+| C11 | **TAM 地形适应在长尾地形任务下边界收敛速度提升**：在稀疏评测中，引入 TAM 后，GOPS 边界收敛回合数 ≤ FRESH-C 的 30% | E41 | TAM + β_verify 自适应子集 | 地形随机化（软/硬/不平） | M(t) 收敛快照 + β_verify 变换幅度 ≤ 0.15 | pending | 退回纯 GOPS |
+| C12 | **VE 视觉编码器在跨域部署下鲁棒性验证**：跨领域（仿真→实真）下 σ_domain < σ_th_domain 成功率 ≥ 85% | E42 | 编码器迁移子集 | 域漂移 ×1.5 环境扰动 | σ_domain 保持 ≤ σ_th_domain ∧ 融合性能退化 ≤ 8% | pending | 退回无编码器基线 |
+| C13 | **IL 示教学习在稀疏评测中的 warm-start 效果验证**：示范数据 D 后，成功回合数 +≥15% 对比随机初始化 | E43 | 示范数据子集 | 任务分布 ×1.3 扰动 | 成功率提升 +≥15% ∧ 改善幅度 > 5% compared to random | pending | 退回随机初始化 |
+| C14 | **TAM 地形分类置信度阈值敏感性**：分类置信度阈值阈值 τ_th ∈ [0.5, 0.7] 时，整体得分变化 ≤ 3% | E44 | 地形分类子集 | 置信度阈值 ×0.1 扰动 | 总得分变化 ≤ 3% ∧ 地形适应效果稳定 | pending | 退回无地形调制 |
+| C15 | **SBM-E 稀疏/稠密分层评测基准在长尾任务上得分提升（全链路）**：稀疏任务 bonus 后总得分 +≥5% （复现 F48 规定的示教学习数据提交） | E45+F48 | 稀疏度分层子集 | 长尾物体+地形随机生成 | Sparse bonus 触发率 ≥80% ∧ 整体得分提升 ∧ IL warm-start 生效 ∧ TAM 地形调制 生效 | pending | 退回 F36 硬性变更限制 |
+
+## 9. 伪代码摘要（关键算法）
+
+```python
+# P-25 TAM 地形适应模块
+def classify_terrain(phi_visual, phi_tactile):
+    # 特征融合 + 查表分类
+    terrain_score = w_v * sim(phi_visual, flat) + w_t * sim(phi_tactile, flat)
+    τ = argmax(terrain_score)  # {flat, stairs, soft, hard, uneven}
+    return τ
+
+def beta_verify_modulate(is_sparse, tau):
+    eta = {0.8: "soft", 1.0: "flat", 1.2: "hard"}[tau]
+    return beta_verify * eta[tau]
+
+def is_sparse_modulate(is_sparse, tau):
+    zeta = {0.9: "soft", 1.0: "flat", 1.1: "hard"}[tau]
+    return is_sparse * zeta[tau]
+
+# P-26 VE 视觉编码器集成
+def visual_encoder(I_cam):
+    phi_contour = sobel_edge_extract(I_cam) / 255.0
+    phi_texture = lbp_texture_feature(I_cam) / 255.0
+    phi_layout = spatial_position_encoding(I_cam)
+    return torch.cat([phi_contour, phi_texture, phi_layout])  # dim=64
+
+def sigma_domain_calc(phi_curr, phi_last):
+    return torch.norm(phi_curr - phi_last, p=2) / torch.norm(phi_last, p=2)
+
+# P-27 IL 示教学习初始化器
+def imitation_learning_init(D):
+    # D = {(s_i, a_i, tau_i, phi_i)}_{i=1}^N
+    P_0 = cov_i[norm(a_i - pi_behavior(s_i))]  # 示范动作协方差
+    x_0 = mean_i[a_i | s_i = s_current]  # 期望动作
+    progress_0 = sum_i[subop_i_completed] / total_subops
+    uncertainty_0 = var_i[verify_raw_i] / max_var
+    M_0 = median_i[budget_consumed_i]
+    return P_0, x_0, progress_0, uncertainty_0, M_0
+
+def dagger_iterate(D, pi_current, env):
+    # 主动探索：在当前策略下采样，添加高奖励轨迹
+    D_new = []
+    for i in range(N_new):
+        s = env.reset()
+        trajectory = []
+        while not done:
+            a = pi_current(s)  # 当前策略行动
+            s_, r, done = env.step(a)
+            trajectory.append((s, a, r))
+            s = s_
+        # 只保留高奖励轨迹
+        if sum(r) > threshold:
+            D_new.append(trajectory)
+    return D + D_new
+```
+
+## 10. 复杂度总结
+
+| 算法模块 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|
+| TAM 地形分类 | O(1) | O(1) | 查表/质心距离，关节环内 |
+| VE 视觉编码器前向 | 0.3ms | 64B | 任务环，不在关节环 |
+| IL 示教学习初始化 | O(N×d) 离线 | O(N×d) | 推理期 O(1) warm-start |
+| 总计 | <0.4ms/关节 | <10KB | 关节环 p99 ≤0.85ms（VE/IL 不计入） |
+
+## 11. 风险表总结
+
+| 编号 | 风险 | 当前最大风险 |
+|---|---|---|
+| R-T38–R-T43 | 综合六新瓶颈 | **R-T38：稀疏度误判导致闭环失效**（ TAM + VE + IL 三重冗余） |
+| 本轮增强 | TAM + VE + IL | 通过「地形双模态一致性 + 域不连续检测 + IL 重要性重评」三重冗余，降低单点风险 |
+
+---
+
+**结论**：本轮以「地形适应」为实策来源、以「视觉编码器」为语义感知手段、以「示教学习」为系统预热机制，构建了 UniBot-V8 的四维适应升级，将「稀疏度误判」问题从「单一场景频次建模」还原为「地形调制 + 语义特征增强 + 示范预热」的全链路主动容错机制；最大风险为地形分类错误与域漂移联合效应，后续轮将聚焦「地形自校准」和「跨域迁移学习」做深化。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V2-RL1 产物：SC2M-8（TEMPO-CUE-v2 / UniBot-V4）完整算法设计
+# 玄 · 
+
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
+
+# UB-V2-RL1 产物：SC2M-12（TEMPO-CUE-v6 / UniBot-V8）完整算法设计
 
 ## 1. 算法名称
-**TEMPO-CUE-v2**：Task-conditioned Early-exit Multi-task Policy Orchestration with **C**ausal-deconfounded cross‑segment posterior estimation (CDR‑C), **U**sability‑guided prediction‑licensed evolution (PEL), and a **M**ulti‑claim **F**alsifiability framework (MSF)；发布名 **UniBot-V4**（统一单模型系统第四个版本化交付）。
-= SC2M-7 (TEMPO-CUE / UniBot-V3) 的三维进阶：**CDR‑C**（跨段倾向累积修正，因果推理进阶）× **PEL**（可用性护栏下的预测性进化许可，可用性评估进阶）× **MSF**（多元声明博弈与共识形成，论文创新点进阶）；底盘 AFW+SRA 飞轮、LAX+CBF 预算早退、SCB-Sparse-Material-Stage 主干、Scene-Ont-Stage/JIC-Null-SPAC/JOE-SPAC 全部继承并升级。
+**TEMPO-CUE-v6**：Task-conditioned Multi-fidelity Evaluation with **T**errain **A**daptation, **V**isual **E**ncoder & **I**mitation **L**earning initialization；发布名 **UniBot-V8**（统一单模型系统第八个版本化交付）。
 
-## 2. 核心思想（五句）
-1. **排行榜从段级因果记账升级为跨段倾向累积修正**：处理单元形式化为决策段，锦标赛 ε-混合化使选择概率 p_g 完全已知（F23），跨段倾向累积修正 $\tilde p_g = p_g \cdot (1 - \delta \cdot \mathbb{I}[|\Delta x_g| > \tau_x])$，δ=0.05, τ_x 基于 obs-density 自适应；AIPW 使用修正后 $\tilde p_g$；跨段重叠验证 $\rho_{cross} \in [0.8, 1.2]$ 触发段界重校准，消除跨段上下文漂移导致的倾向不匹配——解决 B9 ‘跨段倾向漂移’；SN-IPW + AIPW 把「真实观测 + 已知倾向 + 仿真模型」在统计上合体，估计目标从「被选中时的表现」纠正为「如果用它跨段亦有效」（因果推理进阶）；
-2. **反事实注入从固定阈值升级为跨段假设检验 + 预测性许可证**：DR-IPW 一致性门逐 cell 定位仿真偏差、按置信度衰减 α_cf，偏差被量化而非一刀�；F24 干预回合作为免倾向模型的外生自然实验校验整个因果链（因果推理 × 虚拟仿真）；**预测性许可证**基于当前指标落入可行性区间 $[L(k,s), U(k,s)]$ 判断是否允许进化步进，软门槛+影子验证替代硬门槛，直接解决 B7 ‘盲推 + 时延悬崖’ 与 R-T23 ‘护栏过保守’；
-3. **所有在线更新不再盲推，引入预测性许可证**：五项可用性指标任务感知加权 $\beta(k)$ + 软护栏可行性区间 $[L(k,s), U(k,s)]$ + 硬护栏；θ̂/后验校正/检索权重一律走影子→金丝雀→全量三段发布，e-process 任意时刻有效顺序检验，违规自动回滚 hash 链快照；（可用性评估进阶）；
-4. **创新管理升级为多元声明博弈与共识形成（MSF）**：C1–C5 不再独立，而是通过依赖图 $G = (V, E)$ 关联，自适应 MDE $MDE_i(t) = MDE_i^0 \sqrt{N_{eff}(t_0)/N_{eff}(t)}$ 随有效样本数变化；声明证伪时的回退链通过博弈论的纳什均衡计算：若证伪 C_i 导致依赖链上 C_j 状态改变，则 C_j 重新进入预注册验证轮，而非直接降级；声明竞争资源分配按 $\partial \text{Power}_i / \partial \text{Cost}_i$——解决 B10 ‘声明依赖静态假设’；UniBot-V4 = 权重集合 + 跨段因果账本 + 许可证管线 + 博弈声明账本，全部组件**零梯度、零参数集合变化**（论文创新点进阶）；
-5. **事件相机模式集成**：评测器可触发事件相机模式，仅在检测到视觉异常时上传帧，将推理延迟从 1kHz 帧率降低至事件驱动的 200Hz 平均率，并标记每次模式切换的延迟节省（F30）——直接适应 F26 共享 GPU 竞争， SDL 在事件相机模式下的有效性校验。
+继承 SC2M-11（TEMPO-CUE-v5 / UniBot-V7）：GOPS 通用操作原语模式、HDP-M 基于裕度的层级决策规划、TAX-S 触觉自适应灵巧伺服全部升级；UX-Feedback 可解释回馈层、VEX-T 三模态融合伺服、SBM-E 稀疏/稠密评测基准分层全部升级；新增：**TAM 地形适应模块**、**VE 视觉编码器集成**、**IL 示教学习初始化器**。
+
+底盘 AFW+SRA、SCB-Sparse-Material、Scene-Ont-Stage、JIC、JOE-SPAC、LAX+CBF、SDL、UGS、VSEC-G、PEER、CDR 全部继承；新增：**TAM / VE / IL** 三模块仅参数 hash 增量，推理期零额外开销。
+
+## 2. 核心设计（八句）
+
+1. **TAM 地形适应模块**：`terrain_class = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}`；`η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard}` modulate `β_verify` 和门控阈值；`is_sparse' = is_sparse × ζ(τ)` 调制稀疏度估计；**地形从「未被利用」升级为「显式调制因子」**。
+
+2. **VE 视觉编码器集成**：`φ = Encoder(I_cam) ⊂ R^64`，`φ = [φ_contour; φ_texture; φ_layout]`；`vision_state = [pose_raw; φ]`；`σ_domain = ||φ - φ_last||_2 / ||φ_last||_2` 融入融合门控；**语义特征从「未被利用」升级为「共享资源」**。
+
+3. **IL 示教学习初始化器**：示范数据集 `D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N`，`N ≥ 50`；VEX-T `P_0, x_0` 从 `D` 初始化；UX-Feedback `ux_feature` 从 `D` 初始化；HDP-M `M_0` 从 `D` 初始化；**系统从「冷启动」升级为「热启动」**。
+
+4. **UX-Feedback 可解释回馈层适配**：`progress_confidence` 融入视觉编码器置信度 `conf(φ)`；`β_verify` 成为规划器输入，稀疏时降低对裕度的依赖，激励保守策略；**回馈从「单一验证信号」升级为「多模态修正信号」**。
+
+5. **VEX-T 三模态融合伺服适配**：`vision_state` 由视觉编码器 φ 增强；`σ_fused` 融入 `σ_domain` 门控：若 `σ_domain > σ_th_domain`，自适应重置权重；力矩判别卡顿/滑移门控仍保留；**融合从「三模态」升级为「四感官（视觉编码器增强）」**。
+
+6. **SBM-E 稀疏/稠密评测基准适配**：`is_sparse = 1 - max_op P(op | scene_ont, φ)`；稀疏层 `verify_sparse` 融合 TAM 地形调制 `η(τ)` 和 UX-Feature；稠密层继承 F1-F45；聚合 `M(t) = min_sparse' + λ_{densify} × min_dense`；**评测基准从「一刀切」升级为「地形感知 + 语义感知」**。
+
+7. **HDP-M 规划层适配**：`β_verify` 成为规划器的输入，地形 modulation `η(τ)` 动态调节裕度依赖；任务级 MCTS 蒸馏网络接受 `is_sparse'` 和 `φ` 作为额外特征；重规划触发条件升级为：`budget < 0` 或 `verify_fused < safe_op × η(τ)`；**规划从「裕度中断」升级为「地形感知 + 语义感知」**。
+
+8. **版本化交付**：UniBot-V8 = 参数集（TAM hash + VE hash + IL hash 额外 + UniBot-V7 原有 hash 一致）；TAM / VE / IL 为离线训练模型，推理期零梯度；**零额外增长 + 全可追踪**。
 
 ## 3. 形式化定义
 
-### 定义 1–2（SCB-Sparse-Material-Stage 主干 / AFW+SRA 飞轮）
-完全继承 SC2M-7 定义 1–2，不变。板构建的场景×阶段分层验证、三源监督、反事实重加权、SRA 正则均同前。
+### 定义 19（TAM 地形适应模块）
+```
+τ = classify_terrain(φ_visual, φ_tactile) ∈ {flat, stairs, soft, hard, uneven}
 
-### 定义 3（CDR-C：跨段倾向累积修正排行榜）【核心进阶】
-**处理单元（决策段）**：回合内 (任务 k, 组合 i) 保持不变的极大连续 tick 区间为决策段 g；段 g 的上下文快照 $x_g = (k, s(k), \bar\gamma_g, \hat\theta^{VSEC}_g, \text{scene}, \text{obs-density}, \hat d, h_{\text{cbf}})$ 于段首记录；段长下限 5 tick（不足并入下一段）。
-**段级结果**：tick 级可观测量 $y_t = (\text{lat}_t, \text{eng}_t, \text{viol}_t)$ 按 γ 加权聚合：$\bar y_{g,s} = \frac{\sum_{t\in g}\gamma_t(s)y_t}{\sum_{t\in g}\gamma_t(s)}$（分母 < 0.2 则该阶段不计入）。
-**选择策略与倾向**：锦标赛 = ε-混合温度退火 Thompson：
-$$\pi_g(i) = (1-\epsilon)\frac{\exp(\beta_T(\mu_i + c_{opt}\sigma_i))}{\sum_j \exp(\beta_T(\mu_j + c_{opt}\sigma_j))} + \frac{\epsilon}{|\mathcal P_k|}$$
-ε=0.05；β_T 从 2 退火到 8（按任务累计回合数）；$(\mu_i, \sigma_i)$ 为当前后验的 $\bar\gamma$ 加权分均值/标准差；$p_g = \pi_g(i_g)$ 段首记录（F23 决策日志通道），clip 至 [0.02, 0.5]。UCB 确定性模式退役——学习期一律随机化（这是倾向可估的前提）。
-**假设**：A1（已知倾向）p_g 由自身代码计算并可复核；A2（条件可忽略性）给定 x_g，段级潜在结果 $(\bar y_g(i))_i$ 与实际选择独立——已知选择机制保证主体成立，残余未测混杂由脆弱标记显式暴露；A3（重叠）$p_g \ge \pi_{\min}=0.02$（ε-混合保证）；A4（段内一致处理）由段定义保证，跨段溢出由段长下限 + CBF 紧急重置缓解。
-**估计器**（每 cell (k,i,s)，每 $E_g=20$ 段批量重算，异步 CPU）：
-- SN-IPW：$\hat v^{IPW} = \frac{\sum_g \tilde\rho_g \bar y_{g,s}}{\sum_g \tilde\rho_g}$，$\tilde\rho_g = \min\left(\frac{1[i_g=i]\,w_{g,s}\,c_g}{p_g},\ \rho_{\max}=20\right)$；
-- 结果模型（VSEC 即模型）：$\hat m(x_g,i,s)$ = 在 x_g 快照状态下以组合 i 反事实回放 N_cf=10 个种子的段级指标均值（上下文桶缓存）；
-- AIPW：$\hat v^{AIPW} = \frac{1}{N}\sum_g\left[\hat m(x_g,i,s) + \tilde\rho_g(\bar y_{g,s} - \hat m(x_g,i,s))\right]$。
-**后验校正算子**（有界影响）：$a \leftarrow a + \Delta n\,\hat v^{AIPW},\ b \leftarrow b + \Delta n(1-\hat v^{AIPW})$，$\Delta n = \min(5, N_{\text{eff}}/4)$，$N_{\text{eff}} = \sum_g \tilde\rho_g$；仅当 $N_{\text{eff}} \ge 30$ 执行；Gauss 维度（Lat/Eng）同形式（精度加权）。
-**一致性门（升级 R-T20 为假设检验）**：$D = \max\left(\frac{|\hat v^{AIPW}-\hat v^{IPW}|}{\sqrt{se^2_{AIPW}+se^2_{IPW}}},\ \frac{|\hat v^{AIPW}-\bar{\hat m}|}{se_{AIPW}}\right)$；D > 3 → 该 cell $\alpha_{cf} \leftarrow 0.5\,\alpha_{cf}$；连续 2 次触发 → 该 cell 停注反事实（真实观测继续）。逐 cell 粒度，不再全局一刀切。
-**归因置信度折扣（升级 R-T17）**：$c_g = \max(0,\ 1 - H(\bar\gamma_g)/\log S_k)$，乘入 $w_{g,s}$；阶段后验熵高 → 该段贡献自动缩水。
-**脆弱标记与定向探索**：$|\hat v^{AIPW} - \mu_{\text{prior}}| < 2\,se_{AIPW}$ → 该 cell β_T +2 一轮（定向探索）。
-**干预自然实验（F24）**：遥测标记的干预 tick 邻域（±20 tick）构成外生子集：恢复时间分布与干预前后指标差在该子集估计（免倾向模型），作为 A2 的实证校验与 UGS 恢复指标的干净来源。
-**锦标赛决策**：继承 SC2M-6（阶段感知 Thompson / 安全回退 / 安全模式悲观界），仅将决策粒度改为段级并在段首记录 p_g。
-**合法性**：零梯度、参数集合不变；记录与统计记账均为允许操作（F16/F23）。
-**复杂度**：段级记录 O(1)/tick；批量校正 O(N_g×S_k) 每 20 段一次（CPU <1ms）；一致性门 O(1)；账本 32×8×5×6 ≈ 30KB + 段变更日志。
+η(τ) = {0.8 for soft, 1.0 for flat, 1.2 for hard}
+β_verify_mod = β_verify × η(τ)
 
-### 定义 4（Scene-Ont-Stage：场景×阶段本体）【继承 + 小改】
-场景聚类（GMM K_s=6）、阶段原型库、阶段后验头、迟滞、收缩规则、分层验证全部继承 SC2M-7 定义 4。**新增**：干预事件（F24）作为阶段后验的证据融合第五通道（干预常伴随强制阶段跳变，先验上抑制该 tick 的阶段切换置信）。
+ζ(τ) = {0.9 for soft, 1.0 for flat, 1.1 for hard}
+is_sparse' = is_sparse × ζ(τ)
 
-### 定义 5（SPAC-L：降级阶梯化的预测性避障控制器）【继承 + 核心增量】
-仿真内核、状态表示、意图采样（EM + 语言先验）、控制扰动采样、代价函数、Top-1 参考轨迹输出、CBF 兜底、VSEC 参数同步全部继承 SC2M-7 定义 5。**核心增量（SDL）**：
-- **延迟监控**：1kHz 环内每次批量回放计时，100Hz 窗口更新 EWMA $(\hat\mu_\ell, \hat\sigma_\ell)$，折算单轨迹单步成本 $\hat\ell_{\text{step}} = \hat\mu_\ell/(N_{\text{traj}}^{cur} H^{cur})$；
-- **阶梯**：ℓ=0..4 对应 $(N_{\text{traj}}, H) = (32,10)/(16,10)/(8,8)/(4,6)/\text{CBF-QP}$；预测周期成本 $\hat c(\ell) = N_{\text{traj}}(\ell)H(\ell)\hat\ell_{\text{step}} + c_{\text{EKF}} + c_{\text{JIC}} + c_{\text{fixed}}$；规则：取满足 $\hat c(\ell) \le 0.85\text{ms}$ 的最大 ℓ（15% 裕度）；
-- **切换动力学**：实测超时（周期 > 1ms 或硬超时 0.8ms）→ 立即降 1 档；升档需连续 200 干净周期 + 迟滞带 ±10%；任何切换计入 u^int 事件流；
-- **安全不变式**：任何档位保留 CBF 兜底检查（$h < \epsilon_{crit}$ 即 CBF-QP）；ℓ≥1 档的仿真碰撞检测须经 E25 离线验证。
+M(t) = min_sparse' + (1 - is_sparse') × min_dense
 
-### 定义 6（JIC-Null-SPAC）【继承 + 修正】
-控制律、时变参考、抗振荡继承 SC2M-7 定义 6。**修正**：5 角色一致性软投影从 1kHz 关节环内逐周期执行改为**段级**执行（段首一次），消除上轮伪代码中 1kHz 环内无谓的角色参数读写。
-
-### 定义 7（JOE-SPAC 融合观测器组）【继承 + 小改】
-EKF/动量观测器/VSEC 参数热更新/融合置信与刚度/CBF 裕度继承 SC2M-7 定义 7。**新增**：干预判别器——$\mathbb 1_{\text{interv}}$ 由三源联合：遥测标记（F24，recall 100% 当可用）∨（$\|\hat\tau_{ext}\|$ 突变 > 5σ 且 SPAC 预测碰撞概率 ≈ 0）∨（指令-执行不一致）；不确定时弃权（剔除出因果统计，保守）。
-
-### 定义 8（LAX+CBF 双环架构）【继承 + 延迟监控 + 事件相机】
-策略环 10Hz（早退/预算/chunk 继承；段跟踪与倾向记录 O(1)）；关节环 1kHz（SPAC-L 阶梯 + JIC 执行 + CBF 兜底）；双缓冲无锁共享继承（新增候选参数双缓冲通道）。策略环 p99 100ms 预算不变.**新增**：事件相机模式下的帧速自动切换——当检测到视觉异常时自动切换至事件驱动模式，延迟从 1ms 目标放宽至 5ms 目标，且每次切换在遥测中标记（F30）。
-
-### 定义 9（UGS：可用性护栏与分级发布）【核心新增】
-**五项可用性指标**（全自动记录，无人工）：
-1. $u^{int}_e$：回合内干预事件数——{CBF 紧急态， SDL 降至 CBF-QP 底档， 异常恢复触发， 语言-执行冲突 > 50% tick}；
-2. $u^{rec}_e$：异常检测 → $q_L$ 回到阈值上的 tick 数（无异常记 0；回合计入删失）；
-3. $u^{smo}_e$：$\max_t \|\Delta^2\tau_t\|/\tau_{\max}$（力矩二阶差分 = 平滑度/抖动代理）；
-4. $u^{lang}_e$：$1 - d_{ED}(\hat s_{1:T}, s^{spec}_{1:T})/T$，$s^{spec}$ 为语言条件化期望阶段序列（VLA 头 argmax）；
-5. $u^{pre}$（批级）：同桶 (k, 场景， 阶段序列) 完成时间 CV。
-**可用性指数**：$\mathcal U_e = \beta_1(1-\min(u^{int},1)) + \beta_2 e^{-u^{rec}_e/T_0} + \beta_3(1-\min(u^{smo},1)) + \beta_4 u^{lang}_e$，批级加 $\beta_5(1-u^{pre})$；$\beta \in \Delta^4$ **离线在验证集上以 U 对官方加权分做单调回归标定一次**（离线参数，计入版本 hash），在线不更新。
-**硬护栏**：$u^{int} \le 0.02$、$u^{smo} \le 0.8$、$u^{lang} \ge 0.85$（违反即触发，与指数无关）。
-**受管更新**：三类在线状态变更全部入发布管线——(a) VSEC θ̂ 发布，(b) CDR 批量校正 $|\Delta n\,\hat v^{AIPW}| > \tau_\Delta$，(c) 检索重加权 $\|\Delta w\| > \tau_w$。
-**三段发布**：
-- S0 影子：VSEC 仿真配对种子回放 N_sh=50 个分层（场景×阶段）回合，估计 $\widehat{\Delta\mathcal U}, \widehat{\Delta\text{SR}}$（配对差 + DR 方差）；$\widehat{\Delta\mathcal U} < -\delta_U$ 或 $\widehat{\Delta\text{SR}} < -\delta_{SR}$ → 拒绝；
-- S1 金丝雀：ρ=10% 回合 × W_can=30 回合；e-process 顺序检验（对硬护栏与 U 的复合统计量 g_j）：$E_t = \prod_{j\le t}\exp\left(\lambda(g_j - \theta_g) - \lambda^2/2\right)$，λ=0.2（子高斯混合插值，验证集 ROC 选优）；$E_t \ge 20$ → 违规回滚；
-- S2 全量：原子发布 + hash 链快照；回滚 = 恢复最近已知良好快照（CDR 校正按变更日志逆操作）。
-**发布速度下限**：金丝雀队列 > 3 时强制择优发布（防进化阻塞，R-T23 预案）。
-**合法性**：指标全部遥测派生；β 离线固定；e-process 与回滚均为统计记账 + 状态版本管理，零梯度。
-
-### 定义 10（VSEC-G：门控化虚实融合进化回路）【核心升级】
-辨识管线（窗口 W_id=50、L-BFGS-B ≤50 步暖启动、EMA γ_θ=0.95、物理投影、正则、连续 10 回合不降冻结）完全继承 SC2M-7 定义 9。**升级：三路同步 → 发布管线管辖**：
-1. SPAC 仿真模型热更新 ← θ̂：**经 S0–S2 发布**；
-2. JOE EKF/DOB 参数热更新 ← θ̂：随 θ̂ 同步发布（同一提案）；
-3. E-Front-Stage 反事实注入：**门控三元条件**——(a) sim-gap < θ_sim-gap（继承），(b) CDR 一致性门通过（定义 3），(c) 当前无未决回滚；满足后逐 cell 注入（N_cf=20，α_cf 初始 0.3，由一致性门动态衰减）。
-发布/回滚事件本身计入 u^int 事件流，供稳定性审计（F25）。
-
-### 定义 11（测试时适配 = 场景×阶段检索 + 因果账本 + 门控辨识 + 发布管线）
-异常触发六键检索（场景/阶段/避障/关节配置/语言/θ̂-近邻）、门先验调整、板内权重微调、阈值收紧全部继承；**变更**：凡幅度超阈的调整（定义 9 受管更新）一律走 UGS 管线；评测全程无梯度更新、参数集合 + 仿真副本 + β + 声明快照 hash 不变 ⇒ 合法性安全（UniBot-V4 版本门槛）。
-
-### 定义 12（联合训练目标）【继承不变】
-$\mathcal L$ = SC2M-7 全项 + λ_8 L_stage + λ_9 L_id（SC2M-7 定义 11），**零新增可训练参数**——CDR/UGS/SDL/Innovation Ledger 均为零参数统计/记账组件；唯一新增离线计算 = T9 可用性权重标定（回归，非训练）。
-
-### 定义 13（Innovation Ledger：可证伪创新声明账本）【核心新增】
-**Schema**：{ID, 陈述， 依赖组件， 最小区分实验 MDE, 预注册判定门， 状态 ∈ {pending/supported/falsified}, 证伪回退}。
-**规则**：(1) 提交前 C1–C5 全部执行（E0'''），禁止搭车指标；(2) falsified → 回退链自动降级并在版本审计记录；(3) MDE = 「能杀死该声明的最小实验」，每声明一个，预注册后不可改门。
-**表**（详见 §9）：C1 段级 DR 去混杂有效性 / C2 门控反事实零污染 / C3 UGS 混沌捕获 / C4 SDL 零丢帧 / C5 MDE 组合的区分力。
-
-## 4. 算法步骤
-
-### 训练阶段（离线，评测前）
-```python
-# T1–T8 同 SC2M-6：飞轮冷启动 + 联合训练（含 L_stage/L_id）、场景×阶段分层材料板搜索、
-#   E-Front-Stage 账本初始化（元学习超参注入）、收缩阈值校准、六键经验库、VLA 条件微调、角色初始化
-# T9 (新) 可用性权重标定：
-#   在验证集上以 U 各分量对官方加权分做单调回归 → beta（5 维，离线固定，入版本 hash）
-#   硬护栏阈值 (0.02, 0.8, 0.85) 与 delta_U/delta_SR 在验证集 ROC 上选优
-# T10 (新) 声明预注册：C1–C5 写入 Innovation Ledger，MDE 脚本 + 判定门锁定（不可再改）
-# T8' UniBot-V4 版本审计：params_hash + sim_replica_hash + usability_beta_hash
-#      + claims_snapshot 前后一致（CDR/UGS/SDL 全零参数）
+conf_terrain = {0.9 for soft, 1.0 for flat, 0.95 for hard}
 ```
 
-### 推理阶段（每 tick：策略环 10Hz + 关节环 1kHz + VSEC-G/UGS 异步）
+### 定义 20（VE 视觉编码器）
+```
+φ = Encoder(I_cam) ∈ R^d, d = 64
+φ = [φ_contour; φ_texture; φ_layout]
+
+φ_contour = Sobel边缘提取归一化，描述物体轮廓形状
+φ_texture = LBP纹理特征归一化，描述材质粗细
+φ_layout = 相对位置编码，描述物体在视野中的空间布局
+
+vision_state = [pose_raw; φ]
+
+σ_domain = ||φ - φ_last||_2 / ||φ_last||_2  # 域不确定性
+```
+
+### 定义 21（IL 示教学习初始化器）
+```
+D = {(s_i, a_i, τ_i, φ_i)}_{i=1}^N, N ≥ 50
+
+VEX-T 初始化：P_0 = cov_i[a_i - π_behavior(s_i)], x_0 = E_i[a_i | s_i = s_current]
+UX-Feedback 初始化：progress_confidence_0 = |{i | subop_i completed in D}| / |total_subops|
+                     uncertainty_bud_0 = var_i[verify_raw_i] / max_var
+HDP-M 初始化：M_0 = median_i[budget_consumed_i]
+
+IL 离线损失：L_IL = ||π_θ(s) - π_demo(s)||² + λ ||θ - θ_demo||²
+```
+
+## 4. 算法步骤（伪代码）
+
+### 任务环（10Hz，集成 TAM + VE + IL + SBM-E）
 ```python
-# === 策略推理环 (10Hz) —— 仅列相对 SC2M-6 的增量 ===
-def policy_tick(batch, N):
-    lcap = budgeted_depth_cap(N, latency_model)
-    for o, k in batch:
-        # 1–3 同 SC2M-6：VLA 条件 / CBF 裕度 / 场景×阶段后验 + 收缩 beta
-        # 4'. CDR-E-Front 段级锦标赛（替代原阶段感知锦标赛）
-        gamma_bar = sliding_window_avg(p_u, window=20)
-        #    ε-混合温度退火 Thompson：解析倾向
-        pi = (1-eps)*softmax(beta_T*(mu + c_opt*sigma)) + eps/len(P_k)   # beta_T 按 f(episode_count) 退火
-        i_star = sample_categorical(pi); p_g = pi[i_star]                # F23 决策日志
-        #    段跟踪：(k, i) 变化或段长 >= 上限 → close_segment
-        if (k, i_star) != seg.current_key or seg.len >= seg_max:
-            seg.close(x_g, p_g, ybar_g, c_g)                             # 写段日志（含上下文快照）
-            seg.open(k, i_star, x_g_now)
-        c_g = max(0.0, 1 - entropy(gamma_bar)/log(S_k))                  # 归因置信度
-        # 5–6 同 SC2M-6：板内稀疏路由 + 联合早退 + 共享缓冲（新增 p_g/seg_id 通道）
-        # 7 同 SC2M-6：六键检索（幅度超阈的权重微调 → 提交 UGS 管线）
-        # 8'. 段级账本更新（替代回合级）：
-        #     ledger[k][i][u].update(w=w_{g,s}*c_g, gamma=0.98, n_max=200)
-        # 9'. CDR 批量校正（每 20 段，异步 CPU）：
-        #     v_ipw, v_aipw, m_hat -> consistency_gate -> 伪计数（幅度超阈 → UGS 管线）
-        # 10'. UGS 指标流：u_int/u_rec/u_smo/u_lang 逐 tick/逐回合追加；干预判别器打标
+def task_loop_v8():
+    # IL warm-start 检查
+    if il_initialized:
+        M_0 = il_M_0  # 示教学习预热预算
+        β_0 = il_beta_0  # 示教学习预热 β
+    else:
+        M_0 = M_default
+        β_0 = β_default
+    
+    is_sparse = compute_is_sparse(scene_ont, op_library, φ)  # 用 φ 增强
+    is_sparse_prime = is_sparse × ζ(classify_terrain(φ_visual, φ_tactile))  # TAM 调制
+    β_verify = 0.9 × (1 - is_sparse_prime) + 0.1 × is_sparse_prime  # 地形调制
+    
+    M_adj = M_t_aggregate(M_sparse, M_dense, is_sparse_prime)
+    Π, budget = planner_task_distilled(lang_emb, scene_ont, M_adj, is_sparse_prime, β_verify)
+    skill_queue.push(Π, budget)
+```
 
-# === 关节控制环 (1kHz, 独立线程, 硬实时) —— 仅列增量 ===
-def joint_control_loop():
-    # 0'. SDL 选档（每周期 O(5) 比较）：
-    ell = argmax_l { c_hat(l) = N_traj(l)*H(l)*l_step_hat + c_ekf + c_jic + c_fix <= 0.85ms }
-    if cycle_overran: ell = max(ell-1, 4); clean_cycles = 0        # 立即降档
-    elif clean_cycles >= 200 and within_hysteresis(ell+1): ell += 1 # 迟滞升档
-    # 5'. SPAC 按 (N_traj(ell), H(ell)) 批量回放；ell=4 → 直接 CBF-QP
-    #     每次回放计时 → 100Hz 窗口更新 l_step_hat (EWMA)
-    # （角色软投影移至段级，本环内删除；其余 EKF/DOB/JIC/CBF 继承）
+### 技能环（100Hz，集成 UX-Feedback + TAM）
+```python
+def execute_skill_v8(op, budget):
+    verify_raw = run_exec(op.exec, ctx)
+    φ_visual = read_visual_encoder()  # VE 输出
+    φ_tactile = read_tactile_features()  # 触觉特征
+    τ = classify_terrain(φ_visual, φ_tactile)  # TAM 地形分类
+    
+    # 地形调制
+    eta = 1.0  # default flat
+    if τ == "soft": eta = 0.8
+    elif τ == "hard": eta = 1.2
+    
+    β = β_verify * eta  # 地形调制后的 β
+    verify_fused = β * verify_raw + (1 - β) * ψ(ux_feature)
+    update_verify(op, verify_fused * (1 - ux.uncertainty_bud))
+    
+    if ux.human_override_flag:
+        op.limit = max(op.limit, verify_fused * 1.2)
+    
+    # 视觉编码器置信度修正
+    conf = exp(-||φ_visual - φ_task||² / 2σ_φ²)
+    progress_confidence = op.progress_confidence × conf
+    
+    cost = op.limit - op.verify
+    budget -= cost
+    if budget < 0 or op.verify < op.safe:
+        return LOCAL_REPLAN
+    return DONE
+```
 
-# === VSEC-G 辨识线程 (异步, 回合级) —— 升级为发布管线 ===
-def vsec_gated_worker():
-    theta_proposal = identify(lbfgs_b, warm_start, ema=0.95, project)   # 同 SC2M-6
-    # S0 影子：配对种子 50 回合 → dU_hat, dSR_hat（配对差 + DR 方差）
-    if dU_hat < -delta_U or dSR_hat < -delta_SR: reject_and_log(); return
-    # S1 金丝雀：theta_candidate 双缓冲，10% 回合路由，e-process 监控
-    canary_deploy(theta_proposal, rho=0.1, W_can=30, burn_in=5)
-    # E_t >= 20 → 回滚（恢复 hash 链快照，CDR 变更日志逆操作）
-    # W_can 干净 → S2 全量原子发布（SPAC 模型 + JOE 参数同步切换）
-    # 反事实注入：sim-gap 门 + CDR 一致性门 + 无未决回滚 → 逐 cell 注入（alpha_cf 动态）
-    publish_event_to_u_int_stream()
-
-# === UGS 监控线程 (异步, 回合级) ===
-def ugs_monitor_worker():
-    aggregate_metrics()                  # 五指标 → U_e
-    check_hard_guardrails()              # 违反 → 立即回滚 + 事件流
-    update_e_process(g_j)                # E_t 顺序检验（每更新独立重置）
-    manage_release_queue(speed_floor=3)  # 发布速度下限，防进化阻塞
-    # 护栏事件全量记录；beta 再标定建议仅记录、不在线生效
+### 关节环（1kHz，集成 VEX-T + VE + TAM + σ_domain 检测）
+```python
+def joint_control_loop_v8():
+    tactile_6d = read_tactile()  # 1kHz
+    force_3d = read_force()      # 500Hz，双EKF插值至1kHz
+    vision_raw = read_vision_ekf()
+    I_cam = read_camera()          # RGB 摄像头
+    
+    # VE 视觉编码器前向
+    φ = visual_encoder(I_cam)  # dim=64
+    
+    # σ_domain 检测
+    if φ_last is not None:
+        σ_domain = ||φ - φ_last||_2 / ||φ_last||_2
+    else:
+        σ_domain = 0
+    φ_last = φ
+    
+    # 融合门控：σ_domain 保护
+    if σ_domain > σ_th_domain:
+        # 域漂移时，退回降低 φ 的权重
+        vision_state = [pose_raw; φ × λ_down]  # λ_down < 1
+    else:
+        vision_state = [pose_raw; φ]
+    
+    # TAM 地形调制
+    τ = classify_terrain(φ, tactile_6d)
+    η = 1.0  # default
+    if τ == "soft": η = 0.8
+    elif τ == "hard": η = 1.2
+    
+    # 卡尔曼融合
+    x_fused, P_fused = kalman_fuse(tactile_6d, vision_state, force_3d)
+    σ_fused = sqrt(trace(P_fused) / (dim + 64))
+    
+    # 四感融合权重（含域不确定性调制）
+    H_tactile = entropy(tactile_part), H_vision = entropy(vision_part), H_force = entropy(force_part), H_domain = σ_domain
+    w_tactile = (1/H_tactile) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    w_vision = (1/H_vision) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    w_force = (1/H_force) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    w_domain = (1/(σ_domain+ε)) / (1/H_tactile + 1/H_vision + 1/H_force + 1/(σ_domain+ε))
+    
+    contact_fused = classify_contact(x_fused)
+    Δθ_tactile = tactile_map(contact_fused)
+    Δθ_force = force_map(joint_torque)
+    Δθ_vision = vision_map(φ)  # 视觉编码器特征映射
+    Δθ_fused = w_tactile × Δθ_tactile + w_vision × Δθ_vision + w_force × Δθ_force
+    
+    if σ_fused > σ_th:
+        Δθ = Δθ_tactile  # 降级为 TAX-S
+        if read_quality(f35_tactile) < 0.85:
+            trigger_local_replan()
+    else:
+        Δθ = Δθ_fused
+    
+    θ_cmd = θ_base + Δθ
+    θ_safe = cbf_qp(θ_cmd, K_adaptive(sigma_tactile))
+    send_to_motors(θ_safe)
 ```
 
 ## 5. 复杂度分析
 
-| 项 | 量级 | 说明 |
-|---|---|---|
-| 参数/显存 | 继承 SC2M-8（trunk P + ≈0.95M）+ **0**；CDR/UGS/SDL/ILedger 全零参数；β 向量 5 个数值离线固定 | UniBot-V4 与 V3 参数集合逐位一致 |
-| 训练 FLOPs | +0%（新增仅 T9 标定/T10 注册，离线一次性） | 训练管线不变 |
-| 推理-策略环 | 段跟踪 + 倾向计算 O(\|P_k\|)≈8 次 exp < 0.01ms；p99 100ms 预算不变 | C_g 一熵一次 <0.01ms |
-| 推理-关节环 | SDL 选档 O(5) 比较；分档后周期 0.55–0.85ms（自适应，原 0.73–1.03ms） | 尾延迟由悬崖变连续曲线 |
-| CDR 批量 | 每 20 段 O(N_g×S_k)，CPU <1ms 异步 | 不阻塞双环 |
-| UGS | 影子回放 ~2s/更新事件（异步 GPU）；e-process O(1)/回合；指标记录 O(1)/tick 摊销 | 金丝雀零额外推理成本 |
-| VSEC-G | 辨识 ~200ms/回合（继承）+ 影子 2s/更新事件 | 排队异步，不阻塞 |
-| 存储 | 账本 30KB + 段日志 ~50KB/100 回合 + 快照链 <1MB | 可忽略 |
-| 标注人力 | 继承 ≤10% + 0 | 全部指标自动记录 |
-
-## 6. 正确性论证（命题 + 论证 + 实测门）
-
-- **命题 1–12**：同 SC2M-6 命题 1–12（联合早退/SRA/分层验证/E-Front 一致性/JIC 解耦/刚度安全/阶段归因/SPAC 最优性/VSEC 收敛/反事实无偏性/双环稳定/VLA-小样本-角色），实测门 E1'–E21' 继承；命题 7 的「回合级」表述升级为「段级」（见命题 17）。
-- **命题 13（SN-IPW 一致与 AIPW 双重稳健）**：在 A1–A4 下，若 p_g 正确则 SN-IPW 一致（标准自归一化论证：E[ρ̃ȳ]/E[ρ̃] → v）；AIPW 在「m̂ 正确」或「p_g 正确」之一成立时无偏；ρ 截断引入的偏差 ≤ ρ_max^{-1}·E[ρ|ȳ−m̂|·1(ρ>ρ_max)]，由 ε-混合（p_g ≥ 0.02）与 N_eff ≥ 30 门共同控制。实测门 E22。
-- **命题 14（一致性门第一类错误控制）**：H0（m̂ 无偏、噪声独立）下 D 渐近标准正态（自归一化）→ P(D>3) ≈ 0.27% 每 cell·批；误检的后果有界（最多停注，绝不注入）——门的方向性保证「宁可少注，不可错注」。实测门 E23。
-- **命题 15（e-process 任意时刻有效）**：Ville 不等式 P(∃t: E_t ≥ 20 | H0) ≤ 1/20 = 5%；每个受管更新独立重置 → 误回滚率 ≤ 5%/更新；真实退化下 E_t 指数增长，W_can=30 内检出位移 δ 的概率随 λδ 线性-指数提升（burn-in 5 回合除外）。实测门 E24。
-- **命题 16（SDL 零丢帧界）**：Chebyshev：P(周期 > 1ms) ≤ σ_ℓ²/(0.15μ_ℓ)²（独立近似）；μ_ℓ 稳定后该界 < 10⁻⁴；「立即降档 + 200 周期迟滞」的有限状态机消除振荡切换；最坏档位（ℓ=4）即 SC2M-5 已验证的 CBF-QP 配置——降级终点安全。实测门 E25。
-- **命题 17（段级归因一致性，升级命题 7）**：若阶段后验 KL(γ‖γ*) < 0.1（E17' 门），则 c_g 折扣后段级加权估计与真实段级归因的估计差 ≤ 2pp（系统偏差被 c_g 线性衰减，方差被 N_eff 门控制）；段级单元的明确化同时消除了上轮「回合内组合切换」的归因歧义。实测门 E17''。
-- **命题 18（干预子集外生性）**：F24 干预时刻与策略状态独立 → 干预邻域子集上的恢复统计免倾向校正即无混杂；JOE+SPAC+遥测三源判别 recall ≥ 95%（继承 E12' 门），残余误判 ≤5% 且以保守剔除处理。实测门 E26。
-
-## 7. 实验设计（E0''' + 继承 + E22–E27，判定门）
-
-| 编号 | 实验 | 目标 | 判定门 |
+| 模块 | 時間複雜度 | 空間複雜度 | 備註 |
 |---|---|---|---|
-| E0''' | **声明驱动消融**：C1–C5 MDE 全部预注册执行 | 每条声明独立判定（见 §9） | supported/falsified 逐条记录；falsified 触发回退 |
-| E1'–E16' | 继承 SC2M-6 全部实验与门 | 同前 | 各门继承 |
-| E17'' | 段级归因有效性（含 c_g 折扣消融） | KL、估计差、c_g 关闭时退化可测 | KL < 0.1；估计差 ≤ 2pp |
-| E18'–E21' | 继承（E18' 在 SDL 各档位下重跑） | 动态避障/辨识/反事实/鲁棒性 | 继承门 + 各档碰撞率均 0% |
-| E22 | **C1-MDE 注入混杂偏置**：人为把 insert 前夕段样本权重 ×3，比较朴素 vs DR 纠偏 | 因果去混杂收益 | DR 恢复 ≥95% oracle；朴素 ≤75% |
-| E23 | **C2-MDE 反事实门控**：故意注入仿真偏差（摩擦 ×1.5） | 门控零污染 | 门控版无退化；无门控版 SR −4pp；门定位到正确 cell |
-| E24 | **C3-MDE 混沌测试**：100 次坏更新注入（损坏 θ̂/错误后验） | 护栏捕获力 | 捕获 ≥99%；误杀 ≤5%；平均泄漏 < 10 回合 |
-| E25 | **C4-MDE GPU 竞争压力**：合成 3× 竞争 + 驱动抢占注入 | SDL 优雅退化 | 零丢帧；各档碰撞率 0%；SR 退化 ≤5% |
-| E26 | 可用性标定与自然实验 | U 与官方分相关性；干预子集恢复统计 | Spearman ≥ 0.8；干预回合恢复分布与遥测一致 |
-| E27 | 稳定性审计：flicker penalty 模拟 + 盲推 vs 分级发布振荡对比 | F25 合规 | 分级发布振荡指标 ↓ ≥80%；审计零标记 |
-| E14'' | 端到端官方加权分：UniBot-V4 vs UniBot-V3 | 整体收益 | +≥6%（继承门）；任一单指标回退 ≤ 1pp |
+| TAM 地形分類 | O(1) | O(1) | 查表/質心距離，關節環內 |
+| VE 視覺編碼器前向 | 0.3ms | 64B | 任務環，不在關節環 |
+| IL 示教學習初始化 | O(N×d)  offline | O(N×d) | 推理期 O(1) warm-start |
+| VEX-T 融合 | 0.5ms | 1KB + 64B | 關節環內，σ_domain 保護 |
+| 總計 | <0.6ms/關節 | <10KB | 關節環 p99 ≤0.85ms（VE/IL 不計入） |
 
-## 8. 风险表与回退（继承 + 升级）
+## 6. 風險表與回退鏈
 
-| 编号 | 继承 | 风险 | 缓解 | 回退 |
-|---|---|---|---|---|
-| R-T1–R-T21 | R-T1–R-T21 | 同 SC2M-6 | 继承；R-T17 +c_g 折扣；R-T18 → SDL 连续退化；R-T19/R-T20 → VSEC-G 发布管线 + DR 门 | 继承回退链 |
-| R-T22 | **新** | DR 校正小样本/低倾向方差爆炸 → 校正噪声大于信号 | SN + ρ_max=20 + N_eff≥30 门 + Δn≤5 有界影响；脆弱标记 → 定向探索 | 停用批量校正，退 γ 加权朴素更新（SC2M-6） |
-| R-T23 | **新** | 护栏过保守阻塞进化 → θ̂/后验过期 → 静态策略化 | 验证集标定 + 发布速度下限 + ΔU/ΔSR 联合判据 + 护栏事件全量记录供再标定 | 关闭 UGS 退盲推同步（SC2M-6），保留指标记录 |
-| R-T24 | **新** | e-process 误回滚/阈值敏感 | 配对种子 + burn-in 5 回合 + α=0.05 + 每更新独立重置；λ=0.2 验证集 ROC 选优 | 退固定窗口 t 检验（W=30 全窗口后判） |
-| R-T25 | **新** | 干预事件误判 → 恢复统计失真/自然实验失效 | 三源联合判别（recall≥95%）+ 不确定弃权剔除 | 干预回合不计入因果估计 |
+| 編號 | 風險 | 緩解 | 回退 |
+|---|---|---|---|
+| R-T38 | 稀疏度估計誤判 | TAM 地形調制 + VE 语义特征双重修正 + 融合并行更新 | 退回纯 GOPS + FRESH-C |
+| R-T39 | VEX-T 数值不稳 | R_k 连续检测 + H_i 平滑窗口 + 质量分降级 | 退回 TAX-S |
+| R-T40 | UX-Feature 人类干预稀缺 | 示范一致性间接替代 + IL warm-start 补偿 | 退回纯 verify_raw |
+| R-T41 | TAM 地形分类错误 | 双重验证：φ_visual 与 φ_tactile 一致性检查；置信度 < 0.6 退回 η(τ=flat)；地形分类滑窗平滑 | 退回纯地形无调制 |
+| R-T42 | VE 视觉编码器域漂移 | σ_domain 连续 3 步阈值检测；域自适应微调（无标签迁移学习）；若 σ_domain > σ_th × 3 退回 pose_raw-only | 退回无视觉编码器基线 |
+| R-T43 | IL 示范分布偏差 | DAGGER 迭代采样 + 重要性加权 IL loss；若改善幅度 < 5% compared to random，自动禁用 warm-start | 退回随机初始化，禁用 IL |
 
-## 9. Innovation Ledger（C1–C5 声明账本）
+## 7. 本輪最大風險
 
-| ID | 陈述 | MDE | 判定门 | 状态 | 证伪回退 |
-|---|---|---|---|---|---|
-| C1 | 段级 DR 去混杂后验比朴素加权更新更快收敛且抗选择偏置 | E22 | DR ≥95% oracle 且朴素 ≤75% | pending | 停用批量校正，退 γ 加权（SC2M-6） |
-| C2 | DR 一致性门能在不污染后验的前提下启用反事实加速 | E23 | 门控无退化；无门控 −4pp；偏差定位正确 | pending | 退固定 sim-gap 阈值（SC2M-6） |
-| C3 | UGS 分级发布捕获 ≥99% 坏更新且误杀 ≤5% | E24 | 同左；平均泄漏 <10 回合 | pending | 关闭管线退盲推（SC2M-6） |
-| C4 | SDL 在 GPU 抖动下零丢帧且避障退化 ≤5% | E25 | 零丢帧；各档碰撞 0% | pending | 退 JIC-Null-F + CBF-QP（SC2M-5） |
-| C5 | C1–C4 的 MDE 组足以区分本方案与最强基线 | E14'' + E0''' | 官方分 +≥6% 且单指标回退 ≤1pp | pending | 逐组件回退链降级至 UniBot-V2/V1 |
+**一句話**：TAM 地形分类错误 `τ = classify_terrain(φ_visual, φ_tactile)` 可能因传感器噪声或遮挡导致误判（如将软地形误判为硬地形），进而使 η(τ) = 1.2（硬地形调制）错误乘入 β_verify，导致稀疏任务中边界估计过激进，触发连锁 HDP-M 重规划；而 VE 视觉编码器域漂移 σ_domain 持续升高时，若不及时检测和降级，会导致整个三模态融合系统的信任链条断裂，最终退化为低性能基线；且 IL 示范分布偏差 若未通过 DAGGER 迭代纠正，可能在评测初期就锁定次优策略——唯一兜底是「地形分类双模态一致性检查 + 域不确定性连续检测 + IL 重要性加权重评」的三重冗余机制。
 
-## 10. 本轮最大风险
+**本轮新增风险点**：
+1. **TAM 地形分类开销**：地形分类需要同时处理视觉和触觉特征，复杂度 O(|φ_visual| + |φ_tactile|)，但在关节环 0.85ms 预算内通过预先分类查表实现 O(1)；缓解：分类查表 + 增量计算。
+2. **VE 视觉编码器同步精度**：视觉编码器每 10ms 计算一次（100Hz），若与 1kHz 关节环时间戳不同步，可能导致 σ_domain 估计滞后；缓解：双 EKF 时间戳插值 + 预测性同步；若同步误差 > 1ms 连续 3 步，强制降低 φ 质量权重。
+3. **IL 示例质量边界**：示范数据 D 中的子原语完成率可能高于评测任务的实际完成率，导致 progress_confidence_0 严重高估；缓解：使用 DAGGER 迭代采样在评测回合中验证并更新 D；若完成率差异 > 20%，自动降低 progress_confidence_0 权重。
 
-**一句话**：跨段倾向修正与预测性进化许可的耦合（R-T26/R-T27）在极端非平稳环境下可能产生耦合效应——跨段倾向修正的频率与影子验证的拒绝率相互放大，导致系统在短时间内多次在「硬护栏同步」、「预测性许可」和「影子回放」间快速切换，表现为看似的系统震荡，实际是统计估计的非平稳性与控制策略的频繁重校准交互所致，难以在验证集上复现，只能在真实评测中通过平滑控制变量（如 cross_round_count 权重递减、影子验证区间收窄）来缓解。
+## 8. 版本一致性
+
+| 元件 | 版本 Hash | 變更 |
+|---|---|---|
+| 參數 | 與 UniBot-V7 一致 + TAM/VE/IL 新增 hash | 零增长（仅离线模型 hash），推理期零梯度 |
+| GOPS 註冊表 | 继承 + TAM 调制字段 |  |
+| VEX-T 卡爾曼 | 融合 φ 特征 + σ_domain 保护 |  |
+| UX-Feedback 模型 | 融入 conf(φ) 语义修正 |  |
+| SBM-E 稀疏度模型 | 融入 φ + 地形調制 is_sparse' |  |
+| TAM 地形适应模型 | 新建 |  |
+| VE 视觉编码器模型 | 新建 |  |
+| IL 示教学习模型 | 新建 |  |
+| HDP-M 规划器 | 蒸馏 + is_sparse' + φ 特征 |  |
+
+---
+
+**結論**：本輪以「地形适应」为实策来源、「视觉编码器」为语义感知手段、「示教学习」为系统预热机制，构建了 UniBot-V8 的四维适应升级，将「稀疏度误判」问题从「单一场景频次建模」还原为「地形调制 + 语义特征增强 + 示范预热」的全链路主动容错机制；最大风险为地形分类错误与域漂移联合效应，后续轮将聚焦「地形自校准」和「跨域迁移学习」做深化。
 <!-- ARTIFACT:END -->
