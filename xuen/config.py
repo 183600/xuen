@@ -326,18 +326,6 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace")
-    if isinstance(value, (int, float)):
-        return str(value)
-    if not isinstance(value, str):
-        raise ValueError("workspace")
-    return value
-
-
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
@@ -376,6 +364,14 @@ def _config_dict_to_obj(raw: Any) -> Config:
     )
     _validate(cfg)
     return cfg
+
+
+def _parse_workspace(raw: Any) -> str:
+    if raw is None:
+        return ""
+    if isinstance(raw, (bytes, bytearray, set, frozenset, list, dict)):
+        raise ValueError("workspace")
+    return str(raw)
 
 
 def _validate(cfg: Config) -> None:
