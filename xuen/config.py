@@ -327,20 +327,18 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """workspace 字段解析：字符串原样返回；数字标量统一转成字符串；
-    list/dict/bytes/set 等非文本值带字段名报错，不能 str() 成 Python repr。"""
-    if value is None:
-        return ""
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, tuple, dict)):
+    """解析 workspace 字段：字符串原样返回，标量数字转成字符串。
+
+    list/dict（缩进写错）与 YAML 的 !!binary / !!set（解析成 bytes/set）
+    str() 后只会得到 Python repr（如 "[]"、b'ws'），必须带字段名拒绝。
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError("workspace 必须是字符串")
-    if isinstance(value, bool):
+    if not _is_finite(value):
         raise ValueError("workspace 必须是字符串")
-    if isinstance(value, (int, float)):
-        if not _is_finite(value):
-            raise ValueError("workspace 值超出范围")
-        return str(value)
-    return _parse_str(value, "workspace")
+    return str(value)
 
 
 def load_config(path: str) -> Config:
