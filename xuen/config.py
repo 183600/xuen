@@ -327,13 +327,13 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """workspace 必须是字符串标量：list/dict/bytes/set 一律带字段名报错，
-    不能 str() 成 Python repr（否则 `workspace: []` 会创建名为 "[]" 的目录）；
-    int/float 等标量按字符串处理（如 2024 → "2024"），缺省时视为空。"""
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    return str(value) if value is not None else ""
+    if value is None:
+        return ""
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace")
+    if not isinstance(value, str):
+        return str(value)
+    return value
 
 
 def load_config(path: str) -> Config:
