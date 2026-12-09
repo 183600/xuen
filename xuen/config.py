@@ -529,9 +529,11 @@ def _parse_workspace(value: Any) -> str:
             A stripped string representing the workspace path.
 
     Raises:
-        ValueError: If value is not a scalar (e.g., list, dict, bytes, set).
+        ValueError: If value is a structured/non-text type (None, list,
+            dict, bytes, set)。str() 只会得到 Python repr（如 "[]"、
+            "b'ws'"），必须带字段名报错。
     """
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
+    if value is None or isinstance(value, (list, dict, tuple)):
         raise ValueError("workspace 必须是字符串")
+    _reject_non_text(value, "workspace")
     return str(value).strip()
