@@ -519,3 +519,13 @@ def find_config_path(path: Optional[str] = None) -> str:
     if path is None:
         return "./config.yaml"
     return os.path.abspath(path)
+def _parse_workspace(value: Any) -> str:
+    """Parse workspace config value to a string.
+
+    Args:
+        value: The raw config value for workspace.
+
+    Returns:
+            A stripped string representing the workspace path.
+    """
+    return str(value).strip()
