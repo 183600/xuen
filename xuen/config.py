@@ -326,19 +326,6 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any) -> str:
-    """workspace 字段：字符串原样接受，数字标量转成字符串；
-    bytes/set/list/dict 等结构化类型必须带字段名报错，不能 str() 成 repr。"""
-    if value is None:
-        raise ValueError("workspace")
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    _reject_non_text(value, "workspace")
-    raise ValueError("workspace 必须是字符串")
-
-
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
@@ -532,3 +519,20 @@ def find_config_path(path: Optional[str] = None) -> str:
     if path is None:
         return "./config.yaml"
     return os.path.abspath(path)
+def _parse_workspace(value: Any) -> str:
+    """Parse workspace config value to a string.
+
+    Args:
+        value: The raw config value for workspace.
+
+    Returns:
+            A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is structured (list/dict/bytes/set), which would
+            otherwise be turned into a Python repr and treated as a path.
+    """
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace")
+    return str(value).strip()
