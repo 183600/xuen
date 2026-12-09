@@ -89,6 +89,14 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _reject_structured(value: Any, key: str) -> None:
+    """拒绝 list/dict 等结构化值：它们不是字符串，str() 后只会得到 Python
+    repr（如 "[]"、"{'path': '/tmp'}"），必须带字段名报错。"""
+    _reject_non_text(value, key)
+    if isinstance(value, (list, dict, tuple)):
+        raise ValueError(f"{key} 必须是字符串")
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
@@ -466,10 +474,10 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
+    _reject_structured(cfg.extra_notes, "extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict)):
-        raise ValueError("workspace")
+    _reject_structured(cfg.workspace, "workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
@@ -528,6 +536,5 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
-    if isinstance(value, (str, int, float)):
-        return str(value).strip()
-    raise ValueError("workspace")
+    _reject_structured(value, "workspace")
+    return str(value).strip()
