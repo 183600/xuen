@@ -327,16 +327,14 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    if value is None:
-        return ""
     if isinstance(value, bool):
         raise ValueError("workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace")
-    if isinstance(value, str):
-        return value
     if isinstance(value, (int, float)):
         return str(value)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace")
     raise ValueError("workspace")
 
 
