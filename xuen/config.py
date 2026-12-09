@@ -527,6 +527,10 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+            ValueError: value 是 list/dict 或 YAML 的 !!binary/!!set 等
+            非标量类型：不能 str() 成 Python repr（如 "[]"、"b'ws'"）。
     """
     _reject_non_text(value, "workspace")
     if not isinstance(value, (str, int, float)):
