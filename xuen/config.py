@@ -527,6 +527,9 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is not a scalar (list/dict/bytes/set).
     """
     if isinstance(value, (list, dict)):
         raise ValueError("workspace 必须是字符串")
