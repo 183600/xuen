@@ -326,6 +326,24 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
+def _parse_workspace(value: Any) -> str:
+    """工作区路径：只接受字符串标量（数值按十进制转成字符串）。
+
+    list/dict 等结构化值必须报错，否则运行期会直接创建名为 "[]" 的目录；
+    YAML 的 !!binary / !!set 同理，str() 后只会得到 Python repr。
+    """
+    if value is None:
+        return ""
+    _reject_non_text(value, "workspace")
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        raise ValueError("workspace 必须是字符串")
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError("workspace 必须是字符串")
+
+
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
