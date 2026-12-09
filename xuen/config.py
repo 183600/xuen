@@ -327,18 +327,16 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """解析 workspace 路径：标量照常转成字符串，结构化值必须报错。
-
-    YAML 把列表/映射写进 workspace 几乎都是笔误：`workspace: []` 会被
-    str() 静默变成 "[]"，直接创建名为 "[]" 的目录；缩进写错同样落入此类。
-    !!binary / !!set 也会变成 "b'...'" / "{'...'}" 这样的 Python repr。
-    """
+    """workspace 字段：字符串原样接受，数字标量转成字符串；
+    bytes/set/list/dict 等结构化类型必须带字段名报错，不能 str() 成 repr。"""
     if value is None:
-        return ""
+        raise ValueError("workspace")
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
     _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    return str(value)
+    raise ValueError("workspace 必须是字符串")
 
 
 def load_config(path: str) -> Config:
