@@ -82,11 +82,6 @@ def _parse_str(value: Any, key: str | None = None) -> str:
     return value
 
 
-def _reject_non_string(value: Any, key: str) -> None:
-    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
-        raise ValueError(f"{key} 必须是字符串")
-
-
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
     str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
@@ -524,13 +519,16 @@ def find_config_path(path: Optional[str] = None) -> str:
     if path is None:
         return "./config.yaml"
     return os.path.abspath(path)
+def _parse_workspace(value: Any) -> str:
+    """Parse workspace config value to a string.
 
+    Args:
+        value: The raw config value for workspace.
 
-def _parse_workspace(value: Any, key: str = "workspace") -> str:
-    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
-        raise ValueError(f"{key} 必须是字符串")
-    if isinstance(value, (int, float)):
-        return str(value)
-    if not isinstance(value, str):
-        raise ValueError(f"{key} 必须是字符串")
-    return value.strip()
+    Returns:
+            A stripped string representing the workspace path.
+    """
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
+    _reject_non_text(value, "workspace")
+    return str(value).strip()
