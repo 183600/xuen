@@ -326,18 +326,17 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
-def _parse_workspace(value: Any) -> str:
-    """workspace 字段：字符串原样返回，数字标量转成字符串；
-    list/dict/bytes/set 等结构化类型必须带字段名报错，
-    不能 str() 成 Python repr（如 b'ws'、[]、{'ws'}）。"""
-    _reject_non_text(value, "workspace")
+def _parse_workspace(value: Any, key: str | None = None) -> str:
+    """把 workspace 字段解析为字符串：标量整数/浮点数转成字符串，
+    list/dict/bytes/set 等非标量必须拒绝，避免 str() 产生 Python repr。"""
+    field = key or "workspace"
+    if isinstance(value, bool):
+        raise ValueError(f"{field} 必须是字符串")
     if isinstance(value, str):
         return value
-    if isinstance(value, bool):
-        raise ValueError("workspace 必须是字符串")
     if isinstance(value, (int, float)):
         return str(value)
-    raise ValueError("workspace 必须是字符串")
+    raise ValueError(f"{field} 必须是字符串")
 
 
 def load_config(path: str) -> Config:
