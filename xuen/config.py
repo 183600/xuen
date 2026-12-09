@@ -350,12 +350,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    raw_workspace = _config_value(raw, "workspace", "")
-    if isinstance(raw_workspace, (list, dict)):
-        raise ValueError("workspace")
-    if not isinstance(raw_workspace, (str, int, float)):
-        raise ValueError("workspace")
-    workspace = _parse_workspace(raw_workspace)
+    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -532,5 +527,13 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is None/list/dict，或 YAML 的 !!binary/!!set
+            （bytes/set）：str() 只会得到 Python repr（如 "[]"、"b'ws'"、
+            "{'ws'}"），绝不能当成工作区路径用。
     """
+    if value is None or isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
+    _reject_non_text(value, "workspace")
     return str(value).strip()
