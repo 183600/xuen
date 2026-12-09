@@ -9255,3 +9255,6 @@
 {"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261209-134218-r1", "changed": ["idea", "artifact"], "ts": "2026-12-09 14:24:51"}
 {"event": "candidate", "id": "20261209-144440-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-09 14:44:40"}
 {"event": "verdict", "id": "20261209-144440-r1", "round": 1, "verifier": "ai", "score": 7.0, "result": "adopted", "reason": "AI 评分 7（阈值 7）", "ts": "2026-12-09 14:45:25"}
+{"event": "candidate", "id": "20261209-152331-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-09 15:23:31"}
+{"event": "verdict", "id": "20261209-152331-r1", "round": 1, "verifier": "ai", "score": 6.0, "result": "rejected", "reason": "AI 评分 6（阈值 7）", "ts": "2026-12-09 15:25:30"}
+{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261209-144440-r1", "changed": ["idea", "artifact"], "ts": "2026-12-09 15:25:30"}
