@@ -327,18 +327,15 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """Parse workspace configuration value.
-    
-    Accepts strings and numbers (int/float), converting numbers to strings.
-    Rejects lists, dicts, bytes, sets and other non-scalar types.
-    """
-    if isinstance(value, (list, dict, set, frozenset, bytes, bytearray)):
-        raise ValueError("workspace 必须是字符串")
-    if isinstance(value, bool):
-        raise ValueError("workspace 必须是字符串")
     if value is None:
-        return ""
-    return str(value)
+        raise ValueError("workspace")
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace")
+    if isinstance(value, (int, float)):
+        return str(value)
+    if not isinstance(value, str):
+        raise ValueError("workspace")
+    return value
 
 
 def load_config(path: str) -> Config:
