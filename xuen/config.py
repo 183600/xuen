@@ -326,6 +326,16 @@ def _parse_prompt_config(raw, section):
     return PromptConfig(max_state_chars=max_state_chars)
 
 
+def _parse_workspace(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (int, float)):
+        return str(value)
+    if not isinstance(value, str):
+        raise ValueError("workspace 必须是字符串")
+    return value
+
+
 def load_config(path: str) -> Config:
     """从 YAML 配置文件加载 Config 实例。"""
     with open(path, encoding="utf-8") as f:
