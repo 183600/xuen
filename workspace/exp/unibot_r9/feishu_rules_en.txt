@@ -1,0 +1,62 @@
+Title: UniBot World Challenge — Participant Handbook
+
+URL Source: https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+
+Markdown Content:
+​
+
+​
+
+The organizing committee reserves the right to revise these rules, to adjudicate unforeseen hardware/venue anomalies, and to interpret the final rankings.​
+
+​
+
+​
+
+​
+
+1.1 Introduction​
+
+The UniBot World Challenge is a real-world humanoid robot manipulation competition focused on evaluating general-purpose manipulation capabilities in complex environments. Built around a unified benchmarking framework, the challenge assesses core competencies including grasping, placing, and bimanual coordination, providing a standardized, large-scale evaluation platform with real hardware validation.​
+
+The competition uses Unitree Robotics' G1-series humanoid robots as the unified evaluation platform. All tasks must be completed using a single model; mixing multiple models for different tasks is not permitted. There is no restriction on model architecture (World Models, VLAs, and other approaches are all eligible). To objectively measure generalization in real-world settings, evaluations are conducted across multiple robots, diverse task scenarios, varying generalization conditions, and with human interference.​
+
+Participating teams are fully responsible for deploying and maintaining their model inference services. The organizers do not execute participants' model code or weights directly. Instead, evaluation is conducted via remote API calls to models deployed and served by the participants.​
+
+•
+
+Official API Access: Models must be exposed via a standardized API service. The organizers provide a template and documentation for integration. Please follow the template requirements to package your model and implement the required API endpoints.​
+
+•
+
+Self-Deployment: The platform only makes remote API calls and does not provide computing resources for model execution. Models are deployed and hosted by participants on their own infrastructure, with all inference compute self-provisioned. The evaluation process is fully automated and requires models to maintain stable online inference capabilities while operating under uniform constraints to ensure fairness.​
+
+1.2 Tasks and Tracks​
+
+The competition features 32 standardized tabletop manipulation tasks, spanning three core capability dimensions: grasping, placing, and bimanual coordination (detailed at: [https://unibot.unitree.com/challenges.html](https://unibot.unitree.com/challenges.html)). The full task list is shown below (details available in the [UniBot-V1 Challenge Task Description](https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg?from=from_copylink)):​
+
+​
+
+​
+
+The competition features a Multi-task Generalist Model track focused on general-purpose manipulation evaluation. An unscored single-task testing channel is also available for participants to validate model capabilities:​
+
+•
+
+Generalist Model Track: Participating teams must submit a single model capable of completing all 32 tasks. Each task is evaluated across 10 different generalization scenarios. The average success rate and average step score for each task are computed and included in the leaderboard.​
+
+•
+
+Single-Task Testing Channel: Participants may test individual tasks in isolation. The success rate and step scores from this channel are not included in the leaderboard.​
+
+Note:  The competition only includes the Generalist Model Track — results from single-model + partial-task submissions will not be ranked. The real-time leaderboard is sorted by overall average success rate across all 32 tasks. In the event of a tie, the overall average step score is used as the differentiator. If still tied, earlier submission dates rank higher.​
+
+​
+
+​
+
+Chapter 2 · Preparation Guide​
+
+2.1 Task Generalization Settings​
+
+Each task is executed 10 times independently, with each run using a different combination of generalization conditions to comprehensively evaluate model performance in real-world scenarios. The 10 runs include the following 5 generalization types, each appearing twice (for per-task generalization details, refer to the [UniBot-V1 Challenge Task Description](https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg?from=from_copylink)):​
