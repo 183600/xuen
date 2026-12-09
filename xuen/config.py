@@ -528,4 +528,6 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace 必须是字符串，不能是 list/dict/binary/set 等结构化值")
     return str(value).strip()
