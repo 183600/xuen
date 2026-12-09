@@ -3,183 +3,203 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL12 参赛创新研究(灵感循环 R12 · 三维感知 / 仿真到现实 / 放置)· session v3 · 第 12 轮
+# UB-V3-RL13 参赛创新研究(灵感循环 R13 · 视觉感知 / 语音交互 / 视觉问答)· session v3 · 第 13 轮
 
-**本轮随机灵感词**:三维感知、仿真到现实、放置
-**上一轮基础**:UB-V3-RL11(灵感词:协同控制/智能体/价值对齐)。事实库 F1–F80、痛点 P-1~P-35、清单 I-1~I-25(22 项活跃)、假设 A1–A30、协议 E0–E31、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化修剪」,不推倒重来。
-**本轮新增判断**:R11 的 VACA 是「计划仲裁层」,但其价值信号仍以 2.5D/抽象状态为主;本轮三词指向同一块缺失的「度量物理层」——3D 感知给度量状态,sim2real 给反事实标签,放置给闭环技能。R12 把它做成 **MPT(Metric Placement Twin)**,并把 R11 的「单一 VACA 大升级」拆成可独立裁决的两层:3D 放置层(P0,本轮主攻)与 VACA 仲裁层(条件启用,不把全部赌注压在一个未验证层上)。
+**本轮随机灵感词**:视觉感知、语音交互、视觉问答
+**上一轮基础**:UB-V3-RL12(灵感词:三维感知/仿真到现实/放置)。事实库 F1–F88、痛点 P-1~P-42、清单 I-1~I-28(23 项活跃)、假设 A1–A34、协议 E0–E36、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化修剪」,不推倒重来。
+**本轮新增判断**:R12 的 MPT 解决了「放到哪、放得稳不稳」的度量问题,但没有解决「任务到底做完没有、什么时候该停、失败后该退哪一步」。32 项任务以多阶段长程为主,官方同时计成功率与步骤分,训练数据又几乎全是成功轨迹;因此真正稀缺的不是又一个更大的 VLA,而是一个**可校准的语义校验层**。三个灵感词正好拼出它:视觉感知给 grounded 场景,语音交互(在无音频 API 下)退化为指令文本侧,视觉问答给「是/否/哪一个」的校验接口。本轮把它做成 **SAVV(Self-Ask Visual Verification,自问自答视觉校验)**,与 R12 的 MPT 组成「度量孪生 + 语义孪生」;语音交互不硬做 ASR/TTS,而是做成 **LIR(指令文本鲁棒性)** 的条件支线。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 RL1–RL11 完整记录,本轮记 **R12**,以状态文件实际状态为准。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 RL1–RL12 完整记录,本轮记 **R13**,以状态文件实际状态为准。
 
-**指向性复核**:第十二轮外部检索仍只匹配「宇树科技 UniBot 世界挑战赛」;公开 runs/leaderboard 仍显示「即将发布」;规则文档(飞书)需登录/JS,未能读取;未发现其他 UniBot 赛事。继续按 Unitree G1 平台展开。
+**指向性复核**:第十三轮外部检索仍只匹配「宇树科技 UniBot 世界挑战赛」;官网 challenges 仍为 32 任务/32,000 演示/169 小时,leaderboard 与 runs 仍为 Coming Soon;未发现其他 UniBot 赛事。继续按 Unitree G1 平台展开。
 
 ## 0. 本轮方法
 
-1. **增量核实(第十二轮外部核查,检索日期 2026-12-09)**:
-   - **官网/任务页**:32 项真实桌面操作,32,000 演示样本,169 小时;强调抓取、放置、双手协调,以及跨任务/跨物品/抗干扰泛化;公开排行榜与运行记录均为「即将发布」。
-   - **提交仓库**:一个 policy 类,`metadata` / `get_action(obs)` / `reset()`;4 路 RGB(左右高位+左右腕部,原生 640×480)、关节/末端双空间、动作 chunk、N 台机器人连续端口 8765..、提交 token;官方明确记录每步延迟、延迟波动与动作统计规律,用于结果可信度评估。
-   - **数据集**:32 个 HF 数据集、逐集 `info.json` 求和 **33,276 段**(官网四舍五入 32,000)、LeRobot v3、G1+Dex1、4 相机 640×480@30fps AV1、Apache-2.0;`camera_params` 给出头部双目标定(`rectified=true`,基线≈61.44mm)与腕部彩色/IR 内参;状态含 `state_d435`、EE 位姿、躯干位姿,动作含 EE/关节/夹爪/底盘多套字段。
-   - **官方模型**:UnifoLM-VLA-0(Qwen2.5-VL-7B 骨干,约 340h 真机数据,12 类任务,单策略,action head+chunking,LIBERO 平均 98.7,CC BY-NC-SA);UnifoLM-WLA-1.0(6B,约 2,500h,64 任务;官方称覆盖桌面+全身,媒体称 54 桌面+10 全身;二指夹爪+多种五指手,Apache-2.0,WLA-1.0-Base 已发布);UnifoLM-WMA-0 世界模型。
-   - **研究前沿**:Bridge3D、GeomVLA、Metric-VLA、ActiveVLA、生成式 3D 世界 sim2real RL 等工作,为「度量 3D 放置」提供外部可行性证据(仅作证据,不作本赛成绩)。
-   - **重要更正**:公开榜单仍未发布,用户提供的「榜首<30%」无法独立核实,本轮作为**工作假设**;R11 的 F77–F80 是内部探针/模拟结果,不是官方公开事实,本轮不把它们当公开数据引用。
+1. **增量核实(第十三轮外部核查,检索日期 2026-12-09)**:
+   - **赛事/榜单**:官网仍为 32 任务、32,000 演示、169 小时;排行榜与运行记录仍为「即将发布」;2026-07 媒体曾称首批评测结果预计 Q3 公布,但截至 2026-12-09 仍无公开结果。用户提供的「榜首<30%」继续作为工作假设,不作事实。
+   - **接口**:README 复核:一个 policy 类、`metadata`/`get_action`/`reset`;`observation.language` 是单个 `str`,整个 episode 不变;**没有音频、深度、力/触觉通道**;4 路 RGB 原生 480×640;token 在握手与每步双重校验;N 台机器人连续端口 8765..,N 官方另告;逐步记录延迟/波动/动作统计。
+   - **数据**:32 个 HF 数据集,单任务约 0.97k–1.53k 段,合计约 33k 段;4 相机 640×480@30fps;Apache-2.0;公开卡片未见子目标/失败标签,成功轨迹为主。
+   - **官方模型**:VLA-0 为 Qwen2.5-VL-7B,VLM-Base 明确在通用图文 VQA + 机器人数据上微调,再挂 action head;WLA-1.0 为 6B(ER-1-4B + MMDiT flow action expert),64 任务,Apache-2.0,WLA-1.0-Base 2026-09-28 发布,并已把 UniBot-V1 数据集列入其数据清单。
+   - **验证文献**:Guardian 把失败检测形式化为 VQA,成功/失败识别 91%/76%,但「对象状态/放置错误」只有 61%;RoboJev 成功判定在域内 95.2% balanced acc、0.993 AUROC,跨域 0.890 AUROC;Progress Probes 用 VLA 激活上的线性探针、只用成功演示,AUROC≈0.78,比外部 VLM 监控快 5×–20,000×;PROVE 显示 VLM judge 与人类一致率 86.12%,高于仿真谓词 69.09%;ViFailback 用 5.8 万 VQA 对做失败诊断,恢复提升 22.2%;Phantom Success 指出成功检查器本身会「假成功/静默失败」。
+   - **语言文献**:LIBERO-Para 报告改述导致 22–52pp 下降,对象级词汇变化是主因,80–96% 失败发生在规划层;Rephrase Before You Act 用 10–20 条改写规则、不重训,在未见任务上相对 +16–27%;RoVLA/GSR/APT 分别从指令一致性、语义重绑定、action expert 预训练角度缓解;多语言评测报告 30–50% 下降,navigation 占失败 53%。
+   - **CoT 证据**:ERVLA 发现把显式 CoT 当自回归 action prefix 不可靠(复合误差/延迟),应把语言推理落到具体动作/图像空间;HALO/CoT-VLA 用文本推理+视觉子目标。结论:SAVV 必须做「旁路校验器/控制器」,不做 action prefix。
+   - **视觉提示**:SoM 用编号掩码显著提升 VLM grounding;clutter-robust 工作用 object-centric + SoM 抗干扰;TrySee 用动态掩码把验证准确率提升 19.5pp;MOKA 用 mark-based VQA 做 affordance。结论:SAVV 的 VQA 应吃 MPT 的物体 ID/掩码,而不是裸图。
 2. **词汇交叉**:
-   - **三维感知**:保留「物体级度量 3D 放置场」;弃用「在线重跑 3DGS/NeRF 全场景重建」(延迟/规则风险)、「纯单目深度端到端」(尺度不可靠)。头部双目已标定,是低成本度量来源;腕部相机补遮挡与近场。
-   - **仿真到现实**:保留「real2sim 放置孪生」用于生成稳定/倾倒硬负例与排序校准;弃用「纯仿真训策略」(gap 大、规则风险)、「全量 32 任务 sim2real RL」(资源/工期不可控)。仿真只做离线标签与压力测试,不做在线依赖。
-   - **放置**:保留「place–settle–verify 闭环」;弃用「开环 chunk 直接松手」(无释放后验证)、「任务专用放置模板硬编码」(多类泛化下不可持续)。放置是 32 项任务中覆盖最广的终局技能,也是纯 2D VLA 最薄弱的度量环节。
-   - **三词共振**:3D 感知提供**度量状态**,sim2real 提供**反事实标签**,放置提供**闭环技能**——合成 MPT,插在 R11 的 RAMP-D/VACA 与底层策略之间,模型无关、可独立开关。
+   - **视觉感知**:保留「grounded 语义感知 + 度量几何分工」;弃用「再跑一个重型 3D 感知栈」(与 R12 MPT 重复、延迟高)、「纯 VLM 端到端替代策略」(单模型/延迟风险)。视觉感知在 R13 的角色是给校验器提供对象 ID、掩码、可验证区域;主动 re-look 只作为低置信时的 bounded 子机制。
+   - **语音交互**:先做接口事实核查——API 只有 `observation.language` 字符串,无音频输入/输出;因此**字面意义的 ASR/TTS 本轮不立项**,否则是死代码并可能违反标准接口。把「语音交互」映射为**指令文本侧交互**:改述/同义替换/ASR 式噪声/指代歧义/多语言;推理时一次 canonicalization + 属性 VQA 消歧;若未来规则加入音频,再把 ASR 接到同一 LIR 管线。
+   - **视觉问答**:保留「结构化 yes/no/which 校验」;弃用「自由问答当奖励」「把 VQA 当 ground truth」「每步都跑 7B judge」。VQA 的正确用法是:低频、grounded、校准、与几何/进度/稳定信号融合;它只能 veto 或触发复查,不能单独宣布成功。
+   - **三词共振**:视觉感知(grounded 对象/掩码)→ 语音交互(指令→子目标问题)→ 视觉问答(答案→校准成功概率)= **SAVV**。它不替代 MPT,而是把 MPT 的「几何正确」升级为「任务完成」;MPT 给 `G_t`/掩码/支撑/containment,SAVV 给 `q_task`/`q_subgoal`/`q_stable`,两者共用基座与物体 ID。
 3. **深化**:
-   - **I-26(新增 P0)——M3D 度量 3D 放置场**:头部双目+腕部相机提升为物体级 3D 场景图;学习/几何混合的放置场 `F_place(T)`;候选放置位姿 top-k;3D 检索迁移演示放置位姿;接入 `S_plan`、`V_place`、碰撞/支撑/ containment 约束。
-   - **I-28(新增 P0)——PSV 放置闭环**:APPROACH→ALIGN→LOWER→CONTACT→RELEASE→SETTLE→VERIFY→DONE/ADJUST/REGRAB 状态机;用夹爪开度、EE 运动、视觉遮挡/接触代理与稳定 critic 决定释放;一步恢复上限;步骤分感知的停止规则。
-   - **I-27(新增 P1)——R2S-PT real2sim 放置孪生**:8–12 个刚性放置任务建 3DGS/网格孪生;Isaac/MuJoCo 采样 1–5 万次放置;系统辨识+域随机化;生成稳定/倾倒/滑移硬负例;训练/校准稳定 critic;只做离线标签、排序与压力测试。
-   - **升级**:I-21 RAMP-D3(3D 节点/边/扫掠体积/支撑/containment);I-22 VACA-3D(`V_place`/`V_geo` 进入 ΔV,但 VACA 仍条件启用);I-12 3D 几何检索;I-10 评分增加放置场与间隙项;I-8 稳定头;I-23 V_φ 增加放置结果偏好;I-5 增加 3D/PSV 预算与热降级;I-24 双臂放置约束;I-3 接触代理。
+   - **I-29(新增 P0)——SAVV**:任务 checklist 生成(指令+阶段分割)→ grounded VQA(SoM+2 帧)→ 基座激活上的快速 progress probe → 校准融合 `q_task`;接入 PSV VERIFY、早停、bounded recovery;高风险时只做 failure detection,不做早停。
+   - **I-30(新增 P1)——LIR**:改述/ASR 噪声增强 + 指令一致性;推理时一次 canonicalization + 指代消歧(属性 VQA 绑定 MPT 物体 ID);仅在官方指令存在变体/歧义时启用,否则并入 I-18。
+   - **升级**:I-8 增加 progress/success/stable 三头(共享 trunk);I-28 的 VERIFY 改为「几何稳定 + 语义完成」双检;I-21 RAMP-D3 节点加 verification predicate;I-10 评分加 `V_task`/`V_prog`;I-5 增加 VQA 预算与热降级;I-18 增加改述/ASR 噪声;I-1 阶段标签同时用于问题生成;I-23 用 verified success/failure 做偏好标签;I-11 增加「不得在 q<q_stop 时宣布成功」硬规则;I-6 VQA 只用 2 张图。
 4. **修剪**:
-   - **退役 I-14(语料协同)/I-16(情报与差异化)**:两轮无清晰落地路径,不再占活跃位;情报工作并入 I-5 监控。
-   - **I-25 两轮审议降为 P3 观察项**:其价值依赖 E29/E31,且与 3D/PSV 的延迟预算竞争;下轮若未跑 E31 则退役。
-   - **VACA 拆分**:3D 放置层(I-26/I-28)可独立于 VACA 生效;VACA-3D 仅在 E29 通过后启用。这样即使 VACA 失败,3D/PSV 仍能作为「模型无关插件」保留。
-   - 活跃 22→**23 项**(退役 2、新增 3;含 I-25 观察项;核心 22 项)。
+   - **退役 I-25(两轮审议)**:按 R12 约定,未跑 E31 即退役;其延迟预算与 SAVV 竞争,不再保留观察位。
+   - **不新增「语音交互」独立项**:API 无音频,独立 ASR/TTS 是死代码;只保留 LIR 条件支线。
+   - **不新增「主动视觉」独立项**:主动 re-look 作为 I-29 的子机制(每子目标最多 1 次,受步骤分约束),不占独立编号。
+   - **不推翻 MPT**:MPT 仍是 P0;SAVV 复用其物体图/掩码/几何检查,二者是「双孪生」而非替代。
+   - 活跃 23→**24 项**(退役 I-25、新增 I-29/I-30;核心 24)。
 
-## 1. 核实增量(检索日期 2026-12-09,第十二轮)
+## 1. 核实增量(检索日期 2026-12-09,第十三轮)
 
-### F81 官方任务与赛制
-- 官网任务页:32 项真实桌面任务,32,000 演示样本,169 小时;覆盖抓取、放置、双手协调;提交方式为注册账号→登录→提交模型→预约测试→本地部署→真机评测→成功率与步骤分自动排名。
-- 来源:https://unibot.unitree.com/challenges.html ;检索日期 2026-12-09。
+### F89 榜单仍未发布
+- 官网 leaderboard/runs 仍显示「即将发布 / Coming Soon」;2026-07 媒体称首批评测结果预计 Q3 公布,但截至 2026-12-09 仍无公开排名/成功率/top 方案;用户「榜首<30%」无法独立核实,继续作为工作假设。
+- 来源:https://unibot.unitree.com/leaderboard.html ;https://unibot.unitree.com/runs.html ;https://post.smzdm.com/p/aom7nmp7/ ;检索日期 2026-12-09。
 
-### F82 提交接口与可信度约束
-- 一个 policy 类,三个成员:`metadata`、`get_action(obs)`、`reset()`;控制空间 `joint` 或 `ee` 二选一;4 路 RGB(左/右高位、左/右腕部,原生 480×640×3 uint8);状态含双臂关节、EE 位姿、夹爪、下机身、语言;动作含夹爪、pivot、双臂(关节或 EE);`action_chunk_size≥1`;`token` 在 metadata 与每步 `meta.token` 双重校验;N 台机器人从 8765 起连续端口;官方记录每步延迟、延迟波动与动作统计规律用于可信度。
+### F90 接口与「无音频」事实
+- 一个 policy 类:`metadata`/`get_action(obs)`/`reset()`;`observation.language` 是单个 `str`,episode 内不变;观测仅 4 路 RGB + 双臂关节/EE/夹爪/下机身;无音频、无深度、无力/触觉;`action_chunk_size≥1`;token 双校验;N 台机器人连续端口 8765..;逐步记录延迟/波动/动作统计。
 - 来源:https://github.com/unitreerobotics/unibot_submission ;检索日期 2026-12-09。
 
-### F83 数据集与标定
-- 32 个 HF 数据集;逐数据集 `info.json` 的 `total_episodes` 求和 **33,276**;官网写 32,000(四舍五入/统计口径差异),169 小时;LeRobot v3;G1+Dex1;4 相机 640×480@30fps AV1;Apache-2.0。
-- `camera_params.head_stereo`:左右相机矩阵/畸变、R/T,`rectified=true`,T 的 x 分量≈−61.44mm(基线);腕部彩色与 IR 内参、IR1/IR2 外参;状态含 `state_d435`、躯干/EE 位姿;动作含 EE/关节/夹爪/底盘多套字段。
-- 注意:左右相机矩阵主点不同(左 cx≈331.7,右 cx≈371.7),虽然 `rectified=true`,仍须自行校验极线/视差一致性;API 的高位相机名(`cam_left_high`/`cam_right_high`)与数据集的 `head_stereo_left`/`head_stereo_right` 映射未在公开文档中写明。
-- 来源:https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ;示例 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlacePhotoFrame ;检索日期 2026-12-09。
+### F91 数据集
+- 32 个 HF 数据集;单任务约 0.97k–1.53k 段,合计约 33k 段;LeRobot v3;G1+Dex1;4 相机 640×480@30fps;Apache-2.0;公开卡片未见子目标/失败标签。
+- 来源:https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ;检索日期 2026-12-09。
 
-### F84 UnifoLM-VLA-0
-- Qwen2.5-VL-7B 骨干;继续预训练融合 2D/3D 空间细节;约 340h 真机数据;action head+action chunking+前向/逆向动力学约束;12 类任务单一策略;LIBERO 平均 98.7;CC BY-NC-SA 4.0。
-- 来源:https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base ;https://github.com/unitreerobotics/unifolm-vla ;https://unigen-x.github.io/unifolm-vla.github.io ;检索日期 2026-12-09。
+### F92 VLA-0 的 VQA 能力
+- Qwen2.5-VL-7B;VLM-Base 在通用图文 VQA + 开源机器人数据上微调;再挂 action head;12 类任务;单策略;LIBERO 平均 98.7;CC BY-NC-SA。
+- 来源:https://github.com/unitreerobotics/unifolm-vla ;https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base ;https://huggingface.co/unitreerobotics/UnifoLM-VLM-Base ;检索日期 2026-12-09。
 
-### F85 UnifoLM-WLA-1.0
-- 6B;约 2,500h 真机数据;64 任务(官方称覆盖桌面+全身;媒体称 54 桌面+10 全身);二指夹爪+多种五指灵巧手;ER-1-4B 具身推理骨干+MMDiT flow action expert;Apache-2.0;WLA-1.0-Base 已发布;第三方报道 checkpoint 约 12.5GB、单卡 24GB 可冻结骨干微调 action head(以官方文档为准)。
-- 来源:https://github.com/unitreerobotics/unifolm-wla ;https://www.unitree.com/opensource/ ;检索日期 2026-12-09。
+### F93 WLA-1.0
+- 6B;ER-1-4B 具身推理骨干 + MMDiT flow action expert;64 任务;Apache-2.0;WLA-1.0-Base 2026-09-28 发布;支持 action expert 微调/LoRA;数据清单含 UniBot-V1。
+- 来源:https://github.com/unitreerobotics/unifolm-wla ;https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base ;检索日期 2026-12-09。
 
-### F86 3D/sim2real 研究证据
-- Bridge3D:隐式融合+显式 3D 语义场条件,RoboTwin2.0 超 π0 14.0pt,真机超 Spatial Forcing 11.7pt;作者明确指出增益依赖基座模型,基座失败时 3D 不能恢复高层意图。
-- GeomVLA:VLM 特征提升为 3D scene tokens,3D scene trajectory denoiser+flow action denoiser;依赖精确标定,标定/深度误差会退化。
-- Metric-VLA:3D 物体目标位姿+连续 pose token+视觉/运动学跟踪;LIBERO-Pose 17.4%→71.3%,ROP 24.0%→72.7%。
-- ActiveVLA:主动视角选择+3D zoom-in;RLBench 91.8%,真实遮挡任务有效。
-- 生成式 3D 世界 sim2real RL:100 场景,sim success +70.1pt,real +53.3pt;但作者限定 pick-and-place,不证明跨技能/跨本体泛化。
-- 来源:https://arxiv.org/abs/2609.24525 ;https://arxiv.org/abs/2609.13812 ;https://arxiv.org/abs/2611.37830 ;https://arxiv.org/abs/2601.08325 ;https://arxiv.org/abs/2603.18532 ;检索日期 2026-12-09。
+### F94 VLM 成功/失败校验证据
+- Guardian:VQA 形式化失败检测;成功 91%/失败 76%;「对象状态/放置错误」仅 61%。
+- RoboJev:27B 成功 judge;域内 95.2% balanced acc、0.993 AUROC;跨域 0.890 AUROC。
+- Progress Probes:VLA 激活线性探针,只用成功演示;AUROC 0.788/0.78;比外部 VLM 监控快 5×–20,000×。
+- PROVE:VLM judge 与人类一致率 86.12%,仿真谓词 69.09%。
+- ViFailback:58,128 VQA 对;失败诊断+纠正;恢复提升 22.2%。
+- Phantom Success:成功检查器本身有假成功/静默失败。
+- 来源:https://arxiv.org/abs/2512.01946 ;https://arxiv.org/abs/2610.33718 ;https://arxiv.org/abs/2610.31613 ;https://arxiv.org/abs/2611.33733 ;https://arxiv.org/abs/2512.02787 ;https://arxiv.org/abs/2611.25179 ;检索日期 2026-12-09。
 
-### F87 榜单与运行记录
-- 官网排行榜与运行记录均显示「即将发布 / Coming Soon」;截至检索日无公开排名、无公开成功率、无公开 top 方案;用户提供的「榜首<30%」无法独立核实。
-- 来源:https://unibot.unitree.com/leaderboard.html ;https://unibot.unitree.com/runs.html ;检索日期 2026-12-09。
+### F95 语言指令鲁棒性证据
+- LIBERO-Para:改述导致 22–52pp 下降;对象级词汇变化主因;80–96% 为规划层失败。
+- Rephrase Before You Act:10–20 条规则,不重训,未见任务相对 +16–27%。
+- RoVLA/GSR/APT:指令一致性、语义重绑定、action expert 预训练。
+- 多语言:30–50% 下降;navigation 占失败 53%。
+- 来源:https://arxiv.org/abs/2603.28301 ;https://arxiv.org/abs/2610.10526 ;https://arxiv.org/abs/2605.19678 ;https://arxiv.org/abs/2608.02497 ;https://arxiv.org/abs/2606.12366 ;https://aclanthology.org/2026.acl-long.2066 ;检索日期 2026-12-09。
 
-### F88 规则文档
-- 飞书参赛手册需登录/JS,抓取不到正文;评分公式、步骤分、延迟上限、「单模型」定义、是否允许深度/3D 感知、N 的具体值均未公开确认。
+### F96 CoT 的边界
+- ERVLA:显式 CoT 当自回归 action prefix 会复合误差/延迟;有效的是把语言推理落到具体动作/图像空间。
+- HALO/CoT-VLA:文本推理+视觉子目标有效,但仍需与动作联合优化。
+- 来源:https://arxiv.org/abs/2606.03784 ;https://arxiv.org/abs/2602.21157 ;https://openaccess.thecvf.com/content/CVPR2025/papers/Zhao_CoT-VLA_Visual_Chain-of-Thought_Reasoning_for_Vision-Language-Action_Models_CVPR_2025_paper.pdf ;检索日期 2026-12-09。
+
+### F97 grounded 视觉提示证据
+- SoM:编号掩码显著提升 VLM grounding;clutter-robust 工作用 object-centric + SoM;TrySee 动态掩码把验证准确率 +19.5pp;MOKA 用 mark-based VQA。
+- 来源:https://arxiv.org/abs/2310.11441 ;https://arxiv.org/abs/2512.22519 ;https://arxiv.org/abs/2610.35687 ;https://arxiv.org/abs/2403.03174 ;检索日期 2026-12-09。
+
+### F98 任务/标签结构
+- 32 任务覆盖放置/插入/铰接/可变形/双臂;多阶段长程任务占相当比例;公开数据以成功轨迹为主,未见到子目标/失败标签;需要自动阶段分割与负例合成。
+- 来源:F91 + 任务名/数据卡;检索日期 2026-12-09。
+
+### F99 规则仍不可读
+- 飞书手册需登录/JS;步骤分公式、单模型定义、延迟上限、是否允许深度/3D/离线仿真、N 值均未公开;需邮件确认。
 - 来源:https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ;检索日期 2026-12-09。
 
-## 2. 新增痛点(P-36~P-42,接 R11 的 P-1~P-35)
+### F100 指向性
+- 未发现其他同名 UniBot 赛事;Unitree 另有「世界物理AI大赛」,UniBot 是其中挑战赛;继续按 Unitree UniBot 展开。
+- 来源:https://www.unitree.com/cn/challenge/World_Physical_AI_Competition ;检索日期 2026-12-09。
+
+## 2. 新增痛点(P-43~P-48,接 R12 的 P-1~P-42)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-36 2D 语义强、度量 3D 弱** | F82/F83/F84/F86 | 4 路 RGB、无在线深度/力;放置精度依赖隐式 2D 表征;基座 VLA 在「放到哪、放多高、留多大间隙」上缺显式度量约束;3D 增强工作普遍报告空间敏感任务增益,但依赖标定。 |
-| **P-37 放置长尾物理** | F81/F83 | 堆叠、入盒、插接、透明/反光、可变形、铰接;成功演示多、失败标签少;滑移/倾倒/卡住是稀疏但致命的尾部;成功-only 数据无法教会模型「失败长什么样」。 |
-| **P-38 步骤分与成功率的目标错位** | F81/F82 | 官方同时计成功率与步骤分;反复重试可能提高成功率但拖低步骤分;纯「多试几次」策略在排行榜上是劣策略;需要「一次成功+有界恢复」的显式优化。 |
-| **P-39 成功演示的选择偏差** | F83 | 33,276 段以成功轨迹为主;D-Neg 是内部挖掘的弱负例,不是官方失败标签;放置失败模式(碰撞、悬空、越界、倾倒)覆盖不足。 |
-| **P-40 延迟/单模型/多端口合规** | F82/F87/F88 | N 台机器人并发、逐步记录延迟与波动;重模型多副本昂贵;额外 3D/仿真模块是否算「单模型」、是否允许离线孪生,规则未明;必须在 <100–150ms 量级内完成。 |
-| **P-41 评测域与训练域错位** | F81/F83/F87 | 本轮操作化的 5 类泛化压力(跨任务/跨物品/抗干扰/新场景/语言改述)未公开具体权重;训练集只给成功演示;公开榜单缺失导致无法校准「头部在哪、差多少」。 |
-| **P-42 多端口状态隔离** | F82 | 共享后端时 reset/历史/3D 缓存/PSV 状态必须按端口隔离;并发请求可能互相污染;这是工程失分点,不是算法点。 |
+| **P-43 语义成功不可观测** | F90/F91/F94 | API 无 reward/成功信号;成功-only 数据;VLM judge 对「对象状态/放置错误」只有 61%;模型可能「做完了但不知道」或「没做完就停」。 |
+| **P-44 成功率-步骤分错位** | F89/F90 | 官方双指标;早停省步数但假成功扣成功率;重试提成功率但拖步骤分;需要一个校准的 `q_success` 和风险敏感阈值。 |
+| **P-45 长程多阶段无子目标标签** | F91/F96/F98 | 32 任务中多阶段任务多;公开数据无子目标/失败标签;把 CoT 当 action prefix 会复合误差/延迟;需要旁路 progress/verification。 |
+| **P-46 指令文本敏感/歧义** | F95 | 改述 22–52pp、多语言 30–50% 下降;对象词汇是主因;干扰物/未见物体下指代歧义;API 无音频,语音只能走文本侧。 |
+| **P-47 校验算力/延迟/单模型** | F90/F94/F99 | 每步跑 27B/8B judge 不可行;N 端口并发;外部 judge 可能被认定为第二模型;需要共享骨干、低频、校准、可降级。 |
+| **P-48 任务族异质性** | F98 | 放置、插入、折叠、铰接、倾倒、双臂的「完成」定义不同;单一 VQA prompt 覆盖不足;需要 checklist 生成与覆盖度指标。 |
 
 ## 3. 灵感词交叉分析(含直读与弃用理由)
 
-- **「三维感知」**:直读为「物体级度量 3D 放置场」——头部双目做度量提升,腕部相机补遮挡,场景图输出物体 6D 位姿/点云/支撑面/可放置区域;放置场把「语言+物体+场景」映射为候选位姿分数。弃用:在线全场景 3DGS/NeRF(重建延迟与规则风险)、纯单目端到端(尺度漂移)、把 3D 当额外大模型(单模型/延迟风险)。
-- **「仿真到现实」**:直读为「real2sim 放置孪生」——用 3DGS/网格重建 8–12 个刚性放置任务,在 Isaac/MuJoCo 中采样放置,系统辨识+域随机化,生成稳定/倾倒/滑移硬负例,离线训练/校准稳定 critic 与放置场。弃用:纯仿真训策略(sim2real gap、规则风险)、全 32 任务 sim2real RL(资源/工期)、在线调用仿真(延迟)。
-- **「放置」**:直读为「place–settle–verify 闭环」——把放置从开环 chunk 终点变成状态机;用接触代理/稳定 critic 决定释放与恢复;步骤分感知,最多一次恢复。弃用:任务专用模板硬编码、无验证直接松手、无限重试。
-- **三词共振**:3D 感知(度量状态)→ sim2real(反事实标签)→ 放置(闭环技能)= **MPT**。它不是新基座,而是插在基座策略与执行器之间的「度量放置层」:可独立开关、可降级、可模型无关地叠加到任何强基座。
+- **视觉感知**:直读为「grounded 语义感知」——用 MPT 的物体图/掩码/3D 位姿给 VQA 提供对象 ID 与空间关系;VQA 负责语义属性(是否竖起、是否折叠、是否插入、是否在容器内),几何检查负责度量(支撑、containment、clearance)。弃用:再跑一套重型 3D 感知(与 MPT 重复、延迟高)、纯 VLM 端到端替代策略(单模型/延迟风险)。主动 re-look 只作为低置信时的 bounded 子机制(每子目标 ≤1 次)。
+- **语音交互**:先核实接口——无音频;字面 ASR/TTS 本轮不立项。映射为「指令文本侧交互」:改述/同义/ASR 式噪声/指代歧义/多语言;推理时一次 canonicalization + 属性 VQA 消歧;若未来规则加音频,ASR 接到同一 LIR 管线。弃用:为不存在的音频通道写代码、把语音当主要得分点。
+- **视觉问答**:直读为「结构化校验」——yes/no/which/ordinal/before-after;低频、grounded、校准、融合;用于 PSV VERIFY、早停、失败诊断与 bounded recovery。弃用:自由问答当奖励、把 VQA 当 ground truth、每步都跑大 judge、把 CoT 当 action prefix。VQA 只能 veto 或触发复查,不能单独宣布成功。
+- **三词共振**:视觉感知(对象/掩码/关系)→ 语音交互(指令→子目标问题;无音频则文本侧)→ 视觉问答(答案→校准概率)= **SAVV**。它与 MPT 组成双孪生:MPT 度量「放得对不对」,SAVV 判断「任务成没成、该不该停、失败退哪步」。LIR 是条件支线,不抢主线。
 
 ## 4. 深化与修剪记录
 
-- **I-26 新增 P0(核心)**:M3D 度量 3D 放置场;完整形式化/算法/复杂度/命题 6 见产物区 §7。
-- **I-28 新增 P0(核心)**:PSV 放置闭环;释放阈值/步骤分/恢复策略见产物区 §7;闸门 E34。
-- **I-27 新增 P1**:R2S-PT real2sim 放置孪生;先 8–12 个刚性任务,不做全 32;闸门 E33/E35。
-- **I-21 升级**:RAMP-D3,节点/边加入 3D 支撑面、containment、扫掠体积、放置位姿;边代价加 `V_place`/`V_geo`;保持 anytime/预算化。
-- **I-22 升级**:VACA-3D,`ΔV = V_plan − V_free + λ_p V_place + λ_g V_geo`;但 VACA 仍条件启用(E29),3D/PSV 不依赖 VACA。
-- **I-12 升级**:3D 几何检索(图像+点云描述子+配准),迁移演示放置位姿;失败回图像检索。
-- **I-10 升级**:评分加放置场项与间隙项;放置阶段权重上调,非放置阶段保持 R11。
-- **I-8 升级**:后果头加稳定/倾倒二分类头(共享 trunk),供 PSV 释放与 V_place 使用。
-- **I-23 升级**:V_φ 的 preferred/dispreferred 加入放置结果(稳定 vs 倾倒),仍 w_v≤0.15。
-- **I-5 升级**:3D/PSV 预算与热降级;新增横档「全量 3D+PSV→仅 PSV(无 sim critic)→仅 2D+启发式→R9 回退」。
-- **I-24 升级**:双臂放置约束(相对位姿带+支撑手相位);仍只对 bimanual 任务生效。
-- **I-3 升级**:接触代理从力改为「夹爪开度变化+EE 位移+视觉遮挡/接触」,不假设力传感器。
-- **退役 I-14/I-16**;**I-25 降 P3 观察**;活跃 23 项(核心 22+I-25 观察)。
+- **I-29 新增 P0(核心)**:SAVV;完整形式化/算法/命题 10–13 见产物区 §6.1。
+- **I-30 新增 P1**:LIR;先做 E39,若官方指令无变体则并入 I-18。
+- **I-8 升级**:共享 trunk 增加 progress/success/stable 三头;progress 头即 SAVV 快路径;success 头用 VQA/几何标签校准。
+- **I-28 升级**:PSV VERIFY = 几何稳定 + 语义完成;`q_task` 与 `q_stable` 同时过阈才 DONE。
+- **I-21 升级**:RAMP-D3 节点加 verification predicate;边代价加 `V_task`/验证风险。
+- **I-10 升级**:评分加 `V_task`/`V_prog`;早停价值进 `S_plan`;保留 R12 放置场项。
+- **I-5 升级**:VQA 预算:probe 每 chunk, VQA 只在阶段边界/低置信;热降级:全量→仅 probe→仅 PSV→R9。
+- **I-18 升级**:改述/ASR 噪声/指代歧义;与 LIR 共用数据管线。
+- **I-1 升级**:阶段标签同时用于 checklist 问题生成。
+- **I-23 升级**:verified success/failure 作为偏好标签;w_v≤0.15。
+- **I-11 升级**:硬规则「q_task<q_stop 不得宣布成功」;安全早停。
+- **I-6 升级**:VQA 只用 2 张图(当前+关键帧),控制带宽。
+- **退役 I-25**:R12 约定未跑 E31 即退役;不保留观察位。
+- 活跃 23→**24 项**(核心 24)。
 
 ## 5. 下轮计划(先离线、后在线;先 8–12 任务、后 32)
 
-1. **E32 3D 感知/标定闸门(新,0.2 GPU·天)**:8 个放置任务×50 episode,20 帧/任务标注;比较 SGBM、CREStereo/FoundationStereo、单目 Depth Anything V2;头部双目+腕部单目;测深度 MAE/RMSE、物体位姿误差、放置召回、延迟;**闸门:深度 MAE≤5mm、位姿≤1cm/5°、recall@1cm/5°≥0.8、320×240 延迟≤15ms**;失败→单目+演示先验,再失败→纯 2D。
-2. **E33 放置场/稳定 critic(新,0.5 GPU·天)**:8 个刚性任务,10k 仿真放置+500 真实终帧+50 扰动试验;训练点云稳定 critic 与放置场;比较启发式支撑多边形;**闸门:AUC≥0.80、ECE≤0.10、top-1 成功率+10pt、倾倒−30%**;失败→启发式,仿真只做排序。
-3. **E34 PSV 在线 A/B(新,0.5 GPU·天+机时)**:4 臂(BL-17 / +M3D / +PSV / +MPT)×8 任务×30 episode;随机初始状态;测成功率、步骤分、重试次数、倾倒率、延迟 p99/抖动;**闸门:成功率+5pt、步骤分不劣、重试≤1.2、倾倒−30%、p99≤150ms、抖动<20ms**;失败→PSV 关。
-4. **E35 R2S-PT 校准/五轴压力(新,0.5 GPU·天)**:8 任务×20 episode×5 轴(本轮操作化);比较 sim 排序与真实排序;**闸门:Spearman≥0.7、硬负例训练+3pt**;失败→仿真只做排序,不做阈值。
-5. **E36 全 32 任务 A/B(新,1.0 GPU·天+机时)**:BL-17 vs MPT;3 seeds/robots;**闸门:成功率+3pt、步骤分+2、无任务回退>5pt、p99≤150ms、抖动<20ms**;失败→按任务族回退,保留最佳子集。
-6. **规则/数据通道**:读飞书手册;邮件 challenge_support@unitree.com 问清相机映射、深度/3D 是否允许、单模型定义、延迟/步骤分公式、N 值;下载 8–12 个放置任务;监控 leaderboard/runs。
-7. **按闸门修剪**:E32 失败→单目;E33 失败→启发式;E34 失败→PSV 关;E35 失败→仿真只排序;E36 失败→按族回退;I-25 若未跑 E31→退役。
+1. **E37 校验离线闸门(0.5 GPU·天)**:8–12 任务、2–5k episode;自动阶段分割+问题生成;零样本 VQA vs LoRA vs 线性 probe vs 融合;SoM/2 帧/多相机消融;测 AUROC/balanced acc/ECE/FPR/子目标 acc/延迟;闸门:AUROC≥0.90、balanced acc≥0.85、ECE≤0.10、FPR≤5%、子目标≥0.85、probe AUROC≥0.80、VQA 增量 p99≤30ms;失败→probe only/仅 episode 末校验。
+2. **E38 在线 A/B(0.5 GPU·天+机时)**:5 臂(BL-22 MPT / +probe / +zero-shot VQA / +SAVV / +SAVV+LIR)×8 任务×30 episode;测成功率、步骤分、false stop、重试、恢复、p99、抖动;闸门:+3pt 成功率、−5% 步数、false stop≤2%、恢复≥50%、p99≤150ms;失败→关闭早停,仅做 failure detection。
+3. **E39 语言鲁棒性(0.3 GPU·天)**:32 任务×10 改述×3 seeds;canonical/paraphrase/ASR-noise/歧义;PRIDE;闸门:相对 canonical 下降≤10pp、歧义消解≥0.9、canonical 不回退>2pt;失败→并入 I-18,不做推理时改写。
+4. **E40 全 32 任务 A/B(1.0 GPU·天+机时)**:BL-22 vs BL-25;3 seeds/robots;按任务族分层;闸门:+3pt 成功率、−5% 步数、无族回退>5pt、p99≤150ms;失败→按族回退。
+5. **E41 校验压力/主动 re-look(0.3 GPU·天)**:5 轴(位置/干扰/背景/未见/人为)×8 任务×20 episode;测 VQA FPR/FNR、re-look 增益与成本;闸门:FPR≤8%、FNR≤20%、re-look≥2pt、成本≤1 步/子目标。
+6. **规则/数据通道**:读飞书手册;邮件问单模型定义、步骤分公式、延迟上限、N、是否允许深度/3D/离线仿真/音频;下载 8–12 任务;监控 leaderboard/runs。
+7. **基座选型**:优先 WLA-1.0-Base(Apache-2.0,64 任务);若其 ER-1 不便做 VQA,再评估 VLA-0(Qwen2.5-VL,VQA 原生,但 CC BY-NC-SA);**不要在同一提交里混两个策略**,除非规则确认;先跑通接口/延迟/VQA logits。
+8. **按闸门修剪**:E37 失败→probe only;E38 失败→关早停;E39 失败→LIR 并入 I-18;E40 失败→族级回退;E41 失败→VQA 只做 failure detection;规则若判第二模型→共享骨干/零样本/仅 episode 末。
+9. **资源**:E37–E41 合计约 2.6 GPU·天(离线)+机时;可并行;先离线后在线,避免机时浪费。
 
 ---
 
-**本轮核心洞察**:R11 把「计划 vs 自由」的仲裁做得越来越细,但仲裁信号仍建立在 2.5D/抽象状态上;而 32 项任务里约 20+ 项以放置/入位/收纳为终局,头部双目又已给出可用标定——**真正缺的不是又一个更大的 VLA,而是一个模型无关的「度量 3D 放置层」**。MPT 用 3D 感知把「放到哪」变成可计算的放置场,用 real2sim 孪生把「成功-only 演示」补成「稳定/倾倒硬负例」,用 PSV 把「开环松手」变成「释放前验证+有界恢复」;它既能独立提升放置任务,也能给 R11 的 VACA 提供 `V_place`/`V_geo` 两个新价值项。R12 的关键不是把 R11 推翻,而是把赌注从「一个未验证的仲裁层」分散到「可独立裁决的 3D 放置层 + 条件启用的仲裁层」。
+**本轮核心洞察**:R12 把「放置」做成了可计算的度量问题,但 32 项任务的官方指标是「成功率+步骤分」,而成功信号在 API 里不可见、训练数据又几乎全是成功轨迹——**真正稀缺的不是更大的 VLA,而是一个能校准地回答「任务完成了吗、现在该停吗、失败退哪步」的语义校验层**。SAVV 用 grounded VQA(SoM+MPT 物体 ID)做低频语义检查,用基座激活上的线性 progress probe 做高频廉价监控,用风险敏感阈值把两者融合进 PSV 的 VERIFY/早停/有界恢复;它不替代 MPT,而是把「几何正确」升级为「任务完成」,并直接服务步骤分。
 
-**本轮最大风险**:3D 感知的标定/映射与 sim2real 的保真度可能同时不达标——头部双目虽标定,但左右主点不一致、API 与数据集相机名映射未公开、透明/反光/可变形物体深度噪声大;sim 孪生若与真实物理偏差大,稳定 critic 会「在错误的世界里很自信」。若 E32/E35 不过,MPT 退化为「单目+演示先验+启发式 PSV」,提升有限;若 E34/E36 不过,只保留按任务族的最佳子集。**最大风险的可观测前兆**:E32 深度 MAE>10mm 或放置召回<0.6;E35 Spearman<0.4;E34 步骤分下降>2 或 p99>200ms。出现任一前兆,立即降级,不把 3D/仿真写进主路径。
+**本轮最大风险**:VQA 的幻觉/域偏移与「早停假成功」可能同时发生;若 E37 AUROC<0.80 或 ECE>0.15、E38 false stop>3% 或步数反升、E41 FPR>10%,立即退化为「probe-only + failure detection」,不做早停;若规则把校验器判为第二模型,退化为共享骨干/零样本/仅 episode 末校验。**最大风险的可观测前兆**:VQA 在背景/干扰/未见物体上 FPR 明显上升,或 `q_task` 与真实成功严重失配。
 
-**一句话押注**:最值得押注的是 **MPT——用头部双目/腕部相机构建物体级度量 3D 放置场,用 real2sim 放置孪生生成稳定/倾倒硬负例,用 place–settle–verify 闭环把放置成功率与步骤分同时抓住**;它覆盖 32 项任务中最广的终局技能,是纯 2D VLA 最薄弱的度量环节,且可作为模型无关插件叠加到任何强基座。
+**一句话押注**:最值得押注的是 **SAVV——用 MPT 的物体图/掩码做 grounded VQA,用基座激活上的线性 progress probe 做高频监控,用校准融合与风险敏感阈值同时抓住成功率与步骤分;它是模型无关的「语义孪生」,与 R12 的 MPT「度量孪生」互补,且不依赖不存在的音频通道**。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UB-V3-RL12 产物:UniBot-V1 参赛创新点清单 v12(R12 · 三维感知 / 仿真到现实 / 放置)
+# UB-V3-RL13 产物:UniBot-V1 参赛创新点清单 v13(R13 · 视觉感知 / 语音交互 / 视觉问答)
 
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F81–F88 为本轮(2026-12-09)公开来源核查;F1–F80 继承 R1–R11。
-- **内部事实**:R11 的 F77–F80 是内部探针/模拟结果,不是官方公开数据;本轮保留其编号,但引用时标注「内部」。
+- **外部事实**:F89–F100 为本轮(检索日期 2026-12-09)公开来源核查;F1–F88 继承 R1–R12,本轮只做复核,不重复展开。
+- **内部事实**:F77–F80 是内部探针/模拟结果,不是官方公开数据;引用时标注「内部」。
 - **工作假设**:用户提供的「榜首成功率<30%」无法从公开榜单核实(官网 leaderboard/runs 均为 Coming Soon),本轮仅作为战略假设,不作为事实。
-- **轮次**:模板写「第 1 轮」,状态文件已有 R1–R11;本轮记 **R12**。
-- **计数**:R11 活跃 22 项;本轮退役 I-14/I-16、新增 I-26/I-27/I-28、I-25 降 P3 观察 → 活跃 **23 项**(核心 22 + 观察 1)。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R12;本轮记 **R13**。
+- **计数**:R12 活跃 23 项;本轮退役 I-25(按 R12 约定,E31 未跑),新增 I-29(SAVV,P0)/I-30(LIR,P1)→ 活跃 **24 项**(核心 24,无观察位)。
+- **本轮主线**:R12 的 MPT 是「度量孪生」(放得准不准、稳不稳);R13 的 SAVV 是「语义孪生」(任务完成没有、该不该停、失败退哪步)。二者共用基座/物体 ID,不互相替代。
 
 ---
 
-## 1. 事实库 v12
+## 1. 事实库 v13
 
-### 1.1 赛事与接口(F81–F82)
+### 1.1 本轮新增/复核事实(F89–F100)
 
-| 项 | 公开事实 | 来源 |
+| ID | 公开事实 | 来源 |
 |---|---|---|
-| 任务 | 32 项真实世界桌面操作,覆盖抓取、放置、双手协调 | https://unibot.unitree.com/challenges.html |
-| 规模 | 32,000 演示样本,169 小时 | 同上 |
-| 评分 | 成功率与步骤分自动计算,综合排名 | 同上 |
-| 泛化 | 官网强调跨任务、跨物品、抗干扰;未公开精确权重 | https://unibot.unitree.com/ |
-| 提交 | 一个 policy 类:`metadata`/`get_action(obs)`/`reset()` | https://github.com/unitreerobotics/unibot_submission |
-| 观测 | 4 路 RGB(左右高位+左右腕部,480×640×3 uint8)、双臂关节、EE 位姿、夹爪、下机身、语言 | 同上 |
-| 动作 | 夹爪、pivot、双臂关节或 EE 位姿;`action_chunk_size≥1`;joint/ee 互斥 | 同上 |
-| 多机 | N 台机器人随机顺序;连续端口 8765..8765+N−1;端口数必须等于 N;共享后端须并发+状态隔离 | 同上 |
-| token | metadata 与每步 `meta.token` 双重校验 | 同上 |
-| 可信度 | 逐步记录延迟、延迟波动、动作统计规律,可能与成绩一起公示 | 同上 |
+| **F89** | 官网 leaderboard/runs 仍为「即将发布 / Coming Soon」;2026-07 媒体称首批评测结果预计 Q3 公布,但截至 2026-12-09 仍无公开排名/成功率/top 方案;「榜首<30%」无法独立核实,继续作为工作假设 | https://unibot.unitree.com/leaderboard.html ;https://unibot.unitree.com/runs.html ;https://post.smzdm.com/p/aom7nmp7/ |
+| **F90** | 一个 policy 类:`metadata`/`get_action(obs)`/`reset()`;`observation.language` 是单个 `str`,episode 内不变;观测仅 4 路 RGB + 双臂关节/EE/夹爪/下机身;**无音频、无深度、无力/触觉**;`action_chunk_size≥1`;token 双校验;N 台机器人连续端口 8765..;逐步记录延迟/波动/动作统计 | https://github.com/unitreerobotics/unibot_submission |
+| **F91** | 32 个 HF 数据集;单任务约 0.97k–1.53k 段,合计约 33k 段(逐 `info.json` 求和 33,276);LeRobot v3;G1+Dex1;4 相机 640×480@30fps;Apache-2.0;公开卡片未见子目标/失败标签 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| **F92** | VLA-0:Qwen2.5-VL-7B;VLM-Base 在通用图文 VQA + 开源机器人数据上微调,再挂 action head;12 类任务;单策略;LIBERO 平均 98.7;CC BY-NC-SA | https://github.com/unitreerobotics/unifolm-vla ;https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base ;https://huggingface.co/unitreerobotics/UnifoLM-VLM-Base |
+| **F93** | WLA-1.0:6B;ER-1-4B 具身推理骨干 + MMDiT flow action expert;64 任务;Apache-2.0;WLA-1.0-Base 2026-09-28 发布;支持 action expert 微调/LoRA;数据清单含 UniBot-V1 | https://github.com/unitreerobotics/unifolm-wla ;https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base |
+| **F94** | Guardian:VQA 形式化失败检测,成功 91%/失败 76%,「对象状态/放置错误」仅 61%;RoboJev:27B 成功 judge,域内 95.2% balanced acc、0.993 AUROC,跨域 0.890 AUROC;Progress Probes:VLA 激活线性探针,只用成功演示,AUROC≈0.78,比外部 VLM 监控快 5×–20,000×;PROVE:VLM judge 与人类一致率 86.12%,仿真谓词 69.09%;ViFailback:58,128 VQA 对,恢复提升 22.2%;Phantom Success:成功检查器本身有假成功/静默失败 | https://arxiv.org/abs/2512.01946 ;https://arxiv.org/abs/2610.33718 ;https://arxiv.org/abs/2610.31613 ;https://arxiv.org/abs/2611.33733 ;https://arxiv.org/abs/2512.02787 ;https://arxiv.org/abs/2611.25179 |
+| **F95** | LIBERO-Para:改述导致 22–52pp 下降,对象级词汇变化是主因,80–96% 失败在规划层;Rephrase Before You Act:10–20 条规则、不重训,未见任务相对 +16–27%;RoVLA/GSR/APT:指令一致性、语义重绑定、action expert 预训练;多语言评测 30–50% 下降,navigation 占失败 53% | https://arxiv.org/abs/2603.28301 ;https://arxiv.org/abs/2610.10526 ;https://arxiv.org/abs/2605.19678 ;https://arxiv.org/abs/2608.02497 ;https://arxiv.org/abs/2606.12366 ;https://aclanthology.org/2026.acl-long.2066 |
+| **F96** | ERVLA:显式 CoT 当自回归 action prefix 会复合误差/延迟,有效的是把语言推理落到具体动作/图像空间;HALO/CoT-VLA:文本推理+视觉子目标有效,但仍需与动作联合优化 | https://arxiv.org/abs/2606.03784 ;https://arxiv.org/abs/2602.21157 ;https://openaccess.thecvf.com/content/CVPR2025/papers/Zhao_CoT-VLA_Visual_Chain-of-Thought_Reasoning_for_Vision-Language-Action_Models_CVPR_2025_paper.pdf |
+| **F97** | SoM:编号掩码显著提升 VLM grounding;clutter-robust 工作用 object-centric + SoM;TrySee 动态掩码把验证准确率 +19.5pp;MOKA 用 mark-based VQA 做 affordance | https://arxiv.org/abs/2310.11441 ;https://arxiv.org/abs/2512.22519 ;https://arxiv.org/abs/2610.35687 ;https://arxiv.org/abs/2403.03174 |
+| **F98** | 32 任务覆盖放置/插入/铰接/可变形/双臂;多阶段长程任务占相当比例;公开数据以成功轨迹为主,未见到子目标/失败标签;需要自动阶段分割与负例合成 | F91 + 任务名/数据卡 |
+| **F99** | 飞书手册需登录/JS;步骤分公式、单模型定义、延迟上限、是否允许深度/3D/离线仿真、N 值均未公开;需邮件确认 | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh |
+| **F100** | 未发现其他同名 UniBot 赛事;Unitree 另有「世界物理AI大赛」,UniBot 是其中挑战赛;继续按 Unitree UniBot 展开 | https://www.unitree.com/cn/challenge/World_Physical_AI_Competition |
 
-> README 以 N=3 举例,但明确「实际 N 由组委会另行公布」;不要把 3 当官方值。
+> 以上检索日期均为 **2026-12-09**。F89/F99 的不确定性直接决定本轮所有合规结论都必须挂「待规则确认」。
 
-### 1.2 数据集(F83)
+### 1.2 继承核心事实(压缩版;F1–F88)
 
-| 项 | 公开事实 |
-|---|---|
-| 数据集数 | 32 个 HF 数据集 |
-| episode 数 | 逐数据集 `info.json` 求和 **33,276**;官网写 32,000(四舍五入/口径差异) |
-| 时长 | 官网 169 小时 |
-| 格式 | LeRobot v3.0 |
-| 机器人 | Unitree G1 + Dex1 |
-| 相机 | head_stereo_left/right、wrist_left/right;640×480;30fps;AV1 |
-| 许可 | Apache-2.0 |
-| 标定 | `camera_params.head_stereo` 含左右相机矩阵/畸变/R/T,`rectified=true`,T_x≈−61.44mm;腕部彩色/IR 内参、IR1/IR2 外参 |
-| 状态 | 双臂关节、夹爪、EE 基座/躯干位姿、`state_d435`、躯干、下机身、`recomputed_ee_valid` |
-| 动作 | 双臂关节、夹爪、下机身、EE 基座/躯干位姿、pivot、底盘、waist 等 |
-
-**来源**:https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ;示例 `meta/info.json`:https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlacePhotoFrame ;检索日期 2026-12-09。
+| 项 | 事实 | 来源 |
+|---|---|---|
+| 任务/规模 | 32 项真实世界桌面操作;32,000 演示;169 小时;成功率+步骤分自动计算、综合排名 | https://unibot.unitree.com/challenges.html |
+| 观测/动作 | 4 路 RGB(左右高位+左右腕部,480×640×3 uint8)、双臂关节、EE 位姿、夹爪、下机身、语言;动作含夹爪/pivot/双臂关节或 EE 位姿;`action_chunk_size≥1`;joint/ee 互斥 | https://github.com/unitreerobotics/unibot_submission |
+| 多机/合规 | N 台机器人随机顺序;连续端口 8765..8765+N−1;端口数必须等于 N;共享后端须并发+状态隔离;token 在 metadata 与每步双重校验;逐步记录延迟/波动/动作统计 | 同上 |
+| 数据 | 32 个 HF 数据集,约 33,276 段;LeRobot v3;G1+Dex1;4 相机 640×480@30fps;Apache-2.0;成功轨迹为主 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| 基座 | VLA-0(Qwen2.5-VL-7B,VQA 原生,CC BY-NC-SA);WLA-1.0(6B,64 任务,Apache-2.0,Base 2026-09-28) | F92/F93 |
+| 双指标 | 官方同时计成功率与步骤分;重试提成功率但拖步骤分;早停省步数但假成功扣成功率 | F89/F90 |
 
 **32 任务清单(按数据集名)**:
 
@@ -194,487 +214,452 @@
 | 25 | PickOutBatteries | 26 | ToolboxStorage | 27 | PlugCharger | 28 | SyringeWaterTransfer |
 | 29 | PlugInEthernet | 30 | PlacePhotoFrame | 31 | RemovePinnedNote | 32 | PourOutMedicine |
 
-**任务族归类(按任务名,官方未给分类)**:
-
-| 族 | 任务 | 数量 | 3D 放置优先级 | sim 保真度 |
-|---|---|---|---|---|
-| 刚性放置/堆叠/收纳 | ArrangePlates、ArrangeTestTubes、StackBowls、StoreCups、PaperCupStacking、PlacePhotoFrame、ToolboxStorage、PackPhone、StoreEarphones、StorePaddle、OrganizePencilCase、OrganizeStationery、OrganizeTools、OrganizeBookshelf、FruitCollection、FruitSorting、ConveyorSorting、ColorArrangement、SpellRobot、PickOutBatteries、PourOutMedicine、SyringeWaterTransfer | 22 | 高 | 高/中高 |
-| 插入/连接 | PlugCharger、PlugInEthernet、DisconnectEthernet | 3 | 高 | 中高 |
-| 铰接/精细 | ZipUp、Unlock、RemovePinnedNote、HangCup | 4 | 中 | 中 |
-| 可变形/包装 | FoldTowel、PackDoll、PackBag | 3 | 中低 | 低/中 |
-
-> 结论:约 **25/32** 任务涉及放置/入位终局(22 刚性+3 插入),3D/放置是覆盖面最大的切入点;可变形/铰接任务后置,不用 sim 强推。
-
-### 1.3 官方模型(F84–F85)
-
-| 模型 | 事实 | 对本赛意义 | 来源 |
-|---|---|---|---|
-| UnifoLM-VLA-0 | Qwen2.5-VL-7B;约 340h;12 类任务;单策略;action head+chunking;LIBERO 平均 98.7;CC BY-NC-SA | 强 2D/空间语义基座;但 12 类 ≠ 32 项,且许可非商用 | https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base ;https://github.com/unitreerobotics/unifolm-vla |
-| UnifoLM-WLA-1.0 | 6B;约 2,500h;64 任务(官方称桌面+全身;媒体称 54+10);二指夹爪+多种五指手;Apache-2.0;WLA-1.0-Base 已发布 | 任务覆盖最接近;许可友好;可冻结骨干微调 action head | https://github.com/unitreerobotics/unifolm-wla ;https://www.unitree.com/opensource/ |
-| UnifoLM-WMA-0 | 世界模型,支持预测/规划 | 只作离线数据/评估参考,不进在线 | https://www.unitree.com/opensource/ |
-
-### 1.4 研究证据(F86,只作外部可行性,不作本赛成绩)
-
-| 工作 | 关键结论 | 对本方案的启示 |
-|---|---|---|
-| Bridge3D(arXiv:2609.24525) | 隐式融合+显式 3D 语义场;RoboTwin2.0 超 π0 14.0pt;真机超 Spatial Forcing 11.7pt;增益依赖基座 | 3D 条件有效,但不能救「基座高层意图错误」;MPT 应作为插件而非替代基座 |
-| GeomVLA(arXiv:2609.13812) | VLM 特征提升为 3D scene tokens;3D 场景轨迹去噪+flow action;依赖精确标定 | 标定是命门;MPT 首关必须是 E32 |
-| Metric-VLA(arXiv:2611.37830) | 3D 目标位姿+pose token+视觉/运动学跟踪;LIBERO-Pose 17.4→71.3,ROP 24.0→72.7 | 「目标位姿+残差」是放置的正确接口;PSV 可复用 |
-| ActiveVLA(arXiv:2601.08325) | 主动视角+3D zoom-in;RLBench 91.8;真实遮挡有效 | 头部双目可做低成本「被动多视角」;主动变焦不作为本轮依赖 |
-| 生成式 3D sim2real RL(arXiv:2603.18532) | 100 场景;sim +70.1pt;real +53.3pt;限定 pick-and-place | 仿真硬负例/域随机化有据;但不要外推到全部 32 任务 |
-
-### 1.5 榜单/规则(F87–F88)
-
-- 官网排行榜与运行记录均为「即将发布 / Coming Soon」;无公开排名、成功率、top 方案。来源:https://unibot.unitree.com/leaderboard.html ;https://unibot.unitree.com/runs.html。
-- 飞书参赛手册需登录/JS,无法读取正文;评分公式、步骤分、延迟上限、「单模型」定义、是否允许深度/3D、N 值均未公开。来源:https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh。
-- 因此:本轮所有「榜首<30%」分析均为**工作假设**;所有合规结论都挂「待规则确认」。
-
-### 1.6 来源表(检索日期 2026-12-09)
-
-| ID | 来源 | 用途 |
-|---|---|---|
-| F81 | https://unibot.unitree.com/challenges.html | 任务/规模/评分/提交流程 |
-| F82 | https://github.com/unitreerobotics/unibot_submission | 接口/观测/动作/多端口/token/可信度 |
-| F83 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 数据集/标定/任务名 |
-| F84 | https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base ;https://github.com/unitreerobotics/unifolm-vla ;https://unigen-x.github.io/unifolm-vla.github.io | VLA-0 架构/数据/成绩/许可 |
-| F85 | https://github.com/unitreerobotics/unifolm-wla ;https://www.unitree.com/opensource/ | WLA-1.0 参数/任务/许可 |
-| F86 | https://arxiv.org/abs/2609.24525 ;https://arxiv.org/abs/2609.13812 ;https://arxiv.org/abs/2611.37830 ;https://arxiv.org/abs/2601.08325 ;https://arxiv.org/abs/2603.18532 | 3D/sim2real 研究证据 |
-| F87 | https://unibot.unitree.com/leaderboard.html ;https://unibot.unitree.com/runs.html | 榜单/运行记录状态 |
-| F88 | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | 规则文档(不可读) |
+**任务族归类(按任务名,官方未给分类)**:刚性放置/堆叠/收纳 22;插入/连接 3(PlugCharger、PlugInEthernet、DisconnectEthernet);铰接/精细 4(ZipUp、Unlock、RemovePinnedNote、HangCup);可变形/包装 3(FoldTowel、PackDoll、PackBag)。约 **25/32** 涉及放置/入位终局——这是 R12 MPT 的覆盖面,也是 R13 SAVV 的主要验证场景。
 
 ---
 
-## 2. 痛点 v12(P-36~P-42,继承 P-1~P-35)
+## 2. 痛点 v13(P-43~P-48,继承 P-1~P-42)
 
 | 痛点 | 证据 | 失败模式 | 本轮对策 |
 |---|---|---|---|
-| **P-36 2D 语义强、度量 3D 弱** | 4 路 RGB、无在线深度(F82/F83);VLA-0 虽融合 3D 细节,仍是隐式(F84);Bridge3D/GeomVLA/Metric-VLA 均显示显式 3D 对空间敏感任务有效(F86) | 能识别「放桌上」,但放不准、放不平、间隙不对;透明/反光物体深度缺失 | I-26 度量放置场;E32 标定闸门 |
-| **P-37 放置长尾物理** | 22 刚性放置+3 插入+4 铰接+3 可变形(F83 归类);成功演示为主 | 滑移、倾倒、卡住、悬空、越界;尾部任务拖低平均 | I-27 sim 硬负例;I-28 PSV 验证/恢复 |
-| **P-38 步骤分与成功率错位** | 官方同时计成功率与步骤分(F81);重试增加步数 | 无限重试提高成功率但步骤分下降;或过早放弃 | I-28 有界恢复+步骤分感知释放;E34 同时看两项 |
-| **P-39 成功演示选择偏差** | 33,276 段以成功轨迹为主(F83);失败标签稀缺 | 模型没见过「失败长什么样」,稳定 critic 无法校准 | I-27 仿真生成稳定/倾倒/滑移硬负例;真实终帧校准 |
-| **P-40 延迟/单模型/多端口合规** | N 端口并发、逐步延迟记录(F82);规则未明(F88) | 3D/仿真模块超预算;多副本爆显存;被判定非单模型 | 3D 低频、离线 sim、共享 trunk/头;E34 延迟闸门 |
-| **P-41 评测域与训练域错位** | 官网强调跨任务/跨物品/抗干扰(F81);榜单未公开(F87) | 训练集刷高、测试集掉;无法判断头部差距 | 五轴压力测试(E35/E36);不把公开榜单当训练信号 |
-| **P-42 多端口状态隔离** | 共享后端须并发+状态隔离(F82) | 端口间 reset/历史/3D 缓存/PSV 状态串扰 | 每端口 episode state;reset 清空;并发队列;E2E 压测 |
+| **P-43 语义成功不可观测** | F90/F91/F94 | API 无 reward/成功信号;成功-only 数据;VLM judge 对「对象状态/放置错误」只有 61%;模型可能「做完了但不知道」或「没做完就停」 | I-29 SAVV:checklist+grounded VQA+progress probe+校准融合 |
+| **P-44 成功率-步骤分错位** | F89/F90 | 早停省步数但假成功扣成功率;重试提成功率但拖步骤分;需要校准的 `q_success` 与风险敏感阈值 | I-29 命题 11;E38 双指标闸门;PSV 一次恢复上限 |
+| **P-45 长程多阶段无子目标标签** | F91/F96/F98 | 多阶段任务多;公开数据无子目标/失败标签;把 CoT 当 action prefix 会复合误差/延迟 | 自动阶段分割+checklist;旁路 progress/verification;不做 action prefix |
+| **P-46 指令文本敏感/歧义** | F95 | 改述 22–52pp、多语言 30–50% 下降;对象词汇是主因;干扰物/未见物体下指代歧义;API 无音频,语音只能走文本侧 | I-30 LIR:改述/ASR 噪声+一次 canonicalization+属性 VQA 消歧;否则并入 I-18 |
+| **P-47 校验算力/延迟/单模型** | F90/F94/F99 | 每步跑 27B/8B judge 不可行;N 端口并发;外部 judge 可能被认定为第二模型 | 共享骨干/头、低频 VQA、probe 快路径、热降级;规则不明时退 probe-only/仅 episode 末 |
+| **P-48 任务族异质性** | F98 | 放置、插入、折叠、铰接、倾倒、双臂的「完成」定义不同;单一 VQA prompt 覆盖不足 | 按任务族生成 checklist 模板;覆盖度指标;按族校准与回退 |
 
 ---
 
-## 3. 假设区 v12(A31–A34,继承 A1–A30)
+## 3. 假设区 v13(A35–A39,继承 A1–A34)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A31** | 头部双目+腕部相机足以在 8 个刚性放置任务上给出 ≤5mm 深度、≤1cm/5° 物体位姿;度量放置场使 top-1 放置成功率 +10pt | 中高 | E32/E33 | 单目+演示先验;再失败→纯 2D |
-| **A32** | real2sim 放置孪生能生成有用硬负例;稳定 critic AUC≥0.80、ECE≤0.10;sim 排序与真实排序 Spearman≥0.7 | 中 | E33/E35 | 仿真只做排序;不做阈值/标签 |
-| **A33** | PSV 在成功率+5pt 的同时步骤分不劣,重试≤1.2,倾倒−30%,p99≤150ms | 中高 | E34 | PSV 关;保留 M3D 开环 |
-| **A34** | MPT 全栈在 32 任务上成功率+3pt、步骤分+2,无任务回退>5pt | 中 | E36 | 按任务族回退,保留最佳子集 |
+| **A35** | SAVV 离线可用:grounded VQA+probe+融合在 8–12 任务上 AUROC≥0.90、balanced acc≥0.85、ECE≤0.10、FPR≤5%、子目标 acc≥0.85、probe AUROC≥0.80、VQA 增量 p99≤30ms | 中 | E37 | probe-only;或仅 episode 末校验 |
+| **A36** | LIR 能显著降低改述敏感:相对 canonical 下降≤10pp、歧义消解≥0.9、canonical 不回退>2pt | 中 | E39 | 并入 I-18,不做推理时改写 |
+| **A37** | SAVV 在线同时改善成功率与步骤分:+3pt 成功率、−5% 步数、false stop≤2%、恢复≥50%、p99≤150ms、抖动<20ms | 中 | E38/E40 | 关闭早停,仅做 failure detection |
+| **A38** | SAVV 在五轴压力下可校准:FPR≤8%、FNR≤20%、主动 re-look 增益≥2pt、成本≤1 步/子目标 | 中 | E41 | VQA 只做 failure detection |
+| **A39** | SAVV 可在单模型/单工件内落地:共享骨干/头或零样本,不引入第二策略;p99 达标 | 中低(规则未明) | E37/E40 + 规则确认 | probe-only;零样本;仅 episode 末 |
 
-> 继承假设 A1–A30 中,A23/A24/A25/A26 已通过;A27–A30 仍挂 E28–E31;A12/A13/A14/A15 仍挂 E9/E16/E17/E18。R12 不重新裁决这些,只在其上叠加 3D/PSV。
+> 继承假设中,A23–A26 已通过;A27–A30 仍挂 E28–E31;A12–A15 仍挂 E9/E16/E17/E18;A31–A34(MPT)仍挂 E32–E36。E31 未跑,I-25 按 R12 约定退役。R13 不重新裁决这些,只在其上叠加 SAVV/LIR。
 
 ---
 
-## 4. 基线 v12(BL-17~BL-21)
+## 4. 基线 v13(BL-22~BL-26)
 
 | 基线 | 定义 | 用途 |
 |---|---|---|
-| **BL-17** | R11 完整栈(NAVC-SR+RAMP-D+二元覆盖门控+R_t 注入+五维评分)但**无 V_φ/无连续仲裁/无协同边/无审议/无 3D/无 sim/无 PSV** | 归因基线;注意它本身是未验证栈,只作内部对照 |
-| **BL-18** | BL-17 + I-26 M3D(3D 感知+放置场) | 隔离 3D 贡献 |
-| **BL-19** | BL-17 + I-27 R2S-PT(仅离线硬负例,无在线 3D) | 隔离 sim 贡献 |
-| **BL-20** | BL-17 + I-28 PSV(启发式放置场,无 3D/sim) | 隔离闭环贡献 |
-| **BL-21** | BL-17 + MPT(M3D+R2S-PT+PSV) | 全栈 |
-| 外部参考 | 微调 UnifoLM-VLA-0 / WLA-1.0-Base;π0.5/GR00T-N1.5 只作文献对照 | 不承诺跑;用于基座选择 |
+| **BL-22** | R12 完整栈:MPT(M3D+R2S-PT+PSV)+R11 仲裁/治理/评分,**无 SAVV/LIR** | R13 归因基线;注意它本身仍未经 E32–E36 验证,只作内部对照 |
+| **BL-23** | BL-22 + 线性 progress probe(仅高频廉价监控,无 VQA) | 隔离 probe 贡献 |
+| **BL-24** | BL-22 + 零样本 grounded VQA(仅阶段边界/episode 末) | 隔离 VQA 贡献 |
+| **BL-25** | BL-22 + SAVV(probe+VQA+校准融合+风险敏感早停+有界恢复) | SAVV 全栈 |
+| **BL-26** | BL-25 + LIR(canonicalization+改述/歧义) | 隔离语言支线 |
+| 外部参考 | 微调 WLA-1.0-Base / VLA-0;π0.5/GR00T-N1.5 只作文献对照 | 不承诺跑;用于基座选择 |
 
-> 归因设计:BL-18 隔离 3D;BL-19 隔离 sim;BL-20 隔离 PSV;BL-21 看交互。若算力只允许两臂,优先 BL-17 vs BL-21,再补 BL-18。
+> 归因设计:E38 跑 5 臂(BL-22/23/24/25/26)×8 任务×30 episode;若算力只允许两臂,先 BL-22 vs BL-25,再补 BL-23。BL-22 是「MPT 但无语义校验」,正好检验 SAVV 的增量。
 
 ---
 
 ## 5. 榜单头部方案推断(工作假设,非公开事实)
 
-> 公开榜单未发布,无法识别真实头部团队。以下基于公开模型/论文与赛制做的**条件分析**:若「榜首<30%」成立,最可能的头部做法与瓶颈是什么。
+> 公开榜单未发布(F89),无法识别真实头部团队。以下基于公开模型/论文与赛制做**条件分析**:若「榜首<30%」成立,最可能的头部做法与瓶颈是什么。
 
 ### 5.1 头部可能做法
 
-1. **大 VLA 基座 + 全量 32 任务微调**:UnifoLM-VLA-0/WLA-1.0、π0.5、GR00T-N1.5、OpenVLA-OFT 类;利用 action chunking、多相机、语言条件。
-2. **空间语义预训练**:VLM 骨干带 2D/3D 检测、空间推理、轨迹预测;或加 3D 特征适配器。
-3. **数据工程**:成功演示重采样、相机增强、语言改述、物体/背景替换;可能用仿真/合成补数据。
-4. **测试时技巧**:多动作块采样、时间集成、重试、提示词工程;但受步骤分与延迟约束。
+1. **大 VLA 基座 + 全量 32 任务微调**:WLA-1.0/VLA-0、π0.5、GR00T-N1.5、OpenVLA-OFT 类;action chunking、多相机、语言条件。
+2. **空间语义预训练**:VLM 骨干带 2D/3D 检测、空间推理、轨迹预测;或 3D 特征适配器。
+3. **数据工程**:成功演示重采样、相机增强、语言改述、物体/背景替换;仿真/合成补数据。
+4. **测试时技巧**:多动作块采样、时间集成、重试、提示词工程;受步骤分与延迟约束。
 5. **工程**:共享后端、量化、缓存、多端口隔离;把 p99 压到可接受范围。
+6. **R13 新增观察**:头部可能已用 VLM judge/成功检查器,但 Phantom Success(F94)说明「检查器自身会假成功」;会用 VQA 的团队未必做校准与风险敏感早停。
 
 ### 5.2 若榜首<30%,瓶颈在哪
 
-- **度量放置**:2D 语义能定位「大概放哪」,但放准/放平/留间隙仍差;3D 显式约束不足。
+- **度量放置**:2D 语义能定位「大概放哪」,但放准/放平/留间隙仍差(R12 已押 MPT)。
+- **语义完成/早停**:API 无成功信号;模型「做完了不知道」或「没做完就停」;这是 R13 的差异化。
 - **长尾物理**:插入、透明、反光、可变形、铰接;成功演示覆盖不足,失败恢复缺失。
-- **泛化五轴(本轮操作化分类)**:跨任务/跨物品/抗干扰/新场景/语言改述;训练集无法覆盖测试分布。
-- **步骤分**:重试提高成功率但步数上升;头部可能被「成功率-步骤分」Pareto 前沿卡住。
-- **延迟/多端口**:大模型多副本昂贵;共享后端并发抖动;在线 3D/仿真不可行。
-- **无力量/触觉**:只有视觉+本体;接触/滑移/卡住只能间接推断。
+- **语言改述**:22–52pp 下降(F95);对象词汇与指代歧义是主因。
+- **步骤分**:重试提成功率但步数上升;头部可能被「成功率-步骤分」Pareto 前沿卡住。
+- **延迟/多端口**:大模型多副本昂贵;共享后端并发抖动;在线重型 judge 不可行。
+- **无力量/触觉**:接触/滑移/卡住只能间接推断。
 
 ### 5.3 我们的差异化
 
-- **不比基座规模,比度量放置层**:MPT 是模型无关插件,可叠加到任何强基座;不重新训练 7B/6B 全模型。
-- **不赌纯仿真,赌 sim 硬负例**:仿真只做离线标签/排序/压力测试,在线不依赖;避免 sim2real gap 直接进主路径。
-- **不赌无限重试,赌有界闭环**:PSV 一次恢复上限,成功率与步骤分同时优化;符合官方双指标。
-- **不赌全 32 任务一把梭,赌 25 个放置/插入任务先落地**:按任务族回退,降低风险。
-- **可与头部方案组合**:若头部是强 VLA,MPT 可作为其外挂;若头部是纯 2D,MPT 是直接补短板。
+- **双孪生**:MPT 管「放得对不对」,SAVV 管「任务成没成、该不该停、失败退哪步」;模型无关、可降级、可叠加。
+- **不比基座规模,比校验层**:SAVV 用共享骨干上的线性 probe + 低频 grounded VQA,不新增独立策略。
+- **不赌无限重试,赌有界闭环**:PSV/SAVV 各一次恢复上限,成功率与步骤分同时优化。
+- **不赌全 32 一把梭**:先 8–12 个多阶段放置/收纳任务落地,再按族扩到 32。
+- **不赌不存在的音频**:语音交互只做文本侧 LIR;不写 ASR/TTS 死代码。
 
 ### 5.4 该抄/不该抄
 
-- **抄**:action chunking、多相机、空间语义预训练、数据增强、共享后端、延迟工程。
-- **不抄**:纯堆参数、任务专用硬编码、无界重试、在线重仿真、把公开榜单当训练信号。
-- **观察**:若榜单发布,优先抄「放置类任务的成功轨迹组织方式」,而不是抄模型结构。
+- **抄**:action chunking、多相机、空间语义预训练、数据增强、共享后端、延迟工程、grounded VQA(SoM)、progress probe、改述增强、verified success/failure 标签。
+- **不抄**:纯堆参数、任务专用硬编码、无界重试、在线重仿真、每步跑 27B judge、把 VQA 当 ground truth、把 CoT 当 action prefix、为不存在的音频通道写代码。
+- **观察**:若榜单发布,优先抄「多阶段任务的成功轨迹组织/阶段标注方式」,而不是抄模型结构。
 
 ---
 
-## 6. 创新点清单 v12
+## 6. 创新点清单 v13
 
-### 6.1 I-26 M3D:度量 3D 放置场【P0 · 新核心】
+### 6.1 I-29 SAVV:Self-Ask Visual Verification 自问自答视觉校验【P0 · 新核心】
 
-**动机**:32 项任务中约 25 项涉及放置/入位终局;4 路 RGB 无在线深度;纯 2D VLA 能识别语义但缺度量。头部双目已标定(基线≈61.44mm),腕部相机补遮挡,数据里还有 `state_d435`/EE 位姿可做监督与校验。3D 增强 VLA 的外部证据(Bridge3D/GeomVLA/Metric-VLA)表明:显式 3D 对空间敏感任务有效,但依赖标定,且不能救基座高层意图错误。因此 M3D 定位为「模型无关的度量放置层」,不是新基座。
+**动机**:R12 的 MPT 把「放置」做成了可计算的度量问题,但 32 项任务的官方指标是成功率+步骤分,而成功信号在 API 中不可见(F90)、训练数据几乎全是成功轨迹(F91)、VLM judge 对「对象状态/放置错误」只有 61%(F94)。因此真正稀缺的不是更大的 VLA,而是一个**可校准地回答「任务完成了吗、现在该停吗、失败退哪步」的语义校验层**。SAVV 用 grounded VQA 做低频语义检查,用基座激活上的线性 progress probe 做高频廉价监控,用校准融合与风险敏感阈值服务 PSV VERIFY/早停/有界恢复;它不替代 MPT,而是把「几何正确」升级为「任务完成」。
 
 **输入/输出**:
 
-- 输入:4 路 RGB、双臂关节/EE/夹爪、语言、数据集标定(头部双目 R/T/K/D、腕部 K/D)。
-- 输出:物体级 3D 场景图 `G_t=(O_t,E_t)`;候选放置位姿 `{T_1..T_k}` 及分数;`V_place`/`V_geo`;给 RAMP-D3 的支撑/containment/扫掠体积约束。
+- 输入:4 路 RGB、双臂关节/EE/夹爪、语言 `ℓ`;MPT 的物体图 `G_t=(O_t,E_t)`、掩码 `M_t`、放置场 `F_place`、稳定概率 `q_stable`;基座隐藏态 `h_t`(若可取)。
+- 输出:checklist 状态 `{z_i}`;`q_subgoal`/`q_task`/`q_stable`;DONE/继续/恢复决策;失败子目标与恢复原语建议;结构化日志。
+
+**checklist 生成**:
+
+1. 从指令解析对象、容器/支撑面、空间关系、数量、顺序(`ℓ` 是唯一语言输入,F90)。
+2. 用 EE/物体运动变化点+接触代理做自动阶段分割;跨演示对齐、聚类成任务族模板(F98 无子目标标签)。
+3. 生成 `C={(g_i,φ_i,w_i)}_{i=1..m}`:`g_i` 是子目标(自然语言+MPT 物体 ID),`φ_i` 是可验证谓词(几何或 VQA),`w_i` 是风险权重。
+4. 谓词模板:`in(obj,container)`、`on(obj,surface)`、`upright(obj)`、`folded(cloth)`、`inserted(plug,port)`、`stacked(a,b)`、`closed(zipper)`、`clear(surface)`、`count(obj)≥k` 等;VQA 问题限 yes/no/which/ordinal/count/before-after。
+5. 覆盖度:`cov(C)=|{i:∃VQA 证据 ∧ ∃几何/probe 证据}|/m`;未覆盖子目标必须标记,不能假装覆盖。
+6. 负例合成:交换物体、少放一个、留一个子目标未完成、干扰物/遮挡、透明/反光、近似成功帧。
 
 **形式化**:
 
-- 深度提升:头部双目做校正/视差/SGBM 或学习立体匹配;腕部单目只做近场补洞,尺度由夹爪开度/已知物体尺寸/EE 运动校准;缺失时回退头部。
-- 物体场景图:实例掩码 → 点云 → 6D 位姿(可用 FoundationPose/GSNet 类现成方法,具体选型 E32 定);节点含位姿、点云、支撑面、可放置区域、affordance;边含 support/contain/clearance/stack。
-- 放置场:
-  $$F_{place}(T)=w_s S_{support}(T)+w_c S_{contain}(T)+w_f S_{free}(T)+w_a S_{afford}(T)+w_d S_{demo}(T)-w_{col}C_{col}(T)$$
-  其中 `S_support` 是支撑面/重心投影,`S_contain` 是容器内部/边界,`S_free` 是无碰撞自由空间,`S_afford` 是物体可抓/可放区域,`S_demo` 是 3D 检索迁移的演示放置位姿先验,`C_col` 是碰撞/扫掠体积惩罚。
-- 3D 检索:用物体点云/场景图描述子检索相似演示关键帧;FPFH+RANSAC/ICP 或学习配准;把演示终帧的物体相对位姿迁移到当前场景,再做局部 refinement;`S_demo` 用迁移残差。
-- 放置位姿采样:`T ~ p(T | language, object, G_t)`,从演示先验+支撑面网格+局部优化采样 top-k;按 `F_place` 排序;输出 EE 目标(位置+姿态)或关节目标。
-- 接入策略:
-  - `S_plan` 增加 `w_p V_place`(仅放置阶段);
-  - `V_geo` 作为间隙/碰撞安全项;
-  - RAMP-D3 边条件:支撑/containment/扫掠体积;
-  - PSV 用 `F_place` 选释放位姿与验证。
+- 观测量 `o_t=(I_t^1..I_t^4,s_t,ℓ)`;MPT 给 `G_t`、`M_t`、`F_place`、`q_stable`。
+- 子目标状态 `z_i∈{0,1}`;VQA 答案 `a_i=VLM(Q_i, SoM(I_t,I_{t-k}); G_t)`;经校准得 `p_i=P(z_i=1|a_i)`。
+- progress probe:`r_t=Calibrate(Probe(h_t))`,目标为阶段/进度/成功;只用成功演示训练,线性/2 层 MLP。
+- 几何证据 `g_i^geo`:MPT 的 support/containment/clearance/stable;不可用时置空,不伪造。
+- 融合:
+  $$q_{task}=\sigma\Big(b+\sum_i w_i\,\mathrm{logit}(p_i)+w_r\,\mathrm{logit}(r_t)+w_g\,g^{geo}\Big)$$
+  权重在 held-out 上拟合;按任务族做 temperature/isotonic 校准;报告 ECE。
+- 子目标完成:`q_subgoal=q_active`;关键子目标需 `q_i≥q_i^{min}`。
+- 决策:
+  - **DONE** 仅当 `q_task≥q_stop` 且 `q_stable≥q_s` 且所有关键子目标过阈且无 active 子目标;
+  - `q_task<q_fail` 或某子目标长期低置信 → 诊断最低 `q_i`,映射到恢复原语(重接近/重抓/重放/重开/重折);
+  - 低置信/答案 abstain → 主动 re-look(每子目标≤1 次,受步骤分约束)。
+- **硬规则(I-11)**:`q_task<q_stop` 时不得宣布成功;VQA 只能 veto/触发复查,不能单独宣布成功。
+
+**风险敏感早停(命题 11)**:设 `q` 为校准成功率,停止价值 `S(q)=qR_s+(1−q)R_f`,继续一步成本 `c`、继续价值上界 `R_s`。停止当且仅当
+$$q\ge 1-\frac{c}{R_s-R_f}.$$
+这是「继续仍可能成功」的保守阈值(偏向不早停);E38 在 `false stop≤2%` 约束下可下调,但保留安全裕度。
 
 **算法伪代码**:
 
 ```
-每 chunk(3D 低频, 5–10Hz;动作仍 10–30Hz):
-  1 if 需要刷新:
-       stereo_rectify(left_high,right_high; K,D,R,T)
-       depth_head ← SGBM/CREStereo(left,right)          # 320×240
-       depth_wrist ← monocular(wrist) + scale_calib      # 近场补洞
-       masks ← SAM2(rgb)                                 # 可低频
-       G_t ← ObjectGraph(masks, depth, proprio, calib)
-  2 if 放置阶段:
-       T_demo ← Retrieve3D(G_t, demo_index)              # 3D 检索+配准
-       T_candidates ← SamplePlacement(G_t, language, T_demo)
-       scores ← F_place(T_candidates; G_t)
-       T* ← top-k(scores)                                # k≤5
-       V_place ← max scores; V_geo ← clearance(T*)
-  3 把 (T*, V_place, V_geo, constraints) 交给策略/PSV
-  4 失败/低置信:回退 2D 评分+演示先验;仍失败→纯 2D
+reset():
+  C ← Checklist(language, task_prior)         # 阶段分割+模板+物体ID
+  z_i ← pending; probe_hist ← ∅; vqa_budget ← B
+
+get_action(obs):
+  1 G_t ← MPT.update(obs)                     # 5–10Hz;掩码/物体图/F_place
+  2 h_t ← base.encode(obs)                    # 与策略共享骨干
+  3 r_t ← Calibrate(Probe(h_t))               # 每 chunk,<1ms
+  4 if 阶段边界 or r_t 低置信 or PSV.VERIFY or episode 末:
+       I_S ← SoM(obs.rgb, G_t, 2帧)           # 当前+关键帧;物体ID来自MPT
+       for g_i in 活跃/下一子目标 and vqa_budget>0:
+           a_i, logit_i ← VQA(Q_i, I_S, G_t)  # yes/no/which/ordinal/abstain
+           p_i ← Calibrate(logit_i); vqa_budget -= 1
+       q_task ← Fuse(p, r_t, g_geo); q_subgoal ← q_active
+  5 if PSV.RELEASE: q_stable ← StableHead(G_t)
+  6 if q_task≥q_stop and q_stable≥q_s and 关键子目标全过: DONE
+  7 elif q_task<q_fail and recovery_budget>0:
+       诊断→重接近/重抓/重放/重开/重折(每 episode≤1次)
+  8 return action_chunk + meta.token + 结构化日志
 ```
+
+**grounded VQA 设计**:
+
+- 用 MPT 掩码做 SoM 编号,问题显式引用物体 ID;只用 2 帧(当前+子目标关键帧),控制带宽。
+- 视角:头部高位为主,腕部补遮挡;裁剪物体高分辨率区域;随机化编号顺序,防 shortcut。
+- 输出:yes/no logit 差;which/ordinal 用候选集打分;abstain 阈值;自由问答不做奖励。
+- 校准:held-out temperature/isotonic;按任务族;ECE 闸门;漂移监控。
+- 反幻觉:反事实问题、跨帧/跨视角一致性、证据要求;VQA 只 veto/触发复查。
+- 反 Phantom Success:近似成功负例、错误物体状态负例、透明/遮挡负例;人工抽检子集。
+
+**progress probe 设计**:
+
+- 输入:VLA 隐藏态 `h_t`(action token/视觉-语言 pooled),可加本体;线性/2 层 MLP。
+- 目标:阶段分类/进度回归/成功二分类;只用成功演示+阶段伪标签;单调性正则可选。
+- 校准:isotonic;漂移监控;若隐藏态不可取(WLA-1.0),用视觉/本体/动作块统计特征,失败则 probe-only 退 VQA。
+- 成本:<1ms,每 chunk;是 VQA 的低频触发器和热降级后的唯一监控。
 
 **复杂度/资源**:
 
-- 立体校正+SGBM 320×240:3–8ms;学习立体/分割 10–20ms(可 5–10Hz,不必每 chunk);6D 位姿 5–10ms;放置场 <1ms;检索/配准 2–5ms(可缓存)。
-- 摊销后在线新增 10–20ms;若 p99 超预算,3D 降到 5Hz,动作照常。
-- 离线:1–2 GPU·天(标定/模型选型/微调小头);工程 1–2 周。
+- probe <1ms/chunk;VQA 只在阶段边界/低置信/VERIFY/episode 末,摊销增量目标 p99≤30ms(E37);融合 <1ms。
+- 离线 0.5 GPU·天(E37)+在线 0.5 GPU·天(E38);工程 1–2 周。
+- 若 VQA 延迟不达标:缩小 judge/降频/仅 episode 末;仍不达标→probe-only。
 
-**正确性/命题 6**:见 §8。核心:若放置场对位姿误差 L-Lipschitz、critic 校准误差 ≤ε、执行位姿误差 ≤δ,则执行后的成功率下界损失 ≤Lδ+2ε;因此「标定+校准」比「更大模型」更直接。
+**合规/单模型**:
+
+- 优先共享基座骨干(VLA-0 原生 Qwen2.5-VL;WLA-1.0 的 ER-1 需 E37 验证 VQA 能力),VQA 用同一骨干的不同 head/adapter,仍是一个 policy 类。
+- 若规则把 VQA judge 判为第二模型:退共享骨干/零样本/episode 末;再不行→probe-only+几何校验。
+- 离线训练/校准;在线确定性推理;不依赖外部网络。
 
 **风险/退役**:
 
-- 相机名映射未公开(API `cam_left_high` vs 数据集 `head_stereo_left`);E32 必须先验证。
-- 左右主点不一致;`rectified=true` 不等于可直接视差;需自检极线。
-- 透明/反光/可变形深度噪声;失败回退 2D/演示先验。
-- 单模型/规则口径未明;3D 头作为共享工件的一部分,离线训练,在线确定性推理。
-- **退役**:E32 失败→单目+演示先验;E33 失败→启发式放置场;E34 失败→PSV 关;不把 3D 写进主路径。
+- E37 失败→probe-only/仅 episode 末;E38 失败→关闭早停,仅 failure detection;E41 失败→VQA 只做 failure detection;规则判第二模型→共享骨干/零样本/episode 末。**不把 SAVV 写进主路径,直到 E37/E38 过闸。**
 
-### 6.2 I-27 R2S-PT:real2sim 放置孪生【P1 · 新增】
+### 6.2 I-30 LIR:Language Instruction Robustness 指令文本鲁棒性【P1 · 条件支线】
 
-**动机**:成功演示多、失败标签少;放置的失败模式(滑移/倾倒/卡住/越界)在真实数据中稀疏。仿真可以生成反事实标签,但纯仿真训策略有 sim2real gap。R2S-PT 只做「离线放置孪生」:重建少量刚性任务,生成硬负例,训练/校准稳定 critic,做排序与压力测试;不做在线仿真、不做全 32 任务 RL。
+**动机**:F95 显示改述导致 22–52pp 下降、多语言 30–50%,对象级词汇是主因;而 API 只有文本语言、无音频(F90)。因此「语音交互」不硬做 ASR/TTS,而是做文本侧 LIR:改述/同义/ASR 式噪声/指代歧义/多语言,推理时一次 canonicalization + 属性 VQA 消歧。
 
-**范围**:先 8–12 个刚性放置/堆叠/收纳任务(ArrangePlates、StackBowls、StoreCups、PaperCupStacking、PlacePhotoFrame、ToolboxStorage、PackPhone、StoreEarphones、OrganizePencilCase、OrganizeStationery、FruitCollection、ColorArrangement 等);插入/铰接/可变形后置。
+**管线**:
 
-**流程**:
+1. **离线增强**:10–20 条改写规则(对象词/动词/语序/量词/指代),ASR 式噪声(同音/漏字/重复),多语言回译;不重训大模型。
+2. **推理时 canonicalization**:每 episode 一次,归一化同义词/数量/空间关系;不每步改写。
+3. **歧义消解**:多候选物体时,用属性 VQA(颜色/大小/材质/位置)绑定 MPT 物体 ID;仍不唯一则按任务先验选择并记录。
+4. **一致性**:子目标问题与原指令比对;矛盾时以原指令为准并降低 `q_task`。
+5. **范围**:仅在官方指令存在变体/歧义时启用;否则并入 I-18,不占独立主线。
 
-1. **重建**:用 4 路视频+标定做 3DGS/网格/物体资产;对齐机器人基座/桌面;提取物体 mesh(或 CAD/生成资产);记录支撑面/容器。
-2. **搭建**:Isaac Lab/MuJoCo 场景;机器人模型/夹爪/物体;系统辨识摩擦、质量、柔顺、夹持力;域随机化(物体尺寸/位姿/摩擦/光照/背景/相机噪声)。
-3. **采样**:每任务 1–5 万次放置;随机初始位姿、放置位姿、释放高度、夹爪开度;记录稳定/倾倒/滑移/containment/clearance。
-4. **训练**:点云/物体位姿/支撑面输入的小型稳定 critic 与放置成功预测头;与真实终帧+50 次扰动试验校准(temperature scaling/isotonic)。
-5. **使用**:硬负例喂给 D-Neg/V_φ/边代价;稳定 critic 给 PSV 释放;sim 排序做候选筛选;五轴压力测试。
+**闸门/E39**:相对 canonical 下降≤10pp、歧义消解≥0.9、canonical 不回退>2pt;失败→并入 I-18,不做推理时改写。
 
-**标签定义**:
+**资源/风险**:0.3 GPU·天;风险是模板过拟合、canonicalization 错误、额外延迟;失败退路明确。
 
-- `stable`:释放后 k 帧物体位姿漂移 <ε_p、无倾倒、支撑/containment 成立。
-- `topple`:姿态角超阈值或重心投影出支撑面。
-- `slip`:释放后位移 >ε_s 但未倾倒。
-- `containment_fail`:物体在容器外/越界。
-- `collision`:扫掠体积/接触穿透。
+### 6.3 升级项
 
-**资源/风险**:
-
-- 3–5 GPU·天;2 周工程(3DGS/资产/仿真);仿真可并行。
-- 风险:sim gap、可变形/透明、资产不匹配、规则是否允许离线仿真、许可。
-- **退役**:E33 失败→仿真只做排序;E35 失败→不做阈值,只做硬负例;可变形任务不纳入 sim 主路径。
-
-### 6.3 I-28 PSV:place–settle–verify 放置闭环【P0 · 新核心】
-
-**动机**:R11 的动作块是开环;放置的失败往往发生在释放后(滑移/倾倒/未入位)。API 没有力/触觉,但有夹爪开度、EE 位姿、4 路视觉;可以用「接触代理+稳定 critic+释放后验证」做闭环。官方同时计成功率与步骤分,所以恢复必须有界。
-
-**状态机**:
-
-```
-APPROACH → ALIGN → LOWER → CONTACT → RELEASE → SETTLE → VERIFY
-   ↑          |        |        |         |         |
-   └── REGRAB ┘        └── ADJUST ┘         └── DONE / ADJUST / REGRAB
-```
-
-- **APPROACH/ALIGN**:用 M3D 的 `T*` 做 EE 目标;对齐物体/容器/支撑面;检查扫掠体积。
-- **LOWER**:低速下降;用视觉/EE 位移估计接触;夹爪开度变化作为接触代理。
-- **CONTACT**:检测到接触/夹爪受力代理(开度变化/EE 速度下降/视觉遮挡)后,降低下降速度;若超时/穿透风险→ADJUST。
-- **RELEASE**:稳定 critic `q_t=P(stable | G_t,T,phase)`;释放条件 `q_t≥q*` 且 settle 窗口满足;`q*` 由命题 7 的停止规则定。
-- **SETTLE**:等待 k 帧(如 0.3–0.5s);检测物体位姿漂移/倾倒/滑移。
-- **VERIFY**:3D 位姿稳定、支撑/containment、无碰撞、夹爪已开;成功→DONE;失败→一次 ADJUST/REGRAB。
-- **恢复预算**:每 episode 最多 1 次恢复;恢复动作只做小位移调整或重抓;超过预算→DONE(失败)并记录。
-
-**释放规则(命题 7)**:设 `q_t` 为当前释放的成功概率(非降),`c` 为 settle 一步成本,`R_s/R_f` 为成功/失败终值。继续一步的价值 `-c+E[V_{t+1}]`;释放价值 `q_t R_s+(1-q_t)R_f`。释放当且仅当
-$$q_t \ge \frac{c+V_{t+1}-R_f}{R_s-R_f}.$$
-有恢复上限时,继续价值包含一次恢复期权,阈值更高;因此 PSV 不会为不确定的放置无限等待,也不会在明显稳定时过度 settle。
-
-**步骤分感知**:官方公式未知,用单调代理
-$$J = \mathbb{1}_{success} - \lambda_s \cdot steps - \lambda_r \cdot retries$$
-约束 `retries≤1`;E34 同时报告成功率/步骤分/重试/倾倒/延迟,不单独优化成功率。
-
-**资源/风险**:
-
-- 在线 <2ms(状态机+查表+critic 前向);离线 0.5–1 GPU·天;工程 1 周。
-- 风险:无力/触觉、遮挡、透明、过度重试、延迟;E34 失败→PSV 关。
-- 与 I-26/I-8 关系:M3D 给 `T*`/`F_place`;I-8 稳定头给 `q_t`;PSV 只做时序决策,不新增基座。
-
-### 6.4 升级项
-
-| 项 | R12 升级 | 理由/闸门 |
+| 项 | R13 升级 | 理由/闸门 |
 |---|---|---|
-| **I-21 RAMP-D3** | 节点/边加入支撑面、containment、扫掠体积、放置位姿;边代价加 `V_place`/`V_geo`;保持 anytime/预算化 | 3D 放置需要图结构约束;E32/E33 |
-| **I-22 VACA-3D** | `ΔV = V_plan − V_free + λ_p V_place + λ_g V_geo`;反拖拽闸保留;VACA 仍条件启用 | 3D 给仲裁新价值项,但不把全部赌注压在 VACA;E29/E34 |
-| **I-12 3D 检索** | 图像+点云描述子;配准迁移演示放置位姿;失败回图像检索 | 放置先验的最便宜来源;E32 |
-| **I-10 评分** | 放置阶段加 `w_p F_place`;非放置阶段保持 R11;`V_geo` 作安全项 | 不破坏非放置任务;E33/E34 |
-| **I-8 后果头** | 共享 trunk 加稳定/倾倒二分类头;供 PSV/`V_place` | 一头多用,零新增基座;E33 |
-| **I-23 V_φ** | preferred/dispreferred 加入稳定 vs 倾倒;w_v≤0.15 | 复用 D-Neg+sim 硬负例;E28/E33 |
-| **I-24 双臂** | 双臂放置相对位姿带+支撑手相位;仅 bimanual | 双臂放置任务需要;E30 |
-| **I-5 预算** | 3D/PSV 预算;热降级:全量 3D+PSV→仅 PSV→2D+启发式→R9 | 延迟合规;E34 |
-| **I-3 接触** | 夹爪开度变化+EE 位移+视觉遮挡/接触代理;不假设力传感器 | API 无力;E34 |
-| **I-11 治理** | 放置安全规则:不穿透、不越界、释放仅在合法工作空间;3D 约束进硬规则 | 复用双轨治理;E34 |
+| **I-8 后果头** | 共享 trunk 增加 progress/success/stable 三头;progress 头即 SAVV 快路径;success 头用 VQA/几何标签校准 | 一头多用,零新增基座;E37/E38 |
+| **I-28 PSV** | VERIFY = 几何稳定 + 语义完成;DONE 需 `q_task` 与 `q_stable` 同时过阈 | 避免「放稳了但任务没完成」;E38 |
+| **I-21 RAMP-D3** | 节点加 verification predicate;边代价加 `V_task`/验证风险;保持 anytime/预算化 | 长程图搜索需要语义完成约束;E38/E40 |
+| **I-10 评分** | 加 `V_task`/`V_prog`;早停价值进 `S_plan`;保留 R12 放置场项 | 成功率+步骤分双目标;E38/E40 |
+| **I-5 预算** | VQA 预算:probe 每 chunk,VQA 仅阶段边界/低置信;热降级:全量→仅 probe→仅 PSV→R9 | 延迟/多端口合规;E37/E38 |
+| **I-18 五轴增强** | 增加改述/ASR 噪声/指代歧义;与 LIR 共用数据管线 | 语言泛化;E39 |
+| **I-1 阶段化再标注** | 阶段标签同时用于 checklist 问题生成 | 复用已有标注;E37 |
+| **I-23 V_φ** | verified success/failure 作偏好标签;`w_v≤0.15` | 复用 D-Neg/真实负例;E37/E38 |
+| **I-11 治理双轨** | 硬规则「`q_task<q_stop` 不得宣布成功」;安全早停 | 防假成功;E38 |
+| **I-6 观测预算** | VQA 只用 2 张图(当前+关键帧);头部为主、腕部补遮挡 | 带宽/延迟;E37 |
+| **I-3 接触推断** | 夹爪开度/EE 位移/遮挡代理并入 `q_stable` 证据 | API 无力;E38 |
 
-### 6.5 修剪/继承
+### 6.4 修剪/继承
 
-- **退役 I-14(语料协同)**:两轮无清晰落地路径,资源高、收益未知;情报工作并入 I-5 监控。
-- **退役 I-16(情报与差异化)**:≤1 人日的监控已足够,不占活跃位。
-- **I-25 两轮审议降 P3 观察**:依赖 E29/E31,且与 3D/PSV 延迟竞争;下轮未跑 E31 则退役。
-- **继承**:I-1/I-3/I-6/I-8 腿 B/I-11/I-12/I-13/I-15/I-17/I-18/I-19/I-20/I-21/I-22/I-23/I-24 全部保留;I-8 腿 A 仍退役(F80 内部失败)。
-- **活跃清单(23)**:
+- **退役 I-25(两轮审议)**:按 R12 约定,未跑 E31 即退役;其延迟预算与 SAVV 竞争,不保留观察位。
+- **不新增「语音交互」独立项**:API 无音频,独立 ASR/TTS 是死代码;只保留 LIR 条件支线。
+- **不新增「主动视觉」独立项**:主动 re-look 作为 I-29 子机制(每子目标≤1 次,受步骤分约束)。
+- **不推翻 MPT**:MPT 仍是 P0;SAVV 复用其物体图/掩码/几何检查,二者是「双孪生」。
+- **继承**:I-26/I-27/I-28、I-21/I-22、I-11/I-5/I-13/I-3、I-23/I-24/I-12/I-4′/I-10/I-20/I-8/I-18/I-19/I-17/I-15/I-1/I-6 全部保留;I-8 腿 A 仍退役(F80 内部失败)。
+
+**活跃清单(24)**:
 
 | 优先级 | 创新点 | 状态 |
 |---|---|---|
-| P0 | I-26 M3D | 新 |
-| P0 | I-28 PSV | 新 |
-| P0 | I-21 RAMP-D3 | 升级 |
-| P0 | I-22 VACA-3D | 升级/条件 |
-| P0 | I-11 治理双轨 | 继承+放置规则 |
-| P0 | I-5 预算/热降级 | 升级 |
+| P0 | I-29 SAVV | 新 |
+| P0 | I-26 M3D | 继承 R12 |
+| P0 | I-28 PSV | 升级(语义完成) |
+| P0 | I-21 RAMP-D3 | 升级(verification predicate) |
+| P0 | I-22 VACA-3D | 继承/条件 |
+| P0 | I-11 治理双轨 | 升级(安全早停硬规则) |
+| P0 | I-5 预算/热降级 | 升级(VQA 预算) |
 | P0 | I-13 九机制 | 继承 |
-| P0 | I-3 接触推断 | 升级 |
-| P1 | I-27 R2S-PT | 新 |
-| P1 | I-23 V_φ | 升级 |
-| P1 | I-24 双臂边 | 升级 |
-| P1 | I-12 3D 检索 | 升级 |
+| P0 | I-3 接触推断 | 升级(q_stable 证据) |
+| P1 | I-30 LIR | 新 |
+| P1 | I-27 R2S-PT | 继承 R12 |
+| P1 | I-23 V_φ | 升级(verified 标签) |
+| P1 | I-24 双臂边 | 继承 |
+| P1 | I-12 3D 检索 | 继承 |
 | P1 | I-4′ 检查点感知分层 | 继承 |
-| P1 | I-10 评分 | 升级 |
+| P1 | I-10 评分 | 升级(V_task/V_prog) |
 | P1 | I-20 双臂先验 | 继承 |
-| P1 | I-8 腿 B 后果/稳定头 | 升级 |
-| P1 | I-18 五轴增强 | 继承 |
+| P1 | I-8 三头 | 升级(progress/success/stable) |
+| P1 | I-18 五轴增强 | 升级(改述/ASR 噪声) |
 | P1 | I-19 D-Neg 供给 | 继承 |
 | P1 | I-17 动作空间工程 | 继承 |
 | P1 | I-15 通道蒸馏 | 继承 |
-| P1 | I-1 阶段化再标注 | 继承 |
-| P1 | I-6 观测预算 | 继承 |
-| P3 | I-25 两轮审议 | 观察 |
+| P1 | I-1 阶段化再标注 | 升级(checklist 问题) |
+| P1 | I-6 观测预算 | 升级(2 帧 VQA) |
 
 ---
 
-## 7. 统一部署架构 v12(单模型合规视图 · 云边两层)
+## 7. 统一部署架构 v13(单模型合规视图 · 云边两层)
 
 ```
 【云侧 · 离线一次性】(训练/蒸馏/建图/索引/校准/仿真;不进评测在线路径)
-  32 数据集(33.28k 段)
-   → 标定校验(头部双目/腕部;E32)→ 3D 场景图/物体位姿标注(小规模)
-   → M3D 小头训练(放置场/稳定头;冻结基座或轻量 adapter)
-   → R2S-PT:8–12 刚性任务 3DGS/网格孪生 → Isaac/MuJoCo 采样
-      → 稳定/倾倒/滑移硬负例 → 稳定 critic + 校准
-   → I-12 3D 检索索引(点云/场景图描述子)
-   → 打包:基座 + 3D 小头 + 稳定头 + 检索索引(单工件/多文件,规则待确认)
+  32 数据集(约 33.28k 段)
+   → MPT:R12 的 M3D 小头/3D 检索索引/R2S-PT 硬负例/PSV 校准
+   → 阶段分割:EE/物体运动变化点+接触代理 → 阶段伪标签 → 任务族模板
+   → SAVV:checklist 生成器 + VQA 校准集(SoM 2帧)+ 近似成功/错误状态负例
+   → 基座隐藏态上训练 progress/success/stable 三头(冻结基座或轻量 adapter)
+   → 校准:temperature/isotonic(按任务族);ECE/漂移基线
+   → LIR:改述/ASR 噪声/歧义增强(条件)
+   → 打包:基座 + MPT + 三头 + VQA head/adapter + checklist 模板 + 校准参数
+      (单工件/多文件,规则待确认)
 
 【边缘 · 在线】(评测机旁;共享后端+N 端口)
-reset():清空 episode state/3D 缓存/PSV 状态/检索缓存;加载任务先验
+reset():清空 episode state/MPT 缓存/PSV 状态/checklist/probe 历史/VQA 缓存;
+        加载任务先验与 checklist 模板
 get_action(obs):
   1 观测选择(I-6):4 路 RGB(高位 320×240,腕部 160×160/128×128)、EE/夹爪/关节;语言
-  2 3D 低频(5–10Hz):立体深度→物体图→放置场→T*/V_place/V_geo
-  3 基座策略(单模型共享 trunk):动作块 K;评分 S_plan/S_free(可含 V_place)
-  4 PSV 状态机:APPROACH/ALIGN/LOWER/CONTACT/RELEASE/SETTLE/VERIFY
-  5 VACA-3D(条件):ΔV 加 V_place/V_geo;E29 未过→α≡1 二元门
-  6 治理双轨:硬规则(碰撞/越界/穿透/释放空间)+软规则;先过滤后复检
-  7 返回 chunk + meta.token + 结构化日志
-  8 延迟看护:p99/抖动;热降级:全量→仅 PSV→2D+启发式→R9
+  2 MPT 低频(5–10Hz):立体深度→物体图→放置场→T*/V_place/V_geo/q_stable
+  3 基座策略:动作块 K;取隐藏态 h_t;评分 S_plan/S_free(含 V_place/V_task/V_prog)
+  4 probe:r_t=Calibrate(Probe(h_t)) 每 chunk(<1ms)
+  5 SAVV(阶段边界/低置信/PSV.VERIFY/episode 末):
+       SoM 2帧 → grounded VQA → p_i → 融合 q_task/q_subgoal → 更新 checklist
+  6 PSV 状态机:APPROACH/ALIGN/LOWER/CONTACT/RELEASE/SETTLE/VERIFY
+       VERIFY = 几何稳定 + 语义完成;DONE 需 q_task≥q_stop 且 q_stable≥q_s
+  7 VACA-3D(条件):ΔV 加 V_place/V_geo/V_task;E29 未过→α≡1 二元门
+  8 治理双轨:硬规则(碰撞/越界/穿透/释放空间/q_stop)+软规则;先过滤后复检
+  9 返回 chunk + meta.token + 结构化日志
+ 10 延迟看护:p99/抖动;热降级:全量 SAVV→probe-only→仅 PSV 几何→R9
 ```
 
 **多端口**:
 
-- 共享后端 + 每端口轻量 endpoint;每端口独立 `episode_state`(历史/3D 缓存/PSV/检索);重置彻底。
-- 并发队列/批处理;避免一个端口阻塞另一个;记录每端口延迟。
+- 共享后端 + 每端口轻量 endpoint;每端口独立 `episode_state`(历史/MPT 缓存/PSV/checklist/probe/VQA 缓存);reset 彻底。
+- VQA 请求进并发队列/批处理;避免一个端口阻塞另一个;记录每端口延迟。
 - 端口数严格等于 N;从 8765 连续;启动自检;token 每步校验。
 
 **合规**:
 
-- 单模型:基座+小头共享工件;3D/稳定头是同一策略的一部分,不是独立策略类;若规则更严,退化为「共享 trunk+多 head」。
-- 离线仿真:只在云侧,评测时不调用;不依赖外部网络。
-- 确定性:3D 小头/PSV 是确定性推理;检索是确定性最近邻;日志可复现。
-- 待确认:相机名映射、深度/3D 是否允许、单模型定义、延迟上限、步骤分公式、N 值。
+- 单模型:基座+MPT 头+SAVV 三头+VQA head/adapter 共享工件;不新增独立策略类;若规则更严,退「共享 trunk+多 head」或 probe-only。
+- VQA 若是外部 7B judge,可能被判第二模型:优先用基座骨干;否则零样本/仅 episode 末;规则邮件确认。
+- 离线仿真只在云侧,评测时不调用;不依赖外部网络。
+- 确定性:probe/MPT/PSV 确定性推理;VQA 贪心/固定温度;日志可复现。
+- 待确认:相机名映射、深度/3D 是否允许、单模型定义、延迟上限、步骤分公式、N 值、音频是否存在。
 
 ---
 
-## 8. 形式化与命题(6–9)
+## 8. 形式化与命题(10–13)
 
-### 命题 6(放置场校准下界)
+### 命题 10(融合校准误差)
 
-设真实放置成功率 `s(T)` 对位姿误差 L-Lipschitz;critic `ŝ` 满足 `|ŝ(T)−s(T)|≤ε`;执行位姿误差 ≤δ。令 `T̂=argmax ŝ`。则对任意 `T*`:
-$$s(T̂_{exec}) \ge ŝ(T̂)-Lδ-ε \ge ŝ(T^*)-Lδ-ε \ge s(T^*)-Lδ-2ε.$$
-故相对最优的损失 ≤`Lδ+2ε`。**含义**:标定/位姿精度(δ)与 critic 校准(ε)直接决定放置上限;这比换更大基座更可控。E32 测 δ,E33 测 ε。
+设各 VQA 概率 `p_i` 的校准误差 `|p_i−p_i^*|≤ε_i`,probe `|r−r^*|≤ε_p`;所有概率截断到 `[δ,1−δ]`,logit 在该区间 Lipschitz 常数 `1/(δ(1−δ))`,sigmoid 导数 ≤1/4。则融合
+$$q=\sigma\big(b+\sum_i w_i\mathrm{logit}(p_i)+w_r\mathrm{logit}(r)\big)$$
+满足
+$$|q-q^*|\le \frac{1}{4\delta(1-\delta)}\Big(\sum_i w_i\varepsilon_i+w_r\varepsilon_p\Big).$$
+**含义**:融合的校准上限由各分量校准误差与权重控制;这就是 E37 必须测 ECE、按任务族校准的原因,也是「不要用未校准的自由问答当奖励」的形式化依据。
 
-### 命题 7(释放阈值/最优停止)
+### 命题 11(风险敏感早停)
 
-设 `q_t` 非降,`c` 为 settle 一步成本,`R_s/R_f` 成功/失败终值,`V_{t+1}` 继续价值。释放当且仅当
-$$q_t \ge \frac{c+V_{t+1}-R_f}{R_s-R_f}.$$
-证明:比较「释放」与「继续一步」的期望价值,单步贪心;`q_t` 非降+有限时域 ⇒ 阈值策略最优。**含义**:PSV 的释放不是拍脑袋,而是「稳定概率超过继续成本」;有恢复期权时阈值更高,避免过度 settle。
+设校准成功率 `q`,停止价值 `S(q)=qR_s+(1−q)R_f`;继续一步成本 `c`,继续价值上界 `R_s`。停止当且仅当
+$$q\ge 1-\frac{c}{R_s-R_f}.$$
+证明:若 `S(q)≥R_s−c`,则停止不劣于任何「继续一步仍可能成功」的策略;反之时继续。**含义**:阈值偏向不早停(保守保成功率);E38 在 `false stop≤2%` 下可下调,但必须保留安全裕度;有恢复期权时阈值更高。
 
-### 命题 8(仿真排序保持)
+### 命题 12(checklist 假成功上界)
 
-若真实成功 `s_r(T)=f(s_s(T))`,`f` 单调递增,则 `argmax` 与 top-k 排序不变;若 `f` 仅近似单调,用 Spearman ρ 度量,ρ≥0.7 时 sim top-k 仍可作为真实 top-k 的高概率筛选。**含义**:即使 sim 有偏,只要排序保真,就能用于硬负例/候选筛选;E35 用 ρ 裁决。
+设子目标 `i` 被误判完成的概率 ≤`α_i`。即使不假设独立,联合界给出
+$$P(\text{假成功})\le \sum_{i=1}^m \alpha_i.$$
+若要总假成功 ≤`α`,可分配 `α_i=α/m`。**含义**:每个 VQA/几何检查都要有校准的误报率;覆盖度 `cov(C)` 必须接近 1,否则上界不覆盖未列出的子目标。E37/E41 测 `α_i`,E38 测 false stop。
 
-### 命题 9(3D 配准迁移误差)
+### 命题 13(校验收益)
 
-若演示放置位姿 `T_demo` 到当前场景的配准误差 ≤δ_reg,局部 refinement 后 ≤δ_ref,则迁移位姿误差 ≤δ_reg+δ_ref;结合命题 6 得成功率下界损失 ≤`L(δ_reg+δ_ref)+2ε`。**含义**:3D 检索迁移是「有误差上界」的先验,不是硬编码;E32 测配准,失败回图像检索。
+设基础失败率 `P_fail`,校验检出率 `ρ`,检出后恢复成功率 `r`,误报率 `α`,误报导致的成功损失 `L`,校验成本 `c_v`(步数/延迟归一化)。则校验的净收益
+$$G=\rho\,r\,P_{fail}-\alpha\,P_{succ}\,L-c_v.$$
+仅当 `G>0` 时才值得在相应任务族/子目标启用 SAVV;基础失败率低、误报损失高的任务应只做 failure detection 或仅 episode 末校验。**含义**:E38/E41 不只报 AUROC,还要报这个收益分解,防止「指标好看但总分不升」。
 
 ---
 
-## 9. 验证协议 v12(E0–E31 继承;E32–E36 新增)
+## 9. 验证协议 v13(E0–E36 继承;E37–E41 新增)
 
-> 所有「预期」是设计目标,不是已获得结果;真实数据以探针为准。
+> 所有「预期」是设计目标,不是已获得结果;真实数据以探针为准。E0–E36 继承 R1–R12 的闸门;E32–E36(R12 MPT)结果尚未写入状态文件,继续挂起,不阻塞本轮 E37(可在 BL-22/BL-17 上先跑校验层)。
 
-### E32 3D 感知/标定闸门(0.2 GPU·天)
+### E37 校验离线闸门(0.5 GPU·天)
 
-- **目的**:证明 4 路相机+标定足以支撑度量放置。
-- **设计**:8 个刚性放置任务×50 episode;每任务 20 帧标注(物体位姿/深度/放置区域);头部双目 vs 单目 Depth Anything V2;SGBM vs CREStereo/FoundationStereo;腕部单目补洞;API 相机名映射单独验证。
-- **指标**:深度 MAE/RMSE(0.3–0.8m)、物体位姿平移/旋转误差、放置召回@1cm/5°、320×240 延迟、极线误差。
-- **闸门**:MAE≤5mm;位姿≤1cm/5°;recall≥0.8;延迟≤15ms;极线误差≤1px。
-- **失败**:单目+演示先验;再失败→纯 2D;不进入 E33/E34。
+- **目的**:证明 SAVV 能在离线数据上校准地判断成功/失败/子目标。
+- **设计**:8–12 个多阶段放置/收纳任务(ArrangePlates、StackBowls、StoreCups、PlacePhotoFrame、ToolboxStorage、PackPhone、OrganizePencilCase、OrganizeStationery、FruitCollection、ColorArrangement 等);2–5k episode;自动阶段分割+问题生成;比较零样本 VQA、LoRA、线性 probe、融合;消融 SoM/2 帧/多相机/负例。
+- **指标**:AUROC、balanced acc、ECE、FPR、子目标 acc、probe AUROC、VQA 增量 p99、覆盖度 `cov(C)`。
+- **闸门**:AUROC≥0.90;balanced acc≥0.85;ECE≤0.10;FPR≤5%;子目标 acc≥0.85;probe AUROC≥0.80;VQA 增量 p99≤30ms;cov(C)≥0.9。
+- **失败**:probe-only;或仅 episode 末校验;仍失败→SAVV 不进主路径。
 
-### E33 放置场/稳定 critic(0.5 GPU·天)
+### E38 在线 A/B(0.5 GPU·天+机时)
 
-- **目的**:验证 `F_place` 与稳定 critic。
-- **设计**:8 个刚性任务;10k 仿真放置;500 真实终帧+50 扰动试验;比较启发式支撑多边形;消融 `S_demo`/`S_free`/`S_contain`;calibration curve。
-- **指标**:AUC、ECE、top-1 放置成功率、倾倒率、间隙误差、推理延迟。
-- **闸门**:AUC≥0.80;ECE≤0.10;top-1 +10pt;倾倒−30%;延迟≤2ms。
-- **失败**:启发式支撑+间隙;仿真只做排序。
+- **目的**:验证 SAVV 对成功率/步骤分/延迟的联合影响。
+- **设计**:5 臂(BL-22 MPT / +probe / +zero-shot VQA / +SAVV / +SAVV+LIR)×8 任务×30 episode;同一初始分布;记录成功/步骤/retry/false stop/恢复/p99/抖动。
+- **指标**:成功率、步骤分、false stop、重试、恢复成功率、p99、抖动、VQA 调用数。
+- **闸门**:+3pt 成功率;−5% 步数;false stop≤2%;恢复≥50%;p99≤150ms;抖动<20ms。
+- **失败**:关闭早停,仅 failure detection;或只在阶段边界做 VQA。
 
-### E34 PSV 在线 A/B(0.5 GPU·天+机时)
+### E39 语言鲁棒性(0.3 GPU·天)
 
-- **目的**:验证闭环放置的成功率/步骤分/延迟。
-- **设计**:4 臂(BL-17/+M3D/+PSV/+MPT)×8 任务×30 episode;随机初始状态;同一初始分布;记录成功/步骤/重试/倾倒/延迟。
-- **指标**:成功率、步骤分、重试次数、倾倒率、p99、抖动、恢复成功率。
-- **闸门**:成功率+5pt;步骤分不劣;重试≤1.2;倾倒−30%;p99≤150ms;抖动<20ms。
-- **失败**:PSV 关;保留 M3D 开环;或只对高置信任务启用。
+- **目的**:验证 LIR 是否值得保留。
+- **设计**:32 任务×10 改述×3 seeds;canonical/paraphrase/ASR-noise/指代歧义;比较 I-18、LIR、LIR+属性 VQA;报告对象词汇/规划层失败分解。
+- **指标**:相对 canonical 成功率下降、歧义消解率、canonical 回退、延迟。
+- **闸门**:下降≤10pp;歧义消解≥0.9;canonical 回退≤2pt。
+- **失败**:并入 I-18,不做推理时改写。
 
-### E35 R2S-PT 校准/五轴压力(0.5 GPU·天)
+### E40 全 32 任务 A/B(1.0 GPU·天+机时)
 
-- **目的**:验证 sim 排序/硬负例是否可迁移。
-- **设计**:8 任务×20 episode×5 轴(本轮操作化分类:任务/物体/干扰/背景/语言);sim vs real 排序;硬负例训练消融;失败模式覆盖。
-- **指标**:Spearman ρ、硬负例带来的成功率增益、失败模式覆盖率、sim-real 差距。
-- **闸门**:ρ≥0.7;硬负例+3pt;否则仿真只做排序。
-- **失败**:不做阈值;只做数据增强/压力测试。
-
-### E36 全 32 任务 A/B(1.0 GPU·天+机时)
-
-- **目的**:验证全栈是否值得上主路径。
-- **设计**:BL-17 vs BL-21;3 seeds/robots;32 任务;按任务族分层报告;延迟/抖动/步骤分。
-- **指标**:平均成功率、步骤分、任务族回退、p99、抖动、可信度日志。
-- **闸门**:成功率+3pt;步骤分+2;无任务回退>5pt;p99≤150ms;抖动<20ms。
+- **目的**:验证 SAVV 是否值得上主路径。
+- **设计**:BL-22 vs BL-25;3 seeds/robots;32 任务;按任务族分层;报告成功率/步骤分/族回退/p99/抖动。
+- **指标**:平均成功率、步骤分、任务族回退、false stop、恢复、p99。
+- **闸门**:+3pt 成功率;−5% 步数;无族回退>5pt;p99≤150ms。
 - **失败**:按族回退;保留最佳子集;不强行全量。
+
+### E41 校验压力/主动 re-look(0.3 GPU·天)
+
+- **目的**:验证五轴分布偏移下的校准与 re-look 收益。
+- **设计**:5 轴(位置/干扰/背景/未见物体/人为扰动)×8 任务×20 episode;测 VQA FPR/FNR、re-look 增益与成本、漂移。
+- **指标**:FPR、FNR、re-look 成功率增益、每子目标额外步数、ECE 漂移。
+- **闸门**:FPR≤8%;FNR≤20%;re-look≥2pt;成本≤1 步/子目标。
+- **失败**:VQA 只做 failure detection;不做主动 re-look。
 
 ### 继承闸门
 
 - E9→A12(检索);E10 通道审计(含 wrist-cam 缺口);E15 轴级记分卡;E16→A13;E28–E31 继续(R11 的 V_φ/VACA/协同边/审议);E24/E25/E26 已过,E27 已失败。
+- E32–E36(R12 MPT)仍未写入结果,继续挂起;E37 可先于它们跑,因为 SAVV 也服务于 PSV 的语义 VERIFY。
 
 ---
 
-## 10. 优先级矩阵 v12
+## 10. 优先级矩阵 v13
 
 | 优先级 | 创新点 | 确定性 | 预期影响 | 资源 | 闸门 |
 |---|---|---|---|---|---|
-| P0 | **I-26 M3D 度量 3D 放置场** | 中高(标定可用,映射待验) | 高(放置精度/召回) | 中(1–2 GPU·天+2 周) | E32/E33 |
-| P0 | **I-28 PSV 放置闭环** | 高(状态机+现有信号) | 高(成功率+步骤分) | 低(0.5–1 GPU·天+1 周) | E34 |
-| P0 | I-21 RAMP-D3 | 中高(继承 RAMP-D) | 高 | 低 | E32/E33 |
-| P0 | I-22 VACA-3D | 中(依赖 E29) | 高(条件) | 中 | E29/E34 |
-| P0 | I-11 治理双轨 | 高(继承) | 高(可信度) | 低 | E34 |
-| P0 | I-5 预算/热降级 | 高(继承) | 高(延迟合规) | 低 | E34/E36 |
+| P0 | **I-29 SAVV** | 中(离线证据强,在线待验) | 高(成功率+步骤分) | 中(1 GPU·天+1–2 周) | E37/E38/E41 |
+| P0 | **I-26 M3D** | 中高(标定可用,映射待验) | 高(放置精度/召回) | 中(1–2 GPU·天+2 周) | E32/E33 |
+| P0 | **I-28 PSV** | 高(状态机+现有信号) | 高(成功率+步骤分) | 低(0.5–1 GPU·天+1 周) | E34/E38 |
+| P0 | I-21 RAMP-D3 | 中高(继承 RAMP-D) | 高 | 低 | E32/E33/E38 |
+| P0 | I-22 VACA-3D | 中(依赖 E29) | 高(条件) | 中 | E29/E38 |
+| P0 | I-11 治理双轨 | 高(继承) | 高(可信度) | 低 | E38 |
+| P0 | I-5 预算/热降级 | 高(继承) | 高(延迟合规) | 低 | E37/E38/E40 |
 | P0 | I-13 九机制 | 高(继承) | 高 | 低 | 继承 |
-| P0 | I-3 接触推断 | 高(继承) | 高 | 低 | E34 |
+| P0 | I-3 接触推断 | 高(继承) | 高 | 低 | E38 |
+| P1 | **I-30 LIR** | 中(证据强,范围条件) | 中高(语言泛化) | 低(0.3 GPU·天) | E39 |
 | P1 | I-27 R2S-PT | 中(sim gap) | 高(硬负例/校准) | 高(3–5 GPU·天+2 周) | E33/E35 |
-| P1 | I-12 3D 检索 | 中高 | 中高 | 低 | E32 |
-| P1 | I-10 评分 | 高 | 中高 | 低 | E33/E34 |
-| P1 | I-8 稳定头 | 高 | 高 | 低 | E33 |
-| P1 | I-23 V_φ | 中高 | 中高 | 中 | E28/E33 |
+| P1 | I-23 V_φ | 中高 | 中高 | 中 | E28/E33/E37 |
 | P1 | I-24 双臂边 | 高 | 中 | 低 | E30 |
+| P1 | I-12 3D 检索 | 中高 | 中高 | 低 | E32 |
 | P1 | I-4′ 分层 | 中高 | 高 | 中 | E29 |
-| P1 | I-20/I-18/I-19/I-17/I-15/I-1/I-6 | 高 | 中高 | 低 | 继承 |
-| P3 | I-25 两轮审议 | 中高 | 中 | 低 | E31(未跑则退役) |
+| P1 | I-10 评分 | 高 | 中高 | 低 | E38/E40 |
+| P1 | I-8 三头 | 高 | 高 | 低 | E37 |
+| P1 | I-20/I-18/I-19/I-17/I-15/I-1/I-6 | 高 | 中高 | 低 | 继承/E39 |
 
-**变化 vs R11**:新增 I-26/27/28;I-21/I-22/I-12/I-10/I-8/I-23/I-5/I-24/I-3 升级;退役 I-14/I-16;I-25 降 P3;活跃 22→23(核心 22+观察 1)。
+**变化 vs R12**:新增 I-29(P0)/I-30(P1);退役 I-25;I-8/I-28/I-21/I-10/I-5/I-18/I-1/I-23/I-11/I-6/I-3 升级;活跃 23→24。
 
 ---
 
-## 11. 风险登记簿 v12(增量,继承项略)
+## 11. 风险登记簿 v13(增量,继承项略)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-3D-1 相机名/标定映射不一致**(API `cam_left_high` vs 数据集 `head_stereo_left`;左右主点不同) | M3D 深度/位姿系统性偏差 | E32 先验;极线/重投影自检;失败→单目+演示先验 |
-| **R-3D-2 透明/反光/可变形深度噪声** | 放置场/稳定 critic 失准 | 只对刚性任务启用 3D;透明任务回 2D;多帧融合 |
-| **R-3D-3 sim2real gap** | 稳定 critic 在错误世界自信 | E35 Spearman 闸门;只做排序/硬负例;不做阈值 |
-| **R-3D-4 延迟/显存** | p99 超限/多端口爆显存 | 3D 5–10Hz;320×240;共享后端;量化;热降级 |
-| **R-3D-5 单模型/规则口径** | 被判非单模型/仿真违规 | 离线 sim;共享 trunk+头;规则邮件确认;失败→纯 2D |
-| **R-3D-6 步骤分/重试** | 成功率升但步骤分降 | PSV 一次恢复上限;E34 双指标;阈值按步骤分调 |
-| **R-3D-7 成功-only 偏差** | 稳定 critic 只见过成功 | sim 硬负例+真实扰动;校准;失败→启发式 |
-| **R-3D-8 多端口状态串扰** | 结果不可信 | 每端口 state;reset 彻底;并发压测 |
-| **R-3D-9 规则文档不可读** | 评分/延迟/单模型未知 | 邮件问询;保守合规;规则更新即重评 |
-| **R-3D-10 榜单缺失** | 无法校准头部差距 | 只作工作假设;不把<30%当事实;监控发布 |
-| (继承)R11 全部 | — | 同 R11;VACA 失败→α≡1 二元门;I-25 失败→关 |
+| **R-V-1 VQA 幻觉/域偏移** | 假成功/假失败;跨背景/干扰/未见物体掉点 | SoM+MPT 物体 ID、2 帧、跨视角一致性、负例挖掘、按族校准;E37/E41;失败→probe-only |
+| **R-V-2 早停假成功** | 成功率下降,直接伤主指标 | 命题 11 保守阈值;`q_task+q_stable+关键子目标`三重条件;false stop≤2%;失败→关闭早停 |
+| **R-V-3 校准失效/漂移** | `q_task` 与真实成功失配 | ECE≤0.10;isotonic/temperature;漂移监控;失败→probe-only |
+| **R-V-4 延迟/算力/多端口** | p99 超限;多端口爆显存 | 低频 VQA;共享骨干;批处理/异步;热降级;E37/E38 p99 闸门 |
+| **R-V-5 单模型/规则口径** | VQA judge 被判第二模型/违规 | 共享 trunk+head;零样本;仅 episode 末;邮件确认;失败→probe-only |
+| **R-V-6 Phantom Success/检查器自身失败** | 检查器报成功但实际失败 | 近似成功/错误状态负例;held-out 校准;人工抽检;命题 12 上界;E37/E41 |
+| **R-V-7 语言过拟合/改述** | 训练集刷高、测试集掉 | LIR 条件支线;改述/ASR 噪声;canonicalization;歧义 VQA;E39;失败→并入 I-18 |
+| **R-V-8 checklist/阶段分割错误** | 问题问错/覆盖面不足,假成功上界失效 | 自动分割+覆盖度 `cov(C)`+人工抽检;回退通用谓词;E37 |
+| **R-V-9 多端口状态/缓存串扰** | 端口间答案/历史污染 | 每端口 state;reset 彻底;VQA 缓存隔离;并发压测;E38 |
+| **R-V-10 公开任务过拟合/数据泄漏** | 五轴泛化掉点 | held-out 任务/物体/背景;五轴压力;不把公开榜单当训练信号;E40/E41 |
+| **R-V-11 音频误解** | 为不存在的通道写 ASR/TTS,死代码/违规 | 明确不做 ASR/TTS;语音只走文本侧 LIR;接口事实 F90 复核 |
+| (继承)R-3D-1..10 | 相机映射/透明/sim gap/延迟/单模型/步骤分/成功-only/多端口/规则/榜单 | 同 R12;MPT 失败→单目/启发式/PSV 关;不把 3D/仿真写进主路径直到过闸 |
 
 ---
 
 ## 12. 下轮迭代议程
 
-1. **E32(0.2 GPU·天)→ A31 前置**:标定/相机映射/深度/位姿/召回/延迟;失败即降级。
-2. **E33(0.5)→ A31/A32**:放置场+稳定 critic;失败→启发式。
-3. **E34(0.5+机时)→ A33**:PSV 四臂 A/B;失败→PSV 关。
-4. **E35(0.5)→ A32**:sim 排序/硬负例/五轴;失败→只排序。
-5. **E36(1.0+机时)→ A34**:32 任务 A/B;失败→按族回退。
-6. **规则/数据**:读飞书手册;邮件问相机映射、深度/3D、单模型、延迟、步骤分、N;下载 8–12 放置任务;监控 leaderboard/runs。
-7. **基座选型**:优先评估 WLA-1.0-Base(Apache-2.0,64 任务)与 VLA-0(空间语义,非商用许可);冻结骨干+小头,先跑通接口与延迟。
-8. **修剪**:E32 失败→单目;E33 失败→启发式;E34 失败→PSV 关;E35 失败→只排序;E36 失败→族级回退;I-25 未跑 E31→退役。
-9. **资源**:E32–E36 合计约 2.7 GPU·天(离线)+机时;可并行;先离线后在线,避免机时浪费。
+1. **E37(0.5 GPU·天)→ A35**:8–12 任务离线校验;先跑通阶段分割/checklist/VQA logits/probe;闸门不过→probe-only。
+2. **E38(0.5+机时)→ A37**:5 臂 A/B;先 BL-22 vs BL-25;false stop/步骤分/p99 同时看;失败→关闭早停。
+3. **E39(0.3)→ A36**:32 任务×10 改述;失败→并入 I-18。
+4. **E40(1.0+机时)→ A37**:全 32 任务 A/B;失败→按族回退。
+5. **E41(0.3)→ A38**:五轴压力+re-look;失败→VQA 只做 failure detection。
+6. **规则/数据**:读飞书手册;邮件问单模型定义(共享骨干 VQA 是否算第二模型)、步骤分公式、延迟上限、N、是否允许深度/3D/离线仿真/音频;下载 8–12 任务;监控 leaderboard/runs。
+7. **基座选型**:优先 WLA-1.0-Base(Apache-2.0,64 任务);若 ER-1 不便做 VQA,再评估 VLA-0(Qwen2.5-VL,VQA 原生,但 CC BY-NC-SA);**不要在同一提交里混两个策略**,除非规则确认;先跑通接口/延迟/VQA logits。
+8. **按闸门修剪**:E37 失败→probe-only/仅 episode 末;E38 失败→关早停;E39 失败→LIR 并入 I-18;E40 失败→族级回退;E41 失败→VQA 只做 failure detection;规则判第二模型→共享骨干/零样本/仅 episode 末。
+9. **资源**:E37–E41 合计约 **2.6 GPU·天**(离线)+机时;可并行;先离线后在线,避免机时浪费;E32–E36 仍按 R12 计划另行推进。
 
 ---
 
 ## 13. 本轮结论
 
-**一句话押注**:最值得押注的是 **MPT——用头部双目/腕部相机构建物体级度量 3D 放置场,用 real2sim 放置孪生生成稳定/倾倒硬负例,用 place–settle–verify 闭环把放置成功率与步骤分同时抓住**。它覆盖 32 项任务中最广的放置/入位终局(约 25/32),直击纯 2D VLA 最薄弱的度量环节;模型无关、可降级、可叠加到任何强基座,且不把全部赌注压在尚未验证的 VACA 上。
+**一句话押注**:最值得押注的是 **SAVV——用 MPT 的物体图/掩码做 grounded VQA,用基座激活上的线性 progress probe 做高频监控,用校准融合与风险敏感阈值同时抓住成功率与步骤分;它是模型无关的「语义孪生」,与 R12 的 MPT「度量孪生」互补,且不依赖不存在的音频通道**。
 
-**最大风险**:3D 标定/相机映射与 sim2real 保真度可能同时不达标;若 E32 深度 MAE>10mm 或放置召回<0.6、E35 Spearman<0.4、E34 步骤分下降>2 或 p99>200ms,立即降级到「单目+演示先验+启发式 PSV」,不把 3D/仿真写进主路径。
+**最大风险**:VQA 的幻觉/域偏移与「早停假成功」可能同时发生;若 E37 AUROC<0.80 或 ECE>0.15、E38 false stop>3% 或步数反升、E41 FPR>10%,立即退化为「probe-only + failure detection」,不做早停;若规则把校验器判为第二模型,退化为共享骨干/零样本/仅 episode 末校验。**可观测前兆**:VQA 在背景/干扰/未见物体上 FPR 明显上升,或 `q_task` 与真实成功严重失配。
 
-**与前轮的差异**:R11 的核心是「计划 vs 自由的仲裁」;R12 的核心是「度量 3D 放置层」。R12 不推翻 R11,而是把 R11 的 VACA 从「唯一大升级」降为「条件启用的仲裁层」,把资源转向可独立裁决、覆盖更广、外部证据更强的 3D/放置闭环。
+**与前轮的差异**:R12 的核心是「度量 3D 放置层」,解决「放得准不准、稳不稳」;R13 的核心是「语义校验层」,解决「任务完成没有、该不该停、失败退哪步」。R13 不推翻 R12,而是把 MPT 从「几何正确」升级为「任务完成」,并用 LIR 把「语音交互」在无音频 API 下降级为文本侧鲁棒性支线。
 <!-- ARTIFACT:END -->
