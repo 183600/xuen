@@ -327,13 +327,9 @@ def _parse_prompt_config(raw, section):
 
 
 def _parse_workspace(value: Any) -> str:
-    """工作区路径：只接受字符串标量（数值按十进制转成字符串）。
-
-    list/dict 等结构化值必须报错，否则运行期会直接创建名为 "[]" 的目录；
-    YAML 的 !!binary / !!set 同理，str() 后只会得到 Python repr。
-    """
-    if value is None:
-        return ""
+    """workspace 字段：字符串原样返回，数字标量转成字符串；
+    list/dict/bytes/set 等结构化类型必须带字段名报错，
+    不能 str() 成 Python repr（如 b'ws'、[]、{'ws'}）。"""
     _reject_non_text(value, "workspace")
     if isinstance(value, str):
         return value
