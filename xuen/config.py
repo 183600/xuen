@@ -89,6 +89,21 @@ def _reject_non_text(value: Any, key: str) -> None:
         raise ValueError(f"{key} 必须是字符串")
 
 
+def _parse_workspace(value: Any) -> str:
+    """工作区路径：只接受字符串标量。
+
+    list/dict（YAML 结构化值）与 bytes/set（!!binary / !!set）必须带
+    字段名报错，不能 str() 成 Python repr 后当成路径使用；数字标量
+    转成字符串，None 视为未设置。
+    """
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict, bool)):
+        raise ValueError("workspace 必须是字符串")
+    if value is None:
+        return ""
+    return str(value)
+
+
 def _parse_int(value: Any, key: str) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{key} 必须是整数")
