@@ -527,13 +527,5 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If value is None/list/dict，或 YAML 的 !!binary/!!set
-            （bytes/set）：str() 只会得到 Python repr（如 "[]"、"b'ws'"、
-            "{'ws'}"），绝不能当成工作区路径用。
     """
-    if value is None or isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    _reject_non_text(value, "workspace")
     return str(value).strip()
