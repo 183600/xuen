@@ -527,6 +527,10 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If the value is not a scalar (list/dict/bytes/set),
+            so it can never be str()-ed into a Python repr.
     """
     _reject_non_text(value, "workspace")
     if isinstance(value, (list, dict)):
