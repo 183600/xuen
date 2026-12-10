@@ -527,14 +527,7 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If value is not a string, int, or float (e.g. list, dict, bytes, set).
     """
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, (int, float)):
-        return str(value).strip()
-    raise ValueError("workspace 必须是字符串")
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace")
+    return str(value).strip()
