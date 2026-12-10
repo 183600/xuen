@@ -83,9 +83,9 @@ def _parse_str(value: Any, key: str | None = None) -> str:
 
 
 def _reject_non_text(value: Any, key: str) -> None:
-    """拒绝 YAML 的 !!binary / !!set 以及 list/dict：它们不是字符串，
-    str() 后只会得到 Python repr，必须带字段名报错。"""
-    if isinstance(value, (bytes, bytearray, set, frozenset, list, dict)):
+    """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
+    str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
+    if isinstance(value, (bytes, bytearray, set, frozenset)):
         raise ValueError(f"{key} 必须是字符串")
 
 
@@ -527,6 +527,12 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is a structured type (list/dict/bytes/set)
+            that must not be str()-ed into a Python repr.
     """
     _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
     return str(value).strip()
