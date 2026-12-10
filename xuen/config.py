@@ -522,15 +522,23 @@ def find_config_path(path: Optional[str] = None) -> str:
 def _parse_workspace(value: Any) -> str:
     """Parse workspace config value to a string.
 
+    Accepts plain strings and scalar numbers (int/float), which are converted
+    to stripped strings. Rejects structured values (list, dict, bytes, etc.)
+    that would be silently turned into Python repr strings.
+
     Args:
         value: The raw config value for workspace.
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is a structured type (list, dict, bytes, etc.).
     """
     if isinstance(value, str):
         return value.strip()
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
-    _reject_non_text(value, "workspace")
+    if isinstance(value, (int, float)):
+        return str(value).strip()
+    if isinstance(value, (bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace 必须是字符串")
     raise ValueError("workspace 必须是字符串")
