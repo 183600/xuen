@@ -3,201 +3,205 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL25 参赛创新研究(灵感循环 R25 · 强化学习训练 / 比赛策略 / 模仿学习)· session v3 · 第 25 轮
+# UB-V3-RL26 参赛创新研究(灵感循环 R26 · 任务规划 / ROS / 四足机器人)· session v3 · 第 26 轮
 
-**本轮随机灵感词**:强化学习训练、比赛策略、模仿学习
-**上一轮基础**:UB-V3-RL24(灵感词:协同控制/三维感知/创新点挖掘)。事实库 F1–F182、痛点 P-1~P-80、清单 I-1~I-55(43 项活跃、P0 15/P1 26/P2 2、冻结 2)、假设 A1–A75、协议 E0–E77、风险登记簿全部继承;本轮只做「增量核实→四镜头挖掘→词汇交叉→深化/修剪」,不推倒重来。
+**本轮随机灵感词**:任务规划、ROS、四足机器人
+**上一轮基础**:UB-V3-RL25(灵感词:强化学习训练/比赛策略/模仿学习)。事实库 F1–F192、痛点 P-1~P-83、清单 I-1~I-59(47 项活跃、P0 17/P1 28/P2 2、冻结 2)、假设 A1–A79、协议 E0–E82、风险登记簿全部继承;本轮只做「增量核实→四镜头挖掘→词汇交叉→深化/修剪」,不推倒重来。
 
-**UniBot 指认**:维持宇树科技 UniBot 世界挑战赛(unibot.unitree.com;HF unitreerobotics 数据集群;GitHub unitreerobotics/unibot_submission 三源互证)。本轮复核(2026-12-10):**官网 WAF 已解除**,挑战页/首页/榜单页均正常抓取;GitHub 提交仓 README 与 example_env.py 源码全文可读,接口事实大幅更新(F183–F187/F191);Leaderboard/Runs 仍 Coming Soon(F183)。
+**UniBot 指认**:维持宇树科技 UniBot 世界挑战赛(unibot.unitree.com;GitHub unitreerobotics/unibot_submission;HF unitreerobotics 数据集群)三源互证。本轮复核(2026-12-10):挑战页复核 **32 任务/32,000 episodes/169h/每任务 100 分步骤得分点**;提交六步流程不变;**Leaderboard/Runs 仍 Coming Soon**(webfetch 渲染确认);GitHub 提交仓最后 commit **2026-08-21**(version 2),接口事实 F184–F187/F191 无变化。**HF `unitreerobotics/unibot-v1-challenge` 返回 401=存在但门控**(未登录不可读),挑战数据集本体仍未公开核验;但参赛者文档证实挑战任务=公开的 `G1_Dex1_*` 系列数据集(F195)。
 
-**本轮新增判断(核心)**:R24 的 C3-H 回答「模型怎么变强」;三个灵感词同时指向一条尚未开启的战线——**在单模型规则与固定接口的约束下,「模型之外的分」从哪里来**。四个洞察:
-1. **RL 的正确打开方式是「零训练测试时缩放先行,冻结骨干残差 RL 随后」**:真机训练不可行(选手只有评测时段,评测≠训练);32 任务全量 sim 孪生不现实。证据链:SVA 诊断冻结 VLA **pass@1 33%→pass@32 92%**(2607.03751,F189)——分布里已有成功模式,缺的是「选择」;Reading the Flow 给出零训练似然/似然比打分(2612.08129);RRL-AC 给出冻结 VLA 上的正则化残差块 RL(IQL 式 in-sample+保守 critic,2612.01035);JKO-GRPO 给出 flow 专家的 GRPO 配方(WLA 恰是 ER-Flow/MMDiT,2611.29646);StriPE 证明相位感知 SFT+RL 耦合有效(2612.05221,与 R24 BCP/DME 相位机天然对接)。
-2. **模仿学习的杠杆在数据侧,不在算法侧**:32 任务异质(物体/时长/难度),朴素池化会饱和;ProMix(15M proxy 学任务配比,免全量重训)、ADAPT(演示分支→动作级偏好树,免人工)、VLA-SSD(流专家随机一步自蒸馏,兼治推理延迟与 RL 组方差)都是即插即用配方(F190)。BCP 修正轨迹自蒸馏把 R24 运行时层与本轮 IL 闭环。
-3. **比赛策略第一次有了一手文本依据**:README §6 可信度条款把「逐 step 时延与波动、返回动作统计规律」变成显式考察项(F187);`action_chunk_size` 在 metadata 握手时**固定**(F184/F191)→ R24 命题 61 的 H(φ) 在线自适应在接口层不可行,必须改为「固定 H + 块内保守填充/软截断」;obs_delta_indices 免费时序堆叠,但服务端自建状态缓存更省带宽、更快(F191)。
-4. **接口相机命名变化敲打 S3D 前提**:在线接口是 `cam_left_high/right_high`,数据集是 `head_stereo_left/right`(rectified);「数据集已矫正」≠「在线流已矫正」→ S3D 主路径必须自带在线软件矫正(用数据集标定参数矫正在线帧)(F185)。
+**本轮新增判断(核心)**:R25 回答「分数从哪里来」;本轮三个灵感词共同指向「**分怎么花在刀刃上、坑怎么提前填、上限怎么再抬一档**」。三个洞察:
+1. **任务规划的正确形态不是「加一个 LLM 规划器」,而是「把已有相位机升级成事件触发的算力调度器」**:SEER(2612.09158,F196)在冻结基础模型上证明——98.8% 的周期性规划调用重复当前子目标、74% 的子目标切换发生在完成之前;恒定间隔是浪费,物理事件才是触发器。映射到 UniBot:H 握手固定、块内开环执行(F184/F186),恒定 N 候选 TTS(I-56)与恒定保守填充(I-58)都犯 SEER 指出的同一错误——**在稳定相位浪费算力,在相变瞬间供给不足**。修正:R24 的 BCP 相位机+S3D 状态估计就是现成的「事件源」,零训练把它升级为 N 候选采样与填充门控的调度器(I-60),同时压平均延迟(直接服务可信度条款 F187)与保成功率。弃用「LLM 规划器」:延迟/可信度双风险,且单句任务指令不需要规划分解——相位机已承担规划职能。
+2. **ROS 灵感词的价值在「线束层」工程模式,不在中间件本身**:官方评测是自研 websocket policy 服务,ROS 不入场;可迁移的是 ROS 生态的**生命周期节点/看门狗/确定性执行器**模式与「中间件即线束层」思想(2606.09416,F198)——全部并入 I-58 的服务栈,不设独立创新项。ROS2SmolVLA(2608.23320)的工业部署模式(小模型+中间件+动作服务)为 I-58 的 N 端口共享后端提供旁证。
+3. **四足机器人的正确迁移是「方法论」不是「形态」**:足式 sim-to-real 的成熟配方——**特权教师(仿真内全知状态)→学生(板载观测)蒸馏+大规模并行仿真+自适应重置采样(SGS,2610.12465,F199)**——正是 I-57 残差 RL 缺的训练基建;且 Unitree 官方 IsaacLab 资产库 `unitree_sim_isaaclab_usds`(免费非门控,2026-12-03 更新,含 G1 Dex1 arm_reach 任务/URDF/策略/F200)提供现成沙盘,免自建数字孪生。弃用「四足运动控制迁移」:V1 是桌面操作,lower_body 15 维观测仅作上下文,运动控制不进场。
+4. **竞争情报第一次有了实物**:榜单虽 Coming Soon,但两个真实参赛方案公开——头部级 **ezhoureal/lingbot-vla-v2-unibot-lora**(6.3B VLA,Qwen3-VL-4B 骨干+动作专家,LoRA r64 仅 65M 可训参,32 任务全量 33,276 episodes,单卡 4090 训 10K steps val 0.085,**H=50**,状态相对动作,F194);底部级 **palontologist/unibot-muscle-memory**(80 万参数 looped-transformer,**纯本体+语言无视觉**,H=8,17 任务 BC,F195)。后者 MODEL.md 披露的部署暗坑(pivot 非零均值/全局归一化/paraphrase 扩增)与两端 H 档位(50 vs 8)直接反哺 I-58/I-59,形成 **I-62 CIA 竞争情报审计**(P0,便宜且必做)。
 
-统一主题:**TIC-H——测试时缩放 × 模仿数据 × 比赛工程(Test-time-scaling × Imitation-data-curation × Competition-engineering)**。一句话:R24 让模型变强,R25 让分数变高——先零训练拿 pass@k 的选择增益(I-56 TVS),再用配比/偏好/自蒸馏抬高 IL 底座(I-59 DIL),然后在冻结骨干上小步残差 RL(I-57 RCRL),全程用比赛工程(I-58 PCS)守住可信度、延迟与固定-H 红线。**关系**:I-56 是当周可验证的免费增益;I-57 是 I-56 触顶后的第二波,其 critic 反哺 I-56 打分;I-59 是 I-55 COT 的训练配方升级;I-58 是所有线的交付闸门。**与 R24 的关系**:TIC-H 是 C3-H 的「分数放大器」,全部挂在同一套相位/角色/3D 标签上,不是新孤岛。
+统一主题:**EHP-H——事件调度 × 线束工程 × 特权蒸馏(Event-scheduling × Harness-engineering × Privileged-distillation Hierarchy)**。一句话:R25 建立了分数放大层 TIC-H,R26 给它装上「调度器(I-60 把 N 花在相变处)+接地线(I-62 把已知暗坑全部回归)+抬升器(I-61 把四足 sim-to-real 方法论搬进残差 RL)」。**关系**:I-60 是 I-56 的调度升级(当周可验证,主押注);I-61 是 I-57 的训练升级(E79 通道内对照);I-62 是全栈交付前的必要条件审计;I-58 吸收 ROS 线束模式后仍是所有线的闸门。全部挂在 R24 相位/角色/3D 标签与 R25 TTS/RL/IL 三线上,不是新孤岛。
 
-**重大更新(R25 外部核查,检索日期 2026-12-10,来源见产物区 F183–F192)**:
-①官网恢复可访问(R24 曾被 WAF 拦截):挑战页/首页复核 32 任务/32,000 episodes/169h;首页明确「**单模型、多任务通用性能**」定位与「平均成功率+步骤分」双指标;提交流程六步(注册→登录→提交模型→申请测试→本地部署 API→自动评测→实时上榜);Leaderboard/Runs 仍 Coming Soon(F183)。
-②GitHub unibot_submission README 全文:policy class 三成员(metadata/get_action/reset);control_space joint/ee 互斥;obs_delta_indices 决定传输键集+时序堆叠(offsets ≤0、严格递增、不足补首帧);image_resize 由评测端 resize;action_chunk_size≥1 **握手固定**;token 握手+逐步双校验(hmac);评测=N 台真机随机顺序,须暴露 **8765 起连续 N 端口且数目精确等于 N**;官方给出两种部署(每端口独立进程 / 共享后端转发+状态隔离)(F184)。
-③观测/动作目录源码核验(example_env.py):四相机 `cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` 480×640×3 uint8;双臂 7+7、双 ee pose 6+6(base 系 xyz+rpy)、双夹爪 1+1、lower_body 15、language(无时轴,offsets 必须 [0]);动作 shape=(T_a,*spec)、float32 硬校验;**块内 T_a 步全执行完才再次调用 get_action**(开环 H 步)(F185/F186/F191)。
-④可信度条款(README §6):评测全程记录每 step 响应时延及其波动、返回动作统计规律,可能随结果一并公示→「交互质量」是显式计分面(F187)。
-⑤RL/TTS/IL 文献(2026-11/12,arXiv):RRL-AC/LS-MBPO/JKO-GRPO/EXPLORE/StriPE/System 0.5(F188);Reading the Flow/SVA/LBLP/ADS/ELASTIC/Causal-History TTS/PreFlight(F189);ProMix/ADAPT/VLA-SSD/Online Residual Imitation/Dataset as Policy(F190)。
-⑥联系方式:challenge_support@unitree.com、Discord、微信、GitHub、HF(F192)。
+**重大更新(R26 外部核查,检索日期 2026-12-10,来源见产物区 F193–F200)**:
+①榜单/运行记录仍 Coming Soon(webfetch 渲染 leaderboard.html 确认);挑战页复核 32/32,000/169 不变,每任务「得分点(满分 100)」步骤分制确认;GitHub 仓 2026-08-21 后无接口变更(F183 复核维持)。
+②HF `unibot-v1-challenge` 401 门控(F193):数据集本体需登录;但 F195 证实挑战任务数据=公开 `G1_Dex1_*` 系列(17/32 任务明细可见),33,276 episodes 另有微差(F194 口径),官方口径 32,000。
+③**参赛者方案一**(F194):ezhoureal/lingbot-vla-v2-unibot-lora(HF,2026-08-02):LingBot-VLA 2.0 = Qwen3-VL-4B-Instruct 骨干+Qwen2 动作专家 MoE(6.3B);LoRA r64/α32(q/v/o_proj,65M 可训)后合并;UniBot G1_Dex1 全量 32 任务 33,276 episodes;10K steps,bf16+fp32-LoRA,**单张 RTX 4090**;joint 空间(双臂 14+夹爪 2+腰 4+底座 3 canonical),臂动作为**状态相对增量(subtract_state)**,meanstd 归一化;**use_length=50(H=50)**,chunk_ret;4090 上 50 步 chunk 约 0.35s;ArrangePlates 开环 MSE 0.229/MAE 0.176;比赛 wrapper 仓(github ezhoureal/unibot_submission)不可公开访问。
+④**参赛者方案二**(F195):palontologist/unibot-muscle-memory(GitHub,2026-10-09):muscle-memory-17t = 单 Transformer 块循环 4 次+每循环嵌入,**800,513 参数**;输入 12 哈希语言 token+4 帧堆叠本体×16 维;输出 H=8×16 维+置信门;CPU 3–5ms/chunk;17/32 任务 BC(17,320 episodes/671 万帧);**每数据集约 5 条 paraphrase+官方任务描述=9–11 种表述随机采样**;episode 级分层 8% 验证;**全局 z-score(全方差律池化)**——因评测端只给句子不给任务 id;**action.pivot 输出池化均值而非零(demos 非零均值,维度 4/6≈0.15/0.74,置零会命令 demo 从未出现过的姿态)**;验证 MAE 0.0713 rad;自评成功率近零(无视觉),靠回放轨迹片段攒步骤分;下一步清单:视觉(32 任务视频约 796GB)是单点最高价值、补 15 任务(本体约 9.6GB)、ee 空间(需 G1 URDF FK)、置信门控重规划。
+⑤SEER(2612.09158,2026-12-05,F196):免训练事件触发重规划,冻结规划/执行模型;Kalman 滤波物体状态估计;**98.8% 周期规划调用重复当前子目标、74% 子目标切换 premature**;物理状态决定何时查询。
+⑥HiRoC(2608.05999,F197):层次化后训练=规划器分解子目标+子目标条件化执行器 RL+执行器先对齐规划器子目标再 RL——与我们「DME 相位标签作子目标条件化残差 RL」设计同构,免规划器成本。
+⑦ROS2SmolVLA(2608.23320)+Harness Engineering(2606.09416,F198):小 VLA 的 ROS 2 工业部署模式;「机器人中间件=线束层」——比赛专属胶水收敛到一个可审计适配层,模型本体不碰。
+⑧SGS/平衡数据饮食(2610.12465,2026-10-08,F199):大规模并行 sim RL 的**成功引导采样**——把重置分布集中在「当前成功率中段」配置,治均匀采样的学习信号浪费;可直接用于 I-57 sim 训练与 I-59 演示加权。
+⑨**Unitree 官方 sim 资产**(F200):HF `unitree_sim_isaaclab_usds`(免费非门控,2026-12-03 更新,5582 文件,4913 下载):IsaacLab 资产+G1 Dex1 变体 arm_reach 任务+actor 策略+URDF+config——I-61 的免费沙盘与起点。
+⑩S²-VLA(2606.27872):信念状态自适应注意力治长时程累积误差——相位自适应融合方向旁证(F197/F196 同族)。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R24;本轮记 **R25**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R25;本轮记 **R26**。
 
 ## 0. 本轮方法
 
-1. **增量核实**:官网三页+GitHub README/源码+HF 数据集清单+arXiv API 文献检索;所有外部事实带来源与检索日期(F183–F192)。R24 的 WAF 判断已退役,官网恢复轮询。
-2. **四镜头挖掘(IM-4)**:每个灵感词过四道镜头——**痛点**(P-81~P-83)、**免费资产**(32k 演示/冻结 flow expert 的多候选采样能力/官方微调通道/N 端口接口)、**接口**(obs_delta_indices/image_resize/固定 H/N 端口/token/可信度条款)、**证据**(SVA pass@k/Reading the Flow/RRL-AC/JKO-GRPO/StriPE/ProMix/ADAPT/VLA-SSD/ADS)。四镜头全过才深化。
+1. **增量核实**:官网三页(webfetch 渲染)+GitHub README/commit 历史+HF 数据集 API(官方门控/参赛者公开)+arXiv API 文献;全部带来源与检索日期(F193–F200)。R25 的接口事实(F184–F187/F191)经 commit 历史复核维持。
+2. **四镜头挖掘(IM-4)**:痛点(P-84~P-86)×免费资产(相位机作事件源/官方 usds sim 资产/参赛者公开文档的暗坑清单/32k 演示 paraphrase)×接口(固定 H/块内开环/可信度条款/obs_delta_indices)×证据(SEER 98.8%/HiRoC/SGS/ROS2SmolVLA/LingBot 与 muscle-memory 实物)。四镜头全过才深化:I-60/I-61/I-62 全过;「LLM 规划器」「独立 ROS 中间件」「四足运动控制」只过一两道,弃用。
 3. **词汇交叉**:
-   - **强化学习训练**:保留「I-56 零训练 TTS 先行 + I-57 冻结骨干残差块 RL(IQL 式保守 critic+过程奖励)」;弃用「评测时段在线更新参数」(违规风险,R-RULE-2)、「全量 VLM RL 微调」(算力/过拟合)、「视频世界模型 RL」(WMA-0 非商用+算力,LS-MBPO 潜空间替代)、「大 N pass@k」(延迟预算,只到 N≤4)。理由:F188/F189 的证据全部指向「小头+冻结骨干+测试时选择」这条低成本高证据路线。
-   - **比赛策略**:保留「I-58 PCS:固定 H 消融选型+块内保守填充+恒定延迟服务+统计正则+最小观测声明+金丝雀/灰度」;弃用「H 在线自适应」(接口不允许,F184)、「评测时任何在线学习/参数更新」(R-RULE-2)、「为步骤分盲目加大 H」(开环误差风险,E80 实测)。理由:可信度条款把服务工程变成显式计分面(F187);H 是一次性决策,必须用数据选。
-   - **模仿学习**:保留「I-59 DIL:ProMix 配比+ADAPT 偏好+VLA-SSD 自蒸馏+BCP 修正自蒸馏」;弃用「换 IL 算法重写 action expert」(官方 DiT/ER-Flow 配方已足够,F176)、「无验证的演示全量池化」(异质饱和,F190)。理由:数据侧杠杆便宜、可增量验证、与 COT 直接叠加。
-   - **三词共振**:TTS(I-56)是「不训练的 RL 增益」;残差 RL(I-57)扩分布后,TTS 的候选更多样(治 ADS 的 proposal contraction);数据侧(I-59)抬高候选分布本身;比赛工程(I-58)把三者安全送到计分板。四者共用 DME 相位/角色标签与同一 N 端口服务。
-4. **深化**:新增 **I-56 TVS(P0,本轮主押注)**、**I-58 PCS(P0,交付闸门)**、**I-57 RCRL(P1,第二波)**、**I-59 DIL(P1,COT 配方升级)**;I-54 S3D 增加在线自矫正;I-53 BCP 移交修正轨迹给 I-59、H(φ) 语义移交 I-58;I-55 COT 训练配方并入 I-59;I-44 R-Grid 获恒定延迟/统计正则;I-52 SHD 与 RL 残差限幅的词典序关系明确。活跃 43→**47**(P0 17,P1 28,P2 2;冻结 2 维持)。
-5. **修剪**:命题 61 的 H(φ) 在线自适应→改为固定 H+块内保守填充(I-58);I-51/I-50/I-46 接线维持 R24;弃用清单见词汇交叉;冻结 I-22/I-27 维持;WMA-0/全量 VLM RL/在线更新/大 N 全部不进主线。
+   - **任务规划**:保留「I-60 ETS:相位机升级为事件触发算力调度器(N 候选采样/保守填充门控/语言条件刷新都由物理事件驱动)」;弃用「LLM/VLM 规划器分解子目标」(单句任务+延迟+可信度,SEER 证明周期性调用本身就是错的,相位机已承担)、「周期性重规划」(同上)。理由:F196 一手数据;接口 F184 固定 H 使「规划」只能发生在块边界,事件调度是唯一正确的算力分配形态。
+   - **ROS**:保留「并入 I-58:生命周期看门狗+确定性执行器+线束层适配器审计(比赛胶水全部隔离在一个可审计文件,模型不碰)」;弃用「在交付栈中引入 ROS 2」(官方接口是自研 websocket,ROS 无评分收益、徒增依赖与延迟)。理由:F184 接口一手事实;F198 只借思想不借实现。
+   - **四足机器人**:保留「I-61 PTS:特权教师(仿真内真物体位姿/接触标签)→学生(板载观测)残差蒸馏+SGS 自适应重置采样+官方 usds 资产作沙盘」;弃用「四足运动控制/步态迁移」(桌面任务无关)、「纯 sim 端到端 RL」(R-RULE 与 sim-real gap,只作初始化)。理由:F199/F200;足式 sim-to-real 方法论是其最大遗产,恰好补 I-57 的训练基建。
+   - **三词共振**:任务规划给「何时花算力」(I-60),四足给「怎么把算力变能力」(I-61 的特权蒸馏),ROS 给「算力怎么安全送达」(I-58 线束);I-62 用竞争情报校准三者;全部复用 DME 相位标签与 N 端口服务栈。
+4. **深化**:新增 **I-60 ETS(P0,本轮主押注)**、**I-62 CIA(P0,交付审计)**、**I-61 PTS(P1,I-57 训练升级)**;I-56 的 N 由 I-60 调度(恒定 N 退役);I-58 吸收 ROS 线束/看门狗,H 消融扩展到 {8,16,32,50};I-59 增补 paraphrase 扩增标准(9–11 表述)与 SGS 式演示加权;I-57 获 usds 沙盘与特权蒸馏双升级。活跃 47→**50**(P0 19,P1 29,P2 2;冻结 2 维持)。
+5. **修剪**:恒定 N 采样→被 I-60 事件调度替代(I-56 本体保留);H(φ) 在线自适应维持 R25 退役;新增弃用:LLM 规划器、独立 ROS 中间件项、四足运动控制、评测期任何形式规划器调用;冻结 I-22/I-27 维持;WMA-0/全量 VLM RL/在线更新维持不进主线。
 
-## 1. 新增痛点(P-81~P-83,接 R24 的 P-1~P-80)
+## 1. 新增痛点(P-84~P-86,接 R25 的 P-1~P-83)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-81 RL 空白与错误打开方式:全栈零 RL,但真机/全量 sim 都不可行** | 全栈 R1–R24 均为 IL+运行时约束;选手只有评测时段(评测≠训练,F184);32 任务全量数字孪生不现实;SVA 诊断 pass@1 33%→pass@32 92%(F189);RRL-AC/JKO-GRPO/LS-MBPO 证明冻结骨干小步 RL 可行(F188) | 策略分布里有成功模式但 pass@1 拿不到;直接上 RL 的三个经典错误(真机在线训练/全量重训/视频世界模型)在本赛事约束下全部不可行或违规。正确路径:先零训练 TTS 拿「选择增益」,再冻结骨干残差 RL 拿「探索增益」。 |
-| **P-82 可信度条款与固定 H:服务工程变成计分面,而 H 一次性定死** | README §6 时延波动+动作统计可能公示(F187);action_chunk_size 握手固定、块全执行完才再调用(F184/F186);N 端口精确匹配、共享后端须自管并发与状态隔离(F184);6B VLM 推理 p95 未实测(R24 遗留) | H 选大了开环误差伤成功率,选小了调用频繁放大时延风险;候选 chunk 的 NaN/冻结/异常会进「统计规律」考察;N 端口共享 6B 后端的排队抖动直接踩可信度条款。这是「算法再好也可能输在服务上」的结构性风险。 |
-| **P-83 模仿学习的数据杠杆未用:32 任务异质池化会饱和** | 32 任务覆盖抓取/放置/双手协调、物体/时长/难度异质(F183);ProMix 指出朴素池化性能饱和且 Re-Mix 式全量搜索不可负担(F190);ADAPT 指出轨迹级负反馈会惩罚有效动作(F190);候选冗余(proposal contraction)限制 TTS(F189) | COT(E75)若按均匀配比吃 32k 演示,长尾精细任务(插/细长物)会被大批量简单任务淹没;失败信号被「整条判负」浪费;一步采样与组方差问题影响 RL 与延迟。数据侧三个现成配方(配比/偏好/自蒸馏)一个都没接入。 |
+| **P-84 算力错配:恒定 N/恒定填充在时间轴上均匀撒分,而增益集中在相变瞬间** | SEER:98.8% 周期规划重复当前子目标、74% 切换 premature(F196);I-56 的 pass@k 增益被候选冗余与 (pN−p1) 封顶(F189/R25);H 固定+块内开环(F184/F186);可信度条款惩罚延迟波动(F187) | 稳定相位里 N>1 是纯浪费(基策略在分布内,候选趋同)还抬延迟踩可信度;相变瞬间(approach→grasp、物体被移走、双手交接)恰是 pass@N−pass@1 最大、开环外推最危险的时刻,却只拿到与稳定相位相同的算力。「何时花算力」与「花多少」目前无调度器。 |
+| **P-85 残差 RL 的训练基建缺位:部分可观测+sim-real gap 下,直接 RL 既贵又偏** | I-57(E79)计划直接在板载观测上 IQL;四足领域早已证明特权教师→学生蒸馏+自适应重置采样是 sim-to-real 标准解(F199);官方 usds IsaacLab 资产免费可用(F200)但未接入;DME 过程奖励在 sim 内可由真状态精确计算(零估计误差) | 无特权信息的 RL 要同时学「感知补全」与「控制改进」,样本效率低、奖励估计噪声大;均匀重置采样把预算浪费在已掌握/不可能配置上。足式社区十年学费摆着不抄是浪费。 |
+| **P-86 部署暗坑不可见+竞争坐标缺失:榜单空窗期没有任何校准物** | 榜单/Runs Coming Soon(F183 复核);挑战数据集门控(F193);已知两个参赛方案实物披露:头部 H=50/状态相对动作/单 4090 LoRA(F194),底部无视觉/近零成功率但步骤分可达(F195);暗坑:pivot 非零均值、全局归一化、paraphrase 只有 5 条/数据集 | 我们的栈是否踩了别人已经踩过的坑,无系统审计;「平均成功率<30%」的榜单断言没有任何分布信息(谁是头部谁是尾部不知道);H 档位、动作表示、归一化等一次性决策缺乏外部参照。竞争情报是免费的先验,不收是纯损失。 |
 
 ## 2. 灵感词交叉(保留/弃用与理由)
 
-- **强化学习训练**:保留 I-56(零训练 TTS:似然+似然比打分,可选 critic)+ I-57(残差块 RL:IQL 式 in-sample+保守正则+DME 过程奖励+限幅)。弃用评测时段在线更新(R-RULE-2)、全量 VLM RL 微调、视频世界模型 RL、大 N。理由:F188/F189 全部支持「冻结骨干+小块+选择/探索」路线;与 N 端口延迟预算兼容。
-- **比赛策略**:保留 I-58(固定 H 消融+块内保守填充+恒定延迟服务+动作统计正则+最小观测声明+金丝雀/灰度+降级梯子)。弃用 H 在线自适应(接口固定)、评测期在线学习、盲目大 H。理由:F184/F187 是一手文本;服务稳定性是显式计分面;H 决策必须 E80 数据化。
-- **模仿学习**:保留 I-59(ProMix 32 任务配比→COT 采样权重;ADAPT 演示分支→动作级偏好对;VLA-SSD 随机一步自蒸馏;BCP 修正轨迹自蒸馏)。弃用重写 IL 算法、无验证全量池化。理由:F190 配方即插即用,与 COT/RL 共享数据管线。
-- **三词共振**:I-56 用「选择」把 pass@k 变成 pass@1;I-57 用「探索」扩大候选分布(治 I-56 的冗余约束);I-59 用「数据」抬高候选分布质量与采样效率(一步蒸馏同时服务 I-56 延迟与 I-57 组方差);I-58 把三者安全送上计分板;全部挂在 R24 的相位/角色/3D 标签与服务栈上。
+- **任务规划**:保留 I-60(事件触发算力调度:事件集=相位转换/接触建立/扰动检测/置信坍塌/超时;N 候选与保守填充由事件驱动)。弃用 LLM 规划器(延迟+可信度+单句任务不需要)、周期性重规划(SEER 证伪)。理由:F196;相位机是现成事件源,零训练。
+- **ROS**:保留并入 I-58(生命周期看门狗/确定性执行器/线束层审计:比赛胶水收敛单文件,模型零接触)。弃用引入 ROS 2 本体(官方接口自研 websocket;依赖与延迟无收益)。理由:F184/F198。
+- **四足机器人**:保留 I-61(特权教师→学生残差蒸馏+SGS 重置采样+usds 沙盘)。弃用运动控制迁移(桌面无关)、纯 sim 端到端(sim-real gap+规则风险,只作初始化与正则)。理由:F199/F200。
+- **三词共振**:I-60 决定「何时买候选」,I-61 决定「候选分布本身多好」,I-58 决定「算力如何稳定送达」,I-62 用两个实物方案校准全部一次性决策;四者共用 DME 相位/角色标签、S3D 状态估计与同一 N 端口服务。
 
-## 3. 新增假设(A76–A79,接 R24 的 A1–A75)
+## 3. 新增假设(A80–A82,接 R25 的 A1–A79)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A76** | I-56 零训练 TTS:held-out 任务 +≥4pp(N≤4);延迟 ≤2× 单采样(复用缓存特征);无任务回退 | 中高(SVA pass@k 证据强;但 ADS 警示微调后候选冗余,F189) | E78 | N=1 关闭;似然打分退化为温度/多样性采样;转 I-57 |
-| **A77** | I-57 残差块 RL:held-out +≥5pp;无任务回退 >2pp;新增参数 <100M;训练 ≤5 GPU·天;残差限幅 ε 下 SHD gate 零穿透 | 中(RRL-AC 3h 预算超 base;过程奖励质量依赖 DME 标签 F1≥0.8) | E79 | 只训价值头反哺 I-56 打分;ε→0 退化为打分器;完全退回 I-56 |
-| **A78** | I-58 PCS:H 消融给出最优档(期望步骤分+成功率联合最优);恒定延迟 p95 CV ≤0.3;零 ACTION REJECTED;块内保守填充在 SAFE 相位不降成功率、在接触相位自动禁用 | 中高(工程问题;接口一手事实,F184/F186/F187) | E80 | 保守填充关闭;每端口独立进程(内存换稳);H 取官方示例档位 |
-| **A79** | I-59 DIL:ProMix 配比使 COT held-out +≥2pp(长尾任务不回退);ADAPT 偏好头不伤主任务;VLA-SSD 一步采样使 I-56 延迟预算达标、I-57 组方差可用 | 中(方法均有跨域证据;32 任务配比效果需实测) | E81 | 均匀配比回退;偏好头移除;保持多步采样+缓存 |
+| **A80** | I-60 事件调度:held-out 成功率 ≥ 恒定 N=2(非劣);平均 step 延迟 ↓≥30%;p95 CV 不升;事件占比 α 可测且相变处选择质量 κ 显著高于稳定相位 | 中高(SEER 数据强;但事件源质量依赖 BCP/S3D F1,R24 遗产) | E83 | 退恒定 N=2;事件加滞回;N_hi 降档 |
+| **A81** | I-61 特权蒸馏:教师→学生 held-out +≥3pp vs 直接 RL(同算力);SGS 使样本效率 ≥1.5×;SHD 穿透=0;学生残差范数 ≤ε 封装不变 | 中(足式证据强;usds 资产与挑战 rig 的 sim gap 未知) | E84 | 教师仅作初始化/正则;SGS 回退均匀;usds 降为辅助任务,最终在 G1_Dex1 回放上调 |
+| **A82** | I-62 审计:全部暗坑检查项通过(pivot 均值/全局归一化/paraphrase≥9 表述/H∈{8,16,32,50} 矩阵/动作表示回归);E80+E85 合并给出部署回归绿账 | 高(检查项皆为必要条件,纯工程) | E85 | 逐项修复;无法修复项写降级说明 |
 
-> 继承:A1–A75 按 R24 闸门继续;R25 只叠加 A76–A79。
+> 继承:A1–A79 按 R25 闸门继续;R26 只叠加 A80–A82。
 
-## 4. 下轮计划(E78–E82,全部本地/离线/合成,不占真机)
+## 4. 下轮计划(E83–E85 新增,E78–E82 继续在飞;全部本地/离线/合成,不占真机)
 
-1. **E78 I-56 TTS 离线验证(0.5 GPU·天)**:在 WLA flow expert 上实现似然/似然比打分(复用缓存 VLM 特征);先测挑战 held-out 任务的 **pass@k 曲线**(k=1,2,4,8)与候选冗余度(两两距离分布),再测似然选择器对 oracle pass@N 的回收率;与随机/温度采样对照;测 N=2/4 的墙钟延迟。
-2. **E79 I-57 残差 RL 原型(2 GPU·天)**:RoboTwin/DexJoCo 子集;冻结 WLA,残差头+IQL 式块 Q(RRL-AC 配方);奖励=DME 相位推进+物体归属转移(过程)+任务完成(结果);ε 限幅消融;SHD gate 穿透计数;与 base+I-56 对照。
-3. **E80 I-58 服务与 H 压测(0.3 GPU·天,1×24GB)**:H ∈ {8,16,32} × 任务类型(快抓/慢插/双手)成功率与步骤分矩阵;块内保守填充开/关 × 相位;N=3 共享后端恒定延迟压测(预热/CUDA graph/固定批/独立队列),测 p95 均值与 CV;NaN/越界拦截统计;跑通 run_server+run_client 双端验证。
-4. **E81 I-59 配比与偏好(1 GPU·天)**:ProMix proxy(15M)在 32 任务(或 8 任务试点)学采样权重,与均匀配比在 COT 小规模训练对照;ADAPT 分支树在回放/合成中生成动作级偏好对,喂辅助头;VLA-SSD 一步蒸馏小试点,测 I-56 延迟与组方差。
-5. **E82 规则红线核查(0.1)**:Feishu 人工核读(RL/离线训练允许性、评测时段语义、重试/干扰细则、可信度条款公示形式);邮件/Discord 确认「测试时采样 N>1 是否算单一策略」「离线 RL 训练是否合规」;run_server/run_client 端到端彩排。
-6. **资源**:E78–E82 合计约 **3.9–4.9 GPU·天**;1×24GB 覆盖 COT/I-59/I-56 延迟实测;立体/合成沿用 R24 通道;不依赖真机。
+1. **E83 I-60 事件调度离线验证(0.4 GPU·天)**:在 E78 的 pass@k 基建上按相位切片——测各相位的 pass@k 曲线与 κ(检验「相变处选择增益最大」);用回放/合成轨迹构造事件集(相位转换/接触/扰动/置信坍塌/超时),对比恒定 N∈{1,2,4} vs 事件调度 N(滞回开/关)的成功率代理(oracle 回收率)、平均延迟、p95 CV;测事件占比 α。
+2. **E84 I-61 特权蒸馏原型(2.5 GPU·天)**:usds arm_reach 子集+DexJoCo;三臂对照:直接残差 RL vs 特权教师 vs 教师→学生蒸馏;SGS 开/关;ε 消融;SHD 穿透审计;教师奖励用真状态算 DME 相位推进(零估计误差)。
+3. **E85 I-62 部署审计(0.2 GPU·天)**:pivot 均值回归;全局 z-score 回归;paraphrase 扩增(9–11 表述)语言条件化试点;H∈{8,16,32,50} 并入 E80 矩阵;动作表示(绝对 vs 状态相对)小规模对照;run_server/run_client 彩排;线束层适配器审计(胶水单文件化)。
+4. **继承**:E78(TTS pass@k/冗余度)、E79(残差 RL 原型,吸收 E84 结论)、E80(服务与 H 压测,扩 50 档)、E81(配比与偏好)、E82(规则红线)继续。
+5. **资源**:E83–E85 合计约 **3.1 GPU·天**;与 R25 在飞实验共享基建(E78/E80 优先);1×24GB 覆盖;不依赖真机。
 
 ## 5. 本轮最大风险
 
-**一句话**:①I-56 候选冗余(proposal contraction)使 TTS 增益缩水(F189,ADS);②I-57 奖励 hack/Q 过估计导致残差头学出怪动作(限幅+保守正则+SHD 兜底);③I-58 共享后端排队抖动或动作统计异常踩可信度条款;④规则误读:测试时多候选采样被认定为「非单一策略」(E82 邮件确认,R-RULE-2)。**可观测前兆**:E78 回收率 <50% 或延迟 >2×;E79 held-out 增益 <3pp 或 SHD 穿透 >0;E80 p95 CV >0.3 或任一 REJECTED;E82 规则答复与假设冲突。**退路**:I-56 关闭退 N=1;I-57 退化为纯 critic 打分(仍服务 I-56);I-58 每端口独立进程;I-59 回退均匀配比;最终共同回退 = R24 的 base WLA+BCP+S3D 栈原样。
+**一句话**:①事件源误触发/漏触发(BCP/S3D 的 F1 误差传播到调度器,相变处反而没算力);②usds 资产与挑战 rig 的 sim gap 使特权教师迁移打折;③竞争情报过时/幸存者偏差(两个公开方案是 2026-08/10 的自选样本,中位方案不可见,榜单空窗持续);④恒定 N→事件 N 的切换本身引入服务复杂度(多档批处理)。**可观测前兆**:E83 相变处 κ 不显著高于稳定相位或 α<0.05(事件太稀,调度无意义);E84 教师→学生增益 <3pp 或 usds 任务相关性低;E85 任一暗坑检查项失败且不可修复。**退路**:I-60 退恒定 N=2;I-61 教师降为初始化/正则,usds 降为辅助任务;I-62 逐项修复并书面降级;最终共同回退 = R24/R25 的 base WLA+BCP+S3D+I-56(N=2)+I-58 栈原样。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F182 继承 R1–R24;本轮新增 **F183–F192(检索日期 2026-12-10)**:
-  - **F183 官网恢复可访问**(https://unibot.unitree.com/、/challenges.html、/leaderboard.html;R24 的 WAF 拦截已解除):挑战页复核 **32 任务/32,000 episodes/169 小时**;任务覆盖抓取、放置与双手协调;提交流程:注册(邮件开通)→登录→「提交模型」登记→「提交测试」预约评测时段→按示例仓把模型部署为 observation→action API→评测系统按时段自动连真机→成功率与步骤分自动计算、**实时反映到排行榜**;首页明确赛事定位「**检验单模型多任务的通用性能**」「复杂多变桌面任务」「统一、规模化真机泛化评测」;榜单按**平均成功率+步骤分**综合排序、支持按用户/模型/任务筛选;Leaderboard/Runs 仍 **Coming Soon**;首页愿景四条(真机数据+多机评测集群/跨任务跨物品抗干扰泛化/泛化操作评测体系/落地)。榜单空窗维持 F160/F143/F173。
-  - **F184 提交接口 README**(https://github.com/unitreerobotics/unibot_submission,README.md 全文,2026-12-10):提交=一个 policy class,三成员:`metadata`(property→dict)、`get_action(obs)`(返回一个动作块)、`reset()`(每 episode 清状态)。metadata schema:`control_space`("joint"/"ee" **互斥**)、`obs_delta_indices`(键决定**哪些 obs 被传输**+值=[帧偏移列表] 决定时序堆叠;offsets ≤0、严格递增、不足补首帧;language 必须 [0])、`image_resize`(评测端 `cv2.resize` 后再发)、`action_chunk_size`(int ≥1,**握手时固定**)、`token`(主办方签发)。**评测架构:N 台测试机器人随机顺序;参赛方须暴露 8765 起连续 N 个端口,数目必须精确等于 N,每端口独立完成整段交互**;官方给出两种部署:①每端口独立进程(最稳,N 份模型显存)②共享一个模型,N 个轻端口转发到共享后端,须自行处理**并发**与**每 episode 状态隔离(reset/历史不共享)**。
-  - **F185 观测目录**(README §2 + example_env.py 源码核验):`observation.images.cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` 各 [480,640,3] uint8(左上/右上/左腕/右腕,HWC RGB);`observation.state.left_arm/right_arm` [7];`left/right_ee_pose_gripper_base` [6](base 系 xyz+rpy);`left/right_gripper` [1];`lower_body` [15];`observation.language`(标量 str,episode 内不变,无时轴,offsets 必须 [0])。**接口相机命名为 cam_*_high/wrist,与数据集卡 head_stereo_left/right(已矫正)不同**;物理上大概率同一对头部相机,但「数据集已矫正」≠「在线流已矫正」→ 在线帧可能需要参赛方自行矫正(用数据集标定参数)。
-  - **F186 动作目录**(README §3 + example_env.py):joint 模式返回 `action.left_arm/right_arm` [7];ee 模式返回 `action.left/right_ee_pose_gripper_base` [6];共享键:`action.left/right_gripper` [1]、`action.pivot` [7]、`meta.token`。**每个动作数组 shape 必须 (T_a,*spec)、float32,服务端硬校验**;`get_action` 返回的 T_a 步**按序全部执行完才再次调用**(块内开环 H 步);执行顺序=索引 0 先执行。
-  - **F187 交互质量与结果可信度**(README §6,一手文本):评测全程逐 step 记录 `get_action` 响应**时延及其波动**、返回动作的**统计规律**;主办方可能把这些数据与结果一并公示;建议:保持逐步推理时延稳定、动作格式良好无异常离群值、避免任何导致不规则交互模式的行为。→ 服务稳定性与动作正则性是**显式考察面**。
-  - **F188 RL 后训练文献(arXiv,2026-11/12,链接 https://arxiv.org/abs/<id>)**:RRL-AC(2612.01035,2026-12-01;正则化残差 RL for 高维动作块;in-sample bootstrap+保守 critic+先验支撑集成悲观+自适应锚定;异步执行 3.1×、卸载 VLA 计算+缓存输出使更新吞吐 87×;3 小时预算内 264/528 维 chunk 上超 base,DexJoCo);LS-MBPO(2611.27645,2026-11-20;潜空间世界模型残差 MBRL;Hierarchical Forcing 抗复合误差;Latent Subchunk Rollouts 冻结 VLA 块+潜残差策略逐子块精修;Progress-Conditioned Branch-Start 课程);JKO-GRPO(2611.29646 v2,2026-11-22;flow VLA(π0/π0.5 类)的 GRPO+Wasserstein 近端步;组内软离散 c-变换构造传输目标+共享噪声回归;随机时分支扩展到序贯控制);EXPLORE(2612.12304,2026-12-08;模拟器测试时 RL;候选块偏离预训练高似然区+稀疏结果反馈→物理接地过程奖励联合设计;SimplerEnv/DexMG/RoboCasa 验证);StriPE(2612.05221,2026-12-03;**相位感知两阶段**:SFT 期相位感知 stride 重采样(过渡相跳步、接触相密集)+RL 期相位引导探索,耦合 SFT+RL 于同一轨迹分解);System 0.5(2612.08624,2026-12-05;冻结 VLA 与控制器之间的名义执行恢复层:自估 System 0 动力学、学习前向模型、无 RL,把 π0.5 LIBERO 76.9%→84.7%)。
-  - **F189 测试时缩放/打分文献(arXiv)**:Reading the Flow(2612.08129,2026-11-30;MoT 架构复用缓存观测特征→action expert 高效生成多候选;**从冻结 flow expert 速度场导出似然打分与似然比打分(开启/屏蔽视觉注意力)**,屏蔽条件诱导隐式负分布,无需负样本;同算力下成功率最高);SVA(2607.03751 v2;**冻结 VLA pass@1 33%→pass@32 92%** 诊断;蒸馏树搜索到 value 头,SVA=Search,Value,Act);LBLP(2611.39337,2026-11-29;块 MDP 上的 Lifted Bellman 线性规划,单次乘子法求最优 Q/V,免 TD/target 网络/集成);ADS(2610.14588,2026-10-10;**proposal contraction:下游微调使 flow 解码器收缩到主导演示动作,重复采样高度冗余,TTS 主要约束**;训练期 Action Dynamic Sampling 缓解);ELASTIC(2606.31132;自适应 TTS 算力);Causal-History TTS(2609.18016;免训练,把失败恢复重构为因果历史上的 TTS:何时改历史/何处重采);PreFlight(2612.12919;agent 审查+推理期引导)。
-  - **F190 模仿学习数据侧文献(arXiv)**:ProMix(2611.29873,2026-11-23;**15M proxy 按域学采样权重**,对冻结参考模型最小化最坏情况超额损失(proxy-reference DRO),权重免重调跨规模迁移,免全库两次训练);ADAPT(2612.13296,2026-12-08;**演示分支→动作级偏好树**:在演示分叉处展开 on-policy 分支+纠正性偏好,免人工,避免「整条轨迹判负惩罚有效动作」);VLA-SSD(2611.20460,2026-11-16;流匹配 action head **自蒸馏为随机一步策略**(Brownian 路径条件单跳生成器),导出条件动作密度,兼治推理延迟与 GRPO 组内低方差);Online Residual Imitation(2611.40852,2026-11-30;残差头**不喂 base 模型动作**以免疫因果混淆,残差模仿免重训部署);Dataset as Policy(2612.14378,2026-12-09;数据集即策略的敏捷组合)。
-  - **F191 接口校验源码**(https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_env.py,2026-12-10):`OBSERVATION_SPEC`/`JOINT_ACTION_SPEC`/`EE_ACTION_SPEC` 与 F185/F186 一致;validate:offsets 全 int、≤0、严格递增、language=[0]、末帧非 0 告警「不使用最新观测」;image_resize 键必须同时在 obs_delta_indices;action shape=(action_chunk_size,*spec) 且 float32 否则 ACTION REJECTED;token 用 `hmac.compare_digest` 握手+逐步校验;`DEFAULT_LANGUAGE="move the block to the target position."`(占位)。
-  - **F192 联系渠道**(https://unibot.unitree.com/,2026-12-10):challenge_support@unitree.com;GitHub/HF/Discord/微信(扫码加赛事负责人)。规则飞书文档仍未登录不可读(F173 维持)。
-- **内部事实**:I-56 TVS 的似然/似然比打分管线与 N 端口延迟预算;I-57 RCRL 的残差头/块 Q/过程奖励;I-58 PCS 的固定 H 消融/保守填充/恒定延迟服务;I-59 DIL 的配比/偏好/自蒸馏;E78–E82 协议。均为**内部构造**。**内部初判**:「测试时多候选采样属于单一策略」待 E82 与主办方邮件确认(R-RULE-2)。
-- **工作假设更新**:①榜单「Coming Soon」维持(F183);②**`action_chunk_size` 固定**→命题 61 的 H(φ) 在线自适应退役,改块内保守填充(F184/F186);③在线流相机可能未矫正→S3D 增加在线自矫正路径(F185);④测试时多候选采样与离线 RL 的合规性待邮件确认(R-RULE-2);⑤WLA 训练数据是否含 32k 挑战集仍未知,R24 ⑤维持;⑥pass@k 诊断来自 LIBERO 类基准(F189),在 32 挑战任务上的冗余度需 E78 实测。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R24;本轮记 **R25**。
-- **计数**:R24 活跃 43(P0 15/P1 26/P2 2);R25 新增 **I-56 TVS(P0)、I-58 PCS(P0)、I-57 RCRL(P1)、I-59 DIL(P1)**;活跃 **47**(P0 17/P1 28/P2 2);冻结 **2**(I-22/I-27);无新增废弃。
-- **主线演进**:R17 最难 5 厘米→R18 CBF→R19 MPC→R20 VAST→R21 韧性→R22 能量经济→R23 接触智能→R24 C3-H 协同×米制三维×适配→R25 **TIC-H 测试时缩放×模仿数据×比赛工程**(分数放大层)。九层正交叠加。
+- **外部事实**:F1–F192 继承 R1–R25;本轮新增 **F193–F200(检索日期 2026-12-10)**:
+  - **F193 挑战数据集门控**:https://huggingface.co/datasets/unitreerobotics/unibot-v1-challenge 对未登录请求返回 **401**(API 与 webfetch 双验证)=存在但需授权;数据集本体(划分/字段/语言模板)仍不可公开核验。挑战任务=公开 `G1_Dex1_*` 系列由 F195 参赛者文档证实。
+  - **F194 参赛者方案一(头部级参照)**:https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora(2026-08-02,README 全文):LingBot-VLA 2.0(**6.3B:Qwen3-VL-4B-Instruct 骨干+Qwen2 动作专家 MoE 层**),UniBot LoRA(r64/α32,q_proj/v_proj/o_proj,**65M 可训参**)后**合并为全量权重**单 safetensors;数据=UniBot G1_Dex1 全量 **32 任务 33,276 episodes**;训练 10K steps,bf16 模型+fp32 LoRA,**单张 RTX 4090**,val/loss 0.085;control space=joint(arms 14+grippers 2+waist 4+base 3,LingBot canonical;臂动作**状态相对增量 subtract_state**),meanstd 归一化;部署 `use_length=50, chunk_ret=True`(**H=50**),4090 bf16 下 **50 步 chunk ≈0.35s**;ArrangePlates 开环 MSE 0.229/MAE 0.176;提供 norm_stats/unibot_full.json 与训练 yaml;比赛 wrapper(github.com/ezhoureal/unibot_submission)不可公开访问(检索无果,疑似私有/改名)。
+  - **F195 参赛者方案二(底部级参照+暗坑清单)**:https://github.com/palontologist/unibot-muscle-memory(2026-10-09,README+MODEL.md 全文):muscle-memory-17t=单 Transformer 块循环 4 次+每循环可学嵌入,**800,513 参数**;输入=[ACT][LANG×12 哈希 token][PROPRIO×4 帧×16 维];输出=H=8×16 维动作块+标量置信门;joint 空间;**CPU 3–5ms/chunk,确定性(eval 模式)**;**纯本体+语言,无视觉**——自评成功率近零,靠「回放相似布局的轨迹片段」攒步骤分(其策略:步骤分可行性下限的证据);训练=17/32 任务 BC(**17,320 episodes/6,716,092 帧**):ArrangeTestTubes/ConveyorSorting/DisconnectEthernet/FruitCollection/FruitSorting/HangCup/OrganizeBookshelf/PackBag/PaperCupStacking/PickOutBatteries/PlacePhotoFrame/PlugCharger/PlugInEthernet/StackBowls/SyringeWaterTransfer/Unlock/ZipUp;**每数据集自带约 5 条指令 paraphrase+官方任务描述=每任务 9–11 种表述,训练时随机采样**;episode 级分层划分(8% 验证);**归一化=全局 z-score(按帧数加权的全方差律池化)**——因「评测端给句子不给任务 id,per-task 归一化不可用」;**action.pivot 输出池化均值而非零(demos 非零均值,维度 4/6≈0.15/0.74;置零=命令 demo 从未出现过的姿态)**;验证 Huber 0.0178(z 分)/MAE 0.0713 rad(≈4.1°),17 任务 MAE 均匀 0.060–0.087(无任务塌缩);其「下一步」清单:视觉(32 任务视频约 **796GB**)是单点最高价值、补 15 任务(本体约 9.6GB)、ee 空间(需 G1 URDF FK)、置信门控重规划。**其余 15 任务数据集名与其一致地存在于 HF**(R26 数据集清单核验:G1_Dex1_Unlock/ZipUp 等全部在列)。
+  - **F196 SEER(事件触发重规划)**:https://arxiv.org/abs/2612.09158(2026-12-05):免训练框架,冻结规划器+VLA 之上,用**单一 Kalman 滤波物体状态估计**驱动三组件(事件触发/子目标完成判定/进度重置);动机数据:**98.8% 周期性规划调用重复当前子目标、74% 子目标切换发生在完成前**——恒定间隔既浪费又不可靠;「物理状态只在有进展时变化,子目标完成的充要条件是其对物体状态的目标谓词成立」。
+  - **F197 HiRoC(层次化后训练)**:https://arxiv.org/abs/2608.05999(2026-08-06):规划器分解子目标+**子目标条件化执行器 RL**+RL 前先把执行器与规划器子目标对齐(SFT);批评:现有层次法依赖离线演示监督、无法通过在线交互改进执行。旁证:S²-VLA(2606.27872)信念状态自适应注意力治长时程累积误差。
+  - **F198 ROS 部署与线束层**:https://arxiv.org/abs/2608.23320(ROS2SmolVLA,2026-08-24:SmolVLA→UR10e 的 ROS 2 接口,工业轻量机器人部署模式:动作服务/队列/节点隔离);https://arxiv.org/abs/2606.09416(2026-06-08:「机器人中间件=线束层 Harness Layer」:比赛/部署专属胶水应收敛到独立可审计层,模型本体不碰)。
+  - **F199 SGS(成功引导采样)**:https://arxiv.org/abs/2610.12465(2026-10-08):大规模并行 sim RL 中,均匀重置采样把学习经验浪费在「已掌握/尚不可及」配置上;**SGS=自适应采样器,把重置集中在当前成功率中段带**(自适应带宽),样本效率显著提升;免逐任务奖励工程。
+  - **F200 Unitree 官方 sim 资产**:https://huggingface.co/datasets/unitreerobotics/unitree_sim_isaaclab_usds(免费非门控,2026-12-03 更新,5582 文件,4913 下载):IsaacLab 资产库:assets/arm_reach 下 **G1 Dex1 变体任务(h2d_dex1/r1d_dex1/g1d_dex1_grip_v1 等)**含 URDF、actor.pt/onnx 策略、config、motions.json——官方维护的 sim 沙盘与起点策略,I-61 直接可用。
+  - **F183 复核(维持)**:webfetch 渲染 leaderboard.html——「Coming Soon」仍在;challenges.html——32 任务/32,000 episodes/169h、每任务「得分点(满分 100)」步骤分、提交六步流程不变;GitHub 仓最后 commit **2026-08-21**(version 2,帧跳堆叠+图像缩放),F184–F187/F191 接口事实无变化。
+- **内部事实**:I-60 ETS 的事件集与调度律;I-61 PTS 的三臂对照协议;I-62 CIA 的审计检查表;E83–E85 协议。均为**内部构造**。**内部初判**:「测试时多候选采样属于单一策略」待 E82 维持;事件调度的合规性与 N=1/2/4 切换无新增规则风险(同一 policy class,块内容变化)。
+- **工作假设更新**:①榜单 Coming Soon 维持(F183 复核);②**恒定 N 退役,改为事件调度 N**(F196);③H 全局消融扩展到 {8,16,32,50}(F194/F195 两端参照);④usds 资产作 I-61 沙盘,其与挑战 rig 的 sim gap 待 E84 实测(F200);⑤挑战数据集=公开 G1_Dex1 系列(F195 证实),33,276(F194)与 32,000(官方)口径差异≈补采集/清洗,以官方为准;⑥动作表示「绝对 vs 状态相对(subtract_state)」成为新的一次性决策,进 E85 回归。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R25;本轮记 **R26**。
+- **计数**:R25 活跃 47(P0 17/P1 28/P2 2);R26 新增 **I-60 ETS(P0)、I-62 CIA(P0)、I-61 PTS(P1)**;活跃 **50**(P0 19/P1 29/P2 2);冻结 **2**(I-22/I-27);无新增废弃(恒定 N 为 I-56 的调度升级,不废弃其本体)。
+- **主线演进**:R17 最难 5 厘米→R18 CBF→R19 MPC→R20 VAST→R21 韧性→R22 能量经济→R23 接触智能→R24 C3-H 协同×米制三维×适配→R25 TIC-H 分数放大层→R26 **EHP-H 事件调度×线束工程×特权蒸馏**(调度与接地层)。十层正交叠加。
 
 ## 1. 算法名称
 
-**TIC-H:Test-time-scaling × Imitation-data-curation × Competition-engineering Hierarchy(测试时缩放×模仿数据×比赛工程分层)**
-- **I-56 TVS(Test-time Voting & Scoring,P0,本轮主押注)**:零训练测试时缩放——冻结 flow expert 复用缓存特征采 N 个候选 chunk(N≤4),似然打分+似然比打分(Reading the Flow 配方)+可选 critic(≥I-57 产物);BCP 投影后取最优。
-- **I-57 RCRL(Residual Chunk RL,P1,第二波)**:冻结 WLA,残差头(限幅 ε)+IQL 式块 Q(RRL-AC 配方)+DME 相位推进过程奖励;critic 反哺 I-56 打分。
-- **I-58 PCS(Policy & Serving Competition Strategy,P0,交付闸门)**:固定 H 消融选型+块内保守填充(软截断)+恒定延迟共享后端+动作统计正则+最小观测声明+金丝雀/灰度/降级梯子。
-- **I-59 DIL(Data-side Imitation Learning,P1,COT 配方升级)**:ProMix 32 任务配比+ADAPT 动作级偏好+VLA-SSD 随机一步自蒸馏+BCP 修正轨迹自蒸馏。
-- **方法 0 IM-4 四镜头矩阵**(不占计数):痛点(P-81/82/83)×免费资产(多候选采样能力/32k 演示/官方微调/N 端口接口)×接口(obs_delta_indices/固定 H/可信度条款/token)×证据(SVA/Reading the Flow/RRL-AC/JKO-GRPO/StriPE/ProMix/ADAPT/VLA-SSD/ADS)。
-- **升级/接线**:I-54 S3D 增在线自矫正;I-53 BCP 移交修正轨迹给 I-59、H(φ) 语义移交 I-58;I-55 COT 训练配方并入 I-59;I-44 R-Grid 获恒定延迟/统计正则;I-52 SHD 与 RL 残差限幅词典序明确(RL 在最内层,SHD 仍是最终硬 gate)。
-- **优先级说明**:P0=执行顺序——I-56/I-58 零训练/纯工程,当周可验证;P1=分数上限——I-57/I-59 需训练与规则确认后放大。
+**EHP-H:Event-scheduling × Harness-engineering × Privileged-distillation Hierarchy(事件调度×线束工程×特权蒸馏分层)**
+- **I-60 ETS(Event-Triggered Scheduling,P0,本轮主押注)**:零训练算力调度——BCP 相位机+S3D 状态估计构成事件源(相位转换/接触建立/扰动检测/置信坍塌/超时),事件驱动 I-56 的候选数 N(相变处 N_hi=4、稳定处 N_lo=1)与 I-58 的保守填充门控;把 pass@k 选择增益集中花在相变瞬间,同时压平均延迟(直接服务可信度条款)。
+- **I-61 PTS(Privileged Teacher-Student distillation,P1,I-57 训练升级)**:四足 sim-to-real 方法论迁移——sim 内特权教师残差头(真物体位姿/接触标签,SGS 自适应重置采样,DME 奖励零估计误差)→板载观测学生蒸馏;usds 官方资产作免费沙盘。
+- **I-62 CIA(Competitor-Intelligence Audit,P0,交付审计)**:从两个公开参赛方案提炼的部署暗坑回归检查表(pivot 均值/全局归一化/paraphrase≥9 表述/H 档位 {8,16,32,50}/动作表示),逐项必要条件审计+E80 合并回归绿账。
+- **方法 0 IM-4 四镜头矩阵**(不占计数):痛点(P-84/85/86)×免费资产(相位机事件源/usds 沙盘/参赛者暗坑清单/32k paraphrase)×接口(固定 H/块内开环/可信度条款/obs_delta_indices)×证据(SEER/HiRoC/SGS/ROS2SmolVLA/LingBot+muscle-memory 实物)。
+- **升级/接线**:I-56 的 N 由 I-60 调度(恒定 N 退役为退路);I-58 吸收 ROS 生命周期看门狗/确定性执行器/线束层审计,H 消融扩 50 档;I-57 获 I-61 双升级(特权蒸馏+SGS+usds);I-59 增补 paraphrase 扩增标准(9–11 表述)与 SGS 式成功率带演示加权;I-53 BCP 增「事件源」新职责;I-44 R-Grid 增多档批处理调度。
+- **优先级说明**:P0=执行顺序——I-60/I-62 零训练/纯工程,当周可验证;P1=分数上限——I-61 需 sim 沙盘实测后放大。
 
 ## 2. 核心思想(九句)
 
-1. **pass@k 差距是免费的分(F189)**:冻结 VLA 在 LIBERO 类基准 pass@1 33%→pass@32 92%;分布里已有成功模式,缺的是「选择」。第 0 步不是训练,是在冻结 flow expert 上把 pass@1 逼近 pass@N。
-2. **似然打分让「选择」不需要奖励模型(F189)**:从冻结 flow expert 速度场导出似然与似然比(开/屏蔽视觉注意力)两种打分,零训练、复用缓存特征;ADS 的 proposal contraction 警示收益上限,E78 先测挑战任务的 pass@k 曲线与冗余度。
-3. **RL 在本赛事的正确形态是「冻结骨干+小块+保守 critic」(F188)**:真机训练不可行、全量 sim 不现实;RRL-AC 证明 3 小时预算内残差块 RL 可超 base;JKO-GRPO 给 flow 专家 GRPO 配方;LS-MBPO 给潜空间想象替代视频世界模型(绕开 WMA-0 许可与算力)。
-4. **过程奖励从 32k 演示免费挖(F188+F190)**:DME 的相位推进/物体归属/相对位姿误差就是 EXPLORE 所说「物理接地过程奖励」的现成实现;RL 的奖励不需要人标注,标签工程已经在 R24 做完。
-5. **相位是 SFT+RL 的共同课程表(F188)**:StriPE 证明过渡相跳步、接触相密集的相位感知两阶段训练有效;R24 的 BCP 相位机/DME 相位标签使我们在部署与训练两侧同时拥有这条课程表——这是别的参赛者没有的结构性优势。
-6. **比赛策略有一手依据(F184/F186/F187)**:H 握手固定、块内开环执行、时延波动与动作统计可能公示、N 端口精确匹配——服务工程不是附属,是计分面;H 消融+块内保守填充+恒定延迟服务是三个可数据化的决策。
-7. **模仿学习的杠杆在数据侧(F190)**:ProMix 配比防长尾淹没、ADAPT 动作级偏好防「整条判负」、VLA-SSD 一步蒸馏同时服务 I-56 延迟与 I-57 组方差;BCP 修正轨迹自蒸馏把运行时修正内化进模型。
-8. **接口变化敲打感知前提(F185)**:在线相机命名 cam_*_high/wrist 与数据集 head_stereo_* 不同,「数据集已矫正」≠「在线已矫正」;S3D 必须自带在线软件矫正(数据集标定参数→在线帧),否则米制三维整条线在真机评测上失效。
-9. **九层叠加不变**:TIC-H 挂在 R24 C3-H 之上;I-56/I-57 只改「chunk 从哪来」,不改 SHD 词典序与下游控制栈;I-58 只改「chunk 怎么送出」;策略主干逐位保留,所有新增都可单独关断(I-56 关=N=1,I-57 关=ε=0,I-58 关=H 官方档位+直通)。
+1. **恒定间隔是错误的时间结构(F196)**:SEER 在冻结基础模型上量化——98.8% 周期规划调用重复当前子目标;74% 子目标切换 premature。把这句话翻译到 UniBot:恒定 N 候选与恒定填充在时间轴上均匀撒分,而 pass@k 增益与开环风险都集中在相变瞬间。「何时花算力」是 I-56 之上缺失的一层,而事件源(R24 相位机+S3D)已经免费存在。
+2. **规划的正确形态是「状态机,不是 LLM」**:单句任务指令不需要子目标分解;BCP 相位机(APPROACH/GRASP/TRANSPORT/INSERT/HANDOFF/RETREAT)就是规划的产物,且每 episode 零 token 成本。LLM 规划器只带来延迟(踩 F187)与不确定性——弃用。SEER 的贡献不是「用 LLM 规划」,而是「**用物理状态决定何时调用任何重决策**」。
+3. **四足的最大遗产是训练方法论,不是形态(F199)**:特权教师(仿真内全知)→学生(板载观测)蒸馏+自适应重置采样,是足式 sim-toreal 十年验证的标准解;I-57 的残差 RL 恰好缺这套基建——sim 内奖励可用真状态精确算(零估计误差),学生蒸馏天然对齐部署观测。
+4. **官方沙盘是免费的(F200)**:`unitree_sim_isaaclab_usds` 含 G1 Dex1 变体 arm_reach 任务、URDF、起点策略——I-61 不必自建数字孪生;sim gap 风险用「教师只作初始化/正则+最终在 G1_Dex1 回放上调」对冲。
+5. **竞争情报是免费的先验(F194/F195)**:榜单空窗期,两个公开方案给出光谱两端——6.3B LoRA 全量微调(H=50、单 4090、0.35s/chunk)与 80 万参数无视觉(近零成功率、步骤分可达);中位方案不可见,但**暗坑清单(pivot 非零均值/全局归一化/paraphrase 标准)与 H 档位两端参照是硬情报**,直接进 E85 审计。
+6. **暗坑审计是必要条件,不是充分条件(命题 68)**:零均值 pivot=分布外命令;per-task 归一化在评测端不可用(只有句子没有任务 id);这些检查项通过不能证明得分,但任一失败必然静默丢分——**审计的价值是不对称的**,且成本 0.2 GPU·天。
+7. **ROS 不入场,线束入场(F198)**:官方接口是自研 websocket,ROS 2 无评分收益;可迁移的是生命周期节点(每端口状态机:INIT→ACTIVE→DEGRADED→RESET)、确定性执行器、线束层(比赛胶水收敛单文件,模型零接触)——全部并入 I-58。
+8. **接口现实使「规划」只能发生在块边界(F184/F186)**:H 握手固定、块内开环全执行——任何「规划」都退化为「下一块怎么生成」;事件调度的正确粒度是 chunk 生成时刻,不是 step 时刻。
+9. **十层叠加不变**:EHP-H 挂在 R25 TIC-H 之上;I-60 只改「N 的调度」,不改 I-56 打分与 SHD 词典序;I-61 只改「I-57 的训练管线」,不改残差封装与 ε 限幅;I-62 只加审计,不改模型;所有新增可单独关断(I-60 关=恒定 N=2,I-61 关=直接 RL,I-62 关=自查清单)。
 
 ## 3. 形式化定义
 
-### 定义 13(I-56:候选生成、似然打分与 TTS 上界)
+### 定义 17(I-60:事件触发的算力调度)
 
-**候选生成**:冻结 MoT(WLA)在 obs_t 缓存 VLM 特征后,action expert(flow/MMDiT)独立采 N 个候选块 `C_t={a^(1),…,a^(N)}`,每块长度 H(action_chunk_size,固定)。采样多样性由 ODE 初噪声温度 τ 控制。
+**事件源**:BCP 相位机(φ_t)与 S3D 状态估计(S3D 缓存)定义事件集
+`E = E_phase ∪ E_contact ∪ E_disturb ∪ E_conf ∪ E_time`
+- `E_phase`:{t: φ_t ≠ φ_{t−1}}(相位转换,含进入/离开接触相位);
+- `E_contact`:{t: 夹爪接触状态翻转}(S3D+夹爪读数);
+- `E_disturb`:{t: S3D 判定物体位姿突变/消失/新增}(五类泛化场景的干扰检测,R24 S3D 直接复用);
+- `E_conf`:{t: ΔS=S_1st−S_2nd < θ_conf}(I-56 分数差坍塌);
+- `E_time`:{t: t−last_event > T_max}(兜底,防事件饿死)。
 
-**似然打分**(Reading the Flow,2612.08129):flow expert 的速度场 `v_θ(x_s,s|o,l)`,候选 `a` 的策略对数似然近似
-`ℓ(a) = −∫₀¹ E‖v_θ(x_s,s)−(x_1−x_0)‖² ds`(概率流 ODE 的连续性方程)。似然比打分:同一候选在「视觉注意力开启/屏蔽」两种条件下各算一次速度场,`ℓr(a)=ℓ_vis(a)−ℓ_blk(a)`,屏蔽条件诱导隐式负分布,放大「该动作是否依赖当前观测」的信号。
+**调度律**:chunk 生成时刻 t_k,
+`N(t_k) = N_hi · 1[∃e∈E: e∈(t_{k−1},t_k] ∨ p(∃j≤H: φ_{t_k+j}≠φ_{t_k}) > θ_tr] + N_lo · (1−·)`
+其中相位转移概率 p 由 BCP 相位机的转移频率统计(离线从 32k 演示统计)+当前 S3D 证据修正;事件带滞回(hysteresis δ_e,防抖)。缺省 N_hi=4,N_lo=1;θ_tr 由 E83 的「相位×pass@k」曲线校准。
 
-**总打分**:`S(a) = ℓ(a) + β·ℓr(a) + γ·Q̂(a)(Q̂ 为 I-57 critic,缺省 γ=0)`,选择 `a*=argmax S`,再交 BCP 投影与 SHD gate。
+**期望延迟**:`E[N] = N_lo + (N_hi−N_lo)·α`,α=事件占比。SEER 数据(F196:98.8% 重复)预示 α≪0.5,故平均延迟近似 N_lo 档,p95 由事件簇与 N 端口并发决定(E83/E80 压测)。
 
-**上界与选择质量**:记任务 τ 的 oracle `pass@1=p1,pass@N=pN`,任意选择器 σ 成功率 `p1 ≤ P_σ ≤ pN`,选择质量 `κ_σ=(P_σ−p1)/(pN−p1)`∈[0,1]。**TTS 增益被 (pN−p1) 封顶**,且受候选冗余约束(ADS,2610.14588):候选两两动作距离 `d̄` 小 ⇒ 有效 N≪N ⇒ pN≈p1。E78 先测 pN 与 d̄。
+**成功率非劣性论证(命题 66,见 §6)**:选择增益集中假设——「相变处 pass@N−pass@1 ≫ 稳定相位处」,E83 按相位切片直接检验。
 
-### 定义 14(I-58:固定 H 与块内保守调度)
+### 定义 18(I-61:特权教师→学生残差蒸馏)
 
-**固定 H**:`action_chunk_size=H` 在 metadata 握手固定(F184),episode 内不可变。策略只能通过「块内容」实现自适应。
+**仿真环境**:usds arm_reach 子集(F200)+DexJoCo/RoboTwin 子集(继承 E79);任务=对齐 32 挑战任务的动作基元(抓/放/双手交接)。
 
-**块内软截断/保守填充**:给定块 `a=(a_1..a_H)` 与逐置信度 `c_k`(由 I-56 分数差 `ΔS=S_1st−S_2nd`、I-57 critic 值、BCP 投影可行性共同构成):
-- SAFE 相位(APPROACH/TRANSPORT/RETREAT 且 S3D 判无动态干扰物):若 `c_k < θ_conf` 对某 k 成立,则第 k..H 步替换为位姿保持(低通到 `a_{k−1}`),即 `a_j = a_{k−1}, j≥k`(可加微小 sink 速度);
-- 接触/递接相位(GRASP/INSERT/HANDOFF_*):**禁用填充**(保持会卡死接触逻辑),改为在生成期由 BCP 相对位姿伺服约束整块。
+**特权教师**:残差头 u_T(同 I-57 参数化,<100M),输入=特权状态 s*=(真物体位姿、接触标志、相对位姿误差、相位标签);IQL 式块 Q(RRL-AC 配方)+**奖励由真状态零误差计算**:`r = w1·Δphase(s*) + w2·(−‖T_L^{-1}T_R−T*‖) + w3·Δownership(s*) + W·1[完成]`。
 
-**软截断的正确语义**:评测端反正要执行满 H 步;截断只是把「开环的不确定外推」换成「确定的原地保持」,并保证下一块在 t+k·Δt 到来后立即重规划。步骤分不受影响(块仍占 H 步时间),但失败率下降。
+**SGS 采样(F199)**:维护每配置成功率的 Beta 后验,重置采样集中于中段带 `p̄∈[p_lo,p_hi]`(自适应带宽),预算份额 ν∈[0.6,0.8] 给中段,其余均匀;Beta 后验由当前策略回放批量更新。
 
-### 定义 15(I-57:残差块 RL)
+**学生蒸馏**:u_S 输入=板载观测(4 相机+本体+BCP token,与部署一致);损失 `L_S = MSE(u_S(o), u_T(s*)) + λ_Q·MSE(Q_S, Q_T) + λ_c·clip_penalty`;学生残差范数保持 ≤ε 封装(I-57 不变);最终在 G1_Dex1 真机演示回放+合成扰动上微调(对冲 usds↔挑战 rig 的 sim gap)。
 
-**参数化**:`a = clip(a_VLA + u_ψ, −ε, ε_a)`,u_ψ 为小残差头(<100M,输入 VLM 缓存特征+state projector 输出+BCP 相位/角色 token),VLA 全冻结。
+**三臂对照(E84)**:A=直接板载观测残差 RL(I-57 原型);B=特权教师;C=教师→学生。判据:held-out 成功率、样本效率、SHD 穿透。
 
-**块 MDP 与 critic**:宏动作=H 步块(I-56 同一粒度);`Q̂(s, ā)` 用 IQL 式 in-sample 学习(RRL-AC,2612.01035):`L_Q = E[(Q−r−γV(s'))²] + λ·E_{a∼β}[max(0, Q(s,ā)−V(s′_OOD))]`(保守项),`V` 用 expectile 回归;免 TD target 网络的替代:LBLP 线性规划一次求解(2611.39337)作对照。
+### 定义 19(I-62:竞争情报审计与暗坑回归)
 
-**奖励(过程+结果)**:`r = w1·Δphase(相位推进,DME 标签) + w2·(−‖T_L^{-1}T_R − T*‖)(相对位姿) + w3·Δownership(物体归属转移) + W·1[完成]`;权重由 DME 统计归一。数据=32k 演示回放+合成扰动(潜在世界模型 LS-MBPO 式子块想象,或重放+注入)。
+**检查表(全部为必要条件)**:
+- **C1 pivot 均值**:`action.pivot` 输出=演示池化均值(F195:维度 4/6≈0.15/0.74),禁零/禁常数退化;
+- **C2 全局归一化**:动作/观测归一化必须任务无关(全局 z-score 或 meanstd 单套统计),评测端无任务 id;
+- **C3 语言扩增**:语言条件化训练需 ≥9 表述/任务(数据集 5 paraphrase+官方描述+自增扩),禁单一模板;
+- **C4 H 档位**:E80 矩阵扩至 {8,16,32,50}(F194 头部用 50,F195 底部用 8);
+- **C5 动作表示**:绝对位姿/关节 vs 状态相对增量(subtract_state)小规模对照,选 held-out 优者;
+- **C6 服务回归**:复用 E80(恒定延迟/REJECTED=0/p95 CV)+I-58 新增生命周期看门狗(每端口 INIT→ACTIVE→DEGRADED→RESET 状态机,DEGRADED 时动作降级为上一有效块安全插值);
+- **C7 线束层审计**:比赛胶水(metadata/get_action/reset/队列/隔离)收敛到单一可审计适配文件,模型权重零接触(F198 线束思想)。
 
-**安全**:ε 限幅+SHD gate 词典序在最外层;策略更新限制在数据支持域(in-sample),不做 OOD 提升。
-
-### 定义 16(I-59:数据侧模仿学习)
-
-**配比(ProMix)**:域=32 任务+DiverseManip/OOD 源;15M proxy 对冻结参考(官方 WLA base 零样本)最小化最坏情况超额损失,输出每域采样权重 `w_d`,迁移到 6B COT 训练。
-
-**偏好(ADAPT)**:在演示分叉点(状态歧义/多模)展开 on-policy 分支,以「后续能否回到演示轨迹+任务进度」标注动作级偏好对 `(a⁺ ≻ a⁻)`,喂 COT 辅助头 `L_pref = −log σ(f(o,a⁺)−f(o,a⁻))`。
-
-**自蒸馏(VLA-SSD)**:把多步 flow expert 蒸馏为 Brownian 路径条件的一步随机生成器,导出条件动作密度供 GRPO 组采样;同时把 I-56 的 N 候选延迟压到 ~1×。
-
-**BCP 修正自蒸馏**:回放/合成中记录 `(o, a_VLA, a_BCP=project(a_VLA))`,对 `a_BCP` 做加权克隆(仅双臂/夹爪通道),使相位/角色/相对位姿约束内化;与 DME 标签共用管线。
+**性质**:C1–C5 各自是「非退化性能」的必要条件(反例即静默丢分);通过≠得分,失败必丢分。
 
 ## 4. 算法步骤
 
-### 离线阶段(增量,接 R24 D1–D5)
+### 离线阶段(增量,接 R25 D6–D10)
 
 ```
-D6 I-56 管线:似然/似然比打分实现→挑战 held-out pass@k 曲线+冗余度→选择器回收率(0.5 GPU·天)
-D7 I-57 原型:残差头+IQL 块 Q+过程奖励→ε 消融→SHD 穿透审计(2 GPU·天)
-D8 I-58 工程:H 消融矩阵→保守填充开关→恒定延迟压测→run_server/run_client 彩排(0.3 GPU·天)
-D9 I-59 数据:ProMix 权重→ADAPT 偏好树→VLA-SSD 蒸馏试点→BCP 修正自蒸馏(1 GPU·天)
-D10 规则:E82 Feishu+邮件/Discord 核读(0.1)
+D11 I-60 管线:事件集实现→相位×pass@k 切片(E83)→调度律参数(N_hi/N_lo/θ_tr/δ_e)→接入 t26_step(0.4 GPU·天)
+D12 I-61 原型:usds 沙盘接入→特权教师(SGS)→学生蒸馏→三臂对照(E84)→sim gap 对冲微调(2.5 GPU·天)
+D13 I-62 审计:C1–C7 检查表实现与回归→E80 扩 50 档→线束层单文件化→部署绿账(E85)(0.2 GPU·天)
 ```
 
-### 在线阶段(每 chunk;接 R24 c3h_step 骨架)
+### 在线阶段(每 chunk;接 R25 t25_step,升级为 t26_step)
 
 ```
-def t25_step(obs, srv):
+def t26_step(obs, srv):
     # ---- 异步 S3D(10–16Hz,含在线自矫正,R24 不变)----
     if s3d_due(): s3d_cache = stereo_scene(rectify(obs.high_L, obs.high_R, calib_ds), ...)
 
-    # ---- BCP 相位/角色(R24 不变)----
-    ev = cds_events(obs, prev_chunk); phase, roles, rel = bcp.update(obs, s3d_cache, ev)
+    # ---- BCP 相位/角色(R24 不变;新增:事件源)----
+    ev = cds_events(obs, prev_chunk)
+    events = ets.events(ev, s3d_cache, srv.prev_scores)   # 相变/接触/扰动/置信/超时
 
-    # ---- I-56:N 候选 + 零训练打分(新增)----
-    cands = cot.sample_n(obs, language, coord_token(phase, roles, rel), N=2..4)  # 复用缓存特征
+    # ---- I-60:事件驱动候选数(新增)----
+    N = ets.schedule(events, phase, transfer_prob)        # N_hi=4 if event/near-transition else 1
+
+    # ---- I-56:N 候选 + 零训练打分(R25 不变,N 受 I-60 调度)----
+    cands = cot.sample_n(obs, language, coord_token(phase, roles, rel), N=N)
     S = [lik(c) + β·llr(c) + γ·Q̂(c) for c in cands]
     chunk = cands[argmax(S)]; conf = top2_gap(S)
 
     # ---- BCP 约束投影(只改双臂/夹爪,R24 不变)----
     chunk = bcp.project(chunk, phase, roles, rel, s3d_cache)
 
-    # ---- I-58:块内保守填充(新增;接触相位禁用)----
-    if conf < θ_conf and phase in SAFE_PHASES:
+    # ---- I-58:块内保守填充(门控也由事件驱动)----
+    if conf < θ_conf and phase in SAFE_PHASES and not event_recent:
         chunk = conservative_fill(chunk, k=soft_horizon(conf, phase))
 
     # ---- SHD 硬 gate(R23/R24 不变,词典序最终)----
@@ -205,128 +209,115 @@ def t25_step(obs, srv):
     return e3h_downstream(chunk, obs, srv)
 ```
 
-### 服务层(I-58;N 端口共享后端)
+### 服务层(I-58+ROS 线束模式;N 端口共享后端)
 
 ```
-for port in 8765..8765+N-1: spawn(listener(port) → queue[port])     # 精确 N 个端口
-worker(常驻,预热,固定批,CUDA graph):
-    req = pick(queue); st = episodes[req.episode_id]                # reset/历史严格隔离
-    out = t25_step(req.obs, st)
-    out = sanitize(out)        # NaN/越界→上一有效块安全插值;禁退化常值;float32 硬校验
-    send(out)                  # 恒定服务率;每 step 时延进监控台账
+for port in 8765..8765+N-1: spawn(lifecycle(port): INIT→预热→ACTIVE)   # 每端口状态机
+worker(常驻,固定批,多档:N∈{1,4} 两档批处理调度):
+    req = pick(queue); st = episodes[req.episode_id]                    # reset/历史严格隔离
+    out = t26_step(req.obs, st)
+    out = sanitize(out)          # NaN/越界→上一有效块安全插值;float32 硬校验;DEGRADED 状态同
+    send(out)                    # 恒定服务率;时延台账;看门狗:超时/连续异常→DEGRADED→RESET
 ```
 
 **叠加次序**:
 ```
-S3D 异步 3D(含在线矫正) → BCP 相位/角色 → I-56 N 候选打分 → BCP 约束投影 → I-58 保守填充
-→ CDS 事件/SHD 硬 gate → EFE 决策 → min-jerk→MPC-DOCA→CBF→GCS→SMG/FRR → R-Grid N 端口(恒定延迟)
+S3D 异步 3D(含在线矫正) → BCP 相位/角色 → I-60 事件调度 N → I-56 N 候选打分 → BCP 约束投影
+→ I-58 保守填充(事件门控) → CDS 事件/SHD 硬 gate → EFE 决策 → min-jerk→MPC-DOCA→CBF→GCS→SMG/FRR
+→ R-Grid N 端口(生命周期看门狗+恒定延迟)
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| I-56 候选生成 | N×action expert 时间,VLM 特征复用 | MoT 缓存使 expert 轻量;N≤4;E78 实测墙钟 |
-| I-56 似然/似然比打分 | O(N·H·d);ℓr 需 2 次速度场/候选 | 可只用 ℓ 降一半;γ=0 时无 critic |
-| I-57 残差头 | 前向 <1M FLOPs 级;训练 <100M 参数 | 冻结 VLA;ε 限幅逐元素 |
-| I-57 块 Q 训练 | IQL in-sample,免在线交互;≤5 GPU·天 | LBLP 对照:单次乘子法 |
-| I-58 保守填充 | O(H),<0.1ms | 查表+插值 |
-| I-58 共享后端 | 服务率 μ ≥ N/(H·Δt) 即队列稳态空 | 恒定延迟;独立队列/端口 |
-| I-59 ProMix proxy | 15M 参数,免全库两次训练 | 权重迁移到 6B |
-| 总延迟预算 | N=2 时 ≈1+α(α=expert/VLM 时间比) | 一步蒸馏(I-59)后 α→0;E78/E80 实测 |
+| I-60 事件检测 | O(1)/chunk;相位/接触/置信均为已有量的比较 | Kalman 式物体状态估计复用 S3D 缓存;滞回 O(1) |
+| I-60 期望候选数 | E[N]=1+(N_hi−1)·α;α≪0.5(SEER 启示) | 平均延迟≈N=1 档;p95 由事件簇决定 |
+| I-61 教师 RL | IQL in-sample;usds 并行 sim;≤3 GPU·天 | 奖励由真状态零误差计算,免估计网络 |
+| I-61 SGS | Beta 后验 O(配置数);批量更新 | 免逐任务奖励工程(F199) |
+| I-61 学生蒸馏 | 蒸馏 ≤1 GPU·天;MSE+clip | 学生输入与部署一致,零部署改动 |
+| I-62 审计 | 纯回归,0.2 GPU·天 | C1–C7 全部本地可测 |
+| I-58 多档批处理 | 两档(N=1/4)固定批,调度 O(1) | 独立队列;生命周期看门狗 O(1) |
+| 总延迟预算 | 稳定相位 ≈N=1 单采样;相变 chunk ≈1+α_exp(缓存特征) | E83 实测 p95;一步蒸馏(I-59)后进一步降 |
 
-**实时性证书**:I-56/I-58 的选择与填充不触碰 R22/R23 的 <2ms 控制路径(它们作用在 chunk 生成期,不在 100ms 环内);6B VLM p95 与 N 倍 expert 开销是唯一待实测预算,E80 压测给出 CV 与 p95 台账。
+**实时性证书**:I-60 的调度决策是查表+比较,O(1),不触碰 <2ms 控制路径;I-61 学生在部署侧与 I-57 学生完全同构(残差头前向);I-62 无运行时开销。多档批处理由 R-Grid 固定批调度吸收,新增风险进 E80 压测。
 
 ## 6. 正确性论证(命题+论证+实测门)
 
-- **命题 62(TTS 的上界、选择质量与冗余风险)**:任意选择器满足 `p1 ≤ P_σ ≤ pN`(从候选集中选一个不可能超过 oracle 上限);似然打分的选择质量 `κ` 取决于「专家似然与任务成功正相关」——这是经验命题,LIBERO 类证据支持(F189),32 任务上需 E78 实测;proposal contraction(F189,ADS)使 (pN−p1) 本身可能很小,E78 的 pass@k 曲线就是该命题的证伪通道。**不是定理,是可证伪假设。**
-- **命题 63(固定-H 块内保守填充的非劣性)**:若(i)块尾才需要新感知更新(相位∈SAFE 且 S3D 判无动态干扰物),(ii)保持动作无碰撞(SHD gate 校验),则把 k..H 步换成位姿保持的开环任务风险 ≤ 继续外推的风险(保持是「冻结当前状态」,外推是「在不确定模型上积分」);接触相位禁用填充避免卡死。**设计论证+E80 实测门(填充开/关×相位矩阵)。**
-- **命题 64(残差 RL 的行为有界性)**:`a=clip(a_VLA+u_ψ,−ε,ε)` 且 SHD gate 词典序在最外 ⇒ 在线行为与 base+BCP 的偏差 ≤ ε+gate 投影量;IQL in-sample+保守正则(RRL-AC)把策略更新限制在数据支持域,不做 OOD 提升;ε 由 held-out 门控退火。**该命题给出安全上界,不保证成功率;实测门 E79(SHD 穿透计数必须为 0)。**
-- **命题 65(可信度的排队论条件)**:单后端服务率 μ,请求到达率 λ=N/(H·Δt)(每台机器人每 H·Δt 一次调用);若 μ ≥ λ·(1+安全系数) 则队列稳态空、时延 CV 有界;预热+固定批消除冷启动尖峰;动作统计正则(sanitize+禁退化常值)直接对应 F187 的考察面。**实测门 E80(p95 均值与 CV、REJECTED=0)。**
-- **命题 61 修正(R24)**:H(φ) 在线自适应在接口层不可行(F184 固定);其「相位决定块长」目标由 I-58 的「固定 H+块内保守填充」承接,并新增 H 全局消融(E80)。
+- **命题 66(事件调度的成功率非劣性与延迟优势)**:设相位 c 处恒定 N 的期望成功率为 P_c(N),事件占比 α,事件处选择增益 g_e=P(pass@N_hi)−P(pass@N_lo)。若 (i) P_c(N) 对 N 单调不减,(ii) 事件处 g_e ≥ 全局平均增益 ḡ(E83 检验),则事件调度成功率 ≥ P(N_lo)+α·g_e ≥ P(N_lo);平均延迟 E[N]·c_exp < N_hi·c_exp 严格成立当 α<1。**假设 (ii) 是可证伪命题**:若相变处 pass@k 曲线平坦(候选冗余全相位一致),I-60 退化为恒定 N=2。**实测门 E83。**
+- **命题 67(特权蒸馏的样本效率优势)**:教师奖励由真状态计算,其相位推进/相对位姿项零估计误差;SGS 把重置集中在学习带,均匀采样浪费的预算比例≈(1−ν)·(已掌握+不可及配置占比)(F199);学生蒸馏的残差性能差受「板载观测对特权状态的互信息」下界约束(部分可观测地板)。三臂对照直接检验:E84 期望 C>B>A(同算力)。**该命题给出方向,不保证幅度;实测门 E84。**
+- **命题 68(暗坑审计的必要性)**:C1–C5 各为必要条件——反例:零 pivot 命令分布外姿态(F195 实证:demo 均值非零,置零即 OOD);per-task 归一化在「句子输入」接口下不可实现(F195 实证);paraphrase 单一模板使语言条件化在评测表述上 OOD(F195 实证 9–11 表述标准)。故任一检查失败 ⇒ 静默丢分;通过 ⇒ 不保证得分。**审计价值不对称,成本 0.2 GPU·天,E85 逐项回归。**
+- **命题 65(R25,继承)**:排队论条件维持;新增多档批处理(N=1/4)的 μ/λ 需按加权平均请求计算,E80 压测覆盖。
 
-## 7. 实验设计(E78–E82,本地/离线/合成,不占真机)
+## 7. 实验设计(E83–E85 新增;E78–E82 继续在飞;本地/离线/合成,不占真机)
 
 | 编号 | 实验 | 方法 | 判定门 |
 |---|---|---|---|
-| E78 | **I-56 TTS 离线验证(0.5 GPU·天)** | WLA flow expert;挑战 held-out 任务 pass@k 曲线(k=1,2,4,8)+候选两两距离分布(冗余度);似然/似然比/随机/温度四选择器对照;oracle 回收率 κ;N=2/4 墙钟延迟 | held-out +≥4pp(N≤4);κ≥0.5;延迟 ≤2× 单采样(A76);若 pN−p1<3pp 则 I-56 降级、主推 I-57 |
-| E79 | **I-57 残差 RL 原型(2 GPU·天)** | RoboTwin/DexJoCo 子集;冻结 WLA;残差头+IQL 块 Q(RRL-AC)与 LBLP 对照;奖励=DME 相位推进+归属转移+完成;ε∈{0.02,0.05,0.1} 消融;SHD 穿透审计 | held-out +≥5pp;无任务回退 >2pp;SHD 穿透=0;训练 ≤5 GPU·天(A77) |
-| E80 | **I-58 服务与 H 压测(0.3 GPU·天,1×24GB)** | H∈{8,16,32}×任务类型成功率+步骤分矩阵;保守填充开/关×相位;N=3 共享后端压测(预热/CUDA graph/固定批/独立队列),p95 均值与 CV;NaN/越界拦截;run_server+run_client 双端彩排 | 最优 H 档联合分(成功率+步骤分)显著优于两端;p95 CV ≤0.3;REJECTED=0;SAFE 相位填充不降成功率(A78) |
-| E81 | **I-59 配比与偏好(1 GPU·天)** | ProMix proxy 学 32 任务权重(8 任务试点→全量外推);均匀 vs ProMix 的 COT 小规模对照(长尾任务切片);ADAPT 偏好树回放/合成生成→辅助头;VLA-SSD 一步蒸馏试点(延迟+组方差) | held-out +≥2pp;长尾任务不回退;一步蒸馏后 I-56 延迟达标(A79) |
-| E82 | **规则红线核查(0.1)** | Feishu 人工核读;邮件/Discord 问询:测试时多候选采样是否算单一策略、离线 RL 训练合规性、重试/干扰语义、可信度公示形式 | 拿到书面/邮件口径;与 R-RULE-2 冲突则 I-56 降为 N=1+单候选内部校验 |
+| E83 | **I-60 事件调度离线验证(0.4 GPU·天)** | E78 基建:按相位切片测 pass@k 曲线与 κ(检验命题 66 假设 ii);回放/合成轨迹构造事件集(相变/接触/扰动/置信/超时,滞回 δ_e∈{0,2,4});对比恒定 N∈{1,2,4} vs 事件调度:oracle 回收率、平均/p95 延迟、CV、事件占比 α | 相变处 κ 显著高于稳定相位(选择增益集中成立);事件调度成功率 ≥ 恒定 N=2(非劣);平均延迟 ↓≥30%(vs 恒定 N=2);p95 CV 不升(A80);若 α<0.05 或增益平坦→退恒定 N=2 |
+| E84 | **I-61 特权蒸馏三臂对照(2.5 GPU·天)** | usds arm_reach 子集+DexJoCo;三臂:A 直接板载 RL / B 特权教师(SGS ν=0.7) / C 教师→学生(MSE+Q 蒸馏+clip);ε∈{0.02,0.05,0.1};SHD 穿透审计;usds↔G1_Dex1 回放微调的 sim gap 消融 | C 相对 A held-out +≥3pp(同算力);SGS 样本效率 ≥1.5×;SHD 穿透=0;学生范数 ≤ε(A81);若 usds 任务相关性低→降辅助任务 |
+| E85 | **I-62 部署审计(0.2 GPU·天)** | C1 pivot 均值回归;C2 全局归一化回归;C3 paraphrase 扩增(9–11 表述)语言条件化试点;C4 H∈{8,16,32,50} 并入 E80 矩阵;C5 动作表示对照;C6 服务回归+生命周期看门狗;C7 线束层单文件化审计;run_server/run_client 彩排 | 全部检查项通过;E80+E85 合并绿账(p95 CV ≤0.3、REJECTED=0、C1–C7 全绿)(A82);失败项逐条修复或书面降级 |
 
-> E78–E82 合计约 **3.9–4.9 GPU·天**;与 R24 的 E73–E77 并行不冲突(共用 DME 标签与服务栈);I-57 全量放大在 E79/E82 双门之后。
+> E83–E85 合计约 **3.1 GPU·天**;与 R25 在飞 E78–E82 共享基建(E78 的 pass@k、E80 的压测框架);I-61 全量放大在 E84+E82 双门之后。
 
-## 8. 风险登记簿 v25(增量,继承 R24)
+## 8. 风险登记簿 v26(增量,继承 R25)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-TVS-1 候选冗余(proposal contraction)** | TTS 增益缩水至 <2pp | E78 先测 pass@k 曲线与两两距离;温度/噪声提升多样性;治本=I-57 探索扩分布+I-59 VLA-SSD 随机一步;退路=N=1 |
-| **R-TVS-2 N 候选延迟超预算** | p95 涨、可信度条款亮红灯 | 复用缓存特征;只用 ℓ 不用 ℓr;N=2 起步;一步蒸馏(I-59);共享后端批处理;退路=N=1 |
-| **R-RL-1 奖励 hack/Q 过估计** | 残差头学出怪动作、SHD 穿透 | 保守正则+in-sample(RRL-AC);ε 限幅;SHD 穿透审计=0 门;过程奖励人工抽检 200 段;退路=纯 critic 打分(γ 通道) |
-| **R-RL-2 评测期在线学习违规** | 判违规/取消成绩 | 铁律:评测时段绝不更新参数;TTS 只在冻结权重上;训练全部离线完成;E82 书面确认 |
-| **R-RULE-2 测试时多候选采样被认定非单一策略** | I-56 合规风险 | 单一 policy class/单模型/单份权重,候选来自同一模型采样(与「模型集成」有本质区别);E82 邮件确认;退路=N=1 |
-| **R-SRV-1 共享后端排队抖动/状态串扰** | 时延 CV 超标、跨 episode 污染 | 每端口独立队列+episode_id 状态隔离;μ≥λ 安全系数;压测台账;退路=每端口独立进程(内存换稳) |
-| **R-H-1 固定 H 与任务错配** | 步骤分/成功率双输 | E80 消融取联合最优档;块内保守填充兜底;接触相位禁用填充 |
-| **R-S3D-2(升级)在线流未矫正/命名差异** | S3D 米制三维在真机失效 | 在线软件矫正(数据集标定参数);E74 增加在线矫正验证项;退路=纯 FK 相对位姿 |
-| **R-DIL-1 配比过拟合 proxy** | 权重失真、长尾回退 | held-out 长尾切片门;均匀配比回退;proxy 与全量同分布审计 |
-| **R24 风险(R-BCP/S3D/COT/RULE-1/LICENSE/DATA/WAF/REPORT 等)** | 继承不变 | 继承不变;WAF 风险降级(官网恢复,F183),改为低频监控 |
+| **R-ETS-1 事件误触发/漏触发** | 相变处没算力(漏)或稳定处浪费(误);BCP/S3D F1 误差传播 | 滞回 δ_e;置信事件(ΔS)作第二意见;E83 离线先测事件源精度;退路=恒定 N=2 |
+| **R-ETS-2 事件簇并发** | 多端口同时相变→p95 尖峰踩可信度条款 | episodes 独立且任务随机顺序→事件天然去相关;N_hi 上限;两档固定批;E80 压测 |
+| **R-PTS-1 usds↔挑战 rig 的 sim gap** | 教师策略迁移打折 | 教师只作初始化/正则非真值;学生最终在 G1_Dex1 回放+合成扰动上调;E84 消融;退路=直接 RL(A 臂) |
+| **R-PTS-2 SGS 成功率估计噪声** | 采样带漂移,样本浪费 | Beta 后验批量更新;带宽自适应;ν 回退 0(均匀) |
+| **R-CIA-1 竞争情报过时/幸存者偏差** | 校准失真(公开方案=2026-08/10 自选样本;中位不可见) | 情报作先验非事实;C1–C7 每项独立必要(不依赖情报时效);榜单开放后重校准 |
+| **R25 风险(R-TVS-1/2、R-RL-1/2、R-RULE-2、R-SRV-1、R-H-1、R-S3D-2、R-DIL-1)** | 继承不变 | 继承不变;恒定 N 退役为 R-TVS-1/2 的退路档位 |
 
 ## 9. 创新点清单(持续迭代)
 
 ### 9.1 全清单账本(计数契约,跨轮保留)
 
-- **I-1~I-55**:R1–R24 明细继承;**I-56/I-57/I-58/I-59 本轮新增**;I-54/I-53/I-55/I-44/I-52 为升级/接线不重复计数。
-- **计数**:活跃 **47**(P0 17 / P1 28 / P2 2);冻结 **2**(I-22/I-27);无新增废弃。
-- **已知项当前状态**(一行):I-56 TVS=似然打分+N 端口延迟预算;I-57 RCRL=残差头+块 Q+过程奖励;I-58 PCS=固定 H+保守填充+恒定延迟;I-59 DIL=配比+偏好+自蒸馏+BCP 修正回流;I-54 S3D+在线自矫正;I-53 BCP 移交修正轨迹与 H(φ);I-55 COT 配方并入 I-59;I-44 R-Grid+恒定延迟/统计正则;I-52 SHD 词典序不变(RL 限幅在其内层)。
+- **I-1~I-59**:R1–R25 明细继承;**I-60/I-61/I-62 本轮新增**;I-56/I-58/I-57/I-59/I-53/I-44/I-52 为升级/接线不重复计数。
+- **计数**:活跃 **50**(P0 19 / P1 29 / P2 2);冻结 **2**(I-22/I-27);无新增废弃。
+- **已知项当前状态**(一行):I-60 ETS=事件集五类+调度律+滞回;I-61 PTS=三臂协议+SGS+usds 沙盘+sim gap 对冲;I-62 CIA=七项必要条件审计;I-56 TVS 的 N 由 I-60 调度(恒定 N 退役为退路);I-57 RCRL 获特权蒸馏与 SGS 升级;I-58 PCS 吸收 ROS 生命周期看门狗/线束层,H 矩阵扩 50 档;I-59 DIL 增 paraphrase 扩增与成功率带加权;I-53 BCP 增事件源职责;I-44 R-Grid 增多档批处理;I-52 SHD 词典序不变。
 
 ### 9.2 本轮明细(六字段:动机/与现有方案差异/技术可行性/所需资源/落地步骤/风险)
 
-**I-56 TVS 测试时投票与打分(P0,本轮主押注)**
-- **动机**:P-81(pass@1 33%→pass@32 92% 的巨大选择空间,F189);真机 RL 不可行;零训练当周可验证。
-- **差异**:相对 SVA(需蒸馏 value 头),TVS 用**冻结 flow expert 速度场的似然/似然比**打分,零训练零新模型;相对 EXPLORE(需模拟器+RL),TVS 纯推理期;相对 ADS(训练期治冗余),TVS 用温度/噪声+I-57 探索治冗余;相对 BEAST/自我一致类投票,似然打分直接来自策略分布、无需任务验证器。
-- **可行性**:MoT 缓存特征使 N 候选只花 expert 时间;打分 O(N·H·d);接口允许(单一 policy class,单份权重);N≤4 控延迟。
-- **资源**:E78 0.5 GPU·天;1×24GB;无新数据。
-- **步骤**:D6 实现→pass@k/冗余度→选择器对照→延迟实测→接 t25_step→N 端口压测(E80)。
-- **风险**:R-TVS-1/2、R-RULE-2;退路=N=1/单候选内部校验。
+**I-60 ETS 事件触发算力调度(P0,本轮主押注)**
+- **动机**:P-84(恒定 N 均匀撒分,增益集中相变;SEER 98.8% 重复率实证,F196);可信度条款奖励低平均延迟(F187);I-56 触顶风险之一是延迟(R-TVS-2)——调度同时治两头。
+- **差异**:相对 SEER(调度「何时问规划器」),ETS 调度「买多少候选」——同一条事件触发哲学,迁移到 TTS 算力分配,UniBot 无规划器调用问题但有 N 候选问题;相对 ELASTIC(2606.31132,自适应 TTS 算力,按难度),ETS 用**物理事件**而非不确定性估计作触发器(零额外模型,事件源已有);相对恒定 N(R25),ETS 是其时间结构修正。
+- **可行性**:事件源=BCP 相位机+S3D+ΔS,全部已存在;调度律查表 O(1);零训练。
+- **资源**:E83 0.4 GPU·天;复用 E78 pass@k 基建;无新数据。
+- **步骤**:D11 事件集→相位×pass@k 切片→调度参数→接入 t26_step→E80 并发压测。
+- **风险**:R-ETS-1/2;退路=恒定 N=2/滞回/N_hi 降档。
 
-**I-57 RCRL 残差块强化学习(P1,第二波)**
-- **动机**:P-81(TTS 触顶后需要「探索增益」);F188 三配方(RRL-AC/JKO-GRPO/LS-MBPO)证明冻结骨干小步 RL 可行;过程奖励可由 DME 免费挖(R24 遗产)。
-- **差异**:相对全量 VLM RL 微调,RCRL 冻结骨干+<100M 残差;相对 JKO-GRPO(对 flow 专家全参数 GRPO),RCRL 用残差头+IQL 保守 critic,数据效率与安全更好,JKO-GRPO 作为 E79 对照;相对 System 0.5(学习执行恢复层),RCRL 学「更好的动作」而 0.5 学「名义执行的修复」,两者正交可叠加;相对在线 RL,全部离线/合成。
-- **可行性**:IQL in-sample 免在线交互;潜空间想象(LS-MBPO)或重放+注入给负样本;ε 限幅+SHD 兜底。
-- **资源**:E79 2 GPU·天;全量放大 2–4 GPU·天(E79/E82 双门后);<100M 新参。
-- **步骤**:D7 残差头+块 Q→过程奖励接线(DME)→ε 消融→SHD 审计→critic 反哺 I-56(γ 通道)→held-out 门→全量。
-- **风险**:R-RL-1/2;退路=纯 critic/ε→0/退回 I-56。
+**I-61 PTS 特权教师→学生残差蒸馏(P1,I-57 训练升级)**
+- **动机**:P-85(部分可观测+sim gap 下直接 RL 贵且偏;四足方法论是验证过的标准解,F199);DME 过程奖励在 sim 内可零误差计算(真状态);usds 沙盘免费(F200)。
+- **差异**:相对 I-57 直接板载 RL(E79 A 臂),PTS 增加教师/学生两臂;相对 RRL-AC(无特权蒸馏),PTS 加 SGS 与特权奖励;相对 HiRoC(规划器子目标),PTS 用相位机子目标(免规划器);相对 System 0.5(修复执行),PTS 学更好动作,正交可叠。
+- **可行性**:IQL in-sample 免在线交互;SGS 免逐任务奖励工程;学生与部署输入一致,零部署改动。
+- **资源**:E84 2.5 GPU·天;全量放大 2–4 GPU·天(E84/E82 双门后);usds 资产免费。
+- **步骤**:D12 usds 接入→教师(SGS)→学生蒸馏→三臂对照→sim gap 微调→critic 反哺 I-56。
+- **风险**:R-PTS-1/2、R-RL-1/2(继承);退路=A 臂直接 RL/教师降初始化/SGS 回退均匀。
 
-**I-58 PCS 比赛策略与服务工程(P0,交付闸门)**
-- **动机**:P-82(可信度条款把服务工程变成计分面,F187;H 固定+块内开环,F184/F186;N 端口硬约束)。
-- **差异**:相对把推理当黑盒的常规参赛,PCS 把 H 消融、保守填充、恒定延迟、动作统计正则、最小观测声明、金丝雀/灰度全部数据化;相对 R24 命题 61 的 H(φ) 在线自适应,PCS 用「固定 H+块内填充」适配接口现实。
-- **可行性**:全部工程;run_server/run_client 一手模板;压测本地可做。
-- **资源**:E80 0.3 GPU·天;1×24GB+CPU;无新数据。
-- **步骤**:D8 H 消融矩阵→保守填充开关→恒定延迟压测(μ/λ/CV)→sanitize→彩排(E82 同场)→金丝雀→灰度。
-- **风险**:R-SRV-1/R-H-1;退路=每端口独立进程/H 官方档位/填充关闭。
+**I-62 CIA 竞争情报审计(P0,交付审计)**
+- **动机**:P-86(暗坑不可见+竞争坐标缺失;两个公开方案给出硬情报 F194/F195);审计价值不对称(命题 68):失败必静默丢分,通过成本低。
+- **差异**:相对「闭门造车」的常规参赛,CIA 把公开情报变成七项必要条件回归;相对 muscle-memory 的「下一步清单」(视觉最高价值),我们的栈已含视觉——情报用于校准而非补课;暗坑清单(pivot/归一化/paraphrase)是他队踩过坑的直接转录。
+- **可行性**:全部本地回归;0.2 GPU·天;无新数据。
+- **步骤**:D13 C1–C7 实现→E80 扩 50 档→线束层单文件化→彩排→绿账。
+- **风险**:R-CIA-1;缓解=检查项独立必要,不依赖情报时效。
 
-**I-59 DIL 数据侧模仿学习(P1,COT 配方升级)**
-- **动机**:P-83(32 任务异质池化饱和;轨迹级判负浪费失败信号;一步蒸馏兼治 I-56 延迟与 I-57 组方差)。
-- **差异**:相对直接全量 COT(E75),DIL 加配比(ProMix)/偏好(ADAPT)/自蒸馏(VLA-SSD)三层;相对重写 IL 算法,DIL 只动数据与蒸馏目标,官方训练通道不变(F176);BCP 修正自蒸馏是 R24 运行时层与本轮 IL 的独有闭环(他队无运行时约束层可回流)。
-- **可行性**:ProMix 15M proxy 便宜;ADAPT 分支可从回放/合成自动生成;VLA-SSD 有公开配方。
-- **资源**:E81 1 GPU·天;与 COT 训练共享管线。
-- **步骤**:D9 proxy 权重→偏好树→一步蒸馏试点→BCP 修正回流→并入 COT 全量训练(E75/E81 联合门)。
-- **风险**:R-DIL-1;退路=均匀配比/移除偏好头/保持多步采样。
-
-**方法 0:IM-4 四镜头矩阵(不占清单计数)**:同 R24 结构,本轮镜头词=痛点 P-81/82/83、资产(多候选采样/32k/官方通道/N 端口)、接口(obs_delta_indices/固定 H/可信度)、证据(F188–F190);四镜头全过才深化(I-56~I-59 全过;「大 N」「在线更新」「视频世界模型 RL」只过一两道,弃用)。
+**方法 0:IM-4 四镜头矩阵(不占清单计数)**:同 R25 结构,本轮镜头词=痛点 P-84/85/86、资产(相位机事件源/usds/暗坑清单/paraphrase)、接口(固定 H/块内开环/可信度/obs_delta_indices)、证据(SEER/HiRoC/SGS/ROS2SmolVLA/F194/F195 实物);「LLM 规划器」「独立 ROS 中间件」「四足运动控制」只过一两道镜头,弃用。
 
 ### 9.3 升级/修剪(不占新项)
 
-- **I-54 S3D**:新增在线自矫正路径(数据集标定参数→在线 cam_*_high 帧),E74 增加验证项;不重复计数。
-- **I-53 BCP**:修正轨迹(a_BCP)移交 I-59 自蒸馏;H(φ) 相位自适应语义移交 I-58(固定 H+填充);不重复计数。
-- **I-55 COT**:训练配方并入 I-59(配比/偏好/自蒸馏);E75 与 E81 联合门;不重复计数。
-- **I-44 R-Grid**:新增恒定延迟服务、sanitize、时延台账;不重复计数。
-- **I-52 SHD**:词典序不变;RL 残差限幅在其内层,I-56 选择在其上游;穿透审计新增为 E79 门;不重复计数。
-- **I-50/I-51/I-46/I-49/I-35**:接线维持 R24;I-49 报告新增 TTS/RL taxonomy 与 H 消融协议;不重复计数。
-- **冻结**:I-22/I-27 维持;**弃用/降级**:H 在线自适应、评测时段在线更新、全量 VLM RL 微调、视频世界模型 RL(WMA-0 许可)、大 N(>4)、无验证全量池化。
+- **I-56 TVS**:N 由 I-60 事件调度;恒定 N 退役为退路档位;不重复计数。
+- **I-57 RCRL**:获 I-61 三臂升级(教师/学生/SGS/usds);E79 与 E84 合并协议;不重复计数。
+- **I-58 PCS**:吸收 ROS 生命周期看门狗/确定性执行器/线束层审计(C6/C7);H 矩阵扩 {8,16,32,50}(C4);不重复计数。
+- **I-59 DIL**:增补 paraphrase 扩增标准(9–11 表述,C3)与 SGS 式成功率带演示加权;不重复计数。
+- **I-53 BCP**:新增「事件源」职责(相变/接触事件输出);不重复计数。
+- **I-44 R-Grid**:新增两档固定批调度(N=1/4)与生命周期看门狗;不重复计数。
+- **I-52 SHD**:词典序不变;I-61 学生残差限幅在其内层;不重复计数。
+- **I-54 S3D/I-50/I-51/I-46/I-49/I-35**:接线维持 R25;I-49 报告新增事件调度消融协议与竞争情报方法论一节;不重复计数。
+- **冻结**:I-22/I-27 维持;**弃用/不进主线**:LLM 规划器、周期性重规划、ROS 2 本体引入、四足运动控制迁移、评测期规划器调用、恒定 N(被 I-60 替代)、纯 sim 端到端 RL。
 
 ## 10. 本轮结论
 
-**一句话押注**:R24 九层全保留、R25 新增分数放大层 TIC-H,本轮主押注 **I-56 TVS——在冻结 flow expert 上做零训练似然引导 best-of-N(N≤4)**:pass@1→pass@32 33%→92% 的证据(F189)说明这是当前性价比最高的成功率杠杆,当周可验证、不动权重、与可信度条款和 N 端口部署天然兼容;若 E78 证伪(候选冗余/延迟超限),立即转进 **I-57 残差块 RL**(其 critic 反哺 I-56 打分),同时 **I-58 PCS** 把 H 消融、保守填充与恒定延迟服务做成确定性得分,坚决不做评测期在线更新与大 N。
+**一句话押注**:R25 TIC-H 全保留、R26 新增调度与接地层 EHP-H,本轮主押注 **I-60 ETS——把 TTS 从「恒定 N」升级为「事件触发 N」:SEER 的 98.8% 重复率(F196)证明均匀分配重决策算力在时间轴上系统性错误,把 pass@k 选择增益集中花在相变/接触/扰动/置信坍塌事件处(N_hi=4),稳定相位 N=1——零训练、当周可验证(E83 复用 E78 基建)、同时压平均延迟(服务可信度条款)与保成功率;若 E83 证伪(相变处选择增益不集中),退恒定 N=2 并把算力转向 I-61 特权蒸馏(I-57 升级)与 I-62 暗坑审计(确定性防丢分)。
 <!-- ARTIFACT:END -->
