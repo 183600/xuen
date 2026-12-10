@@ -527,10 +527,6 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If value is a list/dict or YAML binary/set, which would
-            otherwise be silently converted to a Python repr string.
     """
     _reject_non_text(value, "workspace")
     if isinstance(value, (list, dict)):
