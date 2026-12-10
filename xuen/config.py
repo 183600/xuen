@@ -527,15 +527,10 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If the value is a structured YAML node (list/dict) or
-            a !!binary/!!set node (bytes/set), whose str() would only
-            produce a Python repr such as "[]" or "b'ws'".
     """
-    if isinstance(value, str):
-        return value.strip()
+    if value is None:
+        raise ValueError("workspace 必须是字符串")
     _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
+    if isinstance(value, (list, tuple, dict)):
         raise ValueError("workspace 必须是字符串")
     return str(value).strip()
