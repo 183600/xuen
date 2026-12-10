@@ -3,349 +3,330 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL24 参赛创新研究(灵感循环 R24 · 协同控制 / 三维感知 / 创新点挖掘)· session v3 · 第 24 轮
+# UB-V3-RL25 参赛创新研究(灵感循环 R25 · 强化学习训练 / 比赛策略 / 模仿学习)· session v3 · 第 25 轮
 
-**本轮随机灵感词**:协同控制、三维感知、创新点挖掘
-**上一轮基础**:UB-V3-RL23(灵感词:碰撞检测/安全性/灵巧手)。事实库 F1–F172、痛点 P-1~P-77、清单 I-1~I-52(40 项活跃、P0 13/P1 25/P2 2、冻结 2)、假设 A1–A71、协议 E0–E72、风险登记簿全部继承;本轮只做「增量核实→四镜头挖掘→词汇交叉→深化/修剪」,不推倒重来。
+**本轮随机灵感词**:强化学习训练、比赛策略、模仿学习
+**上一轮基础**:UB-V3-RL24(灵感词:协同控制/三维感知/创新点挖掘)。事实库 F1–F182、痛点 P-1~P-80、清单 I-1~I-55(43 项活跃、P0 15/P1 26/P2 2、冻结 2)、假设 A1–A75、协议 E0–E77、风险登记簿全部继承;本轮只做「增量核实→四镜头挖掘→词汇交叉→深化/修剪」,不推倒重来。
 
-**UniBot 指认**:维持宇树科技 UniBot 世界挑战赛(unibot.unitree.com;HF unitreerobotics/unibot-v1-challenge-dataset;GitHub unitreerobotics/unibot_submission 三源互证)。本轮复核时官网已被 Tencent EdgeOne WAF 拦截(2026-12-10,返回拦截页),不再轮询;此前同次检索成功抓取挑战页:32 项任务、32,000 episodes、169 小时;Runs/Leaderboard 仍为 Coming Soon;规则飞书文档未登录不可读(F173)。
+**UniBot 指认**:维持宇树科技 UniBot 世界挑战赛(unibot.unitree.com;HF unitreerobotics 数据集群;GitHub unitreerobotics/unibot_submission 三源互证)。本轮复核(2026-12-10):**官网 WAF 已解除**,挑战页/首页/榜单页均正常抓取;GitHub 提交仓 README 与 example_env.py 源码全文可读,接口事实大幅更新(F183–F187/F191);Leaderboard/Runs 仍 Coming Soon(F183)。
 
-**本轮新增判断(核心)**:R17–R23 七层栈(VSD→CBF→MPC→VAST→韧性→能量经济→接触智能)主要解决「单臂/接触/安全」;三个灵感词同时指向一条尚未成为主轴的空白:**双臂协同的相位/角色/相对位姿没有被显式建模,而米制三维其实被官方数据免费提供**。四个洞察:
-1. **免费米制三维**:数据卡确认头部 `head_stereo_left/right` 是已矫正双目(480×640×30fps),G1+ 官方基线 60mm;`Z=fB/d` 直接给米制深度。不需要单目深度——单目在机器人上不可靠(Safe Depth 63% 碰撞,EgoDepth-Bench AbsRel 0.201–2.152,F179)。缺的不是传感器,是「机器人自标定+物体级 3D+不确定性」。
-2. **协同是运行时约束,不是又一个端到端技能**:VLA 输出双臂 chunk,但没有共享相位时钟、主辅角色、递接仲裁;Co-VLA 紧协同 +27%/OOD 13→27%,BiCAT +17.6pp/40.5ms,Coordi-π 31.9→51.3(F180)。BCP 把这些写成推理期约束,零训练、可回滚,且能吸收 I-51 的双手递接时序。
-3. **官方 WLA 把「单模型全任务」变成可执行路线**:6B、~2500h、64 任务、Apache-2.0;官方微调文档明确冻结 VLM(qwen_vl_interface),只训 action expert(DiT)+state projector,默认单卡 24GB,支持 LoRA;54 维动作/60 维状态带 mask,EEF 相对 SE(3)(F176)。→ 不需要 32 个任务模型,也不需要全量重训;一个共享 action expert + 协同 token 就能吃下 32k 演示。此前草拟的「8×H100×2 天」资源估计据此下修。
-4. **32k 演示是监督信号矿**:相位边界、主辅角色、递接时刻、开度先验、失败模式都能从演示中挖出来,喂 BCP(模板)与 COT(辅助损失)。「创新点挖掘」的落点不是拍脑袋加模块,而是用数据把协同/三维/适配三条线焊在一起。
+**本轮新增判断(核心)**:R24 的 C3-H 回答「模型怎么变强」;三个灵感词同时指向一条尚未开启的战线——**在单模型规则与固定接口的约束下,「模型之外的分」从哪里来**。四个洞察:
+1. **RL 的正确打开方式是「零训练测试时缩放先行,冻结骨干残差 RL 随后」**:真机训练不可行(选手只有评测时段,评测≠训练);32 任务全量 sim 孪生不现实。证据链:SVA 诊断冻结 VLA **pass@1 33%→pass@32 92%**(2607.03751,F189)——分布里已有成功模式,缺的是「选择」;Reading the Flow 给出零训练似然/似然比打分(2612.08129);RRL-AC 给出冻结 VLA 上的正则化残差块 RL(IQL 式 in-sample+保守 critic,2612.01035);JKO-GRPO 给出 flow 专家的 GRPO 配方(WLA 恰是 ER-Flow/MMDiT,2611.29646);StriPE 证明相位感知 SFT+RL 耦合有效(2612.05221,与 R24 BCP/DME 相位机天然对接)。
+2. **模仿学习的杠杆在数据侧,不在算法侧**:32 任务异质(物体/时长/难度),朴素池化会饱和;ProMix(15M proxy 学任务配比,免全量重训)、ADAPT(演示分支→动作级偏好树,免人工)、VLA-SSD(流专家随机一步自蒸馏,兼治推理延迟与 RL 组方差)都是即插即用配方(F190)。BCP 修正轨迹自蒸馏把 R24 运行时层与本轮 IL 闭环。
+3. **比赛策略第一次有了一手文本依据**:README §6 可信度条款把「逐 step 时延与波动、返回动作统计规律」变成显式考察项(F187);`action_chunk_size` 在 metadata 握手时**固定**(F184/F191)→ R24 命题 61 的 H(φ) 在线自适应在接口层不可行,必须改为「固定 H + 块内保守填充/软截断」;obs_delta_indices 免费时序堆叠,但服务端自建状态缓存更省带宽、更快(F191)。
+4. **接口相机命名变化敲打 S3D 前提**:在线接口是 `cam_left_high/right_high`,数据集是 `head_stereo_left/right`(rectified);「数据集已矫正」≠「在线流已矫正」→ S3D 主路径必须自带在线软件矫正(用数据集标定参数矫正在线帧)(F185)。
 
-统一主题:**C3-H——协同×米制三维×单模型适配(Coordination × Metric-3D × Adaptation)**。一句话:让双臂「知道谁在什么时候该做什么」,让策略「看得见米制世界」,让 6B 基座「用 32k 演示长出协同本能」,同时守住单模型、零新传感器、可回滚三条红线。**三条线的关系**:COT 是策略基座(单模型全任务),BCP/S3D 是零训练包装(先落地、可回滚),DME 是数据飞轮;P0/P1 是执行顺序,不是价值排序。
+统一主题:**TIC-H——测试时缩放 × 模仿数据 × 比赛工程(Test-time-scaling × Imitation-data-curation × Competition-engineering)**。一句话:R24 让模型变强,R25 让分数变高——先零训练拿 pass@k 的选择增益(I-56 TVS),再用配比/偏好/自蒸馏抬高 IL 底座(I-59 DIL),然后在冻结骨干上小步残差 RL(I-57 RCRL),全程用比赛工程(I-58 PCS)守住可信度、延迟与固定-H 红线。**关系**:I-56 是当周可验证的免费增益;I-57 是 I-56 触顶后的第二波,其 critic 反哺 I-56 打分;I-59 是 I-55 COT 的训练配方升级;I-58 是所有线的交付闸门。**与 R24 的关系**:TIC-H 是 C3-H 的「分数放大器」,全部挂在同一套相位/角色/3D 标签上,不是新孤岛。
 
-**重大更新(R24 外部核查,检索日期 2026-12-10,来源见产物区 F173–F182)**:
-①官网:挑战页明确 32 任务/32,000 episodes/169h;Runs/Leaderboard 仍 Coming Soon;规则飞书文档抓取仅返回跟踪像素;随后站点被 EdgeOne WAF 拦截,停止轮询(F173)。
-②数据卡:4 相机=`head_stereo_left/right`(rectified)+`wrist_left/right`;480×640×3、30fps、AV1;obs 含双臂 7、双 ee pose 6(base/torso)、双夹爪 1、lower_body 15、language;action 含双臂/双 ee/双夹爪/lower_body 15/pivot 7/base_command 4/gripper_controls 4;Dex1 开度 5.5→0(开→闭);每任务约 1k episodes,32 任务共 169h(F174)。
-③G1+ 头部双目基线 60mm、2MP、FOV H110/V80/D125;老款 G1 开发者文档另提 D435i。挑战数据命名为 head_stereo_left/right 且已矫正→双目米制深度可用;基线/内参优先从数据读取,缺失时用 URDF 的 torso→head 相机静态变换+腰部关节角自标定(F175)。
-④UnifoLM-WLA-1.0:6B、~2500h、64 任务(10 全身+54 桌面)、两指/五指、54 维动作/60 维状态、EEF 相对 SE(3)、mask;`train_action_expert_en.md` 明确 VLM 冻结,只训 action expert(DiT)+state projector,默认单卡 24GB,LoRA 可选;Apache-2.0(F176)。ER-1 4B(3D 检测/空间 QA/点轨迹预测,Apache-2.0);WMA-0 世界模型-动作、访问受限/CC BY-NC-SA(非商用,不进主线)(F177)。
-⑤DiverseManip:双臂 525 / 单臂 468 episodes,128/256 分辨率;WLA 开源计划还列 WBT/Dex1 数据集→OOD/增广来源(F178)。
-⑥文献:立体视觉线 StereoViT(2612.07985,2026-12-04;冻结立体 backbone,域随机化 1.7×)、ExStereo(2610.04805;把 2D VLA 抬到 3D,微调 π0.5/SmolVLA)、StereoPolicy(2605.09989;立体优于 RGB/RGB-D/点云);3D 线 MG-Grasp/Robo3R/Calib3R/MAGP/MVUCF;安全线 Safe Depth/EgoDepth-Bench(F179)。协同线 Co-VLA/Coordi-π/BiCAT/TwinVLA/See Selectively/PEAfowl(F180)。
-⑦二手规则线索:smzdm 赛事解读(2026-07-13,https://post.smzdm.com/p/aom7nmp7/)称「单一策略完成全部 32 任务,禁止针对单项任务单独调优后组合参赛」,并称首批评测原计划 2026 Q3 公示;截至 2026-12-10 榜单仍空窗(延期)。该来源为二手,**不作为规则事实**,但 R24 按最严格解释设计:一个共享模型、无任务专属头/集成;若 Feishu 规则更宽松,再释放任务条件容量(F182,R-RULE-1)。
-⑧二手文章提到的 UnifoLM-VLA-0(Qwen2.5-VL-7B)可能是早期基线;官方最新资产是 WLA-1.0(6B,ER-Flow/MMDiT),以官方仓库为准(F182)。
+**重大更新(R25 外部核查,检索日期 2026-12-10,来源见产物区 F183–F192)**:
+①官网恢复可访问(R24 曾被 WAF 拦截):挑战页/首页复核 32 任务/32,000 episodes/169h;首页明确「**单模型、多任务通用性能**」定位与「平均成功率+步骤分」双指标;提交流程六步(注册→登录→提交模型→申请测试→本地部署 API→自动评测→实时上榜);Leaderboard/Runs 仍 Coming Soon(F183)。
+②GitHub unibot_submission README 全文:policy class 三成员(metadata/get_action/reset);control_space joint/ee 互斥;obs_delta_indices 决定传输键集+时序堆叠(offsets ≤0、严格递增、不足补首帧);image_resize 由评测端 resize;action_chunk_size≥1 **握手固定**;token 握手+逐步双校验(hmac);评测=N 台真机随机顺序,须暴露 **8765 起连续 N 端口且数目精确等于 N**;官方给出两种部署(每端口独立进程 / 共享后端转发+状态隔离)(F184)。
+③观测/动作目录源码核验(example_env.py):四相机 `cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` 480×640×3 uint8;双臂 7+7、双 ee pose 6+6(base 系 xyz+rpy)、双夹爪 1+1、lower_body 15、language(无时轴,offsets 必须 [0]);动作 shape=(T_a,*spec)、float32 硬校验;**块内 T_a 步全执行完才再次调用 get_action**(开环 H 步)(F185/F186/F191)。
+④可信度条款(README §6):评测全程记录每 step 响应时延及其波动、返回动作统计规律,可能随结果一并公示→「交互质量」是显式计分面(F187)。
+⑤RL/TTS/IL 文献(2026-11/12,arXiv):RRL-AC/LS-MBPO/JKO-GRPO/EXPLORE/StriPE/System 0.5(F188);Reading the Flow/SVA/LBLP/ADS/ELASTIC/Causal-History TTS/PreFlight(F189);ProMix/ADAPT/VLA-SSD/Online Residual Imitation/Dataset as Policy(F190)。
+⑥联系方式:challenge_support@unitree.com、Discord、微信、GitHub、HF(F192)。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R23;本轮记 **R24**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R24;本轮记 **R25**。
 
 ## 0. 本轮方法
 
-1. **增量核实**:官网四页+HF 数据卡+WLA 仓库/文档+GitHub 提交+文献;所有外部事实带来源与检索日期(F173–F182)。官网 WAF 后停止请求,避免无意义轮询。
-2. **四镜头挖掘(IM-4)**:每个灵感词过四道镜头——**痛点**(P-78~P-80)、**免费资产**(32k 演示/双目/WLA/ER/DiverseManip)、**接口**(4 相机/双臂动作/pivot/54 维 spec/24GB 微调)、**证据**(Co-VLA/BiCAT/Coordi-π/StereoViT/ExStereo/Robo3R/Safe Depth)。四镜头全过的想法才进入深化;只过一两道的降级为后备。矩阵见产物区「方法 0」。
+1. **增量核实**:官网三页+GitHub README/源码+HF 数据集清单+arXiv API 文献检索;所有外部事实带来源与检索日期(F183–F192)。R24 的 WAF 判断已退役,官网恢复轮询。
+2. **四镜头挖掘(IM-4)**:每个灵感词过四道镜头——**痛点**(P-81~P-83)、**免费资产**(32k 演示/冻结 flow expert 的多候选采样能力/官方微调通道/N 端口接口)、**接口**(obs_delta_indices/image_resize/固定 H/N 端口/token/可信度条款)、**证据**(SVA pass@k/Reading the Flow/RRL-AC/JKO-GRPO/StriPE/ProMix/ADAPT/VLA-SSD/ADS)。四镜头全过才深化。
 3. **词汇交叉**:
-   - **协同控制**:保留「BCP 协同图+相位机+主辅角色+相对位姿伺服+递接仲裁」;吸收 I-51 的双手递接时序;弃用「每任务协同专家/32 个适配器集成」(规则风险,R-RULE-1)、「从零重训 Co-VLA/BiCAT 式协同架构」(预算开闸后备)、「只靠 VLA 端到端学协同」(无显式相位,长程递接不稳)。理由:F180 的 17–27pp 增益来自显式协同结构;BCP 零训练、可回滚,先把「免费的 80%」拿到。
-   - **三维感知**:保留「S3D:已矫正头双目+机器人自标定+物体级 3D+不确定性+异步」;弃用「单目深度主路径」(Safe Depth 63% 碰撞,EgoDepth AbsRel 0.201–2.152)、「外部标定板/新增深度相机」(接口与成本不允许)、「每步稠密重建/点云大模型」(延迟)、「腕部单目直接测深」(基线/视场不足,仅用运动学+头部融合)。理由:双目是数据里已有的米制传感器,标定是解析问题,不是学习问题。
-   - **创新点挖掘**:保留「IM-4 矩阵+DME 演示挖掘引擎+协同 token/辅助损失」;弃用「32 个任务单独微调后集成」(规则)、「WMA-0 世界模型训练」(许可+算力)、「全量 VLM 重训」(预算)、「无数据支撑的拍脑袋模块」。理由:32k 演示是现成的监督矿;单卡 24GB 的官方微调通道让「单模型全任务」第一次可执行。
-   - **三词共振**:S3D 给 BCP 米制相对位姿 → BCP 给 COT 相位/角色标签 → COT 提升基座策略 → DME 从 32k 演示挖出三者共用的标签/先验;闭环,不是三个孤立模块。
-4. **深化**:新增 **I-53 BCP(P0,主押注)**、**I-54 S3D(P0,孪生)**、**I-55 COT(P1,分数上限)**;I-50 CDS 获 BCP 相位事件出口与 S3D 几何输入;I-51 GDSP 收缩掉双手递接;I-52 SHD 明确「BCP 软预检、SHD 硬 gate」分工;I-44 R-Grid 获 6B 共享后端+N 端口模板;I-46 EFE 获相位/角色条件;I-49 报告获协同/3D taxonomy;I-35 HIT+ 获协同角色扰动响应。活跃 40→**43**(P0 15,P1 26,P2 2;冻结 2 维持)。
-5. **修剪**:I-51 双手递接时序→并入 I-53(不重复计数);I-50 S4 几何→消费 I-54 的物体 AABB/桌面平面;I-52 不缩减硬 gate,避免 BCP/SHD 双重 gate 抖动;弃用清单见词汇交叉;冻结 I-22/I-27 维持;WMA-0/全量 VLM 重训/32 任务专家集成全部不进主线。
+   - **强化学习训练**:保留「I-56 零训练 TTS 先行 + I-57 冻结骨干残差块 RL(IQL 式保守 critic+过程奖励)」;弃用「评测时段在线更新参数」(违规风险,R-RULE-2)、「全量 VLM RL 微调」(算力/过拟合)、「视频世界模型 RL」(WMA-0 非商用+算力,LS-MBPO 潜空间替代)、「大 N pass@k」(延迟预算,只到 N≤4)。理由:F188/F189 的证据全部指向「小头+冻结骨干+测试时选择」这条低成本高证据路线。
+   - **比赛策略**:保留「I-58 PCS:固定 H 消融选型+块内保守填充+恒定延迟服务+统计正则+最小观测声明+金丝雀/灰度」;弃用「H 在线自适应」(接口不允许,F184)、「评测时任何在线学习/参数更新」(R-RULE-2)、「为步骤分盲目加大 H」(开环误差风险,E80 实测)。理由:可信度条款把服务工程变成显式计分面(F187);H 是一次性决策,必须用数据选。
+   - **模仿学习**:保留「I-59 DIL:ProMix 配比+ADAPT 偏好+VLA-SSD 自蒸馏+BCP 修正自蒸馏」;弃用「换 IL 算法重写 action expert」(官方 DiT/ER-Flow 配方已足够,F176)、「无验证的演示全量池化」(异质饱和,F190)。理由:数据侧杠杆便宜、可增量验证、与 COT 直接叠加。
+   - **三词共振**:TTS(I-56)是「不训练的 RL 增益」;残差 RL(I-57)扩分布后,TTS 的候选更多样(治 ADS 的 proposal contraction);数据侧(I-59)抬高候选分布本身;比赛工程(I-58)把三者安全送到计分板。四者共用 DME 相位/角色标签与同一 N 端口服务。
+4. **深化**:新增 **I-56 TVS(P0,本轮主押注)**、**I-58 PCS(P0,交付闸门)**、**I-57 RCRL(P1,第二波)**、**I-59 DIL(P1,COT 配方升级)**;I-54 S3D 增加在线自矫正;I-53 BCP 移交修正轨迹给 I-59、H(φ) 语义移交 I-58;I-55 COT 训练配方并入 I-59;I-44 R-Grid 获恒定延迟/统计正则;I-52 SHD 与 RL 残差限幅的词典序关系明确。活跃 43→**47**(P0 17,P1 28,P2 2;冻结 2 维持)。
+5. **修剪**:命题 61 的 H(φ) 在线自适应→改为固定 H+块内保守填充(I-58);I-51/I-50/I-46 接线维持 R24;弃用清单见词汇交叉;冻结 I-22/I-27 维持;WMA-0/全量 VLM RL/在线更新/大 N 全部不进主线。
 
-## 1. 新增痛点(P-78~P-80,接 R23 的 P-1~P-77)
+## 1. 新增痛点(P-81~P-83,接 R24 的 P-1~P-80)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-78 双臂协同断层:VLA 有双臂 chunk,没有共享相位/角色/相对位姿** | 32 任务中至少 10 项具双手协同结构(内部初判,待 E73 用双臂动作相关性确认):HangCup、FoldTowel、SyringeWaterTransfer、ZipUp、DisconnectEthernet、PlugInEthernet、StorePaddle、PackBag、ArrangePlates、PaperCupStacking;Co-VLA 紧协同 +27%、OOD 13→27%,BiCAT +17.6pp、40.5ms/chunk,Coordi-π 31.9→51.3(F180) | VLA 输出双臂动作,但不知道「谁是主手/谁是辅手、现在处于抓/递/接/放哪一相位、双手相对位姿该是多少」;长程递接在交接瞬间掉、双手装配在同时运动时自碰撞/错位。这是双臂任务与单臂任务之间最大的结构性缺口。 |
-| **P-79 米制三维缺失:只有 RGB,单目深度不可靠,头双目却没用起来** | 观测目录无 depth/点云(F163 继承);5 类泛化含位置/背景/干扰物/未见物(F173);细长物/插类需要毫米级几何;单目现成模型在机器人上不安全(Safe Depth 63% 碰撞,EgoDepth-Bench AbsRel 0.201–2.152,F179);数据卡确认 head_stereo_left/right 已矫正(F174),G1+ 基线 60mm(F175) | 策略对物体 3D 质心/桌面平面/抓取宽度/双手相对位姿零显式信息;细长物夹取窗口窄、插类靠视觉 2D 对齐、透明/反光物无深度。头双目是免费的米制传感器,但缺标定、物体级 3D 和不确定性管线。 |
-| **P-80 资产利用断层:32k/169h+WLA/ER/DiverseManip+24GB 微调,却没有「单模型全任务」的挖掘/适配配方** | 32,000 episodes/169h(F173);WLA 6B/2500h/64 任务/54 维/冻结 VLM/24GB(F176);DiverseManip 525+468(F178);二手规则称禁止分任务调优后集成(F182,待核) | 数据、基座、微调通道都齐了,但缺少:①从 32k 演示挖相位/角色/递接/开度标签的引擎;②把挑战 4 相机/双臂动作映射到 WLA 54/60 维的转换与 mask 策略;③一个共享模型吃 32 任务的训练配方;④6B 模型在 N 端口下的延迟/吞吐预算。结果可能是「有金矿不会炼」。 |
+| **P-81 RL 空白与错误打开方式:全栈零 RL,但真机/全量 sim 都不可行** | 全栈 R1–R24 均为 IL+运行时约束;选手只有评测时段(评测≠训练,F184);32 任务全量数字孪生不现实;SVA 诊断 pass@1 33%→pass@32 92%(F189);RRL-AC/JKO-GRPO/LS-MBPO 证明冻结骨干小步 RL 可行(F188) | 策略分布里有成功模式但 pass@1 拿不到;直接上 RL 的三个经典错误(真机在线训练/全量重训/视频世界模型)在本赛事约束下全部不可行或违规。正确路径:先零训练 TTS 拿「选择增益」,再冻结骨干残差 RL 拿「探索增益」。 |
+| **P-82 可信度条款与固定 H:服务工程变成计分面,而 H 一次性定死** | README §6 时延波动+动作统计可能公示(F187);action_chunk_size 握手固定、块全执行完才再调用(F184/F186);N 端口精确匹配、共享后端须自管并发与状态隔离(F184);6B VLM 推理 p95 未实测(R24 遗留) | H 选大了开环误差伤成功率,选小了调用频繁放大时延风险;候选 chunk 的 NaN/冻结/异常会进「统计规律」考察;N 端口共享 6B 后端的排队抖动直接踩可信度条款。这是「算法再好也可能输在服务上」的结构性风险。 |
+| **P-83 模仿学习的数据杠杆未用:32 任务异质池化会饱和** | 32 任务覆盖抓取/放置/双手协调、物体/时长/难度异质(F183);ProMix 指出朴素池化性能饱和且 Re-Mix 式全量搜索不可负担(F190);ADAPT 指出轨迹级负反馈会惩罚有效动作(F190);候选冗余(proposal contraction)限制 TTS(F189) | COT(E75)若按均匀配比吃 32k 演示,长尾精细任务(插/细长物)会被大批量简单任务淹没;失败信号被「整条判负」浪费;一步采样与组方差问题影响 RL 与延迟。数据侧三个现成配方(配比/偏好/自蒸馏)一个都没接入。 |
 
 ## 2. 灵感词交叉(保留/弃用与理由)
 
-- **协同控制**:保留 BCP(协同图+相位机+主辅角色+相对位姿伺服+递接仲裁);吸收 I-51 双手递接时序。弃用「每任务协同专家/集成」(R-RULE-1)、「从零重训 Co-VLA/BiCAT」(预算+单模型规则)、「纯端到端学协同」(长程相位不稳)。理由:F180 证明显式协同结构值 17–27pp;BCP 是零训练运行时层,先把确定性收益拿到。
-- **三维感知**:保留 S3D(矫正双目+机器人自标定+物体级 3D+不确定性+异步);弃用单目主路径、外部标定板/新传感器、每步稠密重建、腕部单目直接测深。理由:F174/F175 的双目是免费米制传感器;F179 的单目不安全;标定与物体级 3D 是解析+轻量拟合,不是大模型训练。
-- **创新点挖掘**:保留 IM-4+DME+协同 token/辅助损失;弃用 32 任务单独微调/集成、WMA-0 训练、全量 VLM 重训、无数据支撑的模块。理由:F176 的 24GB 冻结 VLM 微调把「单模型全任务」变成可执行;32k 演示给相位/角色/开度标签;规则风险要求一个共享模型。
-- **三词共振**:协同控制回答「谁在何时做什么」,三维感知回答「物体/双手在米制空间的哪里」,创新点挖掘回答「如何从 32k 演示和官方基座里把这两件事学出来」;三者共用同一套相位/角色/相对位姿标签,构成 C3-H 闭环。
+- **强化学习训练**:保留 I-56(零训练 TTS:似然+似然比打分,可选 critic)+ I-57(残差块 RL:IQL 式 in-sample+保守正则+DME 过程奖励+限幅)。弃用评测时段在线更新(R-RULE-2)、全量 VLM RL 微调、视频世界模型 RL、大 N。理由:F188/F189 全部支持「冻结骨干+小块+选择/探索」路线;与 N 端口延迟预算兼容。
+- **比赛策略**:保留 I-58(固定 H 消融+块内保守填充+恒定延迟服务+动作统计正则+最小观测声明+金丝雀/灰度+降级梯子)。弃用 H 在线自适应(接口固定)、评测期在线学习、盲目大 H。理由:F184/F187 是一手文本;服务稳定性是显式计分面;H 决策必须 E80 数据化。
+- **模仿学习**:保留 I-59(ProMix 32 任务配比→COT 采样权重;ADAPT 演示分支→动作级偏好对;VLA-SSD 随机一步自蒸馏;BCP 修正轨迹自蒸馏)。弃用重写 IL 算法、无验证全量池化。理由:F190 配方即插即用,与 COT/RL 共享数据管线。
+- **三词共振**:I-56 用「选择」把 pass@k 变成 pass@1;I-57 用「探索」扩大候选分布(治 I-56 的冗余约束);I-59 用「数据」抬高候选分布质量与采样效率(一步蒸馏同时服务 I-56 延迟与 I-57 组方差);I-58 把三者安全送上计分板;全部挂在 R24 的相位/角色/3D 标签与服务栈上。
 
-## 3. 新增假设(A72–A75,接 R23 的 A1–A71)
+## 3. 新增假设(A76–A79,接 R24 的 A1–A75)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A72** | BCP 使双臂子集 handoff/装配成功率 +≥8pp、全任务 +≥3pp;相位同步误差 ≤0.2s;单臂任务回退 ≤1pt;步骤数回退 ≤5%;DME 相位/角色标签 F1≥0.8 | 中高(Co-VLA/BiCAT/Coordi-π 证据,F180;零训练,回放可验) | E73 | 只保留 handoff 约束;单臂任务 BCP 旁路;最终退回 base+VLA 原样 |
-| **A73** | S3D 在 0.3–0.8m 深度误差 ≤2%、物体质心 ≤1.5cm、刚体覆盖率 ≥80%、标定误差 ≤1cm/0.5°;透明/细长物由 validity mask 标记 | 中高(双目几何确定;标定/分割是工程;F174/F175/F179) | E74 | 只用于大刚体+2D 兜底;透明/细长物退回 GDSP 开度先验;不硬 gate |
-| **A74** | COT 单共享模型在 held-out 上 +≥5pp、无任务回退 >2pp;相位/角色 F1≥0.8;单卡 24GB 可训练 | 中(官方 24GB 微调可行,F176;但 WLA 是否已见 32k 未知,需 held-out 对照) | E75 | LoRA/只训 action expert;冻结更多;退回 base WLA+BCP+S3D |
-| **A75** | S3D+BCP 融合使细长物/插类 +≥2pp;异步 3D 延迟 ≤50ms、10–16Hz;不阻塞 100ms 控制环 | 中高(几何+协同互补;异步缓存) | E76 | 3D 降频/只用于慢相位;BCP 用 FK 相对位姿;最终退回 2D+GDSP |
+| **A76** | I-56 零训练 TTS:held-out 任务 +≥4pp(N≤4);延迟 ≤2× 单采样(复用缓存特征);无任务回退 | 中高(SVA pass@k 证据强;但 ADS 警示微调后候选冗余,F189) | E78 | N=1 关闭;似然打分退化为温度/多样性采样;转 I-57 |
+| **A77** | I-57 残差块 RL:held-out +≥5pp;无任务回退 >2pp;新增参数 <100M;训练 ≤5 GPU·天;残差限幅 ε 下 SHD gate 零穿透 | 中(RRL-AC 3h 预算超 base;过程奖励质量依赖 DME 标签 F1≥0.8) | E79 | 只训价值头反哺 I-56 打分;ε→0 退化为打分器;完全退回 I-56 |
+| **A78** | I-58 PCS:H 消融给出最优档(期望步骤分+成功率联合最优);恒定延迟 p95 CV ≤0.3;零 ACTION REJECTED;块内保守填充在 SAFE 相位不降成功率、在接触相位自动禁用 | 中高(工程问题;接口一手事实,F184/F186/F187) | E80 | 保守填充关闭;每端口独立进程(内存换稳);H 取官方示例档位 |
+| **A79** | I-59 DIL:ProMix 配比使 COT held-out +≥2pp(长尾任务不回退);ADAPT 偏好头不伤主任务;VLA-SSD 一步采样使 I-56 延迟预算达标、I-57 组方差可用 | 中(方法均有跨域证据;32 任务配比效果需实测) | E81 | 均匀配比回退;偏好头移除;保持多步采样+缓存 |
 
-> 继承:A1–A71 按 R23 闸门继续;R24 只叠加 A72–A75。
+> 继承:A1–A75 按 R24 闸门继续;R25 只叠加 A76–A79。
 
-## 4. 下轮计划(E73–E77,全部本地/离线/合成,不占真机)
+## 4. 下轮计划(E78–E82,全部本地/离线/合成,不占真机)
 
-1. **E73 BCP+DME 挖掘与回放(0.4 GPU·天)**:下载 8–12 个代表性任务(含 5 个双臂+3 个插类+2 个细长物+2 个单臂对照);用「EE 速度/夹爪开度变点+双臂运动相关性+物体归属转移」挖相位/角色/递接标签;人工抽检 200 段算 F1;在内部 MuJoCo/RoboTwin 合成双臂递接/装配任务上,用脚本策略+注入扰动模拟 VLA chunk,比较 BCP 开/关的成功率、handoff 时刻误差、单臂回退、步骤数/时间缩放次数。
-2. **E74 S3D 标定与深度(0.5 GPU·天)**:读数据内参/基线;跑冻结立体匹配(Fast-FoundationStereo/IGEV/StereoViT 任一);用 URDF torso→head 静态变换+腰部关节角做机器人自标定,必要时用机器人连杆投影做 PnP/BA 精修;用已知物体尺寸/机器人几何验证深度、质心、桌面平面;测 320×240/480×640 的延迟与显存;输出 validity mask。
-3. **E75 COT 试点(2–3 GPU·天,1×24GB)**:选 8 个任务×50 episodes×10 窗口≈4k 窗口;按 F176 的 54/60 规范转换(EE 相对 SE(3)+mask+4 相机);冻结 VLM,训 action expert+state projector(先全参,再 LoRA 对照);加协同 token(相位/角色/相对位姿)+辅助头;官方本地 episode 回放+内部闭环合成评测;与 base WLA 零样本对照;通过后扩到 32 任务(100 episodes×10 窗口≈32k 窗口,2–5 GPU·天)。**8 任务试点只用于超参/管线验证,最终提交必须是 32 任务联合训练的单模型,不得把试点模型直接提交。**
-4. **E76 S3D+BCP 融合(0.3 GPU·天)**:在合成细长物/插类/递接任务上,比较「2D+GDSP」「S3D+GDSP」「S3D+BCP」;测成功率、碰撞、3D 延迟、BCP 投影耗时;验证异步缓存与降级路径。
-5. **E77 OOD 压力测试(0.3 GPU·天)**:位置/背景/干扰物/未见物/模拟人为扰动五类切片;比较 base/BCP/S3D/COT;硬门:已见任务回退 ≤2pt,OOD 增益 ≥2pt;人为扰动只做代理(推挤/抢物/遮挡注入),不冒充真机。
-6. **规则/数据**:Feishu 规则人工核读(单策略定义?是否允许全任务联合微调?任务专属 prompt 是否算调优?重试/干扰语义?);WLA 训练数据是否含 32k 挑战集;`pivot[7]` 与 WLA waist/torso/height/legs 的精确映射;官网 WAF 期间不轮询,只监控 GitHub/HF。
-7. **资源**:E73–E77 合计约 **3.5–4.5 GPU·天**(COT 占 2–3),1×24GB 可跑 COT,1×GPU 跑立体/合成;不依赖真机与官方评测时段。此前草拟的「8×H100×2 天」估计下修。
+1. **E78 I-56 TTS 离线验证(0.5 GPU·天)**:在 WLA flow expert 上实现似然/似然比打分(复用缓存 VLM 特征);先测挑战 held-out 任务的 **pass@k 曲线**(k=1,2,4,8)与候选冗余度(两两距离分布),再测似然选择器对 oracle pass@N 的回收率;与随机/温度采样对照;测 N=2/4 的墙钟延迟。
+2. **E79 I-57 残差 RL 原型(2 GPU·天)**:RoboTwin/DexJoCo 子集;冻结 WLA,残差头+IQL 式块 Q(RRL-AC 配方);奖励=DME 相位推进+物体归属转移(过程)+任务完成(结果);ε 限幅消融;SHD gate 穿透计数;与 base+I-56 对照。
+3. **E80 I-58 服务与 H 压测(0.3 GPU·天,1×24GB)**:H ∈ {8,16,32} × 任务类型(快抓/慢插/双手)成功率与步骤分矩阵;块内保守填充开/关 × 相位;N=3 共享后端恒定延迟压测(预热/CUDA graph/固定批/独立队列),测 p95 均值与 CV;NaN/越界拦截统计;跑通 run_server+run_client 双端验证。
+4. **E81 I-59 配比与偏好(1 GPU·天)**:ProMix proxy(15M)在 32 任务(或 8 任务试点)学采样权重,与均匀配比在 COT 小规模训练对照;ADAPT 分支树在回放/合成中生成动作级偏好对,喂辅助头;VLA-SSD 一步蒸馏小试点,测 I-56 延迟与组方差。
+5. **E82 规则红线核查(0.1)**:Feishu 人工核读(RL/离线训练允许性、评测时段语义、重试/干扰细则、可信度条款公示形式);邮件/Discord 确认「测试时采样 N>1 是否算单一策略」「离线 RL 训练是否合规」;run_server/run_client 端到端彩排。
+6. **资源**:E78–E82 合计约 **3.9–4.9 GPU·天**;1×24GB 覆盖 COT/I-59/I-56 延迟实测;立体/合成沿用 R24 通道;不依赖真机。
 
 ## 5. 本轮最大风险
 
-**一句话**:①BCP 过度约束/相位标签错误,把单臂或松散任务也管死(A72);②S3D 在透明/反光/细长物上失效,或相机标定漂移导致 3D 错(A73);③COT 负迁移/6B 延迟/规则误读(单策略、禁分任务集成)导致白训(A74,R-RULE-1)。**可观测前兆**:E73 双臂子集 handoff 增益 <5pp 或单臂回退 >1pt;E74 深度误差 >2% 或质心 >1.5cm;E75 held-out 增益 <3pp 或某任务回退 >2pp;E76 融合延迟 >50ms。**退路**:BCP 只保留 handoff 约束;S3D 只用于大刚体+2D 兜底;COT 退回 LoRA/冻结 action expert;最终共同退路=base WLA+BCP+S3D 或 R23 CSI-H 栈原样。
+**一句话**:①I-56 候选冗余(proposal contraction)使 TTS 增益缩水(F189,ADS);②I-57 奖励 hack/Q 过估计导致残差头学出怪动作(限幅+保守正则+SHD 兜底);③I-58 共享后端排队抖动或动作统计异常踩可信度条款;④规则误读:测试时多候选采样被认定为「非单一策略」(E82 邮件确认,R-RULE-2)。**可观测前兆**:E78 回收率 <50% 或延迟 >2×;E79 held-out 增益 <3pp 或 SHD 穿透 >0;E80 p95 CV >0.3 或任一 REJECTED;E82 规则答复与假设冲突。**退路**:I-56 关闭退 N=1;I-57 退化为纯 critic 打分(仍服务 I-56);I-58 每端口独立进程;I-59 回退均匀配比;最终共同回退 = R24 的 base WLA+BCP+S3D 栈原样。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F172 继承 R1–R23;本轮新增 **F173–F182(检索日期 2026-12-10)**:
-  - **F173 官网/榜单/WAF**(https://unibot.unitree.com/challenges.html):同次检索成功抓取挑战页,明确 **32 项任务、32,000 episodes、169 小时**;任务覆盖**抓取、放置与双手协调**(官方页面),内部再细分为插/叠/递接/细长物;Leaderboard 按**平均成功率与步骤分**综合排序;Runs/Leaderboard 仍显示 **Coming Soon**;规则入口为飞书文档(https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh),未登录抓取仅返回跟踪像素;随后官网请求被 **Tencent EdgeOne WAF** 拦截(返回 Access Restricted 页面),故停止轮询。榜单空窗维持 F160/F143。
-  - **F174 数据卡**(https://huggingface.co/datasets/unitreerobotics/G1_Dex1_FoldTowel 等 G1_Dex1_*):4 相机=`observation.images.head_stereo_left/right`(**rectified**)+`wrist_left/right`;480×640×3、30fps、AV1;obs 含 left/right_arm[7]、left/right_ee_pose_gripper_base[6]/torso[6]、left/right_gripper[1]、lower_body[15](含 waist)、state_d435、recomputed_ee_valid、language;action 含 left/right_arm[7]、left/right_gripper[1]、left/right_ee_pose_*[6]、lower_body[15]、pivot[7]、base_command[4]、gripper_controls[4];Dex1 开度 **5.5→0(开→闭)**;LeRobot v3;数据卡/仓库标注 **Apache-2.0**(第三方 wiki 曾称 CC BY-NC-SA,存在冲突,以官方数据卡/仓库 LICENSE 为准,提交前审计);每任务约 1k episodes;32 任务共 169h。
-  - **F175 G1/G1+ 头部相机**(https://www.unitree.com/g1;G1 开发者文档 https://support.unitree.com/):G1+ 头部双目基线 **60mm**、2MP、FOV H110/V80/D125;老款 G1 开发者文档另提 D435i。挑战数据命名 head_stereo_left/right 且已矫正(F174)→双目米制深度 `Z=fB/d` 可用;基线/内参优先从数据读取,缺失时用 URDF 的 torso→head 静态变换+腰部关节角自标定,60mm 仅作先验。**注意:若颈部关节可动且不在 obs,则 torso→head 不是静态变换,需每 episode 用连杆投影/图像自标定重新估计,或固定颈部**。
-  - **F176 UnifoLM-WLA-1.0**(https://github.com/unitreerobotics/unifolm-wla;https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base;Apache-2.0;repo pushed 2026-09-29):6B、约 2500h 真机数据、64 任务(10 全身+54 桌面)、两指/五指、MMDiT action expert/RVQ、ER-Flow 基座;官方 `docs/train_action_expert_en.md` 明确 **冻结 VLM(qwen_vl_interface),只训 action expert(DiT)+state projector,默认单卡 24GB,LoRA 可选**;`docs/robot_action_state_processing_en.md`:54 维动作/60 维状态、EEF 相对 SE(3)、54/60 维 validity mask;动作布局 [0:6] 左 EE、[6:7] 左夹爪、[13:19] 右 EE、[19:20] 右夹爪、[26:29] waist、[29:32] torso、[32:35] base vel、[35:41] base pose、[41:42] height、[42:54] legs;状态布局 [0:9] 左 EE、[9:10] 左夹爪、[16:25] 右 EE、[25:26] 右夹爪、[32:35] waist、[35:38] torso、[41:47] base inertial、[48:60] legs。
-  - **F177 ER-1/ER-Flow/WMA-0**(https://huggingface.co/unitreerobotics/UnifoLM-ER-1;https://huggingface.co/unitreerobotics/UnifoLM-WMA-0):ER-1 **4B**,Qwen3-VL-4B 基座,3D 物体检测/空间 QA/点与轨迹预测,Apache-2.0,5M+ ER 样本;ER-Flow 同集合;WMA-0 世界模型-动作,访问受限/模型卡标注 **CC BY-NC-SA 4.0(非商用)**,不进主线。
-  - **F178 DiverseManip**(https://huggingface.co/datasets/unitreerobotics/UnifoLM_G1_Dex1_DiverseManip_Dataset):双臂 **525** / 单臂 **468** episodes,128/256 分辨率;WLA 开源计划还列 UnifoLM-WBT-Dataset、UnifoLM-Dex1-Dataset(huggingface.co/collections/unitreerobotics/unifolm-wla-10)→OOD/增广来源。
-  - **F179 立体/3D 文献**(条目链接统一为 `https://arxiv.org/abs/<arXiv id>`):StereoViT(arXiv 2612.07985,2026-12-04;已矫正双目、冻结立体 backbone、RoboTwin 双臂、域随机化 1.7×);ExStereo(arXiv 2610.04805,2026-10-03;把 2D VLA 抬到 3D,微调 π0.5/SmolVLA,双臂 PiPER);StereoPolicy(arXiv 2605.09989 v3;立体优于 RGB/RGB-D/点云);StereoPatch(arXiv 2609.15509);MG-Grasp(arXiv 2603.16270;RGB-only 6-DoF、三角化尺度恢复);Robo3R(arXiv 2602.10101;RGB+机器人状态前馈米制 3D、PnP 标定);Calib3R(arXiv 2509.08813 v2;无标定板手眼标定+米制 3D,<10 帧);MAGP(arXiv 2608.27497);MVUCF(arXiv 2608.01826;训练期多视图、部署 RGB-only,+23.3 RoboTwin);Safe Depth(arXiv 2611.13769;现成单目深度 63% 碰撞);EgoDepth-Bench(arXiv 2611.30734;单目米制深度 AbsRel 0.201–2.152);深度空洞(arXiv 2611.33352)。
-  - **F180 协同文献**(条目链接统一为 `https://arxiv.org/abs/<arXiv id>`):Co-VLA(arXiv 2606.20285;结构化 action expert、shared+residual latents、LAC;紧协同 +27%、OOD 13→27%);Coordi-π(arXiv 2610.19753;交错动作 token、手别嵌入;DexJoCo 31.9→51.3/18.3→32.3);BiCAT(arXiv 2611.23499;共享双臂 tokenization、跨臂注意力、40.5ms/chunk、+17.6pp);TwinVLA(arXiv 2511.05275;双单臂组合);See Selectively/Act Adaptively(arXiv 2606.13279;视图路由+交互感知 MoE);PEAfowl(arXiv 2601.17885;多视图深度提升,域随机化 +23pp)。
-  - **F181 接口映射**(README v2 F163 + WLA spec F176):挑战 action 目录=`left/right_gripper[1]`+`pivot[7]`+双臂 joint[7+7] 或 ee pose[6+6](`control_space` 全局互斥);WLA 54 维是超集,带 54/60 维 mask,可零填充不可用模块。建议 `control_space="ee"`:挑战 ee 目标位姿经 `T_rel=T_current^{-1}T_target` 转为 WLA 的 EEF 相对 SE(3)([0:6]/[13:19]);joint 空间需 FK/IK 转换,误差更大。映射:双 ee+双夹爪直映;waist/torso/height/legs←pivot[7]/lower_body[15] 部分/掩码;base vel/pose 掩码;Dex1 无五指 hand,动作/状态中的 hand 6 维置 0/mask;`pivot[7]` 精确语义需对 example_env/URDF 逐项核对后再训练。
-  - **F182 二手规则/基线线索**(非一手,检索 2026-12-10):smzdm 文章《人形机器人泛化能力大考来了！宇树发起全球挑战赛,32 项任务直面真实场景短板》(https://post.smzdm.com/p/aom7nmp7/,2026-07-13)称「单一策略完成全部 32 任务、禁止针对单项任务单独调优后组合参赛」,并称首批评测原计划 2026 Q3 公示;截至 2026-12-10 榜单仍空窗(延期)。该解读可能指早期 UnifoLM-VLA-0(Qwen2.5-VL-7B),官方最新为 WLA-1.0(6B,ER-Flow/MMDiT),以官方仓库为准。→ **仅作 R-RULE-1 风险线索,不作规则事实**(文章为二手,Feishu 规则为准);Feishu 原文档人工核读前,按最严格解释设计(一个共享模型、无任务专属头/集成)。
-- **内部事实**:I-53 BCP 的协同图/相位机/角色/递接模板;I-54 S3D 的机器人自标定协议/物体级 3D/validity;I-55 COT 的协同 token/辅助损失;IM-4 矩阵/DME 标签;E73–E77 协议。均为**内部构造**,手册/真机未核读。**内部初判**:双臂任务≥10 项(HangCup、FoldTowel、SyringeWaterTransfer、ZipUp、DisconnectEthernet、PlugInEthernet、StorePaddle、PackBag、ArrangePlates、PaperCupStacking),待 E73 用双臂动作相关性统计确认。
-- **工作假设更新**:①「榜首成功率<30%」维持(F173 榜单空窗);②「跌倒直接判死」「干扰类型/重试语义」维持待 Feishu 核读(F145);③「夹爪为位置控制」继承 A69;④G1+ 60mm 基线可能不适用于挑战 G1,以数据内参/标定为准;⑤WLA 是否已训练 32k 挑战集**未知**,COT 必须用 held-out 对照证明增量;⑥单策略/禁分任务集成为二手(F182);⑦WMA-0 非商用/受限(F177);⑧仿真侧 MuJoCo/RoboTwin 资产继承 R1–R23(内部)。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R23;本轮记 **R24**。
-- **计数**:R23 活跃 40(P0 13/P1 25/P2 2);R24 新增 **I-53 BCP(P0)、I-54 S3D(P0)、I-55 COT(P1)**;活跃 **43**(P0 15/P1 26/P2 2);冻结 **2**(I-22/I-27);DME 为方法 0 不占计数;I-50/51/52/44/46/49/35 为升级/接线不占计数。
-- **主线演进**:R17「最难的 5 厘米」→R18 CBF→R19 MPC→R20 VAST→R21 韧性→R22 E³-H 能量经济→R23 CSI-H 接触智能→R24 **C3-H 协同×米制三维×单模型适配**。八层正交叠加。
+- **外部事实**:F1–F182 继承 R1–R24;本轮新增 **F183–F192(检索日期 2026-12-10)**:
+  - **F183 官网恢复可访问**(https://unibot.unitree.com/、/challenges.html、/leaderboard.html;R24 的 WAF 拦截已解除):挑战页复核 **32 任务/32,000 episodes/169 小时**;任务覆盖抓取、放置与双手协调;提交流程:注册(邮件开通)→登录→「提交模型」登记→「提交测试」预约评测时段→按示例仓把模型部署为 observation→action API→评测系统按时段自动连真机→成功率与步骤分自动计算、**实时反映到排行榜**;首页明确赛事定位「**检验单模型多任务的通用性能**」「复杂多变桌面任务」「统一、规模化真机泛化评测」;榜单按**平均成功率+步骤分**综合排序、支持按用户/模型/任务筛选;Leaderboard/Runs 仍 **Coming Soon**;首页愿景四条(真机数据+多机评测集群/跨任务跨物品抗干扰泛化/泛化操作评测体系/落地)。榜单空窗维持 F160/F143/F173。
+  - **F184 提交接口 README**(https://github.com/unitreerobotics/unibot_submission,README.md 全文,2026-12-10):提交=一个 policy class,三成员:`metadata`(property→dict)、`get_action(obs)`(返回一个动作块)、`reset()`(每 episode 清状态)。metadata schema:`control_space`("joint"/"ee" **互斥**)、`obs_delta_indices`(键决定**哪些 obs 被传输**+值=[帧偏移列表] 决定时序堆叠;offsets ≤0、严格递增、不足补首帧;language 必须 [0])、`image_resize`(评测端 `cv2.resize` 后再发)、`action_chunk_size`(int ≥1,**握手时固定**)、`token`(主办方签发)。**评测架构:N 台测试机器人随机顺序;参赛方须暴露 8765 起连续 N 个端口,数目必须精确等于 N,每端口独立完成整段交互**;官方给出两种部署:①每端口独立进程(最稳,N 份模型显存)②共享一个模型,N 个轻端口转发到共享后端,须自行处理**并发**与**每 episode 状态隔离(reset/历史不共享)**。
+  - **F185 观测目录**(README §2 + example_env.py 源码核验):`observation.images.cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` 各 [480,640,3] uint8(左上/右上/左腕/右腕,HWC RGB);`observation.state.left_arm/right_arm` [7];`left/right_ee_pose_gripper_base` [6](base 系 xyz+rpy);`left/right_gripper` [1];`lower_body` [15];`observation.language`(标量 str,episode 内不变,无时轴,offsets 必须 [0])。**接口相机命名为 cam_*_high/wrist,与数据集卡 head_stereo_left/right(已矫正)不同**;物理上大概率同一对头部相机,但「数据集已矫正」≠「在线流已矫正」→ 在线帧可能需要参赛方自行矫正(用数据集标定参数)。
+  - **F186 动作目录**(README §3 + example_env.py):joint 模式返回 `action.left_arm/right_arm` [7];ee 模式返回 `action.left/right_ee_pose_gripper_base` [6];共享键:`action.left/right_gripper` [1]、`action.pivot` [7]、`meta.token`。**每个动作数组 shape 必须 (T_a,*spec)、float32,服务端硬校验**;`get_action` 返回的 T_a 步**按序全部执行完才再次调用**(块内开环 H 步);执行顺序=索引 0 先执行。
+  - **F187 交互质量与结果可信度**(README §6,一手文本):评测全程逐 step 记录 `get_action` 响应**时延及其波动**、返回动作的**统计规律**;主办方可能把这些数据与结果一并公示;建议:保持逐步推理时延稳定、动作格式良好无异常离群值、避免任何导致不规则交互模式的行为。→ 服务稳定性与动作正则性是**显式考察面**。
+  - **F188 RL 后训练文献(arXiv,2026-11/12,链接 https://arxiv.org/abs/<id>)**:RRL-AC(2612.01035,2026-12-01;正则化残差 RL for 高维动作块;in-sample bootstrap+保守 critic+先验支撑集成悲观+自适应锚定;异步执行 3.1×、卸载 VLA 计算+缓存输出使更新吞吐 87×;3 小时预算内 264/528 维 chunk 上超 base,DexJoCo);LS-MBPO(2611.27645,2026-11-20;潜空间世界模型残差 MBRL;Hierarchical Forcing 抗复合误差;Latent Subchunk Rollouts 冻结 VLA 块+潜残差策略逐子块精修;Progress-Conditioned Branch-Start 课程);JKO-GRPO(2611.29646 v2,2026-11-22;flow VLA(π0/π0.5 类)的 GRPO+Wasserstein 近端步;组内软离散 c-变换构造传输目标+共享噪声回归;随机时分支扩展到序贯控制);EXPLORE(2612.12304,2026-12-08;模拟器测试时 RL;候选块偏离预训练高似然区+稀疏结果反馈→物理接地过程奖励联合设计;SimplerEnv/DexMG/RoboCasa 验证);StriPE(2612.05221,2026-12-03;**相位感知两阶段**:SFT 期相位感知 stride 重采样(过渡相跳步、接触相密集)+RL 期相位引导探索,耦合 SFT+RL 于同一轨迹分解);System 0.5(2612.08624,2026-12-05;冻结 VLA 与控制器之间的名义执行恢复层:自估 System 0 动力学、学习前向模型、无 RL,把 π0.5 LIBERO 76.9%→84.7%)。
+  - **F189 测试时缩放/打分文献(arXiv)**:Reading the Flow(2612.08129,2026-11-30;MoT 架构复用缓存观测特征→action expert 高效生成多候选;**从冻结 flow expert 速度场导出似然打分与似然比打分(开启/屏蔽视觉注意力)**,屏蔽条件诱导隐式负分布,无需负样本;同算力下成功率最高);SVA(2607.03751 v2;**冻结 VLA pass@1 33%→pass@32 92%** 诊断;蒸馏树搜索到 value 头,SVA=Search,Value,Act);LBLP(2611.39337,2026-11-29;块 MDP 上的 Lifted Bellman 线性规划,单次乘子法求最优 Q/V,免 TD/target 网络/集成);ADS(2610.14588,2026-10-10;**proposal contraction:下游微调使 flow 解码器收缩到主导演示动作,重复采样高度冗余,TTS 主要约束**;训练期 Action Dynamic Sampling 缓解);ELASTIC(2606.31132;自适应 TTS 算力);Causal-History TTS(2609.18016;免训练,把失败恢复重构为因果历史上的 TTS:何时改历史/何处重采);PreFlight(2612.12919;agent 审查+推理期引导)。
+  - **F190 模仿学习数据侧文献(arXiv)**:ProMix(2611.29873,2026-11-23;**15M proxy 按域学采样权重**,对冻结参考模型最小化最坏情况超额损失(proxy-reference DRO),权重免重调跨规模迁移,免全库两次训练);ADAPT(2612.13296,2026-12-08;**演示分支→动作级偏好树**:在演示分叉处展开 on-policy 分支+纠正性偏好,免人工,避免「整条轨迹判负惩罚有效动作」);VLA-SSD(2611.20460,2026-11-16;流匹配 action head **自蒸馏为随机一步策略**(Brownian 路径条件单跳生成器),导出条件动作密度,兼治推理延迟与 GRPO 组内低方差);Online Residual Imitation(2611.40852,2026-11-30;残差头**不喂 base 模型动作**以免疫因果混淆,残差模仿免重训部署);Dataset as Policy(2612.14378,2026-12-09;数据集即策略的敏捷组合)。
+  - **F191 接口校验源码**(https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_env.py,2026-12-10):`OBSERVATION_SPEC`/`JOINT_ACTION_SPEC`/`EE_ACTION_SPEC` 与 F185/F186 一致;validate:offsets 全 int、≤0、严格递增、language=[0]、末帧非 0 告警「不使用最新观测」;image_resize 键必须同时在 obs_delta_indices;action shape=(action_chunk_size,*spec) 且 float32 否则 ACTION REJECTED;token 用 `hmac.compare_digest` 握手+逐步校验;`DEFAULT_LANGUAGE="move the block to the target position."`(占位)。
+  - **F192 联系渠道**(https://unibot.unitree.com/,2026-12-10):challenge_support@unitree.com;GitHub/HF/Discord/微信(扫码加赛事负责人)。规则飞书文档仍未登录不可读(F173 维持)。
+- **内部事实**:I-56 TVS 的似然/似然比打分管线与 N 端口延迟预算;I-57 RCRL 的残差头/块 Q/过程奖励;I-58 PCS 的固定 H 消融/保守填充/恒定延迟服务;I-59 DIL 的配比/偏好/自蒸馏;E78–E82 协议。均为**内部构造**。**内部初判**:「测试时多候选采样属于单一策略」待 E82 与主办方邮件确认(R-RULE-2)。
+- **工作假设更新**:①榜单「Coming Soon」维持(F183);②**`action_chunk_size` 固定**→命题 61 的 H(φ) 在线自适应退役,改块内保守填充(F184/F186);③在线流相机可能未矫正→S3D 增加在线自矫正路径(F185);④测试时多候选采样与离线 RL 的合规性待邮件确认(R-RULE-2);⑤WLA 训练数据是否含 32k 挑战集仍未知,R24 ⑤维持;⑥pass@k 诊断来自 LIBERO 类基准(F189),在 32 挑战任务上的冗余度需 E78 实测。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R24;本轮记 **R25**。
+- **计数**:R24 活跃 43(P0 15/P1 26/P2 2);R25 新增 **I-56 TVS(P0)、I-58 PCS(P0)、I-57 RCRL(P1)、I-59 DIL(P1)**;活跃 **47**(P0 17/P1 28/P2 2);冻结 **2**(I-22/I-27);无新增废弃。
+- **主线演进**:R17 最难 5 厘米→R18 CBF→R19 MPC→R20 VAST→R21 韧性→R22 能量经济→R23 接触智能→R24 C3-H 协同×米制三维×适配→R25 **TIC-H 测试时缩放×模仿数据×比赛工程**(分数放大层)。九层正交叠加。
 
 ## 1. 算法名称
 
-**C3-H:Coordination × Metric-3D × Adaptation Hierarchy(协同×米制三维×单模型适配分层)**
-- **I-53 BCP(Bimanual Coordination Protocol,P0,本轮主押注)**:协同图+相位机+主辅角色+相对位姿伺服+递接仲裁;零训练推理期约束层;吸收 R23 I-51 的双手递接时序。
-- **I-54 S3D(Stereo-Metric 3D Perception,P0,孪生)**:已矫正头双目+机器人自标定+物体级 3D(质心/AABB/抓取宽度/桌面平面)+不确定性+异步;零训练,冻结立体匹配。
-- **I-55 COT(Coordination-aware action-expert fine-Tuning,P1,分数上限)**:官方 WLA-1.0-Base,冻结 VLM,单卡 24GB 训共享 action expert+state projector;协同 token(相位/角色/相对位姿)+辅助头;32 任务联合训练,单模型无任务专家。
-- **方法 0 DME(Demo Mining Engine)+IM-4**:从 32k 演示挖相位/角色/递接/开度标签,喂 BCP/COT;不占清单计数。
-- **升级/接线**:I-50 CDS 获 BCP 相位事件与 S3D 几何;I-51 GDSP 收缩掉双手递接;I-52 SHD 明确「BCP 软预检、SHD 硬 gate」;I-44 R-Grid 获 6B 共享后端+N 端口模板;I-46 EFE 获相位/角色条件;I-49 报告获协同/3D taxonomy;I-35 HIT+ 获协同角色扰动响应。
-- **优先级说明**:P0/P1 是执行顺序而非价值排序——I-53/I-54 零训练、可立即验证;I-55 COT 是策略基座与分数上限,需 E75 试点/规则核读后放大。
+**TIC-H:Test-time-scaling × Imitation-data-curation × Competition-engineering Hierarchy(测试时缩放×模仿数据×比赛工程分层)**
+- **I-56 TVS(Test-time Voting & Scoring,P0,本轮主押注)**:零训练测试时缩放——冻结 flow expert 复用缓存特征采 N 个候选 chunk(N≤4),似然打分+似然比打分(Reading the Flow 配方)+可选 critic(≥I-57 产物);BCP 投影后取最优。
+- **I-57 RCRL(Residual Chunk RL,P1,第二波)**:冻结 WLA,残差头(限幅 ε)+IQL 式块 Q(RRL-AC 配方)+DME 相位推进过程奖励;critic 反哺 I-56 打分。
+- **I-58 PCS(Policy & Serving Competition Strategy,P0,交付闸门)**:固定 H 消融选型+块内保守填充(软截断)+恒定延迟共享后端+动作统计正则+最小观测声明+金丝雀/灰度/降级梯子。
+- **I-59 DIL(Data-side Imitation Learning,P1,COT 配方升级)**:ProMix 32 任务配比+ADAPT 动作级偏好+VLA-SSD 随机一步自蒸馏+BCP 修正轨迹自蒸馏。
+- **方法 0 IM-4 四镜头矩阵**(不占计数):痛点(P-81/82/83)×免费资产(多候选采样能力/32k 演示/官方微调/N 端口接口)×接口(obs_delta_indices/固定 H/可信度条款/token)×证据(SVA/Reading the Flow/RRL-AC/JKO-GRPO/StriPE/ProMix/ADAPT/VLA-SSD/ADS)。
+- **升级/接线**:I-54 S3D 增在线自矫正;I-53 BCP 移交修正轨迹给 I-59、H(φ) 语义移交 I-58;I-55 COT 训练配方并入 I-59;I-44 R-Grid 获恒定延迟/统计正则;I-52 SHD 与 RL 残差限幅词典序明确(RL 在最内层,SHD 仍是最终硬 gate)。
+- **优先级说明**:P0=执行顺序——I-56/I-58 零训练/纯工程,当周可验证;P1=分数上限——I-57/I-59 需训练与规则确认后放大。
 
 ## 2. 核心思想(九句)
 
-1. **免费米制三维(F174/F175)**:头部双目已矫正、基线约 60mm,`Z=fB/d` 是确定性的米制测量;不需要单目深度估计,也不需要新增传感器。单目方案在机器人上已被证明不安全(F179),双目是数据里本来就有的正确答案。
-2. **双目不是「再做一个感知模型」,而是「标定+物体级几何+不确定性」**:用 URDF 的 torso→head 静态变换+腰部关节角做机器人自标定,用连杆投影/PnP 精修安装偏差;输出桌面平面、物体 3D 质心/AABB/抓取宽度、双手相对位姿和 validity mask;透明/细长物显式标记,不硬用。
-3. **协同是运行时约束(F180)**:VLA 的双臂 chunk 没有共享相位时钟、主辅角色、递接仲裁;BCP 把这些写成协同图+相位机+约束投影,零训练、可回滚,先拿 Co-VLA/BiCAT/Coordi-π 已经证明的 17–27pp 结构性收益。
-4. **BCP 的四件事**:①角色分配(ACTOR/SUPPORT/IDLE);②相位机(APPROACH→GRASP→LIFT→TRANSPORT→ALIGN→INSERT/HANDOFF→RELEASE);③相对位姿伺服(递接/双手搬运时约束双手相对变换);④递接仲裁(接收手先 E_hold,给手后释放;失败则退化为「放桌再抓」)。只改双臂/夹爪通道,pivot/下肢不动。
-5. **S3D 与 BCP 是互补的**:S3D 给 BCP 米制相对位姿与物体几何;BCP 给 S3D 相位/角色先验,决定「什么时候需要 3D、什么时候用 FK 就够」。3D 异步 10–16Hz,BCP 每 chunk <0.5ms,不阻塞 100ms 控制环。
-6. **COT 把协同从「推理期补丁」变成「模型本能」(F176)**:官方微调冻结 VLM,只训 action expert+state projector,单卡 24GB;把相位/角色/相对位姿作为 token+辅助损失注入,让 6B 基座在 32k 全任务上学会协同表征。一个共享模型,任务身份只走 language,不做 32 个专家/集成。
-7. **DME 是「创新点挖掘」的工程落点**:32k 演示里,EE 速度/夹爪开度变点给相位边界,双臂运动相关性给主辅角色,物体归属转移给递接时刻,成功 episodes 给开度先验;这些标签同时监督 BCP(模板)与 COT(辅助头),把「拍脑袋模块」变成「数据驱动的可验证假设」。
-8. **单模型/规则红线(F182,R-RULE-1)**:二手报道称禁止分任务调优后组合;R24 按最严格解释设计——一个共享模型、一个共享 LoRA(如需)、无任务专属头/集成;任务语言只作条件,不作专家路由。若 Feishu 规则更宽松,再释放任务条件容量。
-9. **八层叠加不变**:BCP/S3D/COT 挂在 R23 接触事件层与 SHD 安全 gate 之下、R17–R22 规划/控制/韧性/能量栈之上;I-52 仍是最终硬 gate,BCP 只做软预检,避免双重 gate 抖动;策略主干逐位保留,所有新增都可单独关断。
+1. **pass@k 差距是免费的分(F189)**:冻结 VLA 在 LIBERO 类基准 pass@1 33%→pass@32 92%;分布里已有成功模式,缺的是「选择」。第 0 步不是训练,是在冻结 flow expert 上把 pass@1 逼近 pass@N。
+2. **似然打分让「选择」不需要奖励模型(F189)**:从冻结 flow expert 速度场导出似然与似然比(开/屏蔽视觉注意力)两种打分,零训练、复用缓存特征;ADS 的 proposal contraction 警示收益上限,E78 先测挑战任务的 pass@k 曲线与冗余度。
+3. **RL 在本赛事的正确形态是「冻结骨干+小块+保守 critic」(F188)**:真机训练不可行、全量 sim 不现实;RRL-AC 证明 3 小时预算内残差块 RL 可超 base;JKO-GRPO 给 flow 专家 GRPO 配方;LS-MBPO 给潜空间想象替代视频世界模型(绕开 WMA-0 许可与算力)。
+4. **过程奖励从 32k 演示免费挖(F188+F190)**:DME 的相位推进/物体归属/相对位姿误差就是 EXPLORE 所说「物理接地过程奖励」的现成实现;RL 的奖励不需要人标注,标签工程已经在 R24 做完。
+5. **相位是 SFT+RL 的共同课程表(F188)**:StriPE 证明过渡相跳步、接触相密集的相位感知两阶段训练有效;R24 的 BCP 相位机/DME 相位标签使我们在部署与训练两侧同时拥有这条课程表——这是别的参赛者没有的结构性优势。
+6. **比赛策略有一手依据(F184/F186/F187)**:H 握手固定、块内开环执行、时延波动与动作统计可能公示、N 端口精确匹配——服务工程不是附属,是计分面;H 消融+块内保守填充+恒定延迟服务是三个可数据化的决策。
+7. **模仿学习的杠杆在数据侧(F190)**:ProMix 配比防长尾淹没、ADAPT 动作级偏好防「整条判负」、VLA-SSD 一步蒸馏同时服务 I-56 延迟与 I-57 组方差;BCP 修正轨迹自蒸馏把运行时修正内化进模型。
+8. **接口变化敲打感知前提(F185)**:在线相机命名 cam_*_high/wrist 与数据集 head_stereo_* 不同,「数据集已矫正」≠「在线已矫正」;S3D 必须自带在线软件矫正(数据集标定参数→在线帧),否则米制三维整条线在真机评测上失效。
+9. **九层叠加不变**:TIC-H 挂在 R24 C3-H 之上;I-56/I-57 只改「chunk 从哪来」,不改 SHD 词典序与下游控制栈;I-58 只改「chunk 怎么送出」;策略主干逐位保留,所有新增都可单独关断(I-56 关=N=1,I-57 关=ε=0,I-58 关=H 官方档位+直通)。
 
 ## 3. 形式化定义
 
-### 定义 10(双臂协同图、相位机与约束投影,I-53)
+### 定义 13(I-56:候选生成、似然打分与 TTS 上界)
 
-**协同图** `G_t=(V,E)`:节点 `V={L,R}∪O_t∪S`(左右臂、被操作物体、支撑面);边 `e=(i,j,type)`,type∈{HOLD,SUPPORT,HANDOFF,ALIGN,INSERT,AVOID};每条边带约束集 `C_e`。
+**候选生成**:冻结 MoT(WLA)在 obs_t 缓存 VLM 特征后,action expert(flow/MMDiT)独立采 N 个候选块 `C_t={a^(1),…,a^(N)}`,每块长度 H(action_chunk_size,固定)。采样多样性由 ODE 初噪声温度 τ 控制。
 
-**角色** `ρ_t:A→{ACTOR,SUPPORT,IDLE}`;**相位** `φ_t∈Φ={IDLE,APPROACH,PREGRASP,GRASP,LIFT,TRANSPORT,ALIGN,INSERT,HANDOFF_GIVE,HANDOFF_RECEIVE,RELEASE,RETREAT,RECOVER}`。相位转移由 R23 CDS 事件(`E_hold/E_miss/E_slip/E_coll`)与 S3D 几何(相对位姿误差、接触距离、桌面高度)触发:
+**似然打分**(Reading the Flow,2612.08129):flow expert 的速度场 `v_θ(x_s,s|o,l)`,候选 `a` 的策略对数似然近似
+`ℓ(a) = −∫₀¹ E‖v_θ(x_s,s)−(x_1−x_0)‖² ds`(概率流 ODE 的连续性方程)。似然比打分:同一候选在「视觉注意力开启/屏蔽」两种条件下各算一次速度场,`ℓr(a)=ℓ_vis(a)−ℓ_blk(a)`,屏蔽条件诱导隐式负分布,放大「该动作是否依赖当前观测」的信号。
 
-| 转移 | 触发条件(内部构造,待 E73 校准) |
-|---|---|
-| APPROACH→PREGRASP | 手-物距离 <d1 且物体 3D 有效 |
-| PREGRASP→GRASP | 夹爪开度 >物宽+margin,且相对位姿误差 <ε_g |
-| GRASP→LIFT | `E_hold`(CDS S2)且抬升速度 >0 |
-| LIFT→TRANSPORT | 物体高度 >桌面+h |
-| TRANSPORT→ALIGN | 手-目标距离 <d2 |
-| ALIGN→INSERT | 相对位姿误差 <ε_i 且接触/深度稳定 |
-| INSERT→RELEASE | 插入深度 >d3 或 `E_hold` 稳定 T_r |
-| HANDOFF_GIVE→HANDOFF_RECEIVE | 给手到递接位姿,接收手 PREGRASP |
-| HANDOFF_RECEIVE→RELEASE | 接收手 `E_hold` 且相对位姿误差 <ε_h |
+**总打分**:`S(a) = ℓ(a) + β·ℓr(a) + γ·Q̂(a)(Q̂ 为 I-57 critic,缺省 γ=0)`,选择 `a*=argmax S`,再交 BCP 投影与 SHD gate。
 
-**角色初始化**:语言/物体图/手-物距离给初始 ACTOR/SUPPORT;DME 模板给默认角色序列;`E_hold/E_miss/E_slip` 触发切换;单臂任务 SUPPORT=IDLE。
+**上界与选择质量**:记任务 τ 的 oracle `pass@1=p1,pass@N=pN`,任意选择器 σ 成功率 `p1 ≤ P_σ ≤ pN`,选择质量 `κ_σ=(P_σ−p1)/(pN−p1)`∈[0,1]。**TTS 增益被 (pN−p1) 封顶**,且受候选冗余约束(ADS,2610.14588):候选两两动作距离 `d̄` 小 ⇒ 有效 N≪N ⇒ pN≈p1。E78 先测 pN 与 d̄。
 
-**五类约束**:
-- C1 角色:`ρ_t(L)=SUPPORT ∧ φ_t∈TRANSPORT ⇒ a_L` 保持当前位姿/阻抗,`a_R` 执行;
-- C2 相对位姿:递接/双手搬运时 `‖T_L^{-1}T_R − T*‖ ≤ ε`(T* 为递接/抓取模板);
-- C3 时序:接收手 `E_hold` 之后给手才释放;HANDOFF_GIVE→HANDOFF_RECEIVE 的间隔 ≥τ_give;
-- C4 碰撞:双臂胶囊体最小距离 ≥d_min(与 I-52 I1 共用);
-- C5 速度:PRECISE 相位 `‖v_ee‖ ≤ v_max`(与 I-52 I4 软预检)。
+### 定义 14(I-58:固定 H 与块内保守调度)
 
-**投影**:给定 VLA 双臂 chunk `a=(a_L,a_R)`,
-`a* = argmin_{a'} ‖a'−a‖_W²  s.t. C1–C5(a',φ_t,ρ_t,G_t)`。
-小维度(ee 12 维/joint 14 维)加权最小二乘/序列投影求解;不可行时先把 `a` 时间缩放 `α∈(0,1]`,仍不可行则 SUPPORT 臂保持、ACTOR 臂执行;单臂任务 `SUPPORT=IDLE`、约束不激活,投影=恒等。**BCP 只改双臂/夹爪,pivot/下肢原样透传。**
+**固定 H**:`action_chunk_size=H` 在 metadata 握手固定(F184),episode 内不可变。策略只能通过「块内容」实现自适应。
 
-### 定义 11(双目米制标定与物体级 3D,I-54)
+**块内软截断/保守填充**:给定块 `a=(a_1..a_H)` 与逐置信度 `c_k`(由 I-56 分数差 `ΔS=S_1st−S_2nd`、I-57 critic 值、BCP 投影可行性共同构成):
+- SAFE 相位(APPROACH/TRANSPORT/RETREAT 且 S3D 判无动态干扰物):若 `c_k < θ_conf` 对某 k 成立,则第 k..H 步替换为位姿保持(低通到 `a_{k−1}`),即 `a_j = a_{k−1}, j≥k`(可加微小 sink 速度);
+- 接触/递接相位(GRASP/INSERT/HANDOFF_*):**禁用填充**(保持会卡死接触逻辑),改为在生成期由 BCP 相对位姿伺服约束整块。
 
-**双目**:已矫正 `(I_L,I_R)`,焦距 `f`,基线 `B`,视差 `d(u,v)` ⇒ `Z=fB/d`。冻结立体匹配器 `M`(Fast-FoundationStereo/IGEV/StereoViT 任一)输出视差+置信度 `c`;左右一致性/置信度/深度范围给 `validity mask V_t`。
+**软截断的正确语义**:评测端反正要执行满 H 步;截断只是把「开环的不确定外推」换成「确定的原地保持」,并保证下一块在 t+k·Δt 到来后立即重规划。步骤分不受影响(块仍占 H 步时间),但失败率下降。
 
-**机器人自标定**:优先读数据内参/外参;缺失时用 URDF 的 `T_torso←head_cam` 与腰部关节角 `q_waist` 得 `T_base←cam = T_base←torso(q_waist)·T_torso←cam`;安装偏差用机器人连杆在头双目中的投影做 PnP/BA 精修;基线 `B` 由相机规格或已知连杆长度的视差反推,60mm 仅作先验。标定输出 `T_base←cam`、`B`、内参修正量。
+### 定义 15(I-57:残差块 RL)
 
-**物体级输出**(每 100ms 异步):
-- 桌面平面 `π_t=(n_t,h_t)`(RANSAC+机器人基座先验);
-- 物体集 `O_t={μ_i, AABB_i, axes_i, w_i, c_i}`,μ 为 3D 质心、w 为抓取宽度、c 为置信度;
-- 双臂相对变换 `T_L^{-1}T_R`(FK 精确值 + 双目可见时精修);
-- 自由空间/碰撞胶囊体(供 I-52/SHD);
-- validity/不确定度:`σ_Z ≈ Z²/(fB)·σ_d`,与 `V_t` 一起决定「用 3D / 退回 2D+GDSP」。
+**参数化**:`a = clip(a_VLA + u_ψ, −ε, ε_a)`,u_ψ 为小残差头(<100M,输入 VLM 缓存特征+state projector 输出+BCP 相位/角色 token),VLA 全冻结。
 
-**深度误差传播**:`δZ/Z ≈ δd/d + δB/B + δf/f`;取 `f=500px,B=0.06m,Z=0.5m ⇒ d=60px`;`δd=0.5px ⇒ δZ≈4.2mm(0.83%)`;`Z=1.0m ⇒ d=30px,δZ≈16.7mm(1.67%)`。**结论:双目米制深度足够抓取/搬运/放置,不足以亚毫米插入;插类仍靠 BCP 相对位姿+CDS 接触事件+GDSP 微调。**
+**块 MDP 与 critic**:宏动作=H 步块(I-56 同一粒度);`Q̂(s, ā)` 用 IQL 式 in-sample 学习(RRL-AC,2612.01035):`L_Q = E[(Q−r−γV(s'))²] + λ·E_{a∼β}[max(0, Q(s,ā)−V(s′_OOD))]`(保守项),`V` 用 expectile 回归;免 TD target 网络的替代:LBLP 线性规划一次求解(2611.39337)作对照。
 
-### 定义 12(协同感知动作专家,I-55)
+**奖励(过程+结果)**:`r = w1·Δphase(相位推进,DME 标签) + w2·(−‖T_L^{-1}T_R − T*‖)(相对位姿) + w3·Δownership(物体归属转移) + W·1[完成]`;权重由 DME 统计归一。数据=32k 演示回放+合成扰动(潜在世界模型 LS-MBPO 式子块想象,或重放+注入)。
 
-**基座**:WLA-1.0-Base,`π_θ(a_{t:t+H}|o_t,s_t,l)`,VLM `qwen_vl_interface` 冻结,action expert(DiT/MMDiT)+state projector 可训。
+**安全**:ε 限幅+SHD gate 词典序在最外层;策略更新限制在数据支持域(in-sample),不做 OOD 提升。
 
-**协同 token**:`c_t = E_φ(φ_t) + E_ρ(ρ_t) + E_Δ(ΔT_t)`,其中 `E_φ/E_ρ` 为离散相位/角色嵌入,`E_Δ` 为相对位姿的 MLP 编码;`c_t` 通过 state projector 拼接或作为额外 token 注入 action expert。**推理时若 BCP 关闭,token 取零/默认相位,COT 仍可独立运行(消融与回退)**。
+### 定义 16(I-59:数据侧模仿学习)
 
-**辅助头**:`φ̂_t,ρ̂_t,ΔT̂_t` 从 VLM/state 特征预测;**总损失**
-`L = L_action + λ1·L_phase + λ2·L_role + λ3·L_rel + λ4·L_smooth`,
-`L_action` 沿用官方 action expert 目标(以官方代码为准),`L_phase/L_role` 交叉熵,`L_rel` 相对位姿回归(或 SE(3) 测地损失),`L_smooth` 时序平滑。
+**配比(ProMix)**:域=32 任务+DiverseManip/OOD 源;15M proxy 对冻结参考(官方 WLA base 零样本)最小化最坏情况超额损失,输出每域采样权重 `w_d`,迁移到 6B COT 训练。
 
-**数据规范**:挑战 32k 演示→WLA 54 维动作/60 维状态(F176);状态 EE 绝对位姿转 xyz+rot6D,动作 EE 相对 SE(3)+夹爪;不可用模块零填充,`m_a/m_s` 置 0;4 相机按官方视图配置适配,缺失视图 mask。**一个共享模型/一个共享 LoRA,任务身份只走 language;无任务专属头/集成。**
+**偏好(ADAPT)**:在演示分叉点(状态歧义/多模)展开 on-policy 分支,以「后续能否回到演示轨迹+任务进度」标注动作级偏好对 `(a⁺ ≻ a⁻)`,喂 COT 辅助头 `L_pref = −log σ(f(o,a⁺)−f(o,a⁻))`。
+
+**自蒸馏(VLA-SSD)**:把多步 flow expert 蒸馏为 Brownian 路径条件的一步随机生成器,导出条件动作密度供 GRPO 组采样;同时把 I-56 的 N 候选延迟压到 ~1×。
+
+**BCP 修正自蒸馏**:回放/合成中记录 `(o, a_VLA, a_BCP=project(a_VLA))`,对 `a_BCP` 做加权克隆(仅双臂/夹爪通道),使相位/角色/相对位姿约束内化;与 DME 标签共用管线。
 
 ## 4. 算法步骤
 
-### 离线阶段(一次性)
+### 离线阶段(增量,接 R24 D1–D5)
 
 ```
-D1 数据审计与转换:抽 8–12 任务(双臂/插类/细长物/单臂对照),按 F176 转 54/60 维,
-   选 control_space="ee",核对 pivot[7]↔waist/torso/height/legs 映射,写单元测试(夹爪方向/EE 坐标系/mask);
-D2 DME 演示挖掘:EE 速度+夹爪开度变点→相位边界;双臂运动相关性→主辅角色;
-   物体归属转移(夹爪状态+相对距离)→递接时刻;成功 episodes→开度先验/失败模式;
-   人工抽检 200 段算 F1,输出 BCP 模板库 + COT 辅助标签;
-D3 S3D 标定:读内参/基线→冻结立体匹配→URDF torso→head+腰部关节角自标定→
-   PnP/BA 精修→桌面平面/物体 3D/validity;用已知尺寸/机器人几何验深度;测延迟;
-D4 COT 训练:8 任务试点(4k 窗口)→冻结 VLM,训 action expert+state projector(全参/LoRA 对照)
-   →协同 token+辅助头→held-out 对照;通过后 32 任务(32k 窗口);
-D5 集成:BCP 相位机/约束投影接线;S3D 异步缓存;与 I-50/I-52/I-51 共用事件/几何/开度;
-   单端口金丝雀→N 端口独立进程/共享后端模板。
+D6 I-56 管线:似然/似然比打分实现→挑战 held-out pass@k 曲线+冗余度→选择器回收率(0.5 GPU·天)
+D7 I-57 原型:残差头+IQL 块 Q+过程奖励→ε 消融→SHD 穿透审计(2 GPU·天)
+D8 I-58 工程:H 消融矩阵→保守填充开关→恒定延迟压测→run_server/run_client 彩排(0.3 GPU·天)
+D9 I-59 数据:ProMix 权重→ADAPT 偏好树→VLA-SSD 蒸馏试点→BCP 修正自蒸馏(1 GPU·天)
+D10 规则:E82 Feishu+邮件/Discord 核读(0.1)
 ```
 
-### 在线阶段(每 chunk;接 R23 csi_step 与 R22 e3h_step 骨架)
+### 在线阶段(每 chunk;接 R24 c3h_step 骨架)
 
 ```
-def c3h_step(obs, srv):
-    # ---- 异步 S3D(10–16Hz,不阻塞每步)----
-    if s3d_due():
-        depth, conf = stereo(obs.head_stereo_left, obs.head_stereo_right)
-        scene = lift_and_fit(depth, conf, T_base_cam, V_t)   # 桌面/物体/相对位姿/validity
-        s3d_cache = scene
+def t25_step(obs, srv):
+    # ---- 异步 S3D(10–16Hz,含在线自矫正,R24 不变)----
+    if s3d_due(): s3d_cache = stereo_scene(rectify(obs.high_L, obs.high_R, calib_ds), ...)
 
-    # ---- BCP 相位机(用 CDS 事件+S3D 几何)----
-    ev = cds_events(obs, prev_chunk)                        # R23 E_hold/E_miss/E_slip/E_coll
-    phase, roles = bcp.update(obs, s3d_cache, ev)
-    rel_target = bcp.relative_target(phase, roles, scene)
+    # ---- BCP 相位/角色(R24 不变)----
+    ev = cds_events(obs, prev_chunk); phase, roles, rel = bcp.update(obs, s3d_cache, ev)
 
-    # ---- 策略(共享单模型;无任务专家)----
-    token = coord_token(phase, roles, rel_target)
-    chunk = cot.policy(obs, language, token)                # 或 base WLA 零样本
+    # ---- I-56:N 候选 + 零训练打分(新增)----
+    cands = cot.sample_n(obs, language, coord_token(phase, roles, rel), N=2..4)  # 复用缓存特征
+    S = [lik(c) + β·llr(c) + γ·Q̂(c) for c in cands]
+    chunk = cands[argmax(S)]; conf = top2_gap(S)
 
-    # ---- BCP 约束投影(只改双臂/夹爪)----
-    chunk = bcp.project(chunk, phase, roles, rel_target, scene)   # C1–C5;不可行→时间缩放/保持
+    # ---- BCP 约束投影(只改双臂/夹爪,R24 不变)----
+    chunk = bcp.project(chunk, phase, roles, rel, s3d_cache)
 
-    # ---- SHD 硬 gate(R23,词典序,最终安全)----
-    chunk = stl_guard(chunk, I1..I5, phase)                 # BCP 只软预检,不重复硬 gate
+    # ---- I-58:块内保守填充(新增;接触相位禁用)----
+    if conf < θ_conf and phase in SAFE_PHASES:
+        chunk = conservative_fill(chunk, k=soft_horizon(conf, phase))
 
-    # ---- 下游不变(R17–R23)----
-    return e3h_downstream(chunk, obs, srv)   # min-jerk→MPC-DOCA→CBF→GCS→SMG/FRR→账本
+    # ---- SHD 硬 gate(R23/R24 不变,词典序最终)----
+    chunk = stl_guard(chunk, I1..I5, phase)
+    return e3h_downstream(chunk, obs, srv)
+```
+
+### 服务层(I-58;N 端口共享后端)
+
+```
+for port in 8765..8765+N-1: spawn(listener(port) → queue[port])     # 精确 N 个端口
+worker(常驻,预热,固定批,CUDA graph):
+    req = pick(queue); st = episodes[req.episode_id]                # reset/历史严格隔离
+    out = t25_step(req.obs, st)
+    out = sanitize(out)        # NaN/越界→上一有效块安全插值;禁退化常值;float32 硬校验
+    send(out)                  # 恒定服务率;每 step 时延进监控台账
 ```
 
 **叠加次序**:
 ```
-S3D 异步 3D(I-54) → BCP 相位/角色/相对位姿(I-53) → COT/base 策略(I-55) → BCP 约束投影(I-53)
-→ CDS 事件/SHD 硬 gate(R23) → EFE 决策(R22) → min-jerk→MPC-DOCA(R19)→CBF(R18/R21)→GCS(R17)
-→ SMG/FRR(R21) → R-Grid N 端口(R21/R24 模板)
+S3D 异步 3D(含在线矫正) → BCP 相位/角色 → I-56 N 候选打分 → BCP 约束投影 → I-58 保守填充
+→ CDS 事件/SHD 硬 gate → EFE 决策 → min-jerk→MPC-DOCA→CBF→GCS→SMG/FRR → R-Grid N 端口(恒定延迟)
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| BCP 相位机/角色 | O(|V|+|E|),每 chunk <0.1ms | 查表+事件驱动;单臂任务旁路 |
-| BCP 约束投影 | 12/14 维 WLS/序列投影,<0.5ms | 不可行才做时间缩放;无训练 |
-| S3D 立体匹配 | 320×240/480×640,目标 20–40ms/帧,10–16Hz | 冻结模型;TensorRT/ONNX;异步线程;E74 实测 |
-| S3D 桌面/物体拟合 | 点云降采样+RANSAC,5–10ms | 仅 keyframe/慢相位;缓存 100ms |
-| S3D validity/不确定度 | O(pixels) | 与立体匹配同图;阈值门控 |
-| COT 推理 | 6B VLM 主导,p95 需实测 | 官方 24GB 只是训练;推理用共享后端+chunk 缓存/批处理 |
-| COT 训练 | 1×24GB;试点 2–3 GPU·天,全量 2–5 GPU·天 | 冻结 VLM;action expert+projector;LoRA 更省 |
-| 新增参数 | I-53/I-54:0;I-55:协同 token+辅助头(约 1–5M)+可选 LoRA | 单共享模型,无任务专家 |
+| I-56 候选生成 | N×action expert 时间,VLM 特征复用 | MoT 缓存使 expert 轻量;N≤4;E78 实测墙钟 |
+| I-56 似然/似然比打分 | O(N·H·d);ℓr 需 2 次速度场/候选 | 可只用 ℓ 降一半;γ=0 时无 critic |
+| I-57 残差头 | 前向 <1M FLOPs 级;训练 <100M 参数 | 冻结 VLA;ε 限幅逐元素 |
+| I-57 块 Q 训练 | IQL in-sample,免在线交互;≤5 GPU·天 | LBLP 对照:单次乘子法 |
+| I-58 保守填充 | O(H),<0.1ms | 查表+插值 |
+| I-58 共享后端 | 服务率 μ ≥ N/(H·Δt) 即队列稳态空 | 恒定延迟;独立队列/端口 |
+| I-59 ProMix proxy | 15M 参数,免全库两次训练 | 权重迁移到 6B |
+| 总延迟预算 | N=2 时 ≈1+α(α=expert/VLM 时间比) | 一步蒸馏(I-59)后 α→0;E78/E80 实测 |
 
-**实时性证书**:BCP/S3D 稳态新增 <1ms(3D 在异步线程);不改变 R22/R23 的 <2ms 控制路径结论。6B VLM 的 p95 是唯一需要实测的预算;若超过 `H(φ)·Δt_control`,用共享后端批处理/动作 chunk 缓存/降频,BCP/S3D 仍可独立运行。
+**实时性证书**:I-56/I-58 的选择与填充不触碰 R22/R23 的 <2ms 控制路径(它们作用在 chunk 生成期,不在 100ms 环内);6B VLM p95 与 N 倍 expert 开销是唯一待实测预算,E80 压测给出 CV 与 p95 台账。
 
 ## 6. 正确性论证(命题+论证+实测门)
 
-- **命题 58(BCP 投影的恒等性、可行性与非回归)**:单臂任务 `SUPPORT=IDLE`、C1–C5 不激活 ⇒ 投影为恒等;双臂任务若 `a` 已满足约束 ⇒ `a*=a`;若违反,凸约束(C1/C2/C5)用加权欧氏投影,非凸 C4 用序列投影/采样;失败则时间缩放,不硬覆盖。投影可能改变任务进度,故用置信度/相位门控与 held-out 回放验证「不回归」;不可行时时间缩放/SUPPORT 保持提供安全退路。**这是运行时约束层的设计保证,不是任务成功率保证。** 实测门 E73。
-- **命题 59(双目米制深度误差与适用边界)**:由 `Z=fB/d` 得 `δZ/Z≈δd/d+δB/B+δf/f`;`f=500px,B=0.06m,Z=0.5m` 时 `d=60px`,0.5px 视差误差⇒`δZ≈4.2mm`;`Z=1m` 时 `δZ≈16.7mm`。机器人自标定目标把 `δB` 压到 <1%(E74 门,非无条件保证);透明/反光/细长物违反朗伯假设,由 `V_t` 标记并退回 2D/GDSP。**结论:0.3–0.8m 桌面操作可用,亚毫米插入不够,必须叠加 BCP+CDS+GDSP。** 实测门 E74。
-- **命题 60(单模型多任务协同适配的合规性与负迁移)**:一个共享 action expert、任务身份只走 language、无任务专属头/集成 ⇒ 按二手规则(F182)的最严格解读设计;协同辅助损失提供额外监督,但不改变动作主目标;若辅助任务与动作目标冲突,`λ` 退火/停止梯度,并用 held-out 每任务成功率门控。**该命题是设计/合规论证,不是泛化定理**;WLA 是否已见 32k 未知,必须用 held-out 对照。实测门 E75。
-- **命题 61(相位感知调度与延迟预算)**:设 VLM 每 chunk p95 延迟 `L_vlm`,控制周期 `Δt`,相位 `φ` 选 chunk 长度 `H(φ)`;若 `L_vlm ≤ H(φ)·Δt`,则 chunk 覆盖推理延迟。接触/递接相位用短 chunk(`H_short`)降低开环误差,运输相位用长 chunk(`H_long`)降低 VLM 调用;BCP/S3D 新增 <1ms/异步。**该命题把「6B 能不能实时」转化为可测的调度问题**,实测门 E75/E76。
+- **命题 62(TTS 的上界、选择质量与冗余风险)**:任意选择器满足 `p1 ≤ P_σ ≤ pN`(从候选集中选一个不可能超过 oracle 上限);似然打分的选择质量 `κ` 取决于「专家似然与任务成功正相关」——这是经验命题,LIBERO 类证据支持(F189),32 任务上需 E78 实测;proposal contraction(F189,ADS)使 (pN−p1) 本身可能很小,E78 的 pass@k 曲线就是该命题的证伪通道。**不是定理,是可证伪假设。**
+- **命题 63(固定-H 块内保守填充的非劣性)**:若(i)块尾才需要新感知更新(相位∈SAFE 且 S3D 判无动态干扰物),(ii)保持动作无碰撞(SHD gate 校验),则把 k..H 步换成位姿保持的开环任务风险 ≤ 继续外推的风险(保持是「冻结当前状态」,外推是「在不确定模型上积分」);接触相位禁用填充避免卡死。**设计论证+E80 实测门(填充开/关×相位矩阵)。**
+- **命题 64(残差 RL 的行为有界性)**:`a=clip(a_VLA+u_ψ,−ε,ε)` 且 SHD gate 词典序在最外 ⇒ 在线行为与 base+BCP 的偏差 ≤ ε+gate 投影量;IQL in-sample+保守正则(RRL-AC)把策略更新限制在数据支持域,不做 OOD 提升;ε 由 held-out 门控退火。**该命题给出安全上界,不保证成功率;实测门 E79(SHD 穿透计数必须为 0)。**
+- **命题 65(可信度的排队论条件)**:单后端服务率 μ,请求到达率 λ=N/(H·Δt)(每台机器人每 H·Δt 一次调用);若 μ ≥ λ·(1+安全系数) 则队列稳态空、时延 CV 有界;预热+固定批消除冷启动尖峰;动作统计正则(sanitize+禁退化常值)直接对应 F187 的考察面。**实测门 E80(p95 均值与 CV、REJECTED=0)。**
+- **命题 61 修正(R24)**:H(φ) 在线自适应在接口层不可行(F184 固定);其「相位决定块长」目标由 I-58 的「固定 H+块内保守填充」承接,并新增 H 全局消融(E80)。
 
-## 7. 实验设计(E73–E77,本地/离线/合成,不占真机)
+## 7. 实验设计(E78–E82,本地/离线/合成,不占真机)
 
 | 编号 | 实验 | 方法 | 判定门 |
 |---|---|---|---|
-| E73 | **BCP+DME 挖掘与回放(0.4 GPU·天)** | 8–12 任务抽样;EE 速度/夹爪变点+双臂相关+物体归属转移挖相位/角色/递接;人工抽检 200 段;MuJoCo/RoboTwin 双臂递接/装配+注入扰动,比较 BCP 开/关 | 标签 F1≥0.8;双臂子集 handoff/装配 +≥8pp、全任务 +≥3pp;单臂回退 ≤1pt;步骤数回退 ≤5%;相位同步 ≤0.2s(A72) |
-| E74 | **S3D 标定与深度(0.5 GPU·天)** | 读内参/基线;冻结立体匹配;URDF torso→head+腰部关节角自标定+PnP/BA;已知尺寸/机器人几何验深度/质心/桌面;测 320×240/480×640 延迟 | 0.3–0.8m 深度误差 ≤2%;质心 ≤1.5cm;刚体覆盖 ≥80%;标定 ≤1cm/0.5°(A73) |
-| E75 | **COT 试点(2–3 GPU·天,1×24GB)** | 8 任务×50 episodes×10 窗口≈4k;54/60 转换+mask+4 相机;冻结 VLM,训 action expert+projector;协同 token+辅助头;官方本地回放+内部闭环合成;base 零样本对照 | held-out +≥5pp;无任务回退 >2pp;相位/角色 F1≥0.8;24GB 可训(A74) |
-| E76 | **S3D+BCP 融合(0.3 GPU·天)** | 合成细长物/插类/递接;比较 2D+GDSP / S3D+GDSP / S3D+BCP;测成功率/碰撞/3D 延迟/投影耗时 | 细长物/插类 +≥2pp;3D 异步 ≤50ms,10–16Hz;不阻塞控制环(A75) |
-| E77 | **OOD 压力测试(0.3 GPU·天)** | 位置/背景/干扰物/未见物/模拟人为扰动五类切片;base/BCP/S3D/COT 对照;扰动只做代理 | 已见回退 ≤2pt;OOD 增益 ≥2pt;无误导性结论 |
+| E78 | **I-56 TTS 离线验证(0.5 GPU·天)** | WLA flow expert;挑战 held-out 任务 pass@k 曲线(k=1,2,4,8)+候选两两距离分布(冗余度);似然/似然比/随机/温度四选择器对照;oracle 回收率 κ;N=2/4 墙钟延迟 | held-out +≥4pp(N≤4);κ≥0.5;延迟 ≤2× 单采样(A76);若 pN−p1<3pp 则 I-56 降级、主推 I-57 |
+| E79 | **I-57 残差 RL 原型(2 GPU·天)** | RoboTwin/DexJoCo 子集;冻结 WLA;残差头+IQL 块 Q(RRL-AC)与 LBLP 对照;奖励=DME 相位推进+归属转移+完成;ε∈{0.02,0.05,0.1} 消融;SHD 穿透审计 | held-out +≥5pp;无任务回退 >2pp;SHD 穿透=0;训练 ≤5 GPU·天(A77) |
+| E80 | **I-58 服务与 H 压测(0.3 GPU·天,1×24GB)** | H∈{8,16,32}×任务类型成功率+步骤分矩阵;保守填充开/关×相位;N=3 共享后端压测(预热/CUDA graph/固定批/独立队列),p95 均值与 CV;NaN/越界拦截;run_server+run_client 双端彩排 | 最优 H 档联合分(成功率+步骤分)显著优于两端;p95 CV ≤0.3;REJECTED=0;SAFE 相位填充不降成功率(A78) |
+| E81 | **I-59 配比与偏好(1 GPU·天)** | ProMix proxy 学 32 任务权重(8 任务试点→全量外推);均匀 vs ProMix 的 COT 小规模对照(长尾任务切片);ADAPT 偏好树回放/合成生成→辅助头;VLA-SSD 一步蒸馏试点(延迟+组方差) | held-out +≥2pp;长尾任务不回退;一步蒸馏后 I-56 延迟达标(A79) |
+| E82 | **规则红线核查(0.1)** | Feishu 人工核读;邮件/Discord 问询:测试时多候选采样是否算单一策略、离线 RL 训练合规性、重试/干扰语义、可信度公示形式 | 拿到书面/邮件口径;与 R-RULE-2 冲突则 I-56 降为 N=1+单候选内部校验 |
 
-> E73–E77 合计约 **3.5–4.5 GPU·天**(COT 占 2–3);1×24GB 跑 COT,1×GPU 跑立体/合成;不依赖真机与官方评测时段。E75 通过后再扩 32 任务全量(2–5 GPU·天)。
+> E78–E82 合计约 **3.9–4.9 GPU·天**;与 R24 的 E73–E77 并行不冲突(共用 DME 标签与服务栈);I-57 全量放大在 E79/E82 双门之后。
 
-## 8. 风险登记簿 v24(增量,继承 R23)
+## 8. 风险登记簿 v25(增量,继承 R24)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-BCP-1 过度约束/单臂回退/步骤分损失** | 松散任务被角色/相位约束管死,或时间缩放增步骤→丢分 | 单臂任务旁路;约束置信度门控;held-out 每任务回退 ≤1pt、步骤数回退 ≤5%;退路=只保留 handoff 约束 |
-| **R-BCP-2 相位/角色标签错误** | 投影到错误相位→动作被带偏 | 多信号挖掘(速度+夹爪+双臂相关+物体归属);人工抽检 F1≥0.8;退路=只用递接时刻模板 |
-| **R-BCP-3 递接时序脆弱** | 接收手未夹稳就释放→掉落 | 接收手 `E_hold` 后才释放;相对位姿容差+时间缩放;退路=「放桌再抓」顺序化 |
-| **R-S3D-1 透明/反光/细长物失效** | 深度错/空洞→抓空/插偏 | validity mask+置信度;透明/细长物退回 2D+GDSP 开度先验;不硬 gate |
-| **R-S3D-2 标定漂移/多机安装差异/颈部可动** | 3D 系统性偏移→BCP 错 | 每 episode 机器人自标定+不确定度;颈部固定或纳入自标定;N 端口金丝雀;退路=标称基线/纯 FK 相对位姿 |
-| **R-S3D-3 立体延迟/算力** | 3D 阻塞控制环 | 320×240+TensorRT+异步+缓存 100ms;慢相位才拟合;退路=3D 降频/2D |
-| **R-COT-1 负迁移/过拟合** | 32 任务联合训练损伤部分任务 | held-out/OOD 门;LoRA/早停;DiverseManip 增广;退路=base WLA+BCP+S3D |
-| **R-COT-2 6B 推理延迟/N 端口吞吐** | p95 超预算→可信度条款/超时 | 共享后端+批处理+chunk 缓存+缓存 VLM 特征;实测 p95;退路=ER-Flow 更小 action expert/只训 action expert/降频 |
-| **R-RULE-1 单策略/禁分任务集成误读** | 白训/被判违规 | 一个共享模型、无任务专家/集成;任务语言只作条件;Feishu 人工核读;退路=base WLA+BCP+S3D |
-| **R-LICENSE-1 WMA-0 非商用/受限 + 数据集许可证冲突** | 合规风险 | WMA-0 不进主线;WLA/ER Apache-2.0;32k 数据以官方数据卡/仓库 LICENSE 为准;提交前许可证审计 |
-| **R-DATA-1 pivot/夹爪/EE 坐标系映射错** | 训练/推理全错 | 单元测试+回放 sanity+example_env/URDF 逐项核对;退路=joint/ee 直映 |
-| **R-WAF-1 官网 WAF/监控失效** | 规则/榜单信息滞后 | 停止轮询;监控 GitHub/HF/邮件;以一手缓存为准 |
-| **R-REPORT-1/R-ET-1/R-EFE-1/R-ECS-1 等(R21–R23 继承)** | 继承不变 | 继承不变;I-49 新增协同/3D taxonomy 与双目标定协议 |
+| **R-TVS-1 候选冗余(proposal contraction)** | TTS 增益缩水至 <2pp | E78 先测 pass@k 曲线与两两距离;温度/噪声提升多样性;治本=I-57 探索扩分布+I-59 VLA-SSD 随机一步;退路=N=1 |
+| **R-TVS-2 N 候选延迟超预算** | p95 涨、可信度条款亮红灯 | 复用缓存特征;只用 ℓ 不用 ℓr;N=2 起步;一步蒸馏(I-59);共享后端批处理;退路=N=1 |
+| **R-RL-1 奖励 hack/Q 过估计** | 残差头学出怪动作、SHD 穿透 | 保守正则+in-sample(RRL-AC);ε 限幅;SHD 穿透审计=0 门;过程奖励人工抽检 200 段;退路=纯 critic 打分(γ 通道) |
+| **R-RL-2 评测期在线学习违规** | 判违规/取消成绩 | 铁律:评测时段绝不更新参数;TTS 只在冻结权重上;训练全部离线完成;E82 书面确认 |
+| **R-RULE-2 测试时多候选采样被认定非单一策略** | I-56 合规风险 | 单一 policy class/单模型/单份权重,候选来自同一模型采样(与「模型集成」有本质区别);E82 邮件确认;退路=N=1 |
+| **R-SRV-1 共享后端排队抖动/状态串扰** | 时延 CV 超标、跨 episode 污染 | 每端口独立队列+episode_id 状态隔离;μ≥λ 安全系数;压测台账;退路=每端口独立进程(内存换稳) |
+| **R-H-1 固定 H 与任务错配** | 步骤分/成功率双输 | E80 消融取联合最优档;块内保守填充兜底;接触相位禁用填充 |
+| **R-S3D-2(升级)在线流未矫正/命名差异** | S3D 米制三维在真机失效 | 在线软件矫正(数据集标定参数);E74 增加在线矫正验证项;退路=纯 FK 相对位姿 |
+| **R-DIL-1 配比过拟合 proxy** | 权重失真、长尾回退 | held-out 长尾切片门;均匀配比回退;proxy 与全量同分布审计 |
+| **R24 风险(R-BCP/S3D/COT/RULE-1/LICENSE/DATA/WAF/REPORT 等)** | 继承不变 | 继承不变;WAF 风险降级(官网恢复,F183),改为低频监控 |
 
 ## 9. 创新点清单(持续迭代)
 
 ### 9.1 全清单账本(计数契约,跨轮保留)
 
-- **I-1~I-43**:R1–R20 明细继承(活跃 31);I-44~I-46:R21/R22;I-47~I-49:R22;I-50~I-52:R23;**I-53/I-54/I-55 本轮新增**;I-35/I-46 为升级项不重复计数。
-- **计数**:活跃 **43**(P0 15 / P1 26 / P2 2);冻结 **2**(I-22/I-27);无新增废弃;DME 为方法 0 不占计数。
-- **已知项当前状态**(一行):I-5 三账户→新增「协同相位/3D 事件」维度;I-31 GCS/I-41 CBF/I-42 MPC-DOCA→不变,获 BCP 约束投影上游;I-35 HIT+→获协同角色扰动响应;I-40 TVS→与 S3D validity 联动;I-43 VAST→BCP 不可行时的时间缩放/重定位入口;I-44 R-Grid→6B 共享后端+N 端口模板;I-45 SMG/FRR→BCP handoff 失败出口;I-46 EFE→决策条件增加相位/角色;I-47 HP-RP→谓词表新增 COORD/HANDOFF/REL_POSE;I-48 ECS→不变;I-49 TR-UB→新增协同/3D taxonomy 与双目标定协议;I-50 CDS→BCP 相位事件+S3D 几何输入;I-51 GDSP→双手递接时序移出,保留开度先验/三态/插类;I-52 SHD→BCP 软预检、SHD 硬 gate。
+- **I-1~I-55**:R1–R24 明细继承;**I-56/I-57/I-58/I-59 本轮新增**;I-54/I-53/I-55/I-44/I-52 为升级/接线不重复计数。
+- **计数**:活跃 **47**(P0 17 / P1 28 / P2 2);冻结 **2**(I-22/I-27);无新增废弃。
+- **已知项当前状态**(一行):I-56 TVS=似然打分+N 端口延迟预算;I-57 RCRL=残差头+块 Q+过程奖励;I-58 PCS=固定 H+保守填充+恒定延迟;I-59 DIL=配比+偏好+自蒸馏+BCP 修正回流;I-54 S3D+在线自矫正;I-53 BCP 移交修正轨迹与 H(φ);I-55 COT 配方并入 I-59;I-44 R-Grid+恒定延迟/统计正则;I-52 SHD 词典序不变(RL 限幅在其内层)。
 
 ### 9.2 本轮明细(六字段:动机/与现有方案差异/技术可行性/所需资源/落地步骤/风险)
 
-**I-53 BCP 双臂协同协议(P0,本轮主押注)**
-- **动机**:P-78(双臂 chunk 无共享相位/角色/相对位姿);至少 10 项双手协同任务(内部初判);Co-VLA/BiCAT/Coordi-π 的 17–27pp 证明协同结构值钱(F180)。
-- **差异**:相对 Co-VLA/BiCAT/Coordi-π(需要训练/从零或中小模型),BCP 是**零训练推理期约束层**;相对 TwinVLA(两个单臂策略组合),BCP 显式建模共享相位/主辅角色/双手相对位姿/递接仲裁;相对纯 VLA 开环 chunk,BCP 在交接瞬间有事件驱动时序;吸收 I-51 的双手递接模板,不重复建设。
-- **可行性**:只用既有 obs/action(双臂 7+7、双夹爪、ee pose、language);相位/角色标签由 DME 从 32k 演示挖出;约束投影是 12/14 维 WLS/序列投影;离线回放+合成即可验证。
-- **资源**:E73 0.4 GPU·天;CPU <0.5ms/chunk;零新增可训练参数;数据=8–12 任务抽样+32k 标签。
-- **步骤**:D1 数据审计→D2 DME 标签/模板→D3 相位机/约束投影→E73 回放/合成→与 I-50 事件、I-52 gate、I-51 开度联动→单端口金丝雀→N 端口。
-- **风险**:R-BCP-1/2/3;退路=只保留 handoff 约束/单臂旁路/「放桌再抓」。
+**I-56 TVS 测试时投票与打分(P0,本轮主押注)**
+- **动机**:P-81(pass@1 33%→pass@32 92% 的巨大选择空间,F189);真机 RL 不可行;零训练当周可验证。
+- **差异**:相对 SVA(需蒸馏 value 头),TVS 用**冻结 flow expert 速度场的似然/似然比**打分,零训练零新模型;相对 EXPLORE(需模拟器+RL),TVS 纯推理期;相对 ADS(训练期治冗余),TVS 用温度/噪声+I-57 探索治冗余;相对 BEAST/自我一致类投票,似然打分直接来自策略分布、无需任务验证器。
+- **可行性**:MoT 缓存特征使 N 候选只花 expert 时间;打分 O(N·H·d);接口允许(单一 policy class,单份权重);N≤4 控延迟。
+- **资源**:E78 0.5 GPU·天;1×24GB;无新数据。
+- **步骤**:D6 实现→pass@k/冗余度→选择器对照→延迟实测→接 t25_step→N 端口压测(E80)。
+- **风险**:R-TVS-1/2、R-RULE-2;退路=N=1/单候选内部校验。
 
-**I-54 S3D 双目米制三维(P0,孪生)**
-- **动机**:P-79(只有 RGB、单目不安全、头双目未用);F174/F175 的已矫正双目+60mm 基线;F179 的立体路线证据。
-- **差异**:相对单目深度(Safe Depth 63% 碰撞),S3D 用几何确定的 `Z=fB/d`;相对外部标定板/新深度相机(接口不允许),S3D 用 URDF+机器人运动链自标定;相对 Robo3R/Calib3R(通用 RGB+机器人状态),S3D 专门针对**已矫正头双目+桌面物体级输出+BCP 相对位姿**;相对 StereoViT/ExStereo(需训练策略/适配器),S3D 主路径零训练(冻结匹配+解析标定),可选小适配器只作后备。
-- **可行性**:双目已矫正;内参/基线可从数据/规格读;URDF torso→head+腰部关节角给外参初值;冻结立体匹配+点云 RANSAC/物体检测;异步 10–16Hz。
-- **资源**:E74 0.5 GPU·天;1×GPU 立体推理;20–50 episodes;零训练。
-- **步骤**:D3 读内参/基线→冻结匹配→机器人自标定/PnP→桌面/物体 3D/validity→E74 验证→接入 BCP/SHD/GDSP→异步缓存/降级。
-- **风险**:R-S3D-1/2/3;退路=大刚体+2D 兜底/透明细长物用 GDSP/不硬 gate。
+**I-57 RCRL 残差块强化学习(P1,第二波)**
+- **动机**:P-81(TTS 触顶后需要「探索增益」);F188 三配方(RRL-AC/JKO-GRPO/LS-MBPO)证明冻结骨干小步 RL 可行;过程奖励可由 DME 免费挖(R24 遗产)。
+- **差异**:相对全量 VLM RL 微调,RCRL 冻结骨干+<100M 残差;相对 JKO-GRPO(对 flow 专家全参数 GRPO),RCRL 用残差头+IQL 保守 critic,数据效率与安全更好,JKO-GRPO 作为 E79 对照;相对 System 0.5(学习执行恢复层),RCRL 学「更好的动作」而 0.5 学「名义执行的修复」,两者正交可叠加;相对在线 RL,全部离线/合成。
+- **可行性**:IQL in-sample 免在线交互;潜空间想象(LS-MBPO)或重放+注入给负样本;ε 限幅+SHD 兜底。
+- **资源**:E79 2 GPU·天;全量放大 2–4 GPU·天(E79/E82 双门后);<100M 新参。
+- **步骤**:D7 残差头+块 Q→过程奖励接线(DME)→ε 消融→SHD 审计→critic 反哺 I-56(γ 通道)→held-out 门→全量。
+- **风险**:R-RL-1/2;退路=纯 critic/ε→0/退回 I-56。
 
-**I-55 COT 协同感知动作专家(P1,分数上限)**
-- **动机**:P-80(32k/169h+WLA/ER/DiverseManip+24GB 微调,缺单模型全任务配方);F176 的官方微调通道;F182 的单策略规则风险。
-- **差异**:相对 Co-VLA/BiCAT(以协同结构改造/训练策略),COT **微调官方 6B 通用 action expert**,保留通用先验;相对 32 个任务单独微调/集成(规则风险),COT **一个共享模型/一个共享 LoRA**,任务身份只走 language;相对全量 VLM 重训(预算),COT **冻结 VLM,只训 action expert+projector**;相对 WLA 原版(无显式协同 token),COT 加相位/角色/相对位姿 token+辅助头,把协同变成模型表征。
-- **可行性**:官方代码/文档;单卡 24GB;54/60 维规范+mask;32k 演示;LoRA 可选;held-out 对照可验证。
-- **资源**:试点 2–3 GPU·天(8 任务×4k 窗口);全量首轮 2–5 GPU·天(32 任务×32k 窗口),1×24GB;若欠拟合增至 100k 窗口/5–8 GPU·天;数据 32k/169h。
-- **步骤**:D1 54/60 转换+mask→D2 协同标签→D4 试点训练(全参/LoRA 对照)→E75 held-out 门→全量 32 任务→推理接 BCP token→单端口金丝雀→N 端口共享后端。
-- **风险**:R-COT-1/2、R-RULE-1、R-DATA-1;退路=LoRA/只训 action expert/冻结更多/base WLA+BCP+S3D。
+**I-58 PCS 比赛策略与服务工程(P0,交付闸门)**
+- **动机**:P-82(可信度条款把服务工程变成计分面,F187;H 固定+块内开环,F184/F186;N 端口硬约束)。
+- **差异**:相对把推理当黑盒的常规参赛,PCS 把 H 消融、保守填充、恒定延迟、动作统计正则、最小观测声明、金丝雀/灰度全部数据化;相对 R24 命题 61 的 H(φ) 在线自适应,PCS 用「固定 H+块内填充」适配接口现实。
+- **可行性**:全部工程;run_server/run_client 一手模板;压测本地可做。
+- **资源**:E80 0.3 GPU·天;1×24GB+CPU;无新数据。
+- **步骤**:D8 H 消融矩阵→保守填充开关→恒定延迟压测(μ/λ/CV)→sanitize→彩排(E82 同场)→金丝雀→灰度。
+- **风险**:R-SRV-1/R-H-1;退路=每端口独立进程/H 官方档位/填充关闭。
 
-**方法 0:IM-4 四镜头矩阵 + DME(不占清单计数)**
-- **动机**:「创新点挖掘」需要一个可复用的筛选器,避免拍脑袋加模块。
-- **四镜头**:痛点(P-78/79/80)×免费资产(32k/双目/WLA/ER/DiverseManip)×接口(4 相机/双臂/pivot/54 维/24GB)×证据(Co-VLA/BiCAT/Coordi-π/StereoViT/ExStereo/Robo3R/Safe Depth);四镜头全过才深化。
-- **DME**:EE 速度/夹爪开度变点→相位;双臂运动相关性→角色;物体归属转移→递接;成功 episodes→开度先验/失败模式;输出 BCP 模板+COT 辅助标签。
-- **资源**:E73 0.4 GPU·天;人工抽检 200 段。
-- **风险**:标签噪声(R-BCP-2);退路=人工抽检+只用高置信段。
+**I-59 DIL 数据侧模仿学习(P1,COT 配方升级)**
+- **动机**:P-83(32 任务异质池化饱和;轨迹级判负浪费失败信号;一步蒸馏兼治 I-56 延迟与 I-57 组方差)。
+- **差异**:相对直接全量 COT(E75),DIL 加配比(ProMix)/偏好(ADAPT)/自蒸馏(VLA-SSD)三层;相对重写 IL 算法,DIL 只动数据与蒸馏目标,官方训练通道不变(F176);BCP 修正自蒸馏是 R24 运行时层与本轮 IL 的独有闭环(他队无运行时约束层可回流)。
+- **可行性**:ProMix 15M proxy 便宜;ADAPT 分支可从回放/合成自动生成;VLA-SSD 有公开配方。
+- **资源**:E81 1 GPU·天;与 COT 训练共享管线。
+- **步骤**:D9 proxy 权重→偏好树→一步蒸馏试点→BCP 修正回流→并入 COT 全量训练(E75/E81 联合门)。
+- **风险**:R-DIL-1;退路=均匀配比/移除偏好头/保持多步采样。
+
+**方法 0:IM-4 四镜头矩阵(不占清单计数)**:同 R24 结构,本轮镜头词=痛点 P-81/82/83、资产(多候选采样/32k/官方通道/N 端口)、接口(obs_delta_indices/固定 H/可信度)、证据(F188–F190);四镜头全过才深化(I-56~I-59 全过;「大 N」「在线更新」「视频世界模型 RL」只过一两道,弃用)。
 
 ### 9.3 升级/修剪(不占新项)
 
-- **I-50 CDS**:事件出口接 BCP 相位机;S4 几何消费 S3D 物体 AABB/桌面平面;不重复计数。
-- **I-51 GDSP**:双手递接时序移入 I-53;保留开度先验+三态+抓取/放置/插类时序;不重复计数。
-- **I-52 SHD**:保留 I1–I5 硬 gate;BCP 只做软预检,不重实现安全 gate,避免双重 gate 抖动;不缩减硬 gate。
-- **I-44 R-Grid**:新增 6B 共享后端+N 端口模板(每端口 reset/历史隔离/批处理);不重复计数。
-- **I-46 EFE**:决策点条件增加 BCP 相位/角色;不重复计数。
-- **I-49 TR-UB**:新增协同/3D taxonomy、双目标定协议、SBU/VSI 与 3D 失败切片;不重复计数。
-- **I-35 HIT+**:人为扰动按 BCP 角色/相位响应(扰动 SUPPORT 臂 vs ACTOR 臂);不重复计数。
-- **冻结**:I-22/I-27 维持;**弃用/降级**:32 任务专家/集成、单目主路径、外部标定板/新传感器、每步稠密重建、WMA-0 训练、全量 VLM 重训、无数据支撑模块。
+- **I-54 S3D**:新增在线自矫正路径(数据集标定参数→在线 cam_*_high 帧),E74 增加验证项;不重复计数。
+- **I-53 BCP**:修正轨迹(a_BCP)移交 I-59 自蒸馏;H(φ) 相位自适应语义移交 I-58(固定 H+填充);不重复计数。
+- **I-55 COT**:训练配方并入 I-59(配比/偏好/自蒸馏);E75 与 E81 联合门;不重复计数。
+- **I-44 R-Grid**:新增恒定延迟服务、sanitize、时延台账;不重复计数。
+- **I-52 SHD**:词典序不变;RL 残差限幅在其内层,I-56 选择在其上游;穿透审计新增为 E79 门;不重复计数。
+- **I-50/I-51/I-46/I-49/I-35**:接线维持 R24;I-49 报告新增 TTS/RL taxonomy 与 H 消融协议;不重复计数。
+- **冻结**:I-22/I-27 维持;**弃用/降级**:H 在线自适应、评测时段在线更新、全量 VLM RL 微调、视频世界模型 RL(WMA-0 许可)、大 N(>4)、无验证全量池化。
 
 ## 10. 本轮结论
 
-**一句话押注**:R17–R23 七层全保留、R24 新增第八层 C3-H,本轮主押注 **C3-H 三件套**——**I-53 BCP + I-54 S3D 以零训练先行(P0)**,用推理期协同协议把双臂的相位/角色/相对位姿显式化,用已矫正头双目+机器人自标定把米制三维变成免费输入;**I-55 COT 以官方 WLA「冻结 VLM、单卡 24GB」微调一个共享 action expert(P1,策略基座/分数上限)**,用 32k 全任务演示+协同辅助损失冲顶;坚决不做 32 个任务模型/集成。
-
-**最大风险**:BCP 过度约束/标签错误;S3D 透明细长物/标定漂移;COT 负迁移/6B 延迟/规则误读。**可观测前兆**:E73 handoff 增益 <5pp 或单臂回退 >1pt;E74 深度误差 >2% 或质心 >1.5cm;E75 held-out 增益 <3pp 或某任务回退 >2pp;E76 融合延迟 >50ms。**退路**:BCP 只保留 handoff;S3D 只用于大刚体+2D 兜底;COT 退回 LoRA/冻结 action expert;最终回退=base WLA+BCP+S3D 或 R23 CSI-H 栈原样。
+**一句话押注**:R24 九层全保留、R25 新增分数放大层 TIC-H,本轮主押注 **I-56 TVS——在冻结 flow expert 上做零训练似然引导 best-of-N(N≤4)**:pass@1→pass@32 33%→92% 的证据(F189)说明这是当前性价比最高的成功率杠杆,当周可验证、不动权重、与可信度条款和 N 端口部署天然兼容;若 E78 证伪(候选冗余/延迟超限),立即转进 **I-57 残差块 RL**(其 critic 反哺 I-56 打分),同时 **I-58 PCS** 把 H 消融、保守填充与恒定延迟服务做成确定性得分,坚决不做评测期在线更新与大 N。
 <!-- ARTIFACT:END -->
