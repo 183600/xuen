@@ -522,18 +522,11 @@ def find_config_path(path: Optional[str] = None) -> str:
 def _parse_workspace(value: Any) -> str:
     """Parse workspace config value to a string.
 
-    list/dict（YAML 序列/映射，含缩进写错）与 bytes/set（!!binary / !!set）
-    不能 str() 成 Python repr 当路径用：必须带字段名报错。
-    标量（str/int/float/bool）照常转成字符串。
-
     Args:
         value: The raw config value for workspace.
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If value is a list/dict/bytes/set.
     """
     if isinstance(value, (list, dict)):
         raise ValueError("workspace 必须是字符串")
