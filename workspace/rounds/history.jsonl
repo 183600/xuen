@@ -9324,3 +9324,6 @@
 {"event": "candidate", "id": "20261210-150634-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-10 15:06:34"}
 {"event": "verdict", "id": "20261210-150634-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-10 15:06:34"}
 {"event": "restored", "round": 1, "why": "候选待评分", "best": "20261209-213905-r1", "changed": ["idea", "artifact"], "ts": "2026-12-10 15:06:34"}
+{"event": "candidate", "id": "20261210-154118-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-10 15:41:18"}
+{"event": "verdict", "id": "20261210-154118-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-10 15:41:18"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261209-213905-r1", "changed": ["idea", "artifact"], "ts": "2026-12-10 15:41:18"}
