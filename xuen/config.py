@@ -528,9 +528,7 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
-    # list/dict（如把 command 写成 argv 数组的缩进错误）与 YAML 的
-    # !!binary / !!set 不能 str() 成 Python repr，必须带字段名报错。
+    _reject_non_text(value, "workspace")
     if isinstance(value, (list, dict)):
         raise ValueError("workspace 必须是字符串")
-    _reject_non_text(value, "workspace")
     return str(value).strip()
