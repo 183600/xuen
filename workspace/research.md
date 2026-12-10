@@ -3,345 +3,320 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL31 参赛创新研究(灵感循环 R31 · 全身控制 / 意图理解 / 最优控制)· session v3 · 第 31 轮
+# UB-V3-RL32 参赛创新研究(灵感循环 R32 · 零样本泛化 / 在线学习 / 四足机器人)· session v3 · 第 32 轮
 
-**本轮随机灵感词**:全身控制、意图理解、最优控制
-**上一轮基础**:UB-V3-RL30(灵感词:成功率/视觉问答/惯性测量单元,产出 VER-H 验证×估计×重试超层)。事实库 F1–F253、痛点 P-1~P-98、清单 I-1~I-67(活跃 55:P0 19/P1 34/P2 2,冻结 2)、假设 A1–A94、协议 E0–E98、风险登记簿全部继承;本轮只做「增量核实→四镜头挖掘→词汇交叉→深化/修剪」,不推倒重来。
+**本轮随机灵感词**:零样本泛化、在线学习、四足机器人
+**上一轮基础**:UB-V3-RL31(灵感词:全身控制/意图理解/最优控制,产出 WIO-H 意图×身体×轨迹动作层级:I-68 TIG/I-69 PWA/I-70 HIP+方法 OPT)。事实库 F1–F262、痛点 P-1~P-101、清单 I-1~I-70(活跃 58:P0 19/P1 36/P2 3,冻结 2)、假设 A1–A97、协议 E0–E102、风险登记簿全部继承;本轮只做「增量核实→四镜头挖掘→词汇交叉→深化/修剪」,不推倒重来。
 
-**UniBot 指认**:维持宇树科技 UniBot 世界挑战赛(unibot.unitree.com;GitHub unitreerobotics/unibot_submission;HF unitreerobotics 数据集群)三源互证。本轮复核(2026-12-10)七条:①官网直连仍 HTTP 567 反爬,经 r.jina.ai 代理可读,首页/榜单 8 条 teaser 与 R30 逐位一致(MolmoAct2 29.7/39.0 … GR00T 20.5/28.1);②`leaderboard_data.json` 重解析:仍 `gen_leaderboard.py` 合成,step/success 比值恒定不变;**新增第 5、6 项合成证据:逐任务难度带极窄(8 模型平均最难 PlugInEthernet 17.7%/最易 Stack Cups 30.3%,带宽仅 12.6pp;各模型逐任务 std 仅 3.97–6.91pp)且任务难度与时长零相关(逐任务 corr 均值 −0.011)**——真实评测中插入/工具类任务应显著更难更慢;③**runs.html 从 Coming Soon 变为 256/256 行运行记录,但页面前端就是 `fetch("leaderboard_data.json")`——同一合成源换皮渲染,不构成独立数据**(F255);④**HF 首现官方 collection「UniBot-V1 Challenge Dataset」=32 个 G1_Dex1_* 任务数据集**;challenges.html 给出全部 32 任务中英指令+演示视频,规模 **32000 episodes/169 小时**(F254);⑤英文参赛手册(飞书 ZNHIdaGx)逐字核:单模型全 32 任务/架构不限(World Models、VLAs 均可)/自部署远程 API/每任务 10 次=5 泛化×2/按总平均成功率→步骤分→早提交排序,与中文手册一致;任务描述 wiki 为表格且需登录(未取到);⑥**README 动作目录重读出硬契约:全身合法执行通道唯一=`action.pivot[7]`(原文 "Lower-body / pivot target"),joint 与 ee 互斥**;obs 侧 `lower_body[15]` 仍可用(R30 VIM 的 s2 信号合法)(F258);⑦HF 全量 408 数据集(WBT 222/G1_Dex1 149,较 R30 +1)。
+**UniBot 指认**:维持宇树科技 UniBot 世界挑战赛(unibot.unitree.com;GitHub unitreerobotics/unibot_submission;HF unitreerobotics 数据集群)三源互证。本轮复核(2026-12-10)八条:①官网直连仍 HTTP 567 反爬,经 r.jina.ai 代理可读;首页 8 条 teaser 与 R31 逐位一致(MolmoAct2 29.7/39.0 … GR00T 20.5/28.1)(F263);②`leaderboard_data.json` Published 2026-10-08 不变,`gen_leaderboard.py` 合成源与 R31 六项合成证据逐位维持(F264);③runs.html 仍 256/256 行,前端仍只有 `fetch("leaderboard_data.json")`——同源换皮维持,无独立数据(F265);④**README 硬契约逐字复核:shared 三键 gripper[1]×2+`action.pivot[7]`(原文 "Lower-body / pivot target"),joint 与 ee 互斥单选;obs 侧 lower_body[15]、reset() 每 episode 一次;无 IMU/里程计/力矩通道**(F266);⑤英文手册(飞书 ZNHIdaGx)复核:单模型全 32 任务/架构不限(World Models、VLAs 均可)/自部署远程 API/每任务 10 次=5 泛化×2/排序=总平均成功率→步骤分→早提交,与 R31 逐字一致(F267);⑥challenges.html 32 任务+官方指令+演示视频维持,32000 episodes/169 小时;HF collection 32 个 G1_Dex1_* 维持;HF 全量 408 维持(R31 的 +1 未再复现,记口径波动)(F268);⑦**HangCup info.json 全量键读取(v3.0,1043 episodes/194564 frames,41 特征键):demo 含 `action.lower_body`/`action.pivot`/`action.base_command` 与 `state.lower_body`/`waist_state_joint`/双坐标系 ee_pose(gripper_base 与 gripper_torso)——(commanded action, resulting obs) 完整成对,episode 内执行校准与 pivot 可达建模的原料官方现成**(F268);⑧无新增官方条款与 wiki 突破(任务 wiki 仍登录墙)。
 
-**本轮新增判断(核心)**:R30 建立「VER-H 验证×估计×重试」;本轮三个灵感词拼出**动作的完整因果链——意图(为什么动)→身体(用什么动)→轨迹(怎么动)=WIO-H**,四个洞察:
+**本轮新增判断(核心)**:R31 建立动作因果链 WIO-H(意图→身体→轨迹);本轮三个灵感词拼出**自适应的时间尺度链——评测前(零样本自评)→episode 内(在线校准)→chunk 级(解析感知)=ZOM-H**,四个洞察:
 
-1. **全身控制的合法落点只剩一块,而且没人占:pivot[7] 工作域扩展**。README 动作目录是硬契约:夹爪[1]×2+pivot[7] 为 shared,臂为 joint/ee 互斥单选(F258)——没有腿部动作、没有 base_command、没有力矩通道。2026-12 的 WBC 爆发族(HumanoidDojo 2612.11989、Motion2Force 2612.12764、MuscleMan 2612.10181 等 8 篇)全部是动力学级全身控制,需要移动/力传感/1kHz 回路,在 UniBot 全部非法(F259);但「桌面够不着/抓角差」正是逐任务剖面里插入/工具类任务垫底的可能原因之一。把 R29 SPG 从启发式升级为**可达性驱动的小型 QP**:腕目标不可达或可达裕度低时,在 pivot[7] 上解 min‖Δq‖²+λ·reach_error s.t. 稳定性代理、姿态连续——每次相位边界触发,毫秒级,头部 8 家庭无一做。
-2. **意图理解的正确落点是「任务意图接地」,不是读心**。HINT(2609.02653)点名核心病理:「视觉相关性支配语义意图,动作跟随视觉捷径而非人类目标」(F260)——这正是干扰物/背景/未见物品三轴的失败机理。官方语言指令+首帧在 `policy_reset` 窗口(独立请求类型,无动作延迟压力)由零训练 ≤3B VLM 接地为目标规格 G={目标锚、区域锚、子目标序、成功谓词、干扰物集}:**G 实例化 R30 VVS 的问题库**(问题里出现真实目标而非泛化描述,直接修 R-VVS-1 域偏移),喂 I-56 目标一致性打分,给 RSM 相位谓词提供锚。未见物品轴的语言描述是唯一通道——接地器是解锁该轴的钥匙。而 GUIDER 2.0(2611.39597)式的「人类干扰意图预判」是真增量但无 UniBot 干扰数据,压 P2 验证后再放行。
-3. **最优控制不许落在高频 MPC,要落在三个推理时位置**。Dubot(2611.30177)证明 VLA+MPC 混合是活跃方向,但其高频 MPC 需要 1kHz 回路与共址调度,UniBot 的远程 chunk API 不支持(F261)。合法三落点:①**chunk 投影 QP**(把采样 chunk 投影到关节限位∩速度限位∩EE 路径一致性的可行性流形,BCP 形式化+CIA C17 检查);②**算力即控制输入**(CAC 把 N/chunk 长度当控制量,干扰预判窗口内重分配,低不确定度相位早退);③**评测过程本身的最优停时**(SRS 扩展:规则 tie-break 奖励早提交,「期望增益<提交成本即停」是停时问题,早提交在同分下有正 EV,F256)。
-4. **三词共振 = WIO-H(意图→身体→轨迹动作层级)**:TIG 设定 what/why(目标规格+干扰预判),PWA 扩展 where(pivot 工作域),OPT 决定 how(投影+预算+停时)。全部推理时、单模型、L0、可单开关;与 R30 VER-H(VVS 实例化/ρ_eff)、R29 POS-H(SPG 升级)接线而不替换。主押注维持 I-60 ETS;新增 **I-68 TIG(P1)**、**I-69 PWA(P1)**、**I-70 HIP(P2)**。
+1. **零样本泛化的正确落点不是「更零样本的模型」,是「赛前知道自己会怎么死」**。UniBot 的 5 泛化轴(位置/干扰物/背景/未见物品/人为干扰)每轴只测 2 次(F267),选手在评测前对自己的轴级脆弱性无任何结构化认知;teaser 被六项合成证据锁死不可校准(F264),官方 demo 是 Seen 分布而评测是 Unseen 分布——**泛化轴=零样本轴**。头部 8 家庭无一有「评测前压力自评」层。把 R31 的合成注入(单点验证 E101)升级为**全栈五轴压力自评 ZSE**:对(策略+VVS+VIM+SPG+OCE)全栈离线注入五轴合成变体,产出轴级脆弱性剖面→驱动预算预分配(哪个轴弱,VVS 问题配额/N 预算/τ 阈值向哪个轴倾斜)。PROOF(2611.18305)在四足感知退化上证明「OOD 检测→分级回退」有效,ZSE 是它的运行前版本:回退表(哪轴→降级哪件)在赛前建好,运行时只查表。
+2. **在线学习的合法窄门只有一条缝:episode 内、零训练、修执行不修计划**。评测期条款禁止跨 episode 在线更新与测试时堆 trial(R28 弃用维持);2026-11/12 的 TTA 爆发族全部踩线:Dune(2611.xxxx 零阶梯度)、单层 RL 更新(2611.37735)、M²AdaptVLA 跨 episode 记忆(2611.34560)、SCOUT meta-learned(2609.36107)——全是权重/记忆/预训练级(F269/F270)。但**两篇给出了窄门的精确形状**:①RoboAda(2611.30209):「计划仍然正确,但执行时物理已变——物体看着轻实则重百倍、关节变弱、控制器滞后,图像里无痕迹」;其结论是**冻结计划、适应执行**;②GOALPOST(2611.41101):TTA 的规划增益**主要来自所有候选共享的偏移(shift),对候选间区分几乎无改进**——即:值得在线学的只有「共享执行偏移」。两条合成一个推理时组件:**OCE(episode 内在线执行校准)**——episode 前 k chunk 用 (commanded, observed) 对做 RLS,拟合 ≤6–12 维低维执行残差(EE 偏置+尺度),只修后续 chunk 的执行目标(进 Π_M 投影/SPG compose),永不改策略输出、不跨 episode、episode 终即弃。官方 demo 的 (action, obs) 成对数据(F268)让离线回放验证免费。
+3. **四足机器人的遗产不是「做四足」,是「无力传感下的本体感知三件套」**。UniBot 无力/力矩传感、无 IMU/里程计(F266)——这正是四足与无力传感人形的经典处境,50 年的动量观测器遗产(De Luca 广义动量观测器,r(t)=K(q̇−p̂))只用关节位置-速度即可解析估计接触/扰动广义力,**零训练、毫秒级**。直接背书恰好是 Unitree G1 平台:Hold Before You Step(2611.38538)在仿真 G1 上量化了无力传感推扰恢复的信息需求——可保持力的初始损失与摆率约 3.7%/10ms 一致,决策容得起的延迟与噪声都是 10ms 级(F271)。R30 VIM 的 d_t(关节加速度)是统计式单源;**MOB(动量观测器)是解析的第二证据源**,融合提升 P_detect(命题 80),并给出延迟/噪声预算的标定方法。四足文献的其余部分(QLIMB 全身 RL、T2S-MPC 高频在线自适应 MPC、A2I-Calib++ 多 IMU)全部通道不匹配,弃用(F272)。
+4. **三词共振 = ZOM-H(时间尺度自适应层级)**:ZSE 管「评测前」(自评→回退表→预算分配),OCE 管「episode 内」(零训练 RLS 共享偏移校准),MOB 管「chunk 级」(解析扰动观测,毫秒级);与 R31 WIO-H 正交(WIO-H 管「动作是什么」,ZOM-H 管「执行如何保真」):OCE 的残差修正喂 Π_M 投影与 SPG compose(I-69 串联),MOB 的 r(t) 与 VIM d_t 融合喂 I-67,QUI 产出的回退表喂 I-60 ETS 新事件源 `axis_vulnerable`;主押注维持 I-60 ETS;新增 **I-71 ZSE(P1)**、**I-72 OCE(P1)**、**I-73 MOB(P1)**。
 
-**重大更新(R31 外部核查,检索日期 2026-12-10,来源见产物区 F254–F262)**:
-①官网直连 567/代理可读;teaser 与 leaderboard_data.json 与 R30 零变化(F254/F255)。
-②**runs.html 256/256 行已上线,前端 fetch("leaderboard_data.json")——同源换皮,无新独立数据**(F255)。
-③**HF collection unibot-v1-challenge-dataset(32 个 G1_Dex1_*)首现;challenges.html 全任务清单:挂杯子/水果收集/装娃娃/水果分类/拔网线/颜色排列/摆放相框/整理书架/工具箱收纳/插插头/挑出电池/开锁/整理试管/倒出药品/整理工具/叠毛巾/整理文具/收拾书包/拉拉链/纸杯堆叠/餐盘排列/字母拼写/球拍收纳/传送带分拣/整理纸杯/插网线/碗具堆叠/装耳机/装手机/移除固定便签/整理文具袋/针管转移液体;32000 episodes/169 小时**(F254)。
-④逐任务难度剖面+两项新合成证据(F257)。
-⑤英文手册逐字复核+任务 wiki 需登录(F256)。
-⑥**动作目录硬契约:全身执行通道唯一=pivot[7];joint/ee 互斥;obs 无 IMU 维持**(F258)。
-⑦WBC 证据族 8 篇(2026-12)全部动力学级不可用;意图证据族(HINT/GUIDER 2.0/HumanCOIN/SocialCoAct)全部 HRI 导向,任务意图接地无占据;VLA-MPC 混合(Dubot)方向背书+通道不匹配(F259–F261)。
+**重大更新(R32 外部核查,检索日期 2026-12-10,来源见产物区 F263–F272)**:
+①官网四页+leaderboard_data.json+runs.html 零变化(F263–F265)。
+②README 硬契约与英文手册逐字复核一致(F266/F267)。
+③HangCup info.json 41 键全量读取:demo 有 (action.pivot/lower_body, state.lower_body) 与双坐标系 ee_pose——执行校准原料官方现成(F268)。
+④**TTA 适应族六篇(2026-11/12 爆发):RoboAda(冻结策略+执行层物理适应)、GOALPOST(TTA 增益=共享偏移的批判性解剖)、Meta-Learned TTA of Latent World Models(2612.03543:已执行 transition 更新不必然改进候选预测)、M²AdaptVLA(记忆增强,跨 episode 风险)、Coordinating(2611.30739 驾驶域)、Dune(零阶梯度)**——全部梯度/记忆/预训练级,UniBot 评测期全部踩线;唯二可迁移的是「执行层适应」与「共享偏移」两个思想(F269)。
+⑤**在线操作适应族七篇:SCOUT(action-outcome 反馈,meta-learned)、Online Adaptation to Latent Physical Properties(2611.06118,交互中估计物理属性)、Planning to Learn(2610.14040 待核,GPU 实时自适应控制有未来学习保证)、单层 RL(2611.37735)、RefreshGrad/CaAP/Rho**——训练类为主,零训练 episode 内校准无占据(F270)。
+⑥**无力传感扰动族:Hold Before You Step(2611.38538,Unitree G1 仿真推扰信息需求:3.7%/10ms 摆率、10ms 级决策预算)、FORGE(2611.17142)、Modal-Space Momentum Observer(2505.05041)、From Impact to Insight(2604.02023 待核)**——动量观测器在 UniBot 栈无占据(F271)。
+⑦四足/OOD 族:PROOF(2611.18305 OOD 回退层级)、T2S-MPC(2612.02023 待核,高频在线自适应 MPC,弃)、QLIMB(2612.03023 待核,四足全身 RL,弃)、A2I-Calib++(多 IMU,平台无关,弃)、Active Reachability(2610.33317,人形可恢复性运行时监控,PWA 稳定性代理外锚)、AnyWM(2612.11135,独立世界模型外挂读任意 VLA 轨迹预测遮挡运动——「VLA 外挂 WM 监工」生态位被占但其目标为遮挡预测且需预训练 WM;与本栈 VVS/VIM 的零训练验证层区分,列 E106 对比)(F272)。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R30;本轮记 **R31**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R31;本轮记 **R32**。
 
 ## 0. 本轮方法
 
-1. **增量核实**:官网四页+`leaderboard_data.json` 全量重解析(新增逐任务剖面)+runs 页源码取证(fetch 链)+英文手册+任务 wiki(登录墙)+GitHub API/README 动作目录+HF(collection 存在性/全量计数/HangCup info.json)+arXiv(WBC×8、意图×6、VLA-MPC×5,摘要精读 6 篇);全部带来源与检索日期(F254–F262)。
-2. **四镜头挖掘(IM-4)**:痛点(P-99 指令无接地→视觉捷径/P-100 pivot 工作域休眠/P-101 干扰零预判窗口)×免费资产(官方 32 条指令+首帧+policy_reset 窗口=TIG 全部原料;pivot[7]+demo 姿势分布+G1 公开 URDF=PWA 原料;高位相机+公开自我中心手部数据=HIP 原料;早提交 tie-break=停时奖励)×接口(reset() 每 episode 一次、reset 窗口无动作延迟压力;pivot[7] 在 shared 通道;全部组件自部署服务器内)×证据(HINT 视觉捷径→接地动机;HumanoidDojo 全身协调→方向背书;Dubot VLA-MPC→混合方向;逐任务剖面→失败集中区)。四镜头全过:I-68 TIG、I-69 PWA;HIP 只过三道(无真实干扰数据)压 P2:I-70;只过一两道被弃:WBC RL、力矩级 MPC、意图换头、读心建模。
+1. **增量核实**:官网四页+leaderboard_data.json+runs.html(源码取证 fetch 链)+英文手册+GitHub README 逐字 grep+HF(collection/总数/HangCup info.json 41 键)+arXiv 五路检索(TTA×6、在线适应×7、动量观测器×4、四足扰动×10、零样本泛化×10,摘要精读 9 篇);全部带来源与检索日期(F263–F272)。
+2. **四镜头挖掘(IM-4)**:痛点(P-102 看不见的执行物理:计划对执行偏/P-103 评测前自评缺位/P-104 无力传感扰动感知单源)×免费资产(官方 demo (action,obs) 成对数据+双坐标系 ee_pose=OCE 全部原料;lower_body[15]+arm joint 状态=MOB 全部原料;六项合成证据+官方轴定义=ZSE 变体生成规格;R-Grid/HIL-T/合成注入工具链=E101 存量)×接口(reset() 一次性窗口装载回退表;RLS 每 chunk <1ms 纯 CPU;MOB 解析式无模型文件;全部自部署)×证据(RoboAda 执行层背书;GOALPOST 共享偏移背书;2611.38538 G1 信息需求背书;PROOF 回退层级背书;F268 demo 数据背书)。四镜头全过:I-71 ZSE、I-72 OCE、I-73 MOB;只过一两道被弃:跨 episode 记忆、TTA 梯度类、四足 RL、高频在线 MPC、多 IMU 校准、AnyWM 式预训 WM 外挂。
 3. **词汇交叉**:
-   - **全身控制**:保留 I-69 PWA(pivot[7] 可达性 QP,相位边界+事件触发,关断=R29);弃用「端到端 WBC/loco-manip RL(数据+算力+规则三重不匹配)」「力矩级全身 MPC/1kHz 回路(API 不支持)」「外置传感(F253 维持)」「学习式全身平衡(R29 弃用维持)」。
-   - **意图理解**:保留 I-68 TIG(任务意图接地:reset 窗口零训练 ≤3B VLM→目标规格→VVS 实例化/I-56 打分/RSM 谓词);保留 I-70 HIP(P2,置信门控预判);弃用「意图理解替换动作头/重训意图编码器(单模型条款+预算)」「心理理论式人类建模(无数据)」「每帧接地/>3B 接地模型(延迟)」「HumanCOIN 式意图数据集自训(域不合)」。
-   - **最优控制**:保留方法 3 OPT 三落点(chunk 投影 QP/算力即控制/提交停时);弃用「高频 MPC 底层(Dubot 通道不匹配)」「每 chunk iLQR/轨迹级重规划(延迟+与策略冲突)」「RL 重训即最优控制(预算)」。
-   - **三词共振**:意图=目标(为什么动),全身=可行集(用什么动),最优=选择(怎么动);三段因果链全部推理时、单模型、L0、可单开关 → WIO-H = I-68 + I-69 + I-70 + 方法 3;主押注仍 I-60 ETS,新品 P1×2+P2×1。
-4. **深化**:新增 **I-68 TIG(P1)**、**I-69 PWA(P1)**、**I-70 HIP(P2)**;方法件 **OPT**(不占计数);I-66 VVS 问题库升级为「目标规格实例化」(修 R-VVS-1);I-65 SPG 输入升级(可达性裕度,与 PWA 串联);I-56 打分加目标一致性项;I-60 ETS 事件源+2(`reach_fail`/`intrusion_predicted`);I-62 CIA 增 C17(投影可行性)/C18(接地健全性);I-63 AOM 存目标规格与接地置信(episode 内);I-64 RSM 相位谓词接地化;I-49 报告增「意图-身体-轨迹矩阵」。活跃 55→**58**(P0 19/P1 36/P2 3;冻结 2 维持)。
-5. **修剪**:维持 R26–R30 全部弃用;新增弃用 8 条:**端到端 WBC/loco-manip RL、力矩级全身 MPC/1kHz 回路、意图替换动作头/重训意图编码器、心理理论式人类建模、每 chunk 全身 IK 重解/iLQR 重规划、每帧接地/>3B 接地模型、HIP 重量级人体姿态估计、HumanCOIN 式意图数据自训**;冻结 I-22/I-27 维持。
+   - **零样本泛化**:保留 I-71 ZSE(评测前五轴合成压力自评→回退表+预算预分配);保留「验证层零样本化」存量(R30 VVS/R31 TIG 维持);弃用「更大 VLA 换零样本能力」「prompt 工程万能」「teaser 当零样本目标」「零样本动作生成大模型(延迟)」。
+   - **在线学习**:保留 I-72 OCE(episode 内零训练 RLS 共享偏移校准,只修执行不修计划);弃用「TTA 梯度类(权重更新)」「跨 episode 在线更新/评测期微调(维持+明示)」「记忆增强跨 episode(M²AdaptVLA 类)」「meta-learned 适应预训练(SCOUT 类)」「每 chunk 在线重训」「评测期 agent 式测试时优化(维持)」。
+   - **四足机器人**:保留 I-73 MOB(广义动量观测器,解析、零训练、与 VIM 融合);保留 PROOF 式「OOD→分级回退」思想(并入 ZSE 回退表与 R31 降级链);弃用「四足 RL 全身控制(QLIMB)」「高频在线自适应 MPC(T2S-MPC)」「多 IMU 系统与校准(A2I-Calib++)」「四足数据直接预训练(域不合)」「字面四足运动控制(弃用维持)」。
+   - **三词共振**:时间尺度链「评测前→episode 内→chunk 级」全部推理时、单模型、零训练、L0、可单开关 → ZOM-H = I-71+I-72+I-73;与 R31 WIO-H 正交(WIO-H 管动作内容,ZOM-H 管执行保真),主押注维持 I-60 ETS,新品 P1×3。
+4. **深化**:新增 **I-71 ZSE(P1)**、**I-72 OCE(P1)**、**I-73 MOB(P1)**;I-60 ETS 事件源+1(`axis_vulnerable`,ZSE 回退表驱动);I-62 CIA 增 C19(残差有界性:‖b̂‖ 增速与修正量分位数)/C20(观测器一致性:MOB 与 VIM 信号冲突时的仲裁记录);I-65 SPG/I-58 BCP 增 OCE 残差修正入口(单出口 compose,关断=逐位一致);I-67 VIM 增 MOB 融合门(两源一致性);I-63 AOM 存残差轨迹与 MOB r(t) 统计(episode 内);I-49 报告增「时间尺度自适应矩阵+与 RoboAda/GOALPOST/SCOUT/PROOF/HoldBeforeYouStep/AnyWM 差异表」。活跃 58→**61**(P0 19/P1 39/P2 3;冻结 2 维持)。
+5. **修剪**:维持 R26–R31 全部弃用;新增弃用 9 条:**TTA 梯度类权重更新(Dune/单层 RL)、跨 episode 在线更新与评测期微调(明示并入)、记忆增强跨 episode(M²AdaptVLA 类)、meta-learned 适应预训练(SCOUT 类)、每 chunk 在线重训、四足 RL 全身控制(QLIMB)、高频在线自适应 MPC(T2S-MPC)、多 IMU 系统与校准(A2I-Calib++)、AnyWM 式预训 WM 外挂(预算+生态位被占,列观察)**;冻结 I-22/I-27 维持。
 
-## 1. 榜单复核(R31:teaser 零变化,难度剖面成为新证据)
+## 1. 榜单复核(R32:teaser 零变化,执行保真视角补刀)
 
-8 条 teaser 与 R30 逐位一致(MolmoAct2 29.7/39.0、WALL-OSS-0.5 28.5/38.9、DreamZero 27.9/37.9、Spirit 25.9/34.4、DM0 23.5/31.7、π0.5 22.8/30.6、GigaBrain 22.6/29.5、GR00T 20.5/28.1);合成性证据增至六项:①遮罩+HTML 注释+占位视频(F227);②step/success 比值每模型恒定(F228/F245);③跨模型逐任务相关 0.098(F228);④平均时长 44.02–45.19s、sd 0.56s(F245);⑤**新增:逐任务难度带 17.7–30.3%(8 模型平均),带宽 12.6pp,各模型逐任务 std 3.97–6.91pp——真实基准的插入/工具/长程任务(PlugInEthernet、Unlock、PourOutMedicine)应显著难于堆叠/收纳类,带宽通常 >40pp**(F257);⑥**新增:逐任务 corr(成功率,时长) 均值 −0.011——难任务应更耗时,零相关不可能**(F257)。runs.html 上线 256/256 行是页面状态变化,数据源仍 leaderboard_data.json(F255)。五大瓶颈(通才协议腰斩/全身缺口/开环/接触精度/评测信号缺位)+R30 补刀(8 家庭无 episode 级失败检测/重试)维持;R31 再补一刀:**8 家庭同样无「任务意图接地」层——语言指令直接进策略,无显式目标规格;未见物品轴(语言描述唯一通道)与干扰物轴(视觉捷径重灾区)正是接地层的主战场**(F259/F260)。
+8 条 teaser 与 R31 逐位一致(MolmoAct2 29.7/39.0、WALL-OSS-0.5 28.5/38.9、DreamZero 27.9/37.9、Spirit 25.9/34.4、DM0 23.5/31.7、π0.5 22.8/30.6、GigaBrain 22.6/29.5、GR00T 20.5/28.1);合成性六项证据维持(F264);runs.html 256/256 同源换皮维持(F265)。五大瓶颈(通才协议腰斩/全身缺口/开环/接触精度/评测信号缺位)+R30–R31 补刀(无 episode 级失败检测重试/无任务意图接地)维持;R32 再补一刀:**8 家庭同样无「评测前压力自评」与「episode 内执行校准」——策略冻结在 Seen 分布,评测的 Unseen 轴改变的恰是图像里看不见的执行物理(物品轻重/摩擦/夹爪滑移/控制器滞后),RoboAda 点名的「plan is still right but executed as if nothing had changed」正是零样本评测的失败放大器**(F269)。
 
-## 2. 新增痛点(P-99~P-101,接 R30 的 P-1~P-98)
+## 2. 新增痛点(P-102~P-104,接 R31 的 P-1~P-101)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-99 任务意图无接地:语言指令直进策略,视觉捷径支配动作** | F254(官方指令含颜色/顺序/相对位置等细粒度约束)、F256(未见物品轴=语言描述唯一通道)、F260(HINT:视觉相关性支配语义意图,动作跟随视觉捷径) | 「把水果放进颜色对应的盘子里」「按红绿黄从右到左」这类指令的约束若不显式接地,策略只能靠视觉相关性猜;干扰物轴是捷径误触发重灾区;未见物品轴没有视觉先验,语言是唯一锚。需要:①reset 窗口把指令接地为目标规格;②规格实例化验证问题/打分/相位谓词;③接地失败的保守回退。 |
-| **P-100 pivot[7] 工作域休眠:全身冗余自由度未被任何头部方案使用** | F258(动作目录:全身执行通道唯一=pivot[7])、F259(WBC 族全部动力学级不可用)、F257(插入/工具类任务垫底) | 头部 VLA 家族训练数据中下半身近似静态,继承静态姿势先验;够不着/抓角差时只会臂内硬凑。需要:①demo 校准的可达模型;②不可达/低裕度事件的检测;③pivot[7] 上的小型 QP 姿势辅助;④稳定性代理与关断路径。 |
-| **P-101 干扰零预判窗口:R30 VIM 只能事后检测,反应窗被压缩** | F244(人为干扰轴 2 次/任务)、F260(GUIDER 2.0:意图可切换,需置信更新)、F243(高位相机可见人手入画) | 干扰从人手入画到接触有数百毫秒到秒级 lead time,VIM(d_t)只在扰动发生后触发;预判窗口内 CAC 可收紧 chunk/加大 N、VVS 可预挂、SPG 可预回中性。需要:①轻量手部/人体检测(异步);②2–3 秒轨迹外推+置信门控;③无真实干扰数据的验证方案(合成注入)。 |
+| **P-102 看不见的执行物理:计划对、执行偏,泛化轴是放大器** | F266(无力/力矩传感、无 IMU)、F269(RoboAda:物体轻重/关节变弱/控制器滞后在图像里无痕迹,计划仍对但执行已变)、F267(5 泛化轴恰改变物理属性与场景) | 头部 VLA 冻结于 Seen 分布 demo;未见物品轴改变质量/摩擦,背景轴改变表面特性,干扰物轴改变接触场景——每一轴都引入执行层残差,而全栈无任何校准层。需要:①episode 内 (commanded, observed) 差的在线低维估计;②只修执行目标不动策略输出;③episode 终即弃的合规边界。 |
+| **P-103 评测前自评缺位:五轴脆弱性无结构化认知,预算无法预分配** | F264(teaser 六项合成证据,不可校准)、F267(每轴仅 2 次,方差极大)、F272(PROOF:感知退化下的 OOD 检测→分级回退有效) | 选手面对的评测信号只有聚合分+合成榜单;每轴 2 次的评测方差使任何「评测中学习」都是噪声堆 trial(R28 弃用维持)。唯一出路是把自评放在评测前:五轴合成变体对全栈回放,产出轴级脆弱性剖面→回退表(哪轴弱→哪件降级/预算倾斜)赛前建好,运行时查表。 |
+| **P-104 无力传感扰动感知单源:VIM d_t 是统计式唯一证据,解析遗产闲置** | F266(无 IMU/力矩)、F271(Hold Before You Step:G1 无力传感推扰的信息需求已量化,摆率 3.7%/10ms、决策 10ms 级;动量观测器只用关节位置-速度) | R30 VIM 的 d_t/s2/s4 是统计式信号;四足与无力传感人形 50 年遗产——广义动量观测器 r(t)=K(q̇−p̂)——解析、零训练、毫秒级,可直接从 lower_body[15]+arm joint 状态计算,UniBot 栈未用;单源估计的延迟+噪声正是 2611.38538 量化的瓶颈,双源融合是标准解。 |
 
 ## 3. 灵感词交叉(保留/弃用与理由)
 
-- **全身控制**:保留 I-69 PWA(demo 可达模型+reach_fail 事件+pivot[7] QP,相位边界触发 ≤5 次/episode;关断=R29 原样)。弃用 WBC RL、力矩级 MPC、外置传感、学习式平衡。理由:F258/F259;P-100。
-- **意图理解**:保留 I-68 TIG(≤3B VLM 在 reset 窗口接地官方指令→G={锚/区域/子目标/谓词/干扰物};VVS 问题实例化+I-56 一致性项+RSM 谓词;接地失败→VVS 退 R30 原问题库)。保留 I-70 HIP(P2:轻量检测+外推+置信门,合成验证)。弃用意图换头、读心建模、每帧接地、>3B。理由:F260;P-99/P-101。
-- **最优控制**:保留 OPT 三落点(①chunk 投影 QP 形式化+C17;②CAC 干扰窗口预算+早退;③SRS 提交停时:期望增益<成本即停,早提交同分正 EV)。弃用高频 MPC、每 chunk iLQR、RL 重训。理由:F261;F256(tie-break 条款)。
-- **三词共振**:意图→身体→轨迹=WIO-H 第十五层;TIG 的 G 是 PWA 的目标输入,PWA 的可达裕度是 OPT 投影的约束,HIP 的窗口是 OPT 预算的调度信号;全部与 R30 VER-H 正交(VVS 吃 G,ρ_eff 吃 PWA 稳定性),主押注维持 I-60 ETS。
+- **零样本泛化**:保留 I-71 ZSE(五轴合成变体→全栈回放→轴级剖面→回退表+预算预分配;变体生成规格=官方轴定义+challenges.html 素材,E101 注入工具复用)。弃用更大 VLA、prompt 万能、teaser 校准、零样本动作生成大模型。理由:F267/F264/F272;P-103。
+- **在线学习**:保留 I-72 OCE(episode 内零训练 RLS;≤6–12 维共享执行残差;只进 Π_M/SPG 单出口;episode 终即弃)。弃用 TTA 梯度类、跨 episode 更新、记忆增强、meta-learned 预训练、每 chunk 重训。理由:F269(RoboAda 执行层+GOALPOST 共享偏移);P-102;R28 弃用维持。
+- **四足机器人**:保留 I-73 MOB(广义动量观测器,解析零训练,与 VIM 融合,信息需求按 2611.38538 标定)。弃用四足 RL、高频在线 MPC、多 IMU、四足数据预训练、字面四足控制。理由:F271/F272;P-104。
+- **三词共振**:评测前(ZSE)→episode 内(OCE)→chunk 级(MOB)时间尺度链,全部推理时、单模型、零训练、可单开关 → ZOM-H;与 R31 WIO-H 正交;主押注维持 I-60 ETS。
 
-## 4. 新增假设(A95–A97,接 R30 的 A1–A94)
+## 4. 新增假设(A98–A100,接 R31 的 A1–A97)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A95** | I-68 TIG:≤3B 零训练 VLM 对官方 32 条指令风格的任务在首帧上的目标锚定位准确率 ≥80%(物体类别+粗区域);接地实例化使 VVS 在干扰物/背景轴回放上的误检相对下降 ≥30%;reset 窗口耗时 ≤2s、关键路径 0ms | 中(F249 VQA 检测已证可泛化;F260 视觉捷径机理明确;但 32 任务域未实测) | E99 | 退「仅目标锚单问题」→退「仅高位相机+原始指令进 VVS」→关断(回 R30 原问题库) |
-| **A96** | I-69 PWA:demo 提取的可达模型+pivot QP 使「够不着/低裕度」事件的恢复率 ≥ 单臂 IK 重试的 1.2 倍;相位边界求解 <5ms;稳定性代理零违反;关断=R29 逐位一致 | 中(URDF 公开、FK 确定性;但 demo 姿势与官方评测姿势的域差未知) | E100 | 退「仅 waist 维 1–2 关节」→退「仅 reach_fail 检测不辅助」→关断 |
-| **A97** | I-70 HIP:合成注入(自我中心手部裁剪贴图)上手部检出 P/R ≥0.7、lead time ≥0.5s、误报 <2 次/episode;闭环回放干扰轴 +≥1pp | 低中(检测器成熟;但合成谱型与真实干扰差距未知,无真值数据) | E101 | 退「仅检测不预判(事件即 R30 disturbance)」→关断 |
+| **A98** | I-71 ZSE:五轴合成变体回放产出的轴级脆弱性剖面,与已知锚点(插入/工具类垫底 F257、干扰物轴捷径机理 F260)在 ≥3/5 轴上一致;由剖面驱动的预算预分配在回放中使最弱轴成功率相对提升 ≥1.5pp;全流程 ≤0.3 GPU·天/次 | 中(E101 注入工具链已验证;但「剖面→预算」的闭环增益未测) | E103 | 退「仅报告不分配」→退「仅干扰物/未见物品两轴」→关断 |
+| **A99** | I-72 OCE:官方 demo 回放上,episode 前 20 chunk RLS 收敛的 ≤6 维残差使后续 EE 轨迹误差降 ≥20%;对注入偏置(5–10mm)修正量 ≥70% 注入量;每 chunk 更新 <1ms;关断=逐位一致 | 中(GOALPOST 共享偏移+RoboAda 执行层双背书;demo 数据现成 F268;但真机执行残差与时变特性未测) | E104 | 退「仅常值偏置」→退「仅检测上报不修正」→关断 |
+| **A100** | I-73 MOB:合成接触/扰动注入下,动量观测器 r(t) 的检出 ROC 在低幅值段 AUC ≥ VIM d_t +0.05;延迟 <5ms;双源融合使 P_detect(命题 80)上升;零训练 | 中(解析方法成熟+G1 信息需求已量化 F271;但 UniBot 无关节电流/力矩,仅运动学级动量观测的灵敏度未测) | E105 | 退「仅 VIM 原样」→退「MOB 仅作报告不作融合」→关断 |
 
-> 继承:A1–A94 按 R30 闸门继续;R31 只叠加 A95–A97。
+> 继承:A1–A97 按 R31 闸门继续;R32 只叠加 A98–A100。
 
-## 5. 下轮计划(E99–E102 新增;E86–E98 继续在飞;全部本地/离线/合成,不占真机)
+## 5. 下轮计划(E103–E106 新增;E86–E102 继续在飞;全部本地/离线/合成,不占真机)
 
-1. **E99 TIG 接地审计(0.25 GPU·天)**:用 challenges.html 的 32 条官方指令构造 100+ 变体(含未见物品式描述/干扰物语境);≤3B VLM(Qwen2.5-VL-3B 类)首帧接地:目标锚/区域/子目标序/成功谓词;接地实例化 VVS 问题库 vs R30 原问题库的回放对比(误检率/查全);reset 窗口延迟;产出目标规格 schema v1。
-2. **E100 PWA 可达性审计(0.15 GPU·天)**:G1 公开 URDF 建 FK;从 HangCup/FruitCollection 等 demo 提取 EE 目标与 pivot 分布;构造可达裕度地图;「不可达/低裕度」事件注入(目标外推 5–10cm);pivot QP(OSQP)求解时间/恢复率/稳定性代理;差分测试(关断=R29)。
-3. **E101 HIP 合成审计(0.15 GPU·天)**:公开自我中心手部数据裁剪→高位相机合成注入(轨迹模型:直线/弧线/悬停);检测器(轻量手部检测)延迟/ROC;外推 lead time;闭环:intrusion_predicted→CAC 窗口预算+VVS 预挂的回放增益。
-4. **E102 意图-身体-轨迹矩阵(0 GPU·天)**:8 teaser 家庭×3 新组件(接地/pivot 辅助/干扰预判)空白矩阵;与 HINT/GUIDER 2.0/Dubot/HumanoidDojo 差异表;进 I-49。
-5. **E82 扩展**:规则册精读追加「①pivot[7]/下半身动作在桌面任务的允许性与稳定性条款;②reset() 窗口时长是否受限(TIG 依赖);③人为干扰的触发协议(时机/方式/是否可见于相机)」;与 R27–R30 清单合并一次读完。
-6. **继承**:E86–E98(I-63 AOM/I-64 RSM/I-65 SPG/CAC/TCE-2/E95–E98 VVS/VIM/重试/矩阵)继续;E78–E85 继续。
-7. **资源**:E99–E102 合计 **0.55 GPU·天**;长期成本:TIG 与 VVS 共驻 ≤3B VLM(R30 已计价,无新增);PWA 纯 CPU;HIP 增轻量检测线程。TIG/PWA 全量在 E99/E100+E82 双门后开;HIP 在 E101+E82 双门后开。
+1. **E103 ZSE 压力自评审计(0.3 GPU·天)**:五轴合成变体生成器(位置抖动 ±5–10cm/干扰物插入/背景纹理替换/未见物品换名+外观变换/人手注入——E101 工具扩展);全栈(R30+R31+R32 组件)回放;轴级脆弱性剖面;剖面→回退表→预算预分配闭环回放;与锚点(插入/工具类垫底、捷径机理)一致性检查。
+2. **E104 OCE 残差校准审计(0.2 GPU·天)**:HangCup 等 3–5 任务 demo 的 (action, obs) 对回放;前 20 chunk RLS 收敛曲线;≤6 维残差的 EE 误差下降;偏置注入-修正实验(5–10mm/角度);残差进 Π_M/SPG 的单出口接线;差分测试(关断=逐位一致);时变性(滑窗 RLS vs 全窗)对比。
+3. **E105 MOB 观测器审计(0.1 GPU·天,纯 CPU)**:G1 公开 URDF 建名义动力学(demo 标定惯性参数);demo 轨迹回放 r(t) 基线;合成接触/扰动注入;ROC 与 VIM d_t 对比(分幅值段);延迟测量;融合门(两源一致/冲突仲裁)设计;按 2611.38538 标定延迟/噪声预算。
+4. **E106 时间尺度自适应矩阵(0 GPU·天)**:8 teaser 家庭×{赛前自评/episode 内校准/chunk 级观测器}空白矩阵;与 RoboAda/GOALPOST/SCOUT/PROOF/HoldBeforeYouStep/AnyWM 差异表;进 I-49。
+5. **E82 扩展**:规则册精读追加「④测试时适应/在线机制的允许边界(episode 内状态 vs 跨 episode;残差校准是否被视为多模型或测试时优化);⑤episode 内计算状态的限额」;与 R27–R31 清单合并一次读完。
+6. **继承**:E99–E102(TIG/PWA/HIP/OPT)与 E86–E98、E78–E85 继续;全部按原闸门。
+7. **资源**:E103–E106 合计 **0.6 GPU·天**;长期成本:OCE 纯 CPU(RLS <1ms/chunk);MOB 纯 CPU(解析式);ZSE 复用回放基建+E101 工具;三件默认关断,E103/E104/E105+E82 双门后开。
 
 ## 6. 本轮最大风险
 
-**一句话**:①TIG 接地准确率不达标或接地错误比不接地更糟(错锚导致 VVS 全线误检);②PWA 的 demo 姿势域与评测姿势域失配,QP 解违反稳定性或与宿主低层冲突;③HIP 合成谱型与真实人为干扰不符,预判误报打断正常执行;④reset 窗口若规则受限,TIG 的同步计算不可行。**可观测前兆**:E99 接地准确率 <75% 或实例化后误检率上升;E100 QP 求解 >10ms 或稳定性代理被违反;E101 误报 >2 次/episode 或闭环增益 ≤0;E82 发现 reset/全身动作受限条款。**退路链**:TIG 退「仅目标锚单问题」→「仅 VVS 原问题库+原始指令」→关断;PWA 退「仅检测(reach_fail 事件)」→「仅 waist 1–2 关节」→关断;HIP 退「仅检测不预判」→关断。所有新增单开关,主栈回 R30 原样。
+**一句话**:①OCE 的执行残差在真机上时变且非低维(RLS 跟不上或过拟合噪声,修正反而放大误差);②MOB 缺关节电流/力矩输入,运动学级动量观测对接触的灵敏度不足,或名义动力学(URDF 惯性)与真机失配过大;③ZSE 的合成变体分布与真实泛化轴失配,剖面误导预算分配(自评过拟合合成谱);④规则册若把 episode 内状态估计也判为「测试时优化」,OCE/ZSE 合规性塌方。**可观测前兆**:E104 残差修正后误差不降或关断差分不一致;E105 AUC 不升或延迟 >5ms;E103 剖面与锚点一致轴 <3/5;E82 发现适应机制禁止条款。**退路链**:OCE 退「仅常值偏置」→「仅检测上报」→关断;MOB 退「仅报告不融合」→「仅 VIM 原样」→关断;ZSE 退「仅报告不分配」→「仅两轴」→关断。所有新增单开关,主栈回 R31 原样。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F253 继承 R1–R30;本轮新增 **F254–F262(检索日期 2026-12-10)**:
-  - **F254 官方任务清单与数据集 collection 首现**:https://unibot.unitree.com/challenges.html(经 r.jina.ai)——32 任务全列(T01 挂杯子 HangCup、T02 水果收集、T03 装娃娃、T04 水果分类、T05 拔网线、T06 颜色排列、T07 摆放相框、T08 整理书架、T09 工具箱收纳、T10 插插头、T11 挑出电池、T12 开锁、T13 整理试管、T14 倒出药品、T15 整理工具、T16 叠毛巾、T17 整理文具、T18 收拾书包、T19 拉上拉链、T20 纸杯堆叠、T21 餐盘排列、T22 字母拼写、T23 球拍收纳、T24 传送带分拣、T25 整理纸杯、T26 插网线、T27 碗具堆叠、T28 装耳机、T29 装手机、T30 移除固定便签、T31 整理文具袋、T32 针管转移液体),每任务附中英官方指令与演示视频(tasks_v2/<task>/video_0.mp4?v=2026-07);规模:**32000 演示 Episodes/169 小时**。**HF collection「UniBot-V1 Challenge Dataset」首现:https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset(200)——恰好 32 个 G1_Dex1_* 数据集,与任务一一对应(解 R30 F247 之谜:挑战数据集以 collection 形态存在,单数据集名 unibot-v1-challenge 仍 401)**。指令样例:「把水果放进颜色对应的盘子里」「将积木按红色、绿色、黄色的顺序从右到左排列」「使用针管将大杯子中的水转移到小杯子中」「拿起传送带上移动的食物,并按类别分类」——含颜色/顺序/相对位置/工具使用/动态目标五类细粒度约束。
-  - **F255 runs.html 状态变化(同源换皮,非新数据)**:https://unibot.unitree.com/runs.html(经 r.jina.ai;X-Return-Format: html 取源码)——从 R30 的「Coming Soon」变为 **256/256 行运行记录表**(8 模型×32 任务,含 per-task 成功率/步骤分与 details 链接);**页面前端源码仅有 `fetch("leaderboard_data.json")`,无独立数据端点(runs_data.json/runs.json/data.json 均 404)——runs 表是 leaderboard_data.json 的渲染视图,不构成新独立证据**。
-  - **F256 英文参赛手册逐字复核+任务 wiki 登录墙**:https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh(经 r.jina.ai)——关键条款与中文手册(F244/F226)一致:①32 桌面任务=抓取/放置/双手协调;②仅通才赛道,单模型全任务,混用禁止,**架构不限("World Models, VLAs, and other approaches are all eligible")**;③选手自部署、平台仅远程 API 调用、不提供算力;④每任务 10 次=5 泛化×2(位置/干扰物/桌面背景/未见物品/人为干扰);⑤排序=总平均成功率→总平均步骤分→**早提交优先**;⑥单任务测试通道不计分。**新增文档线索:任务描述 wiki https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg 为表格且需登录(未取到内容,列为待办)**。
-  - **F257 leaderboard_data.json 逐任务剖面(合成性第 5、6 项证据)**:https://unibot.unitree.com/leaderboard_data.json(经 r.jina.ai;Published 2026-10-08 不变)——`models[8]` 含 task_metrics[32]{task,success_rate,avg_duration_sec,step_score}。复核:①**逐任务难度带(8 模型平均):最难 Plug In Ethernet 17.7%、Unlock 20.1%、Spell robot 21.8%、Organize Stationery 22.5%、Open Pill Bottle 22.7%、Hang the Cup 23.0%、Pick Out Battery 23.3%、Zip Up 23.4%;最易 Stack Cups 30.3%、Conveyor Food Sorting 29.1%、Paper Cup Stacking 28.0%——带宽仅 12.6pp,且动态传送带任务位列最易,违背真实基准常识**;②各模型逐任务 std 仅 3.97–6.91pp、全表成功率范围 6.3–42.0%;③**逐任务 corr(success_rate,avg_duration) 均值 −0.011(min −0.828/max 0.659)——难度与时长零相关不可能**;④step/success 比值每模型恒定维持(F245)。结论:合成性证据增至六项,teaser 继续禁止校准。
-  - **F258 README 动作目录硬契约(全身执行通道唯一=pivot[7])**:https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md ——动作目录:shared 三键 `action.left_gripper[1]`/`action.right_gripper[1]`/**`action.pivot[7]`(原文 "Lower-body / pivot target")**;joint 模式加 `action.left_arm[7]`/`action.right_arm[7]`,ee 模式加 `action.left/right_ee_pose_gripper_base[6]`,**joint 与 ee 互斥单选**;`action_chunk_size ≥1`,`meta.token` 必带。obs 目录维持 F243:4 相机+7 组状态(含 `lower_body[15]`)+语言,**无 IMU/里程计**。推论:腿部/底盘/力矩通道不存在,「全身控制」唯一合法执行面=pivot[7];R30 VIM 的 s2(lower_body 关节加速度)与 s4(EE 跳变)信号合法不变。
-  - **F259 WBC 证据族(2026-12 爆发,全部动力学级不可用,仅方向背书)**:①HumanoidDojo https://arxiv.org/abs/2612.11989(2026-12-07)——人形 loco-manip 基准,主打全身协调+长程任务,**背书「全身协调对长程操作重要」**;②Motion2Force https://arxiv.org/abs/2612.12764(2026-12-08)——运动条件化交互力增广做 WBC,需力信息;③MuscleMan https://arxiv.org/abs/2612.10181(2026-12-07)——重物全身操作,需力矩级约束;④AgentMimic 2612.12289(跨具身 WBC)、⑤OneExo 2612.10940(单演示→loco-manip)、⑥Humanoid World 2612.11498(仿真到真机基准)、⑦SParseToBody 2612.09664、⑧WE-Dream 2612.10741(人形世界-动作模型)。**八篇全部需要移动底盘/力传感/高频回路,UniBot 均不满足;合法落点只剩 pivot[7] 姿势辅助+可达性,无一篇涉及**。
-  - **F260 意图证据族(全部 HRI 导向,任务意图接地无占据)**:①HINT https://arxiv.org/abs/2609.02653(2026-09-02,v3)——**核心病理背书:「视觉相关性支配语义意图,动作跟随视觉捷径而非人类目标(visual correlations dominate semantic intent, leading actions to follow visual shortcuts rather than human goals)」**;其方案是意图初始人化(inception)层,面向 agentic 操作;②GUIDER 2.0 https://arxiv.org/abs/2611.39597(2026-11-29)——switch-aware 人类意图推断:操作者意图中途切换时用神经检测器估计切换并更新概率信念,**背书「干扰意图预判需置信门控与可切换性」**;③HumanCOIN https://arxiv.org/abs/2611.26434(2026-11-19)——12500 小时自我中心人类意图数据集(域不合);④SocialCoAct https://arxiv.org/abs/2610.24559(2026-10-17)——VLM 人形社会共操作基准;⑤2612.09686(快慢系统意图驱动决策)。**五篇全是「理解人类意图」;「把任务指令接地为本 episode 目标规格」的推理时组件无占据**。
-  - **F261 VLA-MPC 混合(方向背书+通道不匹配)**:Dubot/Resource-Aware VLA-MPC Co-Location https://arxiv.org/abs/2611.30177(2026-11-23)——VLA 推理与高频 MPC 在单移动 GPU 上共址调度,解决控制 deadline 丢失;**证明「最优控制作为 VLA 底层」是活跃方向,但其高频 MPC 需要 1kHz 级回路与共址部署,UniBot 的远程 chunk API 不支持**;另有 SITCOM 2510.04041(测试时算力扩展,R26–R28 已知族)。
-  - **F262 HF 集群计数更新**:https://huggingface.co/api/datasets?author=unitreerobotics ——全量 **408**(R30 记 407,+1);WBT **222**(+1)/G1_Dex1 **149**;G1_Dex1_HangCup info.json 可读(19 观测键/17 动作键,与 F248 同构);collection 32 数据集与 F254 任务一一对应。
-- **内部事实**:I-68 TIG 的目标规格 schema/接地流程/退路链;I-69 PWA 的可达模型/QP 形式/触发规则;I-70 HIP 的检测-外推-门控链;方法 3 OPT 的三落点定义;I-62 CIA 的 C17/C18。均为**内部构造**。**内部初判**:TIG 在 `reset()`(每 episode 一次,README §1)同步执行,无动作延迟压力(E82 确认窗口时长限制);PWA 触发仅在相位边界与 `reach_fail` 事件(≤5 次/episode);HIP 异步线程与 R30 VVS 同模式;三件默认关断,E99/E100/E101+E82 双门后开;最终以 E82 规则册人工精读为唯一裁定。
-- **工作假设更新**:①全身执行通道唯一=pivot[7](F258),「全身控制」合法形式=姿势级工作域扩展,非动力学级 WBC;②任务意图接地是干扰物/背景/未见物品三轴的公共前置层(HINT 视觉捷径机理,F260);③reset() 窗口是官方 API 原生的一次性计算窗口(F243 的 policy_reset 路由),适合放置接地带宽计算;④最优控制在 UniBot 的合法形态=投影 QP+算力分配+提交停时(F261);⑤早提交 tie-break(F256)使「提交时机」成为可定价决策(SRS 扩展);⑥teaser 合成性证据增至六项(F257),继续禁止校准;⑦所有新增单开关、默认关,过 HIL-T 台账(R27 维持)。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R30;本轮记 **R31**。
-- **计数**:R30 活跃 55(P0 19/P1 34/P2 2);R31 新增 **I-68 TIG(P1)、I-69 PWA(P1)、I-70 HIP(P2)**;活跃 **58**(P0 19/P1 36/P2 3);冻结 **2**(I-22/I-27);无新增冻结;新增 8 条弃用(端到端 WBC/loco-manip RL、力矩级全身 MPC/1kHz 回路、意图替换动作头/重训意图编码器、心理理论式人类建模、每 chunk 全身 IK 重解/iLQR 重规划、每帧接地/>3B 接地模型、HIP 重量级人体姿态估计、HumanCOIN 式意图数据自训)。
-- **主线演进**:R17 最难 5 厘米→R18 CBF→R19 MPC→R20 VAST→R21 韧性→R22 能量经济→R23 接触智能→R24 C3-H→R25 TIC-H→R26 EHP-H→R27 SOL-H→R28 RSM-H→R29 POS-H→R30 VER-H→R31 **WIO-H 意图×身体×轨迹动作层级**(第十五层)。全部正交叠加,单开关可回退。
+- **外部事实**:F1–F262 继承 R1–R31;本轮新增 **F263–F272(检索日期 2026-12-10)**:
+  - **F263 官网首页复核**:https://unibot.unitree.com/(经 r.jina.ai)——8 条 teaser 与 R31 逐位一致(MolmoAct2 29.7/39.0、WALL-OSS-0.5 28.5/38.9、DreamZero 27.9/37.9、Spirit 25.9/34.4、DM 23.5/31.7、PI 22.8/30.6、GigaBrain 22.6/29.5、gr00t 20.5/28.1);Coming Soon 区块维持。
+  - **F264 leaderboard_data.json 维持**:https://unibot.unitree.com/leaderboard_data.json(经 r.jina.ai;Published 2026-10-08 不变)——`generated_from: gen_leaderboard.py`、逐任务 metrics 结构与 R31 六项合成证据(遮罩/比值恒定/跨模型相关 0.098/时长 sd 0.56s/难度带 12.6pp/难度-时长零相关)逐位维持。
+  - **F265 runs.html 同源换皮维持**:https://unibot.unitree.com/runs.html(X-Return-Format: html 取源码)——256/256 行;前端仍仅 `fetch("leaderboard_data.json")`,无独立数据端点。
+  - **F266 README 硬契约逐字复核**:https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md ——`reset()` "Clear per-episode state. Called once at the start of each episode.";shared 动作三键 `action.left_gripper[1]`/`action.right_gripper[1]`/`action.pivot[7]`("Lower-body / pivot target");joint(`action.left/right_arm[7]`)与 ee(`action.left/right_ee_pose_gripper_base[6]`)**互斥单选**;obs:`state.lower_body[15]`("Lower-body proprioception")+4 相机+`observation.language`;**无 IMU/里程计/关节电流/力矩通道**;`action_chunk_size ≥1`、`meta.token` 必带。
+  - **F267 英文手册复核**:https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh(经 r.jina.ai)——单模型全 32 任务、混用禁止、**架构不限("World Models, VLAs, and other approaches are all eligible")**、自部署("platform only makes remote API calls and does not provide computing resources")、每任务 10 次=5 泛化×2、tie-break(总平均成功率→步骤分→早提交);任务 wiki 仍登录墙(https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg)。
+  - **F268 任务页与 HF 数据键全量**:challenges.html 32 任务+官方指令+演示视频维持(32000 episodes/169 小时);HF collection https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset 32 项维持;全量 408 维持;**HangCup info.json(https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json)v3.0、1043 episodes、194564 frames、41 特征键全量读取——obs:`images.head_stereo_left/right`、`wrist_left/right`、`state.left_arm/right_arm/left_gripper/right_gripper`、`lower_body`、`left_leg/right_leg`、`ee_pose_gripper_base`、`ee_pose_gripper_torso`(双坐标系)、`state_torso`、`waist_state_joint`、`recomputed_ee_valid`;action:`left_arm/right_arm/left_gripper/right_gripper`、`lower_body`、`pivot`、`base_command`、`left_leg/right_leg`、`ee_pose_gripper_base/torso`、`waist_action_joint`、`action_torso`——(commanded action, resulting obs) 成对、覆盖 pivot/躯干/腿/双坐标系 EE,OCE 校准与 PWA 可达建模的原料官方现成;评测接口仅暴露其中与 README 同名的子集(F266),demo 键集是评测键集的超集**。
+  - **F269 TTA 适应族(2026-11/12 爆发,全部梯度/记忆级,唯二思想可迁移)**:①**RoboAda https://arxiv.org/abs/2611.30209(2026-11-23)**——「some of the physics that decides whether their plans succeed is not visible…a weakened joint or a lagging controller leaves no trace in the image…the plan is often still right but is executed as if nothing had changed」;预训策略测试时适应看不见的物理,**方向背书:冻结计划、适应执行**;②**GOALPOST https://arxiv.org/abs/2611.41101(2026-11-30)**——TTA(每次 replan 后对最近预测误差做梯度步)使 latent world model 成功率 +25.4 点,但**「its predictions improve mostly in a shared shift, a change common to all candidates, and barely in how they differ between candidates」——增益来自候选共享偏移,非候选区分**;直接指导 OCE:在线只学共享执行偏移,不做候选重排;③Meta-Learned TTA of Latent World Models https://arxiv.org/abs/2612.03543(2026-12-02)——已执行 transition 的更新不必然改进未执行候选的预测(同向批判);④M²AdaptVLA https://arxiv.org/abs/2611.34560(2026-11-25)——视觉+wrench 记忆+预测性 TTA(跨 episode 记忆,评测期踩线);⑤Coordinating Perception and Planning for TTA https://arxiv.org/abs/2611.30739(2026-11-23,驾驶域);⑥Dune(2611.19 后段检索,R32 未再取 id)——零阶梯度优化器做 VLA TTA(权重更新,踩线)。
+  - **F270 在线操作适应族(训练类为主,零训练 episode 内校准无占据)**:①SCOUT/Scouting the Dynamics Gap https://arxiv.org/abs/2609.36107(2026-09-28)——action-outcome 反馈+**dynamics-aware meta-learning**(需预训练,弃);②Online Adaptation to Latent Physical Properties https://arxiv.org/abs/2611.06118(2026-11-04)——LdM 学物理属性潜表征,交互中估计(regrasp/接触点适应;训练类);③Reinforcement Learning for VLAs Requires Updating Only a Single Layer https://arxiv.org/abs/2611.37735(2026-11-27)——在线 RL 只更单层(权重更新,踩线);④RefreshGrad(2026-11-19,扩散视觉运动在线采样,训练类);⑤CaAP(2026-11-30,代码即自适应策略冷启动);⑥Rho(2026-09-29,易适配 VLA 基座);⑦Planning to Learn(2026-10-14,GPU 实时鲁棒自适应控制有未来学习保证——「有保证的在线学习」理论锚,OCE 引用其思想但零训练)。
+  - **F271 无力传感扰动/动量观测器族(四足-人形遗产,UniBot 栈无占据)**:①**Hold Before You Step https://arxiv.org/abs/2611.38538(2026-11-28)**——**仿真 Unitree G1** 上无力/力矩传感的原地推扰恢复信息需求:「the initial loss of holdable force agreed with the pendulum rate of about 3.7% per 10ms; actuation delay drew on the same (budget)」——决策容得起的是 10ms 级延迟与有限噪声,单源估计不够;直接给 MOB 的延迟/噪声预算标定方法;②FORGE https://arxiv.org/abs/2611.17142(2026-11-12)——force-aware 多粒度人形 loco-manip(需全身策略训练,弃);③A Modal-Space Formulation for Momentum Observer Contact Estimation https://arxiv.org/abs/2505.05041(2025-05-05)——动量观测器接触估计的模态空间形式化(MOB 的理论锚);④From Impact to Insight: Dynamics-Aware Proprioceptive Terrain Sensing(2026-04-02)——本体冲击感知地形(思想同族)。
+  - **F272 四足/OOD 回退族**:①**PROOF https://arxiv.org/abs/2611.18305(2026-11-13)**——腿式运动感知退化时的 OOD 检测→分级回退(「Perceptive Robustness via Out-of-Distribution Fallback」);**ZSE 回退表的四足背书:回退层级与触发器设计**;②T2S-MPC(2026-12-02)——实时在线自适应 MPC(高频回路,弃);③QLIMB(2026-12-03)——四足端到端全身 RL(动力学级,弃);④A2I-Calib++(2026-10-21)——腿式多 IMU 主动校准(平台无 IMU,弃);⑤**Active Reachability Learning for Humanoid Recoverability Monitoring https://arxiv.org/abs/2610.33317(2026-10-24)**——人形可恢复性运行时监控学习随机有限期可恢复包络(PWA 稳定性代理的方法外锚);⑥**AnyWM https://arxiv.org/abs/2612.11135(2026-12-07)**——独立世界模型外挂读任意 VLA 轨迹预测隐藏(遮挡)运动:「a standalone world model that enables any VLA」——「VLA 外挂 WM 监工」生态位被占,但其目标为遮挡目标运动预测且需预训练 WM;与 VVS/VIM(零训练验证层)目标不同,列 E106 对比。
+- **内部事实**:I-71 ZSE 的五轴变体生成规格/剖面→回退表→预算分配链;I-72 OCE 的 RLS 形式/低维残差参数化/单出口接线;I-73 MOB 的广义动量观测器形式/融合门;I-62 CIA 的 C19/C20。均为**内部构造**。**内部初判**:OCE 每 chunk RLS <1ms 纯 CPU、episode 内生命周期(reset 装载、episode 终即弃);MOB 解析式无模型文件、<5ms;ZSE 离线批处理(评测前/提交前触发,不在线);三件默认关断,E103/E104/E105+E82 双门后开;最终以 E82 规则册人工精读为唯一裁定。
+- **工作假设更新**:①零样本评测的正确防御是「评测前自评+回退表」,不是「评测中适应」(F267 每轴 2 次→评测中学习=噪声);②在线学习的合规窄门=episode 内、零训练、只修执行不修计划(F269 RoboAda/GOALPOST 双背书);③值得在线学的只有共享执行偏移(GOALPOST),≤6–12 维足够;④无力传感扰动感知应双源:统计式(VIM d_t)+解析式(MOB),信息需求按 2611.38538 的 10ms 级预算标定;⑤官方 demo 的 (action, obs) 成对数据+双坐标系 EE(F268)使 OCE/MOB 的离线验证免费;⑥teaser 合成性证据维持六项,继续禁止校准(F264);⑦所有新增单开关、默认关,过 HIL-T 台账(R27 维持)。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R31;本轮记 **R32**。
+- **计数**:R31 活跃 58(P0 19/P1 36/P2 3);R32 新增 **I-71 ZSE(P1)、I-72 OCE(P1)、I-73 MOB(P1)**;活跃 **61**(P0 19/P1 39/P2 3);冻结 **2**(I-22/I-27);无新增冻结;新增 9 条弃用(TTA 梯度类权重更新、跨 episode 在线更新与评测期微调【明示】、记忆增强跨 episode、meta-learned 适应预训练、每 chunk 在线重训、四足 RL 全身控制、高频在线自适应 MPC、多 IMU 系统与校准、AnyWM 式预训 WM 外挂【列观察】)。
+- **主线演进**:R17 最难 5 厘米→…→R28 RSM-H→R29 POS-H→R30 VER-H→R31 WIO-H(动作因果链)→R32 **ZOM-H 时间尺度自适应层级(评测前×episode 内×chunk 级)**(第十六层)。全部正交叠加,单开关可回退。
 
 ## 1. 算法名称
 
-**WIO-H:Whole-body × Intent × Optimal-control(意图×身体×轨迹动作层级)**
-- **I-68 TIG(Task-Intent Grounding,任务意图接地器,P1,本轮新增)**:`reset()` 窗口内,零训练 ≤3B VLM 用官方 `observation.language`+首帧(高位双目)把指令接地为目标规格 **G={target_anchors(逐臂目标物视觉锚+文本), region_anchors(放置区域), subgoals(有序子目标), success_pred(成功谓词), distractors(干扰物集), confidence}**;G 下游三接线:①实例化 I-66 VVS 问题库(问题引用真实锚,修 R-VVS-1);②I-56 候选打分加目标一致性项;③I-64 RSM 相位谓词锚定。接地失败(confidence<τ)→VVS 退 R30 原问题库+原始指令直传,行为不变。
-- **I-69 PWA(Pivot Workspace Actuation,工作域姿势辅助,P1,本轮新增)**:demo 校准的可达模型(URDF FK+pivot-EE 裕度地图);活跃相位内若腕目标 `reach_margin < m_min` 或 IK 应力超阈 → 发 `reach_fail` 事件并在相位边界解 **pivot-QP:min ‖Δq‖² + λ_r·reach_error s.t. stability_proxy ≤ s_max, ‖Δq‖∞ ≤ δ, q∈q_lim**(决策变量=pivot[7] 的 waist 子集);解 <5ms,失败/超时→退 R29 SPG 原样。verifier 纪律:QP 只改 pivot,永不改臂/夹爪输出。
-- **I-70 HIP(Human-Interference Predictor,干扰意图预判,P2,本轮新增)**:异步线程(2–4 fps,降采样 240×320)在高位相机跑轻量手部/人体检测;检出后 2–3 秒轨迹外推(GUIDER 2.0 式置信门控,支持目标切换降置信);置信超阈 → `intrusion_predicted{ttc, target}` 事件:I-60 ETS→CAC 在预测窗口收紧 chunk/加大 N→VVS 预挂干扰问题→SPG 预回中性;接触后切换为 R30 VIM 的 d_t 主导(预判→检测接力)。
-- **方法 3 OPT(最优控制三落点,不占计数)**:①**投影 QP**:BCP 投影形式化为可行性流形上的最小修正(M={q_lim×v_lim×EE 路径一致性×姿势一致}),CIA 增 C17;②**算力即控制**:CAC 的 N/chunk 长度为控制量,干扰窗口重分配+低不确定度早退;③**提交停时**:SRS 扩展——停止条件「期望增益 EV_next < 提交成本(t_submit 的 tie-break 折价+机会成本)」,早提交在同分下正 EV(F256)。
-- **升级项(不重复计数)**:I-60 ETS 事件源+2(`reach_fail`/`intrusion_predicted`);I-62 CIA 增 C17(投影可行性)/C18(接地健全性);I-66 VVS 问题库实例化(吃 G);I-65 SPG 可达性裕度输入(与 PWA 串联,关断=R29);I-56 打分+目标一致性项;I-63 AOM 存 G 与接地置信(episode 内);I-64 RSM 相位谓词接地化;I-49 报告增「意图-身体-轨迹矩阵+与 HINT/GUIDER/Dubot/HumanoidDojo 差异表」。
-- **方法 0/1/2 维持**:IM-4 四镜头矩阵;PEV→TCE-2(R30,本轮无变化);SRS 增提交停时项(方法 3 一部分,不重复计数)。
-- **优先级说明**:P0 不变(I-60 ETS 主押注+EHP-H 全套);P1=I-63/I-64/I-65/I-66/I-67/I-68/I-69;P2=I-70;L1 快权重与硬门控仍冻结(E82 唯一放行口);I-68/I-69/I-70 默认关断,双门后开。
+**ZOM-H:Zero-shot stress-eval × Online execution-calibration × Momentum-observer(时间尺度自适应层级)**
+- **I-71 ZSE(Zero-Shot Stress Evaluation,零样本压力自评,P1,本轮新增)**:评测前/提交前批处理:按官方五轴定义生成合成变体(位置抖动/干扰物插入/背景纹理替换/未见物品换名+外观变换/人手注入,E101 工具扩展),对全栈(R30+R31+R32 组件)离线回放→**轴级脆弱性剖面 V={v_axis(成功率,失败模式,组件归因)}**→**回退表 Φ:axis→{组件降级集,预算重分配(VVS 问题配额/N/τ)}**;Φ 由 reset() 装载,I-60 ETS 新事件源 `axis_vulnerable` 消费。不触真机、不校准 teaser、不在线。
+- **I-72 OCE(Online Calibration of Execution,episode 内在线执行校准,P1,本轮新增)**:episode 前 k 个 chunk 收集 (commanded, observed) 对(demo/评测同构键 F268);滑窗 RLS 拟合低维执行残差 **θ=(Δp, ΔR, s)∈R^{≤12}**(EE 位置偏置+姿态偏置+尺度);后续 chunk 的执行目标修正 `ee_cmd' = s·ee_cmd+Δp`(姿态同理),**只进 Π_M 投影与 R29 SPG compose 单出口,永不改策略输出**;episode 终即弃(不跨 episode、零训练、不改权重)。GOALPOST 背书:只学候选共享偏移;RoboAda 背书:计划冻结、执行适应。
+- **I-73 MOB(Momentum-OBserver,四足遗产解析扰动观测器,P1,本轮新增)**:广义动量观测器(De Luca 遗产,模态空间形式化 2505.05041):`ṗ = τ+τ_ext−Cᵀq̇−g`;残差 `r = K(q̇ − p̂)`,`p=M(q)q̇`;名义动力学用 G1 公开 URDF+demo 标定;**只用关节位置-速度(lower_body[15]+arm joint),零训练、解析、<5ms**;输出接触/扰动广义力估计 r(t)→与 R30 VIM 的 d_t/s2 双源融合(一致性门,冲突仲裁记录入 C20)→I-67 VIM 的 P_detect 提升(命题 80 复测);延迟/噪声预算按 2611.38538(G1 平台,3.7%/10ms 摆率)标定。
+- **升级项(不重复计数)**:I-60 ETS 事件源+1(`axis_vulnerable`,ZSE 回退表);I-62 CIA 增 C19(残差有界性)/C20(观测器一致性仲裁);I-65 SPG 与 I-58 BCP 增 OCE 修正入口(单出口 compose);I-67 VIM 增 MOB 融合门;I-63 AOM 存残差轨迹与 r(t) 统计(episode 内);I-49 报告增「时间尺度自适应矩阵+六篇差异表」。
+- **方法 0/1/2 维持**:IM-4 四镜头矩阵;PEV→TCE-2;SRS 维持(R31 OPT 提交停时不变)。
+- **优先级说明**:P0 不变(I-60 ETS 主押注+EHP-H 全套);P1=I-63/I-64/I-65/I-66/I-67/I-68/I-69/I-71/I-72/I-73;P2=I-70;L1 快权重与硬门控仍冻结(E82 唯一放行口);I-71/I-72/I-73 默认关断,双门后开。
 
 ## 2. 核心思想(十二句)
 
-1. **动作是一条因果链:意图(为什么动)→身体(用什么动)→轨迹(怎么动)**——头部 8 家庭把三段全部压进一个 VLA 前向,UniBot 的 180 秒+5 泛化轴恰好惩罚这种压缩;WIO-H 把三段拆成推理时组件,单模型条款下全部合法(F256)。
-2. **HINT 点名的病理就是 UniBot 的失败机理**:「视觉相关性支配语义意图,动作跟随视觉捷径」(F260)——干扰物轴是捷径误触发重灾区,未见物品轴没有视觉先验;**接地层把「指令约束」变成显式规格,是三轴的公共前置**。
-3. **官方 API 送了一个免费窗口:reset()**——每 episode 一次、独立请求类型、无动作延迟压力(F243/F258);接地带宽计算(≤3B VLM 全帧分析)放这里,关键路径 0ms。
-4. **全身控制的合法执行面只有 pivot[7]**:动作目录无腿/无底盘/无力矩(F258),2026-12 的 WBC 八连发全部不可用(F259);但「够不着/抓角差」是插入/工具类任务垫底的可见原因(F257)——**姿势级工作域扩展是无人占据的缝隙**。
-5. **可达性是可计算的**:G1 URDF 公开+demo 给出 EE 目标与 pivot 分布,FK 裕度地图离线建好;在线只查表+解小型 QP,毫秒级、确定性、可证伪。
-6. **PWA 恪守 R29 纪律:调节器不碰手臂**——QP 决策变量只有 pivot 子集,臂/夹爪输出由策略原样给出;关断=R29 逐位一致(差分测试)。
-7. **干扰轴缺的是时间,不是检测**:人手从入画到接触有 lead time,GUIDER 2.0 证明意图推断必须置信门控+可切换(F260);HIP 只做「预判→接力」:预判窗口内预算重分配,接触后交棒给 R30 VIM 的 d_t。
-8. **最优控制不许幻想 1kHz**:Dubot 的 VLA-MPC 共址依赖高频回路(F261),UniBot 是远程 chunk API;合法三落点=投影 QP(可行性)、算力分配(控制量)、提交停时(决策)——全部推理时、毫秒级。
-9. **早提交是被规则奖励的**:tie-break 第三序=早提交优先(F256),提交时机是停时问题——「期望增益<成本即停」把 SRS 从统计层升级为决策层。
-10. **组件之间是数据流不是并列件**:TIG 的 G 喂 VVS/RSM/I-56;PWA 的裕度喂 SPG/OPT 投影;HIP 的窗口喂 CAC——WIO-H 是把 R28–R30 存量件串成层级,不是新栈。
-11. **四层栈合体**:R28 RSM(状态)+R29 SPG/CAC(身体/算力)+R30 VVS/VIM(验证/体感)+R31 TIG/PWA/HIP(意图/工作域/预判)+OPT(选择);全部推理时、单模型、L0、可单开关;主押注仍是 I-60 ETS。
-12. **修剪即聚焦**:WBC RL、力矩级 MPC、意图换头、读心建模、每帧接地、iLQR 重规划——八条弃用,0.55 GPU·天 全部押在 E99–E101 三个可证伪回放上。
+1. **泛化评测的时间结构是「赛前看不见→赛中每集隔离→每步毫秒级」——自适应也必须分层匹配**:ZSE 管「评测前」、OCE 管「episode 内」、MOB 管「chunk 级」;头部 8 家庭在三个时间尺度上全部空白(F269/F271)。
+2. **零样本泛化的正确落点是「赛前知道自己会怎么死」**:5 轴各只测 2 次(F267),评测中学习=噪声堆 trial(R28 弃用维持);teaser 六项合成证据锁死校准(F264);唯一信息增益来自合成压力自评——把 R31 单点注入升级为全栈五轴剖面。
+3. **剖面必须变成决策**:PROOF(2611.18305)证明「OOD 检测→分级回退」有效;ZSE 的产出不是报告而是回退表 Φ(axis→降级集+预算重分配),reset() 装载、ETS 消费——自评与执行之间用表说话。
+4. **在线学习只有一条合法窄缝:episode 内、零训练、修执行不修计划**。TTA 族(Dune/单层 RL/M²AdaptVLA/SCOUT)全部权重/记忆/预训练级,评测期踩线(F269/F270);RoboAda 指路:「计划仍对、执行已变」时适应执行层。
+5. **GOALPOST 告诉我们学什么**:TTA 增益主要来自「所有候选共享的偏移」——所以 OCE 只学 ≤6–12 维共享执行残差(EE 偏置+尺度),不做候选重排、不碰打分;这同时把 OCE 与 I-56 TVS 的分工切开。
+6. **OCE 的原料是免费的**:官方 demo 是 (commanded action, resulting obs) 成对数据,EE 双坐标系齐全(F268);RLS 纯 CPU、每 chunk <1ms;episode 终即弃——「每 episode 重置」条款(R266 reset 语义)反而是合规护栏。
+7. **四足的遗产是「传感器更少时怎么活」**:UniBot 无力/力矩/IMU(F266)——四足与无力传感人形的经典处境;广义动量观测器 50 年遗产只用关节位置-速度即可解析估计扰动,零训练、毫秒级(F271)。
+8. **背书恰好来自 G1**:Hold Before You Step(2611.38538)在仿真 G1 上量化了无力传感推扰恢复的信息需求(摆率 3.7%/10ms、10ms 级决策预算)——MOB 的延迟/噪声预算直接照此标定;VIM 单源统计估计正是该文指出的瓶颈形态。
+9. **双源融合是标准解**:MOB(解析、模型基)与 VIM d_t(统计、数据基)互补,一致性门仲裁(C20),P_detect 上行(命题 80 复测);四足文献里传感器融合冗余是生存本能。
+10. **组件之间是数据流不是并列件**:ZSE 的 Φ 喂 ETS/CAC/τ;OCE 的 θ 喂 Π_M/SPG(单出口);MOB 的 r(t) 喂 VIM;与 R31 WIO-H 正交——WIO-H 管「动作是什么」(意图→身体→轨迹),ZOM-H 管「执行如何保真」(自评→校准→感知)。
+11. **四层栈合体**:R28 RSM+R29 SPG/CAC+R30 VVS/VIM+R31 TIG/PWA/HIP+R32 ZSE/OCE/MOB;全部推理时、单模型、零训练、L0、可单开关;主押注仍是 I-60 ETS。
+12. **修剪即聚焦**:TTA 梯度类、记忆增强、meta-learned、四足 RL、高频在线 MPC、多 IMU、AnyWM 外挂——九条弃用,0.6 GPU·天 全部押在 E103–E105 三个可证伪回放上。
 
 ## 3. 形式化定义
 
-### 定义 30(I-68:任务意图接地器 TIG)
+### 定义 34(I-71:零样本压力自评 ZSE)
 
-**输入**:语言指令 `ℓ`(官方 `observation.language`,F243)、首帧 `I_0`(cam_left/right_high,480×640)、任务 ID(可选,演示库映射)。**输出**:目标规格 `G={a_L, a_R, R, S=(s_1..s_k), ψ, D, c}`,其中 a=视觉锚(检测框+文本),R=区域锚,S=有序子目标,ψ=成功谓词(供 VVS 的 done 判定),D=干扰物集,c=接地置信。
+**变体生成**:按官方五轴(位置/干扰物/桌面背景/未见物品/人为干扰,F267)构造算子族 Ω={ω_loc(±5–10cm 抖动), ω_dist(非目标物插入), ω_bg(纹理/光照替换), ω_obj(换名+外观变换), ω_hum(人手轨迹注入——E101 工具)};对每任务 t 生成 N_t 个变体 episode(首帧+指令+噪声动作序列)。
 
-**流程**:`reset()` → ①`VLM(ℓ, I_0)` 抽取目标/区域锚(零-shot,ROI 提示);②S 由 ℓ 的顺序/数量词分解(「从右到左」「所有」「先…再…」规则模板);③D=帧内非目标可移动物;④c=锚一致性(两高位相机互证+文本-视觉匹配分)。**下游实例化**:VVS 问题库 q∈Q(G)(「a_L 仍在夹爪中吗/ψ 已满足吗/D 中对象是否被移动」);I-56 打分项 `+η·goal_consistency(chunk, G)`;RSM 相位谓词 `enter_grasp ⇔ 锚可见∧夹爪空`。
+**剖面**:全栈回放得 `v_axis = (SR_axis, fail_modes_axis, C_axis)`,C_axis=组件归因(哪个组件的检查项在该轴失败集中)。
 
-**裁决与护栏**:c<τ_ground(缺省 0.6)→ G 降级为「仅 ℓ 直传」,VVS 回 R30 原问题库,I-56 一致性项置零;TIG 永不产生动作;单开关 `tig.enabled`,默认关。
+**回退表**:`Φ: axis → {D_axis(降级组件集), B_axis(预算重分配:VVS 问题配额/N/τ_ground/τ_intrusion)}`;构造规则:C_axis 中 p95 失败组件降级,该轴预算上调 α·v 反比。
 
-### 定义 31(I-69:工作域姿势辅助 PWA)
+**装载与消费**:`reset()` 读 Φ[task](只读快照);ETS 在轴事件(如 intrusion/d_t 越界)时查 Φ 调整;Φ 离线固化,**评测期不自评、不在线更新 Φ**。单开关 `zse.enabled`,默认关。
 
-**可达模型**:离线用 G1 公开 URDF 建 FK;从 32 任务 demo(collection,F254)提取 (pivot, ee_target) 对,建裕度地图 `M(q_pivot)=min_{姿态} reach_margin(ee_target | q_pivot)`;在线查表+局部线性插值。
+### 定义 35(I-72:episode 内在线执行校准 OCE)
 
-**触发**:`reach_margin(q^now) < m_min`( wrist 目标由当前 chunk 外推)或 `‖ee_cmd − ee_obs‖` 持续超阈(应力)→ `reach_fail` 事件;相位边界(RSM enter)复查一次。
+**数据流**:episode 前 k0=20 chunk 收集对 `(u_i, y_i)`:u=策略 chunk 的 EE 目标(经 Π_M 前),y=下一 obs 的 `state.*_ee_pose_gripper_base`。
 
-**pivot-QP**:`min_{Δq} ‖Δq‖² + λ_r·max(0, m_min − M(q_pivot+Δq))` s.t. `stability_proxy(q_pivot+Δq) ≤ s_max`(COM 代理在支撑集内,demo 分位数标定)、`‖Δq‖∞ ≤ δ`(连续性)、`q_pivot+Δq ∈ q_lim`;决策变量=pivot[7] 的 waist/躯干子集(腿维度冻结)。OSQP 级求解,<5ms;失败/超时→`Δq=0`。**输出仅写入 `chunk.pivot` 的修正项,与 R29 SPG compose 串联**;单开关 `pwa.enabled`,默认关。
+**模型**:执行残差 `y_i ≈ s·f_K(u_i)+Δp+ε_i`,参数 θ=(Δp∈R³, Δε∈R³(姿态小量), s∈R);**滑窗 RLS**(窗口 W=30,遗忘 λ=0.98):`θ̂_i = θ̂_{i-1} + K_i(y_i − ŷ_i)`,协方差正则防发散。
 
-### 定义 32(I-70:干扰意图预判 HIP)
+**修正与单出口**:后续 chunk `u'_i = s·u_i+Δp`(姿态同理)→ 送 Π_M 投影(C17)与 SPG compose(单出口);**永不写策略/打分/验证通道**。
 
-**检测**:异步线程对 `cam_left_high` 降采样帧跑轻量手部/人体检测(240×320);检出=人手/前臂进入工作区包围盒。**外推**:最近 k≥3 帧质心拟合常速/常加速模型,外推 τ∈{0.5,1,2,3}s;`p_hit=Σ_t 1[轨道∩目标包围盒≠∅]·w_t`;**置信门控**(GUIDER 2.0 式):轨道突变(目标切换)→置信衰减重估。
+**护栏(C19)**:‖θ̂‖ 增速分位监控;修正量 ‖u'−u‖ p95 ≤ ε_oce(缺省 1.5cm);RLS 条件数劣化或残差方差上升→冻结 θ̂ 并告警;episode 终 θ̂ 丢弃。单开关 `oce.enabled`,默认关。
 
-**事件**:置信超阈 → `intrusion_predicted{ttc, target}`(一次性,窗口内不重复);窗口内 CAC:`N↑、chunk_size↓`、VVS 预挂 `q_intruded`、SPG 预回中性;**接触后交棒**:VIM d_t 越界即接管(预判只管窗口,不管恢复,恢复归 R30 VER-H)。单开关 `hip.enabled`,默认关。
+### 定义 36(I-73:动量观测器 MOB)
 
-### 定义 33(方法 3:OPT 最优控制三落点)
+**名义动力学**:G1 公开 URDF 的 M(q),C(q,q̇),g(q);惯性参数用 demo 轨迹最小二乘标定(离线,一次)。
 
-①**投影 QP**:候选 chunk c 经 BCP 投影 `Π_M(c)=argmin_{c'} ‖c−c'‖² s.t. c'∈M`,M={关节限位×速度限位×EE 路径 Lipschitz×姿势一致};解为逐维 clip+EE 路径平滑(封闭形式),CIA C17 检查 `‖Π_M(c)−c‖≤ε_proj`(超阈=候选本身不可行→重采样)。
-②**算力即控制**:CAC 目标 `max EV(N,K)` s.t. `t_chunk ≤ t_deadline`;HIP 窗口内 `N←N+w_i, K←K−δ_k`;不确定度(候选方差,VeriVLA 双轴代理)低于阈值→早退减步。
-③**提交停时**:状态={已实现 pp,剩余天数,候选改进队列};停止 `τ*=inf{t: EV_next(t) < c_submit}`,`c_submit = α·P(被后提交者同分反超) + 机会成本`;F256 tie-break 使早提交在同分下 +EV,故 τ* 有界。并入 SRS(TCE-2 不变)。
+**观测器**:`p̂ = M(q)q̇`;`ṗ̂ = τ_nom + r − Cᵀq̇ − g`,`ṙ = −L r + L(τ_nom − Cᵀq̇ − g + M q̈_ref)`(实现为标准广义动量残差 `r = K(q̇ − p̂)` 等价形式,模态空间形式化见 2505.05041);**输入仅 q,q̇(lower_body[15]+left/right_arm[7])**;τ_nom=名义执行器模型(demo 标定)。
 
-### 定义 19-R31 扩展(I-62 CIA 新检查项)
+**融合门**:r(t) 归一化后与 VIM d_t 双源:两源同号超阈→`disturbance_conf` 上调;冲突→记录 C20 仲裁(取保守:置信取低,触发取晚);r(t) 不直接改动作,只作为 I-67 VIM 的证据源。
 
-- **C17 投影可行性**:投影修正量 ‖Π_M(c)−c‖ 分位数入账;p95 修正>10% 视为采样质量告警;投影后关节速度/限位零违反(硬)。
-- **C18 接地健全性**:G 各字段类型/非空/锚在帧内可定位;c<τ 时降级路径与 R30 行为逐位一致(差分测试);TIG 输出永不直接进入动作通道(静态检查)。
+**预算**:按 2611.38538 标定:决策延迟 ≤10ms(实测 <5ms)、噪声容限由 demo 静息段 r(t) 分位数标定(τ_mob=静息 p99×k)。单开关 `mob.enabled`,默认关。
 
-**性质**:C17=「投影不能制造新不可行」的必要条件;C18=「接地失败必须无痕降级」的必要条件;并入 E85 回归与 E99/E100 闸门。
+### 定义 19-R32 扩展(I-62 CIA 新检查项)
+
+- **C19 残差有界性**:OCE 的 ‖θ̂‖ 及其增速、修正量分位数入 HIL-T 台账;p95 修正 >ε_oce 或 RLS 发散征兆(协方差迹爆炸)→自动冻结并降级「仅常值偏置」;关断差分测试(逐位一致)每 episode 抽检。
+- **C20 观测器一致性**:MOB r(t) 与 VIM d_t 的同号率/冲突率入账;冲突时段的仲裁决策(取晚触发)记录;静息段误触发率 <1/episode。
+
+**性质**:C19=「校准不能制造新偏差」的必要条件;C20=「双源不能互相欺骗」的必要条件;并入 E85 回归与 E104/E105 闸门。
 
 ## 4. 算法步骤
 
-### 离线阶段(增量,接 R30 D21–D23)
+### 离线阶段(增量,接 R31 D24–D27)
 
 ```
-D24 目标规格 schema 与接地审计(0.25 GPU·天,E99):32 官方指令→100+ 变体
-    (未见物品式/干扰物语境)→≤3B VLM 零-shot 接地→锚准确率/延迟→实例化
-    VVS 对比(误检/查全)→schema v1+降级阈值 τ_ground
-D25 可达模型与 pivot-QP(0.15 GPU·天,E100):URDF FK→demo (pivot,ee) 提取
-    →裕度地图→事件注入(目标外推 5–10cm)→QP 求解时间/恢复率/稳定性
-    →差分测试(关断=R29 逐位一致)
-D26 干扰预判合成审计(0.15 GPU·天,E101):自我中心手部裁剪→高位相机注入
-    (直线/弧线/悬停轨迹)→检测 ROC/延迟→外推 lead time→闭环回放增益
-D27 OPT 账本(0 GPU·天,E102/E93):投影分位数→CAC 窗口策略→提交停时公式
-    入 SRS→队列重排
+D28 ZSE 变体生成器与剖面(0.3 GPU·天,E103):五轴算子 Ω 实现(E101 工具扩展)
+    →全栈回放→轴级剖面 v_axis→回退表 Φ 构造规则→与锚点一致性检查
+D29 OCE 校准审计(0.2 GPU·天,E104):HangCup 等 3–5 任务 demo (action,obs) 对
+    →RLS 收敛/误差下降→偏置注入-修正→Π_M/SPG 单出口接线→差分测试
+D30 MOB 观测器构建与审计(0.1 GPU·天,E105):URDF 动力学+demo 标定→r(t) 基线
+    →接触/扰动注入→ROC vs VIM d_t→融合门→延迟/噪声预算标定
+D31 ZOM 矩阵(0 GPU·天,E106):8 家庭×3 组件空白矩阵+六篇差异表→I-49
 ```
 
-### 在线阶段(t31_reset + 每 chunk t31_step——只在四处增行)
+### 在线阶段(t32_reset + 每 chunk t32_step——只在四处增行)
 
 ```
-def t31_reset(obs0, srv):                     # R30 原样 + 一处新增
-    ... (R30 reset 全部原样) ...
-    if tig.enabled:
-        srv.G = tig.ground(obs0.language, obs0.cam_high_pair)   # ≤2s,reset 窗口
-        if srv.G.conf < tau_ground: srv.G = DEGRADED           # 降级:仅 ℓ 直传
-        vvs.instantiate(srv.G)               # VVS 问题库实例化(修 R-VVS-1)
-        rsm.bind_predicates(srv.G)           # 相位谓词锚定
-    srv.M = reach_map                        # 离线预载,只读
+def t32_reset(obs0, srv):                    # R31 原样 + 两处新增
+    ... (R31 reset 全部原样:S3D/TIG/RSM/裕度地图) ...
+    if zse.enabled:
+        srv.Phi = load_fallback_table(task)  # 离线固化的 Φ 快照,只读
+        ets.bind_axis(srv.Phi)               # axis_vulnerable 事件源注册
+    srv.oce = OCE(k0=20, W=30, lam=0.98)     # 清零状态(episode 内生命周期)
+    srv.mob = MOB(K, tau_mob)                # 静息分位数阈值已离线标定
 
-def t31_step(obs, srv):
-    ... (S3D/BCP/CDS/RSM/AOM/R29/R30 全部原样) ...
+def t32_step(obs, srv):
+    ... (S3D/BCP/CDS/RSM/AOM/R29/R30/R31 全部原样:HIP 读数/可达检查/
+         事件调度/pivot-QP/VIM/VVS/SPG/CAC/N 候选/打分) ...
 
-    # ---- I-70-新1:HIP 读数(异步,关键路径 0ms;默认关)----
-    if hip.enabled:
-        h = hip.latest(srv)
-        if h.conf > hip.tau and not srv.intrusion_fired:
-            srv.events.push('intrusion_predicted', h.ttc, h.target)
-            srv.intrusion_fired = True       # 窗口内一次性
-    # ---- I-69-新2:可达性检查(确定性查表,<0.1ms)----
-    m = srv.M.margin(srv.pivot_now, srv.ee_target_next)
-    if m < m_min and not srv.reach_fired:
-        srv.events.push('reach_fail', m); srv.reach_fired = True
-    # ---- I-60/ETS:事件调度(R30 原样 + 2 新事件源)----
-    phi, reg = rsm.dispatch(srv.events, srv.phi)
-    # ---- I-69-新3:相位边界的 pivot-QP(<5ms,仅边界触发)----
-    if rsm.phase_changed(srv) or reg.get('reach_fail'):
-        dq = pwa.solve(srv.M, srv.pivot_now, srv.ee_target_next)   # OSQP
-        srv.pivot_fix = dq if dq is not None else 0
-    # ---- R30/R29 原样:VIM→VVS→SPG(ρ_eff)→CAC(窗口预算)→N 候选----
-    ...
-    S = [lik(c) + β·llr(c) + γ·Q̂(c) + η·goal_consistency(c, srv.G) for c in cands]
-    chunk = cands[argmax(S)]
-    ... (BCP 投影=Π_M 形式化/I-58 填充/SHD/E3H/R-Grid 原样) ...
-    chunk.pivot = spg.compose(posture, srv.prev_chunk.pivot, fix=srv.pivot_fix)
-    chunk = cac.truncate(chunk, K)
+    # ---- I-72-新1:OCE RLS 更新(<1ms,纯 CPU;默认关)----
+    if oce.enabled and srv.chunk_idx >= 1:
+        y = obs.ee_pose_gripper_base         # 实测 EE(双臂分别或拼接)
+        srv.oce.update(u_prev, y)            # 滑窗 RLS;C19 监控
+    # ---- I-73-新2:MOB 残差(<5ms,解析;默认关)----
+    r = srv.mob.step(obs.lower_body, obs.left_arm, obs.right_arm)
+    # ---- I-67-新3:VIM 双源融合(一致性门,C20)----
+    vim_conf = vim.fuse(d_t, r, gate='conservative')
+    # ---- I-71-新4:Φ 查表(ETS 内,axis_vulnerable→降级/预算)----
+    ... (下游:BCP 投影(Π_M 前,OCE 修正 ee_cmd'=s·u+Δp,单出口)→
+         I-58 填充→CDS/SHD→EFE→VVS→SPG compose(含 oce 修正项)→
+         CAC→R-Grid 端口(看门狗+HIL-T 采样)) ...
     return chunk
 ```
 
 ### 服务层(R-Grid 增量)
 
 ```
-# 每 episode 状态扩:srv.G=None, srv.pivot_fix=0, srv.reach_fired=False,
-#   srv.intrusion_fired=False;reset 清零(含 R30 的 vim/vvs/attempts)
-# HIL-T 台账增列:tig_ms(reset 内), G_conf, degrade_flag, pwa_ms, pwa_solves,
-#   margin_min, hip_frames, hip_events, proj_corr_p95
-# 线程安全:HIP 线程只写 srv.hip 快照(RLock);G 为不可变对象
+# 每 episode 状态扩:srv.Phi=None, srv.oce, srv.mob( reset 清零含 R31 全部)
+# HIL-T 台账增列:oce_ms, oce_residual_p95, oce_frozen, mob_ms, mob_conflict_rate,
+#   mob_rest_trigger, zse_axis, phi_hits
+# 线程安全:OCE/MOB 均主线程同步计算(无新线程);Φ 只读快照
 # L1 快权重/硬门控:条件编译,默认关(E82 规则册人工精读为唯一放行口)
 ```
 
-**叠加次序**:`reset: S3D→TIG(G/实例化)→RSM 谓词绑定`;`step: S3D→BCP 相位/角色→I-64 谓词(接地)→I-70 HIP 读数→I-69 可达检查→I-60 事件调度(源+2)→I-63 AOM→I-67 VIM(d_t/ρ_eff)→I-65 SPG(ρ_eff+pivot_fix)→CAC(窗口预算)→I-56 N 候选(+goal_consistency)→Π_M 投影(C17)→I-58 填充→CDS/SHD→EFE→下游→I-66 VVS 异步调度→R-Grid 端口(看门狗+HIL-T 采样)`
+**叠加次序**:`reset: S3D→TIG(G/实例化)→RSM 谓词→Φ 装载→OCE/MOB 清零`;`step: S3D→BCP 相位/角色→I-64 谓词→I-70 HIP 读数→I-69 可达检查→I-60 事件调度(源+3)→I-63 AOM→I-67 VIM(MOB 融合)→I-65 SPG(ρ_eff+pivot_fix+oce 修正)→CAC→I-56 N 候选→Π_M 投影(含 oce 修正,C17)→I-58 填充→CDS/SHD→EFE→下游→I-66 VVS 异步→R-Grid 端口`
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| TIG 接地 | 1 次/episode,≤2s(reset 窗口) | ≤3B VLM 与 R30 VVS 共驻(int4 6–8GB),无新增显存 |
-| PWA 可达查表 | O(插值),<0.1ms | 裕度地图预载只读 |
-| PWA pivot-QP | <5ms,≤5 次/episode(相位边界) | OSQP 级;决策变量 ≤7 维 |
-| HIP 检测 | 异步 2–4 fps,15–30ms/帧 | 240×320 降采样;关键路径 0ms |
-| Π_M 投影 | 封闭形式,<0.5ms | 逐维 clip+路径平滑 |
-| E99–E102 | 0.55 GPU·天 | E99 0.25+E100 0.15+E101 0.15+E102 0 |
-| 总延迟增量预算 | 关键路径:查表 0.1ms+QP 5ms(边界)+投影 0.5ms | HIL-T 台账验证 p95/超时率不升 |
+| ZSE 剖面 | 离线批处理,≤0.3 GPU·天/次 | 评测前/提交前触发;评测期 0 开销(只查表) |
+| OCE RLS 更新 | <1ms/chunk,纯 CPU | 滑窗 W=30,θ 维 ≤12;episode 终即弃 |
+| OCE 修正 | 逐元素仿射,<0.01ms | 进 Π_M 前与 SPG compose 单出口 |
+| MOB 残差 | <5ms/chunk,解析式 | 15+14 维状态;无模型文件推理 |
+| 融合门/Φ 查表 | <0.1ms | 常数时间 |
+| E103–E106 | 0.6 GPU·天 | E103 0.3+E104 0.2+E105 0.1+E106 0 |
+| 总延迟增量预算 | 关键路径:RLS 1ms+MOB 5ms+查表 0.1ms | HIL-T 台账验证 p95/超时率不升 |
 
-**实时性证书**:TIG 全部在 reset 窗口(无动作 deadline);PWA/HIP 触发式+异步;Π_M 封闭形式;所有新增单开关;关断=逐位回到 R30 栈(差分测试保证)。
+**实时性证书**:ZSE 全部离线(评测期只读);OCE/MOB 每 chunk 同步小计算(RLS 1ms+MOB 5ms,远低于 chunk 周期);所有新增单开关;关断=逐位回到 R31 栈(差分测试保证)。
 
 ## 6. 正确性论证(命题+论证+实测门)
 
-- **命题 83(接地降低验证误检)**:设 VVS 问题在干扰物/背景轴上的误检率=f(问题与场景目标的语义距离);G 实例化使问题引用真实锚,语义距离下界于泛化问题库,故误检率不增、查全不减(条件:锚定位误差小于 ROI 容差);若锚错误(c 超阈未降级)则可能更糟——由 C18 的 τ 门与差分测试兜底。**可证伪形式**:E99 中实例化后干扰物轴误检率高于 R30 原问题库 → 命题不成立,TIG 退「仅 ℓ 直传」。**实测门 E99。**
-- **命题 84(冗余自由度单调扩展可达集)**:pivot 位移 Δq 使 EE 可达集 K(q_pivot)⊇K(q_pivot+Δq) 单调(工作空间随躯干位形连续变化,FK 雅可比满秩段内);故「低裕度→pivot 补偿」的恢复率 ≥ 臂内重试(臂内重试不改变 K)。**可证伪形式**:E100 中 pivot-QP 恢复率 ≤ 臂内 IK 重试,或稳定性代理被违反 → 命题不成立,PWA 退「仅检测」。**实测门 E100。**
-- **命题 85(预判窗口价值)**:若 HIP lead time t_L ≥ t_react(预算重分配生效时间)且查准 p>基线,则窗口内期望增益 = p·(N↑/K↓ 的边际成功率) − (1−p)·(误报打断成本) > 0(与命题 79 同构,预判只是把检测提前 t_L);置信门控与一次性事件保证 (1−p) 项受 C18 式约束。**可证伪形式**:E101 闭环增益 ≤0 或误报 >2 次/episode → 退「仅检测不预判」。**实测门 E101。**
-- **命题 86(提交停时最优)**:F256 的字典序(成功率→步骤分→早提交)下,提交时刻是有限期停时问题;改进队列的期望边际递减+同分反超风险随等待递增 → 阈值策略「EV_next<c_submit 即停」最优(标准停时论证,与命题 82 同族)。**可证伪形式**:E93 账本中非阈值策略(永不等/立即停)严格优于阈值 → 命题不成立。**实测门 E93。**
-- **命题 79–82(R30,继承)**:VVS 重试增益下界/VIM 可检性/统计噪声地板/重试阈值最优不变;VVS 问题库被 G 实例化后,命题 79 的 P_detect 由 E99 复测(预期只升不降)。
+- **命题 87(共享偏移主导,校准低维充分)**:若执行残差可分解为 ε=ε_shared(episode 内慢变)+ε_idio(候选特异快变),且 Var(ε_shared)≥ρ·Var(ε)(共享占比),则对 θ̂=(Δp,Δε,s) 的最小二乘估计使期望执行误差下降 ≥ρ·‖ε_shared‖²/‖ε‖²,而候选间排序不变(故 I-56 打分无需感知 θ̂)——这正是 GOALPOST 发现的形式化:TTA 增益来自共享 shift(F269)。**可证伪形式**:E104 中残差修正后 EE 误差不降 ≥20%,或修正破坏候选排序一致性 → 命题不成立,OCE 退「仅常值偏置」。**实测门 E104。**
+- **命题 88(双源单调提升可检性)**:设 VIM d_t 与 MOB r 对同一扰动事件的检测统计量条件独立给定事件,则融合(OR/加权)的 ROC 曲线逐点支配单源(Petricoin 组合引理);MOB 的解析性使其在低幅值/低频段(统计法需长窗口)占优(F271 摆率论证),融合 P_detect 单调不降。**可证伪形式**:E105 中融合 AUC 低于单源 VIM,或静息误触发 >1/episode → 退「仅 VIM 原样」。**实测门 E105。**
+- **命题 89(自评回退的下界保护)**:Φ 的构造规则保证:任何轴上被降级的组件,其在该轴合成回放中的失败贡献 > 其在其他轴的贡献(归因可分);则启用 Φ 后,非目标轴行为与 R31 栈逐位一致(查表只读+事件门),目标轴期望成功率变化 ≥ −降级组件的独立贡献(下界保护:降级不会使目标轴更糟于「无 Φ 的最差组件」)。**可证伪形式**:E103 中启用 Φ 后非目标轴差分不一致,或目标轴回放下降 → 退「仅报告不分配」。**实测门 E103。**
+- **命题 79–86(R30/R31,继承)**:VVS 重试增益/VIM 可检性/噪声地板/重试阈值/接地误检/可达单调/预判窗口/提交停时全部维持;命题 80 的 P_detect 由 E105 融合复测(预期只升不降)。
 
-## 7. 实验设计(E99–E102 新增;E86–E98 与 E78–E85 继续在飞)
+## 7. 实验设计(E103–E106 新增;E86–E102 与 E78–E85 继续在飞)
 
 | 编号 | 实验 | 方法 | 判定门 |
 |---|---|---|---|
-| E99 | **TIG 接地审计(0.25 GPU·天)** | 32 官方指令(F254)→100+ 变体;≤3B VLM 首帧接地:锚/区域/子目标/谓词;实例化 VVS vs R30 原问题库回放对比(干扰物/背景轴误检+查全);reset 延迟;τ_ground 扫描 | 锚准确率 ≥80%(A95);实例化误检相对降 ≥30%;reset ≤2s;失败→仅锚单问题→仅 ℓ 直传→关断 |
-| E100 | **PWA 可达性审计(0.15 GPU·天)** | URDF FK;demo (pivot,ee) 提取;裕度地图;目标外推 5–10cm 事件注入;pivot-QP(OSQP)时间/恢复率/稳定性;差分测试(关断=R29 逐位一致) | 恢复率 ≥1.2× 臂内重试(A96);QP <5ms;稳定性零违反;失败→仅 waist 1–2 维→仅 reach_fail 检测→关断 |
-| E101 | **HIP 合成审计(0.15 GPU·天)** | 自我中心手部裁剪注入高位相机(直线/弧线/悬停);检测 ROC/延迟;外推 lead time;闭环:intrusion_predicted→CAC 窗口+VVS 预挂回放 | 检出 P/R ≥0.7、lead ≥0.5s、误报 <2/episode(A97);干扰轴回放 +≥1pp;失败→仅检测不预判→关断 |
-| E102 | **意图-身体-轨迹矩阵(0 GPU·天)** | 8 teaser 家庭×{接地/pivot 辅助/干扰预判}空白矩阵;与 HINT/GUIDER 2.0/Dubot/HumanoidDojo 差异表;进 I-49 | 识别 ≥2 个有外部锚的系统层空白;差异表明确「HRI 意图 vs 任务意图」「动力学 WBC vs 姿势辅助」分工;无 GPU |
-| E82 扩展 | 规则册人工精读(追加) | 追加条款:①pivot/下半身动作在桌面任务的允许性与稳定性条款;②reset() 窗口时长限制;③人为干扰触发协议(时机/方式/相机可见性) | 输出 TIG/PWA/HIP 开/关判定;任何禁止表述→对应件退离线或关断 |
-| 继承 | E86–E98/E78–E85 | R30 的 E95–E98(VVS/VIM/重试/矩阵)与更早实验继续 | 按原闸门;R31 不重复 |
+| E103 | **ZSE 压力自评审计(0.3 GPU·天)** | 五轴算子 Ω(E101 工具扩展);全栈回放;轴级剖面 v_axis;回退表 Φ 构造;剖面→预算分配闭环回放;与锚点(插入/工具垫底 F257、捷径机理 F260)一致性 | 剖面与锚点 ≥3/5 轴一致(A98);闭环最弱轴 +≥1.5pp;非目标轴差分一致;失败→仅报告→仅两轴→关断 |
+| E104 | **OCE 残差校准审计(0.2 GPU·天)** | 3–5 任务 demo (action,obs) 对;RLS 收敛(前 20 chunk);EE 误差下降;偏置注入(5–10mm)-修正 ≥70%;滑窗 vs 全窗;Π_M/SPG 单出口接线;关断差分 | 误差降 ≥20%(A99);每 chunk <1ms;候选排序零扰动;失败→仅常值偏置→仅上报→关断 |
+| E105 | **MOB 观测器审计(0.1 GPU·天,纯 CPU)** | URDF 动力学+demo 惯性标定;静息 r(t) 分位数→τ_mob;接触/扰动注入;ROC 分幅值段 vs VIM d_t;融合门;延迟测量;2611.38538 预算对标 | 低幅值 AUC ≥VIM+0.05(A100);延迟 <5ms;静息误触发 <1/episode;失败→仅报告→仅 VIM→关断 |
+| E106 | **时间尺度自适应矩阵(0 GPU·天)** | 8 teaser 家庭×{赛前自评/episode 内校准/chunk 级观测器}空白矩阵;与 RoboAda/GOALPOST/SCOUT/PROOF/HoldBeforeYouStep/AnyWM 差异表;进 I-49 | 识别 ≥2 个有外部锚的系统层空白;明确「权重级 TTA vs 零训练 episode 内」「预训 WM 监工 vs 零训练验证层」分工;无 GPU |
+| E82 扩展 | 规则册人工精读(追加) | 追加条款:④测试时适应/在线机制允许边界(episode 内状态 vs 跨 episode;残差校准是否被判多模型或测试时优化);⑤episode 内计算状态限额;⑥Φ 离线固化+评测期只读的合规性 | 输出 ZSE/OCE/MOB 开/关判定;任何禁止表述→对应件退离线或关断 |
+| 继承 | E99–E102/E86–E98/E78–E85 | R31 的 E99–E102(TIG/PWA/HIP/OPT)与更早实验继续 | 按原闸门;R32 不重复 |
 
-> E99–E102 合计 **0.55 GPU·天**;与 R27–R30 在飞实验共享基建(≤3B VLM 共驻、异步线程框架、回放注毒工具);TIG 全量在 E99+E82 双门后;PWA 在 E100+E82 双门后;HIP 在 E101+E82 双门后。
+> E103–E106 合计 **0.6 GPU·天**;与 R27–R31 在飞实验共享基建(回放注毒工具=ZSE 生成器底座、HIL-T 台账、差分测试框架);三件默认关,各自 E 门+E82 双门后开。
 
-## 8. 风险登记簿 v31(增量,继承 R30)
+## 8. 风险登记簿 v32(增量,继承 R31)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-TIG-1 接地错误:错锚导致 VVS/I-56 全线误检** | 比不接地更糟 | c<τ 降级链(定义 30);两高位相机互证;E99 实例化对比门;退「仅锚单问题」→「仅 ℓ 直传」→关断 |
-| **R-TIG-2 reset 窗口受限** | TIG 不可行 | E82 条款②先行裁定;若受限→预计算缓存(32 任务指令先验+首帧快速锚)或退离线 |
-| **R-PWA-1 demo 域差:裕度地图与评测姿势失配** | QP 解无效或过保守 | demo 全 32 任务覆盖;在线 m_min 由滑动分位数自标定;稳定性代理硬约束;退「仅检测」 |
-| **R-PWA-2 与宿主低层冲突:pivot 修正被低层拒绝/震荡** | 姿势抖动 | ‖Δq‖∞≤δ 连续性约束;与 R29 SPG compose 单出口;HIL-T 台账 pwa_ms/抖动列 |
-| **R-HIP-1 合成谱型失配** | 真实干扰漏检/误报打断执行 | P2 定级;置信门控+一次性事件;接触后交棒 VIM(检测兜底);退「仅检测不预判」 |
-| **R-OPT-1 投影过强吃掉策略意图** | 动作被过度修正 | C17 分位数监控;ε_proj 超阈→重采样而非硬压;消融 λ |
-| **R-SRS-2 停时公式 EV 自证**(继承 R-SRS-1 结构) | 提交过早/过晚 | 4 周预测-实测校准;阈值保守化 |
-| **R-RULE-1 合规性(继承+扩展)** | pivot/reset/预判被判违规 | E82 人工精读唯一裁定;三件默认关;只读模式(检测/查表不写动作)可先行 |
-| **R-HEAD-1 teaser 指标合成(维持,证据增至六项)** | 校准失真 | F257 六项证据;teaser 罚项维持 |
-| **R-VER/POS/RSM/AOM/ETS/CIA(R26–R30 继承)** | 继承不变 | 继承不变;I-68/I-69/I-70 均整项可关断 |
+| **R-OCE-1 残差时变/非低维:RLS 跟不上或拟合噪声** | 修正放大误差 | 滑窗+遗忘因子;C19 有界性监控+自动冻结;修正量 ε_oce 硬上限;退「仅常值偏置」→「仅上报」 |
+| **R-OCE-2 合规边界:episode 内状态被裁定为测试时优化** | OCE/ZSE 塌方 | E82 条款④先行裁定;reset() 语义(R266「clear per-episode state」)支持 episode 内生命周期;单开关随时关断 |
+| **R-MOB-1 名义动力学失配:URDF 惯性与真机差异过大** | r(t) 基线污染,误触发 | demo 最小二乘标定;静息分位数阈值自标定;C20 冲突仲裁取保守;退「仅 VIM」 |
+| **R-MOB-2 灵敏度不足:运动学级动量观测对轻接触不敏感** | 低幅值扰动漏检 | E105 分幅值段 ROC 如实报告;融合门保证不降(P88);仅作第二源不替代 VIM |
+| **R-ZSE-1 合成谱失配:变体分布≠真实泛化轴** | 剖面误导预算 | 变体算子严格按官方轴定义构造(F267);与已知锚点交叉验证(E103);报告不分配的保守退路 |
+| **R-ZSE-2 自评过拟合:全栈在合成变体上「应试」** | 真实评测增益虚高 | Φ 只含降级/预算两类保守动作,不改权重不改策略;回放-真机增益比在报告 I-49 单列 |
+| **R-RULE-1 合规性(继承+扩展)** | 在线机制被判违规 | E82 人工精读唯一裁定;三件默认关;ZSE 纯离线可先行 |
+| **R-HEAD-1 teaser 指标合成(维持,六项证据)** | 校准失真 | F264 维持;teaser 罚项维持 |
+| **R-VER/POS/RSM/AOM/ETS/CIA/TIG/PWA/HIP(R26–R31 继承)** | 继承不变 | 继承不变;I-71/I-72/I-73 均整项可关断 |
 
 ## 9. 创新点清单(持续迭代)
 
 ### 9.1 全清单账本(计数契约,跨轮保留)
 
-- **I-1~I-67**:R1–R30 明细继承;**I-68/I-69/I-70 本轮新增**;I-66/I-65/I-64/I-63/I-62/I-60/I-56/I-49 为升级/接线不重复计数;**方法 3 OPT** 为方法件(SRS 增提交停时项),不占清单计数。
-- **计数**:活跃 **58**(P0 19 / P1 36 / P2 3);冻结 **2**(I-22/I-27);新增弃用 8 条(端到端 WBC/loco-manip RL、力矩级全身 MPC/1kHz 回路、意图替换动作头/重训意图编码器、心理理论式人类建模、每 chunk 全身 IK 重解/iLQR 重规划、每帧接地/>3B 接地模型、HIP 重量级人体姿态估计、HumanCOIN 式意图数据自训)。
-- **已知项当前状态**(一行):I-68 TIG=reset 窗口接地+G schema+三接线+降级链+单开关;I-69 PWA=可达模型+reach_fail 事件+pivot-QP+单出口 compose+单开关;I-70 HIP=异步检测+外推+置信门+一次性事件+交棒协议+单开关;OPT=投影 QP(C17)+CAC 窗口预算+提交停时;I-66 VVS=问题库实例化(吃 G);I-65 SPG=ρ_eff+pivot_fix 可选输入;I-60 ETS=事件源+2;I-62 CIA=C1–C18;I-64 RSM=谓词接地化;I-63 AOM=存 G 与接地置信;I-49 报告=+意图-身体-轨迹矩阵;其余维持 R30 状态。
+- **I-1~I-70**:R1–R31 明细继承;**I-71/I-72/I-73 本轮新增**;I-60/I-62/I-63/I-65/I-67/I-49 为升级/接线不重复计数。
+- **计数**:活跃 **61**(P0 19 / P1 39 / P2 3);冻结 **2**(I-22/I-27);新增弃用 9 条(TTA 梯度类权重更新、跨 episode 在线更新与评测期微调【明示并入】、记忆增强跨 episode(M²AdaptVLA 类)、meta-learned 适应预训练(SCOUT 类)、每 chunk 在线重训、四足 RL 全身控制(QLIMB)、高频在线自适应 MPC(T2S-MPC)、多 IMU 系统与校准(A2I-Calib++)、AnyWM 式预训 WM 外挂【列观察,E106 对比】)。
+- **已知项当前状态**(一行):I-71 ZSE=五轴变体生成+全栈剖面+回退表 Φ+reset 装载+ETS 消费+单开关;I-72 OCE=(commanded,observed) RLS+≤12 维共享残差+Π_M/SPG 单出口+C19 冻结+episode 终即弃+单开关;I-73 MOB=广义动量观测器(URDF+demo 标定)+τ_mob 静息分位+VIM 融合门(C20)+预算标定(2611.38538)+单开关;I-68 TIG/I-69 PWA/I-70 HIP=R31 原样;OPT=投影 QP(C17)+CAC 窗口预算+提交停时(R31);I-66 VVS=问题库实例化(吃 G);I-65 SPG=ρ_eff+pivot_fix+oce 修正;I-60 ETS=事件源+3(axis_vulnerable/reach_fail/intrusion_predicted);I-62 CIA=C1–C20;其余维持 R31 状态。
 
 ### 9.2 本轮明细(六字段:动机/与现有方案差异/技术可行性/所需资源/落地步骤/风险)
 
-**I-68 TIG 任务意图接地器(P1,本轮新增)**
-- **动机**:P-99(语言指令直进策略,视觉捷径支配动作;干扰物/背景/未见物品三轴的公共病理);F254(官方指令含颜色/顺序/相对位置/工具/动态五类细粒度约束)、F256(未见物品轴语言描述唯一通道)、F260(HINT 病理背书;GUIDER 2.0 置信门控范式)。
-- **差异**:相对 HINT(2609.02653:训练意图初始人化层,改模型),TIG 是**推理时接地组件,零训练、单模型条款天然合规**;相对 GUIDER 2.0(2611.39597:操作者意图推断),TIG 是**任务意图**(指令→本 episode 规格),人类侧预判单列为 I-70;相对 VLA 内部隐式语言条件,显式 G 可被 VVS/RSM/I-56 三个存量件消费——一次接地、三处收益;相对 R30 VVS 原问题库(泛化问题),实例化问题直接修 R-VVS-1 域偏移风险。
-- **可行性**:原料全部官方自带(指令+4 相机,F243/F258);reset() 是 API 原生一次性窗口(F243 policy_reset 路由);≤3B VLM 与 VVS 共驻(R30 已计价);单开关+降级链。
-- **资源**:E99 0.25 GPU·天;无新数据(32 官方指令公开,F254);无新增常驻显存。
-- **步骤**:D24 schema/审计→E99 实例化对比→E82 裁定(reset 窗口条款)→默认关/双门后开→与 VVS/RSM/I-56 联调→HIL-T 压测。
-- **风险**:R-TIG-1/2;R-RULE-1;退路链:仅锚单问题→仅 ℓ 直传→关断(回 R30 栈)。
+**I-71 ZSE 零样本压力自评(P1,本轮新增)**
+- **动机**:P-103(评测前对五轴脆弱性无结构化认知;每轴仅 2 次→评测中学习=噪声;teaser 锁死);F267(五轴官方定义=变体生成规格)、F272(PROOF:OOD→分级回退有效)、F264(六项合成证据)。
+- **差异**:相对 PROOF(运行时 OOD 检测+回退),ZSE 是**运行前**版本(回退表赛前固化,评测期只查表,零运行时开销);相对 teaser 校准(弃用),ZSE 用**自生成**变体不依赖官方数字;相对 E101 单点注入(验证 HIP),ZSE 是全栈五轴剖面+预算闭环;相对 M²AdaptVLA 记忆类,**零跨 episode 状态**。
+- **可行性**:变体算子全部基于已有工具(E101 注入+贴图+文本变换);全栈回放基建=R-Grid/HIL-T 存量;批处理不在线。
+- **资源**:E103 0.3 GPU·天;无新模型;评测期 0 开销。
+- **步骤**:D28→E103→E82 裁定(Φ 合规)→默认关/双门后开→与 ETS/CAC 联调→HIL-T。
+- **风险**:R-ZSE-1/2;退路链:仅报告→仅两轴→关断。
 
-**I-69 PWA 工作域姿势辅助(P1,本轮新增)**
-- **动机**:P-100(pivot[7] 休眠,头部 VLA 静态姿势先验,够不着/抓角差时臂内硬凑);F258(全身执行通道唯一=pivot[7])、F259(WBC 族动力学级不可用)、F257(插入/工具类任务垫底)、F254(32 任务 demo 提供 (pivot,ee) 数据)。
-- **差异**:相对 WBC 族(HumanoidDojo/Motion2Force/MuscleMan 等 F259:动力学级、需力传感/移动/1kHz),PWA 是**位置级、事件触发、QP 求解的姿势辅助**;相对 R29 SPG(启发式姿势调节),PWA 给出**可达性最优的 Δq**(QP 目标即 reach_error);相对每 chunk 全身 IK(弃用),相位边界+事件触发使计算 ≤5 次/episode;相对臂内重试,命题 84 保证可达集单调扩展。
-- **可行性**:G1 URDF 公开+FK 确定性;demo 数据集公开(F254);OSQP 级求解 <5ms;与 R29 SPG compose 单出口;关断=R29 逐位一致。
-- **资源**:E100 0.15 GPU·天;纯 CPU;无新模型。
-- **步骤**:D25 可达模型/审计→E100 QP 验证→E82 裁定(pivot 条款)→默认关/双门后开→与 SPG/ETS 联调→HIL-T。
-- **风险**:R-PWA-1/2;退路链:仅 waist 1–2 维→仅 reach_fail 检测→关断。
+**I-72 OCE episode 内在线执行校准(P1,本轮新增)**
+- **动机**:P-102(计划对执行偏,泛化轴是放大器);F269(RoboAda「计划仍对、执行已变」+GOALPOST「增益=共享偏移」)、F268(demo (action,obs) 成对+双坐标系 EE)、F266(reset 语义支持 episode 内生命周期)。
+- **差异**:相对 RoboAda(其适应机制含模型级更新,跨任务泛化叙述),OCE **零训练、episode 内、≤12 维、单出口**——单模型条款天然合规;相对 GOALPOST(诊断 TTA 在 WM 规划上的增益),OCE 把「共享偏移」结论转化为执行层校准的**充分维数论证**;相对 SCOUT(meta-learned 预训练),OCE 无预训练;相对 Π_M 投影(可行性修正),OCE 修正**系统性偏差**(互补不重叠)。
+- **可行性**:RLS 纯 CPU <1ms;demo 数据现成;回放验证免费;差分测试框架存量。
+- **资源**:E104 0.2 GPU·天;无新数据。
+- **步骤**:D29→E104→E82 裁定(条款④)→默认关/双门后开→与 Π_M/SPG 联调→HIL-T。
+- **风险**:R-OCE-1/2;退路链:仅常值偏置→仅上报→关断。
 
-**I-70 HIP 干扰意图预判(P2,本轮新增)**
-- **动机**:P-101(R30 VIM 只能事后检测,干扰轴缺预判窗口);F244(人为干扰轴 2 次/任务)、F260(GUIDER 2.0 切换感知+置信门控范式)、F243(高位相机可见人手入画)。
-- **差异**:相对 VIM(R30:扰动发生后),HIP 在 lead time 内给预算重分配窗口;相对 GUIDER 2.0(移动操作中的操作者意图),HIP 是**对抗性第三方**(干扰者)意图,且零训练轻量检测;相对 SocialCoAct 类共操作(F260),UniBot 干扰轴是干扰不是协作——目标函数相反;接触后交棒 VIM,预判与检测职责清晰。
-- **可行性**:轻量手部检测成熟;异步线程复用 VVS 框架(R30);合成注入验证方案明确;无真值数据是主要短板 → P2。
-- **资源**:E101 0.15 GPU·天;+轻量检测线程(CPU/GPU 均可);公开自我中心数据。
-- **步骤**:D26 合成审计→E101 ROC/闭环→E82 裁定(干扰协议条款)→默认关/双门后开→与 CAC/VVS/VIM 联调→HIL-T。
-- **风险**:R-HIP-1;R-RULE-1;退路链:仅检测不预判→关断。
-
-**方法 3:OPT 最优控制三落点(不占计数)**
-- **动机**:F261(Dubot 证明 VLA-MPC 混合活跃但通道不匹配)、F256(早提交 tie-break)、P-98 延续(评测统计→决策)。
-- **差异**:相对高频 MPC(1kHz 回路),三落点全部推理时毫秒级;相对 R30 SRS(统计层),提交停时把统计升级为决策;相对 R29 CAC(启发式预算),窗口预算给了控制论形式。
-- **可行性**:纯数学+封闭形式投影;0 GPU 增量(E102 仅表格)。
-- **资源**:D27 账本 0 GPU·天。
-- **步骤**:D27→E102 差异表→E93 校准。
-- **风险**:R-OPT-1;R-SRS-2;退路:TCE-2 原样→投影退 clip。
+**I-73 MOB 动量观测器(P1,本轮新增)**
+- **动机**:P-104(扰动感知单源,解析遗产闲置);F271(Hold Before You Step:G1 平台信息需求量化+动量观测器只用关节位置-速度;2505.05041 形式化)、F266(lower_body[15]+arm joint 可用)。
+- **差异**:相对 VIM d_t(统计式单源),MOB 是**解析、模型基、零训练**第二源,低幅值/低频段占优(F271 摆率论证);相对 FORGE/力感知 RL(需全身策略训练),MOB 纯推理时;相对 2611.38538(仿真 G1 的信息需求测量),MOB 把其预算结论转化为**实测标定协议**;融合门保证 P_detect 单调不降(命题 88)。
+- **可行性**:URDF 公开;解析式无学习;<5ms;demo 静息段自标阈值。
+- **资源**:E105 0.1 GPU·天;纯 CPU;无新模型。
+- **步骤**:D30→E105→E82 裁定→默认关/双门后开→与 VIM/CIA 联调→HIL-T。
+- **风险**:R-MOB-1/2;退路链:仅报告不融合→仅 VIM→关断。
 
 ### 9.3 升级/修剪(不占新项)
 
-- **I-60 ETS**:事件源+2(`reach_fail`/`intrusion_predicted`);reach_fail→RSM 复查+pwa.solve;intrusion_predicted→CAC 窗口+VVS 预挂;不重复计数。
-- **I-62 CIA**:C1–C16(R30)+C17(投影可行性)/C18(接地健全性);并入 E85 回归;不重复计数。
-- **I-66 VVS**:问题库由 G 实例化(修 R-VVS-1);c<τ 降级回原问题库;不重复计数。
-- **I-65 SPG**:输入增 pivot_fix(PWA 单出口 compose);关断=R29;不重复计数。
-- **I-64 RSM**:相位谓词接地化(锚可见性进 enter 条件);不重复计数。
-- **I-56 TVS**:打分+goal_consistency 项(η 消融);不重复计数。
-- **I-63 AOM**:存 G/接地置信/预判-结局(episode 内);跨 episode 维持弃用;不重复计数。
-- **I-49 报告**:增「意图-身体-轨迹矩阵+与 HINT/GUIDER/Dubot/HumanoidDojo 差异表+六项合成证据」节;不重复计数。
-- **冻结/弃用**:I-22/I-27 冻结维持;**新增弃用**:端到端 WBC/loco-manip RL、力矩级全身 MPC/1kHz 回路、意图替换动作头/重训意图编码器、心理理论式人类建模、每 chunk 全身 IK 重解/iLQR 重规划、每帧接地/>3B 接地模型、HIP 重量级人体姿态估计、HumanCOIN 式意图数据自训;**维持弃用**:字面 IMU/外置传感、IMU 导航/SLAM、VQA 当主策略、chunk 级 critic 主裁判、每帧 VQA 查询、>7B 验证器、单任务专用 critic、堆 trial/过拟合噪声、字面 ROS 2、FAME 力矩反推、学习式全身平衡/MPC 主动支撑、ANCHOR LLM executive、桌面全基底导航、更大 VLA/新基座、单任务微调、步骤分过度优化、teaser 校准、LLM 规划器、四足运动控制、恒定 N、纯 sim 端到端 RL、跨 episode 在线更新、评测期 agent 式测试时优化、骨干级自监督再预训、裸 2D 数据增广、边缘模型全套重训、评测期规划器调用。
+- **I-60 ETS**:事件源+1(`axis_vulnerable`,Φ 驱动);与 reach_fail/intrusion_predicted 合计 +3(R31+R32);不重复计数。
+- **I-62 CIA**:C1–C18(R30/R31)+C19(残差有界性)/C20(观测器一致性);并入 E85 回归;不重复计数。
+- **I-65 SPG/I-58 BCP**:输入增 OCE 修正项(单出口 compose,关断=逐位一致);不重复计数。
+- **I-67 VIM**:增 MOB 融合门(保守仲裁);P_detect 复测门挂 E105;不重复计数。
+- **I-63 AOM**:存 θ̂ 轨迹与 r(t) 统计(episode 内);跨 episode 维持弃用;不重复计数。
+- **I-49 报告**:增「时间尺度自适应矩阵+六篇差异表+回放-真机增益比」节;不重复计数。
+- **冻结/弃用**:I-22/I-27 冻结维持;**新增弃用 9 条**:TTA 梯度类权重更新(Dune/单层 RL)、跨 episode 在线更新与评测期微调(明示并入)、记忆增强跨 episode(M²AdaptVLA 类)、meta-learned 适应预训练(SCOUT 类)、每 chunk 在线重训、四足 RL 全身控制(QLIMB)、高频在线自适应 MPC(T2S-MPC)、多 IMU 系统与校准(A2I-Calib++)、AnyWM 式预训 WM 外挂(列观察);**维持弃用**:R26–R31 全部(字面 IMU/外置传感、VQA 当主策略、chunk 级 critic 主裁判、>7B 验证器、堆 trial、teaser 校准、LLM 规划器、四足运动控制、恒定 N、纯 sim 端到端 RL、评测期 agent 式测试时优化、端到端 WBC/loco-manip RL、力矩级全身 MPC、意图替换动作头、心理理论式人类建模、每帧接地/>3B 接地模型、HumanCOIN 式自训等)。
 
 ## 10. 本轮结论
 
-**一句话押注**:R30 VER-H 全保留、R31 叠加 **WIO-H 意图×身体×轨迹动作层级**;本轮最值得押注的新增点是 **I-68 TIG 任务意图接地器(P1)**——它是三个灵感词中唯一同时修三处存量的:HINT(2609.02653)点名的视觉捷径病理(F260)正是干扰物/背景/未见物品三轴的公共失败机理,零训练 ≤3B VLM 在官方 API 原生的 reset() 窗口(F243/F258)把 32 条公开指令(F254)接地为目标规格 G,一次接地喂三个存量件(VVS 问题实例化修 R-VVS-1、I-56 目标一致性、RSM 谓词锚定),而接地失败有 τ 门无痕降级;配套 **I-69 PWA(P1)** 把「全身控制」压到唯一合法执行面 pivot[7](F258)上的可达性 QP(F259 证明动力学级 WBC 全部不可用、此缝隙无人占据),**I-70 HIP(P2)** 给干扰轴补预判窗口,**方法 3 OPT** 把最优控制压到投影 QP/算力分配/提交停时三个推理时落点(F261/F256)。榜单解剖补刀:8 家庭无任务意图接地层,且 teaser 合成性证据增至六项(F257)——本轮 0.55 GPU·天 全部押在 E99–E101 三个可证伪回放上。
+**一句话押注**:R31 WIO-H 全保留、R32 叠加 **ZOM-H 时间尺度自适应层级**;本轮最值得押注的新增点是 **I-72 OCE episode 内在线执行校准(P1)**——它是三个灵感词中唯一同时拿到双外部背书与免费原料的:RoboAda(2611.30209)点名「计划仍对、执行已变、图像里无痕迹」的病理正是零样本泛化轴的失败放大器,GOALPOST(2611.41101)证明在线增益几乎全部来自候选共享偏移(故 ≤12 维 RLS 足够、无需碰打分),官方 demo 的 (action, obs) 成对数据+双坐标系 EE(F268)使校准审计零数据成本,而「episode 内、零训练、只修执行不修计划」是评测期条款下在线学习仅存的合规窄缝;配套 **I-71 ZSE(P1)** 把零样本泛化从被动挨测变成赛前自评+回退表(PROOF 背书),**I-73 MOB(P1)** 用四足 50 年的动量观测器遗产给无力传感的 UniBot 补上解析第二扰动源(G1 平台信息需求已量化,F271)。榜单解剖补刀:8 家庭在「评测前自评/episode 内校准/chunk 级解析观测」三个时间尺度上全部空白,且 teaser 合成性证据维持六项(F264)——本轮 0.6 GPU·天 全部押在 E103–E105 三个可证伪回放上。
 <!-- ARTIFACT:END -->
