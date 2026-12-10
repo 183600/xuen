@@ -3,310 +3,298 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL22 参赛创新研究(灵感循环 R22 · 能耗优化 / 分层规划 / 论文创新点)· session v3 · 第 22 轮
+# UB-V3-RL23 参赛创新研究(灵感循环 R23 · 碰撞检测 / 安全性 / 灵巧手)· session v3 · 第 23 轮
 
-**本轮随机灵感词**:能耗优化、分层规划、论文创新点
-**上一轮基础**:UB-V3-RL21(灵感词:ROS/跌倒恢复/价值对齐)。事实库 F1–F152、痛点 P-1~P-71、清单 I-1~I-46(34 项活跃、2 冻结)、假设 A1–A64、协议 E0–E62、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
+**本轮随机灵感词**:碰撞检测、安全性、灵巧手
+**上一轮基础**:UB-V3-RL22(灵感词:能耗优化/分层规划/论文创新点)。事实库 F1–F162、痛点 P-1~P-74、清单 I-1~I-49(37 项活跃、2 冻结)、假设 A1–A67、协议 E0–E68、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
 
 **UniBot 指认**:2026-12-10 检索确认——用户所指=**宇树科技 UniBot 世界挑战赛**(unibot.unitree.com;HF unitreerobotics/unibot-v1-challenge-dataset;GitHub unitreerobotics/unibot_submission 三源互证)。arXiv 同名 "UniBot" 仅一篇以太坊授权安全论文(2611.35851),与本任务无关,排除。
 
-**本轮新增判断(核心)**:R21 补齐了「Episode 生命周期韧性」(服务不挂/身体不跌/决策不赌),但整个 R17–R21 栈仍缺一条**效率轴**:①决策层——高层推理与辅助模块按固定频率全量运行,认知能耗浪费(SEER 实测:98.8% 的 planner 推理重复当前子目标,74% 的子目标切换早于完成,F156);②接口层——观测请求未最小化(官方 example 默认 3 相机×4 帧堆叠 ≈1.3MB/次,F154),直接冲击 F149 可信度条款(延迟与波动是显式评分面);③长程任务——FoldTowel/ZipUp/PackBag/SpellRobot 等多阶段任务无子目标分解与完成判定,步骤分(F144 的 100 分得分点结构)无法转成可兑现的中间检查点。三个新灵感词恰好构成同一条轴的三个面:**分层规划**=结构骨架(谁在什么时候花)、**能耗优化**=目标函数(花多少划算)、**论文创新点**=封装方式(用 EFE 期望自由能 pragmatic−energetic+epistemic 一页纸统一 R17–R21,并以消融实验作为可发表证据链)。统一主题:**能量经济——把每一单位能耗花在得分点上**。
+**本轮新增判断(核心)**:R17–R22 六层栈(VSD 精修→CBF→MPC→VAST→韧性→能量经济)全部是「看得见的智能」——视觉、语言、几何、规划、能耗;本轮三个灵感词同时命中一条此前无人记账的盲区:**触觉盲**。官方观测目录中没有任何力/力矩/触觉通道(F163:仅 4 相机、双臂 7 关节、双 ee pose、双夹爪开度 [1]、lower_body[15]、language;且 obs 键为白名单,目录外请求被拒,F155),而 32 项任务每一步都是接触密集型(抓/放/插/叠/递)。核心洞察:**观测目录里藏着三类免费的代理触觉信号**——①关节跟踪残差 e_q=q_cmd−q_obs(位置控制内环下 K_p·e_q≈τ_ext,碰撞/卡死/外推时结构性增大,FORGE 证明 momentum observer 类方案在 G1 部署可行,F165);②夹爪开度残差/漂移 e_g=g_cmd−g_obs(夹空→停在闭极限、夹住→停在物宽、滑移→缓慢漂移——免费的抓取成功判定器+滑移前兆);③基座扰动(lower_body+浮动基姿态,人为干扰检测,延迟预算由 G1 仿真实测给出:摆率≈3.7%/10ms,决策须≤~100ms,F166)。三个灵感词恰好构成同一条轴的三个面:**碰撞检测**=感知(三源残差+几何前扫,把不可观测的接触变成可观测事件)、**安全性**=决策(STL 风格运行时不变式守门+碰后恢复协议+离线安全审计,「安全=分数保险」)、**灵巧手**=执行(Dex1 是 1-DoF 夹爪是事实(F164),灵巧性不来自自由度,来自接触状态推断+开度先验+接触时序)。统一主题:**接触智能——无力反馈下的接触状态推断与安全动作**。
 
-**重大更新:R21 最大风险已解除**——数据集卡披露 `action.pivot[7]=(vx,vy,angle_z,pivot_3,pivot_4,pivot_5,height)`(F153):R21 工作假设「pivot 含躯干高度分量」升级为强事实,SMG 的 L2「降重心」档可直接驱 `pivot[6]=height`,vx/vy 通道可做底盘运动冻结;`pivot_3~5` 语义仍未知(降级为低风险项)。风险登记簿 R-SMG-1 主风险消解,只留「安全量程标定」(并入 E63)。
+**重大更新(R23 外部核查,检索日期 2026-12-10)**:①unibot_submission README v2(最后 commit 2026-08-21,F172)披露三件 R22 未入账的事实:**(a) 评测跨 N 台测试机器人、暴露 N 个连续端口(8765 起)、端口数必须恰等于 N**;两种实现(每端口独立进程=最稳 vs 共享模型=须自实现并发分发+每端口 reset/历史状态隔离)——直接验证并放大 R21 R-Grid(I-44)服务韧性的价值;**(b) control_space="joint"|"ee" 全局互斥**,提交时定死整个评测的动作空间(ee 空间下 R18 CBF 在任务空间更自然,joint 空间下需经雅可比映射,这是提交前的重大架构决策点);**(c) §6 可信度条款明确**:每步响应延迟及其波动+返回动作的统计规律,可能与成绩一起公布(F149 升级为强事实)。②HF 集合确认 32 任务全部为 **G1_Dex1_*(单自由度平行夹爪)**,任务清单到手(F164):插类(PlugCharger/PlugInEthernet/ZipUp/Unlock)、叠类(StackBowls/PaperCupStacking/ArrangePlates)、递接/协调类(HangCup/SyringeWaterTransfer/FoldTowel)、细长物体类(ArrangeTestTubes/OrganizeStationery/PickOutBatteries)——**「灵巧手」灵感词的正确转译由此锁定**。③榜单维持空窗(F160/F143),注册维持邮件申请。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R21 完整记录,本轮记 **R22**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R22 完整记录,本轮记 **R23**。
 
 ## 0. 本轮方法
 
-1. **增量核实(R22 外部核查,检索日期 2026-12-10,来源见产物区 F153–F162)**:①榜单页/首页/runs 复核仍「Coming Soon」(F160,维持 F143),注册方式=邮件申请,无公开日程;②HF 集合 32 个任务数据集实锤(与官网 32/32000/169 吻合),逐个数据集~1k episodes/30fps/LeRobot v3.0/AV1 480×640;③**数据集卡披露 pivot/base_command/gripper/全身状态语义**(F153),解除 R21 pivot 未知风险;④submission 仓库 example_env.py 校验规则与 example_policy.py 默认观测配置全文到手(F154/F155),证明「最小 obs 配置+延迟基准」可完全本地复现;⑤文献侧定位 SEER(事件触发,F156)、MIRA(进度预测,F157)、MuscleMan(G1 热/力矩极限与 CBF 滤子,F158)、REPAIR/IROS 演示质量(jerk 度量,F161)、主动推断分层世界模型+SpikeFlowVLA(对标,F162);⑥arXiv 检索 all:"UniBot" 仅 1 条无关论文(F159)→ UniBot 公开技术报告首发空间真实存在;⑦GitHub 组织今日(2026-12-10)新建 unitreerobotics/unifolm-decoupled-wbt(G1 29-DoF 解耦全身遥操 for UnifoLM-WLA),unitree_rl_mjlab 今日仍有提交(F159)——数据采集与仿真的外部杠杆已就位。
+1. **增量核实(R23 外部核查,检索日期 2026-12-10,来源见产物区 F163–F172)**:①官网四页复核维持「Coming Soon」+邮件注册(F160);②HF 集合逐任务核对:32×G1_Dex1_*、每任务 ~1k episodes、更新 Oct 14(F164);③submission 仓库 README 全文重读,新披露 N 端口/互斥控制空间/可信度条款三事实(F163),仓库自 8-21 v2 未再更新(F172);④文献侧:SafeVLA-Bench(STL 不变式+SB U/VSI 事后安全审计,F167)、SafeVLA(CMDP 对标,F168)、CoFreeVLA(双臂自碰撞风险估计器+恢复轨迹,F169)、FORGE(G1 类平台 momentum observer+仿真接触力监督,F165)、Hold Before You Step(G1 仿真 hold-or-step 信息需求:30N 慢误差可容忍、20N 快误差不可、摆率 3.7%/10ms,F166)、DC-HIL(冻结 VLA 的人类干预残差权限,F170)、RoboPRO(扰动+障碍感知 benchmark 对标,F171)、DD 夹爪力矩观测对齐(Δτ 观测消除偏置的思想迁移到开度残差,F171);⑤GitHub 组织今日动态:unifolm-decoupled-wbt 新建推送、**unitree_robotskills("开箱即用技能框架")今日有推送**——L4 封闭技能库的外部杠杆(F172)。
 2. **词汇交叉**:
-   - **能耗优化**:保留「三账户能耗——动作(jerk/幅值/热 pacing)、通信(payload/延迟,最小 obs_delta_indices+按相机 image_resize)、认知(planner 调用/辅助头前向次数),全部计入 I-5 预算账本,由 EFE 的 energetic 项统一调度」;弃用「SpikeFlowVLA 式重训高效架构(需重训 VLA,违反零新增可训练参数红线,仅作论文对标,F162)」「硬件级功耗优化(评测无功率指标,不产生分数)」。理由:三账户都能折算进 F149 可信度条款与成功率/步骤分,且均可推理时/接口层兑现,零训练。
-   - **分层规划**:保留「L4 事件触发慢规划器(frozen VLM+封闭技能库+Kalman 目标状态+目标谓词+conformal 误触发控制,SEER 式,F156)+L3 VLA 执行+里程碑检查点(步骤分的落地机制,借 MIRA 进度预测思想,F157)」;弃用「端到端分层重训(Gaia-VLA/RoVLA 类,违反红线)」「行为树硬编码 32 任务(泛化场景下脆弱,与 HIT/VAST 冲突)」。理由:SEER 证明固定频率重规划 98.8% 冗余,事件触发训练无关、与 R21 FRR/PVA 天然共用触发信号。
-   - **论文创新点**:保留「以 EFE(期望自由能)统一封装 + UniBot-V1 错误 taxonomy 技术报告(I-49);citable claims=命题 50–53,证据=E66–E68 消融」;弃用「为发论文加不影响分数的模块(一切以榜单为先)」「RLHF/偏好微调(违反红线)」。理由:arXiv 零 UniBot 先例(F159),报告是工程系统转成可辩护贡献的唯一途径,且不占真机预算。
-   - **三词共振**:分层规划回答「谁在什么时候花」,能耗优化回答「花多少划算」,论文创新点回答「为什么这样花是对的(EFE 一页纸+消融表)」;三者共用 R21 的触发信号池(FRR/HIT/低置信/位姿突变)与 I-5 预算账本。
-3. **深化**:新增 **I-47 HP-RP(P1,本轮主押注)**、**I-48 ECS(P0)**、**I-49 TR-UB(P2)**;**I-46 PVA 升级为 EFE 决策核**(+energetic/−epistemic 项,不计新项);I-45 接口升级(pivot height/vx/vy 通道解禁)、I-44/I-5 遥测扩展(三账户)、I-43 VAST 获 epistemic 用途(锚点信息增益)、I-40 TVS/I-35 HIT 提供事件信号;活跃 34→**37 项**(P0 11,P1 24,P2 2;冻结 2 维持)。
-4. **修剪**:维持冻结 I-22/I-27;重训类灵感(SpikeFlowVLA/Gaia-VLA/RoVLA/REPAIR)全部降级为「论文对标/预算开闸后的备选训练策略」,不占本轮实现位;无既有项废弃。
+   - **碰撞检测**:保留「四源 CDS:关节跟踪残差(反应)+开度残差/漂移(反应)+基座扰动(反应)+几何前扫(预防,URDF 胶囊体+桌面平面+目标框)」,事件出口接入 R22 事件层触发池;弃用「学习式风险估计器重训(CoFreeVLA 原版,预算开闸后备,F169)」「F/T 传感器加装(obs 白名单拒绝,F155/F163)」「纯视觉碰撞分割(对分割质量敏感,降级为几何前扫的辅助)」。理由:三源残差是位置控制平台免费送的物理信号,零训练零新增传感器,与 R21 FRR/HIT/R22 事件层天然共用信号池。
+   - **安全性**:保留「STL 风格运行时不变式守门(自碰撞>0、持有高度、PRECISE 段速度上界、开度-阶段一致)+碰后恢复协议(冻结→退避→重定位→续跑,与 R21 FRR/里程碑检查点共用数据结构)+SBU/VSI 式离线安全审计(并入 I-49 taxonomy)」;弃用「SafeVLA 式 CMDP 安全对齐重训(F168,违反零训练红线,仅作论文对标)」「为安全牺牲分数的过度保守(评测只认成功率与步骤分,安全层必须按词典序只拦灾难、不拦得分动作)」。理由:UniBot 无显式安全分但跌倒/打翻=0 分假设(F145),安全层是分数保险而非得分项,其全部价值在「把灾难率压到近零」。
+   - **灵巧手**:保留「GDSP 三招:开度先验表(32k 演示统计物体类别→成功开度)+开度三态接触判定(闭极限=空/中间稳定=夹住/漂移=滑移)+接触时序模板(抓取/放置/插类/双手递接四段)」;弃用「Dex3-1 三指手方案(赛事用 Dex1 夹爪,硬件不可换,F164)」「手内重抓技能(1-DoF 夹爪无手内自由度,改用『放回桌面再抓/双手接力』)」「触觉传感器模拟(无数据支撑)」。理由:Dex1 事实锁死后,灵巧性的全部增量空间在「接触状态推断+开度时序」,纯统计+工程可兑现。
+   - **三词共振**:碰撞检测回答「接触发生了什么」(感知),安全性回答「接触后怎么办」(决策),灵巧手回答「如何让接触一次成功」(执行);三者共用同一组残差信号与同一事件出口,构成「接触智能」闭环,与 R21 韧性栈/R22 能量经济正交叠加。
+3. **深化**:新增 **I-50 CDS(P0,本轮主押注)**、**I-51 GDSP(P0)**、**I-52 SHD(P1)**;**I-35 HIT 升级为 HID(人为干扰检测与响应协议:三分类+延迟预算+响应策略,不占新项计数)**;I-49 技术报告获「安全 taxonomy」新章节;I-44 R-Grid 获 N 端口部署模板(独立进程×N,金丝雀逐端口);I-46 EFE 获接触状态作为决策点条件;I-45 SMG/FRR 获开度残差出口。活跃 37→**40 项**(P0 13,P1 25,P2 2;冻结 2 维持)。
+4. **修剪**:维持冻结 I-22/I-27;本轮弃用清单见词汇交叉;CoFreeVLA 学习版/SafeVLA CMDP/DC-HIL 残差 RL 均降级为「论文对标/预算开闸后备」,不占本轮实现位;无既有项废弃。
 
-## 1. 新增痛点(P-72~P-74,接 R21 的 P-1~P-71)
+## 1. 新增痛点(P-75~P-77,接 R22 的 P-1~P-74)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-72 认知与通信能耗无度量、无调度** | 官方 example 默认请求 3 相机×4 帧堆叠 ≈1.3MB/次载荷(F154);SEER 分析 98.8% planner 推理冗余、5–11x 可省(F156);F149 把延迟及其波动列为可信度评分面 | 三账户能耗各自浪费但无人记账:planner 固定频率唤醒→延迟离群风险;obs 未最小化→payload 与视觉编码输入 4 倍冗余;辅助头每步全扫→挤占 I-5 预算。没有能量账本,「哪里慢/哪里不稳」无法归因 |
-| **P-73 长程任务无显式分层,步骤分无从兑现** | 32 任务含 FoldTowel/ZipUp/PackBag/SpellRobot 等长程多阶段任务(F146);任务卡带「得分点(满分 100)Scoring Steps」结构(F144);MIRA 证明进度预测对长程任务关键(F157) | 无子目标分解→无法把得分点结构转成中间检查点;无完成判定→局部失败无恢复点(与 P-70/FRR 天然耦合);二元成败丢光已得步骤分,头部成功率<30%(工作假设)时步骤分差距被进一步放大 |
-| **P-74 动作粗放带来物理能耗代价** | VLA chunk 直接执行,无 jerk/幅值/热 pacing 整形;MuscleMan 证明 G1 类平台持续负载会因关节热极限中途关机(F158);Dex1 夹爪开度 5.5–0 无力度剖面对比(F153);IROS'24 用 jerk/manipulability 刻画演示质量(F161) | 大幅值/高频抖动→打翻、失衡、热疲劳三类失败;热 fatigue 在 UniBot 这种连续评测中直接判死 episode;动作统计规律同时进 F149 可信度面板——粗放动作是三重损失 |
+| **P-75 触觉盲:接触成功与否不可直接观测** | 官方观测目录无力/力矩/触觉通道,obs 键白名单目录外请求被拒(F163/F155);32 任务全部接触密集型(F164);所有任务第一步=抓取,失败模式=夹空/夹翻/掉落 | 策略对「夹住了没有」零信息:夹空后继续运输=注定失败,却继续烧掉整个 episode;滑移前兆不可见=持有物在放置前悄然丢失;这是所有任务共享的、成功率<30% 假设下最基础的信息缺口 |
+| **P-76 碰撞与干扰不可观测:自碰撞/臂-物碰撞/人为推挤全是盲飞** | 双臂协调任务(ArrangePlates/StackBowls/HangCup)自碰撞风险,CoFreeVLA 指出双臂平台自碰撞是严重安全缺口(F169);第 5 类泛化场景=人为干扰;G1 推挤 hold-or-step 延迟预算≈100ms(F166);跌倒/打翻=0 分(F145 假设) | 无 F/T 传感器下碰撞只能「事后」从视觉异常发现(已打翻);人为干扰检测无延迟预算约束=响应来不及;碰撞后无恢复协议=一次碰撞清零整集 |
+| **P-77 Dex1 灵巧性瓶颈:1-DoF 夹爪+开环 chunk 的接触断层** | 32 任务全部 G1_Dex1_*(F164);夹爪开度 5.5→0 无力度剖面(F153);插类任务(PlugCharger/PlugInEthernet/ZipUp)需要接触后微调,开环 chunk 无接触反馈;细长物体(试测试管/电池/网线)夹取窗口窄 | 开度只有全开-全闭两态使用=细长物体夹取靠运气;插类任务靠蛮力进给=堵转/倾倒;双手递接无相位协调=接力掉落;开环 chunk 在接触时刻的误差无法自我修正 |
 
 ## 2. 灵感词交叉分析(保留/弃用与理由)
 
-- **能耗优化**:保留「三账户能耗账本+I-5 预算统一调度+EFE energetic 项」;弃用「重训高效 VLA 架构」「硬件级省电」。理由:F154/F149 把 payload 与延迟变成显式评审面,纯接口+推理时工程可零风险兑现;SpikeFlowVLA 的 −95% 算术能耗(F162)是论文对标而非本赛道手段。
-- **分层规划**:保留「事件触发 L4 规划+Kalman 谓词+里程碑检查点+技能库封闭词表」;弃用「端到端分层重训」「行为树硬编码」。理由:F156 的 98.8%/74%/5–11x 三件套数据直接证明事件触发的价值,训练无关且与 R-Grid/SMG/FRR 共用触发信号池。
-- **论文创新点**:保留「EFE 统一封装+错误 taxonomy 报告+citable claims(命题 50–53)+消融证据(E66–E68)」;弃用「无分数贡献的论文模块」。理由:F159 证明首发空间;报告与实现共用同一套实验,边际成本仅为写作。
-- **三词共振**:I-47 决定「何时花」(事件),I-48 决定「花多少」(三账户),I-46+ 决定「花得值不值」(EFE),I-49 记录「为什么对」(命题+消融);四者构成「能量经济」闭环,与 R21 韧性栈正交叠加。
+- **碰撞检测**:保留「四源 CDS(三源残差+几何前扫)+事件出口接入 R22 触发池」;弃用「学习式风险估计器」「加装传感器」「纯视觉分割」。理由:F163 白名单锁死传感通道,残差是平台免费的物理代理;F169 证明自碰撞是双臂平台真痛点,F165 证明该类方案在 G1 部署可行。
+- **安全性**:保留「STL 运行时守门+碰后恢复协议+SBU/VSI 离线审计」;弃用「CMDP 重训对齐」「过度保守(词典序只拦灾难)」。理由:F167 提供现成的方法论与指标;F145 的 0 分灾难使安全层成为纯分数保险;审计并入 I-49 边际成本为零。
+- **灵巧手**:保留「GDSP 三招(开度先验+三态判定+时序模板)」;弃用「换手/手内重抓/触觉模拟」。理由:F164 锁死 Dex1;灵巧性=推断+时序,32k 演示统计是现成数据源。
+- **三词共振**:感知(碰撞检测)→决策(安全性)→执行(灵巧手)构成接触智能闭环,共用残差信号与事件出口;与 R21 韧性(FRR/里程碑)、R22 能量经济(事件触发/EFE)正交叠加,无重复建设。
 
-## 3. 新增假设(A65–A67,接 R21 的 A1–A64)
+## 3. 新增假设(A68–A71,接 R22 的 A1–A67)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A65** | 事件触发分层规划:planner 调用量降 ≥5x(相对每 k 步固定频率基线),长程子任务成功率不降(Δ≤1pt)、步骤分 +≥5%,子目标边界检测延迟 ≤2 个规划间隔,误触发率 ≤ conformal 控标 | 高(SEER 在三基准三规划器六策略上复现 5–11x,F156; Kalman+谓词为成熟技术) | E66 | 退化为 fixed-interval+cooldown(仍保留里程碑检查点);最终退路:关闭 L4,纯 VLA+安全层 |
-| **A66** | EFE 决策核相对 PVA:灾难率不升、步骤分 +≥10%、平均认知+通信能耗不增;epistemic 项使 FRR 后重定位次数中位下降 | 中(三项权重失调是主风险;λ_e=β_ig=0 时严格退回 PVA,保证下界) | E67 | 关闭 energetic/epistemic 项退回 PVA(E65 已门控);最终退路:贪心+安全层 |
-| **A67** | ECS 能耗调度:动作 jerk ↓≥30%、payload ↓≥5x(相对 example 默认配置)、端到端延迟 p99 ↓≥20%;32 任务离线回放成功率不降(Δ≤0.5pt);F149 面板(延迟 CV/动作离群)改善 | 高(接口+整形均为确定性工程,F153–F155; 主风险是最小 obs 配置丢信息与整形滞后) | E68 | 关掉 min-jerk 整形只留最小 obs 配置;obs 配置按任务门控(精准段提帧);最终退路:回 example 默认配置 |
+| **A68** | 关节跟踪残差在「自由运动 vs 接触/碰撞」上可分:HF 回放+真机校准下 AUC≥0.9,conformal 误报率 ≤5% | 中高(位置控制下 K_p·e_q≈τ_ext 有物理保证;FORGE 在 G1 验证 MO 类信号,F165) | E69 | 只保留开度残差+几何前扫;最终退路:纯几何 |
+| **A69** | 夹爪开度三态判定(闭极限=夹空/中间稳定=夹住/漂移=滑移)真机校准后准确率 ≥95% | 中(位置控制假设待真机验证;若为电流环则行为不同) | E69+E63 校准 | 时间基线开度时序(无残差反馈) |
+| **A70** | 开度先验表(物体类别→成功开度)使回放重抓率降 ≥15%、抓取段成功率 +≥2pt | 中高(32k 演示纯统计,无训练) | E70 | 全局默认开度;按任务退回数据集众数 |
+| **A71** | 三源融合的推挤检测延迟 ≤100ms、误报 ≤5%;响应协议使回放中推挤后跌倒率 ≤ 无协议基线 1/2 | 中(HBY 摆率 3.7%/10ms 给出物理预算,F166) | E72 | 只检测不主动响应(记录+触发 R21 FRR 兜底) |
 
-> 继承:A1–A64 按 R21 闸门继续;R22 只叠加 A65–A67。
+> 继承:A1–A67 按 R22 闸门继续;R23 只叠加 A68–A71。
 
-## 4. 下轮计划(E66–E68 全部可本地/离线执行,不占真机)
+## 4. 下轮计划(E69–E72 全部可本地/离线执行,不占真机)
 
-1. **E66 事件触发分层联调(0.8 GPU·天)**:Kalman 目标状态跟踪+目标谓词表+conformal 阈值;用 32 任务数据集离线回放,对比 fixed-interval vs event-triggered(planner 调用数、边界检测延迟、伪成功率、误触发率、死循环检测);L4 规划器=frozen VLM+封闭技能库,输出里程碑序列(内部构造,待手册核读)。
-2. **E67 EFE 决策回放(0.5 GPU·天)**:在 E65 回放数据上加 energetic/epistemic 项;λ_e/β_ig 网格敏感性;ECE<0.05;与 PVA-only 的步骤分/灾难率对比。
-3. **E68 能耗基准与整形(0.6 GPU·天)**:run_server/run_client 本地矩阵(obs_delta_indices 配置×image_resize×action_chunk_size)测 payload/延迟;min-jerk 整形回放 vs 原始 chunk(jerk↓、ADE/FDE 不劣化);动作离群检测(F149)基线。
-4. **规则/数据**:monitor leaderboard/runs(F143/F160 维持);Feishu 手册人工核读(跌倒判死?得分点明细?重试语义?里程碑数?);语言模板/里程碑为内部构造,核读后回填。
-5. **资源**:E66–E68 合计约 **1.9 GPU·天**,与 E63–E65(1.8 GPU·天)分周排队;所有实验不依赖真机与官方评测时段。
+1. **E69 残差信号校准(0.5 GPU·天)**:在 32 任务 HF 回放上提取「指令-实际」残差全量统计:①e_q 分布(自由段 vs 疑似接触段,用「动作-后续帧视觉变化」自监督标注);②e_g 三态(闭极限/中间/漂移)与 ġ_obs 滑移前兆;conformal 阈值校准(误报 ≤5%);AUC 报告。真机校准脚本(残差基线+夹爪 stall 行为)并入 E63 真机时段。
+2. **E70 开度先验与接触时序(0.3 GPU·天)**:逐任务统计成功 episodes 的开度轨迹(预设值/闭合时刻/放放时刻/保压时长),构建「物体类别→开度」查表;统计双手递接相位差;输出四段接触时序模板 v1(内部构造,标注待核读)。
+3. **E71 安全守门回放(0.4 GPU·天)**:URDF 胶囊体+桌面平面+目标框的几何前扫,在回放上测自碰撞误报/漏报;STL 式违规指标(SBU/VSI 式,内部构造)统计;碰撞响应协议状态机回放(冻结→退避→重定位→续跑,复用 R21 FRR 基础设施)。
+4. **E72 人为干扰协议推演(0.2 GPU·天)**:推挤/抢物/遮挡三类扰动注入回放,测检测延迟分布与响应矩阵(保持/退让/等待/重定位)的跌倒率-丢分率权衡;延迟预算按 F166 摆率校验。
+5. **规则/数据**:monitor leaderboard/runs(F143/F160 维持);Feishu 手册人工核读(跌倒判死?干扰类型?重试语义?)仍为下轮首任务;unitree_robotskills 技能框架核读(F172)评估作 L4 技能库底座的可行性。
+6. **资源**:E69–E72 合计约 **1.4 GPU·天**,与 E63–E68(3.7 GPU·天)分周排队;全部不依赖真机与官方评测时段。
 
 ## 5. 本轮最大风险
 
-**一句话**:①事件谓词检测误触发(检测/Kalman 噪声)会把「节能」反转为「不规则交互模式」——直接撞 F149 可信度条款;②EFE 三项权重失调使决策层同时丢掉鲁棒性与分数(虽 λ_e=β_ig=0 可退回 PVA,但调参期可能污染真机评测);③min-jerk 整形在 PRECISE 段滞后于快速修正,与 R17 VSD/DQC 抢时间窗。**可观测前兆**:E66 中 planner 潮汐(连续 replan)/谓词抖动;E67 中 λ_e 增大时步骤分掉 >5%;E68 中精准段 ADE 劣化 >10% 或最小 obs 配置回放成功率降 >0.5pt。退路:ET-RP 退 fixed-interval+cooldown;ECS 只留最小 obs 配置;EFE 关两项回 PVA;最终共同退路=R21 韧性栈+R17–R20 原样。
+**一句话**:①残差信号的物理前提(位置控制+K_p 未知)若不成立(A69 电流环行为不同),三态判定退化为时间基线,「白捡触觉」缩水一半;②几何前扫的 URDF/场景模型误差造成误报→正常动作被 gate 反而丢分(安全层反噬,撞 R-SHD-1);③人为干扰响应误判(把正常接触当干扰→过度退让)在评测里是丢分行为。**可观测前兆**:E69 中 e_q 的 AUC<0.8 或开度三态混叠;E71 中误报率>5% 或 gate 后回放成功率降 >1pt;E72 中误响应率>10%。退路:残差只留开度源;几何只 gate 大位移;干扰只检测不响应;最终共同退路=R22 E³-H 栈+R21 韧性栈原样。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F152 继承 R1–R21;本轮新增 **F153–F162(检索日期 2026-12-10,均为可复现一手来源)**:
-  - F153 HF 数据集卡(huggingface.co/datasets/unitreerobotics/G1_Dex1_FoldTowel):`action.pivot[7]=vx,vy,angle_z,pivot_3,pivot_4,pivot_5,height`;`base_command[4]=vx,vy,angle_z,height`;`lower_body[15]`=双腿(hip×3,knee,ankle×2)+腰(yaw,roll,pitch);`left_arm[7]`=shoulder×3(pitch,roll,yaw),elbow,wrist×3(yaw,roll,pitch);Dex1 夹爪开度 5.5→0(开→闭);30fps;LeRobot Codebase v3.0;四相机 AV1 480×640×3;FoldTowel 单任务 814,363 帧/28.8GB。**→ pivot 含 height 通道(第 7 维)与底盘运动指令(vx,vy,angle_z):R21 SMG「降重心」档从工作假设升级为强事实;pivot_3~5 语义仍未知。**
-  - F154 submission 仓库 example_policy.py:默认 obs_delta_indices 请求 3 相机×4 帧堆叠(cam_left_high 240×320,wrist 双相机 128×128),按原生 480×640/字节折算≈**1.3MB/次** get_action 载荷(3×4×(240·320·3+128·128·3×2)+状态量, msgpack 前);同时 12 帧图像进入视觉编码。来源 raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py。
-  - F155 submission 仓库 example_env.py:obs_delta_indices 校验=键须∈OBSERVATION_SPEC、偏移 ≤0 严格增、`observation.language` 恰为 `[0]`、末位非 0 仅告警;image_resize 键须同时∈obs_delta_indices;action 形状须恰为 `(action_chunk_size, per-frame dim)`、dtype float32、未声明键拒绝、`meta.token` 每步 hmac 校验;stub 观测=zeros(仅接口冒烟,不能模拟策略精度)。来源同仓库 example/example_env.py。
-  - F156 SEER(arXiv 2612.09158,2026-12-05):训练无关的状态估计事件触发重规划;对冻结 planner/VLA 的实测分析:**98.8% planner 推理重复当前子目标、74% 子目标切换早于完成**;机制=Kalman 目标状态+谓词变化/预测偏差触发+运行时安全滤子+conformal 安全裕度;三基准上 planner 调用降 **5–11x**。来源 arxiv.org/abs/2612.09158。
-  - F157 MIRA(arXiv 2612.08595,2026-12-05):混合主动分层框架,System1 联合预测动作与子目标进度、System2 三模式(计划/执行/总结)维护里程碑级计划;RoboCasa365 45.5% vs 已发布 π0.5 基线 16.9%。来源 arxiv.org/abs/2612.08595。
-  - F158 MuscleMan(arXiv 2612.10181,2026-12-07):Unitree G1+Dex3 全身 loco-manipulation;关节力矩与**电机热极限**双约束(持续负载热关机先例);per-step 控制障碍滤子+期望热代价 Lagrangian 界;20.4kg  Barbell 等远超额定负载。来源 arxiv.org/abs/2612.10181。
-  - F159 arXiv API `all:"UniBot"` 全库仅 1 条且是以太坊授权安全论文(2611.35851)→**无 UniBot 赛题公开技术论文,报告/taxonomy 具首发空间**;GitHub 组织 2026-12-10 新建 unitreerobotics/unifolm-decoupled-wbt(Apache-2.0,G1 29-DoF 解耦全身遥操 for UnifoLM-WLA),unitree_rl_mjlab 当日仍有提交。来源 export.arxiv.org/api/query;api.github.com/orgs/unitreerobotics/repos。
-  - F160 官网三页复核(2026-12-10):challenges/leaderboard/runs 榜单均「Coming Soon」;注册=邮件申请(右上角注册说明);无公开日程/截止;首页定位「Embodied AI · Manipulation · 2026」;计分=**成功率与步骤分,实时反映排行榜**。来源 unibot.unitree.com{,/challenges,/leaderboard}.html。
-  - F161 REPAIR(arXiv 2611.02777):RL 专家蒸馏进单一 flow-matching VLA、部署期移除辅助控制器,末端 jerk 低于专家辅助执行——jerk 可作动作能耗的量化指标;IROS'24《Beyond Success》(arXiv 2611.35578):用 manipulability/关节 jerk 特征度量单条演示质量——演示加权先例。
-  - F162 理论/架构对标:深度主动推断+时间分层世界模型+VQ 抽象动作(RA-L,arXiv 2512.01924,真机操作任务、抽象动作压缩降选择成本);GenAIF(arXiv 2610.05692:diffusion 控制最强/CVAE 预测最快);SpikeFlowVLA(arXiv 2612.00997:二值 spiking flow matching,算术能耗 −95.15% vs dense,LIBERO 97.2%——**需重训,本栈仅对标**)。
-- **内部事实**:F77–F80 内部探针;E66–E68 的回放评分器、里程碑表、语言模板均为**内部构造**(手册未核读),引用时标注「内部」。
-- **工作假设更新**:①「pivot[7] 含高度分量」→F153 升级为**强事实**(仅 pivot_3~5 未知);②「跌倒直接判死」「得分点明细/里程碑数量」仍待 Feishu 手册人工核读(F145 维持);③「榜首成功率<30%」维持工作假设(榜单空窗 F160,无法核验);④仿真侧 MuJoCo 资产继承 R1–R16(标注「内部」)。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R21;本轮记 **R22**。
-- **计数**:R21 活跃 34(P0 10,P1 23,P2 1);本轮新增 **I-47 HP-RP(P1)、I-48 ECS(P0)、I-49 TR-UB(P2)**;I-46 升级 EFE 决策核;接口升级 I-45/I-44/I-5/I-43/I-40/I-35;活跃 **37 项**(P0 11,P1 24,P2 2);冻结 2 项(I-22/I-27)维持。
-- **主线演进**:R17「最难的 5 厘米」(VSD/DQC/CSR)→R18 CBF-QP→R19 MPC-DOCA→R20 VAST→R21 R3 韧性栈→R22 **E³-H 能量经济分层**(事件触发规划+三账户能耗+EFE 决策+技术报告)。六层正交叠加。
+- **外部事实**:F1–F162 继承 R1–R22;本轮新增 **F163–F172(检索日期 2026-12-10,均为可复现一手来源)**:
+  - F163 unibot_submission README v2 全文(最后 commit 2026-08-21 "version 2, support observation-based frame-skipping stacking, image scaling";api.github.com/repos/unitreerobotics/unibot_submission/commits):**(a) 评测跨 N 台测试机器人、暴露 N 个连续端口(8765 起)、端口数必须恰等于 N**,两方案(每端口独立进程=最稳/N 副模型开销 vs 共享模型=须自实现并发分发+每端口 reset 与历史状态隔离);**(b) control_space="joint"|"ee" 全局互斥**,决定 get_action 必须返回的双臂键;**(c) §6 可信度条款**:逐步响应延迟及其波动+返回动作统计规律可能随成绩公布;**观测目录官方表格**:4 相机(480,640,3 RGB)、left/right_arm[7]、left/right_ee_pose_gripper_base[6](xyz+rpy)、left/right_gripper[1](开度)、lower_body[15]、observation.language(str,无时间轴);**动作目录**:left/right_gripper[1](Target gripper command)、pivot[7](Lower-body / pivot target)、双臂 joint 或 ee 键。**目录中无任何力/力矩/触觉通道;obs 键为白名单(F155 未声明键拒绝)。**
+  - F164 HF 集合逐任务核对(huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset,更新 Sep 11,数据集更新 Oct 14):32 任务全部 **G1_Dex1_*(单自由度平行夹爪)**,每任务 ~1k episodes。任务清单:HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine。**→ 「灵巧手」灵感词的正确转译锁定:Dex1 1-DoF 夹爪,灵巧性=接触推断+开度时序,非自由度。**
+  - F165 FORGE(arXiv 2611.17142,2026-11-12):人形 loco-manipulation 力感知多粒度控制;**momentum observer + 仿真接触力监督的 learned correction** 在 G1 类平台部署,估计低频接触力——MO 类无 F/T 方案在人形平台可行的直接先例。
+  - F166 Hold Before You Step(arXiv 2611.38538,2026-11-28):**仿真 Unitree G1** 上测 hold-or-step 控制器的信息需求:真实推力延迟+加噪注入;可保持力损失符合摆率 **≈3.7%/10ms**;执行延迟消耗同一预算;**30N 慢误差可容忍,20N 快误差不可**;推荐估计器=pelvis IMU 经浮动基座模型+保留关节加速度,无需上身力矩。**→ 人为干扰检测-响应的延迟预算量化:决策须 ≤~100ms。**
+  - F167 SafeVLA-Bench(arXiv 2606.00773v3):binary success 隐藏轨迹安全违规(过度接触/碰倒旁物/持有物失稳/**自接触**);方法论=任务感知安全需求编码为 **STL 不变式+定量鲁棒性语义**;指标=safety rate、SBU(success-but-unsafe)、**VSI(有界最坏违规深度)**。**→ 本轮安全审计与守门的现成方法论。**
+  - F168 SafeVLA(arXiv 2503.03480v4):CMDP 约束学习做 VLA 安全对齐(违规率大幅降,成功率保持)——需训练,本赛道仅作对标与 motivation 引用。
+  - F169 CoFreeVLA(arXiv 2601.21712v3):双臂无碰撞操作;轻量短视距**自碰撞风险估计器**(本体+视觉嵌入+候选动作序列→碰撞概率),主动 gate 危险指令+合成恢复轨迹+偏置精修;两阶段校准。**→ 双臂自碰撞是双臂平台公认安全缺口;其「gate+恢复」闭环结构被本项零训练化。**
+  - F170 DC-HIL(arXiv 2612.05206,2026-12-03):冻结 VLA+残差 actor/critic,人类干预三通道注入,变残差权限——「干预检测→权限调整」思想可借鉴,但残差 RL 需训练,仅对标。
+  - F171 RoboPRO(arXiv 2611.26971,2026-11-20):80 双臂任务、16k 演示的扰动+障碍感知 benchmark——UniBot 5 类泛化场景的外部对标;Simple Torque-Observation Alignment(arXiv 2609.29031):DD 夹爪 Δτ(t)=τ(t)−τ(t−1) 观测消除域偏置——**「差分观测消偏」思想迁移到开度残差/漂移信号**。
+  - F172 GitHub 组织动态(api.github.com,2026-12-10):unibot_submission 自 2026-08-21 v2 后未再更新;**unitreerobotics/unitree_robotskills("开箱即用机器人技能框架")今日有推送**——L4 封闭技能库(R22 I-47)的外部杠杆;unifolm-decoupled-wbt 今日新建推送(F159 延续)。
+- **内部事实**:F77–F80 内部探针;E69–E72 的残差标注(自监督)、开度先验表、接触时序模板、STL 违规指标均为**内部构造**(手册未核读),引用时标注「内部」。
+- **工作假设更新**:①「榜首成功率<30%」维持(F160 榜单空窗);②「跌倒直接判死」「干扰类型/重试语义」维持待 Feishu 手册核读(F145);③「夹爪为位置控制(开度残差可解释为接触状态)」为本轮新增**工作假设**(A69,真机校准验证);④「pivot[7] 含 height」为强事实(F153);⑤仿真侧 MuJoCo 资产继承 R1–R22(标注「内部」)。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R22;本轮记 **R23**。
+- **计数**:R22 活跃 37(P0 11,P1 24,P2 2);本轮新增 **I-50 CDS(P0)、I-51 GDSP(P0)、I-52 SHD(P1)**;I-35 HIT 升级为 HID(不占新项);I-49 获安全 taxonomy 章节;I-44 获 N 端口模板;活跃 **40 项**(P0 13,P1 25,P2 2);冻结 2 项(I-22/I-27)维持。
+- **主线演进**:R17「最难的 5 厘米」→R18 CBF→R19 MPC→R20 VAST→R21 韧性→R22 E³-H 能量经济→R23 **CSI-H 接触智能**(无力反馈三源残差+安全守门+夹爪灵巧)。七层正交叠加。
 
 ## 1. 算法名称
 
-**E³-H:Energy-Economical Event-Triggered Hierarchy(能量经济的事件驱动分层架构)**
-- **I-47 HP-RP(分层规划,P1)**:L4 事件触发慢规划器(frozen VLM+封闭技能库+Kalman 目标状态+目标谓词+conformal 误触发控制)+里程碑检查点(步骤分的落地机制)。
-- **I-48 ECS(能耗优化,P0)**:三账户能耗(动作/通信/认知)的度量与调度——最小 obs 配置、min-jerk chunk 整形、辅助头与 planner 门控。
-- **I-46+ EFE 决策核(PVA 升级)**:E[G]=pragmatic(剩余得分点期望)−R_cat·P_cat(词典序∞)−λ_e·Ĉ(能耗)+β_ig·IG(锚点信息增益)。
-- **I-49 TR-UB(论文创新点,P2)**:EFE 统一方法论 + UniBot-V1 错误 taxonomy 技术报告与代码发布。
+**CSI-H:Contact-State Inference & Safety Hierarchy(无力反馈接触推断与安全分层)**
+- **I-50 CDS(碰撞检测三源,P0,本轮主押注)**:关节跟踪残差 e_q+夹爪开度残差/漂移 e_g、ġ_obs+基座扰动 δ_base 三源反应式检测 + URDF 胶囊体几何前扫(预防式),事件出口接入 R22 触发池。
+- **I-51 GDSP(夹爪灵巧性,P0)**:开度先验表(物体类别→成功开度)+开度三态接触判定(闭极限=空/中间稳定=夹住/漂移=滑移)+四段接触时序模板(抓取/放置/插类/双手递接)。
+- **I-52 SHD(安全守门,P1)**:STL 风格运行时不变式(词典序,先于 EFE)+碰撞响应协议(冻结→退避→重定位→续跑)+SBU/VSI 式离线安全审计(并入 I-49)。
+- **I-35→HIT+(人为干扰检测与响应升级)**:三分类(轻推/抢物/遮挡)+延迟预算 ≤100ms(F166)+响应矩阵(保持/退让/等待/重定位)。
 
 ## 2. 核心思想(八句)
 
-1. **分层=骨架(谁在何时花)**:L0 服务层(继承 I-44 R-Grid)→L1 反应 guards(GCS/SMG/FRR/CBF)→L2 安全运动(MPC-DOCA+h_stab+能耗代价)→L3 执行(VLA 开环+R17 精修+ECS 整形)→L4 规划(HP-RP)。层间同步**用事件不用固定频率**:F156 实测固定频率规划 98.8% 冗余、事件触发省 5–11x。
-2. **事件定义(四源合一)**:子目标谓词变化(达成/失败)、Kalman 预测残差越界(conformal 阈值)、外部扰动标志(HIT/R20)、FRR 位姿突变(继承 R21);任一触发→L4 重规划+EFE 重决策,cooldown 防潮汐。
-3. **能耗三账户(花多少)**:动作(jerk/幅值/热 pacing,F158)、通信(payload/延迟,F154)、认知(planner 调用/辅助头前向)。每控制步计入 I-5 预算账本,超预算热降级。
-4. **EFE=值不值(I-46+ 决策核)**:pragmatic 项兑现步骤分(剩余得分点/里程碑),energetic 项付三账户账单,epistemic 项量化「看一眼锚点值多少」(VAST 后验熵降);三项与三个灵感词一一对应。
-5. **里程碑=步骤分的落地机制**:L4 把任务指令分解为里程碑序列(内部构造,待手册核读),达成即固化步骤分并写入检查点——与 R21 FRR 的「最近安全位姿续跑点」共用同一数据结构,局部失败不再清零。
-6. **最小通信(F154 的直接兑现)**:obs_delta_indices 只声明模型真正需要的键与帧数(单帧优先),image_resize 按相机定标;训练时就按此配置采样,接口与模型自洽;example_env(F155)验证此配置受全部硬校验保护。
-7. **动作整形只在受益段**:min-jerk chunk 边界融合+幅值钳制仅 TRANSPORT/自由空间段;PRECISE 段保持 R17 VSD/DQC 精修;SMG L2 现可直接驱 `pivot[6]=height` 降重心(F153 解禁),`pivot[0:3]=vx,vy,angle_z` 可冻结底盘漂移。
-8. **论文封装(I-49)**:citable claims=命题 50–53,证据=E66–E68 消融表;arXiv 零 UniBot 先例(F159),「32 任务×5 场景错误 taxonomy+EFE 方法论报告」是首个可占位点,写作不占真机预算。
+1. **白捡的触觉(F163 的空白处)**:官方观测目录无力/触觉,但位置控制平台免费送三类代理信号——e_q=q_cmd−q_obs(碰撞/卡死/外推时 K_p·e_q≈τ_ext 结构性增大)、e_g=g_cmd−g_obs 与漂移率 ġ_obs(夹空/夹住/滑移三态)、δ_base=lower_body+浮动基姿态残差(推挤/失衡)。检测不新增任何传感器、不重训任何模型。
+2. **反应+预防双通道(CDS)**:三源残差是反应式(接触已发生),几何前扫是预防式(URDF 胶囊体+桌面平面+VLM 目标框,21 对连杆 O(1) 检查,<0.1ms);反应式信号进 R22 事件层(定义 5 触发池第四/五源),预防式进动作 gate。
+3. **安全=分数保险(SHD)**:UniBot 无显式安全分,但跌倒/打翻=0 分(F145 假设)——安全层全部价值在把灾难率压近零;STL 风格不变式按**词典序**置于 EFE 之前(只拦灾难、不拦得分动作),借 SafeVLA-Bench 的 SBU/VSI 做离线审计(F167)。
+4. **灵巧性=推断+时序(GDSP)**:Dex1 锁死后(F164),灵巧性的增量空间=①开度先验(32k 演示统计,细长物体不再全开-全闭两态硬抓);②三态判定让「夹空 50ms 内重抓」成为可能(不再运输注定失败的物体);③接触时序模板让插类任务「接触确认后微调」替代蛮力进给。
+5. **滑移前兆=免费救命信号**:ġ_obs 持续>ε 而 g 未到开极限=物体正在被挤出——持有物失稳正是 SafeVLA-Bench 四类违规之一(F167);该信号直连 R21 的 retry/hold 决策与 R22 EFE 决策点。
+6. **干扰响应有物理预算**:G1 仿真实测摆率 3.7%/10ms(F166)⇒ 检测+响应链路须 ≤~100ms;故干扰检测只能用残差信号(纯视觉链路 >100ms),响应=预编译动作原语(保持/退让),不现场推理。
+7. **碰后恢复闭环(F169 的零训练化)**:碰撞确认→冻结 chunk(gcs 式)→几何梯度退避→VAST 重定位(R20)→最近里程碑检查点续跑(R21 FRR 同构数据结构)——一次碰撞不再清零整集。
+8. **七层叠加不变**:CDS/GDSP/SHD 全部为新增感知/守门/执行插件,挂在 R22 事件层与 EFE 之下、R18 CBF 之上,策略(VLA)逐位不变、零新增可训练参数;N 端口部署(F163)由 R-Grid 独立进程×N 模板覆盖。
 
 ## 3. 形式化定义
 
-### 定义 4(三账户能耗,I-48)
+### 定义 7(三源残差信号,I-50)
 
-| 账户 | 度量 | 分数通道 | 调度对象 |
+| 源 | 信号 | 物理依据 | 检测对象 |
 |---|---|---|---|
-| `C_act` | α₁·J_chunk(三阶差分能量)+α₂·A_max(chunk 幅值)+α₃·τ_high(高力矩持续步数,F158 热预算) | 成功率/稳定性(打翻、失衡、热关机);F149 动作离群 | 动作整形、SMG 档位、热 pacing |
-| `C_com` | payload_bytes+latency_p99 | F149 可信度(延迟及波动);I-5 预算 | obs 最小配置、image_resize、chunk 长度 |
-| `C_cog` | N_planner(VLM 调用)+N_head(辅助头前向) | 延迟 p99;不规则交互模式风险 | 事件门控(定义 5)、PVA/EFE 触发条件 |
+| S1 关节 | `e_q = q_cmd − q_obs`(逐关节,双臂 14 维) | 位置控制内环:τ_ext ≈ K_p·e_q(刚度未知但单调) | 臂-环境碰撞、卡死、被推挤 |
+| S2 夹爪 | `e_g = g_cmd − g_obs`,`ġ_obs` | 夹空→g_obs→0(闭极限);夹住→g_obs=物宽(稳);滑移→ġ_obs>ε | 抓取成功/失败、滑移前兆 |
+| S3 基座 | `δ_base = ‖ξ̂_t − ξ̂_pred‖`(浮动基状态一步预测残差) | 外力冲量使基座加速度偏离全身动力学预测 | 人为推挤、自身失衡前兆 |
+| S4 几何 | `min_d = min_{pairs} dist(capsule_i, capsule_j/plane)` | URDF 前向运动学+解析包围体 | 自碰撞、臂-桌面侵入(预防) |
 
-**账本不变式**:每控制步 `ledger.append((C_act,C_com,C_cog,r_step))`;滚动窗口超 I-5 预算→告警+热降级(关辅助头→关 planner→保守动作)。
+**信号预处理**:S1/S2 做 Δ 观测消偏(F171 思想):`ẽ = e_t − median(e_{t-W:t−1})`,消除重力补偿残差/温漂基线;conformal 阈值 `κ_s(δ_s)` 给误报率上界。
 
-### 定义 5(事件触发重规划,I-47)
+### 定义 8(接触状态机与事件出口,I-50/I-51)
 
-| 符号 | 含义 | 备注 |
+状态:`FREE → CLOSING → HELD / MISSED / SLIPPING → PLACING → FREE`。
+- `MISSED`(夹空):g_obs 到闭极限且 ‖e_g‖>κ_g 持续 T_m 步 → 事件 `E_miss`(触发重抓,retry 预算内);
+- `HELD`:g_obs 稳定于中间值(距两极限均>margin)持续 T_h 步 → `E_hold`(抓取段成功,里程碑检查点+1);
+- `SLIPPING`:ġ_obs>ε_g 持续 T_s 步且未到开极限 → `E_slip`(触发保压/减速/提前放置,EFE 决策点);
+- `COLLISION`(S1/S3):`‖ẽ_q‖_∞>κ_q` 或 `δ_base>κ_b` 持续 T_c 步 → `E_coll`(触发 SHD 响应协议);
+- `DISTURB`(S3+视觉):幅值分级→轻推/抢物/遮挡三分类 → `E_disturb`(HIT+ 响应矩阵)。
+**无语义保障(命题 54)**:每个事件取「连续确认窗口」+conformal 阈值,误报率 ≤Σδ_s;检测延迟 ≤ 确认窗口时长(T_c·Δt ≤ 100ms 预算,F166)。
+
+### 定义 9(运行时安全不变式与响应协议,I-52)
+
+| 不变式 | 形式(STL 风格) | 违反动作 |
 |---|---|---|
-| `x̂_t,Σ_t` | Kalman 目标状态后验 | 4 视图观测更新;增量式 |
-| `g_τ(x̂)∈{IDLE,RUN,DONE,FAIL}` | 子目标 τ 的状态度量谓词 | 来自技能库的封闭谓词表 |
-| `r_t` | 预测残差(观测 vs 预测) | 过滤噪声 |
-| `κ_conf(δ)` | conformal 越界阈值 | 误触发率 ≤δ |
-| `e_t` | 事件标志 | 见下 |
+| I1 自碰撞 | `min_d(pair) > d_min, ∀t` | gate:回退上一 chunk 无 violation 步 |
+| I2 桌面之上 | `z_ee > z_table + h_min ∨ phase∈{GRASP,PLACE}` | gate:钳制 z |
+| I3 持有安全 | `HELD ⇒ ż_obj_ee > −v_drop ∧ ġ_obs ≤ ε_g` | 触发 E_slip 响应(保压/停) |
+| I4 精准段速度 | `phase∈PRECISE ⇒ ‖v_ee‖ ≤ v_max` | 钳制(R17 VSD 之前) |
+| I5 开度-阶段一致 | `phase∉{GRASP,PLACE} ⇒ |Δg_cmd| ≤ Δg_max` | 钳制(防误触发夹爪) |
 
-**事件函数**:`e_t = 1[∃τ: g_τ(x̂_t) 改变] ∨ 1[‖r_t‖_Σ > κ_conf(δ)] ∨ 1[Perturb_flag(HIT)] ∨ 1[FRR_trigger]`。
-**触发后动作**:若 `e_t=1 ∧ t−t_last ≥ cooldown` → L4 重规划(产出新里程碑序列)+EFE 重决策;否则沿用当前计划。
-**无语义保障**(命题 50):谓词变化的必要条件是后验更新越界;conformal 校准给出误触发率上界 δ;cooldown 给出频率上界 `1/cooldown`。
-
-### 定义 6(EFE 分层决策,I-46+ 在 PVA 上扩展)
-
-| 项 | 公式 | 估计来源 | 对应灵感词 |
-|---|---|---|---|
-| pragmatic | `Σ_j P̂(k_j)·w_j`(剩余得分点/里程碑期望) | E65 校准 logistics 头 | (R21 继承) |
-| risk | `P̂_cat·R_cat,R_cat=词典序∞` | 同一分类头多标签 | (R21 继承) |
-| energetic | `λ_e·Σ_accounts Ĉ` | 可**预测**:chunk 长度/payload/planner 计划 | **能耗优化** |
-| epistemic | `β_ig·Σ_m IG(â_m)`,IG=锚点后验熵降 | VAST 锚点匹配分/KF 后验 | (R20 资产的新用途) |
-
-**决策规则**:`a* = argmax_{a∈A_safe} E[G](a)`,其中 `E[G]=pragmatic−risk−energetic+epistemic`,`A_safe`=DOCA/CBF/GCS/SMG 可行集(词典序优先于 E[G])。
-**退化相容性**:λ_e=β_ig=0 ⇒ 严格退回 R21 PVA(下界保持,命题 51)。
-
-### 层级总表(E³-H 运行时剖面)
-
-| 层 | 模块 | 频率 | 预算来源 |
-|---|---|---|---|
-| L0 | R-Grid(I-44) 服务/三账户遥测 | 常驻带外 | — |
-| L1 | GCS(I-31)/SMG+FRR(I-45)/CBF(I-41) | 每步/事件 | I-5 |
-| L2 | MPC-DOCA(I-42)+h_stab+能耗代价列 | 每步 | I-5 |
-| L3 | VLA(R17)+VSD/DQC+ECS 整形(I-48) | 每步 | I-5 |
-| L4 | HP-RP(I-47)+EFE(I-46+) | **仅事件** | I-5(事件批) |
+**碰撞响应协议**:`E_coll → 冻结 chunk → 退避(−∇min_d 方向,幅度=min(η, d_escape))→ VAST 重定位 → 恢复至最近里程碑检查点`;全链路预编译原语,无现场推理。
+**词典序**:I1–I5 严格先于 EFE 决策(R22 定义 6);EFE 的 A_safe 集合即满足 I1–I5 的动作集。
 
 ## 4. 算法步骤
 
 ### 部署阶段(一次性)
 
 ```
-D1. obs 最小配置定标:逐任务在 HF 数据集回放上做「配置×成功率」矩阵(见 E68),
-   取满足「单帧优先、成功率回归 ≤0.5pt」的最小 obs_delta_indices/image_resize;按此配置训练/采样。
-D2. planner 资产:32 任务封闭技能库+谓词表+里程碑表(内部构造,待手册核读);
-   Kalman 增益与 κ_conf 在回放上校准(误触发率 ≤δ)。
-D3. 三账户遥测线程:payload/延迟/planner 调用逐条入 I-5 账本;金丝雀发布(继承 R-Grid)。
-D4. 失败演练:断 planner(外部 VLM 不可达)→退 fixed-interval;最小 obs 配置失效→按任务提帧。
+D1. 残差基线校准:32 任务 HF 回放全量 e_q/e_g 统计(自由段分位数→基线);
+    真机校准脚本(并入 E63):静态保持 30s 记 e_q 温漂、夹爪 stall 行为(位置环 or 电流环)、
+    g_obs 对已知宽度物体的读数(三点标定:闭极限/标准块/开极限)。
+D2. 开度先验表:逐任务成功 episodes 开度轨迹统计 → (物体类别→g_open 预设, 闭合时刻, 保压时长);
+    与 VLM 物体类别输出对齐(封闭类别表)。
+D3. 几何资产:G1 URDF 胶囊体化(21 对自碰撞对)+桌面平面标定(4 相机联合)+VLM 目标框→AABB。
+D4. 不变式与响应原语:I1–I5 阈值冻结;碰撞/干扰响应动作原语预编译并单端口金丝雀(R-Grid 模板,N 端口独立进程×N,F163)。
 ```
 
-### 在线阶段(每控制步,chunk 预算内)
+### 在线阶段(每控制步,chunk 预算内;接 R22 e3h_step 骨架)
 
 ```
-def e3h_step(obs, srv):
-    # ---- L4:事件触发分层(认知节能)----
-    xhat, Sigma = kalman_update(obs)                    # 目标状态后验
-    ev = event_flag(xhat, Sigma, obs, frr_state, hit_state)  # 定义 5
-    plan, milestones = planner(ev)                       # e_t=1 才真跑;否则复用
-    K_remaining = milestones_to_scoring_points(plan, done_set)  # 步骤分账
+def csi_step(obs, srv):
+    q_cmd, q_obs = prev_chunk.q, obs.left_arm/right_arm          # S1
+    g_cmd, g_obs = prev_chunk.g, obs.left_gripper/right_gripper  # S2
+    e_tilde = delta_debias(e_q_hist, e_g_hist, W)                 # Δ观测消偏(F171)
+    delta_base = base_residual(obs.lower_body, xi_pred)           # S3
 
-    # ---- L3:VLA + ECS 动作整形(动作/通信节能)----
-    chunk = vla.get_action(obs)                          # frozen 策略逐位不变
-    if phase in (TRANSPORT, FREE):
-        chunk = min_jerk_blend(prev_chunk, chunk, w_blend)   # 边界融合,C_act↓
-        chunk = clamp_amp(chunk, A_max)                       # 与 SMG L1 同一钳
-    # PRECISE 段:不整形,交 R17 VSD/DQC
+    # ---- 接触状态机(定义 8,每步 O(1))----
+    st = contact_fsm(e_tilde, g_obs, g_cmd, dot_g_obs, st_prev)   # FREE/CLOSING/HELD/...
+    ev = emit_events(st, e_tilde, delta_base)                     # E_miss/E_hold/E_slip/E_coll/E_disturb
 
-    # ---- L2/L1:安全与稳定(继承,最高优先级)----
-    h = stab_margin(obs.lower_body, obs.ee_poses)        # 定义 3(R21)
-    if h < THETA3: return frr_resync(obs, srv, ledger)   # L3 急停+重同步
-    if h < THETA1: chunk = clamp(chunk, 0.6)             # L1 钳速
-    if h < THETA2: pivot_bias = crouch(chunk, dz)         # L2:pivot[6]=height(F153 解禁)
-    v_out = mpc_doca_step_global(chunk, O_t_g, v_init, phase, cost_e=C_act_hat)
-    v_out = cbf_qp_guard(v_out, obs, h_stab=h)
-    if gcs.signature(obs) == CONTACT: v_out = 0.0
+    # ---- 预防式几何前扫(候选 chunk 生成后)----
+    cand = vla.get_action(obs)                                    # frozen 策略逐位不变
+    if phase in (TRANSPORT, PRECISE):                             # PRECISE 段步长小,隔步扫描
+        cand = geometry_gated(cand, capsules, table_plane, target_aabb)   # I1/I2 gate
 
-    # ---- L4b:EFE 决策点(仅事件/低置信/不稳/存疑时)----
-    if at_decision_point(ev, vla.confidence, obs):
-        p_ok, p_cat, IG = probe_heads(obs, xhat, anchors)  # 校准头+锚点信息增益
-        if p_cat > EPS_CAT: a = safe_retreat(obs)          # 词典序:安全不可交换
-        else:
-            C_hat = predict_energy(chunk, payload, planner_plan)  # energetic 可预测
-            a = argmax_E[pragmatic(K_remaining) - lambda_e*C_hat + beta_ig*IG]
-            # retry(重抓) / hold(先放稳) / partial(完成可得里程碑) / look(移动看锚点,IG↑)
+    # ---- SHD 运行时不变式(词典序,先于 EFE/R22 层)----
+    cand = stl_guard(cand, I1..I5, phase)                         # 违反→gate/钳制
 
-    # ---- 账本 ----
-    ledger.append((C_act(chunk), C_com(obs,payload), C_cog(planner_ran, heads_ran), r_step))
-    return v_out
+    # ---- 事件驱动的上层响应(接 R22 定义 5 触发池)----
+    if E_coll in ev:   return collision_response(freeze, retreat, reloc, resume_checkpoint)
+    if E_disturb in ev: return disturb_matrix(classify(ev), budget_ms=100)   # 保持/退让/等待/重定位
+    if E_miss in ev:   return retry_grasp(g_open=prior_table[obj_class], attempts_left)
+    if E_slip in ev:   cand = slip_response(cand, mode=hold_then_place)      # 保压/减速/提前放
+
+    # ---- GDSP 开度时序模板(修改的只有 gripper 通道)----
+    cand.g = contact_timing_template(phase, st, g_prior, g_obs)   # 抓取/放置/插类/递接四段
+
+    # ---- 下游不变(继承 R22)----
+    return e3h_downstream(cand, obs, srv)   # min-jerk 整形→MPC-DOCA→CBF→GCS→SMG→账本
 ```
 
-**与既有六层的叠加次序**:
+**与既有七层叠加次序**:
 ```
-事件(定义5) → L4 规划+EFE 决策(R22) → VLA 开环(R17) → VSD 精修(R17) → min-jerk 整形(I-48)
-→ MPC-DOCA(R19) → CBF-QP+h_stab(R18+R21) → GCS 接触兜底(R17) → SMG 三档(R21) → I-5 预算热降级(I-48 记账) → R-Grid 常驻(R21)
+CDS 三源检测+状态机(R23) → SHD 不变式 gate(R23) → 事件层/EFE 决策(R22) → VLA 开环(R17)
+→ GDSP 开度通道(R23) → min-jerk 整形(R22) → MPC-DOCA(R19) → CBF+h_stab(R18+R21) → GCS(R17)
+→ SMG+FRR(R21) → I-5 预算热降级(R22) → R-Grid N 端口常驻(R21+R23 模板)
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| Kalman 目标状态更新 | O(m²),m=目标数(≤10) | 增量式;较 plan-check 每步全扫便宜一个量级 |
-| 事件谓词检查 | O(m·τ) | 查表+阈值,τ=活动子目标数(≤4) |
-| L4 planner(仅事件) | VLM 前向 ~0.2–1s | 事件触发+cooldown ⇒ 均摊每步 ≈ms;F156 报 5–11x 省 |
-| min-jerk 融合 | O(T_a·d) | 一阶低通+边界核,T_a=chunk 长度 |
-| EFE 分类头 | O(1) 前向,<2ms | 继承 E65;epistemic 项复用锚点匹配分,零新增前向 |
-| 三账户账本 | 带外线程 | 不占控制步预算 |
-| 参数/显存 | 零新增可训练参数 | VLM/Kalman/分类头均为冻结组件;策略逐位不变 |
+| S1/S2 残差计算 | O(d),d=16(双臂+双夹爪) | 逐元素减法+滚动中位数;每步 <0.05ms |
+| S3 基座残差 | O(1) | 一步线性预测;每步 <0.1ms |
+| 接触状态机 | O(1) | 查表+窗口计数 |
+| S4 几何前扫 | O(21 对+4 平面/框)×chunk 步 | 胶囊体解析距离;每步 <0.1ms;PRECISE 段隔步扫 |
+| STL 守门 I1–I5 | O(chunk×5) | 逐式阈值比较 <0.1ms |
+| GDSP 开度模板 | O(1) | 查表+相位插值 |
+| 事件响应原语 | 事件时才执行 | 预编译动作,无推理 |
+| 参数/显存 | **零新增可训练参数** | 全部为冻结组件/查表/解析几何 |
 
-**实时性证书**:稳态路径新增 <2ms(事件检查+整形);planner 为事件批处理进 I-5 预算;F154 的最小 obs 配置使视觉编码输入 4→1 帧,延迟下降为主项。
+**实时性证书**:稳态路径新增 <0.5ms;事件响应为预编译原语(≤100ms 预算内,F166);不改变 R22 实时性结论(<2ms)。
 
 ## 6. 正确性论证(命题+论证+实测门)
 
-- **命题 50(事件触发的认知节能与无语义保障)**:planner 调用数 ≤ 每 k 步固定频率基线的 1/k 量级(F156 实测 5–11x);子目标边界检测延迟 ≤2 个规划间隔;误触发(假谓词变化)率 ≤ conformal 控标 δ。证明:谓词变化必要条件是后验更新越界(由 g_τ 的定义);conformal 校准使 P(越界|无变化)≤δ;cooldown c 给出频率上界 1/c;检测延迟上界=残差累积时间,受 Kalman 增益与事件量级约束。实测门 E66。
-- **命题 51(EFE 不劣于 PVA 且能耗不增)**:λ_e,β_ig≥0 时,若 P̂ 校准(ECE<0.05),E[G] 最优决策的期望步骤分 ≥ PVA 决策(同可行动作集);且 λ_e·C 为真实成本时代理偏差随 λ_e 增大而减小。证明:λ_e=β_ig=0 时两决策恒等;energetic 项是代价的正确方向梯度——决策在 argmax 下若偏离,则存在更省钱且同效用动作被 EFE 优先,期望效用损失 ≤ 权重错配偏差,网格敏感性给出「不劣区域」(实测门)。实测门 E67。
-- **命题 52(min-jerk 整形不劣化精度)**:TRANSPORT 段融合后 jerk ↓≥30%,与 VLA 原 chunk 的最大逐维偏差 ≤ ε_blend,相对数据集专家轨迹的 ADE/FDE 不劣化(>ε 的分量被 SMG L1 钳制回安全集)。证明:融合核在边界处权重连续、凸组合保持方向;幅值钳制保证越界分量有界;PRECISE 段不整形(相位门)。实测门 E68。
-- **命题 53(最小通信配置的延迟收益)**:payload 缩减 ≥5x(相对 F154 的 example 默认配置)⇒ 端到端延迟 p99 ↓≥20%、延迟 CV 下降;example_env/run_client 全校验通过(F155 为确定性规则)。证明:msgpack 载荷与图像帧数线性相关(3 相机 4 帧→1 帧);编码输入同比例下降;校验规则有限可枚举,配置在训练期即固定故无分布漂移。实测门 E68。
+- **命题 54(残差检测的必要性与误报界)**:位置控制内环下,任何持续外力矩 τ_ext≠0 必产生非零稳态跟踪残差(K_p·e_q+前馈=τ_ext 平衡)⇒ 「无残差→无接触持续力」的必要性成立;Δ 观测消偏后,基线漂移被中位数窗吸收;连续确认窗口+conformal 阈值给出 P(误报)≤δ_s、检测延迟 ≤T_c·Δt。证明依赖位置控制假设(A68 闸门);若为电流环,S1 失效退 S2/S3/S4(命部门槛三源→两源仍闭环)。实测门 E69。
+- **命题 55(开度三态判定)**:若夹爪为位置控制(g_obs 为编码器实际开度),则夹空时 g_obs 收敛至闭极限、夹住时收敛至物体宽度、滑移时 ġ_obs>ε 持续——三态在 (g_obs*, ġ_obs) 平面上互斥可分;误判率由 D1 三点标定的读数噪声与物体宽度分布给出。**该命题是工作假设的命题化**,真机校准前不声称成立(成熟度:假设级)。实测门 E69+E63。
+- **命题 56(几何守门的零漏检与保守性)**:膨胀 ε 的胶囊体模型下,模型内几何的碰撞漏检率=0(包围体是保守下界);误报率随 ε 单调增,D3 阈值冻结后误报率在回放上可测且 ≤5%(E71 门);对模型外物体(未知干扰物)无承诺,由 S1 反应式兜底。
+- **命题 57(干扰响应的延迟预算)**:由摆率 3.7%/10ms(F166),检测+响应链路延迟 L 的可保持力损失 ≈ 1−exp(−0.00377·L_ms);L=100ms ⇒ 损失 ≈31%,L=50ms ⇒ ≈17%——故检测窗口 T_c·Δt + 原语启动 ≤ 50ms 为设计目标(检测 ≤20ms + 预编译原语 ≤30ms);三源残差信号计算 <0.5ms,预算主要留给确认窗口。实测门 E72。
 
-## 7. 实验设计(E66–E68,全部本地/离线,不占真机)
+## 7. 实验设计(E69–E72,全部本地/离线,不占真机)
 
 | 编号 | 实验 | 方法 | 判定门 |
 |---|---|---|---|
-| E66 | **事件触发分层联调(I-47)**:Kalman+谓词+conformal 实现;32 任务 HF 回放;fixed-interval(k∈{4,8,16})vs event-triggered;里程碑表/语言模板=内部构造 | planner 调用数降 **≥5x**;边界检测延迟 ≤2 规划间隔;误触发率 ≤δ(目标 0.05);伪成功率不降(Δ≤1pt);无死循环(>50 步无事件告警) |
-| E67 | **EFE 决策回放(I-46+)**:E65 回放数据+energetic/epistemic 项;λ_e/β_ig 网格×灾难率/步骤分/延迟;与 PVA-only 对比 | 灾难率 ≤PVA 水平;步骤分 **+≥10%**;ECE<0.05;存在「不劣区域」;能耗指标不增 |
-| E68 | **能耗基准与动作整形(I-48)**:run_server/run_client 配置矩阵(obs_delta_indices×image_resize×chunk_size)测 payload/延迟 p99/CV;数据集回放 min-jerk vs 原始;jerk↓、ADE/FDE、动作离群检测(F149 基线) | payload **↓≥5x**;延迟 p99 ↓≥20%;jerk ↓≥30%;精准段 ADE 劣化 ≤10%;回放成功率 Δ≤0.5pt |
+| E69 | **残差信号校准(I-50,0.5 GPU·天)**:32 任务 HF 回放全量 e_q/e_g/ġ_obs 统计;「动作-后续帧视觉变化」自监督标注疑似接触段;Δ 消偏+conformal 阈值;AUC 与误报/漏报曲线;真机三点标定脚本并入 E63 | e_q AUC **≥0.9**(A68);开度三态可分(A69,真机前以回放代理指标预判);误报率 ≤5% |
+| E70 | **开度先验与接触时序(I-51,0.3 GPU·天)**:逐任务成功 episodes 的开度轨迹聚类→先验表;双手递接相位差统计;四段时序模板 v1(内部构造) | 先验表覆盖 ≥28/32 任务;回放重抓率 ↓≥15%、抓取段成功率 +≥2pt(A70) |
+| E71 | **安全守门回放(I-52,0.4 GPU·天)**:胶囊体+平面+AABB 前扫 vs 回放标注(自监督);STL 违规统计(SBU/VSI 式,内部构造);碰撞响应协议状态机回放(复用 R21 FRR 设施) | 自碰撞误报 ≤5%、模型内漏检=0(命题 56);gate 后回放成功率 Δ≤1pt;响应协议使碰撞后丢分 ≤ 无协议基线 1/2 |
+| E72 | **人为干扰协议推演(HIT+,0.2 GPU·天)**:推挤/抢物/遮挡注入回放;检测延迟分布;响应矩阵(保持/退让/等待/重定位)的跌倒率-丢分率权衡;延迟预算按 F166 校验 | 检测延迟 ≤100ms、目标 ≤50ms(A71);误响应率 ≤5%;推挤后跌倒率 ≤ 无协议基线 1/2 |
 
-> 与 E63–E65(R21,1.8 GPU·天)分周排队;E66–E68 合计 **1.9 GPU·天**,均不依赖官方评测时段与真机。
+> 与 E63–E68(R21–R22,3.7 GPU·天)分周排队;E69–E72 合计 **1.4 GPU·天**,均不依赖官方评测时段与真机。
 
-## 8. 风险登记簿 v22(增量,继承 R21)
+## 8. 风险登记簿 v23(增量,继承 R22)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-ET-1 谓词误触发/潮汐** | 假事件→planner 频繁唤醒→延迟离群,撞 F149 可信度条款 | conformal 阈值(δ=0.05)+cooldown+迟滞(连续 2 帧确认);E66 潮汐检测;退路 fixed-interval+cooldown;最终关闭 L4 |
-| **R-HP-1 规划器幻觉子目标** | 里程碑偏离评分点结构 | 封闭技能库+封闭谓词表(词表外输出拒绝);TVS/VAST 任务特征校验;里程碑=内部构造,手册核读后回填 |
-| **R-EFE-1 三项权重失调** | 同时丢鲁棒性与分数 | λ_e=β_ig=0 严格退回 PVA;E67 网格给不劣区域;词典序安全兜底;调参期只回放不上真机 |
-| **R-ECS-1 整形滞后精准段** | PRECISE 段精度被平滑吃掉 | 相位门(仅 TRANSPORT/FREE 整形);SMG L1 钳制保护;E68 精准段 ADE 门 |
-| **R-ECS-2 最小 obs 配置丢信息** | 回放/真机成功率回归 | D1 配置矩阵逐任务定标;按任务门控(精准段提帧);最坏退回 example 默认配置 |
-| **R-REPORT-1 榜单空窗+规则未核读** | 里程碑/语言模板与官方得分点不符 | 手册人工核读为下轮首任务;taxonomy 标注「内部构造」;leaderboard 发布后回填 |
-| **R-ROS-1/R-SMG-1(降级)/R-FRR-1/R-PVA-1/R-MPC-*/R-VAST-*(R21 继承)** | 继承不变 | 继承不变;R-SMG-1 主风险因 F153 降级为「量程标定」,并入 E63 |
+| **R-CDS-1 残差基线漂移** | 温漂/负载变化使「正常残差」基线漂移→误报或漏检 | Δ 观测消偏(滚动中位数,F171)+按任务/相位分段基线;E69 全量校准;退路:只留 S2 开度源+S4 几何 |
+| **R-CDS-2 位置控制假设不成立** | S1 物理链条断裂(A69 电流环行为不同) | 真机三点标定并入 E63 先行;S2/S3/S4 与 S1 解耦,S1 失效仍闭环;最终退路:纯几何+时间基线 |
+| **R-GDSP-1 开度残差解释歧义** | 夹住软物 vs 夹空半程混淆 | 双信号交叉(g_obs 稳态×视觉夹爪区域变化);先验表按物体类别门控;退路:时间基线开度 |
+| **R-SHD-1 几何模型误差反噬** | URDF/场景误差→误 gate 正常动作→丢分 | 保守包围体+仅大位移 gate+误报率门(E71 ≤5%,gate 后成功率 Δ≤1pt);退路:只留 I3/I4(持有+精准段) |
+| **R-HIT+-1 干扰误判丢分** | 正常接触被判干扰→过度退让 | 幅值分级+三帧确认+响应矩阵按幅度;退路:只检测记录不主动响应(R21 FRR 兜底) |
+| **R-NPORT-1 N 端口并发隔离** | 共享模型并发阻塞→延迟离群撞 F163 可信度条款 | 独立进程×N 模板(R-Grid 金丝雀逐端口);退路:小 N 时全独立进程 |
+| **R-REPORT-1/R-ET-1/R-EFE-1/R-ECS-1/R-ECS-2 等(R21–R22 继承)** | 继承不变 | 继承不变;I-49 报告新增安全 taxonomy 章节(R-SHD 审计产物并入) |
 
 ## 9. 创新点清单(持续迭代)
 
 ### 9.1 全清单账本(计数契约,跨轮保留)
 
-- **I-1~I-43**:R1–R20 明细继承(活跃数 31);**I-44 R-Grid、I-45 SMG+FRR、I-46(PVA→EFE 决策核)**:R21 新增;I-47/I-48/I-49 本轮新增。
-- **计数**:活跃 **37**(P0 11 / P1 24 / P2 2);冻结 **2**(I-22/I-27);无废弃;I-46 为升级项不重复计数。
-- **已知项当前状态**(一行):I-5 预算账本→已扩展为三账户能耗账本;I-28 PSV/I-31 GCS/I-35 HIT/I-40 TVS→不变,HIT 新增事件信号出口;I-41 CBF-QP→不变(+h_stab 列);I-42 MPC-DOCA→不变(+能耗代价列接口);I-43 VAST→新增 epistemic 度量用途(锚点信息增益);I-44 R-Grid→新增三账户遥测;I-45 SMG+FRR→pivot height/vx/vy 通道解禁(F153);I-46→EFE 决策核;I-47/I-48/I-49→本轮新项(明细见 9.2)。
+- **I-1~I-43**:R1–R20 明细继承(活跃数 31);I-44~I-46:R21 新增/R22 升级;I-47~I-49:R22 新增;**I-50/I-51/I-52 本轮新增**;I-35 HIT→HIT+ 升级(不占计数)。
+- **计数**:活跃 **40**(P0 13 / P1 25 / P2 2);冻结 **2**(I-22/I-27);无废弃;I-35/I-46 为升级项不重复计数。
+- **已知项当前状态**(一行):I-5 三账户账本→新增「接触事件计数」维度;I-31 GCS/I-41 CBF/I-42 MPC-DOCA→不变,获 SHD gate 上游输入;I-35 HIT→**HIT+**(三分类+延迟预算+响应矩阵);I-40 TVS→与遮挡分类联动;I-43 VAST→碰撞重定位入口;I-44 R-Grid→N 端口独立进程模板(F163);I-45 SMG/FRR→开度残差/滑移信号出口;I-46 EFE→决策点条件增加 E_slip/E_hold;I-47 HP-RP→谓词表新增接触谓词(HELD/SLIPPING);I-48 ECS→不变;I-49 TR-UB→新增安全 taxonomy 章节(SBU/VSI 式审计产物)。
 
 ### 9.2 本轮明细(六字段:动机/与现有方案差异/技术可行性/所需资源/落地步骤/风险)
 
-**I-47 HP-RP 事件触发分层规划(P1,本轮主押注)**
-- 动机:P-73(长程任务步骤分无从兑现)+P-72(固定频率认知浪费)。
-- 差异:相对 SEER(F156,仿真基准+ planner/VLA 混合),本项首次把「事件触发分层」落到 **G1 真机+远程 msgpack API+pivot/height  actuation+可信度条款(F149)** 约束下,且里程碑结构对齐「得分点满分 100」评分(F144);相对 MIRA(F157)不重训、只用冻结 VLM,兼容零新增可训练参数红线。
-- 可行性:Kalman+谓词+conformal 均为成熟组件;VLM 冻结调用可本地;SEER 5–11x 收益有三基准复现。
-- 资源:数据=32 任务 HF 回放+里程碑表(内部构造);算力=0.8 GPU·天(E66)+VLM 推理(事件级);接口=仅用既有 obs 键,无新键。
-- 步骤:D1 技能库/谓词表→D2 Kalman/conformal 校准→E66 回放矩阵→事件阈值冻结→真机前联调(与 E63 合并)。
-- 风险:R-ET-1/R-HP-1;退路 fixed-interval+cooldown→关闭 L4(成熟度:组件级成熟,集成未验证)。
+**I-50 CDS 碰撞检测三源信号(P0,本轮主押注)**
+- 动机:P-75(触觉盲——夹住与否零信息)+P-76(碰撞/干扰不可观测);F163 观测目录空白处。
+- 差异:相对 CoFreeVLA(F169,学习式风险估计器,需训练),本项零训练、以位置控制残差的物理链条(K_p·e_q≈τ_ext)替代学习;相对 FORGE(F165,MO+学习修正),取其 MO 思想但用「指令-实际残差」这个更简单的可观测代理(无需惯量模型);首次把 momentum-observer 类信号用于 **VLA 评测的事件触发与抓取判定**,并与 R21 FRR/R22 事件层共用信号池。
+- 可行性:纯观测算术(残差+中位数消偏+conformal 阈值);FORGE 在 G1 部署可行(F165);HBY 提供延迟预算物理依据(F166)。
+- 资源:数据=32 任务 HF 回放(残差统计)+真机三点标定(E63 内);算力=0.5 GPU·天(E69);接口=仅用既有 obs 键,无新键。
+- 步骤:E69 残差校准→状态机+事件出口接线(R22 定义 5 触发池)→真机标定(E63)→阈值冻结进金丝雀。
+- 风险:R-CDS-1/R-CDS-2;退路=只留 S2+S4(成熟度:物理链条清晰,位置控制假设待验证)。
 
-**I-48 ECS 能耗调度(P0)**
-- 动机:P-72(通信/推理能耗无账本)+P-74(动作粗放)+F149 可信度条款+F154 的 1.3MB 默认载荷。
-- 差异:相对「延迟优化即砍模型」类工程实践,本项把动作/通信/认知三账户统一进 I-5 账本并挂接 EFE energetic 项——**节能从运维指标升格为决策变量**;min-jerk 整形借鉴 REPAIR/IROS'24 的 jerk 度量(F161)但只作推理时形状变换,不重训。
-- 可行性:obs 配置受 example_env 硬校验(F155),完全本地可测;整形为确定性算子。
-- 资源:数据=HF 回放(配置矩阵);算力=0.6 GPU·天(E68);接口=metadata 层(obs_delta_indices/image_resize/action_chunk_size)即可兑现。
-- 步骤:D1 配置矩阵定标→min-jerk 算子(相位门)→E68 三判据(payload/延迟/jerk)→冻结配置进 R-Grid 金丝雀。
-- 风险:R-ECS-1/R-ECS-2;退路=只留最小 obs 配置→回 example 默认配置(成熟度:工程级成熟)。
+**I-51 GDSP 夹爪灵巧性(P0)**
+- 动机:P-77(Dex1 1-DoF+开环 chunk 的接触断层);F164 锁死硬件;细长物体与插类任务的失败模式。
+- 差异:相对「换灵巧手/手内重抓」类方案,本项承认 1-DoF 事实,把灵巧性转译为**接触状态推断(I-50 S2)+开度先验+接触时序**三件纯软件的事;相对 VLA 端到端学夹爪时序,本项用 32k 演示统计出的显式先验表,可解释、可回滚、零训练。
+- 可行性:32×~1k episodes 是现成统计源(F164);只修改 gripper 通道,与 VLA joint/ee 输出解耦;回放即可验证(A70)。
+- 资源:数据=HF 回放开度轨迹;算力=0.3 GPU·天(E70);接口=action.left/right_gripper 通道(既有键)。
+- 步骤:E70 先验表+时序模板→与 I-50 状态机联动(E_miss→retry 用先验开度)→回放 A/B(带/不带 GDSP)→冻结。
+- 风险:R-GDSP-1;退路=全局默认开度→数据集众数(成熟度:统计工程,直接可做)。
 
-**I-46+ EFE 决策核(PVA 升级,不计新项)**
-- 动机:P-71(R21)+三灵感词共振:需要「值不值」的统一判据。
-- 差异:相对 PVA(仅 pragmatic+risk),增加 energetic(可预测)与 epistemic(锚点信息增益)两项;相对主动推断文献(F162 的 deep AIF 世界模型重训),本项零训练、分量用校准头与锚点匹配分估计——把自由能原理降维成推理时决策规则。
-- 可行性:P̂ 头继承 E65;energetic 项由 payload/planner 计划解析可得;epistemic 项复用 VAST 锚点分。
-- 资源:数据=E65 回放;算力=0.5 GPU·天(E67);接口=无。
-- 步骤:E67 权重网格→λ_e/β_ig 冻结→决策点接入 E3H 主循环。
-- 风险:R-EFE-1;退路 λ_e=β_ig=0→PVA→贪心(成熟度:中,权重敏感性未知)。
+**I-52 SHD 安全守门与审计(P1)**
+- 动机:P-76(跌倒/打翻=0 分假设下安全层是分数保险);F167 的现成方法论。
+- 差异:相对 SafeVLA(F168,CMDP 重训对齐),本项零训练、以 STL 风格不变式+预编译响应原语在推理时实现;相对「安全=保守」的朴素做法,本项按**词典序只拦灾难不拦得分动作**,并以 SBU/VSI 指标量化「成功但不安全」率进 I-49 报告;碰撞响应协议与 R21 FRR/R20 VAST/R22 里程碑检查点共用数据结构(零重复建设)。
+- 可行性:不变式为逐式阈值比较;响应原语预编译;审计复用评测日志。
+- 资源:数据=回放+评测日志;算力=0.4 GPU·天(E71);接口=动作 gate(无新键)。
+- 步骤:D3 几何资产→I1–I5 阈值冻结→E71 回放门→协议状态机联调(与 E63 合并)→审计进 I-49。
+- 风险:R-SHD-1;退路=只留 I3/I4(成熟度:组件成熟,集成待验证)。
 
-**I-49 TR-UB 技术报告与错误 taxonomy(P2)**
-- 动机:「论文创新点」灵感词的落地;F159 首发空间。
-- 差异:不同于赛后系统描述型报告,本报告以 **EFE 方法论为主线+32×5 错误 taxonomy+三账户能耗实证**组织,命题 50–53 与 E66–E68 消融为可复现证据链。
-- 可行性:证据全部来自既有实验(E63–E68+真机评测记录),零额外算力。
-- 资源:数据=回放/真机日志;算力=0;接口=GitHub 开源(模板已存在)。
-- 步骤:taxonomy 编码规范→评测日志结构化(每 episode 记录层级/事件/能耗)→报告撰写→与 submission 仓库解耦发布。
-- 风险:R-REPORT-1(榜单空窗/规则未核读→结论时效性);退路:标注「内部构造+待核读」,发布降级为预印本。
+**I-35→HIT+ 人为干扰检测与响应(升级,不占新项)**
+- 动机:第 5 类泛化场景=人为干扰;F166 给出 100ms 物理预算。
+- 差异:相对原 HIT 遥测,新增三分类(轻推/抢物/遮挡:抢物=S2 突变+视觉目标消失,遮挡=视觉嵌入置信降,轻推=S3)、响应矩阵(保持/退让/等待/重定位)与延迟预算约束(检测 ≤20ms+预编译原语 ≤30ms)。
+- 可行性:三分类信号全部来自 I-50 三源+既有 TVS;响应为预编译原语。
+- 资源:算力=0.2 GPU·天(E72);接口=无新键。
+- 步骤:E72 注入推演→响应矩阵冻结→与 FRR 兜底衔接。
+- 风险:R-HIT+-1;退路=只检测不响应(成熟度:中)。
 
-**I-45/I-44/I-5/I-43/I-40/I-35 接口升级(本轮)**
-- 动机:F153(pivot 语义解禁)+三账户账本落地。
-- 差异:非新模块,只做「接线」:SMG L2 用 pivot[6],L1 增加 pivot[0:3] 底盘冻结通道;R-Grid/I-5 账本扩展三账户;VAST 新增 epistemic 用途;HIT 新增事件标志出口;TVS 与里程碑对齐。
-- 可行性:全部为既有模块的字段/信号扩展,不改结构。
-- 资源:算力=0(随 E63/E66 联调);接口=无新键。
-- 步骤:随 E66/E68 一并接线;单端口金丝雀验证。
-- 风险:继承 R-ET-1/R-ECS-2;退路=逐字段关断。
+**I-44/I-45/I-46/I-47/I-49 接口升级(本轮)**
+- 动机:F163(N 端口/互斥控制空间/可信度强事实)+残差信号分发。
+- 差异:接线级:R-Grid 获 N 端口独立进程模板;SMG/FRR 获开度残差出口;EFE 决策点条件增加 E_slip/E_hold;HP-RP 谓词表新增接触谓词;I-49 新增安全 taxonomy 章节。
+- 可行性:既有模块字段/信号扩展。
+- 资源:算力=0(随 E69/E71 联调);接口=无新键。
+- 步骤:随 E69/E71 接线;单端口金丝雀。
+- 风险:继承;退路=逐字段关断。
 
 ## 10. 本轮结论
 
-**一句话押注**:R17–R21 五层全保留,本轮主押注 **I-47 HP-RP——事件触发分层规划**:用 Kalman 谓词+conformal 控制把「认知能耗」降 5–11x(SEER 实测,F156),同时把 32 任务的步骤分结构(F144)转成可兑现的里程碑检查点,直接进攻长程任务(头部成功率<30% 假设下步骤分是最大分差来源);I-48 ECS 作为零风险 P0 工程孪生(最小 obs 配置+min-jerk 整形,兑现 F149/F154 的延迟与可信度面)同步落地;I-46 升级为 EFE 决策核统一三者;I-49 把整套方法固化为可发表证据链(arXiv 零 UniBot 先例,F159)。
+**一句话押注**:R17–R22 七层全保留,本轮主押注 **I-50 CDS——无力反馈三源残差接触/碰撞检测**:官方观测目录(F163)锁死了传感通道,但位置控制平台免费送出 e_q/e_g/δ_base 三类代理触觉,零训练零新增传感器,同时喂三条线——「灵巧手」(S2 开度三态=抓取成功判定+滑移前兆,直连所有任务第一步)、「安全性」(S1/S3=碰撞与推挤检测,SHD 守门+响应协议按 F166 的 100ms 预算)、「碰撞检测」(S4 几何前扫+三源反应兜底);孪生 P0 **I-51 GDSP**(开度先验表+接触时序模板,纯统计直接提升抓取段成功率)同步落地;I-52 SHD 以词典序守门把灾难率压近零并把 SBU/VSI 式审计并入 I-49 报告(arXiv 零 UniBot 先例维持,F159)。
 
-**最大风险**:事件误触发引发 planner 潮汐→延迟离群撞 F149 可信度条款(R-ET-1);EFE 三项权重失调(R-EFE-1);min-jerk 在 PRECISE 段滞后(R-ECS-1)。**可观测前兆**:E66 中连续 replan/谓词抖动、>50 步无事件;E67 中 λ_e 增大时步骤分掉 >5%;E68 中精准段 ADE 劣化 >10% 或最小 obs 配置回放成功率降 >0.5pt。退路:ET-RP→fixed-interval+cooldown;ECS→只留最小 obs 配置;EFE→λ_e=β_ig=0 回 PVA;最终共同退路=R21 韧性栈+R17–R20 原样。
+**最大风险**:位置控制假设不成立使 S1 链条断裂(R-CDS-2,真机三点标定先行);几何守门误报反噬分数(R-SHD-1,误报率 ≤5% 硬门);干扰误判过度退让(R-HIT+-1,只检测兜底)。**可观测前兆**:E69 中 e_q AUC<0.8 或三态混叠;E71 中 gate 后回放成功率降 >1pt;E72 中误响应率 >10%。退路:残差只留开度源;几何只 gate 大位移;干扰只检测不响应;最终共同退路=R22 E³-H 栈+R21 韧性栈原样。
 <!-- ARTIFACT:END -->
