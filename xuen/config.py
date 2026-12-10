@@ -77,6 +77,7 @@ class Config:
 
 
 def _parse_str(value: Any, key: str | None = None) -> str:
+    _reject_non_text(value, key or "字段")
     if not isinstance(value, str):
         raise ValueError(f"{key or '字段'} 必须是字符串")
     return value
@@ -528,6 +529,9 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
-    if value is None or isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
-        raise ValueError("workspace 必须是字符串")
-    return str(value).strip()
+    _reject_non_text(value, "workspace")
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError("workspace 必须是字符串")

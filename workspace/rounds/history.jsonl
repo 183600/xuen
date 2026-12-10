@@ -9328,3 +9328,6 @@
 {"event": "verdict", "id": "20261210-173632-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-10 17:37:28"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-10 17:54:30"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-10 18:21:10"}
+{"event": "candidate", "id": "20261210-184223-r1", "round": 1, "corrupt": true, "ts": "2026-12-10 18:42:23"}
+{"event": "verdict", "id": "20261210-184223-r1", "round": 1, "verifier": "guard", "score": null, "result": "rejected", "reason": "区块标记缺失或损坏，无法安全读取", "ts": "2026-12-10 18:42:23"}
+{"event": "restored", "round": 1, "why": "结构损坏", "best": "20261210-173632-r1", "changed": ["idea", "artifact"], "ts": "2026-12-10 18:42:23"}
