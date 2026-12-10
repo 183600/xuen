@@ -529,10 +529,11 @@ def _parse_workspace(value: Any) -> str:
             A stripped string representing the workspace path.
 
     Raises:
-        ValueError: If the value is not a scalar (list/dict/bytes/set),
-            so it can never be str()-ed into a Python repr.
+        ValueError: If value is a structured/non-text YAML node (list, dict,
+            !!binary, !!set, ...) that would otherwise be str()'d into a
+            Python repr such as "[]", "{'ws'}" or "b'ws'".
     """
     _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
+    if not isinstance(value, (str, int, float)):
         raise ValueError("workspace 必须是字符串")
     return str(value).strip()

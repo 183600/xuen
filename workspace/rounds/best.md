@@ -3,246 +3,310 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# UB-V3-RL21 参赛创新研究(灵感循环 R21 · ROS / 跌倒恢复 / 价值对齐)· session v3 · 第 21 轮
+# UB-V3-RL22 参赛创新研究(灵感循环 R22 · 能耗优化 / 分层规划 / 论文创新点)· session v3 · 第 22 轮
 
-**本轮随机灵感词**:ROS、跌倒恢复、价值对齐
-**上一轮基础**:UB-V3-RL20(灵感词:指令泛化、视觉定位、语音合成)。事实库 F1–F143、痛点 P-1~P-68、清单 I-1~I-43(31 项活跃、2 冻结)、假设 A1–A61、协议 E0–E62、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
-**本轮新增判断**:R20 的 VAST 解决了「跨场景指令语义」,但整个 R17–R20 技术栈仍缺一条**韧性轴**:①服务层——N 端口裸奔,单端口故障=该机器人整轮计 0 分(乘数型损失);②物理层——干扰场景下失衡/跌倒无守卫,且评测动作空间不含全身运动指令,跌倒后策略无法主动恢复(F152);③决策层——策略的风险偏好未与「成功率+步骤分」评分结构对齐,低成功率时的冒险尝试会打翻物体、损失已得步骤分(F144)。三个新灵感词恰好各补一层:**ROS**→服务编排韧性(I-44 R-Grid);**跌倒恢复**→物理韧性(I-45 SMG+FRR,预防为主+跌后重同步);**价值对齐**→决策韧性(I-46 PVA,推理时评分对齐)。统一主题:**Episode 生命周期韧性**——服务不挂、身体不跌、决策不赌。R17–R20 全保留,零新增可训练参数,不触碰接口边界。
+**本轮随机灵感词**:能耗优化、分层规划、论文创新点
+**上一轮基础**:UB-V3-RL21(灵感词:ROS/跌倒恢复/价值对齐)。事实库 F1–F152、痛点 P-1~P-71、清单 I-1~I-46(34 项活跃、2 冻结)、假设 A1–A64、协议 E0–E62、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R20 完整记录,本轮记 **R21**。
+**UniBot 指认**:2026-12-10 检索确认——用户所指=**宇树科技 UniBot 世界挑战赛**(unibot.unitree.com;HF unitreerobotics/unibot-v1-challenge-dataset;GitHub unitreerobotics/unibot_submission 三源互证)。arXiv 同名 "UniBot" 仅一篇以太坊授权安全论文(2611.35851),与本任务无关,排除。
+
+**本轮新增判断(核心)**:R21 补齐了「Episode 生命周期韧性」(服务不挂/身体不跌/决策不赌),但整个 R17–R21 栈仍缺一条**效率轴**:①决策层——高层推理与辅助模块按固定频率全量运行,认知能耗浪费(SEER 实测:98.8% 的 planner 推理重复当前子目标,74% 的子目标切换早于完成,F156);②接口层——观测请求未最小化(官方 example 默认 3 相机×4 帧堆叠 ≈1.3MB/次,F154),直接冲击 F149 可信度条款(延迟与波动是显式评分面);③长程任务——FoldTowel/ZipUp/PackBag/SpellRobot 等多阶段任务无子目标分解与完成判定,步骤分(F144 的 100 分得分点结构)无法转成可兑现的中间检查点。三个新灵感词恰好构成同一条轴的三个面:**分层规划**=结构骨架(谁在什么时候花)、**能耗优化**=目标函数(花多少划算)、**论文创新点**=封装方式(用 EFE 期望自由能 pragmatic−energetic+epistemic 一页纸统一 R17–R21,并以消融实验作为可发表证据链)。统一主题:**能量经济——把每一单位能耗花在得分点上**。
+
+**重大更新:R21 最大风险已解除**——数据集卡披露 `action.pivot[7]=(vx,vy,angle_z,pivot_3,pivot_4,pivot_5,height)`(F153):R21 工作假设「pivot 含躯干高度分量」升级为强事实,SMG 的 L2「降重心」档可直接驱 `pivot[6]=height`,vx/vy 通道可做底盘运动冻结;`pivot_3~5` 语义仍未知(降级为低风险项)。风险登记簿 R-SMG-1 主风险消解,只留「安全量程标定」(并入 E63)。
+
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R21 完整记录,本轮记 **R22**。
 
 ## 0. 本轮方法
 
-1. **增量核实(R21 外部核查,检索日期 2026-12-10,来源见产物区 F144–F152)**:本轮为历轮外部信息增量最大的一轮——①参赛手册链接已暴露(F130 遗留问题解决):中文 scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh,英文同站 ZNHIdaGx0oPOlBxNVxkcswqqnnh;正文为 JS 渲染未能离线抓取,标注待人工核读;②32 任务清单实锤:HF 集合恰好 32 个任务数据集(G1_Dex1_ArrangePlates…G1_Dex1_ZipUp),与官网「32 任务/32000 演示/169 小时」吻合;③提交接口全文披露(README §1–§6);④N 端口部署与可信度条款(§5/§6)。leaderboard 仍「Coming Soon」(F143 维持)。
+1. **增量核实(R22 外部核查,检索日期 2026-12-10,来源见产物区 F153–F162)**:①榜单页/首页/runs 复核仍「Coming Soon」(F160,维持 F143),注册方式=邮件申请,无公开日程;②HF 集合 32 个任务数据集实锤(与官网 32/32000/169 吻合),逐个数据集~1k episodes/30fps/LeRobot v3.0/AV1 480×640;③**数据集卡披露 pivot/base_command/gripper/全身状态语义**(F153),解除 R21 pivot 未知风险;④submission 仓库 example_env.py 校验规则与 example_policy.py 默认观测配置全文到手(F154/F155),证明「最小 obs 配置+延迟基准」可完全本地复现;⑤文献侧定位 SEER(事件触发,F156)、MIRA(进度预测,F157)、MuscleMan(G1 热/力矩极限与 CBF 滤子,F158)、REPAIR/IROS 演示质量(jerk 度量,F161)、主动推断分层世界模型+SpikeFlowVLA(对标,F162);⑥arXiv 检索 all:"UniBot" 仅 1 条无关论文(F159)→ UniBot 公开技术报告首发空间真实存在;⑦GitHub 组织今日(2026-12-10)新建 unitreerobotics/unifolm-decoupled-wbt(G1 29-DoF 解耦全身遥操 for UnifoLM-WLA),unitree_rl_mjlab 今日仍有提交(F159)——数据采集与仿真的外部杠杆已就位。
 2. **词汇交叉**:
-   - **ROS**:保留「ROS2 作为选手侧部署编排层:lifecycle 节点管理 N 端口服务、看门狗自动重启、延迟遥测进 I-5 预算账本、金丝雀发布」;弃用「ROS2 作为控制总线/传感总线(评测接口被 PolicyService msgpack+websockets 限定,ROS2 官方包不支持 G1)」。
-   - **跌倒恢复**:保留「预防性稳定守卫 SMG(lower_body/ee 姿态变化率无模型探测,三档响应:钳速→pivot 降重心→急停;h_stab 并入 CBF-QP)+跌后重同步 FRR(位姿突变检测→清动作队列与 VLA 历史→VAST 锚点重定位→从最后安全检查点续跑)」;弃用「调用 G1 内置跌倒恢复固件(评测动作空间无全身运动指令,策略不可达)」。
-   - **价值对齐**:保留「推理时评分对齐 PVA:以得分点期望效用替代二元尝试/放弃,灾难代价词典序无穷大,安全不可用成功率交换;P(success)/P(catastrophe) 用演示数据离线校准的轻量分类头(校准决策参数,非策略参数,合规)」;弃用「RLHF/偏好强化学习重训(ConRFT/PA-RL 类,需训练+真机代价,违反零新增可训练参数红线)」。
-   - **三词共振**:ROS 网格=服务层韧性、SMG+FRR=物理层韧性、PVA=决策层韧性;三层共用 I-5 预算、I-31 GCS、I-35 HIT、I-41/42 CBF/MPC、I-43 VAST 锚点资产池,构成「Episode 生命周期韧性」统一框架,零新增传感器/参数/云端。
-3. **深化**:新增 I-44 R-Grid(P0)、I-45 SMG+FRR(P1)、I-46 PVA(P1);I-5 预算、I-28 PSV、I-31 GCS、I-35 HIT、I-40 TVS、I-43 VAST 接口升级;活跃 31→**34 项**(P0 10,P1 23,P2 1;冻结 2 维持)。
-4. **修剪**:维持冻结 I-22/I-27;I-43 VAST 全保留且获 FRR 第二用途(跨跌倒/干扰的场景重锚定);不废弃任何既有项。
+   - **能耗优化**:保留「三账户能耗——动作(jerk/幅值/热 pacing)、通信(payload/延迟,最小 obs_delta_indices+按相机 image_resize)、认知(planner 调用/辅助头前向次数),全部计入 I-5 预算账本,由 EFE 的 energetic 项统一调度」;弃用「SpikeFlowVLA 式重训高效架构(需重训 VLA,违反零新增可训练参数红线,仅作论文对标,F162)」「硬件级功耗优化(评测无功率指标,不产生分数)」。理由:三账户都能折算进 F149 可信度条款与成功率/步骤分,且均可推理时/接口层兑现,零训练。
+   - **分层规划**:保留「L4 事件触发慢规划器(frozen VLM+封闭技能库+Kalman 目标状态+目标谓词+conformal 误触发控制,SEER 式,F156)+L3 VLA 执行+里程碑检查点(步骤分的落地机制,借 MIRA 进度预测思想,F157)」;弃用「端到端分层重训(Gaia-VLA/RoVLA 类,违反红线)」「行为树硬编码 32 任务(泛化场景下脆弱,与 HIT/VAST 冲突)」。理由:SEER 证明固定频率重规划 98.8% 冗余,事件触发训练无关、与 R21 FRR/PVA 天然共用触发信号。
+   - **论文创新点**:保留「以 EFE(期望自由能)统一封装 + UniBot-V1 错误 taxonomy 技术报告(I-49);citable claims=命题 50–53,证据=E66–E68 消融」;弃用「为发论文加不影响分数的模块(一切以榜单为先)」「RLHF/偏好微调(违反红线)」。理由:arXiv 零 UniBot 先例(F159),报告是工程系统转成可辩护贡献的唯一途径,且不占真机预算。
+   - **三词共振**:分层规划回答「谁在什么时候花」,能耗优化回答「花多少划算」,论文创新点回答「为什么这样花是对的(EFE 一页纸+消融表)」;三者共用 R21 的触发信号池(FRR/HIT/低置信/位姿突变)与 I-5 预算账本。
+3. **深化**:新增 **I-47 HP-RP(P1,本轮主押注)**、**I-48 ECS(P0)**、**I-49 TR-UB(P2)**;**I-46 PVA 升级为 EFE 决策核**(+energetic/−epistemic 项,不计新项);I-45 接口升级(pivot height/vx/vy 通道解禁)、I-44/I-5 遥测扩展(三账户)、I-43 VAST 获 epistemic 用途(锚点信息增益)、I-40 TVS/I-35 HIT 提供事件信号;活跃 34→**37 项**(P0 11,P1 24,P2 2;冻结 2 维持)。
+4. **修剪**:维持冻结 I-22/I-27;重训类灵感(SpikeFlowVLA/Gaia-VLA/RoVLA/REPAIR)全部降级为「论文对标/预算开闸后的备选训练策略」,不占本轮实现位;无既有项废弃。
 
-## 1. 新增痛点(P-69~P-71,接 R20 的 P-1~P-68)
+## 1. 新增痛点(P-72~P-74,接 R21 的 P-1~P-71)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-69 服务单点故障** | 评测跨 N 台真机、开 8765 起连续 N 端口(F148);延迟波动/动作异常影响可信度评分(F149) | 一个端口进程崩溃/无响应=该机器人全部 episode 计 0;无看门狗、无延迟遥测、无故障演练,是榜单上最大的乘数型损失 |
-| **P-70 失衡与跌倒无守卫** | 观测含 lower_body[15]、动作含 pivot[7] 但未被利用(F150);评测动作空间无全身运动指令,跌倒后策略无法主动恢复(F152);人为干扰是 5 类泛化场景之一 | 大负载搬运/干扰推搡导致的失衡直接判死 episode;既有安全层(I-41 CBF)只管避障不管自身稳定性;跌倒后无重同步机制,即使本体固件自起身,策略侧 VLA 历史与场景认知已全部失效 |
-| **P-71 冒险尝试的负期望** | 评分=成功率+步骤分,每任务有得分点结构满分 100(F144) | 成功率低时策略倾向冒险硬试,打翻物体=既丢已得步骤分又可能砸坏场景;缺乏与「得分点期望效用」对齐的风险决策层;二元尝试/放弃没有中间选项(保住部分得分) |
+| **P-72 认知与通信能耗无度量、无调度** | 官方 example 默认请求 3 相机×4 帧堆叠 ≈1.3MB/次载荷(F154);SEER 分析 98.8% planner 推理冗余、5–11x 可省(F156);F149 把延迟及其波动列为可信度评分面 | 三账户能耗各自浪费但无人记账:planner 固定频率唤醒→延迟离群风险;obs 未最小化→payload 与视觉编码输入 4 倍冗余;辅助头每步全扫→挤占 I-5 预算。没有能量账本,「哪里慢/哪里不稳」无法归因 |
+| **P-73 长程任务无显式分层,步骤分无从兑现** | 32 任务含 FoldTowel/ZipUp/PackBag/SpellRobot 等长程多阶段任务(F146);任务卡带「得分点(满分 100)Scoring Steps」结构(F144);MIRA 证明进度预测对长程任务关键(F157) | 无子目标分解→无法把得分点结构转成中间检查点;无完成判定→局部失败无恢复点(与 P-70/FRR 天然耦合);二元成败丢光已得步骤分,头部成功率<30%(工作假设)时步骤分差距被进一步放大 |
+| **P-74 动作粗放带来物理能耗代价** | VLA chunk 直接执行,无 jerk/幅值/热 pacing 整形;MuscleMan 证明 G1 类平台持续负载会因关节热极限中途关机(F158);Dex1 夹爪开度 5.5–0 无力度剖面对比(F153);IROS'24 用 jerk/manipulability 刻画演示质量(F161) | 大幅值/高频抖动→打翻、失衡、热疲劳三类失败;热 fatigue 在 UniBot 这种连续评测中直接判死 episode;动作统计规律同时进 F149 可信度面板——粗放动作是三重损失 |
 
 ## 2. 灵感词交叉分析(保留/弃用与理由)
 
-- **ROS**:保留「选手侧 N 端口弹性服务网格:每端口独立进程(主方案)/共享模型+调度(降级方案),ROS2 lifecycle 状态机(INIT→ACTIVE→RESET)、心跳看门狗、延迟滚动 p99 遥测、金丝雀发布」;弃用「ROS2 做控制总线(unitree_ros2 官方支持列表无 G1,且评测协议已限定 msgpack/websockets)」。理由:F148/F149 把部署可靠性与延迟平滑度变成显式评分面,纯工程手段可零风险兑现。
-- **跌倒恢复**:保留「SMG 预防(失稳三档响应+h_stab 约束并入 CBF-QP)+FRR 重同步(位姿突变→清态→VAST 重锚定→检查点续跑)」;弃用「直接调用 G1 起身固件(策略不可达)」「训练跌倒恢复策略(动作空间不允许)」。理由:评测中跌倒≈episode 失败,期望效用上「预防」的价值远高于「恢复」;而 FRR 复用 VAST 锚点是零边际成本的衍生能力。
-- **价值对齐**:保留「推理时评分对齐:E[U]=Σ_k P(得分点k)·w_k − P_cat·R_cat,R_cat=词典序∞;决策点=retry/保分/完成子步骤三选;P 用离线校准的轻量分类头」;弃用「RLHF 重训(成本+红线)」「与评分无关的通用安全对齐(不改变分数)」。理由:步骤分的存在(F144)使「部分完成」有显式价值,推理时对齐可直接转化为分数且零训练。
-- **三词共振**:服务层不挂(I-44)→物理层不跌(I-45)→决策层不赌(I-46);三层都挂在 I-5 预算与降级链上,PVA 的「灾难代价词典序」与 R18/R19 安全层同构,构成统一决策论解释:CBF/MPC/GCS/HIT/SMG=词典序安全实现层,TVS/PVA=效用层。
+- **能耗优化**:保留「三账户能耗账本+I-5 预算统一调度+EFE energetic 项」;弃用「重训高效 VLA 架构」「硬件级省电」。理由:F154/F149 把 payload 与延迟变成显式评审面,纯接口+推理时工程可零风险兑现;SpikeFlowVLA 的 −95% 算术能耗(F162)是论文对标而非本赛道手段。
+- **分层规划**:保留「事件触发 L4 规划+Kalman 谓词+里程碑检查点+技能库封闭词表」;弃用「端到端分层重训」「行为树硬编码」。理由:F156 的 98.8%/74%/5–11x 三件套数据直接证明事件触发的价值,训练无关且与 R-Grid/SMG/FRR 共用触发信号池。
+- **论文创新点**:保留「EFE 统一封装+错误 taxonomy 报告+citable claims(命题 50–53)+消融证据(E66–E68)」;弃用「无分数贡献的论文模块」。理由:F159 证明首发空间;报告与实现共用同一套实验,边际成本仅为写作。
+- **三词共振**:I-47 决定「何时花」(事件),I-48 决定「花多少」(三账户),I-46+ 决定「花得值不值」(EFE),I-49 记录「为什么对」(命题+消融);四者构成「能量经济」闭环,与 R21 韧性栈正交叠加。
 
-## 3. 新增假设(A62–A64,接 R20 的 A1–A61)
+## 3. 新增假设(A65–A67,接 R21 的 A1–A64)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A62** | N 端口弹性网格有效:服务不可用 episode 占比 <0.5%;单端口崩溃自动恢复 <30s;延迟 p99 波动下降,评分可信度面板无异常 | 高(纯工程,进程隔离技术成熟;主风险是调度 bug 自伤) | E63 | 退回「每端口独立进程最简部署」(官方 Approach 1),去掉调度层 |
-| **A63** | SMG 使失衡/跌倒发生率降 ≥80%(相对无守卫回放基线),非干扰场景成功率回归 ≤0.5pt;FRR 在未判死干扰场景中续跑成功率 ≥60% | 中(失稳探测无模型、pivot[7] 语义未知是主要不确定性) | E63/E64 | SMG 退化为纯速度钳制(不碰 pivot);FRR 退化为「清态重试」;最终退路:仅保留 R18/R19 安全层 |
-| **A64** | PVA 使灾难性失败率(打翻/碰撞)降 ≥50%,步骤分提升 ≥10%,成功率不降(允许保守交换) | 中(效用估计偏差是主风险;词典序兜底保证下界) | E65 | P(exposure) 退化为保守先验常数;最终退路:关闭 PVA,贪心决策+安全层兜底 |
+| **A65** | 事件触发分层规划:planner 调用量降 ≥5x(相对每 k 步固定频率基线),长程子任务成功率不降(Δ≤1pt)、步骤分 +≥5%,子目标边界检测延迟 ≤2 个规划间隔,误触发率 ≤ conformal 控标 | 高(SEER 在三基准三规划器六策略上复现 5–11x,F156; Kalman+谓词为成熟技术) | E66 | 退化为 fixed-interval+cooldown(仍保留里程碑检查点);最终退路:关闭 L4,纯 VLA+安全层 |
+| **A66** | EFE 决策核相对 PVA:灾难率不升、步骤分 +≥10%、平均认知+通信能耗不增;epistemic 项使 FRR 后重定位次数中位下降 | 中(三项权重失调是主风险;λ_e=β_ig=0 时严格退回 PVA,保证下界) | E67 | 关闭 energetic/epistemic 项退回 PVA(E65 已门控);最终退路:贪心+安全层 |
+| **A67** | ECS 能耗调度:动作 jerk ↓≥30%、payload ↓≥5x(相对 example 默认配置)、端到端延迟 p99 ↓≥20%;32 任务离线回放成功率不降(Δ≤0.5pt);F149 面板(延迟 CV/动作离群)改善 | 高(接口+整形均为确定性工程,F153–F155; 主风险是最小 obs 配置丢信息与整形滞后) | E68 | 关掉 min-jerk 整形只留最小 obs 配置;obs 配置按任务门控(精准段提帧);最终退路:回 example 默认配置 |
 
-> 继承:A1–A61 按 R20 闸门继续;R21 只叠加 A62/A63/A64。
+> 继承:A1–A64 按 R21 闸门继续;R22 只叠加 A65–A67。
 
-## 4. 下轮计划(手册核读、接口语义探测、三层联调)
+## 4. 下轮计划(E66–E68 全部可本地/离线执行,不占真机)
 
-1. **E63 接口语义探测+网格压测(0.6 GPU·天)**:pivot[7] 语义探测(受控扰动下标定);chunk 时序/延迟基准;N 端口并发压测;故障注入演练(kill -9 单端口、断流、慢响应);人工核读 Feishu 手册,确认①跌倒是否直接判死 ②步骤分得分点明细 ③重试/暂停语义。
-2. **E64 SMG/FRR 离线+联调(0.7 GPU·天)**:扰动注入(负载突变、推拉模拟)测失衡率;FRR 检查点续跑;VAST 锚点复用验证。
-3. **E65 PVA 决策回放(0.5 GPU·天)**:用回放数据估计 P(success)/P(catastrophe);贪心 vs 效用决策对比;R_penalty 敏感性分析。
-4. **规则/数据**:monitor leaderboard/runs(F143 维持);手册全文人工核读结果回填 F144/F152 的工作假设部分。
-5. **资源**:E63–E65 合计约 **1.8 GPU·天**,与 E61–E62(VAST)分周排队。
+1. **E66 事件触发分层联调(0.8 GPU·天)**:Kalman 目标状态跟踪+目标谓词表+conformal 阈值;用 32 任务数据集离线回放,对比 fixed-interval vs event-triggered(planner 调用数、边界检测延迟、伪成功率、误触发率、死循环检测);L4 规划器=frozen VLM+封闭技能库,输出里程碑序列(内部构造,待手册核读)。
+2. **E67 EFE 决策回放(0.5 GPU·天)**:在 E65 回放数据上加 energetic/epistemic 项;λ_e/β_ig 网格敏感性;ECE<0.05;与 PVA-only 的步骤分/灾难率对比。
+3. **E68 能耗基准与整形(0.6 GPU·天)**:run_server/run_client 本地矩阵(obs_delta_indices 配置×image_resize×action_chunk_size)测 payload/延迟;min-jerk 整形回放 vs 原始 chunk(jerk↓、ADE/FDE 不劣化);动作离群检测(F149)基线。
+4. **规则/数据**:monitor leaderboard/runs(F143/F160 维持);Feishu 手册人工核读(跌倒判死?得分点明细?重试语义?里程碑数?);语言模板/里程碑为内部构造,核读后回填。
+5. **资源**:E66–E68 合计约 **1.9 GPU·天**,与 E63–E65(1.8 GPU·天)分周排队;所有实验不依赖真机与官方评测时段。
 
 ## 5. 本轮最大风险
 
-**一句话**:pivot[7] 语义未知(E63 未确认前)可能使 SMG 的「降重心」档产生反效果(若 pivot 实为躯干俯仰而非高度,下蹲指令可能前倾加剧失衡);同时 P-69 网格层若调度实现有 bug,会把「单端口故障」放大成「全部端口故障」,反噬 A62。**可观测前兆**:E63 语义探测中 pivot 扰动方向与预期不符;E63 故障演练中单端口 kill 引发其他端口超时;E64 失衡率未降反升;E65 步骤分提升 <5% 或成功率下降 >0.5pt。退路:SMG 只保留速度钳制档;网格退回官方 Approach 1(每端口独立进程);PVA 关闭退回贪心+安全层兜底。
-
---- 产物区占位 ---(见下方 artifact 写入)
+**一句话**:①事件谓词检测误触发(检测/Kalman 噪声)会把「节能」反转为「不规则交互模式」——直接撞 F149 可信度条款;②EFE 三项权重失调使决策层同时丢掉鲁棒性与分数(虽 λ_e=β_ig=0 可退回 PVA,但调参期可能污染真机评测);③min-jerk 整形在 PRECISE 段滞后于快速修正,与 R17 VSD/DQC 抢时间窗。**可观测前兆**:E66 中 planner 潮汐(连续 replan)/谓词抖动;E67 中 λ_e 增大时步骤分掉 >5%;E68 中精准段 ADE 劣化 >10% 或最小 obs 配置回放成功率降 >0.5pt。退路:ET-RP 退 fixed-interval+cooldown;ECS 只留最小 obs 配置;EFE 关两项回 PVA;最终共同退路=R21 韧性栈+R17–R20 原样。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F143 继承 R1–R20;本轮新增 **F144–F152(检索日期 2026-12-10,均为可复现的一手来源)**:
-  - F144 官方挑战赛页:32 任务/32000 演示/169 小时;任务卡片带「得分点(满分 100)Scoring Steps」结构。来源 unibot.unitree.com/challenges.html。
-  - F145 参赛手册链接已暴露(中文 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh,英文同站 /docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh);正文 JS 渲染未能离线抓取,待人工核读。F130 遗留问题就此解决。
-  - F146 HF 数据集集合恰好 32 个任务数据集:G1_Dex1_{ArrangePlates, ArrangeTestTubes, ColorArrangement, ConveyorSorting, DisconnectEthernet, FoldTowel, FruitCollection, FruitSorting, HangCup, OrganizeBookshelf, OrganizePencilCase, OrganizeStationery, OrganizeTools, PackBag, PackDoll, PackPhone, PaperCupStacking, PickOutBatteries, PlacePhotoFrame, PlugCharger, PlugInEthernet, PourOutMedicine, RemovePinnedNote, SpellRobot, StackBowls, StoreCups, StoreEarphones, StorePaddle, SyringeWaterTransfer, ToolboxStorage, Unlock, ZipUp};采集视角 head_stereo_left/right + wrist_left/right 四路。来源 huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset。
-  - F147 提交接口全文(github.com/unitreerobotics/unibot_submission README §1–§4):PolicyService=msgpack+websockets;策略暴露 metadata/get_action/reset;obs_delta_indices 决定传哪些键+任意历史堆叠(如 [-10,-5,-2,0],缺帧用首帧填充);image_resize 由评测端缩图;action_chunk_size≥1,chunk 按序执行至下次 get_action;control_space joint/ee 互斥;token 在 metadata+每步 meta.token 双重校验。
-  - F148 README §5 部署:评测跨 N 台真机随机顺序;须开放 8765 起连续 N 端口,端口数须严格等于 N;两法:每端口独立进程(最稳健)或共享模型+服务端调度(须处理并发与状态隔离)。
-  - F149 README §6 可信度:评测全程记录每步响应延迟及其波动、返回动作统计规律,可能随成绩一并公布;建议延迟平滑稳定、动作无异常离群、避免不规则交互模式。
-  - F150 观测含 observation.state.lower_body[15];动作含 action.pivot[7](Lower-body/pivot target),下肢可被策略低维调控(pivot 具体语义未披露,工作假设,待 E63 探测)。
-  - F151 unitree_ros2 官方 ROS2 包支持列表为 Go2/B2/H1(README 未列 G1);G1 走 unitree_sdk2+CycloneDDS 0.10.2。来源 github.com/unitreerobotics/unitree_ros2。
-  - F152 unitree_sdk2 含 SportModeCmd 运动控制指令族;G1 本体有内置跌倒恢复固件,但 UniBot 评测动作空间(仅 dual-arm+gripper+pivot)不含全身运动指令→跌倒恢复不可由策略直接调用。
-- **内部事实**:F77–F80 是内部探针/模拟结果;引用时标注「内部」。
-- **工作假设**:「榜首成功率<30%」「pivot[7] 含躯干高度/俯仰分量」「跌倒直接判死 episode(待手册核读确认)」为工作假设,已标注。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R20;本轮记 **R21**。
-- **计数**:R20 活跃 31(P0 9,P1 21,P2 1);本轮新增 **I-44 R-Grid(P0)、I-45 SMG+FRR(P1)、I-46 PVA(P1)**;接口升级 I-5/I-28/I-31/I-35/I-40/I-43;活跃 **34 项**(P0 10,P1 23,P2 1);冻结 2 项(I-22/I-27)维持。
-- **本轮主线**:R17 补「最难的 5 厘米」(VSD/DQC/CSR);R18 叠加 I-41 DOCA(CBF-QP);R19 叠加 I-42 MPC-DOCA(预测避障);R20 叠加 I-43 VAST(指令泛化+定位+语音);R21 叠加 **R3 韧性栈**(服务/物理/决策三层)。五层正交叠加,不推倒重来。
+- **外部事实**:F1–F152 继承 R1–R21;本轮新增 **F153–F162(检索日期 2026-12-10,均为可复现一手来源)**:
+  - F153 HF 数据集卡(huggingface.co/datasets/unitreerobotics/G1_Dex1_FoldTowel):`action.pivot[7]=vx,vy,angle_z,pivot_3,pivot_4,pivot_5,height`;`base_command[4]=vx,vy,angle_z,height`;`lower_body[15]`=双腿(hip×3,knee,ankle×2)+腰(yaw,roll,pitch);`left_arm[7]`=shoulder×3(pitch,roll,yaw),elbow,wrist×3(yaw,roll,pitch);Dex1 夹爪开度 5.5→0(开→闭);30fps;LeRobot Codebase v3.0;四相机 AV1 480×640×3;FoldTowel 单任务 814,363 帧/28.8GB。**→ pivot 含 height 通道(第 7 维)与底盘运动指令(vx,vy,angle_z):R21 SMG「降重心」档从工作假设升级为强事实;pivot_3~5 语义仍未知。**
+  - F154 submission 仓库 example_policy.py:默认 obs_delta_indices 请求 3 相机×4 帧堆叠(cam_left_high 240×320,wrist 双相机 128×128),按原生 480×640/字节折算≈**1.3MB/次** get_action 载荷(3×4×(240·320·3+128·128·3×2)+状态量, msgpack 前);同时 12 帧图像进入视觉编码。来源 raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py。
+  - F155 submission 仓库 example_env.py:obs_delta_indices 校验=键须∈OBSERVATION_SPEC、偏移 ≤0 严格增、`observation.language` 恰为 `[0]`、末位非 0 仅告警;image_resize 键须同时∈obs_delta_indices;action 形状须恰为 `(action_chunk_size, per-frame dim)`、dtype float32、未声明键拒绝、`meta.token` 每步 hmac 校验;stub 观测=zeros(仅接口冒烟,不能模拟策略精度)。来源同仓库 example/example_env.py。
+  - F156 SEER(arXiv 2612.09158,2026-12-05):训练无关的状态估计事件触发重规划;对冻结 planner/VLA 的实测分析:**98.8% planner 推理重复当前子目标、74% 子目标切换早于完成**;机制=Kalman 目标状态+谓词变化/预测偏差触发+运行时安全滤子+conformal 安全裕度;三基准上 planner 调用降 **5–11x**。来源 arxiv.org/abs/2612.09158。
+  - F157 MIRA(arXiv 2612.08595,2026-12-05):混合主动分层框架,System1 联合预测动作与子目标进度、System2 三模式(计划/执行/总结)维护里程碑级计划;RoboCasa365 45.5% vs 已发布 π0.5 基线 16.9%。来源 arxiv.org/abs/2612.08595。
+  - F158 MuscleMan(arXiv 2612.10181,2026-12-07):Unitree G1+Dex3 全身 loco-manipulation;关节力矩与**电机热极限**双约束(持续负载热关机先例);per-step 控制障碍滤子+期望热代价 Lagrangian 界;20.4kg  Barbell 等远超额定负载。来源 arxiv.org/abs/2612.10181。
+  - F159 arXiv API `all:"UniBot"` 全库仅 1 条且是以太坊授权安全论文(2611.35851)→**无 UniBot 赛题公开技术论文,报告/taxonomy 具首发空间**;GitHub 组织 2026-12-10 新建 unitreerobotics/unifolm-decoupled-wbt(Apache-2.0,G1 29-DoF 解耦全身遥操 for UnifoLM-WLA),unitree_rl_mjlab 当日仍有提交。来源 export.arxiv.org/api/query;api.github.com/orgs/unitreerobotics/repos。
+  - F160 官网三页复核(2026-12-10):challenges/leaderboard/runs 榜单均「Coming Soon」;注册=邮件申请(右上角注册说明);无公开日程/截止;首页定位「Embodied AI · Manipulation · 2026」;计分=**成功率与步骤分,实时反映排行榜**。来源 unibot.unitree.com{,/challenges,/leaderboard}.html。
+  - F161 REPAIR(arXiv 2611.02777):RL 专家蒸馏进单一 flow-matching VLA、部署期移除辅助控制器,末端 jerk 低于专家辅助执行——jerk 可作动作能耗的量化指标;IROS'24《Beyond Success》(arXiv 2611.35578):用 manipulability/关节 jerk 特征度量单条演示质量——演示加权先例。
+  - F162 理论/架构对标:深度主动推断+时间分层世界模型+VQ 抽象动作(RA-L,arXiv 2512.01924,真机操作任务、抽象动作压缩降选择成本);GenAIF(arXiv 2610.05692:diffusion 控制最强/CVAE 预测最快);SpikeFlowVLA(arXiv 2612.00997:二值 spiking flow matching,算术能耗 −95.15% vs dense,LIBERO 97.2%——**需重训,本栈仅对标**)。
+- **内部事实**:F77–F80 内部探针;E66–E68 的回放评分器、里程碑表、语言模板均为**内部构造**(手册未核读),引用时标注「内部」。
+- **工作假设更新**:①「pivot[7] 含高度分量」→F153 升级为**强事实**(仅 pivot_3~5 未知);②「跌倒直接判死」「得分点明细/里程碑数量」仍待 Feishu 手册人工核读(F145 维持);③「榜首成功率<30%」维持工作假设(榜单空窗 F160,无法核验);④仿真侧 MuJoCo 资产继承 R1–R16(标注「内部」)。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R21;本轮记 **R22**。
+- **计数**:R21 活跃 34(P0 10,P1 23,P2 1);本轮新增 **I-47 HP-RP(P1)、I-48 ECS(P0)、I-49 TR-UB(P2)**;I-46 升级 EFE 决策核;接口升级 I-45/I-44/I-5/I-43/I-40/I-35;活跃 **37 项**(P0 11,P1 24,P2 2);冻结 2 项(I-22/I-27)维持。
+- **主线演进**:R17「最难的 5 厘米」(VSD/DQC/CSR)→R18 CBF-QP→R19 MPC-DOCA→R20 VAST→R21 R3 韧性栈→R22 **E³-H 能量经济分层**(事件触发规划+三账户能耗+EFE 决策+技术报告)。六层正交叠加。
 
 ## 1. 算法名称
 
-**R3:Episode 生命周期韧性栈(Three-Layer Resilience Stack)**
-- **I-44 R-Grid(服务层,P0)**:ROS2 编排的 N 端口弹性服务网格——每端口独立进程为主、共享模型调度为降级;lifecycle 状态机+心跳看门狗+延迟遥测+金丝雀发布。
-- **I-45 SMG+FRR(物理层,P1)**:稳定性裕度守卫(无模型失稳探测+三档响应,h_stab 并入 CBF-QP)+跌后重同步(位姿突变→清态→VAST 重锚定→检查点续跑)。
-- **I-46 PVA(决策层,P1)**:评分对齐的推理时价值对齐——得分点期望效用决策,灾难代价词典序∞,零新增可训练参数。
+**E³-H:Energy-Economical Event-Triggered Hierarchy(能量经济的事件驱动分层架构)**
+- **I-47 HP-RP(分层规划,P1)**:L4 事件触发慢规划器(frozen VLM+封闭技能库+Kalman 目标状态+目标谓词+conformal 误触发控制)+里程碑检查点(步骤分的落地机制)。
+- **I-48 ECS(能耗优化,P0)**:三账户能耗(动作/通信/认知)的度量与调度——最小 obs 配置、min-jerk chunk 整形、辅助头与 planner 门控。
+- **I-46+ EFE 决策核(PVA 升级)**:E[G]=pragmatic(剩余得分点期望)−R_cat·P_cat(词典序∞)−λ_e·Ĉ(能耗)+β_ig·IG(锚点信息增益)。
+- **I-49 TR-UB(论文创新点,P2)**:EFE 统一方法论 + UniBot-V1 错误 taxonomy 技术报告与代码发布。
 
-## 2. 核心思想(六句)
+## 2. 核心思想(八句)
 
-1. **服务层韧性(I-44)**:按 F148,端口故障=整轮计 0,按 F149 延迟波动影响可信度;因此每端口独立进程+看门狗,延迟滚动 p99 遥测进 I-5 预算账本,模型升级走金丝雀(先换 1 端口验证再全量),杜绝「调度 bug 自伤放大故障」。
-2. **物理层韧性(I-45)**:按 F150/F152,下肢可调但恢复不可达,故价值排序为「预防>恢复」;SMG 用 lower_body[15]+ee 姿态变化率做无模型失稳探测,三档响应:L1 对 chunk 幅值钳制→L2 pivot 降重心(语义待 E63 确认,未确认前禁用)→L3 急停+进入 FRR。
-3. **跌后重同步(FRR)**:位姿不连续(帧差>阈值)触发:清空动作队列与 VLA 内部历史→调 VAST 全局锚点重定位(I-43 的第二用途)→从「最近一次抓取确认后的位姿」检查点恢复任务,把跌倒/强干扰从「必死」降级为「可续跑」。
-4. **决策层韧性(I-46)**:按 F144,评分=成功率+步骤分(得分点满分 100),部分完成有分;故决策以 E[U]=Σ_k P(得分点k)·w_k − P_cat·R_cat 替代二元尝试/放弃,R_cat=词典序∞(安全不可交换);三个决策点:retry vs 保分、先放稳再重试、完成可得子步骤。
-5. **仅在受益段激活(继承)**:R-Grid 常驻不占控制预算;SMG 仅 TRANSPORT/PRECISE 及干扰段激活;PVA 仅在 VLA 置信度低/物体不稳/目标存疑时接管决策;自由空间段保持 VLA 开环。
-6. **可证退役与预算内置(继承)**:R-Grid 故障→退官方 Approach 1 最简部署;SMG 不可靠→只留钳速档;PVA 失效→贪心+安全层兜底;单步延迟计入 I-5 预算,超预算热降级;与 R17–R20 正交,逐层可退役。
+1. **分层=骨架(谁在何时花)**:L0 服务层(继承 I-44 R-Grid)→L1 反应 guards(GCS/SMG/FRR/CBF)→L2 安全运动(MPC-DOCA+h_stab+能耗代价)→L3 执行(VLA 开环+R17 精修+ECS 整形)→L4 规划(HP-RP)。层间同步**用事件不用固定频率**:F156 实测固定频率规划 98.8% 冗余、事件触发省 5–11x。
+2. **事件定义(四源合一)**:子目标谓词变化(达成/失败)、Kalman 预测残差越界(conformal 阈值)、外部扰动标志(HIT/R20)、FRR 位姿突变(继承 R21);任一触发→L4 重规划+EFE 重决策,cooldown 防潮汐。
+3. **能耗三账户(花多少)**:动作(jerk/幅值/热 pacing,F158)、通信(payload/延迟,F154)、认知(planner 调用/辅助头前向)。每控制步计入 I-5 预算账本,超预算热降级。
+4. **EFE=值不值(I-46+ 决策核)**:pragmatic 项兑现步骤分(剩余得分点/里程碑),energetic 项付三账户账单,epistemic 项量化「看一眼锚点值多少」(VAST 后验熵降);三项与三个灵感词一一对应。
+5. **里程碑=步骤分的落地机制**:L4 把任务指令分解为里程碑序列(内部构造,待手册核读),达成即固化步骤分并写入检查点——与 R21 FRR 的「最近安全位姿续跑点」共用同一数据结构,局部失败不再清零。
+6. **最小通信(F154 的直接兑现)**:obs_delta_indices 只声明模型真正需要的键与帧数(单帧优先),image_resize 按相机定标;训练时就按此配置采样,接口与模型自洽;example_env(F155)验证此配置受全部硬校验保护。
+7. **动作整形只在受益段**:min-jerk chunk 边界融合+幅值钳制仅 TRANSPORT/自由空间段;PRECISE 段保持 R17 VSD/DQC 精修;SMG L2 现可直接驱 `pivot[6]=height` 降重心(F153 解禁),`pivot[0:3]=vx,vy,angle_z` 可冻结底盘漂移。
+8. **论文封装(I-49)**:citable claims=命题 50–53,证据=E66–E68 消融表;arXiv 零 UniBot 先例(F159),「32 任务×5 场景错误 taxonomy+EFE 方法论报告」是首个可占位点,写作不占真机预算。
 
 ## 3. 形式化定义
 
-### 定义 1(服务网格可用性,I-44)
+### 定义 4(三账户能耗,I-48)
+
+| 账户 | 度量 | 分数通道 | 调度对象 |
+|---|---|---|---|
+| `C_act` | α₁·J_chunk(三阶差分能量)+α₂·A_max(chunk 幅值)+α₃·τ_high(高力矩持续步数,F158 热预算) | 成功率/稳定性(打翻、失衡、热关机);F149 动作离群 | 动作整形、SMG 档位、热 pacing |
+| `C_com` | payload_bytes+latency_p99 | F149 可信度(延迟及波动);I-5 预算 | obs 最小配置、image_resize、chunk 长度 |
+| `C_cog` | N_planner(VLM 调用)+N_head(辅助头前向) | 延迟 p99;不规则交互模式风险 | 事件门控(定义 5)、PVA/EFE 触发条件 |
+
+**账本不变式**:每控制步 `ledger.append((C_act,C_com,C_cog,r_step))`;滚动窗口超 I-5 预算→告警+热降级(关辅助头→关 planner→保守动作)。
+
+### 定义 5(事件触发重规划,I-47)
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `P = {p_1..p_N}` | N 个端口服务实例 | 8765..8765+N-1(F148) |
-| `A_i(t) ∈ {0,1}` | 端口 i 时刻 t 可用性 | 心跳探测 |
-| `U_sys = (1/T)∫Σ_i A_i(t)dt / N` | 系统可用率 | 闸门:不可用 episode 占比<0.5% |
-| `r_i(t)` | 端口 i 单步延迟 | 滚动 p99 遥测 |
-| `W_i` | 看门狗 | 心跳超时→重启进程 |
+| `x̂_t,Σ_t` | Kalman 目标状态后验 | 4 视图观测更新;增量式 |
+| `g_τ(x̂)∈{IDLE,RUN,DONE,FAIL}` | 子目标 τ 的状态度量谓词 | 来自技能库的封闭谓词表 |
+| `r_t` | 预测残差(观测 vs 预测) | 过滤噪声 |
+| `κ_conf(δ)` | conformal 越界阈值 | 误触发率 ≤δ |
+| `e_t` | 事件标志 | 见下 |
 
-**可用性不变式**:`∀i: fail(p_i) ⇒ restart(p_i) ≤ 30s ∧ ¬fail(p_j), j≠i`(进程隔离保证故障不扩散)。
+**事件函数**:`e_t = 1[∃τ: g_τ(x̂_t) 改变] ∨ 1[‖r_t‖_Σ > κ_conf(δ)] ∨ 1[Perturb_flag(HIT)] ∨ 1[FRR_trigger]`。
+**触发后动作**:若 `e_t=1 ∧ t−t_last ≥ cooldown` → L4 重规划(产出新里程碑序列)+EFE 重决策;否则沿用当前计划。
+**无语义保障**(命题 50):谓词变化的必要条件是后验更新越界;conformal 校准给出误触发率上界 δ;cooldown 给出频率上界 `1/cooldown`。
 
-### 定义 2(稳定性裕度,I-45)
+### 定义 6(EFE 分层决策,I-46+ 在 PVA 上扩展)
 
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| `s_t = lower_body[15] ⊕ ee_pose` | 本体+末端状态 | F150 |
-| `Δs_t = ‖s_t − s_{t−k}‖/k` | 状态变化率 | k≈5 帧 |
-| `h_stab = β‖Δs_t‖_ref − γ·load_var` | 稳定裕度(无模型) | 统计基线+突变检测,不建模 ZMP |
-| `c ∈ {L1,L2,L3}` | 三档响应 | L1 钳速/L2 降重心/L3 急停 |
+| 项 | 公式 | 估计来源 | 对应灵感词 |
+|---|---|---|---|
+| pragmatic | `Σ_j P̂(k_j)·w_j`(剩余得分点/里程碑期望) | E65 校准 logistics 头 | (R21 继承) |
+| risk | `P̂_cat·R_cat,R_cat=词典序∞` | 同一分类头多标签 | (R21 继承) |
+| energetic | `λ_e·Σ_accounts Ĉ` | 可**预测**:chunk 长度/payload/planner 计划 | **能耗优化** |
+| epistemic | `β_ig·Σ_m IG(â_m)`,IG=锚点后验熵降 | VAST 锚点匹配分/KF 后验 | (R20 资产的新用途) |
 
-**三档触发**:`h_stab < θ1 → L1(幅值×0.6);h_stab < θ2 → L2(pivot 偏置,E63 确认语义前禁用);h_stab < θ3 → L3(v=0,进 FRR)`。h_stab 作为附加约束列并入 I-41 CBF-QP:`ḣ_stab ≥ −κ·h_stab`。
+**决策规则**:`a* = argmax_{a∈A_safe} E[G](a)`,其中 `E[G]=pragmatic−risk−energetic+epistemic`,`A_safe`=DOCA/CBF/GCS/SMG 可行集(词典序优先于 E[G])。
+**退化相容性**:λ_e=β_ig=0 ⇒ 严格退回 R21 PVA(下界保持,命题 51)。
 
-### 定义 3(评分对齐效用,I-46)
+### 层级总表(E³-H 运行时剖面)
 
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| `K_t = {k_1..k_m}` | 剩余可得得分点 | 来自任务得分点结构(F144) |
-| `P̂(k_j)` | 轻量分类头估计的达成概率 | 视觉+本体特征→logistic 校准 |
-| `P̂_cat` | 灾难概率(打翻/碰撞/跌倒) | 同一分类头多标签输出 |
-| `E[U] = Σ_j P̂(k_j)·w_j − P̂_cat·R_cat` | 期望效用 | R_cat=词典序∞ |
-| `a* = argmax_a ∈ A_safe E[U](a)` | 决策规则 | A_safe=安全层可行集 |
-
-**词典序安全**:若 `P̂_cat(a) > ε_cat`,则 a 直接不可行,不参与效用比较(与 R18/R19 安全层同构)。
+| 层 | 模块 | 频率 | 预算来源 |
+|---|---|---|---|
+| L0 | R-Grid(I-44) 服务/三账户遥测 | 常驻带外 | — |
+| L1 | GCS(I-31)/SMG+FRR(I-45)/CBF(I-41) | 每步/事件 | I-5 |
+| L2 | MPC-DOCA(I-42)+h_stab+能耗代价列 | 每步 | I-5 |
+| L3 | VLA(R17)+VSD/DQC+ECS 整形(I-48) | 每步 | I-5 |
+| L4 | HP-RP(I-47)+EFE(I-46+) | **仅事件** | I-5(事件批) |
 
 ## 4. 算法步骤
 
-### 部署阶段(一次性,R-Grid)
+### 部署阶段(一次性)
 
 ```
-T1. N 端口进程隔离:每端口一个独立容器/进程(官方 Approach 1 为主),内含完整模型副本;入版本 hash。
-T2. 看门狗与遥测:每端口心跳(5s 粒度);get_action 延迟逐条记录,滚动 p99;超 I-5 预算→告警+热降级;入版本 hash。
-T3. 故障注入演练:kill -9 单端口/断流/慢响应三类注入,验证 A_i 复原 ≤30s 且不扩散;入版本 hash。
-T4. 金丝雀发布:模型升级先换 p_1,回放验证通过后全量;版本 hash 逐端口登记。
-T5. (显存不足时降级)共享模型调度:主推理后端+端口侧轻量代理;per-episode 状态字典严格隔离;并发队列+背压;演练确认无串扰。
+D1. obs 最小配置定标:逐任务在 HF 数据集回放上做「配置×成功率」矩阵(见 E68),
+   取满足「单帧优先、成功率回归 ≤0.5pt」的最小 obs_delta_indices/image_resize;按此配置训练/采样。
+D2. planner 资产:32 任务封闭技能库+谓词表+里程碑表(内部构造,待手册核读);
+   Kalman 增益与 κ_conf 在回放上校准(误触发率 ≤δ)。
+D3. 三账户遥测线程:payload/延迟/planner 调用逐条入 I-5 账本;金丝雀发布(继承 R-Grid)。
+D4. 失败演练:断 planner(外部 VLM 不可达)→退 fixed-interval;最小 obs 配置失效→按任务提帧。
 ```
 
 ### 在线阶段(每控制步,chunk 预算内)
 
 ```
-def r3_step(obs, vla, srv):
-    # ---- 物理层 SMG ----
-    delta = state_rate(obs.lower_body, obs.ee_poses, k=5)
-    h = stab_margin(delta, load_var(obs.grippers))
-    if h < THETA3:                      # L3 急停+重同步
-        return frr_resync(obs, srv)     # 见下
-    if h < THETA1:
-        v_seq = clamp(v_seq, 0.6)       # L1 钳速
-    if h < THETA2 and PIVOT_SEMANTICS_CONFIRMED:
-        pivot_cmd = crouch_bias(pivot)  # L2,E63 确认前禁用
+def e3h_step(obs, srv):
+    # ---- L4:事件触发分层(认知节能)----
+    xhat, Sigma = kalman_update(obs)                    # 目标状态后验
+    ev = event_flag(xhat, Sigma, obs, frr_state, hit_state)  # 定义 5
+    plan, milestones = planner(ev)                       # e_t=1 才真跑;否则复用
+    K_remaining = milestones_to_scoring_points(plan, done_set)  # 步骤分账
 
-    # ---- 决策层 PVA(仅低置信/不稳/存疑时接管)----
-    if trigger_pva(vla.confidence, obs):
-        p_success, p_cat = probe_head(obs)        # 离线校准的轻量分类头
-        if p_cat > EPS_CAT:                       # 词典序:安全不可交换
-            a = safe_retreat(obs)                 # 放稳手中物→回检查点
+    # ---- L3:VLA + ECS 动作整形(动作/通信节能)----
+    chunk = vla.get_action(obs)                          # frozen 策略逐位不变
+    if phase in (TRANSPORT, FREE):
+        chunk = min_jerk_blend(prev_chunk, chunk, w_blend)   # 边界融合,C_act↓
+        chunk = clamp_amp(chunk, A_max)                       # 与 SMG L1 同一钳
+    # PRECISE 段:不整形,交 R17 VSD/DQC
+
+    # ---- L2/L1:安全与稳定(继承,最高优先级)----
+    h = stab_margin(obs.lower_body, obs.ee_poses)        # 定义 3(R21)
+    if h < THETA3: return frr_resync(obs, srv, ledger)   # L3 急停+重同步
+    if h < THETA1: chunk = clamp(chunk, 0.6)             # L1 钳速
+    if h < THETA2: pivot_bias = crouch(chunk, dz)         # L2:pivot[6]=height(F153 解禁)
+    v_out = mpc_doca_step_global(chunk, O_t_g, v_init, phase, cost_e=C_act_hat)
+    v_out = cbf_qp_guard(v_out, obs, h_stab=h)
+    if gcs.signature(obs) == CONTACT: v_out = 0.0
+
+    # ---- L4b:EFE 决策点(仅事件/低置信/不稳/存疑时)----
+    if at_decision_point(ev, vla.confidence, obs):
+        p_ok, p_cat, IG = probe_heads(obs, xhat, anchors)  # 校准头+锚点信息增益
+        if p_cat > EPS_CAT: a = safe_retreat(obs)          # 词典序:安全不可交换
         else:
-            a = argmax_expected_utility(obs, p_success, K_remaining, W_STEP)
-            # retry(重抓) / hold(先放稳再重试) / partial(完成可得子步骤)
+            C_hat = predict_energy(chunk, payload, planner_plan)  # energetic 可预测
+            a = argmax_E[pragmatic(K_remaining) - lambda_e*C_hat + beta_ig*IG]
+            # retry(重抓) / hold(先放稳) / partial(完成可得里程碑) / look(移动看锚点,IG↑)
 
-    # ---- 安全层(继承 R18/R19,最高优先级)----
-    v_out = mpc_doca_step_global(v_out, O_t_g, v_init, phase)  # I-42
-    v_out = cbf_qp_guard(v_out, obs, h_stab=h)                 # I-41+h_stab 列
-    if gcs.signature(obs) == CONTACT: v_out = 0.0              # I-31
-    return v_out
-
-def frr_resync(obs, srv):
-    v_out = 0.0                                 # L3 急停
-    clear_action_queue(); vla.clear_history()   # 清态
-    T = vast_relocalize(obs.rgb_4views)         # I-43 锚点重定位(第二用途)
-    if T.confidence > RHO_MIN:
-        resume_from(last_safe_checkpoint)       # 最近抓取确认位姿
-        phase = RESYNC → 重新进入 VLA 开环
-    else:
-        phase = SAFE_HOLD                       # 原地等待,保持安全姿态
+    # ---- 账本 ----
+    ledger.append((C_act(chunk), C_com(obs,payload), C_cog(planner_ran, heads_ran), r_step))
     return v_out
 ```
 
-### 与既有五层的叠加次序
-
+**与既有六层的叠加次序**:
 ```
-VLA 开环(R17 主体) → VSD 精修(R17) → MPC-DOCA(R19) → CBF-QP+h_stab(R18+R21)
-→ GCS 接触兜底(R17) → SMG 三档(R21) → PVA 决策(R21) → I-5 预算热降级 → R-Grid 常驻保障
+事件(定义5) → L4 规划+EFE 决策(R22) → VLA 开环(R17) → VSD 精修(R17) → min-jerk 整形(I-48)
+→ MPC-DOCA(R19) → CBF-QP+h_stab(R18+R21) → GCS 接触兜底(R17) → SMG 三档(R21) → I-5 预算热降级(I-48 记账) → R-Grid 常驻(R21)
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| SMG 失稳探测 | O(d), <0.5ms | d=15+12 维状态差分,查表阈值 |
-| h_stab CBF 列 | O(1), <0.1ms | I-41 QP 增加一行约束 |
-| PVA 分类头 | O(1) 前向, <2ms | 轻量 MLP+logistic,推理时零训练 |
-| FRR 重同步 | 事件触发 | 仅跌倒/强干扰时执行,VAST 重定位 <2ms(继承) |
-| R-Grid 遥测 | 带外线程 | 不占控制步预算 |
-| 参数/显存 | 零新增可训练参数 | 分类头校准的是决策参数(合规);策略逐位不变 |
+| Kalman 目标状态更新 | O(m²),m=目标数(≤10) | 增量式;较 plan-check 每步全扫便宜一个量级 |
+| 事件谓词检查 | O(m·τ) | 查表+阈值,τ=活动子目标数(≤4) |
+| L4 planner(仅事件) | VLM 前向 ~0.2–1s | 事件触发+cooldown ⇒ 均摊每步 ≈ms;F156 报 5–11x 省 |
+| min-jerk 融合 | O(T_a·d) | 一阶低通+边界核,T_a=chunk 长度 |
+| EFE 分类头 | O(1) 前向,<2ms | 继承 E65;epistemic 项复用锚点匹配分,零新增前向 |
+| 三账户账本 | 带外线程 | 不占控制步预算 |
+| 参数/显存 | 零新增可训练参数 | VLM/Kalman/分类头均为冻结组件;策略逐位不变 |
 
-**实时性证书**:R3 在线层新增延迟 p99 <3ms;R-Grid 带外;FRR 为事件触发不进稳态路径。
+**实时性证书**:稳态路径新增 <2ms(事件检查+整形);planner 为事件批处理进 I-5 预算;F154 的最小 obs 配置使视觉编码输入 4→1 帧,延迟下降为主项。
 
 ## 6. 正确性论证(命题+论证+实测门)
 
-- **命题 46(网格故障不扩散)**:每端口独立进程+独立容器下,任一进程崩溃仅影响其端口;看门狗重启 ≤30s。证明:进程隔离使故障域=单进程;心跳超时为探测上界+重启时间为恢复下界,两者之和受 T3 演练约束。实测门 E63。
-- **命题 47(SMG 不劣化)**:L1 钳速是原轨迹的缩放,安全性单调不减;L2/L3 在语义确认与急停下均不引入新碰撞源。证明:缩放不改变方向,避障约束集不变;L2 在 E63 确认 pivot 语义前禁用(开关门)。实测门 E64。
-- **命题 48(PVA 词典序下界)**:R_cat=∞ 且 A_safe 约束下,PVA 决策的灾难概率上界为 ε_cat,且不劣于贪心决策的安全水平;若效用估计正确,步骤分期望不降。证明:词典序过滤保证可行集⊆安全层可行集;效用 argmax 在 P̂ 无偏时为步骤分期望的上升方向。实测门 E65(敏感性分析覆盖 P̂ 偏差)。
-- **命题 49(FRR 恢复有效性)**:若跌倒后 VAST 重定位置信度达标,则场景认知在 O(1) 次重定位内恢复,任务可从检查点续跑。证明:检查点位姿+全局锚点唯一确定续跑初态;置信度门保证重定位质量。实测门 E64。
+- **命题 50(事件触发的认知节能与无语义保障)**:planner 调用数 ≤ 每 k 步固定频率基线的 1/k 量级(F156 实测 5–11x);子目标边界检测延迟 ≤2 个规划间隔;误触发(假谓词变化)率 ≤ conformal 控标 δ。证明:谓词变化必要条件是后验更新越界(由 g_τ 的定义);conformal 校准使 P(越界|无变化)≤δ;cooldown c 给出频率上界 1/c;检测延迟上界=残差累积时间,受 Kalman 增益与事件量级约束。实测门 E66。
+- **命题 51(EFE 不劣于 PVA 且能耗不增)**:λ_e,β_ig≥0 时,若 P̂ 校准(ECE<0.05),E[G] 最优决策的期望步骤分 ≥ PVA 决策(同可行动作集);且 λ_e·C 为真实成本时代理偏差随 λ_e 增大而减小。证明:λ_e=β_ig=0 时两决策恒等;energetic 项是代价的正确方向梯度——决策在 argmax 下若偏离,则存在更省钱且同效用动作被 EFE 优先,期望效用损失 ≤ 权重错配偏差,网格敏感性给出「不劣区域」(实测门)。实测门 E67。
+- **命题 52(min-jerk 整形不劣化精度)**:TRANSPORT 段融合后 jerk ↓≥30%,与 VLA 原 chunk 的最大逐维偏差 ≤ ε_blend,相对数据集专家轨迹的 ADE/FDE 不劣化(>ε 的分量被 SMG L1 钳制回安全集)。证明:融合核在边界处权重连续、凸组合保持方向;幅值钳制保证越界分量有界;PRECISE 段不整形(相位门)。实测门 E68。
+- **命题 53(最小通信配置的延迟收益)**:payload 缩减 ≥5x(相对 F154 的 example 默认配置)⇒ 端到端延迟 p99 ↓≥20%、延迟 CV 下降;example_env/run_client 全校验通过(F155 为确定性规则)。证明:msgpack 载荷与图像帧数线性相关(3 相机 4 帧→1 帧);编码输入同比例下降;校验规则有限可枚举,配置在训练期即固定故无分布漂移。实测门 E68。
 
-## 7. 实验设计(E63–E65,判定门)
+## 7. 实验设计(E66–E68,全部本地/离线,不占真机)
 
-| 编号 | 实验 | 目标 | 判定门 |
+| 编号 | 实验 | 方法 | 判定门 |
 |---|---|---|---|
-| E63 | **接口语义探测+网格压测**:pivot[7] 受控扰动标定;chunk 时序/延迟基准;N 端口并发;三类故障注入;Feishu 手册人工核读(跌倒判死?得分点明细?重试语义?) | 接口语义、部署可靠性、规则确认 | 单端口 kill 后复原 ≤30s 且零扩散;延迟 p99 波动下降;不可用 episode 占比 <0.5%;pivot 语义给出明确结论;手册工作假设全部回填 |
-| E64 | **SMG/FRR 离线+联调**:负载突变/推拉模拟注入测失衡率;h_stab 并入 CBF-QP 回放;FRR 检查点续跑;VAST 锚点复用 | 失衡率、续跑率、兼容性 | 失衡/跌倒率降 ≥80%;非干扰场景成功率回归 ≤0.5pt;FRR 续跑成功率 ≥60%(未判死场景);安全违规=0 |
-| E65 | **PVA 决策回放**:回放数据估计 P̂;贪心 vs 效用对比;R_penalty 敏感性;P̂ 校准质量(ECE) | 步骤分、灾难率、鲁棒性 | 灾难率降 ≥50%;步骤分 +≥10%;成功率不降(Δ≤0.5pt);ECE <0.05 |
+| E66 | **事件触发分层联调(I-47)**:Kalman+谓词+conformal 实现;32 任务 HF 回放;fixed-interval(k∈{4,8,16})vs event-triggered;里程碑表/语言模板=内部构造 | planner 调用数降 **≥5x**;边界检测延迟 ≤2 规划间隔;误触发率 ≤δ(目标 0.05);伪成功率不降(Δ≤1pt);无死循环(>50 步无事件告警) |
+| E67 | **EFE 决策回放(I-46+)**:E65 回放数据+energetic/epistemic 项;λ_e/β_ig 网格×灾难率/步骤分/延迟;与 PVA-only 对比 | 灾难率 ≤PVA 水平;步骤分 **+≥10%**;ECE<0.05;存在「不劣区域」;能耗指标不增 |
+| E68 | **能耗基准与动作整形(I-48)**:run_server/run_client 配置矩阵(obs_delta_indices×image_resize×chunk_size)测 payload/延迟 p99/CV;数据集回放 min-jerk vs 原始;jerk↓、ADE/FDE、动作离群检测(F149 基线) | payload **↓≥5x**;延迟 p99 ↓≥20%;jerk ↓≥30%;精准段 ADE 劣化 ≤10%;回放成功率 Δ≤0.5pt |
 
-## 8. 风险登记簿 v21(增量,继承 R20)
+> 与 E63–E65(R21,1.8 GPU·天)分周排队;E66–E68 合计 **1.9 GPU·天**,均不依赖官方评测时段与真机。
+
+## 8. 风险登记簿 v22(增量,继承 R21)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-ROS-1 调度层自伤** | 共享模型调度 bug 把单端口故障放大为全端口故障 | 主方案锁定官方 Approach 1(每端口独立进程);共享调度仅作显存不足降级并经 T5 演练;金丝雀发布 |
-| **R-SMG-1 pivot 语义误判** | L2 降重心指令方向错误,加剧失衡 | E63 语义探测先行;确认前 L2 禁用(开关门);最终退路:SMG 只留 L1 钳速 |
-| **R-FRR-1 重定位失败** | 跌倒后场景认知无法恢复,原地卡死 | 置信度门不达标进 SAFE_HOLD 姿态;FRR 失败不劣于直接判死 |
-| **R-PVA-1 效用估计偏差** | P̂ 高估成功→冒险;低估→过度保守丢步骤分 | E65 敏感性+校准(ECE<0.05);词典序安全兜底保证下界;退路:关闭 PVA |
-| **R-MPC-1~5/R-Sem-1/R-MuJoCo-1/R-Demo-1(R19/R20)** | 继承不变 | 继承不变 |
-| **R-VAST-1~3(R20)** | 继承不变;FRR 复用 VAST 锚点增加其运行剖面 | E64 联调覆盖 |
+| **R-ET-1 谓词误触发/潮汐** | 假事件→planner 频繁唤醒→延迟离群,撞 F149 可信度条款 | conformal 阈值(δ=0.05)+cooldown+迟滞(连续 2 帧确认);E66 潮汐检测;退路 fixed-interval+cooldown;最终关闭 L4 |
+| **R-HP-1 规划器幻觉子目标** | 里程碑偏离评分点结构 | 封闭技能库+封闭谓词表(词表外输出拒绝);TVS/VAST 任务特征校验;里程碑=内部构造,手册核读后回填 |
+| **R-EFE-1 三项权重失调** | 同时丢鲁棒性与分数 | λ_e=β_ig=0 严格退回 PVA;E67 网格给不劣区域;词典序安全兜底;调参期只回放不上真机 |
+| **R-ECS-1 整形滞后精准段** | PRECISE 段精度被平滑吃掉 | 相位门(仅 TRANSPORT/FREE 整形);SMG L1 钳制保护;E68 精准段 ADE 门 |
+| **R-ECS-2 最小 obs 配置丢信息** | 回放/真机成功率回归 | D1 配置矩阵逐任务定标;按任务门控(精准段提帧);最坏退回 example 默认配置 |
+| **R-REPORT-1 榜单空窗+规则未核读** | 里程碑/语言模板与官方得分点不符 | 手册人工核读为下轮首任务;taxonomy 标注「内部构造」;leaderboard 发布后回填 |
+| **R-ROS-1/R-SMG-1(降级)/R-FRR-1/R-PVA-1/R-MPC-*/R-VAST-*(R21 继承)** | 继承不变 | 继承不变;R-SMG-1 主风险因 F153 降级为「量程标定」,并入 E63 |
 
-## 9. 与 R17–R20 架构协同(不重复开发)
+## 9. 创新点清单(持续迭代)
 
-- R-Grid **不触碰**控制协议(仅选手侧进程/容器编排),与 I-5 预算账本共享延迟遥测。
-- SMG 的 h_stab 作为**一列新约束**并入 I-41 CBF-QP,不新建优化器;FRR 复用 I-43 VAST 重定位,是 VAST 的第二用途(跨跌倒/干扰重锚定)。
-- PVA 复用 I-40 TVS 的任务级特征与 I-35 HIT 的干扰先验,输出作用于「决策点选择」而非动作生成,与 JSM(动作空间混合)/TVS(任务级选择)不重叠。
-- 词典序安全与 R18/R19 安全层同构:PVA 只在安全层可行集内做效用优化,不改安全语义。
+### 9.1 全清单账本(计数契约,跨轮保留)
+
+- **I-1~I-43**:R1–R20 明细继承(活跃数 31);**I-44 R-Grid、I-45 SMG+FRR、I-46(PVA→EFE 决策核)**:R21 新增;I-47/I-48/I-49 本轮新增。
+- **计数**:活跃 **37**(P0 11 / P1 24 / P2 2);冻结 **2**(I-22/I-27);无废弃;I-46 为升级项不重复计数。
+- **已知项当前状态**(一行):I-5 预算账本→已扩展为三账户能耗账本;I-28 PSV/I-31 GCS/I-35 HIT/I-40 TVS→不变,HIT 新增事件信号出口;I-41 CBF-QP→不变(+h_stab 列);I-42 MPC-DOCA→不变(+能耗代价列接口);I-43 VAST→新增 epistemic 度量用途(锚点信息增益);I-44 R-Grid→新增三账户遥测;I-45 SMG+FRR→pivot height/vx/vy 通道解禁(F153);I-46→EFE 决策核;I-47/I-48/I-49→本轮新项(明细见 9.2)。
+
+### 9.2 本轮明细(六字段:动机/与现有方案差异/技术可行性/所需资源/落地步骤/风险)
+
+**I-47 HP-RP 事件触发分层规划(P1,本轮主押注)**
+- 动机:P-73(长程任务步骤分无从兑现)+P-72(固定频率认知浪费)。
+- 差异:相对 SEER(F156,仿真基准+ planner/VLA 混合),本项首次把「事件触发分层」落到 **G1 真机+远程 msgpack API+pivot/height  actuation+可信度条款(F149)** 约束下,且里程碑结构对齐「得分点满分 100」评分(F144);相对 MIRA(F157)不重训、只用冻结 VLM,兼容零新增可训练参数红线。
+- 可行性:Kalman+谓词+conformal 均为成熟组件;VLM 冻结调用可本地;SEER 5–11x 收益有三基准复现。
+- 资源:数据=32 任务 HF 回放+里程碑表(内部构造);算力=0.8 GPU·天(E66)+VLM 推理(事件级);接口=仅用既有 obs 键,无新键。
+- 步骤:D1 技能库/谓词表→D2 Kalman/conformal 校准→E66 回放矩阵→事件阈值冻结→真机前联调(与 E63 合并)。
+- 风险:R-ET-1/R-HP-1;退路 fixed-interval+cooldown→关闭 L4(成熟度:组件级成熟,集成未验证)。
+
+**I-48 ECS 能耗调度(P0)**
+- 动机:P-72(通信/推理能耗无账本)+P-74(动作粗放)+F149 可信度条款+F154 的 1.3MB 默认载荷。
+- 差异:相对「延迟优化即砍模型」类工程实践,本项把动作/通信/认知三账户统一进 I-5 账本并挂接 EFE energetic 项——**节能从运维指标升格为决策变量**;min-jerk 整形借鉴 REPAIR/IROS'24 的 jerk 度量(F161)但只作推理时形状变换,不重训。
+- 可行性:obs 配置受 example_env 硬校验(F155),完全本地可测;整形为确定性算子。
+- 资源:数据=HF 回放(配置矩阵);算力=0.6 GPU·天(E68);接口=metadata 层(obs_delta_indices/image_resize/action_chunk_size)即可兑现。
+- 步骤:D1 配置矩阵定标→min-jerk 算子(相位门)→E68 三判据(payload/延迟/jerk)→冻结配置进 R-Grid 金丝雀。
+- 风险:R-ECS-1/R-ECS-2;退路=只留最小 obs 配置→回 example 默认配置(成熟度:工程级成熟)。
+
+**I-46+ EFE 决策核(PVA 升级,不计新项)**
+- 动机:P-71(R21)+三灵感词共振:需要「值不值」的统一判据。
+- 差异:相对 PVA(仅 pragmatic+risk),增加 energetic(可预测)与 epistemic(锚点信息增益)两项;相对主动推断文献(F162 的 deep AIF 世界模型重训),本项零训练、分量用校准头与锚点匹配分估计——把自由能原理降维成推理时决策规则。
+- 可行性:P̂ 头继承 E65;energetic 项由 payload/planner 计划解析可得;epistemic 项复用 VAST 锚点分。
+- 资源:数据=E65 回放;算力=0.5 GPU·天(E67);接口=无。
+- 步骤:E67 权重网格→λ_e/β_ig 冻结→决策点接入 E3H 主循环。
+- 风险:R-EFE-1;退路 λ_e=β_ig=0→PVA→贪心(成熟度:中,权重敏感性未知)。
+
+**I-49 TR-UB 技术报告与错误 taxonomy(P2)**
+- 动机:「论文创新点」灵感词的落地;F159 首发空间。
+- 差异:不同于赛后系统描述型报告,本报告以 **EFE 方法论为主线+32×5 错误 taxonomy+三账户能耗实证**组织,命题 50–53 与 E66–E68 消融为可复现证据链。
+- 可行性:证据全部来自既有实验(E63–E68+真机评测记录),零额外算力。
+- 资源:数据=回放/真机日志;算力=0;接口=GitHub 开源(模板已存在)。
+- 步骤:taxonomy 编码规范→评测日志结构化(每 episode 记录层级/事件/能耗)→报告撰写→与 submission 仓库解耦发布。
+- 风险:R-REPORT-1(榜单空窗/规则未核读→结论时效性);退路:标注「内部构造+待核读」,发布降级为预印本。
+
+**I-45/I-44/I-5/I-43/I-40/I-35 接口升级(本轮)**
+- 动机:F153(pivot 语义解禁)+三账户账本落地。
+- 差异:非新模块,只做「接线」:SMG L2 用 pivot[6],L1 增加 pivot[0:3] 底盘冻结通道;R-Grid/I-5 账本扩展三账户;VAST 新增 epistemic 用途;HIT 新增事件标志出口;TVS 与里程碑对齐。
+- 可行性:全部为既有模块的字段/信号扩展,不改结构。
+- 资源:算力=0(随 E63/E66 联调);接口=无新键。
+- 步骤:随 E66/E68 一并接线;单端口金丝雀验证。
+- 风险:继承 R-ET-1/R-ECS-2;退路=逐字段关断。
 
 ## 10. 本轮结论
 
-**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC 维持,R18 DOCA/R19 MPC-DOCA/R20 VAST 全保留,本轮叠加 **I-44 R-Grid(P0)——针对 F148/F149 两条评审硬约束的 N 端口弹性服务网格:每端口独立进程+看门狗+延迟遥测+金丝雀,零模型改动、零接口风险,直接消除「单端口故障=整轮计 0」的乘数型损失;I-45 SMG+FRR 与 I-46 PVA 作为物理/决策层韧性 P1 排队,E63 语义探测与手册核读为下轮首要任务**。
+**一句话押注**:R17–R21 五层全保留,本轮主押注 **I-47 HP-RP——事件触发分层规划**:用 Kalman 谓词+conformal 控制把「认知能耗」降 5–11x(SEER 实测,F156),同时把 32 任务的步骤分结构(F144)转成可兑现的里程碑检查点,直接进攻长程任务(头部成功率<30% 假设下步骤分是最大分差来源);I-48 ECS 作为零风险 P0 工程孪生(最小 obs 配置+min-jerk 整形,兑现 F149/F154 的延迟与可信度面)同步落地;I-46 升级为 EFE 决策核统一三者;I-49 把整套方法固化为可发表证据链(arXiv 零 UniBot 先例,F159)。
 
-**最大风险**:pivot[7] 语义未知可能使 SMG 的 L2 档反效果;网格调度 bug 可能自伤放大故障。**可观测前兆**:E63 pivot 扰动方向与预期不符;故障演练中出现跨端口扩散;E64 失衡率未降;E65 步骤分提升 <5%。退路:SMG 只留钳速档;网格退回官方 Approach 1;PVA 关闭退回贪心+安全层兜底。
+**最大风险**:事件误触发引发 planner 潮汐→延迟离群撞 F149 可信度条款(R-ET-1);EFE 三项权重失调(R-EFE-1);min-jerk 在 PRECISE 段滞后(R-ECS-1)。**可观测前兆**:E66 中连续 replan/谓词抖动、>50 步无事件;E67 中 λ_e 增大时步骤分掉 >5%;E68 中精准段 ADE 劣化 >10% 或最小 obs 配置回放成功率降 >0.5pt。退路:ET-RP→fixed-interval+cooldown;ECS→只留最小 obs 配置;EFE→λ_e=β_ig=0 回 PVA;最终共同退路=R21 韧性栈+R17–R20 原样。
 <!-- ARTIFACT:END -->
