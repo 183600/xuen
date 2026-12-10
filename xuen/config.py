@@ -527,10 +527,14 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is not a string, int, or float (e.g. list, dict, bytes, set).
     """
-    # list/dict/bytes/set 不是字符串：str() 只会得到 Python repr
-    # （如 "[]"、b'ws'、{'ws'}），必须带字段名报错。
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    return str(value).strip()
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)):
+        return str(value).strip()
+    raise ValueError("workspace 必须是字符串")
