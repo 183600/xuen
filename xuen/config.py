@@ -519,20 +519,19 @@ def find_config_path(path: Optional[str] = None) -> str:
     if path is None:
         return "./config.yaml"
     return os.path.abspath(path)
-def _parse_workspace(value: Any) -> str:
+def _parse_workspace(value: Any, key: str = "workspace") -> str:
     """Parse workspace config value to a string.
 
     Args:
         value: The raw config value for workspace.
+        key: The config field key, for error messages.
 
     Returns:
             A stripped string representing the workspace path.
 
     Raises:
-        ValueError: If value is a structured type (list/dict) or a
-            non-text scalar (bytes/set) whose str() would be a Python repr.
+        ValueError: If value is not a string, list, dict, bytes, or set.
     """
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
-    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError(f"{key} 必须是字符串")
     return str(value).strip()
