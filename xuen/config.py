@@ -84,13 +84,9 @@ def _parse_str(value: Any, key: str | None = None) -> str:
 
 def _reject_non_text(value: Any, key: str) -> None:
     """拒绝 YAML 的 !!binary / !!set：它们解析成 bytes/set，不是字符串，
-    str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。
-    同时也拒绝 list/dict，防止 str() 成 Python repr。"""
-    if isinstance(value, (str, int, float)):
-        return
-    if isinstance(value, (bytes, bytearray, set, frozenset, list, dict)):
+    str() 后只会得到 Python repr（如 b'ws'、{'ws'}），必须带字段名报错。"""
+    if isinstance(value, (bytes, bytearray, set, frozenset)):
         raise ValueError(f"{key} 必须是字符串")
-    raise ValueError(f"{key} 必须是字符串")
 
 
 def _parse_int(value: Any, key: str) -> int:
@@ -354,7 +350,10 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
+    workspace_raw = _config_value(raw, "workspace", "")
+    if not isinstance(workspace_raw, (str, int, float)):
+        raise ValueError("workspace")
+    workspace = _parse_workspace(workspace_raw)
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -532,5 +531,4 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
-    _reject_non_text(value, "workspace")
     return str(value).strip()
