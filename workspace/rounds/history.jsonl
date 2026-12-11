@@ -9361,3 +9361,4 @@
 {"event": "verdict", "id": "20261211-023559-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-11 02:38:10"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-11 03:59:57"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-11 05:38:28"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-11 05:57:50"}
