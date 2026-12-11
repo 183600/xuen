@@ -468,9 +468,8 @@ def _validate_structured(cfg: Config) -> None:
         raise ValueError("extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
-    if isinstance(cfg.workspace, (list, dict, tuple)):
+    if isinstance(cfg.workspace, (list, dict)):
         raise ValueError("workspace")
-    _reject_non_text(cfg.workspace, "workspace")
     if not isinstance(cfg.workspace, (str, int, float)):
         raise ValueError("workspace")
     if not isinstance(cfg.tui, bool):
@@ -528,14 +527,7 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If value is a structured type (list/dict/bytes/set/None),
-            so it cannot silently become a Python repr like "[]" or "b'ws'".
     """
-    if value is None:
-        raise ValueError("workspace 必须是字符串")
-    if isinstance(value, (list, dict, tuple)):
-        raise ValueError("workspace 必须是字符串")
-    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("workspace")
     return str(value).strip()
