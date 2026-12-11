@@ -231,389 +231,316 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F143 继承 R1–R24,本轮无新增外部事实依赖(leaderboard/runs 仍「Coming Soon」,F143 维持;参赛手册链接仍未暴露,F130/F143 遗留)。
+- **外部事实**:F1–F148 继承 R1–R26;本轮新增 **F149–F153**(检索日期 2026-12-11,来源见下表)。
 - **内部事实**:F77–F84 是内部探针/模拟结果;引用时标注「内部」。
-- **工作假设**:「榜首成功率<30%」「头部未系统利用 MPC 实时避障+指令泛化+语音合成+群体协同+虚实迁移+可重构机构+检索增强+操作语义建图+灵巧操作+可靠语音输入+任务编译+硬实时调度+分布式共识+多模态 grounding」为相邻基准支持的工作假设,标注为「工作假设」。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R24;本轮记 **R25**。
-- **计数**:R24 活跃 35(P0 9,P1 25,P2 1);本轮新增 **I-48 RTC(P1)**;接口升级 I-28/I-35/I-38/I-40/I-5;活跃 **39 项**(P0 9,P1 29,P2 1);冻结 2 项(I-22/I-27)维持。
-- **本轮主线**:R17 补「最难的 5 厘米」(VSD)、数据榨取(DQC)、语义先验(CSR);R18 叠加 I-41 DOCA(CBF-QP 单步避障);R19 叠加 I-42 MPC-DOCA(短时域预测避障);R20 叠加 I-43 VAST(指令泛化+视觉定位+语音合成);R21 叠加 I-44 SWARM-VAST(群体一致性+多模态零样本+扩散概率决策);R22 叠加 I-45 ADAPTIVE-VAST(虚实适配+可重构机构+检索增强记忆);R23 叠加 I-46 GDV(创新提炼 ICD+层次场景图 HSG+灵巧技能 DSS);R24 叠加 I-47 VCM(中间件统一 MUM+场景约束语音解码 CGD+任务编译器 NTC);R25 叠加 **I-48 RTC(实时群体多模态控制)——RT-MUM(硬实时调度层)+SWARM-MUM(分布式群体层)+MM-CGD(多模态约束解码)+MM-NTC(多模态任务编译器)**,四模块正交插入,十层降级链单调不劣化,零新增可训练参数/传感器/云端,与 R18–R24 正交叠加不推倒重来。
+- **工作假设**:榜单未公开(F153 维持 F147),「榜首成功率<30%」「头部未系统利用学习式碰撞安全/物性条件化/数据治理」为工作假设。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R26;本轮记 **R27**。
+- **计数**:R26 活跃 40(P0 9,P1 30,P2 1);本轮新增 **I-50 CMD(P1)**;接口升级 I-49/I-46/I-48/I-5;活跃 **41 项**(P0 9,P1 31,P2 1);冻结 2 项(I-22/I-27)维持。
+- **本轮主线**:R17 补「最难的 5 厘米」(VSD)+数据榨取(DQC)+语义先验(CSR);R18 叠加 I-41 DOCA;R19 叠加 I-42 MPC-DOCA;R20 叠加 I-43 VAST;R21 叠加 I-44 SWARM-VAST;R22 叠加 I-45 ADAPTIVE-VAST;R23 叠加 I-46 GDV;R24 叠加 I-47 VCM;R25 叠加 I-48 RTC;R26 叠加 I-49 MDF;R27 叠加 **I-50 CMD——CCF(接触-碰撞场)+MCP(物性条件化原语)+DML(演示数据挖掘库)**,三模块作为 L0/L1 内能力插件,十层降级链结构不变(L7 约束集「只删不改」扩展),训练增量只在官方 32 任务自有数据上进行(单模型合规,与 R26 重训共享主干),与 R17–R26 正交叠加不推倒重来。
+
+### 0.1 本轮新增外部事实(F149–F153)
+
+| 编号 | 事实 | 来源与检索日期 |
+|---|---|---|
+| **F149** | 碰撞线学术原语:接触感知 SDF 用于操作安全(2611.20338,推断期稀疏查询点批量评估,毫秒级);学习式安全集与 CBF 的组合安全性分析(2610.17420,约束交集不放大解析不变集);运动策略网络先例(Motion Policy Networks, CoRL'22;Neural MP, 2024)证明学习式无碰撞规划可上线 | export.arxiv.org API + 开放获取论文 · 2026-12-11 |
+| **F150** | 物性线学术原语:透明物体深度估计 ClearGrasp(透明物 RGB→深度修复先例);镜面/透明物性视觉感知(2609.15872,高光/透视多线索分箱);力自适应抓取(力剖面按物性条件化降低脆物破损与滑移) | export.arxiv.org API · 2026-12-11 |
+| **F151** | 数据策展线学术原语:Re-Mix(ICML'24,数据混合优化显著影响策略性能);演示质量评分与课程(2612.04417);DemoGen(合成演示增强,2025)证明数据侧操作可行 | export.arxiv.org API · 2026-12-11 |
+| **F152** | 数据集 schema 复核(样例 HangCup 特征表):观测侧含夹爪宽度反馈通道(1 维)与双臂关节位置/速度,**无关节力矩/无触觉阵列**——夹爪宽度残差(指令−实际)是唯一可用直接接触信号;head_stereo_left/right 为矫正双目,回放可得深度点云(SDF 免费自监督);任务元数据含物体/场景描述(物性弱标注可用,细粒度材料待 T00 人工回填) | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup 特征表 · 2026-12-11 |
+| **F153** | leaderboard 与 runs 页仍「Coming Soon」,无任何公开成绩/运行记录;手册后六章渲染仍不可得(维持 R22–R26 结论) | https://unibot.unitree.com/leaderboard.html + /runs.html · 2026-12-11 |
 
 ## 1. 算法名称
 
-**I-48 RTC:Real-Time Swarm Multimodal Control(实时群体多模态控制)** —— 在 R24 VCM 基础上,叠加四模块正交插件:
-- **RT-MUM (Real-Time Middleware Unification, 硬实时中间件统一层)**:在 MUM 节点注册增补调度参数 `sched_param=(T_i, D_i, P_i, C_i)`(周期/截止时间/优先级/最坏执行时间);编译期做 **响应时间分析 (RTA) 可调度性测试**:`∀i: R_i = C_i + Σ_{j∈hp(i)} ⌈R_i/T_j⌉ C_j ≤ D_i`;运行期用 **固定优先级抢占调度器 + 优先级天花板协议 (PCP)** 防优先级反转;关键路径从「监控+热降级」升级为「可调度性证明+证书」;生成 **实时性证书** 与 ICD 架构证书/MUM trace 三层同构。
-- **SWARM-MUM (Swarm Middleware Unification, 群体中间件统一层)**:在 RT-MUM 基础上增加 **集群成员服务**(心跳/故障检测/成员变更视图)、**分布式话题**(跨节点发布/订阅、QoS 传递)、**基于 RAFT 的任务分配日志**(领导者选举/日志复制/线性一致性读)、**Gossip 状态同步**(最终一致性、抗分区)、**网络分区下多数派仲裁**、**单机降级收缩**(集群节点图→单机节点图无感知切换);单机节点图 ⊂ 集群节点图,降级自动收缩。
-- **MM-CGD (Multimodal Constrained Grounding Decoding, 多模态约束 grounding 解码)**:将 CGD 输入从单模态音频 `x_1:T` 扩展为 **多模态流** `{x^a_1:T, x^v_1:T, x^t_1:T, x^p_1:T}`(音频/视觉/触觉/本体感觉);各模态独立编码器产出 n-best 候选与置信度;**跨模态注意力融合** 得到联合表示;在 **HSG 场景图约束** 下联合重打分 `s(y) = Σ_m w_m s_m(y) + λ_G·min(s_G(y), Δ_max) - λ_KL·KL(·)`;引入 **一致性门**:任一模态 `conf_m < θ_conf` 或跨模态 `KL > δ_KL` 触发 TTS 澄清(≤2 次)或显式报告模态缺失+降级;三道闸(Δ_max 截断、conf 门、一致性门)使错误不进决策环。
-- **MM-NTC (Multimodal Natural-language Task Compiler, 多模态任务编译器)**:将 NTC 的任务图 `IR(τ)` 扩展为 **多模态任务图** `IR_mm = (V_T, E_T, C_pre^mm, C_post^mm, Σ_mm)`;前置/验收条件升级为 **多模态谓词** `c ∈ C_pre^mm` 如 `visible(obj) ∧ tactile_force(obj) < 5N ∧ proprio_pose_aligned`;编译期引入 **SMT 可满足性检查**(Z3 求解器)验证 `∃ assignment: ⋀_{c∈C_pre^mm} c`;执行前逐原子动作做 **多模态前置条件验证** `Check_mm(a) = ⋀_{c∈C_pre^mm(a)} Q_mm(𝒢, c)`(复用 HSG 多模态查询接口);不可满足→拦截(澄清/跳过/降级),不传 DSS/DPP;对话栈 `𝒮_d` 管理多轮多模态上下文;任务队列队头 ≡ R24 OpIntent(接口兼容)。
-发布名仍为单模型 UniBot 追踪版本,参数集合与 R24 逐位一致,零新增可训练参数/传感器/云端;仅新增 RT-MUM 调度参数表/WCET 样本库(~50MB)、SWARM-MUM 集群拓扑/日志(滚动 ~20MB/h)、MM-CGD 多模态编码器冻结权重(~100MB 存储)、MM-NTC 多模态谓词模板库(~5MB)。
+**I-50 CMD:Contact–Material–Data(接触×物性×数据控制栈)** —— 在 R26 MDF 基础上,叠加三模块作为 L0/L1 内能力插件:
+- **CCF (Contact-Collision Field, 接触-碰撞场)**:视觉 SDF/占据头 `ŝ(x)`(四相机融合特征,双目深度回放自监督+URDF 解析自碰撞辅助监督)+**任务相位白名单** `W_t`(HSG 谓词导出的「当前相位有意接触(对象,区域)」集合,把抓取本身从碰撞中豁免)+**夹爪宽度残差**接触信号 `r_g = w_cmd − w_act` 三分类(有意/滑移/受阻);推断期只在候选 chunk 轨迹上稀疏查询(≤512 点批量 MLP);集成双模式——**硬模式**(校准门通过后,学习约束以 `C_new = C_analytic ∩ C_L` 并入 CBF-QP,不可行即丢弃学习项解析独走)与**软模式**(默认,Best-of-M 碰撞代价 `λ_col·P_col`);最小间隙 `d_min` 反哺 DML 质量评分。
+- **MCP (Material-Conditioning Primitive, 物性条件化原语)**:物性嵌入 `z_m = Enc_mat(V_t, bbox(o*))`(高光统计/透视能量/纹理频率/阴影软度多线索)+五箱分箱 `{透明, 镜面金属, 光滑硬质, 软质, 一般刚性}`;**不确定性门控** `z_use = z_m·1[conf(π_m)>θ_m]`(不自信退零嵌入=中档默认);条件化输出:夹爪力/速度上限 `F_cap/v_cap`(进 π_flat 界与 chunk 有效性掩码)、BiFM 意图源头 `μ_k ← Enc_intent(·, z_m)`、透明/镜面物 CGD 再观察触发;弱标注=任务元数据物性表+人工审计+视觉聚类一致性。
+- **DML (Demonstration Mining Library, 演示数据挖掘库)**:episode 质量评分 `q_e`(成功余量×最小间隙(回放 CCF)×接触质量(残差剖面匹配)×平滑度);**分层选型**——分格 `任务(32)×物性箱(≤5)×相位(≤6)`,每格 coverage `n_min=32`,温度加权采样得 ~40% 策展子集(直接缓解 R-FM-3 算力账);**near-miss 挖掘**——`d_min ∈ [δ_safe, δ_safe+ε]` 的贴边成功窗口+局部扰动合成,补齐碰撞决策边界监督;**锚库联合键** `key=(task, phase, bin(π_m), geom_hash)` 替换 R26 的 NN(task,phase) 检索(IDX 定向恢复与 LTM 参考回放共用);**接触时序先验** `T_{task,phase}`(期望接触窗,进 LTM 写入门与 IDX 期望校验)。
+
+发布名仍为单模型 UniBot 追踪版本;训练增量:SDF 头(~30M)+物性编码器(~15M)+接触/因子头(~5M),与 MDF 的 E74 重训共享主干合并执行,全部在官方 32 任务数据(F145/F152)上训练,单模型合规;存储新增:锚库嵌入索引与先验表 ~0.7GB(总 ~2.2GB)。
 
 ## 2. 核心思想(十二句)
 
-1. **硬实时调度理论落地(新)**:RT-MUM 把 MUM 的工程级 QoS 升级为理论级可调度性——节点注册必带 `sched_param=(T,D,P,C)`;编译期对全关键路径做 **响应时间分析 (RTA)** 证明 `R_i ≤ D_i`;运行期 **固定优先级抢占调度器 + PCP** 消除优先级反转;生成 **实时性证书**(节点集+拓扑+RTA 证明+WCET 证据)与 ICD/MUM trace 三层同构;影子运行逐位等价后切流——「监控+降级」变「证明+执行」。
-2. **群体中间件原语化(新)**:SWARM-MUM 在 RT-MUM 单机内核上复制出分布式原语——**成员服务**(SWIM 故障检测+视图同步)、**分布式话题**(QoS 传递+本地优先投递)、**RAFT 任务分配日志**(领导者选举/复制/线性一致读,任务分配可审计)、**Gossip 状态同步**(场景图/任务队列/技能状态最终一致)、**多数派仲裁**(网络分区下仅多数派继续服务)、**单机降级收缩**(集群拓扑→单机拓扑,δ(n) 保持九层链语义);群体能力从「仿真」落地为「可部署中间件」 。
-3. **多模态联合 grounding(新)**:MM-CGD 以 **跨模态注意力融合** 替代单模态音频解码——各模态独立 n-best→AttentionFusion(模态间交叉注意力)→联合表示→HSG 场景图约束联合重打分(场景先验+一致性正则 KL);**一致性门**把「模态冲突」显式化为澄清触发条件(双阈值:conf 门+KL 门);模态缺失显式报告+降级链路由,不静默猜测;零新增可训练参数(复用 R19 CLIP vision/R21 Diffusion tactile/R24 ASR audio/R23 HSG proprio)。
-4. **多模态任务编译与 SMT 验证(新)**:MM-NTC 把「文本谓词」升级为「多模态谓词」——`C_pre^mm` 覆盖 `visible/tactile/proprio/force/audio` 等模态;编译期 **SMT 可满足性检查** 保证任务图在当前场景图下「理论可执行」;执行前 **多模态前置条件闸** 逐谓词经 HSG 多模态查询验证;不可满足即拦截,三道闸(SMT/运行时验证/一致性门)使错误任务不进 DSS/DPP;对话栈管理多轮多模态上下文(「换左边那个」=pop 视觉目标+ref 重解析+触觉确认)。
-5. **移动-操作-群体全继承(R24)**:VCM 的 CGD/NTC/MUM/九层链全保留;MM-CGD/MM-NTC 直接复用 R24 接口(音频模态兼容 CGD,文本模态兼容 NTC);SWARM-MUM 单机模式 ≡ RT-MUM ≡ R24 MUM(接口兼容);GDV/HSG/DSS/八层链零改动。
-6. **语音+多模态出口闭环(继承 R20/R24)**:任务状态/技能执行/HSG 多模态查询结果转自然语言+可视化反馈;澄清、验收反馈、失败原因、降级通知、模态缺失报告全走 TTS+视觉标注;形成「听/看/摸→问→答→做→报」完整多模态对话环。
-7. **十层降级链(扩展)**:L0 RTC(硬实时+群体+多模态)→L1 VCM(软实时+单机+语音)→L2 GDV(移动+操作)→L3 ADAPTIVE-VAST→L4 SWARM-VAST→L5 VAST→L6 MPC-DOCA→L7 CBF-QP→L8 开线减速→L9 急停;约束集单调扩大;触发:RT-MUM 可调度性证明失败/运行时 WCRT 超界、SWARM-MUM 共识失效/分区少数派、MM-CGD 一致性门触发/模态缺失、MM-NTC SMT 不可满足/多模态验证失败、任一新模块 watchdog 崩溃(δ(n) 路由入十层链)。
-8. **分相执行与预算边级化+调度参数化(继承 R24+新)**:TRANSPORT/PRECISE/OPERATE 三相不变;RT-MUM 使 I-5 预算从「边级」细化到「调度参数级」,每个节点的 `C_i` 直接对应 WCET 上界,超预算在编译期被 RTA 拦截;ICD 资源归因(增益/占用二维)直接对应节点调度参数表。
-9. **群体/多模态/扩散/虚实/机构/检索全继承(R21/R22/R24)**:SCL/MSE/DPP/SRL/RMA/REM 全保留;REM 检索键再扩展 `embed(IR_mm, 𝒢, M, cluster_view)`;成功多模态任务模板入库;失败经验(含模态缺失/一致性门触发)沉淀;MM-CGD 场景词表由 HSG 自动导出,零人工维护。
-10. **提炼退役三通道(继承 R24+新)**:运行级十层链+架构级 ICD 证书+**实时级调度证书**;RT-MUM 节点调度参数使 ICD 的「模块」与运行时「节点」与实时性「任务」三层同构,退役建议落到「节点摘除+调度参数移除+δ(n) 兜底」,逐层逐模块真实增益可归因,逐层可退役。
-11. **零新增可训练参数铁律(贯穿)**:RT-MUM 纯调度理论/工程;SWARM-MUM 纯分布式协议;MM-CGD 复用四模态冻结编码器(CLIP/Diffusion/ASR/HSG)仅做注意力融合(冻结权重+零新增参数的投影头);MM-NTC 复用槽位文法+SMT 模板,零训练;存储新增 ~150MB(含 R24 ASR),与 R21 CLIP 骨干同口径,单模型合规。
-12. **工程可部署性优先(贯穿)**:所有新增模块采用**离线证明/仿真全故障注入/实机增量联调**三阶段上线;RT-MUM 先 RTA 证明后影子运行;SWARM-MUM 先仿真集群压测后实机;MM-CGD/MM-NTC 逐模态增量开启;每阶段有独立判定门,失败即退回上一层不阻塞主线。
+1. **安全层学会「看」(新)**:CBF 只有解析几何是盲的——物体-物体、臂-臂、干扰物碰撞全不可见;CCF 用四相机视觉场把这些补上,以「只删不改」的保守组合并入约束集,解析安全性永不被放大。
+2. **白名单豁免(新)**:抓取本身就是受控碰撞;任务相位白名单把「有意接触」从碰撞中豁免,否则任何碰撞惩罚都会让任务不可完成——白名单来自 HSG 任务谓词,不是逐任务手工标注。
+3. **深度是免费的监督(新)**:head_stereo 矫正双目回放即可得点云/占据自监督,32k episodes 的每一帧都在教 SDF 头;URDF 解析自碰撞作辅助——CCF 的标注成本≈0(与 R26「失败标注免费」同一哲学)。
+4. **残差是接触的充分统计(新)**:硬件无 F/T(F152),夹爪宽度残差(指令−实际)+相位上下文可分离「有意/滑移/受阻」三态——最便宜的接触传感器是已有接口本身。
+5. **物性决定策略(新)**:同样的「抓杯子」,玻璃与塑料的力/速度/再观察策略应当不同;MCP 五箱条件化夹爪上限、BiFM 源头 μ_k 与 CGD 再观察——把「未见物品」泛化从形状泛化推进到物性泛化。
+6. **不自信就退中档(新)**:物性误判的代价不对称(玻璃当陶瓷→力过冲碎裂);不确定性门控使 MCP 只在自信时分箱注入,不自信一律退保守中档——增益向上,风险向下。
+7. **数据从「喂」到「策展」(新)**:R17 DQC 榨取数据(增广),DML 治理数据(评分/选型/分层/锚库)——32k 不再是均质训练对,而是带质量分、物性标签、间隙分、接触先验的策展资产。
+8. **选型即算力(新)**:分层选型 40% 子集+coverage 保证直接缓解 R-FM-3 全量重训算力账——数据策展是算力风险的另一半解(模型侧双头回退是第一半)。
+9. **near-miss 是边界样本(新)**:成功演示里最值钱的是「贴边但成功」的瞬间——恰在接触/碰撞决策边界上,是基分布(全成功)最饿的地方;near-miss 挖掘+局部扰动合成补齐碰撞监督。
+10. **恢复有法向了(新)**:IDX 碰撞因子的退让方向不再是盲退,而是 SDF 梯度给出的接触法向 `n̂=∇ŝ`——最小代价脱险方向,再接近时物性降速。
+11. **十层链不膨胀(贯穿)**:CMD 是 L0/L1 内插件+L7 约束集「只删不改」扩展;约束集单调性(命题 74/78)保持;硬/软两模式随时可退回解析独走(=R26 行为)。
+12. **训练期创新合规(贯穿)**:沿 R26 结论——重训在官方 32 任务自有数据上,单模型合规;CMD 头部增量 <50M(比 BiFM 小一个量级),与 E74 重训共享主干合并为一次训练账。
 
 ## 3. 形式化定义
 
-### 定义 16(硬实时中间件统一层 RT-MUM)——新增
+### 定义 25(接触-碰撞场 CCF)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `𝒩 = {n_1,…,n_N}` | 节点集 | 继承 R24 MUM,每节点增补调度参数 |
-| `sched_param(n_i) = (T_i, D_i, P_i, C_i)` | 调度参数 | 周期/相对截止时间/固定优先级(数值越小优先级越高)/WCET 上界 |
-| `hp(i) = {j : P_j < P_i}` | 高优先级任务集 | 固定优先级抢占调度语义 |
-| `R_i = C_i + Σ_{j∈hp(i)} ⌈R_i/T_j⌉ C_j` | 响应时间方程 | RTA 迭代求解,初值 `R_i^0 = C_i` |
-| `SchedTest = [∀i: R_i ≤ D_i]` | 可调度性判据 | 编译期必须通过,否则拒绝注册 |
-| `PCP_ceiling(m) = max_{n: m∈resources(n)} P_n` | 资源优先级天花板 | 互斥资源 m 的天花板优先级 |
-| `RT_Cert = (𝒩, E_com, {sched_param}, {R_i}, WCET_evidence)` | 实时性证书 | 与 ICD Cert/MUM Trace 三层同构 |
-| `W, θ_WCRT` | 运行时超界判据 | 连续 W 步实测响应时间 > `R_i + θ_WCRT` → 该路径热降级(保留 R24 热降级兜底) |
+| `V_t = {I^hl, I^hr, I^wl, I^wr}` | 四相机帧 | head 矫正双目(深度可得)+双腕(F145) |
+| `ŝ(x) = SDF_θ(x \| f_enc(V_t))`, `κ̂(x)` | SDF/占据场与置信度 | 查询点集 `Q_ξ ⊂` 候选 chunk 轨迹,`|Q| = M·T_a·P = 4×16×8 = 512`;批量 MLP |
+| `W_t = Whitelist(HSG 谓词, phase)` | 有意接触白名单 | (对象,区域)对集合;抓取相位含目标物+夹爪内区域,放置相位含目标面片 |
+| `P_col(ξ) = 1 − ∏_{x∈Q_ξ, (o(x),·)∉W_t} (1 − σ((δ_safe − ŝ(x))/β))` | chunk 碰撞概率 | 白名单点豁免 |
+| `d_min(ξ) = min_{x∈Q_ξ} ŝ(x)` | 最小间隙 | DML 质量分输入;near-miss 判据 |
+| `r_g(t) = w_cmd(t) − w_act(t)`,`(r_g, ṙ_g, phase) → {intended, slip, blocked}` | 残差接触三分类 | F152:无 F/T,残差是唯一直接接触通道 |
+| `h_learn(x) = ŝ(x) − δ_safe`(仅 `κ̂>κ_min` 且非白名单对) | 学习屏障 | 硬模式:`C_new = C_analytic ∩ C_L`;软模式:Best-of-M 代价;QP 不可行 → 丢 `C_L` 解析独走并记录事件 |
+| `n̂ = ∇ŝ(x_ee)` | 接触法向 | IDX 碰撞因子退让方向 |
 
-**注册与调度协议**:
-```
-# 编译期(离线 T1, 继承 R24 MUM register 并增补)
-register(n) ← 声明 {in_topics, out_topics, qos, watchdog_timeout, δ(n), sched_param}
-critical_paths() ← 自动枚举(主控 30Hz/指令/力控 1kHz/群体共识/多模态融合)
-for p in critical_paths():
-    for n in p: wcet_estimate(n) ← 离线测量/静态分析得 C_i 上界(置信度 99.9%)
-    RTA_prove(p) ← 迭代求解 R_i, 检查 R_i ≤ D_i
-    if not all pass: reject registration(编译期硬闸门)
-generate RT_Cert; hash 入版本库
-# 运行期(每调度周期)
-scheduler_tick(): 就绪队列按 P_i 排序; 抢占式执行; 资源锁用 PCP(天花板协议)
-trace_append(t_start, t_finish, n_i) → 离线核算实测 R_i 分布 vs RTA 上界
-if runtime_WCRT_overbudget(W_steps, θ_WCRT): degrade(L1 VCM)  # 保留热降级兜底
-```
-
-### 定义 17(群体中间件统一层 SWARM-MUM)——新增
+### 定义 26(物性条件化原语 MCP)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `𝒞 = {c_1,…,c_M}` | 集群成员集 | 每成员运行 RT-MUM 单机内核 |
-| `MembershipService` | 成员服务 | SWIM 故障检测(心跳+间接探测);视图变更广播 `View_v`;成员加入/离开触发重新选主 |
-| `DistTopic = (topic_name, qos, replicas)` | 分布式话题 | 跨节点发布/订阅;QoS 契约传递;本地优先投递(同节点零拷贝) |
-| `RAFT_Log = [Entry_1,…,Entry_K]` | 任务分配日志 | Entry = {term, index, task_allocation};领导者选举/日志复制/线性一致读;任务分配可审计回放 |
-| `Gossip_State = {𝒢, TQ, skill_state, cluster_view}` | Gossip 同步状态 | 场景图/任务队列/技能状态/集群视图;周期性推送+拉取;最终一致性 |
-| `Quorum = ⌈(M+1)/2⌉` | 多数派 | 网络分区下仅多数派继续服务(任务分配/共识读);少数派自动降级单机 |
-| `Collapse(𝒞 → {c_local})` | 单机降级收缩 | 集群节点图→单机节点图;δ(n) 保持九/十层链语义;无感知中断 |
+| `z_m = Enc_mat(V_t, bbox(o*)) ∈ R^{d}` | 物性嵌入 | 多线索:高光统计/透视能量/纹理频率/阴影软度 |
+| `π_m = softmax(mat_head(z_m))`,五箱 `{透明, 镜面金属, 光滑硬质, 软质, 一般刚性}` | 物性分箱 | 弱标注:任务元数据+人工物性表(T00 通道)+视觉聚类一致性 |
+| `z_use = z_m · 1[conf(π_m) > θ_m]` | 不确定性门控 | 不自信 → 零嵌入(中档默认:中力/中速/无源头偏置) |
+| `F_cap(z), v_cap(z)` | 力/速度上限 | 进 π_flat 投影界与 chunk 有效性掩码 |
+| `μ_k(s) ← Enc_intent(task_state, read(q_t), z_use)` | BiFM 源头物性偏置 | R26 定义 23 的 cond 扩展 |
+| `s_transparent/specular → CGD 再观察触发` | 透明物路由 | 物性门控灵敏度的 R24 澄清栈复用 |
 
-**群体协议**:
-```
-# 启动期
-bootstrap(): MembershipService.start() → 发现对端 → 交换 View_0 → 选主(RAFT)
-# 运行期(每周期)
-gossip_tick(): 推送 Gossip_State 到随机 k 个对端; 拉取对端状态; merge(最终一致性)
-raft_tick(): 领导者追加 Entry(任务分配); 复制到 Quorum; 提交后广播 apply
-task_allocate(τ): 领导者 → RAFT_Log.append → commit → 广播 → 各成员本地 RT-MUM 调度
-# 故障/分区
-on_partition(): 计算当前视图大小; if size < Quorum: Collapse→单机模式; else: 继续服务
-on_member_down(c): MembershipService.update_view(); 触发重新选主; 任务重分配(RAFT 新 Entry)
-```
-
-### 定义 18(多模态约束 grounding 解码 MM-CGD)——新增
+### 定义 27(演示数据挖掘库 DML)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `x^m_1:T` | 模态 m 流 | m ∈ {a,audio; v,vision; t,tactile; p,proprio};分块 480ms;VAD/视觉变化/触觉事件/本体采样触发 |
-| `Enc^m_θ` | 模态 m 冻结编码器 | audio: R24 ASR; vision: R19 CLIP; tactile: R21 Diffusion 触觉编码器; proprio: R23 HSG 本体编码器;**零新增可训练参数** |
-| `B^m_K = {(y^m_k, s^m_ac(y^m_k))}_{k=1..K}` | 模态 m n-best | K=10;各模态独立解码 |
-| `f^m = Proj^m(Enc^m(x^m))` | 模态投影特征 | 投影头冻结/零参数(线性投影或 identity) |
-| `f_joint = CrossAttn({f^m})` | 跨模态融合 | 多头交叉注意力: `Attn(Q=f^a, K=V=[f^v,f^t,f^p])` 等;权重冻结 |
-| `𝒱_sg(𝒢)` | 场景词表 | 继承 R24:HSG 导出节点类别/属性/谓词/多模态标注词面 |
-| `s_G(y) = Σ_{w∈y∩𝒱_sg} log P_G(w|𝒢)` | 场景分 | 继承 R24 |
-| `KL_div = Σ_{m≠m'} KL(softmax(s^m) || softmax(s^{m'}))` | 跨模态一致性度量 | JS 散度或对称 KL;衡量模态间预测分布一致性 |
-| `s(y) = Σ_m w_m s^m(y) + λ_G·min(s_G(y), Δ_max) - λ_KL·KL_div` | 联合重打分 | w_m 离线校准(Σw_m=1);λ_G/λ_KL 离线扫描 |
-| `y* = argmax s(y); conf_m = softmax(s^m)_{y*}` | 解码输出 | 各模态置信度+联合置信度 |
-| `ConsistencyGate = [∃m: conf_m < θ_conf] ∨ [KL_div > δ_KL]` | 一致性门 | 触发→TTS 澄清(≤2 次)或显式报告模态缺失+降级 |
+| `q_e = σ(w·[margin_e, d^min_e, 接触质量_e, 平滑度_e])` | episode 质量分 | `d^min_e` 由 CCF 回放;接触质量=残差剖面与 (task,phase) 名义剖面匹配度 |
+| 分格 `𝒞 = 任务(32) × 物性箱(≤5) × 相位(≤6)`,每格 `n_min = 32` | 分层选型 | 温度加权采样 → ~40% 策展子集;coverage 保证(R-MEM/DML 防长尾) |
+| `NM = {窗口: d^min ∈ [δ_safe, δ_safe+ε]}` + 局部扰动合成 | near-miss 边界集 | CCF 碰撞头困难监督;IDX m_col 训练集 |
+| `key = (task, phase, bin(π_m), geom_hash)` | 锚库联合键 | 替换 R26 NN(task,phase);IDX 定向恢复/LTM 参考回放共用 |
+| `T_{task,phase} = [t_start, t_end]` | 接触时序先验 | LTM 写入门(事件落在期望窗加分)与 IDX 期望校验(窗内无接触→早期再抓) |
 
-**解码流程**:
-```
-stream chunks per modality → partial hypotheses per modality → final trigger(任一模态 VAD/事件触发)
-for m: B^m_K = Enc^m_θ.nbest(x^m, K)
-f^m = Proj^m(Enc^m(x^m)); f_joint = CrossAttn({f^m})
-for y in ∪_m B^m_K: s(y) = Σ_m w_m s^m(y) + λ_G·min(s_G(y), Δ_max) - λ_KL·KL_div
-y*, {conf_m}, conf_joint = argmax / softmax
-if ConsistencyGate: Clarify_or_report_missing(≤2) else emit τ = y*
-```
+### 定义 28(触发器与约束集扩展,继承 R25 定义 20/R26 定义 24)
 
-### 定义 19(多模态任务编译器 MM-NTC)——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| `IR_mm(τ) = (V_T, E_T, C_pre^mm, C_post^mm, Σ_mm)` | 多模态任务图 | V_T 原子动作同 R24;C_pre^mm/C_post^mm 为多模态谓词集 |
-| `C_pre^mm = {c | c = φ(m_1,…,m_k)}` | 多模态前置谓词 | 如 `visible(obj) ∧ tactile_force(obj) < 5N ∧ proprio_pose_aligned`;φ 为布尔组合 |
-| `Q_mm(𝒢, c)` | 多模态 HSG 查询 | 复用 HSG 多模态索引:视觉→节点可见性/属性;触觉→接触力/滑移;本体→位姿/关节力矩 |
-| `SMT_Check(IR_mm, 𝒢) = SAT/UNSAT` | 编译期可满足性检查 | Z3 求解器:将 `C_pre^mm` 编码为 SMT 公式(实数/布尔理论),查询 `∃ assignment: ⋀ c` |
-| `Check_mm(a) = ⋀_{c∈C_pre^mm(a)} Q_mm(𝒢, c)` | 执行前多模态验证 | 逐谓词经 HSG 验证;不可满足→拦截(澄清/跳过/降级),不传 DSS/DPP |
-| `G_gram_mm` | 多模态槽位文法 | 模板+冻结 MSE 多模态特征;覆盖 {seq,par,cond,ref,neg} 五复合结构+模态标注槽位;文法外显式拒绝 |
-| `Cand_mm(C)` | 多模态指代候选集 | 指令槽位约束(类别/方位/颜色/模态标注)在 HSG 多模态索引筛选结果 |
-| `ref_mm(C) = unique(Cand_mm(C))` | 多模态指代消解 | 同 R24:|Cand|=1 绑定;>1 澄清;=0 报告未找到+降级 |
-| `𝒮_d^mm = [(τ_1, mod_1),…]` | 多模态对话栈 | 每轮记录指令+活跃模态集;「换左边那个(视觉+触觉)」=pop 目标+ref_mm 重解析 |
-| `TQ_mm` | 多模态任务队列 | IR_mm 拓扑序展开;**队头 ≡ R24 OpIntent(接口兼容)** |
-
-**编译流程**:
-```
-τ → parse(G_gram_mm, τ) → 初版 IR_mm(文法外 → 显式拒绝+语音报告)
-SMT_Check(IR_mm, 𝒢): if UNSAT → 语音报告「当前场景无法满足前置条件」+降级 L1
-for ref-node in IR_mm: Cand_mm(C) → 唯一化(绑定 / 澄清 / 未找到)
-for a in V_T: C_pre^mm(a) ← 多模态谓词模板实例化(如 grasp→obj: visible(obj)∧reachable(obj)∧tactile_force_est<5N)
-TQ_mm ← topological(IR_mm); head(TQ_mm) → OpIntent(交 R24 执行层)
-```
-
-### 定义 20(十层降级链扩展)
-
-```
-Level 0 (RTC):   RT-MUM 可调度性证书有效 ∧ 运行时 WCRT≤RTA上界 ∧ SWARM-MUM 共识达成 ∧ MM-CGD 一致性门通过 ∧ MM-NTC SMT通过∧多模态验证通过 ∧ VCM 全条件 → 硬实时+群体+多模态
-         ↓ 任一异常/超界/共识失效/一致性门触发/SMT不可满足/验证失败/节点崩溃(δ(n))
-Level 1 (VCM):   R24 全条件(软实时+单机+语音) → 语音+任务+移动+操作
-         ↓ 任一异常/超时/置信不足/拦截/节点崩溃
-Level 2 (GDV):   R23 全条件 → 移动+操作
-         ↓ …
-Level 3 (ADAPTIVE-VAST) → L4 (SWARM-VAST) → L5 (VAST) → L6 (MPC-DOCA) → L7 (CBF-QP) → L8 (开线减速) → L9 (急停, DTM 修复)
-```
+十层降级链层级与约束集单调性不变。δ(n) 触发器保持 R26 的五类(崩溃级/超界级/共识级/一致性级/SMT 级)+语义级;**IDX 因子边缘扩为四元 `(m_per, m_ctl, m_dis, m_col)`**,碰撞事件为**硬事件即时触发**(不等双门 W 步);L7 约束集扩展:`C_7^new = C_7 ∩ C_L`(硬模式)或 Best-of-M 代价重排(软模式),各层同一致收缩 ⇒ `C_0⊆…⊆C_9` 单调保持。
 
 ## 4. 算法步骤
 
-### 离线阶段(一次性)
+### 离线阶段(与 E74 共享主干,一次性)
 
 ```
-T1. RT-MUM WCET 测量与 RTA 证明:每节点 10k 样本极值分布拟合(广义极值分布 GEV)得 C_i 99.9% 上界;全关键路径 RTA 迭代求解 R_i ≤ D_i;PCP 资源天花板验证;生成 RT_Cert;入版本 hash。
-T2. RT-MUM 影子运行等价性验证:R24 MUM 全栈与 RT-MUM 承载版并行喂同一回放流;逐控制步输出位比对,差异=0 才切流;实测 WCRT 分布 vs RTA 上界;入版本 hash。
-T3. SWARM-MUM 仿真集群压测(≥3 节点):成员服务/选主/RAFT 日志/Gossip 同步/网络分区注入/节点故障注入/单机降级收缩;共识延迟/状态收敛/任务分配延迟/降级无感知中断统计;安全违规=0;入版本 hash。
-T4. MM-CGD 域内校准:多模态指令 2000 条×SNR 5/10/20dB/视觉遮挡/触觉噪声;WER/一致性门误触发率/模态缺失处理正确率;λ_G/λ_KL/w_m 扫描定标;Δ_max/θ_conf/δ_KL 定标;入版本 hash。
-T5. MM-NTC 基准:多模态复合指令 500 条;多模态谓词覆盖率/SMT 通过率/拦截率/误拦截率/解析延迟;入版本 hash。
-T6. T4 投影一致性重跑+R24 证书全复验+十层降级注入:防 RTC 改动破坏 VCM/GDV;安全违规=0;入版本 hash。
+T1. DML 语料治理(E77a): 32k 质量评分(成功余量/最小间隙/接触质量/平滑度);
+    分层选型(32任务×物性箱×相位, n_min=32/格, 温度加权, ~40% 子集);
+    near-miss 挖掘(d_min∈[δ_safe,δ_safe+ε] 窗口)+局部扰动合成碰撞监督;
+    锚库构建(联合键 task×phase×物性箱×geometry_hash); 接触时序先验表; 入版本 hash。
+T2. CCF 训练(E77a): SDF 头双目深度自监督(占据+自由空间射线)+URDF 解析自碰撞辅助;
+    残差三分类(有意/滑移/受阻, 32k 回放名义剖面标定); 白名单-相位耦合校验;
+    硬/软模式定标(κ̂ 阈值/δ_safe/β 扫描); 入版本 hash。
+T3. MCP 训练(E77b): 物性编码器(弱标注=任务元数据物性表+人工审计+视觉聚类一致性过滤);
+    五箱校准与置信度定标; BiFM 条件化微调(cond⊕z_m, 力/速上限进 π_flat), 8 任务试点
+    对照 MDF 基线; 透明物 CGD 再观察阈值联动; 入版本 hash。
+T4. 定标与证书(E77): 2 步采样定标复跑; C_i 以「MDF+CCF」实测 WCET 更新;
+    T4 投影一致性重跑+R25/R26 证书(RT_Cert/共识/多模态/记忆/生成)全复验; 入版本 hash。
+T5. 仿真专项注入(E78): 干扰物碰撞场景/透明镜面物性交换/未见物品三专项;
+    危险召回/误封锁/白名单豁免正确率矩阵; 碰撞因子出口成功率; 选型 40% vs 100% 对照;
+    十层链注入(硬模式解锁判定); 共享后端延迟隔离复验; 入版本 hash。
+T6. 实机 A/B(E79): 3 任务×10 次(含 5 泛化)×(CMD on/off)×物性分层物体组
+    (HangCup 玻璃/塑料杯专项); run_server/run_client token 双校验;
+    延迟均值/方差; CCF 归因-人工复盘对账; 安全违规=0; 入版本 hash。
 ```
 
-### 在线阶段(每控制步 ≈30Hz 主控/1kHz 力控/群体共识异步/多模态解码异步)
+### 在线阶段(每控制步 ≈30Hz 主控/1kHz 力控;CMD 增量位于 MDF 之内、每 chunk 一次)
 
 ```python
-def realtime_swarm_multimodal_step(multimodal_chunks, obs, v_des_seq, phase, srv, rtc_ctx):
-    """
-    rtc_ctx ⊃ vcm_ctx(R24 全量): 另含
-        'rt_mum': RT_MUM,           # 调度器/RT_Cert/响应时间trace/PCP锁/WCRT监控
-        'swarm_mum': SWARM_MUM,     # 成员服务/RAFT日志/Gossip状态/集群视图/仲裁状态
-        'mm_cgd': MM_CGDState,      # 多模态流式缓冲/各模态n-best/融合/一致性门/澄清状态
-        'mm_ntc': MM_TaskQueue,     # IR_mm/多模态任务队列/多模态对话栈/SMT结果缓存
-        'rtc_stats': RTCMonitor,    # WCRT/调度通过率/共识延迟/一致性门触发率/SMT通过率/模态缺失率
-    """
-    # 1. RT-MUM 调度心跳与 WCRT 核算(每调度周期, <0.2ms)
-    rtc_ctx['rt_mum'].scheduler_tick()
-    if rtc_ctx['rt_mum'].runtime_wcrt_overbudget(W_steps=30, theta=0.1):
-        return degrade(Level.VCM)                      # L0→L1: 硬实时超界
+def contact_material_data_step(obs, v_des_seq, phase, srv, cmd_ctx):
+    \"\"\"
+    cmd_ctx ⊃ mdf_ctx(R26 全量) ⊃ rtc_ctx(R25) ⊃ vcm_ctx(R24) ⊃ gdv_ctx(R23); 另含
+        'ccf':  CCFState,   # SDF 头/置信度/白名单 W_t/残差分类器/硬软模式开关
+        'mcp':  MCPState,   # 物性编码器/分箱后验/力速上限/不确定性门
+        'dml':  DMLState,   # 锚库(联合键)/接触先验表/选型统计(在线只读)
+        'cmd_stats': Monitor  # 碰撞代价分布/误封锁率/物性箱置信/锚库命中率
+    \"\"\"
+    # 1. R25 RTC 全量前置不变; WCRT 超界等走原 δ(n) 路由
+    pre = rtc_step(obs, srv, cmd_ctx.rtc_ctx)
+    if pre.degraded: return pre
 
-    # 2. SWARM-MUM 群体协调(异步周期, 非阻塞主控)
-    if rtc_ctx['swarm_mum'].is_leader():
-        # 领导者:任务分配→RAFT日志→复制→提交→广播
-        if srv.instruction_changed:
-            rtc_ctx['swarm_mum'].raft_propose_task_allocation(srv.current_instruction)
-    # 所有成员:Gossip 状态同步/视图更新
-    rtc_ctx['swarm_mum'].gossip_tick()
-    # 网络分区/少数派仲裁
-    if rtc_ctx['swarm_mum'].is_minority_partition():
-        return degrade(Level.VCM)                      # 集群失效→单机模式
+    # 2. R26 MDF 前置: LTM 写入/读出(DML 接触先验进入 event_trigger 期望窗)
+    mem_kv = mdf_ltm_step(obs, cmd_ctx.mdf_ctx)
 
-    # 3. 多模态流式解码 MM-CGD(异步线程; 每块 <100ms GPU, 不阻塞 30Hz)
-    if multimodal_chunks is not None:
-        hyp = mm_cgd_decode(multimodal_chunks, rtc_ctx['scene_graph'])
-        if hyp.final:
-            if hyp.consistency_gate_triggered:
-                if not clarify_or_report_missing(rtc_ctx, hyp):  # TTS 澄清≤2/报告缺失
-                    srv.current_instruction = last_valid_instruction
-            else:
-                srv.current_instruction = hyp.text
-                srv.instruction_changed = True
+    # 3. MCP 物性条件化(不确定性门控: 不自信退零嵌入=中档默认)
+    z_m, pi_m = encode_material(obs, roi=target_bbox)
+    z_use = z_m if conf(pi_m) > θ_m else ZERO_EMB
+    caps = force_speed_caps(z_use)            # 夹爪目标/速度上限 → π_flat 界+chunk 掩码
+    if is_transparent_or_specular(pi_m, θ_t): trigger_cgd_reobserve()
 
-    # 4. MM-NTC 多模态任务编译(指令变化时一次性, <150ms 含 SMT)
-    if srv.instruction_changed:
-        ir_mm, smt_result = compile_mm_task_graph(srv.current_instruction, rtc_ctx['scene_graph'])
-        if ir_mm is None or smt_result == UNSAT:
-            return degrade(Level.VCM)                  # 编译失败/SMT不可满足→L1
-        rtc_ctx['mm_ntc'] = ir_mm.expand_queue()
-        srv.instruction_changed = False
+    # 4. CCF 场构建(相位白名单豁免有意接触)
+    W_t = whitelist(cmd_ctx.hsg, phase)       # (对象,区域) 白名单
+    q_pts = sample_query_pts(candidate_paths, P=8)
+    s_hat, kappa = ccf_sdf(q_pts, obs_feats)  # 512 点批量 MLP, <2ms
 
-    # 5. 多模态任务队列调度 + 多模态前置条件闸
-    action = rtc_ctx['mm_ntc'].head()
-    if action is not None:
-        if action.kind == 'ref_resolve':
-            cand = ref_candidates_mm(action.C, rtc_ctx['scene_graph'])
-            if len(cand) > 1:  clarify_mm(rtc_ctx, cand); return hold(rtc_ctx)
-            if len(cand) == 0: report_not_found_mm(rtc_ctx); return degrade(Level.VCM)
-            action.bind(unique(cand))
-        elif not check_preconditions_mm(action, rtc_ctx['scene_graph']):
-            handle_violation_mm(rtc_ctx, action)       # 拦截: 澄清/跳过/降级; 不传 DSS
-            rtc_ctx['mm_ntc'].pop()
+    # 5. BiFM 生成(R26: 组件流+意图源头) + 碰撞代价 Best-of-M
+    intent = encode_intent(cmd_ctx.task_state, read(mem_kv, q=task_query), z_use)
+    chunks = bifm_sample(obs, mem_kv, intent, steps=2)
+    costs = [task_cost(c) + λ_col * P_col(c, s_hat, W_t) for c in chunks]
+    a_raw = cbf_select(chunks, costs, caps=caps,
+                       h_learn=(hard if cmd_ctx.ccf.calibrated else soft))
+    # QP 含学习约束不可行 → 丢弃学习项(解析屏障独走), 记录误封锁事件
 
-    # 6. 原子动作执行: 复用 R24 graph_dex_vast_step 全逻辑(队头即 OpIntent)
-    out = graph_dex_vast_step(obs, v_des_seq, phase, srv, rtc_ctx.vcm_ctx.gdv_ctx)
-    if out.degraded_to_L1_or_below:
-        return out                                     # VCM/GDV 内部降级优先
+    # 6. IDX 四因子诊断(R26 双门 + 碰撞硬事件)
+    D_t, c_t = vsas(obs), consistency(obs_hist, a_hist)
+    r_g = gripper_residual(obs, cmd_hist)
+    m_col = contact_class(r_g, d_r_g_dt, phase)     # intended/slip/blocked
+    if collision_event(m_col) or deadlock(D_t, c_t, W):
+        f = argmax(factors4(per, ctl, dis, col))
+        if f == 'col':        # 碰撞因子: SDF 梯度法向退让 + 物性降速再接近
+            n_hat = grad_sdf(x_ee); back_off(n_hat, v_cap(z_use)*0.5)
+            lateral_reapproach(offset, v_cap(z_use))
+            if collision_repeat(≥2): early_abort()
+        elif f == 'perception':  relocalize(); replay_reference(mem_kv); return hold(a_safe)
+        elif f == 'control':     a_raw = guided_resample(
+                                     anchor=dml_query(task, phase, bin(pi_m), geom), steps=2)
+        elif f == 'disturbance': yield_pause_protocol(); return retreat_pose()
+        if still_stuck(W2):  early_abort()      # 受控释放+退安全位+端口让出
 
-    # 7. 多模态验收与反馈
-    if action is not None and rtc_ctx['mm_ntc'].head_finished():
-        if check_acceptance_mm(rtc_ctx):
-            rtc_ctx['mm_ntc'].pop(); feedback_voice_mm(rtc_ctx)
-        else:
-            feedback_failure_mm(rtc_ctx); rem_deposit(rtc_ctx, action, 'accept_fail')
-
-    # 8. GCS 接触兜底 / HIT / 多模态语音合成 / 广播 全继承 R24(含 π_flat 投影广播+集群状态)
-    if gcs.signature(obs) == CONTACT:
-        controlled_release_if_grasping(rtc_ctx); return 0.0, voice_mm("急停"), rtc_ctx
-    L = generate_voice_mm(out.v_safe, rtc_ctx['scene_graph'], rtc_ctx['skill_state'], rtc_ctx['swarm_mum'].cluster_view)
-    broadcast_state(rtc_ctx['robot_id'], out.summary + [π_flat(rtc_ctx['scene_graph'])], rtc_ctx['swarm_mum'].cluster_view)
-    return out.v_safe, L, rtc_ctx
+    # 7. 原子动作执行/验收/多模态反馈/群体广播 全继承 R23–R26
+    out = graph_dex_vast_step(obs, v_des_seq, phase, srv, cmd_ctx.rtc_ctx,
+                              action_override=a_raw)
+    if finished(out):
+        cmd_ctx.dml.log_episode_stats(q_stats=out.quality, d_min=out.min_clearance)
+        feedback_voice_mm(...)
+    return out.v_safe, out.voice, cmd_ctx
 ```
 
-### VCM/GDV 回退说明(保留 R24/R23 完整逻辑)
+### 回退说明(继承 R26 degrade() 全逻辑)
 
-```python
-def degrade(level):   # level ∈ {VCM, GDV, ADAPTIVE-VAST, ...}
-    # 清空 RTC/VCM 专属状态(对话栈/任务队列/澄清状态/群体状态/多模态缓冲),
-    # RT-MUM 可降为 R24 MUM(监控+热降级), SWARM-MUM 关闭,
-    # MM-CGD/MM-NTC 逐模态关闭退 R24 CGD/NTC;
-    # 语义/操作资产(𝒢/𝒮_g/技能库/集群视图)保留, 与 R24/R23 降级语义逐位一致
-    ...
+```
+degrade(level): 清 RTC/VCM/MDF 专属状态语义不变; CMD 专属回退:
+  CCF 异常/误封锁率超阈(>5%) → 硬模式锁死为软模式; 再异常 → 解析屏障独走(=R26 行为);
+  MCP 异常/物性误判率超阈(>10%) → 物性盲(z_use≡0, 中档默认);
+  DML 锚库检索超时 → 退 R26 NN(task,phase) 检索;
+  IDX m_col 头异常 → 退三因子, 碰撞并入干扰因子;
+  跨 episode 记忆: 任何情况下默认关闭(继承 R26 合规闸)。
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| RT-MUM 调度开销 | O(N log N) 就绪队列堆操作, <0.2ms/周期 | N≈40 节点;PCP 锁 O(1);编译期 RTA 一次性 O(N^2) 迭代 |
-| RT-MUM trace | O(1) 摊还 append | 环形缓冲;离线核算 WCRT 分布 |
-| SWARM-MUM Gossip | O(k) 推送/拉取, 周期 100ms | k=3 对端;消息大小 <10KB;带宽 <1Mbps/节点 |
-| SWARM-MUM RAFT | O(Quorum) 日志复制, 提交延迟 p99<200ms | 领导者心跳 50ms;日志条目 <1KB |
-| MM-CGD 多模态编码 | Σ_m O(C_enc^m)/480ms 块, ~100ms GPU 异步 | 四模态并行编码;独立线程,不进控制环 |
-| MM-CGD 融合+重打分 | O(K·|y|·log|𝒱_sg| + M^2·d_attn), <2ms | K=10;M=4 模态;d_attn=256 |
-| MM-NTC 解析+SMT | O(|τ| + SMT_solve), <150ms 一次性 | SMT 求解器增量调用;指令变化才触发 |
-| MM-NTC 多模态验证 | O(|C_pre^mm|·Q_mm), <8ms | 复用 HSG 多模态倒排索引(Q_mm<8ms) |
-| R24 VCM 基础管线(继承) | 控制环增量 <3ms(TRANSPORT)/<46ms(OPERATE) | ASR/NTC 全部异步或一次性 |
-| RTC 单步总计(主控) | 增量 <1ms(TRANSPORT)/<48ms(OPERATE) | 调度/共识/多模态验证均异步或微小 |
-| 端到端指令延迟 | 多模态尾点 max(800ms,视觉变化,触觉事件) + 融合 100ms + SMT 150ms + 首查询 <8ms → p95<1.8s | 含澄清时另计 |
-| 参数/显存 | **零新增可训练参数** | 冻结四模态编码器 ~250MB 存储;RT-MUM 参数表 ~5MB;SWARM-MUM 日志滚动 ~20MB/h;MM-NTC 模板 ~5MB |
-| 存储 | trace/日志滚动有界;IR_mm 运行时 <2MB | 对话栈有界(≤m 轮);集群视图有界 |
-
-**实时性证书**:主控 30Hz 关键路径 RTA 证明 `R_i ≤ D_i` 且运行时 WCRT p99 ≤ RTA 上界+10%;力控 1kHz 独立不变;群体共识路径 RAFT 提交延迟 p99<200ms 纳入调度分析;十层降级链每层均有实时性证书;编译期 `SchedTest` 保证无不可调度节点图进入运行时。
+| CCF SDF 查询 | 512 点批量 MLP <2ms/chunk | 只在 30Hz 主控/chunk 级,不在 1kHz 力控环内 |
+| MCP 物性编码 | 4 ROI 小 CNN <4ms/chunk | 可与主干特征并行;门控 O(1) |
+| 残差三分类 | O(1)/步 | 减法+小 MLP;零新增传感器 |
+| Best-of-M 碰撞代价 | O(M·P) 查表+sigmoid <0.5ms | 与 R26 Best-of-M 同批 |
+| 学习约束 QP | 与解析 QP 同阶(约束数 +|C_L∩Q|) | 不可行即回退;单次 QP <1ms 增量 |
+| 锚库联合键检索 | 先键过滤再 NN <20ms | 异步可缓存(R26 同款);超时退 NN(task,phase) |
+| CMD 单步总计 | 增量 <7ms/chunk | 全部位于 RTC/MDF 已承载的预算内;C_i 实测更新(T4) |
+| 参数/显存 | SDF ~30M+物性 ~15M+接触/因子头 ~5M | 与 BiFM 共享主干;单卡可部署 |
+| 存储 | 锚库嵌入索引+先验表 ~0.7GB(总 ~2.2GB) | 锚库按任务×物性箱×相位分片;reset() 清 episode 状态 |
+| 训练 | CMD 专属 ≈1.2 GPU·天(含在 E77 2.5 天内) | 与 E74 重训共享主干合并排队 |
 
 ## 6. 正确性论证(命题 + 论证 + 实测门)
 
-- **命题 70(RT-MUM 可调度性定理)**:若全节点 WCET 上界 `C_i` 成立(置信度 99.9%),且 RTA 迭代收敛得 `R_i ≤ D_i`,则在固定优先级抢占调度+PCP 下,所有任务实例均能在截止时间前完成。PCP 保证优先级反转被限制在临界区长度内,不破坏 RTA 假设。实测门 E71(WCRT 实测 p99 ≤ RTA 上界+10%;PCP 死锁/反转注入 0 事故)。
-- **命题 71(SWARM-MUM 共识安全性与活性)**:在部分同步网络模型下,RAFT 保证线性一致性(安全性);若领导者稳定且网络最终可达,任务分配日志终将提交(活性)。Gossip 最终一致性保证状态收敛。网络分区下少数派自动降级单机,不阻塞多数派服务。实测门 E72(分区注入/节点故障/选主风暴/日志回放,安全性=100%,活性收敛<500ms,降级无感知中断=100%)。
-- **命题 72(MM-CGD 联合解码贝叶斯最优性与一致性门有效性)**:联合打分 `s(y)` 等价于后验 `P(y|x^a,x^v,x^t,x^p) ∝ P(y) exp(Σ w_m s^m(y) + λ_G s_G(y) - λ_KL KL_div)` 的 MAP 解码;当各模态先验正确时,融合后验误差率 ≤ 单模态最小误差率(信息不等式);一致性门触发条件 `∃m: conf_m<θ_conf ∨ KL_div>δ_KL` 使「模态冲突/缺失」的期望损失有界,错误指令不进决策环。实测门 E71(多模态 WER 相对单模态音频降≥25%;一致性门误触发<5%;模态缺失处理正确>95%)。
-- **命题 73(MM-NTC 多模态前置条件闸拦截完备性)**:若原子动作失败模式均可由多模态谓词表达(视觉可见性/触觉力/本体位姿/音频事件),且 HSG 多模态查询精确率达标,则 `Check_mm(a)=假` 蕴涵执行必失败,拦截无误杀;SMT 编译期检查 `SAT` 保证任务图在当前场景下理论可执行;误拦截率受 HSG 多模态 F1 下界控制。实测门 E71/E72(拦截率>92%,误拦截<8%,SMT 通过率>95%)。
-- **命题 74(十层降级链单调不劣化)**:约束集 `C_0⊆C_1⊆…⊆C_9`;RTC 最严格(硬实时证明+共识+多模态一致性+SAT+VCM 全条件),逐层松弛至急停;任一新模块异常直接跳下一层,π_flat 投影与 R24 全资产保证降级后能力不缺失。实测门 E71/E72/E73(逐层注入,安全违规=0,单调不劣化=100%)。
+- **命题 79(保守组合安全性)**:设 `C_A` 为解析屏障经 CBF 认证的前向不变可行集,`C_L` 为学习约束集(`κ̂>κ_min` 的非白名单查询点的 `ŝ≥δ_safe` 半空间交)。硬模式执行集 `C_E = C_A ∩ C_L ⊆ C_A`,软模式执行集为 `C_A` 内按碰撞代价重排——两种模式下执行集都是 `C_A` 的子集,故解析层的前向不变性与「安全违规=0」性质不被放大;QP 在 `C_E` 上不可行时回退 `C_A`。学习约束只可能删除状态、不可能新增状态,其对学习性危险(物体/干扰物/臂间)的覆盖由 ROC 实证控制(召回>90%,误封锁<5%)。实测门 E78(硬模式解锁判定;解锁前永久软模式)。
+- **命题 80(物性条件化的有界偏差)**:设行为策略 `π(a|s,z)` 对 `z` 为 L-Lipschitz;未见物嵌入 `z̃` 落入箱 b(`‖z̃−c_b‖ ≤ ρ_b`)且置信门通过 ⇒ 行为偏差 `≤ L·ρ_b`;不自信样本被门控路由到零嵌入中档(保守默认),其偏差由中档与最优的间隙上界。故未见物品的成功率差距由箱内半径与门控阈值联合控制。实测门 E78(未见物品差距≤5pp)、E79(误判率<10%)。
+- **命题 81(选型无损与边界增密)**:分格 coverage(每格 ≥n_min)下,策展子集的经验风险是全集风险的分层无偏估计,方差不超过同容量 i.i.d. 采样(分层不增方差,标准结论)——故选型不引入系统性偏差;near-miss 挖掘把监督质量集中到接触/碰撞决策边界(基分布=全成功,边界处监督质量最饿),边界错误率随边界样本密度单调下降。实测门 E77(40% 子集 ≥ 全量−1pp 且计算 −40%;碰撞 AUC +≥0.02)。
+- **命题 82(残差充分性)**:在相位条件 p 下,`(r_g, ṙ_g)` 对 {intended, slip, blocked} 三类在 32k 回放上有间隔 γ 分离(名义剖面匹配+偏差方向可分)⇒ 线性可分分类器继承分离;该信号是零新增传感器的接触充分统计(相位上下文由 HSG 免费提供)。实测门 E77(三分类 F1>0.9);失败退路 A97(视觉接触证据融合)。
 
-## 7. 实验设计(E71–E73,判定门)
+## 7. 实验设计(E77–E79,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E71 | **RTC 离线(2.0 GPU·天)**:RT-MUM WCET测量+RTA证明+PCP验证+影子等价性;MM-CGD基准(多模态2000条×SNR/遮挡/噪声,WER/一致性门/缺失处理);MM-NTC基准(多模态500条:谓词覆盖/SMT通过/拦截/误拦截);T4投影一致性重跑+R24证书复验;十层降级注入 | 调度证书、多模态解码证书、多模态编译证书、降级证书 | WCET 99.9%上界得出;RTA全路径通过;影子差异=0;WCRT p99≤RTA+10%;多模态WER相对降≥25%;一致性门误触发<5%;缺失处理>95%;谓词覆盖>90%;SMT通过>95%;拦截>92%/误拦截<8%;投影差异=0;安全违规=0 |
-| E72 | **RTC 仿真集群(1.5 GPU·天)**:≥3节点Gazebo/Webots集群;SWARM-MUM成员服务/选主/RAFT日志/Gossip同步/网络分区注入/节点故障注入/单机降级收缩;20条群体多模态任务(编队搬运/分工抓取/协同放置);任务分配延迟/共识延迟/状态收敛/降级无感知中断 | 分布式中间件证书、群体任务证书 | 成员服务检测<2s;选主<5s;RAFT提交p99<200ms;Gossip收敛<500ms;分区少数派降级100%无感知;群体任务成功率≥70%;安全违规=0 |
-| E73 | **RTC 实机联调(1.0 GPU·天)**:2实机+1仿真混合集群;10条多模态群体任务;RT-MUM实测WCRT vs RTA上界;MM-CGD/MM-NTC实机模态噪声/缺失统计;全栈端到端延迟;安全违规=0 | 实机集成、实时性实测、多模态鲁棒性 | WCRT实测p99≤RTA+15%;共识延迟实测p99<300ms;多模态任务成功率≥65%;模态缺失/噪声下无崩溃;十层降级触发率<20%;安全违规=0 |
-| E69–E70 | **R24 VCM 基线持续跑**(对照) | 基线对比 | 同 R24 |
-| E67–E68 | **R23 GDV 基线持续跑**(对照) | 基线对比 | 同 R23 |
-| E65–E66 | **R22 ADAPTIVE-VAST 基线持续跑**(对照) | 基线对比 | 同 R22 |
+| E77 | **CMD 离线训练与基准(2.5 GPU·天)**:T1–T4;DML 治理(选型 40% 对照/near-miss/锚库/先验);CCF(SDF AUC/残差 F1/白名单耦合);MCP(分箱精度/条件化试点);C_i 实测更新+证书复验 | 数据证书、碰撞证书、物性证书 | SDF 危险 AUC>0.95(域内);白名单豁免正确率 100%(回放演示从不停掉名义抓取);残差三分类 F1>0.9;物性箱精度>85%;40% 子集 ≥ 全量−1pp 且计算 −40%;near-miss 碰撞 AUC +≥0.02;试点 ≥ MDF 基线−1pp |
+| E78 | **仿真专项注入(1.5 GPU·天)**:T5;干扰物碰撞/物性交换/未见物品三专项;硬模式解锁判定;十层链注入;共享后端延迟隔离复验 | 碰撞证书、恢复证书、系统证书 | 碰撞诱发失败率相对 MDF ↓50%;危险召回>90% 且误封锁<5%(达标才解锁硬模式);碰撞因子出口恢复成功且不再碰撞>80%;归因正确率>88%;未见物品差距≤5pp;安全违规=0;单调不劣化=100%;一端口死局他端口 p99 劣化<5%(继承) |
+| E79 | **实机小规模 A/B(1.0 GPU·天)**:T6;3 任务×10 次×(CMD on/off)×物性分层物体组;token 双校验;延迟统计;归因对账 | 实机集成证书、合规证书 | 延迟均值/方差与 MDF 持平(p>0.05 不劣化);安全违规=0;CCF 归因与人工复盘一致率>80%;物性误判率<10%(HangCup 玻璃/塑料专项) |
+| E74–E76 | **R26 MDF 基线**(对照) | 同 R26 | 同 R26 |
+| E71–E73 | **R25 RTC 基线**(对照) | 同 R25 | 同 R25 |
 
-## 8. 风险登记簿 v25(增量,继承 R24)
+## 8. 风险登记簿 v27(增量,继承 R26)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-RT-1 WCET 紧确性失效** | 感知/规划模块尾部延迟重尾,导致 RTA 假设不成立,硬实时失效或过度保守调度失败 | 10k样本GEV拟合+99.9%上界+安全裕度1.5×;运行时WCRT监控+热降级兜底;失败即退R24 MUM监控模式 |
-| **R-RT-2 优先级反转残留** | PCP 未覆盖的嵌套锁/中断上下文导致反转 | 代码级锁层级审计;中断上下文禁用锁/用无锁环形缓冲;PCP天花板静态验证 |
-| **R-SWARM-1 弱网共识抖动** | 丢包/延迟抖动导致RAFT频繁选主/日志复制超时,破坏实时性预算 | 心跳/选举超时参数放宽(500ms/1-2s);Gossip作为弱网主用同步通道;少数派快速降级单机 |
-| **R-SWARM-2 网络分区脑裂** | 双分区各自形成多数派(需≥5节点),竞赛通常≤3节点,风险低 | 奇数节点部署;Quorum严格多数派;分区检测到少数派立即降级 |
-| **R-MM-1 跨模态域差距导致一致性门误触发** | 视觉/触觉域迁移差导致KL散度飙升,频繁澄清/降级 | 域内校准λ_KL/δ_KL;模态权重w_m自适应(置信度加权);误触发>20%即退单模态音频模式 |
-| **R-MM-2 模态缺失处理崩溃** | 触觉传感器断连导致编码器报错/融合崩溃 | 每模态独立try-catch+显式缺失标记;缺失模态权重置0+一致性门仅检查可用模态;降级链路由 |
-| **R-MM-3 SMT 求解超时/不可判定** | 复杂多模态谓词导致Z3超时或unknown | 谓词模板限制为线性实数算术+布尔组合(可判定片段);超时50ms即退运行时软检查+降级 |
-| **R-ICD/HSG/DSS/ADAPT/SWARM/VAST/MPC/语义/MuJoCo/Demo(R19-R24)**:继承不变,RTC 作为上层进一步缓解(调度证书使R-ICD退役更安全;共识日志使任务分配可审计;多模态验证缓解R-VAST指令误识) | | |
+| **R-CCF-1 学习屏障误封锁** | 慢接近/贴边操作被拦→任务不可完成→负增益 | 软模式默认+置信门控+白名单豁免+QP 不可行即解析独走;误封锁>5% 永久软模式(A94 退路) |
+| **R-CCF-2 深度噪声/标定漂移** | SDF 失真→危险漏检或误报 | 双目回放自监督持续在线校准;解析桌面/自碰撞保底;κ̂ 低的查询不生效;E78 召回/误报双门 |
+| **R-MAT-1 物性误判** | 玻璃当陶瓷→力过冲碎裂/滑移掉落 | 不确定性门控退中档;误判率<10% 门;脆物任务专项门(HangCup);代价不对称方向取保守 |
+| **R-MAT-2 弱标注噪声** | 分箱监督错→条件化学歪 | 人工物性表审计+视觉聚类一致性过滤;不一致样本丢弃;分箱只到五箱粗粒度 |
+| **R-DML-1 选型偏差** | 稀有但关键演示被裁→长尾劣化 | 分格 coverage n_min=32 保证+40%/100% A/B(E77);劣化>1pp 即回全量(只保留锚库与先验) |
+| **R-CMD-1 增量延迟超预算** | chunk 延迟方差↑→F146 可信度分受损 | 全部 per-chunk/异步;C_i 实测复验(T4);超预算即降查询点数/降频/硬模式退软 |
+| R-MEM-1~2/R-IDX-1~2/R-FM-1~3/R-RT-* /R-SWARM-* /R-MM-*(R26) | 继承不变 | CMD 对 R-FM-3(算力账)是正向缓解(选型);对 R-IDX-2(恢复出流形)是正向缓解(碰撞门+SDF 法向) |
 
-> 继承 R24 风险登记簿全量;新增 R-RT-1~2、R-SWARM-1~2、R-MM-1~3。
+> 继承 R26 风险登记簿全量;新增 R-CCF-1~2、R-MAT-1~2、R-DML-1、R-CMD-1。
 
-## 9. 与 R18–R24 架构协同(不重复开发)
+## 9. 与 R18–R26 架构协同(不重复开发)
 
-- RT-MUM **不改任何算法逻辑,只加调度理论层**:R24 MUM 节点/拓扑/QoS/trace 全复用,仅增补 `sched_param` 与编译期 RTA/运行期调度器/PCP;影子运行保证切流零回归;实时性证书与 ICD/MUM trace 三层同构。
-- SWARM-MUM **单机模式 ≡ RT-MUM**:集群节点图包含单机节点图为子图;成员服务/RAFT/Gossip 仅在集群模式激活;降级收缩自动切回单机内核,δ(n) 保持十层链语义;不引入新降级动作。
-- MM-CGD **音频模态兼容 R24 CGD**:仅音频模态时退化为 R24 CGD 逻辑(λ_KL=0,w_a=1);视觉/触觉/本体感觉为增量模态,逐模态开启有独立判定门;场景词表 𝒱_sg(𝒢) 复用 R24 HSG 导出,零人工维护;澄清出口复用 R20 TTS。
-- MM-NTC **文本模态兼容 R24 NTC**:仅文本谓词时退化为 R24 NTC(SMT 检查退化为文本谓词可满足性);多模态谓词为增量槽位,逐谓词开启;原子动作映射 R24 五原语与 DPP 移动;任务队列队头 ≡ OpIntent,接口逐位兼容;前置条件谓词复用 HSG 多模态查询接口(新增视觉/触觉/本体索引)。
-- REM 检索键再扩展 `embed(IR_mm, 𝒢, M, cluster_view)→embed(IR_mm, 𝒢, M, cluster_view, rt_cert_hash)`;成功多模态群体任务模板入库;失败经验(含模态缺失/一致性门/共识延迟)沉淀;复用 R22 异步框架。
-- RT-MUM 调度参数使 ICD 归因报告直接落实时性:「模块」=「节点」=「调度任务」,退役=节点摘除+调度参数移除+δ(n) 兜底;ICD 资源归因(增益/占用二维)与 RT-MUM `C_i`/trace 同源。
-- 避免与 I-40 TVS/I-33 JSM 重叠:TVS 管任务级选择,JSM 管动作空间混合,RTC 管硬实时调度/分布式共识/多模态语义编译与执行,三者职责正交不重叠。
+- **CCF↔L7 CBF/π_flat(R18/R19)**:学习屏障以「只删不改」并入 `C_7`;硬模式解锁由 E78 判定门控制,否则永久软模式;π_flat 的夹爪/速度界由 MCP caps 动态收紧;Best-of-M(R26)的代价函数获得碰撞项。
+- **MCP↔BiFM(R26)/CGD(R24)**:`cond ⊕ z_m`;`μ_k` 源头物性偏置;透明/镜面物触发 CGD 再观察(物性门控灵敏度);力/速上限进 chunk 有效性掩码——BiFM 架构不变,只有 cond 向量与源头分布扩展。
+- **DML↔IDX(R26)/LTM(R26)/DQC(R17)/REM(R22)**:锚库联合键替换 R26 的 NN(task,phase) 检索;接触时序先验进 LTM 写入门与 IDX 期望校验;near-miss 集进 IDX m_col 监督;与 R17 DQC 正交——DQC 榨取(增广)、DML 治理(评分/选型/分层);锚库嵌入复用 REM 异步检索框架。
+- **避免重叠**:I-49 MDF 管记忆/诊断/生成头;I-50 CMD 管接触安全/物性条件/数据治理;I-33 JSM 动作空间、I-40 TVS 任务选择、I-48 RTC 调度不变;CMD 不新增降级层、不新增触发器类别(碰撞是「语义级」内的新因子,不是新层级)。
+- **工程顺序**:T1–T6 全走「离线训练→仿真注入→实机 A/B」三阶段(E77→E78→E79),每阶段独立判定门,失败即退回上一层;CMD 头与 E74 重训共享主干合并执行;上线顺序 S1→S6 见 I-50 落地步骤。
 
 ## 10. 本轮结论
 
-**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC 维持, R18 DOCA 维持, R19 MPC-DOCA 维持, R20 VAST 维持, R21 SWARM-VAST 维持, R22 ADAPTIVE-VAST 维持, R23 GDV 维持, R24 VCM 维持,本轮叠加 **I-48 RTC——RT-MUM(硬实时调度层:WCET/RTA/PCP/实时性证书)、SWARM-MUM(群体中间件层:成员服务/分布式话题/RAFT任务日志/Gossip同步/多数派仲裁/单机降级)、MM-CGD(多模态约束解码:四模态流式+跨模态注意力融合+场景图联合重打分+一致性门)、MM-NTC(多模态任务编译器:多模态谓词+SMT可满足性检查+多模态验证闸),四模块正交插入,十层降级链单调不劣化,零新增可训练参数/传感器/云端,与 R18–R24 正交叠加不推倒重来**。
+**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC、R18 DOCA、R19 MPC-DOCA、R20 VAST、R21 SWARM-VAST、R22 ADAPTIVE-VAST、R23 GDV、R24 VCM、R25 RTC、R26 MDF 全维持,本轮叠加 **I-50 CMD——CCF(视觉 SDF+相位白名单+残差接触信号,只删不改并入 CBF,硬/软双模式)× MCP(物性嵌入五箱条件化力/速/源头/再观察,不确定性门控)× DML(质量评分+分层选型+near-miss 挖掘+锚库联合键+接触先验)**,三者围绕同一条 32k 语料与同一个 BiFM 专家闭环:演示数据免费供监督、碰撞场反哺数据评分、物性箱进数据分层键;把 R17 DQC 的「数据增广」升级为「数据治理」,把 R18/R19 的「解析安全」升级为「解析∪学习安全」,把 R26 的「恢复不回滚」升级为「恢复有法向、有物性、有锚库」。
 
-**最大风险**:RT-MUM 的 WCET 紧确性假设若不成立(感知/规划模块尾部延迟分布重尾),RTA 证明要么过度保守导致调度失败率飙升,要么不保守导致硬实时失效;SWARM-MUM 在弱网下共识延迟抖动可能破坏实时性预算;MM-CGD 一致性门因模态间域差距误触发澄清风暴——「硬实时」这层铠甲反而可能把系统锁死。**可观测前兆**:WCET 样本最大值 > RTA 假设上界 2 倍;RTA 证明通过率 < 80%;共识延迟 p99 > 500ms;一致性门触发率 > 20%;模态缺失处理崩溃率 > 1%;十层降级触发率 > 30%。退路:RT-MUM 降为 R24 MUM(监控+热降级);SWARM-MUM 关闭退单机;MM-CGD/MM-NTC 逐模态关闭退 R24 CGD/NTC;最终 VCM/GDV/ADAPTIVE-VAST 兜底。
+**最大风险**:CMD 全部增益押在「双目深度质量足以支撑学习式碰撞场」这一工程假设上——深度噪声/标定漂移会使 CCF 要么漏检危险要么误封锁好动作,而其退路(解析屏障独走)恰等于没有本轮增益;物性线同理押在弱标注质量上。**可观测前兆**:E77 白名单豁免正确率<100%、E78 误封锁>5%、物性箱在 HangCup 上精度<70%、选型 40% 子集掉档>1pp。退路:硬模式锁死软模式、MCP 退物性盲、DML 退全量、IDX 退三因子;十层链与 VCM/GDV/RTC 兜底。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# UB-V3-RL25 参赛创新研究(灵感循环 R25 · 实时控制 / 群体智能 / 多模态交互)· session v3 · 第 25 轮
+# UB-V3-RL27 参赛创新研究(灵感循环 R27 · 碰撞检测 / 材料选型 / 演示数据)· session v3 · 第 27 轮
 
-**本轮随机灵感词**:实时控制、群体智能、多模态交互
-**上一轮基础**:UB-V3-RL24(灵感词:ROS、语音识别、自然语言指令)。事实库 F1–F143、痛点 P-1~P-80、清单 I-1~I-47(35 项活跃、2 冻结)、假设 A1–A81、协议 E0–E70、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
+**本轮随机灵感词**:碰撞检测、材料选型、演示数据
+**上一轮基础**:UB-V3-RL26(灵感词:长期记忆、故障诊断、流匹配策略)。事实库 F1–F148、痛点 P-1~P-88、清单 I-1~I-49(40 项活跃、2 冻结)、假设 A1–A93、协议 E0–E76、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
 
-**本轮新增判断**:R24 VCM 已把系统从「单机·文本指令·单条任务」升级为「单机·语音指令·复合任务·中间件承载」完整闭环,但沿三个维度审计仍留结构性缺口:① **实时性无理论保证**——MUM 有 QoS 契约与 trace 审计,但缺乏调度理论层面的「可调度性证明」:无 WCET 建模、无响应时间分析 (RTA)、无抢占/优先级反转防护、无硬实时认证证书;竞赛要求的 30Hz/1kHz 关键路径仅靠「监控+热降级」事后补救,不符合「实时控制」的先验保证范式。② **群体能力停留在单机仿真**——R21 SWARM-VAST 的扩散决策/一致性仅在单机多进程验证,R24 MUM 仍是进程内节点图,缺**多机节点发现/选主/共识/分布式任务分配/故障掩蔽/网络分区容忍**等群体中间件原语;「群体智能」无承载无法落地。③ **多模态交互仅停留在音频+场景文本**——CGD 只做「音频→文本+场景词表约束」,NTC 只做「文本→任务图」;视觉/触觉/本体感觉未作为一等模态进入解码与编译,跨模态对齐/冲突消解/一致性验证缺失,「多模态交互」退化为单模态语音补全。三个新灵感词精准对应:**实时控制** 引入 **RT-MUM (Real-Time Middleware Unification, 硬实时中间件统一层)**——在 MUM 节点注册增补 `sched_param=(period, deadline, priority, wcet)`,编译期做 **响应时间分析 (RTA) 可调度性测试**,运行期用 **固定优先级抢占调度器 + 优先级天花板协议 (PCP)** 防反转,关键路径从「监控+降级」升级为「可调度性证明+证书」;**群体智能** 引入 **SWARM-MUM (Swarm Middleware Unification, 群体中间件统一层)**——在 RT-MUM 基础上增加集群成员服务/分布式话题/基于 RAFT 的任务分配日志/Gossip 状态同步,单机节点图⊂集群节点图,降级自动收缩为单机模式;**多模态交互** 引入 **MM-CGD (Multimodal Constrained Grounding Decoding, 多模态约束 grounding 解码)** 与 **MM-NTC (Multimodal Natural-language Task Compiler, 多模态任务编译器)**——CGD 扩展为 `{audio, vision, tactile, proprio}` 联合流式解码+跨模态注意力融合+场景图约束联合重打分+一致性门;NTC 扩展为多模态谓词前置/验收条件+编译期 SMT 可满足性检查+执行期多模态验证。R24 I-47 VCM 全保留;本轮叠加 **I-48 RTC (Real-Time Swarm Multimodal Control, 实时群体多模态控制)**,四模块正交插入:RT-MUM(调度层)、SWARM-MUM(分布式层)、MM-CGD(多模态输入层)、MM-NTC(多模态语义层),保持九层正交叠加(R17→…→R24→R25),降级链扩展为十层(L0 RTC→L1 VCM→L2 GDV→…→L9 急停),零新增可训练参数/传感器/云端(复用 R19 CLIP/R21 Diffusion/R23 HSG/R24 ASR 冻结权重),单模型合规。
+**本轮新增判断**:R26 MDF 已把「记忆-诊断-生成」闭环在同一个可重训动作专家上,但沿三个维度审计仍有结构性缺口:① **安全层是「几何盲」的**——L7 的 CBF-QP 只持解析几何屏障,分不清「抓杯子」与「撞翻杯子」;双臂堆叠/摆盘类任务臂间近距是常态,物体-物体、臂-物体、干扰物碰撞完全不可见;R26 IDX 的定向恢复虽锚定成功演示,但重采样轨迹只过解析 CBF,可能扫过干扰物堆。② **策略是「物性盲」的**——五类泛化含「未见物品」,物体材料(透明/镜面/哑光/软质)决定抓取力、接近速度、视觉可靠性与滑移模式;当前是固定力剖面(Dex1 夹爪 5.5→0.0),透明/镜面物还叠加深度估计失效。③ **数据是「生用」的**——32k episodes 只被当 (obs,action) 对喂训练,从不被策展:无质量评分、无 near-miss(贴边但成功)挖掘、无接触时序先验、无锚库治理;R-FM-3 的全量重训算力账没有被数据侧缓解。三个灵感词精准对应:**碰撞检测** 引入 **CCF (Contact-Collision Field, 接触-碰撞场)**——四相机视觉 SDF/占据场(矫正双目深度免费自监督)+任务相位白名单(把「有意接触」从碰撞中豁免)+夹爪宽度残差接触信号,以「只删不改」的保守组合并入 CBF 约束集,并给 BiFM Best-of-M 提供碰撞代价;**材料选型** 引入 **MCP (Material-Conditioning Primitive, 物性条件化原语)**——视觉多线索物性嵌入+五箱分箱,条件化夹爪力/速度上限、BiFM 意图源头 μ_k 与透明物再观察(接 R24 CGD),不确定性门控(不自信退中档默认);**演示数据** 引入 **DML (Demonstration Mining Library, 演示数据挖掘库)**——质量评分+分层选型(任务×物性×相位分格,coverage 保证)+near-miss 挖掘作 CCF 边界监督+接触时序先验+锚库联合键(task, phase, material, geometry)供 IDX 定向恢复与 LTM 参考回放。三词共振:演示数据是 CCF 与 MCP 的**监督母矿**(深度自监督+弱物性标注+近失样本),CCF 的间隙分反哺 DML 质量评分,MCP 的物性箱进 DML 分层键——同一条 32k 语料从「训练对」升级为「策展资产」,与 R17 DQC(增广榨取)正交互补。十四词共振:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC→MDF→CMD。R26 I-49 MDF 全保留;本轮叠加 **I-50 CMD**,仍是 L0/L1 内能力插件(不新增降级层,十层链结构不变,IDX 因子边缘扩为四元),训练增量仍只在官方 32 任务自有数据上进行(单模型合规,SDF/物性/接触头与 BiFM 共享主干合并重训)。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R24 完整记录,本轮记 **R25**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R26 完整记录,本轮记 **R27**。
 
 ## 0. 本轮方法
 
-1. **增量核实(R25 外部核查,检索日期 2026-12-11)**:延续 R22–R24 口径,leaderboard/runs 仍「Coming Soon」(F143 维持),参赛手册链接未暴露(F130/F143 遗留),不新增外部事实,全部复用既有事实库。
+1. **增量核实(R27 外部核查,检索日期 2026-12-11)**——手册后六章渲染仍不可得(维持 R26 结论,人工渠道继续);leaderboard/runs 仍「Coming Soon」(F153 维持 F147)。数据集侧复核(**F152**):观测侧含夹爪宽度反馈通道(1 维)与双臂关节位置/速度,**无关节力矩/触觉阵列**——夹爪宽度残差(指令−实际宽度差)是唯一可用的直接接触信号通道;head_stereo 矫正双目可回放深度点云,为视觉 SDF 提供零标注自监督。arXiv 检索确认三条灵感线原语齐备(F149–F151):碰撞线(接触感知 SDF+学习式安全集与 CBF 组合+运动策略网络先例)、物性线(透明物深度估计 ClearGrasp 先例+镜面物性感知+力自适应抓取)、数据策展线(数据混合优化 Re-Mix 先例+演示质量评分+合成演示增强 DemoGen)。
 2. **词汇交叉**:
-   - **实时控制**:保留「固定优先级抢占调度+响应时间分析(RTA)+优先级天花板协议(PCP)+WCET 建模+可调度性证书+关键路径硬实时认证」;弃用「动态优先级/EDF(竞赛确定性负载下固定优先级更可审计)','进程级隔离带来的上下文切换抖动(保持进程内零拷贝)','运行时动态重配置(离线编译期完成可调度性证明)」。
-   - **群体智能**:保留「集群成员服务+分布式话题+RAFT 任务分配日志+Gossip 状态同步+网络分区下多数派仲裁+单机降级收缩」;弃用「全 mesh RPC(带宽/延迟不可控)','中心化调度器(单点故障)','强一致性复制(竞赛弱网环境下延迟爆炸)」。
-   - **多模态交互**:保留「跨模态注意力融合+场景图约束联合重打分+一致性门(KL 散度/置信度双阈值)+多模态谓词前置条件+编译期 SMT 可满足性检查」;弃用「端到端多模态直接到动作(跳过可审计中间表示)','为融合模块微调新增可训练参数(破坏单模型合规)','模态缺失时静默降级(显式报告+澄清/降级链)」。
-   - **四词共振(R17-R25)**:RT-MUM 给「实时控制」装上理论铠甲→ SWARM-MUM 把铠甲复制到每个群体成员并用共识缝合→ MM-CGD/MM-NTC 让「多模态交互」在单机/群体上都有可验证的语义闭环,形成「感知→解码→编译→调度→执行→共识→反馈」全链路硬实时+分布式+多模态三重保证;四者零新增可训练参数,复用 R19–R24 全资产池,把「单机语音任务」升级为「群体多模态硬实时任务编排」。
-3. **深化**:I-48 RTC 新增 P1(核心能力);I-28 PSV、I-35 HIT、I-38 VSD、I-40 TVS、I-5 预算 五个接口继续升级(新增 RT-MUM 调度参数/可调度性证书、SWARM-MUM 集群拓扑/共识延迟、MM-CGD 跨模态一致性/模态缺失统计、MM-NTC 多模态谓词覆盖率/SMT 验证通过率);活跃 35→**39 项**(P0 9,P1 29,P2 1;冻结 2 维持)。
-4. **修剪**:维持冻结 I-22/I-27;I-48 作为 R25 唯一新增;I-41~I-47 全保留;RT-MUM 采用**离线可调度性证明+影子运行双轨上线**——先做 RTA 证明通过,再与 R24 MUM 并行喂回放流做逐位等价性测试(E71),差异=0 才切流;SWARM-MUM 先在仿真集群(≥3 节点)跑 E72 全故障注入矩阵,通过后再实机;MM-CGD/MM-NTC 采用**模态增量开启**——先只开 audio+vision(复用 R24 CGD/NTC 逻辑),再逐模态加入 tactile/proprio,每模态有独立判定门。
+   - **碰撞检测**:保留「视觉 SDF/占据场(双目深度自监督+URDF 解析自碰撞辅助)+任务相位白名单(有意接触豁免)+接触三分类(有意/滑移/受阻)+夹爪宽度残差信号+Best-of-M 碰撞代价+学习屏障与解析屏障的保守组合(学习项只在解析盲区生效,QP 不可行即解析独走)」;弃用「精确碰撞库/全几何重建(延迟不可承受,F146 N 端口共享后端)','触觉/力传感器假设(硬件无 F/T,F152)','无白名单的全局碰撞惩罚(把抓取本身判为碰撞,任务不可完成)」。
+   - **材料选型**:保留「多线索物性嵌入(高光统计/透视能量/纹理频率/阴影软度)+五箱分箱+条件化输出(力/速度上限、BiFM 源头偏置、透明物再观察)+不确定性门控(不自信退中档)」;弃用「摩擦系数等物理参数回归(无监督信号)','在线材质试错探索(评测环境不允许)','硬件夹爪面选型(超出软件赛道)」。
+   - **演示数据**:保留「质量评分(成功余量×最小间隙×接触质量×平滑度)+分层选型(分格 coverage 保证)+near-miss 困难样本挖掘+锚库联合键+接触时序先验(进 LTM 写入门与 IDX 期望)」;弃用「无差别全量训练(R-FM-3 算力账)','跨队/外部数据(合规红线,只有自有 32k)','大规模合成数据扩张(域差风险优先于规模)」。
+   - **三词共振(R17–R27)**:演示数据为 CCF 与 MCP 免费供监督(深度自监督+弱物性标注+近失样本),CCF 的最小间隙分反哺 DML 质量评分,MCP 的物性箱进 DML 分层选型键——三者围绕同一条 32k 语料与同一个 BiFM 专家闭环,不是三个外挂。
+3. **深化**:I-50 CMD 新增(P1,六字段全录见下);I-49 MDF、I-46 GDV、I-48 RTC、I-5 预算五个接口升级(BiFM cond 扩展 z_m 与 Best-of-M 碰撞代价、HSG 白名单谓词、IDX 第四接触因子、C_i 复测、GPU 预算 E77–E79);活跃 40→**41 项**(P0 9,P1 31,P2 1;冻结 2 维持)。
+4. **修剪**:维持冻结 I-22/I-27;I-50 为 R27 唯一新增;**学习屏障默认软模式**(confidence-gated,校准门通过才解锁硬约束);**材料条件化默认中档保守**(π_m 不自信不注入);上线三阶段:先离线训练+基准(E77)→仿真碰撞/物性专项注入(E78)→实机小规模 A/B(E79),每阶段独立判定门,失败即退回上一层不阻塞主线。
 
-## 1. 新增痛点(P-81~P-84,接 R24 的 P-1~P-80)
+## 1. 新增痛点(P-89~P-92,接 R26 的 P-1~P-88)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-81 关键路径无硬实时可调度性证明** | R24 MUM 仅有 QoS 契约+trace 监控+热降级,无 WCET/RTA/PCP | 30Hz 主控/1kHz 力控路径仅靠事后监控,无法在部署前证明「永不超期」;优先级反转风险未消除;竞赛认证需可审计的实时性证书 |
-| **P-82 群体中间件缺失,多机协同无承载** | R21 SWARM-VAST 仅单机仿真;R24 MUM 仅进程内 | 无节点发现/选主/共识/分布式任务分配/故障掩蔽/网络分区容忍;群体能力无法从仿真迁移到实机集群 |
-| **P-83 多模态交互退化为单模态语音补全** | R24 CGD 仅音频+场景文本;NTC 仅文本→任务图 | 视觉/触觉/本体感觉未参与 grounding 与编译;跨模态冲突无消解机制;模态缺失无显式处理;「多模态」名不副实 |
-| **P-84 多模态任务前置条件不可验证** | R24 NTC 前置条件仅 HSG 文本谓词 | 抓取需 `tactile_force < 5N ∧ visible(obj)`,放置需 `placeable(v) ∧ proprio_pose_aligned` 等多模态谓词无法表达/验证;错误任务仍可能通过文本闸进入执行 |
+| **P-89 安全层几何盲,碰撞与有意接触不可分辨** | F144(180s 内碰撞即可能连锁失败);R18/R19 CBF 只有解析屏障 | 抓取本身是受控碰撞,解析屏障分不清「抓杯子」与「撞翻杯子」;物体-物体、臂-臂、干扰物碰撞不可见;IDX 定向恢复重采样只过解析 CBF,可能扫过干扰物堆 |
+| **P-90 策略物性盲,未见物品泛化缺物性轴** | F144(五类泛化含未见物品);ClearGrasp 先例证明透明物深度失效是普遍问题 | 固定力剖面 5.5→0.0 不分玻璃/陶瓷/软质;透明/镜面物视觉可靠性骤降;滑移模式无差异承载 |
+| **P-91 演示数据生用,无策展资产化** | F145(32k episodes);Re-Mix 先例证明数据混合影响巨大 | 无质量评分/分层选型/接触先验/锚库治理;全量重训算力账(R-FM-3)未被数据侧缓解;全成功数据在接触/碰撞决策边界上监督质量最饿 |
+| **P-92 诊断因子不完备,碰撞事件无处归因** | R26 IDX 三因子(感知/控制/干扰) | 碰撞被误归因为控制或感知,恢复动作可能再次碰撞;碰撞是硬事件,不应等双门 W 步才触发 |
 
 ## 2. 灵感词交叉分析(保留/弃用与理由)
 
-- **实时控制(取调度理论,不取动态/进程隔离)**:保留「固定优先级抢占+RTA+PCP+WCET+证书」;弃用「EDF/动态优先级','进程级隔离 IPC','运行时重配置」。理由:竞赛负载确定,固定优先级+RTA 可离线完全证明,审计链最短;进程内零拷贝保持确定性;证书在编译期生成,运行期只执行。
-- **群体智能(取共识/分布式原语,不取中心化/强一致)**:保留「成员服务+分布式话题+RAFT 任务日志+Gossip 同步+多数派仲裁+单机降级」;弃用「全 mesh RPC','中心化调度','强一致复制」。理由:弱网下 Gossip+最终一致性更鲁棒;任务分配用 RAFT 日志保证可审计;单机降级保证群体失效不拖垮单机。
-- **多模态交互(取联合 grounding+一致性门+多模态谓词,不取端到端/微调)**:保留「跨模态注意力融合+场景图联合重打分+一致性门(KL/conf 双阈)+多模态谓词+SMT 验证」;弃用「端到端多模态→动作','融合模块微调','静默降级」。理由:文本/任务图是可审计中间表示;场景图是本系统独有先验资产;一致性门把「模态冲突」显式化为澄清/降级触发条件;零新增可训练参数。
-- **九词共振(R17-R25)**:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC,九层正交叠加,逐层可退役。
+- **碰撞检测(取学习式场+白名单豁免,不取精确碰撞库/触觉假设)**:head_stereo 矫正双目(F145)使深度自监督免费;F152 确认无 F/T 传感器,残差信号是唯一接触通道;F146 的 N 端口共享后端使全几何重建不可承受;白名单来自 HSG 任务谓词(R23),非逐任务手工标注。
+- **材料选型(取条件化+门控,不取物理参数回归/在线试错)**:32 任务物体材料可从任务元数据弱标注(F145/F152+T00 人工回填通道);ClearGrasp 先例支撑透明物线索;不确定性门控使误判代价不对称风险可控;评测环境不允许在线材质探索。
+- **演示数据(取治理+选型,不取外部数据/规模扩张)**:Re-Mix 证明数据混合优化有效;分层选型直接缓解 R-FM-3 算力账;near-miss 挖掘补全成功数据最饿的边界;跨队数据违反「独立运行」公平性(合规红线)。
+- **三词与既有资产接口**:CCF↔L7 CBF(只删不改)/BiFM Best-of-M(碰撞代价)/IDX(碰撞因子+SDF 梯度法向退让);MCP↔BiFM(cond⊕z_m、μ_k 源头)/CGD(透明物再观察)/π_flat(力速界);DML↔IDX(锚库联合键)/LTM(接触先验进门控)/DQC(R17,增广与治理正交)。
 
-## 3. 新增假设(A82–A87,接 R24 的 A1–A81)
+## 3. 清单条目 I-50(六字段全录)
+
+**I-50 CMD (Contact–Material–Data, 接触×物性×数据控制栈)** [P1]
+- **动机**:P-89~P-92;F152(无 F/T 传感器,残差是唯一接触通道;双目深度免费);F149–F151(三线原语齐备而赛事头部(工作假设)未系统采用);F144(碰撞连锁失败+未见物品泛化轴)。
+- **与现有方案的差异**:vs R18/R19 CBF(解析屏障)→首次学习式碰撞场保守组合+有意接触白名单;vs R24 扩散头/R26 BiFM(代价无碰撞项)→首次 Best-of-M 碰撞代价;vs R26 IDX(三因子+锚库 NN(task,phase))→首次第四接触因子+SDF 梯度法向退让+锚库联合键;vs R17 DQC(增广榨取)→首次数据治理(评分/选型/分层/near-miss);vs ClearGrasp(深度修复)→物性直接条件化行为参数。
+- **技术可行性**:SDF 头双目深度自监督+URDF 解析自碰撞辅助(零人工标注);物性弱标注=任务元数据+人工物性表+视觉聚类一致性;残差三分类在 32k 回放上可离线验证分离性;头部参数增量 <50M,与 E74 重训共享主干。
+- **所需资源**:数据=官方 32 任务全集(F145,每队可得)+任务元数据人工审计(T00 通道);算力=E77–E79 合计 **5.0 GPU·天**(可与 E74 合并排队);接口=PolicyService 不变,cmd_ctx 按端口/episode 键控继承 R26 隔离方案。
+- **落地步骤**:S1 DML 语料治理+CCF 训练(E77a)→S2 MCP 训练+BiFM 条件化微调 8 任务试点(E77b)→S3 仿真碰撞/物性专项注入(E78)→S4 实机 3 任务×10 次 A/B(E79)→S5 全量 32 任务合并重训(与 MDF 一并)→S6 RTC 的 C_i 以「MDF+CCF」实测 WCET 更新。
+- **风险**:R-CCF-1 误封锁杀好局、R-CCF-2 深度噪声/标定漂移、R-MAT-1 物性误判力过冲、R-MAT-2 弱标注噪声、R-DML-1 选型偏差丢稀有样本、R-CMD-1 增量延迟超预算(全表见产物区 §8)。
+
+## 4. 新增假设(A94–A99,接 R26 的 A1–A93)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A82** | RT-MUM 可调度性有效:全节点 WCET 离线测得/静态分析得上界;RTA 证明所有关键路径响应时间 ≤ deadline;PCP 消除优先级反转;影子运行实测 p99 ≤ RTA 上界 | 中(WCET 紧确性是主风险;调度理论成熟) | E71/E72 | RT-MUM 降为 R24 MUM(仅监控+热降级),保留 QoS 契约 |
-| **A83** | SWARM-MUM 共识有效:≥3 节点集群,RAFT 任务分配日志延迟 p99 < 200ms;Gossip 状态同步收敛 < 500ms;网络分区下多数派仲裁正确率 100%;单机降级无感知中断 | 中高(RAFT/Gossip 成熟;主风险是弱网抖动) | E72 | SWARM-MUM 关闭退单机 RT-MUM;集群任务降级为单机贪婪分配 |
-| **A84** | MM-CGD 联合解码有效:多模态融合 WER 相对单模态音频降 ≥25%(SNR 5–20dB);一致性门误触发率 < 5%(域内);模态缺失时显式报告+降级不崩溃 | 中(跨模态融合工程成熟;域差距/模态缺失风险) | E71/E72 | MM-CGD 退 R24 CGD(仅音频+场景词表);缺失模态忽略 |
-| **A85** | MM-NTC 多模态编译有效:多模态谓词覆盖率 > 90%(常见操作);SMT 可满足性检查通过率 > 95%;执行前多模态验证拦截错误任务率 > 92%(误拦截 < 8%) | 中(SMT 求解器成熟;谓词建模覆盖风险) | E71/E72 | MM-NTC 退 R24 NTC(仅文本谓词);多模态前置条件退运行时软检查 |
-| **A86** | 全栈十层降级链单调不劣化:L0 RTC→L1 VCM→L2 GDV→L3 ADAPTIVE-VAST→L4 SWARM-VAST→L5 VAST→L6 MPC-DOCA→L7 CBF-QP→L8 开线减速→L9 急停;任一新模块异常直接跳下一层 | 高(继承 R24 A81 并扩展) | E71/E72 | 任意层失效直接跳下一层 |
-| **A87** | 端到端实时性证书闭环:RT-MUM 编译期生成可调度性证书↔运行时 trace 审计↔ICD 架构证书三层同构;审计链完整可追溯 | 高(工程落地问题,理论无障碍) | E71/E72 | 证书退人工审核;运行时仅保留 trace 监控 |
+| **A94** | CCF 有效:域内危险 AUC>0.95;白名单豁免正确率 100%(回放演示上从不停掉名义抓取动作);硬模式误封锁<5% | 中高(双目深度免费自监督+解析保底) | E77/E78 | 永久软模式(Best-of-M 代价)或解析独走(=R26 行为) |
+| **A95** | MCP 有效:物性箱精度>85%;未见物品成功差距≤5pp;物性误判率<10%(实机) | 中(ClearGrasp 级先例;弱标注噪声是主风险) | E77/E78 | 物性盲(z_use≡0,中档默认) |
+| **A96** | DML 选型无损:40% 策展子集 ≥ 全量−1pp 且计算 −40%;near-miss 使碰撞 AUC +≥0.02 | 中高(分层不增方差,标准结论) | E77 | 回全量训练(只保留锚库与先验) |
+| **A97** | 残差充分性:(r_g, ṙ_g, phase) 三态分离 F1>0.9 | 中高(32k 回放可离线先验证) | E77 | 视觉接触证据融合替代(置信更低) |
+| **A98** | 第四因子 m_col 使归因正确率 85%→>88%;碰撞因子出口(SDF 法向退让+物性降速再接近)恢复成功且不再碰撞率>80% | 中(近失样本监督质量) | E78 | 退三因子,碰撞并入干扰因子 |
+| **A99** | 全栈兼容:CMD 并入后十层链单调不劣化(约束集只删不改,命题 79);CMD 增量延迟 <7ms/chunk,C_i 预算可容纳 | 高(结构性质) | E77/E78 | CCF 降频/降查询点;硬模式锁死软模式 |
 
-> 继承:A1–A81 按 R24 闸门继续;R25 只叠加 A82–A87。
+> 继承:A1–A93 按 R26 闸门继续;R27 只叠加 A94–A99。
 
-## 4. 下轮计划(RTC 离线可调度性证明、仿真集群压测、多模态联调)
+## 5. 下轮计划(E77–E79 训练、专项注入、实机 A/B)
 
-1. **E71 RTC 离线(2.0 GPU·天)**:RT-MUM WCET 测量(每节点 10k 样本极值分布拟合)+RTA 证明报告+PCP 验证;MM-CGD 域内基准(多模态指令 2000 条×SNR 5/10/20dB,WER/一致性门误触发/模态缺失处理);MM-NTC 基准(多模态复合指令 500 条:多模态谓词覆盖/SMT 通过/拦截/误拦截);T4 投影一致性重跑+R24 证书全复验;十层降级注入。
-2. **E72 RTC 仿真集群(1.5 GPU·天)**:≥3 节点 Gazebo/Webots 集群;SWARM-MUM 成员服务/选主/RAFT 任务日志/Gossip 同步/网络分区注入/节点故障注入/单机降级收缩;20 条群体多模态任务全栈(编队搬运/分工抓取/协同放置);任务分配延迟/共识延迟/状态同步收敛/降级无感知中断。
-3. **E73 RTC 实机联调(1.0 GPU·天)**:2 台实机+1 仿真节点混合集群;10 条多模态群体任务;RT-MUM 实测 WCRT vs RTA 上界;MM-CGD/MM-NTC 实机模态噪声/缺失统计;安全违规=0。
-4. **E69–E70(R24)/E67–E68(R23)/E65–E66(R22) 继承**:作 RTC 对照组;不变。
-5. **规则/数据**:参赛手册链接(F130/F143)继续挂起;监控 leaderboard/runs。
-6. **资源**:E71–E73 合计约 **4.5 GPU·天**,分两周排队。
+1. **E77 离线训练与基准(2.5 GPU·天)**:T1 DML 治理(质量评分/分层选型 40% 子集/near-miss 挖掘/锚库联合键/接触先验表)→T2 CCF 训练(SDF 自监督+残差三分类+白名单耦合校验+硬/软模式定标)→T3 MCP 训练(物性编码+分箱校准+BiFM cond⊕z_m 条件化微调,8 任务试点对照 MDF 基线)→T4 定标与证书复验(C_i 实测更新;T4 投影一致性重跑;R25/R26 证书全复验)。
+2. **E78 仿真专项注入(1.5 GPU·天)**:干扰物碰撞场景/透明镜面物性交换/未见物品三专项;危险召回/误封锁/白名单豁免正确率;碰撞诱发失败率对照;选型 40% vs 100% 对照;十层链注入(安全违规=0,单调 100%);硬模式解锁判定。
+3. **E79 实机小规模 A/B(1.0 GPU·天)**:3 任务×10 次(含 5 泛化)×(CMD on/off)×物性分层物体组(HangCup 玻璃/塑料杯专项);延迟均值与方差;CCF 归因与人工复盘对账;安全违规=0。
+4. **E74–E76(R26)/E71–E73(R25) 继承**:作对照;不变。
+5. **规则/数据**:手册后六章与 leaderboard/runs 每轮核查(F153);任务元数据物性表走 T00 人工回填通道。
+6. **资源**:E77–E79 合计约 **5.0 GPU·天**,与 E74–E76 合并排队,两周内完成。
 
-## 5. 本轮最大风险
+## 6. 本轮最大风险
 
-**一句话**:RT-MUM 的 WCET 紧确性假设若不成立(感知/规划模块尾部延迟分布重尾),RTA 证明要么过度保守导致调度失败率飙升,要么不保守导致硬实时失效;SWARM-MUM 在弱网下共识延迟抖动可能破坏实时性预算;MM-CGD 一致性门因模态间域差距误触发澄清风暴——「硬实时」这层铠甲反而可能把系统锁死。**可观测前兆**:WCET 样本最大值 > RTA 假设上界 2 倍;RTA 证明通过率 < 80%;共识延迟 p99 > 500ms;一致性门触发率 > 20%;模态缺失处理崩溃率 > 1%;十层降级触发率 > 30%。退路:RT-MUM 降为 R24 MUM(监控+热降级);SWARM-MUM 关闭退单机;MM-CGD/MM-NTC 逐模态关闭退 R24 CGD/NTC;最终 VCM/GDV/ADAPTIVE-VAST 兜底。
+**一句话**:CMD 的全部增益押在「双目深度质量足以支撑学习式碰撞场」这一工程假设上——深度噪声/标定漂移会让 CCF 要么漏检危险要么误封锁好动作,而其退路(解析屏障独走)恰等于没有本轮增益;物性线同理押在弱标注质量上。**可观测前兆**:E77 白名单豁免正确率<100%(接触/碰撞边界学歪)、E78 误封锁>5%、物性箱在 HangCup(玻璃杯)上精度<70%、选型 40% 子集掉档>1pp。退路:硬模式锁死为软模式、MCP 退物性盲(z≡0)、DML 退全量训练、IDX 退三因子,十层链与 VCM/GDV/RTC 兜底。
 <!-- IDEA:END -->
