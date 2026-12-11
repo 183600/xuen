@@ -229,298 +229,294 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 3. **E3**：实现QP约束投影器，测试Control Barrier Metrics (CBM)安全性
 
 <!-- ARTIFACT:START -->
-# R31 轮完整产物区更新
+# U1 轮产物区 · UniBot 参赛创新循环第 1 轮
 
-## 0. 算法方案概览
+## 0. 赛事事实登记表（检索日期均为 2026-12-11）
 
-### 名称：**SER++-GPAL2-BWC-FSO**（Scene-Action-Value 三元协同栈-双足全身抽象-接触级全身控制-少样本/哨兵版）
-
-**核心思想**：在 R30 全栈上做「双足迁移 + 痛点驱动重构」，新增三件套、保留五不变：
-- **GPAL2 五元组**：本体不变量四元组 + 接触抽象 $\mathcal{C}$（摩擦锥/质心参数化/足底几何），SER++ 核心与 FSA/OOD-S 前三信号代码零修改；
-- **BWC 接触级全身控制**：步态调度器（接触序列 + 相位门控）→ 中频质心 QP（DCM 跟踪 + 摩擦锥 → 接触力参考）→ 1kHz 全身 QP（浮基动力学 + 相位调度阻抗）；阻抗样条由 FSA 的 $\Delta\Phi$ 调制并投影到无源稳定域；
-- **OOD-S 四信号 + 双足 safe-mode**：原三信号（LTM 马氏/价值分歧/IDX 近邻）+ 物理信号 $s_{bal}$（DCM 稳定裕度），共形校准框架不变；safe-mode 升级为降高/加宽/缩步/屈膝保护。
-
-**与 R30 的继承关系**：SER++（SCPA++/BiFM/EEDC++）、GPAL 四大接口、BRF 全部赛道、JTC 层级软优先级、FSA 集合编码器/超网络/内环、OOD-S 前三信号——全部原样保留；变化仅三处：(i) JTC 内核升级为双层全身 QP（接口不变），(ii) 感知栈按频率分层异步化，(iii) 新增步态调度与接触抽象。
-
-## 1. 痛点登记簿 v31（本轮方法论产物：痛点分析 → 设计响应）
-
-| # | 痛点 | 根因 | 设计响应 | 验证门 |
-|---|---|---|---|---|
-| P1 | 平衡失败即灾难（跌倒损本体） | 浮基欠驱动，无重试 | $s_{bal}$ 物理信号 + 双足 safe-mode + 跌倒保护姿态 | E98/E100 |
-| P2 | 接触模式误判级联成跌倒 | 离散接触切换 + 场景嵌入看不见足底力 | 相位调度阻抗软触地 + 双支撑相门控切换 + 足底力残差监测 | E97 |
-| P3 | 地形 OOD 常态化 | 户外分布漂移是日常 | OOD-S 四信号 + FSA 少样本步态适应（继承 R30 机制） | E98/E99 |
-| P4 | 1kHz 预算被全身 QP 挤占 | 浮基动力学 + 摩擦锥使约束规模上升 | 分层频率（热/中/慢三层）+ warm-start QP + 预算审计 | E100 |
-| P5 | FSA/OOD-S 统计冷启动 | 双足无 LTM 历史 | 域随机化仿真预填聚类 + $s_{bal}$ 无统计兜底 + 在线滚动更新 | E96/E98 |
-
-## 2. 符号定义（Formal Definition）
-
-### 定义 40（GPAL2 五元组与浮基不变量）——升级 R29 四元组
-
-| 符号 | 含义 | 备注 |
+| # | 事实 | 来源 |
 |---|---|---|
-| $\mathcal{R}_2 = (\mathcal{T}_{sens},\mathcal{T}_{act},\mathcal{X}_{body},\mathcal{I}_{ee},\mathcal{C})$ | 五元组 | 前四元继承 R29，接口零修改 |
-| $\mathcal{C} = (\mathcal{G}_{foot}, \mathcal{F}(\mu), m, \bar c, \omega)$ | 接触抽象 | 足底几何、摩擦锥、总质量、质心标称、DCM 时间常数 $\omega=\sqrt{g/\bar z_c}$ |
-| $\xi = x_c + \dot x_c/\omega$ | 发散分量（DCM） | 浮基不变状态，跨双足本体可迁移 |
-| $\mathcal{P}_{sup}(\sigma,\varphi)$ | 支撑多边形 | 由接触序列与相位即时计算 |
+| F1 | 通才赛道唯一计分：单模型完成全部 32 任务；每任务 10 次测试 = 5 类泛化（位置/干扰物/桌面背景/未见物品/人为干扰）× 各 2 次；单次 ≤180s，超时记失败；按 32 任务平均成功率→平均步骤分→提交日排序 | 参赛手册（飞书，经 r.jina.ai 抓取正文） |
+| F2 | 模型类型不限（World Model / VLA 均可）；选手自部署、官方仅远程 API 调用；每队可获得 32 任务全部真机采集数据 | 参赛手册 |
+| F3 | 接口：metadata（control_space joint/ee 互斥；obs_delta_indices 同时决定"传哪些键"与"堆叠哪些历史帧"；image_resize；action_chunk_size≥1；token）+ get_action(obs) + reset()。obs 含 4 相机 480×640 RGB、双臂 7 关节、双 EE 位姿（gripper_base 系）、双夹爪、下身 15 维、observation.language（每回合一条 str，全程不变，无时间轴）；动作含共享键 action.left/right_gripper[1]、action.pivot[7] + 所选空间双臂键；评测跨 N 台机器人 → 8765 起 N 个连续端口（一端口一进程或共享后端，须并发 + 状态隔离）；逐步响应延迟及其变异性、动作统计规律被记录用于结果可信度评估 | github unitreerobotics/unibot_submission README |
+| F4 | 数据：32 任务各约 1k 条演示（总约 32k 条 / 169 小时，第三方口径 ~33,276 条），LeRobot v3.0，Apache-2.0；4 相机（头双目左右 + 双腕）640×480@30fps AV1；Dex1 夹爪 5.5–0.0（开→合）；状态含下身 15 / 双腿 6 / 躯干 / 腰 / EE 位姿（base+torso 两套）；动作含 pivot[7]（vx,vy,angle_z,…,height）、base_command[4] | HF collection + G1_Dex1_HangCup 数据卡 + superdata/kineticblocks 导航 |
+| F5 | 任务清单（32）：HangCup, ArrangePlates, ArrangeTestTubes, ZipUp, ColorArrangement, Unlock, DisconnectEthernet, ConveyorSorting, FruitCollection, FoldTowel, OrganizeBookshelf, FruitSorting, SpellRobot, OrganizePencilCase, OrganizeStationery, StackBowls, StoreCups, OrganizeTools, PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PaperCupStacking, PickOutBatteries, ToolboxStorage, PlugCharger, SyringeWaterTransfer, PlugInEthernet, PlacePhotoFrame, RemovePinnedNote, PourOutMedicine | HF collection |
+| F6 | 官方 leaderboard.html / runs.html 截至检索日显示「Coming Soon」；**H0（工作前提，未经公开渠道核实）：榜首平均成功率 <30%** | 官网榜单/运行记录页 |
+| F7 | 官方开源生态：UnifoLM-WMA-0（世界模型-动作框架：仿真引擎 + 策略增强双模式，HF 有 UnifoLM-WMA-0-Dual）等可作基座 | UnifoLM-WMA-0 项目页 |
+| F8 | 赛事于 2026-07-10 官宣（新闻称任务集为 DAPTO 2 challenge 套件）；数据集于 2026-10 中旬开源 | 腾讯新闻 / superdata |
 
-### 定义 41（接触原语与步态调度）——新增
+## 1. 头部方案瓶颈的结构性分析（榜单未公开，以下为 H0 前提下的推理）
 
-| 符号 | 含义 | 备注 |
+| 假设 | 证据/推理 | 命中的泛化轴/计分项 |
 |---|---|---|
-| $\kappa_i = (p_i^{td}, p_i^{ho}, t_i, \ell_i)$ | 脚步原语 | 触地点/离地点/时戳/步长 |
-| $\sigma = \{\kappa_i\}_{i\ge0}$ | 接触序列 | 滚动窗口 $N_\sigma=4$ 步 |
-| $\varphi \in [0,1)$ | 步态相位 | 双支撑相 $[0,0.5)$，单腿摆动相 $[0.5,1)$ |
-| 切换门控 | 接触模式切换仅允许 $\varphi\in[0,0.2)$ | 双支撑相前段，P2 级联防护 |
+| B1 语言塌缩：指令被当噪声，模型按场景外观猜任务 | 指令模板化 + 32 任务视觉强可分 → 捷径学习温床；未见物品/背景一换即盲；可用零成本置换探针诊断（E1） | 未见物品、背景；全部任务的失败率基数 |
+| B2 精细长尾任务近零分：PlugCharger / PlugInEthernet / SyringeWaterTransfer / ZipUp 等插入/拉链类 | <30% 的平均被 32 任务拉平，隐含一批任务 ~0%；插入类是 VLA 公认难点 | 平均成功率 |
+| B3 人为干扰不可恢复：action chunk 开环窗口内世界被外力改变 | BC 演示无中断-恢复覆盖；chunk 越大纠错越晚 | 人为干扰（2/10 权重） |
+| B4 步骤分丢在中后段：检索/抓取易得分，放置/插入难 | 过程分设计天然奖励前段完成度 | 步骤分 |
+| B5 部署面失分：N 端口并发 + 延迟稳定性 | 大模型 N 副本显存、共享后端竞态、延迟抖动直接触碰可信度条款 | 可信度评估（与成绩并列展示） |
 
-### 定义 42（相位调度阻抗与 FSA 调制）——升级 R26/R30
+（B1–B5 是 C 清单的排序依据；H0 挂牌，榜单公开后重校。）
 
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $K(\varphi;\Delta\Phi), D(\varphi;\Delta\Phi)$ | 足/踝刚度阻尼样条 | 三次样条 6 控制点/周期，控制点由 $\Delta\Phi$ 仿射调制 |
-| $\mathcal{S}_{passive} = \{K\succ0,\ D\ge 2\zeta\sqrt{KM}\}$ | 无源稳定域 | $\zeta\ge0.7$；$\Delta\Phi$ 调制后投影回 $\mathcal{S}_{passive}$ |
-| 调度形状 | 触地段 $K\approx0.4K_{nom}$，支撑段渐硬，蹬地段 $\approx1.2K_{nom}$ | 软触地吸冲击（P1）、硬蹬地传力 |
+## 2. 创新点清单 v1（持续迭代区：每轮深化/修剪，不推倒重来）
 
-### 定义 43（OOD-S 四信号与共形校准）——升级 R30 定义 36
+每条含：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。
 
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $s_{bal} = d(\xi, \mathcal{P}_{sup})/\rho_{sup}$ | DCM 稳定裕度（★新增） | 纯物理量，零学习统计；$\rho_{sup}$ 为多边形特征尺度 |
-| $s_{OOD} = w_1\tilde d_M + w_2\widetilde{\text{Dis}} + w_3\tilde d_{nn}^{idx} + w_4 s_{bal}$ | 四信号哨兵分数 | 前三信号与 R30 完全一致 |
-| $\hat q_{1-\alpha}$ | 分裂共形阈值 | 校准集含 $s_{bal}$；可交换性假设不变 |
-| trigger | 迟滞 m=15 帧 + 分级动作 | 超阈 → safe-mode；$s_{bal}>1$ → 立即保护，不等迟滞 |
+### C1 检索增强语言条件化 RALC ★本轮主推
+- **动机**：F3 中语言是唯一任务条件通道；B1 语言塌缩是 H0 的头号结构性嫌疑。
+- **差异**：头部方案（推断为 BC 微调 VLA）无检索机制；检索增强策略有学术先例但未用于此赛制（指令固定 + 泛化轴受控 + 每回合单指令 + 语言全程不变 → 回合内检索可缓存）。
+- **可行性**：高。SigLIP/CLIP 编码 + FAISS，检索 <20ms。
+- **资源**：32k 演示已提供；建库 ~1 GPU·天；推理 +<50ms。
+- **步骤**：建索引 → 指令-片段对比对齐训练 → 条件注入动作头 → 消融（K、任务级/物品级解耦）。
+- **风险**：未见物品时检索误导 → 解耦为任务级检索 + 物品级开放词汇检测（与 C4 并用）；episode 内漂移 → reset 缓存。
 
-### 定义 44（双层全身控制 BWC）——升级 R29 JTC
+### C2 分阶段重标注与阶段课程 ★本轮主推
+- **动机**：计分含步骤分（B4）；演示只有终局标签，无阶段监督。
+- **差异**：显式用"过程分"反推训练目标，赛制特化；自动分段（夹爪开合事件 + EE 速度变点）替代人工标注。
+- **可行性**：中高（数据无力传感，分段靠运动学 + 视觉）。
+- **资源**：CPU 标注脚本；训练同基线。
+- **步骤**：事件检测 → 阶段切分（reach/grasp/transport/place/insert）→ 阶段目标条件训练 → 阶段完成率评测。
+- **风险**：分段噪声 → 软边界 + 多尺度目标缓解。
 
-| 层 | 频率 | 决策变量 | 约束 | 输出 |
-|---|---|---|---|---|
-| 质心 QP | 200Hz（中频） | $f_i\in\mathbb{R}^6$/接触、CoM 加速度（~27 维） | 摩擦锥、ZMP∈$\mathcal{P}_{sup}$、接触力非负 | DCM 跟踪的期望接触力 $f_i^{ref}$ |
-| 全身 QP | 1kHz（热路径） | $\tau, \ddot q, f_i$（~50 维，37DoF 本体） | 浮基动力学 $M(q)\ddot q + h = S^T\tau + J_c^T f$、关节限、扭矩限、$f_i\to f_i^{ref}$、阻抗任务 | 关节力矩 $\tau_{cmd}$ |
+### C3 中断-恢复课程 ★本轮主推
+- **动机**：B3；人为干扰 2/10 权重且大概率接近 0 分（演示无此覆盖）。
+- **差异**：显式为"执行中突变"造数据，赛内无人做；三种来源：真机自采恢复演示 / 运输段目标重标注拼接伪演示 / 世界模型仿真 rollout（并入 C8 资产）。
+- **可行性**：中。伪演示有域差，需与真实混合 + 域随机化。
+- **资源**：自采需 G1+Dex1 遥操作环境（有真机队伍优先）；无真机走后两路；世界模型微调 2–4 GPU·天。
+- **步骤**：干扰注入评测协议 → 伪演示生成 → 混合训练（真实:伪 ≥ 85:15）→ 恢复成功率评测。
+- **风险**：视觉伪影被学 → 风格增广 + 真实稀释 + E3 消融把关。
 
-任务软优先级继承 JTC：$\tau_{task}$ 回退解（先保接触力跟踪与关节限，再保阻抗任务形状）。
+### C4 开放词汇 grounding 外挂（语言指令 × 未见物品）
+- **动机**：未见物品轴；指令名词是唯一先验。
+- **差异**：显式开放词汇检测（OWLv2/GroundingDINO 类）给空间先验 token，与 VLA 隐式通道门控融合，而非全隐式。
+- **可行性**：高，即插即用，<100ms。
+- **资源**：开源检测器 + 32 任务名词表。
+- **步骤**：名词抽取 → 每步检测 → bbox/关键点 token 注入 → 置信度门控融合。
+- **风险**：小物体（药片/测试管）检测不可靠 → 与隐式通道并行、低置信回退。
 
-### 定义 45（双足 safe-mode $\Theta_{safe}^{biped}$）——升级 R30 定义 38
+### C5 自适应动作块与不确定度门控（接口工程）
+- **动机**：action_chunk_size 是队伍可设元参数（F3）；B3 的"察觉"半边——长 chunk = 干扰后晚纠错。
+- **差异**：流匹配能量/集成分歧估计不确定度，高不确定时缩短 chunk、提前重观测；文献有先例、赛内新组合。
+- **可行性**：高，纯推理期改动，零训练。
+- **资源**：仅推理侧工程。
+- **步骤**：不确定度估计器 → chunk 门控（16↔8）→ 平滑限频。
+- **风险**：重规划频繁 → 延迟抖动触碰可信度条款 → 限频 + E5 门。
 
-| 参数 | 正常 | 安全 | 效果 |
-|---|---|---|---|
-| 标称质心高 $\bar z_c$ | $h_0$ | ×0.9 | 降重心 |
-| 支撑宽（足间距） | $w_0$ | ×1.3 | 加宽支撑多边形 |
-| 步长 $\ell$ | $L_0$ | ×0.6 | 缩步 |
-| 步频 $f_g$ | $f_0$ | ×0.7 | 减速 |
-| 踝阻尼 $D_{ankle}$ | 原值 | ×1.6 | 吸收扰动 |
-| $F_{abort}$/接触力上限 | 原值 | ×0.6 | 更早保护性卸载 |
-| 跌倒保护姿态 | — | 屈膝收臂 crouch | $s_{bal}>1$ 立即执行 |
+### C6 ASR 离线数据引擎（语音识别重定位）★本轮主推（间接路径，诚实标注）
+- **动机**：指令模板单一 → 语言分支无泛化监督；防塌缩（B1）。
+- **差异**：评测日无音频入口（F3），故纯离线：(a) 叙述式操作视频（含 B 站中文遥操作教程，域更近）→ Whisper 类转写 + 句级时间戳对齐 → (段, 口述指令) 弱对齐对 → 语言-视觉对比共训练；(b) 指令改述增广 + 语言鲁棒性测试集。
+- **可行性**：中。转写成熟；对齐噪声大 → 句级时间戳 + 动作词过滤。
+- **资源**：抓取/转写 1–2 CPU 周；共训练 1–2 GPU·天。
+- **步骤**：视频源筛选 → 转写对齐 → 过滤 → 对比对齐损失接入主训练。
+- **风险**：人手 vs 机器人 G1 域差 → 只取语言-视觉对齐损失，不动动作头参数。
 
-保证：safe-mode 参数均使 DCM 可行域**收缩**（每步 DCM 偏差上界收紧）且与 $\mathcal{S}_{passive}$、摩擦锥不冲突；斜坡/楼梯上若降高加宽自冲突（膝碰台阶/蹭前沿），地形门控自动只应用非冲突子集（诚实边界，见 R-BWC-2）。
+### C7 N 端口部署工程（必答题）
+- **动机**：F3 部署与可信度条款（B5）。
+- **差异**：共享后端 + 每 episode 状态隔离 + p99 延迟监控；3B 级 VLA 单卡 80GB 三副本可行。
+- **可行性**：高。
+- **资源**：1×H100/A100 80GB 起步。
+- **步骤**：共享推理后端 + N 轻端点 → 每端口独立 reset/历史 → 压测。
+- **风险**：竞态/隔离错误 → 一端口一进程兜底（显存放得下时优先）。
 
-## 3. 算法步骤（Algorithm Steps）
+### C8 世界模型路线（挂起观察，本轮修剪决策）
+- **动机**：WMA-0 仿真模式可造 OOD 数据、决策模式理论上可 test-time 搜索（F7）。
+- **修剪决策**：在线 MPC 受 180s + 延迟稳定性约束基本不可行 → **降级为离线增广工具并入 C3**；独立在线路线挂起，下轮依证据决定删除与否。
+- **风险**：视频生成延迟与伪影；仅离线使用可控。
 
-### 在线分层主流程（★ 为新增/升级行；R30 的 serpp_gpal_fso_step 语义逐行保留，仅按频率重排到热/中/慢三层）
+## 3. 本轮主推方案：LDR-1（LangRoute–DemoMem–Recover v1）
+
+### 3.1 概览
+基座：开源流匹配双臂 VLA（π0 类 / GR00T N1.5 类；备选 UnifoLM-WMA-0-Dual），joint 空间。三层增量：①RALC 检索条件化（C1）；②分阶段目标条件（C2）；③中断-恢复数据课程（C3）；外加 C6 对比共训练正则。**主干架构不动，全部增量在数据与条件化层——与任何基座正交。**
+
+### 3.2 符号（承接想法区 U1.1–U1.4）
+- 阶段标签 s ∈ {reach, grasp, transport, place, insert}，由事件检测器 E(τ) 输出切点；
+- 检索池 P(ℓ) = TopK_M(Enc(ℓ, 关键帧))，任务级（回合内缓存）与物品级 m_obj（每步 OWLv2）两路；
+- 不确定度 u_t = 流匹配集成分歧；chunk 门控 T_a = 16 if u_t<θ else 8；
+- 恢复率 Rec@K：干扰注入后 K 步内重新抓住目标的比率。
+
+### 3.3 训练管线（伪代码）
 
 ```python
-def serpp_gpal2_bwc_step(obs_seq, srv, bwc_ctx):
-    """
-    分层频率: 热路径 1kHz(本函数) / 中频 200Hz / 慢层 50Hz(异步线程)
-    bwc_ctx ⊃ R30 全部 ctx + 'gait': 步态调度器, 'wbc': 双层 QP, 'biped': GPAL2 映射
-    """
-    # ── 热路径(1kHz, 预算<0.8ms) ──────────────────────────────
-    # 0. 浮基状态估计 + GPAL2 传感器映射 —— 五元组, 接口与 R29 一致
-    q, v = state_estimator(obs_seq[-1])                  # 浮基 q ∈ SE(3)×R^n
-    obs_mapped = bwc_ctx.biped.map_sensors(obs_seq[-1])  # 含足底力/IMU
+def ldr1_train(dataset_32task, narrated_videos):
+    # ① 数据整备（C2/C6/C3）
+    for tau in dataset_32task:                                    # LeRobot v3 直读
+        tau.stage_labels = stage_segment(tau)                     # C2 自动分段
+        tau.instructions = [tau.instr] + llm_paraphrase(tau.instr, n=8)  # 指令改述增广
+    pairs = asr_align(narrated_videos, sent_level=True)           # C6 弱对齐对
+    tau_rec = synth_interruption(dataset_32task,                  # C3 伪演示
+                splice_window='transport', retarget='goal_shift',
+                amp_cm=uniform(5, 15), style_aug=True) \
+            + real_recover_demos                                  # 有真机则混真
 
-    # ★1. 相位调度阻抗 + 全身 QP(升级 R30 第3步 JTC, 接口不变; 消费慢层最新 F_imp/task_chunks)
-    K_phi, D_phi = impedance_schedule(bwc_ctx.gait.phase,        # 定义42样条
-                                      delta_phi=bwc_ctx.fsa.delta_phi,
-                                      project_to=bwc_ctx.safe.S_passive)
-    tau_cmd = bwc_ctx.wbc.whole_body_qp(q, v,
-                                        f_ref=bwc_ctx.wbc.f_ref_latest(),
-                                        K_imp=K_phi, D_imp=D_phi,
-                                        F_imp=bwc_ctx.imp_latest,
-                                        task_chunks=bwc_ctx.chunks_latest,
-                                        theta=(bwc_ctx.safe.theta_biped
-                                               if bwc_ctx.safe.active
-                                               else bwc_ctx.wbc.theta_norm))
-    # ★2. 物理兜底: DCM 已出支撑域 → 立即保护(绕过迟滞, P1)
-    if bwc_ctx.guard.dcm_outside(q, v):
-        bwc_ctx.safe.execute_fall_protection()           # 屈膝收臂 crouch
-    return bwc_ctx.gpal.actuate(tau_cmd)
+    # ② 检索库（C1）：任务级索引（指令, 关键帧）→ 片段
+    M = FAISS_index([(enc(t.instr, keyframes(t)), t) for t in dataset_32task])
 
-# ── 中频层(200Hz, 独立线程, 预算<2ms) ────────────────────────
-def bwc_midrate_step(bwc_ctx):
-    # ★3. 步态调度器: 场景+任务条件 → 接触序列(双支撑相门控切换, P2)
-    sigma, phi = bwc_ctx.gait.schedule(z_scene=bwc_ctx.z_smooth,
-                                       c_tau=bwc_ctx.fsa.c_tau,
-                                       gate=double_support_phase)
-    # ★4. 质心 QP: DCM 跟踪 + 摩擦锥 → 接触力参考(定义44)
-    bwc_ctx.wbc.centroidal_qp(bwc_ctx.state_est, sigma, f_ref_out=bwc_ctx.wbc.f_ref)
+    # ③ 主训练：流匹配 BC + 阶段目标 + 语言-视觉对比共训练
+    for batch in mix(dataset_32task, tau_rec, ratio=0.85/0.15):
+        pool = M.topk(enc(batch.instr, batch.obs_t), K=4)         # 任务级检索
+        bbox  = owlv2(noun(batch.instr), batch.obs_t)             # C4 物品级
+        loss  = fm_bc(pi, batch, cond=(batch.instr, pool, bbox),
+                      stage_goal=batch.stage_labels)              # C2
+              + beta  * contrastive(enc_lang(batch.instr), enc_vis(batch.obs_t))
+              + gamma * contrastive(enc_lang(pairs.instr), enc_vis(pairs.clip))  # C6
+        backward(loss)
 
-# ── 慢层(50Hz, 异步, 与 R30 栈一致) ─────────────────────────
-def bwc_slowrate_step(bwc_ctx, obs_mapped):
-    # 5. 场景编码 —— R30 2.1 原样
-    bwc_ctx.z_smooth = encode_and_fuse_scene(obs_mapped, bwc_ctx)
-    # 6. SCPA++/BiFM/EEDC++ —— R30 原样(移入慢层, 输出由热路径取最新值)
-    mod_params = bwc_ctx.scpa.modulator(bwc_ctx.z_smooth, bwc_ctx.gpal.body_hash,
-                                        extra=bwc_ctx.fsa.delta_phi)
-    bwc_ctx.chunks_latest, _ = bifm_sample_task_space(obs_mapped, encode_intent(bwc_ctx.task_state,
-                                      z_scene=bwc_ctx.z_smooth, body_hash=bwc_ctx.gpal.body_hash),
-                                      steps=2, z_scene=bwc_ctx.z_smooth,
-                                      delta_phi=bwc_ctx.fsa.delta_phi)
-    bwc_ctx.imp_latest = compute_soft_hard_impedance_task(bwc_ctx.chunks_latest, obs_mapped, bwc_ctx)
-    # ★7. OOD-S 四信号: 前三信号零修改 + s_bal(定义43)
-    s_ood = bwc_ctx.ood.score(
-        d_M   = mahalanobis(bwc_ctx.z_smooth, bwc_ctx.ltm.cluster_stats(bwc_ctx.gpal.body_hash)),
-        dis_v = value_disagreement(bwc_ctx.hierarchy, obs_mapped, bwc_ctx.z_smooth),
-        d_nn  = idx_nn_distance(bwc_ctx.idx, obs_mapped, bwc_ctx.gpal.body_hash),
-        s_bal = bwc_ctx.guard.dcm_margin_norm())         # ★物理信号, 冷启动可用
-    if bwc_ctx.ood.hysteresis_trigger(s_ood, m=15):
-        if not bwc_ctx.safe.active:
-            bwc_ctx.safe.activate_biped(bwc_ctx.gait, bwc_ctx.wbc)   # Θ_safe^biped
-            bwc_ctx.fsa.request_support_collection()
-    # ★8. FSA 少样本适应 —— R30 2.5 原样, ΔΦ 现额外调制阻抗样条控制点
-    if bwc_ctx.fsa.support_set_updated():
-        bwc_ctx.fsa.c_tau = bwc_ctx.fsa.encoder.incremental_encode(bwc_ctx.fsa.support_set)
-        bwc_ctx.fsa.delta_phi = bwc_ctx.fsa.hypernet(bwc_ctx.fsa.c_tau)
-        if bwc_ctx.fsa.inner_loop_steps > 0:
-            bwc_ctx.fsa.delta_phi = bwc_ctx.fsa.inner_finetune(bwc_ctx.fsa.delta_phi,
-                                                               bwc_ctx.fsa.support_set,
-                                                               steps=bwc_ctx.fsa.inner_loop_steps)
-        bwc_ctx.fsa.apply(bwc_ctx.fsa.delta_phi)         # 注入 SCPA++/BiFM/EEDC++/阻抗样条
-    # 9-11. IDX 诊断 + RLFA++ 微调 + BRF-FSO 钩子 —— R30 原样
-    c_t, factors = idx_consistency(bwc_ctx.hist, bwc_ctx.z_smooth, bwc_ctx.gpal.body_hash)
-    factors['ood_score'] = s_ood; factors['safe_mode'] = bwc_ctx.safe.active
-    factors['dcm_margin'] = bwc_ctx.guard.dcm_margin_norm()
-    if episode_boundary(obs_mapped):
-        if bwc_ctx.fsa.collecting:
-            bwc_ctx.fsa.append_support(obs_mapped, a_hist, reward)   # K 上限 10
+def stage_segment(tau):
+    events = gripper_open_close_events(tau.gripper)               # 夹爪事件
+    knots  = ee_speed_change_points(tau.ee_pose)                  # EE 速度变点
+    return merge(events, knots)   # reach|grasp|transport|place(/insert)
+
+def synth_interruption(D, **kw):
+    for tau in D:
+        t_h, t_p = tau.stage_labels['transport']                  # 离手点→放置点
+        g_new = perturb_object_pose(tau, t_h, kw['amp_cm'])       # 目标平移
+        yield retarget_tau(tau, t_h, t_p, g_new)                  # 重标注/重渲染拼接
 ```
 
-### 元训练与校准离线流程（增量）
+### 3.4 在线推理（PolicyService 包装，伪代码）
 
 ```python
-def bwc_meta_train_and_calibrate(sim_randomizer_biped, terrain_bank, holdout_in_dist):
-    # ★P5 冷启动: 域随机化双足仿真预填 LTM 聚类(本体哈希前缀 = biped 家族)
-    for tau, terrain in sample(sim_randomizer_biped, terrain_bank):
-        D_K = rollout_walk(tau, terrain, K=rand_choice([1, 5, 10]))
-        c_tau = fsa.encoder(D_K)                         # 任务条件含步态参数
-        loss = meta_loss(pi, tau, c_tau) + beta1*norm(c_tau)**2 \
-             + beta2*infonce(c_tau, terrain_cluster_label(tau), neg_tasks)  # 簇 = 地形×任务
-        update(fsa.encoder, fsa.hypernet, loss)
-    calib_scores = [ood_score(o, with_s_bal=True) for o in holdout_in_dist]  # 四信号共形
-    fso.ood.q_hat = quantile(calib_scores, ceil((1 - alpha)*(n_cal + 1))/(n_cal + 1))
+class LDR1Policy:
+    def __init__(self):
+        self.token = os.environ["UNIBOT_SUBMISSION_TOKEN"]
+        self.vla, self.M = load_vla(), load_index()
+        self._cache = {}                                          # episode 级状态
+
+    @property
+    def metadata(self):
+        return {"control_space": "joint",
+                "obs_delta_indices": {
+                    "observation.language": [0],
+                    "observation.images.cam_left_high":  [0],
+                    "observation.images.cam_right_high": [0],
+                    "observation.images.cam_left_wrist": [0],
+                    "observation.images.cam_right_wrist":[0],
+                    "observation.state.left_arm":  [-3, 0],
+                    "observation.state.right_arm": [-3, 0],
+                    "observation.state.left_gripper":  [-3, 0],
+                    "observation.state.right_gripper": [-3, 0]},
+                "image_resize": {k: [240, 320] for k in CAMS},    # 4 路降采样省带宽
+                "action_chunk_size": 16, "token": self.token}
+
+    def reset(self): self._cache = {}                             # 每回合清缓存/历史
+
+    def get_action(self, obs):
+        lang = obs["observation.language"][0]
+        if lang not in self._cache:                               # 指令全程不变→回合内检索 1 次
+            self._cache[lang] = self.M.topk(enc(lang, first_obs), K=4)
+        bbox = owlv2(noun(lang), obs)                             # 物品级每 chunk 更新
+        u = self._cache.get('u', 0.0)
+        T_a = 16 if u < 0.3 else 8                                # C5 不确定度门控
+        chunk = self.vla.act(obs, cond=(lang, self._cache[lang], bbox), T_a=T_a)
+        self._cache['u'] = self.vla.uncertainty(chunk)            # 流匹配集成分歧
+        return {"meta.token": self.token,
+                "action.left_arm": chunk.left,  "action.right_arm": chunk.right,
+                "action.left_gripper": chunk.lg, "action.right_gripper": chunk.rg,
+                "action.pivot": zeros_like_pivot()}               # 桌面任务默认不动下身
 ```
 
-## 4. 复杂度分析（按频率分层——P4 的正面回答）
+### 3.5 复杂度与部署预算
 
-| 层 | 频率 | 项目 | 量级 | 说明 |
-|---|---|---|---|---|
-| 热路径 | 1kHz | 全身 QP（37DoF，~50 变量，warm-start） | <0.6ms | 一阶求解器（OSQP 型），warm-start 命中率 >90% |
-| 热路径 | 1kHz | 阻抗样条求值 + 无源域投影 | <0.05ms | 6 控制点三次样条闭式 |
-| 热路径 | 1kHz | DCM 出界检查 | <0.02ms | 闭式几何 |
-| 热路径 | 1kHz | **热路径小计** | **<0.8ms** | 1kHz 预算内余量 20% |
-| 中频 | 200Hz | 步态调度器（滚动 4 步） | <0.3ms | 门控搜索 |
-| 中频 | 200Hz | 质心 QP（~27 变量） | <0.5ms | 摩擦锥线性化 |
-| 中频 | 200Hz | **中频小计** | **<2ms** | 摊销到热步 <0.1ms |
-| 慢层 | 50Hz | OOD-S 四信号 | <2.5ms | 前三信号继承 R30 <0.5ms + $s_{bal}$ 闭式 + $w$ 融合 |
-| 慢层 | 50Hz | 场景编码/SCPA++/BiFM/EEDC++/IDX/RLFA++ | <12ms | R30 原样 |
-| 慢层 | 50Hz | **慢层小计** | **<15ms** | 异步线程，不阻塞热路径 |
-| 按需 | episode 级 | FSA 编码/超网络/内环 | 同 R30 | <1.8ms + 可选 <50ms |
-| 参数/显存 | — | 全栈 | <350M | R30<330M + 步态调度/WBC<20M |
+| 项 | 预算 | 说明 |
+|---|---|---|
+| VLA 主干（3B 流匹配，10 步积分） | 80–150ms / chunk | 单 H100 fp16 |
+| 检索（回合内 1 次）+ OWLv2（每 chunk） | <15ms + <100ms | FAISS-CPU / OWLv2-base |
+| 单 chunk 总延迟 | <300ms，p99 <500ms | chunk 16 ≈ 0.53s 执行窗，推理可重叠 |
+| 显存（3 端口共享后端） | ≤1×80GB | 3B fp16 权重 ~6GB ×1 + 3 路激活队列 |
+| 训练 | ~33k episodes；8×H100 × 3–5 天 | LeRobot v3 直读，AV1 解码管线 |
 
-## 5. 正确性论证
+### 3.6 设计论证（轻量命题）
 
-- **命题 96（DCM 跟踪稳定与 safe-mode 裕度）**：若质心 QP 解的 ZMP 位于支撑多边形内部（含安全内缩 $\delta$），则 DCM 误差 $e_\xi=\xi-\xi^{ref}$ 在反馈律下指数收敛；safe-mode 的降高/加宽/缩步使 $\mathcal{P}_{sup}$ 单调扩张、单步 DCM 偏差上界单调收紧。实测门 E96/E100：8 地形零样本 SR≥55%，跌倒率≤2%。
-- **命题 97（相位阻抗冲击界与无源性）**：法向接触按 $(K(\varphi),D(\varphi))$ 弹簧阻尼建模时，触地冲击力峰值 $F_{pk}\propto\sqrt{K(\varphi_{td})}\,v_n$；触地段 $K$ 降至 0.4 倍使峰值力降至约 63%，配合 $D$ 增大实测总降幅 ≥40%；且 $K,D\in\mathcal{S}_{passive}$（$\zeta\ge0.7$）保证阻抗交互无源、不注入能量。实测门 E97：冲击峰值 −40%、粗糙地形 SR +15pp、踝力矩峰值 −25%。
-- **命题 98（四信号共形覆盖保持与物理下界）**：加入 $s_{bal}$ 分量不改变校准分数的可交换性 ⇒ R30 命题 93 的覆盖保证 $P(s\le\hat q)\ge\lceil(1-\alpha)(n_{cal}+1)\rceil/(n_{cal}+1)$ 原样成立；且 $s_{bal}$ 提供分布无关下界——DCM 出支撑域在物理上即不可行状态，无论训练分布如何都应触发，覆盖冷启动期（P5）。实测门 E98：假阳≤5%，中等偏移召回≥85%，纯 $s_{bal}$ 消融召回≥70%。
-- **命题 99（调制-QP 可行性解耦）**：$\Delta\Phi$ 调制仅进入 (i) 阻抗样条控制点（投影回 $\mathcal{S}_{passive}$）与 (ii) 任务软优先级权重，不触碰硬约束（摩擦锥/关节限/浮基动力学/接触力跟踪）⇒ 全身 QP 可行域与调制无关，非空性由 $\tau_{task}$ 回退解保证（继承 R30 命题 94 论证）；调制只可能造成任务形状退化，不可能造成失稳。实测门 E99/E100：调制注入后 QP 不可行率 0。
-- **命题 100（GPAL2 跨本体公平性）**：五元组剥离浮基变异后，DCM/接触统计在同族双足间可交换，R30 命题 95 的 $\gamma_{FSL}\approx1$ 论证原样迁移。实测门 E96：抽象迁移审计——SER++/FSA/OOD-S 核心代码 0 行修改。
+- **P-U1.1（语言利用下界）**：RALC 使指令进入两路梯度（对比对齐损失 + 检索条件化）。若 E1 探针显示置换指令使 SR 下降 ≥30%，则语言分支未塌缩；纯 BC 基线预期下降 <10%（即证实 B1）。
+- **P-U1.2（恢复课程覆盖）**：人为干扰评测分布 = 演示分布 ⊕ 中途扰动。训练分布若含 (τ, 扰动 g′) 合成对，且 g′ 幅度覆盖评测扰动幅度（cm 级，待真机标定），则策略在干扰后的再捕获行为有非零先验——把"从未见过"变成"见过近邻"。
+- **P-U1.3（延迟-可信度）**：回合内检索缓存 + chunk 门控限频保证逐步延迟方差有界，满足 F3 可信度条款的必要条件（E5 验证）。
 
-## 6. 实验设计（E96-E100，判定门）
+### 3.7 实验设计 E1–E5（判定门）
 
-| 编号 | 实验 | 目标 | 判定门 |
-|---|---|---|---|
-| E96 | GPAL2 双足零样本迁移 + 抽象审计（2.5 GPU·天 + 200 CPU 核·天仿真） | 五元组吸收浮基变异（P5/GPAL） | 8 地形 × 3 任务零样本 SR≥55%；核心模块 0 行修改；LTM 预填聚类覆盖率≥90% |
-| E97 | 相位阻抗调度 × 触地冲击（1.5 GPU·天） | 软触地保命与省力（P1/P2） | 冲击力峰值 −40%；粗糙地形（5cm 随机起伏）SR +15pp；踝力矩峰值 −25% |
-| E98 | OOD-S 四信号双足版 + 冷启动（1.5 GPU·天） | 察觉能力与物理兜底（P3/P5） | 假阳≤5%；中等地形偏移召回≥85%；纯 $s_{bal}$ 消融召回≥70%；冷启动期（无 LTM 统计）误报≤8% |
-| E99 | FSA 少样本步态适应（2.0 GPU·天） | K-shot 学新地形（P3×FSA） | 5-shot 新地形 SR ≥ 零样本+20pp；K=10 AUC 超 8 基线最优；调制后 QP 不可行率 0 |
-| E100 | 全栈双足竞赛压力测试（2.0 GPU·天 + 真机冒烟 1 天） | 集成与实时性（P4/P1） | 热路径 1kHz 实时率 100%（含 4× 抖动余量）；综合 PNS +10pp vs R30-双足基线；跌倒率≤2%；OOD track 退化斜率改善≥30% |
+| 编号 | 实验 | 判定门 |
+|---|---|---|
+| E1 | 语言塌缩探针：基线 vs RALC，错配指令 / 改述指令下的 SR | 基线置换下降 <10%（证实塌缩）；RALC 置换下降 ≥30% 且改述下降 <5pp |
+| E2 | 5 轴离线泛化模拟（位置抖动/干扰物合成粘贴/桌布 HSV+纹理/新物品留出/中断注入）+ 官方单任务测试通道真机抽 3 任务（不计分、免费真机调试） | 离线：未见物品 +8pp、干扰恢复 Rec@K ≥50%；真机通道与离线排序一致 |
+| E3 | 恢复课程消融：无恢复数据 vs 纯伪演示 vs 伪+真 | 干扰轴 SR：伪演示 ≥ +10pp，伪+真 ≥ 纯伪 +5pp |
+| E4 | 阶段课程对步骤分：离线阶段完成率代理指标 | transport/place 阶段完成率 +10pp |
+| E5 | 部署冒烟：3 端口并发 1h 压测（一端口一进程 vs 共享后端） | p99 延迟 <500ms，零 ACTION REJECTED，延迟 CV <10% |
 
-## 7. 风险登记簿 v31（增量，继承 R30）
+### 3.8 风险登记簿 v1
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-BWC-1 全身 QP 不可行**（接触误判 + 强约束冲突） | 失控/跌倒 | 软优先级任务退化 + 接触概率软约束 + 制动姿态回退；双支撑相门控降低误判率 |
-| **R-BWC-2 safe-mode 自冲突**（斜坡/楼梯上降高加宽反而碰膝/蹭台阶） | 保命动作本身致险 | 地形门控只应用非冲突子集；保护姿态优先于步态参数；退回仅限速 + 增阻 |
-| **R-BWC-3 DCM 线性化失效**（深蹲/大俯仰/负载） | 质心层发散 | 增益调度 + 中频非线性 MPC 备份；退回恒定标称步态 |
-| **R-BWC-4 阻抗-FSA 耦合振荡**（调制把样条推到无源域边缘） | 触地弹振/能量注入 | $\mathcal{S}_{passive}$ 投影（$\zeta\ge0.7$）+ 调制幅值夹持 + 振荡检测回退固定调度 |
-| **R-GPAL2-1 五元组抽象泄漏**（浮基接触动力学残余变异压不进 32 维条件） | FSA/OOD-S 增益缩水 | 条件维度 32→64 消融预留 + 接触模式嵌入；退回双足专用适配头 |
-| **R-P4-1 热路径预算超支**（嵌入式算力不足） | 实时率跌破 100% | 求解器降阶 + warm-start + 热路径应急降频 500Hz；退回操作空间简化控制器 |
-| **R-P5-1 仿真预填分布失配**（域随机化 ≠ 真机接触） | 冷启动统计误导 | $s_{bal}$ 物理兜底优先 + 滑窗 7 天滚动重校准（继承 R-OOD-2）；退回纯物理信号模式 |
-| 继承 R30 全部风险 | 同 v30 登记簿（R-FSA/R-OOD/R-BRF） | 保持原有退路 |
+| R1 检索误导未见物品 | 未见物品轴反而退化 | 任务级/物品级解耦；检索池只注入行为先验不注入外观 |
+| R2 伪演示域差 | 学到渲染/拼接伪影 | 风格增广 + 真实混比 ≥85% + E3 消融把关 |
+| R3 精细插入类仍近零（B2 未解） | 平均成功率天花板 | 下轮候选：视觉伺服微调 / C8 离线 rollout 增广；触发条件：E2 中插入类无改善 |
+| R4 延迟抖动 | 可信度扣分 | C5 限频 + E5 门 |
+| R5 榜单未公开致瓶颈排序错 | 押错创新方向 | H0 挂牌；榜单公开即触发清单重校（修剪触发器） |
+| R6 环境自采数据合规性 | 违规风险 | 官方明文"数据资源归队伍用于训练与调试"，自采恢复演示前书面确认赛事方 |
 
-## 8. 本轮结论
+## 4. 参考来源（检索日期均为 2026-12-11）
 
-**一句话押注**：把 R26→R30 的全栈首次装上「会跌倒的本体」——痛点分析找出五个坏点，用接触级相位阻抗（软触地保命）+ DCM 物理哨兵（第四信号，冷启动可用的分布无关兜底）+ GPAL2 五元组（SER++/FSA/OOD-S 零修改迁移）+ 分层频率重构（1kHz 热路径 <0.8ms）逐一回应，预计 8 地形零样本 SR≥55%、5-shot 新地形 +20pp、冲击峰值 −40%、跌倒率≤2%。
+1. UniBot 官网 首页/挑战赛/排行榜/运行记录 — https://unibot.unitree.com （index / challenges / leaderboard / runs .html）
+2. 参赛手册（中文，飞书文档） — https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （经 r.jina.ai 抓取正文；任务介绍 wiki 为在线表格，未能抓取：https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg）
+3. 提交模板仓库（接口规范） — https://github.com/unitreerobotics/unibot_submission
+4. HF 数据集合 — https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；数据卡示例 — https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+5. 赛事官宣新闻（2026-07-10） — https://news.qq.com/rain/a/20260710A09S2Q00
+6. 第三方数据导航 — https://superdata-robotai.com/en/datasets/unibot-v1-challenge/ ；https://kineticblocks.com/open-data/unitree-unibot-v1-challenge
+7. UnifoLM-WMA-0 项目页 — https://unigen-x.github.io/unifolm-world-model-action.github.io/
 
-**最大风险**：浮动基座使「可行域收缩但非空」不再是平凡命题——safe-mode 的降高/加宽/缩步在斜坡与楼梯上可能自相矛盾（保命动作本身致险），叠加全身 QP 在 1kHz 预算下的可行性无解析保证，一旦 QP 不可行与 safe-mode 自冲突同时发生，跌倒率可能反超操作栈的等价风险水平，命题 96/99 的前提同时失效。
+## 5. 本轮结论
+
+**一句话押注**：在语言塌缩探针（E1）验证的前提下，当前最值得押注的创新点是「检索增强语言条件化 RALC + 中断-恢复课程」——把赛制里唯一的任务条件通道（语言指令）与唯一的大资产（33k 演示）从被动输入改造成"指令路由的演示记忆库"，与任何 VLA 主干正交，直击未见物品与人为干扰两条各 2/10 权重的泛化轴。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# R31 轮完整想法区更新（灵感循环 · 谱系第 31 轮）
+# U1 轮想法区 · UniBot 参赛创新循环（灵感驱动研究循环 · UniBot 赛道 · 第 1 轮）
 
-## 本轮灵感：R31 · 双足本体压力测试 / 痛点驱动设计 / 接触级阻抗调度
+> 谱系说明：本区块自本轮起整体切换到「UniBot 世界挑战赛参赛创新」新循环（U 系）。此前 R31 双足谱系内容按覆盖规则退役；其「痛点驱动」方法论与「哨兵/兜底」思想以工具形式继承，具体设计不再保留。
 
-**灵感词**：双足机器人（新增）、痛点分析（新增·方法论）、阻抗控制（延续 R26/R29，本轮升级为主角）
+## 本轮灵感：U1 · 语言指令 × 语音识别 × 演示数据
+
+### 0. 事实核查（先于灵感，检索日期 2026-12-11）
+
+| 事实 | 来源 |
+|---|---|
+| 通才赛道唯一计分：单模型完成全部 32 任务；每任务 10 次 = 5 类泛化（位置/干扰物/桌面背景/未见物品/人为干扰）× 各 2 次；单次 ≤180s 超时即失败；按平均成功率→步骤分→提交日排序 | 参赛手册（飞书） |
+| 模型类型不限（VLA/World Model 均可）；选手自部署 + 官方远程 API；每队可得 32 任务全部真机数据 | 参赛手册 |
+| 接口：`observation.language` 每回合一条字符串、全程不变（唯一任务条件通道）；control_space joint/ee 互斥；obs_delta_indices / image_resize / action_chunk_size 为队伍可设元参数；N 台机器人 → 8765 起 N 连续端口；逐步延迟与动作统计被记录用于可信度评估 | unibot_submission README |
+| 数据：32 任务各约 1k 条演示、共约 32–33k 条 / 169 小时，LeRobot v3.0，4 相机 480×640@30fps，Dex1 夹爪（5.5–0.0），含 pivot[7]/base_command[4] 等全身动作键 | HF collection + 数据卡 + 第三方导航 |
+| 榜单/运行记录页显示「Coming Soon」；**H0（工作前提，未经公开渠道核实）：榜首平均成功率 <30%** | 官网 leaderboard/runs 页 |
+| 官方开源生态：UnifoLM-WMA-0 世界模型-动作框架（仿真引擎/策略增强双模式，含 Dual 变体）可作基座 | UnifoLM-WMA-0 项目页 |
 
 ### 1. 直觉思考
 
-**核心洞察**：R26→R30 的整条谱系（SER++/GPAL/BRF/JTC/FSA/OOD-S）默认了一个没说出口的本体假设——**固定基座 + 末端操作**。把这套栈原样装上双足平台，第一件事不是加功能，而是它会先坏在哪里。「痛点分析」就是本轮的方法论：先系统枚举坏点，再让灵感词各就各位，痛点→设计响应一一对应。
+**把三个灵感词对准评测的"信息流"，位置立刻清楚。** 评测时模型收到的全部任务信息 = 一条语言指令 + 当前观测流。于是：
 
-**五个痛点（装上双足立刻暴露）**：
+- **语言指令不是灵感，是赛制的事实（fact of the game）**。「未见物品」「干扰物」两条泛化轴的第一失败现场都是"指令名词 ↔ 图像区域"的对齐断裂。H0（榜首 <30%）的一个结构性解释：指令高度模板化（每任务一至数句固定英文）+ 32 任务视觉强可分，是捷径学习的完美温床——VLA 微调后语言分支塌缩，模型把指令当哈希标签、按场景外观猜任务，泛化轴一变就盲。语言塌缩可用零训练成本的「指令置换探针」离线诊断，这是本轮第一个可检验假设（E1）。
+- **语音识别在评测日没有入口**（obs 目录里没有音频键）——它唯一诚实的用法是离线数据引擎：(a) 全网叙述式操作视频（人类边做边说；B 站中文遥操作教程域更近）→ ASR 转写 + 句级时间戳对齐 → 弱对齐 (视频段, 口述指令) 对，给语言-视觉对齐做廉价共训练；(b) 32 条任务指令的口语化改述变体 → 语言鲁棒性测试集。明确标注：间接路径，价值在"防语言塌缩 + 改述增广"。
+- **演示数据的三个没被榨干的洞**：①全是成功轨迹 → 没有"执行中被人为干扰后如何恢复"的状态覆盖（人为干扰泛化 = 2/10 权重直接裸奔）；②只有整条轨迹 + 终局标签 → 没有阶段级监督，而计分恰恰含"步骤分"（过程分）；③只有固定模板指令 → 语言泛化无监督。三个灵感词恰好互相解洞：**指令检索（语言×演示）、ASR 改述（语音×语言）、中断-恢复合成（演示×干扰）**。
 
-- **P1 平衡失败即灾难**：操作失败可重试，双足跌倒损本体——「保命」从 R30 的可选降级路径变成主路径；
-- **P2 接触模式误判级联**：步态是周期性接触切换，一步误判（该触地没触地）沿时间级联放大成跌倒；R30 的 OOD 哨兵看场景嵌入，看不见"足底实际没吃上力"；
-- **P3 地形即分布外**：户外行走的地形变化是常态而非例外，OOD-S 从"竞赛保险"变成"日常刚需"，且必须有**不依赖学习统计**的物理兜底信号；
-- **P4 1kHz 预算被挤占**：双足需要全身 QP（浮基动力学 + 摩擦锥 + 关节限），计算量远超操作栈的 JTC——热路径必须重新划分；
-- **P5 冷启动**：FSA/OOD-S 依赖 LTM 聚类统计，双足是新本体，历史数据为零。
+**本轮主推方向**：不做新架构赌注，做「把评测的两大既有资产（语言通道、演示库）从被动输入改造成主动记忆系统」的数据-条件化包——RALC 检索增强语言条件化 + 分阶段重标注 + 中断-恢复课程。理由：H0 意味着提升空间在"补短板"而不是"卷长板"；数据/条件化层改动与任何主干（π0 类流匹配 VLA、GR00T、WMA-0-Dual）正交，是当前证据下最稳的杠杆。
 
-**三个灵感词的化学反应**（全部踩在 R30 肩膀上）：
+### 2. 形式化（轻量版，U1 以测绘与清单为主）
 
-- **阻抗控制 × P1/P2**：双足行走的经典解法恰好是栈里已有的软硬阻抗（EEDC++）——把它从"末端任务阻抗"升级为**接触级相位调度阻抗**（触地软吸冲击、支撑渐硬、蹬地硬传力），软触地同时压制冲击峰值（P1）与触地误判的代价（P2）；
-- **痛点分析 × P1/P3/P5**：给 OOD-S 增加**第四信号——DCM 稳定裕度**（质心发散分量到支撑多边形的归一化距离），纯物理量、无需训练统计，恰好补上"学习统计冷启动"的洞，也把「保命」的触发依据从统计外推升级为"物理上正在失稳"；
-- **双足机器人 × GPAL**：本体不变量从四元组扩为**五元组**（+接触抽象 $\mathcal{C}$），FSA 的 32 维任务条件与 OOD-S 前三信号全部原样迁移——这是对 R29「一次开发、多本体部署」承诺的第一次真刀真枪检验。
+- **定义 U1.1（评测信息流）**：episode e 的策略输入 I(e) = (ℓ, o_{1:t})，ℓ 为指令字符串（全程不变），o 为多相机图像 + 本体状态流；任务标识完全由 ℓ 承载：t(e) = π_lang(ℓ)。
+- **定义 U1.2（语言塌缩探针）**：给策略 π 输入错配指令 ℓ′（取自其他任务），若 SR(π; ℓ′, o) ≈ SR(π; ℓ, o)（下降 <10%），判定语言分支塌缩——π 实为"看场景猜任务"的开环脚本器。
+- **定义 U1.3（检索增强条件化 RALC）**：演示库 D 按（指令, 任务关键帧）建索引 M；推理时 q = Enc(ℓ, o_t)，取近邻片段池；条件从 (ℓ, o_t) 扩为 (ℓ, o_t, pool)；任务级检索（行为先验）与物品级开放词汇检测（空间先验）解耦，防"检索回旧物品外观误导新物品"。
+- **定义 U1.4（中断-恢复合成）**：对演示 τ 的运输段（离手点后、放置点前）将目标实体位姿重标注/重渲染为 g′，生成伪演示 τ′，指令不变；与少量真机自采恢复演示混合训练；恢复目标 = 干扰后 K 步内重新捕获目标。
 
-一句话：R30 解决「给几次机会就能会、不知道就先保命」，R31 把这套能力**搬到会跌倒的本体上**——痛点驱动地重排架构（分层频率），用接触级阻抗和 DCM 哨兵把「保命」做实。
+### 3. 迭代改进要点（清单管理规则，跨轮持续）
 
-### 2. 形式化推导
+- 创新点清单（产物区 §2）每轮**深化或修剪，不推倒重来**：本轮建立 C1–C8，下轮按 E1–E5 证据与榜单实况（若公开）修剪；
+- 事实核查前置：每轮先核实赛制/榜单/数据变动，登记事实表，假设一律挂证据等级标签；
+- 诚实标注：无法核实的信息（如 H0）永远挂"工作前提"，不用作论证支点；
+- 每轮产物必须含可执行伪代码/协议 + 判定门实验，杜绝"点子散文"。
 
-**定义 40（GPAL2 五元组与浮基不变量）**：$\mathcal{R}_2 = (\mathcal{T}_{sens}, \mathcal{T}_{act}, \mathcal{X}_{body}, \mathcal{I}_{ee}, \mathcal{C})$，新增 $\mathcal{C}$：足底几何 + 摩擦锥 + 质心动力学参数化 $(m, \bar{c}, \omega=\sqrt{g/\bar z_c})$；DCM $\xi = x_c + \dot x_c/\omega$ 为浮基不变状态。
+### 4. 本轮关键创新点（详表见产物区 §2）
 
-**定义 41（接触原语与步态调度）**：脚步原语 $\kappa_i = (p_i^{td}, p_i^{ho}, t_i, \ell_i)$，接触序列 $\sigma=\{\kappa_i\}$；相位 $\varphi\in[0,1)$ 周期推进，模式切换仅允许在双支撑相前段（级联防护）。
-
-**定义 42（相位调度阻抗 + FSA 调制）**：$K(\varphi;\Delta\Phi), D(\varphi;\Delta\Phi)$ 三次样条（6 控制点/周期，触地段软、蹬地段硬），控制点由 FSA 的 $\Delta\Phi$ 仿射调制；调制后投影回无源稳定域 $\mathcal{S}_{passive}=\{K\succ0,\ D\ge 2\zeta\sqrt{KM},\ \zeta\ge 0.7\}$——保证阻抗交互永不注入能量。
-
-**定义 43（DCM 第四哨兵信号）**：$s_{bal} = d(\xi, \mathcal{P}_{sup})/\rho_{sup}$（DCM 到支撑多边形归一化距离）；OOD-S 分数扩为四信号 $s_{OOD} = w_1\tilde d_M + w_2\widetilde{\text{Dis}} + w_3\tilde d_{nn} + w_4 s_{bal}$；$s_{bal}>1$（DCM 已出多边形）绕过迟滞立即保护。
-
-**定义 44（双层全身控制 BWC）**：中频质心 QP（200Hz：接触力 + DCM 跟踪，摩擦锥/ZMP 约束）+ 热路径全身 QP（1kHz：浮基动力学 + 关节限 + 接触力跟踪 + 阻抗任务），软优先级继承 JTC 的 $\tau_{task}$ 回退论证。
-
-**定义 45（双足 safe-mode）**：$\Theta_{safe}^{biped}$ = {降 $\bar z_c$ ×0.9、支撑宽 ×1.3、步长 ×0.6、步频 ×0.7、踝阻尼 ×1.6、$F_{abort}$ ×0.6} + $s_{bal}>1$ 立即执行屈膝收臂保护姿态。
-
-### 3. 迭代改进要点
-
-- **增量不变**：R28 SER++ 核心 + R29 GPAL 接口/BRF 原语 + R30 FSA/OOD-S 前三信号**代码零修改**，只做挂载与参数迁移（E96 审计项）；
-- **最小侵入**：新模块只有三个——步态调度器（中频）、质心 QP（中频）、全身 QP（替换 JTC 求解器内核，接口不变）；R30 主流程语义逐行保留，仅按频率重排到热/中/慢三层；
-- **痛点驱动**：每个设计响应可追溯到 P1-P5 之一，实验门按痛点组织（E96→P5/GPAL、E97→P1/P2、E98→P3/P5、E99→P3×FSA、E100→P4/P1）；
-- **风险可追溯**：QP 不可行 / safe-mode 自冲突 / DCM 线性化失效 / 阻抗-FSA 耦合振荡 / 抽象泄漏 / 预算超支 / 预填分布失配，各有退路。
-
-### 4. 关键创新点
-
-1. **物理兜底的第四哨兵信号**：$s_{bal}$ 不依赖任何学习统计，冷启动即可用；共形校准框架下与三信号融合不破坏有限样本覆盖保证，且给出"物理不可行即真外推"的分布无关下界；
-2. **接触级相位调度阻抗**：把 R26 软硬阻抗从"末端任务空间"推广到"接触模式 × 步态相位"二维调度，并由 FSA 同一 32 维任务条件调制——少样本适应对象从"任务调制"扩展为"步态 + 阻抗样条"，无源域投影保证调制永远落在不注入能量的区域内；
-3. **痛点驱动的分层频率重构**：热路径（全身 QP + 阻抗，1kHz，<0.8ms）/ 中频（步态 + 质心 QP，200Hz）/ 慢层（场景编码 + OOD-S + LTM，50Hz）——第一次让整条谱系的实时性论证按频率层分别给出。
+1. **RALC 检索增强语言条件化**（语言指令 × 演示数据）：语言塌缩的结构性解药；任务级检索给行为先验、开放词汇检测给空间先验，两路解耦；
+2. **中断-恢复课程**（演示数据 × 人为干扰轴）：把 2/10 权重、疑似近零的人为干扰轴从"裸奔"变"有备"；主干零改动、纯数据层；
+3. **语音识别重定位为离线数据引擎**（语音识别 × 语言指令）：评测日无音频入口的诚实结论下，ASR 的正确战场是防塌缩共训练 + 改述测试集。
 
 ### 5. 次轮展望
 
-若 E96-E100 通过：
-- 下轮聚焦「持续学习 × 步态簇灾难性遗忘」：新地形 few-shot 学完如何不冲掉 LTM 旧步态簇（R30 展望的延续，在双足上更尖锐）；
-- 探索「Sim2Real 双足迁移」：域随机化预填聚类（P5 冷启动的正式化）+ 真机残差学习；
-- 探索「双足人机物理协作」：变阻抗交互 + FSA 任务条件扩展到"人类伙伴意图"。
+- 若 E1 证实塌缩、E2 检索增益成立 → 下轮深化「检索记忆的跨任务迁移」：任务簇共享演示子库、未见物品的检索回退策略；
+- C8 世界模型路线的修剪决策：离线增广工具化是否并入 C3 固化、在线 MPC 是否删除；
+- 若官方榜单公开 → 用真实头部数据重校瓶颈排序（H0 验证/否证），触发清单大修剪；
+- 精细插入类长尾（PlugCharger/ZipUp 等近零任务）作为独立的下轮灵感切入口。
 <!-- IDEA:END -->
