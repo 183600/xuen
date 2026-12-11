@@ -527,5 +527,13 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+            ValueError: If the value is a structured non-text type
+                (list/dict/bytes/set)：str() 后只会得到 Python repr，
+                绝不能拿去当工作区路径。
     """
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict, tuple)):
+        raise ValueError("workspace 必须是字符串")
     return str(value).strip()
