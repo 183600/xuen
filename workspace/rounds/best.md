@@ -1,88 +1,95 @@
 <!-- ARTIFACT:START -->
 ## 0. 算法方案概览
 
-### 名称:**SAR-FLY**(Step-Aligned Reward & Verifier-Fused Data Flywheel)
+### 名称:**SAR-FLY++ · Reflex**(步骤对齐奖励飞轮 + 反射层三层叠加)
 
-**核心思想**:在开源 VLA 底座上,以「奖励重标注即增强」为主线构建三支柱:
-- **SAR 步骤对齐奖励**:9 级子任务阶梯 + 与官方「得分点满分 100」口径对齐的势函数 Φ,状态式计算抗刷分,potential-based shaping 保优
-- **DCP 双通道进度估计**:本体感知状态机(精确但盲)+ VLM 验证器(看得见但粗)逆方差融合,解决 obs 无物体状态的奖励估计难题
-- **DFW 数据飞轮**:rollout→四类分诊→HER 重标注→32×5 覆盖缺口主动采集→混训重训,失败数据全量回收
+**核心思想**:在 R30 的 SAR/DCP/DFW 三支柱之上,按本轮灵感词叠加三个正交层:
+- **参数层 TMoE(单模型多任务)**:干涉图谱诊断(E97)→家族 LoRA 专家化+语言恒定路由——底座不动、post-hoc 组装,把「单模型装下 32 任务」从全量共享参数改为结构性分区
+- **推理层 SRP(视觉伺服)**:VLA 的 K=16 chunk(≈0.53s)是开环盲区;在 chunk 之上叠加 20ms 级腕部视觉伺服残差,DCP 阶段门控(approach/align/pregrasp),监督来自官方成功演示「抓取时刻 EE 位姿」的反推偏移——零标注、零真机起步
+- **数据层 FSP+OBJ-Anchor(小样本学习)**:未见物品用推理时检索锚定(零训练),最弱格子用轮间 20–50 条小样本补丁(SAR 加权+合并门),离线退路为困难帧重加权
 
-**与赛制指标的映射**:成功率 ← 终局 bonus+AWR;步骤分 ← SAR 直接对齐官方得分点口径;可信度 ← 异步 chunk 流水线+延迟稳定性守护。
+**与赛制指标的映射**:成功率 ← TMoE(抗干涉)+SRP(人为干扰)+OBJ-Anchor(未见物品)+FSP(补丁);步骤分 ← SAR 对齐(R30)+SRP 提升 approach/align 精度;可信度 ← 「声明 chunk=1、内部 16」异步预取+伺服头 20ms+每步 meta.token(F161)。
 
 ### 架构图
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                         SAR-FLY 主流程(离线 × 在线双环)                        │
+│                    SAR-FLY++ · Reflex 主流程(参数层×推理层×数据层)              │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ 【离线环】官方 32k episodes(LeRobot v3.0, 4 相机+全维 proprio, 169h)           │
-│                                                                              │
-│   ┌────────────────────────────────────────────────────────────────────┐    │
-│   │ SAR 标注器(逐帧)                                                    │    │
-│   │  ├── 通道A 状态机: proprio 阈值谓词 → κ^A(精确但盲)                   │    │
-│   │  ├── 通道B VLM 验证器: 腕+高位相机 1fps 主动标注低置信帧 → κ^B        │    │
-│   │  ├── 逆方差融合 κ̂(场景条件化 σ)                                      │    │
-│   │  └── Φ(s)=Σw_k κ_k → r=γΦ(s′)−Φ(s)+r_succ(状态式, 抗刷分)            │    │
-│   └────────────────────────────────────────────────────────────────────┘    │
-│                                   │                                          │
-│   奖励重标注数据集 (o, a, Φ, r) ──► AWR 离线强化(w=clip(exp(A/β)))            │
-│   权重校准: 单调约束最小二乘 ◄── 官方「得分点满分100」锚点+规则手册              │
-│                                   │                                          │
-│ 【在线环】数据飞轮 DFW                                                          │
-│   部署(3端口, 异步chunk流水线) → 采集500ep → 四类分诊 χ                          │
-│     ├── succ/near → SAR 重标注入 buffer(权重1.0/0.8)                          │
-│     ├── fail-attr → HER 重标注为替代目标正样本(权重0.5)                        │
-│     └── fail-noise → 丢弃+复盘                                                │
-│   32×5 覆盖缺口网格 → 缺口×不确定性 → 下一轮主动采集计划                         │
-│   mix(official, buffer, λ=0.1t→0.3) → awr_update → 下一版 policy               │
+│ 【参数层 TMoE】官方 32k(32 任务×8 族, 数据均衡 F156)                           │
+│   E97 干涉图谱: G_ij=cos(∇L_i,∇L_j) → 族块状?→ 族重划建议                     │
+│   底座 θ 冻结 + 8×LoRA 家族专家 + 路由 r(ℓ) ── ℓ 为 episode 恒定指令(F161)     │
+│   y = VLA_θ(x) + Σ_g r_g(ℓ)·LoRA_g(x)     [one-hot 退化≡独立 LoRA, 命题 96]    │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ 【部署接口】unibot_submission 规范(F153/F155)                                  │
-│   metadata: control_space="ee" | 最小 obs 键集 | 240×320 | chunk K=16 | token  │
-│   get_action: 异步流水线(返回K步同时后台推理下一chunk) + DCP 进度监视器          │
-│   reset: 每 episode 状态隔离(端口↔episode 一一对应)                            │
+│ 【推理层 SRP】部署: metadata 声明 action_chunk_size=1, 内部 VLA chunk=16 预取   │
+│   VLA chunk(管「去哪」) ──► 逐步消费 u_chunk(t)                                │
+│   伺服头 h_φ(I_wrist, proprio, ℓ)→Δ̂(管「盯准」, <20ms)                         │
+│   u = u_chunk + γ_DCP·clip(λΔ̂, ±2cm/±5°)   γ_DCP: DCP 阶段门控(R30 DCP)      │
+│   监督: Δ(t)=g*−EE(t), g*=抓取时刻 EE 位姿(官方成功演示全自动反推, 零标注)      │
+│   安全: 死区 3mm + 冲突自检(反向 3 步→停用+重查询) + 干扰物语义门               │
+│   离线验证: Shift×Lag 偏移回放(借 U-LAG 协议, 0–10cm 合成偏移, 零真机)          │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ 【数据层 FSP+OBJ-Anchor】                                                      │
+│   OBJ-Anchor: 物品锚库(v: DINOv2, p: g* 先验, ℓ: VLM 描述) ← 官方 32k          │
+│               未见物品 → 最近邻检索 → 指令锚定改写(「像透明的杯子」) → 阈值门    │
+│   FSP: 榜单/runs 分诊 → 32×5 网格严重度 top-K → 20–50 eps 定向补丁             │
+│         → SAR 加权 LoRA → 合并门(全域回退<1pp) ; 离线退路: 困难帧重加权×2       │
+│   DFW(R30) 全局粗飞轮(500 ep/轮) 与 FSP 格子精补丁(20–50/格) 互补               │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ 【继承 R30】SAR 步骤对齐奖励 / DCP 双通道进度 / AWR 离线强化 全部保留           │
+│ 【部署接口】unibot_submission(F161): control_space=ee | 最小 obs 键集          │
+│   | T_a=1 每步回调 | 每步 meta.token | N 端口 8765 起 | P99<200ms             │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**论文骨架(灵感词:论文创新点)**:题目《Reward-Annotated Demonstrations: Step-Aligned Offline RL for Humanoid Tabletop Manipulation》;Claim1=E93(重标注+AWR 超越 BC),Claim2=E92(双通道进度估计),Claim3=E94(飞轮迭代);消融即实验,工件(重标注数据集+验证器)可开源;对照基线:同 backbone BC 全量微调 / 纯 success offline RL / 单通道进度估计。
+**论文骨架**:主文《Reward-Annotated Demonstrations: Step-Aligned Offline RL for Humanoid Tabletop Manipulation》(R30 C1–C3)扩容,新增 **C4a 干涉图谱+家族专家化(E97/E98)** 与 **C4b 阶段门控伺服反射层(E99)**;C4b 可独立成文《Chunked Policies Need Reflexes: Stage-Gated Visual Servoing for Humanoid Tabletop Manipulation》;OBJ-Anchor+FSP 合入 C3 数据飞轮章节(小样本双通道)。工件:干涉图谱+偏移标签生成器+锚库,全部可开源。
 
 ---
 
 ## 1. 符号定义(Formal Definition)
 
-### 定义 35(步骤对齐奖励 SAR)——新增
+### 定义 38(任务族混合专家 TMoE)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\mathcal{K}=\{K_0,...,K_8\}$ | 9 级子任务阶梯 | approach/align/pregrasp/grasp/lift/transport/place/release/settle |
-| $\kappa_k(s)\in\{0,1\}$ | 阶段谓词 | 由 $\hat{s}=(\text{proprio}, \text{VLM 物体跟踪})$ 计算;任务族(8 族)子阶梯允许替换/插入阶段 |
-| $\Phi(s)=\sum_k w_k \kappa_k(s)$ | 进势函数 | $w$ 单调约束 $w_0\le...\le w_8$,对官方步骤分锚点做约束最小二乘 |
-| $F(s,s')=\gamma\Phi(s')-\Phi(s)$ | potential-based shaping | 不改变最优策略;Φ 状态式→摆动往返净奖励 $(γ-1)Φ(s)<0$,抗刷分 |
-| $r = F + r_{succ}\mathbb{1}[succ]$ | 总奖励 | 终局大额 bonus |
-| $\text{ALIGN}(R_{cum}, S_{step})$ | 对齐度 | 累积奖励与官方步骤分 Pearson,门 >0.9 |
+| $\mathcal{F}=\{f_1,...,f_M\}$, M=8 | 任务族划分 | E97 干涉图谱可重划;与 SAR 任务族对齐 |
+| $r(\ell)\in\Delta^{M-1}$ | 语言条件路由 | ℓ 为 episode 恒定指令(F161);2 层 MLP+softmax |
+| $y=\mathrm{VLA}_\theta(x)+\sum_g r_g(\ell)\,\mathrm{LoRA}_g(x)$ | 混合前向 | 底座 θ 冻结;LoRA_g r=16,≈30M/族 |
+| $G_{ij}=\cos(\nabla_{\theta_s}L_i,\nabla_{\theta_s}L_j)$ | 干涉矩阵 | 共享参数 θ_s 上的批量梯度余弦,E97 产出 |
+| $L_{bal}=\sum_g m_g\log m_g$ | 负载均衡损失 | 防路由塌缩;门:塌缩因子<2.0(A126) |
 
-### 定义 36(双通道进度估计 DCP)——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\kappa^{A}$ | 通道 A:本体感知状态机 | 精确但盲;置信 $c^A_k$、方差 $\sigma^A_k$ |
-| $\kappa^{B}=\text{VLM}_\theta(I_{wrist}, I_{high}, \ell)$ | 通道 B:VLM 验证器 | 7B+LoRA;1fps 主动标注(仅 $\min_k c^A_k<\tau_{conf}$ 帧) |
-| $\hat{\kappa}_k=\frac{\kappa^A_k/\sigma^{A2}_k+\kappa^B_k/\sigma^{B2}_k}{1/\sigma^{A2}_k+1/\sigma^{B2}_k}$ | 逆方差融合 | σ 按场景(标准/干扰物/人为干扰)校准;人为干扰场景 $\sigma^B$ 自动放大 |
-| $\epsilon_{fuse}$ | 融合误差界 | 通道独立时 $\le\min(\sigma_A^2,\sigma_B^2)$(命题 94) |
-
-### 定义 37(数据飞轮算子 DFW)——新增
+### 定义 39(伺服反射层 SRP)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\chi(\tau)\in\{$succ, near, fail-attr, fail-noise$\}$ | 四类分诊 | Φ 终值+末段斜率;near=Φ 终值≥0.7 未成功 |
-| $\rho(\tau): \tau\to\tau'$ | HER 重标注 | achieved goal $g'$ 替换原目标,失败→$g'$ 正样本,权重 0.5 |
-| $C\in\mathbb{N}^{32\times5}$, $U=C^*-C$ | 覆盖缺口网格 | 任务×泛化维度 |
-| $a(s)=\tilde{u}(s)\cdot\tilde{e}(s)$ | 主动采集打分 | 缺口归一×进度头方差 |
-| $\lambda_t=\min(0.3, 0.1t)$ | buffer 混训比例 | 官方数据权重恒 1 |
+| $g^*\in\mathbb{R}^6$ | 抓取目标位姿(xyz+rpy) | DCP 判定抓取时刻的 EE 位姿,逐手定义 |
+| $\Delta(t)=g^*-\mathrm{EE}(t)$ | 反推偏移标签 | 官方 32k 成功演示全自动生成,零标注 |
+| $\hat\Delta=h_\phi(I_{wrist},\mathrm{proprio},\ell)$ | 偏移回归头 | DINOv2-small 冻结(21M)+MLP(<5M);<20ms |
+| $u(t)=u_{chunk}(t)+\gamma_{DCP}(t)\,\mathrm{clip}(\lambda\hat\Delta,\Delta_{max})$ | 残差叠加 | γ_DCP∈{0,1};Δ_max=±2cm/±5°;死区 3mm |
+| $\gamma_{DCP}$ | 阶段门控 | κ̂∈{approach,align,pregrasp} 且置信>τ |
+| conflict | 冲突自检 | 修正与 chunk 方向余弦<−0.5 连续 3 步→停用+重查询 |
 
-### 定义 29/30/31(时序场景编码 SCPA++/软硬末端 EEDC++/分层奖励 RLFA++)——降级继承
+### 定义 40(小样本格子补丁 FSP)——新增
 
-R27/R28 组件转为辅助模块:RLFA++ 的分层 reward 定义由 SAR 替换(远/近/细三层置信度改为复用 SAR 阶梯),时序编码/记忆组件保留用于部署期诊断(IDX 因子)。底座统一收敛为开源 VLA(π0/GR00T 级 3B)微调。
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| $c\in\{1..32\}\times\{1..5\}$ | 任务×泛化维度格子 | 覆盖网格 C∈N^{32×5}(R30 DFW) |
+| $sev(c)$ | 格子严重度 | 失败率×步骤分缺口;top-K 选格 |
+| $\mathrm{patch}(c)=\mathrm{LoRA}(\theta;D_c,w_{SAR})$ | 补丁 | 20–50 eps;SAR 权重≥1.5×;混合比≤0.05 |
+| $\theta'=\theta+\sum_c\alpha_c\Delta\theta_c,\ \alpha_c\propto sev(c)$ | 加权合并 | 采纳门:全域回退<1pp |
+| 离线退路 | 困难帧重加权 | SAR 低进度段帧 ×2;零真机零合规风险 |
+
+### 定义 41(物品检索锚定 OBJ-Anchor)——新增
+
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| $\mathcal{B}=\{(v_k,p_k,\ell_k)\}$ | 物品锚库 | v=DINOv2 特征;p=g* 位姿先验;ℓ=VLM 描述;建自官方 32k,存储≈2GB |
+| $k^*=\arg\max_k\cos(v(o_{obj}),v_k)$ | 最近邻检索 | 相似度<τ_ret 回退原指令(防错误传染) |
+| $\ell'=\ell+\mathrm{tmpl}(\ell_{k^*})$ | 指令锚定改写 | 「像{锚点物品}」模板 |
+
+### 定义 35/36/37(SAR/DCP/DFW)与 29–31——继承
+
+R30 的 SAR(9 级阶梯+势函数 Φ)、DCP(状态机+VLM 逆方差融合)、DFW(四类分诊+HER+覆盖网格)全部继承;职责扩展:DCP 增加伺服门控 γ_DCP 与 stall 检测;SAR 增加 FSP 样本权重与困难帧标记。
 
 ---
 
@@ -91,83 +98,71 @@ R27/R28 组件转为辅助模块:RLFA++ 的分层 reward 定义由 SAR 替换(�
 ### 离线阶段
 
 ```
-T1. SAR 标注器构建(E91):
-    32 任务→8 任务族聚类(悬挂/插拔/摆放/堆叠/收纳/工具/拆解/精细),各配子阶梯;
-    状态机规则库:EE-目标距离/夹爪开度(5.5→0.0)/高度变化/物体区域阈值谓词;
-    全量 32k 自动标注(32 核 ≈1h);低置信帧(≈30%)VLM 主动标注(≈0.5 GPU·天);
-    500 条人工抽检:状态机一致率>90%、融合后>95% 放行,否则回修规则库;
+T1. 干涉图谱(E97):
+    8 族×每族 3 任务抽样,共享参数梯度余弦矩阵 G;
+    门:A124(≥25% 对 cos<0.3)→ 通过则族重划决策(SAR 族同步),拒绝则 TMoE 降级分析论文;
 
-T2. 校准与验证(E92):
-    w_k 单调约束最小二乘,锚点=规则手册得分点+T00 示例;
-    VLM 验证器校准(Pearson>0.75)+对抗探针集(背景替换/贴纸)筛查画面捷径;
-    双通道 vs 单通道消融(标准/干扰物/人为干扰分场景);
+T2. TMoE 组装(E98):
+    BC 全量收敛底座 → 8×LoRA 家族化(路由初始化 one-hot 按任务归属);
+    路由器+负载均衡联合训练,语言增广×3;
+    对照:全量 BC / 家族独立 LoRA 上界 / 单 LoRA;
 
-T3. 奖励重标注+AWR(E93):
-    32k 重标注为 (o, a, Φ, r) 轨迹库;V(s) 回归头;AWR 3 seeds;
-    对照组:BC 全量微调 / 纯 success offline RL / IQL;
+T3. SRP(E99,P0 主线):
+    g* 提取:复用 DCP 抓取时刻判定,32k 全自动 → 偏移标签 Δ(t)=g*−EE(t);
+    伺服头训练(I_wrist+proprio+ℓ→Δ̂);
+    Shift×Lag 偏移回放:官方成功轨迹注入 0–10cm 合成偏移,验纠偏(λ/限幅/死区扫参);
+    集成:残差叠加+阶段门控+冲突自检;T_a=1 部署压测(E95 复测 P99<200ms);
 
-T4. 部署栈压测(E95):
-    ee 控制空间+最小 obs 键集+K=16 chunk+异步流水线;3 端口共享后端 24h 连跑;
-    P99<200ms、波动<30ms、0 ACTION REJECTED 才上线;
+T4. OBJ-Anchor 锚库+FSP 补丁(E100/E101):
+    锚库:v(DINOv2 crop)+p(g* 跨 episode 统计)+ℓ(VLM 描述);
+    检索消融:留出物品评测+未见物品维度分解;
+    FSP:严重度 top-3 格子→定向采集(或困难帧重加权)→SAR 加权 LoRA→合并门;
 ```
 
 ### 在线阶段(Python伪代码)
 
 ```python
-def flywheel_iteration(policy, buffer, it, budget=500):
-    rollouts = deploy_and_collect(policy, budget)          # 自有 G1 或测试时段回收
-    for r in rollouts:
-        kind = triage(r, dcp_monitor)                      # χ(τ)
-        if kind in ('success', 'near'):
-            r.reward = sar_annotate(r); buffer.add(r, 1.0 if kind=='success' else 0.8)
-        elif kind == 'fail_attr' and r.achieved_goal is not None:
-            r2 = her_relabel(r); r2.reward = sar_annotate(r2); buffer.add(r2, 0.5)
-    gaps = coverage_target - (coverage(official) + coverage(buffer))
-    next_plan = active_sample(gaps, policy.progress_variance)
-    lam = min(0.3, 0.1 * it)
-    policy = awr_update(policy, mix(official, buffer, lam), beta)
-    return policy, next_plan
+def get_action_step(obs):                      # T_a=1:每步回调,伺服每步生效(F161)
+    chunk = vla_prefetch.pop_or_wait()         # 内部 K=16 异步预取(后台推理)
+    u = chunk.consume_one()                    # 当前步 EE 目标位姿
+    stage, conf = dcp_monitor.update(obs)      # DCP 阶段+置信(继承 R30)
+    if stage in SERVO_STAGES and conf > tau_conf and not servo_suspended:
+        d = servo_head(obs.wrist, obs.proprio, obs.language)    # <20ms
+        if norm(d) > DEADZONE:
+            u += clip(LAMBDA * d, DELTA_MAX)   # 残差叠加(±2cm/±5°)
+        if conflict(u, chunk) > 3:             # 方向余弦<−0.5 连续 3 步
+            servo_suspended = True; chunk = vla_requery(obs)
+    if dcp_monitor.stalled():                  # 门控关闭且无进度→重查询
+        chunk = vla_requery(obs)
+    return {'meta.token': TOKEN,               # 每步 token(F161)
+            'action.left_ee_pose_gripper_base': u.left,
+            'action.right_ee_pose_gripper_base': u.right,
+            'action.left_gripper': chunk.g_l, 'action.right_gripper': chunk.g_r,
+            'action.pivot': chunk.pivot}
 
-def sar_annotate(traj):
-    for t in range(len(traj)):
-        k_a = stage_state_machine(traj.proprio[t], traj.task_family)
-        if k_a.min_confidence < tau_conf:
-            k_b = vlm_verifier(traj.frames[t], traj.language)
-            k_hat = inverse_variance_fuse(k_a, k_b)        # 场景条件化 σ
-        else:
-            k_hat = k_a
-        traj.Phi[t] = sum(W[k] * k_hat[k] for k in STAGES)
-    traj.reward = gamma*shift(traj.Phi,-1) - traj.Phi + R_SUCC*(traj.Phi[-1] >= PHI_MAX)
-    return traj
+def interference_map(model, tasks):            # E97:干涉图谱(定义 38)
+    grads = {t: grad_batch(model, t) for t in tasks}     # 共享参数批量梯度
+    G = {(i, j): cosine(grads[i], grads[j]) for i, j in pairs(tasks)}
+    return G, reclustering_suggest(G)          # 门:A124
 
-def awr_update(policy, dataset, beta):
-    for batch in dataset.shuffle():
-        A = batch.Phi_end - v_net(batch.s)                 # 进度增量 advantage
-        w = clip(exp(A / beta), max=W_MAX)
-        loss = -(w * log_pi(policy, batch.a | batch.o, batch.lang)).mean()
-        loss.backward(); opt.step()                        # 加权 BC,保守无外推
+def tmoe_forward(x, lang, theta):              # 定义 38:语言恒定路由
+    r = router(prompt_enc(lang))               # episode 内恒定 → 门控无时间噪声
+    return vla(x, theta) + sum(r[g] * lora_g(x) for g in range(8))
 
-class UniBotPolicy:                                        # 部署:unibot_submission 规范
-    def metadata(self):
-        return dict(control_space='ee',
-                    obs_delta_indices={'observation.language': [0],
-                        'observation.images.cam_right_wrist': [0],
-                        'observation.images.cam_left_high': [-2, 0],
-                        'observation.state.left_arm': [-2, 0], '...': '...'},
-                    image_resize={'observation.images.cam_right_wrist': [240, 320]},
-                    action_chunk_size=16, token=TOKEN)
-    def get_action(self, obs):
-        with self.lock:
-            chunk = self.next_chunk or self.infer(obs)     # 异步流水线
-            self.prefetch_async(obs)
-        self.stage_monitor.update(obs, chunk)              # DCP/IDX 诊断因子
-        return {'meta.token': TOKEN,
-                'action.left_ee_pose_gripper_base': chunk.left,
-                'action.right_ee_pose_gripper_base': chunk.right,
-                'action.left_gripper': chunk.g_l, 'action.right_gripper': chunk.g_r,
-                'action.pivot': chunk.pivot}
-    def reset(self):
-        self.stage_monitor.reset()
+def fsp_patch(theta, buffer, topK=3):          # 定义 40:格子补丁循环
+    cells = rank_by_severity(buffer, GRID32x5)[:topK]
+    for c in cells:
+        Dc = collect_or_reweight(c)            # 真机 20-50 eps 或困难帧×2(离线退路)
+        dtheta = lora_finetune(theta, Dc, weight=sar_weights(Dc))
+        cand = merge(theta, dtheta, alpha=severity(c))
+        if global_eval(cand) >= global_eval(theta) - 1.0:   # 回退门(命题 98)
+            theta = cand
+    return theta
+
+def obj_anchor(obs, lang, lib):                # 定义 41:推理时检索锚定(零训练)
+    v = dino_embed(crop(obs.cam_high, obs.language))
+    k, sim = lib.nearest(v)
+    return lang + tmpl(lib.desc[k]) if sim >= TAU_RET else lang   # 阈值门回退
 ```
 
 ---
@@ -176,314 +171,333 @@ class UniBotPolicy:                                        # 部署:unibot_submi
 
 | 项目 | 量级 | 说明 |
 |---|---|---|
-| 状态机全量标注(32k) | ≈1h/32 核 | 纯 CPU 阈值谓词 |
-| VLM 主动标注(≈30% 帧,1fps) | ≈0.5 GPU·天 | 7B+LoRA 批量推理 |
-| AWR 单 run(3B VLA 1 epoch) | ≈0.33 GPU·天 | 加权 BC 同构;主实验 12 runs≈4 GPU·天 |
-| DFW 单轮 | 500 ep 采集(≈10h)+重训 0.5 GPU·天 | 与评测时段错峰 |
-| 部署推理(K=16 chunk) | chunk<150ms;流水线后等效每步<10ms | 可信度预算内(F155) |
-| 参数/显存 | <3.2B+<50M | 底座+验证器 LoRA/V(s) 头/融合器 |
-| R30 新增总算力 | ≈12 GPU·天(E91–E96) | P0 主线 E91→E92→E93 ≈6.5 |
+| 干涉图谱(E97) | ≈0.5 GPU·天 | 批量梯度余弦;≈1/10 epoch 成本×抽样 |
+| TMoE 组装+训练(E98) | ≈3.0 GPU·天 | 8×LoRA 前向开销 +30%;底座冻结无重训 |
+| SRP 训练+回放(E99) | ≈2.0 GPU·天 | 伺服头 <26M;标签全自动;回放零真机 |
+| OBJ-Anchor 锚库(E100) | ≈0.5 GPU·天 | 32k 物品特征+g* 统计;存储≈2GB |
+| FSP 补丁循环(E101) | ≈1.5 GPU·天 | 单格 0.1 GPU·时;合并门全域评测复用 E96 协议 |
+| 组合阶梯(E102) | ≈2.0 GPU·天 | 五组件 ladder;可与 E96 合并执行 |
+| 部署推理 | VLA chunk 预取摊平;伺服头 <20ms | T_a=1 每步回调;P99<200ms 预算内(F155/F161) |
+| 参数/显存 | <3.2B + <270M | 底座 + 8×LoRA(240M) + 路由器(5M) + 伺服头(26M) |
+| R31 新增总算力 | ≈9.5 GPU·天 | P0 主线 E99≈2.0、E97/E98≈3.5;与 E91–E93 共享底座 checkpoint |
 
 ---
 
 ## 4. 正确性论证
 
-- **命题 92(SAR 保优与抗刷分)**:Φ 为当前物理状态的状态函数,F=γΦ(s′)−Φ(s) 为势函数差分,依据 Ng et al.(1999)不改变最优策略;摆动往返净奖励 (γ−1)Φ(s)<0,不可刷分。实测门 E92:ALIGN>0.9;刷分探针奖励增量<0.1%。
-- **命题 93(AWR 单调改进)**:AWR 等价于加权 BC 的 EM 单调改进(Peng et al. 2019),分布内期望回报不劣于 BC 初始;β→∞ 退化均匀 BC。实测门 E93:AWR≥BC−1pp 且目标 +6pp。
-- **命题 94(双通道融合误差界)**:通道误差独立时,逆方差融合方差 $(1/\sigma_A^2+1/\sigma_B^2)^{-1}\le\min(\sigma_A^2,\sigma_B^2)$;场景条件化 σ 实现人为干扰下视觉自动降权。实测门 E92:融合误差<50% 最优单通道。
-- **命题 95(HER 有效条件)**:失败轨迹实际达到 g′,则 (s,a,g′) 为 g′ 有效正样本(Andrychowicz et al. 2017);fail-attr 分诊门过滤不可归因失败。实测门 E94:等量数据增益≥2×,伪正样本率<5%。
+- **命题 96(TMoE one-hot 等价与干涉分解)**:路由逐样本 one-hot 时,混合前向按族分解,BC 损失 $L=\sum_g\pi_g L_g^{LoRA}$,各 LoRA_g 参数块不相交,严格等价于独立家族 LoRA 的数据比例加权和——干涉被参数分区结构性消除;软路由时干涉残余以 $\sum_{g\ne h}r_gr_h|G_{gh}|$ 为上界。实测门 E98:TMoE≥全量 BC+3pp,干涉 top-20% 对 +5pp。
+- **命题 97(SRP 残差闭环收缩性)**:设 $E[\hat\Delta]=\Delta+\epsilon,||\epsilon||\le\sigma$,残差更新 $e_{t+1}=e_t-\lambda\hat\Delta_t+w_t$;当 $0<\lambda<2/\lambda_{max}$ 时 $E||e_{t+1}||\le(1-\lambda\sigma_{min})||e_t||+\sigma\sqrt{\lambda}$,几何收缩;clip(Δ_max) 使修正不越出局部线性化域,死区消除噪声抖动,conflict 自检给出有界性兜底(连续反向→停用,退化为原开环策略)。伺服只改控制输入分布中心,不改 SAR 奖励层与策略最优化目标。实测门 E99:回放纠偏 −40%;静态任务 ±1pp。
+- **命题 98(FSP 合并不遗忘门)**:补丁以 α_c∝sev(归一化小步长)并入,采纳门要求全域回退<1pp——门控保守投影;混合比≤0.05 时旧分布 KL 漂移有界。实测门 E101:最弱格 +8pp 且全域回退<1pp。
+- **命题 99(OBJ-Anchor 迁移有效域)**:未见物品与锚点的策略差异主要由可描述视觉属性承载时,指令锚定使任务相关条件分布保持;τ_ret 门过滤远邻并回退原指令,保证不劣于不改写。实测门 E100:命中>80%,未见物品 +4pp。
 
 ---
 
-## 5. 实验设计(E91–E96,判定门)
+## 5. 实验设计(E97–E102,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E91 | SAR 标注器构建+一致性验证(1.0 GPU·天) | 奖励重标注地基 | 状态机一致率>90%,融合后>95% |
-| E92 | 步骤分对齐校准+VLM 验证器+双通道消融(1.5 GPU·天) | 奖励口径与估计精度 | ALIGN>0.9;验证器 Pearson>0.75;融合误差<50% 单通道 |
-| E93 | 重标注+AWR 主实验:BC/AWR/IQL×3 seeds(4.0 GPU·天) | 论文 C1 | 平均成功率 +6pp、步骤分 +8% vs BC;AWR≥BC−1pp |
-| E94 | DFW 轮次迭代+HER 消融(3.0 GPU·天) | 数据采集闭环 | 每轮 +3pp;HER 增益≥2×;伪正样本率<5% |
-| E95 | 部署栈 3 端口 24h 压测(1.0 GPU·天) | 接口可信度 | P99<200ms;波动<30ms;0 拒绝 |
-| E96 | 五泛化维度分解+论文消融定稿(1.0 GPU·天) | 证据链完整 | 未见物品/干扰物 +8pp;消融表齐 |
+| E97 | 干涉图谱诊断:8 族梯度余弦矩阵+重划建议(0.5 GPU·天) | 容量分配依据 | ≥25% 跨族对 cos<0.3;图谱族块状 |
+| E98 | TMoE:全量 BC / TMoE / 家族独立 / 单 LoRA(3.0 GPU·天) | C4a 干涉图谱+家族专家 | 平均 +3pp;冲突对 +5pp;路由一致率>95% |
+| E99 | SRP:g* 提取+伺服头+Shift×Lag 回放+T_a=1 压测(2.0 GPU·天) | C4b 反射层(P0 押注) | 纠偏 −40%;人为干扰 +5pp;静态 ±1pp;头 <20ms、P99<200ms |
+| E100 | OBJ-Anchor:锚库+检索消融+未见物品分解(0.5 GPU·天) | 推理时小样本 | 命中>80%;未见物品 +4pp(零训练) |
+| E101 | FSP:格子补丁+合并门+离线退路(1.5 GPU·天) | 训练时小样本 | 最弱格 +8pp;全域回退<1pp |
+| E102 | 五组件组合阶梯:R30 底座→+TMoE→+SRP→+OBJ-Anchor→+FSP(2.0 GPU·天) | 叠加性+证据链 | 阶梯单调;总叠加 ≥+5pp |
+
+优先级:E99 P0 主线;E97→E98 P0 副线(诊断先行);E100/E101 P1;E96/E102 汇总入论文。
 
 ---
 
-## 6. 风险登记簿 v30(增量,继承 R29)
+## 6. 风险登记簿 v31(增量,继承 R30)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| R-SAR-1 官方步骤分口径未完全公开 | 校准过拟合 | 规则手册逐条核对+榜单公开后二次回归;退路:success+单调进度保守版 |
-| R-SAR-2 精细任务阶梯拟合差 | 标注噪声 | 任务族子阶梯;退路:全局阶梯 |
-| R-SAR-3 VLM 1fps 漏检瞬时阶段 | 标注漏检 | 状态机优先+事件插值;退路:降置信门 |
-| R-DCP-1 VLM 画面捷径 | 验证器偏见 | 背景随机化+对抗探针;退路:纯状态机 |
-| R-DCP-2 人为干扰场景误报 | 奖励错误 | 场景条件化 σ;退路:真值回放校验 |
-| R-DFW-1 真机时长不足 | 飞轮断链 | 纯离线路线(E93 零真机);退路:测试时段回收 |
-| R-DFW-2 HER 噪声 | 策略退化 | 分诊门+5% 抽检;退路:关闭 HER |
-| R-AWR-1 AWR 增益不足 | C1 落空 | β 调度+w_max;退路:IQL/加权 BC |
-| R-INF-1 共享后端延迟抖动 | 可信度扣分 | 异步流水线;退路:每端口独立进程 |
-| R-INF-2 数据合规边界未确认 | 参赛资格 | 书面确认官方;退路:仅官方数据集 |
-| R-INF-3 obs 键集过大 | 延迟波动 | 最小键集消融;退路:240×320 |
-| 继承 R29 风险 | — | GPAL/BRF/JTC 系随冻结转赛后档案 |
+| R-TMOE-1 路由依赖语言措辞 | 指令改写漂移 | 指令增广×3+一致率门;退路:高位首帧+语言联合路由 |
+| R-TMOE-2 族划分与干涉不匹配 | 增益缩水 | E97 数据驱动重划;退路:M=4 粗粒度 |
+| R-TMOE-3 干涉弱于 A124 | E97 拒绝 | TMoE 降级分析论文,资源转投 SRP;全量 BC 兜底 |
+| R-SRP-1 伺服-chunk 振荡 | 轨迹抖动/可信度扣分 | 限幅+死区+阶段门控+冲突自检;退路:关闭伺服(纯 VLA) |
+| R-SRP-2 g* 判定噪声 | 偏移标签偏差 | DCP 高置信帧+跨 episode 中值;退路:仅 approach 伺服 |
+| R-SRP-3 延迟超预算 | 可信度扣分 | <26M 头+T_a=1 压测;退路:T_a=2 隔步修正 |
+| R-SRP-4 干扰物误锚定 | 伺服被吸走 | VLA 锚点+语义门;退路:干扰物场景关闭伺服 |
+| R-FSP-1 自采数据合规未确认 | 参赛资格 | R-INF-2 书面确认前只跑离线退路 |
+| R-FSP-2 合并灾难性遗忘 | 全域回退 | 回退门<1pp+混合比≤0.05;退路:按格子门控推理 |
+| R-OBJ-1 检索错误传染 | 未见物品恶化 | τ_ret 阈值门+回退;退路:关闭改写 |
+| R-COMB-1 三层叠加交互 | 整体退化 | E102 阶梯消融;逐组件可单独关闭 |
+| 继承 R30 风险 | — | R-SAR/DCP/DFW/AWR/INF 全部继承 |
 
 ---
 
 ## 7. 本轮结论
 
-**一句话押注**:押注「奖励重标注即增强」——用与官方得分点满分 100 口径对齐的 SAR(状态机+VLM 双通道估计、势函数式抗刷分)把官方 32k 成功演示离线重标注为带稠密步骤奖励的轨迹,再以零真机成本的 AWR 离线强化,同时拉动成功率与步骤分,并直接构成论文核心贡献《Reward-Annotated Demonstrations》。
+**一句话押注**:押注「SRP 伺服反射层」——在 VLA 的 K=16 开环 chunk 之上叠加 20ms 级、DCP 阶段门控的腕部视觉伺服残差,用官方成功演示「抓取时刻 EE 位姿」反推偏移做零标注监督,同时命中人为干扰维度、approach/align 精度步骤分、「声明 1 内部 16」接口可信度三处痛点;TMoE(干涉图谱→家族 LoRA,参数层)与 FSP/OBJ-Anchor(格子补丁+检索锚定,数据层)为两翼,三层正交、即插即用、可分别成文。
 
-**最大风险**:官方步骤分口径未完全公开导致校准过拟合;重标注质量不足时 AWR 的 advantage 噪声放大策略偏差。**可观测前兆**:E91 一致率<90%;E92 探针下 Pearson 骤降;E93 AWR 不敌 BC;E94 伪正样本率>5%。退路:保守版 SAR→加权 BC→R28/R29 底座兜底。
+**最大风险**:E97 若干涉弱于 A124,TMoE 主张落空(退路:分析论文+资源转投);SRP 的 g* 噪声与伺服-chunk 振荡直接威胁「静态任务无损害」门(A128 ±1pp),门控/限幅参数必须在偏移回放中扫参而非真机试错;自采小样本合规(R-INF-2)确认前 FSP 只跑离线退路。**可观测前兆**:E97 图谱无块状结构;E99 回放纠偏 <20%(伺服头欠拟合);E98 路由塌缩因子>2;E101 全域回退>1pp。退路:SRP 关闭即回到 R30 主线(SAR/DCP/DFW/AWR 独立成立);TMoE 降级分析论文;FSP 离线重加权兜底。
 
 **信息来源**(检索日期均为 2026-12-11):
-- 官网首页/挑战赛/排行榜/运行记录:https://unibot.unitree.com (index/challenges/leaderboard/runs.html)——32 任务、32000 episodes/169h、得分点满分 100、榜单暂「Coming Soon」
-- 参赛规则手册:https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh(中文)/ZNHIdaGx0oPOlBxNVxkcswqqnnh(英文)
-- 提交接口规范:https://github.com/unitreerobotics/unibot_submission
-- 数据集:https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset 及任务子集样例 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-- 榜首成功率 <30%:用户提供口径(F152),待官方榜单公开后核实
+- 官网首页/挑战赛/排行榜:https://unibot.unitree.com —— 官方定位语「单模型多任务」、榜单仍 Coming Soon、32 任务/32000 eps/169h、T00 得分点满分 100
+- 提交接口:https://github.com/unitreerobotics/unibot_submission —— README 全文复核:T_a≥1 可声明、每步 meta.token、UNIBOT_SUBMISSION_TOKEN+UNIBOT_CONTROL_SPACE 双环境变量、msgpack/websockets 栈、N 端口 8765 起
+- 数据集:https://huggingface.co/datasets?author=unitreerobotics&search=Dex1 —— 32 个 G1_Dex1_* 任务子集全部在线
+- 官方自研:https://huggingface.co/unitreerobotics —— UnifoLM-WLA-1.0-Base(model card 空)、WMA-0-Base/Dual、ER-1/ER-Flow(4B)、VLM-Base(8B);WBT_SMPL V3.0 每日更新
+- U-LAG:https://arxiv.org/abs/2510.02526 —— 执行中目标重定向+Shift×Lag 压力测试(0–10cm×0–400ms)
+- DeltaForge:https://arxiv.org/abs/2611.11856 —— post-hoc MoE VLA,SVD 共享结构合并
+- GrowMoE:https://arxiv.org/abs/2612.08445 —— VLA 动作头逐层 MoE+在线 RL(GR00T N1.7)
+- 其余:F165 Active Observation(arXiv:2611.30658)/DiffusionVS(arXiv:2606.19397);F166 AM-TEC(arXiv:2612.07450)/W-MoE(arXiv:2612.11015);F167 Pose-Robust Few-Shot VLA(arXiv:2611.24360)/soft-prompt few-shot(arXiv:2609.11310)
+- 榜首成功率 <30%:仍为用户提供口径(F152),官方榜单未公开
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# UB-V3-RL30 参赛创新研究(灵感循环 R30 · 论文创新点 / 数据采集 / 奖励设计)· session v4 · 第 30 轮
+# UB-V3-RL31 参赛创新研究(灵感循环 R31 · 单模型多任务 / 视觉伺服 / 小样本学习)· session v4 · 第 31 轮
 
-**本轮随机灵感词**:论文创新点、数据采集、奖励设计
-**上一轮基础**:UB-V3-RL29(灵感词:通用机器人平台、基线复现、关节空间控制)。事实库 F1–F149、痛点 P-1~P-100、清单 I-1~I-54(活跃 45、冻结 2)、假设 A1–A115、协议 E0–E90、风险登记簿全部继承;本轮做「重新锚定→奖励重标注→数据飞轮」的深化与修剪。
+**本轮随机灵感词**:单模型多任务、视觉伺服、小样本学习
+**上一轮基础**:UB-V3-RL30(灵感词:论文创新点、数据采集、奖励设计)。事实库 F1–F167、痛点 P-1~P-108、清单 I-1~I-60(活跃 49、冻结 4)、假设 A1–A131、协议 E0–E102、风险登记簿全部继承;本轮做「干涉诊断→反射层→小样本补丁」的深化与修剪。
+
+**轮次编号说明**:任务模板称「第 1 轮」,但状态文件已继承 30 轮事实库(F1–F158)与「迭代优先深化与修剪、不推倒重来」原则,本轮按 **R31** 延续编号,不重置锚点。
 
 **本轮核心洞察**:
-1. **赛道错位校正(修剪 R29)**:R30 外部核查(F150–F158,检索日期 2026-12-11)确认赛制硬约束——单一本体 Unitree G1、标准化动作级 API(joint/ee 互斥、动作 chunk 顺序执行至下次调用)、N 台测试机随机顺序、每步响应延迟与动作统计规律计入结果可信度。R29 的 GPAL(跨本体抽象)对固定本体是零收益复杂度;JTC(1kHz 关节力矩 QP)无法穿过「位置级动作 chunk」接口,且会放大延迟抖动、损害可信度分。本轮将 I-52/I-54 冻结(工程积累保留作赛后扩展,清单不删除)、I-53 收窄为内部评测协议。
-2. **<30% 天花板的归因转向「数据-监督信号」**:官方数据集为 32 任务×≈1000 episodes(合计 32000 条/169 小时),全部为成功演示——它只教「怎么做对」,5 类泛化维度(位置/干扰物/背景/未见物品/人为干扰)的失败模式在数据中近乎空白;榜首成功率 <30%(用户口径,榜单官方页面暂未公开,F152)说明单纯 BC 吸收 32k 演示已到顶。突破口不在更大模型,而在把监督信号从 0/1 成功改为与官方「得分点满分 100」步骤分对齐(F151)的稠密进度信号——这正是本轮灵感词「奖励设计」的用武之地。
-3. **奖励重标注即增强(本轮最高杠杆)**:官方 32k episodes 均含 4 相机视频+全维本体感知(F157),可离线自动重标注逐帧「步骤进度」Φ——等价于把 169 小时演示变成 169 小时「带稠密奖励的轨迹」,再用 AWR(advantage-weighted regression,本质是保守的加权 BC)离线强化:零真机成本、无分布外动作风险。这是当前性价比最高、且可直接写成论文核心贡献的一步(工作名《Reward-Annotated Demonstrations: Step-Aligned Offline RL for Humanoid Tabletop Manipulation》)。
-4. **论文贡献防线**:头部方案大概率同质化(开源 VLA+全量微调)。本轮三位一体贡献——(C1) 与官方步骤分对齐的 SAR 奖励重标注+AWR 离线强化;(C2) 状态机+VLM 双通道进度估计(解决 obs 无物体状态的奖励估计难题,F154);(C3) 失败分诊+HER 重标注数据飞轮——每一环独立可消融、直接映射赛制双指标(成功率+步骤分),且 C1/C2 产出的「奖励重标注数据集+验证器」本身是可复用工件。
+1. **灵感词 1 与官方定位语逐字同构(F159)**:官网首页明文「全面检验单模型多任务的通用性能(single-model, multi-task general performance)」——「单模型多任务」不是切入角度而是赛题定义本身。官方数据 32 任务×≈1000 episodes 完全均衡(F156),排除数据不均假设;<30% 天花板(F152)下,32 任务共享一套参数的全量 BC 微调(头部默认做法)中的**任务间梯度干涉/负迁移**成为首要嫌疑且从未被量化(P-105)。本轮把「干涉诊断」提为 P0:E97 用梯度余弦矩阵为 32 任务×8 族画干涉图谱——便宜(0.5 GPU·天)、可发表(多任务 VLA 干涉结构分析),且直接反馈 R30 的 8 族任务划分是否需要数据驱动重划(SAR 的任务族子阶梯同步受益)。
+2. **MoE×VLA 已是 2026-11/12 的爆发热点,「用了 MoE」本身将迅速失去差异化(F166)**:GrowMoE(动作头逐层 MoE+在线 RL,GR00T N1.7)、AM-TEC(token 级专家路由)、W-MoE(世界模型引导路由)、DeltaForge(post-hoc SVD 把 N 个独立微调专家合并为单模型)一个月内密集出现,头部方案跟进只是时间问题。但赛制给了两个独有约束:①**语言指令 episode 内恒定**(F161 README)→路由器输入无时间噪声、门控天然稳定,这是其他场景没有的福利;②UniBot 数据天然带任务族结构(R30 SAR 的 8 族)。差异点不是「MoE」而是「**干涉图谱驱动的家族 LoRA 化 + episode 恒定语言路由 + post-hoc 组装不动底座**」(借 DeltaForge 式后验合并哲学,合规且与 R30「底座不动」原则一致)。
+3. **视觉伺服的正确角色是「反射层」而非「替代品」——且监督信号在官方数据里免费**:U-LAG(arXiv:2510.02526)证明「执行中目标重定向、低层控制器不动」可作为可插拔模块,并提供 Shift×Lag 压力测试方法论(0–10cm 位移×0–400ms 感知延迟)——恰与位置级 EE 接口兼容(接口本就只允许改 EE 目标位姿,F161)。关键设计 **SRP(Servo Reflex Policy)**:腕部相机+proprio+指令 → 轻量编码器(<10M)→ 回归「距抓取目标的剩余偏移」→ 残差叠加在 VLA chunk 之上;DCP 阶段门控(approach/align/pregrasp 激活)。监督免费:官方成功演示的「抓取时刻 EE 位姿」即目标 g*,全 episode 的反推偏移 g*−EE(t) 就是逐帧回归标签——无需任何物体位姿标注(对 P-103「obs 无物体状态」的第二次绕行,第一次是 R30 的 DCP)。VLA(K=16 chunk≈0.53s 开环盲区)管「去哪」,SRP(每步 <20ms)管「盯准」——人为干扰维度(物体被挪动)正是开环 chunk 的失分主区;U-LAG 的 Shift×Lag 协议可平移为「官方数据偏移回放」离线验证,零真机起步。
+4. **小样本学习的两个正确用法都是「补丁」而不是「重训」**:①未见物品维度用 **OBJ-Anchor** 推理时检索锚定(零训练):从官方 32k 提取每物品视觉 embedding+抓取位姿先验,未见物品检索最近邻、指令锚定改写(「像透明的杯子」),伺服头对新颖外观的泛化由指令锚定兜底;②轮间 **FSP(Few-Shot Patching)**:每轮榜单/runs 失败分诊→最弱格子(32×5 网格)定向 20–50 条小样本→SAR 重标注高权重 LoRA→合并门(全局回退<1pp 才采纳)。与 R30 DFW 的关系:DFW 是 500 ep/轮的全局粗飞轮,FSP 是格子级精补丁,共享分诊与 SAR 基建;纯离线退路:无真机时用「官方数据格子内困难帧重加权」等价实现小样本补丁(零真机、零合规风险)。
 
 **本轮新增结构**:
-- **SAR (Step-Aligned Reward) 步骤对齐奖励**:9 级通用子任务阶梯(approach→align→pregrasp→grasp→lift→transport→place→release→settle);32 任务按 8 个任务族聚类(悬挂/插拔/摆放/堆叠/收纳/工具/拆解/精细)各配子阶梯;Φ(s)=Σ w_k κ_k(s) 由当前物理状态计算(抗刷分),w_k 用官方步骤分口径做单调约束回归校准;potential-based shaping F=γΦ(s′)−Φ(s) 保证不改变最优策略。
-- **DCP (Dual-Channel Progress) 双通道进度估计**:通道 A=本体感知状态机(精确但「盲」,obs 无物体状态);通道 B=VLM 验证器(看得见物体但粗,主动标注仅用于状态机低置信帧);按场景逆方差融合,人为干扰场景自动降视觉信任。
-- **DFW (Data Flywheel) 数据飞轮**:rollout→四类分诊(成功/近成功/可归因失败/不可归因失败)→HER 重标注+近成功稠密化→32×5 覆盖缺口网格驱动的主动采集→混训重训;真机不足时退化为「纯离线+测试时段数据回收」模式。
-- **论文骨架**:题目暂定《Reward-Annotated Demonstrations: Step-Aligned Offline RL for Humanoid Tabletop Manipulation》;三个 claim 分别对应 E93/E92/E94 消融;对照基线:同 backbone 的 BC 全量微调、纯 success 奖励 offline RL、单通道进度估计。
+- **TMoE(Task-family Mixture-of-Experts)**:8 族(E97 可数据驱动重划)×LoRA 专家+语言条件路由器;路由 episode 内恒定(F161);post-hoc(BC 全量收敛后再家族 LoRA 化)保底座不变;Switch 式负载均衡辅助损失防路由塌缩;one-hot 退化时严格等价于独立家族 LoRA(命题 96),故家族独立 LoRA 结果天然构成其上界参照。
+- **SRP(Servo Reflex Policy)**:每步视觉伺服反射;目标偏移回归头(g* 反推监督);残差限幅(±2cm/±5°)+死区(3mm)+DCP 阶段门控+「与 chunk 方向持续冲突 3 步→停用并请求 VLA 重查询」自检;部署侧 metadata 声明 action_chunk_size=1、内部 VLA chunk=16 异步预取(**声明 1、内部 16**:每步 get_action 都能用最新观测做伺服修正,大模型延迟被预取摊平——接口兼容的关键,F161 确认 T_a 由参赛者声明)。
+- **OBJ-Anchor(小样本检索锚定)**:物品 embedding 库(DINOv2 特征+VLM 描述)与抓取先验库(g* 分布)构建自官方 32k;推理时检索最近邻→指令模板锚定改写;相似度阈值门低于则回退原指令(防错误传染)。
+- **FSP(Few-Shot Patching)**:格子级补丁循环(缺口×严重度选格子→20–50 eps 定向采集或困难帧重加权→SAR 加权 LoRA→合并门);防遗忘门=A131。
+- 与 R30 的 SAR/DCP/DFW 正交:TMoE 是参数层、SRP 是推理层、FSP/OBJ-Anchor 是数据层,全部即插即用,不动底座结构;论文第二贡献线就此成形:《Chunked Policies Need Reflexes: Stage-Gated Visual Servoing for Humanoid Tabletop Manipulation》+ 干涉图谱分析。
 
-**本轮新增假设(A116–A123)**:
-- A116 状态机标注器与人工步骤标注一致率>90%,融合 VLM 校验后>95%(E91)
-- A117 SAR 重标注+AWR 使 32 任务平均成功率比 BC +6pp、步骤分 +8%(E93)
-- A118 SAR 累积奖励与官方步骤分口径 Pearson>0.9(E92)
-- A119 VLM 验证器与人工进度评分 Pearson>0.75(E92)
-- A120 双通道融合的进度估计误差比最优单通道低>50%(E92)
-- A121 DFW 每轮迭代平均成功率 +3pp(E94)
-- A122 HER 重标注使等量新数据的增益≥2×(E94)
-- A123 部署栈 P99 单步延迟<200ms、波动<30ms,可信度零扣分(E95)
-
-**轮次编号**:本轮记 **R30**。
+**本轮新增假设(A124–A131)**:
+- A124 跨族任务对中梯度余弦<0.3 的占比≥25%,干涉图谱呈族块状结构(E97)
+- A125 TMoE 使 32 任务平均成功率 +3pp vs 全量 BC,干涉 top-20% 任务对 +5pp(E98)
+- A126 指令增广下路由一致率>95%,路由塌缩因子(最大族负载/均匀负载)<2.0(E98)
+- A127 Shift×Lag 偏移回放(0–10cm)下 SRP 纠偏误差比开环 chunk 低>40%(E99)
+- A128 SRP 真机使人为干扰维度 +5pp,静态任务 ±1pp 内(无损害门)(E99)
+- A129 SRP 伺服头单步 <20ms,声明 chunk=1 下端到端 P99<200ms(E99/E95 复测)
+- A130 OBJ-Anchor 检索命中率>80%,未见物品维度 +4pp(零训练)(E100)
+- A131 FSP 20–50 eps 使最弱格子 +8pp 且合并后全局回退<1pp(E101);五组件阶梯叠加 ≥+5pp(E102)
 
 ## 0. 本轮方法
 
-1. **增量核实(R30 外部核查,检索日期 2026-12-11)**——F150 官网确认 32 项真机桌面任务(抓取/放置/双手协调)、数据集 32000 episodes/169 小时、评测流程「提交模型→预约时段→平台自动连接真机→成功率+步骤分实时上榜」;F151 每任务设「得分点(满分 100)」步骤分制(挑战赛页 T00 卡片);F152 官网首页/排行榜/运行记录页当前显示「Coming Soon」,榜单未公开挂出,<30% 为用户提供口径;F153 提交接口规范:policy 类实现 metadata{control_space∈{joint,ee} 互斥, obs_delta_indices(声明观测键+帧堆叠), image_resize, action_chunk_size≥1, token}, get_action(obs)→动作 chunk, reset();F154 观测目录:4 相机(高位左右/腕部左右,480×640 RGB)+双臂关节[7]+EE 位姿[6]+夹爪[1]+下身[15]+语言指令(全 episode 不变),**无物体状态**;F155 部署要求:N 端口(8765 起)、共享后端需并发分发+状态隔离,每步延迟与动作统计规律计入结果可信度;F156 数据集为 HF collection「UniBot-V1 Challenge Dataset」32 个任务子集(每任务 0.97k–1.53k episodes),LeRobot v3.0 格式、AV1 480×640×3 30fps、Apache-2.0;F157 单任务规模(HangCup 例):1.04k episodes/194,564 帧/8.8GB,状态含 legs/torso/d435/waist/recomputed_ee_valid,Dex1 夹爪 5.5(开)→0.0(合);F158 unitreerobotics 另维护 UnifoLM-WLA/VLA-0/WMA-0 系列,官方自研路线可作对照基线。
-2. **动态交叉校准(保留/修剪)**——修剪:I-52 GPAL 冻结(单本体赛制零收益)、I-54 JTC 冻结(位置级动作接口不符+延迟可信度风险)、I-53 BRF 降 P2(收窄为内部 32×5 评测协议,与官方 runs 机制对齐)。保留:SER++ 承载底座收敛为「开源 VLA(π0/GR00T 级,3B)微调+轻量任务头」,R27/R28 时序编码/记忆组件降为辅助;SAR/DCP/DFW 全部与底座解耦、即插即用。I-51 增量(F153/F155):异步 chunk 流水线(返回 K 步的同时后台推理下一 chunk)、N 端口共享后端+按端口状态隔离、最小 obs 键集、延迟稳定性守护。
-3. **深化**:I-55 SAR+DCP(奖励设计)、I-56 离线强化管线(论文创新点 C1 载体)、I-57 DFW(数据采集)三条 P1 级清单新增(七字段全录);活跃 45→**46 项**(P0 9,P1 35,P2 2;冻结 4)。
-4. **修剪与合规**:冻结计数 2→4;主干哈希不变,SAR/DCP 为标注与损失层增量、DFW 为数据管线增量、AWR 为训练目标增量,均不动底座结构。
+1. **增量核实(R31 外部核查,检索日期 2026-12-11)**——F159 官网首页:官方定位语明文「全面检验单模型多任务的通用性能」,榜单仍 Coming Soon;F160 leaderboard 页仍 Coming Soon,表头=排名/模型用户/平均成功率/步骤分/详情;F161 unibot_submission README 全文复核:接口与 R30 F153/F155 一致无变更(仓库 2 commits/7 stars/6 forks),新增落地细节:action 数组 shape (T_a,…) 且 index 0 先执行、每步必须回传 meta.token、run_server 需 UNIBOT_SUBMISSION_TOKEN+UNIBOT_CONTROL_SPACE 双环境变量、msgpack+websockets 栈——**T_a 由参赛者声明且 ≥1,支持 T_a=1 的每步闭环调用**(SRP 的接口前提);F162 challenges 页:32 任务/32000 eps/169h、T00 得分点满分 100、7 步参赛流程不变;F163 HF 侧 32 个 G1_Dex1_* 任务子集全部在线(HangCup/ZipUp/SpellRobot/Unlock/DisconnectEthernet/ConveyorSorting/FruitSorting/ColorArrangement/ArrangePlates/FoldTowel/OrganizeBookshelf 等);F164 官方自研:UnifoLM-WLA-1.0-Base(Apache-2.0,下载 234/月)model card 为空 README,WMA-0-Base/Dual、ER-1/ER-Flow(4B)、VLM-Base(8B)在列,WBT_SMPL 数据集 V3.0 每日持续更新——官方自研仍在高速扩张,可作对照基线但文档缺失;F165 视觉伺服×学习融合为活跃前沿:U-LAG(arXiv:2510.02526)、Active Observation(2611.30658)、DiffusionVS(2606.19397)、Hybrid VS(2510.25233);F166 MoE×VLA 爆发:GrowMoE(2612.08445)、AM-TEC(2612.07450)、W-MoE(2612.11015)、DeltaForge(2611.11856)、MoE 后门安全(2612.07000);F167 few-shot×VLA:Pose-Robust Few-Shot VLA(2611.24360)、soft-prompt few-shot 适应(2609.11310);检索未见「干涉图谱诊断+家族 LoRA+语言恒定路由」「VLA 上的阶段门控伺服反射层」同款——空间仍在。
+2. **动态交叉校准(保留/修剪)**——保留:R30 全部主线(SAR/DCP/DFW/AWR,E91–E96)不动,本轮三层增量与其正交;SRP 复用 DCP 作阶段门控与 stall 检测,SAR 复用为 FSP 的高权重依据,OBJ-Anchor 复用 DCP 的抓取时刻判定提取 g*。修剪/降级:无新冻结;I-51 部署栈增量更新(metadata 声明 action_chunk_size=1、内部 16 异步预取,E95 压测口径按 T_a=1 重验);I-53 内部评测协议吸收 Shift×Lag 偏移回放作为人为干扰维度的离线代理(真机不足时的标准验证法)。
+3. **深化**:I-58 TMoE、I-59 SRP+OBJ-Anchor、I-60 FSP 三条新增,其中 I-59 提升 P0(本轮押注);活跃 46→**49 项**(P0 10,P1 37,P2 2;冻结 4)。
+4. **修剪与合规**:主干哈希不变;TMoE 为参数层增量(post-hoc LoRA 化不动底座权重)、SRP 为推理层增量、FSP 为数据管线增量;自采小样本数据的合规边界继续挂 R-INF-2(书面确认前 FSP 只跑「困难帧重加权」离线退路)。
 
-## 1. 新增痛点(P-101~P-104)
+## 1. 新增痛点(P-105~P-108)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-101 演示数据「只见成功」,泛化维度覆盖空白** | F156/F157(32k 全为成功演示)、F152(<30% 天花板) | 5 类泛化维度的失败模式(位置偏/干扰物/背景/未见物品/人为干扰)在官方数据中近乎空白;BC 只能内插训练分布,泛化维度成为失分主区 |
-| **P-102 监督信号与评分函数错位** | F151(每任务得分点满分 100)、F152(双指标排序) | 训练用 0/1 稀疏成功信号,赛制按稠密步骤分+成功率综合排序;模型「做对最后一步才有梯度」,中间进度无监督,长时程任务(折叠/收纳/堆叠)中途漂移无法纠正 |
-| **P-103 观测无物体状态,稠密奖励/进度估计缺输入** | F154(obs 目录无物体位姿/接触力) | 部署期无法从本体感知直接判定「抓没抓住/放没放准」,奖励与进度必须引入视觉估计;单通道(纯状态机或纯 VLM) either 盲 or 粗 |
-| **P-104 头部方法同质化,接口延迟计入可信度** | F152、F155(延迟/动作统计规律随成绩公布) | 开源 VLA+全量微调难以构成论文贡献防线;共享后端并发下延迟抖动会直接损害结果可信度评分 |
+| **P-105 单模型 32 任务的任务间干涉从未被量化** | F159(官方定位语)、F156(数据均衡)、F152(<30% 天花板) | 全量 BC 微调是头部默认,32 任务共享参数下的梯度干涉/负迁移结构未知;哪个任务在拖累哪个、干涉是否成族,决定了容量分配的全部设计空间,却是零成本可诊断的 |
+| **P-106 chunk 开环执行:K=16≈0.53s 时间窗盲区** | F161(动作 chunk 顺序执行至下次调用)、F152(人为干扰为 5 泛化维度之一) | VLA 推理一次管 16 步,窗口内物体位移/人为扰动无法纠正;开环策略在人为干扰维度的失败是结构性的,不是数据量问题 |
+| **P-107 未见物品维度:飞轮对零覆盖格子无样本可用** | F152、P-101(官方数据泛化维度空白) | DFW 采集只能补「见过但失败」的格子;「从没见过的物品」在训练分布外,重训与采集都难以覆盖,需要推理时泛化机制(检索/类比/锚定) |
+| **P-108 MoE-VLA 同质化风险临近** | F166(2026-11/12 密集出现) | 头部跟进 MoE 后「用了 MoE」不再是贡献;须以独有约束差异化:语言恒定路由、干涉图谱驱动、g* 免费监督、接口兼容(声明 1 内部 16) |
 
 ## 2. 动态交叉分析(保留/弃用与理由)
 
-- **SAR**:保留 BC 主干、底座结构与官方 32k 数据主库地位;弃用「纯 success 0/1 监督」「事件计数式奖励(重复摆动可刷分)」「EE 中心进度(无物体参照时退化)」。
-- **DCP**:保留状态机的精确性优先地位;弃用「单一通道估计」「全帧 VLM 标注(成本失控)」「场景无关的固定融合权重」。
-- **DFW**:保留官方数据主库+失败数据全量回收;弃用「失败轨迹丢弃」「均匀采集」「无分诊直接混入 buffer」。
-- **继承修剪**:I-52/I-54 冻结理由如核心洞察 1;两者退路(手写绑定/纯任务空间)同时退役,不影响 R30 主线。
+- **TMoE**:保留「post-hoc 家族 LoRA 化+语言恒定路由+负载均衡」;弃用「token 级动态路由(AM-TEC 已做且语言恒定场景无必要)」「重训底座式 MoE(违反底座不动原则)」「任务级 32 专家(过碎,家族粒度即可)」「无诊断先行的 MoE(E97 必须先行,干涉弱则 TMoE 降级为分析论文)」。
+- **SRP**:保留「阶段门控+残差限幅+g* 反推监督+声明 1 内部 16」;弃用「端到端伺服替代 VLA(可微映射到 EE 目标的能力不等价)」「图像雅可比数值估计(需深度,接口无深度输入)」「全程伺服(transport/release 阶段残余会打架)」「test-time 训练(合规风险,挂 R-INF-2)」。
+- **FSP/OBJ-Anchor**:保留「格子级补丁+合并门+检索阈值门」;弃用「eval 中途在线适应(规则风险)」「新任务 from-scratch 微调(违背通才单模型语义)」「无门直接合并(灾难性遗忘)」。
+- **继承修剪**:R30 SAR/DCP/DFW 全部保留;I-53 吸收 Shift×Lag 回放;I-51 按 T_a=1 更新压测口径;无冻结动作。
 
-## 3. 清单条目 I-55/I-56/I-57(七字段全录)
+## 3. 清单条目 I-58/I-59/I-60(七字段全录)
 
-**I-55 SAR+DCP(步骤对齐奖励+双通道进度估计)** [P1]
-- **动机**:P-102、P-103;F151(得分点满分 100 步骤分制)、F154(obs 无物体状态)、F152(双指标排序)。
-- **与现有方案的差异**:现有训练仅 0/1 成功监督;SAR 把监督信号对齐官方评分口径(9 级阶梯+单调权重回归),Φ 为当前物理状态函数(抗刷分),potential-based shaping 保优;DCP 以「状态机为主、VLM 补盲、逆方差按场景融合」解决无物体状态下的进度估计,替代纯视觉或纯本体单通道。
-- **技术可行性**:状态机规则库基于 proprio 阈值(EE-目标距离由数据集 EE 位姿+演示视频标注粗校准)、可微难度低;VLM 验证器用 7B 级开源 VLM+LoRA,输入腕部+高位相机 1fps 抽帧;权重校准为带单调约束的最小二乘,凸问题。
-- **所需资源**:数据=官方 32k(主库)+500 条人工步骤标注(校准/验证);算力=E91 1.0 GPU·天+E92 1.5 GPU·天;模型增量=状态机规则库<800 行+VLM LoRA<30M+融合器<5M。
-- **落地步骤**:S1 32 任务→8 任务族聚类与子阶梯设计(E91)→S2 状态机规则库+全量自动标注(E91)→S3 VLM 验证器 LoRA(主动标注低置信帧)(E91)→S4 权重校准与步骤分对齐回归(E92)→S5 双通道融合消融(E92)。
-- **风险**:R-SAR-1 官方步骤分口径未完全公开(仅 T00 示例+规则手册)导致校准过拟合;R-SAR-2 精细任务(ZipUp/SpellRobot)阶梯拟合差;R-DCP-1 VLM 画面捷径;R-DCP-2 人为干扰场景状态机误报。
+**I-58 干涉图谱诊断+TMoE 家族专家化** [P1]
+- **动机**:P-105、P-108;F159(单模型多任务为赛题定义)、F156(数据均衡排除数据不均)、F166(MoE 热点同质化)。
+- **与现有方案的差异**:社区是「全量 BC 一把梭」或「MoE 论文级重训」;本条先诊断(E97 梯度余弦干涉图谱)再结构化(post-hoc 家族 LoRA+语言恒定路由),底座不动;one-hot 退化等价独立 LoRA(命题 96),家族独立结果天然为上界参照;干涉弱则降级为分析论文,进可攻退可守。
+- **技术可行性**:梯度余弦按 batch 采样估计,成本≈一次 epoch 的 1/10;LoRA 家族化改 forward 不改权重;路由器=指令 embedding(prompt 编码器首 token)→2 层 MLP→softmax(8);负载均衡辅助损失(Switch Transformer 式)成熟。
+- **所需资源**:数据=官方 32k 主库;算力=E97 0.5+E98 3.0 GPU·天;模型增量=8×LoRA(r=16,≈30M/族)+路由器<5M。
+- **落地步骤**:S1 干涉图谱(E97)→S2 族重划决策(与 SAR 8 族对齐或修正)→S3 post-hoc LoRA 化+路由训练(E98)→S4 vs 全量 BC vs 家族独立对照(E98)→S5 指令增广路由鲁棒性(E98)。
+- **风险**:R-TMOE-1 路由依赖语言措辞(指令增广缓解);R-TMOE-2 族划分与干涉结构不匹配(E97 数据驱动重划);R-TMOE-3 干涉弱于假设(A124 拒绝则 TMoE 降级、只保留分析论文);R-TMOE-4 MoE 同质化(F166)。
 
-**I-56 奖励重标注+AWR 离线强化(论文 C1 载体)** [P1]
-- **动机**:P-101、P-102;F156/F157(32k 全成功演示+完整 proprio/视频可离线重标注)、命题 92/93(保优+单调改进)。
-- **与现有方案的差异**:社区常规是「BC 全量微调」;本条把 32k 演示重标注为带稠密 Φ 奖励的轨迹后,用 AWR(加权 BC,保守、无分布外动作)离线强化——「奖励重标注即增强」,零真机成本、零接口风险;与 IQL/CQL 相比无 Q 函数外推风险,与 RL 微调相比无真机依赖。
-- **技术可行性**:AWR 即加权 BC,训练管线与 BC 完全同构仅加样本权重;V(s) 回归头<10M;β 与 w_max 调度成熟;3B VLA 单 epoch≈0.33 GPU·天。
-- **所需资源**:数据=I-55 产出的奖励重标注数据集;算力=E93 **4.0 GPU·天**(BC/AWR/IQL×3 seeds≈12 runs);存储≈+120GB(重标注元数据)。
-- **落地步骤**:S1 V(s) 头与 advantage 计算(E93)→S2 AWR 主实验 3 seeds(E93)→S3 与 IQL/纯 success RL 对照(E93)→S4 任务族分解分析(E96)→S5 论文消融表定稿(E96)。
-- **风险**:R-AWR-1 AWR 增益不足(β 敏感);R-AWR-2 重标注噪声经 advantage 放大;R-AWR-3 算力超预算(砍 seeds 至 2)。
+**I-59 SRP 伺服反射层+OBJ-Anchor 检索锚定** [P0,本轮押注]
+- **动机**:P-106、P-107;F161(T_a 可声明 1、每步调用)、F165(U-LAG 可插拔重定向+Shift×Lag 方法论)、F152(人为干扰/未见物品两维度失分)。
+- **与现有方案的差异**:U-LAG/DiffusionVS 是独立伺服框架,不处理任务语义;VLA 社区是开环 chunk;本条把伺服做成 VLA 之上的反射层——DCP 阶段门控(approach/align/pregrasp 激活)、残差限幅+冲突自检、与异步 chunk 预取共存;g* 反推监督使训练零标注成本;OBJ-Anchor 使伺服对未见物品获得指令级锚定。声明 1/内部 16 的部署形态是接口层的独立小创新。
+- **技术可行性**:编码器=DINOv2-small 冻结(21M)+2 层 MLP 头(<5M);监督Δ(t)=g*−EE(t) 从官方成功演示全自动提取(g* 由 DCP 抓取时刻判定);残差直接加在 EE 目标位姿(base 系)上,无需雅可比;伺服头 20ms 级;Shift×Lag 回放验证零真机。
+- **所需资源**:数据=官方 32k(g* 提取+偏移标签全自动);算力=E99 2.0 GPU·天;模型增量=伺服头<26M;部署显存+<1GB。
+- **落地步骤**:S1 g* 提取器(复用 DCP)+偏移标签生成(E99)→S2 伺服头训练(E99)→S3 Shift×Lag 偏移回放验证(E99)→S4 残差叠加+门控+冲突自检集成(E99)→S5 T_a=1 部署压测(E95 复测)+真机小样本(有 G1 时)。
+- **风险**:R-SRP-1 伺服与 chunk 振荡(限幅+死区+方向门);R-SRP-2 g* 判定噪声(DCP 高置信帧+跨 episode 统计);R-SRP-3 延迟超预算(20ms 头+T_a=1 压测);R-SRP-4 干扰物误锚定(VLA 锚点+语义门);R-SRP-5 未见物品外推失败(OBJ-Anchor 指令锚定兜底)。
 
-**I-57 DFW 数据飞轮(数据采集)** [P1]
-- **动机**:P-101;F152(泛化维度失分)、F155(测试时段可回收数据);HER(Andrychowicz 2017)先例。
-- **与现有方案的差异**:常规是「官方数据一锤子买卖」;DFW 构建部署→采集→分诊→重标注→缺口驱动采集→混训的闭环,失败数据(尤其可归因失败)经 HER 转为替代目标正样本;覆盖率缺口(32 任务×5 泛化维度网格)驱动主动采集,替代均匀采集;无自有 G1 时退化为「测试时段数据回收+纯离线」模式,与 I-56 兼容。
-- **技术可行性**:分诊器复用 I-55 的 SAR+DCP(进度终值即可判类);HER 重标注对 pick-place 族天然成立;混训比例调度(0.1→0.3)经验成熟;采集依赖自有 G1 或评测时段回收,均为增量工程。
-- **所需资源**:数据=每轮 500 episodes 采集预算;算力=E94 **3.0 GPU·天**(2 轮迭代+HER 消融);人力=每轮 1 天遥操作/复盘。
-- **落地步骤**:S1 分诊器接入(E94)→S2 HER 重标注算子(E94)→S3 覆盖缺口网格与主动采集计划(E94)→S4 轮次迭代实验(E94)→S5 泛化维度分解验证(E96)。
-- **风险**:R-DFW-1 无自有 G1/真机时长不足;R-DFW-2 HER 噪声污染 buffer;R-DFW-3 主动采集加剧分布偏移(与均匀 1:1 混合缓解)。
+**I-60 FSP 小样本格子补丁** [P1]
+- **动机**:P-107;F152(5 泛化维度)、A131;few-shot×VLA 先例(F167)。
+- **与现有方案的差异**:DFW 是全局粗飞轮(500 ep/轮);FSP 是格子级精补丁(20–50 ep/格,缺口×严重度选格),SAR 加权使少量样本高信噪比,合并门防遗忘;纯离线退路=官方数据格子内困难帧重加权(零真机、零合规风险);与 OBJ-Anchor 组成「推理时(检索)+训练时(补丁)」的小样本双通道。
+- **技术可行性**:LoRA 单格微调 0.1 GPU·时;合并用加权参数平均(α_c∝格子严重度);困难帧重加权=SAR 低进度段帧加权 2×,一行损失代码。
+- **所需资源**:数据=每格 20–50 eps(有真机)或 0(离线退路);算力=E101 1.5 GPU·天;人力=每轮 0.5 天遥操作。
+- **落地步骤**:S1 格子严重度排序(E101)→S2 定向采集或重加权(E101)→S3 SAR 加权 LoRA 微调(E101)→S4 合并门验证(E101)→S5 轮间迭代(E101)。
+- **风险**:R-FSP-1 自采合规(R-INF-2,离线退路兜底);R-FSP-2 合并遗忘(门=回退<1pp);R-FSP-3 过拟合小样本(SAR 加权+混合比≤0.05)。
 
 ## 4. 形式化定义
 
-### 定义 35(步骤对齐奖励 SAR)——新增
+### 定义 38(任务族混合专家 TMoE)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\mathcal{K}=\{K_0,...,K_8\}$ | 9 级子任务阶梯 | approach/align/pregrasp/grasp/lift/transport/place/release/settle |
-| $\kappa_k(s)\in\{0,1\}$ | 阶段谓词 | 由估计状态 $\hat{s}=(\text{proprio}, \text{VLM 物体跟踪})$ 计算,任务族子阶梯允许替换/插入 |
-| $\Phi(s)=\sum_k w_k \kappa_k(s)$ | 进势函数 | $w$ 满足单调约束 $w_0\le...\le w_8$,与官方步骤分口径做约束最小二乘校准 |
-| $F(s,s')=\gamma\Phi(s')-\Phi(s)$ | potential-based shaping | 不改变最优策略(Ng et al. 1999);Φ 为状态式,重复摆动不累积奖励(抗刷分) |
-| $r = F(s,s') + r_{succ}\mathbb{1}[s'=s_{succ}]$ | 总奖励 | 终局成功大额 bonus |
-| $\text{ALIGN}(R_{cum}, S_{step})$ | 步骤分对齐度 | 累积奖励与官方步骤分的 Pearson 相关,校准目标 >0.9 |
+| $\mathcal{F}=\{f_1,...,f_M\}$, M=8 | 任务族划分 | E97 干涉图谱可重划;与 SAR 族对齐 |
+| $r(\ell)\in\Delta^{M-1}$ | 语言条件路由 | ℓ 为 episode 恒定指令;2 层 MLP+softmax |
+| $y=\mathrm{VLA}_\theta(x)+\sum_g r_g(\ell)\,\mathrm{LoRA}_g(x)$ | 混合前向 | 底座 θ 冻结;LoRA_g 挂注意力/MLP |
+| $G_{ij}=\cos(\nabla_{\theta_s}L_i,\nabla_{\theta_s}L_j)$ | 干涉矩阵 | 共享参数 θ_s 上的批量梯度余弦 |
+| $L_{bal}=\sum_g m_g\log m_g$ | 负载均衡损失 | m_g 为 batch 内族 g 平均路由质量;防塌缩 |
+| one-hot 退化 | $r$ 逐样本独热 | 严格等价独立家族 LoRA(命题 96) |
 
-### 定义 36(双通道进度估计 DCP)——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\kappa^{A}$ | 通道 A:本体感知状态机 | 精确但盲(无物体状态);输出各阶段置信 $c^A_k$ 与方差 $\sigma^A_k$ |
-| $\kappa^{B}=\text{VLM}_\theta(I_{wrist}, I_{high}, \ell)$ | 通道 B:VLM 验证器 | 7B 级+LoRA;1fps 主动标注(仅状态机低置信帧, $\min_k c^A_k<\tau_{conf}$ 触发) |
-| $\hat{\kappa}_k=\frac{\kappa^A_k/\sigma^{A2}_k+\kappa^B_k/\sigma^{B2}_k}{1/\sigma^{A2}_k+1/\sigma^{B2}_k}$ | 逆方差融合 | $\sigma$ 按场景(标准/干扰物/人为干扰)校准;人为干扰场景 $\sigma^B$ 自动放大 |
-| $\epsilon_{fuse}$ | 融合误差界 | 两通道误差不相关时,逆方差融合误差≤最优单通道(命题 94) |
-
-### 定义 37(数据飞轮算子 DFW)——新增
+### 定义 39(伺服反射层 SRP)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\chi(\tau)\in\{$succ, near, fail-attr, fail-noise$\}$ | 四类分诊 | 依据 $\Phi$ 终值与末段斜率;near=Φ 终值≥0.7 但未成功 |
-| $\rho(\tau): \tau\to\tau'$ | HER 重标注 | 以实际达成目标 $g'$ 替换原目标,失败轨迹转为 $g'$ 的正样本;权重 0.5 |
-| $C\in\mathbb{N}^{32\times5}$ | 覆盖缺口网格 | 任务×泛化维度;缺口 $U=C^*-(C_{official}+C_{buffer})$ |
-| $a(s)=\tilde{u}(s)\cdot\tilde{e}(s)$ | 主动采集打分 | 缺口归一化×模型不确定性(进度头方差) |
-| $\lambda_t$ | buffer 混训比例 | $\min(0.3,\ 0.1t)$,官方数据权重恒为 1 |
+| $g^*\in SE(3)_{5D}$ | 抓取目标位姿 | DCP 判定抓取时刻的 EE 位姿(xyz+rpy),逐手定义 |
+| $\Delta(t)=g^*-\mathrm{EE}(t)$ | 反推偏移标签 | 官方成功演示全自动生成,零标注 |
+| $\hat\Delta=h_\phi(I_{wrist},\mathrm{proprio},\ell)$ | 偏移回归头 | <26M(DINOv2-small 冻结+MLP);<20ms |
+| $u(t)=u_{chunk}(t)+\gamma_{DCP}(t)\,\mathrm{clip}(\lambda\hat\Delta(t),\Delta_{max})$ | 残差叠加 | γ_DCP∈{0,1} 阶段门控;Δ_max=±2cm/±5°;死区 3mm |
+| $\gamma_{DCP}(t)$ | DCP 门控 | κ̂ 阶段∈{approach,align,pregrasp} 且置信>τ 时为 1 |
+| $\mathrm{conflict}$ | 冲突自检 | 伺服修正方向与 chunk 方向余弦<−0.5 连续 3 步→停用+重查询 |
+
+### 定义 40(小样本格子补丁 FSP)——新增
+
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| $c\in\{1..32\}\times\{1..5\}$ | 任务×泛化维度格子 | C∈N^{32×5} 覆盖网格(R30 DFW) |
+| $sev(c)$ | 格子严重度 | 失败率×步骤分缺口;选 top-K 格 |
+| $\mathrm{patch}(c)=\mathrm{LoRA}(\theta;D_c^{20\sim50},w_{SAR})$ | 补丁 | SAR 权重≥1.5×;混合比≤0.05 |
+| $\theta'=\theta+\sum_c\alpha_c\Delta\theta_c,\ \alpha_c\propto sev(c)$ | 加权合并 | 采纳门:全域回退<1pp |
+| 离线退路 | 困难帧重加权 | SAR 低进度段帧 ×2,零真机 |
+
+### 定义 41(物品检索锚定 OBJ-Anchor)——新增
+
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| $\mathcal{B}=\{(v_k, p_k, \ell_k)\}$ | 物品锚库 | v=DINOv2 特征,p=抓取位姿先验(g* 分布),ℓ=VLM 描述;建自官方 32k |
+| $k^*=\arg\max_k \cos(v(o_{obj}), v_k)$ | 最近邻检索 | 相似度<τ_ret 则回退原指令 |
+| $\ell'=\ell+\mathrm{tmpl}(\ell_{k^*})$ | 指令锚定改写 | 「像{锚点物品}」模板注入 |
+| 条件 | 属性差异主要在可描述视觉维度 | 命题 99 的有效域 |
+
+### 定义 35/36/37(SAR/DCP/DFW)与定义 29–31——继承
+
+R30 的 SAR/DCP/DFW 与 R27/R28 辅助组件全部继承;DCP 新增职责:伺服门控 γ_DCP 与 stall 检测(伺服停用后仍无进度→请求 VLA 重查询);SAR 新增职责:FSP 样本权重与困难帧标记。
 
 ## 5. 算法步骤
 
 ### 离线阶段
 
 ```
-T1. SAR 标注器构建(E91):
-    32 任务→8 任务族聚类,各配 9 级子阶梯变体;
-    状态机规则库:proprio 阈值谓词(EE-目标距离/夹爪开度/高度变化/物体区域);
-    全量 32k 自动标注(32 核并行,≈1h);低置信帧(≈30%)VLM 主动标注(≈0.5 GPU·天);
-    500 条人工抽检:状态机一致率>90%、融合后>95% 才放行;
+T1. 干涉图谱(E97):
+    8 族×每族 3 任务抽样,共享参数梯度余弦矩阵;
+    输出:干涉图谱(族块状?)+族重划建议;门:A124(≥25% 对 cos<0.3)
 
-T2. 校准与验证(E92):
-    w_k 单调约束最小二乘:对齐官方「得分点满分 100」锚点(规则手册逐条核对+T00 示例);
-    VLM 验证器校准:与人工进度评分 Pearson>0.75;对抗探针集(背景替换/贴纸)筛查画面捷径;
-    双通道 vs 单通道消融:干扰物/人为干扰场景分报告;
+T2. TMoE 组装(E98):
+    BC 全量收敛的底座 → 8×LoRA 家族化(路由初始化=one-hot 按任务归属);
+    路由器+负载均衡联合训练(语言增广×3);
+    对照:全量 BC / 家族独立 LoRA 上界 / 单 LoRA;
 
-T3. 奖励重标注+AWR(E93):
-    全量 32k 重标注为 (o, a, Φ, r) 轨迹库;
-    V(s) 回归头训练;AWR: w=clip(exp(A/β), w_max),加权 BC 更新 3 seeds;
-    对照:BC 全量微调 / 纯 success offline RL / IQL;
+T3. SRP 构建与验证(E99):
+    g* 提取(复用 DCP 抓取时刻判定,32k 全自动)→偏移标签 Δ(t);
+    伺服头训练(I_wrist+proprio+ℓ → Δ̂);
+    Shift×Lag 偏移回放:官方成功轨迹注入 0–10cm 合成偏移,验纠偏;
+    残差叠加+门控+限幅+冲突自检;T_a=1 部署压测(E95 复测);
 
-T4. 部署栈压测(E95):
-    ee 控制空间+最小 obs 键集;K=16 chunk;异步流水线;3 端口共享后端 24h 连跑;
-    P99<200ms、波动<30ms、0 ACTION REJECTED;
+T4. OBJ-Anchor 锚库与 FSP 补丁(E100/E101):
+    锚库构建:v_k(DINOv2)+p_k(g* 统计)+ℓ_k(VLM 描述);
+    检索消融:训练集物品留出评测;未见物品维度分解;
+    FSP:严重度 top-3 格子补丁→合并门→全域回归评测;
 ```
 
 ### 在线阶段(Python伪代码)
 
 ```python
-def flywheel_iteration(policy, buffer, budget=500):
-    rollouts = deploy_and_collect(policy, budget)          # 自有 G1 或测试时段回收
-    for r in rollouts:
-        kind = triage(r, dcp_monitor)                      # χ(τ):四类分诊
-        if kind in ('success', 'near'):
-            r.reward = sar_annotate(r)                     # SAR 逐帧重标注
-            buffer.add(r, weight=1.0 if kind == 'success' else 0.8)
-        elif kind == 'fail_attr' and r.achieved_goal is not None:
-            r2 = her_relabel(r)                            # 失败→替代目标正样本
-            r2.reward = sar_annotate(r2)
-            buffer.add(r2, weight=0.5)
-        # fail-noise: 丢弃并计入采集复盘
-    gaps = coverage_target - (coverage(official) + coverage(buffer))   # 32×5 网格
-    next_plan = active_sample(gaps, policy.progress_variance)          # 缺口×不确定性
-    policy = awr_update(policy, mix(official, buffer, lam=min(0.3, 0.1*iter)), beta)
-    return policy, next_plan
+def get_action_step(obs):                       # T_a=1:每步都回调,servo 每步生效
+    chunk = vla_prefetch.pop_or_wait()          # 内部 K=16 异步预取(后台推理)
+    u = chunk.consume_one()                     # 取出当前步 EE 目标位姿
+    stage, conf = dcp_monitor.update(obs)       # DCP 阶段+置信(继承 R30)
+    if stage in SERVO_STAGES and conf > tau and not servo_suspended:
+        d = servo_head(obs.wrist, obs.proprio, obs.language)   # <20ms
+        if norm(d) > deadzone:
+            u += clip(LAMBDA * d, DELTA_MAX)    # 残差叠加(限幅 ±2cm/±5°)
+        conflict_check(u, chunk)                # 持续冲突 3 步→suspend+requery
+    if dcp_monitor.stalled():                   # 门控关闭且无进度→重查询
+        chunk = vla_requery(obs)
+    return wrap(u, gripper=chunk.gripper_now)   # 含 meta.token 每步回传(F161)
 
-def sar_annotate(traj):                                    # 定义35/36 的落地
-    for t in range(len(traj)):
-        k_a = stage_state_machine(traj.proprio[t], traj.task_family)   # 通道A
-        if k_a.min_confidence < tau_conf:
-            k_b = vlm_verifier(traj.frames[t::1], traj.language)       # 通道B(1fps)
-            k_hat = inverse_variance_fuse(k_a, k_b)                    # 场景条件化 σ
-        else:
-            k_hat = k_a
-        traj.Phi[t] = sum(W[k] * k_hat[k] for k in STAGES)             # 状态式 Φ,抗刷分
-    traj.reward = gamma * shift(traj.Phi, -1) - traj.Phi \
-                  + R_SUCC * (traj.Phi[-1] >= PHI_MAX)
-    return traj
+def interference_map(model, tasks):             # E97:梯度余弦干涉图谱
+    grads = {t: grad_batch(model, t) for t in tasks}     # 共享参数采样
+    G = { (i,j): cosine(grads[i], grads[j]) for i,j in pairs }
+    return G, reclustering_suggest(G)           # 门:A124 ≥25% 对 <0.3
 
-class UniBotPolicy:                                        # 部署:符合 unibot_submission 接口(F153/F155)
-    def metadata(self):
-        return dict(control_space='ee',                    # 与训练/数据空间一致
-                    obs_delta_indices={'observation.language': [0],
-                        'observation.images.cam_right_wrist': [0],
-                        'observation.images.cam_left_high': [-2, 0],
-                        'observation.state.left_arm': [-2, 0], ...},   # 最小键集
-                    image_resize={'observation.images.cam_right_wrist': [240, 320]},
-                    action_chunk_size=16, token=TOKEN)
-    def get_action(self, obs):
-        with self.lock:
-            chunk = self.next_chunk or self.infer(obs)     # 异步流水线:后台已备则直取
-            self.prefetch_async(obs)                       # 返回 K 步同时推理下一 chunk
-        self.stage_monitor.update(obs, chunk)              # DCP 进度/IDX 诊断因子
-        return {'meta.token': TOKEN, 'action.left_ee_pose_gripper_base': chunk.left,
-                'action.right_ee_pose_gripper_base': chunk.right,
-                'action.left_gripper': chunk.g_l, 'action.right_gripper': chunk.g_r,
-                'action.pivot': chunk.pivot}
-    def reset(self):
-        self.stage_monitor.reset()                         # 每 episode 隔离状态
+def tmoe_forward(x, lang, theta):               # 定义 38:语言恒定路由
+    r = router(prompt_enc(lang))                # episode 内恒定
+    return vla(x, theta) + sum(r[g]*lora_g(x) for g in range(8))
+
+def fsp_patch(theta, buffer, topK=3):           # 定义 40:格子补丁循环
+    cells = rank_by_severity(buffer, grid32x5)[:topK]
+    for c in cells:
+        Dc = collect_or_reweight(c)             # 真机 20-50 eps 或困难帧×2
+        dtheta = lora_finetune(theta, Dc, weight=sar_weights(Dc))
+        theta_c = merge(theta, dtheta, alpha=severity(c))
+        if global_eval(theta_c) > global_eval(theta) - 1.0:   # 回退门
+            theta = theta_c
+    return theta
 ```
 
 ## 6. 复杂度分析
 
 | 项目 | 量级 | 说明 |
 |---|---|---|
-| 状态机全量标注(32k) | ≈1h/32 核 | 纯 CPU 阈值谓词,<2min/episode 单核 |
-| VLM 主动标注(低置信≈30% 帧,1fps) | ≈0.5 GPU·天 | 7B+LoRA,批量抽帧推理 |
-| AWR 单 run(3B VLA 1 epoch) | ≈0.33 GPU·天 | 加权 BC,与 BC 同构;主实验 12 runs≈4 GPU·天 |
-| DFW 单轮迭代 | 采集 500 ep(≈10h 自主/遥操作)+重训 0.5 GPU·天 | 与评测时段错峰 |
-| 部署推理(3B VLA,K=16) | chunk<150ms;异步流水线后等效每步<10ms | 位于可信度预算内(F155) |
-| 参数/显存 | <3.2B+<50M | VLA 底座+验证器 LoRA/V(s) 头/融合器 |
+| 干涉图谱(E97) | ≈0.5 GPU·天 | 批量梯度余弦,≈1/10 epoch 成本×8 族抽样 |
+| TMoE 组装+训练(E98) | ≈3.0 GPU·天 | 8×LoRA 前向开销 +30%,底座冻结无重训 |
+| SRP 训练+回放(E99) | ≈2.0 GPU·天 | 伺服头 <26M;偏移标签全自动;回放零真机 |
+| OBJ-Anchor 锚库(E100) | ≈0.5 GPU·天 | 32k 物品 crop 特征+g* 统计,存储≈2GB |
+| FSP 补丁循环(E101) | ≈1.5 GPU·天 | 单格 0.1 GPU·时;合并门全域评测复用 |
+| 组合阶梯(E102) | ≈2.0 GPU·天 | 五组件 ladder 消融 |
+| 部署推理 | VLA chunk 预取摊平;伺服头 <20ms | T_a=1 每步返回,延迟预算内(F155/F161) |
+| 参数/显存 | <3.2B + <270M | 底座+8×LoRA(240M)+路由器(5M)+伺服头(26M) |
+| R31 新增总算力 | ≈9.5 GPU·天 | P0 主线 E99 ≈2.0;E97/E98 与 R30 E91–E93 可共享底座 checkpoint |
 
 ## 7. 正确性论证
 
-- **命题 92(SAR 保优与抗刷分)**:Φ 为当前物理状态的状态函数,shaping F=γΦ(s′)−Φ(s) 由势函数差分构成,依据 Ng et al.(1999)不改变最优策略;重复摆动产生的 (s,s′) 往返对奖励净贡献为 (γ−1)Φ(s)<0,无法刷分。实测门 E92:ALIGN>0.9;刷分探针(注入摆动轨迹)奖励增量<0.1%。
-- **命题 93(AWR 单调改进)**:AWR 等价于对加权 BC 的 EM 单调改进(Peng et al. 2019),在数据覆盖训练分布内时,策略期望回报不劣于 BC 初始;β→∞ 退化为均匀 BC,β→0 退化为贪心加权。实测门 E93:AWR 3 seeds 平均成功率不低于 BC−1pp 且目标 +6pp。
-- **命题 94(双通道融合误差界)**:设两通道误差独立、方差 $\sigma_A^2,\sigma_B^2$,逆方差融合估计的方差为 $(1/\sigma_A^2+1/\sigma_B^2)^{-1}\le\min(\sigma_A^2,\sigma_B^2)$,即融合不劣于最优单通道;场景条件化 σ 保证人为干扰场景下视觉通道自动降权。实测门 E92:融合误差比最优单通道低>50%。
-- **命题 95(HER 重标注有效条件)**:失败轨迹 τ 实际达到状态 g′(achieved goal),则 (s,a,g′) 为目标 g′ 的有效正样本(Andrychowicz et al. 2017 的 replay buffer 分布论证);分诊门 fail-attr(Φ 末段斜率>0 且存在稳定 held 状态)过滤不可归因失败,使 buffer 中伪正样本率<5%。实测门 E94:开启 HER 后等量新数据增益≥2×,人工抽检伪正样本率<5%。
+- **命题 96(TMoE one-hot 等价与干涉分解)**:当路由 r 为逐样本 one-hot 时,混合前向按族分解,BC 损失 $L=\sum_g \pi_g L_g^{LoRA}$,各 LoRA_g 梯度块不相交,等价于独立家族 LoRA 的按数据比例加权和——干涉被参数分区结构性消除;软路由时干涉残余以 $\sum_{g\ne h}r_g r_h\cos(G_{gh})$ 上界。实测门 E98:TMoE ≥ 全量 BC+3pp 且干涉 top-20% 对 +5pp。
+- **命题 97(SRP 残差闭环收缩性)**:设真偏移 Δ 与估计 Δ̂ 满足 $E[\hat\Delta]=\Delta+\epsilon$,||ε||≤σ;残差更新后误差 $e_{t+1}=e_t-\lambda\hat\Delta_t+w_t$,当 0<λ<2/λ_max(J) 时期望误差几何收缩 $E||e_{t+1}||\le(1-\lambda\sigma_{min})||e_t||+\sigma\sqrt{\lambda}$;clip(Δ_max) 保证修正不越出局部线性化域,死区消除测量噪声抖动;conflict 自检构成有界性兜底(连续反向→停用,退化为原开环策略)。伺服只改控制输入分布中心、不改 SAR 奖励层与策略最优化目标。实测门 E99:回放纠偏误差 −40%;静态任务 ±1pp。
+- **命题 98(FSP 合并不遗忘门)**:补丁以 α_c≤sev 归一化的小步长并入,且采纳门要求全域评测回退<1pp——合并是「门控的保守投影」;混合比≤0.05 时旧分布 KL 漂移有界,回退门是充分条件的直接实现。实测门 E101:最弱格 +8pp 且全域回退<1pp。
+- **命题 99(OBJ-Anchor 迁移有效域)**:未见物品 o 与锚点 k* 的策略差异主要由可描述视觉属性(颜色/形状/尺寸)承载时,指令锚定改写使策略条件分布 $P(a|o,\ell')\approx P(a|o_{k^*},\ell_{k^*})$ 的任务相关分量保持;阈值门 τ_ret 过滤远邻(错误传染),回退保证不劣于不改写。实测门 E100:检索命中>80%,未见物品 +4pp。
 
-## 8. 实验设计(E91–E96,判定门)
+## 8. 实验设计(E97–E102,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E91 | SAR 标注器构建+一致性验证(1.0 GPU·天) | 奖励重标注地基 | 状态机一致率>90%,融合后>95%(500 条人工抽检) |
-| E92 | 步骤分对齐校准+VLM 验证器+双通道消融(1.5 GPU·天) | 奖励口径与估计精度 | ALIGN>0.9;验证器 Pearson>0.75;融合误差<50% 单通道 |
-| E93 | 奖励重标注+AWR 主实验:BC vs AWR vs IQL×3 seeds(4.0 GPU·天) | 论文 C1 主张 | 平均成功率 +6pp、步骤分 +8% vs BC;AWR≥BC−1pp(单调性) |
-| E94 | DFW 轮次迭代+HER 消融(3.0 GPU·天) | 数据采集闭环 | 每轮 +3pp;HER 使等量数据增益≥2×;伪正样本率<5% |
-| E95 | 部署栈 3 端口 24h 压测(1.0 GPU·天) | 接口可信度 | P99<200ms;波动<30ms;0 ACTION REJECTED |
-| E96 | 五泛化维度分解评测+论文消融定稿(1.0 GPU·天,复用 I-53 内部协议) | 论文 C1/C2/C3 证据链 | 未见物品/干扰物维度 +8pp;消融表完整 |
+| E97 | 干涉图谱诊断:8 族梯度余弦矩阵+族重划建议(0.5 GPU·天) | 容量分配设计依据 | ≥25% 跨族任务对 cos<0.3;图谱呈族块状 |
+| E98 | TMoE 组装与对照:全量 BC / TMoE / 家族独立 / 单 LoRA(3.0 GPU·天) | 论文 C4a(干涉图谱+结构化容量) | 平均 +3pp;干涉 top-20% 对 +5pp;指令增广路由一致率>95% |
+| E99 | SRP:g* 提取+伺服头+Shift×Lag 回放+T_a=1 压测(2.0 GPU·天) | 论文 C4b(反射层,本轮押注) | 回放纠偏 −40%;人为干扰 +5pp;静态 ±1pp;伺服头 <20ms、P99<200ms |
+| E100 | OBJ-Anchor:锚库+检索消融+未见物品分解(0.5 GPU·天) | 推理时小样本泛化 | 命中>80%;未见物品 +4pp(零训练) |
+| E101 | FSP:格子补丁+合并门+离线退路(1.5 GPU·天) | 训练时小样本补丁 | 最弱格 +8pp;全域回退<1pp |
+| E102 | 五组件组合阶梯:R30 底座→+TMoE→+SRP→+OBJ-Anchor→+FSP(2.0 GPU·天) | 叠加性与论文证据链 | 阶梯单调不减;总叠加 ≥+5pp |
 
-优先级:E91→E92→E93 为 P0 主线(奖励重标注即增强);E94/E95 为 P1;E96 随榜单/runs 公开后补充外部对照。
+优先级:E99(SRP)为 P0 主线;E97→E98 为 P0 副线(诊断先行);E100/E101 为 P1;E96/E102 汇总入论文(《Reward-Annotated Demonstrations...》扩为双贡献,或反射层独立成文《Chunked Policies Need Reflexes》)。
 
-## 9. 风险登记簿 v30(增量,继承 R29)
+## 9. 风险登记簿 v31(增量,继承 R30)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-SAR-1 官方步骤分口径未完全公开**(仅 T00 示例+Feishu 规则手册) | 校准过拟合假设口径 | 规则手册逐条核对+榜单/runs 公开后二次回归;退路:仅 success+单调进度奖励 |
-| R-SAR-2 精细任务(ZipUp/SpellRobot)9 阶段拟合差 | 标注噪声 | 任务族聚类子阶梯;退路:全局阶梯 |
-| R-SAR-3 VLM 1fps 遗漏瞬时阶段 | 标注漏检 | 状态机优先+事件插值;退路:降置信门 |
-| R-DCP-1 VLM 画面捷径(背景/桌面纹理) | 验证器偏见 | 背景随机化+对抗探针集;退路:纯状态机 |
-| R-DCP-2 人为干扰场景状态机误报 | 奖励错误 | 场景条件化 σ(视觉自动降权);退路:人工干扰场景仅用真值回放校验 |
-| R-DFW-1 无自有 G1/真机时长不足 | 飞轮断链 | 纯离线路线(E93 零真机);退路:测试时段回收数据 |
-| R-DFW-2 HER 噪声污染 buffer | 策略退化 | 分诊门+5% 人工抽检;退路:关闭 HER |
-| R-AWR-1 AWR 增益不足(β 敏感) | C1 落空 | β 调度+w_max 裁剪;退路:IQL 或纯加权 BC |
-| R-INF-1 共享后端延迟抖动损害可信度 | 结果可信度扣分 | 异步 chunk 流水线;退路:每端口独立进程(内存换稳) |
-| R-INF-2 规则对自采/外部数据合规边界未确认 | 参赛资格风险 | 报名时向 challenge_support@unitree.com 书面确认;退路:仅官方数据集 |
-| R-INF-3 obs 键集过大传输延迟 | 延迟波动 | 最小键集消融;退路:240×320 降采样 |
-| 继承 R29 风险(R-GPAL/BRF/JTC 系列随冻结转入赛后档案) | — | 保持原有退路文档 |
+| R-TMOE-1 路由依赖语言措辞 | 指令改写时路由漂移 | 指令增广×3 训练+一致性门(E98);退路:任务指纹(高位首帧+语言联合路由) |
+| R-TMOE-2 族划分与干涉结构不匹配 | TMoE 增益缩水 | E97 数据驱动重划;退路:M=4 粗粒度 |
+| R-TMOE-3 干涉弱于 A124 | E97 拒绝 | TMoE 降级为分析论文,资源转投 SRP;全量 BC 兜底 |
+| R-SRP-1 伺服与 chunk 振荡 | 轨迹抖动/可信度扣分 | 限幅+死区+阶段门控+冲突自检;退路:全程关闭伺服(纯 VLA) |
+| R-SRP-2 g* 判定噪声 | 偏移标签偏差 | DCP 高置信帧+跨 episode 中值统计;退路:仅 approach 阶段伺服 |
+| R-SRP-3 延迟超预算 | 可信度扣分 | <26M 头+T_a=1 压测(E95 复测);退路:T_a=2(隔步修正) |
+| R-SRP-4 干扰物误锚定 | 伺服被吸走 | VLA 锚点+语义门(指令物品类别校验);退路:干扰物场景关闭伺服 |
+| R-FSP-1 自采数据合规未确认 | 参赛资格 | R-INF-2 书面确认前只跑离线退路(困难帧重加权) |
+| R-FSP-2 合并灾难性遗忘 | 全域回退 | 回退门<1pp+混合比≤0.05;退路:不合并,按格子门控推理 |
+| R-OBJ-1 检索错误传染 | 未见物品恶化 | τ_ret 阈值门+回退原指令;退路:关闭改写 |
+| R-COMB-1 三层叠加交互不可预测 | 整体退化 | E102 阶梯消融,逐组件可单独关闭 |
+| 继承 R30 风险 | — | R-SAR/DCP/DFW/AWR/INF 系列全部继承 |
 
 ## 10. 本轮结论
 
-**一句话押注**:押注「奖励重标注即增强」——用与官方得分点满分 100 口径对齐的 SAR(状态机+VLM 双通道估计、势函数式抗刷分)把官方 32k 成功演示离线重标注为带稠密步骤奖励的轨迹,再以零真机成本的 AWR 离线强化,同时拉动成功率与步骤分,并直接构成论文核心贡献《Reward-Annotated Demonstrations》。
+**一句话押注**:押注「SRP 伺服反射层」——在 VLA 的 K=16 开环 chunk 之上叠加 20ms 级、DCP 阶段门控的腕部视觉伺服残差,用官方成功演示「抓取时刻 EE 位姿」反推偏移做零标注监督,同时命中人为干扰维度、approach/align 精度步骤分、以及「声明 1 内部 16」的接口级可信度三处痛点;TMoE(干涉图谱→家族 LoRA,参数层)与 FSP/OBJ-Anchor(格子补丁+检索锚定,数据层)作为两翼,三层正交、即插即用、可分别写成论文贡献。
 
-**最大风险**:官方步骤分口径(得分点定义)未完全公开,权重校准可能过拟合我们对 T00 示例与规则手册的解读,E92 的 ALIGN>0.9 门外还须防「对齐了错误口径」;AWR 的 +6pp 假设依赖重标注质量,若状态机一致率跌破 90%,advantage 噪声将放大而非改善策略。**可观测前兆**:E91 人工抽检一致率<90%;E92 对抗探针下验证器 Pearson 骤降;E93 AWR 不敌 BC;E94 伪正样本率>5%。退路:口径不确定时 SAR 退化为「success+单调进度」保守版;AWR 退化为加权 BC;DFW 退化为纯离线+测试时段回收;R28/R29 底座继续兜底。
+**最大风险**:①E97 若干涉弱于 A124,TMoE 主张落空(退路:分析论文+资源转投);②SRP 的 g* 判定噪声与伺服-chunk 振荡会直接伤害「静态任务无损害」门(A128 ±1pp),门控与限幅参数需要在回放里扫参,而非真机上试错;③自采小样本合规(R-INF-2)未确认前 FSP 只能跑离线退路。**可观测前兆**:E97 干涉图谱无块状结构;E99 回放纠偏 <20%(伺服头欠拟合信号);E98 路由塌缩因子>2;E101 全域回退>1pp。退路:SRP 关闭即回到 R30 主线(SAR/DCP/DFW/AWR 全部独立成立);TMoE 降级为分析论文;FSP 离线重加权兜底。
+
+**信息来源**(检索日期均为 2026-12-11):
+- 官网首页/挑战赛/排行榜:https://unibot.unitree.com(index/challenges/leaderboard.html)——官方定位语「单模型多任务」、榜单仍 Coming Soon、32 任务/32000 eps/169h、T00 得分点满分 100
+- 提交接口:https://github.com/unitreerobotics/unibot_submission——README 全文复核,T_a≥1 可声明、每步 meta.token、双环境变量、msgpack/websockets 栈
+- 数据集:https://huggingface.co/datasets?author=unitreerobotics&search=Dex1——32 个 G1_Dex1_* 任务子集全部在线
+- 官方自研:https://huggingface.co/unitreerobotics——UnifoLM-WLA-1.0-Base(model card 空)、WMA-0、ER-1/ER-Flow、VLM-Base;WBT_SMPL V3.0 持续更新
+- U-LAG:https://arxiv.org/abs/2510.02526(执行中目标重定向+Shift×Lag 压力测试)
+- DeltaForge:https://arxiv.org/abs/2611.11856(post-hoc MoE VLA,SVD 共享结构合并)
+- GrowMoE:https://arxiv.org/abs/2612.08445(VLA 动作头逐层 MoE+在线 RL)
+- 其余:F165 Active Observation(2611.30658)/DiffusionVS(2606.19397);F166 AM-TEC(2612.07450)/W-MoE(2612.11015);F167 Pose-Robust Few-Shot VLA(2611.24360)/soft-prompt few-shot(2609.11310)
+- 榜首成功率 <30%:仍为用户提供口径(F152),官方榜单未公开
 <!-- IDEA:END -->
