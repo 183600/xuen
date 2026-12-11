@@ -529,11 +529,11 @@ def _parse_workspace(value: Any) -> str:
             A stripped string representing the workspace path.
 
     Raises:
-        ValueError: workspace 是 list/dict/bytes/set 等结构化值时——
-            str() 只会得到 Python repr（"[]"、b'ws'、{'ws'}），运行期
-            会创建名为 "[]" 的目录，必须带字段名报错。
+            ValueError: If the value is a structured (list/dict) or
+                non-text (bytes/set) YAML type: str() 只会得到 Python
+                repr（如 "[]"、"b'ws'"），必须带字段名报错。
     """
-    if isinstance(value, (list, dict, tuple)):
-        raise ValueError("workspace 必须是字符串")
     _reject_non_text(value, "workspace")
+    if value is None or isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
     return str(value).strip()
