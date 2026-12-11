@@ -522,10 +522,13 @@ def find_config_path(path: Optional[str] = None) -> str:
 def _parse_workspace(value: Any) -> str:
     """Parse workspace config value to a string.
 
-    Args:
-        value: The raw config value for workspace.
+     Args:
+         value: The raw config value for workspace.
 
-    Returns:
-            A stripped string representing the workspace path.
+     Returns:
+             A stripped string representing the workspace path.
+
     """
+    if isinstance(value, (list, dict)):
+         raise ValueError("workspace")
     return str(value).strip()
