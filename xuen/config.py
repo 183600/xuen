@@ -528,7 +528,9 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
+    # list/dict（缩进写错）与 bytes/set（!!binary / !!set）都不是路径：
+    # str() 只会得到 Python repr（如 "[]"、b'ws'），必须带字段名报错。
+    if isinstance(value, (list, dict, tuple)):
         raise ValueError("workspace 必须是字符串")
+    _reject_non_text(value, "workspace")
     return str(value).strip()
