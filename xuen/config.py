@@ -529,6 +529,7 @@ def _parse_workspace(value: Any) -> str:
              A stripped string representing the workspace path.
 
     """
+    _reject_non_text(value, "workspace")
     if isinstance(value, (list, dict)):
          raise ValueError("workspace")
     return str(value).strip()
