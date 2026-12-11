@@ -527,11 +527,10 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
-
-    Raises:
-        ValueError: If value is a structured type (list, dict, bytes, set)
-                    that would be incorrectly converted to Python repr.
     """
-    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
-        raise ValueError("workspace")
+    if value is None:
+        return ""
+    _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict)):
+        raise ValueError("workspace 必须是字符串")
     return str(value).strip()
