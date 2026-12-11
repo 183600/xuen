@@ -350,10 +350,7 @@ def _config_dict_to_obj(raw: Any) -> Config:
     rounds = _parse_rounds_config(_mapping_section(raw, "rounds"), "rounds")
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
-    raw_workspace = _config_value(raw, "workspace", "")
-    if not isinstance(raw_workspace, (str, int, float)):
-        raise ValueError("workspace")
-    workspace = _parse_workspace(raw_workspace)
+    workspace = _parse_workspace(_config_value(raw, "workspace", ""))
     cfg = Config(
         extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
@@ -531,4 +528,6 @@ def _parse_workspace(value: Any) -> str:
     Returns:
             A stripped string representing the workspace path.
     """
+    if isinstance(value, (bytes, bytearray, list, dict, set, frozenset)):
+        raise ValueError("workspace 必须是字符串")
     return str(value).strip()
