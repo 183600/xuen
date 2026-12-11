@@ -231,324 +231,341 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F148 继承 R1–R26;本轮新增 **F149–F155**(检索日期 2026-12-11,来源链接全列于 §0.1)。**重大更新**:排行榜与运行记录页上线(F149/F150,F147 退役);challenges 页首次程序化列出全部 32 任务(F151)。
-- **内部事实**:F77–F84 是内部探针/模拟结果;引用时标注「内部」。
-- **工作假设→事实/强推断的迁移**:「榜首成功率<30%」升级为**事实**(F149:29.7%);「头部未系统采用记忆/诊断/流匹配/主动感知/显式组合」升级为**基于公开模型谱系的强推断**(F149 表第 5 列;赛事未披露参赛配置,引用时标注「推断」)。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R26;本轮记 **R27**。
-- **计数**:R26 活跃 40(P0 9,P1 30,P2 1);本轮新增 **I-50 ASK-OS(P1)**;接口升级 I-46/I-48/I-49;活跃 **41 项**(P0 9,P1 31,P2 1);冻结 2 项(I-22/I-27)维持。
-- **本轮主线**:R17 补「最难的 5 厘米」(VSD)+数据榨取(DQC)+语义先验(CSR);R18 叠加 I-41 DOCA;R19 叠加 I-42 MPC-DOCA;R20 叠加 I-43 VAST;R21 叠加 I-44 SWARM-VAST;R22 叠加 I-45 ADAPTIVE-VAST;R23 叠加 I-46 GDV(ICD+HSG+DSS);R24 叠加 I-47 VCM(MUM+CGD+NTC);R25 叠加 I-48 RTC;R26 叠加 I-49 MDF(LTM+IDX+BiFM);R27 叠加 **I-50 ASK-OS——AIE(主动交互四通道)+SCoG(技能组合图+步分感知排序)+UOS(具身操作系统壳)**,三模块是 L0/L1 内能力插件、UOS 是十层链的壳,不新增降级层与触发器类型,外部契约不变,与 R18–R26 正交叠加不推倒重来。
+- **外部事实**:F1–F155 继承 R1–R27;本轮新增 **F156–F166**(检索日期 2026-12-11,来源链接全列于 §0.1)。**本轮三个重大更新**:①参赛手册本轮可完整渲染(F161:32 任务×10 次、5 类泛化各 2 次、180 s 超时判失败并计步骤分、三键排序、另设不计分单任务测试通道);②数据集首次完整内部量化(F156–F159:**33,276 episodes / 18,282,246 帧 / 169.28 h**,每任务**同时含成对关节与末端监督**,action↔state 差值 L1 量级已测);③提交契约证实 **`control_space` 可选 `joint`**(F160),「关节空间控制」是零契约改动的开关而非路线赌注。
+- **内部事实**:F77–F84 是内部探针/模拟结果;F156–F159 是本轮对公开 HF 数据的内部审计(标注「内部审计」);其余为外部一手来源。
+- **工作假设→事实/强推断的迁移**:「榜首成功率<30%」维持事实(F149:29.7%);「失败 run 烧满 180 s 并计部分步分」由推断升级为**机制事实**(F161);「头部未系统采用恢复/关节空间/形态预训练」维持**基于公开模型谱系的强推断**(F149/F162/F163 对照,标注为推断,赛事未披露参赛配置)。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R27;本轮记 **R28**。
+- **计数**:R27 活跃 41(P0 9,P1 31,P2 1);本轮新增 **I-51 SRJ-Kernel(P1)**;接口升级 I-46/I-48/I-49/I-50;活跃 **42 项**(P0 9,P1 32,P2 1);冻结 2 项(I-22/I-27)维持。
+- **本轮主线**:R17 补「最难的 5 厘米」+数据榨取+语义先验;R18 DOCA;R19 MPC-DOCA;R20 VAST;R21 SWARM-VAST;R22 ADAPTIVE-VAST;R23 GDV(ICD+HSG+DSS);R24 VCM(MUM+CGD+NTC);R25 RTC;R26 MDF(LTM+IDX+BiFM);R27 ASK-OS(AIE+SCoG+UOS);R28 叠加 **I-51 SRJ-Kernel——SAFE-RBK(风险感知回滚 + 安全锚点 + 原子纠正)×JAE(关节空间导出 + FK/TCP 辅助 + per-group 损失 + 组别归一化)×JKP(形态条件化动作 tokenizer 预训练 + 失败先验 critic)**。三个模块分别改「失败之后的行为」「动作空间」「训练分布」,**不新增降级层与触发器类型**(SAFE-RBK 复用 R26 IDX 的风险因子出口与 R27 SCoG 的技能失败事件),外部契约不变,与 R17–R27 正交叠加不推倒重来。
 
-### 0.1 本轮新增外部事实(F149–F155)
+### 0.1 本轮新增事实(F156–F166)
 
 | 编号 | 事实 | 来源与检索日期 |
 |---|---|---|
-| **F149** | **排行榜已上线**:8 队入榜,按总平均成功率→步骤分排序(与手册 F144 一致);榜首 MolmoAct2/DexHacker **29.7%/39.0**,WALLOSS-0.5 28.5/38.9,DreamZero 27.9/37.9,Spirit-v1.5 25.9/34.4,DM0 23.5/31.7,PI-0.5 22.8/30.6,GigaBrain-0 22.6/29.5,GR00T N1.5 20.5/28.1;**步骤分/成功率比率全榜稳定 1.31–1.37**(反推:若成功 run 记满步分,失败 run 平均拿 ~13% 步分,推断);详情页 32 任务视频均为「测试视频占位」 | https://unibot.unitree.com/leaderboard.html(经 r.jina.ai 渲染)· 2026-12-11 |
-| **F150** | **运行记录页已上线**:256/256 条=8 队×32 任务,支持按用户/模型/任务筛选;抽样任务级数据:MolmoAct T05 DisconnectEthernet 21.3%/28.0、T30 RemovePinnedNote 33.8%/44.3;WALLOSS T09 ToolboxStorage 24.0%/32.7;PI-0.5 T10 PlugCharger 26.1%/35.0;DM0 T18 PackBag 31.4%/42.3;DreamZero T18 PackBag 28.5%/38.7;GigaBrain T08 OrganizeBookshelf 25.3%/33.1、T18 PackBag 21.2%/27.7;页脚仍标「即将发布」(全量日志/视频未放) | https://unibot.unitree.com/runs.html(经 r.jina.ai 渲染)· 2026-12-11 |
-| **F151** | **challenges 页首次程序化列出全部 32 任务**:T01 挂杯子 HangCup…T32 针管转移液体 SyringeWaterTransfer,每任务中英描述+官方演示视频 URL(`tasks_v2/<task>/video_0.mp4?v=2026-07`);关键描述举例:T18 PackBag=「把文具盒放进书包并拉上拉链」(两段组合)、T09 ToolboxStorage=「收纳+锁箱」、T22 SpellRobot=拼 robot、T24 ConveyorSorting=传送带上动态取放;T00「得分点(满分 100)Scoring Steps」区块存在但内容未渲染(继续人工依赖);提交流程=邮箱注册(challenge_support@unitree.com)→提交模型(profile 页)→预约测试时段→平台自动连接自部署 API→自动计分实时上榜 | https://unibot.unitree.com/challenges.html(经 r.jina.ai 渲染)· 2026-12-11 |
-| **F152** | HF 集合复核:恰好 32 个 `datasets/unitreerobotics/G1_Dex1_*` 集合链接(G1_Dex1_Dataset/G1_Dex1_DiverseManip 仅出现在页面正文,不是集合条目)——F145(32 任务数据集、~1k episodes/任务、总 32k/169h)维持 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset · 2026-12-11 |
-| **F153** | GitHub unibot_submission 复核:`pushed_at=2026-08-21`,README 无更新——F146(PolicyService/websockets/msgpack、metadata 契约、token 双校验、N 连续端口、每步延迟+动作统计规律计入可信度)维持 | https://github.com/unitreerobotics/unibot_submission + api.github.com/repos/unitreerobotics/unibot_submission · 2026-12-11 |
-| **F154** | 任务 wiki 表格(UniBot-V1 Challenge Tasks)经 r.jina.ai 渲染仍不可得(CAPTCHA/未加载提示,仅返回空表格壳);参赛手册仍只渲染第 1–2.1 章——T00 得分点与各任务泛化细则维持人工依赖 | https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg(经 r.jina.ai)· 2026-12-11 |
-| **F155** | 三条灵感线学术原语(arXiv API,12 篇):**技能组合**——NavRelay 技能切换决策+跨切换状态保持(2612.10984)、DexIC 人形世界模型技能组合+静态检查技能注册表(2612.01123)、Demonstration-Free 参数化技能组合(2611.25462)、DexArena 长时程灵巧基准(2611.02629)、HUMANO 人形 loco-manip 基准(2611.41337);**主动交互**——Active Interaction-Aware MPPI ego 条件化生成预测(2608.21400)、EvoLife 混合动作空间 act/ask/remember+持久记忆(2610.39446)、DexTacHIL-RL 人扰干预训练(2612.05756)、Old Experience New Lessons 自主 rollout 重标注(2611.24273);**机器人操作系统**——ROS 2 确定性执行轻量协调(2611.26676)、BehaVerify 行为树 LTL/CTL 形式验证(2611.22403)、类型化计划正确性边界(2611.12654) | export.arxiv.org API · 2026-12-11 |
+| **F156** | **数据集总量首次精确量化(内部审计,32/32 任务全覆盖)**:HF 集合恰 32 个 `unitreerobotics/G1_Dex1_*` 数据集,逐个读取数据集 API 与 rows 端点,合计 **33,276 episodes、18,282,246 帧、169.28 h**(30 fps);F145 的「~32k episodes / 169 h」由近似升级为精确值 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset + 各数据集 API/rows 端点 · 2026-12-11 |
+| **F157** | **单任务平均 episode 长度分布(内部审计)**:最短 **186.54 帧 / 6.22 s(HangCup)**、中位 **487.46 帧 / 16.25 s**、最长 **1127.01 帧 / 37.57 s(ToolboxStorage)**;→ ①回滚的时间与步数预算可精确算:中位 episode 仅约 487 步,一次 30 步回滚约占 6%;②长时程任务才需要多次恢复;③chunk=2 的动作分块在中位长度下收益有限,在长任务上更大 | 同 F156 · 2026-12-11 |
+| **F158** | **数据同时含成对关节与末端监督(内部审计)**:action 字段含 `left/right_arm`(各 7 关节)、`left/right_ee_pose_gripper_base|torso`(6 维位姿)、`left/right_gripper`、`pivot`、`lower_body`;observation.state 含 `state_d435`、`recomputed_ee_valid` 等;→ ①可构造**关节↔末端一致性子集**做自监督/一致性正则;②末端位姿带有效性掩码(可训回归掩码,避免无效帧污染);③关节动作本身就是原生执行量,末端标签可作辅助监督而**不必经 IK 反解** | 同 F156 · 2026-12-11 |
+| **F159** | **action↔state 差值量级(内部审计,first-rows 全量)**:关节 L1 均值 ≈ **0.02**、末端位置 L1 ≈ **0.006 m**、末端旋转 L1 ≈ **0.03 rad**、夹爪 L1 ≈ **0.03**(FruitCollection 达 0.15);→ ①动作与状态近乎同帧对齐,「下一状态−当前状态」可作相对关节目标与**滑移检测**信号;②state 里带有上一动作的影子,做恢复决策时须以 **action 而非 state 为权威** | 同 F156 · 2026-12-11 |
+| **F160** | **提交契约允许关节空间导出**:环境变量 `UNIBOT_CONTROL_SPACE=joint|ee`;`example/run_client.py` 显示服务端 metadata 含 `control_space`、`action_chunk_size`、`image_resize`、`obs_delta_indices`;策略服务为 websocket+msgpack+JPEG,token 双校验,每步延迟被计时;→ 切到 joint 是**零契约改动**的一次性开关,部署端无 IK 环节 | https://github.com/unitreerobotics/unibot_submission(README + example/run_client.py + example/run_server.py) · 2026-12-11 |
+| **F161** | **参赛手册本轮可完整渲染(中/英双版)**:32 任务×每任务 **10 次**(5 类泛化各 2 次);**单次上限 180 s,超时判失败并计步骤分**;排序三键=总平均成功率→总平均步骤分→**提交日期较早**;**仅通才赛道计入排名**,另设**不计分的单任务测试通道**;支持邮箱 challenge_support@unitree.com;→ ①「失败也烧满 180 s」是机制事实(恢复有直接价值);②每轮消融有合规的低风险试验通道 | 中文手册 `docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh` + 英文手册 `docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh` · 2026-12-11 |
+| **F162** | **SafeLoop(arXiv 2609.26313,IROS 2026)权重与代码已公开**:HF `Jaqen0-0/SafeLoop`(Apache-2.0)含**风险预测头**(当前身体/物体风险,Qwen2.5-VL-3B 多任务头)、**三动作决策头**(`noop` / `record` / `rollback`)与初始化头;仓库 `Loule0-0/SafeLoop` 有 `release/safeloop` 分支、权重下载脚本(带 SHA256 校验)与在线训练配方;→ 风险头与回滚决策头的**初始化权重可直接白嫖**,不必从零训 | https://huggingface.co/Jaqen0-0/SafeLoop + https://github.com/Loule0-0/SafeLoop · 2026-12-11 |
+| **F163** | **RoboMorpher(arXiv 2611.24816)给出完整关节空间训练配方与同构数据格式**:①**形态条件化动作 tokenizer**:MorphGen 生成 **40,000,000** 个 URDF×1 状态,前向运动学给连杆位姿,tokenizer 以**重建关节角 + 连杆位姿**为训练目标(默认 300 epoch,脚本明确 `--num-robots 40000000 --states-per-robot 1`);②策略阶段**冻结 tokenizer**,由图像/语言/机器人状态预测离散动作 token,再在连续空间精修;③导出格式与 UniBot 同构:**每臂 7 个关节槽 + 1 个夹爪槽 + 有效性掩码**,LeRobot v3,默认 `action_type=joint`;④部署端一次执行 50 行动作(可调 chunk) | https://arxiv.org/abs/2611.24816 + https://github.com/robomorpher/RoboMorpher(README/脚本) · 2026-12-11 |
+| **F164** | **RoboFAC(arXiv 2505.12224)提供成规模失败知识且许可宽松**:数据集 `MINT-SJTU/RoboFAC-dataset`(**MIT**)**9,440 条错误轨迹、78,623 条失败问答、16 任务、1,282 条成功参考轨迹**,含失败原因判定与纠正建议;→ ①这是目前唯一成规模的「失败」监督源(UniBot 数据 33,276 条全为成功演示);②MIT 允许商用训练;③域差必须以「**仅作先验/辅助损失、测试时零外部依赖**」的方式使用 | https://huggingface.co/datasets/MINT-SJTU/RoboFAC-dataset + https://arxiv.org/abs/2505.12224 · 2026-12-11 |
+| **F165** | **异构关节组须用 per-group 误差而非总 MSE**(arXiv 2606.00253):把不同量纲/不同组的关节(臂 7 维、夹爪 1 维、pivot、lower_body)合并成单一 MSE,大尺度组会主导梯度;→ 直接支持本轮把损失与归一化**按组**做,而不是沿用主流做法 | https://arxiv.org/abs/2606.00253 · 2026-12-11 |
+| **F166** | **相邻工程原语核实**:①**CARE**(`github.com/xiaojunlan/care`,代码公开,RoboTwin 2.0)——经验引导的**原子纠正动作**执行;②**GRASP 2610.23123**——关节空间 flow 匹配 + FK/TCP **训练期**先验,**部署免 IK**;③**Kinematics-Aware Diffusion Policy 2512.17568**——用臂上 3D 点集统一任务/观测/动作空间,运动学先验注入扩散,执行端优化式全身 IK;④**CRISP 2509.06819**——轻量柔顺笛卡尔/关节空间控制器(可承接「命令突变」的柔顺化);⑤**RoboSynChallenge 2612.10786**——统一关节空间转换 + 多任务预训练(29,002 轨迹);⑥**EdgeWAM 2612.08581**——一步式世界动作模型(低算力);⑦**RoboAda 2611.30209 已撤稿**,不作为依据 | 各 arXiv abs 页 + github.com/xiaojunlan/care · 2026-12-11 |
 
-## 1. 榜单头部分析(R27 新增重点)
+## 1. R28 视角下的榜单再解读
 
-### 1.1 八队画像与谱系推断(谱系列=公开同名模型特征,标注「推断」)
+### 1.1 三个杠杆的证据链
 
-| 排名 | 模型/用户 | 成功率 | 步骤分 | 谱系推断 |
-|---|---|---|---|---|
-| 1 | MolmoAct2 / DexHacker | 29.7% | 39.0 | MolmoAct(AI2)动作推理模型:深度+动作 token、动作分块(推断) |
-| 2 | WALL-OSS-0.5 / Generalist Robotics | 28.5% | 38.9 | WALL-OSS 开源具身多模态基础模型:MLLM+动作专家(推断) |
-| 3 | DreamZero / World Model Lab | 27.9% | 37.9 | 世界模型系:潜在想象/规划(推断) |
-| 4 | Spirit-v1.5 / VLAGO | 25.9% | 34.4 | 通用 VLA(推断) |
-| 5 | DM0 / Embodied AI Institute | 23.5% | 31.7 | 未披露通用 VLA |
-| 6 | PI-0.5 / RoboReasoner | 22.8% | 30.6 | π0.5 系:流匹配动作专家+网络数据共训(F148 已核 π0 2410.24164)(推断) |
-| 7 | GigaBrain-0 / xembody | 22.6% | 29.5 | 潜动作 VLA:网络视频潜动作预训练(推断) |
-| 8 | GR00T N1.5 / Humanoid Dynamics | 20.5% | 28.1 | GR00T 双系统:VLM 系统二+流匹配 DiT 系统一(推断) |
+| 杠杆 | 事实/推断 | 本轮机会 |
+|---|---|---|
+| **失败恢复** | F149:榜首仅 29.7% 成功 ⇒ 约 70% 的 run 以失败收场;F161:失败 run 仍烧满 180 s 并计部分步分;F149/F150:8 队无任何公开披露的在环恢复结构(推断) | 把「失败后继续耗尽时间」变成「检测→回滚→重试」,直接兑现失败 run 的剩余步分 |
+| **关节空间控制** | F160:`control_space` 可选 `joint`;F158:数据自带 7 维双臂关节动作 + 末端位姿 + 有效性掩码;F149:步骤分/成功率比率 1.31–1.37,接触精度是分数瓶颈(T10 插插头、T12 锁、T19/T23/T31 拉链、T32 针管) | 末端→关节的 IK 误差在接触任务上被放大;直接输出原生关节量可消掉这一误差项 |
+| **预训练** | F163:形态条件化 tokenizer 只需 40M 形态-状态对即可学到可迁移的关节先验;F145/F156:UniBot 只有 1 种形态(G1_Dex1)与 33,276 条演示;F164:失败知识在公开数据里几乎空白 | 用「形态先验 + 组别校准 + 失败先验」补样本效率,不额外采集数据 |
 
-### 1.2 四条瓶颈(数字来自 F149/F150,解读为本轮推断)
+### 1.2 为什么三者必须绑在一起(而非三个独立选项)
 
-1. **精度接触任务塌方**:榜首在 T05 拔网线仅 21.3%,PI-0.5 在 T10 插插头 26.1%——锁/钥匙(T12)、拉链(T19/T23/T31)、针管(T32)、试管(T13)族的接触动力学对模仿式 VLA 样本效率极低(R17 VSD「最难的 5 厘米」主题获实证)。
-2. **部分信用是未被优化的杠杆**:步骤分/成功率比率 1.31–1.37 全榜稳定;按「成功 run≈满步分」推断失败 run 平均只拿 ~13% 步分——把失败 episode 的已完成子技能(已取出的工具、已摆好的盘子)变现为步分(失败也计分,F144),是纯排序问题,不需要新能力。
-3. **失败无恢复结构**:端到端 VLA 一旦偏离即整段失败并烧满 180s;八队均无在环诊断/定向恢复披露(R26 IDX 仍是增量)。
-4. **双手与动态任务无专门承载**:T24 传送带(动态)、T27 堆碗(双手)在通用 VLA 中无解耦结构(R26 BiFM 增量)。
-5. **策略含义**:8 队密度低+实时榜+排序第三键=提交日期较早(F144)→「尽早提交首版、小步快跑、每轮消融走不计分的单任务测试通道」是零风险杠杆。
+- 只做**关节空间**:去掉 IK 误差,但**失败模式会变得更硬**——关节空间的错误命令会直接把机械臂送进碰撞或错抓,没有「末端目标错一点还能靠 IK 修」的缓冲;因此需要**回滚**(SAFE-RBK)兜底。
+- 只做**失败恢复**:回滚需要「知道刚才哪一步错了」和「回到哪里」——前者需要失败先验 critic(F164),后者需要精确的关节状态锚点(F159 证明 action↔state 近乎同帧,锚点可定义),而回滚轨迹本身要求**关节空间**的可规划性(F163 的 FK/连杆位姿)。
+- 只做**预训练**:形态先验提升的是平均精度,不改变失败后的行为分布;在 29.7% 的天花板上,失败端才是剩余 70% 的主要空间。
+- 三者形成闭环:**JKP 学得更准的关节先验 → JAE 让命令直接落在原生执行空间 → SAFE-RBK 在关节空间把失败姿态拉回可恢复锚点 → 恢复事件反哺 critic 与 tokenizer 的负样本**。
 
 ## 2. 算法名称
 
-**I-50 ASK-OS:Active-interaction × Skill-composition × Kernel-OS** —— 在 R26 MDF 基础上叠加三模块(L0/L1 内能力插件+十层链的壳):
-- **AIE (Active-Interaction Engine, 主动交互引擎)**:四通道+一个打分升级——①**主动干扰物处置** push_aside:IDX 归因=干扰 ∧ HSG 阻挡谓词 ∧ 白名单(T00 人工确认)→生成推挪 chunk(夹爪开度限速+CBF 过滤);②**主动视角** glance:遮挡/低置信触发 200ms 级 wrist(d435)/pivot 重定位 glance(F151 证实 pivot[7]/d435 目标位姿是原生动作通道),只在 chunk 边界时隙化;③**接触即传感** contact_probe:夹爪开度变化率+视觉微探查替代 F/T(假抓取确认、滑移预警);④**人扰信号-让位-续接**:升级 R25 被动协议——先 voice/光信号主动告知,让位,由 R26 LTM 情景断点续接;⑤**交互感知 Best-of-M**:干扰/人扰因子激活时,Best-of-M 的代价函数加入 ego 条件化的他者反应预测项(2608.21400 思想,轻量头 <20M)。
-- **SCoG (Skill-Composition Graph, 技能组合图)**:**离线挖掘**——32k 演示+32 条官方演示视频(F151)做变点分割+动作分段→聚类→类型化技能库 `τ=(pre_τ, eff_τ, P_τ, ctrl_τ)`(pre/eff 谓词映射 HSG 词汇表,P=参数 schema,ctrl=BiFM 条件化子策略);每任务组合图=演示序列投票的小 DAG;**静态验证**——BehaVerify 式 LTL(无死端/reset-free/谓词覆盖,DexIC 2612.01123 同思想);**在线组合器**(chunk 边界粒度,<5ms)——切换决策 σ(o)=argmax P(eff_τ|o,HSG,LTM)(NavRelay「何时切换」),跨切换状态保持=复用 R26 LTM,参数绑定 p~q(·|o,affordance)(CSR/R17 先验→未见物品);**步骤分感知排序**——`e_j/t_j`(单位时间期望边际步分)贪心+DAG 先序:先赚易得步分、高风险精确子技能置后;技能成败事件回流 IDX/LTM。
-- **UOS (UniBot Operating Shell, 具身操作系统壳)**:进程内轻量壳五件套——①**能力注册表+生命周期**:模块 m=(输入/输出能力,资源需求,WCET,健康探针),init/tick/热切换/kill 统一托管(R26 BiFM↔扩散双头热切换、十层链降级路由收编为 OS 服务);②**确定性执行器**:固定 tick+全序事件队列(2611.26676 式轻量协调)→同输入同行为,F146「动作统计规律」稳定可复现;③**零拷贝总线**:单帧解码/预处理一次、全模块共享只读(特性开关最后启用);④**per-port 命名空间与推理配额**:state=(port,episode_id) 键控(R26 LTM 键控设施化),每端口推理槽位公平队列,死局端口让出(承接 R26 Abort);⑤**遥测审计**:每步延迟/动作摘要+回放日志(对准 F146 可信度轴,并支撑「自家 rollout 重标注」的合规待定项,默认关闭)。
+**I-51 SRJ-Kernel: Safe-Recovery × Joint-space × Pretraining Kernel** —— 在 R27 ASK-OS 基础上叠加三模块(均为 L0/L1 内能力插件,不新增降级层与触发器类型):
 
-发布名仍为单模型 UniBot 追踪版本;训练增量:组合器(<50M)+交互预测头(<20M)+AIE 技能微调(在 BiFM 之上,官方数据+仿真注入),全部单模型合规;技能库与组合图是数据资产不是模型参数(≤10MB)。
+- **SAFE-RBK(Safe-Recovery Engine,安全锚点回滚引擎)**:把 R26 IDX 的「一致性/风险」因子出口与 R27 SCoG 的技能失败事件接到一个**动作级**恢复执行体上——①**风险头** `r(o)`(身体/物体风险,初始化权重取自 SafeLoop F162 的公开 checkpoint,Apache-2.0);②**三动作决策头** `{noop, record, rollback}`(与 SafeLoop 同构:record=把当前(关节,夹爪,场景快照)登记为安全锚点;rollback=沿关节空间规划路径回到锚点);③**锚点有效性校验**(目标物体位姿/夹爪状态与锚点一致才允许回滚,否则锚点作废);④**净步分闸门**:回滚消耗步数,只有 `E[回收步分] > E[损失步分]`(e/t 取自 R27 SCoG 的排序统计)才触发,否则宁可不动;⑤**原子纠正**(CARE 式)在锚点附近做一次局部纠正动作(微调抓取/偏移/重试),而不是整段重来。
+- **JAE(Joint-space Action Export,关节空间导出与组别校准)**:①**外部导出**:`UNIBOT_CONTROL_SPACE=joint`,部署端无 IK(F160);②**按组损失与按组归一化**:组 = {左臂 7, 右臂 7, 左夹爪, 右夹爪, pivot, lower_body},组内标准化 + per-group 误差(2606.00253,F165),小尺度组(夹爪/pivot)不再被大尺度臂组淹没;③**FK/TCP 辅助损失**:训练期用末端位姿标签(带有效性掩码,F158)做正运动学一致性监督(GRASP 式训练期先验,部署免 IK);④**关节空间安全投影**:关节限位/速度限幅 + 基于 FK 连杆胶囊的碰撞约束 + R18/R19 的 CBF 过滤,全部在关节空间完成;⑤**动作分块**沿用 R26 固定 2 步(chunk=2 对中位 episode 16 s 的收益有限,长任务上更值,F157)。
+- **JKP(Joint-Kinematic Pretraining,关节运动学预训练与失败先验)**:①**形态条件化动作 tokenizer**:输入 (形态描述, 关节序列),训练目标=**重建关节角 + 重建连杆位姿**(RoboMorpher 式,F163);语料=UniBot 33,276 条演示的成对 (关节, 末端) 监督(F158)+按需缩放的合成形态语料(MorphGen 式,预算内取 1–2M 对,不足则用真实语料为主);②**冻结 tokenizer 作为动作先验**:策略预测离散 token + 连续精修(离散-连续两段式,F163);③**失败先验 critic**:`C_φ(o, τ) → 失败原因`,以 RoboFAC 9,440 条错误轨迹(MIT)做**外部先验/辅助损失**(测试时零外部依赖,域差靠 UniBot 自造扰动样本微调,F164);④与 R26 BiFM 的流匹配头并行:tokenizer 提供离散先验,BiFM 提供连续分布,二者由 Best-of-M 打分合流(R23–R27 结构不变)。
+
+发布名仍为单模型 UniBot 追踪版本;训练增量:tokenizer(RVQ,<50M)+风险头/决策头(<30M)+critic(<20M)+组别校准统计(数据非参数),全部单模型合规;外部数据仅 RoboFAC(MIT)且只用于训练期先验。
 
 ## 3. 核心思想(十二句)
 
-1. **榜单证实了赛道结构(新)**:头部 8 队全是「公开基础模型+微调」,榜位差 ≈ 微调质量差;结构创新(记忆/诊断/解耦/交互/组合/OS)尚无人做——29.7% 的天花板不是模仿学习的极限,是「无结构的端到端」的极限。
-2. **步分分解出杠杆(新)**:比率 1.31–1.37 ⇒ 失败 episode 平均 ~13% 步分(推断);把「已完成子技能」先做且做稳(bank-first),把接触级高风险子技能放最后——同成功率下步分期望直接抬升,SCoG 的排序就是这个杠杆的执行器。
-3. **交互能力一直在动作空间里(新)**:pivot[7]/d435 目标位姿是 F151 证实的原生动作通道——「主动看一眼」零硬件成本;干扰物是可抓物体——「推开它」是合法动作(白名单闸);被动的代价 = 10 次评测中 4 次泛化场景(干扰物+人扰)的表现。
-4. **切换的难点是状态不是技能(新)**:NavRelay 的教训——技能切换的失败在「何时切+切换间丢状态」;SCoG 把状态保持外包给 R26 LTM(情景断点续接),把切换决策做成 chunk 级小模型,人扰让位后的续接由同一断点承载。
-5. **技能库是免费的(新)**:32k 成功演示+32 条官方视频(F151)就是教材;变点分割+聚类的统计挖掘不需要新标注;DSS 五原语(R23)自动成为注册表首批条目——组合器是对既有资产的重新组织,不是新训练大头。
-6. **静态验证兜住组合风险(新)**:组合图先过 LTL(无死端/reset-free/谓词覆盖,BehaVerify/DexIC 式)再上线;在线再配「回退端到端」出口——图不可满足即退回,十层链单调性不动(命题 81)。
-7. **操作系统是把义务变设施(新)**:F146 要求 N 端口「自管并发+状态隔离」——UOS 把它做成命名空间+配额;F146 记录「延迟与动作统计规律」——UOS 用确定性执行器让它稳定;每轮新增模块的集成成本从线性变注册制。
-8. **零拷贝是可信度分的系统层解法(新)**:帧解码/预处理全模块共享一次,单步增量延迟目标 −30%(A98),配合 R26 固定 2 步采样,把延迟方差从「模型选择」升级为「体系性质」。
-9. **交互感知打分(新)**:干扰/人扰激活时,Best-of-M 的代价从「任务代价」换为「任务代价+他者反应预测」(ego 条件化,2608.21400 思想)——推干扰物前先预测它会怎么动,这在「干扰物=可动物体」的场景里是免费的安全性。
-10. **合规三闸(贯穿)**:推干扰物=T00 披露前默认关闭+白名单;自提升(rollout 重标注)=书面确认前关闭;跨 episode 记忆=R26 闸维持;UOS 不改 PolicyService 外部契约——把所有合规灰区放在事前闸门后面。
-11. **十层链不膨胀(贯穿)**:ASK-OS 不是新降级层;AIE 复用 R26 语义级触发器的因子出口,SCoG/UOS 是 L0/L1 内插件与壳;约束集单调性(命题 74/78)保持。
-12. **训练期创新延续(贯穿)**:组合器与交互头是训练增量,数据全部来自官方 32 任务数据集+官方视频+仿真注入;「重训即合规」(R26 已确立)。
+1. **榜上天花板不是模仿极限,是失败端极限**:29.7% 成功率 ⇒ 70% 的 run 是失败(F149);失败 run 仍烧满 180 s(F161)——把失败后那 60–150 s 的「惯性消耗」变成分数,是与头部 8 队差距最大的结构性空间(推断:8 队均无公开恢复结构)。
+2. **回滚必须按分数经济性决策**:回滚花步数,直接违反「步分也算钱」的排序第二键;因此恢复的触发条件不是「风险高」而是「**净步分为正**」——R27 SCoG 的 e_j/t_j 统计正好提供 e(恢复收益)/e(步分损失),两轮结构在这里咬合。
+3. **安全锚点必须是关节空间的**:F159 证明 action↔state 近乎同帧对齐、state 带上一动作影子 → 恢复的权威状态取 action;F158 证明动作是 7 维原生关节量 → 锚点=(q, g) 可精确登记与精确回到,不必经末端插值近似。
+4. **关节空间出口是契约允许的零成本开关**:F160 明确 `control_space=joint` 可选,metadata 里 control_space 会被服务端回显;这不是路线赌注,是一次环境变量 + 一个投影层的事。
+5. **接触任务上 IK 误差是主项之一**:F149 显示步骤分/成功率比全榜 1.31–1.37,说明「做了但没做对」的半成品很多;T10/T12/T19/T31/T32 全是接触/插入/拉链族,末端→关节的 IK 误差在这类任务上被放大到毫米级,直接输出关节量可消掉该项(命题 83)。
+6. **组别不等价,总 MSE 是错的**:F158 显示动作由异构组构成(臂 7 维 / 夹爪 1 维 / pivot / lower_body),F165 证明总 MSE 会让大尺度组主导梯度;按组损失 + 按组归一化是「免费」的结构修正,只需重算统计与损失,不动模型架构。
+7. **FK 是训练期监督,不是部署期负担**:GRASP 式(2610.23123)把 FK/TCP 先验只放在训练期,部署端免 IK;F158 的成对关节-末端监督使这一先验在 UniBot 上直接可用,不必引入 IK 求解器(避免 Kinematics-Aware DP(2512.17568)那种部署端优化式 IK 的延迟与不确定性)。
+8. **形态先验的价值在数据效率,不在泛化形态**:UniBot 只有 G1_Dex1 一种形态(F156),40M 形态语料(F163)对本赛道的直接收益是「正运动学一致性 + 关节先验的正则化」,不是跨形态泛化;因此预训练语料按算力预算缩放(1–2M 对),主力仍是 33,276 条真实演示。
+9. **失败监督必须借外源**:33,276 条全是成功演示(F156),「哪一步错了」没有标签;RoboFAC 提供 9,440 条错误轨迹 + 78,623 条问答(MIT,F164),用作 critic 的**外部先验**,再以 UniBot 自造扰动样本(错抓/错目标/滑移/碰撞/超时)微调到域内——测试时零外部依赖。
+10. **恢复不是只有回滚**:CARE(F166)的原子纠正(在锚点附近做一次局部纠正)比整段重来省步数;因此 SAFE-RBK 的动作空间是 {noop, record, rollback, atomic-fix},其中 atomic-fix 只在锚点附近且步分净收益为正时启用。
+11. **合规三闸延续**:外部失败数据(RoboFAC,MIT)只用于训练期先验,测试时零依赖并在训练日志声明;跨 episode 记忆与自家 rollout 重标注仍默认关闭(A99);回滚动作不改变外部契约、不引入人工介入,不触碰 T00 未披露项(恢复是「自己做」不是「改规则」)。
+12. **十层链不膨胀,训练期创新延续**:SRJ-Kernel 不新增降级层与触发器类型(SAFE-RBK 复用 IDX 因子出口与 SCoG 技能事件);JKP/JAE 是训练期与输出层改造;整体保持 R17→…→R27→R28 的正交叠加。
 
 ## 4. 形式化定义
 
-### 定义 25(主动交互引擎 AIE)——新增
+### 定义 28(安全锚点回滚引擎 SAFE-RBK)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `C = {push_aside, glance, contact_probe, signal_yield}` | 交互通道集 | 全部走 CBF-QP 过滤(R18/R19 L7) |
-| `g(c\|o) = idx_factor(o) ∧ allow(c, T) ∧ gate(o)` | 触发门 | idx_factor=R26 归因;allow=任务白名单(推挪通道);gate=置信/遮挡/时隙 |
-| `J_int(a) = J_task(a) + λ·E[Δreact_pred(a, env)]` | 交互感知代价 | react_pred=ego 条件化他者反应头(2608.21400);仅干扰/人扰因子激活 |
-| `glance: chunk 一次 200ms 级 pivot/d435 重定位` | 主动视角 | 仅 chunk 边界时隙;信息增益门:`ΔH(遮挡后验)>θ_g` |
-| `probe: 夹爪开度变化率 ẋ_g + 视觉微探查` | 接触即传感 | 假抓确认;替代 F/T(F145 无 tactile) |
-| `signal_yield → LTM 断点 → resume` | 人扰续接 | R25 协议升级;断点=R26 情景记忆 |
+| `r(o) ∈ [0,1]` | 风险头输出(身体风险 / 物体风险) | 初始化权重取自 SafeLoop(F162);在 UniBot 观测域上微调 |
+| `anchor = (q_a, g_a, z_a, t_a)` | 安全锚点:关节构型 + 夹爪开度 + 场景快照 + 时间戳 | 登记条件:通过 R26 验收且 IDX 一致性因子正常 |
+| `verify(anchor)`: `‖z_a − z_now‖ < ε_z` 且 `g_now` 与 `g_a` 语义相容 | 锚点有效性 | 不通过则作废(禁止盲目回滚) |
+| `g_dec(o) ∈ {noop, record, rollback, atomic_fix}` | 恢复决策头 | 前三动作与 SafeLoop 同构;第四项取自 CARE 式原子纠正 |
+| `ΔE = e_rec · P(recover) − e_cost` | **净步分** | e_rec/e_cost 取自 R27 SCoG 的 e_j/t_j 统计;`ΔE>0` 才允许消耗步数 |
+| `path = PlanJointPath(q_now → q_a)`: 关节空间插值 + 逐点 FK 碰撞检查 + 限位/限速 | 回滚轨迹 | 步数上限 `L_max = 30`(≈1 s @30 Hz) |
+| `B_rb ≤ 0.2 · N_ep` | 每 episode 回滚步数预算 | N_ep 为该任务 episode 长度(F157:中位 487 帧 ⇒ 预算 ≈97 步) |
+| `P_fail(o, τ) → c` | 失败原因 critic | RoboFAC 先验 + 自造扰动微调(F164) |
 
-### 定义 26(技能组合图 SCoG)——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| `τ = (pre_τ, eff_τ, P_τ, ctrl_τ)` | 类型化技能 | pre/eff=HSG 谓词;P=参数 schema;ctrl=BiFM 条件化子策略 |
-| `𝒯 = {τ_1..τ_m}, m ≤ 10` | 技能库 | 32k 演示+官方视频挖掘;DSS 五原语首批入库;聚类去重 |
-| `G_T = (V, E), E ⊆ V×V` | 任务组合图 | 演示序列投票的小 DAG;节点=技能实例 |
-| `LTL(G_T)`: 无死端 ∧ reset-free ∧ 谓词覆盖 | 静态验证 | BehaVerify 式;不通过即该任务退端到端 |
-| `σ(o) = argmax_τ P(eff_τ \| o, HSG, LTM)` | 切换决策 | chunk 边界执行;NavRelay 式;状态保持=LTM |
-| `p ~ q(·\| o, affordance(o))` | 参数绑定 | CSR/R17 先验→未见物品替换 |
-| `order = greedy(e_j / t_j) on topological(G_T)` | 步分感知排序 | e_j=技能期望边际步分,t_j=期望时长;成功率权重按排名规则第一键校准 |
-
-### 定义 27(具身操作系统壳 UOS)——新增
+### 定义 29(关节空间导出与组别校准 JAE)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `m = (cap_in, cap_out, res_m, wcet_m, health_m)` | 模块注册项 | 全部十层链模块+MDF+SCoG+AIE 统一注册 |
-| `exec = (tick_schedule, total_order(events))` | 确定性执行器 | 2611.26676 式轻量协调;同输入同输出序 |
-| `bus = ring_buffer(单写者, 多读者)` | 零拷贝总线 | 帧解码/预处理一次;特性开关最后启用 |
-| `ns = (port, episode_id)` | 命名空间 | F146 per-port 隔离设施化;LTM/IDX/SCoG 状态按 ns 键控 |
-| `quota(port) = 推理槽位公平队列` | 配额管理 | 死局端口让出(承接 R26 Abort);WCRT 与配额统一 |
-| `telemetry = per-step(延迟, 动作摘要) + replay log` | 遥测审计 | 对准 F146 可信度轴;自提升数据源(合规闸,A99) |
+| `A = (A^L_arm, A^R_arm, A^L_grip, A^R_grip, A^pivot, A^lower)` | 动作分组 | 组划分即 F158 的字段结构;组内语义不同,不可合并 |
+| `L = Σ_g w_g · ℓ_g(â_g, a_g)`, `ℓ_g` 为组内标准化后的误差 | **per-group 损失** | 替代总 MSE(2606.00253,F165) |
+| `s_g = (μ_g, σ_g)`, `μ_g, σ_g` 按组统计 | 按组归一化 | 与 RoboMorpher 导出的 `stats_masked.json` 口径一致(F163) |
+| `L_fk = Σ_t m_t · ( ‖FK(q_t) − p_t‖ + λ_ω · d_SO3(R(q_t), R_t) )` | FK/TCP 辅助损失 | `m_t` 为末端有效性掩码(F158 的 `recomputed_ee_valid`);仅训练期 |
+| `q_safe = argmin_q ‖q − q_raw‖² s.t. 限位/限速/CBF/碰撞(FK 连杆胶囊)` | 关节空间安全投影 | 沿用 R18/R19 的 CBF;碰撞在 FK 后验上评估 |
+| `control_space = joint` | 外部导出 | F160;部署端无 IK |
+| `chunk = 2` | 动作分块 | R26 固定;长任务收益更大(F157) |
+
+### 定义 30(关节运动学预训练与失败先验 JKP)——新增
+
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| `T_ψ(m, q_{t:t+K}) → z ∈ C^{L}` | 形态条件化动作 tokenizer | RoboMorpher 式;码本 2×2048(F163) |
+| `L_tok = ‖q̂ − q‖ + λ_p ‖FK(q̂) − p_link‖` | tokenizer 训练目标 | 重建**关节角 + 连杆位姿**,形态与状态成对 |
+| `z` | 离散动作先验 | 策略冻结 `T_ψ`,预测 token + 连续精修(F163 的两段式) |
+| `C_φ(o, τ) → c` | 失败原因 critic | RoboFAC 先验(MIT)+ UniBot 扰动样本微调;测试时零外部依赖 |
+| `L_total = L_pg + λ_tok L_code + λ_fk L_fk + λ_c L_critic` | 总损失 | 三项权重按组尺度与门控扫描(命题 85) |
 
 ## 5. 算法步骤
 
 ### 离线阶段(一次性)
 
 ```
-T1. 技能挖掘(E77a): 32k 演示 + 32 条官方视频 → 变点分割+动作分段 → 聚类(m≤10) →
-    类型化技能库(pre/eff 映射 HSG 词汇表, 参数 schema); 每任务组合图=序列投票;
-    BehaVerify 式 LTL 静态检查(无死端/reset-free); 不通过任务标记「退端到端」; 入版本 hash。
-T2. 组合器训练(E77a): chunk 级小模型(<50M), 监督=演示中的技能转移+参数绑定;
-    步分排序先验 e_j/t_j=演示统计; 成功率校准按排名规则(成功率优先)扫权; 入版本 hash。
-T3. AIE 技能训练(E77b): push_aside/glance/contact_probe 在仿真五泛化注入中训练(官方数据微调+CBF);
-    交互预测头(<20M, ego 条件化)用人扰片段+仿真合成训练; 人扰 signal_yield 续接回归(LTM 断点); 入版本 hash。
-T4. UOS 集成(E77b): 注册表/命名空间/确定性执行器先行, 零拷贝总线最后(特性开关矩阵);
-    N=2 端口并发回归(token 双校验+延迟统计); T4 投影一致性重跑+R26 证书复验; C_i 以新延迟实测更新; 入版本 hash。
-T5. 仿真注入(E78): 五泛化×消融(SCoG/AIE/UOS bus); 步分排序消融(bank-first vs precision-first);
-    AIE 误报/安全违规矩阵; E74–E76(R26) 全部复验; 入版本 hash。
-T6. 实机 A/B(E79): T18 PackBag(长时程组合)+T27 StackBowls(双手)+T26 PlugInEthernet(高精度)
-    ×10 次(含五泛化)×消融; 每步延迟均值/方差; 安全违规=0; 入版本 hash。
+T1. 形态 tokenizer 预训练(E80a,约 1.0 GPU·天):
+    语料 = 33,276 条演示的成对 (关节序列, 末端位姿+掩码) [F158]
+         + 合成形态语料(MorphGen 式,预算内 1~2M 个 URDF×1 状态,不足则纯真实语料)
+    训练 = 重建关节角 + 重建连杆位姿; 300 epoch 口径; 输出 epoch_*.pt + 每组 stats_masked.json
+    证书: 关节重建 MAE、连杆位姿误差、组别统计覆盖率; 入版本 hash。
+T2. 组别校准与损失重写(E80a):
+    按组重算 μ_g/σ_g(掩码口径) → 替换总 MSE 为 per-group 损失; 重算动作分块下的组内相关矩阵;
+    证书: 小尺度组(夹爪/pivot)梯度份额提升; 入版本 hash。
+T3. FK/TCP 辅助与关节空间投影(E80b):
+    训练期加 L_fk(掩码加权); 部署期加 q_safe 投影器(限位/限速/CBF/FK 碰撞);
+    证书: 投影前后动作差分布、越界率=0; 入版本 hash。
+T4. 恢复组件(E80b):
+    风险头 + 三动作决策头: 从 SafeLoop 公开 checkpoint 初始化(F162)→ 在 UniBot 观测域微调;
+    锚点登记/校验器; 关节空间回滚规划器(插值+FK 碰撞检查+L_max=30);
+    失败 critic: RoboFAC 9,440 错误轨迹预训练(MIT,F164)→ 用自造扰动样本(错抓/错目标/滑移/碰撞/超时)微调;
+    证书: 注入失败上的 AUROC、critic 原因分类准确率、锚点有效率; 入版本 hash。
+T5. 导出与对照(E80c):
+    同一权重分别以 control_space=joint 与 ee 导出; 8 个留出任务做 A/B(成功率/步分/延迟);
+    证书: joint 导出在留出集不劣于 ee −1pp 方可全局切换; 入版本 hash。
+T6. 注入与复验(E81): 五泛化×消融; 失败注入套件; E74–E79 全部复验; C_i 以新延迟实测更新。
+T7. 实机 A/B(E82): T05/T10/T12/T19/T32 ×10 次(含五泛化)×消融; token 双校验; 回滚执行验证。
 ```
 
-### 在线阶段(每控制步 ≈30Hz 主控;ASK-OS 增量位于 MDF/RTC 之内)
+### 在线阶段(每控制步 ≈30 Hz 主控;SRJ-Kernel 增量位于 MDF/RTC/ASK-OS 之内)
 
 ```python
-def ask_os_step(obs, v_des_seq, phase, srv, os_ctx):
-    \"\"\"
-    os_ctx ⊃ mdf_ctx(R26 全量: LTM/IDX/BiFM) ⊃ rtc_ctx(R25) ⊃ vcm/gdv(R24/R23); 另含
-        'uos':  UOSRuntime(registry, exec, bus, ns, quotas, telemetry),
-        'scog': SCoGState(当前图/当前技能/切换监控/参数绑定/步分预算),
-        'aie':  AIEState(视角门/白名单/信号状态/交互预测头),
-    \"\"\"
-    # 0. UOS tick: 确定性全序事件 + 零拷贝取帧(本步所有模块共享同一预处理)
-    frame = os_ctx.uos.bus.get(obs)                       # 解码/预处理一次(A98)
-    os_ctx.uos.tick(phase)                                # WCET 预算/配额检查
-
-    # 1. R25 RTC 全量前置 + R26 MDF(LTM 写入/读出, IDX 信号) 不变
+def srj_step(obs, v_des_seq, phase, srv, os_ctx):
+    """
+    os_ctx ⊃ uos/mdf/rtc/scog/aie(R27 全量) ⊃ srj:
+        'tok'  : 形态 tokenizer(冻结) + 每组统计
+        'rbk'  : SRBState(风险头/决策头/安全锚点/回滚预算/原子纠正库)
+        'crit' : 失败原因 critic
+    """
+    # 0. UOS tick(零拷贝取帧) + R25 RTC 前置 + R26 MDF 全量不变
+    frame = os_ctx.uos.bus.get(obs)
+    os_ctx.uos.tick(phase)
     pre = rtc_step(frame, srv, os_ctx.rtc_ctx)
     if pre.degraded: return pre
-    wm, epi = ltm_step(frame, os_ctx.mdf_ctx)             # reset() 清空, ns 键控
+    wm, epi = ltm_step(frame, os_ctx.mdf_ctx)
 
-    # 2. SCoG chunk 级组合器(chunk 边界才执行, 非每步)
-    if at_chunk_boundary():
-        state = (os_ctx.hsg, epi, os_ctx.scog.steps_banked)
-        nxt, params, goal = os_ctx.scog.compose(state)    # 切换决策+参数化+e_j/t_j 排序
-        if nxt is None: os_ctx.scog.fallback_e2e()        # 图不满足 → 回退端到端
-        else: os_ctx.bifm.set_intent(nxt, params, goal)   # 意图进流源头(R26 μ_k)
+    # 1. 失败先验: IDX 因子 + critic 原因(不改触发器类型,只取消费端口)
+    factor = os_ctx.idx.last_factor                 # R26 语义级触发器出口
+    cause  = os_ctx.crit(obs, wm.goal) if os_ctx.crit.enabled else None
 
-    # 3. AIE 主动交互(IDX 归因触发, 全部过 CBF)
-    f = os_ctx.idx.last_factor
-    if f == 'disturbance' and os_ctx.aie.allow_push_aside(os_ctx.hsg):
-        a_aie = os_ctx.aie.push_aside(frame)              # 主动干扰物处置(白名单)
-    elif f == 'perception' and os_ctx.aie.glance_worthwhile():
-        a_aie = os_ctx.aie.glance(frame)                  # 主动视角(pivot/d435 通道)
-    elif f == 'human':
-        a_aie = os_ctx.aie.signal_yield(frame)            # 信号-让位, LTM 断点待续接
-    else:
-        a_aie = None
+    # 2. SAFE-RBK: 风险 + 净步分闸门 → {noop, record, rollback, atomic_fix}
+    rb = os_ctx.rbk
+    if rb.should_rollback(factor, cause, e_rec=wm.e_rec, e_cost=rb.e_cost):
+        anchor = rb.best_anchor()                    # 校验有效性(物体/夹爪一致)
+        if anchor is not None:
+            rb.plan(anchor, L_max=30)                # 关节空间插值 + FK 碰撞检查
+            return rb.execute(os_ctx)                # 回滚段: 夹爪保持, chunk 中断
+    elif rb.should_atomic_fix(factor, cause, wm):
+        return rb.atomic_fix(os_ctx)                 # CARE 式局部纠正(锚点附近)
 
-    # 4. BiFM 采样 + Best-of-M(交互感知打分升级)
-    chunks = bifm_sample(frame, wm+epi, os_ctx.bifm.intent, steps=2)
-    cost = interaction_aware_cost if f in ('disturbance','human') else task_cost
-    a_raw = best_of_m_cbf(chunks, M=4, cost=cost)         # π_flat 投影+CBF-QP 不变
+    # 3. 动作生成: 离散先验(tokenizer)+连续分布(BiFM),两段式
+    codes = os_ctx.tok.encode_candidates(frame, wm, epi)     # 冻结 tokenizer
+    chunks = bifm_sample(frame, wm+epi, os_ctx.bifm.intent, steps=2, prior=codes)
+    a_raw  = best_of_m_cbf(chunks, M=4, cost=task_cost)      # π_flat 投影 + CBF 不变
 
-    # 5. R26 IDX 双门诊断/定向恢复 + 执行/验收/反馈 全继承
+    # 4. JAE: 关节空间安全投影(限位/限速/CBF/FK 碰撞)+按组裁剪
+    a_joint = project_joint(a_raw, os_ctx.tok.stats, limits=srv.joint_limits)
+
+    # 5. 执行 + 验收 + 锚点登记(R26 验收通过即登记新锚点)
     out = graph_dex_vast_step(frame, v_des_seq, phase, srv, os_ctx.rtc_ctx,
-                              action_override=merge(a_aie, a_raw))
-    os_ctx.scog.on_skill_event(out)                       # 技能成败 → IDX/LTM/步分预算
-    os_ctx.uos.telemetry.log(frame, out)                  # 延迟/动作摘要(审计+合规留档)
-    if finished(out): ltm_close_event(out); feedback_voice_mm(...)
+                              action_override=a_joint)
+    if out.accepted: rb.record_anchor(out.q, out.g, out.snapshot)
+    os_ctx.scog.on_skill_event(out)
+    os_ctx.uos.telemetry.log(frame, out)
     return out.v_safe, out.voice, os_ctx
 ```
 
-### 回退说明(继承 R26 degrade() 全逻辑)
+### 回退说明(继承 R27 degrade() 全逻辑 + 本轮新增)
 
 ```
-degrade(level): 清 RTC/VCM/MDF 专属状态语义不变; ASK-OS 专属回退:
-  SCoG 组合器异常/图验证失败/切换连续出错 → fallback_e2e()(BiFM 直出, 双模式并存热切换);
-  AIE 通道误报/安全事件 → 逐通道关闭, 退 R25 被动协议(暂停-让位-重试);
-  UOS 零拷贝总线异常 → 特性开关关闭, 各模块自解码;
-  UOS 执行器异常 → 退 R25 RTC 原调度; 推干扰物通道在 T00 披露前全局禁用;
-  跨 episode 记忆与自提升: 任何情况下默认关闭, 仅主办方书面确认后按 A92/A99 闸门开启。
+degrade(level): R27 全逻辑不变; SRJ-Kernel 专属回退:
+  关节空间导出异常(限位/顺序/符号不一致,可用标定动作自检) → 自动切回 control_space=ee,
+      并把标定失败样本写入 telemetry; 切换在 episode 边界生效,不在 episode 中途切;
+  FK 碰撞检查超时 → 只保留限位/限速/CBF(去掉碰撞项),保留安全底线;
+  tokenizer 解码异常/码本越界 → 退化为纯连续分布(BiFM 直出),动作空间仍为 joint;
+  风险头误报率过高(回滚步数预算 B_rb 频繁耗尽) → 自动关闭 rollback 分支,保留 record/atomic_fix;
+  回滚后锚点连续两次无效 → 关闭该 episode 的回滚,退回端到端;
+  外部失败数据(RoboFAC)相关 critic 仅训练期使用,测试时若被检出依赖 → 立即关闭 critic 并清空缓存;
+  跨 episode 记忆与自提升: 任何情况下默认关闭,仅主办方书面确认后按 A92/A99 闸门开启。
 ```
 
 ## 6. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| SCoG 组合器 | chunk 级 O(m·K) ≈ <5ms | m≤10 技能,K=上下文;非每步执行 |
-| SCoG 切换监控 | O(1)/chunk | pre/eff 谓词检查,复用 HSG |
-| 技能挖掘 | O(N·T) 一次性离线 | N=32k episodes;统计任务无训练账 |
-| AIE glance | chunk 边界一次,预算 200ms | 复用 pivot/d435 动作通道,零新硬件 |
-| AIE 交互预测头 | <10ms/chunk(仅激活时) | ego 条件化轻量头 <20M |
-| UOS 执行器 | O(log E)/事件 | 全序堆;固定 tick |
-| UOS 零拷贝 | 每步省重复解码/预处理 | 目标单步增量延迟 −30%(A98 实测门) |
-| UOS 遥测 | O(1)/步 摘要+滚动日志 | 有界;replay 按需 |
-| 参数/显存 | 组合器 <50M+交互头 <20M+技能库/图 ≤10MB | 单卡可部署;外部契约不变 |
-| 与 R26 叠加后单步 | 增量 <8ms(TRANSPORT)/<60ms(OPERATE) | 全部位于 RTC 已承载预算内;C_i 以实测更新后更紧 |
+| 形态 tokenizer 预训练 | 1~2M 形态对 + 33,276 演示,约 1.0 GPU·天 | 300 epoch 口径;40M 全量不可承受(算力与时间),按预算缩放(F163) |
+| tokenizer 推理 | O(K) RVQ 解码,chunk=2 时 <1ms | 冻结权重,无反向传播 |
+| FK/TCP 辅助损失 | 训练期 O(K) FK,CPU 可算 | 仅训练期;部署零开销(命题 83) |
+| per-group 损失 | 与总 MSE 同阶 O(N) | 只改分组与统计,不改计算量 |
+| 关节空间安全投影 | 每 chunk 1 次 QP(≤14 维 + 约束) | 关节限位/限速/CBF/FK 胶囊碰撞;端内 <2ms |
+| 风险头 + 决策头 | <10ms/chunk(仅激活时) | 头 <30M;init 自 SafeLoop 公开权重(F162) |
+| 回滚规划 | 每 episode ≤ B_rb/30 次,每次 30 步 | 规划 = 插值 + FK 逐点检查,<20ms/次 |
+| critic | <3ms/step | <20M;仅在 IDX 因子激活或异常检测时调用 |
+| 外部数据 | RoboFAC 9,440 轨迹仅训练期 | 测试时零依赖;许可 MIT |
+| 参数/显存 | tokenizer <50M + 恢复头 <30M + critic <20M | 单卡可部署;外部契约不变 |
+| 与 R27 叠加后单步 | 增量 <8ms(TRANSPORT)/<60ms(OPERATE) | 均在 RTC 已承载预算内;C_i 以实测更新后更紧 |
 
 ## 7. 正确性论证(命题 + 论证 + 实测门)
 
-- **命题 79(步分感知排序的优势)**:在「步骤分=已完成得分点累积、失败也计分」(F144)且各子技能期望边际步分 e_j、时长 t_j 可统计估计的条件下,按 e_j/t_j 在 DAG 先序约束下的贪心排序对可交换段是最优的,对一般 DAG 在经典调度结果的常数因子内;当成功率损失权重按排名规则第一键校准时,排序在「成功率不降」约束下最大化步分期望。实测门 E78(bank-first vs precision-first 同成功率比步分;失败 episode 步分 13%→≥25%)。
-- **命题 80(主动视角的信息增益)**:主动 glance 是对遮挡后验的数据处理,后验熵单调不减;当增益 `ΔH > glance 的时间成本折价`(以 Δp_success 计)时净增益为正;触发门 `ΔH>θ_g` 保证只在值得看时看。实测门 E78(遮挡场景 +8pp;glance 触发率与误触发率)。
-- **命题 81(组合图单调不劣化)**:SCoG 带「回退端到端」出口(静态验证不过/在线图不可满足/切换连续出错),且组合器只改变 BiFM 的意图条件、不改变十层链任何约束集——故 `C_0⊆…⊆C_9` 单调性保持(命题 74/78 不动);LTL 静态验证保证图无死端,切换失败可检测可回退。实测门 E77(验证通过率 100% 才上线)/E78(组合模式成功率 ≥ 端到端 −2pp)。
-- **命题 82(UOS 确定性与隔离性)**:全序事件+固定 tick 下,同输入产生同输出序(F146 统计规律稳定);per-port 命名空间+配额使跨端口 WCRT 增量为 0(隔离性),死局端口让出后其余端口 p99 劣化 <2%(A98,较 R26 的 <5% 收紧)。实测门 E77/E78(N=2 端口并发回归+死局注入)。
+- **命题 83(关节空间出口消除 IK 误差项)**:在 `control_space=joint` 下,执行量 = 策略输出量,末端→关节的 IK 近似误差不再进入执行链;在策略其余部分不变时,接触类任务的执行误差项单调不增,故成功率期望单调不减(对同一权重、同一任务分布)。实测量门:E80c 留出 8 任务 joint vs ee 同权重 A/B(成功率与步分双报告),E82 实机 T10/T12/T19/T32 复核。
+- **命题 84(安全锚点回滚的有界代价)**:回滚步数 ≤ `L_max = 30`,每 episode 回滚预算 `B_rb ≤ 0.2·N_ep`;以 F157 中位 episode 487 帧计,回滚总步数 ≤ 97 帧(≈20%),加回滚后剩余时间仍 ≥ 0.8 倍原时长,故回滚**不可能独自导致超时**(180 s 上限,F161);且每次回滚前有锚点有效性校验,故不会回滚到已失效场景。
+- **命题 85(按组损失优于总 MSE)**:在组间尺度差异显著时(F158:臂关节 rad 量级 vs 夹爪归一化量级),总 MSE 的梯度按组规模加权,小尺度组的有效学习率被压缩 `O(σ_g²)`;按组标准化后每组梯度量级相当,故在**同等训练预算**下,小尺度组误差显著低于总 MSE 变体(组内标准化不改变组内最优解)。
+- **命题 86(失败先验不引入部署依赖与合规风险)**:critic 训练用 RoboFAC(MIT,F164)仅作辅助损失/初始化,测试时输入仅为 UniBot 自有观测,不读取任何外部服务;外部数据的许可为 MIT 且用途限于训练;因此不构成「测试期外部依赖」,并在训练日志声明来源。
+- **命题 87(净步分闸门使恢复不伤排名第二键)**:回滚触发条件 `ΔE = e_rec·P(recover) − e_cost > 0`;由 SCoG 的 e_j/t_j 统计可得 e 的点估计与保守下界;取保守下界为正才触发 ⇒ 期望步分不因恢复而下降;成功率不被显式提升(恢复是恢复而非新能力),故第一键不恶化(命题 87 实测门:E81 净步分 ≥ 0)。
 
-## 8. 实验设计(E77–E79,判定门)
+## 8. 实验设计(E80–E82,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E77 | **ASK-OS 离线(3.5 GPU·天)**:T1–T4;技能挖掘证书(≥8 类、覆盖 ≥90% 演示步、簇边界稳定)、组合器基准(32 任务 ≥ 端到端 −2pp;长时程 +10pp)、AIE 技能证书、UOS 集成回归(N=2 端口;token 双校验;延迟统计)、R26 证书复验+C_i 更新 | 挖掘/组合/系统三类证书 | 覆盖 ≥90%;组合 ≥ −2pp;LTL 验证通过率 100%;零拷贝延迟 −30%;热切换 <100ms 无跳变;投影一致性差异=0;安全违规=0 |
-| E78 | **仿真五泛化注入(1.5 GPU·天)**:五泛化×消融(SCoG/AIE/UOS);步分排序消融;AIE 误报/归因;死局端口让出复验 | 消融证书、排序证书 | 干扰物场景 +10pp;遮挡 +8pp;人扰恢复时间 −30%;失败 episode 步分 ≥25%(同成功率);组合/排序任一退化即回退对应模块 |
-| E79 | **实机小规模 A/B(1.0 GPU·天)**:T18/T27/T26 ×10 次(含五泛化)×消融;run_server/run_client token 双校验;延迟均值/方差 | 实机集成证书、合规证书 | 安全违规=0;长时程 T18 成功率或步分显著改善;延迟方差不高于 R26;推干扰物通道在 T00 披露前保持禁用;跨 episode 记忆/自提升保持关闭待书面确认 |
-| E74–E76 | **R26 MDF 基线**(对照) | 同 R26 | 同 R26 |
-| E71–E73 | **R25 RTC 基线**(对照) | 同 R25 | 同 R25 |
+| **E80** | **SRJ-Kernel 离线(3.0 GPU·天)**:T1 tokenizer 预训练 + 每组统计; T2 组别校准与 per-group 损失; T3 FK/TCP 辅助 + 关节空间投影; T4 恢复组件(SafeLoop 初始化 + RoboFAC 先验 + 扰动样本); T5 joint/ee 同权重导出 A/B(8 留出任务); R27 证书复验 | 预训练证书、组别证书、恢复证书、导出证书 | tokenizer 关节重建 MAE ≤ 0.02 rad 且连杆位姿误差 ≤ 5 mm; 小尺度组误差较总 MSE 变体 ↓ ≥20%; 注入失败上风险头 AUROC ≥0.75; critic 域内 top-1 ≥70%(外部先验零样本 ≥50% 作为下限); joint 导出留出集不劣于 ee −1pp; 安全违规=0 |
+| **E81** | **仿真五泛化注入(1.5 GPU·天)**:五泛化×消融(joint/ee × per-group/total-MSE × FK aux on/off × rollback on/off × critic on/off); 失败注入套件(错抓/错目标/滑移/碰撞/超时) | 恢复证书、导出证书、组别证书 | 注入失败上恢复成功率较无回滚 +15pp; 检测延迟 ≤0.5 s; **净步分 ≥0**(恢复不吃掉步分); 回滚预算从不超限; 接触族任务成功率 +5pp 或步分 +8%(等成功率); 任一退化即回退对应模块 |
+| **E82** | **实机小规模 A/B(1.0 GPU·天)**:T10 PlugCharger + T12(锁) + T19/T31(拉链) + T32 SyringeWaterTransfer + T05,每任务 ×10 次(含五泛化)×消融; token 双校验; 回滚执行验证; 延迟均值/方差 | 实机集成证书、合规证书 | 安全违规=0; 锚点有效率 ≥98%; 回滚后 3 步内恢复稳定; 延迟 p99 不劣于 R27; 关节标定自检通过率 100%; 外部失败数据仅训练期(测试期零依赖,离线抽检); 跨 episode 记忆/自提升保持关闭待书面确认 |
+| E77–E79 | **R27 ASK-OS 基线**(对照) | 同 R27 | 同 R27 |
+| E74–E76 / E71–E73 | R26 / R25 基线(对照) | 同前 | 同前 |
 
-## 9. 风险登记簿 v27(增量,继承 R26)
+## 9. 风险登记簿 v28(增量,继承 R27)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-AIE-1 推干扰物触碰得分物/违反任务规则** | T00 得分点未披露,可能罚分或失败 | 默认关闭;逐任务白名单(T00 人工确认);接触限速+CBF;白名单首批只考虑演示中无得分物邻接的任务 |
-| **R-AIE-2 主动视角与主任务动作冲突** | pivot/d435 通道共享,glance 打断主任务 | 时隙化(仅 chunk 边界);增益门 ΔH>θ_g;glance 期间夹爪保持 |
-| **R-SKC-1 技能边界分割误差→级联失败** | 一次错误切换=整段进度丢失 | 切换监控(pre 不满足即回退)+LTM 断点续接;覆盖 <90% 或簇边界抖动 >20% 即不上线该任务 |
-| **R-SKC-2 组合器域外退化** | 未见物品/新背景组合错误 | 双模式并存随时回退端到端;参数绑定失败检测 |
-| **R-SKC-3 步分排序牺牲成功率** | 排名规则第一键是成功率,排序过激伤榜 | 成功率约束排序(命题 79);双目标扫描按排名规则定权;E78 门成功率降幅 >1pp 即回退 |
-| **R-UOS-1 壳重构引入回归** | 稳定性倒退 | 特性开关逐模块启用;全量回归门;零拷贝最后启用 |
-| **R-UOS-2 零拷贝并发缺陷** | 帧错位/脏读 | 单写者+只读共享+序列号校验;异常即关总线退自解码 |
-| R-MEM-1~2/R-IDX-1~2/R-FM-1~3(R26)继承不变;A98 的零拷贝使 C_i 进一步收紧,对 R-RT-1 正向缓解 | | |
+| **R-RBK-1 回滚误判 → 丢弃已赚进度** | 步骤分净损失,成功率可能下降 | 净步分闸门(ΔE>0 才触发)+锚点有效性校验+锚点无效即作废;回滚预算 B_rb 硬上限;E81 净步分门 <0 即关闭 rollback 分支 |
+| **R-RBK-2 安全锚点陈旧 → 回滚到失效场景** | 回滚后二次失败 | verify(anchor) 校验物体位姿/夹爪语义;连续 2 次无效即关闭该 episode 回滚;锚点 TTL 随 episode 时间窗限制 |
+| **R-RBK-3 恢复与 SCoG 技能排序冲突** | 回滚跨技能边界,组合图状态不一致 | 回滚只在 chunk 边界且技能切换点之外执行;SCoG 的技能进度栈支持「回退一级」而非清零;不满足即不触发 |
+| **R-JSC-1 关节空间标定错误(顺序/符号/限位)** | 灾难性错误动作 | episode 开头做标定自检(小幅开环动作+状态核对);不通过则自动切回 control_space=ee 并记录;切换只在 episode 边界生效 |
+| **R-JSC-2 按组损失导致小尺度组欠拟合** | 夹爪/pivot 精度下降 | 组权重网格扫描 + 每组误差单独监控;任一组误差上升 >10% 即回退该组权重;夹爪另保留 BCE/分类损失选项 |
+| **R-JSC-3 FK 碰撞检查超延迟** | 单步延迟抖动伤可信度 | 碰撞项可单独关闭(保留限位/限速/CBF);超时就退化为简化几何;C_i 实测更新 |
+| **R-PRE-1 单形态语料 → 形态先验收益不足** | 预训练算力白花 | 语料预算内缩放 + 先验作为**可插拔**模块(关闭即退化为纯连续);E80 证书不达标即不接 JAE |
+| **R-PRE-2 RoboFAC 域差(sim2real + 任务差)** | critic 迁移失效 | 仅作先验/辅助损失,测试时零外部依赖;UniBot 扰动样本微调;域内 top-1 <50% 即不启用 critic 分支 |
+| **R-CMP-1 外部失败数据的赛事合规未确认** | 取消资格/扣分 | RoboFAC 为 MIT 许可(可商用);训练期使用且日志声明;保留「禁用 critic 分支」的合规降级路径;向 challenge_support@unitree.com 书面确认(与 A99 同一闸门) |
+| **R-CMP-2 回滚动作是否触碰「得分点」未披露** | 罚分 | 回滚只改变自身动作历史,不修改环境状态规则;锚点登记与校验均不写入环境;T00 披露前保持保守阈值(高风险才回滚) |
+| R-AIE-1~2 / R-SKC-1~3 / R-UOS-1~2(R27)继承不变;A98 零拷贝对本轮新增的 FK 碰撞检查是正向缓解(共享同一预处理帧) | | |
 
-> 继承 R26 风险登记簿全量;新增 R-AIE-1~2、R-SKC-1~3、R-UOS-1~2。
+> 继承 R27 风险登记簿全量;新增 R-RBK-1~3、R-JSC-1~3、R-PRE-1~2、R-CMP-1~2。
 
-## 10. 与 R18–R26 架构协同(不重复开发)
+## 10. 与 R17–R27 架构协同(不重复开发)
 
-- **AIE↔IDX/MDF**:AIE 不设新触发器——复用 R26 语义级触发器的因子出口(干扰→push_aside/signal_yield;感知→glance 先于重定位);人扰续接=LTM 情景断点的直接消费者;交互预测头与 BiFM 共享编码器。
-- **SCoG↔DSS/HSG/LTM/BiFM**:五原语入库(R23);pre/eff 谓词=HSG 词汇表(R23);跨切换状态保持=LTM(R26);意图输出=BiFM 源头分布 μ_k(R26「源头即先验」落地为组合意图);技能成败事件回流 IDX 一致性头(技能粒度)与 LTM 情景缓冲。
-- **UOS↔RTC/RTA/F146**:RTC 调度收编为执行器;RTA 的 WCRT 与 UOS 配额统一计算;per-port 命名空间把 F146 隔离义务设施化;遥测直接对准 F146 可信度轴;外部 PolicyService 契约零改动。
-- **避免重叠**:I-49 MDF 管记忆/诊断/生成头;I-50 管「触发之后做什么(AIE)」「怎么把动作组织成任务(SCoG)」「模块怎么活在一起(UOS)」——职责正交;不新增降级层与触发器类型。
-- **工程顺序**:SCoG(纯离线,风险最低)→AIE(仿真先行)→UOS(特性开关)三阶段 E77→E78→E79,每阶段独立判定门,失败退回上一层。
+- **SAFE-RBK↔IDX/MDF**:SAFE-RBK **不新增触发器类型**,只消费 R26 IDX 的语义级因子出口(一致性/碰撞/滑移/超时)与 R26 LTM 的验收事件;IDX 负责「哪类失败」,SAFE-RBK 负责「动作级怎么退」;R26 验收通过即登记新锚点(锚点 = LTM 情景的物理快照)。
+- **SAFE-RBK↔SCoG**:净步分闸门用 SCoG 的 e_j/t_j 统计(e_rec/e_cost);SCoG 的技能失败事件是回滚触发输入之一;回滚跨技能时走 SCoG 的「技能进度回退一级」而非清零(R-RBK-3)。
+- **SAFE-RBK↔AIE**:人扰场景下 AIE 的「信号-让位」优先于回滚(人扰不是机器人失败),回滚仅在人已让位或无人扰时执行;干扰物处置场景中回滚可撤销推挪动作——因此推干扰物通道仍默认关闭(R-AIE-1 不变)。
+- **JAE↔BiFM/HSG**:BiFM 仍是连续动作分布源(R26 流匹配),JAE 只在其输出端加关节空间投影与按组裁剪;HSG 的语义几何服务碰撞检查的粗筛(FK 精确 + HSG 粗筛双层)。
+- **JKP↔BiFM/VAST**:JKP 的离散 token 作为 BiFM 的**动作先验条件**(R26「源头即先验」的延续),不替换 BiFM;VAST 的双头热切换保留,tokenizer 侧不参与热切换(冻结权重)。
+- **JKP↔DSS/SCoG**:技能库与组合图仍是 R27 资产;JKP 只提供「怎么把关节动作生成得更准」,不侵入技能语义。
+- **避免重叠**:I-49 MDF 管记忆/诊断/生成头;I-50 管触发后做什么/技能组织/系统壳;I-51 管**失败后如何退、动作落在哪个空间、训练分布如何补**——职责正交;不新增降级层与触发器类型。
+- **工程顺序**:JAE(纯输出层,风险最低,且可单独 A/B)→JKP(离线预训练,可插拔)→SAFE-RBK(依赖前两者的状态质量),三阶段 E80→E81→E82,每阶段独立判定门,失败退回上一层。
 
 ## 11. 本轮结论
 
-**一句话押注**:R17–R26 全部主押注维持,本轮叠加 **I-50 ASK-OS——AIE(干扰物处置/主动视角/接触即传感/人扰续接,IDX 触发+CBF 兜底)×SCoG(演示挖掘类型化技能库+LTL 静态验证+chunk 级切换决策+参数化泛化+步分感知排序)×UOS(注册表/确定性执行器/零拷贝总线/命名空间配额/遥测审计)**;榜单首曝(F149)证实头部 8 队全是「公开 VLA+微调」、无一具备交互/组合/OS 结构,而 F149 的步骤分比率分解(失败 episode 仅 ~13% 步分,推断)与 F151 的 pivot/d435 原生通道证明:本轮三个增量全部踩在「有实证的杠杆」上,且数据(32k 演示+32 官方视频)、接口(F146 契约不变)、安全层(CBF 十层链)全部现成——训练增量 <70M 参数、6.0 GPU·天。
+**一句话押注**:R17–R27 主押注维持,本轮叠加 **I-51 SRJ-Kernel——SAFE-RBK(风险感知回滚 + 安全锚点 + 原子纠正 + 净步分闸门)×JAE(关节空间导出 + per-group 损失 + FK/TCP 辅助 + 关节空间安全投影)×JKP(形态条件化动作 tokenizer 预训练 + RoboFAC 失败先验 critic)**;榜单首曝(F149)仍显示头部 8 队全是「公开 VLA + 微调」,约 70% 的 run 以失败收场(F149),而手册机制(F161)证实失败 run 会烧满 180 s 并只拿到约 13% 的步分——**失败端是比分更高的剩余空间,而关节空间与形态预训练正好提供了最精确的「退回去」与「别退化」的手段**;数据(33,276 演示,含成对关节-末端监督,F156/F158)、接口(`control_space=joint` 零契约改动,F160)、外部先验(SafeLoop 权重 Apache-2.0、RoboFAC 数据 MIT,F162/F164)全部现成——训练增量 <100M 参数、5.5 GPU·天。
 
-**最大风险**:SCoG 分割误差级联与排序-成功率张力(R-SKC-1/3,双模式回退);AIE 白名单依赖 T00 人工披露(R-AIE-1,默认关闭)。**可观测前兆**:挖掘覆盖 <90%/簇边界抖动 >20%;E78 长时程组合低于端到端 2pp;排序使成功率降 >1pp;零拷贝帧错位。退路:SCoG 回退端到端、AIE 逐通道关闭、UOS 特性开关、MDF/GDV/RTC 兜底。
+**最大风险**:回滚误判吃掉已赚步分(R-RBK-1)与关节空间标定错误(R-JSC-1,若发生则是灾难性动作);两者都由硬闸门兜住(净步分 ΔE>0、episode 边界标定自检失败即切回 ee)。**可观测前兆**:E80 留出集 joint 导出劣于 ee 超过 1pp;E81 净步分 <0 或回滚预算频繁耗尽;E80 注入失败 AUROC <0.75;E82 锚点有效率 <98%。退路:JAE 可整体退回 ee 导出;JKP 可整体关闭(退纯连续 BiFM);SAFE-RBK 可只保留 record/atomic_fix;最终 MDF/GDV/RTC/ASK-OS 兜底。
 
-**本轮最值得押注的一句话**:把 SCoG 的「步分感知子技能排序+演示挖掘技能库」当作下一个提交版本的主增量——它直接把 F144 步骤分机制变成可优化的分数杠杆(失败 episode 步分 13%→25%+,同成功率),是榜单 8 队(全端到端微调)无一家具备的结构,且风险与算力增量最小、可随时回退端到端。
+**本轮最值得押注的一句话**:把 **JAE(关节空间导出 + per-group 损失 + FK/TCP 辅助)** 作为下一个提交版本的主增量——它只改输出层与损失,不改架构不改契约(F160 的 `control_space=joint` 是官方支持项),却直接命中榜单最痛的四类接触任务(T10 插插头、T12 锁、T19/T31 拉链、T32 针管)上被 IK 放大的那部分失败;而 SAFE-RBK 与 JKP 作为可插拔增强随后叠加,任何一项不达标都可单独关闭而不影响其余部分。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# UB-V3-RL27 参赛创新研究(灵感循环 R27 · 主动交互 / 技能组合 / 机器人操作系统)· session v3 · 第 27 轮
+# UB-V3-RL28 参赛创新研究(灵感循环 R28 · 失败恢复 / 预训练 / 关节空间控制)· session v3 · 第 28 轮
 
-**本轮随机灵感词**:主动交互、技能组合、机器人操作系统
-**上一轮基础**:UB-V3-RL26(灵感词:长期记忆、故障诊断、流匹配策略)。事实库 F1–F155、痛点 P-1~P-92、清单 I-1~I-50(41 项活跃、2 冻结)、假设 A1–A99、协议 E0–E79、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
+**本轮随机灵感词**:失败恢复、预训练、关节空间控制
+**上一轮基础**:UB-V3-RL27(灵感词:主动交互、技能组合、机器人操作系统)。事实库 F1–F166、痛点 P-1~P-97、清单 I-1~I-51(42 项活跃、2 冻结)、假设 A1–A105、协议 E0–E82、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
 
-**本轮新增判断(重大)**:R26 遗留的工作假设「榜单未公开」在本轮**退役**——**排行榜与运行记录页已上线**:榜首(工作假设转事实)确认 **29.7%/39.0**(MolmoAct2/DexHacker),8 队全部是公开基础模型的微调版(MolmoAct 动作推理 / WALL-OSS 具身多模态 / DreamZero 世界模型 / Spirit-v1.5 / DM0 / PI-0.5(π0.5 系) / GigaBrain-0(潜动作) / GR00T N1.5(双系统)),无一在架构层面系统利用长时程记忆、在环诊断、双臂解耦、主动感知或显式技能组合——R26 的 MDF 与本轮增量都落在「无人区」。沿三个维度审计仍有结构性缺口:① **对干扰物与人扰仍是被动语义**——R25 人扰协议是「暂停-让位-重试」,对可移动的阻挡干扰物只会绕行;F151 证实动作空间本就含 pivot[7]/d435 目标位姿,主动视角能力一直存在却从未被策略使用;语音/多模态通道(R23–R25)只作输出不主动交互。② **32 任务是「原语的固定组合」,策略却要用 32k episodes 隐式学全部组合**——DSS(R23)只有五个固定原语,无类型化接口(pre/post 谓词+参数 schema),长时程任务(PackBag=装盒→拉链、ToolboxStorage=收纳→上锁)与组合泛化(未见物品)没有结构承载;且 F149 实测步骤分/成功率比率稳定在 1.31–1.37,反推失败 episode 平均仍拿约 13% 步分——**「先赚易得步骤分、高风险精确子技能放最后」的排序是无人做过的直接分数杠杆**。③ **系统层只有「调度器」没有「操作系统」**——热切换(BiFM/扩散双头)、语义触发路由、per-port 状态隔离都是点状工程,无统一生命周期;帧解码/预处理被多模块重复做;死局端口与活端口共享推理配额无公平机制。三个灵感词精准对应:**主动交互** 引入 **AIE (Active-Interaction Engine)**——干扰物处置/主动视角/接触即传感/人扰信号-让位-续接四通道,由 IDX(R26)归因触发、CBF 安全过滤兜底;**技能组合** 引入 **SCoG (Skill-Composition Graph)**——32k 演示自动挖掘类型化技能库+组合图静态验证(BehaVerify/DexIC 式)+chunk 级切换决策与状态保持(NavRelay 式)+**步骤分感知的子技能排序**+参数化绑定直通未见物品泛化;**机器人操作系统** 引入 **UOS (UniBot Operating Shell)**——能力注册表/生命周期管理/确定性执行器(ROS 2 确定性协调式)/零拷贝总线/per-port 命名空间与推理配额/遥测审计。R26 I-49 MDF 全保留;本轮叠加 **I-50 ASK-OS (Active-interaction × Skill-composition × Kernel-OS)**,三模块是 L0/L1 内能力插件、UOS 是十层链的「壳」——不新增降级层、不新增触发器类型(AIE 复用 R26 语义级触发器的因子出口),保持十层正交叠加(R17→…→R26→R27)。
+**本轮新增判断(重大)**:R27 的判断是「头部 8 队全是公开基础模型微调,无一具备交互/组合/OS 结构」;本轮把这个判断往**物理层**推进一步——头部队列不但没有「失败后怎么办」的结构,连**动作落在哪个空间**都停在末端。三个新事实把这个判断钉死:①**手册机制确认**(F161)——失败 run 仍烧满 180 s 超时上限并计部分步分,配合 F149 的步骤分/成功率比率 1.31–1.37(失败 episode 平均仅约 13% 步分),意味着**约 70% 的失败 run 在无结构地消耗剩余时间**;②**提交契约支持关节空间**(F160)——`UNIBOT_CONTROL_SPACE=joint` 是官方支持项,`run_client.py` 回显 `control_space`/`action_chunk_size`/`image_resize`/`obs_delta_indices`,部署端可**完全不做 IK**;③**数据自带成对关节与末端监督**(F158)——action 含 `left/right_arm` 各 7 关节、`left/right_ee_pose_gripper_base|torso` 6 维位姿、gripper/pivot/lower_body,observation.state 另有 `state_d435` 与 `recomputed_ee_valid`,而 action↔state 差值 L1 仅 0.02/0.006 m/0.03 rad/0.03(F159)——即**关节动作是原生执行量,末端标签可作辅助监督,恢复的权威状态可精确锚定**。三个灵感词因此精准对应:**失败恢复** 引入 **SAFE-RBK**——风险头(初始化自 SafeLoop 公开权重,F162)+安全锚点登记与校验+关节空间规划式回滚+CARE 式原子纠正+**净步分闸门**(只有回收步分 > 损失步分才回滚,用 R27 SCoG 的 e_j/t_j 统计);**预训练** 引入 **JKP**——形态条件化动作 tokenizer(重建关节角+连杆位姿,RoboMorpher 式,F163)+冻结作动作先验+RoboFAC 9,440 条错误轨迹(MIT)训练的失败先验 critic(F164);**关节空间控制** 引入 **JAE**——外部导出 `control_space=joint`+**按组损失与按组归一化**(异构关节组不可用总 MSE,F165)+训练期 FK/TCP 辅助(部署免 IK)+关节空间安全投影(限位/限速/CBF/FK 连杆胶囊)。三者互为前提:只做关节空间会让失败模式更硬(错误关节命令直接撞进去),故需要关节空间可规划的回滚;只做恢复需要「知道错在哪」与「精确回到」,前者要失败先验、后者要关节锚点;只做预训练改善平均精度而不改变失败端分布——而失败端才是 70% 的空间。R27 ASK-OS 全保留,本轮叠加 **I-51 SRJ-Kernel (Safe-Recovery × Joint-space × Pretraining Kernel)**,三模块一个改失败后行为、一个改动作空间、一个改训练分布,**不新增降级层与触发器类型**(SAFE-RBK 只消费 R26 IDX 的因子出口与 R27 SCoG 的技能失败事件),保持十层正交叠加(R17→…→R27→R28)。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R26 完整记录,本轮记 **R27**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R27 完整记录,本轮记 **R28**。
 
 ## 0. 本轮方法
 
-1. **增量核实(R27 外部核查,检索日期 2026-12-11,F149–F155 全表见产物区)**——三大更新:**(a) 排行榜上线**(r.jina.ai 渲染核实):8 队、榜首 29.7%/39.0、末位 20.5%/28.1,排序规则与手册一致(成功率→步骤分);详情页 32 任务视频均为「测试视频占位」,无方法披露。**(b) runs 页上线**:256/256 条记录=8 队×32 任务,抽样含任务级数据(T05 Disconnect Ethernet:MolmoAct 21.3%/28.0;T30 Remove Pinned Note:33.8%/44.3;T09 Toolbox Storage:WALLOSS 24.0%/32.7;T10 Plug Charger:PI-0.5 26.1%/35.0;T18 Pack Bag:DM0 31.4%/42.3 等)。**(c) challenges 页首次程序化列出全部 32 任务**:T01–T32 中英描述+官方演示视频 URL(tasks_v2/*.mp4),T00「得分点(满分 100)」区块存在但内容未渲染(继续人工依赖);提交流程确认(邮箱注册→提交模型→预约时段→平台远程连接自部署 API→自动计分上实时榜)+注册邮箱 challenge_support@unitree.com。另有:HF 集合复核=恰好 32 个 G1_Dex1_* 集合链接(F145 维持);GitHub pushed_at=2026-08-21(F146 维持,README 无更新);任务 wiki 表格仍不可渲染(CAPTCHA 提示,F154 维持 T00 人工回填);arXiv 三线原语 12 篇核实(F155)。「榜首成功率<30%」由工作假设升级为**事实**;「头部未系统采用记忆/诊断/流匹配/主动感知/显式组合」由工作假设升级为**基于公开模型谱系的强推断**(标注为推断,赛事未披露参赛配置)。
+1. **增量核实(R28 外部核查,检索日期 2026-12-11,F156–F166 全表见产物区 §0.1)**:①**参赛手册本轮可完整渲染**(中/英双版)——32 任务×每任务 10 次(5 类泛化各 2 次)、**单次上限 180 s 超时判失败并计步骤分**、排序三键(成功率→步骤分→提交日期较早)、**仅通才赛道计入排名**、另设**不计分的单任务测试通道**(F161;此前 F154「只渲染第 1–2.1 章」的状态更新);②**数据集首次完整内部量化**——33,276 episodes / 18,282,246 帧 / 169.28 h @30 fps,单任务平均 episode 长度最短 186.54 帧/6.22 s(HangCup)、中位 487.46 帧/16.25 s、最长 1127.01 帧/37.57 s(ToolboxStorage)(F156/F157);③**动作字段结构**——每臂 7 关节 + 6 维末端位姿 + gripper/pivot/lower_body,observation.state 含 `state_d435`、`recomputed_ee_valid`(F158);④**action↔state 差值量级**——关节 L1≈0.02、末端位置 L1≈0.006 m、末端旋转 L1≈0.03 rad、夹爪 L1≈0.03(FruitCollection 0.15)(F159);⑤**提交契约**——`UNIBOT_CONTROL_SPACE=joint|ee`,metadata 回显 control_space/action_chunk_size/image_resize/obs_delta_indices,websocket+msgpack+JPEG,token 双校验,每步延迟被计时(F160);⑥**SafeLoop 权重与代码公开**——HF `Jaqen0-0/SafeLoop`(Apache-2.0)含风险头与 `noop/record/rollback` 三动作决策头,仓库 `Loule0-0/SafeLoop` 有 `release/safeloop` 分支与 SHA256 校验下载脚本(F162);⑦**RoboMorpher 配方核实**——40M 形态-状态对、重建关节角+连杆位姿、冻结 tokenizer 后离散-连续两段式、每臂 7 关节槽+1 夹爪槽+有效性掩码、LeRobot v3、默认 `action_type=joint`(F163);⑧**RoboFAC 数据**——9,440 错误轨迹/78,623 QA/16 任务/1,282 成功参考,MIT 许可(F164);⑨**per-group error**——异构关节组不可用总 MSE(F165);⑩相邻原语 CARE/GRASP/Kinematics-Aware DP/CRISP/RoboSynChallenge/EdgeWAM 核实,RoboAda 已撤稿不引用(F166)。榜单与 runs 页维持 R27 读数(8 队、榜首 29.7%/39.0、256/256 条)未再变化。
 2. **词汇交叉**:
-   - **主动交互**:保留「AIE 四通道:①主动干扰物处置(推/挪开阻挡物,逐任务白名单+默认关闭)②主动视角(pivot[7]/d435 目标位姿通道,F145 原生支持,遮挡触发 200ms 级 glance)③接触即传感(夹爪开度变化+视觉微探查,无 F/T 硬件下的替代)④人扰信号-让位-续接(升级 R25 暂停-让位-重试:先主动发声/光信号,让位后由 R26 LTM 情景断点续接)+⑤交互感知 Best-of-M 重打分(2608.21400 ego 条件化预测他者反应)」;弃用「触觉阵列新硬件(Dex1 无 F/T,tactile 不在 obs——F145)','依赖人响应的语音求助(评测全自动,人响应不可控,只保留信号通道)','AR 干预/人在环适配(ARISE 式;评测无人在场)','高频交互对话(延迟与统计规律风险)'」。
-   - **技能组合**:保留「演示挖掘技能库(变点分割+动作分段→聚类→类型化技能 τ=(pre,eff,参数 schema,chunk 级控制器))+组合图静态验证(BehaVerify 式 LTL:无死端/reset-free)+在线组合器(chunk 边界粒度,NavRelay 式切换决策+跨切换状态保持=复用 R26 LTM)+参数化绑定(CSR/R17 affordance 先验→未见物品)+**步骤分感知排序(e_j/t_j 贪心+DAG 先序:先赚易得步分、高风险精确子技能置后)**」;弃用「在线 LLM 每 chunk 规划(延迟不可承受;且单模型要求下 LLM 规划器合规但延迟/统计规律伤可信度分)','demo-free HRL 重训技能(2611.25462 显示对 flat 基线收益有限且训练账大)','无限技能库(保持 ≤10 类原语+参数化)'」。
-   - **机器人操作系统**:保留「UOS 五件套:能力注册表+模块生命周期(init/tick/热切换/kill,把 R26 双头热切换与十层链降级收编为 OS 服务)/确定性执行器(固定 tick+全序事件,2611.26676 式轻量协调,使 F146『动作统计规律』稳定可复现)/零拷贝进程内总线(单帧解码一次全模块共享)/per-port 命名空间与推理配额(F146 N 端口隔离义务设施化,死局端口让出=承接 R26 Abort)/遥测审计(每步延迟与动作摘要+回放日志)」;弃用「真引入 ROS 2 中间件(外部契约是 PolicyService websocket,徒增序列化延迟与不确定性)','微服务化拆分(延迟)','GPU 内核级抢占(不可得)'」。
-   - **三词共振(R17–R27)**:AIE 的触发器=IDX(R26)归因(干扰→推干扰物/信号让位;感知→glance 先于重定位),执行体=SCoG 技能×BiFM chunk,打分=交互感知 Best-of-M;SCoG 的组合状态=HSG(R23)+LTM(R26)事件+已赚步分,意图输出=BiFM 源头分布 μ_k(s)(R26「源头即先验」的天然消费者);UOS 把 RTC(R25)调度、双头热切换(R26)、LTM per-port 键控(R26)统一为 OS 服务并新增配额公平性。十二词共振:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC→MDF→ASK-OS。
-3. **深化**:I-50 ASK-OS 新增(P1,六字段全录见产物区);接口升级:I-46 DSS(五原语→SCoG 技能注册表首批条目)、I-48 RTC(调度器→UOS 托管生命周期)、I-49 MDF(IDX 因子出口→AIE 执行器、LTM→SCoG 状态、BiFM 源头→SCoG 意图、延迟方差→UOS 零拷贝进一步收紧 C_i);活跃 40→**41 项**(P0 9,P1 31,P2 1;冻结 2 维持)。
-4. **修剪**:维持冻结 I-22/I-27;I-50 为 R27 唯一新增;**AIE 主动推干扰物默认关闭**(T00 得分点未披露,逐任务白名单人工确认后才开;白名单首批只考虑演示中无得分物邻接的任务);**UOS 特性开关逐模块启用**(注册表→命名空间→确定性执行器→零拷贝总线最后,零拷贝出问题即退回各模块自解码);**自提升(用自家评测 rollout 重标注再训,2611.24273)默认关闭**待书面确认(合规闸 A99);上线三阶段:离线(E77)→仿真注入(E78)→实机 A/B(E79),每阶段独立判定门,失败即退回上一层。
+   - **失败恢复**:保留「**风险头 + 安全锚点 + 规划式回滚 + 原子纠正 + 净步分闸门**(SafeLoop 风险/三动作决策头 + CARE 原子纠正 + R27 SCoG 的 e_j/t_j 步分经济性)」「失败原因 critic(RoboFAC 先验 + 自造扰动微调)」「恢复事件反哺 LTM/IDX/技能进度」;弃用「人工接管/示教救场(评测全自动,人响应不可控)','跨 episode 记忆式自恢复(跨 episode 记忆仍是 A92/A99 合规灰区,默认关闭)','在仿真器里训练真实机器人回退策略(实机回退不可验证,仿真回退易被 sim2real 落差吃掉)','对全部失败一律回滚(回滚花步分,净步分闸门限定)','无限回滚次数(预算硬上限 B_rb ≤ 0.2·N_ep)'」。
+   - **预训练**:保留「**形态条件化动作 tokenizer**(重建关节角+连杆位姿,语料按算力预算缩放到 1–2M 形态对 + 33,276 条真实演示)」「**冻结 tokenizer 作离散动作先验 + 连续精修**(RoboMorpher 两段式)」「**失败知识外部先验**(RoboFAC,仅训练期,测试时零依赖)」「**按组统计/按组损失**(RoboMorpher 的 stats_masked 口径 + 2606.00253)」「多任务联合预训练(RoboSynChallenge 式任务混合)」;弃用「40M 全量形态语料(算力与时间不可承受,按比例缩放且必须证明增益)','从网络视频学动作(GigaBrain 式潜动作预训练,但本赛道无对应视频源且收益不可控)','用 LLM/VLM 预训练当通用底座(与已有公开 VLA 微调重复,无增量)','把外部数据集当主训练语料(合规与域差风险,UniBot 官方数据已是唯一同域语料)'」。
+   - **关节空间控制**:保留「**外部导出 control_space=joint**(F160 官方支持,零契约改动)」「**训练期 FK/TCP 辅助 + 部署免 IK**(GRASP 式)」「**关节空间安全投影**(限位/限速/CBF/FK 连杆胶囊碰撞)」「**动作分块 chunk=2**(R26 固定,长任务收益更大)」;弃用「部署端优化式全身 IK(Kinematics-Aware DP 式,引入求解延迟与不确定性,伤 F146 延迟/统计规律)','部署端力矩控制/柔顺阻抗(CRISP 式,需力矩接口,当前契约只给位置量命令)','全身(含 lower_body/pivot)统一学习(动作组语义不同,按组处理即可,不强行统一)'」。
+   - **三词共振(R17–R28)**:SAFE-RBK 的触发输入=R26 IDX 因子 + R27 SCoG 技能事件 + critic 原因,决策经济性=R27 SCoG 的 e_j/t_j,状态载体=R26 LTM 情景;JAE 的动作源=R26 BiFM 连续分布 + JKP 离散先验,投影=R18/R19 CBF + R23 HSG 粗筛;JKP 的语料=F156/F158 官方数据,先验=F162 SafeLoop 权重 + F164 RoboFAC 数据;十层链与 UOS 壳不变。十二词共振:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC→MDF→ASK-OS→SRJ-Kernel。
+3. **深化**:I-51 SRJ-Kernel 新增(P1,六字段全录见产物区 §2);接口升级:I-46 DSS(技能库不变,JKP 只管关节生成精度)、I-48 RTC(调度不变,SAFE-RBK 在 chunk 边界与技能切换点之外介入)、I-49 MDF(IDX 因子出口→SAFE-RBK 触发输入,LTM 验收事件→安全锚点登记,BiFM 源头→JKP 离散先验条件)、I-50 ASK-OS(SCoG e_j/t_j→净步分闸门,SCoG 技能失败事件→回滚触发,AIE 人扰让位优先于回滚,UOS 零拷贝→FK 碰撞检查复用同一预处理帧);活跃 41→**42 项**(P0 9,P1 32,P2 1;冻结 2 维持)。
+4. **修剪**:维持冻结 I-22/I-27;**关节空间导出先 A/B 不全局切换**(E80c 留出 8 任务不劣于 ee −1pp 才切,标定自检失败自动回退 ee,切换只在 episode 边界生效);**回滚默认保守**(只有净步分为正且锚点校验通过才回滚,高风险阈值下才启用;回滚预算硬上限);**外部失败数据仅训练期**(RoboFAC MIT,日志声明,域内 top-1 <50% 即不启用 critic 分支);**自提升(自家评测 rollout 重标注)仍默认关闭**待书面确认(A99);上线三阶段:离线(E80)→仿真注入(E81)→实机 A/B(E82),每阶段独立判定门,失败即退回上一层。
 
-## 1. 新增痛点(P-89~P-92,接 R26 的 P-1~P-88)
+## 1. 新增痛点(P-93~P-97,接 R27 的 P-1~P-92)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-89 干扰物/人扰/视角全是被动语义** | F151(动作空间含 pivot[7]/d435 目标位姿,从未被策略使用);F144(干扰物+人扰=5 泛化类型中的 2 类) | 对可移动阻挡物只会绕行(浪费步数与时间);遮挡只会等待或盲抓;人扰只会暂停让位,不主动缩短干扰时长——三类场景合计占 10 次评测中的 4 次 |
-| **P-90 组合无显式结构+步骤分排序无人做** | F145(32 任务=抓/放/双手原语的固定组合,长时程任务明确分两段);F149(步骤分/成功率比率 1.31–1.37→失败平均仍拿 ~13% 步分) | 端到端要在 32k episodes 里隐式学全部组合,样本效率低;未见物品无参数替换机制;「先赚易得步分、高风险精确子技能置后」这一直接分数杠杆没有结构承载 |
-| **P-91 系统层散点工程** | F146(N 端口自管并发+每端口状态隔离是义务不是设施);R26(双头热切换/LTM per-port 键控各自为政) | 热切换/触发路由/状态隔离无统一生命周期,故障域交叉时恢复顺序不确定;新增模块(每轮都在加)的集成成本线性上涨 |
-| **P-92 延迟治理缺系统层手段** | F146(每步延迟及波动+动作统计规律计入可信度评估) | 帧解码/预处理被多模块重复做是隐性成本;死局端口拖累共享后端其他端口延迟;动作统计规律在异常时漂移(死局时动作分布坍缩)无系统层校准 |
+| **P-93 失败无动作级恢复结构** | F149(榜首仅 29.7% 成功 ⇒ 约 70% run 失败);F161(失败 run 仍烧满 180 s 并计部分步分);F149(失败 episode 步分约 13%,推断) | 端到端 VLA 偏离后既不回滚也不换策略,只是把剩余时间耗完;头部 8 队无公开恢复结构(推断)——本轮最直接、最被忽视的分数空间 |
+| **P-94 动作空间冗余未用 + 末端→关节误差未消除** | F160(契约支持 `control_space=joint`);F158(数据自带 7 维双臂关节动作);F149(接触族任务 T10/T12/T19/T31/T32 全是瓶颈) | 主流做法在末端空间学习、再经 IK 落地;接触/插入/拉链族任务上 IK 误差被放大到毫米级,直接输出原生关节量可消掉该项(命题 83) |
+| **P-95 异构关节组被单一 MSE 合并** | F158(组:臂 7 维 / 夹爪 1 维 / pivot / lower_body,尺度与语义各异);F165(per-group error 结论) | 大尺度臂组主导梯度,小尺度组(夹爪开度、pivot)学习被压缩;结构修正只需重算按组统计与损失,不动架构 |
+| **P-96 失败监督信号在公开数据里几乎空白** | F156(33,276 条全为成功演示);F164(RoboFAC 9,440 错误轨迹 + 78,623 QA,MIT) | 「哪一步错了、错因是什么」无标签,恢复决策头无法从零学;外部失败语料存在但域差大,必须以先验 + 自造扰动微调的方式使用 |
+| **P-97 预训练语料与部署形态脱节** | F163(40M 形态-状态对配方);F156(UniBot 仅 1 种形态 G1_Dex1、33,276 条演示);F159(state 带上一动作影子) | 预训练若只做「更大模型」无形态先验,收益有限;形态先验的真正价值是正运动学一致性 + 关节先验正则化;state 与 action 近乎同帧但带影子,恢复的权威状态必须取 action |
 
 ## 2. 灵感词交叉分析(保留/弃用与理由)
 
-- **主动交互(取四通道+交互感知打分,不取触觉硬件/依赖人响应)**:F151 证实 pivot/d435 通道原生存在=主动视角零硬件成本;F145 证实 obs 无 tactile——接触信息只能从夹爪开度(5.5→0.0 单通道)与视觉推断,故「接触即传感」是推断器不是传感器;人扰是 10 次评测中的 2 次(F144),主动信号+LTM 续接把「让位损失」压到最小。弃用项理由见 0.2。
-- **技能组合(取挖掘+类型化+验证+排序,不取在线 LLM/HRL)**:32k 成功演示是免费技能教材(F145);DexIC(2612.01123)证明「静态检查的技能组合+可验证技能注册表」在人形长时程任务可行;NavRelay(2612.10984)证明难点在「何时切换+切换间状态保持」——正好由 R26 LTM 承载;F149 的比率分解证明步骤分排序有直接期望收益。弃用项理由见 0.2。
-- **机器人操作系统(取进程内轻量壳,不取 ROS 2)**:F146 的外部契约固定(websocket+msgpack),壳只在选手自部署的服务进程内;2611.26676 证明异步中间件的不确定性可以用轻量协调换掉——直接对准 F146 可信度分;F146 的「N 端口共享后端须自管并发+状态隔离」从负担变成 UOS 的一等能力。弃用项理由见 0.2。
-- **三词与既有资产接口**:AIE↔IDX(归因即触发)/十层链(不新增触发器类型)/CBF(全部动作过滤);SCoG↔DSS(五原语入库)/HSG(pre/post 谓词词汇表)/LTM(跨切换状态保持+情景断点)/BiFM(意图条件化源头);UOS↔RTC(调度收编)/MDF 双头(热切换收编)/RTA(WCRT 与配额统一)/F146 契约(不改外部接口)。
+- **失败恢复(取「风险→锚点→规划式回滚/原子纠正→净步分闸门」,不取人工接管与无限回滚)**:F161 把「失败烧满 180 s」钉成机制事实,使恢复具备明确分数价值;F159/F158 让「精确回到」在关节空间可行(action↔state 同帧对齐、动作是原生关节量);F162 提供现成风险头与 `noop/record/rollback` 决策头权重(Apache-2.0),F166 的 CARE 提供原子纠正的动作设计;但回滚花步分,与排序第二键直接冲突,故用 R27 SCoG 的 e_j/t_j 做**净步分闸门**。弃用项理由见 0.2。
+- **预训练(取「形态 tokenizer + 冻结先验 + 失败先验 + 按组统计」,不取 40M 全量与网络视频预训练)**:F163 证明形态条件化 tokenizer 只需「形态-状态对」即可学到可迁移的关节先验,40M 是上限而非必需;UniBot 仅 1 种形态,故收益定位为**正运动学一致性 + 样本效率正则**,语料按算力缩放到 1–2M 对,主力仍是 33,276 条真实演示;F164 填补失败监督空白,但域差要求「仅训练期先验 + 域内微调」;F165 的 per-group 结论让「按组统计/按组损失」成为预训练统计的标准口径。弃用项理由见 0.2。
+- **关节空间控制(取「官方 joint 导出 + 训练期 FK/TCP + 关节空间投影」,不取部署端 IK 与力矩控制)**:F160 明确 joint 是官方支持的导出项,这不是路线赌注而是一次环境变量 + 一个投影层;F158 的成对关节-末端监督使训练期 FK/TCP 先验直接可用(GRASP 式,部署免 IK);部署端优化式 IK 会引入求解延迟与不确定性,与 F146 的「每步延迟 + 动作统计规律计入可信度」相冲;力矩/柔顺控制需力矩接口,当前契约只提供位置量命令,故 CRISP 式柔顺化列为未来项。弃用项理由见 0.2。
+- **三词与既有资产接口**:SAFE-RBK↔IDX(因子即触发,不新增触发器类型)/LTM(验收事件→锚点)/SCoG(技能失败事件 + e_j/t_j 净步分)/AIE(人扰让位优先)/CBF(全部动作过 CBF);JAE↔BiFM(连续分布源)/HSG(碰撞粗筛)/RTC(chunk 边界执行)/F160(外部契约,不改);JKP↔BiFM(离散先验条件)/DSS-SCoG(技能语义不变)/F156/F158(语料)。
 
-## 3. 清单条目 I-50(六字段全录见产物区 §2)
+## 3. 清单条目 I-51(六字段全录见产物区 §2)
 
-**I-50 ASK-OS (Active-interaction × Skill-composition × Kernel-OS)** [P1]
-- **动机**:P-89~P-92;F149(榜单上线,头部全是端到端微调公开 VLA,无显式交互/组合/OS 结构;步骤分比率分解揭示部分信用杠杆);F151(pivot/d435 通道+32 任务描述+官方演示视频)。
-- **与现有方案的差异**:vs R25 人扰协议(被动让位)→AIE 主动信号+续接;vs 干扰物绕行→主动处置(白名单);vs DSS 固定五原语→SCoG 类型化技能库+组合图+步分排序;vs 端到端 monolithic→参数化组合泛化;vs R25 RTC(调度器)→UOS 完整壳(生命周期/确定性/零拷贝/配额);vs MolmoAct/π0.5/GR00T 系(榜单头部,全端到端)→首个把「交互、组合、OS」做成结构的参赛栈。
-- **技术可行性**:AIE 全部复用现有动作通道与安全层;SCoG 挖掘是离线统计+小模型组合器(chunk 级,<5ms);UOS 是纯工程壳,不改 F146 外部契约;各原语均有 2025–2026 先例(F155:NavRelay/DexIC/2611.25462/2608.21400/2611.26676/BehaVerify/2611.12654)。
-- **所需资源**:数据=官方 32 任务数据集+32 条官方演示视频(F151,已公开);算力=E77–E79 合计 **6.0 GPU·天**;接口=PolicyService 不变;模型增量=组合器(<50M)+交互预测头(<20M),技能库与组合图是数据不是参数。
-- **落地步骤**:S1 技能挖掘+组合图静态验证(E77a)→S2 AIE 技能仿真训练(E77b)→S3 仿真五泛化×消融(E78)→S4 实机 3 任务×10 次 A/B(E79)→S5 全量接入+提交(尽早,排序第三键=提交日期较早);每阶段独立判定门。
-- **风险**:R-AIE-1 推干扰物触碰得分物/违规则(默认关闭+白名单)、R-AIE-2 视角动作与主任务冲突(时隙化)、R-SKC-1 分割误差级联(切换监控+回退端到端)、R-SKC-2 组合器域外退化(双模式并存)、R-SKC-3 排序牺牲成功率(双目标扫描按排名规则定权)、R-UOS-1 重构回归(特性开关)、R-UOS-2 零拷贝并发缺陷(单写者+最后启用)。
+**I-51 SRJ-Kernel (Safe-Recovery × Joint-space × Pretraining Kernel)** [P1]
+- **动机**:P-93~P-97;F149(约 70% run 失败、失败 episode 步分约 13%)、F161(失败烧满 180 s 并计步分、另设不计分单任务测试通道)、F160(`control_space=joint` 官方支持)、F158/F159(数据自带成对关节-末端监督、action↔state 近乎同帧)、F162(SafeLoop 公开权重)、F163(RoboMorpher 配方)、F164(RoboFAC 失败语料 MIT)、F165(per-group error)。
+- **与现有方案的差异**:vs 端到端 VLA 微调(榜单头部 8 队)→增加**动作级失败恢复**与**关节空间执行**;vs R25 人扰协议(暂停-让位-重试)→回滚/原子纠正是**机器人自己退**且由净步分经济性把关;vs R26 IDX(只做归因诊断)→SAFE-RBK 把归因接到动作级执行体(规划式回滚 + 安全锚点 + 原子纠正);vs 末端空间策略 + IK → 直接输出原生关节量 + 训练期 FK 先验(部署免 IK)+按组损失;vs R27 SCoG(只排序技能)→排序统计升级为**恢复决策的收益函数**;vs 纯模仿预训练(更大模型/更多数据)→形态条件化 tokenizer + 失败先验 critic 的**结构化预训练**。
+- **技术可行性**:JAE 是输出层改造(投影器 + 按组统计 + 训练期辅助损失),不依赖外部许可;JKP 的语料与配方全部来自官方数据与公开实现(RoboMorpher 的 7 关节槽 + 1 夹爪槽 + 掩码格式与 UniBot 同构,迁移成本低);SAFE-RBK 的风险/决策头有 Apache-2.0 公开权重可直接初始化,回滚规划器是标准插值 + FK 检查;三个模块都**可单独关闭**,关闭后系统仍完整可用。
+- **所需资源**:数据 = 官方 32 任务数据集(33,276 演示,F156)+ RoboFAC(MIT,仅训练期先验);算力 = E80–E82 合计 **5.5 GPU·天**;接口 = PolicyService 不变,仅 `UNIBOT_CONTROL_SPACE=joint`;模型增量 = tokenizer <50M + 恢复头 <30M + critic <20M(组别统计与技能资产是数据不是参数)。
+- **落地步骤**:S1 JAE 组别校准 + FK/TCP 辅助 + 投影器(E80a/b)→S2 JKP tokenizer 预训练与冻结接入(E80a)→S3 恢复组件初始化与微调(E80b)→S4 joint/ee 同权重留出 A/B(E80c)→S5 五泛化 × 消融 + 失败注入(E81)→S6 实机 5 任务 × 10 次 A/B(E82)→S7 全量接入与提交(尽早提交,排序第三键=提交日期较早);每阶段独立判定门,任一不达标即关闭对应模块。
+- **风险**:R-RBK-1 回滚误判吃步分(净步分闸门 + 锚点校验 + 预算上限)、R-RBK-2 锚点陈旧(TTL + verify)、R-RBK-3 与 SCoG 技能进度冲突(技能进度回退一级)、R-JSC-1 关节标定错误(标定自检 + 自动回退 ee)、R-JSC-2 小尺度组欠拟合(按组权重扫描 + 单组监控)、R-JSC-3 FK 碰撞检查超延迟(可单独关闭)、R-PRE-1 单形态语料收益不足(可插拔,先验可整体关闭)、R-PRE-2 RoboFAC 域差(域内 top-1 <50% 即不启用)、R-CMP-1 外部失败数据合规未确认(MIT + 训练期 + 书面确认 + 合规降级路径)、R-CMP-2 回滚是否触碰未披露得分点(不改环境规则 + 保守阈值)。
 
-## 4. 新增假设(A94–A99,接 R26 的 A1–A93)
+## 4. 新增假设(A100–A105,接 R27 的 A1–A99)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A94** | AIE 有效:白名单内干扰物处置使干扰物场景成功率 +10pp;主动视角使遮挡场景 +8pp;接触探查减少假抓取;无新增安全违规 | 中(通道原生存在;域差是主风险) | E78/E79 | AIE 全通道关闭,退回 R25 被动协议 |
-| **A95** | 人扰主动交互:信号-让位-续接使人扰场景恢复时间 −30%、恢复成功率 +15pp(LTM 断点续接) | 中 | E78 | 退回 R25 暂停-让位-重试 |
-| **A96** | SCoG 有效:32k 演示挖掘出 ≥8 类技能、覆盖 ≥90% 演示步;组合器在 32 任务成功率 ≥ 端到端基线 −2pp 且长时程任务 +10pp;步分排序使失败 episode 步分从 ~13% 提升至 ≥25%(同成功率) | 中高(挖掘是统计任务;组合是chunk级小模型) | E77/E78 | 回退端到端直出(双模式并存) |
-| **A97** | 组合泛化:参数化技能绑定使「未见物品」场景 +8pp | 中低 | E78 | 弃参数化,技能只做调度不做泛化 |
-| **A98** | UOS 有效:零拷贝总线使单步增量延迟 −30%;确定性执行器使动作统计规律稳定;一端口死局他端口 p99 劣化 <2%(R26 是 <5%);热切换 <100ms 无动作跳变 | 高(纯工程,性质性收益) | E77/E78 | 特性开关逐个关闭,退回各模块自解码 |
-| **A99** | 合规与单调:UOS 不改 PolicyService 外部契约(F146);十层链+ASK-OS 注入后单调不劣化;自家 rollout 重标注自提升默认关闭,书面确认前不启用 | 高(结构性质) | E77–E79 | 全部新模块关闭,回退 R26 状态 |
+| **A100** | 关节空间导出有效:同权重 `control_space=joint` vs `ee`,留出 8 任务成功率不劣 −1pp,接触族(T10/T12/T19/T31/T32)成功率 +5pp 或步分 +8%(等成功率) | 中高(命题 83 + F160 官方支持;域差是主风险) | E80c/E81/E82 | 退回 `control_space=ee` 导出(保留组别校准与 FK 辅助) |
+| **A101** | 组别校准有效:per-group 损失 + 按组归一化使小尺度组(夹爪/pivot)误差较总 MSE 变体 ↓ ≥20%,且不使大尺度组误差上升 >10% | 中高(F165 结论明确;改动成本低) | E80/E81 | 回退总 MSE 与全局统计(只保留 FK 辅助) |
+| **A102** | 失败恢复有效:失败注入(错抓/错目标/滑移/碰撞/超时)下恢复成功率较无回滚 +15pp,检测延迟 ≤0.5 s,**净步分 ≥0**,安全违规=0 | 中(SafeLoop 同构可借权重;净收益与任务分布相关) | E81/E82 | 关闭 rollback 分支(保留 record/atomic_fix),再退端到端 |
+| **A103** | 形态预训练有效:tokenizer 关节重建 MAE ≤0.02 rad 且连杆位姿误差 ≤5 mm;冻结先验使**半数据训练**达到全数据基线水平(样本效率 +50%) | 中(F163 配方可复现;单形态域收益待验) | E80/E81 | 不接 JAE,退纯连续 BiFM(纯输出端改动) |
+| **A104** | 失败先验有效:RoboFAC 预训练 critic 在 UniBot 注入失败上零样本 top-1 ≥50%,域内微调后 ≥70%;作为辅助损失不损害成功率 | 中低(域差大) | E80/E81 | 不启用 critic 分支(SAFE-RBK 退化为纯风险头触发) |
+| **A105** | 合规与单调:外部失败数据(MIT)仅训练期使用、测试时零外部依赖并日志声明;回滚只改自身动作历史、不改环境规则;十层链 + SRJ-Kernel 注入后单调不劣化;不新增降级层与触发器类型 | 高(结构性质) | E80–E82 | 全部新模块关闭,回退 R27 状态;必要时向 challenge_support@unitree.com 书面确认 |
 
-> 继承:A1–A93 按 R26 闸门继续;R27 只叠加 A94–A99。
+> 继承:A1–A99 按 R27 闸门继续;R28 只叠加 A100–A105。
 
-## 5. 下轮计划(E77–E79 训练、注入、实机 A/B)
+## 5. 下轮计划(E80–E82 预训练、注入、实机 A/B)
 
-1. **E77 离线(3.5 GPU·天)**:T1 技能挖掘(变点分割+动作分段+聚类,pre/post 谓词映射到 HSG 词汇表,组合图=演示序列投票+BehaVerify 式 LTL 静态检查)→T2 组合器训练(chunk 级,监督=演示技能转移,步分排序先验=e_j/t_j 演示统计)→T3 AIE 技能训练(推干扰物/主动视角/接触探查,仿真五泛化注入;交互预测头 ego 条件化轻量)→T4 UOS 集成(注册表/命名空间/确定性执行器/零拷贝/遥测,特性开关矩阵,N=2 端口并发回归+token 双校验);T4 投影一致性重跑+R26 证书复验。
-2. **E78 仿真注入(1.5 GPU·天)**:五泛化×消融(SCoG on/off×AIE on/off×UOS bus on/off);步分排序消融(bank-first vs precision-first 同成功率比步分);AIE 召回/误报/安全违规;E74–E76(R26)复验。
-3. **E79 实机 A/B(1.0 GPU·天)**:T18 PackBag(长时程组合)+T27 StackBowls(双手)+T26 PlugInEthernet(高精度)×10 次×消融;每步延迟均值/方差;安全违规=0;跨 episode 记忆与自提升保持关闭待书面确认。
-4. **E74–E76(R26)/E71–E73(R25) 继承**:作对照;不变。
-5. **规则/数据**:T00 得分点区块仍空(F151),人工查看后回填白名单与排序权重;任务 wiki 不可渲染(F154)维持人工依赖;leaderboard/runs 每轮核查(F149/F150)。
-6. **资源**:E77–E79 合计约 **6.0 GPU·天**,分两周排队;**策略动作:尽早提交首版**(F144 排序第三键=提交日期较早,8 队密度下小步快跑收益高)。
+1. **E80 离线(3.0 GPU·天)**:T1 形态 tokenizer 预训练(33,276 演示成对监督 + 1–2M 合成形态对,重建关节角+连杆位姿,产出每组 stats)→T2 按组统计与 per-group 损失重写(小尺度组梯度份额监控)→T3 FK/TCP 辅助(掩码加权)+关节空间安全投影(限位/限速/CBF/FK 胶囊)+标定自检→T4 恢复组件(SafeLoop 权重初始化风险/决策头 + RoboFAC 先验 critic + 五类扰动自造样本 + 锚点登记/校验 + 回滚规划器)→T5 同权重 joint/ee 导出 A/B(8 个留出任务,成功率/步分/延迟三报告);R27 证书复验 + C_i 更新。
+2. **E81 仿真注入(1.5 GPU·天)**:五泛化×消融(joint/ee × per-group/total-MSE × FK aux on/off × rollback on/off × critic on/off);失败注入套件(错抓/错目标/滑移/碰撞/超时)统计检测延迟、恢复成功率、浪费步数、**净步分**、安全违规;半数据 vs 全数据样本效率对照(A103);E74–E79 全部复验。
+3. **E82 实机 A/B(1.0 GPU·天)**:T10 PlugCharger + T12(锁) + T19/T31(拉链) + T32 SyringeWaterTransfer + T05,每任务 ×10 次(含五泛化)×消融;token 双校验;回滚执行与锚点有效率;每步延迟均值/方差;外部失败数据测试期零依赖离线抽检。
+4. **E77–E79(R27)/E74–E76(R26)/E71–E73(R25) 继承**:作对照;不变。
+5. **规则/数据**:T00 得分点区块仍不可渲染,人工查看后回填白名单与保守阈值;手册已可完整渲染(F161),规则侧本轮无需再人工;任务 wiki 仍维持人工依赖;leaderboard/runs 每轮核查。
+6. **资源**:E80–E82 合计约 **5.5 GPU·天**,分两周排队;**策略动作:先落 JAE(风险最低、可单独 A/B)并尽早提交首版**(F161 第三键=提交日期较早;不计分单任务测试通道可用于每轮消融)。
 
 ## 6. 本轮最大风险
 
-**一句话**:SCoG 的技能边界分割误差会在长时程任务上级联(一次错误切换=整段进度丢失),步分排序与成功率存在张力(为了步分过早放弃难子技能可能伤排名规则的第一键);AIE 推干扰物在 T00 得分点未披露前有违规风险(默认关闭,白名单闸)。**可观测前兆**:E77 挖掘覆盖 <90% 演示步或技能簇边界抖动(同一技能跨簇重复出现率 >20%);E78 组合器在长时程任务低于端到端 2pp 以上;E78 步分排序使成功率下降 >1pp;UOS 零拷贝回归出现帧错位。退路:SCoG 双模式并存随时回退端到端;AIE 逐通道关闭退被动协议;UOS 特性开关逐个关闭;跨 episode 记忆与自提升保持关闭;最终 MDF/GDV/RTC 兜底。
+**一句话**:失败恢复与排名第二键(步分)天然对立——回滚花步数,一旦触发误判就会把已赚的步分吐回去;而关节空间导出若标定错误(关节顺序/符号/限位)则是灾难性动作,一旦发生足以毁掉一次提交。两者都必须由硬闸门兜住:回滚只在净步分为正且锚点校验通过时触发、预算硬上限;关节标定在 episode 开头自检、不通过即自动切回 `control_space=ee` 且只在 episode 边界切换。**可观测前兆**:E80c 留出集 joint 劣于 ee 超过 1pp;E81 净步分 <0、回滚预算频繁耗尽、检测延迟 >0.5 s;E80 注入失败 AUROC <0.75、critic 域内 top-1 <50%;E82 锚点有效率 <98%、标定自检未 100% 通过;E80 小尺度组误差未降 20%。退路:JAE 整体退回 ee 导出;JKP 整体关闭(退纯连续 BiFM);SAFE-RBK 只保留 record/atomic_fix;最终 MDF/GDV/RTC/ASK-OS 兜底;跨 episode 记忆与自提升保持关闭待书面确认。
 <!-- IDEA:END -->
