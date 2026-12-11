@@ -527,8 +527,15 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
             A stripped string representing the workspace path.
+
+    Raises:
+        ValueError: If value is a structured YAML value (list/dict/
+            bytes/set/bool/None)：str() 只会得到 Python repr（如 "[]"、
+            "b'ws'"），不能当成工作区路径。
     """
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace 必须是字符串")
+    if isinstance(value, str):
+        return value.strip()
     _reject_non_text(value, "workspace")
-    return str(value).strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value).strip()
+    raise ValueError("workspace 必须是字符串")
