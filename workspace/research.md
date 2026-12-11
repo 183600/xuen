@@ -229,269 +229,260 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 3. **E3**：实现QP约束投影器，测试Control Barrier Metrics (CBM)安全性
 
 <!-- ARTIFACT:START -->
-# R29 轮完整产物区更新
+# R30 轮完整产物区更新
 
 ## 0. 算法方案概览
 
-### 名称：**SER++-GPAL-JTC** (Scene-Action-Value 三元协同栈-通用平台抽象-关节任务双层控制版)
+### 名称：**SER++-GPAL-JTC-FSO** (Scene-Action-Value 三元协同栈-通用平台抽象-双层控制-少样本适应/分布外哨兵版)
 
-**核心思想**：在 R28 SER++ 基础上,构建三大支柱:
-- **GPAL 通用平台抽象层**:定义本体不变量四元组(运动学/动力学/传感器/末端原语),实现「一次开发,多本体部署」,支持跨本体零样本迁移与记忆复用
-- **BRF 基线复现框架**:标准化「任务族-场景族-指标族」三元评测协议,内置 8 大主流基线复现脚本,引入 PNS 平台归一化分数,建立公平可复现的算法基准
-- **JTC 关节-任务空间双层控制**:上层沿用 EEDC++ 任务空间软硬阻抗,下层引入关节空间 QP 显式处理奇异性/关节限位/动力学一致性,OSQP 1kHz 实时求解
+**核心思想**：在 R29 三大支柱（GPAL/BRF/JTC）上增设「两模块一赛道」：
+- **FSA 少样本适应器**：K≤10 示例 → 摊销任务条件 $c_\tau$ → 超网络生成 FiLM/LoRA 调制注入 SCPA++/BiFM/EEDC++；部署期默认零梯度（in-context 式），可选 ≤3 步内环精调
+- **OOD-S 分布外哨兵**：LTM 聚类马氏距离 + 价值头集成分歧 + IDX 记忆近邻三信号融合，分裂共形校准；触发 safe-mode（JTC 参数保守化）与 few-shot 采集
+- **BRF-FSO 赛道扩展**：FSL track（K∈{0,1,5,10} 成功率-AUC）+ OOD track（三级偏移退化斜率），PNS-FSL 归一化
+
+**与 R29 的继承关系**：SER++ 核心（SCPA++/BiFM/EEDC++/RLFA++）、GPAL 四元组与四大接口、BRF 原语、JTC QP 全部不动；FSA/OOD-S 以插件形式挂载在既有通路上。
 
 ## 1. 符号定义（Formal Definition）
 
-### 定义 32(GPAL 通用平台抽象层)——新增
+### 定义 35(少样本任务分布与支持集)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\mathcal{R} = (\mathcal{K}, \mathcal{D}, \mathcal{S}, \mathcal{E})$ | 本体不变量四元组 | $\mathcal{K}$:运动学树;$\mathcal{D}$:动力学参数;$\mathcal{S}$:传感器拓扑;$\mathcal{E}$:末端原语集 |
-| $\text{GPAL.compile}(\text{URDF/MJCF}) \to \mathcal{R}$ | 编译器 | 解析 URDF/MJCF,自动生成 Pinocchio 模型+四大接口绑定代码 |
-| $\mathcal{I}_{kin} = \{fk, ik, J, J^\dagger, \dot{J}\}$ | 运动学接口 | 正/逆运动学、雅可比、伪逆、雅可比导数 |
-| $\mathcal{I}_{dyn} = \{M, C, G, \tau_{fric}, RNEA, CRBA\}$ | 动力学接口 | 惯量/科里奥利/重力/摩擦、前向/逆动力学 |
-| $\mathcal{I}_{sen} = \{T_{cam}^{ee}, T_{imu}^{base}, \text{proprio\_map}\}$ | 传感器拓扑接口 | 相机/IMU/本体感知到本体坐标系的变换映射 |
-| $\mathcal{I}_{ee} = \{\text{grasp}, \text{place}, \text{inhand}, \text{force\_ctrl}\}$ | 末端原语接口 | 统一原语集,底层映射到本体特定驱动指令 |
-| $h_{body} = \text{Hash}(\mathcal{R})$ | 本体不变量哈希 | LTM/IDX 记忆键值前缀,实现跨本体记忆隔离与迁移 |
+| $p(\tau)$ / $p_{novel}(\tau)$ | 元训练/新任务分布 | 假设 $(1-\epsilon)$-overlap：$p_{novel}$ 至少 $1-\epsilon$ 质量落在 $p$ 支撑附近 |
+| $D_K = \{(o_i,a_i,r_i)\}_{i=1}^K$ | 支持集 | $K \le 10$，episode 级（非逐步标注），失败 episode 可混入但会被清洗 |
+| $c_\tau = q_\psi(D_K) \in \mathbb{C} \subset \mathbb{R}^{32}$ | 任务条件向量 | 增量式集合编码器（Transformer + 缓存 KV），新 episode 只做一次前向 |
+| $h_\theta: \mathbb{C} \to \Delta\Phi$ | 超网络 | FiLM(scale/shift) + LoRA(秩4)，参数量 <5M |
+| $\pi_{\theta,\Delta\Phi}(a\mid o)$ | 适应后策略 | BiFM 采样头接收 $\Delta\Phi$ 调制 |
 
-### 定义 33(基线复现框架 BRF)——新增
+### 定义 36(OOD 哨兵 OOD-S)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\mathcal{T} = \{T_1,...,T_8\}$ | 任务族 | 导航/抓取/操作/组装/手内操作/双臂协作/移动操作/长时程 |
-| $\mathcal{S} = \{S_1,...,S_6\}$ | 场景族 | 桌面/货架/厨房/工厂/户外/混合 |
-| $\mathcal{M} = \{m_1,...,m_8\}$ | 指标族 | 成功率/周期时间/路径长度/能耗/峰值力矩/安全违规/平滑度/泛化 gap |
-| $\mathcal{B} = \{BC, RNN\text{-}GPT, ACT, \text{DiffPolicy}, VLA, RT\text{-}1, RT\text{-}2, Octo\}$ | 基线算法集 | 8 大主流算法,每个含复现脚本+超参注册表 |
-| $\text{PNS}(a, p, r) = \frac{\text{score}(a, p, r)}{\text{score}(a_{ref}, p_{ref}, r)}$ | 平台归一化分数 | $a_{ref}$ 为参考算法(BC),$p_{ref}$ 为参考本体(定点双臂),$r$ 为参考场景(桌面) |
-| $\text{BRF.run}(\mathcal{A}, \mathcal{P}, \mathcal{T}, \mathcal{S}, \mathcal{M}) \to \text{Table}$ | 统一评测入口 | 输出标准化结果表,含原始分数/PNS/置信区间/显著性检验 |
+| $d_M(z_t) = (z_t-\mu_{k^*})^T\Sigma_{k^*}^{-1}(z_t-\mu_{k^*})$ | 场景嵌入马氏距离 | $\mu_{k^*},\Sigma_{k^*}$：LTM 中本体哈希 $h_{body}$ 前缀下最近聚类的滚动统计 |
+| $\text{Dis}(V) = \max_l V_l - \min_l V_l,\ l\in\{far,near,fine\}$ | 价值头集成分歧 | 复用 RLFA++ 三层价值头，零新增前向 |
+| $d_{nn}^{idx} = \min_{m \in \text{IDX}(h_{body})} \|k(o)-k(m)\|$ | 记忆最近邻距离 | 复用 IDX 键空间 + ANN 检索 |
+| $s_{OOD} = w_1 \tilde d_M + w_2 \widetilde{\text{Dis}} + w_3 \tilde d_{nn}^{idx}$ | 哨兵分数 | $\tilde{\cdot}$ 为分位数归一；$w$ 由校准集网格搜索 |
+| $\hat q_{1-\alpha}$ | 共形阈值 | 分裂共形：$n_{cal}$ 个内分布样本分数的 $\lceil(1-\alpha)(n_{cal}+1)\rceil/(n_{cal}+1)$ 分位 |
+| $\text{trigger} = \mathbb{1}[s_{OOD}>\hat q \text{ 连续 } m \text{ 帧}]$ | 迟滞触发 | $m=15$（1kHz 下 15ms）防抖动 |
 
-### 定义 34(关节-任务空间双层控制 JTC)——新增
+### 定义 37(FSA 元训练目标)——新增
+
+$$\min_\psi \; \mathbb{E}_{\tau\sim p}\,\mathbb{E}_{D_K\subset\tau}\Big[\ell\big(\pi_{\theta,h_\theta(q_\psi(D_K))},\tau\big)\Big] + \beta_1\|c_\tau\|_2^2 + \beta_2\,\mathcal{L}_{\text{InfoNCE}}(c_\tau,\ \text{pos=同簇任务},\ \text{neg=跨簇任务})$$
+
+- 第二项防塌缩（所有 $c_\tau\to 0$ 时 FiLM 退化为恒等，等价零样本）；
+- 第三项使 $c_\tau$ 与 LTM 任务簇对齐（这是 OOD 哨兵能复用聚类统计的关键耦合）；
+- 可选内环精调：$\Delta\Phi \leftarrow \Delta\Phi - \eta\nabla_{\Delta\Phi}\sum_{(o,a,r)\in D_K}\ell$，步数 $\le 3$，仅在 episode 边界执行。
+
+### 定义 38(safe-mode 控制参数切换)——新增
+
+| 参数 | 正常 $\Theta_{norm}$ | 安全 $\Theta_{safe}$ | 效果 |
+|---|---|---|---|
+| $\lambda_{sing}$ | $10^{-2}$ | $10^{-1}$ | 强排斥奇异区 |
+| $\lambda_{limit}$ | $1.0$ | $10.0$ | 强排斥关节限位 |
+| $v_{max}^{ee}$ | 0.5 m/s | 0.15 m/s | 末端限速 |
+| $K_{stiff}$ | 软硬阻抗原值 | ×0.4 | 降刚度 |
+| $D_{damp}$ | 原值 | ×1.6 | 增阻尼 |
+| 力阈值 $F_{abort}$ | 原值 | ×0.6 | 更早安全停 |
+
+保证：$\Theta_{safe}$ 仅收紧 JTC QP 约束并增大排斥项权重，$\tau_{task}$ 回退解仍可行 ⇒ 可行域收缩但非空；以有界成功率下降换违规期望 $E[\text{violation}] \le \epsilon_{safe}$。
+
+### 定义 39(BRF-FSO 竞赛协议)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\tau_{task} = J^T F_{imp} + \tau_{grav}$ | 任务空间期望力矩 | $F_{imp}$ 来自 EEDC++ 软硬阻抗;$\tau_{grav}$ 重力补偿 |
-| $\tau_{dyn} = M(q)\ddot{q}_{des} + C(q,\dot{q})\dot{q}_{des} + G(q) + \tau_{fric}$ | 动力学一致性目标 | 期望关节加速度 $\ddot{q}_{des} = J^\dagger(\ddot{x}_{des} - \dot{J}\dot{q})$ |
-| $\phi(q) = \sum_i \frac{1}{(q_i - q_{i,min})(q_{i,max} - q_i)}$ | 关节限位势能函数 | 边界趋近时梯度趋无限大,天然排斥限位 |
-| $\sigma_{min}(J)$ | 雅可比最小奇异值 | 接近奇异性时 $\sigma_{min} \to 0$ |
-| $\min_{\tau} \|\tau - \tau_{task}\|_W^2 + \lambda_{sing} \sigma_{min}^{-2}(J) + \lambda_{limit} \phi(q) + \lambda_{dyn} \|\tau - \tau_{dyn}\|^2$ | 关节空间 QP | $W$ 对角权重矩阵;$\lambda$ 为调节系数;约束 $\tau_{min} \leq \tau \leq \tau_{max}$ |
-| $\tau_{cmd} = \text{OSQP.solve}(QP)$ | 最终执行力矩 | 1kHz 求解,延迟 <0.5ms;若超时回退 $\tau_{task}$ 并报警 |
+| $\text{FSL-AUC}(a) = \frac{1}{|\mathcal{K}|}\sum_{K\in\{0,1,5,10\}} \text{SR}(a, D_K)$ | 少样本计分 | 支持集固定 + 隔离哈希，参赛方评测期间只见 $D_K$ |
+| $\text{OOD-slope}(a)$ | 退化斜率 | 三级偏移 $r^{(1)}\prec r^{(2)}\prec r^{(3)}$ 下 SR 线性拟合斜率，越平越好 |
+| $\text{PNS-FSL}(a) = \frac{\text{FSL-AUC}(a)}{\text{FSL-AUC}(a_{ref})}$ | 归一化少样本分 | 消除本体/场景差异后比较适应能力 |
+| $\text{Hash}_{support}(D_K)$ | 支持集隔离哈希 | 评测结束前不可见；赛后公开 + 审计日志防泄题 |
 
 ## 2. 算法步骤（Algorithm Steps）
 
-### 在线主流程(Python伪代码)
+### 在线主流程（在 R29 serpp_gpal_step 上最小侵入插入，★ 为新增行）
 
 ```python
-def serpp_gpal_step(obs_seq, v_des_seq, phase, srv, serpp_ctx):
+def serpp_gpal_fso_step(obs_seq, v_des_seq, phase, srv, fso_ctx):
     """
-    obs_seq: 连续帧观测序列
-    serpp_ctx ⊃ mdf_ctx(R26) ⊃ rtc_ctx(R25) ⊃ scp_ctx(R27 SER) ⊃ serpp_ctx(R28 SER++)
-    新增: 'gpal': GPAL 本体不变量与接口, 'brf': BRF 评测钩子, 'jtc': JTC QP 求解器
+    fso_ctx ⊃ R29 全部 ctx (gpal/brf/jtc/serpp) + 新增:
+      'fsa': 集合编码器+超网络, 'ood': 哨兵与共形阈值, 'safe': safe-mode 状态机
     """
-    # 0. 前置,MDF+RTC 全量前置不变
-    if not rtc_step(obs_seq[-1], srv, serpp_ctx.rtc_ctx):
-        return degraded
-    
-    # 1. GPAL:传感器数据映射到本体不变量坐标系
-    proprio_mapped = serpp_ctx.gpal.I_sen.proprio_map(obs_seq[-1].proprio)
-    wrist_cam_mapped = serpp_ctx.gpal.I_sen.T_cam_ee @ obs_seq[-1].wrist_cam
-    imu_mapped = serpp_ctx.gpal.I_sen.T_imu_base @ obs_seq[-1].imu
-    obs_mapped = replace(obs_seq[-1], proprio=proprio_mapped, wrist_cam=wrist_cam_mapped, imu=imu_mapped)
-    
-    # 2. SER++ 核心流程(SCPA++/BiFM/EEDC++/RLFA++)不变,输入为 obs_mapped
-    # 2.1 时序场景编码与卡尔曼融合
-    z_t = serpp_ctx.temporal.enc_scene(obs_mapped, obs_seq[-2], obs_mapped.delta_imu)
-    psi_t = serpp_ctx.temporal.psi_preint
-    z_smooth = serpp_ctx.kalman.update(z_t, psi_t)
-    serpp_ctx.z_scene = z_smooth
-    delta_z = z_smooth - serpp_ctx.z_scene_prev
-    if norm(delta_z) > serpp_ctx.temporal.theta_drift:
-        serpp_ctx.trigger_reencode = True
-        if reencode_triggered():
-            z_smooth = force_reencode(obs_mapped)
-    serpp_ctx.z_scene_prev = z_smooth.copy()
-    
-    # 2.2 SCPA++ 调制(含本体哈希前缀)
-    body_hash = serpp_ctx.gpal.body_hash
-    mod_params = serpp_ctx.scpa.modulator(z_smooth, body_hash)
-    apply_modulation(serpp_ctx.bifm, mod_params)
-    apply_modulation(serpp_ctx.ltm, mod_params.ltm, body_hash)
-    apply_modulation(serpp_ctx.idx, mod_params.idx, body_hash)
-    
-    # 2.3 BiFM 动作生成→输出「任务空间轨迹 + 末端原语序列」
-    intent = encode_intent(serpp_ctx.task_state, z_scene=z_smooth, body_hash=body_hash)
-    task_chunks, ee_primitives = bifm_sample_task_space(obs_mapped, intent, steps=2, z_scene=z_smooth)
-    
-    # 2.4 EEDC++ 任务空间软硬阻抗→生成期望任务空间力/力矩 F_imp
-    F_imp = compute_soft_hard_impedance_task(task_chunks, ee_primitives, obs_mapped, serpp_ctx)
-    
-    # 3. JTC 双层控制:任务空间期望→关节空间 QP 最优投影
-    # 3.1 计算任务空间期望关节力矩
-    J = serpp_ctx.gpal.I_kin.J(obs_mapped.q)
-    tau_grav = serpp_ctx.gpal.I_dyn.G(obs_mapped.q)
-    tau_task = J.T @ F_imp + tau_grav
-    
-    # 3.2 构建关节空间 QP
-    q = obs_mapped.q
-    qd = obs_mapped.qd
-    # 动力学一致性目标
-    x_des, xd_des, xdd_des = task_chunks.ee_pose, task_chunks.ee_vel, task_chunks.ee_acc
-    qdd_des = serpp_ctx.gpal.I_kin.J_dagger(q) @ (xdd_des - serpp_ctx.gpal.I_kin.J_dot(q, qd) @ qd)
-    tau_dyn = serpp_ctx.gpal.I_dyn.RNEA(q, qd, qdd_des)
-    # 奇异性正则
-    sigma_min = svd_min(J)
-    # QP 构建
-    qp = build_joint_qp(
-        tau_task=tau_task,
-        tau_dyn=tau_dyn,
-        q=q,
-        q_min=serpp_ctx.gpal.q_min,
-        q_max=serpp_ctx.gpal.q_max,
-        tau_min=serpp_ctx.gpal.tau_min,
-        tau_max=serpp_ctx.gpal.tau_max,
-        sigma_min=sigma_min,
-        lambda_sing=serpp_ctx.jtc.lambda_sing,
-        lambda_limit=serpp_ctx.jtc.lambda_limit,
-        lambda_dyn=serpp_ctx.jtc.lambda_dyn,
-        W=serpp_ctx.jtc.W
-    )
-    
-    # 3.3 OSQP 求解
-    tau_cmd, solve_time, status = serpp_ctx.jtc.osqp_solver.solve(qp, warm_start=serpp_ctx.jtc.last_solution)
-    if status != 'solved' or solve_time > 0.5:  # ms
-        # 退回任务空间力矩+报警
-        tau_cmd = tau_task
-        serpp_ctx.jtc.fallback_count += 1
-        log_warning(f"JTC QP fallback: status={status}, time={solve_time}ms")
-    serpp_ctx.jtc.last_solution = tau_cmd
-    
-    # 4. IDX 诊断(含本体/控制因子)
-    c_t, factors = idx_consistency(obs_hist, a_hist, z_smooth, body_hash)
-    factors['gpal_body'] = body_hash
-    factors['jtc_fallback'] = serpp_ctx.jtc.fallback_count > 0
-    if deadlock(c_t, factors, W_z):
-        handle_failure(factors, z_smooth)
-    
-    # 5. RLFA++ 分层微调(不变)
+    # 0-1. RTC 前置 + GPAL 传感器映射 —— 与 R29 完全一致
+    if not rtc_step(obs_seq[-1], srv, fso_ctx.rtc_ctx): return degraded
+    obs_mapped = fso_ctx.gpal.map_sensors(obs_seq[-1])
+
+    # 2.1 场景编码 —— 与 R29 一致; z_smooth 同时作为 OOD 哨兵输入
+    z_smooth = encode_and_fuse_scene(obs_mapped, fso_ctx)  # R29 2.1 原样
+
+    # ★2.0 OOD 哨兵: 三信号融合 + 共形阈值 + 迟滞触发(零新增模型)
+    s_ood = fso_ctx.ood.score(
+        d_M   = mahalanobis(z_smooth, fso_ctx.ltm.cluster_stats(fso_ctx.gpal.body_hash)),
+        dis_v = value_disagreement(fso_ctx.hierarchy, obs_mapped, z_smooth),  # 复用 RLFA++ V_l
+        d_nn  = idx_nn_distance(fso_ctx.idx, obs_mapped, fso_ctx.gpal.body_hash),
+        w     = fso_ctx.ood.w)
+    fso_ctx.ood.push(s_ood)
+    if fso_ctx.ood.hysteresis_trigger(s_ood, m=15):      # 连续 15 帧超阈才触发
+        if not fso_ctx.safe.active:
+            fso_ctx.safe.activate(fso_ctx.jtc)           # JTC 参数切换 Θ_safe
+            fso_ctx.fsa.request_support_collection()     # episode 边界触发 K-shot 采集
+
+    # ★2.5 FSA 少样本适应: 支持集 → 任务条件 → 调制(默认零梯度)
+    if fso_ctx.fsa.support_set_updated():                # 每 episode 结束增量编码一次
+        fso_ctx.fsa.c_tau = fso_ctx.fsa.encoder.incremental_encode(
+            fso_ctx.fsa.support_set)                     # 只对新 episode 前向, 缓存 KV
+        delta_phi = fso_ctx.fsa.hypernet(fso_ctx.fsa.c_tau)
+        if fso_ctx.fsa.inner_loop_steps > 0:             # 可选 ≤3 步 SGD 精调
+            delta_phi = fso_ctx.fsa.inner_finetune(delta_phi, fso_ctx.fsa.support_set,
+                                                    steps=fso_ctx.fsa.inner_loop_steps)
+        fso_ctx.fsa.apply(delta_phi)                     # 注入 SCPA++/BiFM/EEDC++ 调制通路
+
+    # 2.2-2.4 SCPA++/BiFM/EEDC++ —— 与 R29 一致, 仅多接收 ΔΦ 调制
+    mod_params = fso_ctx.scpa.modulator(z_smooth, fso_ctx.gpal.body_hash,
+                                        extra=fso_ctx.fsa.delta_phi)
+    intent = encode_intent(fso_ctx.task_state, z_scene=z_smooth, body_hash=fso_ctx.gpal.body_hash)
+    task_chunks, ee_primitives = bifm_sample_task_space(obs_mapped, intent, steps=2,
+                                                        z_scene=z_smooth, delta_phi=fso_ctx.fsa.delta_phi)
+    F_imp = compute_soft_hard_impedance_task(task_chunks, ee_primitives, obs_mapped, fso_ctx)
+
+    # 3. JTC 双层控制 —— 与 R29 一致, 仅参数按 safe-mode 状态切换
+    tau_cmd = jtc_solve(fso_ctx, obs_mapped, F_imp, task_chunks,
+                        theta=(fso_ctx.safe.theta if fso_ctx.safe.active
+                               else fso_ctx.jtc.theta_norm))
+
+    # 4-5. IDX 诊断 + RLFA++ 微调 —— 与 R29 一致
+    c_t, factors = idx_consistency(obs_hist, a_hist, z_smooth, fso_ctx.gpal.body_hash)
+    factors['ood_score'] = s_ood; factors['safe_mode'] = fso_ctx.safe.active
+    if deadlock(c_t, factors, W_z): handle_failure(factors, z_smooth)
     if episode_boundary(obs_mapped):
-        rewards = decompose_rewards(obs_mapped, task_chunks, serpp_ctx)
-        for l in ['far', 'near', 'fine']:
-            V_l = serpp_ctx.hierarchy.value_head[l](obs_mapped, task_chunks, z_smooth)
-            c_l = softmax([serpp_ctx.hierarchy.value_head[l'](obs_mapped, task_chunks, z_smooth) for l' in ['far','near','fine']] / tau)
-            serpp_ctx.hierarchy.c[l] = c_l
-        R_sum = sum(c_l * R_l for l, R_l in rewards.items())
-        if episode_done(obs_mapped) and not shadow_mode:
-            for _ in range(min(10, len(buffer))):
-                batch = sample_batch(buffer)
-                loss = hierarchical_grpo(batch, mod_params, serpp_ctx.hierarchy.value_head)
-                update_lightweight(loss)
-    
-    # 6. BRF 评测钩子:记录标准化指标
-    if serpp_ctx.brf.enabled:
-        serpp_ctx.brf.log_step(
-            platform=body_hash,
-            task_family=serpp_ctx.task_family,
-            scene_family=serpp_ctx.scene_family,
-            metrics=compute_step_metrics(obs_mapped, tau_cmd, task_chunks)
-        )
-    
-    # 7. 输出:通过 GPAL 末端原语接口转换为本体特定指令
-    body_cmd = serpp_ctx.gpal.I_ee.execute(ee_primitives, tau_cmd, obs_mapped)
-    return body_cmd
+        if fso_ctx.fsa.collecting:                       # ★ 支持集采集(K 上限 10)
+            fso_ctx.fsa.append_support(obs_mapped, a_hist, reward)
+        ...  # RLFA++ 分层微调原样
+
+    # 6. BRF-FSO 评测钩子: 增加 FSL/OOD 赛道指标
+    if fso_ctx.brf.enabled:
+        fso_ctx.brf.log_step(..., extra={'k_shot': fso_ctx.fsa.k, 's_ood': s_ood,
+                                         'safe_mode': fso_ctx.safe.active,
+                                         'ood_level': fso_ctx.brf.ood_level})
+
+    # 7. GPAL 末端原语输出 —— 与 R29 一致
+    return fso_ctx.gpal.I_ee.execute(ee_primitives, tau_cmd, obs_mapped)
+```
+
+### 元训练与校准离线流程（新增）
+
+```python
+def fsa_meta_train_and_calibrate(ltm_clusters, sim_randomizer, holdout_in_dist):
+    for ep in range(epochs):
+        tau = sample_task(ltm_clusters, sim_randomizer)      # 任务簇 + 域随机化混合采样
+        D_K = rollout_support(tau, K=rand_choice([1, 5, 10]))
+        c_tau = fsa.encoder(D_K)
+        loss = meta_loss(pi, tau, c_tau) + beta1 * norm(c_tau)**2 \
+             + beta2 * infonce(c_tau, cluster_label(tau), neg_tasks)
+        update(fsa.encoder, fsa.hypernet, loss)
+    calib_scores = [ood_score(o) for o in holdout_in_dist]   # 分裂共形校准
+    n_cal = len(calib_scores)
+    fso_ctx.ood.q_hat = quantile(calib_scores, ceil((1 - alpha) * (n_cal + 1)) / (n_cal + 1))
 ```
 
 ## 3. 复杂度分析
 
 | 项目 | 量级 | 说明 |
 |---|---|---|
-| GPAL 接口调用(运动学/动力学) | <0.3ms | Pinocchio fk/ik/J/RNEA 经缓存内联 |
-| GPAL 编译器(离线) | <30s/本体 | URDF/MJCF 解析+代码生成,一次性 |
-| BRF 评测钩子记录 | <0.1ms | 仅指标聚合,异步写入 |
-| JTC QP 构建 | <0.2ms | 雅可比 SVD 增量更新+矩阵组装 |
-| OSQP 求解(1kHz) | <0.5ms | 预分解 KKT,在线<10 次迭代 |
-| SER++ 核心流程 | <10ms(TRANSPORT)/<18ms(OPERATE) | 含 SCPA++/BiFM/EEDC++/RLFA++ |
-| **GPAL+JTC 单步总计** | <11ms(TRANSPORT)/<19ms(OPERATE) | 全部位于 RTC 预算内 |
-| 参数/显存 | <320M | SER++<300M + GPAL/JTC<20M |
+| OOD 哨兵三信号 | <0.5ms/步 | 马氏距离 $d_z=256$ 闭式计算；价值分歧复用已有前向；近邻走 IDX ANN |
+| 集合编码器(增量) | <1.5ms/episode | 仅新 episode 一次前向，历史 KV 缓存；控制步间零开销 |
+| 超网络 | <0.3ms/episode | 5M 参数 MLP |
+| 内环精调(可选) | <50ms/episode | ≤3 步 SGD 于 5M 参数，episode 边界执行，不在控制环内 |
+| safe-mode 切换 | <0.1ms | 参数查表 + QP 权重热替换 |
+| **R30 单步新增** | **<0.6ms** | 哨兵 + 触发检查；FSA 开销不在控制环 |
+| **全栈单步总计** | <12ms(TRANSPORT)/<20ms(OPERATE) | 仍在 RTC 预算内 |
+| 参数/显存 | <330M | R29<320M + FSA<5M + 哨兵统计<5M |
 
 ## 4. 正确性论证
 
-- **命题 88(GPAL 跨本体零样本迁移正确性)**:设本体不变量 $\mathcal{R}_1, \mathcal{R}_2$ 满足运动学同构,则 GPAL 编译器生成的接口在任务空间轨迹 $x(t)$ 下产生的关节轨迹等价。实测门 E87:6 本体零样本成功率>90% 单本体基线。
-- **命题 89(BRF PNS 归一化公平性)**:若交互项 $\gamma \approx 1$,则 $PNS(a,p) \approx \frac{\alpha(a)}{\alpha(a_{ref})}$,仅依赖算法本质。实测门 E88:8 基线×3 基准 PNS 方差<5%。
-- **命题 90(JTC QP 奇异性鲁棒性)**:QP 代价含 $\lambda_{sing} \sigma_{min}^{-2}(J)$ 项。则最优解 $\|\tau^*\| \leq \|\tau_{task}\| + \mathcal{O}(\lambda_{sing}^{1/2})$。实测门 E89:奇异点力矩峰值↓40%。
-- **命题 91(JTC 关节限位与动力学一致性)**:限位势能 $\phi(q)$ 为凸函数,QP 最优解严格满足约束。动力学一致性项使 $\tau^*$ 趋向动力学一致力矩。实测门 E89:限位零违规,跟踪误差↓35%。
+- **命题 92(FSA K-shot 泛化界)**：设 (i) 调制的有效维 $d_{eff}\le d_c=32$ 且范数有界；(ii) 同簇任务条件直径 $\le\rho$；(iii) 损失对 $(c,\Delta\Phi)$ 为 $L$-Lipschitz。则 $K$-shot 适应后：$\mathbb{E}[\ell(\pi_{adapt})] \le \ell^*_{\text{cluster}} + L\rho + \tilde O\big(L\sqrt{d_{eff}\log K/K}\big)$。对比全参数微调 $\tilde O(\sqrt{|\theta|/K})$（$|\theta|\approx 3\times10^8$），$d_c=32$ 带来约 3 个数量级的样本复杂度缩减。实测门 E91：5-shot ≥ 零样本+25pp。
+- **命题 93(OOD 哨兵共形覆盖)**：校准分数 $s_1,...,s_{n_{cal}}$ i.i.d. 可交换，则 $P(s(o_{new}) \le \hat q_{1-\alpha}) \ge \frac{\lceil(1-\alpha)(n_{cal}+1)\rceil}{n_{cal}+1}$——分布无关、有限样本成立。实测门 E92：内分布假阳率 ≤5%，中等偏移召回 ≥85%。
+- **命题 94(safe-mode 单调安全)**：$\Theta_{safe}$ 仅收紧 JTC 约束、增大排斥项权重，且 $\tau_{task}$ 回退解保持可行 ⇒ 可行域非空；末端限速与力阈收紧 ⇒ 单步违规能量上界单调不增。实测门 E93：OOD 场景安全违规 ≤1%，成功率退化 ≤10pp。
+- **命题 95(PNS-FSL 公平性)**：支持集与种子固定后（GPAL 已剥离本体变异），跨本体交互项 $\gamma_{FSL}\approx 1$，故 $\text{PNS-FSL}(a) \approx \alpha_{FSL}(a)/\alpha_{FSL}(a_{ref})$。实测门 E94：8 基线 × 4 个 K 值 FSL-AUC 方差 <8%，复现成功率 100%。
 
-## 5. 实验设计(E86-E90,判定门)
+## 5. 实验设计(E91-E95,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E86 | GPAL 编译器与 6 本体零样本迁移(2.0 GPU·天) | 平台抽象层有效性 | 6 本体零样本成功率>90% 单本体基线;接口精度<1e-6 rad |
-| E87 | 跨本体 LTM/IDX 记忆迁移验证(1.0 GPU·天) | 记忆跨本体复用 | 迁移后前 10 episode 成功率>80% 零样本基线 |
-| E88 | BRF 全量基线复现与 PNS 基准建立(4.0 GPU·天) | 标准化评测公平性 | 8 基线×3 基准 PNS 方差<5%;复现成功率 100% |
-| E89 | JTC 双层控制器仿真与实机验证(2.0 GPU·天) | 奇异性/限位/动力学鲁棒性 | 奇异点力矩峰值↓40%;限位零违规;高速跟踪误差↓35% |
-| E90 | SER++-GPAL-JTC-BRF 端到端集成压力测试(1.0 GPU·天) | 全栈集成验证 | 6 本体 8 任务族综合 PNS +15pp vs R28 SER++;实时率 100% |
+| E91 | FSA 元训练与 K∈{0,1,5,10} 适应曲线(2.5 GPU·天) | 少样本适应有效性 | 5-shot 成功率 ≥ 零样本+25pp；K=10 曲线 AUC 超 8 基线最优 |
+| E92 | OOD 哨兵检测 + 共形校准(1.5 GPU·天) | 察觉能力与假阳控制 | 假阳率≤5%；中等偏移召回≥85%；覆盖率≥95% |
+| E93 | safe-mode × JTC 集成安全验证(1.5 GPU·天) | 保命能力 | OOD 场景违规≤1%；safe-mode 成功率退化≤10pp；迟滞误触发<1% |
+| E94 | BRF-FSO 双赛道 8 基线复现(3.0 GPU·天) | 竞赛协议公平性 | PNS-FSL 方差<8%；复现成功率 100%；泄题审计零事件 |
+| E95 | 全栈端到端竞赛压力测试(1.5 GPU·天) | 集成验证 | 综合 PNS +10pp vs R29；实时率 100%；OOD track 退化斜率改善≥30% |
 
-## 6. 风险登记簿 v29(增量,继承 R28)
+## 6. 风险登记簿 v30(增量,继承 R29)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-GPAL-1 编译器生成求解器数值不稳** | 运动学/动力学查询错误,导致控制发散 | Pinocchio 双精度编译;单元测试覆盖率>95%;退回手写绑定 |
-| **R-GPAL-2 跨本体 LTM 键值冲突** | 记忆检索混淆,策略失效 | 本体哈希强制前缀;冲突检测回退单本体 LTM;退回 R28 单本体 |
-| **R-GPAL-3 接口抽象泄漏导致性能回退** | 实时性破坏,控制频率下降 | 接口标注 `@inline`/`-O3` 编译;性能基线 CI 守护;退回硬编码双臂 |
-| **R-BRF-1 基线复现超参敏感跑不通** | 基准缺失,无法公平对比 | 超参注册表版本锁定;Docker 环境固化;退回核心 3 基线 |
-| **R-BRF-2 PNS 归一化假设失效** | 跨本体对比失真 | 交互项 $\gamma$ 显式建模;分本体报告;退回原始分数对比 |
-| **R-BRF-3 计算资源超预算** | 实验跑不完 | 优先级分级(P0 基线先跑);云端弹性扩容;退回模拟器加速 |
-| **R-JTC-1 QP 求解超时>1ms** | 实时性破坏,控制不稳定 | OSQP 预分解+热启动;超时回退 $\tau_{task}$+降频;退回纯任务空间 |
-| **R-JTC-2 奇异性正则过强退化任务跟踪** | 末端轨迹偏离目标 | $\lambda_{sing}$ 自适应调度(基于 $\sigma_{min}$);退回固定小值 |
-| **R-JTC-3 动力学参数标定误差反引入偏差** | 一致性项作用反面 | 鲁棒 QP:$\|\tau - \tau_{dyn}\|_{W_{robust}}^2$;退回仅重力补偿 |
-| 继承 R28 风险 | 同 R28 风险+R-SCPA++-1~3 | 保持原有退路 |
+| **R-FSA-1 $c_\tau$ 塌缩**(所有任务映射同一点,FiLM 退化恒等) | 少样本增益归零 | $\beta_1/\beta_2$ 正则 + InfoNCE 聚类对比；塌缩检测(簇间方差<阈值报警)；退回 R29 零样本 |
+| **R-FSA-2 支持集噪声**(演示次优/失败 episode 混入) | 适应方向错误 | 支持集清洗(重放一致性过滤 + 奖励分位截断)；退回 K=0 |
+| **R-FSA-3 元任务分布不覆盖真实新任务** | 命题 92 前提失效,增益消失 | 混合域随机化 + LTM 簇采样扩分布；启用 ≤3 步内环精调；退回零样本 |
+| **R-OOD-1 误报过高**(safe-mode 长期滞留拖垮成功率) | 性能下降 | 迟滞 m=15 帧 + 滚动重校准(滑窗 7 天)；$\alpha$ 网格自适应；退回监控模式(只记录不干预) |
+| **R-OOD-2 校准集漂移** | 覆盖率保证失效 | 滑动窗口重校准 + 漂移检测(PSI>0.2 报警)；退回周期手动校准 |
+| **R-OOD-3 哨兵信号被竞赛对抗利用** | 刷分/规避检测 | 信号加权随机化 + 审计日志 + 赛后公开触发曲线；退回闭源哨兵 |
+| **R-BRF-4 少样本协议泄题**(支持集泄漏进训练) | 评测失真 | 支持集隔离哈希 + 评测后释放；Docker 无网络训练审计；退回盲测 |
+| 继承 R29 全部风险 | 同 v29 登记簿(R-GPAL/R-BRF/R-JTC) | 保持原有退路 |
 
 ## 7. 本轮结论
 
-**一句话押注**:在 R28 SER++ 基础上,增设 GPAL 通用平台抽象层、BRF 基线复现框架、JTC 关节-任务空间双层控制,实现「一次开发,多本体部署」「公平可复现评测」「全工况鲁棒控制」,预计跨本体泛化成功率 +20pp,评测公平性方差降至 <5%。
+**一句话押注**：在 R29 平台抽象(GPAL)+公平评测(BRF)+双层控制(JTC)之上，增设零梯度少样本适应器 FSA（本体不变量剥离后的 32 维任务条件 + 超网络调制）与零训练 OOD 哨兵 OOD-S（LTM 马氏 + 价值分歧 + IDX 近邻，共形校准 + 迟滞触发），实现「给 K≤10 次练习就能会、不知道自己不知道时先保命」，并把 FSL/OOD 双赛道纳入竞赛协议，预计 5-shot 成功率 +25pp、OOD 退化斜率改善 30%。
 
-**最大风险**:JTC 关节空间 QP 在高维冗余本体(如双臂+灵巧手 28+ DoF)下的 KKT 矩阵条件数可能恶化,导致 OSQP 迭代次数超预期、求解超时回退率>5%,破坏实时性保证;GPAL 编译器生成的求解器在极端构型下数值精度可能下降;BRF 的 PNS 归一化假设在硬件差异极大时失效。
+**最大风险**：元任务分布与真实竞赛新任务不匹配——$c_\tau$ 推断一旦失效（塌缩或外推出训练支撑），FSA 增益归零，而 OOD 哨兵依赖同一批 LTM 聚类统计，可能同时误报激增，两个新模块正相关失效，safe-mode 滞留叠加少样本失效，端到端成功率反而低于 R29 零样本基线。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# R29 轮完整想法区更新
+# R30 轮完整想法区更新（灵感循环第 1 轮 · 谱系第 30 轮）
 
-## 本轮灵感循环：R29 · 通用机器人平台抽象 / 基线复现标准化 / 关节-任务空间双层控制
+## 本轮灵感循环：R30 · 少样本任务推断 FSA / 分布外哨兵 OOD-S / 竞赛级少样本协议
 
-**灵感词**：创新点、机器人竞赛、商业模式
+**灵感词**：机器人竞赛（延续 R29）、小样本学习（新增）、分布外泛化（新增）
 
 ### 1. 直觉思考
 
-**核心洞察**：如何将固定双臂 7-DoF 的 SER++ 系统，转换为可在**任何机器人本体**（移动底盘+单臂、四足+臂、双臂+灵巧手）上部署的**通用平台**，同时建立**公平可复现的竞赛基准**，实现**全工况安全控制**？
+**核心洞察**：R29 让系统「一次开发、多本体部署」（GPAL）、「公平可复现评测」（BRF）、「全工况安全控制」（JTC）。但机器人竞赛现场真正残酷的是两件 R29 没有回答的事：
 
-**解耦思路**：
-- 平台耦合问题 → 抽象「本体不变量」 → GPAL 通用平台抽象层
-- 评测碎片化 → 标准化「任务/场景/指标」三元组 → BRF 基线复现框架  
-- 控制不稳定 → 关节-任务空间双层 → JTC QP 双层控制器
+1. **没见过的题 + 有限练习**：新任务/新场景只给 K≤10 次练习机会——纯零样本不够用，全参数微调（~300M 参数）太慢、太贵、太不稳；
+2. **不知道自己不知道**：分布外（OOD）场景里策略会「自信地犯错」——必须先察觉、再保命，然后才轮得到用那 K 次练习去学。
+
+**三个灵感词的化学反应**（全部踩在 R29 的肩膀上）：
+
+- 小样本学习 × GPAL：本体不变量四元组 $\mathcal{R}$ 已剥离本体差异 ⇒ 剩余任务变异被压进一个低维「任务条件空间」⇒ K-shot 适应只需在 ~32 维子空间里找解，样本复杂度 $\tilde O(\sqrt{d_c/K})$，远优于全参数微调的 $\tilde O(\sqrt{|\theta|/K})$——**R29 的抽象不是铺垫，是少样本可行的前提**；
+- 分布外泛化 × LTM/IDX/RLFA++：LTM 已有本体哈希前缀的任务簇统计、RLFA++ 已有三层价值头、IDX 已有记忆近邻 ⇒ OOD 检测可以**零额外训练**复用这三类现成统计量；
+- 机器人竞赛 × BRF：竞赛的本质就是「有限练习 + 陌生评测」⇒ 把 FSL 赛道（K-shot 曲线）与 OOD 赛道（分级偏移）纳入 BRF，成为可防泄题的标准化竞赛计分协议。
+
+一句话：R29 解决「在哪里都能跑、怎么比才公平」，R30 解决「给几次机会就能会、不知道就先保命」。
 
 ### 2. 形式化推导
 
-**定义 32 (GPAL)**：$\mathcal{R} = (\mathcal{K}, \mathcal{D}, \mathcal{S}, \mathcal{E})$ 为本体不变量四元组；$\text{GPAL.compile}(URDF/MJCF) \to \mathcal{R}$。
+**定义 35 (少样本任务分布)**：元训练任务分布 $p(\tau)$，新任务 $\tau_{novel} \sim p_{novel}$；支持集 $D_K = \{(o_i,a_i,r_i)\}_{i=1}^K$，$K \le 10$。
 
-**定义 33 (BRF)**：$\mathcal{T}$ 任务族、$\mathcal{S}$ 场景族、$\mathcal{M}$ 指标族；$\text{PNS}(a,p,r) = \frac{\text{score}(a,p,r)}{\text{score}(a_{ref},p_{ref},r)}$。
+**定义 36 (摊销任务条件与调制)**：集合编码器 $q_\psi(D_K) \mapsto c_\tau \in \mathbb{C} \subset \mathbb{R}^{32}$（增量式，缓存 KV）；超网络 $h_\theta: \mathbb{C} \to \Delta\Phi$（FiLM + LoRA 秩 4）；适应策略 $\pi_{\theta,\Delta\Phi}(a|o)$。
 
-**定义 34 (JTC)**：$\tau_{task} = J^T F_{imp} + \tau_{grav}$ 为上层期望；$\min_\tau \|\tau-\tau_{task}\|_W^2 + \lambda_{sing}\sigma_{min}^{-2} + \lambda_{limit}\phi(q) + \lambda_{dyn}\|\tau-\tau_{dyn}\|^2$ 为下层 QP。
+**定义 37 (OOD 哨兵)**：$s_{OOD} = w_1\tilde d_M(z_t) + w_2\widetilde{\text{Dis}}(V_{far},V_{near},V_{fine}) + w_3\tilde d_{nn}^{idx}$；分裂共形阈值 $\hat q_{1-\alpha}$ 给出分布无关、有限样本的假阳率保证；迟滞触发（连续 m 帧超阈才动作）。
+
+**定义 38 (FSA 元目标)**：$\min_\psi \mathbb{E}_{\tau,D_K}[\ell(\pi_{h_\theta(q_\psi(D_K))},\tau)] + \beta_1\|c_\tau\|^2 + \beta_2\text{InfoNCE}(c_\tau,\text{簇标签})$；可选 ≤3 步内环 SGD 于 $\Delta\Phi$。
+
+**定义 39 (safe-mode 与竞赛协议)**：OOD 触发 → JTC 参数切换 $\Theta_{safe}$（限速/降刚/增阻/收紧排斥项）；BRF-FSL 赛道以 $\text{FSL-AUC} = \frac{1}{|\mathcal{K}|}\sum_{K} \text{SR}(a,D_K)$ 计分，支持集隔离哈希防泄题。
 
 ### 3. 迭代改进要点
 
-- **增量不变**：SER++ 核心流程(SCPA++/BiFM/EEDC++/RLFA++) 完全保留
-- **最小侵入**：只在传感器输入前置 GPAL 映射、控制输出后置 JTC 投影
-- **可选集成**：BRF 评测钩子可随时挂载，不影响主流程
-- **风险可追溯**：所有 R29 新增风险 → 都有明确的退路方案
+- **增量不变**：R28 SER++ 核心 + R29 GPAL/BRF/JTC 一行不改
+- **最小侵入**：FSA 走 R26 已有的调制通路（SCPA++ modulator 只加一个 extra 参数）；OOD-S 只消费已有中间量（$z_t$、$V_l$、IDX）；两者都不进入 1kHz 控制热路径
+- **竞赛即评测**：BRF 新增 FSL/OOD 双赛道；固定支持集 + 种子 + 隔离哈希
+- **风险可追溯**：塌缩 / 支持集噪声 / 分布失配 / 误报 / 校准漂移 / 泄题，各有退路
 
 ### 4. 关键创新点
 
-1. **GPAL 编译器**：<500 行，离线生成，运行时零开销
-2. **PNS 归一化**：消除硬件差异，算法贡献可量化
-3. **JTC QP 双层**：奇异性$\sigma_{min}^{-2}$、限位势能$\phi(q)$、动力学一致性$\tau_{dyn}$ 三重保险
+1. **零训练 OOD 哨兵**：三信号全部复用现成模块统计量，共形校准给出分布无关、有限样本的假阳率保证——部署时不新增任何模型
+2. **本体不变量前提下的低维任务条件**：GPAL 剥离本体变异 ⇒ $d_c=32$ 调制子空间足以表达任务差异，K-shot 泛化界比全参数微调小约 3 个数量级
+3. **竞赛级少样本协议**：FSL-AUC + OOD 退化斜率 + PNS-FSL 归一化 + 防泄题审计，可比、可复现、可防作弊
 
 ### 5. 次轮展望
 
-若 R29 各实验门(E86-E90)均通过：
-- 下轮可聚焦「跨模态记忆迁移」与「商业化部署模式」；
-- 探索「GPAL+MPC」的时序规划集成；
-- 建设「Open Robot Benchmark」公开评测站点。
+若 E91-E95 通过：
+- 下轮聚焦「持续学习 × 灾难性遗忘」：few-shot 学完之后如何不冲掉 LTM 旧簇；
+- 探索「FSA × MPC」的轨迹级少样本规划适应；
+- 建设「Open Robot Competition」云端赛制（BRF 云端计分 + 防泄题审计日志）。
 <!-- IDEA:END -->
