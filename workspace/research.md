@@ -229,298 +229,292 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 3. **E3**：实现QP约束投影器，测试Control Barrier Metrics (CBM)安全性
 
 <!-- ARTIFACT:START -->
-# R31 轮完整产物区更新
+# R32 轮完整产物区更新
 
 ## 0. 算法方案概览
 
-### 名称：**SER++-GPAL2-BWC-FSO**（Scene-Action-Value 三元协同栈-双足全身抽象-接触级全身控制-少样本/哨兵版）
+### 名称：**SER++-GPAL2-BWC-FSO-CASS**（Scene-Action-Value 三元协同栈-双足全身抽象-接触级全身控制-少样本/哨兵版-**常识-情感-共享控制版**）
 
-**核心思想**：在 R30 全栈上做「双足迁移 + 痛点驱动重构」，新增三件套、保留五不变：
-- **GPAL2 五元组**：本体不变量四元组 + 接触抽象 $\mathcal{C}$（摩擦锥/质心参数化/足底几何），SER++ 核心与 FSA/OOD-S 前三信号代码零修改；
-- **BWC 接触级全身控制**：步态调度器（接触序列 + 相位门控）→ 中频质心 QP（DCM 跟踪 + 摩擦锥 → 接触力参考）→ 1kHz 全身 QP（浮基动力学 + 相位调度阻抗）；阻抗样条由 FSA 的 $\Delta\Phi$ 调制并投影到无源稳定域；
-- **OOD-S 四信号 + 双足 safe-mode**：原三信号（LTM 马氏/价值分歧/IDX 近邻）+ 物理信号 $s_{bal}$（DCM 稳定裕度），共形校准框架不变；safe-mode 升级为降高/加宽/缩步/屈膝保护。
+内部三模块：**VIA**（Voice-Intent-Affect 语音-情感通道，人模型）/ **CWA**（Commonsense World Advisory 常识咨询层，世界模型）/ **SCA**（Shared-Control Arbiter 共享控制仲裁器，缝合层）。
 
-**与 R30 的继承关系**：SER++（SCPA++/BiFM/EEDC++）、GPAL 四大接口、BRF 全部赛道、JTC 层级软优先级、FSA 集合编码器/超网络/内环、OOD-S 前三信号——全部原样保留；变化仅三处：(i) JTC 内核升级为双层全身 QP（接口不变），(ii) 感知栈按频率分层异步化，(iii) 新增步态调度与接触抽象。
+**核心思想**：R31 全栈上做「人回回路」——三模型完备化、三通道外挂、零热路径侵入：
+- **VIA（人模型）**：流式 KWS + ASR + 声学情感 →（指令、唤醒度、效价、信任、置信）；语音急停进**无迟滞触发集**，与 $s_{bal}>1$ 并列；
+- **CWA（世界模型）**：冻结 VLM 1Hz 异步产出风险图 / 可供性风险集 / 语言接地，TTL=2s，**纪律三件套**：软通道 + 冲突否决 + 不进共形分数；
+- **SCA（仲裁）**：闭式动力学可行意图集投影 + 权威 α 混合 + 优先级全序 + 物理协作变阻抗 + 人类示教入册 FSA。
 
-## 1. 痛点登记簿 v31（本轮方法论产物：痛点分析 → 设计响应）
+**与 R31 的继承关系**：BWC 双层 QP / GPAL2 五元组 / 相位阻抗样条 / OOD-S 四信号 / FSA / safe-mode——全部原样；变化仅三处：(i) 中频步态调度器追加 advisory 软代价项 $\lambda_{cs}r_{cs}$，(ii) 中频加 SCA 仲裁（只替换质心 QP 的目标 $x_{tgt}$，QP 结构与约束不变），(iii) 慢层加 VIA/CWA 异步模块与 FSA 示教源扩展（'human'/'env' 源标签）。
+
+## 1. 痛点登记簿 v32（本轮方法论产物：痛点分析 → 设计响应）
 
 | # | 痛点 | 根因 | 设计响应 | 验证门 |
 |---|---|---|---|---|
-| P1 | 平衡失败即灾难（跌倒损本体） | 浮基欠驱动，无重试 | $s_{bal}$ 物理信号 + 双足 safe-mode + 跌倒保护姿态 | E98/E100 |
-| P2 | 接触模式误判级联成跌倒 | 离散接触切换 + 场景嵌入看不见足底力 | 相位调度阻抗软触地 + 双支撑相门控切换 + 足底力残差监测 | E97 |
-| P3 | 地形 OOD 常态化 | 户外分布漂移是日常 | OOD-S 四信号 + FSA 少样本步态适应（继承 R30 机制） | E98/E99 |
-| P4 | 1kHz 预算被全身 QP 挤占 | 浮基动力学 + 摩擦锥使约束规模上升 | 分层频率（热/中/慢三层）+ warm-start QP + 预算审计 | E100 |
-| P5 | FSA/OOD-S 统计冷启动 | 双足无 LTM 历史 | 域随机化仿真预填聚类 + $s_{bal}$ 无统计兜底 + 在线滚动更新 | E96/E98 |
+| H1 | 任务选择常识盲区（花瓶/小孩/悬崖边） | 栈只优化给定任务；OOD-S 是统计不是语义 | CWA advisory：风险图进步态代价 + 可供性预警 | E102 |
+| H2 | 意图传达单通道（无急迫/偏好入口） | 任务规范离线编码，人无输入通道 | VIA：语音-情感五元组；急停无迟滞触发 | E101 |
+| H3 | 控制权二元化（全遥操 vs 全自动） | 无共享权威机制与安全滤波 | SCA：α 混合 + 闭式可行意图集投影 + 优先级全序 | E103 |
+| H4 | 信任无校准（误停惹人烦/漏停危险） | 无信任状态、无透明度反馈 | 信任 EMA → α/交互阻抗调度；语音透明反馈；个性化情感基线 | E101/E104/E105 |
+| H5 | 少样本示教源单一（只有环境 rollout） | FSA 接口未开放人类示教 | 物理协作手把手 → episode_boundary 入册（源标签 'human'） | E104 |
 
 ## 2. 符号定义（Formal Definition）
 
-### 定义 40（GPAL2 五元组与浮基不变量）——升级 R29 四元组
+### 定义 46（人模型与语音-情感通道 VIA）——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $\mathcal{R}_2 = (\mathcal{T}_{sens},\mathcal{T}_{act},\mathcal{X}_{body},\mathcal{I}_{ee},\mathcal{C})$ | 五元组 | 前四元继承 R29，接口零修改 |
-| $\mathcal{C} = (\mathcal{G}_{foot}, \mathcal{F}(\mu), m, \bar c, \omega)$ | 接触抽象 | 足底几何、摩擦锥、总质量、质心标称、DCM 时间常数 $\omega=\sqrt{g/\bar z_c}$ |
-| $\xi = x_c + \dot x_c/\omega$ | 发散分量（DCM） | 浮基不变状态，跨双足本体可迁移 |
-| $\mathcal{P}_{sup}(\sigma,\varphi)$ | 支撑多边形 | 由接触序列与相位即时计算 |
+| $\mathcal{H}=(\ell_{cmd}, a, v, \tau_{trust}, c_\Lambda)$ | 人模型五元组 | 指令 / 唤醒度 / 效价 / 信任 / 置信 |
+| $a=\sigma(\beta^\top[\mathrm{F0},E,\dot r])\in[0,1]$ | 唤醒度 | 声学特征（基频/能量/语速），**个性化基线归一**：$\tilde a=(a-\mu_{user})/\sigma_{user}$，冷启动用中性先验 |
+| $v\in[-1,1]$ | 效价 | 轻量情感头（冻结声学特征上训练） |
+| $\tau_{trust}^t=\lambda\tau^{t-1}+(1-\lambda)\mathbb{1}[v_t<0]$，λ=0.95 | 信任状态 EMA | 成功交互节拍 +γ 回补 |
+| stop 触发 $\mathbb{1}[\mathrm{KWS}_{stop}\land a>0.7\land c_\Lambda>0.9]$ | **无迟滞语音急停** | 与 $s_{bal}>1$ 并列；触发集 $T=\{s_{bal}>1,\ \text{voice\_stop},\ \text{OOD-迟滞}\}$ 的 OR 并集单调，不破坏 R30/R31 覆盖与迟滞性质 |
 
-### 定义 41（接触原语与步态调度）——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\kappa_i = (p_i^{td}, p_i^{ho}, t_i, \ell_i)$ | 脚步原语 | 触地点/离地点/时戳/步长 |
-| $\sigma = \{\kappa_i\}_{i\ge0}$ | 接触序列 | 滚动窗口 $N_\sigma=4$ 步 |
-| $\varphi \in [0,1)$ | 步态相位 | 双支撑相 $[0,0.5)$，单腿摆动相 $[0.5,1)$ |
-| 切换门控 | 接触模式切换仅允许 $\varphi\in[0,0.2)$ | 双支撑相前段，P2 级联防护 |
-
-### 定义 42（相位调度阻抗与 FSA 调制）——升级 R26/R30
+### 定义 47（常识 advisory 与三重纪律 CWA）——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $K(\varphi;\Delta\Phi), D(\varphi;\Delta\Phi)$ | 足/踝刚度阻尼样条 | 三次样条 6 控制点/周期，控制点由 $\Delta\Phi$ 仿射调制 |
-| $\mathcal{S}_{passive} = \{K\succ0,\ D\ge 2\zeta\sqrt{KM}\}$ | 无源稳定域 | $\zeta\ge0.7$；$\Delta\Phi$ 调制后投影回 $\mathcal{S}_{passive}$ |
-| 调度形状 | 触地段 $K\approx0.4K_{nom}$，支撑段渐硬，蹬地段 $\approx1.2K_{nom}$ | 软触地吸冲击（P1）、硬蹬地传力 |
+| $\Omega=(r_{cs}(\sigma,\tau),\mathcal{A}_{risk},\mathcal{G}_{lang})$ | advisory 三元组 | 计划接触序列风险分 / 场景可供性风险集 / 语言-场景接地图 |
+| 更新纪律 | 1Hz 异步，TTL=2s | 过期即弃，退回纯物理哨兵 |
+| **纪律一（软通道）** | 只进：步态/规划代价项 $\lambda_{cs}r_{cs}$、BiFM 样本重排、α 调制 | 不触碰任何硬约束 |
+| **纪律二（冲突否决）** | 语义与物理测量冲突 → 物理优先并记日志 | $\|r_{cs}-r_{phys}\|>\delta_{conf}$ 触发 |
+| **纪律三（不进共形分数）** | $s_{OOD}$ 保持 R31 四信号零修改 | LLM/VLM 输出在分布偏移下**不可交换**，进分数毁覆盖保证——排除是必要而非保守 |
 
-### 定义 43（OOD-S 四信号与共形校准）——升级 R30 定义 36
+### 定义 48（动力学可行意图集与闭式安全滤波 SCA-I）——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| $s_{bal} = d(\xi, \mathcal{P}_{sup})/\rho_{sup}$ | DCM 稳定裕度（★新增） | 纯物理量，零学习统计；$\rho_{sup}$ 为多边形特征尺度 |
-| $s_{OOD} = w_1\tilde d_M + w_2\widetilde{\text{Dis}} + w_3\tilde d_{nn}^{idx} + w_4 s_{bal}$ | 四信号哨兵分数 | 前三信号与 R30 完全一致 |
-| $\hat q_{1-\alpha}$ | 分裂共形阈值 | 校准集含 $s_{bal}$；可交换性假设不变 |
-| trigger | 迟滞 m=15 帧 + 分级动作 | 超阈 → safe-mode；$s_{bal}>1$ → 立即保护，不等迟滞 |
+| $\mathcal{F}(\xi,\mathcal{P}_{sup}^{\delta},\varphi)=\{x_c:\ x_c+(\xi-x_c)/(\omega\Delta t_\varphi)\in\mathcal{P}_{sup}^{\delta}\}$ | 可行意图集 | DCM 单步演化对 $x_c$ **仿射** ⇒ $\mathcal{F}$ 是 $\mathcal{P}_{sup}^{\delta}$（内缩 $\delta_m$）的缩小仿射像，凸多边形 |
+| $\Pi_{\mathcal{F}}(u_h)=\arg\min_u\|u_h-u\|,\ u\in\mathcal{F}$ | 安全滤波 | 闭式最近点投影；**幂等**；只移除违规分量（最小侵入） |
+| $\delta_m=0.05\rho_{sup}$ | 滤波裕度 | 吸收状态估计噪声 |
 
-### 定义 44（双层全身控制 BWC）——升级 R29 JTC
+### 定义 49（共享权威 α 与优先级全序 SCA-II）——新增
 
-| 层 | 频率 | 决策变量 | 约束 | 输出 |
-|---|---|---|---|---|
-| 质心 QP | 200Hz（中频） | $f_i\in\mathbb{R}^6$/接触、CoM 加速度（~27 维） | 摩擦锥、ZMP∈$\mathcal{P}_{sup}$、接触力非负 | DCM 跟踪的期望接触力 $f_i^{ref}$ |
-| 全身 QP | 1kHz（热路径） | $\tau, \ddot q, f_i$（~50 维，37DoF 本体） | 浮基动力学 $M(q)\ddot q + h = S^T\tau + J_c^T f$、关节限、扭矩限、$f_i\to f_i^{ref}$、阻抗任务 | 关节力矩 $\tau_{cmd}$ |
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| $\alpha\in[0,1]$ | 人类权威权重 | 混合目标 $x_{tgt}=\alpha\,\Pi_{\mathcal F}(u_h)+(1-\alpha)\,x_{auto}$ |
+| α 更新 | 单调规则表 + 一阶低通（τ=0.5s）+ 最小驻留 2s | 输入：自主置信 $\tilde s_{OOD}$、$c_\Lambda$、$\tilde s_{bal}$、$\tau_{trust}$、$r_{cs}$；规则示例：OOD 高→α↓（自主接管）；$\tau_{trust}$ 高→α↑（让权被引导） |
+| 优先级链 | 物理安全触发 > 语音急停 > 安全滤波 > α 混合 > 自主 | **全序** ⇒ 任意触发组合唯一胜者，无仲裁死锁 |
 
-任务软优先级继承 JTC：$\tau_{task}$ 回退解（先保接触力跟踪与关节限，再保阻抗任务形状）。
+### 定义 50（物理协作变阻抗与人类示教入册 SCA-III）——新增
 
-### 定义 45（双足 safe-mode $\Theta_{safe}^{biped}$）——升级 R30 定义 38
-
-| 参数 | 正常 | 安全 | 效果 |
-|---|---|---|---|
-| 标称质心高 $\bar z_c$ | $h_0$ | ×0.9 | 降重心 |
-| 支撑宽（足间距） | $w_0$ | ×1.3 | 加宽支撑多边形 |
-| 步长 $\ell$ | $L_0$ | ×0.6 | 缩步 |
-| 步频 $f_g$ | $f_0$ | ×0.7 | 减速 |
-| 踝阻尼 $D_{ankle}$ | 原值 | ×1.6 | 吸收扰动 |
-| $F_{abort}$/接触力上限 | 原值 | ×0.6 | 更早保护性卸载 |
-| 跌倒保护姿态 | — | 屈膝收臂 crouch | $s_{bal}>1$ 立即执行 |
-
-保证：safe-mode 参数均使 DCM 可行域**收缩**（每步 DCM 偏差上界收紧）且与 $\mathcal{S}_{passive}$、摩擦锥不冲突；斜坡/楼梯上若降高加宽自冲突（膝碰台阶/蹭前沿），地形门控自动只应用非冲突子集（诚实边界，见 R-BWC-2）。
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| $\hat F_{ext}$ | 外力残差 | 1kHz 广义动量观测器（热路径唯一新增，<0.03ms） |
+| $\hat d_h=\hat F_{ext}/\|\hat F_{ext}\|$ | 人意图方向 | 与 BiFM 任务块夹角 → 协作置信 |
+| $K_{int}=K_{base}\cdot\phi(\tau_{trust},\tilde s_{bal})$ | 交互阻抗 | 信任高 → 柔顺被引导；$\tilde s_{bal}$ 高 → 收紧抗扰；投影回 $\mathcal{S}_{passive}$（继承 R31 定义 42） |
+| 示教入册 | human-guided episode → FSA support set | 同一 episode_boundary 门，K≤10 继承，源标签 'human'/'env' |
 
 ## 3. 算法步骤（Algorithm Steps）
 
-### 在线分层主流程（★ 为新增/升级行；R30 的 serpp_gpal_fso_step 语义逐行保留，仅按频率重排到热/中/慢三层）
+### 在线分层主流程（★ 为新增/升级行；R31 的 serpp_gpal2_bwc_step 语义逐行保留）
 
 ```python
-def serpp_gpal2_bwc_step(obs_seq, srv, bwc_ctx):
+def serpp_gpal2_cass_step(obs_seq, srv, cass_ctx):
     """
-    分层频率: 热路径 1kHz(本函数) / 中频 200Hz / 慢层 50Hz(异步线程)
-    bwc_ctx ⊃ R30 全部 ctx + 'gait': 步态调度器, 'wbc': 双层 QP, 'biped': GPAL2 映射
+    热路径 1kHz（预算<0.8ms）；R31 serpp_gpal2_bwc_step 语义逐行保留，
+    唯一新增第 0 步外力观测——「人回回路不加热路径」
     """
-    # ── 热路径(1kHz, 预算<0.8ms) ──────────────────────────────
-    # 0. 浮基状态估计 + GPAL2 传感器映射 —— 五元组, 接口与 R29 一致
-    q, v = state_estimator(obs_seq[-1])                  # 浮基 q ∈ SE(3)×R^n
-    obs_mapped = bwc_ctx.biped.map_sensors(obs_seq[-1])  # 含足底力/IMU
+    # ── 热路径(1kHz) ──────────────────────────────────────────
+    q, v = state_estimator(obs_seq[-1])
+    obs_mapped = cass_ctx.biped.map_sensors(obs_seq[-1])
+    # ★0. 外力残差观测（物理协作意图, <0.03ms, 广义动量观测器）
+    F_ext = cass_ctx.sca.wrench_observer(q, v, cass_ctx.prev_tau)
+    K_phi, D_phi = impedance_schedule(cass_ctx.gait.phase,
+                                       delta_phi=cass_ctx.fsa.delta_phi,
+                                       project_to=cass_ctx.safe.S_passive)   # R31 定义42 原样
+    # ★0b. 协作模式: 交互阻抗替换任务阻抗(仍投影回无源域, 定义50)
+    if cass_ctx.sca.coop_mode(F_ext, cass_ctx.chunks_latest):
+        K_phi, D_phi = cass_ctx.sca.interaction_impedance(
+            tau_trust=cass_ctx.via.trust_state,
+            s_bal=cass_ctx.guard.dcm_margin_norm(),
+            project_to=cass_ctx.safe.S_passive)
+    tau_cmd = cass_ctx.wbc.whole_body_qp(q, v,
+                                         f_ref=cass_ctx.wbc.f_ref_latest(),
+                                         K_imp=K_phi, D_imp=D_phi,
+                                         F_imp=cass_ctx.imp_latest, F_ext=F_ext,
+                                         task_chunks=cass_ctx.chunks_latest,
+                                         theta=(cass_ctx.safe.theta_biped
+                                                if cass_ctx.safe.active
+                                                else cass_ctx.wbc.theta_norm))
+    if cass_ctx.guard.dcm_outside(q, v):          # 优先级链第1位, R31 原样
+        cass_ctx.safe.execute_fall_protection()   # 屈膝收臂 crouch
+    return cass_ctx.gpal.actuate(tau_cmd)
 
-    # ★1. 相位调度阻抗 + 全身 QP(升级 R30 第3步 JTC, 接口不变; 消费慢层最新 F_imp/task_chunks)
-    K_phi, D_phi = impedance_schedule(bwc_ctx.gait.phase,        # 定义42样条
-                                      delta_phi=bwc_ctx.fsa.delta_phi,
-                                      project_to=bwc_ctx.safe.S_passive)
-    tau_cmd = bwc_ctx.wbc.whole_body_qp(q, v,
-                                        f_ref=bwc_ctx.wbc.f_ref_latest(),
-                                        K_imp=K_phi, D_imp=D_phi,
-                                        F_imp=bwc_ctx.imp_latest,
-                                        task_chunks=bwc_ctx.chunks_latest,
-                                        theta=(bwc_ctx.safe.theta_biped
-                                               if bwc_ctx.safe.active
-                                               else bwc_ctx.wbc.theta_norm))
-    # ★2. 物理兜底: DCM 已出支撑域 → 立即保护(绕过迟滞, P1)
-    if bwc_ctx.guard.dcm_outside(q, v):
-        bwc_ctx.safe.execute_fall_protection()           # 屈膝收臂 crouch
-    return bwc_ctx.gpal.actuate(tau_cmd)
+# ── 中频层(200Hz, 预算<2.2ms) ────────────────────────────────
+def sca_midrate_step(cass_ctx):
+    # ★1. 共享仲裁: 可行意图集闭式投影 + 权威混合(优先级链第3-4位)
+    u_h = cass_ctx.sca.latest_human_input()       # 遥操 / VIA 目标 / 手把手
+    u_h_proj = cass_ctx.sca.project_to_feasible(u_h,
+                                                xi=cass_ctx.state_est.xi,
+                                                P_sup=cass_ctx.gait.support_polygon(),
+                                                delta_m=0.05)     # 定义48 闭式
+    alpha = cass_ctx.sca.update_alpha(s_ood=cass_ctx.ood.last_score(),
+                                      c_lambda=cass_ctx.via.conf,
+                                      s_bal=cass_ctx.guard.dcm_margin_norm(),
+                                      trust=cass_ctx.via.trust_state,
+                                      r_cs=cass_ctx.cwa.risk_map)  # 低通+驻留, 定义49
+    x_tgt = alpha * u_h_proj + (1 - alpha) * cass_ctx.sca.x_auto_latest()
+    # ★2. R31 步态调度: 代价项追加 λ_cs·r_cs(advisory 软通道, 冲突已被否决)
+    sigma, phi = cass_ctx.gait.schedule(z_scene=cass_ctx.z_smooth,
+                                        c_tau=cass_ctx.fsa.c_tau,
+                                        gate=double_support_phase,
+                                        cost_extra=cass_ctx.cwa.risk_map)
+    # ★3. R31 质心 QP: 目标替换为 x_tgt, 结构/约束不变(命题99 解耦论证同构)
+    cass_ctx.wbc.centroidal_qp(cass_ctx.state_est, sigma, x_tgt=x_tgt,
+                               f_ref_out=cass_ctx.wbc.f_ref)
 
-# ── 中频层(200Hz, 独立线程, 预算<2ms) ────────────────────────
-def bwc_midrate_step(bwc_ctx):
-    # ★3. 步态调度器: 场景+任务条件 → 接触序列(双支撑相门控切换, P2)
-    sigma, phi = bwc_ctx.gait.schedule(z_scene=bwc_ctx.z_smooth,
-                                       c_tau=bwc_ctx.fsa.c_tau,
-                                       gate=double_support_phase)
-    # ★4. 质心 QP: DCM 跟踪 + 摩擦锥 → 接触力参考(定义44)
-    bwc_ctx.wbc.centroidal_qp(bwc_ctx.state_est, sigma, f_ref_out=bwc_ctx.wbc.f_ref)
-
-# ── 慢层(50Hz, 异步, 与 R30 栈一致) ─────────────────────────
-def bwc_slowrate_step(bwc_ctx, obs_mapped):
-    # 5. 场景编码 —— R30 2.1 原样
-    bwc_ctx.z_smooth = encode_and_fuse_scene(obs_mapped, bwc_ctx)
-    # 6. SCPA++/BiFM/EEDC++ —— R30 原样(移入慢层, 输出由热路径取最新值)
-    mod_params = bwc_ctx.scpa.modulator(bwc_ctx.z_smooth, bwc_ctx.gpal.body_hash,
-                                        extra=bwc_ctx.fsa.delta_phi)
-    bwc_ctx.chunks_latest, _ = bifm_sample_task_space(obs_mapped, encode_intent(bwc_ctx.task_state,
-                                      z_scene=bwc_ctx.z_smooth, body_hash=bwc_ctx.gpal.body_hash),
-                                      steps=2, z_scene=bwc_ctx.z_smooth,
-                                      delta_phi=bwc_ctx.fsa.delta_phi)
-    bwc_ctx.imp_latest = compute_soft_hard_impedance_task(bwc_ctx.chunks_latest, obs_mapped, bwc_ctx)
-    # ★7. OOD-S 四信号: 前三信号零修改 + s_bal(定义43)
-    s_ood = bwc_ctx.ood.score(
-        d_M   = mahalanobis(bwc_ctx.z_smooth, bwc_ctx.ltm.cluster_stats(bwc_ctx.gpal.body_hash)),
-        dis_v = value_disagreement(bwc_ctx.hierarchy, obs_mapped, bwc_ctx.z_smooth),
-        d_nn  = idx_nn_distance(bwc_ctx.idx, obs_mapped, bwc_ctx.gpal.body_hash),
-        s_bal = bwc_ctx.guard.dcm_margin_norm())         # ★物理信号, 冷启动可用
-    if bwc_ctx.ood.hysteresis_trigger(s_ood, m=15):
-        if not bwc_ctx.safe.active:
-            bwc_ctx.safe.activate_biped(bwc_ctx.gait, bwc_ctx.wbc)   # Θ_safe^biped
-            bwc_ctx.fsa.request_support_collection()
-    # ★8. FSA 少样本适应 —— R30 2.5 原样, ΔΦ 现额外调制阻抗样条控制点
-    if bwc_ctx.fsa.support_set_updated():
-        bwc_ctx.fsa.c_tau = bwc_ctx.fsa.encoder.incremental_encode(bwc_ctx.fsa.support_set)
-        bwc_ctx.fsa.delta_phi = bwc_ctx.fsa.hypernet(bwc_ctx.fsa.c_tau)
-        if bwc_ctx.fsa.inner_loop_steps > 0:
-            bwc_ctx.fsa.delta_phi = bwc_ctx.fsa.inner_finetune(bwc_ctx.fsa.delta_phi,
-                                                               bwc_ctx.fsa.support_set,
-                                                               steps=bwc_ctx.fsa.inner_loop_steps)
-        bwc_ctx.fsa.apply(bwc_ctx.fsa.delta_phi)         # 注入 SCPA++/BiFM/EEDC++/阻抗样条
-    # 9-11. IDX 诊断 + RLFA++ 微调 + BRF-FSO 钩子 —— R30 原样
-    c_t, factors = idx_consistency(bwc_ctx.hist, bwc_ctx.z_smooth, bwc_ctx.gpal.body_hash)
-    factors['ood_score'] = s_ood; factors['safe_mode'] = bwc_ctx.safe.active
-    factors['dcm_margin'] = bwc_ctx.guard.dcm_margin_norm()
+# ── 慢层(50Hz) ───────────────────────────────────────────────
+def via_slowrate_step(cass_ctx, audio_frame, obs_mapped):
+    # ★4. 语音急停旁路: KWS 两级级联(优先级链第2位, 无迟滞, 定义46)
+    if kws_stop(audio_frame) and cass_ctx.via.arousal > 0.7 and cass_ctx.via.conf > 0.9:
+        cass_ctx.safe.activate_biped(cass_ctx.gait, cass_ctx.wbc,
+                                     reason='voice_stop')
+    # ★5. ASR + 情感 + 信任状态(个性化基线归一)
+    lambda_cmd, conf = asr_stream(audio_frame)
+    intent = cass_ctx.cwa.ground(lambda_cmd, cass_ctx.z_smooth)   # 语言-场景接地
+    arousal, valence = affect_prosody(audio_frame)
+    cass_ctx.via.update(intent, arousal, valence, conf)           # τ_trust EMA
+    # 6-9. R31 慢层原样: 场景编码 / SCPA++/BiFM/EEDC++ / OOD-S 四信号 / FSA
+    ...   # 与 R31 bwc_slowrate_step 逐行一致（OOD-S 分数不含任何 LLM 输出, 纪律三）
+    # ★10. FSA 示教源扩展: 物理协作 episode 过同一门入册(定义50)
     if episode_boundary(obs_mapped):
-        if bwc_ctx.fsa.collecting:
-            bwc_ctx.fsa.append_support(obs_mapped, a_hist, reward)   # K 上限 10
+        if cass_ctx.fsa.collecting:
+            cass_ctx.fsa.append_support(obs_mapped, a_hist, reward,
+                                        source='human' if cass_ctx.sca.guiding
+                                               else 'env')
+    # ★11. 透明度反馈: 滤波量大 → 语音解释(信任维护, H4)
+    if cass_ctx.sca.filter_magnitude() > cass_ctx.sca.eps_tau:
+        cass_ctx.via.speak("不能往那边去，支撑域不够")
+
+def cwa_async_step(cass_ctx):  # 1Hz 异步线程
+    # ★12. 常识 advisory(冻结 VLM, INT8): 风险图 / 可供性 / TTL=2s
+    omega = cass_ctx.cwa.advice(cass_ctx.z_smooth,
+                                sigma_plan=cass_ctx.gait.sigma_plan)
+    if cass_ctx.cwa.conflict(omega.r_cs, cass_ctx.guard.phys_risk()):
+        omega = physical_wins(omega)              # 纪律二: 冲突否决 + 日志
+    cass_ctx.cwa.risk_map, cass_ctx.cwa.arisk = omega.r_cs, omega.A_risk
 ```
 
 ### 元训练与校准离线流程（增量）
 
 ```python
-def bwc_meta_train_and_calibrate(sim_randomizer_biped, terrain_bank, holdout_in_dist):
-    # ★P5 冷启动: 域随机化双足仿真预填 LTM 聚类(本体哈希前缀 = biped 家族)
-    for tau, terrain in sample(sim_randomizer_biped, terrain_bank):
-        D_K = rollout_walk(tau, terrain, K=rand_choice([1, 5, 10]))
-        c_tau = fsa.encoder(D_K)                         # 任务条件含步态参数
-        loss = meta_loss(pi, tau, c_tau) + beta1*norm(c_tau)**2 \
-             + beta2*infonce(c_tau, terrain_cluster_label(tau), neg_tasks)  # 簇 = 地形×任务
-        update(fsa.encoder, fsa.hypernet, loss)
-    calib_scores = [ood_score(o, with_s_bal=True) for o in holdout_in_dist]  # 四信号共形
-    fso.ood.q_hat = quantile(calib_scores, ceil((1 - alpha)*(n_cal + 1))/(n_cal + 1))
+def cass_meta_train_and_calibrate(...):           # R31 bwc_meta_train_and_calibrate 全量继承
+    # ★人类示教流: FSA 编码器增训 'human' 源样本(与 'env' 源同分布对齐)
+    for demo in human_demo_bank:
+        c_tau = fsa.encoder(demo); loss = meta_loss(pi, demo, c_tau); update(...)
+    # ★情感个性化: 每用户唤醒度基线(μ_user, σ_user)在线 EMA, 冷启动中性先验
+    # 共形校准: R31 四信号分数原样(CWA 不进分数, 纪律三), q_hat 公式不变
 ```
 
-## 4. 复杂度分析（按频率分层——P4 的正面回答）
+## 4. 复杂度分析（按频率分层——沿用 R31 分层论证框架）
 
 | 层 | 频率 | 项目 | 量级 | 说明 |
 |---|---|---|---|---|
-| 热路径 | 1kHz | 全身 QP（37DoF，~50 变量，warm-start） | <0.6ms | 一阶求解器（OSQP 型），warm-start 命中率 >90% |
-| 热路径 | 1kHz | 阻抗样条求值 + 无源域投影 | <0.05ms | 6 控制点三次样条闭式 |
-| 热路径 | 1kHz | DCM 出界检查 | <0.02ms | 闭式几何 |
-| 热路径 | 1kHz | **热路径小计** | **<0.8ms** | 1kHz 预算内余量 20% |
-| 中频 | 200Hz | 步态调度器（滚动 4 步） | <0.3ms | 门控搜索 |
-| 中频 | 200Hz | 质心 QP（~27 变量） | <0.5ms | 摩擦锥线性化 |
-| 中频 | 200Hz | **中频小计** | **<2ms** | 摊销到热步 <0.1ms |
-| 慢层 | 50Hz | OOD-S 四信号 | <2.5ms | 前三信号继承 R30 <0.5ms + $s_{bal}$ 闭式 + $w$ 融合 |
-| 慢层 | 50Hz | 场景编码/SCPA++/BiFM/EEDC++/IDX/RLFA++ | <12ms | R30 原样 |
-| 慢层 | 50Hz | **慢层小计** | **<15ms** | 异步线程，不阻塞热路径 |
-| 按需 | episode 级 | FSA 编码/超网络/内环 | 同 R30 | <1.8ms + 可选 <50ms |
-| 参数/显存 | — | 全栈 | <350M | R30<330M + 步态调度/WBC<20M |
+| 热路径 | 1kHz | R31 全身 QP + 阻抗样条 + DCM 检查 | <0.77ms | R31 原样 |
+| 热路径 | 1kHz | ★外力残差观测 | <0.03ms | 广义动量观测器，闭式 |
+| 热路径 | 1kHz | **热路径小计** | **<0.8ms** | E100 门原样保住——人回回路不加热路径 |
+| 中频 | 200Hz | ★SCA 投影 + α 更新 | <0.15ms | 闭式多边形投影 |
+| 中频 | 200Hz | R31 步态调度 + 质心 QP（+advisory 代价项） | <0.85ms | 代价项 O(1) 查表 |
+| 中频 | 200Hz | **中频小计** | **<2.2ms** | 摊销热步 <0.11ms |
+| 慢层 | 50Hz | ★VIA（KWS 旁路 + ASR 流式 + 情感头） | <3ms/帧 | 100ms 音频帧；急停旁路独立线程 |
+| 慢层 | 50Hz | R31 慢层全项 | <15ms | 原样 |
+| 异步 | 1Hz | ★CWA（冻结 VLM, INT8） | p99<1.2s | TTL=2s 容忍过期 |
+| 参数/显存 | — | 全栈 | <350M 可训练 | +冻结 ASR/KWS ~120M + 冻结 VLM 1B（INT8, advisory-only） |
 
 ## 5. 正确性论证
 
-- **命题 96（DCM 跟踪稳定与 safe-mode 裕度）**：若质心 QP 解的 ZMP 位于支撑多边形内部（含安全内缩 $\delta$），则 DCM 误差 $e_\xi=\xi-\xi^{ref}$ 在反馈律下指数收敛；safe-mode 的降高/加宽/缩步使 $\mathcal{P}_{sup}$ 单调扩张、单步 DCM 偏差上界单调收紧。实测门 E96/E100：8 地形零样本 SR≥55%，跌倒率≤2%。
-- **命题 97（相位阻抗冲击界与无源性）**：法向接触按 $(K(\varphi),D(\varphi))$ 弹簧阻尼建模时，触地冲击力峰值 $F_{pk}\propto\sqrt{K(\varphi_{td})}\,v_n$；触地段 $K$ 降至 0.4 倍使峰值力降至约 63%，配合 $D$ 增大实测总降幅 ≥40%；且 $K,D\in\mathcal{S}_{passive}$（$\zeta\ge0.7$）保证阻抗交互无源、不注入能量。实测门 E97：冲击峰值 −40%、粗糙地形 SR +15pp、踝力矩峰值 −25%。
-- **命题 98（四信号共形覆盖保持与物理下界）**：加入 $s_{bal}$ 分量不改变校准分数的可交换性 ⇒ R30 命题 93 的覆盖保证 $P(s\le\hat q)\ge\lceil(1-\alpha)(n_{cal}+1)\rceil/(n_{cal}+1)$ 原样成立；且 $s_{bal}$ 提供分布无关下界——DCM 出支撑域在物理上即不可行状态，无论训练分布如何都应触发，覆盖冷启动期（P5）。实测门 E98：假阳≤5%，中等偏移召回≥85%，纯 $s_{bal}$ 消融召回≥70%。
-- **命题 99（调制-QP 可行性解耦）**：$\Delta\Phi$ 调制仅进入 (i) 阻抗样条控制点（投影回 $\mathcal{S}_{passive}$）与 (ii) 任务软优先级权重，不触碰硬约束（摩擦锥/关节限/浮基动力学/接触力跟踪）⇒ 全身 QP 可行域与调制无关，非空性由 $\tau_{task}$ 回退解保证（继承 R30 命题 94 论证）；调制只可能造成任务形状退化，不可能造成失稳。实测门 E99/E100：调制注入后 QP 不可行率 0。
-- **命题 100（GPAL2 跨本体公平性）**：五元组剥离浮基变异后，DCM/接触统计在同族双足间可交换，R30 命题 95 的 $\gamma_{FSL}\approx1$ 论证原样迁移。实测门 E96：抽象迁移审计——SER++/FSA/OOD-S 核心代码 0 行修改。
+- **命题 101（语音急停时延与误触发界）**：触发链 100ms 音频帧 + 15ms KWS + 动作传播 ⇒ P95 ≤ 250ms；误停率 = P(KWS∧a∧cΛ) 由精度门有界化（E101 门：≤1/小时）；触发集 $T=\{s_{bal}>1,\ \text{voice\_stop},\ \text{OOD-迟滞}\}$ 的 OR 并集单调 ⇒ R30/R31 的覆盖与迟滞性质原样保持；误触发代价由 safe-mode 合同（只收缩 DCM 可行域、从不扩张，继承 R31 定义 45）有界化。实测门 E101。
+- **命题 102（安全滤波可行性保持与最小侵入）**：$\xi'=x_c+(\xi-x_c)/(\omega\Delta t_\varphi)$ 对 $x_c$ 仿射 ⇒ $\mathcal{F}$ 为凸多边形的缩小仿射像 ⇒ $\Pi_{\mathcal F}$ 闭式、幂等、最近点；滤后 $\xi'\in\mathcal{P}_{sup}^{\delta}$ 恒成立；人类输入只修改任务参考 $x_{tgt}$，不触碰硬约束（摩擦锥/关节限/浮基动力学）⇒ 与 R31 命题 99 解耦论证同构，全身 QP 可行域与人类输入无关。实测门 E103（违规指令 100% 被滤）。
+- **命题 103（仲裁无抖动与优先级全序）**：α 更新经一阶低通（Lipschitz 常数 $1/\tau=2$/s）+ 最小驻留 2s ⇒ 单位时间切换次数上界 $\le$ 状态数/2s；优先级链为全序 ⇒ 任意触发组合存在唯一胜者，无仲裁死锁。实测门 E103/E105（α 切换率 ≤0.5Hz、2h 长时程零振荡事件）。
+- **命题 104（advisory 零安全侵入）**：纪律一保证 $r_{cs}$ 只进软通道 ⇒ 命题 96-100 前提不变；纪律三保证共形分数不含 LLM 输出——覆盖保证 $P(s\le\hat q)\ge\lceil(1-\alpha_{cal})(n_{cal}+1)\rceil/(n_{cal}+1)$ 原样成立（LLM 输出在偏移下不可交换，排除是**必要**而非保守）；纪律二保证语义-物理冲突时物理信号单调优先。收益侧：预测性触发把安全响应提前 $\Delta t_{cs}\ge1.5$ s（中位数）。实测门 E102。
+- **命题 105（R31 回归性与人因退化安全）**：三通道全关（$\alpha=0$、$u_h=\varnothing$、$r_{cs}=0$、语音静默）时 CASS 逐比特退化为 R31 行为（回归性）；任一通道故障走优雅退化：VIA 故障→纯自主；CWA 故障/TTL 过期→纯物理哨兵；SCA 故障→拒绝混合、保持自主并语音告知；新增调制（$K_{int}$、advisory 代价、α）均经无源域投影或可行域内投影 ⇒ 全部继承 R31「只收缩不扩张」合同。实测门 E104/E105。
 
-## 6. 实验设计（E96-E100，判定门）
+## 6. 实验设计（E101-E105，判定门）
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E96 | GPAL2 双足零样本迁移 + 抽象审计（2.5 GPU·天 + 200 CPU 核·天仿真） | 五元组吸收浮基变异（P5/GPAL） | 8 地形 × 3 任务零样本 SR≥55%；核心模块 0 行修改；LTM 预填聚类覆盖率≥90% |
-| E97 | 相位阻抗调度 × 触地冲击（1.5 GPU·天） | 软触地保命与省力（P1/P2） | 冲击力峰值 −40%；粗糙地形（5cm 随机起伏）SR +15pp；踝力矩峰值 −25% |
-| E98 | OOD-S 四信号双足版 + 冷启动（1.5 GPU·天） | 察觉能力与物理兜底（P3/P5） | 假阳≤5%；中等地形偏移召回≥85%；纯 $s_{bal}$ 消融召回≥70%；冷启动期（无 LTM 统计）误报≤8% |
-| E99 | FSA 少样本步态适应（2.0 GPU·天） | K-shot 学新地形（P3×FSA） | 5-shot 新地形 SR ≥ 零样本+20pp；K=10 AUC 超 8 基线最优；调制后 QP 不可行率 0 |
-| E100 | 全栈双足竞赛压力测试（2.0 GPU·天 + 真机冒烟 1 天） | 集成与实时性（P4/P1） | 热路径 1kHz 实时率 100%（含 4× 抖动余量）；综合 PNS +10pp vs R30-双足基线；跌倒率≤2%；OOD track 退化斜率改善≥30% |
+| E101 | 情感语音通道（1.5 GPU·天） | 急停低时延低误触（H2/H4） | KWS 停/慢/续 F1≥0.98；急停 P95 ≤250ms；误停 ≤1/小时；唤醒度 AUROC≥0.85；65dB 噪声退化≤5pp |
+| E102 | 常识 advisory（2 GPU·天） | 语义风险前瞻（H1） | 风险图 vs 人类标注 AUROC≥0.80；预测性提前触发 ≥1.5s（中位数）；语义-物理冲突率≤2% 且物理优先纠正率 100%；p99<1.2s |
+| E103 | 共享控制仲裁（1.5 GPU·天 + 200 CPU 核·天仿真用户代理） | 权威混合安全与增益（H3） | 违规指令 100% 被滤（DCM 不出域）；正常指令追踪误差 ≤ 纯遥操 +15%；α 切换率 ≤0.5Hz；共享 SR ≥ max(纯自动, 纯遥操)+10pp |
+| E104 | 物理协作 × 情感阻抗 × 人类示教（1.5 GPU·天 + 真机 1 天） | 手把手少样本（H5/H4） | 人类 3-shot 新任务 SR ≥ 零样本+20pp（与环境示教源等价）；协同搬运交互力峰值 −30%；突然推搡 100% 无跌倒 |
+| E105 | 全栈人回回路集成压力测试（2 GPU·天 + 真机冒烟 1 天 + 10 人小样本被试） | 集成与信任（H4） | 热路径实时率 100%（<0.8ms 不变）；人机综合任务 PNS +12pp vs R31；信任量表（Godspeed 代理）提升显著；2h 长时程零仲裁振荡 |
 
-## 7. 风险登记簿 v31（增量，继承 R30）
+## 7. 风险登记簿 v32（增量，继承 R31）
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-BWC-1 全身 QP 不可行**（接触误判 + 强约束冲突） | 失控/跌倒 | 软优先级任务退化 + 接触概率软约束 + 制动姿态回退；双支撑相门控降低误判率 |
-| **R-BWC-2 safe-mode 自冲突**（斜坡/楼梯上降高加宽反而碰膝/蹭台阶） | 保命动作本身致险 | 地形门控只应用非冲突子集；保护姿态优先于步态参数；退回仅限速 + 增阻 |
-| **R-BWC-3 DCM 线性化失效**（深蹲/大俯仰/负载） | 质心层发散 | 增益调度 + 中频非线性 MPC 备份；退回恒定标称步态 |
-| **R-BWC-4 阻抗-FSA 耦合振荡**（调制把样条推到无源域边缘） | 触地弹振/能量注入 | $\mathcal{S}_{passive}$ 投影（$\zeta\ge0.7$）+ 调制幅值夹持 + 振荡检测回退固定调度 |
-| **R-GPAL2-1 五元组抽象泄漏**（浮基接触动力学残余变异压不进 32 维条件） | FSA/OOD-S 增益缩水 | 条件维度 32→64 消融预留 + 接触模式嵌入；退回双足专用适配头 |
-| **R-P4-1 热路径预算超支**（嵌入式算力不足） | 实时率跌破 100% | 求解器降阶 + warm-start + 热路径应急降频 500Hz；退回操作空间简化控制器 |
-| **R-P5-1 仿真预填分布失配**（域随机化 ≠ 真机接触） | 冷启动统计误导 | $s_{bal}$ 物理兜底优先 + 滑窗 7 天滚动重校准（继承 R-OOD-2）；退回纯物理信号模式 |
-| 继承 R30 全部风险 | 同 v30 登记簿（R-FSA/R-OOD/R-BRF） | 保持原有退路 |
+| **R-CASS-1 常识幻觉**（VLM 误报风险/漏报真风险） | 保守绕行或语义盲区 | 软通道+冲突否决+TTL；漏报由物理哨兵兜底（双保险结构） |
+| **R-CASS-2 语音误停循环**（噪声环境高频误触发 safe-mode） | 任务中断/惹人烦 | KWS 精度门 + 唤醒度门 + 语音反向确认（"确定停吗"）+ 误停冷却 |
+| **R-CASS-3 仲裁振荡**（α 抖动、人机抢权） | 抖振运动/信任崩塌 | 低通+驻留+优先级全序；滤波量透明化语音反馈 |
+| **R-CASS-4 情感个体/文化差异**（唤醒度基线漂移） | 急停漏触发/误触发 | 每用户在线基线归一；冷启动中性先验；物理哨兵优先级高于语音 |
+| **R-CASS-5 物理协作交互不稳**（人关节刚度未知 → 人机耦合振荡） | 交互力放大 | $K_{int}$ 无源域投影 + 阻尼下界 + 力残差监测回退自主 |
+| **R-CASS-6 安全滤波"不听话"感知** | 人绕过滤波（强推/拔线） | 透明度反馈 + 推力升级检测→语音解释→safe-mode；不与人对抗 |
+| 继承 R31 全部风险 | 同 v31 登记簿（R-BWC/R-GPAL2/R-P4/R-P5） | 保持原有退路 |
 
 ## 8. 本轮结论
 
-**一句话押注**：把 R26→R30 的全栈首次装上「会跌倒的本体」——痛点分析找出五个坏点，用接触级相位阻抗（软触地保命）+ DCM 物理哨兵（第四信号，冷启动可用的分布无关兜底）+ GPAL2 五元组（SER++/FSA/OOD-S 零修改迁移）+ 分层频率重构（1kHz 热路径 <0.8ms）逐一回应，预计 8 地形零样本 SR≥55%、5-shot 新地形 +20pp、冲击峰值 −40%、跌倒率≤2%。
+**一句话押注**：R31 让机器人「自己活下来」，R32 把人放回回路——常识 advisory 补世界模型（软通道+冲突否决+不进共形分数的三重纪律）、情感语音补人模型（急停并列物理级无迟滞触发、信任状态驱动权威与阻抗）、共享控制把三模型缝成「人说了算但物理说了算更多」（闭式可行意图集投影 + 优先级全序 + 零热路径侵入，热路径仍 <0.8ms），预计误停 ≤1/小时、违规指令 100% 被滤、人类 3-shot ≥ 零样本+20pp、共享 SR 超两纯模式 +10pp。
 
-**最大风险**：浮动基座使「可行域收缩但非空」不再是平凡命题——safe-mode 的降高/加宽/缩步在斜坡与楼梯上可能自相矛盾（保命动作本身致险），叠加全身 QP 在 1kHz 预算下的可行性无解析保证，一旦 QP 不可行与 safe-mode 自冲突同时发生，跌倒率可能反超操作栈的等价风险水平，命题 96/99 的前提同时失效。
+**最大风险**：人进回路后，系统最脆弱环节从物理可行性变成人机一致性——语音误停、滤波"不听话"、仲裁抖动三者叠加时，命题 101-105 只保证机器人侧安全，不保证人因侧信任不崩塌；一旦用户学会"绕过"安全滤波（强推/拔线），所有纸面保证同时失效。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# R31 轮完整想法区更新（灵感循环 · 谱系第 31 轮）
+# R32 轮完整想法区更新（灵感循环 · 谱系第 32 轮）
 
-## 本轮灵感：R31 · 双足本体压力测试 / 痛点驱动设计 / 接触级阻抗调度
+## 本轮灵感：R32 · 把人放回回路 / 三模型完备化 / 共享控制三通道
 
-**灵感词**：双足机器人（新增）、痛点分析（新增·方法论）、阻抗控制（延续 R26/R29，本轮升级为主角）
+**灵感词**：常识推理（新增）、情感语音（新增）、共享控制（新增·本轮方法论主角）
 
 ### 1. 直觉思考
 
-**核心洞察**：R26→R30 的整条谱系（SER++/GPAL/BRF/JTC/FSA/OOD-S）默认了一个没说出口的本体假设——**固定基座 + 末端操作**。把这套栈原样装上双足平台，第一件事不是加功能，而是它会先坏在哪里。「痛点分析」就是本轮的方法论：先系统枚举坏点，再让灵感词各就各位，痛点→设计响应一一对应。
+**核心洞察**：R26→R31 的整条栈其实只建了一个模型——**本体模型**（GPAL2 五元组、DCM 不变量、接触抽象、阻抗样条全是"机器人自己"的数学）。场景编码 $z_{scene}$ 只是感知特征，不是世界模型；任务条件 $c_\tau$ 只是统计聚类，不是意图模型。把人放回回路，立刻暴露另外两个模型的缺席：**世界模型**（常识——机器人不知道"桌上的花瓶碰了会倒"，OOD-S 只知道"这里我没见过"，统计外推不是语义），**人模型**（意图与情感——"喂"和"停！！"在 $z_{scene}$ 里没有区别）。本轮三个灵感词恰好一一补齐：**常识推理 → 世界模型 advisory，情感语音 → 人模型通道，共享控制 → 把两个新模型与本体模型缝合的仲裁框架**。
 
-**五个痛点（装上双足立刻暴露）**：
+R31 展望第三条「双足人机物理协作」本轮正式兑现，且必须先回答一个 R31 没答的问题：**人回来了，谁说了算？** 本轮答案：人说了算，但物理说了算更多。
 
-- **P1 平衡失败即灾难**：操作失败可重试，双足跌倒损本体——「保命」从 R30 的可选降级路径变成主路径；
-- **P2 接触模式误判级联**：步态是周期性接触切换，一步误判（该触地没触地）沿时间级联放大成跌倒；R30 的 OOD 哨兵看场景嵌入，看不见"足底实际没吃上力"；
-- **P3 地形即分布外**：户外行走的地形变化是常态而非例外，OOD-S 从"竞赛保险"变成"日常刚需"，且必须有**不依赖学习统计**的物理兜底信号；
-- **P4 1kHz 预算被挤占**：双足需要全身 QP（浮基动力学 + 摩擦锥 + 关节限），计算量远超操作栈的 JTC——热路径必须重新划分；
-- **P5 冷启动**：FSA/OOD-S 依赖 LTM 聚类统计，双足是新本体，历史数据为零。
+**五个痛点（人一进回路立刻暴露，沿用 R31 痛点驱动方法论）**：
 
-**三个灵感词的化学反应**（全部踩在 R30 肩膀上）：
+- **H1 任务选择常识盲区**：栈优化"给定任务怎么做"，没人问"该不该这么做"——花瓶、悬崖边、小孩，统计 OOD 看不见语义风险；
+- **H2 意图传达单通道**：任务规范是离线代码 + 场景条件，人的急迫（"停！"）与偏好（"轻点搬"）没有入口；
+- **H3 控制权二元化**：要么全遥操（高认知负荷、放弃自主性收益）要么全自动（人无兜底干预权），没有中间态；
+- **H4 信任无校准**：机器人误触发 safe-mode 惹人烦、漏触发又危险；人对机器人的信任崩塌后共享控制名存实亡；
+- **H5 少样本示教源单一**：FSA 的 support set 只收环境 rollout，而人手把手示教是最自然的少样本来源，R31 栈却接不住。
 
-- **阻抗控制 × P1/P2**：双足行走的经典解法恰好是栈里已有的软硬阻抗（EEDC++）——把它从"末端任务阻抗"升级为**接触级相位调度阻抗**（触地软吸冲击、支撑渐硬、蹬地硬传力），软触地同时压制冲击峰值（P1）与触地误判的代价（P2）；
-- **痛点分析 × P1/P3/P5**：给 OOD-S 增加**第四信号——DCM 稳定裕度**（质心发散分量到支撑多边形的归一化距离），纯物理量、无需训练统计，恰好补上"学习统计冷启动"的洞，也把「保命」的触发依据从统计外推升级为"物理上正在失稳"；
-- **双足机器人 × GPAL**：本体不变量从四元组扩为**五元组**（+接触抽象 $\mathcal{C}$），FSA 的 32 维任务条件与 OOD-S 前三信号全部原样迁移——这是对 R29「一次开发、多本体部署」承诺的第一次真刀真枪检验。
+**三个灵感词的化学反应**（全部踩在 R31 肩膀上）：
 
-一句话：R30 解决「给几次机会就能会、不知道就先保命」，R31 把这套能力**搬到会跌倒的本体上**——痛点驱动地重排架构（分层频率），用接触级阻抗和 DCM 哨兵把「保命」做实。
+- **情感语音 × H2/H4**：声学通道产出五元组（语义指令、唤醒度、效价、信任、置信），唤醒度给急停一个**与 $s_{bal}>1$ 并列的无迟滞触发**（物理级优先级链第 2 位），效价滚成信任状态——信任高，机器人让权（低阻抗被引导）；信任低，机器人收紧（高阻抗 + 保守调度）；
+- **常识推理 × H1/H5**：VLM 常识 advisory 走**纪律三件套**：只进软通道（规划代价 / BiFM 样本重排 / α 调制）、与物理测量冲突时物理优先、**绝不进共形分数**（LLM 输出在分布偏移下不可交换，进分数就毁掉 R30-R31 的覆盖保证——这是一个"不做"的正面论证，排除是必要而非保守）；
+- **共享控制 × H3**：闭式**动力学可行意图集**投影——人的目标先过 DCM 可行性滤网（定义 48，仿射像闭式投影，幂等、最小侵入），再与自主目标按权威 $\alpha$ 混合；$\alpha$ 更新带低通 + 最小驻留，固定优先级链（物理安全 > 语音急停 > 安全滤波 > $\alpha$ 混合 > 自主）是全序，无仲裁死锁。
+
+一句话：R31 让机器人「自己活下来」，R32 把人放回回路当老师、伙伴与乘客——用常识先验补世界模型、用情感语音补人模型、用共享控制仲裁把三模型缝成一个「人说了算但物理说了算更多」的系统。
 
 ### 2. 形式化推导
 
-**定义 40（GPAL2 五元组与浮基不变量）**：$\mathcal{R}_2 = (\mathcal{T}_{sens}, \mathcal{T}_{act}, \mathcal{X}_{body}, \mathcal{I}_{ee}, \mathcal{C})$，新增 $\mathcal{C}$：足底几何 + 摩擦锥 + 质心动力学参数化 $(m, \bar{c}, \omega=\sqrt{g/\bar z_c})$；DCM $\xi = x_c + \dot x_c/\omega$ 为浮基不变状态。
+**定义 46（人模型与语音-情感通道）**：$\mathcal{H}=(\ell_{cmd}, a, v, \tau_{trust}, c_\Lambda)$——语言-场景接地指令、唤醒度 $a=\sigma(\beta^\top[\text{F0},E,\dot r])\in[0,1]$（个性化基线归一）、效价 $v\in[-1,1]$、信任 EMA $\tau_{trust}^t=\lambda\tau^{t-1}+(1-\lambda)\mathbb{1}[v_t<0]$（λ=0.95）、置信 $c_\Lambda$；急停触发 $\mathbb{1}[\text{KWS}_{stop}\land a>0.7\land c_\Lambda>0.9]$ 与 $s_{bal}>1$ 并列为**无迟滞**触发。
 
-**定义 41（接触原语与步态调度）**：脚步原语 $\kappa_i = (p_i^{td}, p_i^{ho}, t_i, \ell_i)$，接触序列 $\sigma=\{\kappa_i\}$；相位 $\varphi\in[0,1)$ 周期推进，模式切换仅允许在双支撑相前段（级联防护）。
+**定义 47（常识 advisory 与三重纪律）**：$\Omega=(r_{cs}(\sigma,\tau),\mathcal{A}_{risk},\mathcal{G}_{lang})$——计划接触序列风险分、场景可供性风险集、语言-场景接地图；1Hz 异步、TTL=2s 过期即弃；纪律一：只进三处软通道（$\lambda_{cs}r_{cs}$ 规划代价 / BiFM 重排 / α 调制）；纪律二：语义-物理冲突时物理优先并记日志；纪律三：$s_{OOD}$ 保持 R31 四信号零修改，共形分数不含 LLM 输出。
 
-**定义 42（相位调度阻抗 + FSA 调制）**：$K(\varphi;\Delta\Phi), D(\varphi;\Delta\Phi)$ 三次样条（6 控制点/周期，触地段软、蹬地段硬），控制点由 FSA 的 $\Delta\Phi$ 仿射调制；调制后投影回无源稳定域 $\mathcal{S}_{passive}=\{K\succ0,\ D\ge 2\zeta\sqrt{KM},\ \zeta\ge 0.7\}$——保证阻抗交互永不注入能量。
+**定义 48（动力学可行意图集与闭式安全滤波）**：$\mathcal{F}(\xi,\mathcal{P}_{sup}^{\delta},\varphi)=\{x_c:\ x_c+(\xi-x_c)/(\omega\Delta t_\varphi)\in\mathcal{P}_{sup}^{\delta}\}$，$\Delta t_\varphi$ 为当前相位剩余时间；$\xi'$ 对 $x_c$ 仿射 ⇒ $\mathcal{F}$ 是支撑多边形内缩版的缩小仿射像（凸多边形），投影 $\Pi_{\mathcal F}$ 闭式最近点、幂等、最小侵入。
 
-**定义 43（DCM 第四哨兵信号）**：$s_{bal} = d(\xi, \mathcal{P}_{sup})/\rho_{sup}$（DCM 到支撑多边形归一化距离）；OOD-S 分数扩为四信号 $s_{OOD} = w_1\tilde d_M + w_2\widetilde{\text{Dis}} + w_3\tilde d_{nn} + w_4 s_{bal}$；$s_{bal}>1$（DCM 已出多边形）绕过迟滞立即保护。
+**定义 49（共享权威 α 与优先级全序）**：$x_{tgt}=\alpha\,\Pi_{\mathcal F}(u_h)+(1-\alpha)\,x_{auto}$；α 由单调规则表从 $(\tilde s_{OOD}, c_\Lambda, \tilde s_{bal}, \tau_{trust}, r_{cs})$ 更新，经一阶低通（τ=0.5s）+ 最小驻留 2s；优先级链全序 ⇒ 任意触发组合唯一胜者。
 
-**定义 44（双层全身控制 BWC）**：中频质心 QP（200Hz：接触力 + DCM 跟踪，摩擦锥/ZMP 约束）+ 热路径全身 QP（1kHz：浮基动力学 + 关节限 + 接触力跟踪 + 阻抗任务），软优先级继承 JTC 的 $\tau_{task}$ 回退论证。
-
-**定义 45（双足 safe-mode）**：$\Theta_{safe}^{biped}$ = {降 $\bar z_c$ ×0.9、支撑宽 ×1.3、步长 ×0.6、步频 ×0.7、踝阻尼 ×1.6、$F_{abort}$ ×0.6} + $s_{bal}>1$ 立即执行屈膝收臂保护姿态。
+**定义 50（物理协作变阻抗与人类示教入册）**：1kHz 广义动量观测器估计外力残差 $\hat F_{ext}$，意图方向 $\hat d_h=\hat F_{ext}/\|\hat F_{ext}\|$；交互阻抗 $K_{int}=K_{base}\cdot\phi(\tau_{trust},\tilde s_{bal})$ 投影回无源域 $\mathcal{S}_{passive}$；human-guided episode 过同一 episode_boundary 门入 FSA support set（K≤10 继承，源标签 'human'）。
 
 ### 3. 迭代改进要点
 
-- **增量不变**：R28 SER++ 核心 + R29 GPAL 接口/BRF 原语 + R30 FSA/OOD-S 前三信号**代码零修改**，只做挂载与参数迁移（E96 审计项）；
-- **最小侵入**：新模块只有三个——步态调度器（中频）、质心 QP（中频）、全身 QP（替换 JTC 求解器内核，接口不变）；R30 主流程语义逐行保留，仅按频率重排到热/中/慢三层；
-- **痛点驱动**：每个设计响应可追溯到 P1-P5 之一，实验门按痛点组织（E96→P5/GPAL、E97→P1/P2、E98→P3/P5、E99→P3×FSA、E100→P4/P1）；
-- **风险可追溯**：QP 不可行 / safe-mode 自冲突 / DCM 线性化失效 / 阻抗-FSA 耦合振荡 / 抽象泄漏 / 预算超支 / 预填分布失配，各有退路。
+- **增量不变**：R31 的 BWC 双层 QP、GPAL2 五元组、相位阻抗样条、OOD-S 四信号、FSA 机制、safe-mode**代码零修改**；CASS 三模块全部外挂；热路径仅 +0.03ms 外力残差观测（E100 的 1kHz <0.8ms 门原样保住，E96 审计项延续）；
+- **最小侵入**：三新模块各占一个频率层——VIA（50Hz 流式 + 独立急停旁路）、CWA（1Hz 异步、TTL 过期即弃）、SCA（200Hz 仲裁 + 闭式投影）；R31 主流程语义逐行保留，仅目标替换与代价项追加；
+- **痛点驱动**：H1-H5 → E102/E101/E103/E104 门一一对应，H4 由 E101/E104/E105 三门联合覆盖（沿用 R31 方法论）；
+- **风险可追溯**：常识幻觉 / 语音误停 / 仲裁振荡 / 情感个体差异 / 物理协作交互不稳 / 滤波"不听话"感知，各有退路。
 
 ### 4. 关键创新点
 
-1. **物理兜底的第四哨兵信号**：$s_{bal}$ 不依赖任何学习统计，冷启动即可用；共形校准框架下与三信号融合不破坏有限样本覆盖保证，且给出"物理不可行即真外推"的分布无关下界；
-2. **接触级相位调度阻抗**：把 R26 软硬阻抗从"末端任务空间"推广到"接触模式 × 步态相位"二维调度，并由 FSA 同一 32 维任务条件调制——少样本适应对象从"任务调制"扩展为"步态 + 阻抗样条"，无源域投影保证调制永远落在不注入能量的区域内；
-3. **痛点驱动的分层频率重构**：热路径（全身 QP + 阻抗，1kHz，<0.8ms）/ 中频（步态 + 质心 QP，200Hz）/ 慢层（场景编码 + OOD-S + LTM，50Hz）——第一次让整条谱系的实时性论证按频率层分别给出。
+1. **第二物理级无迟滞触发**：语音急停与 $s_{bal}>1$ 并列进触发集，OR-并集单调不破坏既有覆盖与迟滞性质（命题 101），误触发代价由 safe-mode 合同（只收缩 DCM 可行域、从不扩张，继承 R31 定义 45）有界化——第一次把人类语音提到与物理失稳同级的安全优先级；
+2. **advisory 三重纪律**：常识先验「软通道 + 冲突否决 + 不进共形分数」——第一次为 LLM/VLM 进实时控制栈给出可证纪律（不可交换性排除 + 分布无关物理信号优先级），语义前瞻收益（提前触发 ≥1.5s）与安全保证（命题 96-100 前提不变）同时成立；
+3. **闭式安全滤波 + 全序仲裁**：DCM 可行意图集是支撑多边形的缩小仿射像，投影闭式、幂等、最小侵入；α 低通 + 驻留 + 优先级全序给出切换率上界与无死锁论证——共享控制第一次拿到与 R31 同级别的实时性/可行性形式化待遇，且三通道全关时逐比特退化为 R31（回归性，命题 105）。
 
 ### 5. 次轮展望
 
-若 E96-E100 通过：
-- 下轮聚焦「持续学习 × 步态簇灾难性遗忘」：新地形 few-shot 学完如何不冲掉 LTM 旧步态簇（R30 展望的延续，在双足上更尖锐）；
-- 探索「Sim2Real 双足迁移」：域随机化预填聚类（P5 冷启动的正式化）+ 真机残差学习；
-- 探索「双足人机物理协作」：变阻抗交互 + FSA 任务条件扩展到"人类伙伴意图"。
+若 E101-E105 通过：
+- 兑现 R31 展望第一条：「持续学习 × 步态簇灾难性遗忘」——人类示教流（E104 产物）让 LTM 更新频率上升一个量级，遗忘问题更尖锐，本轮信任状态可作遗忘调度信号；
+- 「多人共享控制」：α 从标量扩为按人加权（谁在场、谁的信任高、谁先说话）；
+- 「语言任务书」：从单条指令到多约束任务规范（"绕开水洼、别碰花瓶、两分钟内到"），CWA 从 advisory 升级为约束翻译器。
+
+**当前方案最大风险（一句话）**：人进回路后，系统最脆弱的环节从物理可行性变成人机一致性——语音误停、安全滤波"不听话"与仲裁权重抖动三者叠加时，机器人可能既"不理人"又"被人吓停"，而命题 101-105 的保证只覆盖机器人侧，不覆盖人因侧的信任崩塌级联。
 <!-- IDEA:END -->
