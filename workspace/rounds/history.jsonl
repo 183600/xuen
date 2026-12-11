@@ -9400,3 +9400,5 @@
 {"event": "verdict", "id": "20261211-185503-r1", "round": 1, "verifier": "ai", "score": 9.5, "result": "adopted", "reason": "AI 评分 9.5（阈值 7）", "ts": "2026-12-11 18:55:34"}
 {"event": "candidate", "id": "20261211-200007-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-11 20:00:07"}
 {"event": "verdict", "id": "20261211-200007-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-11 20:01:01"}
+{"event": "candidate", "id": "20261211-202553-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-11 20:25:53"}
+{"event": "verdict", "id": "20261211-202553-r1", "round": 1, "verifier": "ai", "score": 8.8, "result": "adopted", "reason": "AI 评分 8.8（阈值 7）", "ts": "2026-12-11 20:26:36"}
