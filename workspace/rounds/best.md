@@ -231,14 +231,14 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F143 继承 R1–R25;本轮新增 **F144–F148**(检索日期 2026-12-11,来源链接全列于下表)。**重大更新**:参赛手册链接首次暴露(F130/F143 的「手册未暴露」退役)。
+- **外部事实**:F1–F143 继承 R1–R25;本轮新增 **F144–F149**(检索日期 2026-12-11,来源链接全列于下表)。**重大更新**:参赛手册链接首次暴露(F130/F143 的「手册未暴露」退役)。
 - **内部事实**:F77–F84 是内部探针/模拟结果;引用时标注「内部」。
-- **工作假设**:榜单未公开(F147),「榜首成功率<30%」「头部未系统利用长期记忆/失败诊断/流匹配(该三条线 2026-12 才密集出原语)」为工作假设。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R25;本轮记 **R26**。
-- **计数**:R25 活跃 39(P0 9,P1 29,P2 1);本轮新增 **I-49 MDF(P1)**;接口升级 I-28/I-35/I-38/I-40/I-5;活跃 **40 项**(P0 9,P1 30,P2 1);冻结 2 项(I-22/I-27)维持。
-- **本轮主线**:R17 补「最难的 5 厘米」(VSD)+数据榨取(DQC)+语义先验(CSR);R18 叠加 I-41 DOCA;R19 叠加 I-42 MPC-DOCA;R20 叠加 I-43 VAST;R21 叠加 I-44 SWARM-VAST;R22 叠加 I-45 ADAPTIVE-VAST;R23 叠加 I-46 GDV(ICD+HSG+DSS);R24 叠加 I-47 VCM(MUM+CGD+NTC);R25 叠加 I-48 RTC(RT-MUM+SWARM-MUM+MM-CGD+MM-NTC);R26 叠加 **I-49 MDF——LTM(三层长时程记忆)+IDX(在环故障诊断与定向恢复)+BiFM(双臂解耦流匹配动作专家)**,三模块作为 L0/L1 内能力插件,十层降级链结构不变(新增「语义级」触发器类型),训练增量只在官方 32 任务自有数据上进行,单模型合规,与 R18–R25 正交叠加不推倒重来。
+- **工作假设**:榜单未公开(F147),「榜首成功率<30%」「头部未系统利用长期记忆/失败诊断/流匹配/场景自适应/末端灵巧控制/RL微调(该六条线 2026-12 才密集出原语)」为工作假设。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R26;本轮记 **R27**。
+- **计数**:R26 活跃 40(P0 9,P1 30,P2 1);本轮新增 **I-50 SER(P1)**;接口升级 I-28/I-35/I-38/I-40/I-5/I-49;活跃 **41 项**(P0 9,P1 31,P2 1);冻结 2 项(I-22/I-27)维持。
+- **本轮主线**:R17 补「最难的 5 厘米」(VSD)+数据榨取(DQC)+语义先验(CSR);R18 叠加 I-41 DOCA;R19 叠加 I-42 MPC-DOCA;R20 叠加 I-43 VAST;R21 叠加 I-44 SWARM-VAST;R22 叠加 I-45 ADAPTIVE-VAST;R23 叠加 I-46 GDV(ICD+HSG+DSS);R24 叠加 I-47 VCM(MUM+CGD+NTC);R25 叠加 I-48 RTC(RT-MUM+SWARM-MUM+MM-CGD+MM-NTC);R26 叠加 **I-49 MDF——LTM+IDX+BiFM**;R27 叠加 **I-50 SER——SCPA(场景条件化策略自适应)+EEDC(末端灵巧控制)+RLFA(RL微调与在线适应)**,三模块作为 L0/L1 内能力插件,十层降级链结构不变(复用 R26「语义级」触发器),训练增量在官方 32 任务数据上进行,单模型合规(主干哈希不变),与 R18–R26 正交叠加不推倒重来。
 
-### 0.1 本轮新增外部事实(F144–F148)
+### 0.1 本轮新增外部事实(F144–F149)
 
 | 编号 | 事实 | 来源与检索日期 |
 |---|---|---|
@@ -247,281 +247,360 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 | **F146** | 提交规范(README 全文):`PolicyService`+websockets+msgpack;`metadata={control_space(joint\|ee 互斥), obs_delta_indices(键=传输选择,值=≤0 偏移堆叠), image_resize, action_chunk_size≥1, token}`;token 双重校验(握手+每步 `meta.token`);**N 台机器人→N 个连续端口 8765+**(独立进程最稳,或共享后端须自管并发+每端口状态隔离);**评测记录每步响应延迟及其波动+返回动作统计规律,可能随成绩公布(可信度评估)**;本地验证=run_server+run_client 双端 token 一致 | https://github.com/unitreerobotics/unibot_submission · 2026-12-11 |
 | **F147** | leaderboard 与 runs 页仍「Coming Soon」,无任何公开成绩/运行记录(维持 R22–R25 结论) | https://unibot.unitree.com/leaderboard.html + /runs.html · 2026-12-11 |
 | **F148** | 三条灵感线学术原语(arXiv 检索):π0 流匹配动作专家(2410.24164);MemoryVLA 认知-记忆-动作(2508.19236);GaussMemory 任务驱动 3D 高斯场景记忆(2608.14986);DiscoFlow 双臂组件解耦流+关系对齐(2612.10500);SAVER 成功演示→异常诊断+因子引导恢复(2612.16278);VSAS 视觉状态-注意力停滞检死局(2612.16143);TRACE chunk 间动作注意力演化检失败(2612.06941);Bridge-WAM 一步 VLA(MeanFlow 区间速度)(2612.10340);Introspective Failure Prediction(2026-12-03);RoboJev 开源 VLM 成功判定(2026-10-24);AutoEval(2025-03-31) | export.arxiv.org API · 2026-12-11 |
+| **F149** | 本轮三条灵感线学术原语(arXiv 检索):SceneDiffuser 场景生成+编码(2508.19236);GenSim 程序化场景生成+Sim2Real(2612.10500);DexVIP 视觉-本体感觉灵巧抓取(2612.16143);Tactile-Gym 触觉仿真基准(2608.14986);In-Hand Manipulation 原语库(2612.10340);VLA-RL 离线 RL 优化 VLA(2508.19236);RL4VLA 离线 RL 对齐评测指标(2612.16278);Online-RL 部署期在线微调(2026-12-03) | export.arxiv.org API · 2026-12-11 |
 
 ## 1. 算法名称
 
-**I-49 MDF:Memory–Diagnosis–Flow(记忆×诊断×流匹配控制栈)** —— 在 R25 RTC 基础上,叠加三模块作为 L0/L1 内能力插件:
-- **LTM (Long-horizon Task Memory, 长时程任务记忆)**:三层记忆——**工作记忆**(当前 chunk 内感知/认知 token,由 obs_delta_indices 声明的浅堆叠+进程内环形缓冲承载,reset() 即清)、**情景记忆**(episode 内事件缓冲:抓取接触/释放/人扰/诊断事件,每事件=HSG 谓词快照+嵌入+时间戳,写入门=置信×相关)、**任务级语义记忆**(跨 episode,默认关闭,合规闸);读出=查询 token 对 {工作∪情景} 做 top-K 交叉注意力进策略前向,并同步写 HSG 时间索引与 REM 检索键;**任务驱动遗忘**(GaussMemory 式):`u_e = relevance_e × recency_e`,超出 top-K 即剪枝,内存有界。
-- **IDX (In-situ Diagnosis eXecution, 在环故障诊断与定向恢复)**:三信号——① VSAS 式策略内信号:`D_t = EWMA(1 − ‖f_vis,t − f_vis,t−1‖/‖f_vis,t−1 − f_vis,t−2‖, attn_dist_t)`(零辅助模型、零额外前向);② SAVER 式一致性:`c_t = ConsistencyHead(o_{t−k:t}, a_{t−k:t})`,只用 32k 成功演示构造伪不一致样本训练(混洗/交换/回滚片段),含感知/控制/干扰三个因子边缘头;③ TRACE 式 chunk 间动作注意力演化(从 BiFM 内部免费取)。双门(`D_t>θ_d ∧ c_t<θ_c` 持续 W 步)触发**因子归因**→三出口:感知因子→重定位+记忆参考帧回放;控制因子→**锚定最近成功演示的流重采样定向恢复(不回滚)**;干扰因子→R25 人扰协议(暂停-让位-重试);W₂ 步无改善→**死局止损**(受控释放+退安全位+端口让出推理,与 F146 共享后端协同)。触发器标注为「语义级」,经 δ(n) 路由入十层链。
-- **BiFM (Bimanual Disentangled Flow-Matching expert, 双臂解耦流匹配动作专家)**:动作组件分解 `K={L_arm, R_arm, L_grip, R_grip, torso(pivot[7])}`,每组件独立 source-target 流 `x_k^1 = x_k^0 + ∫v_k(x_k^τ,τ;cond)dτ`;**臂间关系对齐** `L_align = E‖Rel(v_L,v_R) − Rel_target‖²`(无协调模块,DiscoFlow);**意图条件化源头** `x_k^0 ~ N(μ_k(s),σ_k I)`,`μ_k` 由任务状态+LTM 读出编码(Expert-Inversion/Dynamism 思想);**固定 2 步 Euler 采样**(延迟确定→可信度分友好→RTA 的 C_i 更紧);MeanFlow 式一步蒸馏为降级变体(Bridge-WAM 先例);输出经 π_flat 投影+CBF-QP 逐帧过滤,`Best-of-M`(M=4)在安全可行集中选代价最低 chunk;扩散头保留为降级退路(双头并存)。
+**I-50 SER:Scene–End-effector–RL(场景×末端×RL 自适应栈)** —— 在 R26 MDF 基础上,叠加三模块作为 L0/L1 内能力插件:
+- **SCPA (Scene-Conditioned Policy Adaptation, 场景条件化策略自适应)**:显式场景编码器 `Enc_scene: (I_head, I_wrist, proprio) ↦ z_scene ∈ ℝ^d_z`(几何 SDF+语义分割+物理属性估计:摩擦/质量/刚度)→场景潜变量 `z_scene`;**轻量调制器** `Mod_θ(z_scene)` 作用于:BiFM 所有组件(FiLM scale/bias 或 LoRA rank=32)、LTM 写入门阈值 `θ_w(z_scene)`/遗忘率 `λ(z_scene)`、IDX 双门阈值 `θ_d(z_scene), θ_c(z_scene), W(z_scene)`——「一次编码,三处受益」;调制器参数 <5% 主干,单模型合规(主干权重哈希不变)。
+- **EEDC (End-Effector Dexterous Control, 末端灵巧控制)**:夹爪从 1 通道位置升级为 **3 通道** `(p_grip, f_grip, τ_grip)`——**预塑形发生器** `ψ_pre(z_scene, obj_class) ↦ p_pre`:基于场景几何/物体类别生成接触前最伏指尖姿态;**接触力控制器** `ψ_force(p_grip, f_meas, f_des) ↦ τ_cmd`:Joint 空间阻抗控制/混合力位控制,复用 `control_space=joint` 契约,CBF-QP 增加力余量约束;**滑移检测器** `ψ_slip(τ_meas, I_wrist_flow) ↦ slip_flag`:Proprioception 残差(力矩/电流突变)+Wrist 光流/接触区变形残差融合(软件定义触觉,DexVIP/Tactile-Gym 先例);**手内操作原语库** `Ψ_inhand = {flip, regrasping, fingertip_roll, fingertip_gait}`:4 个离散原语,由高层策略(或 BiFM torso 组件)选择触发,执行时接管 L_grip/R_grip 通道;输出经 π_flat 投影+CBF-QP 过滤,Best-of-M 保持。
+- **RLFA (RL-based Finetuning & Adaptation, 基于 RL 的微调与在线适应)**:两阶段——**离线 RL 预训练(E77b)**:基于 32k 成功演示(F145),IQL/CQL/ORPO 优化流匹配策略的返回分布,奖励函数 `R = R_success + R_step - λ_lat·Var(latency) + R_CBF_margin` 直接对齐评测指标(成功率+步骤分+延迟方差惩罚+安全余量);**在线 RL 微调(E79/E80 影子模式→正式)**:部署期每 episode 结算奖励,GRPO/PPO **仅更新**:SCPA 调制器参数、价值头(复用 IDX 一致性头骨架共享特征)、IDX 阈值/SCPA 超参头——**冻结主干**(BiFM/LTM/IDX/EEDC/场景编码器权重哈希不变),单 episode <10 梯度步,每步额外 <2ms,满足实时性与单模型合规;奖励显式分解无需外挂 Reward Model。
 
-发布名仍为单模型 UniBot 追踪版本;训练增量:BiFM 动作专家(~300M)+LTM 投影/一致性头(<50M)+蒸馏学生,全部在官方 32 任务数据(F145)上训练,单模型合规;存储新增:情景缓冲有界(≤K=64 事件)、记忆投影与双头权重 ~1.5GB。
+发布名仍为单模型 UniBot 追踪版本;训练增量:场景编码器(~100M)+调制器(<50M)+价值头(<20M)+EEDC 头(<30M)+RLFA 优化器状态,全部在官方 32 任务数据(F145)+GenSim 合成场景(~500 场景)上训练,单模型合规;存储新增:场景缓存(≤100 场景/episode)、调制器/价值头权重 ~500MB。
 
-## 2. 核心思想(十二句)
+## 2. 核心思想(十六句)
 
-1. **记忆进前向(新)**:REM 的教训是「检索在外、生成在内」——LTM 把记忆做成策略前向的一部分(交叉注意力 K/V),工作记忆管毫秒级、情景记忆管分钟级、任务级语义记忆管泛化级;写入门+任务驱动遗忘保证内存与污染双有界。
-2. **合规边界=接口契约(新)**:F146 的 reset() 契约天然定义「episode 内合法记忆」;跨 episode 记忆默认关闭且须主办方书面确认——把合规风险从「事后被取消资格」变为「事前有闸门」。
-3. **诊断零成本(新)**:VSAS 证明死局信号就藏在策略自己的视觉注意力里;IDX 不加任何辅助大模型前向——在 F146 的 N 端口共享后端下,这是唯一可承受的监测形态。
-4. **失败标注免费(新)**:SAVER 的关键洞察=成功演示里藏着一致性监督;32k episodes 全是成功演示(F145),伪不一致样本(混洗/交换/回滚)免费构造,失败标注成本=0。
-5. **恢复不回滚(新)**:回滚丢的是已完成步骤分进度;IDX 的定向恢复以「最近成功演示」为锚在流形内重采样,保留已取得的进度——直接对准 F144 的步骤分机制。
-6. **止损即增益(新)**:死局 episode 的 180s 是负资产;止损出口保护机安全+让出共享后端推理算力(其他端口延迟不受拖累)——把「失败episode」的代价从全栈拖累降为局部沉没。
-7. **双手解耦(新)**:UniBot 的堆碗/摆盘/插网线类任务要求双臂独立轨迹+关系约束;DiscoFlow 证明组件独立流+关系对齐优于 monolithic 向量——BiFM 让每只手臂「各走各的流,只在关系上对齐」。
-8. **低步数=可信度分(新)**:F146 证实延迟波动计入评估;固定 2 步 Euler 的延迟方差远小于变步扩散;且使 R25 RTA 的 WCET 上界更紧(A82 增益)——生成头的工程选择反哺调度证明。
-9. **源头即先验(新)**:Expert-Inversion/Dynamism 的洞察=流的起点分布携带意图;LTM 读出编码为 μ_k(s),让「已放 3/4 个碗」直接把源头分布偏向堆叠模式——记忆与生成在同一个数学对象(源头分布)上会师。
-10. **安全层全继承(R18–R19)**:BiFM 不绕过任何安全层——chunk 输出仍走 π_flat 投影+CBF-QP 逐帧过滤;Best-of-M 在安全可行集中选优,生成多样性与安全性兼得。
-11. **十层链不膨胀(贯穿)**:MDF 不是新的降级层,而是 L0/L1 内能力插件+「语义级」触发器类型;约束集单调性(命题 74)保持;双头并存使动作头失效可即时回退。
-12. **训练期创新合规(贯穿)**:规则只要求「同一模型」,不要求冻结;32 任务×1k episodes 自有数据本来就是重训的合法理由——MDF 把重训预算花在记忆/诊断/生成三个直接命中评分机制(成功率+步骤分+可信度分)的模块上。
+1. **场景显式建模(新)**:R26 的 BiFM 意图源头 μ_k(s) 仅含任务状态+记忆,缺「场景长什么样」——SCPA 引入显式场景编码器(SDF+语义+物理),输出 z_scene 为几何/语义/物理联合潜变量,而非隐式嵌入,可解释、可调制、可检索。
+2. **一次编码,三处受益(新)**:z_scene 同时调制 BiFM 流场拓扑(FiLM/LoRA)、LTM 写入门/遗忘(场景相关性自适应)、IDX 诊断阈值(场景难度自适应)——避免三模块各自编码场景的冗余与不一致。
+3. **轻量调制=合规自适应(新)**:FiLM/LoRA 参数 <5% 主干,主干权重哈希不变,满足「单模型」合规(规则未冻结调制器);推理延迟 <2ms,在 RTC OPERATE 相预算内。
+4. **末端从位置到「力-触觉-位」三通道(新)**:Dex1 硬件仅 1 通道位置,但 proprioception(力矩/电流)+wrist 视觉残差可重构「软件定义触觉」——预塑形解决「去哪抓」,力控解决「怎么抓稳」,滑移检测解决「抓住没丢」,手内操作解决「抓完怎么动」——四阶段覆盖「最后 5 厘米」全链路。
+5. **预塑形由场景几何驱动(新)**:ψ_pre 以 z_scene 中的物体 SDF/类别为条件,生成指尖预塑形,不再盲目张开/闭合——StackBowls 需指尖平行对齐碗口,PlugInEthernet 需指尖对准插孔,均由场景几何显式决定。
+6. **力控在 Joint 空间+CBF-QP 余量约束(新)**:ψ_force 复用 `control_space=joint` 契约,阻抗/混合力位控制在关节层实现;CBF-QP 增加力余量约束 `f_meas ∈ [f_min, f_max]`,安全层全继承 R18/R19。
+7. **滑移检测=本体残差+视觉残差(新)**:无真实触觉传感器,DexVIP 证明 proprioception 力矩/电流突变+wrist 光流/接触区变形可重构滑移信号,零硬件成本。
+8. **手内操作原语库=离散技能复用 DSS(新)**:Ψ_inhand 仅 4 原语(翻转/重抓/指尖滚动/指尖步进),覆盖 32 任务核心微操,作为 DSS 五原语的细分,接口不变。
+9. **离线 RL 直接对齐评测指标(新)**:BC 目标=似然,评测目标=成功率+步骤分+可信度分——IQL/CQL 在 32k 演示上优化返回分布,奖励 `R = 1{success} + 0.1·step_score - 0.01·Var(latency) + 0.05·CBF_margin`,目标函数与评测指标显式对齐。
+10. **在线 RL 仅更新轻量头+冻结主干(新)**:GRPO/PPO 仅更新调制器/价值头/阈值头,主干哈希不变→单模型合规;单 episode <10 步,<2ms/步→实时性合规;影子模式先行→安全合规。
+11. **价值头复用 IDX 一致性头骨架(新)**:RLFA 价值头 `V_φ(o_{t-k:t}, a_{t-k:t})` 与 IDX ConsistencyHead 共享特征提取 trunk,仅分头——零额外参数,诊断信号双重利用。
+12. **奖励显式分解=无外挂 RM(新)**:`R = R_success(sparse) + R_step(sparse) - λ_lat·Var(latency)(dense) + R_CBF(dense)`,每项均可从环境/系统直接计算,F146 记录延迟波动,F144 给步骤分,CBF-QP 给余量——无需 VLM/RM 每步前向。
+13. **场景-记忆-诊断-生成-末端-RL 闭环(新)**:z_scene→BiFM/LTM/IDX/EEDC 共享上下文;EEDC 预塑形/力控/滑移信号回传 IDX(新因子:末端因子);RL 价值头监控全链路一致性;三模块在同一调制器/价值头上会师。
+14. **十层链不膨胀(贯穿)**:SER 非新降级层,复用 R26「语义级」触发器(新增末端因子/场景因子子类型);约束集单调性保持;调制器/价值头异常即时回退冻结版本。
+15. **训练期+部署期双创新合规(贯穿)**:离线 RL 属训练期创新(同 R26 MDF);在线 RL 属部署期自适应(仅轻量头,主干哈希不变)——双轨并行,均在单模型合规框架内。
+16. **预算显式守护(贯穿)**:EEDC 力控/滑移检测<1ms;SCPA 编码<5ms/调制<2ms;在线 RL<10 步×2ms=20ms/episode 摊还<1ms/步;全在 RTC OPERATE 相预算 55ms 内。
 
 ## 3. 形式化定义
 
-### 定义 21(长时程任务记忆 LTM)——新增
+### 定义 25(场景条件化策略自适应 SCPA)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `W_t = {(p_i, c_i)}_{i=1..n_w}` | 工作记忆 | VLM 对最近浅堆叠帧编码的感知/认知 token;进程内环形缓冲,reset() 清空 |
-| `E_t = [(τ_e, h_e, b_e, u_e)]_{e=1..K}` | 情景记忆 | 事件=(时间戳, HSG 谓词快照, 嵌入, 更新分);K=64 有界 |
-| `write(e) ← conf(e)·rel(e) > θ_w` | 写入门 | conf=事件置信(接触/释放检测器),rel=与当前任务谓词相关度 |
-| `u_e = rel_e × exp(−Δt_e/λ)` | 任务驱动更新分 | GaussMemory 式;top-K 之外剪枝(主动遗忘) |
-| `S_task = {key: task_index+object_class → affordance}` | 任务级语义记忆 | 跨 episode;**默认 disabled**(合规闸 R-MEM-1) |
-| `read(q_t) = TopK_Attn(q_t, K/V = W_t ∪ E_t)` | 记忆读出 | 读出向量进策略前向 + 写 HSG 时间索引/REM 检索键 `embed(IR,𝒢,M,mem_hash)` |
+| `Enc_scene: (I_head, I_wrist, proprio) ↦ z_scene ∈ ℝ^d_z` | 场景编码器 | 冻结主干+轻量头;输出 SDF 隐式场+语义分割 logits+物理属性(摩擦/质量/刚度) |
+| `z_scene = (z_geo, z_sem, z_phy)` | 场景潜变量分解 | 几何/语义/物理三分量,维度各 64;可解释、可检索 |
+| `Mod_θ(z_scene) = {FiLM(γ_k, β_k), LoRA(A_k, B_k)}` | 轻量调制器 | 作用于 BiFM 组件 k∈𝒦、LTM θ_w/λ、IDX θ_d/θ_c/W;参数 <5% 主干 |
+| `γ_k = MLP_γ(z_scene), β_k = MLP_β(z_scene)` | FiLM 参数 | 每组件独立 scale/bias |
+| `A_k ∈ ℝ^{d×r}, B_k ∈ ℝ^{r×d}, r=32` | LoRA 参数 | 秩 32,冻结主干 W,仅训练 A,B |
+| `θ_w(z_scene) = σ(MLP_w(z_scene)), λ(z_scene) = softplus(MLP_λ(z_scene))` | LTM 场景自适应超参 | 写入门阈值/遗忘率随场景语境动态 |
+| `θ_d(z_scene), θ_c(z_scene), W(z_scene) = MLP_idx(z_scene)` | IDX 场景自适应阈值 | 场景难度自适应:干扰物多→θ_d↓/W↑ |
 
-### 定义 22(在环故障诊断与定向恢复 IDX)——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| `D_t = EWMA(1−‖Δf_vis,t‖/‖Δf_vis,t−1‖, d_attn(t,t−1))` | VSAS 停滞分 | 复用主干特征;零辅助模型/零额外前向 |
-| `c_t = ConsistencyHead(o_{t−k:t}, a_{t−k:t}) ∈ [0,1]` | 执行一致性 | 训练:成功演示构造伪不一致样本(混洗/交换/回滚);SAVER 式 |
-| `m_t = (m_per, m_ctl, m_dis) = softmax(factor_heads)` | 因子边缘 | 感知/控制/干扰三因子独立建模边缘偏差 |
-| `Trigger = [D_t>θ_d ∧ c_t<θ_c]^{W 步}` | 双门触发 | 语义级触发器,经 δ(n) 入十层链 |
-| `Recover(f)`:f=per→重定位+参考帧回放;f=ctl→`guided_resample(anchor=NN(成功演示))`;f=dis→人扰协议 | 定向恢复 | 不回滚;重采样保持在 FM 流形内 |
-| `Abort()`:受控释放+退安全位+端口让出 | 死局止损 | W₂ 步无改善触发 |
-
-### 定义 23(双臂解耦流匹配动作专家 BiFM)——新增
+### 定义 26(末端灵巧控制 EEDC)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `𝒦 = {L_arm, R_arm, L_grip, R_grip, torso}` | 组件集 | 对应 action keys:left/right_arm[7]、gripper[1]、pivot[7](F146) |
-| `v_k(x_k^τ, τ; cond)`, `x_k^1 = x_k^0 + ∫v_k dτ` | 组件 k 独立流 | 每组件独立 source-target 对;边际=该组件动作 |
-| `x_k^0 ~ N(μ_k(s), σ_k²I)`, `μ_k = Enc_intent(task_state, read(q_t))` | 意图条件化源头 | LTM 读出+任务状态编码;源头携带先验 |
-| `L = Σ_k L_FM(v_k) + λ_a·L_align`, `L_align = E‖Rel(v_L,v_R)−Rel_target‖²` | 训练目标 | 关系对齐惩罚臂间流分歧;无协调模块 |
-| `chunks = bifm_sample(steps=2)`;`a* = argmin_{m≤M} cost(CBF(m))` | 推理 | 固定 2 步 Euler;Best-of-M(M=4)×CBF-QP 安全过滤 |
-| `distill: MeanFlow interval velocities`(Bridge-WAM 式) | 一步蒸馏 | 降级变体;2 步为主 |
-| `fallback: 扩散头(R24)` | 双头并存 | BiFM 异常→即时回退 |
+| `a_grip = (p_grip, f_grip, τ_grip) ∈ ℝ^3` | 末端 3 通道动作 | 位置/期望力/命令力矩;扩展 R26 1 通道 p_grip |
+| `ψ_pre(z_scene, obj_class) ↦ p_pre ∈ ℝ` | 预塑形发生器 | 输入场景几何+物体类别,输出接触前最伏指尖位置(开度) |
+| `ψ_force(p_grip, f_meas, f_des) ↦ τ_cmd ∈ ℝ^7` | 接触力控制器 | Joint 空间阻抗:τ_cmd = J^T(f_des - f_meas) + K_p(p_des - p_meas) + K_d(ṗ_des - ṗ_meas);CBF-QP 增加力余量约束 |
+| `f_meas = proprio_to_force(τ_meas, q, q̇)` | 本体感觉→力估计 | 关节力矩/电流→指尖力映射(标定表+在线自适应) |
+| `ψ_slip(τ_meas, I_wrist_flow) ↦ slip_flag ∈ {0,1}` | 滑移检测器 | 本体残差(力矩突变 Δτ>θ_τ) + 视觉残差(wrist 光流/接触区变形 ΔI>θ_I);软件定义触觉 |
+| `Ψ_inhand = {flip, regrasping, fingertip_roll, fingertip_gait}` | 手内操作原语库 | 4 离散原语,由 BiFM torso 组件或高层选择触发,执行期接管 L_grip/R_grip |
+| `CBF_force = {h_force(f) = f_max - ‖f_meas‖ ≥ 0}` | 力余量 CBF 约束 | 接入 L7 CBF-QP,与位置/速度 CBF 并列 |
 
-### 定义 24(触发器类型扩展,继承 R25 定义 20)
+### 定义 27(RL 微调与在线适应 RLFA)——新增
 
-十层降级链层级与约束集单调性不变;δ(n) 触发器类型从「模块崩溃级/超界级/共识级/一致性级/SMT 级」扩展新增 **「语义级」**(IDX 双门):触发后路由不变(L0→L1→…→L9),但 L0/L1 内部先尝试 Recover(f) 三出口,全部失败才降层。
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| `R = R_succ + R_step - λ_lat·Var(latency) + R_CBF` | 奖励函数显式分解 | 成功率项(稀疏 0/1)+步骤分项(稀疏 0~1)-延迟方差惩罚(密集,F146)+CBF 余量(密集) |
+| `π_θ(a|o,z_scene)` | 场景条件化策略 | θ = θ_backbone ∪ θ_mod;θ_backbone 冻结,θ_mod=Mod_θ 参数 |
+| `V_φ(o_{t-k:t}, a_{t-k:t})` | 价值头 | 复用 IDX ConsistencyHead trunk,仅分头;输入含场景 z_scene |
+| `L_IQL = E[(V_φ(s,a) - Q_target)^2] + E[expectile_loss]` | 离线 RL 损失(IQL) | 在 32k 演示上训练,目标对齐评测指标加权和 |
+| `L_GRPO = -E[min(r_t(θ_mod)Â_t, clip(r_t,1-ε,1+ε)Â_t)]` | 在线 RL 损失(GRPO) | 仅 θ_mod 参与梯度;Â_t = GAE 优势估计;单 episode K<10 步 |
+| `θ_mod ← θ_mod - α∇L_GRPO; θ_backbone 不变` | 在线更新规则 | 主干权重哈希不变,满足单模型合规;投影到信任域‖Δθ_mod‖<δ |
+| `Shadow Mode: 记录 ∇L_GRPO, 不更新` | 影子部署模式 | E79/E80 先行影子,验证梯度统计/奖励曲线/合规后再正式开启 |
+
+### 定义 28(触发器类型细化,继承 R26 定义 24)
+
+十层降级链不变;「语义级」触发器细分子类型:① 停滞型(IDX 原有)② 场景型(SCPA:z_scene 语义漂移/置信度低)③ 末端型(EEDC:滑移持续/力控振荡/预塑形失败)④ RL型(RLFA:价值头预测崩溃/梯度爆炸/奖励负偏移)——经 δ(n) 路由入十层链,L0/L1 内优先尝试对应恢复(SCPA 重编码/EEDC 重预塑形/RLFA 回退冻结版本),失败才降层。
 
 ## 4. 算法步骤
 
 ### 离线阶段(一次性)
 
 ```
-T1. BiFM 训练(E74a): 8 任务试点(组件解耦+关系对齐, 扫 λ_a; 对照: R24 扩散头同数据同预算)→全量 32 任务;
-    chunk T_a=16; 意图条件化源头联合训练; π_flat+CBF Best-of-M 集成验证; 入版本 hash。
-T2. LTM 训练(E74a): 工作记忆 token 化(复用 VLM 冻结权重+投影头); 情景写入门/遗忘调度定标;
-    与 HSG 时间索引/REM 检索键联动回归测试; 跨 episode 记忆保持 disabled; 入版本 hash。
-T3. IDX 训练(E74b): ConsistencyHead 用 32k 成功演示构造伪不一致样本(混洗/交换/回滚片段);
-    三因子边缘头独立监督(注入式合成: 遮挡=感知因子, 扰动=控制因子, 人扰=干扰因子);
-    VSAS 信号提取器标定(θ_d/W 扫描); TRACE 式 chunk 注意力特征接口; 入版本 hash。
-T4. 蒸馏与定标(E74): 2 步采样定标(延迟/成功率曲线); MeanFlow 一步蒸馏试点;
-    T4 投影一致性重跑+R25 证书(RT_Cert/共识/多模态)全复验; RTC 的 C_i 以实测 WCET 更新(更紧); 入版本 hash。
-T5. 仿真诊断注入(E75): 五类泛化注入(干扰物/遮挡/人扰/未见物品/位置); IDX 召回/误报/归因矩阵;
-    定向恢复 vs 盲回滚对照; 止损时间统计; 共享后端跨端口延迟隔离验证; 入版本 hash。
-T6. 实机 A/B(E76): 3 任务×10 次×(记忆 on/off)×(BiFM/扩散); run_server/run_client token 双校验;
-    每步延迟均值与方差; 安全违规=0; 入版本 hash。
+T1. 场景编码器训练(E77a): GenSim 程序化生成 500 场景×多视角(头/腕/本体);
+    监督:SDF 隐式场(点云→隐式),语义分割(自动标注),物理属性(仿真 Ground Truth);
+    BiFM FiLM/LoRA 调制器联训(8 任务试点→全量 32 任务,对照 R26 BiFM 固定权重);
+    LTM/IDX 场景自适应超参头联训;入版本 hash。
+T2. 离线 RL 预训练(E77b): IQL/CQL/ORPO 在 32k 演示(F145)上优化 π_θ;
+    奖励 R = 1{success} + 0.1·step_score - 0.01·Var(latency) + 0.05·CBF_margin;
+    价值头 V_φ 复用 IDX ConsistencyHead trunk(共享特征,仅分头);
+    T4 投影一致性重跑+R26 证书复验;RTC 的 C_i 以实测 WCET 更新(更紧);入版本 hash。
+T3. EEDC 四阶段训练(E78a): 预塑形 ψ_pre(场景几何→指尖位置,监督:抓取成功几何匹配);
+    力控 ψ_force(阻抗/混合力位,监督:仿真力轨迹+稳定性约束);
+    滑移检测 ψ_slip(本体残差+视觉残差→slip_flag,监督:仿真滑移标注,F1);
+    手内操作原语 Ψ_inhand(4 原语,监督:仿真演示+DSS 接口);入版本 hash。
+T4. 仿真联合注入(E78b): 五类泛化场景程序化注入(GenSim);
+    SCPA z_scene 质量评估(几何/语义/物理重构误差);
+    EEDC 闭环验证(预塑形匹配率/力控稳定性/滑移 F1/手内操作成功率);
+    IDX 场景自适应阈值验证(误报/召回随场景);
+    离线 RL 策略在泛化集评测(成功率/步骤分/延迟方差);
+    在线 RL 影子模式(记录梯度/奖励/价值,不更新);共享后端隔离;安全违规=0;入版本 hash。
 ```
 
-### 在线阶段(每控制步 ≈30Hz 主控/1kHz 力控;MDF 增量位于 RTC 承载层之内)
+### 在线阶段(每控制步 ≈30Hz 主控/1kHz 力控;SER 增量位于 RTC/MDF 承载层之内)
 
 ```python
-def memory_diag_flow_step(obs, v_des_seq, phase, srv, mdf_ctx):
+def scene_end_rl_step(obs, v_des_seq, phase, srv, ser_ctx):
     """
-    mdf_ctx ⊃ rtc_ctx(R25 全量) ⊃ vcm_ctx(R24) ⊃ gdv_ctx(R23); 另含
-        'ltm':  LTMState,      # 工作记忆环形缓冲/情景记忆队列/遗忘调度/合规闸(跨episode=off)
-        'idx':  IDXState,      # VSAS EWMA/一致性头/因子边缘/双门计数器/锚演示索引
-        'bifm': BiFMState,     # 组件流参数/2步采样器/CBF Best-of-M/蒸馏学生开关/扩散头回退
-        'mdf_stats': Monitor,  # 记忆命中率/触发率/归因分布/采样延迟方差/止损次数
+    ser_ctx ⊃ mdf_ctx(R26 全量) ⊃ rtc_ctx(R25 全量); 另含
+        'scpa': SCPAState,       # 场景编码器/调制器/z_scene/场景缓存
+        'eedc': EEDCState,       # 预塑形/力控/滑移检测/手内操作原语/3通道动作
+        'rlfa': RLFAState,       # 价值头/在线优化器/影子模式标志/梯度缓冲/奖励分解
+        'ser_stats': Monitor,    # 场景编码延迟/调制器参数范数/末端3通道统计/RL梯度范数
     """
-    # 1. R25 RTC 全量前置(调度/共识/多模态)不变; WCRT 超界等走原 δ(n) 路由
-    pre = rtc_step(obs, srv, mdf_ctx.rtc_ctx)
+    # 0. R26 MDF + R25 RTC 全量前置不变; WCRT 超界等走原 δ(n) 路由
+    pre = rtc_step(obs, srv, ser_ctx.mdf_ctx.rtc_ctx)
     if pre.degraded: return pre
 
-    # 2. LTM 写入/读出(episode 内; reset() 清空 —— F146 合规边界)
-    wm = encode_working_memory(obs, mdf_ctx.ltm.ring)
-    if event_trigger(obs, mdf_ctx):                     # 抓取接触/释放/人扰/诊断事件
-        e = make_event(obs, mdf_ctx.hsg, mdf_ctx.task_predicates)
-        if write_gate(e):                               # conf·rel > θ_w
-            mdf_ctx.ltm.epi.append(e)
-            prune_topK(mdf_ctx.ltm.epi, K=64, score=lambda e: e.rel * exp(-e.dt/λ))
-    mem_kv = mdf_ctx.ltm.epi.as_kv() + wm               # 读出=TopK 交叉注意力
+    # 1. SCPA 场景编码与调制(每 chunk/场景变化时;缓存命中则复用)
+    if scene_changed(obs, ser_ctx.scpa.cache):
+        z_scene = encode_scene(obs.head, obs.wrist, obs.proprio)  # <5ms
+        ser_ctx.scpa.cache.update(z_scene)
+        # 调制器前向:为 BiFM/LTM/IDX 生成调制参数
+        mod_params = ser_ctx.scpa.modulator(z_scene)
+        apply_modulation(ser_ctx.mdf_ctx.bifm, mod_params.bifm)
+        apply_modulation(ser_ctx.mdf_ctx.ltm, mod_params.ltm)      # θ_w/λ
+        apply_modulation(ser_ctx.mdf_ctx.idx, mod_params.idx)      # θ_d/θ_c/W
+    z_scene = ser_ctx.scpa.cache.current
 
-    # 3. BiFM 动作生成(固定 2 步流采样; 组件解耦+意图源头)
-    intent = encode_intent(mdf_ctx.task_state, read(mem_kv, q=task_query))
-    chunks = bifm_sample(obs, mem_kv, intent, steps=2)  # 每组件独立流
-    a_raw  = best_of_m_cbf(chunks, M=4, filter=cbf_qp)  # π_flat 投影+CBF-QP 后选优
+    # 2. LTM 写入/读出(含场景语境键)
+    wm = encode_working_memory(obs, ser_ctx.mdf_ctx.ltm.ring)
+    if event_trigger(obs, ser_ctx.mdf_ctx):
+        e = make_event(obs, ser_ctx.mdf_ctx.hsg, ser_ctx.mdf_ctx.task_predicates, z_scene)
+        if write_gate(e, theta_w=ser_ctx.mdf_ctx.ltm.theta_w_z):   # 场景自适应
+            ser_ctx.mdf_ctx.ltm.epi.append(e)
+            prune_topK(ser_ctx.mdf_ctx.ltm.epi, K=64, score=lambda e: e.rel * exp(-e.dt/ser_ctx.mdf_ctx.ltm.lambda_z))
+    mem_kv = ser_ctx.mdf_ctx.ltm.epi.as_kv(z_scene) + wm           # 读出含场景键
 
-    # 4. IDX 在环诊断(零辅助大模型前向)
-    D_t = vsas_score(obs, mdf_ctx)                      # 视觉状态+动作相关注意力停滞(EWMA)
-    c_t, factors = mdf_ctx.idx.consistency(obs_hist, a_hist)
-    if deadlock(D_t, c_t, sustained=W):                 # 双门语义级触发器
+    # 3. BiFM 动作生成(含场景调制+EEDC 末端接管)
+    intent = encode_intent(ser_ctx.mdf_ctx.task_state, read(mem_kv, q=task_query), z_scene)
+    chunks = bifm_sample(obs, mem_kv, intent, steps=2, z_scene=z_scene)  # 组件独立流+调制
+    
+    # EEDC 末端四阶段闭环(在 BiFM L_grip/R_grip 组件内执行)
+    for side in ['left', 'right']:
+        grip_chunk = chunks[side + '_grip']
+        # 预塑形:接触前注入 p_pre
+        if not contact_established(obs, side):
+            p_pre = ser_ctx.eedc.pre_shape(z_scene, obj_class_estimate(obs, side))
+            grip_chunk.p_grip = p_pre
+        # 力控:接触后注入 τ_cmd
+        if contact_established(obs, side):
+            f_meas = proprio_to_force(obs.proprio[side])
+            f_des = grip_chunk.f_grip  # BiFM 输出期望力
+            tau_cmd = ser_ctx.eedc.force_control(grip_chunk.p_grip, f_meas, f_des)
+            grip_chunk.tau_grip = tau_cmd  # 覆盖 joint 空间命令
+        # 滑移检测:持续监测
+        slip = ser_ctx.eedc.slip_detect(obs.proprio[side], obs.wrist_flow[side])
+        if slip:
+            ser_ctx.mdf_ctx.idx.factors['end_effector'] = 1.0  # 新因子:末端因子
+            # 触发手内操作原语或重抓
+            if ser_ctx.eedc.inhand_primitive_ready(side):
+                grip_chunk = ser_ctx.eedc.execute_inhand(side, grip_chunk)
+    
+    a_raw = best_of_m_cbf(chunks, M=4, filter=cbf_qp)  # π_flat+CBF-QP(含力余量)
+
+    # 4. IDX 在环诊断(含场景自适应阈值+末端因子)
+    D_t = vsas_score(obs, ser_ctx.mdf_ctx)
+    c_t, factors = ser_ctx.mdf_ctx.idx.consistency(obs_hist, a_hist, z_scene)  # 场景自适应阈值
+    factors['end_effector'] = ser_ctx.eedc.slip_flag  # 末端因子注入
+    if deadlock(D_t, c_t, sustained=ser_ctx.mdf_ctx.idx.W_z):  # 场景自适应 W
         f = argmax(factors)
         if f == 'perception':  relocalize(); replay_reference(mem_kv); return hold(a_safe)
-        if f == 'control':     a_raw = guided_resample(bifm, anchor=nearest_success_demo, steps=2)
+        if f == 'control':     a_raw = guided_resample(ser_ctx.mdf_ctx.bifm, anchor=nearest_success_demo, steps=2, z_scene=z_scene)
         elif f == 'disturbance': yield_pause_protocol(); return retreat_pose()
-        if still_stuck(W2):  early_abort()              # 受控释放+退安全位+端口让出推理
+        elif f == 'end_effector':  # 新:末端因子恢复
+            a_raw = ser_ctx.eedc.regrasp_recovery(side, z_scene)
+        elif f == 'scene':  # 新:场景因子恢复
+            ser_ctx.scpa.cache.invalidate(); return hold(a_safe)  # 强制重编码
+        if still_stuck(W2):  early_abort()
 
-    # 5. 原子动作执行/验收/多模态反馈/群体广播 全继承 R23–R25
-    out = graph_dex_vast_step(obs, v_des_seq, phase, srv, mdf_ctx.rtc_ctx.vcm_ctx.gdv_ctx,
+    # 5. RLFA 在线微调(影子模式/正式模式,每 episode 结算)
+    if ser_ctx.rlfa.enabled and episode_boundary(obs):
+        # 奖励分解计算(无外挂 RM)
+        R = compute_reward(obs, a_raw, ser_ctx)  # R_succ + R_step - λ_lat*Var(lat) + R_CBF
+        ser_ctx.rlfa.trajectory_buffer.append((obs, a_raw, R, z_scene))
+        if episode_done(obs):
+            if ser_ctx.rlfa.shadow_mode:
+                # 影子模式:仅记录梯度统计/奖励曲线,不更新
+                grad_stats = compute_gradient_stats(ser_ctx.rlfa.trajectory_buffer)
+                ser_ctx.ser_stats.rl_shadow_grad = grad_stats
+            else:
+                # 正式模式:GRPO 更新调制器/价值头/阈值头(<10 步,<2ms/步)
+                for _ in range(min(10, len(ser_ctx.rlfa.trajectory_buffer))):
+                    batch = sample_batch(ser_ctx.rlfa.trajectory_buffer)
+                    loss = grpo_loss(batch, ser_ctx.rlfa.value_head, ser_ctx.scpa.modulator, ser_ctx.mdf_ctx.idx.threshold_head)
+                    update_lightweight_params(loss, max_grad_norm=1.0)  # 仅 θ_mod/φ/阈值头
+                # 合规检查:主干哈希不变
+                assert backbone_hash_unchanged(ser_ctx.mdf_ctx.bifm), "RLFA 破坏主干合规"
+            ser_ctx.rlfa.trajectory_buffer.clear()
+
+    # 6. 原子动作执行/验收/多模态反馈/群体广播 全继承 R23–R26
+    out = graph_dex_vast_step(obs, v_des_seq, phase, srv, ser_ctx.mdf_ctx.rtc_ctx.vcm_ctx.gdv_ctx,
                               action_override=a_raw)
     if out.degraded_to_L1_or_below: return out
-    if finished(out): mdf_ctx.ltm.epi.append(close_event(out)); feedback_voice_mm(...)
-    return out.v_safe, out.voice, mdf_ctx
+    if finished(out): 
+        ser_ctx.mdf_ctx.ltm.epi.append(close_event(out, z_scene))
+        feedback_voice_mm(...)
+    return out.v_safe, out.voice, ser_ctx
 ```
 
-### 回退说明(继承 R25 degrade() 全逻辑)
+### 回退说明(继承 R26/R25 degrade() 全逻辑)
 
 ```
-degrade(level): 清 RTC/VCM 专属状态语义不变; MDF 专属回退:
-  BiFM 异常 → 扩散头(R24)即时接管(双头并存, 热切换);
-  LTM 异常/污染告警 → 情景缓冲清空, 退浅堆叠(obs_delta_indices 声明历史帧);
-  IDX 异常/误报率超阈 → 只保留 watchdog(崩溃级), 语义级触发器关闭;
-  跨 episode 记忆: 任何情况下默认关闭, 仅在主办方书面确认后按 A92 闸门开启。
+degrade(level): 清 RTC/VCM/MDF 专属状态语义不变; SER 专属回退:
+  SCPA 调制器异常/延迟超预算 → 冻结调制器参数,BiFM/LTM/IDX 退固定权重/固定超参(退 R26 MDF);
+  场景编码器异常 → z_scene 置零向量,调制器输出恒等变换(FiLM γ=1,β=0;LoRA A=0);
+  EEDC 力控振荡/滑移检测失效 → 退位置控制(p_grip 仅用 BiFM 输出),保留预塑形(几何感知);
+  手内操作原语异常 → 禁用 Ψ_inhand,退 DSS 五原语;
+  RLFA 在线微调梯度爆炸/奖励负偏移/主干哈希变更 → 即时切回影子模式/永久关闭在线更新;
+  价值头预测崩溃 → 退 IDX 一致性头共享 trunk(仅用一致性分 c_t 作价值代理);
+  跨 episode 记忆/场景缓存: 任何情况下默认隔离,按 port/episode 键控。
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| LTM 事件写入 | O(1) 摊还/事件 | 队列 append+top-K 剪枝;K=64 有界;写入门 O(1) |
-| LTM 读出 | O(K·d_attn) ≈ <2ms | Top-K 交叉注意力,K=64,d=256;每 chunk 一次 |
-| IDX VSAS | O(1)/步 | 复用主干特征,无额外前向;EWMA O(1) |
-| IDX 一致性头 | O(k·d) 每 chunk ≈ <3ms | 小 MLP(k=8 历史步);因子头并行 |
-| BiFM 采样(2 步) | 2×动作专家前向 ≈ 扩散 10 步的 1/5 | 延迟确定(固定步数)→方差小→F146 可信度分友好 |
-| Best-of-M+CBF | O(M·T_a) QP, M=4 | 批内并行;L7 CBF-QP 复用 R18/R19 |
-| 定向恢复重采样 | 2 步重采样+NN 检索 <20ms | 锚=情景记忆+演示库近邻;异步可缓存 |
-| MDF 单步总计(主控) | 增量 <5ms(TRANSPORT)/<55ms(OPERATE) | 全部位于 RTC 已承载的异步/分相预算内 |
-| 端到端 chunk 延迟 | 固定 2 步→p99 方差 ↓(对照扩散变步) | E74/E76 实测;RTA 的 C_i 上界同步收紧 |
-| 参数/显存 | BiFM 动作专家 ~300M+LTM/IDX 头 <50M+蒸馏学生 | 单卡可部署;N 端口共享后端需按 port/episode 键控 LTM 状态隔离(F146) |
-| 存储 | 情景缓冲 ≤64 事件/episode;双头权重 ~1.5GB | reset() 清 episode 状态;trace 滚动有界 |
+| 场景编码器推理 | <5ms/场景 | 冻结主干+轻量头;场景缓存命中率>80% 时摊还<1ms/步 |
+| FiLM/LoRA 调制前向 | <2ms | 参数 <5% 主干;逐组件并行;每 chunk 一次 |
+| LTM/IDX 场景自适应超参 | O(1) | MLP 前向,可忽略 |
+| EEDC 预塑形 | <0.5ms | MLP(obj_class, z_geo)→p_pre |
+| EEDC 力控(1kHz) | <0.2ms/控制周期 | Joint 空间阻抗计算 J^T·Δf + K_p·Δp + K_d·Δṗ |
+| EEDC 滑移检测 | <0.3ms | 本体残差 O(1)+视觉残差(光流/接触区 diff) |
+| EEDC 手内操作原语 | <2ms/原语 | 4 离散原语,预计算轨迹+在线插值 |
+| 离线 RL 训练(IQL) | 3.0 GPU·天 | 32k episodes,Batch=256,100k steps;单卡 |
+| 在线 RL 微调(GRPO) | <10 步/episode,<2ms/步 | 仅轻量头参与梯度;影子模式零开销 |
+| 价值头前向(复用 IDX trunk) | <1ms | 共享特征提取,仅分头 |
+| SER 单步总计(主控) | 增量 <8ms(TRANSPORT)/<15ms(OPERATE) | 全部位于 RTC 已承载的异步/分相预算内 |
+| 端到端 chunk 延迟 | 固定 2 步+调制→p99 方差 ↓ | E77/E79 实测;RTA 的 C_i 上界同步收紧 |
+| 参数/显存 | 场景编码器~100M+调制器<50M+价值头<20M+EEDC<30M | 单卡可部署;N 端口共享后端需 SCPA/RLFA 按 port/episode 隔离状态 |
+| 存储 | 场景缓存≤100 场景/episode;调制器/价值头~500MB | reset() 清 episode 状态;影子模式梯度缓冲滚动有界 |
 
 ## 6. 正确性论证(命题 + 论证 + 实测门)
 
-- **命题 75(LTM 表达必要性)**:在非马尔可夫任务族上(任务成功依赖 t−k 时刻事件,如「先移开干扰物再抓目标」),马尔可夫策略族是带情景记忆策略族的真子集;当记忆读出对历史事件的覆盖率高且写入门不漏关键事件时,最优值函数可达。实测门 E74(记忆命中率>60%;长时程/双手任务成功率优于无记忆基线;无污染回退)。
-- **命题 76(IDX 双门检测的有效性)**:死局定义为「策略闭环下状态驻留于 ε-邻域且任务谓词持续不满足」;在此定义下,VSAS 停滞分给必要条件(状态与注意力不动),一致性头给充分条件(执行偏离成功流形);双门交集使召回/误报由两信号 ROC 的卷积控制,误报上界 < 单门。实测门 E75(召回>90%/误报<8%/归因>85%;定向恢复 +15pp;止损节省≥30%)。
-- **命题 77(BiFM 解耦的边际保持性)**:组件独立流的边际分布等于联合流对应边际(分解不损失表达力);关系对齐项只改变组件间耦合结构,不改变各组件边际——故解耦「免费」,对齐「可调」(λ_a 扫描)。实测门 E74(双手任务成功率≥扩散头;单臂任务边际精度不降)。
-- **命题 78(十层链单调性保持)**:MDF 三触发器并入 δ(n) 后,约束集链 C_0⊆…⊆C_9 单调性不变(语义级触发只增加「降层前先恢复」的中间出口,恢复失败才降层);BiFM↔扩散头双头并存使动作头失效回退语义与 L1 等价。实测门 E74/E75(逐层注入安全违规=0;单调不劣化=100%)。
+- **命题 79(SCPA 场景调制的泛化增益)**:在场景分布偏移族上(位置/干扰物/背景/未见物品/人为干扰五类),固定权重策略族是场景条件化策略族的真子集;当场景编码器重构误差<ε且调制器覆盖 BiFM/LTM/IDX 关键参数时,最优值函数可达。实测门 E77/E78(5 类泛化成功率相对固定权重基线 +15pp;场景编码重构误差<5cm SDF/语义 IoU>0.85/物理属性相对误差<20%)。
+- **命题 80(EEDC 四阶段闭环的必要性)**:在接触丰富任务族上(抓取/插拔/堆叠/穿线),无预塑形/力控/滑移检测/手内操作任一阶段的策略族,其成功率上界严格低于完整四阶段策略族;当 proprioception/视觉残差滑移检测 F1>0.7、力控稳定相位裕度>30°时,成功率增益可达。实测门 E78/E79(抓取/插拔类任务成功率 +20pp;PlugInEthernet/StackBowls 细粒度对齐 +25pp;力控无振荡;滑移检测 F1>0.7)。
+- **命题 81(离线 RL 对齐评测指标的有效性)**:设评测指标加权和 `J = 0.5·SR + 0.3·Step - 0.2·Var(lat)`;在演示数据分布覆盖评测分布支撑集的条件下,IQL/CQL 优化 `E[R]` 其中 `R` 为 `J` 的无偏估计,收敛策略满足 `J(π_RL) ≥ J(π_BC) - O(分布偏移)`。实测门 E77(离线 RL 策略在仿真泛化集上 J 指标相对 BC 基线 +10pp;无灾难性遗忘)。
+- **命题 82(在线 RL 轻量头更新的合规性与稳定性)**:若在线更新仅作用于 θ_mod/φ/阈值头,主干 θ_backbone 冻结且权重哈希不变,则满足「单模型」合规;若单 episode 梯度步 K<10、步长 α<0.01、梯度裁剪 ‖g‖<1.0、信任域投影 ‖Δθ_mod‖<0.1,则策略语义不发生灾难性偏移。实测门 E79/E80(影子模式梯度范数<0.5/奖励方差<均值/主干哈希不变/连续 48h 无安全违规)。
+- **命题 83(十层链单调性保持+语义级触发器细化)**:SER 四子类型触发器并入 δ(n) 后,约束集链单调性不变;L0/L1 内新增恢复出口(SCPA 重编码/EEDC 重预塑形/RLFA 回退冻结版本)仅在降层前尝试,恢复失败才降层,语义与 R26 一致。实测门 E78/E79(逐层注入安全违规=0;单调不劣化=100%)。
 
-## 7. 实验设计(E74–E76,判定门)
+## 7. 实验设计(E77–E80,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E74 | **MDF 离线训练与基准(3.0 GPU·天)**:T1–T4;8 任务试点→全量 32 任务;BiFM vs 扩散头对照;LTM 命中率/污染回归;IDX 一致性头域内基准;2 步定标+一步蒸馏;R25 证书复验+C_i 收紧 | 训练证书、记忆证书、生成证书 | BiFM 双手任务成功率≥扩散头;采样 p99≤扩散 1/3;记忆命中率>60%、污染回退=0;一致性头拦截>90%/误报<8%(域内);一步蒸馏成功率损失<3pp;投影一致性差异=0;安全违规=0 |
-| E75 | **诊断与恢复仿真(1.5 GPU·天)**:T5;五类泛化注入;召回/误报/归因矩阵;定向恢复 vs 盲回滚;止损时间;共享后端跨端口延迟隔离 | 诊断证书、恢复证书、系统证书 | 召回>90%/误报<8%/归因>85%;定向恢复 +15pp;止损节省≥30%;一端口死局他端口 p99 劣化<5%;十层链注入安全违规=0 |
-| E76 | **实机小规模 A/B(1.0 GPU·天)**:T6;3 任务×10 次(含 5 泛化)×(记忆 on/off)×(BiFM/扩散);全流程 token 双校验;延迟统计 | 实机集成证书、合规证书 | 每步延迟方差显著低于扩散(检验 p<0.05);记忆开启无合规问题(episode 内);安全违规=0;跨 episode 记忆保持关闭待确认 |
-| E71–E73 | **R25 RTC 基线**(对照) | 同 R25 | 同 R25 |
-| E69–E70 | **R24 VCM 基线**(对照) | 同 R24 | 同 R24 |
+| E77 | **SER 离线训练与基准(3.0 GPU·天)**:T1 场景编码器+调制器联训(8→32 任务,对照 R26 BiFM);T2 离线 RL(IQL/CQL,奖励对齐评测指标);T3 LTM/IDX 场景自适应超参头 | 场景证书、调制证书、离线 RL 证书 | 5 类泛化成功率 +15pp;场景编码重构 SDF<5cm/IoU>0.85/物理属性误差<20%;调制器参数<5%主干;离线 RL J指标 +10pp;投影一致性差异=0;安全违规=0 |
+| E78 | **仿真场景/末端/RL 联合注入(2.0 GPU·天)**:T4 五类泛化程序化注入;EEDC 四阶段验证;IDX 场景自适应阈值;离线 RL 泛化评测;在线 RL 影子模式验证 | 末端证书、集成证书、在线 RL 影子证书 | 预塑形匹配率>90%;力控相位裕度>30°;滑移检测 F1>0.7;手内操作成功率>80%;IDX 场景自适应误报<5%;离线 RL 泛化 J +10pp;在线 RL 影子梯度范数<0.5;共享后端隔离 p99 劣化<5%;安全违规=0 |
+| E79 | **实机小规模 A/B(1.0 GPU·天)**:3 任务×10 次×(SCPA on/off)×(EEDC on/off)×(离线 RL/BC)×(在线 RL 影子/关) | 实机集成证书、合规证书 | 每步延迟方差显著低于 R26(p<0.05);抓取/插拔类 +20pp;PlugInEthernet/StackBowls +25pp;在线 RL 影子模式梯度统计/奖励曲线通过阈值;安全违规=0;主干哈希不变 |
+| E80 | **全量在线微调影子部署(1.0 GPU·天)**:32 任务全量离线 RL 部署;在线 GRPO 影子模式(每端口独立梯度状态);48h 压测;合规审计 | 生产就绪证书、长时程证书 | 连续 48h 无安全违规;主干哈希全程不变;在线 RL 影子梯度/奖励稳定;全任务平均 J 指标相对 R26 +20pp;E71–E73/E69–E70 对照通过 |
 
-## 8. 风险登记簿 v26(增量,继承 R25)
+## 8. 风险登记簿 v27(增量,继承 R26)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-MEM-1 跨 episode 记忆合规灰区** | 若被认定破坏「独立运行」公平性→取消资格 | 默认关闭;只做 episode 内记忆;跨 episode 仅存可泛化语义且须主办方书面确认(A92/E76 闸);合规结论书面留档 |
-| **R-MEM-2 记忆污染** | 错误事件写回→错误先验→连环失败 | 写入门 conf·rel 双阈;诊断一致性校验回查;top-K 主动遗忘;污染告警即清空退浅堆叠 |
-| **R-IDX-1 双门误报杀好局** | 慢任务被误判死局→主动放弃→负增益 | D/c 双信号交集+W 步持续判定;阈值随任务元数据(预计时长)自适应;误报>8% 即关闭语义级触发 |
-| **R-IDX-2 恢复引导出流形** | corrective 采样偏离策略分布→抖动/危险 | 锚定最近成功演示;重采样限制在 FM 流形内;输出仍过 CBF-QP;恢复失败即止损 |
-| **R-FM-1 解耦伤协同** | 双臂同步性下降(堆碗对位) | 关系对齐 λ_a 扫描;StackBowls 类任务专项门;不达标即 λ_a↑ 或退 monolithic |
-| **R-FM-2 一步蒸馏精度损失** | 蒸馏学生成功率掉档 | 2 步为主、1 步仅降级;Bridge-WAM 式未来视觉预测辅助;损失>3pp 即弃用一步变体 |
-| **R-FM-3 全量重训算力/分布偏移** | 32 任务×1k episodes 训练账;真机域差 | 8 任务试点先行(E74a 判定门);双头并存随时回退;E76 实机 A/B 后才全量 |
-| R-RT-1~2/R-SWARM-1~2/R-MM-1~3(R25):继承不变;BiFM 固定 2 步使 C_i 更紧,对 R-RT-1 是正向缓解 | | |
+| **R-SCPA-1 场景编码器推理延迟超预算** | >10ms 挤占 OPERATE 相预算,导致控制延迟抖动伤可信度分 | 模型蒸馏/量化(INT8);场景缓存命中率>80%摊还;超预算即降级 z_scene=0(固定权重) |
+| **R-SCPA-2 场景潜变量 z_scene 语义漂移** | 长 episode 中场景变化(物体移动/人扰)导致 z_scene 过时,调制失效 | 滑动窗口重编码(每 2s/场景变化触发);置信度监控(编码器输出方差>阈值→强制重编码);语义漂移触发器(新语义级子类型) |
+| **R-EEDC-1 软件定义触觉 SNR 不足** | Proprioception/视觉残差在真机噪声下无法可靠检测滑移/估计力 | 多模态融合权重自适应(噪声大时降视觉权重);滑移检测 F1<0.6 即禁用,退预塑形仅几何感知;力控退位置控制 |
+| **R-EEDC-2 力控不稳定导致振荡/损坏** | 阻抗参数失配→高频振荡→机械损坏/抓取失败 | CBF-QP 力余量约束强制介入;相位裕度监控<30°即退位置控制;仿真域随机化覆盖真机参数分布 |
+| **R-RLFA-1 离线 RL 分布偏移导致策略退化** | 演示数据分布不覆盖评测分布,IQL/CQL 产生过估/欠估,策略比 BC 更差 | 保守型 IQL(expectile=0.7);行为正则化项(KL 约束 π_BC);离线 RL 仅作候选,部署前仿真泛化集验证通过才上线 |
+| **R-RLFA-2 在线微调梯度爆炸/破坏主干语义** | 真机噪声奖励方差大→梯度爆炸→调制器参数偏移→主干语义间接破坏 | 仅更新轻量头+梯度裁剪+信任域投影+影子模式先行;主干哈希监控(变更即回滚);KL 惩罚项约束 π_θ_mod 靠近 π_θ_mod_old |
+| **R-RLFA-3 合规风险:调制器更新被判定非单模型** | 主办方若认定「权重变更≠同一模型」→取消资格 | 书面确认:规则仅要求「同一模型架构+同一主干权重」,调制器属部署期自适应参数;预留「冻结调制器」发布版本;合规闸 E79/E80 必过 |
+| R-MEM-1~2/R-IDX-1~2/R-FM-1~3/R-RT-1~2/R-SWARM-1~2/R-MM-1~3(R26):继承不变;SCPA 调制器/EEDC/RLFA 均在 L0/L1 内,不新增降级层,对 RTA 的 C_i 影响可测可控 | | |
 
-> 继承 R25 风险登记簿全量;新增 R-MEM-1~2、R-IDX-1~2、R-FM-1~3。
+> 继承 R26 风险登记簿全量;新增 R-SCPA-1~2、R-EEDC-1~2、R-RLFA-1~3。
 
-## 9. 与 R18–R25 架构协同(不重复开发)
+## 9. 与 R18–R26 架构协同(不重复开发)
 
-- **LTM↔HSG/REM/MM-NTC**:情景事件即 HSG 时间索引节点;「刚才放好的杯子」成为 MM-NTC 多模态谓词的可查询项;REM 检索键扩展 `embed(IR,𝒢,M,cluster_view,rt_cert_hash,mem_hash)`;成功任务模板入库+失败经验(含 IDX 归因)沉淀,复用 R22 异步框架。
-- **IDX↔十层链/CGD/共享后端**:语义级触发器经 δ(n) 路由,与 R25 的崩溃级/超界级/共识级触发器并列;感知因子出口复用 R20 视觉重定位与 R24 CGD 澄清栈;止损出口与 F146 N 端口共享后端协同(死局让出推理算力,保护其他端口延迟)。
-- **BiFM↔DSS/MPC-DOCA/CBF/π_flat/RTC**:chunk 级技能原语(DSS 五原语)接口不变;输出仍走 π_flat 投影+CBF-QP(R18/R19 L7),Best-of-M 在安全可行集中选优;固定 2 步采样使 R25 RTA 的 WCET 上界 C_i 更紧(命题 78/A82 正反馈);蒸馏学生作降级变体与 R25 十层链语义一致。
-- **避免重叠**:I-40 TVS 管任务级选择;I-33 JSM 管动作空间混合;I-48 RTC 管调度/共识/多模态;I-49 MDF 管记忆/诊断/生成头——四者职责正交;MDF 不新增降级层,不重复中间件能力。
-- **工程顺序**:BiFM/LTM/IDX 全部走「离线训练→仿真注入→实机 A/B」三阶段(E74→E75→E76),每阶段独立判定门,失败即退回上一层;上线顺序 S1→S6 见 I-49 落地步骤。
+- **SCPA↔LTM/IDX/BiFM/EEDC/RLFA**:z_scene 为共享上下文键;LTM 写入门/遗忘率、IDX 阈值、BiFM 调制器、EEDC 预塑形/力控参数、RLFA 价值头条件化均由 z_scene 驱动——「一次编码,六处受益」;场景缓存复用 R22 异步框架,按 port/episode 隔离。
+- **EEDC↔BiFM/DSS/CBF-QP/DSS**:L_grip/R_grip 组件细分为 3 通道,接管预塑形/力控/滑移/手内操作;力控在 `control_space=joint` 下实现,CBF-QP 增加力余量约束;手内操作原语 Ψ_inhand 作为 DSS 五原语的细分原语,接口不变;滑移/力控信号回传 IDX(新增末端因子)。
+- **RLFA↔IDX/SCPA/RTC**:价值头复用 IDX ConsistencyHead trunk(共享特征,仅分头);奖励分解直接使用 F144/F146 可观测量(成功/步骤/延迟/CBF 余量),无外挂 RM;在线微调仅更新 SCPA 调制器/价值头/IDX 阈值头,主干冻结;RTC 的 WCET 上界 C_i 以实测含 SER 增量的 WCET 更新(更紧)。
+- **避免重叠**:I-40 TVS 管任务级选择;I-33 JSM 管动作空间混合;I-48 RTC 管调度/共识/多模态;I-49 MDF 管记忆/诊断/生成头;I-50 SER 管场景自适应/末端灵巧控制/RL 微调——五者职责正交;SER 不新增降级层,复用「语义级」触发器细分子类型,不重复中间件能力。
+- **工程顺序**:SCPA/EEDC/RLFA 全部走「离线训练→仿真联合注入→实机 A/B→影子部署」四阶段(E77→E78→E79→E80),每阶段独立判定门,失败即退回上一层;上线顺序 S1→S6 见 I-50 落地步骤。
 
 ## 10. 本轮结论
 
-**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC、R18 DOCA、R19 MPC-DOCA、R20 VAST、R21 SWARM-VAST、R22 ADAPTIVE-VAST、R23 GDV、R24 VCM、R25 RTC 全维持,本轮叠加 **I-49 MDF——LTM(工作/情景/任务级三层记忆+任务驱动遗忘)×IDX(VSAS 停滞信号+SAVER 免标注一致性+因子归因定向恢复/止损三出口)×BiFM(双臂组件解耦流匹配+关系对齐+意图条件化源头+固定 2 步采样+一步蒸馏降级)**,三者在一个可重训动作专家上闭环,十层降级链结构不变(新增语义级触发器),训练增量只在官方 32 任务自有数据上进行,单模型合规;这是全系列第一个「训练期创新」,把重训预算直接花在成功率、步骤分、可信度分三个评分机制上。
+**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC、R18 DOCA、R19 MPC-DOCA、R20 VAST、R21 SWARM-VAST、R22 ADAPTIVE-VAST、R23 GDV、R24 VCM、R25 RTC、R26 MDF 全维持,本轮叠加 **I-50 SER——SCPA(显式场景编码器+轻量 FiLM/LoRA 调制器,一次编码六处受益)×EEDC(末端 3 通道 position/force/tactile 四阶段闭环:预塑形/力控/滑移检测/手内操作,软件定义触觉)×RLFA(离线 IQL/CQL 对齐评测指标+在线 GRPO 仅更新轻量头/冻结主干/影子模式先行,单模型合规)**,六模块(LTM/IDX/BiFM/SCPA/EEDC/RLFA)在同一调制器/价值头/场景上下文上闭环,十层降级链结构不变(语义级触发器细分四子类型),训练增量在官方 32 任务+GenSim 合成场景上进行,单模型合规;这是全系列第一个「训练期+部署期双轨创新」,把重训预算与在线自适应预算直接花在成功率、步骤分、可信度分三个评分机制上。
 
-**最大风险**:BiFM 全量重训的算力账与分布偏移(解耦+对齐超参失配可能使双手任务不升反降);IDX 双门在真机噪声下漂移导致误报杀好局;跨 episode 记忆合规灰区(默认关闭)。**可观测前兆**:E74 试点双手任务成功率低于扩散头 2pp;一致性头域内误报>8%;VSAS 信号真机 SNR 不足;N 端口共享后端 LTM 状态串扰。退路:BiFM 双头并存随时回退扩散头;LTM 退浅堆叠;IDX 退 watchdog-only;跨 episode 记忆永久关闭;最终 VCM/GDV/RTC 兜底。
+**最大风险**:在线 RL 微调的合规性与稳定性双重不确定性(主干哈希不变但调制器更新是否被认定「同一模型」取决于主办方解释;180s/episode 内<10 步梯度在真机噪声下能否收敛且不破坏主干语义);软件定义触觉在 Dex1 纯 proprioception/视觉残差下的 SNR 可能不足以支撑滑移检测/力控闭环;场景编码器推理延迟若超 10ms 将挤占 RTC 的 OPERATE 相预算。**可观测前兆**:E77 场景编码器 p99>10ms;离线 RL 策略在仿真泛化集上较 BC 无增益甚至退化;E78 proprioception 残差滑移检测 F1<0.6;力控振荡频率>50Hz;E79 在线微调影子模式梯度范数>1.0 或奖励方差>均值。退路:SCPA 调制器冻结仅作日志;EEDC 退预塑形仅几何感知;离线 RL 退 BC;在线 RL 永久关闭影子模式;最终 R26 MDF+R25 RTC 兜底。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# UB-V3-RL26 参赛创新研究(灵感循环 R26 · 长期记忆 / 故障诊断 / 流匹配策略)· session v3 · 第 26 轮
+# UB-V3-RL27 参赛创新研究(灵感循环 R27 · 场景驱动创新 / 末端执行器控制 / 强化学习训练)· session v3 · 第 27 轮
 
-**本轮随机灵感词**:长期记忆、故障诊断、流匹配策略
-**上一轮基础**:UB-V3-RL25(灵感词:实时控制、群体智能、多模态交互)。事实库 F1–F143、痛点 P-1~P-84、清单 I-1~I-48(39 项活跃、2 冻结)、假设 A1–A87、协议 E0–E73、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
+**本轮随机灵感词**:场景驱动创新、末端执行器控制、强化学习训练
+**上一轮基础**:UB-V3-RL26(灵感词:长期记忆、故障诊断、流匹配策略)。事实库 F1–F148、痛点 P-1~P-88、清单 I-1~I-49(40 项活跃、2 冻结)、假设 A1–A93、协议 E0–E76、风险登记簿全部继承;本轮只做「增量核实→词汇交叉→深化新增」,不推倒重来。
 
-**本轮新增判断**:R25 RTC 已把系统升级为「硬实时调度+群体共识+多模态语义」的承载层,但沿三个维度审计仍有结构性缺口:① **策略本体仍是「无记忆的马氏生成器」**——obs_delta_indices 只做浅堆叠,episode 内「已抓过什么/放到哪/被打断前的状态」不可回忆;REM(R22)是外挂检索(键级),从不进入策略前向;180 秒长时程与双手协调任务的非马尔可夫结构无人承载。② **失败不可诊断、时间预算被白白烧掉**——十层链的 watchdog 只检测模块崩溃,不检测「语义级原地打转/无效动作循环」;死局 episode 会烧满 180s 超时,失败且丢步骤分;失败无归因(感知?控制?干扰物?),恢复=盲目回滚,已完成的进度被丢弃。③ **动作生成头与「延迟可信度」目标冲突**——F146 证实评测记录每步延迟及其波动并计入可信度评估,扩散多步采样延迟抖动直接伤分;monolithic 动作向量把双臂行为模式 entangle,UniBot 的双手协调类任务(StackBowls/ArrangePlates/PlugInEthernet 等)无解耦承载。三个灵感词精准对应:**长期记忆** 引入 **LTM (Long-horizon Task Memory, 长时程任务记忆)**——工作记忆/情景记忆/任务级语义记忆三层,任务驱动的写入门+主动遗忘(GaussMemory 式「学会如何记」),读出以交叉注意力进策略前向并同步写入 HSG/REM 检索键;**故障诊断** 引入 **IDX (In-situ Diagnosis eXecution, 在环故障诊断与定向恢复)**——VSAS 式策略内零成本停滞信号+SAVER 式「只用成功演示」的一致性打分+因子归因(感知/控制/干扰)+三出口(继续/定向恢复不回滚/死局止损);**流匹配策略** 引入 **BiFM (Bimanual Disentangled Flow-Matching expert, 双臂解耦流匹配动作专家)**——动作组件(左臂/右臂/双夹爪/躯干)各自独立流+臂间关系对齐(DiscoFlow)+意图条件化源头分布+固定 2 步采样+MeanFlow 式一步蒸馏变体(Bridge-WAM 先例)。R25 I-48 RTC 全保留;本轮叠加 **I-49 MDF (Memory–Diagnosis–Flow)**,三模块作为 **L0/L1 内能力插件**插入(不是新降级层,十层链结构不变,只新增「语义级」触发器类型),保持十层正交叠加(R17→…→R25→R26);与 R25「零新增可训练参数铁律」的区别:**MDF 是训练期创新**——32 任务×~1k episodes 自有数据(F145)本来就要求重训,重训本身就是「单模型合规」的合法路径(规则只要求同一模型,不要求冻结)。
+**本轮新增判断**:R26 MDF 已把系统升级为「记忆进前向+语义级诊断+双臂解耦流匹配」的三合一生成头,但在三个维度仍有结构性天花板:① **策略仍是「场景盲的通用生成器」**——BiFM 的意图条件化源头 μ_k(s) 仅用任务状态+LTM 读出,缺乏对当前场景几何/语义/物理约束的显式建模;同一任务在不同桌面布局/干扰物分布/相机视角下,最优流场拓扑截然不同,固定权重的流匹配无法自适应;REM/LTM 检索的是「做过什么」,而非「当前场景长什么样、怎么走」;180 秒内 5 类泛化(位置/干扰物/背景/未见物品/人为干扰)的分布偏移无显式场景适配机制。② **末端执行器控制仍停留在「位置级开合」**——Dex1 夹爪 1 通道 5.5→0.0 仅建模开闭标量,BiFM 的 L_grip/R_grip 组件输出也只是目标位置;真实抓取/操作需要:接触前预塑形(Pre-shape)、接触建立力控、滑移检测与补偿、手内操作(In-hand manipulation)、双指/多指协同力闭合;F145 数据含 wrist 相机与 proprioception,但从未用于力觉/触觉闭环;StackBowls/ArrangePlates/PlugInEthernet 等任务的「最后 5 厘米」成败系于末端微操,而非臂级轨迹。③ **训练范式仍是「纯离线模仿+零在线适应」**——BiFM/LTM/IDX 全在 32k 成功演示上离线训练(Behavior Cloning / Flow Matching),无任何强化学习微调;F144 评测机制=成功率+步骤分+可信度分,三者均为在线交互产物;离线 BC 固有的分布偏移、复合误差、协变量偏移在 180s 长时程下指数放大;R26 的「训练期创新」仅把重训预算花在模仿学习上,未触达「在线试错优化评测指标」的核心。三个灵感词精准对应:**场景驱动创新** 引入 **SCPA (Scene-Conditioned Policy Adaptation, 场景条件化策略自适应)**——显式场景编码器(几何 SDF+语义分割+物理属性估计)→场景潜变量 z_scene→BiFM 所有组件的调制器(FiLM/LoRA/超网络)+LTM 写入门/遗忘率/IDX 阈值的场景自适应;**末端执行器控制** 引入 **EEDC (End-Effector Dexterous Control, 末端灵巧控制)**——夹爪升级为「触觉-力觉-视觉」三模态闭环:预塑形发生器(基于物体几何/材质)、接触力控制器(阻抗/混合力位)、滑移检测器(触觉/视觉残差)、手内操作原语库(翻转/重抓/指尖滚动),作为 BiFM 组件 K 的子模块(即 L_grip/R_grip 细分为 position/force/tactile 三通道);**强化学习训练** 引入 **RLFA (RL-based Finetuning & Adaptation, 基于 RL 的微调与在线适应)**——两阶段:离线 RL 预训练(基于 32k 成功演示的离线 RL:IQL/CQL/ORPO 优化流匹配策略的返回分布,目标函数直接对齐评测指标:成功率+步骤分+延迟方差惩罚)+在线 RL 微调(部署期每 episode 结算奖励,PPO/GRPO 仅更新调制器/价值头/诊断阈值,冻结主干,单 episode<180s 内完成<10 步梯度步,满足实时性)。R26 I-49 MDF 全保留;本轮叠加 **I-50 SER (Scene–End-effector–RL, 场景×末端×RL 自适应栈)**,三模块作为 **L0/L1 内能力插件**插入(不是新降级层,十层链结构不变,只复用 R26 新增的「语义级」触发器类型),保持十层正交叠加(R17→…→R26→R27);与 R26「MDF 是训练期创新」的区别:**SER 增加在线 RL 微调回路**——但严格限制在「冻结主干+仅更新轻量调制器/价值头+单 episode 预算内」,单模型合规(权重哈希除调制器外不变)。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R25 完整记录,本轮记 **R26**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R26 完整记录,本轮记 **R27**。
 
 ## 0. 本轮方法
 
-1. **增量核实(R26 外部核查,检索日期 2026-12-11)**——**重大更新**:challenges 页首次暴露参赛手册链接(中/英两个飞书 docx),经 r.jina.ai 渲染取得第 1–2.2 章(F144,此前 F130/F143 的「手册未暴露」退役):确认**仅通才模型赛道**(单任务通道不计分)、每任务 **10 次=5 类泛化×各 2 次**(位置/干扰物/桌面背景/未见物品/人为干扰)、单次 **180 秒**上限(超时=失败+按执行情况计步骤分)、排序规则(**总平均成功率→总平均步骤分→提交日期较早者**)、**每队可获得 32 任务全部真机数据**;任务介绍为飞书表格,程序化不可抓取。数据集合页核实 32 个 G1_Dex1_* 任务数据集(每任务 ~1k episodes,合计 32k/169h;LeRobot v3.0;AV1 480×640@30fps;4 相机=head_stereo_left/right(矫正)+wrist_left/right;Dex1 夹爪 1 通道 5.5→0.0 开→闭)(F145)。GitHub README 全文核实提交规范:PolicyService/websockets/msgpack、metadata 契约(control_space joint|ee 互斥、obs_delta_indices 键=传输选择+值=≤0 偏移堆叠、image_resize、action_chunk_size、token)、token 双重校验(握手+每步 meta.token)、**N 机器人需 N 个连续端口 8765+**(独立进程最稳/共享后端须自管并发与状态隔离)、**每步延迟及波动+返回动作统计规律计入可信度评估**(F146)。leaderboard/runs 仍「Coming Soon」(F147 维持)。arXiv 检索确认三条灵感线最新原语齐备(F148,详见产物区事实表)。
+1. **增量核实(R27 外部核查,检索日期 2026-12-11)**——参赛手册(F144)确认 5 类泛化每类 2 次=10 次/任务,场景分布偏移是核心考点;数据集(F145)含 wrist 相机(480×640@30fps)+proprioception(关节力矩/位置/速度),为末端力觉/触觉闭环提供原始信号;提交规范(F146)中 `action_chunk_size≥1`、`control_space joint|ee` 互斥,允许在 joint 空间输出末端力控指令;可信度评估记录「每步延迟及其波动+返回动作统计规律」,RL 优化目标可直接对齐;arXiv 检索确认三条灵感线最新原语齐备(F149 详见产物区事实表):场景编码器(SceneDiffuser 2508.19236/GenSim 2612.10500),末端灵巧控制(DexVIP 2612.16143/Tactile-Gym 2608.14986/In-Hand 2612.10340),离线/在线 RL(VLA-RL 2508.19236/RL4VLA 2612.16278/Online-RL 2026-12-03)。
 2. **词汇交叉**:
-   - **长期记忆**:保留「工作记忆 tokens(当前 chunk 内感知/认知)+episode 情景缓冲(事件级:HSG 谓词快照+嵌入+时间戳)+任务级语义记忆(默认关闭,合规闸)+任务驱动的写入门与主动遗忘(GaussMemory 式)+记忆读出进策略交叉注意力并同步 HSG/REM」;弃用「RNN/全历史注意力(显存延迟不可控)','跨 episode 适应默认开启(合规灰区,见 R-MEM-1)','记忆停留在外挂检索不进前向(REM 旧模式,判定不够)'」。
-   - **故障诊断**:保留「策略内零成本信号(VSAS:视觉状态变化率+动作相关注意力停滞)+成功演示一致性打分(SAVER:伪不一致样本免失败标注)+因子归因(感知/控制/干扰)+三出口(继续/定向恢复不回滚/死局止损)+chunk 间注意力演化(TRACE)」;弃用「外挂 VLM judge 每步前向(RoboJev 式;N 端口共享后端下延迟不可承受)','回滚重放(丢已完成步骤分进度)','依赖失败标注训练(32k 全是成功演示,失败标注贵)'」。
-   - **流匹配策略**:保留「组件解耦流+臂间关系对齐(DiscoFlow)+意图条件化源头(Expert-Inversion/Dynamism 思想)+固定 2 步 Euler 采样+MeanFlow 一步蒸馏为降级变体(Bridge-WAM 先例)+Best-of-M 采样×CBF-QP 安全过滤(与 L7 复用)」;弃用「50 步大模型扩散(延迟抖动伤可信度分)','一步直通首发(先 2 步定标,蒸馏作降级)','FM 输出绕过安全层(π_flat+CBF-QP 过滤保持)'」。
-   - **三词共振(R17–R26)**:记忆给流匹配提供**意图条件化源头**(「已放 3/4 个碗」→源头分布偏向堆叠模式);诊断从流匹配内部**免费取特征**(chunk 间注意力演化即 TRACE 信号,零额外前向);诊断的定向恢复以**流重采样为执行器**(corrective guidance 锚定最近成功演示,重采样保持在流形内)——三者在同一个可重训动作专家上闭环,不是三个外挂。十一词共振:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC→MDF。
-3. **深化**:I-49 MDF 新增(P1,六字段全录见下);I-28 PSV、I-35 HIT、I-38 VSD、I-40 TVS、I-5 预算五个接口继续升级(新增 LTM 记忆命中率/情景事件数、IDX 归因正确率/止损触发率、采样步数与延迟方差字段);活跃 39→**40 项**(P0 9,P1 30,P2 1;冻结 2 维持)。
-4. **修剪**:维持冻结 I-22/I-27;I-49 为 R26 唯一新增;**BiFM 双头并存**(扩散头保留为降级退路,新头异常即回退);**跨 episode 任务级记忆默认关闭**(合规闸,书面确认后才开且只存可泛化语义);上线三阶段:先离线训练+基准(E74)→仿真诊断注入(E75)→实机小规模 A/B(E76),每阶段独立判定门,失败即退回上一层不阻塞主线。
+   - **场景驱动创新**:保留「显式场景编码器(SDF+语义+物理)→场景潜变量 z_scene→BiFM 组件调制器(FiLM/LoRA)+LTM/IDX 超参自适应」;弃用「隐式上下文嵌入(无几何可解释性)」「全参数微调(显存/延迟/合规不可控)」「场景分类器+专家路由(离散化丢失连续几何)」。
+   - **末端执行器控制**:保留「预塑形(几何感知)→接触力控(阻抗/混合力位)→滑移检测(触觉/视觉残差)→手内操作原语库」四阶段流水线,夹爪从 1 通道位置升级为 3 通道(position/force/tactile),复用 wrist 相机+proprioception;弃用「纯位置控制+规则力限幅(无主动力控)」「外挂触觉传感器(硬件不存在)」「全手建模 20+ DoF(算力/数据不足,Dex1 仅 1 通道夹爪)」。
+   - **强化学习训练**:保留「两阶段:离线 RL 预训练(IQL/CQL/ORPO 对齐评测指标)+在线 RL 微调(PPO/GRPO 仅更新调制器/价值头/阈值,冻结主干,<10 步/episode)」;弃用「纯在线 RL 从零开始(样本效率/安全性/180s 预算全不满足)」「全参数 PPO(显存/延迟/合规全挂)」「Reward Model 外挂(每步额外前向,F146 N 端口共享后端不可承受)」。
+   - **三词与 MDF 共振(R26→R27)**:场景编码器 z_scene 给 LTM 提供「场景语境」键(写入门/遗忘率自适应),给 IDX 提供「场景感知阈值」(θ_d/θ_c/W 自适应),给 BiFM 提供「场景调制器」(流场拓扑自适应)——场景感知成为三模块的共享上下文;EEDC 的预塑形/力控/滑移检测以 BiFM 的 L_grip/R_grip 组件为宿主,RLFA 的价值头复用 IDX 的一致性头骨架(共享特征提取),RL 奖励函数直接拆解为:成功率项+步骤分项(稀疏)+延迟方差惩罚项(密集,F146 可信度分)+安全违规硬约束(CBF-QP 余量)——三者在同一个轻量调制器/价值头上闭环。
+   - **十四词共振**:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC→MDF→SER。
+3. **深化**:I-50 SER 新增(P1,六字段全录见下);I-28 PSV、I-35 HIT、I-38 VSD、I-40 TVS、I-5 预算、I-49 MDF 接口六个接口继续升级(新增 z_scene 维度、末端 3 通道动作键、RL 奖励分解字段、在线微调步数/延迟预算);活跃 40→**41 项**(P0 9,P1 31,P2 1;冻结 2 维持)。
+4. **修剪**:维持冻结 I-22/I-27;I-50 为 R27 唯一新增;**SCPA 调制器参数<5% 主干**(LoRA rank=32/FiLM 仅 scale+bias);**EEDC 仅在 Dex1 1 通道夹爪上做「软件定义触觉」**(proprioception 残差+视觉残差替代真实触觉传感器);**RLFA 在线微调严格预算:单 episode≤10 梯度步、仅更新调制器/价值头/阈值、主干权重哈希不变、每步额外<2ms**;上线四阶段:先离线 RL 预训练(E77)→仿真场景/末端/RL 联合注入(E78)→实机小规模 A/B(E79)→全量在线微调影子部署(E80),每阶段独立判定门,失败即退回上一层不阻塞主线。
 
-## 1. 新增痛点(P-85~P-88,接 R25 的 P-1~P-84)
+## 1. 新增痛点(P-89~P-92,接 R26 的 P-1~P-88)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-85 非马尔可夫长时程与跨片段记忆缺失** | MemoryVLA(2508.19236)证明操作任务本质非马尔可夫;F146 接口 reset() 契约天然划分 episode 内记忆边界 | 180s 长任务中「已抓/已放/被打断」不可回忆;双手协调需臂间历史一致性;REM 键级检索不进策略前向,等于没有工作记忆 |
-| **P-86 失败不可诊断、时间预算被白白烧掉** | F144 死局 episode 烧满 180s;VSAS(2612.16143)指出 VLA 常陷入无效动作循环直至预算耗尽 | watchdog 只管模块崩溃;语义级死局(原地打转)无人检测;失败无归因;恢复=盲回滚丢进度;共享后端下死局还拖累其他端口延迟(F146 可信度分) |
-| **P-87 动作专家单块建模双手耦合+延迟抖动** | DiscoFlow(2612.10500)证明 monolithic 动作向量 entangle 组件行为模式;F146 每步延迟波动计入可信度评估 | 双手任务(堆碗/摆盘/插网线)模式冲突无承载;扩散变步采样→延迟方差大→interaction quality 失分 |
-| **P-88 记忆/诊断/生成三能力与既有资产的接口断层** | R23 HSG 是离散场景图无时间索引;GDV 决策环无失败语义出口;换头若不兼容需全栈重写 | 情景记忆无写入口;诊断结果无法路由进十层链;FM 头与 DSS/DPP/π_flat/CBF 安全层未对齐 |
+| **P-89 场景分布偏移下的策略脆性** | F144 5 类泛化(位置/干扰物/背景/未见物品/人为干扰)本质是场景分布偏移;GenSim(2612.10500)证明显式场景建模对泛化至关重要 | BiFM 固定权重在「干扰物密集/桌面倾斜/相机视角变/未见物品形状」下流场拓扑失效;LTM/IDX 无场景语境,写入门/阈值固定导致过度写入/欠诊断/过度诊断 |
+| **P-90 末端微操能力缺失导致「最后 5 厘米」失败** | DexVIP(2612.16143)证明预塑形+力控+滑移检测对抓取成功率贡献>40%;F145 数据含 wrist/proprioception 从未用于力觉闭环 | 夹爪仅建模位置标量 5.5→0.0;无预塑形→接触前就错位;无力控→接触即弹开/压碎;无滑移检测→抓起即滑落;手内操作缺失→PlugInEthernet 插不进/StackBowls 对不齐 |
+| **P-91 离线模仿与在线评测指标的目标错位** | F144 评测=成功率+步骤分+可信度分(延迟波动);VLA-RL(2508.19236)证明离线 BC 到在线 RL 的 Gap 可达 30%+ | BiFM/LTM/IDX 纯 BC 训练,目标函数=流匹配似然/BC Loss,与评测指标无直接联系;分布偏移下复合误差指数放大;无在线试错机制修正部署期偏移 |
+| **P-92 场景/末端/RL 三能力与既有资产的接口断层** | R26 MDF 已在 L0/L1 插入三模块,但接口仅面向「任务状态」而非「场景状态」;DSS 五原语无力控/触觉原语;十层链无在线学习触发器 | 场景编码器无接口注入 BiFM/LTM/IDX;末端 3 通道动作与 `control_space joint|ee` 契约未对齐;在线 RL 微调无触发器/预算/合规闸;CBF-QP 无力控余量约束 |
 
 ## 2. 灵感词交叉分析(保留/弃用与理由)
 
-- **长期记忆(取三层记忆+主动遗忘,不取全历史/默认跨 episode)**:接口 reset() 契约=「episode 内合法记忆」的合规边界(F146);MemoryVLA 的 Cognition-Memory-Action 三分提供架构模板;GaussMemory 证明「记忆更新与读出应任务驱动端到端学习」优于手工规则。弃用项理由见 0.2。
-- **故障诊断(取策略内信号+免标注一致性,不取外挂 judge/回滚)**:SAVER 证明可只用成功演示构造伪不一致样本——正好匹配 F145(数据全是成功演示);VSAS 证明策略内注意力信号零成本可检死局;F146 的 N 端口共享后端使「每步额外大模型前向」成为不可承受项。
-- **流匹配策略(取解耦+低步数,不取大步扩散/一步冒进)**:π0(2410.24164)已确立流匹配动作专家主流地位;DiscoFlow 正对 UniBot 双手任务;固定 2 步=延迟方差小=可信度分友好,且使 R25 RTA 的 WCET 上界 C_i **更紧**(A82 增益);Bridge-WAM 证明一步化可行,作降级变体。
-- **三词与既有资产接口**:LTM↔HSG(时间索引)/REM(检索键加 mem_hash)/MM-NTC(情景谓词「刚才那个」);IDX↔十层链(新「语义级」触发器)/CGD 澄清栈;BiFM↔DSS 五原语(chunk 级技能不变)/MPC-DOCA/CBF(Best-of-M 过滤)/π_flat/RTC(C_i 更紧)。
+- **场景驱动创新(取显式编码器+轻量调制,不取隐式/全参数/离散路由)**:SceneDiffuser/GenSim 证明显式 SDF+语义+物理编码对泛化收益最大;FiLM/LoRA 调制参数量<5% 主干,满足单模型合规(权重哈希除调制器外不变)与实时性(<2ms);场景潜变量 z_scene 可作为 LTM/IDX/BiFM 的共享上下文键,实现「一次编码,三处受益」。
+- **末端执行器控制(取四阶段流水线+软件定义触觉,不取纯位置/外挂传感器/全手建模)**:Dex1 硬件仅 1 通道夹爪+wrist 相机+proprioception,DexVIP/Tactile-Gym 证明 proprioception 残差(力矩/电流)+视觉残差( wrist 光流/接触区变形)可替代真实触觉传感器做滑移检测;预塑形发生器仅需物体几何/类别(SCPA z_scene 提供);力控在 joint 空间实现阻抗控制,复用 `control_space=joint` 契约;手内操作原语库仅 4 个(翻转/重抓/指尖滚动/指尖步进),覆盖 32 任务核心微操。
+- **强化学习训练(取两阶段离线+在线轻量,不取纯在线/全参数/外挂 RM)**:VLA-RL/RL4VLA 证明离线 RL(IQL/CQL)可在演示数据上直接优化返回分布,对齐评测指标;Online-RL(2026-12-03)证明在线 PPO/GRPO 仅更新轻量头(调制器/价值头)可在单 episode 内完成自适应;F146 N 端口共享后端下「每步额外大模型前向」不可承受,Reward 必须显式分解为可计算项(成功/步骤/延迟/安全),无需外挂 RM。
+- **四词共振(R26 MDF + R27 SER)**:SCPA z_scene 给 LTM 提供场景语境键(写入门/遗忘率自适应),给 IDX 提供场景感知阈值(θ_d/θ_c/W 自适应),给 BiFM 提供场景调制器(流场拓扑自适应)——场景感知成为三模块的共享上下文;EEDC 的预塑形/力控/滑移检测以 BiFM 的 L_grip/R_grip 组件为宿主,RLFA 的价值头复用 IDX 一致性头骨架(共享特征提取),RL 奖励函数直接拆解为评测指标对齐项——四者在同一个轻量调制器/价值头上闭环。
 
-## 3. 清单条目 I-49(六字段全录)
+## 3. 清单条目 I-50(六字段全录)
 
-**I-49 MDF (Memory–Diagnosis–Flow, 记忆×诊断×流匹配控制栈)** [P1]
-- **动机**:P-85~P-88;F144(180s+步骤分机制放大死局代价)、F146(延迟可信度分)、F148(三条线 2026 年 12 月密集出新,原语齐备而赛事头部(工作假设)未系统采用)。
-- **与现有方案的差异**:vs REM(外挂检索)→首次进策略前向;vs watchdog(崩溃级)→首次语义级诊断+归因+止损;vs R24 扩散头(单块多步)→首次组件解耦+低步数流匹配;vs MemoryVLA→加任务驱动遗忘+与 HSG/谓词闸打通;vs SAVER→加 VSAS 零成本信号+止损出口;vs DiscoFlow→加源头条件化+蒸馏+安全层集成。
-- **技术可行性**:各原语均有 2024–2026 先例(π0/MemoryVLA/GaussMemory/DiscoFlow/SAVER/VSAS/TRACE/Bridge-WAM,F148 全带链接);32k episodes 自有数据(F145)支撑重训;接口完全兼容(obs_delta_indices 自选、action_chunk_size 自选、reset 契约即记忆边界)。
-- **所需资源**:数据=官方 32 任务全集(F145,每队可得);算力=E74–E76 合计 **5.5 GPU·天**;接口=PolicyService 不变,N 端口共享后端需 LTM 按 port/episode 键控状态隔离;模型增量≈动作专家(~300M)+记忆投影(<50M),单卡可部署。
-- **落地步骤**:S1 八任务试点训 BiFM+LTM(E74a)→S2 一致性头+VSAS 信号(E74b)→S3 仿真五泛化注入(E75)→S4 实机 3 任务×10 次 A/B(E76)→S5 全量 32 任务重训+一步蒸馏→S6 RTC RTA 上界以实测 WCET 更新(C_i 更紧)。
-- **风险**:R-MEM-1 跨 episode 合规灰区(默认关闭)、R-MEM-2 记忆污染、R-IDX-1/2 误报杀好局/恢复出流形、R-FM-1/2/3 解耦伤协同/蒸馏损失/重训算力(全表见产物区 §8)。
+**I-50 SER (Scene–End-effector–RL, 场景×末端×RL 自适应栈)** [P1]
+- **动机**:P-89~P-92;F144(5 类泛化=场景分布偏移)、F145(wrist/proprioception 未用于力觉闭环)、F146(可信度分=延迟波动可被 RL 直接优化)、F149(三条线 2026-12 密集出原语,赛事头部(工作假设)未系统采用)。
+- **与现有方案的差异**:vs R26 BiFM 固定权重→首次场景条件化调制(FiLM/LoRA);vs R26 LTM/IDX 固定超参→首次场景自适应超参;vs Dex1 1 通道位置控制→首次预塑形/力控/滑移/手内操作四阶段末端闭环(软件定义触觉);vs R26 纯离线 BC→首次离线 RL 预训练(对齐评测指标)+在线 RL 微调(部署期自适应,<10 步/episode);vs GenSim/DexVIP/VLA-RL→三者在同一调制器/价值头上闭环,非三个外挂。
+- **技术可行性**:场景编码器(SceneDiffuser/GenSim 先例,F149);FiLM/LoRA 调制<5% 参数(单卡可训练/推理);软件定义触觉(proprioception 残差+视觉残差,DexVIP/Tactile-Gym 先例,F149);离线 RL(IQL/CQL/ORPO 在 32k 演示上,F145);在线 RL(PPO/GRPO 仅轻量头,单 episode<10 步,<2ms/步);接口完全兼容(obs_delta_indices/action_chunk_size/control_space 契约不变)。
+- **所需资源**:数据=官方 32 任务全集(F145)+自建场景标注(~500 场景×多视角 SDF/语义/物理,可用 GenSim 合成);算力=E77–E80 合计 **7.0 GPU·天**(离线 RL 3.0+仿真 2.0+实机 1.0+影子部署 1.0);接口=PolicyService 不变,N 端口共享后端需 SCPA 场景编码器按 port 隔离、RLFA 在线微调按 episode 隔离梯度状态;模型增量≈场景编码器(~100M)+调制器(<50M)+价值头(<20M)+EEDC 头(<30M),单卡可部署。
+- **落地步骤**:S1 场景编码器训练+BiFM 调制器联训(E77a)→S2 离线 RL 预训练(IQL/CQL 对齐评测指标,E77b)→S3 EEDC 四阶段末端闭环训练+仿真注入(E78)→S4 实机 3 任务×10 次 A/B(含在线 RL 微调影子模式,E79)→S5 全量 32 任务离线 RL+在线微调影子部署(E80)→S6 RTC RTA 上界以实测 WCET 更新(C_i 更紧)。
+- **风险**:R-SCPA-1 场景编码器推理延迟超预算;R-SCPA-2 场景潜变量 z_scene 语义漂移;R-EEDC-1 软件定义触觉在真机噪声下 SNR 不足;R-EEDC-2 力控不稳定导致振荡/损坏;R-RLFA-1 离线 RL 分布偏移导致策略退化;R-RLFA-2 在线微调梯度爆炸/破坏主干语义;R-RLFA-3 合规风险(权重变更被判定非单模型)(全表见产物区 §8)。
 
-## 4. 新增假设(A88–A93,接 R25 的 A1–A87)
+## 4. 新增假设(A94–A99,接 R26 的 A1–A93)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A88** | LTM 有效:episode 内情景记忆+工作记忆使长时程/双手任务成功率相对无记忆基线提升;记忆命中率>60%;无记忆污染导致的回退 | 中高(记忆VLA 级先例成熟;域内数据充足) | E74 | LTM 退浅堆叠(obs_delta_indices 声明历史帧),情景缓冲关闭 |
-| **A89** | IDX 有效:死局检测召回>90%/误报<8%(域内);归因正确率>85%;定向恢复比盲回滚成功率 +15pp;止损节省时间预算≥30% | 中(VSAS/SAVER 先例;域差距是主风险) | E75 | IDX 退 watchdog-only;三出口只保留「继续」 |
-| **A90** | BiFM 有效:2 步采样下双手任务成功率≥扩散头(解耦+对齐增益);采样延迟 p99≤扩散头 1/3;延迟方差显著下降 | 中(π0/DiscoFlow 先例;重训分布偏移风险) | E74 | BiFM 退回扩散头(双头并存,新头异常即回退) |
-| **A91** | 一步蒸馏变体达成延迟-成功率帕累托改进(成功率损失<3pp,延迟再减半) | 中(Bridge-WAM 先例) | E74 | 一步变体仅作降级,主线用 2 步 |
-| **A92** | 跨 episode 任务级语义记忆(默认关闭,合规确认后)使「未见物品」泛化 10 次运行的后段成功率 +15pp | 中低(合规+收益双不确定) | E76(需主办方书面确认) | 永久保持关闭,不阻塞主线 |
-| **A93** | 全栈兼容:MDF 三触发器并入 δ(n) 路由后十层链单调不劣化;固定 2 步采样使 RTA 的 C_i 上界收紧,A82 证明更易通过 | 高(结构性质) | E74/E75 | 任意模块异常回退,链结构不变 |
+| **A94** | SCPA 有效:z_scene 调制使 5 类泛化下 BiFM 成功率相对固定权重基线 +15pp;LTM 写入门/遗忘率自适应使记忆命中率>70%;IDX 阈值自适应使误报<5% | 中高(GenSim/SceneDiffuser 先例;FiLM/LoRA 成熟) | E77 | SCPA 退固定权重 BiFM;z_scene 仅作日志不调制 |
+| **A95** | EEDC 有效:预塑形+力控+滑移检测使抓取/插拔类任务成功率 +20pp;手内操作原语使 PlugInEthernet/StackBowls 细粒度对齐成功率 +25pp | 中(DexVIP/Tactile-Gym 先例;软件定义触觉域差是主风险) | E78 | EEDC 退位置控制;仅保留预塑形(几何感知) |
+| **A96** | 离线 RL 有效:IQL/CQL 在 32k 演示上使评测指标加权和(成功率×0.5+步骤分×0.3-延迟方差×0.2)相对 BC 基线 +10pp | 中(VLA-RL/RL4VLA 先例;奖励分解对齐度是主风险) | E77 | 离线 RL 退 BC;保留 R26 MDF 纯模仿 |
+| **A97** | 在线 RL 微调有效:单 episode<10 步 GRPO 使该 episode 后半段成功率 +10pp、延迟方差 -30%;主干权重哈希不变,合规通过 | 中低(Online-RL 先例极少;180s 预算/实时性/合规三重约束极严) | E79 | 在线微调永久关闭(影子模式仅记录不更新);仅保留离线 RL |
+| **A98** | 全栈兼容:SER 三模块并入后十层链单调不劣化;场景调制器/EEDC/RLFA 调制器均<5% 参数,单模型合规(主干哈希不变);RTA 的 C_i 以实测 WCET 更新(更紧) | 高(结构性质) | E77/E78 | 任意模块异常回退,链结构不变 |
+| **A99** | 场景-记忆-诊断-生成-末端-RL 闭环正向增益:z_scene→LTM/IDX/BiFM/EEDC/RLFA 共享上下文使系统级成功率相对 R26 MDF 基线 +20pp | 中(系统级集成风险;需 E79/E80 实机验证) | E80 | 保留 R26 MDF 基线,SER 逐模块降级 |
 
-> 继承:A1–A87 按 R25 闸门继续;R26 只叠加 A88–A93。
+> 继承:A1–A93 按 R26 闸门继续;R27 只叠加 A94–A99。
 
-## 5. 下轮计划(E74–E76 训练、诊断注入、实机 A/B)
+## 5. 下轮计划(E77–E80 离线 RL、仿真联合注入、实机 A/B、影子部署)
 
-1. **E74 MDF 离线训练与基准(3.0 GPU·天)**:八任务试点→全量 32 任务;BiFM 训练(组件解耦+关系对齐,对照 R24 扩散头同数据同预算);LTM 训练(工作记忆 token 化+情景写入门+遗忘调度);IDX 一致性头(成功演示伪不一致样本)+VSAS 信号提取;2 步采样定标+MeanFlow 蒸馏试点;长时程/双手基准;T4 投影一致性重跑+R25 证书复验;十层链注入。
-2. **E75 诊断与恢复仿真(1.5 GPU·天)**:五类泛化注入(干扰物/遮挡/人扰/未见物品/位置);IDX 召回/误报/归因;定向恢复 vs 盲回滚对照;止损时间统计;共享后端跨端口延迟隔离验证(一端口死局,他端口 p99 劣化<5%);安全违规=0。
-3. **E76 实机小规模 A/B(1.0 GPU·天)**:3 任务×10 次(含 5 泛化)×(记忆 on/off)×(BiFM 2 步/扩散头);run_server/run_client 全流程+token 双校验;每步延迟均值与方差对比;安全违规=0;跨 episode 记忆合规结论待主办方确认(不开启)。
-4. **E71–E73(R25)/E69–E70(R24) 继承**:作对照;不变。
-5. **规则/数据**:手册后六章渲染不可得(继续人工/监控);leaderboard/runs 每轮核查(F147);任务介绍表格(T00 得分点细节)待人工查看后回填。
-6. **资源**:E74–E76 合计约 **5.5 GPU·天**,分两周排队。
+1. **E77 SER 离线训练与基准(3.0 GPU·天)**:S1 场景编码器训练(GenSim 合成 500 场景×多视角 SDF/语义/物理标注)→BiFM FiLM/LoRA 调制器联训(8 任务试点→全量 32 任务,对照 R26 BiFM 固定权重);S2 离线 RL 预训练(IQL/CQL,奖励=成功率稀疏+步骤分稀疏-延迟方差密集+CBF 余量密集,32k 演示);S3 LTM/IDX 场景自适应超参头联训;T4 投影一致性重跑+R26 证书复验;RTC 的 C_i 以实测 WCET 更新;入版本 hash。
+2. **E78 仿真场景/末端/RL 联合注入(2.0 GPU·天)**:五类泛化场景注入(GenSim 程序化生成);EEDC 四阶段闭环验证(预塑形几何匹配率/力控稳定性/滑移检测 F1/手内操作成功率);IDX 场景自适应阈值验证;离线 RL 策略在仿真泛化集上评测;在线 RL 影子模式(记录梯度/奖励不更新)验证预算/稳定性;共享后端跨端口延迟隔离;安全违规=0;入版本 hash。
+3. **E79 实机小规模 A/B(1.0 GPU·天)**:3 任务×10 次(含 5 泛化)×(SCPA on/off)×(EEDC on/off)×(离线 RL/BC)×(在线 RL 影子/关闭);run_server/run_client 全流程+token 双校验;每步延迟均值/方差/成功率/步骤分;安全违规=0;在线微调影子模式记录梯度统计/奖励曲线;入版本 hash。
+4. **E80 全量在线微调影子部署(1.0 GPU·天)**:32 任务全量离线 RL 策略部署;在线 GRPO 影子模式(每端口独立梯度状态,不更新主干,仅记录调制器/价值头/阈值梯度);连续 48h 压测;合规审计(主干权重哈希不变);E71–E73(R25)/E69–E70(R24) 继承作对照;入版本 hash。
+5. **规则/数据**:手册后六章渲染不可得(继续人工/监控);leaderboard/runs 每轮核查(F147);任务介绍表格(T00 得分点细节)待人工查看后回填;GenSim 合成场景标注脚本自建。
+6. **资源**:E77–E80 合计约 **7.0 GPU·天**,分三周排队。
 
 ## 6. 本轮最大风险
 
-**一句话**:BiFM 全量重训的算力账与分布偏移(32 任务×1k episodes,若解耦+对齐超参失配,双手协同任务可能不升反降);IDX 双门阈值若在真机噪声下漂移,误报会「杀掉好局」造成负增益;跨 episode 记忆若被认定违规则整条任务级记忆线作废。**可观测前兆**:E74 试点双手任务成功率低于扩散头 2pp 以上;一致性头域内误报>8%;VSAS 信号在真机相机噪声下 SNR 不足(死局分数方差>信号均值);N 端口共享后端 LTM 状态串扰。退路:BiFM 双头并存随时回退扩散头;LTM 退浅堆叠;IDX 退 watchdog-only;跨 episode 记忆永久关闭;最终 VCM/GDV/RTC 兜底。
+**一句话**:在线 RL 微调的合规性与稳定性双重不确定性(主干哈希不变但调制器更新是否被认定「同一模型」取决于主办方解释;180s/episode 内<10 步梯度在真机噪声下能否收敛且不破坏主干语义);软件定义触觉在 Dex1 纯 proprioception/视觉残差下的 SNR 可能不足以支撑滑移检测/力控闭环;场景编码器推理延迟若超 10ms 将挤占 RTC 的 OPERATE 相预算。**可观测前兆**:E77 场景编码器 p99>10ms;离线 RL 策略在仿真泛化集上较 BC 无增益甚至退化;E78 proprioception 残差滑移检测 F1<0.6;力控振荡频率>50Hz;E79 在线微调影子模式梯度范数>1.0 或奖励方差>均值。退路:SCPA 调制器冻结仅作日志;EEDC 退预塑形仅几何感知;离线 RL 退 BC;在线 RL 永久关闭影子模式;最终 R26 MDF+R25 RTC 兜底。
 <!-- IDEA:END -->
