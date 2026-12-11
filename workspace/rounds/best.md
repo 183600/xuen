@@ -231,347 +231,409 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 <!-- ARTIFACT:START -->
 ## 0. 阅读说明(事实分层与轮次)
 
-- **外部事实**:F1–F149 继承 R1–R27;本轮新增 **F150–F155**(检索日期 2026-12-11,来源链接全列于下表)。**重大更新**:提交 README 的 obs/action 目录首次逐字段核实(F150),暴露「部署仅位置通道+官方语言指令输入+无音频输出」三个此前未记录的接口事实。
-- **事实纠错(本轮新增机制)**:**C-1**(对 R27 F145/EEDC 的解读修正:部署端无力矩通道,EEDC 力估计须重设计)与 **C-2**(对 R27 F149 的系统性引用纠错:8 条名称映射错误,以 arXiv id_list 实测为准)——详见 §0.2。纠错登记自此成为每轮固定动作。
+- **外部事实**:F1–F155 继承 R1–R28;本轮新增 **F156–F166**(检索日期 2026-12-11,来源链接全列于下表)。**重大更新**:首次逐字段核实官方任务资产 `tasks_v2/<slug>/info.json`,发现其中公开了**每任务的人为干扰规范(human_1_note/human_4_note)**、**分步得分结构(score_steps)**、**未见物品变体(unseen_object_3)**,且 challenges 页的渲染代码**不显示这些字段**(F159)——这是一份「公开但需自行抓取」的先验。
+- **事实纠错**:**C-3**(官网「32000 episodes」与 HF collection 实测 33,276 不一致)与 **C-4**(「无速度通道」需精确化为「无独立速度键,但可由位置差分重构」)——详见 §0.2。纠错登记自 R28 起为每轮固定动作,本轮继续执行。
 - **内部事实**:F77–F84 是内部探针/模拟结果;引用时标注「内部」。
-- **工作假设**:榜单未公开(F152),「榜首成功率<30%」「头部未系统利用长期记忆/失败诊断/流匹配/场景自适应/末端灵巧控制/RL微调/执行感知/表征纯化(该八条线 2026-12 前后密集出原语)」为工作假设。
-- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R27;本轮记 **R28**。
-- **计数**:R27 活跃 41(P0 9,P1 31,P2 1);本轮新增 **I-51 JIP(P1)**;接口升级 I-49/I-50/I-5;新增冻结子模块 IVE-外部 TTS(不占条目);退役 R27 F149 错误引用(事实层);活跃 **42 项**(P0 9,P1 32,P2 1);冻结 2 项(I-22/I-27)维持。
-- **本轮主线**:R17 补「最难的 5 厘米」(VSD)+数据榨取(DQC)+语义先验(CSR);R18 叠加 I-41 DOCA;R19 叠加 I-42 MPC-DOCA;R20 叠加 I-43 VAST;R21 叠加 I-44 SWARM-VAST;R22 叠加 I-45 ADAPTIVE-VAST;R23 叠加 I-46 GDV;R24 叠加 I-47 VCM;R25 叠加 I-48 RTC;R26 叠加 I-49 MDF(LTM+IDX+BiFM);R27 叠加 I-50 SER(SCPA+EEDC+RLFA);R28 叠加 **I-51 JIP——JDR(关节驱动残差与命令整形,L0/L1 执行插件)+IVE(内语言化引擎,MDF 承载层,外部 TTS 冻结)+PIP(隐私启用的表征纯化,纯训练期)**,训练增量在官方 32 任务数据上进行,契约(F150 metadata)不变,单模型合规(主干哈希不变,PIP 对抗头不进推理路径),与 R18–R27 正交叠加不推倒重来。
+- **工作假设**:榜单未公开(F152/F166);「五类泛化 ↔ `generalization` 字段」的精确对应关系仍为工作假设(F156 字段语义来自逐条中文描述,未获官方映射表);「cam_left_high/cam_right_high ↔ 数据集 head_stereo_left/right」的对应关系亦为工作假设(F161,须 E86 验证);「榜首在干扰条件下得分」无任何公开数据。
+- **轮次**:任务模板写「第 1 轮」,状态文件已有 R1–R28;本轮记 **R29**。
+- **计数**:R28 活跃 42(P0 9,P1 32,P2 1);本轮新增 **I-52 HRS(P1)**;接口升级 I-49/I-50/I-51/I-25;新增退役方向 2 项(全局自主导航、真实力传感器,不占条目);活跃 **43 项**(P0 9,P1 33,P2 1);冻结 2 项(I-22/I-27)维持。
+- **本轮主线**:R17 补「最难的 5 厘米」(VSD)+数据榨取(DQC)+语义先验(CSR);R18 叠加 I-41 DOCA;R19 I-42 MPC-DOCA;R20 I-43 VAST;R21 I-44 SWARM-VAST;R22 I-45 ADAPTIVE-VAST;R23 I-46 GDV;R24 I-47 VCM;R25 I-48 RTC;R26 I-49 MDF(LTM+IDX+BiFM);R27 I-50 SER(SCPA+EEDC+RLFA);R28 I-51 JIP(JDR+IVE+PIP);R29 叠加 **I-52 HRS——HIT(人为干扰绊线,官方干扰规格先验)+LRE(度量相对重定位与主动重观测)+SFC(无传感器代理力)+GCL(分步得分账本与期望分决策)**,全部在官方 32 任务数据与官方资产上进行,契约(F150 metadata)不变,单模型合规(新增小模型 <15M,主干哈希不变),与 R18–R28 正交叠加不推倒重来。
 
-### 0.1 本轮新增外部事实(F150–F155)
+### 0.1 本轮新增外部事实(F156–F166)
 
 | 编号 | 事实 | 来源与检索日期 |
 |---|---|---|
-| **F150** | 提交 README 全量目录核实:**obs 可选键仅** cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist(480×640 RGB)+observation.state.left_arm/right_arm[7]+left/right_ee_pose_gripper_base[6]+left/right_gripper[1]+lower_body[15]+**observation.language(标量 str,整回合不变的官方任务指令)**——**无力矩/速度/电流/音频键**;`obs_delta_indices` 键=传输选择(仅声明的键才传输),值=≤0 偏移堆叠(可差分重构速度/加速度);image_resize 按 key 指定;action 键=meta.token(str)+left/right_gripper[1]+pivot[7]+joint(left/right_arm[7])或 ee(left/right_ee_pose_gripper_base[6]),control_space 互斥,action_chunk_size≥1;**N 机器人=N 连续端口 8765+,每端口独立完成交互,共享后端须自管并发+每端口状态隔离**;§6 可信度=「每步响应延迟及其波动+**返回动作统计规律**」可能随成绩公布——建议保持延迟平稳、动作格式良好无异常离群 | https://github.com/unitreerobotics/unibot_submission(README 全文)· 2026-12-11 |
-| **F151** | 数据集卡全字段:4 相机=head_stereo_left/right(矫正)+wrist_left/right,AV1 480×640@30fps;obs 状态键=left/right_arm[7](肩×3+肘+腕×3)、left/right_gripper[1](Dex1,5.5→0.0 开→闭)、lower_body[15](双腿 12+腰 3)、left/right_leg[6]、left/right_ee_pose_gripper_base/torso[6]、state_torso[6]、state_d435[6]、waist_state_joint[3]、recomputed_ee_valid[1];action 键=left/right_arm[7]、gripper[1]、lower_body[15]、legs[6]、waist[3]、ee_pose base/torso[6]、action_torso[6]、action_d435[6]、base_command[4](vx,vy,angle_z,height)、pivot[7]、gripper_controls[4](遥操作触发器);**未列任何 effort/torque 列**;样例 HangCup=1.04k episodes/194,564 行/8.8GB;LeRobot v3.0;Apache-2.0;collection=32 items,更新 Sep 11,上月下载 2,743 | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup + /collections/unitreerobotics/unibot-v1-challenge-dataset · 2026-12-11 |
-| **F152** | leaderboard 与 runs 页仍「Coming Soon」,无任何公开成绩/运行记录(维持 R22–R27 结论);challenges 页复核:32 任务/32000 episodes/169h,T00 得分点 100 分制占位加载,参赛流程=注册→提模型→提测→本地部署 obs→action API→自动真机评测→榜单实时更新 | https://unibot.unitree.com/leaderboard.html + /runs.html + /challenges.html · 2026-12-11 |
-| **F153** | 参赛手册中/英飞书 docx 链接在 challenges 页暴露不变(F144 维持);程序化抓取任务介绍表格仍不可得 | https://unibot.unitree.com/challenges.html · 2026-12-11 |
-| **F154** | arXiv id_list 实测核实既往 7 条引用:**2410.24164=π0(VLA 流匹配)**;**2508.19236=MemoryVLA(感知-认知记忆 VLA)**;**2612.10500=DiscoFlow(双臂组件解耦流+关系流对齐)**;**2612.16143=VSAS(视觉状态-注意力停滞检 VLA 失败)**;**2612.16278=SAVER(成功演示→异常诊断+因子引导恢复)**;**2612.10340=Bridge-WAM(预测世界模型+一步 VLA)**;**2608.14986=GaussMemory(任务驱动 3D 高斯场景记忆)**——R27 F149 对同批 ID 的 8 条名称映射(SceneDiffuser/GenSim/DexVIP/Tactile-Gym/In-Hand/VLA-RL/RL4VLA/Online-RL)**全部无法复现,判为引用错误并退役** | https://export.arxiv.org/api/query?id_list=… · 2026-12-11 |
-| **F155** | 三条灵感线新原语(arXiv 检索):JDR 线=**2611.38863** Structured Residual Dynamics Augmented Predictive Control(2026-11-28,残差动力学增广预测控制)、**2308.14984** 接触丰富 SE(3) 等变几何阻抗控制(2023);PIP 线=**2612.16080** MIA on 扩散语言模型预训练数据(2026-12-10)、**2612.02536** 微调 LLM 数据泄漏 MIA 评估(2026-12-01)、**2611.25536** DP 分数估计(2026-11-19)、**2611.00049** 背景偏置评估与缓解(2026-10-10,通用视觉);IVE/语言线=**2609.35200** RoboSPA(VLA 能否超越简单场景短时程,2026-09-04)、**2608.29537** AGM(冻结 VLA 策略的成就锚定记忆,2026-08-30)、**2610.29560** VLM 规划器自进化 harness(2026-10-21);检索「VLA×命令平滑」「VLA×背景对抗纯化」「TTS×人为干扰」**零命中**(空白即创新空间) | https://export.arxiv.org/api/query?search_query=… · 2026-12-11 |
+| **F156** | 官方每任务资产 `tasks_v2/<slug>/info.json` 全字段结构核实:`{task_id, slug, difficulty_zh/en, zh/en_name, zh/en_desc, robot, scoring_points, scoring_points_en, score_steps[{zh,en,score}], generalization{unseen_object_3, human_1_note, human_4_note}, episodes}`;32 任务 task_id=T01…T32;难度分布 **Easy 12 / Medium 12 / Hard 8**;`score_steps` 步数分布 **2 步 11 个 / 3 步 14 个 / 4 步 5 个 / 5 步 2 个**,单步权重区间 **20–50**(T01 50/50;T04/T06/T07/T10/T11/T12/T13/T20/T21/T25/T26/T27/T29/T31 3 步;T09/T15/T18/T22/T28 4×25;T16/T17 5×20) | https://unibot.unitree.com/tasks_v2/<slug>/info.json(32 个逐条抓取)· 2026-12-11 |
+| **F157** | **32/32 任务均含 `human_1_note` 与 `human_4_note`**,是官方公布的两阶段人为干扰规范;逐条归类为**三型**——①**位移型**(人把某物/底座向某方向挪动:T01「杯子向后」→「杯子向右」、T04「橘色盘子向左移动」→「把梨往右移动」、T08「抓到书后挪动架子」→「书向右」、T11「抓取电池之前动底座」→「抓电池之后动绿色盒子」、T21「把盘子向前移动」→「把架子向左边移动」、T25「把纸杯向左移动」→「放了第一个马上放第二个挪一下底座」);②**回退型**(人撤销机器人已完成的子目标:T10「**将插头拔起**」、T12「**中途把锁拿走**」、T14「**拧开盖子之后拧动回来**」、T16「**将叠完的毛巾翻开**」、T17「**笔盒合上之后手动打开**」、T19「**拉上拉链之后拉开**」、T27「**叠了第二个之后拿下第二个**」、T29「**外壳盖移开**」);③**时序型**(在特定阶段动手:T10「抓插头前进行移动」、T25「放第一个马上放第二个…」、T24「可乐快到了然后放回传送带起点」) | 同 F156(逐条人工归类)· 2026-12-11 |
+| **F158** | `unseen_object_3` 出现在 **24/32** 任务(T01–T07,T10–T14,T16–T18,T20–T28),语义为「缺少某颜色/某材质/某类别的变体」(T01「缺少红色杯子和塑料架子」、T10「缺少其他颜色的插排」、T12「缺少一把绿色锁」、T24「缺少不同的零食」、T27「除了塑料类型」);其余 8 任务无该字段(T08/T09/T15/T19/T29/T30/T31/T32) | 同 F156 · 2026-12-11 |
+| **F159** | 官网 challenges 页为 JS 渲染:内嵌脚本按 `tasks_v2/<slug>/info.json?v=2026-07` 取数,`renderTaskCard` 仅用 `info.title/enTitle/description` + `video_0..4.mp4`,**不渲染 `generalization` 与 `score_steps`**;且站点期望键名 `title/enTitle` 与资产实际键 `zh_name/en_name` 不一致(卡片回退为 T01…T32 与 slug,描述退化为「demonstration video from the UniBot-V1 dataset」)。结论:**干扰/泛化/分步得分规范只能靠自行抓 JSON 获得**,是公开但未产品化的先验 | https://unibot.unitree.com/challenges.html(HTML+内嵌脚本全文)· 2026-12-11 |
+| **F160** | 官方计分口径明文:challenges 页流程「**成功率与步骤分自动计算**,结果实时反映到排行榜」→ 榜单为两项指标,与 F156 的 `score_steps` 分步权重一致(部分完成可得分) | https://unibot.unitree.com/challenges.html · 2026-12-11 |
+| **F161** | 数据集 `meta/info.json` 附带**相机标定**:head_stereo 左右 `camera_matrix`(左 f=(282.369,282.752), c=(311.525,256.627);右 f=(281.874,282.318), c=(329.959,249.512))、`dist_coeffs`(左右各 5)、stereo 相对外参 `R≈I`、`T=[-58.2526,-0.1675,0.5786]`(基线 ≈58.3mm)、`rectified: true`;wrist_left/right 各有内参与畸变;`robot_type: unitree_g1`;HangCup `total_episodes=1043, total_frames=194564, fps=30, splits={train:"0:1043"}`。推论:部署端 `cam_left_high/cam_right_high` 若与数据集 head_stereo 对应(工作假设),则可用闭式立体三角化做**跨帧度量位移估计**:横向位移分辨率 ≈ Z/f ≈ 1.8mm @0.5m,深度分辨率 ≈ Z²/(fB) ≈ 15mm/px @0.5m | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json · 2026-12-11 |
+| **F162** | HF collection `unitreerobotics/unibot-v1-challenge-dataset` 复核:32 个 item、每任务**仅一个 train split**(HangCup 1043 ep;PlugCharger 1022 ep/463451 frames;SyringeWaterTransfer 等),**无「人为干扰」专项数据**;collection `lastUpdated 2026-09-11`,item `lastModified` 多为 2026-10-14,Apache-2.0,LeRobot v3.0,30fps,480×640 AV1(`has_audio:false`),**action 含 `base_command[4]`、`pivot[7]`、`gripper_controls[4]`,obs 无 effort/torque 列**。结论:**干扰检测/恢复模块没有监督训练数据**,必须走零样本 + 几何 + 合成扰动 + 弱监督路线 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset · 2026-12-11 |
+| **F163** | 公开可核实的参赛/基线线索:HF `ezhoureal/lingbot-vla-v2-unibot-lora`(Qwen3-VL-4B-Instruct,`img_size=256`,`action_dim=55`,关节含 arm/end/effector/waist/head/base/hand,`norm_stats/unibot_full.json` 含 action.* 的 mean/std/q01/q99)、`RooibosT/gr00t-n1.7-g1-dex1-bct-joint-h40`(GR00T N1.7 G1 Dex1 BC joint)、`aleksantari/g1_dex1_tool_0_sorting_act`;GitHub `robyk01/unibot`(G1 动力学/运动学/控制研究)。**无人公开「抗干扰」得分**,leaderboard/runs 仍「Coming Soon」→ 干扰轴为空白赛道 | https://huggingface.co/api/models/ezhoureal/lingbot-vla-v2-unibot-lora + /RooibosT/gr00t-n1.7-g1-dex1-bct-joint-h40 + github.com/robyk01/unibot · 2026-12-11 |
+| **F164** | 新原语六条(abs 页逐条核实):**2611.27182** TRIP(训练无关、事件驱动、可重写的 stateful tripwire;RoboHD 168 RoboCasa365 场景,**人机接触率减半,安全 61.3%→81.3%**,任务成功率 38.7% vs 31.0%);**2611.11123** HARP-Bench(CoRL 2026;人-机共域四条件 Cueing/Contribution/Interruption/Co-presence;失败分析认定 **manipulation 与 recovery 是主导瓶颈**;实机仅在 human contribution 改善、interruption 未改善);**2610.04741** Robot Learning with Visual Predicted Force(Fin Ray 柔性夹爪**形变→视觉力预测**,标注演示后训练动作-力联合提案策略,推理时选「预测力最接近目标」的候选;部署端**不需要力/触觉传感器**;含 berry picking / 空罐抓取 / 手内重定向 / **插头插入**);**2609.03889** FWBC-VLA(HSR-Force **无传感器残差力估计**→token 注入 VLA action expert;本体状态+雅可比力估计+接触状态→补偿生成器);**2603.08342** PhaForce(接触感知相位预测器 CAP + 慢扩散规划 + 快控制率残差修正;多任务平均成功率 **86%(+40pp)**,并改善接触质量与 OOD 几何偏移);**2612.14572** Wait and Go(人群感知导航,map-less point-goal 微调 + **显式 wait 动作**,在受阻门口选择让行而非重规划) | arxiv.org/abs/<id> · 2026-12-11 |
+| **F165** | 官方资产 JSON 中 `robot` 字段与数据集命名一致(G1_Dex1_*),`episodes` 字段提供每任务 5 段示例演示视频(`video_0..4.mp4`),可用于任务意图核对 | https://unibot.unitree.com/tasks_v2/<slug>/info.json · 2026-12-11 |
+| **F166** | 提交侧仍无公开的扰动鲁棒性基准或评分项;F150§6 的可信度口径(每步延迟及其波动 + **返回动作统计规律**)是当前唯一明确的非成功类评分机制,故「频繁打断/动作离群」对分数有直接代价 → HIT 的误报率是硬约束而非软指标 | https://github.com/unitreerobotics/unibot_submission(README §6)+ https://unibot.unitree.com/challenges.html · 2026-12-11 |
 
-### 0.2 事实纠错登记(本轮起新增固定栏目)
+### 0.2 事实纠错登记
 
 | 编号 | 纠错内容 | 依据与处理 |
 |---|---|---|
-| **C-1** | R27 F145 记录「obs 含…关节力矩/位置/速度」为**过度解读**;数据集卡(F151)与部署目录(F150)均**未列 effort/torque/velocity 列**;R27 EEDC 的 `f_meas=proprio_to_force(τ_meas)` 与滑移检测的本体残差(Δτ)在**部署端不可实现**(仅位置可观测) | 依据 F150/F151 实测;处理:EEDC 力估计改为「wrist 视觉残差(接触区变形/光流)+位置差分残差(加速度突变)」双通道;τ 基估计仅在训练期/仿真(若后续发现数据集隐藏 effort 列再恢复);触发 R27 E78 补验证(E84 并行) |
-| **C-2** | R27 F149 的 8 条引用名称映射错误(2508.19236 被同时标为 MemoryVLA/SceneDiffuser/VLA-RL 等) | 依据 F154 id_list 实测;处理:以 F154 实测标题为准;F149 原条目降级为「未验证引用」;R27 基于 F149 的「三条线先例」论证改引 F148 已核实条目+本轮 F155 新原语 |
+| **C-3** | 官网 challenges 页标称「32 任务 / **32000 episodes** / 169h」,而 HF collection 实测 32 个 item 合计 **33,276 episodes**(差 +1,276,约 4%) | 依据 F162;处理:一切涉及数据量的规划以 **HF 实测 33,276** 为准,官网 32,000 记为约数;若后续出现「官方口径」解释(如含/不含某些 split),在纠错栏追加 C-5 而非改写本条 |
+| **C-4** | R28 F150 记录部署 obs「**无速度通道**」表述过宽,易被后续轮次误读为「速度信息不可得」 | 依据 F150 原文(`obs_delta_indices` 为 ≤0 偏移的历史堆叠,声明的键才传输)+F151(无独立 velocity/effort 列);处理:精确表述为「**无独立速度/力矩/电流键;速度与加速度可由位置差分重构**」;SFC 的本体残差通道正是建立在这一条上(继承 C-1 的 τ→f 禁用结论不变) |
+| **C-1(继承)** | R27 F145「obs 含关节力矩/速度」为过度解读,部署端 τ→f 不可实现 | 依据 F150/F151/F162;处理:EEDC 改视觉+差分双通道;R29 将其升格为 SFC 并加不确定度门与弱监督标定 |
+| **C-2(继承)** | R27 F149 的 8 条引用名称映射错误 | 依据 F154 id_list 实测;处理:以 F154 为准;R29 新引用 F164 六条均逐条打开 abs 页核实标题/日期/结论数字 |
 
 ## 1. 算法名称
 
-**I-51 JIP:Joint-drive × Inner-speech × Privacy(关节驱动×内语言×隐私纯化栈)** —— 在 R27 MDF/SER 基础上叠加三模块:
+**I-52 HRS:Human-interference-aware Recovery & Step-credit(人机干扰感知恢复与分步得分账本)** —— 在 R28 JIP/SER 基础上叠加四模块:
 
-- **JDR (Joint-Drive Residual & Command Shaping, 关节驱动残差与命令整形)** [L0/L1 执行插件]:
-  - **残差动力学模型** `r_ψ(q_hist, a_cmd) ↦ q̂_exec`:输入堆叠位置差分(F150 obs_delta_indices 可重构速度/加速度),输出执行轨迹预测;在 32k 位置序列(30fps,F151)上以监督损失训练;部署端无力矩也能建模执行器滞后/摩擦的**位置级效应**。
-  - **命令整形器** `Φ_shape(a_chunk) ↦ ã_chunk`:返回前逐关节投影到可行集——速度/加速度/jerk 限幅 + 夹爪速率限幅(5.5→0.0 全程 1 通道)+ 首步残差补偿 `ã[0] = clip(a[0]+Δ_ψ, ‖Δ‖≤δ_max)`;不改变 chunk 时序结构与键集合(F150 契约),纯向量运算 <0.1ms;直接优化 F150§6 点名的「返回动作统计规律」(平滑无离群)。
-  - **执行因子注入 IDX**:`ε_act = ‖q_obs_fd − q̂_exec‖/σ_ψ`(观测差分 vs 残差预测),持续超阈→新增「执行型」触发器子类型;执行基线同时供 EEDC 力代理(C-1 修正)使用。
-  - **RLFA 奖励升级**:R 增加 `-λ_smooth·J_jerk(a_chunk)` 平滑项,与 F150§6 可信度评估显式对齐。
-- **IVE (Inner-Verbalization Engine, 内语言化引擎)** [MDF 承载层,异步]:
-  - **指令解析** `Parse(ℓ_inst) ↦ (goal, subgoals, obj_classes, target_regions)`:reset() 时对官方每回合指令(F150 observation.language)做模板+规则解析,一次前向/回合;
-  - **LTM 双键命名空间**:事件键从 `k = f(z_scene, task_state)` 升级为 `k = (ℓ_inst, s_txt, z_scene)`——语言键(跨回合稳定)×场景键(R27)×状态键;检索查询亦语言化;
-  - **IDX 可读诊断**:`Explain(factors, D_t, c_t) ↦ s_reason`(≤1 句,模板拼接,零模型前向),人可读失败原因随诊断输出(调试/演示价值,不进评分);
-  - **外部 TTS 子模块:冻结**——F150 action 目录无音频输出通道,播报零评分价值;仅保留演示构建,零 GPU 预算,永不进入评分路径。
-- **PIP (Privacy-Inspired Purification, 隐私启用的表征纯化)** [纯训练期,推理路径零延迟]:
-  - **GRL 背景对抗抹除**:对抗头 `D_bg(f_trunk) ↦ b̂`(背景聚类 ID,标注=高相机帧掩物体区域后 K-means K=64)经**梯度反转层**回传负梯度,主干学「任务可解、背景不可反推」;总损失 `L = L_task + λ_s·L_GRL(反转)`,λ_s 调度(先任务收敛后升对抗);
-  - **MIA 记忆化证书**:`M = L_seen − L_held`(任务级训练/留出损失差)作为背题度量,提交闸门 `M < τ_M`;
-  - **DP 式特征噪声 + 跨场景 mixup**:训练期对视觉特征加高斯噪声 σ_f、跨场景样本插值,服务未见物品轴;
-  - **与 SCPA 共享 trunk**:对抗头挂 R27 场景编码器同一冻结主干,一个让特征可调制(z_scene)、一个让特征不可反推背景——互补不冲突。
+- **HIT (Human-Interference Tripwire, 人为干扰绊线)** [回合级先验 + 步级检测]:
+  - **官方干扰先验 `γ`**:reset() 时由 `task_generalization.json`(自动抓取官方资产并版本化)解析 `human_1_note`/`human_4_note` 为结构化先验 `γ = (τ_stage, o_target, τ_type, σ_prior)`,其中 `τ_type ∈ {位移, 回退, 时序, 未知}`、`σ_prior ∈ [0,1]` 来自关键词模板(向后/向右/向左/向上/向下/向前/拿走/拔起/翻开/拉开/打开/合上/移开/底座/架子/传送带)。
+  - **零样本检测通道**:①**几何位移通道**——目标 ROI 的跨帧度量位移 `|Δp̂|`(见 LRE,标定立体,退化为单目自标定);②**外观突变通道**——目标 ROI 的冻结特征距离 `d_emb`;③**执行不一致通道**——R28 JDR 的 `ε_act` 与「命令-观测不一致度」`m_t`;④**子目标失效通道**——当前步骤判别器输出 `b_i` 显著下降(专捕「回退型」)。
+  - **事件概率**:`p_trip = σ(w₁|Δp̂|/s₁ + w₂ d_emb/s₂ + w₃ ε_act/s₃ + w₄ (b_i^{t−τ}−b_i^t)/s₄ + w₅ σ_γ)`;`σ_γ` 为官方先验的置信增益(模板命中且阶段匹配时抬高,阶段不匹配时压低)。
+  - **阶段条件化阈值**:`τ_stage = τ_base · (1 − a·σ_γ)`——官方先验越强,越敢早打断;这是「专职绊线」相对通用绊线(TRIP 式「检测到人」)的核心差异。
+  - **绊线可重写**:借鉴 TRIP 的 stateful tripwire,每次触发后按 `reason ∈ {位移, 回退, 时序, 失配}` 重写下一次触发的敏感区间与目标 ROI,形成闭环而非一次性阈值。
+- **LRE (Local Re-observation & Re-approach, 局部重观测与重接近)** [桌面域的「导航」]:
+  - **度量位移估计**:`Z = f·B/d(x_L,x_R)`,`X=(u−c_x)Z/f`,`Y=(v−c_y)Z/f`;`Δp̂_t = T_c→b (p̂_t − p̂_{t−τ})`,`τ` 自适应(静止时取长窗,运动时短窗)。
+  - **主动重观测**:触发后执行短序列微幅扫描 `ψ ∈ {0, ±δ_yaw, ±δ_pitch}`(经 `action.pivot[7]` 与腕部小动作实现),目的是解遮挡而非规划路径;必要时用 `base_command[4]` 做**毫米级微位移**(≤v_max、≤N 步、仅任务允许时启用),不做地图、不做全局规划。
+  - **目标重定位**:目标 ROI 的模板匹配 + 冻结特征检索(R26 LTM 中的成功演示模板),输出新 `p̂_t` 与置信度 `c_loc`;`c_loc` 低时转「等待并重观测」而非盲抓。
+  - **有界重接近**:`Δq_goal = K_p(p̂_target−p̂_grasp)+K_d(ḋ_target)` 经解析/学习型 IK 代理映射到关节增量,`‖Δq‖≤δ_reach`;输出再经 R28 JDR 的 `Φ_shape` 整形,保证不破坏 F150§6 的动作统计规律。
+- **SFC (Sensorless Force/Contact proxy, 无传感器力/接触代理)** [默认旁挂]:
+  - **三通道**:①**wrist 视觉接触区残差**——接触 ROI 的形变/光流/纹理统计(先例 2610.04741 用柔性夹爪形变读力,本赛 Dex1 刚性夹爪形变弱,故同时取光流与纹理);②**本体残差**——R28 JDR 执行残差 `ε_act = ‖q_obs_fd − q̂_exec‖/σ_ψ`;③**动作-观测不一致**`m_t = ‖Δq_obs − Δq_cmd‖`。
+  - **代理力与不确定度**:`f̂_t = tanh(wᵀφ_t)`,`σ̂_t` 由深度集成方差 + 通道分歧度合成;**明确是代理量,不是力矩读数**(C-1/C-4)。
+  - **不确定度门**:仅当 `σ̂_t < σ_max` 且连续 `W_s` 步成立时,代理力才参与「限力插入/拧转限速」;门关闭时 SFC **逐位不改变**动作(退化为诊断因子),这既是安全要求也是 A109 的判定门。
+  - **弱监督标定**:以插拔/拧转类任务(T05/T10/T12/T14/T19/T26/T27)回合的**成功/失败**作弱标签,标定 `f̂` 与接触事件的相关性(AUROC)与门限。
+- **GCL (Goal-Credit Ledger, 目标-得分账本)** [决策核心]:
+  - **步骤信念**:`b_i ∈ [0,1]`(第 i 个 `score_steps` 子目标当前成立的概率),由独立轻量判别器 + 规则给出初值;官方 `score_steps` 提供权重 `w_i`(20–50)与语义标签(如「抓住插头」「把插头插到插排中」)。
+  - **回退式更新**:检测到回退型干扰时 `b_i ← b_i·(1−ρ_rev)`;位移型干扰只影响后续步的可达性,不改 `b_i`。
+  - **期望分决策**:触发点选择 `u ∈ {RETRY_i, NEXT_j, ABORT}`,最大化 `U(u) = Σ_k w_k·E[b_k′|u] − λ_t·E[Δt|u] − λ_r·E[风险|u]`;`λ_t` 反映时间/步数代价,`λ_r` 反映碰撞与动作离群代价(F150§6)。
+  - **记账与回放**:账本状态写入 R26 MDF 的 LTM(步骤级事件),用于跨回合经验与离线回放评估。
 
-发布名仍为单模型 UniBot 追踪版本;训练增量:残差模型 <10M + 对抗头 <5M(训练期)+ 解析器(规则 0M),推理时仅 +<10M;存储新增:残差模型/聚类中心/指令模板 ~200MB;单模型合规:主干哈希不变(PIP 只改训练过程不改部署权重结构,JDR/IVE 均为外挂轻量模块)。
+发布名仍为单模型 UniBot 追踪版本;训练增量:扰动检测小模型(<10M)+代理力模型(<5M)+步骤判别器(<5M,复用冻结特征)+模板解析器(规则 0M),推理时 +<20M;存储新增:官方资产快照 `task_generalization.json` + 扰动标定参数 + 阈值表 ~50MB;单模型合规:主干哈希不变,新增小模型以旁挂方式接入,不改 F150 metadata 与 chunk 结构。
 
-## 2. 核心思想(十六句)
+## 2. 核心思想(十八句)
 
-1. **动作不是终点,返回前的最后一米也是分(新)**:F150§6 把「返回动作统计规律」写进可信度评估——bang-bang 块与离群跳变是**主动送给评测的扣分项**;JDR 把这最后一米变成一层:残差补偿+可行性投影,全栈第一个零训练即能上线的模块。
-2. **无力矩也能学执行(新)**:部署 obs 只有位置,但 30fps 位置序列×任意历史堆叠(F150)足以差分出速度/加速度,监督学习「命令→执行」的**位置级残差**(滞后/摩擦的低频效应),2611.38863 证残差动力学可控可学。
-3. **整形即合规的免费分(新)**:速度/加速度/jerk/夹爪速率投影是解析运算(<0.1ms),不改变 chunk 结构与键集合;演示数据本身就在可行集内 → 整形不降成功率(A100),只去执行噪声。
-4. **执行因子进诊断链(新)**:`ε_act` 超阈=执行层异常,与 R27 末端因子/场景因子并列注入 IDX;执行基线 q̂_exec 同时是 EEDC 力代理的对照信号——一个模型两处受益。
-5. **C-1 诚实修正(纠错)**:R27 的 τ→f 力估计在部署不可实现;改「wrist 视觉残差+位置差分残差」双通道;发现设计假设与接口不符时立即登记纠错,而不是带病上线。
-6. **语言指令是官方免费先验(新)**:`observation.language` 每回合给定、整回合不变——既往全栈却用自建 task_predicates;Parse 一次解析为子目标模板,LTM 键、IDX 因子语义、BiFM 意图条件全部对齐到官方语义。
-7. **内语言化=记忆的第三键(新)**:LTM 检索从「场景×状态」双因素升「指令×语句×场景」三键;语言键跨回合稳定,天然抗场景漂移;模板化零模型前向,控制路径零延迟。
-8. **外部 TTS 是零评分陷阱,冻结(诚实修剪)**:action 目录无音频通道(F150)——播报永远到不了评分链路;灵感词的价值在认知内核(语言化)不在发声;冻结决议文档化,零预算。
-9. **背景身份=必须抹除的可识别信息(新)**:隐私工程的核心洞见「不该被记得的就不要被表征」直接迁移——特征能反推背景=模型在背题;GRL 让主干学「任务可解、背景不可反推」,直击五类泛化之「桌面背景」轴。
-10. **MIA 证书=提交前的背题检测器(新)**:训练/留出损失差(任务级)在 LLM/扩散域已成熟(2612.16080/2612.02536);把它做成 VLA 提交闸门,训练集成功率再高、M 超阈就不放行——泛化失败在评测日前暴露。
-11. **DP 噪声/场景混洗=未见物品正则(新)**:特征级高斯噪声+跨场景插值,小噪声防记忆、混洗防场景绑定;比全量 DP-SGD 保守,任务损失损伤可控(A101 回退门)。
-12. **抹信息与可调制互补(新)**:SCPA 要求特征含场景信息(可调制),PIP 要求特征不含背景身份(不可反推)——分界线是「物体/接触相关」进特征与 z_scene,「背景装饰」两者都不要;共享 trunk 上以任务损失+对抗损失联合定界。
-13. **训练期三模块零推理延迟(贯穿)**:PIP 全在训练期(对抗头不部署);IVE 异步回合级(模板零前向);部署期只有 JDR <1.5ms/步——增量全部落在 RTC 预算内。
-14. **十层链不膨胀(贯穿)**:JDR 为 L0/L1 执行插件,新增「执行型」触发器子类型(继承 R27 定义 28 的语义级四子类型之上);IVE 挂 MDF 承载层;PIP 无运行时实体;链结构不变。
-15. **事实纠错制度化(新)**:C-1(力觉假设)/C-2(引用腐烂)证明外部核实不能只「确认」还要「证伪」;纠错登记成为每轮固定栏目——防止单轮错误在后续轮次复利放大。
-16. **预算显式守护(贯穿)**:JDR 残差前向 <1ms、整形 <0.1ms、执行因子 <0.2ms;IVE reset 一次 <50ms(不占控制步);PIP 零推理;E81–E84 合计 3.5 GPU·天(较 R27 减半)。
+1. **「人」在本赛不是伙伴,是评测方布置的干扰源(新)**:32/32 任务的官方资产公开了「第一阶段人做什么、第二阶段人做什么」——干扰规格**提前可知**,这是全栈唯一一份「免费且被浪费」的先验(F157)。
+2. **干扰规格藏在不渲染的 JSON 里(新)**:官网任务卡只显示标题/描述/视频,`generalization` 与 `score_steps` 从不上屏(F159)→ 自行抓资产即得独占先验;这是「做功课」的复利,也是 R29 全部论证的地基。
+3. **干扰分三型,处置完全不同(新)**:位移型要「重新找到它」,回退型要「发现它被撤销了」,时序型要「在正确的阶段防它」——一套通用「检测到人→停」的绊线(TRIP 式)对这三种一视同仁,必然又慢又吵。
+4. **专职绊线优于通用绊线(新)**:官方先验 `γ` 提供阶段、目标、类型,于是触发条件可以收窄为「**本任务、本阶段、该动的那个物体真的动了**」→ 误报率从「每步检测人」降到「每步检测指定物体位移」,直接保护 F150§6 的可信度分。
+5. **回退型干扰是全新失败模式(新)**:T10 被拔插头、T12 被拿走锁、T19 被拉开拉链、T27 被拿下碗——机器人会看到「我的动作正常执行了」,而目标不再成立;既有触发器(停滞/场景/末端/RL/执行)全部沉默,这类失败此前**完全不可见**,现在由 GCL 的 `b_i` 下降事件捕获。
+6. **官方有两项指标:成功率 + 步骤分(新)**:F160 明文。分步得分意味着**部分完成可得分**,也意味着「下一步」与「重做上一步」之间存在可算的取舍——这是此前 28 轮从未进入决策的标量。
+7. **分步账本把恢复从「工程直觉」变成「期望分决策」(新)**:给定 `w_i` 与 `b_i`,`RETRY_i` vs `NEXT_j` 的取舍由 `U(u)` 直接给出;在 T01(50/50)与 T10(30/30/40)这类结构上,两者的答案并不相同——策略必须**按任务结构**而非按通用启发式反应。
+8. **导航收缩为度量相对重定位(新)**:桌面任务没有地图、没有里程计通道;真正需要的导航语义只有「目标动了之后重新知道它在哪」;标定立体把横向位移分辨率做到 ≈1.8mm @0.5m(F161),「挪了 3cm」与「没动」可分离,「向哪个方向」可分类——正好是官方描述干扰的语言(左/右/前/后/上/下)。
+9. **主动重观测优于重规划(新)**:Way and Go 式的「让行/等待」内核是「先看再动」;桌面版的重观测是 2–4 帧微幅扫描,成本毫秒级、无碰撞风险,却能解掉大部分遮挡型定位失败;「导航」= 重观测 → 重检测 → 重接近,三步封顶。
+10. **不做全场 SLAM 是诚实的能力边界(新)**:接口无里程计/地图通道,任务无路径指标;把「自主导航」硬收缩到桌面域,避免把研究预算花在不可落地的方向(立 R-SCOPE-1 风险)。
+11. **力觉的可用内核是「代理」,不是传感器(新)**:无 F/T、无触觉(C-1/C-4),但 2610.04741 证明视觉形变可读力、2609.03889 证明无传感器残差力可注入动作专家——本轮取其认知内核,把 SFC 做成**可标定、带不确定度、默认旁挂**的模块。
+12. **弱监督是力代理的可行标定路径(新)**:插入/拧转类任务回合的成败天然是接触是否发生的弱标签,可在无 F/T 的数据上标定代理力与门限;且「门关闭时与基线逐位一致」保证它不可能主动伤害系统。
+13. **相位调度与分步得分同构(新)**:PhaForce 的「慢规划 + 快修正」以接触相位为调度轴(+40pp);本赛 `score_steps` 就是离散相位,`b_i` 就是相位信念——两套结构可以直接对接,不需要另造调度语言。
+14. **HRS 不新增降级层,只新增触发器子类型(贯穿)**:HIT 的「干扰型」是继 R27 四子类型(停滞/场景/末端/RL)与 R28「执行型」之后的第六型;LRE/SFC/GCL 分别是执行层、感知层、决策层的插件,十层链结构不变。
+15. **一切增量都复用既有接口(贯穿)**:HIT/LRE/SFC/GCL 合计 in-loop <3ms/步;SFC 默认旁挂;LRE 输出经 R28 JDR `Φ_shape`;GCL 的步骤语义来自 R28 IVE 的官方指令解析 `g`;步骤时钟来自 R25 RTC 阶段机;F150 契约、主干哈希、chunk 结构均不变。
+16. **事实纠错制度继续运转(纠错)**:C-3(32,000 vs 33,276 episodes)、C-4(「无速度键」≠「无速度信息」)——C-4 直接决定了 SFC 的本体残差通道**可行**,这条纠错不是文字游戏,是一个模块的存在前提。
+17. **预算是显式守护的(贯穿)**:E85–E88 合计约 4.0 GPU·天(R28 为 3.5,增量主要在影子部署);无新增硬件;真机扰动试验排在影子验证之后,不阻塞主线。
+18. **对「力觉」的表述必须诚实(贯穿)**:SFC 一律称「代理力/接触代理」;任何对外材料不得写「具备力觉」——R26–R28 的 TTS 冻结先例说明:赛制下无输出的能力必须冻结并改名,而不是包装。
 
 ## 3. 形式化定义
 
-### 定义 29(JDR:关节驱动残差与命令整形)——新增
+### 定义 33(HIT:官方干扰先验与绊线)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `q_hist = [q_{t-K},…,q_t]`,K=5 | 堆叠位置历史 | obs_delta_indices=[-K,…,0] 传输;差分 `Δ^j q` 重构速度/加速度 |
-| `r_ψ(q_hist, a_chunk) ↦ q̂_{t+1:t+T_a}` | 残差动力学模型 | 逐臂 MLP/GRU(<10M);监督目标=数据集下一窗真实位置(F151);MAE 门 <0.02rad |
-| `Φ_shape(a) = Π_F(a + Δ_ψ)` | 命令整形器 | Π_F=可行集投影{v_max,a_max,j_max 逐关节,gripper 速率 ≤ρ_max};Δ_ψ=首步残差补偿,‖Δ_ψ‖≤δ_max |
-| `ε_act = ‖q_obs_fd − q̂_exec‖/σ_ψ` | 执行因子 | 观测差分 vs 预测;持续 W_act 步超阈 θ_a → 触发「执行型」恢复 |
-| `R ← R − λ_smooth·J_jerk(ã)` | RLFA 奖励升级 | J_jerk=chunk 三阶差分能量;对齐 F150§6 动作统计规律 |
+| `γ = (τ_stage, o_target, τ_type, σ_γ)` | 官方干扰先验 | 由 `generalization.human_{1,4}_note` 模板解析;τ_type∈{位移,回退,时序,未知};σ_γ∈[0,1] 置信 |
+| `d_emb(R_t,R_{t−τ})` | 目标 ROI 外观突变 | 冻结特征(复用主干)余弦距离;非主判据 |
+| `p_trip = σ(w₁|Δp̂|/s₁ + w₂ d_emb/s₂ + w₃ ε_act/s₃ + w₄(b_i^{t−τ}−b_i^t)/s₄ + w₅σ_γ)` | 绊线触发概率 | 五通道加权;`s_k` 为各通道标定尺度 |
+| `τ_stage = τ_base(1 − a·σ_γ)` | 阶段条件化阈值 | 官方先验越强越早打断;阶段不匹配时 σ_γ→0 |
+| `Θ_{t+1} = Rewrite(Θ_t, reason, b, stage)` | 绊线重写 | TRIP 式 stateful;按触发原因改写敏感 ROI/区间 |
 
-### 定义 30(IVE:内语言化引擎)——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| `ℓ_inst = obs["observation.language"]` | 官方回合指令 | str,整回合不变(F150);reset() 读取一次 |
-| `Parse(ℓ_inst) ↦ g = (goal, subgoals, obj_cls, tgt_reg)` | 指令解析 | 模板+规则;32 任务模板覆盖率门 100%;失败退 keyword 匹配 |
-| `k_e = (g, s_txt, z_scene)` | LTM 事件三键 | 语言键 g(跨回合稳定)×内语言键 s_txt×场景键(R27);检索查询 `q = (g, q_state, z_scene)` |
-| `s_txt = V_tpl(task_state, z_scene)` | 内语言语句 | ≤12 token,模板拼接零前向;chunk 边界异步生成 |
-| `Explain(factors, D_t, c_t) ↦ s_reason` | 可读诊断 | ≤1 句模板;随 IDX 输出,不进评分 |
-| `TTS_ext: FROZEN` | 外部语音子模块 | F150 action 无音频通道 → 零评分;仅演示构建,零预算 |
-
-### 定义 31(PIP:隐私启用的表征纯化)——新增
+### 定义 34(LRE:度量相对重定位)——新增
 
 | 符号 | 含义 | 备注 |
 |---|---|---|
-| `b = ClusterBG(I_high \ mask_obj)` | 背景聚类标签 | 高相机帧掩物体区域→K-means K=64;多聚类一致性+人工抽检 500 帧 |
-| `D_bg: f_trunk ↦ b̂` | 背景对抗头 | <5M;训练期实体,不部署 |
-| `L_GRL = CE(D_bg(RL(f_trunk)), b)` | 梯度反转损失 | RL=梯度反转;主干学「b 不可反推」;λ_s 线性调度(0→λ_max 于任务收敛后) |
-| `M = (1/N)Σ[L_seen(e) − L_held(e)]` | MIA 记忆化证书 | 任务级训练/留出损失差;闸门 M<τ_M(验证任务标定);Spearman>0.6 门 |
-| `f' = f + η, η~N(0, σ_f²)` | DP 式特征噪声 | 训练期 only;σ_f 扫描[0.01,0.1] |
-| `Mixup_BG(x_i, x_j; λ~Beta(α,α))` | 跨场景混洗 | 不同背景聚类样本对插值;服务未见物品轴 |
+| `Z = f·B/d(x_L,x_R)`, `B=58.3mm`, `f≈282px` | 标定立体深度 | F161;矩形化后闭式;深度分辨率 ≈ Z²/(fB)≈15mm/px@0.5m |
+| `p̂_t = T_c→b (X_t,Y_t,Z_t)` | 目标基座位姿估计 | `X=(u−c_x)Z/f`;横向分辨率 ≈Z/f≈1.8mm@0.5m |
+| `Δp̂_t = p̂_t − p̂_{t−τ}` | 跨帧度量位移 | τ 自适应(静止长窗/运动短窗);单目退化为相对位移 |
+| `ψ ∈ {0,±δ_yaw,±δ_pitch}` | 主动重观测扫描 | 经 `action.pivot[7]`/腕部小动作;2–4 帧;毫秒级 |
+| `c_loc` | 重定位置信度 | 模板+冻结特征双证据;低置信 → 等待并重观测,不盲抓 |
+| `Δq_goal = K_p(p̂_target−p̂_grasp)+K_d ḋ_target`, `‖Δq_goal‖≤δ_reach` | 有界重接近 | 经 IK 代理映射;再经 R28 `Φ_shape` 整形 |
 
-### 定义 32(触发器类型再细化,继承 R27 定义 28)
+### 定义 35(SFC:无传感器力/接触代理)——新增
 
-十层降级链不变;「语义级」触发器子类型在 R27 四子类型(停滞/场景/末端/RL)之上新增 ⑤ **执行型**(JDR:ε_act 持续超阈/整形饱和计数激增/残差模型置信度崩塌)——经 δ(n) 路由入十层链,L0/L1 内优先尝试执行型恢复(JDR 重补偿→整形加密→退速率限幅),失败才降层。
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| `φ_t = [r_vis, ε_act, m_t]` | 三通道特征 | `r_vis`:wrist 接触区形变/光流/纹理统计;`ε_act`:R28 JDR 执行残差;`m_t`:命令-观测不一致度 |
+| `f̂_t = tanh(wᵀφ_t)` | 代理力 | **代理量,非力矩读数**(C-1/C-4) |
+| `σ̂_t² = Var_ens[f̂] + λ_div·Var_channels[φ]` | 代理力不确定度 | 深度集成方差 + 通道分歧度 |
+| `Gate = (σ̂_t < σ_max) ∧ (连续 W_s 步成立)` | 不确定度门 | 门关 → SFC **不改变动作**(逐位一致,A109 判定门) |
+| `f_lim = clip(f̂_t, 0, F_max)` | 限力/限速用值 | 仅在 Gate 开时参与插拔/拧转限速 |
+
+### 定义 36(GCL:分步得分账本与期望分决策)——新增
+
+| 符号 | 含义 | 备注 |
+|---|---|---|
+| `{(w_i, s_i)}_{i=1..K}` | 官方步骤权重与语义 | F156 `score_steps`;K∈{2,3,4,5},w_i∈[20,50] |
+| `b_i ∈ [0,1]` | 第 i 步当前成立的信念 | 轻量判别器 + 规则;LTM 中持久化 |
+| `b_i ← b_i(1−ρ_rev)` | 回退型失效更新 | ρ_rev 由 F157 回退型模板决定 |
+| `U(u) = Σ_k w_k E[b_k′|u] − λ_t E[Δt|u] − λ_r E[风险|u]` | 期望分效用 | u∈{RETRY_i,NEXT_j,ABORT};风险项含动作离群/碰撞(F150§6) |
+| `u* = argmax_u U(u)` | 决策 | 在触发点求解,O(K²) 规模,µs 级 |
+| `Ledger = {(i,b_i,u,t)}` | 账本 | 写入 R26 LTM,供跨回合经验与离线回放 |
+
+### 定义 37(触发器类型再细化,继承 R27 定义 28 / R28 定义 32)
+
+十层降级链不变;「语义级」触发器子类型在 R27 四子类型(停滞/场景/末端/RL)与 R28 ⑤ 执行型之上新增 ⑥ **干扰型**(HIT:`p_trip>τ_stage` 且 reason 可辨),⑦ **回退型**(GCL:`b_i` 骤降,对应 F157 回退型干扰)。路由规则:⑥ 先试 LRE(重观测/重定位/重接近),失败再试 GCL(重试/跳过);⑦ 直接进 GCL 决策。两者均不新增降级层,只在既有 L0/L1 内改变处置顺序。
 
 ## 4. 算法步骤
 
 ### 离线阶段(一次性)
 
 ```
-T1. 残差模型训练(E81a): 32k 位置序列(30fps)切窗;输入=堆叠位置+差分+命令 chunk;
-    逐臂 MLP/GRU 训练;留出 4 任务验证泛化;MAE 门<0.02rad;入版本 hash。
-T2. 命令整形器实现与 A/B(E81b): Π_F 投影(v_max,a_max,j_max,夹爪速率 ρ_max);
-    Δ_ψ 补偿(上界 δ_max);数据集回放+仿真 8 任务 A/B(整形 on/off×补偿 on/off);
-    证书:jerk p99↓50%、成功率不降、动作统计异常↓30%;RTC C_i 实测更新;入版本 hash。
-T3. 背景标注与 GRL 纯化(E82a): 高相机帧掩物体(数据集自带分割可得或显著图)→K-means K=64;
-    人工抽检 500 帧;任务模型收敛后 λ_s 线性升至 λ_max;对抗头挂共享 trunk(R27 SCPA 同主干);
-    DP 特征噪声 σ_f 扫描+跨场景 mixup;任务损失回退门<2%;入版本 hash。
-T4. MIA 证书标定(E82b): 32 任务留出 4 任务;任务级 L_seen−L_held;
-    Spearman(L 差, 泛化差)>0.6 门;τ_M 标定;证书入库;入版本 hash。
-T5. 语言解析与命名空间(E83): 32 任务指令模板解析(覆盖 100% 门);
-    LTM 三键检索回放评测(命中率+15pp 门);IDX 可读诊断模板;TTS 冻结决议文档化;入版本 hash。
+T1. 官方资产快照与解析(E85 前置): 抓取 32 个 tasks_v2/<slug>/info.json → task_generalization.json;
+    模板解析 human_1/human_4_note → γ 表;解析 score_steps → (w_i,s_i) 表;人工校验 100%;
+    入版本 hash。
+T2. 合成扰动集生成(E85): 对数据集帧做几何 warp —— 位移(六方向×1–10cm)、遮挡、移除(回退型)、
+    状态回退(T10 拔插头/T19 拉开拉链/T27 拿下碗的视觉等价: 目标物离开/复原前位姿);
+    按任务分层,每任务 ≥200 条;划分 train/val(按任务留出 4 个)。
+T3. HIT 检测器训练与阈值标定(E85): 几何通道(Δp̂)+外观通道(d_emb)+执行不一致(ε_act,m_t)+子目标失效(b_i 下降);
+    小模型(<10M);按目标误报率 α(每步)标定 τ_base 与 τ_stage 系数 a;出触发统计报告;入版本 hash。
+T4. 步骤判别器与账本回放(E85): 每步一个轻量判别器(复用冻结特征,<5M)输出 b_i 初值;
+    用回放(从 LTM 成功演示构造序列)校准 b_i;在合成扰动上比较 U(u) 与「总是重试/总是跳过」基线;入版本 hash。
+T5. 标定立体自检与位移精度(E86): 用数据集 head_stereo 帧做三角化自检(与官方外参比对,残差 <2%);
+    验证 cam_*_high ↔ head_stereo 对应(若不成立→改单目自标定并记录);合成平移扫描测误差与方向分类;入版本 hash。
+T6. SFC 弱监督标定(E87): 取 T05/T10/T12/T14/T19/T26/T27 回合成败弱标签;
+    三通道 → f̂,σ̂;标定 σ_max 与 W_s;门关闭时行为逐位一致性测试;入版本 hash。
 ```
 
-### 在线阶段(每控制步 ≈30Hz 量级 get_action;JIP 增量位于 RTC/MDF 承载层之内)
+### 在线阶段(每控制步 ≈30Hz 量级 get_action;HRS 增量位于 RTC/MDF 承载层之内)
 
 ```python
-def jip_step(obs, v_des_seq, phase, srv, jip_ctx):
+def hirs_step(obs, v_des_seq, phase, srv, hirs_ctx):
     """
-    jip_ctx ⊃ ser_ctx(R27 全量) ⊃ rtc_ctx(R25 全量); 另含
-        'jdr': JDRState,     # 残差模型/整形器/执行因子计数/补偿上界
-        'ive': IVEState,     # 指令解析结果 g/内语言模板/LTM 三键/诊断模板
-        'jip_stats': Monitor # 残差 MAE/整形饱和计数/执行因子误报/平滑度统计
+    hirs_ctx ⊃ jip_ctx(R28 全量) ⊃ ser_ctx(R27) ⊃ rtc_ctx(R25); 另含
+        'hit': HITState,   # γ 表、p_trip 计数、τ_stage、绊线重写状态
+        'lre': LREState,   # 目标模板、p̂_t 历史、重观测序列、c_loc
+        'sfc': SFCState,   # f̂,σ̂,Gate 状态、弱监督阈值
+        'gcl': GCLState,   # b_i 信念、账本、(w_i,s_i) 表
+        'hrs_stats': Monitor # 误报/漏报、位移误差、门开合率、账本一致性
     """
-    # 0. R27 SER + R25 RTC 全量前置不变; WCRT 超界等走原 δ(n) 路由
-    pre = ser_step(obs, srv, jip_ctx.ser_ctx)
+    # 0. R28 JIP + R27 SER + R25 RTC 全量前置不变; WCRT 超界等走原 δ(n) 路由
+    pre = jip_step(obs, v_des_seq, phase, srv, hirs_ctx.jip_ctx)
     if pre.degraded: return pre
 
-    # 1. IVE:回合级一次(reset 已完成解析 g);chunk 边界异步内语言化
-    if chunk_boundary(pre):
-        s_txt = jip_ctx.ive.verbalize(pre.task_state, jip_ctx.ser_ctx.scpa.z_scene)  # 模板,零前向
-        jip_ctx.ive.latest = s_txt                                   # 供 LTM 键与诊断
+    # 1. 回合级:官方指令解析 g(IVE)+官方干扰先验 γ(HIT)+步骤权重 (w_i,s_i)(GCL)
+    if episode_start(obs):
+        g = hirs_ctx.jip_ctx.ive.g
+        gamma = hirs_ctx.hit.gamma_for(task_id=pre.task_id)      # 模板解析,零模型前向
+        weights = hirs_ctx.gcl.weights_for(task_id=pre.task_id)  # F156 score_steps
 
-    # 2. LTM 读写(三键命名空间)
-    wm = encode_working_memory(obs, jip_ctx.ser_ctx.mdf_ctx.ltm.ring)
-    if event_trigger(obs, jip_ctx.ser_ctx.mdf_ctx):
-        e = make_event(obs, jip_ctx.ser_ctx.mdf_ctx.hsg, jip_ctx.ser_ctx.mdf_ctx.task_predicates,
-                       z_scene=jip_ctx.ser_ctx.scpa.z_scene, lang=jip_ctx.ive.g, s_txt=s_txt)
-        if write_gate(e, theta_w=jip_ctx.ser_ctx.mdf_ctx.ltm.theta_w_z):
-            jip_ctx.ser_ctx.mdf_ctx.ltm.epi.append(e)                # 键=(g, s_txt, z_scene)
-            prune_topK(jip_ctx.ser_ctx.mdf_ctx.ltm.epi, K=64, score=rel_decay)
-    mem_kv = jip_ctx.ser_ctx.mdf_ctx.ltm.epi.as_kv(g=jip_ctx.ive.g, z_scene=z_scene) + wm
+    # 2. LRE:目标度量定位与跨帧位移(标定立体;失败退单目自标定)
+    p_hat, c_loc = hirs_ctx.lre.locate(obs, target_roi=current_target_roi(obs, g))
+    d_hat = hirs_ctx.lre.delta(p_hat)                           # Δp̂_t
+    if hirs_ctx.lre.observation_stale(d_hat):
+        hirs_ctx.lre.enqueue_rescan(psi=[+dyaw,0,-dyaw])        # 主动重观测(不盲抓)
+        return emit(hold(a_safe), hirs_ctx)
 
-    # 3. BiFM 动作生成(场景调制+EEDC 末端接管,全继承 R27)
-    chunks = bifm_sample(obs, mem_kv, intent, steps=2, z_scene=z_scene)
-    eedc_postprocess(chunks, jip_ctx.ser_ctx.eedc, obs)              # C-1 修正:视觉+差分力代理
+    # 3. SFC:三通道代理力 + 不确定度门(默认旁挂)
+    phi = [wrist_contact_residual(obs), hirs_ctx.jip_ctx.jdr.eps_act, cmd_obs_mismatch(obs, pre.a_shaped)]
+    f_hat, sigma_hat = hirs_ctx.sfc.proxy(phi)
+    gate = (sigma_hat < hirs_ctx.sfc.sigma_max) and hirs_ctx.sfc.stable(W_s)
+    if gate and pre.phase in CONTACT_PHASES:                      # 仅接触相参与限力
+        pre.a_shaped = limit_rate(pre.a_shaped, f_lim=clip(f_hat,0,F_max))
 
-    # 4. JDR:返回前执行感知层(L0/L1,契约不变)
-    a_raw = best_of_m_cbf(chunks, M=4, filter=cbf_qp)                # π_flat+CBF-QP 继承
-    q_exec = jip_ctx.jdr.residual(q_hist, a_raw)                     # <1ms:执行轨迹预测
-    a_shaped = jip_ctx.jdr.shape(a_raw, q_exec, phase)               # <0.1ms:Π_F 投影+首步补偿
-    eps_act = jip_ctx.jdr.actuation_factor(obs_fd, q_exec)           # <0.2ms:执行因子
-    jip_ctx.ser_ctx.mdf_ctx.idx.factors['actuation'] = eps_act       # 注入 IDX(与末端/场景因子并列)
+    # 4. GCL:步骤信念更新(检测回退型失效)
+    for i, s_i in enumerate(weights):
+        b_new = hirs_ctx.gcl.judge(obs, s_i, pre)
+        if gamma.type_at_stage(i) == '回退' and b_new < hirs_ctx.gcl.b[i] - delta_rev:
+            hirs_ctx.gcl.b[i] = b_new * (1 - rho_rev)             # 撤销已得步骤分
+        else:
+            hirs_ctx.gcl.b[i] = b_new
 
-    # 5. IDX 在环诊断(场景自适应阈值+执行型子类型)
-    D_t = vsas_score(obs, jip_ctx.ser_ctx.mdf_ctx)
-    c_t, factors = jip_ctx.ser_ctx.mdf_ctx.idx.consistency(obs_hist, a_hist, z_scene)
-    if deadlock(D_t, c_t, sustained=W_z):
+    # 5. HIT:绊线触发概率(几何/外观/执行/失效四通道 + 官方先验增益)
+    p_trip = hirs_ctx.hit.score(d_hat, d_emb, hirs_ctx.jip_ctx.jdr.eps_act,
+                                b_drop=hrs_ctx_b_drop(hirs_ctx.gcl.b), sigma_gamma=gamma.sigma)
+    tau = hirs_ctx.hit.tau_for(stage=pre.phase, sigma_gamma=gamma.sigma)
+    if p_trip > tau:
+        reason = hirs_ctx.hit.classify(d_hat, hirs_ctx.gcl.b)      # 位移/回退/时序/失配
+        hirs_ctx.hit.rewrite(reason, pre.phase)                   # TRIP 式重写绊线
+        u = hirs_ctx.gcl.decide(RETRY_i, NEXT_j, ABORT)           # 期望分最大化
+        if u == RETRY_i:
+            a_out = hirs_ctx.lre.reapproach(target=current_target_roi(obs,g),
+                                            p_hat=p_hat, bound=delta_reach)   # 经 Φ_shape 整形
+        elif u == NEXT_j:
+            a_out = hirs_ctx.gcl.skip_to(j)                       # 直接推进到后续步骤
+        else:
+            a_out = hold(a_safe); hirs_ctx.gcl.log_abort(reason)
+        hirs_ctx.gcl.write_ledger(reason, u)
+        return emit(a_out, hirs_ctx)
+
+    # 6. 十层链路由不变;新增 ⑥干扰型 / ⑦回退型 子类型在既有 L0/L1 内处置
+    if deadlock(stagnation_score(obs), consistency(obs_hist, a_hist, z_scene), sustained=W_z):
         f = argmax(factors)
-        if f == 'actuation':                                         # 新:执行型恢复
-            a_shaped = jip_ctx.jdr.recover(mode='recompensate')      # 重补偿→整形加密→速率限幅
-            if jip_ctx.jdr.saturation_exceeded(): degrade_to_shaping_only()
-        elif f == 'perception':   relocalize(); replay_reference(mem_kv); return hold(a_safe)
-        elif f == 'control':      a_shaped = guided_resample(anchor=nearest_success_demo, z_scene=z_scene)
-        elif f == 'disturbance':  yield_pause_protocol(); return retreat_pose()
-        elif f == 'end_effector': a_shaped = jip_ctx.ser_ctx.eedc.regrasp_recovery(side, z_scene)
-        elif f == 'scene':        jip_ctx.ser_ctx.scpa.cache.invalidate(); return hold(a_safe)
+        if f == 'interference':   a_out = hirs_ctx.lre.reapproach(...)   # 先重观测/重接近
+        elif f == 'reversion':    a_out = hirs_ctx.gcl.decide_or_skip(...)
+        elif f == 'actuation':    a_out = hirs_ctx.jip_ctx.jdr.recover(mode='recompensate')
+        elif f == 'end_effector': a_out = hirs_ctx.ser_ctx.eedc.regrasp_recovery(side, z_scene)
+        ...
         if still_stuck(W2):
-            reason = jip_ctx.ive.explain(factors, D_t, c_t)          # 可读失败原因(不进评分)
-            log_diag(reason); early_abort()
+            hirs_ctx.gcl.write_ledger('abort', 'ABORT'); early_abort()
 
-    # 6. RLFA 奖励升级(继承 R27;新增平滑项)
-    if jip_ctx.ser_ctx.rlfa.enabled and episode_boundary(obs):
-        R = (compute_reward_legacy(obs, a_shaped, jip_ctx.ser_ctx)
-             - jip_ctx.ser_ctx.rlfa.lambda_smooth * jerk_energy(a_shaped))   # F150§6 对齐
-        jip_ctx.ser_ctx.rlfa.trajectory_buffer.append((obs, a_shaped, R, z_scene))
-        # 影子/正式 GRPO 逻辑全继承 R27(仅轻量头,主干冻结)
-
-    # 7. 执行/验收/多模态反馈/广播 全继承 R23–R27
-    out = graph_dex_vast_step(obs, v_des_seq, phase, srv, jip_ctx.ser_ctx.rtc_ctx.vcm_ctx.gdv_ctx,
-                              action_override=a_shaped)
-    if out.degraded_to_L1_or_below: return out
-    if finished(out):
-        jip_ctx.ser_ctx.mdf_ctx.ltm.epi.append(close_event(out, z_scene, lang=jip_ctx.ive.g))
-    return out.v_safe, out.voice, jip_ctx
+    # 7. 执行/验收/多模态反馈/广播 全继承 R23–R28
+    return emit(pre.out.v_safe, pre.out.voice, hirs_ctx)
 ```
 
-### 回退说明(继承 R27/R26 degrade() 全逻辑)
+### 回退说明(继承 R28/R27 degrade() 全逻辑)
 
 ```
-degrade(level): 清 RTC/VCM/MDF/SER 专属状态语义不变; JIP 专属回退:
-  残差模型置信度崩塌/MAE 漂移超阈 → Δ_ψ=0,仅保留 Π_F 整形;
-  整形饱和计数激增(任务节奏被拖慢) → 整形强度分相退化为仅夹爪速率+速度限幅;
-  执行型恢复连续失败 → 退 R27 SER 行为(无执行因子,不触发执行型恢复);
-  指令解析失败(未见表述) → 退 keyword 匹配;再失败退单键(z_scene×状态);
-  LTM 三键检索异常 → 退 R27 双键;PIP 无运行时实体,无需回退;
-  跨 episode 语言键/场景缓存: 任何情况下默认隔离,按 port/episode 键控。
+degrade(level): 清 RTC/VCM/MDF/SER/JIP 专属状态语义不变; HRS 专属回退:
+  HIT 误报率超阈(影子实测 >5%/步) → τ_stage 上调至保守档;再超 → 仅保留「回退型」检测;
+  LRE 立体自检残差 >2% 或相机对应不成立 → 退单目自标定(仅方向,无绝对距离);
+  LRE c_loc 连续低 → 退「等待并重观测」,禁止盲抓;
+  SFC 门控失效或弱监督 AUROC<0.75 → 完全旁挂(只留诊断因子,逐位不改动作);
+  GCL 步骤判别器误判率 >10% → 退「仅在已知回退型干扰时重试当前步」,不做 DP 决策;
+  账本/LTM 异常 → 退 R28 双键 + 步骤级事件关闭;
+  跨 episode 的 γ/账本/模板:任何情况下默认隔离,按 port/episode 键控。
 ```
 
 ## 5. 复杂度分析
 
 | 项 | 量级 | 说明 |
 |---|---|---|
-| JDR 残差前向 | <1ms/步 | <10M MLP/GRU;q_hist K=5 堆叠已由 obs_delta_indices 传输,零额外带宽 |
-| JDR 整形投影 | <0.1ms/chunk | 解析限幅+裁剪,纯 NumPy;每 get_action 一次 |
-| JDR 执行因子 | <0.2ms/步 | 差分+范数;σ_ψ 预标定 |
-| IVE 指令解析 | <50ms/reset 一次 | 模板+规则;不占控制步 |
-| IVE 内语言化 | 0ms in-loop | 模板拼接,chunk 边界异步 |
-| IVE 三键检索 | +O(1) | 键长+1,哈希不变量 |
-| PIP | 0ms 推理 | 纯训练期;对抗头不部署 |
-| JIP 单步总计 | 增量 <1.5ms | 全部位于 RTC OPERATE 相预算 55ms 内(R27 SER 增量后余量充足) |
-| 离线训练 | 残差 0.3+纯化 1.0+证书 0.2+语言 0.1 GPU·天 | 单卡;E81–E84 含评测合计 3.5 GPU·天 |
-| 参数/显存 | 残差 <10M(部署)+对抗头 <5M(训练期) | 单卡可部署;状态按 port/episode 隔离 |
-| 存储 | 模板/聚类中心/残差权重 ~200MB | reset() 清回合状态 |
+| HIT 绊线打分 | <0.6ms/步 | Δp̂ 复用 LRE 结果 + 特征距离 + 两个标量;权重固定 |
+| LRE 立体三角化 | <0.3ms/帧 | 闭式解,CPU,NumPy;320×240 降采样后匹配 |
+| LRE 主动重观测 | 2–4 帧×<1ms | 追加 1–2 个 get_action 的延迟,不改变总步数上限 |
+| LRE 重接近 | <0.5ms/chunk | IK 代理 + 限幅;再经 R28 `Φ_shape` |
+| SFC 代理力 | <0.4ms/步 | 小模型(<5M)+集成 3 头;输入为标量特征 |
+| GCL 账本与决策 | <0.5ms/触发 | O(K²),K≤5;μs 级 |
+| HRS 单步总计 | 增量 <3ms | 位于 RTC OPERATE 相预算内(R28 JIP 之后余量充足) |
+| 离线训练 | 扰动检测 1.0+账本 0.3+位移自检 0.2+代理力 1.0 = **2.5 GPU·天** | E85–E87 |
+| 影子部署 | **1.5 GPU·天** | E88(含 48h 压测) |
+| 参数/显存 | 检测 <10M + 代理力 <5M + 步骤判别 <5M(部署时合计 +<20M) | 单卡可部署;状态按 port/episode 隔离 |
+| 存储 | 官方资产快照 + 阈值表 + 模板 ~50MB | reset() 清回合状态 |
 
 ## 6. 正确性论证(命题 + 论证 + 实测门)
 
-- **命题 84(命令整形的不降号性)**:设演示执行轨迹集合 E 满足可行集 F(速度/加速度/jerk/夹爪速率界),则 Π_F(E) = E(演示不动);对策略输出 a,若 a 的任务语义由 chunk 时序结构承载且 Π_F 不改变时序结构,则整形后执行误差不增(执行器模型下可行输入的跟踪误差被界住),而动作统计泛函( jerk 能量/离群计数)单调不增。实测门 E81(仿真 8 任务成功率不降且精细对准 +5pp;jerk p99↓50%;统计异常↓30%)。
-- **命题 85(GRL 背景纯化的泛化增益)**:设背景轴分布偏移族上,策略成功率对「特征中背景互信息 I(f;b)」单调不增(I 越大越依赖背景);GRL 以对抗下界压 I(f;b)→贴 0,任务性能由「物体/接触互信息」承载;故背景轴泛化差距以 I(f;b) 的下降为上界代理(信息瓶颈式论证)。实测门 E82(对抗恢复精度≤chance+5%;背景轴仿真成功率+10pp;任务损失回退<2%)。
-- **命题 86(MIA 证书的任务级单调性)**:在 iid 任务划分与 BC 类损失下,训练/留出损失差 M 与泛化差距(留出成功率下降)在任务级正相关(记忆化假设);阈值 τ_M 在验证任务上标定后,「M<τ_M」以高概率排除背景背题型失败。实测门 E82(Spearman>0.6;E84 影子运行中证书与实际背景轴表现一致)。
+- **命题 87(度量位移的可检出界)**:设标定立体有效(基线 B=58.3mm、f=282px、矩形化正确)且目标在两相机中可匹配,则横向位移的分辨率 ≈ Z/f ≈ 1.8mm @0.5m,深度方向分辨率 ≈ Z²/(fB) ≈ 15mm/px @0.5m;故桌面尺度(≥2cm)的位移型干扰在**横向**可稳定检出,深度方向仅在粗判(明显前移/后移)可用。**实测门**:E86 合成平移扫描(±1–10cm,六方向)下横向误差中位数 <15mm、方向分类准确率 >90%;若相机对应假设不成立,退化为单目相对位移,横向分辨率取决于像素级配准(保守取 5mm),方向分类指标不变。
+- **命题 88(绊线的非劣性阈值)**:设每步误报率 α、每次误报处置代价 c(重观测+重接近的时间与动作离群风险)、检出收益 v(避免一次不可恢复失败或一次分步撤销),则期望净收益 = (1−β)v − αc > 0 是绊线值得开启的条件,等价于 `τ_stage` 的选择准则:提高先验增益 `σ_γ`(专职绊线)单调降低 α 而不改变 (1−β)。**实测门**:E85 中「阶段条件化」版本相对「统一阈值」版本的每步误报率下降 ≥50%,同时召回下降 ≤3pp;影子期 E88 实测 α<5%/步。
+- **命题 89(分步账本优于二值恢复)**:在部分分结构 `(w_i)`、干扰到达率 λ 与重试代价 T 下,「总是重试」策略在 `w_j > w_i·(1−ρ_rev)`(跳到后续步的期望分更高)时必然次优;「总是跳过」在 `w_i·(1−ρ_rev) > 0` 且重试代价小时次优;因此按 `U(u)` 取 argmax 的账本策略在期望步分上**弱优于**两个极端基线,且严格优于当两者差异超过 `ΔU` 门时。**实测门**:E85 在合成扰动上,加权步骤分相对两基线均 **+8pp**,且 episode 成功率不降(A107);并在 T01(50/50)与 T10(30/30/40)上给出与直觉不同的决策样本各 ≥20 条供人工复核。
+- **命题 90(代理力的门控无害性)**:若 SFC 的不确定度门关闭,则其输出不进入任何动作通路,系统行为与未接入 SFC 的基线**逐位一致**;因此代理力的误判最多造成信息损失(漏检接触),不可能造成动作破坏。**实测门**:E87 门关闭率下动作逐位一致率 100%;门开启时弱监督 AUROC>0.75、误限幅 <10%;门控不通过则整体旁挂(A109 退路)。
 
-## 7. 实验设计(E81–E84,判定门)
+## 7. 实验设计(E85–E88,判定门)
 
 | 编号 | 实验 | 目标 | 判定门 |
 |---|---|---|---|
-| E81 | **JDR 训练与证书(1.0 GPU·天)**:T1 残差模型(留出 4 任务);T2 整形 A/B(回放+仿真 8 任务);C_i 实测更新 | 执行证书、整形证书 | 留出 MAE<0.02rad;jerk p99↓50%;成功率不降且精细对准 +5pp;统计异常↓30%;WCRT 可行;安全违规=0 |
-| E82 | **PIP 纯化与证书(1.5 GPU·天)**:T3 背景标注+GRL(共享 trunk);T4 MIA 标定;DP 噪声/mixup 扫描;五泛化仿真评测 | 纯化证书、背题证书 | 对抗恢复≤chance+5%;背景轴 +10pp;未见物品轴不降;任务损失回退<2%;Spearman>0.6;M<τ_M |
-| E83 | **IVE 语言化评审(0.5 GPU·天)**:T5 指令解析覆盖;三键检索回放;可读诊断;TTS 冻结决议 | 语言证书 | 解析覆盖 32/32;LTM 命中率+15pp;in-loop 延迟=0;检索延迟 p99 劣化<5% |
-| E84 | **全栈影子部署(0.5 GPU·天)**:JDR+PIP+IVE 全栈 2 任务×10 次×5 泛化;48h 压测;EEDC 力代理修正并行验证(C-1);E79/E80 对照 | 集成证书、长时程证书 | 执行因子误报<5%;平滑度 p99 无劣化;主干哈希不变;48h 无安全违规;系统级 J 指标相对 R27 +8pp |
+| E85 | **HIT + GCL 离线与合成扰动(1.0 GPU·天)**:T1 资产快照与解析;T2 合成扰动集(每任务 ≥200,按任务留出 4);T3 绊线训练与阈值标定;T4 步骤判别与账本回放;基线=无绊线/通用绊线(TRIP 式)/总是重试/总是跳过 | 绊线证书、账本证书 | AUROC>0.85;每步误报<5%;专职绊线误报较统一阈值↓≥50%且召回↓≤3pp;加权步骤分 +8pp;成功率不降;回退型召回显著高于位移型 |
+| E86 | **LRE 度量位移与主动重观测(0.5 GPU·天)**:T5 标定自检(残差<2%)+相机对应验证;合成平移扫描;重观测序列下的重定位率 | 位移证书 | 横向误差中位数<15mm @0.5m;方向准确率>90%;重定位>85%;自检残差<2% |
+| E87 | **SFC 弱监督标定(1.0 GPU·天)**:T6 三通道代理力与门限标定;消融(单通道);对照 2610.04741 视觉法 / 2609.03889 残差法移植;门控逐位一致性测试 | 代理力证书 | 弱监督 AUROC>0.75;门关时逐位一致率 100%;误限幅<10%;限力插入类成功率 +5pp;不达标即整体旁挂 |
+| E88 | **全栈影子部署(1.5 GPU·天)**:HRS 四模块全栈 2 任务×10 次×5 泛化(含合成扰动注入);48h 压测;误报/漏报统计;账本一致性人工抽检 200 条;主干哈希不变;WCET 更新;E81–E84 对照 | 集成证书、长时程证书 | 系统级 +8pp(相对 R28 基线,干扰条件);十层链单调不劣化;契约不变;48h 无安全违规;动作统计规律不劣化 |
 
-## 8. 风险登记簿 v28(增量,继承 R27)
+## 8. 风险登记簿 v29(增量,继承 R28)
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-JDR-1 残差模型分布偏移失准** | 未见场景下预测错→补偿方向错→成功率下降 | 补偿上界 ‖Δ_ψ‖≤δ_max;模型置信度监控(留出 MAE 漂移>阈值即 Δ_ψ=0);整形-only 兜底 |
-| **R-JDR-2 整形过强拖慢任务节奏** | 步分下降(完成步数减少) | 整形强度分相(TRANSPORT 强/OPERATE 弱);饱和计数监控;仿真 A/B 门(E81 成功率不降才上线) |
-| **R-PIP-1 背景聚类标签噪声** | 错误纯化目标→把物体区域也当背景抹掉 | 多聚类一致性(K=32/64/128 互验)+人工抽检 500 帧;任务损失回退门<2% 即 λ_s→0 |
-| **R-PIP-2 GRL 损伤任务特征** | 任务损失回退/欠拟合 | λ_s 调度(任务先收敛);对抗头仅挂浅层特征;回退门触发即停对抗退普通训练 |
-| **R-IVE-1 指令解析覆盖不全** | 未见表述→解析失败→键缺失 | 官方指令为模板(F150 实测);keyword 退路;解析置信度低退单键检索 |
-| **R-C-1 EEDC 力代理重设计延期** | R27 末端能力打折 | τ→f 改视觉+差分双通道;E84 并行验证;短期内 EEDC 退预塑形仅几何感知(继承 R27 退路) |
-| **R-CITE-1 引用腐烂复发** | 后续轮论证建立在错误引用上 | 纠错登记固定栏目化;新引用必须经 id_list/搜索双核实;未核实引用标注「工作假设级」 |
-| R-SCPA/R-EEDC/R-RLFA/R-MEM/R-IDX/R-FM/R-RT/R-SWARM/R-MM(R27/R26):继承不变;JIP 均在 L0/L1/承载层/训练期,不新增降级层,对 RTA 的 C_i 影响可测可控 | | |
+| **R-HIT-1 绊线误报率高,拖慢节奏并伤可信度分** | 频繁打断→步数增加、成功率下降、动作离群 | 阶段条件化阈值(命题 88);合成扰动标定 α<5%/步;专职绊线优先;退:仅保留回退型检测 |
+| **R-HIT-2 无监督数据,检测器可能不可靠** | 漏检→该失败模式仍不可见 | 几何通道为主、外观仅辅证;弱监督与合成扰动双重校验;退:仅做「已抓物体位移异常」+「b_i 骤降」 |
+| **R-LRE-1 立体深度噪声/低纹理导致深度不可用** | 绝对距离不可信 | 深度仅作粗判,横向优先;退:单目自标定 + 仅方向 |
+| **R-LRE-2 base 微位移越界或偏离桌面** | 碰撞/掉物 | 严格限幅(v_max、步数、任务许可白名单);默认关闭;退:仅 wrist 重观测 |
+| **R-LRE-3 相机对应假设不成立(F161 工作假设)** | 立体通道整体失效 | E86 先行验证,不成立即切单目方案(设计内已备) |
+| **R-SFC-1 代理力信号弱(Dex1 刚性夹爪形变小)** | 限力不可用 | 弱监督标定;光流+纹理双特征;门控无害(命题 90);退:仅作滑移诊断 |
+| **R-SFC-2 对外夸大「力觉」的表述风险** | 评审可信度与诚信风险 | 全部材料一律写「代理力/接触代理」;参照 R26–R28 TTS 冻结先例 |
+| **R-GCL-1 步骤判别器误判,账本误导** | 错误重试/跳过→步分损失 | 每步独立判别器 + 抽检 200 条;退:仅在已知回退型时重试 |
+| **R-GCL-2 λ_t/λ_r 权重拍脑袋** | 决策边界不稳 | 用回放数据反解两参数(在留出任务上);敏感性分析;退:固定保守值 |
+| **R-SCOPE-1 范围蔓延到全场 SLAM/建图** | 研究预算流失,不可落地 | 定义层封死(定义 34 只允许桌面域相对量);每轮评审检查是否越界 |
+| **R-C-3 数据量口径不一致(32,000 vs 33,276)** | 训练规划偏差 4% | 以 HF 实测为准;官网数字记为约数;后续解释走 C-5 追加 |
+| **R-C-4「无速度键」误读** | 可能误弃 SFC 的本体残差通道 | 已在 C-4 精确化;F150 原文为准 |
+| **R-CITE-2 新引用未二次核实** | 论证建立在未验证引用上 | F164 六条均逐条打开 abs 页核实;未核实者标注工作假设级 |
+| R-SCPA/R-EEDC/R-RLFA/R-MEM/R-IDX/R-FM/R-RT/R-SWARM/R-MM/R-JDR/R-PIP/R-IVE(R28/R27/R26):继承不变;HRS 均在 L0/L1/承载层/决策插件位,不新增降级层,对 RTA 的 C_i 影响可测可控 | | |
 
-> 继承 R27/R26 风险登记簿全量;新增 R-JDR-1~2、R-PIP-1~2、R-IVE-1、R-C-1(纠错衍生)、R-CITE-1(机制)。
+> 继承 R28/R27 风险登记簿全量;新增 R-HIT-1~2、R-LRE-1~3、R-SFC-1~2、R-GCL-1~2、R-SCOPE-1、R-C-3、R-C-4、R-CITE-2。
 
-## 9. 与 R18–R27 架构协同(不重复开发)
+## 9. 与 R18–R28 架构协同(不重复开发)
 
-- **JDR↔IDX/EEDC/RLFA/RTC**:执行因子与 R27 末端/场景因子并列注入 IDX;q̂_exec 为 EEDC 力代理(C-1 修正)提供执行基线;平滑项并入 RLFA 奖励(与 F150§6 对齐);JDR <1.5ms 落在 RTC OPERATE 预算内,C_i 以实测更新(更紧)。
-- **IVE↔LTM/IDX/BiFM**:三键命名空间(lang×s_txt×z_scene)复用 R26 LTM 环形结构;可读诊断复用 R26 IDX 因子向量;解析结果 g 供 BiFM 意图条件(与 task_predicates 交叉校验,官方语义优先)。
-- **PIP↔SCPA**:共享视觉 trunk;分界=「物体/接触信息」可进特征与 z_scene,「背景身份」两者皆无;PIP 对抗头挂 R27 场景编码器同一主干,训练期联合调度不冲突。
-- **避免重叠**:I-49 MDF 管记忆/诊断/生成头(IVE 是其语言化前端);I-50 SER 管场景/末端/RL(JDR 是其执行基线);I-51 JIP 管返回前执行感知/语言化/表征纯化——三者职责正交;JIP 不新增降级层,触发器仅新增「执行型」子类型。
-- **工程顺序**:JDR(最低风险先上线)→PIP(训练期,随重训)→IVE(评审即上线)→全栈影子(E84);每阶段独立判定门,失败退回上一层。
+- **HIT↔IDX/触发器链**:干扰型(⑥)与回退型(⑦)触发器与 R27 末端/场景/RL 因子、R28 执行型因子在 R26 IDX 中并列,统一走十层链;处置顺序为「先重观测(LRE)→再决策(GCL)→再降层」。
+- **LRE↔JDR/RTC**:重接近输出经 R28 JDR `Φ_shape` 保证可行与平滑(F150§6);R25 RTC 阶段机提供「当前第几步/是否接触相」两个时钟,是 `τ_stage` 与 SFC 门控的输入。
+- **SFC↔EEDC/JDR**:SFC 第二通道直接复用 R28 的 `ε_act = ‖q_obs_fd − q̂_exec‖/σ_ψ`;R27 EEDC 的末端接管改为消费 SFC 的 `f̂/σ̂` 与门控,不再自行猜力(C-1 的彻底落地)。
+- **GCL↔IVE/LTM/MDF**:步骤语义与权重来自 F156;步骤名与官方指令解析 `g`(R28 IVE)交叉校验;账本写入 R26 MDF 的 LTM(步骤级事件),LTM 检索键仍为「语言×内语言×场景」三键,新增的只是事件类型。
+- **避免重叠**:I-49 MDF 管记忆/诊断/生成头;GCL 是其决策侧插件(不新增记忆结构);I-50 SER 管场景/末端/RL,SFC 为其提供力信号;I-51 JIP 管返回前执行感知/语言化/表征纯化,LRE 的重接近输出由其整形;I-52 HRS 管干扰响应与步分决策——四者职责正交。
+- **工程顺序**:T1 资产快照(零成本,且为全部后续工作的前提)→E86 位移自检(最先验证最脆弱的假设)→E85 绊线与账本(核心收益)→E87 代理力(最易失败,放最后且可整体旁挂)→E88 全栈影子;每阶段独立判定门,失败退回上一层不阻塞主线。
 
 ## 10. 本轮结论
 
-**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC、R18 DOCA、R19 MPC-DOCA、R20 VAST、R21 SWARM-VAST、R22 ADAPTIVE-VAST、R23 GDV、R24 VCM、R25 RTC、R26 MDF、R27 SER 全维持,本轮叠加 **I-51 JIP——JDR(返回前执行感知:残差补偿+可行性整形+执行因子,直接优化 F150§6 的动作统计规律与执行精度,<1.5ms 零训练即可上线)×IVE(官方语言指令→子目标模板+LTM 三键+可读诊断,外部 TTS 诚实冻结)×PIP(GRL 背景身份抹除+MIA 记忆化证书+DP 特征噪声,纯训练期零推理延迟,直击背景泛化轴)**,三模块在「可信度分+背景轴+执行精度」三个评分机制上闭环,十层链结构不变(新增执行型触发器子类型),本轮同时完成两项事实纠错(C-1 力觉假设/C-2 引用腐烂)并把纠错登记制度化;E81–E84 合计仅 3.5 GPU·天,是全系列性价比最高的一轮。
+**一句话押注**:主押注 R17 TVS×S2R 与 VSD×DQC、R18 DOCA、R19 MPC-DOCA、R20 VAST、R21 SWARM-VAST、R22 ADAPTIVE-VAST、R23 GDV、R24 VCM、R25 RTC、R26 MDF、R27 SER、R28 JIP 全维持,本轮叠加 **I-52 HRS——HIT(用官方公开但官网不渲染的两阶段干扰规范做任务条件化绊线,把「人」从泛化噪声变成可预知的干扰规格)×LRE(把自主导航收缩为桌面域的度量相对重定位与主动重观测,标定立体给出 ≈1.8mm 的横向位移分辨率)×SFC(把力觉收缩为可标定、带不确定度门、默认旁挂的无传感器代理力,弱监督标定)×GCL(用官方 score_steps 权重与「成功率+步骤分」口径建立步骤级账本,并在干扰下做期望分最大化决策,首次处理「已完成子目标被人撤销」这一全新失败模式)**,四模块全部落在既有接口之内(合计 in-loop <3ms、契约与主干哈希不变、十层链只增触发器子类型),并新增两项事实纠错(C-3 episodes 口径、C-4「无速度键≠无速度信息」,后者直接是 SFC 存在的前提);E85–E88 合计约 4.0 GPU·天,比 R28 略增但其中一半在影子部署。
 
-**当前最值得押注的单点**:PIP 的「MIA 记忆化证书+GRL 背景抹除」组合——它是唯一一个「训练期完成、推理零延迟、直指 5 类泛化中无人系统性攻克的背景轴、且自带可量化提交闸门」的创新;若 MIA 单调性假设在 VLA 上成立,它还能反哺所有后续轮次的训练决策(哪些任务该增广、哪些该弃)。最大风险:GRL 抹信息与学任务的张力(任务损失回退门守护)与 MIA 在 VLA 的单调性未证(E82 双门守护)。
+**当前最值得押注的单点**:**HIT+GCL 的组合**——它是唯一「零训练先验(官方资产)+ 零样本检测(几何/外观)+ 可计算决策(期望分)」三者齐备、直接命中官方两项指标之一(步骤分)、且目前无人公开成果的机制;更关键的是它把此前 28 轮一直在打「泛化」泛泛之谈,收敛成了一个**可审计的对抗场景**:人会在第 1/第 4 阶段动你的场景,而且规则写在 JSON 里。最大风险:无监督条件下绊线误报率过高(硬门 <5%/步,门控失败即退守到「仅回退型检测 + 已抓物体位移异常」),以及相机对应假设不成立导致度量位移通道整体退化为单目(设计内已备退路,但绝对距离能力随之丧失)。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# UB-V3-RL28 参赛创新研究(灵感循环 R28 · 关节驱动 / 语音合成 / 隐私保护)· session v3 · 第 28 轮
+# UB-V3-RL29 参赛创新研究(灵感循环 R29 · 人机协作 / 自主导航 / 力觉传感)· session v3 · 第 29 轮
 
-**本轮随机灵感词**:关节驱动、语音合成、隐私保护
-**上一轮基础**:UB-V3-RL27(灵感词:场景驱动创新、末端执行器控制、强化学习训练)。事实库 F1–F149、痛点 P-1~P-92、清单 I-1~I-50(41 项活跃、2 冻结)、假设 A1–A99、协议 E0–E80、风险登记簿全部继承;本轮只做「增量核实→事实纠错→词汇交叉→深化新增→修剪」,不推倒重来。
+**本轮随机灵感词**:人机协作、自主导航、力觉传感
+**上一轮基础**:UB-V3-RL28(灵感词:关节驱动、语音合成、隐私保护)。事实库 F1–F155、痛点 P-1~P-96、清单 I-1~I-51(42 项活跃、2 冻结)、假设 A1–A105、协议 E0–E84、风险登记簿 v28 全部继承;本轮只做「增量核实→事实纠错→词汇交叉→深化新增→修剪」,不推倒重来。
 
-**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R27 完整记录,本轮记 **R28**。
+**轮次编号说明**:任务模板写「第 1 轮」,状态文件已有 R1–R28 完整记录,本轮记 **R29**。
 
-**本轮新增判断**:R27 SER 把系统升级为「场景调制+末端三通道+双轨 RL」,但本轮对部署接口的全量核实暴露三个结构空白,并触发两项事实纠错:① **「指令→执行」链路无人建模**——部署 obs 目录(F150)只有关节**位置**(无力矩/无速度/无电流通道),策略输出的 joint 目标到真实执行之间存在执行器滞后/摩擦/夹爪动力学带来的跟踪偏差;而 F146§6(F150 复核确认)明确「每步延迟及波动+**返回动作统计规律**」进可信度评估——bang-bang 式动作块、离群跳变直接伤可信度分。当前全栈(R26 BiFM 生成、R27 RLFA 微调)都把「策略输出的动作」当终点,**没有任何「返回前整形/补偿/可行性投影」环节**;离线 RL 奖励分解也没有动作平滑项。② **表征「隐私泄漏」= 背景过拟合**——F144 五类泛化之「桌面背景」是显式考点;若视觉主干特征能反推出背景/场景身份(隐私语境中的「可识别信息」),模型就在记忆背景而非学操作;2611.00049 证实背景偏置在通用视觉中可测可减,而 VLA/操作领域检索不到系统性对策(空白);既往全部数据增强(DQC/CSR/R22+)都是「加信息」,没有「抹信息」的对抗式纯化。③ **记忆化无证书**——32k 演示全部来自官方数据,「背题 vs 泛化」没有量化判据;MIA(成员推断)在 LLM/扩散模型上已成熟(2612.16080/2612.02536),无人在 VLA 提交流水线里把它用作提交前闸门。两项纠错:**C-1** 部署端无力矩通道 → R27 EEDC 的 τ→f 力估计在部署不可实现,须改为「wrist 视觉残差+位置差分残差」双通道(τ 仅训练期/仿真可用);**C-2** R27 F149 引用系统性张冠李戴(如 2508.19236 实为 MemoryVLA 而非 SceneDiffuser/VLA-RL,全表见产物区 §0.2)。三个灵感词精准对应:**关节驱动** 引入 **JDR (Joint-Drive Residual & Command Shaping, 关节驱动残差与命令整形)**——动作返回前的「执行感知层」:32k 位置序列训练的残差动力学模型 + 逐关节速度/加速度/jerk/夹爪速率投影(动作统计规律直接对齐可信度分)+ 残差补偿 chunk 首步 + 执行因子注入 IDX,全部 <1.5ms;**语音合成** 先诚实砍掉外部 TTS(F150 action 目录无音频输出通道 → 零评分价值,冻结为演示子模块、零预算),再兑现其认知内核 **IVE (Inner-Verbalization Engine, 内语言化引擎)**——F150 新确认的 `observation.language` 每回合任务指令是**免费的强先验**,在 reset() 解析为子目标模板 + LTM 命名空间键 + IDX 可读失败原因,模板化零前向、控制路径零延迟;**隐私保护** 引入 **PIP (Privacy-Inspired Purification, 隐私启用的表征纯化)**——把「背景身份」当作必须抹除的可识别信息:梯度反转对抗头从视觉主干特征反推背景聚类 ID,主干学「不可反推」;MIA 式训练/留出损失差作「记忆化证书」;DP 式特征噪声 + 跨场景 mixup 服务未见物品轴。R27 I-50 SER 全保留;本轮叠加 **I-51 JIP (Joint-drive × Inner-speech × Privacy, 关节驱动×内语言×隐私纯化栈)**——JDR 为 L0/L1 内执行插件(触发器新增「执行型」子类型),IVE 挂接 MDF 承载层,PIP 纯训练期(零推理延迟),十层链结构不变。
+**本轮新增判断**:本轮三个灵感词在第一直觉上都不贴合本赛制——「人机协作」暗示存在人类伙伴,「自主导航」暗示地面/场景导航,「力觉传感」暗示有力/触觉硬件通道;但逐一核查接口与官方资产后,三个词恰好各自指向一条**被全体参赛者忽略、却被官方以数据形式公开发布**的真实评分轴:
+
+1. **人机协作 → 官方公布的两阶段人为干扰规范(F157)**。32 个任务的资产 `https://unibot.unitree.com/tasks_v2/<slug>/info.json` 中,每一条都带 `generalization.human_1_note` 与 `generalization.human_4_note`,写明评测时人类会在两个阶段对场景动手:T01「杯子向后」→「杯子向右」;T10「抓插头前进行移动」→「**将插头拔起**」;T12「锁向左移动」→「**中途把锁拿走**」;T19「把包向左边移动」→「**拉上拉链之后拉开**」;T27「把粉色碗向下移动」→「**叠了第二个之后拿下第二个**」。据此可把官方干扰归纳为三型:**位移型**(物体/底座被挪动,约 24/32)、**回退型**(人把机器人已完成的子目标撤销,至少 T10/T12/T14/T16/T17/T19/T27/T29)、**时序型**(在特定阶段动手,T10「抓插头前」、T25「放第一个马上放第二个」)。关键在于:该资产**官网任务卡不渲染**(challenges.html 内嵌 JS 的 `renderTaskCard` 只取 title/description/视频,F159),所以这一先验必须自己抓 JSON 才能拿到——**公开但无人利用的元数据优势**。
+2. **自主导航 → 收缩为「度量相对重定位 + 主动重观测」(P-101)**。任务全是桌面操作,没有 SLAM 需求;但「导航」的真正内核是「目标被动了之后,我要重新知道它在哪」。F161 发现数据集 `meta/info.json` 附带**相机标定**(head_stereo 左右内参 f≈282px、畸变系数、stereo 相对外参 T=[-58.25,-0.17,0.58]mm、rectified=true;wrist 内参齐备),这使得**跨帧度量位移估计**成为可能:横向位移分辨率 ≈ Z/f ≈ 1.8mm @0.5m(视差法),足以分辨「杯子向后挪了 3cm」与「没动」。配合 `action.pivot[7]` 与 `base_command[4]`,「导航」落地为 wrist/头部微幅主动重观测 + 目标特征重检测 + 有界的重接近,不越界到建图。
+3. **力觉传感 → 无传感器「代理力 + 接触代理」(C-1 已在 R28 冻结真实力通道)**。部署接口无 torque/force/tactile 通道(F150/F151,本轮 C-4 再纠错一次「无速度键 ≠ 无速度信息」),但「接触/滑移/卡滞」仍是插排插头(T10)、网口插拔(T05/T26)、拧钥匙(T12)、拧盖(T14)、拉拉链(T19)、叠碗(T27)的共同瓶颈。R28 的 C-1 已把 τ→f 改为「wrist 视觉残差 + 位置差分残差」双通道;本轮把它升格为独立子模块 **SFC**,并用**弱监督**(插拔成功/失败回合作为标签)标定代理力的可信度与不确定度门,使其可服务于「限力插入」与「滑移重抓」,同时诚实标注为**代理力**而非真实力传感。
+4. **三个词之外的第四块拼图:分步得分账本(F160/F156)**。challenges 页明文「成功率与**步骤分**自动计算」,而 F156 给出每任务的 `score_steps` 分步权重(T01 50/50,T10 30/30/40,T09/T15/T18 4×25,T16/T17 5×20,权重区间 20–50,步数 2–5)。既有全栈(R1–R28)全部以 episode 级成功为目标,从未把「分步得分」放进决策:当人类在 T10 把插头拔起后,系统既不知道「第 2 步的 30 分已经被撤销」,也不知道「重做第 2 步(30 分,代价 T)还是直接放弃去做第 3 步(40 分)」——这不是恢复问题,而是**部分分下的序贯决策问题**。
+
+因此本轮新增 **I-52 HRS(Human-interference-aware Recovery & Step-credit,人机干扰感知恢复与分步得分账本)**,四模块:
+- **HIT(Human-Interference Tripwire,人为干扰绊线)**:官方 `human_1/human_4` 语义模板化为**任务条件化干扰先验**(含阶段、目标物体、干扰型),与零样本几何/外观检测融合成 tripwire;借鉴 TRIP(2611.27182)的「训练无关、事件驱动、可重写绊线」范式,但把「通用人检测」换成「**已知干扰规格下的专用绊线**」,先验来自官方 JSON 而非通用 VLM。
+- **LRE(Local Re-observation & Re-approach,局部重观测与重接近)**:标定立体(退化时单目自标定)度量位移估计 + 主动重观测扫描 + 目标重定位 + 有界重接近;严格限定在桌面域,不做全场导航。
+- **SFC(Sensorless Force/Contact proxy,无传感器力/接触代理)**:wrist 视觉接触区残差 + R28 JDR 执行残差 ε_act + 动作-观测不一致三通道 → 代理力 f̂ 与不确定度 σ̂,不确定度门控后用于限力插入/滑移检测。
+- **GCL(Goal-Credit Ledger,目标-得分账本)**:维护 `score_steps` 级别的完成/失效信念 b_i,在 tripwire 触发时按期望分最大化选择 {重试当前步 / 跳到后续步 / 中止},这是本轮相对 HARP/TRIP 类工作的**主要差异点**(它们优化成功率与安全,不优化部分分序贯)。
+
+本轮同时做两项事实纠错:**C-3** 官网「32000 episodes」与 HF collection 实际 **33,276 episodes** 不一致(差 +1,276,约 4%),以 HF 实测为准,官网数字记为约数;**C-4** R28 F150 的「无速度通道」需精确化为「无独立速度/力矩/电流**键**,但 `obs_delta_indices` 支持 ≤0 历史堆叠,速度/加速度可由**位置差分**重构」——避免后续轮次把「无速度键」误读成「无速度信息」。R28 I-51 JIP 全保留;本轮为 I-51 做接口升级(JDR 执行残差 ε_act 成为 SFC 的第二通道;R28 的执行型触发器子类型扩展为「干扰型」子类型;IVE 官方指令解析结果 g 直接作为 GCL 的步骤语义锚点),十层降级链结构不变。
 
 ## 0. 本轮方法
 
-1. **增量核实(R28 外部核查,检索日期 2026-12-11)**——challenges 页复核(F153):32 任务/32000 episodes/169h,T00 得分点 100 分制,报名→提模型→提测→自动评测流程不变;leaderboard/runs 仍「Coming Soon」(F152,维持 R22–R27 结论);**提交 README 全量目录首次逐字段核实(F150)**:obs 可选键仅 4 相机(480×640)+left/right_arm[7]+left/right_ee_pose_gripper_base[6]+left/right_gripper[1]+lower_body[15]+`observation.language`(str,整回合不变),**无力矩/速度/电流键**;action 键=meta.token+left/right_gripper[1]+pivot[7]+(joint: left/right_arm[7] | ee: left/right_ee_pose_gripper_base[6]),**无音频/文本输出通道**;`obs_delta_indices` 支持任意历史堆叠(≤0 偏移)→位置差分可重构速度/加速度;数据集卡全字段核实(F151):4 相机=head_stereo_left/right(矫正)+wrist_left/right,状态含 leg/torso/d435/waist/recomputed_ee_valid,动作含 base_command[4]/pivot[7]/gripper_controls[4],**未列任何 effort/torque 列**;arXiv 实测(F154/F155):id_list 核实 7 篇既往引用并**证伪 R27 F149 的名称映射**;三条灵感线新原语——JDR 线(2611.38863 结构化残差动力学预测控制 2026-11-28;2308.14984 接触丰富几何阻抗 2023),PIP 线(2612.16080/2612.02536 MIA on LLM/微调模型 2026-12;2611.25536 DP 分数估计 2026-11;2611.00049 背景偏置评估与缓解 2026-10),IVE/语言线(2609.35200 RoboSPA-VLA 场景泛化 2026-09;2608.29537 AGM 冻结 VLA 记忆 2026-08;2610.29560 VLM 规划器自进化 2026-10);「VLA×命令平滑」「VLA×背景对抗纯化」「TTS×人为干扰」检索零命中 → JDR/PIP 填空白,TTS 零评分价值获证。
+1. **增量核实(R29 外部核查,检索日期 2026-12-11)**——
+   - **官方任务资产逐字段核实(F156)**:批量抓取 32 个 `tasks_v2/<slug>/info.json`,确认字段集 `{task_id, slug, difficulty_zh/en, zh/en_name, zh/en_desc, robot, scoring_points, scoring_points_en, score_steps[{zh,en,score}], generalization{unseen_object_3, human_1_note, human_4_note}, episodes}`;难度分布 **Easy 12 / Medium 12 / Hard 8**;`score_steps` 步数分布 **2 步 11 个 / 3 步 14 个 / 4 步 5 个 / 5 步 2 个**,单步权重区间 20–50。
+   - **干扰规范核实(F157)**:32/32 任务均有 `human_1_note` + `human_4_note`;逐条分类得位移型/回退型/时序型三型;回退型至少覆盖 T10(拔插头)、T12(拿走锁)、T14(拧回盖子)、T16(翻开毛巾)、T17(再开笔盒)、T19(拉开拉链)、T27(拿下叠好的碗)、T29(移开外壳盖)。
+   - **未见物品轴核实(F158)**:`unseen_object_3` 出现在 24/32 任务(T01–T07,T10–T14,T16–T18,T20–T28),语义为「缺少某颜色/某材质/某类别的变体」;8 个任务无该字段(T08/T09/T15/T19/T29/T30/T31/T32)。
+   - **官网渲染口径核实(F159)**:challenges.html 内嵌脚本按 `tasks_v2/<slug>/info.json?v=2026-07` 取数,`renderTaskCard` 仅用 `info.title/enTitle/description` + 5 段示例视频,**不渲染 generalization**;且站点期望键名 `title/enTitle` 与资产实际键 `zh_name/en_name` 不一致(卡片回退为 T01…T32 与 slug)→ 泛化与干扰规范只能靠自行抓 JSON 获得。
+   - **计分口径核实(F160)**:challenges 页流程文「**成功率与步骤分自动计算**,结果实时反映到排行榜」→ 官方榜单指标为二项。
+   - **标定与数据核实(F161/F162)**:数据集 `meta/info.json` 含 head_stereo(左/右内参、畸变、R/T 基线 58.3mm、rectified=true)与 wrist 内参,`robot_type=unitree_g1`;32 个 item 每任务仅一个 `train` split(HangCup 1043 ep / 194,564 frames;PlugCharger 1022 ep),**无任何人为干扰专项数据** → 干扰检测/恢复模块**没有监督数据**,必须走零样本 + 几何 + 弱监督路线。
+   - **榜单与公开线索(F166)**:leaderboard/runs 仍「Coming Soon」;可核实的公开模型仅 LingBot-VLA LoRA(Qwen3-VL-4B,action_dim 55)、GR00T N1.7 G1 Dex1 BC joint、g1_dex1 sorting_act 与 robyk01/unibot 动力学仓库——**无人公开抗干扰得分**,干扰轴是空白赛道。
+   - **新原语核实(F165)**:TRIP 2611.27182(事件驱动绊线,训练无关;RoboHD 168 场景,人机接触率减半,安全 61.3%→81.3%,成功率 38.7% vs 31.0%);HARP-Bench 2611.11123(CoRL 2026;四类人-机共域条件 Cueing/Contribution/Interruption/Co-presence;失败分析认定 manipulation 与 recovery 是主导瓶颈);Visual Predicted Force 2610.04741(Fin Ray 夹爪形变→视觉力预测→标注演示→动作-力联合提案,部署端无需力/触觉传感器);FWBC-VLA 2609.03889(HSR-Force 无传感器残差力估计→token 注入 VLA action expert);PhaForce 2603.08342(接触感知相位预测器 + 慢规划 + 快控制率残差修正,平均成功率 86%,+40pp);Wait and Go 2612.14572(人群感知导航,显式 wait 动作,让行而非重规划)。
 2. **词汇交叉**:
-   - **关节驱动**:保留「残差动力学+命令整形+执行因子+无力矩下的力代理重设计」;弃用「更细粒度关节硬件建模/力矩直接控制(部署无 τ 通道,F150)」「1kHz 关节力控内环(接口仅 30Hz 量级 get_action,无法注入)」「改变 action 语义/新增动作键(违反 F150 契约)」。
-   - **语音合成**:保留「认知内核=语言化:指令解析+内语言记忆键+可读诊断」;弃用「外部 TTS 播报(action 目录无音频通道,零评分,冻结)」「音频扰动增强(obs 无音频输入)」「每步 VLM 语言化(延迟不可承受,改模板化+回合级)」。
-   - **隐私保护**:保留「背景身份=可识别信息→GRL 对抗抹除;MIA=记忆化证书;DP 噪声/场景混洗=未见物品正则」;弃用「字面隐私(数据脱敏/联邦学习,与本赛无关)」「对抗样本防御(威胁模型不符)」「差分隐私 SGD 全量训练(任务损失损伤过大,改特征级噪声+证书化)」。
-   - **三词与 SER 共振(R27→R28)**:JDR 的执行因子注入 IDX(与 R27 末端因子并列),JDR 残差模型为 EEDC 力代理(C-1 修正)提供执行基线;IVE 的语言命名空间并入 LTM 键(z_scene 场景键 × 语言指令键双键检索),IDX 失败原因输出可读化;PIP 与 SCPA 共享视觉 trunk(对抗头挂在冻结主干+轻量头上,不新增推理延迟);RLFA 奖励新增「动作平滑项」(与 F150§6 可信度直接对齐)。三者在「返回前的最后一米」与「训练期表征」上闭环,不动十层链。
-   - **十五词共振**:VSD/DQC/CSR→DOCA→MPC-DOCA→VAST→SWARM-VAST→ADAPTIVE-VAST→GDV→VCM→RTC→MDF→SER→JIP。
-3. **深化**:I-51 JIP 新增(P1,六字段全录见下);I-49 MDF 接口升级(LTM 双键命名空间、IDX 执行因子+可读原因);I-50 SER 接口升级(EEDC 力代理双通道修正、RLFA 奖励加平滑项、SCPA 视觉 trunk 与 PIP 对抗头共挂);I-5 预算更新(JDR <1.5ms/步,IVE/PIP in-loop=0ms);活跃 41→**42 项**(P0 9,P1 32,P2 1;冻结 2 维持;IVE-外部 TTS 为条目内冻结子模块,不占条目)。
-4. **修剪**:维持冻结 I-22/I-27;**新增冻结子模块 IVE-外部 TTS**(零评分价值,F150 证据);**退役 R27 F149 全部错误引用映射**(降级为「未验证引用」,以 F154 实测为准);**EEDC 力通道重设计**(C-1);I-51 为 R28 唯一新增;**JDR 补偿上界 ‖Δ‖<δ_max 且整形不改变 chunk 时序结构**(F150 契约);**PIP 仅训练期、对抗头不进推理路径**;上线四阶段:残差/整形离线证书(E81)→纯化/证书训练(E82)→语言化评审(E83)→全栈影子部署(E84),每阶段独立判定门,失败即退回上一层不阻塞主线。
+   - **人机协作(取「官方干扰规格 + 事件驱动绊线 + 阶段条件恢复」,弃「伙伴式协作/多机器人对话/主动求助人类」)**:本赛的人不是伙伴而是**评测方布置的干扰源**;「协作」的可用内核是「知道人要干什么 → 在正确阶段做正确反应」。放弃:让模型与人对话(无音频输出通道,F150)、多人协同(任务单人)、协作装配(任务清单无)。保留 TRIP 式绊线范式,但先验来自官方 JSON。
+   - **自主导航(取「度量相对重定位 + 主动重观测 + 有界重接近」,弃「全场 SLAM / 建图 / 路径规划 / 社交导航」)**:任务为桌面操作,无地图/里程计通道;Wait and Go 的「显式 wait 动作」可迁移为「**等一步再看**」的重观测停顿,而非人群让行;放弃建图与全局路径规划,避免范围蔓延(立为风险 R-SCOPE-1)。
+   - **力觉传感(取「代理力/接触代理 + 不确定度门控 + 弱监督标定」,弃「真实力矩/触觉传感/力控内环/夹爪改造」)**:接口无 force/torque/tactile 键(C-1),1kHz 力控内环无法注入 30Hz 级 get_action;但视觉代理力有成熟先例(2610.04741 的柔性夹爪形变法、2609.03889 的 HSR-Force 无传感器残差力估计),且「相位调度」(2603.08342)与本赛分步得分天然同构。诚实声明:我们做的是**代理力**,任何对外表述不得称「力觉」。
+   - **三词与 SER/JIP 共振(R27→R28→R29)**:HIT 的「执行型→干扰型」触发器扩展接入 R26 IDX 因子链(并列于 R27 末端/场景因子);SFC 第二通道直接复用 R28 JDR 的执行残差 ε_act(q̂_exec);LRE 的重接近用 R28 JDR 命令整形器 Φ_shape 保证输出仍落在可行集;GCL 的步骤语义直接复用 R28 IVE 的官方指令解析结果 g 与 LTM 三键命名空间;R25 RTC 的阶段机提供「当前处于第几步」的天然时钟。
+3. **深化**:I-52 HRS 新增(P1,六字段全录见下);I-51 JIP 接口升级(JDR 执行残差对外供给 SFC;IVE 解析结果 g 成为 GCL 步骤锚点;JDR 整形器承接 LRE 重接近输出);I-50 SER 接口升级(EEDC 末端接管改为消费 SFC 代理力与不确定度,不再自行猜力);I-49 MDF 接口升级(LTM 三键增记「步骤级完成/失效」事件,供 GCL 读);I-25 RTC 阶段机升级(新增「干扰窗口」阶段标记);活跃 42→**43 项**(P0 9,P1 33,P2 1;冻结 2 维持)。
+4. **修剪**:维持冻结 I-22/I-27;**新增退役方向 2 项(不占条目)**:①「全局自主导航(SLAM/建图/全局路径规划)」——任务域与接口均不支持;②「真实力传感器(加装 F/T、触觉阵列、力矩内环)」——硬件不可改、接口无通道。两者均保留其**认知内核**(重定位思想、接触代理思想)到 I-52 内部;**退役「人类在环求助」**;**HIT 检测器零训练**(几何+外观+弱监督,不引入大模型);**SFC 不进入限幅控制路径,除非不确定度门通过**(默认旁挂,避免伪力误导);上线五阶段:合成扰动标定(E85)→度量位移验证(E86)→弱监督代理力标定(E87)→全栈影子(E88)→(必要时)真机扰动试验(需官方测试时段)。
 
-## 1. 新增痛点(P-93~P-96,接 R27 的 P-1~P-92)
+## 1. 新增痛点(P-97~P-102,接 R28 的 P-1~P-96)
 
 | 痛点 | 依据 | 刻画 |
 |---|---|---|
-| **P-93 指令→执行断层的系统性忽视** | F150 部署 obs 仅位置通道(无力矩/速度);F150§6 可信度=延迟波动+**动作统计规律**;2611.38863 证残差动力学可控可学 | 策略输出 joint 目标≠真实执行;执行器滞后/摩擦/夹爪动力学造成跟踪偏差→「最后 5 厘米」对准失败;bang-bang 动作块与离群跳变直接伤可信度分;全栈无返回前整形/补偿环节,离线 RL 奖励亦无平滑项 |
-| **P-94 视觉表征「泄漏」背景身份导致背景泛化失败** | F144 五类泛化之「桌面背景」;2611.00049 证实背景偏置在视觉模型中普遍存在且可缓解;VLA 领域检索无对策(空白) | 主干特征可反推背景/场景身份=模型在背题;位置/干扰物轴的增强再多,背景轴仍按场景记忆失效;「加信息」式增强无法去掉已编码的背景线索 |
-| **P-95 记忆化无量化证书,提交前不可知** | 2612.16080/2612.02536 MIA 方法成熟;32k 官方演示+每队全量数据(F144)→背题风险人人都有 | 「训练集成功率 90% / 换景 20%」只在评测日暴露;无成员推断式训练/留出损失差闸门;过拟合与欠拟合在 BC 损失上同形,不可分辨 |
-| **P-96 部署接口错位:语言通道闲置+音频通道不存在+力觉假设失效** | F150 `observation.language` 为一等输入但既往轮未使用;action 目录无音频输出;C-1 无力矩通道 | R27 前 LTM/IDX/BiFM 全部用自建 task_predicates 而忽略官方语言指令;R27 EEDC τ→f 力估计部署不可实现;「语音合成」灵感词的直觉价值(对外播报)在本赛制下为零——必须诚实冻结并转向认知内核 |
+| **P-97 人为干扰规格是公开却无人利用的元数据** | F157(32/32 任务有 human_1_note/human_4_note)、F159(官网卡片不渲染)、F166(无公开抗干扰成绩) | 评测时一定有人动场景,干扰内容与阶段**提前可知**,但全栈(R1–R28)没有任何一处读取它:白白丢掉一个免费的、任务条件化的干扰先验 |
+| **P-98 干扰检测没有监督数据** | F162(32 个 item 每任务仅 train split,无干扰专项数据) | 人类干扰样本不存在 → 不能监督训练检测器;必须用零样本几何/外观信号 + 合成扰动 + 弱监督(以插入成功/失败为标签)组合,这是本路线的主要工程风险 |
+| **P-99 「已完成子目标被人撤销」这一失败模式无人建模** | F157 回退型(T10 拔插头/T12 拿走锁/T19 拉开拉链/T27 拿下碗/T17 再开笔盒/T16 翻开毛巾/T29 移开盖子/T14 拧回盖子);既有触发器只覆盖停滞/场景/末端/RL/执行(R27/R28 定义 32) | 机器人可能「刚做完第 2 步就被人撤销」,此时系统看到的是「动作正常执行、但目标不再成立」→ 现有诊断因子全部沉默 → 直接丢掉该步分并可能继续错误动作 |
+| **P-100 分步得分/部分分机制从未进入决策** | F160(官方「成功率与步骤分」两项指标)、F156(每任务 score_steps 与权重) | 全栈以 episode 级成功为目标,无步骤级账本;干扰后「重做当前步(权重 w_i,代价 T)还是直接做下一步(权重 w_j)」无判据,只能凭启发式 → 部分分收益白白流失 |
+| **P-101 「自主导航」在桌面任务域极易被误用为全场 SLAM** | F161(有相机标定但无里程计/地图通道)、任务清单(32 项桌面操作) | 真正要的是「目标被动之后重新知道它在哪」= 度量相对重定位 + 主动重观测;而全局建图既无输入也无评分项 → 必须在定义层收缩,否则不可落地 |
+| **P-102 接触/滑移/卡滞仍是多任务共同瓶颈,但缺「代理力」这一层** | T10 插插头、T05/T26 网口、T12 拧钥匙、T14 拧盖、T19 拉链、T27 叠放;F150/F151 无力/触觉通道(C-1、C-4) | R28 C-1 已把 τ→f 改成视觉+差分双通道,但仍只是 EEDC 内部实现,没有独立标定、没有不确定度、没有弱监督验证 → 无法可靠地做限力插入/滑移重抓 |
 
 ## 2. 灵感词交叉分析(保留/弃用与理由)
 
-- **关节驱动(取软件层执行感知,不取硬件级力矩/1kHz 内环)**:部署接口只有位置且 get_action 是网络级调用(F150),力矩控制与 1kHz 内环物理上不可注入;但 32k 位置序列(30fps)+obs_delta_indices 任意堆叠足以学习「命令→执行」残差(2611.38863 先例);命令整形是纯向量运算(<0.1ms),直接优化 F150§6 点名的「动作统计规律」——这是全栈第一个**零训练成本即可上线**的模块;整形不改变 chunk 时序结构与键集合,契约合规。
-- **语音合成(取认知内核=语言化,弃外部 TTS)**:F150 action 目录无音频键,TTS 输出无法进入评测链路——外部语音播报是「零评分陷阱」,冻结为演示子模块;而 `observation.language` 是每回合的官方任务定义,是免费的、无歧义的、跨 32 任务的结构化先验;模板化解析(reset() 一次)+LTM 命名空间+IDX 可读失败原因,控制路径零延迟;2610.29560/2608.29537 证实历史相关操作中语言化记忆/规划是活跃方向。
-- **隐私保护(取「抹信息」纯化+证书,不取字面隐私)**:把隐私工程的方法论(GRL 抹除可识别信息、MIA 检测记忆化、DP 噪声)迁移到「背景身份抹除+背题检测」;训练期完成、推理路径零延迟;2612.16080/2612.02536 提供方法先例,2611.00049 提供问题先例,VLA 域空白=创新空间;与 SCPA 共享视觉 trunk,互不冲突(一个让特征可调制,一个让特征不可反推背景)。
-- **四词共振(R27 SER + R28 JIP)**:JDR 执行基线供 EEDC 力代理与 IDX 执行因子;IVE 语言键与 z_scene 场景键构成 LTM 双键命名空间;PIP 对抗头挂共享 trunk 且其「背景可反推度」直接作为 SCPA 场景编码的负向约束(背景信息进 z_scene、不进策略特征);RLFA 奖励加平滑项后,JDR 整形与 RL 优化目标一致化——四者在「可信度分+背景轴+执行精度」三个评分机制上会师。
+- **人机协作(取「官方干扰规格 → 任务条件化绊线 → 阶段条件恢复」,弃「协作式伙伴/对话/求助」)**:本赛中「人」是评测方布置的干扰源(F157),不是伙伴。「协作」唯一可兑现的形态是**预知 + 反应**:既然干扰规格公开且阶段已知,就不必用通用「检测到人 → 停」的反应式方案(TRIP 式),而应做**专用绊线**:只有当「本任务本阶段该动的那个物体真的动了」才打断,显著降低误报。回退型干扰则需要「子目标失效判据」而非「场景变化判据」。放弃让模型与人交互(F150 无音频输出)、放弃多机器人协作(任务单人)。
+- **自主导航(取「度量相对重定位 + 主动重观测 + 有界重接近」,弃「SLAM/建图/全局规划/人群社交导航」)**:F161 的标定是本轮最硬的新事实——head_stereo 基线 58.3mm、f≈282px,横向位移分辨率 ≈ Z/f ≈ 1.8mm @0.5m,这让「挪了 3cm」与「没动」可分离,「向哪个方向」也可分类,这正是官方 `human_1/human_4` 描述的语言(左/右/前/后/上/下)。导航因此收缩为**桌面域的相对导航**:重观测 → 重检测 → 重接近,必要时用 `base_command[4]` 做毫米级微位移、用 `action.pivot[7]` 重设姿态;不做地图。Wait and Go 的「显式 wait 动作」迁移为「**停一拍再看**」的重观测停顿。
+- **力觉传感(取「视觉/本体代理力 + 不确定度门 + 弱监督标定 + 相位调度」,弃「真实力传感/硬件改造/力控内环」)**:C-1/C-4 已冻结真实力通道,本轮不再纠缠硬件。可迁移的认知内核有三:(a) 2610.04741 证明**柔性夹爪形变可被视觉读出力**并用于动作选择(与本赛 Dex1 夹爪 + wrist 相机的条件最接近);(b) 2609.03889 证明**无传感器残差力估计可作为 token 注入动作专家**;(c) 2603.08342 证明**接触相位调度**(慢规划 + 快修正)对接触富任务收益最大(+40pp)——而本赛的分步得分本身就是相位结构,二者同构。本轮把三者收敛为一个旁挂代理模块 SFC,**默认不改变动作**,只有通过不确定度门才参与限力插入,避免「伪力」误导。
+- **四词共振(R27 SER + R28 JIP + R29 HRS)**:HIT 的干扰型触发器与 R27 末端/场景因子、R28 执行型因子在 R26 IDX 中并列,统一走十层降级链;SFC 复用 R28 JDR 的 ε_act(q̂_exec) 作为本体残差通道,LRE 的重接近输出经 R28 JDR 的 Φ_shape 保证仍在可行集内(不破坏 F150§6 动作统计规律);GCL 的步骤语义来自 R28 IVE 的官方指令解析 g,步骤时钟来自 R25 RTC 阶段机;R26 MDF 的 LTM 记录步骤级完成/失效事件。三词在「分步得分最大化」这一个标量上会师。
 
-## 3. 清单条目 I-51(六字段全录)
+## 3. 清单条目 I-52(六字段全录)
 
-**I-51 JIP (Joint-drive × Inner-speech × Privacy, 关节驱动×内语言×隐私纯化栈)** [P1]
-- **动机**:P-93~P-96;F150(部署仅位置+语言指令输入、无音频/力矩输出输入、可信度=延迟+动作统计)、F151(32k 位置序列可学残差)、F154/F155(三线原语齐备且 VLA 域「命令平滑/背景纯化/MIA 证书」三空白)。
-- **与现有方案的差异**:vs 全栈「动作即终点」→首次返回前执行感知层(残差+整形+执行因子);vs F150§6 被动接受动作统计审查→主动优化动作统计规律;vs LTM 自建任务谓词→首次使用官方语言指令作检索命名空间;vs IDX 向量诊断→首次可读失败原因;vs 「加信息」增强→首次「抹信息」对抗纯化(GRL 背景抹除);vs 无过拟合判据→首次 MIA 记忆化证书作提交闸门;vs R27 EEDC τ→f→修正为视觉+差分双通道力代理。
-- **技术可行性**:JDR=小 MLP/GRU 在 32k 位置序列上训练(单卡小时级),整形为解析投影,先例 2611.38863/2308.14984;IVE=模板解析零前向,指令为官方模板(F150)覆盖率天然高;PIP=GRL/MIA/DP 全部成熟(2612.16080/2612.02536/2611.25536),对抗头挂共享 trunk 零推理延迟;三者接口完全兼容(F150 metadata 契约不变)。
-- **所需资源**:数据=官方 32 任务全集(F145/F151)+背景聚类自动标注(高相机帧掩物体后聚类 K=64,人工抽检 500 帧);算力=E81–E84 合计 **3.5 GPU·天**(JDR 1.0+PIP 1.5+IVE 0.5+影子部署 0.5),为 R27 的一半;接口=PolicyService 不变,metadata 不变,JDR/IVE 状态按 port 隔离;模型增量=残差模型(<10M)+对抗头(<5M,训练期)+解析器(规则,0M),推理时仅 +<10M。
-- **落地步骤**:S1 残差模型+命令整形训练与证书(E81)→S2 GRL 背景纯化+MIA 证书训练(E82)→S3 语言解析+LTM 命名空间+诊断可读化评审(E83)→S4 全栈影子部署与 48h 压测(E84)→S5 RTC WCET 上界以含 JIP 实测更新。
-- **风险**:R-JDR-1 残差模型分布偏移失准(补偿上界 δ_max+超界退整形-only);R-JDR-2 整形过强伤节奏(分相强度+仿真 A/B 门);R-PIP-1 背景聚类标签噪声(多聚类一致性+人工抽检);R-PIP-2 GRL 损伤任务特征(λ_s 调度+任务损失回退门);R-IVE-1 指令解析覆盖不全(官方模板+keyword 退路);R-C-1 EEDC 力代理重设计延期(E78b 补验证)(全表见产物区 §8)。
+**I-52 HRS (Human-interference-aware Recovery & Step-credit,人机干扰感知恢复与分步得分账本)** [P1]
+- **动机**:P-97~P-102;F156(每任务 score_steps 与权重)、F157(32/32 官方两阶段干扰规范、三型分类)、F159(干扰规范官网不渲染=可独占的先验)、F160(官方两项指标=成功率+步骤分)、F161(相机标定→度量位移可测)、F162(无干扰监督数据→须零样本)、F165(TRIP/HARP/视觉预测力/HSR-Force/PhaForce 六条原语)、F166(无人公开抗干扰成绩)。
+- **与现有方案的差异**:vs HARP-Bench/Tripwire——它们是**通用人-机共域基准与通用绊线**,优化成功率与安全;本方案用**官方公布的、任务级的干扰规格**替换通用人检测,并额外优化**分步得分**(部分分下的序贯决策),这是 HARP/TRIP 未处理的维度;vs 全栈既有触发器——首次引入**「已完成子目标被撤销」**这一失败模式(P-99)与步骤级账本(P-100);vs 「自主导航」通用路线——明确收缩为**桌面域度量相对重定位 + 主动重观测**(P-101),不做建图;vs R27 EEDC 力估计——把 C-1 的双通道修正升格为独立、可标定、带不确定度门的代理力模块 SFC,默认旁挂;vs R26 IDX 因子链——新增「干扰型」触发器子类型(继承 R27 四子类型与 R28 执行型之上的第五/第六型)。
+- **技术可行性**:HIT=官方 JSON 模板解析(零模型)+几何/外观零样本检测(小模型可,亦可用 CPU 光流)+合成扰动标定阈值,无需任何大模型训练;LRE=标定立体三角化(闭式解,CPU,亚毫秒)+模板/特征重检测(可用冻结特征)+有界重接近(解析或学习型 IK 代理);SFC=三通道小模型(<5M)+弱监督标定(插拔类回合的成功/失败标签)+不确定度估计(深度集成或解析方差),先例 2610.04741/2609.03889/2603.08342;GCL=步骤级信念更新 + 期望分 DP,纯数值计算(<0.5ms);四模块全部复用既有接口(F150 metadata/契约不变),不新增动作键、不改 chunk 结构。
+- **所需资源**:数据=官方 32 任务全集(33,276 episodes,F162)+合成扰动集(对数据集帧做几何 warp: 平移/遮挡/回退,自动生成)+弱监督子集(T05/T10/T12/T14/T19/T26/T27 插拔拧转类回合);算力=E85–E88 合计约 **4.0 GPU·天**(E85 1.0 + E86 0.5 + E87 1.0 + E88 1.5),略高于 R28(3.5)但其中 1.5 天是影子部署;接口=PolicyService 不变,metadata 不变,HIT/LRE/SFC/GCL 状态按 port/episode 隔离;模型增量=检测小模型(<10M)+代理力模型(<5M)+冻结特征提取器(复用主干),推理时 +<15M。
+- **落地步骤**:S1 合成扰动集生成 + HIT 阈值标定(E85)→S2 标定立体度量位移验证与方向分类(E86)→S3 SFC 弱监督标定与不确定度门标定(E87)→S4 GCL 步骤判据与账本回放评测(随 E85)→S5 全栈影子部署 + 48h 压测(E88)→S6 真机扰动试验(需官方测试时段,不通过则保留 E85–E88 影子结论)→S7 RTC WCET 以 HRS 实测更新。
+- **风险**:R-HIT-1 误报率高拖慢节奏(阶段条件化阈值 + 合成扰动标定 τ;退:只保留回退型检测);R-HIT-2 无监督导致检测不可靠(几何通道为主、外观仅辅证;退:只做「已抓物体位移异常」);R-LRE-1 立体深度噪声(退化单目自标定 + 仅用方向);R-LRE-2 base 微位移越界(严格限幅 + 仅任务允许时启用);R-SFC-1 代理力无标定致限力过保守(弱监督 + 不确定门;退:关闭限幅);R-SFC-2 对外夸大「力觉」(写作规范:一律称代理力);R-GCL-1 步骤判据错误误导账本(每步独立轻量判别器 + 抽检;退:仅在已知回退型干扰时重试);R-SCOPE-1 范围蔓延到全场导航(定义层封死);R-C-3/C-4 见纠错登记(全表见产物区 §8)。
 
-## 4. 新增假设(A100–A105,接 R27 的 A1–A99)
+## 4. 新增假设(A106–A111,接 R28 的 A1–A105)
 
 | 假设 | 内容 | 置信 | 闸门 | 失败退路 |
 |---|---|---|---|---|
-| **A100** | JDR 有效:残差+整形使仿真执行跟踪误差 MAE<0.02rad、jerk p99 降 50%、成功率不降且精细对准任务 +5pp;返回动作统计异常计数降 30%(可信度分) | 高(解析整形+小模型;先例充分) | E81 | 补偿关闭仅保留整形;整形退速率限幅 |
-| **A101** | PIP 有效:GRL 纯化后对抗者背景恢复精度≤chance+5%;仿真背景泛化轴成功率相对基线 +10pp;未见物品轴不降 | 中(方法先例充分,VLA 域无先例=双刃) | E82 | λ_s→0 退普通训练;保留 MIA 证书仅作诊断 |
-| **A102** | MIA 证书单调性:训练/留出损失差与泛化差距在任务级相关(Spearman>0.6),证书阈值可在验证任务上标定 | 中(MIA 在 LLM 域先例;VLA 域迁移待验) | E82 | 证书降级为监控指标不作闸门 |
-| **A103** | IVE 有效:32 任务指令模板解析覆盖 100%;LTM 双键(语言×场景)使命中率较单键 +15pp;IDX 失败原因可读化不增延迟 | 高(官方模板+规则解析) | E83 | 解析失败退 keyword 匹配;命名空间退单键 |
-| **A104** | 全栈兼容:JIP 并入后十层链单调不劣化;JDR <1.5ms/步、IVE/PIP in-loop=0ms;契约(F150)不变;WCET 更新后 C_i 更紧 | 高(结构性质) | E81/E84 | 任意模块独立开关回退,链结构不变 |
-| **A105** | 系统级增益:JIP 使「可信度分+背景轴+精细执行」三评分机制相对 R27 SER 基线系统级 +8pp(成功率加权和) | 中(集成风险;需 E84 实机影子验证) | E84 | 保留 R27 SER 基线,JIP 逐模块降级 |
+| **A106** | HIT 有效:在合成位移/回退扰动集上检出 AUROC>0.85,每步误报率<5%;阶段条件化先验使「回退型」召回显著高于「位移型」(专职绊线优于通用绊线) | 中(几何通道有标定支撑,外观通道无监督;TRIP 先例证明范式可行) | E85 | 阈值上调至保守;退:仅保留回退型检测 + 已抓物体位移异常 |
+| **A107** | GCL 有效:干扰条件下加权步骤分相对「总是重试」与「总是跳过」两基线 **+8pp**,且 episode 成功率不降(部分分与成功的折中不冲突) | 中高(决策逻辑可直接在合成扰动上回放验证) | E85 | 退:仅在已知回退型干扰时重试,不做 DP 决策 |
+| **A108** | LRE 有效:标定立体跨帧横向位移误差中位数<15mm @0.5m、方向分类准确率>90%;主动重观测后目标重定位成功率>85%(若 cam_*_high 与数据集 head_stereo 对应不成立,则退单目自标定,方向分类不变) | 中(标定已知;相机对应关系为工作假设,须 E86 验证) | E86 | 退:仅用单目相对位移 + 方向,放弃度量绝对值 |
+| **A109** | SFC 有效:弱监督下代理力对「接触发生/滑移」的 AUROC>0.75;不确定门开启后限力插入类任务成功率 +5pp 且误限幅<10%;门关闭时系统行为与 R28 基线逐位一致 | 中(先例充分,本赛条件不同:Fin Ray → Dex1 刚性夹爪,形变信号更弱) | E87 | 退:关闭限幅,仅保留滑移检测作为诊断因子 |
+| **A110** | 集成兼容:HRS 并入后十层链单调不劣化;HIT+LRE+SFC+GCL 合计 in-loop <3ms/步;F150 契约不变、动作统计规律不劣化;WCET 更新后 C_i 仍可行 | 高(结构性质 + 纯数值模块为主) | E88 | 各模块独立开关回退,链结构不变 |
+| **A111** | 系统级增益:相对 R28 JIP 基线,在「含人为干扰的评测条件」下系统级指标(成功率与加权步骤分的加权和) **+8pp** | 中(集成风险;干扰条件在真机上不可完全复现) | E88 | 保留 R28 JIP 基线,HRS 逐模块降级 |
 
-> 继承:A1–A99 按 R27 闸门继续;R28 只叠加 A100–A105。
+> 继承:A1–A105 按 R28 闸门继续;R29 只叠加 A106–A111。
 
-## 5. 下轮计划(E81–E84 执行感知层、表征纯化、语言化评审、影子部署)
+## 5. 下轮计划(E85–E88 干扰检测、度量重定位、代理力标定、影子部署)
 
-1. **E81 JDR 离线训练与证书(1.0 GPU·天)**:32k 位置序列训练残差模型(逐臂 MLP/GRU,输入=堆叠位置差分+命令 chunk);命令整形器实现(逐关节 v/a/jerk 限幅+夹爪速率+首步残差补偿,补偿上界 δ_max);数据集回放+仿真 8 任务 A/B(整形 on/off、补偿 on/off);证书:跟踪 MAE<0.02rad、jerk p99↓50%、成功率不降、动作统计异常↓30%;RTC C_i 实测更新;入版本 hash。
-2. **E82 PIP 纯化训练与证书(1.5 GPU·天)**:背景聚类标注(高相机帧掩物体→K-means K=64,人工抽检 500 帧);GRL 对抗头微调视觉 trunk(λ_s 调度:先任务收敛后升对抗);DP 特征噪声+跨场景 mixup 扫描;MIA 证书(训练/留出损失差,任务级 Spearman 标定);仿真五泛化评测(重点背景轴+未见物品轴);证书:对抗恢复≤chance+5%、背景轴+10pp、任务损失回退<2%;入版本 hash。
-3. **E83 IVE 语言化评审(0.5 GPU·天)**:32 任务指令模板解析(覆盖 100% 门);LTM 双键命名空间检索回放评测(命中率+15pp 门);IDX 失败原因模板化输出;TTS 冻结决议文档化(零评分依据=F150);in-loop 延迟=0 验证;入版本 hash。
-4. **E84 全栈影子部署(0.5 GPU·天)**:JDR+PIP+IVE 全栈 2 任务×10 次×5 泛化影子运行;48h 压测;执行因子误报<5%;平滑度 p99 无劣化;主干哈希不变(调制器除外,继承 R27 合规规则);WCET 更新;E79/E80(R27)对照;入版本 hash。
-5. **规则/数据**:手册后六章渲染不可得(继续人工/监控);leaderboard/runs 每轮核查(F152);T00 得分点细节待人工查看后回填;背景聚类标注脚本与残差训练脚本自建。
-6. **资源**:E81–E84 合计约 **3.5 GPU·天**,两周内可完成(较 R27 减半)。
+1. **E85 HIT+GCL 离线与合成扰动实验(1.0 GPU·天)**:从数据集帧自动生成合成扰动集(图像域平移/遮挡/移除/状态回退,按官方 `human_1/human_4` 语义分层生成,每任务 ≥200 条);HIT 检测器训练(几何+外观,零大模型)+阈值按误报率标定;GCL 步骤判据(每步一个轻量判别器,复用冻结特征)+账本回放;对照基线:无 tripwire / 通用绊线(TRIP 式「检测到人」)/ 总是重试 / 总是跳过;证书:AUROC>0.85、误报<5%/步、加权步骤分 +8pp、成功率不降;入版本 hash。
+2. **E86 LRE 度量位移与主动重观测验证(0.5 GPU·天)**:用数据集 head_stereo 帧做标定三角化自检(与官方外参比对,残差 <2%);合成平移扫描(±1–10cm,六方向)测位移误差与方向分类;验证 cam_*_high 与数据集头显相机的对应关系(若不成立→改单目自标定方案并记录);主动重观测序列(wrist/头部微幅扫描)下目标重定位成功率;证书:横向位移误差中位数<15mm、方向准确率>90%、重定位>85%;入版本 hash。
+3. **E87 SFC 代理力弱监督标定(1.0 GPU·天)**:从 T05/T10/T12/T14/T19/T26/T27 回合取成功/失败弱标签;三通道(wrist 视觉接触区残差、R28 ε_act 执行残差、动作-观测不一致)→ 代理力 f̂ 与不确定度 σ̂;阈值与门限标定;对照:单通道消融、2610.04741 式视觉法移植、2609.03889 式残差法移植;证书:AUROC>0.75、门关时与基线逐位一致、误限幅<10%;入版本 hash。
+4. **E88 全栈影子部署(1.5 GPU·天)**:HRS 四模块全栈 2 任务×10 次×5 泛化影子运行(含合成扰动注入);48h 压测;误报/漏报统计;步骤分账本一致性人工抽检 200 条;主干哈希不变;WCET 更新;E81–E84(R28)对照;证书:系统级 +8pp、十层链单调不劣化、契约不变、48h 无安全违规;入版本 hash。
+5. **规则/数据**:leaderboard/runs 每轮核查(F152/F166);官网任务卡渲染缺陷(F159 键名不一致)暂不反馈官方、仅自用资产;T00 得分点细节待人工查看后回填;官方干扰规范 JSON 落地为仓库内 `task_generalization.json`(自动抓取脚本 + 版本 hash),作为 P0 级静态资产。
+6. **资源**:E85–E88 合计约 **4.0 GPU·天**,两周内可完成;无新增硬件依赖;真机扰动试验(需官方测试时段)排在 E88 之后,不阻塞主线。
 
 ## 6. 本轮最大风险
 
-**一句话**:PIP 的「抹信息」与「学任务」存在张力——GRL 过强会连物体/接触特征一起抹掉(任务损失回退),且背景聚类标签的噪声会传导为错误的纯化目标;JDR 的残差补偿在部署分布偏移下可能失准(超界退整形-only 已设);MIA 证书在 VLA 上的单调性未经证实(先例全在 LLM/扩散域)。**可观测前兆**:E81 残差模型在留出任务上 MAE>0.05rad;整形后仿真成功率下降>1pp;E82 任务损失回退>2% 或对抗恢复精度仍>60%;E83 指令解析覆盖<100% 或 LTM 命中率无增益;E84 执行因子误报>5%。退路:JDR 退速率限幅;PIP λ_s→0 退普通训练、MIA 降级为监控;IVE 退 keyword 匹配;最终 R27 SER+R25 RTC 兜底。
+**一句话**:本轮把赌注押在「**官方公开但无人渲染的干扰规格 + 官方分步得分结构**」这两份可验证元数据上,最大风险是 **HIT 检测器在没有监督数据的条件下误报率过高**(每步 <5% 是硬门),高频误报会不断打断动作块、直接损伤成功率与「动作统计规律」可信度分;其次是 **A108 的相机对应关系假设不成立**(README 只称「上方左/右相机」,与数据集 head_stereo 的对应未获官方确认),若不成立,度量位移精度从 ~2mm 退化到相对估计,方向分类仍可用但绝对距离不可用;再次是 **SFC 的信号强度不足**(Fin Ray 柔性夹爪的形变信号强,Dex1 刚性夹爪弱),代理力可能只能做滑移诊断而做不了限力插入。**可观测前兆**:E85 误报>5%/步或 AUROC<0.8;E86 标定自检残差>2% 或相机对应不成立;E87 门关闭时行为与基线不一致(说明存在隐性耦合);E88 系统级增益<+3pp。**退路**:HIT 收缩为「仅回退型干扰检测 + 已抓物体位移异常」;LRE 退为单目方向性重定位;SFC 仅作诊断因子不参与限幅;GCL 退为「仅在已知回退型时重试当前步」;最终以 R28 JIP + R27 SER + R25 RTC 为兜底基线。
 <!-- IDEA:END -->
