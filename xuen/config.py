@@ -530,6 +530,6 @@ def _parse_workspace(value: Any) -> str:
 
     """
     if isinstance(value, (list, dict)):
-         raise ValueError("workspace")
+        raise ValueError("workspace")
     _reject_non_text(value, "workspace")
     return str(value).strip()
