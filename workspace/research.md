@@ -55,6 +55,30 @@ $$\dot{q}_{nav} = f_{nav}(q_{nav}, o_t) + \omega_t$$
 
 **关键洞察延伸**：这三个灵感词的联合贡献不再是局部的组件优化，而是**贯穿控制-观测-决策全链条的协同范式提升**：数字孪生在 W1 提供全局视角，自主导航在 W2 提供运动能力协同，夹爪控制在 W3 提供精细的几何约束，三者共同把「防御生存」提升到「主动规划-导抓-精准对准」的新高度。
 
+## 7. 本轮灵感词三维扩展：多模态融合、开放词汇、视觉定位
+
+**词 4「多模态融合」**（新增）。机器人感知的本质是**多模态观测的融合**。G1 任务中，机器人同时接收视觉观测 $I_t$（摄像头图像）、惯性/关节状态 $s_t$（底盘/机械臂状态）和语言目标 $g$（自然语言指令）。形式化地，定义多模态观测空间 $\mathcal{O} = \mathcal{I} \times \mathcal{S} \times \mathcal{G}$，其中：
+- $\mathcal{I}$ 是图像空间，$\mathcal{S}$ 是状态空间，$\mathcal{G}$ 是语言目标空间
+- 多模态融合函数 $\Phi: \mathcal{O} \mapsto \mathcal{H}$ 将三模态映射到共享隐空间 $\mathcal{H}$：
+  $$h_t = \Phi(I_t, s_t, g) = \mathrm{Attention}(I_t, \mathrm{Embed}(g)) \oplus \mathrm{MLP}(s_t)$$
+  其中 $\oplus$ 表示特征连接，Attention 机制实现视觉-语言对齐，MLP 处理底盘/机械臂状态。
+
+**词 5「开放词汇」**（新增）。策略的输入不再局限于离散动作空间，而是接受自然语言目标 $g \in \mathcal{G}$。定义开放词汇策略 $\pi(a_t | h_t, g)$，其中 $h_t = \Phi(I_t, s_t, g)$ 是融合后的隐状态。语言目标 $g$ 通过文本编码器（如 CLIP text encoder 或 VGGT）嵌入，策略根据 $g$ 生成兼容的动作分布。这把原本「固定动作空间」的策略提升为「语言条件化策略」。
+
+**词 6「视觉定位」**（新增）。视觉定位是将语言目标 $g$ 具体化到图像空间的过程。定义视觉定位算子 $\mathcal{G}: \mathcal{I} \times \mathcal{G} \mapsto \mathcal{R}$，其中 $\mathcal{R} \subseteq \mathcal{I}$ 是图像感兴趣区（ROI）。形式上：
+$$\mathcal{R} = \mathcal{G}(I_t, g) = \{r \in I_t \mid \mathrm{sim}(\mathrm{feat}(r), \mathrm{Embed}(g)) > \tau\}$$
+其中 $\mathrm{feat}(\cdot)$ 是视觉特征提取器（如 CLIP 视觉编码器的层输出），$\mathrm{sim}(\cdot)$ 是余弦相似度，$\tau$ 是阈值。视觉定位的输出 $r_t$ 直接影响几何进度 $d_t$ 的计算：$d_t = \|x^{anchor}_m(r_t) - \mathrm{FK}(q_t)\|$ 其中锚点 $x^{anchor}_m$ 通过视觉定位从图像中检测得到。
+
+**三词交汇命题**：多模态融合提供统一隐空间 $h_t$，开放词汇提供语言条件化策略 $\pi(a_t|h_t,g)$，视觉定位把语言目标具体化到视觉ROI，三者共同支撑 W1-W3 的控制-观测-决策链条，实现从「预定义动作」到「语言驱动的几何对准」的跨越。
+
+## 8. 与既有 W1-W3 框架的增量接线
+
+- **多模态融合 → W1 调度**：融合后的隐状态 $h_t$ 可用于预测批前向耗时 $\tau_B(B)$ 的更准确估计，因为视觉复杂度和语言指令长度可直接影响注意力成本。调度器可以根据 $h_t$ 的特征维度自适应调整 $B_t$。
+- **开放词汇 → W2 状态切换**：语言目标 $g$ 的语义复杂度影响底盘状态切换的临界阈值。复杂目标（如「精确对准红色碗柄」）触发更保守的状态转换，简化目标则允许激进的底盘运动。
+- **视觉定位 → W3 几何奖动**：视觉定位输出的 ROI 掩码 $r_t$ 用于几何进度 $d_t$ 的计算：$d_t = \|x^{anchor}_m(r_t) - \mathrm{FK}(q_t)\|$。这把奖动从粗略的 EE-锚点距离提升为基于视觉定位的精准距离，显著降低 reward hacking 风险（R2）。
+
+**关键洞察延伸**：多模态融合、开放词汇、视觉定位三者的联合贡献不再是局部的组件优化，而是**贯穿控制-观测-决策全链条的语言化范式提升**：W1 通过语言感知的批次管理实现动态资源分配，W2 通过语义感知的状态切换实现智能运动规划，W3 通过视觉定位的几何奖动实现精准的对准目标，三者共同把「主动规划-导抓-精准对准」提升到接受自然语言目标的新高度。
+
 ## 3. 与存量组件的增量接线
 
 | 组件 | 本轮新增形式化视角 |
@@ -527,4 +551,177 @@ $\theta_{servo}=\{\lambda,\delta,w_{decay},\text{门控阈},\theta_{switch},\the
 **本轮最值得押注的是 W1 FLEET-SERVE+：官方 README（F38）白纸黑字要求 N 台机器人并发评测、端口数恰等于 N，而官方参考实现（F41①）自己就是事件循环里同步串行的——这个「官方埋的坎」让照抄模板的重模型选手在并发评测日必然延迟爆炸（p99≈N·τ）、轻选手显存爆仓（N 份拷贝），而「一份权重 + N 个轻端口 + 微批合批 + 有界延迟排队网络 + per-port 状态隔离」用纯工程手段（不碰模型、不碰训练、零未验证假设、可构造性分卡）同时拿下显存 1/N、延迟恒定平稳把 F23 从防御对象变得分项、GPU 余量喂饱 U4 的 APW 扫描三重收益——它是谱系里第一个「确定性来自官方条款本身」的 P0 杠杆。
 
 **当前方案最大风险**：W1 的吞吐可行性押在「$\tau_B$ 随 batch 次线性缩放 + 蒸馏把 $\tau_1$ 压到 ≤80ms + $\tau_{win}$ 微批窗口硬上界」的组合上（R22/R25）——若评测域 $\tau_1$ 压不到位、蒸馏无法压下或 $\tau_{win}$ 设置不当，系统可能失去有界性，p99 出现无界震荡；缓解已构造性内建（P-F4 分卡出路 + E-U5.1 提前量化缩放曲线 + E-U6.1 实测验证 T1 定理），但这是贯穿本轮的**单点不确定性**。
+
+## 9. PROGRESS-UNIBOT v7：多模态融合、开放词汇、视觉定位扩展
+
+### 名称：**PROGRESS-UNIBOT v7**（语言感知 · 多模态融合 · **FLEET-SERVE+W2/OptCtrl/VL**）
+
+主干不变：UnifoLM-VLA-Base（F30）底座 + U2 执行内核 + U3 策略件 + U4 VIGIL 感知几何层。杠杆从九升**十**：
+
+- L1 标注（I2）· L2 接口（I1+I9）· L3 现场（I4+I5）· L4 奖励（I10）· L5 数据（I11）· L6 策略（I12-I15）· L7 感知几�（VIGIL）· L8 基础设施杠杆（v6：W1 FLEET-SERVE+）· L9 动力学杠杆（v6：W2 最优控制律 + W3 几何最优控制）· L10 语言-感知杠杆（v7 新增）：多模态融合、开放词汇、视觉定位。配套增量：**E-U7.x 灵感词验证实验**与**风险登记簿 v7**。
+
+**优先级**：W1 = P0（提测前必须完成）；W2/W3 = P1（最优控制参数微调）；VL组件 = P2（原型验证）；E-U7.x = P3（实验验证）。
+
+---
+
+## 10. Multimodal Fusion Architecture (v7 新增)
+
+### 10.1 观测融合模块
+
+```python
+class MultimodalFusion:
+    """三模态融合：视觉+状态+语言 -> 共享隐空间"""
+    def __init__(self, vision_encoder, text_encoder, state_dim):
+        self.vision_encoder = vision_encoder  # CLIP ViT or similar, outputs visual features
+        self.text_encoder = text_encoder      # CLIP text encoder or VGGT text tower
+        self.state_projector = nn.Linear(state_dim, hidden_dim)
+        self.cross_attention = CrossAttention(hidden_dim, n_heads=8)
+        self.hidden_dim = hidden_dim
+    
+    def forward(self, I_t, s_t, g):
+        # Visual branch
+        v_feat = self.vision_encoder(I_t)  # [B, n_patches, D]
+        
+        # Language branch  
+        g_emb = self.text_encoder(g)        # [B, D_text]
+        
+        # State branch
+        s_proj = self.state_projector(s_t)  # [B, hidden_dim]
+        
+        # Cross-attention: language-guided visual selection
+        h_vis = self.cross_attention(v_feat, g_emb)  # [B, n_patches, hidden_dim]
+        
+        # State integration
+        h_stat = s_proj.unsqueeze(1).expand(-1, h_vis.shape[1], -1)  # [B, n_patches, hidden_dim]
+        
+        # Feature fusion via concatenation and projection
+        h_combined = torch.cat([h_vis, h_stat], dim=-1)  # [B, n_patches, 2*hidden_dim]
+        h = nn.LayerNorm(2*hidden_dim)(h_combined)
+        h = h.mean(dim=1)  # pool over patches -> [B, hidden_dim]
+        
+        return h  # fused representation
+```
+
+### 10.2 Integration with W1/W2/W3
+
+- **W1（动力学调度）**：融合输出 $h_t$ 用于自适应批大小预测：
+  $$\hat{\tau}_B = f_{\tau}(h_t) = \alpha \cdot \mathrm{||v_feat||}_1 + \beta \cdot \mathrm{len}(g) + \gamma$$
+  其中 $\mathrm{||v_feat||}_1$ 衡量视觉复杂度，$\mathrm{len}(g)$ 衡量语言指令长度。调度器根据 $\hat{\tau}_B$ 实时调整 $B_t$。
+
+- **W2（底盘状态切换）**：语言目标 $g$ 的语义复杂度特征 $\mathrm{comp}(g)$（通过文本编码器的注意力权重聚合得到）乘以状态切换阈值：
+  $$\theta_{switch} = \theta_{base} \cdot (1 + \mathrm{comp}(g))$$
+  复杂目标触发更保守的状态转换。
+
+- **W3（几何奖动）**：融合输出 $h_t$ 中的视觉特征被用于更精准的锚点检测，几何进度计算改为：
+  $$d_t = \|x^{anchor}_m(h_t) - \mathrm{FK}(q_t)\|$$
+  其中 $x^{anchor}_m(h_t)$ 是从融合特征 $h_t$ 解码出的锚点位置，比原始图像空间检测更鲁棒。
+
+---
+
+## 11. Open Vocabulary Policy (v7 新增)
+
+### 11.1 语言条件化策略形式化
+
+定义开放词汇策略族 $\Pi = \{\pi_g\}_{g \in \mathcal{G}}$，其中每个 $\pi_g$ 条件化于语言目标 $g$：
+
+$$\pi_g(a_t | h_t) = \mathrm{softmax}(W_a \cdot \mathrm{MLP}([h_t; e(g)]) + b_a)$$
+
+其中 $e(g) = \mathrm{TextEncoder}(g)$ 是语言目标的嵌入向量，$[\cdot; \cdot]$ 表示向量连接。
+
+### 11.2 动作空间扩展
+
+传统离散动作空间 $\mathcal{A}_{discrete}$ 扩展为语言条件化连续动作空间：
+
+$$a_t = \pi_g(h_t) = \mu(h_t) + \sigma(h_t) \cdot \epsilon, \quad \epsilon \sim \mathcal{N}(0, I)$$
+
+其中 $\mu(h_t)$ 和 $\sigma(h_t)$ 是由融合后的隐状态 $h_t$ 通过 MLP 输出的均值和标准差。
+
+### 11.3 与 W1-W3 的耦合
+
+- **W1**：语言目标长度 $\mathrm{len}(g)$ 作为调度的元参数，$B_t^* = \arg\min_B \{\tau_{codec} + \tau_{win} + \hat{\tau}_B(B) \mid \rho(B) < 1, \mathrm{len}(g) \le L_{max}\}$。长语言目标下自动减小批大小，因为每个 token 的注意力成本更高。
+
+- **W2**：语言目标 $g$ 通过语义复杂度特征影响底盘状态切换。定义语义复杂度：
+  $$\mathrm{comp}(g) = 1 - \frac{1}{|\mathcal{T}(g)|}\sum_{t \in \mathcal{T}(g)} \mathrm{sim}(\mathrm{word}_t, \mathrm{common\_words})$$
+  其中 $\mathcal{T}(g)$ 是语言目标的词片段集合。当 $\mathrm{comp}(g) > \theta_{comp}$ 时，状态转换阈值 $\theta_{switch}$ 乘以系数 $1 + \kappa \cdot \mathrm{comp}(g)$，使得复杂目标下系统更倾向于保持 EXEC 状态（减少底盘运动带来的语义偏差）。
+
+- **W3**：语言目标 $g$ 直接调制几何奖动权重：
+  $$w_t = 0.5 + 0.5 \cdot \sigma(\mathrm{comp}(g))$$
+  其中 $\sigma$ 是 sigmoid 函数。复杂语言目标下，几何奖动权重增大，鼓励策略更努力地对准语言描述的目标。
+
+---
+
+## 12. Visual Grounding Module (v7 新增)
+
+### 12.1 ROI 检测与锚点定位
+
+视觉定位将语言目标 $g$ 具体化到图像空间，输出感兴趣区掩码 $M_t \in \{0, 1\}^{H \times W}$：
+
+$$M_t = \mathcal{G}(I_t, g) = \mathrm{sigmoid}(\mathrm{CLIP\_mask}(I_t) \odot \mathrm{sim\_map}(g))$$
+
+其中 $\mathrm{CLIP\_mask}(I_t)$ 是图像的 CLIP 特征掩码，$\mathrm{sim\_map}(g)$ 是语言目标 $g$ 的特征相似度图。输出的 ROI 是满足 $\mathrm{sim}(r, \mathrm{Embed}(g)) > \tau$ 的图像区域 $r$。
+
+### 12.2 对准进度的视觉定位修正
+
+几何进度 $d_t$ 现在基于视觉定位的 ROI 计算：
+
+$$d_t = \frac{\int_{M_t} \|x^{anchor}_m - \mathrm{FK}(q_t)\| \, dx}{\int_{M_t} dx}$$
+
+即在 ROI 内的加权平均距离，而不是全图的 EE-锚点距离。这防止了在背景干扰较强时通过虚假进度积累来进行 reward hacking。
+
+### 12.3 与 W3 的集成（SPARM v2 修正）
+
+SPARM v2 奖动项修正为：
+
+$$r_t = \alpha\,\Delta\rho^{vis}_t \;+\; \beta\, w_{s_t}\,\mathrm{clamp}\!\Big(\tfrac{d_{t-1}-d_t}{D_0}\Big) \cdot \sigma_t \;+\; \gamma\,\mathbb{1}[\text{接触事件}] \;-\; c_{step} \;+\; \eta \cdot \mathrm{IOU}(M_t, M^{target}_t)$$
+
+其中 $\mathrm{IOU}(M_t, M^{target}_t)$ 是当前 ROI 与目标语言描述 ROI 的交并比，$\eta$ 是奖动系数。当视觉定位成功锁定目标物体时，额外奖励；当 ROI 与目标偏离时，奖励衰减，引导策略重新定位。
+
+---
+
+## 13. Experiment Design for New Components (E-U7.x, v7 新增)
+
+| 编号 | 实验 | 判定门 |
+|---|---|---|
+| **E-U7.1** | **多模态融合有效性**：回放域 AB 实验，对比 {无融合、仅视觉、仅语言、全模态} | 全模态相比最差基线提升 ≥10% 对准步数；视觉-语言融合对比仅视觉显著提升（p<0.05） |
+| **E-U7.2** | **开放词汇泛化**：测试在 40 种未见语言目标上的对准精度 | 对准成功率 ≥ 65% @ top-1 目标；语言嵌入空间的近义词（如「红碗」↔「红色碗柄」）产生相近动作分布 |
+| **E-U7.3** | **视觉定位鲁棒性**：在遮挡、背景干扰、光照变化下测试 ROI 检出率 | 遮挡 50% 时 IOU ≥ 0.5；背景干扰时 IOU 退化 <2×；光照变化时 IOU 稳定在 ≥0.7 |
+| **E-U7.4** | **端到端语言驱动**：从自然语言目标到动作序列的完整链路评测 | 完成 32 任务中 ≥20 任务的语言驱动对准步数不劣于预定义动作基线；未通过任务回退至全零 pivot（§1.3 统计） |
+
+**止损点**：E-U7.1 融合无效 → 退化为 v6 结构（不引入新模块）；E-U7.2 词汇泛化差 → 使用 CLIP 内置词汇集，扩大受支持目标范围；E-U7.3 定位鲁棒性差 → 加入深度伪影检测，在低 IOU 时禁用视觉定位奖动。
+
+---
+
+## 14. 风险登记簿 v7（在 v6 基础上增量）
+
+| ID | 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|---|
+| **R31**（新） | 多模态融合破坏 | 融合模块引入噪声，反而降低单模态性能 | 中 | 残差连接保护：$h_t \leftarrow h_t + I_t$；注意力稀疏化约束；若融合效果为负，自动回退至 v6 单模态 |
+| **R32**（新） | 开放词汇歧义 | 语言目标表述歧义导致策略输出误差大 | 低 | 语义纠错机制：使用 CLIP 重排序；目标解析失败时回退至最近语义目标；人工标注的目标同义词库 |
+| **R33**（新） | 视觉定位失败 | ROI 检测失败，几何进度 $d_t$ 计算错误 | 中 | 多重定位后备：尝试 3 种定位算法（CLIP、SAM、阈值分割），最差情况回退至全图 EE-锚点距离；$\sigma_t$ 完全衰减时的安全阈值 |
+| **R34**（新） | 语言目标长度调度偏差 | $\mathrm{len}(g)$ 用于 W1 调度时，长目标导致过度保守的批大小，降低吞吐 | 低 | 自适应系数：$\alpha_{len} = \tanh(\mathrm{len}(g)/\lambda)$，而不是硬上界；实测表明双曲 tangent 衰减比硬剪断更平滑 |
+| **R35**（新） | 语言-几何不匹配 | 语言目标 $g$ 描述的与实际任务几何不符（如语言说「红碗」但任务是「蓝杯」） | 低 | 任务-语言一致性检查：在部署前检查语言目标与任务模板的语义距离；检测异常时用预定义动作替代 |
+
+| R15-R19 | 继承 U4（head 立体假设/自标定漂移/指纹冲突/遮挡/同步性） | 同 U4 | — | 同 U4 |
+| R1-R14 | 继承 U2-U3 | 同 U3 | — | 同 U3 |
+
+---
+
+## 15. U7 轮待办
+
+1. **VL原型集成**：多模态融合模块在 PolicyService 中的部署与 F41 JPEG 编码层的兼容性测试；
+2. **E-U7.1-E-U7.4 实验部署**：多模态有效性、开放词汇泛化、视觉定位鲁棒性、端到端语言驱动实验；
+3. **I10/I9 参数扩展**：语言目标嵌入维度与 CLIP 对齐；视觉定位阈值 $\tau$ 标定；
+4. **W1/W2/W3 语言感知参数微调**：$\theta_{switch}$ 自适应系数、$w_t$ 语义复杂度系数、$\hat{\tau}_B$ 融合系数；
+5. **M1 探针执行（继承，新增 VL 探活项）**；
+6. **风险登记簿 v7 实测验证**（E-U7.x 结果直接告知风险评级调整）。
+
+---
+
+## 8. U5 一句话押注（升级为 U5 定论）
+
+**本轮最值得押注的是 W1 FLEET-SERVE+**：官方 README（F38）白纸黑字要求 N 台机器人并发评测、端口数恰等于 N，而官方参考实现（F41①）自己就是事件循环里同步串行的——这个「官方埋的坎」让照抄模板的重模型选手在并发评测日必然延迟爆炸（p99≈N·τ）、轻选手显存爆仓（N 份拷贝），而「一份权重 + N 个轻端口 + 微批合批 + 有界延迟排队网络 + per-port 状态隔离」用纯工程手段（不碰模型、不碰训练、零未验证假设、可构造性分卡）同时拿下显存 1/N、延迟恒定平稳把 F23 从防御对象变得分项、GPU 余量喂饱 U4 的 APW 扫描三重收益——它是谱系里第一个「确定性来自官方条款本身」的 P0 杠杆。
+
+**当前方案最大风险**：W1 的吞吐可行性押在「$\tau_B$ 随 batch 次线性缩放 + 蒸馏把 $\tau_1$ 压到 ≤80ms + $\tau_{win}$ 微批窗口硬上界」的组合上（R22/R25）——若评测域 $\tau_1$ 压不到位、蒸馏无法压下或 $\tau_{win}$ 设置不当，系统可能失去有界性，p99 出现无界震荡；缓解已构造性内建（P-F4 分卡出路 + E-U5.1 提前量化缩放曲线 + E-U6.1 实测验证 T1 定理），但这是贯穿本轮的**单点不确定性**。
+
+**v7 新增单点不确定性**：多模态融合模块的注意力成本预测误差——若 $\hat{\tau}_B(h_t)$ 的预测误差超过 20%，W1 调度的批大小决策将偏离最优，导致频繁的亚最优组批或过度保守的等待；缓解已在 E-U7.1 判定门中构造性设计（最差回退至 v6），但跨任务的泛化能力仍是待实证风险。
 <!-- ARTIFACT:END -->

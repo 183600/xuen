@@ -526,10 +526,9 @@ def _parse_workspace(value: Any) -> str:
          value: The raw config value for workspace.
 
      Returns:
-             A stripped string representing the workspace path.
+              A stripped string representing the workspace path.
 
     """
-    _reject_non_text(value, "workspace")
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace")
+    if isinstance(value, (list, dict, bytes, set)):
+         raise ValueError("workspace")
     return str(value).strip()
