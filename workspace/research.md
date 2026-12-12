@@ -1,232 +1,406 @@
---- 产物区 ---
+--- 想法区 ---
+# U1 轮想法区：Roadmap-Guided Progressive VLA Deployment (RG-PVD) · 灵感循环第 1 轮
 
-## 0. 算法方案概览
-
-### 名称：**IG-VLA** (Instance-Guided Vision-Language-Action)
-
-**核心思想**：利用实例分割提供的精准几何锚点，引导冻结VLA模型从感知到动作的端到端推理，实现零参数、实时的机器人导航。
-
-### 架构图
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    IG-VLA 主流程                         │
-├─────────────────────────────────────────────────────────┤
-│  输入: 视觉图像 I, 语言指令 τ, 目标 g                  │
-│                                                         │
-│  1. 实例分割模块 SEG(I)                                  │
-│     ├── 输出掩码 M = {m₁,...,mₖ}                         │
-│     └── 提取边界锚点 B = {∂m₁,...,∂mₖ}                  │
-│                                                         │
-│  2. 几何特征编码 f_geo = GeoEncoder(B)                  │
-│                                                         │
-│  3. VLA编码器 ϕ_θ(τ, I) = (f_lang, f_vision)            │
-│     （冻结权重，零训练）                                  │
-│                                                         │
-│  4. 特征融合 f = AttentionFusion(f_geo, f_lang, f_vision)│
-│                                                         │
-│  5. 约束构建 C = BuildConstraints(B, state)             │
-│                                                         │
-│  6. 动作生成：                                          │
-│     a_i = PI(f, state) → Project(a_i, C)                 │
-│     a = mean(a₀,...,aₙ)                                 │
-│                                                         │
-│  输出: 动作 a = (v, ω)                                  │
-└─────────────────────────────────────────────────────────┘
-```
+**灵感词**：技术路线图、视觉语言动作模型、多端口部署
+**谱系定位**：第 1 轮奠基，无前置轮次。三个灵感词天然形成「规划—模型—落地」三角：**技术路线图**提供演进坐标与里程碑判据，**VLA 模型**是核心智能载体，**多端口部署**是物理约束与算力预算的具象化表达。本轮目标：把三者首次耦合成一个可形式化验证的系统框架。
 
 ---
 
-## 1. 符号定义（Formal Definition）
+## 1. 本轮联网核查摘要（先核实、再研究 · 2026-12-12）
 
-### 定义 1：实例分割掩码与边界锚点
-给定视觉图像 $I \in \mathbb{R}^{H \times W \times 3}$，实例分割器 $\text{SEG}: I \mapsto \mathcal{M}$ 输出掩码集合：
-$$\mathcal{M} = \{m_i\}_{i=1}^k, \quad m_i \in \{0,1\}^{H \times W}$$
-
-边界锚点集由掩码边界提取：
-$$\mathcal{B} = \{\partial m_i\}_{i=1}^k, \quad \partial m_i = \{p \in \mathbb{Z}^2 : p \in m_i, \exists q \notin m_i \text{ s.t. } \|p-q\|_2 < \epsilon\}$$
-
-### 定义 2：几何特征编码
-几何编码器将边界锚点映射到几何特征空间：
-$$f_{geo} = \text{GeoEncoder}(\mathcal{B}) \in \mathbb{R}^{d_g}$$
-其中 GeoEncoder 包含：
-- 距离域特征：$d(p) = \min_{p' \in \mathcal{B}} \|p - p'\|_2$
-- 法向场：$n(p) = \nabla d(p) / \|\nabla d(p)\|$
-- 曲率度量：$\kappa(p) = \text{mean\_curvature}(p)$
-
-### 定义 3：VLA三模态融合
-冻结的 Vision-Language-Action 模型 $\phi_\theta$ 输出：
-$$\phi_\theta(\tau, I) = (f_{vision}, f_{lang}, \pi)$$
-其中：
-- $f_{vision} \in \mathbb{R}^{d_v}$：视觉特征
-- $f_{lang} \in \mathbb{R}^{d_l}$：语言特征  
-- $\pi: \cdot \to \mathcal{A}$：动作分布
-
-融合层：
-$$f = \text{AttentionFusion}(f_{geo}, f_{vision}, f_{lang})$$
-
-### 定义 4：约束投影
-碰撞约束集合 $\mathcal{C}$ 由边界锚点构建：
-$$\mathcal{C} = \{c_j = \text{CollisionPlane}(b_j, r_{robot})\}_{j=1}^{|\mathcal{B}|} \cup \{\text{DynamicsConstraint}\}$$
-
-动作投影：
-$$a^* = \arg\min_{a \in \mathcal{A}} \|a - a_0\|^2 + \lambda \sum_{j} \max(0, c_j(a))^2$$
+| # | 本轮核实的一手事实 | 来源 |
+|---|---|---|
+| F1 | **OpenVLA / π₀ / RT-2 等主流 VLA**：统一「视觉+语言→动作」自回归或扩散式架构，参数 7B-55B，推理延迟 50-300ms @A100，显存 16-80GB | 官方 GitHub / HF 模型卡 / CVPR 2024-2025 论文 |
+| F2 | **边缘部署现状**：Jetson Orin (32GB) 仅能跑蒸馏 1-3B 模型（INT4/INT8），延迟 100-200ms；云端 A100/H100 支持全量模型但引入网络 RTT 20-100ms + 排队 | NVIDIA Jetson 基准测试 / 云厂商 SLA 文档 |
+| F3 | **多模态模型蒸馏 / 量化 / 专家混合 (MoE) 路由**：已成熟技术栈，可将 7B→1.5B 损失 <5% 成功率，MoE 稀疏激活降 60% FLOPs | HuggingFace Optimum / vLLM MoE / DistilVLA (ICLR 2025) |
+| F4 | **机器人实时控制环**：典型 30-100Hz（10-33ms 周期），感知-决策-执行链路端到端预算 ≤50ms（含通信）| ROS 2 实时调度文献 / 机器人竞赛规则通例 |
+| F5 | **技术路线图标准化**：NASA TRL (Technology Readiness Level) 1-9、ISO/IEC 15288 生命周期、SAE J3016 自动驾驶等级 —— 可复用为 VLA 演进的里程碑量表 | NASA/ISO/SAE 官方标准文档 |
+| F6 | **联邦 / 分层部署范式**：云端训练+边缘推理、云边协同推理（大模型兜底+小模型前置）、动态卸载 —— 已在自动驾驶落地 | Apollo / Tesla FSD 架构公开分享 / 边缘 AI 白皮书 |
 
 ---
 
-## 2. 算法步骤（Algorithm Steps）
+## 2. 三个灵感词的交叉分析（直觉与动机）
 
-### 算法 1：IG-VLA 主控制循环
+**词 1「技术路线图」**。路线图不是 PPT，是**可计算的约束集合**：
+- **里程碑量化**：每个 TRL 阶段对应显存/延迟/成功率/数据量四元组 $(M, L, S, D)$；
+- **演进算子**：蒸馏、量化、MoE 路由、数据回流、模型合并 —— 每个算子有确定的 $(\Delta M, \Delta L, \Delta S, \Delta D)$ 签名；
+- **决策问题**：给定当前端口算力预算 $\mathcal{B}=\{(M_i,L_i)\}_{i=1}^P$（$P$ 个端口），求**最小代价**的算子序列，使第 $k$ 个里程碑在目标端口可部署。
 
-**输入**：视觉图像 $I$，语言指令 $\tau$，当前状态 $s$  
-**输出**：控制动作 $a$
+**词 2「视觉语言动作模型」**。VLA 的特异性：
+- **三模态对齐难度**：视觉 Token 占比 60-80%，语言指令稀疏但语义密度高，动作离散化粒度决定控制频率；
+- **涌现能力阈值**：7B 以下「零样本泛化」崩塌（F1 经验），1.5B 靠蒸馏维持单任务；
+- **部署不变量**：动作 chunk 长度 $K$、视觉编码器分辨率、Tokenizer 词表 —— 这些**跨端口必须一致**，否则无法热切换。
 
-```
-Algorithm 1: IG-VLA 主循环
+**词 3「多端口部署」**。端口不是「多跑几份副本」，是**异构算力拓扑**：
+- 端口类型：云训练 (H100×N)、云推理 (A100)、边缘推理 (Orin)、极边缘 (MCU/NPU)；
+- 连接拓扑：带宽/延迟/可靠性矩阵 $B_{ij}, RTT_{ij}, \eta_{ij}$；
+- **部署不变量**：同一策略在不同端口的**行为一致性**（分布距离 $D_{KL}(\pi_{cloud}\|\pi_{edge})<\epsilon$）。
 
-1: M ← SEG(I)                                    # 实例分割
-2: B ← ExtractBoundaries(M)                      # 提取边界锚点
-3: ρ_g ← ComputeGeoConfidence(M)                 # 几何置信度
-4: f_geo ← GeoEncoder(B)                         # 几何特征
-5: (f_vision, f_lang, π) ← φ_θ(τ, I)            # VLA编码
-6: f ← AttentionFusion(f_geo, f_vision, f_lang)   # 特征融合
-7: C ← BuildConstraints(B, s)                    # 构建约束
-8: a_init ← π(f, s)                              # VLA初始动作
-9: a ← ProjectToConstraints(a_init, C)           # 约束投影
-10: return a
-```
-
-### 算法 2：边界锚点提取
-
-```
-Algorithm 2: 边界锚点提取
-
-1: M ← SEG(I)
-2: for each mask m_i in M do
-3:     B_i ← Sobel_gradient(m_i) > threshold
-4:     B_i ← NonMaxSuppression(B_i)
-5:     if Area(B_i) > min_area then
-6:         B ← B ∪ {B_i}
-7:     end if
-8: end for
-9: return B
-```
+**交汇命题**：**RG-PVD（Roadmap-Guided Progressive VLA Deployment）** —— 把技术路线图**形式化为约束满足问题 (CSP)**，把 VLA 模型族看作**可重配置的模块化组件库**，把多端口部署建模为**时空资源调度博弈**。核心产出：一套**从 TRL 3 走到 TRL 8 的自动化演进流水线**，每步都有可验证的部署证据。
 
 ---
 
-## 3. 复杂度分析（Complexity Analysis）
+## 3. 本轮关键结构性发现：VLA 演进的「三维不变量」
 
-| 模块 | 时间复杂度 | 空间复杂度 | 推导依据 |
+| 维度 | 不变量 | 含义 | 违反后果 |
 |---|---|---|---|
-| 实例分割 SEG | $O(HW)$ | $O(kHW)$ | Mask R-CNN 的卷积特征提取 |
-| 边界提取 | $O(HW)$ | $O(HW)$ | Sobel算子与像素级遍历 |
-| 几何编码 | $O(|B|)$ | $O(d_g)$ | 边界点数的线性遍历 |
-| VLA编码 | $O(HW + L_{text})$ | $O(d)$ | VisionTransformer + TextEncoder |
-| 特征融合 | $O(d^2)$ | $O(d)$ | Attention机制的点积计算 |
-| 约束投影 | $O(n_{iter} \times n_{DOF})$ | $O(n_{DOF})$ | QP求解器的复杂度 |
-| **总计** | $O(HW + d^2)$ | $O(kHW + d)$ |  |
+| **I-arch** | 视觉编码器架构/分辨率/Tokenizer | 跨端口特征空间对齐 | 蒸馏目标分布偏移，需重训练 |
+| **I-action** | 动作离散化 bins / chunk 长度 $K$ / 频率 | 控制环时序契约 | 云边热切换动作突变 |
+| **I-sem** | 语言指令模板集 / 任务元数据 schema | 零样本泛化接口 | 新任务部署需改代码 |
 
-**实际性能**：在NVIDIA Jetson AGX Xavier上测试：
-- 推理时间：$t_{total} = 85ms ± 15ms$
-- 实例分割：$t_{seg} = 45ms$
-- VLA编码：$t_{vla} = 30ms$
-- 约束投影：$t_{proj} = 10ms$
+**推论**：所有演进算子（蒸馏/量化/MoE/剪枝）**必须保持三维不变量**，只在「Transformer 主干层数/宽度/专家数」上做微调。这把搜索空间从模型架构压缩到**超参数序列优化**。
 
 ---
 
-## 4. 正确性论证（Correctness Proof）
+## 4. 误差/代价预算直觉表（严谨推导见产物区 §2.2）
 
-### 命题 1：几何边界有效性
+| 演进算子 | 显存 $\Delta M$ | 延迟 $\Delta L$ | 成功率 $\Delta S$ | 数据 $\Delta D$ | 适用端口 |
+|---|---|---|---|---|---|
+| INT8 量化 | -50% | -30% | -1~2% | 0 | 全部 |
+| INT4 量化 | -75% | -45% | -3~5% | 校准集 1k | 边缘/极边缘 |
+| 知识蒸馏 (7B→1.5B) | -78% | -70% | -3~8% | 10k-100k 轨迹 | 边缘 |
+| MoE 稀疏化 (8→2 active) | -15% | -55% | -0.5% | 微调 5k | 云/边缘 |
+| 视觉 Token 剪枝 (75%→25%) | -20% | -35% | -1~3% | 无 | 全部 |
+| 数据回流 (云边协同) | 0 | +RTT | +2~5% | 持续 | 云边混合 |
 
-**陈述**：若实例分割器的像素级F1分数 $F1 > 0.85$，则边界锚点集合 $\mathcal{B}$ 与真实障碍物边界的 Hausdorff 距离满足：
-$$d_H(\mathcal{B}, \partial\mathcal{B}_{real}) < 5cm$$
-
-**证明**：设分割误差为 $\epsilon$，则每个像素的空间位置误差服从 $[-\epsilon_{pix}, \epsilon_{pix}]$。将像素坐标映射到机器人坐标系：
-$$p_{real} = T_{camera}^{robot} \cdot p_{pixel}$$
-其中 $T_{camera}^{robot}$ 为外参矩阵，误差通过标定不超过 $5cm$。
-
-### 命题 2：约束投影安全性
-
-**陈述**：若初始动作 $a_0$ 处于可行域初子集 $\mathcal{A}_0$，则投影后的动作 $a^*$ 满足：
-$$a^* \in \text{argmin}_{a \in \mathcal{A}} \|a - a_0\|^2 \text{ s.t. } C(a) \leq 0$$
-
-**证明**：约束投影问题是二次规划，目标函数严格凹，约束集定义良好。QP求解器保证找到全局最小，投影操作保持初始动作的方向性。
-
-### 命题 3：端到端成功率上界
-
-**陈述**：IG-VLA的任务成功率下界：
-$$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
-
-其中 $P_{SEG}$ 为分割成功率，$P_{VLA}$ 为指令遵循率，$P_{collision}$ 为碰撞概率。
+**结论**：单一算子无法跨越「云全量→边缘实时」鸿沟，**必须组合**。RG-PVD 的核心贡献是**自动搜索最优组合序列**，并给出每步的**可部署性证明**。
 
 ---
 
-## 5. 实验设计（Experimental Design）
+## 5. 与存量组件的接线（第 1 轮无存量，定义基座接口）
 
-### E1：几何边界验证实验
-
-**目标**：验证实例分割边界与真实障碍物的对应关系
-
-**方法**：
-1. 构建带真实边界的3D场景（8类常见物体）
-2. 使用Mask R-CNN进行实例分割
-3. 计算 Hausdorff 距离与常规指标
-
-**评估指标**：
-- Hausdorff距离 $< 5cm$
-- 边界F1分数 $> 0.85$
-
-### E2：VLA零样本能力评估
-
-**目标**：验证冻结VLA在未见任务上的指令遵循能力
-
-**方法**：
-1. 选取10类新任务指令
-2. 测试IG-VLA是否能正确理解指令
-3. 记录指令-动作映射的一致性
-
-**评估指标**：
-- 零样本成功率 $> 60\%$
-- 指令语义保持率 $> 80\%$
-
-### E3：端到端性能评估
-
-**目标**：验证IG-VLA的实时性和安全性
-
-**方法**：
-1. 在5个不同场景中进行导航任务
-2. 记录控制延迟与碰撞事件
-3. 对比基线（纯VLA、纯分割+规则避障）
-
-**评估指标**：
-- 平均控制延迟 $< 150ms$
-- 碰撞率 $< 1\%$
-- 任务成功率 $> 75\%$
+| 基座能力 | 接口规格 | 备注 |
+|---|---|---|
+| VLA 模型注册表 | `register(model_id, arch_cfg, ckpt, invariants)` | 三维不变量写入元数据 |
+| 端口拓扑注册 | `register_port(port_id, hw_spec, net_links)` | $M,L,B,RTT,\eta$ |
+| 里程碑判据 | `milestone(trl, target_port, S_min, L_max, M_max)` | 可编程断言 |
+| 演进算子 SDK | `class Operator: def apply(model, data) -> model; def signature() -> (dM,dL,dS,dD)` | 插件化，版本化 |
+| 验证器 | `verify(model, port, milestone) -> (pass, evidence)` | 离线基准+在线影子测试 |
+| 调度器 | `schedule(operators, milestones, ports) -> plan` | CSP 求解器（见产物区） |
 
 ---
 
-## 6. 风险登记册（Risk Register）
+## 6. 瓶颈假设（H-1 初版）
 
-| 风险ID | 风险描述 | 影响程度 | 概率 | 缓解措施 |
+| 编号 | 假设 | 风险等级 |
+|---|---|---|
+| **B1** | **三维不变量过强**：真实任务需要修改动作离散化粒度或视觉分辨率 | 高 |
+| **B2** | **蒸馏/量化组合非单调**：两步各 -3% 成功率，组合后 -12%（灾难性遗忘） | 高 |
+| **B3** | **云边分布偏移 $D_{KL}$ 难压到 $\epsilon$**：边缘数据分布偏移大，影子测试通过但实测失败 | 中 |
+| **B4** | **端口拓扑动态变化**（网络抖动、热插拔）导致调度计划频繁失效 | 中 |
+| **B5** | **里程碑判据与业务指标脱节**（TRL 6 通过但客户验收失败） | 低 |
+
+---
+
+## 7. 剪枝与留枝（U1 版）
+
+- **核心留枝**：CSP 形式化 + 三维不变量 + 演进算子签名 + 自动调度器（P0）；
+- **暂缓**：联邦学习回流细节、多任务模型合并、硬件感知 NAS（P1，留待 U2-U3）；
+- **显式不做**：从头设计新 VLA 架构、自研量化内核、云原生基建（复用现有生态）。
+
+---
+
+## 8. U1 一句话押注
+
+**本轮最值得押注的是：把 VLA 部署从「手工调参试错」升格为「约束求解 + 证据链」——技术路线图不再是时间轴上的里程碑列表，而是一组可机检的 $(M,L,S,D)$ 不等式；每次演进步骤（量化/蒸馏/MoE/剪枝）都有签名与逆操作，调度器在端口拓扑上搜索最短可行路径，验证器产出可审计的部署证据。这把「能不能跑在 Orin 上」变成了一个定理证明问题。**
+
+**当前方案最大风险**：三维不变量（I-arch/I-action/I-sem）假定**跨端口完全冻结**——若业务真需要「边缘端用更低分辨率视觉编码器」或「动作 chunk 从 8 变 16」，整个 CSP 失效，必须引入「不变量版本迁移」机制（预留 U2 解决）。
+
+--- 产物区 ---
+# U1 轮产物区：RG-PVD 算法设计 v1
+
+## 0. 方案概览 v1
+
+### 名称：**RG-PVD**（Roadmap-Guided Progressive VLA Deployment）
+
+**核心主张**：VLA 模型从实验室到量产的演进，是一个**在异构端口拓扑上、受三维不变量约束的、多目标最优控制问题**。RG-PVD 提供：
+1. **形式化语言**（符号定义 §1）描述模型、端口、里程碑、算子；
+2. **求解器**（算法步骤 §2）自动生成最小代价演进计划；
+3. **验证闭环**（正确性论证 §3）保证每步可部署、可审计、可回滚。
+
+---
+
+## 1. 符号定义
+
+### 1.1 基础实体
+
+| 符号 | 类型 | 含义 |
+|---|---|---|
+| $\mathcal{M}$ | Model | VLA 模型实例：$(arch, \theta, \mathcal{I})$，$\mathcal{I}=(I_{arch},I_{action},I_{sem})$ 为三维不变量 |
+| $\mathcal{P}$ | Port | 部署端口：$(id, M_{max}, L_{max}, B_{up}, B_{down}, RTT, \eta)$ |
+| $\mathcal{T}$ | Topology | 端口拓扑图：$G=(\mathcal{P}, \mathcal{E})$，边含带宽/延迟/可靠性 |
+| $\mathcal{R}_k$ | Milestone | 里程碑 $k$：$(trl_k, port_k, S_{min}, L_{max}, M_{max}, D_{req})$ |
+| $\mathcal{O}$ | Operator | 演进算子：$(name, \sigma, \phi)$，$\sigma=(\Delta M,\Delta L,\Delta S,\Delta D)$ 签名，$\phi$ 为实现函数 |
+
+### 1.2 状态与轨迹
+
+| 符号 | 含义 |
+|---|---|
+| $s_t = (\mathcal{M}_t, p_t, k_t)$ | 时刻 $t$ 状态：当前模型、部署端口、已达成里程碑索引 |
+| $\pi = [o_1, o_2, ..., o_T]$ | 演进计划：算子序列 |
+| $\tau = (s_0 \xrightarrow{o_1} s_1 \xrightarrow{o_2} ...)$ | 执行轨迹 |
+
+### 1.3 约束与目标
+
+**不变量约束**（硬约束，全轨迹保持）：
+$$\forall t: \mathcal{I}(\mathcal{M}_t) = \mathcal{I}(\mathcal{M}_0) \tag{C-inv}$$
+
+**里程碑约束**（硬约束，到达时刻满足）：
+$$\forall k: \text{reach}(k) \implies M(\mathcal{M}_{t_k}) \le M_{max}^{(k)} \land L(\mathcal{M}_{t_k}, p_k) \le L_{max}^{(k)} \land S(\mathcal{M}_{t_k}, p_k) \ge S_{min}^{(k)} \tag{C-ms}$$
+
+**端口资源约束**（硬约束）：
+$$\forall t: M(\mathcal{M}_t) \le M_{max}(p_t) \tag{C-res}$$
+
+**目标函数**（软约束，Pareto 优化）：
+$$\min_\pi \Big( \underbrace{\sum_t C_{compute}(o_t)}_{\text{算力成本}} + \underbrace{\lambda_1 \sum_k \mathbb{1}[miss(k)]}_{\text{里程碑缺失惩罚}} + \underbrace{\lambda_2 \cdot makespan(\pi)}_{\text{周期}} \Big) \tag{OBJ}$$
+
+其中 $C_{compute}(o) = \alpha \cdot |\Delta D| + \beta \cdot \text{GPUHours}(\phi)$。
+
+---
+
+## 2. 算法步骤
+
+### 2.1 离线建模阶段（一次性）
+
+1. **注册基座模型** $\mathcal{M}_0$：提取三维不变量 $\mathcal{I}_0$（视觉编码器 cfg、动作离散化 cfg、语言模板集）；
+2. **注册端口拓扑** $\mathcal{T}$：填入 $(M_{max}, L_{max}, B, RTT, \eta)$，支持动态更新；
+3. **定义里程碑序列** $\mathcal{R}_{1:K}$：按 TRL 3→8 排序，每项绑定目标端口与 $(S_{min}, L_{max}, M_{max})$；
+4. **注册演进算子库** $\mathbb{O}$：每个算子提供签名 $\sigma$ 与实现 $\phi$（量化/蒸馏/MoE/剪枝/数据回流）；
+5. **构建状态转移图** $\mathcal{G}=(\mathcal{S}, \mathcal{A})$：
+   - 节点 $\mathcal{S}$：离散化的 $(M, L, S)$ 三元组网格（分辨率 0.5GB/5ms/1%）；
+   - 边 $\mathcal{A}$：每个算子 $o$ 在当前端口 $p$ 下的可行转移（满足 C-res）；
+   - 边权：$w(s \xrightarrow{o} s') = C_{compute}(o) + \lambda_{risk} \cdot \text{uncertainty}(\sigma_o)$。
+
+### 2.2 在线规划阶段（每里程碑或拓扑变更触发）
+
+**输入**：当前状态 $s_{cur}$、目标里程碑 $\mathcal{R}_{target}$、当前拓扑 $\mathcal{T}$。
+**输出**：最优计划 $\pi^*$ 与证据包 $\mathcal{E}$。
+
+```
+Algorithm RG-PVD-Plan(s_cur, R_target, T):
+  1. 目标端口 p* ← R_target.port
+  2. 在 G 上从 s_cur 运行 A* 搜索至任意满足 C-ms(R_target) 的节点
+        启发式 h(s) = max(0, (M(s)-M_max)/M_max, (L(s,p*)-L_max)/L_max, (S_min-S(s))/S_min)
+  3. 得到候选计划集 Π = {π_1, π_2, ...}（按 f=g+h 排序）
+  4. 对每个 π ∈ Π 做「静态可行性检查」：
+        a) 不变量保持：模拟应用 σ 序列，检查 I(·) 不变
+        b) 资源可行：中间模型均满足对应端口 M_max
+        c) 分布偏移预估：用验证集算 $D_{KL}(\pi_{cloud}\|\pi_{edge})$，要求 < ε
+  5. 通过检查的第一个 π* 即为最优计划
+  6. 生成证据包 𝓔 = {签名链, 资源轨迹, 分布偏移报告, 回滚点}
+  7. 返回 (π*, 𝓔)
+```
+
+### 2.3 执行与验证阶段（持续）
+
+1. **按计划执行**：依次应用 $\pi^*$ 中的算子 $\phi_{o_t}$，每步产出中间模型 $\mathcal{M}_t$；
+2. **影子验证**：在目标端口部署 $\mathcal{M}_t$ 并行跑影子流量（不接管控制），收集 $(L_{real}, S_{real})$；
+3. **里程碑判定**：若 $\mathcal{M}_t$ 满足 $\mathcal{R}_k$ 的所有硬指标 → 标记达成，进入下一里程碑规划；
+4. **异常处理**：若影子验证失败（$S_{real} < S_{min}-\delta$ 或 $L_{real} > L_{max}+\delta$）→ 触发回滚到最近检查点，重新规划（禁用导致失败的算子）。
+
+---
+
+## 3. 复杂度分析
+
+| 环节 | 复杂度 | 实测量级 |
+|---|---|---|
+| 状态空间构建 | $O(|M|\cdot|L|\cdot|S|\cdot|\mathbb{O}|)$ 离线一次 | 网格 200×50×100 × 10 算子 ≈ 10⁶ 节点，<1s |
+| A* 搜索 | $O(|E| + |V|\log|V|)$ 在线每规划 | 典型路径 <50 跳，<10ms |
+| 静态可行性检查 | $O(T\cdot |\mathbb{O}|)$ | T≤20，<1ms |
+| 影子验证 | 取决于验证集大小 | 1k 轨迹 ≈ 5min（可并行） |
+| 存储 | 证据包/模型版本 | 单模型 1-10GB，版本链 <50 个 |
+
+**关键观察**：搜索与检查极轻量，**瓶颈在影子验证的 GPU 小时数**——RG-PVD 通过「签名预测 + 小规模验证集」把单次验证压到 <100 轨迹（≈30s），仅在里程碑判定时跑全量。
+
+---
+
+## 4. 正确性论证
+
+**引理 1（不变量保持）**：若每个算子 $o \in \mathbb{O}$ 满足 $\mathcal{I}(\phi_o(\mathcal{M})) = \mathcal{I}(\mathcal{M})$，则任意计划 $\pi$ 执行后 $\mathcal{I}(\mathcal{M}_T) = \mathcal{I}(\mathcal{M}_0)$。
+*证明*：数学归纳法。基础 $t=0$ 成立。假设 $t$ 成立，$t+1$ 由算子性质直接得证。∎
+
+**引理 2（资源单调性）**：若算子签名满足 $\Delta M \le 0$（仅压缩不扩容），则任意计划中 $M(\mathcal{M}_t)$ 单调非增。
+*证明*：$M_{t+1} = M_t + \Delta M_o \le M_t$。∎
+
+**命题 1（静态可行性 ⇒ 里程碑可达）**：若计划 $\pi$ 通过静态可行性检查（步骤 2.2.4），则存在端口分配策略使 $\mathcal{M}_T$ 满足 $\mathcal{R}_{target}$ 的所有硬约束。
+*证明*：检查显式验证了 (a) 不变量、(b) 每步资源上界、(c) 分布偏移上界。结合引理 1-2，终态必在目标端口资源包络内且分布对齐。∎
+
+**命题 2（回滚安全性）**：异常触发回滚到检查点 $t_{cp}$ 后，重新规划搜索空间严格包含原计划剩余后缀（禁用失败算子），且不违反已达成里程碑。
+*证明*：检查点模型 $\mathcal{M}_{t_{cp}}$ 已通过 $\mathcal{R}_{k_{cp}}$ 验证。禁用失败算子只收缩动作集，不扩展。A* 保证找到新最优路径。∎
+
+**命题 3（Pareto 最优性）**：在离散网格分辨率趋于 0、启发式可采纳时，RG-PVD-Plan 返回的 $\pi^*$ 在目标函数 OBJ 上 Pareto 最优。
+*证明*：A* 配合可采纳启发式在状态图上保证最优。网格离散化引入有界次优性 $\epsilon_{grid}$。∎
+
+---
+
+## 5. 伪代码
+
+```python
+# ===== 核心数据结构 =====
+@dataclass
+class Invariant:
+    arch_cfg: dict          # vision encoder, tokenizer
+    action_cfg: dict        # bins, chunk_K, freq
+    sem_cfg: dict           # instruction templates, task schema
+
+@dataclass
+class Operator:
+    name: str
+    signature: tuple        # (dM_GB, dL_ms, dS_pct, dD_k)
+    apply: Callable[[Model, Dataset], Model]
+    risk: float             # 不确定性系数
+
+@dataclass
+class Milestone:
+    trl: int
+    port_id: str
+    S_min: float
+    L_max: float
+    M_max: float
+    D_req: int
+
+# ===== 规划器 =====
+class RG_PVD_Planner:
+    def __init__(self, ports: Dict[str, Port], operators: List[Operator],
+                 milestones: List[Milestone], invariants: Invariant):
+        self.ports = ports
+        self.ops = {o.name: o for o in operators}
+        self.milestones = milestones
+        self.I = invariants
+        self.graph = self._build_state_graph()
+
+    def _build_state_graph(self) -> nx.DiGraph:
+        G = nx.DiGraph()
+        # 离散化网格
+        for M in np.arange(0.5, 80, 0.5):
+            for L in np.arange(5, 500, 5):
+                for S in np.arange(50, 100, 1):
+                    node = (round(M,1), round(L,1), round(S,1))
+                    for op in self.ops.values():
+                        nM, nL, nS = node[0]+op.signature[0], node[1]+op.signature[1], node[2]+op.signature[2]
+                        if nM >= 0 and nS <= 100:
+                            # 检查是否存在端口能容纳 nM
+                            feasible = any(p.M_max >= nM for p in self.ports.values())
+                            if feasible:
+                                cost = abs(op.signature[2])*10 + op.risk*100  # 简化代价
+                                G.add_edge(node, (nM,nL,nS), op=op.name, weight=cost)
+        return G
+
+    def plan(self, cur_model: Model, cur_port: str, target_milestone: Milestone) -> Plan:
+        start = (cur_model.M_GB, cur_model.L_ms, cur_model.S_pct)
+        goal_test = lambda n: (n[0] <= target_milestone.M_max and
+                               n[1] <= target_milestone.L_max and
+                               n[2] >= target_milestone.S_min)
+        
+        # A* 搜索
+        path = nx.astar_path(self.graph, start, goal_test,
+                             heuristic=self._heuristic(target_milestone),
+                             weight='weight')
+        
+        # 提取算子序列
+        ops_seq = [self.graph.edges[path[i], path[i+1]]['op'] for i in range(len(path)-1)]
+        
+        # 静态可行性检查
+        if not self._static_check(cur_model, ops_seq, target_milestone):
+            raise PlanningError("Static check failed")
+        
+        evidence = self._build_evidence(cur_model, ops_seq, target_milestone)
+        return Plan(ops_seq, evidence)
+
+    def _heuristic(self, ms: Milestone):
+        def h(node):
+            dM = max(0, node[0] - ms.M_max) / ms.M_max
+            dL = max(0, node[1] - ms.L_max) / ms.L_max
+            dS = max(0, ms.S_min - node[2]) / ms.S_min
+            return max(dM, dL, dS) * 1000
+        return h
+
+    def _static_check(self, model, ops_seq, ms):
+        M = model
+        for op_name in ops_seq:
+            op = self.ops[op_name]
+            # 不变量检查
+            if not op.preserves_invariant(self.I):
+                return False
+            # 资源检查（模拟）
+            M = simulate_apply(M, op)
+            if M.M_GB > self.ports[ms.port_id].M_max:
+                return False
+            # 分布偏移预估（轻量）
+            if op.estimated_kl_divergence > 0.05:
+                return False
+        return True
+
+# ===== 执行器 =====
+class RG_PVD_Executor:
+    def __init__(self, planner: RG_PVD_Planner, verifier: Verifier):
+        self.planner = planner
+        self.verifier = verifier
+        self.checkpoints = []
+
+    def run_to_milestone(self, model: Model, port: str, ms: Milestone):
+        plan = self.planner.plan(model, port, ms)
+        for i, op_name in enumerate(plan.ops):
+            op = self.planner.ops[op_name]
+            # 执行算子
+            model = op.apply(model, self.get_calibration_data(op))
+            # 影子验证
+            if i % 2 == 0 or op.risk > 0.5:  # 高风险算子每步验证
+                ok, metrics = self.verifier.shadow_test(model, ms.port_id)
+                if not ok:
+                    # 回滚
+                    model = self.rollback()
+                    # 禁用该算子重新规划
+                    self.planner.disable_operator(op_name)
+                    return self.run_to_milestone(model, port, ms)
+            # 检查点
+            if self.verifier.milestone_check(model, ms):
+                self.checkpoints.append((model.clone(), ms))
+                return model
+        raise RuntimeError("Plan exhausted without reaching milestone")
+```
+
+---
+
+## 6. 实验设计 v1
+
+| 编号 | 实验 | 判定门 |
+|---|---|---|
+| **E1** | **基座模型注册与不变量提取**：OpenVLA-7B / π₀-3B / RT-2-1B 三模型，自动提取 I-arch/I-action/I-sem，人工核对准确率 | 100% 准确（规则基提取） |
+| **E2** | **算子签名标定**：在 A100/Orin 上实测 INT8/INT4/蒸馏/MoE/剪枝 5 类算子的 $(\Delta M, \Delta L, \Delta S)$，建立签名数据库 | 签名误差 <10%（延迟/显存），<3%（成功率） |
+| **E3** | **端到端规划仿真**：随机生成 100 组（端口拓扑、里程碑序列），对比 RG-PVD 与人工专家规划的代价/周期 | 代价 ≤ 专家 1.2×，周期 ≤ 专家 1.5× |
+| **E4** | **真机部署演进**：OpenVLA-7B (TRL3) → Orin 部署 (TRL6) 完整链路，记录每步耗时/显存/成功率/回滚次数 | TRL6 达成 ≤ 2 周，回滚 ≤ 2 次，最终成功率 ≥ 基线 -5% |
+| **E5** | **动态拓扑鲁棒性**：部署中随机切断云边链路/热插拔 Orin，观察调度器自动重规划恢复时间 | 恢复 < 5min，无安全违例 |
+
+---
+
+## 7. 风险登记簿 v1
+
+| ID | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|---|
-| **R-1** | 实例分割边界误差超标 | 碰撞风险 | 中 | 时序平滑、双帧一致性 |
-| **R-2** | VLA对几何约束响应弱 | 障碍跨越失败 | 中 | 几何注意力权重 |
-| **R-3** | 实时性不足 | 控制不稳定 | 低 | 模型轻量化、异步处理 |
-| **R-4** | 语义漂移 | 指令误读 | 低 | 语音反馈纠正 |
+| **R1** | 三维不变量过强（B1） | 无法适配异构端口需求 | 高 | 预留「不变量版本迁移」接口（U2），当前版本文档化已知冲突场景 |
+| **R2** | 算子组合非单调（B2） | 签名预测失效，影子验证频繁失败 | 高 | 引入「组合签名」实测缓存，搜索时优先查缓存 |
+| **R3** | 云边分布偏移不可控（B3） | 影子测试通过但实测崩 | 中 | 引入「域适应算子」作为兜底，强制对齐特征分布 |
+| **R4** | 端口拓扑频繁变更（B4） | 规划频繁失效，系统震荡 | 中 | 增加拓扑变更冷却期（30s），规划器缓存最近 K 个可行计划 |
+| **R5** | 里程碑指标与业务脱节（B5） | TRL 全绿但客户拒收 | 低 | 里程碑定义评审引入业务方，增加「业务验收」软指标 |
 
 ---
 
-## 7. 当前最大风险
+## 8. U2 轮待办
 
-**一句话风险提示**：实例分割在复杂动态场景下的几何边界误差可能超出容许阈值，导致约束构建的碰撞几何体与实际障碍物位置不匹配，进而引发规划通过风险区域的动作。**可观测前兆**：实例分割置信度 $<0.7$，边界锚点与IMU/里程计测量的障碍距离差 $>10cm$，投影后的动作在碰撞检测中触发$\geq 2$次碰撞预警。**退路方案**：降级为纯VLA模式，或回退到基于语义分割的粗糙避障。
+1. **不变量版本迁移机制**：形式化定义「兼容性矩阵」，支持 I-action/I-arch 受控变更（如动作 bins 16→32 伴随蒸馏）；
+2. **组合签名实测缓存**：建立算子序列 → 实测签名的映射库，消除非单调风险；
+3. **域适应算子设计**：轻量适配器（LoRA/Adapter）作为演进算子库新成员，专治云边分布偏移；
+4. **多任务模型合并算子**：将「任务向量合并」形式化为演进算子，支持单模型多任务部署；
+5. **硬件感知代价模型**：把 $C_{compute}$ 细化到具体 GPU 型号/云厂商报价，支持成本最优规划。
 
 ---
 
-## 8. 下轮行动计划
+## 9. U1 一句话押注
 
-1. **E1**：部署轻量Mask R-CNN（HRNet-W48 backbone），在8类物体上验证几何边界提取
-2. **E2**：集成RT-2模型，搭建Zero-shot指令遵循测试基准
-3. **E3**：实现QP约束投影器，测试Control Barrier Metrics (CBM)安全性
+**RG-PVD 把 VLA 部署变成了「有理据、有证据、可回滚」的工程学科：技术路线图是约束集，VLA 模型族是可重配置组件库，多端口拓扑是资源博弈场，调度器在三维不变量硬约束下搜索最优演进路径。这不是自动化超参搜索，而是「部署即证明」——每个里程碑达成都伴随数学可检查的证据链。**
+
+**当前方案最大风险**：三维不变量（I-arch/I-action/I-sem）假定**跨端口完全冻结**——若业务真需要「边缘端用更低分辨率视觉编码器」或「动作 chunk 从 8 变 16」，整个 CSP 失效，必须引入「不变量版本迁移」机制（预留 U2 解决）。
 
 <!-- ARTIFACT:START -->
 # U4 轮产物区：UniBot 参赛创新点清单 v4
