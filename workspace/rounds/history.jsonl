@@ -9453,3 +9453,5 @@
 {"event": "candidate", "id": "20261212-094047-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-12 09:40:47"}
 {"event": "verdict", "id": "20261212-094047-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审输出里解析不出 0-10 分，等待用户评分", "ts": "2026-12-12 09:41:27"}
 {"event": "restored", "round": 1, "why": "候选待评分", "best": "20261212-090723-r1", "changed": ["idea", "artifact"], "ts": "2026-12-12 09:41:27"}
+{"event": "candidate", "id": "20261212-101250-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-12 10:12:50"}
+{"event": "verdict", "id": "20261212-101250-r1", "round": 1, "verifier": "ai", "score": 8.8, "result": "adopted", "reason": "AI 评分 8.8（阈值 7）", "ts": "2026-12-12 10:13:50"}
