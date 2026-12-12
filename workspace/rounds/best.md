@@ -4,613 +4,578 @@
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# CARE-LOOP v1：面向 UniBot 32 任务的可恢复长程具身策略
+# SOC-MVP v1：最小可行的社会感知单模型方案
+# Single-model · Open-loop-aware · Compliance-first · MVP
 
-> Compile · Assess · Repair · Empathize · LOOP
-> 单一执行器 + 任务无关 supervisor + 离线 LLM 编译 + 本机封闭部署
-
-## 0. 摘要
-
-CARE-LOOP 是一个“通才 VLA + 轻量可靠性层”的方案：执行器只保留一个微调后的 VLA checkpoint，负责 32 个任务的语言条件动作生成；可靠性层不按任务训练策略，而是用**离线 LLM 编译的阶段图**做监控，用**VLA 内部信号**做失败前兆检测，用**共享的最小修复原语库**做恢复，用**可读的让行—恢复行为**处理人为干扰。LLM 不在运行时主循环里，云端不在部署链路里，原始图像不落盘。
-
-核心判断：在成功率约 25% 的区间，最大的杠杆不是把单步策略再提高 1–2 个点，而是把“失败后整集归零”改成“失败后可恢复”。SAVER、Backtrack、VLA-FAIL、P²、阶段化协调等工作都支持这一判断；本方案把它们组合成一个符合“单一 policy / 每端口隔离 / 延迟可信”约束的系统。
+> 继承自 CARE-LOOP v1（保留执行器 + 可靠性层 + 封闭部署），本轮**做减法**：1 个检测器 + 2 个修复原语 + 1 个让行行为 + 1 套接口硬化。
+> 目标：两周内交付第一个可提交版本；把 25% 量级基座推到 33–38%；优先夺回"人为干扰"轴。
 
 ---
 
-## 1. 事实底座与硬约束
+## 0. 方案摘要（一页版）
 
-| 项目 | 事实 | 来源 | 状态 |
+```
+                      ┌──────────────── 评测端（真机 / 机器人 N 台） ────────────────┐
+                      │  obs(4 cams JPEG + arm/EE/gripper/lower_body + language)     │
+                      └───────────────┬──────────────────────────────────────────────┘
+                                      │ websocket + msgpack (一请求一响应, 严格同步)
+┌─────────────────────────────────────▼─────────────────────────────────────────────┐
+│ EXECUTOR（唯一 policy）  UnifoLM-WLA-1.0-Base + LoRA                               │
+│   54 维统一动作（相对 EE / 夹爪 / 腰 / 躯干 / 基座 vx,vy,ωz / 相对基座位姿 / 高度 / 腿）│
+│   chunk H=30（约 1s@30fps），逐维 mask 掉评测端不可控/不可观测的槽位                  │
+└─────────────────────────────────────┬─────────────────────────────────────────────┘
+                                      │ action chunk
+┌─────────────────────────────────────▼─────────────────────────────────────────────┐
+│ REZ 哨兵（零训练统计量）  臂关节残差 / EE-运动学自洽残差 / 夹爪-物体耦合残差 / 视觉残差 │
+│   → 两级判定：SOFT(降权/减速) / HARD(触发修复)                                       │
+└───────────────┬─────────────────────────────────────────────────────────────────────┘
+                │ HARD
+                ▼
+   修复原语(2) : REGRASP · REAPPROACH          人扰分支(1) : YIELD-P（会话内个性化）
+   降级阶梯 L0 纯基座 → L1 只监控 → L2 +REGRASP → L3 +REAPPROACH → L4 +YIELD-P
+```
+
+三条设计律（对应本轮三个灵感词）：
+
+1. **最小可行产品**：任何模块必须满足"①零/低训练成本 ②可离线验证 ③可一键关闭且不改变基座行为"。不满足 → 不进 MVP。
+2. **个性化交互**：个性化只发生在**会话内**、只调 3 个标量参数、只影响"人扰分支"，不动策略权重、不跨端口、不跨 episode 学习。
+3. **社会影响**：人扰轴当"社会适应"轴做（数据共训 + 可读让行 + 审计日志）；但**最终以成功率为准绳**——社会性只通过提高人扰轴成功率兑现为分数。
+
+---
+
+## 1. 硬约束与实测接口事实（2026-12-12 核实）
+
+| 类别 | 事实 | 状态 | 来源 |
 |---|---|---|---|
-| 平台 | Unitree G1 人形；数据集命名含 Dex1 手 | [S1][S6] | 已核实 |
-| 任务 | 32 项桌面操作，覆盖抓取、放置、插入、堆叠、折叠、倾倒等 | [S1][S5] | 已核实 |
-| 数据 | 约 3.2 万–3.3 万条演示、169 小时、30fps；官方口径 32k，第三方统计 33,276 | [S1][S7] | 已核实 |
-| 泛化轴 | 位置、干扰物、背景、未见物品、人为干扰 | [S1][S9] | 已核实（规则细节未公开） |
-| 相机 | 评测端 4 路：`cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist` | [S4] | 已核实 |
-| 数据集相机 | `head_stereo_left`、`head_stereo_right`、`wrist_left`、`wrist_right` | [S6] | 已核实 |
-| 状态 | 23 维 proprio | [S4] | 已核实 |
-| 动作 | joint 14 维或 EE 6D（0–1 归一化），两套互斥 | [S4] | 已核实 |
-| 语言 | 观测中包含 language；支持 `obs_delta_indices`、`action_chunk_size`、`image_resize` | [S4] | 已核实 |
-| 端口 | N 个端口，示例 N=3，确切 N 另行公布 | [S4] | 部分未知 |
-| 状态隔离 | 每端口状态必须隔离、不得共享 | [S4] | 已核实 |
-| 单策略 | 只允许单一 policy class，禁止按任务分别调优后组合 | [S4][S9] | 已核实 |
-| 延迟 | 组织方参考延迟与动作统计判断结果可信度 | [S4] | 已核实 |
-| 评分 | 平均成功率 + 步骤分；榜单先按成功率降序，再按步骤分降序 | [S3] | 已核实 |
-| 力/触觉 | 公开 observation catalog 与数据集 features 未见 force/tactile 字段 | [S4][S6] | 已核实（公开接口） |
-| 仿真 | 公开仓库只提供接口示例/校验，不提供 G1 桌面物理仿真 | [S4] | 已核实（公开仓库） |
-| 榜单 | 页面是模糊 teaser；源码注释显示遮罩后为随机生成占位榜单；`leaderboard_data.json` 被 EdgeOne 拦截 | [S3] | 已核实 |
-| 规则文档 | 飞书链接返回 `{"code":5,"message":"Login Required"}` | [S2] | 未核实 |
-| 榜首成功率 | 用户转述“不到 30%” | 用户输入 | 工作假设 A1 |
+| 平台 | Unitree G1 + Dex1 夹爪 | 已核实 | [S1][S8] |
+| 任务 | 32 桌面任务；32,000 演示；169h；5 泛化轴（位置/干扰物/背景/未见物品/人为干扰） | 已核实 | [S1][S2][S13] |
+| 控制空间 | `joint`（双臂 7+7）或 `ee`（双臂 6+6），**互斥** | 已核实 | [S6] |
+| 共享动作键 | `action.left_gripper[1]`、`action.right_gripper[1]`、**`action.pivot[7]`** | 已核实 | [S6] |
+| pivot 语义 | 数据集 `action.pivot = [vx, vy, angle_z, pivot_3, pivot_4, pivot_5, height]` → **基座线速度/偏航率/高度可控** | 已核实（`pivot_3..5` 语义未明） | [S8] |
+| 观测 | 4 路 480×640×3 相机 + 双臂关节 + 双 EE(base 系) + 双夹爪 + `lower_body[15]` + `language` | 已核实 | [S6] |
+| 观测缺口 | **无 IMU / 基座惯性 / 全局位姿 / torso / 腿独立字段** | 已核实 | [S6] |
+| 传输 | websocket + msgpack；图像 **JPEG q=95, subsampling=0（有损）**；数值数组无损原始 buffer；一请求一响应 | 已核实 | [S6] |
+| chunk | `action_chunk_size` 全局固定；返回的 T_a 步被**全部执行**后才回调 | 已核实 | [S6] |
+| 端口 | 从 8765 起连续 N 个，端口数须精确等于机器人数；每端口状态隔离 | 已核实 | [S6] |
+| 可信度 | 组委会看 per-step 延迟、波动与动作统计规律性 | 已核实 | [S6] |
+| 基座 | UnifoLM-WLA-1.0：6B / ~2500h / 64 任务 / Apache-2.0 / 附 LoRA 与模型服务代码 | 已核实 | [S9][S10] |
+| 榜单 | 仍 "Coming Soon"；curl 被 EdgeOne（HTTP 567）拦截；**"榜首<30%" 仅为工作假设 A1** | 未核实 | [S3][S5] |
 
-### 设计含义
+### 1.1 实测载荷与延迟预算（本轮用官方编码器实测，2026-12-12）
 
-1. **不能按任务建模**：必须一个执行器 checkpoint 覆盖 32 个任务；所有任务差异只能通过语言、阶段图元数据和共享原语表达。
-2. **不能跨端口共享状态**：不做跨端口联邦/在线共享；模型权重可以共享，但端口运行时状态必须隔离。
-3. **不能依赖力/触觉**：所有接触判断只能来自视觉、proprio、动作序列和 VLA 内部表征。
-4. **不能依赖仿真**：训练与校准必须能在离线数据 + 公开模型上完成；真机评测是唯一闭环。
-5. **必须控制延迟**：主循环不能调用云端大模型；本地 VLM 只能异步、低频、触发式使用。
-6. **相机是接口风险**：数据集与评测端的命名/视角不同，必须做视角对齐与腕部优先策略。
-7. **步骤分是第二目标**：恢复会多花步数，必须设恢复预算与低步数优先策略。
+使用 `unibot_submission/policy/web_policy.py` 的 `_to_portable` / `_encode_jpeg` 与 `msgpack.Packer` 实测（合成桌面场景帧，非真实图像；真实场景 JPEG 体积会有波动，数量级可靠）：
 
----
+| 项目 | 实测值 |
+|---|---|
+| 单帧 480×640 JPEG(q95,4:4:4) | **≈ 73–75 KB**（纯随机噪声上界 727 KB） |
+| 单帧 240×320 JPEG(q95,4:4:4) | ≈ 28 KB |
+| 单帧 JPEG **解码**耗时（本机 CPU） | 480×640: **3.3 ms/帧**；240×320: 1.0 ms/帧 |
+| 一次 get_action 上行载荷（4 相机 × 2 帧堆叠 + 状态 + 语言） | **580 KB** |
+| 同上，4 相机 × 1 帧 | ≈ 292 KB |
+| 同上，4 相机 × 2 帧 @240×320 | 230 KB |
+| 同上，2 相机 × 2 帧 @480×640 | 292 KB |
+| 动作下行（T_a=30, joint 模式） | **3.04 KB/回调**（可忽略） |
 
-## 2. 问题形式化
+按上行带宽折算（一次回调的纯传输耗时）：
 
-执行器是一个语言条件的动作 chunk 策略：
+| 配置 | 10 Mbps | 20 Mbps | 100 Mbps |
+|---|---:|---:|---:|
+| 4 cam @480×640, 2 帧堆叠 | 475 ms | **238 ms** | 48 ms |
+| 4 cam @480×640, 1 帧 | 238 ms | 119 ms | 24 ms |
+| 4 cam @240×320, 2 帧 | 188 ms | 94 ms | 19 ms |
+| 2 cam @480×640, 2 帧 | 239 ms | 120 ms | 24 ms |
 
-\[
-\pi_\theta(a_{t:t+k} \mid o_t, l, c)
-\]
+**由此得到三条硬结论**（直接进方案）：
 
-其中 \(o_t\) 是四路图像 + 23 维 proprio + 动作历史，\(l\) 是语言指令，\(c\) 是相机 ID，\(k\) 是 chunk 长度。
-
-阶段图是任务元数据：
-
-\[
-G_l = (V, E, \Phi, \Psi)
-\]
-
-- \(V\)：阶段集合（如 approach、contact、transport、release）。
-- \(E\)：允许的阶段转移。
-- \(\Phi\)：每个阶段的成功判据、最大步数、失败模式。
-- \(\Psi\)：每个（阶段，失败模式）允许的修复原语。
-
-Supervisor 是一个任务无关的控制器：
-
-\[
-S(o_t, h_t, G_l) \rightarrow \{\text{continue}, \text{repair}(p), \text{yield}, \text{reset}\}
-\]
-
-其中 \(h_t\) 是执行器隐藏状态，\(p\) 来自共享原语库。
-
-优化目标：
-
-\[
-\max_\theta \; \mathbb{E}_{l \sim \mathcal{T}}[\mathrm{Success}] + \lambda \,\mathbb{E}[\mathrm{StepScore}]
-\]
-
-约束：
-
-- 单一 policy class：执行器只有一个 checkpoint；supervisor 只做固定原语选择，不引入按任务训练的策略。
-- 每端口状态隔离：运行时状态按端口分开；不做跨端口共享学习。
-- 延迟：主循环 p95 目标 <200ms；异步 VLM 不阻塞动作。
-- 隐私：本机推理；无云；无原始帧留存。
-
-**合规性论证**：阶段图是任务元数据（类似语言指令的一部分），不是模型参数；修复原语是共享的固定运动模板，不是按任务训练的策略；supervisor 是规则/线性模型，不包含任务特定的动作生成。因此整个系统仍然是一个执行器 + 一个任务无关控制器，符合“单一 policy class”的公开表述。若规则方进一步限制阶段图，退回通用四阶段图（见 4.2）。
+1. **图像时序堆叠是隐藏的带宽税**：官方允许 `obs_delta_indices` 声明多帧偏移，每多堆一帧就多付一份 JPEG。**图像只取 1 帧（偏移 `[0]`），时序信息靠状态堆叠与模型内部历史提供**。
+2. **T_a 越大越省时**：每次回调的固定成本 = 解码（8 帧 × 3.3 ms ≈ 26 ms）+ 传输（20 Mbps 下 94–238 ms）+ 推理。单位动作步的固定成本 ≈ 固定成本 / T_a。T_a=30 时约 4–9 ms/步；T_a=8 时约 15–35 ms/步（吃掉半个控制周期）。
+3. **必须先测链路**：评测端到我们服务器的带宽/抖动未知。MVP 第一件事是测——若 <30 Mbps，则只能 2 相机 @240×320 或 1 帧。
 
 ---
 
-## 3. 核心洞察
+## 2. 执行器：UnifoLM-WLA-1.0 + LoRA
 
-### 3.1 长程成功率是乘积，恢复改变的是指数
+### 2.1 为什么换基座
 
-10 个阶段、每阶段 90% → 34.9%；15 个阶段 → 20.6%。在 25% 基座上，1 个点的修复质量能放大 3 倍。恢复不是“锦上添花”，而是当前区间最高杠杆的变量。
+| 候选 | 判断 |
+|---|---|
+| **UnifoLM-WLA-1.0-Base（选）** | 6B；~2500h；64 任务（54 桌面 + 10 全身）；Unitree 原生、含 G1 真机；Apache-2.0；**官方提供 LoRA/全参微调脚本、统计生成、Unitree 专用 websocket/msgpack 模型服务与适配器**；其 ER-Flow 骨干自带"未来动态区域预测"，为第 3 轮预判留接口 |
+| π0.5 / GR00T N1.5 | 能力强但**动作空间与 G1 Dex1/本 API 不匹配**，适配成本高于收益 → 仅作对照 |
+| UnifoLM-VLA-0（上轮主选） | 降级为备选（官方更新更强且许可/代码更全） |
 
-### 3.2 失败在视觉显形之前，内部信号已经变了
+### 2.2 官方训练路径（MVP 直接复用，不自研训练栈）
 
-VLA-FAIL 用 last-layer Mahalanobis distance（LLMD）+ action chunk consistency（ACC）做失败检测，不需要失败数据；P² 证明 VLA 内部线性探针可以竞争 VLM 监控器；SAVER 用诊断—恢复在不重训的情况下把 85.46% 提到 92.24%。这些证据支持“廉价内部信号 + 轻量修复”的路线。
+```bash
+# 1) 权重
+hf download unitreerobotics/UnifoLM-WLA-1.0-Base \
+  --local-dir playground/Pretrained_models/UnifoLM-WLA-1.0-Base
 
-### 3.3 LLM 更适合编译，不适合 30Hz 控制
+# 2) 数据：官方数据集本身就是 LeRobot v3，可直接进官方 dataloader 配置
+export DATA_ROOT=/path/to/unibot_data
+for t in G1_Dex1_HangCup G1_Dex1_PlugCharger ... ; do
+  hf download unitreerobotics/$t --repo-type dataset --local-dir $DATA_ROOT/UnifoLM_G1_Dex1_Dataset/$t
+done
+# 编辑 unifolm_wla/dataloader/multi_source_dataset/configs/unitree.yaml：32 个任务全上
 
-阶段化协调（“Beyond Global Instructions”）在 RoboTwin 上把 GR00T N1.5 从 11.67 提到 23.00、π0.5 从 58 提到 67.6，说明“阶段感知”有价值；但运行时逐帧调用 LLM 会带来延迟、抖动和隐私问题。正确做法是**离线编译阶段图，运行时只跑探针**。
-
-### 3.4 人扰轴奖励“可读的让行”，不是“僵硬地继续”
-
-人为干扰（推/拍/挡）是分布偏移 + 安全事件。ExpressMM 与 Legible Shared Autonomy 都表明：可中断、可读的行为能提升协作与理解。功能性共情 = 提前撤退 + 清晰示意 + 从中断阶段恢复；不是拟人化表演。
-
-### 3.5 隐私与隔离约束指向“封闭边缘”
-
-FedVLA 等工作证明联邦 VLA 可行，但本赛明确每端口状态隔离、不得共享；因此跨端口联邦既无必要也不合规。隐私的正确落地是：本机推理、无云、无原始帧留存、只保留聚合指标。
-
----
-
-## 4. 系统架构
-
-### 4.1 执行器（唯一 policy）
-
-| 候选 | 参数/数据 | 动作接口 | 优势 | 风险 | 角色 |
-|---|---|---|---|---|---|
-| UnifoLM-VLA-0 | 7B，Qwen2.5-VL，340h，action chunk | 连续动作 chunk | Unitree 原生、开源、12 任务单策略、LIBERO 98.7 | 7B 延迟/显存 | **主基座** |
-| π0.5 | 约 3B 级，400h+ | 高层子任务 + action chunk | 开放世界泛化、co-training | 与 G1 动作空间对齐成本 | 备选/对照 |
-| GR00T N1.5 | 3B，冻结 VLM，chunk 16 | 连续动作 chunk | 语言跟随 93.3%、生态成熟 | 人形动作适配 | 备选/对照 |
-| UnifoLM-WLA-1.0 | 6B，2,500h，64 任务 | 连续动作 chunk | 更强基座 | 算力/延迟可能超预算 | 可选评估 |
-
-**选择**：主基座用 UnifoLM-VLA-0；若显存/延迟不达标，用 LoRA + 量化；若动作空间对齐失败，退回 π0.5/GR00T N1.5 做对照。UnifoLM-WLA-1.0 只在算力允许时评估，不作为首轮依赖。
-
-**动作空间**：
-
-- 首选 joint 14 维：数据集动作直接监督，避免 EE 逆解与坐标约定误差；评测端也支持 joint。
-- 备选 EE 6D（0–1 归一化）：跨任务泛化更直接，但需要把数据集 joint 动作转成 EE（需要 URDF/正运动学），且要确认 6D 姿态表示。
-- 两套互斥；首轮只选一套，不做双头（避免被认定为多策略）。
-- 训练前必须核对 joint 顺序、单位、绝对/增量、夹爪维度；这些在公开 README 中没有完全展开，需用示例数据 + 规则文档确认。
-
-**Chunk 与延迟**：
-
-- chunk = 16，overlap = 8；控制 30Hz，推理 3–5Hz。
-- 目标 p95 <200ms；若实测 >100ms，引入 RTC/FlashVLA 风格的流式 chunk 拼接，避免 chunk 边界停顿。
-- 延迟日志按端口记录 p50/p95/抖动；不做会引发尖峰的同步云端调用。
-
-**相机与语言**：
-
-- 腕部相机优先用于接触密集阶段；头部相机提供场景上下文。
-- 每路相机加 camera ID embedding；训练时随机 dropout 一路相机，提升对评测端视角差异的鲁棒性。
-- 正常执行只给任务语言指令；阶段提示只在恢复时使用（避免把阶段图变成运行时按任务调优）。
-- 图像按评测端 `image_resize` 约定训练；避免长宽比失真。
-
-**归一化**：
-
-- 动作按维度 mean/std 归一化；推理后反归一化并 clip 到安全范围。
-- 夹爪开合按数据集约定映射；训练时检查开合饱和比例。
-- 观测 proprio 做同样的统计归一化；不用测试时自适应（避免规则风险）。
-
-### 4.2 阶段图编译器（离线 LLM）
-
-输入：任务名、语言指令、物体清单、演示关键帧、成功判据、安全约束。
-
-输出：JSON 阶段图。
-
-```json
-{
-  "task": "HangCup",
-  "stages": [
-    {
-      "id": "approach",
-      "goal": "move the gripper near the cup handle",
-      "success": "gripper within 5cm of handle, aligned",
-      "max_steps": 80,
-      "failure_modes": ["missed_target", "collision"],
-      "recoveries": ["REAPPROACH", "REOBSERVE"]
-    },
-    {
-      "id": "grasp",
-      "goal": "close the gripper on the handle",
-      "success": "gripper closed and cup lifted 2cm",
-      "max_steps": 60,
-      "failure_modes": ["slip", "wrong_contact"],
-      "recoveries": ["REGRASP", "REAPPROACH"]
-    },
-    {
-      "id": "hang",
-      "goal": "place the cup on the rack hook",
-      "success": "cup hanging, robot released, cup stable 1s",
-      "max_steps": 120,
-      "failure_modes": ["misalignment", "drop"],
-      "recoveries": ["REPLACE", "RESET"]
-    }
-  ],
-  "invariants": ["cup upright before hang", "no collision with rack"],
-  "human_policy": "yield_if_intrusion"
-}
+# 3) LoRA 微调（VLM 冻结，只训 action expert 适配器）
+base_model_dir=playground/Pretrained_models/UnifoLM-WLA-1.0-Base \
+  bash examples/unifolm_wla/train_files/run_lora_finetune_mmdit_frozen_vlm.sh
+# 产物：steps_<n>_adapter.safetensors（仅 lora_* 张量，推理分发用）
+# 或全参（默认单卡 24GB，只训 action expert + state projector）
+base_model_dir=... bash examples/unifolm_wla/train_files/run_finetune_mmdit_frozen_vlm.sh
 ```
 
-人工复核：32 个任务 × 约 30 分钟 = 16 小时；重点检查阶段边界、成功判据、失败模式与安全不变量。
+### 2.3 动作映射：WLA 54 维 ↔ UniBot API（**本方案最关键的接口工程**）
 
-验证：在留出演示上训练阶段探针，要求阶段分类 F1 ≥0.8；否则该任务的阶段图退回通用四阶段。
+| WLA 统一动作切片 | 维度 | 语义 | 评测 API 是否可控 | 本方案处理 |
+|---|---:|---|---|---|
+| `[0:6]` 左 EE | 6 | 相对当前左 EE 的 xyz + 旋转矢量 | ✅（`ee` 模式下输出绝对目标，需与当前 EE 复合） | **用 `ee` 控制空间**；动作专家内部保留相对量，适配器做 `p_abs = p_cur ⊕ Δp` |
+| `[6:7]` 左夹爪 | 1 | 夹爪指令（5.5→0，open→close） | ✅ | 直接输出；训练按数据集约定做二值化 |
+| `[7:13]` 左灵巧手 | 6 | 手部控制 | ❌（本赛为 Dex1 两指） | mask=0 |
+| `[13:19]` 右 EE | 6 | 相对当前右 EE | ✅ | 同左 |
+| `[19:20]` 右夹爪 | 1 | 夹爪指令 | ✅ | 直接输出 |
+| `[20:26]` 右灵巧手 | 6 | 手部控制 | ❌ | mask=0 |
+| `[26:29]` 腰 | 3 | 腰动作 | ❌（API 无腰动作键） | mask=0（腰由底座控制器执行） |
+| `[29:32]` 躯干 | 3 | 躯干动作 | ❌ | mask=0 |
+| `[32:34]` 基座平移 | 2 | `vx, vy` | ✅（映射进 `action.pivot[0:2]`） | 直接输出；**让行时用它横移** |
+| `[34:35]` 基座旋转 | 1 | `omega_z` | ✅（映射进 `action.pivot[2]` = `angle_z`） | 直接输出；**转位取视角/侧身让行** |
+| `[35:41]` 基座相对位姿 | 6 | 相对当前基座位姿 | ⚠️ 与 `[32:35]` 语义重叠，API 只暴露 pivot | mask=0（或仅用于内部统计） |
+| `[41:42]` 高度 | 1 | 高度指令 | ✅（`action.pivot[6] = height`） | 直接输出 |
+| `[42:48]/[48:54]` 双腿 | 12 | 腿关节动作 | ❌（API 无腿动作键） | mask=0 |
 
-**合规 fallback**：若规则方认为“每任务阶段图”属于按任务调优，使用一个通用图：
+**因此本方案的实际 API 输出向量 = `left_ee_pose_gripper_base[6]` + `right_ee_pose_gripper_base[6]` + `left_gripper[1]` + `right_gripper[1]` + `pivot[7]`（其中 pivot = vx, vy, angle_z, pivot_3..5, height）= 21 维。**
 
-```json
-{
-  "stages": ["approach", "contact", "transport", "release"],
-  "failure_modes": ["missed_target", "slip", "misalignment", "drop", "collision", "human"],
-  "recoveries": ["REOBSERVE", "REAPPROACH", "REGRASP", "REPLACE", "YIELD", "RESET"]
-}
-```
+- `control_space = "ee"`（相对 EE 复合后转绝对目标），**不选 joint**：数据集里 EE 目标与手臂关节目标同时存在，但 EE 模式在位姿类任务（插充电器/网线、开锁、叠杯）上有更直接的监督，且避免关节顺序/单位口径误差。
+- ⚠️ 待核：评测端 `action.left_ee_pose_gripper_base` 的**位姿表示是 rpy 还是 6D**，README 写 `xyz(3)+rpy(3)`，但 WLA 内部用旋转矢量/6D → **适配器必须做表示转换**，并用 `recomputed_ee_valid` 与数据集对齐验证（首轮必查项）。
+- ⚠️ 待核：`pivot_3..5` 到底是什么（基座额外自由度？腰？占位？）→ 若与腰相关，mask 策略要改。
 
-执行器不变，只是 supervisor 的监控粒度变粗；这仍然是一个 policy。
+### 2.4 状态映射：WLA 60 维 ↔ API 观测
 
-### 4.3 内省哨兵（Assess）
-
-| 信号 | 计算 | 需要失败数据？ | 作用 |
+| WLA 状态切片 | 语义 | API 可得性 | 处理 |
 |---|---|---|---|
-| LLMD | 当前隐藏状态到“成功演示统计”的马氏距离，按阶段标准化 | 否（只用成功演示） | 检测 OOD/异常表征 |
-| ACC | 相邻重叠 chunk 的动作差异 \( \|a_{t:t+k/2}-a_{t+k/2:t+k}\| \) | 否 | 检测动作不一致/犹豫 |
-| Progress probe | 冻结 VLA 隐状态的线性探针，输出阶段概率与归一化进度 | 否（用阶段图标签） | 检测进度停滞 |
-| Visual check | 物体存在/位姿、夹爪开合、工作空间占用 | 否 | 检测掉落/错位/遮挡 |
-| Human detector | 人/手检测 + 工作空间重叠 + 朝机器人运动 | 否（零样本检测器） | 触发让行，不触发修复 |
+| 臂关节 14 / 夹爪 2 / 腿 12 / 腰 3 / 双 EE(base) 12 | — | ✅（腿+腰合并在 `lower_body[15]`） | 直接填 |
+| 躯干 3 | 躯干关节 | ❌ | mask=0 |
+| `[41:47]` 基座惯性 | 重力方向 + 归一化角速度 | ❌（**API 不给 IMU**） | mask=0；**这直接决定了 REZ 必须用指令残差而非基座惯性** |
+| EE 旋转 6D | 6D 旋转 | ⚠️ API 给 rpy | 转换后再填 |
+| `recomputed_ee_valid` | EE 有效性 | ❌ | 训练时按 0 填充 |
 
-融合：
+### 2.5 训练增广（**对应 H1，确定性收益**）
 
-\[
-s_t = \sigma\left(w_0 + w_1 d_t + w_2 c_t + w_3 \,\mathrm{stall}_t + w_4 \,\mathrm{visual}_t + w_5 \,\mathrm{human}_t\right)
-\]
-
-**校准**：
-
-- 负样本：成功演示片段。
-- 正样本：合成扰动（动作噪声、图像遮挡、物体位移、相机偏移、人扰叠加）。
-- 用 conformal prediction 选阈值，保证成功片段上的误报率 ≤5%（目标 ≤2%）。
-- 触发条件：连续 2 个信号，或 1 个强信号 + 关键阶段；每集恢复预算 2 次，避免循环。
-- 检测延迟目标：≤0.5s（30Hz 下 15 帧）。
-
-**本地 VLM 验证器（可选）**：
-
-- 只在触发时调用，最多 2Hz，异步；输入当前图像 + 阶段 + 失败模式列表；输出 JSON（failure_mode、suggested_primitive、confidence）。
-- 模型：Qwen2.5-VL-3B 量化版，本机运行；超时/低置信度时回退到哨兵诊断。
-- 作用：处理未知失败；不参与正常控制。
-
-**为什么不需要失败数据**：LLMD/ACC/progress 都只用成功演示或阶段标签；合成扰动提供校准正样本；VLM 只标注少量片段用于验证。这避开了“比赛没有失败数据”的死结。
-
-### 4.4 最小修复库（Repair）
-
-| 原语 | 动作 | 适用 | 步数成本 | 风险 |
-|---|---|---|---|---|
-| REOBSERVE | 退到安全观察位姿，重新看场景 | 遮挡/不确定 | 10–20 | 低 |
-| REAPPROACH | 沿接近轴后退 5–10cm，重新对齐 | 接近偏移/碰撞前兆 | 10–20 | 低 |
-| REGRASP | 张开、后退、重新抓取 | 滑落/错抓 | 20–40 | 中 |
-| REPLACE | 抬起、重新定位、放下 | 放置错位 | 20–40 | 中 |
-| CLEAR | 把干扰物移到一旁（仅任务允许时） | 干扰物阻挡 | 20–40 | 中 |
-| YIELD | 退到安全位姿、停顿、示意、恢复 | 人扰 | 10–30 | 低 |
-| RESET | 把物体放回规范位姿（最后手段） | 多次修复失败 | 40–80 | 高 |
-
-**选择器**：
-
-- 规则表：`(stage, failure_mode) → primitive`，来自阶段图。
-- 未知失败：本地 VLM 建议；仍未知则 `REOBSERVE`，再失败则 `RESET`。
-- 每次修复前先退到安全位姿；修复后重新观测再继续。
-- 恢复预算 2 次；超过则走 `RESET` 或结束，避免无限重试。
-
-**任务族示例**（按任务名推断，待规则确认）：
-
-- 抓取—放置/收纳：漏抓 → `REGRASP`；碰撞 → `REAPPROACH`；掉落 → `RESET`/`REPLACE`。
-- 插入/连接（插充电器、插网线、开锁）：错位 → `REAPPROACH` + `REPLACE`；卡住 → 后退 + 重新对齐。
-- 堆叠（叠杯、纸杯塔）：错位 → `REPLACE`；倒塌 → `RESET`。
-- 可变形（折毛巾、拉拉链）：滑脱 → `REGRASP`；遮挡 → `REOBSERVE`。
-- 液体/倾倒（倒药、注射器转移）：风险高 → 慢速 + 重新接近；有人 → `YIELD`。
-
-### 4.5 共情式让行与恢复（Empathize）
-
-**人扰意图分类**：
-
-1. **路过**：人穿过工作空间，但不朝机器人/物体伸手。
-2. **伸手取物**：手朝物体或机器人移动。
-3. **干扰**：推、拍、挡，或接触机器人/物体。
-
-**行为树**：
-
-```text
-detect human intrusion
-  -> retract to safe pose for the current task family
-  -> turn head toward human, pause 0.3-0.5s  (legible signal)
-  -> if human is reaching for the object:
-        release gently if the human takes it
-        otherwise hold and yield
-  -> if human is interfering:
-        do not resist; retract; wait
-  -> wait until workspace is clear for 0.5s
-  -> resume from the last stable stage
-```
-
-**安全不变量**：
-
-- 不与人发生接触；不朝人快速运动。
-- 撤退时保持物体稳定；不在人手上方释放。
-- 人未离开工作空间时不恢复高速动作。
-- 不确定时选择等待，而不是强行完成。
-
-**可读性**：
-
-- 转头 + 停顿是“我看到你了，我会等”的信号；不是装饰。
-- 恢复时先慢速对准，再恢复正常速度；让人能预测机器人意图。
-- 如果平台有人评，记录“可读性/舒适度”；如果不评，用碰撞率、干扰时长、恢复延迟作为代理。
-
-**指标**：
-
-- 碰撞率 ≤5%；
-- 干扰后成功率 +10 点；
-- 干扰时长/恢复延迟 ≤2s；
-- 物体掉落/损坏率不升高。
-
-**为什么是“共情”而不是“表演”**：共情在 HRI 中的可操作定义是“建模他人意图 + 让自己的意图可读”。本方案把这两点都变成可测行为：提前让行（建模意图）与转头/停顿/慢速恢复（可读意图）。
-
-### 4.6 隐私与部署（封闭边缘）
-
-- **本机推理**：执行器、哨兵、检测器、可选 VLM 全部本机；无云 API。
-- **数据最小化**：不保存原始帧；只保存聚合指标（成功率、延迟、失败码、恢复次数）。调试期如需保存，存特征/embedding，加密，24h 删除。
-- **无跨端口联邦**：规则明确每端口状态隔离；不做跨端口共享学习，也不做在线联邦。
-- **评测期冻结**：所有参数、阈值在评测前固定；不在评测数据上训练/自适应。
-- **延迟可信**：主循环稳定 p95；VLM 异步；记录动作统计，避免异常尖峰。
-- **审计**：提交 README 说明无云调用、无原始帧留存、单一 checkpoint；保留本地审计日志（不含图像）。
-
-### 4.7 单策略合规性
-
-| 关注点 | 设计 | 合规论证 |
+| 增广 | 做法 | 目的 |
 |---|---|---|
-| 执行器 | 一个 VLA checkpoint | 单一 policy class |
-| 任务差异 | 语言指令 + 阶段图元数据 | 元数据不是模型参数 |
-| 修复 | 共享原语库 + 规则选择器 | 不是按任务训练的策略 |
-| 人扰 | 行为树 + 零样本检测器 | 不是第二个 policy |
-| LLM | 离线编译；运行时可选本地 VLM 仅诊断 | 不在主循环做动作生成 |
-| 端口 | 权重共享、运行时状态隔离 | 符合 state isolation |
+| **JPEG 复刻** | 用官方同款参数（q=95, subsampling=0, RGB）随机重编码训练帧，概率 p=0.5；并混合 q∈{85,95} | 抹平训练(AV1)→评测(JPEG) 的有损域差 |
+| **resize 复刻** | 复刻 `cv2.resize(frame,(w,h))` 的默认双线性插值，在 [0.4×,1.0×] 随机缩放 | 匹配评测端 `image_resize` 行为 |
+| 相机视角 | 四路相机名映射 + 单路 dropout + 小角度旋转/平移 | 抹平 `head_stereo_*` ↔ `cam_*_high` 安装差异 |
+| 语言 | 任务名 + LLM 生成的 3–5 条同义改写（离线生成，固定） | 提升语言跟随鲁棒性（DemoShift 显示规格变化会掉点） |
+| 背景/干扰物 | 合成背景替换与桌面干扰物贴图（离线，固定种子） | 直接对齐"背景/干扰物"两轴 |
 
-若规则方仍认为阶段图/原语选择构成“按任务调优”，fallback：
-
-1. 通用四阶段图；
-2. 只用 LLMD/ACC/progress 三个训练无关信号；
-3. 只用 `REOBSERVE`/`REAPPROACH`/`REGRASP`/`YIELD` 四个通用原语；
-4. 执行器完全不变。
-
----
-
-## 5. 运行时伪代码
+### 2.6 推理服务与端口
 
 ```text
-executor = load_vla()
-graphs = load_stage_graphs()
-sentinel = load_sentinel()
-primitives = load_primitives()
+评测器 ──ws──▶ [端口 8765+i 的轻量转发] ──本地 IPC/队列──▶ [共享推理后端]
+                                                            ├─ UnifoLM-WLA-1.0 + LoRA
+                                                            ├─ REZ 哨兵（CPU）
+                                                            └─ 原语/YIELD-P（CPU）
+```
+- 共享后端 + 端口分发（README Approach 2）：N 个端口各自独立 `reset()` 与历史（状态隔离硬要求），模型权重共享；推理后端必须**并发**（多端口同时调用），否则 p95 延迟被排队放大。
+- 预热：握手后立即跑 2–3 次 dummy 推理（不阻塞首帧太久），把 CUDA kernel/编译成本挡在评测前。
+- 看门狗：单次推理超时（建议 2.0s）→ 回退到"保持上一 chunk 末端 + 夹爪保持"的保底动作，并记录一次超时事件；绝不抛异常（异常会被评测端判失败并断连）。
+- `/healthz` 探针：提交前用官方 `run_client.py` 做端到端自检，要求**全程无 ACTION REJECTED**。
 
-for episode in evaluation:
-    obs = receive_observation()
-    language = obs.language
-    graph = graphs.get(language, GENERIC_GRAPH)
-    stage = graph.initial_stage
-    recovery_budget = 2
-    chunk_history = []
+---
 
-    while not episode.done:
-        chunk = executor.act(obs, language)
-        chunk_history.append(chunk)
-        obs = send_actions(chunk)
-        signals = sentinel.score(obs, executor.hidden_state, chunk_history, stage)
+## 3. REZ 指令残差哨兵（本轮主力，零训练）
 
-        if signals.human_intrusion:
-            execute_primitive(YIELD, obs, graph)
-            wait_until_workspace_clear()
-            obs = receive_observation()
-            continue
+### 3.1 定义
 
-        if signals.failure and recovery_budget > 0:
-            mode = diagnose(signals, graph, stage)
-            primitive = select_primitive(stage, mode)
-            execute_primitive(primitive, obs, graph)
-            recovery_budget -= 1
-            obs = receive_observation()
-            continue
+记 $t$ 时刻我们发出的最后一个动作块为 $u_{t-k:t}$（$k$ = 评测端执行滞后，1–2 步）。观测到 $q_t^\text{arm}$、$p_t^\text{ee}$、$g_t^\text{grip}$、$w_t^\text{lower}$。
 
-        stage = graph.advance(stage, signals.progress)
+**R1 臂关节跟踪残差**（人推手臂 / 物体被抢 / 抓空后乱动）：
+
+$$r_1(t)=\max_{h\in\{L,R\}}\big\|q^\text{arm}_{t,h}-q^\text{cmd}_{t-k,h}\big\|_2$$
+
+**R2 EE-运动学自洽残差**（底座被推 / 腰被撞 / 机器人被拖动）：
+用当前臂关节角 + 腰角（`lower_body[12:15]`）做简化正运动学，得 $\hat p^\text{ee}_t$（base 系）；与实测 $p^\text{ee}_t$ 的差：
+
+$$r_2(t)=\max_{h\in\{L,R\}}\big\|p^\text{ee}_{t,h}-\hat p^\text{ee}_{t,h}\big\|_2$$
+
+（注意：若整机被平移，base 系下的 EE 位姿不变 → r2 不敏感；**整机被推**主要靠 R1（臂被带着偏）与 R4（视觉流）暴露。这是一个诚实的局限，写进风险表。）
+
+**R3 夹爪-物体耦合残差**（滑落 / 没抓住 / 物体被抽走）：
+夹爪已闭合但末端速度不为零且与重力方向一致 → 物体不在手上：
+
+$$r_3(t)=\mathbb{1}[g_t<\tau_g]\cdot\big\|p^\text{ee}_t-p^\text{ee}_{t-1}\big\|_2$$
+
+**R4 视觉-运动失配残差**（物体被人挪走 / 被遮挡）：
+腕部相机光流幅度显著大于末端自身运动所解释的幅度：
+
+$$r_4(t)=\mathrm{flowMag}(\text{wrist})-k\cdot\|\Delta p^\text{ee}\|_2$$
+
+**R5 人体存在信号**（可选，弱）：腕/头相机的人手检测（零样本）→ 只作为**升级到 HARD 的辅助条件**，不单独触发。
+
+### 3.2 标定（不需要失败数据）
+
+关键技巧：**残差的"正常分布"可以直接从数据集算出来**——数据集里逐帧给出动作与下一时刻状态，因此可复算同样的 $r_1$（命令 vs 下一状态），得到天然基线（控制器滞后造成的残差）。
+
+1. 从 32 任务数据集按 episode 划分，统计 $r_1..r_4$ 的分布（按任务族分别统计，允许阈值随任务族略有差异，但**不按单任务调参**）。
+2. 阈值取分位数：HARD 阈值 = 正常分布的 99.5% 分位（并要求**连续 2 帧**或**单帧且幅度 >3× 分位**）；SOFT 阈值 = 95% 分位。
+3. **正样本**用合成扰动构造（离线）：从数据集帧做物体平移/遮挡/背景替换，或对动作序列加噪声/延迟，观测残差分布 → 算 AUROC 与检测延迟。
+4. **conformal** 校准：保证正常片段上的误触发率 ≤5%（目标 ≤2%）。
+
+### 3.3 判定与动作
+
+```
+s = max( r1/θ1_HARD, r2/θ2_HARD, r3/θ3_HARD, r4/θ4_HARD )   # 各残差先用自身分位标准化
+if 人为检测 or (r1 超 SOFT 且 r4 超 SOFT)            → HARD_HUMAN  → YIELD-P
+elif s ≥ 1 且 (连续2帧 或 单帧>3×)                  → HARD       → 选原语
+elif s ≥ SOFT                                      → SOFT       → 降速/缩短有效执行/重观测
+else                                                → OK
 ```
 
-说明：`send_actions` 是评测端的动作提交/观测返回抽象；循环由评测协议驱动，伪代码只表达决策顺序。VLM 验证器是异步可选分支，不在主路径阻塞。
+**SOFT 的处理必须零风险**：只把该 chunk 的运动幅度按 $\lambda=\text{clip}(1-\alpha s,0.3,1)$ 缩放（不动抓取意图），并把该 chunk 的后段替换为"保持"——在 T_a=30 的 1 秒开环里，这能把"半程发散"损失掉。
 
 ---
 
-## 6. 训练与数据
+## 4. 最小修复原语（2 个）
 
-### 6.1 基座微调
-
-- 数据：32 任务全部使用；按 episode 划分 95/5，避免帧级泄漏。
-- 语言：任务名 + 离线 LLM 生成 3–5 个同义改写；保留原指令；不使用评测数据。
-- 增广：随机裁剪/缩放、颜色抖动、小角度旋转、随机遮挡、随机相机 dropout；不做过度的左右互换（会破坏语义）。
-- 动作：按维度归一化；chunk 16；训练时同时预测重叠 chunk 以支持 ACC。
-- 微调：优先 LoRA（rank 64，LLM + 动作头）；算力允许再全参。
-- 验证：动作 MSE、阶段探针 F1、离线成功代理（物体位移/夹爪状态）。
-- 算力：8×H100 LoRA 约 3–5 天；全参约 1–2 周（估算，需按实际集群校准）。
-
-### 6.2 阶段探针
-
-- 冻结 VLA；取最后一层 LLM 隐状态或动作专家隐状态。
-- 线性探针：阶段多分类 + 归一化进度回归。
-- 标签：阶段图边界 + 人工复核；用成功演示训练，失败片段只做测试。
-- 划分：按 episode 80/20；报告 F1、进度 MAE、跨任务留一验证。
-- 目标：F1 ≥0.8；若 <0.6，退回通用四阶段。
-
-### 6.3 哨兵校准
-
-- 负样本：成功演示片段（只存统计量，不存原图）。
-- 正样本：合成扰动（动作高斯噪声、图像遮挡、物体位移、相机偏移、人扰叠加）。
-- 标签：阶段超时、物体掉落、动作发散作为代理失败；VLM 标注 500 段做验证。
-- 校准：conformal prediction；按阶段共享阈值；FAR ≤5%，目标 ≤2%。
-- 评估：AUROC、AUPRC、检测延迟、误报/集。
-- 注意：合成扰动可能带来伪影；用多种扰动 + 真机首轮结果校准。
-
-### 6.4 修复库
-
-- 原语用当前位姿 + 阶段图参数化；不训练按任务策略。
-- 选择器：规则表 + 小型分类器（可选，输入哨兵信号/阶段/失败码）。
-- 无真实失败数据时，用合成失败状态训练选择器；真机失败只用于下一轮迭代，不在评测期学习。
-- 安全：所有原语先退后进；限速；人扰时中止。
-
-### 6.5 人扰
-
-- 数据集大概率没有人扰样本；用零样本人/手检测器 + 规则行为树。
-- 离线用脚本化人扰视频/仿真测试；如有 G1，做 20 次脚本化推/拍/挡。
-- 不训练人扰策略；只调阈值与安全位姿。
-- 指标：碰撞、干扰时长、恢复延迟、干扰后成功率。
-
-### 6.6 相机对齐
-
-- 命名映射（假设）：
-  - `head_stereo_left` → `cam_left_high`
-  - `head_stereo_right` → `cam_right_high`
-  - `wrist_left` → `cam_left_wrist`
-  - `wrist_right` → `cam_right_wrist`
-- 首帧检查：分辨率、长宽比、视野、桌面平面位置；如不一致，腕部优先。
-- 训练：camera ID embedding + 随机 dropout + 视角增广；不训练第二个视觉模型。
-- 评测：`image_resize` 与训练一致；记录每路相机的实际输入尺寸。
-
-### 6.7 数据与许可证
-
-- 数据集：第三方汇总称 Apache 2.0；训练前在 HF 页面复核。
-- 基座：Qwen2.5-VL / UnifoLM-VLA-0 / π0.5 / GR00T N1.5 的许可证不同；商业/再分发需逐个确认。
-- 外部数据：若规则允许，可加入公开桌面操作数据做 co-training；若不允许，只用官方数据。
-- 评测数据：不用于训练；阈值校准也在评测前完成。
-
----
-
-## 7. 实验设计与验收门
-
-| 编号 | 实验 | 设置 | 指标 | 通过门 |
+| 原语 | 动作序列 | 触发 | 步数代价 | 风险控制 |
 |---|---|---|---|---|
-| E0 | 离线动作预测 | 32 任务留出集 | MSE、chunk 一致性 | 不差于基座 |
-| E1 | 阶段探针 | 冻结 VLA + 线性探针 | 阶段 F1、进度 MAE | F1 ≥0.8 |
-| E2 | 失败哨兵 | 成功演示 + 合成扰动 | AUROC、FAR、检测延迟 | AUROC ≥0.85；FAR ≤5%；≤0.5s |
-| E3 | 修复 | 注入失败/真机首轮 | 转化率、额外步数、副作用 | 转化 ≥30%；步数 ≤+15% |
-| E4 | 人扰让行 | 脚本化推/拍/挡 | 碰撞率、干扰后成功率、恢复延迟 | 碰撞 ≤5%；+10 点；≤2s |
-| E5 | 端到端 | 官方评测/仿真代理 | 成功率、步骤分 | 成功率 ≥基座 +10 点；步骤分 ≥-10% |
-| E6 | 延迟 | 单端口/多端口 | p50/p95/抖动 | p95 ≤200ms；抖动 ≤50ms |
-| E7 | 合规/隐私 | 审计 | 单 checkpoint、无云、无原图 | 全部通过 |
+| **REGRASP** | 张开夹爪 → 沿当前 EE 方向后退 3–5cm → 重新对准（由策略自身完成对准，仅靠"后退 + 张开"把状态交回策略） | R1/R3 抓取类失败 | 20–40 步 | 只在"夹爪已闭合且未带起物体"时用；物体可能已被推走 → 让策略重规划 |
+| **REAPPROACH** | 后退 + 抬高 2–3cm + 略微重置到规范起始位姿 | R1/R4 接近类失败（碰倒/偏了） | 10–20 步 | 限速；执行前先确认无人处于撤退路径 |
 
-**消融**：
+实现方式：**原语不是第二套策略**——它们只产生一小段"撤退/松手"的开环动作，随后**交还执行器**继续用同一套权重完成剩余任务。合规论证：固定运动模板 + 无任务特定学习 + 可一键关闭（L0/L1 降级）。
 
-1. 基座；
-2. + 阶段探针（只监控，不修复）；
-3. + 哨兵（监控 + 触发）；
-4. + 修复；
-5. + 人扰让行；
-6. 完整 CARE-LOOP。
-
-**真机评测策略**：
-
-- 第一次提交基座，记录 per-task 成功率/步骤分/延迟。
-- 第二次提交完整 CARE-LOOP；若平台允许多次，做 A/B；若不允许，用第一次作为基线。
-- 优先在失败率最高的 8–10 个任务上验证恢复；不要在首轮就全量调参。
-- 若首轮显示相机 mismatch 严重，先修相机/增广，再谈恢复。
+**恢复预算**：每集 HARD 触发 ≤2 次；第 3 次不再动作（防止来回抖动耗尽时限与步数）。
 
 ---
 
-## 8. 预期增益
+## 5. YIELD-P：会话内个性化让行（人扰分支）
 
-设基座成功率 \(p=0.25\)，误报 \(a=0.05\)：
+### 5.1 参数（只有 3 个标量）
 
-| 场景 | d | q | 预计 p' | 相对增益 |
-|---|---:|---:|---:|---:|
-| 保守 | 0.50 | 0.25 | 33.6% | +8.6 |
-| 基准 | 0.60 | 0.30 | 37.7% | +12.7 |
-| 积极 | 0.75 | 0.35 | 43.9% | +18.9 |
-| 乐观 | 0.80 | 0.40 | 49.0% | +24.0 |
+$$\theta=(\texttt{d},\ \texttt{tau},\ \texttt{s})$$
 
-**步骤分代价**：30% episode 触发 1 次恢复、每次 +10–15% 步数 → 平均 +3–4.5% 步数；若步骤分线性，代价 3–5 分。榜单先比成功率，值得。
+- `d`：退让距离（底座横移 + 手臂后撤的合成量），初值 0.08 m；
+- `tau`：让行后等待时长，初值 0.5 s；
+- `s`：恢复后的速度缩放（安全起见 <1），初值 0.6。
 
-**人扰轴**：若占 20% 权重，基线 10% → 40%，整体 +6 点；若占 5%，整体 +1.5 点。
+### 5.2 在线更新律（会话内、episode 级、有界）
 
-**未见物品轴**：若占 20% 权重，基线 15% → 30%，整体 +3 点。
+每发生一次人扰事件后，估计**人的反应** $r\in[-1,1]$：
 
-**综合目标**：成功率 35–42%，步骤分不显著恶化；保守可接受 33–38%。
+- $r>0$（人继续靠近/伸手）→ 人更强势或更着急 → 增大 `d`、`tau`，减小 `s`；
+- $r<0$（人后退/离开）→ 空间已释放 → 减小 `d`、`tau`，恢复 `s→1`。
 
-**敏感性**：若 \(a=0.10\)，基准场景从 37.7% 降到 35.9%；若 \(a=0.20\)，降到 34.2%。所以哨兵阈值必须保守，宁可少触发，不可频繁误触发。
+实现：$r$ 由腕部/头部相机中人手的**尺度变化与光流方向**估计（手变近变大 → $r>0$）；估计不可靠时取 $r=0$（中性）。
 
-> 以上是假设模型；首轮真机会校准 \(p,d,q,a\)。如果 \(d<0.5\) 或 \(q<0.2\)，恢复层的收益不足，应把预算转回基座/相机对齐。
+$$\theta \leftarrow \mathrm{clip}\big(\theta + \eta\,r\,\Delta_{\max},\ \theta_{\min},\ \theta_{\max}\big),\qquad \eta=0.3$$
+
+**严格边界**：$\theta$ 只在 episode 内更新（`reset()` 清零）；不写盘、不跨端口、不改权重 → 不违反"端口状态隔离"与"单一 policy class"。
+
+### 5.3 硬安全规则（优先级高于一切，任何时候生效）
+
+1. 检测到人进入工作空间且仍在靠近 → **立即停**（手臂保持、底座停），不允许"边躲边继续抓"。
+2. 退让方向必须**远离**人（用相机估计人相对工作空间的方向，误差大时只做"后退+抬高"，不做横移）。
+3. 人未离开工作空间且手部仍在移动时，**不恢复高速动作**。
+4. 不在人的手部上方释放物体；人正在取物时，不与之争抢（保守让出）。
+5. 若 `action.pivot` 的 `vx/vy/angle_z` 语义与预期不符（待核），退让只用**手臂后撤 + 速度归零**，不用底座横移。
+
+### 5.4 为什么不是"表演"
+
+功能性共情 = **建模他人意图 + 让自身意图可读**。可读性在本赛没有人类评分，只能用代理指标：
+- 让行**可预测性**：撤退轨迹的 jerk 更低、速度更小（人容易预判）；
+- **可恢复性**：恢复后成功率不降、平均恢复延迟 ≤2s；
+- **不伤害**：碰撞代理（r1 超阈次数）、物体掉落率不升。
+
+> VESPER 的结论支持"专门仲裁器"路线：20 个通用 VLM 在"人突然进入危险区"时普遍判错继续/停下 → 因此**安全仲裁必须独立于 VLA 主干**，由规则 + 残差信号构成（本方案正是如此），而不能指望 VLA 自己意识到。
 
 ---
 
-## 9. 风险与缓解
+## 6. 运行时伪代码
+
+```python
+# policy.py —— 单 policy class；所有端口共享权重，状态按端口隔离
+import numpy as np
+
+class SOCMVPPolicy:
+    def __init__(self, backend, primitive_lib, rez, yield_p):
+        self.backend, self.prim, self.rez, self.yield_p = backend, primitive_lib, rez, yield_p
+        self._state = None          # episode 级状态；每端口一份实例（或 key=port_id）
+
+    # ---- 接口要求的三件套 ----
+    @property
+    def metadata(self):
+        return {
+            "control_space": "ee",
+            "obs_delta_indices": {
+                "observation.language": [0],
+                "observation.images.cam_left_high":  [0],     # 图像只取当前帧：每多一帧多付一份 JPEG
+                "observation.images.cam_right_high": [0],
+                "observation.images.cam_left_wrist": [0],
+                "observation.images.cam_right_wrist": [0],
+                "observation.state.left_arm":  [-4, -2, 0],   # 状态才做时序堆叠（字节可忽略）
+                "observation.state.right_arm": [-4, -2, 0],
+                "observation.state.left_ee_pose_gripper_base": [-2, 0],
+                "observation.state.right_ee_pose_gripper_base": [-2, 0],
+                "observation.state.left_gripper": [0],
+                "observation.state.right_gripper": [0],
+                "observation.state.lower_body": [-4, -2, 0],
+            },
+            "image_resize": {k: [240, 320] for k in (
+                "observation.images.cam_left_high", "observation.images.cam_right_high",
+                "observation.images.cam_left_wrist", "observation.images.cam_right_wrist")},
+            "action_chunk_size": 30,
+            "token": TOKEN,
+        }
+
+    def reset(self):                       # 每个 episode 开始调用一次；不得跨端口共享
+        self._state = dict(cmd=None, theta=self.yield_p.theta0(),
+                           hard_budget=2, last_stage="approach", pending_primitive=None)
+
+    def get_action(self, obs):
+        st = self._state
+        # 1) 组装模型输入：60 维状态（缺失槽位 mask）、4 图、语言
+        state = self.adapter.pack_state(obs)          # 缺失 IMU/torso → mask=0
+        chunk = self.backend.act(obs, state, obs["observation.language"])   # (30, 21) 绝对目标
+
+        # 2) REZ 哨兵：命令 vs 观测
+        sig = self.rez.score(obs, st["cmd"], st["theta"])
+        verdict = self.rez.decide(sig)
+
+        # 3) 人扰分支（最高优先级）
+        if verdict == "HARD_HUMAN":
+            act = self.yield_p.yield_chunk(obs, st["theta"])       # 撤退/停止 chunk
+            st["theta"] = self.yield_p.update(st["theta"], sig)    # 会话内个性化更新
+            st["cmd"] = act[-1]
+            return self._pack(act)
+
+        # 4) 失败分支
+        if verdict == "HARD" and st["hard_budget"] > 0:
+            prim = self.prim.select(sig, st["last_stage"])         # REGRASP / REAPPROACH
+            act = self.prim.run(prim, obs, st["last_stage"])
+            st["hard_budget"] -= 1
+            st["cmd"] = act[-1]
+            return self._pack(act)
+
+        # 5) 正常执行（SOFT 时降速/缩短有效执行）
+        if verdict == "SOFT":
+            chunk = self.rez.soften(chunk, sig)                    # 幅度缩放 + 后段保持
+        st["cmd"] = chunk[-1]
+        st["last_stage"] = self.stage_tracker.update(obs, chunk)  # 通用四阶段，仅做日志维度
+        return self._pack(chunk)
+
+    def _pack(self, chunk):
+        # chunk: (T_a,21) -> API 键：EE×2 + gripper×2 + pivot×7
+        return {
+            "meta.token": TOKEN,
+            "action.left_ee_pose_gripper_base":  chunk[:, 0:6].astype(np.float32),
+            "action.right_ee_pose_gripper_base": chunk[:, 6:12].astype(np.float32),
+            "action.left_gripper":  chunk[:, 12:13].astype(np.float32),
+            "action.right_gripper": chunk[:, 13:14].astype(np.float32),
+            "action.pivot":         chunk[:, 14:21].astype(np.float32),
+        }
+```
+
+```text
+# 端口侧（N 个端口，状态隔离）
+for port in 8765..8765+N-1:
+    spawn(port -> PolicyService(SOCMVPPolicy(shared_backend, ...), port))
+# shared_backend：单模型多并发；每端口各自 policy 实例（reset/历史互不共享）
+# 启动即预热 dummy 推理；挂 /healthz；单请求超时 2s → 保底 chunk + 记录
+```
+
+---
+
+## 7. 量化模型与预期增益
+
+### 7.1 恢复收益（一集成功率）
+
+$$p' \approx p + (1-p)\,d\,q - p\,a\,(1-q)$$
+
+$p=0.25$、$a=0.05$：
+
+| $d$ | $q$ | $p'$ | 相对 |
+|---:|---:|---:|---:|
+| 0.50 | 0.25 | 33.6% | +8.6 |
+| 0.60 | 0.30 | 37.7% | +12.7 |
+| 0.70 | 0.30 | 39.2% | +14.2 |
+| 0.80 | 0.40 | 49.0% | +24.0 |
+
+误报敏感性：$a=0.10$ → 基准 35.9%；$a=0.20$ → 34.2%。**阈值保守是硬约束（FAR≤5%，目标≤2%）。**
+
+### 7.2 分轴预期（等权假设）
+
+| 轴 | 基座(估) | 手段 | 预期 | 贡献 |
+|---|---:|---|---:|---:|
+| 位置 | 30% | REZ + REAPPROACH | 38% | +1.6 |
+| 干扰物 | 25% | REZ + REAPPROACH | 33% | +1.6 |
+| 背景 | 35% | 增广 + HARDEN | 41% | +1.2 |
+| 未见物品 | 15% | REZ + REGRASP(弱) | 23% | +1.6 |
+| 人为干扰 | 10% | 共训 + YIELD-P + REZ | 35% | +5.0 |
+| **合计** | **25%** | | **34%** | **+9** |
+
+加接口硬化的确定性收益（+2–4，若 H1 成立）→ **33–38%**。步骤分代价：约 35% episode 触发 1 次恢复，每次 +8–15% 步数 → 平均 +3–5% 步数（步骤分约 −3~−5），可接受。
+
+### 7.3 延迟/带宽预算（基于 §1.1 实测）
+
+| 项 | 取值 | 说明 |
+|---|---:|---|
+| 图像载荷/回调 | 230 KB（4 cam @240×320, 1 帧） | 若链路 100Mbps → 19 ms；20Mbps → 94 ms |
+| JPEG 解码/回调 | 4–13 ms（4 帧 @240×320 / @480×640） | 可并行或交由后端线程 |
+| 推理 p95 目标 | ≤180 ms（6B + LoRA + 量化，单卡 A100 级） | **需实测校准** |
+| 每动作步固定成本 | (94+180+13)/30 ≈ 9.5 ms @20Mbps, T_a=30 | 若 T_a=8 → 36 ms/步（不可接受） |
+| 结论 | **T_a=30（官方默认）**；图像 1 帧 + 240×320 起测 | T_a=16 作 B 臂对照 |
+
+---
+
+## 8. 实验设计与验收门
+
+| # | 实验 | 设置 | 指标 | 通过门 | 不通过怎么办 |
+|---|---|---|---|---|---|
+| E0 | 数据/接口对齐 | 32 任务抽样解码 | 动作维度/相机名/夹爪方向/EE 表示一致 | 100% 一致 | 阻断项，先修 |
+| E1 | **JPEG/视角增广消融** | 同 ckpt，clean vs JPEG(q95) vs 视角扰动 | 动作误差 Δ、EE 轨迹误差 | 增广后误差回到 clean 的 ≤1.2× | 追加缩放/裁剪增广；若仍高，改为"训练即用 JPEG 编码"（离线预编码） |
+| E2 | **REZ 分布与 AUROC** | 数据集正常片段 + 合成扰动正样本 | AUROC、FAR、检测延迟 | AUROC ≥0.80，FAR ≤5%，延迟 ≤0.5s | 降级为 L1（只监控不修复）或弃用 |
+| E3 | 阶段/进度分类（仅日志） | 通用四阶段 + 线性探针（可选） | F1 | ≥0.7 才启用阶段化原语选择 | 保持阶段无关的通用原语 |
+| E4 | **T_a 敏感性** | 离线 chunk rollout 误差 + 真机 A/B（8/16/30） | 步级精度、推理占比 | 选误差最小且每步成本 ≤10ms 的 | 固定 30（官方默认） |
+| E5 | **YIELD-P 对照** | 脚本化推/拍/挡，各 20 次 | 干扰后成功率、碰撞代理、恢复延迟 | 优于固定让行 ≥5 点；碰撞代理 ≤5% | 退回固定阶梯 + 视觉检测兜底 |
+| E6 | **共训消融** | 主任务 vs 主任务+human-present | 人扰轴成功率、其他轴不回退 | 人扰轴 +8 点且其他轴 ≥−1 点 | 数据不可得则 H4 记为失败并移除 |
+| E7 | 端到端真机 A/B | 基座 vs SOC-MVP 全量 | 平均成功率、步骤分、per-task | 成功率 +8 点以上；步骤分 ≥ −10% | 逐轴定位，按 E2/E5 结论回滚对应模块 |
+| E8 | **压测与合规** | N 端口并发 30 分钟 | p50/p95、抖动、载荷、无拒绝、无跨端口泄漏 | p95 ≤250ms、抖动 ≤50ms、0 次 ACTION REJECTED | 降分辨率/相机数/量化/T_a |
+| E9 | 社会影响审计 | 全量日志 | 让行次数、碰撞代理、恢复延迟 | 记录完整（不设阈值，作为调参依据） | — |
+
+**消融阶梯（提交顺序）**：L0 基座 → L1 +REZ 监控 → L2 +REGRASP → L3 +REAPPROACH → L4 +YIELD-P → +HARDEN → +共训。
+**先提交 L0+HARDEN**（拿到第一份真实 per-task 榜单与视频），再逐级加模块（每次都拿到反馈）。这是 MVP 的核心纪律：**先要反馈，再要复杂度**。
+
+---
+
+## 9. 里程碑（14 天 MVP + 4 周增强）
+
+| 天 | 交付 | 验收 |
+|---|---|---|
+| D1–D2 | 数据与接口对齐：动作映射表落地、相机映射、JPEG/resize 复刻工具 | E0 通过 |
+| D3–D4 | REZ v0：残差计算 + 数据集基线分布 + 合成扰动正样本 | E2 出数 |
+| D5–D6 | YIELD-P v0：退让阶梯 + 硬安全规则（不依赖学习） | 规则自测通过 |
+| D7–D9 | LoRA 微调启动（8×H100 或 4×A100，冻结 VLM，只训 action expert） | 训练曲线正常 |
+| D10–D11 | 推理服务 + 端口扇出 + 预热 + 看门狗；官方 `run_client.py` 端到端自检 | 0 次 ACTION REJECTED |
+| D12–D13 | 压测（E8）+ 增广消融（E1）+ A/B 预案 | p95 ≤250ms |
+| D14 | 提交模型信息 + 预约评测时段（L0+HARDEN 版） | 拿到评测档期 |
+| W3–W6 | 依次上 L2→L4、共训消融、真机 A/B、per-task 归因、第二次提交 | 成功率 ≥ +8 点 |
+
+---
+
+## 10. 风险与缓解
 
 | 风险 | 可能性 | 影响 | 缓解 |
 |---|---|---|---|
-| 阶段图被认定为“按任务调优” | 中 | 高 | 通用四阶段 fallback；阶段图作为元数据；提交说明 |
-| 评测端相机与数据集不一致 | 高 | 高 | 腕部优先；camera ID embedding；dropout/视角增广；首轮先验证 |
-| 哨兵误报拖累成功率 | 中 | 中 | FAR ≤2–5%；两信号触发；关键阶段才触发；恢复预算 2 |
-| 修复动作造成二次损坏 | 中 | 高 | 先退后进；限速；视觉复核；人扰中止；RESET 最后手段 |
-| 延迟超标/抖动 | 中 | 高 | 本地 7B + chunk；RTC/FlashVLA；VLM 异步；多端口压测 |
-| 人扰安全问题 | 低 | 极高 | 不接触、不抵抗、安全撤退；人未离开不恢复；释放策略保守 |
-| 数据/模型许可证 | 中 | 中 | 逐个核对；优先 Apache 2.0；不使用评测数据 |
-| 评测预算不足 | 高 | 中 | 离线代理 + 首轮基线；先做高杠杆模块；少而准的提交 |
-| 单策略合规争议 | 中 | 高 | 一个 checkpoint；无任务头；supervisor 只选固定原语；审计 |
-| 阶段图人工成本超预算 | 中 | 低 | LLM 起草 + 只复核高风险任务；其余用通用图 |
+| 评测端 EE 位姿表示与我们的复合假设不符 | 中 | 极高（动作全错） | E0 必查；首轮同时准备 joint 模式作为备份（joint 无需复合） |
+| `pivot_3..5` 语义未知 | 中 | 中 | 让行只用 `vx/vy/angle_z` 的保守子集；必要时全用 0 |
+| 端口数 N 未知 | 高 | 中 | 服务端动态绑定端口（按需开 N 个），预留 8765–8775 |
+| 链路带宽不足导致 p95 爆炸 | 中 | 高 | 图像 1 帧 + 240×320 起；实测后动态降级；必要时只用腕部 2 路 |
+| REZ 误报拖累成功率 | 中 | 高 | FAR ≤2–5%；连续 2 帧或 3× 幅度；恢复预算 2；一键关（L1/L0） |
+| 修复动作造成二次破坏 | 中 | 高 | 先退后进、限速、SOFT 优先于 HARD |
+| 6B 推理 p95 超标 | 中 | 高 | 量化 + LoRA + T_a=30 + 少相机；若仍超 → 退到 3B 方案或换 UnifoLM-ER-Flow 蒸馏 |
+| human-present 数据不可得/形态不匹配 | **高** | 中 | H4 预设为可失败项；替代：自采 50 条脚本化人扰片段做轻量 co-train |
+| 阶段图/原语被判"按任务调优" | 中 | 高 | 本轮**不用**阶段图；原语为固定模板且可一键关闭；提交说明合规论证 |
+| 人扰安全事故 | 低 | 极高 | 硬安全规则优先于一切；人未离开不恢复；不确定性时选择等待 |
+| 数据/模型许可 | 低 | 中 | 官方数据与 WLA 均 Apache-2.0；第三方数据逐个核对 |
 
 ---
 
-## 10. 里程碑（4 周）
+## 11. 社会影响审计包（随提交附带，非计分项）
 
-| 周 | 交付 | 验收 |
+逐 episode 记录（不含原始图像）：让行事件数、让行持续时间、r1 超阈次数（碰撞代理）、恢复次数与恢复延迟、抓取重试次数、最终状态标签。可导出 CSV，用于：(a) 调参（哪一轴掉分、哪种失败最多）；(b) 叙事差异化（"我们的方案在被人推时会让开并恢复"）；(c) 后续若组委会开放人评，可直接给出可解释的行为证据。
+
+---
+
+## 12. 来源（检索日期均为 2026-12-12）
+
+| ID | 来源 | 链接 |
 |---|---|---|
-| W1 | 数据管线、动作/相机对齐、基座 LoRA、基线评测 | E0 通过；基线 per-task 结果 |
-| W2 | 32 任务阶段图（LLM 起草 + 人工复核）、阶段探针、哨兵校准 | E1/E2 通过 |
-| W3 | 修复库、人扰行为树、集成、离线消融 | E3/E4 离线通过 |
-| W4 | 真机评测、A/B、修复、最终提交 | E5/E6/E7 通过 |
-
-**Go/No-Go**：W2 结束时阶段探针 F1 <0.6 或哨兵 AUROC <0.8 → 放弃复杂阶段图，退回通用图 + 纯 ACC/LLMD 哨兵；W3 结束时修复转化 <20% → 缩减修复预算，把资源转向相机对齐与基座。
+| S1 | UniBot 官方主页 | https://unibot.unitree.com/ |
+| S2 | 挑战赛任务集/参赛方式 | https://unibot.unitree.com/challenges.html |
+| S3 | 排行榜页（Coming Soon） | https://unibot.unitree.com/leaderboard.html |
+| S4 | 运行记录页（Coming Soon） | https://unibot.unitree.com/runs.html |
+| S5 | 站点直连被 EdgeOne 拦截（HTTP 567） | https://unibot.unitree.com/leaderboard.html |
+| S6 | 提交模板仓库（README / example_env / policy.web_policy） | https://github.com/unitreerobotics/unibot_submission |
+| S7 | UniBot-V1 数据集集合（32 任务） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| S8 | 示例数据集（G1_Dex1_HangCup；meta/info.json 与数据卡） | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup |
+| S9 | UnifoLM-WLA-1.0 项目页 | https://unigen-x.github.io/unifolm-wla.github.io |
+| S10 | UnifoLM-WLA-1.0 仓库（LoRA/微调/模型服务） | https://github.com/unitreerobotics/unifolm-wla |
+| S11 | UnifoLM-WLA-1.0-Base 权重（Apache-2.0） | https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base |
+| S12 | 机器人动作/状态/统计处理规范（54 维动作、60 维状态、chunk=30） | https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/robot_action_state_processing_en.md |
+| S13 | 腾讯新闻：赛事启动与 5 类泛化 | https://news.qq.com/rain/a/20260710A09S2Q00 |
+| S14 | Kinetic Blocks 数据汇总（169h / 33,276 eps / Apache-2.0） | https://kineticblocks.com/open-data/unitree-unibot-v1-challenge |
+| S15 | Superdata：数据集 2026-10-15 开源 | https://superdata-robotai.com/datasets/unibot-v1-challenge/ |
+| S16 | HABIT：人类共处操作数据集与行为 | https://arxiv.org/abs/2606.31682 |
+| S17 | ReflexShield：proprio 交互信号 + 冻结策略上的柔顺混合 | https://arxiv.org/abs/2612.16264 |
+| S18 | Pass-Critic：部署期阶段语义批判器 | https://arxiv.org/abs/2612.05317 （代码 https://github.com/dreamkeeperhu/Pass-Critic） |
+| S19 | CDS：flow-matching 空间的可复用测试时转向 | https://arxiv.org/abs/2611.39249 |
+| S20 | VESPER：VLM 的人身安全停机判断基准 | https://arxiv.org/abs/2612.00917 |
+| S21 | DemoShift-Bench：五类分布偏移 | https://arxiv.org/abs/2612.08887 |
+| S22 | REUSE：抓取-用途一致性与重抓 | https://arxiv.org/abs/2612.16579 |
 
 ---
 
-## 11. 来源
+## 附录 A：数据集 ↔ 评测 API 差异映射总表（本轮核心工程产物）
 
-| ID | 来源 | 链接 | 检索/发布日期 |
+| 项 | 数据集（训练） | 评测 API（推理） | 差异处理 |
 |---|---|---|---|
-| S1 | UniBot 官方主页 | https://unibot.unitree.com/ | 2026-12-12 |
-| S2 | UniBot 挑战页/规则入口 | https://unibot.unitree.com/challenges.html | 2026-12-12 |
-| S3 | UniBot 榜单页 | https://unibot.unitree.com/leaderboard.html | 2026-12-12（页面源码/JSON 请求检查） |
-| S4 | UniBot 提交模板 README | https://github.com/unitreerobotics/unibot_submission | 2026-12-12 |
-| S5 | UniBot 数据集集合 | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 2026-12-12 |
-| S6 | 示例数据集 G1_Dex1_HangCup | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup | 2026-12-12 |
-| S7 | Kinetic Blocks 数据汇总 | https://kineticblocks.com/open-data/unitree-unibot-v1-challenge | 2026-12-12 |
-| S8 | 凤凰科技赛事报道 | https://tech.ifeng.com/c/8ueO0H1KMK7 | 2026-07-10 |
-| S9 | 什么值得买规则解读 | https://post.smzdm.com/p/aom7nmp7/ | 2026-07-13 |
-| S10 | UnifoLM-VLA-0 GitHub | https://github.com/unitreerobotics/unifolm-vla | 2026-12-12 |
-| S11 | UnifoLM-VLA-0 项目页 | https://unigen-x.github.io/unifolm-vla.github.io | 2026-12-12 |
-| S12 | π0.5 论文 | https://arxiv.org/abs/2504.16054 | 2025-04-22 |
-| S13 | GR00T N1.5 | https://research.nvidia.com/labs/gear/gr00t-n1_5 | 2025-06-11 |
-| S14 | Beyond Global Instructions | https://arxiv.org/html/2611.37013 | 2026-11-27 |
-| S15 | SAVER | https://arxiv.org/html/2612.16278v1 | 2026-12-10 |
-| S16 | Backtrack | https://arxiv.org/html/2610.32941 | 2026-10-23 |
-| S17 | DreamAvoid | https://arxiv.org/html/2605.11750v2 | 2026-09-23 |
-| S18 | VLA-FAIL | https://arxiv.org/html/2606.21386 | 2026-10-09 |
-| S19 | P² progress probes | https://arxiv.org/html/2610.31613 | 2026-10 |
-| S20 | CycleVLA | https://arxiv.org/html/2601.02295v2 | 2026-07-28 |
-| S21 | FLARE | https://arxiv.org/html/2608.26645 | 2026-08-27 |
-| S22 | ExpressMM | https://arxiv.org/abs/2604.05320v3 | 2026-04-07 |
-| S23 | Legible Shared Autonomy | https://arxiv.org/abs/2606.29846 | 2026-06-29 |
-| S24 | RTC | https://arxiv.org/html/2506.07339 | 2025-06 |
-| S25 | FlashVLA | https://arxiv.org/html/2608.27384 | 2026-08 |
-| S26 | FedVLA | https://openaccess.thecvf.com/content/ICCV2025/papers/Miao_FedVLA_Federated_Vision-Language-Action_Model_ICCV_2025_paper.pdf | ICCV 2025 |
-| S27 | Federated VLA 实证研究 | https://arxiv.org/html/2609.22973v1 | 2026-09-19 |
-| S28 | SoK: Security & Privacy of Foundation-Model Robots | https://arxiv.org/html/2606.16788 | 2026-06-15 |
-| S29 | UnifoLM-WMA-0 集合 | https://huggingface.co/collections/unitreerobotics/unifolm-wma-0 | 2026-12-12 |
-| S30 | UnifoLM-WLA-1.0 集合 | https://huggingface.co/collections/unitreerobotics/unifolm-wla-10 | 2026-12-12 |
+| 相机名 | `head_stereo_left/right`、`wrist_left/right` | `cam_left_high/right_high/left_wrist/right_wrist` | 建立映射表 + camera ID embedding + 单路 dropout + 视角增广 |
+| 相机编码 | AV1 视频（解码帧） | **JPEG q95 4:4:4** | 训练期 JPEG 复刻增广（离线预编码亦可） |
+| 分辨率 | 480×640 | 原生 480×640，`image_resize` 可改 | 固定训练分辨率 + 随机缩放增广；提交时声明与训练一致 |
+| 时序 | 逐帧 30fps | 由 `obs_delta_indices` 声明；每多一帧多付一份 JPEG | **图像只取 [0]**，状态取 [-4,-2,0] |
+| 动作（双臂） | `action.left_arm/right_arm`（7+7，关节角） | `ee` 模式：EE base 位姿 6+6 | **选 ee 模式**，内部相对量 → 绝对目标；或退回 joint 模式（更简单，作为备份） |
+| 动作（夹爪） | `left/right_gripper` 1 通道，5.5(open)→0(close) | `action.left/right_gripper` 1 通道 | 直通；二值化 |
+| 动作（底座） | `action.pivot[7]` = vx,vy,angle_z,pivot_3..5,height | `action.pivot[7]`（同名同维） | 直通；pivot_3..5 语义待核，先置 0 或按数据集原值 |
+| 动作（腰/躯干/腿） | 有（lower_body 15、torso、leg 6+6） | **无对应动作键** | 训练时 mask=0；动作专家的对应输出丢弃 |
+| 状态（IMU） | 官方 WLA 60 维含 base 惯性 6 维 | **API 不提供** | mask=0；REZ 用指令残差替代 |
+| 状态（腿/腰） | 独立字段 | 合并在 `lower_body[15]` | 拆分映射；腿序 hip_pitch,hip_roll,hip_yaw,knee,ankle_pitch,ankle_roll |
+| 状态（EE 旋转） | 6D / rpy | rpy（README） | 转换后填入；训练期统一到 6D |
+| 语言 | 任务名 | 自然语言指令（每集固定） | 离线生成同义改写；episode 内不变 |
+| 夹爪/手型 | Dex1 两指 | Dex1 两指 | 一致（灵巧手槽位 mask=0） |
+
+## 附录 B：创新点清单摘要（与想法区一致）
+
+| ID | 点 | 状态 | 一句话 |
+|---|---|---|---|
+| I1 | REZ 指令残差哨兵 | 保留·升级 | 无失败数据/无 IMU/无力触觉下，唯一的零训练真机外部扰动信号源 |
+| I2 | YIELD-P 会话内个性化让行 | 新增 | 3 个标量、episode 内自适应，把"个性化交互"落到人扰分支 |
+| I3 | human-present 共训 | 新增 | 把让行行为从规则下沉到权重（数据不可得则删除） |
+| I4 | HARDEN 接口硬化 | 新增 | JPEG/相机/预热/端口/看门狗/延迟统计：唯一确定性收益 |
+| I5 | 原语库 7→2+1 | 保留·降级 | 少即是多：REGRASP / REAPPROACH / YIELD-P |
+| I6 | 32 份阶段图 + 探针 | 剪（降级为通用四阶段） | MVP 禁止未验证复杂度 |
+| I7 | 本地 3B VLM 验证器 | 剪 | 延迟尖峰，第 2 轮用更小分类头替代 |
+| I8 | CLEAR / RESET | 剪 | 步数代价与越界风险 |
+| I9 | K 候选 + 世界模型 | 长线·降级 | 第 2 轮，限 1–2 关键阶段 |
+| I10 | CDS 式测试时转向 | 长线·新增 | 个性化第二通道；合规风险需备解释 |
+| I11 | 阶段语义批判器 | 长线·新增 | 第 2–3 轮，+15 分证据 |
+| I12 | 动态区域预测预判人 | 长线·新增 | 第 3 轮，ER-Flow 已开源 |
+| I13 | 抓取-用途一致预判 | 长线·新增 | 第 3 轮 |
+| I14 | 封闭边缘部署/隐私 | 保留·降级 | 作为默认配置，不再作为卖点 |
+| I15 | 社会影响审计包 | 新增 | 让社会性可测、可调参、可叙事 |
 
 ---
 
-## 12. 结论
-
-CARE-LOOP 的核心不是“更大的模型”，而是“更会恢复的系统”：一个通才执行器负责动作，一个任务无关 supervisor 负责发现失败、选择最小修复、在人扰时让行。它把三个灵感词放在正确的位置——LLM 在编译期、共情在人扰行为、隐私在封闭部署——并且不违反单一策略、端口隔离、延迟可信三条硬约束。
-
-**第一优先实验**：阶段探针 + 失败哨兵。它们决定整个计划是否成立；如果它们不成立，立即退回通用阶段图 + 纯动作一致性哨兵，把预算转向相机对齐与基座微调。
-
-**最终押注**：在 25% 量级的基座上，恢复层比单步精度更有杠杆；CARE-LOOP 的目标是 35–42% 成功率，同时把步骤分代价控制在可接受范围。
-
----
-
-## 附录 A：32 任务与任务族（按任务名推断，待规则确认）
-
-| 任务族 | 任务 |
-|---|---|
-| 抓取—放置/收纳 | HangCup、ArrangePlates、ArrangeTestTubes、ColorArrangement、FruitCollection、FruitSorting、OrganizeBookshelf、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlacePhotoFrame、RemovePinnedNote |
-| 插入/连接/装配 | Unlock、DisconnectEthernet、PlugCharger、PlugInEthernet、SyringeWaterTransfer |
-| 可变形/关节物体 | ZipUp、FoldTowel、SpellRobot |
-| 传送/分拣 | ConveyorSorting |
-| 倾倒/液体 | PourOutMedicine |
+**结论**：SOC-MVP 的赌注不是"更聪明的模型"，而是"**在最容易被忽略的地方（接口）与最容易被放弃的地方（人扰轴）各拿一点确定收益**"。第一个实验不是训练，而是 **E0/E1：把接口对齐与 JPEG 增广做对**——因为在这一赛道，它比任何模型创新都更可能是榜首与普通队伍的差距所在。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 第 1 轮 · 灵感驱动研究日志：从“力矩/仿真”转向“可恢复的长程具身可靠性”
+# 第 1 轮（本轮）· 灵感驱动研究日志：从"大而全的 CARE-LOOP"收缩为"SOC-MVP"
 
 ## 0. 本轮结论（先给答案）
 
-本轮把旧方案 `PROGRESS-UNIBOT v3 · W12 PLACE-MANIFOLD-ADAPT-TORQUE` 的主投注修剪掉了：公开接口没有力/触觉通道，公开仓库没有 G1 桌面物理仿真，比赛也没有“用户画像”或“跨端口共享学习”的空间。保留下来的是旧方案真正的内核——**用低维、可验证的信号给 VLA 做轻量监督**；但监督对象从“放置流形 + torque 残差”改成“长程执行中的失败前兆 + 最小修复 + 人扰让行”。
+三个随机灵感词（个性化交互 / 社会影响 / 最小可行产品）不是让我加功能，而是逼我**做一次硬收缩 + 一次事实纠错**：
 
-新的主投注是 **CARE-LOOP**：Compile（离线用 LLM 编译 32 个任务的阶段图与失败课程）→ Assess（用 VLA 内部信号做失败哨兵，不依赖失败数据）→ Repair（共享的最小修复原语库）→ Empathize（人扰下的可读让行与恢复）→ LOOP（闭环重试）。它同时满足“单一 policy class”“每端口状态隔离”“远程 API 延迟可信度”三条硬约束，并把三个灵感词分别落到**编译期 LLM、功能性共情、封闭边缘隐私**上，而不是做成运行时聊天机器人或拟人化表演。
+- **最小可行产品** → 上一轮 CARE-LOOP 是 7 个修复原语 + 32 份阶段图 + 阶段探针 + 本地 VLM 验证器的"完整平台"，那是 4 周计划，不是 MVP。本轮砍成 **1 个检测器 + 2 个修复原语 + 1 个让行行为 + 1 套接口硬化**，两周可交付、可回滚、每一步都有 kill criterion。
+- **个性化交互** → 赛事里没有"用户画像"这种个性化素材；唯一可个性化的对象是**与机器人共处的人**（人扰轴）以及**指令本身**。本轮把个性化限定为**会话内（episode 内）在线个性化**：让行的退让距离/时长/速度按人的实时反应自适应；**不做**跨端口、跨 episode 的在线学习（规则要求端口状态隔离，评测期自适应也有可信度风险）。
+- **社会影响** → 人为干扰轴本质是**社会适应评测**，而官方 32 任务数据全部是"无人场景"，人扰轴必然 OOD。本轮新增一条此前完全缺失的数据线：**human-present 共训**（HABIT：10K episodes / 160h / 60 tasks，论文明确指出"只用机器人数据训练不会产生让行行为"）。
+- **事实纠错**（本轮新核实，直接推翻上轮三处表述）：
+  1. 评测动作空间不是"双臂 14 维 / EE 6D + 夹爪"，而是 **双臂 + 双夹爪 + `action.pivot[7]`**，其中 `pivot = [vx, vy, angle_z, pivot_3..5, height]`，**底座线速度与偏航率可控**（可"挪身让行/转位取视角"）。
+  2. 观测里**没有 IMU/基座惯性**，上轮"失败可从内部信号全面检测"需要改写成"以指令-观测残差为主"。
+  3. 传输层是 **websocket + msgpack，图像走 JPEG(q=95, 4:4:4) 有损编码**；动作 chunk 长度由 metadata **全局固定**，不能按阶段动态改变。
+- **基座换代**：官方已开源 **UnifoLM-WLA-1.0**（6B、~2500h、64 任务含 54 桌面任务、G1 真机、Apache-2.0、2026-09-28 发布权重 + LoRA/全参微调代码 + Unitree 专用 msgpack 模型服务）。上轮押的 UnifoLM-VLA-0 降级为备选。
 
-一句话押注：**把 LLM 放在编译期、把共情放在人扰让行、把隐私放在本机封闭部署，用一层任务无关的“检测—修复—让行”supervisor 把 25% 量级的基座拉到 35%+。**
+**一句话押注：用「官方基座 + 接口硬化 + proprio 指令残差哨兵 + 两个最小修复原语 + 会话内个性化让行 + human-present 共训」这一最小可行组合，把 25% 量级基座推到 33–38% 区间，并优先夺回人扰轴。**
 
 ---
 
@@ -618,215 +583,148 @@ CARE-LOOP 的核心不是“更大的模型”，而是“更会恢复的系统�
 
 | 目标 | 动作 | 结果 | 来源 |
 |---|---|---|---|
-| 赛事主页 | 抓取 `unibot.unitree.com` | 32 项桌面任务、3.2 万条演示、169 小时、G1 平台、5 类泛化轴；榜单显示“Coming Soon” | [S1] |
-| 挑战页 | 抓取 `challenges.html` | 任务说明、规则入口、提交流程；“32 tasks / 5 axes / single policy”口径一致 | [S2] |
-| 榜单 | 抓取 `leaderboard.html` 与 `leaderboard_data.json` | 页面是模糊 teaser，HTML 注释写明遮罩后是“randomly-generated leaderboard”；JSON 被 Tencent EdgeOne 拦截（AccessDeny）。**因此“榜首成功率不到 30%”无法从公开榜单核实，只能作为工作假设** | [S3] |
-| 规则文档 | 抓取飞书链接 | 返回 `{"code":5,"message":"Login Required"}`；步骤分公式、时限、确切端口数均未核实 | [S2] |
-| 提交模板 | 读 GitHub README 与示例环境 | 4 路相机、state 23 维、action 可选 joint 14 维或 EE 6D（0–1 归一化，互斥）、language、`obs_delta_indices`、`action_chunk_size`、N 端口（示例 3）、每端口状态隔离、单一 policy class、延迟/动作统计用于可信度判断 | [S4] |
-| 数据集集合 | 抓 HF collection | 32 个任务仓库，每任务约 1k 条 episode，合计约 3.2 万条 | [S5] |
-| 数据集样例 | 读 `meta/info.json`、文件结构 | 示例 `G1_Dex1_HangCup` 有 1043 episodes / 194,564 frames / 30fps；`head_stereo_left/right` + `wrist_left/right` 四路相机；LeRobot v3.0；`robot_type=unitree_g1`；含 camera params | [S6] |
-| 第三方数据汇总 | 读 Kinetic Blocks 页面 | 169 小时、33,276 episodes、811GB、AV1、LeRobot v3；第三方称 Apache 2.0（需在 HF 页面复核） | [S7] |
-| 赛事报道 | 读凤凰科技、什么值得买 | DAPTO 2、32 任务、5 轴（位置/干扰物/背景/未见物品/人为干扰）、单一通才模型；人扰轴为“推/拍/挡” | [S8][S9] |
-| 基座模型 | 读 GitHub / 项目页 / 论文 | UnifoLM-VLA-0（7B、Qwen2.5-VL、340h、action chunk、12 任务单策略、LIBERO 98.7）；π0.5（高层子任务 + action chunk、400h、开放世界泛化）；GR00T N1.5（3B、冻结 VLM、语言跟随 93.3%、chunk 16） | [S10][S11][S12][S13] |
-| 恢复/失败检测 | 读 arXiv | SAVER（85.46→92.24，无需重训）、Backtrack（失败头 + 回退，+7.4 点）、DreamAvoid（48.8→72.5 真机）、VLA-FAIL（LLMD/ACC，无失败数据）、P²（线性探针）、CycleVLA（MBR + 回退）、FLARE（retry/reset） | [S15]–[S21] |
-| 阶段化协调 | 读 arXiv | “Beyond Global Instructions”：GR00T N1.5 11.67→23.00，π0.5 58→67.6（RoboTwin） | [S14] |
-| 人机交互 | 读 arXiv | ExpressMM（VLM planner + 可中断表达行为）、Legible Shared Autonomy（运动传递信念，提升理解与协作） | [S22][S23] |
-| 延迟 | 读 arXiv | RTC（>300ms 延迟下仍稳）、FlashVLA（单卡 ≥30Hz 流式动作解码） | [S24][S25] |
-| 隐私 | 读 ICCV / arXiv | FedVLA（联邦 VLA 隐私）、联邦 VLA 实证研究（接近集中式，LoRA 负载小）、SoK（机器人基础模型隐私威胁与缓解） | [S26]–[S28] |
+| 赛事主页 | webfetch `unibot.unitree.com/` | 32 任务 / 3.2 万演示 / 169h / 5 类泛化；榜单"Coming Soon" | [S1] |
+| 挑战页 | webfetch `challenges.html` | 任务集口径一致；规则仍指向飞书（登录墙）；提交流程：注册→提交模型信息→预约时段→本地部署 API→真机评测→实时上榜 | [S2] |
+| 榜单页 | webfetch `leaderboard.html` | 只有表头与"即将发布" | [S3] |
+| 运行记录页 | webfetch `runs.html` | 支持按用户/模型/任务筛选、看完整评测视频；当前无数据 | [S4] |
+| 站点直连 | curl 三个页面 | 全部 **HTTP 567**（TencentEdgeOne 拦截），脚本/JSON 均取不到 → 公开榜单与 per-task 结果**不可核实** | [S5] |
+| 提交模板 | git clone `unibot_submission` + 读 README/`example_env.py`/`policy/web_policy.py` | 完整接口契约（见 §2 F-N1…F-N5、F-N11、F-N12）；最近提交 2026-08-21 "version 2, support observation-based frame-skipping stacking, image scaling at the test end, and modifies the serialization method before image transmission" | [S6] |
+| 数据集集合 | HF API collection | 32 个任务仓库，任务名全表；`G1_Dex1_*` 命名 | [S7] |
+| 数据集样例 | 读 `meta/info.json` + 数据卡 | HangCup 1043 ep / 194,564 frames；PlugCharger 1022 ep / 463,451 frames；30fps；LeRobot v3；AV1；**license apache-2.0**；Dex1 夹爪 1 通道，**范围 5.5→0，open→close**；动作/状态字段全表（见附录 A） | [S8] |
+| 官方基座 | HF 模型列表 + 项目页 + README + 两份技术文档 | UnifoLM-WLA-1.0-Base（6B, apache-2.0, 2026-09-28）、ER-1（Qwen3-VL-4B）、ER-Flow（动态区域预测 + 离散动作）；**54 维统一动作 / 60 维统一状态 / 默认 chunk=30 / 相对 EE 动作 / 全局统计 / LoRA 与全参微调脚本 / Unitree 模型服务** | [S9][S10][S11][S12] |
+| 中文报道 | DuckDuckGo 检索 | 多源一致：32 任务、32,000 样本、169h、DAPTO 2、5 类泛化、按平均成功率+步骤分排序；数据集 2026-10-15 开源 | [S13][S14][S15] |
+| 人机共处数据 | arXiv 2606.31682 (HABIT) | 10K+ episodes / 160h / 60 tasks；Collaborator/Coworker/Supervisor 三角色；**仅机器人数据训不出 yielding**，human-present 数据可诱发让行/手势 grounding，并可快速适配新 HRI 任务。⚠ abs 页未给出可下载仓库链接 → 可获得性待核实 | [S16] |
+| 柔顺安全层 | arXiv 2612.16264 (ReflexShield) | 冻结名义策略 + 学习安全层；**从 proprio 历史估计 7 维交互信号**、预测逐关节 action-authority 系数、与放松目标混合；实现"手臂沿受力方向让位"与"受击后恢复" | [S17] |
+| 部署期批判器 | arXiv 2612.05317 (Pass-Critic) | 阶段语义四分类（Progressing/Premature/Redundant/Infeasible），仅放行 Progressing，其余触发带上限重试；π0.5 **+15.0 分**；跨 episode 记忆再 +2.1（59.0→61.1） | [S18] |
+| 测试时转向 | arXiv 2611.39249 (CDS) | 在 flow-matching 动作表示空间学可复用"转向方向"，推理时由**人或 VLM 指定目标位置**来选择方向；LIBERO 3.7–7.8×，RoboLab-120 相对 +25%，真机 Franka 32%→79% | [S19] |
+| 安全停机判断 | arXiv 2612.00917 (VESPER) | 458 段"人突然进入危险区"视频；20 个 VLM **普遍无法正确决定继续还是停下**（安全应优先于指令） | [S20] |
+| 分布偏移 | arXiv 2612.08887 (DemoShift-Bench) | 5 类 shift 下策略平均掉 **12–14 个点**；普遍仍不会"重复任务、避碰、变速" | [S21] |
+| 抓取-用途一致性 | arXiv 2612.16579 (REUSE) | 先判"当前抓取是否适配后续用途"再决定重抓：成功率从 ~50% 提到 89.7–99.7% | [S22] |
 
-> 说明：我没有把“榜单 <30%”当作事实。它来自用户转述，公开榜单目前不可读；本文件把它标为 **A1 工作假设**，所有增益推算都对它做敏感性分析。
+> 榜单仍不可读，因此"榜首成功率不到 30%"继续作为 **工作假设 A1**，全部增益推算都做敏感性分析。
 
 ---
 
-## 2. 事实、假设、未知
+## 2. 事实账本（本轮新增 / 纠正）
 
-### 2.1 已核实事实
+### 2.1 新增已核实事实
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F1 | 平台为 Unitree G1 人形，数据集命名含 Dex1 手 | [S1][S6] |
-| F2 | 32 项桌面任务；约 3.2 万条演示、169 小时、30fps、四路相机 | [S1][S5][S6][S7] |
-| F3 | 5 类泛化轴：位置、干扰物、背景、未见物品、人为干扰 | [S1][S9] |
-| F4 | 评测端相机：`cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist` | [S4] |
-| F5 | 数据集相机：`head_stereo_left`、`head_stereo_right`、`wrist_left`、`wrist_right` | [S6] |
-| F6 | state 23 维；action 可选 joint 14 维或 EE 6D（0–1 归一化，互斥）；有 language、`obs_delta_indices`、`action_chunk_size`、`image_resize` | [S4] |
-| F7 | N 个端口（示例 N=3，确切 N 另行公布）；**每端口状态必须隔离、不得共享** | [S4] |
-| F8 | 只允许单一 policy class；禁止“按任务分别调优后组合” | [S4][S9] |
-| F9 | 组织方会参考延迟与动作统计判断结果可信度 | [S4] |
-| F10 | 榜单排序：先 `avg_success_rate` 降序，再 `avg_step_score` 降序 | [S3] |
-| F11 | 公开接口与数据集未提供力/触觉通道；公开仓库只给接口示例/校验，不提供 G1 桌面物理仿真 | [S4][S6] |
+| F-N1 | 评测动作键：双臂（joint 7+7 或 EE 6+6，二者互斥）+ 双夹爪 1+1 + **`action.pivot[7]`**；数据集 `action.pivot` 语义 = `[vx, vy, angle_z, pivot_3, pivot_4, pivot_5, height]` → **底座线速度、偏航率与高度指令可控** | [S6][S8] |
+| F-N2 | 评测观测键：4 路相机（`cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist`，原生 480×640×3）+ 双臂关节 + 双 EE(base 系 xyz+rpy) + 双夹爪 + `lower_body[15]` + `language`；**不含 IMU / 基座惯性 / 全局位姿 / torso / 腿独立字段** | [S6] |
+| F-N3 | `lower_body[15]` = 双腿 12 关节（hip×3, knee, ankle×2 ×2）+ 腰 yaw/roll/pitch → 腰部姿态可观测，**可做运动学自洽性校验** | [S8] |
+| F-N4 | 传输层：websocket + msgpack；图像 **JPEG(q=95, subsampling=0) 有损**；浮点/整型数组无损原始 buffer；一连接一请求一响应；握手先推 metadata；提供 `/healthz` 存活探针 | [S6] |
+| F-N5 | `action_chunk_size` 为 metadata 全局固定值，评测端按 `(T_a, …)` 校验形状 → **chunk 长度不能按阶段动态切换**；且每次调用返回的 T_a 步会被**全部执行**后再回调 | [S6] |
+| F-N6 | N 个机器人、随机顺序、每个机器人固定连一个端口；需从 **8765 起连续暴露 N 个端口**，端口数必须与机器人数精确相等；可"一进程一端口"或"共享后端 + 端口分发"；**每端口状态隔离、reset 与历史不得共享** | [S6] |
+| F-N7 | 组委会会综合 per-step 延迟、延迟波动、动作统计规律性判断结果可信度 | [S6] |
+| F-N8 | 官方基座 **UnifoLM-WLA-1.0**：6B、~2500h、64 任务（54 桌面 + 10 全身）、支持两指夹爪与多款五指手、G1 真机演示、Apache-2.0；2026-09-28 发布 Base 权重 + 微调代码；另发 ER-1（Qwen3-VL-4B）与 ER-Flow | [S9][S10] |
+| F-N9 | WLA 统一动作 **54 维**：EE 相对位姿（xyz + 旋转矢量，**相对当前 EE**）、夹爪、灵巧手、腰、躯干、基座 vx/vy、基座 ω_z、基座相对位姿、高度、双腿；统一状态 **60 维**，其中 `[41:47]` 是**基座惯性（重力方向 + 归一化角速度）**；默认 `chunk_size=30`（≈1s@30fps）；统计用全局 mean/std 或 minmax_q | [S12] |
+| F-N10 | 官方提供：整模型微调（冻结 VLM、只训 action expert + state projector，**默认单卡 24GB**）、LoRA（VLM 与 action head 可独立开启，r=16）、`model_server/action_server_wbc_msgpack_unitree.py`（Unitree websocket/msgpack 模型服务）、`unifolm_wla_action_adapter.py`（观测/动作协议适配） | [S10][S11] |
+| F-N11 | 数据集 Apache-2.0、LeRobot v3、AV1、30fps；Dex1 夹爪 1 通道，5.5(open)→0(close)；动作含 `base_command[4]=vx,vy,angle_z,height` 与 `pivot[7]` | [S8] |
+| F-N12 | 评测流程：邮件注册 → 提交模型信息 → 预约时段 → 本地部署 observation→action API → 评测系统自动连入真机 → 成功率/步骤分自动计算并实时上榜 | [S2] |
 
-### 2.2 工作假设（必须用首轮真机结果校准）
+### 2.2 对上一轮（v1）的纠正
 
-| # | 假设 | 依据 | 如果不成立 |
+| 上一轮表述 | 本轮纠正 | 影响 |
+|---|---|---|
+| "state 23 维；action joint 14 维或 EE 6D" | 真实接口：双臂 + 双夹爪 + `pivot[7]`；obs 含 EE-in-base(6×2)、lower_body(15)，**不含 IMU** | "力/触觉缺失"的结论仍成立，但"可用内部信号"必须落到**指令-观测残差**而非基座惯性 |
+| "chunk=16, overlap=8，按阶段动态" | `action_chunk_size` 全局固定、每块全执行 → 只能全局选 T_a；"重叠"无接口意义 | 延迟-开环权衡变成一个**全局超参**，必须 A/B（8/16/30） |
+| "数据集 head_stereo_* ↔ 评测 cam_*_high 视角近似对应" | 命名差异确认；且**传输是 JPEG 有损**、数据集是 AV1 → 双重域差 | 必须做 JPEG 复刻增广，否则基线白丢分 |
+| "本地 VLM 验证器（3B）做失败诊断" | 与 MVP 冲突、且增加延迟尖峰 | **剪**，第 2 轮再议 |
+| "UnifoLM-VLA-0 为主基座" | 官方更新更强且**自带微调/服务代码**，许可清晰（Apache-2.0） | 换基座，MVP 才成立 |
+
+### 2.3 仍是未知（下一轮优先问组委会/在本地复核）
+
+- 步骤分公式、单集时限、每轮评测任务数与重复次数、是否允许多次提交。
+- `action.pivot` 中 `pivot_3..5` 的确切语义（基座额外自由度？腰？占位？）→ 直接决定"让行时能否用底座横移"。
+- 评测端 `cam_left_high` 与数据集 `head_stereo_left` 的**物理安装差异**（俯仰/外参）。
+- 人为干扰是脚本化还是自然发生；是否允许接触；是否记录碰撞。
+- 外部数据/模型使用规则（是否允许 HABIT 等第三方数据共训）；评测数据能否用于阈值标定。
+- 端口数 N 的确切值（示例 N=3）。
+
+---
+
+## 3. 本轮假设（全部可证伪）
+
+| # | 假设 | 依据 | 证伪方式 | 不成立时怎么办 |
+|---|---|---|---|---|
+| H1 | 接口隐性损失（相机命名 + JPEG 伪影 + 端口/延迟抖动）≥3–6 个成功率点 | F-N1…F-N5 | 离线：同一 checkpoint 在 clean vs JPEG(q95) vs 视角扰动图像上的动作误差差值 | 增广收益归零，预算转给共训 |
+| H2 | **proprio 指令残差**能以 AUROC≥0.8、FAR≤5% 检测"人为推/挡/物体被推走" | ReflexShield 用 proprio 历史估计交互信号并做柔顺混合 [S17]；残差基线可由数据集自算 | 离线：在数据集上注入物体位移/遮挡/动作噪声扰动，测 AUROC | 退回"纯视觉 + 动作一致性"哨兵 |
+| H3 | **会话内个性化让行**优于固定让行：干扰后成功率 +5–10 点 | HABIT 证明人态数据能诱发让行 [S16]；VESPER 证明通用 VLM 不能独立做安全仲裁 [S20] | 真机脚本化推/拍/挡对照 | 固定退让 + 硬安全规则 |
+| H4 | **human-present 共训**补人扰轴：人扰轴 +8–20 点，其他轴不劣化 | [S16] | 留一轴消融 | 数据不可得则改为自采 50 条脚本化人扰片段 |
+| H5 | T_a=30（官方默认）在严格 request-response 下优于 T_a=8 | F-N5：推理延迟只在每次回调时产生，单位步时延 = (infer+net)/T_a | 离线 chunk rollout 误差 + 真机 A/B | 取 16 折中 |
+| H6 | 榜单侧"社会影响"不直接计分，但它**可作为调参代理指标**并形成叙事差异化 | S2/S3：排序只有成功率 + 步骤分 | 无需验证，作为设计选择 | 仍保留审计日志（成本极低） |
+
+---
+
+## 4. 创新点清单（迭代版 v2：沿用 + 修剪 + 新增）
+
+> 状态含义：**保留·升级** / **保留·降级** / **新增** / **剪** / **长线**。每项含动机、与现有方案差异、可行性、资源、落地步骤、风险。
+
+| ID | 创新点 | 动机 | 与现有方案的差异 | 技术可行性 | 所需资源 | 落地步骤 | 风险 | 状态 |
+|---|---|---|---|---|---|---|---|---|
+| I1 | **REZ 指令残差哨兵**（臂关节残差 / EE-运动学自洽残差 / 夹爪-物体耦合残差） | 需要零失败数据、零额外感知即可判"人推了我 / 物体被挪走 / 自己没抓稳" | 常规方案用视觉人检测器（假阳性高、受视角遮挡）或专用失败分类器；本项只用"我发的指令 vs 我收到的状态"，基线分布直接来自数据集 | 高：纯统计量 + 分位数阈值；F-K 残差需 G1 臂 FK（可用简化连杆） | 低：CPU + 1 人日 | ①在数据集上按"上一动作 vs 下一状态"复算残差分布 ②构造合成扰动正样本 ③conformal 定阈 ④接入运行时 | 控制器跟踪滞后混淆残差 → 必须用同源数据标定；阈值需保守 | **保留·升级（本轮主力）** |
+| I2 | **YIELD-P 会话内个性化让行**（退让距离/时长/速度按人的反应 EMA 更新） | "个性化交互"在无用户画像的比赛里唯一落点是"与人共处的风格"；固定退让在人反复伸手时会显得"鲁莽" | 现有做法：固定安全行为树 / 纯 RL 让行；本项把"人是否继续靠近"作为在线反馈，做有界参数自适应（不含学习权重） | 中高：参数只有 3 个，EMA 更新 + 硬安全规则；不触碰权重 | 低 | ①定 4 级退让阶梯 ②用手部光流趋势估计"人是否继续靠近" ③episode 内 EMA ③真机脚本化对照 | 人手检测在腕部视角下不稳 → 退回固定阶梯 + 视觉检测兜底 | **新增** |
+| I3 | **human-present 共训（HABIT 路线）** | 官方数据全是无人场景，人扰轴必 OOD；论文明确"机器人数据训不出让行" | 常规方案：只做视觉增广/RL；本项把社会行为**下沉到策略权重** | 中：需数据可得（⚠ 论文 abs 页未给下载链接）+ 机器人形态不匹配（HABIT 非 G1）→ 只能走"行为先验 + 形态无关表征"的弱迁移 | 数据（160h 级）+ 算力（与主训练同量级） | ①核实数据可获得性 ②筛"让位/避让/交接"子集并做形态无关化（只留视觉语义 + 粗动作） ③与 32 任务混合 co-train，权重 5–15% | 数据不可得/形态不匹配 → 收益归零；共训也可能稀释主任务 | **新增（风险最高，收益路径最清晰）** |
+| I4 | **HARDEN 接口硬化套件** | 榜首 <30% 的赛道里，接口/JPEG/相机错配造成的白丢分可能与模型差距同量级；而这是**唯一 100% 确定性的收益** | 常规方案：把接口当"包装"；本项把接口当一等公民：JPEG 复刻增广、相机名与视角对齐、预热、限流、端口扇出、看门狗、延迟与载荷统计 | 很高：全部是工程 | 极低（1–2 人日 + 0 算力） | ①离线复刻 JPEG(q95,4:4:4) 与 cv2.resize 行为做增广 ②建立相机映射表 ③预热 + 常驻池 ④N 端口压测 | 增益可能比想象小（H1 若被证伪） | **新增（第一个做，最低风险）** |
+| I5 | **最小修复原语库：7 → 2 + 1** | MVP：原语越多越难标定、越难验证、越容易越界 | 常规：多原语 + 规则选择器 | 高 | 低 | 只保留 REGRASP / REAPPROACH，加 YIELD-P 作人扰分支 | 覆盖面窄 → 漏检类型无法恢复 | **保留·降级** |
+| I6 | 32 份阶段图 + 阶段探针 | 阶段化协调有正面证据（上轮 [S14]） | 但人工成本高、探针 F1 未验证，违反 MVP | 中 | 高（16h 人工 + 训练） | 本轮**只做通用四阶段**（approach/contact/transport/release）作为注释与日志维度，不训练探针 | 分支判别粗 | **剪（降级为通用四阶段）** |
+| I7 | 本地 3B VLM 验证器 | 未知失败诊断 | 增加延迟尖峰与显存占用，MVP 不允许 | 中 | 中 | 第 2 轮再评估（可换更小的分类头） | 延迟尖峰被组织方关注 | **剪** |
+| I8 | CLEAR / RESET 原语 | 清障、复位 | 步数代价高、易二次破坏、语义越界（移走干扰物可能改变任务） | 中 | 低 | 第 3 轮 | 步骤分与安全 | **剪** |
+| I9 | 关键阶段 K 候选 + 世界模型打分 | 长程选择的显式推断 | 本轮预算不足 | 中 | 高（推理 ×K） | 第 2 轮（限 1–2 个关键阶段、候选 ≤3） | 延迟 | **长线·降级** |
+| I10 | **CDS 式测试时转向**（动作表示空间的固定"转向方向"，由人或 VLM 指定目标） | 个性化交互的另一条通道：把"换目标/换路线"变成可控偏置而非重训 | 现有方案多是重训或提示工程；CDS 无权重更新、可复用方向、真机 32%→79% | 中：需在 flow-matching 动作空间里学方向（可从数据集自监督得到若干方向） | 中（训练+算力） | 第 2 轮：先做 3 个方向（绕行/换手/放回） | **合规风险**：可能被判"第二策略" → 必须备好"仅做动作后处理偏置"的合规解释与关闭开关 | **长线·新增** |
+| I11 | 阶段语义批判器（Pass-Critic 式） | "一个错阶段的 chunk 就能葬送整集"，+15.0 分证据 | 上轮只做"检测失败→修复"，没有"拒绝坏 chunk" | 中 | 中高 | 第 2–3 轮：先做四分类（Progressing/Premature/Redundant/Infeasible）的轻量版 | 需候选采样 → 延迟 | **长线·新增** |
+| I12 | ER-Flow 式"未来动态区域预测"预判人从哪边来 / 物体会不会掉 | 人扰轴若能**提前 0.5–1s** 预判，反应质量质变 | 现有：纯反应式让行 | 中：ER-Flow 已开源（动态区域 token） | 中高 | 第 3 轮 | 推理成本 | **长线·新增** |
+| I13 | REUSE 式"抓取是否适配后续用途"预判 | 多任务里"抓错但抓住了"是隐性失败 | 现有：重抓靠失败检测 | 中 | 中 | 第 3 轮 | 用途标签获取成本 | **长线·新增** |
+| I14 | 封闭边缘部署与隐私 | 端口隔离 + 不落盘原图 | 上轮把隐私当卖点 | 高 | 低 | 保留为默认配置 | 无 | **保留·降级（不再作为卖点）** |
+| I15 | **社会影响审计包**（让行次数、碰撞代理、恢复延迟、人机距离代理的逐集日志） | 榜单不测社会性，但社会性决定人扰轴得分与叙事差异化；没有日志就只能盲调 | 常规：只看成功率 | 高 | 极低 | ①定义 5 个可从现有观测/动作算出的代理量 ②逐集落 CSV | 代理指标与真实碰撞的相关性未验证 | **新增** |
+
+### 4.1 裁剪记账（相对上一轮 v1）
+
+| 组件 | v1 计划 | 本轮 | 理由 |
 |---|---|---|---|
-| A1 | 当前榜首成功率约 25%，目标线 35%+ | 用户转述；榜单不可读 | 增益公式仍成立，但绝对目标要下调 |
-| A2 | 步骤分随步数单调下降，但权重低于成功率 | 榜单先比成功率；规则未公开 | 若步骤分权重高，减少恢复预算、优先低步数修复 |
-| A3 | 评测端与数据集相机“同名近似对应”，腕部视角基本一致 | 命名与硬件同源 | 腕部优先 + 相机 ID embedding + 视角增广；最坏情况只用腕部 |
-| A4 | 人为干扰在评测中占可感比例（约 1/5） | 5 轴等权推断；规则未公开 | 若占比低，人扰模块降为安全兜底，不占主预算 |
-| A5 | 失败前兆可从 VLA 内部信号提前 0.3–0.8s 预测 | VLA-FAIL、P²、SAVER 证据 | 若探针 F1 不达标，退回纯视觉/动作一致性哨兵 |
-| A6 | 最小修复原语可跨任务共享，只需参数化 | 32 任务共享抓取—搬运—放置骨架 | 若任务差异过大，按任务族共享，仍不按单任务建模 |
-
-### 2.3 未知（下一轮优先验证）
-
-- 步骤分精确公式、单集时限、每轮评测任务数、是否允许多次提交。
-- 确切端口数 N；端口间是否共享同一策略实例（状态隔离已明确，但模型权重是否共享未明）。
-- 是否允许离线 LLM 生成阶段图；阶段图是否会被视为“按任务调优”。
-- 评测端相机分辨率、帧率、`image_resize` 默认值；与数据集相机的物理对应关系。
-- action 的 joint 顺序、单位、绝对/增量；EE 6D 的姿态表示与夹爪维度。
-- 人为干扰是脚本化还是自然发生；是否允许接触；安全边界。
-- 数据集许可证与外部数据/模型使用规则；评测数据能否用于阈值校准。
+| 阶段图（32 份） | 人工 16h + 探针训练 | **删**（只留通用四阶段） | MVP 禁止未验证的复杂度；阶段化证据可第 2 轮低成本补 |
+| 阶段探针 | 必做 | **删** | 若 REZ 成立，它已提供阶段无关的异常信号 |
+| 本地 VLM 验证器 | 可选 3B | **删** | 延迟尖峰 + 显存；第 2 轮以更小分类头替代 |
+| 修复原语 | 7 个 | **2 + 1** | 每多一个原语，标定与越界风险线性上升 |
+| 人扰让行 | 固定行为树 | **个性化 EMA 阶梯** | 本轮灵感词落点；且 VESPER 表明"固定安全"不够，要会读人 |
+| 数据 | 仅官方 32 任务 | **官方 + human-present 共训** | 人扰轴的结构性缺口 |
+| 基座 | UnifoLM-VLA-0 | **UnifoLM-WLA-1.0** | 官方、同硬件、开源许可、附微调与服务代码 |
+| 接口 | 备注级 | **一等公民（I4）** | 唯一确定性收益来源 |
 
 ---
 
-## 3. 机制诊断：为什么“<30%”是合理的
+## 5. 定量直觉（分轴，非承诺）
 
-长程任务的成功率是各阶段成功率的乘积，不是加法：
-
-| 阶段数 | 每阶段成功率 | 整集成功率 |
-|---:|---:|---:|
-| 5 | 90% | 59.0% |
-| 10 | 90% | 34.9% |
-| 15 | 90% | 20.6% |
-| 20 | 90% | 12.2% |
-| 10 | 95% | 59.9% |
-| 15 | 95% | 46.3% |
-
-这解释了一个反直觉现象：**单步精度已经很高，整集成功率仍然很低**。32 个任务里大量是接触密集、长程、需要精确对齐的操作：插充电器、插网线、开锁、叠杯、倒药、折毛巾、拉拉链、装袋/装盒。它们把“最后一厘米”的误差放大成整集失败。
-
-再叠加 5 类分布偏移：
-
-1. **位置偏移**：物体不在训练时的标准位姿，抓取点偏移几厘米就会失败。
-2. **干扰物**：桌面多出物体，视觉与运动规划都被干扰。
-3. **背景变化**：桌布、光照、纹理变化，视觉编码器域偏移。
-4. **未见物品**：形状/材质/尺寸 OOD，抓取与放置策略要迁移。
-5. **人为干扰**：人推、拍、挡，机器人若继续执行原轨迹，既失败又不安全。
-
-再加上接口层面的三个放大器：
-
-- **远程 API + action chunk**：推理延迟与 chunk 边界会造成动作不连续；组织方明确会看延迟。
-- **相机命名/视角不一致**：数据集是 `head_stereo_*`，评测端是 `cam_*_high`；即使硬件同源，安装角度、分辨率、裁剪也可能不同。
-- **单一 policy**：不能按任务微调、不能按任务切换模型，必须用一个通才策略覆盖 32 个任务。
-
-结论：**瓶颈不只是“单步策略不够强”，更是“长程执行没有恢复机制、人扰没有可读的让行机制”**。这正好是三个灵感词可以落地的地方。
-
----
-
-## 4. 旧方案 U3 的修剪
-
-| 旧组件 | 裁决 | 原因 | 留下的内核 |
-|---|---|---|---|
-| torque/力残差校正 | **剪** | 公开 API 无 force/tactile 通道；无法测量“torque closure” | “用可验证信号做监督”的思想 |
-| 10^6 仿真样本 + GP | **剪** | 无 G1 桌面物理仿真/接触模型；真机评测不可回放 | “低维放置候选评分 + 真实 rollout 校准” |
-| 用户画像/偏好 | **剪** | 比赛无用户、无交互偏好数据 | 无 |
-| 跨端口共享学习 | **剪** | README 明确每端口状态隔离、不得共享 | 隐私 + 隔离 → 本机封闭部署 |
-| 主动采样 | **剪** | 无仿真、无自由真机时段 | 无 |
-| “放置稳定率 ≥80%”门 | **剪** | 指标错位：比赛看任务成功率/步骤分，不看放置稳定率 | 可选的“放置后视觉复核” |
-| 轻量 supervisor | **保留** | 旧方案真正的差异化；可迁移到失败检测/修复 | 升级为 CARE-LOOP 的 Assess/Repair |
-| 低维放置候选评分 | **保留（降级）** | 只在关键放置阶段做 2–3 候选视觉打分，不做大 GP | 作为可选模块，不占主预算 |
-
-修剪后的判断：**不要再把“力/仿真/用户”当作主变量；主变量是“失败前兆的可观测性”和“失败后的最小修复”**。
-
----
-
-## 5. 灵感词 → 可检验假设
-
-### 5.1 大语言模型：编译期，而不是运行时
-
-**H1**：用 LLM 离线编译“任务阶段图 + 失败模式 + 修复提示”，比通用 retry 策略更能提高修复命中率，且不增加运行时延迟。
-
-- 机制：LLM 擅长任务分解、失败模式枚举、语言化提示；不擅长 30Hz 闭环控制。把它放在编译期，运行时只用线性探针/小分类器。
-- 产物：32 个 JSON 阶段图（阶段、成功判据、失败模式、允许的修复原语、最大步数、安全不变量）。
-- 检验：阶段探针 F1 ≥0.8；修复转化率 ≥30%；运行时 p95 延迟不因 LLM 上升（LLM 不在主循环）。
-- Kill criterion：阶段探针 F1 <0.6，或阶段图人工复核成本 >2 人周 → 退回通用四阶段图（approach–contact–transport–release）。
-
-### 5.2 共情表达：人扰下的可读让行
-
-**H2**：在人扰场景中，“先撤退到安全位姿 + 转头/停顿示意 + 等人离开后从中断阶段恢复”比“忽略继续”或“原地急停”有更高的任务成功率与更低碰撞率。
-
-- 机制：共情在 HRI 里不是情绪表演，而是**建模人的意图 + 让机器人意图可读**。功能性共情 = 提前让行 + 清晰示意 + 平滑恢复。
-- 产物：人扰检测器（人/手检测 + 工作空间重叠 + 朝机器人运动）、按任务族的“安全撤退位姿”、让行—恢复行为树。
-- 检验：脚本化人扰下碰撞率 ≤5%；干扰后成功率 +10 点；恢复延迟 ≤2s；如果平台有人评，加入可读性评分。
-- Kill criterion：人扰占比 <5% 或规则禁止接触 → 降为安全兜底，不作为主增益来源。
-
-### 5.3 隐私保护：封闭边缘部署
-
-**H3**：全本机、无云、无原始帧留存的流水线，可以在 p95 <200ms 下运行，且不损失成功率。
-
-- 机制：云端 VLM 带来延迟抖动、数据外泄和规则风险；本地 3B VLM 只在触发时异步调用，主循环不依赖它。
-- 产物：本机推理、特征而非图像留存、聚合指标、24h 清理、无跨端口联邦学习。
-- 检验：p95 延迟、审计（无外网调用、无原始帧）、成功率不降。
-- 修剪洞察：**“隐私 + 每端口状态隔离”直接否决了跨端口联邦学习**；这不是一个可选项，而是规则约束下的正确设计。
-
----
-
-## 6. 候选组合与取舍
-
-| 组合 | 预期增益 | 延迟风险 | 合规风险 | 证据强度 | 裁决 |
-|---|---|---|---|---|---|
-| A. CARE-LOOP（阶段图 + 哨兵 + 修复 + 让行 + 封闭部署） | 高（+8–15 点） | 低（LLM 离线） | 中（阶段图是否算按任务调优） | 强（SAVER/Backtrack/VLA-FAIL/阶段化协调） | **主投注** |
-| B. 测试时 K 候选 + 世界模型打分 | 中（+3–8 点） | 高（K 次推理） | 低 | 中（DreamAvoid/CycleVLA） | 关键阶段可选 |
-| C. 仅数据增广 + 相机对齐 | 低（+2–5 点） | 无 | 低 | 强（常规） | **底座必做** |
-| D. 按任务微调/集成 | 高（纸上） | 中 | **高（违反单一策略）** | 强 | **剪** |
-
-选择：**A 为主，C 为底座，B 只在放置/插入等关键阶段做 2–3 候选，D 不做。**
-
----
-
-## 7. 定量直觉
-
-设基座单集成功率 \(p\)，失败前兆检测灵敏度 \(d\)，误报率 \(a\)，修复把“已检测失败”转成成功的概率 \(q\)。一次恢复的期望成功率为：
+基座 p=0.25（A1）。残差哨兵灵敏度 d、修复转化 q、误触发 a：
 
 \[
-p' \approx p(1-a) + (1-p)dq + paq_s
+p' \approx p + (1-p)\,d\,q - p\,a\,(1-q)
 \]
 
-保守起见令误报后的恢复也按 \(q\) 成功，则：
+取 a=0.05：d=0.5/q=0.25 → 33.6%；d=0.6/q=0.3 → 37.7%；d=0.7/q=0.3 → 39.2%。误报是隐形大头：a=0.20 时基准场景从 37.7% 掉到 34.2% → **阈值必须保守，宁可漏检不可乱触发**。
 
-\[
-p' \approx p + (1-p)dq - pa(1-q)
-\]
+分轴预期（等权假设，实际权重未知）：
 
-取 \(p=0.25\)、\(a=0.05\)：
+| 轴 | 基座（估计） | 本轮手段 | 预期 | 整体贡献 |
+|---|---|---|---|---|
+| 位置偏移 | 30% | REZ + REAPPROACH | 38% | +1.6 |
+| 干扰物 | 25% | REZ + REAPPROACH（不清物） | 33% | +1.6 |
+| 背景变化 | 35% | 增广 + HARDEN | 41% | +1.2 |
+| 未见物品 | 15% | REZ + REGRASP（弱） | 23% | +1.6 |
+| 人为干扰 | 10% | **共训 + YIELD-P + REZ** | 35% | +5.0 |
+| 合计 | 25% | | **34%** | +9 |
 
-| 检测灵敏度 d | 修复转化 q | 预计成功率 p' |
-|---:|---:|---:|
-| 0.50 | 0.25 | 33.6% |
-| 0.60 | 0.30 | 37.7% |
-| 0.70 | 0.30 | 39.2% |
-| 0.75 | 0.35 | 43.9% |
-| 0.80 | 0.40 | 49.0% |
+再加上接口硬化的确定性收益（+2–4，若 H1 成立），落在 **33–38%**。步骤分代价：约 35% 的 episode 触发 1 次恢复，每次 +8–15% 步数 → 平均 +3–5% 步数 → 若步骤分线性则代价 3–5 分；榜单先比成功率，这笔交易值得。
 
-关键不是“修复很强”，而是 **\(1-p\) 很大**：当基座只有 25% 时，每 1 个点的检测/修复质量都能放大 3 倍。反过来，如果基座已经 60%，同样的恢复只值几个点。这解释了为什么“恢复层”在当前榜单区间是高杠杆。
-
-步骤分代价：若 30% 的 episode 触发 1 次恢复，每次多 10–15% 步数，平均步数 +3–4.5%；若步骤分是 0–100 的线性分，代价约 3–5 分。榜单先比成功率，这个代价值得。
-
-人扰轴敏感性：若人扰占 20% 权重，基线人扰成功率 10%，让行把它拉到 40%，整体 +6 点；若只占 5%，整体 +1.5 点。这就是为什么人扰模块要先确认规则权重，再决定投入。
-
-失败检测的假阳性是最大隐性成本：\(a=0.10\) 时，上表 p'=0.25/0.6/0.3 会从 37.7% 降到 35.9%；\(a=0.20\) 时降到 34.2%。所以哨兵阈值要保守（FAR ≤5%，最好 ≤2%），并且只在关键阶段触发。
-
-> 以上是**假设模型**，不是承诺。首轮真机结果会校准 \(p,d,q,a\)，再决定是否加 B 组合。
+一个容易被忽略的收益：**失败早停**。评测端不提供"结束 episode"的接口，失败后只能把时限耗满 → 步数分被拖垮。REZ 触发后尽快做一次最小修复（哪怕失败）比"僵住不动耗到超时"在步数分上更划算。
 
 ---
 
-## 8. 开放问题（下一轮优先验证）
+## 6. 本轮押注
 
-1. **规则**：步骤分公式、单集时限、每轮任务数、是否允许多次提交、确切的 N。
-2. **单策略边界**：离线 LLM 编译的阶段图是否算“按任务调优”？supervisor 选择修复原语是否算第二个 policy？
-3. **榜单**：真实榜首成功率、per-task 分布；如果榜单一直不可读，是否能在 Runs 页看到自己的 per-task 结果。
-4. **相机**：评测端与数据集相机的物理对应、分辨率、裁剪、帧率；`image_resize` 默认值。
-5. **动作**：joint 顺序/单位/绝对或增量；EE 6D 的姿态表示；夹爪维度与开合约定。
-6. **人扰**：脚本化还是自然发生；是否允许接触；安全边界；评测是否记录碰撞。
-7. **数据/模型**：外部数据/模型许可；评测数据能否用于阈值校准；是否允许本地 VLM。
-8. **评测预算**：每次提交跑全部 32 任务还是子集；A/B 是否可行。
+**押注**：SOC-MVP —— 官方基座（UnifoLM-WLA-1.0 LoRA）+ 接口硬化 + REZ proprio 残差哨兵 + 2 个修复原语 + 会话内个性化让行（+ 人类共处共训作为长线）；两周内交付第一个可提交版本。
 
----
-
-## 9. 本轮押注
-
-**结论**：在当前约束下，最值得做的不是“再训一个更强的单步 VLA”，而是“给一个够强的通才 VLA 加一层任务无关的可靠性层”；LLM 应放在编译期，共情应落在人扰让行，隐私应落在本机封闭部署。
-
-**押注**：CARE-LOOP。先做阶段探针 + 失败哨兵（这是全计划的地基），再做最小修复库，最后做人扰让行；如果阶段探针 F1 <0.6，立即退回通用四阶段图 + 纯动作一致性哨兵，不把预算耗在复杂阶段图上。
-
-**第一个实验**：在 32 任务留出集上训练阶段探针，测 F1 与失败前兆 AUROC；这是“继续/放弃”的分水岭。
+**当前最值得押注的创新点**：**REZ 指令残差哨兵（I1）+ HARDEN 接口硬化（I4）**——前者是唯一能在"没有失败数据、没有力/触觉、没有 IMU"的约束下拿到真机外部扰动信号的零训练方法，后者是唯一 100% 确定性的收益来源。
 <!-- IDEA:END -->
