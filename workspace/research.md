@@ -229,325 +229,202 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 3. **E3**：实现QP约束投影器，测试Control Barrier Metrics (CBM)安全性
 
 <!-- ARTIFACT:START -->
-# R33 轮完整产物区更新
+# U1 轮产物区：UniBot 参赛创新点清单 v1
 
-## 0. 算法方案概览
+## 0. 方案概览
 
-### 名称：**SER++-GPAL2-BWC-FSO-CASS-VGT**（Scene-Action-Value 三元协同栈-双足全身抽象-接触级全身控制-少样本/哨兵版-常识-情感-共享控制版-**视觉伺服-通用操作-工具网关版**）
+### 名称：**PROGRESS-UNIBOT**（Progress-labeling · Retrieval-aided · Open-loop-guarded · JPEG-consistent · Real-time-serving — 步骤分对齐的 VLA 参赛栈）
 
-内部三模块：**VSA**（Visual-Servo Adapter 视觉伺服适配器，闭环）/ **OMA**（Object-grounded Manipulation Adapter 对象接地操作适配器，泛化）/ **TGA**（Typed-tool Gateway & Admission 类型化工具网关，合同·缝合层）。
+主干：UnifoLM-VLA-0（Qwen2.5 + DiT 流匹配，公开权重）为底座，三杠杆外挂：
+- **L1 标注杠杆**：进度/阶段自标注流水线 + 得分点对齐训练（数据侧，核心差异化）；
+- **L2 接口杠杆**：接口感知推理引擎（自适应 chunk、蒸馏降延迟、N 端口并发、JPEG 域一致性）；
+- **L3 现场杠杆**：跨集检索记忆 + 视觉伺服兜底（评测现场免费演示与误差校正）。
 
-**核心思想**：R32 全栈上「把手接上回路」——闭环、泛化、合同三件事，全部外挂、热路径零侵入：
-- **VSA（闭环）**：30-60Hz 异步语义关键点 + 200Hz 阻尼 LS 伺服律；学习交互雅可比带置信门与奇异迟滞切换；伺服残差谱 → **独立校准**视觉哨兵 $s_{vis}$；
-- **OMA（泛化）**：对象中心可供性图 + 类型化技能三元组 + 抓取质量不确定度门槛；工具虚拟链投影 RLS 在线辨识（$\hat F_{ext}$ 残差回归出 $\theta_t$）；FSA 开 'obj' 源；
-- **TGA（合同）**：schema 类型化 + 四关准入（全部确定性代码）+ only-shrink 效果合同 + 不可逆调用信任门 + 拒绝必解释。
+## 1. 赛事事实卡（2026-12-12 检索，全部注来源）
 
-**与 R32 的继承关系**：VIA/CWA/SCA / BWC 双层 QP / GPAL2 五元组 / OOD-S 四信号 / FSA / safe-mode——全部原样；变化仅三处：(i) 新增 30-60Hz 视觉异步线程 + 200Hz 伺服律与辨识（VSA/OMA，只产生末端参考与工具参数，不触碰 QP 结构），(ii) SCA 增 ee 通道：混合后过 $\Pi_{\mathcal{F}_{ml}}$（定义 55，无操作时恒等），(iii) 慢层增 OMA 接地 + TGA 准入 + FSA 'obj' 源。
-
-## 1. 痛点登记簿 v33（本轮方法论产物：痛点分析 → 设计响应）
-
-| # | 痛点 | 根因 | 设计响应 | 验证门 |
-|---|---|---|---|---|
-| M1 | 伺服环开路（遮挡/挪动后误差不收敛） | 无感知-动作闭环层 | VSA：关键点伺服 + 学习雅可比 + 奇异迟滞回退 + $s_{vis}$ 哨兵 | E106 |
-| M2 | 技能通用性假象（新物体=空库、盲抓） | 技能无对象接地、无质量门槛 | OMA：可供性图 + 技能三元组 + FSA 'obj' 源 + 质量门 | E107 |
-| M3 | 工具调用幻觉（参数幻觉/越权/前置想当然） | LLM 输出直达执行层无验证 | TGA 四关准入（确定性代码）+ only-shrink 合同 + 拒绝解释 | E108 |
-| M4 | 工具动力学未知（一杯水喝一半就变） | $\hat F_{ext}$ 只读意图不认参数 | 工具虚拟链投影 RLS + $\Theta_{phys}$ 凸投影 + 残差监控 | E109 |
-| M5 | 操作-行走全身耦合（伸手推 DCM 出域） | 可行意图集只对 $x_c$ | $\mathcal{F}_{ml}$ 持载 DCM 多面体 + 混合后投影 + safe-mode 并集 | E106/E109/E110 |
-
-## 2. 符号定义（Formal Definition）
-
-### 定义 51（视觉伺服通道与学习交互雅可比 VSA）——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\mathbf{s}=\phi(I,D)\in\mathbb{R}^m$ | 语义关键点特征 | 冻结骨干（ViT-S INT8）+ 轻量关键点头；物体系原点/抓取点/工具尖；帧间 KLT 桥接 |
-| $\mathbf{e}=\mathbf{s}-\mathbf{s}^*$ | 特征误差 | $\mathbf{s}^*$ 由 OMA 技能接地给出 |
-| $\hat{\mathbf{L}}_s$ | 学习交互雅可比 | 在线最小二乘 + 集成方差；置信门 $conf\ge\underline{conf}$ ⇔ $\|\hat{\mathbf{L}}_s-\mathbf{L}_s\|\le\epsilon_L$（校准集验证的代理界） |
-| $\mathbf{u}_{ee}=-k_p\hat{\mathbf{L}}_s^\top(\hat{\mathbf{L}}_s\hat{\mathbf{L}}_s^\top+\lambda_{dmp}\mathbf{I})^{-1}\mathbf{e}$ | 阻尼 LS 伺服律 | $\lambda_{dmp}\ge\lambda_{min}$ 给出速度上界 $\|\mathbf{u}_{ee}\|\le k_p\|\mathbf{e}\|/\sqrt{\lambda_{dmp}}$（奇异附近不发散） |
-| $\kappa(\hat{\mathbf{L}}_s)>\kappa_{max}$ | 奇异监控 | **迟滞**切换 PBVS（继承 R30 迟滞纪律）；切换事件记日志 |
-| $s_{vis}$ | 视觉哨兵 | 伺服残差谱 + 检测置信；**独立校准集** $n_{cal}^{vis}$；触发集 OR 并入（不动 R31 四信号） |
-
-### 定义 52（对象中心可供性图与技能接地 OMA）——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\mathcal{G}_{obj}=(V,E,A)$ | 对象中心图 | 部件节点 / 相对变换边 / 可供性属性（抓/倒/推/工具接口） |
-| $\tau_k=(\tau_k^{pre},\tau_k^{post},\tau_k^{ctrl})$ | 类型化技能三元组 | pre=前置条件谓词；post=效果声明（安全域变换）；ctrl=控制器（伺服目标集） |
-| $g:\ell_{cmd}\times\mathcal{G}_{obj}\to\tau_k\times\Theta$ | 技能接地 | VIA 指令 + 图匹配 → 实例化调用（交 TGA 验收） |
-| FSA 'obj' 源 | 对象级少样本 | K≤10 按对象簇；与 'human'/'env' 同一 episode_boundary 门 |
-| 抓取质量门 $q_g\pm\sigma_g$ | 不确定度门槛 | $\sigma_g$ 超门槛 → 轻触试探重估，不盲抓 |
-
-### 定义 53（类型化工具接口与四关准入 TGA）——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\Sigma=(\text{name},\text{params},\text{pre},\text{post},\text{irreversible})$ | 工具 schema | 类型化参数；声明式前置/效果；不可逆标志 |
-| 关①类型检查 | params 对 schema | 结构上排除参数幻觉 |
-| 关②物理前置 | $\text{pre}$ 在物理状态求值 | **非 LLM 信念**——传感器状态是唯一事实源 |
-| 关③only-shrink | $T_{post}(\mathcal{X}_{safe})\subseteq\mathcal{X}_{safe}$ | 效果必须使安全域嵌套收缩（继承 R31「只收缩不扩张」合同） |
-| 关④信任门 | 不可逆调用需 $\tau_{trust}\ge\tau_{irr}$ 且 VIA 语音反向确认 | 复用 R32 定义 46 信任状态；确认窗口超时默认拒绝 |
-| 拒绝必解释 | 结构化解释 | R32 R-CASS-6（滤波"不听话"）教训制度化为合同 |
-
-### 定义 54（工具虚拟链与在线辨识 OMA-II）——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\theta_t=(m,c,\bar I)\in\Theta_{phys}$ | 工具参数 | 物理可行参数集：复合惯量正定 + 质心在体内（**凸**）；先验来自 CAD/类别 |
-| $\hat F_{ext}=Y(q,v,a)\,\theta_t+\epsilon$ | 残差回归 | 回归器 $Y$ 复用 R32 广义动量观测器通路；辨识在 200Hz 低速持载段 |
-| 投影 RLS + 遗忘 $\mu_{rls}$ | 在线辨识 | 每步投影回 $\Theta_{phys}$ ⇒ 参数恒物理可行 |
-| $\|\epsilon\|>\delta_{id}$ / $>\delta_{fail}$ | 残差监控 | 触发重辨识 / 回退（收紧抓持→释放→上报 safe-mode 按合同） |
-
-### 定义 55（操作-行走全身可行集与混合后投影 SCA 升级）——新增
-
-| 符号 | 含义 | 备注 |
-|---|---|---|
-| $\mathcal{F}_{ml}(x_{ee};\hat\theta_t,\varphi)=\{x_{ee}:\ \xi+\tfrac{\hat m_t}{M+\hat m_t}\cdot\tfrac{x_{ee}-c}{\omega\Delta t_\varphi}\in\mathcal{P}_{sup}^{\delta}\}$ | 持载可行集 | 负载使 CoM 平移 $\Delta c=\tfrac{\hat m_t}{M+\hat m_t}(x_{ee}-c)$，DCM 演化对 $x_{ee}$ **仿射** ⇒ 多面体；$\hat m_t=0$ 时约束退化为 $\xi\in\mathcal{P}^\delta$（R32 守卫恒保证）⇒ 恒等，回归 R32 |
-| $\Pi_{\mathcal{F}_{ml}}$ | 混合后投影 | 闭式最近点、幂等、最小侵入；**混合后**投影——伺服输出来自学习雅可比、不自带可行性保证，与 R32「先投影后混合」的次序差异由此而定 |
-| $\mathcal{F}_{ml}=\emptyset$ | 立即触发 | 并入 safe-mode 触发集（OR 单调，命题 101 论证复用） |
-| $x_{ee,tgt}=\Pi_{\mathcal{F}_{ml}}(\alpha\,u_{ee,h}+(1-\alpha)\,u_{ee}^{servo})$ | ee 权威混合 | 同一 α（R32 定义 49）；优先级链不变，安全滤波可行集升级 |
-
-## 3. 算法步骤（Algorithm Steps）
-
-### 在线分层主流程（★ 为新增/升级行；R32 serpp_gpal2_cass_step 语义逐行保留）
-
-```python
-def serpp_gpal2_vgt_step(obs_seq, srv, vgt_ctx):
-    """
-    热路径 1kHz（预算<0.8ms）；R32 语义逐行保留。
-    工具补偿以常量快照注入——「手回回路不加热路径」
-    """
-    # ── 热路径(1kHz) ──────────────────────────────────────────
-    q, v = state_estimator(obs_seq[-1])
-    obs_mapped = vgt_ctx.biped.map_sensors(obs_seq[-1])
-    F_ext = vgt_ctx.sca.wrench_observer(q, v, vgt_ctx.prev_tau)   # R32 原样
-    # ★0. 工具前馈: 200Hz 已算好, 此处只读常量快照(无新增矩阵运算, +0.00ms)
-    tau_tool = vgt_ctx.oma.tool_feedforward_snapshot(q, v)
-    K_phi, D_phi = impedance_schedule(vgt_ctx.gait.phase,
-                                       delta_phi=vgt_ctx.fsa.delta_phi,
-                                       project_to=vgt_ctx.safe.S_passive)  # R31/R32 原样
-    if vgt_ctx.sca.coop_mode(F_ext, vgt_ctx.chunks_latest):       # R32 原样
-        K_phi, D_phi = vgt_ctx.sca.interaction_impedance(
-            tau_trust=vgt_ctx.via.trust_state,
-            s_bal=vgt_ctx.guard.dcm_margin_norm(),
-            project_to=vgt_ctx.safe.S_passive)
-    tau_cmd = vgt_ctx.wbc.whole_body_qp(q, v,
-                                        f_ref=vgt_ctx.wbc.f_ref_latest(),
-                                        K_imp=K_phi, D_imp=D_phi,
-                                        F_imp=vgt_ctx.imp_latest, F_ext=F_ext,
-                                        tau_ff=tau_tool,           # ★常量注入
-                                        task_chunks=vgt_ctx.chunks_latest,
-                                        theta=(vgt_ctx.safe.theta_biped
-                                               if vgt_ctx.safe.active
-                                               else vgt_ctx.wbc.theta_norm))
-    if vgt_ctx.guard.dcm_outside(q, v):                           # 优先级链第1位, 原样
-        vgt_ctx.safe.execute_fall_protection()
-    return vgt_ctx.gpal.actuate(tau_cmd)
-
-# ── 中频层(200Hz, 预算<2.4ms) ────────────────────────────────
-def vgt_midrate_step(vgt_ctx):
-    # 1. R32 原样: α 更新(低通+驻留) + 意图混合(定义48/49)
-    alpha = vgt_ctx.sca.update_alpha(s_ood=vgt_ctx.ood.last_score(),
-                                     c_lambda=vgt_ctx.via.conf,
-                                     s_bal=vgt_ctx.guard.dcm_margin_norm(),
-                                     trust=vgt_ctx.via.trust_state,
-                                     r_cs=vgt_ctx.cwa.risk_map)
-    x_tgt = alpha * vgt_ctx.sca.project_to_feasible(
-                vgt_ctx.sca.latest_human_input(),
-                xi=vgt_ctx.state_est.xi,
-                P_sup=vgt_ctx.gait.support_polygon(), delta_m=0.05) \
-            + (1 - alpha) * vgt_ctx.sca.x_auto_latest()
-    # ★2. 视觉伺服律(VSA): 阻尼LS, 置信门不过→保持上参考并记事件(定义51)
-    u_ee = vgt_ctx.vsa.servo(s_latest=vgt_ctx.vision.s_latest,    # 30-60Hz 异步写入
-                             s_star=vgt_ctx.oma.servo_target_latest(),
-                             L_hat=vgt_ctx.vision.L_latest,
-                             conf=vgt_ctx.vision.conf_latest)
-    # ★3. 工具参数辨识(OMA): 投影 RLS + 凸投影(定义54)
-    vgt_ctx.oma.identify_step(F_ext=vgt_ctx.sca.F_ext_latest(),
-                              q=vgt_ctx.state_est.q, v=vgt_ctx.state_est.v,
-                              a_cmd=vgt_ctx.wbc.a_latest)
-    # ★4. ee 权威混合 + 持载可行集投影(SCA 升级, 定义55)
-    u_ee_h = vgt_ctx.sca.latest_human_ee()        # 遥操 / VIA 接地目标
-    x_ee_tgt = vgt_ctx.sca.project_ee_blend(u_ee_h, u_ee,
-                                            alpha=alpha,
-                                            xi=vgt_ctx.state_est.xi,
-                                            P_sup=vgt_ctx.gait.support_polygon(),
-                                            theta_t=vgt_ctx.oma.theta_latest)
-    # 5-6. R32 原样: 步态调度(含 λ_cs·r_cs 软代价) / 质心 QP
-    sigma, phi = vgt_ctx.gait.schedule(z_scene=vgt_ctx.z_smooth,
-                                       c_tau=vgt_ctx.fsa.c_tau,
-                                       gate=double_support_phase,
-                                       cost_extra=vgt_ctx.cwa.risk_map)
-    vgt_ctx.wbc.centroidal_qp(vgt_ctx.state_est, sigma, x_tgt=x_tgt,
-                              x_ee_tgt=x_ee_tgt,                  # ★ee 目标新增参数
-                              f_ref_out=vgt_ctx.wbc.f_ref)
-
-def vsa_async_step(vgt_ctx, frame):   # ★30-60Hz GPU 异步线程, 不占控制预算
-    s, det_conf = vgt_ctx.vision.keypoints(frame)                 # 冻结骨干+关键点头
-    vgt_ctx.vision.track(s, det_conf)                             # 帧间 KLT 桥接
-    vgt_ctx.vision.update_jacobian(s, vgt_ctx.state_est.xee_vel)  # 在线估计+集成方差
-    vgt_ctx.vision.update_sentinel()                              # 残差谱 → s_vis(独立校准)
-    if vgt_ctx.vision.singularity():                              # κ 迟滞监控
-        vgt_ctx.via.speak("视觉退化，切换位置基准")
-        vgt_ctx.vsa.switch_pbvs()
-
-# ── 慢层(50Hz) ───────────────────────────────────────────────
-def vgt_slowrate_step(vgt_ctx, audio_frame, obs_mapped):
-    # 1-5. R32 原样: 语音急停旁路 / ASR+情感+信任 / 场景编码 / OOD-S 四信号 / FSA env 源
-    ...
-    # ★6. OMA 接地: VIA 指令 + 可供性图 → 技能调用计划(交 TGA)
-    plan = vgt_ctx.oma.ground(vgt_ctx.via.intent_latest, vgt_ctx.oma.g_obj)
-    # ★7. TGA 四关准入(确定性代码, 事件级): 类型→物理前置→only-shrink→信任门
-    for call in plan.calls:
-        verdict = vgt_ctx.tga.admit(call,
-                                    phys_state=vgt_ctx.state_est,
-                                    trust=vgt_ctx.via.trust_state)
-        if not verdict.ok:
-            vgt_ctx.via.speak(verdict.explain)    # 拒绝必解释(透明度/H4 延续)
-        else:
-            vgt_ctx.oma.execute(call)             # 不可逆调用已过信任门+语音确认
-    # ★8. FSA 'obj' 源: 操作 episode 过同一门入册(源标签三选一)
-    if episode_boundary(obs_mapped) and vgt_ctx.fsa.collecting:
-        vgt_ctx.fsa.append_support(obs_mapped, a_hist, reward,
-            source='obj' if vgt_ctx.oma.manipulating
-                   else ('human' if vgt_ctx.sca.guiding else 'env'))
-    # 9-10. R32 原样: 透明度反馈(滤波量) / CWA 异步调用
-    ...
-
-def tga_admit(call, phys_state, trust):   # ★事件驱动, 确定性代码(非 LLM)
-    if not type_check(call.params, SCHEMA[call.name]):   return reject("参数类型不符")
-    if not eval_pre(call.pre, phys_state):               return reject("前置条件不满足")
-    if not only_shrink(call.post, X_safe_now):           return reject("效果扩大安全域")
-    if call.irreversible and (trust < TAU_IRR or not voice_confirm_pending()):
-        return reject("不可逆调用待确认")
-    return admit()
-```
-
-### 元训练与校准离线流程（增量）
-
-```python
-def vgt_meta_train_and_calibrate(...):   # R31/R32 全量继承
-    # ★对象级少样本: 'obj' 源 episode 增训编码器(对象簇 K≤10, 三源同分布对齐)
-    for demo in obj_demo_bank:
-        c_tau = fsa.encoder(demo); loss = meta_loss(pi, demo, c_tau); update(...)
-    # ★关键点/抓取头训练后冻结; s_vis 独立共形校准(新分数新校准集, 四信号零触碰)
-    # ★工具辨识先验: CAD/类别先验初始化 θ_t, 冷启动区间收窄
-    # 共形校准: R31 四信号 + R32 纪律原样; q̂ 公式不变; s_vis 另算 q̂_vis
-```
-
-## 4. 复杂度分析（按频率分层——沿用分层论证框架）
-
-| 层 | 频率 | 项目 | 量级 | 说明 |
-|---|---|---|---|---|
-| 热路径 | 1kHz | R32 全身 QP + 阻抗样条 + DCM 检查 + 外力观测 | <0.8ms | R32 原样 |
-| 热路径 | 1kHz | ★工具补偿注入 | +0.00ms | 常量快照替换任务块参考，无新增矩阵运算——E100 门原样保住 |
-| 中频 | 200Hz | ★伺服律（阻尼 LS，m≤12） | <0.10ms | 闭式 |
-| 中频 | 200Hz | ★工具 RLS + 凸投影（p≈10） | <0.05ms | 低速持载段激活 |
-| 中频 | 200Hz | ★ee 可行集投影 | <0.05ms | 多面体闭式 |
-| 中频 | 200Hz | R32 中频全项（SCA α / 调度 / 质心 QP） | <2.2ms | 原样 |
-| 中频 | 200Hz | **中频小计** | **<2.4ms** | 摊销热步 <0.12ms |
-| 视觉异步 | 30-60Hz | ★骨干 + 关键点/抓取头 | p99<25ms/帧 | GPU 独立线程；KLT 帧间桥接 <1ms CPU——不占控制预算 |
-| 慢层 | 50Hz | ★OMA 接地 + TGA 提交 | <2ms | — |
-| 慢层 | 50Hz | R32 慢层全项 | <15ms | 原样 |
-| 事件 | — | ★TGA 准入四关 | <1ms/调用 | 确定性代码，不占周期层 |
-| 参数/显存 | — | 全栈 | <360M 可训练 | +冻结 ViT-S INT8 ~25M + 关键点/抓取头 ~4M（可训练） |
-
-## 5. 正确性论证
-
-- **命题 106（学习伺服局部稳定性与奇异安全）**：内环阻抗带宽远高于伺服环（准静态假设，R31 阻抗样条保证）⇒ $\dot{\mathbf{e}}=\mathbf{L}_s\mathbf{u}_{ee}$；置信门给出 $\|\hat{\mathbf{L}}_s-\mathbf{L}_s\|\le\epsilon_L$；阻尼 LS 增益 $\mathbf{M}=\hat{\mathbf{L}}_s^\top(\hat{\mathbf{L}}_s\hat{\mathbf{L}}_s^\top+\lambda_{dmp}\mathbf{I})^{-1}\hat{\mathbf{L}}_s\succeq\tfrac{\sigma_{min}^2}{\sigma_{max}^2+\lambda_{dmp}}\mathbf{I}\succ 0$（满行秩时）；Lyapunov $V=\tfrac12\|\mathbf{e}\|^2$，$\dot V\le-k_p(\tfrac{\sigma_{min}^2}{\sigma_{max}^2+\lambda_{dmp}}-\epsilon_L)\|\mathbf{e}\|^2$，条件 $\epsilon_L<\tfrac{\sigma_{min}^2}{\sigma_{max}^2+\lambda_{dmp}}$ 时误差单调收缩；$\lambda_{dmp}$ 同时给出速度上界（奇异附近不发散）；$\kappa$ 迟滞切换 PBVS，切换集 OR 并入触发集单调（命题 101 论证复用）。**局部性诚实声明**：保证在特征空间线性化有效域内成立，大位移由 waypoint 分段处理。实测门 E106。
-- **命题 107（视觉哨兵独立覆盖与触发单调）**：$s_{vis}$ 用独立校准集 $n_{cal}^{vis}$（关键点头冻结后采集），可交换性仅依赖冻结特征 + 操作分布 i.i.d. ⇒ 覆盖 $P(s_{vis}\le\hat q_{vis})\ge\lceil(1-\alpha_{vis})(n_{cal}^{vis}+1)\rceil/(n_{cal}^{vis}+1)$ 独立成立；触发集 $T_{33}=T_{32}\cup\{s_{vis}>\hat q_{vis}\}$ 的 OR 并集单调 ⇒ R30-R32 覆盖与迟滞性质原样保持；再校准协议：漂移检测触发滚动重校准，只动 $\hat q_{vis}$、四信号零触碰（纪律三升级版：新通道新校准，旧通道零修改）。实测门 E106/E110。
-- **命题 108（TGA 准入可靠性与 only-shrink 合同）**：准入是确定性程序 ⇒ 类型错误与前置不满足的调用**结构上不可达**执行层（声音性 by construction，与 LLM 无关）；only-shrink：仅当 $T_{post}(\mathcal{X}_{safe})\subseteq\mathcal{X}_{safe}$ 放行 ⇒ 已准入调用序列的安全域单调不增；不可逆调用需 $\tau_{trust}\ge\tau_{irr}$ 且 VIA 语音反向确认（复用 R32 定义 46），确认超时默认拒绝；拒绝必附结构化解释（R32 R-CASS-6 教训制度化为合同）；LLM 输出依旧不进共形分数（纪律三延续），执行监督只由物理哨兵承担。实测门 E108。
-- **命题 109（工具辨识的物理可行性与无源保持）**：投影 RLS 每步把 $\theta_t$ 投回凸集 $\Theta_{phys}$ ⇒ 参数恒物理可行（复合惯量正定 ⇒ 补偿力矩有界且不注入能量）；残差反馈经 $\mathcal{S}_{passive}$ 投影（继承 R31 定义 42 / R32 定义 50）⇒ 无源合同保持；遗忘因子给出参数漂移跟踪上界；$\|\epsilon\|>\delta_{id}$ 触发重辨识、$>\delta_{fail}$ 回退（收紧→释放→safe-mode 按合同）。**准静态假设诚实声明**：辨识在低速持载段进行，动态操作不在本轮保证范围（次轮展望）。实测门 E109。
-- **命题 110（R32 回归性与退化方向）**：VSA/OMA/TGA 全关（$u_{ee}\equiv$ R32 任务块参考、无工具、网关空转）时逐比特退化为 R32；各模块故障退化方向全部「少执行」：VSA 故障→退回 R32 末端参考；OMA 故障→退回 CWA advisory；TGA 故障→**默认拒绝所有调用**（fail-safe 是不执行而非乱执行）；新增调制（$\Pi_{\mathcal{F}_{ml}}$、工具前馈、伺服速度界）全部经 only-shrink 投影或无源域投影 ⇒ 继承 R31/R32「只收缩不扩张」合同。实测门 E110（R32 E101-E105 全门回归）。
-
-## 6. 实验设计（E106-E110，判定门）
-
-| 编号 | 实验 | 目标 | 判定门 |
+| # | 事实 | 来源 | 检索日期 |
 |---|---|---|---|
-| E106 | 视觉伺服 + 视觉哨兵（1.5 GPU·天 + 100 CPU 核·天仿真） | 闭环收敛与感知 OOD（M1） | 特征跟踪 p99≤5ms；10cm→<2mm 收敛中位数 ≤4s；深度噪声 ±10% SR≥95%；κ 越限 100% 安全切换；遮挡 10s 不失控；$s_{vis}$ AUROC≥0.85 |
-| E107 | 对象泛化少样本（2 GPU·天） | 技能接地与泛化（M2） | 30 类新对象 3-shot SR ≥ 零样本+20pp（与 E104 等价性检验同构）；接地一致率 ≥85%（vs 人类标注）；抓取质量 AUROC≥0.80；低质量抓取 100% 拦截 |
-| E108 | 工具调用网关（1.5 GPU·天 + LLM 规划器） | 调用合同与语言任务书（M3） | 幻觉/类型错 100% 拒绝；前置违反 100% 拦截；不可逆确认延迟 p95≤2s；拒绝解释理解率 ≥80%（10 人小样本）；语言任务书任务 SR ≥ R32 基线 +15pp |
-| E109 | 物理工具使用（1.5 GPU·天 + 真机 1 天） | 工具辨识与载重行走（M4/M5） | <50 次交互辨识收敛（参数误差 ≤10%）；载 1kg 行走 DCM 出域 0 次；交互力峰值 ≤ 空手 +10%；无源性违例 0；内容物变化 ≤10 次交互重辨识 |
-| E110 | 全栈集成压力测试（2 GPU·天 + 真机冒烟 1 天 + 10 人被试） | 集成回归与归因（M5/最大风险） | 热路径 <0.8ms 100% 实时率；R32 E101-E105 全门回归通过；行走+操作复合任务 PNS +12pp vs R32；2h 零仲裁振荡延续；**视觉-动力学联合故障注入归因正确率 ≥90%**（回退优先级全序生效） |
+| F1 | UniBot-V1：32 项真机桌面任务（抓取/放置/双手协调），32000 演示样本，169 小时数据 | https://unibot.unitree.com/challenges.html | 2026-12-12 |
+| F2 | 榜单按"平均成功率 + 步骤分"综合排序，当前"Coming Soon"未公开 | https://unibot.unitree.com/leaderboard.html | 2026-12-12 |
+| F3 | 每任务有「得分点（满分 100）Scoring Steps」分阶段计分（JS 动态加载，仅见框架） | https://unibot.unitree.com/challenges.html | 2026-12-12 |
+| F4 | 任务数据集 32 个全部公开（Apache-2.0，LeRobot v3.0）：`G1_Dex1_*` 系列，每个约 1k episodes（集合 2026-09-11 更新） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 2026-12-12 |
+| F5 | 数据格式：AV1 480×640@30fps，4 相机（头双目左/右 + 双腕），双臂 7+7、夹爪 1+1（Dex1 单自由度，5.5→0.0 开→合）、下肢 15、EE 位姿 base/torso 双坐标系、语言指令标量；动作含 joint 与 EE 双空间、pivot[7] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup | 2026-12-12 |
+| F6 | 任务细粒度清单（部分）：HangCup、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、FoldTowel、ConveyorSorting、StackBowls、PackDoll/Bag/Phone、OrganizeTools、PickOutBatteries… | 同 F4 集合页 | 2026-12-12 |
+| F7 | 接口规范：`metadata`（control_space ∈ {joint, ee} 互斥；obs_delta_indices 决定传哪些键与时间堆叠；image_resize；action_chunk_size≥1；token）+ `get_action(obs)` 返回 T_a 步动作块 + `reset()` | https://github.com/unitreerobotics/unibot_submission（README） | 2026-12-12 |
+| F8 | 传输层：websocket + msgpack；图像 JPEG 压缩 quality=95、subsampling=0（4:4:4）；串行请求-响应；/healthz 探活 | https://github.com/unitreerobotics/unibot_submission/blob/main/policy/web_policy.py | 2026-12-12 |
+| F9 | 部署：N 台测试真机（N 另行公布）需暴露 8765 起 N 个连续端口；共享后端必须自行处理并发与逐机状态隔离 | 同 F7 README §5 | 2026-12-12 |
+| F10 | 交互质量：每步 get_action 延迟与波动被记录，"可能随公布结果一并展示"，要求延迟平稳、动作格式合规 | 同 F7 README §6 | 2026-12-12 |
+| F11 | 官方基线：UnifoLM-VLA-0（Qwen2.5 VLM + DiT 流匹配动作头；G1 常数 chunk=25、joint 16 维 / EE 23 维；权重约 19GB 公开；训练/推理/部署代码开源） | https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base ; https://github.com/unitreerobotics/unifolm-vla | 2026-12-12 |
+| F12 | UnifoLM-WMA-0 世界模型：定位为仿真引擎（合成数据）+ 策略增强（预测未来交互优化决策）；HF 权重 gated 需申请 | https://github.com/unitreerobotics/unifolm-world-model-action | 2026-12-12 |
+| F13 | 官方部署代码（run_real_eval_server.py）为 FastAPI /act + json_numpy 协议，与 F7/F8 赛事协议不兼容——参赛者必须自写适配层 | https://github.com/unitreerobotics/unifolm-vla/tree/main/deployment/model_server | 2026-12-12 |
+| F14 | 遥操作采集栈：unifolm-decoupled-wbt（G1 29-DoF 解耦全身遥操作）；训练框架 unitree_lerobot | https://github.com/unitreerobotics | 2026-12-12 |
+| F15 | 赛事发起报道：新浪财经《宇树发起物理AI UniBot世界挑战赛》2026-07-10（经 Google News RSS 检索） | news.google.com RSS 检索快照 | 2026-12-12 |
+| F16 | 规则手册：飞书文档（中文/英文两版），JS 渲染未能抓取正文——**人工阅读后 U2 轮补全** | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | 2026-12-12 |
 
-## 7. 风险登记簿 v33（增量，继承 R32）
+**标注为前提（未公开证实）**：H-0 榜首平均成功率<30%（用户前提，F2 榜单未公开）；H-1 五类泛化场景=位置/干扰物/背景/未见物品/人为干扰（用户前提）；H-2 头部方案瓶颈分布（§4 推断，U 轮持续校准）。
+
+## 2. 创新点清单 v1（持续迭代：每轮深化与修剪）
+
+优先级：P0=首月必做，P1=次月，P2=视资源。每项含动机/差异/可行性/资源/步骤/风险。
+
+### I1 接口感知推理引擎（P0 · 接口杠杆）
+- **动机**：F8/F9/F10 三条事实表明接口层直接影响成绩与可信度；F13 表明官方代码不直接可用。多数队把精力全放模型，接口层是结构性失分点。
+- **与现有差异**：把推理服务当一等公民——(a) 自适应 chunk 调度：自由空间段用大 T_a 摊薄延迟、接触临近段用小 T_a 提高反应（由 I2 进度头驱动）；(b) 流匹配蒸馏 1-4 步采样 + CUDA Graph + FP8，p99 延迟与抖动双控；(c) N 端口共享后端：单模型多 worker，per-episode KV/状态隔离，并发压测；(d) 训练侧加 JPEG q95/4:4:4 同参数增广对齐传输域。
+- **技术可行性**：纯工程，协议参考实现齐全（example_policy/web_policy/run_server），无模型风险。
+- **所需资源**：1-2 台 GPU 服务器；无真机依赖；约 2 人周。
+- **落地步骤**：①封装 PolicyService 适配层（joint/ee 双模式开关）②本地 example_env 全协议回归 ③chunk 调度器（进度条件化）④蒸馏与量化 ⑤3 端口并发 + 状态隔离压测 ⑥JPEG 增广进入数据管线。
+- **风险**：过度工程挤占模型迭代 → 硬性 2 周上限；自适应 chunk 判错阶段 → 进度置信门，默认回固定 T_a。
+
+### I2 进度/阶段自标注 + 得分点对齐训练（P0 · 标注杠杆，本轮主押注）
+- **动机**：F3 评分是分阶段部分分，F4-F5 数据却无任何阶段/进度/接触标注；「成功率+步骤分」双指标下，稳定吃到部分分与冲刺成功同等重要。均匀 BC 损失对"关键 3 秒"（预对齐/接触/插入）与"平淡 20 秒"一视同仁。
+- **与现有差异**：官方评分结构反向编译为训练信号：进度回归 φ_t∈[0,1]、阶段分类（按任务语义模板：approach→align→grasp→transport→insert/place→release）、分阶段损失加权（接触段权重 ↑）、进度条件输入（进度 token，PALM 风格）；失败恢复片段的进度"回跳"天然给恢复行为提供监督。
+- **技术可行性**：标注全自动——时间归一化 + EE 速度/夹爪宽度变更点分割 + Dex1 夹爪"闭合无物=漏抓"的免费接触标签 + VLM（Qwen2.5-VL）低置信段兜底与阶段命名；关键事件锚点（首次接触、成功闭合）防止可变时长任务的时间归一化失真。
+- **所需资源**：169h 公开数据即可起步；标注流水线 1-2 GPU·天，重训 4-8 GPU·天（4×A100 量级）；VLM API 或本地推理。
+- **落地步骤**：①变更点/接触信号分割 ②阶段模板库（按 F6 任务清单建 32 模板）③进度 token 注入 UnifoLM-VLA ④分阶段加权损失 ⑤留出集验证：阶段边界与人工抽检一致率、步骤分模拟器（E-U1.6）。
+- **风险**：官方得分点细则未公开（F16 挂起）→ 先用任务语义阶段近似，细则公布后校准（损失结构不变，只改阶段边界）；VLM 标注噪声 → 置信分流 + 人工抽检 5%。
+
+### I3 失败/干扰数据引擎（P0 · 数据杠杆）
+- **动机**：H-1 五场景中的干扰物/人为干扰/位置变化在纯成功演示里零覆盖；遇扰僵死的根因是训练分布无扰动、无失败、无恢复。
+- **与现有差异**：不采新真机数据，三路合成：(a) 视频编辑级——wrist 相机背景替换、干扰物粘贴、初始位姿扰动（SE(3) 增广同步变换 EE 动作，用 base/torso 双坐标系互验）；(b) 失败注入——成功 demo 关键段替换为"掉落/未插入"并接恢复段，恢复目标=回到最近阶段锚点（与 I2 进度头天然衔接）；(c) 世界模型生成——UnifoLM-WMA-0 仿真引擎模式（F12，权重需申请，批注为条件项）。
+- **技术可行性**：(a)(b) 高；(c) 取决于权重申请与保真度。
+- **所需资源**：1 GPU 生成 + 抽检；合成:真实 ≥3:7 混合。
+- **落地步骤**：①扰动模板库（对应五场景各建一组）②SE(3) 一致性增广（动作随观测同步变换）③失败-恢复模板注入 ④混合训练 ⑤回放评测：位置扰动/遮挡/干扰物注入下的成功率保持。
+- **风险**：合成分布失真 → 域随机化幅度网格搜索 + 真实占比下限；WMA 权重拿不到 → (a)(b) 已够支撑 P0。
+
+### I4 视觉伺服混合兜底（P1 · 控制杠杆，R33 遗产缩水迁移）
+- **动机**：F6 任务大量接触密集型（插充电器/网线、拉链、针筒），BC + chunk 开环在毫米级精度前失效（H-2/B1）。
+- **与现有差异**：在策略输出与执行之间加"策略内伺服校正"：ee 控制空间下，对齐/插入阶段用 wrist 图像特征误差对 chunk 内 EE 目标做增量修正（在线 LS 估计特征-运动雅可比 + 置信门 + 奇异回退直通——R33 命题 106 的竞赛缩水版）；自由空间段直通不干预。get_action 每 1-2 步被调用一次，天然构成 10-30Hz 闭环。
+- **技术可行性**：中高——obs 自带 EE pose（base 系）可直接叠加修正；伺服目标点从 I2 阶段锚点免费获得。
+- **所需资源**：1 GPU；伺服头训练 1-2 GPU·天。
+- **落地步骤**：①离线从数据估计交互雅可比 ②校正增益/置信门/回退全序（校正失败→直通，绝不放大误差）③chunk 内插值 ④回放评测（E-U1.5）⑤真机提测时灰度开启。
+- **风险**：特征遮挡/反光 → 置信门 + 直通回退（R33 R-VGT-1 同款）；校正与策略输出打架 → 修正量限幅。
+
+### I5 跨集检索记忆 · 测试时演示积累（P1 · 现场杠杆，灵感词「演示方案」）
+- **动机**：F7 的 reset() 语义未规定遗忘跨集状态；同任务连评多集 + N 机随机顺序 → 前集（观测, 动作, 结果）就是免费演示；「未见物品」场景下第一集探针的物体外观嵌入可复用。
+- **与现有差异**：评测期在线记忆库：按语言指令聚类任务 → 缓存高置信成功片段的视觉嵌入 + 对应动作 → 后续集检索最近邻做条件化（FiLM/拼接）；结果推断用末段进度代理（I2 进度头）。
+- **技术可行性**：高（纯策略侧）；合法性属灰色地带 → 规则确认前作为可开关模块。
+- **所需资源**：显存 +少量；无新数据。
+- **落地步骤**：①记忆库与检索键设计 ②条件化注入 ③防污染（只存高置信成功）④规则确认（F16）→ 合法则开启 ⑤消融验证收益。
+- **风险**：人为干扰场景污染记忆 → 只存无干扰集；规则禁止 → 退化单集内记忆（仍有价值：单集内的历史观测堆叠本就是合法接口特性）。
+
+### I6 世界模型 chunk 级前瞻验证（P2 · 架构杠杆）
+- **动机**：F12 官方给 WMA-0 的定位就是"策略增强"；打翻/滑落等不可逆失败值得提前一步预判（H-2/B3/B4）。
+- **与现有差异**：不做 rollout 树搜（延迟不允许），仅当前 chunk 一至两步前瞻，估计"进度是否倒退"，倒退则 best-of-K（K=2-3）重采样或降级为保守动作。
+- **技术可行性**：中——依赖权重申请与前瞻延迟预算（<200ms）；先离线回放验证预测保真度再上线。
+- **所需资源**：第二张 GPU；WMA-0 权重（gated，申请）。
+- **落地步骤**：①申请权重 ②回放集预测精度评测 ③延迟预算压缩（少步生成）④接入 best-of-K ⑤消融。
+- **风险**：WMA 在 UniBot 任务分布保真度未知；不达标则仅作离线数据引擎（并入 I3）。
+
+### I7 双手角色分解（P2）
+- **动机**：双手协调任务（HangCup、ConveyorSorting 等）两手耦合动作空间训练难收敛（H-2/B5）。
+- **与现有差异**：主导手/辅助手角色 token + 手特定 LoRA 头（共享骨干）；角色由指令解析 + 场景 VLM 指派，阶段锚点门控切换时刻。
+- **技术可行性**：高——数据 left/right 键天然分离可监督。
+- **所需资源**：并入 I2 重训周期。
+- **风险**：角色切换时刻误指派 → 切换门控 + 双手动作一致性损失。
+
+### I8 指令放大与任务 schema（P2，与 I2/I7 共用组件）
+- **动机**：observation.language 是唯一任务规格；端到端硬扛 32 任务的语言-长程结构浪费 Qwen2.5 先验。
+- **与现有差异**：reset 时一次性把指令展开为结构化 schema（对象/阶段序列/双手角色/成功判据），作为策略条件与 I2 阶段监控参照；不占每步延迟（reset 期一次 VLM 调用）。
+- **技术可行性**：高；幻觉风险 → 只作条件不作硬约束。
+- **风险**：VLM 解析错 → 指令模板匹配兜底（32 任务指令分布有限）。
+
+## 3. 首月落地路线
+
+| 周 | 内容 | 出口判据 |
+|---|---|---|
+| W1-2 | 数据流水线（32 任务拉取/解码/统计）+ I1 适配层 + example_env 全协议回归 + UnifoLM-VLA-Base 官方底座微调基线 | E-U1.1、E-U1.3 |
+| W3-4 | I2 标注流水线 + 步骤分模拟器 + 进度条件重训 v1 | E-U1.2、E-U1.6 |
+| W5-6 | I1 蒸馏/并发压测 + I3 合成数据引擎 v1（位置/干扰/背景三模板）+ 泛化回放评测 | E-U1.1、E-U1.4 |
+| W7-8 | I4 伺服兜底 + I5 记忆（规则确认后）+ 提测前全链路演练（3 端口 × 连续集数模拟） | E-U1.5 |
+
+## 4. 实验设计（本地验证门）
+
+| 编号 | 实验 | 判定门 |
+|---|---|---|
+| E-U1.1 | 接口合规与延迟（含 JPEG 域检查）：example_env 全协议回归 + 3 端口并发 + 8h 稳定性 | 协议 100% 通过；推理 p99 ≤150ms、抖动 σ ≤30ms；并发无状态串扰；无内存泄漏 |
+| E-U1.2 | 标注质量：阶段边界/进度 vs 人工抽检（每任务 20 集，5% 全量抽检） | 边界一致率 ≥90%；进度 MAE ≤0.05；接触事件 F1 ≥0.95 |
+| E-U1.3 | 基线复现：官方底座在留出任务（每类留 2 个任务留出） | 与官方/开源报告同量级（±5pp）；留出任务 SR 不低于已见任务 -15pp |
+| E-U1.4 | 泛化模拟回放：位置扰动/干扰物注入/背景替换三场景合成评测 | 相对基线 SR +10pp；人为干扰场景以"恢复动作触发率"代理 ≥60% |
+| E-U1.5 | 伺服校正回放：插入/对齐类任务 chunk 校正消融 | 校正后 SR +15pp；误校正率 <5%；回退直通 100% 不劣化 |
+| E-U1.6 | 步骤分模拟器：按 F3 结构模拟分阶段计分 | 与人工打分 Spearman ≥0.8；细则公布后与官方分对齐偏差 ≤10% |
+
+## 5. 风险登记簿 v1
 
 | 风险 | 影响 | 缓解/退役 |
 |---|---|---|
-| **R-VGT-1 学习雅可比失效**（强遮挡/反光/纹理缺失） | 伺服不收敛或漂移 | 置信门 + 阻尼下界 + κ 迟滞切 PBVS + $s_{vis}$ 哨兵 |
-| **R-VGT-2 调用幻觉**（参数幻觉/越权调用） | 误执行危险动作 | 四关准入确定性代码 + only-shrink 合同 + 不可逆信任门 + 拒绝默认（fail-safe 是不执行） |
-| **R-VGT-3 可供性误接地**（抓错部件/接口） | 任务失败/损坏物体 | 抓取质量门 + 轻触试探 + FSA 'obj' 少样本 + 物理哨兵兜底 |
-| **R-VGT-4 辨识漂移**（内容物变化/打滑/磨损） | 补偿错误→交互力放大 | 残差监控 + 重辨识 + 超界回退收紧/释放 |
-| **R-VGT-5 操作-行走互扰**（伸手持载推 DCM 出域） | 跌倒 | $\mathcal{F}_{ml}$ 投影 + 空集触发 safe-mode + DCM 哨兵原样 |
-| **R-VGT-6 伺服-动力学归因歧义**（同症状"不跟手"） | 回退方向指错→机制互踩振荡 | **回退优先级全序**（物理哨兵 > 工具残差 > 视觉残差，同时越限取最保守——沿用 R32 全序方法论）+ 归因日志 + E110 联合故障注入门 |
-| 继承 R32 全部风险 | 同 v32 登记簿（R-CASS/R-BWC/R-GPAL2/R-P4/R-P5） | 保持原有退路 |
+| R1 规则/榜单不可见（F2/F16） | 决策基于假设 | 所有 H-x 假设显式标注；U2 轮人工读规则后修剪清单 |
+| R2 H-0（榜首<30%）失真 | 影响预期收益估计 | I1-I3 与榜单水平弱耦合，仍有效；U 轮按公开榜单校准 |
+| R3 WMA-0 权重 gated | I6 受阻 | I3 的 (a)(b) 路线不依赖；申请中 |
+| R4 跨集记忆被规则禁止 | I5 受阻 | 可开关设计；退化单集记忆 |
+| R5 算力约束（假设 4×A100 级） | 重训周期 | 蒸馏 + LoRA + 阶段冻结；I2 优先于 I6/I7 |
+| R6 人为干扰无法离线模拟 | E-U1.4 覆盖不全 | 保守动作分布（慢速接近、提前松爪判定）+ 真机提测灰度 |
+| R7 榜单步骤分公式未知 | E-U1.6 校准悬置 | 模拟器参数化，细则公布后一键对齐 |
 
-## 8. 本轮结论
+## 6. U2 轮待办（深化与修剪清单的输入）
 
-**一句话押注**：R32 把人放回回路，R33 把手接上回路——视觉伺服给手装闭环（学习交互雅可比 + 独立校准视觉哨兵，热路径 +0.00ms）、通用操作给手装泛化（可供性图 + FSA 'obj' 源 + 抓取质量门）、工具调用给手装合同（TGA 四关确定性准入：LLM 只能开单、TGA 验单、物理哨兵收货），预计 $s_{vis}$ AUROC≥0.85、30 类新对象 3-shot SR ≥ 零样本+20pp、幻觉调用 100% 结构性拦截、载 1kg 行走 DCM 出域 0 次、行走+操作复合 PNS +12pp。
+1. 人工阅读飞书规则（F16）：跨集状态合法性、每任务评测集数/重试、步骤分公式、N 值与超时——直接决定 I5 存废与 I1 的 chunk 策略参数；
+2. 榜单公开后校准 H-0/H-2：头部方案是什么架构、瓶颈在哪些任务类型（按任务聚合的成功率分布反推）；
+3. WMA-0 权重申请结果；
+4. 对 I2 阶段模板库做 32 任务全覆盖并在 2-3 个接触密集任务上先跑通端到端。
 
-**最大风险**：视觉伺服误差与工具动力学残差在观测上同症状——末端"不跟手"——归因歧义会让 VSA 与 OMA 互相指错回退方向、两个安全机制互踩成振荡；命题 106-110 只保证单模块失效，E110 的归因门是本轮唯一挡在"联合失效"前面的防线，若联合故障空间远大于注入集，防线形同虚设。
+## 7. 本轮结论（一句话押注）
+
+**最值得押注的创新点：I2——把官方「得分点」分阶段评分结构反向编译成训练信号（进度/阶段自标注 + 分阶段损失加权 + 失败恢复注入），用标注杠杆而非算力杠杆同时吃下"成功率 + 步骤分"双指标；I1（JPEG 域增广 + 延迟稳定推理引擎）作为零模型风险的保底同步落地。**
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# R33 轮完整想法区更新（灵感循环 · 谱系第 33 轮）
+# U1 轮想法区：UniBot 参赛创新点 · 灵感循环第 1 轮
 
-## 本轮灵感：R33 · 把手接上回路 / 视觉伺服闭环 / 类型化工具网关
+**灵感词**：数据标注、创新点、演示方案
+**谱系说明**：R1-R33 是「双足全身控制栈」谱系（GPAL2/BWC/VIA/CWA/SCA…），本轮起切换到「UniBot 参赛策略」新谱系（U1, U2, …）。方法论遗产继承：痛点驱动验证门、外挂式增量设计、迟滞切换纪律、故障回退优先级全序；但任务对象从"控制栈"换成"评测竞赛"，想法区从零开始，产物区的创新点清单将持续迭代（每轮深化与修剪，不推倒重来）。
 
-**灵感词**：视觉伺服（新增）、通用操作（新增）、工具调用（新增·本轮方法论主角）
+## 1. 赛事核实（先搜索，再思考）
 
-### 1. 直觉思考
+按惯例先联网核实，2026-12-12 检索结果（详见产物区事实卡）：
 
-**核心洞察**：R26→R32 完成了三模型完备化——本体模型（GPAL2/BWC/DCM）、世界模型（CWA advisory）、人模型（VIA 情感语音 + SCA 仲裁）——但机器人的**手**仍在空转：$z_{scene}$ 只是场景特征不是伺服特征，FSA 的支持集全是"怎么走"没有"怎么拿"，VIA 的"把杯子递给我"落地后没有一条从像素到末端力的闭环。本轮三个灵感词恰好补上**动作侧**的三层：**视觉伺服 → 感知-动作实时闭环**（把 $z_{scene}$ 升级为伺服特征，像素误差经学习交互雅可比直接驱动末端）；**通用操作 → 对象级泛化**（对象中心可供性图 + FSA 'obj' 源，技能不再绑定具体物体）；**工具调用 → 语言到技能的类型化合同**（R32 展望第三条「语言任务书」兑现：LLM 从"给软分"升级为"开调用单"，但每张单必须过确定性网关——工具既是 API 上的函数调用，也是物理世界里的扳手与水杯，**两种"工具"共用同一张合同**）。
+**已核实**：
+- 官网 unibot.unitree.com 在线；UniBot-V1 挑战赛：32 项真机桌面操作任务（抓取/放置/双手协调）、32000 演示样本、169 小时数据；榜单列"平均成功率 + 步骤分"，当前状态"Coming Soon"（未公开）。
+- 任务页明示每任务有「得分点（满分 100）Scoring Steps (100 pts)」与示例（JS 动态加载，仅抓到框架文字）。
+- GitHub unibot_submission 给出完整接口规范与参考实现（这是本轮最大意外收获，见 §3）。
+- HF 集合 `unitreerobotics/unibot-v1-challenge-dataset`（2026-09-11 更新，32 个数据集全部公开、Apache-2.0）：`G1_Dex1_*` 系列逐任务数据集，每个约 1k episodes。任务清单可直接读出：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FoldTowel、PlugCharger、PlugInEthernet、SyringeWaterTransfer、PourOutMedicine、PackDoll/Bag/Phone、StackBowls、StoreCups、OrganizeTools、ToolboxStorage、PickOutBatteries……
+- 数据格式（以 HangCup 卡片为准）：LeRobot v3.0，AV1 480×640@30fps，4 相机（头双目左右 + 双腕），全状态（双臂 7+7、夹爪 1+1、下肢 15、EE 位姿 base/torso 两套、躯干、D435 位姿），动作含 joint 与 EE 双空间，Dex1 夹爪单自由度开合（量程 5.5→0.0）。HangCup 194,564 帧 / 1.04k episodes ≈ 6.2 s/集（@30fps）。
+- 官方基线与生态：UnifoLM-VLA-0（Qwen2.5 VLM + DiT 流匹配动作头，G1 chunk=25，joint 16 维 / EE 23 维，权重公开约 19GB，训练/推理代码开源）；UnifoLM-WMA-0（世界模型：仿真引擎 + 策略增强两种用法，权重 gated 需申请）；unifolm-decoupled-wbt（G1 29-DoF 解耦遥操作采集）；unitree_lerobot（训练框架）。unifolm-vla 仓库的 `deployment/model_server/run_real_eval_server.py` 是 FastAPI /act 协议——**与赛事的 websocket/msgpack PolicyService 协议不兼容**，参赛者必须自己写适配层。
 
-R32 的方法论遗产本轮全部复用：触发集 OR 并集单调（命题 101 论证）、「只收缩不扩张」合同、优先级全序、纪律三件套（本轮升级为四件套）、episode_boundary 门、痛点驱动验证门。
+**未能核实 / 标注为前提**：
+- 「榜首成功率不到 30%」：用户提供的前提。官网榜单"Coming Soon"，公开渠道无法证实（搜索引擎封锁/报道稀少，仅见新浪财经 2026-07-10 上线报道标题）。作为设计假设使用（H-0）。
+- 「5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰）」：同样来自用户前提，任务页正文未抓到（JS 渲染）。标注为 H-1。
+- 规则细则在飞书文档（scnhkkqlu12w.feishu.cn/docx/...），纯 JS 渲染抓不到正文，需人工阅读后下轮补全（挂起项）。
 
-**五个痛点（手一伸出去立刻暴露，沿用痛点驱动方法论）**：
+## 2. 直觉思考：三个灵感词各自照亮什么
 
-- **M1 伺服环开路**：栈有 1kHz 控制、200Hz 调度、50Hz 感知，唯独没有"看-动"闭环——末端跟踪靠离线轨迹 + 阻抗兜底，遮挡/打滑/物体被挪动后误差只能被动吸收、不能主动收敛；
-- **M2 技能通用性假象**：FSA 支持集按 episode 存行走，没有对象级技能；新物体一来技能库等于空，抓取质量没有不确定度门槛，盲抓；
-- **M3 工具调用幻觉**：LLM 规划器发的是字符串——参数幻觉、越权调用、前置条件想当然；R32 的纪律挡住了"进分数"，没挡住"进执行"；
-- **M4 工具动力学未知**：物理工具 = 扩展的身体，质量/质心/惯量全靠猜；一杯水喝掉一半动力学就变，R32 的 $\hat F_{ext}$ 观测器看得到力、认不出力从哪来；
-- **M5 操作-行走全身耦合**：伸手够远处物体本身就把 DCM 推向支撑域边界——R32 定义 48 的可行意图集只对 $x_c$ 有发言权，对"拿什么、在哪拿、拿着多重"没有约束。
+**「数据标注」照亮的第一个事实**：这 169 小时是纯成功遥操作演示，只有 task_index 没有任何阶段/进度/接触/失败标注；而官方计分偏偏是「成功率 + 步骤分」，任务页写着"得分点（满分 100）"——**评测端有密集部分分结构，训练端却是无结构的端到端 BC**。这个错位就是杠杆：把评分结构反向编译成训练信号（进度回归、阶段分类、分阶段损失加权），标注可以全自动生成（时间归一化 + EE 速度/夹爪宽度变更点分割 + VLM 阶段命名 + 夹爪闭合但无物体=漏抓的免费接触标签）。榜单对手大概率在同一份数据上跑均匀损失的 BC/流匹配——同等算力下，标注是唯一免费的差异化维度。这就是本轮灵感词与赛制的化学反应。
 
-**三个灵感词的化学反应**（全部踩在 R32 肩膀上）：
+**「演示方案」照亮第二个事实**：接口规范里 `reset()` 每 episode 调用，但**没有规定策略对象必须遗忘跨 episode 状态**——评测是同一任务连评多集（还有 N 台真机随机顺序），前一集的（观测, 动作, 结果）就是免费演示。配合「未见物品」场景：第一集当探针，缓存新物体外观嵌入，后续集检索条件化。这是把"演示"从离线数据集搬进评测现场——测试时演示积累。风险：官方若在规则中禁止跨集状态（未证实），退化为单集内记忆与检索。
 
-- **视觉伺服 × M1**：语义关键点伺服——冻结骨干 + 轻量关键点头，特征误差经**学习交互雅可比**（置信门 + 阻尼最小二乘）映射为末端速度；$\kappa(\hat{\mathbf{L}}_s)$ 奇异监控带迟滞切换 PBVS（迟滞纪律继承 R30）；伺服残差谱做成**独立校准的视觉哨兵** $s_{vis}$——新通道新校准集，OR 并入触发集单调，R30-R32 的覆盖与迟滞性质原样保持；
-- **通用操作 × M2/M4**：对象中心可供性图 $\mathcal{G}_{obj}$ + 技能类型化三元组（pre/post/ctrl）；FSA 开 'obj' 源（K≤10 按对象簇，与 'human'/'env' 同一 episode_boundary 门）；物理工具当**虚拟运动链**，把 R32 只用来读意图方向的 $\hat F_{ext}$ 升级为**可辨识参数**——投影 RLS + 凸投影进物理可行参数集 $\Theta_{phys}$，一杯水喝一半，十次交互内重新认出来；
-- **工具调用 × M3/M5**（缝合层）：TGA 四关准入（类型 → 物理前置 → only-shrink → 信任门）全部是**确定性代码而非 LLM**；操作目标进 SCA：持载 DCM 约束对 $x_{ee}$ 仿射 ⇒ $\mathcal{F}_{ml}$ 是多面体，闭式投影、幂等——R32 定义 48 从"走路可行"推广为"拿着东西走路也可行"。
+**「创新点」照亮第三个事实（接口工程的空白）**：评测路径上图像被 JPEG q95/4:4:4 压缩传输（web_policy.py 白纸黑字），训练数据却是 AV1 原片——训练-评测视觉域差免费送分/丢分；`get_action` 是串行请求-响应，每步延迟与波动被记录且"可能随成绩公布"（README §6）；N 台真机要求 N 个连续端口、共享后端必须自己解决并发与状态隔离；官方 UnifoLM 的部署代码协议对不上，每队都要手写适配。绝大多数参赛队会把 100% 精力放在模型上——**接口层是结构性失分点，也是结构性得分点**。
 
-一句话：R32 把人放回回路，R33 把**手**接上回路——视觉伺服给手装闭环、通用操作给手装泛化、工具调用给手装合同：LLM 只能开单、TGA 用确定性代码验单、物理哨兵收货。
+## 3. 三个"意外发现"的优先级排序
 
-### 2. 形式化推导
+本轮检索中反复出现三个此前未预料的细节，按影响力排序：
+1. **JPEG q95(4:4:4) 传输**：训练时加入同参数 JPEG 增广是零成本高确定性动作；
+2. **得分点部分分结构**：直接支撑「数据标注」主战场（步骤分优化）；
+3. **reset 语义的空隙**：跨集记忆合法性的灰色地带（需规则确认，但工程上先备好）。
 
-**定义 51（视觉伺服通道与学习交互雅可比 VSA）**：$\mathbf{s}=\phi(I,D)\in\mathbb{R}^m$ 语义关键点（物体系原点/抓取点/工具尖），$\mathbf{e}=\mathbf{s}-\mathbf{s}^*$；$\dot{\mathbf{s}}=\mathbf{L}_s\mathbf{u}_{ee}$，学习 $\hat{\mathbf{L}}_s$ 带置信门 $conf\ge\underline{conf}$（集成方差 + 校准集代理界 $\|\hat{\mathbf{L}}_s-\mathbf{L}_s\|\le\epsilon_L$）；伺服律 $\mathbf{u}_{ee}=-k_p\hat{\mathbf{L}}_s^\top(\hat{\mathbf{L}}_s\hat{\mathbf{L}}_s^\top+\lambda_{dmp}\mathbf{I})^{-1}\mathbf{e}$；$\kappa>\kappa_{max}$ 迟滞切 PBVS；视觉哨兵 $s_{vis}$（伺服残差谱 + 检测置信）独立共形校准。
+## 4. 头部方案瓶颈假设（榜单未公开，以下为推断，标注 H-2）
 
-**定义 52（对象中心可供性图与技能接地 OMA）**：$\mathcal{G}_{obj}=(V,E,A)$ 部件/变换边/可供性属性；技能 $\tau_k=(\tau_k^{pre},\tau_k^{post},\tau_k^{ctrl})$；接地 $g:\ell_{cmd}\times\mathcal{G}_{obj}\to\tau_k\times\Theta$；FSA 开 'obj' 源，K≤10 按对象簇；抓取质量头带不确定度门槛（低于门槛轻触试探，不盲抓）。
+基于任务结构（插充电器/插网线/拉链/针筒注水/倒药——全是接触密集型精细任务）+ H-0 前提（榜首<30%），推断头部方案（大概率是 π0/UnifoLM 风格 VLA + 均匀 BC 微调）的瓶颈分布：
+- B1 接触精度：BC 在多模态插入轨迹上均值回归，chunk 开环执行漂移，几毫米误差即失败；
+- B2 视觉域差：AV1 训练 → JPEG 评测的编解码差异；
+- B3 泛化五场景：位置/干扰/背景/未见物品都是数据分布外，纯 BC 无恢复能力；
+- B4 人为干扰：成功演示数据里零覆盖，遇扰即僵死；
+- B5 双手协调：两手耦合动作空间训练难收敛；
+- B6 延迟可信度：流匹配多步采样延迟抖动伤"步骤分/可信度"。
 
-**定义 53（类型化工具接口与四关准入 TGA）**：schema $\Sigma=(\text{name},\text{params},\text{pre},\text{post},\text{irreversible})$；准入四关：①类型检查 ②pre 在**物理状态**（非 LLM 信念）上求值 ③only-shrink（$T_{post}(\mathcal{X}_{safe})\subseteq\mathcal{X}_{safe}$）④不可逆调用需 $\tau_{trust}\ge\tau_{irr}$ 且 VIA 语音反向确认；拒绝必附结构化解释。
+本轮创新点清单即按这六瓶颈 × 三灵感词布点（见产物区清单 v1）。
 
-**定义 54（工具虚拟链与在线辨识）**：$\theta_t=(m,c,\bar I)\in\Theta_{phys}$（复合惯量正定 + 质心在体内——凸）；$\hat F_{ext}=Y(q,v,a)\theta_t+\epsilon$，投影 RLS + 遗忘 + 每步凸投影；$\|\epsilon\|>\delta_{id}$ 触发重辨识、$>\delta_{fail}$ 回退收紧/释放。
+## 5. 剪枝与留枝
 
-**定义 55（操作-行走全身可行集）**：$\mathcal{F}_{ml}(x_{ee};\hat\theta_t,\varphi)=\{x_{ee}:\ \xi+\tfrac{\hat m_t}{M+\hat m_t}\cdot\tfrac{x_{ee}-c}{\omega\Delta t_\varphi}\in\mathcal{P}_{sup}^{\delta}\}$——持载 DCM 约束对 $x_{ee}$ **仿射** ⇒ 多面体、闭式投影、幂等；$\mathcal{F}_{ml}=\emptyset$ 立即并入 safe-mode 触发集（OR 单调）；SCA **混合后**投影 $x_{ee,tgt}=\Pi_{\mathcal{F}_{ml}}(\alpha u_{ee,h}+(1-\alpha)u_{ee}^{servo})$（伺服输出来自学习雅可比、不自带可行性，投影必须在混合后——与 R32「先投影后混合」的次序差异由此而定）；无操作时退化为恒等，回归 R32。
+砍掉的想法：完整世界模型 rollout 树搜（延迟不允许，降级为 chunk 级 best-of-K）；从零预训练 VLM（资源不允许，站在 UnifoLM/Qwen2.5 肩上）；真机自采数据（时间/成本不允许，全部用合成与标注杠杆）。保留到下轮的问题：飞书规则细则（跨集记忆合法性、每任务评测集数与重试规则、步骤分公式）、WMA-0 权重申请、榜单公开后的瓶颈假设校准。
 
-### 3. 迭代改进要点
-
-- **增量不变**：R32 的 VIA/CWA/SCA、BWC 双层 QP、GPAL2 五元组、相位阻抗样条、OOD-S 四信号、FSA 机制、safe-mode**代码零修改**；VSA/OMA/TGA 全部外挂；热路径**零新增运算**（工具补偿以常量快照替换任务块参考）——E100 的 <0.8ms 门原样保住；
-- **最小侵入**：三新模块各占一层——VSA（30-60Hz GPU 异步 + 200Hz 伺服律）、OMA（慢层接地 + 200Hz 辨识 + FSA 'obj' 源）、TGA（事件驱动，不占任何周期层）；R32 主流程语义逐行保留；
-- **痛点驱动**：M1-M5 → E106/E107/E108/E109 门一一对应，M5 由 E106/E109/E110 三门联合覆盖（沿用 R31/R32 方法论）；
-- **风险可追溯**：学习雅可比失效 / 调用幻觉 / 可供性误接地 / 辨识漂移 / 操作-行走互扰 / **伺服-动力学归因歧义**（本轮新识别的最大风险：回退优先级全序缓解 + E110 联合故障注入门），各有退路。
-
-### 4. 关键创新点
-
-1. **独立校准的视觉哨兵**：伺服残差谱做成第四条哨兵通道，但**不并入** R31 四信号分数——新分数自带新校准集，OR 并入触发集单调（命题 101 论证复用）——第一次给"学习感知特征"发共形覆盖保证而不动任何旧保证；
-2. **工具调用四关准入**：LLM 只能"开单"，TGA 用确定性代码验单（类型/物理前置/only-shrink/信任门），幻觉在**结构上**不可达执行层——第一次把 LLM 函数调用放进实时控制栈且不需要"信任 LLM"这个前提；不可逆调用接 R32 信任状态，人因链延续；
-3. **持载可行集闭式投影**：$\mathcal{F}_{ml}$ 把"拿着 1kg 扳手走路"纳入 DCM 支撑域约束（对 $x_{ee}$ 仿射 ⇒ 多面体），SCA 安全滤波从"走路可行"升级为"操作-行走耦合可行"，投影仍闭式、幂等、最小侵入，无操作时逐比特退化为 R32 定义 48。
-
-### 5. 次轮展望
-
-若 E106-E110 通过：
-- R32 展望第一条「持续学习 × 步态簇灾难性遗忘」仍然悬置且更尖锐——'env'/'human'/'obj' 三源流进 LTM，遗忘调度需显式机制，$s_{vis}$ 置信与辨识残差可作遗忘压力信号；
-- 「动态操作」：抛接/敲击把工具动力学从准静态辨识推向接触丰富动力学，命题 109 的准静态假设要重做；归因歧义从两源变三源（视觉/动力学/接触）；
-- 「世界模型干跑」：TGA 准入加一步前向预测——用辨识出的工具+对象动力学做一步 rollout（不是 LLM rollout），效果声明从"声明"变"预测"；多人共享控制（R32/R33 连续悬置）继续排队。
-
-**当前方案最大风险（一句话）**：视觉伺服误差与工具动力学残差在观测上同症状——末端"不跟手"——故障归因歧义会让 VSA 与 OMA 互相指错回退方向、两个安全机制互踩成振荡，而命题 106-110 只保证单模块失效，不覆盖联合失效下的归因歧义。
+**一句话**：本轮把「数据标注」从"给数据加标签"升维成"把官方评分结构反向编译成训练信号"，把「演示方案」从"采集演示"升维成"评测现场免费积累演示"，把「创新点」首先押在所有人都会忽略的接口层——三个灵感词各自命中一个结构性杠杆。
 <!-- IDEA:END -->
