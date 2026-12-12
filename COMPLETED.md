@@ -1,1 +1,0 @@
-Optimization task completed successfully.
