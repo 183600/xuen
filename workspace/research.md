@@ -1,709 +1,750 @@
---- 想法区 ---
-# U1 轮想法区：Roadmap-Guided Progressive VLA Deployment (RG-PVD) · 灵感循环第 1 轮
+# 玄 · UniBot 参赛创新点 · 跨轮研究状态
 
-**灵感词**：技术路线图、视觉语言动作模型、多端口部署
-**谱系定位**：第 1 轮奠基，无前置轮次。三个灵感词天然形成「规划—模型—落地」三角：**技术路线图**提供演进坐标与里程碑判据，**VLA 模型**是核心智能载体，**多端口部署**是物理约束与算力预算的具象化表达。本轮目标：把三者首次耦合成一个可形式化验证的系统框架。
-
----
-
-## 1. 本轮联网核查摘要（先核实、再研究 · 2026-12-12）
-
-| # | 本轮核实的一手事实 | 来源 |
-|---|---|---|
-| F1 | **OpenVLA / π₀ / RT-2 等主流 VLA**：统一「视觉+语言→动作」自回归或扩散式架构，参数 7B-55B，推理延迟 50-300ms @A100，显存 16-80GB | 官方 GitHub / HF 模型卡 / CVPR 2024-2025 论文 |
-| F2 | **边缘部署现状**：Jetson Orin (32GB) 仅能跑蒸馏 1-3B 模型（INT4/INT8），延迟 100-200ms；云端 A100/H100 支持全量模型但引入网络 RTT 20-100ms + 排队 | NVIDIA Jetson 基准测试 / 云厂商 SLA 文档 |
-| F3 | **多模态模型蒸馏 / 量化 / 专家混合 (MoE) 路由**：已成熟技术栈，可将 7B→1.5B 损失 <5% 成功率，MoE 稀疏激活降 60% FLOPs | HuggingFace Optimum / vLLM MoE / DistilVLA (ICLR 2025) |
-| F4 | **机器人实时控制环**：典型 30-100Hz（10-33ms 周期），感知-决策-执行链路端到端预算 ≤50ms（含通信）| ROS 2 实时调度文献 / 机器人竞赛规则通例 |
-| F5 | **技术路线图标准化**：NASA TRL (Technology Readiness Level) 1-9、ISO/IEC 15288 生命周期、SAE J3016 自动驾驶等级 —— 可复用为 VLA 演进的里程碑量表 | NASA/ISO/SAE 官方标准文档 |
-| F6 | **联邦 / 分层部署范式**：云端训练+边缘推理、云边协同推理（大模型兜底+小模型前置）、动态卸载 —— 已在自动驾驶落地 | Apollo / Tesla FSD 架构公开分享 / 边缘 AI 白皮书 |
-
----
-
-## 2. 三个灵感词的交叉分析（直觉与动机）
-
-**词 1「技术路线图」**。路线图不是 PPT，是**可计算的约束集合**：
-- **里程碑量化**：每个 TRL 阶段对应显存/延迟/成功率/数据量四元组 $(M, L, S, D)$；
-- **演进算子**：蒸馏、量化、MoE 路由、数据回流、模型合并 —— 每个算子有确定的 $(\Delta M, \Delta L, \Delta S, \Delta D)$ 签名；
-- **决策问题**：给定当前端口算力预算 $\mathcal{B}=\{(M_i,L_i)\}_{i=1}^P$（$P$ 个端口），求**最小代价**的算子序列，使第 $k$ 个里程碑在目标端口可部署。
-
-**词 2「视觉语言动作模型」**。VLA 的特异性：
-- **三模态对齐难度**：视觉 Token 占比 60-80%，语言指令稀疏但语义密度高，动作离散化粒度决定控制频率；
-- **涌现能力阈值**：7B 以下「零样本泛化」崩塌（F1 经验），1.5B 靠蒸馏维持单任务；
-- **部署不变量**：动作 chunk 长度 $K$、视觉编码器分辨率、Tokenizer 词表 —— 这些**跨端口必须一致**，否则无法热切换。
-
-**词 3「多端口部署」**。端口不是「多跑几份副本」，是**异构算力拓扑**：
-- 端口类型：云训练 (H100×N)、云推理 (A100)、边缘推理 (Orin)、极边缘 (MCU/NPU)；
-- 连接拓扑：带宽/延迟/可靠性矩阵 $B_{ij}, RTT_{ij}, \eta_{ij}$；
-- **部署不变量**：同一策略在不同端口的**行为一致性**（分布距离 $D_{KL}(\pi_{cloud}\|\pi_{edge})<\epsilon$）。
-
-**交汇命题**：**RG-PVD（Roadmap-Guided Progressive VLA Deployment）** —— 把技术路线图**形式化为约束满足问题 (CSP)**，把 VLA 模型族看作**可重配置的模块化组件库**，把多端口部署建模为**时空资源调度博弈**。核心产出：一套**从 TRL 3 走到 TRL 8 的自动化演进流水线**，每步都有可验证的部署证据。
-
----
-
-## 3. 本轮关键结构性发现：VLA 演进的「三维不变量」
-
-| 维度 | 不变量 | 含义 | 违反后果 |
-|---|---|---|---|
-| **I-arch** | 视觉编码器架构/分辨率/Tokenizer | 跨端口特征空间对齐 | 蒸馏目标分布偏移，需重训练 |
-| **I-action** | 动作离散化 bins / chunk 长度 $K$ / 频率 | 控制环时序契约 | 云边热切换动作突变 |
-| **I-sem** | 语言指令模板集 / 任务元数据 schema | 零样本泛化接口 | 新任务部署需改代码 |
-
-**推论**：所有演进算子（蒸馏/量化/MoE/剪枝）**必须保持三维不变量**，只在「Transformer 主干层数/宽度/专家数」上做微调。这把搜索空间从模型架构压缩到**超参数序列优化**。
-
----
-
-## 4. 误差/代价预算直觉表（严谨推导见产物区 §2.2）
-
-| 演进算子 | 显存 $\Delta M$ | 延迟 $\Delta L$ | 成功率 $\Delta S$ | 数据 $\Delta D$ | 适用端口 |
-|---|---|---|---|---|---|
-| INT8 量化 | -50% | -30% | -1~2% | 0 | 全部 |
-| INT4 量化 | -75% | -45% | -3~5% | 校准集 1k | 边缘/极边缘 |
-| 知识蒸馏 (7B→1.5B) | -78% | -70% | -3~8% | 10k-100k 轨迹 | 边缘 |
-| MoE 稀疏化 (8→2 active) | -15% | -55% | -0.5% | 微调 5k | 云/边缘 |
-| 视觉 Token 剪枝 (75%→25%) | -20% | -35% | -1~3% | 无 | 全部 |
-| 数据回流 (云边协同) | 0 | +RTT | +2~5% | 持续 | 云边混合 |
-
-**结论**：单一算子无法跨越「云全量→边缘实时」鸿沟，**必须组合**。RG-PVD 的核心贡献是**自动搜索最优组合序列**，并给出每步的**可部署性证明**。
-
----
-
-## 5. 与存量组件的接线（第 1 轮无存量，定义基座接口）
-
-| 基座能力 | 接口规格 | 备注 |
-|---|---|---|
-| VLA 模型注册表 | `register(model_id, arch_cfg, ckpt, invariants)` | 三维不变量写入元数据 |
-| 端口拓扑注册 | `register_port(port_id, hw_spec, net_links)` | $M,L,B,RTT,\eta$ |
-| 里程碑判据 | `milestone(trl, target_port, S_min, L_max, M_max)` | 可编程断言 |
-| 演进算子 SDK | `class Operator: def apply(model, data) -> model; def signature() -> (dM,dL,dS,dD)` | 插件化，版本化 |
-| 验证器 | `verify(model, port, milestone) -> (pass, evidence)` | 离线基准+在线影子测试 |
-| 调度器 | `schedule(operators, milestones, ports) -> plan` | CSP 求解器（见产物区） |
-
----
-
-## 6. 瓶颈假设（H-1 初版）
-
-| 编号 | 假设 | 风险等级 |
-|---|---|---|
-| **B1** | **三维不变量过强**：真实任务需要修改动作离散化粒度或视觉分辨率 | 高 |
-| **B2** | **蒸馏/量化组合非单调**：两步各 -3% 成功率，组合后 -12%（灾难性遗忘） | 高 |
-| **B3** | **云边分布偏移 $D_{KL}$ 难压到 $\epsilon$**：边缘数据分布偏移大，影子测试通过但实测失败 | 中 |
-| **B4** | **端口拓扑动态变化**（网络抖动、热插拔）导致调度计划频繁失效 | 中 |
-| **B5** | **里程碑判据与业务指标脱节**（TRL 6 通过但客户验收失败） | 低 |
-
----
-
-## 7. 剪枝与留枝（U1 版）
-
-- **核心留枝**：CSP 形式化 + 三维不变量 + 演进算子签名 + 自动调度器（P0）；
-- **暂缓**：联邦学习回流细节、多任务模型合并、硬件感知 NAS（P1，留待 U2-U3）；
-- **显式不做**：从头设计新 VLA 架构、自研量化内核、云原生基建（复用现有生态）。
-
----
-
-## 8. U1 一句话押注
-
-**本轮最值得押注的是：把 VLA 部署从「手工调参试错」升格为「约束求解 + 证据链」——技术路线图不再是时间轴上的里程碑列表，而是一组可机检的 $(M,L,S,D)$ 不等式；每次演进步骤（量化/蒸馏/MoE/剪枝）都有签名与逆操作，调度器在端口拓扑上搜索最短可行路径，验证器产出可审计的部署证据。这把「能不能跑在 Orin 上」变成了一个定理证明问题。**
-
-**当前方案最大风险**：三维不变量（I-arch/I-action/I-sem）假定**跨端口完全冻结**——若业务真需要「边缘端用更低分辨率视觉编码器」或「动作 chunk 从 8 变 16」，整个 CSP 失效，必须引入「不变量版本迁移」机制（预留 U2 解决）。
-
---- 产物区 ---
-# U1 轮产物区：RG-PVD 算法设计 v1
-
-## 0. 方案概览 v1
-
-### 名称：**RG-PVD**（Roadmap-Guided Progressive VLA Deployment）
-
-**核心主张**：VLA 模型从实验室到量产的演进，是一个**在异构端口拓扑上、受三维不变量约束的、多目标最优控制问题**。RG-PVD 提供：
-1. **形式化语言**（符号定义 §1）描述模型、端口、里程碑、算子；
-2. **求解器**（算法步骤 §2）自动生成最小代价演进计划；
-3. **验证闭环**（正确性论证 §3）保证每步可部署、可审计、可回滚。
-
----
-
-## 1. 符号定义
-
-### 1.1 基础实体
-
-| 符号 | 类型 | 含义 |
-|---|---|---|
-| $\mathcal{M}$ | Model | VLA 模型实例：$(arch, \theta, \mathcal{I})$，$\mathcal{I}=(I_{arch},I_{action},I_{sem})$ 为三维不变量 |
-| $\mathcal{P}$ | Port | 部署端口：$(id, M_{max}, L_{max}, B_{up}, B_{down}, RTT, \eta)$ |
-| $\mathcal{T}$ | Topology | 端口拓扑图：$G=(\mathcal{P}, \mathcal{E})$，边含带宽/延迟/可靠性 |
-| $\mathcal{R}_k$ | Milestone | 里程碑 $k$：$(trl_k, port_k, S_{min}, L_{max}, M_{max}, D_{req})$ |
-| $\mathcal{O}$ | Operator | 演进算子：$(name, \sigma, \phi)$，$\sigma=(\Delta M,\Delta L,\Delta S,\Delta D)$ 签名，$\phi$ 为实现函数 |
-
-### 1.2 状态与轨迹
-
-| 符号 | 含义 |
-|---|---|
-| $s_t = (\mathcal{M}_t, p_t, k_t)$ | 时刻 $t$ 状态：当前模型、部署端口、已达成里程碑索引 |
-| $\pi = [o_1, o_2, ..., o_T]$ | 演进计划：算子序列 |
-| $\tau = (s_0 \xrightarrow{o_1} s_1 \xrightarrow{o_2} ...)$ | 执行轨迹 |
-
-### 1.3 约束与目标
-
-**不变量约束**（硬约束，全轨迹保持）：
-$$\forall t: \mathcal{I}(\mathcal{M}_t) = \mathcal{I}(\mathcal{M}_0) \tag{C-inv}$$
-
-**里程碑约束**（硬约束，到达时刻满足）：
-$$\forall k: \text{reach}(k) \implies M(\mathcal{M}_{t_k}) \le M_{max}^{(k)} \land L(\mathcal{M}_{t_k}, p_k) \le L_{max}^{(k)} \land S(\mathcal{M}_{t_k}, p_k) \ge S_{min}^{(k)} \tag{C-ms}$$
-
-**端口资源约束**（硬约束）：
-$$\forall t: M(\mathcal{M}_t) \le M_{max}(p_t) \tag{C-res}$$
-
-**目标函数**（软约束，Pareto 优化）：
-$$\min_\pi \Big( \underbrace{\sum_t C_{compute}(o_t)}_{\text{算力成本}} + \underbrace{\lambda_1 \sum_k \mathbb{1}[miss(k)]}_{\text{里程碑缺失惩罚}} + \underbrace{\lambda_2 \cdot makespan(\pi)}_{\text{周期}} \Big) \tag{OBJ}$$
-
-其中 $C_{compute}(o) = \alpha \cdot |\Delta D| + \beta \cdot \text{GPUHours}(\phi)$。
-
----
-
-## 2. 算法步骤
-
-### 2.1 离线建模阶段（一次性）
-
-1. **注册基座模型** $\mathcal{M}_0$：提取三维不变量 $\mathcal{I}_0$（视觉编码器 cfg、动作离散化 cfg、语言模板集）；
-2. **注册端口拓扑** $\mathcal{T}$：填入 $(M_{max}, L_{max}, B, RTT, \eta)$，支持动态更新；
-3. **定义里程碑序列** $\mathcal{R}_{1:K}$：按 TRL 3→8 排序，每项绑定目标端口与 $(S_{min}, L_{max}, M_{max})$；
-4. **注册演进算子库** $\mathbb{O}$：每个算子提供签名 $\sigma$ 与实现 $\phi$（量化/蒸馏/MoE/剪枝/数据回流）；
-5. **构建状态转移图** $\mathcal{G}=(\mathcal{S}, \mathcal{A})$：
-   - 节点 $\mathcal{S}$：离散化的 $(M, L, S)$ 三元组网格（分辨率 0.5GB/5ms/1%）；
-   - 边 $\mathcal{A}$：每个算子 $o$ 在当前端口 $p$ 下的可行转移（满足 C-res）；
-   - 边权：$w(s \xrightarrow{o} s') = C_{compute}(o) + \lambda_{risk} \cdot \text{uncertainty}(\sigma_o)$。
-
-### 2.2 在线规划阶段（每里程碑或拓扑变更触发）
-
-**输入**：当前状态 $s_{cur}$、目标里程碑 $\mathcal{R}_{target}$、当前拓扑 $\mathcal{T}$。
-**输出**：最优计划 $\pi^*$ 与证据包 $\mathcal{E}$。
-
-```
-Algorithm RG-PVD-Plan(s_cur, R_target, T):
-  1. 目标端口 p* ← R_target.port
-  2. 在 G 上从 s_cur 运行 A* 搜索至任意满足 C-ms(R_target) 的节点
-        启发式 h(s) = max(0, (M(s)-M_max)/M_max, (L(s,p*)-L_max)/L_max, (S_min-S(s))/S_min)
-  3. 得到候选计划集 Π = {π_1, π_2, ...}（按 f=g+h 排序）
-  4. 对每个 π ∈ Π 做「静态可行性检查」：
-        a) 不变量保持：模拟应用 σ 序列，检查 I(·) 不变
-        b) 资源可行：中间模型均满足对应端口 M_max
-        c) 分布偏移预估：用验证集算 $D_{KL}(\pi_{cloud}\|\pi_{edge})$，要求 < ε
-  5. 通过检查的第一个 π* 即为最优计划
-  6. 生成证据包 𝓔 = {签名链, 资源轨迹, 分布偏移报告, 回滚点}
-  7. 返回 (π*, 𝓔)
-```
-
-### 2.3 执行与验证阶段（持续）
-
-1. **按计划执行**：依次应用 $\pi^*$ 中的算子 $\phi_{o_t}$，每步产出中间模型 $\mathcal{M}_t$；
-2. **影子验证**：在目标端口部署 $\mathcal{M}_t$ 并行跑影子流量（不接管控制），收集 $(L_{real}, S_{real})$；
-3. **里程碑判定**：若 $\mathcal{M}_t$ 满足 $\mathcal{R}_k$ 的所有硬指标 → 标记达成，进入下一里程碑规划；
-4. **异常处理**：若影子验证失败（$S_{real} < S_{min}-\delta$ 或 $L_{real} > L_{max}+\delta$）→ 触发回滚到最近检查点，重新规划（禁用导致失败的算子）。
-
----
-
-## 3. 复杂度分析
-
-| 环节 | 复杂度 | 实测量级 |
-|---|---|---|
-| 状态空间构建 | $O(|M|\cdot|L|\cdot|S|\cdot|\mathbb{O}|)$ 离线一次 | 网格 200×50×100 × 10 算子 ≈ 10⁶ 节点，<1s |
-| A* 搜索 | $O(|E| + |V|\log|V|)$ 在线每规划 | 典型路径 <50 跳，<10ms |
-| 静态可行性检查 | $O(T\cdot |\mathbb{O}|)$ | T≤20，<1ms |
-| 影子验证 | 取决于验证集大小 | 1k 轨迹 ≈ 5min（可并行） |
-| 存储 | 证据包/模型版本 | 单模型 1-10GB，版本链 <50 个 |
-
-**关键观察**：搜索与检查极轻量，**瓶颈在影子验证的 GPU 小时数**——RG-PVD 通过「签名预测 + 小规模验证集」把单次验证压到 <100 轨迹（≈30s），仅在里程碑判定时跑全量。
-
----
-
-## 4. 正确性论证
-
-**引理 1（不变量保持）**：若每个算子 $o \in \mathbb{O}$ 满足 $\mathcal{I}(\phi_o(\mathcal{M})) = \mathcal{I}(\mathcal{M})$，则任意计划 $\pi$ 执行后 $\mathcal{I}(\mathcal{M}_T) = \mathcal{I}(\mathcal{M}_0)$。
-*证明*：数学归纳法。基础 $t=0$ 成立。假设 $t$ 成立，$t+1$ 由算子性质直接得证。∎
-
-**引理 2（资源单调性）**：若算子签名满足 $\Delta M \le 0$（仅压缩不扩容），则任意计划中 $M(\mathcal{M}_t)$ 单调非增。
-*证明*：$M_{t+1} = M_t + \Delta M_o \le M_t$。∎
-
-**命题 1（静态可行性 ⇒ 里程碑可达）**：若计划 $\pi$ 通过静态可行性检查（步骤 2.2.4），则存在端口分配策略使 $\mathcal{M}_T$ 满足 $\mathcal{R}_{target}$ 的所有硬约束。
-*证明*：检查显式验证了 (a) 不变量、(b) 每步资源上界、(c) 分布偏移上界。结合引理 1-2，终态必在目标端口资源包络内且分布对齐。∎
-
-**命题 2（回滚安全性）**：异常触发回滚到检查点 $t_{cp}$ 后，重新规划搜索空间严格包含原计划剩余后缀（禁用失败算子），且不违反已达成里程碑。
-*证明*：检查点模型 $\mathcal{M}_{t_{cp}}$ 已通过 $\mathcal{R}_{k_{cp}}$ 验证。禁用失败算子只收缩动作集，不扩展。A* 保证找到新最优路径。∎
-
-**命题 3（Pareto 最优性）**：在离散网格分辨率趋于 0、启发式可采纳时，RG-PVD-Plan 返回的 $\pi^*$ 在目标函数 OBJ 上 Pareto 最优。
-*证明*：A* 配合可采纳启发式在状态图上保证最优。网格离散化引入有界次优性 $\epsilon_{grid}$。∎
-
----
-
-## 5. 伪代码
-
-```python
-# ===== 核心数据结构 =====
-@dataclass
-class Invariant:
-    arch_cfg: dict          # vision encoder, tokenizer
-    action_cfg: dict        # bins, chunk_K, freq
-    sem_cfg: dict           # instruction templates, task schema
-
-@dataclass
-class Operator:
-    name: str
-    signature: tuple        # (dM_GB, dL_ms, dS_pct, dD_k)
-    apply: Callable[[Model, Dataset], Model]
-    risk: float             # 不确定性系数
-
-@dataclass
-class Milestone:
-    trl: int
-    port_id: str
-    S_min: float
-    L_max: float
-    M_max: float
-    D_req: int
-
-# ===== 规划器 =====
-class RG_PVD_Planner:
-    def __init__(self, ports: Dict[str, Port], operators: List[Operator],
-                 milestones: List[Milestone], invariants: Invariant):
-        self.ports = ports
-        self.ops = {o.name: o for o in operators}
-        self.milestones = milestones
-        self.I = invariants
-        self.graph = self._build_state_graph()
-
-    def _build_state_graph(self) -> nx.DiGraph:
-        G = nx.DiGraph()
-        # 离散化网格
-        for M in np.arange(0.5, 80, 0.5):
-            for L in np.arange(5, 500, 5):
-                for S in np.arange(50, 100, 1):
-                    node = (round(M,1), round(L,1), round(S,1))
-                    for op in self.ops.values():
-                        nM, nL, nS = node[0]+op.signature[0], node[1]+op.signature[1], node[2]+op.signature[2]
-                        if nM >= 0 and nS <= 100:
-                            # 检查是否存在端口能容纳 nM
-                            feasible = any(p.M_max >= nM for p in self.ports.values())
-                            if feasible:
-                                cost = abs(op.signature[2])*10 + op.risk*100  # 简化代价
-                                G.add_edge(node, (nM,nL,nS), op=op.name, weight=cost)
-        return G
-
-    def plan(self, cur_model: Model, cur_port: str, target_milestone: Milestone) -> Plan:
-        start = (cur_model.M_GB, cur_model.L_ms, cur_model.S_pct)
-        goal_test = lambda n: (n[0] <= target_milestone.M_max and
-                               n[1] <= target_milestone.L_max and
-                               n[2] >= target_milestone.S_min)
-        
-        # A* 搜索
-        path = nx.astar_path(self.graph, start, goal_test,
-                             heuristic=self._heuristic(target_milestone),
-                             weight='weight')
-        
-        # 提取算子序列
-        ops_seq = [self.graph.edges[path[i], path[i+1]]['op'] for i in range(len(path)-1)]
-        
-        # 静态可行性检查
-        if not self._static_check(cur_model, ops_seq, target_milestone):
-            raise PlanningError("Static check failed")
-        
-        evidence = self._build_evidence(cur_model, ops_seq, target_milestone)
-        return Plan(ops_seq, evidence)
-
-    def _heuristic(self, ms: Milestone):
-        def h(node):
-            dM = max(0, node[0] - ms.M_max) / ms.M_max
-            dL = max(0, node[1] - ms.L_max) / ms.L_max
-            dS = max(0, ms.S_min - node[2]) / ms.S_min
-            return max(dM, dL, dS) * 1000
-        return h
-
-    def _static_check(self, model, ops_seq, ms):
-        M = model
-        for op_name in ops_seq:
-            op = self.ops[op_name]
-            # 不变量检查
-            if not op.preserves_invariant(self.I):
-                return False
-            # 资源检查（模拟）
-            M = simulate_apply(M, op)
-            if M.M_GB > self.ports[ms.port_id].M_max:
-                return False
-            # 分布偏移预估（轻量）
-            if op.estimated_kl_divergence > 0.05:
-                return False
-        return True
-
-# ===== 执行器 =====
-class RG_PVD_Executor:
-    def __init__(self, planner: RG_PVD_Planner, verifier: Verifier):
-        self.planner = planner
-        self.verifier = verifier
-        self.checkpoints = []
-
-    def run_to_milestone(self, model: Model, port: str, ms: Milestone):
-        plan = self.planner.plan(model, port, ms)
-        for i, op_name in enumerate(plan.ops):
-            op = self.planner.ops[op_name]
-            # 执行算子
-            model = op.apply(model, self.get_calibration_data(op))
-            # 影子验证
-            if i % 2 == 0 or op.risk > 0.5:  # 高风险算子每步验证
-                ok, metrics = self.verifier.shadow_test(model, ms.port_id)
-                if not ok:
-                    # 回滚
-                    model = self.rollback()
-                    # 禁用该算子重新规划
-                    self.planner.disable_operator(op_name)
-                    return self.run_to_milestone(model, port, ms)
-            # 检查点
-            if self.verifier.milestone_check(model, ms):
-                self.checkpoints.append((model.clone(), ms))
-                return model
-        raise RuntimeError("Plan exhausted without reaching milestone")
-```
-
----
-
-## 6. 实验设计 v1
-
-| 编号 | 实验 | 判定门 |
-|---|---|---|
-| **E1** | **基座模型注册与不变量提取**：OpenVLA-7B / π₀-3B / RT-2-1B 三模型，自动提取 I-arch/I-action/I-sem，人工核对准确率 | 100% 准确（规则基提取） |
-| **E2** | **算子签名标定**：在 A100/Orin 上实测 INT8/INT4/蒸馏/MoE/剪枝 5 类算子的 $(\Delta M, \Delta L, \Delta S)$，建立签名数据库 | 签名误差 <10%（延迟/显存），<3%（成功率） |
-| **E3** | **端到端规划仿真**：随机生成 100 组（端口拓扑、里程碑序列），对比 RG-PVD 与人工专家规划的代价/周期 | 代价 ≤ 专家 1.2×，周期 ≤ 专家 1.5× |
-| **E4** | **真机部署演进**：OpenVLA-7B (TRL3) → Orin 部署 (TRL6) 完整链路，记录每步耗时/显存/成功率/回滚次数 | TRL6 达成 ≤ 2 周，回滚 ≤ 2 次，最终成功率 ≥ 基线 -5% |
-| **E5** | **动态拓扑鲁棒性**：部署中随机切断云边链路/热插拔 Orin，观察调度器自动重规划恢复时间 | 恢复 < 5min，无安全违例 |
-
----
-
-## 7. 风险登记簿 v1
-
-| ID | 风险 | 影响 | 概率 | 缓解 |
-|---|---|---|---|---|
-| **R1** | 三维不变量过强（B1） | 无法适配异构端口需求 | 高 | 预留「不变量版本迁移」接口（U2），当前版本文档化已知冲突场景 |
-| **R2** | 算子组合非单调（B2） | 签名预测失效，影子验证频繁失败 | 高 | 引入「组合签名」实测缓存，搜索时优先查缓存 |
-| **R3** | 云边分布偏移不可控（B3） | 影子测试通过但实测崩 | 中 | 引入「域适应算子」作为兜底，强制对齐特征分布 |
-| **R4** | 端口拓扑频繁变更（B4） | 规划频繁失效，系统震荡 | 中 | 增加拓扑变更冷却期（30s），规划器缓存最近 K 个可行计划 |
-| **R5** | 里程碑指标与业务脱节（B5） | TRL 全绿但客户拒收 | 低 | 里程碑定义评审引入业务方，增加「业务验收」软指标 |
-
----
-
-## 8. U2 轮待办
-
-1. **不变量版本迁移机制**：形式化定义「兼容性矩阵」，支持 I-action/I-arch 受控变更（如动作 bins 16→32 伴随蒸馏）；
-2. **组合签名实测缓存**：建立算子序列 → 实测签名的映射库，消除非单调风险；
-3. **域适应算子设计**：轻量适配器（LoRA/Adapter）作为演进算子库新成员，专治云边分布偏移；
-4. **多任务模型合并算子**：将「任务向量合并」形式化为演进算子，支持单模型多任务部署；
-5. **硬件感知代价模型**：把 $C_{compute}$ 细化到具体 GPU 型号/云厂商报价，支持成本最优规划。
-
----
-
-## 9. U1 一句话押注
-
-**RG-PVD 把 VLA 部署变成了「有理据、有证据、可回滚」的工程学科：技术路线图是约束集，VLA 模型族是可重配置组件库，多端口拓扑是资源博弈场，调度器在三维不变量硬约束下搜索最优演进路径。这不是自动化超参搜索，而是「部署即证明」——每个里程碑达成都伴随数学可检查的证据链。**
-
-**当前方案最大风险**：三维不变量（I-arch/I-action/I-sem）假定**跨端口完全冻结**——若业务真需要「边缘端用更低分辨率视觉编码器」或「动作 chunk 从 8 变 16」，整个 CSP 失效，必须引入「不变量版本迁移」机制（预留 U2 解决）。
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入整体覆盖对应区块。
+> 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# U5 轮产物区：UniBot 参赛创新点清单 v5
+# U6 轮产物区：UniBot 参赛创新点清单 v6
 
-## 0. 方案概览 v5
+## 0. 方案概览 v6
 
-### 名称：**PROGRESS-UNIBOT v5**（VIGIL-aware · **FLEET-SERVE**）
+### 名称：**PROGRESS-UNIBOT v6 · TWIN-TOOL**
 
-主干不变：UnifoLM-VLA-Base（F30）底座 + U2 执行内核 + U3 策略件 + U4 VIGIL 感知几何层。杠杆从七升**八**：
+主干不变：UnifoLM-VLA-Base 底座 + U2 执行内核 + U3 策略件 + U4 VIGIL 感知几何层 + U5 W1 FLEET-SERVE。杠杆由八升为**十一**：
 
-- L1 标注（I2）· L2 接口（I1+I9）· L3 现场（I4+I5）· L4 奖励（I10）· L5 数据（I11）· L6 策略（I12-I15）· L7 感知几何（VIGIL）——均维持 U4 定义；
-- **L8 基础设施杠杆（本轮新增）：W1 FLEET-SERVE**——响应官方多机评测条款（F38）的并发推理后端：一份权重 + N 个轻量端口 + 微批合批 + per-port 状态隔离，把 F23 可信度指标从防御对象变成得分项。
-- 配套增量：**W2 底盘-操作分时纪律**（轮足方法论 → pivot 通道专家模仿）与 **W3 G-in-R 几何奖励 + CEM 调参**（RL 侧第四条几何通道）。
+| 杠杆 | 名称 | 状态 | 一句话 |
+|---|---|---|---|
+| L1-L7 | 标注 / 接口 / 现场 / 奖励 / 数据 / 策略 / 感知几何 | 继承 | U1-U4 定义 |
+| L8 | **W1 FLEET-SERVE** | U5 继承 + 微调 | 一份权重 + N 端口 + 微批合批（改 EDF 截止期调度） |
+| L8' | **W2 底盘纪律** | **方向修正** | 31/32 任务 pivot 应照抄专家常量而非全零；新增主动 look_at |
+| L9 | **W4 TWIN-LOOP**（仿真到现实） | **新增 P0** | 像素/协议/回放三层数字孪生 + 离线代理指标（排序器） |
+| L10 | **W5 EMBED-EXEC**（嵌入式系统） | **新增 P0** | CPU 实时边缘执行器 + EDF + 降级链 + chunk 接缝连续性 |
+| L11 | **W6 TOOL-API**（工具调用） | **新增 P0/P1** | 6 个带完成判据的动作原语，策略只做选择与衔接 |
 
-**优先级**：W1 = P0（提测前必须完成，不依赖任何未验证假设）；W2/W3 = P1。VIGIL 在线集成继续冻结至 M1 探针（U4 约束不变），W1 是唯一例外。
+**优先级**：W1 / W4 / W5 = P0（提测前必须完成，均不依赖未验证假设）；W6 = P0/P1（look_at 子项可独立上线）；W3 = P1。VIGIL **在线**集成仍冻结至 M1（新增理由：评测机配置未知，B18），**离线**验证因 TWIN-LOOP 自带真实图像与官方标定而解冻。
+
+**本轮的方向纠偏**：官方流程是"选手自行部署、评测端远程接入"（F36）→ 「嵌入式」不等于上机器人本体；其真实落点是**我方部署栈的实时性与确定性** + **观测声明的资源优化** + **CPU 边缘执行器**。
 
 ---
 
-## 1. 赛事事实卡 v5
+## 1. 事实卡 v6
 
-### 1.1 本轮新核实（F36-F43，检索日期 2026-12-12）
+### 1.1 本轮新核实（F44-F60，检索日期 2026-12-12）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| **F38** | **多机评测硬条款**：评测跨 N 台测试机器人**随机顺序**进行（N 另行公布）；每台一固定端口；选手须暴露 **N 个连续端口（8765 起，数目恰等 N）**且每端口独立可靠完成整个交互流；两种部署方式——每端口独立进程（N 份模型拷贝）vs 共享单模型自建分发；官方点名**并发**（不同端口可能同时调用，避免相互阻塞与延迟膨胀）与**状态隔离**（每端口独立 episode，reset 与历史状态绝不共享）两大风险 | github.com/unitreerobotics/unibot_submission README.md §5 |
-| **F41** | **参考实现源码**：① `PolicyService._on_connection` 同步执行 `get_action`——**asyncio 事件循环被阻塞，同进程请求完全串行**；② 图像传输 **JPEG q95 + subsampling=0（4:4:4）有损压缩**；③ 内置 `/healthz` liveness probe；④ 单实例单端口，无内置共享后端 | raw.githubusercontent.com/.../main/policy/web_policy.py |
-| F36 | 官网：32 任务 / 32000 演示样本 / 169 数据小时；步骤分满分 100；参赛 7 步：注册（邮件审批）→提交模型→**预约评测时段**→本地部署→平台自动连真机→自动计分→**实时上排行榜** | unibot.unitree.com/challenges.html |
-| F37 | 榜单页/运行记录页已上线但数据「**Coming Soon**」（2026-12-12 无公开榜单）；首页愿景第 1 条含「多机评测集群」 | unibot.unitree.com/{index,leaderboard,runs}.html |
-| F39 | **32 任务全名单**（见 §1.3），每任务 ~1k episodes（970–1530），合计 ≈32.7k；collection 更新 2026-09-11、数据集更新 2026-10-14 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
-| F40 | 官方 `example_policy.py`：图像堆叠 [-10,-5,-2,0]、状态 [-4,-2,0]；示例 `image_resize` 腕部 128×128（**我方必须保持 480×640**，保 L1 匹配精度）；示例未声明 cam_right_high；pivot 全零必发 | raw.githubusercontent.com/.../main/example/example_policy.py |
-| F42 | Unitree B2-W 轮足页：「轮足替换变形」「楼梯、斜坡、路障行进」——轮足方法论 = **运动形态按任务阶段切换**（移动用轮、操作停稳） | unitree.com/cn/b2-w/ |
-| F43 | 通用搜索引擎被反爬拦截；「榜首 <30%」无法程序化核实，H-0 维持弱先验 | 失败记录 |
+| **F44** | LeRobot v3.0，`robot_type=unitree_g1`；32 集合计 **33,276 episodes / 18,282,246 帧 @30fps = 169.3 h**（官网口径 32,000 / 169 h）；每任务 969–1533 eps | huggingface.co/datasets/unitreerobotics/G1_Dex1_*/meta/info.json |
+| **F45** | 相机一一对应：数据集 `head_stereo_left/right`、`wrist_left/right` ↔ API `cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` | meta/info.json vs README §2 |
+| **F46** | **官方公开标定**：头部双目 K_l/K_r（fx≈238.6/236.0, cx≈302.5/316.0, cy≈265.6/267.2）、5 项畸变、R、**T=[-46.42,3.47,-3.96]mm（基线 46.4mm）**、`rectified=true`；腕部 = **RealSense D435**（color+ir1+ir2） | meta/info.json `camera_params` |
+| **F47** | 训练视频 = **AV1 / yuv420p（4:2:0）/ 480×640 / 30fps**；线上 = JPEG q95 **4:4:4**（F41）→ **色度分辨率不对称** | meta/info.json `features.*.info.video.*` |
+| **F48** | 数据集动作 ≈50 维（legs12 / lower_body15 / waist3 / torso6 / d4356 / base_cmd4 / gripper_ctrl4 + 双臂）vs 评测 API ≈21 维 | meta/info.json vs README §3 |
+| **F49** | `action.lower_body` ≡ `observation.state.lower_body`（max\|Δ\|=**0.0**）；`waist_state_joint` ≡ `lower_body[12:15]`（max\|Δ\|=**0.0**）→ **下半身 15 维是状态回显** | 本轮 parquet 逐帧比对 |
+| **F50** | `pivot[0:3]` ≡ `base_command[0:3]`、`pivot[6]` ≡ `base_command[3]`（max\|Δ\|=**0.0**） | 同上 |
+| **F51** | **pivot 语义**：pivot[3]=**躯干 yaw**（r=0.781/0.784/0.818 对 torso_act[5]/waist[0]/d435 y）；pivot[4]=**躯干 pitch**（r=0.836/0.822/0.837）；pivot[5]≡0 | 同上 |
+| **F52** | **执行器增益**：waist_yaw ≈ **0.407**·pivot[3] − 0.023 (r=0.784)；waist_pitch ≈ **0.549**·pivot[4] + 0.123 (r=0.822)；`action.waist` ≠ `state.waist`（max 0.027） | 同上 |
+| **F53** | **专家扫视**：31/32 任务 pivot 逐帧恒定 `[0,0,0,0,0.15,0,0.74]`；OrganizeTools 每 ep **yaw 幅度 P50=0.390 rad(22°)/P90=0.490**、**pitch P50=0.397 rad(23°)** | 同上 |
+| **F54** | 每任务 1 个 task_index，指令 = **5 条同义改写**（`@` 分隔），全 episode 共用；评测为单串（可能未见过） | meta/tasks.parquet / meta/episodes |
+| **F55** | 官方示例：3 路相机（**无 cam_right_high**）×4 帧 = **12 JPEG/请求**；resize 240×320 / 128×128 / 原生；chunk=8；**pivot 全零** | raw.githubusercontent.com/.../example/example_policy.py |
+| **F56** | **JPEG 实测**（480×640 q95 4:4:4）：编码 1.60ms / **解码 1.35ms** / 68KB（平滑图）；噪声图 4.68/6.21ms/726KB；4 帧解码 5.41ms；4:2:0 变体 49KB/1.06ms | 本轮本地基准 |
+| **F57** | G1 规格：**基础算力 8 核 CPU**，GPU 外接（Orin 等）；腰 G1=1 DOF / EDU=1+2 DOF；腰范围 Z±155°, X±30°, Y±30° | unitree.com/g1 |
+| **F58** | 榜单/运行记录仍「Coming Soon」；DDG=CAPTCHA，Bing 结果不相关；官网对 curl 被 EdgeOne WAF 拦（webfetch 可通）→ **H-0 维持弱先验** | unibot.unitree.com + 失败记录 |
+| **F59** | 官方仓库极简（无评测细则）；但 **`example/example_env.py` 是可复用严格校验器**、**`run_client.py` 是评测端模拟器** → 数字孪生的真值锚已就位 | api.github.com/.../git/trees/main |
+| **F60** | **教训**：U5 的 E-U5.5 只模拟线上 JPEG 域、忽略训练侧 AV1 4:2:0 → 域差建模不完整，本轮修正为**双侧建模** | 本轮复盘 |
 
-### 1.2 继承项
-F1-F35（U1-U4）全部继承；F17-F20（飞书规则）置信度维持「单源待复核」。H-0（头部 <30%）维持弱先验（F37：榜单未出）。H-2 升 v5（想法区 §5：B6 扩展并发维度，新增 B14/B15）。
-
-### 1.3 32 任务全名单与语义分组（F39，锚点模板 $\mathcal{A}_{req}(j)$ 的标注输入）
-
-| 组 | 任务（G1_Dex1_*） | 操作特征 | VIGIL/W2 相关性 |
-|---|---|---|---|
-| 插接/连接（接触精密） | PlugCharger, PlugInEthernet, DisconnectEthernet, Unlock, ZipUp | 毫米级对准 | B13 主战场（V2 锚点伺服）；专家 pivot 预计低活跃 |
-| 传送带（动态） | ConveyorSorting | 移动物体感知 | 锚点 aging 加速；RECON 高频 |
-| 柔性物 | FoldTowel, PackBag, PackDoll, PackPhone, RemovePinnedNote | 形变/撕拉 | 锚点语义模糊 → 检测多提示词 |
-| 倒/转移 | PourOutMedicine, SyringeWaterTransfer | 双手协调+流体 | 双锚点（容器对）；几何进度通道强相关 |
-| 堆叠/悬挂 | StackBowls, PaperCupStacking, HangCup | 精密放置 | 桌面平面 L0 + 放置点锚点 |
-| 排列/收纳 | ColorArrangement, ArrangePlates, ArrangeTestTubes, OrganizeBookshelf, OrganizePencilCase, OrganizeStationery, OrganizeTools, StoreCups, StoreEarphones, StorePaddle, ToolboxStorage, PlacePhotoFrame | 多目标扫描 | 主动扫视（W2 RECON）候选；锚点数量多 → LRU 容量压力 |
-| 拣选 | FruitCollection, FruitSorting, PickOutBatteries, SpellRobot | 多小物体 | L0 建图+开放词汇检测 |
+### 1.2 继承与修正
+F1-F43 全部继承（F38/F41/F36/F37/F39/F40/F42 本轮逐条复验无变化）。H-2 升 **v6**：B16（确证）、B17、B18、B19 新增；B14 升级为"色度不对称 + 双线性 resize"；B13 因 F46 标定公开而**证据增强**（离线深度真值不再是假设）；B15 并入 B16。
 
 ---
 
-## 2. W1 FLEET-SERVE 详设（本轮核心产物）
+## 2. 本轮已完成的实验（E-U6.0：事实核验实验）
 
-### 2.1 三种部署姿态的定量对比
+### 2.1 数据采集路径（可复现）
 
-设 $N$ 台机器人并发，各端口调用周期 $T_{call}=K\Delta t$（$K{=}8 \Rightarrow 267$ms），单请求 batch=1 推理延迟 $\tau_1$，batch=B 推理延迟 $\tau_B$，编解码开销 $\tau_{codec}<5$ms。
-
-**情形 A：照抄参考实现（事件循环内同步串行，F41①）**。同进程 $N$ 个连接的请求串行服务，最坏相位（同时到达）下第 $i$ 个请求延迟 $\approx i\cdot\tau_1$：
-
-$$p99^{A} \approx N\cdot\tau_1;\qquad N{=}8,\ \tau_1{=}100\text{ms} \Rightarrow p99 \approx 800\text{ms} \gg 150\text{ms}$$
-
-且延迟随机器人相位漂移在 $[\tau_1, N\tau_1]$ 间震荡——F23「延迟水平+变异性」双指标恶化。
-
-**情形 B：每端口 N 份模型（官方 Approach 1）**。$p99^B\approx\tau_1$ 最好，但显存 $M_B = N(W+a)$（$W$=权重，$a$=激活+运行时）。7B bf16 量级 $W{\approx}14$GB、$a{\approx}3$GB → $N{=}8$ 需 ~136GB：单卡 H100 不可行，且 $N$ 未公布（F38），规划盲目。
-
-**情形 C：FLEET-SERVE（共享单模型 + 微批合批）**。每请求延迟 $=\tau_{codec}+\tau_{win}+\tau_B(B)$，其中 $\tau_{win}\le15$ms（微批窗口，凑满即发）。
-
-**可行性是合批的硬理由**：$N$ 机并发要求单 GPU 吞吐 $\ge N/T_{call}$。串行不批时需 $\tau_1\le T_{call}/N$（N=8 → 33ms，蒸馏不可及）；合批后需满足稳定条件
-
-$$\rho \;=\; \frac{N\cdot\tau_B(B_{avg})}{B_{avg}\cdot T_{call}} \;<\; 1$$
-
-transformer 前向中权重加载项 $\tau_w$ 被 batch 摊薄，$\tau_B(B)\approx\tau_w + B\,c_{tok}$（$c_{tok}$ 为 per-token 项，含 attention），经验 $B\le8$ 时 $\tau_B(8)\approx1.2$–$1.4\,\tau_1$。数值例（$\tau_1{=}80$ms 蒸馏后，$\tau_w{:}c_{tok}{\approx}1{:}1$）：$\tau_B(8){\approx}112$ms，错峰相位下 $B_{avg}\approx1+(N{-}1)\frac{2\tau_{win}}{T_{call}}\approx1.8$，$\rho\approx\frac{8\times100}{1.8\times267}\times\frac{1.8}{1}$…（按 $\tau_B(1.8){\approx}90$ms 计）$\rho\approx\frac{8\cdot90/1.8}{267}\approx\dfrac{400}{267}{=}1.5$——**超载**；修正：批内请求共享一次前向，GPU 时间需求为 $(N/B_{avg})\cdot\tau_B(B_{avg})\cdot\frac{1}{T_{call}}$ 的利用率 $=\frac{8}{1.8}\times\frac{90}{267}\approx1.5$。**结论：错峰单卡在 $\tau_1{=}80$ms 时仍紧张** → 两条硬路径：①蒸馏压到 $\tau_1{\le}55$ms（U3 主线本就如此规划，则利用率 $\approx1.0$ 压线）；②分卡 $M$ 卡每卡 serve $\lceil N/M\rceil$ 端口（显存 $M\cdot W\ll N\cdot W$）。**FLEET-SERVE 的分卡扩展是构造性的**（worker 池按卡分片），不改变架构。
-
-**延迟上界（p99，最坏全撞车 $B{=}N$）**：
-
-$$p99^{C} \;\le\; \tau_{codec} + \tau_{win} + \tau_B(N) \;=\; 5+15+112 \approx 132\text{ms} \;<\; 150\text{ms}\ \checkmark\ (\tau_1{=}80\text{ms})$$
-
-**方差（F23 变异性）**：C 的每请求延迟只依赖其所在批大小（有界波动 $\tau_B(B){-}\tau_B(1)$），与机器人相位无关；A 的延迟随相位在 $N$ 倍区间漂移。合批把延迟分布从「相位调制的不平稳过程」变为「批大小调制的窄分布」——F23 变异性指标构造性受益。
-
-### 2.2 架构
-
-```
-评测端机器人 1..N ──ws──▶ [端口进程 i：PolicyService-Lite]   ← msgpack/JPEG 编解码 + token 校验 + /healthz，目标 <5ms CPU
-                              │  asyncio queue（事件循环只收发，永不被推理阻塞——F41① 修复）
-                              ▼
-                    [Dispatcher：per-port Session 表 + 微批组装器]
-                              │  队列非空且 ≥2 或 τ_win 到期 → 组批 B≤N
-                              ▼
-                    [Inference Workers ×M 卡：VLA batched forward（stream A）]
-                              │  拆批返回 per-port action chunk
-                              ▼
-                    [APW Worker Pool：VIGIL 扫描（stream B，per-port 隔离，U4 继承）]
+```bash
+# 32 个任务的 info/stats（全量统计，秒级）
+https://huggingface.co/datasets/unitreerobotics/G1_Dex1_<TASK>/resolve/main/meta/info.json
+https://huggingface.co/datasets/unitreerobotics/G1_Dex1_<TASK>/resolve/main/meta/stats.json
+# 逐帧数据（每个 ~105MB，下载实测 1.1~1.4s）
+https://huggingface.co/datasets/unitreerobotics/G1_Dex1_<TASK>/resolve/main/data/chunk-000/file-000.parquet
+https://huggingface.co/datasets/unitreerobotics/G1_Dex1_<TASK>/resolve/main/meta/episodes/chunk-000/file-000.parquet
+https://huggingface.co/datasets/unitreerobotics/G1_Dex1_<TASK>/resolve/main/meta/tasks.parquet
 ```
 
-- **端口进程**：每端口一个轻量进程（官方 Approach 2 的「N 轻量端点」）；崩溃互不影响；`/healthz` 对齐 F41③；
-- **Dispatcher**：微批组装（等待窗口 ≤15ms，凑满即发）；per-port `Session{EpisodeState}`：VIGIL 锚点记忆 $\mathcal{M}_t$、I2 进度、I14 指纹、自标定缓存、K/模式——**字典 port_id → state，跨端口零共享可变状态**；
-- **Inference worker**：批前向 + 拆批；`reset(port)` 只清本端口 state；权重只读共享；
-- **降级链**：单卡 $\rho\ge1$ → 分卡（M=2 起步）；端口被官方探活发现异常 → supervisor 自动重启（<5s）。
+### 2.2 结果 1：pivot 语义判定（逐帧相关，OrganizeTools 40 eps / 36,961 帧）
 
-### 2.3 伪代码
+| pivot 维 | std | mean | 最优相关（候选通道） | 判定 |
+|---|---|---|---|---|
+| 0 | 0.0100 | +0.0004 | ≡ base_command[0]（max\|Δ\|=0.0） | 底盘平移 x |
+| 1 | 0.0020 | +0.0001 | ≡ base_command[1] | 底盘平移 y |
+| 2 | 0.0093 | +0.0001 | ≡ base_command[2] | 底盘平移 z（偶发 0.8） |
+| **3** | **0.1255** | +0.0253 | torso_act[5] **0.781** / waist[0] **0.784** / d435_act[1] **0.818** | **躯干 yaw** |
+| **4** | **0.1197** | +0.1813 | torso_act[4] **0.836** / waist[2] **0.822** / d435_act[4] **0.837** | **躯干 pitch** |
+| 5 | 0.0000 | 0.0000 | — | 未使用 |
+| 6 | 0.0051 | +0.7360 | ≡ base_command[3] | 基座参数（≈0.74 恒定，语义待确认） |
+
+补充：pivot[3] 与躯干 y 位置相关 **−0.790**（负号来自几何：绕竖轴旋转使横向偏置产生 y 位移），pivot[4] 与 `waist[2]` **+0.822**。
+
+### 2.3 结果 2：执行器增益（系统辨识，一阶模型）
+
+| 拟合 | r | 残差 std | 解读 |
+|---|---|---|---|
+| `waist[0] ≈ +0.407·pivot[3] − 0.023` | 0.784 | 0.0405（信号 std 0.0652） | **yaw 只实现 41%**，且有偏置 |
+| `waist[2] ≈ +0.549·pivot[4] + 0.123` | 0.822 | 0.0456（信号 std 0.0800） | **pitch 只实现 55%**，零点在 +0.123 |
+| `action.waist_action_joint` vs `observation.state.waist_state_joint` | — | max\|Δ\|=0.0273 | 指令与实测存在跟踪误差 |
+
+**工程结论**：若要"躯干转到目标 yaw θ\*"，应发 `pivot[3] = (θ\* + 0.023)/0.407`，并按 pitch 侧 `pivot[4] = (θ\*_p − 0.123)/0.549`；且必须闭环（读 `lower_body[12:15]` 修正），因为一阶模型的 R² 仅 ≈0.61~0.67。
+
+### 2.4 结果 3：专家扫视包络与动作动力学
+
+| 指标 | PlugCharger | OrganizeTools |
+|---|---|---|
+| pivot 每 ep 幅度 P50（yaw/pitch） | 0 / 0（恒定） | **0.390 / 0.397 rad（22°/23°）** |
+| 同上 P90 | 0 / 0 | 0.490 / 0.450 rad |
+| 左末端每帧位移 P50 / P90 / max | 0.48 / 4.03 / 24.1 mm | 2.94 / 7.30 / 28.1 mm |
+| 对应速度 P50 | 0.015 m/s | 0.088 m/s |
+| `\|cmd_ee − state_ee\|` P50 / P95 | 10.7 / 26.9 mm | 12.5 / 31.6 mm |
+| episode 帧数 min/中位/max | 340 / **466 (15.6s)** / 784 | 711 / **915 (30.5s)** / 1196 |
+
+**推导**：K=8 @30Hz → 每 episode 约 58~115 次调用；延迟若恒定增加 Δt，episode 墙钟时间增加 Δt×(58~115)。官方统计"每步延迟及其变异性"，故 Δt 与抖动都会被记录（呼应 F41 第 6 节）。
+
+### 2.5 结果 4：编解码成本底数（嵌入式预算的输入）
+
+| 图像（480×640） | 编码 | 解码 | 体积 |
+|---|---|---|---|
+| JPEG q95 4:4:4（平滑） | 1.60 ms | **1.35 ms** | 68 KB |
+| JPEG q95 4:4:4（噪声） | 4.68 ms | 6.21 ms | 726 KB |
+| 4 帧连续解码（平滑） | — | **5.41 ms** | 272 KB |
+| JPEG q95 4:2:0（训练侧近似） | — | 1.06 ms | 49 KB |
+
+**结论**：观测声明是延迟/带宽第一旋钮。官方示例 12 帧/请求 ≈ 16 ms CPU + ≈0.8 MB；我方目标档（4 路 ×2 帧=8 帧）≈ 11 ms + 0.55 MB；极限档（4 路 ×1 帧=4 帧）≈ 5.4 ms + 0.27 MB，但会丢失帧间分辨率（见 §5.2 权衡）。
+
+---
+
+## 3. W4 TWIN-LOOP 详设（仿真到现实）
+
+### 3.1 为什么是"数字孪生"而不是"物理仿真"
+
+目标函数不是"预测成功率"，而是**在消耗真机提测名额之前对候选做排序**。真值锚来自官方零件：校验器 `example_env.py`（F59）+ 协议 `README §1-§3` + 数据集观测/动作（F44-F50）。物理仿真（Isaac/MuJoCo + G1 资产）因投入巨大、且与"离散检查点计分"相关性弱而**显式剪枝**。
+
+### 3.2 三层结构
+
+```
+┌─ 像素层 (Pixel Twin) ─────────────────────────────────────────────┐
+│  训练侧: mp4(AV1,yuv420p) --ffmpeg解码--> YUV(limited,BT.709)--> RGB │
+│  线上侧: 相机原始帧 --cv2.resize(INTER_LINEAR,评测端执行)--> JPEG q95 4:4:4 │
+│  域算子: O1 AV1解码 O2 色度4:2:0 O3 limited/full range O4 双线性resize │
+│           O5 JPEG q95 4:4:4 O6 传感器/ISP随机化(未知项→先验随机)    │
+│  补偿算子: C1 色度分辨率不变性增广(主) C2 ChromaRestore(次,待测)     │
+└───────────────────────────────────────────────────────────────────┘
+┌─ 协议层 (Protocol Twin) ──────────────────────────────────────────┐
+│  N 端口并发(F38) · chunk 执行语义(K步顺序执行后再次调用) · reset 边界│
+│  obs_delta_indices 历史填充(不足用首帧) · image_resize 由评测端执行 │
+│  /healthz 探活 · token 握手校验 · msgpack+自定义 ndarray/JPEG 编解码 │
+└───────────────────────────────────────────────────────────────────┘
+┌─ 回放层 (Replay Twin) ────────────────────────────────────────────┐
+│  LeRobot 全量观测(4 路视频+全状态) + 专家动作 → 反事实回放          │
+│  观测=录制轨迹(专家态) · 动作=我们的策略(反事实) → 代理指标        │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+### 3.3 像素域算子链（**修正 U5 的单侧建模**）
+
+| 算子 | 作用侧 | 说明 | 证据 |
+|---|---|---|---|
+| O1 `av1_decode` | 训练侧 | ffmpeg 解 AV1/yuv420p；注意 limited range 与 BT.709 转换 | F47 |
+| O2 `chroma_420` | 训练侧 | 色度 2×2 下采样；近似实现：YCbCr 下采样上采样 或 JPEG subsampling=2 | F47 / F56 |
+| O3 `range_norm` | 训练侧 | limited(16-235)→full(0-255) 还原，避免亮度整体偏移 | 常见 AV1 管线行为 |
+| O4 `resize_bilinear` | 双侧 | 与评测端 cv2.resize 默认 INTER_LINEAR 一致 | README §2 |
+| O5 `jpeg_q95_444` | 线上侧 | 与官方 codec 逐位对齐（quality=95, subsampling=0） | F41 源码 |
+| O6 `sensor_rand` | 线上侧 | ISP/噪声/白平衡随机化（未知项→先验随机，标定后收紧） | 推断，标为弱先验 |
+| **C1 `chroma_invariance`** | 训练增广 | 随机把色度在 4:4:4/4:2:2/4:2:0 间抖动 → 模型对色度分辨率不变 | **主方案**：廉价、不会造假 |
+| C2 `chroma_restore` | 训练增广 | 对 Cb/Cr 做匹配滤波上采样，逼近线上 4:4:4 → 缩小训练/线上色度差 | **次方案**：无法还原真色度，需 E 验证 |
+
+**判据**：E-U6.3 测"同一帧经训练域链与线上域链后的表征距离"，C1 应使距离下降且下游动作一致率不降；若 C2 有效再加。
+
+### 3.4 离线代理指标（**排序器，非预测器**）
+
+| 指标 | 定义 | 对齐的官方量 |
+|---|---|---|
+| **P1 反事实一致性** | 我们的 chunk 末端 EE 位姿 vs 专家同帧 EE 位姿的中位误差（mm） | 动作正确性 |
+| **P2 事件对齐率** | 抓爪闭合/张开事件时刻与专家相差 ≤3 帧的命中率 | 抓放节奏 |
+| **P3 进度推进率** | 把我们的 EE 轨迹投影到专家 EE 轨迹上的**最远推进比例**（≤1） | **步骤分（离散检查点）** |
+| **P4 平滑度** | chunk 接缝跳变 ‖a_first(t+1) − a_last(t)‖ 的 P99 + 关节 jerk | F23「动作统计规律性」 |
+| **P5 延迟画像** | 回放+并发仿真下的 p50/p99/抖动 | F23 延迟及变异性 |
+
+**校准协议**：每轮真机提测后，把 32 个任务的（真机成功/步骤分）与（P1..P5）做 **Kendall τ / Spearman** 统计，累积 ≥4 轮；τ<0.5 的代理指标降权或废弃（B19）。真机数据是校准集，不作训练集（避免污染泛化评估）。
+
+### 3.5 伪代码
 
 ```python
-# ===== 端口进程（每 N 一份，只做 I/O）=====
-class PortService(PolicyService):
-    async def _on_connection(self, socket):
-        await socket.send(channel.freeze(METADATA))
-        async for frame in socket:
-            req = channel.thaw(frame)
-            fut = dispatcher.submit(self.port_id, req)   # 入队，立即返回
-            reply = await fut                             # 事件循环不被阻塞
-            await socket.send(channel.freeze(reply))
+class PixelTwin:
+    """复刻线上观测像素域；训练侧则复刻数据集解码域。"""
+    def __init__(self, side: str, seed: int = 0):
+        self.side = side            # "online" | "dataset"
+        self.rng = np.random.default_rng(seed)
 
-# ===== Dispatcher（单进程，事件循环 + 线程池）=====
-def dispatcher_loop():
-    while True:
-        batch = gather_ready(max_wait=TAU_WIN, max_size=N_PORTS)  # ≥2 或超时
-        if not batch: continue
-        obs_b  = collate([b.obs  for b in batch])      # 逐键 stack 到 batch 维
-        out_b  = infer_worker.forward_batch(obs_b)     # 一次 batched forward
-        for b, out in zip(batch, decollate(out_b)):
-            act = postprocess(b.port_id, out)          # 伺服/pivot/指纹：per-port state
-            b.fut.set_result(act)
-        apw_pool.submit(b.port_id, b.obs)              # U4 APW：不阻塞返回
+    def online(self, frame_u8: np.ndarray, resize_hw=None) -> np.ndarray:
+        # 评测端先 resize，再由官方 codec 编 JPEG q95 4:4:4；我方收到的是解码结果
+        if resize_hw is not None:
+            frame = cv2.resize(frame_u8, (resize_hw[1], resize_hw[0]),
+                               interpolation=cv2.INTER_LINEAR)
+        buf = io.BytesIO()
+        Image.fromarray(frame).save(buf, format="JPEG", quality=95, subsampling=0)
+        return np.asarray(Image.open(io.BytesIO(buf.getvalue())))
 
-# ===== per-port 语义（与单端口版逐字节一致）=====
-def get_action(port_id, obs):                          # 纯函数式：state 显式传入传出
-    st = SESSIONS[port_id]
-    A = vla_chunk(obs, st.rho, K=st.mode.K)
-    if st.mode == EXEC and st.M.has(st.req_anchor):
-        e3d = st.req_anchor.x - FK(obs.ee_pose)        # U4 V2 伺服（不变）
-        A = apply_servo(A, e3d, st.theta_servo)        # θ 由 W3-CEM 离线给定
-    A.pivot = st.pivot_policy(obs, A)                  # W2：专家统计量模仿（§3）
-    if st.e_sig or st.e_lat: return I14_fingerprint(obs, st)
-    return A
+    def dataset_side(self, frame_u8: np.ndarray, resize_hw=None) -> np.ndarray:
+        # 数据集侧：AV1 yuv420p 解码等价物（近似：JPEG subsampling=2 + range 归一）
+        ycc = cv2.cvtColor(frame_u8, cv2.COLOR_RGB2YCrCb)
+        h, w = ycc.shape[:2]
+        ycc_small = cv2.resize(ycc, (w // 2, h // 2), interpolation=cv2.INTER_LINEAR)
+        ycc = cv2.resize(ycc_small, (w, h), interpolation=cv2.INTER_LINEAR)
+        out = cv2.cvtColor(ycc, cv2.COLOR_YCrCb2RGB)
+        if resize_hw is not None:
+            out = cv2.resize(out, (resize_hw[1], resize_hw[0]),
+                             interpolation=cv2.INTER_LINEAR)
+        return out
+
+    def augment_train(self, frame_u8: np.ndarray) -> np.ndarray:
+        """C1：色度分辨率不变性增广（主方案）+ 轻量传感器随机化。"""
+        mode = self.rng.choice(["444", "422", "420"])
+        ycc = cv2.cvtColor(frame_u8, cv2.COLOR_RGB2YCrCb)
+        h, w = ycc.shape[:2]
+        f = {"444": 1, "422": 2, "420": 4}[mode]
+        if f > 1:
+            ycc_small = cv2.resize(ycc, (w // f, h // f), interpolation=cv2.INTER_LINEAR)
+            ycc = cv2.resize(ycc_small, (w, h), interpolation=cv2.INTER_LINEAR)
+        out = cv2.cvtColor(ycc, cv2.COLOR_YCrCb2RGB)
+        out = np.clip(out.astype(np.float32) *
+                      self.rng.uniform(0.95, 1.05) + self.rng.uniform(-4, 4),
+                      0, 255).astype(np.uint8)
+        return out
+
+
+class ProtocolTwin:
+    """复刻官方评测协议：多端口并发、chunk 语义、reset、历史填充。"""
+    def __init__(self, metadata: dict, n_ports: int = 3, phase: str = "staggered"):
+        self.meta = metadata
+        self.n_ports = n_ports
+        self.phase = phase
+
+    def build_obs(self, ep, t: int) -> dict:
+        """按 metadata 精确构造观测：键选择、时间堆叠（不足用首帧填充）、resize。"""
+        obs = {}
+        for key, offs in self.meta["obs_delta_indices"].items():
+            if key == "observation.language":
+                obs[key] = ep.language; continue
+            frames = []
+            for o in offs:
+                tt = max(0, t + o)            # 历史不足 → 用首帧填充
+                frames.append(ep.frame(tt, key))
+            arr = np.stack(frames)
+            if key in self.meta["image_resize"]:
+                hh, ww = self.meta["image_resize"][key]
+                arr = np.stack([cv2.resize(f, (ww, hh), interpolation=cv2.INTER_LINEAR)
+                                for f in arr])
+            obs[key] = arr
+        return obs
+
+    def step(self, session, action: dict) -> int:
+        """按 chunk 语义推进 K 步；校验器用官方 example_env 同款规则。"""
+        K = self.meta["action_chunk_size"]
+        validate_action(action, self.meta)     # 复用官方 example_env 规则
+        session.t += K
+        return session.t
+
+
+class ReplayTwin:
+    """反事实回放：观测来自专家轨迹，动作来自我们的策略。"""
+    def run_episode(self, episode, policy, protocol: ProtocolTwin) -> dict:
+        sess = Session(episode=episode, t=0)
+        policy.reset()
+        metrics = {k: [] for k in ("P1", "P2", "P3", "P4")}
+        while sess.t < episode.length:
+            obs = protocol.build_obs(episode, sess.t)
+            act = policy.get_action(obs)                 # 我们的策略（反事实）
+            metrics["P4"].append(seam_jump(act, sess.last))
+            metrics["P1"].append(ee_error(act, episode, sess.t))
+            metrics["P2"].append(event_hit(act, episode, sess.t))
+            sess.last = act
+            protocol.step(sess, act)
+        metrics["P3"] = progress_ratio(sess.ee_track, episode.ee_track)
+        return metrics
 ```
 
-### 2.4 复杂度与资源
+### 3.6 资源与工程量
 
 | 项 | 量级 |
 |---|---|
-| 端口进程 CPU | <5ms/请求（编解码+转发） |
-| Dispatcher 组批 | $O(B)$ 入队/出队，<0.5ms |
-| batch 前向 | $\tau_B(B)\approx\tau_w+B\,c_{tok}$（E-U5.1 实测拟合缩放曲线） |
-| 显存 | $W+B_{max}a_{act}+C_{rt}$；vs 情形 B 的 $N(W+a)$ → **约 1/N** |
-| 工程量 | 端口薄壳+Dispatcher+状态表 ≈ 3-5 人日（参考实现代码可直接复用 codec 层，F41） |
-| 离线 | 无（W1 零训练依赖） |
-
-### 2.5 正确性论证
-
-**命题 F1（延迟上界）**：任意请求延迟 $\le \tau_{codec}+\tau_{win}+\tau_B(N)$。*论证*：编解码与转发在各端口进程异步完成；组批等待有硬上界 $\tau_{win}$（超时即发）；批前向最长为最大批 $\tau_B(N)$。∎
-
-**命题 F2（状态隔离）**：跨端口无共享可变状态。*论证*：批组装只合并**无状态的批前向输入**；所有状态读写（伺服、pivot、指纹、记忆）发生在批前向之后的 per-port `postprocess`，其入参出参均属单一 port_id；`reset(port)` 只触达 `SESSIONS[port_id]`。构造性成立。∎
-
-**命题 F3（显存界）**：$M_C = W + B_{max}a_{act} + C_{rt} \ll M_B = N(W+a)$，比值 $\approx 1/N$。∎
-
-**命题 F4（吞吐可行性）**：稳定当且仅当利用率 $u=\frac{N}{B_{avg}}\cdot\frac{\tau_B(B_{avg})}{T_{call}}<1$；$\tau_B$ 次线性缩放使 $u$ 随 $N$ 亚线性增长；$u\ge1$ 的构造性出路是分卡（每卡 $u$ 除以 $M$），显存代价 $M W$ 仍 $\ll NW$。∎
-
-**命题 F5（F23 兼容）**：合批不改变任何返回内容（动作逐字节与单端口版一致，P-F2）；延迟分布为窄平稳分布（P-F1），无「不规则交互模式」。∎
+| 数据准备 | 32 任务 × (105MB parquet + 4 路视频) ≈ **1.2 TB 视频**，需按需流式（只取评测所需 episode 子集） |
+| 像素孪生 | 纯 numpy/opencv，CPU 单帧 <3 ms（480×640） |
+| 回放孪生 | 无 GPU 即可跑；VLA 前向占主耗时 |
+| 协议孪生 | 复用官方 `example_env.py` 校验器 + 自写 N 端口调度器，≈2-3 人日 |
+| 新增离线存储 | 每个 episode 的解码帧按需缓存（LRU，≤64 GB 内存盘） |
 
 ---
 
-## 3. W2 底盘-操作分时纪律（轮足方法论落地）
+## 4. W5 EMBED-EXEC 详设（嵌入式系统）
 
-### 3.1 原则
+### 4.1 定位纠偏
 
-F42：形态切换服务任务阶段。G1 的「底盘」= `lower_body[15]` + `action.pivot[7]`（F32/F40）。分时纪律：**EXEC 态底盘冻结、MAP/RECON 态才允许底盘动作、任何底盘动作落在专家分位包络内**。
+评测在**我方机器**上跑（F36），因此嵌入式不是"上本体"，而是：**把"观测声明 + 编解码 + 推理 + 执行"做成有界延迟、有界抖动、失效可预测的执行栈**。G1 本体 8 核 CPU / Orin 可选（F57）的事实只用于**评测机自检协议**（万一评测机本体参与计算）。
 
-### 3.2 pivot 通道策略 $\pi_{pivot}$（两模式）
+### 4.2 两级栈
 
-- **模式 0（默认，I12 语义未确认）——专家统计量模仿**：
-  1. 离线统计（F39 全 32 任务）：每任务数据集 `action.pivot` 的 episode 内变化幅度 $\Delta_{ep} = \|p_{end}-p_0\|$ 分布与整体分位数；
-  2. 若 $\Delta_{ep}$ 的 P90 < 阈值（pivot 近常数——桌面任务先验）：在线输出常数 $p^{P50}$（任务级）；
-  3. 否则：时序最近邻——按 `observation.language` + I2 阶段检索最相似专家 episode，回放其 pivot 序列（限幅到专家 P95 包络）；
-  4. **与官方示例的差异**：示例发全零（F40）；若专家 pivot 非零，全零是分布外动作（B15）。模式 0 的输出保证落在专家分布内，指纹距离不因 pivot 恶化。
-- **模式 1（I12 确认 pivot_3..5=头部位姿后）**：RECON 态允许限幅主动扫视 offset（U4 原案），EXEC 态仍冻结为模式 0 输出。
+```
+┌ 端口进程 (N 个, 仅 I/O) ────────────────────────────────────────┐
+│  asyncio 只做收发(F41① 修复) · msgpack/JPEG 解码 · 立刻入队      │
+└───────────────┬────────────────────────────────────────────────┘
+                │ EDF 队列 (deadline = t_call + T_call)
+┌───────────────▼────────────────────────────────────────────────┐
+│ Dispatcher: 微批组装(≤15ms) · 按 deadline 排序 · 超时单发         │
+└───────────────┬────────────────────────────────────────────────┘
+        ┌───────┴────────┐
+┌───────▼─────────┐ ┌────▼───────────────────────────┐
+│ GPU: VLA 提议者  │ │ CPU 实时边缘执行器 (SCHED_FIFO)   │
+│ batched forward  │ │ · 几何伺服(VIGIL) · 工具执行      │
+│ (stream A)       │ │ · 夹爪状态机 · pivot 增益映射      │
+└───────┬─────────┘ │ · 限幅/指纹 · 接缝连续性投影       │
+        │           │ WCET 目标 <8ms, 零热路径 malloc   │
+        └───────┬────┘
+                ▼
+        action chunk (K 步) → 端口进程回包
+```
 
-### 3.3 状态机接线（V3 更新）
+### 4.3 截止期、降级链与接缝连续性
 
-| 状态 | action.pivot |
-|---|---|
-| EXEC | $\pi_{pivot}$ 模式 0（专家统计量，冻结——不给主动分量） |
-| MAP/RECON | 模式 0；模式 1 下加限幅扫视 offset（包络内） |
-| FALL | 维持上一 chunk 的 pivot（保守） |
+**截止期**：评测端执行完 K 步才再次调用 ⇒ 调用节奏 $T_{call}=K/30=267$ms（K=8）。我们的响应截止期取 $T_{dl}=T_{call}-\tau_{margin}$，$\tau_{margin}=20$ms（网络与调度余量）。
+
+**降级链**（按剩余时间选择，保证**永不超时**，代价逐级升高）：
+
+| 级别 | 触发 | 动作 | 成功率代价 | 延迟上界 |
+|---|---|---|---|---|
+| L0 正常 | 剩余 ≥ τ_vla | 完整工具链 + VLA 动作 | 基准 | τ_vla(B) |
+| L1 连续降级 | 剩余 < τ_vla | **复用上一 chunk 的续段**（接缝连续性保证不跳变） | 低（轨迹继续但不自适应） | ~0 |
+| L2 reflex-only | 剩余 < τ_reflex | 边缘执行器自算（几何伺服 + 保持 + 限幅） | 中 | τ_reflex ≈ 8ms |
+| L3 保底 | 剩余 < 0 | 输出"上一 chunk 末步保持" | 高（可能失败）但**永不超时** | ~0.1ms |
+
+**接缝连续性约束**：对相邻 chunk，$\|a_{first}(t+1)-a_{last}(t)\|_\infty\le\varepsilon$（$\varepsilon$ 由数据标定：取专家轨迹相邻 chunk 接缝差的 P99）。其作用是把"迟到的 chunk"从**动作跳变**降级为**安全停顿**，这正是嵌入式系统的"失效方式可预测"原则。
+
+**命题 E1（延迟上界）**：任一请求的响应时间 $\le \tau_{codec}+\tau_{win}+\tau_{B}(N)+\tau_{margin}$，且降级链保证不超过 $T_{dl}$。*论证*：批等待有硬上界 $\tau_{win}$；批前向最长 $\tau_B(N)$；边缘执行器有 WCET 上界；三级降级以剩余时间为判据逐级缩短路径。∎
+
+**命题 E2（接缝连续 ⇒ 无跳变）**：若满足接缝约束，则任意迟到只导致插入"保持"段，动作序列的最大二阶差分不因迟到而放大。*论证*：迟到期间执行的是上一 chunk 末步的保持（L3/L1），其与下一 chunk 首步的差已被约束在 ε 内。∎
+
+### 4.4 观测声明预算模型（把 metadata 当资源分配问题）
+
+设声明 $F$ 张图像帧（分辨率按 cam 分别定），则：
+
+$$\tau_{codec}\approx F\cdot\tau_{dec}(h,w),\qquad B_{wire}\approx F\cdot s(h,w)$$
+
+实测：$\tau_{dec}(480\times640)=1.35$ms、$s=68$KB（平滑图）。于是
+
+| 档位 | 声明 | F | τ_codec | 载荷 | 适用 |
+|---|---|---|---|---|---|
+| A 全感知 | 4 路 ×2 帧 @480×640 | 8 | 10.8 ms | 0.54 MB | 默认档（几何伺服需要腕部原生分辨率，F40） |
+| B 折中 | 头部 2 路 ×2 帧@480×640 + 腕部 2 路 ×1 帧@480×640 | 6 | 8.1 ms | 0.41 MB | 备选 |
+| C 轻量 | 4 路 ×1 帧@240×320 | 4 | ≈2.7 ms(按面积折算) | 0.13 MB | 仅在 N 大/延迟吃紧时启用 |
+| 官方示例 | 3 路 ×4 帧（2 路被 resize） | 12 | ≈16 ms | ≈0.8 MB | 参考 |
+
+**决策规则**（写入配置）：在 $\tau_{codec}+\tau_{vla}+\tau_{exec}\le T_{dl}$ 且网络可用带宽 ≥ $N\cdot B_{wire}/T_{call}$ 的前提下，取**信息量最大**的档位；否则逐级降档。仿真由 TWIN-LOOP 协议层给出（E-U6.1）。
+
+### 4.5 伪代码
+
+```python
+class EdgeExecutor:                       # CPU 实时线程（SCHED_FIFO, 预分配缓冲）
+    def __init__(self, sess, cfg):
+        self.sess = sess
+        self.buffers = [np.empty((K, 7), np.float32) for _ in range(2)]  # 预分配
+        self.cfg = cfg
+
+    def execute(self, plan, deadline_ns) -> np.ndarray:
+        t_end = deadline_ns
+        if time.monotonic_ns() > t_end - self.cfg.tau_reflex_ns:
+            return self.hold_last()                       # L3
+        out = self.buffers[0]
+        for i, step in enumerate(plan):                   # step: 工具原语展开的动作
+            if time.monotonic_ns() > t_end - self.cfg.tau_reflex_ns:
+                return self.hold_from(i, out)             # L2/L1
+            out[i] = self.apply_tool(step, self.sess)
+        self.buffers[0], self.buffers[1] = self.buffers[1], self.buffers[0]
+        return self.enforce_seam(out, self.sess.last_chunk)  # 接缝连续性
+
+    def apply_tool(self, step, sess):
+        if step.tool == "look_at":
+            yaw_cmd, pitch_cmd = sess.gain.map(step.target)   # 0.407/0.549 增益
+            return sess.pivot_cmd(yaw_cmd, pitch_cmd)
+        if step.tool == "servo_to":
+            return sess.vigil.servo(step.anchor, step.ee, sess.theta_servo)
+        if step.tool == "grasp":
+            return sess.gripper.step("close", step.ee)
+        ...
+
+
+class DeadlineDispatcher:                 # N 端口共享后端 + EDF 微批
+    def __init__(self, workers, tau_win_ms=15, n_ports=8):
+        self.q = []                       # heapq: (deadline, port_id, seq)
+        self.workers = workers
+        self.tau_win = tau_win_ms
+
+    def submit(self, port_id, obs, deadline):
+        heapq.heappush(self.q, (deadline, port_id, obs))
+        fut = Future(); self.q[-1] += (fut,)
+        return fut
+
+    def loop(self):
+        while True:
+            deadline, port_id, obs, fut = heapq.heappop(self.q)
+            now = time.monotonic()
+            # 微批：等 tau_win 收集同批请求，但绝不越过最早 deadline
+            batch = [ (port_id, obs, fut) ]
+            while len(batch) < self.n_ports and (time.monotonic() - now) < self.tau_win/1e3:
+                try:
+                    d2, p2, o2, f2 = heapq.heappop(self.q)
+                    if d2 < deadline:      # 更紧急 → 单独发，本批立即走
+                        heapq.heappush(self.q, (d2, p2, o2, f2)); break
+                    batch.append((p2, o2, f2))
+                except IndexError:
+                    break
+            actions = self.workers.forward_batch([b[1] for b in batch])
+            for (pid, _, f), act in zip(batch, actions):
+                f.set_result(self.edge.execute(act, self.deadline_of(pid)))
+```
 
 ---
 
-## 4. W3 G-in-R 几何奖励 + CEM 调参（RL 侧增量）
+## 5. W6 TOOL-API 详设（工具调用）
 
-### 4.1 SPARM v2 奖励
+### 5.1 动作通道 → 工具原语映射（基于 F50-F52 的实证）
 
-$$r_t \;=\; \alpha\,\Delta\rho^{vis}_t \;+\; \underbrace{\beta\, w_s\,\mathrm{clamp}\!\Big(\tfrac{d_{t-1}-d_t}{D_0}\Big)}_{r^{geo}_t\ \text{(米制锚点距离缩减)}}\;+\;\gamma\,\mathbb{1}[\text{接触事件}] \;-\; c_{step}$$
+| 评测 API 通道 | 语义（实证） | 在工具层中的角色 |
+|---|---|---|
+| `action.pivot[0:3]` | 底盘平移指令（≡ base_command[0:3]） | `base_nudge` 的执行量（罕见使用） |
+| `action.pivot[3]` | 躯干 yaw 指令（增益 0.407，偏置 −0.023） | `look_at` 的 yaw 分量 |
+| `action.pivot[4]` | 躯干 pitch 指令（增益 0.549，偏置 +0.123） | `look_at` 的 pitch 分量 |
+| `action.pivot[5]` | 未使用 | 保留 |
+| `action.pivot[6]` | 基座参数（≈0.74，语义待确认） | **照抄专家常量**（不发明） |
+| `action.left/right_arm` 或 `left/right_ee_pose_gripper_base` | 臂关节 / 末端位姿 | `servo_to`、`grasp`、`release`、`place_at` 的执行量 |
+| `action.left/right_gripper` | 夹爪目标开度（实测范围 0.01–4.50） | `grasp`/`release` 的执行量 |
+| `observation.state.lower_body[12:15]` | 腰部关节状态（**可观测**） | `look_at` 的闭环反馈 |
+| `observation.state.*_ee_pose_gripper_base` | 末端位姿（可观测） | 所有工具的反馈信号 |
+| `observation.images.*` | 四路相机 | `detect`/`verify_goal` 的输入 |
 
-其中 $d_t=\|x^{anchor}_m-\mathrm{FK}(q_t)\|$（U4 V2 同款误差），$w_s$ 为 A/D 层阶段权重（0.5，与 U4 $\rho^{geo}$ 融合一致）。动机：$\rho^{vis}$ 是学习量、可被外观捷径欺骗（R2）；$d_t$ 是米制物理量，**骗不了**。GRPO 组内相对优势计算不变，只换奖励信号。
+### 5.2 工具 schema
 
-### 4.2 离线几何真值管线（评测时零负担）
+```python
+@dataclass
+class ToolCall:
+    tool: str                      # look_at | servo_to | grasp | release | place_at | base_nudge | verify_goal
+    args: dict
+    budget: dict = field(default_factory=dict)   # {"max_steps": int, "deadline_ms": int}
 
-32k episodes（F39）→ U4 锚点模板 $\mathcal{A}_{req}(j)$（§1.3 分组驱动标注）→ VIGIL 离线模式算 $d_t$ 序列 → 存为奖励通道。算力：SGBM+稀疏匹配 ~0.1s/ep → ~1 GPU·h；可选 VGGT 教师 ~2s/ep → ~18 GPU·h（一次性）。
+@dataclass
+class ToolResult:
+    ok: bool
+    progress: float                # 完成度 0..1（几何量）
+    evidence: dict                 # 判据证据（距离、开度差、图像一致性）
+    fallback: str                  # 未完成时的回退策略名
+```
 
-### 4.3 伺服参数 CEM 自动调参
+| 工具 | 输入 | 完成判据（可验证） | 回退 |
+|---|---|---|---|
+| `look_at` | 目标 3D 点 / 期望 yaw,pitch | `\|waist_state − 目标带\| < tol`（读 `lower_body[12:15]`）+ 目标在头部双目视野内 | 超时→保持当前姿态，标记该任务"无主动扫视能力" |
+| `servo_to` | 锚点 id、末端目标位姿 | 锚点-末端距离 < ε（米制，U4 VIGIL） | 退回上一稳定位姿 |
+| `grasp` | 锚点 id | 夹爪开度收敛到闭合阈 + 末端速度骤降（接触判据） | 松爪 + 重新 `servo_to` |
+| `release` | — | 开度 ≥ 阈值 | 保持夹持 |
+| `place_at` | 锚点 id（容器口/目标面） | 末端到目标点距离 < ε 且开度已张 | 保持夹持重试一次 |
+| `base_nudge` | 速度指令（限专家包络内） | 视觉特征位移达预期 | 归零 |
+| `verify_goal` | 子目标描述 | 目标几何一致（容器-物体相对位姿） | 继续原计划 |
 
-$\theta_{servo}=\{\lambda,\delta,w_{decay},\text{门控阈}\}$（U4 手写 → 数据驱动）。回放域目标 $J(\theta)=-\Delta(\text{对准阶段步数})+\kappa\cdot\mathbb{1}[\text{扰动}>\text{专家P95}]$；CEM 50 迭代 × 32 样本 ≈ 1600 次回放评测，8 并行 worker ≈ 7h GPU。产出直接替换 `st.theta_servo`（§2.3）。
+### 5.3 `look_at` 闭环控制器（含增益标定与可用性自检）
+
+```python
+class TorsoCalib:
+    """由官方数据集标定的一阶执行器模型（F52）+ 运行时闭环修正。"""
+    def __init__(self, gain_yaw=0.407, off_yaw=-0.023,
+                 gain_pitch=0.549, off_pitch=0.123):
+        self.gy, self.oy, self.gp, self.op = gain_yaw, off_yaw, gain_pitch, off_pitch
+
+    def command(self, yaw_goal, pitch_goal):
+        return ((yaw_goal - self.oy) / self.gy,
+                (pitch_goal - self.op) / self.gp)
+
+    def feedback(self, waist_state):
+        """waist_state = observation.state.lower_body[12:15]"""
+        return waist_state[0], waist_state[2]     # 实测 yaw, pitch
+
+
+class LookAtTool:
+    def run(self, call: ToolCall, sess, deadline) -> ToolResult:
+        yaw_goal, pitch_goal = call.args["yaw"], call.args["pitch"]
+        # 1) 可用性自检：若评测机腰 DOF 不足或指令无效（腰部状态无响应），永久禁用
+        if not sess.torso_available:
+            return ToolResult(False, 0.0, {"reason": "torso_unavailable"}, "fallback_static")
+        # 2) 增益标定 + 分段下发（避免一次大角度导致遮挡/碰撞）
+        for _ in range(call.budget.get("segments", 3)):
+            yaw_cmd, pitch_cmd = sess.calib.command(yaw_goal, pitch_goal)
+            sess.write_pivot(yaw_cmd, pitch_cmd)
+            sess.settle()
+            y, p = sess.calib.feedback(sess.waist_state())
+            if abs(y - yaw_goal) < 0.02 and abs(p - pitch_goal) < 0.02:
+                return ToolResult(True, 1.0, {"waist": (y, p)}, "none")
+        return ToolResult(False, 0.5, {"waist": sess.waist_state()}, "keep_current")
+```
+
+**可用性自检协议**（写入 M1 探针）：发一个**极小**的 yaw 指令（如 +0.02 rad），观察 `lower_body[12]` 是否变化：变化 → 腰可动；不变 → 评测机为 1 DOF 腰（只有 pitch）或关节不可动 → 永久禁用 `look_at` 并改用腕部相机/头部微动替代策略（B18）。
+
+### 5.4 "何时扫视"的数据挖掘（数据集自带的监督信号）
+
+专家在 31/32 任务恒定不动、只在 OrganizeTools 大幅扫视（F53）——说明"是否需要扫视"是**任务属性 + 场景状态**的函数。我们可以从 33,276 episodes 中挖掘：
+
+1. 标注每 episode 的躯干轨迹（pivot[3:5] 已给出 yaw/pitch 的**命令序列**，实测 waist 状态可作为真值代理）；
+2. 对每 episode 计算"扫视触发前 1 秒"的可观测特征：目标是否离开头部视野（用头部双目 + 标定做重投影）、腕部是否被遮挡（纹理一致性突变）、是否处于多目标扫描阶段（I2 进度头）；
+3. 得到一个**判别式先验** $p(\text{scan}\mid\text{features})$，作为工具调用策略的 gating；先验 + 在线几何检测（目标出视野）双触发。
+
+**收益量化**：扫视成本 = 额外帧数（直接吃掉步骤分的时间预算）；扫视收益 = 目标可见率与抓取成功率提升。E-U6.4 用回放层做**反事实扫描实验**：在同一 episode 上，分别用"扫视/不扫视"两种工具策略执行，比较 P3 进度推进率与"目标可见帧占比"。
+
+### 5.5 工具调用策略层（planner 接口）
+
+策略不直接输出连续动作，而是输出工具调用序列；执行器把调用展开为合法 chunk：
+
+```python
+class ToolPolicy:
+    """VLA/LLM 只负责在工具层做选择与衔接；执行细节由 EdgeExecutor 负责。"""
+    def __init__(self, vla, toolset, planner_prompt):
+        self.vla, self.toolset, self.prompt = vla, toolset, planner_prompt
+
+    def get_action(self, obs):
+        sess = self.sess
+        calls = self.vla_propose(obs, sess)          # 每次调用至多 1 个新工具调用
+        plan = []
+        for c in calls:
+            plan.extend(self.toolset.expand(c, sess))  # 展开成 K 步内的动作序列
+        plan = self.toolset.trim_to(plan, K=self.K, sess=sess)
+        return self.postprocess(plan, sess)            # pivot 增益映射 + 限幅 + 指纹
+
+    def vla_propose(self, obs, sess):
+        """强制的工具语法：输出 JSON 工具调用；非法调用被丢弃并回退到安全原语。"""
+        out = self.vla.generate(self.prompt, obs, sess.tool_state())
+        try:
+            call = ToolCall(**json.loads(out))
+        except Exception:
+            return [ToolCall("verify_goal", {})]
+        return [call] if call.tool in self.toolset else [ToolCall("verify_goal", {})]
+```
+
+### 5.6 与官方计分的对齐
+
+- 官方：每任务"得分点（满分 100）"，排行榜含"平均成功率"与"步骤分"（F36）→ **离散检查点计分**；
+- 工具完成判据 = 离散子目标达成 → **把策略目标从"轨迹相似度"切换为"检查点达成数"**；
+- 实现层：`I2 进度`（视频进度头）+ **工具完成事件流**共同构成每步的进度估计，供（a）奖励函数（b）步分预测（c）离线代理指标 P3 使用；
+- **风险**：若步骤分实际是连续量（如"专家动作的相似度"），工具化仍有效（工具是达成手段），但代理指标 P3 需重定义 → M1 探针须确认步骤分语义（并入 F17-F20 复核）。
 
 ---
 
-## 5. 实验设计 v5（新增 E-U5.x；E-U1.x-E-U4.x 全部继承）
+## 6. 推导与预算汇总
+
+### 6.1 延迟预算（N=8 并发，K=8，30Hz）
+
+$$\tau_{total}=\underbrace{\tau_{codec}}_{F\cdot1.35\text{ms}}+\underbrace{\tau_{win}}_{\le15\text{ms}}+\underbrace{\tau_B(B)}_{\text{GPU 批前向}}+\underbrace{\tau_{exec}}_{\le8\text{ms}}+\underbrace{\tau_{wire}}_{\sim\text{RTT}}$$
+
+以 A 档（F=8）为例：10.8 + 15 + τ_B(8) + 8 + RTT ≤ 267ms ⇒ **τ_B(8) ≤ 233ms − RTT**；若 RTT=20ms，则 τ_B(8) ≤ 213ms，对应单请求批前向预算宽松——这修正了 U5 §2.1 里"τ_1=80ms 压线"的悲观估计（前提：N=8、K=8、30Hz）。**但 N 未公布（R20）**，且若 K 减小或 N 增大，需重新求解；该式可直接作为 E-U6.1 的验收判据。
+
+### 6.2 并发吞吐（继承 U5 命题 F4）
+
+$u=\frac{N}{B_{avg}}\cdot\frac{\tau_B(B_{avg})}{T_{call}}<1$；降级链保证了 $u\ge1$ 时**系统不崩、只是精度下降**（L1 复用续段），这是 U5 未有的**优雅失效**。
+
+### 6.3 像素域距离（待测量的关键量）
+
+定义训练-线上域距离 $D_{pix}=\|\phi(I_{train})-\phi(I_{online})\|$（$\phi$ 为编码器特征）。C1（色度不变性增广）应使 $D_{pix}$ 下降，判据见 E-U6.3。
+
+### 6.4 扫视收益模型
+
+$$\Delta P3 = P3(\text{scan}) - P3(\text{no-scan}),\qquad \Delta C_{scan}\approx \frac{\text{scan 帧数}}{\text{episode 帧数}}$$
+
+OrganizeTools 中位 episode 915 帧 → 一次 22° 扫视若耗时 30 帧，代价 ≈3.3% 的时间预算；收益需 ≥3.3% 的进度推进才划算（E-U6.4 定量）。
+
+---
+
+## 7. 实验设计 v6（新增 E-U6.x；E-U1.x-E-U5.x 全部继承）
 
 | 编号 | 实验 | 判定门 |
 |---|---|---|
-| **E-U5.1** | **并发压测**：本地 $N\in\{1,3,8\}$ 端口 + 回放观测流（相位模式：错峰均匀/部分对齐/全对齐三组），实测 $p50/p99$ 延迟、批大小分布、$\tau_B(B)$ 缩放曲线拟合、利用率 $u$ | $p99\le150$ms @N=8（$\tau_1{=}80$ms 蒸馏模型）；$u<1$；零请求丢弃；$\tau_B(8)/\tau_1\le1.5$ |
-| **E-U5.2** | **故障注入**：kill 端口进程 / kill 推理 worker / 网络分区各 10 次 | 单端口故障不影响他端口延迟分布（KS 检验 p>0.05）；/healthz 恢复 <5s；无状态串扰（两端口交替 reset+get_action 断言隔离） |
-| **E-U5.3** | **G-in-R 消融**：回放域 GRPO，A/D 层 2+2 任务，奖励有/无 $r^{geo}$ | 对准步数额外 -5%，或进度头 reward-hacking 事件（$\rho^{vis}$ 升而真实进度不升）-50% |
-| **E-U5.4** | **pivot 策略消融**：回放域对比 {全零（官方示例）, P50 常数, 时序最近邻}，重点 pivot 活跃任务（§1.3 统计先行） | P50/时序在 pivot 活跃任务步数分不劣于全零且 ≥1 任务显著提升；否则回退全零（数据说话） |
-| **E-U5.5** | **JPEG 域差量化**：E-U4.1 同批锚点测量，原图 vs JPEG(q95, 4:4:4) 往返对比（模拟 F41② 线上域） | 产出 $\Delta\sigma_d$ 量化；L0 桌面平面拟合误差退化 >2× 则在匹配前加 0.5px 高斯预平滑并复测 |
+| **E-U6.1** | **并发+截止期压测**（A/B/C 三档观测声明 × N∈{1,3,8} × 三种相位：错峰/半对齐/全对齐），实测 p50/p99/抖动、τ_B(B) 拟合、τ_codec、u；注入 GPU 慢化（×3）验证降级链 | p99 ≤ T_dl(=247ms)；抖动(P99−P50) ≤ 40ms；慢化下 0 次超时、100% 走降级且接缝跳变 ≤ ε；u<1 或正确分卡 |
+| **E-U6.2** | **离线代理指标 vs 真机秩相关**：每轮真机提测后回灌 32 任务 (P1..P5) 与真机 (成功率, 步骤分) 做 Kendall τ；累积 ≥4 轮 | τ ≥ 0.5 的指标保留为排序器；τ<0.3 的废弃 |
+| **E-U6.3** | **双侧像素域实验**（修正 E-U5.5）：同一帧分别过 {AV1 4:2:0 近似链 / 线上 JPEG q95 4:4:4 链 / +C1 色度增广 / +C2 ChromaRestore}，测 $D_{pix}$ 与下游动作一致率 | C1 使 $D_{pix}$ 下降 ≥20% 且动作一致率不降；C2 若优于 C1 则采用 C2 |
+| **E-U6.4** | **扫视反事实实验**：OrganizeTools + 多目标收纳任务上对比 {不扫视 / 专家扫视 / 判别式先验扫视} | 进度推进率 P3 提升 ≥5%；扫视时间代价 ≤5% episode 帧数 |
+| **E-U6.5** | **躯干可用性自检协议**：在回放层模拟 {腰 3 DOF / 腰 1 DOF / 指令无效} 三种评测机，验证自检与降级 | 三种情形下 `look_at` 均能正确启用/禁用，误启用率 0 |
+| **E-U6.6** | **工具完成判据校准**：在 33,276 eps 上验证各判据（夹爪开度、接触检测、锚点距离、容器-物体相对位姿）与人工/专家事件的一致性 | 各判据 F1 ≥ 0.9（夹爪事件），几何判据误差 < 10mm |
+| **E-U6.7** | **工具 vs 直出基线**：回放层对比 {直出连续 chunk / 工具展开} 的 P1..P4 | P3 提升 ≥5% 且 P1 不劣于 5% |
+| **E-U6.8** | **增益标定跨任务一致性**：32 任务上重跑 pivot↔waist 拟合，检验 (0.407/0.549) 的跨任务稳定性 | 跨任务斜率变异系数 <20%；否则按任务分别标定 |
+| **E-U6.9** | **端侧栈 WCET 实测**：EdgeExecutor 在最坏输入下的单步耗时分布（P99.9） | P99.9 ≤ 8ms；零 malloc（热路径无分配） |
 
-**止损点**：E-U5.1 $p99$ 超标且蒸馏压不动 → 分卡 M=2（P-F4 构造性出路）；E-U5.4 全零更优 → pivot 回退全零；E-U5.5 退化不可修复 → VIGIL L0 预算按 JPEG 域重校（L1 描述子对压缩相对鲁棒，预期影响小）。
+**止损点**：E-U6.1 若 p99 超标 → 先降观测档位（§4.4），仍超 → 分卡；E-U6.4 若扫视无收益 → `look_at` 降级为仅"目标出视野时被动微调"；E-U6.6 若判据 F1 < 0.8 → 对应工具退回"超时即回退"，不进入在线；E-U6.8 若跨任务不稳定 → 每任务标定表 + 运行时小样本自标定。
 
 ---
 
-## 6. 风险登记簿 v5（在 U4 基础上增量）
+## 8. 风险登记簿 v6（增量）
 
 | ID | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|---|
-| **R20** | N 未知（F38「另行公布」）——端口数/显存规划盲目 | 部署返工 | 高 | 部署脚本参数化 N；分卡预案（P-F4）；M1 探针/邮件向官方确认 |
-| **R21** | 合批收益高估（若官方实际错峰调度各端口） | W1 边际收益缩小 | 中 | 收益主体是延迟平稳性而非加速（§2.1）；E-U5.1 相位扫描量化；架构在错峰下同样正确 |
-| **R22** | $\tau_B$ 缩放劣于预期（长 context attention 成本） | $u\ge1$ | 中 | 蒸馏（U3 主线）+ 激活 checkpointing/量化（U3 已有）+ 分卡 |
-| **R23** | per-port 状态泄漏 bug（跨端口污染记忆/指纹） | 隔离性破产、评测结果可疑 | 中 | E-U5.2 断言测试；「权重只读共享、状态全 per-port」架构原则（P-F2） |
-| **R24** | 专家 pivot 统计量误导（跨 episode 方差大） | W2 反而劣化 | 低中 | §1.3 统计先行（$\Delta_{ep}$ 分布确认）+ E-U5.4 消融 + 时序最近邻后备 + 全零回退 |
-| R15-R19 | 继承 U4（head 立体假设/自标定漂移/指纹冲突/遮挡/同步性） | 同 U4 | — | 同 U4 |
-| R1-R14 | 继承 U2-U3 | 同 U3 | — | 同 U3 |
+| **R25** | 评测机器人腰 DOF/外参与数据采集机不同（B18）→ `look_at` 无效或视角变化与训练不符 | 主动感知失效 | 中高 | E-U6.5 自检 + 永久降级 + 腕部/头部微动替代 |
+| **R26** | 回放代理与真机秩相关弱（B19）→ 离线选型误导 | 浪费提测名额 | 中 | E-U6.2 持续校准；代理只用于粗筛，边界样本仍用真机 |
+| **R27** | 像素域建模错误（AV1/ISP 参数未公开） | 增广收益为负 | 中 | C1 不依赖未知参数（不变性优先）；E-U6.3 以 D_pix 实测为准 |
+| **R28** | 工具判据误判引发连锁失败 | 单任务崩溃 | 中 | 每工具强制回退 + 连续失败计数熔断（连续 2 次失败 → 退化为纯 VLA 直出） |
+| **R29** | 降级链长期被触发（L1 常态） | 精度隐性下降 | 中 | E-U6.1 注入慢化后统计降级占比；占比 >20% 视为部署不达标 |
+| **R30** | N 未公布导致容量规划反复（R20 继承） | 部署返工 | 高 | 端口/分卡/档位全部参数化；启动脚本按 N 自动选档 |
+| **R31** | 步骤分语义若为连续量，代理指标 P3 需重定义 | 离线度量失效 | 中低 | M1 探针确认（F17-F20 复核）；工具化本身不依赖该假设 |
+| **R32** | 视频数据 1.2TB 存储/带宽压力 | 回放层不可行 | 中 | 只回放评测所需 episode 子集；LRU 缓存；按任务分片 |
+| **R33** | 指令改写未见过 → 工具选择错 | 泛化失败 | 中 | 工具策略以视觉几何为主、指令仅弱条件；E-U6.7 用留出改写做泛化测试 |
+| R15-R24 | 继承 U4/U5（R15-R19 U4；R20-R24 U5） | 同前 | — | 同前 |
+| R1-R14 | 继承 U2-U3 | 同前 | — | 同前 |
 
 ---
 
-## 7. U6 轮待办
+## 9. U7 轮待办
 
-1. **W1 原型 + E-U5.1/E-U5.2**（立即可启动：官方 codec 层可直接复用，F41）；
-2. E-U5.5 JPEG 域差量化（与 E-U4.1 同批）；E-U4.1 测距实测（继承，腕部保持 480×640，F40 修正）；
-3. §1.3 pivot 活跃度统计 → I12 语义反推 → W2 模式选择；
-4. W3 离线几何真值管线 + CEM 调参实验；
-5. F17-F20 复核（提测次数/时段规则——影响「实时上排行榜」（F36）的迭代评测策略）；M1 探针（新增并发探活项）。
+1. **TWIN-LOOP 骨架**（像素链 + 协议层 + 回放层）并跑通 32 任务；
+2. **EdgeExecutor 原型 + E-U6.1/E-U6.9**（含降级链与接缝连续性）；
+3. **TOOL-API v1**：`look_at`（含 E-U6.5 自检）、`servo_to`/`grasp`/`release`/`verify_goal` 判据（E-U6.6）；
+4. **增益标定跨任务复验**（E-U6.8）与 `TorsoCalib` 参数固化；
+5. **"何时扫视"判别式先验挖掘**（33k eps）+ E-U6.4；
+6. **E-U6.3 双侧像素域实验**（含 C1/C2）与 E-U5.5 的修正结案；
+7. **F17-F20 复核**（提测次数/超时/步骤分语义）→ 修正 P3 与风险 R31；
+8. **W1 与 W5 合并实现**（EDF 微批 + 降级链一套代码），产出提测版部署包。
 
 ---
 
-## 8. U5 一句话押注
+## 10. U6 一句话押注
 
-**本轮最值得押注的是 W1 FLEET-SERVE：官方 README（F38）白纸黑字要求 N 台机器人并发评测、端口数恰等于 N，而官方参考实现（F41①）自己就是事件循环里同步串行的——这个「官方埋的坎」让照抄模板的重模型选手在并发评测日必然延迟爆炸（p99≈N·τ）、轻选手显存爆仓（N 份拷贝），而「一份权重 + N 个轻端口 + 15ms 微批合批 + per-port 状态隔离」用纯工程手段（不碰模型、不碰训练、零未验证假设、可构造性分卡）同时拿下显存 1/N、延迟恒定平稳（F23 从防御对象变得分项）、GPU 余量喂饱 U4 的 APW 扫描三重收益——它是谱系里第一个「确定性来自官方条款本身」的 P0 杠杆。**
+**本轮最值得押注的是 W6 TOOL-API：数据已经把 `action.pivot` 判决为「躯干 yaw/pitch 指令」并给出可辨识的执行器增益（0.407 / 0.549），评测 API 因此允许我们在真机上改变躯干朝向——「主动视角」第一次成为可用、可验证、可归因的工具；把策略从连续轨迹模仿改造成「工具调用 + 离散检查点完成」，既对齐官方 100 分步骤分，又用测得几何而非外观记忆去吃「未见物品」类泛化，而 TWIN-LOOP 提供离线度量、EMBED-EXEC 提供截止期内的确定性交付——这是谱系中第一个由「官方未文档化能力 + 官方计分方式 + 官方数据集监督信号」三重事实同时支撑的差异化杠杆。**
 
-**当前方案最大风险**：W1 的吞吐可行性押在「$\tau_B$ 随 batch 次线性缩放 + 蒸馏把 $\tau_1$ 压到 ≤80ms」的组合上（R22）——若评测域 $\tau_1$ 压不到位且单卡 $u\ge1$，必须分卡（显存 ×M、运维复杂度上升）；缓解已构造性内建（P-F4 分卡出路 + E-U5.1 提前量化缩放曲线），且 W1 的延迟平稳性收益不依赖吞吐达标，最坏情形下仍是优于串行与 N 份拷贝的第三选择。
+**当前方案最大风险**：W6 的前提是**评测机器人腰部可动**（F51/F52 来自数据采集机），而评测机硬件配置未知（B18、R25）——若评测机为 1 DOF 腰或躯干指令无效，`look_at` 整条线作废，工具化只剩"几何伺服 + 夹爪事件"这一半；缓解已内建（E-U6.5 运行时自检 + 永久降级 + 腕部替代策略），且 TWIN-LOOP/EMBED-EXEC 两个 P0 独立成立、不依赖该前提。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# U5 轮想法区：UniBot 参赛创新点 · 灵感循环第 5 轮
+# U6 轮想法区：UniBot 参赛创新点 · 灵感循环第 6 轮
 
-**灵感词**：轮足机器人、强化学习训练、多机评测
-**谱系定位**：U1 立感知地基（SC2M）→ U2 立执行内核（I2/I9/I10）→ U3 元层审计与策略件（I12-I15、探针飞轮）→ U4 立感知几何层（VIGIL：软件激光雷达+锚点记忆+3D 伺服+状态机/APW）→ 本轮三个灵感词恰好合围一条 U1-U4 一直**无人认领的横轴**：评测与部署基础设施。「多机评测」被官方新条款（F38）实锤为硬约束，「轮足机器人」提供底盘-操作分时的方法论，「强化学习训练」把 VIGIL 几何补进奖励端。用户指令标注「第 1 轮」，但状态文件谱系 U1-U4 已完成、U4 §5 已列 U5 待办，按**第 5 轮深化**处理（延续而非推倒）。
+**灵感词**：仿真到现实、嵌入式系统、工具调用
+**谱系定位**：U1 立感知地基（SC2M）→ U2 立执行内核（I2/I9/I10）→ U3 元层审计与策略件（I12-I15、探针飞轮）→ U4 立感知几何层（VIGIL）→ U5 立基础设施杠杆（W1 FLEET-SERVE / W2 底盘纪律 / W3 几何奖励）。本轮三个词合围的，是 U1-U5 一条**始终无人认领的纵轴：把"不可见的真机评测"变成"可离线推演、可实时执行、可工具化分解"的系统**。状态文件谱系已到 U5，故按**第 6 轮深化**处理（延续而非推倒）。
 
 ---
 
-## 1. 本轮联网核查摘要（先核实、再研究 · 2026-12-12）
+## 0. 本轮先做的方向纠偏（避免把预算烧错地方）
+
+灵感词「嵌入式系统」最容易被误读成"把 VLA 塞进 G1 本体"。但官方流程写得很清楚（F36 第 5 步）：**模型由选手自行部署，评测系统通过网络远程接入我们的服务**。也就是说：
+
+- **本体算力不是我们的约束**——评测跑在我们的机器上，机器配置自选；
+- 那么"嵌入式"到底指什么？本轮给出的答案是三条**确实成立**的落点：
+  1. **我方部署栈的实时性/确定性**：官方会统计"每步响应延迟及其变异性"（F41 第 6 节、F38），这在工程上就是实时系统的 WCET 与抖动问题；
+  2. **CPU 边缘执行器**：几何伺服、夹爪状态机、限幅与指纹这类**确定性算法**根本不需要 GPU，把它们放在预分配内存、CPU 亲和、无锁队列的实时线程里，既降延迟又降方差；
+  3. **观测声明即资源分配**：官方协议里 `obs_delta_indices` 与 `image_resize` 是**我们填的表**，它同时决定网络载荷和我方 JPEG 解码 CPU 成本——这是一个必须被当作嵌入式资源问题来优化的接口旋钮，而不是照抄示例。
+- 顺带一条 G1 硬件事实（F57）：官方规格写明 G1 **基础算力只有 8 核 CPU**，GPU 需外接（"High Computing Power Module ... such as Orin"）；腰关节 G1 为 1 DOF / EDU 为 1+2 DOF。评测机器人配置未知 → 任何"依赖特定腰 DOF 数"的方案都必须带运行时自检。
+
+**纠偏结论**：本轮的「嵌入式」= **截止期驱动的实时执行栈（在我方机器上）**；「仿真到现实」= **用官方同源校验器 + 官方数据集搭出的赛事级数字孪生（不是通用物理仿真器）**；「工具调用」= **把未文档化的动作通道抽象成可验证的工具原语**。
+
+---
+
+## 1. 本轮联网核查摘要（先核实、再研究 · 检索日期 2026-12-12）
 
 | # | 本轮核实的一手事实 | 来源 |
 |---|---|---|
-| **F38** | **README §5 新增多机评测条款**（对比 U4 轮抓取版本为新段）：评测跨 **N 台测试机器人随机顺序**进行（N 另行公布），每台机器人对应一个固定端口，选手必须暴露 **N 个连续端口（8765 起，端口数恰等于 N）**；给出两种部署方式——每端口独立进程（N 份模型拷贝，重模型显存爆炸）vs **共享单模型自建分发**（官方点名两大风险：**并发**——不同端口可能同时被调用，须避免相互阻塞与延迟膨胀；**状态隔离**——每端口对应独立机器人的独立 episode，reset 与历史状态绝不共享） | github.com/unitreerobotics/unibot_submission README.md §5（本轮重抓全文 diff） |
-| **F41** | **参考实现 `policy/web_policy.py` 源码级事实**：① `PolicyService._on_connection` 中 `route(request)` 是**同步函数直接在 asyncio 事件循环里执行**——`get_action` 计算期间整个事件循环被阻塞，同进程多连接/多请求**完全串行**；② 图像走 **JPEG quality=95 + 4:4:4（subsampling=0）有损压缩**——线上观测与数据集原图存在系统性编码域差；③ 内置 `/healthz` liveness probe（官方可探活）；④ `PolicyService` 单实例单端口，无任何内置共享后端 | raw.githubusercontent.com/.../main/policy/web_policy.py（本轮全文） |
-| F36 | 官网挑战页：32 任务 / **32000 演示样本 / 169 数据小时**；任务卡显示「得分点（满分 100）」即步骤分满分 100；参赛 7 步流程——注册（邮件审批）→提交模型→**预约评测时段**→本地部署→平台自动连接真机→成功率/步骤分自动计算→**实时反映到排行榜** | unibot.unitree.com/challenges.html（本轮） |
-| F37 | 榜单页与运行记录页框架已上线但数据均显示「**即将发布 Coming Soon**」——截至 2026-12-12 **不存在可程序化核实的公开榜单**；首页愿景第 1 条「构建高质量真机数据与**多机评测集群**」 | unibot.unitree.com/{index,leaderboard,runs}.html（本轮） |
-| F39 | HF collection **32 个数据集全名单**（任务名即数据集名，全部 `G1_Dex1_*` 前缀），每任务 ~1k episodes（970–1530），合计 ≈32.7k；collection 更新 2026-09-11，各数据集更新 2026-10-14 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset（本轮） |
-| F40 | 官方 `example_policy.py`：示例堆叠图像 [-10,-5,-2,0]、状态 [-4,-2,0]；示例 `image_resize` 把腕部压到 **128×128**（对 L1 匹配精度不利，我方必须保持 480×640）；示例**未声明 cam_right_high**；`action.pivot` 全零也必发（再证 F25） | raw.githubusercontent.com/.../main/example/example_policy.py（本轮） |
-| F42 | Unitree B2-W 轮足机器狗官网页实锤：「轮足替换变形」「楼梯、斜坡、路障行进」「草地、石板路、碎石路穿越」——轮足方法论 = **运动形态按任务阶段切换**（移动用轮、精细操作停稳）；官网主导航含 UniBot 世界挑战赛入口 | unitree.com/cn/b2-w/（本轮） |
-| F43 | DuckDuckGo/Bing 搜索被反爬拦截；「榜首成功率 <30%」无法程序化核实，**H-0 维持弱先验**（延续 U3-U4 判定） | 本轮抓取失败记录 |
+| **F44** | 数据集为 **LeRobot v3.0**，`robot_type=unitree_g1`；32 个任务集合计 **33,276 episodes / 18,282,246 frames @30fps = 169.3 小时**（官网口径"32000 演示样本 / 169 数据小时"，本轮给出精确值）；每任务 969–1533 episodes | huggingface.co/datasets/unitreerobotics/G1_Dex1_*/meta/info.json（本轮全 32 个数据集遍历） |
+| **F45** | 相机命名映射：数据集视频键为 `observation.images.head_stereo_left / head_stereo_right / wrist_left / wrist_right`；评测 API 键为 `cam_left_high / cam_right_high / cam_left_wrist / cam_right_wrist` —— **一一对应**，训练与评测的相机拓扑相同 | meta/info.json `features` vs README §2 观测目录 |
+| **F46** | **官方公开了相机标定**（`meta/info.json → camera_params`）：头部双目 `camera_matrix_left/right`（fx≈238.6/236.0, cx≈302.5/316.0, cy≈265.6/267.2）、`dist_coeffs`(5)、`R`、**`T=[-46.42, 3.47, -3.96] mm`（基线≈46.4mm）**、`rectified=true`；腕部为 **RealSense D435**（color + ir1 + ir2，`distortion.inverse_brown_conrady`） | 同上 |
+| **F47** | **训练视频编码 = AV1 / yuv420p（4:2:0 色度下采样）/ 480×640 / 30fps**；而线上传输是 JPEG q95 **4:4:4**（F41）→ **训练侧与线上侧存在色度分辨率不对称**（U5 未察觉） | meta/info.json `features.*.info.video.*` |
+| **F48** | 数据集动作空间**远大于**评测 API：数据集有 `left_leg/right_leg(6)`、`lower_body(15)`、`waist_action_joint(3)`、`action_torso(6)`、`action_d435(6)`、`base_command(4)`、`gripper_controls(4)`；评测 API 只有 `pivot(7)` + 双臂 + 双夹爪 | meta/info.json `features` vs README §3 动作目录 |
+| **F49** | **`action.lower_body` 与 `observation.state.lower_body` 逐帧完全相等**（max\|Δ\|=0.0）；`observation.state.waist_state_joint` ≡ `lower_body[12:15]`（max\|Δ\|=0.0）；`lower_body[0:6]=left_leg`、`[6:12]=right_leg` → **15 维下半身是状态回显，不是独立指令通道** | 本轮 parquet 逐帧比对（PlugCharger/OrganizeTools） |
+| **F50** | **`action.pivot[0:3]` ≡ `action.base_command[0:3]`、`action.pivot[6]` ≡ `action.base_command[3]`（max\|Δ\|=0.0）** | 同上 |
+| **F51** | **pivot 语义判定（逐帧相关，OrganizeTools 40 eps / 36,961 帧）**：`pivot[3]` ↔ 躯干 yaw（`torso_act[5]` r=**0.781**、`waist[0]` r=**0.784**、D435 横向偏移 r=**0.818**）；`pivot[4]` ↔ 躯干 pitch（`torso_act[4]` r=**0.836**、`waist[2]` r=**0.822**、`d435_act[4]` r=**0.837**）；`pivot[5]` 恒 0 | 同上 |
+| **F52** | **执行器增益（系统辨识，一阶模型）**：`waist_yaw ≈ 0.407·pivot[3] − 0.023`（r=0.784）、`waist_pitch ≈ 0.549·pivot[4] + 0.123`（r=0.822）→ **发 0.15 实际只到 ≈0.205**；且 `action.waist_action_joint` ≠ `observation.state.waist_state_joint`（max\|Δ\|=0.027，典型跟踪误差） | 同上 |
+| **F53** | **专家主动扫视分布**：31/32 任务 pivot **逐帧恒定**（PlugCharger 40 eps 全为 `[0,0,0,0,0.15,0,0.74]`）；OrganizeTools 每 episode **躯干 yaw 幅度 P50=0.390 rad(22°)、P90=0.490 rad**，**pitch 幅度 P50=0.397 rad(23°)** | 同上 |
+| **F54** | **每任务 1 个 task_index，指令串是 5 条同义改写**（以 `@` 连接），所有 episode 共用同一串 → 语言鲁棒性是数据集的**显式设计维度**；评测时 `observation.language` 为单串 → 可能是未见改写 | meta/tasks.parquet + meta/episodes/chunk-000/file-000.parquet |
+| **F55** | 官方 `example_policy.py`：声明 **3 路相机**（`cam_left_high`/`cam_left_wrist`/`cam_right_wrist`，**无 `cam_right_high`**），各 `[-10,-5,-2,0]` → **每请求 12 张 JPEG**；`image_resize`：left_high→240×320、left_wrist→128×128、right_wrist 原生 480×640；`action_chunk_size=8`；**pivot 全零** | raw.githubusercontent.com/.../example/example_policy.py |
+| **F56** | **JPEG 编解码实测（本地，同 q95/4:4:4）**：480×640 平滑图 编码 1.60ms / **解码 1.35ms**、68KB/帧；噪声图 4.68/6.21ms、726KB/帧；4 帧解码 5.41ms；4:2:0 变体 49KB、解码 1.06ms | 本轮本地基准（Pillow/libjpeg-turbo） |
+| **F57** | G1 官方规格：**基础算力 8 核高性能 CPU**，GPU 需外接（Orin 等）；腰关节 G1=1 DOF / EDU=1+2 DOF；腰关节范围 Z±155°、X±30°、Y±30°；传感含 Depth Camera + 3D LiDAR | unitree.com/g1 |
+| **F58** | 榜单页与运行记录页仍为「**即将发布 Coming Soon**」（2026-12-12）；DuckDuckGo 返回 CAPTCHA、Bing 结果不相关；官网对 curl 被腾讯 EdgeOne WAF 拦截（webfetch 渲染通道可通）→ **H-0（榜首<30%）仍无法程序化核实，维持弱先验** | unibot.unitree.com/{leaderboard,runs}.html + 搜索失败记录 |
+| **F59** | 官方提交仓库极简（README×2 + example×4 + policy×2 + requirements），**无评测细则文档**；但 `example/example_env.py` 是**可复用的严格校验器**（metadata/动作形状/dtype/token 全检），`run_client.py` 是**评测端模拟器** —— 官方亲手给了我们"仿真评测台"的两个零件 | api.github.com/repos/unitreerobotics/unibot_submission/git/trees/main |
+| F38/F41/F36/F37/F39/F40/F42 | U5 已核实，**本轮逐条复验无变化**（多机 N 端口条款、参考实现事件循环内同步推理、官网 7 步流程、榜单未发布、32 任务清单、示例实现、轮足方法论） | 同 U5 来源 |
 
-**F38+F41 是本轮最重要的核实**：官方把「多机评测」从愿景（F37）写成了**硬性接口条款**（N 端口、并发、状态隔离），而官方参考实现自己**恰好是串行阻塞的**（F41①）——照抄模板部署的选手在 N 机并发评测时延迟会 N 倍放大，直接撞上 F23「延迟及其变异性」可信度指标。这是一个官方亲手埋给全体选手的结构性坎。
+**本轮最重要的三个事实**：**F51+F52+F53**（pivot 是躯干 yaw/pitch 指令，且有可辨识的增益，专家会主动扫视）、**F47+F56**（训练/线上像素域不对称 + 编解码成本可测）、**F59**（官方同源校验器可复用 → 数字孪生的真值锚已就位）。
 
 ---
 
 ## 2. 三个灵感词的交叉分析（直觉与动机）
 
-**词 1「多机评测」（本轮主轴）**。F38 把它变成接口工程问题：N 未知、并发活跃、端口数必须恰等 N。三种部署姿态的真实代价：
+### 2.1 「仿真到现实」：不造通用物理仿真器，造**赛事级数字孪生**
 
-- **A 照抄参考实现**（单进程串行）：N 机同时评测时，第 i 个到达的请求要等前 (i-1) 个算完——p99 延迟 ≈ N·τ_infer。N=8、τ=100ms → **800ms**，F23 延迟指标崩盘，且延迟方差随机器人相位漂移剧烈震荡（「延迟及其变异性」双双恶化）；
-- **B 每端口 N 份模型**（官方推荐的「最稳健」）：延迟最好，但显存 ×N。UnifoLM-VLA-Base 级模型 bf16 数 GB 到数十 GB，N=8 时单卡 80GB 大概率放不下；N 未公布 → 显存规划盲目；
-- **C 共享单模型 + 合批后端**（本轮提案 FLEET-SERVE）：一份权重，N 个轻量端口，请求进**微批窗口合批**、单次前向算 B 个 episode。代价是每请求多一个 ≤15ms 的窗口延迟，换来：显存 1/N、延迟**恒定平稳**（不再随相位震荡）、GPU 利用率喂饱 U4 的 APW 扫描。
+绝大多数"sim2real"思路在机器人赛场上会滑向 Isaac/MuJoCo + G1 资产重建物理仿真。本轮判定**这条路应当剪掉**，理由有三：(a) 投入巨大且与真机评测相关性弱；(b) 桌面操作的成败主导因素是**几何对准 + 物体状态**，而非接触动力学精度；(c) 我们的真正痛点不是"没有仿真"，而是**"没有提测名额"**——官方流程要邮件审批 + 预约时段（F36），迭代预算极稀缺。
 
-关键洞察：合批的第一收益不是「更快」，而是「**更稳**」——串行队列的延迟在 τ 到 N·τ 之间随相位漂移，合批后每请求延迟恒为 τ_win+τ_batch(B)，方差坍缩。F23 的可信度评分恰恰同时看「延迟水平」与「变异性」——**合批把 F23 从防御对象变成得分项**。这是纯工程、零模型风险、且所有重模型选手都绕不开的一关。
+于是「仿真到现实」被重新定义为：**用官方数据集 + 官方校验器 + 官方协议，重建一个"评测协议的数字孪生"，把每一次真机提测之前能做的选择全部前置到离线**。三层结构：
 
-**词 2「轮足机器人」**。F42 佐证轮足的本质方法论：**形态切换服务任务阶段**——移动阶段用轮（快、糙、无所谓精度），操作阶段停稳（慢、精、不移动）。G1 没有轮，但 F32/F40 反复出现一条被所有选手当噪声的通道：`lower_body[15]` + `action.pivot[7]`——这就是 G1 的「底盘」。U4 已有 pivot_3..5 ↔ `action_d435`（主动扫视）假设（I12 待确认）。轮足灵感给出的增量是一条**纪律**而非新动作：
+- **像素层孪生**：训练侧是 AV1 4:2:0 解码（F47），线上侧是 JPEG q95 4:4:4（F41）。U5 的 E-U5.5 只模拟了线上侧，**这是上一轮实验设计的偏差**（本轮记为教训 F60）。正确做法是把**两侧都建模**，并提出"色度分辨率补偿算子"把训练域对齐到线上域；
+- **协议层孪生**：N 端口并发（F38）、chunk 执行语义（README §3：返回 K 步，依次执行完才再次调用）、`reset()` 的 episode 边界、`obs_delta_indices` 的历史填充规则（历史不足时用首帧填充）、`image_resize` 由**评测端**用 cv2.resize 双线性完成（README §2）——这些全部可以在本地精确复刻；
+- **回放层孪生**：LeRobot 数据集自带全量观测（4 路视频 + 全状态）与全量专家动作 → 可以把"我们的策略"挂到录制的观测序列上，做**反事实回放**（观测来自专家轨迹，动作来自我们的策略）。
 
-- **底盘-操作分时**：EXEC 态底盘冻结（pivot 不主动改动），MAP/RECON 态才允许底盘动作，且底盘动作必须落在专家 pivot 分位包络内（与 I14 指纹防御同构）；
-- **更尖锐的推论（F40 反推）**：官方示例发**全零 pivot**。若数据集专家的 pivot 非零，发零本身就是一个**分布外动作**——32 项任务里凡是专家用身体配平/移动/扫视的任务，全零 pivot 都在系统性对抗专家意图。我方 pivot 策略 = 在 I12 语义确认前**模仿专家**（数据集 pivot 分布的 chunk 级统计量替换零），零发明、零风险，却是从「照抄示例」到「读懂数据」的分水岭。
+必须清醒的一点：**回放是开环代理**，闭环误差会累积。所以数字孪生的定位不是"预测成功率"，而是**排序器**——在多个候选（模型权重、伺服参数、观测声明、工具组合）之间做相对选择。其有效性靠"与真机的秩相关"校准，而不是绝对值。
 
-**词 3「强化学习训练」**。U2 已立 SPARM+GRPO 主线，本轮不做算法更换（显式剪枝：换 RL 算法是同质化红海），做三个增量：
+### 2.2 「嵌入式系统」：把评测协议当作**硬实时调度问题**
 
-1. **几何进奖励（G-in-R，第四条几何通道）**：U4 已把 VIGIL 几何用于动作端（伺服）、观测端（ρ_geo 进度）、决策端（状态机触发），独缺奖励端。SPARM 阶段奖励加米制项 $r^{geo}_t=\beta\max(0, d_{t-1}-d_t)$（EE-锚点 3D 距离缩减量）。动机：视频进度头是学习出来的，可被纹理/外观捷径欺骗（reward hacking 风险 R2），而**米制距离是物理量，骗不了**——几何奖励是进度头的防伪校验码。训练侧零推理负担：32k episodes 离线批算（VGGT 教师可选），评测时不跑；
-2. **伺服参数数据驱动化**：U4 手写的 λ/死区/门控阈值用 CEM 在回放域上自动调优（目标=E-U4.2 判据），把「手艺」变「搜索」；
-3. **回放域并行 RL 的方法论类比**：轮足社区的 IsaacLab 式大规模并行 RL，搬到我们这里 = 32 任务×1k eps 的回放域并行 GRPO——E-U2.1 回放域已建，本轮只是把它的用途从「评测」扩展到「训练」。
+评测协议有三个被忽视的实时性质：
 
-**交汇命题**：三个灵感词在「**评测即约束**」上合流——官方用 N 机并发（F38）定义了基础设施门槛，用 JPEG 编码（F41②）定义了观测域差，用 pivot 通道（F40）定义了底盘接口；我方对策分别对应 W1（合批后端）、W2（底盘纪律）、W3（几何奖励）。三者都不碰模型主干、都有干净降级路径，且互不冲突可并行推进。
+1. **chunk 语义**：一次 `get_action` 返回 K 步，评测端**全部执行完**才再次调用。若 K=8、30Hz，则调用节奏 ≈ **267ms**，我们必须在 267ms 内交付下一个 chunk，否则机器人**停顿**。注意：停顿不改变"机器人做了几步"，但会拖长 episode、并被计入官方统计的延迟分布。
+2. **参考实现把推理放在 asyncio 事件循环里同步执行**（F41①）→ 单请求就把整个服务阻塞；N 端口并发下 p99 ≈ N·τ。U5 的 W1 解决了吞吐与显存，本轮补上它没解决的两件事：**① 推理没在截止期内怎么办（降级链）② 观测声明的成本是多少（资源旋钮）**。
+3. **每步延迟及其变异性会被统计并可能与结果并列展示**（F41 第 6 节）→ 抖动的代价和均值一样真实。确定性来自：预分配缓冲（热路径零 malloc）、CPU 亲和、固定线程优先级、批窗口固定上界、以及**降级动作的硬上界**。
+
+由此得到一条反直觉但可验证的设计原则：**"迟到的 chunk"应该表现为"安全的停顿"，而不是"动作跳变"**。做法是给相邻 chunk 加**接缝连续性约束**：下一 chunk 的首步与上一 chunk 的末步的差 ≤ ε，于是即使下一个 chunk 迟到 200ms，机械臂也只是"停住再继续"，而不是跳到一个新位姿。这一条把延迟问题转成了轨迹质量问题，属于典型的嵌入式思维（不追求快，追求**失效方式可预测**）。
+
+### 2.3 「工具调用」：把**未文档化的动作通道**变成可验证原语
+
+U1-U5 一直把 `action.pivot` 当"未知语义、可能全零即可"的通道（F32/F40/F55）。本轮数据直接把它判了刑（F50/F51）：
+
+| pivot 维 | 判定 | 证据 |
+|---|---|---|
+| pivot[0:3] | 底盘平移指令 ≡ `base_command[0:3]` | max\|Δ\|=0.0 |
+| pivot[3] | **躯干 yaw 指令** | r=0.78~0.82 对躯干 yaw/腰 yaw/D435 横向偏移 |
+| pivot[4] | **躯干 pitch 指令** | r=0.82~0.84 对躯干 pitch/腰 pitch/D435 pitch |
+| pivot[5] | 恒 0（未使用） | 全 32 任务 std=0 |
+| pivot[6] | ≡ `base_command[3]`，≈0.74 恒定（疑似基座高度/模式参数，语义待确认） | max\|Δ\|=0.0，std 0.003~0.012 |
+
+**这意味着评测 API 允许我们在真机上改变躯干朝向，也就是改变所有相机的视角**。U4 的 VIGIL 一直把"主动扫视（APW）"压在"语义未确认"的冻结区里，本轮可以解冻，而且**数据集自带监督信号**：OrganizeTools 的专家每 episode 扫视 yaw 22°、pitch 23°（F53），31/32 任务专家一动不动——"何时该扫视"完全可以从数据里反推。
+
+再叠加一条被忽略的事实：**`observation.state.lower_body[12:15]` 就是腰部关节状态**（F49），也就是说**躯干当前姿态在评测时是可观测的** → 闭环的 `look_at` 控制器完全可实现：发指令 → 读腰部关节 → 判断是否到位 → 再发修正。
+
+于是"工具调用"在本赛道的正确形态不是 LLM 调 API，而是：**把动作空间拆成一组"带完成判据的原语"，策略只负责选择与衔接原语，原语内部用闭环几何/状态伺服执行**。工具集（初步）：
+
+| 工具 | 展开为 | 完成判据 | 失败回退 |
+|---|---|---|---|
+| `look_at(dyaw,dpitch)` | pivot[3:4] 指令（经增益标定） | 腰部关节状态到达目标带 | 超时则保持当前姿态并标记不可用 |
+| `servo_to(anchor, ee)` | 臂关节/末端位姿 | 锚点-末端距离 < ε | 退回上一稳定位姿 |
+| `grasp(anchor)` | 末端位姿 + 夹爪闭合 | 夹爪开度收敛 + 末端微位移 | 松爪并重规划 |
+| `release()` | 夹爪张开 | 开度达阈值 | 保持夹持 |
+| `base_nudge(v)` | pivot[0:3] | 视觉特征位移达预期 | 归零 |
+| `verify_goal()` | 纯观测 | 子目标几何一致 | 继续原计划 |
+
+工具化的三个实质收益：
+
+1. **泛化**：工具依赖**测得的几何**，不依赖学习到的外观 → 对"未见物品"这一类泛化场景天然更稳（5 类泛化场景里的硬骨头）；
+2. **计分对齐**：官方是"得分点（满分 100）"的**离散检查点**计分（F36），工具的完成判据与检查点天然同构 → 优化目标从"像专家"切换为"完成更多检查点"；
+3. **可归因**：提测名额稀缺，必须知道"是哪一步、哪个工具失败"。工具化让每次动作都带归因标签，这是把有限真机试错变成**可累积信息**的唯一办法。
+
+### 2.4 交汇命题：**"离线度量 → 实时执行 → 工具分解"三层闭环**
+
+三个词不是并列，而是有依赖方向的链：
+
+- **TOOL-API（工具层）** 提供**可分解、可验证、可归因**的动作语义；
+- **TWIN-LOOP（孪生层）** 提供**离线度量**，使工具组合、伺服参数、观测声明可以在不消耗真机名额的前提下被排序选择；
+- **EMBED-EXEC（执行层）** 提供**截止期内的确定性交付**，让工具调用在 N 端口并发下仍然平稳。
+
+没有孪生，工具层无法选型；没有执行层，工具层在真机上会被延迟抖动打碎；没有工具层，前两层只是在优化一个"模仿得像"的分数，而官方计分是离散的。
 
 ---
 
-## 3. 本轮关键结构性发现
+## 3. 本轮关键结构性发现（带数字）
 
-1. **参考实现的串行陷阱（F41①）**：官方模板在事件循环里同步执行 `get_action`——这不仅是多端口问题，**单端口**长推理也会阻塞 keepalive/后续请求处理。我方实现必须：推理进独立进程/线程池（`run_in_executor` 或子进程+队列），事件循环只做收发。这是 M1 探针之外又一个「模板不能照抄」的实证。
-2. **JPEG 编码域差（F41②）**：线上观测 = JPEG q95/4:4:4 压缩后的图像，数据集 = 原图。影响链：VLA 输入域差（训练加 JPEG 增广即可）；VIGIL 立体匹配亚像素精度（块效应 8×8、q95 高质量，估计影响 0.1-0.3px 视差 → L0 的 8mm@0.6m 预算可能退到 ~10mm 级，**待 E-U5.5 实测**）；L1 特征匹配对压缩相对鲁棒（描述子常识，待实测确认）。**这是 U4 误差预算表没有的隐藏项**——免费的真实域差模拟器：增广管线里加一个 JPEG 往返算子，比拍脑袋的光照增广更贴近评测真分布。
-3. **榜单未出，瓶颈从条款反推**（F37/F43）：无头部方案可分析；但 F38 的 N 端口并发条款本身就是官方替我们标注的结构性瓶颈——重模型选手（显存放不下 N 份）与轻选手（不会写并发后端）都会在这里丢分。
+1. **动作通道"信息坍缩"**（F48/F49/F50）：数据集动作空间 ≈ 50 维，评测 API 只有 ~21 维，且 15 维下半身是状态回显。**这说明数据集的动作分布不能直接照搬到评测接口**——任何"在数据集上训一个 50 维动作头"的方案在评测时无法表达。这是 U1-U5 未曾明说的一条**接口-数据错配**。
+2. **官方示例在 31/32 任务上 pivot 全零是分布外动作**（F53/F55）：专家恒为 `[...,0.15,...,0.74]`，示例发全零 → B15 从"可疑"升级为**确证**（B16）。不过要注意：由于 pivot[3:5] 是躯干指令，全零 = "命令躯干 pitch 回 0"，会把手臂高度基准改变 → 对需要桌面作业的任务，姿态变化会直接改变可达域。
+3. **指令的 5 改写结构**（F54）：数据集刻意做了语言扩增，评测给的是其中一条或新改写 → **策略不能依赖对指令字符串的精确解析**；工具层必须以视觉几何为主判据，指令只作弱条件。
+4. **运动学基线**（本轮实测）：PlugCharger 左末端每帧位移 P50=0.48mm、P90=4.03mm、最大 24.1mm（P50 速度 0.015 m/s）；OrganizeTools P50=2.94mm/帧（0.088 m/s）；`\|cmd_ee − state_ee\|` P50=10.7mm、P95=26.9mm（存在稳定的跟踪滞后）；episode 时长中位数 466 帧(15.6s) / 915 帧(30.5s) → **K=8 时每 episode 约 58~115 次调用**，这是延迟统计的样本量，也是"慢"的代价被稀释的地方。
+5. **接口成本已经可量化**（F56）：解码 1.35ms/帧（480×640 平滑图）→ 官方示例的 12 帧/请求 ≈ 16ms CPU + ≈0.8MB 载荷；我们若要 4 路相机 ×2 帧 = 8 帧 ≈ 11ms + 0.55MB。**观测声明是延迟预算的第一顺位旋钮**，且它由我们自己填表（F55）。
 
 ---
 
@@ -711,53 +752,62 @@ $\theta_{servo}=\{\lambda,\delta,w_{decay},\text{门控阈}\}$（U4 手写 → �
 
 | 组件 | 本轮修改 |
 |---|---|
-| **I1/I9 接口层** | **新增 W1 FLEET-SERVE**：N 端口轻量 WS 端点 + 共享推理后端（微批合批）+ per-port EpisodeState 隔离 + supervisor 故障隔离 + /healthz 对齐；事件循环与推理解耦（F41① 修复） |
-| I4 伺服 | λ/死区/门控由 W3-CEM 自动调参取代手写（回放域优化，E-U4.2 升级为自动搜索） |
-| I10 SPARM | **G-in-R**：奖励加 $r^{geo}$ 项（米制锚点距离缩减），离线管线从 32k episodes 批算几何真值 |
-| I11 CIDE/增广 | 增广管线新增 **JPEG q95/4:4:4 往返算子**（F41② 仿真评测域）；多机自标定扰动采样（N 机器外参分布先验） |
-| I12 pivot 挖掘 | 升级为 W2：语义确认前 pivot 通道「专家统计量模仿」（替换官方示例的全零）；确认后解锁 RECON 主动扫视 |
-| V3 状态机 | 新增底盘分时纪律（EXEC 冻结 / MAP·RECON 允许专家包络内底盘动作） |
-| I13 探针 | M1 新增：并发探活（模拟 N 端口同时握手）、/healthz 行为确认、JPEG 域差量化 |
-| I14 指纹 | pivot 模仿策略纳入指纹库重建范围（与 U4 伺服联合分布同思路） |
-
-**不修改**：I2/I5/I6/I8/I15、VIGIL V1/V2 几何主体、GRPO/蒸馏主线（W3 只是给它们加奖励项与调参手段）。
+| **W1 FLEET-SERVE** | 保留架构；微批窗口改为**截止期优先队列（EDF）**：批内按 deadline 排序，超时立即单独发；新增"截止期未达 → 降级链" |
+| **W2 底盘纪律** | **方向修正**：原"专家统计量模仿"降级为**常量回退**（31/32 任务的正确做法其实是照抄专家常量 `[0,0,0,0,0.15,0,0.74]` 而非全零）；新增**主动 look_at 工具**（仅在目标离视野/被遮挡时启用），且必须过增益标定 |
+| **W3 G-in-R** | 继承；几何真值管线改为在 TWIN-LOOP 的回放层上批量跑（F46 标定已就位，深度真值更准） |
+| **U4 VIGIL** | 几何主体不变；**离线验证解冻**（TWIN-LOOP 有真实图像 + 官方标定，不必等 M1 探针）；在线集成仍冻结至 M1（新增理由：评测机配置未知，需先确认 waist 可观测/可动） |
+| **U2 执行内核（I2/I9/I10）** | I2 进度估计由"视频进度头"扩展为"**工具完成判据 + 几何进度**"双通道；I9 接口层新增工具层抽象；I10 奖励端接入工具级稀疏奖励 |
+| **U3 策略件（I12-I15）** | **I12 pivot 语义问题本轮结案**（F51/F52，附增益模型）；I12 改名为"躯干/底盘执行器标定"，职责从"语义猜测"变为"增益标定 + 运行时自检"；I13 探针新增"躯干指令可用性探测"（评测机器人可能是 1 DOF 腰，F57）；I14 指纹保留（工具化后指纹对象从"整段动作"改为"工具调用序列"） |
+| **新增 W4** | **TWIN-LOOP**：像素/协议/回放三层数字孪生 + 离线代理指标 + 与真机的秩相关校准 |
+| **新增 W5** | **EMBED-EXEC**：CPU 实时边缘执行器 + GPU 批推理提议者 + EDF 截止期调度 + 降级链 + chunk 接缝连续性约束 + 观测声明预算模型 |
+| **新增 W6** | **TOOL-API**：6 个工具原语 + 完成判据 + 回退 + 工具调用策略层 + 与离散步骤分的对齐 |
+| **新增 F60（教训）** | U5 的 E-U5.5 只模拟线上 JPEG 域、忽略训练侧 AV1 4:2:0 → 域差建模不完整，本轮修正为双侧建模 |
 
 ---
 
-## 5. 瓶颈假设更新（H-2 v5）
+## 5. 瓶颈假设更新（H-2 v6）
 
 | 编号 | 更新 |
 |---|---|
-| **B6 延迟可信度（扩展）** | 新维度：**并发延迟膨胀**（F38+ F41①）——N 机评测下串行实现 p99≈N·τ；W1 构造性消除 |
-| **B14（新）接口编码域差** | 线上 JPEG q95/4:4:4 vs 数据集原图（F41②）——影响 VLA 输入与 VIGIL 亚像素精度两条链；增广+实测双管齐下 |
-| **B15（新）底盘通道分布外风险** | 官方示例全零 pivot 若偏离专家分布（F40），在身体配平类任务上系统性扣分；W2 专家模仿消除 |
-| B13 深度歧义 | 维持 U4（VIGIL 3D 锚点伺服主攻） |
-| B1/B2/B4 | 维持 U4（VIGIL 三级打击） |
-| B3/B5/B7-B12 | 维持 U3-U4 |
+| **B16（新·确证）** | 官方示例的 pivot 全零在 31/32 任务上是分布外（专家恒 `[0,0,0,0,0.15,0,0.74]`）；且 pivot[3:5] 是躯干指令 → 全零会改变姿态基准与可达域 |
+| **B17（新）** | 接口-数据错配：数据集 ~50 维动作 vs 评测 API ~21 维有效通道（下半身为状态回显）→ 直接在数据集上训动作头会浪费容量甚至学到不可表达的行为 |
+| **B18（新）** | 评测机器人硬件配置未知（腰 DOF 1 vs 3、GPU 有无、相机外参个体差异）→ 任何依赖特定硬件能力的策略必须带运行时自检与优雅降级 |
+| **B19（新）** | 回放域代理指标与真机的秩相关未经验证 → TWIN-LOOP 只能当排序器，不能当预测器 |
+| **B14（升级）** | 编码域差从"只有 JPEG"升级为"**训练 AV1 4:2:0 vs 线上 JPEG 4:4:4 的色度不对称 + 双线性 resize**" |
+| **B15（升级）** | 底盘通道风险升级为 B16；新增"躯干指令可用性"子风险 |
+| **B13 深度歧义** | 维持 U4；本轮补强：F46 已公开双目外参（基线 46.4mm，已校正），离线深度真值精度大幅提升（不再是假设） |
+| **B6 延迟可信度** | 扩展：新增"截止期未达"与"chunk 接缝跳变"两个子项 |
+| B1-B5/B7-B13 | 维持 U3-U4 |
 
 ---
 
-## 6. 剪枝与留枝（U5 版）
+## 6. 剪枝与留枝（U6 版）
 
-- **新增 W1（FLEET-SERVE 并发后端）/ W2（底盘-操作分时纪律）/ W3（G-in-R 几何奖励 + CEM 调参）**；W1 定 P0（提测前必须完成，否则 N 机评测本身会失分）、W2 P1、W3 P1（随 GRPO 微调窗口）；
-- **显式剪枝**：①低层 RL 控制器（步态/全身 RL）——接口在动作语义层收 joint/ee/pivot 目标，低层控制在评测端黑盒执行，选手 RL 无处插入，灵感词不盲从；②换 RL 算法（PPO→别的什么）——同质化红海、且无回放域增益证据；③VGGT 在线化——维持 U4 剪枝（APW 预算不符）；
-- **降格**：U4 VIGIL 的工程投入限制继续有效（M1 探针前不进在线集成）；本轮 W1 是**例外**——它不依赖任何未验证假设（N 端口是官方白纸黑字），可立即开工；
-- 其余组件维持 U4 定位。
-
----
-
-## 7. U6 轮待办
-
-1. **W1 FLEET-SERVE 原型与 E-U5.1 并发压测**（本轮后立即可启动：本地 N 端口模拟 + 回放观测流）；
-2. E-U5.5 JPEG 域差量化（与 E-U4.1 测距实测同批做：同一批锚点测量，原图 vs JPEG 往返对比）；
-3. E-U4.1 测距误差实测（U4 待办继承，叠加 F40 修正：腕部保持 480×640）；
-4. I12 pivot 语义反推 + W2 专家 pivot 统计量提取（32 任务全名单已到手，F39）；
-5. W3 离线几何真值管线（32k episodes 批算锚点距离序列）与 CEM 调参实验；
-6. F17-F20 复核与 I10/I9 参数校准（继承）；M1 探针执行（继承，新增并发探活项）。
+- **新增留枝**：W4 TWIN-LOOP（P0，离线可开）、W5 EMBED-EXEC（P0，提测前必做）、W6 TOOL-API（P0/P1，核心差异化）。
+- **显式剪枝**：
+  1. **通用物理仿真器（Isaac/MuJoCo + G1 资产）**——投入产出比极低，且与"离散检查点计分"的相关性弱；由数据驱动孪生替代；
+  2. **把 VLA 部署到 G1 本体**——官方流程是选手自部署，本体算力不是约束（F36 + F57）；
+  3. **在数据集 50 维动作空间上直接训动作头**——B17 判定不可表达；
+  4. **对指令字符串做精确解析/槽位填充**——F54 表明评测指令是同义改写甚至新改写；
+  5. **换 RL 算法 / 自研 VLA 架构**——维持 U3 剪枝。
+- **降格**：U4 VIGIL 的**在线**集成仍冻结至 M1；**离线**验证解冻（TWIN-LOOP 自带真实图像与标定）；W3 仍为 P1。
 
 ---
 
-## 8. U5 一句话押注
+## 7. U7 轮待办
 
-**本轮最值得押注的是 W1 FLEET-SERVE：官方 README（F38）白纸黑字要求 N 台机器人并发评测、端口数恰等于 N，而官方参考实现（F41①）自己就是事件循环里同步串行的——这个「官方埋的坎」让照抄模板的重模型选手在并发评测日必然延迟爆炸、轻选手显存爆仓，而一份权重 + N 个轻端口 + 15ms 微批合批的后端，用纯工程手段（不碰模型、不碰训练、零未验证假设）同时拿到显存 1/N、延迟恒定平稳（把 F23 从防御对象变成得分项）、GPU 余量喂饱 U4 的 APW 扫描三重收益——它是本轮唯一「确定性来自官方条款本身」的杠杆。**
+1. **TWIN-LOOP 骨架落地**：像素域算子链（AV1 4:2:0 → 可选色度补偿 → cv2 双线性 resize → JPEG q95 4:4:4）+ 官方 `example_env.py` 校验器复用 + 回放层驱动器；
+2. **E-U6.2 离线代理指标**与"真机秩相关"校准协议（每轮真机提测后回灌校准样本）；
+3. **EMBED-EXEC 原型**：CPU 实时执行器（预分配 + 亲和 + EDF）+ 降级链 + 接缝连续性约束；E-U6.1 并发/截止期压测；
+4. **TOOL-API v1**：`look_at` 闭环控制器（含增益标定与"评测机器人不可用"探测）、`servo_to`/`grasp`/`release`/`verify_goal` 的完成判据；
+5. **"何时扫视"的数据挖掘**：从 32 任务专家 torso 轨迹反推触发条件（目标离视野/遮挡/多目标扫描），作为工具调用的策略先验；
+6. **I12 收尾**：增益模型跨任务一致性检查（32 任务 × pivot 语义复验）、评测机自检协议写入 M1；
+7. **F17-F20 复核**（提测次数/时段/超时）与 **E-U5.5 修正为双侧像素域实验**（含色度补偿算子）；
+8. **W1 FLEET-SERVE 与 EMBED-EXEC 的合并实现**（EDF 微批 + 降级链一套代码）。
+
+---
+
+## 8. U6 一句话押注
+
+**本轮最值得押注的是 W6 TOOL-API：数据已经把 `action.pivot` 的语义判决为「躯干 yaw/pitch 指令」并给出可辨识的执行器增益（0.407 / 0.549），而评测 API 允许我们在真机上改变躯干朝向——于是「主动视角」第一次成为一项可用、可验证、可归因的工具；把策略从连续轨迹模仿改造成「工具调用 + 离散检查点完成」，既对齐官方的 100 分步骤分，又用测得的几何而非外观记忆去吃「未见物品」类泛化，而 TWIN-LOOP 提供离线度量、EMBED-EXEC 提供截止期内的确定性交付——这是谱系中第一个「由官方未文档化能力 + 官方计分方式 + 官方数据集监督信号」三重事实同时支撑的差异化杠杆。**
 <!-- IDEA:END -->
