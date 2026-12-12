@@ -466,6 +466,7 @@ def _validate_prompt(prompt: PromptConfig) -> None:
 def _validate_structured(cfg: Config) -> None:
     if cfg.extra_notes is None:
         raise ValueError("extra_notes")
+    _reject_non_text(cfg.extra_notes, "extra_notes")
     if cfg.workspace is None:
         raise ValueError("workspace")
     if isinstance(cfg.workspace, (list, dict)):
@@ -529,7 +530,7 @@ def _parse_workspace(value: Any) -> str:
              A stripped string representing the workspace path.
 
     """
-    if isinstance(value, (list, dict)):
-        raise ValueError("workspace")
     _reject_non_text(value, "workspace")
+    if isinstance(value, (list, dict)):
+         raise ValueError("workspace")
     return str(value).strip()
