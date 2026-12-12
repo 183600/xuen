@@ -605,6 +605,8 @@ jobs:
               echo "[pre-test] exit=$PTEC（通过/无可识别测试/依赖不可用/超时），放行" ;;
             *)
               echo "[pre-test] 测试失败(exit=$PTEC) → 推送当前状态并提前结束本 job"
+              rm -f CHANGES_SUMMARY.md COMPLETED.md OPTIMIZATION_COMPLETE.md
+              find . -maxdepth 1 -type d -name '*parameter=filePath*' -exec rm -rf {} +
               git add -A
               git commit -m "auto: pre-opencode test gate failed (docs, exit=$PTEC)" \
                 || echo "[pre-test] 没有新内容可提交"
@@ -627,6 +629,9 @@ jobs:
           git checkout HEAD -- .github 2>/dev/null || true
           git clean -fdq .github 2>/dev/null || true
           rm -f .opencode_issues.md
+          # “描述进行了哪些修改”的报告类 md 与 agent 畸形临时文件一律不入库
+          rm -f CHANGES_SUMMARY.md COMPLETED.md OPTIMIZATION_COMPLETE.md
+          find . -maxdepth 1 -type d -name '*parameter=filePath*' -exec rm -rf {} +
           git add -A || true
           if git diff --cached --quiet; then
             echo "[docs] 没有可提交的改动"
