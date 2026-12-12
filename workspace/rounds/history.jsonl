@@ -9479,3 +9479,4 @@
 {"event": "verdict", "id": "20261212-193603-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-12 19:36:34"}
 {"event": "candidate", "id": "20261212-200901-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-12 20:09:01"}
 {"event": "verdict", "id": "20261212-200901-r1", "round": 1, "verifier": "ai", "score": 7.5, "result": "adopted", "reason": "AI 评分 7.5（阈值 7）", "ts": "2026-12-12 20:10:07"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-12 20:45:53"}
