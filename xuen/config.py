@@ -528,7 +528,7 @@ def _parse_workspace(value: Any) -> str:
      Returns:
              A stripped string representing the workspace path.
 
-    """
-    if isinstance(value, (list, dict)):
+     """
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
          raise ValueError("workspace")
     return str(value).strip()

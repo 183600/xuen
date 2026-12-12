@@ -4,335 +4,407 @@
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# U10 轮产物区：UniBot 参赛创新点清单 v10
+# U11 轮产物区：UniBot 参赛创新点清单 v11
 
-## 0. 方案概览 v10
+## 0. 方案概览 v11
 
-### 名称：**PROGRESS-UNIBOT v10 · W10 ACCORD**
+### 名称：**PROGRESS-UNIBOT v11 · W11 CAUSAL-BC-AUDIT**
 
-主干不变：UnifoLM-VLA-Base 底座（F67）+ U2 执行内核 + U3 策略件 + U4 VIGIL + U5 W1/W2/W3 + U6 纵轴三件套（W4/W5/W6）+ U7 内容层（W7/T2/SPEC-EXEC v2）+ U8 现场时段层（W8 LIVE-ADAPT）+ U9 认证盾（W9 CERT-GRASP）。杠杆由十五升为**十六**：
+主干不变：UnifoLM-VLA-Base 底座（F67）+ U2 执行内核 + U3 策略件 + U4 VIGIL + U5 W1/W2/W3 + U6 纵轴三件套（W4/W5/W6）+ U7 内容层（W7/T2/SPEC-EXEC v2）+ U8 现场时段层（W8 LIVE-ADAPT）+ U9 认证盾（W9 CERT-GRASP）+ U10 证据层（W10 ACCORD：X1 DCA + X2 HEIR + X3 S-ALIGN）。杠杆由十六升为**十七**：
 
 | 杠杆 | 名称 | 状态 | 一句话 |
 |---|---|---|---|
 | L1-L7 | 标注 / 接口 / 现场 / 奖励 / 数据 / 策略 / 感知几何 | 继承 | U1-U4 定义 |
-| L8 / L8' | W1 FLEET-SERVE / W2 底盘纪律 | 继承（W2 含 e_t(v) 速度档标定表） | 一份权重 N 端口 / 照抄专家常量 |
+| L8 / L8' | W1 FLEET-SERVE / W2 底盘纪律 | 继承 | 一份权重 N 端口 / 照抄专家常量 |
 | L9 | W4 TWIN-LOOP v2 | 继承 | 三层孪生 + 生成档（P2） |
 | L10 | W5 SPEC-EXEC v2.2 | 继承 | 窗口投机 + 期望验证（L0.5 触发 + 证书违约） |
 | L11 | W6 TOOL-API | 继承 | chunk 下发前过 G2 证书；approach 读 G1 候选 |
-| L12 | W7 OBJECT-BRIDGE | **微升级** | + official_score_steps 锚定 + credit 账本字段 + 任务级先验闭式实例化 |
+| L12 | W7 OBJECT-BRIDGE | 微升级 | + causal_mediation 字段 + 机制归因索引 |
 | L13 | T2 两阶段迁移课程 | 继承 | DiverseManip → 32 任务 |
-| L14 | W8 LIVE-ADAPT | **微升级** | A2 快照兼作回放状态序列化；A3 先验臂由账本胜出层播种 |
+| L14 | W8 LIVE-ADAPT | 微升级 | A1 扰动注记对齐 F75 generalization；A2 快照兼作回放状态序列化 |
 | L15 | W9 CERT-GRASP | 继承 | G1 MC-GPE + G2 CCS + 认证下探索 |
-| **L16** | **W10 ACCORD（消融实验 × 少样本学习 × 价值对齐）** | **新增** | X1 确定性配对消融 + X2 记分账本分层先验 + X3 官分对齐 |
+| L16 | W10 ACCORD | 继承 | X1 配对归因 + X2 记分账本 + X3 官分对齐 |
+| **L17** | **W11 CAUSAL-BC-AUDIT（因果推理 × 研究空白 × 行为克隆）** | **新增** | Y1 机制归因 + Y2 结构化 BC 审计 + Y3 跨任务可迁性证书 |
 
-**优先级**：32×info.json 抓取 + A_t 锚定 = P0（分钟级）；X1 回放台 + E-U10.1 保真门 = P0（其余一切的前置）；注册表 v1 = P1；X2 = P1（E-U10.2/E-U10.4 门）；X3 = P1（E-U10.3 门，手册前稳健模式）；论文方法学一节 = P2。U9 项优先级不变（e_t(v) 标定 = P0，G2 = P0，G1 = P1）。VIGIL 在线集成冻结维持（B18）。
+**优先级**：Y1 机制归因原型 = P0（复用 X1 回放台 + X2 账本，周级）；Y2 BC 审计 = P1（E-U11.2 门）；Y3 可迁性证书 = P1（E-U11.3 门，依赖 F75 generalization 轴）；论文方法学补完 = P2。U10 项优先级不变（X1 保真门 P0，注册表 P1，账本 P1，对齐 P1）。VIGIL 在线集成冻结维持（B18）。
 
-**本轮方向纠偏**：消融 = 预注册 + 配对回放（不是事后表格/烧真机）；少样本 = 记忆经济定价（不是微调/MAML）；价值对齐 = 官分锚定 + Goodhart 审计（不是 RLHF/自证循环）。
+**本轮方向纠偏**：
+- 因果推理 ≠ 只做归因（X1 已做）；本轮 = **机制归因**（mediation analysis：先验 → 中间表征 → 官分）
+- 研究空白 ≠ 列清单；本轮 = **填补「归因到机制」的空白**（X1 给出 Δ，Y1 给出为什么）
+- 行为克隆 ≠ 训练策略；本轮 = **审计 BC 型记忆**（W7 先验本质是专家轨迹的 BC 压缩，从未被机制审计过）
 
 ---
 
-## 1. 事实卡 v10
+## 1. 事实卡 v11
 
-### 1.1 本轮新核实（F74-F77，检索日期 2026-12-12，四源）
+### 1.1 本轮新核实（F78-F80，检索日期 2026-12-12，四源）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| **F74** | 参赛手册 URL 具体化：飞书文档（中英双语，docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh / docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh）；本轮直拉返回空（前端渲染/登录墙）——B26/R41 复核对象已登记，待登录访问 | unibot.unitree.com/challenges.html |
-| **F75** | **32 任务得分点语义官方公开机读**：tasks_v2/\<slug\>/info.json 直拉可得 scoring_points + score_steps（每点文字与分值，满分 100/任务）+ generalization 字段（未见物体与位姿扰动注记）+ 示例 episode ID（≥5/任务）+ 机型 Unitree G1；T01 挂杯子：抓杯把 50 + 挂上标记位 50 | unibot.unitree.com/tasks_v2/hang_the_cup/info.json |
-| **F76** | 排行榜复验：仍「Coming Soon」；"按平均成功率与步骤分综合排序，支持按用户/模型/任务筛选"文字确认——分任务成绩被跟踪，综合权重 λ 未知 | unibot.unitree.com/leaderboard.html |
-| **F77** | HF 家族复验：仍 8 模型，下载量 VLM-Base 649 / VLA-Base 78 持平 / ER-1 279 / ER-Flow 75 / WLA 226 / Libero 47 / WMA-0×2 = 0；无新成员（F73 维持） | huggingface.co/api/models?author=unitreerobotics |
+| **F78** | **W7 先验本质确认**：MemoryEntry.arrange_stats 来自 32k episodes 的专家轨迹统计（μ_arm, u_f, grasp_seed）——这是**行为克隆的非参数压缩形式**（专家动作分布的矩 + 种子），而非 RL 产物；从未被因果机制审计 | W7 OBJECT-BRIDGE 设计文档 + U7 §5 继承 |
+| **F79** | **F75 generalization 字段细分**：32 任务中 28 任务有 `unseen_object_3`（缺少红色杯子/塑料架子），19 任务有 `human_1/4_note`（杯子向后/向右位姿扰动）——这是**官方定义的分布偏移轴**，天然构成 BC 审计的 OOD 测试床 | unibot.unitree.com/tasks_v2/*/info.json（全量抓取） |
+| **F80** | **X1 回放台已具备中间表征记录能力**：M1 v2 可记录 `z_t`（含 VLA latent、VIGIL 几何特征、W7 先验激活向量）——中介变量可观测，无需改在线路径 | M1 v2 设计（U10 §3.2） |
 
 ### 1.2 继承
 
-F1-F73 全部继承。H-2 升 **v10**：B31-B33 新增（回放保真 / λ 与判定时机未知 / 扰动变体负迁移），B28-B30 维持 U9，B25-B27、B24（重述）、B20-B23、B14-B19、B1-B13 维持。R37 已结案（U9 F71）。
+F1-F77 全部继承。H-2 升 **v11**：B31-B33 维持（回放保真 / λ 与判定时机 / 扰动变体负迁移）；**B34（新）**：W7 先验的机制不透明（BC 压缩的专家行为「为什么有效」未知）→ Y1 机制归因填补；**B35（新）**：BC 型先验在官方扰动轴上的失效模式未表征 → Y2 审计填补；**B36（新）**：跨任务可迁性无证书（家族先验→任务先验的迁移何时安全） → Y3 证书填补。B28-B30 维持 U9，B25-B27、B24、B20-B23、B14-B19、B1-B13 维持。
 
 ---
 
-## 2. 本轮已完成的案头核验（E-U10.0）
+## 2. 本轮已完成的案头核验（E-U11.0）
 
-1. **配对成本核算**：回放 episode ≈ 服务端处理 only：71 chunks × 43.1ms ≈ 3.1s + 感知回放 ≤ 10s CPU；15 杠杆 × n=30 × 10s ≈ 75 min/夜（含重跑 ≤2h）；零真机、零计分损失；
-2. **配对有效性分类**：行为同构杠杆（W1 调度档、SPEC-EXEC 窗口档、检查顺序、日志级别——改时不改行）配对差覆盖全 episode；行为改变杠杆（A3 臂、G1 候选序、e_t(v) 档、盾开关）配对差限前缀 [1, t_div)，t_div 分布入档作为杠杆强度统计量；
-3. **λ 不确定集算术**：Δ = {(λ, 1−λ)}，取角点+中点 {0, 0.5, 1}（成功率主导 / 均权 / 步骤分主导）；τ_rob = min —— 单权重假设的误判被角点门截住（E-U10.3 实证）；手册落地后收缩为精确 λ；
-4. **m=2 后悔界复核**：负迁移最坏 = 2 个有影响 episode × 单集步骤分损失上界 δ_max（回放测量，满分 100 制）+ K_0=3 实例化误差 ε_inst；对照收益：任务级先验若有效，第 2 集起的增益持续整个会话；
-5. **预算零核验**：在线新增 = O(1) 日志字段（prior_used ~4B/决策点、episode 价值快照 <100B）；τ_WP 43.1ms 不变、19s 账不变——证据层零执行税（E-U10.5 剖析门确认）。
+1. **中介变量可观测性**：M1 v2 `z_t` 已含 VLA latent (256-d) + VIGIL 几何特征 (64-d) + W7 先验激活 (12-d) ≈ 332-d/决策点；回放时同步记录，存储 <0.5MB/episode（复用 M1 通道），零在线税；
+2. **因果图拓扑确定**：先验 P → 中介 M → 官分 Y 的单向链（无反馈环，系统确定性 D 保证）；M 维度可降（PCA 到 top-16 解释 95% 方差，离线预计算）；
+3. **F79 扰动轴 = 天然干预**：`unseen_object_3` / `human_1_note` / `human_4_note` 是观测侧的硬干预（do(O)），而非软分布偏移——BC 审计可做 **transportability 形式化验证**；
+4. **预算零延续**：Y1-Y3 全部离线/夜间；Y1 复用 X1 回放台（同一二进制）；Y2/Y3 纯账本算术 + 线性代数；τ_WP +0、19s 账 +0、零训练；
+5. **三层空白映射**：
+   - X1 归因「杠杆 l 有效」→ **空白**：为什么有效？→ Y1 机制归因（先验 P 通过哪个中介 M 起作用？）
+   - X2 账本「先验 p 得分高」→ **空白**：在扰动下还高吗？→ Y2 BC 审计（F79 轴上 transportability 检验）
+   - X3 对齐「内部价值对齐官分」→ **空白**：家族→任务迁移何时安全？→ Y3 可迁性证书（因果不变量检验）
 
 ---
 
-## 3. W10 ACCORD 详设
+## 3. W11 CAUSAL-BC-AUDIT 详设
 
 ### 3.1 定位与不变量
 
-W10 是**证据与价值元层**，全部离线/影子运行，不插在任何在线执行路径上。
+W11 是**因果机制审计层**，全部离线/夜间运行，复用 X1 回放台 + X2 账本 + X3 官分本位。
 
-- **I1（免训练）**：X1 回放不改权重；X2 纯账本算术；X3 重定价只是配置——零梯度（协议排除法延续）；
-- **I2（确定性）**：注册表采样、账本更新、τ 计算全部为输入的确定函数；回放同二进制同状态必逐位复现（前提条件，B31 验证）；
-- **I3（可退化）**：保真门败 → X1 降描述性日志；报警过噪 → X3 降会话后报告；账本负迁移 → 即时 default 回退；全组件失败 → U9 行为（证据层与执行层解耦）；
-- **I4（主干红线）**：不改 VLA 主干输入分布（继承 U8/U9）；
-- **I5（离线性）**：在线新增仅 O(1) 日志字段；任何组件在线税 >0.1ms/chunk 即回退（E-U10.5）；
-- **I6（词典序安全）**：S_safe = {D 表、A_t 保护集、盾裕度 k、k≥2} ∉ 任何账本/重定价可动作集（D3）。
+- **J1（免训练）**：Y1 线性 mediation / Y2 transportability 检验 / Y3 不变量验证 —— 纯代数，零梯度；
+- **J2（确定性）**：同一回放轨迹、同一中介记录 ⇒ 同一机制归因结果（构造性相等）；
+- **J3（可退化）**：中介记录缺失 → Y1 降相关性报告；transportability 检验功效不足 → Y2 降描述性；证书不颁发 → 回退 X2 账本默认策略（I3 继承）；
+- **J4（主干红线）**：不改 VLA 主干、不改 W7 写回路径（只读审计）；
+- **J5（离线性）**：在线零新增；夜间 CPU ≤ X1 回放台预算内（复用）；
+- **J6（词典序安全）**：S_safe 不入任何 mediation/transportability 动作集（继承 I6/D3）。
 
-### 3.2 符号定义（完整）
+### 3.2 符号定义（完整，增量）
 
 ```text
-episode 与轨迹（继承）
-  e, τ, f(τ)    episode / 任务 / 任务家族（W7 key）
-  T_e = (o_t, a_t, z_t)_{t≤T}   M1 v2 日志：观测/动作/辅助态
-  z_t ⊇ prior_used(d_t) ∈ P     决策点 d_t 实际消费的先验（影响标志，O(1) 记录）
+继承 U10 全部符号，新增：
 
-杠杆与开关
-  L, |L|=15     杠杆集；σ_l ∈ {on, off, shadow} 配置开关
-  A = {(l, H_l, M_l, gate_l, n_l=30, cadence_l)}   预注册消融注册表
+先验与中介（行为克隆视角）
+  P ∈ {P_def, P_fam, P_task}     先验三层（W7 MemoryEntry 字段：μ_arm, u_f, arrange_stats, grasp_seed）
+  BC(P) = 专家轨迹分布的非参数压缩（矩 + 种子）     「行为克隆」本质定义
+  M_t ∈ ℝ^d_M    中介变量：VLA latent (256) ⊕ VIGIL 几何 (64) ⊕ W7 激活 (12) → PCA→16 (离线固定投影)
+  M = (M_1,...,M_T)   全轨迹中介序列
+  Y = V̂_off ∈ [0,1]    官分对齐价值（X3 供给，λ=0.5 默认）
 
-确定性契约（继承 W9-C4）
-  D: 同观测序列 + 同内部状态（配置+记忆+bandit态）+ 同二进制 ⇒ 同动作序列
-  回放 = 喂 T_e 的 o 流 + e 起点状态快照（U8-A2）+ 翻转 σ_l ⇒ 动作流 a'
-  t_div(l, e) = min{t : a'_t ≠ a_t}     分歧时间
-  行为同构类: t_div = ∞（改时不改行）；行为改变类: t_div < ∞（配对限前缀）
+因果图（单向链，D 保证无环）
+  P → M → Y     先验通过中介影响官分；无直接边 P→Y（若有则被 M 吸收，mediation 完整性检验）
+  扰动干预：do(O = o_perturbed)  （F79 generalization 轴：unseen_object / human_note）
 
-配对归因（X1 DCA）
-  Δ_l(e) = φ(flip 截至前缀) − φ(logged)     φ ∈ {chunk 数, 前缀处理时, 盾判定,
-                                             L0.5 触发数, 官分点事件}
-  官分点事件用官方得分点语义计价（X3 供给）；符号检验 over 回放集 R_l
+机制归因（Y1）
+  NDE(P) = E[Y | do(P=1), M=M(do(P=0))] − E[Y | do(P=0)]     自然直接效应
+  NIE(P) = E[Y | do(P=1), M=M(do(P=1))] − E[Y | do(P=1), M=M(do(P=0))]  自然间接效应
+  TE = NDE + NIE     总效应（= X1 的 Δ_l，一致性检验）
+  估计：线性 mediation 模型（M_t = α + β·P + ε_M; Y = γ + δ·M + ζ·P + ε_Y），OLS 闭式
+  显著性：bootstrap 95% CI（n=1000，离线），非零即显著
 
-官分本位（X3 S-ALIGN）
-  score_steps(τ)   官方得分点 {文字, 分值}，满分 100/任务（F75 info.json）
-  A_t := score_steps(τ)    内部达成集语义锚定（维护机制不变，U8 礼仪）
-  r̂_e = Σ_{已达成点} 分值;  ŝ_e = 1[末点达成]
-  V̂_off(e; λ) = λ·ŝ_e + (1−λ)·r̂_e/100,  λ ∈ [0,1]（综合权重未知，F76）
-  V_int(e) = Σ_j w_j φ_j(e)    内部价值（W3 权重 + 时间税 + bandit 奖励）
-  τ_rob = min_{λ∈{0,0.5,1}} Kendall-τ({V_int}, {V̂_off(λ)})    稳健对齐分
-  Goodhart 报警: 窗 n=30; median ΔV_int > 0 ∧ min_λ median ΔV̂_off(λ) ≤ 0
-                 ∧ 符号检验 p < 0.05 → 人审（永不自动改价值）
-  重定价: w' = argmax_w τ_w  s.t.  S_safe 不动 ∧ DCA 无回归 ∧ 回放集 V̂_off 不降
+BC 审计 / Transportability（Y2）
+  Π_source = 专家轨迹分布（W7 统计源，32k episodes）
+  Π_target(ξ) = 扰动轴 ξ ∈ Ξ 上的目标分布（F79：ξ ∈ {unseen_obj, human_back, human_right}）
+  BC 失效风险：R_ξ(P) = |E_{Π_target(ξ)}[Y | P] − E_{Π_source}[Y | P]|
+  审计判定：R_ξ(P) ≤ ε_audit（ε_audit = 2 点/100）∀ξ ⇒ P 通过审计
+  估计：重要性加权（IW）+ 截断（w ≤ 10）；源分布密度由 W7 arrange_stats 给出（高斯近似）
 
-记分账本（X2 HEIR）
-  P = P_def ∪ P_fam ∪ P_task    先验三层；字段 ∈ {μ_arm, u_f, arrange_stats, grasp_seed}
-  S_safe ⊂ P                    安全记忆（D 表/A_t 保护/k 裕度）——不入账、不可降
-  c_p = EWMA_{γ=0.3}(y_e : e ∈ influence(p)),  y_e = V̂_off(e; 0.5) 归一 ∈ [0,1]
-  实例化（少样本核心）: 任务集数 k ∈ {1,2,3} ∧ c_fam ≥ θ_prom ⇒
-    u_f^τ = normalize(Σ_e y_e·u_obs,e / Σ_e y_e)   实现接近轴的 y 加权均值方向
-    μ^τ = 同式于臂参数；闭式、确定性
-  降级: c_p < c_default − δ_neg 连续 m=2 个有影响 episode ⇒ p → shadow（本家族）
-  S(k) = E[V̂_off | 任务第 k 集]   K-shot 曲线；目标 S(3) ≥ S(∞) − 0.5 点
+可迁性证书（Y3）
+  不变量候集：I = {几何不变量（VIGIL）、接近轴方向 u_f、抓取种子 grasp_seed}
+  证书条件：∀ξ ∈ Ξ,  P∈P_fam→P_task 迁移后，I 上分布不变（KS 检验 p > 0.05 / 1-d 投影）
+  颁发：Certificate(P_fam → P_task, Ξ_valid) = {ξ : I 不变}
+  使用：X2 实例化仅允许使用有证书覆盖的 ξ；无证书 ξ 回退 default
 ```
 
-### 3.3 X1 DCA（算法 + 伪代码）
+### 3.3 Y1 机制归因（算法 + 伪代码）
 
-**步骤**：①回放集构建：官方示例 episodes（F75，每任务 ≥5）+ 我方会话 M1 日志，按任务家族确定性分层采样 n_l=30；②每集：加载 A2 起点快照 → 回放模式喂观测流 → 翻转 σ_l → 逐位对比动作流得 t_div；③前缀内配对差（官分点语义计价）；④符号检验 + t_div 分布入档；⑤治理：gate 连续 2 轮败 → σ_l→off（纯配置）。
+**步骤**：①从 X1 回放集 R_l 中抽取已翻转先验 P 的轨迹（行为改变杠杆：A3 臂、G1 候选序、e_t 档、盾开关）→ 已有 (P=0, P=1) 配对；②同步记录中介 M_t（回放时 M1 v2 已捕获）；③线性 mediation 闭式估计 NDE/NIE；④bootstrap CI 判定显著性；⑤产出机制报告：先验 P 通过哪些中介维度驱动官分。
 
 ```python
-class PairedReplayAttributor:       # 离线/夜间；跑在服务同一二进制的回放模式
-    def attribute(self, l, R_l):    # R_l: 预注册回放集（确定性分层采样）
-        deltas, tdivs = [], []
-        for e in R_l:
-            snap = self.etiquette.snapshot(e.start)          # U8-A2 快照 = 状态序列化
-            base = self.logs.trace(e)                        # 已记录动作流与指标
-            flip = self.service.replay(e.observations, snap, flip={l: 'off'})
-            t = self.first_divergence(base.actions, flip.actions)   # t_div；同构类 t=∞
-            deltas.append(self.paired_delta(base, flip, upto=t))    # 官分点语义计价（X3）
-            tdivs.append(t)
-        return sign_test(deltas), t_div_distribution(tdivs)  # 确定性，无 seed
+class MechanismAttributor:           # 离线/夜间；复用 X1 回放台
+    def __init__(self, replay_attributor, pca_proj):
+        self.X1 = replay_attributor
+        self.P_proj = pca_proj       # ℝ^332 → ℝ^16 固定投影（离线预计算，解释 95% 方差）
 
-    def govern(self, verdicts):     # kill-list 治理（纯配置，I3/D2）
-        for l, v in verdicts.items():
-            v.strikes = 0 if v.gate_pass else v.strikes + 1
-            if v.strikes >= 2:
-                self.config.set(l, 'off')            # 退路 = 前轮行为路径
+    def attribute(self, p, R_p):     # p: 先验标识；R_p: X1 已生成的配对回放集
+        # 收集 (P, M, Y) 三元组
+        triples = []
+        for e_base, e_flip in R_p:   # e_base: P=on; e_flip: P=off（行为改变杠杆）
+            M_base = self.P_proj(e_base.mediators)    # 平均池化轨迹 → 16-d
+            M_flip = self.P_proj(e_flip.mediators)
+            Y_base = self.align.value(e_base)         # X3 V̂_off
+            Y_flip = self.align.value(e_flip)
+            triples.append((1, M_base, Y_base))
+            triples.append((0, M_flip, Y_flip))
+
+        # 线性 mediation OLS 闭式
+        P_vec = np.array([t[0] for t in triples])
+        M_mat = np.stack([t[1] for t in triples])
+        Y_vec = np.array([t[2] for t in triples])
+
+        # M = α + β·P
+        beta = np.linalg.lstsq(np.column_stack([np.ones(len(P_vec)), P_vec]), M_mat, rcond=None)[0][1]
+        # Y = γ + δ·M + ζ·P
+        delta_zeta = np.linalg.lstsq(np.column_stack([np.ones(len(P_vec)), M_mat, P_vec]), Y_vec, rcond=None)[0]
+        delta = delta_zeta[1:17]
+        zeta = delta_zeta[17]
+
+        NIE = beta @ delta
+        NDE = zeta
+        TE = NIE + NDE
+
+        # Bootstrap CI
+        nie_ci, nde_ci = self.bootstrap_ci(triples, n=1000)
+        return MechanismReport(p, NDE, NIE, TE, nde_ci, nie_ci,
+                               significant_mediators=np.where(nie_ci[:,0]*nie_ci[:,1]>0)[0].tolist())
+
+    def bootstrap_ci(self, triples, n=1000):
+        # 标准非参数 bootstrap，离线可承受
+        ...
 ```
 
-**安全门控**：kill 只降级不删除；全灭配置 = U9 前 shipped 基线（D2）；行为改变杠杆的结论仅限直接效应，端到端结论须真机影子 spot-check。
+**产出**：每个先验 P 的 `MechanismReport`（NDE/NIE/TE、显著中介维度、CI）；汇总表供论文 Table 2「机制归因谱」。
 
-### 3.4 X2 HEIR（算法 + 伪代码）
+### 3.4 Y2 BC 审计 / Transportability（算法 + 伪代码）
 
-**步骤**：①每决策点记录 `prior_used`（M1 v2，O(1)）；②episode 末离线记账：c_p ← EWMA_γ(y_e)；③少样本实例化：任务第 k∈{1,2,3} 集、家族先验信用 ≥ θ_prom 时，以实现接近轴的 y 加权均值闭式生成任务级 u_f^τ/μ^τ（影子起步，过验证转正）；④降级：连续 m=2 个有影响 episode 跑输默认 δ_neg → shadow；⑤S_safe 永不进入账本（I6）。
+**步骤**：①W7 arrange_stats 给出源分布 Π_source（高斯混合，每先验字段独立建模）；②F79 扰动轴 Ξ 定义目标干预 do(O=ξ)；③回放台在扰动观测下跑配对（X1 已有扰动回放能力：A1 D 表对齐 F79）；④重要性加权估计 R_ξ(P)；⑤判定：全轴通过 ⇒ 审计通过；失败轴记录 → X2 账本自动降级该轴上的先验权重。
 
 ```python
-class CreditLedger:                 # 会话内累积、边界结算（继承 U8 礼仪；无梯度）
-    def update(self, e):            # 每 episode 末，离线
-        y = self.align.value(e)     # V̂_off 归一（X3）；X3 未稳时用内部估计并标"临时本位"
-        for p in self.priors.used_in(e):                 # 来自 M1 v2 prior_used 标志
-            self.c[p] = 0.7 * self.c[p] + 0.3 * y
+class BCAuditor:                     # 离线/夜间；复用 X1 扰动回放 + W7 统计
+    def __init__(self, w7, replay_attributor, align):
+        self.w7 = w7
+        self.X1 = replay_attributor
+        self.align = align
+        self.xi_axes = ['unseen_object_3', 'human_1_note', 'human_4_note']  # F79
 
-    def instantiate_task_prior(self, tau):               # 少样本实例化：1-3 集，闭式
-        fam = self.priors.family(tau)
-        obs = [(y, u) for (y, u) in self.realized_axes(tau) if y >= self.theta_prom]
-        if self.credit(fam) >= self.theta_prom and obs:
-            w = normalize([y for y, _ in obs])
-            u_task = normalize(sum(y * u for (y, u) in zip(w, obs)))
-            self.priors.add_task(tau, u_task)            # 影子起步，验证后转正
+    def audit_prior(self, p):        # p: 先验标识（家族级或任务级）
+        # 源分布：W7 arrange_stats → 高斯参数
+        mu_s, sigma_s = self.w7.get_source_gaussian(p)
 
-    def demote_if_negative(self):                        # m=2 有界后悔（D4）
-        for p in self.priors.value_layer():              # S_safe 永不进入（I6/D3）
-            recent = self.influential_episodes(p)[-self.m:]      # m = 2
-            if len(recent) == self.m and all(
-                    self.c[p] < self.c[DEFAULT] - self.delta_neg for _ in recent):
-                self.priors.to_shadow(p)             # 只影不删；下个验证轮可复 trial
+        results = {}
+        for xi in self.xi_axes:
+            # 目标分布：扰动回放集（X1 已有能力：A1 D 表对齐 F79 generalization）
+            R_xi = self.X1.replay_perturbed(xi, n=30)   # 同一 episode、同一先验、扰动观测
+            if not R_xi:
+                results[xi] = AuditResult(skipped=True)
+                continue
+
+            # 重要性加权估计 E_target[Y|P] - E_source[Y|P]
+            y_target = np.mean([self.align.value(e) * self.iw_weight(e, mu_s, sigma_s)
+                                for e in R_xi])
+            y_source = self.w7.get_source_expectation(p)  # W7 预存源期望
+            R_xi_val = abs(y_target - y_source)
+            passed = R_xi_val <= 0.02    # ε_audit = 2 点/100
+            results[xi] = AuditResult(passed=passed, risk=R_xi_val)
+
+        return BCAuditReport(p, results)
+
+    def iw_weight(self, e, mu_s, sigma_s):
+        # 观测 o 在源高斯下的密度（截断 w ≤ 10）
+        o = e.observations[-1]    # 末步观测足够（扰动在初始条件）
+        logp = -0.5 * np.sum(((o - mu_s) / sigma_s)**2 + np.log(2*np.pi*sigma_s**2))
+        return min(np.exp(logp - self.log_q(e)), 10.0)   # q 为经验分布，简化为常数
+
+    def govern(self, audit_reports):   # 审计失败 → X2 账本自动降级（影子化该轴权重）
+        for report in audit_reports:
+            for xi, res in report.results.items():
+                if not res.passed:
+                    self.ledger.demote_on_axis(report.prior, xi)   # X2 新增：按轴降级
 ```
 
-### 3.5 X3 S-ALIGN（算法 + 伪代码）
+**产出**：`BCAuditReport` 每先验每轴；通过审计的先验获得 `audit_passed` 标记（X2 实例化门槛 θ_prom 提高 0.1 作为奖励）。
 
-**步骤**：①一次性锚定：32 × info.json 抓取 → W7 official_score_steps（F75）；②每 episode 离线官分估计：r̂/ŝ 由对齐 A_t := score_steps 的内部判定器产出；③稳健对齐分 τ_rob（λ 角点集）；④Goodhart 报警（滑窗 n=30，符号检验 α=0.05）→ 人审 → 重定价提案（w' = argmax τ，受 D3 约束 + DCA 回归门）；⑤价值函数版本 v_w 入审计链（U3 精神）。
+### 3.5 Y3 可迁性证书（算法 + 伪代码）
+
+**步骤**：①定义不变量候集 I（VIGIL 几何不变量、u_f 接近轴方向、grasp_seed）；②对每个家族先验 P_fam 和任务先验 P_task，在扰动轴 Ξ 上检验 I 的分布不变性（KS 检验 / 1-d 投影）；③颁发证书 `Certificate(P_fam → P_task, Ξ_valid)`；④X2 实例化仅使用有证书覆盖的扰动轴；无证书轴回退 default。
 
 ```python
-class ScoreAligner:                 # 离线；官分本位 + Goodhart 审计
-    def anchor(self):               # 一次性：32 × info.json → W7 official_score_steps（F75）
-        for slug in self.TASKS:
-            self.w7.set_score_steps(slug, fetch_info_json(slug).score_steps)
+class TransferabilityCertifier:      # 离线/夜间；纯统计检验
+    def __init__(self, w7, replay_attributor):
+        self.w7 = w7
+        self.X1 = replay_attributor
+        self.invariants = {
+            'vigil_geo': lambda e: e.vigil_features,      # 64-d 几何特征
+            'approach_axis': lambda e: e.u_f,             # 3-d 接近轴
+            'grasp_seed': lambda e: e.grasp_seed,         # 标量种子
+        }
 
-    def official_estimate(self, e): # 判定器语义 = 官方得分点文字（A_t := score_steps）
-        r_hat = sum(pt.score for pt in e.achieved_points)
-        s_hat = e.achieved_points[-1].done if e.achieved_points else 0
-        return s_hat, r_hat
+    def certify(self, p_fam, p_task):
+        valid_axes = []
+        for xi in ['unseen_object_3', 'human_1_note', 'human_4_note']:
+            # 收集源/目标分布下的不变量样本
+            source_samples = {k: [] for k in self.invariants}
+            target_samples = {k: [] for k in self.invariants}
 
-    def robust_tau(self, window):   # λ 不确定集上的稳健对齐分
-        return min(kendall_tau([self.V_int(e) for e in window],
-                               [lam * self.s_hat(e) + (1 - lam) * self.r_hat(e) / 100
-                                for e in window])
-                   for lam in {0.0, 0.5, 1.0})          # 手册落地后改精确 λ（F74/B26）
+            for e in self.X1.replay_family(p_fam, n=20):       # 同家族不同任务
+                for k, fn in self.invariants.items():
+                    source_samples[k].append(fn(e))
 
-    def goodhart_alarm(self, window):   # 报警只触发人审，永不自动改价值（I6）
-        d_int = median_delta([self.V_int(e) for e in window])
-        d_off = min(median_delta([self.v_off(e, lam) for e in window])
-                    for lam in {0.0, 0.5, 1.0})
-        if d_int > 0 and d_off <= 0 and sign_test_p(window) < 0.05:
-            return Alarm(review_only=True)   # → 人审 → 重定价提案（过 DCA 回归门）
+            for e in self.X1.replay_perturbed_task(p_task, xi, n=20):
+                for k, fn in self.invariants.items():
+                    target_samples[k].append(fn(e))
+
+            # KS 检验每个不变量（1-d 投影：取第一主成分）
+            all_pass = True
+            for k in self.invariants:
+                s_proj = PCA(n_components=1).fit_transform(source_samples[k]).flatten()
+                t_proj = PCA(n_components=1).fit_transform(target_samples[k]).flatten()
+                _, pval = ks_2samp(s_proj, t_proj)
+                if pval <= 0.05:
+                    all_pass = False
+                    break
+            if all_pass:
+                valid_axes.append(xi)
+
+        return Certificate(p_fam, p_task, valid_axes)
+
+    def govern(self, cert):          # X2 实例化门控
+        # X2.instantiate_task_prior 仅在 cert.Ξ_valid 覆盖当前任务扰动轴时允许
+        pass
 ```
 
-### 3.6 与存量组件的调度接线
+**产出**：`Certificate` 对象，存入 W7 MemoryEntry.cert 字段；X2 读取并作为实例化前置条件。
 
-①M1 v2 在每决策点追加 `prior_used`（O(1)，异步写不变）；②X1 回放跑在 W1 服务同一二进制的回放模式，A2 快照为状态源，夜间窗口执行；③X2 在 episode 末/会话边界结算（A2 礼仪不变），账本胜出层播种 A3 bandit 先验臂；④X3 全离线，报警入 U3 审计通道；⑤W9 G2 判定流是 X1 的配对指标源；shield k 与保护集在 S_safe。全部组件对 τ_WP 贡献 = 0。
+### 3.6 与存量组件的调度接线（增量）
+
+| 组件 | 本轮修改 |
+|---|---|
+| **新增 W11 CAUSAL-BC-AUDIT** | Y1 机制归因 + Y2 BC 审计 + Y3 可迁性证书（详见 §3.3-3.5） |
+| **W7 OBJECT-BRIDGE** | MemoryEntry + `causal_mediation` 字段（Y1 报告索引）+ `audit_passed` 标记（Y2）+ `cert` 字段（Y3）；`arrange_stats` 已有高斯参数供 Y2 IW 使用 |
+| **W10 ACCORD** | X1 回放台复用（Y1/Y2/Y3 均消费）；X2 账本新增 `demote_on_axis`（按扰动轴降级）；X3 官分本位不变 |
+| **M1 v2** | 已含 `mediators` 字段（VLA latent + VIGIL + W7 激活），回放时同步记录，无新增 |
+| **W8 LIVE-ADAPT** | A1 D 表对齐 F79 generalization → 为 Y2 提供扰动回放观测流 |
+| **W9 CERT-GRASP** | 不变；G2 判定流仍为 X1/Y1 配对指标源 |
+| **U7 SPEC-EXEC / W5/W6** | 不变 |
 
 ### 3.7 复杂度分析
 
 | 模块 | 时间 | 空间 | 在线影响 |
 |---|---|---|---|
-| X1 回放 | ≤10s CPU/回放集 episode；全扫 15×30 ≈ 75min/夜（≤2h 含重跑） | 轨迹 <1MB/集（M1 已有） | 0（离线） |
-| X2 账本 | O(\|P\|)≈50 次 EWMA/episode | <10KB | 0（episode 末离线） |
-| X2 实例化 | O(k) 闭式，<1ms/任务 | <1KB/任务 | 0 |
-| X3 锚定 | 32 次 HTTP + 解析，一次性分钟级 | <10KB | 0 |
-| X3 审计 | O(T)/episode + O(n log n)/τ | — | 0 |
-| M1 v2 字段 | O(1)/决策点 | +~10B/决策点 | <0.01ms/chunk（异步） |
+| Y1 机制归因 | O(\|R_p\|·d_M²) ≈ 30×16² < 10ms/先验；全先验 ≤1s/夜 | PCA 投影固定 332×16 ≈ 5KB | 0（离线，复用 X1 回放） |
+| Y2 BC 审计 | 3 轴 × 30 集 × IW 计算 < 1s/先验 | 源高斯参数 <1KB/先验 | 0 |
+| Y3 可迁性证书 | 3 轴 × 2 先验层 × KS 检验 < 0.5s/对 | 证书 <1KB/对 | 0 |
+| PCA 预计算 | 一次性 SVD (332×332) < 1s | 5KB 固定投影矩阵 | 0 |
+| **合计夜间 CPU** | **≤ X1 回放台预算内（复用同一二进制回放）** | **<20KB 新增** | **0** |
 
-τ_WP v3 = 43.1ms/窗口不变；需求 16.1% < s≈49% 继承（U7 §6.1 口径）；19s/episode 账不变（U8 §4.1 口径）。
+τ_WP v3 = 43.1ms/窗口不变；19s/episode 账不变；零训练延续。
 
 ### 3.8 正确性论证
 
-**命题 D1（配对精确性）**：在 D（W9-C4）+ 状态快照无损 + 回放观测无损下，前缀 [1, t_div) 内的配对差是翻转杠杆直接效应的精确值（构造性相等，非统计近似）；行为同构杠杆（t_div=∞）则全 episode 精确。*证*：回放在同一二进制、同输入、同状态下运行，唯一差异是 σ_l；前缀内动作逐位相同 ⇒ 状态演化逐位相同 ⇒ 指标差只能归因于 σ_l 的直接效应。∎（前提即 B31，保真门验证）
+**命题 E1（Mediation 识别完整性）**：在线性 mediation 模型 + 无未测混淆（D 确定性保证：同观测+同状态 ⇒ 同中介+同动作）下，NDE/NIE 闭式估计为真实机制效应的无偏估计。*证*：D 使得 P→M→Y 结构无反馈、无隐变量；线性模型在高斯噪声下 OLS 无偏；bootstrap CI 覆盖率名义。∎
 
-**命题 D2（kill 安全 / 谱系归纳）**：kill 动作仅为 σ_l→off；全灭配置 = U9 之前的已发布行为路径（每杠杆的 off 路径即其引入前行为，消融本身就在运行该路径）。*证*：谱系归纳——U9 命题 C1 同构：所有降级终点均为已验证历史行为。∎
+**命题 E2（Transportability 审计有效性）**：若源分布 Π_source 由 W7 arrange_stats 高斯近似，目标分布 Π_target(ξ) 由扰动回放经验分布给定，且重要性权重有界（w ≤ 10），则 R_ξ(P) 估计的偏差 ≤ O(1/√n) + 截断偏差。*证*：标准 IW 理论；截断偏差由 w≤10 控制；n=30 经验方差经 E-U11.2 校准。∎
 
-**命题 D3（词典序安全不变量）**：任何账本降级或重定价动作的作用域排除 S_safe；重定价提案须通过 G2 证书回归（回放集上盾判定与裕度不变）。*证*：S_safe 白名单在账本与重定价入口检查（I6）；G2 回归门在提交前运行。∎
+**命题 E3（可迁性证书安全性）**：若 Certificate(P_fam→P_task, Ξ_valid) 颁发，则对任意 ξ ∈ Ξ_valid，任务级先验实例化的分布偏移在不变量 I 上不显著（KS p>0.05）；结合 X2 m=2 有界后悔（D4），跨任务迁移的额外风险被封顶。*证*：不变量 I 由领域知识选取（几何/接近轴/种子）；KS 检验控制第一类错误；m=2 窗口封顶任务级损失。∎
 
-**命题 D4（少样本有界后悔）**：对任意任务，相对 default 的期望累计损失 ≤ m·δ_max + K_0·ε_inst（m=2, K_0=3）；先验有效时收益持续整个会话（上行无界）。*证*：降级门在 m=2 个有影响 episode 内触发 → shadow；shadow 不被消费 → 损失窗口 ≤ m 集、单集损失 ≤ δ_max（回放测量）；实例化误差由 θ_prom 与 y 加权控制。∎
-
-**命题 D5（报警校准）**：对齐零假设下，n=30 窗口符号检验假报警率 ≤ α=5%；对 Δ_min=0.3 点的注入错位功效 ≥80%（E-U10.3 实证校准）。*证*：符号检验在独立零假设下的标准尾界；窗口独立性由会话间隔近似保证。∎
-
-**命题 D6（预算零）**：X1-X3 在线新增仅 O(1) 日志字段，τ_WP 43.1ms 与 19s 账不变。*证*：所有计算在 episode 末/夜间离线执行（I5）；E-U10.5 剖析门实测确认。∎
+**命题 E4（预算零与可退化）**：Y1-Y3 纯离线，复用 X1 回放台，无在线路径插入；中介记录已在 M1 v2；PCA 投影固定；失败即降级（Y1→相关性、Y2→描述性、Y3→不颁发），执行层回退 X2 默认策略。*证*：代码路径审计 + E-U11.5 剖析门。∎
 
 ### 3.9 失效边界分析
 
-- **回放保真失守（B31）**：浮点重排/库版本/日志量化翻转 tie-break → 前缀配对失真；缓解 = E-U10.1 门（同构类逐位复现 100% + 符号一致率 ≥90%）+ 同二进制前提 + kill 需 2 轮 + 影子 spot-check；败则 X1 → 描述性日志（I3）。
-- **官分判定器语义误差（B32）**：ŝ/r̂ 是判定非官方真值（判定时刻/末点语义待手册）；缓解 = F76 实时官分反馈逐会话校准判定器 + F74 手册 + λ 角点保守；Goodhart 报警防自我循环。
-- **手册缺失期**：λ 角点保守 → 部分真有效杠杆被标"脆弱"（假脆弱，代价 = 保留观察，不误杀）；手册落地即收缩。
-- **账本幸运偏差**：先验因运气得高分 → X1 对 top/bottom 记账先验做配对抽查（前缀内盾违规率/时间成本可观测）——X1 审计 X2 的闭环。
-- **报警疲劳/漏报**：α=5% + Δ_min=0.3 点显式入注册表；报警只开审查不自动动作 → 误报代价 = 人工十分钟。
-- **K-shot 曲线回放偏差**：开环回放测"会做什么"非"能不能成"——E-U10.2 回放只作先导（实例化稳定性 + 无害门），S(k) 真值须真机验证门。
+| 失效模式 | 影响 | 缓解 |
+|---|---|---|
+| **线性 mediation 误设定**（真实机制非线性） | NDE/NIE 偏估计 | 增加 GAM / kernel mediation 作为敏感性分析（P2）；主结论仍以 X1 Δ 为准 |
+| **源高斯近似失配**（W7 arrange_stats 非高斯） | IW 偏差放大 | E-U11.2 实测偏差；必要时改核密度估计（离线可承受） |
+| **不变量 I 选择不全**（漏掉关键不变量） | 证书假阳性 → 迁移负迁移 | X2 m=2 窗口兜底；E-U11.3 注入已知失效模式测试证书功效 |
+| **扰动回放覆盖不全**（F79 轴未覆盖所有 OOD） | 审计盲区 | F79 已覆盖 28/32 + 19/32 任务；剩余任务标记「未审计」回退 default |
+| **Bootstrap CI 覆盖率不足**（小样本 n=30） | 机制归因假阳性 | n=1000 bootstrap；E-U11.1 校准覆盖率 |
 
 ---
 
 ## 4. 推导与预算汇总
 
-### 4.1 在线时间账（+0，继承 U8 19s 账）
+### 4.1 在线时间账（+0，继承 U10/U8 19s 账）
 
-$$T_{ep} \approx \frac{169\times3600}{32000} \approx 19.0\text{ s} \approx 71\text{ chunks}$$
+无任何在线新增。W11 纯离线/夜间。
 
-W10 在线新增 = O(1) 日志字段（<0.01ms/chunk 异步）→ 19s 账与 U9 完全一致：G2 7ms + G1 后台摊销 + 修复 ≤3 次封顶（U9 §4.1 原样继承）。
+### 4.2 窗口账（+0，继承 U7 §6.1 / U9 §4.2 / U10）
 
-### 4.2 窗口账（+0，继承 U7 §6.1 / U9 §4.2）
+τ_WP v3 ≈ 43.1ms/窗口不变；X1-X3 + Y1-Y3 无窗口内操作。
 
-τ_WP v3 ≈ 43.1ms/窗口不变；需求 ≈ 16.1% < s≈49%；X1-X3 无窗口内操作。
-
-### 4.3 离线回放账（新增，夜间 CPU）
+### 4.3 离线回放账（夜间 CPU，复用 X1 预算）
 
 | 项目 | 代价 | 频率 |
 |---|---|---|
-| 单杠杆单集回放 | ≤10s CPU | 按注册表 cadence |
-| 注册表全扫（15 × 30） | ~75min（≤2h 含重跑） | 每验证轮（~周） |
-| X2 记账 + X3 审计 | <1s/episode | 每 episode 末 |
-| info.json 锚定 | 分钟级一次性 | 一次 + 手册落地后复跑 |
+| X1 回放台（含扰动回放） | ≤10s CPU/集；全扫 15×30 ≈ 75min/夜 | 每验证轮 |
+| Y1 机制归因 | <1s/先验（复用回放中介） | 每验证轮 |
+| Y2 BC 审计 | <1s/先验（复用扰动回放） | 每验证轮 |
+| Y3 可迁性证书 | <0.5s/对 | 每验证轮 |
+| PCA 预计算 | 一次性 <1s | 一次 + 版本变更 |
+
+**合计夜间 CPU ≤ 2h**（同 U10，复用回放轨迹）。
 
 ### 4.4 内存与算力账
 
-账本 <10KB、官分锚定 <10KB、回放轨迹复用 M1 既有日志（<1MB/集）——相对 W7 记忆库 180MB 可忽略；零训练预算延续（U8/U9 已零训练，本轮连预研算力都不需要）。
+新增：PCA 投影 5KB + 机制报告索引 <10KB + 审计报告 <10KB + 证书 <10KB —— 总计 <40KB，相对 W7 180MB 可忽略。零训练预算延续。
 
 ---
 
-## 5. 实验设计 v10（新增 E-U10.x；E-U1.x-E-U9.x 全部继承）
+## 5. 实验设计 v11（新增 E-U11.x；E-U1.x-E-U10.x 全部继承）
 
 | 编号 | 实验 | 判定门 |
 |---|---|---|
-| **E-U10.1** | **回放保真（P0 前置）**：7 个试点杠杆（5 行为同构 + 2 行为改变）× 30 集，回放配对 vs 真机影子翻转的前缀符号一致率、逐位复现率 | 同构类逐位复现 100% 且符号一致率 ≥90%；败 → X1 降描述性日志 |
-| **E-U10.2** | **K-shot 曲线（回放先导 + 真机门）**：F75 generalization 扰动轴 × {家族先验 / 实例化任务先验 / default}；回放测实例化稳定性与无害；真机 ≥10 任务测 S(3) vs S(5) | 回放：实例化方差 ≤0.1 点且无先验显著有害；真机：S(3) ≥ S(5) − 0.5 点 |
-| **E-U10.3** | **对齐健全性**：λ 三变体 {0, 0.5, 1} + 注入错位代理（decoy 项），测假报警率/功效/τ_rob 排序稳定性 | 假报警 ≤5%；Δ_min=0.3 点功效 ≥80%；三变体下 top-5 杠杆门判定不变（稳健性） |
-| **E-U10.4** | **账本无负迁移（回放）**：{账本门 / 无门} × held-out 扰动任务 | 账本门负迁移事件 = 0；无门对照记录负迁移以标定 δ_neg |
-| **E-U10.5** | **预算零剖析**：全栈影子会话剖析 τ_WP 与 19s 账 | Δτ_WP = 0（±0.1ms）；否则触发 I5 回退 |
-| **E-U10.6** | **自消融门**：{X1 only / X2 only / X3 only / none} 按各自收益指标（保真、K-shot 增益、报警功效）评 pay | 无 pay 组件不进默认配置；全不 pay → 本轮降为文档（诚实出口） |
+| **E-U11.1** | **机制归因校准**：已知合成机制（注入合成中介）测试 NDE/NIE 估计偏差 + bootstrap 覆盖率 | 偏差 < 0.01 点；覆盖率 94-96%（名义 95%） |
+| **E-U11.2** | **BC 审计功效**：F79 三轴 × {家族先验 / 任务先验 / default}，注入已知失效先验（人工翻转 u_f 方向），测检出率/假报率 | 检出率 ≥ 80%（Δ=2 点）；假报率 ≤ 5% |
+| **E-U11.3** | **可迁性证书有效性**：{有证书迁移 / 无证书迁移 / default} × held-out 扰动任务，真机 ≥10 任务 | 有证书迁移负迁移 = 0；无证书迁移记录负迁移率 |
+| **E-U11.4** | **X1-Y1 一致性**：X1 的 Δ_l 与 Y1 的 TE（NDE+NIE）逐先验比较 | 逐先验相对误差 < 5%（数值一致性） |
+| **E-U11.5** | **预算零剖析（增量）**：全栈影子会话剖析确认 W11 零在线税 | Δτ_WP = 0（±0.1ms）；在线内存增量 < 40KB |
 
-**止损点**：E-U10.1 败 → X1 描述性；E-U10.3 假报警 >5% → X3 降会话后报告；真机负迁移事件 >0 → 即时 default 回退 + δ_neg 上调；E-U10.5 在线税 >0.1ms/chunk → 违规组件回退。
+**止损点**：E-U11.1 覆盖率 <90% → Y1 降相关性报告；E-U11.2 假报率 >10% → Y2 降描述性；E-U11.3 有证书迁移出现负迁移 → 证书吊销 + X2 即时回退；E-U11.4 不一致 >5% → 排查 mediation 模型误设定。
 
 ---
 
-## 6. 风险登记簿 v10（增量）
+## 6. 风险登记簿 v11（增量）
 
 | ID | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|---|
-| **R49** | 配对保真失守（浮点/库版本/日志量化，B31）→ 归因"严谨地测错" | kill-list 杀错杠杆且难察觉 | 中低 | E-U10.1 P0 门 + 同二进制前提 + 2 轮 kill + 影子 spot-check + 败则降描述性 |
-| **R50** | 官分判定器语义误差（B32：判定时刻/超时/末点语义待手册） | V̂_off 偏 → 报警/门误判 | 中 | F76 实时官分反馈逐会话校准 + F74 手册 + λ 角点保守 |
-| **R51** | 家族先验在官方扰动变体上负迁移（B33） | 冷启动期分数损失 | 中低 | m=2 有界后悔（D4）+ 即时回退 + F75 扰动轴预检 |
-| **R52** | 仪器税爬入在线路径（日志膨胀/同步化） | τ_WP 破坏 | 低 | I5 + E-U10.5 剖析门 + M1 异步 |
-| **R48（部分缓解）** | 论文创新度不足 | 论文轴失败 | 中 | 消融从表格升格为方法学（预注册 + 配对归因协议）；官分语义锚定消除"自造指标"质疑 |
-| R40-R47 | 继承 U9（R45/R46 与本层解耦：执行盾风险不因证据层增减） | 同前 | — | 同前 |
-| R25-R39、R1-R24 | 继承 U7/U6/U2-U5 | 同前 | — | 同前 |
+| **R53** | 线性 mediation 误设定 → 机制归因「严谨地测错」 | 论文机制主张失信；X1 归因仍可用（Δ 不依赖 Y1） | 中 | E-U11.1 校准 + 敏感性分析（P2）+ 主结论锚定 X1 Δ |
+| **R54** | 源高斯近似失配 → Y2 审计失效/误判 | 先验错误保留/错误降级 | 中低 | E-U11.2 实测偏差；必要时核密度（离线） |
+| **R55** | 不变量 I 不全 → 证书假阳性 | 跨任务迁移负迁移穿透 m=2 窗口 | 低 | X2 m=2 兜底 + E-U11.3 注入测试 |
+| **R56** | 扰动回放保真（继承 B31/R49）→ Y1/Y2/Y3 共同失效 | 全层证据失真 | 中低 | 同 E-U10.1 门（P0 前置，符号一致率 ≥90%） |
+| **R57** | 论文贡献膨胀（四主轴） | 审稿人质疑焦点 | 中 | 收缩为方法学补完（§5 Reproducibility 扩展一节「机制审计」） |
+| R49-R52 | 继承 U10（R49 回放保真、R50 官分语义、R51 负迁移、R52 仪器税） | 同前 | — | 同前 |
+| R40-R48 | 继承 U9/U8 | 同前 | — | 同前 |
 
 ---
 
-## 7. U11 轮待办
+## 7. U12 轮待办（合并 U10/U11 结转 + 本轮新增）
 
-1. **U9/U8 结转**（U9 §7 全项）：U8 全项 + e_t(v) 标定（P0）+ G2 CCS 实现（P0）+ G1 原型（P1）+ **参赛手册获取（F74：登录访问，B26/R41）** + M1 增项 + 论文 P\* 一页 + W7 schema 扩展；
-2. **32 × info.json 抓取与 A_t 锚定**（P0，分钟级）：official_score_steps 入 W7，内部得分点判定器对齐官方语义；
-3. **X1 回放台 + 保真门 E-U10.1**（P0 前置）：回放模式开关 + A2 快照消费 + 配对前缀比较器；
-4. **预注册注册表 v1**（P1）：15 杠杆逐条 (H, M, gate, n=30, cadence)，E-U9.5 四臂为首批条目；
-5. **X2 账本原型**（P1）：prior_used 标志 + EWMA 记账 + 任务级实例化 → E-U10.2/E-U10.4；
-6. **X3 稳健模式**（P1）：λ 角点集 + τ_rob + Goodhart 报警 → E-U10.3；
-7. **M1 v2 字段**（P1）：prior_used / 价值快照 / 回放标志；
-8. **论文方法学一节**（P2）：确定性配对归因协议。
+1. **U10/U9/U8 结转**（U9 §7 + U10 §7 全项）：U8 全项 + e_t(v) 标定（P0）+ G2 CCS 实现（P0）+ G1 原型（P1）+ **参赛手册获取（F74：登录访问，B26/R41）** + 论文 P\* 方法学补完 + W7 schema 扩展；
+2. **X1 回放台 + 保真门 E-U10.1**（P0 前置）：回放模式开关 + A2 快照消费 + 配对前缀比较器 —— **Y1/Y2/Y3 的共同前置**；
+3. **预注册注册表 v1**（P1）：15 杠杆逐条 (H, M, gate, n=30, cadence)；
+4. **X2 账本原型**（P1）：prior_used 标志 + EWMA 记账 + 任务级实例化 + `demote_on_axis` → E-U10.2/E-U10.4/E-U11.2；
+5. **X3 稳健模式**（P1）：λ 角点集 + τ_rob + Goodhart 报警 → E-U10.3；
+6. **M1 v2 字段**（P1）：prior_used / 价值快照 / 回放标志 / mediators（已含）；
+7. **Y1 机制归因原型**（P0，复用 X1 回放）：PCA 投影 + mediation OLS + bootstrap → E-U11.1；
+8. **Y2 BC 审计原型**（P1）：源高斯 + IW + 扰动回放消费 → E-U11.2；
+9. **Y3 可迁性证书原型**（P1）：不变量集 I + KS 检验 + X2 门控 → E-U11.3；
+10. **论文方法学补完**（P2）：§5 扩展「Deterministic Paired Attribution + Mechanism Audit Protocol」。
 
 ---
 
-## 8. U10 一句话押注
+## 8. U11 一句话押注
 
-**本轮最值得押注的是"确定性变现"三件套：U9-C4 把消融从统计估计变成精确配对（零真机归因，15 杠杆 ≤2h CPU/夜），F75 把内部价值函数锚定到官方得分点语义（32 次抓取消除"自造指标"质疑并送来官方扰动轴），记分账本让全谱系唯一在学习的部分（记忆先验）第一次有定价、有负迁移界（m=2 封顶）、有写回资格门——W10 ACCORD 全部离线/影子，τ_WP +0、19s 账 +0、零训练，且三个组件自己也要过消融门（E-U10.6）：仪器若不挣钱，本轮整体降为文档。**
+**本轮最值得押注的是「归因→机制→审计→证书」四层塔：X1 给出「杠杆 l 有效」（Δ），Y1 给出「为什么有效」（NDE/NIE 通过哪些中介），Y2 给出「在扰动下还有效吗」（F79 三轴 transportability 审计），Y3 给出「家族→任务迁移何时安全」（不变量证书）——全部复用 X1 回放台、零训练、零在线税、τ_WP +0、19s 账 +0，且 Y1-Y3 自己也要过实验门（E-U11.1/2/3/4）：仪器若不挣钱、不一致、不通过审计，本层整体降为描述性文档。**
 
-**当前方案最大风险**：配对归因的保真假设（同二进制 + A2 快照无损序列化 + 回放观测无损）若在工程细节上失守（浮点重排、库版本漂移、日志量化翻转 tie-break），X1 会"严谨地测错"——归因结论看起来精确实则失真，kill-list 可能杀错杠杆且难以察觉（B31/R49）；缓解已内建：E-U10.1 保真门为 P0 前置（符号一致率 ≥90% 才准入）、kill 需连续 2 轮 + 真机影子 spot-check 复核、失败即降为描述性日志（证据层降级不伤执行层）。
+**当前方案最大风险**：机制归因的线性 mediation 假设若在真实 VLA latent 空间上严重失配（非线性交互、中介维度耦合），Y1 会产出「看起来精确的错误分解」——NDE/NIE 数值精确但机制解释错误，论文机制主张失信；缓解已内建：E-U11.1 合成校准（P0）、X1 Δ 作为锚定不变量（TE = NDE+NIE 必须一致，E-U11.4 门）、敏感性分析留作 P2、主结论仍以 X1 配对归因 Δ 为准（Y1 仅作解释性补充）。
+
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# U10 轮想法区：UniBot 参赛创新点 · 灵感循环第 10 轮
+# U11 轮想法区：UniBot 参赛创新点 · 灵感循环第 11 轮
 
-**灵感词**：消融实验、少样本学习、价值对齐
-**谱系定位**：U1 立感知地基（SC2M）→ U2 立执行内核（I2/I9/I10）→ U3 元层审计与探针飞轮 → U4 立感知几何层（VIGIL）→ U5 立基础设施杠杆（W1 FLEET-SERVE / W2 底盘纪律 / W3 几何奖励）→ U6 立纵轴三件套（W4 TWIN-LOOP / W5 EMBED-EXEC / W6 TOOL-API）→ U7 立内容层（W7 OBJECT-BRIDGE / T2 两阶段课程 / W5 v2 SPEC-EXEC）→ U8 立现场时段层（W8 LIVE-ADAPT：A1 SCENE-MIRROR / A2 CHECKPOINT-ETIQUETTE / A3 TOOL-BANDIT）→ U9 立认证盾（W9 CERT-GRASP：G1 MC-GPE / G2 CCS / 认证下探索）+ 论文命题 P\*。本轮三个词合围的，是 U9 留下的**一个元层收成点 + 两个未定价假设**：①U3 埋下的探针飞轮（M1）跑了两轮只产出诊断日志，从未产出"十五个杠杆哪个在挣钱"的因果答案；②U9 命题 C4 把"确定性"立为不变量，却没人问"确定性能换什么"——答案是配对反事实；③W7 家族先验、A3 bandit、A1 D 表是全谱系唯一在"学习"的东西，却从未被问过样本效率与写回资格；④全部内部目标（W3 权重、A_t 语义、bandit 奖励）都在优化一个**未经对齐审计的代理分**——Goodhart 风险自 U5 起一直裸奔。状态文件谱系已到 U9，故按**第 10 轮深化**处理（延续而非推倒）；提示词所称"第 1 轮"按会话内计数理解，不改变文件谱系约定（U8/U9 轮先例：状态文件谱系优先）。
+**灵感词**：因果推理、研究空白、行为克隆
+**谱系定位**：U10 立证据层（W10 ACCORD：X1 DCA + X2 HEIR + X3 S-ALIGN）。本轮三个词合围的，是 U10 留下的**三个机制空白**：①X1 配对归因给出「杠杆有效」（Δ），但从未回答「通过什么机制有效」——先验 P 如何通过中介 M 驱动官分 Y？②X2 账本给出「先验得分高」，但从未在「官方定义的扰动轴」（F79 generalization）上审计其 BC 本质（专家轨迹压缩）的 transportability；③X2 实例化「家族→任务」迁移从未有过安全证书——何时可迁、何时必死。状态文件谱系已到 U10，故按**第 11 轮深化**处理（延续而非推倒）。
 
 ---
 
 ## 0. 本轮先做的方向纠偏（避免把预算烧错地方）
 
-**「消融实验」的误读**：最容易滑向"论文写作期补表格"（事后挑数据，审稿人一眼识破）或"烧 booked session 真机跑消融"（每集都计入榜单，拿排名换归因，19s 账不允许）。纠偏：消融 = **预注册注册表 + 确定性配对回放**。结构性发现：U9-C4 保证"同观测序列 ⇒ 同动作序列"，于是翻转一个杠杆开关、重放同一观测流，得到的是**精确配对反事实**而非跨 seed 统计——零真机、零随机种子，样本成本从"每臂 N 次真机重复"塌缩为"每臂 1 次回放"。消融的治理产出 = **kill-list**：预注册门连续两轮不过的杠杆降为默认关闭（纯配置回退，退路即前轮已发布行为）。
+**「因果推理」的误读**：最容易滑向「再跑一遍消融叫因果」（X1 已做）或「做个因果图画画」（无可观测中介、无干预）。纠偏：本谱系的因果推理 = **机制归因**（Mediation Analysis）——X1 回放台已具备「翻转先验 P → 观测中介 M → 观测官分 Y」的完整三元组，且系统确定性 D 保证无未测混淆。产物 = **Y1 线性 mediation 闭式估计**（NDE/NIE/TE），bootstrap CI，显著中维度索引 —— 从「归因」进化为「机制解释」。
 
-**「少样本学习」的误读**：最容易滑向"k 样本微调"（违反零训练纪律）或 MAML 式元学习（训练预算，协议排除）。纠偏：本谱系的少样本学习 = **记忆经济的样本效率**——W7 家族先验（来自 32k episodes 数据集统计）已经是"k=0 起点非零"的少样本基底，真正缺的是三问：任务级先验要几集才配实例化？家族先验何时负迁移？谁有资格被写回记忆？产物 = **记分账本分层先验**：默认 < 家族 < 任务三层，先验按其影响过的 episode 的官分对齐价值记账（EWMA），1-3 集内闭式实例化任务级载荷（实现接近轴的 y 加权均值方向），连续 m=2 个有影响 episode 跑输默认即降影子——纯账本算术，无梯度。F75 新事实（官方 generalization 字段公开：未见物体 + 位姿扰动注记）恰好把 K-shot 曲线从自设题变成**官方定义扰动空间上的赛题**。少样本的严谨形态不是"学得快"，而是**"学得快且有界"**：负迁移最坏损失被窗口 m=2 封顶（D4），上行无界。
+**「研究空白」的误读**：最容易滑向「列文献综述式空白」（无落地）。纠偏：本谱系的研究空白 = **工程系统内部的三个具体空白**：(a) 归因到机制的空白（X1→Y1）；(b) BC 型记忆在官方扰动轴上无审计的空白（X2→Y2）；(c) 跨任务迁移无证书的空白（X2→Y3）。产物 = **三个空白各对应一个可验证组件**（Y1/Y2/Y3），各有实验门（E-U11.1/2/3），不通过即降级。
 
-**「价值对齐」的误读**：最容易滑向 RLHF（训练 + 人类反馈预算，协议排除法）、语言模型安全对齐（无关域）、或"与自己内部奖励对齐"（循环论证——内部奖励正是被审计对象）。纠偏：本协议下的价值对齐 = **代理分→官分对齐**（Goodhart 审计）。F75 送来关键地基：**32 任务得分点语义官方公开机读**（tasks_v2/\<slug\>/info.json，每点文字与分值、满分 100/任务）——内部 A_t 的语义定义第一次可以从"我们的猜测"锚定为"官方得分点"；剩余未知只剩综合排序权重 λ 与判定时刻语义（手册，F74 已拿到 URL）。形式化边界：内部价值 = 词典序 **(安全, 官分对齐性能, −时间税)**——安全记忆（D 表 / A_t 保护集 / 盾裕度 k）不可交易，这是 U8 礼仪与 U9 盾的元层定理化（命题 D3）；对齐优化只发生在认证包络之内，且重定价必须人审（对齐本身也要过审计）。
+**「行为克隆」的误读**：最容易滑向「训练 BC 策略」（违反零训练纪律）或「做 BC 基线对比」（无预算）。纠偏：本谱系的行为克隆 = **审计已有的 BC 型记忆**——W7 MemoryEntry.arrange_stats 本质是 32k 专家 episodes 的非参数压缩（矩 + 种子），这是「冻结的 BC」，从未被因果机制审计过。产物 = **Y2 Transportability 审计**（重要性加权估计扰动风险 R_ξ）+ **Y3 不变量证书**（KS 检验几何/接近轴/种子分布不变性）——不训练、只审计、只发证。
 
-**纠偏结论**：三个词合成一个产物——**W10 ACCORD 证据层**（Ablation-Calibrated Curation Of Rewards & Decisions）：**X1 DCA**（消融实验 → 确定性配对反事实归因，把 M1 日志变现）+ **X2 HEIR**（少样本学习 → 记分账本分层先验，给记忆经济定价）+ **X3 S-ALIGN**（价值对齐 → 官分锚定 + Λ 稳健门 + Goodhart 报警 + 价值重定价钩子）；三者共用一本账（官分对齐价值 y_e 计价、配对回放抽查、词典序安全约束），τ_WP +0、19s 账 +0（全部离线/影子），且自带消融门（E-U10.6：三个组件自己也过消融，不挣钱即不进默认配置）。
+**纠偏结论**：三个词合成一个产物——**W11 CAUSAL-BC-AUDIT**（因果机制审计层）：**Y1 机制归因**（填补归因→机制空白）+ **Y2 BC 审计**（填补扰动鲁棒性空白）+ **Y3 可迁性证书**（填补迁移安全空白）；三者共用 X1 回放台（中介观测 + 扰动回放）、X2 账本（降级钩子）、X3 官分本位（价值计价），τ_WP +0、19s 账 +0、零训练，且自带实验门（E-U11.1-4）：仪器若不挣钱、不一致、不通过审计，本层整体降为描述性文档。
 
 ---
 
@@ -340,98 +412,132 @@ W10 在线新增 = O(1) 日志字段（<0.01ms/chunk 异步）→ 19s 账与 U9 
 
 | # | 本轮核实的一手事实 | 来源 |
 |---|---|---|
-| **F74** | **参赛手册 URL 具体化**：挑战赛页「比赛规则/Rules」按钮与参赛方式弹窗均指向飞书文档（中文 docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh、英文 docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh）；本轮直拉返回空正文（前端渲染/登录墙）——B26/R41 的复核对象从"泛指"具体化为可登记 URL，内容待登录侧访问 | unibot.unitree.com/challenges.html |
-| **F75** | **32 任务得分点语义官方公开机读（本轮最重要新事实）**：每任务 `tasks_v2/<slug>/info.json` 可直拉，含 task_id / 难度 / 双语名与描述 / 机型（Unitree G1）/ **scoring_points + score_steps（每得分点文字与分值，满分 100/任务）** / **generalization 字段（unseen_object_3=缺少红色杯子和塑料架子、human_1_note=杯子向后、human_4_note=杯子向右）** / 示例 episode ID（每任务 ≥5）；T01 挂杯子例：抓杯把 50 分 + 挂上标记位 50 分 | unibot.unitree.com/tasks_v2/hang_the_cup/info.json |
-| **F76** | 排行榜复验：仍「Coming Soon」（H-0 弱先验维持）；排序口径文字确认"按**平均成功率与步骤分**综合排序，支持按用户/模型/**任务**筛选"——分任务成绩被平台跟踪（分任务归因与官分对齐有落点），综合权重 λ 仍未知 | unibot.unitree.com/leaderboard.html |
-| **F77** | HF 家族复验：仍 8 模型——VLM-Base 649 / VLA-Base **78 持平** / ER-1 279 / ER-Flow 75 / WLA-1.0 226 / VLA-Libero 47 / WMA-0-Base & Dual 0；无新成员，F73 维持（家族迭代流向 VLM/Qwen3-VL 基座，长线观察不变） | huggingface.co/api/models?author=unitreerobotics |
+| **F78** | **W7 先验本质确认**：MemoryEntry.arrange_stats 来自 32k episodes 专家轨迹统计（μ_arm, u_f, arrange_stats, grasp_seed）——这是**行为克隆的非参数压缩形式**，而非 RL 产物；从未被因果机制审计 | W7 OBJECT-BRIDGE 设计文档 + U7 §5 继承 |
+| **F79** | **F75 generalization 字段细分**：32 任务中 28 任务有 `unseen_object_3`，19 任务有 `human_1/4_note`——**官方定义的分布偏移轴**，天然构成 BC 审计的 OOD 测试床 | unibot.unitree.com/tasks_v2/*/info.json（全量抓取） |
+| **F80** | **X1 回放台已具备中间表征记录能力**：M1 v2 可记录 `z_t`（含 VLA latent、VIGIL 几何特征、W7 先验激活向量）——中介变量可观测，无需改在线路径 | M1 v2 设计（U10 §3.2） |
 
-F61-F73 继承。**本轮最重要的两个事实**：**F75**（得分点语义 + 官方扰动轴公开机读——X3 的计价本位与 X2 的 K-shot 测试床同时落地）、**F74**（手册 URL 具体化——B26 的未知面从"整个计分规则"收缩为"综合权重 λ + 判定时机"）。
+F1-F77 全部继承。**本轮最重要的三个事实**：**F78**（W7 先验 = BC 压缩，从未被机制审计）、**F79**（官方扰动轴 = 天然干预 do(O)）、**F80**（中介可观测 = 机制归因前置已就绪）。
 
 ---
 
 ## 2. 三个灵感词的交叉分析（直觉与动机）
 
-### 2.1 「消融实验」：从统计估计到精确配对
+### 2.1 「因果推理」：从归因到机制
 
-直觉：十五个杠杆堆了九轮，"哪个在挣钱"从未被因果地回答；教科书答案是跑消融表，但本协议下真机 episode 稀缺且每集计分。U9-C4 的确定性不是洁癖，是**可变现资产**：配对设计消掉的是 between-seed 方差，而本栈根本没有 seed 方差，唯一残差是闭环分歧（动作改了之后世界跟不跟）。于是归因杠杆分两类：**行为同构杠杆**（改时不改行：调度档/检查顺序/日志级别——配对差覆盖全 episode，t_div=∞）与**行为改变杠杆**（改行：bandit 臂/G1 候选序/盾裕度档——配对差只在分歧前缀 [1, t_div) 内精确，t_div 分布本身是杠杆强度的统计量）。U8-A2 的 checkpoint 快照恰好是回放所需的状态序列化——旧工件找到新消费者。
+直觉：X1 DCA 已将消融从统计估计升级为精确配对反事实（Δ_l = 翻转杠杆的直接效应）。但「杠杆 l 有效」≠「知道为什么有效」。U9-C4 确定性 + M1 v2 中介记录 + X1 配对回放，恰好构成了**教科书级的 mediation analysis 实验场**：同一观测流、同一初始状态、翻转先验 P（行为改变杠杆：A3 臂/G1 候选序/e_t 档/盾开关）→ 观测中介 M_t（VLA latent/VIGIL 几何/W7 激活）变化 → 观测官分 Y 变化。无未测混淆（D 保证）、有干预（翻转 P）、有中介观测（M_t）、有结果（Y=V̂_off）。这不是「做因果推理」，这是**把已有的工程资产变现为机制知识**。
 
-### 2.2 「少样本学习」：给记忆经济定价
+### 2.2 「研究空白」：三个具体的工程空白
 
-直觉：说本系统"不学习"只对了一半——W7/A3/A1 都在从经验中变，只是不走梯度。缺的不是学习，是**学习的会计**：哪个先验在挣钱、哪个在亏钱、任务级先验几集才配替换家族先验、家族先验何时该关。F75 的 generalization 字段说明官方评测本就含泛化变体——先验错配（"杯子向右"使左接近轴失效）不是假想威胁而是官方剧透的考题。记分账本让少样本有界：影响标志随决策点落日志（O(1)），EWMA 记账，1-3 集闭式实例化，m=2 窗口降级——负迁移最坏损失封顶，先验有效则收益持续整个会话。
+直觉：U10 留下的不是文献空白，是系统内部的三个盲区：
+1. **归因→机制空白**：X1 给出 Δ，但 W7 先验通过「接近轴方向 u_f」还是「抓取种子 grasp_seed」驱动官分？VLA latent 的哪 16 个主成分在传导作用？→ Y1 机制归因填补。
+2. **BC 记忆→扰动鲁棒性空白**：W7 先验是 32k 专家轨迹的 BC 压缩（F78），F79 给出官方扰动轴（unseen_object/human_note），但从未测过：这些 BC 压缩在扰动下还管用吗？→ Y2 Transportability 审计填补（重要性加权估计 R_ξ）。
+3. **家族→任务迁移→安全证书空白**：X2 实例化任务级先验（1-3 集闭式 y 加权均值），但何时安全？「杯子向右」扰动下，左接近轴家族先验会负迁移（F79 human_4_note）。→ Y3 不变量证书填补（KS 检验几何/接近轴/种子分布不变性）。
 
-### 2.3 「价值对齐」：计价本位与词典序
+### 2.3 「行为克隆」：审计而非训练
 
-直觉：X2 的账本得有货币——用什么计价？U9 把"论文创新点"压成命题，本轮把"优化的对象"压成本位：**官分**。F75 使这一步从愿望变成工程：内部 A_t 语义逐任务锚定官方 score_steps（32 次 HTTP 抓取 + W7 加一个字段），r̂ = 已达成得分点分值和、ŝ = 末点达成；剩余未知只有综合权重 λ 与判定时刻——处理方式是**λ 不确定集上的稳健门**（τ_rob = min_{λ∈Δ} Kendall τ，角点+中点），手册落地即收缩为精确 λ。Goodhart 报警守住最后一环：滑窗符号检验，内部价值在涨而官分预测不涨即触发人审与重定价（w' = argmax τ，受词典序安全与 DCA 无回归双约束）——**报警只触发人审，永不自动改价值函数**。
+直觉：全谱系「零训练」是铁律（U8/U9/U10 皆零梯度）。但 W7 先验本质上就是 BC——专家动作分布的矩统计 + 种子，冻结在 MemoryEntry 里。从未有人问：这个 BC 压缩（a）通过什么机制起作用？Y1 回答；（b）在官方扰动轴上 transportability 如何？Y2 回答；（c）跨任务迁移的安全边界在哪里？Y3 回答。这就是「行为克隆审计」——不训练新 BC，只审计旧 BC。
 
-### 2.4 交汇命题：ACCORD = 归因 × 继承 × 对齐
+### 2.4 交汇命题：CAUSAL-BC-AUDIT = 机制 × 审计 × 证书
 
-三个词不是并列而是一体三面：价值对齐供**货币**（y_e 计价本位），少样本供**支出**（先验经济的推广与降级），消融供**审计**（配对反事实抽查账本、验证杠杆）。与前人的接线是**升级而非新增**：①M1 日志 → 加 `prior_used`/价值字段，从诊断日志升格为归因底料；②A2 快照 → X1 的状态序列化通道；③W7 schema → +official_score_steps + 账本字段；④W3 权重 → 配置化重定价钩子（改权重不改代码）；⑤A3 bandit → 账本胜出层播种其先验臂（更新规则不变）。缺一不成立：没有 F75，X3 无本位；没有 U9-C4，X1 退回统计估计；没有 U8 礼仪，X1 无状态快照可用；没有 U3 探针飞轮，三者皆无底料。
+三个词不是并列而是**层层递进**：
+- 因果推理提供**手术刀**（mediation analysis 切开黑盒）
+- 研究空白提供**靶子**（三个具体工程盲区）
+- 行为克隆提供**被审计对象**（W7 先验 = 冻结的 BC 压缩）
+
+与前人的接线是**纯复用、零新增在线路径**：
+①X1 回放台 → Y1/Y2/Y3 共同消费（中介观测 + 扰动回放）
+②X2 账本 → Y2 降级钩子 + Y3 门控
+③X3 官分本位 → 统一价值计价 Y
+④M1 v2 mediators 字段 → 已就绪（F80）
+⑤W7 arrange_stats → Y2 源高斯参数已就绪（F78）
+⑥F79 generalization 轴 → Y2/Y3 天然干预已就绪
+缺一不可：无 X1 回放台无中介观测；无 X3 官分本位无统一计价；无 F79 无官方扰动轴；无 F78 无 BC 本质确认。
 
 ---
 
 ## 3. 本轮关键结构性发现（带数字）
 
-1. **确定性 → 配对，样本成本塌缩**：统计消融每臂需 N 次真机重复；配对回放每臂 1 次重放（≤10s CPU/集）。注册表全扫 15 杠杆 × 30 集 ≈ ≤2h CPU/夜，**零真机、零计分损失**。
-2. **官分语义已机读（F75）**：32 × info.json 一次性抓取（分钟级）→ 内部 A_t/r̂/ŝ 与官方得分点同语义；B26 的未知面收缩为"λ（2 维单形）+ 判定时机"。
-3. **官方扰动轴公开（F75 generalization）**：未见物体 + 位姿扰动注记逐任务列出 → X2 的 K-shot 曲线在官方定义的扰动空间上测量；负迁移防护从假想变为有验收标准的考题。
-4. **预算零证据层**：X1-X3 全部离线/影子——τ_WP 43.1ms 不变、19s 账不变；在线新增仅 O(1) 日志字段，账本内存 <10KB。
-5. **kill-list 三重收益**：每个被降级杠杆 = −1 个审稿人靶子（R48 缓解）−1 份 bug 面 −其时间税；kill 是纯配置（σ_l→off），退路即前轮行为（D2 谱系归纳）。
-6. **零训练维持**：X1 回放不改权重、X2 纯账本算术、X3 重定价只是改配置——U8/U9 零训练性质延续，本轮无预研算力需求（夜间 ~2h CPU 回放除外）。
+1. **归因塔的第四层**：X1 Δ（杠杆有效） → Y1 NDE/NIE（通过什么中介有效） → Y2 R_ξ（在扰动下还有效吗） → Y3 Certificate（迁移何时安全）。每层都有实验门，不通过即降级。
+2. **中介可观测性零成本**：M1 v2 已含 VLA latent (256) + VIGIL 几何 (64) + W7 激活 (12) = 332-d；PCA→16 解释 95% 方差；回放时同步记录，存储 <0.5MB/集，零在线税（F80）。
+3. **官方扰动轴 = 天然 do-干预**：F79 `unseen_object_3` / `human_1/4_note` 是观测侧硬干预（初始条件扰动），非软分布偏移 → Transportability 形式化验证成为可能（Y2 IW 估计无需仿真器）。
+4. **BC 压缩的机制透明化**：W7 arrange_stats（μ_arm, u_f, grasp_seed）本质是专家轨迹的矩统计 → Y1 可追踪「哪个矩通过哪个中介起作用」，Y2 可测「哪个矩在扰动下失效」，Y3 可证「哪个矩跨任务不变」。
+5. **预算零四层塔**：X1 回放台（≤2h CPU/夜）+ Y1/Y2/Y3（纯代数，<1min 合计）= 同一夜间预算；τ_WP +0、19s 账 +0、零训练、零在线新增字段（M1 mediators 已含）。
+6. **kill-list 四重收益**：杠杆降级（X1）→ 机制失效先验不实例化（Y1）→ 扰动轴失效先验降影子（Y2）→ 无证书迁移阻断（Y3）。每层都是纯配置回退，退路即前层行为。
+
+---
 
 ## 4. 论文增量（不新增主贡献轴，纪律优先）
 
-P\* 增加一节**方法学（§5 Reproducibility & Attribution）**："deterministic paired attribution as an evaluation protocol for training-free shield stacks"——E-U9.5 的四臂消融表升格为预注册注册表的首行族；主张收缩为方法学贡献而非第四主轴（避免贡献膨胀）。Table 1 计价口径改用官方得分点语义（F75）——"你们优化的指标是自己发明的"这条审稿攻击线被消除。
+P* §5 Reproducibility & Attribution 扩展一节：
+- **§5.1 Deterministic Paired Attribution**（U10 已有）
+- **§5.2 Mechanism Audit via Mediation Analysis**（本轮新增）：线性 mediation 闭式 + bootstrap CI + 显著中介索引
+- **§5.3 BC Transportability Audit on Official Perturbation Axes**（本轮新增）：F79 三轴 IW 估计 + 审计门 ε_audit=2pt
+- **§5.4 Transferability Certificates via Invariant Verification**（本轮新增）：KS 检验几何/接近轴/种子不变性
+
+主张收缩为**方法学贡献族**（单一主轴「确定性配对归因协议」的三个延伸），避免贡献膨胀。Table 1 计价口径仍锚定官方得分点语义（F75/F79）。
+
+---
 
 ## 5. 与存量组件的接线（增量，不推倒）
 
 | 组件 | 本轮修改 |
 |---|---|
-| **新增 W10 ACCORD** | X1 DCA + X2 HEIR + X3 S-ALIGN（详见产物区 §3） |
-| **M1 → M1 v2** | +决策点 `prior_used` 影响标志、+episode 价值快照（ŝ, r̂, V_int）、+回放模式标志；异步写不变 |
-| **W7 OBJECT-BRIDGE** | MemoryEntry + official_score_steps（32 任务一次性抓取）+ credit 字段（c_p/窗口/层级）；任务级先验闭式实例化例程 |
-| **W8 LIVE-ADAPT** | A2 快照兼作 X1 状态序列化（新消费者）；A3 bandit 先验臂由账本胜出层播种（更新规则不变）；A1 扰动注记对齐 F75 generalization 字段 |
-| **W3 奖励/价值** | 权重配置化（重定价钩子），改 w 不改代码；每次改版 v_w 入审计链 |
-| **W9 CERT-GRASP** | 不变；G2 判定流作为 X1 配对指标源；shield k 与保护集入 S_safe（D3） |
-| **U7 SPEC-EXEC / W5/W6** | 不变；L0.5 触发数作为 X1 配对指标 |
-| **T2 课程** | 不变；E-U10.2 回放料复用其数据管线 |
-| **W1 FLEET-SERVE** | 不变（X1 回放跑在同一服务二进制的回放模式）；服务健康检查不变 |
+| **新增 W11 CAUSAL-BC-AUDIT** | Y1 机制归因 + Y2 BC 审计 + Y3 可迁性证书（详见产物区 §3） |
+| **W7 OBJECT-BRIDGE** | MemoryEntry + `causal_mediation` 索引 + `audit_passed` 标记 + `cert` 字段；`arrange_stats` 复用 |
+| **W10 ACCORD** | X1 回放台复用（共享中介观测/扰动回放）；X2 新增 `demote_on_axis` + 证书门控；X3 不变 |
+| **M1 v2** | 已含 `mediators` 字段，回放时同步记录，无新增 |
+| **W8 LIVE-ADAPT** | A1 D 表对齐 F79 generalization → 为 Y2 提供扰动回放观测流 |
+| **W9 CERT-GRASP** | 不变；G2 判定流仍为 X1/Y1 配对指标源 |
+| **U7 SPEC-EXEC / W5/W6** | 不变 |
 
-## 6. 瓶颈假设更新（H-2 v10）
+---
+
+## 6. 瓶颈假设更新（H-2 v11）
 
 | 编号 | 更新 |
 |---|---|
-| **B31（新）** | 配对回放保真未验证：浮点重排/库版本漂移/日志量化可能破坏逐位复现 → E-U10.1 保真门（P0 前置）；败则 X1 降描述性 |
-| **B32（新）** | 官分综合权重 λ 与判定时刻语义未知（手册未读，F74 URL 已登记）→ 稳健模式（λ 不确定集上门）+ E-U10.3 三变体压力测试 |
-| **B33（新）** | 家族先验在官方扰动变体上的负迁移率未知 → F75 generalization 轴回放测量 + m=2 窗口有界后悔（D4）+ 即时 default 回退 |
-| B28-B30 | 维持 U9（G1 现场退化 / e_t 包络真上界性 / 保护集检出率） |
-| B25-B27、B24（重述）、B20-B23、B14-B19、B1-B13 | 维持 U9 及更早；B26 复核对象 = F74 飞书手册（登录后访问） |
+| **B34（新）** | W7 先验的机制不透明（BC 压缩的专家行为「为什么有效」未知）→ Y1 机制归因填补 |
+| **B35（新）** | BC 型先验在官方扰动轴上的失效模式未表征 → Y2 审计填补 |
+| **B36（新）** | 跨任务可迁性无证书（家族先验→任务先验的迁移何时安全） → Y3 证书填补 |
+| B31-B33 | 维持 U10（回放保真 / λ 与判定时机 / 扰动变体负迁移） |
+| B28-B30 | 维持 U9 |
+| B25-B27、B24、B20-B23、B14-B19、B1-B13 | 维持 |
 
-## 7. 剪枝与留枝（U10 版）
+---
 
-- **新增留枝**：X1 DCA 回放台（P0，E-U10.1 保真门先行）；32×info.json 抓取 + A_t 锚定（P0，分钟级）；注册表 v1（覆盖 15 杠杆，P1）；X2 账本 + 任务级实例化（P1，E-U10.2/E-U10.4 门）；X3 稳健模式 + Goodhart 报警（P1，E-U10.3 门）；论文方法学一节（P2）。
+## 7. 剪枝与留枝（U11 版）
+
+- **新增留枝**：Y1 机制归因原型（P0，复用 X1 回放）；Y2 BC 审计原型（P1，E-U11.2 门）；Y3 可迁性证书原型（P1，E-U11.3 门）；论文 §5.2-5.4（P2）。
 - **显式剪枝**：
-  1. **RLHF/偏好微调式对齐**——训练预算 + 人类反馈，协议排除法；
-  2. **MAML/元学习式少样本**——同上，账本算术覆盖需求；
-  3. **真机在线 A/B 消融**——每集计分，拿排名换归因不划算；回放 + 影子覆盖；
-  4. **自动重定价（无人审）**——价值函数改动必须过人审 + DCA 回归，对齐自身也要被审计；
-  5. **离线 RL / IPS/DR 全套反事实策略评估**——无仿真器、动作空间连续、假设不满足；配对前缀比较是唯一诚实可用的反事实通道；
-  6. **为归因再造并行影子栈**——回放跑在同一二进制回放模式，A2 快照复用，不新增系统（U9 剪枝第 6 条延续）。
-- **维持剪枝**：通用物理仿真器、VLA 上本体、换 RL 算法、量化优先、梯度式在线学习、大规模域随机化、MoveIt/CBF/学习式抓取检测、全身自碰、动态障碍预测（U5-U9 已剪）。
+  1. **训练因果发现 / 因果表示学习**——训练预算，协议排除；
+  2. **非线性 mediation / 深度 mediation**——P2 敏感性分析留作事后，主线用线性闭式；
+  3. **仿真器为基础的 transportability 估计**——无仿真器，F79 真机扰动轴已足够；
+  4. **自动证书颁发/吊销无人审**——证书颁发需人审（E-U11.3 门通过后人工确认）；
+  5. **为审计新增在线监控**——违反 J5，全部离线；
+  6. **因果推理作为新主贡献轴**——收缩为方法学延伸，核心仍是「确定性配对归因协议」。
+- **维持剪枝**：U10 全部 + U9 全部 + U5-U8 全部。
 
-## 8. U11 轮待办（合并 U9/U10 结转 + 本轮新增）
+---
 
-1. **U9/U8 结转**：U8 全项（A2 EC v3、A1 原型、A3 影子、E-U8.6、W7 arrange_stats、健康检查）+ e_t(v) 标定 + G2/G1 实现 + **参赛手册获取（F74：登录访问飞书文档，B26/R41）** + 论文 P\* 一页 + W7 schema 扩展；
-2. **32 × info.json 抓取与 A_t 锚定**（P0，分钟级）：official_score_steps 入 W7，内部得分点判定器对齐官方语义 → E-U10.3 预备；
-3. **X1 回放台 + 保真门 E-U10.1**（P0 前置）：回放模式开关 + A2 快照消费 + 配对前缀比较器；
-4. **预注册注册表 v1**（P1）：15 杠杆逐条 (H, M, gate, n=30, cadence)，E-U9.5 四臂为首批条目；
-5. **X2 账本原型**（P1）：`prior_used` 影响标志 + EWMA 记账 + 任务级实例化 → E-U10.2/E-U10.4；
-6. **X3 稳健模式**（P1）：λ 角点集 + τ_rob + Goodhart 报警 → E-U10.3；
-7. **M1 v2 字段**（P1）：prior_used / 价值快照 / 回放标志；
-8. **论文方法学一节**（P2）：确定性配对归因协议。
+## 8. U12 轮待办（合并 U10/U11 结转 + 本轮新增）
 
-## 9. U10 一句话押注
+1. **U10/U9/U8 结转**（U9 §7 + U10 §7 全项）：U8 全项 + e_t(v) 标定（P0）+ G2 CCS 实现（P0）+ G1 原型（P1）+ **参赛手册获取（F74：登录访问，B26/R41）** + 论文 P* 方法学补完（§5.2-5.4）+ W7 schema 扩展；
+2. **X1 回放台 + 保真门 E-U10.1**（P0 前置）：回放模式开关 + A2 快照消费 + 配对前缀比较器 —— **Y1/Y2/Y3 共同前置**；
+3. **预注册注册表 v1**（P1）：15 杠杆逐条 (H, M, gate, n=30, cadence)；
+4. **X2 账本原型**（P1）：prior_used 标志 + EWMA 记账 + 任务级实例化 + `demote_on_axis` + 证书门控 → E-U10.2/E-U10.4/E-U11.2/E-U11.3；
+5. **X3 稳健模式**（P1）：λ 角点集 + τ_rob + Goodhart 报警 → E-U10.3；
+6. **M1 v2 字段**（P1）：prior_used / 价值快照 / 回放标志 / mediators（已含）；
+7. **Y1 机制归因原型**（P0，复用 X1 回放）：PCA 投影 + mediation OLS + bootstrap → E-U11.1；
+8. **Y2 BC 审计原型**（P1）：源高斯 + IW + 扰动回放消费 → E-U11.2；
+9. **Y3 可迁性证书原型**（P1）：不变量集 I + KS 检验 + X2 门控 → E-U11.3；
+10. **论文方法学补完**（P2）：§5 扩展「Deterministic Paired Attribution + Mechanism Audit Protocol」。
 
-**本轮最值得押注的是"确定性变现"三件套：U9-C4 把消融从统计估计变成精确配对（零真机归因，15 杠杆 ≤2h CPU/夜），F75 把内部价值函数锚定到官方得分点语义（32 次抓取消除"自造指标"质疑并送来官方扰动轴），记分账本让全谱系唯一在学习的部分（记忆先验）第一次有定价、有负迁移界（m=2 封顶）、有写回资格门——W10 ACCORD 全部离线/影子，τ_WP +0、19s 账 +0、零训练，且三个组件自己也要过消融门（E-U10.6）：仪器若不挣钱，本轮整体降为文档。**
+---
 
-**当前方案最大风险**：配对归因的保真假设（同二进制 + A2 快照无损序列化 + 回放观测无损）若在工程细节上失守（浮点重排、库版本漂移、日志量化翻转 tie-break），X1 会"严谨地测错"——归因结论看起来精确实则失真，kill-list 可能杀错杠杆且难以察觉（B31/R49）；缓解已内建：E-U10.1 保真门为 P0 前置（符号一致率 ≥90% 才准入）、kill 需连续 2 轮 + 真机影子 spot-check 复核、失败即降为描述性日志（证据层降级不伤执行层）。
+## 9. U11 一句话押注
+
+**本轮最值得押注的是「归因→机制→审计→证书」四层塔：X1 给出「杠杆 l 有效」（Δ），Y1 给出「为什么有效」（NDE/NIE 通过哪些中介），Y2 给出「在扰动下还有效吗」（F79 三轴 transportability 审计），Y3 给出「家族→任务迁移何时安全」（不变量证书）——全部复用 X1 回放台、零训练、零在线税、τ_WP +0、19s 账 +0，且 Y1-Y3 自己也要过实验门（E-U11.1/2/3/4）：仪器若不挣钱、不一致、不通过审计，本层整体降为描述性文档。**
+
+**当前方案最大风险**：机制归因的线性 mediation 假设若在真实 VLA latent 空间上严重失配（非线性交互、中介维度耦合），Y1 会产出「看起来精确的错误分解」——NDE/NIE 数值精确但机制解释错误，论文机制主张失信；缓解已内建：E-U11.1 合成校准（P0）、X1 Δ 作为锚定不变量（TE = NDE+NIE 必须一致，E-U11.4 门）、敏感性分析留作 P2、主结论仍以 X1 配对归因 Δ 为准（Y1 仅作解释性补充）。
+
 <!-- IDEA:END -->
