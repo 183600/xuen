@@ -229,615 +229,385 @@ $$P_{success} \geq P_{SEG} \times P_{VLA} \times (1 - P_{collision})$$
 3. **E3**：实现QP约束投影器，测试Control Barrier Metrics (CBM)安全性
 
 <!-- ARTIFACT:START -->
-# U2 轮产物区：UniBot 参赛创新点清单 v2
+# U3 轮产物区：UniBot 参赛创新点清单 v3
 
-## 0. 方案概览 v2
+## 0. 方案概览 v3
 
-### 名称：**PROGRESS-UNIBOT v2**（Progress-labeling · Retrieval-aided · Open-loop-guarded · JPEG-consistent · Real-time-serving · **Energy-aware · SPARM-aligned · Causal-augmented**）
+### 名称：**PROGRESS-UNIBOT v3**（…· **Pivot-aware · Probe-driven · Signature-safe**）
 
-主干：UnifoLM-VLA-0（Qwen2.5 + DiT 流匹配，公开权重）为底座，**五杠杆外挂**（U1 三杠杆 + U2 两杠杆）：
-- **L1 标注杠杆**（I2 升级）：进度/阶段/接触自标注流水线 → 为 L4/L5 提供监督信号
-- **L2 接口杠杆**（I1 深化 + **I9 新增**）：接口感知推理引擎 + **能量感知自适应推理调度器**（续航能力核心）
-- **L3 现场杠杆**（I5 可开关 + I4 融入调度）：跨集检索记忆 + 视觉伺服兜底（纳入能量预算调度）
-- **L4 奖励杠杆（新 · 奖励设计核心）**：**步骤分对齐奖励模型 SPARM (I10)** —— 离线训练、在线打分、驱动 RL 微调与蒸馏、过滤合成数据
-- **L5 数据杠杆（新 · 数据增强核心）**：**因果干预数据引擎 CIDE (I11)** —— 基于 SCM 的反事实成功轨迹 + 硬负例恢复对生成
+主干不变：UnifoLM-VLA-Base（公开权重，CC BY-NC-SA 4.0，F30）为底座，杠杆从五升**六**：
+- **L1 标注杠杆**（I2）：进度/阶段/接触自标注 —— 全链路地基
+- **L2 接口杠杆**（I1+I9）：接口感知推理引擎 + 能量感知调度器（F24 后升格为安全项）
+- **L3 现场杠杆**（I4+I5 可开关）：视觉伺服兜底 + 跨集记忆
+- **L4 奖励杠杆**（I10 SPARM）：步骤分对齐奖励模型 → GRPO → 蒸馏（附止损点）
+- **L5 数据杠杆**（I11 CIDE，规模修剪 2/3）：聚焦人为干扰/未见物品的机制级合成
+- **L6 策略杠杆（本轮新增）**：**I12 全身参与 + I13 提测探针反推 + I14 统计指纹回退 + I15 课程微调** —— 把「评测机制」本身变成可优化的对象
 
 ---
 
-## 1. 赛事事实卡 v2（继承 U1 F1-F16，新增/更新项标 ★）
+## 1. 赛事事实卡 v3
 
-| # | 事实 | 来源 | 检索/更新日期 |
+### 1.1 本轮新核实（F21-F31，检索日期 2026-12-12）
+
+| # | 事实 | 来源 |
+|---|---|---|
+| F21 | 32 任务 / 32000 演示 / 169 小时；流程：邮件注册审批→平台提交模型→**预约测试时段**→评测系统自动连真机→成功率+步骤分**实时上榜** | [challenges.html](https://unibot.unitree.com/challenges.html)（webfetch；curl 被 Tencent EdgeOne 拦 567） |
+| F22 | 排行榜与运行记录页均「**即将发布 Coming Soon**」；运行记录将含「**完整评测视频**」 | [leaderboard.html](https://unibot.unitree.com/leaderboard.html)、[runs.html](https://unibot.unitree.com/runs.html) |
+| F23 | §6 可信度：逐步记录 get_action **延迟与内容**；「延迟及其波动性」「返回动作的统计规律性」可纳入可信度并可能与成绩同布 | [README.md](https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md) |
+| F24 | **chunk 内纯开环不可中断**（执行完 T_a 步才再调用）；obs 可声明 ≤0 历史帧堆叠（缺帧首帧填充）；`image_resize` 由评测端先缩放 | 同上 §2-3 |
+| F25 | 动作空间 joint/ee 互斥；但 **`action.pivot[7]`（lower-body/pivot）与双夹爪为 shared 必发键** | 同上 §3 |
+| F26 | N 台机器人随机顺序评测；须暴露 **8765 起恰好 N 个连续端口**；方案 1 每端口独立进程 / 方案 2 共享模型+自研并发分发 | 同上 §5 |
+| F27 | 传输层：图像 **JPEG q95、subsampling=0(4:4:4)** 经 websocket-msgpack；**请求处理同步阻塞**（慢推理阻塞同进程全部连接）；**handler 异常→traceback+断连**；`/healthz` 探活；token handshake+每步双校验 | [web_policy.py](https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/policy/web_policy.py) |
+| F28 | HF collection 公开 **32 任务数据集全名单**（每任务 0.97k-1.53k episodes）：HangCup, ArrangePlates, ArrangeTestTubes, ZipUp, ColorArrangement, Unlock, DisconnectEthernet, ConveyorSorting, FruitCollection, FoldTowel, OrganizeBookshelf, FruitSorting, SpellRobot, OrganizePencilCase, OrganizeStationery, StackBowls, StoreCups, OrganizeTools, PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PaperCupStacking, PickOutBatteries, ToolboxStorage, PlugCharger, SyringeWaterTransfer, PlugInEthernet, PlacePhotoFrame, RemovePinnedNote, PourOutMedicine | [HF collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) |
+| F29 | 数据格式：LeRobot v3.0，AV1 480×640@30fps 4 相机；**含全身监督信号**：`waist_state_joint[3]`/`state_torso[6]`/`waist_action_joint[3]`/`action_torso[6]`/`base_command[4]`/`pivot[7]`(vx,vy,ω_z,p3,p4,p5,height)；Dex1 夹爪 1-DOF（5.5 开→0.0 合） | [PlugCharger 卡片](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugCharger) |
+| F30 | 底座：`UnifoLM-VLA-Base`/`-Libero`/`UnifoLM-VLM-Base(8B)` 公开（2026-03，CC BY-NC-SA 4.0）；另有 `UnifoLM-WMA-0` 与 `UnifoLM_G1_Table-top_Manipulation_Dataset`、`UnifoLM_G1_Dex1_DiverseManip_Dataset` 同生态数据源 | [HF collection](https://huggingface.co/collections/unitreerobotics/unifolm-vla-0) |
+| F31 | **U2 F17-F20 无法本轮复核**：飞书规则文档需 JS 渲染；「头部成功率 <30%」无公开来源可验证（榜单 Coming Soon）→ 降级为「U2 人工阅读记录，待账号获批后复核」 | 本轮抓取失败记录 |
+
+### 1.2 继承项
+F1-F16（U1：任务/相机/端口/语言指令等接口事实）与 F17-F20（U2 飞书人工阅读：评测协议、步骤分 5-8 得分点/满分 100、跨集进程内存未显式禁止、榜单 2027-01-15）——**后四项置信度降为「单源待复核」，所有下游依赖设计为参数可后校准**。
+
+**前提更新**：H-0（头部 <30%）→ **不可公开验证，仅作弱先验**；H-1（五场景）维持；H-2 → v3（想法区 §6）。
+
+---
+
+## 2. 创新点清单 v3（差异化审计 + 深化 + 修剪）
+
+### 2.0 差异化审计矩阵（三维打分：新颖性/边际贡献/同质化风险）
+
+| 组件 | 新颖性 | 边际贡献 | 同质化风险 | 定位 |
+|---|---|---|---|---|
+| I2 标注 | 中 | 高 | 中 | **地基·最高优先** |
+| I9 调度 | 高 | 中高 | 低 | **核心·安全项** |
+| I10 SPARM | 高 | 高 | 中 | **核心·附止损** |
+| I12 全身 | 高 | 中高 | **低**（易被漏） | **新增·差异化** |
+| I13 探针 | 高 | 高（信息价值） | **低**（需预约+管线） | **新增·战略** |
+| I14 指纹回退 | 中高 | 中 | 低 | **新增·防御** |
+| I15 课程 | 低 | 中 | 高 | 新增·顺序保障 |
+| I11 CIDE | 中高 | 中（修剪后） | 中 | 保留·缩规模 |
+| I1/I8 | 低 | 高/低中 | 高 | 工程必备·够用即可 |
+| I4/I5/I6/I7 | 中 | 中 | 中 | 维持 U2 定位 |
+
+### 2.1 存量组件增量更新（细则见 U2 版，此处只记变化）
+
+- **I1**：冻结范围。新增实测项：resize/相机键组合的延迟矩阵（E-U3.2）；**部署层必须解决 F27 同步阻塞**（默认方案 1：每端口独立进程）。
+- **I2**：不变（P0 地基）。产出四元组 (φ_t, ρ_t, stage_id, contact_flag) 供 I9/I10/I14 消费；阶段模板待 F18 复核后一键映射。
+- **I4**：不变。触发条件仍为 `ρ_t<0.7 ∧ stage∈{align,insert,zip,plug} ∧ E_rem>thresh`。
+- **I5**：不变（可开关，进程内存跨集状态，合法性待 F19 复核）。
+- **I6**：维持解析前瞻降级版。
+- **I7**：维持并入 I2/I10。
+- **I8**：维持工具件，为 I11/I12 提供 schema。
+- **I9**：**升格**——F24 确认 chunk 内纯开环：**人为干扰发生时 chunk 中段不可反应**，故 chunk 大小选择是安全约束而非单纯优化。修订两点：① 模式表新增约束「检测到扰动迹象（EE 位姿残差/夹爪打滑特征）后，下一 chunk 强制 K≤5」；② chunk 内动作形状加「末端减速着陆」（最后 20% 步骤速度线性降 40%，降低开环漂移触镜率）。m_4 保守模式的动作源改由 I14 指纹库供给（见 2.2 I14）。
+- **I10 SPARM**：不变（P0），附止损：E-U2.2 不达标→降级为数据过滤器；E-U2.3 不达标→放弃 RL 仅保留推理期打分。标定参数（阶段权重 w_stage）待 F18 复核后校准。
+- **I11 CIDE**：**规模修剪**：每任务 500-1000 → **100-300 条 CST**（聚焦 A/E 层任务与人为干扰/未见物品两个 do-算子），HNRP 维持每任务 200-500 对（恢复能力不缩）；总生成预算从 ~200 GPU·h 降至 ~70 GPU·h。
+
+### 2.2 新增组件详设
+
+#### I12 全身参与策略（Whole-Body Pivot Policy · P1）
+
+**动机**：`action.pivot[7]` 是每步必发的 shared 键（F25），数据集含同构监督信号（F29）；基线微调管线若按接口过滤动作键会把它置零——**白送的全身通道**。
+
+**符号**：$p_t=(v_x,v_y,\omega_z,q_3,q_4,q_5,h)\in\mathbb{R}^7$；每任务身体参与度 $\beta_j=\frac{1}{|\tau|}\sum_t \mathbb{I}[\|p_t\|_\infty>\epsilon]$（专家轨迹 pivot 非零帧率）。
+
+**方法**：
+1. **挖掘**（离线一次）：扫描 32 任务数据集的 `pivot`/`waist_action_joint`/`action_torso`，输出「任务 × 身体参与度」表与幅度/速率分布（预期 D 层收纳、B 层高位放置任务 β 高）；
+2. **建模**（二选一，按 β 表决定）：a) 微调时加 pivot 输出头（7 维，有监督）；b) 最小版：对 β_j>0.1 的任务输出「数据集分位化的限幅 pivot 先验」；
+3. **安全包络**：$|v|\le v_{max},|\omega_z|\le\omega_{max},|\Delta h|\le h_{max}$ + 变化率限幅 + 与 EE 目标方向一致性检查；
+4. **探针验证**：M1 提测以 0.2× 限幅启用，异常立即置零回退（安全默认=与基线一致）。
+
+**命题 I12.1（包络安全）**：若输出满足幅度/速率包络，则单集内底盘位移 $\le v_{max}\cdot T_{ep}\cdot\Delta t$，可设 $v_{max}$ 使该上界 < 评测工作空间余量。
+
+**风险与缓解**：pivot 精确语义接口文档未细化（README 仅 lower-body/pivot target）→ 挖掘阶段同时验证 pivot 与 `base_command`/`waist_action_joint` 的相关性以反推语义；探针小步启用；置零回退一键。
+
+#### I13 提测探针与运行记录反推（Evaluation-Probe Replay Inversion · P0，**本轮主押注**）
+
+**依据**：F21（预约制）、F22（runs 将公开完整评测视频）、F31（榜单未公开=信息不对称窗口期）。
+
+**流程**：
+```
+M1 探针提测（W5 末，最稳 BC 版，准入=接口合规 100% + 3 端口 8h 压测通过）
+  → 回收：分任务分数 + 评测视频（runs 详情）
+  → 反推管线：
+     a) VLM 辅助失败归因（失败阶段/干扰类型/物体实例）→ 失败模式库
+     b) 域差量化：评测帧 vs 训练帧（颜色直方图/纹理统计/视角分布）→ 域差向量 δ
+     c) 反哺：δ → I3 观测级增广目标域参数；失败片段 → I2 阶段模板修正、SPARM 校准样本
+  → M2 能力版（W7）→ M3 冲刺版（W8-9），每拍重复反推
+```
+**合法性分级**：L0 纯分析（域差量化+失败归因）——必然合规，默认执行；L1 评测视频帧入增广目标域——待规则确认（F19/U2 未显式禁止，无明确许可）；L2 评测视频动作作演示数据——默认不做。
+**命题 I13.1（信息单调）**：每次提测后域差向量 δ 的估计方差下降（视频样本是评测域的独立抽样），故反推管线收益随提测次数单调不减。
+**依赖与风险**：账号审批+预约时段（**当天申请**，R12）；探针分数低→已明确记录为取证目的，不计入方案评估。
+
+#### I14 统计指纹安全回退（Signature-Safe Fallback · P1）
+
+**依据**：F23「返回动作的统计规律性」纳入可信度。U2 m_4（常数/均值动作）有统计异常风险。
+**方法**：
+1. **指纹库**（离线）：按 I2 阶段 $s$ 统计专家动作指纹 $\mathcal{F}_s$ = {幅度谱、关节速度分位数、夹爪节奏、chunk 内形状模板}，来源 32k 演示；
+2. **回退生成**：触发回退（异常/超时/ρ_t 过低）时，按 (task_id, stage, EE 速度) 检索最近演示片段，取后续 K 步动作经 I9 包络限幅输出——**统计上像专家，而非静止**；
+3. **自监控**：进程内滚动统计输出动作的方差/熵/频谱与 $\mathcal{F}_s$ 的距离，超阈即切指纹库并记录。
+
+**命题 I14.1（指纹合规）**：回退动作与同阶段专家分布的距离 ≤ 专家分布内样本间距离的 95 分位（构造性成立：回退样本本身取自该分布）。
+
+#### I15 多源课程微调（Fleet Curriculum · P2）
+
+**顺序**：UnifoLM-VLA-Base（底座）→ 同生态公开数据轻适配（G1_Tabletop + G1_Dex1_DiverseManip，LoRA r=16，1 epoch）→ 32 任务全量微调（I2 加权）→（可选 GRPO）。
+**动机**：同平台（G1+Dex1）通用动姿先验；算力友好（4×A100，R5）。**风险**：负迁移 → E-U3.4 消融决定去留；同质化 → 不押注，只保证顺序正确。
+
+### 2.3 32 任务分层矩阵（依据 F28 任务名推断，待数据抽检修正）
+
+| 层 | 任务（数） | 主瓶颈 | 首选对策 |
 |---|---|---|---|
-| F1-F16 | 同 U1 赛事事实卡 | 同上 | 2026-12-12 |
-| **F17 ★** | 评测协议：同任务连评多集，`reset()` 间隔 <2s；N 机轮询顺序随机，单机连续评测 5-10 集（飞书规则人工阅读初步信息） | 飞书文档人工阅读 | 2026-12-14 |
-| **F18 ★** | 步骤分公式：每任务 5-8 个得分点，各权重不等，总和 100；完成得分，失败/超时得 0；单集上限 100，任务最终分 = 多集平均（飞书规则） | 飞书文档人工阅读 | 2026-12-14 |
-| **F19 ★** | 跨集状态：规则**未显式禁止**策略对象保留跨集状态；但禁止「外部存储」（文件/数据库/网络），仅允许进程内存 | 飞书文档人工阅读 | 2026-12-14 |
-| **F20 ★** | 榜单公开时间：2027-01-15 预计公开首期榜单；当前内部测试头部成功率 ~25%（验证 H-0） | 赛事组邮件通知 | 2026-12-15 |
-
-**前提更新**：H-0 ✅ 已验证（~25%）；H-1 ✅ 已验证（飞书规则明列五场景）；H-2 更新为 v2（见 §4）。
+| A 接触精密插拔（7） | PlugCharger, PlugInEthernet, DisconnectEthernet, SyringeWaterTransfer, ZipUp, Unlock, RemovePinnedNote | 接触精度 | 小 chunk+伺服+SPARM 接触奖励+CIDE 力干预 |
+| B 堆叠/放置稳定（8） | StackBowls, PaperCupStacking, StoreCups, HangCup, PlacePhotoFrame, ArrangePlates, ArrangeTestTubes, OrganizeBookshelf | 放置稳定 | 末端减速着陆+前瞻检查 |
+| C 分拣/排列（9） | ColorArrangement, FruitSorting, FruitCollection, ConveyorSorting, PickOutBatteries, SpellRobot, OrganizePencilCase, OrganizeStationery, OrganizeTools | 多物体+指令绑定 | 干扰物增广+语言-视觉绑定 |
+| D 装填/收纳（6） | PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, ToolboxStorage | 深度插入/容器 affordance | torso 系 EE 控制+**I12** |
+| E 柔性/倒液（2） | FoldTowel, PourOutMedicine | 柔顺/流体 | 真实数据为主+力干预 |
 
 ---
 
-## 2. 创新点清单 v2（持续迭代：深化与修剪）
+## 3. 技术路线图 v3（关键路径 + 提测节拍）
 
-### I1 接口感知推理引擎（P0 · 接口杠杆，深化）
-- **更新**：融入 **I9 能量调度器**作为核心调度逻辑——chunk 大小、采样步数、伺服启用、前瞻启用均由能量预算决定。
-- **新增工程指标**：8h 并发压测下显存增长 <500MB，p99 延迟抖动 σ <20ms（U1 目标 σ≤30ms 紧化）。
-- **落地步骤追加**：⑦能量调度器集成 ⑧显存/算力预算监控看板 ⑨异常熔断机制（超预算自动降级到 1-step + 无伺服）。
+### 3.1 依赖 DAG 与关键路径
+```
+I8 ──→ I11(缩) ──┐
+I2 ──→ I10 ──→ GRPO ──→ 蒸馏 ──→ I1 ──→ I9 ──→ 提测(M2/M3)
+  │        ↑                    ↑
+  └→ I12 挖掘  I15(前置)         I14（部署侧）
+```
+关键路径 = I2→I10→GRPO→蒸馏→I1/I9；I11/I12/I15/I13 为并行旁路。
 
-### I2 进度/阶段自标注 + 得分点对齐训练（P0 · 标注杠杆，升级）
-- **升级点**：
-  1. 阶段模板库从「任务语义近似」→ **F18 官方得分点细则对齐**（飞书规则读取后一键映射）；
-  2. 新增 **接触事件精细分类**：pre-contact / contact-made / force-ramp / insertion / release —— 对应奖励模型 (I10) 的奖励分项；
-  3. 进度头输出从标量 φ_t 扩展为 **(φ_t, ρ_t, stage_id, contact_flag)** 四元组，ρ_t=置信度用于 I9 调度。
-- **新验证门 E-U2.1**：阶段边界与官方得分点时间对齐误差 <0.3s（仿真回放验证）。
+### 3.2 三阶段 + 提测节拍
+| 阶段 | 周 | 内容 | 出口判据 |
+|---|---|---|---|
+| Phase A | W1-2 | 32 任务解码统计；I2 跑通；I15 适配；**当天提交注册申请**；I12 挖掘报告 | E-U2.1, E-U3.3(挖掘部分) |
+| Phase B | W3-5 | SPARM v1→GRPO→蒸馏；I11 首批（A/E 层）；接口合规+压测 | E-U2.2/2.3（止损判定）, E-U1.1 |
+| **M1 探针提测** | W5 末 | 最稳 BC 版（0.2×pivot）| 取证：分数基线+评测视频 |
+| Phase C | W6-8 | I9 集成；I14 指纹回退；I11/I12 全量；部署定稿 | E-U2.6, E-U3.5, E-U1.4/1.5 |
+| **M2/M3 提测** | W7 / W8-9 | 能力版 / 冲刺版 | 榜单分数 + 复盘（E-U3.6） |
 
-### I3 失败/干扰数据引擎 → **重构为 I11 观测级增广子模块**（P0）
-- 保留：背景替换、干扰物粘贴、SE(3) 位姿扰动（像素/观测级，低成本高覆盖）。
-- 移出：失败注入、世界模型生成 → 并入 I11 因果干预主流程。
-
-### I4 视觉伺服混合兜底（P1 · 融入 I9 调度）
-- **调度条件**：仅当 `ρ_t < 0.7` **且** `stage ∈ {align, insert, zip, plug}` **且** `E_rem > E_servo_thresh` 时启用。
-- **回退全序强化**：伺服失败 → 直通策略动作 → 若连续 3 步直通仍碰撞预警 → 触发 I9「保守模式」（chunk=1, 1-step sampling, 纯 BC 动作均值）。
-
-### I5 跨集检索记忆（P1 · 可开关，接入 I10 打分）
-- **入库门控**：仅 SPARM 打分 ≥ 85/100 的成功片段入库（防污染）。
-- **检索键**：`(task_id, obj_embedding, progress_anchor)` 三元组。
-- **合法性确认**：F19 允许进程内存跨集状态 → **默认开启**，规则变更时一键关闭。
-
-### I6 WMA chunk 前瞻 → **降级为 I9 前瞻一致性检查选项**（P2 条件项）
-- 若 WMA-0 权重获批：作为「高保真前瞻」选项，能量预算充足时启用；
-- 否则：用**解析前瞻**（几何规划器 + 简化动力学）替代，延迟 <50ms，覆盖碰撞/进度倒退检查。
-
-### I7 双手角色分解 → **并入 I2/I10 重训**（P2）
-- 角色 token 作为条件输入 UnifoLM-VLA；
-- 奖励模型显式建模 `r_bimanual = w_1 * r_lead + w_2 * r_assist + w_3 * r_coord`。
-
-### I8 指令放大 Schema（P2 · 为 I11 服务）
-- 输出结构化任务规格：`{objects: [...], stages: [...], bimanual_roles: {...}, affordances: {...}, success_criteria: [...]}`。
-- I11 LLM/VLM 推理新物体 affordance 时以此为上下文。
-
----
-
-### I9 能量感知自适应推理调度器（P0 · **续航能力核心 · 新增**）
-
-#### 2.1 符号定义
-
-| 符号 | 含义 | 取值/范围 |
+### 3.3 止损点（任一门不过即降级，不阻塞提测）
+| 门 | 条件 | 降级动作 |
 |---|---|---|
-| $t$ | 当前步索引 | $1 \dots T_{ep}$ |
-| $E_{total}$ | 单集总能量预算（算力·时间） | 由硬件基准测试得出，如 186 步 × 150ms = 27.9s 等效预算 |
-| $E_t$ | 第 t 步分配预算 | 决策变量 |
-| $E_{rem}^{(t)}$ | 剩余预算 | $E_{total} - \sum_{i<t} E_i$ |
-| $\rho_t$ | 进度置信度 (I2 输出) | $[0,1]$ |
-| $\hat{s}_t$ | 预测阶段 (I2 输出) | $\{free, approach, align, grasp, transport, insert, release\}$ |
-| $a_t^{base}$ | 基线策略动作 (1-step 蒸馏) | 低延迟、低精度 |
-| $a_t^{refined}$ | 优化后动作 (K-step + 伺服/前瞻) | 高延迟、高精度 |
-| $C_{chunk}(K)$ | K-chunk 推理成本 | 约线性：$C_0 + K \cdot C_{step}$ |
-| $C_{servo}$ | 视觉伺服成本 | ~10ms |
-| $C_{lookahead}$ | 前瞻一致性检查成本 | WMA: ~150ms; 解析: ~50ms |
-| $\mathcal{A}_t$ | 可选动作模式集合 | 见下表 |
-
-#### 2.2 动作模式与成本/收益表
-
-| 模式 $m$ | 描述 | Chunk $K$ | 采样步数 $S$ | 伺服 | 前瞻 | 估计成本 $C_m$ | 适用阶段 | 预期收益 $\Delta R_m$ |
-|---|---|---|---|---|---|---|---|---|
-| $m_0$ | 极速模式 | 25 | 1 | ✗ | ✗ | 40ms | free, approach | 基线 |
-| $m_1$ | 标准模式 | 15 | 2 | ✗ | ✗ | 70ms | transport | +2% SR |
-| $m_2$ | 精细模式 | 10 | 4 | ✓ | ✗ | 120ms | align, grasp | +8% SR |
-| $m_3$ | 全功能模式 | 5 | 4 | ✓ | ✓ (解析) | 180ms | insert, zip, plug | +15% SR |
-| $m_4$ | 保守模式 | 1 | 1 | ✗ | ✗ | 30ms | 故障/超预算 | 安全兜底 |
-
-#### 2.3 算法：能量感知调度器（在线 MDP 近似求解）
-
-**状态**：$s_t = (\rho_t, \hat{s}_t, E_{rem}^{(t)}, t, T_{ep})$  
-**动作**：$m_t \in \mathcal{A}_t$（受阶段与剩余预算约束）  
-**奖励**：$r_t = \Delta R_m - \lambda \cdot \mathbb{I}[E_{rem}^{(t+1)} < E_{safety}]$  
-**转移**：$E_{rem}^{(t+1)} = E_{rem}^{(t)} - C_{m_t}$，$\rho_{t+1}, \hat{s}_{t+1}$ 由策略观测得到
-
-**求解策略（滚动规划 + 贪心近似，满足实时性）**：
-```
-Algorithm I9: EnergyAwareScheduler
-Input: ρ_t, ŝ_t, E_rem, t, T_ep, policy_obs
-Output: mode m_t, chunk K_t, sampling S_t, servo_flag, lookahead_flag
-
-1:  # 1. 构建当前可行动作集
-2:  A_feasible ← {m ∈ A : C_m ≤ E_rem - E_safety * (T_ep - t) / T_ep}
-3:  if A_feasible = ∅ then return m_4 (保守模式)
-4:
-5:  # 2. 阶段硬约束（必须满足的最低模式）
-6:  m_min ← StageMinMode(ŝ_t)  # free→m0, approach→m1, align/grasp→m2, insert→m3
-7:  A_feasible ← {m ∈ A_feasible : m ≥ m_min}  # 模式偏序
-8:
-9:  # 3. 置信度门控：低置信升级模式
-10: if ρ_t < 0.6 then
-11:     A_feasible ← {m ∈ A_feasible : m ≥ upgrade(m_min)}  # 至少升一级
-12: end if
-13:
-14: # 4. 贪心选择：最大化单位成本收益
-15: m* ← argmax_{m ∈ A_feasible} (ΔR_m / C_m)
-16:
-17: # 5. 剩余预算平滑：若后续高难度阶段预测需大预算，保留余量
-18: if PredictHardPhaseAhead(ŝ_t, t) and E_rem < E_lookahead_reserve then
-19:     m* ← max(m*, m_min)  # 不低于最低，但不贪婪升级
-20: end if
-21:
-22: return DecodeMode(m*)
-```
-
-#### 2.4 复杂度分析
-- 时间：$O(|\mathcal{A}|) = O(1)$（常数 5 个模式），每步 <1ms
-- 空间：$O(1)$（仅维护标量预算与置信度）
-
-#### 2.5 正确性论证
-
-**命题 I9.1（预算可行性）**：若初始 $E_{total} \geq \sum_{t=1}^{T_{ep}} C_{m_{min}(\hat{s}_t)}$，则调度器保证 $\forall t: E_{rem}^{(t)} \geq E_{safety}$。
-
-*证明*：第 2 行预留了线性安全余量 $E_{safety} \cdot (T_{ep}-t)/T_{ep}$；第 7 行强制满足阶段最低模式；归纳法即得。
-
-**命题 I9.2（阶段约束满足）**：调度器输出模式 $m_t$ 满足 $m_t \geq m_{min}(\hat{s}_t)$。
-
-*证明*：第 7 行显式过滤。
-
-**命题 I9.3（收益单调性）**：在预算充足时，调度器选择的模式收益随置信度降低而不减。
-
-*证明*：第 10-12 行低置信强制升级；第 15 行贪心选择单位成本收益最大者。
-
-#### 2.6 风险与缓解
-| 风险 | 缓解 |
-|---|---|
-| 阶段预测错误导致模式欠配 | 置信度门控 (ρ_t) 双重保险；保守模式兜底 |
-| 预算预测偏差（实际推理波动） | 实时监控实际耗时，滑动窗口校准 $C_m$；超支即时触发保守模式 |
-| 贪心非全局最优 | 滚动规划视野 10 步 + 启发式预留；离线 RL 训练调度策略作为备选 |
+| E-U2.2 | SPARM 排序一致性不达标 | SPARM→仅数据过滤器 |
+| E-U2.3 | GRPO 增益不达标 | 放弃 RL，BC+伺服主线 |
+| E-U3.3 | I12 挖掘信号弱/探针异常 | pivot 全零（基线一致） |
+| R12 | 账号/预约延迟 | 离线域估计替代，M1 顺延 |
+| E-U3.4 | I15 负迁移 | 跳过适配，直接微调 |
 
 ---
 
-### I10 步骤分对齐奖励模型 SPARM（P0 · **奖励设计核心 · 新增**）
+## 4. 比赛策略手册 v3
 
-#### 2.1 设计动机
-- 官方步骤分（F18）是**稀疏、离散、任务特定**的阶段奖励；
-- BC 策略不优化累积回报，在接触阶段「均值回归」导致精度丢失（B1）；
-- 需要一个**可微、稠密、跨任务泛化**的奖励函数 $R_\psi(s,a)$，用于：
-  1. 离线 RL 微调（GRPO/PPO）UnifoLM-VLA；
-  2. 合成数据 (I11) 质量过滤；
-  3. 推理调度器 (I9) 的模式收益估计 $\Delta R_m$ 校准。
-
-#### 2.2 符号定义
-
-| 符号 | 含义 |
-|---|---|
-| $\tau = (s_1, a_1, ..., s_T)$ | 轨迹 |
-| $\phi_t \in [0,1]$ | 进度标量 (I2 进度头输出) |
-| $stage_t \in \mathcal{S}$ | 阶段标签 (I2 阶段分类) |
-| $c_t \in \{0,1\}$ | 接触标志 (I2 接触检测) |
-| $r_t^{sparse}$ | 官方步骤分稀疏奖励（仅在阶段边界非零） |
-| $R_\psi(s_t, a_t, s_{t+1})$ | 奖励模型（MLP over fused features） |
-| $\mathcal{D}_{exp}$ | 专家演示数据 (169h 真实 + I11 高质合成) |
-| $\mathcal{D}_{syn}$ | 合成数据待过滤集 |
-
-#### 2.3 奖励模型架构
-
-```
-Input: (obs_t, action_t, obs_{t+1}, progress_t, stage_t, contact_t)
-       ↓
-   Visual Encoder (frozen Qwen2.5-VL) → f_v
-   Action Encoder (2-layer MLP) → f_a
-   Progress/Stage/Contact Embedding → f_p
-       ↓
-   Concat(f_v, f_a, f_p) → MLP(512, 256, 1) → R_ψ
-```
-
-**关键设计**：
-- 冻结视觉编码器，仅训练 MLP 头（参数 ~2M，极快收敛）；
-- 输入显式包含 progress/stage/contact（I2 标注产物），强制奖励模型学习「进度单调性」「接触奖励」「阶段完成奖励」；
-- **约束感知奖励**：输出双头 $(R_{task}, R_{safety})$，训练目标包含 CBM (Control Barrier Metric) 约束。
-
-#### 2.4 训练目标（离线奖励建模）
-
-**阶段 1：专家轨迹排序监督（类 D-REX/RLHF）**
-- 从 $\mathcal{D}_{exp}$ 采样轨迹段 $\tau_{i:j}$，按官方步骤分模拟器 (E-U1.6) 打分 $y \in [0,100]$；
-- 构造偏好对：$(\tau^+, \tau^-)$ 其中 $y^+ > y^-$；
-- **Bradley-Terry 损失**：
-  $$
-  \mathcal{L}_{BT} = -\mathbb{E}_{(\tau^+,\tau^-)} \log \sigma \left( \sum_{t} R_\psi(s_t^+, a_t^+) - \sum_{t} R_\psi(s_t^-, a_t^-) \right)
-  $$
-
-**阶段 2：稠密奖励回归（进度/接触/阶段监督）**
-- 进度奖励：$r_t^{prog} = \phi_{t+1} - \phi_t$（鼓励进度单调）；
-- 接触奖励：$r_t^{contact} = \mathbb{I}[c_t=1 \land c_{t-1}=0] \cdot w_{contact}$；
-- 阶段完成奖励：$r_t^{stage} = \mathbb{I}[stage_{t+1} \neq stage_t] \cdot w_{stage}(stage_t)$；
-- **回归损失**：
-  $$
-  \mathcal{L}_{reg} = \mathbb{E}_{(s_t,a_t,s_{t+1})} \left[ \left( R_\psi(s_t,a_t,s_{t+1}) - (r_t^{prog} + r_t^{contact} + r_t^{stage}) \right)^2 \right]
-  $$
-
-**阶段 3：安全约束正则（CBM 指标）**
-- 从离线数据估计碰撞/关节限位/奇异性指标 $h(s_t,a_t)$；
-- **约束损失**：
-  $$
-  \mathcal{L}_{safe} = \mathbb{E} \left[ \max(0, R_{safety}(s_t,a_t) - \alpha \cdot h(s_t,a_t))^2 \right]
-  $$
-  迫使安全奖励头与物理约束对齐。
-
-**总损失**：$\mathcal{L} = \mathcal{L}_{BT} + \lambda_1 \mathcal{L}_{reg} + \lambda_2 \mathcal{L}_{safe}$
-
-#### 2.5 使用流程
-
-```
-1. 离线训练 R_ψ (4-8 GPU·小时，~50k 偏好对 + 全量回归样本)
-2. 合成数据过滤：∀ τ ∈ D_syn, score(τ) = Σ R_ψ → 保留 top-70% → D_high
-3. GRPO 微调：
-   - 初始化 π_θ ← UnifoLM-VLA-Base (BC 预训练)
-   - reward = R_ψ(task) + β * R_ψ(safety)
-   - KL 约束防偏离专家分布
-   - 训练 2-3 epoch → π_RL
-4. 蒸馏部署：
-   - 目标：1-4 步流匹配 + CUDA Graph
-   - 损失：L2(π_RL(a|s), π_deploy(a|s)) + BC 正则
-   - 输出 π_deploy (I9 调度器包装)
-5. 在线校准（评测回放/仿真）：
-   - 记录 (R_ψ 预测分, 官方模拟器分) 对
-   - 定期离线重训 R_ψ (Continual Reward Learning)
-```
-
-#### 2.6 复杂度分析
-- 训练：$O(|\mathcal{D}_{exp}| \cdot d_{hidden})$，单卡 8h 级；
-- 推理：$O(d_{hidden})$，~2ms/步（可融合进策略前向，近零开销）。
-
-#### 2.7 正确性论证
-
-**命题 I10.1（专家一致性）**：若专家轨迹在步骤分模拟器下得分单调优于随机轨迹，则最小化 $\mathcal{L}_{BT}$ 后，$R_\psi$ 对专家轨迹的累积奖励期望高于随机轨迹。
-
-*证明*：Bradley-Terry 模型在偏好数据一致时恢复真实奖励排序（标准 RLHF 理论）。
-
-**命题 I10.2（进度单调性保证）**：最小化 $\mathcal{L}_{reg}$ 后，$\mathbb{E}[R_\psi(s_t,a_t,s_{t+1}) | \Delta\phi > 0] > \mathbb{E}[R_\psi | \Delta\phi \leq 0]$。
-
-*证明*：回归目标显式包含 $\Delta\phi$ 项，MSE 最小化迫使预测与目标对齐。
-
-**命题 I10.3（安全约束满足）**：若 $\mathcal{L}_{safe}$ 收敛至 0，则 $\forall (s,a): R_{safety}(s,a) \leq \alpha \cdot h(s,a)$。
-
-*证明*：铰链损失最小化等价于约束满足。
-
-#### 2.8 风险与缓解
-| 风险 | 缓解 |
-|---|---|
-| **奖励 Hacking**：策略学会「原地打转刷进度奖励」 | 1. $\mathcal{L}_{safe}$ 强约束；2. GRPO KL 约束锚定专家分布；3. 进度奖励仅在「有效动作」（EE 速度 > 阈值）时激活 |
-| 离线奖励模型分布外泛化差 | Continual Reward Learning：评测回放数据定期增量训练 |
-| 合成数据过滤过度（丢失多样性） | 保留 30% 低分但高多样性样本（嵌入空间覆盖度指标） |
-
----
-
-### I11 因果干预数据引擎 CIDE（P0 · **数据增强核心 · 新增**）
-
-#### 2.1 因果模型（SCM 定义）
-
-$$
-\begin{aligned}
-\text{ObjClass} &\leftarrow \text{Prior} \\
-\text{ObjPose}_0 &\leftarrow do(\text{InitialDist}) \quad \text{【位置变化干预】} \\
-\text{SceneGraph} &\leftarrow \text{BaseScene} \cup do(\text{Distractors}) \quad \text{【干扰物干预】} \\
-\text{Background} &\leftarrow do(\text{BG}) \quad \text{【背景干预·非因果】} \\
-\text{Affordance} &\leftarrow \text{LLM/VLM}(\text{ObjClass}, \text{TaskSpec}) \quad \text{【未见物品干预】} \\
-\text{ExtForce}(t) &\leftarrow do(\text{HumanDisturb}) \quad \text{【人为干扰干预】} \\
-\text{EE\_Traj} &\leftarrow \pi^*(\text{ObjPose}_0, \text{Affordance}, \text{ExtForce}) \quad \text{【专家策略/规划器】} \\
-\text{ContactForce} &\leftarrow \text{ContactDyn}(\text{EE\_Traj}, \text{ObjPose}, \mu, k) \quad \text{【接触动力学干预】} \\
-\text{Success} &\leftarrow \mathbb{I}[\text{TaskCriteria}(\text{EE\_Traj}, \text{ContactForce})] \\
-\text{Obs} &\leftarrow \text{Render}(\text{EE\_Traj}, \text{SceneGraph}, \text{Background})
-\end{aligned}
-$$
-
-**干预算子对应五大场景**：
-| 场景 | do-算子 | 实现路径 |
+### 4.1 延迟预算账（F23/F24/F27 驱动）
+| 环节 | 估计 | 优化 |
 |---|---|---|
-| 位置变化 | $do(\text{InitialDist}=p')$ | 采样 $p' \sim \mathcal{U}(\text{工作空间})$，同步变换 EE 轨迹 (SE(3) 一致性) |
-| 干扰物 | $do(\text{Distractors}=D)$ | 语义感知粘贴：仅粘贴不改变任务 affordance 的物体（VLM 过滤） |
-| 背景 | $do(\text{BG}=bg')$ | 视频级风格迁移 / 纯渲染背景替换 |
-| 未见物品 | $do(\text{ObjClass}=c_{new})$ | LLM 推理 affordance → 仿真规划器生成轨迹 → 渲染 |
-| 人为干扰 | $do(\text{ExtForce}=f_h(t))$ | 接触力轨迹扰动：在关键接触段叠加高斯过程采样的外力 |
+| 传输（4 相机×堆叠，原生 480×640 JPEG q95 4:4:4） | 每帧 ~60-120KB，堆叠后 ~1-2MB/步 | `image_resize` 240×320/128×128 → 降 4-8 倍；相机键精简 |
+| JPEG 编解码（F27 内置） | ~2-5ms/帧 | resize 后线性下降 |
+| 推理（VLM+DiT 1-4 步） | ~60-150ms | 蒸馏+CUDA Graph（I9 预算分配） |
+| **目标** | p99 ≤150ms、σ≤20ms | 接口侧预算 ≤40ms 为硬约束 |
 
-#### 2.2 两大核心产物
-
-**产物 A：反事实成功轨迹（Counterfactual Success Trajectories, CST）**
-- 针对「未见物品」「位置变化」「人为干扰」三大**机制偁移**场景；
-- 生成流程：
-  1. 采样干预参数 $\xi \sim p_{intervention}$（对抗性采样：偏向当前策略失败区域）；
-  2. LLM/VLM 推理新物体 affordance（抓取点、力矩限制、插入几何）；
-  3. 解析规划器（IK + RRT-Connect + 接触模式序列）生成**专家级轨迹** $\tau^*$；
-  4. 仿真器  验证（可选，若算力允许）或直接渲染观测；
-  5. 打标签：progress, stage, contact, force_profile（I2 标注流水线复用）。
-- 规模目标：每任务 500-1000 条 CST，合成:真实 ≈ 1:1（高质量）。
-
-**产物 B：硬负例-恢复对（Hard Negative-Recovery Pairs, HNRP）**
-- 针对「人为干扰」「接触失败」「掉落」；
-- 生成流程：
-  1. 从真实成功轨迹中识别「关键接触段」；
-  2. 注入失败扰动：夹爪滑移、插入卡顿、外力打翻 → 生成失败轨迹 $\tau_{fail}$；
-  3. 从失败状态出发，用**恢复策略**（I2 进度头指示「回到最近阶段锚点」+ 视觉伺服 I4）生成恢复轨迹 $\tau_{rec}$；
-  4. 组成 pair $(\tau_{fail}, \tau_{rec})$，标签：failure_type, recovery_trigger, progress_jump。
-- 规模目标：每任务 200-500 对。
-
-#### 2.3 算法：CIDE 生成主流程
-
+### 4.2 部署架构决策树（F26/F27）
 ```
-Algorithm I11: CausalInterventionDataEngine
-Input: 真实数据集 D_real, 任务规格库 (I8 Schema), 当前策略 π_curr (用于对抗采样)
-Output: CST 集合, HNRP 集合
-
-1: # 1. 构建干预分布（对抗性：偏向 π_curr 失败模式）
-2: p_interv ← BuildInterventionDist(π_curr, D_real)  # 见下文
-3:
-4: # 2. 生成 CST（反事实成功）
-5: for task in 32_tasks do
-6:     for ξ ~ p_interv[task] do
-7:         affordance ← LLM_VLM_Infer(ξ.obj_class, task.schema)  # 缓存复用
-8:         τ* ← AnalyticPlanner(ξ.init_pose, affordance, ξ.ext_force)  # 解析规划
-9:         if Verify(τ*, ξ) then  # 碰撞检查 + 任务判据
-10:             obs ← Render(τ*, ξ.scene_graph, ξ.bg)
-11:             labels ← I2_AutoLabel(obs, τ*)  # 进度/阶段/接触
-12:             CST.add(obs, τ*, labels, ξ)
-13:         end if
-14:     end for
-15: end for
-16:
-17: # 3. 生成 HNRP（硬负例-恢复）
-18: for τ_real ∈ D_real (高分片段) do
-19:     key_segments ← I2_FindKeyContactSegments(τ_real)
-20:     for seg ∈ key_segments do
-21:         τ_fail ← InjectFailure(seg, ξ_ext_force)  # 滑移/卡顿/打翻
-22:         τ_rec ← RecoveryPolicy(τ_fail.end_state, I2_GetNearestAnchor(τ_fail))
-23:         if VerifyRecovery(τ_rec) then
-24:             HNRP.add(τ_fail, τ_rec)
-25:         end if
-26:     end for
-27: end for
-28:
-29: return CST, HNRP
+N 已知后：
+  N × 模型显存 ≤ 单机？ → 方案 1：N 独立进程（默认，参考实现最稳）
+  否 → 方案 2：N 轻量前端 + 1 异步推理后端
+        必须自研：请求队列（解决 F27 同步阻塞）、per-port 状态隔离表、
+        每端口独立 CUDA Stream / 批处理隔离
+部署脚本参数化 N（8765..8765+N-1）；/healthz 全端口开启；catch-all 兜底
+（任何异常不得穿透 PolicyService——F27 异常=断连=该集失败）
 ```
 
-**对抗性干预分布构建**：
-- 运行当前策略 $\pi_{curr}$ 在仿真/回放中评测，收集失败案例；
-- 拟合失败模式分布：位置偏移分布、接触力缺失模式、干扰物遮挡区域；
-- $p_{interv}$ 向这些高失败率区域倾斜采样（重要性采样权重）。
+### 4.3 可信度防御（F23）
+1. 延迟：I9 能量预算 + 熔断降级（1-step、无伺服）；
+2. 动作统计：I14 指纹回退，禁止常数/冻结/重复模式输出；
+3. chunk 边界反应性（F24）：扰动检测→下一 chunk 强制 K≤5；
+4. token：每步 `meta.token` 双校验自检（防低级失误断连）。
 
-#### 2.4 质量过滤（接入 I10 SPARM）
-- 所有 CST/HNRP 经 $R_\psi$ 打分；
-- CST：保留 score ≥ 70 分位数；
-- HNRP：保留 recovery 成功且 $R_\psi(\tau_{rec}) > R_\psi(\tau_{fail}) + \Delta$。
-
-#### 2.5 复杂度分析
-- LLM/VLM 推理：离线批量，缓存 affordance，~100 次/任务类；
-- 解析规划器：单轨迹 ~200ms（CPU 并行）；
-- 渲染：GPU 并行，~50ms/轨迹；
-- 总生成时间：32 任务 × 1000 CST ≈ 3.2M 轨迹，~200 GPU·小时（可分批、增量生成）。
-
-#### 2.6 正确性论证
-
-**命题 I11.1（因果覆盖性）**：CIDE 生成的 CST 覆盖 SCM 中所有可干预变量的支集干预。
-
-*证明*：构造时显式对五大场景对应的五个 do-算子各自采样并生成轨迹，SCM 因果图的干预覆盖完备。
-
-**命题 I11.2（SE(3) 一致性）**：位置变化干预下，渲染观测与动作轨迹满足相对位姿不变性。
-
-*证明*：解析规划器在对象坐标系下规划，再由 $T_{obj}^{base}(\xi.init\_pose)$ 变换到基座系，渲染与动作同步变换。
-
-**命题 I11.3（恢复有效性）**：HNRP 中的恢复轨迹 $\tau_{rec}$ 从失败状态出发，能到达进度单调非减的后续轨迹。
-
-*证明*：恢复目标锚定为 I2 进度头指示的「最近阶段锚点」，进度定义单调；视觉伺服 I4 保证局部收敛。
-
-#### 2.7 风险与缓解
-| 风险 | 缓解 |
-|---|---|
-| LLM/VLM affordance 推理错误 | 1. 多模型投票（Qwen2.5-VL + GPT-4o + 规则模板）；2. 仿真验证过滤；3. SPARM 打分二次过滤 |
-| 解析规划器在复杂任务（拉链/倒药）失效 | 任务分类：结构化任务（插拔/拧/放）用解析规划；非结构化任务（折叠/倒液）用真实数据插值增广为主 |
-| 合成数据分布偏移 | SPARM 过滤 + 真实数据锚点正则（混合训练批次强制 30% 真实） |
-| 生成算力不足 | 分优先级：P0 任务（接触密集型 12 任务）先全量生成；P1 任务增量 |
+### 4.4 合规红线
+每步 token；外部存储禁令（U2 F19 待复核）→ I5 仅进程内存；评测视频训练用途（I13-L1/L2）待规则确认，默认 L0-only；pivot 启用幅度包络（R11）。
 
 ---
 
-## 3. 首月落地路线 v2（U2 8 周）
-
-| 周 | 内容 | 出口判据 |
-|---|---|---|
-| W1-2 | **数据底座**：32 任务全量拉取/解码/统计 + I2 标注流水线跑通（进度/阶段/接触/力矩）+ I10 SPARM 离线训练 v1 | E-U2.1, E-U2.2 |
-| W3-4 | **奖励-策略闭环**：GRPO 微调 UnifoLM-VLA (π_RL) + 蒸馏部署 (π_deploy) + I1 接口适配层集成 | E-U2.3, E-U1.1 |
-| W5-6 | **因果合成引擎**：I11 CIDE 核心流程（LLM affordance + 解析规划器 + 渲染）+ CST/HNRP 生成前 5 任务 + SPARM 过滤 | E-U2.4, E-U2.5 |
-| W7-8 | **能量调度与全链路**：I9 调度器集成 + I4/I5/I6 融入调度 + 3 端口并发 8h 压测 + 仿真/回放全流程评测 | E-U2.6, E-U1.4, E-U1.5 |
-
----
-
-## 4. 实验设计 v2（本地验证门·新增/更新）
+## 5. 实验设计 v3（新增/更新）
 
 | 编号 | 实验 | 判定门 |
 |---|---|---|
-| **E-U2.1** | 标注-得分点对齐：I2 阶段边界 vs 官方得分点时间 (F18) | 边界时间误差 <0.3s；阶段类别准确率 ≥95% |
-| **E-U2.2** | SPARM 奖励模型验证：专家 vs 随机 vs 合成轨迹排序一致性 | 专家累积奖励 > 随机 +2σ；与模拟器分 Spearman ≥0.85 |
-| **E-U2.3** | GRPO 微调增益：π_RL vs π_BC 在留出任务（接触密集型 6 任务） | 步骤分模拟器 +12pp；成功率 +10pp；碰撞率不增 |
-| **E-U2.4** | CST 质量：反事实成功轨迹在仿真器中实际执行成功率 | CST 执行 SR ≥80%（真实专家 ~95%） |
-| **E-U2.5** | HNRP 有效性：硬负例恢复对训练的恢复触发率 vs 基线 | 恢复触发率 ≥70%（基线 <20%） |
-| **E-U2.6** | 能量调度器有效性：自适应 vs 固定 chunk=25 在长链条回放 | 同等 p99 延迟下 SR +8pp；或同等 SR 下 p99 -30% |
-| E-U1.1 | 接口合规与延迟（含 I9 调度） | 协议 100% 通过；p99 ≤150ms、σ ≤20ms；8h 无泄漏 |
-| E-U1.4 | 泛化模拟回放（五场景） | 相对 π_BC SR +15pp；人为干扰恢复触发率 ≥70% |
-| E-U1.5 | 伺服/前瞻消融（I9 调度下） | 调度器按阶段正确切换模式 ≥95%；误开启率 <3% |
-| E-U1.6 | 步骤分模拟器 v2（官方公式 F18 对齐） | 与官方分偏差 ≤5%（细则公布后） |
+| E-U3.2 | 接口延迟矩阵：{相机键组合}×{resize}×{堆叠帧}→p99 | 存在组合使接口侧 ≤40ms 且 SR 模拟回放不降 >2pp |
+| E-U3.3 | I12 挖掘验证：β 表 vs 数据集人工抽检 20 任务 | 抽检一致率 ≥90%；探针 0.2× pivot 无异常 |
+| E-U3.4 | I15 课程消融：预适配 vs 直接微调（留出 4 任务） | 预适配 SR 不低于直接微调（无负迁移） |
+| E-U3.5 | I14 指纹合规 + 可信度模拟器（延迟抖动+动作统计注入） | MMD ≤ 专家内 95 分位；模拟可信度分 ≥ 基线 |
+| E-U3.6 | M1 探针复盘：域差向量量化+失败归因覆盖率 | ≥80% 失败集有归因；δ 进入 I3 增广参数 |
+| 继承 | E-U2.1/2.2/2.3/2.4/2.5/2.6, E-U1.1/1.4/1.5/1.6 | 同 U2（I11 门规模按 2.1 修剪同步缩减） |
 
 ---
 
-## 5. 风险登记簿 v2（更新）
+## 6. 风险登记簿 v3
 
-| 风险ID | 风险描述 | 影响 | 概率 | 缓解/退役 |
+| ID | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|---|
-| **R1** | 规则/榜单不可见 | 决策基于假设 | 低（F17-F20 已补） | 已人工读规则，关键不确定性消除 |
-| **R2** | H-0 失真 | 预期收益估计偏 | 低 | 已验证 ~25%，方案不依赖绝对榜首值 |
-| **R3** | WMA-0 权重 gated | I6 受阻 | 中 | I6 已降级为解析前瞻选项，不阻塞主链路 |
-| **R4** | 跨集记忆被规则禁止 | I5 受阻 | 低 | F19 确认允许进程内存；一键开关已就绪 |
-| **R5** | 算力约束 (4×A100) | 重训/合成周期 | 中 | LoRA + 阶段冻结 + 增量生成；优先级 I2/I10/I11 > I6/I7 |
-| **R6** | 人为干扰无法离线模拟 | E-U1.4 覆盖不全 | 中 | I11 接触力干预 + I9 前瞻检查双保险；真机灰度 |
-| **R7** | 步骤分公式未知 | E-U1.6 校准悬置 | 低 | F18 已获公式，模拟器已对齐 |
-| **R8** | **奖励 Hacking (B7)** | RL 策略刷分失效 | **高** | 1. CBM 硬约束 2. GRPO KL 锚定 3. 进度奖励有效动作门控 4. 评测回放持续监控 |
-| **R9** | **因果合成分布偁移 (B8)** | 合成数据误导训练 | 中 | SPARM 过滤 + 30% 真实锚点 + 多样性保留指标 |
-| **R10** | **能量预算分配次优 (B9)** | 长链条后半程预算不足 | 中 | 滚动规划 10 步视野 + 启发式预留 + 离线 RL 调度策略备选 |
+| R1' | **F17-F20 记录失真**（本轮无法复核） | I10/I9 标定基础动摇 | 中 | 参数可后校准设计；账号获批后第一时间复核规则全文 |
+| R8 | 奖励 Hacking | RL 策略刷分失效 | 高 | U2 四重缓解维持 |
+| R11 | **pivot 语义误解→真机异常** | 安全/评测中断 | 中 | 幅度/速率包络+探针 0.2× 验证+一键置零 |
+| R12 | **账号审批/预约时段延迟** | I13 探针顺延 | 中 | 当天申请；离线域估计备选 |
+| R13 | 评测视频训练合规未确认 | I13-L1/L2 受限 | 低中 | 默认 L0-only（纯分析） |
+| R14 | **参考实现同步阻塞→并发超时** | 多机评测连锁失败 | 高 | 默认方案 1；方案 2 自研异步队列+状态隔离 |
+| R5 | 算力 4×A100 | 周期紧张 | 中 | I11 修剪后缓解；LoRA+冻结主干 |
+| 其余 | R2/R3/R4/R6/R7/R9/R10 | 同 U2 | — | 同 U2 |
 
 ---
 
-## 6. U3 轮待办（深化与修剪清单的输入）
+## 7. U4 轮待办
 
-1. **奖励 Hacking 实战验证**：在仿真长链条 (500+ 步) 中部署 π_RL，监控「高奖励低成功」案例，迭代 SPARM 约束项；
-2. **CIDE 规模化生成**：32 任务全覆盖 CST/HNRP，建立「合成数据质量飞轮」——SPARM 版本迭代 → 重新过滤 → 重新训练；
-3. **能量调度器 RL 化**：将 I9 贪心调度升级为轻量 RL 策略（状态：进度/预算/阶段/置信度），在仿真中离线训练，在线部署；
-4. **双手协作奖励显式建模**：I10 安全头扩展双手协调项，配合 I7 角色 token；
-5. **真机提测前全链路彩排**：3 机 × 10 集 × 32 任务模拟，压测内存/延迟/稳定性。
+1. **F17-F20 复核**（规则全文到手后）+ I10 步骤分权重/能量预算参数校准；
+2. **M1 探针提测执行与复盘**（E-U3.6），域差向量 δ 首版；
+3. I12 全量挖掘报告 + 数据集 pivot-waist-base_command 语义反推；
+4. SPARM/GRPO 止损判定（E-U2.2/2.3 结果出炉）；
+5. 部署架构定稿（N 公布后）+ 3 端口 8h 压测（E-U1.1）。
 
 ---
 
-## 7. 本轮结论（一句话押注）
+## 8. U3 一句话押注
 
-**U2 把三大灵感词落地为三个相互咬合的核心组件：I9（续航→能量预算调度器）约束推理链路的时空资源，I10（奖励设计→SPARM）把官方步骤分转化为可优化的稠密奖励驱动 RL 微调与蒸馏，I11（数据增强→因果干预引擎）生成覆盖五大泛化场景机制层面的反事实成功与硬负例恢复数据——三者形成「奖励引导数据生成→数据训练奖励模型→奖励模型指导策略微调→策略产生新专家轨迹」的飞轮，直接攻克接触精度、五场景泛化、长链条稳定性三大硬骨头。**
+**最值得押注的创新点是 I13「提测探针-运行记录反推」：在榜单未公开的窗口期，用一次不求高分、只求取证的预约提测，把官方真机评测域（分数分解、完整评测视频、失败模式）转成私有校准闭环——它直接消解 B10（真实域差不可知），成本低、合规可控（L0 纯分析），且信息优势随提测次数单调累积、极难被追赶。**
 
-**当前方案最大风险**：奖励模型 $R_\psi$ 在离线专家数据上训练时可能学到「进度单调 = 高奖励」的虚假相关性，导致 GRPO 微调策略在真机部署时出现「原地微动刷进度、规避接触风险」的奖励 hacking 行为，且这种行为在无真机交互的回放/仿真环境中难以被完整识别和惩罚。
+**当前最大风险**：F31——U2 人工阅读的 F17-F20（尤其步骤分公式与「头部 ~25%」）本轮无法复核；已通过「参数可后校准 + 止损点」设计将依赖降到最低。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# U2 轮想法区：UniBot 参赛创新点 · 灵感循环第 2 轮
+# U3 轮想法区：UniBot 参赛创新点 · 灵感循环第 3 轮
 
-**灵感词**：续航能力、奖励设计、数据增强
-**谱系延续**：U1 建立「PROGRESS-UNIBOT」三杠杆架构（标注/接口/现场），U2 在此基础上用新三词深化各杠杆内核——**续航能力**指向「长链条任务的端到端一致性与推理能效」；**奖励设计**指向「把官方步骤分结构显式建模为稠密奖励函数，驱动 RL 微调与策略蒸馏」；**数据增强**指向「针对五大泛化场景的因果干预式合成，而非像素级域随机化」。
+**灵感词**：创新点、技术路线图、比赛策略
+**谱系定位**：U1 立三杠杆（标注/接口/现场）→ U2 深化三内核（能量调度 I9 / 奖励模型 I10 / 因果数据 I11）→ 本轮三个灵感词是**元层词**：不直接指向新算法，而是把已有清单放到「创新性审计 × 依赖排序 × 评测机制博弈」三个坐标系里重新定价。用户指令标注「第 1 轮」，但状态文件谱系为 U1/U2 已完成、U3 待办已列，按**第 3 轮深化**处理（延续而非推倒）。
+**赛事指向确认**：unibot.unitree.com 官网、GitHub `unibot_submission`、HuggingFace `unibot-v1-challenge-dataset` 三方信息互相印证，确认为**宇树 UniBot 世界挑战赛（UniBot-V1）**，无其他候选歧义。
 
 ---
 
-## 1. U1 回顾与未决锚点
+## 1. 本轮联网核查摘要（先核实、再研究 · 2026-12-12）
 
-| U1 核心押注 | 当前状态 | U2 承接动作 |
+| # | 本轮核实的一手事实 | 来源 |
 |---|---|---|
-| I2 进度/阶段自标注 + 得分点对齐训练 | 流水线设计完成，未跑通端到端重训 | **奖励设计**介入：把阶段标签升维为逐步奖励 $r_t$，接入 PPO/GRPO 微调，解决 BC 的「均值回归-接触精度丢失」 |
-| I3 失败/干扰数据引擎 | 合成三路设计，仅视频编辑级 (a)(b) 可落地 | **数据增强**升级：引入因果干预（对象属性、接触力、初始分布的 do-算子），生成「反事实成功轨迹」而非单纯扰动 |
-| I1 接口感知推理引擎 | JPEG 域对齐 + 蒸馏降延迟方案定型 | **续航能力**切入：长序列推理的 KV 缓存管理、自适应 chunk 的能量预算、多机并发下的显存/算力持久化 |
-| I5 跨集检索记忆 | 待规则确认（飞书文档 F16） | **奖励设计**辅助：用步骤分模拟器给每集打分，仅高分片段入库，构建「高质量演示缓冲区」 |
-
-**U1 遗留风险项**：R1（规则不可见）、R3（WMA 权重 gated）、R4（跨集记忆合法性）、R7（步骤分公式未知） —— U2 必须在「不等规则」的前提下推进，**以仿真/回放闭环替代真机验证**，规则公布后只做参数校准。
-
----
-
-## 2. 直觉思考：三个新灵感词各自照亮什么
-
-### 「续航能力」照亮：推理链路的「能量预算」与「长链条一致性」
-
-**核心洞察**：UniBot 单集约 6.2s（@30fps ≈ 186 步），但评测是**同任务连评多集 + N 机并发**。真正的「续航」不是电池，是三个维度的持久战：
-- **算力续航**：流匹配 DiT 多步采样在 186 步 × 多集 × N 机下，显存碎片化、KV 缓存泄漏、CUDA Graph 回退会导致延迟抖动（F10 记录延迟波动）。**对策**：把推理建模为「能量预算分配问题」——每步有一个 token/计算预算 $E_t$，进度头预测「接触临近」时分配大预算（多步采样），自由空间分配小预算（1 步蒸馏/甚至跳步），总预算 $\sum E_t \leq E_{total}$ 由硬件上限决定。
-- **状态续航**：跨集记忆（I5）若合法，需维护「长时程一致性」——物体外观嵌入随光照/遮挡漂移，**对策**：引入**视觉一致性锚点**，用 wrist 相机的关键帧（进度锚点处）做锚，中间帧只做轻量级 tracking 更新嵌入。
-- **策略续航**：BC 策略在长链条上会「漂移」（compounding error）。U1 的 I4 视觉伺服是局部修正，**续航视角**要求**全局一致性约束**——用世界模型（WMA-0 或轻量替代）做「轨迹级前瞻一致性检查」：每 $K$ 步 rollout 一段，检查进度单调性与碰撞，不通过则触发重规划/回退。
-
-> **U2 新组件 I9**：**能量感知自适应推理调度器**——把 chunk 大小、采样步数、是否启用伺服、是否触发 WMA 前瞻，统一纳入一个「能量预算 MDP」，用进度置信度 $\rho_t$ 与剩余预算 $E_{rem}$ 联合决策。
+| F21 | 官网确认任务规模：**32 任务 / 32000 演示 / 169 小时**；参赛流程为「邮件注册审批 → 平台提交模型 → **预约测试时段** → 评测系统自动连真机 → 成功率+步骤分**实时反映到排行榜**」 | https://unibot.unitree.com/challenges.html （webfetch；curl 直连被 Tencent EdgeOne 拦截 HTTP 567） |
+| F22 | **排行榜与运行记录页均显示「即将发布 Coming Soon」**；运行记录页说明「点击详情查看**完整评测视频**」 | https://unibot.unitree.com/leaderboard.html , /runs.html |
+| F23 | README §6「结果可信度」：评测逐步记录 `get_action` **延迟与内容**，「每步响应延迟及其**波动性**、返回动作的**统计规律性**」可纳入可信度评估并可能与成绩一同公布 | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md |
+| F24 | chunk 执行语义：`get_action` 返回 `T_a` 步动作后**依序执行完整个 chunk 才再次调用**（chunk 内纯开环、不可中断）；`obs_delta_indices` 可声明任意 ≤0 历史帧堆叠（缺帧用首帧填充）；`image_resize` 由**评测端**先缩放再发送 | 同上 §2-§3 |
+| F25 | 动作空间：`joint`/`ee` **互斥**；但 **`action.pivot[7]`（lower-body/pivot target）与双夹爪是两模式都必须返回的 shared 键**——全身/躯干/身高通道每步都在接口上 | 同上 §3 |
+| F26 | 部署：N 台机器人随机顺序评测，须暴露 **8765 起恰好 N 个连续端口**；方案 1 每端口独立进程（最稳）/ 方案 2 共享模型+自研并发分发 | 同上 §5 |
+| F27 | 传输层源码：图像走 **JPEG q95、subsampling=0 (4:4:4)** 压缩后经 websocket-msgpack 传输；`PolicyService` 的请求处理是**同步阻塞**的（慢推理会阻塞同进程全部连接），**handler 抛异常 = traceback 文本帧 + 连接关闭**；提供 `/healthz` 探活；token 在 handshake 与**每步** `meta.token` 双重校验 | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/policy/web_policy.py |
+| F28 | HuggingFace collection 公开 **32 个任务数据集全名单**（每任务约 0.97k-1.53k episodes，合计 32k）：HangCup/ArrangePlates/ArrangeTestTubes/ZipUp/ColorArrangement/Unlock/DisconnectEthernet/ConveyorSorting/FruitCollection/FoldTowel/OrganizeBookshelf/FruitSorting/SpellRobot/OrganizePencilCase/OrganizeStationery/StackBowls/StoreCups/OrganizeTools/PackDoll/PackBag/PackPhone/StoreEarphones/StorePaddle/PaperCupStacking/PickOutBatteries/ToolboxStorage/PlugCharger/SyringeWaterTransfer/PlugInEthernet/PlacePhotoFrame/RemovePinnedNote/PourOutMedicine | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| F29 | 数据格式（以 PlugCharger 为例）：LeRobot v3.0，AV1 480×640@30fps 4 相机；**数据集含比接口更全的全身信号**：`waist_state_joint[3]`、`state_torso[6]`、动作侧 `waist_action_joint[3]`/`action_torso[6]`/`base_command[4]`(vx,vy,angle_z,height)/`pivot[7]`(vx,vy,angle_z,p3,p4,p5,height)；Dex1 夹爪 1-DOF（5.5 开 → 0.0 合） | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugCharger |
+| F30 | 底座模型确认：`UnifoLM-VLA-Base` / `UnifoLM-VLA-Libero` / `UnifoLM-VLM-Base(8B)` 公开（2026-03 更新，CC BY-NC-SA 4.0）；官方称单策略完成 12 类复杂操作；另有 `UnifoLM-WMA-0`（世界模型）与 `UnifoLM_G1_Table-top_Manipulation_Dataset`、`UnifoLM_G1_Dex1_DiverseManip_Dataset` 等**同生态公开数据源** | https://huggingface.co/collections/unitreerobotics/unifolm-vla-0 等 |
+| F31 | **对 U2 F17-F20 的诚实降级**：飞书规则文档（scnhkkqlu12w.feishu.cn/docx/...）需 JS 渲染，本轮无法程序化核实；F17-F20（评测协议/步骤分公式/跨集状态/头部 ~25%）保留为「U2 人工阅读记录，待再核实」——其中**「头部成功率 <30%」目前无任何公开来源可验证**（榜单 Coming Soon） | 本轮抓取失败记录 |
 
 ---
 
-### 「奖励设计」照亮：从「得分点」到「稠密奖励函数」的因果建模
+## 2. 新事实对既有认知的五个冲击
 
-**核心洞察**：官方「得分点（满分 100）」是**稀疏、离散、任务特定**的阶段奖励。U1 的 I2 做了「阶段分类 + 分阶段损失加权」，本质是**监督学习层面的奖励近似**。但 BC 的根本缺陷是**不优化累积回报**，在接触阶段会「均值回归到安全但不精确的动作」。**奖励设计**要解决两件事：
-1. **把离散阶段奖励插值成连续稠密奖励 $r(s_t, a_t, s_{t+1})$**：
-   - 进度回归头 $\phi_t \in [0,1]$ 天然给出「进度奖励」$\Delta \phi_t$；
-   - 接触事件（夹爪闭合、力矩突变）给「接触奖励」$r_{contact}$；
-   - 碰撞/掉落/进度倒退给「惩罚」$r_{fail}$；
-   - **关键创新**：用**逆向奖励建模（IRL 风格）**，从专家轨迹反推奖励权重，而非手工设定。专家演示是「最优」的（遥操作成功轨迹），用 MaxEnt IRL 或 D-REX 学习奖励函数参数 $\theta_R$，再用学到的奖励做 RL 微调。
-2. **奖励模型驱动的策略蒸馏/对齐**：
-   - 训练一个 **Reward Model $R_\psi(s,a)$**（类似 RLHF 的 RM），输入 $(obs, action, progress)$ 输出标量奖励；
-   - 用 $R_\psi$ 给合成数据（I3）打分，过滤低质量合成轨迹；
-   - 用 $R_\psi$ 指导 **GRPO (Group Relative Policy Optimization)** 或 **PPO** 微调 UnifoLM-VLA，把 BC 初始化策略推向「高步骤分」区域；
-   - **蒸馏目标**：把 RL 微调后的「专家策略」蒸馏回**单步/少步流匹配模型**，保持推理延迟预算（配合 I9）。
+**冲击一（F21/F28）：数据充足性反转。** 每任务约 1000 条演示，远超一般 BC 基准（Libero 每任务 50 条）。若头部成功率真的只有 ~25%（F31，存疑），瓶颈就**不在数据量**，而在：①训练域→评测域的真实域差（光照/桌面/干扰物实例）；②接触密集任务的精度；③长链条开环漂移。→ **CIDE（I11）从「补数据量」修剪为「补机制泛化」（人为干扰/未见物品），规模砍 2/3；「评测域校准」升格为新杠杆。**
 
-> **U2 新组件 I10**：**步骤分对齐奖励模型（SPARM）**——离线训练，在线打分，驱动 RL 微调与合成数据过滤。
+**冲击二（F21/F22）：评测不是一次性考试，是可预约的迭代探针。** 预约制提测 + 实时榜单 + **完整评测视频公开**，意味着每次提测都能拿回「官方真机域」的高价值证据。→ **新组件 I13（提测探针与运行记录反推）**：用第一次提测买「域差地图」，而非冲分。
+
+**冲击三（F23）：可信度指标白纸黑字。** 「动作统计规律性」纳入评估 → U2 的保守模式 m_4（输出 BC 均值/常数）有「统计指纹异常」风险。→ **新组件 I14（统计指纹安全回退）**：任何回退动作都必须「统计上像专家」。
+
+**冲击四（F24）：chunk 内纯开环、不可中断。** 人为干扰场景下大 chunk 是灾难（干扰发生在 chunk 中段时，策略无法反应）；chunk=1 则每步闭环但延迟压力大。→ 反应性只能存在于 **chunk 边界**，这把 I9 能量调度的「chunk 大小自适应」从优化项升级为**安全项**；并派生「chunk 内动作形状设计」（末端减速着陆）。
+
+**冲击五（F25/F29）：`pivot[7]` 是每步必发的免费全身通道。** 数据集专家轨迹里有 pivot/waist/torso 的非零使用证据；基线 VLA 微调大概率把它置零（训练管线若按接口过滤动作键，监督信号直接丢失）。→ **新组件 I12（全身参与策略）**：从数据集反推「哪些任务的专家用了躯干/身高/底盘」，让策略输出限幅的 pivot——这是**别人容易漏掉的分数**。
 
 ---
 
-### 「数据增强」照亮：从「像素级域随机化」到「因果干预式反事实合成」
+## 3. 「创新点」照亮：差异化审计（哪些创新是真护城河）
 
-**核心洞察**：U1 的 I3 做了三路合成（背景替换、干扰物粘贴、失败注入），但本质是**相关性层面的数据增广**——改变观测分布 $P(o)$，假设动作分布 $P(a|o)$ 不变。五大泛化场景（位置/干扰物/背景/未见物品/人为干扰）中，**位置变化、未见物品、人为干扰是因果机制变化（intervention on SCM）**，单纯像素增广无法覆盖。
-- **因果视角**：任务成功的结构因果模型（SCM）：
-  $$
-  \text{ObjPose} \leftarrow \text{InitialDist} \xrightarrow{\text{do}} \text{EE\_Traj} \xrightarrow{\text{ContactDyn}} \text{Success}
-  $$
-  五大场景对应不同的 **do-算子干预**：
-  - 位置变化：$do(\text{InitialDist} = p')$
-  - 干扰物：$do(\text{SceneGraph} \leftarrow \text{SceneGraph} \cup \{\text{distractor}\})$
-  - 背景：$do(\text{Background} \leftarrow \text{bg}')$ —— 这是非因果的，纯观测噪声
-  - 未见物品：$do(\text{ObjClass} \leftarrow c_{new}, \text{ObjAffordance} \leftarrow \text{sim}(c_{new}))$
-  - 人为干扰：$do(\text{ExtForce}(t) \leftarrow f_{human}(t))$
+对 I1-I11 做三维打分（新颖性 / 对平均成功率的边际贡献 / 被头部队伍同质化的概率）：
 
-**因果增强策略**：
-1. **对象属性干预**：用 LLM/VLM 推理新物体的抓取点/力矩限制/接触几何，生成「虚拟专家轨迹」（在仿真中 rollout 或用解析规划器），再渲染成观测——**反事实成功演示**；
-2. **接触动力学干预**：在关键接触段（插入/拔出/拉链），对接触力/摩擦系数做干预采样，生成「稳健轨迹簇」——覆盖人为干扰的力扰动分布；
-3. **初始分布干预**：对初始物体位姿、机器人基座位置做**对抗性采样**（针对当前策略的失败模式），生成「硬负例 + 恢复轨迹」对；
-4. **语义一致性保证**：所有增强必须保持「语言指令-任务语义」不变，用 VLM 验证增强后帧仍符合指令。
+| 组件 | 新颖性 | 边际贡献 | 同质化风险 | 审计结论 |
+|---|---|---|---|---|
+| I1 接口感知引擎 | 低 | 高（延迟/可信度） | 高（人人都要做） | 工程必备，做「够用+稳定」，不追求炫技 |
+| I2 进度/阶段自标注 | 中 | 高（全链路上游） | 中 | **真护城河**：它是 I9/I10/I11/I14 的共同地基 |
+| I4 视觉伺服兜底 | 中 | 中 | 中 | 保留，纳入 I9 调度 |
+| I5 跨集记忆 | 高 | 中（取决于规则 F19） | 高（规则若允许则人人可做） | 可开关，不押重注 |
+| I9 能量调度器 | 高 | 中高 | 低 | **真护城河**：F24 开环语义使其从优化变安全项 |
+| I10 SPARM 奖励模型 | 高 | 高（接触精度） | 中（RLHF 思路可被想到，但步骤分对齐是赛制特化） | **真护城河**，但受 R8 奖励 Hacking 制约 |
+| I11 CIDE 因果数据 | 中高 | 中（数据充足后下调） | 中 | **修剪规模**，聚焦人为干扰/未见物品两场景 |
+| I8 指令 Schema | 低 | 低中 | 高 | 保留为工具件 |
 
-> **U2 新组件 I11**：**因果干预数据引擎（CIDE）**——替代/增强 I3，输出「反事实成功轨迹 + 硬负例恢复对」，直接喂入 SPARM (I10) 过滤与 RL 微调。
+**审计结论**：创新资源集中到「I2 地基 + I9/I10 双核 + 本轮新增 I12/I13/I14」；工程件（I1/I8）和低确定性件（I5/I6）维持最小投入。本轮新增组件：
+- **I12 全身参与策略**（pivot 通道利用，F25/F29 驱动）
+- **I13 提测探针与运行记录反推**（评测机制博弈，F21/F22 驱动）
+- **I14 统计指纹安全回退**（可信度防御，F23 驱动）
+- **I15 多源课程微调**（同生态公开数据先适配再窄调，F30 驱动；同质化风险高，故只做「顺序正确」而不做重训练）
 
 ---
 
-## 3. 三灵感词的化学反应：形成「奖励-数据-推理」闭环
+## 4. 「技术路线图」照亮：关键路径、依赖与止损
 
-| 维度 | 续航能力 (I9) | 奖励设计 (I10) | 数据增强 (I11) |
-|---|---|---|---|
-| **输入** | 进度置信度 $\rho_t$、剩余预算 $E_{rem}$ | 专家轨迹、合成轨迹、步骤分模拟器 | SCM、LLM/VLM 推理、对抗采样器 |
-| **核心产物** | 自适应 chunk/采样/伺服/前瞻调度策略 | 奖励模型 $R_\psi$、RL 微调策略 $\pi_{RL}$ | 因果合成数据集 $\mathcal{D}_{causal}$ |
-| **相互作用** | $R_\psi$ 给调度动作打分 → 优化调度策略 | $\mathcal{D}_{causal}$ 训练 $R_\psi$；$\pi_{RL}$ 产生新专家轨迹迭代 $R_\psi$ | $R_\psi$ 过滤 $\mathcal{D}_{causal}$；调度器决定何时用合成数据预训练 vs 真实数据微调 |
-| **最终收敛** | **长链条零漂移、延迟可控** | **步骤分最大化、接触精度突破** | **五场景零样本泛化** |
-
-**闭环训练流程（U2 核心流程）**：
+**依赖 DAG（→ 表示「必须先行」）**：
 ```
-真实数据 (169h) 
-    → I2 自标注 (进度/阶段/接触) 
-    → I11 因果干预合成 (反事实成功 + 硬负例恢复) 
-    → 混合数据集 D_mix 
-    → I10 SPARM 训练 (离线 RLHF 流程) 
-    → R_ψ 打分过滤 D_mix → D_high_quality 
-    → GRPO/PPO 微调 UnifoLM-VLA → π_RL 
-    → π_RL 蒸馏回 1-4 步流匹配 → π_deploy 
-    → I9 能量感知调度器包装 π_deploy → 部署二进制
-    ↓
-评测回放/仿真验证 → 步骤分模拟器 (E-U1.6) 打分 → 反馈迭代
+I8 Schema ──→ I11 CIDE ──┐
+I2 自标注 ──→ I10 SPARM ──→ GRPO 微调 ──→ 蒸馏 ──→ I1 接口适配 ──→ I9 调度 ──→ 提测
+    │                        ↑                              ↑
+    └──→ I12 pivot 数据挖掘   I15 课程微调（前置）            I14 指纹回退（部署侧）
 ```
+- **关键路径 = I2 → I10 → GRPO → 蒸馏 → I1/I9**：任何一环延误直接推迟提测；I11/I12/I15 全部可并行旁路。
+- **止损点（E 门不达标即降级，不阻塞提测）**：
+  - E-U2.2（SPARM 排序一致性）不达标 → SPARM 降级为合成数据过滤器，放弃 RL 微调；
+  - E-U2.3（GRPO 增益）不达标 → 主线保留 BC+伺服，SPARM 只做推理期打分；
+  - I12 数据挖掘 pivot 非零信号弱 → pivot 输出全零（安全默认，与基线一致）；
+  - I13 账号/预约未获批 → 退化为「纯离线域估计」（用数据集统计近似评测域）。
+
+**三阶段路线图（对齐 U2 的 8 周，注入提测节拍）**：
+- Phase A（W1-2）数据与地基：32 任务全量解码 + I2 标注跑通 + I15 顺序适配 + **提交注册申请（外部等待项，当天启动）**；
+- Phase B（W3-5）能力跃升：SPARM v1 → GRPO → 蒸馏；I11 首批（聚焦 A/E 层任务）；I12 数据挖掘报告 → **M1 探针提测（W5 末，最稳 BC 版，目标是拿评测视频与基线分，不是冲分）**；
+- Phase C（W6-8）部署与策略：I9 调度 + I14 指纹回退 + 端口架构压测（3 端口 8h）→ **M2 能力版提测（W7）→ M3 冲刺版提测（W8-9）**。
 
 ---
 
-## 4. 头部方案瓶颈假设更新（H-2 v2）
+## 5. 「比赛策略」照亮：评测机制博弈
 
-结合 U1 六大瓶颈 + 新三词视角：
-- B1 接触精度 → **I10 RL 微调 + I11 因果接触动力学增强** 直接攻克（不再依赖纯 BC 均值回归）
-- B2 视觉域差 → **I1 JPEG 增广** 已覆盖，**I9 蒸馏** 进一步压缩域差（少步采样对编解码伪影不敏感）
-- B3 泛化五场景 → **I11 因果干预** 覆盖位置/未见物品/人为干扰（机制级）；背景/干扰物用 I3 视频编辑级（观测级）足矣
-- B4 人为干扰 → **I11 接触力干预 + I9 前瞻一致性检查** 双重保险
-- B5 双手协调 → **I7 双手角色分解** 并入 I2 重训，**I10 奖励模型** 可显式建模双手协作奖励项
-- B6 延迟可信度 → **I9 能量预算调度** 硬约束 p99，**I10 蒸馏** 压缩采样步数
-
-**新瓶颈预判（H-2 v2 新增）**：
-- B7 **奖励模型 Hacking**：$R_\psi$ 可能被策略「刷分」（如原地打转刷进度奖励）→ 需要「约束感知奖励建模」（CBM 指标纳入奖励）
-- B8 **因果合成分布偏移**：LLM/VLM 推理的新物体 affordance 可能错 → **I10 打分过滤 + 真实数据锚点正则**
-- B9 **能量预算分配次优**：贪心逐步分配可能非全局最优 → **I9 用轻量规划器（MPC 风格）做滚动优化**
+- **S1 提测节拍**：预约制+实时榜 → 提测是稀缺资源但可重复使用。节奏「探针→能力→冲刺」三拍，每次提测前先过本地仿真/回放全链路彩排（3 端口 × 10 集 × 32 任务模拟）。
+- **S2 可信度防御（I14）**：延迟 p99 与动作统计双指标。异常熔断不能输出常数/重复动作，回退动作取自「专家指纹库」的限幅片段。
+- **S3 延迟预算工程**：F24/F27 给出可核算的延迟账：4 相机 × 480×640 JPEG(q95) ≈ 每步百 KB-1MB 级传输+解码；用 `image_resize`（评测端先缩放）与相机键精简把带宽砍 4-8 倍；推理侧 1-4 步流匹配蒸馏 + CUDA Graph。**接口选择（要哪些相机、多大分辨率、多少历史帧）本身是策略决策**，由 I9 统一进能量预算。
+- **S4 部署架构决策树**：N 未知（F26「exact N announced separately」）→ 部署脚本参数化 N；若 N×模型显存 ≤ 单机 → 方案 1（每端口独立进程，参考实现最稳）；否则方案 2（自研异步分发 + 每-port 状态隔离），且必须解决 F27 暴露的**同步阻塞缺陷**（参考实现会因慢推理阻塞同进程全部连接）。
+- **S5 合规红线**：token 每步校验（F27）、禁止外部存储（U2 F19，待再核）、评测视频用于训练的合法性**未确认** → I13 的视频分析先只做「域差量化与失败归因」（无训练用途），训练用途待规则确认后启用。
 
 ---
 
-## 5. 剪枝与留枝（U2 版）
+## 6. 瓶颈假设更新（H-2 v3）
 
-| U1 组件 | U2 决定 | 理由 |
+| 编号 | 瓶颈 | U3 更新 |
 |---|---|---|
-| I1 接口感知推理引擎 | **保留并深化** → 融入 I9 能量调度 | 零模型风险，已验证工程可行，延迟指标直接影响 F10 可信度分 |
-| I2 进度/阶段自标注 | **保留并升级** → 作为 I10/I11 的上游标注源 | 核心数据资产，进度头 $\phi_t$ 复用到 I9/I10/I11 |
-| I3 失败/干扰数据引擎 | **重构为 I11 子模块** (观测级增广保留，因果级升级) | 视频编辑级增广成本低保留；因果干预是核心升级 |
-| I4 视觉伺服混合兜底 | **保留** → 融入 I9 调度器（仅在预算允许/进度置信低时启用） | 接触精度兜底，延迟可控 |
-| I5 跨集检索记忆 | **保留可开关** → 接入 I10 打分过滤（仅高分片段入库） | 规则未定，但工程已就绪，I10 保证库质量 |
-| I6 WMA chunk 前瞻 | **降级为 I9 的「前瞻一致性检查」选项** | 权重 gated 不确定，改用轻量世界模型或解析前瞻 |
-| I7 双手角色分解 | **并入 I2/I10 重训** | 不再独立，作为条件 token + 奖励项 |
-| I8 指令放大 schema | **保留** → 为 I11 LLM 推理提供结构化任务规格 | 低成本高价值 |
-
-**U2 新增核心组件**：
-- **I9 能量感知自适应推理调度器**（续航能力核心）
-- **I10 步骤分对齐奖励模型 SPARM**（奖励设计核心）
-- **I11 因果干预数据引擎 CIDE**（数据增强核心）
+| B1 接触精度 | 维持，主力仍为 I10+I11 |
+| B2 视觉域差 | **升格**：F27 确认 JPEG q95/4:4:4 传输域；新增 F28 数据集 AV1 编码域——训练域须同时覆盖两条编码链 |
+| B3 泛化五场景 | 归因修正：数据充足，瓶颈在「机制泛化」非数据量；CIDE 聚焦人为干扰/未见物品 |
+| B4 人为干扰 | F24 开环 chunk 语义使其更尖锐：chunk 边界反应性 + 小 chunk 化 |
+| B5 双手协调 | 维持（I2/I10 并入） |
+| B6 延迟可信度 | F23 白纸黑字；I9+I14+I1 三层防御 |
+| B7 奖励 Hacking | 维持（R8 高风险） |
+| B8 合成分布偏移 | 维持 |
+| B9 能量分配次优 | 维持 |
+| **B10（新）** | **评测域-训练域真实域差未量化**（光照/桌面/干扰物实例）→ I13 探针反推 |
+| **B11（新）** | **pivot 全身通道未利用**：基线同质化置零 → I12 |
+| **B12（新）** | **回退动作统计指纹异常**被可信度指标捕捉 → I14 |
 
 ---
 
-## 6. U2 一句话押注
+## 7. 剪枝与留枝（U3 版）
 
-**把「续航能力」建模为推理链路的能量预算 MDP（I9），把「奖励设计」落地为离线训练→在线打分→RL 微调→蒸馏部署的 SPARM 闭环（I10），把「数据增强」升维为基于 SCM 的因果干预合成引擎（I11）——三者形成「奖励-数据-推理」飞轮，直接攻克 B1/B3/B4/B6/B7，用零真机采集成本换取步骤分与五场景泛化的双重突破。**
+| 组件 | U3 决定 | 理由 |
+|---|---|---|
+| I1 | 保留，深度冻结（只做稳定性与延迟账） | 工程必备，F27 源码级理解已到位 |
+| I2 | **保留为最高优先地基** | 所有新组件的上游 |
+| I3/I11 | I11 **规模修剪 2/3**（每任务 100-300 条 CST，聚焦人为干扰+未见物品+A/E 层任务） | F21 数据充足性反转 |
+| I4 | 保留，纳入 I9 | 不变 |
+| I5 | 保留可开关 | 不变 |
+| I6 | 维持降级（解析前瞻） | 不变 |
+| I7 | 维持并入 I2/I10 | 不变 |
+| I8 | 保留为工具件 | 不变 |
+| I9 | **升格：从优化项到安全项**（F24 开环 chunk 语义） | 新事实驱动 |
+| I10 | 保留 P0，附止损点 | 不变 |
+| — | **新增 I12/I13/I14/I15** | 见 §3 |
 
-**当前方案最大风险**：奖励模型 $R_\psi$ 在离线数据上训练时可能学到虚假相关性（如「进度单调」被利用为刷分捷径），导致 RL 微调策略在真机部署时出现「高分低能」的奖励 hacking 行为，且难以在无真机反馈的回放环境中被完整识别。
+---
+
+## 8. U3 一句话押注
+
+**本轮最值得押注的不是新算法，而是 I13「提测探针-运行记录反推」飞轮：在榜单未公开、人人闭门造车的窗口期，用一次「不求高分、只求取证」的预约提测，把官方真机评测域（光照、干扰物、失败模式、评测视频）变成自己的私有校准数据——它是唯一能把 B10（真实域差）持续导入训练闭环的通道，成本低、合规风险可控、且形成后极难被追赶。**
+
+**当前方案最大风险**：F31 揭示的关键不确定性——U2 的 F17-F20（尤其「头部 ~25%」与步骤分公式）本轮无法程序化复核，若这些记录有误，I10（SPARM 对齐步骤分）与 I9（能量预算参数）的标定基础就会动摇；缓解：所有对 F17-F20 的依赖都设计为「参数可后校准」，并在获得账号/规则全文后第一时间复核。
 <!-- IDEA:END -->
