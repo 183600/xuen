@@ -9452,3 +9452,6 @@
 {"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261212-072908-r1", "changed": ["idea", "artifact"], "ts": "2026-12-12 08:37:45"}
 {"event": "candidate", "id": "20261212-085005-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-12 08:50:05"}
 {"event": "verdict", "id": "20261212-085005-r1", "round": 1, "verifier": "ai", "score": 7.0, "result": "adopted", "reason": "AI 评分 7（阈值 7）", "ts": "2026-12-12 08:50:44"}
+{"event": "candidate", "id": "20261212-091746-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-12 09:17:46"}
+{"event": "verdict", "id": "20261212-091746-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-12 09:17:46"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261212-085005-r1", "changed": ["idea", "artifact"], "ts": "2026-12-12 09:17:46"}
