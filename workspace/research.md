@@ -4,143 +4,286 @@
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-## 0. 方案概览 v4：CLOSER-ADAPT
+## 0. 方案概览 v6：MOBILE-CLOSER
 
-### 名称：**PROGRESS-UNIBOT v4 · CLOSER-ADAPT**
+### 名称：**PROGRESS-UNIBOT v6 · MOBILE-CLOSER**
 
-主干：U3 核心 + **U4 闭环协作模块** + U5 W1/W2/W3 + ...。新增**杠杆 L20**：
+主干：U3 核心 + U4 闭环协作模块 + U5 A-S-T 智能体 + **U6 移动操作融合模块**。新增杠杆 L21-L23：
 
 | 杠杆 | 名称 | 状态 | 一句话 |
 |---|---|---|---|
-| L1-L19 | 继承自 U3 | 继承 | 力矩-稳定性闭环迁移 |
-| **L20** | **W15+ CLOSER-ADAPT** | **新增** | 闭环残差校正 + 多机器人协作 + 可达集约束优化 |
+| L1-L20 | 继承自 U5 | 继承 | A-S-T 闭环智能体 |
+| **L21** | **ROS 2 原生分布式架构** | **新增** | 节点拓扑 + Lifecycle + DDS 实时一致性 |
+| **L22** | **双时间尺度虚实对齐** | **新增** | 可微分物理参数辨识 θ_phys（慢）+ 残差校正 Δ_ψ（快） |
+| **L23** | **底座-臂协同移动操作** | **新增** | SE(2)×SE(3) 配置空间 + ZMP 约束 + 全身 IK |
 
 ---
 
-## 1. 核心问题：从「校正」到「闭环决策」的范式跃迁
+## 1. 核心问题：从「桌面放置」到「室内移动操作」的范式跃迁
 
-U3 采用「离线校正」的残差学习方法，固然能提升零样本迁移性能，但其根本局限是：**一旦校正完成，系统便不再自我修正**。当 torque 模型在真实中不可微时（R6），离线拟合的 Δ_ψ 很难完美复现。
+U4-U5 解决了**固定底座**下的闭环残差校正、多机器人协作、异常自诊断与时空推理。但真实服务机器人面临的是**移动操作**场景：
+- 底座位姿 b ∈ SE(2) 成为新的决策变量，成倍扩大配置空间
+- 稳定性不再是静态的，引入 **动态稳定性指标**（ZMP、捕获点、支撑多边形）
+- 虚实差距从「输出残差」深入到「物理参数」层面：摩擦系数、质心偏移、关节阻尼等 θ_phys 需在线辨识
+- 多机器人协作需在**分布式中间件**（ROS 2 DDS）上落地，保证实时一致性与故障隔离
 
-U4 的创新是：**将残差校正嵌入闭环决策流程**，实现「边学边放」。每一次放置尝试都是一次反馈学习机会，使系统能够：**在 torque 不可微性的冲击下，通过稳定性反馈自我纠正**。
-
----
-
-## 2. 符号化定义 (U4 完整)
-
-```
-配置空间:
-  c ∈ C = SE(3)_obj × SE(3)_target × Θ_shape × U_user
-
-闭环反馈:
-  r^t = (S_real^t, τ_real^t) ∈ ℝ⁺ × ℝ⁺           第 t 步的真实反馈
-  e_t = S_real^t - Ŝ_real^t                       预测误差
-  Δ_ψ^t = Δ_ψ^{t-1} + η · e_t · ∇_ψ Δ_ψ^{t-1}      在线残差更新
-
-残差校正器:
-  Δ_ψ(·) = MLP_ψ(μ_sim, τ_rem; θ)                  双输入 MLP
-  Ŝ_real(c) = μ_sim(c) + Δ_ψ(μ_sim(c), τ_remainder(c))
-
-多机器人协作:
-  N robots: i ∈ {1,...,N}
-  Δ_ψ^i(t): robot i 的局部校正器
-  Q_τ(t): 中央 τ 分布统计
-  Δ_ψ^global(t): 聚合后的全局校正器
-
-稳定性-力矩可达集:
-  R(t) = {(S, τ) | ...}
-```
+U6 的创新是：**将 CLOSER-ADAPT 重构为 ROS 2 原生分布式系统，引入双时间尺度可微分物理辨识，扩展配置空间至移动底座-臂全身协同**，实现从「桌面级放置」到「室内移动操作」的跨越。
 
 ---
 
-## 3. 伪代码：CLOSER-ADAPT
-
-### 算法 1：闭环训练循环
+## 2. 符号化定义 (U6 完整)
 
 ```
+移动操作配置空间:
+  b ∈ B = SE(2)_base                              底座位姿 (x, y, yaw)
+  q_arm ∈ Q = ℝ^{n_arm}                           臂关节角度
+  c_mob = (b, q_arm) ∈ C_mob = B × Q              移动操作配置
+
+全身力矩余量:
+  τ_vec ∈ ℝ^{n_dof}                               每关节力矩余量向量
+  τ_safe_vec(u) ∈ ℝ^{n_dof}                       用户画像决定的安全阈值向量
+
+动态稳定性指标:
+  ZMP(b, q_arm) ∈ ℝ²                              零力矩点
+  SupportPolygon(b) ⊂ ℝ²                          底座位置下的支撑多边形
+  ZMP_margin = dist(ZMP, ∂SupportPolygon)         ZMP 安全余量
+  support_area = Area(SupportPolygon)             支撑面积
+
+可微分物理参数:
+  θ_phys ∈ Θ_phys                                 物理参数 (摩擦、质心、阻尼、惯量)
+  τ_sim(c_mob; θ_phys) = DiffSim.forward(c_mob, θ_phys)
+
+增广残差校正器:
+  Δ_ψ(μ_sim, τ_vec_sim, ZMP, support_area; θ)     多输入 MLP
+
+增广可达集:
+  R(t) = {(S, τ_vec, b, ZMP_margin, support_area) | ...}  高维流形
+  R_predicted(t+1) = SpatioTemporalEvolver(R(t))
+
+双时间尺度学习率:
+  η (快，~1e-3)  : Δ_ψ 步级更新
+  α (慢，~1e-5)  : θ_phys 分钟级更新
+  γ (SNR 门控阈值): 仅当力矩信号质量足高时辨识 θ_phys
+
+ROS 2 通信契约:
+  话题: Δ_ψ_i (100Hz), τ_real_i (100Hz), ZMP_i (50Hz), entropy_heatmap (10Hz)
+  服务: ConstrainedOptimization, PhysicsParamsUpdate
+  参数: η, β, λ, H_threshold, α, γ, safety_margin
+```
+
+---
+
+## 3. 伪代码：MOBILE-CLOSER 核心算法
+
+### 算法 6：ROS 2 节点拓扑与生命周期
+
+```
+# 节点拓扑（每机器人 i）
+Node_i = {
+    residual_corrector_i:   Periodic(100Hz),  Sub(μ_sim, τ_rem, Σ_pos), Pub(Δ_ψ_i, mode_i)
+    mobile_base_coordinator_i: Periodic(50Hz),  Sub(goal_pose, ZMP),      Pub(cmd_vel, q_arm_ref)
+    sim_real_bridge_i:      EventDriven,      Sub(τ_real, c_mob),       Pub(θ_phys, τ_sim)
+}
+
+# 中央节点（单例）
+Central = {
+    tau_aggregator:         Periodic(10Hz),   Sub(τ_real_i from all i), Pub(Q_τ, entropy_heatmap)
+    reachability_predictor: EventDriven,      Srv(ConstrainedOptimization), 维护 R(t)
+    param_server:           Static,           托管 {η, β, λ, H_threshold, α, γ, safety_margin}
+}
+
+# Lifecycle 状态机（全节点统一）
+StateMachine:
+    CONFIGURING  -> 加载参数、初始化 Δ_ψ^0、连接仿真
+    INACTIVE     -> 待机，仅订阅不发布
+    ACTIVE_ONLINE  -> 正常闭环：Δ_ψ 快更新、θ_phys 慢更新、流形刮取探索
+    ACTIVE_OFFLINE_RECOVERY -> 异常触发：冻结 Δ_ψ、切换 U3 离线校正、重新辨识 θ_phys
+    FINALIZED    -> 保存模型、关闭通信
+```
+
+### 算法 7：双时间尺度虚实对齐闭环
+
+```
+# 初始化
+θ_phys^0 = DomainRandomizationSample()  # 仿真域随机化采样
+Δ_ψ^0 = DemoWarmStart()                 # 演示数据热启动
+R(0) = ∅; Q_τ(0) = Prior(); mode = "online"
+
 for episode = 1 to N_episodes:
-    π_t(s, u) = argmax_a GP_u_sim(c(a|s)) + Δ_ψ^{t-1}(·)
-    a_t = π_t(obs_t, u)
-    c_t = (T_obj, a_t, Θ_shape, u)
+    # 1. 策略生成（含底座优化）
+    (b_t, q_arm_t) = ReachabilityPredictor.ConstrainedOptimization(
+        R_predicted(t), μ_sim, u, θ_phys^{t-1}
+    )
+    c_mob_t = (b_t, q_arm_t)
     
-    S_sim_t, τ_rem_t = Simulator.evaluate(c_t)
-    S_real_t, τ_real_t = RealRobot.execute(c_t)
-    τ_rem_real_t = τ_required(c_t) - τ_real_t
+    # 2. 仿真评估（含可微分物理）
+    μ_sim_t, τ_sim_t, ZMP_sim_t = DiffSim.evaluate(c_mob_t, θ_phys^{t-1})
+    Ŝ_real_t = μ_sim_t + Δ_ψ^{t-1}(μ_sim_t, τ_sim_t, ZMP_sim_t)
     
-    μ_sim_t = GP_u_sim.predict(c_t)
-    Ŝ_real_t = μ_sim_t + Δ_ψ^{t-1}(μ_sim_t, τ_rem_t)
+    # 3. 真实执行（移动底座 + 臂协同）
+    MobileBaseCoordinator.navigate_and_place(b_t, q_arm_t)
+    S_real_t, τ_real_t, ZMP_real_t = RealRobot.execute(c_mob_t)
+    τ_vec_real_t = τ_required(c_mob_t) - τ_real_t  # 全身力矩余量向量
+    
+    # 4. 异常检测（继承 U5-A）
     e_t = S_real_t - Ŝ_real_t
+    if |e_t| > β · σ_historical:
+        mode = "offline_recovery"
+        freeze(Δ_ψ);  θ_phys 辨识暂停
+        trigger_offline_correction()
+        continue
     
-    Δ_ψ^t = Δ_ψ^{t-1} + η · e_t · ∇_ψ Δ_ψ(μ_sim_t, τ_rem_t)
-    GP_u_sim^t = UpdateGP(GP_u_sim^{t-1}, (c_t, S_real_t))
+    # 5. 双时间尺度更新
+    # 5a. 快更新：残差校正器 Δ_ψ（步级）
+    Δ_ψ^t = Δ_ψ^{t-1} + η · e_t · ∇_ψ Δ_ψ(μ_sim_t, τ_sim_t, ZMP_sim_t)
+    
+    # 5b. 慢更新：物理参数 θ_phys（分钟级，SNR 门控）
+    if t % T_phys == 0 and SNR(τ_real_t) > γ:
+        θ_phys^t = θ_phys^{t-1} - α · ∇_θ_phys ||τ_real_t - τ_sim_t||²
+        # 热加载新物理参数到所有仿真节点
+        ParamServer.set("physics_params", θ_phys^t)
+    
+    # 6. 可达集与 τ 分布更新（T 的时空演化 + S 的熵更新）
+    R(t) = UpdateReachableSet(R(t-1), c_mob_t, S_real_t, τ_vec_real_t, b_t)
+    Q_τ(t) = Merge(Q_τ(t-1), τ_vec_real_t)
+    R_predicted(t+1) = SpatioTemporalEvolver.predict(R(t), Δt=1)
+    
+    # 7. GP 在线更新（可选）
+    GP_u_sim^t = UpdateGP(GP_u_sim^{t-1}, (c_mob_t, S_real_t))
 ```
 
-### 算法 2：多机器人协作
+### 算法 8：SE(2)×τ 联合流形刮取探索
 
 ```
-for round = 1 to N_rounds:
-    for i in 1..N:
-        π_i^t(s, u) = argmax_a GP_u_sim(c(a|s)) + Δ_ψ^i^{t-1}(·)
-        c_i^t = Execute(π_i^t, S_real_i^t, τ_real_i^t)
-        Δ_ψ^i^t = Δ_ψ^i^{t-1} + η_i · e_i · ∇_ψ Δ_ψ^i^{t-1}
+# 每轮开始（或每 T_explore 步）由中央调度
+# 输入：当前 Q_τ(b, τ_vec)、R(t) 的 Pareto 前沿、SLAM 地图 M_SLAM
+# 输出：下一轮探索目标 (b_priority, τ_priority) 分配给各机器人
+
+# 1. 计算联合分布熵
+p(b, τ) = KernelDensityEstimate(Q_τ.samples)  # 在 SE(2)×τ 空间
+H_joint = -∫ p(b,τ) log p(b,τ) db dτ
+
+# 2. 计算覆盖率与信息增益
+coverage(b, τ) = |{samples in neighborhood(b,τ)}| / N_total
+info_gain(b, τ) = ReachabilityPredictor.local_curvature(R(t), b, τ)  # 前沿曲率大 = 不确定性大
+
+# 3. 优先级打分
+score(b, τ) = p(b,τ) · (1 - coverage(b,τ)) · info_gain(b,τ) · navigation_feasibility(b, M_SLAM)
+
+# 4. 多机器人分配（贪心最大化边际增益）
+targets = []
+for i in 1..N:
+    (b_i, τ_i) = argmax_{b,τ} score(b,τ) s.t. b not assigned
+    targets.append((b_i, τ_i))
+    score(b_i, τ_i) = 0  # 避免重复分配
+
+# 5. 下发目标
+for i in 1..N:
+    MobileBaseCoordinator_i.set_exploration_target(targets[i])
+```
+
+### 算法 9：全身约束优化（移动操作版）
+
+```
+def ConstrainedOptimization_Mobile(R_pareto, μ_sim, u, θ_phys):
+    best_score = -1
+    best_config = None
+    τ_safe_vec = f(grip_strength, u)  # 每关节安全阈值向量
     
-    Q_τ^{t+1} = Merge(Q_τ^t, {τ_real_1^t, ..., τ_real_N^t})
-    Δ_ψ^{global,t} = Consensus({Δ_ψ^1^t, ..., Δ_ψ^N^t}, Q_τ^t)
-    for i in 1..N:
-        Δ_ψ^i^t = BlendLocalGlobal(Δ_ψ^i^t, Δ_ψ^{global,t})
+    for b in GenerateBaseCandidates(M_SLAM):  # SLAM 引导的底座候选
+        for q_arm in IK_whole_body(b, T_target):  # 全身 IK 解集
+            c_mob = (b, q_arm)
+            μ, τ_vec_sim, ZMP, support_area = DiffSim.predict(c_mob, θ_phys)
+            Ŝ = μ + Δ_ψ(μ, τ_vec_sim, ZMP, support_area)
+            
+            # 约束检查
+            if all(τ_vec_sim[i] <= τ_safe_vec[i] for i in range(n_dof)) \
+               and ZMP ∈ SupportPolygon(b) ⊖ safety_margin \
+               and support_area > min_support_area:
+                if Ŝ > best_score:
+                    best_score, best_config = Ŝ, c_mob
+    
+    return best_config
 ```
 
 ---
 
-## 4. 复杂度分析
+## 4. 复杂度分析 (U6 扩展)
 
 | 模块 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| 闭环残差更新 | O(L·h²) | O(L·h²) | < 5ms |
-| 在线 GP 更新 | O(m²) | O(m) | m=500 |
-| 多机器人聚合 | O(N) | O(N·d) | N<10 |
-| 可达集更新 | O(|R|·log\|R\|) | O(\|R\|) | \|R\| ≤ 10³ |
+| ROS 2 节点通信 | O(N·msg_size) | O(N) | DDS 零拷贝 < 1ms |
+| 可微分物理前向 | O(n_dof³) | O(n_dof²) | Brax/JAX 编译后 < 5ms |
+| θ_phys 在线辨识 | O(n_phys·n_dof) | O(n_phys) | n_phys ≤ 20, 分钟级 |
+| 全身 IK 求解 | O(n_arm³) | O(n_arm) | 解析解/数值解 < 10ms |
+| SE(2)×τ 联合熵计算 | O(K²) | O(K) | K=采样点数 ≤ 500 |
+| 移动操作约束优化 | O(\|B_cand\|·\|IK_sol\|) | O(1) | 候选数 < 50 |
+| R(t) 高维 KD-Tree | O(d·\|R\|·log\|R\|) | O(d·\|R\|) | d=8~12, \|R\| ≤ 2000 |
+
+**关键规模**：闭环步周期 < 50ms (含导航规划)，θ_phys 辨识周期 60s，可达集 \|R\| ≤ 2000。
 
 ---
 
-## 5. 正确性论证
+## 5. 正确性论证 (U6 扩展)
 
-**命题 C6**：闭环残差迭代在 L-Lipschitz 函数族下线性收敛。
+**命题 C9**：双时间尺度随机近似在 θ_phys 为慢变量、Δ_ψ 为快变量时，联合收敛至局部 Nash 均衡 (Borkar 1997 两时间尺度定理)。
 
-**命题 C7**：多机器人协作聚合过程收敛至全局均值不动点。
+**命题 C10**：全身约束优化在支撑多边形凸、ZMP 映射连续可微条件下，存在可行解 ⇔ 机器人处于静力平衡工作空间内。
 
-**命题 C8**：可达集 R(t) 逼近真实可达集 R_true 的收敛速率 O(t^(-1/2))。
+**命题 C11**：SE(2)×τ 联合熵最大化采样策略在 R(t) 为紧致流形、覆盖率单调非减条件下，渐近覆盖真实可达集投影。
+
+**命题 C12**：ROS 2 DDS 异步一致性协议下，Δ_ψ^global 聚合误差界为 O(τ_sync · η)，其中 τ_sync 为最大消息延迟。
 
 ---
 
-## 6. 风险登记 (U4 扩展)
+## 6. 风险登记 (U6 扩展)
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R9：闭环更新不收敛（学习率设置不当） | Δ_ψ 振荡甚至发散 | 中 | 使用自适应学习率 AdamW；梯度裁剪；收敛监控 |
-| R10：τ 分布覆盖不足|关键区间未被探索|高|引入「信息熵最大化」采样：H(τ) = -∑ p(τ) log p(τ)；定期人工干预|
-| R11：可达集 R 的离线近似误差 | 约束优化次优 | 低 | 在线增量更新 R；周期性重新初始化 |
-| R12：闭环反馈噪声放大 | 稳定性预测方差增大 | 中 | 使用贝叶斯 Δ_ψ：输出均值 + 方差；噪声估计后验平滑 |
-| R13：机器人间同步延迟 | 全局校正器滞后 | 低 | 异步 SGD 框架；冲突解决采用投票机制 |
-| **R14： torque 可微性假设失效导致梯度错误** | **闭环学习方向错误** | **中** | **双模估计：用经验梯度 + 仿真梯度交叉验证；若二者差异超过阈值，仅用经验梯度；必要时回退至 U3 离线校正** |
-| **R15：手-eye 标定误差与τ_remainder耦合失效** | **标定参数和残差同时发散** | **中** | **可观测性检测：当标定残差超过阈值时冻结标定更新，仅进行残差校正；双向收敛监控确保两者同步收敛或同步保持不变** |
-| **R16：SLAM位置噪声放大** | **稳定性预测方差增大** | **中** | **噪声截断：对Σ_pos进行方差阈值截断；贝叶斯MLP输出均值+方差，仅在方差低于阈值时使用Σ_pos作为输入** |
-| **R17：演示偏差在新环境下的迁移误差** | **初始权重不适配** | **中** | **分布重权Weighting：w_k = p_new(c_k)/p_demo(c_k)；闭环早期阶段冻结θ_0，仅学习残差偏差** |
-| **R18：三维协同干扰累积** | **整体性能低于单一模块** | **高** | **分模块收敛监控：对单一模块异常自动回退至上一轮基线（U3离线校正模式）；干扰估计上界：当预测误差超过加性干扰上界时触发安全收缩** |
+| R19：可微分物理引擎模型偏差（Sim 结构性错误） | θ_phys 辨识收敛至错误值，污染 Δ_ψ | 高 | 残差一致性检查：‖τ_real - τ_sim‖ > δ 时拒绝 θ_phys 更新；保留 U3 离线校正作为最终兜底 |
+| R20：全身 IK 无解 / 多解震荡 | 底座-臂协同失败，放置中断 | 中 | IK 求解器返回解集合 + 代价排序；底座候选生成器预筛选可达性；震荡检测回退上一稳定解 |
+| R21：ZMP 约束过保守导致可行域为空 | 无法生成任何放置动作 | 中 | 自适应 safety_margin：从大到小退火；引入「软约束 + 惩罚项」允许临界探索 |
+| R22：ROS 2 DDS 网络分区/延迟抖动 | 多机器人聚合不一致，Δ_ψ^global 发散 | 低 | 心跳检测 + 网络分区感知；分区时切换本地自治模式；恢复时 CRDT 合并 |
+| R23：高维可达集 R(t) 稀疏性导致 KD-Tree 失效 | 最近邻查询退化为线性扫描 | 中 | 维度降维：PCA 到核心 4 维 (S, ‖τ_vec‖, ZMP_margin, support_area)；定期重建树 |
+| R24：底座导航与臂操作时序耦合失效 | 到达目标底座位姿时臂未就绪，或反之 | 中 | 双轨制时序协调器：导航 ETA + 臂运动时间同步；超时重规划 |
+| R25：虚实物理参数不可辨识性（观测不充分） | θ_phys 某些维度无法从 τ_real 观测 | 高 | 费雪信息矩阵在线监控：秩缺陷维度冻结更新；仅辨识可观测子空间 |
+| **R26：三层耦合正反馈（Δ_ψ 错误 → θ_phys 辨识偏 → 仿真更错 → Δ_ψ 更错）** | **系统性发散，无法自愈** | **中** | **三重熔断：(1) 残差异常冻结双更新；(2) θ_phys 回滚至上一稳定版本；(3) 强制切换纯 U3 离线模式，人工介入复盘** |
 
 ---
 
-## 7. 实验设计 E-U4
+## 7. 实验设计 E-U6
 
-1. **E-U4.1**：闭环训练后 100 步，稳定性预测 R² ≥ 0.85
-2. **E-U4.2**：多机器人协作下采样效率提升 3 倍（等价单机器人 300 步）
-3. **E-U4.3**：可达集 R(t) 与真实 R_true 的 Hausdorff 距离 ≤ 0.05
-4. **E-U4.4**：双模梯度估计下对 torque 不可微场景的稳定性 ≥ 75%
-5. **E-U4.5**：手-eye 标定误差在闭环迭代中不累积，标定残差收敛率 ≥ 0.95
-6. **E-U4.6**：SLAM位置协方差影响系数γ满足γ ≤ 0.1，稳定性预测R²无显著下降
-7. **E-U4.7**：演示偏差纠正后，新环境下收敛速度提升至少 2 倍相对于无纠正 baseline
-8. **E-U4.8**：三维协同干扤累积下，系统性能不低于各模块性能最差值的 80%
+1. **E-U6.1**：双时间尺度闭环 200 步，θ_phys 估计误差 ≤ 15%（相对真值）
+2. **E-U6.2**：移动操作下稳定性预测 R² ≥ 0.82（固定底座 baseline 0.88，允许因维度增大适度下降）
+3. **E-U6.3**：SE(2)×τ 联合探索覆盖率 ≥ 85%（关键区间），采样效率提升 ≥ 2 倍（vs 固定底座随机）
+4. **E-U6.4**：ZMP 约束满足率 ≥ 99.5%，零倾覆事故
+5. **E-U6.5**：ROS 2 分布式部署下，Δ_ψ^global 聚合延迟 ≤ 20ms，一致性误差 ≤ 0.02
+6. **E-U6.6**：三重熔断触发后，系统在 ≤ 50 步内恢复到异常前性能的 90%
 
 ---
+
+## 8. U6 待办
+
+1. **ROS 2 节点框架搭建**（P0）：5 个核心节点 + Lifecycle 状态机 + 参数服务器 + DDS 话题/服务定义
+2. **可微分物理引擎集成**（P0）：Brax/DiffTaichi 编译导出 θ_phys 前向/梯度函数；域随机化采样器
+3. **双时间尺度更新器**（P0）：快慢分离的优化器封装；SNR 门控；θ_phys 热加载机制
+4. **移动操作配置空间**（P0）：SE(2) 底座采样器 + 全身 IK 求解器（解析/数值混合）+ ZMP 计算库
+5. **高维可达集数据结构**（P1）：PCA 降维 + 动态 KD-Tree + Pareto 前沿增量维护
+6. **SE(2)×τ 联合流形刮取**（P1）：联合 KDE + 信息增益估计 + 多机器人贪心分配
+7. **全身约束优化服务**（P0）：底座候选生成 + IK 解集遍历 + 约束检查 + 代价排序
+8. **风险缓解 R26：三重熔断机制**（P0）：异常检测器联动 + θ_phys 版本回滚 + 强制离线模式切换
+9. **实验门 E-U6.1**：双时间尺度闭环 200 步，θ_phys 估计误差 ≤ 15%（相对真值）
+10. **实验门 E-U6.2**：移动操作下稳定性预测 R² ≥ 0.82
+11. **实验门 E-U6.3**：SE(2)×τ 联合探索覆盖率 ≥ 85%，采样效率提升 ≥ 2 倍
+12. **实验门 E-U6.4**：ZMP 约束满足率 ≥ 99.5%，零倾覆事故
+13. **实验门 E-U6.5**：ROS 2 分布式部署下，Δ_ψ^global 聚合延迟 ≤ 20ms，一致性误差 ≤ 0.02
+14. **实验门 E-U6.6**：三重熔断触发后，≤ 50 步恢复到异常前性能 90%
+
+---
+
+## 8.1 当前方案最大风险（U6 综合）
+
+**R26：三层耦合正反馈（Δ_ψ 错误 → θ_phys 辨识偏 → 仿真更错 → Δ_ψ 更错）**——这是 U6 引入双时间尺度虚实对齐后最本质的风险。残差校正器与物理参数辨识形成隐式耦合：Δ_ψ 的预测偏差会被误归因为物理参数错误，导致 θ_phys 朝错误方向更新；错误的 θ_phys 又使仿真预测 τ_sim 系统性偏移，进一步放大 Δ_ψ 的残差。若异常检测器未及时触发（如噪声掩盖了缓慢漂移），系统将进入无法自愈的死亡螺旋。缓解必须是**架构级熔断**而非参数调节：三重熔断机制（残差异常冻结双更新、θ_phys 版本回滚、强制切换纯 U3 离线模式）需在部署前通过混沌工程验证其触发可靠性。
 <!-- ARTIFACT:END -->
 
 
@@ -570,4 +713,309 @@ R_predicted = R_predicted + ∇_c R_current · Δc  # 配置空间外推项
 8. **E-U5.8**：三维协同干扰累积下，系统性能不低于各模块性能最差值的 80%
 
 ---
+
+## 12. U6 灵感驱动迭代：ROS 2 架构、虚实迁移增强、移动操作融合
+
+### 12.1 灵感来源与三维映射
+
+本轮随机灵感词：「机器人操作系统 (ROS)」、「虚实迁移」、「移动操作」。三者通过「移动操作的分布式虚实闭环」形成深度耦合：
+
+- **ROS 2 (Robot Operating System)**：对应多机器人协作框架的**通信与执行底座**。将 CLOSER-ADAPT 的中央协调器、本地校正器、τ 分布统计映射为 ROS 2 节点拓扑：DDS 实时发布/订阅实现 Δ_ψ^global 的异步一致性、参数服务器托管共享超参数、Lifecycle 管理节点状态机（在线/离线/恢复模式切换）。这把「算法框架」变为「可部署的分布式系统」。
+
+- **虚实迁移**：对应残差校正器的**核心学习对象**。当前 τ_remainder 的仿真-真实差距通过离线域随机化 + 在线残差学习缓解，但缺乏**系统辨识视角**的显式建模。引入**可微分物理引擎 + 系统辨识闭环**：在仿真中对 torque 模型参数 θ_phys（摩擦系数、质心偏移、关节阻尼）施加域随机化；真实执行时用力矩传感器数据在线辨识 θ_phys，并通过可微分仿真回传梯度修正 Δ_ψ。这实现了「参数级虚实对齐」而非仅「输出级残差拟合」。
+
+- **移动操作**：对应配置空间与可达集的**维度扩张**。固定底座假设下 c ∈ SE(3)_obj × SE(3)_target × Θ_shape × U_user；移动操作引入底座位姿 b ∈ SE(2)_base 和全身逆运动学，**配置空间增广为 c_mob = (b, c_arm)**。稳定性预测需引入**动态稳定性指标**（ZMP、捕获点、支撑多边形压力分布），τ_remainder 扩展为 **全身力矩余量向量** τ_vec ∈ ℝ^{n_dof}。可达集 R(t) 从 (S, τ) 二维流形扩展为 **(S, τ_vec, b) 高维流形**，流形刮取探索需在 SE(2)×τ 空间联合采样。
+
+---
+
+### 12.2 核心思想：MOBILE-CLOSER 三位一体架构
+
+**M（Middleware-native Distribution）——中间件原生分布式架构**  
+将 CLOSER-ADAPT v5 的三大模块重构为 ROS 2 节点集合：
+- `residual_corrector_node`：每机器人独占，周期 100Hz，输入 (μ_sim, τ_rem, Σ_pos)，输出 Δ_ψ 更新；内置异常检测器。
+- `tau_distribution_aggregator_node`：中央单例，维护 Q_τ 的在线充足统计（均值、方差、熵、覆盖率），发布 `tau_entropy_heatmap` 话题供探索调度。
+- `reachability_predictor_node`：中央单例，维护 R(t) 的 KD-Tree + Pareto 前沿 + 时空演化器，提供 `ConstrainedOptimization` 服务。
+- `mobile_base_coordinator_node`：每机器人独占，解算全身 IK、规划底座导航轨迹、监控 ZMP 安全性。
+- `sim_real_bridge_node`：仿真-真实桥接，运行可微分物理引擎（如 DiffTaichi / Brax），执行参数辨识 θ_phys，发布 `physics_params` 供所有节点热加载。
+
+通信模式：DDS 实时话题（Δ_ψ 更新、τ 实测、ZMP 状态）+ 服务调用（优化请求、参数辨识触发）+ 参数服务器（共享超参数 η, β, λ, H_threshold）。Lifecycle 状态机统一管理：`CONFIGURING → INACTIVE → ACTIVE (online) → ACTIVE (offline_recovery) → FINALIZED`。
+
+**O（Online System Identification）——在线系统辨识虚实对齐**  
+引入**可微分物理参数 θ_phys** 显式建模仿真-真实差距：
+```
+τ_sim(c; θ_phys) = DifferentiableSimulator.forward(c, θ_phys)
+θ_phys^{t+1} = θ_phys^t - α · ∇_θ_phys ||τ_real^t - τ_sim(c_t; θ_phys^t)||²
+Δ_ψ^{t+1} = Δ_ψ^t + η · e_t · ∇_ψ Δ_ψ(μ_sim, τ_sim(c_t; θ_phys^t))
+```
+关键创新：**双时间尺度更新**——θ_phys 慢更新（α ≪ η，分钟级），捕获环境/硬件的准静态漂移；Δ_ψ 快更新（η，步级），补偿即时残差。辨识器仅在力矩信号信噪比 SNR > γ 时激活，避免噪声污染物理参数。
+
+**B（Base-Arm Coordination）——底座-臂协同移动操作**  
+配置空间增广：c_mob = (b ∈ SE(2), q_arm ∈ ℝ^{n_arm})。  
+稳定性预测增广：Ŝ_real = μ_sim(c_mob) + Δ_ψ(μ_sim, τ_vec, ZMP_margin, support_polygon_area)。  
+约束优化目标：
+```
+max_{b, q_arm} Ŝ_real(b, q_arm)
+s.t.  τ_vec_i ≤ τ_safe_i  ∀i ∈ {1..n_dof}
+      ZMP(b, q_arm) ∈ SupportPolygon(b) ⊖ safety_margin
+      q_arm = IK_whole_body(b, T_target)  # 全身逆运动学
+      b reachable by navigation planner
+```
+流形刮取探索扩展为 **SE(2)×τ 联合熵最大化**：
+```
+H(b, τ) = -∑ p(b, τ) log p(b, τ)
+(b_priority, τ_priority) = argmax_{b,τ} [ p(b,τ) · (1 - coverage(b,τ)) · info_gain(b,τ) ]
+```
+其中 info_gain(b,τ) 由 reachability_predictor_node 基于当前 R(t) 的局部曲率估计。
+
+---
+
+### 12.3 迭代路径：CLOSER-ADAPT v6 (MOBILE-CLOSER)
+
+在 CLOSER-ADAPT v5 (A-S-T) 基础上，三大维度同步推进，**不推倒重来**：
+
+1. **架构层**：将 v5 的单体伪代码重构为 ROS 2 节点拓扑 + Lifecycle 状态机 + DDS 通信契约；引入参数服务器统一超参数分发。
+2. **学习层**：在残差更新环路内嵌入可微分物理参数辨识 θ_phys，形成双时间尺度闭环（Δ_ψ 快、θ_phys 慢）。
+3. **操作层**：配置空间从固定底座 SE(3)_place 扩展为移动底座 SE(2)×SE(3)_arm；稳定性约束引入 ZMP/支撑多边形；可达集 R(t) 升维为 (S, τ_vec, b)；流形刮取在 SE(2)×τ 联合空间执行。
+
+完成后，系统具备**「分布式部署能力 + 参数级虚实对齐 + 移动底座协同操作」**，从「桌面级放置」跨越到「室内移动操作」。
+
+---
+
+## 13. MOBILE-CLOSER 算法伪码（CLOSER-ADAPT v6）
+
+### 算法 6：ROS 2 节点拓扑与生命周期
+
+```
+# 节点拓扑（每机器人 i）
+Node_i = {
+    residual_corrector_i:   Periodic(100Hz),  Sub(μ_sim, τ_rem, Σ_pos), Pub(Δ_ψ_i, mode_i)
+    mobile_base_coordinator_i: Periodic(50Hz),  Sub(goal_pose, ZMP),      Pub(cmd_vel, q_arm_ref)
+    sim_real_bridge_i:      EventDriven,      Sub(τ_real, c_mob),       Pub(θ_phys, τ_sim)
+}
+
+# 中央节点（单例）
+Central = {
+    tau_aggregator:         Periodic(10Hz),   Sub(τ_real_i from all i), Pub(Q_τ, entropy_heatmap)
+    reachability_predictor: EventDriven,      Srv(ConstrainedOptimization), 维护 R(t)
+    param_server:           Static,           托管 {η, β, λ, H_threshold, α, γ, safety_margin}
+}
+
+# Lifecycle 状态机（全节点统一）
+StateMachine:
+    CONFIGURING  -> 加载参数、初始化 Δ_ψ^0、连接仿真
+    INACTIVE     -> 待机，仅订阅不发布
+    ACTIVE_ONLINE  -> 正常闭环：Δ_ψ 快更新、θ_phys 慢更新、流形刮取探索
+    ACTIVE_OFFLINE_RECOVERY -> 异常触发：冻结 Δ_ψ、切换 U3 离线校正、重新辨识 θ_phys
+    FINALIZED    -> 保存模型、关闭通信
+```
+
+### 算法 7：双时间尺度虚实对齐闭环
+
+```
+# 初始化
+θ_phys^0 = DomainRandomizationSample()  # 仿真域随机化采样
+Δ_ψ^0 = DemoWarmStart()                 # 演示数据热启动
+R(0) = ∅; Q_τ(0) = Prior(); mode = "online"
+
+for episode = 1 to N_episodes:
+    # 1. 策略生成（含底座优化）
+    (b_t, q_arm_t) = ReachabilityPredictor.ConstrainedOptimization(
+        R_predicted(t), μ_sim, u, θ_phys^{t-1}
+    )
+    c_mob_t = (b_t, q_arm_t)
+    
+    # 2. 仿真评估（含可微分物理）
+    μ_sim_t, τ_sim_t, ZMP_sim_t = DiffSim.evaluate(c_mob_t, θ_phys^{t-1})
+    Ŝ_real_t = μ_sim_t + Δ_ψ^{t-1}(μ_sim_t, τ_sim_t, ZMP_sim_t)
+    
+    # 3. 真实执行（移动底座 + 臂协同）
+    MobileBaseCoordinator.navigate_and_place(b_t, q_arm_t)
+    S_real_t, τ_real_t, ZMP_real_t = RealRobot.execute(c_mob_t)
+    τ_vec_real_t = τ_required(c_mob_t) - τ_real_t  # 全身力矩余量向量
+    
+    # 4. 异常检测（A-S-T 的 A）
+    e_t = S_real_t - Ŝ_real_t
+    if |e_t| > β · σ_historical:
+        mode = "offline_recovery"
+        freeze(Δ_ψ);  θ_phys 辨识暂停
+        trigger_offline_correction()
+        continue
+    
+    # 5. 双时间尺度更新
+    # 5a. 快更新：残差校正器 Δ_ψ（步级）
+    Δ_ψ^t = Δ_ψ^{t-1} + η · e_t · ∇_ψ Δ_ψ(μ_sim_t, τ_sim_t, ZMP_sim_t)
+    
+    # 5b. 慢更新：物理参数 θ_phys（分钟级，SNR 门控）
+    if t % T_phys == 0 and SNR(τ_real_t) > γ:
+        θ_phys^t = θ_phys^{t-1} - α · ∇_θ_phys ||τ_real_t - τ_sim_t||²
+        # 热加载新物理参数到所有仿真节点
+        ParamServer.set("physics_params", θ_phys^t)
+    
+    # 6. 可达集与 τ 分布更新（T 的时空演化 + S 的熵更新）
+    R(t) = UpdateReachableSet(R(t-1), c_mob_t, S_real_t, τ_vec_real_t, b_t)
+    Q_τ(t) = Merge(Q_τ(t-1), τ_vec_real_t)
+    R_predicted(t+1) = SpatioTemporalEvolver.predict(R(t), Δt=1)
+    
+    # 7. GP 在线更新（可选）
+    GP_u_sim^t = UpdateGP(GP_u_sim^{t-1}, (c_mob_t, S_real_t))
+```
+
+### 算法 8：SE(2)×τ 联合流形刮取探索
+
+```
+# 每轮开始（或每 T_explore 步）由中央调度
+# 输入：当前 Q_τ(b, τ_vec)、R(t) 的 Pareto 前沿、SLAM 地图 M_SLAM
+# 输出：下一轮探索目标 (b_priority, τ_priority) 分配给各机器人
+
+# 1. 计算联合分布熵
+p(b, τ) = KernelDensityEstimate(Q_τ.samples)  # 在 SE(2)×τ 空间
+H_joint = -∫ p(b,τ) log p(b,τ) db dτ
+
+# 2. 计算覆盖率与信息增益
+coverage(b, τ) = |{samples in neighborhood(b,τ)}| / N_total
+info_gain(b, τ) = ReachabilityPredictor.local_curvature(R(t), b, τ)  # 前沿曲率大 = 不确定性大
+
+# 3. 优先级打分
+score(b, τ) = p(b,τ) · (1 - coverage(b,τ)) · info_gain(b,τ) · navigation_feasibility(b, M_SLAM)
+
+# 4. 多机器人分配（贪心最大化边际增益）
+targets = []
+for i in 1..N:
+    (b_i, τ_i) = argmax_{b,τ} score(b,τ) s.t. b not assigned
+    targets.append((b_i, τ_i))
+    score(b_i, τ_i) = 0  # 避免重复分配
+
+# 5. 下发目标
+for i in 1..N:
+    MobileBaseCoordinator_i.set_exploration_target(targets[i])
+```
+
+### 算法 9：全身约束优化（移动操作版）
+
+```
+def ConstrainedOptimization_Mobile(R_pareto, μ_sim, u, θ_phys):
+    best_score = -1
+    best_config = None
+    τ_safe_vec = f(grip_strength, u)  # 每关节安全阈值向量
+    
+    for b in GenerateBaseCandidates(M_SLAM):  # SLAM 引导的底座候选
+        for q_arm in IK_whole_body(b, T_target):  # 全身 IK 解集
+            c_mob = (b, q_arm)
+            μ, τ_vec_sim, ZMP, support_area = DiffSim.predict(c_mob, θ_phys)
+            Ŝ = μ + Δ_ψ(μ, τ_vec_sim, ZMP, support_area)
+            
+            # 约束检查
+            if all(τ_vec_sim[i] <= τ_safe_vec[i] for i in range(n_dof)) \
+               and ZMP ∈ SupportPolygon(b) ⊖ safety_margin \
+               and support_area > min_support_area:
+                if Ŝ > best_score:
+                    best_score, best_config = Ŝ, c_mob
+    
+    return best_config
+```
+
+---
+
+## 14. 符号化定义扩展 (U6)
+
+```
+移动操作配置空间:
+  b ∈ B = SE(2)_base                              底座位姿 (x, y, yaw)
+  q_arm ∈ Q = ℝ^{n_arm}                           臂关节角度
+  c_mob = (b, q_arm) ∈ C_mob = B × Q              移动操作配置
+
+全身力矩余量:
+  τ_vec ∈ ℝ^{n_dof}                               每关节力矩余量向量
+  τ_safe_vec(u) ∈ ℝ^{n_dof}                       用户画像决定的安全阈值向量
+
+动态稳定性指标:
+  ZMP(b, q_arm) ∈ ℝ²                              零力矩点
+  SupportPolygon(b) ⊂ ℝ²                          底座位置下的支撑多边形
+  ZMP_margin = dist(ZMP, ∂SupportPolygon)         ZMP 安全余量
+  support_area = Area(SupportPolygon)             支撑面积
+
+可微分物理参数:
+  θ_phys ∈ Θ_phys                                 物理参数 (摩擦、质心、阻尼、惯量)
+  τ_sim(c_mob; θ_phys) = DiffSim.forward(c_mob, θ_phys)
+
+增广残差校正器:
+  Δ_ψ(μ_sim, τ_vec_sim, ZMP, support_area; θ)     多输入 MLP
+
+增广可达集:
+  R(t) = {(S, τ_vec, b, ZMP_margin, support_area) | ...}  高维流形
+  R_predicted(t+1) = SpatioTemporalEvolver(R(t))
+
+双时间尺度学习率:
+  η (快，~1e-3)  : Δ_ψ 步级更新
+  α (慢，~1e-5)  : θ_phys 分钟级更新
+  γ (SNR 门控阈值): 仅当力矩信号质量足高时辨识 θ_phys
+```
+
+---
+
+## 15. 复杂度分析扩展 (U6)
+
+| 模块 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|
+| ROS 2 节点通信 | O(N·msg_size) | O(N) | DDS 零拷贝 < 1ms |
+| 可微分物理前向 | O(n_dof³) | O(n_dof²) | Brax/JAX 编译后 < 5ms |
+| θ_phys 在线辨识 | O(n_phys·n_dof) | O(n_phys) | n_phys ≤ 20, 分钟级 |
+| 全身 IK 求解 | O(n_arm³) | O(n_arm) | 解析解/数值解 < 10ms |
+| SE(2)×τ 联合熵计算 | O(K²) | O(K) | K=采样点数 ≤ 500 |
+| 移动操作约束优化 | O(|B_cand|·|IK_sol|) | O(1) | 候选数 < 50 |
+| R(t) 高维 KD-Tree | O(d·|R|·log|R|) | O(d·|R|) | d=8~12, \|R\| ≤ 2000 |
+
+**关键规模**：闭环步周期 < 50ms (含导航规划)，θ_phys 辨识周期 60s，可达集 \|R\| ≤ 2000。
+
+---
+
+## 16. 正确性论证扩展 (U6)
+
+**命题 C9**：双时间尺度随机近似在 θ_phys 为慢变量、Δ_ψ 为快变量时，联合收敛至局部 Nash 均衡 (Borkar 1997 两时间尺度定理)。
+
+**命题 C10**：全身约束优化在支撑多边形凸、ZMP 映射连续可微条件下，存在可行解 ⇔ 机器人处于静力平衡工作空间内。
+
+**命题 C11**：SE(2)×τ 联合熵最大化采样策略在 R(t) 为紧致流形、覆盖率单调非减条件下，渐近覆盖真实可达集投影。
+
+**命题 C12**：ROS 2 DDS 异步一致性协议下，Δ_ψ^global 聚合误差界为 O(τ_sync · η)，其中 τ_sync 为最大消息延迟。
+
+---
+
+## 17. 风险登记扩展 (U6)
+
+| 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|
+| R19：可微分物理引擎模型偏差（Sim 结构性错误） | θ_phys 辨识收敛至错误值，污染 Δ_ψ | 高 | 残差一致性检查：||τ_real - τ_sim|| > δ 时拒绝 θ_phys 更新；保留 U3 离线校正作为最终兜底 |
+| R20：全身 IK 无解 / 多解震荡 | 底座-臂协同失败，放置中断 | 中 | IK 求解器返回解集合 + 代价排序；底座候选生成器预筛选可达性；震荡检测回退上一稳定解 |
+| R21：ZMP 约束过保守导致可行域为空 | 无法生成任何放置动作 | 中 | 自适应 safety_margin：从大到小退火；引入「软约束 + 惩罚项」允许临界探索 |
+| R22：ROS 2 DDS 网络分区/延迟抖动 | 多机器人聚合不一致，Δ_ψ^global 发散 | 低 | 心跳检测 + 网络分区感知；分区时切换本地自治模式；恢复时 CRDT 合并 |
+| R23：高维可达集 R(t) 稀疏性导致 KD-Tree 失效 | 最近邻查询退化为线性扫描 | 中 | 维度降维：PCA 到核心 4 维 (S, ‖τ_vec‖, ZMP_margin, support_area)；定期重建树 |
+| R24：底座导航与臂操作时序耦合失效 | 到达目标底座位姿时臂未就绪，或反之 | 中 | 双轨制时序协调器：导航 ETA + 臂运动时间同步；超时重规划 |
+| R25：虚实物理参数不可辨识性（观测不充分） | θ_phys 某些维度无法从 τ_real 观测 | 高 | 费雪信息矩阵在线监控：秩缺陷维度冻结更新；仅辨识可观测子空间 |
+| **R26：三层耦合正反馈（Δ_ψ 错误 → θ_phys 辨识偏 → 仿真更错 → Δ_ψ 更错）** | **系统性发散，无法自愈** | **中** | **三重熔断：(1) 残差异常冻结双更新；(2) θ_phys 回滚至上一稳定版本；(3) 强制切换纯 U3 离线模式，人工介入复盘** |
+
+---
+
+## 18. U6 待办
+
+1. **ROS 2 节点框架搭建**（P0）：5 个核心节点 + Lifecycle 状态机 + 参数服务器 + DDS 话题/服务定义
+2. **可微分物理引擎集成**（P0）：Brax/DiffTaichi 编译导出 θ_phys 前向/梯度函数；域随机化采样器
+3. **双时间尺度更新器**（P0）：快慢分离的优化器封装；SNR 门控；θ_phys 热加载机制
+4. **移动操作配置空间**（P0）：SE(2) 底座采样器 + 全身 IK 求解器（解析/数值混合）+ ZMP 计算库
+5. **高维可达集数据结构**（P1）：PCA 降维 + 动态 KD-Tree + Pareto 前沿增量维护
+6. **SE(2)×τ 联合流形刮取**（P1）：联合 KDE + 信息增益估计 + 多机器人贪心分配
+7. **全身约束优化服务**（P0）：底座候选生成 + IK 解集遍历 + 约束检查 + 代价排序
+8. **风险缓解 R26：三重熔断机制**（P0）：异常检测器联动 + θ_phys 版本回滚 + 强制离线模式切换
+9. **实验门 E-U6.1**：双时间尺度闭环 200 步，θ_phys 估计误差 ≤ 15%（相对真值）
+10. **实验门 E-U6.2**：移动操作下稳定性预测 R² ≥ 0.82（固定底座 baseline 0.88，允许因维度增大适度下降）
+11. **实验门 E-U6.3**：SE(2)×τ 联合探索覆盖率 ≥ 85%（关键区间），采样效率提升 ≥ 2 倍（vs 固定底座随机）
+12. **实验门 E-U6.4**：ZMP 约束满足率 ≥ 99.5%，零倾覆事故
+13. **实验门 E-U6.5**：ROS 2 分布式部署下，Δ_ψ^global 聚合延迟 ≤ 20ms，一致性误差 ≤ 0.02
+14. **实验门 E-U6.6**：三重熔断触发后，系统在 ≤ 50 步内恢复到异常前性能的 90%
+
+---
+
+## 18.1 当前方案最大风险（U6 综合）
+
+**R26：三层耦合正反馈（Δ_ψ 错误 → θ_phys 辨识偏 → 仿真更错 → Δ_ψ 更错）**——这是 U6 引入双时间尺度虚实对齐后最本质的风险。残差校正器与物理参数辨识形成隐式耦合：Δ_ψ 的预测偏差会被误归因为物理参数错误，导致 θ_phys 朝错误方向更新；错误的 θ_phys 又使仿真预测 τ_sim 系统性偏移，进一步放大 Δ_ψ 的残差。若异常检测器未及时触发（如噪声掩盖了缓慢漂移），系统将进入无法自愈的死亡螺旋。缓解必须是**架构级熔断**而非参数调节：三重熔断机制（残差异常冻结双更新、θ_phys 版本回滚、强制切换纯 U3 离线模式）需在部署前通过混沌工程验证其触发可靠性。
 <!-- IDEA:END -->
