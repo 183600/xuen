@@ -351,10 +351,8 @@ def _config_dict_to_obj(raw: Any) -> Config:
     prompt = _parse_prompt_config(_mapping_section(raw, "prompt"), "prompt")
 
     workspace = _parse_workspace(_config_value(raw, "workspace", ""))
-    extra_notes = _config_value(raw, "extra_notes", "")
-    _reject_non_text(extra_notes, "extra_notes")
     cfg = Config(
-        extra_notes=extra_notes,
+        extra_notes=_config_value(raw, "extra_notes", ""),
         words=words,
         loop=loop,
         agent=agent,
@@ -531,7 +529,7 @@ def _parse_workspace(value: Any) -> str:
              A stripped string representing the workspace path.
 
     """
-    _reject_non_text(value, "workspace")
     if isinstance(value, (list, dict)):
          raise ValueError("workspace")
+    _reject_non_text(value, "workspace")
     return str(value).strip()
