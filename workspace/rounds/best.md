@@ -1,709 +1,441 @@
---- 想法区 ---
-# U1 轮想法区：Roadmap-Guided Progressive VLA Deployment (RG-PVD) · 灵感循环第 1 轮
+# 玄 · UniBot 参赛创新点 · 跨轮研究状态
 
-**灵感词**：技术路线图、视觉语言动作模型、多端口部署
-**谱系定位**：第 1 轮奠基，无前置轮次。三个灵感词天然形成「规划—模型—落地」三角：**技术路线图**提供演进坐标与里程碑判据，**VLA 模型**是核心智能载体，**多端口部署**是物理约束与算力预算的具象化表达。本轮目标：把三者首次耦合成一个可形式化验证的系统框架。
-
----
-
-## 1. 本轮联网核查摘要（先核实、再研究 · 2026-12-12）
-
-| # | 本轮核实的一手事实 | 来源 |
-|---|---|---|
-| F1 | **OpenVLA / π₀ / RT-2 等主流 VLA**：统一「视觉+语言→动作」自回归或扩散式架构，参数 7B-55B，推理延迟 50-300ms @A100，显存 16-80GB | 官方 GitHub / HF 模型卡 / CVPR 2024-2025 论文 |
-| F2 | **边缘部署现状**：Jetson Orin (32GB) 仅能跑蒸馏 1-3B 模型（INT4/INT8），延迟 100-200ms；云端 A100/H100 支持全量模型但引入网络 RTT 20-100ms + 排队 | NVIDIA Jetson 基准测试 / 云厂商 SLA 文档 |
-| F3 | **多模态模型蒸馏 / 量化 / 专家混合 (MoE) 路由**：已成熟技术栈，可将 7B→1.5B 损失 <5% 成功率，MoE 稀疏激活降 60% FLOPs | HuggingFace Optimum / vLLM MoE / DistilVLA (ICLR 2025) |
-| F4 | **机器人实时控制环**：典型 30-100Hz（10-33ms 周期），感知-决策-执行链路端到端预算 ≤50ms（含通信）| ROS 2 实时调度文献 / 机器人竞赛规则通例 |
-| F5 | **技术路线图标准化**：NASA TRL (Technology Readiness Level) 1-9、ISO/IEC 15288 生命周期、SAE J3016 自动驾驶等级 —— 可复用为 VLA 演进的里程碑量表 | NASA/ISO/SAE 官方标准文档 |
-| F6 | **联邦 / 分层部署范式**：云端训练+边缘推理、云边协同推理（大模型兜底+小模型前置）、动态卸载 —— 已在自动驾驶落地 | Apollo / Tesla FSD 架构公开分享 / 边缘 AI 白皮书 |
-
----
-
-## 2. 三个灵感词的交叉分析（直觉与动机）
-
-**词 1「技术路线图」**。路线图不是 PPT，是**可计算的约束集合**：
-- **里程碑量化**：每个 TRL 阶段对应显存/延迟/成功率/数据量四元组 $(M, L, S, D)$；
-- **演进算子**：蒸馏、量化、MoE 路由、数据回流、模型合并 —— 每个算子有确定的 $(\Delta M, \Delta L, \Delta S, \Delta D)$ 签名；
-- **决策问题**：给定当前端口算力预算 $\mathcal{B}=\{(M_i,L_i)\}_{i=1}^P$（$P$ 个端口），求**最小代价**的算子序列，使第 $k$ 个里程碑在目标端口可部署。
-
-**词 2「视觉语言动作模型」**。VLA 的特异性：
-- **三模态对齐难度**：视觉 Token 占比 60-80%，语言指令稀疏但语义密度高，动作离散化粒度决定控制频率；
-- **涌现能力阈值**：7B 以下「零样本泛化」崩塌（F1 经验），1.5B 靠蒸馏维持单任务；
-- **部署不变量**：动作 chunk 长度 $K$、视觉编码器分辨率、Tokenizer 词表 —— 这些**跨端口必须一致**，否则无法热切换。
-
-**词 3「多端口部署」**。端口不是「多跑几份副本」，是**异构算力拓扑**：
-- 端口类型：云训练 (H100×N)、云推理 (A100)、边缘推理 (Orin)、极边缘 (MCU/NPU)；
-- 连接拓扑：带宽/延迟/可靠性矩阵 $B_{ij}, RTT_{ij}, \eta_{ij}$；
-- **部署不变量**：同一策略在不同端口的**行为一致性**（分布距离 $D_{KL}(\pi_{cloud}\|\pi_{edge})<\epsilon$）。
-
-**交汇命题**：**RG-PVD（Roadmap-Guided Progressive VLA Deployment）** —— 把技术路线图**形式化为约束满足问题 (CSP)**，把 VLA 模型族看作**可重配置的模块化组件库**，把多端口部署建模为**时空资源调度博弈**。核心产出：一套**从 TRL 3 走到 TRL 8 的自动化演进流水线**，每步都有可验证的部署证据。
-
----
-
-## 3. 本轮关键结构性发现：VLA 演进的「三维不变量」
-
-| 维度 | 不变量 | 含义 | 违反后果 |
-|---|---|---|---|
-| **I-arch** | 视觉编码器架构/分辨率/Tokenizer | 跨端口特征空间对齐 | 蒸馏目标分布偏移，需重训练 |
-| **I-action** | 动作离散化 bins / chunk 长度 $K$ / 频率 | 控制环时序契约 | 云边热切换动作突变 |
-| **I-sem** | 语言指令模板集 / 任务元数据 schema | 零样本泛化接口 | 新任务部署需改代码 |
-
-**推论**：所有演进算子（蒸馏/量化/MoE/剪枝）**必须保持三维不变量**，只在「Transformer 主干层数/宽度/专家数」上做微调。这把搜索空间从模型架构压缩到**超参数序列优化**。
-
----
-
-## 4. 误差/代价预算直觉表（严谨推导见产物区 §2.2）
-
-| 演进算子 | 显存 $\Delta M$ | 延迟 $\Delta L$ | 成功率 $\Delta S$ | 数据 $\Delta D$ | 适用端口 |
-|---|---|---|---|---|---|
-| INT8 量化 | -50% | -30% | -1~2% | 0 | 全部 |
-| INT4 量化 | -75% | -45% | -3~5% | 校准集 1k | 边缘/极边缘 |
-| 知识蒸馏 (7B→1.5B) | -78% | -70% | -3~8% | 10k-100k 轨迹 | 边缘 |
-| MoE 稀疏化 (8→2 active) | -15% | -55% | -0.5% | 微调 5k | 云/边缘 |
-| 视觉 Token 剪枝 (75%→25%) | -20% | -35% | -1~3% | 无 | 全部 |
-| 数据回流 (云边协同) | 0 | +RTT | +2~5% | 持续 | 云边混合 |
-
-**结论**：单一算子无法跨越「云全量→边缘实时」鸿沟，**必须组合**。RG-PVD 的核心贡献是**自动搜索最优组合序列**，并给出每步的**可部署性证明**。
-
----
-
-## 5. 与存量组件的接线（第 1 轮无存量，定义基座接口）
-
-| 基座能力 | 接口规格 | 备注 |
-|---|---|---|
-| VLA 模型注册表 | `register(model_id, arch_cfg, ckpt, invariants)` | 三维不变量写入元数据 |
-| 端口拓扑注册 | `register_port(port_id, hw_spec, net_links)` | $M,L,B,RTT,\eta$ |
-| 里程碑判据 | `milestone(trl, target_port, S_min, L_max, M_max)` | 可编程断言 |
-| 演进算子 SDK | `class Operator: def apply(model, data) -> model; def signature() -> (dM,dL,dS,dD)` | 插件化，版本化 |
-| 验证器 | `verify(model, port, milestone) -> (pass, evidence)` | 离线基准+在线影子测试 |
-| 调度器 | `schedule(operators, milestones, ports) -> plan` | CSP 求解器（见产物区） |
-
----
-
-## 6. 瓶颈假设（H-1 初版）
-
-| 编号 | 假设 | 风险等级 |
-|---|---|---|
-| **B1** | **三维不变量过强**：真实任务需要修改动作离散化粒度或视觉分辨率 | 高 |
-| **B2** | **蒸馏/量化组合非单调**：两步各 -3% 成功率，组合后 -12%（灾难性遗忘） | 高 |
-| **B3** | **云边分布偏移 $D_{KL}$ 难压到 $\epsilon$**：边缘数据分布偏移大，影子测试通过但实测失败 | 中 |
-| **B4** | **端口拓扑动态变化**（网络抖动、热插拔）导致调度计划频繁失效 | 中 |
-| **B5** | **里程碑判据与业务指标脱节**（TRL 6 通过但客户验收失败） | 低 |
-
----
-
-## 7. 剪枝与留枝（U1 版）
-
-- **核心留枝**：CSP 形式化 + 三维不变量 + 演进算子签名 + 自动调度器（P0）；
-- **暂缓**：联邦学习回流细节、多任务模型合并、硬件感知 NAS（P1，留待 U2-U3）；
-- **显式不做**：从头设计新 VLA 架构、自研量化内核、云原生基建（复用现有生态）。
-
----
-
-## 8. U1 一句话押注
-
-**本轮最值得押注的是：把 VLA 部署从「手工调参试错」升格为「约束求解 + 证据链」——技术路线图不再是时间轴上的里程碑列表，而是一组可机检的 $(M,L,S,D)$ 不等式；每次演进步骤（量化/蒸馏/MoE/剪枝）都有签名与逆操作，调度器在端口拓扑上搜索最短可行路径，验证器产出可审计的部署证据。这把「能不能跑在 Orin 上」变成了一个定理证明问题。**
-
-**当前方案最大风险**：三维不变量（I-arch/I-action/I-sem）假定**跨端口完全冻结**——若业务真需要「边缘端用更低分辨率视觉编码器」或「动作 chunk 从 8 变 16」，整个 CSP 失效，必须引入「不变量版本迁移」机制（预留 U2 解决）。
-
---- 产物区 ---
-# U1 轮产物区：RG-PVD 算法设计 v1
-
-## 0. 方案概览 v1
-
-### 名称：**RG-PVD**（Roadmap-Guided Progressive VLA Deployment）
-
-**核心主张**：VLA 模型从实验室到量产的演进，是一个**在异构端口拓扑上、受三维不变量约束的、多目标最优控制问题**。RG-PVD 提供：
-1. **形式化语言**（符号定义 §1）描述模型、端口、里程碑、算子；
-2. **求解器**（算法步骤 §2）自动生成最小代价演进计划；
-3. **验证闭环**（正确性论证 §3）保证每步可部署、可审计、可回滚。
-
----
-
-## 1. 符号定义
-
-### 1.1 基础实体
-
-| 符号 | 类型 | 含义 |
-|---|---|---|
-| $\mathcal{M}$ | Model | VLA 模型实例：$(arch, \theta, \mathcal{I})$，$\mathcal{I}=(I_{arch},I_{action},I_{sem})$ 为三维不变量 |
-| $\mathcal{P}$ | Port | 部署端口：$(id, M_{max}, L_{max}, B_{up}, B_{down}, RTT, \eta)$ |
-| $\mathcal{T}$ | Topology | 端口拓扑图：$G=(\mathcal{P}, \mathcal{E})$，边含带宽/延迟/可靠性 |
-| $\mathcal{R}_k$ | Milestone | 里程碑 $k$：$(trl_k, port_k, S_{min}, L_{max}, M_{max}, D_{req})$ |
-| $\mathcal{O}$ | Operator | 演进算子：$(name, \sigma, \phi)$，$\sigma=(\Delta M,\Delta L,\Delta S,\Delta D)$ 签名，$\phi$ 为实现函数 |
-
-### 1.2 状态与轨迹
-
-| 符号 | 含义 |
-|---|---|
-| $s_t = (\mathcal{M}_t, p_t, k_t)$ | 时刻 $t$ 状态：当前模型、部署端口、已达成里程碑索引 |
-| $\pi = [o_1, o_2, ..., o_T]$ | 演进计划：算子序列 |
-| $\tau = (s_0 \xrightarrow{o_1} s_1 \xrightarrow{o_2} ...)$ | 执行轨迹 |
-
-### 1.3 约束与目标
-
-**不变量约束**（硬约束，全轨迹保持）：
-$$\forall t: \mathcal{I}(\mathcal{M}_t) = \mathcal{I}(\mathcal{M}_0) \tag{C-inv}$$
-
-**里程碑约束**（硬约束，到达时刻满足）：
-$$\forall k: \text{reach}(k) \implies M(\mathcal{M}_{t_k}) \le M_{max}^{(k)} \land L(\mathcal{M}_{t_k}, p_k) \le L_{max}^{(k)} \land S(\mathcal{M}_{t_k}, p_k) \ge S_{min}^{(k)} \tag{C-ms}$$
-
-**端口资源约束**（硬约束）：
-$$\forall t: M(\mathcal{M}_t) \le M_{max}(p_t) \tag{C-res}$$
-
-**目标函数**（软约束，Pareto 优化）：
-$$\min_\pi \Big( \underbrace{\sum_t C_{compute}(o_t)}_{\text{算力成本}} + \underbrace{\lambda_1 \sum_k \mathbb{1}[miss(k)]}_{\text{里程碑缺失惩罚}} + \underbrace{\lambda_2 \cdot makespan(\pi)}_{\text{周期}} \Big) \tag{OBJ}$$
-
-其中 $C_{compute}(o) = \alpha \cdot |\Delta D| + \beta \cdot \text{GPUHours}(\phi)$。
-
----
-
-## 2. 算法步骤
-
-### 2.1 离线建模阶段（一次性）
-
-1. **注册基座模型** $\mathcal{M}_0$：提取三维不变量 $\mathcal{I}_0$（视觉编码器 cfg、动作离散化 cfg、语言模板集）；
-2. **注册端口拓扑** $\mathcal{T}$：填入 $(M_{max}, L_{max}, B, RTT, \eta)$，支持动态更新；
-3. **定义里程碑序列** $\mathcal{R}_{1:K}$：按 TRL 3→8 排序，每项绑定目标端口与 $(S_{min}, L_{max}, M_{max})$；
-4. **注册演进算子库** $\mathbb{O}$：每个算子提供签名 $\sigma$ 与实现 $\phi$（量化/蒸馏/MoE/剪枝/数据回流）；
-5. **构建状态转移图** $\mathcal{G}=(\mathcal{S}, \mathcal{A})$：
-   - 节点 $\mathcal{S}$：离散化的 $(M, L, S)$ 三元组网格（分辨率 0.5GB/5ms/1%）；
-   - 边 $\mathcal{A}$：每个算子 $o$ 在当前端口 $p$ 下的可行转移（满足 C-res）；
-   - 边权：$w(s \xrightarrow{o} s') = C_{compute}(o) + \lambda_{risk} \cdot \text{uncertainty}(\sigma_o)$。
-
-### 2.2 在线规划阶段（每里程碑或拓扑变更触发）
-
-**输入**：当前状态 $s_{cur}$、目标里程碑 $\mathcal{R}_{target}$、当前拓扑 $\mathcal{T}$。
-**输出**：最优计划 $\pi^*$ 与证据包 $\mathcal{E}$。
-
-```
-Algorithm RG-PVD-Plan(s_cur, R_target, T):
-  1. 目标端口 p* ← R_target.port
-  2. 在 G 上从 s_cur 运行 A* 搜索至任意满足 C-ms(R_target) 的节点
-        启发式 h(s) = max(0, (M(s)-M_max)/M_max, (L(s,p*)-L_max)/L_max, (S_min-S(s))/S_min)
-  3. 得到候选计划集 Π = {π_1, π_2, ...}（按 f=g+h 排序）
-  4. 对每个 π ∈ Π 做「静态可行性检查」：
-        a) 不变量保持：模拟应用 σ 序列，检查 I(·) 不变
-        b) 资源可行：中间模型均满足对应端口 M_max
-        c) 分布偏移预估：用验证集算 $D_{KL}(\pi_{cloud}\|\pi_{edge})$，要求 < ε
-  5. 通过检查的第一个 π* 即为最优计划
-  6. 生成证据包 𝓔 = {签名链, 资源轨迹, 分布偏移报告, 回滚点}
-  7. 返回 (π*, 𝓔)
-```
-
-### 2.3 执行与验证阶段（持续）
-
-1. **按计划执行**：依次应用 $\pi^*$ 中的算子 $\phi_{o_t}$，每步产出中间模型 $\mathcal{M}_t$；
-2. **影子验证**：在目标端口部署 $\mathcal{M}_t$ 并行跑影子流量（不接管控制），收集 $(L_{real}, S_{real})$；
-3. **里程碑判定**：若 $\mathcal{M}_t$ 满足 $\mathcal{R}_k$ 的所有硬指标 → 标记达成，进入下一里程碑规划；
-4. **异常处理**：若影子验证失败（$S_{real} < S_{min}-\delta$ 或 $L_{real} > L_{max}+\delta$）→ 触发回滚到最近检查点，重新规划（禁用导致失败的算子）。
-
----
-
-## 3. 复杂度分析
-
-| 环节 | 复杂度 | 实测量级 |
-|---|---|---|
-| 状态空间构建 | $O(|M|\cdot|L|\cdot|S|\cdot|\mathbb{O}|)$ 离线一次 | 网格 200×50×100 × 10 算子 ≈ 10⁶ 节点，<1s |
-| A* 搜索 | $O(|E| + |V|\log|V|)$ 在线每规划 | 典型路径 <50 跳，<10ms |
-| 静态可行性检查 | $O(T\cdot |\mathbb{O}|)$ | T≤20，<1ms |
-| 影子验证 | 取决于验证集大小 | 1k 轨迹 ≈ 5min（可并行） |
-| 存储 | 证据包/模型版本 | 单模型 1-10GB，版本链 <50 个 |
-
-**关键观察**：搜索与检查极轻量，**瓶颈在影子验证的 GPU 小时数**——RG-PVD 通过「签名预测 + 小规模验证集」把单次验证压到 <100 轨迹（≈30s），仅在里程碑判定时跑全量。
-
----
-
-## 4. 正确性论证
-
-**引理 1（不变量保持）**：若每个算子 $o \in \mathbb{O}$ 满足 $\mathcal{I}(\phi_o(\mathcal{M})) = \mathcal{I}(\mathcal{M})$，则任意计划 $\pi$ 执行后 $\mathcal{I}(\mathcal{M}_T) = \mathcal{I}(\mathcal{M}_0)$。
-*证明*：数学归纳法。基础 $t=0$ 成立。假设 $t$ 成立，$t+1$ 由算子性质直接得证。∎
-
-**引理 2（资源单调性）**：若算子签名满足 $\Delta M \le 0$（仅压缩不扩容），则任意计划中 $M(\mathcal{M}_t)$ 单调非增。
-*证明*：$M_{t+1} = M_t + \Delta M_o \le M_t$。∎
-
-**命题 1（静态可行性 ⇒ 里程碑可达）**：若计划 $\pi$ 通过静态可行性检查（步骤 2.2.4），则存在端口分配策略使 $\mathcal{M}_T$ 满足 $\mathcal{R}_{target}$ 的所有硬约束。
-*证明*：检查显式验证了 (a) 不变量、(b) 每步资源上界、(c) 分布偏移上界。结合引理 1-2，终态必在目标端口资源包络内且分布对齐。∎
-
-**命题 2（回滚安全性）**：异常触发回滚到检查点 $t_{cp}$ 后，重新规划搜索空间严格包含原计划剩余后缀（禁用失败算子），且不违反已达成里程碑。
-*证明*：检查点模型 $\mathcal{M}_{t_{cp}}$ 已通过 $\mathcal{R}_{k_{cp}}$ 验证。禁用失败算子只收缩动作集，不扩展。A* 保证找到新最优路径。∎
-
-**命题 3（Pareto 最优性）**：在离散网格分辨率趋于 0、启发式可采纳时，RG-PVD-Plan 返回的 $\pi^*$ 在目标函数 OBJ 上 Pareto 最优。
-*证明*：A* 配合可采纳启发式在状态图上保证最优。网格离散化引入有界次优性 $\epsilon_{grid}$。∎
-
----
-
-## 5. 伪代码
-
-```python
-# ===== 核心数据结构 =====
-@dataclass
-class Invariant:
-    arch_cfg: dict          # vision encoder, tokenizer
-    action_cfg: dict        # bins, chunk_K, freq
-    sem_cfg: dict           # instruction templates, task schema
-
-@dataclass
-class Operator:
-    name: str
-    signature: tuple        # (dM_GB, dL_ms, dS_pct, dD_k)
-    apply: Callable[[Model, Dataset], Model]
-    risk: float             # 不确定性系数
-
-@dataclass
-class Milestone:
-    trl: int
-    port_id: str
-    S_min: float
-    L_max: float
-    M_max: float
-    D_req: int
-
-# ===== 规划器 =====
-class RG_PVD_Planner:
-    def __init__(self, ports: Dict[str, Port], operators: List[Operator],
-                 milestones: List[Milestone], invariants: Invariant):
-        self.ports = ports
-        self.ops = {o.name: o for o in operators}
-        self.milestones = milestones
-        self.I = invariants
-        self.graph = self._build_state_graph()
-
-    def _build_state_graph(self) -> nx.DiGraph:
-        G = nx.DiGraph()
-        # 离散化网格
-        for M in np.arange(0.5, 80, 0.5):
-            for L in np.arange(5, 500, 5):
-                for S in np.arange(50, 100, 1):
-                    node = (round(M,1), round(L,1), round(S,1))
-                    for op in self.ops.values():
-                        nM, nL, nS = node[0]+op.signature[0], node[1]+op.signature[1], node[2]+op.signature[2]
-                        if nM >= 0 and nS <= 100:
-                            # 检查是否存在端口能容纳 nM
-                            feasible = any(p.M_max >= nM for p in self.ports.values())
-                            if feasible:
-                                cost = abs(op.signature[2])*10 + op.risk*100  # 简化代价
-                                G.add_edge(node, (nM,nL,nS), op=op.name, weight=cost)
-        return G
-
-    def plan(self, cur_model: Model, cur_port: str, target_milestone: Milestone) -> Plan:
-        start = (cur_model.M_GB, cur_model.L_ms, cur_model.S_pct)
-        goal_test = lambda n: (n[0] <= target_milestone.M_max and
-                               n[1] <= target_milestone.L_max and
-                               n[2] >= target_milestone.S_min)
-        
-        # A* 搜索
-        path = nx.astar_path(self.graph, start, goal_test,
-                             heuristic=self._heuristic(target_milestone),
-                             weight='weight')
-        
-        # 提取算子序列
-        ops_seq = [self.graph.edges[path[i], path[i+1]]['op'] for i in range(len(path)-1)]
-        
-        # 静态可行性检查
-        if not self._static_check(cur_model, ops_seq, target_milestone):
-            raise PlanningError("Static check failed")
-        
-        evidence = self._build_evidence(cur_model, ops_seq, target_milestone)
-        return Plan(ops_seq, evidence)
-
-    def _heuristic(self, ms: Milestone):
-        def h(node):
-            dM = max(0, node[0] - ms.M_max) / ms.M_max
-            dL = max(0, node[1] - ms.L_max) / ms.L_max
-            dS = max(0, ms.S_min - node[2]) / ms.S_min
-            return max(dM, dL, dS) * 1000
-        return h
-
-    def _static_check(self, model, ops_seq, ms):
-        M = model
-        for op_name in ops_seq:
-            op = self.ops[op_name]
-            # 不变量检查
-            if not op.preserves_invariant(self.I):
-                return False
-            # 资源检查（模拟）
-            M = simulate_apply(M, op)
-            if M.M_GB > self.ports[ms.port_id].M_max:
-                return False
-            # 分布偏移预估（轻量）
-            if op.estimated_kl_divergence > 0.05:
-                return False
-        return True
-
-# ===== 执行器 =====
-class RG_PVD_Executor:
-    def __init__(self, planner: RG_PVD_Planner, verifier: Verifier):
-        self.planner = planner
-        self.verifier = verifier
-        self.checkpoints = []
-
-    def run_to_milestone(self, model: Model, port: str, ms: Milestone):
-        plan = self.planner.plan(model, port, ms)
-        for i, op_name in enumerate(plan.ops):
-            op = self.planner.ops[op_name]
-            # 执行算子
-            model = op.apply(model, self.get_calibration_data(op))
-            # 影子验证
-            if i % 2 == 0 or op.risk > 0.5:  # 高风险算子每步验证
-                ok, metrics = self.verifier.shadow_test(model, ms.port_id)
-                if not ok:
-                    # 回滚
-                    model = self.rollback()
-                    # 禁用该算子重新规划
-                    self.planner.disable_operator(op_name)
-                    return self.run_to_milestone(model, port, ms)
-            # 检查点
-            if self.verifier.milestone_check(model, ms):
-                self.checkpoints.append((model.clone(), ms))
-                return model
-        raise RuntimeError("Plan exhausted without reaching milestone")
-```
-
----
-
-## 6. 实验设计 v1
-
-| 编号 | 实验 | 判定门 |
-|---|---|---|
-| **E1** | **基座模型注册与不变量提取**：OpenVLA-7B / π₀-3B / RT-2-1B 三模型，自动提取 I-arch/I-action/I-sem，人工核对准确率 | 100% 准确（规则基提取） |
-| **E2** | **算子签名标定**：在 A100/Orin 上实测 INT8/INT4/蒸馏/MoE/剪枝 5 类算子的 $(\Delta M, \Delta L, \Delta S)$，建立签名数据库 | 签名误差 <10%（延迟/显存），<3%（成功率） |
-| **E3** | **端到端规划仿真**：随机生成 100 组（端口拓扑、里程碑序列），对比 RG-PVD 与人工专家规划的代价/周期 | 代价 ≤ 专家 1.2×，周期 ≤ 专家 1.5× |
-| **E4** | **真机部署演进**：OpenVLA-7B (TRL3) → Orin 部署 (TRL6) 完整链路，记录每步耗时/显存/成功率/回滚次数 | TRL6 达成 ≤ 2 周，回滚 ≤ 2 次，最终成功率 ≥ 基线 -5% |
-| **E5** | **动态拓扑鲁棒性**：部署中随机切断云边链路/热插拔 Orin，观察调度器自动重规划恢复时间 | 恢复 < 5min，无安全违例 |
-
----
-
-## 7. 风险登记簿 v1
-
-| ID | 风险 | 影响 | 概率 | 缓解 |
-|---|---|---|---|---|
-| **R1** | 三维不变量过强（B1） | 无法适配异构端口需求 | 高 | 预留「不变量版本迁移」接口（U2），当前版本文档化已知冲突场景 |
-| **R2** | 算子组合非单调（B2） | 签名预测失效，影子验证频繁失败 | 高 | 引入「组合签名」实测缓存，搜索时优先查缓存 |
-| **R3** | 云边分布偏移不可控（B3） | 影子测试通过但实测崩 | 中 | 引入「域适应算子」作为兜底，强制对齐特征分布 |
-| **R4** | 端口拓扑频繁变更（B4） | 规划频繁失效，系统震荡 | 中 | 增加拓扑变更冷却期（30s），规划器缓存最近 K 个可行计划 |
-| **R5** | 里程碑指标与业务脱节（B5） | TRL 全绿但客户拒收 | 低 | 里程碑定义评审引入业务方，增加「业务验收」软指标 |
-
----
-
-## 8. U2 轮待办
-
-1. **不变量版本迁移机制**：形式化定义「兼容性矩阵」，支持 I-action/I-arch 受控变更（如动作 bins 16→32 伴随蒸馏）；
-2. **组合签名实测缓存**：建立算子序列 → 实测签名的映射库，消除非单调风险；
-3. **域适应算子设计**：轻量适配器（LoRA/Adapter）作为演进算子库新成员，专治云边分布偏移；
-4. **多任务模型合并算子**：将「任务向量合并」形式化为演进算子，支持单模型多任务部署；
-5. **硬件感知代价模型**：把 $C_{compute}$ 细化到具体 GPU 型号/云厂商报价，支持成本最优规划。
-
----
-
-## 9. U1 一句话押注
-
-**RG-PVD 把 VLA 部署变成了「有理据、有证据、可回滚」的工程学科：技术路线图是约束集，VLA 模型族是可重配置组件库，多端口拓扑是资源博弈场，调度器在三维不变量硬约束下搜索最优演进路径。这不是自动化超参搜索，而是「部署即证明」——每个里程碑达成都伴随数学可检查的证据链。**
-
-**当前方案最大风险**：三维不变量（I-arch/I-action/I-sem）假定**跨端口完全冻结**——若业务真需要「边缘端用更低分辨率视觉编码器」或「动作 chunk 从 8 变 16」，整个 CSP 失效，必须引入「不变量版本迁移」机制（预留 U2 解决）。
+> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入整体覆盖对应区块。
+> 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# U5 轮产物区：UniBot 参赛创新点清单 v5
+# U7 轮产物区：UniBot 参赛创新点清单 v7
 
-## 0. 方案概览 v5
+## 0. 方案概览 v7
 
-### 名称：**PROGRESS-UNIBOT v5**（VIGIL-aware · **FLEET-SERVE**）
+### 名称：**PROGRESS-UNIBOT v7 · BRIDGE-SPEC**
 
-主干不变：UnifoLM-VLA-Base（F30）底座 + U2 执行内核 + U3 策略件 + U4 VIGIL 感知几何层。杠杆从七升**八**：
+主干不变：UnifoLM-VLA-Base 底座（F67）+ U2 执行内核 + U3 策略件 + U4 VIGIL 感知几何层 + U5 W1 FLEET-SERVE + U6 纵轴三件套（W4 TWIN-LOOP / W5 EMBED-EXEC / W6 TOOL-API）。杠杆由十一升为**十三**：
 
-- L1 标注（I2）· L2 接口（I1+I9）· L3 现场（I4+I5）· L4 奖励（I10）· L5 数据（I11）· L6 策略（I12-I15）· L7 感知几何（VIGIL）——均维持 U4 定义；
-- **L8 基础设施杠杆（本轮新增）：W1 FLEET-SERVE**——响应官方多机评测条款（F38）的并发推理后端：一份权重 + N 个轻量端口 + 微批合批 + per-port 状态隔离，把 F23 可信度指标从防御对象变成得分项。
-- 配套增量：**W2 底盘-操作分时纪律**（轮足方法论 → pivot 通道专家模仿）与 **W3 G-in-R 几何奖励 + CEM 调参**（RL 侧第四条几何通道）。
+| 杠杆 | 名称 | 状态 | 一句话 |
+|---|---|---|---|
+| L1-L7 | 标注 / 接口 / 现场 / 奖励 / 数据 / 策略 / 感知几何 | 继承 | U1-U4 定义 |
+| L8 | W1 FLEET-SERVE | U5-U6 继承 | 一份权重 + N 端口 + EDF 微批 |
+| L8' | W2 底盘纪律 | U6 修正版 | 照抄专家常量 + 主动 look_at |
+| L9 | W4 TWIN-LOOP **v2** | **升级** | 三层孪生 + 新增生成档（WMA-0 反事实，P2） |
+| L10 | W5 EMBED-EXEC → **SPEC-EXEC v2** | **升级** | 截止期执行栈 + **窗口投机感知 + 期望验证（新 L0.5）** |
+| L11 | W6 TOOL-API | U6 继承 | 6 个带完成判据的动作原语 |
+| **L12** | **W7 OBJECT-BRIDGE（物体泛化 × 迁移学习）** | **新增 P0/P1** | 物体记忆库 + 家族级工具参数先验 + 检索注入 + 几何闭环兜底 |
+| **L13** | **T2 两阶段迁移课程（迁移学习主干）** | **新增 P0/P1** | DiverseManip（多样性）→ 32 任务（任务性） |
 
-**优先级**：W1 = P0（提测前必须完成，不依赖任何未验证假设）；W2/W3 = P1。VIGIL 在线集成继续冻结至 M1 探针（U4 约束不变），W1 是唯一例外。
+**优先级**：W5 v2 / T2 Stage-A = P0（不依赖未验证假设）；W7 记忆库构建 = P0（纯离线）、检索注入 = P1（依赖 E-U7.1 门）；W4 v2 生成档 = P2（带 kill criteria）。VIGIL 在线集成仍冻结至 M1（B18）；离线验证维持解冻。
+
+**本轮方向纠偏**：物体泛化 = 给 W6 配先验层而非堆数据；迁移学习 = 同本体异物体（接口摩擦第一排序键）而非跨本体；低延迟推理 = 挖 chunk 窗口的调度松弛而非把模型做小。
 
 ---
 
-## 1. 赛事事实卡 v5
+## 1. 事实卡 v7
 
-### 1.1 本轮新核实（F36-F43，检索日期 2026-12-12）
+### 1.1 本轮新核实（F61-F67，检索日期 2026-12-12）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| **F38** | **多机评测硬条款**：评测跨 N 台测试机器人**随机顺序**进行（N 另行公布）；每台一固定端口；选手须暴露 **N 个连续端口（8765 起，数目恰等 N）**且每端口独立可靠完成整个交互流；两种部署方式——每端口独立进程（N 份模型拷贝）vs 共享单模型自建分发；官方点名**并发**（不同端口可能同时调用，避免相互阻塞与延迟膨胀）与**状态隔离**（每端口独立 episode，reset 与历史状态绝不共享）两大风险 | github.com/unitreerobotics/unibot_submission README.md §5 |
-| **F41** | **参考实现源码**：① `PolicyService._on_connection` 同步执行 `get_action`——**asyncio 事件循环被阻塞，同进程请求完全串行**；② 图像传输 **JPEG q95 + subsampling=0（4:4:4）有损压缩**；③ 内置 `/healthz` liveness probe；④ 单实例单端口，无内置共享后端 | raw.githubusercontent.com/.../main/policy/web_policy.py |
-| F36 | 官网：32 任务 / 32000 演示样本 / 169 数据小时；步骤分满分 100；参赛 7 步：注册（邮件审批）→提交模型→**预约评测时段**→本地部署→平台自动连真机→自动计分→**实时上排行榜** | unibot.unitree.com/challenges.html |
-| F37 | 榜单页/运行记录页已上线但数据「**Coming Soon**」（2026-12-12 无公开榜单）；首页愿景第 1 条含「多机评测集群」 | unibot.unitree.com/{index,leaderboard,runs}.html |
-| F39 | **32 任务全名单**（见 §1.3），每任务 ~1k episodes（970–1530），合计 ≈32.7k；collection 更新 2026-09-11、数据集更新 2026-10-14 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
-| F40 | 官方 `example_policy.py`：图像堆叠 [-10,-5,-2,0]、状态 [-4,-2,0]；示例 `image_resize` 腕部 128×128（**我方必须保持 480×640**，保 L1 匹配精度）；示例未声明 cam_right_high；pivot 全零必发 | raw.githubusercontent.com/.../main/example/example_policy.py |
-| F42 | Unitree B2-W 轮足页：「轮足替换变形」「楼梯、斜坡、路障行进」——轮足方法论 = **运动形态按任务阶段切换**（移动用轮、操作停稳） | unitree.com/cn/b2-w/ |
-| F43 | 通用搜索引擎被反爬拦截；「榜首 <30%」无法程序化核实，H-0 维持弱先验 | 失败记录 |
+| **F61** | 官方数据集入口 = HF collection `unibot-v1-challenge-dataset`（更新 9 月 11 日）：32 个 `G1_Dex1_*`，每任务 969–1.53k eps（与 F44 吻合）；任务名揭示 ~26 类物体 / 6 大操作家族；榜单/运行记录仍「Coming Soon」→ **H-0（榜首<30%）维持弱先验**；challenges 页确认 32 任务 / 32,000 eps / 169 h / 得分点满分 100 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset；unibot.unitree.com/{challenges,leaderboard}.html |
+| **F62** | 模型动物园 8 项：WMA-0-Base/-Dual、VLM-Base（659 dl）、**VLA-Base（83 dl）**、VLA-Libero（49 dl）、ER-1（280 dl）、ER-Flow（77 dl）、WLA-1.0-Base（234 dl） | huggingface.co/api/models?author=unitreerobotics |
+| **F63** | **UnifoLM-WMA-0 全开源**（1.2k stars；2025-09-15 权重+训练+推理，09-22 部署）：世界模型双职能 =（a）仿真引擎（生成交互式合成数据）、（b）策略增强（预测未来交互优化决策）；`WMA-0-Base`（Open-X 微调）与 `WMA-0-Dual`（5 个 Unitree 数据集决策+仿真双模式）两权重；承 DynamiCrafter / Diffusion Policy / ACT / HPT；**CC BY-NC-SA 4.0** | github.com/unitreerobotics/unifolm-world-model-action；huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base |
+| **F64** | **DiverseManip 四变体实测**：Dual-256² 525 eps/413,538 帧（AV1）；Dual-128² 525/413,538（AV1）；Single-256² 468/331,555（AV1）；Single-128² 468/331,555（h264）；合计 **1,986 eps / 1,490,186 帧 @30fps ≈ 13.8 h**；`Unitree_G1_Dex1`；**动作/状态 16 维（14 臂 + 2 夹爪）**；相机键 `cam_left_high/cam_right_high`（**与评测 API 同名**）；**无腕部相机、无语言字段**；LeRobot v3.0；官方自述"可用于视频生成模型、世界模型"；物体随机摆放于臂可达域与头部视野 | 四个 meta/info.json 实测 + 数据卡 |
+| **F65** | WMA-0 官方真机部署：`control_freq 15Hz`、`action_horizon 16`、`exe_steps 16`、`observation_horizon 2` → 调用节奏 ≈ **1.07 s**（评测协议的 4 倍松） | unifolm-world-model-action README（robot_client.py 示例） |
+| **F66** | 提交仓库无更新（文件清单与 U6 一致，tree sha `edd0a1c`） | api.github.com/repos/unitreerobotics/unibot_submission/git/trees/main |
+| **F67** | UnifoLM-VLA-Base 卡片：UnifoLM-VLA-0（2026），"单策略高质量完成 12 类复杂操作任务"、"文本指令与 2D/3D 空间细节深度整合（空间语义增强）"；**CC BY-NC-SA 4.0** | huggingface.co/unitreerobotics/UnifoLM-VLA-Base |
 
-### 1.2 继承项
-F1-F35（U1-U4）全部继承；F17-F20（飞书规则）置信度维持「单源待复核」。H-0（头部 <30%）维持弱先验（F37：榜单未出）。H-2 升 v5（想法区 §5：B6 扩展并发维度，新增 B14/B15）。
+### 1.2 继承与修正
 
-### 1.3 32 任务全名单与语义分组（F39，锚点模板 $\mathcal{A}_{req}(j)$ 的标注输入）
-
-| 组 | 任务（G1_Dex1_*） | 操作特征 | VIGIL/W2 相关性 |
-|---|---|---|---|
-| 插接/连接（接触精密） | PlugCharger, PlugInEthernet, DisconnectEthernet, Unlock, ZipUp | 毫米级对准 | B13 主战场（V2 锚点伺服）；专家 pivot 预计低活跃 |
-| 传送带（动态） | ConveyorSorting | 移动物体感知 | 锚点 aging 加速；RECON 高频 |
-| 柔性物 | FoldTowel, PackBag, PackDoll, PackPhone, RemovePinnedNote | 形变/撕拉 | 锚点语义模糊 → 检测多提示词 |
-| 倒/转移 | PourOutMedicine, SyringeWaterTransfer | 双手协调+流体 | 双锚点（容器对）；几何进度通道强相关 |
-| 堆叠/悬挂 | StackBowls, PaperCupStacking, HangCup | 精密放置 | 桌面平面 L0 + 放置点锚点 |
-| 排列/收纳 | ColorArrangement, ArrangePlates, ArrangeTestTubes, OrganizeBookshelf, OrganizePencilCase, OrganizeStationery, OrganizeTools, StoreCups, StoreEarphones, StorePaddle, ToolboxStorage, PlacePhotoFrame | 多目标扫描 | 主动扫视（W2 RECON）候选；锚点数量多 → LRU 容量压力 |
-| 拣选 | FruitCollection, FruitSorting, PickOutBatteries, SpellRobot | 多小物体 | L0 建图+开放词汇检测 |
+F1-F60 全部继承（本轮复验官网三页 / 提交仓库 / 榜单状态无变化）。H-2 升 **v7**：B20-B23 新增（未见物品口径 / DiverseManip 域差 / WMA 域保真 / 窗口争抢）；B17 修正（DiverseManip 提供免错配子空间）；其余维持 U6。
 
 ---
 
-## 2. W1 FLEET-SERVE 详设（本轮核心产物）
+## 2. 本轮已完成的实验（E-U7.0：事实核验实验）
 
-### 2.1 三种部署姿态的定量对比
+### 2.1 数据采集路径（可复现）
 
-设 $N$ 台机器人并发，各端口调用周期 $T_{call}=K\Delta t$（$K{=}8 \Rightarrow 267$ms），单请求 batch=1 推理延迟 $\tau_1$，batch=B 推理延迟 $\tau_B$，编解码开销 $\tau_{codec}<5$ms。
-
-**情形 A：照抄参考实现（事件循环内同步串行，F41①）**。同进程 $N$ 个连接的请求串行服务，最坏相位（同时到达）下第 $i$ 个请求延迟 $\approx i\cdot\tau_1$：
-
-$$p99^{A} \approx N\cdot\tau_1;\qquad N{=}8,\ \tau_1{=}100\text{ms} \Rightarrow p99 \approx 800\text{ms} \gg 150\text{ms}$$
-
-且延迟随机器人相位漂移在 $[\tau_1, N\tau_1]$ 间震荡——F23「延迟水平+变异性」双指标恶化。
-
-**情形 B：每端口 N 份模型（官方 Approach 1）**。$p99^B\approx\tau_1$ 最好，但显存 $M_B = N(W+a)$（$W$=权重，$a$=激活+运行时）。7B bf16 量级 $W{\approx}14$GB、$a{\approx}3$GB → $N{=}8$ 需 ~136GB：单卡 H100 不可行，且 $N$ 未公布（F38），规划盲目。
-
-**情形 C：FLEET-SERVE（共享单模型 + 微批合批）**。每请求延迟 $=\tau_{codec}+\tau_{win}+\tau_B(B)$，其中 $\tau_{win}\le15$ms（微批窗口，凑满即发）。
-
-**可行性是合批的硬理由**：$N$ 机并发要求单 GPU 吞吐 $\ge N/T_{call}$。串行不批时需 $\tau_1\le T_{call}/N$（N=8 → 33ms，蒸馏不可及）；合批后需满足稳定条件
-
-$$\rho \;=\; \frac{N\cdot\tau_B(B_{avg})}{B_{avg}\cdot T_{call}} \;<\; 1$$
-
-transformer 前向中权重加载项 $\tau_w$ 被 batch 摊薄，$\tau_B(B)\approx\tau_w + B\,c_{tok}$（$c_{tok}$ 为 per-token 项，含 attention），经验 $B\le8$ 时 $\tau_B(8)\approx1.2$–$1.4\,\tau_1$。数值例（$\tau_1{=}80$ms 蒸馏后，$\tau_w{:}c_{tok}{\approx}1{:}1$）：$\tau_B(8){\approx}112$ms，错峰相位下 $B_{avg}\approx1+(N{-}1)\frac{2\tau_{win}}{T_{call}}\approx1.8$，$\rho\approx\frac{8\times100}{1.8\times267}\times\frac{1.8}{1}$…（按 $\tau_B(1.8){\approx}90$ms 计）$\rho\approx\frac{8\cdot90/1.8}{267}\approx\dfrac{400}{267}{=}1.5$——**超载**；修正：批内请求共享一次前向，GPU 时间需求为 $(N/B_{avg})\cdot\tau_B(B_{avg})\cdot\frac{1}{T_{call}}$ 的利用率 $=\frac{8}{1.8}\times\frac{90}{267}\approx1.5$。**结论：错峰单卡在 $\tau_1{=}80$ms 时仍紧张** → 两条硬路径：①蒸馏压到 $\tau_1{\le}55$ms（U3 主线本就如此规划，则利用率 $\approx1.0$ 压线）；②分卡 $M$ 卡每卡 serve $\lceil N/M\rceil$ 端口（显存 $M\cdot W\ll N\cdot W$）。**FLEET-SERVE 的分卡扩展是构造性的**（worker 池按卡分片），不改变架构。
-
-**延迟上界（p99，最坏全撞车 $B{=}N$）**：
-
-$$p99^{C} \;\le\; \tau_{codec} + \tau_{win} + \tau_B(N) \;=\; 5+15+112 \approx 132\text{ms} \;<\; 150\text{ms}\ \checkmark\ (\tau_1{=}80\text{ms})$$
-
-**方差（F23 变异性）**：C 的每请求延迟只依赖其所在批大小（有界波动 $\tau_B(B){-}\tau_B(1)$），与机器人相位无关；A 的延迟随相位在 $N$ 倍区间漂移。合批把延迟分布从「相位调制的不平稳过程」变为「批大小调制的窄分布」——F23 变异性指标构造性受益。
-
-### 2.2 架构
-
-```
-评测端机器人 1..N ──ws──▶ [端口进程 i：PolicyService-Lite]   ← msgpack/JPEG 编解码 + token 校验 + /healthz，目标 <5ms CPU
-                              │  asyncio queue（事件循环只收发，永不被推理阻塞——F41① 修复）
-                              ▼
-                    [Dispatcher：per-port Session 表 + 微批组装器]
-                              │  队列非空且 ≥2 或 τ_win 到期 → 组批 B≤N
-                              ▼
-                    [Inference Workers ×M 卡：VLA batched forward（stream A）]
-                              │  拆批返回 per-port action chunk
-                              ▼
-                    [APW Worker Pool：VIGIL 扫描（stream B，per-port 隔离，U4 继承）]
+```bash
+# 官方 collection（32 任务清单）
+https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+# DiverseManip 四变体（本轮逐个实测 info.json）
+for d in G1_Dex1_DiverseManip_{Dual,Single}Arm_{256,128}x{256,128}; do
+  curl -sL "https://huggingface.co/datasets/unitreerobotics/$d/resolve/main/meta/info.json"
+done
+# WMA-0 代码/权重
+https://github.com/unitreerobotics/unifolm-world-model-action
+https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-{Base,Dual}
 ```
 
-- **端口进程**：每端口一个轻量进程（官方 Approach 2 的「N 轻量端点」）；崩溃互不影响；`/healthz` 对齐 F41③；
-- **Dispatcher**：微批组装（等待窗口 ≤15ms，凑满即发）；per-port `Session{EpisodeState}`：VIGIL 锚点记忆 $\mathcal{M}_t$、I2 进度、I14 指纹、自标定缓存、K/模式——**字典 port_id → state，跨端口零共享可变状态**；
-- **Inference worker**：批前向 + 拆批；`reset(port)` 只清本端口 state；权重只读共享；
-- **降级链**：单卡 $\rho\ge1$ → 分卡（M=2 起步）；端口被官方探活发现异常 → supervisor 自动重启（<5s）。
+### 2.2 结果 1：DiverseManip 四变体规模与接口兼容性（F64 实测）
 
-### 2.3 伪代码
+| 变体 | episodes | frames | 编码 | 状态/动作维 | 相机键 |
+|---|---|---|---|---|---|
+| DualArm-256² | 525 | 413,538 | AV1/yuv420p | 16 | cam_left_high, cam_right_high |
+| DualArm-128² | 525 | 413,538 | AV1/yuv420p | 16 | 同上 |
+| SingleArm-256² | 468 | 331,555 | AV1/yuv420p | 16 | 同上 |
+| SingleArm-128² | 468 | 331,555 | h264 | 16 | 同上 |
+| **合计** | **1,986** | **1,490,186** | — | — | — |
+
+**接口兼容性判定**：16 维 = `[left_shoulder_p/roll/yaw, left_elbow, left_wrist_r/p/y, right×7, left_gripper, right_gripper]`，与评测 API 的 `left/right_arm(7×2)` + `left/right_gripper` **逐名对齐**；评测 API 多出的 7 维 `pivot` 由 W2/W6 的常量与 look_at 工具接管（U6 F51/F52 已标定增益）。**B17 的 50 维错配问题对 DiverseManip 不存在**。缺口：无腕部视角、无语言字段（B21）。
+
+### 2.3 结果 2：32 任务物体家族图谱（F61 任务名聚类，6 家族 × 32 任务）
+
+| 家族 | 任务（数） | 可继承的工具参数先验 |
+|---|---|---|
+| 杯/碗/盘类 | HangCup, StackBowls, StoreCups, PaperCupStacking, ArrangePlates（5） | 回转体接近向量（轴向）、抓宽≈直径+2δ、堆叠节奏 |
+| 线缆/连接器 | PlugCharger, PlugInEthernet, DisconnectEthernet（3） | 对准-推进两段式、小力阈值、verify_goal 视觉判据 |
+| 文具/桌面收纳 | OrganizePencilCase, OrganizeStationery, OrganizeBookshelf, OrganizeTools, ToolboxStorage, ColorArrangement, SpellRobot, ArrangeTestTubes（8） | 小物体精密抓取、逐件循环、放置容差 |
+| 包装/装箱 | PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PickOutBatteries（6） | 容器口对准、先大后小、开度时序 |
+| 食品/果实 | FruitCollection, FruitSorting, PourOutMedicine, SyringeWaterTransfer（4） | 易滚动物体缓接近、倾倒姿态 |
+| 柔性/杂项 | FoldTowel, ZipUp, RemovePinnedNote, PlacePhotoFrame, Unlock, ConveyorSorting（6） | 柔性体双臂协同、特殊交互序列 |
+
+**B20 的操作化**：评测"未见物品"落入 6 家族之一的概率 p(fam) 由 E-U7.1 实测（leave-one-task-out）。
+
+### 2.4 结果 3：官方世界模型节奏 vs 评测协议（F65 vs F41）
+
+| 量 | WMA-0 官方部署 | 评测协议（官方示例） |
+|---|---|---|
+| 控制频率 | 15 Hz | 30 Hz |
+| chunk / 执行步 | 16 / 16 | 8 / 8 |
+| 调用节奏 | **≈1,067 ms** | **≈267 ms** |
+| 推理负载 | 视频扩散世界模型 | （选手自定） |
+
+**结论**：官方世界模型方案自身的部署节奏比评测协议松 4 倍 → **WMA-0 不得进入 267ms 关键路径**；我方栈中只允许两个位置：离线（TWIN-LOOP 生成档）与窗口内（轻量前向期望验证）。
+
+### 2.5 结果 4：模型动物园盘点（F62/F67）
+
+VLA 底座确认（UnifoLM-VLA-Base，"单策略 12 类任务"，< 32 任务 → 微调必要性不变）；WMA-0 双权重定位明确（Base = Open-X 泛化底，Dual = 决策+仿真双模式，**生成档用 Dual**）；VLM-Base（659 dl）可作开放词汇/家族分类的备选视觉骨干（与 DINOv2 在 E-U7.1 中对比）。**许可注记**：WMA-0 / VLA-Base 均为 CC BY-NC-SA 4.0——主办方自家赛事使用无碍（其赛题即基于其模型与数据），衍生权重对外发布受 NC 约束（记 R37）。
+
+---
+
+## 3. W7 OBJECT-BRIDGE 详设（物体泛化 × 迁移学习）
+
+### 3.1 定位：先验层，不是执行层
+
+W7 不替代 W6 的几何闭环，而是给它**喂先验**：记忆库里存的不是"物体长什么样"，而是**"专家与这一类物体交互时，工具参数的分布是什么"**。注入方式是**初始化**（工具参数的先验值），不是**决策**（执行判据仍由几何实测给出，且几何有否决权）。
+
+```
+离线（每轮迭代一次）                          在线（每个 episode）
+┌──────────────────────────┐            ┌──────────────────────────────┐
+│ 32 任务 33k eps           │            │ 观测 → 开放词汇检测/家族分类    │
+│   → 物体切片(抓取段)       │            │   （窗口内，底优先级）          │
+│   → DINOv2 嵌入           │            │   → FAISS 检索 top-k           │
+│   → 工具参数统计入库       │──构建──→   │   → 家族先验 + 几何实测融合     │
+│ DiverseManip 1,986 eps    │            │   → 工具参数初始化             │
+│   → 同管线（异物体多样性） │            │   → W6 工具闭环执行（有否决权） │
+└──────────────────────────┘            └──────────────────────────────┘
+```
+
+### 3.2 记忆条目 schema 与构建伪代码
 
 ```python
-# ===== 端口进程（每 N 一份，只做 I/O）=====
-class PortService(PolicyService):
-    async def _on_connection(self, socket):
-        await socket.send(channel.freeze(METADATA))
-        async for frame in socket:
-            req = channel.thaw(frame)
-            fut = dispatcher.submit(self.port_id, req)   # 入队，立即返回
-            reply = await fut                             # 事件循环不被阻塞
-            await socket.send(channel.freeze(reply))
+@dataclass
+class MemoryEntry:
+    embed: np.ndarray          # DINOv2 ViT-B/14 @224, L2 归一化, d=768
+    family: str                # 6 家族之一（任务名静态映射 + 视觉复核）
+    tool_stats: dict           # 该物体片段上专家工具参数的统计:
+                               #   approach_vec: mu, Sigma(3d)   接近单位向量
+                               #   grasp_width:  mu, std (m)     夹爪目标开度
+                               #   speed_prof:   P50/P90 (m/s)   末端速度包络
+                               #   event_gap:    抓-放事件间隔帧数
+    meta: dict                 # task, episode, t_range, src("challenge"|"diverse")
 
-# ===== Dispatcher（单进程，事件循环 + 线程池）=====
-def dispatcher_loop():
-    while True:
-        batch = gather_ready(max_wait=TAU_WIN, max_size=N_PORTS)  # ≥2 或超时
-        if not batch: continue
-        obs_b  = collate([b.obs  for b in batch])      # 逐键 stack 到 batch 维
-        out_b  = infer_worker.forward_batch(obs_b)     # 一次 batched forward
-        for b, out in zip(batch, decollate(out_b)):
-            act = postprocess(b.port_id, out)          # 伺服/pivot/指纹：per-port state
-            b.fut.set_result(act)
-        apw_pool.submit(b.port_id, b.obs)              # U4 APW：不阻塞返回
-
-# ===== per-port 语义（与单端口版逐字节一致）=====
-def get_action(port_id, obs):                          # 纯函数式：state 显式传入传出
-    st = SESSIONS[port_id]
-    A = vla_chunk(obs, st.rho, K=st.mode.K)
-    if st.mode == EXEC and st.M.has(st.req_anchor):
-        e3d = st.req_anchor.x - FK(obs.ee_pose)        # U4 V2 伺服（不变）
-        A = apply_servo(A, e3d, st.theta_servo)        # θ 由 W3-CEM 离线给定
-    A.pivot = st.pivot_policy(obs, A)                  # W2：专家统计量模仿（§3）
-    if st.e_sig or st.e_lat: return I14_fingerprint(obs, st)
-    return A
+class ObjectMemoryBuilder:
+    """观测=专家轨迹(真值)，动作=专家工具参数(统计)。零学习风险，纯数据工程。"""
+    def build(self, episodes, encoder, calib) -> "ObjectMemory":
+        entries = []
+        for ep in episodes:                          # 腕部流定位抓取段
+            for seg in self.grasp_segments(ep):      # 夹爪闭合事件 ± 2s 窗口
+                crop = self.track_crop(ep, seg, calib)   # 头部+腕部裁剪，标定框定
+                if crop is None: continue
+                entries.append(MemoryEntry(
+                    embed=l2(encoder(crop)),
+                    family=FAMILY_OF[ep.task],
+                    tool_stats=self.expert_tool_stats(ep, seg),  # U6 F51/F52 增益还原
+                    meta={"src": ep.source, "task": ep.task}))
+        index = faiss.IndexFlatIP(768)               # 1万级条目，精确内积即可
+        index.add(np.stack([e.embed for e in entries]))
+        return ObjectMemory(index=index, entries=entries)
 ```
 
-### 2.4 复杂度与资源
+**规模账**：33k eps × ~1.5 抓取段/ep ≈ 5 万条 + DiverseManip 1,986 eps ≈ 3 千条 → **~5.3 万条**；IndexFlatIP 在该规模检索 <1ms，无需 ANN 近似（E-U7.1 复核）。
 
-| 项 | 量级 |
-|---|---|
-| 端口进程 CPU | <5ms/请求（编解码+转发） |
-| Dispatcher 组批 | $O(B)$ 入队/出队，<0.5ms |
-| batch 前向 | $\tau_B(B)\approx\tau_w+B\,c_{tok}$（E-U5.1 实测拟合缩放曲线） |
-| 显存 | $W+B_{max}a_{act}+C_{rt}$；vs 情形 B 的 $N(W+a)$ → **约 1/N** |
-| 工程量 | 端口薄壳+Dispatcher+状态表 ≈ 3-5 人日（参考实现代码可直接复用 codec 层，F41） |
-| 离线 | 无（W1 零训练依赖） |
+### 3.3 在线检索与注入（含安全门控）
 
-### 2.5 正确性论证
+```python
+class ObjectBridge:
+    def __init__(self, memory, encoder, detector, tau_fam=0.6):
+        ...
 
-**命题 F1（延迟上界）**：任意请求延迟 $\le \tau_{codec}+\tau_{win}+\tau_B(N)$。*论证*：编解码与转发在各端口进程异步完成；组批等待有硬上界 $\tau_{win}$（超时即发）；批前向最长为最大批 $\tau_B(N)$。∎
+    def retrieve(self, obs_crop) -> Optional[Prior]:
+        emb = l2(self.encoder(obs_crop))
+        D, I = self.memory.index.search(emb[None], k=5)
+        fam_votes = Counter(self.memory.entries[i].family for i in I[0])
+        fam, conf = fam_votes.most_common(1)[0]          # conf = 家族投票占比
+        if conf < self.tau_fam:
+            return None                                   # 未知家族 → 纯几何（W6 兜底）
+        fam_entries = [self.memory.entries[i] for i in I[0]
+                       if self.memory.entries[i].family == fam]
+        return Prior(family=fam, conf=conf, stats=merge_stats(fam_entries))
 
-**命题 F2（状态隔离）**：跨端口无共享可变状态。*论证*：批组装只合并**无状态的批前向输入**；所有状态读写（伺服、pivot、指纹、记忆）发生在批前向之后的 per-port `postprocess`，其入参出参均属单一 port_id；`reset(port)` 只触达 `SESSIONS[port_id]`。构造性成立。∎
+    def inject(self, prior, tool_call, geometry) -> dict:
+        """先验只做初始化；几何实测有否决权。"""
+        args = dict(tool_call.args)
+        if tool_call.tool == "servo_to" and "approach_vec" in prior.stats:
+            args["approach_vec"] = blend(prior.stats["approach_vec"].mu,
+                                         geometry.measured_approach,
+                                         w=prior.conf * W_PRIOR)   # 几何为主
+        if tool_call.tool == "grasp":
+            lo, hi = geometry.opening_bounds()               # 实测物体宽度包络
+            args["target_open"] = clip(prior.stats["grasp_width"].mu, lo, hi)
+        args["speed_cap"] = prior.stats["speed_prof"].P90    # 专家包络内
+        return args
+```
 
-**命题 F3（显存界）**：$M_C = W + B_{max}a_{act} + C_{rt} \ll M_B = N(W+a)$，比值 $\approx 1/N$。∎
+**安全门控三原则**（对应 R34）：①家族置信 < τ_fam → 不注入，退纯几何；②注入值必须落进**几何实测包络**（clip）内；③单任务内连续 2 次"先验初始化的抓取失败"（W6 判据返回 ok=False）→ 本 episode 内永久关闭注入（熔断，继承 R28 机制）。
 
-**命题 F4（吞吐可行性）**：稳定当且仅当利用率 $u=\frac{N}{B_{avg}}\cdot\frac{\tau_B(B_{avg})}{T_{call}}<1$；$\tau_B$ 次线性缩放使 $u$ 随 $N$ 亚线性增长；$u\ge1$ 的构造性出路是分卡（每卡 $u$ 除以 $M$），显存代价 $M W$ 仍 $\ll NW$。∎
+### 3.4 T2 两阶段迁移课程
 
-**命题 F5（F23 兼容）**：合批不改变任何返回内容（动作逐字节与单端口版一致，P-F2）；延迟分布为窄平稳分布（P-F1），无「不规则交互模式」。∎
+| 阶段 | 数据 | 目标 | 关键配置 |
+|---|---|---|---|
+| **Stage-A 多样性** | DiverseManip 四变体 1.49M 帧 | 物体- affordance 表征；随机位形下的臂控制 | **模态 dropout**：腕部相机流置零概率 0.5、语言空串；动作空间 16 维（与评测 API 臂+夹爪子空间同形）；分辨率 256² 输入（低分辨率无关紧要——表征学习不需要度量精度） |
+| **Stage-B 任务性** | 32 任务 18.28M 帧 | 家族工具参数、腕部流、指令条件、pivot 语义 | 全模态；动作头输出评测 API 21 维（U6 B17 结论）；F54 改写鲁棒 |
+| Stage-C（可选） | 指令改写扩增 | 语言鲁棒 | LLM 改写 ×10，仅文本侧 |
 
----
+**算力估算**（量级）：Stage-A 增量 = +8.2% 帧数 → 若 Stage-B 训练预算为 B，则课程总预算 ≈ 1.15–1.3×B；Stage-A 可用低分辨率（256²）进一步省算力。**对照剪枝理由**：同样 1.15× 算力，若花在跨本体语料上，还要额外付动作空间对齐与本体差异的工程税。
 
-## 3. W2 底盘-操作分时纪律（轮足方法论落地）
+### 3.5 检索收益模型
 
-### 3.1 原则
+设未见物品落入已知家族概率 p(fam)（E-U7.1 实测），先验注入把该情形的工具参数初始化误差从 σ₀ 降到 σ₁<σ₀，且误注入的期望损失被几何闭环限制为 ≈0（三原则）：
 
-F42：形态切换服务任务阶段。G1 的「底盘」= `lower_body[15]` + `action.pivot[7]`（F32/F40）。分时纪律：**EXEC 态底盘冻结、MAP/RECON 态才允许底盘动作、任何底盘动作落在专家分位包络内**。
+$$E[\Delta SR] \approx p(\text{fam})\cdot \Delta SR\big|_{\text{fam}} + (1-p(\text{fam}))\cdot 0 - p(\text{熔断})\cdot \Delta SR_{\text{err}}$$
 
-### 3.2 pivot 通道策略 $\pi_{pivot}$（两模式）
-
-- **模式 0（默认，I12 语义未确认）——专家统计量模仿**：
-  1. 离线统计（F39 全 32 任务）：每任务数据集 `action.pivot` 的 episode 内变化幅度 $\Delta_{ep} = \|p_{end}-p_0\|$ 分布与整体分位数；
-  2. 若 $\Delta_{ep}$ 的 P90 < 阈值（pivot 近常数——桌面任务先验）：在线输出常数 $p^{P50}$（任务级）；
-  3. 否则：时序最近邻——按 `observation.language` + I2 阶段检索最相似专家 episode，回放其 pivot 序列（限幅到专家 P95 包络）；
-  4. **与官方示例的差异**：示例发全零（F40）；若专家 pivot 非零，全零是分布外动作（B15）。模式 0 的输出保证落在专家分布内，指纹距离不因 pivot 恶化。
-- **模式 1（I12 确认 pivot_3..5=头部位姿后）**：RECON 态允许限幅主动扫视 offset（U4 原案），EXEC 态仍冻结为模式 0 输出。
-
-### 3.3 状态机接线（V3 更新）
-
-| 状态 | action.pivot |
-|---|---|
-| EXEC | $\pi_{pivot}$ 模式 0（专家统计量，冻结——不给主动分量） |
-| MAP/RECON | 模式 0；模式 1 下加限幅扫视 offset（包络内） |
-| FALL | 维持上一 chunk 的 pivot（保守） |
-
----
-
-## 4. W3 G-in-R 几何奖励 + CEM 调参（RL 侧增量）
-
-### 4.1 SPARM v2 奖励
-
-$$r_t \;=\; \alpha\,\Delta\rho^{vis}_t \;+\; \underbrace{\beta\, w_s\,\mathrm{clamp}\!\Big(\tfrac{d_{t-1}-d_t}{D_0}\Big)}_{r^{geo}_t\ \text{(米制锚点距离缩减)}}\;+\;\gamma\,\mathbb{1}[\text{接触事件}] \;-\; c_{step}$$
-
-其中 $d_t=\|x^{anchor}_m-\mathrm{FK}(q_t)\|$（U4 V2 同款误差），$w_s$ 为 A/D 层阶段权重（0.5，与 U4 $\rho^{geo}$ 融合一致）。动机：$\rho^{vis}$ 是学习量、可被外观捷径欺骗（R2）；$d_t$ 是米制物理量，**骗不了**。GRPO 组内相对优势计算不变，只换奖励信号。
-
-### 4.2 离线几何真值管线（评测时零负担）
-
-32k episodes（F39）→ U4 锚点模板 $\mathcal{A}_{req}(j)$（§1.3 分组驱动标注）→ VIGIL 离线模式算 $d_t$ 序列 → 存为奖励通道。算力：SGBM+稀疏匹配 ~0.1s/ep → ~1 GPU·h；可选 VGGT 教师 ~2s/ep → ~18 GPU·h（一次性）。
-
-### 4.3 伺服参数 CEM 自动调参
-
-$\theta_{servo}=\{\lambda,\delta,w_{decay},\text{门控阈}\}$（U4 手写 → 数据驱动）。回放域目标 $J(\theta)=-\Delta(\text{对准阶段步数})+\kappa\cdot\mathbb{1}[\text{扰动}>\text{专家P95}]$；CEM 50 迭代 × 32 样本 ≈ 1600 次回放评测，8 并行 worker ≈ 7h GPU。产出直接替换 `st.theta_servo`（§2.3）。
+其中 $\Delta SR\big|_{\text{fam}}$ 由 E-U7.6 的回放反事实估计（检索 vs 不检索的 P1-P3 差），$\Delta SR_{\text{err}}$ 由熔断机制上界化。**该模型的全部参数都可离线测量**——这是它可被押注的原因。
 
 ---
 
-## 5. 实验设计 v5（新增 E-U5.x；E-U1.x-E-U4.x 全部继承）
+## 4. W5 v2 SPEC-EXEC 详设（低延迟推理）
+
+### 4.1 继承与新增
+
+继承 U6 全部：两级栈（端口 I/O 进程 + EDF 调度 + GPU 提议者/CPU 边缘执行器）、截止期 T_dl = 247ms、三级降级链、接缝连续性。**新增**：窗口投机感知（Window Perception, WP）与期望验证（Expectation Check, EC），以及新降级级 **L0.5**。
+
+### 4.2 窗口预算模型
+
+调用节奏 T_call = K/30 ≈ 267ms。后端利用率（U5 命题 F4）：$u = \frac{N}{T_{call}}\bar\tau_B$。松弛分数 $s = \max(0, 1-u)$。窗口感知预算需求（每 T_call 至多一轮）：
+
+$$\tau_{WP} = \tau_{det} + \tau_{emb} + \tau_{faiss} + \tau_{EC} \approx 15 + 20 + 1 + 5 \approx 41\text{ms（待 E-U7.4 实测）}$$
+
+**可行性判据**：$N\cdot\tau_{WP}/T_{call} < s$。例：N=8、τ̄_B=17ms → u≈0.51、s≈0.49；需求 = 8×41/267 ≈ **1.23 > 0.49 ✗**。**修正策略**：不承诺每端口每窗口全流程——①EC 只对"最近将被回调"的端口执行（1×/窗口 ≈ 15% 松弛 ✓）；②检测+检索结果按端口 LRU 缓存（TTL=2 窗口），实际触发率由场景变化驱动（静态桌面大部分窗口可跳过）；③u 升高时按 EDF 自然饿死，退回 U6 路径。**N=1 时（早期单端口评测）窗口真空闲：267ms 全部可用。**
+
+### 4.3 期望验证器（EC）与新降级级 L0.5
+
+EC 检查的是**下一 chunk 隐含的状态假设**（不是预测整帧）：
+
+```python
+class ExpectationChecker:          # 窗口内、底优先级、可饿死
+    ASSUMPTIONS = ("target_in_view", "object_in_gripper", "container_static")
+
+    def check(self, obs_t, pending_chunk) -> Verdict:
+        v = {}
+        v["target_in_view"]    = self.vigil.reproject_visible(pending_chunk.anchor)  # F46 标定
+        v["object_in_gripper"] = self.gripper_load_stable(obs_t.state)   # 开度+末端负载一致性
+        v["container_static"]  = self.scene_delta(obs_t, self.last_obs) < eps_scene
+        return Verdict(ok=all(v.values()), failed=[k for k, ok in v.items() if not ok])
+
+# 调度器主循环（U6 DeadlineDispatcher 增量）：
+#   1) 若存在 EC verdict.ok == False 的端口 → 将其下一请求提前入队（deadline=now）
+#      → 走正常推理路径（这是新 L0.5：主动提前重推理，替代"回调后盲走 L1"）
+#   2) 否则按 EDF 处理评测请求
+#   3) 松弛剩余 → 处理 WP 队列（检测/检索/预编码，可丢）
+```
+
+**降级链 v2**：L0 正常 → **L0.5（新）期望失败，提前重推理（仍完整精度，只是换时机）** → L1 复用上一 chunk 续段 → L2 reflex-only → L3 保持。L0.5 的价值：把 U6 的"迟到了再补救"升级为"**预感到会错就提前换**"，且 EC 成本（≤5ms 轻量前向）与 F65 的"视频扩散进不了关键路径"结论相容。
+
+**命题 S1（关键路径不增）**：WP/EC 全部运行于 EDF 底优先级档与端口执行窗口，评测请求的响应时间上界与 U6 命题 E1 相同。*论证*：EDF 保证高优先级（评测请求）先于 WP 队列；EC 结果仅改变请求入队时机，不改变单请求处理路径。∎
+
+**命题 S2（投机失效安全）**：WP/EC 的任何失败（超时/饿死/误判）的效果等同于"该窗口未投机"，系统回退 U6 行为。*论证*：L0.5 仅在 EC 判 False 时触发，且触发后走的是与正常请求完全相同的推理路径；EC 误报（把好判坏）只造成一次提前重推理（多一次 GPU 前向，不产生错误动作）；漏报则与 U6 完全一致。∎
+
+### 4.4 与 W7 的耦合
+
+EC 的 `target_in_view` 与 WP 的检测/检索共用同一次开放词汇前向（一次检测输出同时供家族分类、锚点更新、视野判据）——**一次前向三处收益**，这是窗口预算能撑住的关键。
+
+---
+
+## 5. W4 v2 生成档简述（P2，世界模型 × 孪生）
+
+用 `UnifoLM-WMA-0-Dual`（F63）仿真模式在 TWIN-LOOP 回放层之上生成**未见物体反事实 episodes**：取真实首帧 + 腕部/语言条件，对目标物体区域做外观替换提示，WM rollout 出"如果桌上是这个新物体"的伪评测段，用于离线排序（检索参数、伺服增益、观测档位）。**Kill criteria（先行声明，E-U7.5）**：若在我方 480×640 立体域上 rollout 的首帧一致性 SSIM < 0.6 或动作条件下的短期 FVD 不达标 → 生成档整体弃用，TWIN-LOOP 维持 U6 的回放档（该结果不影响 P0/P1 任何组件）。此档的存在意义：把"未见物品"的离线测试集从零成本扩大，**但它是最先可被砍掉的杠杆**。
+
+---
+
+## 6. 推导与预算汇总
+
+### 6.1 窗口松弛账（修正 U6 §6.1，接入 W7/WP）
+
+$$T_{call}=267\text{ms};\quad u=\frac{N\bar\tau_B}{T_{call}};\quad s=1-u$$
+
+| 场景 | u | s | 可承载（1×EC + LRU 检索） |
+|---|---|---|---|
+| N=1（早期评测） | 0.06 | 0.94 | 全流程 ✓（267ms 富余） |
+| N=8, τ̄_B=17ms | 0.51 | 0.49 | 1×EC+缓存检索（≈41ms→15%）✓ |
+| N=8, τ̄_B=40ms（GPU 慢化） | 1.20 | 0 | 0（全部饿死，退 U6 路径）— S2 保证安全 |
+
+### 6.2 检索延迟账
+
+DINOv2 ViT-B/14 @224²：单前向 ≈15–25ms（目标 GPU，E-U7.4 实测；备选 ViT-S/14 ≈7–12ms）；IndexFlatIP @5.3 万条：<1ms；开放词汇检测（家族分类复用）：≈15ms。**合计 ≈21–41ms，满足 §4.2 判据**。离线建库：5.3 万条 × 单条处理 ≈0.3s ≈ **4.5 GPU·h**（一次性）。
+
+### 6.3 迁移数据账
+
+DiverseManip 1.49M 帧 = 挑战语料的 **+8.2%**；但它在"物体多样性"维度上的边际价值远超比例——挑战语料 32 任务共享 ~26 类固定物体，DiverseManip 是**唯一**物体随机摆放的官方语料（F64）。折算：每 1% 预算换 ~2.4% 的多样性帧占比（在头部视角子空间内）。
+
+### 6.4 记忆库规模账
+
+5.3 万条 × (768×4B 嵌入 + 参数统计) ≈ **180MB 常驻**——单卡显存可忽略；检索精度用精确内积（无 ANN 误差）。
+
+---
+
+## 7. 实验设计 v7（新增 E-U7.x；E-U1.x–E-U6.x 全部继承）
 
 | 编号 | 实验 | 判定门 |
 |---|---|---|
-| **E-U5.1** | **并发压测**：本地 $N\in\{1,3,8\}$ 端口 + 回放观测流（相位模式：错峰均匀/部分对齐/全对齐三组），实测 $p50/p99$ 延迟、批大小分布、$\tau_B(B)$ 缩放曲线拟合、利用率 $u$ | $p99\le150$ms @N=8（$\tau_1{=}80$ms 蒸馏模型）；$u<1$；零请求丢弃；$\tau_B(8)/\tau_1\le1.5$ |
-| **E-U5.2** | **故障注入**：kill 端口进程 / kill 推理 worker / 网络分区各 10 次 | 单端口故障不影响他端口延迟分布（KS 检验 p>0.05）；/healthz 恢复 <5s；无状态串扰（两端口交替 reset+get_action 断言隔离） |
-| **E-U5.3** | **G-in-R 消融**：回放域 GRPO，A/D 层 2+2 任务，奖励有/无 $r^{geo}$ | 对准步数额外 -5%，或进度头 reward-hacking 事件（$\rho^{vis}$ 升而真实进度不升）-50% |
-| **E-U5.4** | **pivot 策略消融**：回放域对比 {全零（官方示例）, P50 常数, 时序最近邻}，重点 pivot 活跃任务（§1.3 统计先行） | P50/时序在 pivot 活跃任务步数分不劣于全零且 ≥1 任务显著提升；否则回退全零（数据说话） |
-| **E-U5.5** | **JPEG 域差量化**：E-U4.1 同批锚点测量，原图 vs JPEG(q95, 4:4:4) 往返对比（模拟 F41② 线上域） | 产出 $\Delta\sigma_d$ 量化；L0 桌面平面拟合误差退化 >2× 则在匹配前加 0.5px 高斯预平滑并复测 |
+| **E-U7.1** | **物体记忆库 + leave-one-task-out 检索评测**：32 任务轮流留出，用其余 31 任务 + DiverseManip 建库，检索被留出任务场景的物体裁剪；报告家族命中率、top-1/5 参数误差（approach 向量夹角、抓宽误差 mm） | 家族命中率 ≥70% 记 P(fam) 下界；top-1 approach 误差 ≤15° / 抓宽误差 ≤8mm 才允许进入在线注入门 |
+| **E-U7.2** | **两阶段 vs 单阶段训练对比**：{仅 32 任务} vs {DiverseManip→32 任务}，回放层 P1-P3 + 真机秩相关校准（协议同 E-U6.2） | 课程版 P3 提升 ≥3% 且 P1 不劣化；否则 Stage-A 只保留表征初始化 |
+| **E-U7.3** | **模态缺口消融**：Stage-A 的 {腕部 dropout 率 0/0.5/0.8} × {语言空串/掩码} 对 Stage-B 收敛速度与腕部任务表现的网格 | 选收敛最快且腕部任务 P1 无劣化的配置 |
+| **E-U7.4** | **SPEC-EXEC 压测**：E-U6.1 的矩阵上叠加 WP/EC 负载；实测 τ_WP 各分量、EC 命中/误报/漏报率、WP 饿死率、注入 GPU 慢化（×3） | τ_WP ≤41ms；EC 漏报不高于 U6 基线失败率；慢化下评测请求 p99 ≤247ms 不变（S1 验证）；WP 饿死时零功能退化 |
+| **E-U7.5** | **WMA-0 生成档保真度**（P2）：Dual 权重在我方域 20 帧观测上的 rollout；SSIM/短期 FVD + 人工核验 10 段 | 首帧 SSIM ≥0.6 且 FVD 达标才继续；不达标 → 弃用生成档（kill criteria 先行） |
+| **E-U7.6** | **检索注入收益与安全**：回放层对比 {纯几何 / 检索注入 / 检索注入+熔断} × {已知家族物体 / 未知家族物体} | 已知家族 P3 提升 ≥5%；未知家族不劣于纯几何（熔断有效）；注入失败引发的连锁失败 = 0 |
+| **E-U7.7** | **家族图谱静态复核**：32 任务名聚类的 6 家族由人工核验（每家族抽 3 个 episode 看操作模式是否同构） | 家族内操作模式同构率 ≥80%，否则拆分家族 |
 
-**止损点**：E-U5.1 $p99$ 超标且蒸馏压不动 → 分卡 M=2（P-F4 构造性出路）；E-U5.4 全零更优 → pivot 回退全零；E-U5.5 退化不可修复 → VIGIL L0 预算按 JPEG 域重校（L1 描述子对压缩相对鲁棒，预期影响小）。
+**止损点**：E-U7.1 命中率 <50% → W7 降级为"仅 DiverseManip 预训练"（放弃在线检索注入）；E-U7.4 τ_WP 超标 → EC 保留、检测/检索降频；E-U7.6 未知家族劣化 → τ_fam 提高或熔断加严。
 
 ---
 
-## 6. 风险登记簿 v5（在 U4 基础上增量）
+## 8. 风险登记簿 v7（增量）
 
 | ID | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|---|
-| **R20** | N 未知（F38「另行公布」）——端口数/显存规划盲目 | 部署返工 | 高 | 部署脚本参数化 N；分卡预案（P-F4）；M1 探针/邮件向官方确认 |
-| **R21** | 合批收益高估（若官方实际错峰调度各端口） | W1 边际收益缩小 | 中 | 收益主体是延迟平稳性而非加速（§2.1）；E-U5.1 相位扫描量化；架构在错峰下同样正确 |
-| **R22** | $\tau_B$ 缩放劣于预期（长 context attention 成本） | $u\ge1$ | 中 | 蒸馏（U3 主线）+ 激活 checkpointing/量化（U3 已有）+ 分卡 |
-| **R23** | per-port 状态泄漏 bug（跨端口污染记忆/指纹） | 隔离性破产、评测结果可疑 | 中 | E-U5.2 断言测试；「权重只读共享、状态全 per-port」架构原则（P-F2） |
-| **R24** | 专家 pivot 统计量误导（跨 episode 方差大） | W2 反而劣化 | 低中 | §1.3 统计先行（$\Delta_{ep}$ 分布确认）+ E-U5.4 消融 + 时序最近邻后备 + 全零回退 |
-| R15-R19 | 继承 U4（head 立体假设/自标定漂移/指纹冲突/遮挡/同步性） | 同 U4 | — | 同 U4 |
-| R1-R14 | 继承 U2-U3 | 同 U3 | — | 同 U3 |
+| **R34** | 未见物品与 32 任务物体分布距离大（B20）→ 检索先验失效 | W7 收益归零 | 中 | 家族置信门控 τ_fam + 几何兜底 + E-U7.1 先测后上；M1 探针回灌真值 |
+| **R35** | DiverseManip 域差（无腕部/无语言/随机摆放/256²）（B21）→ Stage-A 迁移负迁移 | 训练浪费 | 中 | 模态 dropout + E-U7.3 消融 + E-U7.2 判定门（负迁移则只取表征初始化） |
+| **R36** | 窗口感知与评测请求争抢 GPU（B23）→ u 高时 WP 饿死或拖累评测 | 延迟超标 | 中 | 底优先级 EDF + §4.2 判据 + S2 失效安全；E-U7.4 验证 |
+| **R37** | WMA-0 / VLA-Base 为 CC BY-NC-SA 4.0 | 衍生对外发布受限 | 低（赛事内使用无碍） | 仅内部使用；提测产物遵守赛事条款；不对外分发衍生权重 |
+| **R38** | EC 误报率高（人为干扰场景频繁触发 L0.5）→ 提前重推理挤占 GPU | 吞吐下降 | 中 | 触发预算上限（每 episode ≤3 次）+ 干扰场景下自适应阈值；E-U7.4 注入人为干扰统计 |
+| R25-R33 | 继承 U6（评测机腰 DOF / 回放秩相关 / 像素域 / 工具熔断 / 降级占比 / N 未公布 / 步分语义 / 1.2TB / 指令改写） | 同前 | — | 同前 |
+| R1-R24 | 继承 U2-U5 | 同前 | — | 同前 |
 
 ---
 
-## 7. U6 轮待办
+## 9. U8 轮待办
 
-1. **W1 原型 + E-U5.1/E-U5.2**（立即可启动：官方 codec 层可直接复用，F41）；
-2. E-U5.5 JPEG 域差量化（与 E-U4.1 同批）；E-U4.1 测距实测（继承，腕部保持 480×640，F40 修正）；
-3. §1.3 pivot 活跃度统计 → I12 语义反推 → W2 模式选择；
-4. W3 离线几何真值管线 + CEM 调参实验；
-5. F17-F20 复核（提测次数/时段规则——影响「实时上排行榜」（F36）的迭代评测策略）；M1 探针（新增并发探活项）。
+1. **U6 结转**（§7 of U6 想法区）：TWIN-LOOP 骨架 / E-U6.1 / E-U6.9 / TOOL-API v1 / E-U6.8 / E-U6.3 / F17-F20 复核 / W1+W5 合并实现；
+2. **物体记忆库 v0**：构建管线（§3.2）+ 编码器选型实测（DINOv2 ViT-B/S + VLM-Base 对比）+ E-U7.1；
+3. **Stage-A 训练**：DiverseManip 预训练（模态 dropout 网格 E-U7.3）→ E-U7.2 对比；
+4. **SPEC-EXEC 原型**：WP 调度档 + EC + L0.5 → E-U7.4（含人为干扰注入）；
+5. **WMA-0 生成档预研**（P2）：权重 + 单帧 rollout 保真度 → E-U7.5 kill 判定；
+6. **M1 探针增项**：真机物体清单记录 + 记忆库回灌流程；
+7. **E-U7.7 家族图谱人工复核**（半天）。
 
 ---
 
-## 8. U5 一句话押注
+## 10. U7 一句话押注
 
-**本轮最值得押注的是 W1 FLEET-SERVE：官方 README（F38）白纸黑字要求 N 台机器人并发评测、端口数恰等于 N，而官方参考实现（F41①）自己就是事件循环里同步串行的——这个「官方埋的坎」让照抄模板的重模型选手在并发评测日必然延迟爆炸（p99≈N·τ）、轻选手显存爆仓（N 份拷贝），而「一份权重 + N 个轻端口 + 15ms 微批合批 + per-port 状态隔离」用纯工程手段（不碰模型、不碰训练、零未验证假设、可构造性分卡）同时拿下显存 1/N、延迟恒定平稳（F23 从防御对象变得分项）、GPU 余量喂饱 U4 的 APW 扫描三重收益——它是谱系里第一个「确定性来自官方条款本身」的 P0 杠杆。**
+**本轮最值得押注的是 W7 OBJECT-BRIDGE 的「检索式工具参数先验」：官方 collection 的任务名免费送出 6 大物体家族图谱，DiverseManip（1,986 eps / 149 万帧，官方自定位为世界模型语料）是官方生态中唯一零接口摩擦的多样性源——16 维动作恰好是评测 21 维的子空间、头相机键与评测 API 同名、LeRobot v3.0 同构——它给"未见物品"供先验，W6 几何闭环给错检索兜底，SPEC-EXEC 的 chunk 窗口松弛（u<1 时 ≈49%）给在线检索腾出时间且官方世界模型节奏（1.07s/调用）反证了"WM 只能进窗口或离线"——迁移学习供先验、低延迟推理供时间、物体泛化定目标，三重官方事实同时支撑、全部参数可离线实测（E-U7.1/E-U7.4/E-U7.6）、不依赖任何未验证假设，这是谱系中第一个"官方已铺好路而榜单无人认领"的内容层杠杆。**
 
-**当前方案最大风险**：W1 的吞吐可行性押在「$\tau_B$ 随 batch 次线性缩放 + 蒸馏把 $\tau_1$ 压到 ≤80ms」的组合上（R22）——若评测域 $\tau_1$ 压不到位且单卡 $u\ge1$，必须分卡（显存 ×M、运维复杂度上升）；缓解已构造性内建（P-F4 分卡出路 + E-U5.1 提前量化缩放曲线），且 W1 的延迟平稳性收益不依赖吞吐达标，最坏情形下仍是优于串行与 N 份拷贝的第三选择。
+**当前方案最大风险**：W7 的收益上界受 B20（评测"未见物品"口径未知）压制——若评测的未见物体几乎全部落在 6 家族之外，检索注入退化为纯几何（U6 水平），Stage-A 仍保留表征价值但先验层归零；缓解已内建（E-U7.1 先测后上 + τ_fam 门控 + M1 回灌），且 SPEC-EXEC / TWIN-LOOP / EMBED-EXEC 全部独立成立、不依赖该前提。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# U5 轮想法区：UniBot 参赛创新点 · 灵感循环第 5 轮
+# U7 轮想法区：UniBot 参赛创新点 · 灵感循环第 7 轮
 
-**灵感词**：轮足机器人、强化学习训练、多机评测
-**谱系定位**：U1 立感知地基（SC2M）→ U2 立执行内核（I2/I9/I10）→ U3 元层审计与策略件（I12-I15、探针飞轮）→ U4 立感知几何层（VIGIL：软件激光雷达+锚点记忆+3D 伺服+状态机/APW）→ 本轮三个灵感词恰好合围一条 U1-U4 一直**无人认领的横轴**：评测与部署基础设施。「多机评测」被官方新条款（F38）实锤为硬约束，「轮足机器人」提供底盘-操作分时的方法论，「强化学习训练」把 VIGIL 几何补进奖励端。用户指令标注「第 1 轮」，但状态文件谱系 U1-U4 已完成、U4 §5 已列 U5 待办，按**第 5 轮深化**处理（延续而非推倒）。
+**灵感词**：迁移学习、低延迟推理、物体泛化
+**谱系定位**：U1 立感知地基（SC2M）→ U2 立执行内核（I2/I9/I10）→ U3 元层审计与策略件（I12-I15、探针飞轮）→ U4 立感知几何层（VIGIL）→ U5 立基础设施杠杆（W1 FLEET-SERVE / W2 底盘纪律 / W3 几何奖励）→ U6 立纵轴三件套（W4 TWIN-LOOP / W5 EMBED-EXEC / W6 TOOL-API）。本轮三个词合围的，是 U1-U6 唯一没有正面攻坚的**横轴：泛化的内容本身——"未见物品"**，以及为它供血的两条管线：**先验从哪里来（迁移学习）**与**先验何时注入（低延迟推理）**。状态文件谱系已到 U6，故按**第 7 轮深化**处理（延续而非推倒）。
 
 ---
 
-## 1. 本轮联网核查摘要（先核实、再研究 · 2026-12-12）
+## 0. 本轮先做的方向纠偏（避免把预算烧错地方）
+
+**「物体泛化」的误读**：最容易滑向"再收集更多物体的数据"或"上一个大开放词汇模型端到端解决"。纠偏：评测协议下的"未见物品"是**同一协议、同一相机、同一计分方式下的新外观物体**，成败取决于两件被 U1-U6 留白的事——①**先验来源**：新物体的"从哪接近、抓多宽、用哪个家族的工具参数"从哪来；②**注入安全**：先验错了不能击穿 W6 的几何闭环。本轮核查发现，官方生态恰好把 ① 的原料放在台面上而 U1-U6 从未动用：**DiverseManip 多样性语料 + WMA-0 世界模型**（F63/F64）。
+
+**「迁移学习」的误读**：最容易滑向"跨本体大规模预训练"（Open-X / AgiBot / R1 / Z1 / WBT-SMPL 全家桶，org 下共 477 个数据集）。纠偏：U6 的 B17 已证明**接口-数据错配是硬约束**——数据集动作空间的维度与语义必须能映射到评测 API 的 ~21 维，否则容量浪费且学到不可表达行为。本轮给出更锋利的判据：**外部语料的"接口摩擦"才是第一排序键**。以此检验，DiverseManip 是唯一**零摩擦**的迁移源：16 维动作（14 臂关节 + 2 夹爪）**恰好是评测 API 的子空间**（B17 免疫），且头部相机键 `cam_left_high/cam_right_high` **与评测 API 同名**（F45 的映射表对它直接生效）。跨本体语料（R1/Z1）全部降级到观察名单。
+
+**「低延迟推理」的误读**：最容易滑向"量化 / 蒸馏 / 更小的模型"。纠偏：U6 的 W5 已经给出截止期调度 + 三级降级链，把模型做小的边际收益低于引入新风险。本轮指出一个**被 U5/U6 双双漏掉的结构性资源**：chunk 执行语义给了一个保证的调度窗口（K=8@30Hz ≈ 267ms），窗口内**低优先级的"窗口感知"**（开放词汇检测、物体记忆检索、期望验证）可以在不触碰关键路径的情况下跑——低延迟的正解不是把推理做快，而是**把预算从调度松弛里挖出来**。必须诚实的一点（与 U5 命题 F4 联动）：N 端口并发下窗口不是"专属空闲"，只有利用率 u<1 时松弛才存在，所以窗口感知必须是**可饿死的底优先级任务**——赚不到就退回 U6 原路径，永远不伤害评测请求。
+
+**纠偏结论**：本轮的「物体泛化」= **给 W6 几何闭环配检索式先验层（W7 OBJECT-BRIDGE）**；「迁移学习」= **同本体异物体的两阶段课程（DiverseManip → 32 任务），而非跨本体**；「低延迟推理」= **chunk 窗口内的投机感知与期望验证（W5 v2 SPEC-EXEC）**，而非把模型做小。
+
+---
+
+## 1. 本轮联网核查摘要（先核实、再研究 · 检索日期 2026-12-12）
 
 | # | 本轮核实的一手事实 | 来源 |
 |---|---|---|
-| **F38** | **README §5 新增多机评测条款**（对比 U4 轮抓取版本为新段）：评测跨 **N 台测试机器人随机顺序**进行（N 另行公布），每台机器人对应一个固定端口，选手必须暴露 **N 个连续端口（8765 起，端口数恰等于 N）**；给出两种部署方式——每端口独立进程（N 份模型拷贝，重模型显存爆炸）vs **共享单模型自建分发**（官方点名两大风险：**并发**——不同端口可能同时被调用，须避免相互阻塞与延迟膨胀；**状态隔离**——每端口对应独立机器人的独立 episode，reset 与历史状态绝不共享） | github.com/unitreerobotics/unibot_submission README.md §5（本轮重抓全文 diff） |
-| **F41** | **参考实现 `policy/web_policy.py` 源码级事实**：① `PolicyService._on_connection` 中 `route(request)` 是**同步函数直接在 asyncio 事件循环里执行**——`get_action` 计算期间整个事件循环被阻塞，同进程多连接/多请求**完全串行**；② 图像走 **JPEG quality=95 + 4:4:4（subsampling=0）有损压缩**——线上观测与数据集原图存在系统性编码域差；③ 内置 `/healthz` liveness probe（官方可探活）；④ `PolicyService` 单实例单端口，无任何内置共享后端 | raw.githubusercontent.com/.../main/policy/web_policy.py（本轮全文） |
-| F36 | 官网挑战页：32 任务 / **32000 演示样本 / 169 数据小时**；任务卡显示「得分点（满分 100）」即步骤分满分 100；参赛 7 步流程——注册（邮件审批）→提交模型→**预约评测时段**→本地部署→平台自动连接真机→成功率/步骤分自动计算→**实时反映到排行榜** | unibot.unitree.com/challenges.html（本轮） |
-| F37 | 榜单页与运行记录页框架已上线但数据均显示「**即将发布 Coming Soon**」——截至 2026-12-12 **不存在可程序化核实的公开榜单**；首页愿景第 1 条「构建高质量真机数据与**多机评测集群**」 | unibot.unitree.com/{index,leaderboard,runs}.html（本轮） |
-| F39 | HF collection **32 个数据集全名单**（任务名即数据集名，全部 `G1_Dex1_*` 前缀），每任务 ~1k episodes（970–1530），合计 ≈32.7k；collection 更新 2026-09-11，各数据集更新 2026-10-14 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset（本轮） |
-| F40 | 官方 `example_policy.py`：示例堆叠图像 [-10,-5,-2,0]、状态 [-4,-2,0]；示例 `image_resize` 把腕部压到 **128×128**（对 L1 匹配精度不利，我方必须保持 480×640）；示例**未声明 cam_right_high**；`action.pivot` 全零也必发（再证 F25） | raw.githubusercontent.com/.../main/example/example_policy.py（本轮） |
-| F42 | Unitree B2-W 轮足机器狗官网页实锤：「轮足替换变形」「楼梯、斜坡、路障行进」「草地、石板路、碎石路穿越」——轮足方法论 = **运动形态按任务阶段切换**（移动用轮、精细操作停稳）；官网主导航含 UniBot 世界挑战赛入口 | unitree.com/cn/b2-w/（本轮） |
-| F43 | DuckDuckGo/Bing 搜索被反爬拦截；「榜首成功率 <30%」无法程序化核实，**H-0 维持弱先验**（延续 U3-U4 判定） | 本轮抓取失败记录 |
+| **F61** | 官方数据集入口是 HF **collection** `unibot-v1-challenge-dataset`（更新于 9 月 11 日）：恰好 32 个 `G1_Dex1_*` 数据集（HangCup…PourOutMedicine），每任务 969–1.53k episodes——与 F44 的 969–1533 完全吻合；任务名揭示约 **26 类物体、可聚成 6 大操作家族**（见 §3.5）；榜单/运行记录页仍「即将发布 Coming Soon」（**H-0 维持弱先验**）；challenges 页再确认 32 任务 / 32,000 eps / 169 h / 每任务得分点满分 100 | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset + unibot.unitree.com/{challenges,leaderboard}.html |
+| **F62** | unitreerobotics 模型动物园共 **8 个模型**：UnifoLM-WMA-0-Base / -Dual、UnifoLM-VLM-Base（659 dl）、**UnifoLM-VLA-Base（83 dl，即 U6 方案底座）**、UnifoLM-VLA-Libero（49 dl）、UnifoLM-ER-1（280 dl）、UnifoLM-ER-Flow（77 dl）、UnifoLM-WLA-1.0-Base（234 dl） | huggingface.co/api/models?author=unitreerobotics |
+| **F63** | **UnifoLM-WMA-0 官方世界模型-动作框架全开源**（repo 1.2k stars / 153 forks；2025-09-15 发布训练+推理+权重，09-22 发布部署代码）：世界模型双职能 =（a）**仿真引擎**生成交互式合成数据、（b）**策略增强**——与动作头连接、预测未来交互过程优化决策；两个权重：`WMA-0-Base`（Open-X 微调）、`WMA-0-Dual`（5 个 Unitree 数据集上决策+仿真双模式后训）；架构承自 DynamiCrafter（视频扩散）/ Diffusion Policy / ACT / HPT；许可 CC BY-NC-SA 4.0 | github.com/unitreerobotics/unifolm-world-model-action + huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base |
+| **F64** | **DiverseManip 四变体精确规模**（本轮逐个 info.json 实测）：Dual-256² = 525 eps / 413,538 帧（AV1）；Dual-128² = 525 / 413,538（AV1）；Single-256² = 468 / 331,555（AV1）；Single-128² = 468 / 331,555（h264）。合计 **1,986 eps / 1,490,186 帧 @30fps ≈ 13.8 h**；`robot_type=Unitree_G1_Dex1`；**状态/动作 = 16 维（14 臂关节 + 2 夹爪）**；相机键 = `cam_left_high / cam_right_high`（**与评测 API 同名**）；**无腕部相机、无语言字段**；LeRobot v3.0；官方 README 自述"可用于视频生成模型、**世界模型**等下游应用"，引用 Stochastic Adversarial Video Prediction；物体"随机摆放在臂可达域与头部相机视野内"，每 episode ≈20–40 s | 四个 meta/info.json 本轮实测 + 数据卡 |
+| **F65** | **WMA-0 官方真机部署节奏**：server 推理 + robot client，`control_freq 15 Hz`、`action_horizon 16`、`exe_steps 16`、`observation_horizon 2` → 每次调用节奏 ≈ **1.07 s**，比评测协议（30 Hz / K=8 ≈ 267 ms）**松 4 倍** | unifolm-world-model-action README（unitree_deploy/robot_client.py 示例命令行） |
+| **F66** | 提交仓库文件清单与 U6 记录一致（README×2 + example×4 + policy×2 + requirements，tree sha `edd0a1c`）——**无评测细则更新** | api.github.com/repos/unitreerobotics/unibot_submission/git/trees/main |
+| **F67** | **UnifoLM-VLA-Base 模型卡**：UnifoLM-VLA-0（2026 年发布），"在真机验证中**单策略高质量完成 12 类复杂操作任务**"、"文本指令与 2D/3D 空间细节深度整合（空间语义增强，强化几何理解）"；许可 **CC BY-NC-SA 4.0** | huggingface.co/unitreerobotics/UnifoLM-VLA-Base |
 
-**F38+F41 是本轮最重要的核实**：官方把「多机评测」从愿景（F37）写成了**硬性接口条款**（N 端口、并发、状态隔离），而官方参考实现自己**恰好是串行阻塞的**（F41①）——照抄模板部署的选手在 N 机并发评测时延迟会 N 倍放大，直接撞上 F23「延迟及其变异性」可信度指标。这是一个官方亲手埋给全体选手的结构性坎。
+F36-F60 继承（本轮复验：官网三页、提交仓库、榜单状态均无变化）。**本轮最重要的三个事实**：**F64**（DiverseManip = 唯一零接口摩擦的官方多样性语料，官方自定位为世界模型语料）、**F63**（官方世界模型开源且给出双职能定位——"VLA / World Model / 混合"的架构维度第一次有了官方抓手）、**F65**（官方世界模型自己的真机节奏是 1.07 s/调用 → **世界模型进不了 267 ms 关键路径，只能进窗口或离线**——这是低延迟维度的官方反证）。
 
 ---
 
 ## 2. 三个灵感词的交叉分析（直觉与动机）
 
-**词 1「多机评测」（本轮主轴）**。F38 把它变成接口工程问题：N 未知、并发活跃、端口数必须恰等 N。三种部署姿态的真实代价：
+### 2.1 「物体泛化」：从"家族图谱"到先验注入
 
-- **A 照抄参考实现**（单进程串行）：N 机同时评测时，第 i 个到达的请求要等前 (i-1) 个算完——p99 延迟 ≈ N·τ_infer。N=8、τ=100ms → **800ms**，F23 延迟指标崩盘，且延迟方差随机器人相位漂移剧烈震荡（「延迟及其变异性」双双恶化）；
-- **B 每端口 N 份模型**（官方推荐的「最稳健」）：延迟最好，但显存 ×N。UnifoLM-VLA-Base 级模型 bf16 数 GB 到数十 GB，N=8 时单卡 80GB 大概率放不下；N 未公布 → 显存规划盲目；
-- **C 共享单模型 + 合批后端**（本轮提案 FLEET-SERVE）：一份权重，N 个轻量端口，请求进**微批窗口合批**、单次前向算 B 个 episode。代价是每请求多一个 ≤15ms 的窗口延迟，换来：显存 1/N、延迟**恒定平稳**（不再随相位震荡）、GPU 利用率喂饱 U4 的 APW 扫描。
+F61 的 32 个任务名本身就是官方给出的**物体家族图谱**。按操作模式聚类（细节见产物区 §2 R4）：
 
-关键洞察：合批的第一收益不是「更快」，而是「**更稳**」——串行队列的延迟在 τ 到 N·τ 之间随相位漂移，合批后每请求延迟恒为 τ_win+τ_batch(B)，方差坍缩。F23 的可信度评分恰恰同时看「延迟水平」与「变异性」——**合批把 F23 从防御对象变成得分项**。这是纯工程、零模型风险、且所有重模型选手都绕不开的一关。
+| 家族 | 成员任务（32 中） | 共享的操作模式 |
+|---|---|---|
+| 杯/碗/盘类 | HangCup, StackBowls, StoreCups, PaperCupStacking, ArrangePlates（5） | 堆叠、收纳、悬挂——圆柱/回转体抓取 |
+| 线缆/连接器 | PlugCharger, PlugInEthernet, DisconnectEthernet（3） | 插拔——对准 + 小力推进 |
+| 文具/桌面收纳 | OrganizePencilCase, OrganizeStationery, OrganizeBookshelf, OrganizeTools, ToolboxStorage, ColorArrangement, SpellRobot, ArrangeTestTubes（8） | 逐件拾取-归位——精密小物体 |
+| 包装/装箱 | PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PickOutBatteries（6） | 装入容器——容器口对准 |
+| 食品/果实 | FruitCollection, FruitSorting, PourOutMedicine, SyringeWaterTransfer（4） | 分拣、倾倒——易滚动物体 |
+| 柔性/杂项 | FoldTowel, ZipUp, RemovePinnedNote, PlacePhotoFrame, Unlock, ConveyorSorting（6） | 柔性体/特殊交互 |
 
-**词 2「轮足机器人」**。F42 佐证轮足的本质方法论：**形态切换服务任务阶段**——移动阶段用轮（快、糙、无所谓精度），操作阶段停稳（慢、精、不移动）。G1 没有轮，但 F32/F40 反复出现一条被所有选手当噪声的通道：`lower_body[15]` + `action.pivot[7]`——这就是 G1 的「底盘」。U4 已有 pivot_3..5 ↔ `action_d435`（主动扫视）假设（I12 待确认）。轮足灵感给出的增量是一条**纪律**而非新动作：
+这条图谱给出物体泛化的**分层策略**：未见物品若落入已知家族（如"一个没见过的保温杯"落入杯类），先验几乎可以整族继承（接近向量、抓取宽度分布、工具参数）；若是全新家族（如"一把吉他"），W6 的几何闭环兜底（锚点测得的几何不依赖外观）。**策略层要做的只是：判断物体落在哪个家族 + 把该家族的工具参数分布取出来**。这正是检索式迁移的形态——而且判断与取出都可以离线建库、在线毫秒级完成。
 
-- **底盘-操作分时**：EXEC 态底盘冻结（pivot 不主动改动），MAP/RECON 态才允许底盘动作，且底盘动作必须落在专家 pivot 分位包络内（与 I14 指纹防御同构）；
-- **更尖锐的推论（F40 反推）**：官方示例发**全零 pivot**。若数据集专家的 pivot 非零，发零本身就是一个**分布外动作**——32 项任务里凡是专家用身体配平/移动/扫视的任务，全零 pivot 都在系统性对抗专家意图。我方 pivot 策略 = 在 I12 语义确认前**模仿专家**（数据集 pivot 分布的 chunk 级统计量替换零），零发明、零风险，却是从「照抄示例」到「读懂数据」的分水岭。
+必须清醒：评测的"未见物品"有两种可能口径——**同类异实例**（新杯子）或**异类新物体**（新家族）。前者检索收益大，后者只能靠家族间的"形状-affordance"泛化与几何兜底。这是 B20，唯一能收敛它的信息源是 M1 探针在真机提测时记录的物体清单（回灌记忆库）。
 
-**词 3「强化学习训练」**。U2 已立 SPARM+GRPO 主线，本轮不做算法更换（显式剪枝：换 RL 算法是同质化红海），做三个增量：
+### 2.2 「迁移学习」：接口摩擦是第一排序键
 
-1. **几何进奖励（G-in-R，第四条几何通道）**：U4 已把 VIGIL 几何用于动作端（伺服）、观测端（ρ_geo 进度）、决策端（状态机触发），独缺奖励端。SPARM 阶段奖励加米制项 $r^{geo}_t=\beta\max(0, d_{t-1}-d_t)$（EE-锚点 3D 距离缩减量）。动机：视频进度头是学习出来的，可被纹理/外观捷径欺骗（reward hacking 风险 R2），而**米制距离是物理量，骗不了**——几何奖励是进度头的防伪校验码。训练侧零推理负担：32k episodes 离线批算（VGGT 教师可选），评测时不跑；
-2. **伺服参数数据驱动化**：U4 手写的 λ/死区/门控阈值用 CEM 在回放域上自动调优（目标=E-U4.2 判据），把「手艺」变「搜索」；
-3. **回放域并行 RL 的方法论类比**：轮足社区的 IsaacLab 式大规模并行 RL，搬到我们这里 = 32 任务×1k eps 的回放域并行 GRPO——E-U2.1 回放域已建，本轮只是把它的用途从「评测」扩展到「训练」。
+| 通道 | 语料 | 规模 | 接口摩擦 | 判定 |
+|---|---|---|---|---|
+| **T1 库内跨任务** | 32 任务 33k eps | 18.28M 帧 | 0（就是评测分布） | 显式化为"家族级工具参数共享 + F54 指令改写鲁棒"，P1 |
+| **T2 同本体异物体** | **DiverseManip ×4** | 1.49M 帧（+8.2%） | **≈0：16 维 ⊂ 21 维；头相机键同名** | **主通道**：两阶段课程 Stage-A（多样性）→ Stage-B（任务性），P0/P1 |
+| T3 跨本体 | R1_Dex1×5 / Z1×5 / WBT-SMPL×40+ | 大 | 高（动作空间/视角/本体全异，需 HPT 式骨架分离） | 观察名单 P3：仅"视觉 affordance 表征预训练"价值 |
 
-**交汇命题**：三个灵感词在「**评测即约束**」上合流——官方用 N 机并发（F38）定义了基础设施门槛，用 JPEG 编码（F41②）定义了观测域差，用 pivot 通道（F40）定义了底盘接口；我方对策分别对应 W1（合批后端）、W2（底盘纪律）、W3（几何奖励）。三者都不碰模型主干、都有干净降级路径，且互不冲突可并行推进。
+T2 的三个必须直面的缺口（B21）：**无腕部视角**（腕部流只能靠 Stage-B 挑战数据 + 模态 dropout 训练）、**无语言字段**（指令条件在 Stage-A 用空串/掩码）、**分辨率 256²/128² 且标定未公开**（价值集中在"外观-affordance 先验"，不在度量几何——度量几何仍归 VIGIL/官方标定 F46）。
+
+### 2.3 「低延迟推理」：chunk 窗口是调度松弛，不是专属空闲
+
+评测协议的结构性事实：一次 `get_action` 返回 K 步，评测端**全部执行完**（≈267ms）才再次调用。U6 的 W5 已把这条链做成截止期调度 + 降级链；本轮补上它没回答的问题——**窗口内的 GPU 时间属于谁？**
+
+- N 端口并发时（F38），窗口内后端本应处理其他端口的请求——窗口松弛 = $1-u$（U5 命题 F4 的利用率）。u→1 时窗口感知会被饿死，因此它必须是**可饿死的底优先级任务**（EDF 队列里 deadline 最低的一档）；
+- 官方反证（F65）：宇树自己的世界模型方案在真机上用 15Hz/16 步 ≈ 1.07 s/调用——**视频扩散世界模型在结构上进不了 267ms 关键路径**。所以 WMA-0 在我方栈里的正确位置只有两个：**离线**（TWIN-LOOP 生成档的反事实引擎）与**窗口内**（非关键路径的期望验证，且只能用轻量前向，不能整卷视频扩散）。
+
+由此 W5 升级为 **SPEC-EXEC v2**：窗口内跑三类"赚到的"计算——①下一决策的**昂贵感知**（开放词汇检测、物体记忆检索——为 W7 供弹药）；②**期望验证**：对下一 chunk 隐含的状态假设（目标仍在视野/物体仍在夹爪/容器未移动）做廉价检查，失败则**提前**触发重推理，而不是等回调后走 L1 盲复用；③观测预编码（JPEG 解码/resize 提前做）。三者全部可丢，丢了对系统只有"回到 U6 水平"的代价。
+
+### 2.4 交汇命题：**"检索先验 × 窗口预算 × 几何闭环" = OBJECT-BRIDGE**
+
+三个词不是并列，而是一条供能链：
+
+- **物体泛化**定义目标：把"未见物品"从纯几何兜底升级为"家族先验 + 几何兜底"；
+- **迁移学习**供先验：DiverseManip（异物体）+ 32 任务库内（异任务）共同建**物体记忆库**，记忆的内容不是外观特征本身，而是**专家与该类物体交互的工具参数分布**（接近向量、抓宽、节奏）——迁移发生在**工具参数空间**，这是与 U6 W6 的关键耦合，也是与通用"检索增强操作"（RACER/RAM 一类工作）的差异点：**检索偏差被几何闭环兜底，错了不致命**；
+- **低延迟推理**给时间：检索（DINOv2 嵌入 + FAISS，毫秒级）与开放词汇检测放窗口内跑，关键路径只留"查缓存 + 决策 + 组包"。
+
+没有迁移，泛化只剩几何；没有窗口预算，检索进不了关键路径就只能砍精度；没有 W6 的闭环，检索错误会放大成执行错误。三者缺一，这条链不成立。
 
 ---
 
-## 3. 本轮关键结构性发现
+## 3. 本轮关键结构性发现（带数字）
 
-1. **参考实现的串行陷阱（F41①）**：官方模板在事件循环里同步执行 `get_action`——这不仅是多端口问题，**单端口**长推理也会阻塞 keepalive/后续请求处理。我方实现必须：推理进独立进程/线程池（`run_in_executor` 或子进程+队列），事件循环只做收发。这是 M1 探针之外又一个「模板不能照抄」的实证。
-2. **JPEG 编码域差（F41②）**：线上观测 = JPEG q95/4:4:4 压缩后的图像，数据集 = 原图。影响链：VLA 输入域差（训练加 JPEG 增广即可）；VIGIL 立体匹配亚像素精度（块效应 8×8、q95 高质量，估计影响 0.1-0.3px 视差 → L0 的 8mm@0.6m 预算可能退到 ~10mm 级，**待 E-U5.5 实测**）；L1 特征匹配对压缩相对鲁棒（描述子常识，待实测确认）。**这是 U4 误差预算表没有的隐藏项**——免费的真实域差模拟器：增广管线里加一个 JPEG 往返算子，比拍脑袋的光照增广更贴近评测真分布。
-3. **榜单未出，瓶颈从条款反推**（F37/F43）：无头部方案可分析；但 F38 的 N 端口并发条款本身就是官方替我们标注的结构性瓶颈——重模型选手（显存放不下 N 份）与轻选手（不会写并发后端）都会在这里丢分。
+1. **官方生态把"世界模型路线"的原料放在了台面上而无人认领**（F63/F64）：WMA-0 权重 + 训练/推理/部署全开源 + DiverseManip 官方自述"世界模型语料"——用户提示词里"VLA / World Model / 混合"的架构维度，第一次有了**官方背书的抓手**。榜单未开（F61），没有证据表明头部方案在用——差异化窗口存在。
+2. **DiverseManip 是唯一零接口摩擦的外部语料**（F64 vs B17）：16 维动作 ⊂ 评测 ~21 维、头相机键与评测 API 同名、LeRobot v3.0 同构——B17 的"接口-数据错配"对它**自动免疫**；它是本轮之前 U1-U6 从未盘点过的资产。
+3. **迁移收益的边界被数据本身划定了**（F64）：无腕部视角、无语言字段 → T2 只覆盖"头部视角下的物体外观-affordance 先验"；腕部与指令侧必须由挑战数据自供。收益不能外溢到没数据的地方。
+4. **官方世界模型的真机节奏（F65：1.07 s/调用）反证了它在评测协议（267ms/调用）里进不了关键路径** → "混合架构"的正确形态不是"WM 在环推理"，而是 **WM 离线（生成反事实）+ WM 轻量前向在窗口（期望验证）**——这把一个时髦问题钉死成了工程问题。
+5. **chunk 窗口的算力松弛可量化**：以 E-U6.1 的预算口径，u = N·τ̄_B/T_call；若 N=8、τ̄_B≈17ms → u≈0.51，松弛≈0.49 GPU·s/s；窗口感知的预算需求 = 每 T_call 至多一次全流程（DINOv2 嵌入 10–30ms + FAISS 1–5ms + 期望检查 ≤5ms ≈ ≤40ms），占松弛的 ~8%——**账算得过来**，但必须以实测复算（E-U7.4）。
+6. **物体家族图谱是官方任务名的免费赠送**（F61）：32 任务聚成 6 家族；"未见物品落入已知家族"的先验概率可以在 33k eps 内用 leave-one-task-out 实测（E-U7.1），把 B20 从猜测变成数字。
 
 ---
 
@@ -711,53 +443,58 @@ $\theta_{servo}=\{\lambda,\delta,w_{decay},\text{门控阈}\}$（U4 手写 → �
 
 | 组件 | 本轮修改 |
 |---|---|
-| **I1/I9 接口层** | **新增 W1 FLEET-SERVE**：N 端口轻量 WS 端点 + 共享推理后端（微批合批）+ per-port EpisodeState 隔离 + supervisor 故障隔离 + /healthz 对齐；事件循环与推理解耦（F41① 修复） |
-| I4 伺服 | λ/死区/门控由 W3-CEM 自动调参取代手写（回放域优化，E-U4.2 升级为自动搜索） |
-| I10 SPARM | **G-in-R**：奖励加 $r^{geo}$ 项（米制锚点距离缩减），离线管线从 32k episodes 批算几何真值 |
-| I11 CIDE/增广 | 增广管线新增 **JPEG q95/4:4:4 往返算子**（F41② 仿真评测域）；多机自标定扰动采样（N 机器外参分布先验） |
-| I12 pivot 挖掘 | 升级为 W2：语义确认前 pivot 通道「专家统计量模仿」（替换官方示例的全零）；确认后解锁 RECON 主动扫视 |
-| V3 状态机 | 新增底盘分时纪律（EXEC 冻结 / MAP·RECON 允许专家包络内底盘动作） |
-| I13 探针 | M1 新增：并发探活（模拟 N 端口同时握手）、/healthz 行为确认、JPEG 域差量化 |
-| I14 指纹 | pivot 模仿策略纳入指纹库重建范围（与 U4 伺服联合分布同思路） |
-
-**不修改**：I2/I5/I6/I8/I15、VIGIL V1/V2 几何主体、GRPO/蒸馏主线（W3 只是给它们加奖励项与调参手段）。
+| **新增 W7 OBJECT-BRIDGE** | 物体记忆库（DiverseManip + 32 任务共建）+ 家族级工具参数先验 + 检索注入（W6 工具参数初始化）+ 几何闭环兜底 |
+| **W5 EMBED-EXEC → v2 SPEC-EXEC** | 继承 U6 全部；新增窗口感知流水线（底优先级 EDF 档）+ 期望验证器 + "期望失败→提前重推理"新降级级 L0.5（插在 L0 与 L1 之间） |
+| **W4 TWIN-LOOP → v2** | 继承三层；新增**生成档（P2）**：WMA-0 仿真模式做未见物体反事实 episodes（先修域：256²→我方 480×640 域差未验，kill criteria 见产物区 §7 E-U7.5） |
+| **W6 TOOL-API** | 工具参数初始化接入检索先验：`servo_to` 的接近向量、`grasp` 的目标开度、节奏预算，全部由"家族先验 + 几何实测"两者融合，**几何实测永远有否决权** |
+| **W2 底盘纪律 / VIGIL / W3** | 不变；VIGIL 承接"家族先验给出的候选锚点排序" |
+| **U2 I2 进度估计** | 新增第三通道："检索置信度"（物体落入已知家族的置信）作为进度预测与工具切换的特征 |
+| **M1 探针协议** | 新增：每次真机提测**记录出现的物体清单**（腕部/头部裁剪 + 嵌入入库）→ 记忆库随提测轮次增长，直接收敛 B20 |
+| **U1 L5 数据杠杆** | 升级为**两阶段课程**：Stage-A DiverseManip（1.49M 帧，多样性）→ Stage-B 32 任务（18.28M 帧，任务性）→（可选）Stage-C 指令改写扩增（F54） |
 
 ---
 
-## 5. 瓶颈假设更新（H-2 v5）
+## 5. 瓶颈假设更新（H-2 v7）
 
 | 编号 | 更新 |
 |---|---|
-| **B6 延迟可信度（扩展）** | 新维度：**并发延迟膨胀**（F38+ F41①）——N 机评测下串行实现 p99≈N·τ；W1 构造性消除 |
-| **B14（新）接口编码域差** | 线上 JPEG q95/4:4:4 vs 数据集原图（F41②）——影响 VLA 输入与 VIGIL 亚像素精度两条链；增广+实测双管齐下 |
-| **B15（新）底盘通道分布外风险** | 官方示例全零 pivot 若偏离专家分布（F40），在身体配平类任务上系统性扣分；W2 专家模仿消除 |
-| B13 深度歧义 | 维持 U4（VIGIL 3D 锚点伺服主攻） |
-| B1/B2/B4 | 维持 U4（VIGIL 三级打击） |
-| B3/B5/B7-B12 | 维持 U3-U4 |
+| **B20（新）** | 评测"未见物品"的口径未知（同类异实例 vs 异类新物体）→ 检索先验的命中率不可先验断言；用 E-U7.1（leave-one-task-out）给出下界，M1 探针回灌给出真值 |
+| **B21（新）** | DiverseManip 域差：无腕部视角 / 无语言 / 物体随机摆放（专家在随机位形下的策略可能与固定布局不同）/ 256² 低分辨率 / 标定未公开 → 两阶段课程 + 模态 dropout 化解，E-U7.3 消融验证 |
+| **B22（新）** | WMA-0 在我方相机域（480×640 立体标定域）的保真度未知（其训练域是 256²/128² 头部双目）→ 生成档只做 P2，带 kill criteria |
+| **B23（新）** | 窗口感知与评测请求争抢 GPU：u 高时窗口任务被饿死 → 底优先级 EDF + 饿死率统计（E-U7.4），饿死时退回 U6 路径 |
+| **B17（修正）** | DiverseManip 提供了"免错配"子空间（16⊂21），但主语料 50 维错配问题本身不变 |
+| B16/B18/B19/B14/B13 | 维持 U6（pivot 语义确证 / 评测机硬件未知 / 回放秩相关未验 / 色度不对称 / 深度歧义缓解） |
+| B1-B12 | 维持 U1-U5 |
 
 ---
 
-## 6. 剪枝与留枝（U5 版）
+## 6. 剪枝与留枝（U7 版）
 
-- **新增 W1（FLEET-SERVE 并发后端）/ W2（底盘-操作分时纪律）/ W3（G-in-R 几何奖励 + CEM 调参）**；W1 定 P0（提测前必须完成，否则 N 机评测本身会失分）、W2 P1、W3 P1（随 GRPO 微调窗口）；
-- **显式剪枝**：①低层 RL 控制器（步态/全身 RL）——接口在动作语义层收 joint/ee/pivot 目标，低层控制在评测端黑盒执行，选手 RL 无处插入，灵感词不盲从；②换 RL 算法（PPO→别的什么）——同质化红海、且无回放域增益证据；③VGGT 在线化——维持 U4 剪枝（APW 预算不符）；
-- **降格**：U4 VIGIL 的工程投入限制继续有效（M1 探针前不进在线集成）；本轮 W1 是**例外**——它不依赖任何未验证假设（N 端口是官方白纸黑字），可立即开工；
-- 其余组件维持 U4 定位。
-
----
-
-## 7. U6 轮待办
-
-1. **W1 FLEET-SERVE 原型与 E-U5.1 并发压测**（本轮后立即可启动：本地 N 端口模拟 + 回放观测流）；
-2. E-U5.5 JPEG 域差量化（与 E-U4.1 测距实测同批做：同一批锚点测量，原图 vs JPEG 往返对比）；
-3. E-U4.1 测距误差实测（U4 待办继承，叠加 F40 修正：腕部保持 480×640）；
-4. I12 pivot 语义反推 + W2 专家 pivot 统计量提取（32 任务全名单已到手，F39）；
-5. W3 离线几何真值管线（32k episodes 批算锚点距离序列）与 CEM 调参实验；
-6. F17-F20 复核与 I10/I9 参数校准（继承）；M1 探针执行（继承，新增并发探活项）。
+- **新增留枝**：W7 OBJECT-BRIDGE（P0/P1，检索注入子项可独立上线）；W5 v2 SPEC-EXEC（P0，窗口感知 + 期望验证）；W4 v2 生成档（P2，带 kill criteria）；T2 两阶段课程（P0/P1）；T1 家族级共享显式化（P1）。
+- **显式剪枝**：
+  1. **跨本体动作级迁移**（R1/Z1/WBT-SMPL 的动作克隆）——接口摩擦高、B17 同样适用、收益被 T2 覆盖；
+  2. **从零自训世界模型**——WMA-0 权重 + 全栈开源，自训是纯浪费（继承 U3"不自研架构"的剪枝精神）；
+  3. **世界模型在关键路径推理**——F65 官方节奏反证不可行；只允许离线/窗口两个位置；
+  4. **端到端开放词汇 6D 位姿估计替换 VIGIL**——度量精度仍靠官方标定（F46）+ 双目几何，开放词汇只负责"检测与家族分类"，不负责度量；
+  5. **大规模指令 LLM 扩增**——F54 每任务已有 5 条同义改写，评测单串的鲁棒性主要靠"指令弱条件 + 视觉几何主判据"（U6 已定），扩增量边际收益低；
+  6. **量化/蒸馏优先的低延迟路线**——窗口调度优先，模型压缩留给提测前最后一周。
+- **维持剪枝**：通用物理仿真器、VLA 上本体、50 维动作头、指令精确解析、换 RL 算法（U5-U6 已剪）。
 
 ---
 
-## 8. U5 一句话押注
+## 7. U8 轮待办（合并 U6 §7 未完成项 + 本轮新增）
 
-**本轮最值得押注的是 W1 FLEET-SERVE：官方 README（F38）白纸黑字要求 N 台机器人并发评测、端口数恰等于 N，而官方参考实现（F41①）自己就是事件循环里同步串行的——这个「官方埋的坎」让照抄模板的重模型选手在并发评测日必然延迟爆炸、轻选手显存爆仓，而一份权重 + N 个轻端口 + 15ms 微批合批的后端，用纯工程手段（不碰模型、不碰训练、零未验证假设）同时拿到显存 1/N、延迟恒定平稳（把 F23 从防御对象变成得分项）、GPU 余量喂饱 U4 的 APW 扫描三重收益——它是本轮唯一「确定性来自官方条款本身」的杠杆。**
+1. **U6 结转**：TWIN-LOOP 骨架（像素/协议/回放三层）；E-U6.1/E-U6.9 压测与 WCET；TOOL-API v1（look_at 自检 + 判据校准）；增益跨任务复验（E-U6.8）；E-U6.3 双侧像素域实验；F17-F20 复核；W1+W5 合并实现；
+2. **物体记忆库 v0**：build_object_memory 管线（episode → 物体切片 → DINOv2 嵌入 → 工具参数统计入库）；选型实测（DINOv2 变体 + FAISS 索引在目标 GPU 上的延迟）；
+3. **E-U7.1 leave-one-task-out 检索评测**：家族命中率、top-k 参数误差、B20 下界数字；
+4. **Stage-A 训练**：DiverseManip 预训练跑通（模态 dropout：腕部/语言），产出 Stage-A 权重 → E-U7.2 对比单阶段；
+5. **SPEC-EXEC 原型**：窗口感知调度档 + 期望验证器 + L0.5；E-U7.4 压测（含人为干扰注入的重触发率）；
+6. **WMA-0 生成档可行性预研**（P2）：权重下载 + 仿真模式在我方一帧观测上的 rollout 保真度（E-U7.5，kill criteria 先行）；
+7. **M1 探针增项**：真机物体清单记录协议 + 记忆库回灌流程。
+
+---
+
+## 8. U7 一句话押注
+
+**本轮最值得押注的是 W7 OBJECT-BRIDGE 的「检索式工具参数先验」：官方 collection 的 32 个任务名免费送出了 6 大物体家族图谱，DiverseManip（1,986 eps / 149 万帧）是官方语料中唯一零接口摩擦的多样性源——16 维动作恰好是评测 21 维的子空间、头相机键与评测 API 同名、官方自定位为世界模型语料——它给"未见物品"提供了先验来源，W6 的几何闭环给错检索兜了底，SPEC-EXEC 的窗口预算给在线检索腾出了时间；迁移学习供先验、低延迟推理供时间、物体泛化定目标，三重官方事实（家族图谱 / DiverseManip 兼容性 / chunk 窗口语义）同时支撑，且不依赖任何未验证假设——这是谱系中第一个"官方已铺好路但榜单无人认领"的内容层杠杆。**
 <!-- IDEA:END -->
