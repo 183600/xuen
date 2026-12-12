@@ -4,617 +4,324 @@
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# U8 轮产物区：UniBot 参赛创新点清单 v8
+# U9 轮产物区：UniBot 参赛创新点清单 v9
 
-## 0. 方案概览 v8
+## 0. 方案概览 v9
 
-### 名称：**PROGRESS-UNIBOT v8 · LEDGER-MVP**
+### 名称：**PROGRESS-UNIBOT v9 · LEDGER-REHEARSE**
 
-主干不变：UnifoLM-VLA-Base 底座（F67）+ U2 执行内核 + U3 策略件 + U4 VIGIL 感知几何层 + U5 W1 FLEET-SERVE + U6 纵轴三件套（W4 TWIN-LOOP / W5 EMBED-EXEC / W6 TOOL-API）+ U7 W7 OBJECT-BRIDGE / T2 两阶段课程。杠杆由十三升为**十六**（净增 3、剪 1）：
+主干不变：UnifoLM-VLA-Base 底座（F80）+ U2 执行内核 + U3 策略件 + U4 VIGIL + U5 W1 FLEET-SERVE + U6 纵轴三件套 + U7 横轴先验 + U8 语义状态与交付层（W8 RUBRIC-LEDGER / W9 MVP-SLICE）。杠杆由十六升为**十八**（净增 2，剪 0——本轮剪枝对象全部是"从未立项的诱惑"，不伤存量）：
 
 | 杠杆 | 名称 | 状态 | 一句话 |
 |---|---|---|---|
-| L1-L7 | 标注 / 接口 / 现场 / 奖励 / 数据 / 策略 / 感知几何 | 继承 | U1-U4 定义 |
-| L8 | W1 FLEET-SERVE | U5-U7 继承 | 一份权重 + N 端口 + EDF 微批 + **每端口上下文槽与回退缓存** |
-| L8' | W2 底盘纪律 | **U8 精修** | 底盘/腰/站姿为常量（F75），全部动作预算投入双臂；angle_z 留作偏航微调 |
-| L9 | W4 TWIN-LOOP | **U8 改造** | 回放指标升级为**得分点级部分分**；**生成档剪掉**，新增 ATTR-CF 外观反事实增广 |
-| L10 | W5 EMBED-EXEC → **SPEC-EXEC v2** | **U8 改造** | 窗口预算改为承载"证据复核 + 跨模态互证 + 扰动检测"，L0.5 触发源扩展为上下文残差 |
-| L11 | W6 TOOL-API | **U8 扩展** | 新增 `place_at_slot` / `open_close` / `revert_check`；夹爪尺度写死 close=0.0、open≈4.5–5.5 |
-| L12 | W7 OBJECT-BRIDGE | **U8 双轨** | 家族+属性条件先验；形状用 DINOv2、颜色属性用 CLIP/VLM-Base |
-| L13 | T2 两阶段迁移课程 | 继承 | DiverseManip → 32 任务 |
-| **L14** | **W8 RUBRIC-LEDGER（上下文理解）** | **新增 P0/P1** | 任务卡路由表 + 得分点程序 + **可撤销证据账本** + 上下文残差 |
-| **L15** | **W9 MVP-SLICE（最小可行产品）** | **新增 P0** | 特性开关矩阵 + G0–G5 验收门 + **异常防火墙** + 静态模态声明预算 |
-| **L16** | **ATTR-CF 外观反事实增广 + 步骤级弱监督** | **新增 P1** | 对齐官方"颜色/材质替换"扰动分布；用夹爪事件切分 94 类得分点段 |
+| L1-L7 | 标注/接口/现场/奖励/数据/策略/感知几何 | 继承 | U1-U4 定义 |
+| L8 | W1 FLEET-SERVE | 继承 | 一份权重 + N 端口 + 每端口上下文槽与回退缓存 |
+| L8' | W2 底盘纪律 | 继承 | 底盘常量化（F75），动作预算全投双臂 |
+| L9 | W4 TWIN-LOOP | **U9 接线** | 回放指标 ↔ 孪生自动裁判 ↔ 真机探针三层同口径 |
+| L10 | W5 SPEC-EXEC v2 | 继承 | 窗口承载证据复核/互证/扰动检测 |
+| L11 | W6 TOOL-API | **U9 扩充** | 吸收 RobotSkills 技能卡先验（fold 七阶段/双手拿放/颜色-数字排序）+ 扩容数据挖掘的铰链参数 |
+| L12 | W7 OBJECT-BRIDGE | 继承 | 家族+属性条件先验；形状 DINOv2 / 属性 CLIP-or-Qwen2.5-VL |
+| L13 | T2 两阶段课程 | **U9 扩容** | Stage-B 语料加入 DEX1-EXPAND（149 集 → 残差族映射采样） |
+| L14 | W8 RUBRIC-LEDGER | 继承 P0 | 得分点程序 + 可撤销证据账本；编译阶段由 L18 承接 |
+| L15 | W9 MVP-SLICE | 继承 P0 | 特性开关 + G0-G5 验收门 + 异常防火墙 + 模态声明预算；**G2/G5 孪生化** |
+| L16 | ATTR-CF + GEO-JITTER + 步骤级弱监督 | **U9 扩轴** | 外观轴（U8）+ **几何轴（新）**：对齐官方扰动分布 |
+| **L17** | **W10 REHEARSE-TWIN（Gazebo→评测孪生）** | **新增 P1** | 三层评测金字塔 + 场景 DSL + 真值裁判 + 引擎抽象（Isaac Lab/MuJoCo/Gazebo 可换） |
+| **L18** | **W11 LLM-COMPILE（大语言模型→离线编译）** | **新增 P0** | rubric 双门编译 + 指令增广 + Qwen2.5-VL 嵌入底座 + M1 日志离线审计 |
 
-**优先级**：W8 路由表+步骤程序 = P0（纯离线、零风险、决定其余一切）；W9 MVP-SLICE 与异常防火墙 = P0（纯工程、确定性收益）；证据账本 = P1（依赖 E-U8.3 标签质量）；ATTR-CF = P1；W7 双轨编码器 = P1；W4 生成档 = **已剪**。
+**优先级**：P0 = W8 路由表/步骤程序（经 W11 编译）→ W9 异常防火墙与模态声明 → DEX1-EXPAND 快照与筛选（E-U9.2）→ E-U8.4 协议自检；P1 = W10 孪生 v0、GEO-JITTER、步骤头、属性/指令嵌入选型、RobotSkills 先验接入。
 
-**本轮方向纠偏**：上下文理解 = 把官方得分点当作可执行程序（查表 + 证据核对），不是"更大的语言模型"；多模态交互 = 一次性静态声明下的带宽/延迟预算 + 跨模态互证做扰动检测，不是"再加模态"；最小可行产品 = 以"得分地板"（G-only 580 分 / G+P 2270 分）倒推的最小可信切片 + 逐门验收，不是"先把 13 根杠杆做完"。
+**本轮方向纠偏（一句话版）**：LLM 只当离线编译器/增广器/嵌入/审计（协议禁止在线，F72/F73）；仿真只当评测回归孪生（不训策略、不练视觉）；sim2real 只当三层金字塔 + 定向增广 + 数据扩容（不做域随机化 RL）。
 
 ---
 
-## 1. 事实卡 v8
+## 1. 事实卡 v9
 
-### 1.1 本轮新核实（F68-F78，检索日期 2026-12-12）
+### 1.1 本轮新核实（F79-F87，检索日期 2026-12-12）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| **F68** | 官方**逐任务评分细则公开**：`tasks_v2/<slug>/info.json?v=2026-07` 含 `task_id` / `difficulty` / `scoring_points`（逐条含分值）/ `score_steps`（结构化）/ `generalization` / 5 个示例 episode 与视频；站点脚本注明得分点分值"authoritative, sourced from the official task spreadsheet"；32 任务已全部抓取冻结 | unibot.unitree.com/challenges.html（内联 `TASKS` 与 `tasks_v2/` 路径）+ 32 份 `tasks_v2/*/info.json` |
-| **F69** | **得分点结构**：2 步×11（50/50）、3 步×14（30/30/40）、4 步×5（25×4）、5 步×2（20×5）；合计 **94 个得分点 / 3200 分**；难度 Easy 12 / Medium 12 / Hard 8；**仅完成首步得分点即 1135 分（35.5/任务）** | 同 F68 的 32 份 info.json |
-| **F70** | **每任务泛化注记（官方口径）**：`unseen_object_3` 22 个任务有，内容以"换颜色/款式/材质/品类"为主（"缺少红色杯子和塑料架子""没有其他积木 只有塑料积木""除了塑料类型""不同的网线跟端口"…）；`human_1_note`/`human_4_note` 27 个任务有，内容多为**移动物体**或**撤销已完成动作**（"将叠完的毛巾翻开""笔盒合上之后手动打开""盖上箱子盖移开""叠了第二个之后拿下第二个""中途把锁拿走""把插头拔起""放回传送带起点"）；T31/T32 无 generalization 字段；unseen_1/2、human_2/3 未公开 | 同 F68 |
-| **F71** | HF `meta/tasks.parquet` 的 `task` 字段 = **5 条同义改写以 `@` 拼接**；32×5 = **160 条英文指令串**；官网另有 32 条中文简述。指令结构含属性（颜色/大小/类别）、计数（all/each/水果1）、顺序（right to left、red-green-blue）、地标（marked spot）、工具（syringe/key）、多阶段（then） | huggingface.co/datasets/unitreerobotics/G1_Dex1_*/resolve/main/meta/tasks.parquet（实测 14 任务）+ F68 |
-| **F72** | **评测接口全量规格**：观测 = 4 路 480×640 RGB + `left_arm[7]/right_arm[7]` + 左右 `ee_pose_gripper_base[6]` + 左右 `gripper[1]` + `lower_body[15]` + `language`；`obs_delta_indices` 同时决定"传哪些键"与"堆叠深度"，offset ≤0 严格递增，历史不足用第一帧补齐；`language` 必须恰 `[0]`；动作 = **23 维**（7+7+1+1+7），shape 恰为 `(T_a, dim)`、dtype `float32`、缺键/多键均报错、`meta.token` 每步校验 | github.com/unitreerobotics/unibot_submission README §2/§3 + example/example_env.py + policy/web_policy.py |
-| **F73** | **传输与容错**：websocket+msgpack；图像 **JPEG q=95 4:4:4**（每帧一个 blob），非图像数组走原始 buffer；**服务端异常 → 回传 traceback 文本帧并关闭连接**（端口失联）；N 机器人对应 **N 连续端口 8765…8765+N−1**，共享后端须并发安全 + **每端口状态隔离**；§6 明确"每步响应延迟及其波动、动作统计规律性"会被记录并**可能与成绩并列展示** | policy/web_policy.py（`_DEFAULT_JPEG_QUALITY=95`、`_is_image`、`PolicyService._on_connection` 异常分支）+ README §5/§6 |
-| **F74** | **数据侧特权模态清单**：挑战集 37 个 feature 中，评测**不提供**的有 `state_d435`、`state_torso`、`waist_state_joint`、双腿、`recomputed_ee_valid`、EE-pose-in-torso、`action_torso/action_d435/base_command/gripper_controls` 等；相机键需改名：数据集 `head_stereo_left/right`、`wrist_left/right` → 评测 `cam_left_high/right_high`、`cam_left_wrist/right_wrist` | G1_Dex1_HangCup `meta/info.json` + 数据卡 README |
-| **F75** | **数据统计常量**：`action.left_gripper ∈ [0.01,4.5]`（mean 4.462, std 0.229）；`action.pivot` mean `[0,0,0,0,0.15,0,0.738]`、std `[0,0,0.0072,0,0.0003,0,0.0064]`、angle_z∈[−0.8,0.8]、height∈[0.654,0.74]；`action.lower_body` 15 维均值 `[-0.39,-0.01,-0.022,0.65,-0.263,0.011, -0.402,-0.069,0.003,0.637,-0.255,0.067, -0.006,-0.009,0.162]`；EE-pose(base) x∈[0.164,0.412], y∈[−0.055,0.375], z∈[0.052,0.303] | G1_Dex1_HangCup `meta/stats.json` |
-| **F76** | 榜单/运行记录仍"即将发布 Coming Soon"；首页愿景："单模型多任务"（通才模型赛道）、"跨任务、跨物品、抗干扰" | unibot.unitree.com/{leaderboard,runs,index,challenges}.html |
-| **F77** | 数据/模型/提交面无变化：32 个数据集 item `lastModified` 均为 **2026-10-14**（U7 记录的 9-11 是集合首版时间，10-14 有批量更新）；模型仍 8 个；提交仓库 tree sha 仍 `edd0a1c` | huggingface.co/api/collections/...、api/models?author=unitreerobotics、api.github.com/.../trees/main |
-| **F78** | 数据卡：**头部相机是已校正立体对**（"Head stereo cameras (rectified)"）；Dex1 夹爪行程 5.5→0.0（开→闭），右夹爪观测 min 到 −0.19（轻微过冲） | G1_Dex1_HangCup README.md + stats.json |
+| **F79** | 榜单/runs 仍 Coming Soon；提交仓库 2 commits（pushed 2026-08-21）、**issues 全空**、7★/6 forks；无任何第三方方案/榜单解读 → 榜单头部分析不可执行，以资产深挖替代 | unibot.unitree.com 四页 + api.github.com/repos/unitreerobotics/unibot_submission{,/issues} |
+| **F80** | 模型身份：**UnifoLM-VLM-Base = Qwen2.5-VL**（`qwen2_5_vl`，4 分片，下载 649）；ER-1/ER-Flow = **Qwen3-VL**（279/75）；VLA-Base 卡片"UnifoLM-VLA-0"：单策略 12 类任务、文本+2D/3D 空间语义继续预训练、config.yaml+pytorch_model.pt+dataset_statistics.json、**CC BY-NC-SA 4.0**；WLA-1.0-Base（Apache-2.0，带 tokenizer）；WMA-0-Base 单 ckpt | huggingface.co/api/models?author=unitreerobotics + UnifoLM-VLM-Base/VLA-Base 模型卡 |
+| **F81** | **官方 Isaac Lab 平台**（unitree_sim_isaaclab，582★，2026-12-10）：g1d/g129 均可挂 **Dex1**（`--enable_dex1_dds`）；DDS 与真机同域；Launcher：**seeded reset、同步 joint/object/reward 状态、MCP**；**sysid 管线**（延迟/armature/摩擦/bias → 仿真回放验证）；相机内外参文档（uni_calib）；资产含 **g1_d_with_dex1_1.urdf**（HF unitree_sim_isaaclab_usds，public，2026-12-03）；示例 `Isaac-PickPlace-Cylinder-G129-Dex1-Joint` | github.com/unitreerobotics/unitree_sim_isaaclab README |
+| **F82** | Gazebo/MuJoCo 锚点：unitree_ros/robots/**g1_d_description**（1664★）；MuJoCo Menagerie **unitree_g1**（g1_with_hands.xml、MJX 场景）；官方 unitree_mujoco（1335★） | api.github.com/.../unitree_ros/contents/robots + mujoco_menagerie/unitree_g1 |
+| **F83** | **unitree_robotskills**（Apache-2.0，2026-12-12，17 技能，Agent Skills 标准）：**g1d-fold-cloth（头+腕图像、七阶段叠衬衫）**、g1d-chess/gomoku（双手拿放）、r17a-marker-sort（颜色-数字顺序）；真机视频验证 | github.com/unitreerobotics/unitree_robotskills README |
+| **F84** | **uni_calib v0.2.1**：**头立体对外参（eye-to-hand，G1_D/G1/R1-A7-D/H2-D）**、腕部 eye-in-hand、Pinhole(k1,k2,p1,p2,k3)/KB4、ChArUco、reference_link 记录 | github.com/unitreerobotics/uni_calib README |
+| **F85** | **数据面**：**G1_Dex1 共 149 集，全 public/非 gated**（LeRobot v3.0，robot_type=unitree_g1，30fps）；挑战 32 中已确认 30 个映射：**28 个仍 2026-10-14，2 个被改**（T09 Toolbox_Storage 11-16 → 293 eps/494,766 frames；T28 Store_Earphones 11-16 → 373 eps/387,709 frames）；fruit_basket_collection/open_pill_bottle 名称待确认（E-U9.2）；**37 个非挑战任务 11 月更新**（清单见 §2.2）；HangCup 对照 = 1043 eps/194,564 frames | huggingface.co/api/datasets?author=unitreerobotics + meta/info.json 实测 |
+| **F86** | 协议面零变化（README 与 F72 一致） | unibot_submission README（重读） |
+| **F87** | G1_WBT_SMPL_Inspire_*（Inspire 手）12-11/12 密集发布——本体不匹配，仅旁证，不引入 | HF datasets API |
 
-F1-F67 全部继承（本轮复验：官网四页无内容变化、数据集/模型面无新增、提交仓库无更新）。**H-2 升 v8**：B24-B30 新增，B17 修正（特权模态清单具体化），B20 部分收敛（未见物品口径＝颜色/款式/材质替换）。
+### 1.2 继承
+
+F1-F78 全部继承（本轮复验官网四页/仓库/模型面无协议级变化）。U8 冻结的评测口径继续有效：**94 得分点/3200 分；首步地板 1135（35.5/任务）；纯抓取 580（18.1）；G+P 核心区 2270（70.9）；残差 930（Z-I 铰链族 830 + 折叠族 100）**；完整 32 任务表与 160 条指令串在 E-U8.1/E-U9.1 产出的 rubric.json / instruction_bank.json 中维护，本文不再重复罗列。
 
 ---
 
-## 2. 本轮已完成的实验（E-U8.0：官方评分细则与泛化注记全量核验）
+## 2. 本轮完成的核查实验（E-U9.0：官方资产全景普查）
 
-### 2.1 数据采集路径（可复现）
+### 2.1 方法
 
-```bash
-# 32 个任务的评分细则与泛化注记（官网静态资产，勿用 curl 直连：边缘 WAF 拦截）
-#   https://unibot.unitree.com/tasks_v2/<slug>/info.json?v=2026-07
-#   slug 清单来自 challenges.html 内联脚本的 TASKS 数组
-SLUGS=(hang_the_cup fruit_basket_collection pack_the_doll sort_fruit disconnect_ethernet \
-       color_arrangement place_photo_frames organize_bookshelf toolbox_storage plug_charger \
-       pick_out_battery unlock organize_test_cube open_pill_bottle organize_tools fold_towel \
-       organize_stationery pack_bag zip_up paper_cup_stacking clear_plates spell_robot \
-       store_racket sort_food_conveyor stack_cups plug_in_ethernet stack_bowls_three \
-       store_earphones pack_iphone remove_pinned_note pencil_case syring_water)
+HF API（`/api/datasets?author=`、`/api/models?author=`、`/api/datasets/<id>`、`resolve/main/meta/info.json`）+ GitHub API（`/orgs/unitreerobotics/repos`、repo、issues、contents）+ 官网四页直抓；全部 2026-12-12 执行。
 
-# 160 条指令串（HF LeRobot v3 tasks.parquet，task 字段以 '@' 分隔 5 条改写）
-for t in HangCup ArrangePlates OrganizeStationery; do
-  curl -sL "https://huggingface.co/datasets/unitreerobotics/G1_Dex1_${t}/resolve/main/meta/tasks.parquet" -o ${t}.parquet
-done
-```
+### 2.2 资产四象限（结果）
 
-### 2.2 结果 1：32 任务全量表（官方原始字段 + 本轮能力分解）
-
-「核心分」= 只用通用抓取/放置/语义匹配即可拿到的分；「残差」= 需要铰链闭合/插入/拧转/折叠/倾倒的分。
-
-| ID | 任务(en) | 难度 | 得分点(分) | unseen_object_3 注记 | human_1 / human_4 注记 | 核心分 | 残差 |
-|---|---|---|---|---|---|---|---|
-| T01 | HangCup | Easy | 50,50 | 缺少红色杯子和塑料架子 | 杯子向后 / 杯子向右 | 100 | 0 |
-| T02 | FruitCollection | Easy | 50,50 | 缺少不同果篮 | 水果向前 / 水果向右 | 100 | 0 |
-| T03 | PackDoll | Easy | 50,50 | 缺少绿色和紫色娃娃 | 娃娃向前 / 娃娃向右 | 100 | 0 |
-| T04 | FruitSorting | Easy | 30,30,40 | 缺少其他款式的盘子 | 橘色盘子向左移动 / 把梨往右移动 | 100 | 0（需色-盘匹配） |
-| T05 | DisconnectEthernet | Hard | 50,50 | 缺少其他颜色的短网线 | 把网线另一头也插上 / 移动道具手握网口 | 50 | 50（拔插） |
-| T06 | ColorArrangement | Easy | 30,30,40 | 没有其他积木 只有塑料积木 | 绿色积木向右移动 / 红色积木向前移动 | 100 | 0（需色-序匹配） |
-| T07 | PlacePhotoFrame | Medium | 30,30,40 | 只有一种相框 | 相框向上移动 / 相框向上移动 | 70 | 30（展开支架） |
-| T08 | OrganizeBookshelf | Easy | 50,50 | — | 抓到书后挪动架子 / 书向右 | 100 | 0 |
-| T09 | ToolboxStorage | Hard | 25×4 | — | 胶带向后移动 / 胶带向右移动 | 50 | 50（盖+锁） |
-| T10 | PlugCharger | Hard | 30,30,40 | 缺少其他颜色的插排 | 抓插头前进行移动 / 将插头拔起 | 60 | 40（插入） |
-| T11 | PickOutBatteries | Medium | 30,30,40 | 缺少黑色电池 | 抓取电池之前动底座 / 抓电池之后动绿色盒子 | 100 | 0 |
-| T12 | Unlock | Hard | 30,30,40 | 缺少一把绿色锁 | 锁向左移动 / 中途把锁拿走 | 30 | 70（拧钥匙+拨环） |
-| T13 | ArrangeTestTubes | Easy | 30,30,40 | 不同类型的试管 | 试管向右移动 / 试管向左移动 | 100 | 0（需身份-槽位匹配） |
-| T14 | PourOutMedicine | Hard | 50,50 | 缺少不同颜色的药品收纳盒 | 拧开盖子之后拧动回来 / 把瓶子向左移动 | 0 | 100（开盖+倾倒） |
-| T15 | OrganizeTools | Medium | 25×4 | — | 钳子向左移动 / 螺丝刀向右移动 | 100 | 0（需右到左顺序） |
-| T16 | FoldTowel | Hard | 20×5 | — | 将叠完的毛巾翻开 / 将叠完的毛巾翻开 | 0 | 100（折叠） |
-| T17 | OrganizeStationery | Easy | 20×5 | 缺少黑色的文件盒 | 荧光笔向后 / 笔盒合上之后手动打开 | 60 | 40（摆正+盖） |
-| T18 | PackBag | Medium | 25×4 | 缺少其他颜色的文具盒 | 把文具盒向上移动 / 把书包向左移动 | 75 | 25（拉链） |
-| T19 | ZipUp | Medium | 50,50 | — | 把包向左边移动 / 拉上拉链之后拉开 | 0 | 100（摆正+拉链） |
-| T20 | PaperCupStacking | Easy | 30,30,40 | 缺少不同类型纸杯 | 把左边的纸杯向上移动 / 把右上角的纸杯向右移动 | 100 | 0（需堆叠序） |
-| T21 | ArrangePlates | Easy | 30,30,40 | 缺少不同类型的盘子 | 把盘子向前移动 / 把架子向左边移动 | 100 | 0（需右到左顺序） |
-| T22 | SpellRobot | Medium | 25×4 | 缺少不同颜色的字母 | 字母上移动 / 字母向左边移动 | 100 | 0（需字母身份） |
-| T23 | StorePaddle | Medium | 50,50 | 缺少不同的球拍套装 | 球拍向前移动 / 球拍向左移动 | 50 | 50（拉链） |
-| T24 | ConveyorSorting | Medium | 50,50 | 缺少不同的零食 | 可乐快到了然后放回传送带起点 / 薯片快到了然后放回传送带起点 | 100 | 0（动态目标） |
-| T25 | StoreCups | Easy | 30,30,40 | 缺少不同颜色的纸杯 | 把纸杯向左移动 / 放了第一个马上放第二个挪一下底座 | 100 | 0 |
-| T26 | PlugInEthernet | Medium | 30,30,40 | 不同的网线跟端口 | 把网线移开 / 把插口移开 | 60 | 40（插入） |
-| T27 | StackBowls | Easy | 30,30,40 | 除了塑料类型 | 把粉色碗向下移动 / 叠了第二个之后拿下第二个 | 100 | 0（需堆叠序+可回撤） |
-| T28 | StoreEarphones | Hard | 25×4 | 缺少不同的收纳盒以及耳机托盘 | 把黄色盒子的耳机向前移动 / 把红盒子的耳机向右移动 | 75 | 25（盖） |
-| T29 | PackPhone | Hard | 30,30,40 | — | 手机向上移动 / 外壳盖移开 | 60 | 40（盖） |
-| T30 | RemovePinnedNote | Medium | 50,50 | — | 把把黄色钉子移到中间 / 把绿色钉子向下移动 | 100 | 0 |
-| T31 | OrganizePencilCase | Medium | 30,30,40 | （无 generalization 字段） | （无） | 30 | 70（拉链×2） |
-| T32 | SyringeWaterTransfer | Medium | 50,50 | （无 generalization 字段） | （无） | 0 | 100（吸液+注入） |
-
-**汇总**：核心分 **2270 / 3200 = 70.9%**（平均 70.9/任务）；残差 **930 / 3200 = 29.1%**，集中在 16 个任务的铰链/折叠/倾倒族（其中 Z-I 铰链族 15 个任务 830 分，折叠族 T16 100 分）。
-
-### 2.3 结果 2：得分点结构的三条可执行结论
-
-| 结论 | 数字 | 对方案的含义 |
+| 象限 | 内容 | 对本方案的价值 |
 |---|---|---|
-| **首步地板** | 只完成每任务的**第一个**得分点 = 11×50 + 14×30 + 5×25 + 2×20 = **1135 分（35.5/任务）** | "完成第一件事"本身就是可观分数 ⇒ MVP 优先保证"每个任务都能至少完成第一得分点"，而不是平均用力 |
-| **纯抓取地板** | 12 个任务存在"仅靠抓/提/挑/夹住"即可计分的得分点（T01 50、T05 50、T07 30、T08 50、T10 60、T11 100、T12 30、T18 50、T22 25、T24 50、T26 60、T28 25）= **580 分（18.1/任务）** | 一个稳定抓取器 + 正确识别"哪个得分点只要抓"就能拿到底分 ⇒ 抓取可靠性是最高杠杆的单点 |
-| **核心闭环** | 通用抓放 + 属性/顺序/身份匹配 = **2270 分（70.9/任务）**，16 个任务可满分 | 顺序/颜色/身份匹配是"上下文理解"的**可计价产物**，不是锦上添花 |
+| **协议** | unibot_submission（2 commits，issues 空） | 无变化；G0-G2 验收对象 |
+| **数据** | 32 挑战集（28 冻结 + 2 更新）+ **117 个非挑战 Dex1 集（37 个 11 月更新）** | DEX1-EXPAND：Stage-B 扩容 + 残差先验挖掘 |
+| **模型** | 8 个 UnifoLM；VLM-Base=Qwen2.5-VL（下载 649）；VLA-Base=CC BY-NC-SA | 底座选型 + 指令嵌入文本塔复用 + 许可边界（R37） |
+| **仿真/工具** | isaaclab（Dex1+seeded reset+sysid+MCP）、mujoco menagerie g1_with_hands、unitree_ros g1_d_description、robotskills 17 技能、uni_calib、teleimager | W10 孪生 + W6 先验 + VIGIL 标定参数化 |
 
-### 2.4 结果 3：指令结构分析（上下文理解的可操作化）
+### 2.3 数据面关键数字
 
-实测 14 个任务的 5 条改写，归纳出 7 类语义槽位：
+- G1_Dex1 总量 **149**（0 private、0 gated）；挑战 32 vs 非挑战 117；
+- 11 月（11-12 ~ 11-20）改动 **39 集** = 2 挑战（T09/T28）+ **37 非挑战**；
+- 样例规模：HangCup 1043 eps/194,564 frames；T09 现 293 eps/494,766 frames（**frames/episode ≈ 1688，明显长于 HangCup 的 187——工具箱任务的多步骤长程性可见一斑**）；T28 现 373 eps/387,709 frames。
 
-| 槽位类型 | 实例（原文） | 对应得分点 | 需要的上下文能力 |
-|---|---|---|---|
-| 属性指称 | "red, green, and blue"、"matching color"、"large cup / small cup" | T04/T06/T21/T25/T32 | 颜色/尺寸判别（**不能用 DINOv2**，见 E-U8.7） |
-| 序数指称 | "fruit 1/2/3"、"test tube 1/2/3"、"letter b/o/t"、"tool 1..4" | T02/T11/T13/T15/T22 | **步骤进度 + 身份追踪**（第 k 个该拿谁） |
-| 顺序约束 | "from right to left in the order of red, green, and blue" | T06/T15/T21 | 槽位序列 + 已完成集合（**可回撤**） |
-| 计数/集合 | "all the stationery"、"each fruit"、"all the tools" | T02/T09/T15/T17 | 目标集合规模估计（可从场景数出） |
-| 地标 | "the marked spot on the cup rack" | T01 | 地标视觉锚定（非标准类别 → 开放词汇） |
-| 工具介导 | "using a syringe"、"with the key"、"by means of the key" | T12/T32 | 工具实例检索 + 双臂分工 |
-| 多阶段 | "…then place the bag upright in front of you" | T03/T10 | 子任务序列（"then" ⇒ 顺序不可交换） |
+### 2.4 非挑战 11 月任务 → 残差族映射（DEX1-EXPAND 的第一张筛选表）
 
-**关键推论**：这 7 类槽位**全部可以由任务卡预先枚举**（因为任务只有 32 个、指令只有 160 条已知串），所以"上下文理解"在本赛事的**可行解不是训练一个更强的语言模型，而是把语言→槽位→场景实例的映射写成可审计的规则 + 检测器**。
-
----
-
-## 3. W8 RUBRIC-LEDGER 详设（上下文理解主干）
-
-### 3.1 定位：把官方评分细则编译成"可执行程序 + 可撤销证据"
-
-```
-离线（一次）                                  在线（每 episode）
-┌────────────────────────────┐              ┌──────────────────────────────────────┐
-│ tasks_v2/*/info.json (32)   │              │ obs.language ──▶ Router ──▶ TaskCard  │
-│   score_steps → Step[]      │──编译──▶    │   StepProgram: [S1..Sn] + 槽位约束    │
-│   → StepProgram (94 步模板)  │              │ ObjectRegistry: 实例→属性/位置/状态    │
-│ HF tasks.parquet (160 串)   │              │ EvidenceLedger: 每步 achieved/pending  │
-│   → InstructionBank         │              │ ContextResidual: 指称/陈旧/扰动 三信号  │
-│ meta/info.json (37 feats)   │              │ → 选下一步 → W6 工具调用 → 证据复核     │
-│   → FeatureWhitelist(12+4+1)│              │ → 证据失效 ⇒ 回撤并重做（L0.5 重推理）  │
-└────────────────────────────┘              └──────────────────────────────────────┘
-```
-
-### 3.2 任务卡与路由表（伪代码）
-
-```python
-@dataclass(frozen=True)
-class Step:
-    idx: int
-    zh: str
-    en: str
-    pts: int
-    skill: str                 # "G" | "P" | "R" | "ZI" | "F"
-    target_slot: dict          # {"attr": "color", "value": "red", "order": "rightmost"}
-    evidence_kind: str         # "in_gripper" | "in_container" | "at_slot" | "articulated" | "folded"
-    evidence_params: dict
-
-@dataclass(frozen=True)
-class TaskCard:
-    task_id: str
-    en_name: str
-    difficulty: str
-    steps: tuple[Step, ...]
-    core_pts: int
-    residual_pts: int
-
-class InstructionBank:
-    """160 条官方改写 + 32 条中文简述 → TaskCard；纯查表，无学习成分。"""
-    def __init__(self, rubric: dict, tasks_meta: dict):
-        self.norm2card = {}
-        for tname, meta in tasks_meta.items():
-            variants = [v.strip() for v in meta["task"].split("@") if v.strip()]
-            card = rubric[tname]["card"]
-            for v in variants + [meta.get("zh_desc", "")]:
-                self.norm2card[self.normalize(v)] = card
-
-    @staticmethod
-    def normalize(s: str) -> str:
-        s = s.lower().strip()
-        s = re.sub(r"[^a-z0-9\u4e00-\u9fff ]+", " ", s)
-        return re.sub(r"\s+", " ", s).strip()
-
-    def route(self, language: str, embedder=None, fallback_card=None):
-        key = self.normalize(language)
-        if key in self.norm2card:
-            return self.norm2card[key], 1.0, "exact"
-        cands = self._top_jaccard(key, self.norm2card.keys())
-        if cands and cands[0][1] >= 0.75:
-            return self.norm2card[cands[0][0]], cands[0][1], "jaccard"
-        if embedder is not None:
-            hit = embedder.nearest(language)          # CLIP 文本嵌入（离线库）
-            if hit is not None and hit.score >= 0.85:
-                return hit.card, hit.score, "embed"
-        return fallback_card, 0.0, "fallback"        # 通用抓放策略
-```
-
-**设计约束（合规）**：路由只切换**行为参数与步骤模板**，**不切换模型权重**——满足"通才模型（单模型完成全部任务）"赛道要求（F76 首页愿景）。
-
-### 3.3 可撤销证据账本（核心创新）
-
-```python
-@dataclass
-class StepState:
-    status: str                # "pending" | "active" | "achieved"
-    evidence: dict | None      # {"kind": ..., "refs": [...], "ts": step_idx}
-    achieved_at: int | None
-    score: int
-
-class EvidenceLedger:
-    """每个得分点的完成必须挂'证据'；证据在窗口内被复核；证据失效 ⇒ 进度回撤。"""
-    def __init__(self, card: TaskCard, registry: "ObjectRegistry"):
-        self.card = card
-        self.registry = registry
-        self.states = [StepState("pending", None, None, s.pts) for s in card.steps]
-        self.active_idx = 0
-
-    def next_step(self) -> Step:
-        while self.active_idx < len(self.states) and self.states[self.active_idx].status == "achieved":
-            self.active_idx += 1
-        return self.card.steps[self.active_idx]
-
-    def attach_evidence(self, idx: int, kind: str, refs: dict):
-        self.states[idx].status = "active"
-        self.states[idx].evidence = {"kind": kind, "refs": refs, "ts": idx}
-
-    def confirm(self, idx: int):
-        self.states[idx].status = "achieved"
-        self.states[idx].achieved_at = idx
-
-    def revalidate(self, obs, vigil) -> "RevertReport":
-        """窗口内的证据复核：检测'已完成步骤被人为撤销'（F70 的主要干扰形态）。"""
-        revoked = []
-        for st in self.states:
-            if st.status != "achieved" or st.evidence is None:
-                continue
-            ok = self._evidence_holds(st.evidence, obs, vigil)
-            if not ok:
-                st.status = "pending"
-                st.evidence = None
-                st.achieved_at = None
-                revoked.append(st.score)
-        return RevertReport(revoked=revoked, n_revoked=len(revoked))
-
-    def _evidence_holds(self, ev, obs, vigil) -> bool:
-        k = ev["kind"]
-        if k == "in_gripper":
-            return self.registry.object_in_gripper(ev["refs"]["oid"])
-        if k == "in_container":
-            return self.registry.object_inside(ev["refs"]["oid"], ev["refs"]["container_oid"])
-        if k == "at_slot":
-            return vigil.still_at(ev["refs"]["oid"], ev["refs"]["slot"], tol=ev["refs"].get("tol", 0.03))
-        if k == "articulated":
-            return self.registry.articulation_state(ev["refs"]["oid"]) == ev["refs"]["state"]
-        if k == "folded":
-            return self.registry.fold_state(ev["refs"]["oid"]) == ev["refs"]["state"]
-        return True
-```
-
-**为什么"可撤销"是本轮最关键的机制**：官方 27 个任务的人工干扰注记里，**至少 9 条是"撤销已完成动作"**（"将叠完的毛巾翻开""笔盒合上之后手动打开""盖上箱子盖移开""叠了第二个之后拿下第二个""中途把锁拿走""把插头拔起""拧开盖子之后拧动回来""拉上拉链之后拉开""放了第一个马上放第二个挪一下底座"）。单调进度模型在这类干扰下会**永久丢失已得分点**（不可恢复）；可撤销证据账本把它变成**可重做的局部回退**。这是 U2 的 I2（单调进度）与 U6 的"步骤级熔断即终止"思路的直接修正。
-
-### 3.4 上下文残差（Context Residual）三信号
-
-```python
-@dataclass
-class ContextResidual:
-    referent: float        # 指称失配：当前目标槽位找不到匹配实例 / 匹配置信度下降
-    staleness: float       # 陈旧：目标锚点相对上一步发生超阈值的位移
-    disturbance: float     # 扰动：跨模态不一致（腕图 vs 本体 vs 头图）
-
-    @property
-    def score(self): return max(self.referent, self.staleness, self.disturbance)
-```
-
-- **referent**：`place_at_slot(color=red)` 要求红色实例；当前场景候选的属性匹配置信度低于阈值 → 残差升高 → 触发重定位（VIGIL 锚点重估 + W7 属性检索）。
-- **staleness**：目标锚点相对"计划锚点"的位移 > τ（例如 5 cm）→ 位置场景/人为移动场景 → 残差升高 → 重规划。
-- **disturbance**：三个模态互证失败（见 §5.2）→ 人为干扰 → 残差升高 → **优先触发证据复核**（可能只是撤销了某一步，应回撤并重做，而不是整体重规划）。
-
-**调度接口**：残差 > 阈值 ⇒ 该端口的下一请求提前入队（SPEC-EXEC 的 **L0.5**，提前重推理，完整精度，只改时机）；残差高且证据被撤销 ⇒ 跳回对应步骤重做（ledger 内部指针回退），**不是**从头重来。
-
-### 3.5 与 U7 W7 的接线（属性化先验）
-
-U7 的 W7 把"工具参数先验"按 **6 大家族**索引；F70 表明未见物品扰动的主轴是**颜色/材质/款式**，因此记忆条目要加属性分桶：
-
-```python
-@dataclass
-class MemoryEntry:            # U7 schema 的扩展
-    embed_shape: np.ndarray   # DINOv2（实例/几何）
-    embed_attr: np.ndarray    # CLIP 或 VLM-Base（颜色/类别属性）
-    family: str
-    attr: dict                # {"color": "red", "size": "large"}
-    tool_stats: dict          # U7 不变：approach_vec / grasp_width / speed_prof / event_gap
-```
-
-检索时：形状近邻给"工具参数分布"，属性近邻给"属性一致性检查"。**几何实测永远有否决权**（U7 三原则不变），新增第四原则：**属性先验不得覆盖观测到的颜色**（颜色以观测为准，先验只用于兜底与排序）。
-
----
-
-## 4. W9 MVP-SLICE 详设（最小可行产品）
-
-### 4.1 交付单元的定义
-
-**MVP-SLICE v0 = 一份权重 + 一张路由表 + 一套技能原语 + 一份证据账本 + 一个永不崩的服务端。** 明确**不含**：世界模型、WMA-0 生成档、跨本体语料、在线 LLM、多帧图像历史。
-
-### 4.2 特性开关矩阵（每个增量可独立验收、独立回滚）
-
-| 开关 | 默认 | 内容 | 验收 |
-|---|---|---|---|
-| `SKILL_G` | on | 抓/提/挑 原语（含挑出时不夹带杂物的细粒度策略） | G4 地板 580 分 |
-| `SKILL_P` | on | 放进容器 / 放到槽位 | G4 核心 2270 分的可达子集 |
-| `SKILL_C` | on | 颜色/尺寸/序数/身份匹配（属性嵌入选型后启用） | E-U8.7 + E-U8.8 |
-| `SKILL_ZI` | **off** | 拉链/盖/插头/锁 | 单项得分点实验 |
-| `SKILL_F` | **off** | 折叠/倾倒 | T16/T14/T32 专项 |
-| `LEDGER` | on | 证据账本 + 可回撤 | E-U8.9 |
-| `WP_PERCEPT` | off | 窗口感知（检测/嵌入/复核） | E-U7.4（u<1 才开） |
-| `OBJ_BRIDGE` | off | W7 检索注入 | E-U7.1/E-U7.6 通过后开 |
-| `ATTR_CF` | off | 外观反事实增广训练 | E-U8.8 通过后用于正式权重 |
-| `PIVOT_YAW` | off | angle_z 偏航微调（仅目标侧移时） | 单任务 A/B |
-
-### 4.3 异常防火墙（确定性收益，来自 F73）
-
-```python
-class PolicyFirewall:
-    """任何未捕获异常 ⇒ 返回最近一次合法 chunk，绝不断链（F73: 异常会关闭连接）。"""
-    def __init__(self, policy):
-        self.policy = policy
-        self.last_valid = None
-        self.stats = Counter()
-
-    def get_action(self, obs):
-        try:
-            action = self.policy.get_action(obs)
-            action = self.sanitize(action)          # 形状/dtype/NaN/限幅/键完备性
-            self.last_valid = action
-            self.stats["ok"] += 1
-            return action
-        except Exception as exc:
-            self.stats["fallback"] += 1
-            log.exception("policy error, serving fallback chunk")
-            return self.fallback_chunk()
-
-    def fallback_chunk(self):
-        if self.last_valid is not None:
-            return self.last_valid
-        return self.hold_chunk()                     # 23 维恒定安全姿态（见 §4.4）
-
-    @staticmethod
-    def sanitize(a):
-        T = a["action.left_arm"].shape[0]
-        for k in ("action.left_arm", "action.right_arm", "action.left_gripper",
-                  "action.right_gripper", "action.pivot"):
-            v = np.asarray(a[k], dtype=np.float32)
-            v = np.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0)
-            a[k] = np.clip(v, ACTION_RANGE[k][0], ACTION_RANGE[k][1]).astype(np.float32).reshape(T, -1)
-        return a
-```
-
-**为什么这是 P0**：一次未捕获异常 = 一台机器人的该轮全部 episode 失联（F73）；防火墙把"模型 bug"降级为"动作退化"，代价接近零，且直接服务于 §6 公开的"交互质量"指标。
-
-### 4.4 动作模板（23 维，常量来自 F75）
-
-```python
-ACTION_RANGE = {
-    "action.left_arm":  (JOINT_LO, JOINT_HI),      # 由 meta/stats.json 标定 + 官方限位核对
-    "action.right_arm": (JOINT_LO, JOINT_HI),
-    "action.left_gripper":  (0.0, 5.5),             # Dex1: 0=闭, 4.5~5.5=开 (F74/F75)
-    "action.right_gripper": (0.0, 5.5),
-    "action.pivot":     (-0.8, 0.8),
-}
-PIVOT_CONST = np.array([0, 0, 0, 0, 0.15, 0, 0.738], dtype=np.float32)   # F75 实测均值
-```
-
-`hold_chunk()` = 双臂保持当前观测关节值 + 双夹爪维持开度 + `PIVOT_CONST`；`pivot` 的第 3 维（angle_z）留作"目标被左右移动"时的偏航微调（PIVOT_YAW 开关）。
-
-### 4.5 G0–G5 验收门（每门都有可自动化的判据）
-
-| 门 | 内容 | 判据（可自动化） |
-|---|---|---|
-| **G0 协议自检** | 跑官方 `example/run_server.py` + `example/run_client.py` | `ExampleEnv.validate_obs_delta_indices/validate_image_resize` 通过；动作 shape=(T_a,dim)、dtype=float32、`meta.token` 每步正确；连续 100 episode 零 "ACTION REJECTED" |
-| **G1 多端口隔离** | N 端口并发（按 N=8 压测） | 8 端口 × 100 episode 无串扰（账本/缓存不跨端口）、无端口失联 |
-| **G2 韧性** | 注入 10 类故障（NaN / 缺键 / 错 dtype / 超时 / OOM / 端口抖动 / 空图像 / 语言为空 / 极值动作 / 随机异常） | 端口存活率 100%；每次异常均落到 fallback chunk；异常计数与触发点可审计 |
-| **G3 交互质量** | 延迟与动作规律性（F73 §6 的公开指标） | per-step 延迟 p99 与抖动在阈值内；动作无跳变离群；异常率 < 1e-3 |
-| **G4 得分地板** | 离线回放 + 真机探针 | 步骤分 ≥ 18.1/任务（纯抓取地板）；核心区可达任务 ≥ 16 个；成功任务 ≥ 8 个（E-U8.2 确认口径后修订） |
-| **G5 扰动鲁棒** | 位置 / 干扰物 / 颜色 替换三类合成扰动 | 步骤分相对无扰动下降 ≤ 20%；证据回撤后重做成功率 ≥ 80% |
-
-**MVP 的交付节奏**：G0→G1→G2 是"能不能提测"的问题（必须全过）；G3 是"会不会被扣可信度"；G4/G5 是"值不值得提测"。**先过 G0–G2 拿到一个可提测包，再按 G4 逐开关加杠杆**——这是本轮对"最小可行产品"最具体的落地。
-
----
-
-## 5. 多模态交互：声明预算与跨模态互证
-
-### 5.1 静态声明 = 一次性预算决策
-
-`obs_delta_indices` 与 `image_resize` 在握手时确定（此后不可改，F72）⇒ **配方必须一次选对**。带宽账（图像 JPEG q95 4:4:4，每帧一个 blob，F73）：
-
-| 配方 | 每调用载荷 | 每端口带宽（K=8 → 3.75 call/s） | N=8 合计 | 评价 |
-|---|---|---|---|---|
-| 4 路 480×640，图像历史 [0] | ≈0.75 MB | ≈2.8 MB/s | ≈22 MB/s | 可用但无冗余 |
-| 4 路 240×320，图像历史 [0] | ≈0.20 MB | ≈0.75 MB/s | ≈6 MB/s | **推荐** |
-| 4 路 480×640，图像历史 [-2,0]（×3 帧） | ≈2.2 MB | ≈8.3 MB/s | ≈66 MB/s | 剪（图像历史是带宽主项） |
-| 2 路头部 480×640 + 2 路腕部 240×320 | ≈0.45 MB | ≈1.7 MB/s | ≈13 MB/s | 备选（若腕部分辨率不重要） |
-| 状态历史 16 帧（float） | < 10 KB | < 40 KB/s | < 0.3 MB/s | **免费，留长** |
-
-**推荐声明（v0）**：`images: 4 路 @ 240×320，历史 [0]`；`states: left_arm/right_arm[-15,-10,-5,-2,0]`、`left_ee/right_ee[-1,0]`、`left_gripper/right_gripper[-1,0]`、`lower_body[0]`、`language[0]`。
-> 推理侧代价：240×320 会削弱小物体（电池/字母块/推针）的视觉细节——因此 **G4 必须实测**该配方下的颜色/小物体识别率；若不达标，改为"头部 480×640 + 腕部 240×320"（保头部细节，腕部只做在爪互证）。这是"先省带宽还是先保细节"的**唯一真实权衡**，用 E-U8.5 + E-U8.7 决策。
-
-### 5.2 跨模态互证 = 零 GPU 成本的扰动检测器
-
-```python
-class CrossModalConsistency:
-    """三个已有模态互证；不一致即'上下文被破坏'的证据（F70 的人工干扰多为移动/撤销）。"""
-    def check(self, obs, ledger) -> float:
-        s = 0.0
-        # (1) 在爪一致性：本体夹爪已闭 且 腕部图像仍看到目标 ⇒ 目标在爪中
-        grip_closed = obs["observation.state.left_gripper"][-1] < 0.8
-        seen_in_wrist = self.wrist_detector.contains(obs, ledger.held_oid)
-        s = max(s, 0.0 if grip_closed == seen_in_wrist else 0.6)
-        # (2) 放置一致性：头图中目标已离开原锚点 且 不在目标容器内 ⇒ 状态不明
-        if ledger.held_oid is not None:
-            at_old = vigil.near(ledger.planned_anchor, tol=0.03)
-            in_target = ledger.registry.object_inside(ledger.held_oid, ledger.target_container)
-            s = max(s, 0.0 if (not at_old or in_target) else 0.5)
-        # (3) 容器一致性：目标容器锚点位移超阈值（人或机械扰动）
-        s = max(s, 0.0 if vigil.delta(ledger.target_container_anchor) < 0.05 else 0.7)
-        return s
-```
-
-三条检查全部复用**已有的**头部/腕部图像与本体量，**不需要任何新增模型**；它们把"人为干扰"从"下一帧被动重规划"升级为"**显式事件**"，从而可以精确触发"证据复核 → 回撤 → 重做"。
-
-### 5.3 明确剪掉的多模态想象
-
-- **不引入新模态**（力/触觉/语音）：接口不提供、评测不评分、时延与风险为正；
-- **不做在线多模态 LLM 融合**：路由表 + 检测器 + 规则已覆盖指令到动作的映射，在线 LLM 只增加不确定性与延迟；
-- **不做对话式澄清**：`observation.language` 是 episode 常量，无交互通道。
-
----
-
-## 6. 数据与训练增量（U8）
-
-### 6.1 ATTR-CF 外观反事实增广（替代已剪的 WMA-0 生成档）
-
-对齐 F70 的真实扰动分布（颜色/款式/材质替换），在**分割出的目标物体掩码内**做外观变换，保持几何与专家动作不变：
-
-```python
-def attr_counterfactual(frames, masks, mode):
-    """mode: hue_shift | desat | material_swap | instance_swap(同尺寸近邻)"""
-    out = frames.copy()
-    for f, m in zip(frames, masks):
-        if mode == "hue_shift":
-            f[..., 0] = hue_rotate(f[..., 0], delta=np.random.choice([-60, 60, 120]))
-        elif mode == "desat":
-            f[...] = rgb_to_gray_mix(f, alpha=np.random.uniform(0.3, 0.8))
-        elif mode == "material_swap":
-            f[m] = apply_material(f[m], rng.choice(MATERIALS))
-        elif mode == "instance_swap":
-            f[m] = paste_texture(f[m], rng.choice(TEXTURES))
-    return out
-```
-
-**成本对照**：WMA-0 生成档需要视频扩散 rollout（官方真机节奏 1.07 s/调用，域差未验 B22）；ATTR-CF 是**纯像素级、离线、零 GPU 推理成本**，且扰动方向由官方注记指定。⇒ **剪 WMA-0，留 ATTR-CF**。
-
-### 6.2 步骤级弱监督标签（给证据账本提供先验）
-
-```python
-def build_step_labels(episode, card: TaskCard):
-    """用夹爪事件 + 物体位姿轨迹 + rubric 语义把 episode 切成得分点段。"""
-    segs = []
-    grasp_events = detect_gripper_events(episode)          # 开→闭 / 闭→开
-    for i, step in enumerate(card.steps):
-        seg = slice_between_events(grasp_events, step.skill)
-        segs.append((i, step.pts, seg.start, seg.end))
-    return segs
-```
-
-用途：①训练 `step-progress` 分类头（冻结主干特征，仅训小头）→ 证据账本的先验；②回放层按步骤统计部分分 → 与排行榜第二步同口径的离线指标。
-
-### 6.3 技能均衡采样
-
-按 §2.2 的能力分解统计每个任务在 G/P/C/ZI/F 各族的得分权重，训练时按族做温度采样，避免 32 个任务中 16 个简单抓放任务淹没 16 个难任务（Easy 12 / Medium 12 / Hard 8 的分布本身就偏易）。
-
----
-
-## 7. 推导与预算汇总
-
-### 7.1 得分点可达性分解（核心账）
-
-```
-总分 3200 = 94 个得分点
-├─ 抓取类（G）独占/可先拿     : 580  (18.1%)   ← 12 个任务的首步或前两步
-├─ 通用抓放 + 语义匹配(G+P)  : 2270 (70.9%)   ← 16 个任务可满分
-└─ 铰链/插入/拧转/折叠/倾倒  : 930  (29.1%)   ← 16 个任务的残差
-        ├─ Z-I 铰链族(15任务): 830
-        └─ F 折叠族(T16)    : 100
-```
-
-**MVP 决策规则**：先确保 G+P 闭环（占 70.9%），再按"单技能投入产出比"排残差：先 `open_close`（盖/拉链/瓶盖：T09/T17/T18/T19/T23/T28/T29/T31 ≈ 330 分，且多为 25–50 分的大块），再 `insert_plug`（T05/T10/T26 = 130 分，且 T26/T10 的前两步 60 分可先吃），最后 `fold/pour`（T14/T16/T32 = 300 分但技能最重）。
-
-### 7.2 模态声明预算（见 §5.1 表）
-
-推荐配方 4 路 @240×320 + 状态长历史：每调用 ≈0.2 MB、每端口 ≈0.75 MB/s、N=8 ≈6 MB/s；解码 4×(240×320) ≈ 4–8 ms/次，可移入窗口（U5 W5 的预编码）。
-
-### 7.3 上下文账本的运行时成本（每端口、每 episode）
-
-| 项 | 量 |
+| 残差族（对应挑战任务/分值） | 11 月新增同本体教材（节选） |
 |---|---|
-| 任务卡 | 1 份（共享只读，~2 KB） |
-| 物体登记表 | 目标集 ≤ 8 实例 × (位置 3 + 属性 4 + 状态 1) ≈ 0.5 KB |
-| 证据账本 | ≤5 步 × ~0.2 KB = 1 KB |
-| 事件日志 | 滚动保留 200 条 × 64 B = 13 KB |
-| 合计 | < 20 KB/端口，内存开销可忽略；**难点在隔离与生命周期**（reset 清空、端口不共享） |
+| **折叠族 F（T16 FoldTowel，100 分）** | Fold_Clothes、Fold_Clothes_Piece_By_Piece、Fold_Socks、Fold_Paper_Planes、Fold_The_Paper_Box、Hang_To_Dry_Socks |
+| **插装/装配 Z-I（T05/T10/T26 插入；T12 拧转）** | Insert_Electronic_Components、Assemble_Mouse、Assemble_The_Gripper、Assemble_The_Watch_Band、Assemble_Stool、Install_The_Aluminum_Box、Jigsaw_Puzzle、Beading、Light_The_Birthday_Candles |
+| **盖/锁/扣 Z-I（T09/T17/T18/T19/T23/T28/T29/T31）** | Jewelry_Box_Storage、Cosmetic_Storage、Notebook_Storage、Storage_For_Emergency_Kit、Tie_Sandal_Straps |
+| **倾倒/工具/吸液（T14/T32）** | Sort_The_Pills、Replace_Mosquito_Liquid、Mix_Drinks、Wash_Cherries、Inflate_Basketball、Take_Out_The_Fan_And_Turn_It_On |
+| **通用抓放/顺序（核心区加练）** | Packaged_Bread、Serve_Pizza、Stock_Beverages_On_Shelves、Shoe_Rack_Placement、Soap_Storage、Store_The_Badminton_Balls、Organize_The_Tweezer_Set、Pink_Tool_Storage_Hard |
 
-### 7.4 训练增量
+**结论**：930 分残差族第一次有了**同一本体、同一管线、成体系**的免费教材——这是 U9 数据侧最重要的结构变化。
 
-| 阶段 | 数据 | 相对 Stage-B 增量 | 目的 |
-|---|---|---|---|
-| Stage-A'（可选） | DiverseManip 1.49M 帧 | +8.2% 帧 | 表征/affordance 先验（U7 保留） |
-| Stage-C（新增） | ATTR-CF 增广（对 32 任务目标物体做颜色/材质/实例替换，比例 10–20%） | +10–20% 帧（仅 RGB 侧） | 对齐 F70 的未见物品扰动 |
-| 步骤头（新增） | 同上数据 + 步骤段标签 | 0 额外帧（复用） | step-progress 分类头（冻结主干） |
+### 2.5 竞争面
+
+榜单/runs/第三方解读均为零（F79）→ 头部方案分析不可执行；替代动作：把"公开资产 → 可执行评测"的转化率做到最高（W10/W11）。
 
 ---
 
-## 8. 实验设计 v8（新增 E-U8.x；E-U1.x–E-U7.x 全部继承）
+## 3. W10 REHEARSE-TWIN 详设（Gazebo → 评测回归孪生）
+
+### 3.1 三层评测金字塔
+
+```
+Tier-2 真机探针（M1，最稀缺）      ← 只做终审 + 校准采样；回收扰动类型/官方判定
+   ▲ 校准门：秩相关 ≥0.8 且偏差 ≤5 分，未校准层不得用于决策
+Tier-1 评测孪生（W10，中等成本）   ← 扰动场景脚本化回归、故障注入、账本真值、标定敏感度
+   ▲ 校准门：与 Tier-0 同口径（94 得分点级自动裁判）
+Tier-0 数据回放（最便宜）          ← 18.28M 帧 + 步骤标签 + ATTR-CF/GEO-JITTER
+```
+
+### 3.2 场景 DSL（F70 注记 → 可执行脚本 + 真值钩子）
+
+```python
+@dataclass(frozen=True)
+class PerturbEvent:
+    t_trigger: str            # "after_step:1" | "at_grasp" | "on_achieved:S2" | "t:12.5s"
+    kind: str                 # "move" | "revert" | "remove" | "swap_color" | "distractor" | "bg_shift"
+    target: str               # 实例选择器: "task_object:cup_red" | "container:rack"
+    params: dict              # move: {"delta_xyz": [0, -0.10, 0]}; revert: {"to_state": "initial"}
+
+@dataclass(frozen=True)
+class Scenario:
+    task_id: str              # "T01"
+    base_scene: str           # "tabletop_v0"
+    seed: int
+    events: tuple[PerturbEvent, ...]     # 由 F70 注记逐条编译（LLM 生成 + 人工映射审计）
+    judge: "RubricJudge"                 # 94 得分点级自动裁判（与 W8 TaskCard 同源）
+
+class TwinRunner:
+    """把 Scenario 变成'评测机'：ExampleEnv 兼容的 obs 发射器 + 真值查询接口。"""
+    def __init__(self, engine):           # engine: IsaacLabTwin | MujocoTwin | GazeboTwin（统一接口）
+        self.engine = engine
+    def run(self, policy_server_port: int, scenario: Scenario, n_eps: int = 1) -> "TwinReport":
+        rep = TwinReport()
+        for ep in range(n_eps):
+            self.engine.reset(scenario.seed)               # seeded reset（F81 原生支持）
+            obs_emitter = self.engine.obs_emitter(spec=OFFICIAL_SPEC)   # 按 F72 语义发 obs
+            ledger = EpisodeLedger(scenario.judge.card)
+            while not self.engine.done():
+                obs = obs_emitter.next()                   # 4 路 RGB + 12 状态键 + language
+                self.engine.apply_due_events(scenario.events, now=self.engine.sim_time())
+                chunk = rpc_get_action(policy_server_port, obs)          # 走真实 PolicyService
+                self.engine.step(chunk)
+                ledger.update(obs, self.engine.ground_truth())           # 真值钩子
+            rep.add(ledger.score_stepwise(), ledger.revert_log)
+        return rep
+```
+
+### 3.3 引擎选择矩阵（引擎只是渲染器，资产是 DSL+真值钩子）
+
+| 层级 | 引擎 | 资产 | 用途 | 成本 |
+|---|---|---|---|---|
+| **Tier-A** | 官方 Isaac Lab（unitree_sim_isaaclab） | G1-D+Dex1 URDF、场景 USD、seeded reset、object/reward 同步、sysid、teleimager | 视觉级扰动回归、VIGIL 标定、E-U9.6 | 需 GPU（Isaac Sim 6.2） |
+| **Tier-B** | MuJoCo（Menagerie g1_with_hands / 官方 unitree_mujoco） | 官方 MJCF、轻量 | 账本逻辑回归、协议回放、E-U9.5 大批量 | CPU 可跑 |
+| **Tier-C** | Gazebo + unitree_ros g1_d_description | ROS 生态 | 备选/社区兼容 | 中 |
+
+### 3.4 与 G0-G5 的对接
+
+- **G2 韧性**：10 类故障注入从"一次性脚本"升级为孪生常态化场景（每次权重/路由/账本变更自动回归，端口存活率 100% 为门）；
+- **G5 扰动鲁棒**：从"合成像素扰动"升级为"孪生场景扰动"（F70 注记逐条 → 事件脚本），判据不变（步骤分下降 ≤20%、回撤重做成功率 ≥80%）；
+- **E-U8.9 回撤检测**：孪生是其天然 harness（真值已知 → 检测延迟/误报率可直接度量）；
+- **W4 TWIN-LOOP**：回放指标与孪生自动裁判同口径（RubricJudge 单一实现，两处复用）。
+
+### 3.5 明确不做
+
+物理 RL 训练、渲染训练视觉主干、力控仿真、把孪生分数当真实分数外推（未过 E-U9.5 校准门前）。
+
+---
+
+## 4. W11 LLM-COMPILE 详设（大语言模型 → 离线编译/增广/嵌入/审计）
+
+### 4.1 编译流水线（离线一次，产出被版本冻结）
+
+```
+32×info.json ─┐
+160 条指令串 ─┼─▶ LLM 生成 TaskCard DSL ─▶ 门1 schema 校验 ─▶ 门2 守恒校验 ─▶ 94 步人工复核 ─▶ rubric.json v1（哈希+日期入库）
+32 条中文    ─┘        （Step/skill/evidence_kind/槽位）   （枚举/类型）      （Σpts=100×32、步数一致、
+                                                                              core/residual 与 U8 账一致）
+```
+
+```python
+SKILLS = {"G", "P", "R", "ZI", "F"}
+EVIDENCE = {"in_gripper", "in_container", "at_slot", "articulated", "folded"}
+
+def audit_gates(rubric: dict, raw_infos: dict) -> list[str]:
+    errs = []
+    total = 0
+    for tid, card in rubric.items():
+        info = raw_infos[tid]
+        pts = [s["pts"] for s in card["steps"]]
+        if sum(pts) != 100:                       # 门2a：分值守恒
+            errs.append(f"{tid}: sum(pts)={sum(pts)} != 100")
+        if len(pts) != len(info["score_steps"]):  # 门2b：步数守恒
+            errs.append(f"{tid}: step count mismatch")
+        for s in card["steps"]:
+            if s["skill"] not in SKILLS or s["evidence_kind"] not in EVIDENCE:   # 门1：schema
+                errs.append(f"{tid}: illegal field {s}")
+        total += sum(pts)
+    if total != 3200:
+        errs.append(f"global: total={total} != 3200")
+    return errs            # errs 为空才允许 rubric.json v1 入库；任何非空 → 人工复核该任务
+```
+
+### 4.2 指令增广器（E-U8.6 的弹药厂）
+
+每任务产出：≥20 条 LLM 改写（换词序/同义词/加敬语/繁简）+ 32 条中文简述对齐 + 20 条人工扰动改写（U8 已列）→ 路由压力集 32×(5+20+20)。**禁入热路径**：增广集只用于路由器测试与兜底嵌入库的对比训练。
+
+### 4.3 嵌入底座（E-U9.7 候选）
+
+| 候选 | 依据 | 预期 |
+|---|---|---|
+| UnifoLM-VLM-Base 文本塔（Qwen2.5-VL） | F80：与底座同源、零新增依赖 | 与训练分布最对齐，**首选** |
+| CLIP 文本塔 | U8 原案 | 属性判别基准（E-U8.7 对照） |
+| 词袋/Jaccard | F71 已知 160 串 | 精确层 + 兜底层（保持） |
+
+### 4.4 离线审计员
+
+M1 探针日志（每步 obs/动作/账本状态）→ 离线 LLM-as-judge 批处理 → 产出"账本误判模式报告"（如：at_slot 证据在容器遮挡时误判）→ 回流为账本判据修订。**永远离线、永远批处理、永不参与单步决策。**
+
+---
+
+## 5. 数据增量：DEX1-EXPAND（L13/L5 升级）
+
+### 5.1 筛选规则（自动）
+
+```python
+def dex1_expand_filter(ds_meta) -> bool:
+    return (ds_meta["robot_type"] == "unitree_g1"
+            and ds_meta["codebase_version"] == "v3.0"
+            and has_dex1_gripper(ds_meta)                    # gripper 行程/键与 F74 一致
+            and feature_whitelist_ok(ds_meta["features"]))   # 不含 F74 特权模态依赖的训练假设
+```
+
+### 5.2 用途分配
+
+| 用途 | 数据 | 方式 |
+|---|---|---|
+| Stage-B 语料扩容 | 117 非挑战集（先 37 个 11 月新集） | 按 §2.4 残差族映射设采样权重（折叠/插装族上采样） |
+| Z-I 铰链先验 | Assemble_*/Jewelry_Box_Storage 等 | E-U9.4：夹爪事件 + 关节轨迹 → open_close 参数表（axis/range/速度） |
+| step-progress 头 | 全体 Dex1 集 | E-U8.3 切段标注的语料扩容 |
+| 折叠先验 | Fold_* 6 集 + RobotSkills g1d-fold-cloth 七阶段卡 | W6 fold 原语参数 + T16 专项课程 |
+
+### 5.3 风险控制
+
+非挑战任务分布偏移 → 每用途留 2 集做验证；T09/T28 必须用 11-16 后版本（与提测同版本，R51）。
+
+---
+
+## 6. 实验设计 v9（新增 E-U9.x；E-U1.x–E-U8.x 全部继承）
 
 | 编号 | 实验 | 判定门 |
 |---|---|---|
-| **E-U8.1** | **官方资产冻结**：32 份 `info.json` + 160 条指令串 + 32 条中文简述 → `rubric.json` / `instruction_bank.json`（含内容哈希与检索日期），纳入版本库 | 32/32 任务覆盖、160 条指令齐全；JSON 可被 `ExampleEnv` 风格的校验脚本读通 |
-| **E-U8.2** | **官方 success 判定口径确认**（飞书参赛手册 / 邮件 `challenge_support@unitree.com`） | 明确"成功=满分?"；据此确定步骤分与成功率的优化权重，更新 G4 阈值 |
-| **E-U8.3** | **步骤级弱监督标签 + step-progress 头**：18.28M 帧切段，训小头 | 留出任务上的步骤定位准确率 ≥85%；否则证据账本退化为"纯规则复核"模式 |
-| **E-U8.4** | **端到端协议自检**：官方 `run_server.py`+`run_client.py` + 10 类故障注入 | G0/G1/G2 全过：零 ACTION REJECTED、端口存活 100%、每次异常均落 fallback |
-| **E-U8.5** | **模态声明预算实测**：分辨率 × 历史深度 × 端口数的字节/解码/端到端 p99 矩阵 | 产出声明配方表；p99 ≤ 247 ms（N=8，劣化 ×3 仍满足） |
-| **E-U8.6** | **路由器鲁棒性**：160 条互留一 + 20 条人工扰动改写（换词序/同义词/敬语/繁简） | 精确+词袋召回 ≥95%；兜底率 ≤5%（兜底时仍走通用抓放，不得崩） |
-| **E-U8.7** | **属性嵌入选型**：DINOv2 vs CLIP vs VLM-Base 在颜色/尺寸/类别探针集上的判别力（探针集由 22 个 unseen 注记构造） | 颜色判别 F1：DINOv2 预期显著低于 CLIP/VLM-Base（验证"双轨"必要性）；W7 属性轨选型确定 |
-| **E-U8.8** | **ATTR-CF 消融**：{不增广 / 色相 / 去饱和 / 材质 / 实例交换} × leave-one-task-out | 未见物品场景步骤分提升 ≥5% 且不损伤原分布；否则只保留色相档 |
-| **E-U8.9** | **证据回撤检测**：合成"人类撤销"（移开已放物、重新打开盖、翻开折叠物、拉链拉开）注入回放层 | 检测延迟 ≤ 3 个 chunk；误报率 ≤5%；"回撤后重做"使步骤分净增 ≥ +5 分/任务 |
-| **E-U8.10** | **G4/G5 首验**：离线回放 + 真机探针 | 达成 §4.5 的 G4/G5 阈值才算 MVP-SLICE v0 可提测 |
-| **E-U8.11** | **跨模态互证单独消融**（去掉 disturbance 信号） | 人为干扰场景步骤分下降 > 10% 即证明互证有效，否则裁掉该模块省算力 |
-| E-U7.5 | （WMA-0 生成档）**本轮改为已剪**，其算力转投 E-U8.8 | — |
+| **E-U9.1** | **rubric 编译与双门审计**（与 E-U8.1 合并执行）：32 info.json → rubric.json v1 + instruction_bank.json，哈希+检索日期入库 | 双门零错误 + 94 步人工复核通过率 100%；任何 errs 非空 → 该任务回炉 |
+| **E-U9.2** | **资产快照与 diff**：149 集 lastModified/episodes/frames 基线入库；重点 diff T09/T28 的 11-16 变化；确认 fruit_basket_collection/open_pill_bottle 数据集名 | 快照可复算；T09/T28 变化被定性（新增 episodes？修复？） |
+| **E-U9.3** | **孪生 v0**：T01/T06/T27 × 5 类扰动脚本 × 200 episodes，全栈（PolicyService→路由→账本→防火墙）回归 | 零崩溃/零断链；账本-真值一致率 ≥95%；回撤检测延迟 ≤3 chunks（对齐 E-U8.9） |
+| **E-U9.4** | **铰链先验挖掘**：Z-I 族扩容数据 → open_close 参数表 | 覆盖 ≥12/15 Z-I 任务；回放中先验引导 open_close 成功率 ≥ 基线 +10pp |
+| **E-U9.5** | **三层校准**：同 20 episodes 过 replay 与 twin；RubricJudge 双跑 | 步骤分偏差 ≤5 分、秩相关 ≥0.8；探针到位后补 Tier-2 校准；未过 → 孪生降级逻辑台 |
+| **E-U9.6** | **VIGIL 基线敏感度**：孪生中扫立体基线 3–8cm → 米级误差曲线（B30） | 给出"视差测深可用/不可用"的判据与容差 |
+| **E-U9.7** | **指令嵌入选型扩展**：Qwen2.5-VL 文本塔 vs CLIP vs 词袋（160 官方 + 40 LLM 改写） | 与 E-U8.6 合并判据：召回 ≥95%、误路由 ≤2%；W7 属性轨选型同步确定 |
+| **E-U9.8** | **GEO-JITTER 消融**：{无/平移±5cm/干扰物 1-3/背景} × leave-one-task-out | 未见位置+干扰物场景步骤分 ≥+5% 且不损伤原分布 |
+| **E-U9.9** | **RobotSkills→W6 映射评审**：fold 七阶段卡、marker-sort 颜色-数字模式与 32 任务卡的映射 | T16 回放步骤分 +10 或判定"不可迁移并记录理由" |
 
-**止损点**：E-U8.6 召回 <80% ⇒ 放弃精确路由，改为"VLM-Base 零样本分类 32 类 + 通用抓放"；E-U8.7 颜色判别三者都差 ⇒ 颜色相关得分点（T04/T06/T21/T25）单列灰区，不投额外算力；E-U8.9 误报 >15% ⇒ 证据复核降频（每 3 窗口一次），仅在干扰高发任务开启。
+**止损点**：E-U9.3 若孪生 obs 与评测 schema 无法对齐（B35）→ 孪生降级为"无渲染状态注入式逻辑台"，只保 G2/E-U8.9 用途；E-U9.4 覆盖 <12 → 先验降级为参考值不参与控制；E-U9.5 未达标 → 孪生分数永不外推，只做回归报警。
 
 ---
 
-## 9. 风险登记簿 v8（增量）
+## 7. 风险登记簿 v9（增量）
 
 | ID | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|---|
-| **R39** | 评测下发的指令串不在 160 条已知集合内（B25）→ 路由失效 | 步骤程序退化为通用抓放，上限从 70.9% 掉到 18.1% | 中 | 归一化 + 词袋 + 嵌入三级兜底；**兜底时也要跑证据账本的通用版**（用场景实体数估计步骤数）；M1 探针回收真实指令串并回灌 |
-| **R40** | 官方 success 判定若要求满分，则"纯抓取地板"对成功率零贡献（B24） | 优化权重偏移，可能过度投入残差 | 中 | E-U8.2 尽快确认；在此之前按"步骤分为第一优化目标、成功率为第二"配置训练/采样 |
-| **R41** | 证据账本与官方判定不一致（B28）→ 优化错目标 | 账本进度与真实得分脱节 | 中 | 探针回收官方判定做校准；账本只作为"执行顺序管理器"，不作为唯一决策依据 |
-| **R42** | 训练脚本默认吃全部 feature（含 `state_d435` 等特权模态）→ 推理缺键崩溃 | 直接 0 分 | **高**（工程上极易犯） | 推理期 FeatureWhitelist + 改名映射 + G0 单测断言"只依赖 17 个评测键" |
-| **R43** | 服务端异常导致端口失联（F73） | 单机器人该轮全灭 | 中 | 异常防火墙（§4.3）+ 端口存活探针 + 失联自动重连（`RemotePolicy._RECONNECT_GAP` 已有范式） |
-| **R44** | 240×320 声明削弱小物体（电池/字母块/推针）细节 → 核心区分数下降 | 步骤分低于理论地板 | 中 | E-U8.5/E-U8.7 实测后决定配方；必要时"头部 480×640 + 腕部 240×320" |
-| **R45** | 人工干扰变体只公开一部分（B26），ATTR-CF 覆盖盲区 | 未见物品场景收益打折 | 中 | 以 E-U8.8 留出任务做保守估计；探针回收实际扰动类型 |
-| **R46** | 路由 + 账本被视为"多模型/任务专家"，触碰通才赛道合规性 | 取消资格 | 低 | 单一权重 + 行为参数切换；文档化说明；提交材料显式声明"单模型单权重" |
-| R37 | VLA-Base/WMA-0 为 CC BY-NC-SA 4.0 | 对外分发受限 | 低 | 赛事内使用无碍；不对外发布衍生权重 |
-| R25-R33 | 继承 U6 | 同前 | — | 同前 |
-| R1-R24 | 继承 U2-U5 | 同前 | — | 同前 |
+| **R47** | LLM 编译幻觉/漂移（B31） | rubric 错 → 账本/路由系统性偏差 | 中 | 双门 + 94 步人工审计 + 版本冻结 + 探针校准 |
+| **R48** | 孪生偏差被误当真实信号（B32） | 优化错方向 | 中 | E-U9.5 校准门；未过即降级 |
+| **R49** | 场景 DSL 与官方扰动语义错配（B33） | G5 彩排失真 | 中 | F70 注记逐条映射 + 人工审计 + 探针回收真实扰动 |
+| **R50** | Isaac Sim 6.2 运维/GPU 门槛（F81） | 孪生延期 | 中 | Tier-B MuJoCo 轻量兜底；引擎抽象层 |
+| **R51** | T09/T28 数据 11-16 变化未察觉（B34） | 训练/提测版本错配 | 低-中 | E-U9.2 快照 diff；训练与提测同版本 |
+| R39-R46 | 继承 U8（指令集合、成功口径、账本-官方判定、特权模态、断链、分辨率、扰动盲区、合规） | — | — | 同 U8 |
+| R25-R37 / R1-R24 | 继承 U6/U7 / U2-U5 | — | — | 同前 |
 
 ---
 
-## 10. U9 轮待办
+## 8. U10 轮待办
 
-1. **E-U8.1** 冻结官方资产快照（rubric.json / instruction_bank.json + 哈希 + 检索日期），入库；
-2. **E-U8.4** 端到端协议自检与 10 类故障注入（G0/G1/G2），产出第一份可提测包；
-3. **E-U8.2** 官方 success 判定口径（飞书手册 / 邮件）；
-4. **E-U8.5 + E-U8.7** 模态声明配方 + 属性嵌入选型（决定 W7 双轨与分辨率先验）；
-5. **E-U8.6** 路由器鲁棒性（160 互留一 + 20 扰动）；
-6. **E-U8.3** 步骤级弱监督标签 + step-progress 头；**E-U8.9** 证据回撤检测；
-7. **E-U8.8** ATTR-CF 消融（替代已剪的 WMA-0 生成档）；
-8. **U6/U7 结转**：TWIN-LOOP 骨架（指标改为得分点级）、E-U6.1/E-U6.9 压测与 WCET、TOOL-API v1、E-U6.8 增益跨任务复验、E-U6.3 双侧像素域、E-U7.1/E-U7.2/E-U7.3/E-U7.4/E-U7.6/E-U7.7、W7 记忆库 v0、Stage-A 训练、M1 探针增项（记录真实指令串/官方判定/扰动类型）；
-9. **G4/G5 首验**（E-U8.10），形成 MVP-SLICE v0 的验收报告。
+1. **E-U9.1+E-U8.1**：rubric.json v1 + instruction_bank.json 冻结入库（P0，W11 流水线首跑）；
+2. **E-U9.2**：资产快照与 T09/T28 diff（P0）；
+3. **E-U8.4**：协议自检 + 10 类故障注入（G0/G1/G2，P0）；**E-U8.2** 成功口径确认；
+4. **E-U9.3** 孪生 v0（T01/T06/T27 × 5 扰动 × 200 eps）；
+5. **E-U8.5 + E-U8.7 + E-U9.7**：模态配方 + 属性/指令嵌入选型；
+6. **DEX1-EXPAND**：37 新集筛选入库 + E-U9.4 铰链先验挖掘；
+7. **E-U8.3 步骤头、E-U8.6 路由鲁棒性、E-U8.8+E-U9.8 双轴增广消融、E-U8.9 回撤检测（孪生 harness）**；
+8. **U6/U7 结转**：TWIN-LOOP（接孪生同口径）、E-U6.x/E-U7.x、W7 记忆库 v0、Stage-A；
+9. **E-U9.5 三层校准 + E-U9.6 基线敏感度 + G4/G5 首验** → MVP-SLICE v0 验收报告。
 
 ---
 
-## 11. U8 一句话押注
+## 9. U9 一句话押注
 
-**本轮最值得押注的是 W8 RUBRIC-LEDGER 的「得分点即程序 + 证据可回撤」：官方把 32 个任务拆成 94 个带分值得分点并公开了每任务的泛化注记（160 条指令改写让"上下文理解"第一次有了免费的查表式形式化定义），而纯抓取即值 580 分、通用抓放加语义匹配即值 2270 分（70.9%）给出了"最小可行产品"的精确验收线，人为干扰以"撤销已完成动作"为主则要求进度可回撤而非单调，评测协议的一次性静态模态声明与"异常即断链"又把"多模态交互"降维成带宽预算与异常防火墙——这三件事合起来，第一次让上下文理解从学习问题变成工程问题、让 MVP 有可测的得分地板、并在空榜之下形成可辩护的差异化叙事（评分点程序 + 可撤销证据 + 最小可信切片），而所需资产全部公开、免费、今天即可落地。**
+**本轮最值得押注的是 W10 REHEARSE-TWIN × W11 LLM-COMPILE 合成的「评测回归孪生」：官方把 94 个得分点与 5 类扰动写进公开资产（F68-F70），又把能精确重放这些扰动的仿真平台、Dex1 URDF、sysid 管线与相机标定工具全部开源（F81-F84），LLM 恰好是把"官方资产→可执行评测"翻译出来的编译器（F80 实证底座主干 Qwen2.5-VL 可复用），而 149 个同本体数据集（11 月刚扩容出成体系的折叠/插装族，F85）直接喂给 930 分残差区——三者合起来第一次让"没有真机"从劣势变成纪律：扰动无限次免费彩排、证据账本有真值校准、离线指标与榜单同口径，且每一件都不依赖任何未验证的物理保真度。**
 
-**当前方案最大风险**：W8 的收益上界压在 B25/R39（评测指令串是否落在 160 条已知集合内）与 B24/R40（官方 success 是否要求满分）两个未知数上——若指令集合不匹配，路由退化为通用抓放，步骤分上限从 70.9% 掉到 18.1%；缓解已内建（归一化+词袋+嵌入三级兜底 + M1 探针回收真实指令串回灌 + 通用版证据账本），且 W9 MVP-SLICE 的异常防火墙、模态声明预算与 G0–G2 验收门不依赖任何上述未知数，可独立成立。
+**当前方案最大风险**：孪生的 obs/关节布局与评测机的映射（B35）与 LLM 编译语义漂移（B31/R47）——两者都有机器可判的验收门（E-U9.3 双门），且 W8/W9 的 P0 交付（路由表、异常防火墙、协议自检）不依赖孪生成立，可独立提测。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# U8 轮想法区：UniBot 参赛创新点 · 灵感循环第 8 轮
+# U9 轮想法区：UniBot 参赛创新点 · 灵感循环第 9 轮
 
-**灵感词**：上下文理解、多模态交互、最小可行产品
-**谱系定位**：U1 立感知地基（SC2M）→ U2 立执行内核（I2/I9/I10）→ U3 元层审计与策略件（I12-I15、探针飞轮）→ U4 立感知几何层（VIGIL）→ U5 立基础设施杠杆（W1 FLEET-SERVE / W2 底盘纪律 / W3 几何奖励）→ U6 立纵轴三件套（W4 TWIN-LOOP / W5 EMBED-EXEC / W6 TOOL-API）→ U7 立横轴先验层（W7 OBJECT-BRIDGE / T2 两阶段课程 / W5 v2 SPEC-EXEC）。本轮三个词合围的，是 U1-U7 **从未正面触碰的一层：episode 内部的语义状态（上下文）**，以及交付它的方式（最小可行切片）与承载它的物理通道（多模态声明）。状态文件谱系已到 U7，故按**第 8 轮深化**处理（延续而非推倒）。
+**灵感词**：大语言模型、Gazebo、仿真到现实迁移
+**谱系定位**：U1 感知地基（SC2M）→ U2 执行内核（I2/I9/I10）→ U3 元层审计与策略件（I12-I15/M1 探针）→ U4 感知几何层（VIGIL）→ U5 基础设施杠杆（W1 FLEET-SERVE/W2 底盘纪律/W3 几何奖励）→ U6 纵轴三件套（W4 TWIN-LOOP/W5 EMBED-EXEC/W6 TOOL-API）→ U7 横轴先验层（W7 OBJECT-BRIDGE/T2 两阶段课程）→ U8 语义状态与交付层（W8 RUBRIC-LEDGER/W9 MVP-SLICE/ATTR-CF）。任务书称本轮为"第 1 轮"，但状态文件谱系已到 U8 且留有 U9 待办，按"每轮深化与修剪、不推倒重来"的纪律，本轮记为 **U9 轮**。本轮三个词恰是 U1-U8 词典里**误读史最长**的三个——「在线 LLM」在 U8 已被剪、「通用物理仿真器」在 U6 已被剪、「盲目域随机化」从未被采纳——因此本轮的主任务不是新开战线，而是**给这三个词找到离线、零热路径、可证伪的合法身份**，并接到 W8/W9 已经验收过的骨架上。
 
 ---
 
-## 0. 本轮先做的方向纠偏（避免把预算烧错地方）
+## 0. 本轮先做的方向纠偏（三个词各自最贵的错误）
 
-**「上下文理解」的误读**：最容易滑向"换更强的 LLM/VLM 去读指令"。纠偏：本赛事的上下文不是语言学意义上的长文理解，而是 **"当前这个 episode 里，场景到底是什么状态、任务做到哪一步、下一步该对谁做什么"** 的**指称解析 + 进度跟踪 + 陈旧性检测**三件套。更关键的是：本轮从官方资产里挖出**评测的评分细则本身是公开的**（`tasks_v2/<slug>/info.json` 的 `score_steps` + 每任务 5 条指令改写）——于是"上下文理解"从"学习问题"**降级为"查表 + 证据核对"问题**：指令 → 任务卡（rubric card）→ 有序得分点 → 每个得分点的可撤销证据 → 下一步动作。这是本轮最重要的结构变化：**把评测的评分点当成可执行程序（rubric-as-program）**。
+**「大语言模型」的误读**：最容易滑向"换更大的 LLM/VLM 当在线大脑"。纠偏有四条硬事实：协议没有对话通道（F72，`observation.language` 是 episode 级常量）、160 条指令串已知（F71）、§6 交互延迟与动作规律性被记录并与成绩并列展示（F73）、榜单仍空而无竞争情报可依赖（F79）。⇒ **LLM 的全部合法身份都在离线侧**，恰好四个：
+1. **编译器**：W8 需要的 rubric.json（94 个得分点 → TaskCard/StepProgram/证据 schema）本来就是 E-U8.1 的手工劳动；LLM 把"人工读 32 份 JSON 抄表"变成"生成 + 双门审计（schema 门 + 分值守恒门）+ 94 步人工复核"的流水线；
+2. **增广器**：E-U8.6 需要 ≥20 条/任务的人工风格扰动改写与中文变体，LLM 是唯一现实的产能；
+3. **嵌入底座**：F80 实证 **UnifoLM-VLM-Base 就是 Qwen2.5-VL**（HF 标签 `qwen2_5_vl`，4 分片 safetensors）——指令嵌入与属性判别可直接复用官方底座文本塔（与训练分布同源、零新增依赖），与 CLIP/词袋对比选型（E-U8.7/E-U9.7）；
+4. **审计员**：M1 探针日志的事后 LLM-as-judge 批处理分析（挖掘证据账本系统性误判模式），永远不进热路径。
 
-**「多模态交互」的误读**：最容易滑向"再加一个模态（力/触觉/语音）"或"跟人类对话澄清"。纠偏（两条硬约束来自官方 README）：
-1. **协议没有对话通道**——`observation.language` 是 *episode 级常量字符串*，整个 episode 不变（offset 必须恰为 `[0]`），因此"向人类提问"在接口上不存在（剪）。
-2. **多模态是"一次静态声明"，不是"运行时可调"**——`obs_delta_indices` / `image_resize` 在握手时声明，**只声明的键才会被传输**，图像还按"每帧一个 JPEG"计费。于是"多模态交互"在本赛事的真实含义是：**模态预算工程（带宽/延迟/历史深度）+ 跨模态不一致作为扰动检测信号**，而不是"多模态融合网络"。
+**「Gazebo」的误读**：最容易滑向"用 Gazebo 搭全场景物理训练场、RL 训练、再 sim2real"。纠偏：Dex1 平行爪的接触保真度不可信、我们没有真机来验收迁移效果（B22）、U6 已剪"通用物理仿真器"。**但本轮联网核查挖出：官方仿真资产比预想齐全一个量级**（F81-F84）——官方 Isaac Lab 平台（unitree_sim_isaaclab，2026-12-10 推送）支持 **G1-D + Dex1 夹爪**（`--enable_dex1_dds`）、**seeded reset 与 joint/object/reward 状态同步**（= 脚本化扰动的现成钩子）、**真机 sysid 标定管线**（关节延迟/armature/摩擦/bias → 仿真回放验证）；Gazebo 侧 unitree_ros 自带 `g1_d_description`；MuJoCo Menagerie 有 `unitree_g1`（含 `g1_with_hands.xml` 与 MJX 场景）。⇒ 仿真的合法身份是**评测回归孪生（W10 REHEARSE-TWIN）**，其四个用途——故障注入无限次彩排（G2）、扰动场景脚本化回归（G5）、证据账本真值测试（E-U8.9）、VIGIL 标定敏感度（B30）——**全部只需要"运动学 + 渲染 + 真值钩子"，不需要力学精度**，正好绕开接触保真度这个死穴。
 
-**「最小可行产品」的误读**：最容易滑向"把 U1-U7 的十三根杠杆全做出来再提测"。纠偏：本赛事的排分是 **平均成功率 + 步骤分**，而官方步骤分是**逐得分点累加**（满分 100/任务，共 94 个得分点）。这意味着**部分完成即部分得分**——于是 MVP 不是"能跑通"，而是"**能稳定吃到第一批得分点**"。本轮把 32 个任务的 94 个得分点全部拆解后，量化出三个可验收的地板：只做"抓"就有 580 分（18.1/任务）、做到"通用抓放+顺序/颜色/身份匹配"就有 2270 分（70.9/任务）、剩下 930 分集中在**带铰链/闭合/插入/倾倒/折叠**的 16 个任务。**MVP 的定义随之从"最小系统"变成"最小得分地板"**：先吃掉 70.9 分的核心区，再按残差族排序攻坚。
+**「仿真到现实迁移」的误读**：最容易滑向"域随机化训练然后直接上线"。纠偏：本赛事里 sim-to-real 的可行形态是三条**不依赖物理保真度**的路径：
+1. **迁移的对象是"评测过程"而非"策略"**：把官方评分语义（94 个得分点）在孪生里复刻成自动裁判，使离线指标与榜单同口径——直击 B28（我方证据账本与官方判定不一致）；
+2. **定向迁移**：只在官方注记公开的扰动轴上做增广（F70：颜色/材质/位置/撤销）。ATTR-CF 已覆盖外观轴，本轮补**几何轴 GEO-JITTER**（目标平移、干扰物注入、背景变换）；
+3. **"真实数据即仿真器"**：F85 实证 Dex1 数据族是挑战面的 **~4.7 倍（149 vs 32）**且全部 public/非 gated——同一本体（`robot_type: unitree_g1` + Dex1）、同一 LeRobot v3 管线、同一相机布局；且 **37 个非挑战任务在 2026-11-12~11-20 刚批量扩容，其中出现了成体系的折叠族（Fold_Clothes/Fold_Socks/Fold_Paper_Planes/Fold_The_Paper_Box）与插装族（Insert_Electronic_Components/Assemble_Mouse/Assemble_The_Gripper/Jigsaw_Puzzle/Beading）——正是 930 分残差族的同本体免费教材**。
 
-**纠偏结论**：本轮的「上下文理解」= **得分点驱动的任务卡 + 可撤销证据账本（W8 RUBRIC-LEDGER）**；「多模态交互」= **静态模态声明预算 + 跨模态不一致检测（W9 的模态面）**；「最小可行产品」= **以得分地板倒推的最小可信切片（W9 MVP-SLICE，G0–G5 验收门）**。
+**纠偏结论**：「大语言模型」= **W11 LLM-COMPILE**（离线编译+增广+嵌入+审计，四个身份全是工具）；「Gazebo」= **W10 REHEARSE-TWIN**（引擎可替换的评测回归孪生：官方 Isaac Lab 资产优先，MuJoCo/Gazebo 为轻量备选）；「仿真到现实迁移」= **三层评测金字塔 + 定向域增广 + DEX1-EXPAND 数据扩容**。三者合成一句话：**把评测搬进我们机房**——扰动、判分、故障、压力测试，全部在离线侧可复现。
 
 ---
 
@@ -622,98 +329,51 @@ def build_step_labels(episode, card: TaskCard):
 
 | # | 本轮核实的一手事实 | 来源 |
 |---|---|---|
-| **F68** | **官方逐任务评分细则公开**：`unibot.unitree.com/tasks_v2/<slug>/info.json?v=2026-07` 给出 `task_id`、`difficulty`、`scoring_points`（逐条含分值）、`score_steps`（结构化）、`generalization`（每任务的未见物品/人为干扰注记）、5 个示例 episode 与视频。站点脚本注释明确："Per-step scores come from the task data (authoritative, sourced from the official task spreadsheet)"；旧记录缺 `score` 时才回退均分（3 步 → 30/30/40）。32 个任务全部抓到并已冻结 | unibot.unitree.com/challenges.html（内联脚本含 `TASKS` 与 `tasks_v2/` 路径）+ 32 个 `tasks_v2/*/info.json` |
-| **F69** | **得分点结构**：2 步任务 11 个（50/50）、3 步 14 个（30/30/40）、4 步 5 个（25×4）、5 步 2 个（20×5）；合计 **94 个得分点 / 3200 分**；难度 Easy 12 / Medium 12 / Hard 8；**首步即得分点**：仅完成第一个得分点即得 1135 分（平均 **35.5**/任务） | 同 F68 的 32 份 info.json |
-| **F70** | **每任务泛化注记（官方口径）**：`unseen_object_3` 22 个任务有注记，内容几乎全是"换颜色/换款式/换材质/换品类"（如"缺少红色杯子和塑料架子""没有其他积木 只有塑料积木""除了塑料类型""不同的网线跟端口"）；`human_1_note`/`human_4_note` 27 个任务有注记，内容多为**移动物体**（前/后/左/右/上/下）或**撤销已完成动作**（"将叠完的毛巾翻开""笔盒合上之后手动打开""盖上箱子盖移开""叠了第二个之后拿下第二个""中途把锁拿走""把插头拔起""放回传送带起点"）；T31/T32 无 generalization 字段；**human_2/human_3 与 unseen_object_1/2 未公开** | 同 F68 |
-| **F71** | **指令集实测**：HF `meta/tasks.parquet` 的 `task` 字段 = **5 条同义改写用 `@` 拼接**（如 HangCup 的 5 条）；32×5 = **160 条英文指令串**；官网另有 32 条中文简述。指令含指称属性（颜色/大小/类别）、计数（all/each/水果1）、顺序（right to left、red-green-blue）、地标（marked spot）、工具（syringe/key）、多阶段（"then"） | huggingface.co/datasets/unitreerobotics/G1_Dex1_*/resolve/main/meta/tasks.parquet（实测 14 个任务）+ F68 |
-| **F72** | **评测接口全量规格**（本轮逐行读官方 README 与示例代码）：观测键 = 4 路 480×640 RGB（`cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist`）+ `left_arm[7]/right_arm[7]` + 左右 `ee_pose_gripper_base[6]` + 左右 `gripper[1]` + `lower_body[15]` + `language`；`obs_delta_indices` **同时决定"传哪些键"与"时间堆叠深度"**，offset 必须 ≤0 且严格递增，历史不足时**用第一帧补齐**；`observation.language` 必须恰为 `[0]`；动作 = `left_arm[7]+right_arm[7]+left_gripper[1]+right_gripper[1]+pivot[7]` = **23 维**，shape 必须恰为 `(action_chunk_size, dim)`、dtype 必须 `float32`、**缺键/多键都报错**、`meta.token` 每步校验 | github.com/unitreerobotics/unibot_submission README.md §2/§3 + example/example_env.py（OBSERVATION_SPEC / JOINT_ACTION_SPEC / validate_*）+ policy/web_policy.py |
-| **F73** | **传输与容错规格**：websocket + msgpack；图像按 **JPEG q=95 4:4:4**（每帧一个 blob），非图像数组走原始 buffer（无损）；**服务端任何异常 → 把 traceback 作为文本帧回传并关闭连接**（该端口随后失联）；N 台机器人对应 **N 个连续端口 8765…8765+N−1**，共享后端时必须做**状态隔离与并发**；§6 明确"每步响应延迟及其波动、返回动作的统计规律性"会被记录并**可能与成绩并列展示** | policy/web_policy.py（_DEFAULT_JPEG_QUALITY=95、_is_image、PolicyService._on_connection 异常分支）+ README §5/§6 |
-| **F74** | **数据侧特权模态与接口错配的具体形状**：挑战数据集 `meta/info.json` 暴露 37 个 feature，其中 **`state_d435`（D435 相机位姿）、`state_torso`、`waist_state_joint`、双腿、`recomputed_ee_valid`、EE-pose-in-torso、`action_torso/action_d435/base_command/gripper_controls` 等均为评测不提供的"特权模态"**；评测只给 12 个状态键 + 4 图 + 语言。相机键在数据集是 `head_stereo_left/right`、`wrist_left/right`，评测是 `cam_left_high/right_high`、`cam_left_wrist/right_wrist`（**必须改名映射**） | huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/info.json（实测 37 feature）+ 数据卡 README（"Head stereo cameras (rectified)"、"Dex1 Gripper (range 5.5 – 0.0, open → close)"） |
-| **F75** | **数据统计常量**（HangCup `meta/stats.json` 实测）：`action.left_gripper ∈ [0.01, 4.5]`（mean 4.462, std 0.229）；`action.pivot` mean = `[0,0,0,0,0.15,0,0.738]`、std = `[0,0,0.0072,0,0.0003,0,0.0064]`、angle_z ∈ [−0.8,0.8]、height ∈ [0.654,0.74]；`action.lower_body` 15 维均值 `[-0.39,-0.01,-0.022,0.65,-0.263,0.011, -0.402,-0.069,0.003,0.637,-0.255,0.067, -0.006,-0.009,0.162]`；EE-pose(base) x∈[0.164,0.412], y∈[−0.055,0.375], z∈[0.052,0.303] | huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/stats.json |
-| **F76** | **榜单/运行记录仍为空**：leaderboard 与 runs 页均为"即将发布 Coming Soon"，首页亦同；首页愿景明确"单模型多任务"（通才模型赛道）与"跨任务、跨物品、抗干扰" | unibot.unitree.com/{leaderboard,runs,index,challenges}.html（2026-12-12） |
-| **F77** | 数据集与模型面无变化：32 个 `G1_Dex1_*` 数据集 item 的 `lastModified` 均为 **2026-10-14**（U7 记录的"9 月 11 日"是集合创建/首版时间，10-14 有一次批量更新）；模型动物园仍 8 个（VLA-Base 2026-03-06、ER-1/ER-Flow 2026-09-11、WMA-0-Base/Dual 2026-09-13、WLA-1.0-Base 2026-09-28）；提交仓库 tree sha 仍 `edd0a1c`（无新增文件） | huggingface.co/api/collections/...、huggingface.co/api/models?author=unitreerobotics、api.github.com/repos/unitreerobotics/unibot_submission/git/trees/main |
-| **F78** | 官方数据卡补充事实：**头部相机是已校正的立体对**（"Head stereo cameras (rectified)"）→ 视差测深在原理上可行（基线未知，B-new）；Dex1 夹爪行程 5.5→0.0（开→闭），观测态 `left_gripper` 均值 4.46、右夹爪 min 到 −0.19（轻微过冲） | G1_Dex1_HangCup README.md + stats.json |
+| **F79** | **榜单/运行记录仍"Coming Soon"**；GitHub 仓库无变化：2 commits（pushed_at 2026-08-21，updated_at 2026-10-11）、**issues 全空（0 open/0 closed）**、7★/6 forks；未检索到任何第三方参赛方案或榜单解读 → "分析榜单头部方案（榜首<30%）"当前**不可执行**（任务书该数字为模板假设，无榜可证），本轮以官方资产深挖替代 | unibot.unitree.com/{leaderboard,runs,index}.html + api.github.com/repos/unitreerobotics/unibot_submission（+ /issues） |
+| **F80** | **官方模型身份落定**：UnifoLM-VLM-Base = **Qwen2.5-VL**（标签 `qwen2_5_vl`，4 分片 safetensors，下载量 649 为全家族最高）；UnifoLM-ER-1/ER-Flow = **Qwen3-VL**（下载 279/75）；UnifoLM-VLA-Base 卡片（"UnifoLM-VLA-0"）自述"**单策略完成 12 类复杂操作任务**"、文本+2D/3D 空间语义继续预训练、文件为 config.yaml + checkpoints/pytorch_model.pt + dataset_statistics.json、**CC BY-NC-SA 4.0**；WMA-0-Base 单 ckpt（Apache-2.0）；WLA-1.0-Base 带 tokenizer+config.yaml（Apache-2.0） | huggingface.co/api/models?author=unitreerobotics + unitreerobotics/UnifoLM-{VLM,VLA}-Base 模型卡 |
+| **F81** | **官方 Isaac Lab 仿真平台**（unitree_sim_isaaclab，582★，pushed 2026-12-10，Isaac Sim 6.2/Isaac Lab 3.0）：支持 6 种机器人，**G1-D（g1d）与 G1 29-DoF（g129）均可挂 Dex1 夹爪**（`--enable_dex1_dds`）；DDS 与真机同域；Launcher 提供 **seeded reset、同步 joint/object/reward 状态、MCP/HTTP agent API**；**真机标定管线**（臂激励 → 关节延迟/armature/摩擦/bias 识别 → `sysid/<robot>.py` → 仿真回放验证）；相机内外参走 uni_calib 文档；机器人资产（含 **g1_d_with_dex1_1.urdf**）在 HF `unitree_sim_isaaclab_usds`（public，lastModified 2026-12-03）；示例任务 `Isaac-PickPlace-Cylinder-G129-Dex1-Joint`，场景覆盖 home/supermarket/factory | github.com/unitreerobotics/unitree_sim_isaaclab README + HF api datasets/unitree_sim_isaaclab_usds |
+| **F82** | **Gazebo/MuJoCo 锚点**：unitree_ros/robots 含 **g1_d_description**（Gazebo 官方描述包，unitree_ros 1664★ pushed 2026-12-11）；MuJoCo Menagerie 有 **unitree_g1**（`g1_with_hands.xml`、`g1_mjx.xml`、`scene_with_hands.xml`）；官方 unitree_mujoco（1335★） | api.github.com/repos/unitreerobotics/unitree_ros/contents/robots + github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1 |
+| **F83** | **官方技能库 unitree_robotskills**（Apache-2.0，pushed 2026-12-12，17 技能/15 类任务，SKILL.md+代码工具，遵循 Agent Skills 标准 agentskills.io，真机视频验证）：G1-D 技能含 **g1d-fold-cloth（读头+腕图像，七阶段叠衬衫）**、g1d-chess（双手拿放棋子）、g1d-gomoku（四相机读盘+双手取放）、g1d-draw；R1-7a r17a-marker-sort（**颜色-数字顺序归位**）——与 T16 折叠残差族、T04/T06 语义匹配族同构 | github.com/unitreerobotics/unitree_robotskills README.md |
+| **F84** | **uni_calib v0.2.1**（官方相机标定工作台，pushed 2026-11-27）：**头立体对外参标定（eye-to-hand，G1_D/G1/R1-A7-D/H2-D）**、腕部 eye-in-hand、Pinhole（k1,k2,p1,p2,k3）/Fisheye KB4 模型、ChArUco/chessboard、结果记录 reference_link——VIGIL 标定参数化与官方对齐的依据，也是 B30（立体基线未知）的官方参考解法路径 | github.com/unitreerobotics/uni_calib README.md |
+| **F85** | **数据面扩容与"非全冻结"修正**（修正 U8 F77 的"32 个均为 2026-10-14"）：org 下 **G1_Dex1 共 149 个数据集，全部 public/非 gated**（LeRobot v3.0，`robot_type: unitree_g1`，30fps）；**已确认映射的 30/32 个挑战集中 28 个仍为 2026-10-14，2 个被改**：**T09 Toolbox_Storage（2026-11-16，现为 293 episodes/494,766 frames）、T28 Store_Earphones（2026-11-16，现为 373 episodes/387,709 frames）**；fruit_basket_collection 与 open_pill_bottle 的数据集名未在本次规范化匹配中确认（列入 E-U9.2 快照范围）；另有 **37 个非挑战 Dex1 任务 11 月批量更新**（Fold_Clothes/Fold_Clothes_Piece_By_Piece/Fold_Paper_Planes/Fold_Socks/Fold_The_Paper_Box/Hang_To_Dry_Socks/Tie_Sandal_Straps/Insert_Electronic_Components/Assemble_Mouse/Assemble_The_Gripper/Assemble_The_Watch_Band/Assemble_Stool/Install_The_Aluminum_Box/Jigsaw_Puzzle/Beading/Light_The_Birthday_Candles/Sort_The_Pills/Replace_Mosquito_Liquid/Mix_Drinks/Wash_Cherries/Inflate_Basketball/Cosmetic_Storage/Notebook_Storage/Jewelry_Box_Storage/Fasten_The_Belt_To_The_Pants…）；对照 HangCup = 1043 episodes/194,564 frames | huggingface.co/api/datasets?author=unitreerobotics + 各集 meta/info.json 实测 |
+| **F86** | **协议面零变化**：README 逐段与 U8 F72 一致（23 维动作/obs_delta_indices 双职能/token 双重校验/N 连续端口/§6 交互质量） | github.com/unitreerobotics/unibot_submission README.md（2026-12-12 重读） |
+| **F87** | **新本体数据族的旁证**：G1_WBT_SMPL_Inspire_*（Inspire 手、全身遥操作、家庭场景）在 2026-12-11/12 密集发布——官方数据引擎在扩产，但**本体不匹配（Inspire ≠ Dex1）**，对本赛事仅作旁证，不引入 | huggingface.co/api/datasets?author=unitreerobotics（latest 12 条） |
 
-F36-F67 继承（本轮复验：官网四页无内容变化、数据集/模型面无新增、提交仓库无更新）。**本轮最重要的三个事实**：**F68/F69/F70**（官方评分细则 + 每任务泛化注记公开 → 任务可被拆成"得分点程序"，且扰动分布已知）、**F72/F73**（接口是一次性静态声明 + 23 维动作 + 异常即断链 → 存在确定性的"协议正确性红利"）、**F74/F75**（数据侧特权模态与底盘常量 → 训练与执行都有可抄的先验）。
+F1-F78 全部继承（本轮复验：官网四页、提交仓库、模型面均无协议级变化；唯一数据面变化 = F85 的 11 月扩容与 T09/T28 更新）。**H-2 升 v9**：B31-B35 新增，B22 修正（官方 sim+sysid 存在 → 域差可部分量化），B30 部分缓解（官方头立体标定参数化已知）。
 
 ---
 
-## 2. 三个灵感词的交叉分析（直觉与动机）
+## 2. 三个灵感词的交叉分析
 
-### 2.1 「上下文理解」：把评分点当成程序
+### 2.1 「大语言模型」：W8 缺的正是"编译器"这一环
 
-本轮最有价值的发现不是"指令里有名词短语"，而是**官方把每个任务拆成了 2–5 个带分值的得分点**。于是"这个任务是什么"被完全形式化了：
+U8 把 rubric 当程序，但 rubric.json 至今不存在——E-U8.1 的产出目前只能手工抄。LLM-COMPILE 把这一环变成流水线：输入 32 份 info.json + 160 条指令串 + 32 条中文简述，输出 rubric.json v1（TaskCard DSL）+ instruction_bank.json + ≥40×32 条合成改写。**双门审计让幻觉可被机器捕获**：①schema 门（Step 字段/枚举合法：skill ∈ {G,P,R,ZI,F}、evidence_kind ∈ {in_gripper, in_container, at_slot, articulated, folded}）；②守恒门（每任务 Σpts == 100、ΣΣpts == 3200、步数 == score_steps 长度、core/residual 分解与 U8 冻结账一致）。两门全过再进 94 步人工复核。**LLM 在此不产生任何评测期行为，只产出被审计的数据资产**——这是"大语言模型"在本赛事唯一正确的打开方式。附带收益：F80 证明底座自身就是 Qwen2.5-VL，路由嵌入可直接复用其文本塔，与 U8 的"离线嵌入兜底"完全同构。
 
-```
-指令(常量 str) ──查表──▶ 任务卡 TaskCard {
-    task_id, 难度, 得分点序列 [(step_text, pts, 完成判据模板)],
-    目标实体槽位（颜色/大小/类别/数量/顺序/地标/工具）,
-    技能族（G/P/R/Z-I/F）, 核心分, 残差分
-}
-```
+### 2.2 「Gazebo」：孪生的价值在"真值"，不在"力学"
 
-一旦拿到任务卡，"上下文理解"就被拆成三个可工程化的问题：
-1. **指称解析**：本步骤要操作的实体是谁？颜色/大小/类别/序号（水果1/2/3、字母 b/o/t）都要落到场景里的具体实例上。颜色是官方未见物品扰动的**主轴**（F70），所以属性匹配不能靠形状嵌入。
-2. **进度跟踪**：多物体任务（T02/T04/T06/T13/T15/T21/T25/T27/T22…）要求"下一个该拿哪个"，这需要知道**已经完成到第几个得分点**——而这个状态**只存在于场景里**（已放好的物体看得见）与**指令里**（顺序约束），必须显式维护。
-3. **陈旧性检测**：人类干扰会把"已完成的步骤"**撤销**（F70 里大量"翻开/打开/移开/拿走"）。所以进度**不是单调量**——这是 U1-U7 所有"done 标志"式假设的致命破绽。
+REHEARSE-TWIN 与训练仿真的本质区别：不需要它训出策略，只需要它**确定性地重放官方已知扰动并给出真值**。F81 的三个特性恰好为此设计：seeded reset（同一场景精确重现）、object/reward 状态同步（= 可脚本化地把杯子"向右移动 10cm"、把叠好的毛巾"翻开"——正是 F70 注记的原文动作）、sysid（官方自己维护仿真-真机关节级一致性）。引擎因此是工程矩阵而非信仰（产物区 §3.3）：**官方 Isaac Lab（Tier-A，Dex1 原生+资产最全）> MuJoCo（Tier-B，CPU 友好，跑账本逻辑与协议回放）> Gazebo（Tier-C，g1_d_description 社区兼容）**。**场景 DSL 与真值钩子才是资产，引擎只是渲染器**——这条纪律同时防掉"引擎锁定"与"为仿真而仿真"两种浪费。
 
-**架构后果**：上下文必须活在**我们的服务端**（F72：`obs_delta_indices` 静态、评测只传固定窗口、`reset()` 每 episode 清空 ⇒ 跨 episode 不能记、episode 内必须自己记；F73：N 端口并发 ⇒ 每端口一份、绝不共享）。这恰好与 U5 的 W1 FLEET-SERVE 的"每端口状态隔离"约束重合——**同一份隔离机制，两种用途**。
+### 2.3 「仿真到现实迁移」：三层金字塔把"没有真机"从劣势变成纪律
 
-### 2.2 「多模态交互」：声明是一次性的，所以它是工程题
+- **Tier-0 回放**（18.28M 帧 + U8 步骤标签 + ATTR-CF/GEO-JITTER）：最便宜，测策略与账本；
+- **Tier-1 孪生**（W10）：中等成本，测扰动回归、故障注入、账本真值一致性、VIGIL 标定；
+- **Tier-2 探针**（M1，真机）：最贵最稀缺，只做终审与校准采样。
+关键纪律：**每一层的指标必须与上一层做过校准（秩相关 + 偏差），未校准的层不得用于决策**。这把 B28/B29 从"未知风险"变成"被量化的传递函数"。
 
-把 F72/F73 当成约束而不是功能，模态设计立刻变成一个可算的预算问题：
+### 2.4 交汇命题：把评测搬进机房
 
-- 图像按 **每帧一个 JPEG q95 4:4:4** 计费；声明历史深度 = 帧数倍计费；
-- 调用节奏 = 30/K Hz（K=8 → 3.75 次/秒/端口），单次窗口 ≈ 267 ms；
-- 4 路 480×640 单帧 ≈ 0.6–0.8 MB/次（待 E-U8.5 实测），若各路再叠 3 帧历史 → ×3；
-- 状态历史几乎免费（float 数组）。
-
-于是有两条硬结论：
-1. **状态留长、图像留短**：手臂/夹爪/EE 位姿可以声明 16 帧历史（几百字节），图像只留 `[0]`（必要时腕部留 `[-1,0]`）。这是 U6 的 W5 之外、协议层给的一块"免费时间"——**图像历史才是带宽的真正消费者**。
-2. **多模态的第一用途不是融合，而是互证**：腕部图像（物体是否在爪中）+ 头部图像（物体是否还在原位）+ 本体（夹爪开度、EE 位姿）三者**不一致**，就是"上下文被破坏"的直接证据——这正是 F70 里人为干扰（移动、翻转、移开、拿走）的可观测形式。用三个已有的模态做一致性检查，几乎不花 GPU，却把"扰动检测"从"猜"变成"看"。
-
-### 2.3 「最小可行产品」：从"最小系统"到"最小得分地板"
-
-把 94 个得分点按**需要什么能力**归类后（MVP 技能的可行闭包）：
-
-| 能力族 | 定义 | 可解锁分数 | 覆盖任务 |
-|---|---|---|---|
-| **G（抓/提/挑）** | 把目标物体稳定夹起并离开支撑面 | **580**（18.1/任务） | 12 个任务可直接得分（T01/T05/T07/T08/T10/T11/T12/T18/T22/T24/T26/T28） |
-| **G+P（通用抓放 + 顺序/颜色/身份匹配）** | 抓到 + 放进容器/放到指定槽位 + 按指令属性与次序选目标 | **2270**（**70.9/任务**） | 16 个任务可满分，其余为部分分 |
-| **Z-I（带铰链/闭合/插入/拧转）** | 拉链、盖、瓶盖、插头、锁、钥匙、箱扣 | +830 | 15 个任务的残差 |
-| **F（柔性折叠/倾倒/吸取）** | 叠毛巾、倒药、吸液 | +100（T16） | 残差最后一块 |
-
-结论非常锋利：**这个赛事的"分"绝大部分是通用抓放 + 语义匹配**，铰链类只占 26%，折叠只占 3%。U1-U7 一直在打磨"几何精度/先验/推理延迟/工具闭环"这些**通用能力的底座**，方向没错，但**没有一份"我到底能吃到哪些分"的账**，于是无法排优先级。U8 把这份账补上，并用它反过来定义 MVP：
-
-> **MVP = 一条能把 G+P 核心区跑通的最小可信切片 + 一份按得分点验收的账 + 一层异常防火墙。**
-
-具体到交付单元（这是"最小可行产品"在本赛事的正确形态）：
-- **不是**"先做通用大模型再调"；**而是**"一个模型 + 一张路由表 + 一套技能原语 + 一份证据账本 + 一个永不崩的服务端"。
-- **不是**"做 32 个任务专家"（违反通才赛道）；**而是**"同一套权重 + 按任务卡切换行为参数"。
-- **不是**"先做全部 13 根杠杆"；**而是**"每个杠杆是一个可独立开关、可独立验收的增量（feature flag）"。
-
-### 2.4 交汇命题：**"评分点程序 × 证据账本 × 最小切片" = RUBRIC-LEDGER + MVP-SLICE**
-
-三个词合成一条链，且每一环都落在**已知**的官方事实上：
-
-- **最小可行产品**给出**交付纪律**：先交一个能过 G0–G5 的切片（G0 协议自检、G1 多端口隔离、G2 异常防火墙、G3 交互质量、G4 得分地板、G5 扰动鲁棒），每个增量单独计分；
-- **上下文理解**给出**方法论**：官方得分点 → 任务卡 → 步骤程序 → 每个步骤的**可撤销证据** → 上下文残差 → 触发重定位/重做；
-- **多模态交互**给出**通道**：静态声明预算（省带宽保延迟）+ 跨模态互证（抓握一致性、场景陈旧性、人为扰动）。
-
-三者缺一：没有 MVP 纪律，账算得再准也交不出去；没有上下文，泛化扰动一来就失忆；没有多模态互证，扰动只能靠"下一帧重规划"被动兜。**这条链的核心资产全是公开且免费的**：32 份 info.json + 160 条指令串 + 一份提交仓库的示例代码。
+三词合流为一条链：**LLM 编译官方评分（W11）→ 孪生彩排官方扰动（W10）→ 金字塔校准三层指标（E-U9.5）→ Dex1 扩容喂饱通用策略与残差先验（DEX1-EXPAND）**。四件事共享同一性质：全部离线、零热路径风险、全部有官方资产背书、全部服务 W8/W9 既有的 G0-G5 验收门。这是 U9 对"最小可行产品"的再定义：**MVP 不只是能提测的切片，还是一台能无限次彩排评测的机器。**
 
 ---
 
 ## 3. 本轮关键结构性发现（带数字）
 
-1. **评分是可分解的、且可被"程序化"**：94 个得分点、3200 分；每步分值固定为 50/30/25/20 档，最后一步通常最重（30/30/40、25×4、20×5）。首步可得 1135 分（35.5/任务）。**优化目标应从"任务成功率"改成"得分点覆盖"**。
-2. **核心区极厚**：G+P 可覆盖 2270 分（70.9%），纯抓取即可覆盖 580 分（18.1%）；残差 930 分（29.1%）集中在 16 个任务的铰链/折叠/倾倒类。**优先级由此被数据钉死**：先做抓放与语义匹配，再做铰链，最后是折叠。
-3. **人为干扰的本质是"撤销"**：F70 的注记里大量是"翻开/打开/移开/拿走/放回起点"——**进度必须可回撤**。这一条同时否定了 U2 的单调进度估计 I2 与 U6 的"步骤级熔断即终止"思路：证据失效时要**重做**，不是**放弃**。
-4. **未见物品扰动的主轴是颜色/材质，不是新形状**：22 个任务的 `unseen_object_3` 注记几乎都是"换颜色/款式/材质/品类"。这直接修正 U7 的 W7：**形状检索用 DINOv2，属性（颜色）匹配不能用 DINOv2**（其表征对颜色不敏感），必须用 CLIP 类或官方 VLM-Base 做颜色判别（E-U8.7）。
-5. **协议红利是可确定性兑现的**：23 维动作、shape/dtype/token 严校验、异常即断链、`obs_delta_indices` 静态决定传输内容。⇒ **"一次未捕获异常 = 一台机器人本轮全灭"**。异常防火墙（fallback chunk）是零模型成本的确定收益。
-6. **底盘/腰部几乎不需要策略**：F75 显示 `action.pivot` 除 angle_z 外全部是常量（0.15、0.738），`action.lower_body` 是固定站姿。⇒ **整条动作预算可以全部投入双臂**；angle_z 是唯一可用的偏航通道（正好服务于"目标被左右移动"的干扰场景）。
-7. **特权模态是训练陷阱**：数据里有 `state_d435` / `state_torso` / `waist_state_joint` / `recomputed_ee_valid`，评测一个都不给（F74）。用 `dataset.features` 直接开模型的训练脚本，推理时必然缺键 → 崩 ⇒ **必须做推理期模态白名单 + 改名映射**（`head_stereo_left→cam_left_high` 等）。
-8. **头部是已校正立体对**（F78）⇒ 视差测深原理可行；基线未知是唯一缺口 → 这给 VIGIL 一条比"官方标定"更自洽的备选几何来源（记 B-new，优先级 P2）。
+1. **官方仿真四件套**（Isaac Lab 平台 + g1_d_with_dex1_1.urdf + sysid 管线 + uni_calib）→ 孪生从"自建"降为"组装"（F81/F84）。
+2. **149/32 ≈ 4.7×**：Dex1 数据族是挑战面的近五倍，37 个非挑战任务 11 月刚扩容，其中 **≥15 个直接映射残差族**（折叠族 6 个 → T16 的 100 分；插装/装配族 ≥7 个 → Z-I 的 830 分；Sort_The_Pills/Replace_Mosquito_Liquid/Mix_Drinks → T14/T32 的倾倒/吸取族）（F85）。
+3. **挑战数据面并非全冻结**：T09/T28 于 2026-11-16 被改（现 293/373 episodes）→ 资产快照必须带 episodes/frames 基线做 diff，训练与提测必须同版本（B34）。
+4. **RobotSkills 证明"SKILL.md+工具"的技能卡模式在官方真机可行**，与 W8 TaskCard/W6 TOOL-API 同构；g1d-fold-cloth 七阶段是 T16（残差族最贵单块 100 分）唯一可得的官方折叠先验（F83）。
+5. **VLM-Base = Qwen2.5-VL 实证** → 指令嵌入与属性判别可复用官方底座文本塔，"LLM"零新增依赖地进入离线侧（F80）。
+6. **issues 空 + 榜单空 + 无第三方解读** → 竞争情报仍为零；"把公开资产吃干净"仍是当前唯一确定性优势，且本轮又吃下仿真与技能两块新版图（F79）。
 
 ---
 
@@ -721,66 +381,62 @@ F36-F67 继承（本轮复验：官网四页无内容变化、数据集/模型�
 
 | 组件 | 本轮修改 |
 |---|---|
-| **新增 W8 RUBRIC-LEDGER** | ①任务卡路由表（160 条指令串 + 32 条中文简述 → TaskCard）；②得分点程序（有序步骤 + 每步的完成判据模板 + 技能族）；③**可撤销证据账本**（每步 achieved/pending + 证据引用 + 失效即回撤）；④上下文残差（指称失配/陈旧/扰动三类信号） |
-| **新增 W9 MVP-SLICE** | 交付纪律层：特性开关矩阵 + G0–G5 验收门 + **异常防火墙**（任何异常 → 最近有效 chunk，永不断链）+ 静态模态声明预算（状态留长/图像留短） |
-| **W6 TOOL-API** | 增加三类原语与判据：`place_at_slot(role=color/size/order/slot)`、`open/close(articulation)`、`revert_check`；夹爪尺度写死为 **close=0.0 / open≈4.5–5.5**（F74/F75）并加单测；`action.pivot` 默认常量 `[0,0,0,0,0.15,0,0.738]`，仅 angle_z 可按需微调 |
-| **W5 v2 SPEC-EXEC** | 窗口预算的用途从"开放词汇检索/期望验证"升级为"**证据复核 + 跨模态互证 + 扰动检测**"（都便宜、都能被回撤语义驱动）；L0.5 的触发源扩为"上下文残差 > 阈值" |
-| **W7 OBJECT-BRIDGE** | 记忆库从"家族级工具参数"扩为"**家族 + 属性条件**"（颜色/大小分桶）；编码器改为**双轨**：形状/实例 → DINOv2；颜色/类别属性 → CLIP 或官方 VLM-Base（E-U8.7 选型） |
-| **W4 TWIN-LOOP** | 回放层指标升级为**得分点级部分分**（与排行榜第二步同口径）；**生成档剪掉**，新增 **ATTR-CF 外观反事实增广**（色相/材质/颜色互换，对齐 F70 的真实扰动分布） |
-| **W1 FLEET-SERVE** | 每端口隔离的 episode 状态扩展为"**上下文账本槽**"（同机制、同隔离要求）；新增"**每端口回退 chunk 缓存**"供异常防火墙使用 |
-| **U1 L5 数据杠杆** | 新增**步骤级弱监督标签**：用夹爪事件 + 物体位姿轨迹 + rubric 语义把 18.28M 帧切成得分点段，训练 step-progress 分类头（冻结主干特征），为证据账本提供先验 |
-| **U2 I2 进度估计** | 从单调进度改为**可回撤进度**（证据驱动），并把"证据类型"作为特征（位置证据/在爪证据/容器内证据/顺序证据） |
-| **U3 策略件 / M1 探针** | 探针记录新增：每次提测记录**实际评测指令串**（收敛 B25）、每步得分点的官方判定结果（收敛 B28）、人类扰动的实际类型与时刻 |
+| **新增 W10 REHEARSE-TWIN** | 三层评测金字塔 + 场景 DSL（F70 注记 → 脚本轨迹）+ 真值钩子 + 自动裁判；引擎抽象（Isaac Lab/MuJoCo/Gazebo 可换）；为 G2 故障注入、G5 扰动回归、E-U8.9 回撤检测提供无限次免费彩排 |
+| **新增 W11 LLM-COMPILE** | rubric 双门编译流水线（E-U8.1 的执行工具）+ 指令增广（E-U8.6 弹药）+ Qwen2.5-VL 文本塔嵌入（E-U8.7/E-U9.7 候选）+ M1 日志离线审计 |
+| **L5/L13 数据杠杆 → DEX1-EXPAND** | 149 集筛选规则（unitree_g1+Dex1+LeRobot v3+F74 白名单兼容）；残差族映射表驱动采样权重；T09/T28 版本对齐 |
+| **W6 TOOL-API** | 吸收 RobotSkills 技能卡先验：fold 七阶段（T16）、双手拿放模式（T01/T03/T09）、颜色-数字排序（T04/T06/T22）；open_close 参数表由 E-U9.4 从扩容数据挖掘 |
+| **W8 RUBRIC-LEDGER** | 编译阶段由 W11 承接；账本判据在孪生中做真值回归（E-U9.3） |
+| **W9 MVP-SLICE** | G2/G5 从"一次性自测"升级为"孪生常态化回归"；异常防火墙的 10 类故障注入改为孪生脚本 |
+| **VIGIL（U4）** | 标定参数化对齐 uni_calib（Pinhole/KB4、reference_link）；B30 基线敏感度实验改在孪生中做（E-U9.6） |
+| **W4 TWIN-LOOP（U6）** | 回放指标与孪生自动裁判同口径（94 得分点级）；三层校准作为其新增职责 |
+| **M1 探针（U3）** | 回收数据新增：实际扰动类型与时刻（喂 R49 校准）；日志交 LLM 离线审计 |
 
 ---
 
-## 5. 瓶颈假设更新（H-2 v8）
+## 5. 瓶颈假设更新（H-2 v9）
 
 | 编号 | 更新 |
 |---|---|
-| **B24（新）** | 官方"成功率"的判定口径未知（是否要求 100 分、还是允许部分分即算成功）→ 优化目标在"成功率"与"步骤分"之间的权重未定；需查参赛手册/邮件确认（E-U8.2）。若成功=满分，则**纯抓取策略成功率为 0 但步骤分 18.1**，二者的相对权重直接决定是否值得先吃残差 |
-| **B25（新）** | 评测实际下发的 `observation.language` 是否就是数据集那 160 条之一（可能另写或含中文）→ 路由命中率风险（R39）；缓解：归一化精确 + Jaccard + 嵌入兜底 + 通用兜底策略 |
-| **B26（新）** | 扰动变体语义只公开了一部分（unseen_object_3、human_1、human_4），unseen 1/2、human 2/3 未知 → ATTR-CF 增广的覆盖度存在盲区 |
-| **B27（新）** | 上下文只能存服务端：跨 episode 被 `reset()` 清空、评测窗口固定、端口间必须隔离 → 不能依赖"记住上次"；同时**每端口一份账本**的内存/一致性成本需计入 FLEET-SERVE |
-| **B28（新）** | 得分点的官方判定是自动的（可能视觉或人工），我方"证据账本"只是代理 → 代理与官方判定不一致时，会优化错目标（缓解：探针回收官方判定做校准） |
-| **B29（新）** | 评测机与数据集采集环境可能不同（相机/桌面/标定/光照）→ 像素域与几何域差异仍是未验项（继承 E-U6.3） |
-| **B30（新）** | 头部立体对基线未知 → 视差测深能否给出米级精度未验（记为 VIGIL 的 P2 备选几何源） |
-| **B17（修正）** | 特权模态清单已具体化（F74）：`state_d435/state_torso/waist_state_joint/*_leg/recomputed_ee_valid/ee_pose_in_torso/action_torso/action_d435/base_command/gripper_controls` 均评测不提供；数据侧相机键需改名映射 |
-| **B20（部分收敛）** | "未见物品"口径基本确定为**颜色/款式/材质替换**（F70，22 个任务）→ 检索先验的收益上界从"未知"改为"取决于属性级匹配能力"，可由 E-U8.7/E-U8.8 实测 |
-| B16/B18/B19/B14/B13 | 维持 U6/U7（pivot 语义已部分确认为 F75；评测机硬件未知；回放秩相关未验；色度不对称；深度歧义） |
-| B1-B12 | 维持 U1-U5 |
+| **B31（新）** | LLM 编译的任务卡与官方评分语义存在幻觉/漂移 → 双门（schema+守恒）+ 94 步人工审计 + rubric.json 版本冻结；探针回收官方判定持续校准（与 B28 共用机制） |
+| **B32（新）** | 孪生与真实评测的分布差（渲染、几何、节奏）→ E-U9.5 三层校准门：秩相关 ≥0.8 且偏差 ≤5 分才允许孪生参与分数外推；否则孪生降级为纯逻辑回归台 |
+| **B33（新）** | 脚本化人类干预与真实人手动力学不同 → 孪生只依赖**事件级语义**（何物何时被移动/撤销），不依赖力/速度细节；F70 注记逐条映射（R49） |
+| **B34（新）** | T09/T28 于 2026-11-16 被改、内容变化未知 → E-U9.2 快照 diff；训练数据与提测权重同版本（R51） |
+| **B35（新）** | 评测机 `lower_body[15]/pivot[7]` 语义与 sim g1d/g129 关节布局的映射未验 → 孪生 wrapper 第一项单测；失败则孪生降级为无渲染状态注入式 |
+| **B22（修正）** | 官方 sim 存在且带 sysid → sim-真机域差可部分量化；但"接触级 RL 训练"仍不可信（无真机验收迁移），维持训练侧不用物理仿真 |
+| **B30（部分缓解）** | uni_calib 证明头立体对外参是官方标定对象、参数化结构已知（Pinhole/KB4+reference_link）→ 基线未知降级为"参数未知但结构已知"，E-U9.6 做敏感度 |
+| B24/B25/B26/B27/B28/B29 | 维持 U8（成功口径、指令串集合、扰动盲区、上下文服务端约束、账本-官方判定、评测机环境差） |
+| B1-B21 | 维持 U1-U7 |
 
 ---
 
-## 6. 剪枝与留枝（U8 版）
+## 6. 剪枝与留枝（U9 版）
 
-- **新增留枝**：W8 RUBRIC-LEDGER（路由表+步骤程序 P0；可撤销证据账本 P1）；W9 MVP-SLICE（P0，含异常防火墙与模态声明预算）；ATTR-CF 外观反事实增广（P1）；步骤级弱监督标签（P1）；W7 双轨编码器（P1）；SPEC-EXEC 窗口改为承载证据复核/互证（P1）。
-- **显式剪枝**（本轮新增 3 条，均有本轮事实支撑）：
-  1. **W4 v2 的 WMA-0 生成档** → 剪。理由：域差未验（B22）+ 官方节奏 1.07 s（F65）+ 现在有了**更便宜且更对齐**扰动分布的替代品（ATTR-CF，F70 已知扰动是颜色/材质替换）。视频扩散合成在本轮证据下是纯浪费。
-  2. **在线 LLM/VLM 解析指令** → 剪（保留离线版本）。理由：路由表覆盖 160 条已知串（F71）+ 32 条中文（F68），在线大模型引入延迟、确定性与网络依赖，而榜单交互质量指标公开可查（F73）。离线 LLM 只用于生成鲁棒性测试扰动（E-U8.6）。
-  3. **向人类提问 / 对话式澄清** → 剪。理由：协议无此接口，`observation.language` 是 episode 常量（F72）。
-  4. **图像多帧历史（默认）** → 剪（状态历史保留）。理由：JPEG 按帧计费（F73），图像历史是带宽主项；需要时只给腕部 `[-1,0]`。
-  5. **32 个任务专家模型** → 剪。理由：通才模型赛道（首页愿景"单模型多任务"，F76）；路由只切行为参数、不切权重。
-- **维持剪枝**：跨本体动作级迁移、自训世界模型、端到端开放词汇 6D 位姿替换 VIGIL、通用物理仿真器、VLA 上本体、50 维动作头、指令精确解析（自然语言理解）、换 RL 算法、模型量化/蒸馏优先路线。
-
----
-
-## 7. U9 轮待办（合并 U7/U8 结转项）
-
-1. **U6/U7 结转**：TWIN-LOOP 骨架（指标改为得分点级）、E-U6.1/E-U6.9 压测与 WCET、TOOL-API v1、E-U6.8 增益跨任务复验、E-U6.3 双侧像素域、E-U7.1–E-U7.7、W7 记忆库 v0、Stage-A 训练、E-U7.4 SPEC-EXEC 压测、E-U7.5（WMA-0 生成档——**本轮已剪，改为 ATTR-CF 可行性实验**）。
-2. **E-U8.1 冻结官方资产快照**：32 份 `info.json` + 160 条指令串 + 32 条中文简述 → `rubric.json` / `instruction_bank.json`（含哈希与检索日期），纳入版本库，保证后续迭代对齐同一份评分口径。
-3. **E-U8.4 端到端协议自检**：用官方 `run_server.py` + `run_client.py` 跑通真实模型；断言 metadata 合法（`ExampleEnv.validate_*`）、23 维动作 shape/dtype/token、连续 100 episode 零断链；注入 10 类故障验证异常防火墙。
-4. **E-U8.3 步骤级弱监督标签**：18.28M 帧 → 得分点段标注 → step-progress 分类头（冻结主干），作为证据账本先验。
-5. **E-U8.6 路由器鲁棒性**：160 条互留一 + 20 条人工扰动改写（换词序/换同义词/加敬语）→ 命中率与兜底率。
-6. **E-U8.7 属性嵌入选型**：DINOv2 vs CLIP vs VLM-Base 在颜色/尺寸/类别属性探针集上的判别力。
-7. **E-U8.5 模态声明预算实测**：JPEG 字节/解码耗时/端到端 p99 延迟矩阵（分辨率 × 历史深度 × 端口数），产出"声明配方"。
-8. **E-U8.8 ATTR-CF 增广消融**、**E-U8.9 证据回撤检测**（合成人类撤销注入）。
-9. **E-U8.2 官方成功判定口径**：读飞书参赛手册或邮件 `challenge_support@unitree.com` 确认（影响优化权重）。
-10. **G0–G5 首次验收**：MVP-SLICE v0 走完五道门，形成第一份可提测包。
+- **新增剪枝**（5 条，均有本轮事实支撑）：
+  1. **Gazebo/Isaac 全场景物理 RL 训练** → 正式成条目。理由：Dex1 接触保真不可信、无真机验收迁移（B22）、算力黑洞；官方 sysid 服务于"彩排"不服务于"训练"（F81）。
+  2. **在线 LLM/VLM 规划器** → 重申并升级为正式条目。理由：协议无对话通道（F72）+ 延迟被记录（F73）+ 指令集已知（F71）；LLM 的产出全部下沉到离线资产（W11）。
+  3. **仿真渲染训练视觉主干** → 剪。理由：视觉域差未验（B29）且 ATTR-CF/GEO-JITTER 用真实帧更便宜、更对齐官方扰动轴（F70）。
+  4. **引入 G1_WBT_SMPL_Inspire 数据族** → 剪。理由：Inspire 手 ≠ Dex1，本体不匹配（F87）；仅作官方数据引擎扩产的旁证。
+  5. **引擎锁定（Gazebo 特定依赖）** → 剪。理由：引擎抽象层强制；资产 = 场景 DSL + 真值钩子（§2.2）。
+- **维持剪枝**：U8 五条（WMA-0 生成档、在线指令解析、对话澄清、图像多帧历史默认开、32 任务专家）+ U6/U7 条目。
+- **新增留枝**：W10 REHEARSE-TWIN（P1，E-U9.3 通过后转 P0 配套）；W11 LLM-COMPILE（P0，E-U8.1 的执行工具）；DEX1-EXPAND（P0 数据面）；GEO-JITTER 几何轴增广（P1）；RobotSkills 技能卡先验接入 W6（P1）。
 
 ---
 
-## 8. U8 一句话押注
+## 7. U10 轮待办（合并 U8/U9 结转）
 
-**本轮最值得押注的是 W8 RUBRIC-LEDGER 的「得分点即程序 + 证据可回撤」：官方把 32 个任务拆成 94 个带分值的得分点并逐任务公开了泛化注记（未公开的榜单下，"上下文理解"第一次有了免费的、可查表的形式化定义——160 条指令串 → 任务卡 → 有序步骤程序），而纯抓取即值 580 分、通用抓放加语义匹配即值 2270 分（70.9%）给出了"最小可行产品"的精确验收线，人为干扰以"撤销已完成动作"为主则要求进度**可回撤**而非单调，评测协议的一次性静态模态声明与"异常即断链"又把"多模态交互"降维成带宽预算与异常防火墙——这三件事合起来，第一次让"上下文理解"从学习问题变成工程问题，第一次让 MVP 有可测的得分地板，也第一次在榜单为空的情况下形成可辩护的差异化叙事（评分点程序 + 可撤销证据 + 最小可信切片），而这一切所需资产全部是公开的、免费的、今天就能落地的。**
+1. **E-U9.1 + E-U8.1**（同一资产一次完成）：W11 编译 32 份 info.json → rubric.json v1 + instruction_bank.json，双门审计 + 94 步人工复核 + 内容哈希/检索日期入库（P0）；
+2. **E-U9.2 资产快照与 diff**：149 集 lastModified/episodes 基线入库，重点 diff T09/T28 的 11-16 变化；确认 fruit_basket_collection/open_pill_bottle 数据集名（P0）；
+3. **E-U8.4 端到端协议自检**（G0/G1/G2 + 10 类故障注入，P0）；**E-U8.2 官方成功口径**（飞书/邮件）；
+4. **E-U9.3 孪生 v0**：T01/T06/T27 × 5 类扰动 × 200 episodes 全栈回归（P1，通过后 G2/G5 常态化）；
+5. **E-U8.5 + E-U8.7 + E-U9.7**：模态声明配方 + 属性/指令嵌入选型（Qwen2.5-VL 文本塔 vs CLIP vs 词袋）；
+6. **DEX1-EXPAND 筛选与采样**（残差族映射表 → Stage-B 权重；E-U9.4 铰链先验挖掘）；
+7. **E-U8.3 步骤头、E-U8.6 路由鲁棒性（W11 增广供弹）、E-U8.8/E-U9.8 增广消融（外观轴+几何轴）、E-U8.9 回撤检测（孪生 harness）**；
+8. **U6/U7 结转**：TWIN-LOOP 骨架（接孪生同口径）、E-U6.x/E-U7.x 压测、W7 记忆库 v0、Stage-A；
+9. **E-U9.5 三层校准** + **E-U9.6 基线敏感度** + **G4/G5 首验**（E-U8.10），形成 MVP-SLICE v0 验收报告。
+
+---
+
+## 8. U9 一句话押注
+
+**本轮最值得押注的是 W10 REHEARSE-TWIN × W11 LLM-COMPILE 合成的「评测回归孪生」：官方把 94 个得分点与 5 类扰动写进了公开资产（F68-F70），又把能精确重放这些扰动的仿真平台、Dex1 URDF、sysid 管线与相机标定工具全部开源（F81-F84），而 LLM 恰好是把"官方资产→可执行评测"翻译出来的编译器（F80 实证底座主干 Qwen2.5-VL 可复用）——三者合起来第一次让"没有真机"从劣势变成纪律：扰动可以无限次免费彩排、证据账本可以有真值校准、离线指标可以与榜单同口径，外加 149 个同本体数据集（11 月刚扩容出成体系的折叠/插装族）直接喂给 930 分残差区——且每一件都不依赖任何未验证的物理保真度。**
 <!-- IDEA:END -->
