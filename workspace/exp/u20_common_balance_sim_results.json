@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-13",
+  "purpose": "synthetic mechanism check; not benchmark evidence",
+  "constants": {
+    "R_MIN": 0.2,
+    "R_MAX": 0.7,
+    "R_PEAK": 0.45,
+    "MU_COMFORT": 0.3,
+    "BASE_MOVE": 0.3,
+    "TPR": 0.92,
+    "FPR_DEFAULT": 0.05
+  },
+  "A_reach_balance_geometry": {
+    "n": 2000000,
+    "fixed_reach_rate": 0.571471,
+    "moved_reach_rate": 1.0,
+    "fixed_comfort_rate": 0.5131555,
+    "moved_comfort_rate": 0.597977,
+    "targets_base_rescues_from_unreachable": 0.428529,
+    "targets_base_rescues_to_comfort": 0.428786,
+    "mean_manip_fixed": 0.4266955449024531,
+    "mean_manip_moved": 0.47622171003910796
+  },
+  "B_commonsense_x_balance": {
+    "n": 200000,
+    "k": 8,
+    "tpr": 0.92,
+    "fpr": 0.05,
+    "success": {
+      "S0_quality_fixed": 0.34252,
+      "S1_balance_only": 0.531375,
+      "S2_commonsense_only": 0.484005,
+      "S3_full": 0.75217
+    },
+    "quality_only_failure_decomp": {
+      "reach_only_fail": 0.188855,
+      "commonsense_only_fail": 0.30094,
+      "both_fail": 0.167685,
+      "any_fail": 0.65748,
+      "fraction_of_failures_that_are_commonsense": 0.457717345014297,
+      "fraction_of_failures_that_are_reach": 0.28724067652247975
+    },
+    "verifier_on_quality_pick": {
+      "true_feasible_rate": 0.531375,
+      "pred_pass_rate": 0.39482,
+      "false_block_rate": 0.14974,
+      "false_accept_rate": 0.013185,
+      "episodes_with_no_pred_pass": 0.22133
+    }
+  },
+  "C_fpr_sweep": {
+    "0.00": {
+      "S3_full": 0.7687,
+      "S2_commonsense_only": 0.4951,
+      "false_block_rate": 0.15209,
+      "no_pred_pass": 0.24985
+    },
+    "0.05": {
+      "S3_full": 0.75021,
+      "S2_commonsense_only": 0.48314,
+      "false_block_rate": 0.15209,
+      "no_pred_pass": 0.22293
+    },
+    "0.10": {
+      "S3_full": 0.73261,
+      "S2_commonsense_only": 0.4715,
+      "false_block_rate": 0.15209,
+      "no_pred_pass": 0.19637
+    },
+    "0.20": {
+      "S3_full": 0.69676,
+      "S2_commonsense_only": 0.44831,
+      "false_block_rate": 0.15209,
+      "no_pred_pass": 0.14417
+    },
+    "0.35": {
+      "S3_full": 0.64487,
+      "S2_commonsense_only": 0.41425,
+      "false_block_rate": 0.15209,
+      "no_pred_pass": 0.0785
+    }
+  }
+}
