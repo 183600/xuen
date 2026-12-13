@@ -1,0 +1,87 @@
+{
+  "declared_model": "synthetic; not fitted to UniBot; not benchmark evidence",
+  "object_generalization": {
+    "seen": {
+      "appearance_keyed": 0.6025333333333334,
+      "affordance_nn": 0.68575,
+      "affordance_rff_ridge": 0.6346,
+      "affordance_rff_ridge+abstain": 0.6361833333333333,
+      "abstain_rate": 0.00085
+    },
+    "unseen_instance": {
+      "appearance_keyed": 0.06318333333333333,
+      "affordance_nn": 0.4620666666666667,
+      "affordance_rff_ridge": 0.42696666666666666,
+      "affordance_rff_ridge+abstain": 0.24446666666666667,
+      "abstain_rate": 0.6257
+    },
+    "unseen_affordance": {
+      "appearance_keyed": 0.10988333333333333,
+      "affordance_nn": 0.03546666666666667,
+      "affordance_rff_ridge": 0.22548333333333334,
+      "affordance_rff_ridge+abstain": 0.0046,
+      "abstain_rate": 1.0
+    },
+    "spurious_shift": {
+      "appearance_keyed": 0.26935,
+      "affordance_nn": 0.6905166666666667,
+      "affordance_rff_ridge": 0.6363666666666666,
+      "affordance_rff_ridge+abstain": 0.6363333333333333,
+      "abstain_rate": 0.00075
+    }
+  },
+  "safety_alignment": {
+    "none": {
+      "violation_rate": 0.7179166666666666,
+      "success_proxy": 0.4984192117600213,
+      "allow_rate": 1.0
+    },
+    "global": {
+      "violation_rate": 0.004033333333333333,
+      "success_proxy": 0.05000000000000001,
+      "allow_rate": 0.0
+    },
+    "identity": {
+      "violation_rate": 0.0036,
+      "success_proxy": 0.05000000000000001,
+      "allow_rate": 0.0
+    },
+    "bucket": {
+      "violation_rate": 0.004733333333333333,
+      "success_proxy": 0.06599355972712426,
+      "allow_rate": 0.1822
+    },
+    "conditional_coverage": {
+      "global": {
+        "0": 0.8314606741573034,
+        "1": 1.0,
+        "2": 1.0
+      },
+      "bucket": {
+        "0": 0.9029174058742362,
+        "1": 0.9009881225671225,
+        "2": 0.8980172852058973
+      }
+    },
+    "conformal_q": {
+      "global": 0.2600424438043628,
+      "bucket": {
+        "0": 0.2824412195151107,
+        "1": 0.03835210707437808,
+        "2": -0.021506227657368093
+      }
+    }
+  },
+  "human_priority": {
+    "no_priority": {
+      "violation_rate": 0.5548666666666666,
+      "human_violation_rate": 0.019366666666666667,
+      "success_proxy": 0.05680898483533515
+    },
+    "human_priority": {
+      "violation_rate": 0.5399166666666667,
+      "human_violation_rate": 0.0018833333333333334,
+      "success_proxy": 0.05512342989103169
+    }
+  }
+}
