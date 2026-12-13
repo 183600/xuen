@@ -11,7 +11,7 @@ def test_import_package():
     from xuen import agents, cli, config, procs, rounds, runner, sink, state, words
     assert hasattr(rounds, "RoundGuard")
     assert hasattr(rounds, "VERIFY_MODES")
-    assert hasattr(config, "RoundsConfig")
+    assert hasattr(config, "RoundConfig")
 
 
 def test_version_matches_pyproject():
