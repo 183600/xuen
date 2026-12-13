@@ -9604,3 +9604,29 @@
 {"event": "verdict", "id": "20261213-082513-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-13 08:35:14"}
 {"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 08:35:14"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-13 08:35:24"}
+{"event": "candidate", "id": "20261213-084921-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 08:49:21"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 08:49:23"}
+{"event": "candidate", "id": "20261213-085746-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 08:57:46"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 08:57:48"}
+{"event": "verdict", "id": "20261213-084921-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-13 08:59:21"}
+{"event": "candidate", "id": "20261213-090456-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:04:56"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:04:57"}
+{"event": "candidate", "id": "20261213-090936-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:09:36"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:09:38"}
+{"event": "verdict", "id": "20261213-090456-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-13 09:14:56"}
+{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:14:56"}
+{"event": "candidate", "id": "20261213-091550-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:15:50"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:15:52"}
+{"event": "candidate", "id": "20261213-092033-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:20:33"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:20:35"}
+{"event": "candidate", "id": "20261213-092248-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:22:48"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:22:49"}
+{"event": "verdict", "id": "20261213-091550-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-13 09:25:50"}
+{"event": "candidate", "id": "20261213-093002-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:30:02"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:30:03"}
+{"event": "verdict", "id": "20261213-092033-r2", "round": 2, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-13 09:30:33"}
+{"event": "restored", "round": 2, "why": "候选被拒绝", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:30:33"}
+{"event": "candidate", "id": "20261213-093115-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-13 09:31:15"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:31:17"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-13 09:33:15"}
+{"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261213-073649-r1", "changed": ["idea", "artifact"], "ts": "2026-12-13 09:33:15"}
