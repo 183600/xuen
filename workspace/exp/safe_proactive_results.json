@@ -1,0 +1,88 @@
+{
+ "note": "ALL SYNTHETIC mechanism checks; not robot/task evidence",
+ "E1_guardian": {
+  "none": {
+   "collision_rate": 1.0,
+   "reach_rate": 1.0,
+   "dmin_mean": 0.13154727048874545,
+   "dmin_p5": 0.10017188391734551,
+   "mean_intervention": 0.0
+  },
+  "naive": {
+   "collision_rate": 0.4,
+   "reach_rate": 1.0,
+   "dmin_mean": 0.5171272056052401,
+   "dmin_p5": 0.3940844302240334,
+   "mean_intervention": 0.8347983406644094
+  },
+  "robust": {
+   "collision_rate": 0.035,
+   "reach_rate": 1.0,
+   "dmin_mean": 0.6450928940546953,
+   "dmin_p5": 0.5166464985691871,
+   "mean_intervention": 1.0715689532595318
+  },
+  "sigma_at_1p5m": 0.09350417701304638,
+  "note": "true obstacle never observed; robust inflates r_safe by beta*sigma; collision judged against the nominal r_safe"
+ },
+ "E2_signal": {
+  "path_len_nominal": 4.185677655436824,
+  "path_len_legible": 4.444349728743099,
+  "path_len_ratio": 1.0617993296665553,
+  "via_y_best": 1.19,
+  "belief_true_goal": {
+   "20pct": {
+    "nominal": 0.5,
+    "legible": 0.7720416835957796
+   },
+   "30pct": {
+    "nominal": 0.5,
+    "legible": 0.8937523147731332
+   },
+   "50pct": {
+    "nominal": 0.6988938020825809,
+    "legible": 0.9711707703673026
+   },
+   "70pct": {
+    "nominal": 0.9302659831822477,
+    "legible": 0.9892019742095141
+   }
+  },
+  "note": "belief from distance-to-goal exponential inference; path-length budget 10%; synthetic goals, not robot data"
+ },
+ "E3_seek": {
+  "s_high": 0.9,
+  "s_low": 0.25,
+  "rho": 0.6,
+  "rows": [
+   {
+    "probe_cost": 0.05,
+    "probe_prior_threshold": 0.871
+   },
+   {
+    "probe_cost": 0.1,
+    "probe_prior_threshold": 0.743
+   },
+   {
+    "probe_cost": 0.15,
+    "probe_prior_threshold": 0.615
+   },
+   {
+    "probe_cost": 0.2,
+    "probe_prior_threshold": 0.487
+   },
+   {
+    "probe_cost": 0.3,
+    "probe_prior_threshold": 0.23
+   },
+   {
+    "probe_cost": 0.45,
+    "probe_prior_threshold": null
+   }
+  ],
+  "mean_success_gate_c0.15": 0.6486581005534416,
+  "mean_success_commit_c0.15": 0.5748526671540569,
+  "mean_success_alwaysprobe_c0.15": 0.6199410668616228,
+  "note": "analytic VoI with a rho-informative probe; step cost is charged once; proves gating direction, not magnitudes"
+ }
+}

@@ -1,0 +1,490 @@
+{
+ "note": "E1 relative data-grounded thermal-load proxy; E2 synthetic two-node thermal/de-rating mechanism check",
+ "actuator": {
+  "b_copper": 0.4,
+  "wrist_peak_Nm": 5.0,
+  "continuous_ratio": 0.3333333333333333,
+  "P_cont_W": 1.111,
+  "dT_limit_K": 2.52,
+  "tau_winding_s": 13.17
+ },
+ "e1_thermal_load": {
+  "L0": 0.01969198866032106,
+  "per_task": {
+   "ArrangePlates": {
+    "episodes": 2,
+    "dur_med_s": 50.0,
+    "dur_max_s": 57.83,
+    "load_med": 0.012298233247051944,
+    "wrist_med": 0.005804202094228263,
+    "hold_frac_med": 0.029,
+    "load_ratio": 0.625,
+    "wrist_ratio": 0.295,
+    "h_power": 0.938,
+    "heat_debt": 46.9
+   },
+   "ArrangeTestTubes": {
+    "episodes": 4,
+    "dur_med_s": 29.13,
+    "dur_max_s": 32.7,
+    "load_med": 0.018313164997707052,
+    "wrist_med": 0.010188874241688612,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.93,
+    "wrist_ratio": 0.517,
+    "h_power": 1.395,
+    "heat_debt": 40.64
+   },
+   "ColorArrangement": {
+    "episodes": 8,
+    "dur_med_s": 13.47,
+    "dur_max_s": 17.07,
+    "load_med": 0.02484826964501163,
+    "wrist_med": 0.011775448605728716,
+    "hold_frac_med": 0.0,
+    "load_ratio": 1.262,
+    "wrist_ratio": 0.598,
+    "h_power": 1.893,
+    "heat_debt": 25.5
+   },
+   "ConveyorSorting": {
+    "episodes": 7,
+    "dur_med_s": 15.23,
+    "dur_max_s": 17.83,
+    "load_med": 0.01156457776209365,
+    "wrist_med": 0.0055754106198771065,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.587,
+    "wrist_ratio": 0.283,
+    "h_power": 0.88,
+    "heat_debt": 13.4
+   },
+   "DisconnectEthernet": {
+    "episodes": 8,
+    "dur_med_s": 13.72,
+    "dur_max_s": 15.73,
+    "load_med": 0.02665722352316383,
+    "wrist_med": 0.01565052707698615,
+    "hold_frac_med": 0.087,
+    "load_ratio": 1.354,
+    "wrist_ratio": 0.795,
+    "h_power": 2.031,
+    "heat_debt": 27.87
+   },
+   "FoldTowel": {
+    "episodes": 3,
+    "dur_med_s": 35.67,
+    "dur_max_s": 44.1,
+    "load_med": 0.015085344045579253,
+    "wrist_med": 0.005675310190027649,
+    "hold_frac_med": 0.031,
+    "load_ratio": 0.766,
+    "wrist_ratio": 0.288,
+    "h_power": 1.149,
+    "heat_debt": 40.98
+   },
+   "FruitCollection": {
+    "episodes": 9,
+    "dur_med_s": 9.83,
+    "dur_max_s": 17.0,
+    "load_med": 0.022389996002098428,
+    "wrist_med": 0.010932431967662295,
+    "hold_frac_med": 0.0,
+    "load_ratio": 1.137,
+    "wrist_ratio": 0.555,
+    "h_power": 1.706,
+    "heat_debt": 16.77
+   },
+   "HangCup": {
+    "episodes": 18,
+    "dur_med_s": 5.53,
+    "dur_max_s": 7.33,
+    "load_med": 0.016741508262098647,
+    "wrist_med": 0.005345839976697991,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.85,
+    "wrist_ratio": 0.271,
+    "h_power": 1.275,
+    "heat_debt": 7.05
+   },
+   "OrganizeBookshelf": {
+    "episodes": 6,
+    "dur_med_s": 16.13,
+    "dur_max_s": 21.03,
+    "load_med": 0.026376079166024267,
+    "wrist_med": 0.010739415621244874,
+    "hold_frac_med": 0.0,
+    "load_ratio": 1.339,
+    "wrist_ratio": 0.545,
+    "h_power": 2.008,
+    "heat_debt": 32.39
+   },
+   "PickOutBatteries": {
+    "episodes": 5,
+    "dur_med_s": 22.9,
+    "dur_max_s": 26.0,
+    "load_med": 0.016256826088984936,
+    "wrist_med": 0.005396547529019228,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.826,
+    "wrist_ratio": 0.274,
+    "h_power": 1.239,
+    "heat_debt": 28.37
+   },
+   "PlacePhotoFrame": {
+    "episodes": 6,
+    "dur_med_s": 18.3,
+    "dur_max_s": 22.1,
+    "load_med": 0.03476931697356812,
+    "wrist_med": 0.023814467870215017,
+    "hold_frac_med": 0.017,
+    "load_ratio": 1.766,
+    "wrist_ratio": 1.209,
+    "h_power": 2.649,
+    "heat_debt": 48.48
+   },
+   "PlugCharger": {
+    "episodes": 6,
+    "dur_med_s": 15.33,
+    "dur_max_s": 20.97,
+    "load_med": 0.012083109426331192,
+    "wrist_med": 0.0044347538750398804,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.614,
+    "wrist_ratio": 0.225,
+    "h_power": 0.921,
+    "heat_debt": 14.12
+   },
+   "PlugInEthernet": {
+    "episodes": 4,
+    "dur_med_s": 28.57,
+    "dur_max_s": 30.33,
+    "load_med": 0.02674050406994801,
+    "wrist_med": 0.011691012984009116,
+    "hold_frac_med": 0.099,
+    "load_ratio": 1.358,
+    "wrist_ratio": 0.594,
+    "h_power": 2.037,
+    "heat_debt": 58.2
+   },
+   "PourOutMedicine": {
+    "episodes": 4,
+    "dur_med_s": 23.65,
+    "dur_max_s": 32.07,
+    "load_med": 0.013810112934637145,
+    "wrist_med": 0.005947353621730772,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.701,
+    "wrist_ratio": 0.302,
+    "h_power": 1.051,
+    "heat_debt": 24.86
+   },
+   "SpellRobot": {
+    "episodes": 3,
+    "dur_med_s": 35.23,
+    "dur_max_s": 37.83,
+    "load_med": 0.014387633755803295,
+    "wrist_med": 0.005891860426304888,
+    "hold_frac_med": 0.0,
+    "load_ratio": 0.731,
+    "wrist_ratio": 0.299,
+    "h_power": 1.097,
+    "heat_debt": 38.65
+   },
+   "StackBowls": {
+    "episodes": 2,
+    "dur_med_s": 13.33,
+    "dur_max_s": 16.0,
+    "load_med": 0.02206027755212428,
+    "wrist_med": 0.009279509347403493,
+    "hold_frac_med": 0.0,
+    "load_ratio": 1.12,
+    "wrist_ratio": 0.471,
+    "h_power": 1.68,
+    "heat_debt": 22.39
+   },
+   "SyringeWaterTransfer": {
+    "episodes": 5,
+    "dur_med_s": 24.03,
+    "dur_max_s": 25.7,
+    "load_med": 0.02339152268593913,
+    "wrist_med": 0.008952012803467623,
+    "hold_frac_med": 0.0,
+    "load_ratio": 1.188,
+    "wrist_ratio": 0.455,
+    "h_power": 1.782,
+    "heat_debt": 42.82
+   },
+   "Unlock": {
+    "episodes": 4,
+    "dur_med_s": 25.0,
+    "dur_max_s": 33.63,
+    "load_med": 0.013350606394580342,
+    "wrist_med": 0.006169746330442639,
+    "hold_frac_med": 0.167,
+    "load_ratio": 0.678,
+    "wrist_ratio": 0.313,
+    "h_power": 1.017,
+    "heat_debt": 25.42
+   },
+   "ZipUp": {
+    "episodes": 7,
+    "dur_med_s": 16.1,
+    "dur_max_s": 18.13,
+    "load_med": 0.021973492693133666,
+    "wrist_med": 0.010299066453048757,
+    "hold_frac_med": 0.04,
+    "load_ratio": 1.116,
+    "wrist_ratio": 0.523,
+    "h_power": 1.674,
+    "heat_debt": 26.95
+   }
+  },
+  "rank_by_heat_debt": [
+   "PlugInEthernet",
+   "PlacePhotoFrame",
+   "ArrangePlates",
+   "SyringeWaterTransfer",
+   "FoldTowel",
+   "ArrangeTestTubes",
+   "SpellRobot",
+   "OrganizeBookshelf",
+   "PickOutBatteries",
+   "DisconnectEthernet",
+   "ZipUp",
+   "ColorArrangement",
+   "Unlock",
+   "PourOutMedicine",
+   "StackBowls",
+   "FruitCollection",
+   "PlugCharger",
+   "ConveyorSorting",
+   "HangCup"
+  ]
+ },
+ "e2_policy_model": {
+  "phase_map": {
+   "h0.7_D10": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h0.7_D20": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h0.7_D40": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h0.9_D10": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h0.9_D20": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h0.9_D40": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h1.0_D10": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h1.0_D20": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h1.0_D40": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h1.1_D10": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h1.1_D20": {
+    "episodes_to_first_failure": null,
+    "thermal_debt": false
+   },
+   "h1.1_D40": {
+    "episodes_to_first_failure": 19,
+    "thermal_debt": true
+   },
+   "h1.3_D10": {
+    "episodes_to_first_failure": 38,
+    "thermal_debt": true
+   },
+   "h1.3_D20": {
+    "episodes_to_first_failure": 16,
+    "thermal_debt": true
+   },
+   "h1.3_D40": {
+    "episodes_to_first_failure": 8,
+    "thermal_debt": true
+   },
+   "h1.5_D10": {
+    "episodes_to_first_failure": 21,
+    "thermal_debt": true
+   },
+   "h1.5_D20": {
+    "episodes_to_first_failure": 10,
+    "thermal_debt": true
+   },
+   "h1.5_D40": {
+    "episodes_to_first_failure": 6,
+    "thermal_debt": true
+   },
+   "h2.0_D10": {
+    "episodes_to_first_failure": 8,
+    "thermal_debt": true
+   },
+   "h2.0_D20": {
+    "episodes_to_first_failure": 5,
+    "thermal_debt": true
+   },
+   "h2.0_D40": {
+    "episodes_to_first_failure": 3,
+    "thermal_debt": true
+   }
+  },
+  "heavy_h1.5_D25": {
+   "5": {
+    "base": 1.0,
+    "heat_aware": 0.97,
+    "bimanual": 0.99
+   },
+   "10": {
+    "base": 0.7,
+    "heat_aware": 0.97,
+    "bimanual": 0.99
+   },
+   "20": {
+    "base": 0.35,
+    "heat_aware": 0.97,
+    "bimanual": 0.99
+   },
+   "40": {
+    "base": 0.175,
+    "heat_aware": 0.97,
+    "bimanual": 0.99
+   },
+   "100": {
+    "base": 0.07,
+    "heat_aware": 0.97,
+    "bimanual": 0.99
+   },
+   "300": {
+    "base": 0.023,
+    "heat_aware": 0.97,
+    "bimanual": 0.99
+   }
+  },
+  "light_h0.7_D25": {
+   "10": {
+    "base": 1.0,
+    "heat_aware": 0.97
+   },
+   "100": {
+    "base": 1.0,
+    "heat_aware": 0.97
+   }
+  },
+  "scale_sweep_s": {
+   "0.7": {
+    "baseline": {
+     "exp_success": 1.0,
+     "kwh": 1.55,
+     "joule_per_success": 2937.2
+    },
+    "heat_aware": {
+     "exp_success": 0.97,
+     "kwh": 1.93,
+     "joule_per_success": 3777.7
+    },
+    "bimanual": {
+     "exp_success": 0.99,
+     "kwh": 1.55,
+     "joule_per_success": 2962.7
+    }
+   },
+   "1.0": {
+    "baseline": {
+     "exp_success": 0.948,
+     "kwh": 1.56,
+     "joule_per_success": 3120.9
+    },
+    "heat_aware": {
+     "exp_success": 0.97,
+     "kwh": 1.94,
+     "joule_per_success": 3783.3
+    },
+    "bimanual": {
+     "exp_success": 0.99,
+     "kwh": 1.55,
+     "joule_per_success": 2967.8
+    }
+   },
+   "1.3": {
+    "baseline": {
+     "exp_success": 0.113,
+     "kwh": 1.69,
+     "joule_per_success": 28216.3
+    },
+    "heat_aware": {
+     "exp_success": 0.97,
+     "kwh": 1.94,
+     "joule_per_success": 3788.9
+    },
+    "bimanual": {
+     "exp_success": 0.99,
+     "kwh": 1.55,
+     "joule_per_success": 2972.9
+    }
+   },
+   "1.6": {
+    "baseline": {
+     "exp_success": 0.003,
+     "kwh": 1.7,
+     "joule_per_success": 1022928.2
+    },
+    "heat_aware": {
+     "exp_success": 0.869,
+     "kwh": 1.96,
+     "joule_per_success": 4266.0
+    },
+    "bimanual": {
+     "exp_success": 0.579,
+     "kwh": 1.62,
+     "joule_per_success": 5288.5
+    }
+   },
+   "2.0": {
+    "baseline": {
+     "exp_success": 0.001,
+     "kwh": 1.71,
+     "joule_per_success": 6157853.8
+    },
+    "heat_aware": {
+     "exp_success": 0.159,
+     "kwh": 2.07,
+     "joule_per_success": 24665.6
+    },
+    "bimanual": {
+     "exp_success": 0.003,
+     "kwh": 1.7,
+     "joule_per_success": 1238758.4
+    }
+   }
+  },
+  "assumptions": {
+   "load_to_power_scale": "h_task = s * load_ratio (s swept)",
+   "heat_aware": "torque x0.80 (h x0.64), duration x1.25, 3% slow cost",
+   "bimanual": "load_ratio>=1.0 tasks splittable, 1% cost",
+   "cooldown_s": 2.0,
+   "peak_wrist_torque_Nm": 5.0,
+   "continuous_ratio": 0.3333333333333333
+  }
+ }
+}

@@ -1,0 +1,175 @@
+{
+ "note": "E1 data-grounded on cached public demos; E2 synthetic mechanism check",
+ "e1_contact_phase": {
+  "per_task": {
+   "HangCup": {
+    "episodes": 18,
+    "free_load_auc": 0.8512,
+    "free_closed_auc": 0.7953,
+    "segments_per_episode": 3.5,
+    "phase_frames_median": 23.0,
+    "boundary_recall_vs_gripper": 1.0,
+    "boundary_precision_vs_gripper": 0.6
+   },
+   "Unlock": {
+    "episodes": 4,
+    "free_load_auc": 0.3864,
+    "free_closed_auc": 0.2339,
+    "segments_per_episode": 9.0,
+    "phase_frames_median": 31.0,
+    "boundary_recall_vs_gripper": 1.0,
+    "boundary_precision_vs_gripper": 0.25
+   },
+   "PlugInEthernet": {
+    "episodes": 4,
+    "free_load_auc": 0.7841,
+    "free_closed_auc": 0.476,
+    "segments_per_episode": 13.0,
+    "phase_frames_median": 33.0,
+    "boundary_recall_vs_gripper": 0.5,
+    "boundary_precision_vs_gripper": 0.2
+   },
+   "ZipUp": {
+    "episodes": 7,
+    "free_load_auc": 0.681,
+    "free_closed_auc": 0.3401,
+    "segments_per_episode": 6.5,
+    "phase_frames_median": 38.5,
+    "boundary_recall_vs_gripper": 0.8333,
+    "boundary_precision_vs_gripper": 0.6
+   },
+   "ArrangePlates": {
+    "episodes": 2,
+    "free_load_auc": 0.8611,
+    "free_closed_auc": 0.6094,
+    "segments_per_episode": 21.0,
+    "phase_frames_median": 37.0,
+    "boundary_recall_vs_gripper": 0.9762,
+    "boundary_precision_vs_gripper": 0.3765
+   },
+   "FoldTowel": {
+    "episodes": 3,
+    "free_load_auc": 0.8017,
+    "free_closed_auc": 0.6357,
+    "segments_per_episode": 13.5,
+    "phase_frames_median": 65.5,
+    "boundary_recall_vs_gripper": 1.0,
+    "boundary_precision_vs_gripper": 0.0625
+   },
+   "PourOutMedicine": {
+    "episodes": 4,
+    "free_load_auc": null,
+    "free_closed_auc": null,
+    "segments_per_episode": 9.0,
+    "phase_frames_median": 29.0,
+    "boundary_recall_vs_gripper": 1.0,
+    "boundary_precision_vs_gripper": 0.1429
+   },
+   "DisconnectEthernet": {
+    "episodes": 8,
+    "free_load_auc": 0.5772,
+    "free_closed_auc": 0.4328,
+    "segments_per_episode": 6.0,
+    "phase_frames_median": 31.0,
+    "boundary_recall_vs_gripper": 1.0,
+    "boundary_precision_vs_gripper": 0.125
+   },
+   "PlugCharger": {
+    "episodes": 6,
+    "free_load_auc": 0.9169,
+    "free_closed_auc": 0.4559,
+    "segments_per_episode": 8.0,
+    "phase_frames_median": 34.5,
+    "boundary_recall_vs_gripper": 1.0,
+    "boundary_precision_vs_gripper": 0.2
+   }
+  },
+  "pooled": {
+   "free_load_auc": {
+    "n": 68,
+    "median": 0.7702,
+    "q25": 0.6191,
+    "q75": 0.8717
+   },
+   "free_closed_auc": {
+    "n": 74,
+    "median": 0.5317,
+    "q25": 0.3734,
+    "q75": 0.6533
+   }
+  }
+ },
+ "e2_haptic_intent": {
+  "seed": 20261213,
+  "n": 1600,
+  "classes": [
+   "assist",
+   "halt",
+   "takeover",
+   "disturb"
+  ],
+  "accuracy_holdout": 0.7917,
+  "recall_per_class": {
+   "assist": 1.0,
+   "halt": 1.0,
+   "takeover": 0.2537,
+   "disturb": 1.0
+  },
+  "confusion": [
+   [
+    116,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    113,
+    0,
+    0
+   ],
+   [
+    0,
+    100,
+    34,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    117
+   ]
+  ],
+  "unsafe_comply_raw": 0.0,
+  "unsafe_comply_gated": 0.0,
+  "gate_fraction": 0.0063,
+  "noise_sweep": [
+   {
+    "force_noise": 0.0,
+    "acc_mean": 0.8263,
+    "unsafe_comply_mean": 0.0
+   },
+   {
+    "force_noise": 0.5,
+    "acc_mean": 0.8356,
+    "unsafe_comply_mean": 0.0
+   },
+   {
+    "force_noise": 1.0,
+    "acc_mean": 0.5,
+    "unsafe_comply_mean": 0.0
+   },
+   {
+    "force_noise": 2.0,
+    "acc_mean": 0.25,
+    "unsafe_comply_mean": 0.0
+   },
+   {
+    "force_noise": 4.0,
+    "acc_mean": 0.25,
+    "unsafe_comply_mean": 0.0
+   }
+  ]
+ }
+}
