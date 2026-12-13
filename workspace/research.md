@@ -2,7 +2,6 @@
 
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入整体覆盖对应区块。
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
-
 <!-- ARTIFACT:START -->
 # 产物区 · PROGRESS-UNIBOT v19 · LITESAFE+M+J+RV+TV+D+G+P+ST+FC+GEO+LAT（创新点清单 v10）
 
