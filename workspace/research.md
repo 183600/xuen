@@ -4,475 +4,521 @@
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v19 · LITESAFE+M+J+RV+TV+D+P+CA+SE+6B+R+PC+EE+CS+3D+REG（创新点清单 v10）
+# 产物区 · PROGRESS-UNIBOT v19 · LITESAFE+M+J+RV+TV+D+G+P+ST+FC+GEO+LAT（创新点清单 v10）
 
-> 本产物区继承 U18（PCSI/EERCL/CSE），新增 **I36 S3M**（RGB→3D 自建三维与会话记忆）、**I37 TRIREG**（世界-星座-物体三级配准栈）；I34 升级为 v2（配准化目标合成），I31/I33/I30/I32/I25/I9/I15/I6/I29 联动升级；规格契约 28→31 条；修剪登记 P5–P7。所有网页事实复核于 **2026-12-13**，来源见 §10。本轮仍处于"联网事实核验 + 方案预注册"阶段，无本地实验数字；§8 的门是预注册门，不是结果。
+> 本产物区继承 U18（LITESAFE+M+J+RV+TV+D+G+P+ST+FC v18），在 U18 基础上改进而非推倒重来：**「几何锚定 + 延迟感知」**。新增 I37 Geo-Anchor 几何锚定层 + 伪激光雷达距离像（把「RGB 语义猜几何」升级为「带方向的度量锚定」，离线 LiDAR 仅作标定/先验、评测不接新传感器，在线用单目度量深度 + 自运动视差 + 主动扫描）；I38 LA-Tube 延迟感知时空管 + 决策龄证书（把「签发即真理」升级为「会过期、按龄膨胀的契约」）；I39 LG-Budget 延迟-几何预算协同调度（把「感知越精越好」升级为「截止期内最小化净管半径」）；I40 Map-Drift 地图漂移审计 + 重锚定（把「离线地图永远对」升级为「精确但过期比粗糙但新鲜更危险」）；I23 升级 ε_safe 6.0（力跟踪∧冲量∧刚度不确定∧能量罐∧几何不确定∧决策龄）、I5' 感知加伪激光雷达距离像/主动扫描、I12 JSG 加几何锚定扫掠体/执行端重锚定、I15 TTL 变决策龄/失效证书门、I16/I18' 规格库 26→31 条（追加 φ_GEO_1/2、φ_LAT_1/2、φ_BUDGET_1）、I29/I30 接收各向异性半径与延迟膨胀、I31 从预测的 t+Δ 起步、I27 接触时序做延迟平移；I1–I36 其余逐条继承并标注。每条含 动机 / 与现有方案差异 / 技术可行性 / 落地步骤 / 风险；新增条目另附【形式化】。事实底座 F1–F11 见想法区 §0（检索于 2026-12-12）。
 
 ---
 
-## 0. 方案概览
+## 0. 方案概览：LITESAFE+M+J+RV+TV+D+G+P+ST+FC+GEO+LAT 执行栈（v18 拓扑 + 几何锚定层 + 延迟感知层）
 
-一句话：**唯一策略网络仍是一个（0.45B INT8 轻量 VLA 主干 + LoRA/adapter）；I36 用官方标定先验（uni_calib）+ VGGT 系教师离线蒸馏 + 异步会话三维记忆，把 4 路无深度 RGB 变成带自洽分数的几何状态（平面/实例/占用/距离场）；I37 用三级配准（世界级=标定+平面自检、星座级=语义锚点闭式 Kabsch、物体级=NOCS 式 canonical+trimmed ICP）把几何状态变成测量（T_layout、T_obj+Σ、滑移幅度）；I34 v2 把这些测量全部落到末端位姿：EE 目标三源合成 + Σ 驱动步长 + 重建占用的 IK 可行门；I33 的接触/滑移从运动学单证词升级为运动学×几何双证词；I35 CSE 决策层不变并纳入新门——从"单模型 + 本体真相源 + EE 信念控制 + 竞赛决策引擎"升级为"单模型 + 本体真相源 + **几何真相源（可插拔）** + 竞赛决策引擎"。**
+一句话：**慢而准的轻量 VLA 学生只负责「想去哪」（≤5Hz 出关节路标块 Q，块带 TTL 与证书），几何锚定层负责「障碍在哪、多远、多可信」（伪激光雷达距离像 + 自运动视差 + 主动扫描，各向异性几何），时空层负责「未来 H 步会怎样」（ST-World 校准预测 + ST-Tube 时空安全管），延迟层负责「这份证书到执行器时还新不新」（决策龄 Δ + 有效视界 H_eff + 延迟分桶保形 + 时移膨胀），预算层负责「几何、预测、规划、力控怎么分这 200ms」（截止期内最小化净管半径），规划层负责「怎么在预判的未来里走一条带证书的路」（RH-STP 从 t+Δ 预测状态起步 + 同伦回退），免视觉的 JSG 仍负责「此刻绝不能撞」（≤0.1ms，且用实测当前状态重锚定、对管采样点做关节空间硬校验），力控层 AIC 负责「接触时不硬顶」（观测器基阻抗 + 无源能量罐），Gen-Cert 负责「越界就弃权」，D-Obs/GapNet/Twin-Mon 提供外力与模型误差的界并喂给管半径——几何把「猜」变成「量」，延迟把「精确的过去」变成「可用的现在」，预算把「感知越精越好」变成「净半径最小」。**
 
 ```
-评测器 N 台 G1 → 8765..8765+N-1 → A-BUS（I16/I18；SpecContract 31 条）
-  ├─ 观测入口：4×RGB(480×640@30) + 双臂[7]×2 + EE位姿[6]×2 + 夹爪[1]×2 + lower_body[15] + language
-  │    └─ obs_delta_indices 本体历史堆叠（U18 不变）；image_resize 可选压带宽
-  ├─ PCSI I33：五类检测器（≤1ms）＋ I37 几何第二证词（接触邻近性/滑移幅度）
-  ├─ I36 S3M【关键帧异步线程】：学生几何头（冻结 VLA 主干+20M 解码器）
-  │    → 体素会话记忆 + 桌面平面 W 系 + 实例提议 + 占用/距离场 + 自洽分数 g_t（φ_3D_1 降级链）
-  ├─ I37 TRIREG：L3 uni_calib+平面自检 → L2 星座 Kabsch(T_layout, <5ms) → L1 canonical+ICP(T_obj,Σ)
-  ├─ SP6B I31：位姿信念 b(T)（视觉×L1 测量乘积后验 + U18 抓后本体锚定）
-  ├─ SERA I30：阶段卡片（contact_sig=PCSI；a_proto=EE 布局相对序列；C_proto=星座）
-  ├─ VLA 学生 I1/I10/I15：唯一动作策略（E41 裁决 joint/ee 主模式）
-  ├─ EERCL I34 v2：T_target = T_belief ⊕ Δ_proto∘T_layout ⊕ Δ_search(±2σ_p)
-  │    → 步长调制(接触分+Σ) → IK 可行门（重建占用 + FK 自胶囊）→ 搜索原型
-  ├─ RPP I32：Q_student + Q_retrieved + Q_geom(重建几何) → I25 MBTO → 物理裁决
-  ├─ CSL I26 / ACOG I27 / JSG I12 / I19–I24：继承不动
-  ├─ CSE I35：Wilson 下界 + 槽位 VOI + 回归门（现含 E44–E46）+ last-good + canary
-  └─ 端口隔离：全局只读权重/索引/标定先验/类别形状先验；session 私有 history/阶段/信念/三维记忆/恢复记忆
-训练侧：LoRA 后训练默认 [S32] → VGGT 伪 3D 离线蒸馏 + Isaac Lab 仿真 GT → I33 校准
-        → 卡片/索引（C_proto）→ L1 形状先验自监督聚合 → I31 信念头 → I34 EE 头（E41）→ 闭环回灌
+评测器 N 台真机 → port 8765..8765+N-1 → A-BUS（I16/I18'：QoS 事件总线 + SpecContract 监控（31 条），分端口命名空间隔离 + 延迟账本）
+  ├─ 层1 感知 I5'''（伪激光雷达距离像 R_t(θ)、每点 Σ/c、主动扫描；离线 LiDAR 仅标定/先验，评测不接新传感器）
+  ├─ 层1.5 几何锚定 I37（自运动三角化尺度、几何一致性 e_geo、各向异性半径 r∥/r⊥、地图漂移审计 I40）
+  ├─ 层2 VLA 学生 I1/I10/I13'/I15''（0.45B INT8 + 白化残差/外力模态 + 决策龄/证书/Gen 要求，≤5Hz）
+  ├─ 层3a 关节硬安全 JSG I12'''（capsule 链 ≤0.1ms；几何锚定扫掠体 + 执行端实测重锚定 + ε_safe 6.0）
+  ├─ 层3b ee 软避让 + 时间参数化 I9''（收编为 I31 退化/回退分支，≤1ms）
+  ├─ 层4 关节跟踪器 I2'''（30–50Hz；过期/失效/无证书块拒收；暴露 ε_track/ε_lat/实测 Δ）
+  ├─ 层5 动作沙盒 I3''（<1ms 出口整流；年龄门 + 高 Δ 限速/限力 + 管证书 id）
+  ├─ 延迟-几何预算调度 I39（b_geo/b_pred/b_plan/b_force 分配；anytime 契约；p99 尾延迟账本；<0.05ms）
+  ├─ 几何锚定 I37（距离像融合 + 一致性 + 主动扫描决策；10–15Hz 深度更新/30Hz 运动补偿，CPU<0.4ms + GPU 深度头<8ms）
+  ├─ 地图漂移审计 I40（M_0 vs P_t 变化检测 + 局部刷新 + no_guarantee 区域；10Hz，<0.1ms）
+  ├─ 时空预测 ST-World I29''（M=3 集成 + hazard + 占据外推 + 伪激光雷达输入 + 延迟条件各向异性；30Hz，<0.6ms）
+  ├─ 延迟感知管 LA-Tube I38（H_eff + 延迟分桶保形 + 时移膨胀 + 各向异性判交 + 签/验/过期 Cert；30Hz，<0.25ms）
+  ├─ 时空安全管 ST-Tube I30''（自由/接触段半径与 I38 融合；管-障碍/力安全证书）
+  ├─ 时空规划 RH-STP I31'（从预测 t+Δ 状态起步 + 时空采样多同伦 + 局部 TO + TOPP；块边界 anytime ≤150ms）
+  ├─ 前瞻规约 Pred-Spec I32（预测鲁棒度 LBC + 违规前触发重规划；30Hz，<0.1ms）
+  ├─ 力控内环 AIC I34（导纳/阻抗 + RLS 辨识 + 能量罐；30–50Hz，<0.3ms）
+  ├─ Gen-Cert I33（γ + 域分类器/OOD + 分组账本；含几何 OOD；30Hz，<0.1ms；三态）
+  ├─ Meta-Cal I36（安全 probe + 元更新；接触初期 1–3 次，<1ms/次）
+  ├─ 动力学前端 I20'/I21/I24（动量观测器 + GapNet 校正 + M⁻¹白化 + 基座投影去扰 + 参数包 π，30Hz，<0.2ms）
+  ├─ 虚实孪生 I26'（H 步前推 + 双估计一致性 + 延迟校正起点，30Hz，<0.1ms）
+  ├─ 放置状态机 I27'''（Place-FSM + 延迟平移接触时刻 + 力控释放门 + POST；块边界 ≤5Hz）
+  ├─ 触觉前端 I14'/I17'（滞回 VAD + T-Encoder，10Hz）/ 地形调制 I22（10Hz）
+  ├─ 价值对齐反射 I19/V-Reflex 5.0（ε_safe 6.0 六界，退化回退档位表，vote deadline 5ms）
+  └─ 语言条件画像 I11''/I8（W_ψ + 地形/放置/时效/柔顺偏置，取更保守者）
+  SpecContract：31 条，事后 ρ(t) + 前瞻 LBC(ρ̂) + 泛化 γ + 几何 e_geo + 决策龄 Δ 多轨；违规连 3 周期降级
+  四仲裁：LA-Tube/ST-Tube 证书 ∧ RH-STP 可行 ∧ JSG 硬校验 ∧ Gen-Cert≠abstain ∧ Δ≤t_expire；缺一 → 降级/停/同伦回退/柔顺回退/重锚定
+  watchdog：heartbeat 丢 2 拍 → 跟踪器悬停；延迟超 p99 预算 → 降档短 H
+  回退：A-BUS 故障 → v18 拓扑；ST/Tube 故障 → 点态 JSG+降速；RH-STP 无解/超时 → I9''+停
+       几何失效/漂移 → 各向同性保守管 + no_guarantee；高延迟 → H_eff 收缩 + 重锚定；力环故障 → fail-to-compliant
+       Place-FSM 故障 → 不自动松手
 ```
-
-### 0.1 创新点状态表
 
 | 条目 | 名称 | 对应灵感词 | 状态 |
 |---|---|---|---|
-| I1–I5/I7/I8/I11''–I24 | U16 执行、安全、动力学与价值对齐资产 | — | 继承 |
-| I9 | 接触兜底反射（PCSI 前端 + 可选几何 AND 条件） | 三维感知 | 继承+微升级 |
-| I6 | 数据配方（+伪 3D 标签/仿真 GT/形状先验/标定先验） | 三维感知 × 点云配准 | 继承+追加 |
-| I10 | 教师-学生自蒸馏（+EE 头/几何头共享主干） | 末端位姿 | 继承+微升级 |
-| I15 | 期限感知推理服务（+关键帧线程与配准延迟预算） | — | 继承+微升级 |
-| I16/I18 | A-BUS + SpecContract（28→31 条） | — | 继承+追加 |
-| I25 | MBTO（+重建占用/距离场替代假设世界） | 三维感知 | 继承+升级 |
-| I26/I27 | CSL / ACOG | — | 继承 |
-| I28 | TSIG | — | 继承 |
-| I29 | CFFA（+几何失败标签：重建差/配准失败/遮挡） | 机器人竞赛 | 继承+微升级 |
-| I30 | SERA（卡片 v2：+C_proto 星座 + 几何描述子；a_proto 迁移走 T_layout） | 点云配准 | 继承+升级 |
-| I31 | SP6B（+L1 连续测量乘积后验 + 对称边缘化；CAD 退役） | 点云配准 × 末端位姿 | 继承+升级 |
-| I32 | RPP（+重建几何 Q_geom 种子 + 配准后 ±2σ_p） | 三维感知 | 继承+升级 |
-| I33 | PCSI（+几何交叉验证 + 6D 滑移幅度） | 三维感知 | 继承+升级 |
-| I34 | **EERCL v2**（目标三源合成 + Σ 驱动步长 + 真实占用可行门） | **末端位姿** | 升级 ★ |
-| I35 | CSE（公式不变；E44–E46 入回归门；配置族 +3D 开关） | 机器人竞赛 | 继承 |
-| **I36** | **S3M RGB→3D 重建与会话三维记忆** | **三维感知** | **新增 ★ 基座** |
-| **I37** | **TRIREG 三级配准栈** | **点云配准** | **新增 ★ 主押注** |
-
-### 0.2 本轮修剪登记（预注册，防止清单只增不减）
-
-| 编号 | 修剪内容 | 依据 |
-|---|---|---|
-| P5 | CAD 形状先验/辅助训练彻底退役（U18 P2 的"可选路径"关闭）；类别形状改由抓取帧自监督聚合的 NOCS 式 canonical 先验承担 | 配准栈让自监督形状先验零标注可得 [S42]；CAD 许可与逐实例建模成本一并消失 |
-| P6 | I32-B 紧凑视频世界模型维持删除；"World Model 生态位"由 I36 几何世界状态接位（维护一致的**现在** + 刚体前推，而非预测未来帧） | LingBot 押视频未来预测+深度线索 [S34]；差异化要求不堆同类资产；几何状态对五轴的鲁棒性论证见 U19 §2.1 |
-| P7 | 学习式配准（可微 ICP / Transformer 匹配）移出 v1 范围 | 经典 Kabsch + trimmed ICP 可解释、零训练、<5ms；仅当 E45 残差门不达标才重议 |
-
----
-
-## 1. I36 S3M：RGB→3D 重建与会话三维记忆（Self-built 3D Scene & Session Memory）
-
-**动机**：观测只有 4×RGB、无深度 [S07R2]；五轴中 4 轴攻击外观而工作台几何跨轴稳定（㉟）。三个官方新资产使自建三维从"自研大工程"变成"组装题"：uni_calib 给标定先验 [S37]、head_stereo_left/right 给固定立体基线 [S38]、Isaac Lab 给 GT 深度与 sim-first 验证环境 [S40]；VGGT-1B-Commercial 给商用许可的前馈教师 [S41]。
-
-**与现有方案差异**：公开方案（含 LingBot）把深度当**预训练线索**（学习外观先验），没有人在评测时维护**在线的、自洽门控的、会话级三维状态**；我们不预测未来帧（P6），我们维护一致的现在。
-
-**【形式化】**
-- 会话地图 `M_t`：体素哈希 `{v → (μ_point, n, ts, inst_id?)}`，2cm 体素；桌面平面 `π=(n_π, d_π)` 由下半空间体素 RANSAC 拟合，重力一致性检查 `∠(n_π, g) ≤ 5°`；规范世界系 `W`（z=法向，原点=桌面中心）。
-- **学生几何头** G：共享冻结 VLA 主干 + DPT 式解码器（~20M 参数）；输出逐视角深度图与相机系点图（腕相机 224px）。蒸馏损失：SILog + 跨视点图一致性（用 uni_calib 外参先验 [S37]）+ 静止帧时序平滑；教师 = VGGT-1B-Commercial [S41]（离线）+ Isaac Lab GT（预训练，域差显式量化）[S40]。
-- **关键帧触发**：PCSI 阶段边界 ∨ 视觉变化分 > θ_v ∨ 距上次 ≥0.5s 且运动学接近静止（防运动模糊）。触发后异步融合 4 视学生输出 + 旧地图 → 体素更新（外点剔除）；产出：实例提议（平面支撑连通域 × 2D 检测框抬升）、占用/距离场（IK 门与搜索用）、实例部分点云（L1 用）。
-- **自洽分数**：`g_t = w1·平面残差 + w2·跨视不一致 + w3·重投影误差 + w4·地图时序抖动`；`consume_3d ⇔ g_t ≤ θ_geo`（φ_3D_1），否则降级：全量 → 头立体对 → 单目+平面先验 → 2D-only。
-- **机器人自身掩码**：FK 投影胶囊作自遮挡剔除——U18 假设胶囊世界的职责收缩为"仅自体"，世界障碍全部来自重建（㊳）。
-- **延迟**：关键帧融合 ≤80ms（GPU、异步、不阻塞主环）；主环每步只做 ≤1ms 的缓存查询（指尖-表面距离等）。
-
-**技术可行性**：高。教师/许可/标定/仿真四要素全部官方或已核实；主要工程量是蒸馏管道与异步线程。
-**所需资源**：8×A100 约 2–4 天离线蒸馏（估计，W1 实测）；uni_calib 一次标定会话（N=1 调试时段）；Isaac Lab 工作站一台。
-**落地步骤**：① W1 探针确认 head 立体对与相机命名映射；② uni_calib 标定会话 → 标定文件 + 协方差；③ VGGT 离线管道（先 20% episodes）→ 学生蒸馏 v1；④ Isaac Lab 跑通 PickPlace-G129-Dex1 → E44 仿真门；⑤ 会话记忆 + 提取物上线（异步线程）。
-**风险**：见 §9 R92/R93/R94。**复杂度**：在线主环 +≤1ms；关键帧线程 ≤80ms@0.5–1Hz；离线蒸馏一次性。
-
-## 2. I37 TRIREG：世界-星座-物体三级配准栈
-
-**动机**：自建三维只有经配准才成为信息（§0 因果链）；U18 的三个假设组件（信念、原型迁移、可行门世界）恰好各对应一级配准（㊱㊲㊳）。
-
-**与现有方案差异**：公开方案无人做 scene-level alignment（检索原型要么绝对坐标、要么不迁移）；物体级位姿估计的先验艺术是 NOCS 式 canonical space [S42]，但需要 RGB-D——我们用重建点云替代深度输入，且对称模糊显式边缘化。
-
-**【形式化】**
-- **L3 世界级**（session 一次 + 每关键帧自检）：`T_cam→base` 与 `Σ_cal` 来自 uni_calib 标定文件（头立体外参 + eye-to-hand，`reference_link` 显式）[S37]；每 episode 平面拟合 + 重投影残差自检；失败 → 外参回退先验均值 + 扩大 Σ_cal。
-- **L2 星座级**（检索/布局变化时）：锚点集合 `C = {(label_i, x_i, y_i)}`（2D 框经会话地图抬到平面，W 系）；卡片存 `C_proto`；标签一致性 + 匈牙利匹配 → n≥3 对 → 闭式 Kabsch（2×2，z 固定）：
-
-  `H = Σ (p_i − p̄)(q_i − q̄)ᵀ`，`R = V Uᵀ`（SVD，det 校正），`t = q̄ − R p̄`；
-
-  门控（φ_REG_1）：`n ≥ 3 ∧ rms ≤ θ_res(=2cm) ∧ |s−1| ≤ 0.15`（尺度异常即 abstain）；输出 `T_layout, Σ_layout`。**<5ms CPU**。消费者：a_proto warp、信念先验平移。
-- **L1 物体级**（实例刷新 ≤1Hz）：类别 canonical 先验 `P_c`（抓取帧自监督聚合：PCSI 持物 → `T̂_g` 锚定 → 部分点云入 canonical 系 → 逐类聚合占用）；当前实例部分点云 `Q_t` → FPFH+RANSAC 粗配准 → trimmed ICP（keep=0.8）→ `T_obj, Σ_obj = (H_icp)⁻¹ + Σ_prior`；**对称边缘化**：对称类 σ_c（瓶/罐=yaw-free，盒=180° 翻转等价类）输出边缘化位姿与协方差；E45 用 NEES 检查 Σ 校准性。**≤10ms CPU**（2k 点子采样）。
-- **滑移幅度**（喂 I33/I31）：`r_t = logmap( (T̂_obj^kin(t))⁻¹ · T̂_obj^reg(t) )`，其中 `T̂_obj^kin = e_t · T̂_g`（U18 §3.2）；`‖r_t‖ > θ_slip_amp` → 滑移事件带 6D 幅度+方向 → 恢复重抓目标按 −r_t 修正（而非盲重抓）。
-
-**技术可行性**：中高。全部经典算法、零训练；风险在重建质量传导（R92）与对称类建模。
-**所需资源**：无 GPU 训练；L1 先验聚合复用官方数据抓取帧（零标注）；E45 仿真门 + N=3 真机小样本。
-**落地步骤**：① L3 管道 + 单测（标定文件解析、平面自检）；② L2 闭式解 + 合成扰动协议验证；③ L1 先验聚合 v1（先 5 个高频类）+ trimmed ICP；④ 接线 I31/I33/I30/I32；⑤ E45 仿真门 → 真机小样本。
-**风险**：见 §9 R92/R95。**复杂度**：L2/L1 合计 ≤15ms CPU（≤1Hz 刷新）。
-
-## 3. I34 v2：配准化 EE 目标合成与 Σ 驱动执行（末端位姿落点）
-
-**动机**：U18 的 EERCL 已建立"EE 空间信念-控制同构"，但三个输入源（信念、原型、搜索）中信念无几何测量、原型无迁移算子、搜索半径无测量依据。I34 v2 把 I37 的三个输出接进同一闭环。
-
-**【形式化】**
-- 目标合成：`T_target(t) = T_belief(t) ⊕ Δ_proto(∘T_layout) ⊕ Δ_search(±2σ_p)`；σ_p 来自 L1/L2 收缩后的 Σ（`Σ_post = (Σ_vis⁻¹ + Σ_reg⁻¹)⁻¹` 的对应块）。
-- 步长调制升级：`α_t = clip(1 − κ_c·ĉ_t − κ_σ·min(1, tr(Σ_p[:2,:2])/(2σ0²)), [α_min, 1])`——Σ 大则全局保守，接触临近则局部减速（U18 仅接触分）。
-- IK 可行门（φ_EE_1 不变，世界升级）：碰撞几何 = I36 重建占用（世界）+ FK 投影胶囊（自体）；不可行投影 `Π_feas` 照旧，投影距离入遥测。
-- E41 双模式裁决（joint vs ee）照旧；P4 修剪规则生效（不维护双策略变体）。
-- 搜索原型：`±2σ_p` 螺旋/栅格候选，接触后按 PCSI 反馈截断；候选经真实距离场预筛（新）。
-
-**技术可行性**：继承 U18 评估（中高），新增部分全部是代数运算。
-**所需资源**：无新增训练（EE 头共享主干）；E41 真机 2–3 slot（U18 计划顺延）。
-**落地步骤**：① 三源合成接口定义与单测；② Σ 传导链（L1→I31→EERCL）打通；③ 距离场预筛接入 I32；④ E41 + E46 消融联动执行。
-**风险**：R92 传导（信念过度自信——Σ 收缩有下限保护 `Σ_post ≥ Σ_floor`）。
+| I1 | 轻量 VLA 主干 + 块级流水线服务 | 低成本方案 | 继承 U18 |
+| I2''' | 关节空间直驱跟踪（免 IK，FK 一致性，ε_track/ε_lat，实测 Δ） | 关节空间控制 × 延迟 | 继承+升级 |
+| I3'' | 动作沙盒整流器（年龄门 + 高 Δ 限速/限力） | 安全交互 × 延迟 | 继承+升级 |
+| I4 | 扰动反射 4.0（V-Reflex 连续优化 + 档位表） | 价值对齐 × 触觉 | 继承 U18 |
+| I5''' | 感知降载 + 伪激光雷达距离像 + 动态障碍 + 主动扫描（评测不加传感器） | 低成本 × 激光雷达 | 继承+升级 |
+| I6' | 数据配方（+几何锚定 / 延迟-精度配对 / 各向异性场景 / 扫描示教） | 低成本 | 继承+追加 |
+| I7 | 步骤分导向行为设计 | 创新点 | 继承 U18 |
+| I8 | 置信度自适应执行（d(x) 调制） | 低成本 × 创新点 | 继承 U18 |
+| I9'' | ee 软避让 + 时间参数化（规划退化/回退分支） | 运动规划 | 继承 U18 |
+| I10 | 教师-学生自蒸馏 | 低成本 × 大模型 | 继承 U18 |
+| I11'' | 语言条件画像（+时效/柔顺/几何谨慎偏好） | 用户画像 × 价值对齐 | 继承+微升级 |
+| I12''' | 关节空间硬安全层 JSG（几何锚定扫掠体 + 执行端重锚定） | 关节驱动 × 几何 × 延迟 | 继承+升级 |
+| I13' | 残差-速度模态 token | 大模型 × 通用机器人 | 继承 U18 |
+| I14' | 残差声学前端 R-VAD | 触觉感知 | 继承 U18 |
+| I15'' | 期限感知推理服务（决策龄/失效证书门 + Gen 门） | 实时推理 × 延迟 | 继承+升级 |
+| I16/I18' | A-BUS + SpecContract（QoS + STL 31 条 + 前瞻 + 泛化 + 几何 + 延迟） | 中间件 × 延迟 | 继承+追加 |
+| I17' | 触觉潜变量编码器 T-Encoder | 触觉 × 动力学 | 继承 U18 |
+| I19 | 价值对齐反射调制器 V-Reflex 5.0 | 价值对齐 × 动力学 | 升级 |
+| I20' | 动量观测器 + 白化 D-Obs（→f̂_ext 供力环） | 动力学 | 继承 U18 |
+| I21 | 基座扰动投影去除 D-ANC | 地形适应 | 继承 U18 |
+| I22 | 地形条件化调制 Terr-Mod | 地形 × 价值对齐 | 继承 U18 |
+| I23'''' | 动态安全上界 ε_safe 6.0（力∧冲量∧刚度∧能量罐∧几何不确定∧决策龄） | 动力学 × 力控 × 几何 × 延迟 | **★ 升级** |
+| I24 | URDF 参数化本体无关层 | 通用机器人 | 继承 U18（π 与 Δ、刚度/摩擦先验同版本化） |
+| I25 | GapNet 残差动力学 + 保形 Gap 证书 | 虚实迁移 | 继承 U18（喂管半径，按延迟桶校准） |
+| I26' | Twin-Mon 多步数字孪生 + 双估计一致性 | 虚实迁移 × 时空 | 继承 U18（延迟校正起点） |
+| I27''' | Place-FSM + 力控释放门 + 延迟平移接触时刻 | 放置 × 力控 × 延迟 | 升级 |
+| I28 | Phys-Anchor DA 物理锚定域对齐 | 虚实迁移 | 继承 U18 |
+| I29'' | ST-World 时空预测器 + 保形可及集（+伪激光雷达 + 延迟条件各向异性） | 时空推理 × 几何 × 延迟 | 继承+升级 |
+| I30'' | ST-Tube 时空安全管 + 管证书（+各向异性 + 时移膨胀） | 时空推理 × 几何 | 继承+升级 |
+| I31' | RH-STP 滚动时域时空路径规划（从预测 t+Δ 起步，anytime） | 路径规划 × 延迟 | 继承+升级 |
+| I32 | Pred-Spec 前瞻 STL + 事件时序调度 | 时空 × 规划 | 继承 U18 |
+| I33 | Gen-Cert 泛化证书 + 弃权闸门（+几何 OOD） | 泛化能力 | 继承 U18（接入几何） |
+| I34 | AIC 自适应阻抗力控层 | 力控 | 继承 U18（延迟鲁棒） |
+| I35 | CF-Tube 接触-力耦合安全管 | 泛化 × 力控 | 继承 U18（接入各向异性） |
+| I36 | Meta-Cal 主动少样本泛化校准 | 泛化能力 | 继承 U18 |
+| **I37** | **Geo-Anchor 几何锚定层 + 伪激光雷达距离像（含主动扫描）** | **激光雷达** | **新增 ★ 主押注** |
+| **I38** | **LA-Tube 延迟感知时空管 + 决策龄证书** | **推理延迟** | **新增 ★ 主押注** |
+| **I39** | **LG-Budget 延迟-几何预算协同调度** | **激光雷达 × 推理延迟** | **新增 ★ 主押注** |
+| **I40** | **Map-Drift 地图漂移审计 + 重锚定** | **激光雷达** | **新增** |
 
 ---
 
-## 4. 对 U18 条目的继承、升级与契约追加
+## 1. 创新点详细设计
 
-| U18 条目 | U19 处置 | 具体变化 |
+### I37 Geo-Anchor 几何锚定层 + 伪激光雷达距离像 ★新增（对应「激光雷达」，把语义几何升级为带方向的度量锚定）
+
+**动机**：U18 的 ST-Tube/CF-Tube 半径是各向同性的球，因为障碍与间隙只有 RGB 语义跟踪（c_obs），没有方向-距离约束。保形只能把缺失的度量信息补偿成「更胖的球」，于是窄通道里横向明明可以过，却因径向不确定性被一起放大而判死（R82）。LiDAR 的本质是「直接度量距离 + 主动照明 + 每束置信度 + 已知几何」；本系统评测期没有 LiDAR/深度（F4），但**有 RGB、有已知相机内外参、有已知且持续变化的 EE 位姿**——足以合成一台「慢速、稀疏、几何精确的扫描仪」。
+
+**与现有方案差异**：U18 无度量几何、无距离像、无各向异性管、无主动扫描、无尺度一致性校验。I37 用「离线 LiDAR 先验（仅标定/可选）+ 在线单目度量深度 + 自运动三角化尺度 + 每点协方差 + 主动扫描」产出距离像 \(R_t(\theta)\) 与各向异性半径 \((r^\parallel_k,r^\perp_k)\)，并把「预测几何 vs 观测几何」的一致性做成证书前置条件。**这是把「猜」变成「量」，且严格不违反 F4。**
+
+**【形式化：符号定义】**
+- 伪激光雷达点云 \(\mathcal P_t=\{(\hat p_i,\Sigma^p_i,c_i)\}_{i=1}^{N}\)，\(\hat p_i=\pi^{-1}(u_i,v_i,D_t)\)，\(\Sigma^p_i=J_i\Sigma_D J_i^\top+\Sigma_{ext}\)，\(c_i\in[0,1]\)
+- 自运动基线 \(b_{t:t+m}=T^{world}_{cam}(t+m)-T^{world}_{cam}(t)\)（由 FK/EE 位姿给出，已知且精确）；三角化深度 \(\tilde D\)，尺度 \(s^\star=\arg\min_s\sum_i\|\tilde D_i-sD_i^{rel}\|^2\)，残差 \(e_{scale}\)
+- 距离像 \(R_t(\theta)=[\underline r(\theta),\overline r(\theta)]=\big[\min_{i\in\theta}(r_i-q_{r,i}),\ \max_{i\in\theta}(r_i+q_{r,i})\big]\)，\(q_{r,i}=\sqrt{\hat r_i^\top\Sigma^p_i\hat r_i}\)
+- 各向异性半径：\(r^\parallel_k=\max_i q^\parallel_i+\epsilon_{pred,k}\)，\(r^\perp_k=\max_i q^\perp_i+\epsilon_{pred,k}\)（\(\parallel/\perp\) 为沿/垂直视线分解）
+- 几何一致性 \(e_{geo}=\mathrm{dist}\big(\mathcal O^{pred}_t,\ \{\hat p_i:c_i>\tau_c\}\big)\)；不一致 → 膨胀/弃权
+- 主动扫描 \(u^\star_{scan}=\arg\max_u\mathcal I(\text{range};u)\ \text{s.t.}\ u\in\mathcal U_{safe}(\varepsilon_{safe6}),\ \text{grasp\_stable}\)
+- 离线先验 \(\mathcal M_0,\phi_0\)（手持 LiDAR，一次性，评测不接）
+
+**【算法步骤】**
+1. 赛前（可选）：手持 LiDAR 扫描评测台位 → \(\mathcal M_0,\phi_0\)；若规则不允许或环境未知，跳过，纯在线运行（I37 不依赖它）。
+2. 在线：小深度头在 GPU 出单目深度（10–15Hz，<8ms）；用已知 FK/EE 位姿做自运动三角化得绝对尺度 \(s^\star\) 与 \(e_{scale}\)；构造 \(\mathcal P_t\) 与距离像。
+3. 运动补偿到 30Hz：用最近 EE 位姿把点云变换到当前帧，协方差随补偿噪声膨胀。
+4. 各向异性半径输出给 I30''/I38；几何一致性 \(e_{geo}\) 输出给 I33（几何 OOD）与证书门。
+5. 遮挡/低置信扇区：若任务允许且 \(u_{scan}\in\mathcal U_{safe}\)，插 1 次安全微动补视差；否则该扇区标记 `geo_uncertain` 并保守膨胀。
+6. 漂移审计交 I40：\(\mathcal M_0\) 与在线几何的变化检测，超阈刷新/标记。
+7. 故障旁路：深度头失效/尺度校验失败 → 退化为 U18 语义几何 + 各向同性保守管，置 `geo_unavailable`。
+
+**【复杂度分析】**：深度头 GPU <8ms@10–15Hz（与 VLA 分时/异步，不占 30Hz 快回路）；点云下采样到 N≤2k 后，距离像分箱与各向异性半径 <0.4ms CPU；一致性查询用 Sobol/栅格加速 <0.1ms。与 I29'' 合并仍 <0.6ms@30Hz（深度头异步）。
+
+**【正确性论证】**
+- **度量锚定**：已知基线三角化给出绝对尺度（尺度可观测），\(s^\star\) 的最小二乘解在无偏深度下一致；\(e_{scale}\) 是尺度误差的可观测量，进 \(\Sigma_D\)。
+- **各向异性不放大风险**：\(r^\perp<r^\parallel\) 只在横向不确定确实更小时成立（视差横向精度由 bearing 决定，远高于单目径向深度精度）；若 bearing/标定不确定变大，\(r^\perp\) 自动回升到各向同性，不会比 U18 更松。
+- **一致性门是保守的**：\(e_{geo}>\tau_{geo}\) 只会触发膨胀/弃权，不会放行；因此几何误差不会静默地让管变窄（只有在校准覆盖内才允许收紧）。
+- **可退化**：无深度头/无先验时退化为 U18；\(\Sigma\to\infty\) 时退化为无穷保守（停）。
+
+**【已知风险】**
+- **R96（关键）**：单目度量深度在反射/透明/弱纹理/遮挡下系统性偏差，**看起来精确（低方差）实则偏（高偏差）**，会把管「精确地收错」。缓解：每点 \(c_i\) 与 \(e_{scale}\) 门控 + 预测-观测一致性 + 反射/透明列入 Mondrian 分组 + 不一致即膨胀/弃权 + 离线 LiDAR 仅作校准真值（不用于在线兜底）。
+- R97：自运动基线的位姿误差/时间同步误差会污染三角化；缓解：用高精度 FK/EE 位姿时间戳对齐 + 短基线拒止 + 协方差传播。
+- R98：主动扫描可能扰动抓取/接触；缓解：\(\mathcal U_{safe}\) 硬约束 + 抓取稳定判据 + 收益不足则不扫。
+
+### I38 LA-Tube 延迟感知时空管 + 决策龄证书 ★新增（对应「推理延迟」，把签发即真理升级为会过期的契约）
+
+**动机**：U18 的证书在 t_sense 计算，却按「立即执行」消费。F8 的端到端延迟（p99 可达 150ms）与 F7 的共享后端抖动，使证书到达执行器时已过时；块的前 \(\lceil\Delta/\Delta t\rceil\) 步甚至发生在签发之前。**给一段已经过期的未来背书，比不背书更危险**，因为它让系统带着自信走进变化后的世界。
+
+**与现有方案差异**：U18 只把抖动并入 H/管，无「决策龄」显式建模、无延迟分桶保形、无有效视界收缩、无时移膨胀、无失效语义。I38 定义 \(\Delta\)、\(H_{eff}\)、延迟条件保形、\(\epsilon_{age}(\Delta)\)、过期拒收，并把执行端重锚定做成强制契约。
+
+**【形式化：符号定义】**
+- 决策龄 \(\Delta=t_{exec}-t_{sense}\)（实测时间戳，含感知/预测/规划/总线/跟踪）；分位 \(\Delta_{p99}\)
+- 有效视界 \(H_{eff}=\max(0,H-\lceil\Delta/\Delta t\rceil)\)
+- 延迟分桶 \(\mathcal B_j=[\delta_j,\delta_{j+1})\)，Mondrian 保形 \(q^{(k)}_{1-\alpha,g,j}=\mathrm{Quantile}_{1-\alpha}\{e^{(k)}\mid\Delta\in\mathcal B_j,g\}\)，ACI 兜底漂移
+- 年龄膨胀 \(\epsilon_{age}(\Delta)=\sup_{\|\dot z\|\le v_{max}}\|z(t+\Delta)-z(t)\|+\epsilon_{state}\approx v_{max}\Delta+\tfrac12 a_{max}\Delta^2+\epsilon_{state}\)
+- 时移管 \(\mathcal T^{\Delta}_{t:t+H}=\bigcup_{k=0}^{H_{eff}}\{\xi:\mathrm{dist}(\xi,\bar\xi_{t+\Delta+k})\le r^\Delta_k\}\)，\(r^\Delta_k=r_k+\epsilon_{age}(\Delta)\)
+- 证书 \(\mathrm{Cert}=(t_{anchor},t_{issue},t_{expire},\hat\Delta,\hat\Delta_{p99},H_{eff},r^\Delta_{0:H_{eff}},\text{homotopy\_id},P_{safe}\ge1-\alpha)\)
+- 过期谓词 \(\mathrm{stale}\iff \Delta>t_{expire}-t_{anchor}\)
+
+**【算法步骤】**
+1. 每个块在 \(t_{anchor}=t_{sense}\) 签 Cert，携带 \(\Delta_{p99}\) 与 \(t_{expire}=t_{anchor}+\rho_{exp}H\Delta t\)（\(\rho_{exp}\le1\) 保守）。
+2. 30Hz 复核：用当前实测 \(\Delta\) 查延迟桶 → 取对应 \(q^{(k)}_{1-\alpha,g,j}\) → 算 \(\epsilon_{age}(\Delta)\) → 重算 \(r^\Delta_k\) 与 \(H_{eff}\)。
+3. 执行端（I2'''/I12'''）：读**当前实测状态**（而非旧块起点）重锚定；若 \(\mathrm{stale}\) 或 \(H_{eff}\) 不足以覆盖剩余块 → 拒收 → I31' 重规划 / 降速 / 保持。
+4. 各向异性：把 I37 的 \((r^\parallel_k,r^\perp_k)\) 与 \(r^\Delta_k\) 融合，按视线分解判交。
+5. 延迟漂移：延迟账本（I39）检测 p99 上升 → 提前抬 \(q\)、缩 \(H\)、降速。
+6. 故障旁路：无法测延迟 → 用标称 p99 的 1.5×保守值；深度/预测失效 → 点态 JSG + 降速。
+
+**【复杂度分析】**：延迟桶查表 O(1)；\(r^\Delta\) 计算 O(H)；时移判交复用 I30'' 的 ESDF/capsule（O(H·S)）；总 <0.25ms CPU@30Hz。
+
+**【正确性论证】**
+- **年龄条件覆盖**：在桶 \(\mathcal B_j\) 内、可交换性下，\(P(z_{t+\Delta+k}\in\mathcal P^\Delta)\ge1-\alpha\)；按 \(\Delta\) 分桶后不再用「平均延迟覆盖」冒充「尾延迟覆盖」。
+- **过期不可执行**：`stale ⇒ 拒收`直接排除「用旧证书执行新状态」的路径；重锚定把证书语义从「锚点相对」变为「执行相对」。
+- **保守单调**：\(\Delta\) 增大 ⇒ \(H_{eff}\) 减小、\(\epsilon_{age}\) 增大、\(q\) 取更尾桶 ⇒ 只会更保守，安全单调不降。
+- **可退化**：\(\Delta=0,\epsilon_{age}=0\) 时退化为 U17/U18 的无延迟管；仅保留过期门也严格更安全。
+
+**【已知风险】**
+- **R99（关键）**：尾延迟被低估（均值≠p99、N 端口争用、GC/网络毛刺），导致证书在真实 \(\Delta\) 下已过期却仍被当作有效。缓解：延迟分桶保形 + p99 账本 + `t_expire` 用尾部而非均值 + 执行端实测重锚定 + E47/E48 尾延迟注入测试。
+- R100：时移后与动态障碍的时序对齐错位（障碍在 Δ 内已改变轨迹）；缓解：I29'' 从 t+Δ 起点重预测 + 一致性门 + 高 \(\Delta\) 直接短 H。
+- R101：频繁过期导致重规划抖动/掉分；缓解：分级（先降速短 H，再重规划，最后停）+ 预算预留。
+
+### I39 LG-Budget 延迟-几何预算协同调度 ★新增（对应「激光雷达 × 推理延迟」，把感知越精越好升级为净半径最小）
+
+**动机**：伪激光雷达更密、预测更细、规划更充分都更安全，但都更慢；慢让 Δ 变大，Δ 让精确的东西过期。U18/U19 各模块独立调参，没有把「几何信息」与「新鲜度」放在同一个目标里。正确目标不是最大化感知精度，而是**在截止期内最小化净证书半径**。
+
+**与现有方案差异**：U18 无显式预算、无延迟-精度模型、无 anytime 精度档契约、无尾延迟账本。I39 把 \(b=(b_{geo},b_{pred},b_{plan},b_{force})\) 作为决策，拟合 \(\ell_s(b_s)\)，在延迟概率约束下最小化 \(r^\star(b)\)，并给每模块 anytime 契约。
+
+**【形式化：符号定义】**
+- 预算 \(b=(b_{geo},b_{pred},b_{plan},b_{force})\)，\(\sum_s b_s\le B_{deadline}\)（块边界 200ms，留证书/通信 margin）
+- 延迟模型 \(\hat\Delta(b)=\Delta_0+\sum_s\ell_s(b_s)+\varepsilon\)，\(\ell_s\) 单调增、凸；尾延迟用分位 \(\Delta_{p99}\)
+- 净半径 \(r^\star(b)=q^{geo}(b_{geo})+q^{pred}(b_{pred})+\epsilon_{age}(\hat\Delta(b))+\text{const}\)
+- 调度 \(\min_b r^\star(b)\ \text{s.t.}\ \Pr(\Delta(b)\le B_{deadline})\ge1-\beta_{deadline}\)
+- anytime 契约：每模块返回 `(value, accuracy_bound, elapsed)`；调度器在剩余预算内选最精细可行档
+- 延迟账本 \(L_s=(\mathrm{p50}_s,\mathrm{p99}_s,\text{trend})\)；\(p99\) 连续超阈 → 降档告警
+
+**【算法步骤】**
+1. 离线：在 N 端口并发/GPU 争用/网络注入下采集 \(\{(b,\Delta,\text{精度})\}\)，拟合 \(\ell_s\) 与精度-预算曲线。
+2. 在线块边界：读剩余预算 → 解（或查表）最优 \(b^\star\) → 给各模块下预算与精度档。
+3. 运行中：各模块按 anytime 契约返回；若某模块超时，用其较低精度结果并抬膨胀；若总预算将超，收缩 H 或降速。
+4. 延迟账本更新 p99；尾延迟漂移 → 抬 \(q\)、预留更多 margin、必要时进入「短 H 高新鲜」模式。
+5. 失败旁路：调度器失效 → 固定保守预算（几何低档/预测短 H/规划快路径），保安全不保精度。
+
+**【复杂度分析】**：预算维度 4、档位有限（如每维 3 档 = 81 组合），预计算查表 O(1)；在线仅查表 + 记账，<0.05ms。
+
+**【正确性论证】**
+- **约束满足**：\(\Pr(\Delta\le B_{deadline})\ge1-\beta\) 是显式 deadline 机会约束，超预算时降档是可行回退。
+- **目标一致**：\(r^\star\) 与 I38 的管半径同源，优化 \(r^\star\) 即在「证书厚度」上做全局最优，而不是局部最大化某模块精度。
+- **可退化**：固定档位/等分预算时退化为 U18 的静态配置；只保留账本也能提供延迟可观测性。
+
+**【已知风险】**
+- R102：离线 \(\ell_s\) 拟合在真机负载下失配（尤其尾延迟）；缓解：在线账本持续校正 + 保守分位 + E49 压测。
+- R103：预算调度本身引入抖动；缓解：块边界一次性决策 + 迟滞（不频繁换档）。
+- R104：深度头 GPU 与 VLA 争用使 \(\ell_{geo}\) 突发；缓解：异步/分时 + GPU 显存/流预留 + 深度降频补偿。
+
+### I40 Map-Drift 地图漂移审计 + 重锚定 ★新增（对应「激光雷达」，把离线地图永远对升级为过期即危险）
+
+**动机**：离线 LiDAR 先验 \(\mathcal M_0\) 是「精确但可能过期」的几何：评测台位的物体被移动、布局变化、F6 尺度偏移，都会让一张旧地图看起来依然精确。**用一张过期地图签发的证书，是最隐蔽的假安全**——因为几何判交处处通过，却没有一条对应真实世界。
+
+**与现有方案差异**：U18 无静态地图年龄概念、无变化检测、无 `no_guarantee` 区域。I40 用在线伪激光雷达对 \(\mathcal M_0\) 做变化检测，分离静态/动态，刷新局部地图，并把地图年龄并入管膨胀。
+
+**【形式化：符号定义】**
+- 地图漂移 \(d_{map}(t)=\mathrm{dist}\big(\mathcal M_0,\mathcal P_t\big)\)（在可观测区域上的截断距离/占用不一致率）
+- 受影响区域 \(\mathcal A(t)=\{x:\ d_{map}(x,t)>\tau_{map}\}\)，标 `no_guarantee` 或在线刷新
+- 地图年龄 \(\tau_{map}(t)\) 进入管膨胀：\(r^\Delta_k\leftarrow r^\Delta_k+\kappa_{map}\tau_{map}\)
+- 静态/动态分离：\(\mathcal M_{static}(t)=\mathcal M_0\setminus\mathcal A(t)\cup\mathcal P^{static}_t\)；被移出者转入 I29'' 动态预测
+
+**【算法步骤】**
+1. 在线 10Hz：把 \(\mathcal P_t\) 对齐到世界系（已知位姿），与 \(\mathcal M_0\) 做占用/距离不一致统计。
+2. 超阈区域标 `no_guarantee`；若在线几何置信足够，则局部刷新 \(\mathcal M_{static}\)，否则该区域仅靠在线几何 + 保守膨胀。
+3. 被移出静态地图的物体转入动态占据（I29''），避免「地图里有、现实里没有」或反之。
+4. 地图年龄随未刷新时间增长 → 并入管膨胀；频繁漂移 → 触发重扫/请求更短 H。
+5. 故障旁路：审计失效 → 只用在线几何 + 最大保守膨胀，不信任 \(\mathcal M_0\)。
+
+**【复杂度分析】**：占用比对在降采样栅格上 O(N_voxel)，<0.1ms@10Hz；刷新局部块摊销。
+
+**【正确性论证】**
+- **过期可见**：地图不确定性被显式度量并进入膨胀/弃权，不再是隐式假设。
+- **保守单调**：\(d_{map}\) 或 \(\tau_{map}\) 增大 ⇒ 更多 `no_guarantee` + 更大膨胀 ⇒ 只会更保守。
+- **可退化**：无离线先验时退化为纯在线几何（I37）；冻结 \(\mathcal M_0\) 但不审计等价于 U18 的隐含风险。
+
+**【已知风险】**
+- R105：变化检测把动态物体误判为地图漂移，导致过度 `no_guarantee`；缓解：动态跟踪（I5'''）+ 多帧一致性 + 分区阈值。
+- R106：局部刷新引入新旧地图拼接缝；缓解：重叠区保守融合 + 缝区膨胀。
+
+### 继承条目的接入升级
+
+- **I2'''**：跟踪器暴露实测 \(\Delta\)、\(\epsilon_{lat}\)、\(\epsilon_{track,k}\)、\(\epsilon_f,\sigma_f\) 给 I38/I35；执行时用当前实测状态重锚定；FK 一致性、过期/失效/无证书/abstain 拒收不变。
+- **I3''**：沙盒加**年龄门**（\(\mathrm{stale}\) 拒执行）与高 Δ 限速/限力；接触模式限力/冲量钳制继承，是力/几何/延迟的最后一道硬钳。
+- **I5'''**：感知管线加伪激光雷达距离像、每点置信、主动扫描决策；仍只用 4 路 RGB + EE 位姿，**评测不新增深度/激光**；离线 LiDAR 仅用于标定/可选先验。
+- **I12'''**：JSG 用几何锚定的**扫掠体**（从实测当前位形到下一指令）做 capsule 判交；对 LA-Tube 采样点做关节空间硬校验；执行端重锚定，避免「用旧块起点算碰撞」。
+- **I13'/I14'/I17'**：不变；T-Encoder/R-VAD 的接触事件继续供 I34 与 I38 的接触期延迟补偿。
+- **I15''**：TTL 升级为**决策龄/失效证书门**：`Cert.hash` 匹配 ∧ `Δ≤t_expire−t_anchor` ∧ `H_eff` 覆盖剩余块，否则拒收；Gen-Cert=abstain 也拒收。
+- **I16/I18'**：规格库 26→31，追加
+  - \(\varphi_{GEO\_1}=\square(\neg\text{certified}\vee e_{geo}\le\tau_{geo})\)（几何不一致不得签证书）
+  - \(\varphi_{GEO\_2}=\square(d_{map}\le\tau_{map}\vee\text{no\_guarantee}\vee\text{map\_refresh})\)（漂移区必须弃权/刷新）
+  - \(\varphi_{LAT\_1}=\square(\text{executed}(block)\Rightarrow\Delta\le t_{expire}-t_{anchor})\)（不得执行过期证书）
+  - \(\varphi_{LAT\_2}=\square(H_{eff}\ge\text{remaining}(block))\)（有效视界覆盖剩余块）
+  - \(\varphi_{BUDGET\_1}=\square(\sum_s b_s\le B_{deadline}\wedge \Delta_{p99}\le B_{deadline})\)
+- **I19/V-Reflex 5.0**：ε_safe 升级为 6.0（见 I23''''），安全集内联合优化位姿/刚度/速度/扫描动作。
+- **I20'/I25**：GapNet 的 \(b_{\alpha,g}\) 进 I38 的 \(r_k\)，并按延迟桶校准；CUSUM 超额不变。
+- **I23''''**：\(\varepsilon_{safe6}(z,q,\dot q,phase,t)=\varepsilon_{coll}\cdot\min\{\text{力跟踪项},\text{冲量项},\text{刚度不确定项},\text{能量罐项},\text{几何不确定项},\text{决策龄项}\}\)
+  - 几何不确定项 \(=1/(1+\kappa_g e_{geo}+\kappa_p\overline{q_r})\)（几何越不确定越收紧）
+  - 决策龄项 \(=1/(1+\kappa_\Delta\epsilon_{age}(\Delta))\)（越旧越收紧）
+  - 其余四项继承 I23'''（力跟踪/冲量/刚度/能量罐）与时域最坏项
+- **I27'''**：Place-FSM 的 LOAD/RELEASE 时刻按 \(\Delta\) 平移并预留尾延迟；释放门/冲量门/力控斜坡继承；预测接触时刻用 I29'' 从 t+Δ 起点重预测。
+- **I29''**：输入加伪激光雷达距离像与各向异性；输出可及集按 \(\gamma\)（I33）、\(\sigma_f\)（I35）、\((r^\parallel,r^\perp)\)（I37）与 \(\epsilon_{age}(\Delta)\)（I38）膨胀；contact hazard 供 I34/I27'''。
+- **I30''**：管从球升级为各向异性 + 时移；自由段/接触段分别用 U19/I35 半径；判交复用 ESDF/capsule。
+- **I31'**：RH-STP 从**预测的 t+Δ 状态**起步（不是 t_sense），在剩余预算内 anytime 求解；无解/超时走 I9''/停；规划解必须附 LA-Tube 证书。
+- **I32**：前瞻 STL 的预测区间按延迟桶与时移膨胀；\(LBC(\hat\rho)\) 用 \(\mathcal T^\Delta\) 而非 \(\mathcal T\)。
+- **I33**：Gen-Cert 的 OOD 分数加入几何项（\(e_{geo}\)、\(c_i\) 分布、\(e_{scale}\)）；几何 OOD 越界 → degraded/abstain。
+- **I34/I35/I36**：AIC 的延迟鲁棒（能量罐）与 I38 的决策龄协同；CF-Tube 采用各向异性 + 时移半径；Meta-Cal 的 probe 也受预算与年龄约束。
+
+---
+
+## 2. 与 U18 条目的继承与升级对照
+
+| U18 条目 | U19 处置 | 理由 |
 |---|---|---|
-| I1–I5/I7/I8/I11''/I13'/I14/I17/I19–I24 | 继承 | 不动 |
-| I9 接触兜底 | 继承+微升级 | 反射条件可选 AND 几何证词（PCSI 误报风险 R88 的再降） |
-| I6 数据配方 | 继承+追加 | +VGGT 伪 3D（1/4 子采样 ≈4.5M 帧）+Isaac Lab 仿真 GT+canonical 形状先验+uni_calib 标定先验 |
-| I10 自蒸馏 | 继承+微升级 | 几何头/EE 头共享冻结主干；蒸馏损失含跨视一致性 |
-| I15 推理服务 | 继承+微升级 | +关键帧异步线程（≤80ms@0.5–1Hz）+L2 ≤5ms+L1 ≤10ms+查询 ≤1ms；总 p99 ≤150ms 不变 |
-| I16/I18 契约 | 继承+追加 | 28→31 条（φ_3D_1/2、φ_REG_1） |
-| I25 MBTO | 继承+升级 | 碰撞世界 = 重建占用 + FK 自胶囊；搜索种子过距离场预筛 |
-| I26/I27/I28 | 继承 | 不变 |
-| I29 CFFA | 继承+微升级 | 失败原子 +几何标签（重建差/配准失败/遮挡）；竞品矩阵加"在线几何状态"列（目前所有公开竞品=无） |
-| I30 SERA | 继承+升级 | 卡片 v2：+C_proto 星座 +（可选）canonical 形状签名；a_proto 迁移 = T_layout warp；查询向量 +几何描述子 |
-| I31 SP6B | 继承+升级 | +L1 连续测量乘积后验（抓前也可更新）；+对称边缘化；抓后本体锚定保留；CAD 退役（P5）；`Σ_post ≥ Σ_floor` 保护 |
-| I32 RPP | 继承+升级 | Q_geom = 重建几何种子（±2σ_p）；I32-B 维持删除（P6） |
-| I33 PCSI | 继承+升级 | +几何邻近性交叉验证（接触）；滑移带 6D 幅度/方向；扰动检测不变 |
-| I34 EERCL | **升级 v2** | 目标三源合成 + Σ 驱动步长 + 真实占用可行门（§3） |
-| I35 CSE | 继承 | 公式不变；E44–E46 入回归门清单；配置族加 3D 开关（{off, mono, full}） |
+| I1/I4/I7/I8/I9''/I10/I13'/I14'/I17'/I21/I22/I24/I28/I32 | 继承 | 骨架/触觉/地形/本体/域对齐/前瞻不动 |
+| I2'' 跟踪器 | 升级 I2'''（实测 Δ/ε_lat + 执行端重锚定） | 延迟感知需跟踪层配合 |
+| I3' 沙盒 | 升级 I3''（年龄门 + 高 Δ 限速/限力） | 过期证书最后拦截 |
+| I5' 感知 | 升级 I5'''（伪激光雷达 + 主动扫描，评测不加传感器） | 几何锚定入口 |
+| I6' 数据配方 | 继承+追加（几何/延迟配对/各向异性/扫描示教） | 新模块新数据 |
+| I11'' 画像 | 继承+微升级（几何谨慎偏好） | 宁慢勿撞 |
+| I12'' JSG | 升级 I12'''（几何锚定扫掠体 + 执行端重锚定） | 几何+延迟落到关节 |
+| I15' TTL | 升级 I15''（决策龄/失效门 + Gen 门） | 过期即失效 |
+| I16/I18' 契约 | 继承+追加（31 条 + 几何/延迟/预算监控） | 可观测可审计 |
+| I19 V-Reflex | 升级 5.0（ε_safe 6.0） | 几何+年龄项 |
+| I20 D-Obs | 继承（b_α 按延迟桶喂管） | 模型界复用 |
+| I23''' ε_safe 5.0 | 升级 6.0（+几何不确定 + 决策龄） | 时间+空间双维收紧 |
+| I25 GapNet | 继承（+延迟桶校准） | 复用 |
+| I26 Twin-Mon | 继承（+延迟校正起点） | 块级前瞻仍需新鲜起点 |
+| I27'' Place-FSM | 升级 I27'''（延迟平移接触时刻） | 接触时序对延迟敏感 |
+| I29' ST-World | 升级 I29''（+伪激光雷达 + 延迟条件各向异性） | 预测输入几何 |
+| I30' ST-Tube | 升级 I30''（+各向异性 + 时移膨胀） | 管随几何/年龄变形 |
+| I31 RH-STP | 升级 I31'（从预测 t+Δ 起步） | 对执行时刻的起点负责 |
+| I33 Gen-Cert | 继承+接入几何 OOD | 几何越界也弃权 |
+| I34 AIC | 继承（延迟鲁棒协同） | 力环已无源 |
+| I35 CF-Tube | 继承+接入各向异性/时移 | 接触管同步升级 |
+| I36 Meta-Cal | 继承（受预算/年龄约束） | 主动校准也要新鲜 |
+| **I37 Geo-Anchor** | **新增 ★ 主押注** | **激光雷达：度量几何** |
+| **I38 LA-Tube** | **新增 ★ 主押注** | **推理延迟：龄-证书** |
+| **I39 LG-Budget** | **新增 ★ 主押注** | **几何×延迟：净半径最优** |
+| **I40 Map-Drift** | **新增** | **激光雷达：地图新鲜度** |
 
-### 4.1 新增规格契约（28→31）
+---
 
-- `φ_3D_1 = □(consume_3d(x) ⇒ geo_selfconsistency(x) ≥ θ_geo)`：自洽分数不达标必须降级，不得消费 3D 输出。
-- `φ_3D_2 = □(session_3d_memory: reset@episode_start ∧ session_private ∧ weights_read_only)`：三维记忆是会话私有派生态。
-- `φ_REG_1 = □(consume_registration ⇒ n_corr ≥ 3 ∧ rms_residual ≤ θ_res)`：配准输出必须过对应数与残差门。
+## 3. 部署拓扑（F7，v18 拓扑 + 几何锚定层 + 延迟感知层 + 预算调度）
 
-## 5. 推导、算法与伪代码
-
-### 5.1 L2 星座配准（闭式，SE(2)+yaw）
-
-```python
-def constellation_align(anchors_cur, card, plane):
-    # anchors_cur: [(label, x, y)] in W; card.C_proto: [(label, x, y)]
-    pairs = hungarian(anchors_cur, card.C_proto,
-                      cost=lambda a, b: BIG*(a.label != b.label) + dist2d(a, b))
-    P, Q = zip(*[(p.xy, q.xy) for p, q in pairs if p.label == q.label])
-    if len(P) < 3:
-        return ABSTAIN
-    p_bar, q_bar = mean(P), mean(Q)
-    H = sum(outer(p - p_bar, q - q_bar) for p, q in zip(P, Q))   # 2x2
-    U, S, Vt = svd(H)
-    R = Vt.T @ U.T
-    if det(R) < 0: R = flip_last_col_correction(R)
-    t = q_bar - R @ p_bar
-    res = rms([R @ p + t - q for p, q in zip(P, Q)])
-    s = scale_ratio(P, Q)
-    if res > TH_REG or abs(s - 1) > 0.15:                        # φ_REG_1
-        return ABSTAIN
-    return SE2(R, t), Sigma_layout(res, len(P))                  # T_layout
+```
+选手机（1×A6000 48G 或 2×4090）
+  port 8765..8765+N-1 → A-BUS（I16/I18'：单线程事件循环 + STL 监控器 31 条 + 延迟账本，μs 级，每端口命名空间）
+    ├─ GPU：VLA 学生（0.45B INT8 + 白化残差/外力模态 + 决策龄/证书/Gen 要求，≤5Hz，EDF）
+    ├─ GPU：小深度头（单目度量深度，10–15Hz，<8ms，异步；与 VLA 分时/流预留）
+    ├─ CPU：感知 I5'''（距离像分箱 + 运动补偿 + 主动扫描决策；10–15Hz 深度/30Hz 补偿）
+    ├─ CPU：几何锚定 I37（尺度一致性 + 各向异性半径 + e_geo；<0.4ms）
+    ├─ CPU：地图漂移审计 I40（M_0 vs P_t 变化检测 + 局部刷新；10Hz，<0.1ms）
+    ├─ CPU：JSG（≤0.1ms；几何锚定扫掠体 + 执行端重锚定 + ε_safe 6.0） / I9'' 回退（≤1ms）
+    ├─ CPU：跟踪器 I2''' + 沙盒 I3''（30–50Hz；实测 Δ/ε_lat；年龄门；每端口独立状态）
+    ├─ CPU：预算调度 I39（b 分配 + anytime 契约 + p99 账本；<0.05ms）
+    ├─ CPU：ST-World I29''（M=3 + hazard + 伪激光雷达输入 + 延迟条件各向异性；30Hz，<0.6ms）
+    ├─ CPU：LA-Tube I38 + ST-Tube/CF-Tube（H_eff + 延迟桶 q + 时移膨胀 + 各向异性判交；30Hz，<0.25ms）
+    ├─ CPU：RH-STP I31'（从预测 t+Δ 起步 + 多同伦 + 局部 TO + TOPP；块边界 anytime ≤150ms）
+    ├─ CPU：Pred-Spec I32（前瞻 LBC + 触发重规划；30Hz，<0.1ms）
+    ├─ CPU：AIC I34（导纳/阻抗 + RLS + 能量罐；30–50Hz，<0.3ms）
+    ├─ CPU：Gen-Cert I33（γ/OOD/分组账本 + 几何 OOD；30Hz，<0.1ms）/ Meta-Cal I36（接触初期）
+    ├─ CPU：动力学前端（D-Obs+GapNet <0.2ms + D-ANC <0.05ms；30Hz）
+    ├─ CPU：虚实孪生（H 步前推 + 双估计 + 延迟校正起点；30Hz，<0.1ms）
+    ├─ CPU：放置状态机（Place-FSM + 延迟平移接触时刻 + 力控释放门 + POST；≤5Hz）
+    ├─ CPU：触觉前端（R-VAD + T-Encoder；10Hz）/ 地形调制（10Hz）
+    └─ CPU：V-Reflex 5.0（ε_safe 6.0 六界，<0.1ms）/ 画像门（按端口独立）
+  SpecContract 监控器：31 条，事后 ρ(t) + 前瞻 LBC(ρ̂) + 泛化 γ + 几何 e_geo + 决策龄 Δ 多轨
+  四仲裁：LA/ST/CF 证书 ∧ RH-STP 可行 ∧ JSG 硬校验 ∧ Gen-Cert≠abstain ∧ Δ≤t_expire；缺一 → 降级/停/同伦回退/柔顺回退/重锚定
+  watchdog：heartbeat 丢 2 拍 → 跟踪器悬停；延迟 p99 超预算 → 降档短 H
+  回退：A-BUS → v18；ST/Tube → 点态 JSG+降速；RH-STP → I9''+停；几何失效/漂移 → 各向同性+no_guarantee
+       高延迟 → H_eff 收缩+重锚定；力环 → fail-to-compliant；Place-FSM → 不自动松手
 ```
 
-### 5.2 L1 物体配准与对称边缘化
+延迟预算：学生 ≤5Hz；深度头 GPU <8ms@10–15Hz 异步；I37 几何 <0.4ms + I40 <0.1ms + I39 <0.05ms + ST-World <0.6ms + LA/ST/CF-Tube <0.25ms + Pred-Spec <0.1ms + Gen-Cert <0.1ms + 动力学前端 <0.2ms + 孪生 <0.1ms + 触觉 <0.6ms + JSG 0.1ms + V-Reflex 0.1ms + 跟踪/沙盒 <1ms + AIC <0.3ms 全 CPU 并行；RH-STP 走块边界 anytime ≤150ms。get_action p99 预算不变（E2 ≤150ms，其中 Δ_p99 必须被 I38 显式吸收）。新增契约指标：伪激光雷达覆盖率/尺度漂移、几何一致性拒绝率、过期证书拒收率、延迟分桶覆盖率、预算超支率、地图漂移 no_guarantee 面积率（E46–E53）。
 
-```python
-def object_register(Q_partial, canon, sym, prior):
-    T0 = fpfh_ransac(Q_partial, canon)                # 粗配准（特征种子）
-    T, H = trimmed_icp(Q_partial, canon, T0, keep=0.8)  # H: ICP Hessian
-    Sigma = inv(H) + prior.Sigma_c
-    T_m, Sigma_m = marginalize_symmetry(T, Sigma, sym)
-    # sym: 'yaw_free' | 'flip_equivariant' | None —— 瓶/罐 yaw-free，盒 180° 等价类
-    return T_m, Sigma_m                               # max(np.linalg.eigvalsh(Sigma_m)) 记遥测
-```
+---
 
-### 5.3 PCSI×几何融合与滑移幅度
+## 4. 实验设计 E-U19（预注册，继承 E-U18 全部门并新增）
 
-```python
-def fuse_contact(pcs, session, T_target):
-    d_tip = session.map.distance(T_target.translation)     # ≤1ms 缓存查询
-    geo_ok = sigmoid(BETA * (EPS_TIP - d_tip))             # 几何邻近性证词
-    c_fused = pcs.contact_prob * geo_ok                    # 乘性融合（缺证词则取低值）
-    slip_amp = 0.0
-    if pcs.holding and session.reg.has_T_obj():
-        r = logmap(inv(kin_obj(session)).compose(session.reg.T_obj))
-        slip_amp = norm(r)                                  # 6D 幅度；方向 = r 的轴角
-    return c_fused, slip_amp
-```
-
-### 5.4 EERCL v2 目标合成与步长
-
-```python
-def eercl_v2_wrap(chunk, pcs, session):
-    outs = []
-    for T_t in chunk:
-        T_t = clamp_step(T_t, session.prev_T, v_max, w_max)          # φ_EE_2
-        alpha = clip(1 - KAPPA_C*pcs.contact_prob
-                       - KAPPA_S*min(1, trace(session.Sigma_p[:2,:2])/(2*SIGMA0**2)),
-                     ALPHA_MIN, 1.0)                                  # 接触分 + Σ 驱动
-        T_t = blend(session.prev_T, T_t, alpha)
-        feas, T_proj = session.ik.solve(T_t, world=session.map.occupancy,
-                                        self_capsules=session.fk_capsules)
-        if not feas and far(T_t, T_proj):
-            telemetry.log("ik_infeasible", T_t); T_t = T_proj
-        outs.append(T_t); session.prev_T = T_t
-    return outs
-```
-
-### 5.5 会话记忆关键帧线程（异步）
-
-```python
-async def keyframe_thread(session):                       # 独立线程，0.5–1Hz
-    while session.alive:
-        await wait_for(trigger := session.kf_signal)      # PCSI 阶段边界 / 视觉变化 / 静止
-        views = session.last_frames()                     # 4 路 RGB
-        geo = session.geo_head(views)                     # 学生：深度+点图 ≤80ms
-        M = session.map.fuse(geo, robot_mask=session.fk_capsules)
-        g = selfconsistency(M, geo, session.calib)        # φ_3D_1 分数
-        session.map.publish(M, g)                         # 原子快照；g<θ_geo → 降级标志
-        session.instances = propose_instances(M, session.det2d)
-        for inst in session.instances:
-            if inst.refresh_due():
-                inst.T_obj, inst.Sigma = object_register(inst.cloud,
-                                        session.canon[inst.cls], SYM[inst.cls], session.prior)
-                session.pose.update_measurement(inst)     # → I31 乘积后验
-```
-
-### 5.6 更新版在线 get_action（v3，合并 U18 §3.6）
-
-```python
-async def get_action(obs, session):
-    validate_token(obs.token)
-    pcs = session.pcsi.update(obs)                                  # ≤1ms
-    if pcs.perturbation: return session.reflex.freeze()             # φ_PRO_2
-    map_snap, g = session.map.snapshot()                            # 原子读；异步线程产物
-    use_3d = (g >= TH_GEO)                                          # φ_3D_1
-    cards = session.ann.search(session.features(obs), k=4,
-                               allowed_split=session.split)
-    T_layout = constellation_align(lift(obs, map_snap, use_3d),
-                                   cards[0], session.plane) if use_3d else ABSTAIN
-    if session.clock.should_refresh_pose():
-        if pcs.holding: session.pose.anchor(pcs.ee_pose)            # U18 抓后锚定
-        elif use_3d and session.reg.fresh: session.pose.measurement(session.reg)
-        else: session.pose.update(obs)
-    student = session.student(obs, session.adapter(obs, cards, T_layout))
-    seeds = build_candidate_seeds(student, cards, session.pose.belief(),
-                                  session.Sigma_p, map_snap, use_3d)
-    planned = session.mbto.solve_with_deadline(seeds, session.pose.belief(),
-                                               deadline_ms=45)
-    action = session.arbiter.select(student, planned, session.acog.check(obs))
-    action = session.eercl_v2.wrap(action, pcs, session)            # §5.4
-    c_fused, slip_amp = fuse_contact(pcs, session, action.target)
-    if slip_amp > TH_SLIP_AMP: session.recovery.trigger("contact_slip", -slip_vec)
-    elif c_fused < TH_C_LOW and pcs.contact_prob > TH_C: telemetry.log("pcsi_fp_suspect")
-    return session.safety.sandbox(action)
-```
-
-## 6. 数据、模型与训练配方
-
-### 6.1 数据面更新
-
-| 项 | 来源 | 用途 | 成本 |
-|---|---|---|---|
-| 32 个计分子集（33,276 eps / 18.28M frames） | 官方 [S08R2] | 主训练 + 卡片 + 伪 3D 原料（1/4 子采样 ≈4.5M 多视重建） | 已有 |
-| VGGT 伪 3D 标签 | VGGT-1B-Commercial 离线推理 [S41] | 学生几何头蒸馏 + 跨单元标定分布统计 | 8×A100×2–4 天（估） |
-| Isaac Lab 仿真 GT | PickPlace-G129-Dex1 + home 场景 [S40] | 学生预训练、E44/E45 仿真门、域差量化 | 工作站时间 |
-| 类别 canonical 形状先验 | 官方抓取帧自监督聚合（PCSI 持物 + T̂_g 锚定）[S42 方法] | L1 配准先验，逐类聚合 | 零标注 |
-| 标定先验 | uni_calib 标定会话 [S37] | L3 外参/内参 + Σ_cal；真机-仿真共用格式 [S40] | 一次 N=1 会话 |
-| U18 全部继承项 | PCSI 校准集 / EE 原型 / 抓取变换统计 / 官方非计分 co-training（确认后） | 不变 | 不变 |
-
-### 6.2 模型与训练
-
-- 主干 0.45B INT8 冻结不变；新增参数 = 几何解码器 ~20M +（可选）<10k 融合层；LoRA 后训练默认 [S32]。
-- 训练顺序：VGGT 离线伪 3D（先行 20% 试点）→ 学生几何头蒸馏（仿真 GT 预训练 → 官方伪 3D 微调）→ PCSI 校准（+几何融合层）→ 卡片 v2/索引冻结 → L1 先验聚合 → I31 信念头（+测量通道）→ I34 EE 头（E41）→ 规划即教师 → 联调回灌。
-- 切分协议继承 U17 §4.2；伪 3D、形状先验、卡片全部受 split 白名单约束。
-
-## 7. 部署与接口工程
-
-### 7.1 延迟预算（更新）
-
-| 环节 | 目标 p99 | 超时行为 |
+| 门 | 指标 | 阈值 |
 |---|---|---|
-| PCSI 五检测器 | ≤1 ms（CPU） | abstain，无反射 |
-| 学生几何头（每步，腕 2 视 224px） | ≤15 ms（GPU） | 跳过本步几何证词，运动学兜底 |
-| L2 星座 Kabsch | ≤5 ms（CPU） | abstain → 信念单一来源 |
-| L1 物体 ICP（≤1Hz 刷新） | ≤10 ms（CPU） | 跳过本轮测量，Σ 保底 |
-| PCSI×几何缓存查询 | ≤1 ms（CPU） | 纯运动学分 |
-| 关键帧融合（异步线程） | ≤80 ms @0.5–1Hz | 陈旧快照 + 降级标志 |
-| IK/可行门 | ≤5 ms（CPU） | 投影/拒绝该步 |
-| ANN/adapter/SP6B/MBTO | 继承 U18（≤10/5/20/50 ms） | 继承降级链 |
-| **总 get_action** | **≤150 ms** | 学生动作/反应式回退 |
+| E1'–E45 | 继承 U18 全部（回放/延迟/冻结/干扰/增蒸/步骤分/安全/端口/量化/JSG/可分性/类型/时序/混沌/语气/三票/触觉/价值/契约/动力学/白化/地形/动态安全/本体迁移/Gap/孪生/放置/域对齐/ε_safe/时空/管/规划/前瞻/端到端/力控/辨识/泛化/CF/主动校准/弃权） | 继承 |
+| **E46** | **几何锚定门：伪激光雷达深度误差 / 尺度一致性漂移 / 反射·透明·弱纹理覆盖率 / 各向异性管相对 U18 的收紧率** | **≤2cm@1m / ≤3% / ≥90% / 收紧≥25% 且不降安全** |
+| **E47** | **延迟条件校准门：各 Δ 桶经验覆盖率 / 尾延迟桶覆盖率 / ε_age 保守性（实际漂移≤ε_age 比例）** | **≥1−α（每桶）/ ≥1−α / ≥95%** |
+| **E48** | **LA-Tube 门：注入尾延迟下真实状态落在 T^Δ 内比例 / 过期证书拒收率 / 延迟导致碰撞数** | **≥1−α / 100% / 0** |
+| **E49** | **预算协同门：净管半径 vs 固定分配改善 / N 端口下 Δ_p99 / deadline 超支率** | **改善≥15% / ≤150ms / ≤1%** |
+| **E50** | **地图漂移门：移动物体检测 AUC / 过期地图假安全率 / 刷新延迟 / no_guarantee 面积率** | **≥0.9 / 0 / ≤1s / ≤10%** |
+| **E51** | **主动扫描门：遮挡扇区距离不确定收缩率 / 扫描安全违规 / 任务收益** | **≥40% / 0 / ≥+3pp** |
+| **E52** | **端到端门：窄通道 + 动态障碍 + 尾延迟注入下的任务成功率 / 安全违规 / 死锁率 / E20 步骤分** | **≥90% / 0 / ≤2% / 不回退** |
+| **E53** | **新增层时序门：I37+I38+I39+I40 合计 p99（不含 GPU 深度头）** | **<0.8ms（深度头 <8ms 异步）** |
 
-### 7.2 协议不变量与新增注意点
+---
 
-- 不新增 metadata 字段；`control_space` 二选一；action shape/dtype/chunk 顺序/`meta.token` 逐项保持 [S07R2]。
-- 带宽：4×(480×640×3) ≈ 3.7MB/call（30fps 流），W1 探针实测；必要时 `image_resize` 声明（如 `[240,320]`）[S07R2]。
-- 端口隔离不变：三维记忆/信念/恢复记忆全部 session 私有；CSE 决策记录只存选手侧。
-- 合规边界（R83 清单 +2 行）：① 会话三维记忆是否属于允许的 session 派生态；② 官方技能原语（RobotSkills [S39]）作 MBTO 候选种子是否在单模型范围内。保留 M0 纯基线配置。
-
-## 8. 实验设计、当前结果与晋级门
-
-### 8.1 当前真实结果边界
-
-本轮完成：官方 README/榜单/提交仓/UnifoLM/HF/uni_calib/RobotSkills/Isaac Lab/LingBot/robyk01 的联网复核与方案预注册。**没有运行任何模型、仿真或真机实验，无本地成功率/步骤分数字。**榜单仍 Coming Soon [S03R2]。
-
-### 8.2 新增预注册门（E44–E46；E40–E43 继承 U18 §6.2）
-
-| 门 | 设计 | 指标 | 晋级阈值 |
-|---|---|---|---|
-| **E44 3D 质量门**（先 Isaac Lab 仿真，后 held-out 官方 episodes + N=3 真机） | 学生 vs 教师/GT；自洽门触发统计；PCSI×几何融合对照 | 深度 AbsRel、平面残差、跨视不一致、降级触发 FPR、融合接触 P、滑移幅度 MAE | 仿真：AbsRel ≤0.15、平面残差 ≤5mm；真机代理：平面残差 ≤10mm；降级 FPR ≤5%；融合接触 P ≥0.90（对照 kin-only ≥0.85）；滑移幅度 MAE ≤1cm |
-| **E45 配准门**（仿真注入已知 T_layout 的合成扰动 + 真机小样本） | L2 注入变换协议；L1 对称类 NEES 校准；端到端 Place 族 | L2 trans RMSE / yaw 误差 / abstain 率；L1 NEES；Place 族增益 | L2：RMSE ≤2cm、yaw ≤5°、abstain ≤10%；L1：NEES≈1（0.5–2）；Place 族 +≥4pp（90% Wilson 下界>0） |
-| **E46 几何消融门** | {no-3D, mono, full-3D} × {L2 off/on} × {L1 off/on}，核心 8 任务 × 20 eps，按五轴分组报告 | 成功率（Wilson）、步骤分、各轴增益分布 | 假设：3D 增益集中于 Position/Distractor/Unseen 轴；kin-only 格须复现 U18 数字（回归不劣化 ≤2pp） |
-
-### 8.3 消融矩阵扩展
-
-在 U18 矩阵上追加：3D {off, mono, full}；L2 {off, on}；L1 {off, on, oracle-pose}；融合 {kin-only, kin×geo}；标定 {先验, 每 episode 自检, 双保险}。禁止只报最佳组合；负结果与降级触发率必报。
-
-## 9. 风险登记
+## 5. 风险登记（接 U18 R73–R94）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R48–R91 | 继承 U18（R88 PCSI 漏检误检、R89 ee 语义、R90 小样本过拟合、R91 越界） | — | 继承（R88 追加几何交叉验证再降级） |
-| **R92 评测单元上重建/标定失效**（透明/反光物体、遮挡、跨单元外参漂移） | 几何层给错测量，污染信念/搜索 | 中高 | uni_calib 先验 + 每 episode 平面自检 + φ_3D_1 自洽门 + 乘性融合（缺证词自动回退）+ `Σ_post ≥ Σ_floor` 防过度自信；**E44 不通过则整个 U19 增量可插拔摘除（L1→U18 锚定，L2→绝对原型，I36→单目+平面）** |
-| R93 带宽/延迟超预算 | 主环 p99 破线 | 中 | image_resize + 最小集合 W1 实测；关键帧异步化；几何头降采样 |
-| R94 教师模型许可/算力 | 蒸馏管道受阻 | 低中 | VGGT-1B-Commercial 商用许可已核实 [S41]；VGGT-Omega 许可核实前不用；退路 MUSt3R 系先查许可；再退：纯仿真 GT 蒸馏 |
-| R95 合规边界（三维记忆/技能种子被判越界） | 方案被拒 | 中 | session 私有 + 每 episode 重置 + 只读权重；书面确认；保留 M0 纯基线 |
-
-## 10. 来源清单
-
-检索/复核日期：**2026-12-13**（全部为本轮亲测访问）。S01–S36 沿用 U17/U18（S02/S03/S04/S06/S07/S08/S24/S31/S32/S33/S34 本轮再次复核，标 R2）。
-
-| ID | 来源 | URL | 用途/限制 |
-|---|---|---|---|
-| S07R2 | 官方 README 复核（全文） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 观测/动作目录、ee=base 系绝对位姿、obs_delta_indices、**image_resize**、4 相机命名 |
-| S02R2/S03R2 | 挑战页 / 榜单页复核 | https://unibot.unitree.com/challenges.html · https://unibot.unitree.com/leaderboard.html | 32 任务/计分结构不变；榜单仍 Coming Soon |
-| S04R2 | leaderboard_data.json 状态 | https://unibot.unitree.com/leaderboard_data.json | 仍返回 SPA HTML，占位数字维持作废 |
-| S06R2 | 提交仓 commits 复核 | https://api.github.com/repos/unitreerobotics/unibot_submission/commits | 最新仍 2026-08-21 v2 |
-| S08R2 | 官方 collection 复核 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset | 恰 32 个计分子集 |
-| S31R2 | HF org 数据集动态 | https://huggingface.co/api/datasets?author=unitreerobotics | G1_WBT_SMPL_Inspire_* 2026-12-11/12 连续更新，非计分面扩大 |
-| S32R2 | UnifoLM-WLA commits 复核 | https://api.github.com/repos/unitreerobotics/unifolm-wla/commits | LoRA 支持（2026-09-29）后无新提交 |
-| S33R2 | robyk01/unibot commits | https://api.github.com/repos/robyk01/unibot/commits | 2026-09-24 后静止；差分 IK/阻尼最小二乘 |
-| S34R2 | LingBot-VLA v2 commits | https://api.github.com/repos/Robbyant/lingbot-vla-v2/commits | 2026-09-22 Muon 后无新提交 |
-| **S37** | **UNICALIB v0.2.1** | https://github.com/unitreerobotics/uni_calib | 官方标定工作台：内参×4、**头立体外参**、eye-in-hand/eye-to-hand（G1 在列）、Pinhole/KB4、ChArUco、reference_link |
-| **S38** | **数据集 meta（相机布局）** | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json | `head_stereo_left/right` + `wrist_left/right`，480×640@30fps，LeRobot v3.0，1043 eps/194k 帧/单任务，AV1 |
-| **S39** | **Unitree RobotSkills** | https://github.com/unitreerobotics/unitree_robotskills | 官方技能库：18 技能、Apache-2.0、G1-D、"无采集无训练"代码化技能 |
-| **S40** | **unitree_sim_isaaclab** | https://github.com/unitreerobotics/unitree_sim_isaaclab | Isaac Sim 6.2/Lab 3.0 多任务仿真；`Isaac-PickPlace-Cylinder-G129-Dex1-Joint` 等；home/supermarket/factory；**doc/camera_calibration.md 与 uni_calib 联动** |
-| **S41** | **VGGT / VGGT-Omega** | https://github.com/facebookresearch/vggt · https://arxiv.org/abs/2503.11651 | 前馈 3D 重建 <1s；VGGT-1B-Commercial 商用许可（2025-07）；VGGT-Omega（2026-05-18，许可待核）；DUSt3R/MUSt3R 系旁证 |
-| **S42** | **NOCS** | https://arxiv.org/abs/1901.02970 | 类别级 6D 位姿、canonical space、无 CAD、未见实例（CVPR 2019） |
-| S43 | GitHub 仓库搜索 "unibot" | https://api.github.com/search/repositories?q=unibot | 无新相关参赛仓（2026-12-13） |
-| S44 | HF 模型搜索 "unibot" | https://huggingface.co/api/models?search=unibot | 仅 LingBot unibot-lora [S24] + 空占位 `guomeng0820/unibot_ee17_v1`（证据等级 negligible） |
-
-## 11. 90 天路线（U19 更新）
-
-- **W1–2**：规则/合规邮件确认（+会话三维记忆、+官方技能原语种子）；N=1 探针（head 立体对确认 + EE 执行语义 + 夹爪分辨率 + 带宽实测）；**uni_calib 标定会话**（4 内参 + 头立体外参 + eye-to-hand）；VGGT 离线管道搭建（先 20% episodes）；Isaac Lab 跑通 PickPlace-G129-Dex1；CSE 公式维持预注册。
-- **W3–4**：学生几何头蒸馏 v1（仿真 GT → 官方伪 3D）；E44 仿真门；会话记忆 + 平面/实例/占用/距离场（异步线程）；PCSI×几何融合 v1；E40 首轮（U18 顺延）。
-- **W5–6**：L2 星座配准 + 卡片 v2（C_proto）；L1 先验聚合 v1（5 个高频类）+ trimmed ICP；E45 仿真门；E41 双模式对照并锁定主模式（P4）。
-- **W7–8**：E44/E45 真机小样本（N=3）；E46 消融核心格；抓后锚定 × L1 滑移幅度联调；E42 抓后锚定门。
-- **W9–10**：全链路联调（I29–I32 + 3D）+ E43 重放 + N=3/8 压测（带宽、p99 复核）。
-- **W11–12**：五轴回归门 + canary 演练；CSE 配置族加 3D 开关；保守配置（M3）进不计分调试。
-- **W13+**：计分提交用 CSE 下界规则选择配置；真实榜单发布后重校准配置族与竞品矩阵（竞品"在线几何状态"列预计全空）。
-
-## 12. 本轮最值得押注
-
-**I37 TRIREG（踩在 I36 S3M 上）**：三级配准把官方新送的 uni_calib、head 立体对、Isaac Lab 仿真、VGGT 系教师拧成一个把"4 路无深度的 RGB"变成"带不确定性的几何测量"的算子——同时修正 U18 的三个假设组件（信念、原型迁移、可行门世界），并把 PCSI 从单证词升级为双证词；零接口改动、零人工标注、先仿真后真机、整体可插拔退回 U18——是当前证据下单模型约束里信息增量最大、且最难被"数据规模派"对手复制的一层。
-<!-- ARTIFACT:END -->
-
-<!-- IDEA:START -->
-# 想法区 · U19（灵感词：点云配准 / 末端位姿 / 三维感知）
-
-> 本轮不是推倒重来。状态文件实际处于 U18（PCSI 本体真相源 + EERCL 信念控制 + CSE 竞赛决策），因此按 **U18→U19** 迭代。U18 回答了"无力觉接口上接触真相从哪来（I33）、信念如何变成可执行 EE 指令（I34）、真机预算怎么决策（I35）"；U19 攻击 U18 遗留的三个**未被测量支撑的假设**：I31 的位姿信念仍主要靠视觉与类别先验（没有几何测量源）；I34 的 IK 可行门与搜索原型跑在一个**手设的**胶囊世界里；I30 的"布局相对原型"缺一个从旧布局到新布局的几何变换算子。三个灵感词正好构成一条因果链：**官方只给 4 路无深度的 RGB——三维只能自建（三维感知，I36）→ 自建的三维要变成可执行信息，唯一可靠的算子是配准（点云配准，I37：世界级/星座级/物体级三级栈）→ 配准输出的全部落点都是末端位姿：物体位姿信念的测量更新与 EE 目标的三源合成（末端位姿，I34 v2 × I31）→ 几何再反哺 PCSI 作第二证词（接触邻近性、6D 滑移幅度）→ CSE 竞赛决策层不变，只把新门纳入回归清单。**
+| R73–R94 | 继承 U18 | — | 继承 |
+| **R95 精确性-新鲜度悖论** | **几何越准越慢、越慢越过期，精确但过期的证书假安全** | **中高** | **I39 净半径最优 + I38 过期门 + 执行端重锚定 + E47/E48/E49** |
+| **R96 单目深度系统性偏差（反射/透明/遮挡）** | **管精确地收错，横向假安全** | **中高** | **c_i/e_scale 门控 + 预测-观测一致性 + Mondrian 分组 + 不一致即膨胀/弃权 + 离线 LiDAR 仅校准** |
+| **R97 自运动位姿/时间同步误差** | 尺度污染、深度漂移 | 中 | 高精度 FK/EE 时间戳对齐 + 短基线拒止 + 协方差传播 |
+| R98 主动扫描扰动抓取/接触 | 抓取不稳/掉物 | 中 | \(\mathcal U_{safe}\) 硬约束 + 抓取稳定判据 + 收益不足不扫 |
+| **R99 尾延迟低估** | **过期证书被执行，延迟下碰撞** | **中高** | **延迟分桶保形 + p99 账本 + 尾部 t_expire + 实测重锚定 + 尾延迟注入（E47/E48）** |
+| R100 时移后动态障碍时序错位 | 管与真实障碍错位 | 中 | 从 t+Δ 重预测 + 一致性门 + 高 Δ 短 H |
+| R101 频繁过期→重规划抖动 | 步骤分掉、死锁 | 中 | 分级降级（降速→短 H→重规划→停）+ 预算预留 |
+| R102 延迟模型失配 | 预算分配失准 | 中 | 在线账本校正 + 保守分位 + E49 压测 |
+| R103 预算调度抖动 | 动作不平滑 | 低中 | 块边界一次性决策 + 迟滞 |
+| R104 深度头与 VLA GPU 争用 | Δ 突发、几何卡顿 | 中 | 异步/分时 + 流/显存预留 + 深度降频补偿 |
+| R105 漂移误判动态物体 | 过度 no_guarantee | 中 | 动态跟踪 + 多帧一致 + 分区阈值 |
+| R106 局部刷新拼接缝 | 地图错位 | 低中 | 重叠区保守融合 + 缝区膨胀 |
 
 ---
 
-## 0. 检索结论与事实底座更新
+## 6. 90 天路线（继承 U11–U18，插入 U19 里程碑）
 
-检索日期：**2026-12-13**（全部来源本轮亲测）。赛事身份仍确认为 **Unitree UniBot 世界挑战赛 / UniBot-V1 Challenge**，无歧义。沿用 U18 的 S01–S36 编号，本轮新增 S37–S44，详表见产物区 §10。
+- W1–2：环境复现 + 继承资产回归（E1'–E45）；**几何锚定校准集采集**（多视角扫掠 + 离线 LiDAR 真值，仅标定）；小深度头蒸馏与自运动尺度锚定打通（E46 离线）。
+- W3–4：I37 在线距离像/各向异性半径/一致性门接入感知与 ST-World；I40 地图漂移审计与局部刷新；各向异性管 vs 球管对比（E46/E50 离线）。
+- W5–6：I38 决策龄测量（时间戳全链路）+ 延迟分桶保形 + 时移膨胀 + 过期门；延迟注入台架（E47/E48 离线）。
+- W7–8：I39 延迟-精度数据采集（N 端口/GPU 争用/网络注入）+ 预算查表 + anytime 契约；I31' 从 t+Δ 起步改造；E49 离线。
+- W9–10：全链真机台架 E46–E53；窄通道 + 动态障碍 + 尾延迟联合压测（E52）；主动扫描安全审计（E51）。
+- W11–12：全栈联调 + 分阶段开启（先 I38 年龄门 + I40 审计，再 I37 几何，再 I39 预算，最后各向异性管）；按榜单调 \(q\)/ε_age/预算权重/扫描上界。
+- W13+：迭代深度头精度、尺度锚定鲁棒性、预算调度策略、地图刷新与动态分离。
 
-### 0.1 直接改写设计的四个新核实
+---
 
-1. **官方相机布局与立体结构确认 [S07R2][S38]**。观测 4 路相机 = `cam_left_high` / `cam_right_high`（固定高位一对；数据集侧键名为 `head_stereo_left/right`，强烈提示**头部位立体对**——推断，待 N=1 探针确认）+ `cam_left_wrist` / `cam_right_wrist`（随臂运动），全部 480×640@30fps。数据集 G1_Dex1_HangCup 为 LeRobot v3.0：1043 episodes / 194,564 frames / 单任务 / fps=30 / AV1。**固定立体基线 + 官方标定工具（见 2）意味着"自建三维"不是从零做多视图 SLAM，而是有标定先验的双目+多视重建**——三维感知路线的可行性从"中"上调为"高"。
-2. **官方 UNICALIB v0.2.1（2026-11-27）[S37]**。官方相机标定工作台（浏览器引导、自动验收判定、一键写回机器人）：内参覆盖左/右腕 + 头左/头右；**外参支持头立体对**；手眼标定支持 eye-in-hand（腕相机，板固定）与 **eye-to-hand（头相机，双手持板）**，G1 明确在支持列表；相机模型 Pinhole（k1–k3+p1/p2）与 Fisheye KB4；ChArUco/棋盘板 PDF 直接生成；结果文件带 `reference_link` 声明参考连杆。**U18 的 R93（跨评测单元外参漂移）从"自研标定"降级为"官方工具 + 每 episode 平面自检"**。
-3. **官方 Isaac Lab 仿真平台 [S40]**。`unitree_sim_isaaclab`（2026-12-10 推送）：多任务仿真（数据采集/回放/生成/模型验证），DDS 与真机同构；任务命名 `Isaac-<Scene>-<Robot>-<EndEffector>[-Table|-Column]-Joint`，示例含 `Isaac-PickPlace-Cylinder-G129-Dex1-Joint`，场景覆盖 home/supermarket/factory；G1 29-DoF + Dex1 组合在列；**`doc/camera_calibration.md` 明确与 uni_calib 联动（真机相机标定 + 标定文件格式与回退规则）**，且仿真侧有相机与图像服务端口。仿真里有 GT 深度/位姿——E44/E45 可以先在仿真打门再花真机 slot。
-4. **官方技能库 RobotSkills（2026-12-12 活跃，Apache-2.0，18 技能）[S39]**。SKILL.md + 代码工具，宣称"无数据采集、无模型训练"即可驱动 G1-D 等整理桌面/画画/下棋。它证明官方为**代码化技能先验**背书——I30/I32 的检索原型多了一个合规叙事更强的种子来源（官方抓放原语 → 布局相对 EE 原型种子，仍经同一 MBTO 管线裁决），同时给 R83 合规确认清单再加两行（会话三维记忆、官方技能原语作种子）。
+## 7. 本轮最值得押注
 
-### 0.2 复核结论（相对 U18 的状态变化）
+**I37 Geo-Anchor + I38 LA-Tube 两位一体**——前者把 U18 的「语义猜几何」升级为**带方向的度量锚定**（离线 LiDAR 仅标定、在线伪激光雷达 + 自运动视差 + 主动扫描，各向异性收紧横向不确定，正面根治 R82），后者把「签发即真理」升级为**会过期、按龄膨胀、过期即拒收的契约**（决策龄 \(\Delta\)、有效视界 \(H_{eff}\)、延迟分桶保形、时移可达膨胀，正面根治 F8/F7 的时序漏洞）。二者由 I39 统一到同一个目标：**不是最大化感知精度，而是在截止期内最小化净证书半径**——几何买信息、延迟卖新鲜，只有当边际信息增益超过边际新鲜度损失时才多算；I40 再把「离线地图永远对」纠正为「精确但过期比粗糙但新鲜更危险」。I23 ε_safe 6.0 把几何不确定与决策龄压进此刻上界，最终形成**点态硬安全（JSG）+ 时域证书（Tube）+ 规划可行（RH-STP）+ 前瞻规约（Pred-Spec）+ 泛化弃权（Gen-Cert）+ 力控柔顺（AIC）+ 几何锚定（Geo-Anchor）+ 延迟新鲜（LA-Tube）** 的八重防线。
 
-- 榜单页仍 **Coming Soon** [S03R2]；`leaderboard_data.json` 仍返回 SPA HTML [S04R2]。占位数字维持作废，"榜首 <30%"继续不进决策依据。
-- `unibot_submission` 无新提交（最新 2026-08-21 v2）[S06R2]；`unifolm-wla` 无新提交（最新 2026-09-29 LoRA 支持）[S32R2]。
-- HF org 数据集持续增长：`G1_WBT_SMPL_Inspire_*` 全身系列 2026-12-11/12 连续更新 [S31R2]——官方非计分数据面继续扩大，I6 的 co-training 候选池变厚。
-- 竞品静态：LingBot-VLA v2 最后提交仍为 2026-09-22（Distributed Muon）[S34R2]；robyk01/unibot 最后提交 2026-09-24（差分 IK/阻尼最小二乘理论）[S33R2]。GitHub 搜 "unibot" 无新相关参赛仓 [S43]；HF 模型搜索仅 LingBot 的 unibot-lora 权重 [S24] 与一个**空占位模型** `guomeng0820/unibot_ee17_v1`（2026-08-05，无权重无卡，证据等级 negligible）[S44]——EE 模式仍是无人公开回答的问题，E41 的信息价值不变。
-- 文献：VGGT（CVPR 2025，arXiv 2503.11651）核实——VGGT-1B-Commercial checkpoint 自 2025-07 起商用许可，**2026-05-18 发布后继 VGGT-Omega**（显存修复后同预算多 2–3 倍帧；许可未逐项核实前不作为首选）[S41]；NOCS（CVPR 2019，arXiv 1901.02970）核实——类别级 6D 位姿、无 CAD、canonical space 表示，正是 I37-L1 的先验艺术 [S42]；DUSt3R 系（含多视 MUSt3R）存在但许可未逐项核实，仅作代码参考、不作权重首选 [S41 附注]。
+**本轮最大风险：R95/R96/R99——精确性-新鲜度悖论 + 单目深度的「精确地错」 + 尾延迟的「合法地旧」三者叠加：伪激光雷达在反射/透明/遮挡下可能低方差高偏差地把管收窄，而尾延迟又让这份精确几何在到达执行器时已经过期，于是系统同时持有「度量精确」与「时间合法」的双重错觉；最危险的失效不是停住，而是带着一张看起来处处自洽、实则既看错又看旧的证书走进真实碰撞——几何把「猜」包装成「量」，延迟把「过去」包装成「现在」，二者恰好在同一张证书上互相背书。**
+<!-- ARTIFACT:END -->
 
-## 1. 头部瓶颈的改写（续 U18 编号体系）
 
-| 瓶颈 | 证据与机制 | 本轮攻击点 |
+<!-- IDEA:START -->
+# 想法区 · U19（灵感词：激光雷达 / 推理延迟）
+
+> 新灵感循环，血脉上接 U18（LITESAFE+M+J+RV+TV+D+G+P+ST+FC，PROGRESS-UNIBOT v18）。U18 已经把两件难事做实：**保证有了有效半径、越界会弃权**（I33 Gen-Cert + 泛化预算 γ），**接触有了闭环不变量**（I34 AIC 观测器基阻抗 + 无源能量罐）。但复盘 U18 会发现两个更深、且互相纠缠的结构性盲点——
+> - **它的一切几何都是「语义猜出来的」，不是「度量量出来的」。** ST-World/ST-Tube 的障碍、间隙、扫掠体都从 4 路 RGB 的语义跟踪（c_obs）间接推出，没有一条**带方向和距离的度量约束**。保形膨胀只能补偿这个信息缺失，于是管只能做成**各向同性的胖球**：横向（ bearings 方向）本可以很准，却被迫和径向（深度方向）一样松——R82「管过保守导致窄通道停摆」在 U18 并没有被根治，只是被泛化弃权绕开了。
+> - **它的一切证书都是「签发时刻」的真理，不是「执行时刻」的真理。** b_{α,g}、q^{(k)}、ε_safe、Gen-Cert 全都在 t_sense 处算好，然后被当成「立即执行」来用。但 F8 的端到端延迟（p99 可达 150ms，占一个 200ms 块近一半）、F7 的 N 端口共享后端抖动、以及 ST-World/RH-STP 自身的计算时间，意味着**证书到达执行器时，世界已经往前走了 Δ**。U18 把延迟当「抖动加进 H」，本质仍是把它当噪声，而不是当成一个独立的、可校准的误差源。
+>
+> 本轮两个灵感词正好从「信息维」与「时间维」两侧补齐这块：
+> - 「激光雷达」：正解不是「加一个评测期不允许的传感器」（F4），而是把 LiDAR 的**本质**搬进来——**直接度量距离、主动照明、每束置信度、已知几何**。离线用一次性 LiDAR 只做先验/标定（与 U18 外接 F/T 同理），在线用 **RGB 单目度量深度 + 已知 EE 位姿的自运动视差**合成「**伪激光雷达 / 距离像**」，把胖球管换成**各向异性管**，并用安全微动做**主动扫描**补遮挡。**几何把「猜」变成「量」。**
+> - 「推理延迟」：正解不是「把代码写快一点」，而是承认**证书是一份会过期的契约**——把「决策龄 Δ」做成一等公民，让证书携带年龄与失效时刻，让有效视界 `H_eff = H − ⌈Δ/Δt⌉` 随延迟收缩，让管做**时移 + 可达集膨胀**，让保形**按延迟分桶条件化**（尾延迟比均值致命）。**新鲜度把「精确的过去」变成「可用的现在」。**
+>
+> 一句话：**U19 把「语义猜的几何」升级为「带方向的度量锚定」，把「签发即真理的证书」升级为「会过期、按龄重新膨胀的证书」；而二者并非并列——几何买信息，算几何花时间，时间又让几何过期，所以真正要最小化的不是感知误差，而是截止期约束下的「净证书半径」。**
+
+---
+
+## 0. 事实底座（继承 F1–F11，本轮无增减；六处旧事实被新灵感重照）
+
+F4（obs 仅 4 路 RGB + 双臂关节 + EE 位姿 + 夹爪 + lower_body + 语言指令）、F5（joint/ee 二选一、块内依序开环）、F6（非连续偏移、评测端缩放）、F7（N 端口独立跑集、共享后端需自做并发与状态隔离）、F8（每步 get_action 延迟及波动记录）、F9（LeRobot v3.0，30fps 统一频率）、F10、F11。全部检索于 2026-12-12，以下推断严格受限于此事实集。
+
+**本轮被重新照亮的旧事实**：
+- **F4 评测期没有激光/深度**：这意味着「激光雷达」只能以两种合法形态进入系统——(a) **赛前/离线一次性建图与标定**（和 U18 用外接 F/T 做真值标定完全同构，评测时不接任何新传感器）；(b) **在线伪激光雷达**：用单目度量深度 + 已知相机内外参 + 已知 EE 位姿/URDF 自运动视差合成带不确定性的距离像。**任何「评测时新接 LiDAR」的方案都直接违反 F4，必须排除。**
+- **F4 的 RGB + EE 位姿 = 天然的「扫描仪」**：相机随机械臂运动，基线由已知 FK/EE 位姿给出，连续帧的视差可做带绝对尺度的三角化——**机器人自身就是一台慢速、稀疏、但几何精确的扫描仪**。这直接催生 I37 的自运动锚定。
+- **F5 块内开环 + F8 延迟**：块内开环意味着「签发后不再闭环修正」，而延迟意味着**块的开头一段其实发生在签发之前**——`H_eff = H − ⌈Δ/Δt⌉`。若仍然对整段 H 签证书，等于给一段已经过期的未来背书。这是 U18 隐含的时序漏洞。
+- **F8 延迟抖动 + F7 共享后端**：端到端延迟是**重尾、负载相关**的（N 端口并发、GPU 与 VLA 抢算力、GC/网络毛刺）。因此延迟必须按**分位数/分桶**处理，且几何/预测/规划三者共享同一份「时间预算」——这是 I39 的动机。
+- **F9 30fps 网格**：延迟以「拍」为单位离散化，`⌈Δ/Δt⌉` 直接给出被延迟吃掉的步数；伪激光雷达可在 10–15Hz 更新、用已知运动补偿到 30Hz。
+- **F6 评测端缩放 / 几何变化**：离线地图与在线伪激光雷达都会遭遇尺度/视角偏移；几何锚定必须做尺度一致性校验，不能假设离线地图永远对。
+
+---
+
+## 1. 头部方案画像与瓶颈（U19 追加 ㉜㉝㉞㉟，均源于 U18 复盘）
+
+| 瓶颈 | 机制 | 对应灵感词 |
 |---|---|---|
-| ㉟ 视觉被压扁成 2D 外观特征，几何信息在管线中丢失 | 观测只有 4×RGB 无深度 [S07R2]；公开方案把 RGB 当外观特征（LingBot 的深度只是预训练线索 [S34]）；五轴中 4 轴（干扰物/背景/未见物品/人为干扰）攻击外观，而工作台几何/物体形状/布局低频结构跨轴稳定 | **I36** 自建三维 + 会话记忆：几何是类别无关的（未见物品=体素，不需要分类；背景只影响重建质量，不改变语义） |
-| ㊱ 检索原型的空间迁移缺一个几何算子 | U18 把 a_proto 存成"布局相对"EE 序列，但"布局相对 → 当前布局"需要 T_layout；无人做 scene-level alignment | **I37-L2** 星座配准：语义锚点集合上的闭式 Kabsch（SE(2)+yaw），<5ms，残差门控 |
-| ㊲ 抓后锚定与 PCSI 缺第二证词 | U18 滑移=开度/姿态阈值（有事件、无幅度、无方向）；接触只有运动学证据（R88 的 P/R 风险源头） | **I37-L1** 物体配准给出 6D 滑移幅度与方向；**I33×几何**邻近性交叉验证把接触误报压下去 |
-| ㊳ IK 可行门的世界是假设的 | U18 capsule world 是手设的盒/胶囊；干扰物一变即失真（Distractor 轴的隐性税） | **I36** 重建占用/胶囊替换假设世界；MBTO 与搜索原型在真实几何上规划 |
+| ㉜ 几何是语义猜的、非度量的 | 障碍/间隙/扫掠体全由 RGB 语义跟踪间接推出，无方向-距离约束；管只能各向同性膨胀，横向精度被浪费，R82 未被根治 | 激光雷达 |
+| ㉝ 证书无年龄、签发即真理 | 证书在 t_sense 签发却按「立即执行」消费；延迟 Δ 使块前段已过期，H 未随 Δ 收缩，证书给过期未来背书 | 推理延迟 |
+| ㉞ 延迟被当噪声而非误差源 | U18 把抖动并入 H/管，但无延迟分桶保形、无尾延迟审计、无「年龄→可达集膨胀」的显式模型 | 推理延迟 |
+| ㉟ 几何与延迟、感知与规划共享同一时间预算却各自最优 | 伪激光雷达越密越准但越慢，慢又让几何过期；各模块独立调参，没有「截止期内最小化净管半径」的联合调度 | 激光雷达 × 推理延迟 |
 
-## 2. 三个灵感词的映射
+---
 
-### 2.1 「三维感知」→ I36 S3M：RGB→3D 重建与会话三维记忆
+## 2. 两个灵感词的映射
 
-四个特性决定"自建三维"成立：(a) **有标定先验**——uni_calib 官方工具给内参与头立体外参 [S37]，不是盲标定；(b) **有教师**——VGGT 系前馈重建 <1s/场景、商用许可 checkpoint 已核实 [S41]，可在 33k 官方 episodes 上离线产伪标签，零人工标注；(c) **有仿真**——Isaac Lab 的 GT 深度可以先仿真后真机 [S40]；(d) **几何类别无关**——未见物品只是体素，直接攻击 Unseen 轴；桌面几何对 Background/Distractor 轴稳定。I36 = 学生几何头（共享冻结 VLA 主干 + ~20M 解码器，蒸馏）+ 关键帧异步会话记忆（体素哈希 + 桌面平面 + 实例提议 + 占用/距离场）+ 自洽分数门（φ_3D_1）+ 三级降级链（全量 → 头立体对 → 单目+平面先验 → 2D-only）。会话记忆 session 私有、每 episode 重置、只由当前 episode 观测派生——与 session history 同一合规类。
+### 2.1 「激光雷达」：把几何从「语义猜」升级为「带方向的度量锚定」
 
-### 2.2 「点云配准」→ I37 TRIREG：世界-星座-物体三级配准栈
+**直觉**：人伸手去够一个杯子，不需要认出「这是杯子」才知道它有多远——双眼视差 + 头部微动就给出了**度量距离**。LiDAR 正是把这件事工程化：主动发一束光，量往返时间，得到**不依赖纹理和光照的直接距离**，并且知道「这一束打向哪个方向、有多可信」。U18 的系统却像个只看懂语义、却闭不上一只眼估距的人：它知道「前面有个障碍物」，但说不清「沿这个方向 0.42m、横向 ±0.03m」。于是它只能把安全管吹成一个又大又圆的球，越保守越走不动。
 
-配准是"把三维变成信息"的唯一可靠算子，三级的输出各有明确消费者：
-- **L3 世界级**（每 session 一次 + 每关键帧自检）：uni_calib 标定文件给 T_cam→base 与协方差 [S37]；每 episode 用桌面平面拟合 + 重投影残差做自检；输出规范世界系 W（z 轴=平面法向，原点=桌面中心）。消费者：一切 SE(3) 信念的坐标系一致性、仿真-真机几何同构。
-- **L2 星座级**（每次检索 / 布局变化时）：桌面语义锚点集合（2D 检测框经会话地图抬升到平面）↔ 卡片存储的 C_proto，标签一致性匹配 + 闭式 Kabsch（SE(2)+yaw，z 由平面固定），残差门控（φ_REG_1）。输出 T_layout，warp a_proto 的 EE 轨迹与信念先验。消费者：I30 检索原型的跨布局执行（Position/Distractor 轴）。
-- **L1 物体级**（每次实例刷新）：类别 canonical 形状先验（NOCS 式 [S42]，由官方抓取帧自监督聚合，零标注、零 CAD）↔ 当前实例部分点云，FPFH+RANSAC 粗配准 + trimmed ICP 精配准，对称类做边缘化（圆柱/瓶类 yaw-free），输出 T_obj + Σ_obj。消费者：I31 连续信念测量（抓前也可更新，U18 只在抓时锚定）、滑移 6D 幅度（r_t = logmap(T̂_obj^kin⁻¹·T̂_obj^reg)）、PCSI 接触几何证词。
+**严谨定义（三段式）**：
+1. **伪激光雷达距离像（Pseudo-LiDAR Range Image）**：设相机内外参 \((K,T^{world}_{cam})\) 与单目度量深度 \(D_t(u,v)\)（由小深度头给出，尺度由自运动三角化锚定），合成时刻 t 的稀疏度量点云
+   \(\mathcal P_t=\{(\hat p_i,\Sigma^p_i,c_i)\}_{i=1}^{N}\)，
+   其中 \(\hat p_i=\pi^{-1}(u_i,v_i,D_t)\in\mathbb R^3\)，每点协方差 \(\Sigma^p_i=J_i\Sigma_D J_i^\top+\Sigma_{ext}\)（深度不确定 + 位姿外参不确定），置信 \(c_i\in[0,1]\)。
+   把 \(\mathcal P_t\) 按方位角分箱，得到**距离像** \(R_t(\theta)=[\underline r(\theta),\overline r(\theta)]\)，即「每个方向上表面落在哪一层壳里」——这正是 LiDAR 的数据结构，也是各向异性管的天然载体。
+2. **自运动几何锚定（Self-Motion Anchoring）**：机械臂/相机在已知 FK 下移动，给出一段已知基线 \(b_{t:t+m}=T^{world}_{cam}(t+m)-T^{world}_{cam}(t)\)。对连续帧同名像素做三角化，得到**带绝对尺度的深度** \(\tilde D_t\)，并用它与单目相对深度做尺度一致性校验：
+   \(s^\star=\arg\min_s\sum_i\|\tilde D_i-s\,D_i^{rel}\|^2\)，残差 \(e_{scale}\) 进 \(\Sigma_D\)。
+   **机器人自身的运动把「相对深度」变成「度量深度」，把 RGB 变成一台慢速扫描仪。**
+3. **主动扫描（Active Scanning）**：当某扇区遮挡/深度病态（\(c_i<\tau_c\) 或 \(\overline r-\underline r\) 过宽）时，在安全集内选择微动 \(u_{scan}\)，最大化该扇区的 Fisher 信息/视差基线，同时受 \(\varepsilon_{safe}\) 与「不破坏抓取/接触」约束：
+   \(u_{scan}^\star=\arg\max_u\ \mathcal I(\text{range};u)\ \text{s.t.}\ u\in\mathcal U_{safe},\ \text{grasp\_stable}\)。
+   **这是把 LiDAR「主动照明」翻译成「主动改变视点」。**
+4. **各向异性几何管**：把 U18 的球半径 \(r_k\) 拆成方向相关半径——沿视线方向径向不确定 \(r^\parallel_k\)（大），垂直于视线横向 \(r^\perp_k\)（小）：
+   \(\mathcal T^{geo}_{t+k}=\{\xi:\ \mathrm{dist}_\parallel(\xi,\bar\xi)\le r^\parallel_k,\ \mathrm{dist}_\perp(\xi,\bar\xi)\le r^\perp_k\}\)。
+   在窄通道里，真正卡死的是「横向是否蹭墙」，横向紧就足以放行，而径向松只影响「离墙多远」的安全裕度。**几何让管「该紧的地方紧」。**
 
-### 2.3 「末端位姿」→ I34 v2：配准化目标三源合成
+### 2.2 「推理延迟」：把「决策龄」变成会过期、可校准的一等公民
 
-EE 目标位姿从"信念单一来源"升级为三源合成：`T_target = T_belief ⊕ Δ_proto∘T_layout ⊕ Δ_search(±2σ_p)`——信念由 L1 配准持续锐化（协方差收缩），原型经 L2 合法迁移，搜索半径由配准后的 Σ 生成。步长调制从"接触分驱动"升级为"接触分 + Σ 驱动"（Σ 大则保守）。IK 可行门的世界从手设胶囊换成 I36 重建占用（机器人自身仍用 FK 投影胶囊作自遮挡掩码——假设世界只剩这一小块，其余全部来自观测）。E41（joint vs ee 双模式裁决）照旧，本轮不预设结论。
+**直觉**：你把一份「前方 3 秒无车」的导航结论交给司机，但这份结论是 2 秒前算的、路上又堵了 1 秒才送到——那它其实只对「过去 1 秒」负责。U18 的证书就是这样：在 t_sense 时刻算好「未来 H 步安全」，然后被当成「此刻起 H 步安全」来执行。可执行器真正动起来时，世界已经走了 Δ，块的前 \(\lceil\Delta/\Delta t\rceil\) 步甚至发生在签发之前。**一份没有年龄的证书，越精确越危险，因为它让你更信任一个已经过期的未来。**
 
-## 3. 如何嵌回 U18（接线清单，不是另起炉灶）
+**严谨定义（三段式）**：
+1. **决策龄与有效视界**：定义 \(\Delta=t_{exec}-t_{sense}\)（含感知、预测、规划、总线、跟踪滞后；用时间戳实测，不用标称值）。证书锚定在 \(t_{anchor}=t_{sense}\)、签发于 \(t_{issue}\)、失效于 \(t_{expire}\)。**有效视界** \(H_{eff}=\max(0,H-\lceil\Delta/\Delta t\rceil)\)：延迟吃掉的那几步不允许算作「开环可证」。
+2. **延迟条件保形（Latency-Conditional Conformal）**：把延迟按分桶 \(\mathcal B_j=[\delta_j,\delta_{j+1})\) 做 Mondrian 分层，对每桶单独校准
+   \(q^{(k)}_{1-\alpha,g,j}=\mathrm{Quantile}_{1-\alpha}\{e^{(k)}\mid \Delta\in\mathcal B_j,g\}\)，
+   并用 ACI 在线兜住负载漂移。**尾延迟桶的 \(q\) 显著更大**：不是「平均延迟下安全」，而是「在当前延迟桶下安全」。
+3. **时移 + 可达集膨胀（Time-Shift + Reachable Inflation）**：证书中的管必须**从执行时刻重锚定**，并把 Δ 内真实状态可能的漂移并入半径：
+   \(r^{\Delta}_k=r_k+\epsilon_{age}(\Delta),\quad \epsilon_{age}(\Delta)\ge\sup_{\|\dot z\|\le v_{max}}\|z(t+\Delta)-z(t)\|+\epsilon_{state}\)，
+   实际实现用「速度/加速度界 + 状态估计误差的保形分位」给 \(\epsilon_{age}\)。管同时**整体前移 Δ**（跟随执行时刻）。
+4. **过期即失效（Expiry Semantics）**：证书携带 `(t_anchor, t_issue, t_expire, \hat\Delta, \hat\Delta_{p99}, H_eff)`；执行时若实测 \(\Delta>t_{expire}-t_{anchor}\)，**拒绝执行**并重锚定/降速/保持，而不是「凑合着把旧块走完」。这把 U18 的 TTL 从「时间戳过期」升级为「**年龄与语义双重过期**」。
 
-- **I33 PCSI** ← 几何交叉验证：接触事件需几何邻近证据（EE 指尖距实例表面 < ε，从会话地图查询）；滑移从二值事件升级为 6D 幅度+方向（恢复动作可按幅度修正重抓目标）；扰动检测不变（纯运动学，最快）。
-- **I31 SP6B** ← L1 配准作为连续测量源进入乘积后验（抓前也更新）；抓后本体锚定保留（σ_g 由几何重标定）；对称模糊用边缘协方差显式表达；CAD 路径退役（P5）。
-- **I34 EERCL** ← 目标三源合成 + Σ 驱动步长 + 真实占用可行门。
-- **I30 SERA** ← 卡片 v2 新增 C_proto 星座与（可选）canonical 形状签名；EE 原型迁移走 T_layout；检索查询向量加入几何描述子。
-- **I32 RPP / I25 MBTO** ← Q_geom 种子与碰撞检查改用重建占用/距离场；搜索原型半径 = 配准后 ±2σ_p。
-- **I9 反射** ← 反射触发条件可选 AND 几何证词（降 PCSI 误报打断正常执行的风险）。
-- **I15 推理服务** ← 关键帧融合走异步线程（≤80ms @0.5–1Hz），主环只读快照；新增预算行（学生深度 ≤15ms、L2 ≤5ms、L1 ≤10ms、查询 ≤1ms）；总 p99 ≤150ms 不变。
-- **I16/I18 契约** ← 28→31 条（φ_3D_1/2、φ_REG_1）。
-- **I6 数据配方** ← +VGGT 伪 3D 标签（离线一次）+Isaac Lab 仿真 GT+类别形状自监督先验+uni_calib 标定先验；LoRA 后训练默认不变 [S32]。
-- **I29 CFFA** ← 失败原子新增几何标签（重建质量差/配准失败/遮挡导致），失败图谱分层。
-- **I35 CSE** ← 公式不变；E44–E46 纳入回归门清单；3D 开关进入配置族（M0 纯基线 / M3 保守项不变）。
+### 2.3 两词的硬耦合（本轮最深的洞察）：几何买信息，延迟卖新鲜
 
-## 4. 数据与训练策略
+**直觉**：想看得更准（伪激光雷达更密、预测更精细、规划更充分），就要多算；多算就慢；慢就让你已经算出的东西过期。于是存在一个**悖论式的最优点**：不是「感知越精越安全」，而是**在截止期内让「净证书半径」最小**。一份「精确但过期 150ms」的几何，可能比一份「粗糙但新鲜」的几何**更危险**——因为它让系统带着更高的自信，走进一个已经变了的世界。
 
-- **伪 3D 蒸馏**：VGGT-1B-Commercial 离线跑 32 个计分子集（1/4 帧子采样 ≈4.5M 多视重建；8×A100 约 2–4 天——估计值，W1 实测后修正），产出逐视角深度/点图伪标签与跨单元标定分布统计；先 20% episodes 试点。
-- **仿真 GT**：Isaac Lab PickPlace-G129-Dex1 + home 场景 → 学生预训练 + sim-real 深度残差分布量化（域差显式化）。
-- **类别形状先验**：PCSI 持物事件 → 抓取变换锚定 → 逐类聚合 canonical 占用（NOCS 式 [S42]），零人工标注、零 CAD。
-- **标定先验**：uni_calib 一次标定会话（4 内参 + 头立体外参 + eye-to-hand）+ 协方差记录；每 episode 平面自检兜跨单元漂移。
-- **切分协议完全继承 U17 §4.2**（scene/object/background/human 分组防泄漏）；伪 3D 与形状先验同样受 split 白名单约束。
+**严谨定义**：给每个计算阶段分配预算向量 \(b=(b_{geo},b_{pred},b_{plan},b_{force})\)，\(\sum b_s\le B_{deadline}\)。延迟模型
+\(\hat\Delta(b)=\Delta_0+\sum_s\ell_s(b_s)+\varepsilon\)（\(\ell_s\) 单调增、凸），净证书半径
+\(r^\star(b)=\underbrace{q^{geo}(b_{geo})}_{\text{随 }b_{geo}\text{ 减}}+\underbrace{q^{pred}(b_{pred})}_{\text{随 }b_{pred}\text{ 减}}+\underbrace{\epsilon_{age}(\hat\Delta(b))}_{\text{随总预算增}}+\text{const}\)。
+调度解
+\(\min_{b}\ r^\star(b)\ \text{s.t.}\ \Pr\big(\Delta(b)\le B_{deadline}\big)\ge 1-\beta_{deadline}\)。
+**LiDAR 的价值被显式定价：它降低第一项，但抬高第三项；只有当边际信息增益 > 边际新鲜度损失时才值得多算。**
 
-## 5. 接口工程
+---
 
-- **零接口改动**：不新增 metadata、不改 action shape；obs_delta_indices 维持 U18 的本体历史堆叠最小集合；图像 4 路 480×640@30fps 的带宽（约 3.7MB/call）在 W1 探针实测，必要时用官方 `image_resize` 声明（如 240×320）压缩。
-- **异步关键帧线程**：get_action 主环 p99 ≤150ms 不变；关键帧融合在后台线程更新会话地图快照，主环原子读取；融合超时则用陈旧地图 + 自洽降级标志。
-- **uni_calib 使用**：调试时段（N=1）跑标定会话 → 标定文件同时服务真机 L3 与 Isaac Lab（官方文档明示两者共用标定文件格式 [S40]）。
-- **合规**：会话三维记忆 = session 私有派生态（与 history/信念同类）；官方技能原语只作 MBTO 候选种子（同一规划管线、无可学习低层包装）；R83 书面确认清单 +2 行。
+## 3. 形式化草图（U19 四个核心新概念）
 
-## 6. 本轮实验原则（在 U18 八条之上追加两条）
+### 3.1 Geo-Anchor 几何锚定 + 伪激光雷达距离像（新增 I37）
 
-9. **几何证据融合纪律**：3D 输出永远是多证词之一（乘性融合 + 自洽门 φ_3D_1），任何消费 3D 的组件必须有 2D/运动学降级路径；所有新门先仿真后真机（Isaac Lab replay 打门，再花真机 slot）。
-10. **配准误差预算纪律**：每个消费配准输出的组件必须预先声明可容忍误差（Place 目标 ≤2cm、搜索半径 ≥2σ、恢复重抓 ≤1cm），E45 按预算验收，不追求无阈值"越准越好"。
+- 离线先验：赛前一次性手持 LiDAR 扫描 → 度量占据/ESDF \(\mathcal M_0,\phi_0\)（仅训练/标定/可选先验，评测不接）
+- 在线：\(\mathcal P_t=\{(\hat p_i,\Sigma^p_i,c_i)\}\)，距离像 \(R_t(\theta)=[\underline r(\theta),\overline r(\theta)]\)
+- 尺度：自运动三角化 \(\tilde D\)，尺度一致性 \(s^\star\) 与残差 \(e_{scale}\) 进 \(\Sigma_D\)
+- 一致性：预测几何 vs 伪激光雷达残差 \(e_{geo}=\mathrm{dist}(\mathcal O^{pred},\mathcal P_t)\)；\(e_{geo}>\tau_{geo}\Rightarrow\) 不一致→膨胀/弃权
+- 主动扫描：\(u^\star_{scan}=\arg\max_u\mathcal I(\text{range};u)\ \text{s.t.}\ u\in\mathcal U_{safe}\)
+- 各向异性半径 \((r^\parallel_k,r^\perp_k)\) 输出给 I30''
 
-## 7. 本轮最大风险
+### 3.2 LA-Tube 延迟感知时空管 + 决策龄证书（新增 I38）
 
-**R92：评测单元上重建/标定失效。** 透明/反光物体在点云中缺失或畸变；强遮挡下实例部分点云过薄；跨评测单元外参漂移使 L3 先验失准。缓解链：uni_calib 先验 + 每 episode 平面自检 + φ_3D_1 自洽门（不达标自动降级）+ 乘性证据融合（3D 缺席时运动学兜底）+ L2/L1 各自的 abstain 路径。**若 E44 不通过：I37-L1 退回 U18 抓后本体锚定，L2 退回绝对坐标原型，I36 退回单目深度+平面先验——整个 U19 增量可整体摘除而不伤 U18 主线**（这是本轮设计的第一原则：几何层是可插拔的证据层，不是主干的依赖）。
+- 决策龄 \(\Delta=t_{exec}-t_{sense}\)，有效视界 \(H_{eff}=H-\lceil\Delta/\Delta t\rceil\)
+- 延迟分桶保形 \(q^{(k)}_{1-\alpha,g,j}\)（Mondrian×ACI，按 \(\Delta\) 桶）
+- 时移+膨胀 \(r^\Delta_k=r_k+\epsilon_{age}(\Delta)\)，管前移 Δ
+- 证书 \(\mathrm{Cert}=(t_{anchor},t_{issue},t_{expire},\hat\Delta,\hat\Delta_{p99},H_{eff},r^\Delta_{0:H},\text{homotopy\_id},P_{safe}\ge1-\alpha)\)
+- 过期即拒收；执行端用**实测当前状态**重锚定，而不是信任旧块起点
 
-次级风险：R93 带宽/延迟超预算（4 路图 + 历史堆叠——image_resize 与最小集合 W1 前置实测）；R94 教师模型许可/算力（VGGT-1B-Commercial 已核实商用 [S41]；VGGT-Omega 许可未核实前不采用；退路 MUSt3R 系需先查许可）；R95 合规边界（会话三维记忆 + 官方技能原语种子——R83 清单追加两行，保留 M0 纯基线配置）。
+### 3.3 LG-Budget 延迟-几何预算协同调度（新增 I39）
 
-## 8. 本轮最值得押注
+- 预算 \(b=(b_{geo},b_{pred},b_{plan},b_{force})\)，\(\sum b_s\le B_{deadline}\)
+- 延迟模型 \(\hat\Delta(b)=\Delta_0+\sum_s\ell_s(b_s)+\varepsilon\)；用延迟分位而非均值
+- 目标 \(\min_b r^\star(b)\) s.t. \(\Pr(\Delta(b)\le B_{deadline})\ge1-\beta\)
+- anytime 契约：每模块返回 `(值, 精度界, 用时)`；调度器按剩余预算选精度档，超预算降档
+- 延迟账本：分阶段 p50/p99、尾延迟漂移告警（GC/网络/端口争用），预留 margin
 
-**I37 TRIREG（踩在 I36 的肩上）**：三级配准把官方新送的 uni_calib、头立体对、Isaac Lab 仿真、VGGT 系教师拧成一个把"4 路无深度的 RGB"变成"带不确定性的几何测量"的算子——它同时修正 U18 的三个假设组件（信念、原型迁移、可行门世界），并把 PCSI 的接触/滑移从单证词升级为双证词；全部零接口改动、零人工标注、先仿真后真机，且整体可插拔退回 U18——是当前证据下单模型约束里信息增量最大的一层。
+### 3.4 Map-Drift 地图漂移审计 + 重锚定（新增 I40）
+
+- 离线先验 \(\mathcal M_0\) 可能被移动物体/布局变化/尺度偏移（F6）弄错
+- 变化检测 \(d_{map}(t)=\mathrm{dist}(\mathcal M_0,\mathcal P_t)\)；超阈 → 标记受影响区域 `no_guarantee`，用在线几何局部刷新
+- 地图年龄 \(\tau_{map}\) 并入管膨胀；「**精确但过期**的地图比「粗糙但新鲜」的地图更危险」
+- 静态/动态分离：把被移动物体移出静态地图、转入 I29'' 动态占据预测
+
+---
+
+## 4. 数据侧洞察（U19 追加，继承 U18 §4）
+
+- **几何锚定校准集（关键新数据）**：真机多视角扫掠 + 已知 EE 轨迹，同步记录 RGB、单目深度、EE 位姿、以及**离线 LiDAR 真值**（仅标定用）；覆盖反射/透明/弱纹理/遮挡——专供伪激光雷达的 \(\Sigma^p\) 与 \(e_{scale}\) 校准。
+- **延迟-精度配对集（关键新数据）**：在 N 端口并发、GPU 争用、网络注入下记录每阶段耗时与对应预测/几何精度，用于拟合 \(\ell_s(b_s)\) 与延迟分桶保形；必须含**尾延迟**样本，不能只采空载。
+- **各向异性几何场景库**：窄通道/货架/门框/贴墙，真值几何由离线 LiDAR 提供，专测「横向紧、径向松」是否真的放行了 U18 里被判死的通道。
+- **主动扫描示教 + 失败集**：记录「为了看清而微动」的安全轨迹，以及「扫描导致抓取失稳/超时」的反例。
+- **继承 U18 全部**：力/接触校准、移位集、主动探查、时空/动态障碍/规划失败集；规格契约库 26 → 31 条（追加 φ_GEO_1/2、φ_LAT_1/2、φ_BUDGET_1）。
+
+---
+
+## 5. 本轮最大风险
+
+**R95：几何与延迟构成本轮特有的「精确性-新鲜度悖论」——伪激光雷达越准越要花算力，算力抬高决策龄 Δ，而 Δ 让本来精确的几何与证书一起过期；更危险的是，系统会拿一张「几何上非常精确、时间上已经过期」的证书去认证安全，这种失效比「粗糙但新鲜」的保守方案更难被察觉，因为它看起来处处自洽、处处高置信；一旦单目度量深度在反射/透明/遮挡下发生系统性尺度偏差，而尾延迟又恰好把证书拖过了失效时刻，系统就会带着「度量精确 + 时间合法」的双重错觉走进真实碰撞——几何误把「猜错」包装成「量准」，延迟误把「过去」包装成「现在」。**
 <!-- IDEA:END -->

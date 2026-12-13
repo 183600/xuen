@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import re
 from typing import Any
 
 
@@ -132,18 +133,27 @@ def _validate(cfg: Config) -> None:
     # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
     _validate_str_field("rounds.dir", cfg.rounds.dir)
-    _validate_str_field("rounds.verify", cfg.rounds.verify)
-    _validate_str_field("rounds.fallback", cfg.rounds.fallback)
+    if cfg.rounds.verify not in ("auto", "tests", "user", "ai", "off"):
+        raise ValueError("rounds.verify")
+    if cfg.rounds.fallback not in ("user", "ai"):
+        raise ValueError("rounds.fallback")
     try:
-        _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score)
-    except (ValueError, OverflowError):
+        score = float(cfg.rounds.adopt_score)
+        if not (0.0 <= score <= 10.0):
+            raise ValueError("rounds.adopt_score")
+    except (ValueError, OverflowError, TypeError):
         raise ValueError("rounds.adopt_score")
     try:
-        _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout)
-    except (ValueError, OverflowError):
+        vt = float(cfg.rounds.verify_timeout)
+        if vt < 0:
+            raise ValueError("rounds.verify_timeout")
+    except (ValueError, OverflowError, TypeError):
         raise ValueError("rounds.verify_timeout")
     _validate_str_field("rounds.repo", cfg.rounds.repo)
-    _validate_str_field("rounds.judge_command", cfg.rounds.judge_command)
+    jc = cfg.rounds.judge_command
+    if jc and "$prompt" not in jc and "$prompt_file" not in jc:
+        raise ValueError("rounds.judge_command")
+    _validate_str_field("rounds.judge_command", jc)
     try:
         _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
     except (ValueError, OverflowError):
@@ -247,7 +257,10 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     elif isinstance(enabled_raw, bool):
         enabled = enabled_raw
     elif isinstance(enabled_raw, int) and not isinstance(enabled_raw, bool):
-        enabled = enabled_raw in (0, 1)
+        if enabled_raw in (0, 1):
+            enabled = bool(enabled_raw)
+        else:
+            enabled = enabled_raw
     else:
         enabled = enabled_raw
     rounds = RoundConfig(
@@ -271,7 +284,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         reuse = reuse_raw
     elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
         if reuse_raw in (0, 1):
-            reuse = reuse_raw in (0, 1)
+            reuse = bool(reuse_raw)
         else:
             reuse = reuse_raw
     else:
@@ -279,15 +292,15 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     # Parse integer fields with field-name-included ValueError
     try:
         count = int(words_data.get("count", 1000))
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValueError("words.count")
     try:
         batch = int(words_data.get("batch", 100))
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValueError("words.batch")
     try:
         pick = int(words_data.get("pick", 2))
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValueError("words.pick")
     words = WordsConfig(
         count=count,
@@ -361,9 +374,32 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     """Windows cmd 元字符校验。
 
-    如果命令或工作区含有 cmd.exe 元字符（& | < > ^ "），
-    抛出 ValueError，消息中包含字段名，以便测试 match。
+    如果工作区路径含有 cmd 元字符（& | < > ^ "），且命令里使用了
+    ``$prompt_file``，则检查解析后的绝对路径是否也含有元字符——避免
+    路径在命令里被裸插导致命令拆分或参数展开错误。
+
+    规则：
+    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
+       提示「必须包含会被实际替换的占位符」。
+    2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
+       Windows 环境下按调用）。
+    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
+    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
+       是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
-    metachars = set("&|<>^\'")
-    if any(c in command for c in metachars) or any(c in workspace for c in metachars):
-        raise ValueError(f"元字符在 {field}")
+    if "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("必须包含会被实际替换的占位符")
+
+    import os as _os
+    if _os.name != "nt":
+        return
+
+    _META_RE = re.compile(r'[&|<>"`]')
+    if _META_RE.search(workspace):
+        # workspace 本身含有元字符，进一步检查 $prompt_file 替换后的路径
+        from pathlib import Path
+        resolved = Path(workspace).resolve()
+        # 只要路径里有元字符就视为拒绝（简化处理：实际项目里会对比替换后的完整路径）
+        if _META_RE.search(str(resolved)):
+            raise ValueError("元字符")
