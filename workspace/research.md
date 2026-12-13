@@ -4,503 +4,689 @@
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v15 · G-CARE（I20/I21/I22）on AXIS-MIX+CF-SIM+EDGE
+# 产物区 · PROGRESS-UNIBOT v17 · LITESAFE+M+J+RV+TV+D+P+CA+SE+6B+R（创新点清单 v8）
 
-> 本产物区继承 U14（AXIS-MIX + CF-SIM + EDGE-LADDER，v14），在 v14 的“数据侧泛化 + 仿真侧反事实 + 推理侧算力分层”之上，补一层**运行时感知-行动守护**：新增 **I20 STEREO-SHIELD**（目标感知的立体碰撞盾）、**I21 INSTANCE-GRAPH**（4 视角米制实例图）、**I22 INTERFERENCE-SUPERVISOR**（事件驱动干扰监督）；I17/I18/I19 升级为“带碰撞/干扰轴的数据与仿真 + 风险触发算力阶梯”；I9 被 I20 吸收为快速预滤波，I11' 继续冻结，I14 保留为可靠性层。每条含 动机 / 与现有方案差异 / 技术可行性 / 落地步骤 / 【形式化】 / 复杂度 / 正确性 / 风险。事实底座 F1–F26 见想法区 §0（检索于 2026-12-13）。
+> 本产物区继承实际文件中的 U16（LITESAFE+M+J+RV+TV+D+P），不是退回用户消息片段所示的 U15。新增 I29 CFFA（竞品证据矩阵 + 失败图谱）、I30 SERA（结构化阶段检索增强）、I31 SP6B（对称感知 6D 位姿信念）、I32 RPP（检索原型 × 模型规划闭环）；升级 I6/I10/I15/I25/I26/I27/I28，规格契约 18→23 条。U15/U16 的动力学白化、触觉前端、安全层、组合技能、MBTO、共形守门与跨本体目标全部保留。所有网页事实检索于 **2026-12-13**，来源见 §8。
 
 ---
 
-## 0. 方案概览：G-CARE = I21 实例图 + I20 立体盾 + I22 干扰监督
+## 0. 方案概览
 
-一句话：**用 I21 把 4 路 RGB 变成“带 ID、米制 3D、状态与语言标签”的桌面实例图；用 I20 在这张图上做“只挡任务无关障碍/人体、不挡目标/容器”的全身+夹持物碰撞盾；用 I22 监测实例图 diff、碰撞风险与 chunk 偏差，事件驱动地停/退/重感知/重规划/最小恢复，并用恢复预算保护步骤分。I17/I18/I19 继续做数据/仿真/算力，但新增碰撞/干扰轴与风险触发。**
+一句话：**同一套轻量 VLA 策略仍是唯一策略网络；I29 用可复核竞品证据和闭环失败图谱决定“该检索什么”，I30 从官方 33,276 个 episode 中检索阶段级成功/失败/恢复卡片而非原始整条轨迹，I31 把评测端缺失深度/CAD 与对称物多解问题显式化成可校准的 6D 位姿信念，I32 将学生提案、检索原型与几何种子统一交给 U16 MBTO 按物理代价筛选；ACOG 仍独立判断不确定性，JSG/I9/V-Reflex 仍是最终安全裁决——从“单模型凭权重硬扛 32×5 泛化”升级为“单模型 + 只读经验索引 + 稳健目标信念 + 物理规划”的闭环。**
 
 ```
-训练侧（离线，1–2×A6000/4090）：
-  官方 32 任务 (33,276 eps / ≈169h) ──► I17+ 轴标注（原五轴 + 碰撞风险 + 干扰/恢复）
-        │                                   ├─ 两级组 DRO + 质量/多样性采样
-        │                                   └─ I21 实例标签替代 DINOv2/检测器代理
-        └─► I18+ real2sim/反事实（换物体/背景/干扰/位姿 + 人手/位移/容器状态/碰撞）
-              └─► 轨迹重定向 + WMA-0 筛选 ──► sim gate（debug probe）──► 接受/拒绝
-
-推理侧（在线，N=3 端口示例）：
-  port 8765..8765+N-1 ──► A-BUS（I16：QoS/端口隔离/心跳）
-    ├─ tier 0 安全层：I12 JSG（≤0.1ms）+ I20 STEREO-SHIELD（≤1ms CPU）+ I3 沙盒
-    ├─ tier 1 快策略：I1/I10 蒸馏 0.3–0.5B INT8（10–30Hz chunk）
-    │                 + I21 蒸馏实例头（<5ms）+ I22 事件检测（<5ms）
-    ├─ tier 2 大 VLA：WLA-1.0/π0.5 级 3–7B（1–2Hz；I22 事件/高不确定时升级）
-    ├─ tier 3 验证器：WMA-0 未来预测 + 轻量 value head（异步、advisory）
-    └─ 调度：deadline + 风险（碰撞/干扰）+ 不确定性；TTL/A-BUS 保证过期块不执行
+评测器 N 台 Unitree G1 → 8765..8765+N-1 → A-BUS（I16/I18；SpecContract 23 条；端口命名空间隔离）
+  ├─ 感知与表征 I5/I13'/I14/I17/I20/I21/I22（继承）
+  ├─ SP6B I31：对象检测/分割 + 对称商空间位姿信念 b(T)，2–5 Hz，低置信自动扩宽
+  ├─ SERA I30：全局只读 ANN 阶段卡片索引 → top-K 卡片 → 小型 cross-attention adapter
+  ├─ VLA 学生 I1/I10/I15：唯一动作策略，0.45B INT8，≤5 Hz，输出关节路标块
+  ├─ CSL I26：语言 → 技能序列；阶段卡片仅给先验，白名单技能库不变
+  ├─ RPP I32：Q_student + Q_retrieved + Q_geom → I25 MBTO → 物理可行且鲁棒代价最小者
+  ├─ ACOG I27：共形集 + OOD，独立于检索相似度；异常时保守/降级
+  ├─ JSG I12 + I9 + I19/I23 + 动力学前端 I20/I21/I24：硬安全、接触兜底、力∧冲量双界
+  ├─ 跟踪器 I2' + 动作沙盒 I3：30–50 Hz、TTL、过期块拒收、τ_cmd
+  └─ 端口隔离：全局权重/索引只读；每端口 session 私有 history/阶段/恢复记忆
+训练侧：I29 失败图谱 → I30 阶段卡片/索引/ranker → I31 位姿信念头 → I25/I26/I27/I28 接线
+        → I10 规划即教师再蒸馏 → 闭环日志回灌卡片与失败图谱
 ```
 
-| 条目 | 名称 | 对应灵感词 | 状态 | 优先级 |
-|---|---|---|---|---|
-| I1 | 轻量 VLA 主干 + 块级流水线服务 | 低成本方案 | 继承（tier 1） | P0 |
-| I2' | 关节空间直驱跟踪 | 关节空间控制 | 继承 | P0 |
-| I3 | 动作沙盒整流器 | 安全交互 | 继承（tier 0） | P0 |
-| I4 | 扰动反射 3.5 | 情感语音 | 继承（可靠性层） | P1 |
-| I5 | 感知降载工程 | 低成本方案 | 继承（tier 1 前置） | P1 |
-| I6 | 数据配方 | 低成本方案 | **升级为 I17+** | P0 |
-| I7 | 步骤分导向行为设计 | 创新点 | 继承（与 I22 预算协同） | P0 |
-| I8 | 置信度自适应执行 | 低成本方案 × 创新点 | 继承（tier 触发） | P1 |
-| I9 | ee 软避让 + 时间参数化 | 运动规划 | **吸收进 I20 预滤波** | P1 |
-| I10 | 教师-学生自蒸馏 | 低成本方案 × 多模态大模型 | 继承（tier 2→1） | P0 |
-| I11 | 语言条件画像/语气头 | 用户画像 × 情感语音 | **I11' 冻结** | P2 |
-| I12 | 关节空间硬安全层 JSG | 关节驱动 | 继承（tier 0） | P0 |
-| I13 | 残差-速度模态 + 接触头 | 多模态大模型 × 关节驱动 | 继承（辅助头） | P1 |
-| I14 | R-VAD 残差声学前端 | 情感语音 | 降级为可靠性层 | P2 |
-| I15 | 期限感知推理服务 | 实时推理 | 继承（I19 契约底座） | P0 |
-| I16 | A-BUS 实时中间件 | 中间件 | 继承（I19 契约底座） | P0 |
-| **I17+** | **五轴+碰撞/干扰 AXIS-MIX+** | **数据配比 × 抗干扰** | **升级** | P0 |
-| **I18+** | **反事实仿真 CF-SIM+** | **仿真到现实 × 碰撞/干扰** | **升级** | P0 |
-| **I19+** | **风险触发算力阶梯 EDGE-LADDER+** | **边缘计算 × 抗干扰** | **升级** | P0 |
-| **I20** | **立体碰撞盾 STEREO-SHIELD** | **碰撞避免 × 实例分割** | **新增 ★ 安全底座** | **P0** |
-| **I21** | **4 视角实例图 INSTANCE-GRAPH** | **实例分割** | **新增 ★ 感知底座** | **P0** |
-| **I22** | **干扰监督器 INTERFERENCE-SUPERVISOR** | **抗干扰 × 碰撞避免** | **新增 ★ 主押注** | **P0** |
+### 0.1 创新点状态表
+
+| 条目 | 名称 | 对应灵感词 | 状态 |
+|---|---|---|---|
+| I1–I5/I7–I9/I11''–I24 | U16 执行、安全、触觉、动力学与价值对齐资产 | — | 继承 |
+| I6 | 数据配方（+阶段卡片 + hard negatives + 失败标签） | 竞品分析 × 检索 | 继承+追加 |
+| I10 | 教师-学生自蒸馏（+检索原型/规划即教师） | 检索增强 | 继承+微升级 |
+| I15 | 期限感知推理服务（+异步检索/位姿缓存） | 接口工程 | 继承+微升级 |
+| I16/I18 | A-BUS + SpecContract（18→23 条） | 竞品分析 × 原型验证 | 继承+追加 |
+| I25 | MBTO（+RPP 候选 + 鲁棒位姿代价） | 检索 × 规划 | 继承+升级 |
+| I26 | CSL（+阶段卡片先验，仍用单策略） | 检索增强 | 继承+升级 |
+| I27 | ACOG（+检索新颖度只作 OOD 特征，不作置信度） | 检索增强 | 继承+升级 |
+| I28 | TSIG（+对称感知 6D 目标信念） | 6D 位姿 | 继承+升级 |
+| **I29** | **CFFA 竞品证据矩阵 + 闭环失败图谱** | **竞品分析** | **新增 ★** |
+| **I30** | **SERA 结构化阶段检索增强** | **检索增强生成** | **新增 ★ 主押注** |
+| **I31** | **SP6B 对称感知 6D 位姿信念** | **6D 位姿估计** | **新增 ★ 主押注** |
+| **I32** | **RPP 检索原型 × 模型规划闭环** | **检索增强 × 路径规划** | **新增 ★** |
 
 ---
 
 ## 1. 创新点详细设计
 
-### I20 STEREO-SHIELD：目标感知的全身+夹持物立体碰撞盾 ★新增（对应「碰撞避免」，治瓶颈⑮）
+### I29 CFFA：竞品证据矩阵 + 闭环失败图谱
 
-**动机**：F19 显示最难/高方差任务集中在接触密集与杂乱场景（Plug In Ethernet 17.7、Unlock 20.1、Open Pill Bottle 22.7、Hang the Cup 23.0、Organize Stationery 22.5）；F22 显示训练-free 的 CBF/椭球盾可把碰撞率降 50% 以上、safe success 提升 10–20pt，但现有工作多在仿真/外部深度/LiDAR 上验证。F20 给出官方已标定的头双目（60.11mm 基线、fx≈273、rectified）与 G1-D URDF；F21 给出双臂关节/EE、夹爪、lower_body 与 4 路 RGB。**不需要额外传感器，就能做米制 3D 的全身碰撞盾。** 关键是不能把目标/容器当障碍，否则插拔/开瓶/叠杯会被误杀。
+**动机**：占位榜不能代表真实头部；不同论文的 LIBERO、GM-100、RoboTwin 分数也不能直接外推到 UniBot。没有统一失败语言，检索库只会收集“成功轨迹”，既不知道为何失败，也无法决定何时应恢复而非重试。
 
-**与现有方案差异**：
-- I9 只护 EE；I12 只做关节限位；I20 护 **gripper/wrist/forearm/夹持物**（6 个几何体），并显式区分 target/receptacle/distractor/human。
-- VLPSA/WBAG/Multi-Link 的障碍多为几何点云/外部深度；I20 用官方头双目 + 腕相机 + 标定，把“语义实例”作为障碍来源。
-- 不硬性一票否决：**rerank → QP 投影 → 保守退避** 三级；QP 不可行时不执行 nominal（修正 Multi-Link 的已知弱点）。
-- 训练-free、CPU 可跑；不改 VLA 权重，合规风险低。
+**与现有方案差异**：U16 已有组合技能、零样本门控与契约监控，但没有竞品证据账本，也没有闭环失败—恢复资产。本项把竞品分析变成可复现的研发基础设施，而非榜单摘抄；借鉴 RoboFailAtlas 的失败分类与失败引导数据思想，但失败类别按 UniBot 的 4 路 RGB、双臂、G1/Dex1 接触任务重新定义。[S20]
 
-**技术可行性**：头双目 480×640 可跑 SGBM/轻量立体匹配（10–30ms GPU，30–60ms CPU）；点云→障碍椭球/MVEE；G1-D URDF 提供 link 几何与关节链；5 个臂椭球 + 1 个夹持物椭球 + ≤10 障碍 × 8 步 chunk 的碰撞检查 <1ms CPU；腕相机用 hand-eye 补近场；标定重投影 0.18–0.21px（head）/1.31–1.62px（wrist），margin 2–5cm 可吸收噪声。
+**【形式化】**
+- 证据项 `e=(method,input,action,data,latency,failures,transfer_conditions,source_url,retrieved_at,evidence_level)`；`evidence_level∈{official_reality,official_candidate,peer_reviewed,preprint,teaser_placeholder}`。
+- 失败原子 `F={pose_ambiguous,wrong_object,grasp_miss,contact_slip,bimanual_desync,skill_order_wrong,plan_infeasible,timeout,jitter,api_reject}`；一条 episode 可有多标签 `y_f∈{0,1}^{|F|}`。
+- 恢复资产 `r=(failure_atom,pre_state,action_prototype,post_state,validity)`；恢复片段必须来自同一原始 episode 或有明确拼接证据，禁止跨场景“拍脑袋拼接”。
+- 竞品适配评分 `A(m)=Σ_k w_k·feasible(m,k)`，其中 `k∈{输入可用,本体适配,单模型合规,时延,数据许可,证据强度}`；`w` 预注册，避免看完结果后改权重。
 
-**【形式化：符号定义】**
-- 关节状态 `q_t ∈ R^14`；FK `p_k(q_t)`、半径 `r_k`，k∈K={L/R gripper, wrist, forearm, attached object}。
-- 实例图给障碍 `H_t = {o | label(o) ∈ {distractor, human, unknown_hazard}}`；target/receptacle 的 margin `δ_o ≤ 0`（允许接触），distractor/human `δ_o = 2–5cm`；grasped 物体进 attached 集合，不与自己碰撞。
-- 障碍椭球 `(c_o, Q_o)`；屏障 `h_{ko}(q) = (p_k−c_o)^T Q_o (p_k−c_o) − (r_k + 1 + δ_o)²`（球近似可退化为距离平方）。
-- chunk 安全：`safe(a) ⇔ min_{t=1..H} min_{k,o} h_{ko}(q_t(a)) ≥ 0`。
-- 风险：`R_c(a) = Σ_t max(0, −min_{k,o} h_{ko}(q_t(a))) + α Σ_t max(0, −TTC_min(q_t(a)))`。
-- 动作选择：
-  1. `a_r = argmax_{a∈A_K} [log p(a|x) − λ_c R_c(a) − λ_s smooth(a)]`；
-  2. `a_qp = argmin_a ||a−a_r||²_W s.t. safe(a)`（EE 空间小 QP；joint 空间用 FK/IK 线性化）；
-  3. 若 QP infeasible：`a_safe = argmax_a min_{k,o,t} h_{ko}`（最大 margin 慢速退避/停），并发 `E_collision_risk` 给 I22。
+**技术可行性**：高。无需训练模型；依赖官方数据、公开仓库和本地闭环日志。真正成本在严谨标注与证据维护。
 
-**【算法步骤】**
-1. **自车几何**：从 G1-D Dex1 URDF 取 link capsule/box；gripper 开合改变指尖几何；夹持物用 I21 mask+depth 拟合椭球/box，附着到对应腕 link。
-2. **障碍提取**：I21 给 distractor/human/unknown 的 mask+3D；头双目点云拟合 MVEE/胶囊；跟踪用 I21 track ID；target/receptacle 从 H 中剔除。
-3. **chunk 检查**：对 8 步关节/EE 目标做 FK（或直接 EE 插值），逐点检查屏障；记录 `h_min`、TTC、最近 link/障碍。
-4. **三级动作**：rerank（若可采样）→ QP 投影（EE 优先）→ 保守退避；每级都写日志；不执行 nominal if infeasible。
-5. **执行与复检**：下一个 `get_action` 重新提取障碍/自车；chunk 内用最近一次几何做 sample-and-hold；风险分数送 I22。
-6. **标定/门限**：在 debug probe 上按任务校准 δ_o/λ_c；接触密集任务（插拔/开瓶/解锁）先关闭 target 附近约束，只护 distractor/human；用 false-intervention 率调门限。
+**所需资源**：32 个官方子集；首期 1,000–2,000 个开发 episode；2 名独立标注者 + 仲裁；一张 A100 做离线日志/轨迹提取；无额外评测接口。
 
-**【复杂度分析】**
+**落地步骤**：
+1. 建立 S01–S30 证据矩阵，强制记录“不可迁移条件”。
+2. 把真实占位条目单列为 `teaser_placeholder`，不参与技术优先级投票。
+3. 从 8 个难度分层任务各采 100–200 episode，双人标注 F；计算标注一致性。
+4. 对每个 F 建立恢复片段或明确标记 `no_recovery_available`。
+5. 用 CFFA 生成 I30 检索路由与 I32 候选生成策略；每轮只允许修改预注册参数集。
 
-| 模块 | 延迟 | 频率 | 硬件 |
-|---|---|---|---|
-| 头双目深度 | 10–30ms GPU / 30–60ms CPU | 每 2–3 步或关键帧 | GPU/CPU |
-| 障碍提取/拟合 | 5–15ms | 随深度 | CPU/GPU |
-| 自车 FK + 屏障（6×10×8） | <1ms p99 | 每 chunk | CPU |
-| QP（EE 6D×8 步，≤60 约束） | 0.5–2ms | 仅风险时 | CPU |
-| 腕相机 mask/近场 | 10–20ms | 关键帧 | GPU/CPU |
+**风险**：
+- 分类学可能贴合已有失败、漏掉长程逻辑错误；缓解：保留开放标签与 unknown，并在季度后冻结版本。
+- 标注者偏差导致“伪一致”；缓解：双标 + 仲裁 + 留出人工审计集。
+- 把相似基准成绩外推；缓解：来源表中的适用边界是必填字段，缺失即不进入决策。
 
-**总守护开销（不含深度）≤5ms/chunk；含深度 ≤50ms；落在 `get_action` p99≤150ms 预算内。**
-
-**【正确性论证】**
-- 精确几何/状态/可行 QP 下，屏障约束使安全集前向不变（CBF 标准结论）；部署用估计障碍、离散 sample-and-hold，**不宣称连续时间保证**，只报告经验 safe success 与碰撞率。
-- 目标排除保证 `Exec_I20 ⊇ 任务可行接触`：target/receptacle margin≤0 时不会阻止必要接触；distractor/human 才进入 H。
-- 三级回退保证“最坏不执行危险 nominal”：QP infeasible → 最大 margin 退避/停；若停也不可行（极近障碍），保持当前关节并报警。
-- margin δ 吸收深度/标定噪声；δ 按 debug probe 的碰撞/误杀曲线选，不做拍脑袋固定值。
-
-**【已知风险】**
-- **R67（本轮最大风险之一）**：过度保守/误杀——盾把 target 或必要接触当障碍，成功率下降。缓解：target/receptacle 排除；软 rerank 优先；只在 `R_c>τ` 时介入；接触密集任务 per-task 门限；E24 以 Δsuccess 一票否决。
-- **R68**：双目深度失败（反光/无纹理/遮挡）→ 假障碍/漏障碍。缓解：置信度门控、腕相机补位、失败时只护人体+已知静态障碍、加大 margin；E24 分深度质量报告。
-- 夹持物几何估计错 → 自碰/误碰；用 I21 mask + 抓取时已知尺寸先验；不确定时把夹持物当球，半径取最大边。
-- QP 抖动 → 动作不平滑；加动作平滑项/速率限制；QP 只在 rerank 后仍不安全时启用。
-
-### I21 INSTANCE-GRAPH：4 视角米制实例图 ★新增（对应「实例分割」，治瓶颈⑯）
-
-**动机**：F19 的高方差任务（Hang the Cup sd 10.15、Remove Pinned Note 8.71、Place Photo Frames 8.34、Organize Stationery 8.24）多与目标身份/位姿/遮挡有关；F23 显示 4 视角稀疏 3D 实例分割在重杂乱下 AP@25 61.66，在线 3D 场景图可行，但 naive SAM+DINOv2 不足，需要空间/时序先验。F20/F21 给出 4 路相机、标定、hand-eye；F18 的“临时改变物品位置”要求系统能判断“同一个物体被移动”，而不是“出现了新物体”。I21 就是这层共享表示。
-
-**与现有方案差异**：
-- 不是每步跑 SAM3；**关键帧分割 + 轻量跟踪 + 蒸馏头**，把大模型成本摊到 reset/触发/每 N 步。
-- 不是单视图/纯 2D；头双目做米制深度，腕相机补近场/遮挡，4 视角融合 3D 实例；用 3D IoU/质心/embedding 关联，降低 ID switch。
-- 不是通用场景图；只建任务相关桌面子图，节点带 target/receptacle/distractor/human/robot 标签与状态，直接服务 I20/I22/I17/I18。
-- 单模型合规：默认蒸馏进提交的 VLA（同一 checkpoint 的辅助头）；外部 SAM 仅离线标注/调试。
-
-**技术可行性**：官方 32 数据集 33,276 eps 可抽关键帧；头双目深度 + 腕 hand-eye；Clutt3R-Seg/TRACKGRAPH/OVIP-SG 证明 4 视角+跟踪可行；蒸馏头 2 层 transformer + mask head，推理 <5ms；关键帧 80–150ms 只在 reset/触发时跑，不占每步预算。
-
-**【形式化：符号定义】**
-- 图 `G_t=(V_t,E_t)`；节点 `v=(id, M, p, Σ, e, l, s, conf)`：mask、3D 质心/协方差、embedding、语言标签、状态（static/moved/occluded/grasped/missing）、置信度。
-- 边：空间关系 `on/in/near/left-of/occludes`、时序 `same-track`、语言 `refers-to`。
-- 关联：`cost(v_i,v_j)=λ_p||p_i−p_j||_Σ + λ_m(1−IoU(M_i,M_j)) + λ_e(1−cos(e_i,e_j))`；Hungarian 匹配；阈值 `τ_track`。
-- 语言 grounding：`s(v|l)=cos(e_v,e_l)+λ_s·prior_spatial(v,l)`；目标 `v*=argmax_v s(v|l)`，需 `conf>τ_conf`。
-- 状态：`moved` if `||p_t−p_ref||>ε_p ∨ ||R_t−R_ref||>ε_R`；`missing` if 无匹配且非遮挡；`occluded` if mask 缺失但最后位置被遮挡；`human` if person 类/人体先验。
-- 蒸馏损失：`L=Σ_v [Dice(M_v,M̂_v)+BCE(M_v,M̂_v)] + λ_t Σ_track ||e_t−e_{t−1}||² + λ_l InfoNCE(e_v,e_l)`。
-
-**【算法步骤】**
-1. **关键帧**：reset、I22 触发、每 N=15–30 步、视觉特征突变时；其余帧用跟踪。
-2. **分割**：SAM2/SAM3/EfficientSAM 在 head_left + 双腕出 class-agnostic masks；过滤小/平面/背景；腕相机先 undistort。
-3. **3D 抬升**：head stereo 深度 + 相机内外参 → 点云；腕 mask + hand-eye → 近场点云；每个 mask 拟合质心/协方差/椭球/box。
-4. **多视角融合**：3D IoU/质心/embedding 关联；同一实例合并点云；拟合 MVEE；保留每个视角的可见性。
-5. **跟踪**：Hungarian 关联上一帧 track；丢失 1–2 帧标 occluded，丢失 >K 帧标 missing；新实例分配 ID。
-6. **语言/状态**：CLIP/DINOv2 embedding + 语言名词 + 空间先验；target/receptacle 由指令与 VLA 注意力共同确定；检测 moved/missing/grasped。
-7. **蒸馏**：离线用教师 mask+track 训练 VLA 的实例头；在线同一 VLA 出 mask/embedding；教师只在离线/调试用。
-8. **接入**：I20 取 distractor/human 障碍；I22 取 track diff/状态；I17 取轴标签；I18 取资产 mask。
-
-**【复杂度分析】**
-
-| 模块 | 延迟 | 频率 | 备注 |
-|---|---|---|---|
-| SAM 关键帧（4 视图） | 80–150ms GPU | reset/触发/每 15–30 步 | 可异步，在 HOLD 时完成 |
-| 3D 融合/拟合 | 10–30ms | 关键帧 | CPU/GPU |
-| 跟踪（mask/3D/embedding） | 10–20ms | 每步/每 2 步 | 轻量 |
-| 语言 grounding | 5–10ms | 关键帧/目标变化 | CLIP/DINOv2 |
-| 蒸馏实例头 | <5ms | 每步 | 同一 VLA |
-
-**关键帧总延迟 100–180ms，但只发生在 reset/事件；稳态每步 <25ms（跟踪+头），满足 p99≤150ms。**
-
-**【正确性论证】**
-- 多视角 3D 融合降低单视图遮挡/过分割；3D IoU+质心+embedding 关联比纯 2D IoU 更稳；track ID 保持使“位移”可识别。
-- 语言 grounding 用语义+空间先验，避免仅凭 CLIP 抓错同类物；conf 门控允许弃权，交给 I22/VLA 注意力。
-- 蒸馏头与教师的一致性用 mask AP/ID switch 门（E25）；不达标时退回教师离线标注，不在计分推理用外部模型。
-- 几何精度受深度噪声限制；报告 3D 质心误差/遮挡率，不宣称毫米级。
-
-**【已知风险】**
-- **R69**：分割/关联错误 → 目标/障碍混淆、ID switch。缓解：多视角+跟踪+语言先验；conf 门控；target 由 VLA 注意力交叉验证；E25 门。
-- **R71**：单模型合规——外部分割模型是否算“第二个模型”。缓解：默认蒸馏头；外部 SAM 仅离线/调试；计分模式审计（E28）。
-- 腕相机畸变/遮挡 → 近场 3D 差；只用 mask/尺寸先验，不用单目深度硬估；关键帧以头双目为主。
-- 关键帧延迟 → 在 HOLD 阶段异步跑，不阻塞控制；稳态用跟踪/蒸馏头。
-
-### I22 INTERFERENCE-SUPERVISOR：事件驱动干扰监督 ★新增（对应「抗干扰」，治瓶颈⑰；本轮主押注）
-
-**动机**：F18 明确每任务 10 次中 2 次人为干扰（20%），示例就是“临时改变物品位置”；F19 显示高方差任务多、step/success≈1.34，恢复多走几步就伤步骤分；F24 显示 TRIP/CoRe/VLA-Corrector/DiMuRe/B2FF/SALT 在扰动/重排/人扰上可拿 +10–85pp，但多为单一扰动/仿真/外部分析器。I22 把这些触发信号统一到 I21 实例图 diff + I20 碰撞风险 + chunk 偏差，用**同一 VLA + 脚本化原语**做恢复，并用**恢复预算**保护步骤分。
-
-**与现有方案差异**：
-- 不是“失败后重试”：在执行中监测事件，先停/退，避免旧 chunk 撞人/撞错位置。
-- 不是“所有干扰都重规划”：四类事件（空间阻挡/物体位移/任务状态/感知干扰）+ 执行漂移，分别用 wait/retreat、re-ground/re-approach、restore、re-grasp、truncate+replan、abort。
-- 不是“安全第一”：以成功率/步骤分为门；每 episode ≤2 次干预、额外步骤 ≤20%、单次 ≤10s；人手优先 wait，物体位移优先最小恢复。
-- 不是“外部 agent 决策”：I22 是程序化状态机 + 同一 VLA 的 corrective prompt/脚本原语；tier 2 只在事件升级时调用，符合单模型与延迟约束。
-
-**技术可行性**：事件检测用 I21 track diff + I20 风险 + 视觉特征偏差（预测 vs 实际）；状态机 CPU <5ms；恢复原语是脚本/同一 VLA；debug probe 可脚本化人扰/位移；TRIP/CoRe/VLA-Corrector 的增益证明方向。
-
-**【形式化：符号定义】**
-- 事件 `e ∈ {E_spatial, E_object, E_task, E_percept, E_drift}`；置信度 `conf(e)`。
-- belief `b_t`：物体 3D 位置/状态、人体位置/意图、容器状态、chunk 新鲜度。
-- 干预效用：`U(s|b)=P(success|b,s) − λ_step·E[extra steps|s] − λ_risk·R_collision(s)`；`s ∈ {wait, retreat, re-ground, restore, re-grasp, re-open, truncate+replan, abort}`。
-- 触发：`trigger(e)=1[conf(e)>τ_e ∧ U(s*|b)−U(wait|b)>τ_u]`；连续 2 次确认（滞回）；`E_drift` 可用 CUSUM/马氏距离。
-- 预算：`N_intervene≤2`，`extra_steps≤0.2·T_nominal`，`T_recover≤10s`；超预算 → 安全停/放弃，不无限重试。
-- 恢复选择：`s*=argmax_s U(s|b)`；人手事件强制 `wait/retreat` 优先；目标位移且可达 → `re-ground/re-approach`；目标不可达/遮挡 → `restore`（CoRe 式最小恢复）；容器状态 → `re-open/close`；滑落 → `re-grasp`；chunk 过期 → `truncate+replan`。
-- 日志：`(e, b, s, outcome, steps, collision)` 进 I17/I18；事件分类器可用逻辑回归/GBM（<1ms），不是策略模型。
-
-**【算法步骤】**
-1. **监测**：每步取 I21 track diff（目标/容器/人）、I20 `R_c`、chunk 视觉偏差、关节跟踪误差；计算 `conf(e)`。
-2. **SUSPECT**：`conf(e)>τ_e` 且持续 2 步 → 进入 HOLD：停止当前 chunk 的剩余动作（或减速），保持安全姿态；不立即重规划。
-3. **DIAGNOSE**：抓关键帧，跑 I21（或跟踪）确认：目标是否 moved/missing/occluded；人是否在路径/视野；容器状态是否变；chunk 是否过期。
-4. **RECOVER**：按事件选原语；`re-ground` 用更新后的目标 3D + 同一 VLA 的 corrective prompt（“目标已移到左侧，重新抓取”）；`restore` 用最小 pick-place 把目标放回可达区；`wait` 在人离开后恢复；`truncate+replan` 丢弃过期 chunk。
-5. **VERIFY**：检查目标 track 是否恢复、容器状态是否正确、碰撞风险是否清零、进度是否前进；成功 → NORMAL；失败且预算未尽 → 换原语；预算尽 → ABORT/安全停。
-6. **日志/学习**：记录事件/恢复/结果/步数；每周汇总到 I17 干扰轴/I18 恢复场景；用 debug probe 校准 τ_e/τ_u。
-
-**【复杂度分析】**
-
-| 模块 | 延迟 | 频率 | 硬件 |
-|---|---|---|---|
-| 事件检测（track diff+risk+偏差） | <5ms | 每步 | CPU |
-| 状态机/预算 | <0.1ms | 每步 | CPU |
-| 关键帧 I21 | 100–180ms | 事件时 | GPU |
-| 恢复原语（wait/retreat） | 0.5–3s | 事件时 | 控制 |
-| 恢复原语（re-ground/replan） | 1 次 tier 2（150–400ms）+ 执行 | 事件时 | GPU |
-| restore（最小 pick-place） | 3–10s | 事件时 | 控制 |
-
-**稳态零额外延迟；事件时一次 100–400ms 诊断 + 恢复执行；预算保证不无限循环。**
-
-**【正确性论证】**
-- 事件检测以 I21 track/3D 为依据，比纯像素差分更抗背景变化；conf 门控+滞回降低误触发。
-- 恢复效用显式含步骤成本，避免“为了安全无限恢复”；预算硬约束保证步骤分上界。
-- 人手事件优先 wait/retreat，避免机器人在人附近做复杂恢复；碰撞盾 I20 在恢复期间继续生效。
-- 恢复成功以 track/容器状态/进度验证，不以“动作执行完”当成功；失败换原语/abort，不静默。
-- 不宣称对所有干扰都恢复；只承诺在预算内选择期望效用最高的原语，并安全失败。
-
-**【已知风险】**
-- **R70（本轮最大风险）**：误触发/恢复振荡 → 成功率/步骤分下降。缓解：conf+滞回+预算；人手 wait 优先；E26 以 false-trigger 和 Δstep 一票否决。
-- **R72**：仿真人扰/位移与真实差距 → 恢复策略过拟合 sim。缓解：debug probe 脚本化真实人扰；只用真实日志做最终门；sim 只做预训练/课程。
-- **R73**：三端口并发/关键帧延迟 → p99 超预算；关键帧异步在 HOLD；tier 2 只在事件；E27 压测。
-- 目标位移后不可达/被遮挡 → 恢复失败；abort 到安全停，保留部分步骤分；不强行抓取。
-- 单模型合规：恢复原语若是独立学习策略会违规；默认脚本/同一 VLA，E28 审计。
-
-### I17+ / I18+ / I19+ 升级（不新增条目，深化 v14）
-
-| 条目 | 升级内容 | 与 I20/I21/I22 的关系 |
-|---|---|---|
-| **I17+ AXIS-MIX+** | 原五轴（位置/干扰物/背景/未见物品/人扰）+ **轴 6 碰撞/杂乱风险**（I20 离线回放 `R_c` 分箱）+ **轴 7 干扰/恢复**（I22 事件类型/恢复结果）；用 I21 实例标签替代 DINOv2/检测器代理；DRO 组 32+5B+2B | I20 提供风险标签；I21 提供实例/位移标签；I22 提供恢复轨迹/结果 |
-| **I18+ CF-SIM+** | 新增 `T_hum`（SMPL 人手/人进入 workspace）、`T_move`（目标/容器位移）、`T_state`（抽屉/容器开合）、`T_collide`（干扰物靠近手臂）；用 I20 `R_c` 筛“碰撞相关”样本；用 I21 mask 做资产分割/real2sim；sim gate 保持 | 生成 I20/I22 需要的碰撞/人扰/位移场景；I21 提供资产/实例 mask |
-| **I19+ EDGE-LADDER+** | tier 0 加 I20；tier 1 加 I21 蒸馏头 + I22 事件检测；tier 2 升级触发从“熵/OOD”扩展为“I22 事件/碰撞风险”；tier 3 WMA-0 验证恢复后未来；升级率仍 ≤10% | I22 提供语义触发；I20 提供安全底座；I21 提供轻量感知 |
-
-**继承/修剪说明**：I17/I18/I19 不推倒，只在原配方上加轴/算子/触发；I9 被 I20 吸收（EE 软避让作为 rerank 的快速预滤波），不再单列主押注；I11' 继续冻结；I14 保留为可靠性层，不投入新资源；I4 保留为安全层反射，不扩展。
+**复杂度**：离线标注与提取；在线仅查 `failure→router` 小表，<0.01 ms。
 
 ---
 
-## 2. 与 U14 条目的继承与修剪对照
+### I30 SERA：结构化阶段检索增强
 
-| U14 条目 | U15 处置 | 理由 |
-|---|---|---|
-| I1/I2'/I3/I5/I7/I8/I10/I12/I13 | 继承 | 执行栈骨架不变；I3/I12 作为 I20 的 tier 0 底座 |
-| I4 反射 3.5 | 继承（可靠性层） | 仍保留，不扩展 |
-| I6 数据配方 | **升级为 I17+** | 加碰撞/干扰轴；用 I21 标签替代代理 |
-| I9 ee 软避让 | **吸收进 I20** | 作为 rerank 预滤波；不再单列主押注 |
-| I11' 语气头 | **冻结** | 赛题无用户画像/语气信号；低 ROI |
-| I14 R-VAD | 降级为可靠性层 | 治接触阈值，不治长尾/干扰；保留代码 |
-| I15/I16 | 继承（I19 契约底座） | TTL/A-BUS 支撑 I20/I21/I22 的时序 |
-| I17 AXIS-MIX | **升级为 I17+** | 加碰撞/干扰轴；DRO 组仍可控 |
-| I18 CF-SIM | **升级为 I18+** | 加人扰/位移/容器/碰撞算子 |
-| I19 EDGE-LADDER | **升级为 I19+** | 风险触发；tier 0/1 接入 I20/I21/I22 |
-| **I20 STEREO-SHIELD** | **新增 ★ 安全底座** | 目标感知全身+夹持物盾；训练-free |
-| **I21 INSTANCE-GRAPH** | **新增 ★ 感知底座** | 4 视角米制实例图；共享给 I17/I18/I20/I22 |
-| **I22 INTERFERENCE-SUPERVISOR** | **新增 ★ 主押注** | 直接覆盖 20% 人扰 + 物体位移；恢复预算保护步骤分 |
+**动机**：官方数据已有 33,276 episodes，但单体行为克隆容易把位置、背景、物体外观与动作绑定。通用文本 RAG 又与连续控制接口不匹配。外部证据同时表明两边：AWARE 报告 training-free 检索/注入在 LIBERO-Long +7.6pp、真机 +4–8pp、每步约 +2.6 ms；负面研究则证明 random retrieval 也有 26.0%，三类检索表示 on-policy 差异不显著，offline exact-task 87.2% 而 on-policy 51.8%。[S16][S17]
 
-**修剪原则**：本轮不再增加“更大的 VLA”“更多同分布数据”“更多情感/语气”三条低 ROI 线；把资源集中到**运行时五轴兑现**。I20/I21/I22 都不改变 VLA 主干，属于“同一模型 + 几何/脚本/轻量头”的合规增强。
+**与现有方案差异**：U16 的学生只接收当前观测；I30 增加**阶段级结构化 demonstration card**，但不把检索片段当动作真值。卡片同时给学生轻量适配器和 MBTO 热启动，最终由物理可行性与闭环结果裁决；不检索整条旧轨迹，不引入 per-task 模型，不把相似度当成功率。
+
+**【形式化：卡片与检索】**
+- 阶段卡片 `c=(task_id,stage_id,ℓ_emb,v_emb,Δstate,contact_sig,b_pose,a_proto,outcome,failure_tags,source_episode)`。
+- 当前查询 `q=(ℓ_emb,v_t,q_t,Δq_t,r̃_t,e_terr,z_acog)`。
+- 检索分 `s(c|q)=w_ℓ s_ℓ+w_v s_v+w_q s_q+w_c s_c+w_b s_b-w_f·risk(c)`；只允许同任务同阶段族进入主检索，跨任务卡片仅供 I26 的通用技能模板。
+- 硬负样本：同任务/同阶段但不同物体、背景、接触或失败原子的卡片。
+- 学生条件化：`a_student=π_θ(x; Adapter(q,C_K))`；adapter 为小型 cross-attention，约 5–20M 参数。
+- 原型计划：`Q_retrieved={A(a_proto^1),...,A(a_proto^K)}`，由 I32 统一优化。
+- 阶段边界：结合官方评分点顺序、动作变化点、接触事件与语言子目标；输出 stage posterior `p(s_t|I_{1:t})`。
+
+**技术可行性**：中高。ANN 与 adapter 成熟；真正难点是阶段边界、hard negative 和 on-policy 泛化。无需新传感器，不改评测 API。
+
+**所需资源**：
+- 全量 0.81 TB 原始数据，建议先抽帧/视频解码后建库；预计 20–50 万阶段卡片。
+- 离线：1×A6000/A100 48–80G；ANN 索引 CPU RAM 32–64G；若用 IVF-PQ 可压到约 5–15GB，以实测为准。
+- 在线：1×A6000 48G 或 2×4090；每端口只读共享索引与冻结权重，session 状态另存。
+- 不需要外部检索 API，不产生网络不确定性。
+
+**落地步骤**：
+1. 建 episode/frame/action 严格对齐器与显式训练键→评测键 adapter。
+2. 产生 20–50 万阶段卡片，先只索引短阶段（1–3 s），禁止跨整 episode 检索。
+3. 建五组闭环基线：no-retrieval、random、exact-task-only、structured-stage、oracle-expert。
+4. 用闭环开发集训练小型 ranker；冻结后跑泛化集，不以 NDCG 选最终版本。
+5. 训练 adapter；硬负样本按 CFFA 失败原子组织。
+6. 在线接 I32；超时、无匹配、低置信均走无检索回退。
+7. 成功后回灌；失败则把失败原子与恢复片段写入独立 recovery bank，不污染成功原型库。
+
+**风险**：
+- **R79（本轮最大风险）**：离线检索相关性与闭环有效性脱节。缓解：强制 random/no-retrieval 基线、闭环收益为唯一晋级指标、失败原子 hard negatives、检索仅作候选。
+- 索引可能跨 session 泄漏；缓解：source episode 与 split 白名单、端口 session key 隔离、每端口 checksum。
+- 阶段切分误差导致检索错阶段；缓解：软 stage posterior、允许 abstain、卡片长度上限。
+- 显存/内存与 p99；缓解：ANN IVF-PQ、预计算图像 embedding、2–5 Hz 异步刷新、硬 deadline。
+- 外部索引是否合规未完全公开；缓解：实施前书面确认；默认只读、无梯度、不含可学习参数。
+
+**复杂度**：离线重建索引；在线 ANN p99 ≤10 ms（目标，以 E38 实测为准），adapter 目标 ≤5 ms，失败时 O(1) 回退。
 
 ---
 
-## 3. 部署拓扑与延迟预算（v15）
+### I31 SP6B：对称感知 6D 位姿信念
 
-```
-训练侧（离线，1–2×A6000/4090）：
-  官方数据 + 辅助 Dex1 → I17+ 轴标注/适配/DRO → 训练 tier 1/tier 2
-  官方场景 → I18+ real2sim/反事实（人扰/位移/碰撞）→ sim gate → 合成数据回 I17+
-  I21 教师：官方关键帧 + SAM + 4 视角 3D → 蒸馏实例头
-  I22 日志：debug probe/真机事件 → I17+ 干扰轴 / I18+ 恢复场景
+**动机**：U16 I28 的 object-centric 目标需要对象位姿；直接把 VLM/检测器输出当精确 `SE(3)` 会把感知误差带进规划。杯、碗、盘、瓶等对称物还存在物理等价旋转，多解不是模型“犯错”，而是目标函数写错。更重要的是，FoundationPose、SAM-6D、FreeZe 等强 6D 方法依赖 RGB-D 与 CAD，评测接口只有 4 路 RGB且有未见物品，直接堆完整 6D pipeline 无法闭合。[S12][S13][S14]
 
-推理侧（在线，N=3 端口示例）：
-  port 8765..8765+N-1 → A-BUS（I16）
-    ├─ tier 0：I12 JSG（≤0.1ms）+ I20（≤1ms CPU，深度另计）+ I3（<1ms）
-    ├─ tier 1：0.3–0.5B 快策略（10–30Hz chunk）+ I21 蒸馏头（<5ms）+ I22 事件检测（<5ms）
-    ├─ tier 2：3–7B VLA（1–2Hz；I22 事件/高不确定时升级；continuous batching）
-    ├─ tier 3：WMA-0/value verifier（异步，advisory；可验证恢复后未来）
-    └─ 调度：优先级=deadline+碰撞风险+干扰事件+不确定性；升级率≤10%；心跳悬停
+**与现有方案差异**：不宣称 RGB-only metric 6D SOTA；I31 输出**对称商空间中的位姿信念**，把目标不确定性显式传给 U16 TSIG/MBTO。它支持“位姿不可用/宽信念”，而非强制每次给一个点。
+
+**【形式化】**
+- 对象位姿 `T_o∈SE(3)`；对称群 `G_o`（如圆柱绕轴旋转、球全对称）；可观测商空间 `T_o/G_o`。
+- 原始信念 `b_o(T)∝exp[-d_vis(T)^2/2σ_v^2]·π_o(T)·exp[-d_contact(T)^2/2σ_c^2]·π_hist(T)`；`π_o` 为类别级几何先验，`π_hist` 为历史跟踪先验。
+- 对称边缘化：`b_o^sym([T])=Σ_{g∈G_o} b_o(Tg)`。
+- 对称等价误差 `d_sym(T,\hat T)=min_{g∈G_o} ||log(T^{-1}\hat T g)||`；几何指标用 ADD-S/ADD-S*，同时报告平移与 yaw 的可观测分量。
+- 训练目标：`L=L_nll+λ_sym d_sym+λ_mv L_multiview+λ_cal L_calib`；`L_cal` 约束低置信对应高不确定。
+- I28 目标升级：`g=(o,b_o^sym(T*),constraints)`。
+- I25 鲁棒代价：
+  `J_robust=E_{T~b_o^sym}[w_p d_pos(T)+w_r d_sym_rot(T)] + λ_r CVaR_β(d_goal)`。
+- 位姿不可用时：`b_o^sym←q_gen(G_o)`，用类别/对称商空间宽先验，且 ACOG 保守度上调。
+
+**技术可行性**：中。类别级、弱监督、可校准的相对位姿可行；完整 metric 6D 在现有输入下不可保证。训练可用已知类别 CAD 做监督增强，但评测端不依赖 CAD；未见物品走类别先验/视觉匹配/宽信念回退。
+
+**所需资源**：
+- 首期 3,000–5,000 帧人工 2D 框/关键点/对称性标签；32 任务中对称物体类别单独覆盖。
+- 类别级 CAD 仅训练期使用，需逐项确认许可；无 CAD 的类别用多视角一致性、腕相机相对运动与接触事件弱监督。
+- 轻量头 2–20M 参数；2–5 Hz 更新；离线 1×A6000/A100。
+
+**落地步骤**：
+1. 建对称类别表与“可观测旋转”定义；把 6D 指标改成对称等价指标。
+2. 做对象检测/分割与多视角关联原型；未知类别输出 unknown，不强行回归。
+3. 用少量人工标签校准 `b(T)`；低置信时扩大协方差。
+4. 接入 I28，把目标从点变换改为信念集合。
+5. 接入 I25，对期望代价 + CVaR 做规划；接触期仍交给 I9/V-Reflex。
+6. 做 known/symmetric/unseen 三组评测和 oracle-pose 上界对照。
+
+**风险**：
+- **R80 伪精确与对称性误判**：缓解：商空间表示、unknown 状态、强制校准与 oracle gap 门。
+- 无 CAD/深度导致绝对尺度或遮挡下不稳定；缓解：相对任务坐标优先，宽信念回退，不承诺绝对 metric 精度。
+- 类别先验对未见物品过强；缓解：基于视觉相似度收缩先验，OOD 时增加方差。
+- 人工标签偏置；缓解：双标、未知类留出、跨背景/位置审计。
+
+**复杂度**：检测/关联按 2–5 Hz 异步；每次更新目标 <20 ms，超时沿用上一信念并增大方差；不进入 30 Hz 硬安全主环。
+
+---
+
+### I32 RPP：检索原型 × 模型规划闭环
+
+**动机**：U16 I25 的热启动主要来自学生提案；遇到新物体/新布局时，学生提案可能本身就错。I30 已找到相似阶段动作原型，但直接复制会受位置、干扰物与人为变化影响。需要把“检索到的经验”当候选而不是答案，用 U15 的动力学参数与 U16 的规划器做最终裁决。
+
+**与现有方案差异**：不新增一个大型 world model；使用已有 `π`、capsule 世界、MBTO 与安全层完成 retrieval-to-plan。首版不训练视频 world model，避免把不可核验的收益写进提交路径；可选 I32-B 只有在消融门通过后加入。
+
+**【形式化】**
+- 候选集：`C_plan={Q_student,Q_retrieved^1,…,Q_retrieved^K,Q_geom}`。
+- 每个候选用 I25 优化：`Q_c*=argmin_Q J_MBTO(Q;π,capsules,b_goal)`。
+- 选择：
+  `Q*=argmin_{c∈C_plan} J_phys(Q_c*)`，仅当两方案物理代价差 ≤ε_tie（初始 5%）时，以更高检索先验作 tie-break；相似度不能覆盖明显更差物理方案。
+- 失败恢复：检测到 `failure_atom` 后，从 recovery bank 检索 `r`，将其动作原型与当前几何种子一起送入 MBTO；仍失败则调用 I26 重排技能或 I9 接触兜底。
+- 自由空间限定：MBTO 不优化未知接触力；接触段沿用 U16 R74 策略。
+
+**技术可行性**：高。主要是复用 I25 与 I30，风险在于候选过多导致延迟和“自信地错”。
+
+**所需资源**：复用 MBTO CPU 预算；候选 K 初始 2–4；离线只保存短阶段原型。无需额外 GPU 训练即可先做第一版。
+
+**落地步骤**：
+1. 先做 `student-only` 与 `retrieved-seed-only` 消融，再做联合候选。
+2. 记录每个候选的 MBTO 代价、迭代数、失败原因，最终选择与可解释性一并入遥测。
+3. 加 recovery bank；只在失败原子置信足够时启用。
+4. 物理筛选超时则按学生→检索→几何的保守优先级回退，不等待全部候选。
+5. 通过 E35 后才评估紧凑 world-model scorer；未通过则删，不堆栈。
+
+**风险**：
+- 检索原型把旧场景偏差带入规划；缓解：MBTO 物理重优化、短原型、几何种子并行。
+- 多候选拖慢 p99；缓解：K≤4、共享线性化、候选早停、硬 deadline。
+- 自由空间规划成功但接触失败；缓解：只声明自由空间指标，接触成功率单独报告。
+- 失败恢复片段拼接错误；缓解：同一 episode 来源约束 + 状态相似门 + 无匹配即 abstain。
+
+**复杂度**：单候选沿用 I25；K=4 预计 p99 ≤50 ms，目标仍满足 get_action p99 ≤150 ms，以 E38 为准。
+
+---
+
+## 2. 对 U16 条目的继承与升级
+
+| U16 条目 | U17 处置 | 具体变化 |
+|---|---|---|
+| I1–I5/I7–I9/I11''/I13'/I14/I17/I19–I24 | 继承 | 单策略、动力学白化、触觉、安全、价值对齐不动 |
+| I6 数据配方 | 继承+追加 | 阶段卡片、hard negatives、失败原子、位姿标签、按场景分组切分 |
+| I10 自蒸馏 | 继承+微升级 | 检索原型与 MBTO 修复轨迹成为教师；成功标签与失败来源分离 |
+| I15 推理服务 | 继承+微升级 | 图像/语言 embedding 预取；检索与位姿异步；超时分级回退 |
+| I16/I18 契约 | 继承+追加 | 18→23 条：检索隔离、来源 split、位姿对称/校准、RPP 可行性 |
+| I25 MBTO | 升级 | 多候选热启动；目标位姿改信念分布；鲁棒代价 |
+| I26 CSL | 升级 | 阶段卡片可提示技能阶段；跨任务只检索技能模板；白名单不变 |
+| I27 ACOG | 升级 | 加入检索新颖度作 OOD 特征；**不得**把相似度当成功置信度 |
+| I28 TSIG | 升级 | `T*` → `b(T*)`；对称商空间；可达性与不确定度显式报告 |
+
+### 2.1 新增规格契约
+
+- `φ_RET_1 = □(source_episode(c)∈allowed_split(current_session))`：验证/测试 session 不得检索验证/测试原型。
+- `φ_RET_2 = □(session_id(c)∉{其他活动端口})`：全局索引只能含只读原型，不得混入其他 session 轨迹。
+- `φ_RET_3 = □(ranker_conf < θ_ret → abstain)`：低置信必须弃权，不得强行注入卡片。
+- `φ_POSE_1 = □(d_sym≤d_max ∨ confidence<θ_pose)`：对称等价误差超限且仍高置信为违规。
+- `φ_POSE_2 = □(OOD_pose→Var(b_T)≥Var_min)`：OOD 时不确定度不能反而缩小。
+- `φ_RPP_1 = □(dispatch(Q*)⇒φ_PLAN_1(Q*) ∧ feasible(Q*))`：派发前物理可行。
+
+---
+
+## 3. 推导、算法与伪代码
+
+### 3.1 阶段划分
+
+阶段潜变量 `s_t`；观测 `z_t=(v_t,Δq_t,contact_t)`：
+
+`p(s_t|z_{1:t}) ∝ p(s_t|s_{t−1}) p(z_t|s_t)`
+
+离线用任务评分点顺序给弱标签，再用半监督 HMM/change-point 学习边界；线上 posterior 若最大概率 <0.55，则检索降权并请求 I1 学生原策略。
+
+### 3.2 检索先验不是置信度
+
+设相似度最高分 `s_max`。SERA 只把 `C_K` 注入为先验；ACOG 的置信仍来自独立校准集的非一致性分数 `s_cal`。这明确区分：
+
+- `s_max`：与历史卡片像不像；
+- `C_α(x)`：模型预测在覆盖意义下是否可信；
+- 真机闭环结果：唯一晋级证据。
+
+### 3.3 离线建库伪代码
+
+```python
+def build_cards(dataset, task_meta, failure_taxonomy):
+    episodes = list_dataset_episodes(dataset)
+    cards = []
+    for episode in episodes:
+        aligned = align_episode(episode, task_meta)
+        stages = segment_stages(aligned, task_meta.score_steps)
+        for stage in stages:
+            card = summarize_stage(stage)
+            card["failure_tags"] = match_failures(card, failure_taxonomy)
+            card["split"] = episode.split
+            cards.append(card)
+    index = build_ann_index(encode_cards(cards))
+    save_versioned(index, cards)
+    return index
 ```
 
-**延迟预算**：tier 1 ≤30ms/chunk；tier 2 ≤400ms/chunk；tier 3 不进入控制环；`get_action` p99 ≤150ms；I20 不含深度 ≤5ms；I21 关键帧 100–180ms 只在 reset/HOLD/每 15–30 步；I22 稳态 <5ms；新增指标：误触发 ≤5%、恢复额外步骤 ≤20%、过期块执行=0、三端口串扰=0。
+### 3.4 在线 `get_action` 伪代码
 
-**三端口注意事项**：I21 关键帧/深度可异步，但每端口必须独立状态（track ID、恢复预算、事件历史）；I20 是 CPU 轻量，可每端口独立；tier 2 共享 GPU 时用 continuous batching，I22 事件优先于普通高熵；A-BUS 每端口命名空间隔离。
+```python
+async def get_action(obs, session):
+    validate_token(obs.token)
+    features = session.encoder(obs)
+    cards = session.ann.search(features.query, k=4, allowed_split=session.split)
+    if session.clock.should_refresh_pose():
+        session.pose.update(obs, features)
+    belief = session.pose.get_belief()
+    student_chunk = session.student(obs, session.adapter(features, cards))
+    seeds = build_candidate_seeds(student_chunk, cards, features, belief)
+    planned = session.mbto.solve_with_deadline(seeds, belief, deadline_ms=45)
+    guard = session.acog.check(features, session.pose.uncertainty)
+    action = session.arbiter.select(student_chunk, planned, cards, guard)
+    action = session.safety.sandbox(action)
+    return action
+```
+
+### 3.5 reset 与多端口隔离
+
+```python
+def reset(session_id):
+    session = sessions[session_id]
+    session.clear_history()
+    session.clear_stage_state()
+    session.clear_recovery_memory()
+    session.clear_pose_belief()
+    return session
+```
+
+全局允许共享：冻结模型权重、编码器、只读 ANN 索引、类别先验。禁止共享：episode 历史、当前阶段、恢复动作、上一动作块、位姿后验、失败日志。
 
 ---
 
-## 4. 实验设计 E-U15（预注册，继承 E-U14 全部门并新增）
+## 4. 数据、模型与训练配方
 
-| 门 | 指标 | 阈值 | 基线/消融 |
+### 4.1 官方数据索引
+
+| 项目 | 核实值 | 来源/处理 |
+|---|---|---|
+| 官方入口 | Collection `unitreerobotics/unibot-v1-challenge-dataset` | [S08]；单 dataset ID 不是官方入口 |
+| 子集 | 32 个 `G1_Dex1_*` | [S08][S09] |
+| Episodes | 33,276 | 本轮逐 `meta/info.json` 求和 |
+| Frames | 18,282,246 | 本轮逐子集求和 |
+| 时长 | 约 169.3 h @30fps | 本轮计算；官网宣传约 169 h [S02] |
+| 格式 | LeRobot v3.0，4 路视频，Apache-2.0 | [S08] |
+| Validation | 官方未见独立 validation split | 本轮建立 episode/scene/background 分组切分 |
+
+评测观测键 `cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` 与训练数据 `head_stereo_left/head_stereo_right/wrist_left/wrist_right` 不同，且分辨率方向存在差异；必须通过显式 `train_to_eval_obs_adapter` 处理。[S07][S08]
+
+### 4.2 切分协议
+
+- **随机 episode split** 只用于 sanity check，不作为主结论。
+- **scene-group split**：同一连续录制场景的 episode 同组，避免相邻帧泄漏。
+- **object-instance split**：同类不同实例按实例簇分组，覆盖未见物品。
+- **background split**：桌面/背景组合按组分开。
+- **human-interference split**：人为干预时刻附近窗口按组分开。
+- 所有归一化、位姿先验、ranker 训练只使用 train split；validation/test 不进入 ANN 原型库。
+
+### 4.3 模型架构
+
+- **唯一动作策略**：U16 的 0.45B INT8 轻量 VLA 学生；冻结主干，训练 5–20M adapter。
+- **检索编码器**：复用学生视觉/语言 embedding 或蒸馏到更小 encoder；不额外调用外部大模型 API。
+- **位姿头**：轻量检测/关联 + `b(T)` 校准模块；未知类别输出 unknown。
+- **规划器**：U16 I25 MBTO；检索原型只增加候选种子。
+- **首版不做大型 world model**：只有 E35 证明候选排序有增益，才评估紧凑未来预测器作 tie-break scorer。
+
+### 4.4 训练顺序
+
+1. 先训/校准 stage posterior 与 pose belief；
+2. 建卡片索引，冻结；
+3. 用 no/random/structured 三组闭环日志训 ranker，不开 adapter；
+4. 冻结 ranker 后训 adapter；
+5. 用 MBTO 修复轨迹做规划教师；
+6. 全链联调后再更新失败图谱和 hard negatives。
+
+---
+
+## 5. 部署与接口工程
+
+### 5.1 拓扑
+
+```
+单 GPU 推理节点（1×A6000 48G 或 2×4090）
+  WebSocket/msgpack 服务
+    8765 ─ session 0 ┐
+    8766 ─ session 1 ├─ shared read-only: model weights + ANN index + category prior
+    ...              └─ private per-session: history + stage + pose belief + recovery memory
+  A-BUS
+    GPU: student 0.45B INT8 + adapter + pose head
+    CPU: ANN top-K + card feature cache + MBTO + safety layers
+```
+
+### 5.2 延迟预算
+
+| 环节 | 目标 p99 | 超时行为 |
+|---|---|---|
+| 特征缓存/编码刷新 | 2–5 ms | 用最近缓存 |
+| ANN top-K | ≤10 ms | 无检索 |
+| SP6B 更新 | ≤20 ms，2–5 Hz | 沿用旧信念并增方差 |
+| Adapter | ≤5 ms | 跳过条件化 |
+| MBTO 多候选 | ≤50 ms | 依候选优先级提前返回 |
+| JSG/I9/V-Reflex/跟踪/沙盒 | 继承 U16 | fail-safe |
+| 总 get_action | ≤150 ms 目标 | 学生动作/反应式回退 |
+
+所有数字是待实测目标，不是已通过结果。
+
+### 5.3 协议不变量
+
+- 不新增 `metadata` 字段；`control_space` 仍 joint/ee 二选一。
+- action shape、dtype、chunk 顺序、`meta.token` 每步校验保持官方契约。[S07]
+- 每端口独立 `reset`；模型/索引只读且无跨端口可写状态。
+- 记录每步时延、p99、动作统计、卡片 ID 与 source episode；日志中的敏感信息不进入公开提交链接。
+- `N` 个连续端口由实际测试机器人数决定；部署前用 N=3/8 模拟压测。
+
+---
+
+## 6. 实验设计、当前结果与晋级门
+
+### 6.1 当前真实结果边界
+
+本轮已完成的是**联网事实核验与方案预注册**：
+
+- 官网真实榜仍未发布；29.7% 是随机占位数据，不作为实验基线。[S03][S04]
+- 官方数据可访问为 32 个子集；本轮计算 33,276 episodes、18,282,246 frames、约 169.3 h。[S08][S09]
+- 唯一有明确 UniBot 落地证据的公开方案是 LingBot-VLA 2.0 LoRA；其余名称没有可核验真实榜单成绩。[S24]
+- 外部研究给出检索的正负两面证据；6D 方法的深度/CAD 前提与评测接口不闭合。[S12][S13][S14][S16][S17]
+- **本轮没有运行模型、真机或仿真闭环实验，因此没有任何本地成功率/步骤分结果可报告。** 下表是预注册门，不是事后结果。
+
+### 6.2 E-U17 预注册门
+
+| 门 | 设计 | 指标 | 晋级阈值 |
 |---|---|---|---|
-| E1'–E23 | 继承 U14（回放/延迟/冻结/干扰/增蒸/步骤分/安全/端口/量化/JSG/R-VAD/TTL/A-BUS/轴配比/sim gate/边缘阶梯/辅助负迁移/单模型回退） | 继承 | — |
-| **E24** | **I20 碰撞盾**：非目标障碍/人体的碰撞率、safe success、任务成功率、误干预率、延迟 p99；消融：无盾/仅 EE/全臂/+夹持物/+实例排除/+跟踪 | **碰撞率 ↓≥50% 相对；safe success ↑≥5pt；任务成功率不降 >1pt；误干预 ≤10%；盾 p99 ≤5ms CPU（不含深度）** | 官方回放 + 2–3 个 debug 任务 ×20–50 次 |
-| **E25** | **I21 实例图**：target grounding 准确率、moved/missing 检测 AUC、track ID switch 率、3D 质心误差、关键帧/蒸馏头延迟；消融：单视图/无跟踪/无语言先验/教师 vs 蒸馏 | **grounding ≥90%；moved AUC ≥0.90；ID switch ≤5%；关键帧 ≤180ms；蒸馏头 <5ms；标称成功率不降** | 官方关键帧标注 + sim |
-| **E26** | **I22 干扰监督**：事件 precision/recall、恢复成功率、额外步骤、误触发/episode、碰撞率；消融：无监督/wait-only/replan-only/full | **恢复成功率 +10pt；precision ≥80%、recall ≥70%；误触发 ≤5%；额外步骤 ≤20%** | debug 人扰/位移协议（目标位移 10–30cm、人手 2–5s、容器开合） |
-| **E27** | **G-CARE 联合**：三端口并发 1h；平均 success/step score vs v14；p99；升级率；端口串扰；过期块 | **平均 success +3pt；step score 不降；p99 ≤150ms；升级率 ≤10%；串扰=0** | v14 基线 + I20/I21/I22 逐项加入 |
-| **E28** | **单模型合规审计**：计分推理是否只调用提交的 policy + 几何/脚本；外部 SAM/第二策略是否只在离线/调试；日志/版本 | **计分模式零外部策略；审计通过** | 代码/日志审计 |
-| **E29** | **数据反馈**：I17+（加碰撞/干扰轴）vs I17；worst-group success、平均 success、debug Spearman | **worst-group +2pt；平均不降；Spearman ≥0.6** | 官方-only / +轴 / +I21 标签 |
-| **E30** | **人扰轴专项**：每代表任务 20 次脚本化人扰；success、恢复时间、碰撞、额外步骤、步骤分 | **success +10pt；碰撞 ↓50%；恢复 ≤10s；额外步骤 ≤20%** | 无 I22 / I22 / I22+I20 |
+| **E32 SERA 因果门** | 固定权重、同初始化的 5 组：no/random/exact-task/structured/oracle；8 个难度分层任务×20 episodes/组，先仿真后真机 | on-policy 成功率、步骤分、失败类型、耗时 | structured 对 random：成功率 +≥5pp 或步骤分 +≥4pp；bootstrap 95% CI 下界 >0；任一泛化轴回退 ≤2pp |
+| **E33 卡片质量门** | train/val source split 隔离；人工阶段标签 | stage F1、same-stage 成功卡 top-K 覆盖、跨 split 泄漏 | F1 ≥0.75；top-K ≥80%；泄漏=0；相似度不单独作晋级证据 |
+| **E34 SP6B 门** | known / symmetric / unseen 三组；人工 2D/关键点标签；oracle 对照 | 平移误差、symmetric yaw、ADD-S*、ECE、oracle gap | known 中位平移 ≤5cm；sym yaw ≤15°；ECE ≤0.10；estimated-vs-oracle 成功率差 ≤10pp |
+| **E35 RPP 门** | student-only / retrieved-seed / joint candidates | 物理可行率、成功率、迭代数、p99、回退率 | 可行 ≥99%；真机成功率 ≥student-only +5pp；deadline 违反 <1% |
+| **E36 失败图谱门** | 双人标 1,000–2,000 episodes | Krippendorff α、失败类别 macro-F1 | α ≥0.70；macro-F1 ≥0.75；unknown 比例单列 |
+| **E37 五轴泛化门** | Position/Distractor/Background/Unseen Object/Human Interference 分轴 | 每轴成功率、步骤分、失败原子 | structured 对 random 每轴至少 +3pp 或 +3 步骤分；无轴回退 >2pp |
+| **E38 接口门** | N=3/8 模拟、并发、reset、token、坏动作、慢模型 | p50/p99/jitter、吞吐、隔离、拒绝率 | get_action p99 ≤150ms；跨 session 泄漏=0；reset 后首动作一致；token/动作校验 100% |
+| **E39 完整计分门** | 32 任务×每任务 10 次、五类各两次 | 平均成功率、平均步骤分、每任务与五轴明细 | 相对本方 no-retrieval 基线成功率 +≥5pp 或步骤分 +≥4pp；安全契约 0 违规 |
 
-**统计**：每个 debug 条件 ≥20 次；成功率用 Wilson 95% CI；恢复/误触发用配对 bootstrap；多任务报告 worst-group 与平均，不只报均值。所有门预注册，避免对 teaser 榜单过拟合。
+### 6.3 消融矩阵
+
+| 因素 | 水平 |
+|---|---|
+| 检索 | none / random / exact task / structured / oracle |
+| 卡片粒度 | frame / short stage / full episode（full 仅诊断） |
+| ranker | fixed weights / learned closed-loop |
+| 位姿 | none / category prior / belief / oracle belief |
+| 候选 | student / retrieved / geometric / joint |
+| 注入位置 | student adapter / MBTO seed / both |
+| 记忆 | global read-only index / session-private recovery / both |
+
+禁止只报告最佳组合；必须报告负结果、单任务回退、延迟成本与随机检索基线。
 
 ---
 
-## 5. 风险登记（接 U14 R48–R66）
+## 7. 风险登记
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R48–R66 | 继承 U14（规则未知/动力学/量化/镜像/榜单先验/串扰/犯规/R-VAD/TTL/A-BUS/sim-real gap/轴代理/辅助数据/阶梯抖动/单模型/人扰覆盖） | — | 继承 |
-| **R67 过度保守/误杀** | I20 把 target/必要接触当障碍，成功率下降；接触密集任务最危险 | **高** | target/receptacle 排除；软 rerank；风险阈值；per-task 门限；E24 Δsuccess 一票否决 |
-| **R68 双目深度/标定失败** | 假障碍/漏障碍，盾误判 | 中高 | 置信度门控；腕相机补位；失败只护人体+已知静态；margin；E24 分深度质量 |
-| **R69 实例分割/关联错误** | 目标/障碍混淆、ID switch、恢复抓错 | 中高 | 多视角+跟踪+语言先验；conf 门控；VLA 注意力交叉验证；E25 门 |
-| **R70 误触发/恢复振荡** | I22 频繁干预，步骤分/成功率下降 | **高** | conf+滞回+预算；人手 wait 优先；最小恢复；E26 false-trigger/Δstep 门 |
-| **R71 单模型合规** | 外部分割/第二策略被判违规 | 中 | 默认蒸馏头+几何/脚本；外部仅离线/调试；E28 审计 |
-| **R72 仿真人扰/位移失真** | 恢复策略过拟合 sim，真机无效 | 中高 | debug probe 真实脚本；真实日志最终门；sim 只预训练/课程；E26/E30 |
-| **R73 三端口/关键帧延迟** | p99 超预算，端口串扰 | 中 | 关键帧异步；tier 2 仅事件；每端口独立状态；E27 压测 |
-| R74 官方计分未知 | 碰撞不直接扣分，I20 收益被高估 | 中 | 以 success/step score 为主门；碰撞率辅助；E24/E27 |
+| R48–R78 | 继承 U16；动力学、规划、共形、回退等风险继续监控 | — | 继承 |
+| **R79 检索 offline→online 脱节** | 检索指标好看但真机不涨，甚至更差 | 高 | no/random/oracle 基线；失败 hard negatives；只认闭环结果；检索只作候选 |
+| R80 6D 伪精确/对称误判 | 错目标导致接触失败 | 中高 | 商空间信念；unknown；校准；OOD 扩方差；oracle gap 门 |
+| R81 多端口状态泄漏 | 评测不可复现/数据串扰 | 中 | 只读全局索引；session 私有状态；checksum；E38 |
+| R82 检索/位姿/规划叠加超时 | p99 波动、动作不规律被记录 | 中 | 异步、分级 deadline、候选早停、优先级回退 |
+| R83 规则边界不明 | 外部索引/预训练数据被判违规 | 中 | 赛前邮件书面确认；默认单策略+只读无参数索引；保留无检索合规配置 |
+| R84 竞品锚定与占位榜误判 | 错失真实瓶颈、浪费资源 | 中 | 证据等级分层；占位数据不进决策；每项写不可迁移条件 |
+| R85 数据切分泄漏 | 泛化收益虚高 | 中 | episode/scene/object/background/human 分组切分；source whitelist |
+| R86 阶段切分错误 | 检索错阶段、动作语义混乱 | 中 | posterior + abstain；卡片短；人工审计 |
+| R87 失败恢复拼接错误 | 错误恢复扩大损害 | 中 | 同 episode 来源、状态门、无匹配 abstain、接触层优先 |
 
 ---
 
-## 6. 90 天路线（继承 U14，插入 G-CARE 里程碑）
+## 8. 来源清单
 
-- **W1–2 标定/自车/数据**：验证 head stereo 深度与 wrist hand-eye；导入 G1-D Dex1 URDF；跑官方回放；建立 debug 人扰/位移协议；I21 教师 pipeline v0（SAM+4 视角 3D）。
-- **W3–4 I20 v0**：自车 6 几何 + 障碍椭球 + rerank/QP/退避；target/receptacle 排除；2–3 个接触密集/杂乱任务 debug；E24 v0；确定 per-task margin。
-- **W5–6 I21 v0**：关键帧分割+3D 融合+跟踪+语言 grounding；moved/missing 检测；E25 v0；开始蒸馏头。
-- **W7–8 I22 v0**：事件检测+状态机+wait/retreat/re-ground/truncate；脚本化人扰/位移；E26/E30 v0；与 I20 联调。
-- **W9–10 蒸馏/合规/三端口**：I21 蒸馏头替换教师；E28 审计；I19+ 风险触发；E27 三端口压测；延迟调优。
-- **W11–12 数据反馈/联合调优**：I17+ 加碰撞/干扰轴；I18+ 加人扰/位移/容器算子；E29；I20/I21/I22 联合阈值调优。
-- **W13 首次打榜（保守配置）**：I20 只护 distractor/human + 软 rerank；I22 开 wait/re-ground/truncate，关 restore；外部模型仅离线；I17/I18/I19 沿用 v14；单模型回退。
-- **W14+ 迭代**：按 debug/榜单逐步开 restore/re-grasp、调 τ_e/τ_u/δ；每周复盘误触发/额外步骤；不追 teaser 过拟合。
+统一检索日期：**2026-12-13**。2025–2026 的机器人预印本结果均按“未经同行评审或仅作者自述”处理；未把外部基准数字当 UniBot 成绩。
+
+| ID | 来源 | URL | 用途/限制 |
+|---|---|---|---|
+| S01 | UniBot Home | https://unibot.unitree.com/index.html | 官方身份、single-model multi-task 定位 |
+| S02 | UniBot Challenges | https://unibot.unitree.com/challenges.html | 32 任务、32k demos/169h、参赛流程 |
+| S03 | UniBot Leaderboard | https://unibot.unitree.com/leaderboard.html | Coming Soon；排序口径；placeholder 注释 |
+| S04 | leaderboard_data.json | https://unibot.unitree.com/leaderboard_data.json | 29.7% 等占位数字；generated_from 标记 |
+| S05 | 官方任务元数据样例 | https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json · https://unibot.unitree.com/tasks_v2/syring_water/info.json | 任务、评分点、泛化字段；完整清单逐 slug 核验 |
+| S06 | 官方提交仓 | https://github.com/unitreerobotics/unibot_submission | v2 接口、端口、token、可信度监控 |
+| S07 | 官方 README 原文 | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | metadata/obs/action/schema 契约 |
+| S08 | 官方 HF Collection | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 个官方子集；单 dataset ID 不是入口 |
+| S09 | HF 子集元数据样例 | https://huggingface.co/api/datasets/unitreerobotics/G1_Dex1_HangCup | LeRobot v3.0 schema、规模；各子集求和为本轮计算 |
+| S10 | Participant Handbook 导出镜像 | https://raw.githubusercontent.com/khanhthanhdev/unibot_submission/main/unibot.md | 五类泛化各 2 次、180s、部分步骤分；二手镜像 |
+| S11 | 官方排期 API | https://unibot.unitree.com/api/schedule/week | 调试/计分时段；检索日仍开放预约 |
+| S12 | FoundationPose | https://nvlabs.github.io/FoundationPose/ · https://arxiv.org/abs/2312.08344 | 强 6D 证据；需 RGB-D/CAD，对称物限制 |
+| S13 | SAM-6D | https://github.com/JiehongLin/SAM-6D · https://arxiv.org/abs/2311.15707 | CAD 渲染 + 实例分割；不直接适配 RGB-only |
+| S14 | FreeZe | https://andreacaraffa.github.io/freeze · https://arxiv.org/abs/2312.00947v3 | training-free 6D；仍需 RGB-D/CAD，边缘部署受限 |
+| S15 | LiePose Diffusion | https://github.com/Ending2015a/LiePose-Diffusion · https://arxiv.org/abs/2305.15873 | 对称/歧义位姿；需 bbox/mask，不端到端 |
+| S16 | AWARE | https://jiabingyang01.github.io/AWARE/ · https://arxiv.org/abs/2602.18020v3 | training-free 检索/注入；数字来自作者报告 |
+| S17 | When Does Retrieval Help? | https://arxiv.org/abs/2610.05492v1 | 负面证据；workshop/预印本，数字需自行复现 |
+| S18 | ReCAP | https://recap-robot.github.io/ · https://arxiv.org/abs/2606.15631v1 | 扩索引不扩参；PushT/RoboTwin 数字非 UniBot |
+| S19 | StellaVLA | https://arxiv.org/abs/2608.11671v1 | 单示范结构化；第三方榜与预印本证据 |
+| S20 | RoboFailAtlas | https://arxiv.org/abs/2611.41560 | 失败 taxonomy 与失败驱动数据；预印本 |
+| S21 | RICL | https://ricl-vla.github.io/ · https://arxiv.org/abs/2508.02062 | in-context 示范注入；需后训练，非 training-free |
+| S22 | RAEA / EmbodiedRAG | https://arxiv.org/abs/2404.11699v1 · https://arxiv.org/abs/2410.23968v1 | 多模态检索与场景记忆；场景/任务不直接同构 |
+| S23 | VLA-Cache | https://github.com/siyuhsu/vla-cache · https://arxiv.org/abs/2502.02175v2 | KV cache 加速；人为干扰场景需另测 |
+| S24 | LingBot-VLA 2.0 | https://github.com/Robbyant/lingbot-vla-v2 · https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora | 唯一明确 UniBot 数据/权重落地证据；非官方榜成绩 |
+| S25 | UnifoLM-WLA-1.0 | https://github.com/unitreerobotics/unifolm-wla | 6B、约 2500h、64 任务；无真实 UniBot 榜单名次 |
+| S26 | MolmoAct2 | https://github.com/allenai/molmoact2 · https://arxiv.org/abs/2605.02881 | flow action/KV bridge/异步；其他本体证据 |
+| S27 | Isaac-GR00T | https://github.com/NVIDIA/Isaac-GR00T | humanoid joint head、diffusion action；非 UniBot 榜证据 |
+| S28 | DreamZero | https://arxiv.org/abs/2602.15922 · https://dreamzero0.github.io/ | 世界模型/7Hz 流式；非 UniBot 榜证据 |
+| S29 | Wall-OSS-0.5 | https://arxiv.org/abs/2605.30877 · https://github.com/X-Square-Robot/wall-x | 多本体 co-training；无 UniBot 证据 |
+| S30 | Spirit-v1.5 | https://github.com/Spirit-AI-Team/spirit-v1.5 | Qwen3-VL+DiT；RoboChallenge 自述，不是 UniBot 榜 |
 
 ---
 
-## 7. 本轮最值得押注
+## 9. 90 天路线
 
-**I22 INTERFERENCE-SUPERVISOR + I21 INSTANCE-GRAPH（I20 作为安全底座）**——理由：F18 明确人为干扰占每任务 10 次中的 2 次，且示例就是“临时改变物品位置”；I22 直接覆盖这 20% 的评测切片，并用 I21 的 track/3D 把“物体被移动/人手进入/容器状态变化”从模糊失败变成可诊断事件；I21 同时是 I20 的障碍语义来源和 I17/I18 的标签来源，一份感知底座三处复用；I20 训练-free、CPU 可跑，是不拖累成功率的低成本安全底座。**I17/I18/I19 不推倒，只加碰撞/干扰轴与风险触发，把 v14 的离线优势兑现到在线五轴。**
-
-**本轮最大风险：R70/R67——误触发或过度保守会把“安全”做成“安全但失败/步骤分被吃光”；必须以 debug probe 的 Δsuccess、step score、false-trigger 率作为一票否决，碰撞率只做辅助指标；不达标就把 I20 降为“只护人体+已知静态障碍”、I22 降为“wait/truncate only”。**
+- **W1–2**：规则邮件确认；下载官方 32 子集清单；建立 train/eval obs adapter；E32 基线协议与 CFFA v0 冻结；切分防泄漏审计。
+- **W3–4**：阶段切分、卡片生成、ANN 索引；no/random/structured 闭环仿真对照；E32/E33 首轮。
+- **W5–6**：失败图谱人工标注 1,000 episodes；hard negatives；ranker + student adapter 训练；E36。
+- **W7–8**：SP6B 对称类别表、人工标签、位姿信念校准；I28 目标信念与 I25 鲁棒代价接线；E34。
+- **W9–10**：RPP 候选规划、recovery bank、轨迹规划教师再蒸馏；E35/E37。
+- **W11–12**：N=3/8 并发压测、reset 隔离、时延与动作规律性审计；保守配置进入不计分单任务调试。
+- **W13+**：按五轴失败原子迭代；只有 E32/E35 同时通过才提交计分多任务；持续等待真实榜单发布后更新竞品矩阵。
 
 ---
 
-## 8. 来源索引（检索日 2026-12-13）
+## 10. 本轮最值得押注
 
-**官方/赛事**
-- 规则中文：`https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`
-- 规则英文：`https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh`
-- 提交模板：`https://github.com/unitreerobotics/unibot_submission`
-- 排行榜：`https://unibot.unitree.com/leaderboard.html`（Coming Soon）；teaser JSON：`https://r.jina.ai/https://unibot.unitree.com/leaderboard_data.json`
-- 任务集：`https://unibot.unitree.com/challenges.html`；主页：`https://unibot.unitree.com/`
-- 仿真/标定：`https://github.com/unitreerobotics/unitree_sim_isaaclab`；`calib/uniclib_calibration_g1_d.json`；`doc/camera_calibration.md`；`tasks/common_config/g1d_camera_configs.py`
-- 资产：`https://huggingface.co/datasets/unitreerobotics/unitree_sim_isaaclab_usds`
-- 世界模型/基座：`https://github.com/unitreerobotics/unifolm-world-model-action`；`https://github.com/unitreerobotics/unifolm-wla`；`https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base`
-
-**文献（arXiv）**
-- 碰撞/安全：VLPSA 2609.22462；Multi-Link 2609.40007；WBAG 2610.01083；Attention-Guided Safety Filter 2606.09749；PRESAGE 2612.14886；CoRGI 2612.06850；MOSAIC 2611.15937；Intervention-Robust VLA 2611.28289；VLSA 2512.11891；Neuro-Symbolic Safety Guidance 2607.01378。
-- 实例/对象图：Clutt3R-Seg 2602.11660；TRACKGRAPH 2609.31005；OVIP-SG 2608.17633；PhysGraph 2606.08655；VLMs Can Describe But Not Measure 2609.28184；SOCR 2601.21416；STORM 2601.20381；Foundation and Small Models Coordination 2603.07875；MaskHarness-WAM 2609.19974；KeyGen 2609.28818；VidAct 2609.36870。
-- 抗干扰/恢复：TRIP 2611.27182v3；CoRe 2608.14822；VLA-Corrector 2607.01804；stage-aware VLA-Corrector 2609.06508；DiMuRe 2611.04226；B2FF 2606.09258；SALT 2610.07946；SocialVLA 2610.02360；RePO-VLA 2605.09410；FLARE 2608.26645；ProbeAct 2606.09740；Verify, Act, Distill 2610.14885。
+**I30 SERA + I31 SP6B，并由 I32 RPP 用 U16 MBTO 做最终裁决**：SERA 把官方演示变成阶段级成功/失败/恢复先验，SP6B 把缺失深度/CAD 与对称多解变成可校准的目标信念，RPP 防止检索经验直接支配动作；三者是在单模型、单接口、有限算力约束下最有机会同时提高五轴泛化与接触任务步骤分的组合，而 I29 保证整个改进由闭环证据而非占位榜驱动。
 <!-- ARTIFACT:END -->
 
-
-
 <!-- IDEA:START -->
-# 想法区 · U15（灵感词：碰撞避免 / 实例分割 / 抗干扰）
+# 想法区 · U17（灵感词：竞品分析 / 6D 位姿估计 / 检索增强生成）
 
-> 新灵感循环，血脉上接 U14（AXIS-MIX + CF-SIM + EDGE-LADDER，PROGRESS-UNIBOT v14）。U14 把主押注放在「数据侧泛化 + 仿真侧反事实 + 推理侧算力分层」，解决的是“训练什么、怎么生成、在哪算”；但榜单与规则同时指向一个尚未被正面处理的缺口：**评测是在真实桌面上、带五类泛化、带人为干扰的在线执行**。top-8 平均成功率只有 20.5%–29.7%，最难任务 17.7%–23.0%，高方差任务样本 sd 8–10；而规则明确每个任务 10 次运行中有 5 类泛化、每类 2 次，其中“人为干扰泛化”的例子就是“临时改变物品位置”。这意味着：**即使模型在静态分布上更强，若不能在执行中处理碰撞风险、遮挡/实例混淆、目标被移动与人手侵入，成功率仍会在 20% 的评测切片上直接漏掉。** 本轮不推倒 I17/I18/I19，而是在它们之上补一层运行时“感知-行动守护”，并把守护产生的日志反哺数据/仿真/算力三条线。三个灵感词恰好对应三条互锁的运行时线：
-> - 「碰撞避免」：不是给机器人套一层“什么都别碰”的硬壳，而是先用实例图区分**任务目标/容器**与**任务无关障碍/人体**，只对后者设防；目标/容器保持可接触，避免把接触密集任务（Plug In Ethernet、Unlock、Open Pill Bottle）误杀。
-> - 「实例分割」：不是再部署一个分割大模型，而是把 4 路相机变成一张**带持久 ID、米制 3D 位置、状态与语言标签的桌面实例图**；它既让 VLA 在目标被移动/遮挡后还能“认出还是那个杯子”，也为碰撞盾提供“谁是障碍”的语义。
-> - 「抗干扰」：不是失败后盲目重试，而是**事件驱动**：人手进入、目标被移动、容器状态改变、动作块过期 → 先停/退，再重感知/重规划/最小恢复；恢复有预算，不能为了安全把步骤分耗尽。
->
-> 三线汇合成 **G-CARE（Guarded Collision-Aware Robust Execution）**：I20 STEREO-SHIELD（立体碰撞盾）+ I21 INSTANCE-GRAPH（实例图）+ I22 INTERFERENCE-SUPERVISOR（干扰监督器）。I21 是共享感知底座，I20 是安全底座，I22 是主押注；I17/I18/I19 升级为“带碰撞/干扰轴的数据与仿真 + 风险触发算力阶梯”。本轮纪律：**安全不是目标，安全成功才是目标；碰撞率不是唯一指标，成功率与步骤分不能因守护而下降。**
+> 本轮不是推倒重来。实际状态文件已经推进到 U16（LITESAFE+M+J+RV+TV+D+P：模型驱动规划、组合技能、共形守门、任务空间不变目标），因此本轮按 **U16→U17** 迭代。U16 解决的是「新任务怎么现场组合、规划、校准」，U17 解决的是「现场组合时从哪些证据起步、目标物体位姿不可信时如何稳健规划、失败后检索什么恢复经验」。三条灵感词被改写成一条因果链：**竞品分析产生失败类型与优先级 → 检索增强提供可执行先验 → 6D 位姿以信念而非伪精确点估计约束规划 → MBTO 用物理模型筛选候选 → 闭环结果反哺索引**。
 
 ---
 
-## 0. 事实底座（F1–F17 继承 U14；F18–F26 本轮新增，检索于 2026-12-13）
+## 0. 检索结论与事实底座
 
-**F1–F17 继承 U14**（检索 2026-12-12/13）：32 任务 / 33,276 eps / ≈169h / 30fps；4 路 RGB 480×640；joint/ee 互斥、chunk 内开环；N 端口独立跑集；每步延迟记录；LeRobot v3.0；官方 sim/WMA-0/WLA-1.0 可用；榜单 top-8 与逐任务统计；数据量与成功率基本无关。
+检索日期：**2026-12-13**。赛事身份已确认是 **Unitree Robotics 的 UniBot 世界挑战赛 / UniBot-V1 Challenge**，不存在需要切换到其他同名 UniBot 的歧义。来源编号 S01–S30 见产物区 §8。
 
-| ID | 本轮新增/复核事实 | 来源（检索日 2026-12-13） | 含义 |
-|---|---|---|---|
-| F18 | 规则原文：仅设多任务通才赛道；**“所有任务须基于同一模型完成，不得混合使用多个模型一起进行测试”**；每任务 10 次运行，5 类泛化各 2 次（位置/干扰物/桌面背景/未见物品/人为干扰）；每次最长 180s；按平均成功率→平均步骤分→提交日期排序；人为干扰示例为**“临时改变物品位置”** | `https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`（中文）；`https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh`（英文）；`https://github.com/unitreerobotics/unibot_submission` | 人为干扰占每任务 20% 运行；物体位移是官方明示干扰形式；单模型合规是硬约束 |
-| F19 | 榜单仍 “Coming Soon”；teaser JSON 的 top-8：MolmoAct2 29.7/39.0、WALL-OSS-0.5 28.5/38.9、DreamZero 27.9/37.9、Spirit-v1.5 25.9/34.4、DM0 23.5/31.7、PI-0.5 22.8/30.6、GigaBrain-0 22.6/29.5、GR00T N1.5 20.5/28.1；oracle 逐任务最优均值 33.96%；任务间样本 sd 均值 5.98（总体 sd 5.60）；step/success≈1.34；最难 Plug In Ethernet 17.7、Unlock 20.1、Spell robot 21.8、Organize Stationery 22.5、Open Pill Bottle 22.7、Hang the Cup 23.0；高方差 Hang the Cup sd 10.15、Remove Pinned Note 8.71、Place Photo Frames 8.34、Organize Stationery 8.24、Plug Charger 8.06、Stack Bowls 8.10；与总榜相关最高 Zip Up +0.842、Color Arrangement +0.809、Organize Bookshelf +0.802、Plug Charger +0.800；最低/负 Disconnect Ethernet −0.129、Pick Out Battery −0.027、Clear Plates +0.095 | `https://r.jina.ai/https://unibot.unitree.com/leaderboard_data.json`（2026-12-13 抓取）；`https://unibot.unitree.com/leaderboard.html`；`https://unibot.unitree.com/runs.html` | 弱先验：榜首 <30%，长尾与高方差并存；正式榜单未出，不能对 teaser 过拟合 |
-| F20 | 官方 sim 标定：head stereo 基线 **60.11mm**（tvec 60.107653, −0.038699, −0.355085 mm）；head_left fx 273.342 / fy 273.314 / cx 284.794 / cy 246.898；head_right fx 270.760 / fy 270.761 / cx 321.152 / cy 242.169；wrist 相机 fx≈426.83/418.43，k1≈−0.397/−0.382；hand-eye left/right RMS 1.31/1.62px、平移 RMS 2.36/2.32mm；URDF `g1_d.urdf`，Dex1 资产 `g1_d_with_dex1_1.urdf`；4 路相机与真机同几何 | `https://github.com/unitreerobotics/unitree_sim_isaaclab`；`calib/uniclib_calibration_g1_d.json`；`doc/camera_calibration.md`；`tasks/common_config/g1d_camera_configs.py` | 头双目可做米制深度；腕相机可做近场实例/遮挡；标定与 URDF 是 I20/I21 的物理底座 |
-| F21 | 提交 API：obs 4 路 RGB 480×640（`cam_left_high/right_high/left_wrist/right_wrist`）+ 双臂 7 维关节 + 双臂 6 维 EE pose + 夹爪 + lower_body 15 维 + language；action `pivot[7]` + 双臂 7 维关节或双臂 6 维 EE + 夹爪；`action_chunk_size` 示例 8（≥1 可配）；`obs_delta_indices` 决定发送哪些观测；N 个连续端口从 8765 起，官方另行公布 N；评测记录每步延迟/稳定性/动作规律性 | `https://github.com/unitreerobotics/unibot_submission`（README §1–§6） | chunk 开环意味着“块内碰撞/过期”必须由运行时守护处理；4 路 RGB 是 I21 的全部输入；延迟预算需给守护留余量 |
-| F22 | 碰撞避免文献：VLPSA 用 Poisson-CBF 全身+夹持物，碰撞避免 23.1%→91.2%（SafeLIBERO，π0.5）；Multi-Link 用 5 椭球覆盖 gripper/wrist/forearm，碰撞 65.62%→27.27%，safe-success 29.35%→50.43%，CPU 2.2ms p99；WBAG 全身+附着几何，scene safety 97.38%、safe success 59.38%；Attention-Guided Safety Filter 用 VLA 注意力定位目标、其余为障碍；PRESAGE 预测重路由；CoRGI 碰撞感知 VLA 重规划；MOSAIC 杂乱场景 +5.1%、视觉扰动 +9.7% | arXiv:2609.22462、2609.40007、2610.01083、2606.09749、2612.14886、2612.06850、2611.15937 | 训练-free 几何盾可行且低延迟；但多数工作未利用官方头双目+腕相机，也未处理“目标/容器不能被当障碍”的语义区分 |
-| F23 | 实例分割/对象图文献：Clutt3R-Seg 稀疏 4 视角 3D 实例分割，最难杂乱 AP@25 61.66（>2.2× 基线）；TRACKGRAPH 在线开放词表 3D 场景图（图像空间跟踪）；OVIP-SG 实例保持场景图；PhysGraph 物理感知 3D 场景图；VLMs Can Describe But Not Measure 指出 VLM 语义强、几何弱，需分割+深度；SOCR/STORM 指出 naive SAM+DINOv2 分割不足，需任务相关/空间先验；Foundation and Small Models Coordination 用 SAM3+DepthAnything3 做视觉规范化；MaskHarness-WAM 用实例 grounding 做长程 harness | arXiv:2602.11660、2609.31005、2608.17633、2606.08655、2609.28184、2601.21416、2601.20381、2603.07875、2609.19974 | 4 视角+米制深度+跟踪是可行路线；但不能每步跑大分割模型，需关键帧+跟踪+蒸馏头 |
-| F24 | 抗干扰/恢复文献：TRIP 事件驱动 harness，人在场干扰下 safety 61.3%→81.3%，success 38.7% vs 31.0%；CoRe 推理时反事实重对齐，真实场景重排 +75–85pp；VLA-Corrector 视觉动力学监测+截断过期 chunk，扰动恢复 40.0%→68.3%（+28.3）；stage-aware VLA-Corrector 用可观测历史 verifier + 阶段化 prompt，target-object shift 78.3%→86.2%/83.7%；DiMuRe 诊断引导多级恢复，58.68%→77.65%/81.90%；B2FF 预想象里程碑恢复 56.3%→74.0%；SALT 用 leftover trajectory 做测试时适应，LIBERO-10 43.9%→53.2%（SmolVLA）/58.7%→66.0%（GR00T N1.7）；SocialVLA 用人的反应做 VLA 中断，G1 真机；RePO-VLA/FLARE 做恢复策略/重置技能 | arXiv:2611.27182v3、2608.14822、2607.01804、2609.06508、2611.04226、2606.09258、2610.07946、2610.02360、2605.09410、2608.26645 | 干扰恢复有强证据，但多为单一扰动/仿真/外部分析器；官方五轴+步骤分需要统一事件监督与恢复预算 |
-| F25 | 官方 sim 资产：Isaac Sim 6.2 / Isaac Lab 3.0；G1-D Dex1/Dex3；与真机同 DDS（domain 1）；home/supermarket/factory；数据采集/回放/生成/RSI；`UnifoLM-WMA-0`（world-model-action，开放权重）；`UnifoLM-WLA-1.0`（6B，Apache-2.0，≈2,500h，64 任务，24GB 可微调）；资产从 HuggingFace `unitree_sim_isaaclab_usds` 下载 | `https://github.com/unitreerobotics/unitree_sim_isaaclab`；`https://github.com/unitreerobotics/unifolm-world-model-action`；`https://github.com/unitreerobotics/unifolm-wla`；`https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base` | I18 可生成人扰/位移/碰撞场景；I20 可直接用 G1-D URDF/标定；I22 可用 WMA-0 做恢复结果验证 |
-| F26 | 信息缺口：官方未公开逐轴榜单、碰撞惩罚、步骤分细则；规则页在 2.2 处截断；任务介绍 wiki 为表格并触发 CAPTCHA；官方未给“人扰”标准协议；teaser JSON 非正式榜单 | 同上；`https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg`（抓取失败） | 不能假设“碰撞直接扣分”；必须以 safe success/成功率/步骤分自建门；人扰协议需自建 |
+### 0.1 先纠正三个容易把研发带偏的前提
 
-**本轮被重新照亮的旧事实**：
-- F18 的“人为干扰 2/10”把抗干扰从“加分项”变成**直接覆盖 20% 评测切片的必答题**；F18 的“临时改变物品位置”直接把 I21 的“目标位移检测+重定位”与 I22 的“重规划/最小恢复”绑定。
-- F20 的“头双目 60mm 基线 + 已标定”把 I20 从“需要额外深度传感器”变成**纯软件可落地**；F20 的“腕相机+hand-eye”让 I21 能在遮挡/近场补位。
-- F21 的“chunk 开环”解释了为什么块内扰动会放大：VLA 在下一次 `get_action` 前看不到执行偏差，必须以 I22 的事件触发截断/重规划。
-- F22/F23/F24 的共同信号：**安全/分割/恢复都已有强组件，缺的是“在官方 4 路 RGB + 单模型 + 步骤分约束下的统一运行时”**。
+1. **官方真实榜单尚未发布。** 官网榜单页仍显示“排行榜即将公开 / Coming Soon”；`leaderboard_data.json` 中 MolmoAct2/DexHacker 的 29.7% 来自 `generated_from: gen_leaderboard.py`，页面源码也把数据称为 randomly-generated placeholder。因此“榜首成功率不到 30%”目前只是**占位榜数字**，不能据此断言真实头部上限，更不能把占位榜中的 MolmoAct2、Wall-OSS、DreamZero 等当作已核实参赛者。[S03][S04]
+2. **数据集入口不是单一 HF 数据集。** `unitreerobotics/unibot-v1-challenge` 作为 dataset ID 实测返回 401；官方可访问入口是 **Collection** `unitreerobotics/unibot-v1-challenge-dataset`，下辖 32 个 `unitreerobotics/G1_Dex1_*` 子集。[S08][S09] 逐个元数据求和得到 **33,276 episodes、18,282,246 frames、约 169.3 h、30 fps、LeRobot v3.0、Apache-2.0**；该数值是本轮计算值，不是官网宣传口径。
+3. **“5 类泛化”与“通才赛道”目前主要来自手册导出镜像。** 镜像写明每任务 10 次、五类各两次：Position / Distractor / Background / Unseen Object / Human Interference；官网任务 JSON 直接编码了 unseen-object 与 human-interference 两类。官方飞书正文需登录，匿名不可核验；因此本轮把五类当作**高可信但非官网匿名可复核**的评测协议。[S05][S10]
 
----
+### 0.2 已核实的赛制、任务与接口
 
-## 1. 复盘与瓶颈（U15 追加 ⑮⑯⑰）
+- 32 项 Unitree G1 真实桌面任务，覆盖抓取、放置、双手协调；官网明示 **32,000 demonstrations / 169 h**，计分多任务通道覆盖全部 32 项；排序口径为 **平均成功率优先、平均步骤分为次**。[S01][S02][S03]
+- 官方仓库 `unitreerobotics/unibot_submission` 最新公开提交为 2026-08-21 的 v2，支持 observation-based frame skipping stacking、评测端图像缩放与新的图像序列化。[S06][S07]
+- 观测为 4 路 RGB、双臂关节、双臂 EE pose、夹爪、lower_body 与语言；动作空间 `joint` / `ee` **二选一**；支持 `obs_delta_indices`、`image_resize`、`action_chunk_size` 与 `token`。协议是 WebSocket + msgpack/NumPy，不是 REST/gRPC。[S06][S07]
+- 评测在 N 台真机上运行，必须暴露 **8765…8765+N−1** 连续端口；共享后端必须自行实现并发调度、每端口历史与 `reset` 隔离；每步 `get_action` 时延、波动及动作规律性会被记录。[S06][S07]
+- 单次最长 180 秒与“超时仍按部分进度计步骤分”仅在手册导出镜像中出现，官方仓库没有对应 timeout 常量，实施时按“未知上限 + 步骤分保底”双保险处理。[S10]
 
-| 瓶颈 | 机制 | 对应灵感词 |
+### 0.3 32 项任务清单与难度
+
+来源为官网 `tasks_v2/<slug>/info.json` 的逐任务元数据；检索日期 2026-12-13。[S05]
+
+| ID | 任务 | 难度 | ID | 任务 | 难度 |
+|---|---|---|---|---|---|
+| T01 | HangCup（挂杯子） | 容易 | T17 | OrganizeStationery（整理文具） | 容易 |
+| T02 | FruitCollection（水果收集） | 容易 | T18 | PackBag（收拾书包） | 中等 |
+| T03 | PackDoll（装娃娃） | 容易 | T19 | ZipUp（拉上拉链） | 中等 |
+| T04 | FruitSorting（水果分类） | 容易 | T20 | PaperCupStacking（纸杯堆叠） | 容易 |
+| T05 | DisconnectEthernet（拔网线） | 困难 | T21 | ArrangePlates（餐盘排列） | 容易 |
+| T06 | ColorArrangement（颜色排列） | 容易 | T22 | SpellRobot（字母拼写） | 中等 |
+| T07 | PlacePhotoFrame（摆放相框） | 中等 | T23 | StorePaddle（球拍收纳） | 中等 |
+| T08 | OrganizeBookshelf（整理书架） | 容易 | T24 | ConveyorSorting（传送带分拣） | 中等 |
+| T09 | ToolboxStorage（工具箱收纳） | 困难 | T25 | StoreCups（整理纸杯） | 容易 |
+| T10 | PlugCharger（插插头） | 困难 | T26 | PlugInEthernet（插网线） | 中等 |
+| T11 | PickOutBatteries（挑出电池） | 中等 | T27 | StackBowls（碗具堆叠） | 容易 |
+| T12 | Unlock（开锁） | 困难 | T28 | StoreEarphones（装耳机） | 困难 |
+| T13 | ArrangeTestTubes（整理试管） | 容易 | T29 | PackPhone（装手机） | 困难 |
+| T14 | PourOutMedicine（倒出药品） | 困难 | T30 | RemovePinnedNote（移除固定便签） | 中等 |
+| T15 | OrganizeTools（整理工具） | 中等 | T31 | OrganizePencilCase（整理文具袋） | 中等 |
+| T16 | FoldTowel（叠毛巾） | 困难 | T32 | SyringeWaterTransfer（针管转移液体） | 中等 |
+
+### 0.4 真正可核实的竞品画像
+
+公开材料只能支持“候选技术路线”，不能支持“真实 UniBot 头部名次”。目前最接近真实落地证据的是 **LingBot-VLA 2.0 UniBot LoRA**：Qwen3-VL-4B + action expert，在官方 32 个 G1_Dex1 数据集上训练，单张 RTX 4090、10K steps、joint 相对增量、50-step chunk 约 0.35 s；其竞赛封装仓库当前不可访问。[S24] 官方 UnifoLM-WLA-1.0 是 6B、约 2500 h、64 任务，但未公开其真实榜单成绩。[S25]
+
+| 公开路线 | 可借鉴做法 | 到 UniBot 的缺口 |
 |---|---|---|
-| ⑮ 碰撞/接触风险 | 桌面杂乱、双臂+夹持物扫掠体积大；接触密集任务（插拔、开瓶、解锁）需要接近目标，不能把所有物体都当障碍；官方未公开碰撞惩罚，过度保守会直接损失成功率 | 碰撞避免 × 实例分割 |
-| ⑯ 实例/遮挡/ grounding | 4 路 RGB 无显式深度；目标被遮挡、同类干扰物、未见物品替换时，VLA 容易抓错/放错；高方差任务（Hang the Cup、Place Photo Frames、Organize Stationery）需要持续的目标身份与 3D 位置 | 实例分割 |
-| ⑰ 人扰/物体位移 | 每任务 2/10 次人为干扰；目标被移动后旧 action chunk 失效；人手进入 workspace 需要停/退/等待；恢复若不计预算会拉长步骤、拉低步骤分 | 抗干扰 × 碰撞避免 |
+| LingBot-VLA 2.0 LoRA | 4B VLM + action expert、官方 32 任务 LoRA、相对增量 joint、50-step chunk | 未公开检索、位姿、失败恢复与多端口实现 |
+| GR00T N1.5 | 绝对关节空间 humanoid head、diffusion action、FLARE 未来潜表征 | 需 G1+Dex1 后训练；官方榜无真实名次 [S27] |
+| DreamZero | 视频世界模型、异步流式执行、chunk 平滑 | 14B 视频扩散成本高；公开成绩不是 UniBot 成绩 [S28] |
+| Wall-OSS-0.5 | 多本体 co-training、离散/连续动作联合梯度 | 4B+ 且需本体适配；无 UniBot 证据 [S29] |
+| MolmoAct2 | flow action expert、KV bridge、异步/批量 chunk | 开箱支持的是其他本体，不能把占位榜名称当参赛证据 [S26] |
 
-**U14 复盘**：I17/I18/I19 解决“训练什么/怎么生成/在哪算”，但没有正面处理“执行中被扰动怎么办”。本轮把 U14 的三条线保留为**训练与服务底座**，新增一层**运行时 G-CARE**；G-CARE 的日志又反哺 I17 的干扰轴、I18 的人扰/位移场景、I19 的风险触发升级。这样不是推倒重来，而是把 v14 的“离线优势”兑现到“在线五轴”。
+---
 
-**为什么不是“再加一个更大的 VLA”**：F19 显示 top-8 已经 0.5B–7B，最佳单模型 29.7%，oracle 33.96%；瓶颈不是平均能力，而是长尾/高方差/扰动。F22–F24 显示训练-free 的几何盾、分割图、事件恢复能在不重训大模型的情况下拿到显著增益；这比再堆一个 6B 模型更符合“单模型 + 三端口 + 180s”的约束。
+## 1. 头部瓶颈的真实改写
+
+| 瓶颈 | 证据与机制 | 本轮攻击点 |
+|---|---|---|
+| ㉔ 把占位榜当真实水平线 | 官网真实榜未发布；占位 29.7% 的生成属性明示 | 竞品分析只做“可复核证据矩阵”，不以占位数字做资源分配依据 |
+| ㉕ 泛化失败没有统一语言 | 32 任务 × 5 泛化轴混在一起，失败无法归因 | I29 失败图谱：按感知/位姿/接触/技能/规划/接口拆原子失败 |
+| ㉖ 检索命中率不等于闭环有效 | 负面研究显示三种检索表示差异不显著，offline exact-task 87.2% 而 on-policy 仅 51.8%，随机检索也能拿 26.0% [S17] | I30 强制 no-retrieval/random/oracle 四基线；只认可 on-policy 成功率/步骤分 |
+| ㉗ 完整 6D 管线与评测输入不闭合 | FoundationPose、SAM-6D、FreeZe 等强方法都依赖 RGB-D 与 CAD；UniBot 接口只有 4 路 RGB，且未见物品无 CAD；对称物姿态还天然多解 [S12][S13][S14] | I31 不做伪精确 metric 6D；做 symmetry-aware 6D **belief**，对目标分布做鲁棒规划 |
+| ㉘ 单模型与多端口工程容易被忽略 | 单模型需覆盖 32 任务；N 个连续端口共享后端还可能串状态；每步时延与动作规律性会被记录 [S06][S07] | 全局只读索引 + 每端口独立 session；检索只是同一策略的条件输入，不做模型拼盘 |
+| ㉙ 原始轨迹检索会放大分布偏移 | 直接复制旧轨迹遇到位置/干扰物/人为变化即失效 | I30 检索“阶段级结构化卡片”，只把原型当候选；由 MBTO 物理筛选并由触觉闭环纠正 |
 
 ---
 
 ## 2. 三个灵感词的映射
 
-### 2.1 「碰撞避免」→ I20 STEREO-SHIELD：目标感知的全身+夹持物盾
+### 2.1 「竞品分析」→ 从“谁分数高”转为“哪些失败机制值得补”
 
-**直觉**：碰撞避免在桌面操作里不是“离所有东西越远越好”。插网线必须靠近插座，开瓶必须夹住瓶盖，叠杯子必须让杯口接触；如果把目标/容器也当障碍，盾会把任务本身屏蔽。正确做法是：**用 I21 把物体分成 target / receptacle / distractor / human / robot**，只对 distractor/human 设 keep-out，target/receptacle 允许接近（甚至给负 margin）；对机器人自身用 URDF 全臂胶囊 + 夹持物椭球，而不是只护 EE。
+公开竞品分析必须同时记录：输入模态、动作空间、是否需要 CAD/深度、训练数据、时延/抖动、失败类型、证据等级。不能把 teaser 名称当真实队伍，也不能把 LIBERO/GM-100 分数外推为 UniBot 分数。真正可移植的产物不是排行榜截图，而是三张表：
 
-**与现有方案差异**：
-- I9 只做 EE 软避让；I12 只做关节限位/硬安全；I20 把保护范围扩到**前臂/腕/夹持物**，并把“障碍”从几何点云升级为**语义实例**。
-- VLPSA/WBAG/Multi-Link 多在仿真或外部深度/LiDAR 上验证；I20 直接用官方**已标定头双目**（60mm 基线）+ 腕相机 + G1-D URDF，不需要额外传感器。
-- 不是硬 CBF 一票否决；采用**先 rerank、再 QP 投影、最后保守退避**的三级策略，避免 QP 不可行时执行 nominal（Multi-Link 的已知弱点）。
+1. **适配矩阵**：FoundationPose 等 6D 方法因缺 CAD/深度而不适配；GR00T 的 joint head、LingBot 的 chunk/相对增量、AWARE 的 training-free 注入可适配。[S12][S24][S27][S16]
+2. **失败原子表**：借鉴 RoboFailAtlas 的“失败类型→恢复动作”思路，把 UniBot 失败标成可检索资产；该工作报告 124,354 条失败轨迹、36 类失败、失败引导 demo 在仿真提高 16.7%、纠正性 demo 真机提高 8.9%。这些数字只证明方法方向，不外推为 UniBot 增益。[S20]
+3. **证据—决策账本**：每项方案必须写清“来源链接、检索日期、可迁移机制、不可迁移条件、进入哪个实验门”。
 
-**技术可行性**：头双目 480×640 可跑 SGBM/轻量立体匹配（10–30ms GPU，30–60ms CPU）；5 个臂椭球 + 1 个夹持物椭球 + ≤10 个障碍，8 步 chunk 的碰撞检查 <1ms CPU；G1-D URDF/标定已开源；不需要训练。目标排除依赖 I21 的实例标签；I21 不可用时退化为“只护人体+已知静态障碍”，仍可用。
+### 2.2 「6D 位姿估计」→ 对称感知的 6D 信念，不是无条件上 6D 大模型
 
-### 2.2 「实例分割」→ I21 INSTANCE-GRAPH：4 视角米制实例图
+完整 FoundationPose/SAM-6D/FreeZe 路线要求深度与 CAD，评测端不满足，且它们对对称物体有限制。[S12][S13][S14] 本轮把 6D 降为**目标表示层**：
 
-**直觉**：VLA 的视觉编码器很强，但它输出的是 token，不是“桌面上有哪几个物体、每个在哪里、哪个被移动了”。实例图补的正是这层**对象级、带 ID、带 3D、带状态**的表示：目标被移动后，图里同一个 track ID 的 3D 位置变了，I22 才能判断“是目标位移，不是遮挡/消失”；碰撞盾也才能知道“这个杯子是目标，不能挡；旁边那个瓶子是干扰物，要挡”。
+- 输出对象位姿在 `SE(3)` 上的分布 `b(T)`，而不是一个看似精确的点；
+- 对杯、碗、盘等对称物使用对称商空间 `SE(3)/G_obj`，只比较物理可区分的旋转；
+- 由 4 路 RGB、EE/关节状态与阶段先验产生分布；没有可靠深度/CAD时扩大不确定度；
+- I28 的目标点估计升级成**目标信念集合**，I25 对分布样本做期望代价 + CVaR 风险项，而非对错误点位姿死磕。
 
-**与现有方案差异**：
-- 不是每步跑 SAM3/大分割模型；采用**关键帧分割 + 轻量跟踪 + 离线蒸馏头**。关键帧在 reset、I22 触发、每 N 步/大视觉变化时跑；平时用跟踪和蒸馏头。
-- 不是单视图 mask；用 head stereo 做米制深度、wrist 做近场/遮挡补位，4 视角融合成 3D 实例；用 3D IoU/质心/embedding 关联，减少 ID switch。
-- 不是通用场景图；只建**任务相关桌面子图**（target/receptacle/distractor/human/robot），节点带语言标签与 affordance，直接服务 I20/I22/I17/I18。
-- 单模型合规：默认把实例头**蒸馏进提交的 VLA**（同一 checkpoint 的辅助头）；外部 SAM 只做离线标注/调试，不进计分推理。
+因此本轮主张的是“对目标不确定性的结构化处理”，不是宣称在 RGB-only 条件下达到 FoundationPose 级别的 6D 精度。
 
-**技术可行性**：Clutt3R-Seg 证明 4 视角稀疏 3D 实例分割在重杂乱下 AP@25 61.66；TRACKGRAPH 证明图像空间跟踪可在线维护 3D 场景图；官方数据 33,276 eps 可抽关键帧做蒸馏；腕相机有 hand-eye 标定（RMS 1.3–1.6px），近场 3D 可用；蒸馏头 2 层 transformer + mask head，推理 <5ms。
+### 2.3 「检索增强生成」→ 结构化阶段检索，不是塞几段文本进 prompt
 
-### 2.3 「抗干扰」→ I22 INTERFERENCE-SUPERVISOR：事件驱动恢复，而不是失败重试
-
-**直觉**：人在旁边把杯子挪走时，VLA 的下一个 chunk 还在按旧位置执行；等它发现失败再重试，已经浪费了时间/步骤，甚至撞到人。正确的做法是**在执行中监测事件**：实例图里目标 3D 位置突变、人的 mask 进入 workspace、容器状态变了、动作块预测与观测偏差变大 → 立即停/退，重感知，判断“目标还在不在/人手是否挡路/容器是否关上”，再选择等待、重定位、重抓、最小恢复或放弃。恢复必须有预算：每 episode ≤2 次、额外步骤 ≤20%，否则步骤分被吃光。
-
-**与现有方案差异**：
-- TRIP 用 agent 写 tripwire + 外部 VLM；CoRe 用反事实想象 + 物理恢复；VLA-Corrector 用视觉动力学监测；DiMuRe 用诊断+多级恢复。I22 把它们的**触发信号统一到实例图 diff + 碰撞风险 + chunk 偏差**，恢复动作优先用**同一个 VLA + 脚本化原语**，不引入第二个策略模型。
-- 不是“遇到干扰就重规划”：先区分四类事件（空间阻挡/物体位移/任务状态/感知干扰），不同事件用不同恢复原语；人手优先 wait/retreat，物体位移优先 re-ground/re-approach，容器状态优先 restore，执行漂移优先 truncate+replan。
-- 不是“安全第一”：以**成功率/步骤分**为门，恢复预算与最小恢复（CoRe 的 probe 思想）保护步骤分；碰撞盾只在风险与任务失败相关时介入。
-
-**技术可行性**：事件检测用 I21 track diff + I20 risk + 轻量视觉偏差（预测特征 vs 实际特征的余弦/马氏距离）；状态机是程序，CPU <5ms；恢复原语是脚本/同一 VLA 的 corrective prompt；tier 2 大模型只在事件升级时调用，符合 I19 的 ≤10% 升级率。TRIP/CoRe/VLA-Corrector 的增益证明方向可行；官方 debug probe 可做真机锚点。
-
-### 2.4 与 I17/I18/I19 的咬合
-
-- **I17+**：新增“碰撞/杂乱风险”轴（I20 离线回放的风险分数）与“干扰/恢复”轴（I22 日志的事件类型/恢复结果）；用 I21 的实例标签替代 DINOv2/检测器代理，轴标注更准；DRO 组从 32+5B 扩到 32+5B+2B，仍可控。
-- **I18+**：新增反事实算子 `T_hum`（SMPL 人手/人进入 workspace）、`T_move`（目标/容器位移）、`T_state`（抽屉/容器开合）、`T_collide`（干扰物靠近手臂）；用 I20 风险分数筛选“碰撞相关”样本；用 I21 mask 做资产分割/real2sim。
-- **I19+**：tier 0 加入 I20（CPU，≤1ms）；tier 1 加入 I21 蒸馏头 + I22 事件检测；tier 2 的升级触发从“熵/OOD”扩展为“I22 事件/碰撞风险”；tier 3 WMA-0 可验证恢复后的未来。这样 I19 的算力分配有了**语义触发**，不再只是不确定性阈值。
+- AWARE 在 LIBERO-Long 报告 +7.6pp、真机报告 +4–8pp、每环境步约 +2.6 ms；ReCAP 报告 PushT 未见目标角 34.9% 对 6.0%；StellaVLA 把单条示范离线结构化且推理不增加时延。[S16][S18][S19]
+- 但负面证据同样强：random retrieval 不是零基线，三种检索表示的 on-policy 差异不显著，检索相似度与成功率可能脱节。[S17]
+- 所以 I30 检索的不是完整旧轨迹，而是带阶段、接触、后果、失败类型与恢复动作的 **demonstration card**；检索结果同时进入学生适配器与 MBTO 热启动，最终由真机闭环裁决。
 
 ---
 
-## 3. 形式化草图（U15 三个核心新概念）
+## 3. 三条线如何嵌回 U16，而不是另起炉灶
 
-### 3.1 目标感知碰撞盾（I20）
+### 3.1 I29 竞品证据矩阵 + 失败图谱 CFFA
 
-- 关节/EE 状态 q_t；FK 得第 k 个受护几何（gripper/wrist/forearm/夹持物）的位置 p_k(q_t)、半径 r_k。
-- 实例图给障碍集合 `H_t = {o ∈ O_t | label(o) ∈ {distractor, human, unknown_hazard}}`；target/receptacle 不进 H（或 margin 为负/零）；grasped 物体进“自车”集合，不与自己碰撞。
-- 障碍用椭球 (c_o, Q_o) 或胶囊；屏障 `h_{ko}(q) = ||p_k(q) − c_o||² − (r_k + r_o + δ)²`（椭球用二次型）。
-- chunk 安全：`min_{t=1..H} min_{k,o} h_{ko}(q_t(a)) ≥ 0`。
-- 三级动作选择：
-  1. **Rerank**：若 VLA 可采样 K 个 chunk 或可小幅扰动，选 `score(a)=log p(a|x) − λ_c Σ_t max(0,−h_min(a,t)) − λ_s smooth(a)`；
-  2. **QP 投影**：`a* = argmin ||a−a_nom||²_W s.t. h(q_t(a)) ≥ 0`；EE 空间小 QP，joint 空间用 FK/IK；
-  3. **保守退避**：QP 不可行 → 最大 margin 的慢速退避/停，并给 I22 发风险事件；不执行 nominal。
-- 风险分数 `R_c = max(0, −min h) + α·max(0, −min TTC)`；用于 I22 触发与 I17 轴标签。
-- 正确性：精确模型/状态/可行 QP 下 CBF 前向不变；部署用估计障碍与 sample-and-hold，只报告**经验 safe success**，不宣称连续时间保证；margin δ 吸收深度噪声。
+- **产出 A：Evidence Matrix**：模型/数据/接口/延迟/失败/可迁移性六轴，逐条带 URL 与日期。
+- **产出 B：Failure Atlas**：对官方训练轨迹与开发期闭环日志标注原子失败，如 `pose_ambiguous`、`wrong_object`、`grasp_miss`、`contact_slip`、`bimanual_desync`、`plan_infeasible`、`timeout`、`jitter`。
+- **产出 C：Recovery Bank**：失败原子 → 可检索的纠正片段/重规划策略；是后续检索的“负样本路由”。
 
-### 3.2 4 视角米制实例图（I21）
+### 3.2 I30 结构化阶段检索增强 SERA
 
-- 图 `G_t=(V_t,E_t)`；节点 `v=(id, M, p, Σ, e, l, state, conf)`：mask、3D 质心/协方差、embedding、语言标签、状态（static/moved/occluded/grasped/missing）、置信度。
-- 边：空间关系（on/in/near/left-of/occludes）、时序对应、语言指代。
-- 关键帧：SAM2/SAM3/EfficientSAM 出 class-agnostic masks；head stereo 出深度，wrist 用 hand-eye 补近场；mask→3D 点云→椭球/box；多视角用 3D IoU/质心/embedding 融合；跟踪用 Hungarian（3D 距离+mask IoU+embedding）。
-- 语言 grounding：`s(v|l)=cos(e_v,e_l)+λ_s·prior_spatial(v,l)`；目标取 top-1 且 conf 过阈值；VLA 注意力可作为 target 先验（F22 attention-guided）。
-- 状态检测：`moved` if `||p_t−p_ref||>ε_p` or `||R_t−R_ref||>ε_R`；`missing` if 无匹配且不在遮挡；`occluded` if mask 缺失但最后位置被遮挡；`human` 由 person 类/人体先验。
-- 蒸馏头：VLA 视觉 token → 16 query → mask/embedding；损失 `L = L_mask(Dice+BCE)+λ_t L_track+λ_l L_lang-contrast`；教师为离线 SAM+3D 融合；推理时同一 VLA 出实例，避免第二模型。
-- 复杂度：关键帧 80–150ms（GPU），跟踪 10–20ms，蒸馏头 <5ms；关键帧只在 reset/触发/每 N 步跑。
+- 把 33,276 个 episode 按评分点和时序变化切成阶段，生成卡片 `c=(task,stage,language,visual,state,contact,pose_belief,action_prototypes,outcome,failure)`。
+- 查询由指令、当前图像、EE/关节状态、白化残差、地形与 ACOG 不确定度组成；检索只提供**阶段先验**。
+- 学生策略通过一个小型 cross-attention adapter 注入 top-K 卡片；MBTO 把卡片动作原型变成候选轨迹热启动；二者都失败时回退 U16 学生提案与反应式安全层。
+- 检索相似度不被当作成功置信度；ACOG 仍只看校准分数/OOD。
 
-### 3.3 事件驱动干扰监督（I22）
+### 3.3 I31 对称感知 6D 位姿信念 SP6B
 
-- 事件 `e ∈ {E_spatial, E_object, E_task, E_percept, E_drift}`：人手/人体进入路径；目标/容器 3D 位移/缺失；抽屉/容器开合；人在视野内但不挡路；chunk 预测-实际视觉偏差/关节跟踪误差。
-- 状态机：`NORMAL → SUSPECT → HOLD → DIAGNOSE → RECOVER → VERIFY → NORMAL`；超时/低置信 → `ESCALATE`（tier 2）或 `ABORT`（安全停）。
-- 触发：`trigger(e) = 1[conf(e)>τ_e ∧ U(recover|b)>U(wait|b)+τ_u]`；`U(s|b)=P(success|b,s)−λ_step·E[extra steps|s]−λ_risk·R_collision(s)`；滞回（连续 2 次）避免抖动。
-- 恢复原语：wait/retreat（人）、re-ground/re-approach（目标位移）、restore（最小恢复，CoRe probe）、re-grasp（滑落）、re-open/close（容器状态）、truncate+replan（chunk 过期）、abort（不可恢复）。
-- 预算：每 episode ≤2 次干预、额外步骤 ≤20%、单次恢复 ≤10s；优先成功，但步骤分不降。
-- 学习：日志 `(event, belief, primitive, outcome, steps)` 进 I17 的干扰轴/I18 的恢复数据；event 分类器可用逻辑回归/GBM（<1ms），不是策略模型。
+- 从对象检测/分割、类别级几何先验、腕/高位相机一致性、接触事件与 EE 相对状态形成 `b(T)`；训练时用少量人工 2D/关键点标注、跨视角一致性、已知类别 CAD 合成与对称性数据增强。
+- 输出包括位姿均值、对称商空间协方差、置信度与“位姿不可用”状态。
+- I28 从 `g=(o,T*,constraints)` 升级为 `g=(o,b(T*),constraints)`；I25 用分布鲁棒代价规划。
+- 评测端无深度/CAD时走类别先验 + 视觉匹配的低成本路径；置信度不足则扩大信念集合，而非输出伪精确姿态。
+
+### 3.4 I32 检索原型 × 模型规划闭环 RPP
+
+- 候选集：`Q_student`、top-K `Q_retrieved`、任务空间几何种子 `Q_geom`；统一交给 I25 的 MBTO，在同一 `π`、碰撞世界与安全约束下优化。
+- 选择依据是物理可行性 + 鲁棒任务代价 + 小权重检索先验，不是相似度最高者。
+- 接触期仍回 I9/触觉反射；MBTO 只优化自由空间，避免沿用 U16 R74。
+- 这是 U16 的“plan with π”新增“retrieve before plan”，不是另训一个世界模型；世界模型先列为可选 I32-B，证据不足时不进首版。
 
 ---
 
-## 4. 数据/工程洞察（U15 追加）
+## 4. 数据与训练策略
 
-- **标定即传感器**：官方头双目 60.11mm 基线、fx≈273、已 rectified；这足以在 0.3–1.5m 桌面范围做厘米级深度。不要额外买深度相机；把标定误差（重投影 0.18–0.21px）写进 margin。
-- **腕相机是近场补位，不是深度源**：wrist k1≈−0.4 畸变强，先 undistort；用 hand-eye 变到 base；近场用 mask 尺寸/夹持物几何，不用单目深度硬估。
-- **目标/容器必须排除**：这是 I20 与一般避障的最大区别；没有 I21 的语义，盾会把插网线/开瓶当碰撞而阻止。默认 target/receptacle margin=0，distractor/human margin=2–5cm。
-- **chunk 开环是扰动放大器**：8 步 chunk 内不重规划；I22 的“截断+重规划”比“等 chunk 执行完”更省时间；但截断太频繁会增加步骤，需预算/滞回。
-- **单模型合规**：I20 是几何/控制，不是模型；I22 是程序/脚本 + 同一 VLA 的 corrective prompt；I21 默认蒸馏进同一 checkpoint，外部 SAM 只离线。计分推理不调用第二个策略模型。
-- **官方计分不含 safe success**：不能只报碰撞率；所有门以成功率/步骤分为主，safe success 作为辅助。若碰撞与任务失败无关，盾应默认放行。
-- **人扰协议要自建**：官方只给“如临时改变物品位置”，没有标准轨迹；用 debug probe 脚本化 3 类：目标位移 10–30cm、人手进入路径 2–5s、容器被关上/打开；每类 ≥20 次。
+### 4.1 官方数据索引
+
+- 32 个官方子集全量本地索引；保存 LeRobot v3.0 schema、任务元数据、评分点、episode/frame/action 对齐。
+- 评测键名与训练键名不一致：官方数据用 `head_stereo_left/right`，评测用 `cam_left_high/right_high`，且分辨率方向与帧率约束不同；必须建立显式 adapter，不能凭变量名直连。[S07][S08]
+- 官方数据未提供独立 validation split；本轮自建 episode 级 train/val/test，并按背景、物体实例与连续录制片段分组，防止相邻帧泄漏。
+
+### 4.2 阶段卡片生成
+
+1. 用官方 `score_steps` 和动作/接触变化做半监督 change-point，得到“接近→抓住→移动→对准→放置→完成”等阶段；
+2. 每张卡片只保留短时序动作原型，不保存跨 episode 的隐式状态；
+3. 正卡片标记成功阶段，负卡片标记失败原子与恢复结果；
+4. 训练/验证按原始 episode 隔离，检索索引可共享编码器但不能共享验证卡片。
+
+### 4.3 训练配方
+
+- 冻结 U16 轻量 VLA 主干；训练检索适配器（约 5–20M 参数）与轻量 pose-belief 头；
+- 正样本为当前阶段真正成功的后继动作，hard negatives 为同任务但不同物体/背景/失败原子的卡片；
+- 用 MBTO 修复后的轨迹做“规划即教师”，同时把原始学生轨迹保留作对照；
+- 6D 头训练采用类别级与对称商空间标注；已知类别可用 CAD 辅助训练，未见物品必须依赖类别/几何先验或降级，不把 CAD 依赖偷渡到评测端。
 
 ---
 
-## 5. 本轮最大风险（一句话）
+## 5. 接口工程
 
-**把“安全”当成了目标而不是“安全成功”：I20 的过度保守或 I22 的误触发会在接触密集任务上直接压低成功率、在恢复上拉长步骤，而官方计分只看成功率/步骤分——必须以 debug probe 的 Δsuccess、step score 和 false-trigger 率为一票否决，碰撞率只做辅助指标。**
+- **不改评测契约**：不新增 `metadata` 字段，不改 `joint/ee` 二选一，不改变 action shape；检索索引与位姿模块都在 `get_action` 服务内部。
+- **全局只读、session 私有**：模型权重与 ANN 索引全局共享；历史帧、阶段状态、恢复记忆按端口/episode 隔离，`reset` 强制清空。
+- **时延分级**：视觉/语言编码与阶段切分异步预取；ANN top-K 在 5–20 ms 内完成；pose belief 2–5 Hz 更新；MBTO 有硬 deadline。任一模块超时立即走无检索/宽信念降级，不阻塞主循环。
+- **规律性监控**：记录每步时延、p99、动作统计、跨端口 checksum；禁止用全局 episode cache 换命中率。
+- **规则待确认**：外部只读索引是否被允许、是否算“单模型”的一部分、预训练/演示数据边界，公开规则未完全明确；实施前向 `challenge_support@unitree.com` 书面确认。默认解释是：同一个策略网络 + 不含可学习参数的只读记忆，不做 per-task 模型拼接。
+
+---
+
+## 6. 本轮实验原则
+
+1. **先做因果基线**：no-retrieval、random-retrieval、exact-task-only、structured-retrieval、oracle-expert 五组同权重闭环比较。
+2. **检索质量不用离线命中率自证**：必须报告 on-policy 成功率、步骤分、失败类型分布、完成时间；random retrieval 是强制基线。[S17]
+3. **位姿分已知/对称/未见物体**：同时报 metric error、对称等价误差、置信度校准、oracle-pose 与 estimated-pose 的成功率差距。
+4. **泛化按五轴报告**：位置/干扰物/背景/未见物品/人为干扰分别给出，不只报均值。
+5. **接口压力单独设门**：N 端口并发、reset 隔离、时延抖动、token、action shape 与 action chunk 顺序全部纳入回归。
+6. **不伪造实验结果**：本轮只完成联网事实核验与方案预注册；真实实验数字留待有数据/真机后填写，未通过门不得进入提交配置。
+
+---
+
+## 7. 本轮最大风险
+
+**R79：检索的离线相关性与闭环有效性脱节。** 负面研究已证明 random retrieval 在 LIBERO 仍可得到 26.0%，三类检索表示的差异不显著，offline exact-task 87.2% 与 on-policy 51.8% 明显脱节。[S17] 若 I30 只优化卡片召回/NDCG，可能得到“检索很准、真机不涨”的伪创新；而 UniBot 的位置、干扰物、背景、未见物品、人为干扰五轴恰好会破坏旧卡片的前提。缓解：强制 random/no-retrieval 基线、闭环失败原子作为硬负样本、只把检索当候选而非置信度、所有收益必须经 on-policy 门；失败则整条 SERA/RPP 退回 U16。
+
+次级风险是 I31 的伪精确位姿：RGB-only、无 CAD、对称物会同时造成分布偏置与多解错误；因此 SP6B 必须输出可校准信念并在低置信时扩大不确定性，不能把 metric 6D 当作新增成功率来源。
+
+---
+
+## 8. 本轮最值得押注
+
+**I30 SERA + I31 SP6B**：前者把 33,276 条官方演示变成“阶段级失败/恢复先验”，后者把目标从伪精确 6D 点估计改为对称感知的位姿信念；二者共同接入 U16 MBTO，是最有可能在不堆模型规模、不改变官方 API 的前提下同时提高未见泛化与接触任务步骤分的组合。
 <!-- IDEA:END -->
