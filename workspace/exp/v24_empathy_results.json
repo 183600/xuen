@@ -1,0 +1,121 @@
+{
+  "experiment_a_eci": {
+    "p_sys=0.05": {
+      "physical": {
+        "score": 0.9929,
+        "time_s": 1.8766,
+        "knocks_per_ep": 1.2365,
+        "detected_err_frac": 0.0,
+        "fp_per_sample": 0.0,
+        "escalations_per_ep": 0.284
+      },
+      "eci_resample": {
+        "score": 0.9495,
+        "time_s": 1.6603,
+        "knocks_per_ep": 1.2557,
+        "detected_err_frac": 0.9571,
+        "fp_per_sample": 0.0249,
+        "escalations_per_ep": 0.0
+      },
+      "eci_escalate": {
+        "score": 0.9926,
+        "time_s": 1.6459,
+        "knocks_per_ep": 0.2042,
+        "detected_err_frac": 0.9584,
+        "fp_per_sample": 0.031,
+        "escalations_per_ep": 0.3266
+      }
+    },
+    "p_sys=0.15": {
+      "physical": {
+        "score": 0.9749,
+        "time_s": 2.5456,
+        "knocks_per_ep": 2.4053,
+        "detected_err_frac": 0.0,
+        "fp_per_sample": 0.0,
+        "escalations_per_ep": 0.6859
+      },
+      "eci_resample": {
+        "score": 0.8457,
+        "time_s": 2.3577,
+        "knocks_per_ep": 3.754,
+        "detected_err_frac": 0.9599,
+        "fp_per_sample": 0.015,
+        "escalations_per_ep": 0.0
+      },
+      "eci_escalate": {
+        "score": 0.9762,
+        "time_s": 2.0868,
+        "knocks_per_ep": 0.5447,
+        "detected_err_frac": 0.9578,
+        "fp_per_sample": 0.0242,
+        "escalations_per_ep": 0.7175
+      }
+    },
+    "p_sys=0.3": {
+      "physical": {
+        "score": 0.9544,
+        "time_s": 3.4793,
+        "knocks_per_ep": 3.9764,
+        "detected_err_frac": 0.0,
+        "fp_per_sample": 0.0,
+        "escalations_per_ep": 1.2631
+      },
+      "eci_resample": {
+        "score": 0.7027,
+        "time_s": 3.3163,
+        "knocks_per_ep": 7.1959,
+        "detected_err_frac": 0.9594,
+        "fp_per_sample": 0.0088,
+        "escalations_per_ep": 0.0
+      },
+      "eci_escalate": {
+        "score": 0.9548,
+        "time_s": 2.7267,
+        "knocks_per_ep": 1.0149,
+        "detected_err_frac": 0.9598,
+        "fp_per_sample": 0.0203,
+        "escalations_per_ep": 1.2924
+      }
+    }
+  },
+  "experiment_b_eim": {
+    "iid_outcome_dist": {
+      "none": 0.4286,
+      "cable": 0.2857,
+      "port": 0.2857
+    },
+    "tom_outcome_after_cable": {
+      "none": 0.4286,
+      "cable": 0.0,
+      "port": 0.5714
+    },
+    "tom_outcome_after_port": {
+      "none": 0.4286,
+      "cable": 0.5714,
+      "port": 0.0
+    },
+    "by_plan_deviation": {
+      "eps=0.0": {
+        "n_first_event": 28032,
+        "n_with_followup": 16016,
+        "acc_iid_followup": 0.5055,
+        "acc_tom_followup": 1.0,
+        "brier_iid": 0.2177,
+        "brier_tom": 0.1633,
+        "logloss_iid": 1.8794,
+        "logloss_tom": 1.3659
+      },
+      "eps=0.2": {
+        "n_first_event": 27959,
+        "n_with_followup": 16411,
+        "acc_iid_followup": 0.5041,
+        "acc_tom_followup": 0.8908,
+        "brier_iid": 0.2191,
+        "brier_tom": 0.184,
+        "logloss_iid": 1.8885,
+        "logloss_tom": 1.6082
+      }
+    }
+  }
+}
