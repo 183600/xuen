@@ -1,0 +1,52 @@
+{
+  "head_only": {
+    "assoc_acc_pct": 83.17,
+    "mean_mm": 10.7,
+    "p90_mm": 33.97,
+    "gross_gt10mm_pct": 25.05,
+    "succ_lt5mm_pct": 41.4
+  },
+  "wrist_only": {
+    "assoc_acc_pct": 97.53,
+    "mean_mm": 7.81,
+    "p90_mm": 18.39,
+    "gross_gt10mm_pct": 28.22,
+    "succ_lt5mm_pct": 51.2
+  },
+  "naive_ivw": {
+    "assoc_acc_pct": 93.97,
+    "mean_mm": 6.72,
+    "p90_mm": 12.42,
+    "gross_gt10mm_pct": 16.1,
+    "succ_lt5mm_pct": 58.7
+  },
+  "robust_median": {
+    "assoc_acc_pct": 88.95,
+    "mean_mm": 7.47,
+    "p90_mm": 18.89,
+    "gross_gt10mm_pct": 19.98,
+    "succ_lt5mm_pct": 59.03
+  },
+  "ours_noactive": {
+    "assoc_acc_pct": 97.75,
+    "mean_mm": 4.31,
+    "p90_mm": 6.42,
+    "gross_gt10mm_pct": 2.35,
+    "succ_lt5mm_pct": 74.9
+  },
+  "ours_active": {
+    "assoc_acc_pct": 98.92,
+    "mean_mm": 4.0,
+    "p90_mm": 6.37,
+    "gross_gt10mm_pct": 1.18,
+    "succ_lt5mm_pct": 75.52
+  }
+}
+
+-- head-aliased subset n=703 --
+  head_only      assoc 8.1% mean 33.39mm p90 40.15 succ<5 1.1%
+  wrist_only     assoc 97.3% mean 7.98mm p90 18.92 succ<5 50.8%
+  naive_ivw      assoc 67.3% mean 17.92mm p90 36.81 succ<5 6.8%
+  robust_median  assoc 38.7% mean 22.38mm p90 36.81 succ<5 5.1%
+  ours_noactive  assoc 94.7% mean 4.78mm p90 6.36 succ<5 77.2%
+  ours_active    assoc 97.3% mean 4.10mm p90 5.90 succ<5 78.9%
