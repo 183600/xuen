@@ -1,0 +1,252 @@
+{
+  "note": "toy/illustrative only; NOT a benchmark result",
+  "empirical": {
+    "h1_type_counts": {
+      "M": 25,
+      "O": 2,
+      "R": 3,
+      "N": 2
+    },
+    "h4_type_counts": {
+      "M": 21,
+      "R": 8,
+      "O": 1,
+      "N": 2
+    },
+    "prior_h1": {
+      "M": 0.893,
+      "R": 0.107
+    },
+    "prior_h4": {
+      "M": 0.724,
+      "R": 0.276
+    },
+    "post_completion_cue_rate": {
+      "h1": 0.062,
+      "h4": 0.219
+    },
+    "mean_last_step_weight": 0.3984
+  },
+  "params": {
+    "p_event": 0.6,
+    "q_last": 0.5,
+    "shield_eff": 0.8,
+    "shield_cost": 0.03
+  },
+  "policy_scores": {
+    "generic": {
+      "H1": {
+        "mean": 0.9711,
+        "worst_type": 0.9148,
+        "per_type": {
+          "M": 0.9778,
+          "R": 0.9148
+        }
+      },
+      "H_pooled": {
+        "mean": 0.9658,
+        "worst_type": 0.9148,
+        "per_type": {
+          "M": 0.9778,
+          "R": 0.9148
+        }
+      },
+      "H4": {
+        "mean": 0.9604,
+        "worst_type": 0.9148,
+        "per_type": {
+          "M": 0.9778,
+          "R": 0.9148
+        }
+      }
+    },
+    "always_shield": {
+      "H1": {
+        "mean": 0.9449,
+        "worst_type": 0.9202,
+        "per_type": {
+          "M": 0.9478,
+          "R": 0.9202
+        }
+      },
+      "H_pooled": {
+        "mean": 0.9425,
+        "worst_type": 0.9202,
+        "per_type": {
+          "M": 0.9478,
+          "R": 0.9202
+        }
+      },
+      "H4": {
+        "mean": 0.9402,
+        "worst_type": 0.9202,
+        "per_type": {
+          "M": 0.9478,
+          "R": 0.9202
+        }
+      }
+    },
+    "typed_oracle": {
+      "H1": {
+        "mean": 0.9869,
+        "worst_type": 0.9333,
+        "per_type": {
+          "M": 0.9934,
+          "R": 0.9333
+        }
+      },
+      "H_pooled": {
+        "mean": 0.9819,
+        "worst_type": 0.9333,
+        "per_type": {
+          "M": 0.9934,
+          "R": 0.9333
+        }
+      },
+      "H4": {
+        "mean": 0.9768,
+        "worst_type": 0.9333,
+        "per_type": {
+          "M": 0.9934,
+          "R": 0.9333
+        }
+      }
+    }
+  },
+  "personalization_curve": [
+    {
+      "accuracy": 0.5,
+      "human": "H1",
+      "mean": 0.979,
+      "worst_type": 0.924
+    },
+    {
+      "accuracy": 0.5,
+      "human": "H_pooled",
+      "mean": 0.9738,
+      "worst_type": 0.924
+    },
+    {
+      "accuracy": 0.5,
+      "human": "H4",
+      "mean": 0.9686,
+      "worst_type": 0.924
+    },
+    {
+      "accuracy": 0.7,
+      "human": "H1",
+      "mean": 0.9822,
+      "worst_type": 0.9277
+    },
+    {
+      "accuracy": 0.7,
+      "human": "H_pooled",
+      "mean": 0.977,
+      "worst_type": 0.9277
+    },
+    {
+      "accuracy": 0.7,
+      "human": "H4",
+      "mean": 0.9719,
+      "worst_type": 0.9277
+    },
+    {
+      "accuracy": 0.85,
+      "human": "H1",
+      "mean": 0.9845,
+      "worst_type": 0.9305
+    },
+    {
+      "accuracy": 0.85,
+      "human": "H_pooled",
+      "mean": 0.9794,
+      "worst_type": 0.9305
+    },
+    {
+      "accuracy": 0.85,
+      "human": "H4",
+      "mean": 0.9743,
+      "worst_type": 0.9305
+    },
+    {
+      "accuracy": 0.95,
+      "human": "H1",
+      "mean": 0.9861,
+      "worst_type": 0.9324
+    },
+    {
+      "accuracy": 0.95,
+      "human": "H_pooled",
+      "mean": 0.981,
+      "worst_type": 0.9324
+    },
+    {
+      "accuracy": 0.95,
+      "human": "H4",
+      "mean": 0.976,
+      "worst_type": 0.9324
+    },
+    {
+      "accuracy": 1.0,
+      "human": "H1",
+      "mean": 0.9869,
+      "worst_type": 0.9333
+    },
+    {
+      "accuracy": 1.0,
+      "human": "H_pooled",
+      "mean": 0.9819,
+      "worst_type": 0.9333
+    },
+    {
+      "accuracy": 1.0,
+      "human": "H4",
+      "mean": 0.9768,
+      "worst_type": 0.9333
+    }
+  ],
+  "shield_breakeven_last_weight": {
+    "cost_0.01": 0.0533,
+    "cost_0.03": 0.1445,
+    "cost_0.06": 0.2525
+  },
+  "shield_vs_reentry": {
+    "reentry_retention_at_last": 0.63,
+    "shield_retention_at_last": 0.9556,
+    "shield_wins": true
+  },
+  "certification_toy": {
+    "true_p": {
+      "M": 0.28,
+      "R": 0.1
+    },
+    "threshold": 0.15,
+    "n_per_type": 30,
+    "trials": 20000,
+    "P_aggregate_passes": 0.1487,
+    "P_type_conditional_passes": 0.0008,
+    "P_aggregate_passes_but_worst_type_fails": 0.1479,
+    "union_bound_n": {
+      "eps0.1": {
+        "delta0.1": {
+          "n_agnostic": 600,
+          "n_type_conditional": 738
+        },
+        "delta0.05": {
+          "n_agnostic": 738,
+          "n_type_conditional": 877
+        }
+      },
+      "eps0.05": {
+        "delta0.1": {
+          "n_agnostic": 2397,
+          "n_type_conditional": 2952
+        },
+        "delta0.05": {
+          "n_agnostic": 2952,
+          "n_type_conditional": 3506
+        }
+      }
+    }
+  }
+}

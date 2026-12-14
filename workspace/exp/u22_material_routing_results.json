@@ -1,0 +1,184 @@
+{
+  "tolerance_mm": 2.0,
+  "per_material": {
+    "matte_rigid": {
+      "monolithic_fail": 0.040975,
+      "monolithic_rmse": 1.0040174048754225,
+      "routed_passive_fail": 0.02128,
+      "routed_cue": {
+        "stereo": 1.0
+      }
+    },
+    "specular_metal": {
+      "monolithic_fail": 0.6526,
+      "monolithic_rmse": 5.987409204576457,
+      "routed_passive_fail": 0.38315,
+      "routed_cue": {
+        "shading_normals": 1.0
+      }
+    },
+    "transparent_glass": {
+      "monolithic_fail": 0.94756,
+      "monolithic_rmse": 10.593604250185733,
+      "routed_passive_fail": 0.29154,
+      "routed_cue": {
+        "silhouette_prior": 1.0
+      }
+    },
+    "deformable_fabric": {
+      "monolithic_fail": 0.709025,
+      "monolithic_rmse": 6.214420944171459,
+      "routed_passive_fail": 0.45103,
+      "routed_cue": {
+        "silhouette_prior": 1.0
+      }
+    }
+  },
+  "router_confusion_fail": {
+    "matte_rigid": 0.034,
+    "specular_metal": 0.4112,
+    "transparent_glass": 0.3244,
+    "deformable_fabric": 0.4643
+  },
+  "portfolio_last_step_score": {
+    "monolithic": 0.1805,
+    "routed_oracle_material": 0.2959,
+    "routed_predicted_material": 0.2868
+  },
+  "probe_voi_lam0.04": {
+    "matte_rigid": [
+      [
+        0.1,
+        0.0009,
+        0.016,
+        false
+      ],
+      [
+        0.2,
+        0.0017,
+        0.016,
+        false
+      ],
+      [
+        0.25,
+        0.0021,
+        0.016,
+        false
+      ],
+      [
+        0.4,
+        0.0034,
+        0.016,
+        false
+      ],
+      [
+        0.5,
+        0.0043,
+        0.016,
+        false
+      ]
+    ],
+    "specular_metal": [
+      [
+        0.1,
+        0.0326,
+        0.016,
+        true
+      ],
+      [
+        0.2,
+        0.0651,
+        0.016,
+        true
+      ],
+      [
+        0.25,
+        0.0814,
+        0.016,
+        true
+      ],
+      [
+        0.4,
+        0.1303,
+        0.016,
+        true
+      ],
+      [
+        0.5,
+        0.1628,
+        0.016,
+        true
+      ]
+    ],
+    "transparent_glass": [
+      [
+        0.1,
+        0.0233,
+        0.016,
+        true
+      ],
+      [
+        0.2,
+        0.0466,
+        0.016,
+        true
+      ],
+      [
+        0.25,
+        0.0583,
+        0.016,
+        true
+      ],
+      [
+        0.4,
+        0.0933,
+        0.016,
+        true
+      ],
+      [
+        0.5,
+        0.1166,
+        0.016,
+        true
+      ]
+    ],
+    "deformable_fabric": [
+      [
+        0.1,
+        0.0068,
+        0.016,
+        false
+      ],
+      [
+        0.2,
+        0.0135,
+        0.016,
+        false
+      ],
+      [
+        0.25,
+        0.0169,
+        0.016,
+        true
+      ],
+      [
+        0.4,
+        0.0271,
+        0.016,
+        true
+      ],
+      [
+        0.5,
+        0.0338,
+        0.016,
+        true
+      ]
+    ]
+  },
+  "probe_deltaP": {
+    "matte_rigid": 0.0085,
+    "specular_metal": 0.3257,
+    "transparent_glass": 0.2332,
+    "deformable_fabric": 0.0677
+  }
+}
