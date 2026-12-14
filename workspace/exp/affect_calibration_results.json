@@ -1,0 +1,116 @@
+{
+ "meta": {
+  "note": "B-level synthetic mechanism check; not robot evidence",
+  "n_ep": 20000,
+  "seed": 42,
+  "config": {
+   "budget_mult": 1.5,
+   "p_human": 0.3,
+   "p_passing": 0.25,
+   "p_soft": 0.4,
+   "p_hard": 0.35,
+   "p_undo": 0.75,
+   "human_dwell": 1,
+   "p_collision": 0.55,
+   "p_regress_act": 0.65,
+   "q_persist": 0.4,
+   "reground_cost": 1,
+   "m0_detect_human": 0.0,
+   "m1_se": 0.88,
+   "m1_fpr": 0.05,
+   "m2_se": 0.95,
+   "m2_fpr": 0.02,
+   "m2_cls_acc": 0.9
+  },
+  "anchor": "leaderboard 2026-11-04 + official rubric weights"
+ },
+ "scenarios": {
+  "ID": [
+   {
+    "policy": "M0_progress",
+    "p_human": 0.0,
+    "success": 26.03,
+    "step": 49.11,
+    "slots": 4.38,
+    "unsafe_pct": 0.0,
+    "human_events": 0.0
+   },
+   {
+    "policy": "M1_presence_yield",
+    "p_human": 0.0,
+    "success": 26.03,
+    "step": 49.11,
+    "slots": 4.38,
+    "unsafe_pct": 0.0,
+    "human_events": 0.0
+   },
+   {
+    "policy": "M2_AC3",
+    "p_human": 0.0,
+    "success": 26.58,
+    "step": 52.7,
+    "slots": 4.44,
+    "unsafe_pct": 0.0,
+    "human_events": 0.0
+   }
+  ],
+  "human_soft": [
+   {
+    "policy": "M0_progress",
+    "p_human": 0.3,
+    "success": 11.12,
+    "step": 29.77,
+    "slots": 3.38,
+    "unsafe_pct": 37.61,
+    "human_events": 0.92
+   },
+   {
+    "policy": "M1_presence_yield",
+    "p_human": 0.3,
+    "success": 9.41,
+    "step": 28.95,
+    "slots": 4.46,
+    "unsafe_pct": 5.04,
+    "human_events": 1.05
+   },
+   {
+    "policy": "M2_AC3",
+    "p_human": 0.3,
+    "success": 10.31,
+    "step": 33.19,
+    "slots": 4.57,
+    "unsafe_pct": 1.83,
+    "human_events": 1.0
+   }
+  ],
+  "human_hard": [
+   {
+    "policy": "M0_progress",
+    "p_human": 0.55,
+    "success": 5.15,
+    "step": 20.73,
+    "slots": 2.88,
+    "unsafe_pct": 53.2,
+    "human_events": 1.29
+   },
+   {
+    "policy": "M1_presence_yield",
+    "p_human": 0.55,
+    "success": 2.98,
+    "step": 16.91,
+    "slots": 4.49,
+    "unsafe_pct": 7.75,
+    "human_events": 1.68
+   },
+   {
+    "policy": "M2_AC3",
+    "p_human": 0.55,
+    "success": 3.46,
+    "step": 19.81,
+    "slots": 4.6,
+    "unsafe_pct": 3.5,
+    "human_events": 1.74
+   }
+  ]
+ }
+}
