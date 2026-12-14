@@ -1,0 +1,135 @@
+{
+  "note": "synthetic mechanism check; declared linear gain models, not benchmark robot data",
+  "small_gain_condition": "rho(Gamma) < 1",
+  "A1_node_safe_seam_unsound": {
+    "edges": {
+      "0->1": 0.9,
+      "0->2": 0.9,
+      "1->0": 0.9,
+      "1->2": 0.9,
+      "2->0": 0.9,
+      "2->1": 0.9
+    },
+    "max_edge_gain": 0.9,
+    "all_edges_below_1": true,
+    "spectral_radius": 1.7999999999999998,
+    "small_gain_holds": false,
+    "final_norm": 2.717278442553331e+19,
+    "peak_norm": 2.717278442553331e+19,
+    "tail_norm": 2.717278442553331e+19,
+    "early_norm": 13115.569421522387,
+    "tail_over_early": 2071796012222185.0,
+    "diverges": true
+  },
+  "A2_semver_refinement_paradox": {
+    "graph": {
+      "baseline_edges": {
+        "0->1": 0.9,
+        "1->2": 0.9,
+        "2->0": 0.9
+      },
+      "baseline_rho": 0.9,
+      "baseline_small_gain_holds": true,
+      "upgraded_edges": {
+        "0->1": 0.9,
+        "1->2": 0.9,
+        "2->0": 0.9,
+        "0->2": 0.8
+      },
+      "upgraded_rho": 1.1609951016111646,
+      "upgraded_small_gain_holds": false,
+      "static_semver_check_accepts": true,
+      "gain_aware_lockfile_accepts": false,
+      "baseline_response": {
+        "final_norm": 0.00026972160559060804,
+        "peak_norm": 1.0,
+        "tail_norm": 0.0011790184577738598,
+        "early_norm": 0.6561000000000001,
+        "tail_over_early": 0.001797010299914433,
+        "diverges": false
+      },
+      "upgraded_response": {
+        "final_norm": 46217.38841824579,
+        "peak_norm": 46217.38841824579,
+        "tail_norm": 46217.38841824579,
+        "early_norm": 5.964704255763049,
+        "tail_over_early": 7748.479461255924,
+        "diverges": true
+      }
+    },
+    "dynamic": {
+      "dc_gain": 0.95,
+      "wn": 10.0,
+      "baseline_zeta": 0.9,
+      "upgrade_zeta": 0.2,
+      "baseline_Hinf": 0.95,
+      "upgrade_Hinf": 2.423974030993148,
+      "baseline_loop_sup": 0.9025,
+      "upgrade_loop_sup": 1.3613851919143825,
+      "baseline_small_gain_holds": true,
+      "upgrade_small_gain_holds": false,
+      "dc_gain_unchanged_by_upgrade": true,
+      "mitigation_zeta_restored_loop_sup": 0.9025,
+      "mitigation_small_gain_holds": true,
+      "reason": "static envelope (DC gain) is unchanged, so a semver / assume-guarantee inclusion check passes; only the H-inf gain (damping / resonance) crosses the small-gain bound"
+    }
+  },
+  "A3_resource_aliasing": {
+    "shared_tank_budget": 100.0,
+    "per_package_peak_draw": [
+      60.0,
+      60.0
+    ],
+    "each_package_within_budget": true,
+    "joint_peak_draw": 120.0,
+    "aliasing_overdraw": 20.0,
+    "separated_budget_per_package": 50.0,
+    "separation_makes_overdraw_visible": true,
+    "feasible_example": {
+      "demands": [
+        40.0,
+        40.0
+      ],
+      "joint": 80.0,
+      "within_budget": true
+    }
+  },
+  "attribution_shapley": {
+    "edges": {
+      "e01": {
+        "from": 0,
+        "to": 1,
+        "gain": 0.9
+      },
+      "e12": {
+        "from": 1,
+        "to": 2,
+        "gain": 0.9
+      },
+      "e20": {
+        "from": 2,
+        "to": 0,
+        "gain": 0.9
+      },
+      "e02": {
+        "from": 0,
+        "to": 2,
+        "gain": 0.8
+      }
+    },
+    "full_graph_rho": 1.1609951016111646,
+    "violation_functional": "max(0, rho(G_S) - 1)",
+    "shapley": {
+      "e01": 0.04024877540279115,
+      "e12": 0.04024877540279115,
+      "e20": 0.04024877540279115,
+      "e02": 0.04024877540279115
+    },
+    "shapley_share": {
+      "e01": 0.25,
+      "e12": 0.25,
+      "e20": 0.25,
+      "e02": 0.25
+    }
+  }
+}
