@@ -111,272 +111,265 @@ $$\mathrm{subopt} \;\le\; L_\pi \cdot \mathrm{diam}\big(\mathrm{conv}\{\phi_j\}\
 3. 全身控制OOD难以在执行前检出——组合后的全身阻抗谱可能产生不可预测的动力学行为；比单技能失败更隐蔽
 
 <!-- IDEA:START -->
-# 想法区 · U24（灵感词：碰撞避免 / 可用性评估）
+# 想法区 · U25（灵感词：移动操作 / 柔顺控制）
 
-> 灵感驱动研究循环 · 第 3 轮（2026-12-14）
+> 灵感驱动研究循环 · 第 1 轮（2026-12-14）· 承接 U24 LegibleCoexist
 >
-> **直觉驱动**：想象一位在拥挤病房里快步穿行的老护士。她从不撞到人，靠的不是「离得足够远」，而是读别人的下一步（迎面的人会侧身、推车的人会减速），同时让自己也被别人读懂——她的每一次绕行都符合旁人预期，于是整条走廊的人能协同让路。若换成一个只会「按距离急停」的机器人，它物理上也许一次没撞，却会因动作不可预测而让人互相绊倒。**碰撞避让的度量是「不撞」，可用性的度量是「可读」**。U23 把「故障」当对手打了一场极小极大，却把「人」整个漏掉了：人既是必须避开的动态障碍（物理），又是必须说服的评估者（认知）。
+> **直觉驱动**：想象一位护工机器人要把老人从床挪到轮椅。它必须同时「移动」（把底座挪到床边）和「操作」（用双臂托住、扶稳），而手臂一碰到老人，老人也在把力反作用回整台机器——底座被推得往后滑，手臂若像一根硬棍会把老人顶疼，若像一根软绳又托不住。老练的护工从不「用力顶死」，而是把自己变成一个「懂得让」的支点：你推、我顺势退一点，但该托住的分寸一分不让；她还会用「软硬」直接把意图告诉你（手臂骤然变硬＝我要稳住你，变软＝你可以自己动）。**移动操作不是「导航 + 抓取」两件事的拼接，而是同一个浮动身体的动态耦合；柔顺控制不是外挂技巧，而是这套耦合的母语——力与位互为对偶。** U24 把「碰撞」当敌人，把所有接触都归为失败（要么避开、要么算故障），恰好漏掉移动操作里**接触本身就是任务**：扶、推、开、插、递。U23 用软件算最坏来抗故障；U25 指出**柔顺就是把极小极大搬进物理**——与其算出最坏冲击，不如把身体做成「最坏情况下也顶不伤人」的软硬可调支点。而 U24 的双面人模型要长出第三张脸 $h_{force}$：人既是「会躲的障碍」($h_{phys}$)、「会读的评审」($h_{cog}$)，还是「把力施加到你身上、并用手感读你」的**协作者 / 领舞者**。
 >
-> **核心洞察**：碰撞避免与可用性评估看似分属「安全」与「人因」两界，实则共享**同一个人的模型 $h$ 的两副面孔**——$h_{phys}$（对方下一步会怎么动）决定避碰，$h_{cog}$（对方预期机器人怎么动）决定可用。交互式避碰（ORCA 式相互责任）本就在用 $h_{phys}$ 把对方当决策者；可用性评估（可预测/可读/可恢复）本质是用 $h_{cog}$ 把操作者当读者。把两者统一到一个人模型上，U23 的「故障对手」就多出第二个对手——**人**；同时 U20 的技能低秩增量在参数空间也会「相撞」（互相干扰），同样需要一种碰撞避免式的正交隔离。于是本轮不是加两个孤立模块，而是给整套 RivalFTC 补上**人的维度**，并让人模型同时承担「避让对象」与「评审标尺」两种角色。
+> **核心洞察**：移动操作与柔顺控制在数学上是同一件事的两面——**能量在「底座—手臂—接触对象（人/物）」这条通道里流动**。浮动基座让底座与手臂动态耦合（手臂的接触力反推底座，底座的惯性又叠加到末端）；柔顺控制不过是给这条能量通道做「阻抗整形」。于是 U20–U24 的整套 RivalFTC 缺的不是又一个模块，而是**第三个物理维度：力，以及一个浮动、可让的身体**。三者统一在一个「能量账本」上：柔顺＝受控的能量交换，浮动耦合＝底座与手臂间的能量转移，安全＝被限幅的能量，力量可读＝可预测的能量交换。
 
 ---
 
 **问题归纳**：
 
-1. **只避静态、不读人**：U22/U23 的 CBF 包络是静态安全集，把障碍与人都当静态几何；人是有意图的动态体，单纯「远离」既过度保守，又在对向相遇时互相僵持（互停死锁）。
-2. **物理安全 ≠ 交互安全**：避障轨迹若不可读，人无法预测 → 协同失败、二次事故（走廊「绊倒」），形成「零碰撞但不可用」的隐蔽失败。
-3. **评估全是内部指标**：U22 三审（复现/有效/新颖）、U23 覆盖/Elo 都是系统内部视角；一个「鲁棒但操作者不敢用、不会用、看不懂为何失败」的技能照样过审入库。
-4. **技能在参数空间相撞**：U20/U23 组合多个低秩增量时，增量之间会互相干扰（U22 R110「残差串扰」的参数版）；缺少避碰式的正交/零空间隔离，「组合旧技能」可能把彼此改坏。
-5. **可用性易 Goodhart 且与避障同源**：可用性多靠量表/自报，主观且会被优化腐蚀；更糟的是评估用的 $h$ 与避障规划用的 $h$ 是同一个——模型若错，系统会「自证清白」。
+1. **浮动耦合被拆成两层**：U20/U22 的技能是末端轨迹增量、U21 加了全身适配器，但仍把底座运动与机械臂操作当两个解耦的层。真实移动机械臂里，底座一动末端就动、一接触末端力就反推底座；忽略这种 reaction coupling，「边移边操作」要么抖、要么顶。
+2. **「接触＝失败」的盲区**：U22 三审、U23 故障对手、U24 的 CBF/避碰，都把接触当碰撞或故障来消解。但在扶、推、开、插这些任务里，**接触就是目标**；用「避免接触」的语言写任务，永远写不出「以 20N 托住」。
+3. **阻抗不能线性叠加**：U20 用凸组合线性叠加低秩增量；可柔顺技能本质是阻抗（刚度/阻尼/惯量），粗暴线性组合可能产生**非无源（non-passive）端口**——组合「插销」与「托杯」时，一个技能储的弹性能可能被另一个技能的手感释放到人身上。缺一个「能量/无源性」维度的组合合法性。
+4. **力维度缺人模型**：U24 的 $h=(h_{phys},h_{cog})$ 没有 $h_{force}$。在物理导纳（pHRI）里人是「领舞者」：用手施力、用手感读机器人的让/抗。他既不是障碍，也不是纯读者，而是**共享控制权的协作者**。
+5. **安全屏障是位置/距离的**：U24 的 CBF 守「距离 ≥ d_safe」；而接触任务的安全是「接触力 ≤ f_max、功率 ≤ P_max、储能 ≤ E_max、无源性不破」。距离 CBF 表达不了「别用 50N 顶人」。
+6. **接触模式边界不稳**：自由↔接近↔啮合↔让行 的模式切换是混合系统；无驻留/迟滞会 Zeno 抖动，并在切换瞬间注入能量。U22 的「残差串扰」在力域变成了「模式切换串扰」。
+7. **「柔顺」的鲁棒性被误当成本事不足**：直觉上「让」= 弱；但在极小极大视角下，「让」正是把最坏接触力压到可控的**物理鲁棒化**手段（见命题 24），是 U23 算法极小极大的正交补充。
 
 **解法构想**：
 
-- **人的双面模型元素**：$h=(h_{phys},h_{cog})$。$h_{phys}$=可达集/轨迹预测（物理）；$h_{cog}$=操作者对机器人意图/下一步的信念（认知）。避碰用前者，可用性用后者；二者共享同一套人观测（遥操作输入、干预动作、视线/驻留、接管时延）。
-- **碰撞避免元素（三重）**：① 物理——动态 CBF + 速度障碍（ORCA 式相互责任），破除对向互停；② 可读——可读性约束避让（legibility），在无碰可行流形内重塑轨迹以被人预测；③ 参数——新技能增量对认证子空间做零空间投影，避免组合时参数相撞。
-- **可用性评估元素**：把 Nielsen 启发式 / 认知走查 / SUS 的「用户—任务—环境」框架移植为机器人策略的可用性维度：可预测性、可读性、一致性、可恢复性、可解释性；用配对探针（VR/遥操作）量化并对每个维度给 Clopper–Pearson 置信下界。
-- **对 U23 的继承**：I68 教练由「技能×故障」收益矩阵扩展为「技能×故障」+ 可用性约束的联合选择；I72 二维评分扩为（鲁棒 × 覆盖 × 可用）三维；三审加「四审」$R_{usab}$；I65 修订加可读性损失项；I70 执行层的静态 CBF 升级为动态/交互式 CBF。
-- **对 U20 的继承**：技能条目新增两个槽位 $(\mathcal{O}_k, U_k)$：$\mathcal{O}_k$ 为入库时注册的认证无碰包络，$U_k$ 为可用性画像；组合前先做无碰包络相交检查，再做零空间隔离。
+- **第三张人脸的力模型元素**：$h=(h_{phys},h_{cog},h_{force})$。$h_{force}$ 预测人施加的力旋量剖面与等效刚度，并从接触力反推「领舞/跟随」意图；$h_{phys}$ 供避让（U24 继承），$h_{cog}$ 供可用性，$h_{force}$ 供柔顺与共搬。
+- **浮动基座耦合元素**：全身动力学 $M(q)\dot\nu+C(q,\nu)\nu+g(q)=S^\top\tau+J_c^\top f_c+J_h^\top f_h$；把「底座—手臂—接触点」看成串联柔度链，定义**柔量预算** $C_{tot}=C_{base}+C_{arm}$ 与**分配** $\alpha$（底座让多少、手臂让多少）。$\alpha$ 是 U24 ORCA 责任 $\beta$ 的**力域对偶**：$\beta$ 分「谁避让」，$\alpha$ 分「谁柔顺」。
+- **接触模式自动机元素**：模式 ∈ {自由, 接近, 啮合, 让行}，带最小驻留与迟滞；模式切换必须**可读**（阻抗的软硬变化本身就是意图信号）。
+- **力域可读性元素**：$L_{force}(Z)=\mathbb E_{g\sim\hat P_h}[P_h(g\mid Z)]$，人从「手感阻抗」读机器人意图（稳住 / 跟随 / 放开），$C_{fleg}=-\log L_{force}$。这是 U24「运动可读」在力域的**对偶**：从「看懂你要去哪」升级为「摸懂你让不让」。
+- **无源组合元素**：组合阻抗端口必须无源；用**共享能量罐** $E_{tank}\ge0$ 记账，组合门控充/放能，天然防止「一个技能存的能，另一个技能放到人身上」。这是 U24 零空间投影在**能量空间**的版本。
+- **力域安全元素**：把安全集从「距离」扩到「力旋量/功率/储能」：$b_f=f_{max}-\|f_h\|$、$b_E=E_{max}-\tfrac12 e^\top K e$、功率 $P=-f_h\cdot v\le P_{max}$，对 $h_{force}$ 误差取鲁棒裕度；与 U24 距离 CBF 取交集。
+- **接触故障极小极大（继承 U23/U24）**：故障对手扩为「接触故障」（滑移/卡死/异常刚度/人猛推）；柔顺本身就是物理极小极大（命题 24）；五审加「无源性 / 模式边界」审与「力域可用性」探针；教练加「柔顺价格」影子价格。
 
 ---
 
 **形式化定义**：
 
-定义 1（人的双面模型）：$h=(h_{phys},h_{cog})$。$h_{phys}$ 在预测时域 $H$ 给出占据集 $\hat{\mathcal{O}}_h(t)\subset\mathbb{R}^3$，带预测误差界
-$$\mathrm{dist}_H\big(\hat{\mathcal{O}}_h,\mathcal{O}_h\big)\le\varepsilon_h;$$
-$h_{cog}$ 给出操作者关于机器人下一动作/目标的信念 $\hat P_h(g\mid \xi_{t-k:t})$，由操作者观测（视线、驻留、遥操作/干预）估计。
+定义 1（浮动基座全身动力学与柔量预算）：广义坐标 $q=(q_b,q_a)$（底座 + 手臂），广义速度 $\nu$，$M(q)\dot\nu+C\nu+g=S^\top\tau+J_c^\top f_c+J_h^\top f_h$。底座—手臂—接触点串联，柔量预算 $C_{tot}=C_{base}+C_{arm}$，分配 $\alpha\in[0,1]$ 令 $C_{base}=\alpha C_{tot},\ C_{arm}=(1-\alpha)C_{tot}$。
 
-定义 2（交互式无碰约束）：给定机器人/人状态-速度 $(x_r,v_r),(x_h,v_h)$，相互责任权重 $\beta\in[0,1]$，相对速度须避开碰撞锥并各担一部分：
-$$u_r\in\mathrm{ORCA}_{r\mid h}\,(\beta),\qquad u_h\in\mathrm{ORCA}_{h\mid r}\,(1-\beta),$$
-对应动态 CBF 屏障 $b(x_r,t)=\mathrm{dist}\big(x_r,\hat{\mathcal O}_h(t)\big)-d_{safe}$，鲁棒约束
-$$\dot b+\alpha b\ \ge\ \gamma(\varepsilon_h)\quad(\text{对预测误差取保守裕度}).$$
+定义 2（全身导纳端口与柔量分配）：末端交互端口满足 $M_d\ddot e+D_d\dot e+K_d e=f_{ext}$，其中 $K_d=C_{tot}^{-1}$。对接触点位移 $\Delta$，静态接触力 $f=K_d\Delta$（与 $\alpha$ 无关），位移分裂
+$$\Delta_b=\alpha\Delta,\qquad \Delta_a=(1-\alpha)\Delta .$$
+底座稳定裕度 $\|\Delta_b\|\le m_b$、手臂可达/可操作裕度 $\|\Delta_a\|\le m_a$ 给出可行分配区间
+$$\mathcal A=\Big[\,1-\tfrac{m_a}{\|\Delta\|},\ \tfrac{m_b}{\|\Delta\|}\,\Big]\cap[0,1],\qquad \text{非空}\iff m_a+m_b\ge\|\Delta\| .$$
 
-定义 3（参数空间相撞与零空间隔离）：组合 $\delta=\sum_j\alpha_j\delta_j$。定义技能间干扰
-$$I_{ij}=\Big\|\partial L_j/\partial\delta_i\Big\|,$$
-「相撞」指施加 $\delta_i$ 使技能 $j$ 的损失上升。认证约束 Jacobian $\mathcal J_{cert}$ 的零空间 $\mathcal N=\ker\mathcal J_{cert}$。新增量入库/组合前投影
-$$\tilde\delta=\Pi_{\mathcal N}\,\delta,\qquad \text{s.t. }\|\mathcal J_{cert}\tilde\delta\|\le\epsilon_{cert},$$
-并要求活跃增量近正交 $\langle\tilde\delta_i,\tilde\delta_j\rangle\le\kappa\sqrt{\|\tilde\delta_i\|\|\tilde\delta_j\|}$。
+定义 3（接触模式自动机）：$\mathcal M=\{\text{FREE},\text{APPROACH},\text{ENGAGED},\text{YIELD}\}$，迁移由接触力阈值 $\theta_f$、相对速度、人施力方向共同守卫，带最小驻留 $\tau_d$ 与迟滞带宽 $h_\theta$；切换在力域向操作者发出意图信号（阻抗阶跃/斜坡）。
 
-定义 4（可读性泛函与可读避让）：轨迹 $\xi$ 的可读性
-$$L(\xi)=\mathbb E_{g\sim\hat P_h(g\mid \text{obs})}\big[P_h(g\mid \xi)\big],\qquad C_{leg}(\xi)=-\log L(\xi).$$
-可读避让在无碰可行集内求解
-$$\xi^\star=\arg\min_{\xi\in\mathcal F}\ \int_0^T c_{coll}\big(x_r(t),\hat{\mathcal O}_h(t)\big)\,dt+\lambda_{leg}\,C_{leg}(\xi),$$
-$\mathcal F=\{$满足定义 2 动态 CBF 与动力学约束的轨迹$\}$；亦可写成约束式 $\min$ 路径代价 s.t. $L(\xi)\ge L_{min}$ 且 $\xi\in\mathcal F$。
+定义 4（力域可读性与透明）：在模式 $m$ 下机器人呈现可感知阻抗 $Z_m(j\omega)$，操作者据此推断意图 $g\in\{\text{稳住},\text{跟随},\text{放开}\}$：
+$$L_{force}(Z)=\mathbb E_{g\sim\hat P_h(g\mid \text{ctx})}\big[P_h(g\mid Z)\big],\qquad C_{fleg}=-\log L_{force};$$
+透明（背驱动性）$T=\dfrac{1}{\|Z_m\|}$（越软越透明）。二者构成 Pareto 权衡（命题 22）。
 
-定义 5（可用性画像与置信下界）：$U_k=(U^{pred}_k,U^{read}_k,U^{cons}_k,U^{ovr}_k,U^{expl}_k,U^{sus}_k)$，分别对应可预测、可读、一致、可恢复、可解释、主观量表；合成分 $U_k=\sum_i w_i U^k_i$，$w$ 预注册；每维用 Clopper–Pearson 下界 $\underline U^k_i$，且在**留出操作者人群** $\mathcal P_{test}$（与调参人群 $\mathcal P_{tune}$ 不相交）上评估。
+定义 5（无源组合与共享能量罐）：每个柔顺端口 $Z_j$ 无源；组合 $Z=\sum_j\alpha_jZ_j$（$\alpha_j\ge0,\sum\alpha_j=1$）。共享能量罐
+$$\dot E_{tank}=\underbrace{\beta_{in}\,\big(P_{max}-P_{diss}\big)}_{\text{充能}}-\underbrace{P_{out}}_{\text{放能}},\qquad E_{tank}\ge0,$$
+前馈与切换注能一律经罐门控 $\min(\cdot,E_{tank}/\Delta t)$，保证对外累计供能 ≤ 累计吸能（无源）。
 
-定义 6（可用性—鲁棒联合极小极大）：教练在悲观矩阵 $\underline R$（继承 U23 定义 2/3）上求解
-$$p^\star_u=\arg\max_{p\in\Delta_K}\ \min_{m}\,p^\top\underline R_{\cdot,m}\quad\text{s.t. }\ p^\top\underline U\ge u_{min}.$$
-对偶影子价格 $\mu^\star\ge0$ 即「可用性价格」：为换取 $u_{min}$ 的可用性，最坏鲁棒价值至多下降 $\mu^\star$ 乘以所需可用性盈余（命题 16）。
+定义 6（力/能量安全集）：安全集 $\mathcal S_f=\{f_h:\|f_h\|\le f_{max}\}\cap\{P=-f_h\!\cdot\!v\le P_{max}\}\cap\{E_s=\tfrac12 e^\top K_d e\le E_{max}\}$。对 $h_{force}$ 的力误差 $\varepsilon_f$、柔量谱误差 $\varepsilon_K$ 取鲁棒裕度，得屏障 $b_f,b_E,b_P\ge0$。
 
-定义 7（四审与可读性修订）：在 U22 三审之外新增可用性审 $R_{usab}$：$\underline U_k\ge u_{floor}$ 于留出人群且可预测探针达标，否则 major/minor。修订训练器（继承 U22 I65 / U23）目标加可读性项
-$$\min_{\delta}\ L+\lambda_{rep}\mathbb E_{o\sim\mathcal E}\|\pi(\cdot;o;\delta)-\pi(\cdot;o;\text{snap})\|^2+\lambda_{leg}C_{leg}(\delta)+\lambda_{reg}\|\delta\|_F^2 .$$
+定义 7（接触故障极小极大与柔顺价格）：在 U23 悲观矩阵 $\underline R$（技能 × 故障）与 U24 可用性 $\underline U$ 之上，加入接触故障集 $\mathcal F_c$（滑移/卡死/异常刚度/猛推）与力域可用性 $\underline U^f$：
+$$p^\star_c=\arg\max_{p\in\Delta}\ \min_{m\in\mathcal M\cup\mathcal F_c}\ p^\top\underline R_{\cdot m}\quad\text{s.t. }p^\top\underline U\ge u_{min},\ p^\top\underline U^f\ge u^f_{min},\ \textstyle\sum_j\alpha_j^{(k)}C^{(k)}_{tot}=C_{tot}.$$
+对偶影子价 $(\mu^\star,\kappa^\star)\ge0$ 分别是「可用性价格」与「柔顺价格」：为换取柔顺/接触可用性，最坏鲁棒价值至多按价格线性下降（命题 16 的力域扩展）。
 
 ---
 
 **算法框架**：
 
-1. episode 开始 → I73 由遥操作/视线/干预数据估计 $h=(h_{phys},h_{cog})$，标定 $\varepsilon_h$。
-2. I78 教练读 $\hat R,\underline U$ 与 I69 覆盖：解定义 6 的可用性约束极小极大 → 候选技能；先剔除认证无碰包络与环境相交者。
-3. I76 参数避碰：候选增量对 $\mathcal N(\mathcal J_{cert})$ 投影 + 近正交校验，组合出 $\delta^*$。
-4. I74 交互式避碰：ORCA 分担责任 + 动态鲁棒 CBF，生成初解；对向僵持时按 $\beta$ 主动让行破解死锁。
-5. I75 可读避让：在无碰可行集内以 $\lambda_{leg}$ 重塑轨迹；选定后**承诺执行**（不改主意，保证可预测）。
-6. I70 执行 + I67 故障球探并行；结局/残差/干预事件回传。
-7. I77 可用性探针：配对探针测可预测/可恢复/可解释，更新 $\underline U_k$；I79 四审决定入库/修订/撤稿；周期 I71 陪练（加人运动扰动）与 I72 三维联赛。
-8. 若 $h$ 预测误差超界或操作者频发接管 → 降级为「可见的保守」（减速+明确意图信号），落 φ_HUMAN。
+1. episode 开始 → I80 由末端力旋量、关节力矩、底座 IMU/轮速、人施力估计 $h=(h_{phys},h_{cog},h_{force})$、外力旋量 $\hat f_h$、接触模式 $\hat m$，标定 $\varepsilon_f,\varepsilon_K$。
+2. I85 教练读 $(\hat{\underline R},\underline U,\underline U^f)$：解定义 7 的接触故障极小极大 → 候选技能与柔顺价格 $\kappa^\star$；先剔除认证安全集与环境/人冲突者。
+3. I83 参数—能量避碰：候选增量对「认证无源子空间」投影 + 凸组合校验 + 共享能量罐预算分配，组合出 $\delta^\star$ 与 $C^{(k)}_{tot}$。
+4. I81 柔量分配：解定义 2 的可行 $\mathcal A$，取 $\alpha^\star$（平衡底座稳定与手臂可达）；全身 QP 解出底座指令与关节力矩，实现末端端口阻抗。
+5. I84 力域安全：对 $\hat f_h$ 施加鲁棒裕度，约束 $\|f_h\|\le f_{max}-\varepsilon_f$、$P\le P_{max}$、$E_s\le E_{max}-\tfrac12\varepsilon_K\|e\|^2$；与 U24 距离 CBF 取交集后过 QP。
+6. I82 力域可读：在安全/无源可行集内调 $Z_m$ 的软硬以被人读懂（稳住/跟随/放开）；模式切换带驻留/迟滞与意图信号；选定后承诺一个驻留窗。
+7. I70 执行 + I67 故障球探（扩接触故障）并行；接触结局/力剖面/共搬/接管事件回传。
+8. I86 力域探针 + 五审：测 $L_{force}$、透明、共搬负荷、接管；更新 $\underline U^f$，决定入库/无源修订/撤销；周期 I71 陪练（加人施力扰动）与 I72 加接触维度的联赛。
+9. 若 $h_{force}$ 误差超界或接触模式置信低 → 降级为「**保守刚性 + 明确停让**」（默认把接触当碰撞先挡下、只在确认后柔顺），落 φ_MODE 的保守缺省。
 
 ---
 
-**风险**：人模型既是避让对象又是评审标尺，二者共用同一个（可能错误的）$h$——系统可同时做到「预测零碰撞」与「测得高可用」，却在真实的、与 $h$ 不符的操作者眼里既难懂又危险，形成自洽却不可用的闭环。
+**风险**：柔顺把「碰撞」翻译成「拥抱」——一旦接触意图被误判（把碰撞当成有意接触），系统会用无源/能量证书为一次本该被刚性挡下的冲击背书，让它顺畅地穿进 / 穿过身体；而底座—手臂—接触共用同一能量账本，使这一个误判沿全身放大，外部动能经「让行」被转嫁到第三人，而无源性只防「机器人→人」注能、防不住「碰撞→机器人→第三人」的传递。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v24 · LegibleCoexist（可读共存 · 人因容错）
+# 产物区 · PROGRESS-UNIBOT v25 · CompliantCoexist（柔顺共存 · 浮动基座 × 力位对偶 × 能量路由）
 
-## 0. 算法总览：人这一维 = 双面模型 × 三重避碰 × 四审治理
+## 0. 算法总览：力这一维 = 三面人模型 × 全身导纳 × 能量/无源治理
 
-**核心思想**：U24 不推倒 U20 技能库、U22 三段渲染/三审、U23 故障对手与极小极大，而是补上一个三者共同默认掉的维度——**人**。人模型 $h=(h_{phys},h_{cog})$ 有两副面孔：$h_{phys}$ 供碰撞避免（把对方当会动的决策者，ORCA 相互责任 + 动态鲁棒 CBF），$h_{cog}$ 供可用性评估（把操作者当读者，可预测/可读/可恢复/可解释）。二者共享同一套人观测，却**故意分离拟合/测试人群**以防自证。碰撞避免被拆成三层（物理/可读/参数空间），可用性则升格为「第四审」与教练的硬约束。核心论点：**安全要「不撞」，可用要「可读」；而两者是同一个人的模型的对偶**。
+**核心思想**：U25 不推倒 U20 技能库、U22 三段渲染/三审、U23 故障极小极大、U24「人」的维度，而是把它们共同默认的物理前提——「刚体 + 纯位置 + 接触即失败」——升级为「**浮动基座 + 力位对偶 + 可控接触**」。全身被建模成一条「底座—手臂—接触点」的**串联柔度链**，柔量预算 $C_{tot}$ 按 $\alpha$ 在底座与手臂之间分配；$\alpha$ 是 U24 的 ORCA 责任 $\beta$ 在力域的对偶。所有柔顺技能的组合落在**共享能量罐**上记账，天然获得无源性；安全屏障从「距离」扩到「力旋量/功率/储能」。核心论点：**移动操作的能量在全身流动，柔顺是给这条通道做阻抗整形，安全是给能量限幅，可读是让能量交换可预测；U23 的软件极小极大与 U25 的物理极小极大（柔顺）是两条正交的鲁棒化路线**。
 
 ```
 部署 episode:
-  人观测(遥操作/视线/干预) → I73 HumanScout 双面模型 h=(h_phys,h_cog), 误差界 ε_h
-    → I78 UsabilityAwareCoach 教练(技能×故障 R̂ + 可用性约束 U̲ → p_u*, 影子价 μ*)
-        → I76 ParametricCollisionGuard 参数避碰(零空间投影 + 近正交)
-        → I74 ReciproAvoid 交互避碰(ORCA 分担 β + 动态鲁棒 CBF, 破死锁)
-        → I75 LegibleAvoider 可读避让(可行集内 λ_leg 重塑 + 承诺执行)
-        → I70 执行 + I67 故障球探
-             ↓ 结局/残差/干预/接管事件
-        → I77 UsabilityProbe 可用性探针(留出人群, CP 下界 U̲)
-        → I79 UsabilityReviewDesk 四审判(入库/可读性修订/可用性撤稿)
-  周期: I71 陪练(加人运动扰动) · I72 三维联赛(鲁棒×覆盖×可用)
+  力/位/接触观测(末端力旋量, 关节力矩, 底座IMU/轮速, 人施力)
+    → I80 ContactScout 三面人模型 h=(h_phys,h_cog,h_force) + 外力旋量 f̂_h + 接触模式 m̂
+        → I85 CompliantCoach 接触故障极小极大(技能×接触故障 R̲ + 力域可用性 U̲^f → p_c*, 柔顺价格 κ*)
+        → I83 PassivityCompositionGuard 无源组合(凸组合校验 + 共享能量罐)
+        → I81 WholeBodyAdmittance 全身导纳(柔量分配 α: 底座↔手臂 + 浮动基座QP)
+        → I84 WrenchSafetyCBF 力/功率/储能安全屏障(∩ U24 距离CBF)
+        → I82 ContactLegible 力域可读(阻抗软硬=意图信号 + 驻留承诺)
+        → I70 执行 + I67 故障球探(扩接触故障)
+             ↓ 接触结局/力剖面/共搬/接管事件
+        → I86 ContactReviewDesk 五审(无源/模式边界/力域可用性) + 力域探针
+  周期: I71 陪练(加人施力扰动) · I72 联赛(鲁棒×覆盖×可用×接触)
 ```
 
-## 1. I73 HumanScout 双面人模型侦察 ★ 新增
+## 1. I80 ContactScout 三面人模型 + 接触估计 ★ 新增
 
-**动机**：U23 I67 只估计「设备故障」，从不建模人。人既是动态障碍又评估者，必须显式估计；且 $h$ 的质量直接决定第 3 条风险（自证闭环）。
+**动机**：U24 I73 只有 $h_{phys}$（运动）与 $h_{cog}$（信念），没有「力」。可移动操作里人会用**力**交流，接触模式（有意/碰撞）是整套柔顺的承重判断。少估计它，就会把碰撞当拥抱（最大风险）。
 
-**形式化**（想法区定义 1）：
-- 物理面：以匀速+可达集膨胀给出占据集
-  $$\hat{\mathcal O}_h(t{+}\tau)=\big(x_h(t)+\tau v_h(t)\big)\oplus\mathcal B_{\delta_h+\tau a_{h,max}},\quad \tau\in[0,H],$$
-  $\mathcal B_r$ 为半径 $r$ 球；$\varepsilon_h$ 由离线「预测—真值」Hausdorff 误差的 $1{-}\delta$ 分位标定。
-- 认知面：操作者意图信念（对机器人目标的推断）
-  $$P_h(g\mid \xi_{t-k:t})\propto P_h(g)\,\prod_{\tau=t-k}^{t}P\big(\text{gaze/dwell/override}_\tau\mid g,\xi_\tau\big),$$
-  目标集 $|\mathcal G|$ 小（U22 技能/子目标），递推 $O(|\mathcal G|k)$。
-- 双面**分离**：$h_{phys}$ 由运动数据拟合，$h_{cog}$ 由干预/视线数据拟合，禁止共享隐变量，防止「规划的人的模型」污染「评估的人的模型」。
+**形式化**（想法区定义 3/4）：
+- 外力旋量：动量观测器 $\hat f_h = K_o\big(p-\int(\hat p+\cdots)\big)$，$p=M\nu$ 全身动量，$O(n_j)$；同时给出 $\varepsilon_f$（噪声 + 模型误差的 $1{-}\delta$ 分位）。
+- 接触模式：以 $(\hat f_h,\ f_{ext}$ 方向, 相对速度, 人施力趋势$)$ 守卫的状态机 `FREE→APPROACH→ENGAGED→YIELD`，带驻留 $\tau_d$ 与迟滞 $h_\theta$；输出模式后验 $P(\hat m)$。
+- 第三张脸：$h_{force}$ 预测人施力剖面 $f_h(t{+}\tau)$ 与等效刚度 $K_h$，并从 $(f_h,\dot x)$ 推断「领舞/跟随」意图：
+  $$P_h(\text{lead}\mid f_h,\dot x)\propto P_h(\text{lead})\,\prod_\tau P\big(f_{h,\tau}\mid \text{lead},\dot x_\tau\big).$$
+- **三面分离**：$h_{phys}$ 用运动数据、$h_{cog}$ 用视线/干预、$h_{force}$ 用施力/共搬数据，各自独立拟合（继承 U24 φ_GOODHART，禁共享隐变量）。
 
-**复杂度**：占据集 $O(H)$（凸膨胀闭式）；认知信念 $O(|\mathcal G|k)$；$H\le30$，<2ms。
+**复杂度**：动量观测 $O(n_j)$；模式状态机 $O(1)$；力意图 $O(k)$；$n_j\le30$，<2ms。
 
-## 2. I74 ReciproAvoid 交互式避碰 ★ 新增
+## 2. I81 WholeBodyAdmittance 全身导纳与柔量分配 ★ 新增
 
-**动机**：U23 I70 的 CBF 是静态安全集，把人也当固定几何，导致①过度保守②对向互停死锁。交互式避碰让双方各担责任。
+**动机**：U20/U22 把底座与手臂当解耦两层；真实移动操作里底座一动末端就动、一接触末端力就反推底座。必须在一个**浮动基座 QP** 里同时解出「底座指令 + 关节力矩」，并把柔量预算在两者间分配。
 
-**形式化**（想法区定义 2）：
-- 速度障碍：相对速度 $v_{rel}=v_r-v_h$ 须落在 $\mathrm{ORCA}$ 允许集；责任权重 $\beta$ 按「谁更灵活/谁已承诺」分配，双方各修正 $\beta$ 与 $1-\beta$ 的份额。
-- 动态鲁棒 CBF：$b(x_r,t)=\mathrm{dist}(x_r,\hat{\mathcal O}_h(t))-d_{safe}$，控制经 QP
-  $$u^\star=\arg\min_u\|u-u^{cmd}\|^2\ \text{s.t. }\dot b+\alpha b\ge\varepsilon_h \ (\text{误差裕度}),\ u\in\mathcal U_\theta .$$
-- 破死锁：当交互多次迭代相对速度趋零（对向僵持），按 $\beta$ 指数退让（主动绕行）并放大 $d_{safe}$；ORCA 保证各自可动时存在可行速度（相互可见假设）。
+**形式化**（想法区定义 1/2）：
+- 全身动力学 $M(q)\dot\nu+C\nu+g=S^\top\tau+J_c^\top f_c+J_h^\top f_h$（$q=(q_b,q_a)$，$\nu=(v_b,\omega_b,\dot q_a)$）。
+- 末端端口阻抗 $M_d\ddot e+D_d\dot e+K_d e=f_{ext}$，$K_d=C_{tot}^{-1}$；把任务 QP 写成
+  $$\min_{\tau,\nu_b}\ \tfrac12\big\|\dot\nu-\dot\nu^{des}\big\|^2_{W}\ \text{s.t. }J_c\dot\nu+\dot J_c\nu=\ddot x^{des},\ \text{动力学、摩擦锥、轮地约束},$$
+  其中 $\ddot x^{des}$ 由端口阻抗对 $f_{ext}$ 的响应给出。
+- 柔量分配 $\alpha$：$C_{base}=\alpha C_{tot},C_{arm}=(1-\alpha)C_{tot}$；可行集 $\mathcal A=[1-m_a/\|\Delta\|,\ m_b/\|\Delta\|]\cap[0,1]$，非空 $\iff m_a+m_b\ge\|\Delta\|$（命题 19）。$\alpha^\star=\arg\min_{\alpha\in\mathcal A}\ w_b\,\|\Delta_b\|^2/w_b'+w_a\,\|\Delta_a\|^2$（按稳定/可达加权）。
+- **与 U24 的接口**：U24 距离 CBF 与 I84 力 CBF 一并作为 QP 约束。
 
-**复杂度**：ORCA 约束构造 $O(n_{obs})$；QP $O((n_{obs}{+}m)^3)$，$n_{obs}\le10$，<2ms。
+**复杂度**：分配闭式 $O(1)$；全身 QP $O((n_j+n_c)^3)$，$n_j\le30,n_c\le4$，2–5ms。
 
-## 3. I75 LegibleAvoider 可读避让 ★ 新增
+## 3. I82 ContactLegible 力域可读（让行 + 意图信号） ★ 新增
 
-**动机**：无碰 ≠ 可用。急停/诡异绕行虽不撞却不可预测，会让旁人互相绊倒。可读性把一个「安全但费解」的轨迹在**无碰可行集内**重排成「安全且被预期」。
+**动机**：U24 I75 让「运动可读」；力域的对偶是「**柔顺可读 / 透明**」——人得能用手感摸懂机器人是要稳住、跟随还是放开。硬邦邦地抗或软塌塌地让都读不出意图。
 
 **形式化**（想法区定义 4）：
-- 可读性 $L(\xi)=\mathbb E_{g\sim\hat P_h}[P_h(g\mid\xi)]$；以 $C_{leg}=-\log L$ 为代价。
-- 在 $\mathcal F$（动态 CBF + 动力学可行）内解拉格朗日
-  $$\xi^\star=\arg\min_{\xi\in\mathcal F}\int c_{coll}\,dt+\lambda_{leg}C_{leg}(\xi),$$
-  或约束式 $\min\int c_{coll}$ s.t. $L(\xi)\ge L_{min}$。$\lambda_{leg}\uparrow$ → 更可读但路径更长（命题 15）。
-- **承诺执行**：轨迹选定后锁定到终点（不反复改主意），把「可预测」落实为可观测属性；中途仅在 CBF 触发（将碰撞）时重规划，并显式发出意图信号（减速/指向），对应可用性「可读」维度。
+- 力域可读性 $L_{force}(Z)=\mathbb E_{g\sim\hat P_h}[P_h(g\mid Z)]$，$C_{fleg}=-\log L_{force}$；透明 $T=1/\|Z_m\|$。
+- 在安全（I84）与无源（I83）可行集内选模式阻抗
+  $$Z^\star_m=\arg\min_{Z\in\mathcal F_f}\ C_{fleg}(Z)+\lambda_T\,C_{trans}(Z),$$
+  $\lambda_T\uparrow$ → 更透明但更不可读（命题 22，Pareto 前沿）。
+- **意图信号**：模式切换时对 $Z$ 打阶跃/斜坡并广播（"resist 段"抬刚度、"yield 段"降刚度），把「软硬」做成可观测属性；切换后**驻留承诺**（在 $\tau_d$ 内不反复），兑现 U24 φ_COMMIT 的力域版。
 
-**复杂度**：采样/CEM $O(N_s H)$ 或梯度 $O(\text{iter}\cdot H)$；低频重规划（~5Hz），单次 10–40ms。
+**复杂度**：解析/小优化 $O(1)$–$O(d_Z)$，<1ms；每模式切换一次。
 
-## 4. I76 ParametricCollisionGuard 参数空间避碰 ★ 新增
+## 4. I83 PassivityCompositionGuard 无源组合与共享能量罐 ★ 新增
 
-**动机**：U20/U23 组合低秩增量时互相干扰（U22 R110 参数版）。补一层「参数相撞避免」：新增量不侵入其他技能的认证方向。
+**动机**：U20 线性凸组合对**位置**安全；对**阻抗**可能造出非无源端口——把一个技能存的弹性能经另一个技能的手感放到人身上（U22 R110「残差串扰」的能量版）。补一层「能量空间的碰撞避免」。
 
-**形式化**（想法区定义 3）：
-- 认证约束 Jacobian $\mathcal J_{cert}$（来自 φ_SCOPE/φ_SAFE 的线性化可行约束），零空间 $\mathcal N=\ker\mathcal J_{cert}$。
-- 新量投影 $\tilde\delta=\Pi_{\mathcal N}\delta$（$\Pi_{\mathcal N}=I-\mathcal J_{cert}^{+}\mathcal J_{cert}$，$c$ 小用低秩/SVD）。
-- 近正交组合：活跃集上强制 $\langle\tilde\delta_i,\tilde\delta_j\rangle\le\kappa\sqrt{\|\tilde\delta_i\|\|\tilde\delta_j\|}$，先 Gram–Schmidt 再归一化保留秩预算。
-- 干扰度量 $I_{ij}=\|\partial L_j/\partial\tilde\delta_i\|$，入库前若 $I_{ij}>\tau_{int}$ 则拒并回 I63/I79。
+**形式化**（想法区定义 5）：
+- 每个 $Z_j$（$M_j\succ0,D_j\succeq0,K_j\succeq0$）无源；组合 $Z=\sum_j\alpha_jZ_j$（$\alpha_j\ge0,\sum\alpha_j=1$）无源（命题 20）。
+- **认证无源子空间**：把增量投影到「保持无源 + 不侵入认证方向」的子空间（继承 I76 零空间思想）；组合前校验 $\mathrm{Re}\,Z(j\omega)\ge0\ \forall\omega$（低频段 + 采样点）。
+- **共享能量罐**：$\dot E_{tank}=\beta_{in}(P_{max}-P_{diss})-P_{out}$，$E_{tank}\ge0$；前馈、切换、快速释能一律门控 $\min(\cdot,E_{tank}/\Delta t)$。跨技能共用同一罐——储能不允许「跨技能挪用」到人手。
+- 入库前度量跨技能能量串扰 $I^{E}_{ij}=\|\partial(\text{储能}_j)/\partial\alpha_i\|$，超阈 $\tau^E_{int}$ 则拒并回 I86。
 
-**复杂度**：投影 $O(dc+c^3)$（$c\le r$）；活跃集两两正交 $O(K_{act}^2 r)$；入库时一次性，<5ms。
+**复杂度**：凸组合 $O(Kr)$；无源采样校验 $O(S\cdot d)$；罐记账 $O(1)$；入库一次性，<3ms。
 
-## 5. I77 UsabilityProbe 可用性探针 ★ 新增
+## 5. I84 WrenchSafetyCBF 力/功率/储能安全屏障 ★ 新增
 
-**动机**：三审只查内部指标；可用性必须有**对外、可测、抗 Goodhart** 的探针。
+**动机**：U24 CBF 守「距离 ≥ d_safe」，在接触任务里失效——安全是「别用 50N 顶人 / 别过功率 / 别存过弹性能」。把安全集搬进力域，与距离 CBF 取交集。
 
-**启发式 → 指标映射**（Nielsen 十则 / 认知走查 → 机器人策略）：
+**形式化**（想法区定义 6）：
+- 屏障族：$b_f=f_{max}-\|\hat f_h\|$、$b_P=P_{max}-(-f_h\!\cdot\!v)$、$b_E=E_{max}-\tfrac12 e^\top K_d e$，鲁棒约束
+  $$\dot b_\bullet+\alpha_\bullet b_\bullet\ge\gamma_\bullet(\varepsilon_f,\varepsilon_K)\quad(\text{误差裕度}).$$
+- 与 U24 距离 CBF 交：$\mathcal C=\mathcal C_{dist}\cap\mathcal C_{force}\cap\mathcal C_{power}\cap\mathcal C_{energy}$；统一在 I81 的 QP 里。
+- **非对称警告**：无源/能量界只防「机器人→人」注能，**防不住**「碰撞→机器人→第三人」的动能转嫁（命题 25）。故当模式置信低时强制走保守缺省（先刚性挡、后确认柔顺）。
 
-| 维度 | 启发式来源 | 探针指标 | 记号 |
-|---|---|---|---|
-| 可预测 | 一致性/可预期 | 配对探针中操作者预测下一步正确率 | $U^{pred}$ |
-| 可读 | 状态可见/反馈 | 意图推断正确率、误解率 | $U^{read}$ |
-| 一致 | 一致性 | 同查询行为方差（呼应 φ 一致性） | $U^{cons}$ |
-| 可恢复 | 用户控制/自由 | 接管时延 $t_{ovr}$、接管后恢复成功率 | $U^{ovr}$ |
-| 可解释 | 错误预防/帮助诊断 | 与 I62 归因标签的一致率 | $U^{expl}$ |
-| 主观 | SUS | 量表分 | $U^{sus}$ |
+**复杂度**：并入 I81 QP，同阶 2–5ms。
 
-- 合成分 $U_k=\sum_i w_iU^k_i$，$w$ 预注册；每维 Clopper–Pearson 下界 $\underline U^k_i$（$n$ 次配对探针）。
-- **抗 Goodhart**：行为探针（预测命中、接管时延）优先于自报；**留出操作者** $\mathcal P_{test}\cap\mathcal P_{tune}=\emptyset$；探针用反事实/配对（同初始态、AB/BA）抵消个体与顺序效应（复用 U22 I64 配对思想）。
+## 6. I85 CompliantCoach 接触故障极小极大 + 柔顺价格 ★ 继承 I68/I78
 
-**复杂度**：$(q_{probe}+m_{ovr})$ 次 trial × $O(T)$，异步分钟级。
+**动机**：U23 故障对手、U24 可用性教练都假设「技能选中即可执行」。移动操作里真正会掉链子的是**接触故障**（滑移、卡死、异常刚度、人猛推）与**柔顺可行性**（柔量预算/可达/稳定冲突）。把这两者塞进极小极大，并给「柔顺」定价。
 
-## 6. I78 UsabilityAwareCoach 可用性约束教练 ★ 继承 I68 + 改进
+**形式化**（想法区定义 7）：
+$$p^\star_c=\arg\max_{p\in\Delta}\ \min_{m\in\mathcal M\cup\mathcal F_c}\ p^\top\underline R_{\cdot m}\quad\text{s.t. }p^\top\underline U\ge u_{min},\ p^\top\underline U^f\ge u^f_{min},\ \textstyle\sum_k\alpha^{(k)}C^{(k)}_{tot}=C_{tot}.$$
+- 影子价 $(\mu^\star,\kappa^\star)$：可用性价格 + **柔顺价格**。约束松弛时 $p^\star_c=p^\star$；紧时最坏鲁棒价值每单位柔顺盈余下降不超过 $\kappa^\star$（命题 16 扩展）。
+- 先过 I83/I81：剔除「无源校验失败 / 柔量预算不可行 / 安全集冲突」的技能，再解 LP；不可行时按阶梯先保安全、再降 $u^f_{min}$、最后降 $u_{min}$。
+- 与 U23 $\lambda$、U24 $u_{min}$ 嵌套成三维调参：$\lambda$ 管稳守/进攻、$u_{min}$ 管可用、$u^f_{min}$ 管柔顺。
 
-**动机**：U23 I68 求「技能×故障」极小极大，默认技能一旦选中即可用。现实是「鲁棒但操作者接不住」的技能不该进混合策略。把可用性作为**硬约束**（或帕累托）加入博弈。
+**复杂度**：多两约束的 LP 同阶 $O((K+M)KM)$，<5ms。
 
-**形式化**（想法区定义 6）：在悲观矩阵 $\underline R$ 上
-$$p_u^\star=\arg\max_{p\in\Delta}\ \min_m p^\top\underline R_{\cdot,m}\quad\text{s.t. }p^\top\underline U\ge u_{min}.$$
-- 影子价 $\mu^\star$：可用性的「价格」。若 $u_{min}\le p^{\star\top}\underline U$（松弛）→ $p_u^\star=p^\star$；否则最坏鲁棒价值至多降 $\mu^\star(u_{min}-p^{\star\top}\underline U)$（命题 16）。
-- 先过 I76：剔除认证无碰包络与环境相交的技能，再解 LP；不可行时按 $\lambda_{usab}$ 阶梯放宽 $u_{min}$（先保安全、再保可用）。
-- 与 U23 $\lambda$ 嵌套：$\lambda$ 管稳守/进攻（故障面），$u_{min}$ 管可用下限（人面），二维调参。
+## 7. I86 ContactReviewDesk 五审 + 力域探针/撤销 ★ 继承 I72/I79
 
-**复杂度**：多一约束的 LP 同阶 $O((K{+}M)KM)$，<5ms。
-
-## 7. I79 UsabilityReviewDesk 四审判 + 可读性修订/撤稿 ★ 继承 I72 + 改进
-
-**动机**：U22 三审（复现/有效/新颖）+ U23 覆盖增益，仍缺「可用」；一个鲁棒且覆盖但人人不敢用的技能不该入库。
+**动机**：U22 三审 + U24 四审（可用性）仍漏「力」：一个鲁棒、覆盖、可用，但**非无源或在模式边界会注能**的技能不该入库；一个操作者「摸不懂让不让」的技能也不该入库。
 
 **算法步骤**：
-1. 四审 $R_{usab}$：留出人群上 $\underline U_k\ge u_{floor}$ 且可预测探针达标；否则 minor（可读性修订）或 major（重训）。
-2. 可读性修订（I65 升级）：目标加 $\lambda_{leg}C_{leg}(\delta)$，只解冻低秩增量，snapshot 固定另一层（继承 U23 局部性）。
-3. 撤稿（可用性门）：连续 $C$ 期 $\underline U_k<u_{floor}$，**即使鲁棒与覆盖达标** → 下架；档案保留，操作者人群/任务变化可复活重投。
-4. 与 I72 三维联赛联动：评分向量 $(\tilde r_k, c_k, \underline U_k)$，退役需「被支配 + 非唯一覆盖 + 可用性不优于对手」。
+1. **五审**：在四审外加无源/模式边界审 $R_{passive}$：凸组合无源性采样校验通过、模式切换无 Zeno、切换注能 ≤ 罐预算；不通过 → major。
+2. **力域可用性审** $R^f_{usab}$：留出人群上 $\underline U^f_k\ge u^f_{floor}$（力域可读、透明、共搬负荷、接管），否则 minor（阻抗重塑修订）/ major（重训）。
+3. **无源修订**（继承 I76/I65）：只解冻低秩增量，用能量罐/阻抗重塑把非无源方向投影掉；snapshot 固定其余层。
+4. **撤销**：连续 $C$ 期 $\underline U^f_k<u^f_{floor}$ 或出现「碰撞被当有意接触」的实机事件 → 下架，档案保留可复活。
+5. **联赛联动**：评分向量 $(\tilde r_k,c_k,\underline U_k,\underline U^f_k)$；退役需「被支配 + 非唯一覆盖 + 力域可用性不优」。
 
-**复杂度**：评审同 $(q{+}m)\times O(T)$；修订 $O(nr(d+k))$，异步。
+**复杂度**：评审 $(q{+}m)O(T)$；无源修订 $O(nr(d{+}k)+S d)$，异步分钟级。
 
 ## 8. 正确性论证
 
-**命题 14（有界人预测误差下的交互无碰安全）**：设 $\mathrm{dist}_H(\hat{\mathcal O}_h,\mathcal O_h)\le\varepsilon_h$，I74 使 $\hat b(x_r,t)\ge\varepsilon_h$ 对全程成立（$\dot{\hat b}+\alpha\hat b\ge\varepsilon_h$ 且初值满足），则对真实占据集 $\mathrm{dist}(x_r,\mathcal O_h)\ge d_{safe}$，无碰撞。证明：距离对集合是 1-Lipschitz，真实 $b_{true}\ge\hat b-\varepsilon_h\ge0$，故真实距离 $\ge d_{safe}$。$\varepsilon_h$ 越大需越大裕度，保守性随不确定单调上升。QED。
+**命题 19（柔量分配：静态力不变、位移按 α 分裂、可行 α 为区间）**：串联柔度下 $C_{base}=\alpha C_{tot},C_{arm}=(1-\alpha)C_{tot}$，接触点位移 $\Delta=\Delta_b+\Delta_a$，静态力 $f=\Delta/C_{tot}$ 与 $\alpha$ 无关，而 $\Delta_b=\alpha\Delta,\Delta_a=(1-\alpha)\Delta$。底座裕度 $\|\Delta_b\|\le m_b$、手臂裕度 $\|\Delta_a\|\le m_a$ 给出 $\mathcal A=[1-m_a/\|\Delta\|,m_b/\|\Delta\|]\cap[0,1]$，非空当且仅当 $m_a+m_b\ge\|\Delta\|$。证明：线性柔度位移叠加并代入两约束取等即得。此为 ORCA 可行性（双方各自可动⇒共同解存在）的力域对偶；「对向僵持」↔「底座稳定与手臂可达冲突」。QED。
 
-**命题 15（可读重塑保持无碰，且可读—路径代价单调）**：设 $\mathcal F$ 非空且 Slater 条件成立。则 (i) 对任意 $\lambda_{leg}\ge0$，I75 的 $\xi^\star\in\mathcal F$ 严格无碰；(ii) $\lambda_{leg}\uparrow$ ⇒ $C_{leg}(\xi^\star)$ 不增、路径代价不降；(iii) 相对「只求无碰」基线，可读重塑的额外路径代价 $\ge0$，即安全不被牺牲、只用冗余自由度换可读。证明：(i) 可行域约束保证；(ii) 拉格朗日解的单调性（参数规划）；(iii) 基线解属于 $\mathcal F$，加可读项不可能降低总代价至低于约束下界。QED。
+**命题 20（凸组合 + 共享能量罐保持无源）**：若每端口 $Z_j$ 无源（$\mathrm{Re}Z_j(j\omega)\ge0$，或 $M_j\succ0,D_j\succeq0,K_j\succeq0$ 的机械阻抗无源），凸组合 $Z=\sum_j\alpha_jZ_j$（$\alpha_j\ge0,\sum\alpha_j=1$）无源；再以共享罐门控前馈/切换，使 $E_{tank}\ge0$ 恒立，则复合全身端口对含人的外部无源，不注入净能量。证明：$\mathrm{Re}Z=\sum\alpha_j\mathrm{Re}Z_j\ge0$（无源算子集合对正凸组合封闭）；罐门控使累计供能 ≤ 累计吸能，即无源。QED。
 
-**命题 16（可用性价格 / LP 对偶界）**：设 $v^\star$ 为无可用性约束的最坏鲁棒价值，$p^{\star}$ 为对应最优混合，$v_u$ 为定义 6 的解。则
-$$v^\star-v_u\ \le\ \mu^\star\big(u_{min}-p^{\star\top}\underline U\big)^+,$$
-$\mu^\star\ge0$ 为可用性约束的对偶变量（影子价）。证明：值函数 $V(u_{min})$ 关于 $u_{min}$ 凹、非增，次梯度为 $-\mu^\star$；当 $u_{min}\le p^{\star\top}\underline U$ 约束松弛，$v_u=v^\star$；否则沿次梯度线性上界即得。故「可用性」可按定价 $\mu^\star$ 买到，鲁棒性损失有界可预算。QED。
+**命题 21（力/储能鲁棒安全界）**：设 $\|f_h-\hat f_h\|\le\varepsilon_f$、$\|K_d-\hat K_d\|_2\le\varepsilon_K$。若 I84 施加 $\|\hat f_h\|\le f_{max}-\varepsilon_f$ 且 $\tfrac12 e^\top\hat K_d e\le E_{max}-\tfrac12\varepsilon_K\|e\|^2$，则真实 $\|f_h\|\le f_{max}$、$E_s\le E_{max}$。证明：$\|f_h\|\le\|\hat f_h\|+\|f_h-\hat f_h\|\le f_{max}$；储能由 Rayleigh 商 $\tfrac12 e^\top K_d e\le\tfrac12 e^\top\hat K_d e+\tfrac12\varepsilon_K\|e\|^2\le E_{max}$。QED。
 
-**命题 17（零空间投影保持认证，干扰有界）**：若 $\tilde\delta=\Pi_{\mathcal N}\delta$ 为精确零空间投影，则 $\mathcal J_{cert}\tilde\delta=0$，认证约束偏差为 0（近似投影时 $\le\epsilon_{cert}$）。对活跃集，若近正交缺陷 $\eta_{orth}=\max_{i\ne j}\frac{\langle\tilde\delta_i,\tilde\delta_j\rangle}{\|\tilde\delta_i\|\|\tilde\delta_j\|}\le\kappa$，则组合引入的跨技能损失增量
-$$\Delta L_j\ \le\ L_j\,\|\tilde\delta_{new}\|\,\big(\kappa+\epsilon_{cert}\big),$$
-即参数避碰把 U22 R110 的残差串扰压到 $O(\kappa)$。证明：$L_j$ 的 Lipschitz 性 + 零空间方向对 $\mathcal J_{cert}$ 不可见 + 内积界。QED。
+**命题 22（力域可读—透明权衡单调）**：一维接触，抗(resist)与让(yield)阻抗 $Z_R>Z_Y>0$。$L_{force}$ 随阻抗对比 $Z_R/Z_Y$ 单调增（两类意图手感越分得开越易辨），透明 $T=1/\|Z\|$ 被最硬意图 $Z_R$ 压低。故存在 Pareto 前沿：提高「抗/让」可辨识度须拉大 $Z_R/Z_Y$，代价是「抗」模式更不透明、更难被推动。证明：$L_{force}$ 是两阻抗分布的可分性，随均值/尺度比增大而增；$T$ 为串联柔量逆刚度，对 $Z_R/Z_Y$ 单调反向。QED。（U24 命题 15「可读 vs 路径」的力域镜像。）
 
-**命题 18（人模型的 Goodhart 边界，负向）**：设可用性在 $h_{cog}$（于 $\mathcal P_{tune}$ 上拟合）下测得 $\hat U$，真实人群 $\mathcal P_{test}$。若二者总变差 $D_{TV}(\mathcal P_{tune},\mathcal P_{test})\le\Delta$ 且探针估计误差 $\le\epsilon_n$，则 $|U_{true}-\hat U|\le L_U(\Delta+\epsilon_n)$。**但**若规划与评审共用同一 $h$（$h_{plan}=h_{eval}$），在模型误配类上不存在有限样本的可用性保证——测量与规划共享同一盲区，可同时报告「零预测碰撞 + 高可用」而真实不可用。故 φ_HELD/φ_GOODHART 强制：拟合/测试人群分离、行为探针优先、$h_{plan}$ 与 $h_{eval}$ 独立拟合。QED（边界条件）。
+**命题 23（接触模式切换：驻留 + 能量罐 ⇒ 无 Zeno、注能有界）**：带最小驻留 $\tau_d$ 的模式自动机在 $[0,T]$ 内切换次数 $\le\lceil T/\tau_d\rceil$（无 Zeno）；单次切换注能 $\Delta E_{sw}\le\tfrac12\|\Delta Z\|\,\|v\|^2\tau_d$，经罐门控后累计注能 $\le\sum\Delta E_{sw}$ 有界，罐不耗尽时系统保持无源。证明：驻留给出切换计数上界；阻抗突变的能量差由 $\tfrac12\Delta Z v^2$ 界定；罐门控保证累计不超预算。QED。
+
+**命题 24（柔顺 = 物理极小极大：最坏接触力的刚度缩放）**：设位置控制器刚度 $K$、接触误差（含 $h_{force}$/接触不确定）上界 $\delta_{max}$，最坏接触力 $\sup\|f\|=\|K\|\delta_{max}$，对 $K$ 线性增；改柔顺刚度 $K_c$ 则
+$$\sup_m f_{compliant}(m)=\frac{\|K_c\|}{\|K\|}\sup_m f_{stiff}(m).$$
+故柔顺以 $\|K_c\|/\|K\|$ 倍按比例压低**最坏**冲击，代价是静态精度/带宽。证明：接触力线性于刚度与误差（胡克），最坏对误差取上确界，比例保持。QED。意义：U23 的算法极小极大（算最坏、选混合）与 U25 的物理极小极大（降刚度直接压最坏）正交；柔顺把「算不动的最坏情况」交给「让得动的身体」。
+
+**命题 25（接触意图误判的拥抱悖论，负向边界）**：接触观测（力旋量 + 相对速度）对「有意接触」与「碰撞」的可分性受限于两者力剖面的一阶相似性：存在对抗性接触 $f^\ast$ 使两类后验同分布（不可辨识）。此时任何确定性模式分类器必在一侧出错：(i) 碰撞判为有意 → 控制器降到低阻抗「让行」，把本该刚性挡下的冲击**拥抱**并继续传递，外部动能可经机器人转嫁到工作空间内的第三人；(ii) 有意判为碰撞 → 拒绝合法的扶/推。且无源性/能量罐只保证「机器人→人」不注能，**不保证**「碰撞→机器人→第三人」不传能。故模式置信低时须走保守缺省（默认碰撞、先挡后确认），并以任务/人意图上下文补足不可辨识性。QED（边界）。这条把 U24「自证闭环」升级为「**自证且自伤**」：一个自洽的柔顺证书可以为一次误判的碰撞背书。
 
 ## 9. 复杂度汇总
 
 | 环节 | 复杂度 | 延迟 | 备注 |
 |---|---|---|---|
-| I73 人模型 | $O(H)+O(\lvert\mathcal G\rvert k)$ | <2ms | $H\le30$ |
-| I74 交互避碰 | 约束 $O(n_{obs})$ + QP $O((n_{obs}{+}m)^3)$ | <2ms | $n_{obs}\le10$ |
-| I75 可读避让 | $O(N_sH)$ 或 $O(\text{iter}\cdot H)$ | 10–40ms | ~5Hz 重规划 |
-| I76 参数避碰 | $O(dc+c^3)+O(K_{act}^2r)$ | <5ms | 入库一次性 |
-| I77 可用性探针 | $(q{+}m)\times O(T)$ | 分钟级 | 异步 |
-| I78 教练 | $O((K{+}M)KM)$ LP | <5ms | 多一约束同阶 |
-| I79 四审/修订 | $(q{+}m)O(T)$；$O(nr(d{+}k))$ | 分钟级 | 异步 |
+| I80 三面人模型 + 接触 | $O(n_j)+O(1)+O(k)$ | <2ms | $n_j\le30$ |
+| I81 全身导纳/柔量分配 | $O(1)+O((n_j{+}n_c)^3)$ | 2–5ms | $n_c\le4$ |
+| I82 力域可读 | $O(1)$–$O(d_Z)$ | <1ms | 模式切换时 |
+| I83 无源组合/能量罐 | $O(Kr)+O(Sd)+O(1)$ | <3ms | 入库一次性 |
+| I84 力/储能安全 CBF | 并入 I81 QP | 同阶 | 多 3 类约束 |
+| I85 接触教练 | $O((K{+}M)KM)$ LP | <5ms | 多两约束 |
+| I86 五审/无源修订 | $(q{+}m)O(T)$；$O(nr(d{+}k){+}Sd)$ | 分钟级 | 异步 |
 
-## 10. 规格契约（继承 U20/U22/U23 + v24 新增）
+## 10. 规格契约（继承 U20/U22/U23/U24 + v25 新增）
 
 | 编号 | 条件 | 说明 |
 |---|---|---|
-| φ_HUMAN | $\square(\text{plan}\rightarrow \varepsilon_h\le\varepsilon_{max}\wedge\text{超界则保守降级})$ | 人模型可信前提 |
-| φ_RECIP | $\square(\mathrm{avoid}\rightarrow u_r\in\mathrm{ORCA}_{r\mid h}(\beta)\wedge\beta{+}(1{-}\beta)=1)$ | 相互责任 |
-| φ_LEGIB | $\square(\text{avoid}\rightarrow\xi\in\mathcal F\wedge L(\xi)\ge L_{min}\ \vee\text{显式意图信号})$ | 可读不破安全 |
-| φ_COMMIT | $\square(\text{selected}\rightarrow\text{承诺至终点}\ \vee\text{CBF 触发重规划})$ | 可预测 |
-| φ_PARAMDISP | $\square(\mathrm{insert}(\delta)\rightarrow\mathcal J_{cert}\tilde\delta\approx0\wedge\eta_{orth}\le\kappa)$ | 参数避碰 |
-| φ_USAB | $\square(\mathrm{insert}(k)\rightarrow\underline U_k\ge u_{floor}\ \text{于}\mathcal P_{test})$ | 四审 |
-| φ_USABCOACH | $\square(\mathrm{select}\rightarrow p^\top\underline U\ge u_{min}\vee\text{阶梯放宽可追溯})$ | 可用性约束 |
-| φ_HELD | $\square(\text{eval}\rightarrow \mathcal P_{test}\cap\mathcal P_{tune}=\emptyset)$ | 防自证 |
-| φ_GOODHART | $\square(\text{eval}\rightarrow \text{行为探针优先}\wedge h_{plan}\perp h_{eval})$ | 抗 Goodhart |
-| φ_SCOUT/φ_MINIMAX/φ_COVER/φ_SAFE/φ_TRANS | 继承 U23 | 故障与容错保留 |
+| φ_FLOAT | $\square(\text{exec}\rightarrow \text{统一浮动基座动力学}\wedge J_c,J_h\ \text{耦合显式})$ | 浮动耦合不许拆两层 |
+| φ_COMPLY | $\square(\text{exec}\rightarrow C_{base}{+}C_{arm}=C_{tot}\wedge\alpha\in\mathcal A)$ | 柔量预算守恒 + 可行 |
+| φ_PASSIVE | $\square(\text{compose}\rightarrow \mathrm{Re}\,Z(j\omega)\ge0\wedge E_{tank}\ge0)$ | 无源组合 |
+| φ_WRENCH | $\square(\text{contact}\rightarrow\|f_h\|\le f_{max}\wedge P\le P_{max}\wedge E_s\le E_{max})$ | 力域安全（鲁棒裕度） |
+| φ_MODE | $\square(\text{switch}\rightarrow \text{驻留}\ \tau_d\wedge\text{迟滞}\ h_\theta\wedge\text{无 Zeno})$ | 模式稳定 |
+| φ_FLEG | $\square(\text{contact}\rightarrow L_{force}\ge L_{min}\vee\text{显式软硬意图信号})$ | 力域可读不破安全 |
+| φ_CONTACTCOACH | $\square(\text{select}\rightarrow \min_{m\in\mathcal M\cup\mathcal F_c}p^\top\underline R\ \text{受}\ u_{min},u^f_{min}\ \text{约束}\vee\text{阶梯放宽可追溯})$ | 接触极小极大 |
+| φ_CONTACTUSAB | $\square(\text{insert}(k)\rightarrow\underline U^f_k\ge u^f_{floor}\ \text{于}\mathcal P_{test})$ | 力域五审 |
+| φ_HUMAN/φ_RECIP/φ_LEGIB/φ_COMMIT/φ_SAFE/φ_SCOUT/φ_MINIMAX/φ_COVER/φ_HELD/φ_GOODHART | 继承 U24/U23 | 避碰/人因/故障容错保留 |
 
-## 11. 实验设计 E-U24
+## 11. 实验设计 E-U25
 
 | 门 | 指标 | 阈值 |
 |---|---|---|
-| E86 | 动态人运动下碰撞率：I74 vs U23 静态 CBF | ↓≥60%（相对） |
-| E87 | 对向僵持/冻结率：相互责任 vs 静态 | ≤ 2% / 基线 ≥15% |
-| E88 | 可预测命中率：可读避让 vs 最短路避让；误读率 | +20pp / ↓50% |
-| E89 | 可用性合成分与 SUS（留出人群） | ≥ 0.75 / ≥ 75 |
-| E90 | 接管时延 $t_{ovr}$ 与恢复成功率 | ↓30% / ≥ 95% |
-| E91 | 可用性价格：$v^\star-v_u$ vs 影子价 $\mu^\star$ 预测 | 吻合（误差 ≤10%） |
-| E92 | 参数相撞：组合后跨技能干扰 vs U22 合并 | ↓≥50% |
-| E93 | Goodhart 检验：A 池调参 → B 池测试；自报 vs 行为指标落差 | 落差 ≤ 0.1（有 φ_HELD） |
-| E94 | 可解释保真：I77 $U^{expl}$ 与 I62 归因一致率 | ≥ 85% |
+| E95 | 边移边操作末端跟踪误差：I81 浮动耦合 vs 解耦基线 | ↓≥40% |
+| E96 | 柔量分配可行性：可行 $\alpha$ 覆盖率 / 冲突退化率 | ≥98% / ≤2% |
+| E97 | 接触力安全：超限率与最大接触力（I84 vs 距离 CBF） | ↓≥70% / 0 超限 |
+| E98 | 无源组合：技能组合功率积分 <0 比例；能量罐越界 | ≥99% / 0 |
+| E99 | 力域可读：手感判「抗/让」正确率；透明（背驱动推力） | +25pp / ↓30% |
+| E100 | 柔顺=物理极小极大：最坏接触力 I81软 vs U24刚 | ≈$\lVert K_c\rVert/\lVert K\rVert$（误差 ≤10%） |
+| E101 | 模式切换：Zeno/抖动率；切换注能峰值 | ≤1% / ≤$E_{max}$ |
+| E102 | 拥抱悖论：碰撞误判为有意时「让行穿透」深度/二次风险；保守缺省漏检 | 缺省策略显著降低穿透 |
+| E103 | pHRI 共搬/开门：成功率、人施加力、NASA-TLX 负荷 | 成功率 ≥90% / 负荷 ↓ |
 
 ## 12. 风险登记
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R121 人模型误配 | 避让幻影人 / 评估幻影读者，自洽但不可用 | 中-高 | φ_HELD 分离拟合/测试 + 误差界触发保守 + 行为探针 |
-| R122 可读—安全冲突 | 为可读绕行过长，反而增加暴露 | 中 | $L_{min}$ 约束 + λ_leg 上限 + CBF 优先（安全硬约束） |
-| R123 可用性 Goodhart | 优化量表腐蚀真实可用 | 中-高 | 行为探针优先 + 预注册权重 + 留出人群 + φ_GOODHART |
-| R124 留出人群稀缺 | 小样本置信界松、评审过严/过松 | 中 | 分层采样 + 主动挑最难操作者 + 贝叶斯先验 |
-| R125 交互死锁/抖动 | 相互责任失效导致冻结或振荡 | 低-中 | β 退让 + 滞回承诺 + ORCA 可行性检查 |
-| R126 探针主观偏差 | 量表与行为不一致，评审失真 | 中 | 配对 AB/BA + 多指标交叉 + 剔除离群操作者 |
+| R127 全身动力学/接触模型误配 | 无源与能量证书失真，软硬失准 | 中-高 | 在线辨识 + 鲁棒裕度$\varepsilon_K$ + 能量罐保守门控 |
+| R128 接触意图误判（拥抱悖论） | 碰撞被当有意接触而顺从传递 | 中-高 | 保守缺省（默认碰撞先挡）+ 任务/人上下文 + 模式置信门 |
+| R129 柔量分配冲突 | 底座稳定与手臂可达不可行，任务失败 | 中 | 命题 19 可行性检查 + 阶梯降精度/换底座位形 |
+| R130 能量罐记账错误/耗尽 | 冻结或意外注能 | 中 | 罐能量硬限 + 越界即保守降级 + 交叉校验 |
+| R131 力域可读与透明冲突 | 要么读不懂要么推不动 | 中 | 命题 22 Pareto + 软硬意图信号旁路 |
+| R132 模式切换抖振 | Zeno/注能尖峰 | 低-中 | 驻留 + 迟滞 + 切换能量门控 |
 
 ## 13. 最值得押注
 
-**I73–I79 LegibleCoexist**：给 RivalFTC 补上「人」这一维。I73 双面模型把人的物理与认知两面显式化；I74 交互避碰解决「只会按距离僵停」；I75 可读避让让「不撞」升级为「被看懂」；I76 把 U20 技能组合的参数串扰变成可隔离的「相撞」；I77–I79 把「可用」做成第四审、教练硬约束与撤稿门。U20 技能库、U22 三段渲染/三审、U23 故障对手全部保留岗位，只把「人」从背景搬到台前。
+**I80–I86 CompliantCoexist**：给 RivalFTC 补上「力 + 浮动身体」这一维。I80 长出第三张人脸 $h_{force}$ 并显式判接触模式；I81 把底座—手臂当一条串联柔度链做全身导纳，柔量分配 $\alpha$ 是 U24 责任 $\beta$ 的力域对偶；I82 把「运动可读」升为「摸得懂的让/抗」；I83 用共享能量罐把 U20 的线性组合升级为**无源组合**，把 U22 残差串扰的能量版堵死；I84 把安全屏障从距离搬到力/功率/储能；I85–I86 把接触故障与力域可用性做成教练硬约束、五审与撤销门。最精彩的一点是**命题 24**：柔顺不是「让＝弱」，而是把 U23 的算法极小极大搬进物理——用「让得动的身体」把最坏接触力按刚度比直接压小。U20 技能库、U22 渲染/三审、U23 故障极小极大、U24 人的维度全部保留岗位，只把身体从「刚性纯位置」换成「浮动、可让、会限力」。
 
-**最大风险**：人模型的双面复用构成**自证闭环**——同一个（可能错误的）$h$ 既规划无碰又评审可用，系统可以同时做到「预测零碰撞」与「测得高可用」，却在真实、与 $h$ 不符的操作者眼里既费解又危险；而可读性优化若又在对同一 $h_{cog}$ 上拟合，会把「被一个幻影读者理解」误当成「可用」，使这类失败比单纯碰撞或单纯不可用都更隐蔽且更难复核。
+**最大风险**：底座—手臂—接触共用同一本能量账，而无源证书只防「机器人→人」注能、不防「碰撞→机器人→第三人」的动能转嫁；一旦接触意图被误判（碰撞当成有意接触），柔顺会把一次本该被刚性挡下的冲击「拥抱」并顺着全身放大传递——系统反而能拿着一份自洽的无源/能量证书，为一次既误判又自伤的接触背书，这比 U24 的「自证不可用」更隐蔽也更危险。
 <!-- ARTIFACT:END -->
