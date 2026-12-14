@@ -1,0 +1,193 @@
+{
+  "A2_reset_crosstalk": {
+    "describe": "A 跑 6 步后 B 开始 episode 并调用 reset()；比较 A 的 12 步轨迹与 A 单独跑",
+    "naive_shared_object_max_abs_diff": 2.5946,
+    "naive_contaminated_frac": 1.0,
+    "capsule_router_max_abs_diff": 0.0,
+    "capsule_contaminated_frac": 0.0
+  },
+  "A_state_leakage": {
+    "interleaved_schedule": "A,B alternating, 12 steps each",
+    "naive_max_abs_diff": {
+      "A": 2.6848,
+      "B": 2.8124
+    },
+    "naive_contaminated_frac": {
+      "A": 1.0,
+      "B": 1.0
+    },
+    "capsule_max_abs_diff": {
+      "A": 0.0,
+      "B": 0.0
+    },
+    "fuzz200_naive_max_diff": 3.171,
+    "fuzz200_capsule_max_diff": 0.0,
+    "note": "B 在 naive 下继承 A 的 history/latch/RNG/running-stat；capsule 逐位一致。"
+  },
+  "B1_Ta_feasibility": [
+    {
+      "platform": "OpenVLA-7B BF16 / Jetson AGX Orin",
+      "C_f_ms": 955.2,
+      "Ta_min": 29,
+      "Ta4_feasible": false,
+      "react_exp_Ta4_ms": 1031.9,
+      "react_worst_Ta4_ms": 1098.5
+    },
+    {
+      "platform": "OpenVLA-7B INT8 / Jetson AGX Orin",
+      "C_f_ms": 573.6,
+      "Ta_min": 18,
+      "Ta4_feasible": false,
+      "react_exp_Ta4_ms": 650.3,
+      "react_worst_Ta4_ms": 716.9
+    },
+    {
+      "platform": "OpenVLA-7B INT4 / Jetson AGX Orin",
+      "C_f_ms": 374.7,
+      "Ta_min": 12,
+      "Ta4_feasible": false,
+      "react_exp_Ta4_ms": 451.4,
+      "react_worst_Ta4_ms": 518.0
+    },
+    {
+      "platform": "OpenVLA-7B ActionFlow / AGX Orin (~3.20FPS)",
+      "C_f_ms": 312.5,
+      "Ta_min": 10,
+      "Ta4_feasible": false,
+      "react_exp_Ta4_ms": 389.2,
+      "react_worst_Ta4_ms": 455.8
+    },
+    {
+      "platform": "OpenVLA-7B BF16 / RTX 5090 (~7.62FPS)",
+      "C_f_ms": 131.2,
+      "Ta_min": 5,
+      "Ta4_feasible": false,
+      "react_exp_Ta4_ms": 207.9,
+      "react_worst_Ta4_ms": 274.5
+    },
+    {
+      "platform": "OpenVLA-7B ActionFlow / RTX 5090 (~19.45FPS)",
+      "C_f_ms": 51.4,
+      "Ta_min": 2,
+      "Ta4_feasible": true,
+      "react_exp_Ta4_ms": 128.1,
+      "react_worst_Ta4_ms": 194.7
+    }
+  ],
+  "B2_slow_interference": [
+    {
+      "q_slow_ms": 300,
+      "fast_n": 450,
+      "fast_miss_rate": 0.7489,
+      "fast_p99_ms": 318.7,
+      "fast_max_ms": 452.1,
+      "slow_mean_ms": 508.1,
+      "slow_done_n": 112
+    },
+    {
+      "q_slow_ms": 150,
+      "fast_n": 449,
+      "fast_miss_rate": 0.4967,
+      "fast_p99_ms": 185.4,
+      "fast_max_ms": 318.7,
+      "slow_mean_ms": 509.5,
+      "slow_done_n": 112
+    },
+    {
+      "q_slow_ms": 50,
+      "fast_n": 450,
+      "fast_miss_rate": 0.0,
+      "fast_p99_ms": 93.4,
+      "fast_max_ms": 93.4,
+      "slow_mean_ms": 514.0,
+      "slow_done_n": 112
+    },
+    {
+      "q_slow_ms": 20,
+      "fast_n": 450,
+      "fast_miss_rate": 0.0,
+      "fast_p99_ms": 60.1,
+      "fast_max_ms": 60.1,
+      "slow_mean_ms": 523.0,
+      "slow_done_n": 112
+    },
+    {
+      "q_slow_ms": 10,
+      "fast_n": 450,
+      "fast_miss_rate": 0.0,
+      "fast_p99_ms": 62.1,
+      "fast_max_ms": 62.1,
+      "slow_mean_ms": 541.3,
+      "slow_done_n": 110
+    },
+    {
+      "q_slow_ms": 5,
+      "fast_n": 450,
+      "fast_miss_rate": 0.0,
+      "fast_p99_ms": 56.7,
+      "fast_max_ms": 56.7,
+      "slow_mean_ms": 590.1,
+      "slow_done_n": 101
+    },
+    {
+      "q_slow_ms": 1,
+      "fast_n": 450,
+      "fast_miss_rate": 0.0,
+      "fast_p99_ms": 52.7,
+      "fast_max_ms": 52.7,
+      "slow_mean_ms": 983.6,
+      "slow_done_n": 61
+    }
+  ],
+  "B3_slow_utilization": {
+    "P_Ta4_ms": 133.3,
+    "U_slack": 0.539,
+    "C_s_ms": 300.0,
+    "rows": [
+      {
+        "K": 2,
+        "U_s": 1.125,
+        "U_slack": 0.539,
+        "feasible": false
+      },
+      {
+        "K": 3,
+        "U_s": 0.75,
+        "U_slack": 0.539,
+        "feasible": false
+      },
+      {
+        "K": 4,
+        "U_s": 0.562,
+        "U_slack": 0.539,
+        "feasible": false
+      },
+      {
+        "K": 5,
+        "U_s": 0.45,
+        "U_slack": 0.539,
+        "feasible": true
+      },
+      {
+        "K": 6,
+        "U_s": 0.375,
+        "U_slack": 0.539,
+        "feasible": true
+      },
+      {
+        "K": 8,
+        "U_s": 0.281,
+        "U_slack": 0.539,
+        "feasible": true
+      }
+    ]
+  },
+  "assumptions": {
+    "tau_ms": 33.33,
+    "C_f_ms": 51.4,
+    "C_s_ms": 300.0,
+    "K": 4,
+    "comm_ms": 10.0,
+    "note": "C_f 取自公开 OpenVLA 量级；C_s 为示例 progress/VQA 头量级，需实测。"
+  }
+}
