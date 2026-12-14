@@ -1,0 +1,433 @@
+{
+ "rich": {
+  "label": "rich",
+  "median_n": 180,
+  "s_res": 0.18,
+  "n_k_range": [
+   33,
+   500
+  ],
+  "corr_w_logn": -0.9074054484579513,
+  "rows": [
+   {
+    "method": "independent per-task ridge",
+    "rank": 24,
+    "known_w": 0.1485723495115724,
+    "known_u": 0.06652751712572269,
+    "unseen_5shot": 16.563233618397682
+   },
+   {
+    "method": "prior-mean only (no private, no shots)",
+    "rank": 0,
+    "known_w": 8.442618471413857,
+    "known_u": 7.915506699014151,
+    "unseen_5shot": 10.345694440259933
+   },
+   {
+    "method": "pooled one-model (no personalization)",
+    "rank": 0,
+    "known_w": 8.731039779393802,
+    "known_u": 8.0128197044531,
+    "unseen_5shot": 10.236510126182155
+   },
+   {
+    "method": "FedSkill r=16 (shared grammar + private residual)",
+    "rank": 16,
+    "known_w": 0.12362591367064044,
+    "known_u": 0.05909059229222685,
+    "unseen_5shot": 3.9011204138300517
+   },
+   {
+    "method": "FedSkill r=16 (FedAvg weight ablation)",
+    "rank": 16,
+    "known_w": 0.1210044093855868,
+    "known_u": 0.05852757905037382,
+    "unseen_5shot": 3.4075292253526
+   },
+   {
+    "method": "FedSkill r=16 (naive w_k weight, ablation)",
+    "rank": 16,
+    "known_w": 0.13965671463095283,
+    "known_u": 0.06292909759551925,
+    "unseen_5shot": 4.31690540214798
+   }
+  ],
+  "sweep": [
+   {
+    "rank": 0,
+    "add_residual": false,
+    "known_w": 8.442618471413857,
+    "unseen_5shot": 10.345694440259933
+   },
+   {
+    "rank": 0,
+    "add_residual": true,
+    "known_w": 8.442618471413857,
+    "unseen_5shot": 10.345694440259933
+   },
+   {
+    "rank": 1,
+    "add_residual": false,
+    "known_w": 6.166419763116118,
+    "unseen_5shot": 10.112973573415674
+   },
+   {
+    "rank": 1,
+    "add_residual": true,
+    "known_w": 0.1485222583351959,
+    "unseen_5shot": 10.033233573195238
+   },
+   {
+    "rank": 2,
+    "add_residual": false,
+    "known_w": 3.233513618619136,
+    "unseen_5shot": 8.616705897550373
+   },
+   {
+    "rank": 2,
+    "add_residual": true,
+    "known_w": 0.14835463925119047,
+    "unseen_5shot": 8.919376094137837
+   },
+   {
+    "rank": 3,
+    "add_residual": false,
+    "known_w": 1.8458907707680612,
+    "unseen_5shot": 6.693405556637679
+   },
+   {
+    "rank": 3,
+    "add_residual": true,
+    "known_w": 0.14814778684161925,
+    "unseen_5shot": 9.081480348098104
+   },
+   {
+    "rank": 4,
+    "add_residual": false,
+    "known_w": 1.1672891447463312,
+    "unseen_5shot": 7.302675276209234
+   },
+   {
+    "rank": 4,
+    "add_residual": true,
+    "known_w": 0.14834530142247312,
+    "unseen_5shot": 5.996899572716147
+   },
+   {
+    "rank": 6,
+    "add_residual": false,
+    "known_w": 0.42314448072602306,
+    "unseen_5shot": 4.138876420630308
+   },
+   {
+    "rank": 6,
+    "add_residual": true,
+    "known_w": 0.14832986734836953,
+    "unseen_5shot": 4.5556388460965325
+   },
+   {
+    "rank": 8,
+    "add_residual": false,
+    "known_w": 0.3312312183581356,
+    "unseen_5shot": 3.8935490761087452
+   },
+   {
+    "rank": 8,
+    "add_residual": true,
+    "known_w": 0.14584289744035586,
+    "unseen_5shot": 5.0781772025968905
+   },
+   {
+    "rank": 12,
+    "add_residual": false,
+    "known_w": 0.24380911256584314,
+    "unseen_5shot": 3.9825069807665465
+   },
+   {
+    "rank": 12,
+    "add_residual": true,
+    "known_w": 0.12801484042583738,
+    "unseen_5shot": 3.638160392887094
+   },
+   {
+    "rank": 16,
+    "add_residual": false,
+    "known_w": 0.1653232753860454,
+    "unseen_5shot": 3.8144483341048994
+   },
+   {
+    "rank": 16,
+    "add_residual": true,
+    "known_w": 0.12362591367064044,
+    "unseen_5shot": 4.469576665486317
+   },
+   {
+    "rank": 20,
+    "add_residual": false,
+    "known_w": 0.13631377180689552,
+    "unseen_5shot": 4.663678202462274
+   },
+   {
+    "rank": 20,
+    "add_residual": true,
+    "known_w": 0.12307833721107284,
+    "unseen_5shot": 3.5789188013124917
+   },
+   {
+    "rank": 24,
+    "add_residual": false,
+    "known_w": 0.13080604360489925,
+    "unseen_5shot": 6.615027408028173
+   },
+   {
+    "rank": 24,
+    "add_residual": true,
+    "known_w": 0.13080604360489922,
+    "unseen_5shot": 5.982203148784406
+   }
+  ],
+  "picked_rank": 16,
+  "comm_ratio": 0.6666666666666666
+ },
+ "scarce": {
+  "label": "scarce",
+  "median_n": 28,
+  "s_res": 0.18,
+  "n_k_range": [
+   14,
+   102
+  ],
+  "corr_w_logn": -0.877322174867223,
+  "rows": [
+   {
+    "method": "independent per-task ridge",
+    "rank": 24,
+    "known_w": 3.571735007734332,
+    "known_u": 2.747487008207192,
+    "unseen_5shot": 15.453169049200797
+   },
+   {
+    "method": "prior-mean only (no private, no shots)",
+    "rank": 0,
+    "known_w": 11.207370193571137,
+    "known_u": 12.186603014193889,
+    "unseen_5shot": 10.797122865757936
+   },
+   {
+    "method": "pooled one-model (no personalization)",
+    "rank": 0,
+    "known_w": 11.711763961529893,
+    "known_u": 12.627956171830048,
+    "unseen_5shot": 11.095286009980656
+   },
+   {
+    "method": "FedSkill r=12 (shared grammar + private residual)",
+    "rank": 12,
+    "known_w": 3.391041679263587,
+    "known_u": 2.6205766550236955,
+    "unseen_5shot": 4.547056180406591
+   },
+   {
+    "method": "FedSkill r=12 (FedAvg weight ablation)",
+    "rank": 12,
+    "known_w": 3.3203507209197203,
+    "known_u": 2.5704093350378168,
+    "unseen_5shot": 4.334039640019311
+   },
+   {
+    "method": "FedSkill r=12 (naive w_k weight, ablation)",
+    "rank": 12,
+    "known_w": 3.4384495000615845,
+    "known_u": 2.6528256783333406,
+    "unseen_5shot": 4.623620839381504
+   }
+  ],
+  "sweep": [
+   {
+    "rank": 0,
+    "add_residual": false,
+    "known_w": 11.207370193571137,
+    "unseen_5shot": 10.797122865757936
+   },
+   {
+    "rank": 0,
+    "add_residual": true,
+    "known_w": 11.207370193571137,
+    "unseen_5shot": 10.797122865757936
+   },
+   {
+    "rank": 1,
+    "add_residual": false,
+    "known_w": 8.635419294680393,
+    "unseen_5shot": 9.226183945292316
+   },
+   {
+    "rank": 1,
+    "add_residual": true,
+    "known_w": 3.5707999307924423,
+    "unseen_5shot": 9.960645908101773
+   },
+   {
+    "rank": 2,
+    "add_residual": false,
+    "known_w": 6.000152021564537,
+    "unseen_5shot": 6.851347530107034
+   },
+   {
+    "rank": 2,
+    "add_residual": true,
+    "known_w": 3.5708920849732326,
+    "unseen_5shot": 7.880981119348095
+   },
+   {
+    "rank": 3,
+    "add_residual": false,
+    "known_w": 4.165455565853022,
+    "unseen_5shot": 9.019322372740769
+   },
+   {
+    "rank": 3,
+    "add_residual": true,
+    "known_w": 3.568977255317801,
+    "unseen_5shot": 7.65023593395305
+   },
+   {
+    "rank": 4,
+    "add_residual": false,
+    "known_w": 3.3770010541943614,
+    "unseen_5shot": 8.637312142862553
+   },
+   {
+    "rank": 4,
+    "add_residual": true,
+    "known_w": 3.5658388414434072,
+    "unseen_5shot": 6.18394706800987
+   },
+   {
+    "rank": 6,
+    "add_residual": false,
+    "known_w": 1.9834119371628314,
+    "unseen_5shot": 5.904727751806592
+   },
+   {
+    "rank": 6,
+    "add_residual": true,
+    "known_w": 3.560773842092248,
+    "unseen_5shot": 5.632244672573793
+   },
+   {
+    "rank": 8,
+    "add_residual": false,
+    "known_w": 2.6534400004481133,
+    "unseen_5shot": 5.0174781224246825
+   },
+   {
+    "rank": 8,
+    "add_residual": true,
+    "known_w": 3.4999212243207873,
+    "unseen_5shot": 5.322054265717677
+   },
+   {
+    "rank": 12,
+    "add_residual": false,
+    "known_w": 3.2116953076501717,
+    "unseen_5shot": 4.3041769605861315
+   },
+   {
+    "rank": 12,
+    "add_residual": true,
+    "known_w": 3.391041679263587,
+    "unseen_5shot": 4.2576378561990555
+   },
+   {
+    "rank": 16,
+    "add_residual": false,
+    "known_w": 3.2851723188876836,
+    "unseen_5shot": 4.3424760199223975
+   },
+   {
+    "rank": 16,
+    "add_residual": true,
+    "known_w": 3.3282868642340446,
+    "unseen_5shot": 4.646911397543546
+   },
+   {
+    "rank": 20,
+    "add_residual": false,
+    "known_w": 3.2892233081300626,
+    "unseen_5shot": 4.885328967619179
+   },
+   {
+    "rank": 20,
+    "add_residual": true,
+    "known_w": 3.2835940288940564,
+    "unseen_5shot": 4.0942236828205445
+   },
+   {
+    "rank": 24,
+    "add_residual": false,
+    "known_w": 3.286986367375574,
+    "unseen_5shot": 10.507170771070374
+   },
+   {
+    "rank": 24,
+    "add_residual": true,
+    "known_w": 3.2869863673755777,
+    "unseen_5shot": 13.37298486038379
+   }
+  ],
+  "picked_rank": 12,
+  "comm_ratio": 0.5
+ },
+ "residual_sweep": [
+  {
+   "s_res": 0.0,
+   "picked_rank": 8,
+   "unseen_fed": 3.3465626346894046,
+   "unseen_indep": 14.516873805853747,
+   "known_w_fed": 1.3106075750869417
+  },
+  {
+   "s_res": 0.1,
+   "picked_rank": 8,
+   "unseen_fed": 4.114740935365773,
+   "unseen_indep": 14.621177775289317,
+   "known_w_fed": 1.4053779938161026
+  },
+  {
+   "s_res": 0.18,
+   "picked_rank": 20,
+   "unseen_fed": 4.932796965454661,
+   "unseen_indep": 14.998448829902758,
+   "known_w_fed": 1.4133140713970542
+  },
+  {
+   "s_res": 0.3,
+   "picked_rank": 20,
+   "unseen_fed": 7.15644988515955,
+   "unseen_indep": 16.054068543597886,
+   "known_w_fed": 1.6226417642718896
+  },
+  {
+   "s_res": 0.45,
+   "picked_rank": 20,
+   "unseen_fed": 10.82523554864062,
+   "unseen_indep": 18.199984095587055,
+   "known_w_fed": 1.933222642368323
+  },
+  {
+   "s_res": 0.6,
+   "picked_rank": 20,
+   "unseen_fed": 15.336403006577875,
+   "unseen_indep": 21.26411176965429,
+   "known_w_fed": 2.3000974726183436
+  },
+  {
+   "s_res": 0.9,
+   "picked_rank": 24,
+   "unseen_fed": 26.81252806256268,
+   "unseen_indep": 30.147003484022953,
+   "known_w_fed": 3.1619887967348084
+  }
+ ]
+}
