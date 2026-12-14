@@ -173,181 +173,205 @@ $$\mathrm{subopt} \;\le\; L_\pi \cdot \mathrm{diam}\big(\mathrm{conv}\{\phi_j\}\
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v27 · BiServeSelfCert（双臂角色分工 × 守恒残差自监督 × 认证可携覆盖）
+# 产物区 · PROGRESS-UNIBOT v28 · ImpRAGCert（阻抗策略即语言 × RAG 检索组合 × 实证可携半径）
 
-## 0. 算法总览：破除第五个前提 = 单体作业与监督要标签；安全四象限 = 流量×存量×路径×内力
+## 0. 算法总览：破除第六个前提 = 策略与证书分离、覆盖图静态、Lipschitz 靠猜；安全四象限 → 阻抗几何内化
 
-**核心思想**：U27 不动 U20–U26 的任何机制（技能库、渲染/三审、故障极小极大、三面人、力位对偶与能量罐、可重构形态与割证书），而是补上它们共同默认的另外两个前提——「**单体作业**」（安全与任务争夺同一具身体）与「**监督要有标签**」（$\varepsilon_{cut}$ 校准、任务条件、故障识别都要人喂）。双臂协作把安全三层从**时间降级链**改成**空间分工**：HOLD 臂持割证书（结构层）、SERVE 臂持柔顺预算（语义层），命题 31 残余 (iii)（熔断杀死任务）被结构性消解；代价是闭链**内力**——它不注能、不超流、不破账，却能纯靠静力或慢挤压致伤，安全三分法扩成**四象限**：内力-相对速度对 $(f_{int},v_{rel})$ 获得自己的阻抗与 CBF（命题 32）。自监督学习把监督免费化：罐网络账本的**守恒残差**是物理白给的标签（$r_t\ne0\iff$ 有未建模通路），一个世界模型 I95 同时供给 $\varepsilon_{cut}$ 在线校准、任务嵌入 $\tau$、OOD 漂移门与熔断预武装——R134（隐藏柔性边）与 R133（锁迟到）同时被缓解。跨任务泛化被驯化为**证书可携性**：认证覆盖图 $\mathcal C_{cert}$，可携半径 $=\delta_b/L_\tau$（命题 35），覆盖外落回任务无关保守结构层。三层混合动力学归位：接触模式（U25）⊂ 形态（U26）⊂ **角色/任务**（U27），嵌套驻留 ⇒ 无 Zeno（命题 36）。
+**核心思想**：U28 不动 U20–U27 的任何机制（技能库、渲染/三审、故障极小极大、三面人、力位对偶与能量罐、可重构形态与割证书、双臂角色分工、守恒残差世界模型、认证覆盖图），而是补上它们共同默认的另外三个前提——「**策略与证书分离**」U27 策略生成后再投影、**「覆盖图静态预铺**」球半径靠理论 Lipschitz、**「Lipschitz 靠猜」**。阻抗控制升为**策略第一语言**：策略直接输出双臂阻抗参数 $(K,D,x_{eq})$，内力 CBF 与挤压界变成阻抗参数空间上的**几何不等式**——证书内化为阻抗几何（命题 37）。RAG 检索让证书随策略共旅行：记忆库存「阻抗策略 + 它的证书 + 它的裕度」，检索组合时证书**凸组合**（割证书保守交、裕度加权下界），生成的阻抗策略自带**实证可携半径** $r_{emp}=\min_j\alpha_j\delta_j/L_{imp}^{local}$——不再依赖理论 Lipschitz，靠实证裕度说话（命题 38）。在线低秩阻抗增量（ImpLoRA）在证书约束投影下微调，适配不破证书（命题 39）。三层嵌套升级为**阻抗谱上的三频段**：接触模式（ms，高频阻抗切换）⊂ 形态/角色（10ms–s，中频阻抗拓扑重构）⊂ 任务/记忆（s–min，低频检索与适配），嵌套频段 + 驻留 ⇒ 无 Zeno（命题 40）。
 
 ```
 部署 episode:
-  I94 ChainScout(双臂形态/锁态/热 + 闭链实例化 + f̂_int 双F/T一致性 + τ̂, d_OOD, ε_cut(t))
-    → I80 ContactScout(继承) h, f̂_h, m̂   [双臂各自]
-        → I96 DuoCoach 任务分布鲁棒极小极大(F_c∪F_σ∪F_ρ → p*, κ*_ρ; 角色先验/禁区; 覆盖图)
-        → I97 BiFusePlanner HOLD臂割证书(S,Y) + SERVE臂柔量预算 + 交接队列(定义19门) + 预武装
-        → I89 JointDriveBudgeter(继承+交接/预载记账)
-        → I98 TaskFlow 跨任务形态-动作流(τ条件, 双臂内外力分解坐标, N步ODE, 批并行B候选)
-        → I99 CoupledGuard 双臂耦合认证投影(联合QP-CBF: U25力/功率/储能 ∪ 罐网络 ∪ 拓扑门
-             ∪ 内力CBF+关闭速度界 ∪ 覆盖图约束 ∪ 交接门; I95前瞻预触发)
-             → (ρ*, S,Y*, Z*, α*, a*)   [失败 → 空间降级: SERVE先收 → HOLD后收 → 双臂自锁]
-        → I81–I84(继承, 双臂拓扑条件化) + I70 执行 + I67 故障球探(扩内力/交接/漂移故障)
-             ↓ 残差遥测 / 交接遥测 / 内力一致性
-        → I93 六审(+通路审/覆盖审/分工审) + 探针/撤销
-  周期: I71 陪练(隐藏通路/内力攻击/跨任务对手) · I72 联赛(鲁棒×覆盖×可用×柔顺×形态×分工)
+  I94 ChainScout(继承 U27: 双臂形态/锁态/热 + 闭链实例化 + f̂_int 双F/T一致性 + τ̂, d_OOD, ε_cut(t))
+    → I101 ImpRAG(τ 检索 ℳ_imp top-K → π_imp^base + 组合证书 + r_emp + d_ret
+         → 若 d_ret>τ_ood 或 r_emp<δ_min → 降入任务无关保守阻抗[高K/大阻尼/锁定x_eq, 仅HOLD])
+    → I102 ImpLoRA(低秩增量 Δπ_imp=0 初始化; episode 内在线微调: 策略梯度 + 证书约束投影Π_cert; 步长自适应)
+    → I103 CertGenFlow(条件流匹配在阻抗参数空间生成; 条件=(τ,d_ret,r_emp,ρ_soft,h,f̂_int,δ_comb)
+         先验=π_imp^base+Δπ_imp; 采样 B 候选 → I99 CoupledGuard 认证投影)
+    → I99 CoupledGuard(升级: QP 直接在阻抗参数增量空间投影
+         Δπ_imp^safe = argmin ‖Δ-Δθ‖² s.t. 所有 CBF 线性化约束(b_int,Ė_crush,b_port,b_role) + 离散门软约束
+         块末裕度检查; 失败 → 阻抗谱降级: SERVE臂缩柔顺预算(降K/增阻尼) → HOLD臂收紧结构阻抗(升K/锁x_eq) → 双臂高阻抗自锁)
+    → I70 执行 + I67 故障球探(扩: 阻抗适配发散/检索崩溃/内力不变量违反) ↓ 遥测
+    → I93 七审(+阻抗审 R_imp: 检索距离分布/实证可携半径覆盖率/适配增量范数/内力不变量违反率/证书组合保守度) + 探针/撤销
+  周期: I71 陪练(阻抗扰动/内力攻击/检索对手/账平漏旁路) · I72 联赛(鲁棒×覆盖×可用×柔顺×形态×分工×阻抗)
+  入库: episode 末 δ_final≥δ_entry 且 d_ret≤τ_entry → 新条目入 ℳ_imp; 周期性合并: 邻域内条目 randomized-SVD 蒸馏阻抗策略, 库规模 O(log) 增长
 ```
 
-## 1. I94 ChainScout 闭链与双臂侦察 ★ 新增（扩 I87/I80）
+## 1. I100 ImpPolicy 阻抗策略统一表示 ★ 核心重构（替代 U27 离散角色+分离策略）
 
-**动机**：双臂的证书对象多了一层「闭链」：$\hat f_{int}$ 与 $\hat v_{rel}$ 估不准，φ_INTF 就是 fiction——必须在最前端把「两只手此刻构成什么力学对象」估准。
+**动机**：U27 角色是离散的、策略与证书分离、交接是离散门切换。阻抗参数空间里，HOLD/SERVE 只是高/低 $K$ 区域，交接是连续形变，内力不变量是参数不等式——**证书内化为阻抗几何**。
 
-**形式化**（想法区定义 15）：
-- 双臂锁态/离合热/驱动健康：继承 I87，每臂一份。
-- 闭链实例化：grasp 集、接触雅可比、对象 twist $\hat V_O$（对象 IMU + 双臂运动学融合）；闭链模式 = {双臂同握, 单握, 无}。
-- 内力估计：$H_0:\hat W_A+\hat W_B=$ 模型对象动力学，双臂 F/T 一致性 + 关节力矩残差联合 χ² 检验；柔顺垫形变用垫刚度在线辨识（继承 U25 $\varepsilon_K$ 机制）补偿；χ² 不过 → 内力置信标记为低 → I99 将内力预算压到 0（禁对压）。
-- 关闭速度 $\hat v_{rel}$：双接触点相对速度，编码器 + 对象 IMU 融合。
-- 输出：$(\hat f_{int},\hat v_{rel})$ 及置信、闭链模式、角色现状。
+**形式化**（想法区定义 20）：
+- 策略输出：$\pi_{imp}(\cdot|\tau,\rho_{soft},h,\hat f_{int}) \to (K_A,D_A,x_{eq}^A, K_B,D_B,x_{eq}^B) \in \mathsf{Imp}$，$K_i\succeq0,D_i\succeq0$。
+- 软角色：$\rho_{soft} = \sigma(K_A - K_B)$（Sigmoid，平滑过渡），不再是离散标签。
+- 内力不变量（参数空间显式）：
+  $$b_{int}(K,D,x_{eq}) := \bar F_{int} - \|f_{int}(K,D,x_{eq})\| \ge 0$$
+  其中 $f_{int} = \frac12(K_A+K_B)(x_A-x_B) + \frac12(D_A+D_B)(v_A-v_B)$（实机用完整动力学隐式解）。
+- 挤压功率界：$\dot E_{crush}(K,D,x_{eq}) = f_{int}^\top v_{rel} \le \dot E_{crush}^{max}$。
+- 覆盖图边界软屏障：$b_{port} = r_{emp} - d_{ret} \ge 0$。
+- 角色/拓扑门：$b_{role} = \tau_d^\sigma - t_{since\_switch} \ge 0$（驻留）、拓扑门软约束。
+- **复杂度**：前向 $O(d_{imp})$，<1ms。
 
-**复杂度**：$O(n_j^A+n_j^B+n_c)$，<2ms。
+## 2. I101 ImpRAG 阻抗策略记忆库与 RAG 检索组合 ★ 新增（替代 U27 静态覆盖图）
 
-## 2. I95 PathWorld 守恒残差世界模型 ★ 新增（本轮核心）
+**动机**：覆盖图静态、Lipschitz 未知。记忆库存「策略+证书+裕度」，检索组合得实证可携半径。
 
-**动机**：R134 的根源是「监督要标签」；而罐网络每拍都在产出免费标签——守恒残差。一个自监督世界模型把它变成四件武器：校准、嵌入、漂移门、预武装。
+**形式化**（想法区定义 21）：
+- 记忆条目：$m_k = (\tau_k, \pi_{imp}^{(k)}, \mathsf{cert}_k, \delta_k, \mathsf{stats}_k)$
+  - $\mathsf{cert}_k = \{(S,Y)_k, \delta_k, \bar F_{int}^{(k)}, r_k, \text{入库时间}, \text{成功率}, \text{交接统计}\}$
+  - $\mathsf{stats}_k$ 含使用次数、最近裕度均值、内力一致性 χ²、检索距离分布。
+- 检索：$\mathcal N_K(\tau) = \mathrm{top}\text{-}K(\tau,\mathcal M_{imp})$，距离度量 = $\|\tau-\tau_k\|_2$（可学习 Mahalanobis）。
+- 组合权重：$\alpha = \mathrm{softmax}(-\|\tau-\tau_j\|^2/\tau_{ret}^2)$，$\tau_{ret}$ 自适应（裕度高则扩、低则缩）。
+- 基础阻抗策略组合（参数空间凸组合，秩受限）：
+  $$\pi_{imp}^{base} = \sum_{j=1}^K \alpha_j \pi_{imp}^{(j)} \quad\text{s.t.}\quad \mathrm{rank}(\pi_{imp}^{base} - \pi_{imp}^{(1)}) \le r_{comb}$$
+  实现：参数差向量投影到 top-$r_{comb}$ SVD 子空间（$r_{comb}\le 16$）。
+- 证书组合（保守）：
+  - 割证书：$(S,Y)^{comb} = \bigcap_j (S,Y)_j$（边集交，容量取 min）
+  - 裕度：$\delta^{comb} = \sum_j \alpha_j \delta_j$（加权下界）
+  - 内力界：$\bar F_{int}^{comb} = \min_j \bar F_{int}^{(j)}$
+  - 实证局部 Lipschitz：$L_{imp}^{local} = \max_{j\ne l} \frac{\|\pi_{imp}^{(j)}-\pi_{imp}^{(l)}\|}{\|\tau_j-\tau_l\|}$（邻域有限差分）
+  - **实证可携半径**：$r_{emp} := \delta^{comb} / L_{imp}^{local}$（若 $L_{imp}^{local}=0$ 则 $r_{emp}=\infty$）
+- 检索距离：$d_{ret} := \|\tau - \sum_j\alpha_j\tau_j\|$
+- OOD 连续退火：$\alpha_{serve} = \alpha_{serve}^{max} \cdot \exp(-d_{ret}^2 / \tau_{ood}^2)$，SERVE 臂柔顺预算随检索距离连续衰减。
+- **复杂度**：检索 $O(K\log|\mathcal M|)$（ANN），组合 $O(K d_{imp})$，<5ms。
 
-**形式化**（想法区定义 17）：
+## 3. I102 ImpLoRA 在线低秩阻抗适配器 ★ 新增（替代 U27 TaskFlow 适配）
 
-```
-训练（离线，U25/U26 日志，无标注）:
-  输入: 掩码上下文（本体感知, 电流, F/T, 热, 模式/形态/角色编码的自监督 embedding）
-  目标1: 预测 r_{t+Δ} 的分布（罐网络审计残差）        ← 守恒律给监督
-  目标2: 对比实例判别 → 任务嵌入 τ                    ← 无任务标签
-  辅助头: 下一观测潜空间预测（JEPA 式）→ 前瞻特征供 I97/I99
-在线（每 ~10ms）:
-  r̂_{t+Δ} = g_ψ(ctx_t);   观测 r_t 由罐网络审计实时给出
-  ε_cut(t) = max( ε_cut^floor, Quantile_{1-δ}({‖r̂‖} ∪ {‖r‖} 校准集) )   [conformal 化]
-  p = conformal p-value( r_t | 校准分布 );  p < β ⇒ φ_WORLD 触发 → φ_CUT 新鲜度失效
-  d_OOD(τ_t) = dist(τ_t, 𝒞_cert)  → 交 I96/I98/I99 决定覆盖内/外
-```
+**动机**：检索组合给基础阻抗，episode 内需快速适配；低秩增量受证书约束投影守护，适配不破证书。
 
-- 诚实边界（R141）：残差只对「在受仪表监视的账本间留下失衡」的通路敏感；「被记为耗散、实际在别处做功」的能量对残差不可见——靠物理下界 $\varepsilon_{cut}^{floor}$、I71 主动探伤（激励-响应找旁路）与冗余双割兜底，不假装解决。
-- **复杂度**：在线 $O(d_\psi+n_{tank})$ ≈0.1–0.5ms；conformal 检验摊销 $O(1)$；训练异步离线。
+**形式化**（想法区定义 22）：
+- 增量参数化：$\Delta\pi_{imp} = \{B^{(l)}A^{(l)}\}_l$，$B^{(l)}\in\mathbb{R}^{d_l\times r}, A^{(l)}\in\mathbb{R}^{r\times k_l}$，$r\le 8$。
+- 证书约束投影 $\Pi_{cert}$（每适配步投影一次）：
+  $$\Pi_{cert}(\Delta) := \arg\min_{\Delta'}\|\Delta'-\Delta\|^2 \quad\text{s.t.}\quad
+  \begin{cases}
+  \nabla b_{int}^\top \Delta' \le -\eta_{int} b_{int} & \text{内力不变量回复} \\
+  \nabla \dot E_{crush}^\top \Delta' \le -\eta_{crush} (\dot E_{crush}-\dot E_{crush}^{max}) & \text{挤压功率回复} \\
+  \nabla b_{port}^\top \Delta' \le -\eta_{port} b_{port} & \text{覆盖边界回复} \\
+  \nabla b_{role}^\top \Delta' \le 0 & \text{驻留不破} \\
+  \|\Delta'\| \le \Delta_{max} & \text{增量范数界}
+  \end{cases}$$
+  其中 $\eta_{*}>0$ 为回复增益，$b_{int},\dot E_{crush},b_{port}$ 在当前 $\pi_{imp}^{base}+\Delta$ 处线性化。
+- 适配目标（策略梯度 + 正则）：
+  $$\min_{\Delta\pi_{imp}} \; -J_{task}(\pi_{imp}^{base}+\Delta) + \lambda_{int}\|f_{int}^{est}-f_{int}^{model}(\pi_{imp}^{base}+\Delta)\|^2 + \lambda_{smooth}\|\Delta\pi_{imp}\|^2$$
+  - $J_{task}$：任务奖励（来自 I96 DuoCoach 影子价指导）
+  - 内力一致性正则：拉近估计内力与阻抗模型预测内力（缓解 R140）
+  - 平滑正则：防止增量震荡
+- 步长自适应：裕度消耗率 $\dot\delta/\delta > \gamma_{fast}$ → 缩步长 0.5×；$\dot\delta/\delta < \gamma_{slow}$ → 增步长 1.2×（夹在 $[\eta_{min},\eta_{max}]$）。
+- **复杂度**：每适配步 $O(r d_{imp})$，<0.5ms；投影 QP 规模 ≈ 约束数 $n_{cert}\le 20$，<1ms。
 
-## 3. I96 DuoCoach 双角色跨任务教练 ★ 新增（扩 I92）
+## 4. I103 CertGenFlow 证书感知阻抗流生成 ★ 新增（升级 U27 TaskFlow → 阻抗参数空间流匹配）
 
-**形式化**（想法区定义 16/18）：LP 升级为任务分布 $\mathcal D_\mathsf T$ 上的分布鲁棒极小极大（不确定性集 = 嵌入邻域 $B(\tau,r_{unc})$）；故障维 $\mathcal F_c\cup\mathcal F_\sigma\cup\mathcal F_\rho$，$\mathcal F_\rho$ = {交接超时, 角色卡死, $\Phi_{ROLE}$ 违反, 内力估计失真}：
-$$p^\star=\arg\max_{p\in\Delta}\min_{m\in\mathcal M\cup\mathcal F_c\cup\mathcal F_\sigma\cup\mathcal F_\rho}p^\top \underline R_{\cdot m}\ \ \text{s.t. 跨任务价值/柔顺/形态守恒（定义 14 继承 + 角色守恒）}.$$
-- 输出：双臂联合技能先验、角色先验与禁区、双臂影子价 $\kappa^\star_\rho$（交接可靠性每降一档，最坏鲁棒价值至多降 $\kappa^\star_\rho$——命题 16 的第三次扩展）、覆盖图上每球的价值估计。
-- **复杂度**：$O((K+M'')M'')$，$M''\propto|\mathcal M\cup\mathcal F_c\cup\mathcal F_\sigma\cup\mathcal F_\rho|\cdot|\mathcal R|$，<10ms。
+**动机**：策略直接在阻抗参数空间生成，条件含证书状态，安全不进损失，靠双重投影守护。
 
-## 4. I97 BiFusePlanner 双臂熔断-角色规划 ★ 新增（扩 I88）
+**形式化**：
+- 条件：$c_{ctx} = (\tau, d_{ret}, r_{emp}, \rho_{soft}, h, \hat f_{int}, \delta^{comb}, \bar F_{int}^{comb})$。
+- 生成变量：阻抗参数块 $\Pi_{imp} = [(K_A,D_A,x_{eq}^A, K_B,D_B,x_{eq}^B)]_{t:t+N}$（N 步，每步 10–50ms）。
+- 先验分布：$\pi_{imp}^{prior} = \pi_{imp}^{base} + \Delta\pi_{imp}$（I101+I102 输出）。
+- 条件流匹配（CFM）：$v_\theta(\Pi_{imp}, t | c_{ctx})$ 速度场，训练目标 $\mathbb{E}[\|v_\theta - v_{ref}\|^2]$，$v_{ref}$ 来自专家/回放轨迹（阻抗参数轨迹）。
+- **安全不进损失**（双重守护）：
+  1. 训练数据仅含合证书轨迹（I93 七审筛选）；
+  2. 采样时先验已过 $\Pi_{cert}$（I102），采样候选经 I99 CoupledGuard 再投影。
+- 采样：并行 $B=8$ 候选，经 I99 认证投影，取裕度最大者执行。
+- 覆盖前置：$d_{ret} > \tau_{ood}^{gen}$ 或 $r_{emp} < \delta_{min}^{gen}$ → 不生成，直接输出保守阻抗（高 $K$/大阻尼/锁定 $x_{eq}$）。
+- **复杂度**：$O(B N d_\theta)$，$N\le 10$，5–15ms/块（GPU 批并行）。
 
-```
-输入: 角色先验, 覆盖图, I95 预武装信号, 任务回退位形库
-1. HOLD 臂候选 (S,Y)_i 过定义 10 全套门(近端/非接触邻接/自稳/热/队列) → 割证书 (S,Y)*
-2. SERVE 臂柔量预算 α_B·C_tot(σ_B) 过定义 9 联合可行(命题 19 链, 双臂耦合校验)
-3. 交接队列: (ρ→ρ') 过定义 19 门(重叠窗/驻留+迟滞/低力窗/罐网络门控), 防抖迟滞 τ_hys
-4. 预武装: I95 前瞻 r̂ 超阈 或 d_OOD 突升 → 提前 τ_pre 完成啮合队列预排(缓解 R133)
-5. 校验 Φ_ROLE 全程可维持(含交接重叠窗内双 HOLD 过渡, 不得出现双 FREE 空档)
-输出: 角色日程 + 双割证书 + 交接门时序
-```
+## 5. I99 CoupledGuard 升级：阻抗参数空间耦合认证投影 ★ 重构（U27 QP 在速度空间 → 阻抗增量空间）
 
-**复杂度**：$O(|\Sigma_c|\cdot V^3E)$，$V\le 2\cdot35+2=72$，10–40ms（事件触发+预武装，非每周期）。
-
-## 5. I98 TaskFlow 跨任务形态-动作流 ★ 新增（扩 I90）
-
-**形式化**（想法区定义 12 的双臂跨任务版）：
-- 条件 $c_{ctx}=(\tau, d_{OOD}, h, \hat m, \hat f_h, \hat f_{int}, \{E_{tank}^{(i)}\}, \sigma^{now}, \rho^{now})$：任务标签退位给自监督嵌入 $\tau$。
-- 生成变量按臂分解：双臂动作块 $(a^A,a^B)$ 用**内外力分解坐标**（外力 = 对象 resultant，走对象任务空间约束；内力 = 对压，直接受 I99 内力 CBF 约束）；乘积空间 = 双臂动作块 × 双臂阻抗 × $\alpha$ × 拓扑松弛 $\tilde\sigma$ × 角色松弛 $\tilde\rho$（Gumbel-Softmax，末经取整门）。
-- 训练数据：U20 双臂技能模板 ∪ U25/U26 日志 ∪ 遥操作（跨任务、无标签，靠 τ 聚类）；**安全仍完全不进损失**（R135 第一道防线继承；且 τ 由 I95 产生、无策略梯度路径，R145 的结构性防线）。
-- 覆盖图前置：$d_{OOD}>r_{max}$ ⇒ 不生成，直接走任务无关保守结构层（收缩乘积空间包络）。
-- **复杂度**：$O(Nd_\theta)$，$N\le10$，5–15ms/块（GPU 批并行）。
-
-## 6. I99 CoupledGuard 双臂耦合认证投影 ★ 新增（扩 I91）
-
-**形式化**（想法区定义 15/16/18/19）：
-$$v_{safe}=\arg\min_{v}\ \tfrac12\|v-v_\theta\|^2\quad\text{s.t.}\quad
+**形式化**：
+$$\Delta\pi_{imp}^{safe} = \arg\min_{\Delta} \tfrac12\|\Delta - \Delta\theta\|^2 \quad\text{s.t.}\quad
 \begin{cases}
-\nabla b_i^\top v\ge-\alpha_i(b_i)-\gamma_i & \text{U25 力/功率/储能 CBF（双臂各自）}\\
-\nabla b_{int}^\top v\ge-\alpha_{int}(b_{int}),\quad b_{int}=\bar F_{int}-\|\hat f_{int}\| & \text{内力 CBF}\\
-\|v_{rel}\|\le\bar V_{rel}\ \vee\ \dot E_{crush}\le\dot E_{crush}^{max} & \text{关闭速度/挤压功率}\\
-\nabla b_{port}^\top v\ge-\alpha_{port}(b_{port}) & \text{覆盖图边界软屏障}\\
-\text{拓扑门（定义 11）}\cap\text{交接门（定义 19）} & \text{离散门约束}
+\nabla b_i^\top \Delta \ge -\alpha_i(b_i) - \gamma_i & \text{U25 力/功率/储能 CBF 线性化（双臂各自）}\\
+\nabla b_{int}^\top \Delta \ge -\alpha_{int}(b_{int}) & \text{内力 CBF 线性化}\\
+\nabla \dot E_{crush}^\top \Delta \le \dot E_{crush}^{max} - \dot E_{crush} & \text{挤压功率界}\\
+\nabla b_{port}^\top \Delta \ge -\alpha_{port}(b_{port}) & \text{覆盖边界软屏障}\\
+\nabla b_{role}^\top \Delta \ge 0 & \text{驻留/拓扑门软约束}\\
+\Delta \in \mathcal C_{topo} & \text{拓扑门离散约束（软化为大 M 法或二进制松弛）}
 \end{cases}$$
-- 事件触发（含 I95 前瞻预触发：$\Pr[\min_i b_i<\kappa_{margin}]$ 由前瞻头估计）；QP 规模 ≈2× I91，仍凸（全部约束对速度线性）。
-- 块末检查 $b_i(T_c)\ge\delta_b$；失败走**空间降级链**：SERVE 臂落缺省层（缩 $\alpha$、保守刚性+停让）→ HOLD 臂收紧结构层（收紧熔断/预置）→ 双臂停机自锁——对比 U26 的时间链，任务到最后才被牺牲。
-- **复杂度**：QP $O((2n_{cbf})^3)$/次，0–40ms/块。
+- 事件触发 + I95 前瞻预触发（$\Pr[\min_i b_i<\kappa_{margin}]$ 由 I95 前瞻头估计）。
+- 块末裕度检查：$\min_i b_i(T_c) \ge \delta_b$；失败走**阻抗谱降级链**：
+  1. SERVE 臂：$\alpha_{serve} \leftarrow 0.5\alpha_{serve}$，$K_{serve} \leftarrow 1.5 K_{serve}$，$D_{serve} \leftarrow 2 D_{serve}$（缩柔顺、增刚度/阻尼）
+  2. HOLD 臂：$K_{hold} \leftarrow 2 K_{hold}$，$x_{eq}^{hold} \leftarrow$ 当前位置（锁定）、收紧熔断预置
+  3. 双臂：$K_{max}, D_{max}$，全锁自锁
+- **复杂度**：QP 变量 $d_{imp}\approx 2\times(6\times6+6+6)=108$，约束 $\le 30$，$O(d_{imp}^3)$ ≈ 1–2ms/次。
 
-## 7. I93 六审扩展（继承 + 三新审）
+## 6. I94 ChainScout 继承 + 扩展（U27 同，新增阻抗一致性检查）
 
-1. **通路审** $R_{path}$：残差分布漂移检验、$\varepsilon_{cut}(t)$ 校准覆盖率（真泄漏落入 $(1-\delta)$ 分位内的比例）、主动探伤捕获率（I71 注入隐藏通路的检出比）。
-2. **覆盖审** $R_{cover}$：OOD 触发率、保守模式时长占比、覆盖外 episode 任务完成率（衡量「泛化-安全谈判」的成交质量）。
-3. **分工审** $R_{role}$：交接成功率与交接释能峰值、$\Phi_{ROLE}$ 违反数、内力估计一致性（双 F/T χ²）。
-4. 撤销：连续 $C$ 期三新审不过，或实机出现「账平但传递接触」→ 撤销该覆盖球/角色组合，档案保留可复活。
-5. 认证健康度：投影触发率、块末裕度、缺省触发率、保守模式占比四曲线入联赛与退役判据。
+- 新增：双臂阻抗参数一致性检查（左右臂 $K,D$ 对称性偏差）、内力模型预测 vs 实测 χ²、阻抗谱平滑度（防抖）。
+- 输出补充：$\rho_{soft}$、阻抗谱状态、内力一致性评分。
+- **复杂度**：<2ms。
 
-**复杂度**：$(q+m)O(T)$ + 残差回归校准，异步分钟级。
+## 7. I93 七审扩展（继承 U27 六审 + 阻抗审 $R_{imp}$）
+
+1. **阻抗审** $R_{imp}$（新增）：
+   - 检索距离分布：$d_{ret}$ 直方图、分位数、趋势
+   - 实证可携半径覆盖率：$r_{emp} \ge d_{ret}$ 的 episode 占比（目标 $\ge 1-\delta$）
+   - 适配增量范数：$\|\Delta\pi_{imp}\|$ 均值/峰值、与裕度消耗相关性
+   - 内力不变量违反率：$b_{int}<0$ 的时间步占比、峰值违反量
+   - 证书组合保守度：$\delta^{comb} / \min_j \delta_j$、$\bar F_{int}^{comb} / \min_j \bar F_{int}^{(j)}$
+2. 撤销规则：连续 $C$ 期 $R_{imp}$ 任一指标超阈值、或实机出现「组合证书通过但内力伤害」→ 撤销涉事记忆条目/组合权重配置，档案保留可复活。
+3. 认证健康度：投影触发率、块末裕度、缺省触发率、保守模式占比、检索距离中位数、适配增量范数中位数六曲线入联赛与退役判据。
+- **复杂度**：异步分钟级。
 
 ## 8. 正确性论证
 
-**命题 32（内力-能量解耦与四象限界）**：对刚体对象，内力对功率贡献恒零：$P_{int}=\sum_i (W_i^{int})^\top V_i=\big(\sum_i\mathrm{Ad}_{g_i}^\top W_i^{int}\big)^\top V_O=0$，故一切能量证书（罐、割）对内力不可见；但对可变形对象 $E_{crush}=\int f_{int}^\top v_{rel}\,dt\le\bar F_{int}\int\|v_{rel}\|dt$，对静态组织压伤由 $\|f_{int}\|$ 直接决定（零功率）。故双臂安全需四象限：$(\text{能量},\text{内力})\times(\text{动态},\text{静态})$——「内力×静态」只能由力/压强 CBF 覆盖，「内力×动态」由 $(f_{int},v_{rel})$ 联合界覆盖。证明：wrench 分解 + 幂等投影；挤压功 Hölder 界。QED。
+**命题 37（阻抗即策略，证书即阻抗几何）**：双臂阻抗策略 $\pi_{imp}$ 输出 $(K,D,x_{eq})$；闭链内力 $f_{int}$ 与相对速度 $v_{rel}$ 由阻抗参数隐式唯一决定（给定边界条件）。内力 CBF $b_{int}=\bar F_{int}-\|f_{int}\|\ge0$ 与挤压功率界 $\dot E_{crush}\le\dot E_{crush}^{max}$ 于是成为阻抗参数空间 $\mathsf{Imp}$ 上的显式不等式约束集 $\mathcal C_{cert}^{imp} \subset \mathsf{Imp}$。HOLD/SERVE 分工对应 $\mathcal C_{cert}^{imp}$ 内的两个连通区域：$\mathcal R_{HOLD} = \{K \succeq K_{th}, D \succeq D_{th}\}$、$\mathcal R_{SERVE} = \{K \preceq K_{th}, \text{tr}(D) \le D_{budget}\}$；交接是 $\mathcal R_{HOLD} \leftrightarrow \mathcal R_{SERVE}$ 的连续路径，全程留在 $\mathcal C_{cert}^{imp}$ 内。证明：阻抗控制良设性 + 隐函数定理（内力隐式解）+ 集合不变性（Nagumo 定理）。QED。
 
-**命题 33（分工不变量与传递能-任务双界）**：若 $\Phi_{ROLE}$ 保持且 HOLD 臂割证书新鲜，则 (i) $E_{trans}(rob\to\mathcal V_v)\le T\cdot\mathrm{maxflow}_{G\setminus(S,Y)_{HOLD}}(c\to\mathcal V_v)+\varepsilon_{cut}E_{in}+E_{crush}$，且剩余流被 SERVE 臂柔顺通道的 U25 界（阻抗×罐）支配；(ii) 结构层触发期间任务价值 $\ge(1-p_{ho})V_{sem}$（$p_{ho}$ = 交接失败率），而 U26 单臂同场景为 $0$——**结构层与语义层从互斥降级变为并行分工**，且安全界不劣于 U26（HOLD 臂割 ⊆ 全局割）。证明：(i) 沿命题 27，HOLD 锁集使跨 HOLD 臂与底座-地面的边容量为 0，剩余通道仅 SERVE 柔顺通道；(ii) SERVE 臂运行独立于 HOLD 触发 + 交接重叠窗保证角色连续。QED。
+**命题 38（RAG 检索组合的实证可携半径）**：设记忆条目 $m_j$ 的证书在其覆盖球 $B(\tau_j, r_j)$ 内有效（$r_j = \delta_j/L_{imp}^{(j)}$），检索组合权重 $\alpha$，组合策略 $\pi_{imp}^{base}=\sum\alpha_j\pi_{imp}^{(j)}$，组合裕度 $\delta^{comb}=\sum\alpha_j\delta_j$，局部 Lipschitz $L_{imp}^{local}=\max_{j\ne l}\|\pi_{imp}^{(j)}-\pi_{imp}^{(l)}\|/\|\tau_j-\tau_l\|$。则对任意 $\tau$ 使得 $d_{ret}=\|\tau-\sum\alpha_j\tau_j\|\le r_{emp}:=\delta^{comb}/L_{imp}^{local}$，组合策略的证书有效。证明：三角不等式 + 凸组合性 + Lipschitz 定义。若 $L_{imp}^{local}=0$（邻域策略恒等），$r_{emp}=\infty$。边界：$L_{imp}^{local}$ 为有限差分估计，邻域稀疏时可能高估 $r_{emp}$——靠 $R_{imp}$ 监控覆盖率校准。QED（边界）。
 
-**命题 34（守恒残差 = 免费标签：$\varepsilon_{cut}$ 自监督校准的一致性与盲区）**：设残差过程平稳遍历、模型类含真条件分布，则 ERM 收敛到真残差分布（$O(\sqrt{1/n})$）；取 $\varepsilon_{cut}(t)$ 为校准 $(1-\delta)$ 分位数（conformal 交换性成立时严格），命题 27 的界以置信 $1-\delta$ 成立。**盲区（负向边界）**：若未建模通路把能量记入既有「耗散」账户（账平、残差≈0），校准与 OOD 门对此**结构性失明**——必须以 I71 主动探伤与物理下界 $\varepsilon_{cut}^{floor}>0$ 兜底。证明：标准学习理论论证 + conformal 交换性；盲区为构造性反例。QED（边界）。
+**命题 39（低秩增量在证书约束投影下的安全适配）**：增量 $\Delta\pi_{imp}$ 受 $\Pi_{cert}$ 投影，投影保证每步 $b_{int}^{new}\ge b_{int}^{old}-\eta_{int}b_{int}^{old}$ 等回复条件。设步长 $\eta_t$ 满足 $\sum\eta_t=\infty,\sum\eta_t^2<\infty$，且投影集 $\mathcal C_{cert}^{imp}$ 非空闭凸（线性化后），则适配序列收敛到 $\mathcal C_{cert}^{imp}$ 内的稳定点。任务奖励 $J_{task}$ 在 $\mathcal C_{cert}^{imp}$ 上有界，故适配不破证书。证明：投影梯度下降收敛性（Bertsekas）+ CBF 线性化保守性（$\alpha$ 类函数过近似）。QED。
 
-**命题 35（证书可携半径）**：约束 $b_i(\cdot;\tau)$ 对 $\tau$ $L_\tau$-Lipschitz 且块末裕度 $\delta_b$，则任务 $\tau_k$ 的证书在 $B(\tau_k,\delta_b/L_\tau)$ 内有效（裕度被 Lipschitz 消耗不穿）；覆盖外交并到任务无关保守结构层。跨任务泛化由此获得安全度量：**可泛化半径 = 裕度 / 敏感度**。证明：三角不等式沿路径积分。QED。
-
-**命题 36（三重混合嵌套无 Zeno）**：驻留 $\tau_d^m\ll\tau_d^\sigma\ll\tau_d^\rho$ 且上层切换只允许发生在下层驻留窗内，则 $[0,T]$ 内 $N_\rho\le T/\tau_d^\rho$、$N_\sigma\le N_\rho n_{ho}^{max}+T/\tau_d^\sigma$、$N_m\le\lceil T/\tau_d^m\rceil$（各层自有驻留），总切换热可加且 $\le\Theta_{th}^{tot}$。证明：逐层计数归纳（命题 23/28 的叠层）。QED。
+**命题 40（三频段嵌套无 Zeno）**：频段 $\Omega_m$（接触模式阻抗切换，驻留 $\tau_d^m$）、$\Omega_\sigma$（形态/角色阻抗拓扑重构，驻留 $\tau_d^\sigma$）、$\Omega_\tau$（任务/记忆检索适配，驻留 $\tau_d^\tau$），满足 $\tau_d^m\ll\tau_d^\sigma\ll\tau_d^\tau$。上层频段切换（检索更新/适配重置/角色拓扑变更）仅允许在下层驻留窗内发起。则 $[0,T]$ 内 $N_m\le\lceil T/\tau_d^m\rceil$, $N_\sigma\le N_m n_{sw}^{max}+T/\tau_d^\sigma$, $N_\tau\le T/\tau_d^\tau$；总切换热 $\Theta_{th}^{tot} = \sum(\theta_m N_m + \theta_\sigma N_\sigma + \theta_\tau N_\tau) \le \Theta_{th}^{tot}$。证明：逐层计数归纳（命题 36 的频段版）。QED。
 
 ## 9. 复杂度汇总
 
 | 环节 | 复杂度 | 延迟 | 备注 |
 |---|---|---|---|
-| I94 闭链侦察 | $O(n_j^A+n_j^B+n_c)$ | <2ms | 含 $\hat f_{int}$ χ² |
-| I95 世界模型在线 | $O(d_\psi+n_{tank})$ | 0.1–0.5ms | 训练离线 |
-| I96 双角色教练 | $O((K{+}M'')M'')$ | <10ms | +$\mathcal F_\rho$ |
-| I97 双割/交接规划 | $O(\|\Sigma_c\|V^3E)$，$V\le72$ | 10–40ms | 事件触发+预武装 |
-| I98 跨任务流 | $O(Nd_\theta)$，$N\le10$ | 5–15ms | GPU 批并行 |
-| I99 耦合投影 | QP $O((2n_{cbf})^3)$ | 0–40ms/块 | 前瞻预触发 |
-| I93 六审扩展 | $(q{+}m)O(T)$+校准 | 分钟级 | 异步 |
-| I80–I89 继承 | 同 U26（双臂条件化） | 2–5ms | — |
+| I94 闭链侦察（+阻抗一致性） | $O(n_j^A+n_j^B+n_c)$ | <2ms | 含 $\hat f_{int}$ χ² |
+| I101 ImpRAG 检索组合 | $O(K\log|\mathcal M| + K d_{imp})$ | <5ms | ANN + 秩受限组合 |
+| I102 ImpLoRA 适配步 | $O(r d_{imp})$ + 投影 QP | <1.5ms | $r\le8$，步长自适应 |
+| I103 CertGenFlow 生成 | $O(B N d_\theta)$，$N\le10$ | 5–15ms | GPU 批并行 |
+| I99 耦合投影（阻抗增量空间） | QP $O(d_{imp}^3)$，$d_{imp}\approx108$ | 1–2ms/次 | 事件触发+前瞻预触发 |
+| I93 七审扩展 | 异步分钟级 | — | 含 $R_{imp}$ |
+| I100 ImpPolicy 前向 | $O(d_{imp})$ | <1ms | — |
+| I80–I89 继承（双臂条件化） | 同 U27 | 2–5ms | — |
 
-## 10. 规格契约（继承 U20–U26 + v27 新增）
+## 10. 规格契约（继承 U20–U27 + v28 新增/替代）
 
 | 编号 | 条件 | 说明 |
 |---|---|---|
-| φ_ROLE | $\square\Phi_{ROLE}\wedge(\text{交接过定义19门}\wedge\text{驻留+迟滞}\wedge\text{释能门控}\wedge\text{无双 FREE 空档})$ | 分工不变量与交接纪律 |
-| φ_INTF | $\square(\text{闭链}\to\|\hat f_{int}\|\le\bar F_{int}\wedge\|v_{rel}\|\le\bar V_{rel}\vee\dot E_{crush}\le\dot E_{crush}^{max})$；估计不置信→内力预算=0 | 内力-挤压四象限 |
-| φ_PORT | $\square(\text{deploy}\to(\tau\in\mathcal C_{cert}\wedge\text{取保守交证书})\vee\text{任务无关保守结构层})$ | 证书可携性 |
-| φ_WORLD | $\square(\varepsilon_{cut}\ \text{校准新鲜}\wedge\text{conformal p}\ge\beta)\vee\text{φ_CUT 新鲜度失效}$ | 残差世界模型门 |
-| φ_TOPO/φ_CUT/φ_LOCK/φ_FLOWCERT/φ_TANKNET/φ_MORPHCOACH/φ_MORPHUSAB + U20–U25 全部（φ_FLOAT/φ_COMPLY/φ_PASSIVE/φ_WRENCH/φ_MODE/φ_FLEG/φ_CONTACTCOACH/φ_CONTACTUSAB/φ_HUMAN/φ_RECIP/φ_LEGIB/φ_COMMIT/φ_SAFE/φ_SCOUT/φ_MINIMAX/φ_COVER/φ_HELD/φ_GOODHART） | 继承 | 全部保留 |
+| φ_IMP | $\square(\pi_{imp}\in\mathcal C_{cert}^{imp}\wedge b_{int}\ge0\wedge\dot E_{crush}\le\dot E_{crush}^{max}\wedge b_{port}\ge0\wedge b_{role}\ge0)$ | 阻抗策略证书内化 |
+| φ_RAG | $\square(\text{deploy}\to(d_{ret}\le\tau_{ood}\wedge r_{emp}\ge\delta_{min})\vee\text{保守阻抗})$ | RAG 检索门控 |
+| φ_LORA | $\square(\Delta\pi_{imp} = \Pi_{cert}(\Delta\pi_{imp})\wedge\|\Delta\pi_{imp}\|\le\Delta_{max})$ | 低秩增量证书投影 |
+| φ_GEN | $\square(\text{生成候选}\to\text{I99投影}\wedge\text{取裕度最大}\vee\text{保守阻抗})$ | 证书感知生成 |
+| φ_TRIBAND | $\square(\tau_d^m\ll\tau_d^\sigma\ll\tau_d^\tau\wedge\text{上层切换仅在下层驻留窗内})$ | 三频段嵌套无 Zeno |
+| φ_ROLE/φ_INTF/φ_PORT/φ_WORLD/φ_TOPO/φ_CUT/φ_LOCK/φ_FLOWCERT/φ_TANKNET/φ_MORPHCOACH/φ_MORPHUSAB + U20–U25 全部 | 继承（φ_ROLE 退化为 φ_IMP 中的软区域） | 兼容保留 |
 
-## 11. 实验设计 E-U27
+## 11. 实验设计 E-U28
 
 | 门 | 指标 | 阈值 |
 |---|---|---|
-| E113 内力四象限 | 双臂对压/抱人场景：挤压能与峰值内力 vs U26（仅能量证书）；静态压伤事件 | ↓≥90% / 0 |
-| E114 分工-安全双界 | 拥抱悖论+第三人：传递能 vs U26 熔断；**服务连续性**（U26 熔断后任务价值=0） | 传递能不劣 / 任务价值 ≥(1−p_ho)·V_sem |
-| E115 残差校准 | 注入隐藏柔性边：$\varepsilon_{cut}$ 覆盖率；捕获延迟 vs I93 离线辨识 | ≥1−δ / ↓≥10× |
-| E116 可携半径 | 留出任务：覆盖内/外成功率与违规率；实测半径 vs $\delta_b/L_\tau$ | 违规=0 / 半径吻合 |
-| E117 OOD 门 | 对抗新任务/漂移：门触发召回、误报率、R141「账平漏检」场景（靠探伤补） | 召回≥90% / 误报≤5% / 探伤可检 |
-| E118 交接 | 交接释能峰值、三重混合 Zeno 率、角色抖振、交接延迟 p99 | ≤命题33/36界 / 0 / 0 / ≤τ_ho^req |
-| E119 预武装 | 快冲击场景：熔断完成率（预武装 vs 反应式）；提前量分布 | ↑≥50% / ≥τ_pre |
-| E120 硬件在环 | 双臂 F/T 一致性、内力估计误差（含垫形变/打滑）、闭链预载记账误差 | χ² 通过 / ≤x% / ≤y% |
+| E121 阻抗几何内化 | 内力不变量 $b_{int}$ 违反率 vs U27（离散角色+投影）；挤压能峰值 | 违反率=0 / ↓≥80% |
+| E122 RAG 实证可携半径 | 留出任务：$r_{emp}$ 覆盖率（$r_{emp}\ge d_{ret}$）、违规率、理论半径 vs 实证半径 | 覆盖率≥1−δ / 违规=0 / 实证≥理论 |
+| E123 ImpLoRA 安全适配 | 适配过程裕度消耗曲线、增量范数、内力一致性收敛 | 裕度不降 / 增量收敛 / χ²↓ |
+| E124 CertGenFlow 生成质量 | 生成阻抗轨迹通过 I99 率、任务完成率 vs 专家、保守模式触发率 | 通过率≥95% / 完成率≥专家90% / ≤5% |
+| E125 阻抗谱降级链 | 连续故障注入：降级链各级触发延迟、传递能、任务价值保持 | 同 U27 E114 + 延迟≤命题界 |
+| E126 三频段无 Zeno | 长时运行：各频段切换计数、热预算、抖振事件 | 计数≤命题界 / 热≤预算 / 抖振=0 |
+| E127 记忆库增长与合并 | 库规模随 episode、合并后策略质量保持、检索延迟 | $O(\log)$ 增长 / 质量不降 / 延迟≤5ms |
+| E128 硬件在环（阻抗版） | 阻抗参数跟踪误差、内力模型预测误差、检索-组合-适配端到端延迟 | ≤x% / ≤y% / ≤30ms |
 
 ## 12. 风险登记
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R140 内力估计失真（柔顺垫形变/打滑/单侧传感失效） | φ_INTF 变 fiction，压伤漏检 | 中-高 | 双 F/T χ² 一致性 + 垫刚度在线辨识 + 估计不置信即禁对压（内力预算→0） |
-| R141 「账平但漏」旁路（能量记为耗散、实际他传） | 残差校准与 OOD 局部失明，$\varepsilon_{cut}$ 低估 | 中 | 物理下界 $\varepsilon_{cut}^{floor}$ + I71 主动探伤（激励-响应）+ 冗余双割 + 易损集侧独立测量 |
-| R142 覆盖图过小 | 泛化塌缩为保守模式，可用性崩塌（R138 亲戚） | 中 | 覆盖球按价值主动扩张（I96 分布鲁棒+探针先验）+ 保守模式地板 $u^{floor}$ |
-| R143 耦合 QP 规模/交接组合 | 投影超时 | 低-中 | 事件触发+warm-start + I97 交接预排 + 分块 QP |
-| R144 角色抖振 | 交接热/延迟累积，R139 升三重混合 | 中 | 迟滞 + 驻留 $\tau_d^\rho$ + 低力窗门 + 抖振计入六审 |
-| R145 嵌入被钻空子（策略停在覆盖内但上下文危险） | φ_PORT 名存实亡 | 中 | τ 由世界模型产生（无策略梯度路径）+ d_OOD 用残差交叉验证 + 对抗探针 |
+| R146 证书几何非凸穿越 | 凸组合/低秩插值穿越 $b_{int}<0$ 裂隙，组合策略带假证书冲入挤压区 | 高 | 1) 组合前在参数空间采样验证（$N_{val}=50$）；2) $R_{imp}$ 监控保守度指标；3) 邻域稀疏时强制 $r_{emp}\leftarrow 0.5 r_{emp}$；4) I102 投影加内力二阶近似 |
+| R147 $L_{imp}^{local}$ 高估导致 $r_{emp}$ 虚高 | 邻域稀疏时有限差分低估 Lipschitz，实证半径虚报，系统误入 OOD | 中-高 | 1) $L_{imp}^{local}$ 取邻域最大有限差分 × 安全系数 2.0；2) $R_{imp}$ 覆盖率低于 $1-\delta$ 自动缩 $\tau_{ret}$；3) 主动探针在邻域边界采样校准 |
+| R148 低秩增量表达力不足 | 秩 $r\le8$ 无法表达复杂阻抗适配，任务性能受限 | 中 | 1) 自适应秩：裕度富裕时增秩至 16；2) 周期性 SVD 合并将频繁方向吸收入库基础策略 |
+| R149 记忆库检索崩溃 | 库规模大/分布漂移导致 ANN 召回率跌、top-K 全不相关 | 中 | 1) 定期重建 ANN 索引；2) 回退：检索距离中位数超阈值 → 触发全库线性扫描（异步）+ 保守模式；3) 域分类器辅助路由 |
+| R150 阻抗谱降级链过激 | 降级太快导致任务频繁中断、HOLD/SERVE 震荡 | 低-中 | 1) 降级触发需连续 $n_{trigger}$ 步裕度不足；2) 降级后强制驻留 $\tau_d^{deg}$ 才允许恢复；3) $R_{imp}$ 监控降级频率 |
+| R151 账平漏旁路残余（R141 升级） | 阻抗模型本身也可能漏建模通路，内力一致性正则靠模型预测，循环论证 | 中 | 1) I71 主动探伤专门注入阻抗模型盲区；2) 易损集侧独立力觉（皮肤传感）交叉验证；3) 物理下界 $\varepsilon_{cut}^{floor}$ 不变 |
 
 ## 13. 最值得押注
 
-**I94–I99 BiServeSelfCert**：给 RivalFTC 破除第五个前提——「单体作业」与「监督要有标签」。三点最精彩：其一，**结构-语义的空间分工**：U26 的降级链是时间互斥的，双臂让 HOLD 与 SERVE 并行在场，命题 31 残余 (iii)（熔断杀死任务）第一次被结构性消解（命题 33），且四象限界把「大内力 × 零功率」这个所有能量证书的盲区摆上台面（命题 32）；其二，**守恒残差 = 免费标签**：能量守恒让账本自己当教师，$\varepsilon_{cut}$ 从分钟级离线辨识变为毫秒级在线 conformal 校准，同一个模型顺带供给任务嵌入、OOD 门与熔断预武装（命题 34）——一份监督喂四张嘴；其三，**可携半径 = 裕度/敏感度**：跨任务泛化第一次有了安全理论的度量（命题 35），泛化与安全从赌博变成谈判。U20–U26 全部机制保留岗位并双臂条件化；三重混合（模式 ⊂ 形态 ⊂ 角色）以嵌套驻留归位（命题 36）。
+**I100–I103 ImpRAGCert**：给 RivalFTC 破除第六个前提——「策略与证书分离」「覆盖图静态」「Lipschitz 靠猜」。四点最精彩：其一，**阻抗即策略，证书即几何**：HOLD/SERVE 从离散角色退化为阻抗谱上的软区域，交接变连续形变，内力 CBF 变参数不等式——证书内化为阻抗几何（命题 37），安全不再是事后投影而是生成前的几何先验。其二，**RAG 让证书随策略共旅行**：记忆库存「策略+证书+裕度」，检索组合得实证可携半径 $r_{emp}$——不再猜 Lipschitz，靠实证裕度说话（命题 38），OOD 从二元门变连续退火。其三，**低秩增量在证书投影下适配**：ImpLoRA 把适配限制在证书几何内，适配不破证书（命题 39），步长自适应裕度消耗率。其四，**三频段嵌套替代三层混合**：接触模式/形态角色/任务记忆对应阻抗谱的高/中/低频，嵌套驻留无 Zeno（命题 40）。U20–U27 全部机制保留并阻抗化；记忆库 $\mathcal M_{imp}$ 兼容 U20/U21 技能库形态，实现统一。
 
-**最大风险**：双臂分工与自监督校准的全部证书，押在「危险能量必然在受仪表监视的账本间留下可观测失衡、且内力可在柔顺垫形变与打滑下被一致估出」之上——若最危险的传递路径恰恰不经过任何仪表（账被记成耗散、能量却在别处做功），则 $\varepsilon_{cut}$、OOD 门与分工不变量将共同为一条看不见的旁路背书，而分工越优雅，这个盲区藏得越深。
+**最大风险**：阻抗参数空间的证书几何是非凸、高维、且随接触拓扑分段变化的；凸组合与低秩增量在参数空间里线性插值，可能穿越证书失效区（尤其是内力不变量 $b_{int}$ 的非凸零水平集）；实证可携半径 $r_{emp}$ 靠有限差分估 $L_{imp}^{local}$，邻域稀疏时极易高估。**当前方案最大的风险：阻抗策略的线性组合与低秩适配，在非凸证书几何上等价于「在雷区上架桥」——检索到的邻居各自安全，组合后的阻抗可能落入内力不变量失效的裂隙，且实证裕度 $r_{emp}$ 会自信地报出虚假的安全半径，导致系统带着假证书冲进闭链挤压伤害区。**
 <!-- ARTIFACT:END -->
