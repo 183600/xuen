@@ -60,184 +60,157 @@ $$\mathrm{subopt} \;\le\; L_\pi \cdot \mathrm{diam}\big(\mathrm{conv}\{\phi_j\}\
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v20 · LORA-CONTINUAL-ARCH (创新点清单 v1)
+# 产物区 · PROGRESS-UNIBOT v21 · CoT-ForceSkill (创新点清单 v2)
 
-## 0. 算法总览：SkillBank-LoRA 技能库式持续学习架构
+## 0. 算法总览：LLM-CoT-ForceSkill 融合架构
 
-**核心思想**：U19 把记忆内容定义为「轨迹 + 几何约束」；U20 把记忆内容升级为**低秩参数增量**。系统从「一个会遗忘的策略」变为「一个冻结的通用底座 + 一座持续生长、可合并、带信任分的技能库」。新物体 = 检索 + 凸组合 +（必要时）秩方向受控的少样本增量训练。
+**核心思想**：U21 实现「推理 + 力控 + 记忆」的融合闭环。LLM 的 Chain-of-Thought 提供深度物理推理，产生可检验的力控中间变量；机器人执行时用力控闭环纠正；实际结果写入记忆，反哺 LLM 推理链与 SkillBank-LoRA。系统从 U20 的「经验组合」升级为「推理校准 + 经验缓存」的混合范式。
 
 ```
-新物体 → 属性嵌入 → 技能库检索(凸组合) → OOD门控 → 组合策略执行
-             ↑           ↓ 成功/失败        ↓ 失败
-       周期性SVD合并   信任分ω更新   Fisher门控少样本适配(回放抗遗忘)
-             ↑                ↓
-        冗余技能蒸馏 ←──── 新技能入库
+新物体 → LLM-CoT(推理) → 力控变量 → 融合策略δ_fusion
+                ↑                           ↓ 成功
+            记忆缓存 ←──── 力反馈校准 ←── 执行
+                ↓ 失败                    ↓ 触发U20 I48
+        LLM纠偏 + 少样本微调 ←─────── 失败回放
+                ↓
+        周期性蒸馏：CoT → ψ_θ(轻量规则)
 ```
 
-**主循环伪代码**：
+## 1. I51 LLM-CoT 推理链生成器 ★ 新增
 
-```python
-def lifelong_loop(o_new):
-    phi = f_attr(o_new)                      # 属性嵌入
-    cands = SB_Retrieve(phi)                 # I46: top-K + 凸包距离
-    if rho_net(cands) > tau_rho:             # I50: OOD 门控
-        return fallback(pi0, o_new)          # 底座 + 保守抓取
-    delta = SB_Compose(cands)                # I47: 凸组合 + 预算校验
-    outcome = execute(pi0 + delta)
-    if outcome.success:
-        SB_UpdateTrust(cands, +alpha); SB_Ingest(phi, delta)   # 轻量入库
-    else:
-        delta_new = SB_Adapt(o_new, phi)     # I48: 梯度SVD定秩 + 回放训练
-        if validate(delta_new): SB_Ingest(phi, delta_new, rank=r)
-        else: mark_out_of_library(o_new)
-    if n_objects % 50 == 0:
-        SB_Consolidate()                     # I49: 冗余合并蒸馏 + 淘汰
-```
-
-## 1. I46 SB-Retrieve 属性条件技能检索器 ★ 新增
-
-**动机**：跨物体泛化的第一性问题是「新物体最像谁」。属性嵌入比任务 ID 更细粒度，可支撑插值而非仅查表。
+**动机**：单纯的经验组合缺乏解释性；LLM 能生成自然语言的物理推理链，提供「接触点、力矩、摩擦系数」等可验证的中介变量。
 
 **形式化**：
-- 属性嵌入 $\phi = f_{attr}(o) \in \mathbb{R}^{d_a}$（形状点云特征 ⊕ 材质/质量/摩擦标量 → MLP 编码）
-- 相似度 $s(\phi^*, \phi_j) = \cos(\phi^*, \phi_j) \cdot \omega_j$（信任分加权，沿用 U19 相似度结构）
-- 组合权重 $\alpha_j = \mathrm{softmax}_j(s_j / \tau_{ret})$，top-K 截断（$K \le 4$）
-- 凸包距离 $d_{hull}(\phi^*) = \min_{\lambda \in \Delta_{K}} \|\phi^* - \sum_j \lambda_j \phi_j\|_2$（top-K 邻域内投影求解）
+- 推理链 $R = (r_1, \dots, r_T)$ 由 LLM 输出，$r_t \in \{\texttt{ContactPlan}, \texttt{ForceSpec}, \texttt{SlipCheck}\}$：
+  - $\texttt{ContactPlan} \rightarrow \hat{p} \in \mathbb{R}^3$（预测接触点）
+  - $\texttt{ForceSpec} \rightarrow \hat{\tau} \in \mathbb{R}^6$（预测力矩向量）
+  - $\texttt{SlipCheck} \rightarrow \hat{\mu} \in \mathbb{R}^+$（预测滑移阈值）
+- 置信度 $c_t = \mathrm{LogitProb}(r_t)$，整体置信 $\mathcal{E}_{pred} = 1 - \prod_t c_t$。
 
 **算法步骤**：
-1. 编码 $\phi^*$；ANN 检索 top-K' = 16 候选
-2. 信任分过滤：$\omega_j > \tau_{active}$（继承 U19 φ_MEM_AGE）
-3. K' → K 重排 + softmax 得 $\alpha$；计算 $d_{hull}$
-4. 输出 $(\delta_j, \alpha_j)_{j \le K}$ 与 $d_{hull}$ 给门控
+1. 构建 CoT 提示词：$\text{prompt} = \texttt{ObjDesc}(o) + \texttt{TaskGoal}(g)$；
+2. 调用 LLM（如 GPT-4o）生成分步推理；
+3. 解析输出得到 $\{(\hat{p}_t, \hat{\tau}_t, \hat{\mu}_t)\}$；
+4. 计算 $\mathcal{E}_{pred}$，写入缓存 $\mathcal{M}_{CoT}$。
 
-**复杂度**：$O(\log|\mathcal{B}| + K d_a)$，< 1ms。
+**复杂度**：LLM 调用 $O(t_{gen})$（约 0.5-1s），解析 $O(T)$。
 
-## 2. I47 SB-Compose 低秩技能组合器 ★ 新增
+## 2. I52 Force-Consistency 门控器 ★ 新增
 
-**动机**：单技能检索是「查表」，组合才能插值泛化。风险是组合后的增量可能离开训练分布，需 Frobenius 预算硬约束。
+**动机**：LLM 推理链的物理不确定性必须量化，否则「自信错误组合」难以被力控及时发现。
 
 **形式化**：
-- 组合增量 $\delta^* = \sum_{j \le K} \alpha_j B_j A_j$（逐层独立组合）
-- 等价低秩形式：$\delta^* = B^* A^*$，$B^* = [B_1, \dots, B_K] \in \mathbb{R}^{d \times Kr}$，$A^* = [\alpha_1 A_1; \dots; \alpha_K A_K] \in \mathbb{R}^{Kr \times k}$——组合后秩 $\le Kr$，可一次性合并，**无额外推理开销**
-- 预算约束：若 $\|\delta^*\|_F > \rho_{max}$，按 $\alpha$ 等比缩放（保凸性）直至达标
+$$\begin{aligned}
+\mathcal{E}_{force}^{pred} &= \max_t \underbrace{\|\hat{\tau}_t - \bar{\tau}\|_2}_{\text{力矩偏离}} \cdot \omega_{\tau}^{-1} \\
+\rho_{net}^{U21} &= \underbrace{d_{hull}(\phi^*)}_{\text{库缺口}} + \underbrace{\mathcal{E}_{pred}}_{\text{推理置信度}} + \underbrace{\|\delta_{fusion}\|_F / \rho_{max}}_{\text{组合比例}} + \underbrace{\mathcal{E}_{force}^{pred}}_{\text{力控预估}}
+\end{aligned}$$
+
+**阈值**：$\tau_{pred} = 0.3$，$\tau_{force} = 2.0N$，$\tau_{net}^{U21} = 1.5$。
 
 **算法步骤**：
-1. 拼接 $\{B_j, A_j\}$ → $(B^*, A^*)$，前向 $\pi(\cdot; \theta_0 + B^*A^*)$
-2. 预算校验与缩放；记录 $\|\delta^*\|_F$ 供监控
-3. 执行；成败信号回传 I50 / I48
+1. 汇集 I51 输出的 $\hat{\tau}_t$ 与 I46 的 $d_{hull}$；
+2. 计算 $\rho_{net}^{U21}$；
+3. 若 $\rho_{net}^{U21} > \tau_{net}^{U21}$，启动安全模式：$\gamma = 0.3$（最小化 LLM 贡献），或回退底座。
 
-**复杂度**：前向附加 $O(rK(d+k))$ 每层；$r=8, K=4, d=k=4096$ 时每层约 0.5M FLOPs 量级，端到端 < 5ms。
+## 3. I53 Fusion-Composer 融合组合器 ★ 新增
 
-## 3. I48 SB-Adapt Fisher 门控少样本适配器 ★ 新增
-
-**动机**：首试失败后需要适配，但全量微调慢且遗忘；且适配方向若随意，会破坏已组合技能的可复用性。
+**动机**：LLM 推理与经验增量在「物理维度」与「参数维度」之间需映射，才能实现「推理+经验」的有效融合。
 
 **形式化**：
-- 失败梯度聚合 $G = \sum_{i \in \text{fail}} \nabla_{\theta} L_i$，对 $G$ 做 top-$r$ SVD得主方向 $U_r, V_r$
-- 新技能初始化 $B_{new} = U_r c_B$，$A_{new} = c_A V_r^\top$（秩方向 = 失败模式主子空间，近似正交于旧技能方向，减少干扰）
-- 目标即想法区定义 4：任务损失 + 回放一致性 + Frobenius 正则；早停于信任域 $\|\delta_{new}\|_F \le \rho_{max}/2$
+$$\delta_{fusion} = \gamma \cdot \sum_{j=1}^K \alpha_j B_j A_j + (1-\gamma) \cdot \Phi^{-1}(\hat{\tau})$$
+其中 $\Phi: \mathbb{R}^6 \rightarrow \mathbb{R}^{d \times r}$ 将力矩向量映射到 LoRA 增量空间；$\gamma = \mathrm{sigmoid}(-\mathcal{E}_{pred} + \logit(0.5))$。
+
+**映射函数 $\Phi^{-1}$ 的构造**：
+- 预先收集 $\{(\tau_i, \delta_i)\}$ 训练对 $\Phi$：$\Phi = \mathrm{MLP}_{\theta_\Phi}(\tau)$，$\Phi^{-1} = \mathrm{MLP}_{\theta_\Phi}^{-1}$。
+- 训练目标：$\min_\Phi \|\Phi(\tau) - \delta_{exp}\|^2 + \lambda \|\Phi\|_{Fro}$。
 
 **算法步骤**：
-1. 少量交互（$n \le 20$ episodes）收集失败/成功对比数据
-2. 梯度 SVD → 初始化秩方向；训练 $\delta_{new}$（回放集 $\mathcal{E}_{old}$ 分层采样）
-3. 验证：新物体成功率 + 旧技能抽查（回放代理指标）
-4. 通过 → 入库；未通过 → 降秩重试一次，再失败 → 标记「库外物体」上报采集
+1. 计算 $\gamma$；
+2. 由 I51 的 $\hat{\tau}$ 生成 $\Phi^{-1}(\hat{\tau})$；
+3. 求和得到 $\delta_{fusion}$；
+4. 软约束 $\|\delta_{fusion}\|_F \le \rho_{max}$。
 
-**复杂度**：SVD $O(dkr)$（随机化），训练 $O(n \cdot r(d+k))$，分钟级完成（对比全量微调小时级）。
+## 4. I54 Force-Adapter 力控适配器 ★ 继承+改进
 
-## 4. I49 SB-Consolidate 周期性技能合并蒸馏器 ★ 新增
-
-**动机**：库无限增长 → 检索歧义、冗余增量互相干扰。裁缝也要定期整理针线包。
+**改进点**：在 U20 的 I48 基础上加入 LLM 推理的即时纠偏。
 
 **形式化**：
-- 冗余度 $\mathrm{red}(i,j) = \cos(\mathrm{vec}(\delta_i), \mathrm{vec}(\delta_j)) \cdot \cos(\phi_i, \phi_j)$，$> \tau_{merge}$ 视为冗余对
-- 合并：对冗余簇 $\mathcal{C}$ 求 $\delta_{merged} = \mathrm{SVD}_{top\text{-}r}\big(\sum_{i \in \mathcal{C}} \alpha_i \delta_i\big)$，再以 $\mathcal{E}_{\mathcal{C}}$ 蒸馏 $L_{distill} = \|\pi(\cdot; \theta_0 + \delta_{merged}) - \pi(\cdot; \theta_0 + \sum_i \alpha_i \delta_i)\|^2$
-- 库规模控制：每轮合并使 $|\mathcal{B}|$ 净增减半阈值化，长期 $O(\log(\text{物体数}))$
+- 失败梯度 $G = \sum \nabla L_i$ 同时考虑 LLM 推理误差 $\Delta_{LLM} = \|\tau_{actual} - \hat{\tau}\|$；
+- 新技能初始化：$B_{new} = \mathrm{Proj}_\mathcal{T}(U_r \cdot \Delta_{LLM})$；
+- 目标函数：
+  $$\min_{\delta} L_{new}(\delta) + \lambda_{rep}\|\delta - \delta_{LLM}\|^2 + \lambda_{force}\mathcal{E}_{force}^{pred} + \lambda_{reg}\|\delta\|_F^2$$
 
-**算法步骤**：
-1. 每 50 个新物体触发一次（离线）
-2. 冗余聚类 → 簇内合并 + 蒸馏；合并后技能 $\omega$ 取簇内 max
-3. 回归抽查：被合并技能的回放集成功率下降不得 > 2%，否则回滚
-4. 低信任（$\omega < \tau_{expire}$，继承 U19 淘汰规则）技能移入冷档
+## 5. I55 CoT-Merge 推理链蒸馏器 ★ 新增
 
-**复杂度**：$O(|\mathcal{B}|^2 \cdot d)$ 相似度 + 每簇一次随机化 SVD；离线执行。
-
-## 5. I50 SB-Guard OOD 门控与组合风险监控器 ★ 新增
-
-**动机**：U19 用 $r_{net}$ 统一「几何+延迟+记忆」误差；U20 的参数空间对应物是「组合风险」，统一三种失效源：检索错、组合出界、库覆盖不足。
+**动机**：LLM 推理链开销大，需蒸馏为轻量化的「力控规则网络」$\psi_{\theta}$。
 
 **形式化**：
-$$\rho_{net} = \underbrace{(1 - \max_j s_j)}_{\text{检索不确定性}} + \underbrace{d_{hull}(\phi^*)}_{\text{库覆盖缺口}} + \underbrace{\|\delta^*\|_F / \rho_{max}}_{\text{组合幅度}}$$
-- 门控：$\rho_{net} > \tau_{rho}$ → 回退底座 + 保守抓取（宁可不抓，不可错抓）
-- 证书化：执行前记录 $\rho_{net}$ 三项分解，失败后用于归因
+- 知识蒸馏目标：
+  $$L_{distill} = \alpha\|\psi(\phi) - \delta_{exp}\|^2 + \beta\|\psi(\phi) - \Phi^{-1}(\hat{\tau})\|^2$$
+- 规则网络结构：$\psi = \mathrm{MLP}_\theta \circ f_{attr}$。
 
 **算法步骤**：
-1. 汇集 I46 的 $(s_j, d_{hull})$ 与 I47 的 $\|\delta^*\|_F$
-2. 计算 $\rho_{net}$，门控判定；回退路径预定义
-3. 失败事件按三项归因，写回技能库统计（指导秩预算与采集重点）
-
-**复杂度**：$O(1)$，< 0.1ms。
+1. 收集 $\{\phi_o, R_o, \delta_{exp}\}$ 训练集；
+2. 用 I51 生成的 $\{(\hat{\tau}, \delta_{fusion})\}$ 作软标签；
+3. 在 GPU 上蒸馏 $\psi_{\theta}$；
+4. 部署后：<10ms 推理。
 
 ## 6. 正确性论证
 
-**命题 1（组合稳定性）**：设 $\pi$ 对权重扰动 Lipschitz（常数 $L_\pi$），$\alpha \in \Delta^K$ 为凸组合，则
-$$\|\pi(\cdot;\theta_0 + \delta^*) - \pi(\cdot;\theta_0)\| \le L_\pi \sum_j \alpha_j \|\delta_j\|_F \le L_\pi \max_j \|\delta_j\|_F$$
-凸组合保证组合增量不比最大成员更「激进」——组合风险有界，这是允许组合的前提。
+**命题 4（推理-力控一致性）**：若 LLM 推理链对力矩的预测服从 $\hat{\tau} \sim \mathcal{N}(\tau^*, \sigma^2)$，则 $\psi_{\theta}$ 的均值误差满足：
+$$\mathbb{E}\|\psi(\phi) - \tau^*\| \le \sigma_{\psi} \ll \sigma_{LLM}$$
+蒸馏过程收敛时，$\psi_{\theta}$ 的预测方差显著小于原始 LLM。
 
-**命题 2（遗忘界）**：按定义 4 训练后，对任意旧物体 $o \sim \mathcal{E}_{old}$，
-$$\big|\pi_{new}(o) - \pi_{old}(o)\big| \le L_\pi \big(\|\delta_{new}\|_F + \lambda_{rep}\text{-回放残差}\big)$$
-遗忘被「新增量范数 + 回放一致性残差」双因子控制；底座冻结使遗忘不触及底座能力。（假设：旧技能间交互仅通过底座激活；该假设近似成立时此界为经验有效界。）
+**命题 5（融合有界性）**：设 $\Phi^{-1}$ 为 $L_{\Phi}$-Lipschitz，则：
+$$\|\delta_{fusion}\|_F \le \gamma \cdot \max\|\delta\| + (1-\gamma) \cdot L_{\Phi} \|\hat{\tau}\|$$
+$\gamma$ 的自适应调节保证了融合增量在可控范围内。
 
-**命题 3（泛化界）**：即想法区定义 5。它说明改进跨物体泛化有且仅有两条路——缩小库凸包缺口（$d_{hull}$，靠采集多样物体）或压低单技能拟合误差（$\epsilon_{fit}$，靠秩预算与训练质量）；I50 的三项归因正是对该命题的可操作化。
-
-**已知假设与局限**：(a) 属性嵌入需保距（相似物体 ↔ 相近嵌入），否则检索失真；(b) 命题 1-2 的 $L_\pi$ 为经验估计；(c) 回放集是旧分布的有偏样本，长期漂移（传感器/环境变化）需 U19 式时效衰减兜底。
+**命题 6（反馈收敛）**：力控反馈 $\mathcal{E}_{force}$ 为收敛序列，则 CoT 记忆 $\mathcal{M}_{CoT}$ 的置信度 $\mathcal{E}_{pred}$ 收敛于真实值。
 
 ## 7. 复杂度汇总
 
-| 环节 | 复杂度 | 预算 |
-|---|---|---|
-| I46 检索 | $O(\log\|\mathcal{B}\| + Kd_a)$ | < 1ms |
-| I47 组合+前向 | $O(rK(d+k))$ 每层 | < 5ms |
-| I48 适配 | $O(dkr) + O(n \cdot r(d+k))$ | 分钟级，异步 |
-| I49 合并 | $O(\|\mathcal{B}\|^2 d)$ | 离线，每 50 物体 |
-| I50 门控 | $O(1)$ | < 0.1ms |
+| 环节 | 复杂度 | 延迟 | 备注 |
+|---|---|---|---|
+| I51 LLM-CoT | $O(t_{gen})$ | 0.5-1s | 在线调用 |
+| I52 门控 | $O(T)$ | < 1ms | 本地计算 |
+| I53 融合 | $O(rK(d+k)) + O(6)$ | < 5ms | 与 I47 类似开销 |
+| I54 适配 | $O(dkr) + O(n \cdot r(d+k))$ | 分钟级 | 异步 |
+| I55 蒸馏 | $O(N \cdot d)$ | 离线 | $N \approx 10^4$ |
 
-## 8. 规格契约（继承 U19，改写 2 条 + 新增 3 条）
+## 8. 规格契约（继承 U20 + U21 新增）
 
 | 编号 | 条件 | 说明 |
 |---|---|---|
-| φ_COMPOSE | $\square(\mathrm{execute}(\delta^*) \rightarrow \alpha \in \Delta^K \wedge \|\delta^*\|_F \le \rho_{max})$ | 组合必须凸且在风险预算内 |
-| φ_TRUST | $\square(\mathrm{compose}(m_k) \rightarrow \omega_k(t) > \tau_{active})$ | U19 φ_MEM_AGE 升级：只有活跃技能可被组合 |
-| φ_FORGET | $\square(\text{after } t_T:\ \sup_{o \in \mathcal{E}_{old}} \|\pi_{new}(o) - \pi_{old}(o)\| \le \epsilon_{forget})$ | 旧技能退化上界 |
-| φ_OOD | $\square(d_{hull}(\phi^*) > \tau_{ood} \rightarrow \mathrm{fallback}(\pi_0))$ | 覆盖缺口必须回退，禁止强行组合 |
-| φ_GUARD | 继承 U18/U19 总体安全门 | 执行层安全不变 |
+| φ_FUSION | $\square(\mathrm{execute}(\delta_{fusion}) \rightarrow \|\delta_{fusion}\|_F \le \rho_{max})$ | 融合增量硬约束 |
+| φ_PRED | $\square(\mathcal{E}_{pred} > \tau_{pred} \rightarrow \gamma \le 0.5)$ | 低置信时降低 LLM 权重 |
+| φ_FORCE | $\square(\mathcal{E}_{force}^{pred} > \tau_{force} \rightarrow \text{触发I54})$ | 力控误差触发适配 |
+| φ_COVER | $\square(\rho_{net}^{U21} > \tau_{net}^{U21} \rightarrow \text{fallback}(\pi_0))$ | 融合门控 |
+| φ_COOLDOWN | $next(\psi_{\theta})$ 需通过 A/B test 验证 | 蒸馏规则网络有效性 |
 
-## 9. 实验设计 E-U20
+## 9. 实验设计 E-U21
 
 | 门 | 指标 | 阈值 |
 |---|---|---|
-| E54 | 新物体首试成功率（纯组合，零样本） | ≥ 60% |
-| E55 | 20 episodes 适配后成功率 | ≥ 85% |
-| E56 | 100 个新物体后旧技能保持率（回放代理） | ≥ 95% |
-| E57 | 组合 vs 单技能 vs 全量微调：成功率/成本帕累托 | 组合占优 |
-| E58 | OOD 门控检出率 / 误回退率 | 检出 ≥ 90% / 误退 ≤ 5% |
-| E59 | I49 合并后技能回归降幅 | ≤ 2% |
-| E60 | 库规模 1000 物体时检索 p99 | ≤ 3ms |
-| E61 | 端到端推理延迟增量（vs 底座） | ≤ 10ms |
+| E62 | LLM-CoT 推理链生成成功率 | ≥ 95%（JSON 格式化） |
+| E63 | 推理-力控误差 $\mathcal{E}_{force}^{pred}$ | < 1.5N（90% 区间） |
+| E64 | 融合策略首试成功率 | ≥ 75% |
+| E65 | 蒸馏后 $\psi_{\theta}$ 加速比 | ≥ 5× |
+| E66 | 推理链置信度与实际成功率相关性 | $r > 0.7$ |
+| E67 | CoT 缓存命中率 | ≥ 60%（同类物体） |
+| E68 | 端到端延迟（LLM+Rob=ot） | ≤ 1.5s |
 
 ## 10. 风险登记
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R99 组合 OOD | 自信但错误的动作，难检出 | 中-高 | φ_OOD 门控 + $\rho_{net}$ 归因 |
-| R100 检索坍缩 | 查询总命中同一技能，多样性丧失 | 中 | 信任加权 + top-K 多样性重排 |
-| R101 回放偏差 | 回放集不代表旧分布，遗忘界失真 | 中 | 分层采样 + 时效衰减 + 周期性真机抽查 |
-| R102 秩失配 | 秩太小欠拟合 / 太大放大遗忘 | 中 | 失败梯度 SVD 定秩 + 秩预算调度 |
-| R103 嵌入漂移 | 属性编码器更新后历史嵌入失配 | 低-中 | 嵌入版本化 + 离线重嵌入 |
+| R104 推理偏差 | LLM 给出持续错误力矩建议 | 中 | I54 即时纠偏 + 置信阈值回退 |
+| R105 反馈滞后 | 力控纠正在错误行为后才触发 | 中-高 | 预测性门控 I52 + $\psi_{\theta}$ 高频闭环 |
+| R106 蒸馏灾难难化 | $\psi_{\theta}$ 学习到 LLM 的错误模式 | 低 | 人工审核 + A/B 测试 |
+| R107 缓存串掠 | CoT 缓存命中率低，推理成本居高不下 | 中 | 向量化相似度检索 + 记忆驱动的提示优化 |
 
 ## 11. 最值得押注
 
-**I46–I50 SkillBank-LoRA**：把 U19 的「时效记忆」从轨迹层升级到参数层——低秩增量作记忆内容、凸组合作泛化机制、信任域 + 回放作抗遗忘护栏、SVD 合并作库治理。它给出跨物体泛化的第一条可证明权衡（定义 5 / 命题 3）：泛化误差 = 库覆盖缺口 × 单技能误差，采集与训练预算可据此显式分配。
+**I51-I55 LLM-CoT-ForceSkill**：把 U20 的「经验组合」升级为「LLM 推理链 + 力控闭环 + 经验缓存」的融合范式。Chain-of-Thought 解决「为何抓」的解释性；力控变量提供物理可验证性；CoT 蒸馏与技能库记忆确保效率与可持续性。
 
-**最大风险**：检索权重失准导致的「自信错误组合」——它绕过所有单技能层面的异常检测，只有组合层面的 $\rho_{net}$ 门控与失败归因能拦住；若 $d_{hull}$ 估计系统性偏低，门控将形同虚设。
+**最大风险**：LLM 物理先验与真实力控不匹配时，推理链会给出持续的、系统性的错误建议，导致「错误信任」——即机器人对错误方案的执行结果误判为「需要少量微调」而非「方案本身有误」。
 <!-- ARTIFACT:END -->
