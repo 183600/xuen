@@ -114,10 +114,10 @@ $$\mathbb{E}[\text{score}]=\sum_i w_i\,\pi_v\pi_r\,\big(1-(1-\pi_0)^m\big)$$
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v21 · GEOM-CONTACT-VERIFICATION-STACK（创新点清单 v1）
+# 产物区 · PROGRESS-UNIBOT v22 · INSTANCED-REQUIREMENT-STATE-MACHINE（创新点清单 v1）
 
-> 本轮主题：**激光雷达（特权几何） / 鲁棒性（干扰恢复） / 竞品分析（时延与验证）**
-> 检索日期：2026-12-14　|　上轮：v20 · LORA-CONTINUAL-ARCH（SkillBank-LoRA，I46–I50 / E54–E61）
+> 本轮主题：**实例分割（物证级验证） / 用户需求分析（需求编译） / 通用操作（需求索引的数据组织）**
+> 检索日期：2026-12-14　|　上轮：v21 · GEOM-CONTACT-VERIFICATION-STACK（I51–I56 / E62–E70 / R104–R111）
 
 ---
 
@@ -125,367 +125,278 @@ $$\mathbb{E}[\text{score}]=\sum_i w_i\,\pi_v\pi_r\,\big(1-(1-\pi_0)^m\big)$$
 
 ### 0.1 一句话方案
 
-**用数据集的 rectified stereo + D435 位姿在训练期造一个「度量几何教师」，蒸馏成部署期 RGB-only 的几何 token；用接触相 + 对准残差把「插入类」任务改写成「减小可测残差」；用信用感知步态重验证/重入把「人为把物体移走」从不可挽回的失败变成局部重试；最后用确定性、时延受控的 N 端口服务满足官方对交互质量的要求。**
+**把官方 `tasks_v2` 机读需求文档（94 个计分步 + 分值权重 + 干扰预案）编译成运行时步态状态机与验证谓词模板；用 SAM2.1-tiny（38.9M / 91.2 FPS）在 4 路 RGB 上做实例物证跟踪，替代毫米级几何作为「held / undone」的判据信号；把 33k episodes 从任务索引重排为需求步骤索引（~10 类原语），按步骤权重重采样训练并挖掘恢复片段；双速运行时下，重入预算按新证据的 ~60s 上限重估——把「卡住磨蹭到超时」变成「局部重试拿分」。**
 
 ### 0.2 系统架构
 
 ```
-                         ┌──────────── 训练期（特权信息，不进评测端）────────────┐
-  rectified stereo ──┐   │  stereo→depth 教师  ──┐
-  state_d435 外参 ───┼──▶│  Z=fB/d + 外参链     │──▶ base 系点云/法线/轴向
-  state_torso/ee ───┘   │  (B 由立体一致性标定) │    └──▶ 蒸馏标签 (d,n,ΔT)
-                         └───────────────────────┼────────────────────────────┘
-                                                 ▼
-┌──────────────── 部署期（只有 4 路 RGB + 本体 + 语言）────────────────┐
-│ 几何学生 fθ ──▶ g_t = (êe→obj, n̂, û, σ_geo, ρ_align)                │
-│                     │                    │                            │
-│                     ▼                    ▼                            │
-│ 接触相 c_t ──▶ 步态状态机 ζ=(î,b) ──▶ 验证算子 V(s_i)               │
-│   (迟滞)          ▲  │(undone)          │ (held/undone/unknown)      │
-│                   │  ▼                                              │
-│            恢复技能库(U20 LoRA)  ◀── 主动扫视(pivot, σ_geo 低时)      │
-│                   │                                                │
-│                   ▼                                                │
-│   基座策略(相对 EEF) ←── (I, g_t, c_t, ζ) ──▶ 动作块 K(c_t) 自适应   │
-│                   │                                                │
-│                   ▼  每块后强制重观测 + 验证                        │
-│            N 端口确定性服务（时延/抖动/动作统计契约）                 │
-└──────────────────────────────────────────────────────────────────────┘
+                    ┌──────────── 离线（训练期，一次性）────────────┐
+ tasks_v2/*.json ──▶│ I57 需求编译器                                │
+  score_steps       │  步骤DAG+权重+谓词模板(~10类)+干扰预案表        │──▶ 静态规格（随提交打包）
+  generalization    └───────────────────────────────────────────────┘
+                    ┌──────────── 离线（数据重标注，一次性）─────────┐
+ 33k episodes ─────▶│ I59 需求索引重标注                             │
+  (18.3M frames)    │  (任务,步骤i,原语类,边界帧,干扰事件,恢复片段)    │──▶ 步骤平衡训练集
+  stereo/d435(U21)  │  U21 几何教师=离线辅助标注                     │    + 恢复片段库(U21 I54)
+                    └───────────────────────────────────────────────┘
+┌──────────────── 部署期（4路RGB+本体+语言，30Hz）────────────────────┐
+│                                                                    │
+│  语言指令 ──▶ 实例化状态机 ζ=(î, b)  ◀──── I57 静态规格              │
+│                 ▲  ▲                                               │
+│   慢速层(每动作块1次,≤15ms)   快速层(30Hz)                          │
+│  ┌──────────────────────┐   ┌──────────────────────────┐           │
+│  │ I58 实例物证跟踪       │   │ 基座 VLA(相对EEF增量)     │           │
+│  │  SAM2.1-tiny 11ms     │   │  条件于 (I, ζ, 原语类)    │           │
+│  │  实例对关系 r_t       │──▶│  块长 K(c_t) 自适应       │           │
+│  │  谓词 V(s_i)∈{held,   │   └──────────────────────────┘           │
+│  │  undone,unknown}      │        │ 每块后强制重观测+验证            │
+│  │  干扰事件→预案触发     │◀───────┘                                │
+│  └──────────────────────┘                                          │
+│         │ V=undone → I54 恢复技能库(U21 LoRA) → 重入 s_î            │
+│         │ 重入预算 R(t)=60s−t（新证据修订）                          │
+│  N 端口确定性服务（φ_LAT/φ_ISOLATE，继承 U21 I55）                   │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
-### 0.3 对 U20（SkillBank-LoRA）的继承与修剪
+### 0.3 对 U21（及其继承的 U20 SkillBank-LoRA）的继承与修剪
 
-| U20 资产 | 本轮决定 | 理由 |
+| U21/U20 资产 | 本轮决定 | 理由 |
 |---|---|---|
-| 低秩技能增量 $\delta_k=B_kA_k$、底座冻结 | **保留** | 仍是把「恢复行为」存成可组合增量的最省算力载体（openpi 亦提供 LoRA 路径：22.5GB / RTX 4090，可核验） |
-| 凸组合检索 I46/I47 + 信任分 $\omega_k$ + 回放抗遗忘 I48 + SVD 合并 I49 | **保留并收窄** | 技能类型从「任意物体技能」收窄为**五种恢复原语**（regrasp / re-approach / re-align / re-insert / re-release），库规模与检索精度问题大幅缓解 |
-| OOD 门控 $\rho_{net}$（I50） | **升级** | $\rho_{net}^{+}=$ 检索不确定性 + 库覆盖缺口 + 组合幅度 + **几何置信度缺口 $(1-\sigma_{geo})$ + 状态回滚概率 $P_{undo}$** |
-| 泛化界（凸包缺口 × 拟合误差） | **保留并替换一因子** | 跨物体泛化的瓶颈换成「几何不可观测性」：无度量几何时，属性嵌入再准也无法保证插入成功 |
-| 纯属性嵌入检索的精细设计（点云特征编码器等） | **修剪（降级）** | 部署端无深度，点云特征不可得；改用「几何摘要统计 + 外观嵌入」的轻量组合 |
-| 库规模 1000 物体的极端假设、E60 检索 p99 指标 | **修剪** | 本轮恢复原语库规模 ~50 量级即可 |
+| I53 信用感知重入（步态状态机 ζ、V 算子、R_max、迟滞） | **保留为骨架** | 收益结构（末步权重 39.8%）不变；验证信号源更换后风险大降 |
+| I53 的**几何谓词**作为验证信号 | **替换** | 毫米级几何在反光/细长物体上失效（U21 R104 自标注）；改为实例对关系谓词（I58），几何降级为可选精化 |
+| I51 特权几何蒸馏（stereo→学生） | **降级为离线工具+可选精化** | 不再是主押注；教师仍用于 I59 离线标注（步骤边界/物体位姿）与插入类末步的可选精化；部署期默认关闭 |
+| I52 接触相 | **保留（实例化）** | 接触相由实例跟踪+夹爪状态顺带输出；毫米级对准残差 ρ_align 降级为可选（同 I51 理由） |
+| I54 恢复技能库（U20 SkillBank-LoRA） | **保留，数据来源升级** | I59 自动挖掘的「失败-恢复」片段替代/补充评测失败样本；原语类型 5 种不变 |
+| I55 时延契约（φ_LAT/φ_ISOLATE/latency_guard） | **保留全套** | 官方第 6 节要求不变；慢速层 ≤15ms 预算下依然满足 |
+| 主动扫视（pivot 消歧） | **降级为兜底** | 实例跟踪（视频 memory）对短时遮挡更鲁棒；仅「实例丢失 >3 块」时触发 |
+| U20 ρ_net 门控 | **保留** | 升级项改为 $(1-\sigma_{inst})$（实例跟踪置信）+ $P_{undo}$ |
 
 ---
 
-## 1. I51 Geo-Teacher→Geo-Student 特权几何蒸馏 ★ 新增（激光雷达落点）
+## 1. I57 Requirement Compiler 需求编译器 ★ 新增（用户需求分析落点）
 
-**动机**：提交端**没有**深度/LiDAR（官方 README.zh.md 观测目录仅 4 路 RGB + 本体 + 语言），但数据集卡明确写 `head_stereo_left / head_stereo_right = Head stereo cameras (rectified)`，且每帧记录 `state_d435`（D435 深度相机 6 维位姿）、`state_torso`、`*_ee_pose_gripper_base`、`*_ee_pose_gripper_torso`。即：**训练期有「激光雷达级」的几何种子，部署期没有**。任何「插入/对准」类任务若只靠像素猜测，误差量级必然大于毫米级公差。
+**动机**：官方已把每个任务的验收标准结构化公开——`tasks_v2/<slug>/info.json` 的 `score_steps` 数组（本轮实抓确认：`[{zh:"抓住网线", en:"Grab the ethernet cable", score:30}, ...]`）与 `generalization` 干扰预案（`unseen_object_3` / `human_1_note` / `human_4_note`，如 `zip_up`："拉上拉链之后拉开"；`unlock`："中途把锁拿走"）。全赛 32 任务共 **94 个计分步**（U21 统计：2 步×11 + 3 步×14 + 4 步×5 + 5 步×2），末步权重均值 39.8%。头部方案把这些压成 `observation.language` 一个字符串喂给 VLA；**需求工程视角要求把它编译进监督器**。
 
-**与现有方案的差异**：
-- MolmoAct2 已引入 **depth-token reasoning**（`allenai/MolmoAct2-Think`，含 depth annotation 脚本与 LIBERO depth+action 微调）——说明「深度有用」已被头部验证；但那是**通用深度 token 的推理**，不保证是度量、base 系、对准残差。
-- 本方案的差异在于三点：① 度量性（经 `state_d435`/`state_torso` 外参链统一到 base 系）；② **任务可解释的中间量**（插入轴 $\hat u$、接触面法线 $\hat n$、轴向距离、对准残差 $\rho_{align}$）；③ **几何只用于门控与拒绝，不替代策略的精细动作**（避免几何幻觉直接注入动作）。
-- WALL-OSS-0.5 与 DreamZero 的公开实现未定位（GitHub 仓库搜索无对应开源仓），其是否用几何**不可核验**。
+**编译规则（形式化）**：
+- 步骤描述 d_i = (动词 v_i, 主体 o_i, 受体 r_i, 参数)。动词按模板库映射：v_i ∈ {grasp, place, insert, twist, flip, fold, align, pull, press, upright}（样本 17 步实测 8 类，推及 94 步 ≈10 类）。
+- 谓词模板 $\Phi_{v}$：每类一个参数化模板，输入为 I58 的实例对关系张量 $r_t=(o,r,\text{rel})$：
+  - `grasp(o)`：$\text{held}(o)= [\,\text{gripper} \le g_{th} \,\wedge\, \text{IoU}(o,\text{gripper region}) > \tau_{IoU}\,]$
+  - `place(o,r)`：$\text{contained}(o,r)=[\,\text{centroid}(o)\in \text{bbox}(r)\oplus\epsilon \,\wedge\, \text{gripper}\ge g_{open}\,]$
+  - `insert(o,r)`：$\text{inserted}(o,r)=[\,\text{centroid}(o)\subset \text{bbox}(r)\,\wedge\, \text{dist}(o,r)<\tau_d\,\wedge\,\text{held}(o)=\bot\,]$
+  - `twist/flip/pull/fold`：关系张量的**序数变化**（旋转角/相对距离带从 d_k→d_{k+1}），阈值带 ±δ。
+- 步态状态机：$\zeta=(\hat i,\mathbf b)$，转移 $\hat i\to \hat i+1$ 当 $\Phi_{v_{\hat i}}=\text{held}$ 连续 $n_{conf}$ 块；回退当 $\Phi_{v_j}(j\le\hat i)=\text{undone}$。
+- 干扰预案表：`human_4_note` 中的状态反转动词（拿走/拔/拧回/拉开/翻开/移开）→ 对应实例对的「关系突变」检测器（如 held→not-held、contained→not-contained 的跳变，迟滞 ±δ、冷却期 $T_{cool}$）。
+- 语言指令对齐：episode 的 `observation.language` 与编译出的步骤序列做一次启动对齐（LLM/规则均可，每任务一次性人工校对，非在线开销）。
 
-**技术可行性**：
-1. 立体基线 $B$ 与焦距 $f$ 未在数据卡给出，但二者只以乘积 $fB$ 出现——可由**立体一致性**自标定（在已知尺度物体或光度重建误差最小化处估计 $fB$），无需官方标定。
-2. 立体深度在弱纹理/反光面（金属插头、玻璃药瓶、黑色网线）失效 → 用**置信度掩膜**剔除，不作为硬标签。
-3. 学生只需预测「目标相对末端位姿 + 残差」这类**低维任务量**，比预测全图深度更容易、更省算力。
+**伪代码（编译 + 运行时）**：
+```
+# 离线（每任务一次）
+spec[t] = compile(json[t])           # 94 步 → (DAG, weights, predicates, contingencies)
+human_review(spec[t], sample_videos) # 抽 3 episodes/步 校对谓词参数
+# 在线（每动作块一次，慢速层）
+r_t   = tracker(frames, memory_bank)         # I58 实例对关系
+st    = classify(r_t)                        # 原语类/接触相（继承 U21，实例化）
+V     = spec.phi[st.v](r_t, st)              # held / undone / unknown（unknown 不回退）
+zeta  = fsm.update(zeta, V)                  # 含迟滞+R_max（继承 U21）
+if zeta.event == UNDONE: plan_reentry(I54)   # 预算 R(t)=60−t
+```
 
-**所需资源**：
-- 数据：HF collection `unitreerobotics/unibot-v1-challenge-dataset` 的 32 个数据集（33,276 episodes / 18.28M frames / 169.3h @30fps，4 路相机为 AV1 mp4、状态为 parquet）。需解算视频（AV1）+ parquet。
-- 算力：教师为离线 CPU/GPU 视差 + 外参链（无学习成本）；学生为小 CNN/ViT 头（建议 ≤ 30M 参数，INT8 量化），单卡 A100/H100 训练 1–2 天量级。
-- 接口：无需改动提交协议；几何 token 在策略内部消费。
-
-**落地步骤**：
-1. 下载 2 个代表任务（`plug_in_ethernet`、`unlock`）+ 4 个对照（`stack_cups`、`sort_fruit`），抽取 200 episodes 做立体标定与深度质量评估（可视 disparity 图、验证弱纹理区域失效模式）。
-2. 实现外参链：`base ← torso ← d435` 与 `base ← ee`，用数据中的 `*_ee_pose_gripper_base` / `state_torso` 交叉校验单位与坐标系。
-3. 生成蒸馏标签集：目标点云、接触面法线、轴向、末端-目标相对位姿；保存为轻量 parquet。
-4. 训练学生（输入：头部+腕部 RGB 与本体状态；输出：$g_t$），损失 = 深度 L1 + 法线 + 位姿（对数 SE(3)）+ **置信度头**（预测几何是否可靠）。
-5. 学生上线为「只读几何旁路」：输出 $g_t,\sigma_{geo}$ 供 I52/I53 消费，**不直接改写动作**（第一阶段）。
-
-**风险**：教师几何偏差（反光/细长物体）→ 标签噪声；学生在新场景幻觉 → 用置信度门控隔离；立体在强运动模糊下失效 → 只用头部双目（相机在头部，相对稳定），腕部单目仅作辅助。
+**与现有方案的差异**：公开提交 fork（caiyueliang/khanhthanhdev 等）与 teaser 8 模型均无「把 score_steps 编译为监督器」的迹象（可核验：各仓库源码与 README 无对应模块）；SAVER 的监督信号是「执行一致性评分」（学习所得，对成功示范的偏离），RoboProgress 是「学习所得的标量进度」——二者都需要大模型推理与大规模训练数据；本方案的谓词是**编译所得**（零训练、可解释、逐条对应官方分值），推理开销 <1ms。
+**技术可行性**：编译规则为确定性代码；歧义步（如「挥正毛巾」「摆正收纳包」）需人工映射与视频抽验，94 步规模人工成本 ≈ 1–2 天。
+**所需资源**：无 GPU；32 份 JSON + 每步 3 个示例视频的抽验标注。
+**落地步骤**：(1) 实现 JSON→中间表示（步骤 DAG）编译器并打印全部 94 步的谓词映射表供人工审核；(2) 为 10 类动词各实现一个谓词模板（参数化阈值）；(3) 用 5 个已抓任务的示例视频（官方 episodes 列表，160 个可用）做参数标定；(4) 生成干扰预案表（状态反转 6 类 + 位姿扰动 4 向）。
+**风险**：语言歧义步编译错误 → 人工审核 + 视频抽验兜底；谓词模板对 fold_towel 等形变任务失配 → 形变类用「面积/长宽比序数」谓词替代位姿谓词（见 R115）。
 
 ---
 
-## 2. I52 Contact-Phase & Alignment-Residual 接触相与对准残差 ★ 新增
+## 2. I58 Instance Evidence Tracker 实例物证跟踪器 ★ 新增（实例分割落点）
 
-**动机**：teaser 数据里最低两项恰是精细接触任务（`plug_in_ethernet` 17.7、`unlock` 20.1），而 32 个任务中 8 个官方标「困难」却并未显著更难（见 §6 统计）。一个可解释的假设是：**头部方案缺的不是「更大脑」，而是「知道自己在接触的哪个阶段、还差多少毫米才能插进去」**。把接触过程显式化为相（phase）与残差（residual），使「插入」成为可测量的收敛过程，而非一次性的动作生成。
+**动机**：U21 验证算子的主风险是毫米级几何失效（R104）与谓词漏检（R107）。验证「网线是否被拔出」「锁是否被拿走」本质是**实例级关系问题**而非毫米级测量：拔出 = 插头实例与网口实例的相对距离从「重合」跳到「分离」（>2cm）；拿走 = 实例从视野消失/位移 >10cm。实例分割在此量级上远比立体视差鲁棒（SA-V test J&F 76.5 @tiny；反光/纹理不敏感），且成本可行：SAM2.1 hiera-tiny **38.9M 参数、官方报 91.2 FPS**（A100，fp16；INT8/半分辨率更快），文本初始化可用 SAM3 的概念提示（2026-12 仍在维护，12.5k stars）——但 SAM3 许可待核验，落地以 SAM2.1（Apache-2.0）为主。
 
 **形式化**：
-- 接触相 $c_t\in\{\text{app},\text{pre},\text{con},\text{align},\text{ins},\text{rel},\text{ver}\}$，由腕部图像、夹爪开度、$\rho_{align}$ 联合分类；带迟滞带 $\pm\delta$ 防抖。
-- 对准残差 $\rho_{align}=\arccos(\hat u_{ee}^{\top}\hat u_{obj})+\lambda_d|\Delta p_{axial}|$（插入轴夹角 + 轴向距离），只在 $\hat u_{obj}$ 有定义的任务族（插网线、插插头、开锁、药瓶、针筒）启用。
-- 策略输入条件化：$a_{0:H}=\pi_\theta(I, q, g_t, c_t, \zeta)$；残差既作**输入特征**，也作**完成判据**（$\rho_{align}<\tau_{align}$ ⇒ 该步可被验证为 held）。
+- 实例集合 $O_t=\{(m_k,c_k,s_k)\}$：掩膜/质心/分割得分；每步注册 2–4 个关键实例（I57 的 $o_i,r_i$）。
+- 关系张量 $r_t(o,r)\in\{\text{held}, \text{contained}(r), \text{dist}(d_k), \text{coincident}(r), \text{missing}\}$，量化为**带**（序数）而非连续值——漏检率与阈带宽 δ 直接挂钩（U21 命题 2 的 $\pi_v$ 由此可标定）。
+- 干扰事件：$e_t=\mathbb{1}[\text{band}(r_t)\ne\text{band}(r_{t-1})]\wedge\text{cooldown}$；位姿扰动（移开）与状态反转（拔出/拉开/拿走）统一为「关系带跳变」。
+- 置信度 $\sigma_{inst}$：分割得分 × 跟踪稳定性（ID 保持时长）× 双相机一致性（头部 vs 腕部对同一实例的关系带是否一致）。
+- 运行节奏：**每动作块 1 次**（块间），非每帧——30Hz 下 K=8 块长 267ms，SAM2.1-tiny 11ms + 谓词 1ms + 状态机 <0.1ms ≈ **12ms/块（4.5%）**，满足 φ_LAT。
 
-**与现有方案的差异**：GR00T N1.7 引入相对 EEF 动作空间（可核验），DreamZero 联合预测视频与动作（可核验），Spirit-v1.5 用 Qwen3-VL + DiT 头出 60 步块（可核验）——这些都是「更强的动作分布」，**没有把接触相与几何残差显式暴露为可判定的中间变量**。本点是「可判定性」创新，而非「更强」创新。
-
-**技术可行性**：接触相标签可由教师离线生成（深度 + 夹爪开度 + 位姿变化率 → 相标注），用弱监督标签训分类器；也可先用规则（夹爪开度变化 + 末端速度骤降 → con/ins）作冷启动。
-
-**所需资源**：数据同 I51；算力可忽略（分类头 + 残差回归头）；接口无改动。
-
-**落地步骤**：（1）离线相标注器（教师几何 + 规则）；（2）相分类器 + 残差回归头，与 I51 学生联合训练（多任务共享 backbone）；（3）在 5 个接触任务上验证相标注一致性；（4）把残差接入完成判据 $\mathcal{V}$。
-
-**风险**：相标签噪声；残差在非接触任务上无定义 → 用任务/相掩膜；残差被策略过度依赖 → 保持残差只作弱条件 + 门控。
+**与现有方案的差异**：MolmoAct2 的 depth-token（U21 已核验，2026-12-14 复查 README 无更新）是「像素级几何 token」，无实例语义与关系带；khanhthanhdev fork 的鲁棒性止于图像增广；SAVER 的异常信号是学习所得评分（需成功示范库+训练，推理含 VLM 前向）；RoboProgress 需 VLM 推理与 80k 轨迹训练。本方案：**免训练物证 + 序数关系带 + 12ms/块**。
+**技术可行性**：G1 桌面场景物体大而少（3–6 个/任务），tiny 级分割质量足够；腕部相机遮挡时由头部相机接管（双通道一致性）；长时遮挡由 SAM2 memory bank 维持，>3 块丢失则触发兜底扫视（继承 U21 pivot，降级版）。
+**所需资源**：SAM2.1-tiny 权重（Apache-2.0）；单卡推理 11ms；无训练数据需求（零训练谓词）；可选：用 I51 离线教师为「插入类末步」补一个毫米级精化头（后续轮再定）。
+**落地步骤**：(1) 在 5 个已抓任务的官方示例视频上离线跑 SAM2.1-tiny，测关键实例的 J&F 与质心稳定性；(2) 实现关系带量化与 10 类谓词接线；(3) 测双相机一致性与遮挡行为；(4) 块间调用集成进 PolicyService，实测 p99 时延。
+**风险**：小物体/反光分割失败 → $\sigma_{inst}$ 低置信判 unknown（不判 undone，继承 U21 防震荡原则）；形变物体（毛巾）无稳定实例边界 → 用形变专用谓词（R115）；SAM2 memory 对快剪/快移敏感 → 块间高频调用下帧差小，风险低。
 
 ---
 
-## 3. I53 Credit-Aware Re-entrancy 信用感知步态重验证/重入 ★ 新增（鲁棒性落点）
+## 3. I59 Requirement-Indexed Dataset 需求索引的数据组织 ★ 新增（通用操作落点）
 
-**动机**：**30/32 个任务**带显式人为干扰（`human_1_note` / `human_4_note`），且干扰不止是位移，还包括**状态反转**：`plug_charger`（抓插头前移动、把插头拔起）、`unlock`（中途把锁拿走）、`open_pill_bottle`（拧开盖子后拧回去）、`zip_up`（拉上拉链后拉开）、`fold_towel`（把叠完的毛巾翻开）、`pack_iphone`（外壳盖移开）、`store_earphones`（第二个耳机被拿走）、`pack_bag`（书包被左移）。计分为**分步制**（每任务 2–5 步，共 3200 分），**末步平均占 39.8%**。因此「把已完成的事重做一遍」在语义上并不必然亏分——分步计分天然支持**局部重试**。
-
-**与现有方案的差异**：图像级增广（khanhthanhdev 仓库 `src/unibot/data/augmentation.py`：亮度/对比度/gamma/模糊/噪声/裁剪/丢帧，确定性可复现，可核验）只能防「输入分布漂移」；本点防的是**任务状态被撤销**，且恢复的对象是「步骤语义」而非「像素统计」——公开竞品实现中未见等价机制。
+**动机**：33,276 episodes / 18.28M 帧按「任务」组织（32 个数据集），而计分按「步骤」组织（94 步，~10 类原语）。两个错位的代价：(a) **末步饥饿**——插入/对齐类末步权重均值 39.8%，但专家演示的时间大头花在抓取与转运上，末步（含其失败模式）帧占比很可能远低于 39.8%；(b) **恢复数据缺位**——数据集是专家演示，但真人演示天然含小失误-自恢复（重抓、重新对准），这是 U21 恢复技能库（I54）最稀缺的训练料。
 
 **形式化**：
-- 步态状态 $\zeta=(\hat i,\mathbf{b})$，$\mathbf{b}\in\{0,1\}^m$ 标记每步当前是否成立。
-- 验证算子 $\mathcal{V}(s_i,o_t,g_t)\in\{\text{held},\text{undone},\text{unknown}\}$：
-  - `held`：几何谓词满足（如「网线仍插在网口中」：末端-网口相对位姿 $\| \cdot \|< \tau$，且 $\hat u$ 对齐）；
-  - `undone`：谓词明确被破坏（相对位姿突变 > $\Delta_{undo}$）；
-  - `unknown`：证据不足 → **不判 undone**（防误触发震荡）。
-- 重入策略：$\mathcal{V}(s_{\hat i})=\text{undone}$ ⇒ 从恢复技能库检索对应原语（regrasp/re-approach/re-align/re-insert）并执行，回到 $s_{\hat i}$；每步重入次数上限 $R_{max}=2$，超出则保守完成或放弃该步（避免时间预算耗尽）。
-- 期望信用（想法区命题）：$\Pr[\text{credited}]=\pi_v\pi_r+(1-\pi_v\pi_r)\Pr[\text{撤销不影响既有信用}]$；保守取前者。
+- 重标注：$(\tau, e) \mapsto \{(t^{start}_i, t^{done}_i, v_i, o_i, r_i)\}_{i=1}^{m}$——由 I57 编译器的谓词在离线回放（含 U21 立体教师几何辅助）中自动检测步骤边界，抽样人工校验。
+- 步骤平衡采样：训练采样权重 $w^{samp}_i \propto w_i^{\alpha}/f_i^{\beta}$，$w_i$=分值权重，$f_i$=该步帧占比；α=β=1 起步，网格搜索 ∈{0.5,1,2}。
+- 原语抽象：同一原语类跨任务共享（grasp 网线 ≈ grasp 钥匙 ≈ grasp 纸杯，实例 ID 抽象后动作模式同构）——按原语类重组 batch，提高小数据泛化（对 `unseen_object_3` 直接有利）。
+- 恢复片段挖掘：检测「held→undone→held」或「夹爪闭合但物体位移返回」的事件对，切片标注为 (原语, 失败模式, 恢复轨迹) → I54 恢复技能库的 LoRA 训练集；同时提供 $\pi_r$ 的先验估计。
 
-**技术可行性**：验证谓词可用几何 + 视觉二路（几何不可用时退化到视觉判别器）；30/32 任务有人为干扰意味着**评测中必然发生**，验证是刚需而非锦上添花。
-
-**所需资源**：无需额外数据（干扰是评测期注入的）；需要在自建评测中复现 6 类干扰以标定 $\pi_v,\pi_r$（可用公开 fork 的仿真脚手架：khanhthanhdev `src/unibot/sim/{mujoco,isaac,proxy}.py`，可核验）。
-
-**落地步骤**：（1）为 32 任务各写 1–2 条几何谓词（可由教师几何自动生成初值）；（2）自建干扰注入评测（位姿扰动 4 向 + 状态反转 6 类）；（3）标定 $\pi_v,\pi_r$ 与误触发率；（4）接入步态状态机，定义「块后强制重观测 + 验证」。
-
-**风险**：误判 undone 导致震荡（用迟滞 + unknown + 次数上限）；验证谓词写错导致漏检（用双通道：几何 + 视觉）；重做耗尽时间预算（重入预算 = episode 时长的 25%）。
+**与现有方案的差异**：头部方案按任务微调（MolmoAct2/DreamZero 的 LoRA 均以任务为单位，可核验）；子任务监督的最新学术工作 VAGA（2612.13611）需要自建子任务标注管线，本方案的子任务定义与权重**直接来自官方计分文档**，零标注歧义。
+**技术可行性**：步骤边界检测复用 I58 的谓词（离线跑，无时延约束）；质量以「边界帧 ±5 帧内人工标注一致率」验收。
+**所需资源**：离线推理 18.3M 帧（A100 约 2–3 天，SAM2.1-tiny 91FPS 全量可承受）；存储 parquet + 步骤索引。
+**落地步骤**：(1) 先在 5 任务 ×200 episodes 试跑重标注，人工校验边界一致率（目标 ≥90%）；(2) 全量 32 任务重标注；(3) 统计各原语类与各步骤的帧占比，验证「末步饥饿」假设（本假设若不成立，则 I59 的收益下调为仅恢复片段+原语共享）；(4) 步骤平衡采样训练对照实验。
+**风险**：自动边界噪声 → 人工校验 + 序数带容差；「末步饥饿」可能被证伪（f_i 已足够）→ 届时收益点转移到恢复片段与原语共享。
 
 ---
 
-## 4. I54 Recovery-SkillBank 恢复技能库（U20 SkillBank-LoRA 的实例化）★ 改写
+## 4. I60 Dual-Speed Runtime & Budget Revision 双速运行时与时间预算修订 ★ 改写（继承 U21 I55）
 
-**动机**：重入需要「能把手重新放回正确位置」的行为，而这些行为天然按**原语**聚类（抓取 / 靠近 / 对准 / 插入 / 释放）。U20 的低秩增量库正好承载它们，且在 30Hz 闭环里 LoRA 增量推理开销极小。
+**动机（新证据）**：teaser `avg_duration_sec`：8 模型 × 32 任务全部落在 49.7–66.9s；任务级最高均值 Color Arrangement 59.7 / Syringe Water 59.4 / Zip Up 59.2（★随机生成 teaser，仅作量级线索）。混合校验（MolmoAct2：0.297×16+0.703×60≈47 vs 实测 44.0）量级吻合。**结论（推断，待官方手册确认）：评测 episode 上限 ~60s，失败任务吃满预算**。对比：训练 episode 中位 16.3s（U21 实测）；头部方案公开延迟 DreamZero 14B ≈0.6–3s、Spirit 块长 60 步=2s（U21 已核验，2026-12-14 复查 GitHub 未变）。
 
-**形式化**：技能条目 $m_k=(\phi_k,\delta_k,\mathcal{E}_k,\omega_k,\gamma_k,\tau_k)$，$\delta_k=B_kA_k$（U20 定义 1 原样），$\tau_k$ 为恢复原语类型，$\phi_k=(\text{几何摘要},\text{外观嵌入})$；检索 $s(\phi^*,\phi_j)=\cos(\phi^*,\phi_j)\omega_j$，权重 $\alpha=\text{softmax}(s/\tau_{ret})$，组合 $\delta^*=\sum_j\alpha_jB_jA_j$（秩 $\le Kr$，可单次合并，无额外推理开销）。
-- 新原语的适配：对失败样本做**失败梯度 top-$r$ SVD** 定秩方向，训练 $L_{task}+\lambda_{rep}\mathbb{E}_{\mathcal{E}_{old}}\|\pi_{new}-\pi_{snap}\|^2+\lambda_{reg}\|\delta_{new}\|_F^2$（U20 定义 4 原样），底座与旧技能冻结。
-- 组合门控：$\rho_{net}^{+}$ 含 $\|\delta^*\|_F/\rho_{max}$、$d_{hull}(\phi^*)$、$(1-\sigma_{geo})$、$P_{undo}$。
+**形式化（修订 U21 命题 2 的预算项）**：
+- 剩余预算 $R(t)=60-t$；单步重试时长 $\tau_{retry}\approx 8\text{–}12$s（单步重做 ≈ 训练数据单步 3–8s + 对准裕量）；可容纳重试次数 $n_{max}(t)=\lfloor R(t)/\tau_{retry}\rfloor$（在 20s 处首次被撤销时 $n_{max}\approx 3\text{–}5$）。U21 的「重入预算=25%×16s=4s」修订为 **R(t)，容量放大 ~10×**。
+- 步骤最终成立概率（保守模型，每次尝试独立）：$P_i = 1-(1-\pi_0)^{1+n_{eff}}$，$n_{eff}=\pi_v\cdot\min(n_{max},R_{max})$。数值例：$\pi_0=0.3,\pi_v=0.9,n_{eff}\approx1.8\Rightarrow P_i\approx0.62$（vs 无重入 0.3，约 +2×）；对末步权重 40% 的任务，任务级期望分收益量级为 +10–15 分/任务（teaser 头部 29.7 → 理论可达 40+；此为上界，含步骤依赖折损，见 E74 校准）。
+- 时长收益：teaser 中失败≈60s 磨蹭；重入把「卡住」改为「快速重试/快速放弃」，avg_duration 下降与成功率上升同向（官方采集时长并可能展示，双收益）。
+- 双速调度（继承 I55 强化）：慢速层每块 1 次（I58+I57，≤15ms）；快速层 VLA 30Hz；φ_LAT/φ_ISOLATE 规格不变；动作统计规律性契约不变（相对 EEF 增量，GR00T N1.7 路线）。
 
-**与现有方案的差异**：头部方案用 LoRA/全量微调做**任务适配**（π0.5 提供 LoRA 与 knowledge insulation，DreamZero 提供 LoRA 与全量微调，均可核验），但 LoRA 的对象是「模型」，不是「可检索、可按几何相似度组合的恢复行为」。本点把 LoRA 增量变成**行为原语的记忆载体**，与 U20 的连续性体现在此。
-
-**所需资源**：底座为自有微调策略（建议 ≤ 200M 参数的可微调 VLA 头）；训练算力：LoRA 微调（openpi 给出 22.5GB / RTX 4090 的量级参考，可核验）；技能库存储：50 个条目 × (A: r×k, B: d×r) ≈ 数 MB。
-
-**落地步骤**：（1）先手工定义 5 个原语并用规则实现（regrasp/re-approach 纯几何脚本），建立「原语可用性」基线；（2）再训练 LoRA 增量替代规则；（3）标定 $\pi_r$ 与组合风险；（4）周期合并（U20 I49）。
-
-**风险**：原语之间语义重叠导致组合有害 → 兼容性过滤（comp(m*,m_j)）；库增长 → SVD 合并；底座选择错误 → 几何 + 时延双向约束下的模型选型（见 §5）。
+**落地步骤**：(1) 以 run_server 模板 + U21 latency_guard 为底，插入慢速层调度（块间）；(2) 把 R(t)=60−t 写入重入预算管理器（上限 R_max=3/步，继承）；(3) 压测 30k 帧回放的 p50/p99 与抖动。
+**风险**：60s 上限是推断——若真实上限更短（如 45s），重入预算按比例收缩，机制不变（预算管理器参数化）；若失败不吃满时长，则「时长收益」一项作废，主收益仍为重入拿分。
 
 ---
 
-## 5. I55 Latency-Budget & Deterministic N-Port Runtime 时延预算与确定性服务 ★ 新增（竞品分析落点）
+## 5. I61 对标 2026 年验证/恢复文献（诚实差异矩阵）★ 新增（方法论）
 
-**动机（全部可核验）**：
-- 官方 README 第 6 节原文：评测全程逐步调用，`get_action` 的**时延与内容均被记录**；组委会评估成绩可信度时可能综合「每步响应时延及其波动」与「返回动作的统计规律性」，且这些指标**可能与公布的成绩一同展示**。
-- 官方要求暴露**与机器人数量 N 严格一致的连续端口**（8765 起），并要求处理并发与**状态隔离**（各端口 `reset`/历史状态不得串用）。
-- 公开的延迟量级：DreamZero 14B **≈0.6s（GB200）/ ≈3s（H100，DiT caching）**；Spirit-v1.5 `USED_CHUNK_SIZE` 默认 **60**（@30fps = 2s 开环）。
-- 本赛事实测 episode 时长 **6.2–37.6s（中位 16.4s）**：一次 3s 推理在 `hang_the_cup` 上占 **48.4%** 的 episode；一个 60 步动作块占 **32.3%**；而 4 步接触块只占 2.15%。
+| 工作 | 日期/来源 | 信号源 | 推理成本 | 与本方案（I57+I58）的差异 |
+|---|---|---|---|---|
+| RoboProgress (arXiv 2612.10013) | 2026-12-06 | VLM 粗到细定位+子任务识别→帧级进度 | VLM 前向，秒级 | 监督源：其 80k 轨迹训练 vs 本方案官方 94 步零训练；输出：学习标量 vs 编译谓词（可对应分值） |
+| SAVER (arXiv 2612.16278) | 2026-12-10 | 执行一致性评分+因子归因 | 需成功示范库+训练 | 其明言「rollback 会丢弃有效进度」→定向局部恢复；本方案差异：物证级（实例关系带）而非评分级，且重入目标由官方步骤语义指定 |
+| DeXplicit (arXiv 2610.30781) | 2026-10-22 | 世界模型内显式物理状态 | 世界模型 rollout | 面向世界模型表征，非在线验证回路 |
+| RoboJev (arXiv 2610.33718) | 2026-10-24 | VLM judge 成功判定 | VLM 前向 | 事后判定 vs 本方案块间在线谓词 |
+| VAGA (arXiv 2612.13611) | 2026-12-09 | 子任务监督（自建标注） | 训练期 | 子任务定义来自自建管线 vs 官方计分文档直接可读 |
+| AutoEval (arXiv 2503.24278) | 2025-03-31 | 自动评测（引入扰动） | 离线 | 评测方法学参考：其「扰动注入」思想可搬入 E73 自建评测 |
 
-**形式化**：端口 $p$ 的时延契约 $\mathrm{Lat}_{p}(t)\le L_{max}$、抖动 $\mathrm{Jit}_{p}=\mathrm{p99}-\mathrm{p50}\le J_{max}$、动作异常值率 $\mathrm{Out}_{p}\le r_{max}$、相邻步位移分布落在训练分布 $k\sigma$ 内。块长选择规则 $K(c_t)$：接触相 $K=4$、过渡相 $K=8$、自由空间相 $K=16$（$K\le 60$，但接触相强制小）。动作表示采用**相对 EEF 增量**（GR00T N1.7 路线，可核验），相对量本身在统计上更规则（增量分布窄于绝对关节目标），天然有利于「统计规律性」。
-
-**与现有方案的差异**：khanhthanhdev 的公开仓库已把工程做得很完整（`src/unibot/contracts.py` 契约校验、`preprocessing.py` 特征映射、`observability.py`/`telemetry.py` 可观测性、MuJoCo/Isaac 仿真、20+ pytest、docker compose + systemd 模板），但**未见针对官方第 6 节的时延/抖动/动作统计量化契约**；我们把「交互质量合规」当作一等公民写进验收指标。
-
-**所需资源**：N 份端口实例或 1 份模型 + N 路分发（官方两种方式都许可）；建议「每端口独立进程 + 共享权重（显存复用）+ 固定调度」；时延监控：每步记录 `t_in/t_out`，输出 p50/p95/p99 与抖动直方图。
-
-**落地步骤**：（1）搭 `run_server` 多端口模板 + 自研 `latency_guard`（硬超时、尾延迟、动作裁剪与异常值率）；（2）把动作裁剪/限速写入策略后处理（相对增量限幅）；（3）离线回放压测 30k 帧数据集测 p99；（4）按官方 example client 走一遍协议自检。
-
-**风险**：多端口共享模型导致尾延迟 → 独立进程 + 预热 + 固定线程；限幅改变最优行为 → 只在超限时裁剪并记录。
+**结论**：方向在 2026 年末被学界高度确证（含 LIBERO-10 +7pp 的量化收益佐证），但**没有公开证据表明 teaser 8 模型或任何 UniBot 提交使用了等价机制**；且本方案在「监督源=官方机读需求」「信号=免训练实例物证」「预算=60s 重入容量」三点上与文献方案正交。文献同时给出可借鉴的负样本教训：SAVER 指出朴素 rollback 会丢有效进度——本方案的重入按步骤语义回退（不重启 episode），与其结论一致。
 
 ---
 
-## 6. I56 Benchmark-Diff Matrix 竞品对标与差异化定位 ★ 新增（方法论 + 可核验证据）
+## 6. 正确性论证
 
-**动机**：本轮灵感词之一。头部方案的能力边界已可部分核验，盲目堆模型会撞上 16s episode 的时间墙与官方第 6 节的交互质量约束。对标的价值在于**把预算花在没人做的地方**。
+**命题 1（物证谓词的检测率下界）**：设实例跟踪成功率为 $p_{trk}$（SA-V tiny J&F≈76.5 折算桌面大物体保守取 0.85），关系带量化带宽 δ 覆盖干扰位移的比例 $p_{band}$（拔出/移开类干扰位移 ≥2cm，取 δ=1cm 时 $p_{band}\approx0.95$），则
+$$\pi_v \ge p_{trk}\cdot p_{band}\approx 0.81$$
+**满足 U21 E67 的 π_v≥90% 尚有差距**——补强通道：双相机一致性（头部+腕部）将 $p_{trk}$ 提至 $1-(1-p_{trk})^2\approx0.98$（两路独立失效假设），则 $\pi_v\approx0.93$。**结论：双通道是 π_v 达标的关键设计，不是锦上添花。**
 
-**竞品矩阵（★＝官方页面明确标注随机生成，⚠＝仅名称/团队推断）**
+**命题 2（重入收益上界，修订 U21 命题 2）**：$P_i=1-(1-\pi_0)^{1+n_{eff}}$，$n_{eff}=\pi_v\min(n_{max},R_{max})$。60s 上限下 $n_{max}(t)\ge2$ 对 $t\le 40$s 成立；任务级期望分
+$$\mathbb{E}[\text{score}]=\sum_{i=1}^m w_i P_i \quad(\text{依赖步仅要求前置成立，折损因子 } \kappa\le1 \text{ 由 E74 实测})$$
+当 $m=3, w=(0.3,0.3,0.4), \pi_0=0.3, \pi_v=0.9, n_{max}=2, \kappa=0.7$ 时：$P\approx(0.51,0.51,0.62)\cdot0.7$，E[score]≈51 vs 无重入 30（+70% 相对）。**收益随 π_v 单调，随 τ_retry 减小而增大——工程优先级：先 π_v（谓词+双通道），后 π_r（恢复技能）。**
 
-| 方案 | 团队 | 可核验特征 | 公开延迟/块长 | 几何用法 | 本轮判断 |
-|---|---|---|---|---|---|
-| MolmoAct2 | DexHacker (AI2) | 离散自回归 VLA backbone + 连续动作专家；absolute joint-pose 控制；`MolmoAct2-Think` 含 **depth-token reasoning**；FastAPI 推理服务；LeRobot v3.0 流程 | README 未给延迟 | 深度 token（通用推理用） | **几何方向已被占位** → 我们必须更「度量 + 任务可判定」 |
-| WALL-OSS-0.5 | Generalist Robotics | 仅 teaser 名称/分数 ⚠ | 未知 | 未知 | **不可核验**，按「同量级通用策略」保守假设 |
-| DreamZero | World Model Lab (NVIDIA GEAR) | World Action Model：动作 + 视频联合预测；14B checkpoint；LoRA/全量微调；新增本体适配指南 | **≈0.6s GB200 / ≈3s H100（DiT cache）** | 未见几何专用模块 ⚠ | **延迟与 16s episode 不匹配** → 时间预算即差异化 |
-| Spirit-v1.5 | VLAGO | Qwen3-VL backbone + **DiT head**；动作块默认 **60**；模型分片训练 | 60 步块 = 2s @30fps | 未见 ⚠ | 块长与干扰鲁棒性冲突 → 接触相小块 + 验证 |
-| DM0 | Embodied AI Institute | 仅 teaser ⚠ | 未知 | 未知 | 不可核验 |
-| PI-0.5 | RoboReasoner (Physical Intelligence) | openpi：**knowledge insulation**；LoRA 微调（22.5GB / RTX 4090 量级）；flow matching | 未给 | 未见 ⚠ | 泛化路线强，但缺少任务步态回滚机制 |
-| GigaBrain-0 | xembody | 仅 teaser ⚠ | 未知 | 未知 | 不可核验 |
-| GR00T N1.5 | Humanoid Dynamics (NVIDIA) | Isaac-GR00T README 现为 **N1.7**：跨本体、**相对 EEF 动作空间** | 未给 | 未见 ⚠ | 相对 EEF 值得直接借用（也利于动作统计规律性） |
-| 公开提交 fork | caiyueliang | π0.5 + LeRobot 推理；官方模板 + Docker 镜像；N 端口部署 | — | — | 工程范式参考 |
-| 公开提交 fork | khanhthanhdev | 完整 runtime scaffold：契约校验、特征映射、遥测、确定性图像增广、MuJoCo/Isaac 仿真、20+ 测试、compose/systemd | — | — | 工程范式参考（鲁棒性只做图像级） |
-| 公开提交 fork | hnrobert / tanjun8802 | 自建 evaluator / service / backend（本地复现评测协议） | — | — | 评测协议复现参考 |
+**命题 3（时延合规）**：慢速层 12ms + 快速层 VLA（≤150ms 目标选型，I55 选型约束继承）→ 单块 p99 ≤200ms，$K\ge4$ 时开环占比 ≤14%，接触相 K=4 时段 $\bar\lambda=L+1.5\Delta\approx0.25$s，满足 U21 定义 5 的陈旧度约束。
 
-**可核验的量化事实（本轮唯一可靠的"竞品差异"证据）**：① 官方第 6 节把**时延、抖动、动作统计规律性**纳入可信度评估；② episode 只有 6.2–37.6s；③ 头部方案的公开延迟（0.6–3s）与块长（60 步）在这个预算下是**结构性的**而非细节性的劣势。
-
-**teaser 数据的结构性观察（★随机生成，仅作方向性线索）**：按官方难度分组的 8 模型平均成功率为 **容易 26.05 / 中等 24.67 / 困难 24.61**；带人为干扰 vs 不带为 25.23 vs 24.32；带 `unseen_object_3` vs 不带 25.21 vs 25.07——**官方难度标签与 teaser 成功率几乎不相关**，提示真实瓶颈更可能是「精细接触 + 被打断恢复 + 长时序信用」三类共性失败，而非任务本身的语义难度。teaser 中最低两项为 `plug_in_ethernet` 17.7 与 `unlock` 20.1，正落在精细接触区，与 I51/I52 的假设自洽。
-
-**落地步骤**：（1）把上表固化为版本化对标表，每次迭代更新并标注来源与检索日期；（2）对不可核验项（⚠）不写结论，只写「待核验」；（3）每次实验记录自身延迟/抖动/动作统计，与官方第 6 节口径对齐。
-
-**风险**：对标表把 teaser 当实测 → 已在 §0/§6 双重标注；竞品迭代导致追新 → 以「每轮预算重分配」而非「追新模型」为原则。
+**已知假设与局限**：(a) 60s 上限为 teaser 推断；(b) SA-V J&F 折算到 G1 桌面场景的 $p_{trk}$ 未经实测（E72 验收）；(c) 重试独立性假设偏乐观（κ 校正）；(d) 需求编译的歧义步靠人工兜底；(e) 全部竞品数值仍为 teaser 性质。
 
 ---
 
-## 7. 正确性论证
-
-**命题 1（几何蒸馏的误差传递）**：设教师深度误差 $\epsilon_d$ 经外参链放大 $\kappa_{ext}$，学生预测误差 $\epsilon_s$；则几何 token 的相对位姿误差满足
-$$\epsilon_T \le \kappa_{ext}\,\epsilon_d+\epsilon_s+\epsilon_{cal}$$
-其中 $\epsilon_{cal}$ 为外参/基线标定误差。因此**标定精度是几何链路的公共项**，必须独立标定并持续复核（否则所有下游残差一起偏）。
-
-**命题 2（重入的信用增益）**：在保守假设「撤销即失分」下，步骤 $i$ 最终保留权重的概率为 $\pi_v\pi_r$（验证检出率 × 重做成功率），故
-$$\mathbb{E}[\text{score}]=\sum_i w_i\,\pi_v\pi_r\big(1-(1-\pi_0)^m\big)$$
-且由于末步权重均值 39.8%、且回滚最常发生在刚完成的步上，**重入的期望增益集中在末步**；当 $\pi_v\pi_r>\pi_0$ 时重入优于不重入。工程含义：优先把 $\pi_v$ 做高（验证谓词），而不是把 $\pi_r$ 做高（更难的恢复动作）——两者成本差一个量级。
-
-**命题 3（陈旧度与块长）**：接触相价值随观测年龄衰减 $v(\bar\lambda)\approx v_0e^{-\kappa\bar\lambda}$，$\bar\lambda(K)=L+\frac{K-1}{2}\Delta$；块长 $K$ 增大使每 episode 推理次数减少（时间收益 $\propto (K-1)\Delta$），但陈旧风险 $\propto 1-e^{-\lambda_hK\Delta}$（想法区公式）。在接触相取小 $K$、自由空间相取大 $K$，是一阶权衡的结论。
-
-**已知假设与局限**：(a) 干扰到达按 Poisson 近似，实际可能有任务特定的一次性注入；(b) 教师几何在反光/细长物体上不可靠；(c) 验证谓词的正确性依赖人工编写与自建评测覆盖度；(d) 全部竞品延迟数字来自各项目自报 README，未经统一测量。
-
----
-
-## 8. 复杂度汇总
+## 7. 复杂度汇总
 
 | 环节 | 复杂度 | 预算（目标） |
 |---|---|---|
-| 立体教师（离线） | $O(N_{px})$ 视差 + 外参链 | 200 eps/任务，小时级 |
-| 几何学生 $f_\theta$ | $O(HW d)$ 前向（30M 参数，INT8） | ≤ 20ms/帧（仅相门控启用时） |
-| 接触相 + 残差头 | $O(HW d)$（共享 backbone） | ≤ 5ms |
-| 验证算子 $\mathcal{V}$ | $O(1)$（几何谓词）+ 可选视觉判别器 | ≤ 5ms |
-| 步态状态机 | $O(m)$，$m\le 5$ | < 0.1ms |
-| 技能检索 + 组合（U20） | $O(\log|\mathcal{B}|+K d_a)$ / 前向 $O(rK(d+k))$ | < 1ms / < 5ms |
-| 主动扫视（pivot） | 每 episode ≤ 2 次 × 1–2 帧 | ≤ 0.13s |
-| N 端口服务 | 端口数 = N，进程隔离 | p99 ≤ $L_{max}$（自定并实测） |
+| I57 编译（离线） | 确定性代码 + 人工审核 94 步 | 1–2 天人工 |
+| I58 SAM2.1-tiny | 38.9M，$O(HW)$ | 11ms/块（91FPS @A100 fp16 官方口径） |
+| I58 谓词+状态机 | $O(\lvert O_t\rvert)$, $\lvert O_t\rvert\le4$ | <1.1ms |
+| I59 重标注（离线） | 18.3M 帧 × 11ms | A100 约 2–3 天，一次性 |
+| I54 检索+组合（继承 U20/U21） | $O(\log\lvert\mathcal B\rvert)$ / 前向 $O(rK(d+k))$ | <1ms / <5ms |
+| 重入预算管理 | $O(1)$ | <0.1ms |
+| N 端口服务（继承 I55） | 进程隔离 | p99 ≤200ms/块 |
 
 ---
 
-## 9. 规格契约（继承 U19/U20，改写 2 条 + 新增 5 条）
+## 8. 规格契约（继承 U19–U21；改写 2 条 + 新增 2 条）
 
 | 编号 | 条件 | 说明 |
 |---|---|---|
-| φ_COMPOSE | 继承 U20：$\square(\mathrm{execute}(\delta^*)\to\alpha\in\Delta^K\wedge\|\delta^*\|_F\le\rho_{max})$ | 凸组合与预算 |
-| φ_TRUST | 继承 U20：活跃技能才可组合 | 信任分门控 |
-| φ_FORGET | 继承 U20：旧技能退化上界 | 回放抗遗忘 |
-| φ_OOD | 继承 U20：覆盖缺口回退 | 组合 OOD 回退 |
-| φ_GEO | $\square(\sigma_{geo}<\tau_{geo}\Rightarrow \mathrm{scan}\lor\mathrm{fallback})$ | 几何低置信必须扫视或回退，禁止用幻觉几何驱动接触 |
-| φ_VERIFY | $\square(\text{step } s_i \text{ completed}\Rightarrow \mathcal{V}(s_i)\in\{\text{held},\text{undone},\text{unknown}\})$ | 每个完成步必须留有验证记录，禁止「做完就忘」 |
-| φ_REENTRY | $\square(\mathcal{V}(s_i)=\text{undone}\Rightarrow \mathrm{reenter}(s_i)\ \lor\ \mathrm{abort}(s_i),\ \mathrm{count}\le R_{max})$ | 回滚必须被处理且有次数上限 |
-| φ_LAT | $\square(\mathrm{Lat}_{p}\le L_{max}\wedge\mathrm{Jit}_{p}\le J_{max}\wedge\mathrm{Out}_{p}\le r_{max})$ | 官方第 6 节的可量化落法 |
-| φ_ISOLATE | $\square(\mathrm{reset}(p_1)\not\Rightarrow \mathrm{state}(p_2))$ | 端口状态隔离（官方要求） |
+| φ_COMPOSE / φ_TRUST / φ_FORGET / φ_OOD | 继承 U20/U21 原文 | 技能组合、信任门控、抗遗忘、OOD 回退 |
+| φ_GEO → **φ_INST（改写）** | $\square(\sigma_{inst}<\tau_{inst}\Rightarrow \text{unknown 判定}\ \lor\ \text{dual-channel recheck}\ \lor\ \text{fallback scan})$ | 实例低置信不得判 undone（防震荡，继承 unknown 原则） |
+| φ_VERIFY（改写） | $\square(\text{step } s_i \text{ completed}\Rightarrow \mathcal V(s_i)\in\{\text{held},\text{undone},\text{unknown}\}\wedge\text{evidence}(r_t)\text{ logged})$ | 每步留物证日志（关系带序列），可复核 |
+| φ_REENTRY（改写） | $\square(\mathcal V(s_i)=\text{undone}\Rightarrow \text{reenter}(s_i)\ \lor\ \text{abort}(s_i),\ \text{count}\le R_{max},\ R(t)=60-t\ \text{budgeted})$ | 回滚受步数与时间双预算 |
+| φ_LAT / φ_ISOLATE | 继承 U21 I55 原文 | 时延/抖动/动作统计 + 端口隔离 |
+| φ_REQ（新增） | $\square(\forall s_i\in\text{spec}: \Phi_{v_i}\ \text{human-reviewed}\ \wedge\ \text{weights match score\_steps})$ | 编译产物必须人工审核且权重与官方一致 |
+| φ_EVLOG（新增） | $\square(\text{interference event}\Rightarrow \text{pre/post } r_t \text{ snapshot persisted})$ | 干扰事件留前后物证快照（调试与 π_v 标定） |
 
 ---
 
-## 10. 实验设计 E-U21
+## 9. 实验设计 E-U22
 
 | 门 | 指标 | 阈值 |
 |---|---|---|
-| E62 | 立体教师：基线标定残差 + 深度有效像素率（弱纹理区） | 标定残差 < 2%；有效像素率 ≥ 60% |
-| E63 | 几何学生：末端-目标相对位姿误差（蒸馏集留出） | 中位 < 15mm，轴向夹角中位 < 6° |
-| E64 | 几何置信度校准：$\sigma_{geo}$ 与真实误差的可靠性曲线 | ECE < 0.1 |
-| E65 | 接触相分类准确率 / 对准残差符号正确率 | 相准确率 ≥ 85%；残差符号 ≥ 80% |
-| E66 | 干扰鲁棒性：6 类干扰下的成功率（vs 无重入基线） | 提升 ≥ 8 个百分点（相对） |
-| E67 | 步态重验证：检出率 $\pi_v$ / 误触发率 / 重做成功率 $\pi_r$ | $\pi_v\ge90\%$；误触发 ≤ 5%；$\pi_r\ge70\%$ |
-| E68 | 时间预算：接触相小块 vs 大块，在 6 个接触任务上的成功率与耗时 | 小块成功率更高且总时长不增 > 5% |
-| E69 | 交互质量：单步时延 p50/p99、抖动、动作异常值率（对齐官方第 6 节口径） | p99 ≤ $L_{max}$；Jit ≤ $J_{max}$；异常值率 ≤ 1% |
-| E70 | 端到端：新旧架构在 32 任务上的 avg_success / avg_step_score 对比（自建评测） | avg_step_score 提升 ≥ 5 个百分点 |
+| E71 | 需求编译覆盖：94 步自动映射率 / 人工审核通过率 | 自动 ≥85%；终审 100% |
+| E72 | 实例跟踪：5 任务官方示例视频上关键实例 J&F / 质心稳定性 | J&F ≥80（tiny+双通道）；质心跳变 <2cm |
+| E73 | 干扰检测（自建 6 类状态反转+4 向位姿注入，AutoEval 思想）：π_v / 误触发率 | π_v ≥90%；误触发 ≤5%（继承 U21 E67 口径） |
+| E74 | 重入端到端：6 个高末步权重任务（zip_up/unlock/open_pill_bottle/…）有/无重入对照 | 步骤分 +8pp（相对）；τ_retry 实测校准 κ |
+| E75 | 重标注质量：步骤边界 ±5 帧人工一致率 | ≥90% |
+| E76 | 步骤平衡采样：5 任务 VLA 对照训练（平衡 vs 原始） | 末步成功率 +5pp（相对），全任务不降 |
+| E77 | 恢复片段挖掘：片段量 / I54 消融（有/无挖掘数据） | 挖掘片段 ≥2k；I54 成功率提升可归因 |
+| E78 | 时延合规（对齐官方第 6 节口径）：慢速层启用前后 p50/p99/抖动/动作异常值率 | p99 增幅 ≤20ms；异常值率 ≤1%（继承 E69 口径） |
 
-**评测方法学要求**：自建评测必须复现官方协议（观测/动作格式、token、N 端口、分步计分），并**同时报告时延与动作统计**；teaser 数据只用于对照，不用于验收。
+**评测方法学**：继承 U21——自建评测复现官方协议（token/N 端口/分步计分），teaser 仅作对照；本轮新增：E73 干扰集须覆盖 `human_4_note` 的 6 类状态反转（拔/拧回/拉开/翻开/拿走/移开）。
 
 ---
 
-## 11. 风险登记
+## 10. 风险登记
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R104 教师几何偏差（反光/细长/低纹理） | 几何 token 不可靠，接触判据失效 | 高 | 置信度掩膜 + 双通道（几何/视觉）+ $\sigma_{geo}$ 门控 |
-| R105 几何幻觉（学生在新场景自信地错） | 比无几何更危险 | 中-高 | 残差只用于门控/拒绝，不直接改动作；置信度校准（E64） |
-| R106 重入震荡（误判 undone） | 时间预算耗尽，得分反而下降 | 中 | unknown 不判 undone + 迟滞 + $R_{max}$ + 重入预算 25% episode |
-| R107 验证谓词漏检（回滚未被发现） | 重入机制形同虚设 | 中 | 双通道判据 + 自建干扰集覆盖 6 类 + 定期复盘 |
-| R108 时延超预算（几何/验证链路拉长 L） | 官方第 6 节可信度受损 | 中-高 | 相门控启停 + INT8 量化 + 硬超时 + 独立进程压测（E69） |
-| R109 U20 库机制与新原语语义重叠 | 组合有害 | 中 | 原语类型掩码 + comp 过滤 + 秩预算 + SVD 合并 |
-| R110 把 teaser 当实测做决策 | 方向性误判 | 中 | 所有竞品数值标注来源与性质；决策以自建评测为准 |
-| R111 单目/双目在快速运动时几何退化 | 对准阶段失效 | 中 | 只用头部双目算深度；腕部仅作辅助；低置信即扫视 |
+| R112 60s 上限推断错误 | 重入预算失准 | 中 | 预算管理器参数化（R(t)=T_cap−t，T_cap 可配置）；先以官方手册/测试时段实测校准 |
+| R113 SAM2 在 G1 桌面小物体上 J&F 不足 | π_v 不达标 | 中 | 双通道（头+腕）+ unknown 判定 + tiny→small 备选；E72 早期验收 |
+| R114 需求编译歧义步错映射 | 谓词误判 | 中 | φ_REQ 人工终审 + 视频抽验 + 上线后物证日志复盘 |
+| R115 形变任务（fold_towel）实例边界不稳 | 形变类谓词失效 | 高 | 形变专用谓词（面积/长宽比序数带）；该任务谓词单独标定 |
+| R116 末步饥饿假设被证伪 | I59 收益缩水 | 中 | I59 收益拆三份（采样/原语共享/恢复挖掘），逐项独立验收 |
+| R117 重试独立性假设乐观 | 命题 2 上界虚高 | 高 | κ 折损实测（E74）；对外只报告实测值 |
+| R118 WAF/数据抓取受阻 | 元数据不全 | 中 | 已抓 5 任务全量样本 + U21 全 32 任务底稿；关键统计标注样本量 |
 
 ---
 
-## 12. 数据与任务事实底稿（2026-12-14 实抓）
+## 11. 数据与任务事实底稿（2026-12-14 实抓更新）
 
-### 12.1 任务与计分（官方 `tasks_v2/<slug>/info.json?v=2026-07`）
+### 11.1 本轮新增：评测时长证据（★teaser，随机生成）
 
-- 32 任务 / 3200 分 / 每任务 2–5 个计分步（2 步 11 个、3 步 14 个、4 步 5 个、5 步 2 个）；难度：容易 12 / 中等 12 / 困难 8；机器人全部为 Unitree G1。
-- **30/32 任务带人为干扰说明**（`human_1_note` + `human_4_note`），**23/32 带 `unseen_object_3`**。
-- 末步权重均值 **39.8%**（5 步任务仅 20–25%，2 步任务 50%）。
-- 每任务官网列出 5 个示例 episode（共 160）；数据集实测 33,276 episodes。
+| 指标 | 数值 | 含义 |
+|---|---|---|
+| 8 模型 × 32 任务时长范围 | 49.7–66.9s | 全部远超训练中位 16.3s |
+| 任务级 8 模型平均最高 | Color Arrangement 59.7 / Syringe Water 59.4 / Zip Up 59.2 | 疑似吃满上限 |
+| 模型平均时长 | 43.7–45.2s（与成功率反序） | 混合校验：sr×16+(1−sr)×60 量级吻合 |
+| 训练 episode 时长（U21 实测） | 6.2–37.6s，中位 16.3s | 成功轨迹参考量级 |
 
-| 任务 | 难度 | 步数 | 末步权重 | 人为干扰 | 未见物体 | episode(s) | teaser SR | teaser SS |
-|---|---|---|---|---|---|---|---|---|
-| `clear_plates` | 容易 | 3 | 40% | ✓ | ✓ | 21.3 | 25.9 | 34.8 |
-| `color_arrangement` | 容易 | 3 | 40% | ✓ | ✓ | 13.6 | 27.1 | 36.3 |
-| `disconnect_ethernet` | 困难 | 2 | 50% | ✓ | ✓ | 10.5 | 26.8 | 36.0 |
-| `fold_towel` | 困难 | 5 | 20% | ✓ | — | 25.8 | 24.1 | 32.3 |
-| `fruit_basket_collection` | 容易 | 2 | 50% | ✓ | ✓ | 10.8 | 27.8 | 37.3 |
-| `hang_the_cup` | 容易 | 2 | 50% | ✓ | ✓ | 6.2 | 23.0 | 30.8 |
-| `open_pill_bottle` | 困难 | 2 | 50% | ✓ | ✓ | 21.8 | 22.7 | 30.5 |
-| `organize_bookshelf` | 容易 | 2 | 50% | ✓ | — | 10.3 | 26.6 | 35.7 |
-| `organize_stationery` | 容易 | 5 | 20% | ✓ | ✓ | 23.9 | 22.5 | 30.1 |
-| `organize_test_cube` | 容易 | 3 | 40% | ✓ | ✓ | 17.8 | 24.1 | 32.4 |
-| `organize_tools` | 中等 | 4 | 25% | ✓ | — | 25.0 | 25.9 | 34.7 |
-| `pack_bag` | 中等 | 4 | 25% | ✓ | ✓ | 15.1 | 25.3 | 33.9 |
-| `pack_iphone` | 困难 | 3 | 40% | ✓ | — | 29.2 | 23.9 | 32.1 |
-| `pack_the_doll` | 容易 | 2 | 50% | ✓ | ✓ | 19.6 | 26.1 | 35.0 |
-| `paper_cup_stacking` | 容易 | 3 | 40% | ✓ | ✓ | 13.9 | 28.0 | 37.6 |
-| `pencil_case` | 中等 | 3 | 40% | — | — | 20.5 | 24.1 | 32.4 |
-| `pick_out_battery` | 中等 | 3 | 40% | ✓ | ✓ | 16.1 | 23.3 | 31.2 |
-| `place_photo_frames` | 中等 | 3 | 40% | ✓ | ✓ | 11.2 | 28.0 | 37.5 |
-| `plug_charger` | 困难 | 3 | 40% | ✓ | ✓ | 15.1 | 25.6 | 34.3 |
-| `plug_in_ethernet` | 中等 | 3 | 40% | ✓ | ✓ | 16.4 | 17.7 | 23.7 |
-| `remove_pinned_note` | 中等 | 2 | 50% | ✓ | — | 19.6 | 27.3 | 36.7 |
-| `sort_food_conveyor` | 中等 | 2 | 50% | ✓ | ✓ | 12.2 | 29.1 | 39.0 |
-| `sort_fruit` | 容易 | 3 | 40% | ✓ | ✓ | 10.7 | 27.0 | 36.2 |
-| `spell_robot` | 中等 | 4 | 25% | ✓ | ✓ | 31.2 | 21.8 | 29.3 |
-| `stack_bowls_three` | 容易 | 3 | 40% | ✓ | ✓ | 10.1 | 24.1 | 32.3 |
-| `stack_cups` | 容易 | 3 | 40% | ✓ | ✓ | 19.8 | 30.3 | 40.6 |
-| `store_earphones` | 困难 | 4 | 25% | ✓ | ✓ | 24.1 | 27.9 | 37.4 |
-| `store_racket` | 中等 | 2 | 50% | ✓ | ✓ | 34.1 | 25.6 | 34.3 |
-| `syring_water` | 中等 | 2 | 50% | — | — | 15.3 | 24.6 | 32.9 |
-| `toolbox_storage` | 困难 | 4 | 25% | ✓ | — | 37.6 | 25.8 | 34.6 |
-| `unlock` | 困难 | 3 | 40% | ✓ | ✓ | 14.5 | 20.1 | 26.9 |
-| `zip_up` | 中等 | 2 | 50% | ✓ | — | 14.1 | 23.4 | 31.3 |
+### 11.2 需求文档样本（本轮实抓 5 任务 / 17 步；全 32 任务元数据继承 U21 §12.1）
 
-> teaser SR/SS 为 8 模型平均值，来源 `leaderboard_data.json`（★官方标注随机生成）。
+- `plug_in_ethernet`（中等）：抓住网线 30 / 抓住网口 30 / 插入 40；干扰：移开网线、移开插口；未见：不同网线端口。
+- `unlock`（困难）：抓起锁 30 / 拧动钥匙 30 / 拨动铁环 40；干扰：锁左移、**中途拿走**；未见：缺绿色锁。
+- `fold_towel`（困难）：挥正 20 / 上对折 20 / 左对折 20 / 右对折 20 / 放旁边 20；干扰：**翻开叠完的毛巾**（×2）。
+- `zip_up`（中等）：摆正 50 / 拉上 50；干扰：包左移、**拉开拉链**。
+- `stack_cups`（容易）：放入×3（30/30/40）；干扰：纸杯左移、放完挪底座；未见：缺不同颜色纸杯。
 
-### 12.2 数据集（HF `unitreerobotics/unibot-v1-challenge-dataset` collection，32 个 repo）
+### 11.3 提交接口与流程（2026-12-14 复查，与 U21 一致）
 
-- 合计 **33,276 episodes / 18,282,246 frames / 169.3 小时 @30fps**（官网口径 32,000 episodes / 169 小时）。
-- 每任务 969–1533 episodes；相机全部 AV1 480×640×3；状态与动作为 parquet。
-- 观测：`head_stereo_left`/`head_stereo_right`（**rectified**）、`wrist_left`/`wrist_right`；`left_arm/right_arm(7)`、`left_gripper/right_gripper(1)`、`lower_body(15)`、`left_leg/right_leg(6)`、`*_ee_pose_gripper_base/torso(6)`、`state_torso(6)`、**`state_d435(6)`**、`waist_state_joint(3)`、`recomputed_ee_valid(1)`。
-- 动作：`left_arm/right_arm`、`left_gripper/right_gripper`、`lower_body`、`waist_action_joint`、`*_ee_pose_gripper_base/torso`、`action_torso`、`action_d435`、`base_command(4)`、`pivot(7)`、`gripper_controls(4)`。**注意 `pivot`/`base_command` → 部署期允许移动底盘/腰部（主动扫视可行）。**
-- **无深度图像、无标定文件** → 立体基线与外参需自行标定（命题 1 的 $\epsilon_{cal}$ 项）。
-
-### 12.3 提交接口约束（官方 README.zh.md / README.md）
-
-- 观测 4 路 RGB + 双臂 + 末端 base 位姿 + 夹爪 + `lower_body(15)` + `language`；`obs_delta_indices` 同时决定「传哪些 key」与「如何叠帧」（偏移 ≤ 0、严格递增、历史不足用首帧补齐）；`image_resize` 由评测端执行；`action_chunk_size` 为每次返回的动作步数；`control_space ∈ {joint, ee}` 互斥。
-- token 在 `metadata.token` 与每次动作的 `meta.token` 两处校验。
-- **必须暴露与 N 台机器人严格一致的连续端口（8765 起）**；共享模型方案须处理并发与状态隔离。
-- 第 6 节：每步时延与内容被记录；「每步响应时延及其波动」与「返回动作的统计规律性」可能与成绩一并展示。
+- 接口：`metadata`（control_space/obs_delta_indices/image_resize/action_chunk_size/token）+ `get_action` + `reset`；N 连续端口 8765 起；第 6 节时延/抖动/动作统计采集。
+- 流程（官网 Challenges 页）：注册（邮件）→ 提交模型 → 预约测试 → **评测系统连接真机执行** → 成功率+步骤分自动计算实时上榜。
+- 赛道：teaser JSON 仅 generalist 有 8 模型数据；specialist 为 null。
 
 ---
 
-## 13. 来源与检索日期（全部 2026-12-14 实抓）
+## 12. 来源与检索日期（全部 2026-12-14 实抓）
 
 | # | 来源 | 链接 | 性质 |
 |---|---|---|---|
-| S1 | 官网首页 | https://unibot.unitree.com/ | 官方 |
-| S2 | 挑战赛页 | https://unibot.unitree.com/challenges.html | 官方 |
-| S3 | 排行榜页（源码含 "randomly-generated leaderboard" 与 "Coming Soon" 遮罩） | https://unibot.unitree.com/leaderboard.html | 官方 |
-| S4 | 榜单数据（`generated_from: gen_leaderboard.py`） | https://unibot.unitree.com/leaderboard_data.json | ★官方 teaser（随机生成） |
-| S5 | 运行记录页 | https://unibot.unitree.com/runs.html | 官方 |
-| S6 | 任务元数据 ×32 | https://unibot.unitree.com/tasks_v2/<slug>/info.json?v=2026-07 | 官方 |
-| S7 | 提交模板中文 README | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.zh.md | 官方 |
-| S8 | 提交模板英文 README | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 官方 |
-| S9 | 官方提交仓提交史（v2：观测帧跳叠帧、测试端缩放、图片序列化） | https://github.com/unitreerobotics/unibot_submission | 官方 |
-| S10 | HF collection（32 数据集） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 官方 |
-| S11 | 数据集卡（rectified stereo、state_d435、pivot 等） | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_StoreCups | 官方 |
-| S12 | MolmoAct2 README（depth-token reasoning、absolute joint-pose、FastAPI servers） | https://github.com/allenai/molmoact2 | 官方 |
-| S13 | Spirit-v1.5 README（Qwen3-VL + DiT head、chunk=60） | https://github.com/Spirit-AI-Team/spirit-v1.5 | 官方 |
-| S14 | DreamZero README（World Action Model、14B、0.6s GB200 / 3s H100、LoRA） | https://github.com/dreamzero0/dreamzero | 官方 |
-| S15 | openpi README（knowledge insulation、LoRA 22.5GB/4090、pi05） | https://github.com/Physical-Intelligence/openpi | 官方 |
-| S16 | Isaac-GR00T README（N1.7、相对 EEF 动作空间） | https://github.com/NVIDIA/Isaac-GR00T | 官方 |
-| S17 | 公开提交 fork：caiyueliang（π0.5 + Docker） | https://github.com/caiyueliang/unibot_submission | 第三方 |
-| S18 | 公开提交 fork：khanhthanhdev（runtime scaffold、增广、仿真、遥测） | https://github.com/khanhthanhdev/unibot_submission | 第三方 |
-| S19 | 公开提交 fork：hnrobert（evaluator/service/backend） | https://github.com/hnrobert/unibot_submission | 第三方 |
-| S20 | 公开提交 fork：tanjun8802 | https://github.com/tanjun8802/unibot_submission | 第三方 |
-| S21 | 规则手册（飞书，**本轮仍未取到正文**，仅拿到跟踪像素图） | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | 待补 |
-
-**抓取备注**：官网静态页在部分时段被 Tencent EdgeOne WAF 拦截（返回「请求已被站点的安全策略拦截」页面），任务 JSON 与榜单 JSON 在带浏览器 UA 时可取；飞书规则正文仍未获取，**故本轮所有"官方规则"表述仅基于 S7/S8（提交模板 README）**。
+| S1 | 官网挑战赛页（真机评测流程、32 任务/32000 eps/169h） | https://unibot.unitree.com/challenges.html | 官方 |
+| S2 | 榜单数据（gen_leaderboard.py、avg_duration_sec、generalist/specialist） | https://unibot.unitree.com/leaderboard_data.json | ★官方 teaser（随机生成） |
+| S3 | 任务元数据 ×5（score_steps 结构）+ ×32 继承 U21 | https://unibot.unitree.com/tasks_v2/<slug>/info.json?v=2026-07 | 官方（本轮 WAF 间歇拦截，5/32 成功，其余继承 U21） |
+| S4 | 提交模板 README（接口/第 6 节/N 端口） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 官方 |
+| S5 | MolmoAct2 README（depth-token、无实例/验证机制） | https://github.com/allenai/molmoact2 | 官方竞品 |
+| S6 | SAM2.1 速度表（hiera-tiny 38.9M/91.2FPS/J&F76.5） | https://github.com/facebookresearch/sam2 | 第三方（Meta） |
+| S7 | SAM3（文本概念提示分割，12.5k stars，2026-12-11 更新） | https://github.com/facebookresearch/sam3 | 第三方（Meta；许可待核验） |
+| S8 | RoboProgress | https://arxiv.org/abs/2612.10013 | 学术 |
+| S9 | SAVER | https://arxiv.org/abs/2612.16278 | 学术 |
+| S10 | DeXplicit / RoboJev / VAGA / TouchMeter / AutoEval | https://arxiv.org/abs/2610.30781 · /2610.33718 · /2612.13611 · /2612.17163 · /2503.24278 | 学术 |
+| S11 | U21 继承来源（数据集卡/竞品仓库/公开 fork 等 S1–S21） | 见 v21 产物区 §13 | 混合 |
 
 ---
 
-## 14. 最值得押注
+## 13. 最值得押注
 
-**I51 + I53 组合：特权几何蒸馏出的「可判定几何」+ 信用感知步态重入**——它同时命中本赛事最有据可依的三条事实（部署端无深度但训练数据有 rectified stereo 与 D435 位姿；30/32 任务存在人为扰动且多为状态反转；计分分步且末步权重约 40%），且恰好落在头部方案公开可核验的空白处（深度 token 已被 MolmoAct2 占用、世界模型与长块长被延迟预算否掉、公开 fork 的鲁棒性止于图像增广）。
-
-**最大风险**：几何教师在反光/细长物体（金属插头、黑色网线、玻璃药瓶）上不可靠，而这恰是分数最低的几个任务——若 E62/E63 不达标，本轮主押注即告失败；此时应退守 I53（不依赖精确几何的视觉验证 + 重入）与 I55（时延合规）这两条低几何依赖的路线。
+**I57+I58 组合（需求编译器 + 实例物证跟踪）驱动 I53 重入骨架**：监督源是官方自己发布的机读文档（零标注歧义、权重与分值直接对齐），验证信号是免训练的实例关系带（12ms/块，双通道下 π_v≈0.93 达标），时间预算按本轮新证据（~60s 上限）重估后容量放大 ~10×——三点全部有本轮实抓证据支撑，且恰落在 teaser 8 模型与公开 fork 可核验的空白处。**退守路线**：若 E72 实例跟踪不达标，I57 编译器仍可退化为「语言指令 + 视觉判别器（RoboJev 式）」的验证前端，I60 时延契约与 I59 数据重组独立保留价值。
 <!-- ARTIFACT:END -->

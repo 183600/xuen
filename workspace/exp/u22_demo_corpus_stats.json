@@ -1,0 +1,107 @@
+{
+ "source": "exp/unibot_states/G1_Dex1_*.npz (local state subset)",
+ "note": "state-only proxies; mechanism check, not benchmark evidence",
+ "summary": {
+  "tasks": 12,
+  "episodes": 19,
+  "frames": 9588,
+  "frac_slow_below_0.5mm": 0.1117,
+  "frac_slow_and_gripper_closed": 0.077,
+  "frac_reversal_frames": 0.196,
+  "frac_reversal_and_gripper_closed": 0.1437,
+  "speed_quantiles_mm": {
+   "0.1": 0.46,
+   "0.25": 1.059,
+   "0.5": 2.635,
+   "0.75": 5.569,
+   "0.9": 9.081,
+   "0.99": 17.071
+  }
+ },
+ "per_task": {
+  "ArrangeTestTubes": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 1.709,
+   "speed_p90_mm": 7.641,
+   "reversal_frac": 0.1752
+  },
+  "ConveyorSorting": {
+   "episodes": 2,
+   "frames": 799,
+   "speed_p50_mm": 2.466,
+   "speed_p90_mm": 7.057,
+   "reversal_frac": 0.2228
+  },
+  "FoldTowel": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 3.82,
+   "speed_p90_mm": 10.02,
+   "reversal_frac": 0.1852
+  },
+  "HangCup": {
+   "episodes": 5,
+   "frames": 799,
+   "speed_p50_mm": 2.728,
+   "speed_p90_mm": 12.902,
+   "reversal_frac": 0.229
+  },
+  "OrganizeTools": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 3.685,
+   "speed_p90_mm": 6.695,
+   "reversal_frac": 0.1126
+  },
+  "PackDoll": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 3.874,
+   "speed_p90_mm": 9.184,
+   "reversal_frac": 0.2691
+  },
+  "PlugInEthernet": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 1.612,
+   "speed_p90_mm": 9.71,
+   "reversal_frac": 0.1452
+  },
+  "SpellRobot": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 2.224,
+   "speed_p90_mm": 7.933,
+   "reversal_frac": 0.1915
+  },
+  "StackBowls": {
+   "episodes": 2,
+   "frames": 799,
+   "speed_p50_mm": 3.663,
+   "speed_p90_mm": 11.77,
+   "reversal_frac": 0.2165
+  },
+  "ToolboxStorage": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 2.016,
+   "speed_p90_mm": 11.757,
+   "reversal_frac": 0.2228
+  },
+  "Unlock": {
+   "episodes": 1,
+   "frames": 799,
+   "speed_p50_mm": 1.01,
+   "speed_p90_mm": 4.812,
+   "reversal_frac": 0.1652
+  },
+  "ZipUp": {
+   "episodes": 2,
+   "frames": 799,
+   "speed_p50_mm": 3.171,
+   "speed_p90_mm": 9.068,
+   "reversal_frac": 0.2165
+  }
+ }
+}

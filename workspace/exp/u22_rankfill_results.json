@@ -1,0 +1,113 @@
+{
+ "note": "synthetic mechanism check, not benchmark evidence",
+ "settings": {
+  "K": 6,
+  "d": 64,
+  "rank_budget": 24,
+  "sigma2": 0.0002,
+  "sample_counts": [
+   150.0,
+   300.0,
+   1200.0,
+   2000.0,
+   3000.0,
+   5000.0
+  ]
+ },
+ "waterfill_vs_uniform": {
+  "uniform": {
+   "ranks": [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "per_skill_risk": [
+    0.012557,
+    0.00555,
+    0.005083,
+    0.002365,
+    0.001163,
+    0.000534
+   ],
+   "total": 0.027252,
+   "max": 0.012557
+  },
+  "waterfill": {
+   "ranks": [
+    7,
+    4,
+    5,
+    3,
+    3,
+    2
+   ],
+   "per_skill_risk": [
+    0.009951,
+    0.00555,
+    0.004316,
+    0.003004,
+    0.00154,
+    0.001135
+   ],
+   "total": 0.025496,
+   "max": 0.009951
+  },
+  "total_gain_pct": 6.44,
+  "max_gain_pct": 20.75
+ },
+ "rare_skill_data_augmentation": {
+  "sample_counts": [
+   450.0,
+   900.0,
+   1200.0,
+   2000.0,
+   3000.0,
+   5000.0
+  ],
+  "uniform": {
+   "ranks": [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "per_skill_risk": [
+    0.012326,
+    0.005434,
+    0.005083,
+    0.002365,
+    0.001163,
+    0.000534
+   ],
+   "total": 0.026905,
+   "max": 0.012326
+  },
+  "waterfill": {
+   "ranks": [
+    7,
+    4,
+    5,
+    3,
+    3,
+    2
+   ],
+   "per_skill_risk": [
+    0.009547,
+    0.005434,
+    0.004316,
+    0.003004,
+    0.00154,
+    0.001135
+   ],
+   "total": 0.024976,
+   "max": 0.009547
+  },
+  "waterfill_total_gain_pct_vs_noaug": 2.04,
+  "waterfill_max_gain_pct_vs_noaug": 4.06
+ }
+}
