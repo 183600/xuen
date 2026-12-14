@@ -1,0 +1,782 @@
+{
+ "episodes": 19,
+ "frames": 9600,
+ "holding_frac": {
+  "any": 0.83,
+  "left": 0.6,
+  "right": 0.618
+ },
+ "reconfig_events": {
+  "total": 274,
+  "arm_role": 166,
+  "grasp_toggle": 106,
+  "both": 2
+ },
+ "arm_switches_per_ep": {
+  "mean": 8.842,
+  "median": 7.0,
+  "max": 17
+ },
+ "switch_load": {
+  "outgoing_under_load": 91,
+  "incoming_under_load": 92,
+  "handoff": 83,
+  "n": 168,
+  "outgoing_load_frac": 0.542,
+  "handoff_frac": 0.494
+ },
+ "posture_inventory": {
+  "2": {
+   "var_explained": 0.1573,
+   "residual_rad": 0.3002,
+   "posture_dwell": 154.84,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.0,
+   "task_reuse": 11.0,
+   "cluster_task_counts": [
+    11,
+    11
+   ]
+  },
+  "3": {
+   "var_explained": 0.2273,
+   "residual_rad": 0.2859,
+   "posture_dwell": 102.13,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.0,
+   "task_reuse": 10.0,
+   "cluster_task_counts": [
+    10,
+    9,
+    11
+   ]
+  },
+  "4": {
+   "var_explained": 0.2828,
+   "residual_rad": 0.2747,
+   "posture_dwell": 92.31,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.006,
+   "task_reuse": 9.5,
+   "cluster_task_counts": [
+    10,
+    9,
+    9,
+    10
+   ]
+  },
+  "6": {
+   "var_explained": 0.3554,
+   "residual_rad": 0.2522,
+   "posture_dwell": 81.36,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.006,
+   "task_reuse": 7.667,
+   "cluster_task_counts": [
+    8,
+    9,
+    8,
+    1,
+    9,
+    11
+   ]
+  },
+  "8": {
+   "var_explained": 0.4353,
+   "residual_rad": 0.2405,
+   "posture_dwell": 80.67,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.018,
+   "task_reuse": 6.5,
+   "cluster_task_counts": [
+    7,
+    8,
+    8,
+    1,
+    8,
+    9,
+    8,
+    3
+   ]
+  },
+  "12": {
+   "var_explained": 0.5359,
+   "residual_rad": 0.2146,
+   "posture_dwell": 94.12,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.006,
+   "task_reuse": 4.417,
+   "cluster_task_counts": [
+    4,
+    4,
+    8,
+    1,
+    8,
+    7,
+    3,
+    3,
+    3,
+    8,
+    1,
+    3
+   ]
+  },
+  "16": {
+   "var_explained": 0.6223,
+   "residual_rad": 0.2018,
+   "posture_dwell": 100.0,
+   "arm_sw_per_ep": 8.842,
+   "switch_posture_coincide": 0.0,
+   "task_reuse": 3.438,
+   "cluster_task_counts": [
+    3,
+    4,
+    5,
+    1,
+    5,
+    6,
+    3,
+    3,
+    3,
+    6,
+    2,
+    1,
+    3,
+    3,
+    6,
+    1
+   ]
+  }
+ },
+ "reconf_markov_acc": 0.554,
+ "reconf_global_acc": 0.262,
+ "n_transitions": 202,
+ "note": "state-only mechanism check on 19 episodes; NOT benchmark evidence",
+ "timing_and_examples": {
+  "role_dwell_frames": {
+   "mean": 51.34,
+   "median": 31.0,
+   "p10": 5.0,
+   "p90": 123.20000000000002
+  },
+  "role_dwell_sec": {
+   "mean": 1.711,
+   "median": 1.033
+  },
+  "modes_per_episode": 3.737,
+  "transcripts": {
+   "ArrangeTestTubes": [
+    [
+     "B+h",
+     3
+    ],
+    [
+     "L+h",
+     7
+    ],
+    [
+     "B+h",
+     14
+    ],
+    [
+     "L+h",
+     1
+    ],
+    [
+     "B+h",
+     8
+    ],
+    [
+     "R+h",
+     52
+    ],
+    [
+     "B+h",
+     14
+    ],
+    [
+     "L+h",
+     43
+    ],
+    [
+     "R+h",
+     168
+    ],
+    [
+     "L+h",
+     24
+    ],
+    [
+     "B+h",
+     45
+    ],
+    [
+     "L+h",
+     29
+    ],
+    [
+     "R+h",
+     16
+    ],
+    [
+     "L+h",
+     91
+    ]
+   ],
+   "ConveyorSorting": [
+    [
+     "L+h",
+     21
+    ],
+    [
+     "B+h",
+     17
+    ],
+    [
+     "R+h",
+     28
+    ],
+    [
+     "L+h",
+     21
+    ],
+    [
+     "B+h",
+     54
+    ],
+    [
+     "R+h",
+     2
+    ],
+    [
+     "L+h",
+     252
+    ],
+    [
+     "B+h",
+     12
+    ]
+   ],
+   "FoldTowel": [
+    [
+     "B+h",
+     58
+    ],
+    [
+     "L+h",
+     26
+    ],
+    [
+     "R+h",
+     62
+    ],
+    [
+     "Lo",
+     45
+    ],
+    [
+     "Bo",
+     5
+    ],
+    [
+     "B+h",
+     9
+    ],
+    [
+     "R+h",
+     25
+    ],
+    [
+     "B+h",
+     15
+    ],
+    [
+     "R+h",
+     2
+    ],
+    [
+     "Ro",
+     32
+    ],
+    [
+     "Bo",
+     96
+    ],
+    [
+     "B+h",
+     59
+    ],
+    [
+     "R+h",
+     126
+    ],
+    [
+     "L+h",
+     9
+    ]
+   ],
+   "HangCup": [
+    [
+     "L+h",
+     47
+    ],
+    [
+     "R+h",
+     101
+    ],
+    [
+     "L+h",
+     9
+    ],
+    [
+     "B+h",
+     2
+    ],
+    [
+     "L+h",
+     12
+    ],
+    [
+     "R+h",
+     19
+    ],
+    [
+     "B+h",
+     24
+    ]
+   ],
+   "OrganizeTools": [
+    [
+     "B+h",
+     14
+    ],
+    [
+     "L+h",
+     51
+    ],
+    [
+     "B+h",
+     17
+    ],
+    [
+     "R+h",
+     56
+    ],
+    [
+     "B+h",
+     50
+    ],
+    [
+     "R+h",
+     75
+    ],
+    [
+     "B+h",
+     89
+    ],
+    [
+     "R+h",
+     40
+    ],
+    [
+     "B+h",
+     9
+    ],
+    [
+     "R+h",
+     45
+    ],
+    [
+     "B+h",
+     22
+    ],
+    [
+     "R+h",
+     77
+    ],
+    [
+     "B+h",
+     17
+    ],
+    [
+     "L+h",
+     95
+    ]
+   ],
+   "PackDoll": [
+    [
+     "L+h",
+     91
+    ],
+    [
+     "B+h",
+     5
+    ],
+    [
+     "R+h",
+     18
+    ],
+    [
+     "Ro",
+     106
+    ],
+    [
+     "R+h",
+     27
+    ],
+    [
+     "Ro",
+     73
+    ],
+    [
+     "R+h",
+     57
+    ],
+    [
+     "Ro",
+     72
+    ],
+    [
+     "R+h",
+     75
+    ],
+    [
+     "Ro",
+     47
+    ],
+    [
+     "Bo",
+     31
+    ],
+    [
+     "B+h",
+     37
+    ],
+    [
+     "R+h",
+     161
+    ]
+   ],
+   "PlugInEthernet": [
+    [
+     "R+h",
+     16
+    ],
+    [
+     "L+h",
+     43
+    ],
+    [
+     "R+h",
+     52
+    ],
+    [
+     "B+h",
+     44
+    ],
+    [
+     "R+h",
+     59
+    ],
+    [
+     "B+h",
+     16
+    ],
+    [
+     "L+h",
+     128
+    ],
+    [
+     "B+h",
+     74
+    ],
+    [
+     "Bo",
+     23
+    ],
+    [
+     "Lo",
+     12
+    ],
+    [
+     "L+h",
+     103
+    ],
+    [
+     "Lo",
+     52
+    ],
+    [
+     "Ro",
+     57
+    ],
+    [
+     "Lo",
+     1
+    ]
+   ],
+   "SpellRobot": [
+    [
+     "B+h",
+     3
+    ],
+    [
+     "R+h",
+     30
+    ],
+    [
+     "B+h",
+     34
+    ],
+    [
+     "R+h",
+     53
+    ],
+    [
+     "B+h",
+     50
+    ],
+    [
+     "L+h",
+     29
+    ],
+    [
+     "R+h",
+     41
+    ],
+    [
+     "B+h",
+     14
+    ],
+    [
+     "R+h",
+     83
+    ],
+    [
+     "B+h",
+     20
+    ],
+    [
+     "R+h",
+     26
+    ],
+    [
+     "B+h",
+     26
+    ],
+    [
+     "R+h",
+     98
+    ],
+    [
+     "B+h",
+     27
+    ]
+   ],
+   "StackBowls": [
+    [
+     "B+h",
+     26
+    ],
+    [
+     "R+h",
+     51
+    ],
+    [
+     "L+h",
+     1
+    ],
+    [
+     "B+h",
+     10
+    ],
+    [
+     "L+h",
+     2
+    ],
+    [
+     "R+h",
+     79
+    ],
+    [
+     "L+h",
+     281
+    ],
+    [
+     "B+h",
+     30
+    ]
+   ],
+   "ToolboxStorage": [
+    [
+     "L+h",
+     1
+    ],
+    [
+     "R+h",
+     40
+    ],
+    [
+     "B+h",
+     4
+    ],
+    [
+     "R+h",
+     8
+    ],
+    [
+     "L+h",
+     160
+    ],
+    [
+     "B+h",
+     17
+    ],
+    [
+     "R+h",
+     145
+    ],
+    [
+     "B+h",
+     37
+    ],
+    [
+     "L+h",
+     125
+    ],
+    [
+     "B+h",
+     52
+    ],
+    [
+     "L+h",
+     88
+    ],
+    [
+     "B+h",
+     5
+    ],
+    [
+     "L+h",
+     118
+    ]
+   ],
+   "Unlock": [
+    [
+     "L+h",
+     55
+    ],
+    [
+     "B+h",
+     16
+    ],
+    [
+     "R+h",
+     28
+    ],
+    [
+     "B+h",
+     21
+    ],
+    [
+     "R+h",
+     29
+    ],
+    [
+     "L+h",
+     1
+    ],
+    [
+     "B+h",
+     14
+    ],
+    [
+     "L+h",
+     125
+    ],
+    [
+     "B+h",
+     36
+    ],
+    [
+     "Bo",
+     17
+    ],
+    [
+     "Ro",
+     195
+    ],
+    [
+     "Bo",
+     2
+    ],
+    [
+     "Ro",
+     13
+    ],
+    [
+     "Bo",
+     31
+    ]
+   ],
+   "ZipUp": [
+    [
+     "B+h",
+     11
+    ],
+    [
+     "R+h",
+     41
+    ],
+    [
+     "B+h",
+     32
+    ],
+    [
+     "R+h",
+     51
+    ],
+    [
+     "Ro",
+     1
+    ],
+    [
+     "Bo",
+     8
+    ],
+    [
+     "Lo",
+     63
+    ],
+    [
+     "L+h",
+     1
+    ],
+    [
+     "Lo",
+     154
+    ],
+    [
+     "Bo",
+     5
+    ],
+    [
+     "Ro",
+     4
+    ],
+    [
+     "R+h",
+     26
+    ],
+    [
+     "Ro",
+     85
+    ],
+    [
+     "Bo",
+     13
+    ]
+   ]
+  }
+ }
+}
