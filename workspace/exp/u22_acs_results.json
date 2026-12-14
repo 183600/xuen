@@ -1,0 +1,263 @@
+{
+  "A_search": {
+    "sigma_m": 0.003,
+    "r_tol_m": 0.001,
+    "N": 40000,
+    "analytic_open_loop": 0.05404053109323459,
+    "rows": [
+      {
+        "R_mm": 0,
+        "probe_points": 1,
+        "success_rate": 0.054375,
+        "search_time_s": 1.0,
+        "success_per_s": 0.0544
+      },
+      {
+        "R_mm": 2,
+        "probe_points": 13,
+        "success_rate": 0.3041,
+        "search_time_s": 1.4,
+        "success_per_s": 0.2172
+      },
+      {
+        "R_mm": 3,
+        "probe_points": 28,
+        "success_rate": 0.494925,
+        "search_time_s": 1.9,
+        "success_per_s": 0.2605
+      },
+      {
+        "R_mm": 4,
+        "probe_points": 50,
+        "success_rate": 0.672175,
+        "search_time_s": 2.633,
+        "success_per_s": 0.2553
+      },
+      {
+        "R_mm": 5,
+        "probe_points": 78,
+        "success_rate": 0.8082,
+        "search_time_s": 3.567,
+        "success_per_s": 0.2266
+      },
+      {
+        "R_mm": 6,
+        "probe_points": 113,
+        "success_rate": 0.899025,
+        "search_time_s": 4.733,
+        "success_per_s": 0.1899
+      }
+    ]
+  },
+  "B_delay": {
+    "law": "e[t]=e[t-1]-c*e[t-1-d]; e[-]=0; bounded over 4000 steps",
+    "rows": [
+      {
+        "delay_steps_d": 0,
+        "delay_ms_at_30Hz": 0.0,
+        "c_max": 2.0035
+      },
+      {
+        "delay_steps_d": 1,
+        "delay_ms_at_30Hz": 33.3,
+        "c_max": 1.0069
+      },
+      {
+        "delay_steps_d": 2,
+        "delay_ms_at_30Hz": 66.7,
+        "c_max": 0.6254
+      },
+      {
+        "delay_steps_d": 3,
+        "delay_ms_at_30Hz": 100.0,
+        "c_max": 0.4526
+      },
+      {
+        "delay_steps_d": 4,
+        "delay_ms_at_30Hz": 133.3,
+        "c_max": 0.3549
+      },
+      {
+        "delay_steps_d": 5,
+        "delay_ms_at_30Hz": 166.7,
+        "c_max": 0.2923
+      },
+      {
+        "delay_steps_d": 6,
+        "delay_ms_at_30Hz": 200.0,
+        "c_max": 0.2487
+      },
+      {
+        "delay_steps_d": 7,
+        "delay_ms_at_30Hz": 233.3,
+        "c_max": 0.2168
+      }
+    ]
+  },
+  "C_scheduler": {
+    "S1_3step_T16": {
+      "params": {
+        "w": [
+          0.3,
+          0.3,
+          0.4
+        ],
+        "p": [
+          0.75,
+          0.72,
+          0.5
+        ],
+        "c_attempt": [
+          2.0,
+          2.0,
+          3.0
+        ],
+        "mu": [
+          0.25,
+          0.3,
+          0.45
+        ],
+        "T": 16.0
+      },
+      "rows": [
+        {
+          "policy": "no_verify",
+          "mask": [
+            false,
+            false,
+            false
+          ],
+          "expected_score": 0.5708,
+          "expected_time_s": 9.588
+        },
+        {
+          "policy": "verify_all(U21)",
+          "mask": [
+            true,
+            true,
+            true
+          ],
+          "expected_score": 0.7968,
+          "expected_time_s": 12.707
+        },
+        {
+          "policy": "verify_last_only",
+          "mask": [
+            false,
+            false,
+            true
+          ],
+          "expected_score": 0.6767,
+          "expected_time_s": 10.733
+        },
+        {
+          "policy": "verify_top2_wmu",
+          "mask": [
+            false,
+            true,
+            true
+          ],
+          "expected_score": 0.7441,
+          "expected_time_s": 11.769
+        }
+      ],
+      "oracle": {
+        "policy": "mask_111",
+        "mask": [
+          true,
+          true,
+          true
+        ],
+        "expected_score": 0.7958,
+        "expected_time_s": 12.749
+      }
+    },
+    "S2_4step_T10": {
+      "params": {
+        "w": [
+          0.15,
+          0.15,
+          0.2,
+          0.5
+        ],
+        "p": [
+          0.8,
+          0.75,
+          0.6,
+          0.45
+        ],
+        "c_attempt": [
+          1.5,
+          1.5,
+          2.0,
+          3.0
+        ],
+        "mu": [
+          0.2,
+          0.25,
+          0.35,
+          0.5
+        ],
+        "T": 10.0
+      },
+      "rows": [
+        {
+          "policy": "no_verify",
+          "mask": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "expected_score": 0.4711,
+          "expected_time_s": 10.362
+        },
+        {
+          "policy": "verify_all(U21)",
+          "mask": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "expected_score": 0.4776,
+          "expected_time_s": 10.985
+        },
+        {
+          "policy": "verify_last_only",
+          "mask": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "expected_score": 0.506,
+          "expected_time_s": 10.628
+        },
+        {
+          "policy": "verify_top2_wmu",
+          "mask": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "expected_score": 0.5107,
+          "expected_time_s": 10.838
+        }
+      ],
+      "oracle": {
+        "policy": "mask_0011",
+        "mask": [
+          false,
+          false,
+          true,
+          true
+        ],
+        "expected_score": 0.5116,
+        "expected_time_s": 10.852
+      }
+    }
+  },
+  "disclaimer": "Toy mechanism checks with assumed parameters; not UniBot results."
+}
