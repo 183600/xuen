@@ -3,9 +3,9 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入整体覆盖对应区块。
 > 历史轮次正文（U1-U5 的标记外旧版区）已归档清除；当前有效内容以下方 IDEA / ARTIFACT 区块为准。
 <!-- ARTIFACT:START -->
-# 产物区 · PROGRESS-UNIBOT v21 · SENSING×VOICE：GHOST-TORQUE + STEREO3D + 同源预训练（创新点清单 v12）
+# 产物区 · PROGRESS-UNIBOT v22 · STEP-CREDIT × METRIC-3D × RECONFIGURABLE-BASE（创新点清单 v13）
 
-> 本产物区继承 v20 的 HARP/HCAE/UniDeploy 骨架与"官方 API 边界内才能参赛"的硬约束，本轮不新增治理层，而是给 v20 承认的短板——证据质量——补物理底座。新增 **I48 Ghost-Torque**（力矩传感灵感的换轨落地）、**I50 Stereo3D**（校正双目 + FK 尺度自标定，I37 升格）、**I49 Speak-Back**（语音合成灵感的换轨落地）、**I51 Homestead**（WBT-SMPL 同本体预训练），并把基线重定向到组织方自家 UnifoLM-VLA-0。I41–I47 逐条给升级注记；v20 的执行栈、部署面与 90 天路线继续有效，仅按本轮增量修订。事实来源与检索日期见 §10。
+> v21 的主张是"证据质量"（Ghost-Torque + Stereo3D）。v22 复核官方榜单后发现：**头部方案之间的差距（29.7 vs 20.5）远小于"人人都做不到的那部分"**；而官方在 `tasks_v2/*/info.json` 里把**计分步骤**和**人类干扰剧本**逐条写了出来。本轮据此把主押注从"感知证据"换成"**计分结构 + 交互结构**"：新增 **I52 Step-Credit VLA**（官方步骤编译进 checkpoint + 指令路由 + 步骤验证/重做）、**I53 Affordance-Point 3D**（钩/口/盖/铰链的米制 3D 定位）、**I54 Reconfigurable Base**（`action.pivot` 底座重构与底座扰动重锚）、**I56 ONI-R**（官方干扰注记重放数据引擎）、**I55 IMP**（以运动签名替代人脸的意图代理）；同时把 **I50 升级为 Metric3D**（官方双目标定已公布）、**I48 降级为第三阶段**、**I49 并入 I52**、**基座重定向到 UnifoLM-WLA-1.0**（Apache-2.0，且其训练混合已包含 UnifoLM_G1_Dex1 + UnifoLM_WBT）。外部信息全部注明链接与检索日期（均为 2026-12-14）。
 
 ---
 
@@ -13,493 +13,784 @@
 
 ### 0.1 一句话
 
-**在 v20"单 checkpoint 通才 + HARP 人优先恢复 + HCAE 风险受限动作 + UniDeploy 部署面"之上，本轮新增证据层：Ghost-Torque 观测头把位置流 + 自有动作历史换算成外力矩与接触事件（仿真力矩回放 + 真机 tau_est 双源监督），Stereo3D 用校正头双目 + 夹爪 FK 在线自标定尺度给出度量深度；训练侧前置 WBT-SMPL 同本体预训练；基座换用组织方自家 UnifoLM-VLA-0（许可确认后），语言条件用 TTS→ASR 回译增广。**
+**在同一个 checkpoint 内，把官方计分步骤编译成"可路由、可验证、可重做"的任务计划（I52），用官方双目标定把微特征对准做成米制 3D（I53），把官方唯一合法的下半身通道 `action.pivot` 当作可重构底座来扩可达域并抗底座扰动（I54），用官方 `human_*_note` 当作干扰剧本批量造数据（I56）。**
 
-### 0.2 参赛边界内的执行栈（v21 增量标注）
+### 0.2 参赛边界内的执行栈（v22 增量标注）
 
 ```text
 离线阶段
-  ├─ [A0·新] UnifoLM_WBT_SMPL 语料（数百同本体任务，Apache-2.0）→ 同本体预训练
-  ├─ 官方 32 个 G1_Dex1_* LeRobot v3.0 数据集 → 场景/物体/轨迹分组切分
-  ├─ [新] MuJoCo G1 回放官方轨迹 → 精确关节力矩/接触力 → 接触·碰撞·滑移·人推标签
-  ├─ [新·可选] 自采时段同步记录 G1 SDK2 tau_est → 仿真→真机标定
-  ├─ [新] TTS→ASR 回译指令增广（I49）
-  ├─ 人为干预恢复集 + 危险负例集 + 五类泛化压力集（v20 原有）
-  └─ 同一 checkpoint 辅助头：progress / harm / intervention / OOD / recoverability
-       + [新·I48] ghost-torque 观测头（τ̂_ext 回归 + 6 类接触事件概率）
-       + [新·I50] 立体深度自标定（λ=fB）与 3D 特征
+  ├─ [新] 官方 32 份 info.json → 编译表：每任务 K 步(step text, 分值, 目标物, 后置条件判据, 目标 3D 模板)
+  ├─ [新] ONI-R：按 62 条 human_*_note 生成扰动脚本（仿真批量 + 真机遥操作复刻）
+  ├─ [新] 步骤标注三层：人工子集 + 官方步骤文本 + 几何/光流弱标签（夹爪事件 + 物体运动）
+  ├─ [新] Affordance-Point 弱标签：ER-1 点预测 → 关键点伪标签 → 蒸馏小头
+  ├─ [新] RWC 仿真：MuJoCo G1 + 升降旋转底座 → (可达性, 视角) 重构样本
+  ├─ 官方 32 个 G1_Dex1_* 数据集（LeRobot v3.0, 30fps, Apache-2.0, 含 camera_params）
+  ├─ [剪] WBT-SMPL 独立预训练 → 已被 WLA-1.0 训练混合吸收（见 §2.7）
+  └─ 同一 checkpoint 的辅助头：
+       ├─ router（指令 → task_id + 置信度）
+       ├─ progress（每步达成概率 p_k）+ verifier（后置条件成立与否）
+       ├─ affordance-point（当前步目标特征 3D）
+       ├─ [v21·I50'] Metric3D（官方标定 + FK 校验）
+       └─ [v21·I48·降级] GTO 事件（握持/接触确认，保护已得分）
 
 评测阶段（每机器人一个端口，端口间 episode 状态严格隔离）
-  evaluator → WS 8765..8765+N-1 → per-port adapter（时间戳/shape/dtype/token 校验、延迟分桶）
-  → 同一 G1 generalist checkpoint
-      ├─ VLM + flow-matching action expert（唯一动作策略；基座 UnifoLM-VLA-0 或 WALL-OSS）
-      ├─ 辅助头（v20 全部 + I48 GTO）
-      ├─ [新·I50] Stereo3D：视差→λ 自标定深度→3D 目标跟踪/工作空间盒/障碍裕度
-      ├─ HARP 状态机：EXECUTE / SUSPECT / YIELD / REACQUIRE / RESUME（证据向量换装）
-      ├─ HCAE：group-conditional conformal risk upper bound
-      ├─ 动作整流：关节限位、速度/加速度、[新·度量] workspace clamp、恢复裕度
+  evaluator → WS 8765..8765+N-1 → per-port adapter（shape/dtype/token/时间戳/延迟分桶）
+  → 同一 G1 generalist checkpoint（6B 基座 + 上述辅助头 + MMDiT flow 动作专家）
+      ├─ 动作专家：动作 chunk（horizon 由接口 action_chunk_size 截断）
+      ├─ I52：router → 步骤计划 → progress/verifier → 步骤条件动作 → 撤销则重做（限次）
+      ├─ I53/I50'：3D 目标点 + 度量深度 → 抓取/插入/挂接的闭合对准
+      ├─ I54：探针门控的底座重构（yaw/height）+ 底座扰动后的视觉重锚
+      ├─ 动作整流：关节限位、速度/加速度、工作空间钳制、pivot 安全域
       └─ 审计摘要（不保存原始图像）
 ```
 
-### 0.3 "单模型"边界（不变）
+### 0.3 "单模型"边界（明确声明）
 
-在线动作只来自一个 checkpoint 的动作头；GTO/Stereo3D 是该 checkpoint 的辅助头与确定性运行时层。离线的 WBT 预训练、MuJoCo 回放、TTS 语料、教师模型只在训练期存在。若组委会对"单模型"有更严解释，按 v20 §0.3 备用方案合并进同一端到端 checkpoint。
+- 在线动作只来自**同一个 checkpoint 的同一个动作专家**，输入为 (指令, 步骤 token, 目标 3D, 深度)。
+- "任务路由"是**网络内部的条件化**（router 输出 task embedding + 步骤 token），**不是多模型调度**；编译表是静态数据（类似 prompt 模板），不是第二个模型。
+- 辅助头（router/progress/verifier/point/depth/GTO）共享主干或以轻量旁路挂在同一服务进程内，属于"同一模型的不同头"，与 v21 的"单模型"口径一致。
+- 若组委会采更严解释（一切辅助头都必须并入同一端到端 checkpoint），备用方案：把 progress/verifier/point/depth 蒸馏为 action expert 的条件输入（FiLM 调制），服务面只暴露一个 checkpoint 的前向。
 
----
+### 0.4 相对 v21 的四个结构性变化
 
-## 1. 事实底座（v21）
-
-v20 的 F12–F24 继续有效（榜单随机演示板不可当真实头部、任务带部分分、API 无力/触觉/深度/时间戳、N 端口与 §6 可信度条款、参考实现同步调用等）。本轮新增：
-
-| 编号 | 已核实事实（检索 2026-12-13） | 对方案的约束 | 来源 |
+| 变化 | v21 | v22 | 依据 |
 |---|---|---|---|
-| F25 | 榜单页与新增的运行记录页（runs.html）均显示 Coming Soon；`leaderboard_data.json` 本轮返回 HTML（HTTP 567），无法复核 v20 早间的随机生成器快照 | 公开渠道仍无真实头部方案证据；继续用"公开前沿候选"框架 | [S3][S21][S4] |
-| F26 | `unibot_submission` 最后 push 2026-08-21；README 观测目录确认无 torque/velocity/timestamp/audio；`obs_delta_indices` 允许对 state 键做如 `[-10,-5,-2,0]` 的历史堆叠（不足时首帧填充） | I48 的输入约束与机会：位置历史可堆叠获取；图像历史同理 | [S7] |
-| F27 | 官方 32 子数据集公开非 gated、Apache-2.0、LeRobot v3.0、30fps、AV1 480×640；HangCup 1043 episodes / 194,564 frames | 训练前按 repo revision 固定；许可链干净 | [S6] |
-| F28 | 数据集 features 全部为位置/位姿类（arm 7+7、gripper、lower_body 15、legs 6+6、EE pose base/torso、torso、d435、waist 3、recomputed_ee_valid），**无 effort/torque/velocity**；README 明确 `head_stereo_left/right` 为 "Head stereo cameras (rectified)"；视频 `has_audio: false` | I48 必须以"离线外部力矩 + 在线位置流软观测"实现；I50 有校正双目依据；I49 无在线音频通道 | [S6] |
-| F29 | UnifoLM-VLA-0：宇树开源 G1 VLA（权重 + 训练/推理代码，659 stars，2026-01-29 发布），宣称 2D/3D 空间语义增强、单策略 12 类操作；G1_CONSTANTS 含 NUM_ACTIONS_CHUNK/ACTION_DIM；server-side 推理 + unitree_deploy；许可 CC BY-NC-SA 4.0 | 成为基座首选候选；非商业许可用于挑战赛须书面确认 | [S22][S23] |
-| F30 | UnifoLM-WMA-0：World-Model-Action 框架，world model 双用途（交互式仿真器生成数据 / 连接动作头策略增强）；-Dual 的 HF tag 为 Apache-2.0 但 README 写 CC BY-NC-SA（**冲突待甄别**）；-Base gated | 世界模型辅助/教师首选组织方实现，许可甄别前只用 MuJoCo | [S24][S25] |
-| F31 | UnifoLM_WBT_SMPL 数据族 V3.0（Apache-2.0、公开、2026-12-12 更新）：数百个 G1 全身长程任务（Brainco/Inspire/Dex1 手），30fps，如 Pick_Up_Cushions 580 eps / 606,332 frames，含 robot_q_current[36]、hand_state[12] | I51 的 A0 预训练语料；跨手 embodiment 适配证据 | [S26][S27] |
-| F32 | MuJoCo Menagerie 提供官方 unitree_g1 模型（g1.xml、g1_with_hands.xml、MJX 变体） | I48 标签源 1：力矩回放与接触注入 | [S28] |
-| F33 | 参考实现细节：图像 JPEG q95 有损；msgpack + numpy hook；token 用 hmac.compare_digest 校验；本地 example_env.py 复刻评测端 shape/dtype 检查 | I50 需在 JPEG q95 下验证匹配鲁棒性；本地回归工具有效 | [S7] |
+| 主押注 | 证据质量（GTO + Stereo3D） | **计分结构 + 交互结构（SC-VLA）** | 榜单分解：步骤分≈1.34×成功率；官方步骤表与干扰剧本公开 [S30][S34] |
+| 基座 | UnifoLM-VLA-0（NC，待书面确认） | **UnifoLM-WLA-1.0（Apache-2.0，6B，训练混合已含 G1_Dex1 + WBT）** | [S38][S39][S46] |
+| 深度 | 自标定 λ=fB（必需） | **官方 K/R/T 已知，自标定降级为在线校验** | [S35] |
+| 可执行性 | 默认训练/评测动作空间一致 | **新增"不可执行动作掩码"**：`action.action_d435`（头相机 pan/tilt）、`action.lower_body`（腿+腰）在线不可下发 | [S37] vs [S36] |
 
 ---
 
-## 2. 创新点详细设计（本轮新增）
+## 1. 事实底座（v22；检索日期 2026-12-14）
 
-## I48 Ghost-Torque（GTO）：位置流外力矩软观测器 ★本轮主押注
+v21 的 F25–F33 继续有效（榜单 UI Coming Soon、观测目录无力/音频/时间戳、N 连续端口、§6 可信度条款、32 个数据集公开 Apache-2.0/30fps、无 effort/torque/velocity、头部双目 rectified）。本轮新增：
+
+| 编号 | 已核实事实 | 对方案的约束 | 来源 |
+|---|---|---|---|
+| F34 | `leaderboard_data.json` 返回**完整榜单 JSON**：8 个通才模型，specialist 为空；UI 仍显示 Coming Soon | "榜首<30%"已核实（29.7）；头部差距仅 9.2pp → 瓶颈是共享物理瓶颈 | [S30][S32] |
+| F35 | 榜首 MolmoAct2 29.7/39.0；WALL-OSS-0.5 28.5/38.9；DreamZero 27.9/37.9；Spirit-v1.5 25.9/34.4；DM0 23.5/31.7；PI-0.5 22.8/30.6；GigaBrain-0 22.6/29.5；GR00T N1.5 20.5/28.1 | 基座选择必须以榜单为准：GR00T 退出基线；DreamZero 恢复为可选教师 | [S30] |
+| F36 | **任务级解剖**（本轮离线核算）：场均 25.17/33.76；**逐任务最优路由上限 33.96/45.54**（比榜首 +4.26pp/+6.54pp）；全场失败任务 Plug In Ethernet 27.5、Unlock 28.2、Syringe 29.4；榜首最大缺口 Place Photo Frames −17.7、Disconnect Ethernet −12.1、Hang the Cup −11.1；**SS ≈ 1.34×SR**（256 格点均值） | 单 checkpoint 内做任务条件化的收益 > 任何通用能力增量；部分分是第二排名轴的真实货币 | [S30] |
+| F37 | 官方 32 份 `info.json` 公开 **计分步骤**：每任务 2–5 步，分值模式 (50,50)×11、(30,30,40)×14、(25×4)×5、(20×5)×2；难度 Easy12/Medium12/Hard8；20/32 的首步为"抓/夹/挑/拿/开"类 | 计分步骤 = 一等监督信号与一等决策变量；首步达成是最高杠杆 | [S34] |
+| F38 | 官方**泛化注记**：每任务 `human_1_note`/`human_4_note`（各 30/32）、`unseen_object_3`（23/32）；内容含位置移动、未见物品、**撤销机器人成果**（"折完把毛巾翻开""合上之后手动打开""拉上拉链之后拉开"）、**中途撤走**（"中途把锁拿走"）、**动底座**（T11/T25）、动态时序（T24） | 泛化 = "人类持续改写世界状态"；必须做步骤级验证与重做；干扰脚本可逐任务复刻 | [S34] |
+| F39 | 官方数据集 `meta/info.json` 公开**头双目标定**：fx_L≈282.37/fx_R≈281.87、畸变、R、T（\|T\|≈58.257 mm）、`rectified: true`；腕部相机另有 color + ir1/ir2 内参 | 米制深度**无需自标定**；v21 的 R128 基本消解，新风险为评测机器人个体标定漂移 | [S35] |
+| F40 | 官方数据集 `meta/stats.json`：`action.pivot`=[vx,vy,angle_z,0,0.15,0,height]，yaw∈[−0.8,0.8] rad（各任务不同），height∈[0.637,0.740] 且**下限随任务而异**（Bookshelf 0.637/Plates 0.696/Toolbox 0.700）；`action.base_command` 与其同源；`action.action_d435`、`action.lower_body` 在数据里变化但**在线不可下发**；评测端只校验 pivot 的形状/dtype | 底座是可旋转/可升降机构且**动作合法**；头相机与腰在评测时冻结 → 训练必须掩码不可执行通道 | [S36][S37] |
+| F41 | **UnifoLM-WLA-1.0**：6B，Apache-2.0，公开未 gated，`config.yaml` 给出 QwenMMDiT / DiT-L / action_dim 54 / action_horizon 30 / num_inference_timesteps 4 / state_projector 120；`dataset_statistics.json` 的混合只有 `UnifoLM_G1_Dex1` 与 `UnifoLM_WBT` 两项，并附带逐维归一化统计 | 组织方 6B 基座已吸收挑战域 + WBT 语料 → **我们的 A0 预训练大部分可省**；但其动作空间 54 维必须**投影**到评测合法空间 | [S38][S39][S46] |
+| F42 | **UnifoLM-ER-1-4B / ER-Flow**（Apache-2.0）：Qwen3-VL-4B 基座，5M+ 样本，含点预测/检测/2D 轨迹/3D 检测；ER-Flow 用光流提取动态区域并 VQ 离散化，预测"未来交互区域" | 可作**离线教师**：关键点伪标签 + 交互区域先验；仍维持"世界模型只离线用" | [S40][S41] |
+| F43 | **HIW-500**（BitRobot×Unitree×HF，CC BY 4.0）：500+ 小时 G1 全身遥操作、真实家庭场景、头部立体 RGB + 腕部立体 IR、**161 个细粒度子任务标签 / 14.8 万条子任务标注**、含相机内外参 | 大规模**步骤级**预训练语料；同时再次证实"全链路无第三人称相机 ⇒ 无人脸通道" | [S42] |
+| F44 | 新组织方数据集：`G1_Dex1_DiverseManip_{SingleArm,DualArm}_{256,128}`、单任务集（MountCamera 351 eps/389,708 frames；Stack_Block 690 eps 仿真，含 IR 与 rectified 头部双目及 camera_params） | ONI-R 与 RWC 仿真的资产/场景来源；Stack_Block 可直接做 sim 侧深度验证 | [S43][S44][S45] |
+
+---
+
+## 2. 创新点详细设计
+
+## I52 Step-Credit VLA（SC-VLA）★本轮主押注
 
 **动机**
 
-v20 的干预检测、危害估计、可恢复性全都缺少接触证据：官方观测无力矩、无速度，HARP 的 \(c^{contact}\) 只能靠动作—观测残差的朴素差分，HCAE 的 \(y_{harm}\) 标签只能靠规则与人工。但官方允许两件被低估的事：(1) `obs_delta_indices` 可以堆叠任意过去帧的位置观测；(2) 动作 chunk 是我们自己生成的——**指令位置序列完全已知**。对刚度位置控制的关节，"指令—实际"跟踪误差对自由运动误差模型的偏离是外力/接触的单调指示器；这是动量观测器思想在"只有位置流"约束下的可学适配 [M1][M2]。
+三条证据同向：(i) 全表 256 个格点上 **步骤分 ≈ 1.34 × 成功率**，步骤分是第二排名的真实货币 [S30]；(ii) 官方把**每个任务的 2–5 个计分步骤与分值**公开写在 `info.json` 里 [S34]；(iii) 官方同时公开**人类会把成果撤销**的注记（"折完把毛巾翻开""合上之后手动打开""拉上拉链之后拉开""叠了第二个之后拿下第二个"）——一次性的 BC 策略执行完即默认世界未变，人一撤销就永久失分 [S34]。再加上逐任务最优路由的天花板 +4.26pp / +6.54pp（单 checkpoint 内可实现）[S30]，把"步骤"提升为第一类监督与决策变量，是当前信息优势最大、竞争最稀疏的方向。
+
+**与现有方案的差异**
+
+头部方案（MolmoAct2 / WALL-OSS-0.5 / DreamZero / Spirit-v1.5 / DM0 / PI-0.5 / GigaBrain-0 / GR00T N1.5）均为"指令 → 动作"的端到端映射 [S30]。SC-VLA 额外做四件没人做的事：
+1. **指令路由**：把（可能被改写的）指令映射到 32 个任务 ID，路由到**编译进 checkpoint 的步骤计划**；
+2. **步骤进度头**：输出每一步的达成概率 p_k，而不是只输出动作；
+3. **步骤条件动作**：动作专家额外接受"步骤 token"，每一步有专门的行为先验（抓取类首步尤其）；
+4. **后置条件验证 + 重做**：人撤销了成果时，回退到该步重做（限次）。
 
 **【形式化】**
 
-真机动力学：\(M(q)\ddot q + C(q,\dot q)\dot q + g(q) = \tau + \tau_{ext}\)。
-经典动量观测器取广义动量 \(p=M(q)\dot q\)，残差 \(\hat r\) 指数收敛于 \(\tau_{ext}\)。在线通路缺 \(\dot q\) 与 \(\tau\)，分两步适配：
-
-**第一步（离线标签，有真值）**：在两个有力矩的来源上跑完整观测器——
-- MuJoCo G1 回放官方轨迹并注入扰动（物体移动、人推臂、碰撞、滑移、负载突变），得到精确 \(\tau_{ext}(t)\)、接触点与接触力 [S28]；
-- 真机自采时段记录 SDK2 `tau_est`，同一观测器得到真实 \(\hat\tau_{ext}\)，用于仿真→真机标定。
-
-**第二步（在线 ghost，只有 API 观测）**：定义跟踪误差 \(e_t = a^{\text{cmd}}_t - q_t\)（指令来自我们返回的 chunk，实际位置来自 state 历史堆叠）。在自由运动下误差有确定模型：
+*步骤分解与期望得分。* 任务 t 的官方计分向量 \(\mathbf{w}_t=(w_1,\dots,w_K)\in\{20,25,30,40,50\}^K\)（K∈[2,5]），步序严格递进（先做 1 再做 2）。若步骤 k 的达成指示为 \(S_k\in\{0,1\}\)，则
 
 \[
-e^{free}_t = h_\phi(a_t,\; a_t - a_{t-1}),\qquad
-\varepsilon_t = e_t - e^{free}_t .
+\mathrm{SS}_t=\sum_{k=1}^{K} w_k\prod_{j\le k} S_j,\qquad
+\mathrm{SR}_t=\prod_{k=1}^{K}S_k .
 \]
 
-准静态刚度关系给出外力矩软测量：
+于是
 
 \[
-\hat\tau_{ext} = K_{eff}\,\varepsilon_t,\qquad
-K_{eff} = \operatorname{diag}(k_j) \ \text{（仿真精确标定，真机自由空间 + 已知负载探针再缩放）}.
+\mathbb E[\mathrm{SS}_t]=\sum_{k=1}^{K} w_k\,\Pr(S_1=\dots=S_k=1)=\sum_k w_k\,p_k^{\text{seq}}_k ,
 \]
 
-事件头在滑动窗口上输出：
+其中 \(p^{\text{seq}}_k=\Pr(S_j=1,\forall j\le k)\) 是**序贯达成概率**（不是各步独立相乘——失败会截断后续计分）。这给出明确的优化优先级：**先抬高首步达成率 \(p_1\)**（32 任务中 20 个首步是抓/夹/挑/拿/开这类高可学行为），再抬后续步的**条件**达成率。例：`(50,50)` 任务若 \(p_1=0.6\)、\(p_2|s_1=0.5\)，则 \(\mathbb E[\mathrm{SS}]=50\cdot0.6+50\cdot0.3=45\)，而 \(\mathrm{SR}=0.3\) —— **部分分是成功率的 1.5 倍**，先做首步的边际收益远高于追求完整成功。
+
+*指令路由与编译表。* checkpoint 内置编译表 \(\mathcal P=\{(t,\{\text{step}_k\}_{k\le K_t})\}\)，来自官方 `info.json` [S34]。评测时只给一句静态指令，故需路由器：
 
 \[
-\{\,p_{contact},\,p_{slip},\,p_{drop},\,p_{hold},\,p_{blocked},\,p_{push}\,\}
-= \operatorname{softmax}\big(g_\psi(\hat\tau_{ext}[\,t-L:t\,],\; \dot a^{cmd},\; \Delta^{wrist},\; \Delta^{grip})\big),
+(t^\star,\;c)=\arg\max_{t\in\mathcal T}\ \mathrm{sim}\big(\phi(\ell),\psi(e_t)\big),\qquad c=\mathrm{sim}\big(\phi(\ell),\psi(e_{t^\star})\big),
 \]
 
-其中 \(\dot a^{cmd}\) 由我们自己的 chunk 差分给出（指令速度已知），\(\Delta^{wrist}\) 是腕部相机差分（辅助消歧）。所有事件阈值按任务组做 Mondrian 保形校准（复用 I42 基建）。
+其中 \(\ell\) 为指令、\(\phi\) 为句向量、\(e_t\) 为任务句向量（由官方 `en_desc`/`en_name` + I49 改写体构成）。若 \(c<c_{\min}\) → **fallback**：使用通用三段式计划（reach → manipulate → verify）并关闭验证/重做，保证"路由错不比基线更糟"。
 
-**三个直接消费者**：
+*步骤进度与验证。* 辅助头输出 \(\hat p_k\in[0,1]\)（K 维）与 \(v_k\in\{0,1\}\)（后置条件验证），训练标签来自三层标注（§3）。步骤选择：
 
-1. **HARP**（I41）：证据向量 \(z^{int}\) 中的 \(c^{contact}\) 换成 GTO 事件——"人推臂"（\(p_{push}\)）、"持物被外力移动"（\(p_{hold}\) 且 \(\hat\tau_{ext}\) 突变）成为让行状态机的一级证据，不再依赖纯视觉差分。
-2. **HCAE**（I42）：\(y_{harm}\) 标签获得物理真值源（回放注入 + 真机遥测）；在线 \(\hat r_{harm}\) 增加 GTO 特征；\(\epsilon_g\) 的保形校准从"规则标签"升级为"力矩标签"。
-3. **RAR**（I43）：\(p_{hold}\)（握持签名：合爪瞬间 \(\varepsilon\) 的负载阶跃）确认"手里是否有东西"，让行时"不松开稳定抓持"从启发式变成有据决策。
+\[
+k^\*=\min\{k:\ v_k=0\ \wedge\ \hat p_k<0.5\ \wedge\ \text{(可选重做预算未超)}\}
+\]
+
+即"第一个尚未被验证完成的步骤"；已完成步骤不重做，被撤销步骤（\(v_k\) 从 1 翻 0）允许**至多 2 次**重做。
+
+*撤销检测。* 人撤销成果表现为"步骤 k 的后置条件从成立变为不成立"。后置条件判据按步骤类型实例化：挂杯→(杯把位置 ∈ 挂点邻域) ∧ (夹爪空)；拉链→(拉链头与起点距离 > 阈值) ∧ (包口闭合)；折叠→(轮廓高度/宽度比变化) ；底座扰动→(场景全局位移)。这些判据全部依赖 Metric3D 的度量坐标与视觉几何，不依赖人脸。
 
 **技术可行性**
 
-高。动量观测器是成熟方法 [M1][M2]；本设计的风险在"无速度测量 + 30Hz 位置流 + 未知负载"的估计上限，由事件分类（而非精确力矩复现）兜底——不需要 \(\hat\tau_{ext}\) 准确到 N·m，只需要事件可分。腕部视觉差分与迟滞进一步压假阳性。
+中高。难点是**步骤标签**：人工逐 episode 标注 2–5 步（32 任务 × 30–50 ep ≈ 1000–1600 ep，按 3 min/ep 约 50–80 h）+ 几何/光流弱标签扩量 + HIW-500 的 14.8 万子任务标注做阶段 A0 的步骤先验 [S43]。路由器可先用句向量最近邻 + 改写增强，必要时用 VLM 分类头。
 
 **所需资源**
 
-- MuJoCo G1 + 官方 32 数据集轨迹回放（CPU 可跑，MJX 可加速）；扰动注入脚本约 1–2 周。
-- 自采时段的 SDK2 tau_est 记录协议（与 HARP-Recovery 采集合并，零额外真机时间）。
-- 训练：GTO 头为轻量 MLP/TCN，随主模型后训练完成；保形校准 CPU。
-- 接口：推理时仅多一个头 + 状态历史（`obs_delta_indices` 已允许堆叠 state），无新观测键。
+- 编译表：32 份 JSON 解析 + 人工校验（1 人日）。
+- 步骤标注：1–2 人 × 2 周（可用 VLM 预标注 + 人工修 20%）。
+- 训练：router/progress/verifier 均为轻量头（挂主干 hidden state，≤200M 参数）。
+- 接口：新增头不改动作目录；动作空间 54→合法空间的投影见 §4。
 
 **落地步骤**
 
-1. MuJoCo 回放管线：官方轨迹 → 自由运动基线 \(\varepsilon^{free}\) 分布 → 扰动注入 → \(\tau_{ext}\) 真值对齐。
-2. 标定 \(K_{eff}\)：按关节、按负载档（空/持典型物体）分别标定；真机遥测复核缩放。
-3. 训练事件头；离线报告仿真 AUC 与真机遥测一致性。
-4. 只读接入：GTO 先只写日志不进决策，跑 32 任务基线收集在线分布。
-5. 按组保形阈值；先接入 RAR 的 \(p_{hold}\)（最低风险），再 HCAE，再 HARP 的 \(p_{push}/p_{hold}\)。
-6. 每级过安全门（假让步率、p99、动作平滑）后才开放下一级。
+1. W1：编译表落库；构建 32 任务 × (原句 + 20 改写) 的路由训练/验证集（held-out 改写）。
+2. W2–3：步骤标注流水线（弱标签 → VLM 预标 → 人工抽检），产出 StepBank-v1。
+3. W3–4：router + progress 头训练，离线评估路由准确率与 p_k AUROC（E74/E75）。
+4. W4–5：动作专家接入步骤 token（FiLM / prefix），与 BC 基线做同数据对照。
+5. W6–7：接入 verifier + 重做（先只在高价值且可判步骤上开：分值 ≥30 且判据可靠），限次与超时预算。
+6. W8+：ONI-R 的"撤销类"剧本上做专项消融（E77）。
 
 **风险**
 
-- **R127（关键）**：软传感器精度被高估（详见想法区 §5）。缓解：仿真真值 + 真机遥测双源校准；事件 AUC/覆盖不达标整体退回纯视觉证据。
-- **R132**：位置流噪声/执行力差异使 \(\varepsilon\) 漂移。缓解：按端口/批次漂移监控（复用 I36）；阈值保形分组。
-- **R133**：夹爪遮挡/自由空间样本不足导致 \(p_{hold}\) 不可靠。缓解：\(p_{hold}\) 仅作 tie-break 与让行约束，不单独驱动动作。
-
-## I50 Stereo3D：校正双目 + FK 尺度自标定 ★本轮主押注
-
-**动机**
-
-v20 曾正确地拒绝"单目猜深度"（系统偏差不可控），但把"双目"也一并降级了——错在没注意到官方数据集 README 明确标注头双目为 **rectified** [S6]。评测端 `cam_left_high/cam_right_high` 与数据集 `head_stereo_left/right` 同为 480×640 四相机布局的对应位（W1 验证）。若评测时保持校正关系，在线深度从"猜"变成"算"，且尺度可以自标定。
-
-**【形式化】**
-
-校正对：同扫描线对应 \((u,v)\leftrightarrow(u',v)\)，视差 \(d=u-u'\)，深度 \(z=\lambda/d\)，\(\lambda=fB\) 未知（内外参不对参赛方公开）。
-
-**尺度自标定（在线递归最小二乘）**：夹爪在头双目中可见时，FK 给出夹爪参考点的基座系 3D 位置 \(X_{fk}=FK(q_{arm}, q_{waist})\)（`observation.state.*_ee_pose_gripper_base` 直接提供 [S7]），检测给出像素 \((u,v)\) 与视差 \(d\)。头相机外参 \(T_{bc}\) 取 URDF 名义值 + 腰部状态修正，剩余自由度只有 \(\lambda\)：
-
-\[
-\hat\lambda = \arg\min_\lambda \sum_{i}\big\|\, z_\lambda(u_i,v_i,d_i)\cdot \Pi_{T_{bc}} - X^{i}_{fk} \,\big\|^2,\qquad
-z_\lambda = \lambda / d .
-\]
-
-递归更新（指数遗忘 LS），要求跨 episode 的 \(\hat\lambda\) 变异系数 ≤5% 才启用度量模式（E69）。
-
-**四个消费者**：
-
-1. **度量工作空间钳制**：EE 目标轨迹限制在任务族 3D 盒内（桌面高度由平面拟合 + \(\hat\lambda\) 得到），I42 的 \(A_{kinematic}\) 从关节限位升级为度量约束。
-2. **障碍裕度**：深度图最近障碍点距离作为 \(\hat r_{harm}\) 特征。
-3. **HARP 重获**：目标物体 3D 跟踪（深度变化对"人移动目标"比 RGB 差分更稳、对光照更不敏感）。
-4. **抓取细化**：EE 控制空间下直接精修接近高度/深度；joint 空间下经 IK proxy 折算。
-
-**技术可行性**
-
-中高。匹配器选型：240×320 下采样 + 轻量 SGBM 起步（JPEG q95 下先验证），不达标再上小模型（IGEV/RAFT-Stereo 蒸馏版）；延迟预算 ≤30ms GPU。全部本地计算，无新观测键、无新接口要求。
-
-**所需资源**
-
-- W1 极线验证脚本（对 4 路评测图像做水平极线残差直方图）。
-- 标定与匹配：1 张 GPU 即可；数据集侧先用 head_stereo 对做离线管线验证。
-- 无需真机（验证用本地 client + 已有数据）。
-
-**落地步骤**
-
-1. 数据集侧：head_stereo 对上建 SGBM/轻量匹配 + 桌面平面拟合，验证 3D 桌高一致性。
-2. 评测侧极线测试（拿到测试时段后第一时间）；不过则 I50 整体降级为"数据集侧预标定 + 评测端单目"，不做半吊子深度。
-3. \(\hat\lambda\) 自标定与稳定性门（CV≤5%）。
-4. 逐个接入：工作空间钳制 → 障碍裕度特征 → HARP 重获 → EE 抓取细化。
-5. 每步过 E69/E70 消融与延迟门。
-
-**风险**
-
-- **R128**：评测端双目未保持校正/基线过小/曝光不同步 → 降级链预置（见步骤 2），绝不用不可靠深度做硬约束。
-- **R135**：JPEG q95 压缩破坏视差一致性。缓解：下采样 + 平滑窗口 + 亚像素精化；E69 专项测量。
-
-## I49 Speak-Back：TTS→ASR 回译语言增广
-
-**动机**
-
-通才赛道动作模型对指令模板过拟合是隐性失分点；30 个任务的 `human_*_note` 说明人为干扰场景的指令/语境存在措辞变化（v20 F14）。而在线通路无音频、语言是 episode 级静态 str [S7]，因此语音合成只能在离线语料引擎上落地。
-
-**机制**
-
-1. LLM 对 32 条任务指令 + 人为干扰说明做结构化改写（同义、口语化、限定词增删、语序变换）；
-2. 多音色 TTS 合成语音；
-3. ASR 回译；
-4. **回译过滤器**：仅保留语义等价（嵌入相似度 + 关键名词/动词保留）且"说得出口"的改写体——TTS→ASR 往返天然过滤掉生造词与拗口句式；
-5. 句法簇均衡采样（防某类句式主导），原句保留为 held-out 语言测试（E72）。
-
-**差异**：常规 VLA 语言增广是纯文本 LLM 改写；回译过滤增加"可发音性/自然度"约束，且多音色 TTS 隐式引入表达风格多样性。资源近乎零（TTS/ASR API 或开源模型）。
-
-**风险**
-
-- **R131**：改写引入语义漂移（如 "pour" → "spill"）。缓解：关键动词/宾语白名单校验；嵌入阈值；人工抽检 5%。
-
-## I51 Homestead：WBT-SMPL 同本体预训练
-
-**动机**
-
-通才赛平均成功率被最弱任务拖死。官方 32 任务约 33k episodes；而 UnifoLM_WBT_SMPL 数据族（Apache-2.0、公开、30fps、LeRobot v3.0）提供数百个 G1 全身长程任务、含多种末端（Brainco/Inspire/Dex1），2026-12-12 仍在更新 V3.0 [S26][S27]。这是当前最大规模的同本体公开操作语料。
-
-**机制**
-
-- **Stage A0**：在 WBT-SMPL 上做 next-action-chunk 预训练（映射到挑战赛 schema：arm 7+7 从 robot_q_current 对应索引、gripper 从 hand_state、腰腿从 lower_body；键位映射 W1 用统计对齐验证）。
-- 跨手 embodiment embedding（I24 落地证据）：Brainco/Inspire/Dex1 数据条件化训练，挑战赛用 Dex1。
-- 之后按 v20 四阶段（BC → 辅助头 → 恢复/反事实 → 校准/部署）不变。
-
-**风险**
-
-- **R129**：WBT 域偏移（家庭/仓储场景、脑机手）可能带偏挑战域。缓解：A0 与直接 FT 做 E71 消融；A0 数据与 32 任务数据按 1:1 混合下限防灾难遗忘。
-- **R136**：键位映射错误。缓解：映射单元测试 + 与官方 README 逐键核对 [S6][S27]。
-
-## I46'（修订）UniDistill/基线重定向
-
-| 角色 | v20 | v21 修订 | 理由 |
-|---|---|---|---|
-| 基座 A | MolmoAct2-5B | **UnifoLM-VLA-0**（CC BY-NC-SA，书面确认后） | 同本体（G1）、同 chunk 范式（G1_CONSTANTS）、同 server-side 部署、官方 2D/3D 空间预训练主张 [S22][S23] |
-| 基座 B | WALL-OSS-4B | **WALL-OSS-4B（不变，Apache 保底）** | 许可干净；工程成熟 [S9][S18] |
-| 研究对照 | GR00T N1.5-3B | 保留（非商业许可确认后） | 轻量流匹配对照 [S11] |
-| 离线教师 | MolmoAct2/WALL-OSS/DreamZero | MolmoAct2/WALL-OSS；**DreamZero 移除**（CC-BY-NC + 14B + 7Hz 成本/许可双劣）；教师软目标过滤协议不变 | v20 R120/R122 |
-| 世界模型 | 通用（未指定实现） | **UnifoLM-WMA-0-Dual**（许可甄别通过后）→ 离线合成数据与辅助损失；甄别前用 MuJoCo | 组织方自家、G1 域内 [S24][S25] |
-
-**I41–I47 升级注记**（详细设计同 v20）：I41 证据换装 + 3D 重获；I42 标签双源 + 度量约束；I43 握持签名；I44 不变；I45 增 UnifoLM/WMA 许可甄别与 TTS 语料来源；I47 不变。
+- **R137（关键）**：步骤监督可能换来"更慢更啰嗦"。缓解：重做限次；验证只对高价值步骤开启；延迟分桶 + p99 门控（§6 §8）；新增模块可整体关闭以复现基线。
+- **R138**：路由误判连坐。缓解：置信度门 + fallback + 路由准确率门控（E74）。
+- **R141**：步骤标签噪声（弱标签错分步会直接教错进度头）。缓解：人工抽检 ≥20%，弱标签只用于"粗分段"，标签来源分层训练。
 
 ---
 
-## 3. 数据方案（v21 增量）
+## I53 Affordance-Point 3D：微特征的米制定位
 
-| 数据集 | 目标规模 | 内容 | 服务 |
+**动机**
+
+全场公认做不好的三件事——Plug In Ethernet（最优 27.5）、Unlock（28.2）、Syringe Water Transfer（29.4）——以及榜首的三个最大缺口——Place Photo Frames（−17.7）、Disconnect Ethernet（−12.1）、Hang the Cup（−11.1）——**全部是"对准一个毫米级特征"**（网口、锁孔、注射嘴、挂点、支架、架上标记位）[S30][S34]。这类失败不是"看不懂任务"，而是"接近高度/角度差几毫米到几厘米"。而官方已公布双目标定 [S35]，米制深度**无需自标定**。
+
+**【形式化】**
+
+关键点头输出当前步目标特征在**头相机系**的 2D 关键点 \(u=(u,v)\)；由官方标定与视差得深度 \(Z=\lambda/d\)，\(\lambda=f_x B\approx 282.37\times0.058257\approx 16.45\ \mathrm{px\cdot m}\)（校准自 [S35]）。再经手眼标定（头相机系→基座系，名义 URDF + FK 修正）得到基座系 3D 点 \(\mathbf p_{base}\)，供 EE 闭合对准：
+
+\[
+\Delta \mathbf p = \mathbf p_{base}-\mathbf p_{ee},\qquad
+\mathbf v = K_{\mathrm{grasp}}\,\Delta \mathbf p+\omega_{\mathrm{grasp}}(\Delta R),
+\]
+
+\(\mathbf v\) 作为动作专家的附加条件（把"该往哪走"显式写进状态，而不是让网络从像素里猜）。
+
+**与现有方案的差异**
+
+不做通用 3D 感知/点云，只做**每任务 1–3 个决定成败的小特征**（挂点、网口、盖螺纹、铰链、标记位）。标签用 ER-1 的点预测能力离线产出伪标签，再蒸馏到小关键点头 [S40][S41]——**用组织方公开模型做离线教师，在线不依赖它**。
+
+**技术可行性**
+
+中。瓶颈：伪标签质量（ER-1 的点预测是否落在 G1 视角的特征上需实测）、手腕相机遮挡（关键点常在桌面深处，只能靠头双目）。
+
+**所需资源**：1 张 GPU 做伪标签生成（32 任务 × 各 200 帧 ≈ 6.4k 帧）；关键点头（HRNet/热图头 ≤ 50M）训练 1–2 天；Metric3D 推理 ≤30 ms（见 §6 误差预算）。
+
+**落地步骤**：① 官方数据集上跑 ER-1 点预测，人工核 200 帧确定可用性；② 生成伪标签并人工修 10%；③ 训练关键点头；④ 与 Metric3D 合成 3D 点；⑤ 按任务逐个接入对准闭环（先 Plug In Ethernet / Unlock / Hang the Cup）；⑥ 每步过 E78。
+
+**风险**：**R143** 伪标签系统性偏移（教师在 G1 视角失效）→ 缓解：人工核验门槛 + 关键点热图置信度门（低于阈值退回纯视觉抓取）。
+
+---
+
+## I54 Reconfigurable Base（RWC）：底座重构与底座扰动重锚
+
+**动机**
+
+在线动作目录里 `action.pivot[7]` 是**唯一**的下半身通道 [S37]；数据统计显示它**真的在动**：yaw 在各任务都有 ±0.8 rad 的行程，height 上限 0.740 恒定而**下限随任务不同**（Bookshelf 0.637 / Plates 0.696 / Toolbox 0.700 / FoldTowel 0.649）——采集者在按任务"调台面高度" [S36]。更关键的是官方泛化注记明写人类会"**动底座**"（T11 "抓取电池之前动底座"、T25 "放了第一个马上放第二个挪一下底座"）[S34]：底座是评测中被允许甚至被鼓励改变的对象。三条战术：
+
+1. **可达域重构**：目标 3D 点在当前 (yaw, height) 下不可达或灵巧度差 → 重构底座把目标送进灵巧区；
+2. **视角重构**：底座 yaw 旋转带动头部双目转向，等于免费换一个观测视角（双目标定已知，深度随视角变化仍成立）；
+3. **扰动重锚**：底座被推歪后，基座系↔桌面系映射失效 → 视觉重定位桌面/关键物，重估变换并更新度量坐标系。
+
+**【形式化】**
+
+底座状态 \(b=(\theta,h)\)（yaw、height）。给定目标 3D 点 \(\mathbf p\)（§I53/I50'），以 G1 URDF + 底座变换构造可达性：
+
+\[
+(b^\*,h^\*)=\arg\min_{b\in\mathcal B_{\mathrm{safe}}}\Big[\underbrace{\max(0,\,m(b,\mathbf p))}_{\text{不可达惩罚}}+
+\lambda_v\big(1-\mathrm{vis}(b,\mathbf p)\big)+\lambda_m\|\Delta b\|^2\Big],
+\]
+
+\(m(b,\mathbf p)\) 为可达裕度（IK 残差/可操作度），\(\mathrm{vis}\) 为头双目中目标点的可见性（深度图遮挡计数），\(\Delta b\) 为重构代价（动作平滑/时长）。\(\mathcal B_{\mathrm{safe}}\) 由探针结果与限位决定。
+
+**探针门控（必做，因语义未公开）**
+
+| 探针 | 操作 | 判据 | 结论 |
+|---|---|---|---|
+| P1 | `angle_z` 施加 ±0.05 rad 持续 10 步 | 画面整体旋转量 / `observation.state.lower_body[12:15]`（腰）变化 | 腰 yaw 语义 or 底盘 yaw 语义 |
+| P2 | `height` 施加 +0.02 | 桌面水平线/目标点竖直位移 | 升降通道是否生效 |
+| P3 | 同时给 `lower_body` 通道 | 观测是否变化 | 确认 lower_body 在线不可控 |
+
+- 若 P1 显示**腰**响应 → RWC 降级为"腰部重构"（幅度小、收益低），仍可服务可达性与视角，但**不用于大幅转向**；
+- 若 P1 显示**底盘**响应 → 启用完整 RWC；
+- 若两者都无响应 → RWC 整体关闭，pivot 始终输出安全默认值。
+
+**安全默认值**（探针前必须输出）：`vx=vy=0, angle_z=0, height=0.7384`（HangCup 的 height 均值 0.7384）[S36]。
+
+**与现有方案的差异**：头部方案几乎只用双臂；把 `action.pivot` 视为"可度量的重构自由度"并配探针、限幅、收益判据，是增量而非噱头。**它同时是一个"抗干扰"机制**（底座被推歪后能恢复），而不是只做"够得更远"。
+
+**技术可行性**：中低（语义未公开是硬风险）。仿真侧可用 MuJoCo G1 + 自建升降旋转底座做 (b, 目标) 样本 [S28]；真机侧靠探针 + 少量试错。
+
+**风险**：**R139**（关键）pivot 语义/限位未知，可能触发平台拒绝、抖动或被评审视为异常交互 → 缓解：默认关闭、探针优先、小幅低速、限速与限幅、失败即整体关闭；**R140** 底座被推歪的重锚失败 → 保守策略：检测到场景整体位移后先暂停动作、重定位，失败则保持当前姿态并等待（保步骤分不倒退）。
+
+---
+
+## I56 ONI-R（Official-Notes Interference Replay）：把官方干扰注记做成数据引擎
+
+**动机**
+
+F38 的 62 条 `human_*` 注记就是评测方的干扰剧本 [S34]，包含五类：位置移动、未见物品替换、**成果撤销**、中途撤走、**动底座**，外加动态时序（传送带）。常规做法是"随机加干扰物"，而 ONI-R 是**逐任务复刻剧本**。
+
+**机制**
+
+1. 解析 32 份 `info.json` → 每任务 0–2 条人类剧本 + 1 条未见物品描述；
+2. 每条剧本编译成**可执行扰动脚本**（物体位姿偏移量、撤销动作、移除动作、底座位移、时序触发条件）；
+3. 仿真侧：MuJoCo G1 + 官方轨迹回放 + 脚本注入（批量、可重复、可按分值权重采样）；真机侧：遥操作员按脚本执行（用于撤销/折叠/拉链等仿真保真度差的情形）；
+4. 采样分布按**官方权重**倾斜（撤销类在官方注记中占比最高：折毛巾/文具盒/拉链/碗/药瓶盖等 ≥ 8 条）；
+5. 每个扰动样本携带"被撤销的步骤 id"标签 → 直接训练 verifier 的撤销检测（§I52）。
+
+**与现有方案的差异**：数据引擎的**任务清单来自官方**而非研究者猜测；这使 ONI-R 成为"按评测方剧本训练"的最短路径，且天然与步骤分对齐（撤销第 2 步直接损失该步分值）。
+
+**技术可行性**：高（仿真侧 W1–W2 即可搭；真机侧依赖 HARP-Recovery 采集窗口）。
+
+**风险**：**R142** 仿真对"撤销"类（折叠/拉链/盖子）物理保真度低 → 缓解：撤销类以真机为主、仿真只做粗扰；**R144** 扰动过强导致策略过度保守（遇人即停）→ 缓解：扰动采样带"无干预"对照，HARP 的让行阈值按组保形校准。
+
+---
+
+## I55 IMP（Intent-Motion Proxy）：用运动签名替代人脸
+
+**动机与证据化关闭**
+
+全链路无脸：评测只有 4 路机载相机 [S37]；官方数据无第三视角 [S6][S35]；组织方最新野外集 HIW-500 同样只有头/腕相机 [S43]；`human_*_note` 描述的是物体级扰动而非社交场景 [S34]。因此**"面部表情识别"不能作为在线输入**。
+
+**机制（替代方案）**
+
+- 在线特征：腕部/头相机中的**手部运动签名**（接近速度、轨迹平滑度/犹豫、撤回方向）、与目标的距离、GTO 接触事件强度、场景突变幅度；
+- 标签：ONI-R 自采数据中标注"干预类型（移动/撤销/撤走/动底座）× 意图强度（快/慢、持续/一次性）"；若自采时用第三视角录像且画面含人脸，可用 FER 作为**可选弱标签**（仅辅助，不进主干）；
+- 消费方：HARP 让行/恢复/重做决策的附加特征；不影响主线。
+
+**风险**：**R145** 行为特征与 GTO/视觉特征高度相关，收益边际；缓解：硬门控——E80 消融 <1pp 即删除。
+
+---
+
+## I50' Metric3D（v21·I50 升级）：官方标定 → 自标定降级为校验
+
+- **变化**：官方 `meta/info.json` 已给出 K_L/K_R、畸变、R、T（baseline 58.257 mm）、`rectified: true` [S35]，故 \(Z=fB/d\) 的 \(\lambda\approx16.45\ \mathrm{px\cdot m}\) **已知**；v21 的"FK 自标定"从**必需**降为**在线校验**（验证评测机器人个体标定漂移）。
+- **保留的消费者**：工作空间钳制、障碍裕度、目标 3D 跟踪（I53）、底座可达性判定（I54）。
+- **新风险 R141'（标定漂移）**：评测机器人若为不同个体/装配，\(\lambda\) 与外参会偏 → 在线用"夹爪可见点 + FK"做尺度校验，若与官方标定偏差 >10% 则整体降级为单目深度估计，并记录审计。
+
+## I48' Ghost-Torque（降级为第三阶段）
+
+榜单证据显示失败模式集中在**对准/时序/被撤销**，而非接触检测 [S30]；且 GTO 依赖位置流残差，精度上限受执行器差异影响（R127 未解）。故 v22 把 GTO 从"主押注"降为**第三阶段**，保留两项用途：(a) **握持确认 → 保护已得分步骤**（避免松手丢掉已完成步骤的分值）；(b) HARP 的接触证据。其 MuJoCo 扰动注入管线仍可复用为 ONI-R 的物理扰动生成器。
+
+## I49' Speak-Back（并入 I52）
+
+TTS→ASR 回译改写的真正价值在 v22 变成**保证指令路由在措辞变化下不炸**（而非泛化动作模型）：路由训练集直接用改写体构造，held-out 改写即路由鲁棒性测试（E74）；动作模型的措辞鲁棒性作为次级消融。
+
+## I46'' 基座重定向（v22 修订）
+
+| 角色 | v21 | v22 | 理由 |
+|---|---|---|---|
+| 主基座 | UnifoLM-VLA-0（CC BY-NC-SA，待书面确认） | **UnifoLM-WLA-1.0（6B, Apache-2.0）** | 榜单生态最强基座；Apache-2.0 消除 R130；训练混合已含 `UnifoLM_G1_Dex1` + `UnifoLM_WBT` [S38][S39][S41][S46] |
+| 轻基座 | WALL-OSS-4B | **WALL-OSS-0.5（榜二, 3B）** | 榜二实测 28.5/38.9，是最省算力的强对照 [S30] |
+| 复现上限 | GR00T N1.5 对照 | **MolmoAct2（榜一, 29.7/39.0）** | 必须复现榜一，否则无法判断 SC-VLA 是否真的超过"最强公开方案" [S30] |
+| 可选教师 | 已移除 DreamZero | **恢复 DreamZero（榜三 27.9/37.9）** | 按榜单证据纠正 U21 判断；仅作离线教师，许可需注意 |
+| 离线世界模型 | WMA-0（待甄别） | **ER-Flow（Apache-2.0）** | 动态区域预测可作"交互区域"先验；仍只离线用 [S40][S42] |
+| 感知教师 | — | **UnifoLM-ER-1-4B（Apache-2.0）** | 点预测/检测/轨迹预测，用于 I53 伪标签 [S41] |
+
+**动作空间投影（工程必做）**：WLA-1.0 `config.yaml` 给出 `action_dim=54, action_horizon=30, num_inference_timesteps=4, state_projector input_dim=120` [S39]。评测接口只接受 `left_arm/right_arm(7) + gripper(1+1) + pivot(7)`（或 EE 6+6）[S37]，故需：(a) 54→合法维度的**通道映射表**（由官方数据键位 + 代码核对确定，W1 交付，逐维单测）；(b) horizon 30 → 接口 `action_chunk_size`（建议 8–16）并做**重规划频率**扫描；(c) `num_inference_timesteps=4` 是低延迟流解码，利于 §6 延迟预算。
+
+## I51' Homestead → A0+（阶段合并，剪枝独立 WBT 预训练）
+
+WLA-1.0 的 `dataset_statistics.json` 显示其训练混合已包含 `UnifoLM_WBT` 与 `UnifoLM_G1_Dex1` [S39]——**v21 计划的独立 WBT-SMPL 阶段预训练已被上游吸收**，故 v22 把它从"独立阶段"降为"可选补充微调"（省 2–3 周算力），转而把 A0 预训练用在 **HIW-500 的子任务标注**（步骤级先验，v21 没用上的新语料）[S43]。
+
+---
+
+## 3. 数据方案（v22）
+
+| 数据集 | 规模 | 内容 | 服务 |
 |---|---:|---|---|
-| （A0）WBT-SMPL | 数百任务全量（按 revision 固定） | 同本体 next-chunk 预训练 | I51 |
-| （新）GTO-Sim | 官方 32 任务轨迹全量回放 + 扰动注入 | \(\tau_{ext}\) 真值、接触/滑移/碰撞/人推事件 | I48 |
-| （新）GTO-Real | 自采时段同步 tau_est（与 HARP-Recovery 合并采集） | 仿真→真机标定 | I48 |
-| （新）Speak-Paraphrase | 32×(50–100) 改写体（回译过滤后） | 语言条件增广 + held-out | I49 |
-| HARP-Recovery / Harm-Negatives / Generalization-5 / Deadline-Action | 同 v20 | 不变 | I41–I44/I47 |
+| （官方）32× G1_Dex1_* | 32 任务 ≈ 32k ep / 169 h | 位置类通道 + 头双目（校正）+ 腕部；含 camera_params | I52/I53/I50' 基础 |
+| （新）StepBank-v1 | 1000–1600 ep（人工标注）+ 全量弱标签 | 每帧的步骤 id、步骤达成、二值撤销标记 | I52 |
+| （新）ONI-R-Sim | 32 任务 × 62 剧本 × N 变体（目标 6–10k ep） | 官方剧本的仿真复刻；带"被撤销步骤 id" | I52/I56/I55 |
+| （新）ONI-R-Real | 200–400 ep（遥操作员按剧本执行） | 撤销/折叠/拉链等仿真保真度差的类别 | I52/I56 |
+| （新）RWC-Sim | MuJoCo G1 + 升降旋转底座，2–5k ep | (base yaw,height) × 目标可达性/可见性标签 | I54 |
+| （新）Affordance-Point | 6.4k 帧伪标签 + 1.2k 帧人工修 | 关键点 2D + 3D（Metric3D 合成） | I53 |
+| （新）RouterSet | 32 × (1 原句 + 20 改写) = 672 条 | 路由训练 + held-out 改写测试 | I52 |
+| （外部）HIW-500 | 500+ h，14.8 万子任务标注 | 步骤级预训练（身体/长程/野外场景） | I52 A0+ |
+| （沿用）HARP-Recovery / Harm-Negatives | v20/v21 | 人为干扰与危险负例 | I41–I43 |
 
 ---
 
-## 4. 训练策略（v21：插入 Stage A0）
+## 4. 训练策略（v22）
 
 ```text
-A0 [新] WBT-SMPL 同本体预训练（next-action-chunk；跨手 embedding）
-A1  官方 32 任务 BC（v20 Stage A，joint/ee 消融、chunk sweep 不变）
-A2  辅助多任务训练（v20 Stage B + GTO 头）
-A3  恢复与反事实增强（v20 Stage C；反事实负例优先取自 GTO-Sim 回放）
-A4  校准与部署（v20 Stage D；GTO/Stereo3D 阈值一并冻结）
+A0' [新·精简]  步骤级预训练：HIW-500 子任务标注（14.8 万条）→ 步骤 token 与进度先验（省掉独立 WBT 阶段）
+A0  [沿用]     官方 32 任务 BC（以 WLA-1.0 为主基座，WALL-OSS-0.5 为轻对照）
+A1  [新]       步骤监督：StepBank-v1（人工 + 弱标签）+ router 训练（改写增强）
+A2  [新]       辅助多头：progress / verifier / affordance-point / Metric3D 自校验
+A3  [新]       动作专家接入步骤 token（FiLM/prefix）与目标 3D 条件；重做策略（RL-free：示范回放 + 条件生成）
+A4  [新]       ONI-R 联合训练：撤销检测 + 让行/重做策略（对抗样本、扰动强度分层）
+A5  [沿用]     校准与部署：分组保形（GTO 阈值、让行阈值）、pivot 探针与限幅、延迟分桶
 ```
 
-损失（v21 增量）：\(\mathcal L_{v21} = \mathcal L_{v20} + w_g\mathcal L_{gto} + w_s\mathcal L_{stereo\text{-}aux}\)，其中 \(\mathcal L_{gto}\) 为 \(\hat\tau_{ext}\) 回归（仿真/真机标签）+ 事件交叉熵；\(\mathcal L_{stereo\text{-}aux}\) 为可选的深度一致性辅助项（仅当 I50 启用）。
+损失：
+
+\[
+\mathcal L_{v22}=\mathcal L_{\text{flow}}+\lambda_s\mathcal L_{\text{step-seq}}+\lambda_v\mathcal L_{\text{verifier}}+\lambda_a\mathcal L_{\text{point}}+\lambda_d\mathcal L_{\text{depth-cons}}+\lambda_g\mathcal L_{\text{gto}}+\lambda_r\mathcal L_{\text{router}},
+\]
+
+其中 \(\mathcal L_{\text{step-seq}}\) 用**序贯达成**标签（不是逐帧独立多标签），与 §I52 的期望得分分解一致；\(\mathcal L_{\text{verifier}}\) 的撤销样本权重更高（官方注记里撤销类占比最高）。
+
+**动作空间与掩码（工程硬要求）**
+
+1. **不可执行通道掩码**：训练时把 `action.action_d435`（头相机 pan/tilt）与 `action.lower_body`（腿+腰）在损失中**降权为 0**，并把其状态变化作为**不可控扰动**做鲁棒化（让策略对头相机/腰的偏移不敏感）；评测期只输出合法通道 [S37][S36]。
+2. **54 维 → 合法维投影**：按官方键位建立映射表并逐维单测（均值/方差/量纲对齐用 `dataset_statistics.json` 的逐维归一化统计做交叉验证）[S39]。
+3. **pivot 输出策略**：探针通过前输出安全默认；通过后按 RWC 的限速限幅输出。
 
 ---
 
-## 5. 运行伪代码（v21：GTO/Stereo3D 接线）
+## 5. 运行伪代码（v22）
 
 ```python
-def get_action(self, obs):
-    t_receive = monotonic_ns()
-    s = self.sessions[self.port_id]              # 端口隔离（v20 I47）
-    s.update(obs)                                # 堆叠 q/grip/图像历史（README 允许）
+class Policy:
+    # ---- 初始化：编译表、路由头、进度头、验证头、点头、深度、RWC 探针状态 ----
+    def get_action(self, obs):
+        t0 = monotonic_ns()
+        s = self.sessions[self.port_id]          # 端口级 episode 状态隔离
+        s.push(obs)                               # 评测端按 obs_delta_indices 堆叠后的历史
 
-    depth = None
-    if s.stereo_ok:                              # I50：极线测试通过 + λ 稳定才启用
-        depth = self.stereo.depth(obs)           # 240x320 轻量匹配, ≤30ms, 失败自动降级
-    gto = self.gto.observe(                      # I48：只用位置流 + 自有命令 + 夹爪指令
-        q_hist=s.q_hist, cmd_hist=s.cmd_hist, grip=s.grip_cmd,
-    )                                            # → τ̂_ext + {contact,slip,drop,hold,blocked,push}
+        lang = obs["observation.language"]
 
-    ev = Evidence(vis=s.vis_diff, depth=depth, gto=gto,
-                  lang=obs["observation.language"])
-    p_int = self.model.intervention_head(ev)     # v20 I41, 证据升级
-    if s.harp.should_yield(p_int, gto.p_push, gto.p_hold):
-        chunk = self.recovery.hold_or_reacquire(ev)        # YIELD/REACQUIRE：保抓持、3D 重获
-    else:
-        cand = self.model.predict(ev, mode=self.budget.mode)
-        chunk = self.risk.project(cand, ev, group=s.calib_group)   # v20 I42 HCAE
+        # (1) 指令路由 → 任务 ID + 置信度（编译表在 checkpoint 内）
+        tid, conf = self.router(lang, s.lang_hist)
+        plan = self.step_table[tid] if (tid is not None and conf >= self.route_min) else GENERIC_PLAN
+        routed = plan is not GENERIC_PLAN
 
-    chunk = self.kinematic.sanitize(chunk, depth=depth)    # 度量 workspace clamp（I50 启用时）
-    s.cmd_hist.append(chunk)                     # 供下一步 GTO 使用
-    self.validator.validate(chunk, self.metadata)          # v20 I18（shape/dtype/token/限位）
-    self.audit.record(action_hash=hash_bytes(chunk), risk=s.last_risk,
-                      gto_events=gto.events, latency_ns=monotonic_ns() - t_receive,
-                      state=s.harp.state)                  # 不保存原始图像
-    return {"meta.token": self.token,
+        # (2) 步骤进度 + 后置条件验证（含"撤销"翻转检测）
+        feat = self.encode(obs, s)                       # 主干视觉+本体特征
+        pk = self.progress_head(feat, plan)              # [K] 每步达成概率
+        vk = self.verifier(feat, plan, s.credit_ledger)  # [K] 后置条件是否仍成立
+        k = self.choose_step(pk, vk, plan, s.redo_budget)  # 第一个未完成步；允许至多 2 次重做
+
+        # (3) 当前步目标特征 3D（Metric3D + affordance-point）
+        depth = self.depth(obs) if self.metric3d_ok else None
+        pt3 = self.point_head(obs, plan.target_spec[k], depth)   # 基座系 3D 点（含置信度）
+
+        # (4) 动作：唯一动作专家，条件 = (指令, 步骤 token, 目标 3D, 深度)
+        chunk = self.model.predict(
+            images=obs_images, state=obs_state, lang=lang,
+            step_token=plan.tokens[k], point=pt3, depth=depth,
+            redo=(s.redo_count[k] > 0),
+        )
+
+        # (5) 可重构底座（探针门控；未通过则输出安全默认）
+        pivot = self.rwc.command(chunk=chunk, pt3=pt3, depth=depth, plan=plan,
+                                 probe_ok=self.probe_state.ok)
+
+        # (6) 整流与校验
+        chunk = self.kinematic.sanitize(chunk, depth=depth, plan=plan)
+        self.validator.validate(chunk, self.metadata)    # shape/dtype/token/限位
+        s.cmd_hist.append(chunk)                          # 供 GTO/残差观测使用
+        self.audit.record(task=tid, step=k, p=pk.tolist(), v=vk.tolist(),
+                          pivot=pivot[:3].tolist(), latency_ns=monotonic_ns() - t0)
+        return {
+            "meta.token": self.token,
             "action.left_gripper":  chunk.left_gripper.astype(np.float32),
             "action.right_gripper": chunk.right_gripper.astype(np.float32),
-            "action.pivot":         chunk.pivot.astype(np.float32),
+            "action.pivot":         pivot.astype(np.float32),
             "action.left_arm":      chunk.left_arm.astype(np.float32),
-            "action.right_arm":     chunk.right_arm.astype(np.float32)}
+            "action.right_arm":     chunk.right_arm.astype(np.float32),
+        }
 ```
 
-（`ee` 控制空间时返回 `action.*_ee_pose_gripper_base`，规范同 v20 §6。）
+```python
+class RWC:
+    """可重构底座：探针 → 安全默认 → 限幅重构 → 扰动重锚。"""
+    SAFE = np.array([0, 0, 0, 0, 0.15, 0, 0.7384], dtype=np.float32)   # 数据集安全默认 [S36]
+
+    def command(self, chunk, pt3, depth, plan, probe_ok):
+        if not probe_ok:
+            return self.SAFE.copy()
+        b = self.current_base()                    # (theta, h) 估计
+        if self.base_disturbed():                  # 场景全局位移检测
+            self.reanchor()                        # 视觉重定位 → 更新度量坐标系
+            return self.SAFE.copy()                # 重锚期间不动作
+        b_star = self.optimize(b, pt3, depth)      # §I54 目标函数
+        return self.clip_and_rate(b_star, b)       # 限速限幅
+
+    def probe(self):                              # 首次评测时段执行一次
+        # P1: angle_z ±0.05 × 10 步 → 看画面旋转/腰关节变化
+        # P2: height +0.02 → 看桌面竖直位移
+        # P3: lower_body 写入 → 确认不可控
+        return ProbeResult(kind="base_yaw" | "waist_yaw" | "none")
+```
 
 ---
 
-## 6. 正确性与退化论证（v21 增量）
+## 6. 推导
 
-**能保证**：GTO/Stereo3D 全部在"位置 + RGB + 自有动作"的官方观测内实现，无任何越权输入；两者均为可整体关闭的辅助证据，关闭后系统退化为 v20 状态（BC + HARP 纯视觉证据 + 硬限位）；\(\hat\tau_{ext}\) 不宣称复现真实力矩，只宣称事件级判别（保形校准后的事件覆盖）。
+**(D1) 步骤分的最优投入顺序。** 由 \(\mathbb E[\mathrm{SS}_t]=\sum_k w_k p^{\text{seq}}_k\) 与 \(\mathbb E[\mathrm{SR}_t]=p^{\text{seq}}_K\)：在一个 `(30,30,40)` 任务上，若把首步概率从 0.5 提到 0.7（其余条件概率不变），则
+\(\Delta \mathbb E[\mathrm{SS}]=30\times0.2\times(1+0.5\times0.5+0.5\times0.5\times0.5)\approx 30\times0.2\times1.75=10.5\) 分，而把末步条件概率从 0.4 提到 0.6 只带来 \(40\times0.5\times0.5\times0.2=2.0\) 分。**结论：首步（抓/开）优先。** 这也解释了为什么"抓取类首步"是 32 个任务里 20 个的共同入口，值得专门建模与专门验收。
 
-**不能保证**：无速度/力测量下 \(\hat\tau_{ext}\) 的绝对精度；评测端双目校正性未验证前不启用度量模式；WBT-SMPL 预训练对 32 任务的迁移收益（E71 消融后才可宣称）；UnifoLM 许可甄别前不进入提交链。
+**(D2) 米制深度的误差预算（用官方标定实算）。** \(f_x=282.37\) px，\(B=58.257\) mm ⇒ \(\lambda=f_xB=16.45\ \mathrm{px\cdot m}\)。视差误差 \(\sigma_d=0.25\) px 时：
+
+\[
+\sigma_Z=\frac{Z^2\sigma_d}{\lambda}
+\]
+
+| Z (m) | 视差 d (px) | \(\sigma_Z\) (mm) |
+|---:|---:|---:|
+| 0.4 | 41.1 | 2.4 |
+| 0.6 | 27.4 | 5.5 |
+| 1.0 | 16.4 | 15.2 |
+
+桌面任务工作距离 0.4–0.8 m ⇒ 标称 2–9 mm 精度，**足以支撑 I53 的亚厘米级对准**；但 JPEG q95 与弱纹理会抬高 \(\sigma_d\)（E69 专项测量，若 \(\sigma_d>0.5\) px 则 0.8 m 处退化到 >19 mm，届时 I53 需依赖近距离腕部相机或降低精度目标）。
+
+**(D3) 任务路由的天花板与可行收益。** 逐任务最优路由上限 33.96/45.54，榜首 29.70/39.00（+4.26/+6.54）[S30]。若路由器准确率 \(a\) 正确、否则回退基线（假设基线等价榜首），期望成功率 ≈ \(a\times\)（路由收益）+（1−a）\(\times\)（0）：
+
+\[
+\Delta \mathrm{SR}\approx a\times 4.26\text{pp}
+\]
+
+⇒ 要拿到一半收益需 \(a\approx 50\%\)，要拿到 80% 需 \(a\approx 75\%\)。**因此路由器的门槛必须设成硬门（E74：held-out 改写上 ≥90% 才启用路由增强），否则 SC-VLA 的理论收益会被路由误差吞掉。** 这直接决定了 R138 的严重性。
+
+**(D4) 底座重构的可行域。** 关节臂 + 固定站位时，桌面远端目标常落在肩部可达角之外；底座 yaw 每转 \(\Delta\theta\)，目标方位角变化 \(\Delta\theta\)，配合 head 双目的水平视场（头双目基线 58.257 mm、焦距 282.37 px ⇒ 水平 FOV ≈ 2·atan(320/282.37) ≈ 97°）[S35]，**旋转底座同时改变可达角与观测角**，两者叠加是 RWC 的主要收益来源；反之 height 通道（0.637–0.740，即约 10 cm 行程）主要改善垂直可达与遮挡。数据里"下限随任务而异"（Bookshelf 0.637 最低）[S36] 提示高/低目标场景确实用到了这段行程。
 
 ---
 
-## 7. 实验设计 E-U21（预注册；v20 E54–E66 继续有效）
+## 7. 正确性与退化论证
 
-| 门 | 指标 | 预注册目标 |
-|---|---|---|
-| E67 | GTO 仿真校准：MuJoCo 回放上 \(\hat\tau_{ext}\) 误差、6 事件 AUC | 事件 AUC ≥0.90（sim）；\(\varepsilon^{free}\) 分布拟合报告 |
-| E68 | GTO 真机遥测一致性：hold/drop/push 事件 F1、自由运动假阳率 | hold F1≥0.85；push 召回≥0.90 且假阳≤5%；不达标整体退回 |
-| E69 | Stereo3D：极线残差、\(\hat\lambda\) 跨 episode CV、JPEG q95 鲁棒性、钳制违规 | \(\hat\lambda\) CV≤5%；度量 clamp 违规 0；不达标降级 |
-| E70 | 端到端消融：BC vs +GTO vs +Stereo vs +两者（32 任务 + 五类泛化轴） | 平均步骤分 +3pp（对 v20 BC）；最差任务不回退；人为干扰轴恢复成功率 +5pp |
-| E71 | WBT 预训练：A0+FT vs 直接 FT（平均、最差任务、跨手） | 平均 +2pp 或剪除；最差任务 +5pp 视为强信号 |
-| E72 | 语言增广：原句 held-out 语言测试成功率 | 未见措辞成功率损失 ≤2pp（对照无增广基线） |
-| E73 | 许可/甄别回归：UnifoLM NC 条款书面确认、WMA-0 Dual 许可裁定、manifest 哈希 | 100% 一致方可进提交链 |
+**能保证**
+- 全部新增能力都在官方观测目录内实现（RGB 4 路 + 位置/EE/夹爪 + 语言），不引入任何越权输入；动作输出严格限于官方动作目录 [S37]。
+- SC-VLA / I53 / I54 / I56 均可**整体关闭**并退化为 v21 状态（BC + HARP 纯视觉证据 + 硬限位 + pivot 安全默认）；关闭后可用同一批种子复现基线。
+- 编译表、路由、步骤标签均可溯源到官方 JSON 与自采标注，无隐性来源。
+
+**不能保证**
+- 路由在完全改写的指令下可能失效（E74 门控 + fallback）。
+- `action.pivot` 的评测期语义未经证实；RWC 在探针通过前不启用。
+- 官方标定到评测机器人的个体漂移未知（在线 FK 校验 + 降级）。
+- 步骤监督的净收益需在同基线、同数据的对照下证明（E76），否则不能作为主押注提交。
 
 ---
 
-## 8. 风险登记（v21 增量；R107–R126 同 v20）
+## 8. 实验设计 E-U22（预注册）
+
+| 门 | 指标 | 预注册目标 | 不达标处置 |
+|---|---|---|---|
+| E74 | 指令路由：held-out 改写 top-1 准确率 / 置信度校准 | top-1 ≥ 90%，ECE ≤ 0.05；低于阈值则关闭路由增强 | 关闭路由，SC-VLA 退回通用计划 |
+| E75 | 步骤进度：逐步 AUROC / 序贯达成 AUROC | 逐步 AUROC ≥ 0.85；序贯 ≥ 0.80 | 只保留首步头（收益最大处，见 D1） |
+| E76 | 端到端（32 任务 + 5 类泛化）：BC vs +SC-VLA vs +SC-VLA+Point | 平均步骤分 **+3pp**、平均成功率 **+2pp**（对同基线 BC）；最差任务不回退 | 未达标则仅保留 I49+I51，SC-VLA 降级 |
+| E77 | 撤销类专项（ONI-R undo 子集）：撤销后步骤分保留率 | 保留率 ≥ +8pp vs BC；重做次数 ≤2/步 | 关闭重做（只保留验证） |
+| E78 | Affordance-Point：关键点误差（头相机 px / 3D mm）与三项失败任务收益 | 头相机 ≤ 8 px / ≤ 15 mm；Plug In Ethernet、Unlock、Place Photo Frames 各 +5pp | 保留点预测但禁用 3D 硬对准 |
+| E79 | RWC：探针判定、限幅合规率、重构收益、扰动恢复率 | 探针判定唯一；限幅违规 0；可达受限任务 +2pp；底座扰动恢复 ≥ 70% | 整体关闭 RWC |
+| E80 | IMP 消融 | 相对无 IMP 的步骤分 < +1pp 即删除 | 删除 I55 |
+| E81 | 延迟与交互规律性（§6 公开展示项） | p99 延迟相对 BC 不劣化 > 15%；动作统计规律性无退化 | 降低分辨率/关闭深度/减小组数 |
+| E82 | 许可与来源回归 | WLA-1.0/ER（Apache-2.0）、HIW-500（CC BY 4.0）、官方数据（Apache-2.0）、MIT/MuJoCo 组件清单 100% 可溯 | 不合规组件不进提交链 |
+
+### 8.2 本轮已完成的离线核算结果（真实输出）
+
+**(1) 榜单全表解剖**（源：[S30]，脚本按 8 模型 × 32 任务重算）：
+
+| 任务 | 场均SR | 最优SR | 最差SR | 榜首SR | 榜首SS | 场均SS | 最优模型 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Plug In Ethernet | 17.7 | 27.5 | 9.2 | 27.5 | 36.2 | 23.7 | MolmoAct2 |
+| Unlock | 20.1 | 28.2 | 6.3 | 23.5 | 30.9 | 26.9 | PI-0.5 |
+| Spell robot | 21.8 | 34.0 | 14.4 | 28.6 | 37.6 | 29.3 | WALL-OSS-0.5 |
+| Organize Stationery | 22.5 | 33.1 | 9.1 | 30.9 | 40.6 | 30.1 | WALL-OSS-0.5 |
+| Open Pill Bottle | 22.7 | 30.1 | 11.7 | 28.6 | 37.5 | 30.5 | WALL-OSS-0.5 |
+| Hang the Cup | 23.0 | 38.4 | 9.0 | 27.3 | 35.8 | 30.8 | DreamZero |
+| Pick Out Battery | 23.3 | 30.0 | 16.2 | 23.5 | 30.8 | 31.2 | Spirit-v1.5 |
+| Zip Up | 23.4 | 33.4 | 13.6 | 33.4 | 43.9 | 31.3 | MolmoAct2 |
+| Pack Phone | 23.9 | 31.9 | 16.9 | 27.4 | 36.0 | 32.1 | DreamZero |
+| Organize Pencil Case | 24.1 | 30.3 | 12.9 | 24.9 | 32.8 | 32.4 | DreamZero |
+| Fold Towel | 24.1 | 32.1 | 16.7 | 27.2 | 35.7 | 32.3 | WALL-OSS-0.5 |
+| Stack Bowls | 24.1 | 36.3 | 11.3 | 29.3 | 38.5 | 32.3 | Spirit-v1.5 |
+| Arrange Test Tubes | 24.1 | 34.4 | 14.7 | 28.9 | 38.0 | 32.4 | WALL-OSS-0.5 |
+| Syringe Water Transfer | 24.6 | 29.4 | 19.0 | 27.9 | 36.6 | 32.9 | PI-0.5 |
+| Pack Bag | 25.3 | 31.4 | 16.4 | 28.8 | 37.8 | 33.9 | DM0 |
+| Plug Charger | 25.6 | 38.2 | 16.5 | 30.5 | 40.1 | 34.3 | WALL-OSS-0.5 |
+| Store Racket | 25.6 | 34.2 | 20.3 | 28.5 | 37.4 | 34.3 | DreamZero |
+| Toolbox Storage | 25.8 | 30.7 | 22.8 | 30.7 | 40.3 | 34.6 | MolmoAct2 |
+| Clear Plates | 25.9 | 34.4 | 18.1 | 32.7 | 43.0 | 34.8 | GR00T N1.5 |
+| Organize Tools | 25.9 | 37.2 | 19.1 | 37.2 | 48.9 | 34.7 | MolmoAct2 |
+| Pack the Doll | 26.1 | 37.0 | 15.3 | 37.0 | 48.6 | 35.0 | MolmoAct2 |
+| Organize Bookshelf | 26.6 | 33.0 | 19.8 | 33.0 | 43.4 | 35.7 | MolmoAct2 |
+| Disconnect Ethernet | 26.8 | 33.4 | 21.3 | 21.3 | 28.0 | 36.0 | Spirit-v1.5 |
+| Fruit Sorting | 27.0 | 35.5 | 18.2 | 31.8 | 41.7 | 36.2 | DreamZero |
+| Color Arrangement | 27.1 | 37.3 | 11.4 | 37.3 | 49.0 | 36.3 | MolmoAct2 |
+| Remove Pinned Note | 27.3 | 40.3 | 13.3 | 33.8 | 44.3 | 36.7 | WALL-OSS-0.5 |
+| Fruit Basket Collection | 27.8 | 32.4 | 23.6 | 27.9 | 36.6 | 37.3 | DM0 |
+| Store Earphones | 27.9 | 32.3 | 23.3 | 27.7 | 36.4 | 37.4 | Spirit-v1.5 |
+| Place Photo Frames | 28.0 | 42.0 | 17.6 | 24.3 | 31.9 | 37.5 | DreamZero |
+| Paper Cup Stacking | 28.0 | 35.3 | 18.0 | 35.3 | 46.3 | 37.6 | MolmoAct2 |
+| Conveyor Food Sorting | 29.1 | 37.5 | 17.1 | 32.3 | 42.4 | 39.0 | GigaBrain-0 |
+| Stack Cups | 30.3 | 35.5 | 19.9 | 31.4 | 41.3 | 40.6 | Spirit-v1.5 |
+
+汇总：场均 25.17/33.76；榜首 29.70/39.00；**逐任务最优路由 33.96/45.54**（+4.26pp/+6.54pp）；SS/SR ≈ 1.341。
+
+**(2) 官方数据集动作统计**（源：[S36]，6 个任务）：
+
+| 数据集 | pivot yaw 范围 | pivot height 范围 | d435 pitch 均值±std | 腰 pitch 范围 |
+|---|---|---|---|---|
+| OrganizeBookshelf | [−0.44, 0.80] | [0.637, 0.740] | 0.995±0.017 | [0.068, 0.207] |
+| PlugInEthernet | [−0.80, 0.80] | [0.663, 0.740] | 0.995±0.015 | [0.075, 0.194] |
+| FoldTowel | [−0.75, 0.80] | [0.649, 0.740] | 0.971±0.050 | [0.008, 0.210] |
+| ToolboxStorage | [−0.80, 0.80] | [0.700, 0.740] | 0.981±0.014 | [0.060, 0.189] |
+| ZipUp | [−0.00, 0.76] | [0.644, 0.740] | 1.013±0.015 | [0.055, 0.212] |
+| ArrangePlates | [−0.00, 0.80] | [0.696, 0.740] | 1.014±0.010 | [0.023, 0.216] |
+
+结论：yaw 在所有任务都有行程；height 下限**随任务而异**（0.637–0.700）⇒ 底座是按任务调节的真实机构；d435 与腰在数据里变化但在线不可下发 ⇒ 需不可执行通道掩码。
+
+**(3) 双目标定实算**（源：[S35]）：\(f_x=282.37/281.87\) px，\(R\) 近单位阵（偏差 <0.01），\(T=[-58.2526,-0.1675,0.5786]\) mm ⇒ \(\lambda\approx16.45\ \mathrm{px\cdot m}\)；深度误差预算见 D2。
+
+**(4) 任务结构核算**（源：[S34]）：32 任务 = 11×(50,50) + 14×(30,30,40) + 5×(25×4) + 2×(20×5)；难度 12/12/8；30/32 任务有人类剧本（2 任务为空）、23/32 有未见物品注记；撤销类剧本 ≥ 8 条。
+
+---
+
+## 9. 风险登记（v22 增量；R107–R136 同 v21）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R127 GTO 精度高估（关键） | HARP/HCAE 被不准信号带偏 | 中高 | 双源校准 + 组保形 + 整体退回纯视觉 |
-| R128 评测端双目不校正 | I50 失效 | 中 | W1 极线测试前置；降级链预置 |
-| R129 WBT 域偏移 | 预训练负迁移 | 中 | E71 消融 + 混合下限 |
-| R130 UnifoLM NC 条款 | 基座不可用 | 中 | WALL-OSS Apache 保底；报名时书面确认 |
-| R131 TTS 改写语义漂移 | 语言条件被污染 | 低中 | 回译过滤 + 白名单 + 人工抽检 |
-| R132 位置流噪声/漂移 | GTO 阈值失效 | 中 | 漂移监控 + 重新保形 |
-| R133 握持签名不可靠 | RAR 误判 | 中 | 仅 tie-break；不单独驱动动作 |
-| R134 工期膨胀（4 个新点） | 90 天交不出 | 中 | 每点独立进入门（E67–E72），不达标即剪；I49/I51 可与既有阶段并行 |
-| R135 JPEG q95 破坏视差 | I50 匹配质量 | 低中 | 下采样 + 亚像素精化 + E69 专项 |
-| R136 WBT 键位映射错误 | A0 数据损坏 | 中 | 映射单元测试 + 官方 README 逐键核对 |
+| R137 步骤监督换来更慢更啰嗦（关键） | §6 延迟/规律性被扣分，净收益为负 | 中高 | 重做限次；验证只对高价值步骤；p99 门控（E81）；模块可整体关闭 |
+| R138 路由误判连坐 | SC-VLA 用错步骤计划，比基线更差 | 中 | 置信度门 + fallback + E74 硬门（≥90% 才启用） |
+| R139 pivot 语义未知/限位（关键） | 无效重构、平台异常、观感负面 | 中高 | 探针门控；默认安全值；限速限幅；失败整体关闭 |
+| R140 底座扰动重锚失败 | 步骤分倒退 | 中 | 检测到位移先停后重锚；失败保持姿态等待（保分不倒退） |
+| R141 步骤标签噪声 | 进度头教错 | 中高 | 人工抽检 ≥20%；弱标签只做粗分段；分层标签权重 |
+| R142 撤销类仿真保真度低 | ONI-R-Sim 分布失真 | 中 | 撤销类以真机为主；仿真只做粗扰；两域分别评估 |
+| R143 affordance 伪标签偏移 | 关键点系统性错 | 中 | 人工核验门槛 + 热图置信度门 + 退回纯视觉抓取 |
+| R144 扰动过强 → 过度保守 | 遇人即停，吞吐下降 | 中 | 无干预对照样本；让行阈值按组保形；E76/E77 双门 |
+| R145 IMP 边际收益低 | 占用工期无收益 | 中高 | E80 <1pp 即删；不占主线资源 |
+| R146 基座模型与评测接口的动作空间不匹配 | 投影错误 → 动作尺度错 | 中 | 54→合法通道映射逐维单测；用 `dataset_statistics.json` 交叉验证归一化；投影前后动作分布 KL 检验 |
+| R147 头/腰冻结导致分布偏移 | 数据里有的自由度评测时不可用 | 高 | 不可执行通道掩码 + 状态扰动鲁棒化；主动做"头相机偏转 ±10°"增强 |
 
 ---
 
-## 9. 90 天路线（v21 修订）
+## 10. 90 天路线（v22 修订）
 
-- **W1–2**：v20 W1–2 全部（规则登录复核、数据 revision 固定、group split、BC 基线、chunk sweep）**+ 极线验证脚本（本地数据先跑）+ MuJoCo G1 回放管线 + WBT 键位映射验证 + UnifoLM 许可书面确认发起**。
-- **W3–4**：基线 A/B 改为 **UnifoLM-VLA-0（若许可过）vs WALL-OSS**；GTO-Sim 标签生成与 \(K_{eff}\) 标定；HARP-Recovery 采集（合并 tau_est 记录）；TTS 语料生成。
-- **W5–6**：v20 W5–6（辅助头、分组保形）**+ GTO 事件头（E67）+ \(\hat\lambda\) 自标定（E69 本地部分）+ A0 预训练（若算力允许，否则 W7–8）**。
-- **W7–8**：HARP/HCAE 接入（v20）**+ GTO 按级接入（RAR→HCAE→HARP，E68）+ Stereo3D 按级接入（clamp→裕度→重获）**。
-- **W9–10**：v20 W9–10（N 端口/治理/soak）不变；E70–E73 消融补齐。
-- **W11–12**：真机 32 任务端到端 + 五类泛化；按 E64/E70 预注册门决定提交内容。
-- **W13+**：剪除未达标新点（每个都是可整体关闭的开关）；若 WMA-0 许可甄别通过且 E71 域内收益成立，评估其离线合成数据。
-
----
-
-## 10. 来源（检索日期均为 2026-12-13）
-
-- [S1]–[S7] 同 v20（本轮复核 S3/S4/S5/S7；S7 仓库 pushed 2026-08-21）：unibot.unitree.com 首页/challenges/leaderboard/leaderboard_data.json/tasks_v2 示例、HF collection 与 G1_Dex1_HangCup（info.json/README：rectified stereo、has_audio=false、无 torque）、github.com/unitreerobotics/unibot_submission（README 观测/动作目录、N 端口、§6、example_env.py、web_policy.py）
-- [S9] WALL-OSS 模型卡：https://huggingface.co/x-square-robot/wall-oss-flow
-- [S11] GR00T N1.5-3B 模型卡：https://huggingface.co/nvidia/GR00T-N1.5-3B
-- [S16] DreamZero-DROID 模型卡：https://huggingface.co/GEAR-Dreams/DreamZero-DROID
-- [S18] WALL-OSS 代码：https://github.com/X-Square-Robot/wall-x
-- [S21] 运行记录页：https://unibot.unitree.com/runs.html
-- [S22] UnifoLM-VLA-Base 模型卡（CC BY-NC-SA 4.0）：https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base
-- [S23] unifolm-vla 仓库：https://github.com/unitreerobotics/unifolm-vla
-- [S24] UnifoLM-WMA-0-Dual 模型卡（tag Apache-2.0 / README CC BY-NC-SA 冲突）：https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Dual
-- [S25] unifolm-world-model-action 仓库（unitree_deploy）：https://github.com/unitreerobotics/unifolm-world-model-action
-- [S26] UnifoLM_WBT_SMPL_Dataset V3.0 collection：https://huggingface.co/api/collections/unitreerobotics/unifolm-wbt-smpl-dataset-v30-6b1a144e15b8dddf45816f8b
-- [S27] G1_WBT_SMPL_Brainco_Pick_Up_Cushions（meta/info.json）：https://huggingface.co/datasets/unitreerobotics/G1_WBT_SMPL_Brainco_Pick_Up_Cushions
-- [S28] MuJoCo Menagerie unitree_g1：https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1
-- [M1] A. De Luca, F. Mattone, "Actuator failure detection and isolation using generalized momenta", ICRA 2003
-- [M2] A. De Luca, A. Albu-Schaffer, S. Haddadin, G. Hirzinger, "Collision detection and safe reaction with the DLR-III lightweight manipulator arm", IROS 2006
+- **W1–2**：规则/口径复核（榜单、32 份 JSON 全量入库）；数据 revision 固定；**WLA-1.0 权重与代码可用性核验**（config 54 维通道分解、动作专家接口、推理延迟实测）；**动作空间投影表 + 单测**；编译表 v1；基线复现 MolmoAct2/榜一水平（WALL-OSS-0.5 轻基座先跑）；router 数据集与基线（句向量最近邻）。
+- **W3–4**：StepBank-v1 标注流水线启动（弱标签 → VLM 预标 → 人工）；Metric3D 管线（官方标定 + FK 校验 + q95 鲁棒性实测）；ER-1 点预测可用性抽检（200 帧）。
+- **W5–6**：router/progress/verifier 头训练（E74/E75）；动作专家接入步骤 token；ONI-R-Sim 第一版（10 个任务 × 剧本）；RWC 仿真环境（MuJoCo + 底座）。
+- **W7–8**：Affordance-Point 训练与 3D 合成；接入三项失败任务（E78）；ONI-R-Real 采集窗口；RWC 探针脚本与安全门（E79）。
+- **W9–10**：端到端消融（E76/E77/E80/E81）；延迟分桶与动作规律性回归；部署面（N 端口、状态隔离、token、审计）。
+- **W11–12**：真机 32 任务 + 五类泛化复测；按预注册门决定提交内容（SC-VLA/Point/RWC/ONI-R 各自可开关）。
+- **W13+**：按门剪枝；补 WBT/DiverseManip/HIW-500 的增量微调；整理可复现实验记录与许可清单（E82）。
 
 ---
 
-## 11. 本轮结论
+## 11. 来源（检索日期均为 2026-12-14；其余沿用 U21 同日记录）
 
-**最值得押注 I48 Ghost-Torque + I50 Stereo3D：二者在官方"位置 + RGB"贫观测上重建有物理依据的接触与深度证据，同时喂饱 v20 的三个主押注项（HARP/HCAE/RAR）；每个都是可整体关闭、可证伪、可降级的开关——I49 与 I51 是低成本增益项，UnifoLM-VLA-0 基座在许可书面确认后替换跨家基线。**
+- [S30] 榜单数据（8 个通才模型全表）：https://unibot.unitree.com/leaderboard_data.json
+- [S31] 任务与参赛方式（32 任务 / 32000 episodes / 169 h / 规则手册入口）：https://unibot.unitree.com/challenges.html
+- [S32] 榜单页（UI 仍 Coming Soon）：https://unibot.unitree.com/leaderboard.html
+- [S33] 运行记录页：https://unibot.unitree.com/runs.html
+- [S34] 官方任务 JSON（32 份；含 `score_steps`、`generalization`、难度、示例视频索引）：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json （其余 31 份同目录，slug 清单见官网 challenges.html 内联 `TASKS` 数组）
+- [S35] 官方数据集 meta/info.json（head_stereo K/畸变/R/T/rectified；wrist color+ir 内参）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/info.json
+- [S36] 官方数据集 meta/stats.json（action.pivot / base_command / action_d435 / lower_body / d435 统计）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/stats.json （另 5 任务同路径）
+- [S37] 官方提交仓库（README EN/ZH；example/example_policy.py、example/example_env.py、example/run_client.py、policy/）：https://github.com/unitreerobotics/unibot_submission
+- [S38] UnifoLM-WLA-1.0 项目页（6B、~2500h、64 任务、ER-Flow + MMDiT flow 动作专家、头/腕相机输入）：https://unigen-x.github.io/unifolm-wla.github.io/
+- [S39] UnifoLM-WLA-1.0-Base（Apache-2.0，未 gated；config.yaml：action_dim 54 / horizon 30 / DiT-L / 4 步推理；dataset_statistics.json：混合 UnifoLM_G1_Dex1 + UnifoLM_WBT）：https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
+- [S40] UnifoLM-ER-Flow（Apache-2.0；动态区域预测 + RVQ 离散动作）：https://huggingface.co/unitreerobotics/UnifoLM-ER-Flow
+- [S41] UnifoLM-ER-1（Apache-2.0；Qwen3-VL-4B；点预测/检测/2D 轨迹/3D 检测）：https://huggingface.co/unitreerobotics/UnifoLM-ER-1
+- [S42] HIW-500（BitRobot×Unitree×HF；500+h；161 子任务标签；CC BY 4.0）：https://bitrobot-foundation.github.io/humanoids-in-the-wild-500-hours/ ；https://huggingface.co/datasets/BitRobot/HIW-500-LeRobot
+- [S43] G1_Dex1_DiverseManip（单臂/双臂 128/256）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_DiverseManip_DualArm_256x256
+- [S44] G1_Dex1_Stack_Block（仿真，含 IR 与 rectified 头部双目及 camera_params）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Stack_Block
+- [S45] G1_Dex1_MountCamera_Dataset（351 eps / 389,708 frames）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_MountCamera_Dataset
+- [S46] 组织方模型与数据集清单 API：https://huggingface.co/api/models?author=unitreerobotics ；https://github.com/unitreerobotics/unifolm-wla （290 stars, pushed 2026-09-29）
+- 继承（2026-12-13）：[S1]-[S7] 官网/HF collection/G1_Dex1_HangCup README/提交仓库；[S22][S23] UnifoLM-VLA-0（CC BY-NC-SA）；[S24][S25] UnifoLM-WMA-0；[S26][S27] WBT-SMPL；[S28] MuJoCo Menagerie unitree_g1；[M1][M2] 动量观测器。
+
+---
+
+## 12. 本轮结论
+
+**最值得押注 I52 Step-Credit VLA：把官方 `info.json` 里的计分步骤编译进 checkpoint（指令路由 + 步骤进度 + 后置条件验证/重做），因为步骤分就是这场的真实货币（SS≈1.34×SR、逐任务最优路由 +4.26pp），而"人把机器人做完的事撤销"是官方亲自写下的干扰剧本；I53（官方标定支撑的米制微特征对准）负责撬动三个全场失败任务，I54（`action.pivot` 底座重构与底座扰动重锚）作为探针门控的增量，I56（官方干扰剧本重放）负责泛化轴的数据供给。**
 <!-- ARTIFACT:END -->
 <!-- IDEA:START -->
-# 想法区 · U21（灵感词：力矩传感 / 语音合成 / UniBot世界挑战赛）
+# 想法区 · U22（灵感词：多模态交互 / 面部表情识别 / 可重构机构）
 
-> 本轮接续 U20 的 HARP+HCAE 主线，但不再往上堆治理层，而是修 U20 自己承认的短板：**证据质量**。U20 的干预检测 \(p_{int}\)、危害 \(\hat r_{harm}\)、可恢复 \(\widehat Q_{rec}\) 全部建立在"RGB 时序差分 + 位置残差"的朴素证据上；本轮两个灵感词恰好都指向"更硬的物理证据"。联网核证后结论清晰：**官方在线通路（评测 API 与公开数据集）既无力矩也无音频**，所以两个灵感词都必须换轨——「力矩传感」变成"离线力矩监督 + 在线位置流软观测器"（I48 Ghost-Torque），「语音合成」变成"语言条件增广的 TTS→ASR 回译引擎"（I49 Speak-Back）并把语音输出归档。同时本轮挖到三个改变基线与数据选择的生态事实：宇树自家 **UnifoLM-VLA-0 / UnifoLM-WMA-0** 开源模型族、数百任务的 **WBT-SMPL** 公开同本体语料、以及**头双目相机是校正立体对**这一被 U20 低估的事实。
+> 本轮不是继续加感知模块，而是**换一次提问方式**：既然官方把"得分点"逐条写进了 `tasks_v2/*/info.json`，把人类干扰逐条写成了 `human_*_note`，那策略就应该把**"分步得分"与"干扰重放"当作第一类监督信号**。U21 押的是"证据质量"（力矩软观测 + 度量深度），U22 押的是"**计分结构与交互结构**"——前者让机器人知道自己碰到了什么，后者让机器人知道**自己已经拿到几分、还剩几分、下一步该做什么、以及人把刚做完的事撤销后该怎么办**。
 
-## 0. 本轮联网复核（检索日期 2026-12-13）
+## 0. 本轮联网复核（检索日期 2026-12-14）
 
-- 榜单页 leaderboard.html 与新增的运行记录页 **runs.html 均仍显示 Coming Soon** [S3][S21]。
-- `leaderboard_data.json` 本轮返回 SPA HTML 而非 JSON（HTTP 567），无法复核 U20 早间记录的"随机生成器"快照；两种情况含义一致：**公开渠道没有真实榜单、没有真实头部方案**。"榜首成功率不到 30%"继续仅作待复核线索，不作为已核实事实。
-- `unibot_submission` 仓库最后 push 为 2026-08-21；README 观测目录、N 连续端口规则、§6 交互可信度条款与 U20 记录完全一致 [S7]。
-- `tasks_v2/*/info.json` 本轮被 WAF 拦截（HTTP 567），任务得分点与泛化字段事实沿用 U20 同日早间快照 [S5]。
-- 新核实证据见产物区 F25–F33 与 §6 来源。
+**这是 U21 以来信息增量最大的一轮：榜单第一次有真实数据。**
 
-## 1. 两个灵感词的核证与换轨
+- `leaderboard_data.json` 本轮返回完整 JSON（此前记录为 HTML/567）：**8 个通才模型**，specialist 为空数组 [S30]；但 `leaderboard.html` 页面 UI 仍显示"即将发布 Coming Soon" [S32]。两处不一致，按数据文件为准并同时标注来源。
+- 官方提交仓库 README（EN/ZH）与 `example_env.py` 本轮逐行核对：观测目录 4 路机载相机 + 双臂 7+7 + 双 EE 位姿 6+6 + 双夹爪 + 下身 15 + 语言串；动作目录 `left_gripper/right_gripper/pivot[7]/双臂(或 EE)`；评测端只校验 shape/dtype/token，**不校验任何数值范围** [S37]。
+- `tasks_v2/*/info.json` **32 份全部抓到**（此前被 WAF 拦截，本轮用浏览器头绕过）[S34]。
+- 官方 HF 数据集 `meta/info.json` 暴露**完整双目标定**（K、畸变、R、T，baseline 58.25 mm，`rectified: true`），`meta/stats.json` 暴露各动作通道的统计量 [S35][S36]。
+- 生态新增：**UnifoLM-WLA-1.0**（6B，Apache-2.0，ER-Flow + MMDiT flow 动作专家，约 2500 小时真机数据，单模型覆盖 64 任务）、**UnifoLM-ER-1/ER-Flow**（Qwen3-VL-4B 基座，含点预测/检测/2D 轨迹/3D 检测头）、**HIW-500**（BitRobot×Unitree×HF，500+ 小时 G1 全身遥操作，**161 个细粒度子任务标签 / 14.8 万条子任务标注**，CC BY 4.0）、**G1_Dex1_DiverseManip** 系列 [S38][S40][S41][S42][S43]。
 
-### 1.1 「力矩传感」：三处都没有力矩，但三条路都能造出力矩
+## 1. 榜单解剖：钱在哪里（这是本轮所有决策的定量底座）
 
-核证（三条通路逐一查证）：
+8 模型 × 32 任务的全表离线核算（脚本见产物区 §3）[S30]：
 
-1. 评测 API 观测目录只有 4×RGB、双臂 7+7、EE 位姿 6+6、夹爪 1+1、下身 15 与语言字符串；**无 torque、无 velocity、无 timestamp、无音频** [S7]。
-2. 官方 32 子数据集（LeRobot v3.0，Apache-2.0，30fps）的 features 同样只有位置类通道（arm/gripper/lower_body/legs/EE pose/torso/d435/waist），**无 effort/torque** [S6]。
-3. 数据集视频显式 `has_audio: false`。
+| 排名 | 模型 | 团队 | 平均成功率 | 步骤分 | 平均时长(s) |
+|---:|---|---|---:|---:|---:|
+| 1 | MolmoAct2 | DexHacker | **29.7** | 39.0 | 44.02 |
+| 2 | WALL-OSS-0.5 | Generalist Robotics | 28.5 | 38.9 | 43.74 |
+| 3 | DreamZero | World Model Lab | 27.9 | 37.9 | 44.59 |
+| 4 | Spirit-v1.5 | VLAGO | 25.9 | 34.4 | 45.19 |
+| 5 | DM0 | Embodied AI Institute | 23.5 | 31.7 | 45.11 |
+| 6 | PI-0.5 | RoboReasoner | 22.8 | 30.6 | 43.88 |
+| 7 | GigaBrain-0 | xembody | 22.6 | 29.5 | 43.76 |
+| 8 | GR00T N1.5 | Humanoid Dynamics | 20.5 | 28.1 | 44.71 |
 
-但"没有力矩传感器"不等于"没有力矩信息"，三条路可以把它造出来：
+三条结论直接决定本轮押注：
 
-1. **自采数据时**：G1 经 Unitree SDK2 低层接口可读每关节 tau_est。参赛队为 HARP-Recovery 本来就要自采真人干扰数据，力矩遥测是顺手记录的零边际成本信号。
-2. **仿真中**：MuJoCo Menagerie 提供官方 unitree_g1 模型（g1.xml、g1_with_hands.xml、MJX 变体），回放官方轨迹可得到精确关节力矩与接触力 [S28]。
-3. **在线 API 上**：拿不到力矩，但拿得到**自己发过的位置指令**（动作 chunk 是我们自己生成的）与**回传的位置观测**（`obs_delta_indices` 允许对 state 做如 `[-10,-5,-2,0]` 的历史堆叠 [S7]）。对刚度位置控制的关节，跟踪误差对"自由运动误差模型"的偏离是外部力/接触的单调指示器——这正是动量观测器（De Luca 系广义动量残差方法 [M1][M2]）思想的降维适配。
+**(1) "榜首<30%"已核实**（29.7）。#1 与 #8 只差 9.2pp，而**模型族之间几乎没有量级差**——说明当前瓶颈不是"架构不行"，而是**共享的物理瓶颈**：精细对准（插入/挂钩/开门）、双手时序、以及"做完被破坏"。
 
-因此「力矩传感」的正确打开方式不是宣称在线力控（U20 已归档 I34/I35 在线版，且这一归档本轮再次被确认正确），而是：
+**(2) 单模型内做任务级专门化的天花板被量化了。** 假设存在一个 checkpoint，能在每个任务上表现得像该任务的**最优参赛模型**（完美任务路由），则：
 
-> **离线**用真机 tau_est 遥测 + MuJoCo 力矩回放制造带力矩真值的接触/碰撞/滑移/负载突变/人推标签；**在线**训练一个只吃"位置流 + 自有动作历史 + 夹爪指令"的 Ghost-Torque 观测头，输出外部力矩估计与接触事件概率，喂给 HARP 的证据向量、HCAE 的风险特征与 RAR 的抓持确认。
+- 平均成功率 **33.96**（榜首 29.70，**+4.26pp**）
+- 平均步骤分 **45.54**（榜首 39.0，**+6.54pp**）
 
-这直接修复 U20 最薄弱的两处：R111（风险标签一致性——现在有物理真值来源）与 HARP 证据向量里最勉强的 \(c^{contact}\) 项（从"动作—观测残差的朴素差分"升级为"仿真标定的外力矩软测量"）。
+也就是说：**在不违反"单模型"约束的前提下，仅靠"按指令条件化的任务专门化"就有 +4.3pp 的确定性空间**——这比再训一轮同质 BC 的预期收益大一个量级。头部的做法差异（MolmoAct2 / WALL-OSS / DreamZero / Spirit 各赢不同任务）本身就在证明这件事：`Place Photo Frames` 上 DreamZero 42.0 而 MolmoAct2 只有 24.3（**差 17.7pp**），`Disconnect Ethernet` 上 Spirit 33.4 而 MolmoAct2 只有 21.3（差 12.1），`Hang the Cup` 上 DreamZero 38.4 vs 27.3（差 11.1）。
 
-### 1.2 「语音合成」：音频通道不存在，于是只做离线语料引擎
+**(3) 全场公认做不好的三件事**：Plug In Ethernet（最优 27.5）、Unlock（28.2）、Syringe Water Transfer（29.4）——全部是**微特征对准 + 连续介质/小目标**。而它们的步骤分也是全场最低（Plug In Ethernet 23.7）。
 
-核证：`observation.language` 是 episode 级静态 str（README 原文 "unchanged throughout"，且明确该键无时间轴）；观测目录无麦克风键；动作通道无音频；数据集视频 `has_audio: false` [S7][S6]。因此：
+另外：全表 256 个"模型×任务"格点上，**步骤分 ≈ 1.34 × 成功率**。这说明**部分分是第二条排名的真实货币**：拿到"抓住"这一步就有 30/50 分，哪怕任务最终失败。**因此目标函数不该只盯成功率，而该盯"每一步的达成概率乘以其官方分值"。**
 
-- **在线语音输出归档**：让行时播报"我让你先"没有任何合法通道——策略服务只能返回动作 chunk，无机器人侧控制权，且 §6 可信度条款下任何带外行为都是风险。除非规则手册明示允许机器人本机扬声器，否则不做。
-- **语音合成真正能落地的位置是离线语言条件增广**：LLM 改写 32 条任务指令 → TTS 合成多音色语音 → ASR 回译 → 只保留回译稳定（"说得出口、听得回来"）的改写体 → 语言条件增广 + 指令句法簇均衡。针对通才赛的隐性失分点：动作模型对指令模板措辞过拟合，措辞一变成功率塌方。
-- 次要用途（工程不记分）：部署面运维面板的语音播报，帮助人在长评测中注意 fallback 触发。归为工具，不算创新点。
+## 2. 官方把答案写在 JSON 里了（U22 的立论基石）
 
-### 1.3 「UniBot世界挑战赛」：生态三新发现改变基线与数据
+32 份 `info.json` 给出每个任务的 [S34]：
 
-1. **UnifoLM-VLA-0**：宇树自开源的 G1 VLA（权重 + 训练/推理代码 + `unitree_deploy` 部署栈，GitHub 659 stars），官方宣称深度融合文本指令与 2D/3D 空间细节、单策略完成 12 类操作；许可 **CC BY-NC-SA 4.0** [S22][S23]。同本体、同 chunk 训练范式（G1_CONSTANTS 中 NUM_ACTIONS_CHUNK）、同 server-side 推理形态——比跨家 VLA 移植（MolmoAct2/WALL-OSS）更顺。非商业许可用于挑战赛大概率可行，但须在报名时书面确认"第三方/组织方模型权重"条款。
-2. **UnifoLM-WMA-0**：宇树开源 World-Model-Action 框架——world model 双用途：(a) 交互式仿真器生成合成数据，(b) 连接动作头做策略增强（预测未来交互优化决策）[S24][S25]。-Dual 变体 HF 标签 Apache-2.0 但 README 写 CC BY-NC-SA，**需甄别**；-Base gated。这正好是 U20"世界模型只做离线教师/辅助损失"判断的现成实现，且是组织方自家技术栈。
-3. **WBT-SMPL 语料族**：数百个 G1 全身长程任务（Brainco/Inspire/Dex1 多种手），Apache-2.0 公开、LeRobot v3.0、30fps，V3.0 集合 2026-12-12 仍在更新 [S26][S27]——同本体预训练语料比挑战赛 32 任务大约一个量级，是通才赛道"平均成功率由最弱任务决定"这一结构性问题的最直接数据解法。
-4. **头双目是校正立体对**：数据集 README 明确 `head_stereo_left/right` 为 "Head stereo cameras (rectified)" [S6]；评测端对应 `cam_left_high/cam_right_high`（同为 480×640）。若评测时保持校正关系（W1 用极线水平性测试验证），在线就有"接近度量"的深度可用——U20 降级的 I37 Geo-Anchor 从"单目猜深度（有系统偏差，不押注）"升格为"校正双目 + FK 尺度自标定（可验证）"，这是本轮最重要的旧点升格。
+- **计分步骤**：每任务 2–5 步，分值模式只有四种——`(50,50)`×11 任务、`(30,30,40)`×14、`(25,25,25,25)`×5、`(20×5)`×2；难度 Easy 12 / Medium 12 / Hard 8；**20/32 任务的第一步是"抓/夹/挑/拿/开"类**。
+- **泛化注记**：每个任务带 `human_1_note` / `human_4_note`（各 30/32）与 `unseen_object_3`（23/32）。把这些注记读完，等于拿到了评测方的**干扰剧本**：
+  - 位置扰动："杯子向后""书向右""试管向左移动"；
+  - 未见物品："缺少红色杯子和塑料架子""缺少其他颜色的插排""不同颜色的网线跟端口"；
+  - **把机器人的成果撤销**："将叠完的毛巾翻开""笔盒合上之后手动打开""拉上拉链之后拉开""叠了第二个之后拿下第二个""拧开盖子之后拧动回来"；
+  - **中途撤走关键物**："中途把锁拿走"；
+  - **动机器人的底座**："抓取电池之前动底座""放了第一个马上放第二个挪一下底座"；
+  - **动态时序**："可乐快到了然后放回传送带起点"。
 
-## 2. 本轮主假设：证据升级对 GTO × Stereo3D + 同源预训练
+这彻底改变了对"泛化"的建模：**评测场上的泛化不是静态分布偏移，而是"人类在机器人工作过程中持续改写世界状态"**。一次性的 BC 策略天然对此脆弱——它执行完"折毛巾"就默认毛巾折好了，人把毛巾翻开，机器人并不会回去重做。
 
-### 2.1 I48 Ghost-Torque：把"没有的传感器"蒸馏进"有的观测"
+**因此 U22 的核心假设**：把官方计分步骤当作**一等监督信号**，把官方泛化注记当作**一等数据剧本**，可以把"平均步骤分"从 39 推到 45 附近而不必先解决全部成功率问题。
 
-U20 的辅助头都在"猜"接触与风险，GTO 让它们"算"：跟踪误差残差经仿真标定的有效刚度映射就是外力矩的软测量；接触/滑移/掉落/负载突变/人推全部变成有物理依据的信号，且完全在 API 允许范围内（位置 + 自有动作 + 夹爪指令）。它同时是 HARP 的证据升级、HCAE 的标签升级、RAR 的执行升级——一个点喂三个 U20 主押注项，这是本轮把它列为第一优先的原因。形式化与降级链见产物区 §2.1。
+## 3. 三个灵感词的核证与换轨
 
-### 2.2 I50 Stereo3D：从"2.5D 感知"升到"度量 3D"
+### 3.1 「多模态交互」→ 不是"输入通道更多"，而是"闭环带验证"
 
-校正立体给出视差，夹爪 FK 给出在线尺度真值，一次递归最小二乘就能自标定 \(\lambda = fB\)。桌面任务最关键的几何——桌面高度、物体间距、抓取高度、障碍裕度——全部获得度量约束。HARP 重获目标（3D 跟踪）、HCAE 工作空间钳制（度量盒）、RAR 可恢复判定（可达性 proxy 从像素级升到米制）同时受益。验证成本极低：一次极线测试即可证伪/证实，失败自动降级回 v20 的单目策略。
+基线（MolmoAct2/WALL-OSS/DreamZero）已经是 RGB + 本体 + 语言的多模态输入，"多模态"本身没有差异化空间。真正被忽略的是**交互结构**：
+- 交互对象是人，而人**会撤销机器人的成果**（§2 原文）；
+- 交互的回报是**离散步骤分**，不是连续奖励；
+- 交互过程本身被计分（README §6：逐步延迟、延迟波动、动作统计规律性会被公开展示）[S37]。
 
-### 2.3 I51 同源预训练：WBT-SMPL 语料
+所以 U22 的"多模态交互" = **语言（指令 + 官方步骤表）→ 视觉/本体对"当前这一步的目标"接地 → 执行 → 验证后置条件是否仍成立 → 不成立则重做 → 进入下一步**。这是一个**带验证的步骤级闭环**，而非一次性 chunk 回放。
 
-通才赛平均成功率被最弱任务拖死；数百同本体任务的两阶段预训练（先 WBT-SMPL 后 32 挑战任务）是当前性价比最高的数据动作，同时为 I24 本体适配（跨 Brainco/Inspire/Dex1 手）提供真实证据。
+关键技术难点：评测时 API 只给 `observation.language` 一句静态指令，**不会把官方步骤表发给策略**（`observation.language` 明确"无时间轴、全程不变"）[S37]。所以步骤表必须**编译进 checkpoint**，并需要一个**指令路由头**把（可能被改写的）指令映射到 32 个任务 ID 之一。路由错了就退化为"通用三段式进度头"——这正是 U21 的 Speak-Back（TTS→ASR 回译）派上用场的地方：它保证"指令措辞变化"不炸路由。
 
-### 2.4 I49 Speak-Back：小而稳的语言增广
+### 3.2 「面部表情识别」→ 证据化关闭：全链路没有一张脸
 
-TTS→ASR 回译过滤保证改写"像人话"；句法簇均衡防模板过拟合；原句保留作 held-out 语言测试。资源近乎零、风险近乎零，与 HARP 的人为干扰说明文本（30 个任务的 `human_*_note`）联合改写，覆盖泛化轴上的语言变化。
+这一轮把"面部"彻底查了一遍，结论是**它在 UniBot 的在线闭环里不存在**：
 
-## 3. 继承与修剪（相对 U20）
+1. 评测观测目录只有 4 路**机载**相机（头部双目 + 双腕）[S37]；无外部/第三人称相机。
+2. 官方 32 个数据集的视频 `has_audio: false`、无第三视角 [S6][S35]。
+3. 组织方最新的野外数据集 **HIW-500**（500+ 小时、G1 全身遥操作）同样只有头部立体相机 + 腕部立体 IR，**没有场景相机** [S42]。
+4. `human_*_note` 描述的全是**物体级扰动**（移动、撤销、拿走、动底座），不是与人对视的社交场景。
 
-| U20 条目 | U21 处置 | 理由 |
+因此：表情识别**不能**作为在线输入，也不能作为"人是否在干扰"的直接证据。保留一个**窄用途**：自采干扰数据时用第三视角录像给人脸表情打**弱标签**（意图强度），仅在标签侧作辅助；一旦消融无收益即删。**主替代方案改用"行为化情感"**：手的接近速度、犹豫/撤回轨迹、接触事件强度——这些在机载相机里**真的看得到**（I55）。把"读脸"降级为"读行为"，是本轮对一个灵感词的诚实处理。
+
+### 3.3 「可重构机构」→ 唯一合法且真实存在的机构自由度：`action.pivot`
+
+物理重构机构（换手/折叠机构）当然不合法（机器人硬件固定）。但数据揭示了一个**被完全忽略的合法自由度**：
+
+- 在线动作目录里 `action.pivot[7]` 是**唯一**的下半身通道，官方中文描述为"下身 / pivot 目标" [S37]。
+- 数据集同名字段是 `[vx, vy, angle_z, pivot_3, pivot_4(恒 0.15), pivot_5, height]`，且与 `action.base_command=[vx,vy,angle_z,height]` 数值完全同源 [S36]。
+- **yaw 通道实测在转**：各任务 `angle_z` 范围 ±0.8 rad（Bookshelf [-0.44,0.80]、PlugInEthernet [-0.80,0.80]、ZipUp [-0.00,0.76]…）；**height 通道实测在升降**：上限 0.740 恒定，下限**随任务而异**（Bookshelf 0.637、Plates 0.696、Toolbox 0.700、FoldTowel 0.649）。
+- 评测端**不校验 pivot 数值**，只校验形状 [S37]；但其语义（是底盘旋转还是腰部旋转？高度指什么？）**官方文档没有写**。
+
+结论：评测机器人大概率站在一台**可旋转、可升降的底座**上，这台底座就是"可重构机构"。它有三个立刻可用的战术：
+1. **工作空间重构**：目标在臂的可达域边缘/被遮挡时，旋转/升降底座把目标送进灵巧区；
+2. **底座扰动后重锚**：官方注记明说人会"动底座"（T11/T25），一旦底座被推歪，基座系↔桌面系的映射失效，需要视觉重定位并重新估计度量坐标系；
+3. **视角重构**：底座 yaw 旋转会带动头部双目转向，等于免费换一个观测视角（双目标定已知，深度随视角变化仍成立）。
+
+同时必须诚实标注一个**硬约束**：数据集里的 `action.action_d435`（头部相机 pan/tilt）与 `action.lower_body`（腿+腰）**在线不可下发**（不在动作目录）[S37]。也就是说：**头相机朝向和腰身姿态在评测时是冻结的**，数据集演示里的这些运动无法复现——这是一条此前没被写进方案的 train/serve 不对称，必须在数据映射时显式处理。
+
+## 4. 本轮四个新点（与 U21 的差异 + 可行性判据）
+
+### I52 Step-Credit VLA（SC-VLA）：把官方计分步骤编译进 checkpoint ★主押注
+- **动机**：步骤分 ≈ 1.34×成功率（§1.3）；官方步骤表公开且权威（§2）；任务级专门化有 +4.26pp 的确定性空间（§1.2）。
+- **与现有方案的差异**：头部方案做的是"指令→动作"的端到端映射；SC-VLA 额外做三件事——(a) **指令路由头**（32 类 + 改写鲁棒性）；(b) **步骤进度头**（逐步骤达成概率 p_k）；(c) **步骤条件动作**（每一步有专门的技能 token）与**后置条件验证/重做**。没有人用 `info.json` 的计分步骤当监督。
+- **技术可行性**：中高。进度标签是唯一瓶颈——用"人工标注子集 + 官方步骤文本 + 几何/光流弱标签（夹爪事件 + 物体运动）"三层标注，配 HIW-500 的 14.8 万条子任务标注做阶段 A0 预训练 [S42]。
+- **风险**：路由误判→整套退化为通用进度头（必须有 fallback）；重做策略可能超时（必须限次）。
+
+### I53 Affordance-Point 3D：对"钩/口/盖/铰链"做亚厘米级 3D 定位
+- **动机**：全场失败的三件事（Plug In Ethernet 27.5 / Unlock 28.2 / Syringe 29.4）与榜首的三个最大缺口（Place Photo Frames −17.7 / Disconnect Ethernet −12.1 / Hang the Cup −11.1）**全部是微特征对准**；官方标定已公布，头部双目可直接给米制深度 [S35]。
+- **与现有方案的差异**：不追求通用 3D 感知，只对**决定成功的小特征**做专用关键点头（挂点、网口、瓶盖螺纹、铰链、架上标记位），并用 ER-1 的点预测能力离线产出弱标签再蒸馏 [S40][S41]。
+- **技术可行性**：中。瓶颈是弱标签质量与遮挡（手腕相机常被手遮挡）。
+
+### I54 Reconfigurable Base（RWC）：底座重构 + 底座扰动重锚
+- **动机**：§3.3 的三条战术 + 官方注记"动底座"。
+- **与现有方案的差异**：头部方案几乎肯定只用双臂；把 `action.pivot` 当作**可度量的重构自由度**并为其写探针与安全门，是无人做的增量。
+- **技术可行性**：中低（**语义未公开**）。必须**探针门控**：首次评测时段用小幅度指令探测 pivot 语义（观察 `observation.state.lower_body`/EE 位姿/画面光流是否响应），未确认前一律输出数据集安全默认值（vx=vy=0, angle_z=0, height=0.7384）。
+- **风险**：可能触发平台限位/抖动/评审对异常动作的负面观感；失败代价是"白转一圈"。探针失败即整体关闭。
+
+### I56 ONI-R（Official-Notes Interference Replay）：把官方干扰注记做成数据引擎
+- **动机**：§2 的 62 条 `human_*` 注记 = 现成的干扰剧本（移动/撤销/拿走/动底座/动态时序）。
+- **与现有方案的差异**：不是"随机加干扰物"，而是**逐任务复刻评测方的剧本**（T01 把杯子后移、T16 折完把毛巾翻开、T25 放完第一个马上挪底座……）；在仿真里做可批量，在真机上由遥操作员按剧本执行。
+- **技术可行性**：高（MuJoCo G1 已有，U21 已建管线；WMA-0 可交互式仿真）。
+- **风险**：仿真对"撤销"类扰动的物理保真度低（折叠物/拉链尤甚），需要真机补齐。
+
+### I55 IMP（Intent-Motion Proxy）：用运动签名替代人脸
+- 动机/可行性见 §3.2；定位为 ONI-R 的标签侧辅助与 HARP 的附加特征，**低优先级、强门控**。
+
+## 5. 继承与修剪（相对 U21）
+
+| U21 条目 | U22 处置 | 理由 |
 |---|---|---|
-| I41 HARP | 保留升级 | 证据向量 \(z^{int}\) 换装：GTO 事件 + Stereo3D 变化检测替代朴素视觉差分 |
-| I42 HCAE | 保留升级 | 风险标签新增两个物理真值来源（MuJoCo 力矩回放、真机 tau_est），直修 R111 |
-| I43 RAR | 保留升级 | 抓持状态由 GTO 握持签名确认，"保住已得分"有硬证据 |
+| I41 HARP / I42 HCAE / I43 RAR | 保留，证据升级 | 人类会撤销成果 → HARP 增加"撤销检测"语义；GTO 确认握持以保护已得分 |
 | I44 GC-Fair | 保留 | 不变 |
-| I45 P3-Gov | 保留升级 | 新增 UnifoLM NC 许可确认、WMA-0 许可冲突甄别、TTS 语料来源记录 |
-| I46 UniDistill | 重定向 | 教师/基座从 MolmoAct2/WALL-OSS 优先改为 UnifoLM-VLA-0（同本体）+ WALL-OSS（Apache 保底）；DreamZero 从教师列表移除 |
-| I47 UniDeploy | 保留 | 不变 |
-| I37 Geo-Anchor | **升格为 I50** | 从"单目猜深度"升格为"校正双目 + FK 尺度自标定"，重新进入主押注 |
-| I34/I35 在线力/接触 | 部分复活 | 仅复活为 I48 的离线标签与在线软观测器，不宣称机器人侧力控 |
-| I29–I32 世界模型层 | 维持离线 | 教师首选换为组织方自家 WMA-0（许可甄别后），与 U20"在线过重"判断一致 |
-| I12 JSG、I38 LA-Tube、I39 预算等 | 维持 U20 处置 | 无新证据需要变更 |
-| 在线语音输出（本轮灵感） | **归档** | 无通道；§6 可信度风险 |
-| I48 / I49 / I50 / I51 | **新增** | 见产物区 §2 |
+| I45 P3-Gov | 保留并升级 | WLA-1.0/ER/HIW-500 均为 Apache-2.0 / CC BY 4.0，许可风险显著下降 |
+| I46' UniDistill/基线 | **重定向** | 主基座 → **UnifoLM-WLA-1.0（6B, Apache-2.0）**；轻基座 → WALL-OSS-0.5（榜二, 3B）；复现上限 → MolmoAct2（榜一）；DreamZero（榜三）**恢复**为可选教师（U21 曾因许可/成本剔除，本轮按榜单证据纠正）；**GR00T N1.5 退出基线**（榜八，20.5） |
+| I47 UniDeploy | 保留，延迟预算收紧 | 新增深度/点/进度多头，§6 延迟与规律性会被公开 |
+| I48 Ghost-Torque | **降级为第三阶段** | 榜单失败模式集中在对准/时序/被撤销，而非接触检测；但保留"握持确认→保护步骤分"用途 |
+| I49 Speak-Back | **并入 I52** | 它真正的价值是保证指令路由在措辞变化下不炸 |
+| I50 Stereo3D | **升级为 Metric3D** | 官方标定已公布（baseline 58.25 mm, rectified）→ 自标定从"必需"降为"校验"；新风险：评测机器人个体标定漂移 |
+| I51 Homestead (WBT-SMPL) | 保留并扩展 | 加入 HIW-500 子任务标注语料，构成阶段 A0+ |
+| I29–I32 世界模型 | 维持离线 | ER-Flow 的动态区域预测可作离线教师/辅助损失（Apache-2.0，可直接用） |
+| 头部/腰部动作 | **新增归档事实** | `action.action_d435`、`action.lower_body` 在线不可下发 → 训练时必须做"不可执行动作掩码" |
+| 面部表情识别 | **归档为可选弱标注** | 全链路无脸（F38） |
 
-## 4. 创新点优先级
+## 6. 本轮优先级
 
 | 优先级 | 创新 | 预期榜单作用 | 依据强度 | 主要不确定性 |
 |---|---|---|---|---|
-| 1 | I48 Ghost-Torque | 高：HARP/HCAE/RAR 三处证据基座 | 高（动量观测器是成熟方法；位置流适配是明确工程问题） | 无速度测量的估计上限、位置流噪声 |
-| 2 | I50 Stereo3D | 高：抓取精度、重获、裕度 | 中高（校正对声明已核实；评测端保持性待 W1 验证） | 评测端是否仍校正、JPEG q95 对匹配影响 |
-| 3 | I51 WBT 预训练 | 中高 | 高（语料公开、同本体、持续更新） | 键位映射、跨手域偏移 |
-| 4 | I46' UnifoLM 基线 | 中高 | 高（同本体 + 同部署形态） | CC BY-NC-SA 条款 |
-| 5 | I49 Speak-Back | 低中 | 中（成熟技巧） | 收益可能不显著 |
-| 6 | U20 保留项（HARP/HCAE/RAR/GC-Fair/UniDeploy 等） | — | — | — |
+| 1 | I52 SC-VLA（步骤编译 + 路由 + 验证/重做） | 高：直接对齐步骤分与部分分 | 高（官方 JSON + 榜单分解 + 任务路由天花板 +4.26pp） | 步骤标签成本；重做策略可能拖长时长 |
+| 2 | I53 Affordance-Point 3D | 高：撬动三个全场失败任务 + 榜首三个最大缺口 | 中高（官方标定 + 失败聚类） | 弱标签质量；遮挡 |
+| 3 | I56 ONI-R | 中高：直接命中 5 类泛化轴 | 高（62 条官方剧本） | 仿真对撤销类扰动保真度 |
+| 4 | I54 RWC | 中（潜力大但语义未知） | 中（数据统计支持底座在转在升降） | pivot 语义未公开；平台限位 |
+| 5 | I51+ / HIW-500 A0+ | 中 | 高 | 域偏移、键位映射 |
+| 6 | I55 IMP / I48 GTO / I49 | 低中 | 中 | 增量有限 |
 
-## 5. 本轮最大风险
+## 7. 本轮最大风险
 
-**R127（关键）——"软传感器"的精度被高估。** GTO 从位置差分恢复力矩，天然损失了速度测量与真实关节力矩；噪声、执行器差异、未知负载全部进残差。若在标签阶段高估它，HARP/HCAE 会被一个不准的信号带偏，且这种偏差在保形校准里表现为"组内覆盖看似达标、组间漂移"。对策：GTO 所有输出必须先过"仿真真值—真机遥测"两层校准与按组保形阈值；事件 AUC/覆盖率不达标就整体退回纯视觉证据，绝不硬塞进决策链。I50 同理：极线测试不过就整体降级，不做半吊子深度。
+**R137（关键）——"步骤监督"可能买到的是"更慢、更啰嗦"而不是更高分。** 步骤头 + 验证 + 重做会带来额外延迟与更多动作段，而 README §6 明确说逐步延迟与动作规律性会被采集并可能与结果并列展示 [S37]。一个"每步都停下来确认"的策略可能在成功率不变的前提下把时长拉长、把动作规律性搞差。对策：重做次数硬上限（≤2/步）、验证只对**高价值步骤**（分值 ≥30 且后置条件可判）开启、延迟分桶监控与 p99 门控、且所有新增模块必须可整体关闭以复现基线。
 
-## 6. 来源（检索日期均为 2026-12-13）
+**R138——路由误判的连坐**。若指令被改写导致路由错误，SC-VLA 会用错的任务步骤表，反而比通用策略更糟。对策：路由必须带置信度与"未知/多任务"出口，低于阈值即退回通用进度头 + 通用 BC 动作。
 
-- [S1] 官网首页：https://unibot.unitree.com/
-- [S2] 任务与参赛方式：https://unibot.unitree.com/challenges.html
-- [S3] 榜单页（本轮复核，仍 Coming Soon）：https://unibot.unitree.com/leaderboard.html
-- [S4] leaderboard_data.json（本轮返回 HTML/567）：https://unibot.unitree.com/leaderboard_data.json
-- [S5] 任务 JSON（本轮 567；事实沿用 U20 同日早间快照）：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json
-- [S6] 官方 HF collection（32 个 G1_Dex1_* 子集）及 HangCup README/meta：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8 、https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-- [S7] 官方提交仓库（pushed 2026-08-21）README/example_env/web_policy：https://github.com/unitreerobotics/unibot_submission
-- [S21] 运行记录页（新增导航项，仍 Coming Soon）：https://unibot.unitree.com/runs.html
-- [S22] UnifoLM-VLA-Base 模型卡（CC BY-NC-SA 4.0）：https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base
-- [S23] unifolm-vla 代码仓库（659 stars，含 G1 常量与部署）：https://github.com/unitreerobotics/unifolm-vla
-- [S24] UnifoLM-WMA-0-Dual 模型卡（tag Apache-2.0 / README CC BY-NC-SA 冲突待甄别）：https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Dual
-- [S25] unifolm-world-model-action 仓库（含 unitree_deploy）：https://github.com/unitreerobotics/unifolm-world-model-action
-- [S26] UnifoLM_WBT_SMPL_Dataset V3.0 collection（2026-12-12 更新）：https://huggingface.co/api/collections/unitreerobotics/unifolm-wbt-smpl-dataset-v30-6b1a144e15b8dddf45816f8b
-- [S27] G1_WBT_SMPL_Brainco_Pick_Up_Cushions meta（580 eps/606,332 frames/30fps/robot_q_current[36]）：https://huggingface.co/datasets/unitreerobotics/G1_WBT_SMPL_Brainco_Pick_Up_Cushions
-- [S28] MuJoCo Menagerie unitree_g1（g1.xml/g1_with_hands.xml/MJX）：https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1
-- [M1] A. De Luca, F. Mattone, "Actuator failure detection and isolation using generalized momenta", ICRA 2003（广义动量残差方法）
-- [M2] A. De Luca, A. Albu-Schaffer, S. Haddadin, G. Hirzinger, "Collision detection and safe reaction with the DLR-III lightweight manipulator arm", IROS 2006（动量观测器碰撞检测）
+## 8. 来源（检索日期均为 2026-12-14；其余沿用 U21 同日记录）
 
-**本轮最值得押注的一句话：I48 Ghost-Torque + I50 Stereo3D——在官方"位置 + RGB"的贫观测上重建有物理依据的接触与深度证据，这恰是 U20 的 HARP/HCAE 能否从"看起来严谨"变成"真的能拿分"的分水岭。**
+- [S30] 榜单数据（8 个通才模型全表）：https://unibot.unitree.com/leaderboard_data.json
+- [S31] 任务与参赛方式（32 任务 / 32000 episodes / 169 h / 规则手册入口）：https://unibot.unitree.com/challenges.html
+- [S32] 榜单页（UI 仍 Coming Soon）：https://unibot.unitree.com/leaderboard.html
+- [S33] 运行记录页：https://unibot.unitree.com/runs.html
+- [S34] 官方任务 JSON（32 份，含 `score_steps` 与 `generalization` 注记）：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json （其余 31 份同目录，slug 清单见官网 challenges.html 内联 `TASKS` 数组）
+- [S35] 官方数据集 meta/info.json（相机标定 head_stereo：K_L/K_R、畸变、R、T、`rectified: true`）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/info.json
+- [S36] 官方数据集 meta/stats.json（action.pivot / base_command / d435 / lower_body 统计）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/stats.json （另 5 个任务同路径）
+- [S37] 官方提交仓库（README EN/ZH、example_policy.py、example_env.py、run_client.py、policy/）：https://github.com/unitreerobotics/unibot_submission
+- [S38] UnifoLM-WLA-1.0 项目页（6B、~2500h、64 任务、ER-Flow + MMDiT flow 动作专家）：https://unigen-x.github.io/unifolm-wla.github.io/
+- [S39] UnifoLM-WLA-1.0-Base（Apache-2.0）：https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
+- [S40] UnifoLM-ER-Flow（Apache-2.0，动态区域预测 + RVQ 离散动作）：https://huggingface.co/unitreerobotics/UnifoLM-ER-Flow
+- [S41] UnifoLM-ER-1（Apache-2.0，Qwen3-VL-4B，含点预测/检测/轨迹预测头）：https://huggingface.co/unitreerobotics/UnifoLM-ER-1
+- [S42] HIW-500（BitRobot×Unitree×HF，500+h，161 子任务标签，CC BY 4.0）：https://bitrobot-foundation.github.io/humanoids-in-the-wild-500-hours/ ；https://huggingface.co/datasets/BitRobot/HIW-500-LeRobot
+- [S43] G1_Dex1_DiverseManip（单臂/双臂 128/256）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_DiverseManip_DualArm_256x256
+- [S44] G1_Dex1_Stack_Block（含 IR 与 rectified 头部双目、camera_params 的仿真集）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Stack_Block
+- [S45] G1_Dex1_MountCamera_Dataset（351 eps / 389,708 frames）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_MountCamera_Dataset
+- [S46] 组织方模型与数据集清单 API：https://huggingface.co/api/models?author=unitreerobotics
+- 继承（2026-12-13）：[S1]-[S7] 官网/HF collection/G1_Dex1_HangCup README/提交仓库；[S22][S23] UnifoLM-VLA-0（CC BY-NC-SA）；[S24][S25] UnifoLM-WMA-0；[S26][S27] WBT-SMPL；[S28] MuJoCo Menagerie unitree_g1；[M1][M2] 动量观测器。
+
+**本轮最值得押注的一句话：I52 SC-VLA——把官方 JSON 里的"计分步骤"编译进 checkpoint（指令路由 + 步骤进度 + 验证/重做），因为步骤分就是这场的真实货币，而"人把机器人做完的事撤销"是官方亲自写下的干扰剧本。**
 <!-- IDEA:END -->

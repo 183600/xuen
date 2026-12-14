@@ -1,0 +1,272 @@
+{
+  "A": [
+    {
+      "task": "ArrangePlates",
+      "n": 3000,
+      "interhand_med_m": 0.3312778891043326,
+      "relpos_sd_m": 0.06820723422232403,
+      "locked_frac": 0.5673782521681121,
+      "diff_over_common": 1.7899979312744083
+    },
+    {
+      "task": "ArrangeTestTubes",
+      "n": 3000,
+      "interhand_med_m": 0.2497227917148197,
+      "relpos_sd_m": 0.06798705987314758,
+      "locked_frac": 0.6622162883845126,
+      "diff_over_common": 2.060280084262363
+    },
+    {
+      "task": "ColorArrangement",
+      "n": 3000,
+      "interhand_med_m": 0.4258843674353746,
+      "relpos_sd_m": 0.0703559619506062,
+      "locked_frac": 0.31885026737967914,
+      "diff_over_common": 1.8355406879261895
+    },
+    {
+      "task": "ConveyorSorting",
+      "n": 3000,
+      "interhand_med_m": 0.47805595159820735,
+      "relpos_sd_m": 0.06665776286298603,
+      "locked_frac": 0.5048446374874708,
+      "diff_over_common": 1.932471488864388
+    },
+    {
+      "task": "DisconnectEthernet",
+      "n": 3000,
+      "interhand_med_m": 0.27181863956894536,
+      "relpos_sd_m": 0.06624713461711412,
+      "locked_frac": 0.5063502673796791,
+      "diff_over_common": 2.1729073935901977
+    },
+    {
+      "task": "FoldTowel",
+      "n": 3000,
+      "interhand_med_m": 0.36841824354380337,
+      "relpos_sd_m": 0.063594003661878,
+      "locked_frac": 0.38471805138471804,
+      "diff_over_common": 1.6126338894054597
+    },
+    {
+      "task": "FruitCollection",
+      "n": 3000,
+      "interhand_med_m": 0.3218283672714453,
+      "relpos_sd_m": 0.06636308985846759,
+      "locked_frac": 0.23336676696756936,
+      "diff_over_common": 1.8038179487069494
+    },
+    {
+      "task": "HangCup",
+      "n": 3000,
+      "interhand_med_m": 0.3742533902562486,
+      "relpos_sd_m": 0.06519958796923413,
+      "locked_frac": 0.48993963782696176,
+      "diff_over_common": 1.6830010516025622
+    },
+    {
+      "task": "OrganizeBookshelf",
+      "n": 800,
+      "interhand_med_m": 0.35428409051658183,
+      "relpos_sd_m": 0.10042909110834145,
+      "locked_frac": 0.3508771929824561,
+      "diff_over_common": 2.1432459423266508
+    },
+    {
+      "task": "PlugCharger",
+      "n": 3000,
+      "interhand_med_m": 0.3195976436294014,
+      "relpos_sd_m": 0.05902288104386405,
+      "locked_frac": 0.5988643954575819,
+      "diff_over_common": 2.0687527821352756
+    },
+    {
+      "task": "PlugInEthernet",
+      "n": 3000,
+      "interhand_med_m": 0.2692573043168165,
+      "relpos_sd_m": 0.07548286334833158,
+      "locked_frac": 0.5607476635514018,
+      "diff_over_common": 1.6987332444734558
+    },
+    {
+      "task": "PourOutMedicine",
+      "n": 3000,
+      "interhand_med_m": 0.16246874121745292,
+      "relpos_sd_m": 0.057883175050448835,
+      "locked_frac": 0.5634178905206942,
+      "diff_over_common": 1.9460917395456758
+    },
+    {
+      "task": "SyringeWaterTransfer",
+      "n": 3000,
+      "interhand_med_m": 0.18318585002284843,
+      "relpos_sd_m": 0.07838643796348463,
+      "locked_frac": 0.4297161936560935,
+      "diff_over_common": 2.0733614180123663
+    },
+    {
+      "task": "Unlock",
+      "n": 3000,
+      "interhand_med_m": 0.16486887816968432,
+      "relpos_sd_m": 0.049853905805014434,
+      "locked_frac": 0.6789052069425902,
+      "diff_over_common": 2.2700812602395386
+    },
+    {
+      "task": "ZipUp",
+      "n": 3000,
+      "interhand_med_m": 0.26654608732229945,
+      "relpos_sd_m": 0.061339207002848437,
+      "locked_frac": 0.31139325091881054,
+      "diff_over_common": 2.104389954071523
+    }
+  ],
+  "B": {
+    "Unlock": {
+      "8": {
+        "quant_step_mm": 7.8125,
+        "diff_err_rms_m": 0.004510548978043951,
+        "true_diff_rms_m": 0.0008859429090343651,
+        "snr": 0.19641576077477024
+      },
+      "10": {
+        "quant_step_mm": 1.953125,
+        "diff_err_rms_m": 0.0011276372445109878,
+        "true_diff_rms_m": 0.0008859429090343651,
+        "snr": 0.785663043099081
+      },
+      "12": {
+        "quant_step_mm": 0.48828125,
+        "diff_err_rms_m": 0.00028190931112774694,
+        "true_diff_rms_m": 0.0008859429090343651,
+        "snr": 3.142652172396324
+      },
+      "14": {
+        "quant_step_mm": 0.1220703125,
+        "diff_err_rms_m": 7.047732778193673e-05,
+        "true_diff_rms_m": 0.0008859429090343651,
+        "snr": 12.570608689585296
+      },
+      "16": {
+        "quant_step_mm": 0.030517578125,
+        "diff_err_rms_m": 1.7619331945484184e-05,
+        "true_diff_rms_m": 0.0008859429090343651,
+        "snr": 50.28243475834118
+      },
+      "20": {
+        "quant_step_mm": 0.0019073486328125,
+        "diff_err_rms_m": 1.1012082465927615e-06,
+        "true_diff_rms_m": 0.0008859429090343651,
+        "snr": 804.5189561334589
+      }
+    },
+    "FoldTowel": {
+      "8": {
+        "quant_step_mm": 7.8125,
+        "diff_err_rms_m": 0.004510548978043951,
+        "true_diff_rms_m": 0.0011342385282375267,
+        "snr": 0.2514635211276215
+      },
+      "10": {
+        "quant_step_mm": 1.953125,
+        "diff_err_rms_m": 0.0011276372445109878,
+        "true_diff_rms_m": 0.0011342385282375267,
+        "snr": 1.005854084510486
+      },
+      "12": {
+        "quant_step_mm": 0.48828125,
+        "diff_err_rms_m": 0.00028190931112774694,
+        "true_diff_rms_m": 0.0011342385282375267,
+        "snr": 4.023416338041944
+      },
+      "14": {
+        "quant_step_mm": 0.1220703125,
+        "diff_err_rms_m": 7.047732778193673e-05,
+        "true_diff_rms_m": 0.0011342385282375267,
+        "snr": 16.093665352167775
+      },
+      "16": {
+        "quant_step_mm": 0.030517578125,
+        "diff_err_rms_m": 1.7619331945484184e-05,
+        "true_diff_rms_m": 0.0011342385282375267,
+        "snr": 64.3746614086711
+      },
+      "20": {
+        "quant_step_mm": 0.0019073486328125,
+        "diff_err_rms_m": 1.1012082465927615e-06,
+        "true_diff_rms_m": 0.0011342385282375267,
+        "snr": 1029.9945825387376
+      }
+    },
+    "FruitCollection": {
+      "8": {
+        "quant_step_mm": 7.8125,
+        "diff_err_rms_m": 0.004510548978043951,
+        "true_diff_rms_m": 0.0011533062365414388,
+        "snr": 0.2556908797921052
+      },
+      "10": {
+        "quant_step_mm": 1.953125,
+        "diff_err_rms_m": 0.0011276372445109878,
+        "true_diff_rms_m": 0.0011533062365414388,
+        "snr": 1.0227635191684208
+      },
+      "12": {
+        "quant_step_mm": 0.48828125,
+        "diff_err_rms_m": 0.00028190931112774694,
+        "true_diff_rms_m": 0.0011533062365414388,
+        "snr": 4.091054076673683
+      },
+      "14": {
+        "quant_step_mm": 0.1220703125,
+        "diff_err_rms_m": 7.047732778193673e-05,
+        "true_diff_rms_m": 0.0011533062365414388,
+        "snr": 16.364216306694733
+      },
+      "16": {
+        "quant_step_mm": 0.030517578125,
+        "diff_err_rms_m": 1.7619331945484184e-05,
+        "true_diff_rms_m": 0.0011533062365414388,
+        "snr": 65.45686522677893
+      },
+      "20": {
+        "quant_step_mm": 0.0019073486328125,
+        "diff_err_rms_m": 1.1012082465927615e-06,
+        "true_diff_rms_m": 0.0011533062365414388,
+        "snr": 1047.3098436284629
+      }
+    }
+  },
+  "C": {
+    "q_hat_clean": 1.5534545986648982,
+    "alpha": 0.1,
+    "runs": [
+      {
+        "eps": 0.0,
+        "coverage": 0.8555,
+        "coverage_QR": 0.8555
+      },
+      {
+        "eps": 0.2,
+        "coverage": 0.84875,
+        "coverage_QR": 0.89475
+      },
+      {
+        "eps": 0.5,
+        "coverage": 0.84125,
+        "coverage_QR": 0.9365
+      },
+      {
+        "eps": 1.0,
+        "coverage": 0.75775,
+        "coverage_QR": 0.953
+      }
+    ],
+    "group_trap": {
+      "marginal_cov": 0.7195,
+      "g0_cov": 0.8618976651763537,
+      "g1_cov": 0.5752390538500252,
+      "target": 0.9
+    }
+  }
+}
