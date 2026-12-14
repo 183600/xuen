@@ -1,0 +1,140 @@
+{
+  "leaderboard": {
+    "variance_decomp_pct": {
+      "model": 23.3,
+      "task": 16.4,
+      "interaction": 60.2
+    },
+    "best_model_entropy_norm": 0.888,
+    "best_model_counts": {
+      "MolmoAct2": 8,
+      "WALL-OSS-0.5": 7,
+      "DreamZero": 6,
+      "Spirit-v1.5": 5,
+      "DM0": 2,
+      "PI-0.5": 2,
+      "GR00T N1.5": 1,
+      "GigaBrain-0": 1
+    },
+    "routing_ceiling_SR": 33.96,
+    "ensemble_mean_SR": 25.17,
+    "routing_delta_pp_over_best_generalist": 4.26,
+    "best_second_gap_mean_pp": 3.48,
+    "frac_tasks_gap_lt_3pp": 0.5
+  },
+  "trajectory_retrieval": {
+    "n_episodes": 91,
+    "n_tasks": 15,
+    "within_rms_mean_m": 0.0602,
+    "cross_rms_mean_m": 0.0946,
+    "within_over_cross": 0.636,
+    "mean_retrieval_gain_over_mean_pct": 3.2,
+    "per_task": {
+      "PlugInEthernet": {
+        "n_ep": 4,
+        "within_rms_mean_m": 0.0714,
+        "nn_prior_rms_m": 0.0525,
+        "mean_prior_rms_m": 0.0589,
+        "retrieval_gain_over_mean_pct": 10.8
+      },
+      "SyringeWaterTransfer": {
+        "n_ep": 5,
+        "within_rms_mean_m": 0.0829,
+        "nn_prior_rms_m": 0.0599,
+        "mean_prior_rms_m": 0.0656,
+        "retrieval_gain_over_mean_pct": 8.7
+      },
+      "ConveyorSorting": {
+        "n_ep": 7,
+        "within_rms_mean_m": 0.0616,
+        "nn_prior_rms_m": 0.0451,
+        "mean_prior_rms_m": 0.0471,
+        "retrieval_gain_over_mean_pct": 4.3
+      },
+      "HangCup": {
+        "n_ep": 18,
+        "within_rms_mean_m": 0.0574,
+        "nn_prior_rms_m": 0.0326,
+        "mean_prior_rms_m": 0.0422,
+        "retrieval_gain_over_mean_pct": 22.9
+      },
+      "ColorArrangement": {
+        "n_ep": 8,
+        "within_rms_mean_m": 0.0639,
+        "nn_prior_rms_m": 0.0439,
+        "mean_prior_rms_m": 0.0476,
+        "retrieval_gain_over_mean_pct": 7.8
+      },
+      "DisconnectEthernet": {
+        "n_ep": 8,
+        "within_rms_mean_m": 0.0477,
+        "nn_prior_rms_m": 0.0339,
+        "mean_prior_rms_m": 0.0354,
+        "retrieval_gain_over_mean_pct": 4.3
+      },
+      "FruitCollection": {
+        "n_ep": 9,
+        "within_rms_mean_m": 0.0745,
+        "nn_prior_rms_m": 0.0506,
+        "mean_prior_rms_m": 0.0562,
+        "retrieval_gain_over_mean_pct": 9.9
+      },
+      "PlugCharger": {
+        "n_ep": 6,
+        "within_rms_mean_m": 0.046,
+        "nn_prior_rms_m": 0.0345,
+        "mean_prior_rms_m": 0.0354,
+        "retrieval_gain_over_mean_pct": 2.7
+      },
+      "ArrangeTestTubes": {
+        "n_ep": 4,
+        "within_rms_mean_m": 0.0596,
+        "nn_prior_rms_m": 0.0499,
+        "mean_prior_rms_m": 0.0486,
+        "retrieval_gain_over_mean_pct": -2.7
+      },
+      "PourOutMedicine": {
+        "n_ep": 4,
+        "within_rms_mean_m": 0.0502,
+        "nn_prior_rms_m": 0.0439,
+        "mean_prior_rms_m": 0.0411,
+        "retrieval_gain_over_mean_pct": -7.0
+      },
+      "Unlock": {
+        "n_ep": 4,
+        "within_rms_mean_m": 0.0482,
+        "nn_prior_rms_m": 0.0435,
+        "mean_prior_rms_m": 0.0394,
+        "retrieval_gain_over_mean_pct": -10.3
+      },
+      "FoldTowel": {
+        "n_ep": 3,
+        "within_rms_mean_m": 0.0741,
+        "nn_prior_rms_m": 0.0665,
+        "mean_prior_rms_m": 0.0643,
+        "retrieval_gain_over_mean_pct": -3.4
+      },
+      "ArrangePlates": {
+        "n_ep": 2,
+        "within_rms_mean_m": 0.0616,
+        "nn_prior_rms_m": 0.0616,
+        "mean_prior_rms_m": 0.0616,
+        "retrieval_gain_over_mean_pct": 0.0
+      },
+      "ZipUp": {
+        "n_ep": 7,
+        "within_rms_mean_m": 0.0646,
+        "nn_prior_rms_m": 0.0485,
+        "mean_prior_rms_m": 0.0488,
+        "retrieval_gain_over_mean_pct": 0.7
+      },
+      "OrganizeBookshelf": {
+        "n_ep": 2,
+        "within_rms_mean_m": 0.1151,
+        "nn_prior_rms_m": 0.1151,
+        "mean_prior_rms_m": 0.1151,
+        "retrieval_gain_over_mean_pct": 0.0
+      }
+    }
+  }
+}
