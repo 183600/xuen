@@ -1,0 +1,119 @@
+{
+  "config": {
+    "n_demos": 40,
+    "demo_orientation_span_deg": 63.0,
+    "rot_discretization": 8,
+    "knn_k": 5,
+    "success_tol_deg": 10.0,
+    "chirality_offset_deg": 28.64788975654116
+  },
+  "grasp_achiral": {
+    "naive": {
+      "success": 0.22725,
+      "mean_err_deg": 56.96038131175496,
+      "left_success": 0.09409969481180061,
+      "right_success": 0.3559488692232055
+    },
+    "rot_aug": {
+      "success": 0.5165,
+      "mean_err_deg": 45.943606731930934,
+      "left_success": 0.06025267249757046,
+      "right_success": 1.0
+    },
+    "rot_mirror_aug": {
+      "success": 1.0,
+      "mean_err_deg": 0.5552498253282803,
+      "left_success": 1.0,
+      "right_success": 1.0
+    },
+    "rot_plus_16_real_left_no_mirror": {
+      "success": 0.6435,
+      "mean_err_deg": 23.53094286145745,
+      "left_success": 0.2964972866304884,
+      "right_success": 1.0
+    },
+    "rot_mirror_plus_16_real_left": {
+      "success": 1.0,
+      "mean_err_deg": 0.5483134791979623,
+      "left_success": 1.0,
+      "right_success": 1.0
+    }
+  },
+  "insert_chiral": {
+    "naive": {
+      "success": 0.22175,
+      "mean_err_deg": 54.58274880788646,
+      "left_success": 0.11002921129503408,
+      "right_success": 0.3396711202466598
+    },
+    "rot_aug": {
+      "success": 0.51375,
+      "mean_err_deg": 45.9055754862116,
+      "left_success": 0.05029296875,
+      "right_success": 1.0
+    },
+    "rot_mirror_aug": {
+      "success": 0.5025,
+      "mean_err_deg": 14.605354962831527,
+      "left_success": 0.0,
+      "right_success": 1.0
+    },
+    "rot_plus_16_real_left_no_mirror": {
+      "success": 0.63175,
+      "mean_err_deg": 22.418375256615906,
+      "left_success": 0.24150360453141093,
+      "right_success": 1.0
+    },
+    "rot_mirror_plus_16_real_left": {
+      "success": 0.48725,
+      "mean_err_deg": 14.375644913244939,
+      "left_success": 0.0,
+      "right_success": 1.0
+    }
+  },
+  "canonicalization_noise": {
+    "sigma=0deg": {
+      "success": 1.0,
+      "mean_err_deg": 0.900179568074167,
+      "left_success": 1.0,
+      "right_success": 1.0
+    },
+    "sigma=1deg": {
+      "success": 1.0,
+      "mean_err_deg": 1.0307342812939995,
+      "left_success": 1.0,
+      "right_success": 1.0
+    },
+    "sigma=2deg": {
+      "success": 1.0,
+      "mean_err_deg": 1.4230860283690823,
+      "left_success": 1.0,
+      "right_success": 1.0
+    },
+    "sigma=5deg": {
+      "success": 1.0,
+      "mean_err_deg": 2.709085112435881,
+      "left_success": 1.0,
+      "right_success": 1.0
+    },
+    "sigma=10deg": {
+      "success": 0.904,
+      "mean_err_deg": 4.982737770377787,
+      "left_success": 0.8986152324431256,
+      "right_success": 0.9095045500505561
+    },
+    "sigma=20deg": {
+      "success": 0.538,
+      "mean_err_deg": 10.37906917958459,
+      "left_success": 0.533467539003523,
+      "right_success": 0.5424739195230999
+    },
+    "sigma=30deg": {
+      "success": 0.39975,
+      "mean_err_deg": 14.571536406250416,
+      "left_success": 0.397979797979798,
+      "right_success": 0.4014851485148515
+    }
+  },
+  "note": "toy mechanism check only; absolute numbers are not benchmark results"
+}
