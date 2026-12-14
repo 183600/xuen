@@ -10009,3 +10009,5 @@
 {"event": "skipped", "round": 5, "reason": "退出码 -9", "ts": "2026-12-14 00:34:38"}
 {"event": "skipped", "round": 3, "reason": "退出码 -9", "ts": "2026-12-14 00:34:38"}
 {"event": "skipped", "round": 4, "reason": "退出码 -9", "ts": "2026-12-14 00:34:38"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-14 01:35:03"}
+{"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261213-233508-r1", "changed": ["idea", "artifact"], "ts": "2026-12-14 01:35:03"}
