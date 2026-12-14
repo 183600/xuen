@@ -1,0 +1,48 @@
+{
+  "A": {
+    "k1": {
+      "p50_ms": 42.0,
+      "p99_ms": 126.0,
+      "mean_ms": 57.31,
+      "miss_%": 0.0,
+      "mean_iters": 1.36
+    },
+    "k2": {
+      "p50_ms": 46.62,
+      "p99_ms": 93.24,
+      "mean_ms": 51.38,
+      "miss_%": 0.0,
+      "mean_iters": 1.1
+    },
+    "k4": {
+      "p50_ms": 55.86,
+      "p99_ms": 111.72,
+      "mean_ms": 56.43,
+      "miss_%": 0.0,
+      "mean_iters": 1.01
+    },
+    "k8": {
+      "p50_ms": 74.34,
+      "p99_ms": 74.34,
+      "mean_ms": 74.35,
+      "miss_%": 0.0,
+      "mean_iters": 1.0
+    }
+  },
+  "B": {
+    "hard_switch": {
+      "collision_episodes": 171,
+      "collision_steps": 8486,
+      "mean_alpha": 0.057,
+      "p99_ctrl_jump": 0.801,
+      "mean_ctrl_jump": 0.0398
+    },
+    "cbf_authority": {
+      "collision_episodes": 0,
+      "collision_steps": 0,
+      "mean_alpha": 0.055,
+      "p99_ctrl_jump": 0.773,
+      "mean_ctrl_jump": 0.0325
+    }
+  }
+}
