@@ -19,7 +19,7 @@ except (AttributeError, OSError):
     pass
 
 STATE_FILE = '/home/runner/work/xuen/xuen/workspace/research.md'
-SCAFFOLD = '# 玄 · \n\n> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。\n\n<!-- IDEA:START -->\n（暂无）\n<!-- IDEA:END -->\n\n<!-- ARTIFACT:START -->\n（暂无）\n<!-- ARTIFACT:END -->\n'
+SCAFFOLD = '# 玄 · \n\n> 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。\n\n<!-- IDEA:START -->\n（暂无）\n<!-- IDEA:END -->\n\n<!-- ARTIFACT:START -->\n（暂无）\n<!-- ARTIFACT:END -->\n'
 NAMES = {"idea": "IDEA", "artifact": "ARTIFACT"}
 
 

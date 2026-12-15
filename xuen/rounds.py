@@ -11,17 +11,18 @@
     ├─ 有改动 → 快照为候选 rounds/cand-<id>.md（候选 ≠ 最佳）
     │        │
     │        ├─ 验证（rounds.verify）：
-    │        │    auto  有可运行测试套件就跑测试；没有则用 fallback
-    │        │    tests 只跑测试（pytest → make → npm → go 级联）
-    │        │    user  用户在 rounds/verdicts.txt 里异步评分
-    │        │    ai    复用外部 agent 当评审员打分（可配便宜模型）
-    │        │    off   不验证，最新即最佳（退化为「防丢失」模式）
+    │        │    auto  有可运行的测试套件则跑测试；无可用套件时使用
+    │        │        fallback 指定的评分者（user / ai）
+    │        │    tests  只跑测试（pytest → make → npm → go 级联）
+    │        │    user   用户在 rounds/verdicts.txt 里异步评分
+    │        │    ai     复用外部 agent 当评审员打分
+    │        │    off    不验证，最新即最佳（退化为「防丢失」模式）
     │        │
     │        ├─ 通过（测试全绿 / 评分 >= adopt_score）→ 前进式晋升为最佳
     │        │    （best.json 元数据 + best.md 镜像；不改写任何历史记录）
     │        └─ 失败 / 挂起 → research.md 还原为当前最佳
     │             —— 下一轮【永远从最佳出发】，更差的候选无法污染后续轮次
-    │
+
     └─ 全部事件追加进 rounds/history.jsonl（审计用，只增不改）
 
 实现上刻意保持简单的三个设计决定：
@@ -32,8 +33,8 @@
     因此落盘顺序不需要精心编排，也不需要「写一半回滚」的补偿逻辑。
   * **Makefile 不做静态解析**：Makefile 是否定义了 test 目标（写在
     ifeq 分支里、include 进来、eval 生成、模式规则……）由 GNU make
-    自己在运行时回答；run_suite 把「No rule to make target 'test'」
-    「Nothing to be done for 'test'」解释成「套件不可用」。静态解析
+    自己在运行时回答；run_suite 把「No rule to make target 'test」」
+    「Nothing to be done for 'test」」解释成「套件不可用」。静态解析
     数千行也回答不了的问题，交给 make 一条命令。
   * **守卫异常一律降级**：守卫自身出错（目录不可写、评审员崩了、
     评分解析不出……）最多丢当轮结论、挂起候选，绝不阻断研究循环；
@@ -41,11 +42,13 @@
 
 用户评分协议（非交互，兼容 CI / 后台循环）：
   在 <workspace>/rounds/verdicts.txt 里追加一行：
-      <候选id> <0-10 分> [评语]
+      <候选id> <0-10分> [评语]
   例如： 20261017-031037-r5 8 想法区更有深度，产物区伪代码可落地
   守卫在每轮结束 / start / finish 时兑现待决评分：给旧候选补分并达到
-  阈值时，该候选被「前进式」晋升为最佳并写回 research.md（等价于回滚
-  到它，但不改写任何历史记录）；低于阈值则记为拒绝。
+ 阈值时，该候选被「前进式」晋升为最佳并写回 research.md（等价于回滚
+ 到它，但不改写任何历史记录）；低于阈值则记为拒绝。
+
+从 v0.3.0 开始，验证流程新增 ai 模式，支持使用外部 agent 作为评审员。
 """
 from __future__ import annotations
 
@@ -133,9 +136,12 @@ def _ts() -> str:
 def _valid_round(value: object) -> bool:
     """Check whether *value* is a safe integer for round‐number comparisons.
 
-    JSON ``true`` maps to Python ``True``, which ``isinstance(True, int)``
-    makes pass, but ``True > 0`` is semantically wrong.  This function
+    JSON ``true`` maps to Python ``True``, and ``isinstance(True, int)``
+    is ``True``, but ``True > 0`` is semantically wrong.  This function
     excludes ``bool`` so that only actual integers are accepted.
+
+    Returns:
+        ``True`` if *value* is a genuine ``int`` (not ``bool``).
     """
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -150,14 +156,27 @@ def _valid_cid(value: object) -> bool:
     verdicts.txt 可能被外部编辑：id 含 NUL 或路径分隔符时拼出的路径会
     抛 ValueError 或越出 rounds 目录。凡不满足安全字符集的 id 一律按
     损坏元数据处理，绝不用它拼路径——守卫的降级原则要求损坏文件最多
-    丢一次恢复机会，不能把整个守卫炸掉。"""
+    丢一次恢复机会，不能把整个 guard 炸掉。
+
+    Returns:
+        ``True`` if *value* is a safe string for filename construction.
+    """
     return isinstance(value, str) and _CID_RE.match(value) is not None
 
 
 def _valid_best(data: object) -> bool:
-    """best.json 的最小字段校验：id 为可作文件名的安全字符串、round 为
-    真整数、score 为 None 或有限数值（NaN/inf 会让评分比较与 `:g`
-    格式化失效）。"""
+    """Validate the minimal fields of ``best.json``.
+
+    Requirements:
+    - *data* must be a ``dict``.
+    - ``id`` must be a safe candidate ID (see ``_valid_cid``).
+    - ``round`` must be a genuine integer (not ``bool``).
+    - ``score``, if present, must be ``None`` or a finite number
+      (``NaN``/``inf`` would break the ``:g`` format specifier).
+
+    Returns:
+        ``True`` if *data* passes all minimal validation checks.
+    """
     if not isinstance(data, dict):
         return False
     if not _valid_cid(data.get("id")):
@@ -236,11 +255,17 @@ def _structure_intact(text: str) -> bool:
 
 @dataclass
 class SuiteResult:
-    """一次测试套件运行的结果。available=False 表示套件没有可用的验证
-    结论（运行时缺命令、pytest 未收集到测试、make 没有 test 目标……），
-    与「跑了但失败」（ok=False）必须区分：前者不能给候选下结论，只能
-    转兜底评分或挂起。stopped=True 表示运行被用户主动停止（TUI 按
-    q / Ctrl+C）：套件已被整组终止，调用方不能再拉起兜底评审。"""
+    """一次测试套件运行的结果。
+
+    ``available`` 表示套件是否可用（运行环境中检测到所需命令等）。
+    ``ok`` 表示套件实际运行并判定结果（``available=True`` 时有意义）。
+    ``available=False`` 与 ``ok=False`` 必须区分：前者表示「套件不可用」，
+    不能给候选下结论，只能转兜底评分或挂起；后者表示「套件已运行但失败」。
+
+    ``reason``：简短的结果原因说明。
+    ``detail``：额外的详细信息（如测试输出的尾部几行）。
+    ``stopped``：表示运行被用户主动停止（TUI ``q`` / ``Ctrl+C``）。
+    """
     available: bool
     ok: bool = False
     reason: str = ""
@@ -250,7 +275,20 @@ class SuiteResult:
 
 @dataclass
 class Verdict:
-    """候选的验证结论。result: adopted / rejected / pending。"""
+    """候选的验证结论。
+
+    ``result`` 的可选值：
+    - ``adopted``：候选通过验证，晋升为当前最佳。
+    - ``rejected``：候选未通过验证，保留当前最佳不变。
+    - ``pending``：候选待评分或待决定，不采纳也不拒绝。
+
+    ``verifier`` 表示是哪个验证员得出的结论：
+    - ``tests``：测试套件
+    - ``user``：用户评分
+    - ``ai``：AI 评审员
+    - ``none``：无验证（verify=off 模式）
+    - ``guard``：守卫自身判定（结构损坏等）
+    """
     verifier: str            # tests / user / ai / none / guard
     result: str
     score: Optional[float] = None
