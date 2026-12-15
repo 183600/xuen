@@ -1,0 +1,503 @@
+{
+  "assumptions": {
+    "n_tasks": 32,
+    "steps": 40,
+    "eval_seeds": 200,
+    "p_teacher": 0.985,
+    "distill_retention": 0.55,
+    "proxy_sigma": 0.12,
+    "rho_grid": [
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5
+    ],
+    "human_threshold": 0.5,
+    "budget_grid": [
+      0.0,
+      0.02,
+      0.05,
+      0.1,
+      0.2,
+      0.4
+    ]
+  },
+  "results": {
+    "rho=0.10": {
+      "fast": {
+        "step_success": 0.58767578125,
+        "task_success": 0.0,
+        "task_success_90": 0.0,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.41232421875,
+        "student_alone": 0.58767578125,
+        "utility": 0.58767578125
+      },
+      "distilled": {
+        "step_success": 0.7736601562499998,
+        "task_success": 0.00015625,
+        "task_success_90": 0.0559375,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.22633984375000005,
+        "student_alone": 0.7736601562499998,
+        "utility": 0.7736601562499998
+      },
+      "defer_fast_calibrated": {
+        "step_success": 0.98533203125,
+        "task_success": 0.55453125,
+        "task_success_90": 0.9996875,
+        "defer_rate": 1.0,
+        "unnecessary_defer": 0.58767578125,
+        "missed_failure": 0.0,
+        "student_alone": 0.58767578125,
+        "utility": 0.88533203125
+      },
+      "defer_distilled_calibrated": {
+        "step_success": 0.98533203125,
+        "task_success": 0.55453125,
+        "task_success_90": 0.9996875,
+        "defer_rate": 1.0,
+        "unnecessary_defer": 0.7736601562499998,
+        "missed_failure": 0.0,
+        "student_alone": 0.7736601562499998,
+        "utility": 0.88533203125
+      },
+      "defer_fast_human_imitation": {
+        "step_success": 0.753328125,
+        "task_success": 0.0,
+        "task_success_90": 0.02609375,
+        "defer_rate": 0.3177578125,
+        "unnecessary_defer": 0.14777734374999998,
+        "missed_failure": 0.24234375,
+        "student_alone": 0.58767578125,
+        "utility": 0.72155234375
+      },
+      "defer_oracle": {
+        "step_success": 0.98533203125,
+        "task_success": 0.55453125,
+        "task_success_90": 0.9996875,
+        "defer_rate": 1.0,
+        "unnecessary_defer": 0.58767578125,
+        "missed_failure": 0.0,
+        "student_alone": 0.58767578125,
+        "utility": 0.88533203125
+      }
+    },
+    "rho=0.20": {
+      "fast": {
+        "step_success": 0.58795703125,
+        "task_success": 0.0,
+        "task_success_90": 0.00015625,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.41204296874999996,
+        "student_alone": 0.58795703125,
+        "utility": 0.58795703125
+      },
+      "distilled": {
+        "step_success": 0.7736171875,
+        "task_success": 0.0003125,
+        "task_success_90": 0.0521875,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.22638281249999997,
+        "student_alone": 0.7736171875,
+        "utility": 0.7736171875
+      },
+      "defer_fast_calibrated": {
+        "step_success": 0.985,
+        "task_success": 0.5484375,
+        "task_success_90": 1.0,
+        "defer_rate": 1.0,
+        "unnecessary_defer": 0.58795703125,
+        "missed_failure": 0.0,
+        "student_alone": 0.58795703125,
+        "utility": 0.7849999999999999
+      },
+      "defer_distilled_calibrated": {
+        "step_success": 0.9138437500000001,
+        "task_success": 0.04609375,
+        "task_success_90": 0.72625,
+        "defer_rate": 0.5624179687499999,
+        "unnecessary_defer": 0.41348046875,
+        "missed_failure": 0.0774453125,
+        "student_alone": 0.7736171875,
+        "utility": 0.8013601562500001
+      },
+      "defer_fast_human_imitation": {
+        "step_success": 0.7534765625,
+        "task_success": 0.0,
+        "task_success_90": 0.03015625,
+        "defer_rate": 0.32005859375,
+        "unnecessary_defer": 0.14945703125,
+        "missed_failure": 0.24144140625,
+        "student_alone": 0.58795703125,
+        "utility": 0.68946484375
+      },
+      "defer_oracle": {
+        "step_success": 0.98354296875,
+        "task_success": 0.52546875,
+        "task_success_90": 0.999375,
+        "defer_rate": 0.998125,
+        "unnecessary_defer": 0.58756640625,
+        "missed_failure": 0.0014843750000000002,
+        "student_alone": 0.58795703125,
+        "utility": 0.78391796875
+      }
+    },
+    "rho=0.30": {
+      "fast": {
+        "step_success": 0.5873710937500001,
+        "task_success": 0.0,
+        "task_success_90": 0.00015625,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.41262890625,
+        "student_alone": 0.5873710937500001,
+        "utility": 0.5873710937500001
+      },
+      "distilled": {
+        "step_success": 0.7728281250000001,
+        "task_success": 0.00015625,
+        "task_success_90": 0.0546875,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.22717187500000002,
+        "student_alone": 0.7728281250000001,
+        "utility": 0.7728281250000001
+      },
+      "defer_fast_calibrated": {
+        "step_success": 0.94072265625,
+        "task_success": 0.15125,
+        "task_success_90": 0.87171875,
+        "defer_rate": 0.8354335937499999,
+        "unnecessary_defer": 0.46959765625000005,
+        "missed_failure": 0.046792968750000004,
+        "student_alone": 0.5873710937500001,
+        "utility": 0.690092578125
+      },
+      "defer_distilled_calibrated": {
+        "step_success": 0.8035703125000001,
+        "task_success": 0.0003125,
+        "task_success_90": 0.09171875,
+        "defer_rate": 0.09379296875,
+        "unnecessary_defer": 0.061589843750000005,
+        "missed_failure": 0.19496875000000002,
+        "student_alone": 0.7728281250000001,
+        "utility": 0.775432421875
+      },
+      "defer_fast_human_imitation": {
+        "step_success": 0.7528085937499999,
+        "task_success": 0.0,
+        "task_success_90": 0.0296875,
+        "defer_rate": 0.31802734375,
+        "unnecessary_defer": 0.14788281250000002,
+        "missed_failure": 0.242484375,
+        "student_alone": 0.5873710937500001,
+        "utility": 0.6574003906249999
+      },
+      "defer_oracle": {
+        "step_success": 0.9657890624999999,
+        "task_success": 0.3371875,
+        "task_success_90": 0.95359375,
+        "defer_rate": 0.9729296875,
+        "unnecessary_defer": 0.58,
+        "missed_failure": 0.01969921875,
+        "student_alone": 0.5873710937500001,
+        "utility": 0.6739101562499998
+      }
+    },
+    "rho=0.40": {
+      "fast": {
+        "step_success": 0.58844921875,
+        "task_success": 0.0,
+        "task_success_90": 0.00015625,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.41155078125000005,
+        "student_alone": 0.58844921875,
+        "utility": 0.58844921875
+      },
+      "distilled": {
+        "step_success": 0.7736367187500001,
+        "task_success": 0.00015625,
+        "task_success_90": 0.055,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.22636328125,
+        "student_alone": 0.7736367187500001,
+        "utility": 0.7736367187500001
+      },
+      "defer_fast_calibrated": {
+        "step_success": 0.8292421874999999,
+        "task_success": 0.00421875,
+        "task_success_90": 0.21625,
+        "defer_rate": 0.50539453125,
+        "unnecessary_defer": 0.257046875,
+        "missed_failure": 0.163203125,
+        "student_alone": 0.58844921875,
+        "utility": 0.6270843749999999
+      },
+      "defer_distilled_calibrated": {
+        "step_success": 0.77612109375,
+        "task_success": 0.00015625,
+        "task_success_90": 0.0553125,
+        "defer_rate": 0.006101562499999999,
+        "unnecessary_defer": 0.0035234375,
+        "missed_failure": 0.22378515624999998,
+        "student_alone": 0.7736367187500001,
+        "utility": 0.7736804687500001
+      },
+      "defer_fast_human_imitation": {
+        "step_success": 0.7522617187499999,
+        "task_success": 0.0,
+        "task_success_90": 0.02875,
+        "defer_rate": 0.315953125,
+        "unnecessary_defer": 0.14745312500000002,
+        "missed_failure": 0.24305078125000001,
+        "student_alone": 0.58844921875,
+        "utility": 0.6258804687499999
+      },
+      "defer_oracle": {
+        "step_success": 0.920484375,
+        "task_success": 0.12359375,
+        "task_success_90": 0.7496875,
+        "defer_rate": 0.8983828125,
+        "unnecessary_defer": 0.55306640625,
+        "missed_failure": 0.066234375,
+        "student_alone": 0.58844921875,
+        "utility": 0.5611312500000001
+      }
+    },
+    "rho=0.50": {
+      "fast": {
+        "step_success": 0.58698046875,
+        "task_success": 0.0,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.41301953124999996,
+        "student_alone": 0.58698046875,
+        "utility": 0.58698046875
+      },
+      "distilled": {
+        "step_success": 0.7727304687500001,
+        "task_success": 0.0,
+        "task_success_90": 0.05546875,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.22726953125000002,
+        "student_alone": 0.7727304687500001,
+        "utility": 0.7727304687500001
+      },
+      "defer_fast_calibrated": {
+        "step_success": 0.7053632812500001,
+        "task_success": 0.0,
+        "task_success_90": 0.00453125,
+        "defer_rate": 0.21477343750000003,
+        "unnecessary_defer": 0.0932265625,
+        "missed_failure": 0.29147265625,
+        "student_alone": 0.58698046875,
+        "utility": 0.5979765625000001
+      },
+      "defer_distilled_calibrated": {
+        "step_success": 0.7727304687500001,
+        "task_success": 0.0,
+        "task_success_90": 0.05546875,
+        "defer_rate": 0.0,
+        "unnecessary_defer": 0.0,
+        "missed_failure": 0.22726953125000002,
+        "student_alone": 0.7727304687500001,
+        "utility": 0.7727304687500001
+      },
+      "defer_fast_human_imitation": {
+        "step_success": 0.7521914062500001,
+        "task_success": 0.0,
+        "task_success_90": 0.0275,
+        "defer_rate": 0.317125,
+        "unnecessary_defer": 0.14740234375,
+        "missed_failure": 0.24329687500000002,
+        "student_alone": 0.58698046875,
+        "utility": 0.5936289062500002
+      },
+      "defer_oracle": {
+        "step_success": 0.8366562499999999,
+        "task_success": 0.0209375,
+        "task_success_90": 0.41171875,
+        "defer_rate": 0.73588671875,
+        "unnecessary_defer": 0.4755703124999999,
+        "missed_failure": 0.152703125,
+        "student_alone": 0.58698046875,
+        "utility": 0.4687128906249999
+      }
+    }
+  },
+  "budget_results": {
+    "budget=0.00": {
+      "fast_calibrated": {
+        "step_success": 0.58735546875,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.0
+      },
+      "distilled_calibrated": {
+        "step_success": 0.7737070312500001,
+        "task_success_90": 0.059375,
+        "defer_rate": 0.0
+      },
+      "fast_human_imitation": {
+        "step_success": 0.58735546875,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.0
+      },
+      "fast_oracle": {
+        "step_success": 0.58735546875,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.0
+      },
+      "distilled_oracle": {
+        "step_success": 0.7737070312500001,
+        "task_success_90": 0.059375,
+        "defer_rate": 0.0
+      }
+    },
+    "budget=0.02": {
+      "fast_calibrated": {
+        "step_success": 0.6020234375,
+        "task_success_90": 0.00015625,
+        "defer_rate": 0.020312500000000004
+      },
+      "distilled_calibrated": {
+        "step_success": 0.7810468749999999,
+        "task_success_90": 0.05640625,
+        "defer_rate": 0.020312500000000004
+      },
+      "fast_human_imitation": {
+        "step_success": 0.6020234375,
+        "task_success_90": 0.00015625,
+        "defer_rate": 0.020312500000000004
+      },
+      "fast_oracle": {
+        "step_success": 0.60306640625,
+        "task_success_90": 0.00015625,
+        "defer_rate": 0.020312500000000004
+      },
+      "distilled_oracle": {
+        "step_success": 0.7814023437500001,
+        "task_success_90": 0.05640625,
+        "defer_rate": 0.020312500000000004
+      }
+    },
+    "budget=0.05": {
+      "fast_calibrated": {
+        "step_success": 0.6198125,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.05
+      },
+      "distilled_calibrated": {
+        "step_success": 0.7914140625000001,
+        "task_success_90": 0.07125,
+        "defer_rate": 0.05
+      },
+      "fast_human_imitation": {
+        "step_success": 0.6198125,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.05
+      },
+      "fast_oracle": {
+        "step_success": 0.6220156250000001,
+        "task_success_90": 0.0003125,
+        "defer_rate": 0.05
+      },
+      "distilled_oracle": {
+        "step_success": 0.79251953125,
+        "task_success_90": 0.07,
+        "defer_rate": 0.05
+      }
+    },
+    "budget=0.10": {
+      "fast_calibrated": {
+        "step_success": 0.64828515625,
+        "task_success_90": 0.00078125,
+        "defer_rate": 0.1
+      },
+      "distilled_calibrated": {
+        "step_success": 0.80658203125,
+        "task_success_90": 0.09953125,
+        "defer_rate": 0.1
+      },
+      "fast_human_imitation": {
+        "step_success": 0.64828515625,
+        "task_success_90": 0.00078125,
+        "defer_rate": 0.1
+      },
+      "fast_oracle": {
+        "step_success": 0.652421875,
+        "task_success_90": 0.00078125,
+        "defer_rate": 0.1
+      },
+      "distilled_oracle": {
+        "step_success": 0.8088242187499999,
+        "task_success_90": 0.10609375,
+        "defer_rate": 0.1
+      }
+    },
+    "budget=0.20": {
+      "fast_calibrated": {
+        "step_success": 0.6981640625,
+        "task_success_90": 0.001875,
+        "defer_rate": 0.2
+      },
+      "distilled_calibrated": {
+        "step_success": 0.83317578125,
+        "task_success_90": 0.1846875,
+        "defer_rate": 0.2
+      },
+      "fast_human_imitation": {
+        "step_success": 0.6981640625,
+        "task_success_90": 0.001875,
+        "defer_rate": 0.2
+      },
+      "fast_oracle": {
+        "step_success": 0.70533203125,
+        "task_success_90": 0.008125,
+        "defer_rate": 0.2
+      },
+      "distilled_oracle": {
+        "step_success": 0.83709375,
+        "task_success_90": 0.205,
+        "defer_rate": 0.2
+      }
+    },
+    "budget=0.40": {
+      "fast_calibrated": {
+        "step_success": 0.78803125,
+        "task_success_90": 0.08,
+        "defer_rate": 0.4
+      },
+      "distilled_calibrated": {
+        "step_success": 0.8812070312500001,
+        "task_success_90": 0.48140625,
+        "defer_rate": 0.4
+      },
+      "fast_human_imitation": {
+        "step_success": 0.78803125,
+        "task_success_90": 0.08,
+        "defer_rate": 0.4
+      },
+      "fast_oracle": {
+        "step_success": 0.7975625,
+        "task_success_90": 0.1390625,
+        "defer_rate": 0.4
+      },
+      "distilled_oracle": {
+        "step_success": 0.8863945312499999,
+        "task_success_90": 0.51734375,
+        "defer_rate": 0.4
+      }
+    }
+  },
+  "note": "toy mechanism check; not a robot result"
+}

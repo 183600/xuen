@@ -1,0 +1,52 @@
+{
+  "assumptions": {
+    "dt": 0.03333333333333333,
+    "N": 360,
+    "vmax": 0.5,
+    "chunk_h": 8,
+    "lat_median": 0.45,
+    "lat_sigma": 0.45,
+    "k_local": 4.0,
+    "dist_rate": 0.02,
+    "dist_mag": 0.35,
+    "seeds": 40
+  },
+  "results": {
+    "sync": {
+      "underrun_frac": 0.6670138888888889,
+      "rms_error": 0.5060037379607658,
+      "final_error": 0.359543430032684,
+      "mean_jerk": 0.012492573072312904,
+      "requests": 0.0
+    },
+    "async": {
+      "underrun_frac": 0.4833333333333333,
+      "rms_error": 0.45900275797082857,
+      "final_error": 0.38040005245944264,
+      "mean_jerk": 0.015060798443654355,
+      "requests": 24.925
+    },
+    "async_local": {
+      "underrun_frac": 0.4833333333333333,
+      "rms_error": 0.28003412495235375,
+      "final_error": 0.14105959462202527,
+      "mean_jerk": 0.034700129046052776,
+      "requests": 24.925
+    },
+    "async_adapt": {
+      "underrun_frac": 0.23534722222222224,
+      "rms_error": 0.4710263014083077,
+      "final_error": 0.31930273741379356,
+      "mean_jerk": 0.013051643888197998,
+      "requests": 22.325
+    },
+    "async_adapt_local": {
+      "underrun_frac": 0.23534722222222224,
+      "rms_error": 0.2774241507462287,
+      "final_error": 0.11203653133370384,
+      "mean_jerk": 0.03033741249950763,
+      "requests": 22.325
+    }
+  },
+  "note": "toy mechanism check; not a robot result"
+}

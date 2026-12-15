@@ -1,0 +1,99 @@
+{
+  "assumptions": {
+    "model": "1D LIPM",
+    "dt": 0.03333333333333333,
+    "N": 300,
+    "w2": 12.2625,
+    "support_half": 0.09,
+    "x_fall": 0.22,
+    "g_arm": 0.7,
+    "beta": 0.75,
+    "tau_w": 0.15,
+    "eso_bandwidth": 9.0,
+    "margin_scale": 0.05,
+    "slow": 0.55,
+    "push_acc": 2.0,
+    "push_dur": 0.25,
+    "load_std": 0.18,
+    "seeds": 40
+  },
+  "regimes": {
+    "arm_only": {
+      "ankle": {
+        "fall_rate": 0.2,
+        "success_rate": 0.8,
+        "mean_zmp_excess": 0.13908706221697456,
+        "mean_com_rms": 0.03514333440123009,
+        "mean_max_absx": 0.09568280645246915,
+        "mean_finish_time": 5.2,
+        "dob_rmse": null
+      },
+      "waist_ff": {
+        "fall_rate": 0.0,
+        "success_rate": 1.0,
+        "mean_zmp_excess": 0.0007345570498218134,
+        "mean_com_rms": 0.005834357986029692,
+        "mean_max_absx": 0.017399679994604657,
+        "mean_finish_time": 4.0,
+        "dob_rmse": null
+      },
+      "dob": {
+        "fall_rate": 0.0,
+        "success_rate": 1.0,
+        "mean_zmp_excess": 2.6748240609467353e-06,
+        "mean_com_rms": 0.005773500469850043,
+        "mean_max_absx": 0.01629300227273081,
+        "mean_finish_time": 4.0,
+        "dob_rmse": 0.056650585566275835
+      },
+      "dob_scale": {
+        "fall_rate": 0.0,
+        "success_rate": 1.0,
+        "mean_zmp_excess": 2.6748240609467353e-06,
+        "mean_com_rms": 0.005773500469850043,
+        "mean_max_absx": 0.01629300227273081,
+        "mean_finish_time": 4.0,
+        "dob_rmse": 0.056650585566275835
+      }
+    },
+    "with_push": {
+      "ankle": {
+        "fall_rate": 0.5,
+        "success_rate": 0.5,
+        "mean_zmp_excess": 0.21212456301464866,
+        "mean_com_rms": 0.048532677967535374,
+        "mean_max_absx": 0.148788366628711,
+        "mean_finish_time": 5.8,
+        "dob_rmse": null
+      },
+      "waist_ff": {
+        "fall_rate": 0.325,
+        "success_rate": 0.675,
+        "mean_zmp_excess": 0.09406619600939681,
+        "mean_com_rms": 0.02376471401602933,
+        "mean_max_absx": 0.09318347731227002,
+        "mean_finish_time": 4.75,
+        "dob_rmse": null
+      },
+      "dob": {
+        "fall_rate": 0.275,
+        "success_rate": 0.725,
+        "mean_zmp_excess": 0.09276268684929426,
+        "mean_com_rms": 0.021229450257937096,
+        "mean_max_absx": 0.0842914034769963,
+        "mean_finish_time": 4.6,
+        "dob_rmse": 0.22701473624562088
+      },
+      "dob_scale": {
+        "fall_rate": 0.275,
+        "success_rate": 0.725,
+        "mean_zmp_excess": 0.0917505116041638,
+        "mean_com_rms": 0.02111191260434837,
+        "mean_max_absx": 0.08423841447009003,
+        "mean_finish_time": 4.615,
+        "dob_rmse": 0.2261747820171472
+      }
+    }
+  },
+  "note": "toy mechanism check; not a robot result"
+}
