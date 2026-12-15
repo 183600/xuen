@@ -22,10 +22,6 @@
 # ============================================================
 # 唯一必填项：agent.command，用于指定每轮外部 agent 的执行命令。
 # 命令模板中必须包含一个会被实际替换的占位符（$prompt 或 $prompt_file）。
-#
-# 推荐使用 `$prompt_file`（将提示词写入临时文件，仅传文件路径，
-# 跨平台一致且不受单参数长度限制），或 `$prompt`（直接把提示词
-# 作为单个 shell 参数传入，受系统单参数长度限制）。
 
 agent:
   # 命令模板必须包含一个会被实际替换的提示词占位符：
@@ -80,11 +76,15 @@ prompt:
 # 首次运行时由外部 agent 分批生成词库，保存至 <workspace>/words.txt。
 # 每轮从词库中纯随机抽取灵感词，抽样过程不调用模型。
 words:
-  count: 1000     # 目标词库规模（正整数）；生成时的目标词数
-  batch: 100      # 每批向外部 agent 请求的词数
-  pick: 2         # 每轮抽取的灵感词数量（>= 0；0 = 不使用灵感词）
-  reuse: true     # words.txt 已存在时是否直接复用；false 强制重新生成
-                  # （--regen-words 同样会忽略旧词库）
+  # 目标词库规模（正整数）；生成时的目标词数
+  count: 1000
+  # 每批向外部 agent 请求的词数
+  batch: 100
+  # 每轮抽取的灵感词数量（>= 0；0 = 不使用灵感词）
+  pick: 2
+  # words.txt 已存在时是否直接复用；false 强制重新生成
+  # （--regen-words 同样会忽略旧词库）
+  reuse: true
 
 
 loop:
@@ -104,6 +104,7 @@ loop:
 # 如不需要守卫，可将 enabled 设为 false，或在运行时添加 --no-rounds。
 
 rounds:
+  # 启用轮次守卫
   enabled: true
 
   # 守卫目录（相对 workspace）。
@@ -114,14 +115,14 @@ rounds:
   #   auto  有可运行的测试套件则执行测试；无可用套件时使用
   #         fallback 指定的评分者（user / ai）
   #
-  #   tests 仅运行测试；无套件或套件无法运行时，候选挂起等待用户评分
+  #   tests  仅运行测试；无套件或套件无法运行时，候选挂起等待用户评分
   #
-  #   user  仅使用用户评分：在 <workspace>/rounds/verdicts.txt 追加
-  #         「<候选id> <0-10分> [评语]」
+  #   user   仅使用用户评分：在 <workspace>/rounds/verdicts.txt 里异步
+  #          补分，「<候选id> <0-10分> [评语]」
   #
-  #   ai    仅使用 AI 评分：复用外部 agent 作为评审员
+  #   ai     仅使用 AI 评分：复用外部 agent 作为评审员
   #
-  #   off   不进行验证：快照照存，最新即最佳（防丢失模式）
+  #   off    不进行验证：快照照存，最新即最佳（退化为「防丢失」模式）
   verify: auto
 
   # auto 模式在没有可用测试套件时使用的兜底评分者：user / ai。
