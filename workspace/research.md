@@ -340,7 +340,8 @@ $$lpha_\mu(s) = \Phi_\mu(s) \cdot \mathbb{I}[s \in M_\mu]$$
 
 **定义 58（技能组合与融合）**：给定技能集 $\mathcal{M} = \{\mu_1, \dots, \mu_n\}$，其组合技能 $\mu_{comb}$ 定义为：
 $$\mu_{comb}(s) = \sum_{i=1}^n eta_i \cdot \mu_i(s)$$
-其中 $eta_i = \mathrm{softmax}\left(rac{\log lpha_{\mu_i}(s) - \log Z}{	au}ight)$ 为注意力权重。
+其中 $eta_i = \mathrm{softmax}\left(rac{\log lpha_{\mu_i}(s) - \log Z}{	au}
+ight)$ 为注意力权重。
 
 在稳定性校验后，实际组合权重修正为：
 $$	ildeeta_i = eta_i \cdot \sigmaig(\Sigma(\mu_i, s_c)ig),\quad eta_i^* = rac{	ildeeta_i}{\sum_j 	ildeeta_j}$$
@@ -360,7 +361,9 @@ $$P_\mu(t) = \sum_{e \in \mathcal{E}_\mu(t)} p(e) \cdot w(e, \mu)$$
 其中 $w(e, \mu)$ 为「违规事件对技能的贡献度」。
 
 当 $P_\mu(t) \ge 	heta_{learn}$ 时，触发「技能升级」：
-$$\mathcal{L}_\mu = \left\{	ext{从 }\mu	ext{ 学习}ightarrow	ext{从 }\mu'	ext{ 复用},\ \mu'\in\mathcal{M}_{	ext{similar}}ight\}$$
+$$\mathcal{L}_\mu = \left\{	ext{从 }\mu	ext{ 学习}
+ightarrow	ext{从 }\mu'	ext{ 复用},\ \mu'\in\mathcal{M}_{	ext{similar}}
+ight\}$$
 
 **定义 61（技能情境证书）**：
 $$\kappa_{skill} = (S_{skill}, C_{context}, B_{budget}, \Delta_{pain})$$
@@ -462,8 +465,4 @@ otin E_{	ext{compliance}}$：
 4. 合规域把「不该做的事情」在执行前被拦截，防止「技能有效却伦理失效」的事故
 
 **最大风险（增量）**：上下文理解器的准确性就是整个系统的准确性——如果 $\mathcal{G}_{ctx}$ 在新情境面前「无法快速重构」，系统会「找不到匹配技能」甚至「用错误技能组合」，产出一张格式正确但在当前情境下「整体失效」的「技能情境证书」；而「痛点费用」的设定不当，又可能导致「过度降级」或「过度学习」——系统可能花着不够的能量、拿着错误的技能组合，产出一张逐层咬合却整体错误的可支付证书；此外，稳定性校验 $\sigma(\Sigma(\mu_i, s_c))$ 的误判可能导致 either 过度保守（性能浪费） or 险行组合（安全风险）。
-
-
-
-
 <!-- ARTIFACT:END -->
