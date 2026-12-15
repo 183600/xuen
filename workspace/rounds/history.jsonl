@@ -11772,3 +11772,15 @@
 {"event": "verdict", "id": "20261215-124050-r2", "round": 2, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-15 12:50:50"}
 {"event": "restored", "round": 2, "why": "候选被拒绝", "best": "20261215-094245-r1", "changed": ["artifact"], "ts": "2026-12-15 12:50:50"}
 {"event": "verdict", "id": "20261215-125043-r1", "round": 1, "verifier": "ai", "score": 7.0, "result": "adopted", "reason": "AI 评分 7（阈值 7）", "ts": "2026-12-15 12:51:20"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-125043-r1", "changed": ["artifact"], "ts": "2026-12-15 12:54:01"}
+{"event": "candidate", "id": "20261215-130208-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:02:08"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-125043-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:02:09"}
+{"event": "candidate", "id": "20261215-130736-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:07:36"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-125043-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:07:37"}
+{"event": "verdict", "id": "20261215-130208-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-15 13:12:08"}
+{"event": "candidate", "id": "20261215-131419-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:14:19"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-125043-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:14:20"}
+{"event": "candidate", "id": "20261215-131847-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:18:47"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-125043-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:18:48"}
+{"event": "candidate", "id": "20261215-132035-r1", "round": 1, "changed": ["artifact"], "ts": "2026-12-15 13:20:35"}
+{"event": "verdict", "id": "20261215-132035-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-15 13:20:59"}
