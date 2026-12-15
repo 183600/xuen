@@ -1,0 +1,65 @@
+[
+ {
+  "mode": "openloop",
+  "rho": 0.9,
+  "success": 0.6104,
+  "mean_steps_all": 6.5,
+  "mean_steps_success": 8.0
+ },
+ {
+  "mode": "oneshot",
+  "rho": 0.9,
+  "success": 0.893,
+  "mean_steps_all": 8.86,
+  "mean_steps_success": 9.21
+ },
+ {
+  "mode": "dialog",
+  "rho": 0.9,
+  "success": 0.9722,
+  "mean_steps_all": 9.54,
+  "mean_steps_success": 9.55
+ },
+ {
+  "mode": "openloop",
+  "rho": 0.6,
+  "success": 0.6104,
+  "mean_steps_all": 6.5,
+  "mean_steps_success": 8.0
+ },
+ {
+  "mode": "oneshot",
+  "rho": 0.6,
+  "success": 0.8023,
+  "mean_steps_all": 8.21,
+  "mean_steps_success": 8.86
+ },
+ {
+  "mode": "dialog",
+  "rho": 0.6,
+  "success": 0.9641,
+  "mean_steps_all": 9.56,
+  "mean_steps_success": 9.58
+ },
+ {
+  "mode": "openloop",
+  "rho": 0.3,
+  "success": 0.6104,
+  "mean_steps_all": 6.5,
+  "mean_steps_success": 8.0
+ },
+ {
+  "mode": "oneshot",
+  "rho": 0.3,
+  "success": 0.7322,
+  "mean_steps_all": 7.7,
+  "mean_steps_success": 8.56
+ },
+ {
+  "mode": "dialog",
+  "rho": 0.3,
+  "success": 0.9549,
+  "mean_steps_all": 9.57,
+  "mean_steps_success": 9.6
+ }
+]
