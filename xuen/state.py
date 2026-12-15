@@ -21,24 +21,35 @@ HELPER_NAME = "write_section.py"
 
 
 def scaffold(task: str) -> str:
-    """Generate the initial scaffold for research.md.
+    """Generate the initial scaffold for ``research.md``.
 
-    Contains two cross-round persistent blocks: IDEA and ARTIFACT.
-    Marker lines are <!-- IDEA:START --> / <!-- IDEA:END --> and
-    <!-- ARTIFACT:START --> / <!-- ARTIFACT:END -->.
-    When editing, users must preserve these marker rows; otherwise
-    subsequent writes will become invalid.
+    The scaffold contains two cross-round persistent blocks:
 
-    生成的文件结构：
-    - 标题行：# 玄 · <任务描述>
-    - 使用说明：跨轮保留说明，编辑时请保留标记行
-    - IDEA 区块：<!-- IDEA:START --> / <!-- IDEA:END -->
-    - ARTIFACT 区块：<!-- ARTIFACT:START --> / <!-- ARTIFACT:END -->
+    - ``IDEA``: for accumulating research ideas across rounds
+    - ``ARTIFACT``: for accumulating schemes, pseudo-code, derivations,
+      experimental designs, etc., across rounds
+
+    Marker rows ``<!-- IDEA:START -->`` / ``<!-- IDEA:END -->`` and
+    ``<!-- ARTIFACT:START -->`` / ``<!-- ARTIFACT:END -->`` must be
+    preserved by any editor; otherwise subsequent writes will become
+    invalid.
+
+    The returned string has the structure:
+
+    ``# 玄 · <任务描述>\n\n> 本文件由 xuen 维护：...`` followed by the
+    two marker-enclosed blocks with ``（暂无）`` as placeholder content.
+
+    Args:
+        task: The research task description; newlines and carriage returns
+              are normalised to spaces.
+
+    Returns:
+        The initial ``research.md`` content string.
     """
     title_task = task.replace("\r", " ").replace("\n", " ")
     return (
         f"# 玄 · {title_task}\n\n"
-        "> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，"
+        "> 本文件由 xuen 维护：『想法区\",\"产物区』跨轮保留，"
         "每次写入会整体覆盖对应区块。编辑时请保留标记行。\n\n"
         f"{start_marker(SECTION_IDEA)}\n（暂无）\n{end_marker(SECTION_IDEA)}\n\n"
         f"{start_marker(SECTION_ARTIFACT)}\n（暂无）\n{end_marker(SECTION_ARTIFACT)}\n"
@@ -46,17 +57,29 @@ def scaffold(task: str) -> str:
 
 
 def read_state_file(path: Path) -> str:
-    """严格读取状态文件；非法 UTF-8 时按替换符降级并立即回写修复。
+    """Strictly read the state file; degenerate to replacement-character
+    decoding and self-fix on invalid UTF-8.
 
-    与 update_section_file / 写入助手同一口径：非法 UTF-8（外部编辑器按
-    本地编码保存 / agent 写盘事故）按替换符降级读取，并把坏字节变
-    U+FFFD 后原子回写。所有读取路径（启动预检、守卫、研究循环的提示词/
-    展示）共用本函数，一个坏字节才不会让某条路径把整份状态当成空/缺失：
-    提示词里区块变「（空）」会让 agent 丢掉全部跨轮上下文，守卫则会把
-    整轮产物当 skipped 丢弃。
+    This function is shared by all read paths (startup pre-check, guard,
+    research loop prompts/display).  A single bad byte will not cause the
+    entire state to be read as empty/missing: if the idea/artifact blocks
+    become ``（空）`` the agent loses all cross-round context, and the guard
+    may discard the entire round's artifact.
 
-    文件不存在等 OSError 原样抛出，由调用方决定是建 scaffold 还是按
-    空状态降级。加锁后重读：若并发实例/写入助手已修复，直接复用其结果。
+    If the file contains invalid UTF-8, the read is retried under the
+    file-lock (to pick up fixes applied by another instance or the write
+    helper).  If the second read also fails, bad bytes are replaced with
+    U+FFFD and the file is atomically written back so that the next read
+    succeeds.  The returned text normalises line endings to ``\n``, so
+    the caller sees the logical content regardless of the platform's native
+    line endings.
+
+    ``OSError`` (e.g. file not found) is raised as-is, and the caller
+    decides whether to scaffold or degrade to empty state.
+
+    After acquiring the lock, a second read is attempted; if another
+    process or the helper has already repaired the file, its result is
+    returned directly.
     """
     try:
         return path.read_text(encoding="utf-8")
@@ -65,38 +88,49 @@ def read_state_file(path: Path) -> str:
             try:
                 return path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
-                # newline="" 保留原始 CRLF/CR 字节：Path.read_text 会做通用
-                # 换行转换，回写时把整个文件的混合行尾悄悄改成 LF（POSIX）
-                # 或 CRLF（Windows），与 update_section_file 已修复的同类
-                # 问题一致。返回值仍按普通读取路径规整为 \n，调用方看到的
-                # 文本语义不变。
                 raw_text = _read_replacing_errors(path)
                 text = _normalize_newlines(raw_text)
-                # 写盘失败或中断时由 atomic_write_text 清掉半成品临时
-                # 文件；OSError 照常抛给调用方（此时目录不可写，helper
-                # 也建不出来）。
                 atomic_write_text(path, raw_text, newline="")
                 return text
 
 
 def ensure_state_file(path: Path, task: str) -> str:
-    # 初始化也必须与 update_section_file / 写入助手共用锁：exists() 与
-    # 实际写入之间若另一个实例已创建并更新了状态，裸写 scaffold 会把
-    # 对方的研究进度整份覆盖掉。锁内只补建缺失文件，已存在时绝不重写。
+    """Initialise (or restore) ``research.md`` if it does not exist.
+
+    The function is serialized with the same side‑car lock used by
+    ``update_section_file`` and the write‑section helper, so that concurrent
+    instances do not clobber each other's progress.
+
+    ``exists()`` and the actual write are atomic under the lock: if another
+    instance has already created or updated the file, the existing content
+    is preserved and returned — ``scaffold`` is never written over live data.
+
+    If the file does not exist, a minimal scaffold is generated from *task*
+    and written atomically; any interruption during that write leaves no
+    half‑finished file because ``atomic_write_text`` uses a tmp + ``os.replace``
+    pattern.
+
+    Returns the (possibly newly written) file content as a string.
+    """
     with _locked_state(path):
         if not path.exists():
-            # 不能直接写目标文件：写盘途中被中断会留下半截 scaffold，
-            # 下次启动因 exists() 为真而跳过补建，研究循环拿到损坏状态。
             atomic_write_text(path, scaffold(task))
     return read_state_file(path)
 
 
 def _first_span(text: str, name: str) -> tuple[int, int] | None:
-    """Return the (start, end) interval of the first valid ``<name>`` block.
+    """Return the ``(start, end)`` interval of the first valid ``<name>`` block.
 
-    Scans the spans produced by ``_section_spans`` and returns the first
-    interval whose START marker matches ``name``.  If no valid block of that
-    name exists, returns ``None``.
+    Scans spans from ``_section_spans`` and returns the first interval whose
+    START marker matches *name*.  If no block of that name exists, returns
+    ``None``.
+
+    Args:
+        text: The full file content to search.
+        name: The section name (e.g. ``"IDEA"`` or ``"ARTIFACT"``).
+
+    Returns:
+        ``(start, end)`` coordinates of the first matching block, or ``None``.
     """
     marker = f"<!-- {name}:START -->"
     for a, b in _section_spans(text):
@@ -106,29 +140,50 @@ def _first_span(text: str, name: str) -> tuple[int, int] | None:
 
 
 def _normalize_newlines(text: str) -> str:
-    """Normalize line endings to ``\n`` (LF).
+    """Normalise line endings to ``\n`` (LF).
 
-    Replaces ``\r\n`` and ``\r`` with ``\n`` so that content comparisons
-    are not affected by platform-specific line endings.
+    Replaces ``\r\n`` and bare ``\r`` with ``\n`` so that content
+    comparisons are not affected by platform-specific line endings.
     """
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _read_replacing_errors(path: Path) -> str:
-    """按 UTF-8 读取，坏字节降级为替换符；保留原始换行便于原样回写。"""
+    """Read a file as UTF-8, replacing bad bytes with U+FFFD.
+
+    The original line endings are preserved (``newline="``) so that the
+    subsequent ``atomic_write_text`` call can normalise them consistently.
+    Individual bad bytes become U+FFFD; the overall text schema is unchanged.
+    """
     with open(path, encoding="utf-8", errors="replace", newline="") as f:
         return f.read()
 
 
 def _first_section(text: str, name: str) -> str | None:
-    """第一个有效区块的内容；无有效区块返回 None。
+    """Content of the first valid ``<name>`` block; returns ``None`` if absent.
 
-    None 与空串必须区分：区块缺失/损坏时 get_section 返回空串，而写入
-    修复路径（_preserve_other_section）需要知道区块原本是否可读。
-    换行符统一规整为 \n：状态文件若以 CRLF 保存（Windows 编辑 /
-    git autocrlf），逐行残留的 \r 会进入区块上报与提示词，
-    也让 update_section_file 返回的 old 带杂质。
-    段落内容在标记行之前/之后的首尾空白/BOM 会被剥离，仅保留正文。
+    Distinguishes ``None`` (block missing or malformed) from ``""`` (block
+    present but empty), because ``get_section`` returns ``""`` for the
+    former case, while ``_preserve_other_section`` needs to know whether
+    the block was originally readable.
+
+    Line endings are normalised to ``\n``: if the state file uses CRLF
+    (Windows editing / git autocrlf), residual ``\r`` characters enter the
+    reported block content and also affect ``update_section_file``'s returned
+    ``old`` value.
+
+    Marker rows may carry leading/trailing whitespace or a BOM (see
+    ``section_marker_pattern``); these belong to the marker row itself and
+    are excluded from the returned content, otherwise the read content would
+    be contaminated with spurious whitespace.
+
+    Args:
+        text: The full file content.
+        name: The section name (``"IDEA"`` or ``"ARTIFACT"``).
+
+    Returns:
+        The block's normalised content string, or ``None`` if no valid block
+        of that name exists.
     """
     span = _first_span(text, name)
     if span is None:
@@ -137,28 +192,47 @@ def _first_section(text: str, name: str) -> str | None:
     s, e = start_marker(name), end_marker(name)
     content = text[a + len(s): b - len(e)]
     content = _normalize_newlines(content)
-    # 标记行允许带首尾空白/BOM（见 section_marker_pattern）；这些属于
-    # 标记行本身，不能算进区块内容，否则读出的内容会混入杂质
     return content.strip(" \t\n\ufeff")
 
 
 def get_section(text: str, name: str) -> str:
-    """提取区块内容：只认「有效配对且不落其他区块内部」的标记。
+    """Extract a section block's content.
 
-    落在其他有效区块区间内的同名标记字面量是该区块的合法内容（见
-    _section_spans / _strip_stray_markers），必须跳过，否则读出的内容会
-    跨越相邻区块；END 先于 START / 缺 END 等标记错乱则视为区块缺失，
-    返回空串（由 update_section_file 负责修复）。
+    Only recognises ``<name>`` blocks that are validly paired (START...END)
+    and do not overlap with another valid block of the same name.  A same-name
+    marker that falls inside another block's interval is treated as legitimate
+    content of that block (see ``_section_spans`` / ``_strip_stray_markers``);
+    otherwise the read content would spill into the neighbour block.
+
+    If no valid block of *name* exists, an empty string is returned
+    (callers such as ``update_section_file`` distinguish this from ``None``
+    indicating a missing/malformed block).
+
+    Args:
+        text: The full file content.
+        name: The section name (``"IDEA"`` or ``"ARTIFACT"``).
+
+    Returns:
+        The section's content string, or ``""`` if no valid block exists.
     """
     content = _first_section(text, name)
     return "" if content is None else content
 
 
 def _section_marks(text: str) -> list:
-    """按出现顺序返回标记元组 (标记开始坐标, 标记结束坐标, 区块名, 是否 START)。
+    """Return marked-position tuples in order of appearance.
 
-    收文中所有 <!-- NAME:START --> / <!-- NAME:END --> 标记，按起始位置排序。
-    返回元组：(start, end, section_name, is_start)。
+    Collects all ``<!-- NAME:START -->`` / ``<!-- NAME:END -->`` markers
+    from the text, sorted by starting position.  Each tuple is
+    ``(start, end, section_name, is_start)`` where ``start`` and ``end`` are
+    the marker's byte offsets and ``is_start`` is ``True`` for START markers.
+
+    Args:
+        text: The full file content.
+
+    Returns:
+        List of ``(start, end, section_name, is_start)`` tuples, sorted by
+        ``start`` position.
     """
     marks = [
         (m.start(1), m.end(1), m.group(2), m.group(3) == "START")
@@ -169,10 +243,17 @@ def _section_marks(text: str) -> list:
 
 
 def _drop_nested_starts(candidates: list) -> list:
-    """剔除被同一区块的其他候选完整包含的 START/END 配对。
+    """Remove candidates that are fully contained by another START/END pair.
 
-    两个同名 START 之间若又出现 START，内层只是内容字面量，不是嵌套
-    区块；保留它会让同一段正文被重复识别成候选。
+    When two START markers of the same name appear between each other, the
+    inner one is just content literal, not a nested block.  Keeping it would
+    cause the same span to be identified as a candidate twice.
+
+    Args:
+        candidates: List of ``(name, start, end)`` triples.
+
+    Returns:
+        A filtered list without nested-start candidates.
     """
     return [
         candidate for candidate in candidates
@@ -185,18 +266,20 @@ def _drop_nested_starts(candidates: list) -> list:
 
 
 def _section_spans(text: str) -> list:
-    """所有有效区块（END 在 START 之后配对）的 (start, end) 区间，text 坐标。
+    """All valid block intervals (END after its START, no nesting).
 
-    一个区块不能完整吞掉另一区块：当真实 END 被删掉、而相邻区块内容里
-    恰好有同名 END 标记时，若直接按位置配对，替换外层区块就会把相邻区块
-    一起删除。因此这里先收集候选，再剔除「完整包含另一候选区块」的伪配对。
+    A block must not completely contain another block: if the real END is
+    deleted and the adjacent block's content happens to contain the same name's
+    END marker, a position-based pairing would delete the neighbour along
+    with the outer block.  Hence candidates are collected first, then candidates
+    that completely contain another candidate are pruned.
 
-    返回有效区间的排序列表。每个区间都是 (start, end) 坐标，代表一个
-    有效的 IDEA 或 ARTIFACT 块，其 END 均在对应 START 之后，且不被
-    另一有效区块完全包含。
+    Returns a sorted list of ``(start, end)`` intervals, each representing a
+    valid ``IDEA`` or ``ARTIFACT`` block whose END follows its START and which
+    is not fully contained by another valid block.
     """
     marks = _section_marks(text)
-    candidates = []  # (区块名, start, end)
+    candidates = []  # (section_name, start, end)
     for pos, _, nm, is_start in marks:
         if not is_start:
             continue
@@ -206,10 +289,11 @@ def _section_spans(text: str) -> list:
             candidates.append((nm, pos, match[1]))
 
     candidates = _drop_nested_starts(candidates)
-    # 区块不允许包含另一个完整区块：这通常说明外层候选的 END 落在相邻
-    # 区块内容里（典型场景是外层真实 END 被删除），优先保留内层的真实
-    # 相邻区块。若内层同名区块在外层候选之外（此前或此后）已有一个完整
-    # 候选，内层标记则只是内容中独立成行的字面量，保留外层。
+    # A block must not completely contain another valid block.  This typically
+    # occurs when the outer block's END has been deleted and a same-name END
+    # appears inside the adjacent block's content.  The inner block is preferred
+    # for retention; if the inner block already has an outer candidate outside
+    # this pair, the outer candidate's marker is preserved rather than deleted.
     invalid = set()
     for i, candidate in enumerate(candidates):
         for j, other in enumerate(candidates):
@@ -228,12 +312,20 @@ def _section_spans(text: str) -> list:
 
 
 def _paired_spans(text: str, name: str) -> list:
-    """指定区块名的候选配对区间（START 配其后第一个同名 END）。
+    """Candidate interval pairs for a given section name (START matched with
+    its following first END).
 
-    与 _section_spans 的配对规则一致（含重复 START 过滤），但不做跨区块
-    的交叉剔除：真实区块可能因与另一区块交叉配对而暂时失效，
-    _preserve_other_section 仍须保护它的标记行，否则更新另一区块时会把
-    它的内容整体清掉。
+    The pairing rule is the same as ``_section_spans`` (including duplicate
+    START filtering), but without cross-block pruning: a real block may
+    temporarily be inactive because it crosses with another block, and
+    ``_preserve_other_section`` still needs to protect its marker rows.
+
+    Args:
+        text: The full file content.
+        name: The section name (``"IDEA"`` or ``"ARTIFACT"``).
+
+    Returns:
+        List of ``(start, end)`` intervals, one per matching START marker.
     """
     marks = _section_marks(text)
     candidates = []

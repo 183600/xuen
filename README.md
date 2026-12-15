@@ -23,35 +23,39 @@ xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent
 
 ## 快速开始
 
-1. 安装运行时依赖：
+1. **安装运行时依赖**：
+
    ```bash
    python -m pip install -r requirements.txt
    ```
 
-2. 复制配置文件并进行必要修改：
+2. **复制配置文件并进行必要修改**：
+
    ```bash
    cp config.example.yaml config.yaml
    # 编辑 config.yaml，至少设置 agent.command 为实际使用的外部 agent 命令
    ```
 
-3. 启动 TUI（默认模式，带图形界面）：
+3. **启动 TUI（默认模式，带图形界面）**：
+
    ```bash
    python main.py "设计一个新的优化器"
    ```
 
-   或纯终端模式（无需 textual）：
+   或 **纯终端模式**（无需 textual）：
+
    ```bash
    python main.py "设计一个新的优化器" --no-tui
    ```
 
-安装为命令行工具后即可直接使用：
+   安装为命令行工具后即可直接使用：
 
-```bash
-python -m pip install -e .
-xuen "设计一个新的优化器"
-# 或
-python -m xuen "设计一个新的优化器"
-```
+   ```bash
+   python -m pip install -e .
+   xuen "设计一个新的优化器"
+   # 或
+   python -m xuen "设计一个新的优化器"
+   ```
 
 ### 配置文件查找顺序
 
@@ -161,13 +165,13 @@ python main.py "任务"
     │      否则 → 外部 agent 生成 → 解析/清洗/去重 → 原子保存
     │
     └─ ⑥ 研究循环 × N 轮
-         1. 随机抽词（不调用模型）
-         2. 收集底部输入框的累计用户输入
-         3. 拼提示词：extra_notes + 任务 + 轮次 + 灵感词 + 用户输入
-            + 想法区/产物区 + 写入指令
-         4. 调用外部 agent
-         5. 重读 research.md，展示变化
-         6. 轮次守卫：快照 → 验证 → 晋升或还原
+          1. 随机抽词（不调用模型）
+          2. 收集底部输入框的累计用户输入
+          3. 拼提示词：extra_notes + 任务 + 轮次 + 灵感词 + 用户输入
+             + 想法区/产物区 + 写入指令
+          4. 调用外部 agent
+          5. 重读 research.md，展示变化
+          6. 轮次守卫：快照 → 验证 → 晋升或还原
 ```
 
 各环节说明：
@@ -175,8 +179,8 @@ python main.py "任务"
 - **① 解析配置**：命令行参数覆盖配置文件字段，最终以内置默认值为底线。
 - **② 准备工作区**：`research.md` 跨轮保留 IDEA/ARTIFACT 两个区块；`write_section.py`
   是供外部 agent 通过 shell 调用的写入助手。
-- **③ 构建 ShellAgent**：根据 `agent.command` 模板渲染占位符（`$prompt` /
-  `$prompt_file`）生成实际的 shell 命令。
+- **③ 构建 ShellAgent**：根据 `agent.command` 模板渲染占位符（$prompt /
+  $prompt_file）生成实际的 shell 命令。
 - **④ 启动轮次守卫**：在第一轮启动时建立基线最佳；后续轮次根据
   `rounds.verify` 模式自动验证或等待评分。
 - **⑤ 准备领域词库**：`words.txt` 为跨轮持久化的术语库。首次运行由外部
@@ -184,7 +188,6 @@ python main.py "任务"
   强制重生成。
 - **⑥ 研究循环**：每轮流程包括随机抽词、收集用户输入、拼提示词、调用 agent，
   读取状态变化、以及轮次守卫的快照/验证/晋升/还原决策。
-```
 
 ## TUI 界面
 

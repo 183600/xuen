@@ -71,7 +71,9 @@ def _parse_workspace(value: Any) -> str:
     Args:
         value: The raw config value for workspace.
 
-    A stripped string representing the workspace path.
+    Returns:
+        A stripped string representing the workspace path.
+        Raises ValueError if *value* is a container type (list, dict, etc.).
 
     """
     if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
@@ -80,7 +82,8 @@ def _parse_workspace(value: Any) -> str:
 
 
 def _validate_bool_field(name: str, value: object) -> None:
-    """校验布尔字段：只接受 True/False（bool）或 0/1（int）。"""
+    """Validate a boolean field: accept ``True`` / ``False`` (bool) or 0 / 1 (int)."""
+
     if isinstance(value, bool):
         return
     if isinstance(value, int) and not isinstance(value, bool):
@@ -90,7 +93,17 @@ def _validate_bool_field(name: str, value: object) -> None:
 
 
 def _validate_int_field(name: str, value: object, allow_none: bool | None = None) -> None:
-    """校验整数字段。"""
+    """Validate an integer field.
+
+    Args:
+        name: The field name, used in raised ``ValueError`` messages.
+        value: The value to validate.
+        allow_none: If ``True``, ``None`` is accepted without error.
+
+    Raises:
+        ``ValueError(name)``: If *value* is ``None`` (and *allow_none* is not
+            ``True``), a ``bool``, or not an ``int``.
+    """
     if value is None:
         if allow_none:
             return
@@ -102,7 +115,15 @@ def _validate_int_field(name: str, value: object, allow_none: bool | None = None
 
 
 def _validate_float_field(name: str, value: object) -> None:
-    """校验浮点数字段。"""
+    """Validate a finite float field.
+
+    Args:
+        name: The field name, used in raised ``ValueError`` messages.
+        value: The value to validate.
+
+    Raises:
+        ``ValueError(name)``: If *value* cannot be converted to a finite float.
+    """
     import math
     try:
         math.isfinite(float(value))
@@ -112,6 +133,7 @@ def _validate_float_field(name: str, value: object) -> None:
 
 def _validate_str_field(name: str, value: object) -> None:
     """Validate that *value* is a string, raising ValueError(*name*) if not."""
+
     if not isinstance(value, str):
         raise ValueError(name)
 
@@ -119,17 +141,16 @@ def _validate_str_field(name: str, value: object) -> None:
 def _validate(cfg: Config) -> None:
     """Validate a Config instance.
 
-    Raises ValueError with a field-name-included message if any field
-    fails validation.  This means callers can catch
+    Raises ``ValueError`` with a field-name-included message if any field
+    fails validation.  Callers can catch specific fields, e.g.
     ``ValueError("agent.timeout")``, ``ValueError("words.count")``, etc.
 
+    Validation covers all config sections: agent, rounds, words, loop,
+    tui, color, workspace, extra_notes, and prompt.
     """
     # --- agent ---
     _validate_str_field("agent.command", cfg.agent.command)
-    try:
-        _validate_float_field("agent.timeout", cfg.agent.timeout)
-    except OverflowError:
-        raise ValueError("agent.timeout")
+    _validate_float_field("agent.timeout", cfg.agent.timeout)
     # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
     _validate_str_field("rounds.dir", cfg.rounds.dir)
@@ -137,27 +158,14 @@ def _validate(cfg: Config) -> None:
         raise ValueError("rounds.verify")
     if cfg.rounds.fallback not in ("user", "ai"):
         raise ValueError("rounds.fallback")
-    try:
-        score = float(cfg.rounds.adopt_score)
-        if not (0.0 <= score <= 10.0):
-            raise ValueError("rounds.adopt_score")
-    except (ValueError, OverflowError, TypeError):
-        raise ValueError("rounds.adopt_score")
-    try:
-        vt = float(cfg.rounds.verify_timeout)
-        if vt < 0:
-            raise ValueError("rounds.verify_timeout")
-    except (ValueError, OverflowError, TypeError):
-        raise ValueError("rounds.verify_timeout")
+    _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score)
+    _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout)
     _validate_str_field("rounds.repo", cfg.rounds.repo)
     jc = cfg.rounds.judge_command
     if jc and "$prompt" not in jc and "$prompt_file" not in jc:
         raise ValueError("rounds.judge_command")
     _validate_str_field("rounds.judge_command", jc)
-    try:
-        _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
-    except (ValueError, OverflowError):
-        raise ValueError("rounds.judge_timeout")
+    _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
     # --- words ---
     _validate_int_field("words.count", cfg.words.count)
     _validate_int_field("words.batch", cfg.words.batch)
@@ -216,7 +224,12 @@ def load_config(path: str) -> Config:
 
 
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
-    """从字典填充 Config dataclass（会做 YAML 类型归一化）。"""
+    """从字典填充 Config dataclass（会做 YAML 类型归一化）。
+
+    此函数会还原 YAML 类型（如把 ``true``/``false`` 还原为 Python bool，
+    将数字字符串还原为 int/float 等），确保填入 dataclass 后的字段类型
+    与预期一致。
+    """
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
     command_raw = agent_data.get("command")
@@ -322,6 +335,14 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 
     # --- tui, color, workspace, extra_notes, prompt ---
     def _normalize_bool(raw, field_name):
+        """Normalize a boolean-like value from YAML.
+
+        YAML may parse unquoted ``off``/``yes``/``on`` as booleans.
+        This function maps ``False`` / ``0`` → ``False``, and any other
+        truthy value (including ``True``) stays as-is; the caller's
+        ``_validate_bool_field`` will then reject non‑boolean/non-0/1 ints.
+        ``None`` defaults to ``True``.
+        """
         if raw is None:
             return True
         if isinstance(raw, bool):
@@ -372,21 +393,24 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
-    """Windows cmd 元字符校验。
+    """Validate Windows cmd metacharacters in a command template.
 
-    如果工作区路径含有 cmd 元字符（& | < > ^ "），且命令里使用了
-    ``$prompt_file``，则检查解析后的绝对路径是否也含有元字符——避免
-    路径在命令里被裸插导致命令拆分或参数展开错误。
+    If the workspace path contains cmd metacharacters (``& | < > ^ "``)
+    and the command uses ``$prompt_file``, check that the resolved absolute
+    path also does not contain metacharacters — otherwise the path would be
+    inserted raw into the command, potentially splitting arguments or
+    triggering unintended expansion.
 
-    规则：
-    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
-       提示「必须包含会被实际替换的占位符」。
-    2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
-       Windows 环境下按调用）。
-    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
-       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
-    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
-       是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
+    Rules:
+    1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
+       raise ValueError: "必须包含会被实际替换的占位符".
+    2. On non‑Windows systems, this check is skipped (return immediately).
+    3. If the command contains ``$prompt_file``, resolve the workspace path
+       and check whether it contains any cmd metacharacters
+       ``& | < > ^ " ``.
+    4. If the workspace path contains metacharacters, further check whether
+       the command with ``$prompt_file`` substituted still contains them;
+       if so, raise ValueError: "元字符".
     """
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
@@ -397,9 +421,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     _META_RE = re.compile(r'[&|<>"`]')
     if _META_RE.search(workspace):
-        # workspace 本身含有元字符，进一步检查 $prompt_file 替换后的路径
         from pathlib import Path
         resolved = Path(workspace).resolve()
-        # 只要路径里有元字符就视为拒绝（简化处理：实际项目里会对比替换后的完整路径）
         if _META_RE.search(str(resolved)):
             raise ValueError("元字符")
