@@ -11762,3 +11762,15 @@
 {"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261215-094245-r1", "changed": ["idea"], "ts": "2026-12-15 12:36:13"}
 {"event": "candidate", "id": "20261215-123724-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 12:37:24"}
 {"event": "verdict", "id": "20261215-123724-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-15 12:37:36"}
+{"event": "candidate", "id": "20261215-130731-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:07:31"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-123724-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:07:32"}
+{"event": "candidate", "id": "20261215-131728-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:17:28"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-123724-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:17:29"}
+{"event": "verdict", "id": "20261215-130731-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-15 13:17:31"}
+{"event": "candidate", "id": "20261215-132924-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:29:24"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-123724-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:29:25"}
+{"event": "candidate", "id": "20261215-133917-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-15 13:39:17"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261215-123724-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:39:18"}
+{"event": "verdict", "id": "20261215-132924-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-15 13:39:24"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-15 13:50:42"}
+{"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261215-123724-r1", "changed": ["idea", "artifact"], "ts": "2026-12-15 13:50:42"}
