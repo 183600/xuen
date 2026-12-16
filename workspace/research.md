@@ -170,298 +170,249 @@ $$\mathrm{subopt} \;\le\; L_\pi \cdot \mathrm{diam}\big(\mathrm{conv}\{\phi_j\}\
 
 
 <!-- ARTIFACT:START -->
-## 20. UniBot-V1 参赛创新点清单（U40 NeedsMatrix × ProtoChain × IntentFace · 用户需求分析 × 快速原型 × 面部表情识别）
+## 21. UniBot-V1 参赛创新点清单（U41 RewardForge × KinemoGuard × PostureReach · 奖励设计 × 运动学 × 移动操作）
 
-**轮次定位**：U40 = 新循环第 4 轮（2026-12-16）。U39 造好了异常判别器（AnomalySpec/AnomalyTwin）与并发考场（FleetTwin）；本轮三个灵感词把视角从「技术组件」拉回「考试本身」：**出题人的需求（得分点清单）、我们自己的日程（原型先行）、干扰者的脸（剧本化人为干扰）**。总纲一句话：**得分点当需求读、最贵假设最便宜验、干扰剧本提前看、服务遥测稳如脸。**
+**轮次定位**：U41 = 新循环第 5 轮（2026-12-16）。U40 把规则读成需求矩阵、把干扰读成剧本；本轮三个灵感词把两件「官方递到手上的明牌」变成资产：**score_steps=显式奖励函数**（C15）、**G1 全身运动学=零标签先验**（C16）、**pivot[7]=桌面内的位移自由度**（C17）。总纲一句话：**奖励当资产编译、可行当合法的前提、桌面当受限的移动操作。**
 
 ---
 
-### 20.0 事实核验台账（本轮检索日期均为 2026-12-16）
+### 21.0 事实核验台账（本轮检索日期均为 2026-12-16）
 
 | # | 核实事实 | 来源 | 对方案的影响 |
 |---|---|---|---|
-| **F31** | 排行榜页面已上线「Ranking · Live」完整 UI（用户/模型/任务筛选；排名/模型-用户/平均成功率/步骤分/详情表头），文案明写「按平均成功率与步骤分综合排序」；表体仍 **Coming Soon** | https://unibot.unitree.com/leaderboard.html（webfetch，2026-12-16） | 综合计分口径获官方文案确认；「榜首 <30%」连续三轮不可核实，头部瓶颈维持演绎 |
-| **F32** | 运行记录页同框架上线，承诺「点击详情查看**完整评测视频**」，仍 Coming Soon | https://unibot.unitree.com/runs.html（webfetch，2026-12-16） | 上线后可做基准失败分布的聚合统计；合规自限：不模仿特定方案、不蒸馏 |
-| **F33** | **task JSON 含 score_steps 与编号干扰剧本**：T10 插插头（困难）= 抓插排 30 + 抓插头 30 + 插入 40（满分 100，与 challenges 页「Scoring Steps (100 pts)」同口径）；`unseen_object_3`="缺少其他颜色的插排"、`human_1_note`="抓插头前进行移动"、`human_4_note`="将插头拔起" | https://unibot.unitree.com/tasks_v2/plug_charger/info.json（webfetch，2026-12-16） | 步骤分=里程碑清单（部分进度直接兑现）；人为干扰=编号剧本库（含**成功后破坏**）；32 任务 JSON 全量冻结为 C12/C14 资产 |
-| **F34** | curl+浏览器 UA 访问官网 4 个 URL（含 tasks_v2 JSON）一律返回 7351–7352 B 的 EdgeOne **JS 挑战页**；webfetch 通道全部正常 | 本轮一手复现（2026-12-16） | 抓取礼仪升级：webfetch 优先、curl 兜底；F18 的 JSON 端点礼貌性缓存改为 webfetch 通道 |
-| **F35** | HF `unitreerobotics` 新增 **UnifoLM-WMA-0-Base / WMA-0-Dual（gated）**，另有 VLM/VLA-Base/VLA-Libero/ER-1/ER-Flow/WLA-1.0-Base；org 新仓库 `unifolm-decoupled-wbt`（pushed 2026-12-11：G1 29-DoF 解耦全身遥操、RL 下肢+外接臂指令、板载 FSM 506、服务 WLA 数据采集） | HF API + GitHub API（2026-12-16） | 官方走「世界模型+VLA+ER」线但新权重 gated；我方路线不依赖 gated 资产；decoupled-wbt 说明 WLA 数据由「RL 下肢+遥操手臂」采集，与 F28 特权教师不对称互证 |
-| **F36** | 参赛流程：邮件注册 → 提交模型 → 提交测试预约时段 → 评测系统自动连接 → **成功率与步骤分自动计算、实时反映排行榜** | https://unibot.unitree.com/challenges.html（webfetch，2026-12-16） | C12 需求矩阵的流程条款；评测为无人值守自动连接 ⇒ 服务可用性（/healthz、自愈重启）是硬需求 |
-| F2''/F14''/F20'' | 旧账复核：unibot_submission pushed_at 仍 2026-08-21（edd0a1c9 "version 2"，文件树未变 ⇒ F23–F26 raw 事实免重取）；HF collection 仍 **32 项**；F17/F19/F22/F28/F29/F30 维持 | GitHub API、HF API（2026-12-16） | 接口与数据事实稳定；「榜首 <30%」仍标记为**用户提供、不可核实** |
+| **F37** | 排行榜/运行记录仍 Coming Soon（UI 与文案同 U39/U40） | https://unibot.unitree.com/leaderboard.html ；/runs.html（webfetch） | 「榜首 <30%」连续四轮不可核实；头部瓶颈维持演绎 |
+| **F38** | PlugCharger 数据集 meta 实锤全身特征：LeRobot v3.0，30 fps，1022 ep/46.3 万帧；state 含双臂 7+7、夹爪 1+1、lower_body 15、腿 6+6、躯干 6、腰 3、d435 6、**EE 双坐标系（base+torso）6+6**；action 含 **pivot 7、gripper_controls 4、base_command 4**、腿 6+6、EE 双套、torso 6、腰 3 | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugCharger/resolve/main/meta/info.json（curl） | 数据层=全身遥操记录；C16/C17 的零标签特征面现成 |
+| **F39** | README 全文复读：动作目录=meta.token+双夹爪[1]（shared）+**pivot[7]（shared，「Lower-body / pivot target」）**+joint 双臂[7] 或 ee 双 EE[6]（互斥）；观测目录=4 相机（cam_left/right_high、cam_left/right_wrist）+双臂[7]+EE base[6]×2+夹爪+lower_body[15]+language（单 str）；obs 键声明制（只发声明键）；image_resize 评测端执行；get_action 返回 (T_a,…) 且评测端执行完再调（摊销在评测端）；N 连续端口起 8765 且端口数恰为 N；§6 可信度条款原文确认 | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（webfetch） | **pivot 通道接口实锤**（C17-A 可行）；状态通道评测↔数据集同构、图像键不同名（P1b 降级）；状态-only 声明=极小观测负载（P1a 背书） |
+| **F40** | 任务 JSON 抽样 9/32：T05（50/50，双手；human_1=反向连接「把网线另一头也插上」、human_4=「移动道具手握网口」）、T10（30/30/40）、T16（**20×5**；human_1 与 human_4 同为「将叠完的毛巾翻开」）、T19（50/50；human_4=「拉上拉链之后拉开」）、T20（30/30/40；均为中段位移）、T26（30/30/40，与 T10 同构；human_4=「把插口移开」） | https://unibot.unitree.com/tasks_v2/<slug>/info.json（webfetch） | 得分点形态学（2/3/5 点；插入类共享 30/30/40 模板）；**剧本编号≠阶段**（修正 U40）；「成功后破坏」≥4/9 实证；破坏动作↔其他任务主技能（跨任务技能复用） |
+| **F41** | tasks_v2/pour_out_medicine、/conveyor_sorting、/index.json 均 404 | webfetch（2026-12-16） | slug 索引缺失；E331 全量冻结需先建索引 |
+| **F42** | challenges 页挂双语规则手册（Feishu），webfetch 返回空壳+追踪像素 | https://unibot.unitree.com/challenges.html → scnhkkqlu12w.feishu.cn/docx/…（webfetch） | **计分语义（终态 vs 事件流）、重做是否回分、可信度细则**悬置；注册后人工核验=最高优先探针；组件双语义稳健 |
+| **F43** | org 仓库近周活跃：unitree_sim_isaaclab、unitree_rl_mjlab（12-10）、unitree_rl_lab（12-03）、unitree_robotskills（12-15）、teleimager（12-15）；submission 仍 2026-08-21（edd0a1c9 不变） | https://api.github.com/orgs/unitreerobotics/repos（curl） | 官方 RL/仿真栈现货可借（覆盖范围未知）；F23–F26 免重取维持 |
+| **F44** | Mobile ALOHA 在线核验 = **arXiv:2401.02117**（Fu/Zhao/Finn，2024-01-04：全身遥操数据+静态数据 co-training，移动操作成功率最多 +90%）；本轮回前批凭记忆误引 2406.10193（实为超导论文） | https://arxiv.org/abs/2401.02117（webfetch） | C17 文献锚；方法论教训：**所有引用必须在线核验** |
+| 旧账 | HF models 8 个不变；collection 32 项不变（G1_Dex1_* 命名）；curl 官网仍被 JS 挑战接管（F34） | HF API、GitHub API（curl） | 接口与数据事实稳定 |
 
-> **头部方案瓶颈的演绎（仍无榜单可依，明确标注为推断）**：若「榜首 <30%」为真，结合 F33 的得分点结构，瓶颈大概率不在「会不会抓」而在 ①接触末段（插入/拧/锁）的完成率；②**干扰剧本（位移、拔起）触发的崩溃式连锁失败**——纯模仿学习从未见过「成功后被破坏」；③N 端口并发下的服务事故。我们的三个新组件正好各打一处：ProtoChain 保服务、IntentFace 保干扰、NeedsMatrix 把前两者的收益换算成分数。
-
----
-
-### 20.1 C12 NeedsMatrix：把评分表当需求书读（I169 / 定义 82）
-
-**定位**：一份 `requirements.yaml` + 一个**得分面模拟器**。需求追踪矩阵（requirement → 证据 → 自动验收 → 责任组件）保证「每条规则都有人负责、有测试兜住」；得分面模拟器把「平均成功率 × 步骤分 × 可信度」变成可计算的优化目标。
-
-**32 任务得分点结构冻结（本轮新资产）**：用 webfetch 全量拉取 32 个 task JSON，落库字段：难度、score_steps（逐条名称+分值）、generalization 全部编号剧本、episode 索引。以 T10 为样本：难度困难、3 得分点、末步（接触类）占 40%、抓取类合计 60%。统计目标（E324）：各难度档的得分点数量分布、末步分值占比、干扰剧本类型直方图——产出**「任务-得分点-剧本」三联表**，作为任务取舍与止损策略的输入。
-
-**得分面目标函数（定义 82 核心）**：
-$$J(\pi)=\alpha\,\mathbb E_{i\sim\mathcal T}\Big[\tfrac{1}{100}\textstyle\sum_j w_{ij}\,\mathbf 1[\text{得分点 }j\text{ 达成}]\Big]+\beta\,\mathbb E_i[\mathbf 1[\text{全点达成}]]-\gamma\cdot\text{CredPenalty},$$
-其中 α、β 为未知综合权重（F31 文案确认双指标排序，按双目标处理，真机时段探测）；w_ij 来自任务 JSON；CredPenalty 对应 F24。**四杠杆**（模型能力固定时仍可动）：
-1. **任务取舍**：期望步骤分/单位风险排序，决定彩排与正赛的资源分配；
-2. **安全止损**：失败时把已得分点「锁住」（放下物体、退回稳定姿态），而不是僵在原地研磨；
-3. **成功后守卫与重恢复**：末点达成后进入 SUCCESS_GUARD 态，F33 human_4 式破坏发生时瞬时检测并重做——这是演示分布（F29）的结构性盲区；
-4. **可信度保全**：CalmFace SLO（见 20.3）。
-
-**需求追踪矩阵（首批 10 条，全部有本轮证据）**：
-
-| # | 需求 r | 证据 e | 自动验收 a | 责任组件 o |
-|---|---|---|---|---|
-| R1 | 平均成功率×步骤分综合排序 | F31/F36 排行榜与挑战页文案 | 得分面模拟器回归 | C12 模拟器 |
-| R2 | 步骤分=score_steps 清单（满分 100/任务） | F33 T10 JSON + challenges 页 | 32 任务 JSON 全量冻结与 schema 校验 | C12 资产库 |
-| R3 | 人为干扰为编号剧本（位移/拔起等） | F33 human_1/human_4 | 剧本化评测集重放 | C10/C14 |
-| R4 | N 连续端口、并发不阻塞、状态隔离 | F23 README §5 | FleetTwin 隔离/时延/截止期三表 | C11 |
-| R5 | 动作结构合法（token、key 集、形状、dtype） | F25 example_env | 预检门回归（含有限性/限位） | C9 护栏 |
-| R6 | 时延稳定、动作规律、无异常离群值 | F24 README §6 | CalmFace SLO 表 | C14/C11 |
-| R7 | token 双重校验（握手+每步） | README §4（raw，2026-12-16 免重取） | run_client 全流程零拒绝 | P0 |
-| R8 | obs_delta_indices/image_resize 约束 | README §2 | metadata 校验器 | P0 |
-| R9 | 30 Hz 硬截止期（33.3 ms） | F26/F29 | 时延表 p99 + chunk 摊销达标率 | C11 |
-| R10 | 无人值守自动连接、预约时段制 | F36 | /healthz 存活 + 断线自愈演练 | P0/C11 |
-
-**差异**：相对常见参赛姿势（对着演示练模型）——本组件把「规则文本」变成可执行验收；相对 U39 的 B7 合规清单——从「不做什么」升级为「每条要求都有 owner 与测试」。相对社区「调参看运气」——得分面模拟器使任务取舍有依据。
-**技术可行性**：高（纯工程 + 文本解析）。
-**所需资源**：≈0 算力；1 人周（JSON 冻结 0.5 + 模拟器 0.5）。
-**落地步骤**：①webfetch 冻结 32 JSON（E324）→②requirements.yaml 首版（R1–R10）→③得分面模拟器（输入逐任务成功率/得分点达成率，输出 J 及其分层）→④每次真机时段后回填实测校准 α/β 探针。
-**风险**：R267 条款误读（缓解：条款级原文引用+冻结件比对）；α/β 权重未知（按双目标帕累托处理，不押单点）。
+> **头部方案瓶颈演绎（仍无榜单可依，明确标注为推断）**：若「榜首 <30%」为真，结合 F40 的得分点结构与「成功后破坏」≥4/9 的实证，瓶颈大概率在 ①接触末段完成率；②干扰剧本触发的崩溃式连锁失败；③N 端口服务事故——本轮 C15/C16/C17 与 U40 的 ProtoChain/IntentFace 各打一处。
 
 ---
 
-### 20.2 C13 ProtoChain：原型流水线与检索地板（I170 / 定义 83）
+### 21.1 C15 RewardForge：把官方奖励函数编译成资产（I172 / 定义 85）
 
-**定位**：把 U39 的 E-P0 散装探针升格为**带时间盒与击杀条件的原型链**；每个原型都是「验证某个最贵假设的最便宜实验」，且每周产出可提交物。
+**定义 85（奖励资产化）**：任务 t 的奖励 $r_t(s,a,s')=\sum_j w_{ij}\cdot \mathbf 1[\pi_{ij}(s')]$，$w_{ij}$ 来自 score_steps，$\pi_{ij}$ 为得分点判定谓词（证据源三层：状态通道 EE/关节/夹爪 → 图像检测器（可选）→ 剧本事件）；势函数 $\varphi(s)=\sum_{j\,\text{达成}} w_{ij}$（≤100）。**只允许 potential-based 增量**（$\varphi(s')-\varphi(s)$），禁止非势函数塑形与「为分而抖」（§6 红线）。
 
-| 原型 | 内容 | 时间盒 | 击杀条件（κ） | 服务对象 |
-|---|---|---|---|---|
-| **P0 端到端哑策略** | 官方 run_server 模式 + 全零/慢速正弦动作 + metadata 校验器 + 预检门 + /healthz + N=1；run_client 全程零 ACTION REJECTED | **48 h** | 任何一步接口拒绝未在 48h 内归零 ⇒ 服务栈方案重审 | R4/R5/R7/R8/R10；C11 前置 |
-| **P1 检索策略地板** | 观测嵌入 → 演示库最近邻 → 回放其后 T_a 动作块；先状态通道（P1a），可选图像嵌入（P1b） | 1 周 | 无扰动轴离线回放平均步骤分 <10% ⇒ 检查嵌入/对齐，二周仍低则降级为校准源专用 | 分数地板 + C9 校准源 |
-| **P2 LoRA 切片** | WLA 栈（F22）+ 3 任务 × 20% 数据 LoRA，测数据效率曲线 | 1 周 | 同数据下不显著优于 P1 ⇒ 重新分配训练预算 | C4/C8 训练路线 |
-| **P3 异常门** | 三源残差（U39 定义 77）+ 族级分位阈值 + 取交升级 | 0.5 周 | E317 可分性 PR-AUC <0.70 ⇒ 降级为告警源 | C9 |
-| **P4 双端口集群** | N=2 独立进程 + FleetTwin 隔离断言 + 时延表 | 0.5 周 | 隔离违规 >0 或 p99>33.3ms ⇒ 形态切换（共享后端） | C11 |
-| **P5 IntentFace 骨架** | 零样本头姿/手部关键点 + human_1 剧本重放预警 | 1 周 | 提前量 PR-AUC <0.6 ⇒ 只保留「事后瞬时检测」分支 | C14 |
+**奖励资产（E331）**：`reward_pack/<task>/reward.yaml`——由 task JSON 编译：得分点谓词+分值+剧本关联（human_k 文案解析出的类型标签：前段位移/中段位移/成功后破坏/道具移走/反向连接，见 21.4 C10 行）。谓词**必须可复算**（状态通道几何判定优先；LLM 自然语言判分不进主链路）。
 
-**检索策略（定义 83）**：给定观测 $o_t$ 与指令 $\ell$，在演示库 $\mathcal B$ 中取 $(i^\*,\tau^\*)=\arg\min_{i,\tau} d\big(o_t,o^{\mathcal B}_{i,\tau}\mid \ell\big)$，输出 $a_{t:t+T_a}=a^{\mathcal B}_{i^\*,\tau^\*:\tau^\*+T_a}$。要点：①任务指令先过滤演示库（language 精确匹配 episode 任务）；②状态通道用关节+夹爪+EE 位姿拼接（全部接口内可得，F28）；③演示库按 episode 切 571 帧均长（F29），FAISS 检索 <1 ms，不碰 33.3 ms 截止期；④**双重身份**——既是零训练分数地板（无扰动轴），又是 C9 异常阈值的「已知好」在线校准源（回放段的 Δq/Δg/Δfk 就是名义分布）。
-**地板的正确解读**：无扰动轴的分数是**下界不是期望**；泛化轴上检索失效不证伪流水线本身（击杀条件只设在无扰动轴，R268）。
-**差异**：相对 U38/U39 的探针——从「一次性测量」升格为「带击杀条件的流水线」，并把「每周可提交」作为纪律；相对社区常见的「先练大模型」——把服务栈与地板风险前置到第一周。
-**技术可行性**：高。
-**所需资源**：P0/P1 纯 CPU（14.89 GB 状态数据，F29）；P2 需 4×A100×3 天；P3–P5 复用 U39 资产。
-**落地步骤**：①P0 checklist 冻结（含 token 双处、metadata 校验、预检门、healthz）→②P1a 检索（FAISS + 状态嵌入）→③离线回放评测（E325）→④P4/P5 并行→⑤每原型结果写回 ledger 并更新 kill 状态。
-**风险**：R272 时间盒击穿（击杀条件强制执行）；R268 地板误读（口径写死）。
+**三层次兑现**：
+1. **T1 推理期（旗舰·P6 chunk 重排序）**：`get_action` 内批量采样 K∈{2,4} 个候选 chunk，三因子+合规项打分选优：s_prog（里程碑进度头：状态通道小模型，演示训练，E334）+ s_kin（C16 否决式可行）+ s_cons（检索一致性：与 P1 检索库最近邻 chunk 的距离）+ CalmFace 项（‖Δa‖ 超分位惩罚）。不改权重；只在重规划步启用，轻步单采样；K 降级阶梯 4→2→1（R277）。
+2. **T0 训练期**：演示质量分 q(ep)=里程碑覆盖×运动学合规（C16 清洗）×无异常段占比；BC 损失按 q 加权（坏演示降权不删除，保分布）；P2 LoRA 切片复用。
+3. **T2 决策期**：得分面效用表——U40 定义 82 的四杠杆（取舍/止损/守卫/重恢复）响应值 ΔJ 由 reward_pack 现算（30 分的抓取值得冒进、0 分的僵持不值得）。
 
----
+**计分语义双稳健（F42/E337）**：终态语义→守卫+重做直接兑现分；事件语义→守卫仍有「防进一步失分」价值；T1/T0 两层完全不依赖语义。语义探针：①注册后向官方提问/读手册；②自家预约时段内观测「达成→破坏→重做」自然事件的得分反馈（若平台提供逐步分），只记录不故意制造。
 
-### 20.3 C14 IntentFace + CalmFace：读脸与稳脸（I171 / 定义 84）
+**差异**：相对「对着演示练模型」——把官方奖励变成推理期算力（test-time scaling 的奖励版）；相对 U40 C12（得分面用于评测与取舍）——升级到训练与推理层；相对社区 RLVR 路线——不依赖自建奖励模型与真机 rollout 预算。
+**技术可行性**：高（T1/T2 纯工程+小头训练；T0 数据管线）。
+**所需资源**：进度头训练 1×A100×0.5 天（状态通道 MLP/GRU）；其余 CPU。
+**落地步骤**：①slug 索引（E331 前置）→②reward_pack 9/32→32/32→③进度头训练+离线评测（E334）→④P6 重排序离线消融（E335）→⑤真机金丝雀对账（R280）。
+**风险**：R274 语义误设、R276 进度头过拟合、R277 超时、R280 分值文案≠真机判定。
 
-**剧本→机制映射（本轮新事实驱动，F33）**：
+### 21.2 C16 KinemoGuard：零标签运动学先验（I173 / 定义 86）
 
-| 剧本（T10 实证） | 可预测性 | 机制 | 响应动作（得分面效用选择） |
-|---|---|---|---|
-| **human_1 抓取前移动物体** | 可预测：手—物距离收缩速度、手部关键点轨迹、头姿/视线朝向物体 | 前瞻预警（提前量 h∈{0.5,1.0,1.5} s） | 加速完成当前抓取 / 暂停+退让 / 重新定位——按定义 84 效用 argmax |
-| **human_4 成功后拔起插头** | 难预测，**可瞬时检测**：夹爪闭合事件后物体位移突增、Δq/Δg 突变（U39 三源复用） | SUCCESS_GUARD 态 + ≤0.3 s 检测 | 触发重执行：重定位→重抓→重插（回放对应得分点子段） |
-| 未见物品（unseen_object_3 缺少其他颜色插排） | 语义级 | ER-Flow 动态区域 + 检索库跨颜色泛化（U39 L1 复用） | 重定位/重规划 |
-| 背景/干扰物/位置（U39 五轴） | 既有 | U39 L2 扰动算子照旧 | 照旧 |
+**定义 86（运动学可行域与守卫）**：KinAtlas(T)=对 G1 URDF+桌面几何做网格化 IK 采样得到的可达包络与运动学难度分 κ_T；在线门 veto(a)=¬(限位∧速度包络∧EE 步长∧自碰(胶囊近似)∧IK 余量>0)。
 
-**架构与预算**：人体感知走**并行线程**（5–10 Hz，零样本模型：头姿/手部关键点/人体框），只输出几何线索向量 $x_t$（头朝向、手—物距离、接近速度、视线目标），**不进 30 Hz 主回路、不阻塞 get_action**（F26 同步在途约束下尤其重要）；IntentFace 只做二事：**前瞻预警**（human_1 类）与**事后瞬时检测**（human_4 类）。
-**合规自限（写进 C12 清单）**：不做身份识别、不做表情/情绪分类、不存储不上传人脸图像；只用几何线索、内存中即用即弃。理由：情绪是弱证据（与操作成败因果链弱）、无训练数据、不配时延预算——剪掉表情识别本体，保留「读脸色」的几何内核。
-**CalmFace（我们自己的表情）**：把 F24 的可信度条款转成服务层第四张验收表——p99 时延 <τ_budget、‖Δa‖_∞ 不超名义 99 分位、重试 ≤n_retry、无长时静止；实现手段**只允许真稳定**（EDF 调度、限流、隔离、chunk 摊销），**禁止统计化妆**（人为整形分布数字）。这条红线写进 B7。
-**差异**：相对社区「人机交互感知」研究——本组件的响应动作由**得分点价值**驱动（30 分的抓取值得冒进，0 分的僵持不值得）；相对 U39 C9——把 A1 人为干扰从「检测已发生」扩展到「预测将发生 + 成功后守卫」。
-**技术可行性**：中高（零样本感知件成熟；剧本重放评测集需 C10 配合）。
-**所需资源**：CPU 即可（感知线程）；C10 剧本化算子 0.5 人周；IntentFace 1 人周。
-**落地步骤**：①32 任务剧本冻结（与 E324 同批）→②C10 O1 算子剧本化（human_k 参数化）→③P5 骨架（E327）→④SUCCESS_GUARD 态接入 FSM（C3 转移表）→⑤真机 T1 标定提前量与效用参数。
-**风险**：R269 过度让位丢分（双证据门：意图分+几何接近，单证据只减速）；R270 评测光照下感知失效（多线索融合 + 失效时回退 U39 异常检测）；R273 剧本与真机不完全一致（按「存在干扰」训练，不背具体剧本）；R271 隐私合规（几何线索 + 即用即弃 + 书面声明）。
+**四个构件**：
+1. **离线 KinAtlas**：URDF 取自 unitree_robotskills / unifolm-decoupled-wbt（F35/F43，许可核验后引用）；κ_T 喂 C12 任务取舍（够不着的任务降期望分或放弃彩排投入）。
+2. **在线否决门**：与 C9 合法性门合并为「**合法∧可行**」双门；否决→回退链（上一 chunk 尾段→检索 chunk→安全姿态）；阈值取演示 99 分位、灰度放开（R278）；纯几何 <1 ms，不占 30 Hz 预算。
+3. **演示清洗**：32000 演示运动学一致性过滤（EE 跳变、关节贴限、速度尖峰）→ 质量分喂 C15-T0；截获率/误杀率是 E336 指标。
+4. **EE 双坐标系差分（F38 独有）**：p_gripper_base 与 p_gripper_torso 之差 ≈ 躯干运动贡献 → 姿态调整需求信号（喂 C17-B）与 IK 余量外的新异常信号。
 
----
+**差异**：相对纯学习护栏——零标签、可解释、毫秒级；相对 U39 C9——从「检测已发生」扩到「事前否决不可行」；相对 U40 得分面——给「止损」提供了物理判据（够不着≠失败，是可预判的确定性损失）。
+**技术可行性**：高。**所需资源**：CPU；URDF+IK 库（pinocchio 类）。
+**落地步骤**：URDF 冻结→KinAtlas 3 任务试点→否决门接入 P0 骨架→演示清洗全量→E336。
+**风险**：R278 URDF 与真机偏差（阈值灰度）、R281 双门叠加误杀（可行门只在硬越界否决）。
 
-### 20.4 继承机制（U39 → U40 逐条）
+### 21.3 C17 PostureReach：桌面=受约束的移动操作（I174 / 定义 87）
 
-| 机制 | U40 决定 | 关键变更 |
+**定义 87（姿态慢层）**：$z_t\in$ pivot 空间（action.pivot [7]，语义待 E333），5–10 Hz 低频更新，30 Hz 臂层在其上跟踪；‖Δz‖ 限幅、平滑约束沿 U40 定义 79；chunk 内 pivot 分段常值下发（降维）。
+
+**四路证据**：接口（F39 pivot[7] shared）、数据（F38 全身通道）、文献（F44 Mobile ALOHA co-training +90%）、官方采集线（F35 decoupled-wbt：RL 下肢+遥操手臂）。
+
+**双预案**：
+- **E332 全身方差分析（先决探针）**：对 32 数据集统计 pivot/base_command/lower_body/torso/腰通道的方差与使用率；方差近常数 ⇒ 演示者固定站姿 ⇒ A 案降级；使用率 ≥30% 任务 ⇒ A 案立项。纯 CPU，一夜出结果。
+- **A 案（姿态慢层）**：慢层由「EE 双坐标系差分（C16）+ 目标物位置误差」驱动，只补姿态可解的部分；与臂层频带分离+优先级表（低于 A1 守卫，R279）。
+- **B 案（可达性评分）**：姿态先验并入 KinAtlas；任务取舍用 κ_T；pivot 通道下发自演示回归的安全值。
+
+**差异**：相对 mobile manipulation 文献——反向应用：不是把桌面策略搬到移动底座，而是把移动操作的全身控制压缩成桌面内的 7 维 pivot 慢层；相对社区「只用双臂」——多一路被系统性忽略的自由度，而它恰恰被官方接口与数据同时支持。
+**技术可行性**：中（pivot 语义未知是最大不确定；E333 必须先行——example_env 本地实测响应与限位）。
+**所需资源**：E332 纯 CPU；A 案接入 1 人周；真机时段验证。
+**落地步骤**：E332→E333→A/B 决策→若 A：慢层接入 FSM（C3 挂点）→真机 T1 标定。
+**风险**：R275 pivot 语义不明/不生效（B 案兜底）、R279 慢层与臂层打架（频带分离+优先级表）。
+
+### 21.4 继承机制（U40 → U41 逐条）
+
+| 机制 | U41 决定 | 关键变更 |
 |---|---|---|
-| C1 TwinStack | 维持四层两轴 | L_A 评测集改用剧本驱动算子；L_F 增 CalmFace 表 |
-| C2 SkillVocab | 加「剧本词表」 | 每技能族绑定干扰剧本与恢复子段（grasp↔位移、insert↔拔起） |
-| C3 SkillSeq FSM | 加 SUCCESS_GUARD 态 | 末得分点达成后守卫；破坏检测 → 重执行转移；优先级：门禁 > A3 > A1/A2 > 守卫 > 常规 |
-| C4 SkillFactor | 维持异常增强入口 | 剧本化样本优先（标签由剧本构造保证） |
-| C5 EvalBudget | 加原型门禁 | 预约时段前对应原型必须绿灯；时段后回填 α/β 探针 |
-| C6 TwinLedger | 加得分点维度 | 每行记录「得分点达成时间线」，止损/重恢复事件单独计数 |
-| C7 RealForensics | 加剧本命中统计 | 干扰剧本类型的实测命中分布（仅自家数据） |
-| C8 OpenKit-Twin | 加 NeedsMatrix/ProtoChain 开源件 | 32 任务 JSON 冻结库 + P0 checklist + 检索策略基线（Apache-2.0） |
-| C9 AnomalySpec | A1.6「成功后破坏」 | 证据源=三源残差+物体位移；允许响应=重执行；禁止=抖动重试 |
-| C10 AnomalyTwin | O1 剧本化 | human_k 剧本作为算子参数；兼作 IntentFace 评测集 |
-| C11 FleetTwin | 第四张表 CalmFace | 隔离/时延/截止期/CalmFace 四表验收 |
-| B7 AntiGaming | +2 条 | 禁统计化妆；人脸图像零存储零上传（几何线索即用即弃） |
+| C1 TwinStack | 维持四层两轴 | L_A 评测集剧本类型学修正（编号→类型标签）；L_F 不变 |
+| C2 SkillVocab | 加「跨任务技能映射」 | 破坏动作本身是别的任务的主技能（T10 拔起↔T05 拔网线、T26 移插口↔放置类）：技能词表跨任务复用 |
+| C3 SkillSeq FSM | 维持 SUCCESS_GUARD | 加 pivot 慢层挂点（优先级：门禁 > A3 > A1/A2 > 守卫 > 慢层 > 常规） |
+| C4 SkillFactor | 加演示质量分入口 | C16 清洗分×C15 里程碑覆盖→BC 采样权重 |
+| C5 EvalBudget | 加语义探针门 | 预约时段前：reward_pack+双门绿灯；时段后：回填语义/α/β 探针 |
+| C6 TwinLedger | 加得分点时间线 | 沿 U40；加重排序命中统计（K 采样选中非首样比例=模型不确定性收益） |
+| C7 RealForensics | 维持 | 剧本命中统计照旧（仅自家数据） |
+| C8 OpenKit-Twin | 加 reward_pack/KinAtlas 开源件 | 32 任务奖励资产+可达图谱+slug 索引（Apache-2.0） |
+| C9 AnomalySpec | 双门化 | 预检门=「合法∧可行」；异常源三源+IK 余量 |
+| C10 AnomalyTwin | 剧本类型学 | **修正 U40**：human_k 编号≠阶段；算子参数改用文案解析的类型标签（前段位移/中段位移/成功后破坏/道具移走/反向连接） |
+| C11 FleetTwin | 维持四表 | P6 重规划步时延单列（与轻步分开统计） |
+| B7 AntiGaming | +2 条 | 禁非势函数奖励塑形；禁「为分而抖」类钻营（§6 红线具体化） |
+| C12 NeedsMatrix | 加 R11 语义探针 | 得分点形态学从 T10 单例升级为 9 任务抽样 |
+| C13 ProtoChain | 加 P6/P7 | P6 chunk 重排序、P7 运动学守卫，带时间盒与击杀条件 |
+| C14 IntentFace | 剧本类型学修正 | 事件检测机制不变；剧本库按类型重排 |
 
----
+### 21.5 创新点清单（C1–C17；C15–C17 本轮新增，五字段见 21.1–21.3；C1–C14 变更见 21.4 表，详细原型见 U39/U40 产物区）
 
-### 20.5 创新点清单（C1–C14；C12–C14 为本轮新增，其余继承并升级）
+- **C15 RewardForge**（动机/差异/可行性/资源/步骤/风险见 21.1）：核心卖点=官方明牌奖励的三层次兑现，旗舰是推理期重排序。
+- **C16 KinemoGuard**（见 21.2）：核心卖点=零标签物理先验的「合法∧可行」双门与演示清洗。
+- **C17 PostureReach**（见 21.3）：核心卖点=接口+数据+文献+官方采集线四路证据支撑的 pivot 慢层，B 案兜底。
+- C1–C14 结构性继承；C9/C10/C13/C14 为上两轮押注主力，本轮分别获得双门化、类型学修正、P6/P7 原型、剧本库重排的深化。
 
-#### C12 · NeedsMatrix 需求追踪矩阵与得分面模拟器（I169 / 定义 82）
-- **动机**：F31/F36 确认「平均成功率 × 步骤分」双指标自动计分；F33 揭示步骤分=里程碑清单且部分进度直接兑现。多数队伍优化模型能力，得分面的四杠杆（取舍/止损/重恢复/可信度）被系统性忽略。
-- **与现有方案的差异**：相对「对着演示练模型」——把规则文本变成 owner+验收的追踪矩阵与可计算目标函数；相对 U39 B7——从合规黑名单升级为全覆盖需求账。
-- **技术可行性**：高。**所需资源**：≈0 算力，1 人周。
-- **落地步骤**：32 JSON 冻结 → requirements.yaml 首版 → 得分面模拟器 → 真机回填校准。
-- **风险**：R267 误读（原文引用+冻结件）；α/β 未知（双目标帕累托）。
+### 21.6 关键伪代码
 
-#### C13 · ProtoChain 原型流水线与检索地板（I170 / 定义 83）
-- **动机**：F23/F26 的服务栈硬约束从未变过，却没人从 48h 哑策略起步；F29 的 571 帧/episode 结构天然适配最近邻回放；检索段残差是 C9 阈值的免费校准源。
-- **差异**：相对 U39 探针——升格为带时间盒+击杀条件的流水线；相对「先练大模型」——地板与服务风险前置；P1 双重身份（地板+校准源）为本轮独有。
-- **技术可行性**：高。**所需资源**：P0/P1 纯 CPU；P2 4×A100×3 天。
-- **落地步骤**：P0 checklist → P1a 检索 → E325 离线回放 → P4/P5 并行 → kill 状态写回 ledger。
-- **风险**：R272 时间盒击穿；R268 地板误读（下界口径写死）。
-
-#### C14 · IntentFace 干扰意图前瞻 + CalmFace 表情 SLO（I171 / 定义 84）
-- **动机**：F33 首次实证干扰剧本（human_1 抓前位移、human_4 成功后拔起）；「成功后被破坏再恢复」在 169 h 演示分布外（F29），是纯 VLA 的结构性盲区；F24 使服务遥测成为「我们的表情」。
-- **差异**：相对人机交互感知文献——响应动作由得分点价值驱动；相对 U39 C9——从检测已发生扩展到预测将发生+成功后守卫；表情/情绪识别本体被剪枝，只留几何线索。
-- **技术可行性**：中高。**所需资源**：CPU 感知线程 + C10 剧本算子 0.5 人周 + IntentFace 1 人周。
-- **落地步骤**：剧本冻结 → O1 剧本化 → P5 骨架（E327）→ SUCCESS_GUARD 接入 FSM → 真机标定。
-- **风险**：R269/R270/R271/R273（见 20.8）。
-
-#### C1–C11 继承条目（详细五字段见 U39 产物区 19.5，本轮变更见 20.4 表）
-C9/C10/C11 为上一轮押注主力，本轮分别获得 A1.6 条目、剧本化算子、第四张验收表的深化；C1–C8、B7 为结构性继承。
-
----
-
-### 20.6 关键伪代码
-
-**P1 检索策略（地板 + 校准源）**
+**奖励编译器（E331）**
 
 ```text
-# 离线：按任务切演示库，嵌入索引
-for task in tasks:
-    db[task] = FAISS(embed(state_stack(ep) for ep in demos[task]))   # 关节+夹爪+EE 拼接
-# 在线：get_action 内
-idx, tau = db[task_of(obs.language)].search(embed(obs), k=1)          # <1 ms
-a = replay_chunk(demos[task_of(obs.language)][idx], tau, T_a)         # 回放其后 T_a 步
-return guarded_action(a, obs, limits)                                 # 先过 C9 预检门
-# 校准：回放段每步计算 Δq/Δg/Δfk → 名义分位 → 写 theta[f][port]
+for task in tasks_with_slug_index():                     # slug 索引先行（F41）
+    j = webfetch(f"tasks_v2/{task.slug}/info.json")      # 抓取礼仪：webfetch 优先（F34）
+    rp[task] = RewardPack(
+        points  = [(compile_predicate(s.zh), s.score) for s in j.score_steps],
+        scripts = [(k, classify_type(v))               # 文案解析类型标签（F40）
+                   for k, v in j.generalization.items()],
+        potential = lambda s, pts=points: sum(w for (pi, w) in pts if pi(s)))
+freeze(rp, schema_check)                                 # E331：32/32 + schema 零失败
 ```
 
-**IntentFace 线程与得分面效用响应**
+**P6 chunk 重排序（推理期奖励兑现，仅重规划步启用）**
 
 ```text
-# 并行线程 5–10 Hz，只写 intent 状态，不阻塞 get_action
-x_t = human_geom(cam_head)                       # 头姿/手部关键点/手-物距离与接近速度
-p_hit = forecast_intent(x_{t-h:t})               # human_1 类：提前量 h
-v = p_hit.hit and near(obj, hand) and closing(v > v_th)
-if v and p_hit > theta_intent and multi_evidence(x_t):     # 双证据门
-    resp = argmax_r E[ΔJ | r, x_t]               # r ∈ {加速完成, 暂停退让, 重新定位, 守卫}
-    fsm.post(resp, smooth=True)                  # 受定义 79 平滑约束
-# SUCCESS_GUARD（human_4 类，主回路内）
-if last_score_point_reached:
-    mode = GUARD
-    if object_displaced_after_grasp_closed(dt <= 0.3s) or |Δq| spike:
-        fsm.transition(REDO, subsegment=score_point_segment)   # 重定位→重抓→重插
+def get_action(obs):                                     # 轻步走缓存/单采样
+    cands = policy.sample(obs, K=4, temperature=tau)     # 一次批量前向（R277 预算内）
+    best, best_s = None, -inf
+    for c in cands:
+        if kinemo_veto(c, obs.state):  continue          # C16 否决：合法∧可行
+        s = w1 * prm.progress(obs, c)                    # 里程碑进度头（E334 训练）
+          + w2 * (-retrieval_dist(obs, c))               # P1 检索一致性
+          + w3 * calmface_penalty(c)                     # ‖Δa‖ 超分位惩罚（§6）
+        if s > best_s: best, best_s = c, s
+    return best or fallback(obs)                         # 全被否决→检索 chunk→安全姿态
 ```
 
-**得分面模拟器（C12）**
+**C16 否决门（<1 ms，纯几何）**
 
 ```text
-J = alpha * mean_over_tasks( sum_j w_ij * reached_ij / 100 ) \
-  + beta  * mean_over_tasks( all_reached_i ) \
-  - gamma * cred_penalty(p99_latency, dA_quantile, retry_count)
-levers: task_order, safe_abort_lib, redo_policy, calmface_slo
+def kinemo_veto(c, s):
+    q1 = s.arm + extrapolate(c.arm)                      # 简单外推预测轨迹
+    return not (within(q1, q_lim) and |dq| <= v_env
+                and fk_step(q1) <= ee_step_lim
+                and no_self_collision(capsules(q1))
+                and ik_margin(target_ee(q1), KinAtlas[task]) > 0)
 ```
 
-**ProtoChain 运行器（击杀条件强制）**
+**C17-A 姿态慢层（5–10 Hz 并行线程，30 Hz 臂层不受影响）**
 
 ```text
-for P in [P0, P1, P2, P3, P4, P5]:
+e = ee_err(base)                                         # 目标-当前 EE 误差（base 系）
+d = torso_contrib(p_base, p_torso)                       # 双坐标系差分（F38）
+z = clip(z + alpha * project_to_pivot(e - d), z_lim)     # 只补姿态可解的部分
+fsm.post_pivot(piecewise_constant_per_chunk(z))          # chunk 内分段常值；平滑沿定义 79
+```
+
+**ProtoChain 运行器（击杀条件强制，沿 U40 扩展）**
+
+```text
+for P in [P0, P1, P2, P3, P4, P5, P6, P7]:
     ok, evidence = run_within_timebox(P, P.tbox)
     ledger.write(P, ok, evidence)
     if not ok and evidence.violates(P.kappa):
-        downscore_or_prune(P.upstream_points); continue   # 不许超时盒续命
+        downscore_or_prune(P.upstream_points); continue   # 不许超时间盒续命
 ```
 
----
-
-### 20.7 实验设计（E324–E330；E317–E323、E-T5/T6 沿用 U39 口径）
+### 21.7 实验设计（E331–E337；E317–E330 沿 U39/U40 口径）
 
 | 门 | 指标 | 阈值（初值，真机 T1 后校准） |
 |---|---|---|
-| E324 得分点结构冻结 | 32 任务 JSON 全量入库；难度×得分点数×末步占比×剧本直方图 | 覆盖率 32/32；schema 校验零失败 |
-| E325 检索地板 | 无扰动轴离线回放：逐任务平均步骤分 | 平均 ≥15%（地板下界）；单任务 0 分需单独归因 |
-| E326 剧本评测集 | O1 剧本化算子产出 human_1/4 类 ≥200 带真值样本/类 | 真值由剧本构造保证；伪影对照通过 |
-| E327 意图提前量 | p(干预)在提前量 0.5/1.0/1.5 s 的 PR-AUC | ≥0.6/0.65/0.7；未达 → 只留事后检测分支 |
-| E328 破坏后重恢复 | 检测时延（≤0.3 s）；重执行成功率；恢复段 Δa 合规 | 检测 ≤0.3 s；重做成功率 ≥0.5（T10 类） |
-| E329 CalmFace SLO | N∈{2,8} 下 p99 时延、‖Δa‖ 分位、重试数、静止时长 | 同 E321 口径 + CalmFace 四项全绿 |
-| E330 P0 门禁 | run_client 全流程零 ACTION REJECTED；/healthz 探活；断线自愈演练 | 零拒绝；自愈 <30 s |
+| E331 奖励资产冻结 | slug 索引建立；reward_pack 覆盖；schema 校验 | 32/32；schema 零失败 |
+| E332 全身方差分析 | 32 数据集 pivot/base_command/lower_body/torso/腰通道方差与使用率 | 使用率 ≥30% 任务 ⇒ A 案立项；否则 B 案 |
+| E333 pivot 语义 | example_env 本地实测 pivot[7] 响应、限位、耦合 | 语义可辨识；不可辨识 ⇒ B 案 |
+| E334 进度头 | 离线里程碑预测 PR-AUC（留出 episode） | ≥0.70；未达 ⇒ 退化为纯运动学+检索二因子 |
+| E335 重排序消融 | 无扰动轴离线回放：K∈{1,2,4} 步骤分 vs P1 地板 | K=4 相对 K=1 增量 ≥+5 分（百分制） |
+| E336 运动学门 | 演示清洗截获率；正常演示误杀率 | 截获 100% 注入越界样本；误杀 <2% |
+| E337 语义探针 | 官方答复/自家时段观测：破坏后重做是否回分 | 记录进 ledger；C15-T2 按结果切换；不故意制造破坏 |
 
----
-
-### 20.8 风险登记（R267–R273）
+### 21.8 风险登记（R274–R281）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| **R267 规则条款误读** | 需求矩阵失真，验收错位 | 中 | 条款级原文引用 + 冻结件比对 + 双人复核；α/β 按双目标处理 |
-| **R268 检索地板被误读** | 泛化轴 0 分被误判为流水线失败 | 中 | 口径写死：地板=无扰动轴下界；击杀条件只设在无扰动轴 |
-| **R269 意图误报→过度让位** | 主动放弃可得分步骤 | 中-高 | 双证据门（意图分+几何接近）；让位动作平滑+限次；效用按得分点价值 |
-| **R270 人体感知在评测光照/背景失效** | IntentFace 瞎掉 | 中 | 多线索融合；失效即回退 U39 异常检测（事后检测不受影响） |
-| **R271 隐私/合规** | 被质疑处理人脸 | 低-中 | 零身份识别、零表情分类、零存储零上传；几何线索即用即弃；C12 书面声明 |
-| **R272 原型时间盒击穿** | 沉没成本拖垮节奏 | 中 | 击杀条件强制；超盒即降级/剪枝，写回 ledger |
-| **R273 剧本与真机不一致** | 按剧本背题失效 | 中 | 训练/评测按「存在干扰」泛化；剧本库仅作评测集与算子参数，不当记忆题 |
+| **R274 计分语义误设** | 守卫/重做收益落空 | 中 | 双稳健设计（T1/T0 不依赖语义）+ E337 探针 |
+| **R275 pivot 语义不明/不生效** | C17-A 失效 | 中 | B 案兜底（可达性评分进任务取舍） |
+| **R276 进度头过拟合演示分布** | 干扰下失灵 | 中 | 特征只用状态+几何；不加剧本标签；E334 留出集 |
+| **R277 K 采样超时** | 时延 SLO 破功 | 中 | 批量单前向；只在重规划步；降级阶梯 4→2→1 |
+| **R278 URDF/真机偏差** | 运动学门误杀 | 中 | 阈值取演示 99 分位；灰度放开；E336 误杀率门 |
+| **R279 慢层与臂层打架** | 动作振荡 | 低-中 | 频带分离（5–10 Hz vs 30 Hz）；优先级表；‖Δz‖ 限幅 |
+| **R280 分值文案≠真机判定** | reward_pack 失真 | 中 | 首时段金丝雀对账；谓词保守化（宁少记不虚记） |
+| **R281 双门叠加误杀** | 可行门+合法门连坐 | 低 | 可行门只在硬越界否决；不做软惩罚；回退链保底 |
 
----
-
-### 20.9 本轮可复算的实测结果（E-P1，2026-12-16）
+### 21.9 本轮可复算的实测结果（E-P2，2026-12-16）
 
 | 编号 | 探针 | 结果 | 判定 |
 |---|---|---|---|
-| E-P1-1 | leaderboard.html | 「Ranking · Live」完整 UI + 表体 Coming Soon；文案「按平均成功率与步骤分综合排序」 | F31；「榜首 <30%」仍不可核实 |
-| E-P1-2 | runs.html | 同框架 + 「完整评测视频」承诺 + Coming Soon | F32；观察窗待开 |
-| E-P1-3 | T10 task JSON | score_steps=[30,30,40]；human_1="抓插头前进行移动"、human_4="将插头拔起"、unseen_object_3="缺少其他颜色的插排" | F33；C12/C14 核心资产 |
-| E-P1-4 | curl 通道 | 4 个官网 URL（含 JSON）一律 7351–7352 B JS 挑战页；webfetch 全通 | F34；抓取礼仪升级 |
-| E-P1-5 | submission 仓库 | pushed_at 2026-08-21（edd0a1c9 "version 2"） | F14'' 维持；接口事实免重取 |
-| E-P1-6 | HF 模型清单 | 8 模型；WMA-0-Base/Dual gated；org 新增 unifolm-decoupled-wbt（2026-12-11） | F35；不依赖 gated 资产 |
-| E-P1-7 | HF collection | 仍 32 项 | F20'' 维持 |
-| E-P1-8 | 外部搜索 | DDG anomaly 拦截；Bing 无第三方榜单覆盖 | 信息面仍以官方渠道为准 |
+| E-P2-1 | leaderboard/runs 复核 | 仍 Coming Soon | F37；F31/F32 维持 |
+| E-P2-2 | G1_Dex1_PlugCharger meta/info.json | 全身特征+双坐标系 EE；30 fps/1022 ep/46.3 万帧；curl 直连可达 | F38 |
+| E-P2-3 | README 全文复读 | pivot[7] shared 动作键；joint/ee 互斥；obs 键声明制；chunk 摊销在评测端；N 端口/N 恰配；§6 条款原文 | F39 |
+| E-P2-4 | 任务 JSON 抽样 6 新增 | T05/T16/T19/T20/T26 结构与剧本；pour_out_medicine/conveyor_sorting 404 | F40/F41 |
+| E-P2-5 | tasks_v2/index.json | 404 | F41 |
+| E-P2-6 | Feishu 规则手册 | webfetch 空壳（追踪像素） | F42 |
+| E-P2-7 | GitHub org 仓库 | sim_isaaclab/rl_mjlab/rl_lab/robotskills/teleimager 近周活跃；submission 不变（edd0a1c9） | F43 |
+| E-P2-8 | arXiv 核验 | Mobile ALOHA=2401.02117 正确；2406.10193 记忆错误入账 | F44 |
+| E-P2-9 | HF models/collection | 8 模型不变；collection 32 项（G1_Dex1_* 命名） | 旧账维持 |
 
----
-
-### 20.10 资源与里程碑（修订 4 周计划：原型先行、剧本随后）
+### 21.10 资源与里程碑（修订 4 周计划：奖励资产与运动学并行插入）
 
 | 阶段 | 周 | 主要产出 | 算力（估） |
 |---|---|---|---|
-| W0 需求与地板 | 0–0.75 | 32 JSON 冻结（E324）；requirements.yaml；得分面模拟器；**P0 48h 门禁（E330）**；P1a 检索地板（E325） | CPU；≈0 GPU |
-| W0.5 异常门 | 0.75–1 | P3 三源残差 + 族级阈值（E317 续）；检索段校准源接入 | CPU |
-| W1 剧本与意图 | 1–2 | O1 剧本化算子（E326）；P5 IntentFace 骨架（E327）；E328 破坏检测 | CPU + 1×GPU（渲染） |
-| W2 集群与切片 | 2–2.75 | P4 双端口（E329 CalmFace）；P2 LoRA 切片；FSM 加 SUCCESS_GUARD | 推理机 ≥2 GPU；4×A100×3 天 |
-| W3 整合与取舍 | 2.75–3.25 | 得分面四杠杆策略（任务排序/止损库/重恢复/CalmFace）；E328 全量 | 4×A100 |
-| W4 真机轮 | 3.25–4 | T0 每端口金丝雀 → T1 标定（阈值+效用参数+α/β 探针）→ T2 配对消融（E-T5/T6）→ T3 彩排 | 真机时段 |
+| W0 资产与地板 | 0–0.75 | slug 索引（E331 前置）；P0 48h 门（E330 沿 U40）；P1a 检索地板；E332 全身方差分析；E333 pivot 语义 | CPU |
+| W0.5 双门 | 0.75–1 | C16 否决门接入（E336 试点）；P3 异常门（沿 U39/U40） | CPU |
+| W1 奖励与进度头 | 1–2 | reward_pack 32/32（E331）；进度头训练（E334）；P6 离线消融（E335） | 1×A100×0.5 天 |
+| W2 姿态与集群 | 2–2.75 | C17 A/B 案决策+慢层试点；P4 双端口（E329 沿 U40）；P2 LoRA 切片 | 推理机 ≥2 GPU；4×A100×3 天 |
+| W3 整合 | 2.75–3.25 | 得分面四杠杆+重排序+双门全链路；P5 IntentFace（沿 U40） | 4×A100 |
+| W4 真机轮 | 3.25–4 | T0 金丝雀→T1 标定（阈值/效用/α/β/语义探针 E337）→T2 配对消融（E-T5/T6）→T3 彩排 | 真机时段 |
 
-- **存储**：状态 14.89 GB（F29）+ 32 JSON/视频索引资产（<1 GB）。
-- **许可**：新增引用全部 Apache-2.0（submission/robotskills/decoupled-wbt 仓库代码；WMA-0 gated 不引用不依赖）。
-- **人力**：算法 1 人（检索/意图/得分面）+ 工程 1 人（P0/集群/护栏）+ 兼职 0.5 人（资产冻结与时段运营）。
+- **存储**：状态 14.89 GB（F29 沿用）+ reward_pack/KinAtlas/slug 索引（<1 GB）。
+- **许可**：URDF/仓库引用先核验（robotskills、decoupled-wbt）；Mobile ALOHA 仅引用不依赖。
+- **人力**：算法 1 人（奖励/进度头/姿态）+ 工程 1 人（P0/双门/集群）+ 兼职 0.5 人（资产冻结/时段运营/官方问答）。
 
----
+### 21.11 本轮明确「不做」的事（剪枝记录）
 
-### 20.11 本轮明确「不做」的事（剪枝记录）
+1. **字面移动操作（导航/SLAM/底盘路径规划）**：32 任务全桌面；pivot 是厘米级自由度，不是移动机器人——C17 只做桌面内慢层。
+2. **从零自建仿真跑 RL 后训练**：官方 Isaac Lab/RL 仓库现货优先（F43）；自建仅补任务缺口，且排在 P6 之后。
+3. **非 potential-based 奖励塑形与「为分而抖」**：势函数形态写死进定义 85；§6 红线沿用 U40 B7。
+4. **LLM 生成奖励判定器**：谓词必须可复算（状态通道几何判定优先），自然语言判分不进主链路。
+5. **P1b 图像嵌入**：评测↔数据集相机不同名（F39），先做键名/视角对齐研究，状态检索 P1a 先行。
+6. **沿 U40 禁项**：表情识别本体、统计化妆、gated 资产依赖、模仿/蒸馏他人评测内容。
 
-1. **表情/情绪识别模块**：32 任务不考情绪；情绪与操作成败因果链弱、无任务相关训练数据、不配时延预算——只保留头姿/视线/手部几何线索（F33 剧本驱动）。
-2. **统计化妆**：人为整形时延/动作分布以讨好 §6 指标——违反合规底线，只允许真稳定（调度/限流/隔离）。
-3. **依赖 gated 资产**：UnifoLM-WMA-0 系列无访问权限，任何以其为前提的路线剪掉（F35）。
-4. **「大模型先行、工程靠后」排序**：P0 48h 门禁强制前置；服务栈风险不过夜。
-5. **模仿/蒸馏他人评测内容**：runs 视频上线后只做基准失败分布的聚合统计（且待官方口径明确），不做特定方案模仿与蒸馏（合规自限，写入 B7）。
-
----
-
-### 20.12 来源与检索记录（全部 2026-12-16）
+### 21.12 来源与检索记录（全部 2026-12-16）
 
 | 信息 | 来源链接 | 用途 |
 |---|---|---|
-| 排行榜 UI 上线、综合排序口径、仍 Coming Soon | https://unibot.unitree.com/leaderboard.html （webfetch） | F31；R1 |
-| 运行记录页与「完整评测视频」承诺 | https://unibot.unitree.com/runs.html （webfetch） | F32；观察窗 |
-| T10 score_steps（30/30/40）与 human_1/human_4 剧本、unseen_object_3 | https://unibot.unitree.com/tasks_v2/plug_charger/info.json （webfetch） | F33；C12/C14 核心 |
-| 挑战页 32 任务/32000 演示/169 小时、Scoring Steps (100 pts)、参赛流程与自动计分 | https://unibot.unitree.com/challenges.html （webfetch） | F36；R2/R10 |
-| curl 被 JS 挑战全接管的一手复现 | 本轮 4 URL × curl+浏览器 UA（7351–7352 B 挑战页） | F34；抓取礼仪 |
-| submission 仓库未更新（edd0a1c9, 2026-08-21）与文件树不变推论 | https://api.github.com/repos/unitreerobotics/unibot_submission 及 /commits | F14''；F23–F26 免重取依据 |
-| HF 模型家族（8 个，WMA-0 gated）与 unifolm-decoupled-wbt | https://huggingface.co/api/models?author=unitreerobotics ；https://api.github.com/orgs/unitreerobotics/repos ；https://github.com/unitreerobotics/unifolm-decoupled-wbt | F35 |
-| 数据集 collection 仍 32 项 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset | F20'' |
-| 接口/评分/交互质量条款（raw，未变） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | R4–R9 证据 |
-| 外部搜索无第三方榜单覆盖 | Bing（query: "UniBot" 宇树 世界挑战赛 成绩）；DDG anomaly 拦截 | E-P1-8 |
+| 排行榜/运行记录仍 Coming Soon | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html（webfetch） | F37 |
+| challenges 页：32 任务/32000 演示/169 h/规则手册 Feishu 链接/参赛流程 | https://unibot.unitree.com/challenges.html（webfetch） | F36 维持；F42 |
+| 任务 JSON 抽样（T05/T16/T19/T20/T26；T10 复核；2×404） | https://unibot.unitree.com/tasks_v2/{disconnect_ethernet,fold_towel,zip_up,paper_cup_stacking,plug_in_ethernet,plug_charger}/info.json（webfetch） | F40/F41 |
+| 数据集全身特征 meta | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugCharger/resolve/main/meta/info.json（curl） | F38 |
+| README 接口全文（动作目录/pivot/obs 键声明/端口/§6） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（webfetch） | F39；R5/R7 证据 |
+| 数据集 collection 32 项与 G1_Dex1_* 命名 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset（curl） | 旧账维持 |
+| submission 仓库不变 + org 仿真/RL 仓库活跃 | https://api.github.com/repos/unitreerobotics/unibot_submission ；https://api.github.com/orgs/unitreerobotics/repos（curl） | F43 |
+| HF 模型家族 8 个 | https://huggingface.co/api/models?author=unitreerobotics（curl） | F35 维持 |
+| Mobile ALOHA 在线核验 | https://arxiv.org/abs/2401.02117（webfetch） | F44；C17 文献锚 |
+| 误引教训 | https://arxiv.org/abs/2406.10193（实为超导论文，非 Mobile ALOHA） | F44 方法论 |
 
 ---
 
-**最值得押注（一句话）**：**C13 ProtoChain 的 P0+P1（48 小时端到端哑策略 + 检索分数地板）**——用最便宜的原型清零最大的死因（服务栈），顺手交付零训练分数地板与异常校准源；C14 IntentFace 借 F33 的干扰剧本（尤其 human_4「成功后拔起」的重恢复盲区）对人为干扰轴做前瞻式差异化，C12 NeedsMatrix 保证每一分力气都花在评分面上。
+**最值得押注（一句话）**：**C15 RewardForge 的推理期里程碑重排序（P6）**——把官方明牌的 score_steps 编译成「进度头+运动学可行+检索一致」三因子选优，不改权重、不押计分语义、不碰 30 Hz 预算红线，与 P1 检索地板（U40）和 C16 运动学守卫（本轮）三层叠加，是当前性价比最高、风险面最小的创新点。
 <!-- ARTIFACT:END -->
 
 
