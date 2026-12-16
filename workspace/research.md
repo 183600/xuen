@@ -281,3 +281,4 @@ def U49_CFMRC_mining(ledger, Map, D_bal, X, M_bus):
 - **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
 - **跨越**: 每一轮都在前一轮基础上，「改进」而非「推倒」，但每一层新增的复杂度都带来新的风险风险点，需通过披露和机制设计化解.
 <!-- ARTIFACT:END -->
+MARKER123
