@@ -111,323 +111,320 @@ $$\mathrm{subopt} \;\le\; L_\pi \cdot \mathrm{diam}\big(\mathrm{conv}\{\phi_j\}\
 3. 全身控制OOD难以在执行前检出——组合后的全身阻抗谱可能产生不可预测的动力学行为；比单技能失败更隐蔽
 
 <!-- IDEA:START -->
-# 想法区 · U43 OpenCasting × ProsodyMotion × SeamDrive（灵感词：开源软件 / 情感语音 / 谐波减速器）
+# 想法区 · U44 GroundLoc × CaseMem × GroundTokens（灵感词：视觉定位 / 小样本学习 / 视觉-语言-动作模型）
 
-> 灵感驱动研究循环 · 新循环第 7 轮（2026-12-16）· 承接 U42 ConsisRole × DexEndgame × OmniSelf（本轮身份：参赛策略研究员；任务提示标「第 1 轮」，按状态文件顺延编号为 U43 / 第 7 轮）
+> 灵感驱动研究循环 · 新循环第 8 轮（2026-12-16）· 承接 U43 OpenCasting × ProsodyMotion × SeamDrive（本轮身份：参赛策略研究员；任务提示标「第 1 轮」，按状态文件顺延编号为 U44 / 第 8 轮）
 
-## 一、本轮先核事实：官方开源「母语基座」现身、动作目录双控制空间实锤、评测端无音频通道、数据集是 LeRobot v3.0
+## 一、本轮先核事实：榜单页直接 567、挑战 32 数据集名录首次拿全、任务指令自带改写藏在 tasks.parquet、官方语料一夜可数到 478 个
 
-**F55 · 榜单/runs 连续六轮 Coming Soon。** leaderboard.html 与 runs.html 表体仍「即将发布 Coming Soon」，「按平均成功率与步骤分综合排序」文案不变（2026-12-16，webfetch）⇒ 「榜首 <30%」连续六轮不可核实，头部瓶颈维持演绎；押注继续与该数字无关。
+**F62 · 榜单/runs 页本轮直接 HTTP 567。** leaderboard.html 与 runs.html 连「Coming Soon」文案都不可达（2026-12-16，curl 实测）⇒ 「榜首 <30%」连续第七轮不可核实，官网可达性进一步下降；头部瓶颈维持演绎，押注继续与数字无关。
 
-**F56（本轮接口面最重要）· 动作目录双控制空间实锤，pivot 是共享必填键。** README §3 + example_env.py:30–48、150–168：control_space∈{joint, ee} 互斥；joint 必返 action.left_arm/right_arm (7,)（目标关节位置），ee 必返 action.left/right_ee_pose_gripper_base (6,)（基座系目标位姿 xyz+rpy）；两模式都必返共享键 action.left/right_gripper (1,)（目标夹爪指令）与 **action.pivot (7,)（"Lower-body / pivot target"）**；全部 float32、形状恰 (T_a, *spec)、meta.token 每步校验；README §3 明写「index 0 is executed first, then the rest in order, until the evaluator calls get_action again」（2026-12-16，curl raw）⇒ F46 整块串行消费三度证实；C23 整形对象=位置/位姿目标序列（导数=逐步差分），gripper 离散指令保守免整形。
+**F63 · 旧账复核。** submission 仓库 pushed_at 仍 2026-08-21、7★（GitHub API）⇒ F23–F26/F39/F46–F53 免重取维持；unifolm-wla 295★/Apache-2.0/pushed 2026-09-29、world-model-action NOASSERTION/pushed 2026-03-18、HF 模型 8 个不变 ⇒ F60/R290 维持。
 
-**F57 · 评测 obs 无任何音频/麦克风通道。** OBSERVATION_SPEC 全目录 12 键（4 相机 + 7 本体键 + language）无 audio（example_env.py:14–27）⇒ 「情感语音」的直接感知在接口层判死；该灵感词的全部价值转译为①动作韵律（C22）②语音技术迁移（SpecAugment/CFG）③无音频前提下的视觉副语言（C14 维持视觉通道）。
+**F64（本轮数据面之一）· 挑战赛 32 数据集名录首次拿全。** HF collection「UniBot-V1 Challenge Dataset」（owner=unitreerobotics，lastUpdated 2026-09-11）恰好 32 个数据集：HangCup / ArrangePlates / ArrangeTestTubes / ZipUp / ColorArrangement / Unlock / DisconnectEthernet / ConveyorSorting / FruitCollection / FoldTowel / OrganizeBookshelf / FruitSorting / SpellRobot / OrganizePencilCase / OrganizeStationery / StackBowls / StoreCups / OrganizeTools / PackDoll / PackBag / PackPhone / StoreEarphones / StorePaddle / PaperCupStacking / PickOutBatteries / ToolboxStorage / PlugCharger / SyringeWaterTransfer / PlugInEthernet / PlacePhotoFrame / RemovePinnedNote / PourOutMedicine（2026-12-16，HF collections API）⇒ F51「32 collection」由名录实锤；任务 slug↔数据集一一对应，E331 资产探测与 E345 试镜矩阵有了完整列索引。
 
-**F58 · 挑战数据集=LeRobot v3.0 格式，双系状态+54 维动作族。** PlugCharger meta/info.json：codebase_version v3.0、robot_type unitree_g1、fps 30、1022 ep；目录 data/meta/videos；特征含双系 EE（base+torso）、waist_state_joint、state_d435、action.left_arm/right_arm/gripper/pivot/lower_body/base_command/gripper_controls 等 54 维族；相机名映射假设：dataset head_stereo_left/right + wrist_left/right ↔ eval cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist（harness 首日逐相机差分核验）（2026-12-16，curl）⇒ 试镜 harness 零格式工程，LeRobot 训练/回放栈直接可吃。
+**F65（本轮数据面之二）· 官方母语语料大扩张，超出上轮认知。** unitreerobotics 名下数据集总量 478、G1_Dex1 系列 149（含 sim 变体与 128/256 双分辨率 DiverseManip）；collection 口径：UnifoLM_G1_Dex1_Dataset=110 items（2026-11-23 更新）、**UnifoLM_WBT_SMPL_Dataset V3.0=213 datasets（2026-12-12 更新，Brainco/Inspire/Dex1 多末端、全身家务级任务：铺床/洗碗机/超市货架/包裹分拣…）**，另有 G1_Brainco、R1_Dex1、G1_Table-top、Z1_Arm、G1_Dex3 等（2026-12-16，HF API）⇒ WLA-1.0-Base 的「母语」词汇量在持续增长，挑战 32 任务只是其词汇子集；跨任务外借先验（C25）的语料空间比上轮估计大一个量级。
 
-**F59 · 任务 JSON 探测：pour_out_medicine/conveyor_sorting/plug_in_ethernet 仍不可用（HTTP 567）。** 公开 JSON 维持 7/32，slug 索引缺失不改（2026-12-16，curl）。
+**F66 · 任务 JSON 仍不可用。** tasks_v2 四 slug（pour_out_medicine/conveyor_sorting/plug_in_ethernet/pick_up_banana）全 567 ⇒ F59 维持。
 
-**F60（本轮全局最重要）· 官方开源「母语基座」现身：UnifoLM-WLA-1.0-Base（Apache-2.0，6B，挑战同源数据预训练，LoRA 代码齐备）。** github unitreerobotics/unifolm-wla（Apache-2.0，295★，pushed 2026-09-29）：**6B 参数、约 2500 小时真机数据、单模型协调 64 个桌面+全身操作任务**，支持二指夹爪与多型五指手；开源计划已交付：ER-1/ER-Flow 权重（2026-09-11，均 Apache-2.0、qwen3_vl）、WLA-1.0-Base 权重（2026-09-28）与 action expert 训练/评测/model server/微调/**LoRA 微调**全套代码；**数据集清单明确含 UniBot-V1 Challenge Dataset**；仓内 config.yaml：action_dim=54、action_horizon=30、DiT-L 动作头（QwenMMDiT 主干、cross_attn 2560、4 步扩散）、embodiment=unitree；dataset_statistics.json 键名 **UnifoLM_G1_Dex1**——与挑战数据集 G1_Dex1_* 同族；权重 model.safetensors 11.9 GB。对照与警示：WMA-0-Base Apache-2.0 但 gated、UnifoLM-VLA-0 为 CC BY-NC-SA 4.0（商用限制）、unifolm-world-model-action 仓库许可 NOASSERTION。WLA 规范文档（docs/robot_action_state_processing_en.md）：54 维统一动作 / 60 维状态+60 维有效性 mask=120 维投影（与 config input_dim 120 吻合）、EE/基座动作为**相对当前状态的 SE(3) 变换**、EE 相对量 z-score / 普通量 1–99 分位归一、target_fps 30 / chunk_size 30（2026-12-16，curl raw + GitHub API + HF API）⇒ 基座选择从「猜」变「测」，且出现重量级默认项：官方母语者。
+**F67（本轮接口面最重要）· image_resize 条款实锤「客户端侧图像预处理显式合法」。** README §2/§115–129：image_resize 是客户端为每个图像键指定的目标 [height,width]，「未列出的键、或空 image_resize（{}）保持原生分辨率」；OBSERVATION_SPEC 4×(480,640,3)+7 本体键+language，仍无 audio（example_env.py 本轮 diff 复核）⇒ F56/F57 维持；协议层明示客户端持有图像预处理权（缩放）——C24 的定位裁剪与 image_resize 同类（政策上仍须 B7 披露+A/B 验证，见 R300）。
 
-**F61 · 第三方覆盖仍为零。** Bing 中文改词查询再次返回无关噪音（词典条目）⇒ 社区方案分析通道维持零，头部瓶颈继续演绎（2026-12-16，curl）。
+**F68 · 任务指令就在数据集里，且自带多条改写。** LeRobot v3.0 的 meta/tasks.parquet：task_index+task 两列，task 字段以 @ 分隔多条改写指令（HangCup 实读：'Hang the cup on the marked spot on the cup rack.@Hang the cup on the marked position of the cup rack.@Hook the cup onto the marked spot of the cup rack.@…' 共 5 条改写）（2026-12-16，HF resolve + pyarrow 实读）⇒ R291 语言侧补齐：32 任务离线指令/改写全集零成本可得；C20 任务识别与 C24 文本接地的 prompt 来源从「猜」变「读」。
 
-**文献锚（本轮新增全部在线核验）**：RTC=arXiv:2506.07339（NeurIPS 2025，Black/Galliker/Levine：chunk 边界「pauses or out-of-distribution jerky movements」为系统性劣化，补救=异步生成+freeze/inpaint 执行中替换，精确任务如点火柴最敏感）；SpecAugment=arXiv:1904.08779（Interspeech 2019，Park et al.）；CFG=arXiv:2207.12598（Ho & Salimans 2022）；RDT-1B=arXiv:2410.07864（repo MIT）；SmolVLA=arXiv:2506.01844（其 async 推理栈亦在执行端，F46 下死）；eGeMAPS=Eyben et al.，IEEE Trans. Affective Computing 2016（Crossref 核验题名/期刊/年份）；minimum-jerk=Flash & Hogan 1985，J. Neurosci（Crossref 核验）；开源锚：openpi Apache-2.0（15006★）、LeRobot Apache-2.0（29517★）、Isaac-GR00T Apache-2.0（8498★，已至 N1.7）。
+**F69 · 第三方覆盖仍为零。** Bing 检索外链 0（JS 挑战页）⇒ F61 维持；社区方案分析通道继续关闭。
 
-**旧账复核（2026-12-16）**：submission 仓库 pushed_at 仍 2026-08-21（API）⇒ F23–F26/F39/F46–F53 免重取维持；32 数据集 collection 不变（F51）；HF 8 模型名单本轮实名录入（F60）；官网 curl 仍 JS 挑战（F34）。
+**文献锚（全部经 arXiv API 实时核验；本轮纠正两处记忆编号错误——2501.15868 与 2207.13658 均非目标论文，正确编号如下）**：
+- **位置记忆实锤 = arXiv:2612.23524**（2026-12-15 挂出）：LIBERO-Object 微调 VLA 几乎全胜，但目标几乎总在同一桌面坐标——「记住去哪」替代「找到要抓什么」；位置互换后 SimVLA/VLA-Adapter-Pro 400/400 全败、90.8% 试验回放训练位置路线（route replay）；其补救=位置词输入（SAM 2 + depth 从操作员单点标记计算夹爪相对方向词）。
+- **DemoShift-Bench = arXiv:2612.08887**（2026-12-05）：上下文模仿策略的五轴偏移评测（视角/执行速度 2x·0.5x/干扰物/规格/跨模态）——与考场五类泛化同构的外部证据。
+- **SpatialVLA = arXiv:2501.15830**（2025-01-27）：「spatial understanding is the keypoint in robot manipulation」；Ego3D 位置编码+自适应动作网格——VLA 显式空间表征的代表作。
+- **FoundationPose = arXiv:2312.08344**（2023-12-13）：统一 6D 位姿估计与跟踪，**model-free 分支=测试时少量参考图像即可应用到新物体、免微调**——少样本注册的锚；MegaPose = arXiv:2212.06870（CoRL 2022，novel object 6D pose，但推理需 CAD——只取 render&compare 精神）。
+- **SaPaVe = arXiv:2603.12193**（2026-03）：VLA 主动感知（语义驱动相机控制与操作解耦联合训练）——本考场 4 相机固定无控制自由度，仅取「感知与操作解耦」思想。
+- **检索记忆三连（2026-12 上旬密集出现，方向热度实锤）**：RAEM arXiv:2612.12668（检索感知情景记忆：关键帧+事后信用分配，服务分层 VLA）、DrillMem arXiv:2612.06747（分层记忆渐进检索）、触觉记忆 arXiv:2612.05625（「仅微调 VLA 不足——几十条演示与预训练分布差数量级；以记忆检索供给缺失信息」）。
+- **WorldAug = arXiv:2611.40282**（2026-11-30）：Doer+Randomizer 双机器人物理随机化增广（数据维度候选，本轮仅记录不立项）。
+- 小样本/上下文线：What to Follow in In-Context Imitation Learning arXiv:2612.16879（2026-12-10：演示中「物体线索 vs 位置线索」的分离问题——I181 的学术版）、Action Tokenizer Matters in ICIL arXiv:2503.01206。
+- 工具锚：SAM 2 = arXiv:2408.00714；Grounding DINO = arXiv:2303.05499（1.5 edge 版 = arXiv:2405.10300）；OpenVLA = arXiv:2406.09246；GR00T N1 = arXiv:2503.14734（双系统）；DUSt3R = arXiv:2312.14132（feed-forward 3D，仅取精神不引入）。
+- 旧锚维持：RTC 2506.07339、SpecAugment 1904.08779、CFG 2207.12598、eGeMAPS（IEEE TAC 2016）、minimum-jerk（J. Neurosci 1985）。
 
 ---
 
-**直觉驱动**：三个词都指着一件事——「连接质量」。开源软件是人与算力的连接（别人训练好的权重接进来就是先验）；情感语音是人与人之间除词语外的第二通道（语速、停顿、重音——韵律）；谐波减速器是电机与负载之间的连接（零回差、无齿隙、传动平稳）。本届考场里，32 个任务的「连接质量」被拆成三段：①基座与任务的连接（母语 or 翻译腔）→ C21；②动作与时间的连接（同一句台词的念法）→ C22；③策略与机器人的连接（大脑指令传到关节的过程）→ C23。
-
-- **开源软件**：F60 改写棋盘——官方把「通才基座（WLA-1.0-Base，Apache-2.0）+ 挑战数据集语料 + LoRA 微调代码 + 部署文档」整条链开源了，dataset_statistics.json 的 UnifoLM_G1_Dex1 键名说明它在挑战同族数据上预训练过——这是「本国语母语者」。开源试镜（C21）不再是大海捞针，而是「以母语者为锚的竞争性标定」：任何外部基座必须显著超过 WLA 才值得换；开源的真正回报是把社区与官方的训练算力变成我们的先验，我们回馈的 harness（C8 开源）换取可信度背书。
-- **情感语音**：F57 判死音频通道，但韵律不会消失——它转移到动作里。话的韵律=语速/停顿/重音；动作的韵律=速率/停顿谱/强度带（结构同构，eGeMAPS 的副语言参数表是对照）。U42 的二值相位减速升格为连续韵律轮廓；同时把语音域两件套鲁棒训练（SpecAugment 掩码、语言 dropout/CFG）搬进动作域。人为干扰闯入时，先乱的不是动作内容而是韵律——带外事件是免费的干扰先兆。
-- **谐波减速器**：它的天才在「零回差」——输入与输出之间没有齿隙。策略与机器人之间的传动链里最大的齿隙是块缝：每 T_a/30 秒一次的重置点。RTC（NeurIPS 2025）证明这是系统性劣化源，但它的补救（执行中替换未执行动作）被 F46 的整块串行消费判死——于是把连续性约束移到生成端：首段以 30Hz 实测导数 C¹ 拼接、尾段接力减速、全程加加速度受限、缝谱监测。给策略装一台「谐波减速器」（C23）。
+**直觉驱动**：三个词指向同一个词——「接地（grounding）」。视觉定位是语言与空间的接地（指令说的东西在哪）；小样本学习是经验与陌生的接地（没见过的东西怎么认）；VLA 是语言与动作的接地（话怎么变成动作）。考场的五类泛化（位置/干扰物/背景/未见物品/人为干扰）几乎全是接地考题。而 2612.23524 恰好证明：VLA 的泛化失败常常不是「不会做」，而是「没看见/看错」——策略记住了路线，却从未学会定位。U43 修的是时间（韵律/块缝=给传动装「谐波减速器」），本轮修空间：给 VLA 装一副「光学防抖」——目标在画面里被锁定、被放大、被跟踪，场景怎么晃，画面里的「该抓的东西」不动。
 
 **核心洞察（三点）**：
 
-**其一（I178 · 母语基座与试镜经济学）**：官方开源链（F60）把基座问题从「选谁」变成「凭什么换」。WLA-1.0-Base 是默认锚；试镜矩阵（E345）用统一考场（32 任务留出演示、LeRobot v3.0 直读）给所有候选打三分量分（拟合度 F / 事件匹配 V / 不变性 N——孪生算子第四次复用），换基座的门槛=行分超 WLA ≥5 分。「开源」从口号变成可复算的选型机制。
+**其一（I181 · 位置记忆假说）**：VLA 泛化失败的主因是「会做但没看见」——LIBERO-Object 微调 VLA 位置互换 400/400 全败、90.8% 路线回放（2612.23524）；DemoShift-Bench 五轴偏移同向（2612.08887）；SpatialVLA 把空间理解称为机器人操作的关键点（2501.15830）。映射到本考场：五类泛化中位置/干扰物/背景/未见物品四类都是「where 失败」，只有人为干扰一半是「where」一半是「when」。⇒ 显式空间接地层是当前杠杆最大的单点，且其证据可以离线构建（E352 孪生 A/B），不必等榜单。
 
-**其二（I179 · 韵律=动作的第二自由度）**：F46 锁死重规划频率后，路径确定的前提下「怎么说」是仅剩的表达空间。连续韵律轮廓 Π=(速率, 停顿谱, 强度带) 全部出自演示统计（B7 出处合规），消除 U42 二值相位门的硬边界振荡；训练端 SpecAugment 式 chunk 掩码（时间=帧、通道=动作维、接触段豁免）与语言 dropout/CFG 与 C18 一致性正则同管线——一次训练吃三样鲁棒性；推理端带外事件接 C14/C16。评测端无音频（F57），但「人为干扰」的破坏先体现在韵律带外。
+**其二（I182 · 少样本=注册而非重训）**：「小样本学习」在本考场的正确译法不是元学习、更不是评测期在线训练（F46 串行消费、无训练窗口），而是「注册一次、匹配一生」：FoundationPose model-free 证明测试时少量参考图像即可锚定新物体（2312.08344）；tasks.parquet 提供指令改写全集（F68）；检索记忆线（RAEM/DrillMem/触觉记忆，2612.x）证明「微调不足时，检索借先验」是数量级正确的补法（2612.05625）。梯度只花在 P2 的 LoRA（C18/C22/C26 同管线），其余一切陌生性用注册+检索消化。F65 的 478 数据集语料地图让「借」有了海量出借人。
 
-**其三（I180 · 无回差=跨块连续性）**：块缝是策略传动链的齿隙，精确任务（40 分里程碑）对它最敏感（RTC 实锤）。执行端补救非法（F46），生成端三件套全部合法：C¹ 拼接（信实测不信预测——F49 的 30Hz 历史第二次付账）、接力减速（尾段给下一块干净起点）、加加速度受限（演示分位限幅）。缝能量在 f_rep=30/T_a 处的谱线=C9 第五异常源。harmonic drive 的隐喻落成一周可验的工程。
+**其三（I183 · 接口合法的三级注入）**：定位结果怎么进策略？三级通道全部合法：①监控级（零风险）——检测/跟踪事件喂 C9（第六异常源：目标框跳变/丢失）、C14（手部入侵检测升级）、C3（相位门确认）、C20（任务识别投票的第四票）；②预处理级——image_resize 条款（F67）证明客户端图像预处理在协议内，围绕目标裁剪放大（zoom≤1.5×，失败回退全幅）是「注意力引导」的接口形态；③训练级——C26 定位 token：loc_embed 投影(box+conf+类别)为 k 个虚拟 token 拼在语言 token 后进 WLA 主干（LoRA+新投影，主干冻结），先例=2612.23524 的位置词输入与 SpatialVLA 的 Ego3D 编码。三级递进，每级独立可验、独立可回退。
 
-**联系 U42（只深化与修剪，不推倒重来）**：
-- C19 DexEndgame → 升格为 C22 的相位特例：二值相位门→连续韵律轮廓；E342/E343/E344 资产全保留，重定时成为韵律引擎的执行层。
-- C18 ConsisRole → 一致性正则与 SpecAugment/CFG 并管训练（E346/E347 联合消融）；孪生算子第四复用=试镜不变性分量 N（E345）。
-- C20 OmniSelf → 三方投票维持；CFG 语言 dropout 使指令依从可测（E347）；任务识别头主干候选换成官方 ER-1（qwen3_vl，Apache-2.0）。
-- C9 AnomalySpec → 第五异常源=缝谱线（f_rep 谐波能量）；「合法∧可行」双门维持。
-- C15 RewardForge → 谓词仅真机/评测端可用（R291：数据集无 goal 标注）；试镜改用事件匹配+进度代理。
-- C13 ProtoChain → +P10（试镜矩阵）、P11（韵律/CFG 消融）；时间盒与击杀条件沿 U40。
-- C11 FleetTwin → 第 6 表=块缝能量表（缝时刻/Δv/谱线）；T_a-时延曲线入表。
-- B7 AntiGaming → +2 条：①生成端整形只允许改写尚未执行的动作，禁止任何延迟/吞步/重排；②韵律与整形参数必须记录演示统计出处。
-- C8 OpenKit-Twin → +1 开源件：试镜 harness（Apache-2.0）。
-- 新增 C21 OpenCasting、C22 ProsodyMotion、C23 SeamDrive；定义 91–93；洞察 I178–I180。
+**联系 U43（只深化与修剪，不推倒重来）**：
+- C21 OpenCasting → 试镜矩阵列索引由 F64 名录补全；候选池+SpatialVLA（2501.15830）作为「显式空间表征」路线代表入池；WLA 锚不变。
+- C22 ProsodyMotion / C23 SeamDrive → 维持；C24 的注册模板给 C22 借韵律先验的键（见 C25）。
+- C20 OmniSelf → 检测证据作为第四票入三方投票；tasks.parquet 改写全集使其离线可标定（F68）。
+- C14 IntentFace → 手部入侵检测升级（检测器对「手」是简单类别）；韵律带外事件通道保留。
+- C13 ProtoChain → 原型的新证据通道=注册模板（视觉原型+语言改写原型双键）。
+- C9 AnomalySpec → 第六异常源=接地事件（目标框跳变/置信塌陷/跟踪丢失）；「合法∧可行」双门维持。
+- C10 AnomalyTwin → 第五复用=E352 接地裁剪 A/B 的扰动算子（干扰物/背景/位置偏移代理）。
+- C15 RewardForge → 谓词仅真机/评测端不变；进度代理可借 C25 检索到的末段键。
+- C11 FleetTwin → 第 7 表=感知模块时延表（检测 1Hz/跟踪 5Hz/注册事件驱动的 GPU 时延与显存）。
+- B7 AntiGaming → +1 条：全部裁剪/预处理参数（zoom 系数、框坐标、回退事件）入 ledger，禁止用预处理伪造或掩盖任务事实（例如不得用裁剪遮挡已检出的手）。
+- C8 OpenKit-Twin → +1 开源件：接地-跟踪-注册小件（Apache-2.0，与试镜 harness 同仓）。
+- C12 NeedsMatrix → 短板列按五类泛化场景拆分（F64 列索引）。
+- C13 ProtoChain 时间盒/击杀条件沿 U40；C5 EvalBudget +感知模块预算（GPU 显存：WLA 11.9GB+检测/跟踪模型）。
+- 新增 C24 GroundLoc、C25 CaseMem、C26 GroundTokens；定义 94–96；洞察 I181–I183。
 
 **剪枝**：
-①RTC/SmolVLA 式执行端异步重叠（F46 判死——执行端无替换时机；只取其证据与生成端启示）；②音频/情感语音直接感知与 TTS 播报（F57 无通道；§6 无关）；③从零训练/全参续训 6B 级基座（WLA-1.0 已开源+LoRA 代码齐备，重复造轮子无收益）；④谐波减速器硬件改装/关节更换（平台锁定，只取「零回差」隐喻）；⑤用 reward_pack 谓词离线给数据集回放打分（R291：无 goal 标注→改事件匹配+进度代理）；⑥WMA-0-Base/VLA-0 直接依赖（gated / CC BY-NC-SA 许可风险）；⑦沿旧禁项（变长 chunk、在线双系差分、表情识别本体、统计化妆、gated 资产依赖、蒸馏他人评测内容、非 potential-based 塑形）。
+①DUSt3R/VGGT 式每帧全场景 3D 重建（时延不可承受，只取 feed-forward 几何的「匹配精神」）；②MAML/元学习与评测期在线训练（F46 串行消费无训练窗口，且不稳定）；③MegaPose/FoundationPose 的 model-based 分支（挑战物体无 CAD，只走 model-free 注册）；④SaPaVe 式主动感知（相机固定，平台锁定）；⑤把 478/213 个新数据集全量拉进 P2（存储/算力爆炸，先按任务相似度选样）；⑥评测期在线 LoRA/测试时适配（同②）；⑦WorldAug 式双机器人数据生成（无硬件预算，仅记录）；⑧沿旧禁项（执行端异步、音频感知、从零训练 6B、硬件改装、reward_pack 离线打分、gated/NC 许可依赖、变长 chunk、在线双系差分等）。
 
 **问题归纳（全部锚定本轮事实）**：
-1. 基座选择无证据（F60 改写棋盘）⇒ E345 试镜矩阵，WLA 为锚，换基座设门槛。
-2. 块缝系统性劣化（I180/RTC）⇒ C23 三件套+E349/E350/E351，一周离线可验。
-3. 二值相位门振荡残留（R285）⇒ C22 连续韵律+E348。
-4. 无关轴鲁棒与指令依从缺训练级手段 ⇒ SpecAugment/CFG（E346/E347），与 C18 并管。
-5. WLA 54 维统一动作与评测键的语义差（相对 SE(3) vs 绝对位姿，F60/F56）⇒ 适配器规格+首日核验。
-6. 榜单仍空（F55）⇒ 继续押与数字无关的接口/数据/训练面工程。
+1. VLA 泛化失败来源无本考场直接证据（F62 榜单空）⇒ 演绎+文献（2612.23524/2612.08887）+离线孪生 A/B（E352）自建证据。
+2. 定位结果无现成进策略通道 ⇒ 三级注入（I183），监控级先行。
+3. 未见物体无 CAD ⇒ FoundationPose model-free 式注册（E357 验证精度与时延）。
+4. 语言指令来源 ⇒ tasks.parquet 改写全集（F68）；改写集合≠评测集的残余风险用开放词表兜底（R301）。
+5. 检索记忆的键与值 ⇒ C25 用 DINOv2 裁剪嵌入+语言短语双键，值=韵律/末段/开口/方位/参考裁剪（E356 验证检索质量）。
+6. 时延预算 ⇒ 异步低频感知通道，动作路径零改动（E354 入 C11 表）。
 
-**最值得押注（一句话）**：**C23 SeamDrive 的块缝三件套**——把 RTC 证实的「chunk 边界停顿与 OOD 痉挛」这一系统性劣化源的补救从被 F46 判死的执行端移到完全合法的生成端（首段 30Hz 实测导数 C¹ 拼接 + 尾段接力减速 + 演示分位加加速度限幅），零训练、一周内 example_env 离线可验（E349/E351），与 §6 可信度审查同向，与 C22 韵律、C21 母语基座零成本搭车。
+**最值得押注（一句话）**：**C24 GroundLoc 的监控级先行+裁剪 A/B**——2612.23524 实锤「VLA 记路线不定位」是系统性失败模式（位置互换 400/400 全败、90.8% 路线回放），而本考场五类泛化中四类是 where 失败；GroundingDINO(1Hz)+SAM2(5Hz)+少样本注册的接地层用 F68 的指令改写全集零成本供 prompt、用 F67 的 image_resize 条款合法注入、监控级零风险先行、裁剪级 E352 离线可验——是当前证据最硬、接口最合法、一周可落地的一步。
 <!-- IDEA:END -->
 
 
 <!-- ARTIFACT:START -->
-## 23. UniBot-V1 参赛创新点清单（U43 OpenCasting × ProsodyMotion × SeamDrive · 开源软件 × 情感语音 × 谐波减速器）
+## 24. UniBot-V1 参赛创新点清单（U44 GroundLoc × CaseMem × GroundTokens · 视觉定位 × 小样本学习 × 视觉-语言-动作模型）
 
-**轮次定位**：U43 = 新循环第 7 轮（2026-12-16）。U42 把末段经济学与自知工程立起来；本轮一个官方事实改写基座棋盘（**WLA-1.0-Base：Apache-2.0 × 挑战同源数据 × LoRA 代码齐备**，F60），两个接口事实拓宽工程面（动作目录双控制空间 F56、obs 无音频 F57）。总纲一句话：**基座用母语者、动作带韵律、传动无回差。**
+**轮次定位**：U44 = 新循环第 8 轮（2026-12-16）。U43 立「母语基座+韵律+块缝」（时间轴工程）；本轮三个灵感词（视觉定位/小样本学习/VLA）共同指向**接地（grounding）**——补上空间轴。总纲一句话：**基座用母语者（C21）、动作带韵律（C22）、传动无回差（C23）、目标有锁定（C24）、经验可检索（C25）、接地可训练（C26）。**
 
 ---
 
-### 23.0 事实核验台账（本轮检索日期均为 2026-12-16）
+### 24.0 事实核验台账（本轮检索日期均为 2026-12-16）
 
 | # | 核实事实 | 来源 | 对方案的影响 |
 |---|---|---|---|
-| **F55** | 排行榜/运行记录仍 Coming Soon（第六轮复核，文案不变） | https://unibot.unitree.com/leaderboard.html ；/runs.html（webfetch） | 「榜首 <30%」不可核实；瓶颈维持演绎 |
-| **F56** | 动作目录双控制空间：joint 必返 left/right_arm (7,)（目标关节位置），ee 必返 left/right_ee_pose_gripper_base (6,)（基座系目标位姿）；共享必返 left/right_gripper (1,) 与 **pivot (7,)（Lower-body / pivot target）**；全 float32、形状恰 (T_a,*spec)、token 每步校验；「index 0 先执行、顺序执行直到下次 get_action」 | README §3 + example_env.py:30–48、150–168（curl raw） | F46 三度证实；C23 整形对象=位置/位姿目标序列；ee 模式与 WLA 相对 SE(3) 语义差需适配（见 23.1） |
-| **F57** | OBSERVATION_SPEC 12 键（4 相机+7 本体+language）无 audio | example_env.py:14–27（curl raw） | 情感语音直接感知判死；转译为韵律（C22）/语音技术迁移/视觉副语言 |
-| **F58** | 挑战数据集=LeRobot v3.0（codebase_version v3.0、unitree_g1、fps 30、PlugCharger 1022 ep；data/meta/videos）；双系 EE+waist+d435 状态、54 维动作族；相机映射假设 head_stereo_*↔cam_*_high、wrist_*↔cam_*_wrist | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugCharger/raw/main/meta/info.json （curl） | 试镜 harness 零格式工程；映射假设 E345 首日核验 |
-| **F59** | pour_out_medicine/conveyor_sorting/plug_in_ethernet 任务 JSON 仍不可用（HTTP 567） | tasks_v2 同域探测（curl） | 公开 JSON 维持 7/32；slug 索引缺失不改 |
-| **F60** | **官方母语基座**：UnifoLM-WLA-1.0-Base（Apache-2.0、6B、~2500h 真机数据、单模型 64 任务、二指夹爪+五指手）；语料清单含 UniBot-V1 Challenge Dataset；config.yaml：action_dim 54、horizon 30、DiT-L（QwenMMDiT、cross_attn 2560、4 步扩散）；dataset_statistics 键名 UnifoLM_G1_Dex1；权重 11.9 GB；LoRA/微调/model server 代码齐备；ER-1/ER-Flow 亦 Apache-2.0（qwen3_vl）；WMA-0 gated、VLA-0 CC BY-NC-SA 4.0、world-model-action 仓库 NOASSERTION；spec：60 维状态+60 维 mask=120 维投影、EE/基座动作为相对当前状态的 SE(3) 变换、相对量 z-score/普通量 1–99 分位归一 | github unitreerobotics/unifolm-wla（README + docs/robot_action_state_processing_en.md，curl raw）；HF API/raw config.yaml、dataset_statistics.json、tree（curl）；GitHub API（curl） | C21 的锚与集成规格来源；基座选择变「测」；R290 许可分层 |
-| **F61** | Bing 改词查询仍全无关噪音 | bing.com/search 实测（curl） | 第三方覆盖为零；瓶颈继续演绎 |
-| **文献锚** | RTC=arXiv:2506.07339（NeurIPS 2025：chunk 边界 pauses/OOD jerky movements 系统性劣化；补救=异步+freeze/inpaint 执行中替换）；SpecAugment=arXiv:1904.08779（Interspeech 2019）；CFG=arXiv:2207.12598（2022）；RDT-1B=arXiv:2410.07864（MIT）；SmolVLA=arXiv:2506.01844（async 栈在执行端）；eGeMAPS=IEEE TAC 2016（Crossref 核验）；minimum-jerk=J. Neurosci 1985（Crossref 核验）；openpi/LeRobot/Isaac-GR00T 均 Apache-2.0（15006/29517/8498★，GR00T 已至 N1.7） | arXiv abs 页 ×5（webfetch）；api.crossref.org ×2；GitHub API ×4（curl） | C23/C22/C21 的证据与候选池；全部在线核验 |
-| 旧账 | submission 仓库 pushed_at 仍 2026-08-21（API）⇒ F23–F26/F39/F46–F53 免重取；32 数据集 collection 不变（F51）；官网 curl 仍 JS 挑战（F34） | GitHub API、HF API（curl） | 旧账维持 |
+| **F62** | leaderboard.html 与 runs.html 本轮直接 HTTP 567（连 Coming Soon 页都不可达） | https://unibot.unitree.com/leaderboard.html ；/runs.html（curl） | 「榜首 <30%」连续第七轮不可核实；瓶颈演绎；押注与数字无关 |
+| **F63** | submission 仓库 pushed_at 仍 2026-08-21（7★）；unifolm-wla 295★/Apache-2.0/2026-09-29；world-model-action NOASSERTION；HF 模型 8 个不变 | GitHub API + HF API（curl） | F23–F26/F39/F46–F53、F60/R290 维持 |
+| **F64** | **挑战 32 数据集名录首次拿全**：HF collection「UniBot-V1 Challenge Dataset」恰 32 个（HangCup…PourOutMedicine 全列，见 24.9 E-P5-4），lastUpdated 2026-09-11 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8 （curl） | F51 实锤；E345 试镜矩阵/E331 资产探测获完整列索引 |
+| **F65** | **官方语料大扩张**：数据集总量 478、G1_Dex1 系列 149（含 sim 与 128/256 双分辨率变体）；UnifoLM_G1_Dex1_Dataset=110 items（2026-11-23 更新）；**UnifoLM_WBT_SMPL_Dataset V3.0=213 datasets（2026-12-12 更新，Brainco/Inspire/Dex1 多末端全身任务）**；另有 G1_Brainco/R1_Dex1/Table-top/Z1_Arm/G1_Dex3 collection | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 ；/api/collections?owner=unitreerobotics（curl） | C25 检索外借的语料空间扩大一个量级；WLA 母语词汇持续增长 |
+| **F66** | tasks_v2 四 slug 探测全 567 | unibot.unitree.com/tasks_v2/{…}/info.json（curl） | F59 维持：官网任务页 0/32 可达 |
+| **F67** | **image_resize 条款实锤客户端图像预处理显式合法**：客户端按键指定 [height,width]，未列出/空 {} 保持原生分辨率；OBSERVATION_SPEC 4×(480,640,3)+7 本体+language 无 audio（diff 复核） | README §2/§115–129 + example_env.py:14–27（curl raw） | F56/F57 维持；C24 裁剪注入与 image_resize 同类（政策上仍 B7 披露+A/B） |
+| **F68** | **任务指令在数据集内且自带改写**：LeRobot v3.0 meta/tasks.parquet，task_index+task 两列，task 以 @ 分隔多条改写（HangCup 实读 5 条：'Hang the cup on the marked spot on the cup rack.@…'）；meta 结构=episodes/+info.json/stats.json/tasks.parquet | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/tasks.parquet （HF resolve + pyarrow 实读） | R291 语言侧补齐：32 任务指令/改写全集离线可得；C20/C24 的 prompt 从「猜」变「读」 |
+| **F69** | Bing 检索外链 0（JS 挑战） | bing.com/search 实测（curl） | F61 维持：第三方覆盖为零 |
+| **文献锚** | 全部经 arXiv API 实时核验（含两处记忆编号纠错）：2612.23524（位置记忆：位置互换 400/400 全败、90.8% route replay、补救=位置词输入）；2612.08887（DemoShift-Bench 五轴偏移）；2501.15830（SpatialVLA：Ego3D+自适应动作网格）；2312.08344（FoundationPose model-free 少参考图注册）；2212.06870（MegaPose 需 CAD）；2603.12193（SaPaVe 主动感知）；2612.12668（RAEM）/2612.06747（DrillMem）/2612.05625（触觉记忆检索：微调不足数量级）；2611.40282（WorldAug）；2612.16879（ICIL 物体/位置线索分离）；2408.00714（SAM 2）；2303.05499（Grounding DINO；1.5 edge=2405.10300）；2406.09246（OpenVLA）；2503.14734（GR00T N1 双系统）；2312.14132（DUSt3R）；2503.01206（Action Tokenizer in ICIL） | export.arxiv.org/api/query（https，curl ×6 批次） | C24/C25/C26 的证据与先例；编号以 API 返回为准 |
+| 旧账 | F55→F62、F58/F59、F34、R291 等复核维持；RTC/SpecAugment/CFG 等旧锚不变 | 见 23.0 | 旧账维持 |
 
-> **头部方案瓶颈演绎（仍无榜单可依，明确标注为推断）**：三瓶颈假设不变——①接触末段完成率；②干扰剧本连锁失败；③N 端口服务事故。本轮 C23 直攻①的块缝来源，C22 给①②供韵律鲁棒性，C21 保证①③的基座与部署证据化。
+> **头部方案瓶颈演绎（仍无榜单可依，明确标注为推断）**：三瓶颈假设维持——①接触末段完成率；②干扰剧本连锁失败；③N 端口服务事故。本轮新增演绎第四瓶颈：**④泛化场景接地失败**（2612.23524 证明同族失败在外部基准是系统性的：记路线不定位）。C24 直攻④（连带②），C25 给④供未见物品先验，C26 把④的修复训练进策略。
 
 ---
 
-### 23.1 C21 OpenCasting：开源试镜与母语基座（I178 / 定义 91）
+### 24.1 C24 GroundLoc：显式空间接地层「光学防抖」（I181 / 定义 94）
 
-**定义 91（试镜矩阵）**：行=候选基座（**WLA-1.0-Base 为锚**；外部候选 π0-small/RDT-1B/SmolVLA/GR00T N1.7；UnifoLM-VLA-0 仅记录不入池），列=32 任务；单元格三元组——拟合度 F（留出演示上的开环复算动作相似度：端点位移+余弦）、事件匹配 V（夹爪事件序列与演示的编辑距离匹配率，零 goal 标注替代谓词，R291）、不变性 N（C10 孪生无关轴编辑下的动作散度，孪生算子第四次复用）；行分=0.5F+0.3V+0.2N（权重敏感性入报告）。**换基座门槛：外部候选行分须超 WLA ≥5 分。**
+**定义 94（接地层）**：服务端常驻的感知旁路（与策略推理进程隔离、异步），三模块——①开放词表检测（GroundingDINO 系，1 Hz，双高机位）：prompt=该任务 tasks.parquet 改写指令的名词短语（离线抽取，F68）+在线整句兜底；②高频跟踪（SAM 2，5–10 Hz，事件触发 wrist 相机）：首次稳定检测初始化 mask，帧间跟踪；③少样本注册（FoundationPose model-free 精神，2312.08344）：首见参考裁剪入册，帧间 2D/6D 对齐，无 CAD。输出三级：监控事件 / 预处理裁剪 / C26 tokens。
 
-**WLA-1.0-Base 集成规格（官方件，全部有据，F60/F56/F58）**：
+- **动机**：I181 位置记忆假说——2612.23524 实锤同族失败（位置互换 400/400 全败、90.8% route replay），考场五类泛化中四类是 where 失败；F67 image_resize 条款给预处理级注入开协议之门；F68 指令改写全集零成本供 prompt。
+- **与现有方案的差异**：相对 2612.23524——它靠操作员单点标记，我们靠开放词表检测自动获得目标（考场无操作员标记通道）；相对 SpatialVLA——不改基座、以旁路+注入实现显式空间表征（可与 C21 试镜兼容任何锚）；相对 C14 意图通道——手部入侵检测是其中一路输出而非全部；相对 C20 任务识别——检测证据是其第四票而非独立决策者。
+- **技术可行性**：高（检测/跟踪/注册均有开源实现；全部为旁路，动作路径零改动；监控级先行零风险）。
+- **所需资源**：1×GPU（检测 ~0.1s/帧@1Hz + SAM2 ~15ms/帧@5Hz；显存预算与 WLA 11.9GB 并账入 C5）；CPU 渲染验证；无真机（监控级）。
+- **落地步骤**：①tasks.parquet 32 任务 prompt 抽取脚本→②监控级上线（事件接 C9/C14/C3/C20）→③E353 定位命中率+E354 跟踪时延→④预处理裁剪实现+E352 孪生 A/B（通过才开，默认关）→⑤C26 token 训练（P2 期）。
+- **风险**：R296 裁剪分布偏移（保守 zoom≤1.5×+E352 门+真机金丝雀 A/B+回退全幅）；R297 错误接地（检测-跟踪-FSM 三方一致才裁剪，不一致→不裁+告警事件）；R298 时延挤占（异步低频，动作路径零改动，E354 入 C11 表）；R300 预处理披露（B7 新条：全部裁剪参数入 ledger）。
 
-| 环节 | 规范来源 | 落地 |
+### 24.2 C25 CaseMem：案例记忆与少样本注册（I182 / 定义 95）
+
+**定义 95（案例记忆）**：P1 末段库升格为检索记忆——键=DINOv2 目标裁剪嵌入 × 语言短语（tasks.parquet 改写）× 任务 slug（F64）；值=韵律 Π（C22）、末段轨迹（C19）、夹爪开口统计、抓取方位直方图、首见参考裁剪（C24 注册用）；查询=当前 episode 的注册目标→top-k 案例→借先验（零梯度）。少样本语义：未见物体=用注册裁剪查最近邻案例，借其 Π/开口/方位先验——「注册一次、匹配一生」。
+
+- **动机**：I182——FoundationPose model-free 证明测试时少参考图足以锚定新物体（2312.08344）；2612.05625 证明「微调不足时检索借先验」数量级正确（几十条演示差预训练分布数量级）；RAEM/DrillMem（2612.12668/2612.06747）显示检索记忆是 2026-12 的活跃方向；F65 语料地图（478 数据集/213 WBT_SMPL）提供海量出借人；C19/C22 的产物天然成为可借先验。
+- **与现有方案的差异**：相对 P1 末段库——从单一末段轨迹库升级为多值记忆（韵律/开口/方位/参考裁剪一并索引）；相对 RAEM——其为长时程层级 VLA 的关键帧记忆（服务高层决策），我们是跨任务操作先验记忆（服务参数借用），粒度不同；相对微调——零梯度、即时、可审计（每条先验有演示出处，B7 合规）。
+- **技术可行性**：高（嵌入+ANN 检索工程；离线建库可验）。
+- **所需资源**：CPU/GPU 轻量（DINOv2-S 裁剪嵌入）；存储 <2GB；无真机。
+- **落地步骤**：①32 任务嵌入库构建（F64 列索引）→②E356 检索质量→③借先验管线（Π/开口/方位→C22/C3/C16）→④未见物体端到端演练（E356b）→⑤与 C24 注册模板共享存储。
+- **风险**：R301 检索错配（借错任务先验→top-k 一致性校验+任务 slug 硬过滤+置信门）；存储与索引膨胀（按任务相似度选样，不全量拉取——F65 剪枝原则）。
+
+### 24.3 C26 GroundTokens：接地条件的训练注入（I183 / 定义 96）
+
+**定义 96（定位 token）**：训练期适配器——loc_embed(MLP) 将 box(x,y,w,h 归一化)+置信度+类别嵌入投影为 k=4 个虚拟 token，拼接在语言 token 之后进入 WLA-1.0-Base 主干（QwenMMDiT，主干冻结+LoRA+新投影，PEFT 自定义模块）；推理时由 C24 实时填充，定位失败→可学习「无目标」token（消融安全）。
+
+- **动机**：I183——2612.23524 用位置词输入、SpatialVLA 用 Ego3D 编码均证明显式空间注入有效；C24 的②预处理级不改权重、表达上限低，③token 级让注意力直接条件于目标位置；与 P2 LoRA、C18 一致性正则、C22 增广同管线（E358 联合消融）。
+- **与现有方案的差异**：相对 SpatialVLA——其改基座（Ego3D 进输入编码+动作网格重设计），我们只加旁路 token（兼容 C21 试镜任何锚、退路完整：去 token 即回 C21 基线）；相对 2612.23524——其位置词是文本化方向词，我们是连续几何 token，信息不损失；相对 C18/C22——同一训练管线新增一种条件输入而非新损失。
+- **技术可行性**：中-高（PEFT 自定义模块成熟；风险在分布偏移——新 token 从零学起，须 E358 消融把关）。
+- **所需资源**：并入 P2 训练（4×A100×1 天，+0.3 天）；WLA config/DiT 主干结构已核（F60）。
+- **落地步骤**：①loc_embed 实现+「无目标」token 注册→②E358 消融（+tokens vs +LoRA only，位置互换代理散度+指令依从 E347 口径）→③通过则与 C18/C22 联合训练→④推理接 C24 实时框→⑤真机金丝雀配对 A/B。
+- **风险**：注意力稀释（k≤4+门控融合）；训练-推理框分布不一致（训练时框=教师检测器输出并加噪；推理时同一检测器）；过拟合教师框（框 dropout p=0.2，退化为无目标 token）。
+
+### 24.4 继承机制（U43 → U44 逐条）
+
+| 机制 | U44 决定 | 关键变更 |
 |---|---|---|
-| 54 维统一动作 → 评测键 | WLA spec（54 维统一动作）+ README §3 | joint 模式 23 维子集（arm 7×2 + gripper 1×2 + pivot 7）；ee 模式 21 维（pose 6×2 + gripper 1×2 + pivot 7）；其余维内部消费（评测端拒未知键，适配发生在 get_action 返回前） |
-| 相对/绝对位姿 | spec：EE/基座动作为相对当前状态的 SE(3) 变换；评测 ee 键=基座系**绝对**位姿目标（README §3） | 适配器组合 T^B_E ∘ ΔT；语义差异单测必过 |
-| 状态输入 | spec：60 维状态 + 60 维 mask = 120 维投影（config input_dim 120 吻合） | obs 声明键→统一状态编码；mask 按 eval 目录填 |
-| 相机 | dataset head_stereo_left/right + wrist_left/right ↔ eval cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist | harness 首日逐相机差分核验（映射假设） |
-| chunk | spec：target_fps 30、chunk_size 30 | T_a ≤30 起步（E344/E351 扫描后定，外插不启用） |
-| 部署 | 官方 model server 文档 + F23–F26 | N 端口多进程模板；权重 11.9 GB/副本的显存预算入 C5 |
+| C1 TwinStack | 维持四层两轴 | 孪生算子第五复用=E352 接地裁剪 A/B 扰动算子 |
+| C2 SkillVocab | +接地词条 | 技能词条附目标框统计（尺寸/方位先验，接 C25） |
+| C3 SkillSeq FSM | +1 挂点 | 相位门确认事件（C24 监控级：wrist 检出目标才进接触相位） |
+| C4 SkillFactor | 维持 | SpecAugment/CFG 增广沿 C22 |
+| C5 EvalBudget | +感知预算 | 检测/跟踪模型显存与时延并账；WLA 11.9GB 不变 |
+| C6 TwinLedger | +预处理记录 | 裁剪参数/回退事件入 ledger（B7 新条） |
+| C7 RealForensics | 维持 | 仅自家数据 |
+| C8 OpenKit-Twin | +1 开源件 | 接地-跟踪-注册小件（Apache-2.0） |
+| C9 AnomalySpec | 异常源+1 | **第六异常源=接地事件**（框跳变/置信塌陷/跟踪丢失/手入侵）；双门维持 |
+| C10 AnomalyTwin | 第五复用 | E352 A/B 扰动算子 |
+| C11 FleetTwin | 第 7 表 | 感知模块时延表（检测 1Hz/跟踪 5Hz/注册事件驱动） |
+| B7 AntiGaming | +1 条 | 全部裁剪/预处理参数入 ledger；禁止用预处理伪造或掩盖任务事实（不得遮挡已检出的手） |
+| C12 NeedsMatrix | 场景拆分 | 短板列按五类泛化场景拆分（F64 列索引） |
+| C13 ProtoChain | +证据通道 | 注册模板=视觉+语言双键原型；时间盒/击杀条件沿 U40 |
+| C14 IntentFace | 升级 | 手部入侵检测（C24 输出）替代纯视觉副语言推断；韵律带外通道保留 |
+| C15 RewardForge | 维持 | 谓词仅真机/评测端；进度代理可借 C25 末段键 |
+| C16 KinemoGuard | 维持 | 在线速度门与韵律带合流不变 |
+| C17 PostureReach | 维持 | lower_body[15] 信号前置不变 |
+| C18 ConsisRole | 并管 | 与 C26 同管线联合消融（E358） |
+| C19 DexEndgame | 先验化 | 末段轨迹入 C25 可借先验 |
+| C20 OmniSelf | +第四票 | 检测证据入任务识别投票；改写全集离线标定（F68） |
+| C21 OpenCasting | 列索引补全 | 候选池+SpatialVLA（显式空间表征代表）；WLA 锚不变 |
+| C22 ProsodyMotion | 先验化 | 韵律 Π 入 C25 可借先验 |
+| C23 SeamDrive | 维持 | 时间轴工程；与 C24 空间轴正交 |
+| 新增 | C24 GroundLoc、C25 CaseMem、C26 GroundTokens | 定义 94–96、洞察 I181–I183 |
 
-- **动机**：F60 母语基座 + F58 零格式工程 ⇒ 基座选择的证据成本≈0；榜单空（F55）使社区经验为零，自己的考场是唯一证据源；试镜同时回答「换基座的门槛值」，防两种失败（盲信官方 / 盲信外部新模型）。
-- **与现有方案的差异**：相对 U41/U42「开源权重微调」的隐含假设——显式竞标+默认锚；相对各模型自报榜单——统一考场统一口径；相对「官方给什么用什么」——WLA 也要过不变性 N 与事件匹配 V 两道试，短板任务列显式暴露并对接 C12。
-- **技术可行性**：高（LeRobot v3.0 直读；官方适配 spec 完整；孪生算子第四复用）。
-- **所需资源**：1×A100×0.5 天/候选 ×5；CPU 渲染；无真机。
-- **落地步骤**：①留出切分冻结+相机映射核验→②harness 实现+Apache-2.0 开源（C8）→③首批 5 候选试镜→④权重敏感性分析→⑤短板任务列对接 C12 NeedsMatrix。
-- **风险**：R289 开环复算≠闭环成功率（只做相对排序与短板诊断，最终裁决=真机金丝雀）；R290 许可冲突（WLA Apache ✓；VLA-0 CC BY-NC-SA 仅记录；WMA gated 不依赖）。
+### 24.5 创新点清单（C1–C26 按四维度归位）
 
-### 23.2 C22 ProsodyMotion：动作韵律学（I179 / 定义 92）
+- **数据维度**：32 任务指令改写全集（F68/C24 prompt 源）；F65 语料地图（478 数据集按任务相似度选样，不全量）；案例记忆嵌入库（C25）；（仅记录：WorldAug 式物理随机化，2611.40282）。
+- **模型架构维度**：WLA-1.0-Base 锚+外部竞标（C21，+SpatialVLA 入池）；**VLA+显式接地旁路**（C24 监控级）与**定位 token 条件化**（C26）=「判别小头+生成主干」路线的空间扩展；检索记忆（C25，RAEM 线）；π0/RDT/SmolVLA/GR00T 候选池沿旧锚。
+- **训练策略维度**：P2 LoRA+C18 一致性正则+C22 SpecAugment/CFG+C26 定位 token——同管线联合消融（E358/E346/E347）；演示质量加权（C15-T0）。
+- **接口工程维度**：image_resize 合法性确认（F67）+三级注入（C24 监控/预处理/训练）；tasks.parquet→prompt 管线（F68）；块缝三件套+缝谱监测（C23）；54 维→评测键适配（C21）；N 端口多进程（F23–F26）。
 
-**定义 92（动作韵律）**：对轨迹速度幅值 |v|(s) 提取三元组 Π=(r 速率, p 停顿谱, i 强度带)：r=自由段中位速度；p=夹爪事件前后速度谷的中心/宽度序列；i=接触段 [q10,q90] 分位带。演示语料按任务聚 Π 分布；推理=路径不变的时间重参数化（U42 C19 的连续化）；带外事件=执行 |v| 连续越带（k 窗口）。
+### 24.6 关键伪代码
 
-- **动机**：F46 锁死 T_a 后密度只能来自 v；U42 二值相位门的硬边界振荡（R285 残留）由连续轮廓消除；F57 无音频 ⇒「情感语音」在本届考场的唯一物理载体是动作韵律（语速↔速率、停顿↔事件前减速、重音↔接触段强度带，与 eGeMAPS 副语言参数结构同构，Eyben et al. 2016 IEEE TAC，Crossref 核验）；人为干扰的破坏先体现在韵律带外——被打乱的不是台词而是念法。
-- **与现有方案的差异**：相对 C19 二值相位——连续、无阈值跳变、参数全部出自演示统计（B7 出处合规）；相对手工速度剖面——出处可审计；相对通用鲁棒增广——SpecAugment 式掩码（时间=chunk 帧、通道=动作维）有 ASR 成熟背书（arXiv:1904.08779）且接触段帧豁免防破坏接触学习；CFG 语言 dropout（arXiv:2207.12598）同时是 C20 指令依从性的标定仪（E347）。
-- **技术可行性**：高（拟合 CPU；增广训练一行配置；重定时离线可验）。
-- **所需资源**：CPU（韵律谱）；训练并入 P2（+0.2 天）。
-- **落地步骤**：①E348 韵律拟合与分位带→②E346 掩码消融→③E347 CFG 标定→④推理重定时 v2 上线替换二值门→⑤带外事件接 C14/C16 既有通道。
-- **风险**：R292 带过紧僵化（分位带+自适应宽度+多解任务单列）；R293 CFG 引导过强（引导系数小步扫描+条件性能监控）；掩码破坏接触段（豁免机制+E346 验证）。
-
-### 23.3 C23 SeamDrive：无回差传动工程（I180 / 定义 93）
-
-**定义 93（块缝与无回差度）**：块缝=相邻两次 get_action 返回序列的交界（周期 T_a/30 s，F46 三度证实）；无回差度 S=交界处执行侧速度跳变 ‖Δv‖ 与加加速度峰值 ‖j‖ 的综合倒数。目标：整形后 S 提升 ≥3×，里程碑谓词判定 0 变化（E349）。
-
-- **动机**：RTC（arXiv:2506.07339，NeurIPS 2025）实锤 chunk 边界「pauses or OOD jerky movements」为系统性劣化源且精确任务最敏感——恰是 40 分里程碑所在；其补救（异步生成+执行中 freeze/inpaint）在 F46「整块串行消费」下非法；生成端三件套全部合法且零训练：①首段 C¹ 拼接（起始导数=30Hz 历史实测，F49 第二次付账——不信上块预测信实测）；②尾段接力减速（给下一块干净起点）；③全程加加速度受限（minimum-jerk 型权重，Flash & Hogan 1985，Crossref 核验；限幅=演示分位，B7 出处合规）。
-- **与现有方案的差异**：相对 RTC/SmolVLA async——连续性约束从执行端移到生成端（唯一合法位置）；相对训练平滑损失——零训练、即插即用、与任何基座组合；相对 C22——韵律改时间轴、整形改边界导数，正交可叠加；整形使动作「well-formed、少异常尖峰」，与 §6 可信度审查同向。
-- **技术可行性**：高（纯推理端；example_env 本地即可回放验证）。
-- **所需资源**：CPU；无训练；验证期无真机。
-- **落地步骤**：①E351 缝能量-T_a 曲线（与 E344 合并决策）→②三件套实现→③E349 回放验证→④E350 缝谱异常源 PR-AUC→⑤真机金丝雀对账（C6 ledger 记录缝时刻/抖动）。
-- **风险**：R294 拼接与策略修正冲突（只匹配导数不动终点；首 k 步 ≤0.1·T_a；冲突度入 ledger）；R295 整形跟踪滞后（演示分位限幅+金丝雀 A/B）；gripper 离散指令免整形、pivot 保守整形。
-
-### 23.4 继承机制（U42 → U43 逐条）
-
-| 机制 | U43 决定 | 关键变更 |
-|---|---|---|
-| C1 TwinStack | 维持四层两轴 | 孪生算子第四复用=试镜不变性分量 N（C21） |
-| C2 SkillVocab | +韵律子词 | 技能词条附 Π 三元组标注（C22） |
-| C3 SkillSeq FSM | +1 挂点 | 块缝事件（缝时刻=重规划点）进入 FSM |
-| C4 SkillFactor | +增广两件套 | SpecAugment 掩码、语言 dropout 入训练配置（C22） |
-| C5 EvalBudget | +试镜门 | 基座更换必须过 E345 矩阵；WLA 显存预算入账 |
-| C6 TwinLedger | +缝记录 | 真机记录缝时刻/Δv/抖动（E349 金丝雀对账） |
-| C7 RealForensics | 维持 | 仅自家数据；剧本命中统计照旧 |
-| C8 OpenKit-Twin | +1 开源件 | 试镜 harness（Apache-2.0） |
-| C9 AnomalySpec | 异常源+1 | 缝谱线（f_rep 谐波能量）为第五源；「合法∧可行」双门维持 |
-| C10 AnomalyTwin | 第四复用 | 评测（U39）→奖励（U41）→一致性正则（U42）→试镜不变性（C21） |
-| C11 FleetTwin | 第 6 表 | 块缝能量表；T_a-时延曲线入表 |
-| B7 AntiGaming | +2 条 | ①整形只允许改写尚未执行的动作，禁延迟/吞步/重排；②韵律与整形参数记录演示统计出处 |
-| C12 NeedsMatrix | +短板列 | 试镜短板任务列并入得分点形态学分析 |
-| C13 ProtoChain | +P10/P11 | P10=试镜矩阵、P11=韵律/CFG 消融；时间盒/击杀条件沿 U40 |
-| C14 IntentFace | 维持 | 韵律带外事件并入既有视觉通道（无音频，F57） |
-| C15 RewardForge | 用途注记 | 谓词仅真机/评测端；离线试镜改事件匹配+进度代理（R291） |
-| C16 KinemoGuard | 合流 | 在线速度门与韵律带合流（C22 执行层） |
-| C17 PostureReach | 维持 | lower_body[15] 信号、E332/E333 前置不变 |
-| C18 ConsisRole | 并管 | 一致性正则与 SpecAugment/CFG 同管线联合消融（E346/E347） |
-| C19 DexEndgame | 升格 | 二值相位→连续韵律（C22）；E342/E343/E344 资产保留 |
-| C20 OmniSelf | +CFG 标定 | 语言 dropout 使指令依从可测（E347）；任务头主干候选=ER-1（Apache-2.0，qwen3_vl） |
-| 新增 | C21 OpenCasting、C22 ProsodyMotion、C23 SeamDrive | 定义 91–93、洞察 I178–I180 |
-
-### 23.5 创新点清单（C1–C23 按四维度归位）
-
-- **数据维度**：32 任务 LeRobot v3.0 公开演示=试镜考场（F58/C21）；韵律统计语料（C22）；SpecAugment 式 chunk 掩码增广（C22）。
-- **模型架构维度**：WLA-1.0-Base 锚+外部竞标（C21）+LoRA（P2）+小头（进度/相位/任务，ER-1 主干候选）+检索（P1/末段库）——混合路线不变；π0/RDT/SmolVLA/GR00T 为候选池（文献锚全核）。
-- **训练策略维度**：一致性正则（C18）+SpecAugment 掩码+语言 dropout/CFG（C22）+演示质量加权（C15-T0）——同管线联合消融。
-- **接口工程维度**：块缝三件套+缝谱监测（C23）、T_a-缝能量联合扫描（E344/E351）、54 维→评测键适配与相对→绝对位姿组合（C21/WLA spec）、声明式历史栈（E338）、image_resize、N 端口多进程（F23–F26）。
-
-### 23.6 关键伪代码
-
-**C21 试镜 harness（统一考场，开环复算+孪生不变性）**
+**C24 接地旁路（监控级先行，预处理级 A/B 后开）**
 
 ```text
-candidates = [WLA-1.0-Base(锚), RDT-1B, SmolVLA, GR00T-N1.7, pi0-small]  # VLA-0 仅记录（R290）
-for ckpt in candidates:
-    for task in tasks32:                     # LeRobot v3.0 直读（F58）；相机映射首日核验
-        eps = heldout(task, n=32)            # 留出切分冻结
-        for ep in eps:
-            a_hat = rollout_openloop(ckpt, ep.obs_history)   # 开环复算（R289：只测拟合不测闭环）
-            F = 1 - mean_endpoint_shift(a_hat, ep.actions)   # 拟合度
-            V = event_seq_match(gripper(a_hat), gripper(ep.actions))  # 事件匹配（R291 零 goal 代理）
-        N = twin_invariance(ckpt, eps, ops=[distractor, background])  # 孪生第四复用
-        M[ckpt, task] = (F, V, N)
-row_score = 0.5*F + 0.3*V + 0.2*N            # 权重敏感性入报告
-adopt(external) iff row_score >= row_score[WLA] + 5          # 换基座门槛（定义 91）
+# 服务端常驻旁路（与策略进程隔离，异步，动作路径零改动）
+prompts[task] = parse_noun_phrases(tasks_parquet[task].rewrites)   # F68：离线抽取
+while True:
+    img_hi = latest(cam_left_high, cam_right_high)                  # 480x640（F56）
+    if now - last_det > 1.0:                                        # ①检测 1Hz
+        dets = grounding_dino(img_hi, prompts[task] or lang_instr)  # 整句兜底
+        if stable(dets, k=3): target = best(dets); sam2.init(img_hi, target.mask)
+        register_reference(target.crop) if target else None         # ③少样本注册
+    else:                                                           # ②跟踪 5Hz
+        target, iou = sam2.track(latest_hi())
+        if iou < tau_low: target=None; event(track_lost)            # C9 第六源
+    hands = hand_detect(img_hi)                                     # 手部入侵 → C14
+    events = diff(target.box)                                       # 框跳变/置信塌陷 → C9/C14
+    vote4(task_id | events | hands)                                 # C20 第四票
+    if crop_gate_3way(target, tracker, fsm_phase):                  # R297：三方一致
+        imgs = crop_zoom(imgs_all, target.box, zoom<=1.5, margin)   # 预处理级（默认关）
+        ledger.log(crop_params)                                     # B7：全程披露
+    # else: 原图直通（image_resize 条款同权，F67）
 ```
 
-**C22 韵律拟合+增广两件套+重定时 v2**
+**C25 案例记忆（注册→检索→借先验，零梯度）**
 
 ```text
-# 离线：演示韵律拟合（每任务）
-Pi[task] = { r: median(|v|, free_seg),               # 速率
-             p: pause_centers_and_widths(gripper_events),
-             i: [q10, q90](|v|, contact_seg) }       # 强度带（分位带，R292）
-
-# 训练：语音两件套并入 P2 LoRA（与 C18 同管线）
-for batch in loader:
-    a    = spec_mask(batch.actions, t_masks=2, ch_masks=1,
-                     exempt=contact_frames)           # arXiv:1904.08779 式；接触段豁免
-    lang = drop_out(batch.language, p=0.1)            # arXiv:2207.12598 条件 dropout
-    loss = bc_loss(pi(o, lang), a) + lam * L_cons(o1, o2)   # C18 一致性正则并管
-
-# 推理：韵律重定时 v2（替换 U42 二值相位门）
-v_cmd = prosody_profile(path, Pi[tau], obs_hist_30hz) # 连续轮廓：无阈值跳变
-chunk = resample(path, v_cmd)
-assert within_bands(chunk.speed, Pi[tau])             # B7：出处=演示统计
-if executed |v| outside band for k consecutive windows:
-    prosody_out_of_band.raise()                       # 接 C14/C16 既有通道（干扰先兆）
+# 建库（离线，F64 列索引）
+for task in tasks32:
+    for ep in demos[task].heldout_unused:
+        emb = dino(crop(ep.target))                                 # DINOv2-S
+        DB[key=(emb, rewrites[task], task)].append(
+            {Pi: prosody(ep), endseg: ep[-6:], grip: open_stats(ep),
+             orient: grasp_hist(ep), ref: crop(ep.first_stable)})
+# 查询（在线，未见物体）
+q = dino(register_reference.crop)
+hits = ANN(q, filter=slug_consistent)                               # R301：slug 硬过滤+top-k 一致
+Pi_tau, g0, orient0 = hits[0].Pi, hits[0].grip.q50, hits[0].orient.mode   # 借 C22/C3/C16 先验
+assert provenance(hits[0]) in ledger                                # B7：出处可审计
 ```
 
-**C23 块缝三件套（纯生成端，合法免费）**
+**C26 定位 token（训练+推理）**
 
 ```text
-# 服务端常驻：v_meas=F49 30Hz 历史实测导数；v_prev_tail=上块尾步差分
-new = policy(obs_hist, lang)                          # 原始 chunk（含 pivot/gripper）
-v0  = v_meas(obs_hist)                                # 无回差起点：以实测为准，不信上块预测
-k   = max(2, int(0.1 * T_a))
-for i in range(k):                                    # ①首段 C¹ 拼接：只调导数，不动终点目标
-    w = smoothstep((i+1)/k)                           #   minimum-jerk 型权重（Flash & Hogan 1985）
-    new[i] += (1 - w) * (v0_delta - first_delta(new))
-new[-m:] = relay_decel(new[-m:], v_neutral)           # ②尾段接力减速（m≈6 步=0.2s），给下一块干净起点
-new      = jerk_limit(new, jmax=Pi[tau].i.q90)        # ③全程加加速度受限（出处=演示分位，B7）
-seam_ledger.log(seam_energy(v_prev_tail, v0, f_rep))  # ④f_rep 谐波谱线=C9 第五异常源
-# gripper 键免整形；pivot 保守整形；整形仅改写尚未执行的动作（B7 新条①）
+# 训练（P2 管线：主干冻结 + LoRA + 新投影）
+loc_tok = loc_embed(MLP)([x,y,w,h,conf] ++ cls_emb)                 # k=4 虚拟 token
+tokens = [lang_tokens, loc_tok, noop_tok if target is None]         # noop=可学习「无目标」
+loss = bc(pi(o_with_tokens, lang), a) + lam*L_cons(o1,o2)           # C18 同管
+     （框 dropout p=0.2 → noop，防过拟合教师框）
+# 推理
+tok = loc_embed(target.box) if target else noop_tok                 # C24 实时填充
+chunk = wla(obs, lang, tok) -> seam_smooth(C23) -> prosody_retiming(C22) -> get_action
 ```
 
-### 23.7 实验设计（E345–E351；E317–E344 沿 U39–U42 口径）
+### 24.7 实验设计（E352–E358；E317–E351 沿 U39–U43 口径）
 
 | 门 | 指标 | 阈值（初值，真机校准后修订） |
 |---|---|---|
-| E345 试镜矩阵 | 5 候选×32 任务×32 ep 留出；F/V/N 三分量+行分；相机映射核验 | 行分排序显著（候选间差 >5 分才采信）；WLA 短板列清单产出；映射假设全对齐 |
-| E346 SpecAugment 消融 | 干扰剧本回放的无关轴散度与事件匹配变化 | 散度 ↓≥15%；无扰动行分降幅 ≤1 分 |
-| E347 CFG 标定 | 指令置换测试（错指令→动作散度倍数）+无条件分支性能损失 | 错指令散度 ≥2× 正确指令；条件性能损失 ≤2 分 |
-| E348 韵律拟合 | 接触段速度落入演示分位带比例；轮廓拟合残差 | 带内 ≥95%；重定时回放谓词判定 0 变化 |
-| E349 缝整形回放 | 交界 ‖Δv‖ 与 jerk 峰值降幅；谓词判定变化 | 无回差度 S 提升 ≥3×；谓词判定 0 变化 |
-| E350 缝谱异常源 | 注入振荡回放的检出 PR-AUC | ≥0.8；未达 ⇒ 仅监测不作门 |
-| E351 缝能量-T_a 曲线 | 本地扫 T_a∈{4,8,16,30} 的缝能量+调用次数+墙钟 | 产出 T_a 联合建议（与 E344 合并决策） |
+| E352 接地裁剪 A/B（孪生第五复用） | twin edits（干扰物/背景/2D 位置偏移代理）下开环动作散度，with/without crop；无扰动回放谓词判定 | 有扰动散度 ↓≥20%；无扰动判定 0 变化；不达标⇒预处理级保持关闭 |
+| E353 开放词表定位命中率 | 32 任务×tasks.parquet 指令×留出帧；SAM2 伪 GT+人工抽检 50 帧/任务 | top-1 IoU≥0.5 率 ≥80%（top-3 ≥90%）；不达标⇒仅监控级 |
+| E354 跟踪稳定性与时延 | 注册后 30s mask-IoU 保持度；检测/跟踪 GPU 时延与显存 | 5Hz 下时延 ≤20ms/帧；mask-IoU 保持 ≥0.7；入 C11 第 7 表 |
+| E355 手部入侵检测 | 合成手部叠加+干扰剧本回放的 PR-AUC | ≥0.85；接 C14 事件通道 |
+| E356 案例检索质量 | 留出 episode 查询 top-1 同任务率；未见物体借用先验的韵律/开口匹配度 | top-1 ≥90%；借出先验带内率 ≥90%（E348 口径） |
+| E357 少样本注册精度 | 合成视角/光照变换下 2D 对齐误差；注册耗时 | 对齐误差 ≤8px 中位；注册 ≤1s（事件驱动可接受） |
+| E358 GroundTokens 消融（P2 期） | 位置互换代理下动作散度（+tokens vs +LoRA only vs 纯 WLA）；指令依从（E347 口径）；无条件分支损失 | 散度 ↓≥15% vs LoRA only；条件损失 ≤2 分；不达标⇒去 token 回 C21 基线 |
 
-### 23.8 风险登记（R289–R295）
+### 24.8 风险登记（R296–R301）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R289 开环复算≠闭环成功率 | 试镜排序失真 | 中 | 只做相对排序与短板诊断；真机金丝雀为最终裁决 |
-| R290 许可/gated 冲突 | 合规风险 | 低 | WLA Apache ✓；VLA-0（CC BY-NC-SA）仅记录；WMA gated 不依赖；台账记 SPDX |
-| R291 数据集无 goal 标注 | 谓词离线不可复算 | 已知（F52） | 试镜用事件匹配+进度代理；谓词仅真机/评测端 |
-| R292 韵律带过紧 | 执行僵化 | 中 | 分位带+自适应宽度；多解任务单列监控 |
-| R293 CFG 引导过强 | 条件性能损失 | 低-中 | 引导系数小步扫描；条件性能监控（E347） |
-| R294 拼接与策略修正冲突 | 首段失真 | 中 | 只匹配导数不动终点；首 k 步 ≤0.1·T_a；冲突度入 ledger |
-| R295 整形跟踪滞后 | 末端精度损失 | 中 | 演示分位限幅；金丝雀 A/B |
-| （残留歧义）顺序消费 vs 逐步调用 | 时间模型失真 | 低 | C6 ledger 真机记录调用间隔判别（沿 U42/E344） |
+| R296 裁剪分布偏移（WLA 预训练视角失配） | 预处理级反伤性能 | 中-高 | 保守 zoom≤1.5×+保余量；E352 门+真机金丝雀 A/B；默认关、失败回退全幅 |
+| R297 错误接地（检测错目标/相似干扰物） | 事件误报/裁剪错焦点 | 中 | 检测-跟踪-FSM 三方一致才裁剪；不一致→不裁+告警事件入 C9 |
+| R298 时延挤占 | 动作路径抖动 | 低 | 旁路异步（1Hz/5Hz）；动作路径零改动；E354 时延表入 C11 |
+| R299 注册漂移（视角/光照渐变） | 跟踪丢失 | 中 | 置信门控重注册；相位边界 wrist 再捕获；丢失事件免费供给 C9/C14 |
+| R300 预处理披露与反作弊 | 合规风险 | 低 | B7 新条：全部裁剪/回退参数入 ledger；禁止用预处理伪造或掩盖任务事实 |
+| R301 检索错配/指令集合偏差（改写≠评测集） | 先验借错/接地失灵 | 中 | C25 slug 硬过滤+top-k 一致性；C24 开放词表在线整句兜底 |
+| （残留）GrippingDINO/SAM2 显存与 N 端口并发峰值 | 服务事故③复发 | 低 | 模型量化/共享实例；C5 预算并账；E354 峰值压测 |
 
-### 23.9 本轮可复算的实测结果（E-P4，2026-12-16）
+### 24.9 本轮可复算的实测结果（E-P5，2026-12-16）
 
 | 编号 | 探针 | 结果 | 判定 |
 |---|---|---|---|
-| E-P4-1 | leaderboard/runs 复核 | 仍 Coming Soon | F55；F31/F32/F37/F45 维持 |
-| E-P4-2 | README §3 + example_env ACTION 全目录 | 双控制空间；pivot 共享必填；整块串行执行 | F56；F46 三度证实 |
-| E-P4-3 | OBSERVATION_SPEC 12 键逐项 | 无 audio/mic 键 | F57 |
-| E-P4-4 | PlugCharger meta/info.json | LeRobot v3.0；unitree_g1；fps 30；data/meta/videos | F58 |
-| E-P4-5 | slug 探测 ×3 | pour_out_medicine/conveyor_sorting/plug_in_ethernet 全 567 | F59（公开 JSON 仍 7/32） |
-| E-P4-6 | HF models API | 8 模型全名录（UnifoLM-WMA-0-Base/Dual、VLM-Base、VLA-Base、VLA-Libero、ER-1、ER-Flow、WLA-1.0-Base） | F35 名单本轮实名录入 |
-| E-P4-7 | WLA-1.0-Base config.yaml + dataset_statistics.json | action_dim 54、horizon 30、DiT-L/QwenMMDiT、键名 UnifoLM_G1_Dex1、权重 11.9 GB | F60 |
-| E-P4-8 | unifolm-wla README + spec 文档 | 6B、~2500h、64 任务、LoRA/微调/model server 代码、语料含 UniBot-V1 Challenge Dataset；SE(3) 相对动作+120 维状态投影 | F60 |
-| E-P4-9 | GitHub API ×4 + org 扫描 | openpi/LeRobot/Isaac-GR00T 均 Apache-2.0；RDT MIT；unifolm-wla Apache-2.0；unifolm-world-model-action NOASSERTION | F60 许可分层 |
-| E-P4-10 | arXiv abs ×5 | 2506.07339 / 1904.08779 / 2207.12598 / 2410.07864 / 2506.01844 全部题名作者正确 | 文献锚可用 |
-| E-P4-11 | Crossref ×2 | eGeMAPS=IEEE TAC 2016 ✓；Flash & Hogan=J. Neurosci 1985 ✓ | 经典锚核验通过 |
-| E-P4-12 | Bing ×1 + Semantic Scholar/PubMed | Bing 仍噪音（F61）；Semantic Scholar 429、PubMed 反爬 → 改走 Crossref 成功 | 核验通道记录 |
+| E-P5-1 | leaderboard/runs 复核 | 双页 HTTP 567（页面本身不可达） | F62；较上轮「Coming Soon」进一步恶化 |
+| E-P5-2 | submission/unifolm-wla/world-model-action GitHub API | pushed_at 2026-08-21 / 2026-09-29(295★,Apache-2.0) / 2026-03-18(NOASSERTION) | F63；F60/R290 维持 |
+| E-P5-3 | HF datasets/models API | 数据集 478、G1_Dex1 149、模型 8 个（名录同 F35/F60） | F65 |
+| E-P5-4 | challenge collection 详情 | 32 items 全名录（HangCup/ArrangePlates/ArrangeTestTubes/ZipUp/ColorArrangement/Unlock/DisconnectEthernet/ConveyorSorting/FruitCollection/FoldTowel/OrganizeBookshelf/FruitSorting/SpellRobot/OrganizePencilCase/OrganizeStationery/StackBowls/StoreCups/OrganizeTools/PackDoll/PackBag/PackPhone/StoreEarphones/StorePaddle/PaperCupStacking/PickOutBatteries/ToolboxStorage/PlugCharger/SyringeWaterTransfer/PlugInEthernet/PlacePhotoFrame/RemovePinnedNote/PourOutMedicine），upd 2026-09-11 | F64 |
+| E-P5-5 | WBT_SMPL V3.0 collection | 213 datasets（Brainco/Inspire/Dex1 多末端全身任务），upd 2026-12-12；G1_Dex1 collection=110 items，upd 2026-11-23 | F65 |
+| E-P5-6 | tasks_v2 探测 ×4 | pour_out_medicine/conveyor_sorting/plug_in_ethernet/pick_up_banana 全 567 | F66 |
+| E-P5-7 | README/example_env diff 复核 | control_space/pivot/串行执行/image_resize 条款在位；OBSERVATION_SPEC 无 audio；image_resize=客户端预处理显式合法 | F67；F56/F57 维持 |
+| E-P5-8 | HangCup meta 结构+tasks.parquet 实读 | meta/{episodes/,info.json,stats.json,tasks.parquet}；task 字段 @ 分隔 5 条改写；HangCup 1043 ep/fps 30 | F68 |
+| E-P5-9 | Bing 检索 | 外链 0（JS 挑战） | F69 |
+| E-P5-10 | arXiv API ×6 批次 | 全部锚点题名/日期核验；**纠正记忆错误**：SpatialVLA=2501.15830（非 2501.15868）、MegaPose=2212.06870（非 2207.13658）、DUSt3R=2312.14132（非 2312.12132）；GroundingDINO=2303.05499 | 文献锚可用；编号以 API 为准 |
+| E-P5-11 | arXiv 摘要精读 ×6 | 2612.23524（400/400 全败、90.8% route replay、位置词补救）；2312.08344（model-free 少参考图）；2612.05625（微调不足数量级、检索补）；2612.08887（五轴偏移）；2612.12668/2611.40282（记忆/增广） | C24/C25/C26 证据落锚 |
+| E-P5-12 | DiverseManip sim 数据集抽查 | v3.0/fps 30/525 ep/413k frames/Unitree_G1_Dex1 | F58 家族格式一致 |
 
-### 23.10 资源与里程碑（修订 4 周计划：母语基座试镜与无回差传动插入）
+### 24.10 资源与里程碑（修订 4 周计划 v2：接地层插入）
 
 | 阶段 | 周 | 主要产出 | 算力（估） |
 |---|---|---|---|
-| W0 资产与地板 | 0–0.75 | slug 探测推进（E331）；P0 48h 门+P1a（E330）；E338 声明栈；留出切分冻结+相机映射核验；harness 骨架 | CPU |
-| W0.5 试镜与接口 | 0.75–1 | E345 首批 5 候选试镜（WLA 锚）；WLA 适配器（54→评测键、相对→绝对位姿）；E344+E351 曲线 | 1×A100×0.5 天×5 |
-| W1 奖励与自知 | 1–2 | reward_pack 32/32（E331）；E342 相位签名；E341 三方投票（沿 U42）；ER-1 主干评估 | 1×A100×0.5 天 |
-| W2 训练与韵律 | 2–2.75 | P2 LoRA（WLA 之上）+C18+C22 增广（E339/E346/E347 联合）；E348 韵律拟合 | 4×A100×1 天 |
-| W3 缝与整合 | 2.75–3.25 | C23 三件套+回放（E349/E350）；三方投票+韵律重定时+缝整形全链路；P4 双端口；P5 | 4×A100 |
-| W4 真机轮 | 3.25–4 | T_a 金丝雀；缝对账（C6 ledger）；语义探针（E337）；配对消融（E-T5/T6） | 真机时段 |
+| W0 资产与地板 | 0–0.75 | slug↔数据集全索引（F64）；tasks.parquet 32 任务 prompt 抽取；E331/E330 沿旧；harness 骨架 | CPU |
+| W0.5 试镜与接口 | 0.75–1 | E345 试镜（WLA 锚，+SpatialVLA 候选）；WLA 适配器；**C24 监控级上线（事件入 C9/C14/C20）** | 1×A100×0.5 天×5 |
+| W1 感知验证 | 1–2 | E353/E354/E355/E357（命中率/时延/手部/注册）；E352 裁剪 A/B 决策；C25 建库+E356 | 1×A100×1 天 |
+| W2 训练与条件化 | 2–2.75 | P2 LoRA+C18+C22 增广（沿 U43）；**C26 GroundTokens+E358 消融** | 4×A100×1.3 天 |
+| W3 缝与整合 | 2.75–3.25 | C23 三件套+回放（沿 U43）；三级注入全链路（监控→裁剪[E352 通过才开]→token[E358 通过才开]）；P4 双端口 | 4×A100 |
+| W4 真机轮 | 3.25–4 | 裁剪 on/off 配对金丝雀；token on/off 配对；缝对账（C6）；语义探针（E337） | 真机时段 |
 
-- **存储**：状态 14.89 GB（F29 沿用）+ WLA 权重 11.9 GB + 末段库/韵律谱/漂移表/试镜产物（<2 GB）。
-- **人力**：算法 1 人（试镜/韵律/小头）+ 工程 1 人（P0/双门/缝整形/适配器）+ 兼职 0.5 人（资产冻结/时段运营/官方问答）。
+- **存储**：状态 14.89 GB（F29）+WLA 11.9GB+感知模型（检测/跟踪 <2GB）+案例库/试镜产物 <2GB。
+- **人力**：算法 1 人（接地/检索/token）+工程 1 人（旁路进程/预处理/适配器）+兼职 0.5 人（prompt 抽取/时段运营）。
 
-### 23.11 本轮明确「不做」的事（剪枝记录）
+### 24.11 本轮明确「不做」的事（剪枝记录）
 
-1. **RTC/SmolVLA 式执行端异步重叠**：F46 判死（整块串行消费，执行端无替换时机）；只取「接缝有害」的证据，把连续性约束移到生成端（C23）。
-2. **音频/情感语音直接感知与 TTS 播报**：F57 无通道；§6 无关；只取「韵律」映射（C22）与视觉副语言（C14）。
-3. **从零训练/全参续训 6B 级基座**：WLA-1.0-Base 已开源且附 LoRA/微调代码（F60），重复造轮子无收益；坚持试镜+LoRA+小头+检索。
-4. **谐波减速器硬件改装/关节更换**：平台锁定，伪命题；只取「零回差」隐喻（C23）。
-5. **用 reward_pack 谓词离线给数据集回放打分**：R291（数据集无 goal 标注）；改事件匹配+进度代理。
-6. **WMA-0-Base/VLA-0 直接依赖**：gated / CC BY-NC-SA 许可风险；仅记录，不入候选池。
-7. **沿旧禁项**：变长 chunk（F46）、在线双系差分（F48）、表情识别本体、统计化妆、gated 资产依赖、模仿/蒸馏他人评测内容、非 potential-based 奖励塑形。
+1. **DUSt3R/VGGT 每帧全场景 3D 重建**：时延不可承受；只取 feed-forward 几何的匹配精神（C24 用检测+跟踪+注册替代）。
+2. **MAML/元学习与评测期在线训练/测试时适配**：F46 整块串行消费无训练窗口；不稳定；梯度只留 P2。
+3. **MegaPose/FoundationPose model-based 分支（CAD 依赖）**：挑战物体无 CAD；只走 model-free 注册（2312.08344 model-free 分支）。
+4. **SaPaVe 式主动感知（相机控制）**：4 相机固定，平台锁定；只取感知-操作解耦思想。
+5. **全量拉取 478/213 个新数据集**：存储/算力爆炸；按任务相似度选样（F65 剪枝原则）。
+6. **WorldAug 式双机器人物理增广**：无硬件预算；仅记录为数据维度候选（2611.40282）。
+7. **沿旧禁项**：执行端异步重叠（F46）、音频感知（F57）、从零训练 6B（F60）、硬件改装、reward_pack 离线打分（R291）、gated/NC 许可依赖（R290）、变长 chunk、在线双系差分（F48）、统计化妆、蒸馏他人评测内容、非 potential-based 塑形。
 
-### 23.12 来源与检索记录（全部 2026-12-16）
+### 24.12 来源与检索记录（全部 2026-12-16）
 
 | 信息 | 来源链接 | 用途 |
 |---|---|---|
-| 排行榜/运行记录仍 Coming Soon | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html（webfetch） | F55 |
-| README 接口全文（双控制空间/pivot/串行执行/N 端口/§6） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（curl） | F56 |
-| example_env.py / run_client.py | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/{example_env,run_client}.py（curl） | F56/F57；F46/F47 维持 |
-| PlugCharger meta/info.json | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugCharger/raw/main/meta/info.json（curl） | F58 |
-| 任务 slug 探测 ×3 | https://unibot.unitree.com/tasks_v2/{pour_out_medicine,conveyor_sorting,plug_in_ethernet}/info.json（curl） | F59 |
-| HF 模型 API（8 模型名录+许可 tags） | https://huggingface.co/api/models?author=unitreerobotics ；/api/models/unitreerobotics/{UnifoLM-WLA-1.0-Base,UnifoLM-ER-1,…}（curl） | F60/R290 |
-| WLA-1.0-Base 权重仓文件 | https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base/raw/main/{README.md,config.yaml,dataset_statistics.json} ；/api/models/.../tree/main（curl） | F60 |
-| unifolm-wla 仓库 README+规范文档 | https://raw.githubusercontent.com/unitreerobotics/unifolm-wla/main/README.md ；…/docs/robot_action_state_processing_en.md（curl） | F60 |
-| GitHub API（仓库许可/活跃度/org 扫描） | https://api.github.com/repos/{unitreerobotics/unibot_submission,physical-intelligence/openpi,huggingface/lerobot,thu-ml/RoboticsDiffusionTransformer,NVIDIA/Isaac-GR00T} ；/orgs/unitreerobotics/repos（curl） | 旧账+F60 |
-| RTC 论文 | https://arxiv.org/abs/2506.07339（webfetch，NeurIPS 2025） | C23/I180 证据锚 |
-| SpecAugment / CFG | https://arxiv.org/abs/1904.08779 ；https://arxiv.org/abs/2207.12598（webfetch） | C22 训练两件套锚 |
-| RDT-1B / SmolVLA | https://arxiv.org/abs/2410.07864 ；https://arxiv.org/abs/2506.01844（webfetch） | C21 候选池锚 |
-| eGeMAPS / minimum-jerk 经典锚 | https://api.crossref.org/works?query.bibliographic=…（curl ×2，题名/期刊/年份核验） | C22 韵律对照；C23 整形权重 |
-| Bing 检索（中文改词） | bing.com/search 实测（curl，结果为词典噪音） | F61 |
-| Semantic Scholar 429 / PubMed 反爬 | api.semanticscholar.org（429）；pubmed.ncbi.nlm.nih.gov（JS 挑战） | 核验通道记录：Crossref 为经典文献 fallback |
+| 榜单/runs 567 | https://unibot.unitree.com/leaderboard.html ；/runs.html（curl） | F62 |
+| README/example_env 复核（image_resize/OBSERVATION_SPEC） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md ；…/example/example_env.py（curl raw） | F67；F56/F57 |
+| challenge collection 32 名录 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8 （curl） | F64 |
+| 语料地图（478/149/110/213） | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 ；https://huggingface.co/api/collections?owner=unitreerobotics ；…/unifolm-wbt-smpl-dataset-v30-…（curl） | F65 |
+| tasks.parquet 指令实读 | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/resolve/main/meta/tasks.parquet （curl+pyarrow） | F68 |
+| 任务 slug 探测 ×4 | https://unibot.unitree.com/tasks_v2/{…}/info.json（curl） | F66 |
+| GitHub API ×3 | api.github.com/repos/unitreerobotics/{unibot_submission,unifolm-wla,unifolm-world-model-action}（curl） | F63 |
+| 位置记忆/接地证据 | https://arxiv.org/abs/2612.23524 ；https://arxiv.org/abs/2501.15830 ；https://arxiv.org/abs/2603.12193（export.arxiv.org API 核验） | I181/C24/C26 |
+| 少样本注册/检索记忆 | https://arxiv.org/abs/2312.08344 ；https://arxiv.org/abs/2212.06870 ；https://arxiv.org/abs/2612.12668 ；https://arxiv.org/abs/2612.06747 ；https://arxiv.org/abs/2612.05625 | I182/C25 |
+| 评测轴/增广/ICIL | https://arxiv.org/abs/2612.08887 ；https://arxiv.org/abs/2611.40282 ；https://arxiv.org/abs/2612.16879 ；https://arxiv.org/abs/2503.01206 | I181/C25 |
+| 工具锚 | https://arxiv.org/abs/2408.00714 （SAM 2）；https://arxiv.org/abs/2303.05499 （Grounding DINO）；https://arxiv.org/abs/2405.10300 （1.5 edge）；https://arxiv.org/abs/2406.09246 ；https://arxiv.org/abs/2503.14734 ；https://arxiv.org/abs/2312.14132 （DUSt3R，仅记录） | C24 工具链 |
+| Bing 检索 | bing.com/search 实测（curl，外链 0） | F69 |
+| 检索方法记录 | export.arxiv.org 直连 http 失败，https+curl 成功；HF collections API 须用 owner= 参数；parquet 无 pandas 需 pyarrow 直读 | 核验通道记录 |
 
 ---
 
-**最值得押注（一句话）**：**C23 SeamDrive 的块缝三件套**——在 T_a 锁死、整块串行消费的接口现实下，把 RTC（NeurIPS 2025）证实的「chunk 边界停顿与 OOD 痉挛」这一系统性劣化源的补救从被 F46 判死的执行端移到完全合法的生成端（首段 30Hz 实测导数 C¹ 拼接 + 尾段接力减速 + 演示分位加加速度限幅），零训练、一周内 example_env 离线可验（E349/E351），与 §6 可信度审查同向，并与 C22 动作韵律、C21 母语基座（WLA-1.0-Base）零成本搭车。
+**最值得押注（一句话）**：**C24 GroundLoc 监控级先行+E352 门控的裁剪 A/B**——arXiv:2612.23524 实锤「VLA 记路线不定位」是系统性失败模式（位置互换 400/400 全败、90.8% route replay），本考场五类泛化中四类正是 where 失败；接地层以 F68 指令改写全集零成本供 prompt、以 F67 image_resize 条款合法注入、监控级零风险先行、预处理级离线可验（孪生第五复用）、训练级（C26）退路完整（去 token 即回 C21 基线）——证据最硬、接口最合法、一周可落地，并与 C25 案例记忆、C22/C23 时间轴工程零成本搭车。
 <!-- ARTIFACT:END -->
 
 
