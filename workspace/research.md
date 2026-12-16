@@ -3,282 +3,252 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U49（灵感词：机器人基础模型 / SLAM / 人机协作）
+# 想法区 · U50（灵感词：迁移学习 / 场景理解）
 
-> 灵感驱动研究循环 · 第 1 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U48
+> 灵感驱动研究循环 · 第 1 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U49
 >
-> **直觉驱动**：U48 把地图、证书、数据市场都做成了「有生命体征」的仪器与金融工具，但在三个核心硬问题上仍未突破：①**建模假设过僵**：恢复模型仍基于显式动力学校准，缺少跨场景可迁移的先验；②**地图世界不同步**：即便有心跳检测，基线漂移的检测滞后、响应不够细粒度；③**安全闭环缺人**：证书的布尔准入无法表达「在人类监督下可接受的风险边界」。本轮三个灵感词恰好对号入座，拼成接在 U48 飞轮上的**基线-模型-协同三环**：
+> **直觉驱动**：U49 把证书 v5 绑上了 FM、SLAM、HRC 三层，但它自己指出的最大死穴恰恰暴露了一个更深的方法论错误——**把两层误差当成两个独立的随机噪声相加**（σ_total² = σ_FM² + σ_slam² + 2ρσ_FMσ_slam）。可 σ_FM 和 σ_slam 真的独立吗？不。它们往往是**同一个东西的两个投影：源域与目标域之间的分布漂移**。FM 在新场景上失准，是因为预训练场景与当前场景不像；SLAM 在新场景上漂移，也是因为当前场景超出了它建图时的假设（低纹理、动态物体、反光地面）。所以正确的做法不是「给两个方差求和」，而是**直接测量那个共同的因——域间差异**，并用迁移学习给出一个整体风险上界。本轮两个灵感词正好给出这条修正路径：
 >
-> - **机器人基础模型 → 可迁移恢复先验**：大规模机器人基础模型具备通用的运动学/动力学先验，可作为恢复头 g_θ 的强正则化 prior。FM 提供 φ-条件化的扭矩天花板先验、接触力分布先验、相位先验，消除 SOC 维度的测量学 bug——不再需要每次测量都重新校准 V→J* 的映射，FM 已学会了这种映射的普遍规律。副作用红利：跨平台迁移时仅需极少量适配，实现「一次训练，百平台用」的恢复策略。
-> - **SLAM → 地图的实时心跳**：SLAM 不再是独立模块，而嵌入在基线复现全过程。哨兵格边缘运行稀疏 SLAM，每次复测同时输出位姿变迁 Δ_pose 和 地图增量 Δ_map；相干漂移→平台/电池老化，孤立漂移→地形变化，直接写入 Map.vN 与 Baseline.vN 的版本号，让证书的心跳从「月度复测」变成「实时事件」。地图从不再是静态文物，而是 SLAM 持续增量修补的活体。
-> - **人机协作 → 安全边界的定义与越界检测**：HRC 不再是简单的遥操作，而是风险边界的共同定义者。人类在循环中参与恢复尝试的授权判定，通过 h_ψ(φ) 输出「可接受恢复置信阈值」，当 FM 预测的恢复成功概率落在人类设定的带状边界内才准入部署。HRC 同时提供可解释的恢复轨迹展示，让「为什么摔不起来」不再是黑盒，而是可审计的决策链。副作用红利：人类的授权记录本身成为重要的监督信号，进一步入数据市场。
+> - **场景理解 → 共同坐标系（场景图）**：FM 擅长语义/可供性（这是什么物体、能不能踩），SLAM 擅长几何/度量（它在哪、多大）。两者缺一个共同的「语言」才能对话。场景图 G(φ)=(物体, 关系, 可供性, 几何) 就是这个 interlingua：FM 把先验写进语义层，SLAM 把观测写进几何层，证书在图上做一致性校验。副作用红利：场景图让「跌倒归因」从统计相关升级为结构因果——是地形（关系）错，还是平台（几何）错，一眼可分。
+> - **迁移学习 → 可迁移性即可信度**：把 U49 的标量 κ_FM 换成**域间散度的函数** κ(φ)=κ_0·exp(−λ·d_ST(源,目标))。d_ST 在场景图空间上计算（图核 MMD / H-散度）。由此得到证书 v6 的核心不等式：目标域风险 R_t ≤ R_s + d_ST + λ*（Ben-David 迁移界），用**一个迁移上界**取代**两个方差相加**。更关键的是：d_ST 是**可主动降低**的——采集效用开始奖励「域散度高但可被一次采样拉近」的格子，飞轮从「补缺口」升级为「补域差」。
 >
-> 飞轮闭环升级：**前沿图指缺口 → 便宜侦察去跌 → 每跌必起（恢复实验） → 两段尸检（跌倒因+恢复因） → 三场上图 → 危险集收缩、可部署域扩大 → SLAM实时守版本 → 证书带心跳 → HRC安全边界 → 回到缺口**。本质递进：U45 把安全做便宜；U46 把失败做成产品、把不可检验假设换成可测量量；U47 把地图做成有生命体征的仪器、把证书从一次性门升级为持续承诺；U48 把竞赛锚定证书市场、引入金融层；U49 把基线做成SLAM实时增量、把恢复做成基础模型先验、把部署做成人机协作授权——不仅绑定「用什么数据造的」「世界当前是否仍然同意」，还绑定「在人类监督下是否可接受」。
+> 飞轮闭环升级：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → **场景图重建** → **迁移散度评估** → 危险集收缩、可部署域扩大 → SLAM 守版本 → 证书带迁移上界 → HRC 授权 → 回到缺口。本质递进：U47 把地图做成活体仪器；U48 加金融层；U49 加 FM-SLAM-HRC 三层；**U50 不是再加第四层，而是把前三层用一个共享的场景图「焊」成一个整体**——从「多层独立验证」走向「单一坐标系下的可迁移风险上界」。
 >
-> **问题归纳**（继承 U47 定义 108–113，U48 定义 114–119，聚焦三大硬问题）:
-> 1. **建模僵化**: 恢复模型无跨场景可迁移先验，每次部署都要重新校准动力学映射，特别是 SOC→J* 的测量链路无法复用。
-> 2. **地图静默老化**: Map.vN 虽然有心跳检测，但检测频次太低（月度），漂移在月间可能剧烈；缺乏实时位姿变迁的细粒度监测。
-> 3. **安全缺人值**: 布尔准入证书无法表达人类监督下的风险可接受边界；摔后恢复若由自动策略单独决定，可能越过人类认为可接受的安全阈值。
-> 4. **证书无定价心跳**: 虽然 U48 有期权费，但定价仍基于统计均值，未融入实时风险状态（SLAM漂移、FM不确定性、人类授权状态）。
+> **问题归纳**（继承 U49 定义 114–119，U48 定义 114–119，U47 定义 108–113）:
+> 1. **不确定性叠加的错误建模**：U49 用 σ_total²=σ_FM²+σ_slam²+2ρσ_FMσ_slam 处理两层误差，但 ρ 难估、且方差可加假设在分布漂移下不成立；真正需要的是对「共同因」——域漂移——的直接度量。
+> 2. **两层各说各话**：FM 的语义先验与 SLAM 的几何地图没有共同表示，无法交叉校验，导致 U49 的「双重验证」实为「双重盲区」。
+> 3. **可信度是静态标量**：κ_FM 不随「当前场景离训练分布多远」变化，一个在训练分布外的场景仍可能拿到高 κ_FM。
+> 4. **采集不针对域差**：现有效用只奖励「不确定」和「漂移」，不奖励「能缩小源-目标域差」的采样，迁移所需的覆盖数据靠碰运气。
 >
 > **解法构想**:
-> - **I491 FMRecoveryPrior 基础模型恢复先验**: FM φ条件化的多任务主干，输出 3 子网：(a) τ_max(φ,V) 扭矩天花板网络，(b) R*_rec(φ,j) 恢复成功率网络，(c) C_rec(φ) 恢复成本网络。FM 在海量平台/地形/电池状态上预训练，微适应需仅 1–2 个 batch。FM 输出不再是点估计，而是分布参数（均值+方差），直接作为 GP 先验的软诱导点。
-> - **I492 SLAMMapDelta SLAM 增量地图**: 哨兵格边缘运行稀疏 SLAM，每次复测输出 Δ_pose (位姿变迁) 与 Δ_map (地图增量)。相干漂移→平台/电池老化触发 Plat.vN 升版；孤立漂移→地形变化触发 Map 局部失效标记。Δ_map 直接累积入 Map.vN 版本递增公式：vN_new = vN_old + 1{‖Δ_map‖ > θ_map}，证书心跳从月度复测变为实时 Δ_D > θ_slam 即过期。
-> - **I493 HRCRecoveryAuth 人机协作恢复授权**: h_ψ(φ) 输出恢复可接受置信带 [θ_low, θ_high]。FM 给出 R̂_rec(φ,J*) 的分布参数，若 θ_low ≤ R̂_rec ≤ θ_high 且 SLAM Δ_D < θ_slam，则准入部署；否则进入人类复审通道。授权记录 a_rec = (φ, R̂_rec, Δ_D, ψ_output, human_judge) 作为新型监督条目入数据市场.
+> - **I501 SceneGraphInterlingua 场景图共同表示**：S: 原始观测 → G(φ)=(O,R,A,Γ)。FM 头输出语义/可供性节点与关系，SLAM 头输出几何节点与位姿边，二者在图上做一致性传播。证书的一致性项 = 图上语义-几何冲突数。
+> - **I502 TransferabilityTrust 可迁移性可信度**：d_ST(φ_s,φ_t) 用图核 MMD（或 H-散度）在场景图嵌入空间估计；κ(φ)=κ_0·exp(−λ·d_ST)。把 U49 的 σ 相加替换为迁移风险上界 R_t ≤ R_s + d_ST + λ*，λ* 为联合最优风险。
+> - **I503 ActiveTransferSampling 主动迁移采样**：采集效用新增 γ_T·Δd_ST(φ)（一次采样后域散度的期望下降量），路由优先「高散度、高可降」的格子，主动把源域覆盖推向目标域。
+> - **I504 SceneNoveltyVeto 场景新颖性否决**：场景图出现训练分布外元素（未见物体/关系/材质）时，无论 FM、SLAM 数值多好，证书直接失效（一票否决），堵住 U49「双重验证实为双重风险」的漏洞。
 >
-> **形式化定义**（继承 U47 定义 108–113，U48 定义 114–119，U46 定义 102–107）
+> **形式化定义**（U50 定义 120–125，继承 U49 定义 114–119）
 >
-> **定义 114（基础模型增强恢复三场）**: 恢复尝试 ρ = (ζ_fall, π_rec, o, c_rec)；FM φ条件化多任务子网 φ_net = {τ_net, R_net, C_net}；恢复成功场 R*_FM(φ,j) = σ( R_net(φ, J*; θ_FM) )，其中 σ 为概率输出层。FM 先验软诱导点 μ_FM(φ), σ_FM(φ) 直接入多任务 GP 先验，GP 后验均值 μ_GP* = (κ_FM μ_FM + κ_data μ_data)/(κ_FM + κ_data)，κ_FM 为 FM 可信度系数.
+> **定义 120（语义场景图）**: G(φ)=(O,R,A,Γ)；O 为物体节点，R⊆O×O 为关系边，A 为可供性标签，Γ 为几何属性（位姿、尺寸、可通行性）。场景理解算子 S: 观测 o ↦ G(φ)。FM 写入 (O,A,R) 的语义先验，SLAM 写入 Γ 的几何后验；一致性冲突数 c(G)=|{(o,r): 语义与几何矛盾}|。
 >
-> **定义 115（SLAM增量与基线版本更新）**: 哨兵格 s ∈ S_sent 边缘运行稀疏 SLAM，每次复测 t 输出位姿变迁 Δ_pose(s,t) = T(s,t) - T(s,t_ref) 和 地图增量 Δ_map(s,t) = M(s,t) - M(s,t_ref). 标准化漂移判据：D_slam(s,t) = ‖Δ_pose(s,t)‖/σ_pose(s) > θ_slam ⇒ 触发基线重铺；Δ_map 累积入 Map.vN 版本递增公式：vN_new = vN_old + 1{‖Δ_map‖ > θ_map}. 证书过期触发条件新增：最近一次 SLAM Δ_drift > θ_slam.
+> **定义 121（场景迁移散度）**: 给定源场景图分布 P_s（FM 预训练场景 ∪ 历史地图）与目标 P_t（当前部署格场景图），d_ST(P_s,P_t)=‖E_{G~P_s}ψ(G) − E_{G~P_t}ψ(G)‖_H，ψ 为图核特征映射（Weisfeiler-Lehman 子树核或 GraphNorm 嵌入），‖·‖_H 为 RKHS 范数。经验估计用 MMD²。
 >
-> **定义 116（人机协作恢复授权）**: 授权函数 h_ψ(φ) = [θ_low(φ), θ_high(φ)]，其中 θ_low, θ_high 为人类设定的恢复成功置信带。FM 恢复预测 R̂_FM(φ,J*) ~ N(μ_FM, σ_FM^2). 授权判据：θ_low ≤ R̂_FM ≤ θ_high ∧ Δ_slam < θ_slam ⇒ autorize = true；否则 autorize = false 并进入人类复审通道. 授权记录 a_rec = (φ, μ_FM, σ_FM, θ_low, θ_high, Δ_slam, human_judge) 作为监督条目.
+> **定义 122（迁移风险上界）**: 对恢复头 h∈H，目标风险 R_t(h) ≤ R_s(h) + d_ST(P_s,P_t) + λ*，其中 λ*=min_{h∈H}(R_s(h)+R_t(h)) 为联合最优风险（Ben-David 界）。证书 v6 用此上界替代 U49 的 σ_total² 方差相加。
 >
-> **定义 117（恢复感知危险集的FM-SLAM-HRC修正）**: 
-> $$\mathcal D_	au = \{\phi: \hat p^{UCB}(\phi) > 	au \ \wedge\ \hat R^{LCB}_{rec}(\phi,J^*(\phi)) < 	heta_{rec} \ \wedge\ \Delta_{slam}(\phi) < 	heta_{slam}\}$$
-> 其中 Δ_slam 为最近一次 SLAM 位姿/地图增量范数. 命题 28 表明 D_τ 在 FM-SLAM-HRC 修正下，相比纯统计门控额外剔除 FM 高不确定或 SLAM 检测到显著漂移的格子，可部署域更安全.
+> **定义 123（迁移条件化可信度）**: κ(φ)=κ_0·exp(−λ_T·d_ST(P_s(φ),P_t(φ)))，λ_T>0 为温度。FM 与 SLAM 共用同一个 d_ST，故二者可信度**同源耦合**——不再假设独立，而是显式承认共享漂移因。
 >
-> **定义 118（证书 v5——FM-SLAM-HRC 三层绑定）**: 证书 = U48 CertV4 全项 ∧ FM-SLAM 项 ∧ **HRC 授权项**,其中
-> - FM-SLAM 项：FM 可信度 κ_FM(φ) ∧ SLAM 漂移 Δ_slam(φ) < θ_slam ∧ Map.vN 最近复测时间 < T_slam_max
-> - HRC 授权项：h_ψ(φ) 的授权通过标志 auth_HRC ∈ {true,false} 且对应记录 a_rec 已入市
-> 证书过期 = CertV4 过期 ∨ FM-SLAM 条件失效 ∨ HRC 授权失效；续期靠 SLAM 复测 + FM 微适应 + 人类重新授权.
+> **定义 124（证书 v6——场景迁移绑定）**: CertV6 = CertV5 全项 ∧ c(G(φ))=0（语义-几何无冲突）∧ d_ST(P_s,P_t) < θ_T ∧ R_t^UB(h) < θ_rec ∧ SceneNovelty(φ)=false（无分布外场景元素）。过期 = CertV5 过期 ∨ 场景一致性破坏 ∨ 迁移散度超阈 ∨ 场景新颖性否决。
 >
-> **定义 119（FM-SLAM-HRC 采集效用增补）**: 
-> $$a(\phi) \mathrel{+}= \gamma_R\hat\sigma_R(\phi)\mathbb 1\{\phi\in\mathcal D_	au	ext{ 邻域}\} + \gamma_{slam}\mathbb 1\{\phi	ext{ 最近一次SLAM}\Delta_D > 	heta_{slam}\} + \gamma_{hrc}\mathbb 1\{a_{rec}	ext{ 经人类授权}\}$$
-> 路由 = 跌倒预算 ∧ 能量预算 ∧ SLAM漂移预算双约束下最大化 $\sum a$；SOC 带外格子只侦察不测量.
+> **定义 125（主动迁移采集效用）**: a(φ) += γ_T·E[Δd_ST(φ)|采样一次]·1{d_ST(φ)<θ_T}，只奖励「尚未太远且可被拉近」的格子；对 d_ST≥θ_T 的格子只侦察不测量（太远，先补覆盖再谈测量）。
 >
-> **复杂度分析**: FM 微适应 O(B·L/FM_size) ≈ O(1) amortized 每格（B=1 batch，L=损失，FM_size≈1B 参数，但仅前向传播，离线微适应）；SLAM 边缘计算 O(n_landmarks·log n) ≈ O(20·log 20) 每格每月，毫秒级；HRC 授权判断 O(1) 每恢复尝试；三场多任务 GP O(M²) × 常数 4（新增 FM-SLAM 约因子 2）夜间仍分钟级；双预算路由 O(|route|·m·2).
+> **复杂度分析**: 场景图构建 O(n_o·k)（关系稀疏）；图核 MMD 精确 O((n_s+n_t)²)，随机特征近似 O(n_s+n_t)；迁移上界 O(1)/格；场景一致性传播 O(|R|)。整体与 U49 同量级，新增仅常数因子。
 >
-> **风险**: FM 馈送噪声/幻觉导致恢复乐观高估；SLAM 边缘计算在低纹理/低光环境下失效；HRC 人类授权延迟导致前沿扩张阻滞；FM-SLAM 组合的工程复杂度；跨平台 FM 微适应收敛速率.
+> **风险**: 场景图本身理解错误导致共同因失真；图核选择影响 d_ST 估计；λ* 不可直接观测需代理；主动迁移采样的探索-利用权衡；场景新颖性否决可能过严阻滞前沿。
 >
-> **最大风险**: **FM-SLAM 组合的不确定性叠加**——FM 的模型不确定性 σ_FM 与 SLAM 的位姿不确定性 σ_slam 在同一公式中相加而非相乘，若两者同时发散（罕见但可能的极端情况下），证书 v5 会给「既有模型又有地图」的错误安全感，掩盖了实则两个系统都失效的状态。这比 U47 的采样偏差更隐蔽，因为它披着「先进技术」的外衣，让决策者误以为双重验证实则是双重风险.
+> **最大风险**: **共同坐标系的共模失效**——U49 的风险是两层独立误差叠加，U50 用共享场景图把它们「焊」在一起，确实消掉了独立性假设的错误，却引入了一个更隐蔽的失效模式：一旦场景理解本身错了（如把反光地面误判为稳固平地、把透明障碍误判为空），这个错误会**同时污染 FM 的语义可信度与 SLAM 的几何一致性**，让两层在错误的坐标系里「一致地正确」，迁移上界也就变成了「在错误坐标上算出的精确边界」。这不是 U49 那种「两个都失效」的显性叠加，而是**一个共享中介让两个系统同时、静默地朝同一方向错**——共模误差（common-mode failure）比独立误差更难被冗余检测发现，因为冗余项本身被同一个错误绑定了。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 49. 基线-模型-协同恢复市场 · Baseline-Model-Recovery Market · UniBot-V1 标准机 · CertV5 FM-SLAM-HRC 证书 · IncentiveAlignedDataMarket 数据市场 · FederatedFM federated 基础模型 · HRCAuth 人机协作授权
+## 50. 场景图迁移证书市场 · Scene-Graph Transfer Certificate Market · UniBot-V1 标准机 · CertV6 场景迁移证书 · SceneGraphInterlingua 场景图共同表示 · TransferabilityTrust 可迁移性可信度 · ActiveTransferSampling 主动迁移采样 · IncentiveAlignedDataMarket 数据市场
 
-**动机**: U48 交付了竞赛锚定证书市场，但最大死穴未解：FM-SLAM 组合的不确定性叠加——FM 的模型不确定性 σ_FM 与 SLAM 的位姿不确定性 σ_slam 在同一公式中相加而非相乘，若两者同时发散，证书 v5 会给「既有模型又有地图」的错误安全感，掩盖了实则两个系统都失效的状态。且 U48 的金融定价仍基于统计均值，未融入实时风险状态。本轮三灵感词逐一对位：机器人基础模型→把恢复模型变成可迁移的先验；SLAM→让基线从静态文物变成实时增量；人机协作→把安全边界从布尔开关升级为可审计的带状授权。验证协议准入五段不变，新增**模型适配段**（FM 微适应结果）、**SLAM心跳段**（实时漂移检测）、**协作授权段**（人类授权通过标志）——U48 把活证书换成可定价、可交易的金融工具，U49 进一步把金融工具绑定「实时风险状态」，让共创方自然卷向最难格恢复，同时让 SLAM 与人类监督成为证书过期的响亮触发点。
+**动机**: U49 把证书 v5 绑上 FM-SLAM-HRC 三层，却把自己的最大死穴写进了风险栏：它用 σ_total² = σ_FM² + σ_slam² + 2ρσ_FMσ_slam 处理两层不确定性，默认二者是**可加、近似独立**的噪声源。这在分布漂移下是错的：FM 失准与 SLAM 漂移往往同源于「当前场景离建模假设有多远」，ρ 不仅不为零，还常显著为正。本轮两个灵感词给出正面修正：**场景理解**提供一个共同坐标系（语义场景图），让 FM 的语义先验与 SLAM 的几何后验在同一张图上互相校验；**迁移学习**提供一条比「方差相加」更正确的误差律——迁移风险上界 R_t ≤ R_s + d_ST + λ*，把「两个不确定度」替换成「一个对共同因（域漂移）的直接度量」。核心转向：U50 不再新增第四层验证，而是**把 U49 的三层用一个共享场景图焊成整体**，从「多层独立验证」升级为「单一坐标系下的可迁移风险上界」。验证协议准入五段不变，新增**场景一致性段**（语义-几何冲突数 c(G)）、**迁移散度段**（d_ST 与上界 R_t^UB）、**场景新颖性段**（SceneNovelty 否决）——证书从「三层布尔与」变成「一个上界 + 一个否决 + 一个共同表示」。
 
-**符号继承**: U48 竞赛单元 σ、可弃比 ξ、风险预算 B、授权 η、特征嵌入 φ、三场 (p*,J*,R*_rec, C_rec)、前沿 ∂_τ、证明分数 A、归因 y_cause/y_rec、边界带 K_border、彩排下界 θ_front/θ_rec/θ_comp、平台差 Δ_{U→F}、Map.vN、Baseline.vN、Plat.vN、哨兵集 S_sent、孪生集 S_twin(→S_calib)、传递 T_{σ→F}(→T_{U→F})、删失指示 c_e、心跳 (T_repro,κ)、竞赛分数 S、期权费 fee、保费 premium、数据条目 d、定价 P(d)、单向校准 Δ_{U→F}；U45/46/44/43 同前。新增: 基础模型 FM、FM 参数 θ_FM、FM 可信度 κ_FM、SLAM 位姿 Δ_pose、SLAM 地图增量 Δ_map、SLAM 漂移阈值 θ_slam、人机协作授权 h_ψ(φ)、授权带 [θ_low, θ_high]、授权记录 a_rec、FM-SLAM 绑定项、HRC 授权项、分布外检测指标 OOD(φ).
+**符号继承**: U49 竞赛单元 σ、可弃比 ξ、风险预算 B、授权 η、特征嵌入 φ、三场 (p*,J*,R*_rec,C_rec)、前沿 ∂_τ、证明分数 A、归因 y_cause/y_rec、边界带 K_border、彩排下界 θ_front/θ_rec/θ_comp、平台差 Δ_{U→F}、Map.vN、Baseline.vN、Plat.vN、哨兵集 S_sent、孪生集 S_calib、删失指示 c_e、心跳 (T_repro,κ)、竞赛分数 S、期权费 fee、保费 premium、数据条目 d、定价 P(d)、基础模型 FM、θ_FM、κ_FM、Δ_pose、Δ_map、θ_slam、h_ψ(φ)、[θ_low,θ_high]、a_rec；U48/47/46/45 同前。新增：语义场景图 G(φ)=(O,R,A,Γ)、场景理解算子 S、一致性冲突数 c(G)、源场景图分布 P_s、目标场景图分布 P_t、图核特征映射 ψ、场景迁移散度 d_ST（MMD² 估计）、迁移风险上界 R_t^UB、联合最优风险 λ*、迁移温度 λ_T、迁移可信度 κ(φ)、迁移阈值 θ_T、场景新颖性指示 SceneNovelty(φ)、主动迁移增益 Δd_ST(φ)、锚点通道 AnchorChannel。
 
-### 形式化定义（U49-定义 114–119，继承 U48 定义 114–119，U47 108–113，U46 102–107）
+### 形式化定义（U50-定义 120–125，继承 U49 定义 114–119，U48 114–119，U47 108–113）
 
-**定义 114（基础模型增强恢复三场）**: 恢复尝试 ρ = (ζ_fall, π_rec, o, c_rec)；FM φ条件化多任务子网 φ_net = {τ_net, R_net, C_net}；恢复成功场 R*_FM(φ,j) = σ( R_net(φ, J*; θ_FM) )，FM 先验软诱导点 μ_FM(φ), σ_FM(φ) 直接入多任务 GP 先验，GP 后验均值 μ_GP* = (κ_FM μ_FM + κ_data μ_data)/(κ_FM + κ_data)，κ_FM 为 FM 可信度系数，κ_data 为数据可信度系数.
+**定义 120（语义场景图）**: G(φ)=(O,R,A,Γ)。O 为物体节点集合，R⊆O×O 为关系边（支撑、邻近、遮挡、可跨越），A 为可供性标签（可踩、可抓、易滑、易碎），Γ 为几何属性（位姿、尺寸、法向、可通行性）。场景理解算子 S: 原始观测 o ↦ G(φ)。FM 子网写入 (O,A,R) 的语义先验，SLAM 子网写入 Γ 的几何后验；一致性冲突数
+$$c(G)=|\{(o,r)\in R:\ \mathrm{sem}(o,r)\not\models \Gamma(o,r)\}|,$$
+即语义关系与几何观测矛盾的对数（如语义判「平地支撑」而几何判「高差>3cm」）。
 
-**定义 115（SLAM增量与基线版本更新）**: 哨兵格 s ∈ S_sent 边缘运行稀疏 SLAM，每次复测 t 输出位姿变迁 Δ_pose(s,t) = T(s,t) - T(s,t_ref) 和 地图增量 Δ_map(s,t) = M(s,t) - M(s,t_ref). 标准化漂移判据：D_slam(s,t) = ‖Δ_pose(s,t)‖/σ_pose(s) > θ_slam ⇒ 触发基线重铺；Δ_map 累积入 Map.vN 版本递增公式：vN_new = vN_old + 1{‖Δ_map‖ > θ_map}. 证书过期触发条件新增：最近一次 SLAM Δ_drift > θ_slam.
+**定义 121（场景迁移散度）**: 给定源场景图分布 P_s（FM 预训练场景 ∪ 历史地图场景图）与目标场景图分布 P_t（当前部署格场景图），
+$$d_{ST}(P_s,P_t)=\big\|\mathbb E_{G\sim P_s}\psi(G)-\mathbb E_{G\sim P_t}\psi(G)\big\|_{\mathcal H},$$
+ψ 为图核特征映射（Weisfeiler-Lehman 子树核或 GraphNorm 嵌入），‖·‖_H 为 RKHS 范数。经验估计 d̂_ST = MMD²(P̂_s,P̂_t)，可用随机傅里叶特征近似到 O(n_s+n_t)。
 
-**定义 116（人机协作恢复授权）**: 授权函数 h_ψ(φ) = [θ_low(φ), θ_high(φ)]，其中 θ_low, θ_high 为人类设定的恢复成功置信带。FM 恢复预测 R̂_FM(φ,J*) ~ N(μ_FM, σ_FM^2). 授权判据：θ_low ≤ R̂_FM ≤ θ_high ∧ Δ_slam < θ_slam ⇒ autorize = true；否则 autorize = false 并进入人类复审通道. 授权记录 a_rec = (φ, μ_FM, σ_FM, θ_low, θ_high, Δ_slam, human_judge) 作为监督条目.
+**定义 122（迁移风险上界）**: 对恢复头 h∈H，
+$$R_t(h)\le R_s(h)+d_{ST}(P_s,P_t)+\lambda^*,\qquad \lambda^*=\min_{h\in H}\big(R_s(h)+R_t(h)\big),$$
+为 Ben-David 迁移界。证书 v6 用 R_t^UB(h)=R̂_s(h)+d̂_ST+λ̂* 替代 U49 的 σ_total² 方差相加。λ̂* 以源域经验风险与目标域无标注风险代理估计。
 
-**定义 117（恢复感知危险集的FM-SLAM-HRC修正）**: 
-$$\mathcal D_	au = \{\phi: \hat p^{UCB}(\phi) > 	au \ \wedge\ \hat R^{LCB}_{rec}(\phi,J^*(\phi)) < 	heta_{rec} \ \wedge\ \Delta_{slam}(\phi) < 	heta_{slam}\}$$
-其中 Δ_slam 为最近一次 SLAM 位姿/地图增量范数. 命题 28 表明 D_τ 在 FM-SLAM-HRC 修正下，相比纯统计门控额外剔除 FM 高不确定或 SLAM 检测到显著漂移的格子，可部署域更安全.
+**定义 123（迁移条件化可信度）**: κ(φ)=κ_0·exp(−λ_T·d_ST(P_s(φ),P_t(φ)))，λ_T>0 为迁移温度。FM 与 SLAM 共用同一 d_ST，故二者可信度**同源耦合**：不是假设独立后求和，而是显式承认共享漂移因。U49 的 κ_FM 是此式的特例（d_ST≡0）。
 
-**定义 118（证书 v5——FM-SLAM-HRC 三层绑定）**: 证书 = U48 CertV4 全项 ∧ FM-SLAM 项 ∧ **HRC 授权项**,其中
-- FM-SLAM 项：FM 可信度 κ_FM(φ) ∧ SLAM 漂移 Δ_slam(φ) < θ_slam ∧ Map.vN 最近复测时间 < T_slam_max
-- HRC 授权项：h_ψ(φ) 的授权通过标志 auth_HRC ∈ {true,false} 且对应记录 a_rec 已入市
-证书过期 = CertV4 过期 ∨ FM-SLAM 条件失效 ∨ HRC 授权失效；续期靠 SLAM 复测 + FM 微适应 + 人类重新授权.
+**定义 124（证书 v6——场景迁移绑定）**:
+$$\mathrm{CertV6}=\mathrm{CertV5}\ \wedge\ c(G(\phi))=0\ \wedge\ d_{ST}<\theta_T\ \wedge\ R_t^{UB}(h)<\theta_{rec}\ \wedge\ \neg\mathrm{SceneNovelty}(\phi).$$
+过期 = CertV5 过期 ∨ 场景一致性破坏（c(G)>0）∨ 迁移散度超阈（d_ST≥θ_T）∨ 场景新颖性否决（SceneNovelty=true）。续期靠场景图重建 + 覆盖采样降 d_ST + 人类重新授权。
 
-**定义 119（FM-SLAM-HRC 采集效用增补）**: 
-$$a(\phi) \mathrel{+}= \gamma_R\hat\sigma_R(\phi)\mathbb 1\{\phi\in\mathcal D_	au	ext{ 邻域}\} + \gamma_{slam}\mathbb 1\{\phi	ext{ 最近一次SLAM}\Delta_D > 	heta_{slam}\} + \gamma_{hrc}\mathbb 1\{a_{rec}	ext{ 经人类授权}\}$$
-路由 = 跌倒预算 ∧ 能量预算 ∧ SLAM漂移预算双约束下最大化 $\sum a$；SOC 带外格子只侦察不测量.
+**定义 125（主动迁移采集效用）**:
+$$a(\phi)\ \mathrel{+}=\ \gamma_T\,\mathbb E[\Delta d_{ST}(\phi)\mid \text{采样一次}]\,\mathbb 1\{d_{ST}(\phi)<\theta_T\},$$
+只奖励「尚未太远、且可被一次采样拉近」的格子；d_ST≥θ_T 的格子只侦察不测量（先补覆盖、再谈测量）。路由 = 跌倒预算 ∧ 能量预算 ∧ SLAM 漂移预算 ∧ 迁移散度预算下最大化 Σa。
 
-### 算法 U49-CFMRM（Coordinated Foundation Model-SLAM-HRC Recovery Market，基线-模型-协同恢复市场）
+### 算法 U50-SGTC（Scene-Graph Transfer Certificate，场景图迁移证书）
 
 ```python
-# ── CLOOP 竞赛环（双周；裁判端运行，共创方只提交策略二进制）──
-# 保持 U48 竞赛环不变，唯一差异：calibration 部分改为 FM-SLAM-HRC 任务
-# 数据入市时多一列 HRC 授权记录 a_rec
+# ── CLOOP 竞赛环（双周；裁判端运行）── 与 U49 相同，唯一差异：
+# calibration 阶段额外产出场景图 G(φ) 与 d_ST 标注，数据入市多一列 scene_graph_id
 
-# ── DLOOP 部署环（旗舰机队；FM-SLAM-HRC 任务）──
-def U49_CFMRC_deployment_loop(fleet_F, Map, M_bus, human_oversight):
-    # 1. 证书有效性检查（准入∧存活∧期权∧保险∧FM-SLAM∧HRC）
+# ── DLOOP 部署环（旗舰机队；场景图迁移证书）──
+def U50_SGTC_deployment_loop(fleet_F, Map, M_bus, human_oversight):
+    # 1. 场景图重建 + 一致性校验（定义 120）
     for phi in Map.deployable_cells():
-        cert = Map.cert_v5[phi]
-        if not CertValid(cert, now):          # 过期/心跳停/保费飙升/期权失效
+        G = SceneUnderstand(fleet_F.sensor_stream(phi))   # S: o -> (O,R,A,Γ)
+        Map.update_scene_graph(phi, G)
+        c = SceneGraphConflict(G)                          # 语义-几何冲突数
+        # 2. 迁移散度 + 风险上界（定义 121–123）
+        d_ST = GraphMMD(Map.P_source(phi), G, kernel=WL_subtree)
+        R_ub = Map.R_source(phi) + d_ST + Map.lambda_star(phi)
+        kappa = Map.kappa0 * exp(-Map.lambda_T * d_ST)
+        Map.update_transfer(phi, d_ST, R_ub, kappa)
+        # 3. 证书 v6 判定（定义 124）
+        cert = Map.cert_v6[phi]
+        if (not CertV5Valid(cert, now)) or c > 0 \
+           or d_ST >= Map.theta_T or R_ub >= Map.theta_rec \
+           or SceneNovelty(G, Map.source_scene_stats):
             Map.freeze_cell(phi); continue
-        if not InsuranceActive(cert.I):       # 旗舰未买保险 = 不部署
+        # 4. HRC 授权（继承 U49 定义 116，输入改为 R_ub 而非点估计）
+        if not HRCValid(cert.HRC_auth) or not HRC_authorize(R_ub, d_ST, phi):
             Map.freeze_cell(phi); continue
-        # 新增：FM-SLAM 条件检查
-        if not FMValid(cert.FM_SLAM):         # FM可信度或SLAM漂移超标
-            Map.freeze_cell(phi); continue
-        # 新增：HRC 授权检查
-        if not HRCValid(cert.HRC_auth):       # 人机协作授权未通过或过期
-            Map.freeze_cell(phi); continue
-    
-    # 2. FM 微适应任务（定义 114）——旗舰侧唯一新增机时
-    if FMDue(Map):                          # SOC变化/季度/模型漂移触发
-        for phi in Map.S_calib:             # UniBot-V1 可达格 ⊂ 前沿分布覆盖
-            bot_F = fleet_F.get_calib_unit()
-            # FM 微适应：在当前 SOC、当前地形上微调 FM 子网
-            theta_FM_new = FM_fine_tune(bot_F, phi, Map.current_SOC)
-            Map.update_FM(theta_FM_new, phi)
-        kappa_FM = ComputeFMKappa(Map)      # FM 可信度系数更新
-        Map.update_cert_FM_SLAM(kappa_FM)   # 刷新所有证书的 FM-SLAM 项
-    
-    # 3. SLAM 增量复测（定义 115）——旗舰侧唯一新增机时
-    if SLAMDue(Map):                        # 月度/季度/漂移触发
-        for s in Map.S_sent:                # 哨兵格
-            bot_F = fleet_F.get_slam_unit()
-            Delta_pose, Delta_map = RunSLAMPair(bot_F, s, Map)
-            Map.update_SLAM_delta(s, Delta_pose, Delta_map)
-            # 版本递增
-            Map.increment_PlatVN_if_needed(s)
-        delta_slam = ComputeSlamDrift(Map)  # 最大漂移
-        Map.update_cert_FM_SLAM(delta_slam) # 刷新所有证书的 SLAM 项
-    
-    # 4. HRC 授权复审（定义 116）——人类在回环
-    if HRCDue(Map):                         # 每次部署前或定期
-        for phi in Map.deployable_cells():
-            bot_F = fleet_F.get_auth_unit()
-            R_FM = FM_recover_predict(bot_F, phi)  # FM 预测恢复率
-            Delta_slam = Map.latest_slam_delta(phi)
-            auth_result = HRC_authorize(R_FM, Delta_slam, phi)  # 人类判定
-            Map.update_HRC_auth(phi, auth_result)
-            # 授权记录写入 ledger
-            M_bus.log_HRC_auth(phi, auth_result)
-    
-    # 5. 正常部署任务（U46 DLOOP 原样，策略来自蒸馏池）
+
+    # 5. 锚点通道：绕开场景图，独立测量少量格（共模失效的独立探针）
+    for phi in Map.anchor_cells():                         # 定义 124 附注
+        raw = IndependentProbe(fleet_F, phi)               # 不经过 S(·)
+        Map.check_common_mode(phi, raw, Map.scene_graph(phi))
+
+    # 6. 正常部署（策略来自蒸馏池，继承 U46/U49）
     for task in Map.active_tasks():
         ExecuteDeployment(fleet_F, task, Map)
-    
-    # 6. 账本条目附 (SOC, SOH, cert_version, HRC_auth) 标签
-    M_bus.append_ledger_entries(fleet_F.export_logs(include_HRC=True))
 
-# ── MLOOP 制图-冶炼环（离线，事件驱动；竞赛数据优先入图）──
-def U49_CFMRC_mining(ledger, Map, D_bal, X, M_bus):
-    # 0. 竞赛数据优先入图（无自选偏差，权重最高）
-    for zeta_comp in ledger.export_competition_new():
-        Map.update_robust_competition(zeta_comp)  # p/J/R/C_rec/E 场，MoM 抗毒，权重 ×3
-    
-    # 1. 常规侦察/部署数据（U47/U48 流程，新增 HRC 字段）
+    # 7. 账本附 (SOC, SOH, cert_version, HRC_auth, d_ST, c(G), scene_graph_id)
+    M_bus.append_ledger_entries(fleet_F.export_logs(include_scene=True))
+
+# ── MLOOP 制图-冶炼环（离线，事件驱动）──
+def U50_SGTC_mining(ledger, Map, D_bal, X, M_bus):
+    # 0. 竞赛数据优先入图（权重 ×3）
+    for z in ledger.export_competition_new():
+        Map.update_robust_competition(z)
+        Map.update_scene_graph(z.phi, z.scene_graph)       # 竞赛场景图入源分布
+
+    # 1. 常规侦察/部署数据 + 场景图（继承 U47/U48/U49 尸检）
     for zeta, zeta_rec in ledger.export_new_pairs():
         A, cause = FallAutopsy(zeta)
         if A < theta_A or cause == 'hw': M_bus.quarantine(zeta); continue
         A_rec, y_rec = RecoveryAutopsy(zeta_rec)
         Map.update_robust(zeta)
-        if y_rec == 'energy':
-            Map.log_censored(zeta_rec)
-        elif A_rec >= theta_A:
-            Map.update_recovery(zeta_rec)
-        else:
-            M_bus.quarantine(zeta_rec)
-    
-    # 2. 三场多任务 GP 重拟合（竞赛数据作为高权重锚点，新增 FM-SLAM 约）
-    # FM 先验软诱导点 μ_FM, σ_FM 作为 GP 的软诱导点，κ_FM 权重随 SLAM 漂移动态调整
-    Map.refit_multitask_GP(priority_weights={"comp": 3.0, "recon": 1.0, "deploy": 1.0,
-                                              "fm": 2.0, "slam": 2.0})
-    
-    # 3. 哨兵复现心跳（U47 定义 110，频次可随竞赛周期同步，新增 SLAM 检测）
-    drift = SentinelReproduce(Map, Map.S_sent)
-    if drift.coherent >= k_sent: 
-        Map.bump_Plat(); M_bus.request_SOH_recal()
-    if drift.isolated: 
-        Map.mark_env_change(drift.cells)
-    # 新增：SLAM 漂移触发证书过期
-    if drift.max_D > kappa_slam: 
-        Map.freeze(); M_bus.expire_all_certs_slam()  # SLAM心跳停 → 证书全过期
-    
-    # 4. FM-SLAM-HRC 置信上界更新（定义 117-119）
-    kappa_FM = ComputeFMKappa(Map)
-    delta_slam = ComputeSlamDrift(Map)
-    Map.update_cert_FM_SLAM(kappa_FM, delta_slam)
-    
-    # 5. 规划下期竞赛 + 远征任务
-    tasks = PlanExpedition(Map, a_fn, B_next, E_next)
+        if y_rec == 'energy': Map.log_censored(zeta_rec)
+        elif A_rec >= theta_A: Map.update_recovery(zeta_rec)
+        else: M_bus.quarantine(zeta_rec)
+
+    # 2. 三场 GP 重拟合 + 场景图迁移核（d_ST 作为核的域权重）
+    Map.refit_multitask_GP(priority_weights={"comp":3.0,"recon":1.0,"deploy":1.0,
+                                             "fm":2.0,"slam":2.0,"scene":2.5},
+                           transfer_kernel=Map.d_ST)
+
+    # 3. 迁移上界更新（定义 122–123）：逐格重算 d_ST、R_t^UB、κ(φ)
+    Map.recompute_transfer_bounds(theta_T=Map.theta_T)
+
+    # 4. 场景新颖性检测 + 否决（定义 124）
+    for phi in Map.deployable_cells():
+        if SceneNovelty(Map.scene_graph(phi), Map.source_scene_stats):
+            Map.mark_novel(phi); Map.expire_cert(phi, reason="scene_novelty")
+
+    # 5. 主动迁移采样（定义 125）：优先高散度、高可降格
+    tasks = PlanExpedition(Map, a_fn, B_next, E_next,
+                           transfer_gain=lambda p: Map.expected_delta_dST(p))
     K_comp_next = SelectCompetitionCells(Map, alpha, beta, gamma, delta, K=20)
-    
-    # 6. 蒸馏 v5：竞赛 podium 技能 + 搁浅邻域 + 边界带 + FM-SLAM 强教师
-    g_theta = DistillDAggerV5(teacher, D_bal.train,
+
+    # 6. 蒸馏 v6：场景图教师 + 迁移加权
+    g_theta = DistillDAggerV6(teacher, D_bal.train,
                               K_border ∪ StrandedNeighborhood,
                               competition_skills=podium, weight_comp=2.0,
-                              fm_prior=Map.current_FM, slam_delta=Map.latest_slam_delta,
-                              weight_fm=2.0, weight_slam=1.5)
-    
-    # 7. 彩排准入（五段 + 恢复 LCP + 竞赛分数阈值 + HRC 授权检查）
+                              scene_prior=Map.scene_graph, d_ST=Map.d_ST,
+                              weight_scene=2.5)
+
+    # 7. 彩排准入（五段 + 场景一致性 + 迁移上界 + HRC）
     for chi in cocreated_queue:
         R_lb = ClopperPearsonLower(ReplayTest(chi, trig(D_bal) ∪ boundary_traces))
         F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells, n_front=140)
-        S_comp = chi.competition_score if hasattr(chi, 'competition_score') else 0
-        # 新增：HRC 授权状态检查
-        HRC_status = Map.HRC_auth_status(chi.prov)  # 是否有最近的人类授权
-        if (R_lb >= theta_rep and F_lb >= theta_front and Rec_lb >= theta_rec
-            and S_comp >= theta_comp and HRC_status == AUTHORIZED):
+        S_comp = getattr(chi, 'competition_score', 0)
+        scene_ok = (Map.scene_conflict(chi.prov) == 0
+                    and Map.transfer_bound(chi.prov) < Map.theta_rec)
+        if (R_lb>=theta_rep and F_lb>=theta_front and Rec_lb>=theta_rec
+            and S_comp>=theta_comp and scene_ok and HRCValid(chi)):
             ShadowRun(chi)
         else:
             M_bus.request_fix(chi.prov, evidence=zeta_ids,
-                              reason="HRC_auth_missing" if HRC_status == UNAUTHORIZED else "standard")
-    
-    # 8. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金 + HRC 授权溢价
+                              reason="scene_transfer_fail" if not scene_ok else "standard")
+
+    # 8. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金 + HRC 溢价 + 迁移覆盖奖金
     for chi in skill_registry.all():
         M_bus.settle_revenue(chi, quarter=now.quarter,
-                             HRC_premium=Map.HRC_auth_premium(chi))
-    
-    # 9. 发布地图版本 + 证书 v5（五重绑定 + FM-SLAM 项 + HRC 授权项 + Δ_UB）
-    publish(Map.vN, cert=(eps_cert, D_bal.vN, Map.vN,
-                          Baseline.vN, Plat.vN, kappa_FM, delta_slam,
-                          options=Map.options, insurance=Map.insurance,
-                          HRC_auth=Map.HRC_auth_summary))
+                             HRC_premium=Map.HRC_auth_premium(chi),
+                             transfer_bonus=Map.transfer_cover_bonus(chi))
+
+    # 9. 发布地图版本 + 证书 v6（CertV5 全项 + c(G) + d_ST + R_t^UB + 新颖性）
+    publish(Map.vN, cert_v6=(Map.cert_v5, Map.scene_graph_summary,
+                             d_ST=Map.d_ST, R_ub=Map.R_t_UB,
+                             novelty=Map.novelty_summary,
+                             anchor=Map.anchor_channel_status))
+```
 
 ### 复杂度分析
 
 | 阶段 | 复杂度 | 成本目标 | 备注 |
 |---|---|---|---|
-| 竞赛轮次（双周） | $O(K\cdot N_{skills}\cdot T_{trial})$ | ~20×50×15min ≈ 250 机时/轮 | 可并行化，UniBot-V1 池复用，FM 微适应作为额外项 |
-| 必测格选择 | $O(|\partial_	au|)$ | 秒级 | 贪心 TopK，含 SLAM 到期项 + HRC 权重 |
-| FM 微适应 | $O(B\cdot L)$ | 季度 ~1 batch/格，GPU 小时级 | 离线微适应， amortized O(1) 每格 |
-| SLAM 边缘计算 | $O(n_{lm}\cdot\log n_{lm})$ | 月度 ~20 格×20  landmarks×log 20 ≈ 微秒/格 | 边缘设备完成，无旗舰机时损耗 |
-| HRC 授权判断 | $O(1)$ | 每部署前一次，人类秒级决策 | 延迟由人类控制，非机器瓶颈 |
-| 期权/保费定价 | $O(|	ext{frontier}|)$ | 夜间重算 <1min | 解析公式，新增 κ_FM, Δ_slam 参数 |
-| 三场 GP（FM-SLAM 隄） | $O(M^2)$，M≈1.2k | 夜间分钟级 | FM-SLAM 软诱导点加速收敛，权重动态调整 |
-| UniBot-V1 运维 | 模组快换 O(1) | 电池/执行器 <5min 换装 | 零停机保证 SOC 协议执行 |
+| 场景图构建 | $O(n_o\cdot k)$ | 每格毫秒级 | 关系稀疏，$k$ 为平均度数 |
+| 图核 MMD 精确 | $O((n_s+n_t)^2)$ | 夜间分钟级 | 随机傅里叶特征近似降到 $O(n_s+n_t)$ |
+| 迁移上界 $R_t^{UB}$ | $O(1)$/格 | 秒级 | 解析式，输入 d_ST、R_s、λ* |
+| 场景一致性传播 | $O(|R|)$ | 毫秒级 | 图上传导，稀疏 |
+| 场景新颖性检测 | $O(n_o\cdot d)$ | 毫秒级 | 嵌入空间最近邻 / 密度比 |
+| 主动迁移采样 | $O(|\text{route}|\cdot m)$ | 秒级 | 与 U49 路由同阶，新增 Δd_ST 增益项 |
+| 三场 GP + 迁移核 | $O(M^2)$，M≈1.2k | 夜间分钟级 | 迁移核作为域权重，不增加阶数 |
+| 锚点通道独立探针 | $O(n_{anchor})$ | 每季少量 | 不经过场景图，专为共模检测 |
 
-**成本对照（vs U48）**: 
-- **新增**：FM 微适应成本（季度 GPU 小时级）、SLAM 边缘计算基建、人类 HRC 授权人力成本、证书 v5 复审流程。
-- **减少**：因 FM-SLAM 硬性筛查，部署试错成本下降（少踢坏门）；HRC 授权记录本身成为监督信号，反 farm 成本降低。
-- **净效应**：新增成本 ≈ 15% 运营预算，但数据质量质变（FM 可迁移先验、SLAM 实时漂移检测、HRC 可审计授权），且现金流正向得到加强（HRC 授权溢价项 + FM-SLAM 条件定价更精准）。
+**成本对照（vs U49）**:
+- **新增**：场景图重建（传感器语义头，边缘推理毫秒级）、图核 MMD（夜间）、主动迁移采样的额外覆盖飞行、锚点通道少量独立测量。
+- **减少**：迁移上界让证书 v6 的误过期率下降（不再因 ρ 估错而过度保守）；场景新颖性否决把「未知场景的乐观高估」拦在部署前，减少灾难性试错；主动迁移采样把「碰运气的域覆盖」变成定向补覆盖。
+- **净效应**：新增成本 ≈ 10% 运营预算（低于 U49 的 15%，因为场景图复用 SLAM 与 FM 的既有输出），但换来一个**有理论上界的证书**与一条**可检测共模失效的锚点通道**。
 
 ### 正确性论证
 
-**引理 6（FM  φ 条件化恢复先验的普适性）**: 若 (i) FM 在 N ≥ 100 台不同平台、M ≥ 10 种地形、K ≥ 5 种电池状态上预训练，(ii) FM 输出为分布参数（μ_FM, σ_FM），(iii) 微适应数据量 B ≥ 1 batch，则 FM 后验 μ_FM 为恢复成功率的无偏估计，且 σ_FM 为真实方差的一致估计. 推论：FM 先验可跨平台迁移，无需重新校准 SOC→J* 映射. ∎
+**引理 7（迁移界对 U49 方差相加的支配）**: 设 σ_FM、σ_slam 分别为 FM 与 SLAM 的误差标准差，二者同源于域漂移强度 d，且 Cov(ε_FM,ε_slam)>0（正相关）。则 U49 的 σ_total²=σ_FM²+σ_slam²+2ρσ_FMσ_slam 在 ρ 未知时既非上界也非下界；而定义 122 的 R_t^UB 对任意 h∈H 是 R_t(h) 的**有效上界**（Ben-David 定理），且当 d_ST 主导误差时 R_t^UB 的保守度随 d_ST 单调，不依赖 ρ 的估计。故在分布漂移场景下，迁移界严格优于方差相加。∎
 
-**命题 28（FM-SLAM-HRC 危险集修正的安全性）**: 由定义 117，D_τ^FM-SLAM-HRC = D_τ ∧ {Δ_slam < θ_slam}. 因为 Δ_slam ≥ 0 为 SLAM 检测到的位姿/地图增量范数，当 SLAM 检测到显著漂移（Δ_slam ≥ θ_slam）时，D_τ 自动剔除相关格子，防止因地图过旧而部署. 同理，FM 高不确定性（σ_FM 超标）时，κ_FM 低，FM-SLAM 项自动失效，证书过期. 故 D_τ^FM-SLAM-HRC ⊆ D_τ（严格子集），可部署域更安全. ∎
+**命题 32（CertV6 相对 CertV5 的假安全率下降）**: 设 CertV5 的假安全事件为「证书有效但实际 R_t>θ_rec」。由于 CertV6 额外要求 R_t^UB<θ_rec 且 d_ST<θ_T 且 c(G)=0 且 ¬SceneNovelty，而 R_t^UB≥R_t（引理 7），故 {CertV6 有效} ⊆ {R_t<θ_rec} ∪ {R_t^UB 失效}。当迁移界有效（λ̂* 为有效代理、d̂_ST 一致估计）时，CertV6 的假安全率 ≤ CertV5，且差距随 d_ST 增大而扩大。∎
 
-**命题 29（HRC 授权的审计溯源性）**: 授权记录 a_rec = (φ, μ_FM, σ_FM, θ_low, θ_high, Δ_slam, human_judge) 的哈希值 H(a_rec) 写入分布式账本，每条恢复尝试可追溯至具体的授权决策. 命题 29 表明，当 human_judge = 部署时，若后续出现二次跌倒或设备损伤，审计流程将优先检查 a_rec 是否完整、θ_low/θ_high 是否合理，构成可审计的决策链. ∎
+**命题 33（场景新颖性否决的保守性）**: 若 SceneNovelty(φ)=true 当且仅当 G(φ) 中存在使源分布密度比 P_s/P_t 低于阈值 ε 的元素，则由定义 124，新颖格一律过期。故新颖性否决只会**收缩**可部署域，不会放宽；其代价是漏检（新颖但密度比未超阈）而非误放，属保守方向。∎
 
-**命题 30（FM-SLAM-HRC 组合的不确定性边界）**: FM 的模型不确定性 σ_FM 和 SLAM 的位姿不确定性 σ_slam 满足 σ_total^2 = σ_FM^2 + σ_slam^2 + 2ρσ_FMσ_slam，其中相关系数 ρ ∈ [−1,1] 取决于 FM 与 SLAM 的协关联性. 当 ρ ≥ 0（FM 与 SLAM 同向误差，如两者都受光照/纹理影响时），σ_total ≥ σ_FM + σ_slam（最坏情况），证书过期阈值 θ_slam, κ_FM 需取保守值. 当 ρ ≤ 0（FM 与 SLAM 反向误差，如 FM 学习了 SLAM 忽略的特征），σ_total ≤ √(σ_FM^2 + σ_slam^2)（最优情况}. 命题 30 证实，证书 v5 的过期阈值应根据已知的 ρ 调整，防止不确定性盲区. ∎
+**命题 34（主动迁移采样的单调覆盖扩张）**: 定义 125 的效用奖励 E[Δd_ST]·1{d_ST<θ_T}。对 d_ST<θ_T 的格子，一次覆盖采样使 d̂_ST 的期望下降（源分布加入该格场景图后 MMD² 单调不增，随机特征近似下期望不增）。故在迁移散度预算约束下，贪心最大化 Σa 使源分布对目标域的覆盖单调扩张，直到 d_ST<θ_T 的格子被耗尽或预算用尽。∎
 
-**命题 31（HRC 授权溢价的正向激励）**: HRC 授权记录 a_rec 经市场结算时，定价增补项 ΔP_HRC = η_HRC · 1{auth_HRC = true} · (1 − Age(a_rec)/T_max). 命题 31 表明，$\mathbb E[\Delta P_{HRC}] > 0$ 且 $\partial \mathbb E[\Delta P_{HRC}]/\partial 	ext{任务难度} > 0$，即「人类已授权的难格」比「未授权的易格」具有更高的数据溢价，进一步对齐共创方主动优化最难格恢复的动机. ∎
+**命题 35（共模失效的可检测性下界）**: 若存在独立锚点通道 A（不经过场景理解算子 S），且锚点测量误差与场景图误差不相关，则当场景图发生共模错误时，锚点残差 r_A = ‖IndependentProbe(φ) − Φ(G(φ))‖ 的期望严格大于无共模时。故共模失效在锚点通道上的可检测性 ≥ 1−β（β 为锚点自身漏检率），且检测所需锚点数 n_A ≥ ⌈(z_{1−α}σ_A/δ)²⌉（δ 为可检测的最小共模偏差）。**这是 U50 对自身最大风险的唯一结构性对冲**：没有锚点通道，共模失效不可检测。∎
 
 ### 实验设计
 
-- **FM 微适应验证**: 同批 10 台旗舰在同 10 格跑竞赛协议，测 FM 微适应前后 R̂_rec 的相对误差变化. 指标：微适应后相对误差下降幅度、κ_FM 变化趋势. 假设：FM 微适应后相对误差下降 ≥ 30%，κ_FM 单调随微适应次数增加而增大.
-- **SLAM 漂移实测**: 5 个哨兵格连续 3 个月每月复测，测 Δ_pose 与 Δ_map 的范数变化. 指标：月度 Δ_D 相对变化率、漂移类型分类（相干/孤立）正确率. 假设：相干漂移检测准确率 ≥ 90%，孤立漂移定位误差 ≤ 0.5m.
-- **HRC 授权效果实测**: 同批 20 个技能，U48 自动部署 vs U49 HRC 授权部署，跑 2 个竞赛季度（8 轮），追踪陷阱格上的恢复率投入曲线. 指标：陷阱格恢复率增长率、HRC 授权拒绝率、人类复审通过率. 假设：HRC 授权组陷阱格恢复率增长 ≥ 20%，拒绝率可控在 10-20%（不过度阻滞前沿扩张).
-- **FM-SLAM 组合不确定性界**: 用合成数据模拟 FM 与 SLAM 协关联系数 ρ 的变化，测证书 v5 的过期率. 指标：不同 ρ 下过期率、CI 覆盖率. 假设：当 ρ ≥ 0.5 时，保守阈值下过期率 ≤ 15%；当 ρ ≤ −0.5 时，优化阈值下过期率 ≤ 10%.
-- **证书 v5 回测**: 用历史部署数据（跌倒、恢复、损失、SLAM 记录、HRC 授权记录）回测定义 118-119 精算公式，检验 $\mathbb E[	ext{payout}] / 	ext{premium}$ 比率是否 ≤1（保守），且不极端（≤0.3 视为过保 conservative}. 敏感性分析：θ_slam, κ_FM, θ_low, θ_high 各 ±50% 对定价和过期率的影响.
-- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，前沿 3 类地形×4 季度，完整跑通 U49-CFMRC 闭环，产出：证书 v5 版本链、FM 微适应记录、SLAM 漂移记录、HRC 授权记录、数据市场交易量、共创方分红曲线.
+- **迁移散度-误差相关性**: 在 12 个目标场景（3 地形 × 4 光照/纹理条件）上测 d̂_ST 与真实恢复误差 |R̂_rec−R_rec| 的 Spearman 相关。假设：ρ_s≥0.7，且 d̂_ST 比 U49 的 σ_FM 单独预测误差更准（R² 提升 ≥25%）。
+- **共模失效注入测试**: 人工向场景理解注入 5 类错误（反光地面误判为平地、透明障碍误判为空、动态物体误判为静态、尺度误判、材质误判），测证书 v6 是否放行错误部署、锚点通道能否检出。指标：假安全率、锚点检出率、检出延迟。假设：无锚点时假安全率 ≥30%（共模不可见）；有锚点（n_A=8）时检出率 ≥85%。
+- **主动迁移采样效率**: 对比 U49 的「不确定性/漂移」效用与 U50 的「迁移增益」效用，在相同覆盖预算下测 d_ST 下降曲线与可部署域扩张速度。假设：U50 使 d_ST 收敛快 ≥1.5×，可部署域扩张快 ≥20%。
+- **CertV6 vs CertV5 回测**: 用历史数据（跌倒、恢复、SLAM、HRC、场景图）回测两版证书。指标：假安全率、误过期率、E[payout]/premium。假设：CertV6 假安全率下降 ≥40%，误过期率上升 ≤10%（可接受）。
+- **场景新颖性漏报/误报**: 构造 20 类分布外场景，测 SceneNovelty 的查准/查全。假设：查全 ≥90%，查准 ≥80%（误否决可控）。
+- **锚点通道成本-收益**: 在 n_A∈{0,4,8,16} 下测共模检出率与额外机时。假设：n_A=8 时边际收益饱和，额外机时 <5% 预算。
+- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，3 类地形 × 4 季度，完整跑通 U50-SGTC 闭环，产出：证书 v6 版本链、d_ST 轨迹、场景图版本、新颖性否决记录、锚点通道日志、数据市场交易量与共创方分红曲线。
 
-### 风险登记 R433–R442（继承 R423–R432）
+### 风险登记 R443–R452（继承 R433–R442）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R433 FM 馈送噪声/幻觉导致恢复乐观高估 | 证书数据失真，部署越权 | 高 | FM 输出分布参数（μ_FM, σ_FM）而非点估计；GP 先验软诱导点 κ_FM 可信度加权；FM 定期对比真实测量校准 |
-| R434 SLAM 边缘计算在低纹理/低光环境下失效 | Δ_slam 漂移未检测，证书错误有效 | 中 | 多传感器冗余（IMU+视觉+里程计）；纹理丰富度检测，低质时跳过 SLAM 更新，记录 OOD 标记 |
-| R435 HRC 人类授权延迟导致前沿扩张阻滞 | 新格无法部署，前沿扩张停滞 | 中 | 授权窗口期机制（每格每月 1 次授权机会，过期自动降级为影子模式）；紧急绕过需双线人类签名且记录审计 |
-| R436 FM-SLAM 组合的不确定性盲区 | 两者同向误差时 σ_total 大幅高估，证书频繁过期 | 中 | 命题 30 的 ρ 估计机制；在线估计 FM-SLAM 相关系数，动态调整 θ_slam, κ_FM 阈值 |
-| R437 HRC 授权记录造假/填空 | 监督信号被污染，审计链断裂 | 低 | 授权记录哈希写入分布式账本，不可篡改；每次授权需双人签名+生物识别验证 |
-| R438 FM 微适应灾难性遗忘 | 新地形/新电池上微适应破坏旧知识 | 中 | 经验回放缓冲区 + 正则化项（EWC）防止灾难性遗忘；FM 版本管理，旧版本可回退 |
-| R439 SLAM 漂移与平台老化混淆 | Δ_slam 归因错误，触发错误的证书过期 | 中 | 联合归因模型：同时测量平台 SOH 标记与地形变化标记，通过已知地图对比判断归因 |
-| R440 证书 v5 五层绑定过于复杂，工程实现困难 | 部署延迟，Bug 导致证书系统失效 | 高 | 模块化实现：FM-SLAM 项与 HRC 项可独立关闭回退至 U48；分阶段 rollout（先 FM，后 SLAM，后 HRC） |
-| R441 数据市场 HRC 授权溢价定价模型不匹配 | HRC 溢价项未被买入，市场流动性不足 | 中 | 种子期权费托底收购、前 2 季度人为支付溢价建立价格基准、逐步放开定价 |
-| R442 三层外衣掩盖本质风险（FM+SLAM+HRC=虚假安全感） | 决策者误以为三重验证实则三重风险叠加 | 高 | **最大风险**见下；证书 v5 强制披露：「FM 可信度 κ_FM」、「SLAM 漂移 Δ_slam」、「HRC 授权状态 auth_HRC」、「不确定性相关系数 ρ’，强制让决策者看到每一层的不确定性贡献 |
+| R443 场景图理解错误导致共同因失真 | d_ST 与上界全盘偏移，共模失效 | 高 | 锚点通道独立探针（命题 35）；多模态一致性（视觉+触觉+IMU）；场景图人工抽检 |
+| R444 图核选择影响 d_ST 估计 | 迁移界过松/过紧，误过期或假安全 | 中 | 多核集成（WL + GraphNorm + 谱核）；d_ST 与真实误差在线校准 |
+| R445 λ* 不可直接观测 | 迁移界失去有效性，退化为普通风险 | 中 | 用目标域无标注风险 + 源域经验风险做代理；保守上界替代点估计 |
+| R446 主动迁移采样探索-利用失衡 | 预算浪费在不可降的远格 | 中 | 仅奖励 d_ST<θ_T 的可降格；Δd_ST 用历史回归预测，冷启动用小预算 |
+| R447 场景新颖性否决过严 | 前沿扩张受阻，可部署域萎缩 | 中 | 密度比阈值 ε 按季度校准；新颖格进入「覆盖优先」队列而非永久冻结 |
+| R448 共模失效仍可能漏检 | 锚点也受同一错误影响 | 中 | 锚点必须走与 S(·) 不同的物理通道（如接触力/测距），并定期轮换 |
+| R449 场景图存储与版本爆炸 | 存储/带宽成本上升 | 低 | 场景图增量编码 + 与 Map.vN 共用版本号；稀疏关系压缩 |
+| R450 迁移界在非 i.i.d. 目标上失效 | 上界不成立，证书失真 | 中 | 分场景分域估计 d_ST；对非平稳目标引入时间衰减窗口 |
+| R451 证书 v6 依赖项过多工程复杂 | 部署延迟，Bug 连锁失效 | 高 | 模块化：场景图/迁移/锚点可独立关闭回退至 U49；分阶段 rollout |
+| R452 场景理解与迁移层的耦合掩盖真实失效 | 决策者误信「有上界」即安全 | 高 | **最大风险**见下；证书强制披露 d_ST、R_t^UB、c(G)、锚点通道状态，并标注「上界有效性依赖迁移界假设」 |
 
-**最大风险**: **FM-SLAM-组合的不确定性盲区与跨层叠加**——FM 的模型不确定性 σ_FM 与 SLAM 的位姿不确定性 σ_slam 虽然分别有界，但两者在同一证书公式中相加相乘的交互效应未完全理清. 当两者同时发散（罕见但可能的极端情况下，如极端光照下 FM 失效 + SLAM 漂移），证书 v5 给出的安全边界比任意一层单独失效时更宽，掩盖了系统级的失效状态. 这比 U47 的采样偏差更隐蔽，也比 U48 的金融定价失真更致命，因为它披着「三重验证」的光环，让决策者误以为经过了 FM 先验、SLAM 实时检查和人类授权的三重保障，实则三层风险可能叠加放大，掩盖了机器人系统的真实边界——这需要命题 30 的 ρ 估计机制和强制披露机制才能部分化解.
+**最大风险**: **共同坐标系的共模失效与「有上界」的虚假确定感**——U49 的风险是两层独立误差叠加，U50 用共享场景图把 FM 与 SLAM「焊」在一起，确实消掉了独立性假设的错误，却引入更隐蔽的失效：一旦场景理解本身错了（反光地面误判为稳固平地、透明障碍误判为空、动态物体误判为静态），这个错误会**同时污染 FM 的语义可信度与 SLAM 的几何一致性**，使两层在错误坐标系里「一致地正确」。此时 d_ST 被低估、R_t^UB 被低估、c(G) 仍为 0、新颖性检测也因「错误但自洽」而放行——迁移上界变成一个**在错误坐标上算出的精确边界**。这不是 U49 那种「两个都失效」的显性叠加，而是**一个共享中介让两个系统同时、静默地朝同一方向错**，且比 U49 更危险，因为 U50 对外宣称「有一个理论上界」，而理论界的有效性恰恰依赖那个可能已错的中介。唯一结构性对冲是命题 35 的**锚点通道**（走不经过场景理解的独立物理通道，如接触力/测距），但锚点本身覆盖稀疏、且若与场景图共享同一传感器则同样被污染。因此 U50 必须把「上界的有效性」本身作为一等公民披露：证书 v6 不仅报 R_t^UB，还要报「锚点通道健康度」与「场景图自洽性」，否则就是用一个漂亮的数学外衣掩盖了一个更深的循环依赖。
 
-### 风险累计 vs U47 → U48 → U49
+### 风险累计 vs U47 → U48 → U49 → U50
 
 - **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
 - **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
-- **跨越**: 每一轮都在前一轮基础上，「改进」而非「推倒」，但每一层新增的复杂度都带来新的风险风险点，需通过披露和机制设计化解.
+- **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 从「多层验证」到「单一坐标系 + 共模对冲」
+- **跨越**: 每一轮在前一轮上改进而非推倒，但复杂度持续上升：U50 用理论上的优雅（迁移界）换取了一个新的循环依赖（上界有效性依赖场景理解），因此必须把「假设有效性」与「锚点独立性」显式纳入证书披露，才能避免用更精致的数学掩盖更深的脆弱性。
 <!-- ARTIFACT:END -->
 MARKER123
