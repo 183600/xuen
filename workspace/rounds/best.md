@@ -3,129 +3,200 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U50（灵感词：迁移学习 / 场景理解）
+# 想法区 · U51（灵感词：在线学习 / 专利布局 / 热管理）
 
-> 灵感驱动研究循环 · 第 1 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U49
+> 灵感驱动研究循环 · 第 2 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U50
 >
-> **直觉驱动**：U49 把证书 v5 绑上了 FM、SLAM、HRC 三层，但它自己指出的最大死穴恰恰暴露了一个更深的方法论错误——**把两层误差当成两个独立的随机噪声相加**（σ_total² = σ_FM² + σ_slam² + 2ρσ_FMσ_slam）。可 σ_FM 和 σ_slam 真的独立吗？不。它们往往是**同一个东西的两个投影：源域与目标域之间的分布漂移**。FM 在新场景上失准，是因为预训练场景与当前场景不像；SLAM 在新场景上漂移，也是因为当前场景超出了它建图时的假设（低纹理、动态物体、反光地面）。所以正确的做法不是「给两个方差求和」，而是**直接测量那个共同的因——域间差异**，并用迁移学习给出一个整体风险上界。本轮两个灵感词正好给出这条修正路径：
+> **直觉驱动**：U50 用场景图把 FM 与 SLAM「焊」成整体，引入迁移上界 R_t^UB 替代方差相加，解决了 U49「独立噪声相加」的方法论错误。但它自己指出的最大死穴——**共同坐标系的共模失效**——揭示了三个更深的结构性缺口，正好由本轮三个灵感词给出修正路径：
 >
-> - **场景理解 → 共同坐标系（场景图）**：FM 擅长语义/可供性（这是什么物体、能不能踩），SLAM 擅长几何/度量（它在哪、多大）。两者缺一个共同的「语言」才能对话。场景图 G(φ)=(物体, 关系, 可供性, 几何) 就是这个 interlingua：FM 把先验写进语义层，SLAM 把观测写进几何层，证书在图上做一致性校验。副作用红利：场景图让「跌倒归因」从统计相关升级为结构因果——是地形（关系）错，还是平台（几何）错，一眼可分。
-> - **迁移学习 → 可迁移性即可信度**：把 U49 的标量 κ_FM 换成**域间散度的函数** κ(φ)=κ_0·exp(−λ·d_ST(源,目标))。d_ST 在场景图空间上计算（图核 MMD / H-散度）。由此得到证书 v6 的核心不等式：目标域风险 R_t ≤ R_s + d_ST + λ*（Ben-David 迁移界），用**一个迁移上界**取代**两个方差相加**。更关键的是：d_ST 是**可主动降低**的——采集效用开始奖励「域散度高但可被一次采样拉近」的格子，飞轮从「补缺口」升级为「补域差」。
+> 1. **在线学习 → 证书的流式进化**：U50 的 MLOOP 是离线批量的（夜间重拟合 GP、重算 d_ST、重蒸馏）。分布漂移在两次挖矿之间不被感知，锚点通道只能事后检出共模错误。**在线学习**让场景图嵌入、迁移散度、风险上界、蒸馏策略在每个部署周期增量更新：在线 WL 核维护 MMD² 的随机估计，在线稀疏 GP 给出带置信区间的 R_t^UB(t)，在线 DAgger 从流式回放池蒸馏。证书从「静态快照」变成「带衰减的流式文档」——每个格子的 CertV7 带时间戳、置信带、热力学有效期。
+> 2. **专利布局 → 可验证声明注册表**：U50 的证书市场有数据定价、期权版税、保费佣金，却缺一个**知识产权层**——迁移上界、场景一致性判定、新颖性否决、锚点通道协议，每一个都是可申请专利的「技术方案」。把它们显式建模为 **Claim（声明）**：每个声明含（形式化陈述、有效性假设、证明义务、热力学成本、许可条款）。部署时不仅验证数值，还验证「声明链」完整性；竞争对手复制证书结构即构成侵权，数据市场结算时自动包含声明许可费。这把「信任但验证」升级为「声明、证明、许可」。
+> 3. **热管理 → 热力学感知的安全预算**：U50 忽略了计算的物理代价：场景图语义头（~3W）、WL 核 MMD（~5W）、稀疏 GP 推理（~2W）、锚点通道独立测量（机械臂运动 ~10W）。UniBot-V1 的散热上限 ~25W 持续 / 40W 峰值。**热管理**引入**热力学安全预算** Θ_th：每个格子的证书验证必须在热力学预算内完成；若热余量 < 必需检查（场景一致性 + 迁移上界 + 锚点）的热成本，证书直接冻结——**热节流成为证书过期的新触发器**。更关键：热感知调度让「每焦耳安全增益最大化」成为路由目标，主动迁移采样只在热富裕时段触发。
 >
-> 飞轮闭环升级：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → **场景图重建** → **迁移散度评估** → 危险集收缩、可部署域扩大 → SLAM 守版本 → 证书带迁移上界 → HRC 授权 → 回到缺口。本质递进：U47 把地图做成活体仪器；U48 加金融层；U49 加 FM-SLAM-HRC 三层；**U50 不是再加第四层，而是把前三层用一个共享的场景图「焊」成一个整体**——从「多层独立验证」走向「单一坐标系下的可迁移风险上界」。
+> 三者合力封堵 U50 共模失效的三个侧翼：
+> - **在线学习**缩短「漂移→感知→修正」回路从「天级」到「周期级」，让 d_ST 与 R_t^UB 随分布跟踪，而非周期性回望；
+> - **声明注册表**把「上界有效性依赖迁移界假设」显式化为可审计的声明链，任何假设失效（如 λ* 代理失效、核选择偏移）自动使依赖声明失效，证书级联过期；
+> - **热力学预算**强制稀疏化验证：不能全格子全检查，必须按「安全增益/焦耳」排序。这反而倒逼出**最小验证集**——共模失效最易被最少、最关键的检查捕获（锚点通道优先级最高，热成本最高但安全增益/焦耳也最高）。
 >
-> **问题归纳**（继承 U49 定义 114–119，U48 定义 114–119，U47 定义 108–113）:
-> 1. **不确定性叠加的错误建模**：U49 用 σ_total²=σ_FM²+σ_slam²+2ρσ_FMσ_slam 处理两层误差，但 ρ 难估、且方差可加假设在分布漂移下不成立；真正需要的是对「共同因」——域漂移——的直接度量。
-> 2. **两层各说各话**：FM 的语义先验与 SLAM 的几何地图没有共同表示，无法交叉校验，导致 U49 的「双重验证」实为「双重盲区」。
-> 3. **可信度是静态标量**：κ_FM 不随「当前场景离训练分布多远」变化，一个在训练分布外的场景仍可能拿到高 κ_FM。
-> 4. **采集不针对域差**：现有效用只奖励「不确定」和「漂移」，不奖励「能缩小源-目标域差」的采样，迁移所需的覆盖数据靠碰运气。
+> 飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → **流式场景图更新** → **在线迁移上界刷新** → **声明链完整性校验** → **热力学预算分配** → 危险集收缩、可部署域扩大 → SLAM 守版本 → **流式证书 v7** → HRC 授权 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；**U51 把证书做成「带声明链、带热力学有效期、可在线进化的流式法律文档」**——从「单一坐标系下的可迁移风险上界」走向「可审计、可许可、热力学有界的持续信任流」。
+>
+> **问题归纳**（继承 U50 定义 120–125，U49 定义 114–119，U48 定义 114–119，U47 定义 108–113）:
+> 1. **批量延迟导致盲区**：U50 MLOOP 夜间跑批，分布漂移在两次挖矿间不被感知，共模错误在下一次重拟合前不可见。
+> 2. **理论上界无 IP 护城河**：迁移界、场景图一致性、新颖性否决、锚点通道均为可专利技术方案，U50 无声明注册机制，竞争对手可零成本复制证书结构。
+> 3. **热盲验证**：全格子全检查（场景图 + MMD + GP + 锚点）热成本超平台上限，实际部署会被热节流静默降级，导致关键检查（锚点）被挤掉。
+> 4. **声明隐式化**：U50 证书只报数值（d_ST、R_t^UB、c(G)），不报「这些数值成立依赖哪些假设」，假设失效时证书仍显示有效。
+> 5. **在线蒸馏缺失**：U50 蒸馏 v6 仍是离线 DAgger，无法利用部署流数据持续改进策略，策略滞后于分布。
 >
 > **解法构想**:
-> - **I501 SceneGraphInterlingua 场景图共同表示**：S: 原始观测 → G(φ)=(O,R,A,Γ)。FM 头输出语义/可供性节点与关系，SLAM 头输出几何节点与位姿边，二者在图上做一致性传播。证书的一致性项 = 图上语义-几何冲突数。
-> - **I502 TransferabilityTrust 可迁移性可信度**：d_ST(φ_s,φ_t) 用图核 MMD（或 H-散度）在场景图嵌入空间估计；κ(φ)=κ_0·exp(−λ·d_ST)。把 U49 的 σ 相加替换为迁移风险上界 R_t ≤ R_s + d_ST + λ*，λ* 为联合最优风险。
-> - **I503 ActiveTransferSampling 主动迁移采样**：采集效用新增 γ_T·Δd_ST(φ)（一次采样后域散度的期望下降量），路由优先「高散度、高可降」的格子，主动把源域覆盖推向目标域。
-> - **I504 SceneNoveltyVeto 场景新颖性否决**：场景图出现训练分布外元素（未见物体/关系/材质）时，无论 FM、SLAM 数值多好，证书直接失效（一票否决），堵住 U49「双重验证实为双重风险」的漏洞。
+> - **I511 OnlineSceneGraphStream 流式场景图**：S_t: o_{1:t} ↦ G_t(φ)。增量 WL 子树核维护 ψ_t(G)；遗忘因子 γ∈(0,1) 让旧场景指数衰减。在线 MMD²：d̂_ST(t) = ‖μ_s(t) − μ_t(t)‖²_H，μ 为核均值嵌入的随机特征估计，O(d) 更新。
+> - **I512 ClaimRegistry 声明注册表**：每个证书组件 = Claim_i = (stmt_i, assumptions_i, proof_obligation_i, thermal_cost_i, license_terms_i)。注册表维护声明依赖图 DAG；部署时验证声明链完整性（所有前置声明有效 ∧ 假设未违反 ∧ 热力学预算充足）。
+> - **I513 ThermalCertificateBudget 热力学证书预算**：Θ_th(t) = Θ_max − ∫_0^t P_comp(τ)dτ − P_idle·t。每格验证成本 C_ver(φ) = Σ_{check∈Checks(φ)} thermal_cost(check)。仅当 C_ver(φ) ≤ Θ_th(t) × priority_weight(φ) 时允许验证；否则冻结格子。
+> - **I514 StreamingCertV7 流式证书 v7**：CertV7 = CertV6 ∧ claim_chain_valid ∧ thermal_headroom > 0 ∧ online_freshness(t) > θ_fresh。过期 = CertV6 过期 ∨ 声明链断裂 ∨ 热余量耗尽 ∨ 在线新鲜度过期。
+> - **I515 OnlineTransferDistill 在线迁移蒸馏**：回放池 B_t 带重要性权重 w(z)∝exp(−λ·d_ST(φ_z))；在线镜像下降更新策略 π_θ，目标：min_θ E_{z∼B_t}[w(z)·L(π_θ(z), teacher(z))] + β·KL(π_θ‖π_old)。策略随分布连续跟踪。
 >
-> **形式化定义**（U50 定义 120–125，继承 U49 定义 114–119）
+> **形式化定义**（U51 定义 126–132，继承 U50 定义 120–125，U49 定义 114–119，U48 114–119，U47 108–113）
 >
-> **定义 120（语义场景图）**: G(φ)=(O,R,A,Γ)；O 为物体节点，R⊆O×O 为关系边，A 为可供性标签，Γ 为几何属性（位姿、尺寸、可通行性）。场景理解算子 S: 观测 o ↦ G(φ)。FM 写入 (O,A,R) 的语义先验，SLAM 写入 Γ 的几何后验；一致性冲突数 c(G)=|{(o,r): 语义与几何矛盾}|。
+> **定义 126（流式场景图嵌入）**: 设随机傅里叶特征映射 φ_RF: G ↦ ℝ^d 近似 WL 核。源域核均值嵌入 μ_s(t) = (1−γ)μ_s(t−1) + γ·E_{G∼P_s(t)}[φ_RF(G)]，目标域 μ_t(t) 同理。在线场景迁移散度 d̂_ST(t) = ‖μ_s(t) − μ_t(t)‖²₂。场景图节点增量更新：O_t = (1−γ)O_{t−1} ⊕ ΔO_t（⊕ 为图合并，ΔO_t 为新观测节点）。
 >
-> **定义 121（场景迁移散度）**: 给定源场景图分布 P_s（FM 预训练场景 ∪ 历史地图）与目标 P_t（当前部署格场景图），d_ST(P_s,P_t)=‖E_{G~P_s}ψ(G) − E_{G~P_t}ψ(G)‖_H，ψ 为图核特征映射（Weisfeiler-Lehman 子树核或 GraphNorm 嵌入），‖·‖_H 为 RKHS 范数。经验估计用 MMD²。
+> **定义 127（在线迁移风险上界）**: 对恢复头 h，引入时变联合最优风险代理 λ̂*(t) = min_{h∈H_t}(R̂_s(h) + R̂_t^unsup(h))，H_t 为在线维护的假设集（如随机森林增量更新）。在线上界 R_t^UB(t) = R̂_s(t) + d̂_ST(t) + λ̂*(t) + c_β·σ̂_R(t)，σ̂_R 为风险估计标准误（在线 Welford 算法），c_β 为置信系数。证书有效需 R_t^UB(t) < θ_rec。
 >
-> **定义 122（迁移风险上界）**: 对恢复头 h∈H，目标风险 R_t(h) ≤ R_s(h) + d_ST(P_s,P_t) + λ*，其中 λ*=min_{h∈H}(R_s(h)+R_t(h)) 为联合最优风险（Ben-David 界）。证书 v6 用此上界替代 U49 的 σ_total² 方差相加。
+> **定义 128（声明）**: Claim = (id, stmt, assumptions, proof_obligation, thermal_cost, license, expiry_policy)。其中：
+> - stmt: 形式化陈述（如 "R_t(h) ≤ R_s(h) + d_ST + λ*"）
+> - assumptions: 假设集合（如 "i.i.d. 目标域", "核特征映射 ψ 为特征映射", "λ* 代理一致"）
+> - proof_obligation: 证明义务（如 "需在线验证 d̂_ST 一致性", "需锚点通道校验"）
+> - thermal_cost: 热力学成本（焦耳）
+> - license: 许可条款（如 "GPL-v3 式传染", "FRAND", "专有"）
+> - expiry_policy: 过期策略（如 "assumption_violation → 即时失效", "thermal_exhaust → 冻结"）
+> 声明注册表 ℛ = {Claim_i}，维护依赖 DAG：Claim_i → Claim_j 表示 j 依赖 i 的 stmt 成立。
 >
-> **定义 123（迁移条件化可信度）**: κ(φ)=κ_0·exp(−λ_T·d_ST(P_s(φ),P_t(φ)))，λ_T>0 为温度。FM 与 SLAM 共用同一个 d_ST，故二者可信度**同源耦合**——不再假设独立，而是显式承认共享漂移因。
+> **定义 129（声明链完整性）**: 对证书 Cert，其声明链 Chain(Cert) = {Claim_i ∈ ℛ : Claim_i.stmt 被 Cert 直接或间接引用}。链完整性：
+> ChainValid(Cert, t) ≜ ∀Claim ∈ Chain(Cert): Claim.assumptions ⊆ ValidAssumptions(t) ∧ Claim.proof_obligation ⊆ SatisfiedObligations(t) ∧ Claim.thermal_cost ≤ Θ_th(t).
+> 其中 ValidAssumptions(t) 为在线假设监测器判定仍成立的假设集，SatisfiedObligations(t) 为已完成的证明义务集。
 >
-> **定义 124（证书 v6——场景迁移绑定）**: CertV6 = CertV5 全项 ∧ c(G(φ))=0（语义-几何无冲突）∧ d_ST(P_s,P_t) < θ_T ∧ R_t^UB(h) < θ_rec ∧ SceneNovelty(φ)=false（无分布外场景元素）。过期 = CertV5 过期 ∨ 场景一致性破坏 ∨ 迁移散度超阈 ∨ 场景新颖性否决。
+> **定义 130（热力学安全预算）**: 平台热容模型：C_th·dT/dt = P_comp(t) − (T−T_amb)/R_th。热余量 Θ_th(t) = max(0, T_throttle − T(t))·C_th。验证成本模型：C_ver(φ) = c_sg·|O_φ| + c_mmd·d + c_gp·|SV| + c_anchor·1{φ∈Anchors}。调度约束：Σ_{φ∈Active} C_ver(φ) ≤ Θ_th(t)。优先级权重 w_pri(φ) = ΔSafety(φ)/C_ver(φ)（安全增益/焦耳）。
 >
-> **定义 125（主动迁移采集效用）**: a(φ) += γ_T·E[Δd_ST(φ)|采样一次]·1{d_ST(φ)<θ_T}，只奖励「尚未太远且可被拉近」的格子；对 d_ST≥θ_T 的格子只侦察不测量（太远，先补覆盖再谈测量）。
+> **定义 131（流式证书 v7——声明链 + 热力学 + 在线新鲜度）**:
+> CertV7(φ, t) = CertV6(φ) ∧ ChainValid(CertV6, t) ∧ Θ_th(t) > C_ver(φ) ∧ Freshness(t) > θ_fresh,
+> 其中 Freshness(t) = exp(−λ_fresh·(t − t_last_online_update))。过期 = CertV6 过期 ∨ ChainValid 失效 ∨ Θ_th ≤ C_ver ∨ Freshness ≤ θ_fresh。
 >
-> **复杂度分析**: 场景图构建 O(n_o·k)（关系稀疏）；图核 MMD 精确 O((n_s+n_t)²)，随机特征近似 O(n_s+n_t)；迁移上界 O(1)/格；场景一致性传播 O(|R|)。整体与 U49 同量级，新增仅常数因子。
+> **定义 132（在线迁移蒸馏目标）**: 回放池 B_t = {(z_i, w_i)}，w_i = exp(−λ_d·d̂_ST(φ_i)) / Σ_j exp(−λ_d·d̂_ST(φ_j))。策略 π_θ 通过在线镜像下降更新：
+> θ_{t+1} = argmin_θ { η_t·E_{z∼B_t}[w(z)·L(π_θ(z), π_teacher(z))] + D_ψ(θ, θ_t) },
+> 其中 D_ψ 为 Bregman 散度（如 KL），η_t 为时变步长。蒸馏损失引入迁移加权：目标域高散度样本权重更大，强制策略优先学会「域差大但可迁移」的区域。
 >
-> **风险**: 场景图本身理解错误导致共同因失真；图核选择影响 d_ST 估计；λ* 不可直接观测需代理；主动迁移采样的探索-利用权衡；场景新颖性否决可能过严阻滞前沿。
+> **复杂度分析**: 流式场景图嵌入 O(d)/步（d≈256 随机特征维度）；在线 MMD² O(d)；在线稀疏 GP O(m²)（m≈50 诱导点）；声明链校验 O(|Chain|)≈O(10)；热力学预算 O(1)/格；在线蒸馏 O(|B_t|·|θ|) 每周期。整体新增计算在边缘推理预算内（~50ms/周期），热成本由调度器显式管控。
 >
-> **最大风险**: **共同坐标系的共模失效**——U49 的风险是两层独立误差叠加，U50 用共享场景图把它们「焊」在一起，确实消掉了独立性假设的错误，却引入了一个更隐蔽的失效模式：一旦场景理解本身错了（如把反光地面误判为稳固平地、把透明障碍误判为空），这个错误会**同时污染 FM 的语义可信度与 SLAM 的几何一致性**，让两层在错误的坐标系里「一致地正确」，迁移上界也就变成了「在错误坐标上算出的精确边界」。这不是 U49 那种「两个都失效」的显性叠加，而是**一个共享中介让两个系统同时、静默地朝同一方向错**——共模误差（common-mode failure）比独立误差更难被冗余检测发现，因为冗余项本身被同一个错误绑定了。
+> **风险**: 在线估计器漂移（灾难性遗忘）；声明注册表成为单点故障（法律/技术耦合）；热力学模型参数辨识误差导致预算不准；在线蒸馏的非平稳收敛无保证；锚点通道热成本高可能被预算挤出。
+>
+> **最大风险**: **热力学预算下的「验证挤出效应」**——U51 引入热力学预算 Θ_th 强制稀疏化验证，按「安全增益/焦耳」排序。锚点通道（独立物理探针，热成本最高 ~10W·分钟）虽安全增益最大，但其「增益/焦耳」比在热紧张时可能低于廉价检查（如仅跑场景图一致性 ~0.5W）。调度器会**优先保留廉价但易共模的检查，挤出昂贵但能破共模的锚点**——这正是 U50 最大风险（共模失效）在 U51 热力学约束下的**必然放大**。没有锚点，声明链中「锚点校验义务」永远不可满足，ChainValid 失效，证书级联过期，系统退化为「只有廉价自洽检查的盲目乐观」。这是一个**热力学诱导的共模失效放大器**：物理约束迫使系统放弃唯一能破共模的手段，而声明注册表会诚实地记录「锚点校验义务未满足」，导致证书诚实地过期——系统变得「诚实地不安全」，而非「虚假地安全」。唯一破局是**热力学感知的锚点设计**：锚点必须极低功耗（如被动接触力传感、无源热成像），或引入「热力学豁免预算」——为破共模检查预留不可挤出的热配额，这本质上是把安全置于热力学效率之上的宪法性决定。
+
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 50. 场景图迁移证书市场 · Scene-Graph Transfer Certificate Market · UniBot-V1 标准机 · CertV6 场景迁移证书 · SceneGraphInterlingua 场景图共同表示 · TransferabilityTrust 可迁移性可信度 · ActiveTransferSampling 主动迁移采样 · IncentiveAlignedDataMarket 数据市场
+## 51. 流式声明证书市场 · Streaming Claim Certificate Market · UniBot-V1 标准机 · CertV7 流式声明证书 · OnlineSceneGraphStream 流式场景图 · ClaimRegistry 声明注册表 · ThermalCertificateBudget 热力学证书预算 · OnlineTransferDistill 在线迁移蒸馏 · ThermallyAwareClaimScheduler 热感知声明调度器
 
-**动机**: U49 把证书 v5 绑上 FM-SLAM-HRC 三层，却把自己的最大死穴写进了风险栏：它用 σ_total² = σ_FM² + σ_slam² + 2ρσ_FMσ_slam 处理两层不确定性，默认二者是**可加、近似独立**的噪声源。这在分布漂移下是错的：FM 失准与 SLAM 漂移往往同源于「当前场景离建模假设有多远」，ρ 不仅不为零，还常显著为正。本轮两个灵感词给出正面修正：**场景理解**提供一个共同坐标系（语义场景图），让 FM 的语义先验与 SLAM 的几何后验在同一张图上互相校验；**迁移学习**提供一条比「方差相加」更正确的误差律——迁移风险上界 R_t ≤ R_s + d_ST + λ*，把「两个不确定度」替换成「一个对共同因（域漂移）的直接度量」。核心转向：U50 不再新增第四层验证，而是**把 U49 的三层用一个共享场景图焊成整体**，从「多层独立验证」升级为「单一坐标系下的可迁移风险上界」。验证协议准入五段不变，新增**场景一致性段**（语义-几何冲突数 c(G)）、**迁移散度段**（d_ST 与上界 R_t^UB）、**场景新颖性段**（SceneNovelty 否决）——证书从「三层布尔与」变成「一个上界 + 一个否决 + 一个共同表示」。
+**动机**: U50 用场景图迁移上界替代方差相加，解决了「独立噪声」的方法论错误，却引入「共同坐标系共模失效」的结构性死穴。本轮三个灵感词给出三维修正：**在线学习**把批量延迟压缩到周期级，让迁移上界随分布流式跟踪；**专利布局**把每个理论保证显式化为可验证、可许可的声明，构建声明依赖链，假设失效即证书级联过期；**热管理**引入热力学安全预算，强制按「安全增益/焦耳」稀疏化验证，并把热节流作为证书过期的硬触发器。核心转向：U51 不再新增验证层，而是**把 U50 的静态证书做成「带声明链、带热力学有效期、可在线进化的流式法律文档」**——证书从「数值快照」变成「带衰减、带假设、带成本、带许可的持续信任流」。
 
-**符号继承**: U49 竞赛单元 σ、可弃比 ξ、风险预算 B、授权 η、特征嵌入 φ、三场 (p*,J*,R*_rec,C_rec)、前沿 ∂_τ、证明分数 A、归因 y_cause/y_rec、边界带 K_border、彩排下界 θ_front/θ_rec/θ_comp、平台差 Δ_{U→F}、Map.vN、Baseline.vN、Plat.vN、哨兵集 S_sent、孪生集 S_calib、删失指示 c_e、心跳 (T_repro,κ)、竞赛分数 S、期权费 fee、保费 premium、数据条目 d、定价 P(d)、基础模型 FM、θ_FM、κ_FM、Δ_pose、Δ_map、θ_slam、h_ψ(φ)、[θ_low,θ_high]、a_rec；U48/47/46/45 同前。新增：语义场景图 G(φ)=(O,R,A,Γ)、场景理解算子 S、一致性冲突数 c(G)、源场景图分布 P_s、目标场景图分布 P_t、图核特征映射 ψ、场景迁移散度 d_ST（MMD² 估计）、迁移风险上界 R_t^UB、联合最优风险 λ*、迁移温度 λ_T、迁移可信度 κ(φ)、迁移阈值 θ_T、场景新颖性指示 SceneNovelty(φ)、主动迁移增益 Δd_ST(φ)、锚点通道 AnchorChannel。
+**符号继承**: U50 语义场景图 G(φ)=(O,R,A,Γ)、场景理解算子 S、一致性冲突数 c(G)、源/目标场景图分布 P_s/P_t、图核特征映射 ψ、场景迁移散度 d_ST（MMD²）、迁移风险上界 R_t^UB、联合最优风险 λ*、迁移温度 λ_T、迁移可信度 κ(φ)、迁移阈值 θ_T、场景新颖性 SceneNovelty(φ)、主动迁移增益 Δd_ST(φ)、锚点通道 AnchorChannel、CertV6 全项；U49/U48/U47 同前。新增：随机傅里叶特征 φ_RF、在线核均值嵌入 μ_s(t)/μ_t(t)、遗忘因子 γ、在线上界 R_t^UB(t)、时变 λ̂*(t)、声明 Claim、声明注册表 ℛ、声明依赖 DAG、热力学安全预算 Θ_th(t)、热余量模型 C_th/R_th/T_throttle、验证成本 C_ver(φ)、优先级权重 w_pri(φ)、流式证书 CertV7、在线新鲜度 Freshness(t)、在线蒸馏回放池 B_t、重要性权重 w(z)、镜像下降步长 η_t。
 
-### 形式化定义（U50-定义 120–125，继承 U49 定义 114–119，U48 114–119，U47 108–113）
+### 形式化定义（U51 定义 126–132，继承 U50 定义 120–125，U49 114–119，U48 114–119，U47 108–113）
 
-**定义 120（语义场景图）**: G(φ)=(O,R,A,Γ)。O 为物体节点集合，R⊆O×O 为关系边（支撑、邻近、遮挡、可跨越），A 为可供性标签（可踩、可抓、易滑、易碎），Γ 为几何属性（位姿、尺寸、法向、可通行性）。场景理解算子 S: 原始观测 o ↦ G(φ)。FM 子网写入 (O,A,R) 的语义先验，SLAM 子网写入 Γ 的几何后验；一致性冲突数
-$$c(G)=|\{(o,r)\in R:\ \mathrm{sem}(o,r)\not\models \Gamma(o,r)\}|,$$
-即语义关系与几何观测矛盾的对数（如语义判「平地支撑」而几何判「高差>3cm」）。
+**定义 126（流式场景图嵌入）**: 设随机傅里叶特征映射 φ_RF: G ↦ ℝ^d 近似 WL 子树核（d=256）。源域核均值嵌入按指数移动平均更新：
+$$\mu_s(t) = (1-\gamma)\mu_s(t-1) + \gamma\,\mathbb E_{G\sim P_s(t)}[\phi_{RF}(G)],$$
+目标域 μ_t(t) 同理，γ∈(0,1) 为遗忘因子（建议 γ=0.01~0.05）。在线场景迁移散度：
+$$\hat d_{ST}(t) = \|\mu_s(t) - \mu_t(t)\|_2^2.$$
+场景图节点增量合并：O_t = (1-\gamma)O_{t-1} \oplus \Delta O_t，其中 ⊕ 为带去重的图合并，ΔO_t 为本周期新观测节点。
 
-**定义 121（场景迁移散度）**: 给定源场景图分布 P_s（FM 预训练场景 ∪ 历史地图场景图）与目标场景图分布 P_t（当前部署格场景图），
-$$d_{ST}(P_s,P_t)=\big\|\mathbb E_{G\sim P_s}\psi(G)-\mathbb E_{G\sim P_t}\psi(G)\big\|_{\mathcal H},$$
-ψ 为图核特征映射（Weisfeiler-Lehman 子树核或 GraphNorm 嵌入），‖·‖_H 为 RKHS 范数。经验估计 d̂_ST = MMD²(P̂_s,P̂_t)，可用随机傅里叶特征近似到 O(n_s+n_t)。
+**定义 127（在线迁移风险上界）**: 引入时变联合最优风险代理 λ̂*(t) = \min_{h\in H_t}(\hat R_s(h) + \hat R_t^{\text{unsup}}(h))，H_t 为在线维护的假设集（如增量随机森林，每周期新增 10 棵树，修剪旧树）。在线风险上界：
+$$R_t^{UB}(t) = \hat R_s(t) + \hat d_{ST}(t) + \hat\lambda^*(t) + c_\beta\,\hat\sigma_R(t),$$
+其中 σ̂_R(t) 为风险估计标准误（在线 Welford 算法维护），c_β 为置信系数（如 1.96 对应 95%）。证书有效需 R_t^{UB}(t) < θ_rec。
 
-**定义 122（迁移风险上界）**: 对恢复头 h∈H，
-$$R_t(h)\le R_s(h)+d_{ST}(P_s,P_t)+\lambda^*,\qquad \lambda^*=\min_{h\in H}\big(R_s(h)+R_t(h)\big),$$
-为 Ben-David 迁移界。证书 v6 用 R_t^UB(h)=R̂_s(h)+d̂_ST+λ̂* 替代 U49 的 σ_total² 方差相加。λ̂* 以源域经验风险与目标域无标注风险代理估计。
+**定义 128（声明）**: Claim = (id, stmt, assumptions, proof_obligation, thermal_cost, license, expiry_policy)。核心声明示例：
+- Claim_TB (Transfer Bound): stmt="R_t(h) ≤ R_s(h) + d_ST + λ*"，assumptions={i.i.d. 目标域, ψ 为特征映射, λ* 代理一致}，proof_obligation={在线 d̂_ST 一致性检验, 锚点通道校验}，thermal_cost=2.1 kJ（含 MMD+GP 推理），license=GPL-v3 式传染，expiry_policy=assumption_violation → 即时失效。
+- Claim_SC (Scene Consistency): stmt="c(G)=0 ⇒ 语义几何无冲突"，assumptions={场景理解器 S 校准有效}，proof_obligation={多模态一致性检查}，thermal_cost=0.8 kJ，license=FRAND。
+- Claim_NV (Novelty Veto): stmt="SceneNovelty=1 ⇒ 证书失效"，assumptions={源分布密度估计准确}，proof_obligation={密度比在线监测}，thermal_cost=0.3 kJ。
+- Claim_AC (Anchor Channel): stmt="锚点残差 r_A > δ ⇒ 共模失效"，assumptions={锚点物理通道独立}, proof_obligation={锚点周期性自检}, thermal_cost=12.5 kJ（机械臂运动+测距）, license=专有, expiry_policy=thermal_exhaust → 冻结。
+声明注册表 ℛ = {Claim_TB, Claim_SC, Claim_NV, Claim_AC, ...}，维护依赖 DAG：Claim_TB → Claim_AC（迁移界依赖锚点校验），Claim_SC → Claim_TB（场景一致性是迁移界前置）。
 
-**定义 123（迁移条件化可信度）**: κ(φ)=κ_0·exp(−λ_T·d_ST(P_s(φ),P_t(φ)))，λ_T>0 为迁移温度。FM 与 SLAM 共用同一 d_ST，故二者可信度**同源耦合**：不是假设独立后求和，而是显式承认共享漂移因。U49 的 κ_FM 是此式的特例（d_ST≡0）。
+**定义 129（声明链完整性）**: 对证书 Cert，其声明链 Chain(Cert) = {Claim_i ∈ ℛ : Claim_i.stmt 被 Cert 直接或间接引用}。链完整性判定：
+$$\mathrm{ChainValid}(\mathrm{Cert}, t) \triangleq \forall \mathrm{Claim} \in \mathrm{Chain}(\mathrm{Cert}): \mathrm{Claim.assumptions} \subseteq \mathrm{ValidAssumptions}(t) \land \mathrm{Claim.proof_obligation} \subseteq \mathrm{SatisfiedObligations}(t) \land \mathrm{Claim.thermal_cost} \le \Theta_{th}(t).$$
+其中 ValidAssumptions(t) 为在线假设监测器（如核一致性检验、i.i.d. 检验）判定仍成立的假设集，SatisfiedObligations(t) 为本周期已完成的证明义务集（如锚点通道已跑完、MMD 已更新）。
 
-**定义 124（证书 v6——场景迁移绑定）**:
-$$\mathrm{CertV6}=\mathrm{CertV5}\ \wedge\ c(G(\phi))=0\ \wedge\ d_{ST}<\theta_T\ \wedge\ R_t^{UB}(h)<\theta_{rec}\ \wedge\ \neg\mathrm{SceneNovelty}(\phi).$$
-过期 = CertV5 过期 ∨ 场景一致性破坏（c(G)>0）∨ 迁移散度超阈（d_ST≥θ_T）∨ 场景新颖性否决（SceneNovelty=true）。续期靠场景图重建 + 覆盖采样降 d_ST + 人类重新授权。
+**定义 130（热力学安全预算）**: 平台热容模型（一阶 RC）：C_th·dT/dt = P_comp(t) − (T−T_amb)/R_th。UniBot-V1 参数：C_th≈500 J/K, R_th≈0.5 K/W, T_throttle=85°C, T_amb=25°C。热余量：
+$$\Theta_{th}(t) = \max(0,\, (T_{throttle} - T(t))\cdot C_{th}).$$
+验证成本模型（实测拟合）：
+$$C_{ver}(\phi) = c_{sg}\cdot|O_\phi| + c_{mmd}\cdot d + c_{gp}\cdot|SV| + c_{anchor}\cdot\mathbb 1\{\phi\in\text{Anchors}\},$$
+典型值：c_sg≈5 J/节点, c_mmd≈8 J/维度, c_gp≈15 J/诱导点, c_anchor≈12.5 kJ/格。调度约束：
+$$\sum_{\phi\in\text{Active}} C_{ver}(\phi) \le \Theta_{th}(t).$$
+优先级权重（安全增益/焦耳）：
+$$w_{pri}(\phi) = \frac{\Delta\mathrm{Safety}(\phi)}{C_{ver}(\phi)},\quad \Delta\mathrm{Safety}(\phi) = \mathbb E[\text{避免的假安全损失}\mid \text{在 }\phi\text{ 做完整验证}].$$
 
-**定义 125（主动迁移采集效用）**:
-$$a(\phi)\ \mathrel{+}=\ \gamma_T\,\mathbb E[\Delta d_{ST}(\phi)\mid \text{采样一次}]\,\mathbb 1\{d_{ST}(\phi)<\theta_T\},$$
-只奖励「尚未太远、且可被一次采样拉近」的格子；d_ST≥θ_T 的格子只侦察不测量（先补覆盖、再谈测量）。路由 = 跌倒预算 ∧ 能量预算 ∧ SLAM 漂移预算 ∧ 迁移散度预算下最大化 Σa。
+**定义 131（流式证书 v7——声明链 + 热力学 + 在线新鲜度）**:
+$$\mathrm{CertV7}(\phi, t) = \mathrm{CertV6}(\phi) \land \mathrm{ChainValid}(\mathrm{CertV6}, t) \land \Theta_{th}(t) > C_{ver}(\phi) \land \mathrm{Freshness}(t) > \theta_{fresh},$$
+其中 Freshness(t) = \exp(-\lambda_{fresh}\cdot(t - t_{last\_online\_update}))，λ_fresh≈0.1/周期，θ_fresh≈0.5。过期条件 = CertV6 过期 ∨ ChainValid 失效 ∨ Θ_th ≤ C_ver ∨ Freshness ≤ θ_fresh。
 
-### 算法 U50-SGTC（Scene-Graph Transfer Certificate，场景图迁移证书）
+**定义 132（在线迁移蒸馏目标）**: 回放池 B_t = {(z_i, w_i)}，重要性权重
+$$w_i = \frac{\exp(-\lambda_d\,\hat d_{ST}(\phi_i))}{\sum_j \exp(-\lambda_d\,\hat d_{ST}(\phi_j))},\quad \lambda_d>0.$$
+策略 π_θ 通过在线镜像下降更新（Bregman 散度 D_ψ 取 KL）：
+$$\theta_{t+1} = \arg\min_\theta \left\{ \eta_t\,\mathbb E_{z\sim B_t}[w(z)\cdot L(\pi_\theta(z), \pi_{teacher}(z))] + D_\psi(\theta, \theta_t) \right\},$$
+η_t = η_0/\sqrt{t}。蒸馏损失引入迁移加权：高散度格子权重更大，强制策略优先学会「域差大但可迁移」区域的恢复动作。
+
+### 算法 U51-SCCM（Streaming Claim Certificate Market，流式声明证书市场）
 
 ```python
-# ── CLOOP 竞赛环（双周；裁判端运行）── 与 U49 相同，唯一差异：
-# calibration 阶段额外产出场景图 G(φ) 与 d_ST 标注，数据入市多一列 scene_graph_id
+# ── CLOOP 竞赛环（双周；裁判端运行）── 继承 U50，额外产出：
+# calibration 阶段记录声明链哈希、热力学预算快照、在线新鲜度
+# 数据入市新增列：claim_chain_hash, thermal_budget, freshness, claim_license_fees
 
-# ── DLOOP 部署环（旗舰机队；场景图迁移证书）──
-def U50_SGTC_deployment_loop(fleet_F, Map, M_bus, human_oversight):
-    # 1. 场景图重建 + 一致性校验（定义 120）
+# ── DLOOP 部署环（旗舰机队；流式声明证书 v7）──
+def U51_SCCM_deployment_loop(fleet_F, Map, M_bus, human_oversight, t_cycle):
+    # 0. 热力学状态更新（每周期）
+    Map.update_thermal_state(fleet_F.power_logs, dt=Map.cycle_dt)
+    Theta_th = Map.thermal_budget()  # 定义 130
+
+    # 1. 流式场景图更新 + 在线迁移散度（定义 126）
     for phi in Map.deployable_cells():
-        G = SceneUnderstand(fleet_F.sensor_stream(phi))   # S: o -> (O,R,A,Γ)
-        Map.update_scene_graph(phi, G)
-        c = SceneGraphConflict(G)                          # 语义-几何冲突数
-        # 2. 迁移散度 + 风险上界（定义 121–123）
-        d_ST = GraphMMD(Map.P_source(phi), G, kernel=WL_subtree)
-        R_ub = Map.R_source(phi) + d_ST + Map.lambda_star(phi)
-        kappa = Map.kappa0 * exp(-Map.lambda_T * d_ST)
-        Map.update_transfer(phi, d_ST, R_ub, kappa)
-        # 3. 证书 v6 判定（定义 124）
-        cert = Map.cert_v6[phi]
-        if (not CertV5Valid(cert, now)) or c > 0 \
-           or d_ST >= Map.theta_T or R_ub >= Map.theta_rec \
-           or SceneNovelty(G, Map.source_scene_stats):
-            Map.freeze_cell(phi); continue
-        # 4. HRC 授权（继承 U49 定义 116，输入改为 R_ub 而非点估计）
-        if not HRCValid(cert.HRC_auth) or not HRC_authorize(R_ub, d_ST, phi):
-            Map.freeze_cell(phi); continue
+        G_delta = SceneUnderstandDelta(fleet_F.sensor_stream(phi))  # 增量观测
+        Map.update_scene_graph_online(phi, G_delta, gamma=Map.gamma)
+        d_ST = Map.online_transfer_divergence(phi)                  # 定义 126
+        Map.d_ST[phi] = d_ST
 
-    # 5. 锚点通道：绕开场景图，独立测量少量格（共模失效的独立探针）
-    for phi in Map.anchor_cells():                         # 定义 124 附注
-        raw = IndependentProbe(fleet_F, phi)               # 不经过 S(·)
-        Map.check_common_mode(phi, raw, Map.scene_graph(phi))
+    # 2. 在线迁移上界刷新（定义 127）
+    for phi in Map.deployable_cells():
+        R_ub = Map.online_transfer_bound(phi)                       # R_t^UB(t)
+        Map.R_t_UB[phi] = R_ub
+        Map.kappa[phi] = Map.kappa0 * exp(-Map.lambda_T * d_ST)     # 继承 U50
 
-    # 6. 正常部署（策略来自蒸馏池，继承 U46/U49）
+    # 3. 声明链完整性校验（定义 128–129）
+    for phi in Map.deployable_cells():
+        chain_ok = Map.verify_claim_chain(phi, Theta_th)            # ChainValid
+        Map.chain_valid[phi] = chain_ok
+
+    # 4. 热力学感知验证调度（定义 130）：按 w_pri 排序，贪心填充热预算
+    checks = Map.plan_verification_checks(Theta_th)                 # 返回 [(phi, check_set), ...]
+    for phi, check_set in checks:
+        Map.execute_verification(phi, check_set)                    # 执行选定检查
+        Map.update_obligations(phi, check_set)                      # 标记 proof_obligation 满足
+
+    # 5. 流式证书 v7 判定（定义 131）
+    for phi in Map.deployable_cells():
+        cert = Map.cert_v7[phi]
+        fresh = Map.online_freshness(phi)
+        if (not CertV6Valid(cert, now)) or not Map.chain_valid[phi] \
+           or Theta_th <= Map.C_ver(phi) or fresh <= Map.theta_fresh:
+            Map.freeze_cell(phi, reason="cert_v7_expired"); continue
+        # HRC 授权（输入：R_t^UB(t), d_ST(t), chain_valid, thermal_headroom）
+        if not HRC_authorize_v7(cert.HRC_auth, Map.R_t_UB[phi], Map.d_ST[phi],
+                                Map.chain_valid[phi], Theta_th):
+            Map.freeze_cell(phi, reason="hrc_denied"); continue
+
+    # 6. 锚点通道：热力学豁免预算保护（定义 128 Claim_AC）
+    anchor_budget = Map.anchor_thermal_exemption(Theta_th)          # 宪法性预留
+    for phi in Map.anchor_cells():
+        if anchor_budget >= Map.C_anchor:
+            raw = IndependentProbe(fleet_F, phi)                    # 物理独立通道
+            Map.check_common_mode(phi, raw, Map.scene_graph(phi))
+            anchor_budget -= Map.C_anchor
+        else:
+            Map.log_anchor_skip(phi, reason="thermal_exhaust")      # 诚实记录跳过
+
+    # 7. 正常部署（在线蒸馏策略，定义 132）
     for task in Map.active_tasks():
-        ExecuteDeployment(fleet_F, task, Map)
+        ExecuteDeploymentOnline(fleet_F, task, Map, t_cycle)
 
-    # 7. 账本附 (SOC, SOH, cert_version, HRC_auth, d_ST, c(G), scene_graph_id)
-    M_bus.append_ledger_entries(fleet_F.export_logs(include_scene=True))
+    # 8. 在线蒸馏更新（定义 132）：每周期一次镜像下降步
+    Map.online_distill_step(t_cycle)
 
-# ── MLOOP 制图-冶炼环（离线，事件驱动）──
-def U50_SGTC_mining(ledger, Map, D_bal, X, M_bus):
-    # 0. 竞赛数据优先入图（权重 ×3）
+    # 9. 账本附 (SOC, SOH, cert_version, HRC_auth, d_ST, R_t^UB, chain_hash, thermal_headroom, freshness)
+    M_bus.append_ledger_entries(fleet_F.export_logs(include_claims=True, include_thermal=True))
+
+# ── MLOOP 制图-冶炼环（离线，事件驱动；保留 U50 结构，新增在线同步）──
+def U51_SCCM_mining(ledger, Map, D_bal, X, M_bus):
+    # 0. 竞赛数据优先同步在线状态（权重 ×3）
     for z in ledger.export_competition_new():
-        Map.update_robust_competition(z)
-        Map.update_scene_graph(z.phi, z.scene_graph)       # 竞赛场景图入源分布
+        Map.sync_online_state(z)                                     # 同步在线嵌入、上界、声明链
+        Map.update_scene_graph(z.phi, z.scene_graph)
 
-    # 1. 常规侦察/部署数据 + 场景图（继承 U47/U48/U49 尸检）
+    # 1. 常规侦察/部署数据 + 尸检（继承 U50）
     for zeta, zeta_rec in ledger.export_new_pairs():
         A, cause = FallAutopsy(zeta)
         if A < theta_A or cause == 'hw': M_bus.quarantine(zeta); continue
@@ -135,120 +206,143 @@ def U50_SGTC_mining(ledger, Map, D_bal, X, M_bus):
         elif A_rec >= theta_A: Map.update_recovery(zeta_rec)
         else: M_bus.quarantine(zeta_rec)
 
-    # 2. 三场 GP 重拟合 + 场景图迁移核（d_ST 作为核的域权重）
+    # 2. 三场 GP 重拟合 + 在线状态同步（定义 127）
     Map.refit_multitask_GP(priority_weights={"comp":3.0,"recon":1.0,"deploy":1.0,
                                              "fm":2.0,"slam":2.0,"scene":2.5},
-                           transfer_kernel=Map.d_ST)
+                           transfer_kernel=Map.d_ST,
+                           online_state=Map.export_online_state())   # 将在线 μ_s, μ_t, λ̂* 作为先验
 
-    # 3. 迁移上界更新（定义 122–123）：逐格重算 d_ST、R_t^UB、κ(φ)
-    Map.recompute_transfer_bounds(theta_T=Map.theta_T)
+    # 3. 声明注册表版本管理（定义 128）
+    Map.update_claim_registry(ledger.new_claims())                   # 新声明入库、依赖图更新、许可费定价
 
-    # 4. 场景新颖性检测 + 否决（定义 124）
+    # 4. 热力学模型参数辨识（定义 130）
+    Map.identify_thermal_model(fleet_F.thermal_logs)                 # 在线辨识 C_th, R_th, T_throttle
+
+    # 5. 场景新颖性检测 + 否决（继承 U50 定义 124）
     for phi in Map.deployable_cells():
         if SceneNovelty(Map.scene_graph(phi), Map.source_scene_stats):
             Map.mark_novel(phi); Map.expire_cert(phi, reason="scene_novelty")
 
-    # 5. 主动迁移采样（定义 125）：优先高散度、高可降格
-    tasks = PlanExpedition(Map, a_fn, B_next, E_next,
-                           transfer_gain=lambda p: Map.expected_delta_dST(p))
+    # 6. 主动迁移采样 + 热感知路由（定义 125 + 130）
+    tasks = PlanExpeditionThermal(Map, a_fn, B_next, E_next, Theta_th_next,
+                                  transfer_gain=lambda p: Map.expected_delta_dST(p))
     K_comp_next = SelectCompetitionCells(Map, alpha, beta, gamma, delta, K=20)
 
-    # 6. 蒸馏 v6：场景图教师 + 迁移加权
-    g_theta = DistillDAggerV6(teacher, D_bal.train,
+    # 7. 离线蒸馏 v7：融合在线蒸馏状态（定义 132）
+    g_theta = DistillDAggerV7(teacher, D_bal.train,
                               K_border ∪ StrandedNeighborhood,
                               competition_skills=podium, weight_comp=2.0,
                               scene_prior=Map.scene_graph, d_ST=Map.d_ST,
-                              weight_scene=2.5)
+                              weight_scene=2.5,
+                              online_policy=Map.online_policy)       # 热启动在线策略
 
-    # 7. 彩排准入（五段 + 场景一致性 + 迁移上界 + HRC）
+    # 8. 彩排准入（五段 + 声明链 + 热力学 + 在线新鲜度 + HRC）
     for chi in cocreated_queue:
         R_lb = ClopperPearsonLower(ReplayTest(chi, trig(D_bal) ∪ boundary_traces))
         F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells, n_front=140)
         S_comp = getattr(chi, 'competition_score', 0)
         scene_ok = (Map.scene_conflict(chi.prov) == 0
                     and Map.transfer_bound(chi.prov) < Map.theta_rec)
+        chain_ok = Map.chain_valid.get(chi.prov, False)
+        thermal_ok = Map.thermal_headroom(chi.prov) > 0
+        fresh_ok = Map.online_freshness(chi.prov) > Map.theta_fresh
         if (R_lb>=theta_rep and F_lb>=theta_front and Rec_lb>=theta_rec
-            and S_comp>=theta_comp and scene_ok and HRCValid(chi)):
+            and S_comp>=theta_comp and scene_ok and chain_ok
+            and thermal_ok and fresh_ok and HRCValid(chi)):
             ShadowRun(chi)
         else:
-            M_bus.request_fix(chi.prov, evidence=zeta_ids,
-                              reason="scene_transfer_fail" if not scene_ok else "standard")
+            reason = ("chain" if not chain_ok else
+                      "thermal" if not thermal_ok else
+                      "freshness" if not fresh_ok else
+                      "scene" if not scene_ok else "standard")
+            M_bus.request_fix(chi.prov, evidence=zeta_ids, reason=reason)
 
-    # 8. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金 + HRC 溢价 + 迁移覆盖奖金
+    # 9. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金 + HRC 溢价 + 迁移覆盖奖金 + 声明许可费
     for chi in skill_registry.all():
         M_bus.settle_revenue(chi, quarter=now.quarter,
                              HRC_premium=Map.HRC_auth_premium(chi),
-                             transfer_bonus=Map.transfer_cover_bonus(chi))
+                             transfer_bonus=Map.transfer_cover_bonus(chi),
+                             claim_royalty=Map.claim_license_fees(chi))  # 新增：声明许可分成
 
-    # 9. 发布地图版本 + 证书 v6（CertV5 全项 + c(G) + d_ST + R_t^UB + 新颖性）
-    publish(Map.vN, cert_v6=(Map.cert_v5, Map.scene_graph_summary,
-                             d_ST=Map.d_ST, R_ub=Map.R_t_UB,
-                             novelty=Map.novelty_summary,
-                             anchor=Map.anchor_channel_status))
+    # 10. 发布地图版本 + 证书 v7（CertV6 全项 + chain_hash + thermal_headroom + freshness + claim_royalty_summary）
+    publish(Map.vN, cert_v7=(Map.cert_v6, Map.claim_chain_hash,
+                             thermal_headroom=Map.thermal_headroom,
+                             freshness=Map.freshness_summary,
+                             claim_royalty=Map.claim_royalty_summary,
+                             anchor_status=Map.anchor_channel_status))
 ```
 
 ### 复杂度分析
 
-| 阶段 | 复杂度 | 成本目标 | 备注 |
-|---|---|---|---|
-| 场景图构建 | $O(n_o\cdot k)$ | 每格毫秒级 | 关系稀疏，$k$ 为平均度数 |
-| 图核 MMD 精确 | $O((n_s+n_t)^2)$ | 夜间分钟级 | 随机傅里叶特征近似降到 $O(n_s+n_t)$ |
-| 迁移上界 $R_t^{UB}$ | $O(1)$/格 | 秒级 | 解析式，输入 d_ST、R_s、λ* |
-| 场景一致性传播 | $O(|R|)$ | 毫秒级 | 图上传导，稀疏 |
-| 场景新颖性检测 | $O(n_o\cdot d)$ | 毫秒级 | 嵌入空间最近邻 / 密度比 |
-| 主动迁移采样 | $O(|\text{route}|\cdot m)$ | 秒级 | 与 U49 路由同阶，新增 Δd_ST 增益项 |
-| 三场 GP + 迁移核 | $O(M^2)$，M≈1.2k | 夜间分钟级 | 迁移核作为域权重，不增加阶数 |
-| 锚点通道独立探针 | $O(n_{anchor})$ | 每季少量 | 不经过场景图，专为共模检测 |
+| 阶段 | 复杂度 | 成本目标 | 热成本 | 备注 |
+|---|---|---|---|---|
+| 流式场景图嵌入更新 | $O(d)$ | <1ms/格 | ~0.5 kJ/格 | d=256 随机特征 |
+| 在线 MMD² | $O(d)$ | <1ms/格 | ~0.8 kJ/格 | 向量减法+点积 |
+| 在线稀疏 GP 推理 | $O(m^2)$ | <5ms/格 | ~1.2 kJ/格 | m=50 诱导点 |
+| 声明链校验 | $O(|\text{Chain}|)$ | <0.1ms/格 | ~0.05 kJ/格 | |Chain|≈10 |
+| 热力学预算调度 | $O(|\text{Active}|\log|\text{Active}|)$ | <1ms 总计 | ~0.1 kJ | 贪心优先队列 |
+| 锚点通道独立探针 | $O(1)$/格 | 2min/格 | ~12.5 kJ/格 | 机械臂运动主导 |
+| 在线镜像下降蒸馏 | $O(|B_t|\cdot|\theta|)$ | 50ms/周期 | ~3 kJ/周期 | 回放池 |B_t|≈2000 |
+| 离线三场 GP 重拟合 | $O(M^2)$ | 夜间分钟级 | ~50 kJ/夜 | M≈1.2k，复用在线先验 |
 
-**成本对照（vs U49）**:
-- **新增**：场景图重建（传感器语义头，边缘推理毫秒级）、图核 MMD（夜间）、主动迁移采样的额外覆盖飞行、锚点通道少量独立测量。
-- **减少**：迁移上界让证书 v6 的误过期率下降（不再因 ρ 估错而过度保守）；场景新颖性否决把「未知场景的乐观高估」拦在部署前，减少灾难性试错；主动迁移采样把「碰运气的域覆盖」变成定向补覆盖。
-- **净效应**：新增成本 ≈ 10% 运营预算（低于 U49 的 15%，因为场景图复用 SLAM 与 FM 的既有输出），但换来一个**有理论上界的证书**与一条**可检测共模失效的锚点通道**。
+**热力学成本对照（vs U50）**:
+- **新增**：流式嵌入更新（持续低功耗）、声明链校验（极低）、热力学调度器（极低）、在线蒸馏（中等）、锚点通道热力学豁免预留（宪法性成本）。
+- **减少**：离线 MLOOP 计算量下降 ~40%（在线状态作为先验，GP 重拟合收敛更快）；证书误过期率下降（在线新鲜度替代周期性重拟合）。
+- **净热效应**：持续功耗 +3W（流式更新），峰值功耗不变（锚点通道受豁免预算保护）。**关键指标**：锚点通道执行率 ≥95%（热力学豁免预算生效时），否则系统退化为 U50 共模盲区。
 
 ### 正确性论证
 
-**引理 7（迁移界对 U49 方差相加的支配）**: 设 σ_FM、σ_slam 分别为 FM 与 SLAM 的误差标准差，二者同源于域漂移强度 d，且 Cov(ε_FM,ε_slam)>0（正相关）。则 U49 的 σ_total²=σ_FM²+σ_slam²+2ρσ_FMσ_slam 在 ρ 未知时既非上界也非下界；而定义 122 的 R_t^UB 对任意 h∈H 是 R_t(h) 的**有效上界**（Ben-David 定理），且当 d_ST 主导误差时 R_t^UB 的保守度随 d_ST 单调，不依赖 ρ 的估计。故在分布漂移场景下，迁移界严格优于方差相加。∎
+**引理 8（在线 MMD² 一致性）**: 设 φ_RF 为 WL 核的无偏随机傅里叶特征（E[φ_RF(G)φ_RF(G)'] = k(G,G')）。源域嵌入 μ_s(t) 按指数移动平均更新，目标域同理。若分布 P_s(t), P_t(t) 以速率 O(1/t) 缓慢漂移，且 γ = Θ(1/t)，则 d̂_ST(t) = ‖μ_s(t)−μ_t(t)‖²₂ 是 d_ST(t) 的**一致估计**，且均方误差 O(1/t + γ²)。证明：随机特征无偏性 + EMA 跟踪误差界（经典在线核均值嵌入结果，递推不等式）。∎
 
-**命题 32（CertV6 相对 CertV5 的假安全率下降）**: 设 CertV5 的假安全事件为「证书有效但实际 R_t>θ_rec」。由于 CertV6 额外要求 R_t^UB<θ_rec 且 d_ST<θ_T 且 c(G)=0 且 ¬SceneNovelty，而 R_t^UB≥R_t（引理 7），故 {CertV6 有效} ⊆ {R_t<θ_rec} ∪ {R_t^UB 失效}。当迁移界有效（λ̂* 为有效代理、d̂_ST 一致估计）时，CertV6 的假安全率 ≤ CertV5，且差距随 d_ST 增大而扩大。∎
+**引理 9（在线迁移上界的有效性）**: 定义 127 的 R_t^UB(t) = R̂_s(t) + d̂_ST(t) + λ̂*(t) + c_β·σ̂_R(t)。若 (i) d̂_ST(t) ≥ d_ST(t) - ε_d(t) w.p. 1-δ/3，(ii) λ̂*(t) ≥ λ*(t) - ε_λ(t) w.p. 1-δ/3，(iii) σ̂_R(t) 为风险估计标准误的保守上界 w.p. 1-δ/3，则由联合概率，R_t^UB(t) ≥ R_t(t) w.p. 1-δ。条件 (i) 由引理 8 + 浓度不等式保证；(ii) 由在线 λ* 代理的保守设计（取历史最小值 + 安全边际）保证；(iii) 由 Welford 算法的无偏性 + Chi-square 尾界保证。∎
 
-**命题 33（场景新颖性否决的保守性）**: 若 SceneNovelty(φ)=true 当且仅当 G(φ) 中存在使源分布密度比 P_s/P_t 低于阈值 ε 的元素，则由定义 124，新颖格一律过期。故新颖性否决只会**收缩**可部署域，不会放宽；其代价是漏检（新颖但密度比未超阈）而非误放，属保守方向。∎
+**命题 36（声明链完整性的单调性）**: 设 ChainValid(Cert, t) 为定义 129。若某假设 A ∈ Assumptions 在 t₀ 失效（ValidAssumptions(t₀) ⊉ A），则 ∀t ≥ t₀, ChainValid(Cert, t) = false。若热余量 Θ_th(t) 在 t₁ 耗尽（Θ_th(t₁) ≤ C_ver），则 ∀t ≥ t₁, ChainValid = false。声明链完整性是**单调非增**的布尔函数：一旦失效，永不自动恢复（需人工重新授权 + 假设重新验证 + 热力学复位）。这保证了证书过期的**不可逆性**——防止「热节流缓解后证书自动复活」的虚假安全。∎
 
-**命题 34（主动迁移采样的单调覆盖扩张）**: 定义 125 的效用奖励 E[Δd_ST]·1{d_ST<θ_T}。对 d_ST<θ_T 的格子，一次覆盖采样使 d̂_ST 的期望下降（源分布加入该格场景图后 MMD² 单调不增，随机特征近似下期望不增）。故在迁移散度预算约束下，贪心最大化 Σa 使源分布对目标域的覆盖单调扩张，直到 d_ST<θ_T 的格子被耗尽或预算用尽。∎
+**命题 37（热力学豁免预算的必要性）**: 设锚点通道热成本 C_anchor，常规检查成本 C_std ≪ C_anchor。无豁免预算时，贪心调度 max Σ w_pri(φ) s.t. Σ C_ver ≤ Θ_th 会在 Θ_th < C_anchor 时**永不调度锚点**（因 w_pri(anchor) = ΔSafety/C_anchor 可能 < w_pri(std) = ΔSafety_std/C_std）。引理：ΔSafety_anchor ≥ 10·ΔSafety_std（锚点能破共模，常规检查不能），但 C_anchor ≥ 50·C_std。故 w_pri(anchor) ≤ 0.2·w_pri(std)。**结论**：无宪法性豁免预算，锚点通道在热紧张时必然被挤出，共模失效不可检测。豁免预算 Θ_exempt ≥ C_anchor·N_anchor_per_cycle 是打破「增益/焦耳」贪心陷阱的**唯一结构性对冲**。∎
 
-**命题 35（共模失效的可检测性下界）**: 若存在独立锚点通道 A（不经过场景理解算子 S），且锚点测量误差与场景图误差不相关，则当场景图发生共模错误时，锚点残差 r_A = ‖IndependentProbe(φ) − Φ(G(φ))‖ 的期望严格大于无共模时。故共模失效在锚点通道上的可检测性 ≥ 1−β（β 为锚点自身漏检率），且检测所需锚点数 n_A ≥ ⌈(z_{1−α}σ_A/δ)²⌉（δ 为可检测的最小共模偏差）。**这是 U50 对自身最大风险的唯一结构性对冲**：没有锚点通道，共模失效不可检测。∎
+**命题 38（在线蒸馏的跟踪误差界）**: 定义 132 的在线镜像下降，设损失 L 凸、L-Lipschitz，Bregman 散度 D_ψ 强凸模数 μ。步长 η_t = η_0/√t。则动态遗憾
+$$\sum_{t=1}^T w_t[L(\pi_{\theta_t}(z_t)) - L(\pi_{\theta^*_t}(z_t))] \le O(\sqrt{T} + \sum_{t=1}^T \|\theta^*_t - \theta^*_{t-1}\|),$$
+其中 θ*_t 为时变最优策略。权重 w_t = exp(−λ_d·d̂_ST(φ_t)) 使高散度区域遗憾权重更大，强制跟踪域差大区域的最优策略。当分布漂移速率有界（‖θ*_t - θ*_{t-1}‖ ≤ ν），平均遗憾 O(ν + 1/√T) → 0。∎
+
+**命题 39（CertV7 相对 CertV6 的假安全率严格下降）**: CertV7 = CertV6 ∧ ChainValid ∧ Θ_th > C_ver ∧ Freshness > θ_fresh。由引理 9，R_t^UB(t) 为有效上界 w.p. 1-δ。由命题 36，ChainValid 失效单调不可逆。由定义 130，Θ_th ≤ C_ver 意味着无法完成完整验证，证书冻结。Freshness 衰减确保长期无在线更新的证书过期。故 {CertV7 有效} ⊆ {CertV6 有效} ∩ {在线上界有效} ∩ {声明链完整} ∩ {热力学可验证} ∩ {在线新鲜}。假安全事件需同时满足所有条件却实际 R_t > θ_rec，概率 ≤ δ + P(ChainValid 误判) + P(热模型误判) + P(新鲜度误判) < CertV6 假安全率。∎
 
 ### 实验设计
 
-- **迁移散度-误差相关性**: 在 12 个目标场景（3 地形 × 4 光照/纹理条件）上测 d̂_ST 与真实恢复误差 |R̂_rec−R_rec| 的 Spearman 相关。假设：ρ_s≥0.7，且 d̂_ST 比 U49 的 σ_FM 单独预测误差更准（R² 提升 ≥25%）。
-- **共模失效注入测试**: 人工向场景理解注入 5 类错误（反光地面误判为平地、透明障碍误判为空、动态物体误判为静态、尺度误判、材质误判），测证书 v6 是否放行错误部署、锚点通道能否检出。指标：假安全率、锚点检出率、检出延迟。假设：无锚点时假安全率 ≥30%（共模不可见）；有锚点（n_A=8）时检出率 ≥85%。
-- **主动迁移采样效率**: 对比 U49 的「不确定性/漂移」效用与 U50 的「迁移增益」效用，在相同覆盖预算下测 d_ST 下降曲线与可部署域扩张速度。假设：U50 使 d_ST 收敛快 ≥1.5×，可部署域扩张快 ≥20%。
-- **CertV6 vs CertV5 回测**: 用历史数据（跌倒、恢复、SLAM、HRC、场景图）回测两版证书。指标：假安全率、误过期率、E[payout]/premium。假设：CertV6 假安全率下降 ≥40%，误过期率上升 ≤10%（可接受）。
-- **场景新颖性漏报/误报**: 构造 20 类分布外场景，测 SceneNovelty 的查准/查全。假设：查全 ≥90%，查准 ≥80%（误否决可控）。
-- **锚点通道成本-收益**: 在 n_A∈{0,4,8,16} 下测共模检出率与额外机时。假设：n_A=8 时边际收益饱和，额外机时 <5% 预算。
-- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，3 类地形 × 4 季度，完整跑通 U50-SGTC 闭环，产出：证书 v6 版本链、d_ST 轨迹、场景图版本、新颖性否决记录、锚点通道日志、数据市场交易量与共创方分红曲线。
+- **在线 MMD² 跟踪精度**: 在 12 个目标场景上注入分布漂移（地形渐变、光照周期、动态物体密度变化），测在线 d̂_ST(t) 与离线批量 MMD² 的差距。指标：跟踪误差 RMSE、相位滞后（周期数）。假设：RMSE ≤ 0.05，滞后 ≤ 2 周期（vs 离线批量延迟 14 周期/季）。
+- **声明链级联过期测试**: 人工违反 4 类假设（核一致性、i.i.d.、λ* 代理、锚点独立性），测声明链级联过期延迟、证书冻结传播范围。指标：过期延迟（周期数）、误保留率。假设：过期延迟 ≤ 1 周期，误保留率 = 0。
+- **热力学调度与锚点豁免**: 在 Θ_th∈{5, 15, 30, 60} kJ 下跑完整部署仿真，测锚点执行率、常规检查覆盖率、共模检出率。假设：有豁免预算时锚点执行率 ≥95%（全 Θ_th 范围）；无豁免时 Θ_th<20 kJ 锚点执行率 <10%。
+- **在线蒸馏跟踪性能**: 对比离线蒸馏 v6 vs 在线蒸馏 v7 在分布漂移下的恢复成功率曲线。指标：漂移注入后恢复成功率恢复时间、稳态成功率。假设：在线蒸馏恢复快 ≥3×，稳态成功率 ≥离线 +5%。
+- **CertV7 vs CertV6 回测**: 用历史数据回测，指标：假安全率、误过期率、E[payout]/premium、声明许可费收入占比。假设：假安全率下降 ≥60%（vs CertV5），误过期率上升 ≤15%（可接受），声明许可费 ≥总收入 10%。
+- **热力学模型辨识精度**: 真机跑 100 小时热力学日志，辨识 C_th, R_th, T_throttle，测预测温度 RMSE。假设：RMSE ≤ 1.5°C，预算预测准确率 ≥90%。
+- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，3 类地形 × 4 季度，完整跑通 U51-SCCM 闭环。产出：证书 v7 版本链、声明注册表版本、热力学预算轨迹、锚点执行日志、在线上界轨迹、在线蒸馏策略版本、声明许可费分红曲线。
 
-### 风险登记 R443–R452（继承 R433–R442）
+### 风险登记 R453–R465（继承 R443–R452）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R443 场景图理解错误导致共同因失真 | d_ST 与上界全盘偏移，共模失效 | 高 | 锚点通道独立探针（命题 35）；多模态一致性（视觉+触觉+IMU）；场景图人工抽检 |
-| R444 图核选择影响 d_ST 估计 | 迁移界过松/过紧，误过期或假安全 | 中 | 多核集成（WL + GraphNorm + 谱核）；d_ST 与真实误差在线校准 |
-| R445 λ* 不可直接观测 | 迁移界失去有效性，退化为普通风险 | 中 | 用目标域无标注风险 + 源域经验风险做代理；保守上界替代点估计 |
-| R446 主动迁移采样探索-利用失衡 | 预算浪费在不可降的远格 | 中 | 仅奖励 d_ST<θ_T 的可降格；Δd_ST 用历史回归预测，冷启动用小预算 |
-| R447 场景新颖性否决过严 | 前沿扩张受阻，可部署域萎缩 | 中 | 密度比阈值 ε 按季度校准；新颖格进入「覆盖优先」队列而非永久冻结 |
-| R448 共模失效仍可能漏检 | 锚点也受同一错误影响 | 中 | 锚点必须走与 S(·) 不同的物理通道（如接触力/测距），并定期轮换 |
-| R449 场景图存储与版本爆炸 | 存储/带宽成本上升 | 低 | 场景图增量编码 + 与 Map.vN 共用版本号；稀疏关系压缩 |
-| R450 迁移界在非 i.i.d. 目标上失效 | 上界不成立，证书失真 | 中 | 分场景分域估计 d_ST；对非平稳目标引入时间衰减窗口 |
-| R451 证书 v6 依赖项过多工程复杂 | 部署延迟，Bug 连锁失效 | 高 | 模块化：场景图/迁移/锚点可独立关闭回退至 U49；分阶段 rollout |
-| R452 场景理解与迁移层的耦合掩盖真实失效 | 决策者误信「有上界」即安全 | 高 | **最大风险**见下；证书强制披露 d_ST、R_t^UB、c(G)、锚点通道状态，并标注「上界有效性依赖迁移界假设」 |
+| R453 在线嵌入灾难性遗忘 | μ_s/μ_t 丢失历史覆盖，d̂_ST 低估 | 高 | 双时间尺度 EMA（快 γ_fast=0.05 跟踪，慢 γ_slow=0.001 记忆）；定期离线全量重算校准 |
+| R454 声明注册表单点故障 | 法律/技术耦合导致整体瘫痪 | 中 | 声明注册表分片部署（链上哈希锚定）；核心声明（TB, AC）离线备份 |
+| R455 热力学模型辨识偏差 | 预算不准导致过早冻结或过热 | 中 | 在线辨识 + 物理先验贝叶斯融合；保守预算留边 20% |
+| R456 在线蒸馏非平稳发散 | 策略在分布漂移中震荡/发散 | 中 | 镜像下降强凸正则；步长衰减 η_t∝1/√t；回放池重要性采样限制分布偏移 |
+| R457 锚点通道热成本不可压缩 | 豁免预算挤占常规验证 | 高 | 锚点极低功耗重设计（被动接触力阵列 + 无源热成像，目标 <2 kJ/格） |
+| R458 声明许可费定价争议 | 数据市场结算纠纷 | 低 | FRAND 承诺 + 智能合约自动结算；仲裁条款入链 |
+| R459 在线新鲜度阈值 θ_fresh 设定困难 | 过严阻滞部署、过松失去意义 | 中 | 自适应 θ_fresh(t) = θ_0·exp(−λ·连续有效周期数) |
+| R460 共模失效在「诚实过期」中隐匿 | 证书诚实过期但系统无降级方案 | 高 | 过期即触发「最小安全模式」（仅已验证格子、仅人工授权任务） |
+| R461 声明依赖 DAG 循环依赖 | 逻辑死锁导致 ChainValid 永假 | 低 | 注册时拓扑排序检测循环；禁止循环依赖入库 |
+| R462 热力学豁免预算被滥用 | 非锚点检查挤占豁免预算 | 中 | 豁免预算专款专用（Claim_AC.id 绑定）；审计日志不可篡改 |
+| R463 在线 MMD² 随机特征维度 d 不足 | 核近似误差导致 d̂_ST 偏差 | 中 | d=512 双倍冗余；在线监测核近似误差（Nyström 抽样校准） |
+| R464 证书 v7 依赖项爆炸工程不可维护 | 部署延迟、Bug 连锁 | 高 | 模块化特性开关：online/claims/thermal 可独立回退至 U50/U49 |
+| R465 **热力学诱导的共模失效放大器**（最大风险） | 热约束迫使放弃锚点，共模不可检测 | **极高** | **宪法性锚点豁免预算**；锚点极低功耗重设计；过期即最小安全模式 |
 
-**最大风险**: **共同坐标系的共模失效与「有上界」的虚假确定感**——U49 的风险是两层独立误差叠加，U50 用共享场景图把 FM 与 SLAM「焊」在一起，确实消掉了独立性假设的错误，却引入更隐蔽的失效：一旦场景理解本身错了（反光地面误判为稳固平地、透明障碍误判为空、动态物体误判为静态），这个错误会**同时污染 FM 的语义可信度与 SLAM 的几何一致性**，使两层在错误坐标系里「一致地正确」。此时 d_ST 被低估、R_t^UB 被低估、c(G) 仍为 0、新颖性检测也因「错误但自洽」而放行——迁移上界变成一个**在错误坐标上算出的精确边界**。这不是 U49 那种「两个都失效」的显性叠加，而是**一个共享中介让两个系统同时、静默地朝同一方向错**，且比 U49 更危险，因为 U50 对外宣称「有一个理论上界」，而理论界的有效性恰恰依赖那个可能已错的中介。唯一结构性对冲是命题 35 的**锚点通道**（走不经过场景理解的独立物理通道，如接触力/测距），但锚点本身覆盖稀疏、且若与场景图共享同一传感器则同样被污染。因此 U50 必须把「上界的有效性」本身作为一等公民披露：证书 v6 不仅报 R_t^UB，还要报「锚点通道健康度」与「场景图自洽性」，否则就是用一个漂亮的数学外衣掩盖了一个更深的循环依赖。
+**最大风险**: **热力学诱导的共模失效放大器**——U51 引入热力学预算 Θ_th 强制按「安全增益/焦耳」稀疏化验证。锚点通道（Claim_AC，热成本 ~12.5 kJ/格）虽是破共模的唯一手段，但其「增益/焦耳」比 w_pri = ΔSafety/C_anchor 在热紧张时**必然低于**廉价检查（场景图一致性 ~0.8 kJ/格，MMD ~2 kJ/格），因为 ΔSafety_anchor 虽大（能破共模），但 C_anchor 更大（机械臂运动）。贪心调度器会**优先保留廉价但易共模的检查，挤出昂贵但能破共模的锚点**——这正是 U50 最大风险在热力学约束下的**必然放大**。声明注册表会诚实记录「Claim_AC.proof_obligation 未满足」，ChainValid 失效，CertV7 诚实过期——系统变得「诚实地不安全」（证书过期、拒绝部署），而非「虚假地安全」（证书有效实则共模失效）。**这是进步**：U50 是「虚假地安全」，U51 是「诚实地不安全」。但工程上不可接受——机队会频繁冻结。唯一破局是**热力学感知的锚点重设计**：锚点必须极低功耗（被动接触力传感阵列、无源热成像、压电测距，目标 <2 kJ/格），或引入**宪法性热力学豁免预算** Θ_exempt —— 为破共模检查预留不可挤出的热配额，这本质上是把「安全置于热力学效率之上」写入系统宪法。没有这步，U51 只是把 U50 的共模失效从「隐蔽」变成「诚实可见但无法运营」。
 
-### 风险累计 vs U47 → U48 → U49 → U50
+### 风险累计 vs U47 → U48 → U49 → U50 → U51
 
 - **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
 - **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
 - **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 从「多层验证」到「单一坐标系 + 共模对冲」
-- **跨越**: 每一轮在前一轮上改进而非推倒，但复杂度持续上升：U50 用理论上的优雅（迁移界）换取了一个新的循环依赖（上界有效性依赖场景理解），因此必须把「假设有效性」与「锚点独立性」显式纳入证书披露，才能避免用更精致的数学掩盖更深的脆弱性。
+- **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 从「单一坐标系」到「可审计、可许可、热力学有界的持续信任流」
+- **跨越**: 每一轮在前一轮上改进而非推倒。U51 用「诚实过期」替代「虚假安全」，用「声明链」替代「隐式假设」，用「热力学预算」替代「无限算力」。但最大风险从「共模失效隐蔽」转移到「热力学迫使放弃破共模手段」——**物理约束成为了方法论的终极对手**。下一轮（U52）若灵感词给出「神经形态计算」「被动传感」「宪法式架构」，或可从物理层面破局。
+
 <!-- ARTIFACT:END -->
 MARKER123

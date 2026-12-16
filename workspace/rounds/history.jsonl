@@ -13025,3 +13025,6 @@
 {"event": "candidate", "id": "20261216-163357-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-16 16:33:57"}
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261216-143505-r1", "changed": ["idea", "artifact"], "ts": "2026-12-16 16:33:59"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-16 16:34:14"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261216-143505-r1", "changed": ["idea", "artifact"], "ts": "2026-12-16 17:01:28"}
+{"event": "candidate", "id": "20261216-173803-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-16 17:38:03"}
+{"event": "verdict", "id": "20261216-173803-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-16 17:38:26"}
