@@ -1,0 +1,617 @@
+{
+  "source": "/home/runner/work/xuen/xuen/workspace/exp/tasks_v2_all.json",
+  "date": "2026-12-16",
+  "n_tasks": 32,
+  "difficulty_counts": {
+    "Easy": 12,
+    "Hard": 8,
+    "Medium": 12
+  },
+  "score_step_count_histogram": {
+    "2": 11,
+    "3": 14,
+    "4": 5,
+    "5": 2
+  },
+  "score_weight_values": {
+    "20": 10,
+    "25": 20,
+    "30": 28,
+    "40": 14,
+    "50": 22
+  },
+  "last_step_share": {
+    "mean": 0.3984,
+    "min": 0.2,
+    "max": 0.5
+  },
+  "per_difficulty": {
+    "Easy": {
+      "n": 12,
+      "mean_n_steps": 2.833,
+      "mean_last_step_share": 0.4167
+    },
+    "Hard": {
+      "n": 8,
+      "mean_n_steps": 3.25,
+      "mean_last_step_share": 0.3625
+    },
+    "Medium": {
+      "n": 12,
+      "mean_n_steps": 2.833,
+      "mean_last_step_share": 0.4042
+    }
+  },
+  "generalization_fields": {
+    "human_1_present": 30,
+    "human_4_present": 30,
+    "unseen_object_3_present": 23,
+    "key_counts": {
+      "unseen_object_3": 23,
+      "human_1_note": 30,
+      "human_4_note": 30
+    }
+  },
+  "human_4_undo_like_keyword_screen": {
+    "count": 7,
+    "denominator_human_4_notes": 30,
+    "note": "Coarse keyword screen; not a final semantic label.",
+    "matches": [
+      {
+        "task_id": "T10",
+        "slug": "plug_charger",
+        "human_1": "抓插头前进行移动",
+        "human_4": "将插头拔起"
+      },
+      {
+        "task_id": "T11",
+        "slug": "pick_out_battery",
+        "human_1": "抓取电池之前动底座",
+        "human_4": "抓电池之后动绿色盒子"
+      },
+      {
+        "task_id": "T12",
+        "slug": "unlock",
+        "human_1": "锁向左移动",
+        "human_4": "中途把锁拿走"
+      },
+      {
+        "task_id": "T16",
+        "slug": "fold_towel",
+        "human_1": "将叠完的毛巾翻开",
+        "human_4": "将叠完的毛巾翻开"
+      },
+      {
+        "task_id": "T17",
+        "slug": "organize_stationery",
+        "human_1": "荧光笔向后",
+        "human_4": "笔盒合上之后手动打开"
+      },
+      {
+        "task_id": "T19",
+        "slug": "zip_up",
+        "human_1": "把包向左边移动",
+        "human_4": "拉上拉链之后拉开"
+      },
+      {
+        "task_id": "T27",
+        "slug": "stack_bowls_three",
+        "human_1": "把粉色碗向下移动",
+        "human_4": "叠了第二个之后拿下第二个"
+      }
+    ]
+  },
+  "episodes_listed_total": 160,
+  "tasks": [
+    {
+      "task_id": "T01",
+      "slug": "hang_the_cup",
+      "difficulty": "Easy",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "杯子向后",
+      "human_4": "杯子向右",
+      "unseen_object_3": "缺少红色杯子和塑料架子",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T02",
+      "slug": "fruit_basket_collection",
+      "difficulty": "Easy",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "水果向前",
+      "human_4": "水果向右",
+      "unseen_object_3": "缺少不同果篮",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T03",
+      "slug": "pack_the_doll",
+      "difficulty": "Easy",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "娃娃向前",
+      "human_4": "娃娃向右",
+      "unseen_object_3": "缺少绿色和紫色娃娃",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T04",
+      "slug": "sort_fruit",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "橘色盘子向左移动移动",
+      "human_4": "把梨往右移动",
+      "unseen_object_3": "缺少其他款式的盘子",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T05",
+      "slug": "disconnect_ethernet",
+      "difficulty": "Hard",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "把网线另一头也插上",
+      "human_4": "移动道具手握网口",
+      "unseen_object_3": "缺少其他颜色的短网线",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T06",
+      "slug": "color_arrangement",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "绿色积木向右移动",
+      "human_4": "红色积木向前移动",
+      "unseen_object_3": "没有其他积木 只有塑料积木",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T07",
+      "slug": "place_photo_frames",
+      "difficulty": "Medium",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "相框向上移动",
+      "human_4": "相框向上移动",
+      "unseen_object_3": "只有一种相框",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T08",
+      "slug": "organize_bookshelf",
+      "difficulty": "Easy",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "抓到书后挪动架子",
+      "human_4": "书向右",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T09",
+      "slug": "toolbox_storage",
+      "difficulty": "Hard",
+      "n_score_steps": 4,
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "last_step_share": 0.25,
+      "human_1": "胶带向后移动",
+      "human_4": "胶带向右移动",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T10",
+      "slug": "plug_charger",
+      "difficulty": "Hard",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "抓插头前进行移动",
+      "human_4": "将插头拔起",
+      "unseen_object_3": "缺少其他颜色的插排",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T11",
+      "slug": "pick_out_battery",
+      "difficulty": "Medium",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "抓取电池之前动底座",
+      "human_4": "抓电池之后动绿色盒子",
+      "unseen_object_3": "缺少黑色电池",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T12",
+      "slug": "unlock",
+      "difficulty": "Hard",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "锁向左移动",
+      "human_4": "中途把锁拿走",
+      "unseen_object_3": "缺少一把绿色锁",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T13",
+      "slug": "organize_test_cube",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "试管向右移动",
+      "human_4": "试管向左移动",
+      "unseen_object_3": "不同类型的试管",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T14",
+      "slug": "open_pill_bottle",
+      "difficulty": "Hard",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "拧开盖子之后拧动回来",
+      "human_4": "把瓶子向左移动",
+      "unseen_object_3": "缺少不同颜色的药品收纳盒",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T15",
+      "slug": "organize_tools",
+      "difficulty": "Medium",
+      "n_score_steps": 4,
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "last_step_share": 0.25,
+      "human_1": "钳子向左移动",
+      "human_4": "螺丝刀向右移动",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T16",
+      "slug": "fold_towel",
+      "difficulty": "Hard",
+      "n_score_steps": 5,
+      "weights": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "last_step_share": 0.2,
+      "human_1": "将叠完的毛巾翻开",
+      "human_4": "将叠完的毛巾翻开",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T17",
+      "slug": "organize_stationery",
+      "difficulty": "Easy",
+      "n_score_steps": 5,
+      "weights": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "last_step_share": 0.2,
+      "human_1": "荧光笔向后",
+      "human_4": "笔盒合上之后手动打开",
+      "unseen_object_3": "缺少黑色的文件盒",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T18",
+      "slug": "pack_bag",
+      "difficulty": "Medium",
+      "n_score_steps": 4,
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "last_step_share": 0.25,
+      "human_1": "把文具盒向上移动",
+      "human_4": "把书包向左移动",
+      "unseen_object_3": "缺少其他颜色的文具盒",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T19",
+      "slug": "zip_up",
+      "difficulty": "Medium",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "把包向左边移动",
+      "human_4": "拉上拉链之后拉开",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T20",
+      "slug": "paper_cup_stacking",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "把左边的纸杯向上移动",
+      "human_4": "把右上角的纸杯向右移动",
+      "unseen_object_3": "缺少不同类型纸杯",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T21",
+      "slug": "clear_plates",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "把盘子向前移动",
+      "human_4": "把架子向左边移动",
+      "unseen_object_3": "缺少不同类型的盘子",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T22",
+      "slug": "spell_robot",
+      "difficulty": "Medium",
+      "n_score_steps": 4,
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "last_step_share": 0.25,
+      "human_1": "字母上移动",
+      "human_4": "字母向左边移动",
+      "unseen_object_3": "缺少不同颜色的字母",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T23",
+      "slug": "store_racket",
+      "difficulty": "Medium",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "球拍向前移动",
+      "human_4": "球拍向左移动",
+      "unseen_object_3": "缺少不同的球拍套装",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T24",
+      "slug": "sort_food_conveyor",
+      "difficulty": "Medium",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "可乐快到了然后放回传送带起点",
+      "human_4": "薯片快到了然后放回传送带起点",
+      "unseen_object_3": "缺少不同的零食",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T25",
+      "slug": "stack_cups",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "把纸杯向左移动",
+      "human_4": "放了第一个马上放第二个挪一下底座",
+      "unseen_object_3": "缺少不同颜色的纸杯",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T26",
+      "slug": "plug_in_ethernet",
+      "difficulty": "Medium",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "把网线移开",
+      "human_4": "把插口移开",
+      "unseen_object_3": "不同的网线跟端口",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T27",
+      "slug": "stack_bowls_three",
+      "difficulty": "Easy",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "把粉色碗向下移动",
+      "human_4": "叠了第二个之后拿下第二个",
+      "unseen_object_3": "除了塑料类型",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T28",
+      "slug": "store_earphones",
+      "difficulty": "Hard",
+      "n_score_steps": 4,
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "last_step_share": 0.25,
+      "human_1": "把黄色盒子的耳机向前移动",
+      "human_4": "把红盒子的耳机向右移动",
+      "unseen_object_3": "缺少不同的收纳盒以及耳机托盘",
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T29",
+      "slug": "pack_iphone",
+      "difficulty": "Hard",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": "手机向上移动",
+      "human_4": "外壳盖移开",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T30",
+      "slug": "remove_pinned_note",
+      "difficulty": "Medium",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": "把把黄色钉子移到中间",
+      "human_4": "把绿色钉子向下移动",
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T31",
+      "slug": "pencil_case",
+      "difficulty": "Medium",
+      "n_score_steps": 3,
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "last_step_share": 0.4,
+      "human_1": null,
+      "human_4": null,
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    },
+    {
+      "task_id": "T32",
+      "slug": "syring_water",
+      "difficulty": "Medium",
+      "n_score_steps": 2,
+      "weights": [
+        50,
+        50
+      ],
+      "last_step_share": 0.5,
+      "human_1": null,
+      "human_4": null,
+      "unseen_object_3": null,
+      "n_episodes_listed": 5
+    }
+  ]
+}

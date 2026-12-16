@@ -1,0 +1,53 @@
+{
+  "source": "workspace/exp/duo_rows_cache/*.json (HF datasets-server rows, official G1_Dex1 demos)",
+  "tasks_loaded": 15,
+  "episodes_loaded": 76,
+  "frames_loaded": 37698,
+  "decomposition": {
+    "episode_len_p50": 449.0,
+    "episode_len_mean": 496.0263157894737,
+    "gripper_events_per_episode_mean": 6.671052631578948,
+    "gripper_events_per_episode_p50": 6.0,
+    "score_steps_mean_all32": 2.5625,
+    "primitive_events_per_score_step_ratio": 2.6033376123234917
+  },
+  "variance_decomposition": {
+    "r2_task_only": 0.26964701810814584,
+    "r2_phase_only": 0.6374953095125087,
+    "r2_task_plus_phase": 0.7806184338769463,
+    "r2_increment_of_phase_over_task": 0.5109714157688005,
+    "unique_phases_observed": 33
+  },
+  "retrieval": {
+    "h1_all_tasks_leave_ep_out": {
+      "queries": 3000,
+      "nmse": 0.19677596206025003,
+      "mean_baseline_nmse": 1.0217602550746194,
+      "relative_rmse_vs_mean": 0.43884536881282826
+    },
+    "h1_same_task_leave_ep_out": {
+      "queries": 2600,
+      "nmse": 0.1982749183781489,
+      "mean_baseline_nmse": 1.0040715118397183,
+      "relative_rmse_vs_mean": 0.44391146894101613
+    },
+    "h1_other_task": {
+      "queries": 3000,
+      "nmse": 0.4321135667860383,
+      "mean_baseline_nmse": 1.0217602550746194,
+      "relative_rmse_vs_mean": 0.6503160134508813
+    },
+    "h1_other_task_same_phase": {
+      "queries": 2999,
+      "nmse": 0.5162327641391854,
+      "mean_baseline_nmse": 1.0215986642423633,
+      "relative_rmse_vs_mean": 0.710857563402739
+    },
+    "h1_same_task_same_phase": {
+      "queries": 2573,
+      "nmse": 0.2560375881008196,
+      "mean_baseline_nmse": 1.0034387494133497,
+      "relative_rmse_vs_mean": 0.504610103069869
+    }
+  }
+}

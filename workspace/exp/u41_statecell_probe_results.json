@@ -1,0 +1,131 @@
+{
+  "probe": "U41 StateCell toy interleaving non-interference",
+  "date": "2026-12-16",
+  "toy_model": {
+    "N_ports": [
+      2,
+      4,
+      8
+    ],
+    "episodes_per_port": 2,
+    "steps_per_episode": 16,
+    "trials": 12,
+    "note": "Synthetic method-validation probe, not an official benchmark result."
+  },
+  "results": {
+    "N=2": {
+      "FIXED": {
+        "mean_leak_rate": 0.0,
+        "max_leak_rate": 0.0,
+        "min_leak_rate": 0.0,
+        "trials": 12
+      },
+      "B1_shared_history": {
+        "mean_leak_rate": 0.8359,
+        "max_leak_rate": 0.9844,
+        "min_leak_rate": 0.7344,
+        "trials": 12
+      },
+      "B2_global_reset": {
+        "mean_leak_rate": 0.9948,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 0.9531,
+        "trials": 12
+      },
+      "B3_shared_rng": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      },
+      "B4_stale_worker": {
+        "mean_leak_rate": 0.9688,
+        "max_leak_rate": 0.9688,
+        "min_leak_rate": 0.9688,
+        "trials": 12
+      },
+      "ALL": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      }
+    },
+    "N=4": {
+      "FIXED": {
+        "mean_leak_rate": 0.0,
+        "max_leak_rate": 0.0,
+        "min_leak_rate": 0.0,
+        "trials": 12
+      },
+      "B1_shared_history": {
+        "mean_leak_rate": 0.9551,
+        "max_leak_rate": 0.9844,
+        "min_leak_rate": 0.9062,
+        "trials": 12
+      },
+      "B2_global_reset": {
+        "mean_leak_rate": 0.998,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 0.9844,
+        "trials": 12
+      },
+      "B3_shared_rng": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      },
+      "B4_stale_worker": {
+        "mean_leak_rate": 0.9844,
+        "max_leak_rate": 0.9844,
+        "min_leak_rate": 0.9844,
+        "trials": 12
+      },
+      "ALL": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      }
+    },
+    "N=8": {
+      "FIXED": {
+        "mean_leak_rate": 0.0,
+        "max_leak_rate": 0.0,
+        "min_leak_rate": 0.0,
+        "trials": 12
+      },
+      "B1_shared_history": {
+        "mean_leak_rate": 0.9827,
+        "max_leak_rate": 0.9961,
+        "min_leak_rate": 0.9609,
+        "trials": 12
+      },
+      "B2_global_reset": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      },
+      "B3_shared_rng": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      },
+      "B4_stale_worker": {
+        "mean_leak_rate": 0.9922,
+        "max_leak_rate": 0.9922,
+        "min_leak_rate": 0.9922,
+        "trials": 12
+      },
+      "ALL": {
+        "mean_leak_rate": 1.0,
+        "max_leak_rate": 1.0,
+        "min_leak_rate": 1.0,
+        "trials": 12
+      }
+    }
+  }
+}

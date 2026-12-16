@@ -1,0 +1,295 @@
+{
+  "probe": "U41 data-mixture audit on cached official/cached assets",
+  "date": "2026-12-16",
+  "sources": {
+    "task_profile": "r16_task_profile.json (task JSON + HF episode counts, retrieved 2026-11-04)",
+    "cached_leaderboard": "r16_leaderboard_stats.json / lb_20261102.json (cached snapshot; generated_from gen_leaderboard.py; provenance must be re-verified, NOT official)",
+    "score_matrix": "u41_score_matrix_results.json (32 task JSON score_steps)",
+    "phase": "u41_skill_compose_probe_results.json (76 complete episodes, 15 tasks, 37698 frames)",
+    "decomposition": "u41_decomp_share_probe_results.json (same demo rows)"
+  },
+  "corpus": {
+    "n_tasks": 32,
+    "episodes_listed": 33276,
+    "episodes_min": 969,
+    "episodes_max": 1533,
+    "episodes_cv": 0.0892
+  },
+  "correlations": {
+    "pearson_episodes_vs_headroom_to_best": 0.0893,
+    "pearson_episodes_vs_headroom_to_100": -0.2167,
+    "note": "Near-zero => raw data volume is not aligned with score headroom."
+  },
+  "headroom": {
+    "mean_episodes_per_task": 1039.9,
+    "mean_headroom_to_best": 8.78,
+    "mean_headroom_to_100": 74.83,
+    "top5_headroom_to_best": [
+      {
+        "id": "T01",
+        "slug": "hang_the_cup",
+        "headroom": 15.48,
+        "mean": 22.95,
+        "best": 38.43
+      },
+      {
+        "id": "T07",
+        "slug": "place_photo_frames",
+        "headroom": 14.02,
+        "mean": 27.98,
+        "best": 42.0
+      },
+      {
+        "id": "T30",
+        "slug": "remove_pinned_note",
+        "headroom": 12.98,
+        "mean": 27.3,
+        "best": 40.28
+      },
+      {
+        "id": "T10",
+        "slug": "plug_charger",
+        "headroom": 12.6,
+        "mean": 25.57,
+        "best": 38.17
+      },
+      {
+        "id": "T22",
+        "slug": "spell_robot",
+        "headroom": 12.17,
+        "mean": 21.82,
+        "best": 33.99
+      }
+    ]
+  },
+  "reallocation": {
+    "budget_episodes": 33276.0,
+    "kappa": 1.0,
+    "uniform_pred_mean_step": 30.731,
+    "headroom_pred_mean_step": 30.902,
+    "predicted_gain": 0.171,
+    "top_alloc": [
+      {
+        "id": "T01",
+        "slug": "hang_the_cup",
+        "eps": 1043,
+        "alloc": 1689.1,
+        "alloc_over_eps": 1.619,
+        "headroom": 15.48
+      },
+      {
+        "id": "T07",
+        "slug": "place_photo_frames",
+        "eps": 1041,
+        "alloc": 1584.8,
+        "alloc_over_eps": 1.522,
+        "headroom": 14.02
+      },
+      {
+        "id": "T30",
+        "slug": "remove_pinned_note",
+        "eps": 1026,
+        "alloc": 1497.7,
+        "alloc_over_eps": 1.46,
+        "headroom": 12.98
+      },
+      {
+        "id": "T10",
+        "slug": "plug_charger",
+        "eps": 1022,
+        "alloc": 1465.5,
+        "alloc_over_eps": 1.434,
+        "headroom": 12.6
+      },
+      {
+        "id": "T22",
+        "slug": "spell_robot",
+        "eps": 1018,
+        "alloc": 1428.4,
+        "alloc_over_eps": 1.403,
+        "headroom": 12.17
+      },
+      {
+        "id": "T27",
+        "slug": "stack_bowls_three",
+        "eps": 979,
+        "alloc": 1411.9,
+        "alloc_over_eps": 1.442,
+        "headroom": 12.17
+      },
+      {
+        "id": "T15",
+        "slug": "organize_tools",
+        "eps": 1032,
+        "alloc": 1353.8,
+        "alloc_over_eps": 1.312,
+        "headroom": 11.26
+      },
+      {
+        "id": "T03",
+        "slug": "pack_the_doll",
+        "eps": 1060,
+        "alloc": 1324.8,
+        "alloc_over_eps": 1.25,
+        "headroom": 10.87
+      }
+    ],
+    "bottom_alloc": [
+      {
+        "id": "T25",
+        "slug": "stack_cups",
+        "eps": 1025,
+        "alloc": 551.7,
+        "alloc_over_eps": 0.538,
+        "headroom": 5.16
+      },
+      {
+        "id": "T09",
+        "slug": "toolbox_storage",
+        "eps": 1064,
+        "alloc": 475.8,
+        "alloc_over_eps": 0.447,
+        "headroom": 4.89
+      },
+      {
+        "id": "T32",
+        "slug": "syring_water",
+        "eps": 1034,
+        "alloc": 468.4,
+        "alloc_over_eps": 0.453,
+        "headroom": 4.78
+      },
+      {
+        "id": "T28",
+        "slug": "store_earphones",
+        "eps": 982,
+        "alloc": 418.7,
+        "alloc_over_eps": 0.426,
+        "headroom": 4.42
+      },
+      {
+        "id": "T02",
+        "slug": "fruit_basket_collection",
+        "eps": 1050,
+        "alloc": 417.0,
+        "alloc_over_eps": 0.397,
+        "headroom": 4.59
+      }
+    ],
+    "note": "Toy diminishing-return model; target=max of 8 cached models. Not an official benchmark result."
+  },
+  "phase_mixture": {
+    "unique_phase_pairs_observed": 33,
+    "phase_pairs_in_file": 15,
+    "listed_coverage": 97.742,
+    "variance_r2": {
+      "task_only": 0.2696,
+      "phase_only": 0.6375,
+      "task_plus_phase": 0.7806
+    },
+    "temperature": {
+      "tau=1.0": {
+        "effective_phases": 11.34,
+        "min_share": 0.02,
+        "max_share": 0.2592,
+        "max_min_ratio": 12.94,
+        "top": {
+          "REACH|REACH": 0.25923349225512066,
+          "REGROUP|REACH": 0.10774283317304742,
+          "REGROUP|REGROUP": 0.10524646518385138
+        },
+        "rare": {
+          "HOLD|REACH": 0.02003233001166336,
+          "HOLD|CARRY": 0.026866648932904996,
+          "CARRY|CARRY": 0.030017801968447548
+        }
+      },
+      "tau=0.75": {
+        "effective_phases": 12.91,
+        "min_share": 0.0285,
+        "max_share": 0.1943,
+        "max_min_ratio": 6.82,
+        "top": {
+          "REACH|REACH": 0.1943371575433584,
+          "REGROUP|REACH": 0.10059555869333289,
+          "REGROUP|REGROUP": 0.09884237047907522
+        },
+        "rare": {
+          "HOLD|REACH": 0.028483025128311874,
+          "HOLD|CARRY": 0.035497489445129,
+          "CARRY|CARRY": 0.038576398513988114
+        }
+      },
+      "tau=0.5": {
+        "effective_phases": 14.09,
+        "min_share": 0.0391,
+        "max_share": 0.1405,
+        "max_min_ratio": 3.6,
+        "top": {
+          "REACH|REACH": 0.14052115604365312,
+          "REGROUP|REACH": 0.0905921057156,
+          "REGROUP|REGROUP": 0.08953645965240291
+        },
+        "rare": {
+          "HOLD|REACH": 0.039062667040552876,
+          "HOLD|CARRY": 0.045237949243263194,
+          "CARRY|CARRY": 0.04781736086319902
+        }
+      },
+      "tau=0.25": {
+        "effective_phases": 14.78,
+        "min_share": 0.0518,
+        "max_share": 0.0983,
+        "max_min_ratio": 1.9,
+        "top": {
+          "REACH|REACH": 0.0982589464175238,
+          "REGROUP|REACH": 0.07889444462893427,
+          "REGROUP|REGROUP": 0.0784334295291809
+        },
+        "rare": {
+          "HOLD|REACH": 0.05180625417884807,
+          "HOLD|CARRY": 0.055751004993321175,
+          "CARRY|CARRY": 0.05731839849950115
+        }
+      },
+      "tau=0.0": {
+        "effective_phases": 15.0,
+        "min_share": 0.0667,
+        "max_share": 0.0667,
+        "max_min_ratio": 1.0,
+        "top": {
+          "REACH|REACH": 0.06666666666666667,
+          "REGROUP|REACH": 0.06666666666666667,
+          "REGROUP|REGROUP": 0.06666666666666667
+        },
+        "rare": {
+          "REACH|REACH": 0.06666666666666667,
+          "REGROUP|REACH": 0.06666666666666667,
+          "REGROUP|REGROUP": 0.06666666666666667
+        }
+      }
+    },
+    "note": "Phase variance share > task variance share; a task-only (episode-uniform) mixture leaves phase information on the table."
+  },
+  "boundary": {
+    "boundary_frame_fraction": 0.2815,
+    "sample_share_natural": 0.2815,
+    "sample_share_boundary_x2": 0.4393,
+    "action_mass_share_natural": 0.4237,
+    "action_mass_share_boundary_x2": 0.5953,
+    "boundary_over_interior_step_norm_p50": 2.715,
+    "note": "Boundary frames are 28.2% of frames but carry ~2.7x median action norm; x2 oversampling raises their sample share to 43.9%."
+  },
+  "last_step_share": {
+    "mean": 0.3984,
+    "min": 0.2,
+    "max": 0.5,
+    "weight_histogram": {
+      "20": 10,
+      "25": 20,
+      "30": 28,
+      "40": 14,
+      "50": 22
+    }
+  }
+}
