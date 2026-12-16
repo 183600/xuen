@@ -1,0 +1,219 @@
+{
+ "scope": {
+  "tasks": 15,
+  "episodes": 91,
+  "frames": 42800,
+  "note": "first 3000 rows/task from datasets-server (15 of 32 tasks cached)"
+ },
+ "action_lead": {
+  "arm_lag_hist": [
+   0.0,
+   0.0,
+   20.0,
+   68.0,
+   0.0,
+   0.0
+  ],
+  "mean_residual_by_lag": [
+   0.0748,
+   0.0581,
+   0.0443,
+   0.0422,
+   0.0527,
+   0.0674
+  ],
+  "frac_best_lag_3": 0.7727272727272727,
+  "frac_best_lag_in_2_3": 1.0,
+  "gripper_best_lag_hist": {
+   "1": 60,
+   "2": 7
+  },
+  "ee_lag_hist_left": [
+   0.0,
+   0.0,
+   2.0,
+   83.0,
+   3.0,
+   0.0
+  ],
+  "ee_lag_hist_right": [
+   0.0,
+   0.0,
+   5.0,
+   81.0,
+   2.0,
+   0.0
+  ]
+ },
+ "pause": {
+  "pooled_pause_frac": 0.3218176665855842,
+  "note": "dominant-arm EE speed < 0.001 m/frame (=30mm/s @30fps), ep>=60 frames"
+ },
+ "per_task": {
+  "HangCup": {
+   "median_close_frac": 0.36619718309859156,
+   "episodes_cached": 18,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 2.0,
+   "pause_frac": 0.1887447034076676,
+   "close_events_per_ep": 1.0,
+   "contact_free_speed_ratio": 1.3221793441559981,
+   "dominant_arm": "R"
+  },
+  "ArrangePlates": {
+   "median_close_frac": 0.4134948096885813,
+   "episodes_cached": 2,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.34929390594659304,
+   "close_events_per_ep": 4.5,
+   "contact_free_speed_ratio": 1.1113513256973162,
+   "dominant_arm": "R"
+  },
+  "ArrangeTestTubes": {
+   "median_close_frac": 0.4696969696969697,
+   "episodes_cached": 4,
+   "frames_cached": 3000,
+   "median_best_lag_left": 2.5,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.46324614500161265,
+   "close_events_per_ep": 2.0,
+   "contact_free_speed_ratio": 1.0469095779856348,
+   "dominant_arm": "LR"
+  },
+  "ColorArrangement": {
+   "median_close_frac": 0.6457925636007827,
+   "episodes_cached": 8,
+   "frames_cached": 3000,
+   "median_best_lag_left": 2.0,
+   "median_best_lag_right": 2.0,
+   "pause_frac": 0.22766221939092857,
+   "close_events_per_ep": 2.142857142857143,
+   "contact_free_speed_ratio": 0.8433196670822511,
+   "dominant_arm": "L"
+  },
+  "ConveyorSorting": {
+   "median_close_frac": 0.47149122807017546,
+   "episodes_cached": 7,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.2847282854192469,
+   "close_events_per_ep": 1.0,
+   "contact_free_speed_ratio": 1.9399015890080678,
+   "dominant_arm": "L"
+  },
+  "DisconnectEthernet": {
+   "median_close_frac": 0.47770700636942676,
+   "episodes_cached": 8,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.3802239244148713,
+   "close_events_per_ep": 1.875,
+   "contact_free_speed_ratio": 0.9293132441009109,
+   "dominant_arm": "R"
+  },
+  "FoldTowel": {
+   "median_close_frac": 0.4275023386342376,
+   "episodes_cached": 3,
+   "frames_cached": 3000,
+   "median_best_lag_left": 2.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.21274000968081366,
+   "close_events_per_ep": 3.0,
+   "contact_free_speed_ratio": 1.4184645853034583,
+   "dominant_arm": "R"
+  },
+  "FruitCollection": {
+   "median_close_frac": 0.7872340425531915,
+   "episodes_cached": 9,
+   "frames_cached": 3000,
+   "median_best_lag_left": 2.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.22393737541012657,
+   "close_events_per_ep": 1.0,
+   "contact_free_speed_ratio": 1.6435214538398444,
+   "dominant_arm": "R"
+  },
+  "OrganizeBookshelf": {
+   "median_close_frac": 0.45972495088408644,
+   "episodes_cached": 2,
+   "frames_cached": 800,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.3114152860959477,
+   "close_events_per_ep": 1.5,
+   "contact_free_speed_ratio": 1.7644164320033093,
+   "dominant_arm": "LR"
+  },
+  "PlugCharger": {
+   "median_close_frac": 0.4649122807017544,
+   "episodes_cached": 6,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.44471546274402024,
+   "close_events_per_ep": 1.1666666666666667,
+   "contact_free_speed_ratio": 0.8337093054467685,
+   "dominant_arm": "R"
+  },
+  "PlugInEthernet": {
+   "median_close_frac": 0.3487858719646799,
+   "episodes_cached": 4,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.48583535986747406,
+   "close_events_per_ep": 1.75,
+   "contact_free_speed_ratio": 1.1331097982003029,
+   "dominant_arm": "LR"
+  },
+  "PourOutMedicine": {
+   "median_close_frac": 0.22815533980582525,
+   "episodes_cached": 4,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.4534548281778148,
+   "close_events_per_ep": 1.75,
+   "contact_free_speed_ratio": 0.7339532758601753,
+   "dominant_arm": "LR"
+  },
+  "SyringeWaterTransfer": {
+   "median_close_frac": 0.32518939393939394,
+   "episodes_cached": 5,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.31838975468975467,
+   "close_events_per_ep": 1.2,
+   "contact_free_speed_ratio": 0.7777861999901077,
+   "dominant_arm": "LR"
+  },
+  "Unlock": {
+   "median_close_frac": 0.6880534238488785,
+   "episodes_cached": 4,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.5585713122003445,
+   "close_events_per_ep": 1.0,
+   "contact_free_speed_ratio": 1.02332918539674,
+   "dominant_arm": "R"
+  },
+  "ZipUp": {
+   "median_close_frac": 0.15824582069067064,
+   "episodes_cached": 7,
+   "frames_cached": 3000,
+   "median_best_lag_left": 3.0,
+   "median_best_lag_right": 3.0,
+   "pause_frac": 0.40050380831505333,
+   "close_events_per_ep": 1.6666666666666667,
+   "contact_free_speed_ratio": 0.49559786866181127,
+   "dominant_arm": "R"
+  }
+ }
+}
