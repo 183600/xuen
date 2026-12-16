@@ -1,0 +1,353 @@
+{
+  "source": "workspace/exp/duo_rows_cache/*.json (HF datasets-server rows, official G1_Dex1 demos)",
+  "dt_assumed": 0.03333333333333333,
+  "tasks_loaded": 15,
+  "episodes_loaded": 76,
+  "frames_loaded": 37698,
+  "retrieval": {
+    "n_queries": 2363,
+    "mean_baseline": {
+      "all": {
+        "n": 2363,
+        "nmse": 0.9778454450765276
+      },
+      "boundary": {
+        "n": 667,
+        "nmse": 1.0095377037159976
+      },
+      "interior": {
+        "n": 1696,
+        "nmse": 0.96538156741584
+      }
+    },
+    "configs": {
+      "state0": {
+        "all": {
+          "n": 2363,
+          "nmse": 0.3297808852744742,
+          "mean_baseline_nmse": 0.9778454450765276,
+          "relative_rmse_vs_mean": 0.5807345054031273
+        },
+        "boundary": {
+          "n": 667,
+          "nmse": 0.34449897877375674,
+          "mean_baseline_nmse": 1.0095377037159976,
+          "relative_rmse_vs_mean": 0.5841611865089704
+        },
+        "interior": {
+          "n": 1696,
+          "nmse": 0.3239925784560652,
+          "mean_baseline_nmse": 0.96538156741584,
+          "relative_rmse_vs_mean": 0.5793193435712087
+        },
+        "boundary_over_interior": 1.0632928087902862
+      },
+      "state3": {
+        "all": {
+          "n": 2363,
+          "nmse": 0.34340030371088437,
+          "mean_baseline_nmse": 0.9778454450765276,
+          "relative_rmse_vs_mean": 0.5926048873831686
+        },
+        "boundary": {
+          "n": 667,
+          "nmse": 0.3549138691433609,
+          "mean_baseline_nmse": 1.0095377037159976,
+          "relative_rmse_vs_mean": 0.5929256163494189
+        },
+        "interior": {
+          "n": 1696,
+          "nmse": 0.33887226824893757,
+          "mean_baseline_nmse": 0.96538156741584,
+          "relative_rmse_vs_mean": 0.5924729318594263
+        },
+        "boundary_over_interior": 1.0473381931702925
+      },
+      "state0+phasegate": {
+        "all": {
+          "n": 2363,
+          "nmse": 0.32685877129344487,
+          "mean_baseline_nmse": 0.9778454450765276,
+          "relative_rmse_vs_mean": 0.5781559019075897
+        },
+        "boundary": {
+          "n": 667,
+          "nmse": 0.34699840765246737,
+          "mean_baseline_nmse": 1.0095377037159976,
+          "relative_rmse_vs_mean": 0.5862764766811174
+        },
+        "interior": {
+          "n": 1696,
+          "nmse": 0.31893828930555096,
+          "mean_baseline_nmse": 0.96538156741584,
+          "relative_rmse_vs_mean": 0.5747828865440161
+        },
+        "boundary_over_interior": 1.0879797731655672
+      },
+      "state3+phasegate": {
+        "all": {
+          "n": 2363,
+          "nmse": 0.34009782825381163,
+          "mean_baseline_nmse": 0.9778454450765276,
+          "relative_rmse_vs_mean": 0.5897484671955603
+        },
+        "boundary": {
+          "n": 667,
+          "nmse": 0.3584893829823467,
+          "mean_baseline_nmse": 1.0095377037159976,
+          "relative_rmse_vs_mean": 0.5959047913504324
+        },
+        "interior": {
+          "n": 1696,
+          "nmse": 0.3328648288411153,
+          "mean_baseline_nmse": 0.96538156741584,
+          "relative_rmse_vs_mean": 0.5871978454807051
+        },
+        "boundary_over_interior": 1.0769818614674447
+      }
+    },
+    "note": "phasegate uses proprioceptive gripper-motion sign proxy; LOO episode; stride ~30 queries/episode; not evaluator performance."
+  },
+  "dynamics_heterogeneity": {
+    "per_task": {
+      "ArrangePlates": {
+        "vel_p99": 1.1051343753933907,
+        "acc_p99": 16.949528396129583,
+        "vel_mean": 0.14247667057741023,
+        "acc_mean": 2.1225609001424663,
+        "rows": 1735
+      },
+      "ArrangeTestTubes": {
+        "vel_p99": 1.9091929391026499,
+        "acc_p99": 17.816902220249197,
+        "vel_mean": 0.1833635260008853,
+        "acc_mean": 1.8761511822111197,
+        "rows": 2729
+      },
+      "ColorArrangement": {
+        "vel_p99": 1.883027771115303,
+        "acc_p99": 20.643945962190646,
+        "vel_mean": 0.28421745983865815,
+        "acc_mean": 3.1457447740414866,
+        "rows": 2952
+      },
+      "ConveyorSorting": {
+        "vel_p99": 1.2549310058355327,
+        "acc_p99": 17.806159721687134,
+        "vel_mean": 0.1653737398779622,
+        "acc_mean": 2.330086364206293,
+        "rows": 2852
+      },
+      "DisconnectEthernet": {
+        "vel_p99": 1.7581636369228342,
+        "acc_p99": 16.367940187454337,
+        "vel_mean": 0.2114416665280748,
+        "acc_mean": 2.091683181469048,
+        "rows": 2902
+      },
+      "FoldTowel": {
+        "vel_p99": 1.3648197770118684,
+        "acc_p99": 15.450209900736827,
+        "vel_mean": 0.21232007739553027,
+        "acc_mean": 2.4373416769758123,
+        "rows": 2393
+      },
+      "FruitCollection": {
+        "vel_p99": 1.7143834926188006,
+        "acc_p99": 25.179412007331894,
+        "vel_mean": 0.28612227572226456,
+        "acc_mean": 3.825334083097078,
+        "rows": 2793
+      },
+      "HangCup": {
+        "vel_p99": 1.5777473419904666,
+        "acc_p99": 15.274539560079578,
+        "vel_mean": 0.2232339474948427,
+        "acc_mean": 2.0619337357626595,
+        "rows": 2947
+      },
+      "OrganizeBookshelf": {
+        "vel_p99": 1.8770699948072433,
+        "acc_p99": 18.901189250405878,
+        "vel_mean": 0.27848900208882765,
+        "acc_mean": 2.6455404090857493,
+        "rows": 510
+      },
+      "PlugCharger": {
+        "vel_p99": 1.1097801991738345,
+        "acc_p99": 11.04609833657741,
+        "vel_mean": 0.1464904199246757,
+        "acc_mean": 1.458972796254606,
+        "rows": 2550
+      },
+      "PlugInEthernet": {
+        "vel_p99": 1.7413698166608809,
+        "acc_p99": 15.003057695925213,
+        "vel_mean": 0.22307421108027073,
+        "acc_mean": 1.9902477922405957,
+        "rows": 2624
+      },
+      "PourOutMedicine": {
+        "vel_p99": 1.3208055362105366,
+        "acc_p99": 16.985990345478093,
+        "vel_mean": 0.16288590295167746,
+        "acc_mean": 2.0108185664486293,
+        "rows": 2381
+      },
+      "SyringeWaterTransfer": {
+        "vel_p99": 1.7145319931209082,
+        "acc_p99": 17.722337186336432,
+        "vel_mean": 0.23411828488315584,
+        "acc_mean": 2.2766864895676657,
+        "rows": 2874
+      },
+      "Unlock": {
+        "vel_p99": 1.2270898103713974,
+        "acc_p99": 14.65171372890467,
+        "vel_mean": 0.13514282046953505,
+        "acc_mean": 1.6178026487192159,
+        "rows": 2509
+      },
+      "ZipUp": {
+        "vel_p99": 1.6907742619514428,
+        "acc_p99": 20.136852554976976,
+        "vel_mean": 0.2411091035423965,
+        "acc_mean": 2.705305670689212,
+        "rows": 2947
+      }
+    },
+    "cross_task_vel_p99": {
+      "min": 1.1051343753933907,
+      "max": 1.9091929391026499,
+      "ratio_max_min": 1.7275663318526686,
+      "cv": 0.18030016269833335
+    },
+    "cross_task_acc_p99": {
+      "min": 11.04609833657741,
+      "max": 25.179412007331894,
+      "ratio_max_min": 2.279484686819621,
+      "cv": 0.1791586040814239
+    },
+    "loo_envelope_violation": {
+      "ArrangePlates": {
+        "frac_vel_any_joint_gt_other_p99": 0.02422145328719723,
+        "frac_acc_any_joint_gt_other_p99": 0.05654933641084824
+      },
+      "ArrangeTestTubes": {
+        "frac_vel_any_joint_gt_other_p99": 0.1272927366104182,
+        "frac_acc_any_joint_gt_other_p99": 0.08409842085934631
+      },
+      "ColorArrangement": {
+        "frac_vel_any_joint_gt_other_p99": 0.18166383701188454,
+        "frac_acc_any_joint_gt_other_p99": 0.146358066712049
+      },
+      "ConveyorSorting": {
+        "frac_vel_any_joint_gt_other_p99": 0.04321855235418131,
+        "frac_acc_any_joint_gt_other_p99": 0.08309859154929577
+      },
+      "DisconnectEthernet": {
+        "frac_vel_any_joint_gt_other_p99": 0.11986183074265976,
+        "frac_acc_any_joint_gt_other_p99": 0.062326869806094184
+      },
+      "FoldTowel": {
+        "frac_vel_any_joint_gt_other_p99": 0.04767879548306148,
+        "frac_acc_any_joint_gt_other_p99": 0.053160318124738384
+      },
+      "FruitCollection": {
+        "frac_vel_any_joint_gt_other_p99": 0.15906642728904846,
+        "frac_acc_any_joint_gt_other_p99": 0.2113791861721282
+      },
+      "HangCup": {
+        "frac_vel_any_joint_gt_other_p99": 0.10784982935153584,
+        "frac_acc_any_joint_gt_other_p99": 0.07037418468932372
+      },
+      "OrganizeBookshelf": {
+        "frac_vel_any_joint_gt_other_p99": 0.15717092337917485,
+        "frac_acc_any_joint_gt_other_p99": 0.09251968503937008
+      },
+      "PlugCharger": {
+        "frac_vel_any_joint_gt_other_p99": 0.02200392927308448,
+        "frac_acc_any_joint_gt_other_p99": 0.020078740157480315
+      },
+      "PlugInEthernet": {
+        "frac_vel_any_joint_gt_other_p99": 0.12285387256772225,
+        "frac_acc_any_joint_gt_other_p99": 0.06340718105423988
+      },
+      "PourOutMedicine": {
+        "frac_vel_any_joint_gt_other_p99": 0.050462573591253154,
+        "frac_acc_any_joint_gt_other_p99": 0.07789473684210527
+      },
+      "SyringeWaterTransfer": {
+        "frac_vel_any_joint_gt_other_p99": 0.1229965156794425,
+        "frac_acc_any_joint_gt_other_p99": 0.09874389392882066
+      },
+      "Unlock": {
+        "frac_vel_any_joint_gt_other_p99": 0.03830806065442937,
+        "frac_acc_any_joint_gt_other_p99": 0.036755892928485814
+      },
+      "ZipUp": {
+        "frac_vel_any_joint_gt_other_p99": 0.11968718123087385,
+        "frac_acc_any_joint_gt_other_p99": 0.10425894378194207
+      }
+    },
+    "max_loo_vel_violation": 0.18166383701188454,
+    "max_loo_acc_violation": 0.2113791861721282
+  },
+  "material_groups_manual": {
+    "rigid_contact_insert": {
+      "tasks": [
+        "PlugCharger",
+        "PlugInEthernet",
+        "DisconnectEthernet",
+        "Unlock"
+      ],
+      "vel_p99_mean": 1.4591008657822369,
+      "acc_p99_mean": 14.267202487215407,
+      "max_acc_p99": 16.367940187454337,
+      "min_acc_p99": 11.04609833657741
+    },
+    "deformable_fabric": {
+      "tasks": [
+        "FoldTowel",
+        "ZipUp"
+      ],
+      "vel_p99_mean": 1.5277970194816555,
+      "acc_p99_mean": 17.793531227856903,
+      "max_acc_p99": 20.136852554976976,
+      "min_acc_p99": 15.450209900736827
+    },
+    "light_fragile_container": {
+      "tasks": [
+        "HangCup",
+        "ArrangePlates",
+        "ArrangeTestTubes"
+      ],
+      "vel_p99_mean": 1.5306915521621691,
+      "acc_p99_mean": 16.680323392152786,
+      "max_acc_p99": 17.816902220249197,
+      "min_acc_p99": 15.274539560079578
+    },
+    "fluid_or_pouring": {
+      "tasks": [
+        "SyringeWaterTransfer",
+        "PourOutMedicine"
+      ],
+      "vel_p99_mean": 1.5176687646657223,
+      "acc_p99_mean": 17.354163765907263,
+      "max_acc_p99": 17.722337186336432,
+      "min_acc_p99": 16.985990345478093
+    },
+    "rigid_multi_object": {
+      "tasks": [
+        "FruitCollection",
+        "ColorArrangement",
+        "ConveyorSorting",
+        "OrganizeBookshelf"
+      ],
+      "vel_p99_mean": 1.6823530660942199,
+      "acc_p99_mean": 20.632676735403887,
+      "max_acc_p99": 25.179412007331894,
+      "min_acc_p99": 17.806159721687134
+    }
+  }
+}

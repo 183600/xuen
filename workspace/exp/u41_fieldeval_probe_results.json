@@ -1,0 +1,581 @@
+{
+  "note": "Illustrative decision-only model using real task score weights; success probabilities and correlations are assumptions, not benchmark measurements.",
+  "task_stats": {
+    "n_tasks": 32,
+    "mean_task_score": 0.33687734375,
+    "between_task_variance": 0.012523536185913089,
+    "within_task_variance": 0.07646658705078126,
+    "between_share": 0.14072950716792704
+  },
+  "budgets": {
+    "32": {
+      "uniform_se": 0.048883339138574754,
+      "neyman_se": 0.048213280455126205,
+      "se_ratio_neyman_over_uniform": 0.9862926981819089,
+      "uniform_ci95_halfwidth": 0.09581134471160652,
+      "neyman_ci95_halfwidth": 0.09449802969204736
+    },
+    "64": {
+      "uniform_se": 0.03456574059192797,
+      "neyman_se": 0.03409193755306857,
+      "se_ratio_neyman_over_uniform": 0.986292698181909,
+      "uniform_ci95_halfwidth": 0.06774885156017882,
+      "neyman_ci95_halfwidth": 0.0668201976040144
+    },
+    "128": {
+      "uniform_se": 0.024441669569287377,
+      "neyman_se": 0.024106640227563102,
+      "se_ratio_neyman_over_uniform": 0.9862926981819089,
+      "uniform_ci95_halfwidth": 0.04790567235580326,
+      "neyman_ci95_halfwidth": 0.04724901484602368
+    },
+    "256": {
+      "uniform_se": 0.017282870295963985,
+      "neyman_se": 0.017045968776534286,
+      "se_ratio_neyman_over_uniform": 0.986292698181909,
+      "uniform_ci95_halfwidth": 0.03387442578008941,
+      "neyman_ci95_halfwidth": 0.0334100988020072
+    }
+  },
+  "episodes_for_target_se": {
+    "0.05": {
+      "uniform_episodes": 31,
+      "neyman_episodes": 30,
+      "savings_fraction": 0.032258064516129004
+    },
+    "0.03": {
+      "uniform_episodes": 85,
+      "neyman_episodes": 83,
+      "savings_fraction": 0.02352941176470591
+    },
+    "0.02": {
+      "uniform_episodes": 192,
+      "neyman_episodes": 186,
+      "savings_fraction": 0.03125
+    }
+  },
+  "paired_design_variance_ratio": {
+    "0.3": {
+      "episodes_per_arm_ratio_vs_unpaired": 0.7,
+      "total_episodes_ratio_vs_unpaired": 0.7
+    },
+    "0.5": {
+      "episodes_per_arm_ratio_vs_unpaired": 0.5,
+      "total_episodes_ratio_vs_unpaired": 0.5
+    },
+    "0.7": {
+      "episodes_per_arm_ratio_vs_unpaired": 0.30000000000000004,
+      "total_episodes_ratio_vs_unpaired": 0.30000000000000004
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "T01",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.55,
+        0.3575
+      ],
+      "mean": 0.45375000000000004,
+      "var": 0.11929843749999999
+    },
+    {
+      "task_id": "T02",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.55,
+        0.3575
+      ],
+      "mean": 0.45375000000000004,
+      "var": 0.11929843749999999
+    },
+    {
+      "task_id": "T03",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.55,
+        0.3575
+      ],
+      "mean": 0.45375000000000004,
+      "var": 0.11929843749999999
+    },
+    {
+      "task_id": "T04",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T05",
+      "difficulty": "Hard",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.22,
+        0.143
+      ],
+      "mean": 0.1815,
+      "var": 0.07353775
+    },
+    {
+      "task_id": "T06",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T07",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.301,
+      "var": 0.069069
+    },
+    {
+      "task_id": "T08",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.55,
+        0.3575
+      ],
+      "mean": 0.45375000000000004,
+      "var": 0.11929843749999999
+    },
+    {
+      "task_id": "T09",
+      "difficulty": "Hard",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "p": [
+        0.22,
+        0.22,
+        0.22,
+        0.143
+      ],
+      "mean": 0.20075,
+      "var": 0.0398344375
+    },
+    {
+      "task_id": "T10",
+      "difficulty": "Hard",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.22,
+        0.22,
+        0.143
+      ],
+      "mean": 0.1892,
+      "var": 0.050496160000000005
+    },
+    {
+      "task_id": "T11",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.301,
+      "var": 0.069069
+    },
+    {
+      "task_id": "T12",
+      "difficulty": "Hard",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.22,
+        0.22,
+        0.143
+      ],
+      "mean": 0.1892,
+      "var": 0.050496160000000005
+    },
+    {
+      "task_id": "T13",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T14",
+      "difficulty": "Hard",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.22,
+        0.143
+      ],
+      "mean": 0.1815,
+      "var": 0.07353775
+    },
+    {
+      "task_id": "T15",
+      "difficulty": "Medium",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.31937499999999996,
+      "var": 0.053640234375
+    },
+    {
+      "task_id": "T16",
+      "difficulty": "Hard",
+      "weights": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "p": [
+        0.22,
+        0.22,
+        0.22,
+        0.22,
+        0.143
+      ],
+      "mean": 0.20460000000000003,
+      "var": 0.03235804000000001
+    },
+    {
+      "task_id": "T17",
+      "difficulty": "Easy",
+      "weights": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.5115000000000001,
+      "var": 0.048787750000000005
+    },
+    {
+      "task_id": "T18",
+      "difficulty": "Medium",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.31937499999999996,
+      "var": 0.053640234375
+    },
+    {
+      "task_id": "T19",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.35,
+        0.2275
+      ],
+      "mean": 0.28874999999999995,
+      "var": 0.10081093749999999
+    },
+    {
+      "task_id": "T20",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T21",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T22",
+      "difficulty": "Medium",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.31937499999999996,
+      "var": 0.053640234375
+    },
+    {
+      "task_id": "T23",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.35,
+        0.2275
+      ],
+      "mean": 0.28874999999999995,
+      "var": 0.10081093749999999
+    },
+    {
+      "task_id": "T24",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.35,
+        0.2275
+      ],
+      "mean": 0.28874999999999995,
+      "var": 0.10081093749999999
+    },
+    {
+      "task_id": "T25",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T26",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.301,
+      "var": 0.069069
+    },
+    {
+      "task_id": "T27",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.55,
+        0.55,
+        0.3575
+      ],
+      "mean": 0.47300000000000003,
+      "var": 0.08130100000000001
+    },
+    {
+      "task_id": "T28",
+      "difficulty": "Hard",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "p": [
+        0.22,
+        0.22,
+        0.22,
+        0.143
+      ],
+      "mean": 0.20075,
+      "var": 0.0398344375
+    },
+    {
+      "task_id": "T29",
+      "difficulty": "Hard",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.22,
+        0.22,
+        0.143
+      ],
+      "mean": 0.1892,
+      "var": 0.050496160000000005
+    },
+    {
+      "task_id": "T30",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.35,
+        0.2275
+      ],
+      "mean": 0.28874999999999995,
+      "var": 0.10081093749999999
+    },
+    {
+      "task_id": "T31",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "p": [
+        0.35,
+        0.35,
+        0.2275
+      ],
+      "mean": 0.301,
+      "var": 0.069069
+    },
+    {
+      "task_id": "T32",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "p": [
+        0.35,
+        0.2275
+      ],
+      "mean": 0.28874999999999995,
+      "var": 0.10081093749999999
+    }
+  ]
+}

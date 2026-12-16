@@ -1,0 +1,463 @@
+{
+  "source": "workspace/exp/duo_rows_cache/*.json (official G1_Dex1 demo rows)",
+  "boundary_stats": {
+    "episode_boundary_frame_fraction_mean": 0.2815,
+    "episode_boundary_frame_fraction_p50": 0.2791,
+    "action_step_norm_all": {
+      "p50": 0.03449,
+      "p90": 0.21458,
+      "p99": 0.52589,
+      "mean": 0.07487,
+      "max": 1.08816,
+      "n": 37622
+    },
+    "action_step_norm_boundary": {
+      "p50": 0.08134,
+      "p90": 0.44311,
+      "p99": 0.60519,
+      "mean": 0.16863,
+      "max": 1.08816,
+      "n": 10223
+    },
+    "action_step_norm_interior": {
+      "p50": 0.02996,
+      "p90": 0.0876,
+      "p99": 0.14381,
+      "mean": 0.03989,
+      "max": 0.25562,
+      "n": 27399
+    },
+    "boundary_over_interior_p50": 2.715,
+    "boundary_over_interior_mean": 4.228
+  },
+  "tasks_used": 15,
+  "episodes_used": 76,
+  "frames_used": 37698,
+  "phase_definition": "per-arm label from gripper aperture (<1.5 closed) and EE xyz speed (>0.03 m/s moving); pair of left|right labels",
+  "phase_frame_pct": {
+    "REACH|REACH": 25.338,
+    "REGROUP|REACH": 10.531,
+    "REGROUP|REGROUP": 10.287,
+    "REACH|REGROUP": 9.409,
+    "REACH|CARRY": 6.292,
+    "REGROUP|CARRY": 5.329,
+    "REGROUP|HOLD": 4.868,
+    "CARRY|REACH": 4.204,
+    "HOLD|HOLD": 4.143,
+    "CARRY|REGROUP": 3.488,
+    "HOLD|REGROUP": 3.303,
+    "REACH|HOLD": 3.032,
+    "CARRY|CARRY": 2.934,
+    "HOLD|CARRY": 2.626,
+    "HOLD|REACH": 1.958
+  },
+  "top_transitions_across_tasks": [
+    {
+      "from": "REACH|REACH",
+      "to": "REACH|REACH",
+      "tasks_support": 15,
+      "count": 8264
+    },
+    {
+      "from": "REGROUP|REGROUP",
+      "to": "REGROUP|REGROUP",
+      "tasks_support": 15,
+      "count": 3010
+    },
+    {
+      "from": "REGROUP|REACH",
+      "to": "REGROUP|REACH",
+      "tasks_support": 15,
+      "count": 2989
+    },
+    {
+      "from": "REACH|REGROUP",
+      "to": "REACH|REGROUP",
+      "tasks_support": 15,
+      "count": 2564
+    },
+    {
+      "from": "REACH|REGROUP",
+      "to": "REACH|REACH",
+      "tasks_support": 15,
+      "count": 591
+    },
+    {
+      "from": "REGROUP|REACH",
+      "to": "REACH|REACH",
+      "tasks_support": 15,
+      "count": 572
+    },
+    {
+      "from": "REACH|REACH",
+      "to": "REACH|REGROUP",
+      "tasks_support": 15,
+      "count": 570
+    },
+    {
+      "from": "REACH|REACH",
+      "to": "REGROUP|REACH",
+      "tasks_support": 15,
+      "count": 560
+    },
+    {
+      "from": "REGROUP|REGROUP",
+      "to": "REGROUP|REACH",
+      "tasks_support": 15,
+      "count": 352
+    },
+    {
+      "from": "REGROUP|REACH",
+      "to": "REGROUP|REGROUP",
+      "tasks_support": 15,
+      "count": 341
+    },
+    {
+      "from": "REACH|REGROUP",
+      "to": "REGROUP|REGROUP",
+      "tasks_support": 15,
+      "count": 328
+    },
+    {
+      "from": "REGROUP|REGROUP",
+      "to": "REACH|REACH",
+      "tasks_support": 15,
+      "count": 98
+    }
+  ],
+  "unique_phase_pairs": 33,
+  "tasks": {
+    "ArrangePlates": {
+      "episodes_complete": 1,
+      "frames": 1735,
+      "boundary_frame_fraction": 0.1758,
+      "top_phases": [
+        [
+          "REGROUP|CARRY",
+          378
+        ],
+        [
+          "REGROUP|HOLD",
+          180
+        ],
+        [
+          "REACH|REACH",
+          156
+        ]
+      ]
+    },
+    "ArrangeTestTubes": {
+      "episodes_complete": 3,
+      "frames": 2729,
+      "boundary_frame_fraction": 0.1697,
+      "top_phases": [
+        [
+          "REGROUP|REGROUP",
+          624
+        ],
+        [
+          "REACH|REACH",
+          581
+        ],
+        [
+          "HOLD|REGROUP",
+          352
+        ]
+      ]
+    },
+    "ColorArrangement": {
+      "episodes_complete": 7,
+      "frames": 2952,
+      "boundary_frame_fraction": 0.3171,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          1675
+        ],
+        [
+          "REACH|REGROUP",
+          598
+        ],
+        [
+          "REGROUP|REACH",
+          356
+        ]
+      ]
+    },
+    "ConveyorSorting": {
+      "episodes_complete": 6,
+      "frames": 2852,
+      "boundary_frame_fraction": 0.1076,
+      "top_phases": [
+        [
+          "CARRY|REGROUP",
+          739
+        ],
+        [
+          "REACH|REGROUP",
+          627
+        ],
+        [
+          "REGROUP|REGROUP",
+          498
+        ]
+      ]
+    },
+    "DisconnectEthernet": {
+      "episodes_complete": 7,
+      "frames": 2902,
+      "boundary_frame_fraction": 0.4928,
+      "top_phases": [
+        [
+          "HOLD|HOLD",
+          402
+        ],
+        [
+          "CARRY|REACH",
+          395
+        ],
+        [
+          "REACH|REACH",
+          355
+        ]
+      ]
+    },
+    "FoldTowel": {
+      "episodes_complete": 2,
+      "frames": 2393,
+      "boundary_frame_fraction": 0.2486,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          648
+        ],
+        [
+          "REGROUP|REACH",
+          296
+        ],
+        [
+          "CARRY|CARRY",
+          253
+        ]
+      ]
+    },
+    "FruitCollection": {
+      "episodes_complete": 8,
+      "frames": 2793,
+      "boundary_frame_fraction": 0.3623,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          1339
+        ],
+        [
+          "REGROUP|REACH",
+          481
+        ],
+        [
+          "REACH|REGROUP",
+          433
+        ]
+      ]
+    },
+    "HangCup": {
+      "episodes_complete": 17,
+      "frames": 2947,
+      "boundary_frame_fraction": 0.2338,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          786
+        ],
+        [
+          "REACH|CARRY",
+          593
+        ],
+        [
+          "REGROUP|REACH",
+          514
+        ]
+      ]
+    },
+    "OrganizeBookshelf": {
+      "episodes_complete": 1,
+      "frames": 510,
+      "boundary_frame_fraction": 0.2843,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          122
+        ],
+        [
+          "CARRY|REACH",
+          122
+        ],
+        [
+          "CARRY|REGROUP",
+          64
+        ]
+      ]
+    },
+    "PlugCharger": {
+      "episodes_complete": 5,
+      "frames": 2550,
+      "boundary_frame_fraction": 0.1576,
+      "top_phases": [
+        [
+          "REGROUP|REACH",
+          530
+        ],
+        [
+          "REGROUP|HOLD",
+          520
+        ],
+        [
+          "REACH|REACH",
+          510
+        ]
+      ]
+    },
+    "PlugInEthernet": {
+      "episodes_complete": 3,
+      "frames": 2624,
+      "boundary_frame_fraction": 0.3049,
+      "top_phases": [
+        [
+          "HOLD|HOLD",
+          394
+        ],
+        [
+          "REACH|REACH",
+          355
+        ],
+        [
+          "REACH|CARRY",
+          328
+        ]
+      ]
+    },
+    "PourOutMedicine": {
+      "episodes_complete": 3,
+      "frames": 2381,
+      "boundary_frame_fraction": 0.1453,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          867
+        ],
+        [
+          "REGROUP|REACH",
+          586
+        ],
+        [
+          "REGROUP|REGROUP",
+          568
+        ]
+      ]
+    },
+    "SyringeWaterTransfer": {
+      "episodes_complete": 4,
+      "frames": 2874,
+      "boundary_frame_fraction": 0.3281,
+      "top_phases": [
+        [
+          "REACH|REACH",
+          1237
+        ],
+        [
+          "REGROUP|HOLD",
+          298
+        ],
+        [
+          "REACH|REGROUP",
+          290
+        ]
+      ]
+    },
+    "Unlock": {
+      "episodes_complete": 3,
+      "frames": 2509,
+      "boundary_frame_fraction": 0.3017,
+      "top_phases": [
+        [
+          "HOLD|HOLD",
+          588
+        ],
+        [
+          "HOLD|CARRY",
+          287
+        ],
+        [
+          "CARRY|CARRY",
+          251
+        ]
+      ]
+    },
+    "ZipUp": {
+      "episodes_complete": 6,
+      "frames": 2947,
+      "boundary_frame_fraction": 0.3709,
+      "top_phases": [
+        [
+          "REACH|HOLD",
+          645
+        ],
+        [
+          "HOLD|CARRY",
+          361
+        ],
+        [
+          "REACH|REACH",
+          318
+        ]
+      ]
+    }
+  },
+  "retrieval": {
+    "1": {
+      "queries": 28582,
+      "global_nmse": 0.28563,
+      "phase_nmse": 0.31785,
+      "mean_nmse": 1.07247,
+      "global_rel_rmse_vs_mean": 0.5161,
+      "phase_rel_rmse_vs_mean": 0.5444,
+      "phase_vs_global_mse_ratio": 1.1128,
+      "boundary_global_nmse": 0.31023,
+      "boundary_phase_nmse": 0.35513,
+      "boundary_mean_nmse": 1.13483,
+      "interior_global_nmse": 0.2759,
+      "interior_phase_nmse": 0.3031,
+      "phase_fallback_count": 37
+    },
+    "4": {
+      "queries": 28441,
+      "global_nmse": 0.31001,
+      "phase_nmse": 0.33841,
+      "mean_nmse": 1.06809,
+      "global_rel_rmse_vs_mean": 0.5387,
+      "phase_rel_rmse_vs_mean": 0.5629,
+      "phase_vs_global_mse_ratio": 1.0916,
+      "boundary_global_nmse": 0.33338,
+      "boundary_phase_nmse": 0.3734,
+      "boundary_mean_nmse": 1.12209,
+      "interior_global_nmse": 0.30084,
+      "interior_phase_nmse": 0.32468,
+      "phase_fallback_count": 40
+    },
+    "8": {
+      "queries": 28253,
+      "global_nmse": 0.35237,
+      "phase_nmse": 0.3725,
+      "mean_nmse": 1.06782,
+      "global_rel_rmse_vs_mean": 0.5744,
+      "phase_rel_rmse_vs_mean": 0.5906,
+      "phase_vs_global_mse_ratio": 1.0571,
+      "boundary_global_nmse": 0.37368,
+      "boundary_phase_nmse": 0.40224,
+      "boundary_mean_nmse": 1.1009,
+      "interior_global_nmse": 0.34382,
+      "interior_phase_nmse": 0.36058,
+      "phase_fallback_count": 44
+    }
+  }
+}
