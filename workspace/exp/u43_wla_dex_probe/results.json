@@ -1,0 +1,1752 @@
+{
+  "date": "2026-12-16",
+  "tasks": 32,
+  "language": {
+    "total_aliases": 160,
+    "all_have_5": true,
+    "examples": {
+      "PlugCharger": [
+        "Position the power strip properly and plug the plug into the first socket.",
+        "Straighten the power strip and insert the plug into the first jack."
+      ],
+      "HangCup": [
+        "Hang the cup on the marked spot on the cup rack.",
+        "Hang the cup on the marked position of the cup rack."
+      ],
+      "OrganizeTools": [
+        "Place the tools onto the tool rack from right to left.",
+        "Set tools on the tool rack in right-to-left order."
+      ]
+    }
+  },
+  "pivot_stats": {
+    "pivot_dims_semantics_source": "WLA model_server/action_server_wbc_msgpack_unitree.py: [vx, vy, vw, waist_yaw, waist_pitch, waist_roll, height]",
+    "static_waist_target_tasks": 10,
+    "dynamic_waist_target_tasks": {
+      "ArrangePlates": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "ArrangeTestTubes": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "ZipUp": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "Unlock": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "DisconnectEthernet": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "ConveyorSorting": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "FoldTowel": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "OrganizeBookshelf": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "FruitSorting": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "SpellRobot": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "OrganizeStationery": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "StoreCups": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "OrganizeTools": [
+        1.084933,
+        0.626629,
+        0.0
+      ],
+      "PackDoll": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "PackBag": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "PackPhone": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "StoreEarphones": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "StorePaddle": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "PaperCupStacking": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "SyringeWaterTransfer": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "PlacePhotoFrame": [
+        0.0,
+        0.15,
+        0.0
+      ],
+      "PourOutMedicine": [
+        0.0,
+        0.15,
+        0.0
+      ]
+    },
+    "dynamic_base_vyaw_tasks": {
+      "HangCup": 1.6,
+      "ArrangePlates": 0.8,
+      "ArrangeTestTubes": 0.8,
+      "ZipUp": 0.75625,
+      "ColorArrangement": 0.8,
+      "Unlock": 0.8,
+      "DisconnectEthernet": 0.2125,
+      "ConveyorSorting": 1.1375,
+      "FruitCollection": 1.6,
+      "FoldTowel": 1.55,
+      "OrganizeBookshelf": 1.24375,
+      "FruitSorting": 1.1375,
+      "SpellRobot": 1.6,
+      "OrganizeStationery": 0.34375,
+      "StackBowls": 0.35,
+      "StoreCups": 1.24375,
+      "OrganizeTools": 1.6,
+      "PackDoll": 1.6,
+      "PackBag": 1.6,
+      "PackPhone": 0.85,
+      "StoreEarphones": 0.71875,
+      "StorePaddle": 1.225,
+      "PaperCupStacking": 0.8,
+      "PickOutBatteries": 0.21875,
+      "ToolboxStorage": 1.6,
+      "PlugCharger": 1.5,
+      "SyringeWaterTransfer": 0.7625,
+      "PlugInEthernet": 1.6,
+      "RemovePinnedNote": 0.6125,
+      "PourOutMedicine": 1.39375
+    },
+    "dynamic_height_tasks": {
+      "HangCup": 0.085938,
+      "ArrangePlates": 0.043867,
+      "ArrangeTestTubes": 0.084531,
+      "ZipUp": 0.095781,
+      "ColorArrangement": 0.047852,
+      "Unlock": 0.09957,
+      "DisconnectEthernet": 0.013516,
+      "ConveyorSorting": 0.01582,
+      "FruitCollection": 0.080898,
+      "FoldTowel": 0.091328,
+      "OrganizeBookshelf": 0.103281,
+      "FruitSorting": 0.062969,
+      "SpellRobot": 0.01543,
+      "OrganizePencilCase": 0.053711,
+      "OrganizeStationery": 0.009766,
+      "StackBowls": 0.042305,
+      "OrganizeTools": 0.111484,
+      "PackDoll": 0.083828,
+      "PackBag": 0.095,
+      "PackPhone": 0.102617,
+      "StorePaddle": 0.085781,
+      "PaperCupStacking": 0.114414,
+      "PickOutBatteries": 0.131992,
+      "ToolboxStorage": 0.040039,
+      "PlugCharger": 0.001133,
+      "SyringeWaterTransfer": 0.02918,
+      "PlugInEthernet": 0.077383,
+      "PlacePhotoFrame": 0.083047,
+      "RemovePinnedNote": 0.012461
+    },
+    "pivot_heights": {
+      "HangCup": 0.697,
+      "ArrangePlates": 0.7181,
+      "ArrangeTestTubes": 0.6977,
+      "ZipUp": 0.6921,
+      "ColorArrangement": 0.7161,
+      "Unlock": 0.6902,
+      "DisconnectEthernet": 0.7332,
+      "ConveyorSorting": 0.7321,
+      "FruitCollection": 0.6996,
+      "FoldTowel": 0.6943,
+      "OrganizeBookshelf": 0.6884,
+      "FruitSorting": 0.7085,
+      "SpellRobot": 0.7323,
+      "OrganizePencilCase": 0.7131,
+      "OrganizeStationery": 0.7351,
+      "StackBowls": 0.7188,
+      "StoreCups": 0.74,
+      "OrganizeTools": 0.6843,
+      "PackDoll": 0.6981,
+      "PackBag": 0.6925,
+      "PackPhone": 0.6887,
+      "StoreEarphones": 0.74,
+      "StorePaddle": 0.6971,
+      "PaperCupStacking": 0.6828,
+      "PickOutBatteries": 0.674,
+      "ToolboxStorage": 0.72,
+      "PlugCharger": 0.7394,
+      "SyringeWaterTransfer": 0.7254,
+      "PlugInEthernet": 0.7013,
+      "PlacePhotoFrame": 0.6985,
+      "RemovePinnedNote": 0.7338,
+      "PourOutMedicine": 0.74
+    },
+    "per_task": {
+      "HangCup": {
+        "pivot_min": [
+          -2.3e-05,
+          -2.2e-05,
+          -0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.654063
+        ],
+        "pivot_max": [
+          0.003276,
+          8.4e-05,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.003299,
+          0.000106,
+          1.6,
+          0.0,
+          0.0,
+          0.0,
+          0.085938
+        ],
+        "base_range": [
+          0.003299,
+          0.000106,
+          1.6,
+          0.085938
+        ],
+        "waist_state_range": [
+          0.145021,
+          0.065815,
+          0.10823
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 194564
+      },
+      "ArrangePlates": {
+        "pivot_min": [
+          -0.001918,
+          -0.000353,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.696133
+        ],
+        "pivot_max": [
+          2e-06,
+          0.001689,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.00192,
+          0.002042,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.043867
+        ],
+        "base_range": [
+          0.00192,
+          0.002042,
+          0.8,
+          0.043867
+        ],
+        "waist_state_range": [
+          0.190567,
+          0.114128,
+          0.193352
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 683859
+      },
+      "ArrangeTestTubes": {
+        "pivot_min": [
+          -0.001133,
+          -7.9e-05,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.655469
+        ],
+        "pivot_max": [
+          0.06732,
+          0.082875,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.068453,
+          0.082954,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.084531
+        ],
+        "base_range": [
+          0.068453,
+          0.082954,
+          0.8,
+          0.084531
+        ],
+        "waist_state_range": [
+          0.191732,
+          0.074279,
+          0.178366
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 535169
+      },
+      "ZipUp": {
+        "pivot_min": [
+          -0.140081,
+          -0.302345,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.644219
+        ],
+        "pivot_max": [
+          0.03795,
+          0.070482,
+          0.75625,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.178032,
+          0.372827,
+          0.75625,
+          0.0,
+          0.15,
+          0.0,
+          0.095781
+        ],
+        "base_range": [
+          0.178032,
+          0.372827,
+          0.75625,
+          0.095781
+        ],
+        "waist_state_range": [
+          0.177469,
+          0.070646,
+          0.15663
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 426552
+      },
+      "ColorArrangement": {
+        "pivot_min": [
+          -0.0,
+          -0.0,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.692148
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.0,
+          0.0,
+          0.047852
+        ],
+        "base_range": [
+          0.0,
+          0.0,
+          0.8,
+          0.047852
+        ],
+        "waist_state_range": [
+          0.22418,
+          0.089842,
+          0.077829
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 625771
+      },
+      "Unlock": {
+        "pivot_min": [
+          -2.3e-05,
+          -0.0,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.64043
+        ],
+        "pivot_max": [
+          1e-06,
+          1.7e-05,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          2.3e-05,
+          1.7e-05,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.09957
+        ],
+        "base_range": [
+          2.3e-05,
+          1.7e-05,
+          0.8,
+          0.09957
+        ],
+        "waist_state_range": [
+          0.171805,
+          0.082002,
+          0.180535
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 420522
+      },
+      "DisconnectEthernet": {
+        "pivot_min": [
+          0.0,
+          0.0,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.726484
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.2125,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0,
+          0.0,
+          0.2125,
+          0.0,
+          0.15,
+          0.0,
+          0.013516
+        ],
+        "base_range": [
+          0.0,
+          0.0,
+          0.2125,
+          0.013516
+        ],
+        "waist_state_range": [
+          0.167198,
+          0.063923,
+          0.119275
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 323878
+      },
+      "ConveyorSorting": {
+        "pivot_min": [
+          0.0,
+          0.0,
+          -0.3375,
+          0.0,
+          0.0,
+          0.0,
+          0.72418
+        ],
+        "pivot_max": [
+          0.0,
+          0.02875,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0,
+          0.02875,
+          1.1375,
+          0.0,
+          0.15,
+          0.0,
+          0.01582
+        ],
+        "base_range": [
+          0.0,
+          0.02875,
+          1.1375,
+          0.01582
+        ],
+        "waist_state_range": [
+          0.121933,
+          0.126331,
+          0.129133
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 383721
+      },
+      "FruitCollection": {
+        "pivot_min": [
+          -0.01064,
+          -0.043375,
+          -0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.659102
+        ],
+        "pivot_max": [
+          3e-06,
+          -0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.010643,
+          0.043375,
+          1.6,
+          0.0,
+          0.0,
+          0.0,
+          0.080898
+        ],
+        "base_range": [
+          0.010643,
+          0.043375,
+          1.6,
+          0.080898
+        ],
+        "waist_state_range": [
+          0.301532,
+          0.079179,
+          0.075055
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 340701
+      },
+      "FoldTowel": {
+        "pivot_min": [
+          -0.063539,
+          -0.01125,
+          -0.75,
+          0.0,
+          0.0,
+          0.0,
+          0.648672
+        ],
+        "pivot_max": [
+          0.100511,
+          0.064469,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.16405,
+          0.075719,
+          1.55,
+          0.0,
+          0.15,
+          0.0,
+          0.091328
+        ],
+        "base_range": [
+          0.16405,
+          0.075719,
+          1.55,
+          0.091328
+        ],
+        "waist_state_range": [
+          0.333485,
+          0.137917,
+          0.202326
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 814363
+      },
+      "OrganizeBookshelf": {
+        "pivot_min": [
+          -6e-06,
+          -0.200868,
+          -0.44375,
+          0.0,
+          0.0,
+          0.0,
+          0.636719
+        ],
+        "pivot_max": [
+          0.20418,
+          2e-06,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.204187,
+          0.20087,
+          1.24375,
+          0.0,
+          0.15,
+          0.0,
+          0.103281
+        ],
+        "base_range": [
+          0.204187,
+          0.20087,
+          1.24375,
+          0.103281
+        ],
+        "waist_state_range": [
+          0.229966,
+          0.065769,
+          0.139043
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 316651
+      },
+      "FruitSorting": {
+        "pivot_min": [
+          0.0,
+          -0.0,
+          -0.3375,
+          0.0,
+          0.0,
+          0.0,
+          0.677031
+        ],
+        "pivot_max": [
+          0.014,
+          0.182375,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.014,
+          0.182375,
+          1.1375,
+          0.0,
+          0.15,
+          0.0,
+          0.062969
+        ],
+        "base_range": [
+          0.014,
+          0.182375,
+          1.1375,
+          0.062969
+        ],
+        "waist_state_range": [
+          0.169689,
+          0.069395,
+          0.164072
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 330023
+      },
+      "SpellRobot": {
+        "pivot_min": [
+          -0.0055,
+          -0.021875,
+          -0.8,
+          0.0,
+          0.0,
+          0.0,
+          0.72457
+        ],
+        "pivot_max": [
+          0.071166,
+          0.0737,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.076666,
+          0.095575,
+          1.6,
+          0.0,
+          0.15,
+          0.0,
+          0.01543
+        ],
+        "base_range": [
+          0.076666,
+          0.095575,
+          1.6,
+          0.01543
+        ],
+        "waist_state_range": [
+          0.185317,
+          0.071714,
+          0.132777
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 951972
+      },
+      "OrganizePencilCase": {
+        "pivot_min": [
+          -0.088891,
+          -0.090838,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.686289
+        ],
+        "pivot_max": [
+          0.000798,
+          1.2e-05,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.089689,
+          0.09085,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.053711
+        ],
+        "base_range": [
+          0.089689,
+          0.09085,
+          0.0,
+          0.053711
+        ],
+        "waist_state_range": [
+          0.277721,
+          0.098829,
+          0.100038
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 630494
+      },
+      "OrganizeStationery": {
+        "pivot_min": [
+          -0.0,
+          -0.0,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.730234
+        ],
+        "pivot_max": [
+          0.000297,
+          0.0,
+          0.34375,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.000297,
+          0.0,
+          0.34375,
+          0.0,
+          0.15,
+          0.0,
+          0.009766
+        ],
+        "base_range": [
+          0.000297,
+          0.0,
+          0.34375,
+          0.009766
+        ],
+        "waist_state_range": [
+          0.300956,
+          0.109377,
+          0.192466
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 738414
+      },
+      "StackBowls": {
+        "pivot_min": [
+          -4e-06,
+          -2.9e-05,
+          -0.35,
+          0.0,
+          0.15,
+          0.0,
+          0.697695
+        ],
+        "pivot_max": [
+          0.039299,
+          0.177089,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.039303,
+          0.177118,
+          0.35,
+          0.0,
+          0.0,
+          0.0,
+          0.042305
+        ],
+        "base_range": [
+          0.039303,
+          0.177118,
+          0.35,
+          0.042305
+        ],
+        "waist_state_range": [
+          0.163341,
+          0.051519,
+          0.092331
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 295609
+      },
+      "StoreCups": {
+        "pivot_min": [
+          -0.0,
+          -0.197878,
+          -0.44375,
+          0.0,
+          0.0,
+          0.0,
+          0.74
+        ],
+        "pivot_max": [
+          0.024252,
+          0.096224,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.024252,
+          0.294102,
+          1.24375,
+          0.0,
+          0.15,
+          0.0,
+          0.0
+        ],
+        "base_range": [
+          0.024252,
+          0.294102,
+          1.24375,
+          0.0
+        ],
+        "waist_state_range": [
+          0.168564,
+          0.082961,
+          0.162416
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 609391
+      },
+      "OrganizeTools": {
+        "pivot_min": [
+          -0.332894,
+          -0.012204,
+          -0.8,
+          -0.51595,
+          0.0,
+          0.0,
+          0.628516
+        ],
+        "pivot_max": [
+          0.438795,
+          0.123827,
+          0.8,
+          0.568983,
+          0.626629,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.771688,
+          0.136031,
+          1.6,
+          1.084933,
+          0.626629,
+          0.0,
+          0.111484
+        ],
+        "base_range": [
+          0.771688,
+          0.136031,
+          1.6,
+          0.111484
+        ],
+        "waist_state_range": [
+          0.876058,
+          0.133937,
+          0.505677
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 774261
+      },
+      "PackDoll": {
+        "pivot_min": [
+          -8e-06,
+          -0.01125,
+          -0.8,
+          0.0,
+          0.0,
+          0.0,
+          0.656172
+        ],
+        "pivot_max": [
+          0.061392,
+          0.121969,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0614,
+          0.133219,
+          1.6,
+          0.0,
+          0.15,
+          0.0,
+          0.083828
+        ],
+        "base_range": [
+          0.0614,
+          0.133219,
+          1.6,
+          0.083828
+        ],
+        "waist_state_range": [
+          0.245179,
+          0.078684,
+          0.130823
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 624447
+      },
+      "PackBag": {
+        "pivot_min": [
+          -0.0,
+          -2e-05,
+          -0.8,
+          0.0,
+          0.0,
+          0.0,
+          0.645
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0,
+          2.1e-05,
+          1.6,
+          0.0,
+          0.15,
+          0.0,
+          0.095
+        ],
+        "base_range": [
+          0.0,
+          2.1e-05,
+          1.6,
+          0.095
+        ],
+        "waist_state_range": [
+          0.25924,
+          0.197384,
+          0.135246
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 483831
+      },
+      "PackPhone": {
+        "pivot_min": [
+          -0.043296,
+          -0.0,
+          -0.05,
+          0.0,
+          0.0,
+          0.0,
+          0.637383
+        ],
+        "pivot_max": [
+          0.186113,
+          0.00395,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.229409,
+          0.00395,
+          0.85,
+          0.0,
+          0.15,
+          0.0,
+          0.102617
+        ],
+        "base_range": [
+          0.229409,
+          0.00395,
+          0.85,
+          0.102617
+        ],
+        "waist_state_range": [
+          0.220082,
+          0.10898,
+          0.16019
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 888914
+      },
+      "StoreEarphones": {
+        "pivot_min": [
+          -0.001883,
+          -0.045106,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.74
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.71875,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.001883,
+          0.045106,
+          0.71875,
+          0.0,
+          0.15,
+          0.0,
+          0.0
+        ],
+        "base_range": [
+          0.001883,
+          0.045106,
+          0.71875,
+          0.0
+        ],
+        "waist_state_range": [
+          0.207333,
+          0.081551,
+          0.175159
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 709077
+      },
+      "StorePaddle": {
+        "pivot_min": [
+          -0.043143,
+          -0.006775,
+          -0.425,
+          0.0,
+          0.0,
+          0.0,
+          0.654219
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.043143,
+          0.006775,
+          1.225,
+          0.0,
+          0.15,
+          0.0,
+          0.085781
+        ],
+        "base_range": [
+          0.043143,
+          0.006775,
+          1.225,
+          0.085781
+        ],
+        "waist_state_range": [
+          0.306835,
+          0.150557,
+          0.258671
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 1072466
+      },
+      "PaperCupStacking": {
+        "pivot_min": [
+          -0.0,
+          -0.0,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.625586
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.114414
+        ],
+        "base_range": [
+          0.0,
+          0.0,
+          0.8,
+          0.114414
+        ],
+        "waist_state_range": [
+          0.191276,
+          0.075793,
+          0.178058
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 402646
+      },
+      "PickOutBatteries": {
+        "pivot_min": [
+          0.0,
+          0.0,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.608008
+        ],
+        "pivot_max": [
+          0.00576,
+          0.029687,
+          0.21875,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.00576,
+          0.029687,
+          0.21875,
+          0.0,
+          0.0,
+          0.0,
+          0.131992
+        ],
+        "base_range": [
+          0.00576,
+          0.029687,
+          0.21875,
+          0.131992
+        ],
+        "waist_state_range": [
+          0.24613,
+          0.0711,
+          0.165622
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 479925
+      },
+      "ToolboxStorage": {
+        "pivot_min": [
+          -2e-06,
+          -1.2e-05,
+          -0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.699961
+        ],
+        "pivot_max": [
+          0.059824,
+          0.003497,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.059826,
+          0.003509,
+          1.6,
+          0.0,
+          0.0,
+          0.0,
+          0.040039
+        ],
+        "base_range": [
+          0.059826,
+          0.003509,
+          1.6,
+          0.040039
+        ],
+        "waist_state_range": [
+          0.216962,
+          0.168618,
+          0.128998
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 1199136
+      },
+      "PlugCharger": {
+        "pivot_min": [
+          0.0,
+          0.0,
+          -0.7,
+          0.0,
+          0.15,
+          0.0,
+          0.738867
+        ],
+        "pivot_max": [
+          4.6e-05,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          4.6e-05,
+          0.0,
+          1.5,
+          0.0,
+          0.0,
+          0.0,
+          0.001133
+        ],
+        "base_range": [
+          4.6e-05,
+          0.0,
+          1.5,
+          0.001133
+        ],
+        "waist_state_range": [
+          0.23322,
+          0.093545,
+          0.104649
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 463451
+      },
+      "SyringeWaterTransfer": {
+        "pivot_min": [
+          -0.0,
+          -0.010659,
+          -0.0375,
+          0.0,
+          0.0,
+          0.0,
+          0.71082
+        ],
+        "pivot_max": [
+          0.008311,
+          0.006978,
+          0.725,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.008311,
+          0.017637,
+          0.7625,
+          0.0,
+          0.15,
+          0.0,
+          0.02918
+        ],
+        "base_range": [
+          0.008311,
+          0.017637,
+          0.7625,
+          0.02918
+        ],
+        "waist_state_range": [
+          0.184018,
+          0.198441,
+          0.150092
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 474353
+      },
+      "PlugInEthernet": {
+        "pivot_min": [
+          -3.1e-05,
+          -0.000176,
+          -0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.662617
+        ],
+        "pivot_max": [
+          0.000136,
+          0.0,
+          0.8,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.000167,
+          0.000176,
+          1.6,
+          0.0,
+          0.0,
+          0.0,
+          0.077383
+        ],
+        "base_range": [
+          0.000167,
+          0.000176,
+          1.6,
+          0.077383
+        ],
+        "waist_state_range": [
+          0.246598,
+          0.083831,
+          0.118669
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 496037
+      },
+      "PlacePhotoFrame": {
+        "pivot_min": [
+          -0.0,
+          0.0,
+          -0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.656953
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.083047
+        ],
+        "base_range": [
+          0.0,
+          0.0,
+          0.0,
+          0.083047
+        ],
+        "waist_state_range": [
+          0.272056,
+          0.071107,
+          0.124725
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 348459
+      },
+      "RemovePinnedNote": {
+        "pivot_min": [
+          -0.104126,
+          -0.00125,
+          -0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.727539
+        ],
+        "pivot_max": [
+          0.0,
+          0.0,
+          0.6125,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.104126,
+          0.00125,
+          0.6125,
+          0.0,
+          0.0,
+          0.0,
+          0.012461
+        ],
+        "base_range": [
+          0.104126,
+          0.00125,
+          0.6125,
+          0.012461
+        ],
+        "waist_state_range": [
+          0.171015,
+          0.065818,
+          0.08432
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 602619
+      },
+      "PourOutMedicine": {
+        "pivot_min": [
+          -0.000137,
+          -0.0,
+          -0.6,
+          0.0,
+          0.0,
+          0.0,
+          0.74
+        ],
+        "pivot_max": [
+          0.0,
+          2e-05,
+          0.79375,
+          0.0,
+          0.15,
+          0.0,
+          0.74
+        ],
+        "pivot_range": [
+          0.000137,
+          2e-05,
+          1.39375,
+          0.0,
+          0.15,
+          0.0,
+          0.0
+        ],
+        "base_range": [
+          0.000137,
+          2e-05,
+          1.39375,
+          0.0
+        ],
+        "waist_state_range": [
+          0.211257,
+          0.070386,
+          0.182283
+        ],
+        "gripper_action_max": [
+          4.5,
+          4.5
+        ],
+        "n_frames": 640970
+      }
+    }
+  },
+  "wla_server": {
+    "obs_keys": [
+      "observation.images.cam_left_high",
+      "observation.images.cam_left_wrist",
+      "observation.images.cam_right_wrist",
+      "observation.state.left_ee_6d",
+      "observation.state.left_gripper",
+      "observation.state.lower_body",
+      "observation.state.right_ee_6d",
+      "observation.state.right_gripper"
+    ],
+    "action_keys": [
+      "action.base_command",
+      "action.left_ee_rpy",
+      "action.left_gripper",
+      "action.lower_body",
+      "action.pivot",
+      "action.right_ee_rpy",
+      "action.right_gripper"
+    ],
+    "pivot_snippet": {
+      "line_308": [
+        "",
+        "        # pivot = [vx, vy, vw, yaw, pitch, roll, height]. The waist (lower_body",
+        "        # last 3) is ordered [yaw, roll, pitch], so remap: yaw=waist[0],",
+        "        # pitch=waist[2], roll=waist[1].",
+        "        waist = unnorm[:, SLICES[\"waist_joint\"]]    # (T,3) = [yaw, roll, pitch]",
+        "        pivot = np.concatenate([",
+        "            vx_vy, vw,",
+        "            waist[:, 0:1],   # yaw",
+        "            waist[:, 2:3],   # pitch",
+        "            waist[:, 1:2],   # roll",
+        "            height,",
+        "        ], axis=1).astype(np.float32)               # (T,7)",
+        ""
+      ],
+      "line_312": [
+        "        waist = unnorm[:, SLICES[\"waist_joint\"]]    # (T,3) = [yaw, roll, pitch]",
+        "        pivot = np.concatenate([",
+        "            vx_vy, vw,",
+        "            waist[:, 0:1],   # yaw",
+        "            waist[:, 2:3],   # pitch",
+        "            waist[:, 1:2],   # roll",
+        "            height,",
+        "        ], axis=1).astype(np.float32)               # (T,7)",
+        "",
+        "        # Each key carries a leading batch axis of 1: (1, T, D). The client",
+        "        # indexes action_pred[key][0, :chunk].",
+        "        return {",
+        "            \"action.left_ee_rpy\": left_ee_rpy[None],"
+      ]
+    }
+  },
+  "wla_model": {
+    "id": "unitreerobotics/UnifoLM-WLA-1.0-Base",
+    "gated": false,
+    "downloads": 244,
+    "lastModified": "2026-09-28T05:07:37.000Z",
+    "license": "apache-2.0",
+    "usedStorage": 12470563398,
+    "files": [
+      ".gitattributes",
+      "README.md",
+      "checkpoints/model.safetensors",
+      "config.yaml",
+      "dataset_statistics.json",
+      "tokenizer/chat_template.jinja",
+      "tokenizer/config.json",
+      "tokenizer/generation_config.json",
+      "tokenizer/preprocessor_config.json",
+      "tokenizer/processor_config.json",
+      "tokenizer/tokenizer.json",
+      "tokenizer/tokenizer_config.json"
+    ]
+  }
+}
