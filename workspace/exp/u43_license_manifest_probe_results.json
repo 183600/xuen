@@ -1,0 +1,238 @@
+{
+ "date": "2026-12-16",
+ "datasets": {
+  "unitreerobotics/G1_Dex1_HangCup": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_ArrangePlates": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_ArrangeTestTubes": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_ZipUp": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_ColorArrangement": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_Unlock": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_DisconnectEthernet": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_ConveyorSorting": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_FruitCollection": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_FoldTowel": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_OrganizeBookshelf": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_FruitSorting": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_SpellRobot": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_OrganizePencilCase": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_OrganizeStationery": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_StackBowls": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_StoreCups": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_OrganizeTools": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PackDoll": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PackBag": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PackPhone": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_StoreEarphones": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_StorePaddle": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PaperCupStacking": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PickOutBatteries": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_ToolboxStorage": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PlugCharger": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_SyringeWaterTransfer": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PlugInEthernet": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PlacePhotoFrame": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_RemovePinnedNote": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "unitreerobotics/G1_Dex1_PourOutMedicine": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  }
+ },
+ "models": {
+  "UnifoLM-WMA-0-Base": {
+   "license": "apache-2.0",
+   "gated": "auto",
+   "private": false
+  },
+  "UnifoLM-WMA-0-Dual": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "UnifoLM-VLM-Base": {
+   "license": null,
+   "gated": false,
+   "private": false
+  },
+  "UnifoLM-VLA-Base": {
+   "license": null,
+   "gated": false,
+   "private": false
+  },
+  "UnifoLM-VLA-Libero": {
+   "license": null,
+   "gated": false,
+   "private": false
+  },
+  "UnifoLM-ER-1": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "UnifoLM-ER-Flow": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  },
+  "UnifoLM-WLA-1.0-Base": {
+   "license": "apache-2.0",
+   "gated": false,
+   "private": false
+  }
+ },
+ "datasets_apache_count": 32,
+ "models_apache_count": 5,
+ "models_no_license": [
+  "UnifoLM-VLM-Base",
+  "UnifoLM-VLA-Base",
+  "UnifoLM-VLA-Libero"
+ ],
+ "submission_repo": {
+  "license_api": null,
+  "root_contents": [
+   "README.md",
+   "README.zh.md",
+   "example",
+   "policy",
+   "requirements.txt"
+  ],
+  "commit": "edd0a1c98630",
+  "pushed_at": "2026-08-21T14:23:53Z"
+ },
+ "unitree_lerobot": {
+  "license_api": {
+   "key": "other",
+   "name": "Other",
+   "spdx_id": "NOASSERTION",
+   "url": null,
+   "node_id": "MDc6TGljZW5zZTA="
+  },
+  "stargazers": 794,
+  "commit": "41c2805742de",
+  "pushed_at": "2026-05-25T07:52:05Z"
+ }
+}

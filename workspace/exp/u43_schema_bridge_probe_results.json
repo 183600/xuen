@@ -1,0 +1,59 @@
+{
+ "date": "2026-12-16",
+ "n_dataset_features": 41,
+ "n_eval_obs": 12,
+ "n_eval_actions": 7,
+ "exact_eval_obs_in_dataset": [
+  "observation.state.left_arm",
+  "observation.state.left_ee_pose_gripper_base",
+  "observation.state.left_gripper",
+  "observation.state.lower_body",
+  "observation.state.right_arm",
+  "observation.state.right_ee_pose_gripper_base",
+  "observation.state.right_gripper"
+ ],
+ "mapped_image_pairs": {
+  "observation.images.head_stereo_left": "observation.images.cam_left_high",
+  "observation.images.head_stereo_right": "observation.images.cam_right_high",
+  "observation.images.wrist_left": "observation.images.cam_left_wrist",
+  "observation.images.wrist_right": "observation.images.cam_right_wrist"
+ },
+ "eval_obs_only": [
+  "observation.images.cam_left_high",
+  "observation.images.cam_left_wrist",
+  "observation.images.cam_right_high",
+  "observation.images.cam_right_wrist",
+  "observation.language"
+ ],
+ "dataset_obs_extra": [
+  "observation.images.head_stereo_left",
+  "observation.images.head_stereo_right",
+  "observation.images.wrist_left",
+  "observation.images.wrist_right",
+  "observation.state.left_ee_pose_gripper_torso",
+  "observation.state.left_leg",
+  "observation.state.recomputed_ee_valid",
+  "observation.state.right_ee_pose_gripper_torso",
+  "observation.state.right_leg",
+  "observation.state.state_d435",
+  "observation.state.state_torso",
+  "observation.state.waist_state_joint"
+ ],
+ "dataset_action_extra": [
+  "action.action_d435",
+  "action.action_torso",
+  "action.base_command",
+  "action.gripper_controls",
+  "action.left_ee_pose_gripper_torso",
+  "action.left_leg",
+  "action.lower_body",
+  "action.right_ee_pose_gripper_torso",
+  "action.right_leg",
+  "action.waist_action_joint"
+ ],
+ "notes": [
+  "observation.language absent from parquet (F52)",
+  "torso-frame EE, legs, waist_state, torso state are dataset-only"
+ ],
+ "all_32_tasks_same_feature_set": true
+}
