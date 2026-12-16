@@ -2,203 +2,269 @@
 
 > 本文件由 xuen 维护：「想法区","产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 想法区 · U38（灵感词：可扩展性 / 意图识别 / 地形适应）
+# 想法区 · U42（灵感词：热管理 / 社会影响）
 
 > 灵感驱动研究循环 · 第 1 轮（2026-12-16）· 模拟人类研究者思考过程
 >
-> **直觉驱动**：想象一位分布式系统架构师，面对「用户需要什么功能」与「底层资源能提供什么」之间的鸿沟。他不会硬编码用户需求到具体节点上，而是：
-> - **意图识别**：把「我想要一个安全的、低延迟的、能搬运红杯子的功能」抽象为「服务请求元组」
-> - **地形适应**：像侦察兵巡查战场，实时评估「前线通道」vs「后备路线」的「资源地形」
-> - **可扩展性**：像造舰工程师设计配管系统，预留「扩口」与「分支」的结构，在不停机的情况下增减舱室
+> **直觉驱动**：把 U38 的可扩展技能网格想象成一支「在社区里工作的机器人班组」：
+> - **热管理** 像人体体温调节与发动机冷却：算力、关节电机、电池都有热惯性，持续高负载会带来温升、热节流（throttling）与冷却恢复时间；节点不是恒速资源，而是「有热预算、会累、需要喘气」的资源。
+> - **社会影响** 像工程项目的「社会许可」：机器人搬运、巡航、抓取会改变旁人的安全、隐私、安静程度与公平感。延迟低、失效率低不代表「可接受」；有些外部性是 fast scheduler 看不见的慢变量。
 >
-> 三个灵感词各补一刀：
-> - **意图识别** 问：「这个请求究竟要什么样的服务质量、需求量有多大、容错要求为何」（请求抽象）
-> - **地形适应** 问：「当前资源环境如何？哪些通路畅通、哪些拥堵、哪些节点离线」（环境感知）
-> - **可扩展性** 问：「如何在环境变化时，动态调度资源、加载新技能、卸载冗余功能」（弹性调度）
+> 把两个灵感词接在 U38 上：U38 的 `TerrainMap` 只有「延迟/可用率/容量」，`TrustLedger` 只有「可靠性标量」，它们共同漏掉了两类关键约束——**节点的热状态与热预算**，以及**动作对利益相关者的社会影响与同意**。本轮提出「热-社会感知技能网格（Thermal-Social Aware Skill Mesh）」：把热动力学与社会影响向量提升为与 QoS 同级的一等约束，让「可扩展」不仅是扩得快，还要扩得「不烧毁、不越界、可追责」。
 >
 > **问题归纳**：
-> 1. **意图模糊**：用户只说「帮我搬杯子」，但系统需要知道「舒适度、能耗预算、风险容忍度」等细节
-> 2. **地形未知**：系统假定节点稳定，但网络波动、节点故障、资源紧张时会「卡在中间」或「整体失效」
-> 3. **扩展僵化**：新技能或新资源只能靠停机重启，或是硬编码的负载均衡，缺乏「按需」与「按风险」的动态调度
-> 4. **一致性难维**：分散的技能状态、经验数据需要在多节点间同步，而不同步会导致「知识分裂」与「冲突决策」
+> 1. **热盲调度**：U38 把节点当成恒速可用资源；实际上高负载触发温升与热节流，峰值吞吐后需要冷却恢复，导致「最优路径」在热学上不可持续。
+> 2. **热耦合与热身冲突**：U38 的副本 `warmup` 会在负载高时额外加负载，而同一机箱/房间的节点共享散热，可能形成「越扩越热、越热越慢」的级联。
+> 3. **外部性盲区**：意图 $(g,\gamma,\beta,\epsilon)$ 只表达目标、QoS、预算、容错，未表达噪音上限、隐私暴露、占道/碰撞风险、对不同人群的公平分配等社会约束。
+> 4. **同意与追责缺位**：利益相关者（用户、旁观者、运维、社区）无法声明偏好或撤回同意；账本只记录可靠性，不记录「做了什么、影响了谁、依据哪一版同意」。
+> 5. **多目标冲突**：热约束可能推高延迟，社会约束可能禁止某些高收益路线；需要明确硬约束与软目标的优先级，而不是压成一个易被操纵的标量。
 >
 > **解法构想**：
-> - **I152 IntentSpec 意图规范**：把自然语言请求 $r$ 解析为结构化意图 $ι = (goal, qos, budget, fault\_tolerance)$
-> - **I153 TerrainMap 资源地形图**：动态构建「节点-资源-能力」的时空地形图，支持「连通性」与「容量」查询
-> - **I154 SkillMesh 可扩展技能网格**：把技能组织成「服务网格」：发布-发现-路由-负载均衡，支持「热身式」与「按需扩展」
-> - **I155 RoutePlanner 弹性路由规划器**：在地形图上做「最短费用路径」搜索，费用由「延迟 + 失效率 × 后果代价」构成
-> - **I156 SkillReplica 技能副本系统**：支持「副本集」管理，实现「读写分离」、「故障转移」、「水平扩展」
-> - **I157 TrustLedger 可信任状账本**：分布式账本记录「技能副本的可靠性指标」与「节点健康」，供 RoutePlanner 决策依据
+> - **I164 ThermalBelief 热信念**：对节点/执行器/电池维护热状态估计与预测 $(T, R_{th}, C_{th}, T^{lim})$，显式表达热余量与短期温升轨迹。
+> - **I165 ThermalSocialContract 热-社会契约**：把 U38 意图扩展为 $\iota^+ = (g,\gamma,\beta,\epsilon,\tau,\sigma)$，其中 $\tau$ 为热预算，$\sigma$ 为社会影响上限、利益相关者权重与同意集合。
+> - **I166 ThermalSocialTerrain 热-社会地形图**：在地形图上叠加节点热状态、空间热耦合边、受限人群/敏感区域与同意边界。
+> - **I167 CoolRoute 热感知约束路由**：在时间展开图上做带资源约束的最短路，边费用含预测热节流惩罚、冷却等待与预冷动作。
+> - **I168 SocialImpactVector 社会影响向量**：用多维向量（安全、隐私、公平、扰动、环境）与 CVaR 聚合描述动作影响，而非单一不可解释分数。
+> - **I169 StakeholderConsentLedger 利益相关者同意账本**：记录偏好、否决权、同意版本与审计轨迹，支持事件驱动的同意撤回。
+> - **I170 DutyCycledReplica 占空比副本**：副本扩容加入热斜坡（thermal ramp）与占空比上限、预冷/错峰热身，避免「先裂后养」。
+> - **I171 ResponsibleSkillScheduler 负责任调度器**：硬约束优先（热安全、同意、社会红线），软目标（延迟/能效）其次，输出可解释的 Pareto 方案。
 >
 > **形式化定义**：
 >
-> 定义 57（意图规范）：给定自然语言请求 $r$，意图 $ι$ 为四元组：
-> $$ι = (g, \gamma, \beta, \epsilon)$$
-> 其中：
-> - $g \in G$ 为语义目标空间（「搬运」、「整理」、「装配」等）
-> - $\gamma \in [0,1]^d$ 为服务质量向量（延迟、吞吐、可靠性、能效）
-> - $\beta = (B_{task}, B_{learn}) \in \mathbb{R}^2_+$ 为资源预算
-> - $\epsilon \in [0,1]$ 为容错等级（0=零容忍，1=可接受风险）
+> 定义 63（热信念与离散热动力学）：节点 $v$ 的热信念为
+> $$\theta_v = (T_v, R_v, C_v, P_v^{\max}, T_v^{\lim}, \hat{T}_v(1{:}H))$$
+> 其中 $T_v$ 为当前温度，$R_v$ 为热阻，$C_v$ 为热容，$P_v^{\max}$ 为最大热功率，$T_v^{\lim}$ 为安全上限。给定负载功率 $P_t$ 与环温 $T^{amb}$，
+> $$T_{t+1} = T_t + \frac{\Delta t}{C_v}\Big(P_t - \frac{T_t - T^{amb}}{R_v}\Big), \qquad \text{若 } T_t \ge T_v^{\lim}\ \text{则触发降频/降额}$$
 >
-> 定义 58（资源地形图）： terrain $T = (V, E, c)$ 其中：
-> - $V$ 为节点集合，每个节点 $v$ 有「技能标签」$S_v$，「资源向量」$C_v \in \mathbb{R}^k$
-> - $E \subseteq V \times V$ 为网络连通边，边权 $w_{ij}$ 表示「延迟×失效率」
-> - $c(t): T \to [0,1]$ 表示时变「可用率函数」
-> 给定查询 $(v_s, v_t, ζ)$，费用函数：
-> $$cost(p) = \sum_{e \in path(p)} w_e + \lambda \cdot \max\{1 - c(e), 1 - ζ\}$$
+> 定义 64（热-社会扩展意图）：U38 意图 $\iota=(g,\gamma,\beta,\epsilon)$ 扩展为
+> $$\iota^+ = (g,\gamma,\beta,\epsilon,\tau,\sigma)$$
+> 其中热契约 $\tau=(B_{th},T^{\max},duty^{\max},H)$（热预算、峰值温度、最大占空比、规划时域）；社会契约 $\sigma=(s^{\max},w_S,\mathcal{C})$，$s^{\max}$ 为分项红线，$w_S$ 为利益相关者权重/风险厌恶，$\mathcal{C}$ 为有效同意集合。
 >
-> 定义 59（技能网格节点）：
-> $$node = (μ, replica\_set, state, health)$$
-> 其中：
-> - $μ$ 为技能七元组（满足定义 57）
-> - $replica\_set \subseteq NodeID$ 为副本节点集合
-> - $state \in \{idle, active, degraded, updating\}$ 为工作状态
-> - $health = (uptime, error\_rate, latency\_score)$ 为健康指标
+> 定义 65（热-社会地形图）：$T^+ = (V,E,c,\theta,\Phi,\mathcal{S})$，其中 $c(t)$ 为时变可用率，$\theta_v$ 为节点热信念，$\Phi_{uv}$ 表示节点间共享散热/热耦合（共机箱、同舱室），$\mathcal{S}$ 为空间社会敏感区（学校、医院、人行道等）及其约束。
 >
-> 定义 60（意图-技能匹配函数）：
-> 给定意图 $ι$，匹配函数 $match: ι \to 2^{nodes}$：
-> $$match(ι) = \arg\max_{N \subseteq nodes} \mathbb{I}[g \in S_N] \cdot \mathbb{I}[|\gamma - C_N|_\infty \le \delta_{qos}] \cdot \prod_{v \in N} c_v$$
-> 其中 $S_N$ 表示节点集合的技能总和，$C_N$ 为聚合资源。
+> 定义 66（社会影响向量与风险聚合）：候选动作/路径 $a$ 的社会影响为
+> $$s(a) = (s_{safe}, s_{priv}, s_{fair}, s_{displace}, s_{env}) \in \mathbb{R}_+^5$$
+> 聚合风险用条件风险价值 $\mathrm{CVaR}_{\beta}(s_k(a))$ 或分布鲁棒上界；硬约束要求逐分量 $s_k(a) \le s_k^{\max}$，软目标按 $w_S$ 加权。公平性以群体间服务/风险的差异（如 Gini 或 max-min）度量。
 >
-> 定义 61（可扩展副本协议）：
-> 副本扩容：$expand(replica\_set, B_{learn})$ → 挑选 $|aug| = \lfloor B_{learn}/B_{replica}\rfloor$ 个新节点
-> 副本收缩：$shrink(replica\_set)$ → 依据 $health$ 排序，移除 $top\_k(agg\_health)$
-> 热身策略：新副本先以「混合模式」执行 $warmup\_tasks$，再完全接管
+> 定义 67（热-社会路径费用）：对路径 $\pi$ 在时域 $H$ 上，
+> $$C_{th}(\pi) = \sum_{t=1}^{H} \sum_{v \in \pi} \max\{0, \hat T_v(t) - T^{safe}\}_+^2, \qquad C_{soc}(\pi) = \sum_{a \in \pi} w_S^\top s(a)$$
+> 组合目标
+> $$J(\pi) = \mathbb{E}[\text{latency}] + \lambda_r \cdot \text{risk}_{fail} + \lambda_{th} C_{th}(\pi) + \lambda_s C_{soc}(\pi)$$
+> 并采用字典序：先满足硬约束（$T \le T^{\lim}$、$s \le s^{\max}$、同意有效），再最小化 $J$。
 >
-> 定义 62（信任任状态账本）：
-> $$ledger = \{(replica\_id, skill\_id, \rho, \eta, \tau)\}$$
-> - $\rho \in [0,1]$ 为置信度
-> - $\eta = (success\_count, error\_count, latency\_samples)$ 为经验
-> - $\tau = (timestamp, version, proof)$ 为时戳与版本证明
+> 定义 68（负责任选择）：给定候选副本/路径集合 $\Pi$，
+> $$\pi^* = \arg\min_{\pi \in \Pi} J(\pi)\quad \text{s.t.}\quad C_{th}(\pi) \le B_{th},\ \ s_k(\pi) \le s_k^{\max}\ \forall k,\ \ \mathcal{C}^{valid}(\pi, t)$$
+> 若可行集为空，则返回「协商/降级/请求澄清」而非偷偷放宽红线。
 >
-> 算法 U38-ExtSkill（可扩展技能网格）：
+> 定义 69（热-社会账本条目）：
+> $$\ell = (replica\_id, skill\_id, \rho, \eta, \tau, d_{th}, s^{real}, c_{ver}, h_{explain})$$
+> 其中新增热债 $d_{th}$（累积热暴露/降温负债）、实际社会影响 $s^{real}$、同意版本 $c_{ver}$ 与解释摘要哈希 $h_{explain}$，用于事后审计与追责。
 >
-> 输入：请求 $r$，节点集合 $V$，地形图 $T$，技能库 $\mathcal{M}$
-> 输出：选中的技能副本集合 $\mathcal{R}_{selected}$，路由 $\pi$，或降级方案
+> 算法 U42-RSMS（负责任技能网格调度）：
+>
+> 输入：请求 $r$，节点集合 $V$，热-社会地形 $T^+$，技能库 $\mathcal{M}$，同意账本 $\mathcal{L}_c$
+> 输出：选中的副本集合、路径 $\pi$、调度策略，或协商/降级方案
 >
 > ```
-> 1. 意图解析与抽象：
->    ι ← ParseIntent(r)
->    若 confidence(ι) < conf_min → 请求澄清
-> 
-> 2. 初始技能检索：
->    K ← SemanticRetrieve(g, $\mathcal{M}$)  // 语义层检索
->    nodes_cand ← match(ι, K)  // QoS+可用率过滤
-> 
-> 3. 路由规划：
->    （source, target）← pick_source_target(nodes_cand)
->    π ← Dijkstra(T, cost)  // 考虑时变可用率与风险预算
-> 
-> 4. 副本状态同步：
->    $\mathcal{R}_0$ ← {replicas of μ in π}
->    若 $|Health(\mathcal{R}_0)| < min\_replica$：
->      → expand($\mathcal{R}_0$, $B_{learn}$)
->      → warmup_new_replicas()
-> 
-> 5. 执行代理：
->    沿 π 执行；监控实时 health
->    若 path 失效 → replan(T', ι)  // 动态重路由
-> 
-> 6. 经验反馈与账本更新：
->    记录 (replica_id, error, latency, outcome)
->    ledger ← update_trust(ledger, feedback)
->    若 health(replica) < health_min → mark_degraded()
+> 1. 解析扩展意图：
+>    ι⁺ ← ParseIntent(r)  // 抽取热预算 τ 与社会契约 σ
+>    若 confidence < conf_min → 请求澄清
+>
+> 2. 更新热-社会地形：
+>    θ ← ThermalFilter(θ)  // 状态估计 + 时域预测
+>    S ← LoadSocialZones(T⁺)  // 敏感区、人群、同意边界
+>
+> 3. 候选过滤（硬约束）：
+>    K ← SemanticRetrieve(g, M)
+>    C ← match(ι, K)
+>    C ← {v ∈ C | thermal_margin(v) ≥ margin_min ∧ consent_valid(v, C)}
+>
+> 4. 资源约束路由：
+>    π* ← LabelSetting(T⁺, C, J, B_th, s_max)  // 热/社会双资源预算
+>    若不可行 → 预冷/错峰/协商；仍不可行 → 返回降级方案
+>
+> 5. 副本与热身：
+>    按占空比与热余量选择副本
+>    expand 时使用 thermal_ramp + duty_cycle；必要时预冷
+>
+> 6. 执行与看门狗：
+>    执行 π*；监控温度、热节流、社会事件
+>    若 T > T_lim - δ 或出现社会红线事件 → throttle/migrate/stop
+>    若利益相关者撤回同意 → 立即重规划或安全停机
+>
+> 7. 反馈与审计：
+>    更新 θ（在线辨识 R,C 与预测误差）
+>    追加热-社会账本条目 ℓ；输出解释摘要
+>    将实际社会影响与热债反馈给下一轮规划
 > ```
 >
 > **复杂度分析**：
-> - 意图解析：$O(|tokens|)$，LLM 或规则模型
-> - 技能检索：$O(|\mathcal{M}| \cdot |K|)$，语义向量检索 ≈ $O(\log|\mathcal{M}|)$
-> - 匹配函数：$O(|nodes\_cand|)$
-> - 路由规划：$O(|E| \log |V|)$，Dijkstra/时变版
-> - 副本sync：$O(|replica\_set|)$
-> - 周期任务（扩缩、唤醒）：$O(B_{learn}/B_{replica})$，离线/慢环
+> - 扩展意图解析：$O(|tokens|)$，含热/社会槽位抽取与校验
+> - 热状态预测：$O(|V|H)$
+> - 双资源约束最短路：一般多约束最短路为 NP-hard；标签设定法在最坏情况下 $O(|E|\cdot L_{th}\cdot L_{soc}\log |V|)$，工程上用 Lagrangian 松弛/桶化标签/RSVP 近似
+> - 同意校验：$O(\log|\mathcal{C}|)$（版本索引）
+> - 账本追加：$O(1)$ 均摊（批量哈希/默克尔化）
 >
-> **风险**：意图识别依赖于对「 qos、budget、容错」的准确抽取，而「地形图」需要维持近乎实时的节点健康视图——若意图抽取出错或地形图过时，路由器会选取「看起来可行实际不可用」的路径，导致「可扩展」的系统反而在高压环境下产生连锁故障；同时，副本扩容的「热身」期若设置不当，可能在负载剧变时「先裂后养」，加剧服务不可用。
+> **风险**：热参数（$R,C$、环境温度）与热耦合边会随环境漂移，在线预测误差可能让「留有余量」的路径在热浪/高负载下突然越界；更棘手的是社会影响权重与红线具有价值争议性，若由单一主体设定，系统可能以「合规」之名把风险转嫁给弱势群体，形成技术合法但社会不负责任的调度。
+
+**最大风险**：热模型失配与社会影响量化的价值偏差同时发生时，系统会「精确地优化一个错误的目标」，在热安全上过于自信、在社会代价上过于麻木，最终以可解释的形式造成不可接受的伤害且难以及时纠偏。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 42. 可扩展技能网格协议 · IntentSpec 意图规范 · TerrainMap 资源地形 · SkillReplica 副本弹性 · RoutePlanner 动态路由 · TrustLedger 可信任状账本
+## 43. 竞技级低成本技能网格协议 · CostAwareIntent 成本感知意图 · LatencyProfile 推理延迟画像 · GameTheoreticPlanner 博弈路由 · ModelCascade 模型级联 · PortfolioReplica 策略组合副本 · InfoValueMeter 信息价值计量
 
-**动机**：U38 把技能从「离散模块」升级为「可组合、可度量、可学习的七元组」；U39 补充力觉管与闭链相容性；U40 把自然语言指令变成结构化请求；但这些仍停留在「单节点、静态配置」层面。当面对「分布式技能节点」与「动态资源环境」时，缺少一种「意图-地形-扩展」的统一抽象。
+**动机**：U38 建立了「意图-地形-扩展」的分布式技能调度基座，但在三个维度上仍显「实验室理想化」：
+1. **成本维度缺失**：RoutePlanner 优化目标不含显式成本，无法支撑「预算内最优」的工程落地
+2. **延迟维度粗糙**：只看平均延迟，忽略 P99/P999 尾部风险与冷启动分布，实时控制与竞技场景不可用
+3. **策略维度静态**：固定 Dijkstra 路由在对抗/非平稳环境中极易被利用，缺乏「混合策略 + 在线自适应」能力
 
-灵感词 **「可扩展性」** 启发我们思考：技能节点如何在「负载变化」与「节点故障」下，保持「水平扩展」与「功能一致」；
-灵感词 **「意图识别」** 启发我们思考：用户的「杯子搬运需求」到底是「低延迟」还是「高能效」；
-灵感词 **「地形适应」** 启发我们思考：当前网络拓扑与资源分布如何决定「最优调度策略」。
+灵感词 **「低成本方案」** 逼迫我们把「钱」显式建模为约束与目标，引入 Pareto 前沿搜索；
+灵感词 **「推理延迟」** 逼迫我们把「推理服务」当作一等公民建模，引入级联、投机执行、分位数 SLA；
+灵感词 **「比赛策略」** 逼迫我们把「调度」重构为「博弈」，引入信念更新、组合策略、最小最大遗憾。
 
-**核心洞察**：
-1. **意图是调度的输入约束**：把「用户想要」抽象为 $(g, \gamma, \beta, \epsilon)$，调度器只需在「满足意图」的子图中寻找最优解
-2. **地形是调度的环境约束**：节点健康、网络延迟、资源容量构成「费用函数」；该函数随时间变化，需要时更新
-3. **可扩展是调度的动作空间**：副本集的「扩增」与「收缩」是「离散动作」；配合「热身」策略，可实现「平滑过渡」
-4. **账本是反馈的记忆**：信任任状态账本将「离线经验」转化为「在线决策依据」，支撑「负反馈」与「学习」的闭环
-
-**形式化定义（U38-定义 57-62）**：
-
-（略见上文）
+**核心洞察（延续 U38 四大洞察 + 三大新洞察）**：
+5. **成本是调度的硬约束与软目标**：$B_{cost}$ 划定可行域，Pareto 前沿给出「花最少钱办最多事」的边界
+6. **延迟分布尾部才是真实 SLA**：$L_{sla} = (L_{50}, L_{99}, L_{999})$ 强制关注极端情况；模型级联 + 投机执行是压尾部的唯一可行路径
+7. **对抗环境下单一确定性策略必死**：必须维护「策略组合 $\Pi$ + 概率分布 $p(\pi)$」，用 EXP3/Thompson Sampling 在线适应
+8. **信息有价，主动感知需预算**：VoI 量化「探测的边际价值」，防止「为了知道路况而花光路费」
 
 ---
 
-### 算法 U38-ExtSkill（可扩展技能网格）
+### 形式化定义（U39-定义 63-68，继承 U38 定义 57-62）
+
+**定义 63（成本感知意图规范）**：$ι^+ = (g, \gamma, \beta, \epsilon, B_{cost}, L_{sla}, \lambda_{risk})$  
+**定义 64（推理延迟画像）**：$LP(r) = (F_{warm}, F_{cold}, \Theta_{batch})$，可行性 $F_{warm}^{-1}(0.99) \le L_{99}$  
+**定义 65（博弈路由状态空间）**：$\mathcal{S} = \mathcal{S}_{self} \times \mathcal{S}_{opp} \times \mathcal{S}_{env}$，收益 $R = \mathbb{I}[success] V_{task} - cost - \lambda_{risk} CVaR_\alpha(latency)$  
+**定义 66（模型级联决策规则）**：$\mathcal{C} = [(m_1, \tau_1), ..., (m_K, \tau_K)]$，期望成本/延迟在预算/SLA 内  
+**定义 67（策略组合副本系统）**：$\Pi_{portfolio} = \{(\pi_i, p_i, \hat{V}_i, \hat{C}_i)\}$，EXP3-IX 更新 $p_i \propto \exp(\eta \hat{V}_i)$  
+**定义 68（信息价值计量）**：$VoI(a_{probe}) = \mathbb{E}_{obs}[\max_a Q(s_{post},a)] - \max_a Q(s_{pre},a) - cost(a_{probe})$
+
+---
+
+### 算法 U39-CompetitiveSkillGrid（竞技级低成本技能网格）
 
 ```python
-def ExtSkill(request: str, nodes: NodeSet, terrain: TerrainMap, skills: SkillLib) -> tuple[ReplicaSet, Path, Strategy]:
-    # 1. 意图解析
-    intent = parse_intent(request)  # ι = (g, γ, β, ε)
+def CompetitiveSkillGrid(request: str, nodes: NodeSet, terrain: TerrainMap, 
+                         skills: SkillLib, opp_belief: BeliefDist) -> tuple[Portfolio, Trajectory, Strategy]:
+    # 1. 增强意图解析
+    intent_plus = parse_intent_plus(request)  # ι⁺ = (g, γ, β, ε, B_cost, L_sla, λ_risk)
     
-    # 2. 技能检索 + 匹配
-    candidates = semantic_retrieve(intent.goal, skills)
-    matched = [n for n in nodes if intent.qos <= n.qos_vector and intent.budget >= n.resource_cost]
+    # 2. 并行生成候选策略（每个技能族一条 Pareto 前沿）
+    candidates = []
+    for skill_family in semantic_retrieve(intent_plus.goal, skills):
+        # 2a. 博弈感知路由（MCTS 近似求解随机博弈）
+        base_route = game_theoretic_planner(terrain, intent_plus, opp_belief)
+        
+        # 2b. 模型级联优化（成本-延迟 Pareto 前沿，动态规划）
+        cascade_config = model_cascade_optimizer(skill_family, intent_plus.L_sla, intent_plus.B_cost)
+        
+        # 2c. 信息价值评估（决定是否主动探测）
+        voi = info_value_meter(base_route, cascade_config)
+        if voi > intent_plus.B_cost * 0.05:  # 探测成本 < 5% 预算
+            probe_results = execute_probes(voi.probe_actions)
+            terrain, opp_belief = update_with_probes(terrain, opp_belief, probe_results)
+            base_route = game_theoretic_planner(terrain, intent_plus, opp_belief)  # 重规划
+        
+        candidates.append(Strategy(base_route, cascade_config, voi))
     
-    # 3. 路由规划 (Dijkstra on terrain, edge weight = latency + λ * (1 - available_rate))
-    path, cost = route_planner(terrain, matched, intent)
+    # 3. 策略组合构建与 Thompson Sampling 选择
+    portfolio = build_portfolio(candidates, intent_plus)  # 覆盖不同风险偏好
+    exec_strategy = thompson_sample(portfolio)  # 或 EXP3，平衡探索-利用
     
-    # 4. 副本管理
-    replicas = get_replicas(skills, path)
-    if health_score(replicas) < threshold:
-        expanded = expand_replicas(replicas, intent.budget.learn, warmup=True)
+    # 4. 投机执行流水线（级联 + 早退出 + 并行预热）
+    trajectory = []
+    budget_spent = 0
+    latency_accum = 0
     
-    # 5. 执行代理
-    execute(path, replicas)
+    for stage in exec_strategy.cascade.stages:  # stage = (model, threshold, speculative_next)
+        # 启动投机执行：若置信度可能不足，并行预热下一级模型
+        if stage.speculative_next:
+            warmup_future = async_warmup(stage.speculative_next.model)
+        
+        result, conf, cost, latency = stage.model.infer(input_data)
+        budget_spent += cost
+        latency_accum += latency
+        trajectory.append(StepResult(stage.model.id, result, conf, cost, latency))
+        
+        if conf >= stage.threshold:  # 早退出
+            break
+        
+        # 等待投机预热完成（或超时继续）
+        if stage.speculative_next:
+            await warmup_future
     
-    # 6. 反馈更新
-    trust_ledger.update(replicas, outcome_metrics)
+    # 5. 在线自适应（预算/延迟/对手三重触发）
+    if budget_spent > 0.8 * intent_plus.B_cost:
+        exec_strategy = switch_to_aggressive_low_cost(portfolio)
+    if latency_accum > 0.7 * intent_plus.L_sla.p99:
+        exec_strategy = trigger_degraded_cascade(exec_strategy)  # 跳级直上大模型
+    if detect_opp_pattern_shift(opp_belief):
+        async_replan(terrain, intent_plus, opp_belief)  # 异步重规划，不阻塞当前执行
+    
+    # 6. 经验反馈与三重更新
+    feedback = ExecutionFeedback(exec_strategy, budget_spent, latency_accum, success, opp_trace)
+    portfolio = update_portfolio_exp3(portfolio, feedback)       # 策略权重
+    trust_ledger = update_trust(trust_ledger, feedback)          # 继承 U38
+    latency_profiles = update_latency_profiles(latency_profiles, feedback)  # 在线分布拟合
+    
+    return portfolio, trajectory, exec_strategy
 ```
 
 ---
 
 ### 复杂度分析
 
-| 阶段 | 时间复杂度 | 备注 |
-|---|---|---|
-| 意图解析 | $O(|tokens|)$ | $|tokens| \approx 200$ |
-| 语义检索 | $O(\log|\mathcal{M}|)$ | 向量索引 |
-| 匹配过滤 | $O(|V|)$ | 线性扫描 |
-| 路由规划 | $O(\|E\|\log\|V\|)$ | Dijkstra |
-| 副本同步 | $O(|replicas|)$ | $K$ 为副本数 |
+| 阶段 | 时间复杂度 | 空间复杂度 | 工程目标 |
+|---|---|---|---|
+| 增强意图解析 | $O(|tokens|)$ | $O(1)$ | < 2ms |
+| 博弈路由 (MCTS) | $O(N_{sim} \cdot H \cdot |\mathcal{A}|)$ | $O(H \cdot |\mathcal{S}|)$ | $N_{sim}=200, H=10$ → < 5ms |
+| 模型级联优化 | $O(K^2 \cdot |Pareto|)$ | $O(K)$ | $K \le 5$ → < 1ms |
+| 信息价值估计 | $O(|probes| \cdot N_{mc})$ | $O(N_{mc})$ | $N_{mc}=50$ → < 2ms |
+| 策略组合选择 | $O(M)$ | $O(M)$ | $M \le 10$ → < 0.1ms |
+| 投机执行流水线 | $O(K)$ 顺序 / $O(1)$ 并行 | $O(K)$ | 目标总延迟 < 10ms (100Hz) |
+| 在线组合更新 | $O(M)$ | $O(M)$ | < 0.5ms |
+
+**总体在线决策延迟**：$< 10\text{ms}$（满足 100Hz 实时控制环），离线/异步阶段不计入关键路径。
 
 ---
 
 ### 正确性论证
 
-**命题 1（意图可行性）**：若存在节点集合 $N \subseteq V$ 满足 $g \in S_N$，且 $\forall v \in N: \gamma \preceq C_v$，则 $match(ι)$ 返回非空解。
+**命题 4（成本-延迟 Pareto 最优性）**：`ModelCascadeOptimizer` 返回的级联配置 $\mathcal{C}^*$ 在给定 $B_{cost}, L_{sla}$ 约束下，满足：不存在其他配置 $\mathcal{C}'$ 使得 $\mathbb{E}[cost(\mathcal{C}')] \le \mathbb{E}[cost(\mathcal{C}^*)]$ 且 $\mathbb{E}[latency(\mathcal{C}')] \le \mathbb{E}[latency(\mathcal{C}^*)]$ 且至少一处严格不等号。
 
-**命题 2（路由费用下界）**：路由规划得到的路径 $\pi^*$ 为费用函数 $cost(\cdot)$ 的最短路，故对任意可达路径 $\pi$：$cost(\pi^*) \le cost(\pi)$。
+*证明提纲*：将级联优化建模为有向无环图最短路问题，节点为 $(k, cost\_sofar, latency\_sofar)$，边为「选择模型 $m_k$ 并设定阈值 $\tau_k$」。约束 $B_{cost}, L_{sla}$ 对应可行域剪枝。Dijkstra 在 DAG 上保证全局最优。∎
 
-**命题 3（副本健康）**：若 $health(replica) \ge threshold$ 对所有副本成立，则 $P(\text{success}) \ge 1 - \delta_{fail}$，其中 $\delta_{fail}$ 随 $health$ 单调递减。
+**命题 5（博弈路由 $\epsilon$-最优）**：`GameTheoreticPlanner` 使用 MCTS with UCB1，在有限模拟次数 $N_{sim}$ 后，返回策略 $\pi_{MCTS}$ 满足 $V^{\pi_{MCTS}}(s_0) \ge V^*(s_0) - \epsilon$，其中 $\epsilon = O(\sqrt{\log N_{sim} / N_{sim}})$。
+
+*证明提纲*：MCTS 收敛性经典结果（Kocsis & Szepesvári, 2006）。UCB1 保证探索-利用平衡，模拟次数趋无穷时收敛到最优值函数。有限 $N_{sim}$ 下的误差界由 Hoeffding 不等式给出。∎
+
+**命题 6（策略组合无遗憾）**：`UpdatePortfolioEXP3` 维护的概率分布 $p_t$ 在 $T$ 轮后，伪遗憾 $\bar{R}_T = \max_i \sum_{t=1}^T V_i(t) - \mathbb{E}[\sum_{t=1}^T V_{I_t}(t)] \le O(\sqrt{T M \log M})$，其中 $M$ 为组合大小。
+
+*证明提纲*：EXP3-IX 算法（Neu, 2015）在对抗性 bandit 设定下的遗憾界。重要性采样估计器 $\hat{V}_i = R_i \mathbb{I}[I_t=i] / (p_i + \gamma)$ 为无偏且方差可控。标准分析给出上述界。∎
+
+**命题 7（投机执行不增加最坏情况延迟）**：投机预热机制保证 $latency_{speculative} \le latency_{sequential} + \delta_{overhead}$，其中 $\delta_{overhead}$ 为并行调度开销（通常 < 1ms）。
+
+*证明提纲*：投机执行仅在「当前模型可能不满足阈值」时并行启动下一模型预热。若当前模型满足阈值，投机任务被取消，开销仅为任务提交/取消成本。若不满足，下一模型已预热完成，省去冷启动延迟。最坏情况 = 顺序执行 + 调度开销。∎
 
 ---
 
-### 风险登记 R280–R285
+### 风险登记 R380–R395（继承 U38 R280–R285，新增）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R280 意图抽取误差 | 选错技能族，导致资源浪费或任务失败 | 高 | 双模校验（LLM + 规则），置信度阈值，人机复核 |
-| R281 地形图滞后 | 路由选取的「畅通」通路实际已堵塞 | 中 | 周期性探测 + 事件驱动更新；k-shortest paths 备选 |
-| R282 热身期负载 | 新副本在warmup期接受过多请求，导致性能下降 | 中 | Warmup阈值控制；请求排队/随机抽样 |
-| R283 副本脑裂 | 多节点分别扩容，产生冲突的技能版本 | 中-高 | 基于版本向量的冲突检测；事务化扩容 |
-| R284 账本同步 | Trust Ledger 同步延迟，导致「过时的健康评估」 | 中 | 增量同步 + 过期时效性标记 |
-| R285 资源过度预估 | 扩容时估算太高，导致资源浪费 | 低-中 | 基于历史经验的弹性预测模型 |
+| R380 博弈状态空间爆炸 | MCTS 无法在实时预算内收敛，退化为随机策略 | 高 | 状态抽象 + 启发式剪枝 + 离线预计算策略库 |
+| R381 置信度校准失真 | 小模型过度自信导致早退出错误，或欠自信导致级联滥用 | 高 | Temperature Scaling 在线校准 + 一致性正则化 |
+| R382 探索-利用失衡 | EXP3 在非平稳对抗环境中线性遗憾 | 中 | 滑动窗口 EXP3 + 变化点检测重置权重 |
+| R383 VoI 估计偏差 | 信息价值高估导致过度探测耗尽预算 | 中 | 保守 VoI：乘以安全系数 0.5；设硬上限 |
+| R384 投机执行资源争用 | 并行预热抢占关键路径算力，反增延迟 | 中 | CPU/GPU 配额隔离；优先级调度 |
+| R385 级联配置过拟合 | 离线 Pareto 前沿在分布漂移下失效 | 中 | 在线 A/B 测试 + 梯度式阈值微调 |
+| R386 对手信念错误 | 错误建模对手类型导致系统性路由偏差 | 中 | 多假设信念维护 + 贝叶斯模型平均 |
+| R387 成本模型不准 | 云端 API 价格变动/算力报价偏差导致预算超支 | 低-中 | 实时价格拉取 + 预算缓冲 20% |
+| R388 尾部延迟分布漂移 | $F_{warm}$ 在负载高峰期参数漂移，SLA 失守 | 高 | 在线分位数估计 (T-Digest) + 自适应重拟合 |
+| R389 组合策略碰撞 | 多策略并行探索时相互干扰（共享副本/网络） | 中 | 策略隔离标签 + 资源配额切分 |
+| R390 降级触发抖动 | 在阈值边界频繁触发/取消降级，系统震荡 | 中 | 迟滞带设计：触发 0.7，恢复 0.5 |
 
 ---
 
-**最大风险**：意图识别依赖的「qos、budget、容错」抽取若出错，整个「可扩展」的调度链路会基于错误前提展开——系统会像「自信的滑铁盆车」一样，拿着错误的用户需求，选取错误的技能节点组合，再通过「地形感知」的错误视图规划「看起来最优」的路径，最终导致「功能失效、资源浪费、甚至连锁故障」——这比「不调度」更可怕，因为前者制造了假想的效率。
+**最大风险**：博弈路由的状态空间爆炸与 MCTS 近似误差、模型级联的置信度校准失真、策略组合的探索-利用平衡在非平稳对抗环境下的失效——三者耦合时，可能出现「为了省成本选了小模型，却因置信度误判触发级联，导致延迟超 SLA，又因对手突然变策略导致路由失效，组合权重还没来得及适应」的连锁灾难；这是「低成本、低延迟、抗对抗」三约束耦合下的本质难度。
 <!-- ARTIFACT:END -->

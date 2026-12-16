@@ -117,50 +117,124 @@
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 42. 可扩展技能网格协议 · IntentSpec 意图规范 · TerrainMap 资源地形 · SkillReplica 副本弹性 · RoutePlanner 动态路由 · TrustLedger 可信任状账本
+## 43. 自校准语义技能图谱协议 · HandEyeBelief 手眼信念 · SemanticEntityBelief 语义实体 · CalMapFactorGraph 联合因子图 · TaskUncertaintyGate 任务不确定性门控 · ActiveCalibrationPlanner 主动校准 · AtlasLedger 图谱账本
 
-**动机**：U38 把技能从「离散模块」升级为「可组合、可度量、可学习的七元组」；U39 补充力觉管与闭链相容性；U40 把自然语言指令变成结构化请求；但这些仍停留在「单节点、静态配置」层面。当面对「分布式技能节点」与「动态资源环境」时，缺少一种「意图-地形-扩展」的统一抽象。
-
-灵感词 **「可扩展性」** 启发我们思考：技能节点如何在「负载变化」与「节点故障」下，保持「水平扩展」与「功能一致」；
-灵感词 **「意图识别」** 启发我们思考：用户的「杯子搬运需求」到底是「低延迟」还是「高能效」；
-灵感词 **「地形适应」** 启发我们思考：当前网络拓扑与资源分布如何决定「最优调度策略」。
+**动机**：U38 把技能升级为分布式可扩展技能网格，U42 补上了热约束、社会影响与利益相关者同意；但两者仍默认「节点自身的相机-末端标定是准确且不变的」「共享地图是准确且最新的」。真实机器人群体中，手眼标定会随碰撞/振动/温漂退化，语义地图会因物体移动、遮挡和误识别而过时，且二者误差会互相污染。灵感词 **「手眼标定」** 与 **「语义建图」** 指向同一个缺失层：**技能执行所依赖的几何-语义世界模型及其不确定性。**
 
 **核心洞察**：
-1. **意图是调度的输入约束**：把「用户想要」抽象为 $(g, \gamma, \beta, \epsilon)$，调度器只需在「满足意图」的子图中寻找最优解
-2. **地形是调度的环境约束**：节点健康、网络延迟、资源容量构成「费用函数」；该函数随时间变化，需要时更新
-3. **可扩展是调度的动作空间**：副本集的「扩增」与「收缩」是「离散动作」；配合「热身」策略，可实现「平滑过渡」
-4. **账本是反馈的记忆**：信任任状态账本将「离线经验」转化为「在线决策依据」，支撑「负反馈」与「学习」的闭环
-
-**形式化定义（U38-定义 57-62）**：
-
-（略见上文）
+1. **标定是随时间和温度漂移的信念，不是常量**：必须带协方差、年龄、可观测性与漂移模型，并在退化时拒绝执行。
+2. **语义地图是带版本与来源的信念，不是真值**：实体级位姿/标签/可供性/时效共同决定技能能否绑定。
+3. **标定与建图应联合估计而非串联**：同一张因子图同时含里程计、AX=XB 手眼因子、语义观测、回环与关系因子，但必须用鲁棒核、可观测性约束和独立校验防止误差互相吸收。
+4. **任务级不确定性是执行门控**：把标定与地图协方差传播到本次技能目标位姿，与 $\Delta_{task}$ 比较；全局误差小不等于任务安全。
+5. **高不确定性应触发主动校准/观察**：在 U42 的热-社会-同意约束下，选择信息增益最大、代价最小的校准运动或视角。
+6. **分布式图谱需要版本化账本**：跨节点合并地图与标定版本，记录来源与残差，支持冲突裁决与审计。
 
 ---
 
-### 算法 U38-ExtSkill（可扩展技能网格）
+### 形式化定义（U43-定义 70-76）
+
+**定义 70（手眼标定信念）**：节点 $i$ 的相机到末端/基座外参信念
+$$h_i = \big(T_{BC}^{(i)},\Sigma_{h_i},\kappa_i,\text{age}_i\big),\quad T_{BC}^{(i)}\in SE(3)$$
+满足经典手眼方程 $A_k X = X B_k$，其中 $A_k=(T^B_{E,k})^{-1}T^B_{E,k+1}$，$B_k=T^C_{W,k+1}(T^C_{W,k})^{-1}$，$X=T^E_C$。允许慢漂移 $\dot T_{BC}=\omega\times T_{BC}+w_t$；$\kappa_i$ 为信息矩阵条件数，用于判定退化。
+
+**定义 71（语义地图信念）**：
+$$M=\{e_j=(o_j,c_j,\ell_j,T_j,\Sigma_j,a_j,v_j,\text{ttl}_j,\text{src}_j)\}_{j=1}^N \cup R$$
+$c_j$ 为类别分布，$\ell_j$ 为属性标签，$a_j$ 为可供性，$v_j$ 为版本，$\text{ttl}_j$ 为有效时窗，$\text{src}_j$ 为来源哈希；$R$ 为实体间语义关系（on/inside/belongs-to 等）。
+
+**定义 72（联合标定-建图因子图）**：变量 $\mathcal{X}=\{\xi_t\}\cup\{T_{BC}^{(i)}\}\cup\{T_j\}\cup\{c_j,\text{assoc}_j\}$，
+$$\mathcal{X}^*=\arg\min_{\mathcal{X}}\sum_t\|r_{odom}\|_{\Sigma_o}^2+\sum_{i,k}\|r_{he}\|_{\Sigma_h}^2+\sum_{j,l}\rho(\|r_{sem}\|_{\Sigma_s}^2)+\sum\|r_{loop}\|_{\Sigma_l}^2+\sum\|r_{rel}\|_{\Sigma_r}^2+\sum\|r_{prior}\|_{\Sigma_p}^2$$
+其中 $\rho$ 为鲁棒核。手眼可观测性要求激励轨迹旋转轴足够多样，信息矩阵满秩。
+
+**定义 73（任务相关不确定性门控）**：目标世界位姿复合映射 $g(T_{BC}^{(i)},T_j)$ 的一阶传播协方差
+$$\Sigma_w=J_h\Sigma_{h_i}J_h^\top+J_m\Sigma_jJ_m^\top+J_h\Sigma_{hm}J_m^\top+J_m\Sigma_{mh}J_h^\top$$
+门控条件
+$$\Sigma_w\preceq\Delta_{task}\iff\lambda_{\max}\big(\Delta_{task}^{-1/2}\Sigma_w\Delta_{task}^{-1/2}\big)\le1$$
+并附加语义置信度阈值与 U42 的热/社会/同意硬约束。
+
+**定义 74（语义技能绑定）**：技能 $\mu$ 绑定到地图谓词前后置条件，例如
+$$pre_\mu=\exists e:\big(c_e=\text{cup}\wedge a_e\ni\text{graspable}\wedge\text{on}(e,\text{table})\wedge P(c_e)\ge\tau_c\wedge\text{valid}(e)\big)$$
+执行时同时检查几何协方差门控与语义置信度门控。
+
+**定义 75（主动校准/观察规划）**：
+$$a^*=\arg\max_{a\in\mathcal{A}}\mathbb{E}_{z\sim p(z|\mathcal{X},a)}[I(\mathcal{X}_{task};z\mid a)]-\lambda_c\text{cost}(a)-\lambda_r\text{risk}(a)$$
+满足热安全 $T\le T^{\lim}$、社会红线 $s\le s^{\max}$、同意有效与运动安全约束；信息增益可用任务相关后验熵或 D-最优 Fisher 信息近似。
+
+**定义 76（图谱账本条目）**：
+$$\ell=(replica\_id,skill\_id,\rho,\eta,\tau,d_{th},s^{real},c_{ver},h_{explain},\mathbf{h}_{ver},\mathbf{m}_{ver},\text{prov},\text{residual})$$
+新增手眼版本 $\mathbf{h}_{ver}$、地图实体版本集合 $\mathbf{m}_{ver}$、来源 $\text{prov}$ 与执行残差，用于审计、冲突回滚与跨节点合并。
+
+---
+
+### 算法 U43-SCSSA（自校准语义技能图谱调度）
 
 ```python
-def ExtSkill(request: str, nodes: NodeSet, terrain: TerrainMap, skills: SkillLib) -> tuple[ReplicaSet, Path, Strategy]:
-    # 1. 意图解析
-    intent = parse_intent(request)  # ι = (g, γ, β, ε)
-    
-    # 2. 技能检索 + 匹配
-    candidates = semantic_retrieve(intent.goal, skills)
-    matched = [n for n in nodes if intent.qos <= n.qos_vector and intent.budget >= n.resource_cost]
-    
-    # 3. 路由规划 (Dijkstra on terrain, edge weight = latency + λ * (1 - available_rate))
-    path, cost = route_planner(terrain, matched, intent)
-    
-    # 4. 副本管理
-    replicas = get_replicas(skills, path)
-    if health_score(replicas) < threshold:
-        expanded = expand_replicas(replicas, intent.budget.learn, warmup=True)
-    
-    # 5. 执行代理
-    execute(path, replicas)
-    
-    # 6. 反馈更新
-    trust_ledger.update(replicas, outcome_metrics)
+def SCSSA(request: str,
+          nodes: NodeSet,
+          terrain: ThermalSocialTerrain,
+          skills: SkillLib,
+          ledger: AtlasLedger,
+          delta_task: Covariance6) -> Plan:
+    # 1. 意图 + 空间语义解析
+    intent = parse_intent(request)
+    if intent.confidence < CONF_MIN:
+        return request_clarification(intent)
+
+    # 2. 加载带版本/TTL 的世界模型信念
+    M, H = ledger.load_atlas()              # H: {node_id -> HandEyeBelief}
+    M = propagate_staleness(M, now())       # TTL 过期 -> 协方差膨胀
+
+    # 3. 语义检索与技能绑定
+    candidates = semantic_retrieve(intent.goal, M)
+    bindings = bind_skills(intent, candidates, skills, M)
+    if not bindings:
+        return request_clarification_or_degrade(intent)
+
+    # 4. 任务不确定性门控 + 主动校准
+    feasible = []
+    for b in bindings:
+        h = H[b.node_id]
+        sigma_w = propagate_uncertainty(h, M[b.entity_id])
+        if not psd_leq(sigma_w, delta_task) or h.degraded:
+            action = active_calibrate_or_observe(
+                terrain, M, H, b,
+                constraints=intent.thermal_social + safety_constraints())
+            execute_action(action)          # 在热/社会/同意约束下执行
+            M, H = joint_factor_graph_update(ledger, action.observations)
+            h = H[b.node_id]
+            sigma_w = propagate_uncertainty(h, M[b.entity_id])
+        if psd_leq(sigma_w, delta_task) and h.healthy and consent_valid(b, M):
+            feasible.append((b, sigma_w))
+    if not feasible:
+        return escalate_or_degrade(intent, reason="uncertainty_or_calibration")
+
+    # 5. 联合因子图更新与一致性检验
+    M, H = joint_factor_graph_update(ledger, collect_recent_observations())
+    if calibration_map_aliasing_detected(M, H):
+        M, H = independent_consistency_repair(ledger, M, H)
+
+    # 6. 路由与副本（承接 U38/U42）
+    plan = route_and_replicate(feasible, terrain, intent, M, H)
+    # 费用包含延迟、失败风险、预测热节流/社会代价、标定退化风险
+
+    # 7. 执行与看门狗
+    result = execute_with_watchdog(
+        plan,
+        on_event=lambda ev: (
+            stop_or_relocalize() if ev.handeye_residual > R_MAX
+            or ev.semantic_mismatch
+            or not consent_valid(ev, M)
+            else replan(plan, ev)
+        ))
+
+    # 8. 反馈、版本化与审计
+    ledger.append(record(
+        plan, result,
+        handeye_versions=H.versions_for(plan),
+        map_versions=M.versions_for(plan),
+        residuals=result.residuals
+    ))
+    ledger.merge_versions()                  # 跨节点版本化合并/冲突裁决
+    return plan
 ```
 
 ---
@@ -169,36 +243,58 @@ def ExtSkill(request: str, nodes: NodeSet, terrain: TerrainMap, skills: SkillLib
 
 | 阶段 | 时间复杂度 | 备注 |
 |---|---|---|
-| 意图解析 | $O(|tokens|)$ | $|tokens| \approx 200$ |
-| 语义检索 | $O(\log|\mathcal{M}|)$ | 向量索引 |
-| 匹配过滤 | $O(|V|)$ | 线性扫描 |
-| 路由规划 | $O(\|E\|\log\|V\|)$ | Dijkstra |
-| 副本同步 | $O(|replicas|)$ | $K$ 为副本数 |
+| 语义检索/绑定 | $O(\log N + k)$ | 空间索引 + 谓词过滤 |
+| 不确定性传播 | $O(|V|\cdot d^3)$ | $d=6$，常数级小矩阵 |
+| 增量因子图（iSAM/滑窗） | 近似 $O(|\Delta\mathcal{X}|\cdot\text{nnz})$ | 全局批处理为稀疏 LM/Cholesky |
+| 手眼增量更新 | 每步 $O(k)$ 次鲁棒非线性迭代 | 退化检测 $O(1)$ |
+| 主动校准规划 | $O(|\mathcal{A}|\cdot C_{info})$ | 采样/子模近似可降维 |
+| 账本追加/版本合并 | $O(1)$ 均摊 / $O(|\text{conflicts}|)$ | Merkle/版本向量 |
 
 ---
 
 ### 正确性论证
 
-**命题 1（意图可行性）**：若存在节点集合 $N \subseteq V$ 满足 $g \in S_N$，且 $\forall v \in N: \gamma \preceq C_v$，则 $match(ι)$ 返回非空解。
+**命题 1（可观测性先决条件）**：若用于手眼标定的机器人运动在旋转轴上足够多样，使手眼信息矩阵 $H_{he}$ 满秩，则 $T_{BC}$ 局部可辨识；若 $\lambda_{\min}(H_{he})$ 低于阈值，则 $\kappa_i$ 触发退化标记，算法拒绝将其用于门控放行。
 
-**命题 2（路由费用下界）**：路由规划得到的路径 $\pi^*$ 为费用函数 $cost(\cdot)$ 的最短路，故对任意可达路径 $\pi$：$cost(\pi^*) \le cost(\pi)$。
+**命题 2（任务不确定性门控保守性）**：在线性化误差可控且协方差模型不过低估时，若 $\Sigma_w\preceq\Delta_{task}$，则真实目标位姿误差满足 $e^\top e\le e^\top\Delta_{task}^{-1}e$ 的置信椭球约束；反之 $\Sigma_w\npreceq\Delta_{task}$ 时算法不放行未经校准/观察的执行。
 
-**命题 3（副本健康）**：若 $health(replica) \ge threshold$ 对所有副本成立，则 $P(\text{success}) \ge 1 - \delta_{fail}$，其中 $\delta_{fail}$ 随 $health$ 单调递减。
+**命题 3（联合一致性）**：在观测噪声零均值、关联正确且鲁棒核抑制离群点条件下，因子图 MAP 解最小化负对数后验；回环与语义关系因子通过约束位姿与地标相对关系降低长期漂移，但当检测到标定-建图补偿假自洽时，独立校验优先于最小残差解。
+
+**命题 4（保守降级安全）**：若可行绑定为空（不确定性、标定退化、同意/热/社会约束不满足），算法返回澄清/降级/升级，而不会静默放宽门控或执行未验证目标。
 
 ---
 
-### 风险登记 R280–R285
+### 实验设计
+
+**仿真环境**：多机器人工厂/家庭场景，含可移动杯子与干扰物；传感器噪声、相机温漂、碰撞扰动、遮挡与误识别；网络/热/社会约束复用 U42 模拟器。
+
+**对照方法**：
+1. 固定手眼标定 + 独立 SLAM/语义建图（传统流水线）；
+2. 仅在线手眼标定，不与语义地图联合；
+3. U43 无不确定性门控（仅点估计）；
+4. U43 完整方法（联合因子图 + 任务门控 + 主动校准）。
+
+**指标**：手眼外参误差/ATL、ATE、语义 mIoU 与实例关联准确率、任务抓取成功率、错误抓取/碰撞率、不确定性标定可靠性（ECE/覆盖率）、漂移检测延迟、主动校准运动代价与时间、跨节点地图一致性、热/社会约束违反率。
+
+**消融**：去掉鲁棒核；去掉独立一致性检验；去掉 TTL/版本合并；去掉主动观察；不同任务容差 $\Delta_{task}$ 下的门控松紧。
+
+**预期结果**：在温漂/碰撞/物体移动场景下，完整方法以较小主动校准代价显著降低错误抓取与任务失败；无门控版本会在全局残差低时仍产生高任务误差；去掉独立校验版本会出现标定-地图互相补偿的假自洽。
+
+---
+
+### 风险登记 R286–R292
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R280 意图抽取误差 | 选错技能族，导致资源浪费或任务失败 | 高 | 双模校验（LLM + 规则），置信度阈值，人机复核 |
-| R281 地形图滞后 | 路由选取的「畅通」通路实际已堵塞 | 中 | 周期性探测 + 事件驱动更新；k-shortest paths 备选 |
-| R282 热身期负载 | 新副本在warmup期接受过多请求，导致性能下降 | 中 | Warmup阈值控制；请求排队/随机抽样 |
-| R283 副本脑裂 | 多节点分别扩容，产生冲突的技能版本 | 中-高 | 基于版本向量的冲突检测；事务化扩容 |
-| R284 账本同步 | Trust Ledger 同步延迟，导致「过时的健康评估」 | 中 | 增量同步 + 过期时效性标记 |
-| R285 资源过度预估 | 扩容时估算太高，导致资源浪费 | 低-中 | 基于历史经验的弹性预测模型 |
+| R286 标定-地图互相补偿（假自洽） | 全局残差低但任务位姿错，过度自信 | 中-高 | 旋转激励/可观测性门槛；独立几何/ fiducial 校验；鲁棒核与 χ²；退化时拒绝放行 |
+| R287 语义地图过时/动态场景 | 抓取已移动/消失物体 | 高 | 实体 TTL、变更检测、执行前即时验证、版本/来源与回滚 |
+| R288 协方差低估/模型失配 | 门控误放行危险动作 | 中 | 保守膨胀、在线误差监控、共形预测/经验覆盖校准 |
+| R289 主动校准运动与安全/热/社会冲突 | 校准过程中碰撞、过热或扰民 | 中 | 硬约束过滤动作集合、U42 字典序门控、低速/限域校准 |
+| R290 错误数据关联/错误回环 | 地图塌缩或语义错绑 | 中 | 多视图一致性、鲁棒核、关联置信门控、独立拓扑检验 |
+| R291 跨节点版本冲突/脑裂 | 节点看到不同世界模型 | 中 | 版本向量/Merkle 冲突检测、事务化合并与回滚 |
+| R292 计算与存储膨胀 | 联合因子图与地图增量超实时预算 | 中 | 滑窗边缘化、稀疏化、子图分区、增量同步与压缩 |
 
 ---
 
-**最大风险**：意图识别依赖的「qos、budget、容错」抽取若出错，整个「可扩展」的调度链路会基于错误前提展开——系统会像「自信的滑铁盆车」一样，拿着错误的用户需求，选取错误的技能节点组合，再通过「地形感知」的错误视图规划「看起来最优」的路径，最终导致「功能失效、资源浪费、甚至连锁故障」——这比「不调度」更可怕，因为前者制造了假想的效率。
+**最大风险**：若标定-地图联合优化缺乏独立可观测性检验与保守不确定性校准，系统会在动态/温漂场景中把互相补偿的误差误判为高置信，从而在「看似安全」的门控下执行错误几何-语义动作。
 <!-- ARTIFACT:END -->
