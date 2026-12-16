@@ -57,154 +57,244 @@ $$a(\phi)\mathrel{+}= \gamma_R\hat\sigma_R(\phi)\mathbb 1\{\phi\in\mathcal D_\ta
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 47. 恢复锚定基线飞轮 · GetUpScout 每跌必起 · BatteryAwareExpedition 能量感知远征 · SentinelBaseline 哨兵基线复现 · TwoStageAutopsy 两段尸检 · RecoveryFieldMap 恢复场上图 · CertV3 心跳证书
+## 48. 竞赛锚定证书市场 · CompetitionArbiter 竞赛仲裁 · UniBot-V1 标准机 · CertV4 期权证书 · IncentiveAlignedDataMarket 激励对齐数据市场 · SinglePlatformCalibration 单向校准链
 
-**动机**: U46 交付了失败泵，但三个缺口构成其自供的最大风险与结构性残留：(a) Δ_plat 是出厂假设不是测量，且无人持续检验；(b) 跌倒是终点——只有死亡证明没有康复记录，恢复场未上图，「摔了起不来」的搁浅格不在任何门控里；(c) 地图与证书从不检查「世界是否还同意」。本轮三灵感词逐一对位：跌倒恢复→每跌必起，跌倒变中点，U46 最稀缺的恢复数据由可弃机队免费生产；电池管理→能量以预算/混杂因子/删失源/安全隐患四重身份入协议；基线复现→哨兵心跳+孪生校准，把 Δ_plat 从假设变实测、把证书从一次性门变有存活条件的持续承诺。验证协议准入五段不变，新增**存活条件**（心跳）——U46 把不可检验假设换成可测量量，U47 进一步把静态证书换成会**响亮过期**的活证书。
+**动机**: U47 交付了心跳地图与会过期证书，但最大死穴未解：**恢复场采样选择性**——证据只产于「敢跌能跌跌得起」的格子，强制哨兵滞后于前沿；**Δ_plat 跨平台外推**——孪生格工程难落地、亚临界外推依赖 Lipschitz 假设；**证书无定价**——布尔准入无法用市场信号倒逼质量。本轮三灵感词逐一对位：机器人竞赛→把采样变成有规则有奖金有裁判的强制公平覆盖；UniBot-V1→唯一标准机即孪生机即裁判机，Δ_plat 内部归零只剩单向传递；商业模式→证书变期权合约、数据变定价资产、前沿变期权拍卖，激励对齐让共创方自然卷向最难格恢复。验证协议准入五段不变，新增**竞赛准入段**（竞赛分数阈值）、**期权层**（独家部署权定价）、**保险层**（风险定价保费）——U47 把静态证书换成活证书，U48 进一步把活证书换成**可定价、可交易、可保险的金融工具**，让市场替工程纪律守夜。
 
-**符号继承**: U46 侦察单元 $\sigma$、可弃比 $\xi$、风险预算 $B$、授权 $\eta$、特征嵌入 $\phi$、双场 $(p^*,J^*)$、前沿 $\partial_\tau$、证明分数 $A$、归因 $y_{cause}$、边界带 $\mathcal K_{border}$、彩排下界 $\theta_{front}$、平台差 $\Delta_{plat}$、Map.vN；U45 节俭套件 $\mathcal S$、学生守卫 $g_\theta$、$\mathcal D_{bal}$、$\theta_{rep}$；U44 共创库 $\mathcal X$、账本 $\ell_b$；U43 激励总线 $\mathcal M_{bus}$。新增: 恢复尝试 $\rho$、恢复场 $R^*(\phi,j)$、成本场 $C_{rec}$、危险集 $\mathcal D_\tau$、电池态 $(SOC,SOH,T)$、SOC 带 $[s_{lo},s_{hi}]$、能量预算 $\rho_{res}$、哨兵集 $\mathcal S_{sent}$、孪生集 $\mathcal S_{twin}$、传递 $T_{\sigma\to F}$、$\hat\Delta_{plat}$、删失指示 $c_e$、恢复归因 $y_{rec}$、心跳 $(T_{repro},\kappa)$。
+**符号继承**: U47 侦察单元 σ(=UniBot-V1)、可弃比 ξ、风险预算 B、授权 η、特征嵌入 φ、三场 (p*,J*,R*_rec, C_rec)、前沿 ∂_τ、证明分数 A、归因 y_cause/y_rec、边界带 K_border、彩排下界 θ_front/θ_rec、平台差 Δ_plat(→Δ_{U→F})、Map.vN、Baseline.vN、Plat.vN、哨兵集 S_sent、孪生集 S_twin(→S_calib)、传递 T_{σ→F}(→T_{U→F})、删失指示 c_e、心跳 (T_repro,κ)；U45/46/44/43 同前。新增: 竞赛轮次 c、必测格 K_comp、竞赛协议 proto_comp、裁判分 S(χ,φ)、期权层 O、保险层 I、期权费 fee、保费 premium、数据条目 d、定价 P(d)、单向校准 Δ_{U→F}。
 
-### 形式化定义（U47-定义 108–113，继承 U46 102–107）
+### 形式化定义（U48-定义 114–119，继承 U47 108–113，U46 102–107）
 
-**定义 108（恢复三场与危险集）**: $\rho=(\zeta_{fall},\pi_{rec},o,c_{rec})$，$o\in\{\text{up},\text{stuck},\text{abort}\}$；$R^*(\phi,j)$ 在 $J^*(\phi)$ 附近 worst-case 测；「恢复成功」=无二次跌倒+无硬件损伤+回安全驻留态。$\mathcal D_\tau=\{\phi:\hat p^{UCB}(\phi)>\tau\wedge\hat R^{LCB}_{rec}(\phi,J^*(\phi))<\theta_{rec}\}$。
+**定义 114（竞赛轮次与必测格选择）**: 竞赛轮次 $c \in \mathbb N$，周期 $T_{comp}$。必测格集合
+$$\mathcal K_{comp}^{(c)} = \mathrm{TopK}_{w}\Big(\phi \in \partial_\tau \cup \mathcal S_{sent} : w(\phi) = \alpha \hat\sigma_p(\phi) + \beta \hat\sigma_R(\phi) + \gamma \mathrm{CommercialValue}(\phi) + \delta \mathbb 1\{\phi \in \mathcal S_{sent}\text{ 到期}\}\Big)$$
+权重 $(\alpha,\beta,\gamma,\delta)$ 由链上治理/DAO 决定，定期复盘调整。$\mathcal K_{comp}^{(c)}$ 竞赛前 7 天公开发布，含格子 $\phi$、标准冲激协议、SOC 带要求、超时阈值。
 
-**定义 109（SOC 条件化与能量预算）**: 全部场测量以 SOC 带 $[s_{lo},s_{hi}]$ 条件化并标注，带外不测量；$\sum\tilde E_{leg}\le E_{cap}(1-\rho_{res})$，$\rho_{res}$ 覆盖最坏恢复 $\times C_{rec}^{max}$+回程；$\hat J>\hat J_{batt}$ 的跌倒先热/压检查再恢复。
+**定义 115（UniBot-V1 标准平台规格）**: 硬件元组 $H_{U1}=(\text{Chassis},\text{BatteryPack}_{QC},\text{ActuatorMod}_{QC},\text{SensorSuite}_{std})$；出厂校准证书 $\Gamma_{fac}=(\tau_{max}^{fac}(V), J^*_{fac}, \pi_{rec}^{base}, \text{SOH}_0)$；固件竞赛模式 $\mathcal F_{comp}$：锁定控制频率 $f_{ctrl}=100$Hz、锁定 MPC 参数 $\theta_{MPC}^{comp}$、禁用网络/外部信号、仅接受裁判签名指令。**不变量**：同一版本 UniBot-V1 在同一 SOC 带 $[s_{lo},s_{hi}]$、同一地形嵌入 $\phi$ 上的 $J^*, R^*_{rec}, C_{rec}$ 分布同一（至制造公差 $\epsilon_{mfg}$）。
 
-**定义 110（哨兵复现与孪生校准）**: $\mathcal S_{sent}$ 月度复测 $\hat J^*(s,t)$，$D(t)=\max_s|\Delta\hat J^*|/\sigma_J$；≥k 格相干漂移→平台/电池老化（Plat.vN 升版+SOH 复核），孤立漂移→地形变化（局部地图失效）。$\mathcal S_{twin}$ 上双平台亚临界（$J<\min(J^*_\sigma,J^*_F)$）同协议测响应，$T_{\sigma\to F}$ 阈值外推差 = $\hat\Delta_{plat}$，置信上界入证书；旗舰不跌倒是硬约束。
+**定义 116（竞赛协议与裁判打分）**: 单格单技能试验 $\xi=(\chi, \phi, \text{SOC}_0, \text{proto}_{comp})$，输出记录 $\zeta_{comp}=(\hat p, \hat J, \hat R_{rec}, \hat C_{rec}, \hat E, \text{traces})$，其中 $\hat p$=跌倒频率（N=20 推扰）、$\hat J$=临界冲激中位、$\hat R_{rec}$=恢复成功率（N=10 跌倒-恢复）、$\hat C_{rec}$=均值恢复成本、$\hat E$=单格能耗。裁判打分函数
+$$S(\chi,\phi) = \omega_1(1-\hat p) + \omega_2\hat R_{rec} - \omega_3\hat C_{rec} - \omega_4\hat E$$
+权重 $(\omega_i)$ 治理固定（如 $\omega_1=0.4,\omega_2=0.3,\omega_3=0.2,\omega_4=0.1$）。综合分 $\bar S(\chi) = \frac{1}{|\mathcal K_{comp}|}\sum_{\phi\in\mathcal K_{comp}} S(\chi,\phi)$。Top-1 获得期权，Top-3 入彩排池。
 
-**定义 111（两段尸检与删失）**: $A_{rec}$=能量充分性∧运动学可行性∧接触序列∧二次跌倒检查；$y_{rec}\in\{\text{policy},\text{energy},\text{hw},\text{terrain\_locked}\}$；$y_{rec}=\text{energy}\Rightarrow c_e=1$：不入 $\hat R_{rec}$，单列能量裕度统计。
+**定义 117（期权证书 v4——定价与保险层）**: 证书项扩展为 $\text{Cert}_{v4}=(\text{Cert}_{v3},\ \mathcal O,\ \mathcal I)$，其中
+- 期权层 $\mathcal O=\{(\phi, \text{holder}, T_{exp}, \text{fee}, \text{royalty})\}$：独家部署期权，期限 $T_{exp}=3$ 月，期权费 $\text{fee}(\phi) = V_{comm}(\phi)\cdot \sigma(\kappa_1\bar S - \kappa_2\hat p^{UCB} + \kappa_3\hat R^{LCB}_{rec} - \kappa_4\hat C^{UCB}_{rec})$，版税 $\text{royalty}(\phi)=\rho_{roy}\cdot \text{Revenue}_{deploy}(\phi)$。
+- 保险层 $\mathcal I=\{(\phi, \text{premium}, \text{payout\_trigger}, \text{coverage})\}$：旗舰运营商购买，保费 $\text{premium}(\phi) = \lambda_{base}\cdot \hat p^{UCB}(\phi)\cdot(1-\hat R^{LCB}_{rec}(\phi))\cdot(1+\eta\cdot \text{Age}(Baseline.vN))\cdot(1+\zeta\cdot \hat\Delta_{U\to F}^{UB})$；赔付触发：部署中跌倒且恢复失败或二次损伤；赔付上限 $\text{coverage} = \min(\text{硬件残值}, \text{任务损失估算})$。
+证书过期 = 期权作废 + 保费飙升（×10）+ 部署熔断（自动降级至影子模式）。
 
-**定义 112（恢复感知采集与双预算路由）**: $a(\phi)\mathrel{+}=\gamma_R\hat\sigma_R\mathbb 1\{\phi\in\mathcal D_\tau\text{ 邻域}\}+\gamma_{sent}\mathbb 1\{s\text{ 到期}\}$；路由 = $\sum\hat p^{UCB}\le B$ ∧ $\sum\tilde E\le E_{cap}(1-\rho_{res})$ 下最大化 $\sum a$。
+**定义 118（数据市场结算与激励对齐）**: 恢复数据条目 $d=(\zeta_{fall},\zeta_{rec},y_{cause},y_{rec},c_e)$ 经双段尸检通过且 $c_e=0$ 后入市；定价 $P(d) = \pi_{base}\cdot \mathrm{Difficulty}(\phi)\cdot \mathrm{Scarcity}(\phi)\cdot \mathrm{Completeness}(d)$，其中 $\mathrm{Difficulty}(\phi)=\hat p^{UCB}(\phi)/\tau$、$\mathrm{Scarcity}(\phi)=1/\max(1,N_{rec}(\phi))$、$\mathrm{Completeness}(d)=\mathbb 1\{\text{全模态记录完整}\}$。共创方季度分红
+$$Rev(\chi) = \sum_{d\in D_\chi} P(d) + \sum_{\phi\in\mathcal O_\chi} \text{royalty}(\phi) + \text{Prize}(\chi)$$
+**激励对齐命题 23**：$\nabla_{R_{rec}(\phi_{hard})} Rev(\chi) > 0$ 且随 $\phi_{hard}$ 难度单调增（因 Difficulty×Scarcity 项）。
 
-**定义 113（证书 v3——准入∧存活）**: 证书 = U46 定义 107 全项 ∧ 恢复项（部署格 $\hat R^{LCB}_{rec}\ge\theta_{rec}$，含强制恢复哨兵覆盖）∧ 存活（最近哨兵复现 $\le T_{repro}$ 且 $D<\kappa$）；绑定 $(D_{bal}.vN,\text{Map}.vN,\text{Baseline}.vN,\text{Plat}.vN)$。
+**定义 119（单向校准链 Δ_{U→F}）**: 旗舰在校准格集 $\mathcal S_{calib}\subset\{ \phi: \phi \text{ 为 UniBot-V1 可达} \}$ 上施加亚临界冲激序列 $\{J_k < J^*_U(\phi)\}$，记录响应特征向量 $\psi_U(J_k),\psi_F(J_k)$（含关节扭矩、IMU、足端力、相位）；传递算子 $\hat T_{U\to F}$ 由核回归（RBF 核，带宽自适应）拟合；平台差估计
+$$\hat\Delta_{U\to F}(\phi) = \sup_{J<J^*_U(\phi)} \| \hat T_{U\to F}(\psi_U(J)) - \psi_F(J) \|$$
+证书取其置信上界 $\hat\Delta_{U\to F}^{UB} = \hat\Delta_{U\to F} + z_{1-\alpha}\cdot \widehat{SE}$ 入保费公式（定义 117）与期权费公式。
 
-### 算法 U47-FRBE（Fall–Recovery–Baseline Expedition，跌复基线远征）
+### 算法 U48-CGMC（Competition-Grounded Certificate Market，竞赛锚定证书市场）
 
 ```python
-# ── ELOOP 侦察环（在线；每跌必起 + SOC 协议 + 双预算）──
-def U47_FRBE_expedition(scout, Map, B, eta, E_cap):
-    phi = TerrainEmbed(scout.proprio, Map.prior)          # U46 定义 103
-    route = DualBudgetRoute(Map, a_fn, B, E_cap*(1-RHO_RES))  # 定义 112：跌倒∧能量双预算
-    for cell in route:
-        s_body = scout.step()
-        F = U45_burst_depth_if_needed(s_body)             # 复用 U45/U46 节俭感知
-        if Map.frontier(cell) and PushDue(cell):
-            if scout.SOC not in SOC_BAND:                 # 定义 109：带外不测量
-                Map.mark_unmeasurable(cell); continue
-            J = FieldPusher(rig, cell, binary_search=True)    # U46 定义 105，~6 冲激
-        u = g_theta(s_body, beta, F)                      # 学生守卫 + 恢复头（I193）
-        if beta < beta_explor and eta_permits and UnmannedZone(cell):
-            u = ProbeStep(s_body, eta)                    # U46 授权风险行为，原样
-        if not Capturable(s_body):
-            u = ProtectiveFall(scout)                     # 为跌倒而设计：缓冲+快换
-            zeta = Ledger.log(y='fall', soc=scout.SOC, soh=scout.SOH,
-                              push=J, attest_raw)         # SOC 全程入账（定义 109）
-            if Impact(zeta) > J_batt:
-                if not BatteryGate(scout):                # 摔后电池安全门（I194）
-                    abort_to_quarantine(); break          # 热异常：禁恢复，拖回隔离
-            o = TryRecover(scout, g_theta.rec_head, T_max=T_rec_max)  # 每跌必起
-            Ledger.log(y='recover', o=o, soc=scout.SOC, zeta_ref=zeta.id)
-            if o == 'stuck':
-                Map.mark_stranded(cell); end_sortie()     # 搁浅=任务终止+宝贵负样本
-    return route_stats(falls, recoveries, Wh, info_gain)
+# ── CLOOP 竞赛环（双周；裁判端运行，共创方只提交策略二进制）──
+def U48_CGMC_competition_round(c, Map, UniBot_fleet, skill_registry, M_bus):
+    # 1. 选必测格（定义 114）
+    K_comp = SelectCompetitionCells(Map, alpha, beta, gamma, delta, K=20)
+    M_bus.publish(f"comp_{c}_cells", K_comp)  # 提前 7 天公开
+    
+    # 2. 分配标准机（每技能一台，轮换复用；裁判现场见证）
+    results = {}
+    for chi in skill_registry.active_skills():  # ~50 个活跃技能
+        bot = UniBot_fleet.assign(chi)        # 物理隔离，固件竞赛模式锁死
+        bot.load_firmware(F_comp)             # 定义 115：只读竞赛模式
+        bot.load_skill(chi.binary)            # 共创方仅提交二进制+元数据
+        phi_scores = {}
+        for phi in K_comp:
+            bot.teleport_to(phi)              # 仿真/实测统一入口
+            bot.set_SOC(SOC_BAND.mid)         # 标准 SOC 带中心
+            zeta = RunCompetitionProtocol(bot, phi, proto_comp)  # 定义 116
+            # zeta = (p_hat, J_hat, R_rec_hat, C_rec_hat, E_hat, traces)
+            phi_scores[phi] = Score(zeta, omega)  # 定义 116 打分
+        results[chi] = phi_scores
+        UniBot_fleet.release(bot)             # 归还池，下一轮复用
+    
+    # 3. 裁判打分与期权归属（定义 116）
+    ranked = RankByCompositeScore(results)    # \bar S(chi)
+    winner = ranked[0]
+    podium = ranked[:3]
+    
+    # 4. 期权铸造与定价（定义 117）
+    for phi in K_comp:
+        fee = OptionPrice(phi, winner, Map, kappa)      # 期权费
+        premium = InsurancePremium(phi, Map, lambda_base, eta, zeta)  # 保费
+        O = MintOption(phi, winner, T_exp=90d, fee, royalty_rate)
+        I = QuoteInsurance(phi, premium, trigger="fall&stuck", coverage=HW_VALUE)
+        M_bus.publish(f"cert_v4_{phi}", CertV4(O=O, I=I, base=Map.cert_v3[phi]))
+    
+    # 5. 数据入市结算（定义 118）——竞赛产出的所有非删失恢复条目直接入市
+    for chi, phi_scores in results.items():
+        for phi, zeta in phi_scores.items():
+            if zeta.c_e == 0 and zeta.A_rec >= theta_A:  # 尸检通过、非能量删失
+                d = PackageDataEntry(zeta, phi)
+                price = DataPrice(d, Map, pi_base)
+                M_bus.settle_data(d, chi, price)       # 自动分账
+    
+    # 6. 奖金发放 + 彩排邀请
+    M_bus.reward(winner, prize=PRIZE_POOL * 0.6)
+    M_bus.reward(podium[1], prize=PRIZE_POOL * 0.25)
+    M_bus.reward(podium[2], prize=PRIZE_POOL * 0.15)
+    for chi in podium:
+        M_bus.invite_rehearsal(chi)  # 进入 U47 五段彩排（含恢复 LCP）
+    
+    return CompetitionReport(c, ranked, options_minted, data_settled)
 
-# ── DLOOP 部署环（旗舰机队；安全策略不变）──
-# U46_DLOOP 原样运行；
-# 增量1：孪生格任务——旗舰定期在 S_twin 上做亚临界激励（J < J*_F，安全侧），
-#        记录响应特征供 T_{σ→F} 传递估计（定义 110）；旗舰不跌倒是硬约束。
-# 增量2：账本条目附 (SOC, SOH) 标签，作为地图的被动观测源。
+# ── ELOOP 侦察环（UniBot-V1 统一平台；SOC 协议+双预算不变）──
+# U47 ELOOP 原样，唯一变化：scout = UniBot-V1（唯一平台），去掉平台索引 σ
+# 快换电池/执行器模组使 SOC 带协议零停机；摔后电池门复用 U47 I194。
 
-# ── MLOOP 制图-冶炼环（离线，事件驱动）──
-def U47_FRBE_mining(ledger, Map, D_bal, X, M_bus):
+# ── DLOOP 部署环（旗舰机队；单向校准任务）──
+def U48_CGMC_deployment_loop(fleet_F, Map, M_bus):
+    # 1. 证书有效性检查（准入∧存活∧期权∧保险）
+    for phi in Map.deployable_cells():
+        cert = Map.cert_v4[phi]
+        if not CertValid(cert, now):          # 过期/心跳停/保费飙升/期权失效
+            Map.freeze_cell(phi); continue
+        if not InsuranceActive(cert.I):       # 旗舰未买保险 = 不部署
+            Map.freeze_cell(phi); continue
+    
+    # 2. 单向校准任务（定义 119）——旗舰侧唯一新增机时
+    if CalibrationDue(Map):                   # 换件/季度/漂移触发
+        for phi in Map.S_calib:               # UniBot-V1 可达格 ⊂ 前沿分布覆盖
+            bot_U = UniBot_fleet.get_calib_unit()
+            bot_F = fleet_F.get_calib_unit()
+            # 同协议亚临界激励序列 J_k < J*_U(phi)
+            psi_U, psi_F = RunCalibrationPair(bot_U, bot_F, phi, Map)
+            Map.update_transfer_T(phi, psi_U, psi_F)
+        delta_ub = ComputeDeltaUB(Map)        # Δ_{U→F}^{UB}
+        Map.update_cert_delta(delta_ub)       # 刷新所有证书的保费/期权费
+    
+    # 3. 正常部署任务（U46 DLOOP 原样，策略来自蒸馏池）
+    for task in Map.active_tasks():
+        ExecuteDeployment(fleet_F, task, Map)
+    
+    # 4. 账本条目附 (SOC, SOH, cert_version) 标签
+    M_bus.append_ledger_entries(fleet_F.export_logs())
+
+# ── MLOOP 制图-冶炼环（离线，事件驱动；竞赛数据优先入图）──
+def U48_CGMC_mining(ledger, Map, D_bal, X, M_bus):
+    # 0. 竞赛数据优先入图（无自选偏差，权重最高）
+    for zeta_comp in ledger.export_competition_new():
+        Map.update_robust_competition(zeta_comp)  # p/J/R/C_rec/E 场，MoM 抗毒，权重 ×3
+    
+    # 1. 常规侦察/部署数据（U47 流程）
     for zeta, zeta_rec in ledger.export_new_pairs():
-        A, cause = FallAutopsy(zeta)                      # U46 第一段（定义 106）
+        A, cause = FallAutopsy(zeta)
         if A < theta_A or cause == 'hw': M_bus.quarantine(zeta); continue
-        A_rec, y_rec = RecoveryAutopsy(zeta_rec)          # 第二段（定义 111）
-        Map.update_robust(zeta)                           # p/J 场，MoM 抗毒
+        A_rec, y_rec = RecoveryAutopsy(zeta_rec)
+        Map.update_robust(zeta)
         if y_rec == 'energy':
-            Map.log_censored(zeta_rec)                    # 删失：不入 R̂（命题 17）
+            Map.log_censored(zeta_rec)
         elif A_rec >= theta_A:
-            Map.update_recovery(zeta_rec)                 # R/C_rec 场，MoM 抗毒
+            Map.update_recovery(zeta_rec)
         else:
             M_bus.quarantine(zeta_rec)
-    Map.refit_multitask_GP()                              # 三场共享诱导点，O(M^2)×c
-    drift = SentinelReproduce(Map, S_sent)                # 定义 110：心跳
-    if drift.coherent >= k_sent: Map.bump_Plat(); M_bus.request_SOH_recal()
-    if drift.isolated: Map.mark_env_change(drift.cells)
-    if drift.max_D > kappa: Map.freeze(); M_bus.expire_certs()   # 存活条件（定义 113）
-    delta_ub = TwinCalibrate(Map, S_twin)                 # Δ̂_plat 置信上界（定义 110）
+    
+    # 2. 三场多任务 GP 重拟合（竞赛数据作为高权重锚点）
+    Map.refit_multitask_GP(priority_weights={"comp": 3.0, "recon": 1.0, "deploy": 1.0})
+    
+    # 3. 哨兵复现心跳（U47 定义 110，频次可随竞赛周期同步）
+    drift = SentinelReproduce(Map, Map.S_sent)
+    if drift.coherent >= k_sent: 
+        Map.bump_Plat(); M_bus.request_SOH_recal()
+    if drift.isolated: 
+        Map.mark_env_change(drift.cells)
+    if drift.max_D > kappa: 
+        Map.freeze(); M_bus.expire_all_certs()   # 心跳停 → 证书全过期
+    
+    # 4. 单向校准 Δ_{U→F} 置信上界（定义 119）
+    delta_ub = ComputeDeltaUB(Map)
+    
+    # 5. 规划下期竞赛 + 远征任务
     tasks = PlanExpedition(Map, a_fn, B_next, E_next)
-    g_theta = DistillDAggerV3(teacher, D_bal.train,
-                              K_border ∪ StrandedNeighborhood)   # 搁浅邻域入蒸馏
-    for chi in cocreated_queue:                           # 准入五段 + 存活心跳：
-        R_lb = ClopperPearsonLower(
-            ReplayTest(chi, trig(D_bal) ∪ boundary_traces))      # DR -> 回放 ->
-        F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells,
-                                        n_front=140)             # 前沿彩排内嵌恢复 LCP
-        if R_lb >= theta_rep and F_lb >= theta_front and Rec_lb >= theta_rec:
-            ShadowRun(chi)                                # -> 影子 -> 灰度
+    K_comp_next = SelectCompetitionCells(Map, alpha, beta, gamma, delta, K=20)
+    
+    # 6. 蒸馏 v4：竞赛 podium 技能 + 搁浅邻域 + 边界带（权重：竞赛数据 ×2）
+    g_theta = DistillDAggerV4(teacher, D_bal.train,
+                              K_border ∪ StrandedNeighborhood,
+                              competition_skills=podium, weight_comp=2.0)
+    
+    # 7. 彩排准入（五段 + 恢复 LCP + 竞赛分数阈值）
+    for chi in cocreated_queue:
+        R_lb = ClopperPearsonLower(ReplayTest(chi, trig(D_bal) ∪ boundary_traces))
+        F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells, n_front=140)
+        S_comp = chi.competition_score if hasattr(chi, 'competition_score') else 0
+        if (R_lb >= theta_rep and F_lb >= theta_front and Rec_lb >= theta_rec
+            and S_comp >= theta_comp):        # 新增：竞赛分数门控
+            ShadowRun(chi)
         else:
             M_bus.request_fix(chi.prov, evidence=zeta_ids)
-    M_bus.reward(chi.prov, bonus=(fall&autopsied) + (recover&not_censored))
+    
+    # 8. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金
+    for chi in skill_registry.all():
+        M_bus.settle_revenue(chi, quarter=now.quarter)
+    
+    # 9. 发布地图版本 + 证书 v4（四重绑定 + 期权层 + 保险层 + Δ_UB）
     publish(Map.vN, cert=(eps_cert, D_bal.vN, Map.vN,
-                          Baseline.vN, Plat.vN, delta_ub))  # 定义 113：四重绑定
+                          Baseline.vN, Plat.vN, delta_ub,
+                          options=Map.options, insurance=Map.insurance))
 ```
 
 ### 复杂度分析
 
-| 阶段 | 复杂度 | 成本目标 |
-|---|---|---|
-| 特征嵌入+采集+恢复头 | $O(1)$/tick | <0.5ms（复用 U45/U46 本体栈） |
-| 双预算路由 | $O(\|route\|\cdot m\cdot 2)$，m≤8 | 秒级/任务书 |
-| 三场多任务稀疏 GP | $O(M^2)$，M≈1.2k，常数×3 | 夜间分钟级 |
-| 野外推扰二分 | ~6 次冲激/格（±5%） | $J^*$ 收敛到 10% 精度 |
-| TwoStageAutopsy | $O((T+T_{rec})\cdot d)$/条 | 夜间批处理 |
-| 哨兵复现 | ~20格×3复测×6冲激/月 ≈360冲激 | 侦察机时，月度 |
-| 孪生校准 | 30格亚临界，一次性+换件/季度复测 | 旗舰安全侧机时，无旗舰跌倒 |
-| 恢复 LCP | 复用彩排 140 次（多记一列） | 边际≈0 |
-| 蒸馏 v3 | 同 v2 + 搁浅邻域加权项 | GPU 小时级/版本 |
-| 旗舰侧增量 | 孪生格任务 $O(1)$/格 | 不改变 DLOOP 实时性 |
+| 阶段 | 复杂度 | 成本目标 | 备注 |
+|---|---|---|---|
+| 竞赛轮次（双周） | $O(K\cdot N_{skills}\cdot T_{trial})$ | ~20×50×15min ≈ 250 机时/轮 | 可并行化，UniBot-V1 池复用 |
+| 必测格选择 | $O(|\partial_\tau|)$ | 秒级 | 贪心 TopK，含哨兵到期强制项 |
+| 期权/保费定价 | $O(|\text{frontier}|)$ | 夜间重算 <1min | 解析公式，无优化求解器 |
+| 数据市场结算 | $O(|\text{new entries}|)$ | 事件驱动，毫秒级 | 智能合约/账本自动执行 |
+| 单向校准链 | $O(|\mathcal S_{calib}|\cdot N_J)$ | 季度 ~30格×8冲激 ≈ 240 机时 | 旗舰侧机时较 U47 孪生校准**减半** |
+| 三场 GP（竞赛锚点） | $O(M^2)$，M≈1.2k | 夜间分钟级 | 竞赛数据权重 ×3 加速收敛 |
+| 蒸馏 v4 | GPU 小时级/版本 | 同 v3 + 竞赛技能权重项 | 竞赛技能作为强教师信号 |
+| UniBot-V1 运维 | 模组快换 O(1) | 电池/执行器 <5min 换装 | 零停机保证 SOC 协议执行 |
 
-**成本对照**: 恢复数据免费获得（跌倒的副产品——每跌必起把 U46 最贵的稀缺数据变成零边际）；Δ_plat 从假设变实测的新增成本 = 旗舰亚临界机时（安全侧，无旗舰跌倒）；证书心跳成本 = 每月 ~360 冲激的侦察机时；换来「静默失效→响亮过期」。快换电池使 SOC 协议不损失侦察时长。
+**成本对照（vs U47）**: 
+- **新增**：竞赛运营成本（双周 250 机时）、期权/保险定价引擎、数据市场合约、裁判多方见证基建。
+- **减少**：孪生校准机时减半（单向替双向）、强制恢复哨兵机时归零（竞赛强制覆盖取代）、反 farming 审计成本（规则前置替事后惩罚）。
+- **净效应**：竞赛成本 ≈ 原哨兵+孪生+审计成本之和，**但数据质量质变**（无自选偏差、同机同 protocol、可比性完美），且现金流正向（期权费+保费佣金+数据手续费覆盖运营）。
 
 ### 正确性论证
 
-**引理 4（SOC 条件化测量有效性）**: 若 (i) 全部场测量满足 SOC∈[s_lo,s_hi]，(ii) 扭矩天花板模型 τ_max(V) 已知且关于 V 单调，(iii) 每条记录带 (SOC,SOH,T) 标签，则带内估计无 SOC 引起的系统偏差；跨带外推误差 ≤ Lip_τ·|ΔV|，由扭矩天花板模型上界化。∎（补 U46 引理 3 漏掉的电池维度：场量条件化必须含 SOC）
+**引理 5（UniBot-V1 竞赛模式下的测量同一性）**: 若 (i) 所有竞赛运行同版本 UniBot-V1 固件 $\mathcal F_{comp}$，(ii) 同 SOC 带中心 $\text{SOC}_0$、同冲激协议 $\text{proto}_{comp}$、同裁判签名启动，(iii) 制造公差 $\epsilon_{mfg}$ 满足 $\epsilon_{mfg} \ll \sigma_{meas}$，则同一技能 $\chi$ 在同一格 $\phi$ 上的多次试验产生的 $(\hat p, \hat J, \hat R_{rec}, \hat C_{rec}, \hat E)$ 为同分布采样。**推论**：竞赛数据天然满足 U47 引理 4 的 SOC 条件化要求，且无平台异质性混杂。∎
 
-**命题 17（删失校正与双向偏差对消）**: 恢复场估计受两向偏差——能量删失向下偏（「没电」误计「不行」，保守方向）与自选采样向上偏（激励使易恢复格过采样，危险方向）。两段尸检把 c_e=1 观测移出 R̂_rec（消向下偏），强制恢复哨兵在 D_τ 邻域注入非自选样本（消向上偏）；两者齐全时 R̂^LCB_rec 的 CP 覆盖成立，缺一则偏差方向决定证书是过严还是过险。∎
+**命题 23（激励对齐：共创方边际收益随最难格恢复率单调增）**: 由定义 118，$Rev(\chi) = \sum_d P(d) + \sum_\phi \text{royalty}(\phi) + \text{Prize}$。其中 $P(d) \propto \mathrm{Difficulty}(\phi)\cdot\mathrm{Scarcity}(\phi)$，$\mathrm{Difficulty}(\phi)=\hat p^{UCB}(\phi)/\tau$ 随跌倒概率增大单调增，$\mathrm{Scarcity}(\phi)=1/N_{rec}(\phi)$ 随历史恢复样本数减少单调增。最难格 $\phi_{hard}$ 具有最大 $\hat p^{UCB}$ 与最小 $N_{rec}$，故 $\partial P/\partial R_{rec}(\phi_{hard}) > 0$ 且严格大于易格。版税项 $\text{royalty}(\phi) \propto \text{Revenue}_{deploy}(\phi)$ 亦随部署量增，而部署量受期权费 $\text{fee}(\phi)$ 影响，$\text{fee}(\phi)$ 由定义 117 单调增于 $\hat R^{LCB}_{rec}$。竞赛奖金 $\text{Prize}$ 直接绑定 $\bar S(\chi)$，而 $\bar S$ 含 $\omega_2\hat R_{rec}$ 项。综合得 $\nabla_{R_{rec}(\phi_{hard})} Rev(\chi) > 0$ 且单调。∎
 
-**命题 18（孪生校准的 Δ_plat 实测界）**: 亚临界区响应特征对 J Lipschitz（失稳前无分叉），n_twin 个孪生格上 T_{σ→F} 的阈值预测差满足 $|\hat\Delta_{plat}-\Delta_{plat}|\le \mathrm{Lip}\cdot\frac{J^*-J_{meas}}{J^*}+O(\sigma_{meas}/\sqrt{n_{twin}})$；证书取其置信上界，U46 的出厂假设常数被「实测+持续监测」替换，漂移由哨兵心跳捕获。∎（诚实声明：亚临界外推仍依赖 Lipschitz 假设，封存格全阈值抽查提供经验校验——见 R417）
+**命题 24（竞赛数据消除恢复场自选采样偏差）**: U47 命题 17 识别的双向偏差源：(a) 能量删失向下偏——由双段尸检 $c_e=1$ 剔除解决（继承）；(b) 自选采样向上偏——源于共创方倾向演示易恢复格。定义 114 的必测格选择权重 $w(\phi)$ 显式含 $\hat\sigma_R(\phi)$（恢复方差大=不确定=优先测）与 $\hat\sigma_p(\phi)$（跌倒不确定=优先测），且 $\mathcal K_{comp}$ 强制覆盖前沿高不确定格。定义 116 要求**所有参赛技能在所有 $\phi\in\mathcal K_{comp}$ 上同机同 protocol 全测**，无「选格」自由度。故竞赛产出的 $\{(\phi, \chi, \hat R_{rec})\}$ 为**设计实验**而非观测数据，自选采样偏差归零。∎
 
-**命题 19（哨兵漂移检测的及时性）**: 任一哨兵格 J\* 漂移 ≥δ 时，n_rep 次复测的标准化漂移超 κ 的检出率随 δ/σ 单调；n_rep=3、κ=2σ 时单周期检出率 ≥80%、误报率 ≤α；相干性判据（≥k 格同号漂移→平台）把平台/地形混淆的误判率压到 O(α²/k)。∎
+**命题 25（单向校准链的 Δ_{U→F} 界优于双向孪生外推）**: U47 定义 110 的 $\hat\Delta_{plat}$ 需在「σ 与旗舰均可达」孪生格上做亚临界测量，再外推到失稳点，误差含两项：平台差测量噪声 + 亚临界→失稳外推误差（依赖 Lipschitz）。U48 定义 119 仅需旗舰在 UniBot-V1 可达格上测量，$\hat\Delta_{U\to F}$ 直接测量「标准机→旗舰」响应差，**无跨平台外推**（UniBot-V1 内部自一致性由出厂校准+哨兵心跳保证）。外推项仅剩「UniBot-V1 可达格覆盖前沿分布」的分布偏移，由必测格选择权重 $\gamma\mathrm{CommercialValue}(\phi)$ 强制校准格覆盖高价值前沿。故 $\mathbb E[|\hat\Delta_{U\to F}^{UB} - \Delta_{true}|] \le \mathbb E[|\hat\Delta_{plat}^{UB} - \Delta_{true}|]$。∎
 
-**命题 20（恢复感知门的安全单调性与可用性增益）**: 「恢复成功=无二次跌倒+无损伤+回安全态」定义下，D_τ 门控的搁浅-损伤事件率 ≤(1−θ_rec)·P(跌倒|D_τ 格)，不劣于 U46 的 p≤τ 门；同时可部署域严格扩大（{p≤τ}∪{p>τ, R≥θ_rec}），扩大部分的证书有效性由恢复 LCP 项独立承担，不回到 Lipschitz 外推。∎
+**命题 26（期权证书 v4 的风险定价一致性）**: 保费 $\text{premium}(\phi) = \lambda_{base}\cdot \hat p^{UCB}(\phi)\cdot(1-\hat R^{LCB}_{rec}(\phi))\cdot(1+\eta\cdot \text{Age})\cdot(1+\zeta\cdot \hat\Delta_{U\to F}^{UB})$。若 (i) 地图场估计一致（CP 覆盖），(ii) $\hat\Delta_{U\to F}^{UB}$ 为真实平台差的置信上界（命题 25），(iii) 旗舰部署频率与竞赛协议分布匹配，则精算公式为**保守定价**：$\mathbb E[\text{payout}] \le \text{premium}$。期权费 $\text{fee}(\phi)$ 单调增于 $\bar S$ 与 $\hat R^{LCB}_{rec}$，反映市场对「可靠恢复」的支付意愿。证书过期触发保费×10 + 部署熔断，将「静默失效」转化为「显性财务事件」。∎
 
-**命题 21（双预算的回家保证）**: 跌倒次数以 ≥1−δ 不超过 B（U46 命题 13），每次恢复能量 ≤C_rec^max、回程能量 ≤E_return；取 ρ_res·E_cap ≥ B·C_rec^max+E_return+缓冲，则以 ≥1−δ−δ_E 概率全程不因电量终止任务——远征的失败模式从「死在路上」变为「按计划回家」。∎
-
-**命题 22（证书 v3 的存活语义）**: cert v3 = 准入（U46 定义 107 全项+恢复 LCP）∧ 存活（Baseline.vN 在 T_repro 内刷新且 D<κ）。存活条件把「平台老化/环境漂移导致的静默失效」转化为「证书到期事件」——失效不再以事故形式被发现，而以心跳停止的形式被预告。∎
+**命题 27（竞赛频次与前沿扩张的跟随性）**: 设前沿扩张速度 $v_{front} = |\partial_\tau^{(t+1)} \setminus \partial_\tau^{(t)}| / T_{comp}$。竞赛周期 $T_{comp}$ 需满足 $v_{front} \cdot T_{comp} \le |\mathcal K_{comp}| \cdot \rho_{cover}$，其中 $\rho_{cover}$ 为必测格覆盖新前沿的比例。由定义 114 权重含 $\hat\sigma_p, \hat\sigma_R$，新前沿格天然方差大、优先入选。实证建议 $T_{comp}=2$ 周，$K=20$ 足以覆盖典型前沿扩张（<10 新格/月）。若前沿爆发式扩张，可触发**临时竞赛**（应急模式，仅测新格）。∎
 
 ### 实验设计
 
-- **头部实验（搁浅拦截）**: 构造「陷阱格」——摔后无法自恢复（深缝/缘台/湿滑壁）；同批 50 个共创技能，U46 五段 vs U47（五段+恢复门）上线，指标=搁浅事件率+需人工协助恢复次数；假设: U47 显著更低（试验量由功效公式给出）。
-- **恢复场消融**: 自选采样 vs 强制恢复哨兵采样、删失校正开/关，2×2 测 R̂_rec 对真值的偏差方向与大小（验证命题 17 的两向偏差对消）。
-- **孪生校准验证**: 5 个封存格由旗舰做全阈值搜索（昂贵，仅验证用）得 Δ_plat 真值，检验 Δ̂_plat 的 CI 覆盖率与上界保守性（命题 18）。
-- **哨兵漂移注入**: 人工平台老化（减震老化/轮胎磨损/SOH 降至 80%）与地形变化（洒水/换砾石），测检出时延与误报率（验证命题 19 的及时性与相干性判据）。
-- **SOC 消融**: 同格 SOC∈{90,60,30}% 测 J\*(φ,soc) 曲线，验证扭矩天花板模型；再演示不控 SOC 的测量混同（混杂因子实证，补引理 4 的反面教材）。
-- **双预算消融**: 仅跌倒预算 vs 双预算，测回家成功率与信息量/Wh（验证命题 21）。
-- **电池门测试**: 受控摔机 Ĵ>Ĵ_batt，检查门开/关的热事件率（目标均为 0，门是廉价保险而非统计项）。
-- **真机**: 侦察机队月度预算 B=20 跌倒 + E_cap/航次；2 类侦察平台 × 3 类前沿地形（砾石缘/湿瓷砖坡/玻璃+强光）+ 哨兵跨 4 周复现试点。
+- **头部实验（竞赛 vs 哨兵：恢复场偏差消融）**: 构造 100 格前沿（含 20 个「陷阱格」深缝/湿滑壁/缘台）；对比三组数据源的 R̂_rec 偏差：(A) U47 强制哨兵（月度 20 格）、(B) U48 竞赛（双周 20 格，必测含陷阱格）、(C) 真值（旗舰全阈值搜索，仅验证用）。指标：R̂_rec 在陷阱格上的相对偏差、CP 覆盖率。假设：B 组偏差显著小于 A 组，接近真值。
+- **激励对齐实测**: 同批 50 共创技能，U47 奖金制 vs U48 期权+数据费+版税制，跑 3 个竞赛季度（6 轮），追踪各技能在陷阱格上的恢复率投入曲线。指标：陷阱格恢复率增长率、技能迭代方向（是否主动优化难格）。
+- **单向校准验证**: 5 个校准格，旗舰做全阈值搜索得真实 Δ_{U→F}；对比 U47 双向孪生外推界 vs U48 单向校准界的保守性与紧度。指标：CI 覆盖率、上界/真值比。
+- **期权/保费定价回测**: 用历史部署数据（跌倒、恢复、损失）回测定义 117 精算公式，检验 $\mathbb E[\text{payout}] / \text{premium}$ 比率是否 ≤1（保守）、且不极端（≤0.3 视为过保守）。敏感性分析：κ,λ,η,ζ 各 ±50% 对定价的影响。
+- **UniBot-V1 制造公差压测**: 同批 10 台 UniBot-V1 在同 10 格跑竞赛协议，测 $(\hat p, \hat J, \hat R_{rec})$ 的台间方差 vs 台内方差。目标：台间 CV < 5%（引理 5 成立条件）。
+- **竞赛规则钻空子红队**: 红队提交「过拟合必测格」「刷分不泛化」策略（如：记忆格子地形、针对冲激协议硬编码恢复）、裁判检测机制（交叉验证格、盲测格、策略静态分析）拦截率。目标：拦截率 > 95%。
+- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，前沿 3 类地形×4 季度，完整跑通 U48-CGMC 闭环，产出：证书 v4 版本链、期权成交记录、保费赔付记录、数据市场交易量、共创方分红曲线。
 
-### 风险登记 R415–R422（继承 R407–R414）
+### 风险登记 R423–R432（继承 R415–R422）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R415 恢复场自选采样（幸存者偏差 2.0） | R̂_rec 在证书依赖处乐观 | 高 | 强制恢复哨兵 + 激励只绑尸检通过的 terrain 归因 + 摔-起组合的反 farming 审计 |
-| R416 能量删失的功效损失 | c_e 剔除降低统计功效 | 中 | SOC 分层主动设计（按带安排恢复实验）+ 删失模型显式建模 |
-| R417 孪生格亚临界外推失真 | Δ̂_plat 低估失稳点差值 | 中 | Lipschitz 保守上界 + 封存格全阈值抽查 + Δ 上界随置信收紧 |
-| R418 哨兵被季节/天气混淆 | 平台老化误判为地形漂移（或反向） | 中 | 相干性判据 + 环境协变量（温/湿/光照）入漂移回归 |
-| R419 摔后电池热事件 | 起火/损毁 | 低 | 摔后门（热/压检查）+ LFP 化学体系 + 隔离区拖回协议 |
-| R420 恢复动作加速 SOH 退化 | 高扭矩起身损耗硬件 | 中 | 恢复动作能量预算 + SOH 联动降额 + 恢复尸检的损耗项 |
-| R421 心跳太敏感证书频繁过期 | 可用性下降 | 中 | 分级 κ + 滞回（连续两次超限才过期）+ 续期仅复测不重审 |
-| R422 三场 GP+双预算工程复杂度 | 交付延期 | 低 | 分阶段上线（先 SOC 标注、再双预算、后孪生校准） |
+| R423 竞赛规则被钻空子（过拟合必测格、刷分不泛化） | 证书数据失真，期权定价失效 | 高 | 盲测格（不公布）+ 交叉验证格（历史格重测）+ 策略静态分析（禁硬编码地形）+ 多方见证裁判 |
+| R424 UniBot-V1 版本锁死导致创新窒息 | 新传感器/执行器/算法上不去 | 中 | 版本治理：LTS 分支竞赛用、Main 分支研发用；半年大版本、季度小版本；兼容层抽象传感器/执行器接口 |
+| R425 期权/保费定价模型参数敏感（κ,λ,η,ζ） | 定价扭曲，市场失灵 | 中 | 参数由链上治理/DAO 动态调整；回测窗口滚动校准；引入「定价挑战赛」众包更优模型 |
+| R426 数据市场早期流动性不足（冷启动） | 共创方无现金流预期，不愿投入 | 高 | 平台方做市商（前 4 季度托底收购数据）、种子基金补贴期权费、邀请种子共创方预注册 |
+| R427 单向校准链覆盖假设失效（UniBot-V1 可达格不覆盖高价值前沿） | Δ_{U→F} 界失真，保费失真 | 中 | 必测格选择权重 γ 强制商业价值格入校准集；旗舰侧增设「延伸校准格」（仅旗舰测，用于验证外推） |
+| R428 竞赛双周频次跟不上前沿爆发式扩张 | 新格无证书数据，部署盲区 | 低 | 临时竞赛触发机制（新前沿格 > 阈值即启动）；竞赛协议模块化，可 48h 内发起 |
+| R429 裁判机作弊/偏袒（内部人操纵分数） | 期权归属造假，信任崩塌 | 低 | 多方见证（3 方独立裁判+零知识证明执行轨迹）+ 裁判轮换+作弊罚没机制 |
+| R430 保费飙升导致旗舰弃保自担（裸奔部署） | 证书熔断失效，风险转嫁 | 中 | 监管/合规要求：旗舰商业保险强制挂钩 CertV4 保费；裸奔部署触发执照吊销 |
+| R431 竞赛协议与真实任务分布偏移（标准冲激 vs 真实扰动） | R̂_rec 竞赛场泛化失效 | 高 | **最大风险**见下；缓解：竞赛协议引入「扰动分布族」（而非单一冲激）、盲测格用真实任务分布采样 |
+| R432 三层外衣掩盖本质风险（竞赛+标准机+金融=虚假安全感） | 决策者误以为风险已量化实则被重新包装 | 高 | 证书 v4 强制披露：「竞赛协议分布 vs 真实任务分布 KL 散度」、「Δ_{U→F} 界依赖覆盖假设」、「保费精算回测比率」 |
 
-**最大风险**: 恢复场采样选择性——恢复证据只产生于「敢跌、能跌、跌得起」的格子，强制恢复哨兵既费机时又永远滞后于前沿扩张；若 R̂_rec 在新开拓格上系统性乐观，证书 v3 会给「摔了能自己起来」的错误承诺盖章——错误地图不仅站起来，还带着证书。
+**最大风险**: **竞赛协议与真实部署的分布偏移**——竞赛在「标准机+标准冲激协议+必测格」上产出的恢复率 R̂_rec，若不能泛化到「旗舰机+真实任务扰动分布+非必测格」，期权定价与保费精算就会系统性失真，证书 v4 变成「竞赛场上的漂亮数字」而非「真实世界的风险承诺」——这比 U47 的采样偏差更隐蔽、更致命，因为它披着「公平竞赛」「标准机」「金融定价」的三层外衣，让决策者误以为风险已被量化实则被重新包装。
 <!-- ARTIFACT:END -->
