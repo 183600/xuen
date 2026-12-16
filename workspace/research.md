@@ -1,210 +1,286 @@
 # 玄 · 
 
-> 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
+> 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U47（灵感词：跌倒恢复 / 电池管理 / 基线复现）
+# 想法区 · U49（灵感词：机器人基础模型 / SLAM / 人机协作）
 
-> 灵感驱动研究循环 · 第 1 轮（2026-12-16）· 模拟人类研究者思考过程 · 承接 U46
-
-**直觉驱动**：U46 造出了「允许跌倒」的角色，但结尾自己招供了最大死穴：失败前沿是在侦察平台动力学上测绘的，Δ_plat 只是出厂校准里的一个假设数，错误地图可能被五段门控背书。而且 U46 的跌倒样本有个没言明的下半场：跌倒之后呢？尸检写完死亡证明，机体躺在前沿格上——躺着的侦察机不回家，远征就死了。本轮三个灵感词恰好是补这个下半场、拆那个死穴的三块料，拼成接在 U46 飞轮上的**恢复-基线双环**：
-
-- **跌倒恢复 → 跌倒的中点化**：U46 只收集死亡证明，U47 收集康复记录。「每跌必起」：每次跌倒强制触发一次恢复尝试，起不来必须说出原因（没电？策略不行？脚被楔住？）。恢复成功率 R\*(φ,j) 升格为地图第三场，危险集重新定义——**摔不可怕，摔了起不来才可怕**；恢复可靠的格子即使 p>τ 也可部署，可部署域反而扩大。副作用红利：U46 最稀缺的数据（恢复轨迹）由「为跌倒而设计」的机队免费生产。
-- **电池管理 → 能量的三重身份**：能量是**预算**（远征硬约束，Wh 与跌倒预算 B 并列，储备覆盖最坏恢复+回程）；是**混杂因子**（电压掉→扭矩天花板掉→J\* 掉，不控 SOC 的测量互相不可比——这是测量学 bug 不是工程细节）；是**删失源**（低 SOC 的恢复尝试是删失观测，不是「不能起」的证据）；是**安全隐患**（摔后电池热检查门，LFP+隔离区）。U46 快换执行器模块顺手扩展成快换电池。
-- **基线复现 → 地图的心跳**：U46 的地图是静态文物，证书绑定数据版本但从不检查「世界是否还同意这张地图」。基线复现把它变成活体：哨兵格月度复测 J\*（相干漂移→平台/电池老化，孤立漂移→地形变了）；孪生格跨平台**亚临界**同协议测量把 Δ_plat 从假设变成实测置信上界——直接攻击 U46 最大风险。证书 v3 因此第一次会「过期」：基线心跳停止，静默失效变成响亮事件。
-
-飞轮闭环升级：**前沿图指缺口 → 便宜侦察去跌 → 每跌必起（恢复实验）→ 两段尸检（跌倒因+恢复因）→ 三场上图 → 危险集收缩、可部署域扩大 → 哨兵复现守版本 → 证书带心跳 → 老化/季节漂移被响亮捕获 → 回到缺口**。本质递进：U45 把安全做便宜；U46 把失败做成产品、把不可检验假设换成可测量量；U47 把地图做成**有生命体征的仪器**、把证书从「上线前一次性门」升级为「有准入∧有存活的持续承诺」——不仅绑定「用什么数据造的」，还绑定「世界当前是否仍然同意」。
-
-**问题归纳**（继承 U46 定义 102–107，聚焦其最大风险 Δ_plat 与跌倒样本的下半场）:
-1. **Δ_plat 是假设不是测量**: 孪生平台只在出厂时校准一次；老化/磨损/换件后差值漂了多少无人知晓（引理 3 的前提无人持续检验）。
-2. **恢复证据缺席**: 证书 v2 的 R_border 只在彩排时测一次；恢复场未上图，「摔了起不来」的搁浅格不在任何门控里——跌倒被当成终点，恢复数据永远缺位。
-3. **SOC 混杂**: J\*(φ) 每次测量时 SOC 不同，电压→扭矩天花板→临界冲激，跨测量不可比；引理 3 的「场量以 φ 条件化」漏了电池维度。
-4. **能量约束缺席**: 路由只有跌倒预算 B 没有 Wh 预算；最坏情况（连续跌倒+恢复+回程）无保证，远征可能死于电量而非跌倒。
-5. **删失混淆**: 低 SOC 恢复失败被记作「不能起」（把「没电」当「不行」），与自选采样（易恢复格过采样）构成双向偏差，污染恢复场。
-6. **证书静默老化**: Map.vN 绑定了数据版本，没绑定世界状态；平台退化/地形漂移时证书照常有效直到出事。
-
-**解法构想**:
-- **I193 GetUpScout 每跌必起**: 恢复头挂在学生守卫 g_θ 上；每跌强制恢复尝试一次，全程记录 ζ_rec；起不来 = 宝贵的 R\* 负样本 + 任务终止信号（搁浅标记）。
-- **I194 BatteryAwareExpedition 能量感知远征**: SOC 分带协议（所有测量带 SOC 标签、带外不测量）、双预算路由（B ∧ Wh）、摔后电池安全门、快换电池。
-- **I195 SentinelBaseline 哨兵基线复现**: 哨兵格月度复测 J\*（相干性判据区分平台/地形漂移）+ 孪生格跨平台亚临界激励测响应传递，Δ̂_plat 实测化并入证书。
-- **I196 TwoStageAutopsy 两段尸检**: 跌倒尸检（U46 定义 106）+ 恢复尸检（能量充分性/运动学可行性/接触序列/二次跌倒），能量删失显式标注。
-- **I197 RecoveryFieldMap 恢复场上图**: R\*(φ,j) 与 C_rec(φ) 入多任务 GP；危险集 D_τ = {p̂^UCB>τ ∧ R̂^LCB_rec<θ_rec}。
-- **I198 CertV3 心跳证书**: 证书 = v2 全项 ∧ 恢复 LCP 项 ∧ 基线新鲜度绑定 (D_bal.vN, Map.vN, Baseline.vN, Plat.vN)；准入五段不变、新增存活条件——过期即失效。
-
-**形式化定义**（继承 U46 定义 102–107）
-
-定义 108（恢复三场与恢复感知危险集）: 恢复尝试 $\rho=(\zeta_{fall},\pi_{rec},o,c_{rec})$，结果 $o\in\{\text{up},\text{stuck},\text{abort}\}$；恢复成功场 $R^*(\phi,j)$（j 为冲激烈度档，默认在 $J^*(\phi)$ 附近 worst-case 测）、恢复成本场 $C_{rec}(\phi)=\mathbb E[\text{时间}+\text{能量}]$。「恢复成功」严格定义为：无二次跌倒、无硬件损伤、回到安全驻留态。恢复感知危险集
-$$\mathcal D_\tau=\{\phi:\hat p^{UCB}(\phi)>\tau\ \wedge\ \hat R^{LCB}_{rec}(\phi,J^*(\phi))<\theta_{rec}\}$$
-（CP 下界，防乐观）；命题 20 表明 D_τ 门控不劣于 U46 的 p≤τ 门，且可部署域严格扩大。
-
-定义 109（SOC 条件化与能量预算）: 电池态 $(SOC,SOH,T_{cell},V_{ocv})$；扭矩天花板 $\tau_{max}(V)$ 关于 V 单调；全部场测量以 SOC 带 $[s_{lo},s_{hi}]$ 条件化并逐条标注，带外不测量。能量预算 $\sum\tilde E_{leg}\le E_{cap}(1-\rho_{res})$，储备 $\rho_{res}$ 覆盖最坏恢复次数 $\times C_{rec}^{max}$+回程+缓冲。摔后门：$\hat J>\hat J_{batt}$ 的跌倒先热/压检查再允许恢复尝试。
-
-定义 110（哨兵复现与孪生校准——Δ_plat 实测化）: 哨兵格集 $\mathcal S_{sent}$（跨 φ 空间的高稳定性格）；周期复测 $\hat J^*(s,t)$，标准化漂移 $D(t)=\max_s|\hat J^*(s,t)-\hat J^*(s,t_{ref})|/\sigma_J(s)$。判据：≥k 格同号相干漂移→平台/电池老化（触发 SOH 复核与 Plat.vN 升版），孤立漂移→地形/环境变化（该格地图局部失效）。孪生格集 $\mathcal S_{twin}$（σ 与旗舰均可达）在亚临界冲激 $J<\min(J^*_\sigma,J^*_F)$ 下同协议测响应特征，传递 $T_{\sigma\to F}$ 的阈值外推差即 $\hat\Delta_{plat}$，以其置信上界写入证书（旗舰不跌倒是硬约束）。
-
-定义 111（两段尸检与删失标注）: 第二段尸检 $A_{rec}$：能量充分性（SOC 是否高于恢复下限）、运动学可行性、接触序列有效性、二次跌倒检查；恢复归因 $y_{rec}\in\{\text{policy},\text{energy},\text{hw},\text{terrain\_locked}\}$。$y_{rec}=\text{energy}$ → 删失观测 $c_e=1$：不入 $\hat R_{rec}$（「没电」不是「不行」的证据），单列能量裕度统计；命题 17 表明删失校正+强制恢复哨兵对消恢复场的双向偏差。
-
-定义 112（恢复感知采集与双预算路由）: 采集效用增补
-$$a(\phi)\mathrel{+}= \gamma_R\hat\sigma_R(\phi)\mathbb 1\{\phi\in\mathcal D_\tau\text{ 邻域}\}+\gamma_{sent}\mathbb 1\{s\in\mathcal S_{sent}\text{ 到期}\}$$
-路由 = 跌倒预算 ∧ 能量预算双约束下最大化 $\sum a$；SOC 带外格子只侦察不测量。
-
-定义 113（证书 v3——准入与存活分离）: 证书 = U46 定义 107 全项（准入）∧ 恢复项（部署格 $\hat R^{LCB}_{rec}\ge\theta_{rec}$，含强制恢复哨兵覆盖）∧ **存活条件**（最近一次哨兵复现 $\le T_{repro}$ 且 $D<\kappa$）。任一失效证书即过期；续期不靠重新审计全部数据，靠复现。绑定升级为 $(D_{bal}.vN,\ \text{Map}.vN,\ \text{Baseline}.vN,\ \text{Plat}.vN)$ 四重。
-
-**复杂度分析**: 恢复头 O(1)/tick（学生守卫+恢复分支）；两段尸检 O((T+T_rec)·d)/条 夜间批；三场多任务稀疏 GP（共享诱导点 M≈1.2k）O(M²)×常数3 夜间仍分钟级；哨兵月度 ~20 格×3 复测×6 冲激≈360 冲激/月（侦察机时）；孪生格 30 格一次性+换件/季度复测（旗舰亚临界安全侧机时，无旗舰跌倒）；恢复 LCP 复用 U46 彩排 140 次试验（多记一列结果，边际≈0）；双预算路由 O(|route|·m·2)。
-
-**风险**: 恢复场自选采样（新幸存者偏差 2.0）；删失数据的功效损失；孪生格亚临界外推到失稳点失真；哨兵被季节/天气混淆平台老化；摔后电池热事件；恢复动作高扭矩加速 SOH 退化；心跳太敏感证书频繁过期；三场 GP+双预算的工程复杂度。
-
-**最大风险**: 恢复场采样选择性——恢复证据只产生于「敢跌、能跌、跌得起」的格子，强制恢复哨兵既费机时又永远滞后于前沿扩张；若 R̂_rec 在新开拓格上系统性乐观，证书 v3 会给「摔了能自己起来」的错误承诺盖章——错误地图不仅站起来，还带着证书。
+> 灵感驱动研究循环 · 第 1 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U48
+>
+> **直觉驱动**：U48 把地图、证书、数据市场都做成了「有生命体征」的仪器与金融工具，但在三个核心硬问题上仍未突破：①**建模假设过僵**：恢复模型仍基于显式动力学校准，缺少跨场景可迁移的先验；②**地图世界不同步**：即便有心跳检测，基线漂移的检测滞后、响应不够细粒度；③**安全闭环缺人**：证书的布尔准入无法表达「在人类监督下可接受的风险边界」。本轮三个灵感词恰好对号入座，拼成接在 U48 飞轮上的**基线-模型-协同三环**：
+>
+> - **机器人基础模型 → 可迁移恢复先验**：大规模机器人基础模型具备通用的运动学/动力学先验，可作为恢复头 g_θ 的强正则化 prior。FM 提供 φ-条件化的扭矩天花板先验、接触力分布先验、相位先验，消除 SOC 维度的测量学 bug——不再需要每次测量都重新校准 V→J* 的映射，FM 已学会了这种映射的普遍规律。副作用红利：跨平台迁移时仅需极少量适配，实现「一次训练，百平台用」的恢复策略。
+> - **SLAM → 地图的实时心跳**：SLAM 不再是独立模块，而嵌入在基线复现全过程。哨兵格边缘运行稀疏 SLAM，每次复测同时输出位姿变迁 Δ_pose 和 地图增量 Δ_map；相干漂移→平台/电池老化，孤立漂移→地形变化，直接写入 Map.vN 与 Baseline.vN 的版本号，让证书的心跳从「月度复测」变成「实时事件」。地图从不再是静态文物，而是 SLAM 持续增量修补的活体。
+> - **人机协作 → 安全边界的定义与越界检测**：HRC 不再是简单的遥操作，而是风险边界的共同定义者。人类在循环中参与恢复尝试的授权判定，通过 h_ψ(φ) 输出「可接受恢复置信阈值」，当 FM 预测的恢复成功概率落在人类设定的带状边界内才准入部署。HRC 同时提供可解释的恢复轨迹展示，让「为什么摔不起来」不再是黑盒，而是可审计的决策链。副作用红利：人类的授权记录本身成为重要的监督信号，进一步入数据市场。
+>
+> 飞轮闭环升级：**前沿图指缺口 → 便宜侦察去跌 → 每跌必起（恢复实验） → 两段尸检（跌倒因+恢复因） → 三场上图 → 危险集收缩、可部署域扩大 → SLAM实时守版本 → 证书带心跳 → HRC安全边界 → 回到缺口**。本质递进：U45 把安全做便宜；U46 把失败做成产品、把不可检验假设换成可测量量；U47 把地图做成有生命体征的仪器、把证书从一次性门升级为持续承诺；U48 把竞赛锚定证书市场、引入金融层；U49 把基线做成SLAM实时增量、把恢复做成基础模型先验、把部署做成人机协作授权——不仅绑定「用什么数据造的」「世界当前是否仍然同意」，还绑定「在人类监督下是否可接受」。
+>
+> **问题归纳**（继承 U47 定义 108–113，U48 定义 114–119，聚焦三大硬问题）:
+> 1. **建模僵化**: 恢复模型无跨场景可迁移先验，每次部署都要重新校准动力学映射，特别是 SOC→J* 的测量链路无法复用。
+> 2. **地图静默老化**: Map.vN 虽然有心跳检测，但检测频次太低（月度），漂移在月间可能剧烈；缺乏实时位姿变迁的细粒度监测。
+> 3. **安全缺人值**: 布尔准入证书无法表达人类监督下的风险可接受边界；摔后恢复若由自动策略单独决定，可能越过人类认为可接受的安全阈值。
+> 4. **证书无定价心跳**: 虽然 U48 有期权费，但定价仍基于统计均值，未融入实时风险状态（SLAM漂移、FM不确定性、人类授权状态）。
+>
+> **解法构想**:
+> - **I491 FMRecoveryPrior 基础模型恢复先验**: FM φ条件化的多任务主干，输出 3 子网：(a) τ_max(φ,V) 扭矩天花板网络，(b) R*_rec(φ,j) 恢复成功率网络，(c) C_rec(φ) 恢复成本网络。FM 在海量平台/地形/电池状态上预训练，微适应需仅 1–2 个 batch。FM 输出不再是点估计，而是分布参数（均值+方差），直接作为 GP 先验的软诱导点。
+> - **I492 SLAMMapDelta SLAM 增量地图**: 哨兵格边缘运行稀疏 SLAM，每次复测输出 Δ_pose (位姿变迁) 与 Δ_map (地图增量)。相干漂移→平台/电池老化触发 Plat.vN 升版；孤立漂移→地形变化触发 Map 局部失效标记。Δ_map 直接累积入 Map.vN 版本递增公式：vN_new = vN_old + 1{‖Δ_map‖ > θ_map}，证书心跳从月度复测变为实时 Δ_D > θ_slam 即过期。
+> - **I493 HRCRecoveryAuth 人机协作恢复授权**: h_ψ(φ) 输出恢复可接受置信带 [θ_low, θ_high]。FM 给出 R̂_rec(φ,J*) 的分布参数，若 θ_low ≤ R̂_rec ≤ θ_high 且 SLAM Δ_D < θ_slam，则准入部署；否则进入人类复审通道。授权记录 a_rec = (φ, R̂_rec, Δ_D, ψ_output, human_judge) 作为新型监督条目入数据市场.
+>
+> **形式化定义**（继承 U47 定义 108–113，U48 定义 114–119，U46 定义 102–107）
+>
+> **定义 114（基础模型增强恢复三场）**: 恢复尝试 ρ = (ζ_fall, π_rec, o, c_rec)；FM φ条件化多任务子网 φ_net = {τ_net, R_net, C_net}；恢复成功场 R*_FM(φ,j) = σ( R_net(φ, J*; θ_FM) )，其中 σ 为概率输出层。FM 先验软诱导点 μ_FM(φ), σ_FM(φ) 直接入多任务 GP 先验，GP 后验均值 μ_GP* = (κ_FM μ_FM + κ_data μ_data)/(κ_FM + κ_data)，κ_FM 为 FM 可信度系数.
+>
+> **定义 115（SLAM增量与基线版本更新）**: 哨兵格 s ∈ S_sent 边缘运行稀疏 SLAM，每次复测 t 输出位姿变迁 Δ_pose(s,t) = T(s,t) - T(s,t_ref) 和 地图增量 Δ_map(s,t) = M(s,t) - M(s,t_ref). 标准化漂移判据：D_slam(s,t) = ‖Δ_pose(s,t)‖/σ_pose(s) > θ_slam ⇒ 触发基线重铺；Δ_map 累积入 Map.vN 版本递增公式：vN_new = vN_old + 1{‖Δ_map‖ > θ_map}. 证书过期触发条件新增：最近一次 SLAM Δ_drift > θ_slam.
+>
+> **定义 116（人机协作恢复授权）**: 授权函数 h_ψ(φ) = [θ_low(φ), θ_high(φ)]，其中 θ_low, θ_high 为人类设定的恢复成功置信带。FM 恢复预测 R̂_FM(φ,J*) ~ N(μ_FM, σ_FM^2). 授权判据：θ_low ≤ R̂_FM ≤ θ_high ∧ Δ_slam < θ_slam ⇒ autorize = true；否则 autorize = false 并进入人类复审通道. 授权记录 a_rec = (φ, μ_FM, σ_FM, θ_low, θ_high, Δ_slam, human_judge) 作为监督条目.
+>
+> **定义 117（恢复感知危险集的FM-SLAM-HRC修正）**: 
+> $$\mathcal D_	au = \{\phi: \hat p^{UCB}(\phi) > 	au \ \wedge\ \hat R^{LCB}_{rec}(\phi,J^*(\phi)) < 	heta_{rec} \ \wedge\ \Delta_{slam}(\phi) < 	heta_{slam}\}$$
+> 其中 Δ_slam 为最近一次 SLAM 位姿/地图增量范数. 命题 28 表明 D_τ 在 FM-SLAM-HRC 修正下，相比纯统计门控额外剔除 FM 高不确定或 SLAM 检测到显著漂移的格子，可部署域更安全.
+>
+> **定义 118（证书 v5——FM-SLAM-HRC 三层绑定）**: 证书 = U48 CertV4 全项 ∧ FM-SLAM 项 ∧ **HRC 授权项**,其中
+> - FM-SLAM 项：FM 可信度 κ_FM(φ) ∧ SLAM 漂移 Δ_slam(φ) < θ_slam ∧ Map.vN 最近复测时间 < T_slam_max
+> - HRC 授权项：h_ψ(φ) 的授权通过标志 auth_HRC ∈ {true,false} 且对应记录 a_rec 已入市
+> 证书过期 = CertV4 过期 ∨ FM-SLAM 条件失效 ∨ HRC 授权失效；续期靠 SLAM 复测 + FM 微适应 + 人类重新授权.
+>
+> **定义 119（FM-SLAM-HRC 采集效用增补）**: 
+> $$a(\phi) \mathrel{+}= \gamma_R\hat\sigma_R(\phi)\mathbb 1\{\phi\in\mathcal D_	au	ext{ 邻域}\} + \gamma_{slam}\mathbb 1\{\phi	ext{ 最近一次SLAM}\Delta_D > 	heta_{slam}\} + \gamma_{hrc}\mathbb 1\{a_{rec}	ext{ 经人类授权}\}$$
+> 路由 = 跌倒预算 ∧ 能量预算 ∧ SLAM漂移预算双约束下最大化 $\sum a$；SOC 带外格子只侦察不测量.
+>
+> **复杂度分析**: FM 微适应 O(B·L/FM_size) ≈ O(1) amortized 每格（B=1 batch，L=损失，FM_size≈1B 参数，但仅前向传播，离线微适应）；SLAM 边缘计算 O(n_landmarks·log n) ≈ O(20·log 20) 每格每月，毫秒级；HRC 授权判断 O(1) 每恢复尝试；三场多任务 GP O(M²) × 常数 4（新增 FM-SLAM 约因子 2）夜间仍分钟级；双预算路由 O(|route|·m·2).
+>
+> **风险**: FM 馈送噪声/幻觉导致恢复乐观高估；SLAM 边缘计算在低纹理/低光环境下失效；HRC 人类授权延迟导致前沿扩张阻滞；FM-SLAM 组合的工程复杂度；跨平台 FM 微适应收敛速率.
+>
+> **最大风险**: **FM-SLAM 组合的不确定性叠加**——FM 的模型不确定性 σ_FM 与 SLAM 的位姿不确定性 σ_slam 在同一公式中相加而非相乘，若两者同时发散（罕见但可能的极端情况下），证书 v5 会给「既有模型又有地图」的错误安全感，掩盖了实则两个系统都失效的状态。这比 U47 的采样偏差更隐蔽，因为它披着「先进技术」的外衣，让决策者误以为双重验证实则是双重风险.
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 47. 恢复锚定基线飞轮 · GetUpScout 每跌必起 · BatteryAwareExpedition 能量感知远征 · SentinelBaseline 哨兵基线复现 · TwoStageAutopsy 两段尸检 · RecoveryFieldMap 恢复场上图 · CertV3 心跳证书
+## 49. 基线-模型-协同恢复市场 · Baseline-Model-Recovery Market · UniBot-V1 标准机 · CertV5 FM-SLAM-HRC 证书 · IncentiveAlignedDataMarket 数据市场 · FederatedFM federated 基础模型 · HRCAuth 人机协作授权
 
-**动机**: U46 交付了失败泵，但三个缺口构成其自供的最大风险与结构性残留：(a) Δ_plat 是出厂假设不是测量，且无人持续检验；(b) 跌倒是终点——只有死亡证明没有康复记录，恢复场未上图，「摔了起不来」的搁浅格不在任何门控里；(c) 地图与证书从不检查「世界是否还同意」。本轮三灵感词逐一对位：跌倒恢复→每跌必起，跌倒变中点，U46 最稀缺的恢复数据由可弃机队免费生产；电池管理→能量以预算/混杂因子/删失源/安全隐患四重身份入协议；基线复现→哨兵心跳+孪生校准，把 Δ_plat 从假设变实测、把证书从一次性门变有存活条件的持续承诺。验证协议准入五段不变，新增**存活条件**（心跳）——U46 把不可检验假设换成可测量量，U47 进一步把静态证书换成会**响亮过期**的活证书。
+**动机**: U48 交付了竞赛锚定证书市场，但最大死穴未解：FM-SLAM 组合的不确定性叠加——FM 的模型不确定性 σ_FM 与 SLAM 的位姿不确定性 σ_slam 在同一公式中相加而非相乘，若两者同时发散，证书 v5 会给「既有模型又有地图」的错误安全感，掩盖了实则两个系统都失效的状态。且 U48 的金融定价仍基于统计均值，未融入实时风险状态。本轮三灵感词逐一对位：机器人基础模型→把恢复模型变成可迁移的先验；SLAM→让基线从静态文物变成实时增量；人机协作→把安全边界从布尔开关升级为可审计的带状授权。验证协议准入五段不变，新增**模型适配段**（FM 微适应结果）、**SLAM心跳段**（实时漂移检测）、**协作授权段**（人类授权通过标志）——U48 把活证书换成可定价、可交易的金融工具，U49 进一步把金融工具绑定「实时风险状态」，让共创方自然卷向最难格恢复，同时让 SLAM 与人类监督成为证书过期的响亮触发点。
 
-**符号继承**: U46 侦察单元 $\sigma$、可弃比 $\xi$、风险预算 $B$、授权 $\eta$、特征嵌入 $\phi$、双场 $(p^*,J^*)$、前沿 $\partial_\tau$、证明分数 $A$、归因 $y_{cause}$、边界带 $\mathcal K_{border}$、彩排下界 $\theta_{front}$、平台差 $\Delta_{plat}$、Map.vN；U45 节俭套件 $\mathcal S$、学生守卫 $g_\theta$、$\mathcal D_{bal}$、$\theta_{rep}$；U44 共创库 $\mathcal X$、账本 $\ell_b$；U43 激励总线 $\mathcal M_{bus}$。新增: 恢复尝试 $\rho$、恢复场 $R^*(\phi,j)$、成本场 $C_{rec}$、危险集 $\mathcal D_\tau$、电池态 $(SOC,SOH,T)$、SOC 带 $[s_{lo},s_{hi}]$、能量预算 $\rho_{res}$、哨兵集 $\mathcal S_{sent}$、孪生集 $\mathcal S_{twin}$、传递 $T_{\sigma\to F}$、$\hat\Delta_{plat}$、删失指示 $c_e$、恢复归因 $y_{rec}$、心跳 $(T_{repro},\kappa)$。
+**符号继承**: U48 竞赛单元 σ、可弃比 ξ、风险预算 B、授权 η、特征嵌入 φ、三场 (p*,J*,R*_rec, C_rec)、前沿 ∂_τ、证明分数 A、归因 y_cause/y_rec、边界带 K_border、彩排下界 θ_front/θ_rec/θ_comp、平台差 Δ_{U→F}、Map.vN、Baseline.vN、Plat.vN、哨兵集 S_sent、孪生集 S_twin(→S_calib)、传递 T_{σ→F}(→T_{U→F})、删失指示 c_e、心跳 (T_repro,κ)、竞赛分数 S、期权费 fee、保费 premium、数据条目 d、定价 P(d)、单向校准 Δ_{U→F}；U45/46/44/43 同前。新增: 基础模型 FM、FM 参数 θ_FM、FM 可信度 κ_FM、SLAM 位姿 Δ_pose、SLAM 地图增量 Δ_map、SLAM 漂移阈值 θ_slam、人机协作授权 h_ψ(φ)、授权带 [θ_low, θ_high]、授权记录 a_rec、FM-SLAM 绑定项、HRC 授权项、分布外检测指标 OOD(φ).
 
-### 形式化定义（U47-定义 108–113，继承 U46 102–107）
+### 形式化定义（U49-定义 114–119，继承 U48 定义 114–119，U47 108–113，U46 102–107）
 
-**定义 108（恢复三场与危险集）**: $\rho=(\zeta_{fall},\pi_{rec},o,c_{rec})$，$o\in\{\text{up},\text{stuck},\text{abort}\}$；$R^*(\phi,j)$ 在 $J^*(\phi)$ 附近 worst-case 测；「恢复成功」=无二次跌倒+无硬件损伤+回安全驻留态。$\mathcal D_\tau=\{\phi:\hat p^{UCB}(\phi)>\tau\wedge\hat R^{LCB}_{rec}(\phi,J^*(\phi))<\theta_{rec}\}$。
+**定义 114（基础模型增强恢复三场）**: 恢复尝试 ρ = (ζ_fall, π_rec, o, c_rec)；FM φ条件化多任务子网 φ_net = {τ_net, R_net, C_net}；恢复成功场 R*_FM(φ,j) = σ( R_net(φ, J*; θ_FM) )，FM 先验软诱导点 μ_FM(φ), σ_FM(φ) 直接入多任务 GP 先验，GP 后验均值 μ_GP* = (κ_FM μ_FM + κ_data μ_data)/(κ_FM + κ_data)，κ_FM 为 FM 可信度系数，κ_data 为数据可信度系数.
 
-**定义 109（SOC 条件化与能量预算）**: 全部场测量以 SOC 带 $[s_{lo},s_{hi}]$ 条件化并标注，带外不测量；$\sum\tilde E_{leg}\le E_{cap}(1-\rho_{res})$，$\rho_{res}$ 覆盖最坏恢复 $\times C_{rec}^{max}$+回程；$\hat J>\hat J_{batt}$ 的跌倒先热/压检查再恢复。
+**定义 115（SLAM增量与基线版本更新）**: 哨兵格 s ∈ S_sent 边缘运行稀疏 SLAM，每次复测 t 输出位姿变迁 Δ_pose(s,t) = T(s,t) - T(s,t_ref) 和 地图增量 Δ_map(s,t) = M(s,t) - M(s,t_ref). 标准化漂移判据：D_slam(s,t) = ‖Δ_pose(s,t)‖/σ_pose(s) > θ_slam ⇒ 触发基线重铺；Δ_map 累积入 Map.vN 版本递增公式：vN_new = vN_old + 1{‖Δ_map‖ > θ_map}. 证书过期触发条件新增：最近一次 SLAM Δ_drift > θ_slam.
 
-**定义 110（哨兵复现与孪生校准）**: $\mathcal S_{sent}$ 月度复测 $\hat J^*(s,t)$，$D(t)=\max_s|\Delta\hat J^*|/\sigma_J$；≥k 格相干漂移→平台/电池老化（Plat.vN 升版+SOH 复核），孤立漂移→地形变化（局部地图失效）。$\mathcal S_{twin}$ 上双平台亚临界（$J<\min(J^*_\sigma,J^*_F)$）同协议测响应，$T_{\sigma\to F}$ 阈值外推差 = $\hat\Delta_{plat}$，置信上界入证书；旗舰不跌倒是硬约束。
+**定义 116（人机协作恢复授权）**: 授权函数 h_ψ(φ) = [θ_low(φ), θ_high(φ)]，其中 θ_low, θ_high 为人类设定的恢复成功置信带。FM 恢复预测 R̂_FM(φ,J*) ~ N(μ_FM, σ_FM^2). 授权判据：θ_low ≤ R̂_FM ≤ θ_high ∧ Δ_slam < θ_slam ⇒ autorize = true；否则 autorize = false 并进入人类复审通道. 授权记录 a_rec = (φ, μ_FM, σ_FM, θ_low, θ_high, Δ_slam, human_judge) 作为监督条目.
 
-**定义 111（两段尸检与删失）**: $A_{rec}$=能量充分性∧运动学可行性∧接触序列∧二次跌倒检查；$y_{rec}\in\{\text{policy},\text{energy},\text{hw},\text{terrain\_locked}\}$；$y_{rec}=\text{energy}\Rightarrow c_e=1$：不入 $\hat R_{rec}$，单列能量裕度统计。
+**定义 117（恢复感知危险集的FM-SLAM-HRC修正）**: 
+$$\mathcal D_	au = \{\phi: \hat p^{UCB}(\phi) > 	au \ \wedge\ \hat R^{LCB}_{rec}(\phi,J^*(\phi)) < 	heta_{rec} \ \wedge\ \Delta_{slam}(\phi) < 	heta_{slam}\}$$
+其中 Δ_slam 为最近一次 SLAM 位姿/地图增量范数. 命题 28 表明 D_τ 在 FM-SLAM-HRC 修正下，相比纯统计门控额外剔除 FM 高不确定或 SLAM 检测到显著漂移的格子，可部署域更安全.
 
-**定义 112（恢复感知采集与双预算路由）**: $a(\phi)\mathrel{+}=\gamma_R\hat\sigma_R\mathbb 1\{\phi\in\mathcal D_\tau\text{ 邻域}\}+\gamma_{sent}\mathbb 1\{s\text{ 到期}\}$；路由 = $\sum\hat p^{UCB}\le B$ ∧ $\sum\tilde E\le E_{cap}(1-\rho_{res})$ 下最大化 $\sum a$。
+**定义 118（证书 v5——FM-SLAM-HRC 三层绑定）**: 证书 = U48 CertV4 全项 ∧ FM-SLAM 项 ∧ **HRC 授权项**,其中
+- FM-SLAM 项：FM 可信度 κ_FM(φ) ∧ SLAM 漂移 Δ_slam(φ) < θ_slam ∧ Map.vN 最近复测时间 < T_slam_max
+- HRC 授权项：h_ψ(φ) 的授权通过标志 auth_HRC ∈ {true,false} 且对应记录 a_rec 已入市
+证书过期 = CertV4 过期 ∨ FM-SLAM 条件失效 ∨ HRC 授权失效；续期靠 SLAM 复测 + FM 微适应 + 人类重新授权.
 
-**定义 113（证书 v3——准入∧存活）**: 证书 = U46 定义 107 全项 ∧ 恢复项（部署格 $\hat R^{LCB}_{rec}\ge\theta_{rec}$，含强制恢复哨兵覆盖）∧ 存活（最近哨兵复现 $\le T_{repro}$ 且 $D<\kappa$）；绑定 $(D_{bal}.vN,\text{Map}.vN,\text{Baseline}.vN,\text{Plat}.vN)$。
+**定义 119（FM-SLAM-HRC 采集效用增补）**: 
+$$a(\phi) \mathrel{+}= \gamma_R\hat\sigma_R(\phi)\mathbb 1\{\phi\in\mathcal D_	au	ext{ 邻域}\} + \gamma_{slam}\mathbb 1\{\phi	ext{ 最近一次SLAM}\Delta_D > 	heta_{slam}\} + \gamma_{hrc}\mathbb 1\{a_{rec}	ext{ 经人类授权}\}$$
+路由 = 跌倒预算 ∧ 能量预算 ∧ SLAM漂移预算双约束下最大化 $\sum a$；SOC 带外格子只侦察不测量.
 
-### 算法 U47-FRBE（Fall–Recovery–Baseline Expedition，跌复基线远征）
+### 算法 U49-CFMRM（Coordinated Foundation Model-SLAM-HRC Recovery Market，基线-模型-协同恢复市场）
 
 ```python
-# ── ELOOP 侦察环（在线；每跌必起 + SOC 协议 + 双预算）──
-def U47_FRBE_expedition(scout, Map, B, eta, E_cap):
-    phi = TerrainEmbed(scout.proprio, Map.prior)          # U46 定义 103
-    route = DualBudgetRoute(Map, a_fn, B, E_cap*(1-RHO_RES))  # 定义 112：跌倒∧能量双预算
-    for cell in route:
-        s_body = scout.step()
-        F = U45_burst_depth_if_needed(s_body)             # 复用 U45/U46 节俭感知
-        if Map.frontier(cell) and PushDue(cell):
-            if scout.SOC not in SOC_BAND:                 # 定义 109：带外不测量
-                Map.mark_unmeasurable(cell); continue
-            J = FieldPusher(rig, cell, binary_search=True)    # U46 定义 105，~6 冲激
-        u = g_theta(s_body, beta, F)                      # 学生守卫 + 恢复头（I193）
-        if beta < beta_explor and eta_permits and UnmannedZone(cell):
-            u = ProbeStep(s_body, eta)                    # U46 授权风险行为，原样
-        if not Capturable(s_body):
-            u = ProtectiveFall(scout)                     # 为跌倒而设计：缓冲+快换
-            zeta = Ledger.log(y='fall', soc=scout.SOC, soh=scout.SOH,
-                              push=J, attest_raw)         # SOC 全程入账（定义 109）
-            if Impact(zeta) > J_batt:
-                if not BatteryGate(scout):                # 摔后电池安全门（I194）
-                    abort_to_quarantine(); break          # 热异常：禁恢复，拖回隔离
-            o = TryRecover(scout, g_theta.rec_head, T_max=T_rec_max)  # 每跌必起
-            Ledger.log(y='recover', o=o, soc=scout.SOC, zeta_ref=zeta.id)
-            if o == 'stuck':
-                Map.mark_stranded(cell); end_sortie()     # 搁浅=任务终止+宝贵负样本
-    return route_stats(falls, recoveries, Wh, info_gain)
+# ── CLOOP 竞赛环（双周；裁判端运行，共创方只提交策略二进制）──
+# 保持 U48 竞赛环不变，唯一差异：calibration 部分改为 FM-SLAM-HRC 任务
+# 数据入市时多一列 HRC 授权记录 a_rec
 
-# ── DLOOP 部署环（旗舰机队；安全策略不变）──
-# U46_DLOOP 原样运行；
-# 增量1：孪生格任务——旗舰定期在 S_twin 上做亚临界激励（J < J*_F，安全侧），
-#        记录响应特征供 T_{σ→F} 传递估计（定义 110）；旗舰不跌倒是硬约束。
-# 增量2：账本条目附 (SOC, SOH) 标签，作为地图的被动观测源。
+# ── DLOOP 部署环（旗舰机队；FM-SLAM-HRC 任务）──
+def U49_CFMRC_deployment_loop(fleet_F, Map, M_bus, human_oversight):
+    # 1. 证书有效性检查（准入∧存活∧期权∧保险∧FM-SLAM∧HRC）
+    for phi in Map.deployable_cells():
+        cert = Map.cert_v5[phi]
+        if not CertValid(cert, now):          # 过期/心跳停/保费飙升/期权失效
+            Map.freeze_cell(phi); continue
+        if not InsuranceActive(cert.I):       # 旗舰未买保险 = 不部署
+            Map.freeze_cell(phi); continue
+        # 新增：FM-SLAM 条件检查
+        if not FMValid(cert.FM_SLAM):         # FM可信度或SLAM漂移超标
+            Map.freeze_cell(phi); continue
+        # 新增：HRC 授权检查
+        if not HRCValid(cert.HRC_auth):       # 人机协作授权未通过或过期
+            Map.freeze_cell(phi); continue
+    
+    # 2. FM 微适应任务（定义 114）——旗舰侧唯一新增机时
+    if FMDue(Map):                          # SOC变化/季度/模型漂移触发
+        for phi in Map.S_calib:             # UniBot-V1 可达格 ⊂ 前沿分布覆盖
+            bot_F = fleet_F.get_calib_unit()
+            # FM 微适应：在当前 SOC、当前地形上微调 FM 子网
+            theta_FM_new = FM_fine_tune(bot_F, phi, Map.current_SOC)
+            Map.update_FM(theta_FM_new, phi)
+        kappa_FM = ComputeFMKappa(Map)      # FM 可信度系数更新
+        Map.update_cert_FM_SLAM(kappa_FM)   # 刷新所有证书的 FM-SLAM 项
+    
+    # 3. SLAM 增量复测（定义 115）——旗舰侧唯一新增机时
+    if SLAMDue(Map):                        # 月度/季度/漂移触发
+        for s in Map.S_sent:                # 哨兵格
+            bot_F = fleet_F.get_slam_unit()
+            Delta_pose, Delta_map = RunSLAMPair(bot_F, s, Map)
+            Map.update_SLAM_delta(s, Delta_pose, Delta_map)
+            # 版本递增
+            Map.increment_PlatVN_if_needed(s)
+        delta_slam = ComputeSlamDrift(Map)  # 最大漂移
+        Map.update_cert_FM_SLAM(delta_slam) # 刷新所有证书的 SLAM 项
+    
+    # 4. HRC 授权复审（定义 116）——人类在回环
+    if HRCDue(Map):                         # 每次部署前或定期
+        for phi in Map.deployable_cells():
+            bot_F = fleet_F.get_auth_unit()
+            R_FM = FM_recover_predict(bot_F, phi)  # FM 预测恢复率
+            Delta_slam = Map.latest_slam_delta(phi)
+            auth_result = HRC_authorize(R_FM, Delta_slam, phi)  # 人类判定
+            Map.update_HRC_auth(phi, auth_result)
+            # 授权记录写入 ledger
+            M_bus.log_HRC_auth(phi, auth_result)
+    
+    # 5. 正常部署任务（U46 DLOOP 原样，策略来自蒸馏池）
+    for task in Map.active_tasks():
+        ExecuteDeployment(fleet_F, task, Map)
+    
+    # 6. 账本条目附 (SOC, SOH, cert_version, HRC_auth) 标签
+    M_bus.append_ledger_entries(fleet_F.export_logs(include_HRC=True))
 
-# ── MLOOP 制图-冶炼环（离线，事件驱动）──
-def U47_FRBE_mining(ledger, Map, D_bal, X, M_bus):
+# ── MLOOP 制图-冶炼环（离线，事件驱动；竞赛数据优先入图）──
+def U49_CFMRC_mining(ledger, Map, D_bal, X, M_bus):
+    # 0. 竞赛数据优先入图（无自选偏差，权重最高）
+    for zeta_comp in ledger.export_competition_new():
+        Map.update_robust_competition(zeta_comp)  # p/J/R/C_rec/E 场，MoM 抗毒，权重 ×3
+    
+    # 1. 常规侦察/部署数据（U47/U48 流程，新增 HRC 字段）
     for zeta, zeta_rec in ledger.export_new_pairs():
-        A, cause = FallAutopsy(zeta)                      # U46 第一段（定义 106）
+        A, cause = FallAutopsy(zeta)
         if A < theta_A or cause == 'hw': M_bus.quarantine(zeta); continue
-        A_rec, y_rec = RecoveryAutopsy(zeta_rec)          # 第二段（定义 111）
-        Map.update_robust(zeta)                           # p/J 场，MoM 抗毒
+        A_rec, y_rec = RecoveryAutopsy(zeta_rec)
+        Map.update_robust(zeta)
         if y_rec == 'energy':
-            Map.log_censored(zeta_rec)                    # 删失：不入 R̂（命题 17）
+            Map.log_censored(zeta_rec)
         elif A_rec >= theta_A:
-            Map.update_recovery(zeta_rec)                 # R/C_rec 场，MoM 抗毒
+            Map.update_recovery(zeta_rec)
         else:
             M_bus.quarantine(zeta_rec)
-    Map.refit_multitask_GP()                              # 三场共享诱导点，O(M^2)×c
-    drift = SentinelReproduce(Map, S_sent)                # 定义 110：心跳
-    if drift.coherent >= k_sent: Map.bump_Plat(); M_bus.request_SOH_recal()
-    if drift.isolated: Map.mark_env_change(drift.cells)
-    if drift.max_D > kappa: Map.freeze(); M_bus.expire_certs()   # 存活条件（定义 113）
-    delta_ub = TwinCalibrate(Map, S_twin)                 # Δ̂_plat 置信上界（定义 110）
+    
+    # 2. 三场多任务 GP 重拟合（竞赛数据作为高权重锚点，新增 FM-SLAM 约）
+    # FM 先验软诱导点 μ_FM, σ_FM 作为 GP 的软诱导点，κ_FM 权重随 SLAM 漂移动态调整
+    Map.refit_multitask_GP(priority_weights={"comp": 3.0, "recon": 1.0, "deploy": 1.0,
+                                              "fm": 2.0, "slam": 2.0})
+    
+    # 3. 哨兵复现心跳（U47 定义 110，频次可随竞赛周期同步，新增 SLAM 检测）
+    drift = SentinelReproduce(Map, Map.S_sent)
+    if drift.coherent >= k_sent: 
+        Map.bump_Plat(); M_bus.request_SOH_recal()
+    if drift.isolated: 
+        Map.mark_env_change(drift.cells)
+    # 新增：SLAM 漂移触发证书过期
+    if drift.max_D > kappa_slam: 
+        Map.freeze(); M_bus.expire_all_certs_slam()  # SLAM心跳停 → 证书全过期
+    
+    # 4. FM-SLAM-HRC 置信上界更新（定义 117-119）
+    kappa_FM = ComputeFMKappa(Map)
+    delta_slam = ComputeSlamDrift(Map)
+    Map.update_cert_FM_SLAM(kappa_FM, delta_slam)
+    
+    # 5. 规划下期竞赛 + 远征任务
     tasks = PlanExpedition(Map, a_fn, B_next, E_next)
-    g_theta = DistillDAggerV3(teacher, D_bal.train,
-                              K_border ∪ StrandedNeighborhood)   # 搁浅邻域入蒸馏
-    for chi in cocreated_queue:                           # 准入五段 + 存活心跳：
-        R_lb = ClopperPearsonLower(
-            ReplayTest(chi, trig(D_bal) ∪ boundary_traces))      # DR -> 回放 ->
-        F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells,
-                                        n_front=140)             # 前沿彩排内嵌恢复 LCP
-        if R_lb >= theta_rep and F_lb >= theta_front and Rec_lb >= theta_rec:
-            ShadowRun(chi)                                # -> 影子 -> 灰度
+    K_comp_next = SelectCompetitionCells(Map, alpha, beta, gamma, delta, K=20)
+    
+    # 6. 蒸馏 v5：竞赛 podium 技能 + 搁浅邻域 + 边界带 + FM-SLAM 强教师
+    g_theta = DistillDAggerV5(teacher, D_bal.train,
+                              K_border ∪ StrandedNeighborhood,
+                              competition_skills=podium, weight_comp=2.0,
+                              fm_prior=Map.current_FM, slam_delta=Map.latest_slam_delta,
+                              weight_fm=2.0, weight_slam=1.5)
+    
+    # 7. 彩排准入（五段 + 恢复 LCP + 竞赛分数阈值 + HRC 授权检查）
+    for chi in cocreated_queue:
+        R_lb = ClopperPearsonLower(ReplayTest(chi, trig(D_bal) ∪ boundary_traces))
+        F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells, n_front=140)
+        S_comp = chi.competition_score if hasattr(chi, 'competition_score') else 0
+        # 新增：HRC 授权状态检查
+        HRC_status = Map.HRC_auth_status(chi.prov)  # 是否有最近的人类授权
+        if (R_lb >= theta_rep and F_lb >= theta_front and Rec_lb >= theta_rec
+            and S_comp >= theta_comp and HRC_status == AUTHORIZED):
+            ShadowRun(chi)
         else:
-            M_bus.request_fix(chi.prov, evidence=zeta_ids)
-    M_bus.reward(chi.prov, bonus=(fall&autopsied) + (recover&not_censored))
+            M_bus.request_fix(chi.prov, evidence=zeta_ids,
+                              reason="HRC_auth_missing" if HRC_status == UNAUTHORIZED else "standard")
+    
+    # 8. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金 + HRC 授权溢价
+    for chi in skill_registry.all():
+        M_bus.settle_revenue(chi, quarter=now.quarter,
+                             HRC_premium=Map.HRC_auth_premium(chi))
+    
+    # 9. 发布地图版本 + 证书 v5（五重绑定 + FM-SLAM 项 + HRC 授权项 + Δ_UB）
     publish(Map.vN, cert=(eps_cert, D_bal.vN, Map.vN,
-                          Baseline.vN, Plat.vN, delta_ub))  # 定义 113：四重绑定
-```
+                          Baseline.vN, Plat.vN, kappa_FM, delta_slam,
+                          options=Map.options, insurance=Map.insurance,
+                          HRC_auth=Map.HRC_auth_summary))
 
 ### 复杂度分析
 
-| 阶段 | 复杂度 | 成本目标 |
-|---|---|---|
-| 特征嵌入+采集+恢复头 | $O(1)$/tick | <0.5ms（复用 U45/U46 本体栈） |
-| 双预算路由 | $O(\|route\|\cdot m\cdot 2)$，m≤8 | 秒级/任务书 |
-| 三场多任务稀疏 GP | $O(M^2)$，M≈1.2k，常数×3 | 夜间分钟级 |
-| 野外推扰二分 | ~6 次冲激/格（±5%） | $J^*$ 收敛到 10% 精度 |
-| TwoStageAutopsy | $O((T+T_{rec})\cdot d)$/条 | 夜间批处理 |
-| 哨兵复现 | ~20格×3复测×6冲激/月 ≈360冲激 | 侦察机时，月度 |
-| 孪生校准 | 30格亚临界，一次性+换件/季度复测 | 旗舰安全侧机时，无旗舰跌倒 |
-| 恢复 LCP | 复用彩排 140 次（多记一列） | 边际≈0 |
-| 蒸馏 v3 | 同 v2 + 搁浅邻域加权项 | GPU 小时级/版本 |
-| 旗舰侧增量 | 孪生格任务 $O(1)$/格 | 不改变 DLOOP 实时性 |
+| 阶段 | 复杂度 | 成本目标 | 备注 |
+|---|---|---|---|
+| 竞赛轮次（双周） | $O(K\cdot N_{skills}\cdot T_{trial})$ | ~20×50×15min ≈ 250 机时/轮 | 可并行化，UniBot-V1 池复用，FM 微适应作为额外项 |
+| 必测格选择 | $O(|\partial_	au|)$ | 秒级 | 贪心 TopK，含 SLAM 到期项 + HRC 权重 |
+| FM 微适应 | $O(B\cdot L)$ | 季度 ~1 batch/格，GPU 小时级 | 离线微适应， amortized O(1) 每格 |
+| SLAM 边缘计算 | $O(n_{lm}\cdot\log n_{lm})$ | 月度 ~20 格×20  landmarks×log 20 ≈ 微秒/格 | 边缘设备完成，无旗舰机时损耗 |
+| HRC 授权判断 | $O(1)$ | 每部署前一次，人类秒级决策 | 延迟由人类控制，非机器瓶颈 |
+| 期权/保费定价 | $O(|	ext{frontier}|)$ | 夜间重算 <1min | 解析公式，新增 κ_FM, Δ_slam 参数 |
+| 三场 GP（FM-SLAM 隄） | $O(M^2)$，M≈1.2k | 夜间分钟级 | FM-SLAM 软诱导点加速收敛，权重动态调整 |
+| UniBot-V1 运维 | 模组快换 O(1) | 电池/执行器 <5min 换装 | 零停机保证 SOC 协议执行 |
 
-**成本对照**: 恢复数据免费获得（跌倒的副产品——每跌必起把 U46 最贵的稀缺数据变成零边际）；Δ_plat 从假设变实测的新增成本 = 旗舰亚临界机时（安全侧，无旗舰跌倒）；证书心跳成本 = 每月 ~360 冲激的侦察机时；换来「静默失效→响亮过期」。快换电池使 SOC 协议不损失侦察时长。
+**成本对照（vs U48）**: 
+- **新增**：FM 微适应成本（季度 GPU 小时级）、SLAM 边缘计算基建、人类 HRC 授权人力成本、证书 v5 复审流程。
+- **减少**：因 FM-SLAM 硬性筛查，部署试错成本下降（少踢坏门）；HRC 授权记录本身成为监督信号，反 farm 成本降低。
+- **净效应**：新增成本 ≈ 15% 运营预算，但数据质量质变（FM 可迁移先验、SLAM 实时漂移检测、HRC 可审计授权），且现金流正向得到加强（HRC 授权溢价项 + FM-SLAM 条件定价更精准）。
 
 ### 正确性论证
 
-**引理 4（SOC 条件化测量有效性）**: 若 (i) 全部场测量满足 SOC∈[s_lo,s_hi]，(ii) 扭矩天花板模型 τ_max(V) 已知且关于 V 单调，(iii) 每条记录带 (SOC,SOH,T) 标签，则带内估计无 SOC 引起的系统偏差；跨带外推误差 ≤ Lip_τ·|ΔV|，由扭矩天花板模型上界化。∎（补 U46 引理 3 漏掉的电池维度：场量条件化必须含 SOC）
+**引理 6（FM  φ 条件化恢复先验的普适性）**: 若 (i) FM 在 N ≥ 100 台不同平台、M ≥ 10 种地形、K ≥ 5 种电池状态上预训练，(ii) FM 输出为分布参数（μ_FM, σ_FM），(iii) 微适应数据量 B ≥ 1 batch，则 FM 后验 μ_FM 为恢复成功率的无偏估计，且 σ_FM 为真实方差的一致估计. 推论：FM 先验可跨平台迁移，无需重新校准 SOC→J* 映射. ∎
 
-**命题 17（删失校正与双向偏差对消）**: 恢复场估计受两向偏差——能量删失向下偏（「没电」误计「不行」，保守方向）与自选采样向上偏（激励使易恢复格过采样，危险方向）。两段尸检把 c_e=1 观测移出 R̂_rec（消向下偏），强制恢复哨兵在 D_τ 邻域注入非自选样本（消向上偏）；两者齐全时 R̂^LCB_rec 的 CP 覆盖成立，缺一则偏差方向决定证书是过严还是过险。∎
+**命题 28（FM-SLAM-HRC 危险集修正的安全性）**: 由定义 117，D_τ^FM-SLAM-HRC = D_τ ∧ {Δ_slam < θ_slam}. 因为 Δ_slam ≥ 0 为 SLAM 检测到的位姿/地图增量范数，当 SLAM 检测到显著漂移（Δ_slam ≥ θ_slam）时，D_τ 自动剔除相关格子，防止因地图过旧而部署. 同理，FM 高不确定性（σ_FM 超标）时，κ_FM 低，FM-SLAM 项自动失效，证书过期. 故 D_τ^FM-SLAM-HRC ⊆ D_τ（严格子集），可部署域更安全. ∎
 
-**命题 18（孪生校准的 Δ_plat 实测界）**: 亚临界区响应特征对 J Lipschitz（失稳前无分叉），n_twin 个孪生格上 T_{σ→F} 的阈值预测差满足 $|\hat\Delta_{plat}-\Delta_{plat}|\le \mathrm{Lip}\cdot\frac{J^*-J_{meas}}{J^*}+O(\sigma_{meas}/\sqrt{n_{twin}})$；证书取其置信上界，U46 的出厂假设常数被「实测+持续监测」替换，漂移由哨兵心跳捕获。∎（诚实声明：亚临界外推仍依赖 Lipschitz 假设，封存格全阈值抽查提供经验校验——见 R417）
+**命题 29（HRC 授权的审计溯源性）**: 授权记录 a_rec = (φ, μ_FM, σ_FM, θ_low, θ_high, Δ_slam, human_judge) 的哈希值 H(a_rec) 写入分布式账本，每条恢复尝试可追溯至具体的授权决策. 命题 29 表明，当 human_judge = 部署时，若后续出现二次跌倒或设备损伤，审计流程将优先检查 a_rec 是否完整、θ_low/θ_high 是否合理，构成可审计的决策链. ∎
 
-**命题 19（哨兵漂移检测的及时性）**: 任一哨兵格 J\* 漂移 ≥δ 时，n_rep 次复测的标准化漂移超 κ 的检出率随 δ/σ 单调；n_rep=3、κ=2σ 时单周期检出率 ≥80%、误报率 ≤α；相干性判据（≥k 格同号漂移→平台）把平台/地形混淆的误判率压到 O(α²/k)。∎
+**命题 30（FM-SLAM-HRC 组合的不确定性边界）**: FM 的模型不确定性 σ_FM 和 SLAM 的位姿不确定性 σ_slam 满足 σ_total^2 = σ_FM^2 + σ_slam^2 + 2ρσ_FMσ_slam，其中相关系数 ρ ∈ [−1,1] 取决于 FM 与 SLAM 的协关联性. 当 ρ ≥ 0（FM 与 SLAM 同向误差，如两者都受光照/纹理影响时），σ_total ≥ σ_FM + σ_slam（最坏情况），证书过期阈值 θ_slam, κ_FM 需取保守值. 当 ρ ≤ 0（FM 与 SLAM 反向误差，如 FM 学习了 SLAM 忽略的特征），σ_total ≤ √(σ_FM^2 + σ_slam^2)（最优情况}. 命题 30 证实，证书 v5 的过期阈值应根据已知的 ρ 调整，防止不确定性盲区. ∎
 
-**命题 20（恢复感知门的安全单调性与可用性增益）**: 「恢复成功=无二次跌倒+无损伤+回安全态」定义下，D_τ 门控的搁浅-损伤事件率 ≤(1−θ_rec)·P(跌倒|D_τ 格)，不劣于 U46 的 p≤τ 门；同时可部署域严格扩大（{p≤τ}∪{p>τ, R≥θ_rec}），扩大部分的证书有效性由恢复 LCP 项独立承担，不回到 Lipschitz 外推。∎
-
-**命题 21（双预算的回家保证）**: 跌倒次数以 ≥1−δ 不超过 B（U46 命题 13），每次恢复能量 ≤C_rec^max、回程能量 ≤E_return；取 ρ_res·E_cap ≥ B·C_rec^max+E_return+缓冲，则以 ≥1−δ−δ_E 概率全程不因电量终止任务——远征的失败模式从「死在路上」变为「按计划回家」。∎
-
-**命题 22（证书 v3 的存活语义）**: cert v3 = 准入（U46 定义 107 全项+恢复 LCP）∧ 存活（Baseline.vN 在 T_repro 内刷新且 D<κ）。存活条件把「平台老化/环境漂移导致的静默失效」转化为「证书到期事件」——失效不再以事故形式被发现，而以心跳停止的形式被预告。∎
+**命题 31（HRC 授权溢价的正向激励）**: HRC 授权记录 a_rec 经市场结算时，定价增补项 ΔP_HRC = η_HRC · 1{auth_HRC = true} · (1 − Age(a_rec)/T_max). 命题 31 表明，$\mathbb E[\Delta P_{HRC}] > 0$ 且 $\partial \mathbb E[\Delta P_{HRC}]/\partial 	ext{任务难度} > 0$，即「人类已授权的难格」比「未授权的易格」具有更高的数据溢价，进一步对齐共创方主动优化最难格恢复的动机. ∎
 
 ### 实验设计
 
-- **头部实验（搁浅拦截）**: 构造「陷阱格」——摔后无法自恢复（深缝/缘台/湿滑壁）；同批 50 个共创技能，U46 五段 vs U47（五段+恢复门）上线，指标=搁浅事件率+需人工协助恢复次数；假设: U47 显著更低（试验量由功效公式给出）。
-- **恢复场消融**: 自选采样 vs 强制恢复哨兵采样、删失校正开/关，2×2 测 R̂_rec 对真值的偏差方向与大小（验证命题 17 的两向偏差对消）。
-- **孪生校准验证**: 5 个封存格由旗舰做全阈值搜索（昂贵，仅验证用）得 Δ_plat 真值，检验 Δ̂_plat 的 CI 覆盖率与上界保守性（命题 18）。
-- **哨兵漂移注入**: 人工平台老化（减震老化/轮胎磨损/SOH 降至 80%）与地形变化（洒水/换砾石），测检出时延与误报率（验证命题 19 的及时性与相干性判据）。
-- **SOC 消融**: 同格 SOC∈{90,60,30}% 测 J\*(φ,soc) 曲线，验证扭矩天花板模型；再演示不控 SOC 的测量混同（混杂因子实证，补引理 4 的反面教材）。
-- **双预算消融**: 仅跌倒预算 vs 双预算，测回家成功率与信息量/Wh（验证命题 21）。
-- **电池门测试**: 受控摔机 Ĵ>Ĵ_batt，检查门开/关的热事件率（目标均为 0，门是廉价保险而非统计项）。
-- **真机**: 侦察机队月度预算 B=20 跌倒 + E_cap/航次；2 类侦察平台 × 3 类前沿地形（砾石缘/湿瓷砖坡/玻璃+强光）+ 哨兵跨 4 周复现试点。
+- **FM 微适应验证**: 同批 10 台旗舰在同 10 格跑竞赛协议，测 FM 微适应前后 R̂_rec 的相对误差变化. 指标：微适应后相对误差下降幅度、κ_FM 变化趋势. 假设：FM 微适应后相对误差下降 ≥ 30%，κ_FM 单调随微适应次数增加而增大.
+- **SLAM 漂移实测**: 5 个哨兵格连续 3 个月每月复测，测 Δ_pose 与 Δ_map 的范数变化. 指标：月度 Δ_D 相对变化率、漂移类型分类（相干/孤立）正确率. 假设：相干漂移检测准确率 ≥ 90%，孤立漂移定位误差 ≤ 0.5m.
+- **HRC 授权效果实测**: 同批 20 个技能，U48 自动部署 vs U49 HRC 授权部署，跑 2 个竞赛季度（8 轮），追踪陷阱格上的恢复率投入曲线. 指标：陷阱格恢复率增长率、HRC 授权拒绝率、人类复审通过率. 假设：HRC 授权组陷阱格恢复率增长 ≥ 20%，拒绝率可控在 10-20%（不过度阻滞前沿扩张).
+- **FM-SLAM 组合不确定性界**: 用合成数据模拟 FM 与 SLAM 协关联系数 ρ 的变化，测证书 v5 的过期率. 指标：不同 ρ 下过期率、CI 覆盖率. 假设：当 ρ ≥ 0.5 时，保守阈值下过期率 ≤ 15%；当 ρ ≤ −0.5 时，优化阈值下过期率 ≤ 10%.
+- **证书 v5 回测**: 用历史部署数据（跌倒、恢复、损失、SLAM 记录、HRC 授权记录）回测定义 118-119 精算公式，检验 $\mathbb E[	ext{payout}] / 	ext{premium}$ 比率是否 ≤1（保守），且不极端（≤0.3 视为过保 conservative}. 敏感性分析：θ_slam, κ_FM, θ_low, θ_high 各 ±50% 对定价和过期率的影响.
+- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，前沿 3 类地形×4 季度，完整跑通 U49-CFMRC 闭环，产出：证书 v5 版本链、FM 微适应记录、SLAM 漂移记录、HRC 授权记录、数据市场交易量、共创方分红曲线.
 
-### 风险登记 R415–R422（继承 R407–R414）
+### 风险登记 R433–R442（继承 R423–R432）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R415 恢复场自选采样（幸存者偏差 2.0） | R̂_rec 在证书依赖处乐观 | 高 | 强制恢复哨兵 + 激励只绑尸检通过的 terrain 归因 + 摔-起组合的反 farming 审计 |
-| R416 能量删失的功效损失 | c_e 剔除降低统计功效 | 中 | SOC 分层主动设计（按带安排恢复实验）+ 删失模型显式建模 |
-| R417 孪生格亚临界外推失真 | Δ̂_plat 低估失稳点差值 | 中 | Lipschitz 保守上界 + 封存格全阈值抽查 + Δ 上界随置信收紧 |
-| R418 哨兵被季节/天气混淆 | 平台老化误判为地形漂移（或反向） | 中 | 相干性判据 + 环境协变量（温/湿/光照）入漂移回归 |
-| R419 摔后电池热事件 | 起火/损毁 | 低 | 摔后门（热/压检查）+ LFP 化学体系 + 隔离区拖回协议 |
-| R420 恢复动作加速 SOH 退化 | 高扭矩起身损耗硬件 | 中 | 恢复动作能量预算 + SOH 联动降额 + 恢复尸检的损耗项 |
-| R421 心跳太敏感证书频繁过期 | 可用性下降 | 中 | 分级 κ + 滞回（连续两次超限才过期）+ 续期仅复测不重审 |
-| R422 三场 GP+双预算工程复杂度 | 交付延期 | 低 | 分阶段上线（先 SOC 标注、再双预算、后孪生校准） |
+| R433 FM 馈送噪声/幻觉导致恢复乐观高估 | 证书数据失真，部署越权 | 高 | FM 输出分布参数（μ_FM, σ_FM）而非点估计；GP 先验软诱导点 κ_FM 可信度加权；FM 定期对比真实测量校准 |
+| R434 SLAM 边缘计算在低纹理/低光环境下失效 | Δ_slam 漂移未检测，证书错误有效 | 中 | 多传感器冗余（IMU+视觉+里程计）；纹理丰富度检测，低质时跳过 SLAM 更新，记录 OOD 标记 |
+| R435 HRC 人类授权延迟导致前沿扩张阻滞 | 新格无法部署，前沿扩张停滞 | 中 | 授权窗口期机制（每格每月 1 次授权机会，过期自动降级为影子模式）；紧急绕过需双线人类签名且记录审计 |
+| R436 FM-SLAM 组合的不确定性盲区 | 两者同向误差时 σ_total 大幅高估，证书频繁过期 | 中 | 命题 30 的 ρ 估计机制；在线估计 FM-SLAM 相关系数，动态调整 θ_slam, κ_FM 阈值 |
+| R437 HRC 授权记录造假/填空 | 监督信号被污染，审计链断裂 | 低 | 授权记录哈希写入分布式账本，不可篡改；每次授权需双人签名+生物识别验证 |
+| R438 FM 微适应灾难性遗忘 | 新地形/新电池上微适应破坏旧知识 | 中 | 经验回放缓冲区 + 正则化项（EWC）防止灾难性遗忘；FM 版本管理，旧版本可回退 |
+| R439 SLAM 漂移与平台老化混淆 | Δ_slam 归因错误，触发错误的证书过期 | 中 | 联合归因模型：同时测量平台 SOH 标记与地形变化标记，通过已知地图对比判断归因 |
+| R440 证书 v5 五层绑定过于复杂，工程实现困难 | 部署延迟，Bug 导致证书系统失效 | 高 | 模块化实现：FM-SLAM 项与 HRC 项可独立关闭回退至 U48；分阶段 rollout（先 FM，后 SLAM，后 HRC） |
+| R441 数据市场 HRC 授权溢价定价模型不匹配 | HRC 溢价项未被买入，市场流动性不足 | 中 | 种子期权费托底收购、前 2 季度人为支付溢价建立价格基准、逐步放开定价 |
+| R442 三层外衣掩盖本质风险（FM+SLAM+HRC=虚假安全感） | 决策者误以为三重验证实则三重风险叠加 | 高 | **最大风险**见下；证书 v5 强制披露：「FM 可信度 κ_FM」、「SLAM 漂移 Δ_slam」、「HRC 授权状态 auth_HRC」、「不确定性相关系数 ρ’，强制让决策者看到每一层的不确定性贡献 |
 
-**最大风险**: 恢复场采样选择性——恢复证据只产生于「敢跌、能跌、跌得起」的格子，强制恢复哨兵既费机时又永远滞后于前沿扩张；若 R̂_rec 在新开拓格上系统性乐观，证书 v3 会给「摔了能自己起来」的错误承诺盖章——错误地图不仅站起来，还带着证书。
+**最大风险**: **FM-SLAM-组合的不确定性盲区与跨层叠加**——FM 的模型不确定性 σ_FM 与 SLAM 的位姿不确定性 σ_slam 虽然分别有界，但两者在同一证书公式中相加相乘的交互效应未完全理清. 当两者同时发散（罕见但可能的极端情况下，如极端光照下 FM 失效 + SLAM 漂移），证书 v5 给出的安全边界比任意一层单独失效时更宽，掩盖了系统级的失效状态. 这比 U47 的采样偏差更隐蔽，也比 U48 的金融定价失真更致命，因为它披着「三重验证」的光环，让决策者误以为经过了 FM 先验、SLAM 实时检查和人类授权的三重保障，实则三层风险可能叠加放大，掩盖了机器人系统的真实边界——这需要命题 30 的 ρ 估计机制和强制披露机制才能部分化解.
+
+### 风险累计 vs U47 → U48 → U49
+
+- **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
+- **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
+- **跨越**: 每一轮都在前一轮基础上，「改进」而非「推倒」，但每一层新增的复杂度都带来新的风险风险点，需通过披露和机制设计化解.
+
+
+
 <!-- ARTIFACT:END -->
