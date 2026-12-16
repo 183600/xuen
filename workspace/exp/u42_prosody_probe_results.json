@@ -1,0 +1,124 @@
+{
+  "probe": "U42 GraspProsody semi-synthetic probe (cached real demos + synthetic perturbations)",
+  "date": "2026-12-16",
+  "tasks": [
+    "PlugCharger",
+    "PlugInEthernet",
+    "DisconnectEthernet",
+    "ZipUp",
+    "Unlock"
+  ],
+  "window_frames": 30,
+  "stride": 15,
+  "dt": 0.03333333333333333,
+  "feature_names": [
+    "speed_mean",
+    "speed_std",
+    "speed_max",
+    "acc_mean",
+    "acc_std",
+    "acc_max",
+    "jerk_mean",
+    "jerk_std",
+    "jerk_p95",
+    "gv_mean",
+    "gv_max",
+    "g_close_frac",
+    "g_open_frac",
+    "ang_mean",
+    "ang_max",
+    "res_mean",
+    "res_max",
+    "pause_frac",
+    "lr_corr",
+    "gL_mean",
+    "gR_mean"
+  ],
+  "n_episodes": {
+    "PlugCharger": 6,
+    "PlugInEthernet": 4,
+    "DisconnectEthernet": 8,
+    "ZipUp": 7,
+    "Unlock": 4
+  },
+  "n_windows": 949,
+  "n_train": 835,
+  "n_test": 114,
+  "pca_k": 8,
+  "threshold_train_p95": 4.236085709639288,
+  "heldout_good_fpr_at_thr": 0.11403508771929824,
+  "heldout_good_score_median": 1.7894329975353942,
+  "perturbations": {
+    "hesitation": {
+      "n_windows": 28,
+      "detection_rate_at_train95": 0.8928571428571429,
+      "auc_vs_heldout_good": 0.9229323308270677,
+      "score_median": 33.24361295571349,
+      "score_p95": 298.35953406955286
+    },
+    "slip": {
+      "n_windows": 27,
+      "detection_rate_at_train95": 1.0,
+      "auc_vs_heldout_good": 1.0,
+      "score_median": 47.47519436627282,
+      "score_p95": 54.3918785548057
+    },
+    "impulse": {
+      "n_windows": 29,
+      "detection_rate_at_train95": 1.0,
+      "auc_vs_heldout_good": 1.0,
+      "score_median": 708.5941872975001,
+      "score_p95": 744.5028397134164
+    },
+    "post_success": {
+      "n_windows": 254,
+      "detection_rate_at_train95": 0.08267716535433071,
+      "auc_vs_heldout_good": 0.39069622876087856,
+      "score_median": 1.185966655715708,
+      "score_p95": 5.236066328966687
+    }
+  },
+  "task_stats": {
+    "PlugCharger": {
+      "n_windows": 189,
+      "speed_mean": 0.04511262776272376,
+      "jerk_p95_mean": 58.462019082394406,
+      "gv_max_mean": 3.632609995584639,
+      "pause_frac_mean": 0.3195767195767196,
+      "lr_corr_mean": 0.3149376800413666
+    },
+    "PlugInEthernet": {
+      "n_windows": 193,
+      "speed_mean": 0.07704006057338432,
+      "jerk_p95_mean": 132.19033402730508,
+      "gv_max_mean": 4.232371161870388,
+      "pause_frac_mean": 0.25328151986183073,
+      "lr_corr_mean": 0.38546403006140617
+    },
+    "DisconnectEthernet": {
+      "n_windows": 185,
+      "speed_mean": 0.07533410747163082,
+      "jerk_p95_mean": 124.73690830551763,
+      "gv_max_mean": 6.732062746544142,
+      "pause_frac_mean": 0.24594594594594596,
+      "lr_corr_mean": 0.4733140639450974
+    },
+    "ZipUp": {
+      "n_windows": 188,
+      "speed_mean": 0.08566831894277664,
+      "jerk_p95_mean": 195.76667802421844,
+      "gv_max_mean": 10.722054839530523,
+      "pause_frac_mean": 0.1851950354609929,
+      "lr_corr_mean": 0.34309136373868593
+    },
+    "Unlock": {
+      "n_windows": 194,
+      "speed_mean": 0.04679301532457843,
+      "jerk_p95_mean": 77.83335903920613,
+      "gv_max_mean": 6.733348540308857,
+      "pause_frac_mean": 0.27525773195876285,
+      "lr_corr_mean": 0.38134187720460655
+    }
+  },
+  "note": "Semi-synthetic mechanism check only; perturbations are injected, not benchmark failures. Cached rows are first 3000 frames per task, not full episodes."
+}

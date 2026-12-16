@@ -1,0 +1,1588 @@
+{
+  "probe": "u42_fuseqa_probe",
+  "date": "2026-12-16",
+  "note": "Offline mechanism audit on cached HF demo rows (first 3000 rows/task) + 32 task JSON; synthetic perturbations are not benchmark evidence.",
+  "observability": {
+    "n_tasks": 32,
+    "n_steps": 94,
+    "step_count_distribution": {
+      "2": 11,
+      "3": 14,
+      "4": 5,
+      "5": 2
+    },
+    "score_value_distribution": {
+      "20": 10,
+      "25": 20,
+      "30": 28,
+      "40": 14,
+      "50": 22
+    },
+    "category_counts": {
+      "grasp": 28,
+      "place": 55,
+      "semantic_attr": 26,
+      "insert_fine": 25
+    },
+    "pure_grasp_steps": 13,
+    "vision_required_steps": 81,
+    "semantic_attr_steps": 26,
+    "vision_required_share": 0.8617021276595744,
+    "sample_questions": [
+      {
+        "task_id": "T01",
+        "slug": "hang_the_cup",
+        "question": "画面中是否已经完成“抓住杯把”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T02",
+        "slug": "fruit_basket_collection",
+        "question": "画面中是否已经完成“抓住水果1放入果篮”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T03",
+        "slug": "pack_the_doll",
+        "question": "画面中是否已经完成“将所有娃娃装进袋子。”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T04",
+        "slug": "sort_fruit",
+        "question": "画面中是否已经完成“抓住水果1放入对应颜色的餐盘”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T05",
+        "slug": "disconnect_ethernet",
+        "question": "画面中是否已经完成“夹住网口再夹住网线”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T06",
+        "slug": "color_arrangement",
+        "question": "画面中是否已经完成“将红色积木放到最右侧位置”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T07",
+        "slug": "place_photo_frames",
+        "question": "画面中是否已经完成“抓住相框”？",
+        "ambiguous_if_unanswerable": true
+      },
+      {
+        "task_id": "T08",
+        "slug": "organize_bookshelf",
+        "question": "画面中是否已经完成“抓住书并拿起”？",
+        "ambiguous_if_unanswerable": true
+      }
+    ],
+    "per_task": {
+      "hang_the_cup": {
+        "task_id": "T01",
+        "zh_name": "挂杯子",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "抓住杯把",
+            "score": 50,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "挂到杯架标记位置上",
+            "score": 50,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "fruit_basket_collection": {
+        "task_id": "T02",
+        "zh_name": "水果收集",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "抓住水果1放入果篮",
+            "score": 50,
+            "tags": [
+              "grasp",
+              "place"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住水果2放入果篮",
+            "score": 50,
+            "tags": [
+              "grasp",
+              "place"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          }
+        ]
+      },
+      "pack_the_doll": {
+        "task_id": "T03",
+        "zh_name": "装娃娃",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "将所有娃娃装进袋子。",
+            "score": 50,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "将袋子摆正在面前。",
+            "score": 50,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "sort_fruit": {
+        "task_id": "T04",
+        "zh_name": "水果分类",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "抓住水果1放入对应颜色的餐盘",
+            "score": 30,
+            "tags": [
+              "grasp",
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住水果2放入对应颜色的餐盘",
+            "score": 30,
+            "tags": [
+              "grasp",
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住水果3放入对应颜色的餐盘",
+            "score": 40,
+            "tags": [
+              "grasp",
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          }
+        ]
+      },
+      "disconnect_ethernet": {
+        "task_id": "T05",
+        "zh_name": "拔网线",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "夹住网口再夹住网线",
+            "score": 50,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "拔出网线",
+            "score": 50,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "color_arrangement": {
+        "task_id": "T06",
+        "zh_name": "颜色排列",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "将红色积木放到最右侧位置",
+            "score": 30,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "将绿色积木放到中间位置",
+            "score": 30,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "将黄色积木放到最左侧位置",
+            "score": 40,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "place_photo_frames": {
+        "task_id": "T07",
+        "zh_name": "摆放相框",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "抓住相框",
+            "score": 30,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "打开相框支架",
+            "score": 30,
+            "tags": [],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "摆正相框",
+            "score": 40,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "organize_bookshelf": {
+        "task_id": "T08",
+        "zh_name": "整理书架",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "抓住书并拿起",
+            "score": 50,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "放到书架上",
+            "score": 50,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "toolbox_storage": {
+        "task_id": "T09",
+        "zh_name": "工具箱收纳",
+        "n_steps": 4,
+        "steps": [
+          {
+            "zh": "完成2个工具的收纳",
+            "score": 25,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "完成所有工具的收纳",
+            "score": 25,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "盖上箱子盖",
+            "score": 25,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "锁上箱子",
+            "score": 25,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "plug_charger": {
+        "task_id": "T10",
+        "zh_name": "插插头",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "抓住插排",
+            "score": 30,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "抓住插头",
+            "score": 30,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "把插头插到插排中",
+            "score": 40,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "pick_out_battery": {
+        "task_id": "T11",
+        "zh_name": "挑出电池",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "挑出电池1（不夹带积木）",
+            "score": 30,
+            "tags": [
+              "insert_fine",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "挑出电池2（不夹带积木）",
+            "score": 30,
+            "tags": [
+              "insert_fine",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "挑出电池3（不夹带积木）",
+            "score": 40,
+            "tags": [
+              "insert_fine",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "unlock": {
+        "task_id": "T12",
+        "zh_name": "开锁",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "抓起锁",
+            "score": 30,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "拧动钥匙",
+            "score": 30,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "拨动铁环",
+            "score": 40,
+            "tags": [],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "organize_test_cube": {
+        "task_id": "T13",
+        "zh_name": "整理试管",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "抓起试管1放回架中指定位置",
+            "score": 30,
+            "tags": [
+              "grasp",
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓起试管2放回架中指定位置",
+            "score": 30,
+            "tags": [
+              "grasp",
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓起试管3放回架中指定位置",
+            "score": 40,
+            "tags": [
+              "grasp",
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          }
+        ]
+      },
+      "open_pill_bottle": {
+        "task_id": "T14",
+        "zh_name": "倒出药品",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "打开药瓶盖",
+            "score": 50,
+            "tags": [],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "倒出药品",
+            "score": 50,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "organize_tools": {
+        "task_id": "T15",
+        "zh_name": "整理工具",
+        "n_steps": 4,
+        "steps": [
+          {
+            "zh": "抓住工具1放回架中",
+            "score": 25,
+            "tags": [
+              "grasp",
+              "place"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住工具2放回架中",
+            "score": 25,
+            "tags": [
+              "grasp",
+              "place"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住工具3放回架中",
+            "score": 25,
+            "tags": [
+              "grasp",
+              "place"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住工具4放回架中",
+            "score": 25,
+            "tags": [
+              "grasp",
+              "place"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          }
+        ]
+      },
+      "fold_towel": {
+        "task_id": "T16",
+        "zh_name": "叠毛巾",
+        "n_steps": 5,
+        "steps": [
+          {
+            "zh": "挥正毛巾",
+            "score": 20,
+            "tags": [],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "上下对折一次",
+            "score": 20,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住左边对折一次",
+            "score": 20,
+            "tags": [
+              "grasp",
+              "insert_fine"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "抓住右边对折一次",
+            "score": 20,
+            "tags": [
+              "grasp",
+              "insert_fine"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "对折后放到旁边",
+            "score": 20,
+            "tags": [
+              "place",
+              "insert_fine",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "organize_stationery": {
+        "task_id": "T17",
+        "zh_name": "整理文具",
+        "n_steps": 5,
+        "steps": [
+          {
+            "zh": "摆正文具盒",
+            "score": 20,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "放入文具1到文具盒中",
+            "score": 20,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "放入文具2到文具盒中",
+            "score": 20,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "放入文具3到文具盒中",
+            "score": 20,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "盖上文具盒",
+            "score": 20,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "pack_bag": {
+        "task_id": "T18",
+        "zh_name": "收拾书包",
+        "n_steps": 4,
+        "steps": [
+          {
+            "zh": "抓住文具盒",
+            "score": 25,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "抓住书包并拉过来",
+            "score": 25,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "把文具盒放入书包",
+            "score": 25,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "拉上书包拉链",
+            "score": 25,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "zip_up": {
+        "task_id": "T19",
+        "zh_name": "拉上拉链",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "摆正收纳包",
+            "score": 50,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "拉上收纳包拉链",
+            "score": 50,
+            "tags": [
+              "place",
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "paper_cup_stacking": {
+        "task_id": "T20",
+        "zh_name": "纸杯堆叠",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "把纸杯1放到中间",
+            "score": 30,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把纸杯2放到纸杯1的旁边",
+            "score": 30,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把纸杯3放到纸杯1和2的上边",
+            "score": 40,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "clear_plates": {
+        "task_id": "T21",
+        "zh_name": "餐盘排列",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "把餐盘1放入架中",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把餐盘2放入架中",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把餐盘3放入架中",
+            "score": 40,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "spell_robot": {
+        "task_id": "T22",
+        "zh_name": "字母拼写",
+        "n_steps": 4,
+        "steps": [
+          {
+            "zh": "抓住字母拼写板",
+            "score": 25,
+            "tags": [
+              "grasp",
+              "semantic_attr"
+            ],
+            "state_proxy": true,
+            "vision_required": true
+          },
+          {
+            "zh": "把字母 b 放到拼板中",
+            "score": 25,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把字母 o 放到拼板中",
+            "score": 25,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把字母 t 放到拼板中",
+            "score": 25,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "store_racket": {
+        "task_id": "T23",
+        "zh_name": "球拍收纳",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "把球拍放入球拍套中",
+            "score": 50,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "拉上球拍套的拉链",
+            "score": 50,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "sort_food_conveyor": {
+        "task_id": "T24",
+        "zh_name": "传送带分拣",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "抓住传送带上的食品",
+            "score": 50,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "将食品放到架子上对应类别的位置",
+            "score": 50,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "stack_cups": {
+        "task_id": "T25",
+        "zh_name": "整理纸杯",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "把纸杯1放入架中",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把纸杯2放入架中",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把纸杯3放入架中",
+            "score": 40,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "plug_in_ethernet": {
+        "task_id": "T26",
+        "zh_name": "插网线",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "抓住网线",
+            "score": 30,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "抓住网口",
+            "score": 30,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "把网线插入到网口中",
+            "score": 40,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "stack_bowls_three": {
+        "task_id": "T27",
+        "zh_name": "碗具堆叠",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "把碗1放到中间",
+            "score": 30,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把碗2堆叠到碗1上",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把碗3堆叠到碗2上",
+            "score": 40,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "store_earphones": {
+        "task_id": "T28",
+        "zh_name": "装耳机",
+        "n_steps": 4,
+        "steps": [
+          {
+            "zh": "抓住耳机舱",
+            "score": 25,
+            "tags": [
+              "grasp"
+            ],
+            "state_proxy": true,
+            "vision_required": false
+          },
+          {
+            "zh": "把左耳机放到耳机舱中",
+            "score": 25,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把右耳机放到耳机舱中",
+            "score": 25,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把耳机盖盖上放到收纳盒中",
+            "score": 25,
+            "tags": [
+              "place",
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "pack_iphone": {
+        "task_id": "T29",
+        "zh_name": "装手机",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "将托盘放入包装盒",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "将手机放到托盘上",
+            "score": 30,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "盖上包装盒",
+            "score": 40,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "remove_pinned_note": {
+        "task_id": "T30",
+        "zh_name": "移除固定便签",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "拔出所有工字钉并放置到收纳盒中",
+            "score": 50,
+            "tags": [
+              "place",
+              "insert_fine",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "把标签纸放回收纳盒",
+            "score": 50,
+            "tags": [
+              "place"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "pencil_case": {
+        "task_id": "T31",
+        "zh_name": "整理文具袋",
+        "n_steps": 3,
+        "steps": [
+          {
+            "zh": "拉开文具袋拉链",
+            "score": 30,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "将所有文具放入文具袋",
+            "score": 30,
+            "tags": [
+              "place",
+              "semantic_attr"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "拉上文具袋拉链",
+            "score": 40,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      },
+      "syring_water": {
+        "task_id": "T32",
+        "zh_name": "针管转移液体",
+        "n_steps": 2,
+        "steps": [
+          {
+            "zh": "使用针管从大杯中吸取水",
+            "score": 50,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          },
+          {
+            "zh": "将水注入小杯",
+            "score": 50,
+            "tags": [
+              "insert_fine"
+            ],
+            "state_proxy": false,
+            "vision_required": true
+          }
+        ]
+      }
+    }
+  },
+  "redundancy": {
+    "tasks": {
+      "PlugCharger": {
+        "test_episode": 0,
+        "episodes": 6,
+        "cross_frame_r2": 0.990713465245295,
+        "cross_frame_pos_resid_p95_m": 0.006879123977120053,
+        "group_r2": {
+          "grip": 0.9990615057718601,
+          "ee_base": 0.9970627333042641,
+          "ee_torso": 0.9975483935878119,
+          "arm": 0.9987183529934566,
+          "head_torso": 0.9990229089605532,
+          "lower": 0.997781756871399
+        }
+      },
+      "ZipUp": {
+        "test_episode": 3,
+        "episodes": 7,
+        "cross_frame_r2": 0.9996310255831545,
+        "cross_frame_pos_resid_p95_m": 0.0059149752828682655,
+        "group_r2": {
+          "grip": 0.9973940728425639,
+          "ee_base": 0.9925545676070419,
+          "ee_torso": 0.9926412135998927,
+          "arm": 0.9992949703204675,
+          "head_torso": 0.9968813575728048,
+          "lower": 0.9983120801898524
+        }
+      },
+      "Unlock": {
+        "test_episode": 0,
+        "episodes": 4,
+        "cross_frame_r2": 0.9963711746388637,
+        "cross_frame_pos_resid_p95_m": 0.01889702787013339,
+        "group_r2": {
+          "grip": 0.9843178080422357,
+          "ee_base": 0.9891857657499933,
+          "ee_torso": 0.9913329351630509,
+          "arm": 0.9988273172697341,
+          "head_torso": 0.9986533497774209,
+          "lower": 0.6211111423873307
+        }
+      },
+      "FoldTowel": {
+        "test_episode": 0,
+        "episodes": 3,
+        "cross_frame_r2": 0.9987387859494241,
+        "cross_frame_pos_resid_p95_m": 0.012462182093636967,
+        "group_r2": {
+          "grip": 0.9989416423461596,
+          "ee_base": 0.9913261780365047,
+          "ee_torso": 0.9907825616792071,
+          "arm": 0.9989717675223458,
+          "head_torso": 0.9976487826304818,
+          "lower": 0.9595359812921845
+        }
+      },
+      "DisconnectEthernet": {
+        "test_episode": 4,
+        "episodes": 8,
+        "cross_frame_r2": 0.9994442533549167,
+        "cross_frame_pos_resid_p95_m": 0.0035995448460132383,
+        "group_r2": {
+          "grip": 0.9993089400699167,
+          "ee_base": 0.9991246628773259,
+          "ee_torso": 0.9990020886161676,
+          "arm": 0.9996237561826197,
+          "head_torso": 0.9971258018472092,
+          "lower": 0.9967879522908777
+        }
+      },
+      "PlugInEthernet": {
+        "test_episode": 1,
+        "episodes": 4,
+        "cross_frame_r2": 0.9988070839267373,
+        "cross_frame_pos_resid_p95_m": 0.00545090007420785,
+        "group_r2": {
+          "grip": 0.9996263370685966,
+          "ee_base": 0.9986208011692946,
+          "ee_torso": 0.9987465457101136,
+          "arm": 0.9996034535300427,
+          "head_torso": 0.9950664168004955,
+          "lower": 0.9978940973608077
+        }
+      },
+      "ArrangePlates": {
+        "test_episode": 0,
+        "episodes": 2,
+        "cross_frame_r2": 0.9875987402691366,
+        "cross_frame_pos_resid_p95_m": 0.01991615463635701,
+        "group_r2": {
+          "grip": 0.9986526249052107,
+          "ee_base": 0.9929607419709194,
+          "ee_torso": 0.9924804269035203,
+          "arm": 0.9989738368645006,
+          "head_torso": 0.9987407781277969,
+          "lower": 0.9302507180325512
+        }
+      },
+      "FruitCollection": {
+        "test_episode": 1,
+        "episodes": 9,
+        "cross_frame_r2": 0.9979520864503002,
+        "cross_frame_pos_resid_p95_m": 0.008218980070303986,
+        "group_r2": {
+          "grip": 0.9896481087903696,
+          "ee_base": 0.9967220685206635,
+          "ee_torso": 0.9966177503611112,
+          "arm": 0.9994698006876273,
+          "head_torso": 0.9839321356895399,
+          "lower": 0.9979115114075743
+        }
+      }
+    },
+    "summary": {
+      "n_tasks": 8,
+      "cross_frame_r2_min": 0.9875987402691366,
+      "cross_frame_r2_median": 0.9983454361998622,
+      "cross_frame_pos_resid_p95_m_median": 0.007549052023712019,
+      "group_r2_median": {
+        "grip": 0.9987971336256851,
+        "ee_base": 0.9948414052457915,
+        "ee_torso": 0.9946294819805019,
+        "arm": 0.9991344035924841,
+        "head_torso": 0.9973872922388456,
+        "lower": 0.9972848545811384
+      }
+    }
+  },
+  "fusion_probe": {
+    "tasks": {
+      "PlugCharger": {
+        "n_test_frames": 628,
+        "n_grasp_frames": 249,
+        "slip": {
+          "grip": 0.9999152281951023,
+          "ee_base": 0.3599516800712083,
+          "ee_torso": 0.4547159614712147,
+          "arm": 0.4977906348348539,
+          "head_torso": 0.21716417119665998,
+          "lower": 0.315520657829206,
+          "fusion_mean": 0.9432240836697714,
+          "fusion_max": 0.9727034788229435,
+          "fusion_minp": 0.9395788960591707,
+          "fusion_fisher": 0.8215235612635238,
+          "oracle_channel": 0.9999152281951023
+        },
+        "pull": {
+          "grip": 0.34174693496942915,
+          "ee_base": 0.9824098504837291,
+          "ee_torso": 0.9709550603469286,
+          "arm": 0.4977906348348539,
+          "head_torso": 0.21716417119665998,
+          "lower": 0.315520657829206,
+          "fusion_mean": 0.948162041305062,
+          "fusion_max": 0.4002818662512848,
+          "fusion_minp": 0.9407233154252895,
+          "fusion_fisher": 0.9410094202668192,
+          "oracle_channel": 0.9824098504837291
+        }
+      },
+      "ZipUp": {
+        "n_test_frames": 543,
+        "n_grasp_frames": 362,
+        "slip": {
+          "grip": 0.9635084399133116,
+          "ee_base": 0.43147339824791675,
+          "ee_torso": 0.4438509203015781,
+          "arm": 0.49272000244192793,
+          "head_torso": 0.40215500137358445,
+          "lower": 0.43448002197735114,
+          "fusion_mean": 0.6307499771069259,
+          "fusion_max": 0.6679741155642379,
+          "fusion_minp": 0.5721894936052013,
+          "fusion_fisher": 0.5834834101523153,
+          "oracle_channel": 0.9635084399133116
+        },
+        "pull": {
+          "grip": 0.5977686883794756,
+          "ee_base": 0.8524159824181191,
+          "ee_torso": 0.8466469277494582,
+          "arm": 0.49272000244192793,
+          "head_torso": 0.40215500137358445,
+          "lower": 0.43448002197735114,
+          "fusion_mean": 0.7554561826562071,
+          "fusion_max": 0.7188120020756387,
+          "fusion_minp": 0.7831110161472482,
+          "fusion_fisher": 0.766765361252709,
+          "oracle_channel": 0.8524159824181191
+        }
+      },
+      "Unlock": {
+        "n_test_frames": 1008,
+        "n_grasp_frames": 463,
+        "slip": {
+          "grip": 0.74391978916916,
+          "ee_base": 0.4793389739829988,
+          "ee_torso": 0.4308201398933957,
+          "arm": 0.4182059563675273,
+          "head_torso": 0.3400360631699923,
+          "lower": 0.17814017080468425,
+          "fusion_mean": 0.44409614203340797,
+          "fusion_max": 0.17814017080468425,
+          "fusion_minp": 0.0,
+          "fusion_fisher": 0.5027522935779817,
+          "oracle_channel": 0.74391978916916
+        },
+        "pull": {
+          "grip": 0.32063328511700717,
+          "ee_base": 0.4749123189410902,
+          "ee_torso": 0.5736104781342263,
+          "arm": 0.4182059563675273,
+          "head_torso": 0.3400360631699923,
+          "lower": 0.17814017080468425,
+          "fusion_mean": 0.3821744902609626,
+          "fusion_max": 0.17814017080468425,
+          "fusion_minp": 0.0,
+          "fusion_fisher": 0.3297441892721977,
+          "oracle_channel": 0.5736104781342263
+        }
+      },
+      "FoldTowel": {
+        "n_test_frames": 1322,
+        "n_grasp_frames": 539,
+        "slip": {
+          "grip": 0.988756909939176,
+          "ee_base": 0.562727912481607,
+          "ee_torso": 0.5309107969206491,
+          "arm": 0.5404052251342891,
+          "head_torso": 0.4900068003516279,
+          "lower": 0.5148340074448449,
+          "fusion_mean": 0.8001573321770367,
+          "fusion_max": 0.5148340074448449,
+          "fusion_minp": 0.0,
+          "fusion_fisher": 0.7573672450519742,
+          "oracle_channel": 0.988756909939176
+        },
+        "pull": {
+          "grip": 0.6564898338297354,
+          "ee_base": 0.9021791928195869,
+          "ee_torso": 0.8473238128410542,
+          "arm": 0.5404052251342891,
+          "head_torso": 0.4900068003516279,
+          "lower": 0.5148340074448449,
+          "fusion_mean": 0.7656958987008248,
+          "fusion_max": 0.5148340074448449,
+          "fusion_minp": 0.0,
+          "fusion_fisher": 0.8518945021408075,
+          "oracle_channel": 0.9021791928195869
+        }
+      },
+      "DisconnectEthernet": {
+        "n_test_frames": 471,
+        "n_grasp_frames": 194,
+        "slip": {
+          "grip": 0.9959060627488928,
+          "ee_base": 0.41363653280732443,
+          "ee_torso": 0.40820276154676394,
+          "arm": 0.4684394655551007,
+          "head_torso": 0.5144404332129964,
+          "lower": 0.28050913692359225,
+          "fusion_mean": 0.8607130894339201,
+          "fusion_max": 0.9708400014887044,
+          "fusion_minp": 0.9344411775652238,
+          "fusion_fisher": 0.7351594774647363,
+          "oracle_channel": 0.9959060627488928
+        },
+        "pull": {
+          "grip": 0.5944024712493952,
+          "ee_base": 0.9999627823886263,
+          "ee_torso": 0.9965945885593063,
+          "arm": 0.4684394655551007,
+          "head_torso": 0.5144404332129964,
+          "lower": 0.28050913692359225,
+          "fusion_mean": 0.9849268673936507,
+          "fusion_max": 0.9946592727678738,
+          "fusion_minp": 0.9956455394692768,
+          "fusion_fisher": 0.9911794261044327,
+          "oracle_channel": 0.9999627823886263
+        }
+      },
+      "PlugInEthernet": {
+        "n_test_frames": 909,
+        "n_grasp_frames": 493,
+        "slip": {
+          "grip": 0.9995124044312685,
+          "ee_base": 0.49882977063504447,
+          "ee_torso": 0.49036511156186613,
+          "arm": 0.4917498829770635,
+          "head_torso": 0.434262365423623,
+          "lower": 0.4312636526759245,
+          "fusion_mean": 0.9852648619129349,
+          "fusion_max": 0.9977863161179591,
+          "fusion_minp": 0.9959334529567795,
+          "fusion_fisher": 0.9118963566859104,
+          "oracle_channel": 0.9995124044312685
+        },
+        "pull": {
+          "grip": 0.5476380870650648,
+          "ee_base": 0.9982641597753159,
+          "ee_torso": 0.9983714308004369,
+          "arm": 0.4917498829770635,
+          "head_torso": 0.434262365423623,
+          "lower": 0.4312636526759245,
+          "fusion_mean": 0.9778046497113434,
+          "fusion_max": 0.9835241457325636,
+          "fusion_minp": 0.9882684506163208,
+          "fusion_fisher": 0.9807253471680449,
+          "oracle_channel": 0.9983714308004369
+        }
+      },
+      "ArrangePlates": {
+        "n_test_frames": 1734,
+        "n_grasp_frames": 971,
+        "slip": {
+          "grip": 0.9748107975321006,
+          "ee_base": 0.3938434792467805,
+          "ee_torso": 0.4066378448128087,
+          "arm": 0.2363549488238875,
+          "head_torso": 0.47036401650485304,
+          "lower": 0.42512279432507327,
+          "fusion_mean": 0.5440392617898074,
+          "fusion_max": 0.42512279432507327,
+          "fusion_minp": 0.08052257269464537,
+          "fusion_fisher": 0.5040620997120964,
+          "oracle_channel": 0.9748107975321006
+        },
+        "pull": {
+          "grip": 0.44257247868393096,
+          "ee_base": 0.8592093381726693,
+          "ee_torso": 0.8876474105548454,
+          "arm": 0.2363549488238875,
+          "head_torso": 0.47036401650485304,
+          "lower": 0.42512279432507327,
+          "fusion_mean": 0.5833563917162591,
+          "fusion_max": 0.42512279432507327,
+          "fusion_minp": 0.08052257269464537,
+          "fusion_fisher": 0.6892935766318924,
+          "oracle_channel": 0.8876474105548454
+        }
+      },
+      "FruitCollection": {
+        "n_test_frames": 509,
+        "n_grasp_frames": 31,
+        "slip": {
+          "grip": 0.9535024969631529,
+          "ee_base": 0.45006073694155757,
+          "ee_torso": 0.33439060601970577,
+          "arm": 0.299028208935079,
+          "head_torso": 0.731137805371845,
+          "lower": 0.281279524902146,
+          "fusion_mean": 0.7804696990147119,
+          "fusion_max": 0.9110541233634768,
+          "fusion_minp": 0.8437710892158186,
+          "fusion_fisher": 0.6272101498177892,
+          "oracle_channel": 0.9535024969631529
+        },
+        "pull": {
+          "grip": 0.6281549466864624,
+          "ee_base": 0.977932244567418,
+          "ee_torso": 0.9795518963422865,
+          "arm": 0.299028208935079,
+          "head_torso": 0.731137805371845,
+          "lower": 0.281279524902146,
+          "fusion_mean": 0.911594007288433,
+          "fusion_max": 0.9163179916317992,
+          "fusion_minp": 0.9753677959238763,
+          "fusion_fisher": 0.9462140639762451,
+          "oracle_channel": 0.9795518963422865
+        }
+      }
+    },
+    "summary_mean_auc": {
+      "slip:grip": 0.9524790161115206,
+      "slip:ee_base": 0.4487328105518047,
+      "slip:ee_torso": 0.43748676781599777,
+      "slip:arm": 0.4305867906337161,
+      "slip:head_torso": 0.44994583207564776,
+      "slip:lower": 0.35764374586035275,
+      "slip:fusion_mean": 0.7485893058923145,
+      "slip:fusion_max": 0.7048068759914905,
+      "slip:fusion_minp": 0.545804585262105,
+      "slip:fusion_fisher": 0.680431824215791,
+      "slip:oracle_channel": 0.9524790161115206,
+      "pull:grip": 0.5161758407475625,
+      "pull:ee_base": 0.8809107336958193,
+      "pull:ee_torso": 0.8875877006660677,
+      "pull:arm": 0.4305867906337161,
+      "pull:head_torso": 0.44994583207564776,
+      "pull:lower": 0.35764374586035275,
+      "pull:fusion_mean": 0.7886463161290929,
+      "pull:fusion_max": 0.6414615313792204,
+      "pull:fusion_minp": 0.5954548362845822,
+      "pull:fusion_fisher": 0.8121032358516436,
+      "pull:oracle_channel": 0.8970186279927321
+    }
+  }
+}
