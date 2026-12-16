@@ -1,0 +1,756 @@
+{
+  "probe": "U42 baseline reproduction radius / anchor ladder",
+  "date": "2026-12-16",
+  "provenance": {
+    "leaderboard": "r16_leaderboard_stats.json, retrieved field=2026-11-04; NOT a fresh 2026-12-16 online result",
+    "task_json": "tasks_v2_all.json, 32 tasks, workspace freeze",
+    "online_check_today": "leaderboard.html and runs.html still show Coming Soon (webfetch 2026-12-16)",
+    "note": "Numeric radii below are statistical models over cached data, not official variance estimates."
+  },
+  "task_stats": {
+    "n_tasks": 32,
+    "mean_first_step": 35.469,
+    "mean_partial_before_last": 60.156,
+    "mean_last_share": 0.3984,
+    "min_partial_before_last": 50,
+    "max_partial_before_last": 80,
+    "sd_of_cached_per_task_means": 2.594,
+    "unpaired_task_sampling_95ci_half_width_points": 0.899,
+    "mean_cached_spread_across_models": 17.931,
+    "cached_model_level_fit": {
+      "formula": "step = 0.510 + 1.321 * success",
+      "intercept": 0.51,
+      "slope": 1.321,
+      "r2": 0.9814
+    },
+    "cached_corr_steps_vs_success": -0.178
+  },
+  "anchor_ladder": [
+    {
+      "rung": "A0_zero_action",
+      "score": 0.0,
+      "source": "example_policy all-zero chunk"
+    },
+    {
+      "rung": "A1_grab_only_partial_credit",
+      "score": 60.156,
+      "source": "task JSON score_steps, assumes milestone partial credit"
+    },
+    {
+      "rung": "A2_first_milestone_only",
+      "score": 35.469,
+      "source": "task JSON score_steps, first milestone only"
+    },
+    {
+      "rung": "A3_cached_leaderboard_per_task_mean",
+      "score": 25.175,
+      "source": "r16 cached snapshot (2026-11-04), 8 models x 32 tasks"
+    },
+    {
+      "rung": "A4_cached_best_model_avg_success_pct",
+      "score": 29.7,
+      "source": "r16 cached snapshot, best model avg success (not step score)"
+    },
+    {
+      "rung": "A5_cached_oracle_per_task_routing",
+      "score": 33.96,
+      "source": "r16 cached snapshot, per-task best-model routing (upper reference)"
+    }
+  ],
+  "minimum_detectable_effect_model": [
+    {
+      "baseline_success_p": 0.2,
+      "E5_95ci_half_width_pct": 6.198,
+      "E10_95ci_half_width_pct": 4.383,
+      "E20_95ci_half_width_pct": 3.099,
+      "E50_95ci_half_width_pct": 1.96,
+      "paired_rho0.0": {
+        "rho": 0.0,
+        "paired_95ci_half_width": 6.198,
+        "unpaired_95ci_half_width": 6.198
+      },
+      "paired_rho0.5": {
+        "rho": 0.5,
+        "paired_95ci_half_width": 4.383,
+        "unpaired_95ci_half_width": 6.198
+      },
+      "paired_rho0.9": {
+        "rho": 0.9,
+        "paired_95ci_half_width": 1.96,
+        "unpaired_95ci_half_width": 6.198
+      },
+      "paired_rho0.99": {
+        "rho": 0.99,
+        "paired_95ci_half_width": 0.62,
+        "unpaired_95ci_half_width": 6.198
+      }
+    },
+    {
+      "baseline_success_p": 0.3,
+      "E5_95ci_half_width_pct": 7.101,
+      "E10_95ci_half_width_pct": 5.021,
+      "E20_95ci_half_width_pct": 3.55,
+      "E50_95ci_half_width_pct": 2.245,
+      "paired_rho0.0": {
+        "rho": 0.0,
+        "paired_95ci_half_width": 7.101,
+        "unpaired_95ci_half_width": 7.101
+      },
+      "paired_rho0.5": {
+        "rho": 0.5,
+        "paired_95ci_half_width": 5.021,
+        "unpaired_95ci_half_width": 7.101
+      },
+      "paired_rho0.9": {
+        "rho": 0.9,
+        "paired_95ci_half_width": 2.245,
+        "unpaired_95ci_half_width": 7.101
+      },
+      "paired_rho0.99": {
+        "rho": 0.99,
+        "paired_95ci_half_width": 0.71,
+        "unpaired_95ci_half_width": 7.101
+      }
+    },
+    {
+      "baseline_success_p": 0.5,
+      "E5_95ci_half_width_pct": 7.747,
+      "E10_95ci_half_width_pct": 5.478,
+      "E20_95ci_half_width_pct": 3.874,
+      "E50_95ci_half_width_pct": 2.45,
+      "paired_rho0.0": {
+        "rho": 0.0,
+        "paired_95ci_half_width": 7.747,
+        "unpaired_95ci_half_width": 7.747
+      },
+      "paired_rho0.5": {
+        "rho": 0.5,
+        "paired_95ci_half_width": 5.478,
+        "unpaired_95ci_half_width": 7.747
+      },
+      "paired_rho0.9": {
+        "rho": 0.9,
+        "paired_95ci_half_width": 2.45,
+        "unpaired_95ci_half_width": 7.747
+      },
+      "paired_rho0.99": {
+        "rho": 0.99,
+        "paired_95ci_half_width": 0.775,
+        "unpaired_95ci_half_width": 7.747
+      }
+    }
+  ],
+  "receipt": {
+    "resolution_warning": "If E=5 evaluation episodes per task and p=0.25, the 95% CI on a 32-task average success is about +/-6.7 points.",
+    "pairing_rule": "Paired episodes with rho=0.9 shrink the CI by roughly 3.2x versus unpaired at the same E.",
+    "task_heterogeneity": "Cached per-task spreads are large; unpaired cross-task comparisons under 6 points are not credible."
+  },
+  "tasks": [
+    {
+      "task_id": "T01",
+      "slug": "hang_the_cup",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 22.95,
+      "cached_model_max": 38.43,
+      "cached_spread": 29.4,
+      "cached_success_to_step_a": -0.281,
+      "cached_success_to_step_b": 1.354,
+      "cached_fit_r2": 0.9981
+    },
+    {
+      "task_id": "T02",
+      "slug": "fruit_basket_collection",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 27.79,
+      "cached_model_max": 32.38,
+      "cached_spread": 8.82,
+      "cached_success_to_step_a": -1.212,
+      "cached_success_to_step_b": 1.386,
+      "cached_fit_r2": 0.9808
+    },
+    {
+      "task_id": "T03",
+      "slug": "pack_the_doll",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 26.14,
+      "cached_model_max": 37.01,
+      "cached_spread": 21.72,
+      "cached_success_to_step_a": 0.857,
+      "cached_success_to_step_b": 1.308,
+      "cached_fit_r2": 0.9959
+    },
+    {
+      "task_id": "T04",
+      "slug": "sort_fruit",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 27.01,
+      "cached_model_max": 35.5,
+      "cached_spread": 17.27,
+      "cached_success_to_step_a": 0.12,
+      "cached_success_to_step_b": 1.337,
+      "cached_fit_r2": 0.9946
+    },
+    {
+      "task_id": "T05",
+      "slug": "disconnect_ethernet",
+      "difficulty": "Hard",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 26.81,
+      "cached_model_max": 33.44,
+      "cached_spread": 12.15,
+      "cached_success_to_step_a": -0.536,
+      "cached_success_to_step_b": 1.362,
+      "cached_fit_r2": 0.9898
+    },
+    {
+      "task_id": "T06",
+      "slug": "color_arrangement",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 27.12,
+      "cached_model_max": 37.32,
+      "cached_spread": 25.94,
+      "cached_success_to_step_a": 0.647,
+      "cached_success_to_step_b": 1.315,
+      "cached_fit_r2": 0.9961
+    },
+    {
+      "task_id": "T07",
+      "slug": "place_photo_frames",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 27.98,
+      "cached_model_max": 42.0,
+      "cached_spread": 24.43,
+      "cached_success_to_step_a": 0.157,
+      "cached_success_to_step_b": 1.335,
+      "cached_fit_r2": 0.9962
+    },
+    {
+      "task_id": "T08",
+      "slug": "organize_bookshelf",
+      "difficulty": "Easy",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 26.62,
+      "cached_model_max": 33.02,
+      "cached_spread": 13.24,
+      "cached_success_to_step_a": 1.821,
+      "cached_success_to_step_b": 1.271,
+      "cached_fit_r2": 0.9892
+    },
+    {
+      "task_id": "T09",
+      "slug": "toolbox_storage",
+      "difficulty": "Hard",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "n_steps": 4,
+      "partial_before_last": 75,
+      "last_share": 0.25,
+      "cached_model_mean": 25.82,
+      "cached_model_max": 30.71,
+      "cached_spread": 7.95,
+      "cached_success_to_step_a": 3.868,
+      "cached_success_to_step_b": 1.19,
+      "cached_fit_r2": 0.9741
+    },
+    {
+      "task_id": "T10",
+      "slug": "plug_charger",
+      "difficulty": "Hard",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 25.57,
+      "cached_model_max": 38.17,
+      "cached_spread": 21.7,
+      "cached_success_to_step_a": -0.639,
+      "cached_success_to_step_b": 1.368,
+      "cached_fit_r2": 0.9971
+    },
+    {
+      "task_id": "T11",
+      "slug": "pick_out_battery",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 23.31,
+      "cached_model_max": 30.03,
+      "cached_spread": 13.86,
+      "cached_success_to_step_a": 0.807,
+      "cached_success_to_step_b": 1.306,
+      "cached_fit_r2": 0.988
+    },
+    {
+      "task_id": "T12",
+      "slug": "unlock",
+      "difficulty": "Hard",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 20.11,
+      "cached_model_max": 28.17,
+      "cached_spread": 21.87,
+      "cached_success_to_step_a": 0.043,
+      "cached_success_to_step_b": 1.338,
+      "cached_fit_r2": 0.9978
+    },
+    {
+      "task_id": "T13",
+      "slug": "organize_test_cube",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 24.15,
+      "cached_model_max": 34.38,
+      "cached_spread": 19.71,
+      "cached_success_to_step_a": -0.036,
+      "cached_success_to_step_b": 1.342,
+      "cached_fit_r2": 0.9962
+    },
+    {
+      "task_id": "T14",
+      "slug": "open_pill_bottle",
+      "difficulty": "Hard",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 22.73,
+      "cached_model_max": 30.09,
+      "cached_spread": 18.41,
+      "cached_success_to_step_a": -0.177,
+      "cached_success_to_step_b": 1.35,
+      "cached_fit_r2": 0.9961
+    },
+    {
+      "task_id": "T15",
+      "slug": "organize_tools",
+      "difficulty": "Medium",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "n_steps": 4,
+      "partial_before_last": 75,
+      "last_share": 0.25,
+      "cached_model_mean": 25.94,
+      "cached_model_max": 37.2,
+      "cached_spread": 18.05,
+      "cached_success_to_step_a": 1.471,
+      "cached_success_to_step_b": 1.283,
+      "cached_fit_r2": 0.9932
+    },
+    {
+      "task_id": "T16",
+      "slug": "fold_towel",
+      "difficulty": "Hard",
+      "weights": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "n_steps": 5,
+      "partial_before_last": 80,
+      "last_share": 0.2,
+      "cached_model_mean": 24.08,
+      "cached_model_max": 32.15,
+      "cached_spread": 15.44,
+      "cached_success_to_step_a": -0.463,
+      "cached_success_to_step_b": 1.361,
+      "cached_fit_r2": 0.994
+    },
+    {
+      "task_id": "T17",
+      "slug": "organize_stationery",
+      "difficulty": "Easy",
+      "weights": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "n_steps": 5,
+      "partial_before_last": 80,
+      "last_share": 0.2,
+      "cached_model_mean": 22.47,
+      "cached_model_max": 33.06,
+      "cached_spread": 23.97,
+      "cached_success_to_step_a": 0.232,
+      "cached_success_to_step_b": 1.329,
+      "cached_fit_r2": 0.9968
+    },
+    {
+      "task_id": "T18",
+      "slug": "pack_bag",
+      "difficulty": "Medium",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "n_steps": 4,
+      "partial_before_last": 75,
+      "last_share": 0.25,
+      "cached_model_mean": 25.28,
+      "cached_model_max": 31.38,
+      "cached_spread": 15.03,
+      "cached_success_to_step_a": -0.11,
+      "cached_success_to_step_b": 1.346,
+      "cached_fit_r2": 0.9923
+    },
+    {
+      "task_id": "T19",
+      "slug": "zip_up",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 23.39,
+      "cached_model_max": 33.42,
+      "cached_spread": 19.84,
+      "cached_success_to_step_a": 0.557,
+      "cached_success_to_step_b": 1.315,
+      "cached_fit_r2": 0.9969
+    },
+    {
+      "task_id": "T20",
+      "slug": "paper_cup_stacking",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 28.05,
+      "cached_model_max": 35.28,
+      "cached_spread": 17.24,
+      "cached_success_to_step_a": 1.03,
+      "cached_success_to_step_b": 1.303,
+      "cached_fit_r2": 0.996
+    },
+    {
+      "task_id": "T21",
+      "slug": "clear_plates",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 25.9,
+      "cached_model_max": 34.36,
+      "cached_spread": 16.31,
+      "cached_success_to_step_a": -0.519,
+      "cached_success_to_step_b": 1.362,
+      "cached_fit_r2": 0.9916
+    },
+    {
+      "task_id": "T22",
+      "slug": "spell_robot",
+      "difficulty": "Medium",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "n_steps": 4,
+      "partial_before_last": 75,
+      "last_share": 0.25,
+      "cached_model_mean": 21.82,
+      "cached_model_max": 33.99,
+      "cached_spread": 19.62,
+      "cached_success_to_step_a": -0.444,
+      "cached_success_to_step_b": 1.363,
+      "cached_fit_r2": 0.9965
+    },
+    {
+      "task_id": "T23",
+      "slug": "store_racket",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 25.57,
+      "cached_model_max": 34.23,
+      "cached_spread": 13.9,
+      "cached_success_to_step_a": -1.461,
+      "cached_success_to_step_b": 1.4,
+      "cached_fit_r2": 0.993
+    },
+    {
+      "task_id": "T24",
+      "slug": "sort_food_conveyor",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 29.12,
+      "cached_model_max": 37.55,
+      "cached_spread": 20.46,
+      "cached_success_to_step_a": 1.489,
+      "cached_success_to_step_b": 1.288,
+      "cached_fit_r2": 0.9943
+    },
+    {
+      "task_id": "T25",
+      "slug": "stack_cups",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 30.32,
+      "cached_model_max": 35.48,
+      "cached_spread": 15.61,
+      "cached_success_to_step_a": 0.825,
+      "cached_success_to_step_b": 1.313,
+      "cached_fit_r2": 0.9884
+    },
+    {
+      "task_id": "T26",
+      "slug": "plug_in_ethernet",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 17.73,
+      "cached_model_max": 27.54,
+      "cached_spread": 18.31,
+      "cached_success_to_step_a": 0.589,
+      "cached_success_to_step_b": 1.305,
+      "cached_fit_r2": 0.9965
+    },
+    {
+      "task_id": "T27",
+      "slug": "stack_bowls_three",
+      "difficulty": "Easy",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 24.11,
+      "cached_model_max": 36.28,
+      "cached_spread": 24.95,
+      "cached_success_to_step_a": 0.244,
+      "cached_success_to_step_b": 1.331,
+      "cached_fit_r2": 0.9974
+    },
+    {
+      "task_id": "T28",
+      "slug": "store_earphones",
+      "difficulty": "Hard",
+      "weights": [
+        25,
+        25,
+        25,
+        25
+      ],
+      "n_steps": 4,
+      "partial_before_last": 75,
+      "last_share": 0.25,
+      "cached_model_mean": 27.88,
+      "cached_model_max": 32.3,
+      "cached_spread": 9.0,
+      "cached_success_to_step_a": -1.051,
+      "cached_success_to_step_b": 1.38,
+      "cached_fit_r2": 0.9715
+    },
+    {
+      "task_id": "T29",
+      "slug": "pack_iphone",
+      "difficulty": "Hard",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 23.88,
+      "cached_model_max": 31.86,
+      "cached_spread": 14.92,
+      "cached_success_to_step_a": -0.926,
+      "cached_success_to_step_b": 1.382,
+      "cached_fit_r2": 0.9929
+    },
+    {
+      "task_id": "T30",
+      "slug": "remove_pinned_note",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 27.3,
+      "cached_model_max": 40.28,
+      "cached_spread": 26.97,
+      "cached_success_to_step_a": -0.606,
+      "cached_success_to_step_b": 1.366,
+      "cached_fit_r2": 0.9971
+    },
+    {
+      "task_id": "T31",
+      "slug": "pencil_case",
+      "difficulty": "Medium",
+      "weights": [
+        30,
+        30,
+        40
+      ],
+      "n_steps": 3,
+      "partial_before_last": 60,
+      "last_share": 0.4,
+      "cached_model_mean": 24.08,
+      "cached_model_max": 30.3,
+      "cached_spread": 17.36,
+      "cached_success_to_step_a": -1.336,
+      "cached_success_to_step_b": 1.4,
+      "cached_fit_r2": 0.9967
+    },
+    {
+      "task_id": "T32",
+      "slug": "syring_water",
+      "difficulty": "Medium",
+      "weights": [
+        50,
+        50
+      ],
+      "n_steps": 2,
+      "partial_before_last": 50,
+      "last_share": 0.5,
+      "cached_model_mean": 24.57,
+      "cached_model_max": 29.35,
+      "cached_spread": 10.35,
+      "cached_success_to_step_a": 0.823,
+      "cached_success_to_step_b": 1.307,
+      "cached_fit_r2": 0.9843
+    }
+  ]
+}
