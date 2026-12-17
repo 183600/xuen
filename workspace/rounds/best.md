@@ -1,297 +1,387 @@
-# 玄 · 
-
-> 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
-
 <!-- IDEA:START -->
-# 想法区 · U57（灵感词：UniBot-V1 / 行为树 / 社会影响）
+# 想法区 · U56（灵感词：多模态交互 / 数据增强 / 力控）
 
-> 灵感驱动研究循环 · 第 5 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U56
-> （任务模板标注「第 1 轮」，但状态文件显示 U56=第 4 轮；按连续性顺延为第 5 轮 / U57，迭代优先于推倒。）
+> 灵感驱动研究循环 · 本轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U55 · 赛事锚定：UniBot-V1 世界挑战赛（宇树科技）
 
-## 本轮检索记录（全部检索于 2026-12-17；官方一手优先）
+## 先核查，后推进（检索核查 2026-12-17；完整证据表见产物区 §0）
 
-- **官网三页复检**：首页 `https://unibot.unitree.com/`、`/leaderboard.html`、`/runs.html` 均仍为 Coming Soon 遮罩。`/challenges.html` **首次披露官方口径数据规模：32 任务 / 32000 演示样本 / 169 小时**；参赛流程确认（注册→提交模型→预约测试→真机评测→榜单实时更新）。规则文档为 Feishu 在线文档（zh: `https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`、en: `.../ZNHIdaGx0oPOlBxNVxkcswqqnnh`），JS 渲染 curl 不可读正文——**时间限制 / 泛化场景定义 / 步骤分算法仍未核实（情报缺口 I-1）**。
-- **Runs 页是未来情报金矿**：页面文案承诺「所有模型在所有任务上的运行记录 + 按用户/模型/任务过滤 + 详情页**完整评测视频**」——上线后可直接分析头部方案的行为学（当前无内容可分析；「榜首成功率<30%」仍仅按任务简报采信，单列标注）。
-- **接口零漂移**：`https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md` 重抓与 U56 记录一致（`action.pivot`[7] shared 必返、`lower_body`[15] 可声明、N 端口 8765 起、§6 延迟与动作统计规律）；GitHub API 显示仓库仅 2 个 commit（2026-07-10 初版、2026-08-21 v2「observation-based frame-skipping stacking, image scaling」）、**0 个 issue**——无参与者 Q&A 可挖，接口自 8 月起未变。
-- **数据集实测（HF Collections API + datasets-server）**：collection `https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset` 经 API 实测含 **32 个子集、合计 33,276 episodes**（官方页口径 32000，差 ~4% 待解释），每任务 **970–1533 eps（相当均衡）**；LeRobot 格式、30fps、AV1、4 相机（head_stereo L/R + wrist L/R，640×480）；全部子集 lastModified 2026-10-14、collection lastUpdated 2026-09-11——**两个月无数据更新**。时长分布极不均（HangCup 1043 eps/19.5 万帧 ≈ 6.2s/ep；ArrangePlates 1069 eps/68.4 万帧 ≈ 21.3s/ep，差 3.4×）。
-- **★ 本轮最大新事实——数据集 parquet 全列清单**（`https://datasets-server.huggingface.co/info?dataset=unitreerobotics/G1_Dex1_HangCup`，32 子集同构）：动作侧记录了**完整全身**：`action.pivot[7]`、`action.lower_body[15]`、`action.left_leg/right_leg[6]`、`action.base_command[4]`、`action.waist_action_joint[3]`、`action.action_torso[6]`、`action.action_d435[6]`、`action.gripper_controls[4]`，且 ee pose 有**双参考系**（`*_ee_pose_gripper_base` 与 `*_ee_pose_gripper_torso`）；观测侧有 `state.lower_body[15]`、`state.waist_state_joint[3]`、`state.state_torso[6]`、`state.state_d435[6]`、`recomputed_ee_valid`。**推论**：① `lower_body[12:15] ≈ waist_state_joint` 可直接对齐检验（U56 假设 A 几乎定案）；② pivot 语义可用逐帧协变量回归**完全离线判定**（H1 骨盆位姿 / H2 腰关节 / H3 迈步指令 / H0 忽略）；③ torso 参考系 = I562 腰链的自然定义，`T_base_torso(q_w)` 可直接从数据标定，不必猜 DH；④ `action_d435` 提示采集时头部相机位姿有记录/控制，但评测接口未暴露该键——仅作外参线索。
-- **arXiv「UniBot」零命中**（2026-12-17 检索，唯一结果是 Ethereum 论文误配）→ **尚无公开论文使用 UniBot-V1 数据集或该赛道**；头部方案做法无从考证，但「结构化运行时 + 干预响应」方向在文献中也未被占领。
-- **行为树文献**（arXiv API，2026-12-17）：**CABTO**（arXiv 2603.16809）——BT 用于操作时瓶颈在 grounding（高层动作模型+低层策略的接合）；**SharedKV-BT**（arXiv 2610.07327）——BT agent + 自回归模型，节点局部类型化决策、共享前缀 KV 并行评分多决策 + 执行验证（BT 状态注入策略上下文的低延迟实现证据）；另有 BTGenBot-2（小模型生成 BT，2026-02）、Fast/Resilient/Adaptable Loco-Manipulation Behaviors on Humanoids（2026-06）、Sequential Planning via Anchored Robotic Keypoints（2026-06）、Learning Structured Robot Policies from VLMs via Synthetic Neuro-Symbolic Supervision（2026-04）。
-- **人为干扰 / 鲁棒文献**（arXiv API，2026-12-17）：**Test-Time Steering 进度排序**（arXiv 2612.23627）——用进度模型给候选动作打分做免训练纠偏（与 CheckTree 三值判定互补的另一条验证路线）；**Knowing Is Not Acting**（2612.26909）——表征更好≠控制更好（π0.5 配对实验），对「堆感知特征」的直接警示；**Task-State Energy Fields**（2612.21149）——双臂接触约束下保持接触的反应式安全响应集合（SocialYield「让」响应的安全滤波依据）；**CAPE-VLA**（2612.21666）——多源扰动训练侧鲁棒化（与部署侧响应策略互补，不同层面）。
-- **上轮材料继续有效**：32 份 `tasks_v2/*/info.json` 评分卡、`uni_calib` / `unitree_sim_isaaclab` 标定链、U56 全部文献雷达条目。
+- 官方站 unibot.unitree.com：赛事定位（真实硬件泛化评测、抓取/放置/双手协调）与双指标（平均成功率 + 步骤分）已核实。
+- challenges 页：32 项真机桌面任务、32000 演示样本、169 小时数据、每任务有「得分点（满分 100）Scoring Steps」、参赛方式=本地部署 observation→action API；详细规则在飞书文档（抓取被 JS 阻断，五类泛化场景与步骤分公式标注为「官方文档待人工核读」）。
+- leaderboard / runs 页：均显示「即将发布 Coming Soon」——「榜首成功率不到 30%」为用户给定信息，公开榜单暂无法核实，按工作假设处理。
+- unibot_submission 仓库：**完整策略接口已核实**。观测目录仅 4 路 RGB 相机 + 双臂关节/EE 位姿 + 夹爪开度 + 下半身 15 维 + 语言指令；**没有力矩/电流/力传感观测**。动作块长度 T_a 在提交时固定、整块顺序执行完才再次调用 get_action。§6 明确会记录逐步延迟、延迟波动与动作统计规律并可能公示。
+- HF collection（unibot-v1-challenge-dataset）：32 个任务各一个 LeRobot 数据集（`G1_Dex1_<Task>`，约 970–1533 episodes/任务、30fps、4×640×480 AV1）；任务名含大量接触富任务（PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、ZipUp、Unlock、RemovePinnedNote、FoldTowel、StackBowls 等）。
 
-## 直觉驱动
+## 直觉驱动（诚实的自查与转向）
 
-检索前我先问：三个灵感词在 U56 的骨架上各自「戳」在哪里？
+U47→U55 九轮造了一座信任机器（证书/联邦/供应链/账本/热力学预算），但本轮核查后必须承认：评分函数只有两项——平均成功率与步骤分，那座机器没有一项直接推动它。这是整条 U 系列最大的系统性漂移：**优化了一个竞赛不评分的目标**。
 
-1. **「行为树」戳的是运行时的形式化欠账**。U55 的 ScoreTree 是「评分对齐的被动评估结构」，U56 的 CheckTree 是「三值验证+ad-hoc 恢复调度」——我们一直在用树的形状，却从未给过树的标准语义。BT 给的正是缺的东西：tick 返回 {RUNNING, SUCCESS, FAILURE}、Selector(fallback) 把恢复从「调度函数」变成「子树」、Parallel 把「人手监控」从「热路径轮询」变成「独立分支」、黑板把 PassCache/锚点/线索信号的数据流收拢。**关键洞见：BT 在外、神经在内**——块内策略自由生成（不受刚性束缚），块边界 BT re-tick（结构确定性、可审计、利于 §6 信誉分）。SharedKV-BT 证明共享前缀 KV 下每 tick 注入节点 token 是低延迟的，策略条件化（活跃节点路径+黑板摘要 ≤4 token）在预算内。
-2. **「社会影响」戳的是人为干扰的被动-主动分界**。人为干扰是 5 大泛化场景之一，而多数队伍（以及 U55/U56 自己）只做到了**被动检测**（PassCache 回归、基座漂移）。社会感知读法：人是可建模的智能体——干预分类（撤销/移动/遮挡/逼近/退场）后应有**主动响应策略**：让（yield：停手保持抓握等待人退场，安全滤波佐证于 2612.21149）、续（resume-from-state：不重序列化，从黑板当前态重锚继续——正是 PassCache+BT 黑板的用武之地）、重（retake：恢复子树重执行该步骤）。这把「干扰=丢分」翻转为「干扰=可回收步骤分」。另一个读法是 §6 的信誉维度：ScoreBT 的确定性 + 节点路径全量账本（CertV12）= 动作统计平稳、行为可解释、信任工程。
-3. **「UniBot-V1」戳的是 U56 的数据假设**。U56 写「Hard 任务样本少」、池化放大 20–30×——本轮实测**每任务 eps 均衡（970–1533）**，任务级稀缺假设作废；但时长差 3.4×、步级难度分布完全未知。诚实处置：池化杠杆叙事保留但幅度改为待测；反事实配对（I561 的 P_obj/P_spa）先查 UniBot-V1 是否**原生含**同物异位/异物同位 episodes（泛化场景采集的副产品？），有则直接采样、无则增强构造——这是 V1Mine 的核心问题。更大的发现是 parquet 列表本身（见检索记录）：I562/I563 的两个「必须探测的未知」都可以先在离线数据上定案。
+本轮灵感词「多模态交互 / 数据增强 / 力控」第一次全部命中评分核心的三大死因：
 
-## 承接与修剪（U56 → U57，深化而非推倒）
+1. 接触不可见（缺力控）——而接口规范给出一个决定性事实：**官方观测里没有力**。所以「力控」必须重新发明：位置控制下，**指令-状态残差就是外力残差**（tracking error ≈ external disturbance proxy），夹爪指令-开度残差就是接触状态代理。这不是退而求其次，而是差异化机会：数据集以 LeRobot 原生观测发布，头部方案大概率照喂数据集原生键，没人做残差反演。
+2. 长尾无数据（缺增强）——官方五类泛化场景本身就是增强参数空间的说明书，增强可以对轴配方。
+3. 人一碰就崩（缺交互语义）——VLA 没有「暂停-评估-恢复」概念，需要 FSM 包裹，且冻结本身要有预算控制（冻结也扣步骤分）。
 
-| U56 项 | U57 处置 | 理由 |
-|---|---|---|
-| I561 SkillBank | **保留+修正**：任务级均衡→「步级难度分布未知」；反事实对改为「先查原生对再增强」 | 33,276 eps 均衡的新事实 |
-| I562 WaistChain | **保留+升级**：语义假设 A 可离线对齐检验；腰链改为「直接 SE(3) 标定 T_base_torso(q_w)」 | state.waist_state_joint[3] + 双参考系 ee pose |
-| I563 PivotProbe | **保留+前移**：拆两阶段——离线考古（数据回归判定 H0–H3+包络）先行，真机探针缩减为确认协议 | action.pivot 与协变量同框记录 |
-| I564 WBRecovery | **保留，宿主变为 I571 恢复子树库** | BT fallback 是恢复动作的自然归宿 |
-| I565 PassCache | **保留，黑板化**；签名比较结果供 I572 resume 决策 | 数据流收拢进黑板 |
-| I566 SimPolish | 保留（附录级，G4 门后） | 无新信息 |
-| I567 RoadGate | **保留+迭代**（G1 加 V1Mine/离线考古；G2 加 ScoreBT 编译验收；G3/G4 加 SocialYield） | 流程 |
-| I556 ChunkGuard（已降级基线） | 归宿明确：BT 的 Timeout/Retry decorator | 形式化归位 |
-| U54 附录 | 继续冻结 | — |
+本轮做**修剪式深化**（承接「每轮迭代优先深化与修剪」）：显式冻结 U48–U55 的证书/联邦/供应链/账本机器（竞赛无机队、无中心认证、评分不含这些项），把三条对分数有直接贡献的线降维保留：开放集故障检测→残差接触判别器；事务回滚→动作块内风险塑形；覆盖审计→任务×轴覆盖带机。
 
-## 问题归纳（继承 U56，本轮新增）
+## 三个灵感词的修正路径
 
-1. **BT 反应性与块自主的边界**：中断在块尾还是块内生效？答案：块尾（Def 186/命题 58）——策略输入分布不变、反应延迟 ≤T_a 块，代价是块内最长 T_a 的迟钝窗口（消融验证）。
-2. **人为干扰的最小感知特征与预算**：人手 ROI 占用/运动能量/接近率，每 N=5 块异步计算（不进 get_action 热路径）；干预分类器 P/R 需先在回放集校准。
-3. **yield 的时间成本 vs 盲目的浪费成本**：响应决策表需评测器时间限制信息——**规则文档未核实（情报缺口 I-1）**，若限时则 yield 预算收紧；设计为参数化（Y_max/任务）以适应两种情形。
-4. **UniBot-V1 是否原生含泛化变体 episodes**：官方 32000 vs API 33276 的差值是否=变体样本？每子集内部是否有 variant 字段？V1Mine 用 datasets-server /rows 抽样勘探。
-5. **步级难度分布**：169h/33,276 eps 均值 18.3s 但跨任务差 3.4×；哪些评分步骤吃掉最多时长/失败——决定训练权重与 SimPolish 目标。
-6. **pivot 语义的离线判定**：数据回归能否替代真机探针的第一阶段？（本轮假设：能判定到「假设族」级别，真机只做确认与包络验证。）
+**1. 力控 → 指令-状态残差力觉代理（I562/I567）**
 
-## 解法构想（新增 I571–I573；升级 I561/I562/I563；每项含动机/差异/可行性/资源/步骤/风险）
+位置控制机器人的动力学里藏着免费的力传感器。定义残差
+$$e^{arm}_t = a^{cmd}_{t-1} - s^{arm}_t,\qquad e^{grip}_t = a^{grip}_{t-1} - s^{grip}_t,$$
+（关节或 EE 空间同构可得）。数据集动作平滑（30fps 示教），故小加速度段内 $\|e^{arm}\|$ 的突增 ≈ 外部接触/受阻；$\|e^{grip}\|$ 的模式可区分离接触四态：手臂未到位 / 稳定抓握（开度停驻在物体宽度）/ 滑移（运输中开度周期性回张）/ 空抓（开度收满但目标仍在桌上）。API 的 obs_delta_indices 显式支持时间堆叠（如 $[-10,-5,-2,0]$），就是为这类估计器准备的接口位。其上挂四件东西：接触四态判别器、动作块内风险塑形（I566）、关节级柔顺限速（I567）、失败自动标注（I564）。
 
-**I571 ScoreBT——评分卡编译的反应式行为树运行时（本轮主深化，统一 I551/I554 遗产+I564/I565/I556 宿主）**
-- 动机：所有树状组件（ScoreTree、CheckTree、恢复调度、ChunkGuard 超时、PassCache 数据流）共享同一隐式语义；形式化为标准 BT（Sequence/Selector/Parallel/Decorator + 三值条件节点 + 黑板）消除 ad-hoc 调度，换来：反应式重 tick（干扰后自动恢复到正确子树）、恢复子树复用（I564 全身动作作为 fallback 选项）、确定性可审计执行（§6 信誉）、结构即策略条件（活跃节点路径+黑板摘要注入 ≤4 token）。
-- 差异：vs LLM 生成 BT（BTGenBot-2/CABTO 路线）——我们的 BT 由**官方评分卡确定性编译**（可审计、与步骤分同构），不由 LLM 发明；vs CABTO 的 grounding 瓶颈——grounding 方案是学习式三值谓词（Def 174 遗产）+ 块级动作策略；vs SharedKV-BT——它做 agent 任务决策评分，我们做真机操作的反应式执行+策略条件化；vs 神经符号监督（2604 命中）——我们不在训练侧造符号监督，而在部署侧用符号结构约束执行。
-- 可行性：编译器输入=32 张 info.json 评分卡（已有）；谓词=U55/U56 已定义的三值视觉/位姿谓词；黑板=内存 KV；节点路径 token 化 ≤4。资源：1 人周编译+性质测试，零 GPU。
-- 步骤：① 评分卡→BT 编译器（Sequence=步骤序，每步=Selector[主子树, 恢复子树, hold-and-reobserve]）；② 三值条件节点（unknown→黑板标记+重验子树）；③ Parallel 干预监控分支；④ 黑板 schema 与 CertV12 账本（每块记 node_path）；⑤ 性质测试（每步可达、恢复完备、无活锁）+ golden replay。
-- 风险：编译错误/过度刚性（R571）；缓解：性质测试+人工抽查 3 任务+块内策略自主保留。
+**2. 数据增强 → 五轴对齐增强算子族（I561/I564）**
 
-**I572 SocialYield——人为干扰的意图感知三响应（本轮新押注）**
-- 动机：人为干扰泛化场景下，盲目继续=干扰期间做无用功+可能与人冲突；冻结=干等；重做=浪费已完成步骤。三响应把干预变成可管理事件：让（yield τ：抓握冻结+安全保持，等干预结束信号=运动能量回落）、续（resume-from-state：PassCache 签名比对定位被撤销的谓词，只重验/重做受影响步骤——BT 黑板让「续」天然实现：verdict 降级 unknown→重验子树而非重置整棵树）、重（retake：恢复子树）。
-- 差异：现有 VLA 鲁棒化集中在训练侧（CAPE-VLA 2612.21666 的扰动增广）或验证侧（Test-Time Steering 2612.23627 的进度评分）；本项是**部署侧对「人」这个特定扰动的主动响应策略**——HRI 文献有让步/中断处理，但与「步骤分可恢复性」结构结合（verdict 三值+黑板）是新的；「续」直接复用 U56 PassCache，边际成本极低。
-- 可行性：人态特征=轻量检测（ROI 占用/运动能量，DINO 特征或 YOLO 一次前向，每 N=5 块异步）；分类器可在自建回放集上训练（干扰回放集 U56 已规划）；响应表成本敏感、可一键全局关闭（回退=盲目模式）。
-- 步骤：① 干预分类学定义+回放集标注（undo/move/occlude/approach/withdraw）；② 分类器训练与 P/R 校准（误 yield 与漏检的不对称代价）；③ 响应表实现（yield 预算 Y_max、resume 触发=签名距离>τ、retake=恢复子树）；④ 安全：yield 期间维持抓握冻结+接触保持响应（2612.21149 佐证）；⑤ 离线回放对比 {盲目, 冻结, SocialYield}。
-- 风险：误分类/误 yield 浪费时间（R572/R574）；缓解：预算上限+成本表+回退开关；检测延迟尖峰（R573）：异步+每 N 块+小模型。
+官方 32×~1000 episodes 是种子不是全部：泛化评测考的恰是数据集没覆盖的方向。增强算子族 $g_{pos}/g_{dist}/g_{bg}/g_{novel}/g_{human}$ 直接参数化官方五类泛化轴（位置/干扰物/背景/未见物品/人为干扰）；采样分布
+$$\pi_t(a)\propto(\hat\Delta_a(t)+\epsilon)^{\kappa},$$
+由覆盖带机（32 任务 × 5 轴单元的置信下界矩阵）驱动——这是 U47 覆盖图/U48 定价思想的降维落地：把数据预算花在最弱的轴上。失败样本（I562 自动标注）回灌为 $g_a$ 的新参数：哪个物体、哪种抓取角、哪种扰动杀死了模型，就增强什么。
 
-**I573 V1Mine——UniBot-V1 数据集诊断与课程化（本轮立即可做，零风险高信息量）**
-- 动机：三个悬而未决的数据问题决定下游三个组件的设计：① 步级难度分布（训练权重、SimPolish 目标）；② 原生反事实对可得性 ρ_pair（I561 配对策略）；③ lower_body[15]/pivot[7] 语义（I562/I563 前提）。官方 32000 vs 实测 33276 的差值也要解释。
-- 差异：与「用数据训练」的视角不同，本项把数据集当**考古现场**：episode 元数据勘探（是否有 variant/perturbation 字段）、变体覆盖矩阵、pivot 协变量回归、步级统计——产出的是「数据知情报告」而非模型。
-- 可行性：datasets-server /rows 分页抽样 + 本地 parquet 抽 20 eps/任务；CPU 数时级。
-- 步骤：① episode 元数据字段勘探（/rows 首末页）；② 变体覆盖矩阵 M[task, skill, variant]；③ 反事实对检测（同任务内 episode 对的场景描述/物体集/初始位姿比较）；④ 步级难度统计（评分卡步骤边界 vs 时长/速度分布）；⑤ pivot 语义回归（见 I563 前移）；⑥ 报告→更新 I561 采样权重与 I562/I563 结论。
-- 风险：子集无变体字段→ρ_pair=0→I561 全靠增强（R575）；诚实记录，不影响主线。
+**3. 多模态交互 → 干扰韧性状态机（I565/I566）**
 
-**I561 SkillBank（修正）**：任务级样本均衡→按**技能级**统计片段数（V1Mine 实测 λ_κ）；反事实对优先原生采样、不足再增强；其余同 U56。
-**I562 WaistChain（升级）**：第①步从「猜语义」变为「对齐检验」：lower_body[12:15]≈waist_state_joint 相关性；腰链标定=用 (ee_pose_gripper_base, ee_pose_gripper_torso, waist_state_joint) 三元组直接 SE(3) 回归 T_base_torso(q_w)——不猜 DH，一天内可出结论。
-**I563 PivotProbe（前移）**：阶段 A（离线考古，本轮新增）：从 ≥20 eps/任务 抽 action.pivot 与协变量 {base_command, waist_action_joint, action_torso, lower_body, state_torso, ee_pose_torso} 做滞后互相关+回归，输出语义判定表（H1/H2/H3/H0）+ 数据分布包络（δ_max/δ̇_max 初值）；阶段 B（真机确认，缩减版探针 ≤|P|(1+W) 块）：仅在数据结论模糊或需要动态响应（建立时间 τ_s）时执行。产出直接喂 G3 门。
+VLA 不重训，外面套 FSM：EXEC→FREEZE（零速保持）→ASSESS（腕/头相机重新定位目标）→REPLAN/RESUME。触发证据 = 残差尖峰 ∨ 视觉人手检测 ∨ 时间堆叠历史的异常模式（API 无音频观测，「多模态」在此落地为视觉+本体残差+历史的融合，而非想象中的麦克风）。冻结预算 $B_{freeze}$ 控制误冻结的步骤分损失；块内塑形保证 FREEZE 不会发生在「块尾还在猛冲」的半路上。
 
-## 创新点清单总状态（持续迭代；迭代优先于推倒）
+## 问题归纳（新增 1–8；U55 R556–R580 随证书线一并冻结）
 
-| ID | 名称 | 状态 | 来源轮 |
-|---|---|---|---|
-| I551/I554 | ScoreTree / CheckTree | **被 I571 形式化统一**（遗产归位） | U55→U57 |
-| I552 | PoseLedger 位姿账本 | 保留（+I562 腰链升级） | U55 |
-| I553 | AnchorChunk 位姿锚定动作块 | 保留（+I561 条件端） | U55 |
-| I555 | PhaseMine 阶段锚点挖掘 | 保留（并入 I561） | U55 |
-| I556 | ChunkGuard | 工程基线=I571 的 Timeout/Retry decorator | U55→U57 归位 |
-| I561 | SkillBank 技能库+线索解耦检索 | 保留+修正（步级难度/原生对先行） | U56 |
-| I562 | WaistChain 腰部感知链 | 保留+升级（离线对齐检验+SE(3) 标定） | U56 |
-| I563 | PivotProbe 全身通道语义考古 | 保留+前移（离线考古先行，真机缩减为确认） | U56 |
-| I564 | WBRecovery 全身恢复动作 | 保留（宿主=I571 恢复子树） | U56 |
-| I565 | PassCache 通过态缓存 | 保留（黑板化+供 I572 resume） | U56 |
-| I566 | SimPolish 仿真精修 | 保留（附录级） | U56 |
-| I567 | RoadGate 门控路线图 | 保留+迭代 v2 | U56 |
-| I571 | **ScoreBT 反应式行为树运行时** | **新增·本轮主深化** | U57 |
-| I572 | **SocialYield 干预三响应** | **新增·本轮新押注** | U57 |
-| I573 | **V1Mine 数据集诊断** | **新增·立即可做（零风险）** | U57 |
-| I54x 附录 | 冻结 | U54/U55 |
+1. **评分错配**：U48–U55 优化信任而非成功率与步骤分（本轮主修正）。
+2. **接触不可见**：观测目录无力矩，纯视觉 VLA 对 slip/empty/blocked 全盲；插拔/倒液/拉链类任务（已核实存在于 32 任务集）首当其冲。
+3. **动作块盲执行**：T_a 提交时固定、整块顺序执行，世界变了块尾照旧。
+4. **五轴失衡**：均匀增强会过拟合易轴，novel/human 轴饿死。
+5. **人为干扰无行为语义**：VLA 没有暂停/恢复概念，被推之后继续执行过期轨迹。
+6. **失败蒸发**：官方 Runs 页记录每次评测（含完整视频），但没人把它变成数据。
+7. **增强负迁移**：域随机化过强伤真机表现，需保真度审计与顺序早停。
+8. **接口工程**：N 端口并发、共享后端、延迟稳定性、动作统计规律（§6 会被审计并可能公示）。
 
-## 本轮一句话押注
+## 解法构想（一行版；完整清单见产物区 §4）
 
-押注「**ScoreBT（I571）作为统一运行时骨架 + SocialYield（I572）把人为干扰从纯噪声升级为可回收的步骤分**」——行为树是把已有全部资产（树/账本/缓存/恢复库）接入标准反应式语义的零新数据整合，下行风险近乎零；而「让/续/重」三响应是全部候选创新中唯一主动经营「人为干扰」这一官方泛化场景的，与 V1Mine（I573）立即兑现的离线考古结论共同构成本轮最具确定性的增量。
+- I561 AxisAlignedAugmentation 五轴对齐增强算子族
+- I562 ResidualForceProxy 指令-状态残差力觉代理与接触四态判别
+- I563 ContactConditionedVLA 接触条件化 VLA（残差 token 入流）
+- I564 FailureDataEngine 失败即数据引擎（覆盖带机 + 困难样本回灌）
+- I565 InteractionResilienceFSM 人为干扰韧性状态机
+- I566 IntraChunkRiskShaping 动作块内风险塑形
+- I567 JointLevelCompliance 关节级柔顺限速（无力矩接口的类柔顺）
+- I568 InferenceServing 推理服务工程（N 端口 / 共享后端 / 延迟感知降级）
+
+## 修剪清单（显式冻结/保留映射）
+
+- **冻结**（转 backlog，除非后续轮灵感词再触达）：CertV9/V10/V11、联邦/互验/驱逐、SBOM/供应链/公告撤销、账本/结算/权威阶梯、热力学预算分配、$\Delta\mu^{sim}$ 机制、真机试验台认证。
+- **保留映射**：U53 开放集检测→I562；U52 事务回滚→I566；U47/U54 覆盖审计与顺序下界→I564；U52 CBF→I567（关节级限速，无证书）；U48 定价/分配→I564 采样分布。
+
+## 最值得押注（一句话）
+
+I562+I566「指令-状态残差力觉代理 + 动作块内风险塑形」：零额外硬件、完全 API 合法、不重训大模型即可把滑移/空抓从「注定失败」变成「当场重抓」，同时为五轴数据引擎持续生产最稀缺的接触困难样本。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 57. ScoreBT-BY：反应式行为树运行时 × 干预三响应 × 数据集离线语义考古 · ScoreBT 评分卡编译行为树 · SocialYield 让/续/重 · V1Mine 数据诊断 · PivotSemantic 离线考古 · WaistChain 升级 · SkillBank 修正 · PassCache 黑板化 · RoadGate v2
+## 56. 力锚引擎与干扰韧性策略 · Residual-Force-Anchored Data Engine & Interaction-Resilient Policy（RFA-IRP，简称「力锚引擎」）· UniBot-V1 竞赛特化 · 指令-状态残差力觉代理 · 接触条件化 VLA · 五轴对齐增强 · 动作块内风险塑形 · 人为干扰韧性状态机 · 失败即数据引擎
 
-**动机**：U56 留下三个「未闭合」：① 树状组件（ScoreTree/CheckTree/恢复调度/超时）语义 ad-hoc、彼此嵌合靠约定；② 人为干扰只有被动检测（PassCache/漂移），没有主动响应；③ pivot[7] 与 lower_body[15] 的语义只能靠真机盲探。本轮三灵感词恰好逐一对上：**行为树**给①标准答案（Sequence/Selector/Parallel/Decorator + tick + 黑板，确定性编译自官方评分卡）；**社会影响**给②答案（把人当可建模智能体，让/续/重三响应）；**UniBot-V1** 给③钥匙——实测数据集 parquet 记录了完整全身动作（`action.pivot[7]` 与 `action.base_command[4]`、`action.waist_action_joint[3]`、`action.action_torso[6]`、`action.lower_body[15]` 同框，ee pose 有 base/torso 双参考系），**pivot 语义与腰链标定可完全离线先行**。检索同时确认：32 子集合计 33,276 eps（官方口径 32000）且任务级均衡（970–1533/任务），U56「Hard 任务样本少」假设降级为「步级难度分布未知」；arXiv「UniBot」零命中、榜单/runs 仍遮罩——头部方案做法无从考证，但结构化运行时与干预响应方向在文献中同样未被占领（CABTO 2603.16809 只做 BT grounding，SharedKV-BT 2610.07327 只做 agent 决策，均未进入真机操作评分语境）。
+### 0. 检索核查（全部检索日期：2026-12-17）
 
-**符号继承**：U55 定义 169–177 与 U56 定义 178–183 全部沿用（块时钟 $t_k$、评分卡 $J_\tau$、位姿信念 $\mathcal B_t$、抓握冻结 $T_E^O$、三值判定 $\mathrm{Verdict}_\varphi$、技能库 $\mathcal S$、线索信号 $c_t$、腰部链 $\mathcal K_{WB}(q)$、探针集 $\mathcal P$、签名 $\sigma_j$、门 $G$）。U57 新增：行为树 $\mathcal T_{BT}$、黑板 $\mathbb{BB}$、节点状态 $\mathrm{St}\in\{\mathrm{RUN},\mathrm{SUC},\mathrm{FAIL}\}$、干预事件 $y_t$、响应算子 $\pi_{soc}$、覆盖矩阵 $M$、反事实对可得性 $\rho_{pair}$。
+| # | 来源 | 链接 | 核实结果 |
+|---|---|---|---|
+| S1 | UniBot 官方首页 | https://unibot.unitree.com | 已核实：赛事定位（真实硬件泛化评测；抓取/放置/双手协调；单模型多任务）；榜单按平均成功率+步骤分综合排序；官方渠道（邮箱/GitHub/HF/Discord） |
+| S2 | 挑战赛页 | https://unibot.unitree.com/challenges.html | 已核实：32 项真机桌面任务；32000 演示样本；169 小时数据；每任务「得分点（满分 100）Scoring Steps」（T00…，页面 JS 动态加载，逐任务明细未抓全）；参赛流程（注册→提交模型→预约测试→本地部署 observation→action API→平台自动连接真机评测→实时计分）；规则全文在飞书文档（中/英），抓取被 JS 阻断 |
+| S3 | 排行榜页 / 运行记录页 | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html | 已核实：两页均「即将发布 Coming Soon」；Runs 页承诺记录所有模型每次运行（可按任务过滤、附完整评测视频） |
+| S4 | 提交仓库 README | https://github.com/unitreerobotics/unibot_submission | 已核实（2 commits，7 stars）：完整接口规范 §1–§6，详见本节「事实底座」 |
+| S5 | HF 数据集 collection | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 已核实（collection API）：32 个数据集 `unitreerobotics/G1_Dex1_*`（position 0–31），LeRobot 格式，robotType=Unitree G1，约 970–1533 episodes/任务，30fps，4 相机（head_stereo_left/right、wrist_left/right，640×480 AV1）；任务名：HangCup, ArrangePlates, ArrangeTestTubes, ZipUp, ColorArrangement, Unlock, DisconnectEthernet, ConveyorSorting, FruitCollection, FoldTowel, OrganizeBookshelf, FruitSorting, SpellRobot, OrganizePencilCase, OrganizeStationery, StackBowls, StoreCups, OrganizeTools, PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PaperCupStacking, PickOutBatteries, ToolboxStorage, PlugCharger, SyringeWaterTransfer, PlugInEthernet, PlacePhotoFrame, RemovePinnedNote, PourOutMedicine |
+| S6 | 规则文档（飞书） | https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （英）；https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （中） | **未核实**（JS 渲染，仅取到空壳）。五类泛化场景命名、步骤分公式、评测次数等以人工核读为准 |
+| S7 | 「榜首成功率<30%」 | （用户给定） | **未核实**：公开榜单未发布（S3），按工作假设处理；与 S5 的接触富任务密度方向一致 |
+| S8 | 文献锚点（凭既有知识列出，未逐条抓取） | π0: arXiv:2410.24164；OpenVLA: arXiv:2406.09246；ACT/ALOHA: arXiv:2304.13705；Domain Randomization: arXiv:1703.06907 | 用于说明头部方案典型形态，非赛事事实 |
 
-### 一、本轮检索事实 → 设计决定（全部检索于 2026-12-17）
+**S4 事实底座（接口规范要点）**：
+- 策略三要素：`metadata`（control_space / obs_delta_indices / image_resize / action_chunk_size / token）、`get_action(obs)`、`reset()`（每 episode 一次）。
+- 观测目录（仅声明键才传输）：4 路 RGB（cam_left_high / cam_right_high / cam_left_wrist / cam_right_wrist，原生 480×640）；`state.left_arm/right_arm`[7]；`left/right_ee_pose_gripper_base`[6]=xyz+rpy；`left/right_gripper`[1]（开度）；`lower_body`[15]；`observation.language`（每 episode 一条任务指令，无时间轴）。**目录中无力矩/电流/力传感键**。
+- `obs_delta_indices`：键决定发送哪些观测，值是帧偏移列表（≤0，严格递增，如 `[-10,-5,-2,0]`），历史不足用首帧填充——**官方原生支持时间堆叠**。
+- 动作：joint 或 ee 二选一（互斥）；共享键 `left/right_gripper`[1]、`pivot`[7]（下半身）；`action_chunk_size`=T_a≥1 提交时固定，**整块按序执行完才再次调用 get_action**。
+- 部署：N 台评测机器人随机顺序，选手须暴露 8765 起 N 个连续端口；方案一=每端口独立进程各载一份模型，方案二=共享一个推理后端（须处理并发与**每端口状态隔离**）。
+- §6 可信度：逐步响应延迟及其波动、动作统计规律会被记录并可能与结果一起公示。
 
-| 事实（来源） | 对设计的直接约束 | 对应组件 |
-|---|---|---|
-| 数据集 parquet 全列（`https://datasets-server.huggingface.co/info?dataset=unitreerobotics/G1_Dex1_HangCup`）含 `action.pivot[7]`、`action.base_command[4]`、`action.waist_action_joint[3]`、`action.action_torso[6]`、`action.lower_body[15]`、双参考系 ee pose、`state.waist_state_joint[3]` | pivot 语义=离线回归可判定（H0–H3）；`lower_body[12:15]≈waist_state_joint` 可直接对齐检验；$T^{base}_{torso}(q_w)$ 可 SE(3) 回归标定，不必猜 DH | I573/I562/I563 |
-| 32 子集合计 33,276 eps，每任务 970–1533（HF Collections API 实测）；时长跨任务差 3.4×（HangCup ≈6.2s/ep vs ArrangePlates ≈21.3s/ep） | 任务级样本均衡假设成立 → I561 杠杆叙事改为技能级实测；步级难度分布=V1Mine 核心产出 | I573/I561 |
-| 官方页 32000 eps / 169 h（`https://unibot.unitree.com/challenges.html`） | 与 API 实测差 ~4%：疑含变体/清洗差额，V1Mine 勘探 episode 元数据字段 | I573 |
-| 榜单/runs 仍 Coming Soon；runs 页承诺完整评测视频+按用户/模型/任务过滤（`/runs.html`） | 头部方案行为学分析暂不可行（榜首<30% 仅按简报采信）；runs 上线列为监控项 | 研究纪律/情报 |
-| GitHub 仅 2 commits（07-10/08-21 v2）、0 issues；README 接口与 U56 一致 | 接口零漂移；无参与者 Q&A；探针/部署设计不变 | I563/部署 |
-| 规则=Feishu 文档 JS 渲染不可读（zh/en 链接在 challenges 页） | 时间限制/泛化场景定义未核实（情报缺口 I-1）→ SocialYield 的 yield 预算参数化 | I572 |
-| SharedKV-BT（2610.07327）：共享前缀 KV + 节点局部决策低延迟 | BT 状态以 append-only 前缀注入策略上下文，每 tick 增量 O(1) token | I571 |
-| CABTO（2603.16809）：BT 用于操作的瓶颈在 grounding | grounding=学习式三值谓词+块级动作策略（沿用 U55/U56），BT 结构不由 LLM 发明 | I571 |
-| Task-State Energy Fields（2612.21149）：接触保持的反应式安全响应 | yield 期间「抓握冻结+接触保持」的合法性佐证 | I572 |
-| Test-Time Steering 进度排序（2612.23627）；Knowing Is Not Acting（2612.26909） | 进度模型可作为谓词的替代验证器（雷达）；堆感知特征≠控制提升——感知侧克制 | I571/纪律 |
-| arXiv「UniBot」零命中；BT+干预响应组合文献零命中 | 差异化空间未被占领；但也不能引用任何「头部做法」 | 纪律 |
+**关键推论（事实→策略）**：
+- C1：无力观测 ⇒「力控」唯一 API 合法形态是**从指令-状态残差反演接触**（位置控制下 tracking error ≈ 外力代理；夹爪指令-开度残差 ≈ 接触代理）。
+- C2：块固定且整块执行 ⇒ 无法中途截断 ⇒「回滚」只能做成**块内塑形**（块尾保守化）+ 块边界重规划，以及调小 T_a 换响应性（与 §6 延迟稳定要求权衡）。
+- C3：每任务有得分点（满分 100）⇒ 步骤分奖励部分进展 ⇒ 「从失败里捞回部分进展」（重抓、重放）有直接计分价值。
+- C4：N 端口 + 共享后端是必答题 ⇒ 推理服务工程本身是得分保障项（延迟抖动会被审计）。
+- C5：数据集相机命名（head_stereo_left/right）与 API 观测键（cam_left_high/cam_right_high）不同名 ⇒ 训练/评测之间存在**键名与传感器布局对齐工程**（P0 核查项：head_stereo ↔ cam_*_high 映射）。
 
-### 二、U56 → U57 架构增量与依赖
+### 1. 头部方案形态与瓶颈分析
+
+榜单未发布（S3），以下形态判断为**基于接口与数据生态的推断**（标注[推断]）：
+
+- **[推断] 典型头部形态**：LeRobot 数据集 + chunked action 接口 + 「4 相机+双臂状态」观测 ⇒ 大多数队伍会用 ACT / Diffusion Policy / π0 / OpenVLA / GR00T 类模仿学习或 VLA 微调，输入即数据集原生观测，固定 T_a（8–32），不做任何残差/接触工程。文献锚点见 S8。
+- **瓶颈 B1 接触盲**：插拔（PlugCharger/PlugInEthernet/DisconnectEthernet）、倒液（PourOutMedicine/SyringeWaterTransfer）、拉链/解锁（ZipUp/Unlock）类任务，抓取阶段 slip/empty/blocked 对纯视觉不可见；用户给定「榜首<30%」若属实，平均成功率大概率正被这类任务拖垮。
+- **瓶颈 B2 长尾**：五类泛化轴中「未见物品」「人为干扰」在 32000 条示教里覆盖最稀。
+- **瓶颈 B3 干扰即死**：人一推，VLA 继续执行过期轨迹，整段归零（步骤分也归零）。
+- **瓶颈 B4 块盲执行**：世界变了块尾照旧，浪费 T_a−k 步。
+- **瓶颈 B5 失败不回收**：每次评测视频进 Runs 页就结束了，没有变成训练信号。
+
+### 2. 方案总体架构（RFA-IRP）
 
 ```
-                    ┌────────────────────────── I571 ScoreBT（统一运行时）──────────────────────────┐
-                    │  Sequence(步骤序) → 每步 Selector[ 主子树(ChunkAction+条件) , 恢复子树库 ,      │
-                    │  hold-and-reobserve(Timeout) ]；Parallel 分支：干预监控（I572）；黑板 BB       │
-                    └──────────────────────────────────────────────────────────────────────────────┘
-感知侧（零动作风险）                        动作侧（门控）                        数据侧（本轮立即可做）
-I562 WaistChain(离线对齐检验) ──> PoseLedger ──> AnchorChunk <== 条件端 == I561 SkillBank(修正)
-   │  │                              ▲            （解耦检索+反事实对：原生优先）
-   │  └─ 基座漂移证据 ──> CheckTree→(并入 ScoreBT 条件节点+黑板) <== PassCache(黑板化)
-I573 V1Mine ──> 覆盖矩阵/ρ_pair/步级难度 ──> I561 权重 & I562/I563 结论          I572 SocialYield ──> BT Parallel 分支
-I563 PivotSemantic（离线考古）──> 语义判定+包络 ──(G3 门)──> I564 WBRecovery（=恢复子树库选项）
+                ┌──────────────── 离线：力锚数据引擎 ────────────────┐
+                │ 五轴增强算子族 g_pos/g_dist/g_bg/g_novel/g_human    │
+                │  ← 困难样本回灌(失败自动标注)   保真度审计(顺序早停) │
+                └───────▲───────────────────────────────┬───────────┘
+                        │ 算子参数更新 / 轴采样权重 π(a)   │ 新 ckpt（轴均衡混合训练）
+┌─────────── 在线：PolicyService（8765..8765+N-1）──────────────▼──────────┐
+│ get_action(obs):                                                        │
+│   ① 残差力觉代理 e_arm, e_grip（时间堆叠窗口）→ 接触四态 q_t             │
+│   ② 干扰证据 e_hum = 视觉人手/物体位移 ∨ 残差尖峰 → FSM 调度             │
+│   ③ VLA(+接触token) 出块 c=(a_0..a_{T_a-1}) → 块内风险塑形（块尾保守化） │
+│   ④ 关节级柔顺限速（率限/平滑/幅值夹紧）→ 返回                           │
+│ FSM: EXEC → FREEZE → ASSESS → REPLAN → RESUME → (FAILSAFE)              │
+└───────┬─────────────────────────────────────────────────────────────────┘
+        │ 每 episode 证据 (task, axis, q 序列, e_hum, 结局, 步骤分)
+        ▼
+   覆盖带机 R̂[32×5]（Wilson 顺序下界）→ 弱轴采样分配 → 下一轮采集/增强
 ```
 
-依赖规则：I573 零依赖、立即做（CPU）；I571 依赖评分卡+三值谓词（已有）；I572 依赖黑板+PassCache+异步监控（全部已有或轻量）；I564 只随 I563 结论走。
+三层职责：**数据层**（I561/I564）管「练什么」；**模型层**（I563）管「看什么」；**运行时层**（I562/I565/I566/I567/I568）管「怎么把一次推理变成一次可恢复的交互」。与评分的对齐：成功率靠 B1/B2/B3 的修复，步骤分靠 C3 的部分进展回收。
 
-### 三、形式化定义（U57 定义 184–188，继承 169–183）
+### 3. 创新点清单（动机 / 与现有方案的差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险）
 
-**定义 184（ScoreBT）**：行为树 $\mathcal T_{BT}=(N,E,\theta)$ 由评分卡 $J_\tau$ 确定性编译：编译器 $\mathrm{compile}(J_\tau)\to\mathcal T_{BT}$（每任务一棵，32 棵共享子树库）。节点类型：$\mathrm{Seq}$（步骤序）、$\mathrm{Sel}$（fallback 优先序固定）、$\mathrm{Par}_m$（$m$-of-$n$，用于干预监控+主执行并行）、$\mathrm{Cond}_\varphi$（三值条件：pass→SUC，fail→FAIL，**unknown→触发黑板重验标记并按 FAIL 处理**）、$\mathrm{Act}(\kappa,T_a)$（块级动作策略，块内自主）、$\mathrm{Dec}$（Retry$\le r_{max}$、Timeout、Budget）。tick 语义每块边界执行一次，返回 $\mathrm{St}\in\{\mathrm{RUN},\mathrm{SUC},\mathrm{FAIL}\}$；活跃节点路径 $p_t^{BT}$ 与黑板摘要注入策略条件（$\le 4$ token）。
+**I561 AxisAlignedAugmentation 五轴对齐增强算子族**
+- 动机：官方五类泛化场景就是评分维度，增强应逐轴配方而非均匀随机。
+- 差异：现有做法（若做增强）多为全域域随机化；本方案把算子参数空间与评测轴一一对应，且按弱点分配采样预算。
+- 可行性：视觉增强（背景替换/纹理光照/干扰物贴图）成熟；物体形状族可用网格重组；人为干扰可用剧本化重放（记录人手轨迹回放为观测扰动+本体扰动）。
+- 资源：渲染/图像管线 CPU 集群即可；无真机依赖。
+- 步骤：①从 32 任务数据集统计物体/场景先验；②实现 5 算子；③在冻结基线上做逐轴 A/B；④纳入混合训练。
+- 风险：负迁移（→定义 193 保真度审计顺序早停）；增强分布与真实评测分布错位（→每轮官方 Runs 视频校准）。
 
-**定义 185（黑板）**：$\mathbb{BB}=\{(\text{锚点假设}\ a_t,\ \text{签名}\ \{\sigma_j\},\ \text{线索}\ c_t,\ \text{干预}\ y_t,\ \text{恢复计数}\ r_{\tau,j},\ \text{位姿信念摘要}\ \mathcal B_t^{sum}\}$；写权限=当前活跃路径，读权限=全局。CertV12-SBT 账本每块记录 $(A,\mathrm{verdicts},c_t,\text{检索命中},p_t^{BT},y_t)$（CertV11-PACT 增 2 字段）。
+**I562 ResidualForceProxy 指令-状态残差力觉代理与接触四态判别**
+- 动机：观测目录无力（S4），但位置控制的跟踪误差就是外力残差；接触状态是插拔类任务成败的第一变量。
+- 差异：榜单典型方案不利用指令-状态残差；本方案把它变成一等输入特征。
+- 可行性：残差计算 O(维数)；四态判别器（MLP/GRU）在自标注数据上训练；`obs_delta_indices` 原生支持所需历史窗口。
+- 资源：无新硬件；训练用现有真机/数据集片段自标注（定义 188）。
+- 步骤：①P0 核查 `state.*_arm` 的语义（关节角 or 含电流，若含电流则升级为直接力代理）；②实现残差窗口特征；③自标注四态；④训练+真机验证 F1。
+- 风险：状态语义不清（P0 核查）；纯位置残差在跟踪器内环补偿下不敏感（→用 EE 位姿残差与夹爪残差兜底；判别器特征加入视觉通道）。
 
-**定义 186（干预监控与三响应）**：异步监控每 $N=5$ 块计算人态特征 $h_t=(\text{手 ROI 占用},\ \text{运动能量}\ E_t,\ \text{接近率})$；分类器 $\hat y_t\in\{\text{undo},\text{move},\text{occlude},\text{approach},\text{withdraw},\text{none}\}$。响应算子
-$$\pi_{soc}:(\mathbb{BB},\hat y_t)\to\begin{cases}\textbf{让 yield}(\tau) & \text{抓握冻结+接触保持，等 } E_t<\epsilon\ \text{或超时}\\\textbf{续 resume} & \text{签名 } d_j>\tau\ \text{定位受影响谓词}\to\text{重验子树（不重置树）}\\\textbf{重 retake} & \text{恢复子树重执行该步骤}\\\textbf{continue} & \hat y=\text{none/withdraw}\end{cases}$$
-预算：每任务 yield 总时长 $\le Y_{max}$（参数化，适应 I-1 缺口的时间限制未知性）；每步恢复 $\le r_{max}$。安全：yield 期间维持 $T_E^O$ 冻结与接触保持响应集合（依据 arXiv 2612.21149）。
+**I563 ContactConditionedVLA 接触条件化 VLA**
+- 动机：让策略「知道」自己抓没抓住，行为随接触态改变（如运输段加速、放置段放缓）。
+- 差异：主流微调只给原生观测；本方案把 q_t 与残差统计做成 token 拼入观测序列。
+- 可行性：对微调型 VLA 是纯输入工程；对 ACT/DP 类同样适用。
+- 资源：1–2 张推理级 GPU 训练微调；数据集+增强数据。
+- 步骤：①基线微调；②+接触 token 消融；③分任务组评估（插拔组 vs 摆放组）。
+- 风险：token 引入分布偏移（→先用 I562 的输出做后验校准再入流；保留无 token 回退权重）。
 
-**定义 187（V1Mine 产出物）**：覆盖矩阵 $M[\tau,\kappa,v]$（任务×技能×变体 episode 计数）、反事实对可得性 $\rho_{pair}(\kappa)=|\text{原生 } P_{obj}\cup P_{spa}|/\text{需求}$、步级难度谱 $D_\kappa$（步骤边界处的时长/速度/失败代理统计）、lower_body 对齐指标、pivot 语义判定表。训练采样权重 $w_\kappa\propto f(D_\kappa,\lambda_\kappa)$（f 显式、可审计）。
+**I564 FailureDataEngine 失败即数据引擎（覆盖带机）**
+- 动机：Runs 页存有全部评测视频（S3）；失败是最稀缺的数据。
+- 差异：U47/U54 的覆盖审计在此降维为「32×5 单元 + Wilson 下界 + 弱轴优先采样」，可在竞赛周期内真正运转。
+- 可行性：官方评测后即可拉视频自标；本地自建评测台补采样。
+- 资源：存储与人工/半自动标注；自建 1–2 套复现任务台。
+- 步骤：①本地评测台跑满 32×5 矩阵；②每轮官方评测后更新矩阵；③失败片段→I562 自动标注→回灌 I561 算子参数与采集任务单。
+- 风险：官方 Runs 视频不可下载/延迟（→以本地评测台为主，官方为校准）；过拟合评测台（→留出轴随机化）。
 
-**定义 188（终止性与可回退性）**：若 (i) 每步主子树在条件全 pass 时以概率 $p>0$ 于 $r_{max}$ 次内完成，(ii) $\mathrm{Sel}$ 末位=hold-and-reobserve 且带 Timeout，(iii) yield 预算 $Y_{max}$、恢复预算 $r_{max}$ 有限，则每步以概率 1 于有限块数内进入 {SUC, 安全保持}；全局回退开关 = 逐层关闭 {SocialYield → WB 恢复 → 检索条件 → 退至 L1/L0 ladder 配置}。
+**I565 InteractionResilienceFSM 人为干扰韧性状态机**
+- 动机：人为干扰轴上，VLA 无暂停语义，一推全崩。
+- 差异：把「交互韧性」做成大模型外层的经典控制结构（不重训），可审计、可回归测试。
+- 可行性：触发证据=残差尖峰+视觉人手检测（wrist/head 相机即可）；恢复=重感知+重定位+续段。
+- 资源：CPU 即可；人手检测器用现成轻量模型。
+- 步骤：①剧本化扰动台（推臂/挡视线/抽物）；②FSM 参数整定（触发阈值、冻结时长、B_freeze）；③步骤分回归测试。
+- 风险：误冻结扣步骤分（→持续 m 帧 + 冻结预算）；恢复后语言指令仍指旧目标（→ASSESS 里重定位目标实体）。
 
-### 四、正确性论证（命题 57–60）
+**I566 IntraChunkRiskShaping 动作块内风险塑形**
+- 动机：块固定且整块执行（S4），中途变故只能靠「出块前预测」。
+- 差异：U52 事务思想的 API 合法形态：块尾动作按风险条件化（降速/保持/回退到安全姿态），块边界必然重规划。
+- 可行性：纯出侧逻辑，零接口改动；T_a 调小换响应性与 §6 延迟稳定做权衡。
+- 资源：无新资源。
+- 步骤：①风险预测器（q_t 序列→块内滑移概率）；②块尾塑形模板（保持/缓降/微退）；③T_a ∈ {4,8,16} 扫描。
+- 风险：过保守拖慢节奏扣步骤分（→塑形只作用于块尾 k 步）；风险预测漏检（→与 I565 FSM 联动兜底）。
 
-**命题 57（ScoreBT 无活锁与进度保证）**：在 Def 188 条件 (i)–(iii) 下，任一步骤子树的执行序列中，$\mathrm{Sel}$ 每轮尝试要么消耗一次有限预算（恢复计数+1）、要么进入末位 hold-and-reobserve；预算耗尽后树停在安全保持态。由 $r_{max},Y_{max}$ 有限与 (i) 的几何分布，步骤在有限块数内 SUC 的概率为 $1-(1-p)^{r_{max}}>0$ 且失败路径终止于安全态——无活锁，且失败是显式的（账本可归因到节点）。∎
+**I567 JointLevelCompliance 关节级柔顺限速**
+- 动机：无力矩接口，也要有「类柔顺」：限幅+平滑降低有效刚度，既保护硬件又降低 §6 动作统计异常风险。
+- 差异：U52 CBF 的最小可部署残留：只有率限/平滑/幅值夹紧，无证书、无 QP。
+- 可行性：一行后处理；延迟代价 <0.1ms。
+- 资源：无。
+- 步骤：①δ_max 与平滑窗扫描；②与 I566 共享同一份出侧管线。
+- 风险：过强平滑引入滞后（→按控制空间 joint/ee 分别整定）。
 
-**命题 58（块边界反应性与策略分布不变性）**：干预处理仅在块尾 tick 生效，则任意两块之间 $\mathrm{get\_action}$ 的输入分布与无 ScoreBT 运行时相同（策略仅额外看到 $\le 4$ 个黑板/节点 token，不改变观测与动作分布的支撑）；反应延迟 $\le T_a$ 块 $+1$ tick。代价：块内 $T_a$ 窗口的迟钝由 ChunkGuard 包络兜底（U55 遗产）。∎（设计论证；实验 4 消融验证）
+**I568 InferenceServing 推理服务工程**
+- 动机：N 端口必答（S4）；延迟波动会被公示（§6）。
+- 差异：把「部署形态」当作显式创新项：共享后端+并发调度+每端口状态隔离+延迟感知降级（VLA 超时→上一块延续的限速缓冲动作，保证动作良构）。
+- 可行性：标准服务工程；msgpack/websockets 依 requirements.txt。
+- 资源：按 N 台机器人预留 GPU（每份模型 ~几 GB–十几 GB，共享后端更省）。
+- 步骤：①run_server/run_client 全链路演练（官方工作流）；②N=3 并发压测（延迟 p99、状态隔离测试）；③超时降级演练。
+- 风险：共享后端互相阻塞（→异步队列+背压）；降级动作被判异常（→降级动作也过 I567 平滑并保持块形良构）。
 
-**命题 59（三响应的期望收益，决策论证）**：设干预到达为速率 $\lambda$ 的过程、单次干预若被无视的期望浪费 $W_0$（已做工作×被撤销比例）、误报率 $\alpha$、误检率 $\beta$、单次 yield 成本 $\tau_y$、resume 节省 $S_r\approx$ 被撤销步骤的重复成本。响应策略优于盲目当且仅当 $\lambda[(1-\alpha)S_r+\beta W_0] > \alpha\tau_y$；所有参数由回放集实测（实验 3），不假设取值。与命题 54 同类：经验支持的决策论证而非定理。∎
+### 4. 形式化定义（U56 定义 187–195；继承 U55 171–186 等编号序列，继承内容按「修剪清单」冻结）
 
-**命题 60（BT 条件注入的延迟界）**：黑板 token 以 append-only 共享前缀注入（SharedKV-BT 路线，arXiv 2610.07327），每 tick 新增 token 数 $\le 4$ 且历史前缀 KV 可复用，故热路径增量与 U56 相同量级（毫秒级），p95 预算不因 I571/I572 改变（I572 监控异步、每 $N$ 块）。∎
+**定义 187（五轴对齐增强算子族）**：轴集 $\mathcal A=\{pos,dist,bg,novel,human\}$（按官方五类泛化场景命名，以 S6 人工核读为准，命名不同则一一映射）。算子 $g_a(\cdot;\theta_a)$ 作用于一条 episode（视觉+动作标签+状态）：$g_{pos}$ 对物体/目标位姿做工作空间有效 SE(3) 抖动；$g_{dist}$ 注入无碰撞干扰物；$g_{bg}$ 替换背景/纹理/光照；$g_{novel}$ 做物体形状族插值/重组生成未见实例；$g_{human}$ 回放剧本化人手扰动（观测遮挡+本体扰动+标签保持的停顿）。训练混合分布
+$$\pi_t(a)\propto(\hat\Delta_a(t)+\epsilon)^{\kappa},$$
+其中 $\hat\Delta_a(t)$ 为覆盖带机（定义 192）给出的轴级成功率缺口，$\kappa\ge0$ 为集中系数（$\kappa=0$ 退化为均匀）。
 
-### 五、算法伪代码
+**定义 188（指令-状态残差与接触四态）**：以上一拍命令与本拍状态定义残差
+$$e^{arm}_t = a^{cmd}_{t-1} - s^{arm}_t\in\mathbb R^{7}\text{（或 EE 空间 }\mathbb R^{6}\text{）},\qquad e^{grip}_t = a^{grip}_{t-1} - s^{grip}_t\in\mathbb R.$$
+接触四态 $q_t\in\mathcal Q=\{\text{open},\text{stable},\text{slip},\text{blocked}\}$ 由判别器
+$$P_\phi\big(q_t\mid \mathrm{stat}(e^{arm}_{t-L:t}),\ \mathrm{stat}(e^{grip}_{t-L:t}),\ s^{grip}_{t-L:t},\ v^{arm}_{t-L:t},\ \text{wrist-cam 特征}\big)$$
+给出。自标注规则：commanded close 且开度收满但 wrist-cam 显示目标仍在原位→empty（记 open 类）；运输段开度停驻于 $w\in[w_{min},w_{max}]$ 且 $\|e^{arm}\|$ 小→stable；运输段开度回张 $>\delta$ 或周期振荡→slip；命令持续但 $\|e^{arm}\|$ 持续大且开度不变→blocked。若 P0 核查发现 state 键含电流/力矩，则 $e^{arm}$ 直接升级为力矩残差 $\tau^{meas}-\hat\tau^{model}$，本定义不变。
+
+**定义 189（动作块内风险塑形）**：块 $c=(a_0,\dots,a_{T_a-1})$ 出块时由风险预测器 $\hat\rho=\Pr(\exists k< T_a:\ q_{t+k}\ne\text{open 前状态恶化})$ 决定块尾 $k_{sh}\in\{0,\dots,T_a-1\}$ 步替换为塑形模板：降速插值 / 原位保持 / 微退到上拍位姿。期望收益：设块内中途状态恶化概率 $\rho$，恶化后盲目执行损失 $\Delta S$（丢失的步骤分+进度），塑形代价 $c_{hold}$（节奏损失），塑形后经重抓挽回概率 $p_r$，则
+$$\mathbb E[\text{shaped}]-\mathbb E[\text{blind}]=\rho\,(p_r\,\Delta S-c_{hold})\ \ge 0\iff p_r\Delta S\ge c_{hold}.$$
+由 C3（部分进展计分）与 $c_{hold}$ 仅为一小段节奏损失，该条件在插拔/易滑任务上成立；在低风险任务上 $\rho\approx0$，塑形自动退化为盲执行。
+
+**定义 190（干扰韧性状态机）**：状态集 $\{$EXEC, FREEZE, ASSESS, REPLAN, RESUME, FAILSAFE$\}$。触发证据
+$$e^{hum}_t=\big[\text{人手/人形进 ROI}\big]\vee\big[\|e^{arm}_t\|>\tau_{int}\text{ 持续 }m\text{ 帧}\big]\vee\big[\text{目标实体位移}>\epsilon_{disp}\big].$$
+EXEC→(e^hum)→FREEZE（零速保持+限速）；FREEZE→ASSESS（腕/头相机重定位目标与手爪状态）；ASSESS→REPLAN（目标丢失/抓握失效，触发重抓子策略）或 →RESUME（场景一致性 $\|T_{obj}^{new}-T_{obj}^{old}\|\le\epsilon_{scene}$）；REPLAN→RESUME→EXEC；总冻结时长超预算 $B_{freeze}$ 或恢复失败→FAILSAFE（安全收势，保留已得步骤分）。误冻结控制：触发需持续 m 帧 + 每 episode 冻结预算 $B_{freeze}$。
+
+**定义 191（关节级柔顺限速）**：出侧后处理
+$$\tilde a_t=\mathrm{clip}\big(\mathrm{smooth}(a_t),\ a_{t-1}\pm\delta_{max}\big),$$
+平滑窗与 $\delta_{max}$ 按 joint/ee 分别整定；无学习成分、无证书。作用：降低有效刚度（外力下让位）、保护硬件、降低 §6 动作统计异常风险。
+
+**定义 192（失败即数据与覆盖带机）**：单元矩阵 $\hat R\in[0,1]^{32\times5}$，每单元维护成功/失败计数与 Wilson 下界 $L_{n}^{(t,a)}$（顺序更新，继承 U54 顺序统计思想）。轴缺口 $\hat\Delta_a=\frac1{32}\sum_{t}(1-L_n^{(t,a)})$。采样分配按定义 187。失败片段自动标注（定义 188 规则 + wrist-cam 复核）后：其（物体、抓取位姿、扰动类型）三元组回灌为 $g_a$ 的新参数 $\theta_a$，并生成下一轮采集任务单。
+
+**定义 193（增强保真度审计）**：对每个算子 $g_a$，在冻结数据预算上做「含/不含」A/B（顺序早停，Type-I ≤ α），以真实代理评测（自建台或官方 Runs 回放轴）为准；$g_a$ 保留当且仅当其目标轴弱单元改善且其他单元不降超过容忍 $\tau_{nt}$。这是对 U54 $\Delta\mu^{sim}$ 机制的竞赛化替代：用受控 A/B 代替仿真裕度修正。
+
+**定义 194（分层采样优势）**：设各轴单元的边际收益 $u_a(d)$ 对数据量 $d$ 单调递减且凹，总期望分为 $\sum_a u_a(d_a)$（可加近似）。预算约束下最优分配满足 $u_a'(d_a)=\lambda$；线性化 $u_a(d)\approx u_a(0)+u_a'(0)d$ 且 $u_a'(0)\propto\hat\Delta_a$ 时，最优解为缺口比例分配 $\hat\Delta_a$-proportional；均匀分配仅在 $\hat\Delta_a$ 无离散度时最优。故只要各轴缺口存在差异（S7 与 B2 的推断成立），轴均衡分配严格优于均匀。证：拉格朗日/KKT。□
+
+**定义 195（接触条件化 VLA）**：把 $z^f_t=\mathrm{MLP}(\mathrm{stat}(e^{arm}_{t-L:t}),\mathrm{stat}(e^{grip}_{t-L:t}),\hat q_t)$ 作为附加观测 token 拼入 VLA 输入序列；`observation.language` 保持原样入流。消融协议：基线（无 token） vs +token，在插拔组 vs 摆放组分别报告。
+
+### 5. 算法伪代码
 
 ```python
-# ---------- I571: 评分卡 -> ScoreBT 编译器 ----------
-def compile_scorebt(card):                     # card = tasks_v2/*/info.json
-    root = Seq([Selector([
-              Seq([Cond3V(phi) for phi in step.pre] + [Act(step.skill, T_a)] + 
-                  [Cond3V(phi) for phi in step.post]),
-              recovery_subtree(step, library=[retry_with_new_anchor, reobserve,
-                                              I564_reposition, brace, retake]),   # I564 归宿
-              hold_and_reobserve(timeout=Timeout(step))                            # 末位安全保持
-           ]) for step in card.steps])
-    root = Par(m=1, n=2, children=[root, social_monitor()])                       # I572 分支
-    return root
+# ── U56-A 运行时：PolicyService 内的 get_action / reset（单端口视角）──
+class RFAIRP:
+    def __init__(self, vla_ckpt, shape_cfg):
+        self.vla = load_vla(vla_ckpt)            # 微调型 VLA/ACT/DP 皆可
+        self.phi = load_contact_classifier()      # 定义188 四态判别器
+        self.risk = load_chunk_risk_predictor()   # 定义189
+        self.det  = load_hand_detector()          # 人手/人形 ROI
+        self.reset()
 
-class Cond3V:                                    # 三值条件：unknown -> 黑板重验标记
-    def tick(self, bb):
-        v = self.verifier(bb.pose, bb.obs)       # pass / fail / unknown
-        if v == 'unknown': bb.mark_revalidate(self.phi)
-        return {'pass': SUC, 'fail': FAIL, 'unknown': FAIL}[v]
+    def reset(self):                              # 每 episode 一次（§1）
+        self.fsm, self.freeze_left = "EXEC", 0
+        self.B_freeze = shape_cfg["B_freeze"]
+        self.hist = RingBuffer(keys=self.declared_obs_keys, offsets=self.obs_delta_indices)
+        self.prev_cmd = None                      # 上拍命令（残差用）
 
-# ---------- U57 运行时 tick（替换 U56_PACT_WB_tick 的调度部分） ----------
-def U57_SBT_tick(obs, ctx):
-    x = ctx.adapter.map_obs(obs)
-    ctx.pose.update_chain_wb(x.lower_body, ctx.calib_wb)         # I562（G2 判定后）
-    if ctx.pose.base_drift(x): ctx.bb.inject_perturbation()
-    if ctx.tick_idx % ctx.N_monitor == 0:                        # I572: 异步、每 N 块
-        ctx.bb.submit_async(human_features(x.images))            # 不阻塞热路径
-    ctx.bb.tree_tick()                                           # BT re-tick（块尾生效）
-    if ctx.bb.yt in {undo, move, occlude, approach}:
-        act = ctx.soc_respond(ctx.bb)                            # yield / resume / retake
-        if act is not None: return ctx.adapter.to_action(act)    # 响应块（冻结/等待）
-    verdicts = ctx.bb.consume_revalidate()                       # PassCache 黑板化
-    opt = ctx.bb.active_option();  c = ctx.bb.cue_signal(opt)    # I561 线索信号
-    ex = ctx.bank.retrieve(x, opt.skill, c, k=2)
-    A = ctx.policy.generate_chunk(x, opt.skill, ctx.bb.node_tokens(), ctx.pose.residual(opt),
-                                  exemplar_tokens=ex, prev_tail=ctx.prev_tail, T_a=ctx.T_a)
-    A = ctx.guard.clip_envelope(A, x, opt)
-    A.pivot = ctx.pivot_policy(x, opt, verdicts)                 # I563 结论驱动（默认显式）
-    ctx.prev_tail, ctx.ledger.append(A, verdicts, c, ex, ctx.bb.node_path, ctx.bb.yt)  # CertV12-SBT
-    return ctx.adapter.to_action_dict(A, token=ctx.token, control_space=ctx.control_space)
+    def get_action(self, obs):
+        self.hist.push(obs)                       # 时间堆叠窗口（API 原生支持）
+        e_arm  = self.prev_cmd.arm - obs.state.arm if self.prev_cmd else 0   # 定义188
+        e_grip = self.prev_cmd.grip - obs.state.gripper if self.prev_cmd else 0
+        q = self.phi(e_arm, e_grip, obs)          # open/stable/slip/blocked
+        e_hum = (self.det(obs.images) or
+                 norm(e_arm) > tau_int_persistent(m) or
+                 object_displaced(self.hist, obs)) # 定义190
 
-# ---------- I573/I562/I563: 离线考古（本轮新增核心，全 CPU、零风险） ----------
-def offline_archaeology(dataset, n_eps=20):
-    rep = {}
-    eps = sample_episodes(dataset, n_eps, stratify='task')
-    # (1) lower_body 语义：假设 A 检验
-    rep['lb_waist_corr'] = corr(eps.state.lower_body[:, 12:15], eps.state.waist_state_joint)
-    rep['lb_legs_corr']  = corr(eps.state.lower_body[:, 0:12],  cat(eps.state.left_leg,
-                                                                   eps.state.right_leg))
-    # (2) 腰链 SE(3) 标定：T_base_torso(q_w) 直接回归，不猜 DH
-    rep['T_bt'] = fit_se3(eps.state.left_ee_pose_gripper_torso,
-                          eps.state.left_ee_pose_gripper_base, q_w=eps.state.waist_state_joint)
-    # (3) pivot 语义判定：滞后互相关 + 回归 -> H1/H2/H3/H0
-    cov = {h: covariates(eps, h) for h in ['H1_pelvis','H2_waist','H3_step','H0_none']}
-    rep['pivot_semantics'] = lagged_regression(eps.action.pivot, cov)       # R^2/滞后/方差比
-    rep['pivot_envelope']  = quantiles(eps.action.pivot, [0.5, 99.5]) + rate_dist(eps.action.pivot)
-    # (4) 反事实对可得性 + 变体覆盖 + 步级难度
-    rep['M'], rep['rho_pair'] = coverage_matrix(dataset), counterfactual_pairs(dataset)
-    rep['D'] = step_difficulty(eps, scoring_cards)
-    return rep                                               # -> G1 门材料；喂 I561/I562/I563
+        if self.fsm == "EXEC":
+            if e_hum and self.B_freeze > 0:
+                self.fsm, self.freeze_left = "FREEZE", max_freeze_steps
+            else:
+                z_f = force_token(e_arm, e_grip, q)                    # 定义195
+                chunk = self.vla.infer(self.hist.stacked(), obs.language, z_f)
+                rho = self.risk(chunk, q, e_arm)                        # 定义189
+                if rho > beta_sh:
+                    chunk = shape_tail(chunk, mode=risk_template(q))    # 块尾保守化
+                chunk = compliance_clip(chunk, delta_max)               # 定义191
+                self.prev_cmd = chunk.tail()
+                return chunk                                            # 整块返回（§3）
 
-# ---------- I572: 三响应 ----------
-def soc_respond(bb):
-    y = bb.yt
-    if y == 'approach':  return freeze_hold(grip_locked=True, safety='contact_preserving')
-    if y in {undo, occlude} and bb.any_sigma_drift(): return resume_revalidate(bb)   # 续
-    if y == 'move':      return retake_step(bb) or reanchor(bb)                      # 重
-    if y == 'withdraw':  bb.yt = 'none'; return None                                 # 恢复执行
-    if bb.yield_spent > Y_MAX: return None                   # 预算兜底 -> 盲目模式
+        elif self.fsm == "FREEZE":
+            self.B_freeze -= 1
+            if still_disturbed():
+                return hold_chunk(compliance=True)                      # 零速保持
+            self.fsm = "ASSESS"
+
+        elif self.fsm == "ASSESS":
+            T_obj = self.relocate(obs)                                  # 重定位目标
+            if T_obj is None or q in ("slip", "open"):
+                self.fsm = "REPLAN"
+            elif scene_consistent(T_obj):
+                self.fsm = "RESUME"
+            elif self.B_freeze <= 0:
+                self.fsm = "FAILSAFE"
+
+        elif self.fsm == "REPLAN":
+            self.fsm = "RESUME" if self.re_grasp(obs, T_obj) else "FAILSAFE"
+
+        elif self.fsm == "RESUME":
+            self.fsm = "EXEC"
+            return self.resume_chunk(obs, T_obj)                        # 续段，重入 EXEC
+
+        elif self.fsm == "FAILSAFE":
+            return safe_park_chunk()                                    # 收势，保住已得步骤分
+
+        self.ledger.append(dict(task=self.task_id, q=q, e_hum=e_hum,
+                                fsm=self.fsm, axis=self.axis))          # 定义192 证据
+
+# ── U56-B 数据引擎（离线循环）──
+def U56_data_engine(matrix, ops, ckpt, budget):
+    while budget.left():
+        a = sample_axis(matrix, kappa)              # 定义187/192：缺口比例分配
+        jobs = propose_collection(a, ops[a].theta, hard_case_seeds)
+        episodes = collect_local_arena(jobs) + replay_official_runs(axis=a)
+        labeled = auto_label(episodes, phi=self.phi, vis_check=True)   # 定义188
+        ckpt = finetune(ckpt, labeled, mixture=axis_balanced(matrix))  # 定义187
+        for g in ops:
+            g.theta = update_from_failures(g.theta, labeled.failures)  # 定义192
+            g.keep = ab_audit(g, ckpt, early_stop=True)                # 定义193
+        matrix.update(eval_suite(ckpt, cells=32*5, holdout=True))      # Wilson 下界
+    return ckpt, ops, matrix
+
+# ── U56-C 部署：N 端口共享后端（I568）──
+# for p in range(N): spawn(listener(8765+p) -> session_isolated_dispatch(backend))
+# backend: 异步队列 + 背压 + 每端口独立 RingBuffer/reset 状态
+# watchdog: VLA 超时 → 返回上一块的限速延续块（过 compliance_clip，保证动作良构）
 ```
 
-### 六、复杂度与运行时预算
+### 6. 复杂度与资源
 
-| 模块 | 开销 | 说明 |
+| 项 | 复杂度/开销 | 说明 |
 |---|---|---|
-| BT tick（活跃路径） | O(路径长)，微秒级 | 每块边界一次；谓词评估沿用 U55 预算 |
-| 黑板读写 | O(1) | 内存 KV；节点 token ≤4 |
-| SocialYield 监控 | 每 N=5 块一次、异步 | 小模型/CPU 可行；不进 get_action 热路径 |
-| 离线考古（I573） | 一次性，CPU 数时 | 20 eps/任务抽样 + /rows 分页 |
-| CertV12-SBT | 每块 +2 字段（node_path, y_t） | 异步落盘 |
-| 信号注入（SharedKV 式） | 每 tick ≤4 新 token | 前缀 KV 复用 |
+| 残差与四态判别 | O(维数)+GRU 前向，<1ms/次 get_action | 纯 CPU；无新观测依赖 |
+| 块内塑形/柔顺限速 | O(T_a)，<0.1ms | 出侧后处理 |
+| FSM | O(1) | 状态数 6 |
+| VLA 推理 | 主导项（模型而定） | 服务工程见 I568；T_a 与延迟稳定权衡 |
+| 数据引擎 | 离线；微调 1–2 张推理级 GPU/轮 | 增强管线 CPU 集群 |
+| 标注 | 自动为主，人工抽检 | 定义 188 自标注规则 |
 
-### 七、实验设计（离线优先，真机调试其次，计分最后）
+### 7. 实验设计
 
-1. **离线考古报告（I573，本轮第一优先）**：lower_body 对齐相关矩阵、$T^{base}_{torso}(q_w)$ 拟合残差、pivot 语义判定表（R²/滞后/方差比 + H0–H3 置信排序）、数据分布包络（δ_max/δ̇_max 初值）、覆盖矩阵 $M$、$\rho_{pair}$、步级难度谱 $D_\kappa$。产出直接喂 I561 权重、I562 运行时配置、I563 G3 门材料。
-2. **ScoreBT 编译与性质测试**：32 张卡全部编译成功；性质测试（每步可达、恢复子树完备、预算耗尽→安全保持）；golden replay 上步完成率与账本归因正确性。
-3. **三响应离线对比**：干预回放集（undo/move/occlude/approach）×{盲目, 冻结, SocialYield}，指标：步骤分挽回率、浪费动作数、误 yield 率、分类器 P/R 与命题 59 参数实测。阈值校准注意不对称性：**PassCache 假阳=一次重验（便宜）→ 假阳优先；SocialYield 假阳=白等（贵）→ 独立校准**。
-4. **块尾反应性消融**：{块内打断, 块尾打断} × 干预率，验证命题 58 的迟钝窗口代价。
-5. **延迟回归**：异步监控 + 节点 token 注入后 p95/p50 与 U56 基线持平（命题 60）。
-6. **门控运行**：RoadGate v2 执行；每门产出量化判据与 kill 记录进 CertV12-SBT。
+- **E0（P0）接口与语义核查**：跑通官方 run_server/run_client 全链路；核查 `state.*_arm` 是否含电流/力矩（决定 I562 是「升级」还是「维持代理」）；核查 head_stereo ↔ cam_*_high 相机映射（C5）。产出：对齐报告。
+- **E1 基线矩阵**：32 任务数据微调基线，在自建 32×5 抽样评测上测出轴缺口向量 $\hat\Delta_a$。假设：novel/human 轴显著弱于 pos/bg 轴（差距 ≥15 个百分点），插拔类任务成功率最低——若 S7「<30%」属实，该分布是主因候选。
+- **E2 残差代理判别器**：真机日志自标注 + 人工抽检。假设：力矩可得时 slip/blocked F1 ≥0.85；纯位置残差代理 F1 ≥0.70；wrist-cam 复核再 +0.05。
+- **E3 块内塑形开/关对照**：同 ckpt 各 100 episodes。假设：步骤分 +≥5%、成功率 +≥3pp、节奏损失 <8%。
+- **E4 人为干扰 FSM**：推臂/挡视线/抽物 × 30 episodes。假设：检出延迟 <0.5s、误冻结率 <5%、恢复成功率 ≥60%、FAILSAFE 保底步骤分 >0。
+- **E5 五轴增强消融**：uniform vs 轴均衡（定义 187/194），同数据量。假设：最弱轴 +≥8pp，其他轴回退 ≤2pp；保真度审计剔除 ≥1 个负迁移算子。
+- **E6 接触 token**：定义 195 消融。假设：插拔组 +≥4pp，摆放组不降。
+- **E7 端到端提测**：官方评测（成功率+步骤分，实时榜单）。假设：相对纯基线平均成功率相对提升 ≥10%（如 28%→31%+），步骤分因部分进展回收显著提升；若首轮回测未达标，按 E1 矩阵回灌定位弱单元。
 
-### 八、门控路线图 RoadGate v2（相对 U56 的增量加粗）
-
-| 周 | 门 | 增量内容 | 通过判据 | kill |
-|---|---|---|---|---|
-| W1 | **G0** | （新增）**V1Mine 元数据勘探**（/rows 字段、变体与 32000 vs 33276 差值）；其余同 U56（接口复现/合规/数据管线/lower_body 离线解析/backbone 启动） | 勘探报告产出；example_env 全绿 | 接口无法复现 → 只保 baseline |
-| W2 | **G1** | **（新增）离线考古报告评审**（语义判定表+腰链标定+步级难度）；MVS 冻结不变 | 报告结论明确（H 假设族或包络可用） | 报告无结论 → I563 全部回归真机探针（缩减协议） |
-| W3 | **G2** | **（新增）ScoreBT v0 编译验收**（32/32 + 性质测试）；PivotProbe 真机确认（若考古结论模糊才执行）；其余同 U56（全任务树/PoseLedger/SkillBank v0/延迟预算） | 编译与性质测试全绿；p95 合规 | 编译无法收敛 → 回退 U56 树结构（I551/I554 原案） |
-| W4 | **G3** | **（新增）三响应离线验收**（实验 3：挽回率为正且误 yield 可控）；消融实验 3/4/5 同 U56 | SocialYield ≥ 盲目基线（挽回率−浪费成本>0） | 无收益 → SocialYield 关闭（回退=盲目模式），其余照常 |
-| W5 | **G4** | 真机调试：扰动压力测试 + **yield 灰度** + WB 灰度判定；SimPolish go/no-go | 灰度无不稳事件 | 真机不可用 → 结论带不确定度标注 |
-| W6 | **G5** | 提交冻结：N 端口、CertV12-SBT 全量、§6 指标 | run_client N 端口全绿 | — |
-| W7–8 | 迭代 | 最差 5 任务迭代（步级难度谱 $D_\kappa$ 指导优先级） | 步骤分单调改进 | 任何回退 → ladder L0–L4 逐级 |
-
-资源预算不变项：主干训练数十 GPU·天、PhaseMine/检索器数 GPU·天；本轮新增全部为 CPU 级（考古+编译+性质测试），**本轮零新增算力需求**。
-
-### 九、风险登记 R571–R575（继承 U56 R551–R558）
+### 8. 风险登记（R581–R593；U55 R556–R580 随证书线冻结）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R571 评分卡→BT 编译错误/过度刚性 | 步骤漏检/恢复失效 | 中 | 性质测试+golden replay+人工抽查 3 任务；块内策略自主保留；kill=回退 U56 树结构 |
-| R572 误 yield 浪费时间（限时不明，I-1） | 步骤分/超时 | 中 | $Y_{max}$ 预算+独立校准（假阳代价高）+全局开关 |
-| R573 人检测模型延迟/显存尖峰 | §6 延迟信誉 | 中 | 异步+每 N 块+小模型；不进热路径 |
-| R574 干预分类错误→错误响应 | 恶化而非挽回 | 中 | 成本敏感响应表；退路=continue；回放集 P/R 先行 |
-| R575 数据集无变体字段→ρ_pair≈0 | I561 反事实对全靠增强 | 中 | 诚实记录；增强构造（U56 方案）照常执行；I561 不被阻塞 |
+| R581 state 键无电流且位置残差不敏感 | I562 失效 | 中 | wrist-cam 视觉复核兜底；EE 残差；夹爪残差独立可用 |
+| R582 相机映射不清（C5） | 训练/评测分布错位 | 高 | E0 P0 核查；对齐适配层 + 颜色标定校验 |
+| R583 增强负迁移 | 白烧预算 | 中 | 定义 193 顺序早停审计 |
+| R584 误冻结扣步骤分 | 步骤分回退 | 中 | m 帧持续 + B_freeze 预算 + 回归测试 |
+| R585 塑形过保守 | 节奏慢扣分 | 中 | 只塑形块尾 k 步；rho 阈值自校准 |
+| R586 共享后端阻塞/状态串扰 | 评测异常/失信 | 中 | 异步队列+背压；每端口隔离会话；E0 演练 |
+| R587 延迟抖动被 §6 公示 | 可信度扣分 | 中 | T_a 扫描；watchdog+限速降级块 |
+| R588 官方 Runs 视频不可得 | I564 缺料 | 中 | 以本地评测台为主，官方仅校准 |
+| R589 规则细节与假设不符（五轴命名/步骤分公式） | 策略错轴 | 中 | S6 人工核读后重映射（定义 187 可无损换名） |
+| R590 VLA 超时/崩溃 | 单集归零 | 低 | watchdog 降级块；FAILSAFE |
+| R591 过拟合本地评测台 | 榜单不涨 | 中 | 留出轴随机化；官方回放校准 |
+| R592 干扰动作触发赛会安全判罚 | 取消成绩 | 低 | I567 限速+零反作用行为（只让不让打） |
+| R593 榜单「<30%」为误传 | 预期校准偏差 | 低 | 以 E1 本地矩阵为准，不赌榜单数 |
 
-**风险累计链**：U47→…→U55（R550 位姿假确定仍为最大单点风险）→ U56（R551–R558）→ **U57（R571–R575 为增量；I562/I563 的离线前移把 R551/R552 的概率显著压低——语义判定从「真机盲探」变为「数据先行+真机确认」）**。
+**最大风险**：**力觉代理的信号可得性（R581+R582 联合）**——整条「力控」线建立在「位置残差/夹爪残差确实携带接触信息」之上；若 G1 内环跟踪器对接触做了强补偿、或 state 语义与预期不符，I562/I563 退化为纯视觉方案，本轮最大差异化随之蒸发。缓解：E0/E2 前置为 P0；视觉兜底路径（wrist-cam 接触特征 + 物体位姿一致性）在架构上常开，保证「力锚不在，引擎仍转」。
 
-**与最相关工作的差异定位（本轮新增）**：
-- **vs CABTO（2603.16809）/ BTGenBot-2**：它们解决 BT 的生成/接地面（LLM 产 BT、补 grounding 模型）；U57 的 BT 由官方评分卡**确定性编译**，grounding 用学习式三值谓词（U55/U56 遗产），结构可审计且与步骤分同构——BT 不是被发明的，是从计分规则里编译出来的。
-- **vs SharedKV-BT（2610.07327）**：它服务 LLM agent 的决策评分；U57 借其共享前缀 KV 机制把 BT 节点路径注入真机 VLA 的策略条件，是机制复用而非任务复用。
-- **vs CAPE-VLA（2612.21666）/ 扰动增广路线**：训练侧鲁棒化与部署侧响应策略正交可叠加；U57 专注部署侧，且针对「人」这一特定扰动源而非一般扰动。
-- **vs Test-Time Steering（2612.23627）**：进度排序模型是候选动作级的验证器；U57 的三值谓词是步骤级验证器，粒度不同，可组合（进度模型列为谓词替代实现，进雷达）。
-- **vs HRI 中断/让步文献**：U57 把「让步」与**步骤分可恢复结构**（三值 verdict + 黑板 + 恢复子树）绑定，「续（resume-from-state）」由 PassCache 签名定位受影响谓词——这是 HRI 行为与评分结构的新组合，文献零命中。
+### 9. 修剪与继承表（U47→U56）
 
-**一句话押注**：押注「**ScoreBT 统一运行时 + SocialYield 三响应 + 离线考古先行**」——本轮新增全部是 CPU 级、零计分风险、互为前提的整合：行为树把已有资产接入标准反应式语义（近乎零下行），离线考古把 I562/I563 两个「必须探测的未知」变成数据可答的题，SocialYield 则是唯一主动经营「人为干扰」泛化场景的创新面，三者共用黑板与三值判定，边际成本最低、组合差异化最大。
+| U 系列 | 处置 | U56 去向 |
+|---|---|---|
+| U47 活体地图/缺口侦察 | 保留（降维） | I564 覆盖带机 |
+| U48 金融定价/预算分配 | 保留（降维） | 定义 187 采样分布 |
+| U49 三层验证 | 冻结 | — |
+| U50 场景图迁移界 | 冻结 | — |
+| U51 流式证书 | 冻结 | — |
+| U52 安全契约/CBF/事务 | 保留（降维） | I566 块内塑形；I567 限速 |
+| U53 开放集检测/屏蔽恢复 | 保留（降维） | I562 残差判别；I565 FSM |
+| U54 真机认证/顺序统计/Δμ^sim | 部分保留 | Wilson 下界入 I564；A/B 保真度审计替代 Δμ^sim |
+| U55 联邦/手眼互验/分布式 CBF/账本 | 冻结 | —（竞赛无机队场景） |
+
+### 10. 一句话押注
+
+最值得押注的创新点：**「指令-状态残差力觉代理 + 动作块内风险塑形」（I562+I566）**——它是唯一同时满足「零新硬件、完全 API 合法、不重训大模型、直接兑换成功率与步骤分、并为数据引擎持续生产接触困难样本」五项约束的切入点；其余创新点都建立在它的证据之上。
 <!-- ARTIFACT:END -->
+
