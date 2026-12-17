@@ -3,444 +3,403 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U51（灵感词：在线学习 / 专利布局 / 热管理）
+# 想法区 · U53（灵感词：创新点 / 中间件）
 
-> 灵感驱动研究循环 · 第 2 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U50
+> 灵感驱动研究循环 · 第 1 轮（2026-12-16）· 模拟人类研究者思考过程 · 承接 U52
 >
-> **直觉驱动**：U50 用场景图把 FM 与 SLAM「焊」成整体，引入迁移上界 R_t^UB 替代方差相加，解决了 U49「独立噪声相加」的方法论错误。但它自己指出的最大死穴——**共同坐标系的共模失效**——揭示了三个更深的结构性缺口，正好由本轮三个灵感词给出修正路径：
+> **直觉驱动**：U52 用「验证—提交—回滚事务 + FDI + 虚拟传感器/执行器 + 热约束控制分配 + CBF 安全滤波」把 UniBot-V1 的静态降级升级为受控主动容错，但它自己指出的最大死穴是——**中间件自身成为新的共模单点故障**。把感知、验证、诊断、分配、fail-safe 全部汇聚到同一信任基，一旦实现缺陷、模型失配或被攻破，就可能同时穿透所有故障域。更隐蔽的是：U52 把「离线形式验证的保守机制」与「仍在线学习、尚未验证的新能力」混在同一信任等级，既没有度量「创新有多新」，也没有保证「把所有创新拿掉后仍然安全」。
 >
-> 1. **在线学习 → 证书的流式进化**：U50 的 MLOOP 是离线批量的（夜间重拟合 GP、重算 d_ST、重蒸馏）。分布漂移在两次挖矿之间不被感知，锚点通道只能事后检出共模错误。**在线学习**让场景图嵌入、迁移散度、风险上界、蒸馏策略在每个部署周期增量更新：在线 WL 核维护 MMD² 的随机估计，在线稀疏 GP 给出带置信区间的 R_t^UB(t)，在线 DAgger 从流式回放池蒸馏。证书从「静态快照」变成「带衰减的流式文档」——每个格子的 CertV7 带时间戳、置信带、热力学有效期。
-> 2. **专利布局 → 可验证声明注册表**：U50 的证书市场有数据定价、期权版税、保费佣金，却缺一个**知识产权层**——迁移上界、场景一致性判定、新颖性否决、锚点通道协议，每一个都是可申请专利的「技术方案」。把它们显式建模为 **Claim（声明）**：每个声明含（形式化陈述、有效性假设、证明义务、热力学成本、许可条款）。部署时不仅验证数值，还验证「声明链」完整性；竞争对手复制证书结构即构成侵权，数据市场结算时自动包含声明许可费。这把「信任但验证」升级为「声明、证明、许可」。
-> 3. **热管理 → 热力学感知的安全预算**：U50 忽略了计算的物理代价：场景图语义头（~3W）、WL 核 MMD（~5W）、稀疏 GP 推理（~2W）、锚点通道独立测量（机械臂运动 ~10W）。UniBot-V1 的散热上限 ~25W 持续 / 40W 峰值。**热管理**引入**热力学安全预算** Θ_th：每个格子的证书验证必须在热力学预算内完成；若热余量 < 必需检查（场景一致性 + 迁移上界 + 锚点）的热成本，证书直接冻结——**热节流成为证书过期的新触发器**。更关键：热感知调度让「每焦耳安全增益最大化」成为路由目标，主动迁移采样只在热富裕时段触发。
+> 本轮三个缺口正好由两个灵感词给出修正路径：
 >
-> 三者合力封堵 U50 共模失效的三个侧翼：
-> - **在线学习**缩短「漂移→感知→修正」回路从「天级」到「周期级」，让 d_ST 与 R_t^UB 随分布跟踪，而非周期性回望；
-> - **声明注册表**把「上界有效性依赖迁移界假设」显式化为可审计的声明链，任何假设失效（如 λ* 代理失效、核选择偏移）自动使依赖声明失效，证书级联过期；
-> - **热力学预算**强制稀疏化验证：不能全格子全检查，必须按「安全增益/焦耳」排序。这反而倒逼出**最小验证集**——共模失效最易被最少、最关键的检查捕获（锚点通道优先级最高，热成本最高但安全增益/焦耳也最高）。
+> 1. **创新点 → 把每一项能力增强做成可隔离、可度量、可撤销的「能力增量」**：U47–U52 每一项创新（迁移上界、声明链、热预算、多模态融合、阻抗锚点、主动 FTC、CBF）本质上都是相对某个安全基线的**创新点 ι**。把 ι 显式建模为 `(Δ_stmt, assumptions, domain, evidence, novelty, authority, blast_radius)`：新增能力必须是相对基线的可形式化增量；越新颖（ν 越大）越要偿还**新颖度债务**——同样的运行时权威需要更多独立证据。运行时权威沿**权威阶梯** A0→A4 逐级挣得、随时可降级/撤销，并强制**基线回退不变式**：剥离全部创新点后系统必回到离线验证过的安全基线 B₀，只损失能力、不损失安全性。这把「创新」从默认可信的代码，变成「先证明、再授权、可追责」的一等公民。
+> 2. **中间件 → 从单体中间件到「机制—策略分离」的联邦安全中间件**：机制内核 𝒦 极小（无在线学习、静态内存、可形式验证），只负责身份/能力令牌验证、权威阶梯判定、默认拒绝门控、确定性调度/截止期 watchdog 与 B₀ 回退；具体验证/诊断/分配/滤波策略放在多个**独立供应商、独立实现、独立运行时的策略模块** {ℳ_j} 中，它们只能提交候选动作与证书、无直接执行权；**联邦仲裁器**按设计多样性加权表决：同构副本之间的一致不算独立票，独立配额不足、超时或约束交集为空时直接回退 B₀。多样性成为解锁高权威的必要条件，而不是可选的加分项。
 >
-> 飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → **流式场景图更新** → **在线迁移上界刷新** → **声明链完整性校验** → **热力学预算分配** → 危险集收缩、可部署域扩大 → SLAM 守版本 → **流式证书 v7** → HRC 授权 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；**U51 把证书做成「带声明链、带热力学有效期、可在线进化的流式法律文档」**——从「单一坐标系下的可迁移风险上界」走向「可审计、可许可、热力学有界的持续信任流」。
+> 两者合力封堵 U52 的三个侧翼：
+> - **单一信任基** → 机制内核极小且可形式验证，策略故障被限制在模块边界内，任何单模块/单创新失效最多移除它自己的 Δ，爆炸半径有界；
+> - **创新与基线混淆** → 新颖度债务 + 证据势能 + 权威阶梯，未证明的创新拿不到 A3/A4，且基线永远作为不可移除的兜底；
+> - **同构冗余的虚假安全感** → 独立性加权联邦表决：同厂商/同代码/同电源域的模块 β→1，有效独立票数→1，无法形成高权威共识，只能跑基线；只有真正异构才能解锁创新授权。
 >
-> **问题归纳**（继承 U50 定义 120–125，U49 定义 114–119，U48 定义 114–119，U47 定义 108–113）:
-> 1. **批量延迟导致盲区**：U50 MLOOP 夜间跑批，分布漂移在两次挖矿间不被感知，共模错误在下一次重拟合前不可见。
-> 2. **理论上界无 IP 护城河**：迁移界、场景图一致性、新颖性否决、锚点通道均为可专利技术方案，U50 无声明注册机制，竞争对手可零成本复制证书结构。
-> 3. **热盲验证**：全格子全检查（场景图 + MMD + GP + 锚点）热成本超平台上限，实际部署会被热节流静默降级，导致关键检查（锚点）被挤掉。
-> 4. **声明隐式化**：U50 证书只报数值（d_ST、R_t^UB、c(G)），不报「这些数值成立依赖哪些假设」，假设失效时证书仍显示有效。
-> 5. **在线蒸馏缺失**：U50 蒸馏 v6 仍是离线 DAgger，无法利用部署流数据持续改进策略，策略滞后于分布。
+> 飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → 流式场景图更新 → 在线迁移上界刷新 → 声明链完整性校验 → 热力学预算分配 → **创新点注册与新颖度重估** → **证据账本更新与权威阶梯晋升/降级** → **组合兼容图联合认证** → **异构中间件联邦仲裁** → 基线回退保护 → SLAM 守版本 → **创新点契约证书 CertV9** → HRC 授权与归因结算 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；U51 流式声明证书；U52 容错安全契约中间件；**U53 把中间件从单一信任基拆成「可验证机制内核 + 可插拔创新点 + 异构联邦仲裁」，并把信任做成按新颖度折价、按证据授予、可撤销的预算**——从「诚实地、受控地降级并重构」走向「可隔离、可度量、可回滚、可追责且不依赖单点信任的创新运行时」。
+>
+> **问题归纳**（继承 U52 定义 137–147，U51 定义 126–132，U51-v2 定义 133–136 等）:
+> 1. **中间件单点故障**：U52 的 FT-SCM 汇聚感知/验证/诊断/分配/fail-safe，实现缺陷、模型失配或攻击可同时穿透全部故障域。
+> 2. **创新与基线共享信任**：离线验证的保守机制与在线学习的新能力处于同一信任等级，缺少「新颖度—证据—权威」映射，导致未证明创新被默认可信。
+> 3. **无基线回退不变式**：现有降级/冻结依赖阈值启发式，不保证「移除全部创新后仍存在已验证安全基线」，存在创新锁定（innovation lock-in）。
+> 4. **同构冗余的共模盲区**：U52 的 D_div/β 只用于冗余声明链，未覆盖中间件实现本身；同厂商/同代码副本的一致会伪装成独立验证。
+> 5. **创新组合无联合证书**：多个创新点同时激活时，域重叠与约束交互（如提速 + CBF 松绑、热预算 + 激进策略）未被认证；单点失效的爆炸半径与相互污染也无形式边界。
 >
 > **解法构想**:
-> - **I511 OnlineSceneGraphStream 流式场景图**：S_t: o_{1:t} ↦ G_t(φ)。增量 WL 子树核维护 ψ_t(G)；遗忘因子 γ∈(0,1) 让旧场景指数衰减。在线 MMD²：d̂_ST(t) = ‖μ_s(t) − μ_t(t)‖²_H，μ 为核均值嵌入的随机特征估计，O(d) 更新。
-> - **I512 ClaimRegistry 声明注册表**：每个证书组件 = Claim_i = (stmt_i, assumptions_i, proof_obligation_i, thermal_cost_i, license_terms_i)。注册表维护声明依赖图 DAG；部署时验证声明链完整性（所有前置声明有效 ∧ 假设未违反 ∧ 热力学预算充足）。
-> - **I513 ThermalCertificateBudget 热力学证书预算**：Θ_th(t) = Θ_max − ∫_0^t P_comp(τ)dτ − P_idle·t。每格验证成本 C_ver(φ) = Σ_{check∈Checks(φ)} thermal_cost(check)。仅当 C_ver(φ) ≤ Θ_th(t) × priority_weight(φ) 时允许验证；否则冻结格子。
-> - **I514 StreamingCertV7 流式证书 v7**：CertV7 = CertV6 ∧ claim_chain_valid ∧ thermal_headroom > 0 ∧ online_freshness(t) > θ_fresh。过期 = CertV6 过期 ∨ 声明链断裂 ∨ 热余量耗尽 ∨ 在线新鲜度过期。
-> - **I515 OnlineTransferDistill 在线迁移蒸馏**：回放池 B_t 带重要性权重 w(z)∝exp(−λ·d_ST(φ_z))；在线镜像下降更新策略 π_θ，目标：min_θ E_{z∼B_t}[w(z)·L(π_θ(z), teacher(z))] + β·KL(π_θ‖π_old)。策略随分布连续跟踪。
+> - **I531 BaselineInnovationSplit 基线—创新点分离**：安全基线 B₀ 为不含学习/未验证声明的极小安全栈；每个创新点 ι 显式携带 Δ_stmt、假设、适用域、证据账本、新颖度、权威等级与爆炸半径；强制可移除性。
+> - **I532 FederatedMiddlewareKernel 联邦机制内核**：机制内核 𝒦 只做授权、门控、调度、watchdog、账本哈希链与基线回退；策略放 {ℳ_j} 异构模块；仲裁器按独立性权重表决，分歧/无独立配额/超时 → B₀。
+> - **I533 NoveltyTrustBudget 新颖度信任预算**：τ_ι = 证据势能 / (1+λ_ν·ν_ι) × 新鲜度衰减；权威阶梯 a_ι = max{k: τ_ι ≥ η_k}；新颖度越高，达到同一权威所需证据越多。
+> - **I534 InnovationBlastRadius 创新点隔离与组合证书**：单创新失效最多移除其自身 Δ；域重叠的创新对必须持有联合证书才能同时激活，否则按兼容团（clique）取交集或降级。
+> - **I535 CertV9InnovationContract 创新点契约证书**：CertV9 = CertV8 ∧ 内核认证 ∧ 权威有效 ∧ 组合有效 ∧ 基线可回退；证书附带创新清单（激活的 ι、等级、Δ、新颖度、证据哈希、兼容团）与归因结算指纹。
 >
-> **形式化定义**（U51 定义 126–132，继承 U50 定义 120–125，U49 定义 114–119，U48 114–119，U47 108–113）
+> **形式化定义**（U53 定义 148–157，继承 U52 定义 137–147，U51 126–132，U51-v2 133–136，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
 >
-> **定义 126（流式场景图嵌入）**: 设随机傅里叶特征映射 φ_RF: G ↦ ℝ^d 近似 WL 核。源域核均值嵌入 μ_s(t) = (1−γ)μ_s(t−1) + γ·E_{G∼P_s(t)}[φ_RF(G)]，目标域 μ_t(t) 同理。在线场景迁移散度 d̂_ST(t) = ‖μ_s(t) − μ_t(t)‖²₂。场景图节点增量更新：O_t = (1−γ)O_{t−1} ⊕ ΔO_t（⊕ 为图合并，ΔO_t 为新观测节点）。
+> **定义 148（安全基线与创新点）**: 安全基线 B₀=(u_fs, 𝓤_{B₀}, 𝒦_gate, watchdog) 是不含在线学习与未验证声明的最小安全栈，满足基线不变式：x∈𝓢 ⇒ f(x,u)∈𝓢, ∀u∈𝓤_{B₀}（在最保守包络下）。创新点 ι=(id, Δ_ι, Ass_ι, Dom_ι, E_ι, ν_ι, a_ι, Carrier_ι)，其中 Δ_ι 为相对 B₀ 的可形式化能力增量（动作集扩张/约束松绑/性能提升），Ass_ι 为成立假设，Dom_ι⊆𝓢×𝓩 为认证适用域，E_ι 为证据账本，ν_ι∈[0,1] 为新颖度，a_ι 为权威等级，Carrier_ι 为承载它的策略模块集合。
 >
-> **定义 127（在线迁移风险上界）**: 对恢复头 h，引入时变联合最优风险代理 λ̂*(t) = min_{h∈H_t}(R̂_s(h) + R̂_t^unsup(h))，H_t 为在线维护的假设集（如随机森林增量更新）。在线上界 R_t^UB(t) = R̂_s(t) + d̂_ST(t) + λ̂*(t) + c_β·σ̂_R(t)，σ̂_R 为风险估计标准误（在线 Welford 算法），c_β 为置信系数。证书有效需 R_t^UB(t) < θ_rec。
+> **定义 149（新颖度度量与创新账本）**: 设先前技术/声明库为 𝓟（继承 U51 声明注册表与历史地图版本）。ν_ι = κ_class(ι) · max_{c∈𝓟}(1 − sim(Δ_ι,c)) ∈ [0,1]，其中 sim 为形式蕴含/语义图重叠度（被先前声明蕴含则 sim→1、ν→0；新机制类别 κ_class 更高）。创新账本 𝓘={(ι, owner, claim_ref, license, royalty, version)} 记录来源、声明引用与归因结算，防止自评与来源不明（新颖度需独立审计签署）。
 >
-> **定义 128（声明）**: Claim = (id, stmt, assumptions, proof_obligation, thermal_cost, license, expiry_policy)。其中：
-> - stmt: 形式化陈述（如 "R_t(h) ≤ R_s(h) + d_ST + λ*"）
-> - assumptions: 假设集合（如 "i.i.d. 目标域", "核特征映射 ψ 为特征映射", "λ* 代理一致"）
-> - proof_obligation: 证明义务（如 "需在线验证 d̂_ST 一致性", "需锚点通道校验"）
-> - thermal_cost: 热力学成本（焦耳）
-> - license: 许可条款（如 "GPL-v3 式传染", "FRAND", "专有"）
-> - expiry_policy: 过期策略（如 "assumption_violation → 即时失效", "thermal_exhaust → 冻结"）
-> 声明注册表 ℛ = {Claim_i}，维护依赖 DAG：Claim_i → Claim_j 表示 j 依赖 i 的 stmt 成立。
+> **定义 150（证据势能与新颖度债务）**: 证据账本 E_ι=(ℓ_proof, ℓ_shadow, ℓ_field, ℓ_dis, t_last)，各分量为下置信界（离线证明义务完成率、影子运行 Clopper–Pearson 下界、现场/回放下界、独立验证多样性）。信任预算（新颖度债务）:
+> τ_ι(t) = [w_p·ℓ_proof + w_s·ℓ_shadow + w_f·ℓ_field + w_d·ℓ_dis] / (1 + λ_ν·ν_ι) · exp(−λ_fr·(t − t_last(t))) ∈ [0,1]。
+> 新颖度越高，同一证据对应的预算越低；证据陈旧按 U51 新鲜度衰减；撤销 = 清零对应证据/新鲜度。
 >
-> **定义 129（声明链完整性）**: 对证书 Cert，其声明链 Chain(Cert) = {Claim_i ∈ ℛ : Claim_i.stmt 被 Cert 直接或间接引用}。链完整性：
-> ChainValid(Cert, t) ≜ ∀Claim ∈ Chain(Cert): Claim.assumptions ⊆ ValidAssumptions(t) ∧ Claim.proof_obligation ⊆ SatisfiedObligations(t) ∧ Claim.thermal_cost ≤ Θ_th(t).
-> 其中 ValidAssumptions(t) 为在线假设监测器判定仍成立的假设集，SatisfiedObligations(t) 为已完成的证明义务集。
+> **定义 151（权威阶梯与基线回退不变式）**: 阶梯 𝓐={A0,A1,A2,A3,A4} 与阈值 0=η₀<η₁<…<η₄≤1：A0 禁用/隔离；A1 影子（只预测不执行）；A2 建议（基线裁决）；A3 监督（仅在 Dom_ι 内、有界监督预算内扩张动作集）；A4 认证自主（Dom_ι 内完整增量）。a_ι(t)=max{k: τ_ι(t)≥η_k}。有效增量 Δ𝓤_ι(t) 仅在 a_ι≥A3 且 x_t∈Dom_ι 时非空（A3 取有界子集 Δ𝓤_ι^{A3}⊆Δ𝓤_ι^{A4}），否则为空。运行时可达动作集:
+> 𝓤^{adm}_{U53}(t) = 𝓤_{B₀} ∪ ⋃_{ι∈𝓘, a_ι(t)≥A3, x_t∈Dom_ι, Compat} Δ𝓤_ι(t)。
+> 基线回退不变式：∀t, 𝓤_{B₀}⊆𝓤^{adm}_{U53}(t)；若所有 ι 均未达 A3 或内核失去全部策略模块，则 𝓤^{adm}_{U53}(t)=𝓤_{B₀}。权限只能由内核依据签名证据元数据计算，策略模块不得自授权。
 >
-> **定义 130（热力学安全预算）**: 平台热容模型：C_th·dT/dt = P_comp(t) − (T−T_amb)/R_th。热余量 Θ_th(t) = max(0, T_throttle − T(t))·C_th。验证成本模型：C_ver(φ) = c_sg·|O_φ| + c_mmd·d + c_gp·|SV| + c_anchor·1{φ∈Anchors}。调度约束：Σ_{φ∈Active} C_ver(φ) ≤ Θ_th(t)。优先级权重 w_pri(φ) = ΔSafety(φ)/C_ver(φ)（安全增益/焦耳）。
+> **定义 152（机制—策略分离的联邦安全中间件）**: 𝓜_{II-FSM}=(𝒦, {ℳ_j}_{j=1}^M, 𝒜, ℬ, 𝓛)。机制内核 𝒦 极小白名单、无在线学习、静态内存、可形式验证（≤2k LoC），承担：身份/能力令牌验证、权威阶梯与可达动作集判定、默认拒绝门控、确定性调度与截止期看门狗、基线 B₀ 回退、账本哈希链。内核不变式：(K1) 无策略不变式——内核决策不依赖可训练权重；(K2) 单调授权——内核绝不超出预计算的 Δ𝓤_ι 证书扩张动作集，且创新动作仍需通过 B₀ 安全不变式/RCI 检查；(K3) 默认拒绝+时限——模块缺失/超时/未认证即无权限。异构策略模块 ℳ_j 独立供应商/实现/语言/运行时，承载 U52 策略与创新点，只输出候选动作与约束/证书。𝒜 为联邦仲裁器，ℬ 为基线执行器与硬件 watchdog，𝓛 为可验证哈希链账本。
 >
-> **定义 131（流式证书 v7——声明链 + 热力学 + 在线新鲜度）**:
-> CertV7(φ, t) = CertV6(φ) ∧ ChainValid(CertV6, t) ∧ Θ_th(t) > C_ver(φ) ∧ Freshness(t) > θ_fresh,
-> 其中 Freshness(t) = exp(−λ_fresh·(t − t_last_online_update))。过期 = CertV6 过期 ∨ ChainValid 失效 ∨ Θ_th ≤ C_ver ∨ Freshness ≤ θ_fresh。
+> **定义 153（独立性加权联邦表决与分歧回退）**: 模块 j 每拍返回 (𝓒_j, u_j, att_j)，继承 U52 定义 146 的共模耦合 β_jk（物理节点/代码库/供应商/电源域/验证器差异）。有效独立权重 w_j=(1/∑_k β_jk)/∑_l(1/∑_k β_lk)，独立票数 M_eff=(∑_j w_j)²/∑_j w_j²（同构副本 β→1 时 M_eff→1）。一致条件：存在独立加权配额 ∑_{j∈agree} w_j≥q_min（且 M_eff≥M_min）与非空约束交集，则取
+> u^{cons}(t) ∈ (⋂_{j∈J_ok(t)} 𝓒_j(t)) ∩ 𝓤^{adm}_{U53}(t)，
+> 选最接近请求且代价最小者。分歧/交集为空/超时（>Δ_c）→ 直接回退 u∈𝓤_{B₀} 并记账；持续分歧 > τ_dis 触发相关创新进入影子/证据重审；不以相关多数派覆盖基线。单文化中间件 M_eff≈1，永远无法解锁 A3/A4。
 >
-> **定义 132（在线迁移蒸馏目标）**: 回放池 B_t = {(z_i, w_i)}，w_i = exp(−λ_d·d̂_ST(φ_i)) / Σ_j exp(−λ_d·d̂_ST(φ_j))。策略 π_θ 通过在线镜像下降更新：
-> θ_{t+1} = argmin_θ { η_t·E_{z∼B_t}[w(z)·L(π_θ(z), π_teacher(z))] + D_ψ(θ, θ_t) },
-> 其中 D_ψ 为 Bregman 散度（如 KL），η_t 为时变步长。蒸馏损失引入迁移加权：目标域高散度样本权重更大，强制策略优先学会「域差大但可迁移」的区域。
+> **定义 154（创新点隔离、爆炸半径与组合兼容性）**: 对任意被移除子集 S⊂𝓘，隔离性要求运行时动作集精确按增量移除：
+> 𝓤^{adm}_{U53}(t; 𝓘∖S) = 𝓤_{B₀} ∪ ⋃_{ι∉S, active} Δ𝓤_ι(t)，
+> 且 ι 的失效/恶意输出不得修改其他 Δ 或内核授权。爆炸半径 BR(ι)⊆Dom_ι，移除 ι 造成的性能损失在 BR(ι) 内有界、在安全关键他者增量域上为空。组合兼容图 G_comp=(𝓘,E_comp)：(ι,κ)∈E_comp 当域重叠且增量交互；激活集 S 合法当且仅当
+> Compat(S) ⇔ ∀(ι,κ)∈E_comp∩C(S,2): JointCert(ι,κ) 有效。
+> 未认证组合必须被内核拆分为兼容团（按静态优先级/τ 排序），不允许「朴素并集」。
 >
-> **复杂度分析**: 流式场景图嵌入 O(d)/步（d≈256 随机特征维度）；在线 MMD² O(d)；在线稀疏 GP O(m²)（m≈50 诱导点）；声明链校验 O(|Chain|)≈O(10)；热力学预算 O(1)/格；在线蒸馏 O(|B_t|·|θ|) 每周期。整体新增计算在边缘推理预算内（~50ms/周期），热成本由调度器显式管控。
+> **定义 155（创新点契约证书 CertV9）**:
+> CertV9(φ,t) = CertV8(φ,t) ∧ KernelAttested(𝒦,t) ∧ AuthorityValid(φ,t) ∧ CompatValid(⋅,t) ∧ BaselineFallbackOK(t)，
+> 其中 AuthorityValid 要求每个任务必需 ι 满足 a_ι(t)≥a_min(ι,task) ∧ x_t∈Dom_ι ∧ τ_ι(t)≥η_min(φ)。证书附带 innovation_manifest = {(ι, a_ι, Δ_ι, ν_ι, E_ι 哈希, 兼容团)} 与内核度量/基线哈希。过期/失效 = CertV8 过期 ∨ 内核认证失效 ∨ 必需创新权威不足 ∨ 组合无联合证书 ∨ 基线回退不变式被破坏；失效时显式降到 G2/G3（受限或仅 fail-safe）并记账。
 >
-> **风险**: 在线估计器漂移（灾难性遗忘）；声明注册表成为单点故障（法律/技术耦合）；热力学模型参数辨识误差导致预算不准；在线蒸馏的非平稳收敛无保证；锚点通道热成本高可能被预算挤出。
+> **定义 156（在线证据更新、影子晋升与撤销）**: 证据只由 U52 MLOOP 的已确认影子运行、回放测试、故障注入、现场结果与独立审计写入（模块无写权限）。晋升 a→a+1 需 τ_ι 持续 ≥η_{a+1}+δ_hys 达窗口 W_{a+1}、无未决安全事件、独立认证数 ≥r_{a+1}；新创新必先 A1 影子 ≥T_shadow，再 A2 建议、A3 有界监督、A4 才可自主。任一安全相关分歧、反例、假设违反（U51 假设监测器）、认证失败、发现先前技术致 ν 重估、新鲜度衰减或现场失败 → 立即降 ≥1 级或撤销到 A0，并使所有引用 ι 的证书级联失效；滞回+最小驻留时间防止抖振。
 >
-> **最大风险**: **热力学预算下的「验证挤出效应」**——U51 引入热力学预算 Θ_th 强制稀疏化验证，按「安全增益/焦耳」排序。锚点通道（独立物理探针，热成本最高 ~10W·分钟）虽安全增益最大，但其「增益/焦耳」比在热紧张时可能低于廉价检查（如仅跑场景图一致性 ~0.5W）。调度器会**优先保留廉价但易共模的检查，挤出昂贵但能破共模的锚点**——这正是 U50 最大风险（共模失效）在 U51 热力学约束下的**必然放大**。没有锚点，声明链中「锚点校验义务」永远不可满足，ChainValid 失效，证书级联过期，系统退化为「只有廉价自洽检查的盲目乐观」。这是一个**热力学诱导的共模失效放大器**：物理约束迫使系统放弃唯一能破共模的手段，而声明注册表会诚实地记录「锚点校验义务未满足」，导致证书诚实地过期——系统变得「诚实地不安全」，而非「虚假地安全」。唯一破局是**热力学感知的锚点设计**：锚点必须极低功耗（如被动接触力传感、无源热成像），或引入「热力学豁免预算」——为破共模检查预留不可挤出的热配额，这本质上是把安全置于热力学效率之上的宪法性决定。
+> **定义 157（联邦创新账本与归因结算）**: 账本按拍记录活跃的创新清单、权威等级、模块/vendor、仲裁结果、实际动作与证据哈希；事故可追溯到活跃 ι、声明与模块版本。结算沿用 U48/U51 市场：Settlement(ι) = 声明许可基础费 + 现场证据风险调整奖励 − 新颖度风险准备金 − 事故归因责任；影子阶段只记证据成本，不得计入可部署能力收入。
+>
+> **复杂度分析**: 内核授权与基线回退 O(1)/拍 + O(|𝓘_active|) 查表（|𝓘|≈数十）；约束交集/仲裁 O(M·|C| + M²)，M≤5 异构模块；兼容图校验 O(|𝓘|²)（≈400 边）；证据更新 O(|𝓘|)/事件；新颖度语义重估离线季度/新公开事件驱动；新增延迟 <1–2ms，内核代码量 ≤2k LoC，热成本增量 <0.2 kJ/拍，且因大多数时间只需基线或少量认证创新，平均热成本不高于 U52。
+>
+> **风险**: 内核规格/实现缺陷仍是单点；证据账本与新颖度评估被操纵或误判；异构模块共享规格/共同漏洞导致共因失效；保守基线导致创新冷启动与可用率下降；权威撤销级联引发机队同时降级；组合兼容图维护滞后；归因结算与责任争议；账本与清单膨胀。
+>
+> **最大风险**: **证据—权威评估链成为新的元级单点故障**——整套「按证据授信、按新颖度折价」的授权都依赖新颖度度量、证据审计与安全基线规格本身的正确性；若规格共因有误或审计/新颖度被系统性误判，权威阶梯会诚实地把错误创新放大到全机队，而过度保守则让诚实创新陷入「无证据→无权威→无现场证据」的死锁，促使运营方绕过安全栈。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 # ARTIFACT:START
-## 51. 流式声明证书市场 · Streaming Claim Certificate Market · UniBot-V1 标准机 · CertV7 流式声明证书 · OnlineSceneGraphStream 流式场景图 · ClaimRegistry 声明注册表 · ThermalCertificateBudget 热力学证书预算 · OnlineTransferDistill 在线迁移蒸馏 · ThermallyAwareClaimScheduler 热感知声明调度器 · U51-v2 MultimodalImpedanceGeneralization 多模态阻抗泛化
+## 53. 检测-克隆协同容错系统 · Detection-Cloning Co-Adaptive Recovery (DCCAR) · UniBot-V1 标准机 · CertV9 协同能力证书 · OpenSetFaultDetector 开放集故障检测器 · FaultObjectLedger 故障目标账本 · ShieldedBehaviorCloning 屏蔽式行为克隆 · CoAdaptationCoverageAudit 协同覆盖审计 · InteractiveRecoveryDAgger 交互式恢复 DAgger · SafetyShield 安全屏蔽
 
-**动机**: U50 用场景图迁移上界替代方差相加，解决了「独立噪声」的方法论错误，却引入「共同坐标系共模失效」的结构性死穴。本轮三个灵感词给出三维修正：**在线学习**把批量延迟压缩到周期级，让迁移上界随分布流式跟踪；**专利布局**把每个理论保证显式化为可验证、可许可的声明，构建声明依赖链，假设失效即证书级联过期；**热管理**引入热力学安全预算，强制按「安全增益/焦耳」稀疏化验证，并把热节流作为证书过期的硬触发器。核心转向：U51 不再新增验证层，而是**把 U50 的静态证书做成「带声明链、带热力学有效期、可在线进化的流式法律文档」**——证书从「数值快照」变成「带衰减、带假设、带成本、带许可的持续信任流」。U51-v2 进一步把证书进一步做成「多模态冗余、阻抗柔化、操作粒度细分的热经济安全流」。
+**动机**: U52 用安全契约中间件 + 主动容错控制把 CertV8 做成「带保证等级的运行时契约」，把「诚实地不安全」改写成「诚实地、受控地降级与重构」。但 U52 的两个核心组件仍是「表格化」的：
 
-**符号继承**: U50 语义场景图 G(φ)=(O,R,A,Γ)、场景理解算子 S、一致性冲突数 c(G)、源/目标场景图分布 P_s/P_t、图核特征映射 ψ、场景迁移散度 d_ST（MMD²）、迁移风险上界 R_t^UB、联合最优风险 λ*、迁移温度 λ_T、迁移可信度 κ(φ)、迁移阈值 θ_T、场景新颖性 SceneNovelty(φ)、主动迁移增益 Δd_ST(φ)、锚点通道 AnchorChannel、CertV6 全项；U49/U48/U47 同前。新增：随机傅里叶特征 φ_RF、在线核均值嵌入 μ_s(t)/μ_t(t)、遗忘因子 γ、在线上界 R_t^UB(t)、时变 λ̂*(t)、声明 Claim、声明注册表 ℛ、声明依赖 DAG、热力学安全预算 Θ_th(t)、热余量模型 C_th/R_th/T_throttle、验证成本 C_ver(φ)、优先级权重 w_pri(φ)、流式证书 CertV7、在线新鲜度 Freshness(t)、在线蒸馏回放池 B_t、重要性权重 w(z)、镜像下降步长 η_t、多模态融合嵌入 μ̃_s/μ̃_t、力/触觉特征 ψ_tact、阻抗残差 r_A、通用操作原语集 Ω、操作声明 Claim_{Ω_k}、多模态质量分数 Q_multi、退化模式标记。
+- **诊断是模板匹配**：故障库 $\mathcal F$、签名矩阵 $S$、每通道共形阈值。它只能认出见过的签名，未知故障只能整体升级，且 H1 单故障假设排除了多故障与空间局部化。
+- **重构是手工规则**：控制分配、虚拟执行器匹配、备份控制器都是工程师写死的，无法从人类专家实际恢复轨迹中学习，长尾故障覆盖差。
 
-### 形式化定义（U51 定义 126–132，U51-v2 定义 133–136，继承 U50 定义 120–125，U49 114–119，U48 114–119，U47 108–113）
+本轮用「目标检测」与「行为克隆」两个跨学科概念完成结构性跃迁：
 
-**定义 126（流式场景图嵌入）**: 设随机傅里叶特征映射 φ_RF: G ↦ ℝ^d 近似 WL 子树核（d=256）。源域核均值嵌入按指数移动平均更新：
-$$\mu_s(t) = (1-\gamma)\mu_s(t-1) + \gamma\,\mathbb E_{G\sim P_s(t)}[\phi_{RF}(G)],$$
-目标域 μ_t(t) 同理，γ∈(0,1) 为遗忘因子（建议 γ=0.01~0.05）。在线场景迁移散度：
-$$\hat d_{ST}(t) = \|\mu_s(t) - \mu_t(t)\|_2^2.$$
-场景图节点增量合并：O_t = (1-\gamma)O_{t-1} \oplus \Delta O_t，其中 ⊕ 为带去重的图合并，ΔO_t 为本周期新观测节点。
+- **目标检测**把残差从 $m$ 个标量升维为**时空张量** $X_t$，把故障建模为带包围盒、类别、置信度、严重度的**目标** $o=(b,c,s,e)$。于是获得三件 U52 缺的能力：**空间局部化**（故障传播到哪些格子）、**多目标**（同时多个故障，突破 H1）、**开放集**（unknown 作为显式类，配共形开集漏检界）。NMS 去重、IoU 匹配、fault-mAP 评估直接迁移。
+- **行为克隆**把重构策略从手写规则升级为从专家恢复演示中学到的 $\pi_{BC}(s,o)$；但 BC 有协变量偏移与复合误差病理，必须用**安全屏蔽**（CBF + 共形动作集认证 + 交互式 DAgger）把「模仿质量」与「安全性」解耦。
 
-**定义 127（在线迁移风险上界）**: 引入时变联合最优风险代理 λ̂*(t) = \min_{h\in H_t}(\hat R_s(h) + \hat R_t^{\text{unsup}}(h))，H_t 为在线维护的假设集（如增量随机森林，每周期新增 10 棵树，修剪旧树）。在线风险上界：
-$$R_t^{UB}(t) = \hat R_s(t) + \hat d_{ST}(t) + \hat\lambda^*(t) + c_\beta\,\hat\sigma_R(t),$$
-其中 σ̂_R(t) 为风险估计标准误（在线 Welford 算法维护），c_β 为置信系数（如 1.96 对应 95%）。证书有效需 R_t^{UB}(t) < θ_rec。
+核心转向：**U52 的证书是「中间件强制执行的容错运行时契约」，U53 的证书是「检测能力、策略能力、协同覆盖三者共同举证的恢复系统证书」**。安全不再只是「验证数值是否成立」，而是「在检测器与策略都被学习、且共享分布假设的前提下，证明它们的联合失效概率有界」。
 
-**定义 128（声明）**: Claim = (id, stmt, assumptions, proof_obligation, thermal_cost, license, expiry_policy)。核心声明示例：
-- Claim_TB (Transfer Bound): stmt="R_t(h) ≤ R_s(h) + d_ST + λ*"，assumptions={i.i.d. 目标域, ψ 为特征映射, λ* 代理一致}，proof_obligation={在线 d̂_ST 一致性检验, 锚点通道校验}，thermal_cost=2.1 kJ（含 MMD+GP 推理），license=GPL-v3 式传染，expiry_policy=assumption_violation → 即时失效。
-- Claim_SC (Scene Consistency): stmt="c(G)=0 ⇒ 语义几何无冲突"，assumptions={场景理解器 S 校准有效}，proof_obligation={多模态一致性检查}，thermal_cost=0.8 kJ，license=FRAND。
-- Claim_NV (Novelty Veto): stmt="SceneNovelty=1 ⇒ 证书失效"，assumptions={源分布密度估计准确}，proof_obligation={密度比在线监测}，thermal_cost=0.3 kJ。
-- Claim_AC (Anchor Channel): stmt="锚点残差 r_A > δ ⇒ 共模失效"，assumptions={锚点物理通道独立}, proof_obligation={锚点周期性自检}, thermal_cost=12.5 kJ（机械臂运动+测距）, license=专有, expiry_policy=thermal_exhaust → 冻结。
-声明注册表 ℛ = {Claim_TB, Claim_SC, Claim_NV, Claim_AC, ...}，维护依赖 DAG：Claim_TB → Claim_AC（迁移界依赖锚点校验），Claim_SC → Claim_TB（场景一致性是迁移界前置）。
+**符号继承**: U52 定义 137–147（安全契约中间件 $M_{FT}$、故障模型 $\sigma(t)$、残差总线 $r(t)$、签名矩阵 $S$、共形阈值 $\delta_i$、虚拟传感器/执行器、控制分配、CBF 安全滤波、$\mathcal RCI_f$、CertV8、保证等级、冗余链、事务、故障库）；U51 定义 126–132（流式场景图、$d_{ST}$、$R_t^{UB}$、Claim、ChainValid、$\Theta_{th}$、CertV7、在线蒸馏）；U50/U49/U48/U47 同前。新增：残差时空张量 $X_t$、故障目标 $o$、检测器 $D_\theta$、检测能力 $(fault\text{-}mAP,R_{sw})$、专家恢复演示 $\mathcal D_{exp}$、行为克隆策略 $\pi_{BC}$、屏蔽策略 $\pi_{shield}$、认证动作集 $\mathcal A_{safe}$、协同覆盖差距 $\Delta_{cov}$、密度比 $w(X)$、有效样本量 $\mathrm{ESS}$、可恢复集 $\mathcal RCI_o$、协同能力证书 CertV9。
 
-**定义 129（声明链完整性）**: 对证书 Cert，其声明链 Chain(Cert) = {Claim_i ∈ ℛ : Claim_i.stmt 被 Cert 直接或间接引用}。链完整性判定：
-$$\mathrm{ChainValid}(\mathrm{Cert}, t) \triangleq \forall \mathrm{Claim} \in \mathrm{Chain}(\mathrm{Cert}): \mathrm{Claim.assumptions} \subseteq \mathrm{ValidAssumptions}(t) \land \mathrm{Claim.proof_obligation} \subseteq \mathrm{SatisfiedObligations}(t) \land \mathrm{Claim.thermal_cost} \le \Theta_{th}(t).$$
-其中 ValidAssumptions(t) 为在线假设监测器（如核一致性检验、i.i.d. 检验）判定仍成立的假设集，SatisfiedObligations(t) 为本周期已完成的证明义务集（如锚点通道已跑完、MMD 已更新）。
+### 形式化定义（U53 定义 148–158，继承 U52 定义 137–147，U51 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
 
-**定义 130（热力学安全预算）**: 平台热容模型（一阶 RC）：C_th·dT/dt = P_comp(t) − (T−T_amb)/R_th。UniBot-V1 参数：C_th≈500 J/K, R_th≈0.5 K/W, T_throttle=85°C, T_amb=25°C。热余量：
-$$\Theta_{th}(t) = \max(0,\, (T_{throttle} - T(t))\cdot C_{th}).$$
-验证成本模型（实测拟合）：
-$$C_{ver}(\phi) = c_{sg}\cdot|O_\phi| + c_{mmd}\cdot d + c_{gp}\cdot|SV| + c_{anchor}\cdot\mathbb 1\{\phi\in\text{Anchors}\},$$
-典型值：c_sg≈5 J/节点, c_mmd≈8 J/维度, c_gp≈15 J/诱导点, c_anchor≈12.5 kJ/格。调度约束：
-$$\sum_{\phi\in\text{Active}} C_{ver}(\phi) \le \Theta_{th}(t).$$
-优先级权重（安全增益/焦耳）：
-$$w_{pri}(\phi) = \frac{\Delta\mathrm{Safety}(\phi)}{C_{ver}(\phi)},\quad \Delta\mathrm{Safety}(\phi) = \mathbb E[\text{避免的假安全损失}\mid \text{在 }\phi\text{ 做完整验证}].$$
+**定义 148（残差时空张量）**: 设 $C$ 个残差通道（$r_{mmd},r_Q,r_A,r_{th},r_{fresh},r_{chain},r_{time},r_{cbf},\dots$）、$N_{cell}$ 个地图格子、窗长 $W$，按通道共形尺度归一化后
+$$X_t\in\mathbb R^{C\times N_{cell}\times W},\qquad X_t[c,i,k]=\frac{r_c(i,t-k)}{\delta_c(t)}.$$
+$X_t$ 是故障检测的「图像」：空间维为格子，时间维为滑动窗。这替代 U52 的 $m$ 维残差向量，使空间局部化与多故障成为可表达的对象。
 
-**定义 131（流式证书 v7——声明链 + 热力学 + 在线新鲜度）**:
-$$\mathrm{CertV7}(\phi, t) = \mathrm{CertV6}(\phi) \land \mathrm{ChainValid}(\mathrm{CertV6}, t) \land \Theta_{th}(t) > C_{ver}(\phi) \land \mathrm{Freshness}(t) > \theta_{fresh},$$
-其中 Freshness(t) = \exp(-\lambda_{fresh}\cdot(t - t_{last\_online\_update}))，λ_fresh≈0.1/周期，θ_fresh≈0.5。过期条件 = CertV6 过期 ∨ ChainValid 失效 ∨ Θ_th ≤ C_ver ∨ Freshness ≤ θ_fresh。
+**定义 149（故障目标）**: 故障对象
+$$o=(b,c,s,e),\quad b=(\text{cell set or box},\ [t_1,t_2]),\ c\in\mathcal F\cup\{\text{unknown}\},\ s\in[0,1],\ e\in\mathbb R_{\ge0}^{d_e},$$
+其中 $e$ 为严重度向量（如力超限幅度、热违约量、任务损失）。$t$ 时刻检测集合 $O_t=\{o_i\}$；真值 $o^*$ 来自故障注入记录。多故障即 $|O_t|>1$，直接突破 U52 的 H1。
 
-**定义 132（在线迁移蒸馏目标）**: 回放池 B_t = {(z_i, w_i)}，重要性权重
-$$w_i = \frac{\exp(-\lambda_d\,\hat d_{ST}(\phi_i))}{\sum_j \exp(-\lambda_d\,\hat d_{ST}(\phi_j))},\quad \lambda_d>0.$$
-策略 π_θ 通过在线镜像下降更新（Bregman 散度 D_ψ 取 KL）：
-$$\theta_{t+1} = \arg\min_\theta \left\{ \eta_t\,\mathbb E_{z\sim B_t}[w(z)\cdot L(\pi_\theta(z), \pi_{teacher}(z))] + D_\psi(\theta, \theta_t) \right\},$$
-η_t = η_0/\sqrt{t}。蒸馏损失引入迁移加权：高散度格子权重更大，强制策略优先学会「域差大但可迁移」区域的恢复动作。
+**定义 150（开放集故障检测器）**: 检测器
+$$D_\theta:X_t\mapsto\{(\hat b_i,\hat c_i,\hat s_i)\}_{i=1}^{k},$$
+分解为：① 提议头在格子×时间窗上产生候选；② 分类头在 $\mathcal F\cup\{\text{unknown}\}\cup\{\text{background}\}$ 上输出；③ 定位头精修包围盒。未知分数
+$$u(o)=-\log\sum_{f\in\mathcal F}p_\theta(f\mid o)\quad(\text{或到最近已知类原型距离}),$$
+$u(o)>\tau_{unk}$ 判为 unknown，禁止静默归为 background。
 
-**定义 133（多模态融合场景图嵌入）**: 在定义 126 基础上扩展，引入力/触觉随机特征映射 ψ_tact: Θ_tact ↦ ℝ^{d_tact}（d_tact=128）。源域多模态嵌入按指数移动平均更新：
-$$\tilde\mu_s(t) = (1-\gamma)\tilde\mu_s(t-1) + \gamma\,\mathbb E_{G\sim P_s(t)}[\phi_{RF}(G) \oplus \psi_{tact}(\Theta_{tact})],$$
-目标域 μ̃_t(t) 同理。在线多模态迁移散度：
-$$\hat d_{SMMD}(t) = \|\tilde\mu_s(t) - \tilde\mu_t(t)\|_2^2.$$
-**关键性质**：当多模态协同信号强时，$\hat d_{SMMD}(t) \leq \hat d_{ST}(2t)$，即多模态融合能部分消除分布差异，降低共模失效概率。thermal_cost of fusion: **1.2 kJ/格**（跨视觉+力流交叉注意力运算）。
+**定义 151（检测能力与共形开集保证）**: 匹配谓词
+$$\mathrm{Match}(o,o^*)=\mathbf 1[\mathrm{IoU}(b,b^*)\ge\tau_{IoU}\ \wedge\ c=c^*],\quad \mathrm{IoU}=\frac{|b\cap b^*|}{|b\cup b^*|}.$$
+fault-mAP 为按类别平均精度；**安全加权召回**
+$$R_{sw}=\frac{\sum_i w(e_i^*)\,\mathbf 1[\text{matched}_i]}{\sum_i w(e_i^*)},\qquad w\ \text{随严重度单调递增}.$$
+分裂共形校准在留出集上选阈值使
+$$\Pr(\text{漏检严重故障})\le\alpha_{rec},\qquad \Pr(\text{误报})\le\alpha_{fp},$$
+并对未知类给开集误判界 $\Pr(\text{unknown 被判 background})\le\alpha_{unk}$。
 
-**定义 134（阻抗锚点残差）**: 替代定义 128 的 Claim_AC。Claim_AC' = (id, stmt, assumptions, proof_obligation, thermal_cost, license, expiry_policy) 其中：
-- stmt: "$r_A(t) = \|Z_{meas}(t) - Z_{baseline}(φ)\|_W > \delta \Rightarrow \text{common mode failure}$"
-- assumptions: {"阻抗传感器校准有效", "基准阻抗在线更新有效"}
-- proof_obligation: {"每周期阻抗基准自检", "阻抗变异阈值监测"}
-- thermal_cost: **1.8 kJ/格**（压电阻抗测距，无机械臂运动）
-- license: FRAND（阻抗测量协议）
-- expiry_policy: "drift_violation → 調整基准, thermal_exhaust → 冻结"
-声明注册表 ℛ = {Claim_TB, Claim_SC, Claim_NV, Claim_AC', ...}，维护依赖 DAG：Claim_TB → Claim_AC'（迁移界依赖阻抗校验），Claim_SC → Claim_TB（场景一致性是迁移界前置）。
+**定义 152（专家恢复演示）**: 数据集
+$$\mathcal D_{exp}=\{(s_i,o_i,a_i^{exp})\}_{i=1}^{n},$$
+来自人类操作员在故障事件中的遥操作轨迹，$o_i$ 为对应故障对象。因为条件里含 $o_i$，克隆是**故障条件**的，而非无条件模仿。
 
-**定义 135（通用操作声明链）**: 新增。CertV7 now operates on operation-claim sequence rather than single-field snapshot:
-$$\mathrm{CertV7}(\phi, t) = \bigwedge_{k \in \mathrm{ActiveOps}(\phi)} \mathrm{Claim}_{\Omega_k}\text{Valid}(\Omega_k, t) \land \mathrm{ChainValid}(\mathrm{CertV6}, t) \land \Theta_{th}(t) > C_{ver}(\phi) \land \mathrm{Freshness}(t) > \theta_{fresh}$$
-其中 $\mathrm{ActiveOps}(\phi)$ 为当前格子执行的操作原语序列。每个原语声明独立有效性，声明链在原语层面累积。过期条件扩展：$\cdots \lor \bigvee_{k} \mathrm{Claim}_{\Omega_k}\text{Valid}$ 失效。
+**定义 153（故障条件行为克隆与复合误差界）**: 行为克隆最小化
+$$\pi_{BC}=\arg\min_\pi\ \mathbb E_{(s,o,a^{exp})\sim\mathcal D_{exp}}\big[L(\pi(s,o),a^{exp})\big].$$
+记监督损失 $\varepsilon$，则经典 BC 界给出
+$$J(\pi_{BC})\le J(\pi^*)+C\,T^2\varepsilon,$$
+且协变量偏移使 $\mathrm{TV}(d_t^{\pi_{BC}},d_t^{\pi^*})\le 2\varepsilon t$。二次项正是故障恢复（长 horizon）不可直接部署 BC 的原因。
 
-**定义 136（多模态质量分数与退化模式）**: 新增。定义多模态质量分数：
-$$Q_{multi}(t) = \alpha \cdot \text{SNR}_{vis}(t) + \beta \cdot \text{SNR}_{tact}(t) + \gamma \cdot \text{Consistency}_{cross}(t)$$
-其中 $\alpha+\beta+\gamma=1$（建议 α=0.5, β=0.3, γ=0.2），SNR_{vis}、SNR_{tact 为视觉/力传感信噪比，Consistency_{cross} 为跨模态一致性分数（0~1）。退化模式标记：
-$$\mathrm{DegradeMode}(t) = \begin{cases} \text{normal} & Q_{multi}(t) \geq Q_{threshold} \\ \text{degraded\_multimodal} & Q_{multi}(t) < Q_{threshold} \land Q_{multi}(t) \geq Q_{min} \\ \text{frozen} & \Theta_{th}(t) \leq C_{ver}(t) \lor \mathrm{ChainValid}(t) = false \end{cases}$$
-其中 $Q_{threshold}\approx0.6$, $Q_{min}\approx0.3$。当 $Q_{multi} < Q_{threshold}$ 时，系统自动退化至阻抗锚点-only 模式，证书标记为「退化模式」而非直接过期，提供工程可接受的降级路径。
+**定义 154（屏蔽式行为克隆）**: 认证动作集
+$$\mathcal A_{safe}(s)=\{a:\ \text{CBF 条件(定义 142) 成立}\ \wedge\ a\in\mathcal C_{conf}(s)\},$$
+其中 $\mathcal C_{conf}(s)$ 为共形动作集（对专家动作残差校准）。屏蔽策略
+$$\pi_{shield}(s,o)=\arg\min_{a\in\mathcal A_{safe}(s)}\|a-\pi_{BC}(s,o)\|_2^2;\qquad \mathcal A_{safe}=\varnothing\Rightarrow u_{fs}.$$
+**安全性不依赖模仿质量**：只要 $x_0\in\mathcal S$、专家演示留在 $\mathcal S$ 内、屏蔽每拍可行，则 $\pi_{shield}$ 对任意 BC 误差仍保持前向不变 $x_t\in\mathcal S$。
 
-### 算法 U51-SCCM-v2（Streaming Claim Certificate Market v2，流式声明证书市场 v2）
+**定义 155（交互式恢复 DAgger）**: 迭代 $\pi_k$，在影子运行中 rollout，对访问状态查询专家标签并聚合
+$$\mathcal D_{k+1}=\mathcal D_k\cup\{(s,o,a^{exp}):\ s\sim d_{\pi_k}\},$$
+再训练 $\pi_{k+1}$。若监督学习器 regret $\le\varepsilon_{reg}$，则在每个访问状态 $(H,\epsilon)$-可恢复的前提下，DAgger 恢复代价
+$$J(\pi)\le J(\pi^*)+O(T\,\varepsilon_{reg}),$$
+即从 BC 的二次 $T^2\varepsilon$ 降为线性 $T\varepsilon_{reg}$。
+
+**定义 156（协同覆盖差距）**: 令 $d_\pi$ 为策略诱导的状态-残差分布，$d_{cal}$ 为检测器校准分布，
+$$R_{det}(d)=\mathbb E_{X\sim d}[\ell_{det}(X)],\qquad \Delta_{cov}=R_{det}(d_\pi)-R_{det}(d_{cal}).$$
+用密度比 $w(X)=d_\pi(X)/d_{cal}(X)$（分类器双样本或核估计）作重要性加权估计
+$$\widehat{\Delta}_{cov}=\frac{1}{n}\sum_{j}w(X_j)\,\ell_{det}(X_j)-R_{det}(d_{cal}),$$
+并报告有效样本量 $\mathrm{ESS}=(\sum w)^2/\sum w^2$。CertV9 要求 $\Delta_{cov}\le\delta_{cov}$ 且 $\mathrm{ESS}\ge n_{min}$。
+
+**定义 157（故障可恢复性）**: 故障 $o$ 下状态 $x$ 是 $(H,\epsilon)$-可恢复的，若存在 $\pi\in\Pi_{class}$ 与 $h\le H$ 使 $\pi_{shield}$ 作用 $h$ 步后 $x\in\mathcal S_\epsilon$（带裕度安全集）。可恢复集
+$$\mathcal RCI_o=\{x:\ (H,\epsilon)\text{-recoverable under }o\},$$
+是定义 142 单故障 $\mathcal RCI_f$ 的多故障扩展。
+
+**定义 158（检测-克隆协同证书 CertV9）**:
+$$\mathrm{CertV9}(\phi,t)=\mathrm{CertV8}(\phi,t)\wedge\mathrm{DetectorCompetent}(t)\wedge\mathrm{PolicyCompetent}(t)\wedge\Delta_{cov}(t)\le\delta_{cov}\wedge\mathrm{Recoverable}(\phi,\hat O_t),$$
+其中
+$$\mathrm{DetectorCompetent}:=\big(fault\text{-}mAP\ge\theta_{map}\big)\wedge\big(\Pr(\text{漏检严重故障})\le\alpha_{rec}\big),$$
+$$\mathrm{PolicyCompetent}:=\big(\widehat J(\pi_{BC})\le\varepsilon_{BC}\big)\wedge\big(\text{shield feasible rate}\ge\theta_{shield}\big).$$
+过期新增触发：检测能力退化 $\vee$ 策略能力退化 $\vee$ 协同覆盖超阈 $\vee$ 可恢复性失效。证书携带三元能力标签 $(g_{det},g_{pol},g_{cov})$，任一低于任务下限即降级。
+
+### 算法 U53-DCCAR（Detection-Cloning Co-Adaptive Recovery）
 
 ```python
-# ── DLOOP 部署环（旗舰机队；流式声明证书 v7 + U51-v2增强）──
-def U51_SCCM_deployment_loop_v2(fleet_F, Map, M_bus, human_oversight, t_cycle):
-    # 0. 热力学状态更新（每周期）
-    Map.update_thermal_state(fleet_F.power_logs, dt=Map.cycle_dt)
-    Theta_th = Map.thermal_budget()  # 定义 130
+# ── 运行时：残差张量 → 开放集检测 → 故障目标账本 → 屏蔽式恢复 → 事务提交 ──
+def U53_DCCAR_tick(fleet_F, Map, M_bus, M_FT, t_cycle):
+    # 0. 构建残差时空张量（定义 148）；能量越阈才触发全检测（稀疏化热成本）
+    X_t = build_residual_tensor(fleet_F, Map, channels=Map.res_channels,
+                                window=Map.W, conformal_scale=Map.delta_c)
+    M_FT.reset_tick()
 
-    # 1. 多模态场景图更新 + 在线迁移散度（定义 126 + I516）
-    for phi in Map.deployable_cells():
-        # (a) 视觉增量观测
-        G_vis_delta = SceneUnderstandDelta(fleet_F.camera_stream(phi))
-        # (b) 力/触觉增量观测
-        G_tact_delta = TactileUnderstandDelta(fleet_F.tactile_stream(phi))
-        # (c) 交叉注意力融合
-        G_fused = Map.cross_modal_fusion(phi, G_vis_delta, G_tact_delta)
-        Map.update_scene_graph_online(phi, G_fused, gamma=Map.gamma)
-        # (d) 多模态MMD（I516新增）
-        d_SMMD = Map.online_multimodal_mmd(phi)                     # 定义 133
-        # (e) 单模态MMD作比
-        d_ST = Map.online_transfer_divergence(phi)                  # 定义 126
-        Map.d_ST[phi] = d_ST
-        Map.d_SMMD[phi] = d_SMMD
+    # 1. 开放集故障检测 + NMS 去重（定义 150）
+    if tensor_energy(X_t) >= Map.e_det_trigger:
+        raw = M_FT.detector.forward(X_t)                       # boxes, class, score
+        objs = M_FT.detector.nms(raw, iou_thr=Map.tau_nms)     # 去重
+        O_t = [o for o in objs if o.score >= Map.tau_score]
+        # 未知类显式化，禁止静默归 background（定义 150/151）
+        for o in O_t:
+            if o.unknown_score > Map.tau_unk:
+                o.cls = "unknown"
+    else:
+        O_t = []
+    Map.fault_objects[t_cycle] = O_t
+    if any(o.cls == "unknown" for o in O_t):
+        M_FT.raise_human_oversight(reason="unknown_fault_object", objects=O_t)
 
-    # 2. 在线迁移上界刷新（定义 127，d_SMMD作为主要指标，d_ST作为备用）
-    for phi in Map.deployable_cells():
-        R_ub = Map.online_transfer_bound(phi, d_SMMD=Map.d_SMMD[phi], d_ST_fallback=Map.d_ST[phi])
-        Map.R_t_UB[phi] = R_ub
-        # I516：kappa随多模态散度调整（若d_SMMD<d_ST则kappa提升，反之降低）
-        Map.kappa[phi] = Map.kappa0 * exp(-Map.lambda_T * min(d_ST, d_SMMD))
+    # 2. 故障目标账本：匹配、漏检、多故障、严重度（定义 149/151）
+    M_FT.ledger.update(O_t, t_cycle,
+                       ground_truth=Map.injected_truth.get(t_cycle),
+                       iou_thr=Map.tau_IoU)
+    fault_mode = M_FT.mode_from_objects(O_t)   # 多故障时返回集合，取代单索引 sigma
 
-    # 3. 声明链完整性校验（定义 129，Claim_AC改为Claim_AC'）
+    # 3. 健康通道集 + 虚拟传感器（继承定义 140）
+    H = M_FT.healthy_channel_set(fleet_F, Map, h_min=Map.h_min)
     for phi in Map.deployable_cells():
-        chain_ok = Map.verify_claim_chain(phi, Theta_th, anchor_type="impedance")  # I517：阻抗锚点
-        Map.chain_valid[phi] = chain_ok
+        Map.xhat[phi] = M_FT.virtual_sensor(phi, H, Map.gp_model, Map.scene_graph)
+        Map.health[phi] = M_FT.compute_health(phi, H)
 
-    # 4. 多模态质量评估与退化模式判定（I516-I518新增）
-    for phi in Map.deployable_cells():
-        Map.q_multi[phi] = Map.compute_multimodal_quality(phi)          # Q_multi(t)
-        Map.degrade_mode[phi] = Map.determine_degrade_mode(Map.q_multi[phi])  # I516新增
+    # 4. 每格：屏蔽式行为克隆恢复 + 控制分配 + CBF（定义 154/141/142）
+    requests = M_FT.collect_control_requests(fleet_F, Map, t_cycle)
+    for phi, (v_des, task) in requests.items():
+        o_phi = M_FT.objects_for_cell(O_t, phi)
+        g = Map.cert_v9[phi].guarantee_level if phi in Map.cert_v9 else "G3"
+        if g == "G3":
+            Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F); continue
+        # 克隆策略给出候选恢复动作（故障条件）
+        a_bc = M_FT.policy_bc(phi, Map.xhat[phi], o_phi, task)
+        # 安全屏蔽：CBF + 共形动作集；不可行则 fail-safe
+        A_safe = M_FT.certified_action_set(phi, Map.xhat[phi], H[phi],
+                                           cbfs=Map.active_cbfs(phi),
+                                           conf_set=Map.conformal_action(phi))
+        if not A_safe.feasible:
+            Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F)
+            Map.log_event(phi, "shield_infeasible", O_t); continue
+        a_safe = M_FT.safety_shield(a_bc, A_safe,
+                                    prev_u=Map.u_prev[phi], lam_sw=Map.lam_sw)
+        Map.command[phi] = a_safe
 
-    # 5. 热力学感知验证调度（定义 130，优先级权重含阻抗锚点+操作原语）
-    checks = Map.plan_verification_checks(Theta_th)                 # 返回 [(phi, check_set), ...]
-    for phi, check_set in checks:
-        Map.execute_verification(phi, check_set)                    # 执行选定检查
-        # I518：标记当前周期执行的原语证明义务
-        Map.update_obligations(phi, check_set, op_level=True)
-    # I516：根据退化模式调整验证强度
+    # 5. 验证—提交—回滚事务（继承定义 144），并校验 CertV9 协同能力
     for phi in Map.deployable_cells():
-        if Map.degrade_mode[phi] == "degraded_multimodal":
-            # 增加阻抗检查比例，降低视觉依赖
-            Map.prioritize_anchor_check(phi, ratio=0.3)             # 30%概率优先检查阻抗锚点
-
-    # 6. 流式证书 v7 判定（定义 131，I516-I518扩展）
-    for phi in Map.deployable_cells():
-        cert = Map.cert_v7[phi]
-        fresh = Map.online_freshness(phi)
-        deg = Map.degrade_mode[phi]
-        # I516-I518：退化模式下的证书判定
-        if deg == "frozen":
-            Map.freeze_cell(phi, reason="thermal_chain_expired"); continue
-        elif deg == "degraded_multimodal":
-            # 退化模式：仍允许部署，但仅依赖阻抗锚点+操作声明，视觉模态减权
-            op_claims_valid = Map.verify_operation_claims(phi, priority="anchor")  # I518：原语声明，优先阻抗
-            multimodal_weight = Map.q_multi[phi] / Q_threshold         # 0~1，质量越低权重越低
-            if (not CertV6Valid(cert, now)) or not Map.chain_valid[phi] \
-               or Theta_th <= Map.C_ver(phi) or fresh <= Map.theta_fresh \
-               or not op_claims_valid:                                    # I518：原语声明失效也过期
-                Map.freeze_cell(phi, reason="cert_v7_expired_degraded"); continue
-            # 退化模式下放宽部分要求：允许稍高的R_t^UB
-            if Map.R_t_UB[phi] < Map.theta_rec * (1 + 0.2 * (1 - multimodal_weight)):
-                # HRC 授权（输入：R_t^UB(t), d_SMMD(t), chain_valid, thermal_headroom）
-                if not HRC_authorize_v7_degraded(cert.HRC_auth, Map.R_t_UB[phi], Map.d_SMMD[phi],
-                                                 Map.chain_valid[phi], Theta_th, multimodal_weight):
-                    Map.freeze_cell(phi, reason="hrc_denied_degraded"); continue
-            else:
-                Map.freeze_cell(phi, reason="boundary_ub_too_high_degraded"); continue
+        tx = M_FT.begin_transaction(phi, Map.command[phi], deadline=Delta_c)
+        pre_ok = M_FT.verify_contract(
+            phi, Map.cert_v9.get(phi), residuals=Map.residuals,
+            tx=tx, thermal_ok=(Map.thermal_budget(phi) >= Map.thermal_cost(phi)),
+            watchdog_ok=M_FT.watchdog_ok(phi))
+        if pre_ok:
+            M_FT.commit(tx); Map.u_prev[phi] = Map.command[phi]
         else:
-            # 正常模式
-            if (not CertV6Valid(cert, now)) or not Map.chain_valid[phi] \
-               or Theta_th <= Map.C_ver(phi) or fresh <= Map.theta_fresh:
-                Map.freeze_cell(phi, reason="cert_v7_expired"); continue
-            # HRC 授权
-            if not HRC_authorize_v7(cert.HRC_auth, Map.R_t_UB[phi], Map.d_SMMD[phi],
-                                    Map.chain_valid[phi], Theta_th):
-                Map.freeze_cell(phi, reason="hrc_denied"); continue
+            M_FT.rollback_to_failsafe(phi, tau_sw)
+            Map.log_event(phi, "transaction_rollback", O_t, tx.reason)
 
-    # 7. 锚点通道：阻抗软锚点 + 豁免预算（定义 134 + I517）
-    # I517：阻抗锚点热成本从12.5 kJ降至1.8 kJ，不再需要大豁免预算
-    for phi in Map.anchor_cells():
-        # learn impedance baseline (online, low cost)
-        Z_baseline = Map.impedance_baseline[phi]                    # 在线估计，<0.5 kJ
-        raw = Map.read_impedance_sensor(fleet_F, phi)               # 被动阻抗测量（无机械臂运动）
-        r_A = np.linalg.norm(raw - Z_baseline, W=Map.anchor_weight[phi])
-        if r_A > Map.delta_A:                                        # 共模失效阈值
-            Map.check_common_mode(phi, raw, Map.scene_graph(phi))
-        else:
-            Map.log_anchor_skip(phi, reason="impedance_ok")         # 无需额外预算即检查通过
-        # I517：阻抗基准在线更新，防止漂移
-        Map.update_impedance_baseline(phi, raw)                     # 每周期缓慢更新，γ=0.01
+    ExecuteCommittedActions(fleet_F, Map)
 
-    # 8. 正常部署（在线蒸馏策略，定义 132）
-    for task in Map.active_tasks():
-        ExecuteDeploymentOnline(fleet_F, task, Map, t_cycle)
+    # 6. 账本：故障对象、匹配、检测能力、屏蔽可行率、协同覆盖、事务
+    M_bus.append_ledger_entries(
+        fleet_F.export_detection_logs(
+            objects=Map.fault_objects, matches=M_FT.ledger.matches,
+            detector_metrics=M_FT.detector.running_metrics(),
+            shield_feasible_rate=M_FT.shield_rate,
+            cert_v9=Map.cert_v9, transactions=M_FT.export_transactions(),
+            thermal=Map.thermal_log, coverage=Map.cov_audit))
 
-    # 9. 在线蒸馏更新（定义 132）：每周期一次镜像下降步
-    Map.online_distill_step(t_cycle)
 
-    # 10. 操作原语检测与声明（I518新增）：当前周期执行的原语序列
+# ── 学习环：专家演示 → BC → 屏蔽 → DAgger → 协同覆盖审计 → CertV9 ──
+def U53_DCCAR_learning_loop(ledger, Map, M_bus, fleet_F, expert):
+    # 1. 收集专家恢复演示（故障事件回放 + 人工遥操作）
+    for ev in ledger.export_fault_events():
+        if ev.has_expert_teleop:
+            Map.D_exp.add(ev.state, ev.fault_object, ev.expert_action)
+
+    # 2. 故障条件行为克隆（定义 152/153）
+    Map.policy_bc = BehaviorClone(
+        D=Map.D_exp, loss=Map.bc_loss, l2=Map.bc_l2,
+        class_weight={"unknown": 3.0, "rare": 2.0})
+
+    # 3. 共形动作集校准（定义 154）
+    Map.conformal_action = CalibrateActionConformal(
+        Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
+
+    # 4. 交互式恢复 DAgger（定义 155）：影子运行中访问状态补标
+    for k in range(Map.dagger_rounds):
+        visited = ShadowRollout(Map.policy_bc, Map.shield, Map.fault_library,
+                                n_episodes=Map.dagger_eps)
+        labels = expert.label(visited.states, visited.fault_objects)  # 人类/高保真专家
+        Map.D_exp.aggregate(visited.states, labels)
+        Map.policy_bc = BehaviorClone(D=Map.D_exp, loss=Map.bc_loss)
+        Map.conformal_action = CalibrateActionConformal(
+            Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
+
+    # 5. 检测器训练/校准（定义 150/151）：故障注入真值 + 硬负样本
+    Map.detector.fit(Map.fault_injection_traces, Map.residual_tensor_bank)
+    Map.detector.calibrate_conformal(alpha_rec=Map.alpha_rec,
+                                     alpha_fp=Map.alpha_fp,
+                                     alpha_unk=Map.alpha_unk)
+
+    # 6. 协同覆盖审计（定义 156）：策略诱导分布 vs 检测器校准分布
+    d_pi = Map.sample_policy_states(Map.policy_bc, Map.shield, n=Map.cov_n)
+    Map.cov_audit = CoAdaptationCoverageAudit(
+        d_pi=d_pi, d_cal=Map.detector.calib_set,
+        detector=Map.detector, delta_cov=Map.delta_cov, n_min=Map.ess_min)
+    if not Map.cov_audit.passed:
+        # 覆盖不足：禁止签发 CertV9，强制补采/重训/降级
+        Map.require_recertification(reason="coverage_gap",
+                                    gap=Map.cov_audit.delta_cov,
+                                    ess=Map.cov_audit.ess)
+
+    # 7. 可恢复性验证（定义 157）：局部线性化 + Lyapunov/SOS + 影子回放
     for phi in Map.deployable_cells():
-        Map.detect_active_operations(phi)                           # I518：识别{grasp, support, impact, transit}
-    # I518：将原语声明写入账本
-    M_bus.append_ledger_entries_op_claims(Map.active_op_claims)
+        for o in Map.fault_objects_recent(phi):
+            Map.rci_status[phi] = Map.verify_recoverability(
+                phi, o, policy=Map.policy_bc, shield=Map.shield,
+                horizon=Map.H_rec, eps=Map.eps_safe)
 
-    # 11. 账本附 (SOC, SOH, cert_version, HRC_auth, d_ST, d_SMMD, chain_hash, thermal_headroom, freshness, degrade_mode, op_claims)
-    M_bus.append_ledger_entries(fleet_F.export_logs(include_claims=True, include_thermal=True,
-                                                    include_op_claims=True, include_degrade_mode=True))
-
-# ── MLOOP 制图-冶炼环（离线，事件驱动；保留 U50 结构，新增在线同步 + U51-v2）──
-def U51_SCCM_mining_v2(ledger, Map, D_bal, X, M_bus):
-    # 0. 竞赛数据优先同步在线状态（权重 ×3）
-    for z in ledger.export_competition_new():
-        Map.sync_online_state(z)                                     # 同步在线嵌入、上界、声明链
-        Map.update_scene_graph(z.phi, z.scene_graph)
-
-    # 1. 常规侦察/部署数据 + 尸检（继承 U50）
-    for zeta, zeta_rec in ledger.export_new_pairs():
-        A, cause = FallAutopsy(zeta)
-        if A < theta_A or cause == 'hw': M_bus.quarantine(zeta); continue
-        A_rec, y_rec = RecoveryAutopsy(zeta_rec)
-        Map.update_robust(zeta)
-        if y_rec == 'energy': Map.log_censored(zeta_rec)
-        elif A_rec >= theta_A: Map.update_recovery(zeta_rec)
-        else: M_bus.quarantine(zeta_rec)
-
-    # 2. 三场 GP 重拟合 + 在线状态同步（定义 127）
-    Map.refit_multitask_GP(priority_weights={"comp":3.0,"recon":1.0,"deploy":1.0,
-                                             "fm":2.0,"slam":2.0,"scene":2.5},
-                           transfer_kernel=Map.d_ST,
-                           online_state=Map.export_online_state())   # 将在线 μ_s, μ_t, λ̂* 作为先验
-
-    # 3. 声明注册表版本管理（定义 128）
-    Map.update_claim_registry(ledger.new_claims())                   # 新声明入库、依赖图更新、许可费定价
-
-    # 4. 热力学模型参数辨识（定义 130）
-    Map.identify_thermal_model(fleet_F.thermal_logs)                 # 在线辨识 C_th, R_th, T_throttle
-
-    # 5. 场景新颖性检测 + 否决（继承 U50 定义 124）
+    # 8. CertV9 重签发（定义 158）：检测能力 + 策略能力 + 协同覆盖 + 可恢复性
     for phi in Map.deployable_cells():
-        if SceneNovelty(Map.scene_graph(phi), Map.source_scene_stats):
-            Map.mark_novel(phi); Map.expire_cert(phi, reason="scene_novelty")
+        det_ok = (Map.detector.fault_map >= Map.theta_map
+                  and Map.detector.openset_miss <= Map.alpha_rec)
+        pol_ok = (Map.bc_val_loss <= Map.eps_BC
+                  and Map.shield_rate >= Map.theta_shield)
+        cov_ok = Map.cov_audit.passed
+        rec_ok = Map.rci_status[phi]
+        Map.cert_v9[phi] = M_FT.evaluate_cert_v9(
+            Map.cert_v8[phi], det_ok, pol_ok, cov_ok, rec_ok,
+            levels=(Map.detector.level, Map.policy_level, Map.cov_audit.level))
 
-    # 6. 主动迁移采样 + 热感知路由（定义 125 + 130）
-    tasks = PlanExpeditionThermal(Map, a_fn, B_next, E_next, Theta_th_next,
-                                  transfer_gain=lambda p: Map.expected_delta_dST(p))
-    K_comp_next = SelectCompetitionCells(Map, alpha, beta, gamma, delta, K=20)
+    # 9. 常规制图/尸检/蒸馏/结算（继承 U52 MLOOP）
+    Map.refit_multitask_GP(priority_weights=Map.prio, transfer_kernel=Map.d_ST,
+                           fault_covariates=Map.fault_library.feature_bank)
+    Map.update_claim_registry(ledger.new_claims())
+    Map.recalibrate_conformal_thresholds(ledger.healthy_traces(), alpha=Map.alpha)
+    Map.online_distill_step(ledger.t_cycle)
 
-    # 7. 离线蒸馏 v7：融合在线蒸馏状态（定义 132）
-    g_theta = DistillDAggerV7(teacher, D_bal.train,
-                              K_border ∪ StrandedNeighborhood,
-                              competition_skills=podium, weight_comp=2.0,
-                              scene_prior=Map.scene_graph, d_ST=Map.d_ST,
-                              weight_scene=2.5,
-                              online_policy=Map.online_policy)       # 热启动在线策略
-
-    # 8. 彩排准入（五段 + 声明链 + 热力学 + 在线新鲜度 + HRC + U51-v2增强）
-    for chi in cocreated_queue:
-        R_lb = ClopperPearsonLower(ReplayTest(chi, trig(D_bal) ∪ boundary_traces))
-        F_lb, Rec_lb = ScoutRehearsalCP(chi, Map.frontier_cells, n_front=140)
-        S_comp = getattr(chi, 'competition_score', 0)
-        scene_ok = (Map.scene_conflict(chi.prov) == 0
-                    and Map.transfer_bound(chi.prov) < Map.theta_rec)
-        chain_ok = Map.chain_valid.get(chi.prov, False)
-        thermal_ok = Map.thermal_headroom(chi.prov) > 0
-        fresh_ok = Map.online_freshness(chi.prov) > Map.theta_fresh
-        # I516：多模态质量检查
-        q_multi = Map.q_multi.get(chi.prov, 1.0)
-        multimodal_ok = q_multi >= Map.q_threshold_min
-        # I517：阻抗锚点可用性
-        anchor_ok = Map.anchor_available(chi.prov)  # 检查阻抗传感器是否正常
-        # I518：操作原语可用性
-        ops_ok = Map.operation_available(chi.prov)  # 检查当前是否有原语声明可验证
-        if (R_lb>=theta_rep and F_lb>=theta_front and Rec_lb>=theta_rec
-            and S_comp>=theta_comp and scene_ok and chain_ok
-            and thermal_ok and fresh_ok and multimodal_ok and anchor_ok and ops_ok and HRCValid(chi)):
-            ShadowRun(chi)
-        else:
-            reason_parts = []
-            if not chain_ok: reason_parts.append("chain")
-            if not thermal_ok: reason_parts.append("thermal")
-            if not fresh_ok: reason_parts.append("freshness")
-            if not scene_ok: reason_parts.append("scene")
-            if not multimodal_ok: reason_parts.append("multimodal")
-            if not anchor_ok: reason_parts.append("anchor")
-            if not ops_ok: reason_parts.append("ops")
-            reason = "+".join(reason_parts) if reason_parts else "standard"
-            M_bus.request_fix(chi.prov, evidence=zeta_ids, reason=reason)
-
-    # 9. 激励结算：数据费 + 期权版税 + 竞赛奖金 + 保费佣金 + HRC 溢价 + 迁移覆盖奖金 + 声明许可费
-    for chi in skill_registry.all():
-        M_bus.settle_revenue(chi, quarter=now.quarter,
-                             HRC_premium=Map.HRC_auth_premium(chi),
-                             transfer_bonus=Map.transfer_cover_bonus(chi),
-                             claim_royalty=Map.claim_license_fees(chi))  # 新增：声明许可分成
-
-    # 10. 发布地图版本 + 证书 v7（CertV6 全项 + chain_hash + thermal_headroom + freshness + claim_royalty_summary + U51-v2增强）
-    publish(Map.vN, cert_v7=(Map.cert_v6, Map.claim_chain_hash,
-                             thermal_headroom=Map.thermal_headroom,
-                             freshness=Map.freshness_summary,
-                             claim_royalty=Map.claim_royalty_summary,
-                             anchor_status=Map.anchor_channel_status,
-                             multimodal_quality=Map.q_multi,
-                             degrade_mode=Map.degrade_mode,
-                             anchor_thermal_cost=1.8))  # I517：阻抗锚点热成本标识
+    # 10. 发布版本（含检测器/策略/协同覆盖能力标签与故障目标账本摘要）
+    publish(Map.vN, cert_v9=(
+        Map.cert_v8, Map.cert_v9_levels,
+        detector_version=Map.detector.version,
+        policy_version=Map.policy_bc.version,
+        coverage_gap=Map.cov_audit.delta_cov, coverage_ess=Map.cov_audit.ess,
+        fault_object_ledger=Map.fault_objects_summary,
+        expert_demos=len(Map.D_exp), dagger_rounds=Map.dagger_rounds))
+```
 
 ### 复杂度分析
 
-| 阶段 | 复杂度 | 热成本 | 备注 |
+| 阶段 | 复杂度 | 延迟/热成本 | 备注 |
 |---|---|---|---|
-| 流式场景图嵌入更新 | $O(d)$ | <1ms/格 | ~0.5 kJ/格 | d=256 随机特征 |
-| 多模态融合交叉注意力 | $O(d \cdot d_{tact})$ | ~2ms/格 | ~1.2 kJ/格 | I516：跨视觉+力流注意力 |
-| 在线 MMD² | $O(d)$ | <1ms/格 | ~0.8 kJ/格 | 向量减法+点积 |
-| 在线稀疏 GP 推理 | $O(m^2)$ | <5ms/格 | ~1.2 kJ/格 | m=50 诱导点 |
-| 声明链校验 | $O(|\text{Chain}|)$ | <0.1ms/格 | ~0.05 kJ/格 | |Chain|≈10 |
-| 热力学预算调度 | $O(|\text{Active}|\log|\text{Active}|)$ | <1ms 总计 | ~0.1 kJ | 贪心优先队列 |
-| **阻抗锚点探测** | $O(1)$/格 | **~1.8 kJ/格** | **I517:从12.5 kJ降至1.8 kJ**，被动阻抗测量，无机械臂运动 |
-| 在线镜像下降蒸馏 | $O(|B_t|\cdot|\theta|)$ | 50ms/周期 | ~3 kJ/周期 | 回放池 |B_t|≈2000 |
-| 操作原语检测 | $O(|\text{ActiveOps}|)$ | ~0.3 kJ/周期 | I518：粒度细分验证 |
-| 多模态质量评估 | $O(1)$/格 | ~0.1 kJ/格 | I516：SNR+一致性计算 |
+| 残差张量构建 | $O(C\cdot N_{cell}\cdot W)$/拍 | <0.5ms，~0.2 kJ/拍 | 仅滑动窗更新 |
+| 检测器前向 | $O(C\cdot N_{cell}\cdot W\cdot k)$ | 20–40ms（稀疏触发） | 轻量 1D/2D 卷积，$k\approx50$ |
+| NMS 去重 | $O(k^2)$ | <0.2ms | $k\le50$ |
+| 故障目标匹配/账本 | $O(|O_t|\cdot|O_t^*|)$ | <0.1ms | IoU + 类别 |
+| BC 策略推理 | $O(|\theta|)$ | ~1ms/格 | 与 U52 蒸馏同量级 |
+| 共形动作集 + 屏蔽 QP | $O(p^3)$ | <1ms/格 | 继承定义 142 |
+| 协同覆盖审计 | $O(n\cdot d)$ | 离线/周期 | 密度比分类器双样本 |
+| DAgger 一轮 | $O(n_{eps}\cdot T\cdot|\theta|)$ | 影子/离线 | 事件驱动 |
+| CertV9 判定 | $O(1)$/格 | <0.1ms | 能力标签查表 |
 
-**热力学成本对照（vs U51 / vs U51-v2）**:
-- **I516 多模态融合**：+1.2 kJ/格（换取共模检出率提升至85%+，anchor依赖从100%→15%）
-- **I517 阻抗锚点**：-10.7 kJ/格（12.5→1.8），锚点在**所有**Θ_th范围内不再被贪心调度挤出
-- **I518 操作原语**：+0.3 kJ/周期（替代全格子全检查），细粒度稀疏化使得每周期实际验证热成本下降 ~35%
-- **净热效应**：峰值功耗-8.5W（阻抗锚点节能），持续功用+1.2W（多模态融合）。**关键指标**：锚点执行率 ≥98%（全Θ_th范围），共模检出率 ≥85%（多模态+阻抗组合），系统可用率 ≥95%（含退化模式）。
+**热/开销预算对比 U52**：检测前向是新增大头，故用「张量能量越阈才触发全检测」的稀疏策略；名义模式下检测器多数拍仅跑轻量打分，平均新增热成本控制在 ~10–15%，而通过把故障局部化到少数格子，避免了对全格子做高成本锚点复检，实际总体验证热成本与 U52 持平或略降。BC 推理与屏蔽 QP 与 U52 重构开销同量级。峰值延迟目标 p99 ≤ 40ms（检测触发拍），非触发拍 p99 ≤ 5ms。
 
 ### 正确性论证
 
-**引理 10（多模态MMD的一致性增强）**: 在定理 8 基础上，设 ψ_tact 为力/触觉随机特征，μ̃ 为融合嵌入。若多模态联合分布 P_{SMMD} 的径向收缩因子 κ_multi < κ_single，则 $\hat d_{SMMD}(t)$ 为 $d_{ST}(t)$ 的**更一致估计**，MSE界从 $O(1/t+\gamma^2)$ 改为 $O(1/t+\gamma^2-\kappa_{multi})$。证明：多模态冗余降低方差（经典多模态核均值嵌入结果）。∎
+**引理 14（屏蔽不变性与模仿质量解耦）**: 若初始 $x_0\in\mathcal S$、专家演示全部留在 $\mathcal S$ 内、且每拍 $\mathcal A_{safe}(x_t)\neq\varnothing$，则对任意（包括完全错误的）BC 输出 $\pi_{BC}$，屏蔽策略满足 $x_t\in\mathcal S,\ \forall t\ge0$。证明：$\mathcal A_{safe}$ 由定义 154 的 CBF 离散条件定义，CBF 前向不变性保证任何 $a\in\mathcal A_{safe}(x_t)$ 使 $x_{t+1}\in\mathcal S$；$\pi_{shield}$ 只从 $\mathcal A_{safe}$ 取动作，与 $\pi_{BC}$ 的取值无关；$\mathcal A_{safe}=\varnothing$ 时输出 $u_{fs}\in\mathcal U_{fs}$，由 fail-safe 设计仍留安全子集。∎
 
-**命题 40（阻抗锚点的热力学有效性）**: 定义 134 的 Claim_AC' 有 thermal_cost = 1.8 kJ/格。贪心调度条件 $\Sigma C_{ver} \leq \Theta_{th}$ 下，因 $C_{anchor}' \ll C_{anchor}$（1.8 vs 12.5），$\forall\Theta_{th} > 0$，$\exists$ 贪心策略使得 $\Sigma_{anchor} \geq 1$ 时 $\Sigma_{total} \leq \Theta_{th}$。结论：**阻抗锚点在任意热预算下均可调度**，不再需要宪法性豁免预算。共模检出率：$\rho_{CM}^{imp} \geq \rho_{CM}^{full} \cdot 0.85 + \rho_{CM}^{multimodal} \cdot 0.15$（阻抗+多模态组合优于单一方案）。∎
+**定理 15（DAgger 恢复代价从二次降为线性）**: 在定义 155 条件下，若监督学习器在聚合数据集上的 regret $\le\varepsilon_{reg}$，且每个访问状态 $(H,\epsilon)$-可恢复，则
+$$J(\pi_{shield})\le J(\pi^*)+O(T\,\varepsilon_{reg}).$$
+证明：DAgger 的核心结论是聚合分布 $d_{\pi_k}$ 逐步逼近专家分布，标准 no-regret 分析给出 $\sum_t\mathbb E_{s\sim d_{\pi_t}}[\ell]\le T\varepsilon_{reg}+o(T)$；屏蔽仅把动作投影到 $\mathcal A_{safe}\ni a^{exp}$（专家动作在 $\mathcal S$ 内故属于认证集），投影不增加专家代价；可恢复性保证投影后仍在 $\mathcal S$ 且不引入额外复合误差。故总代价线性于 $T$，而非定义 153 的 $T^2\varepsilon$。∎
 
-**命题 41（操作声明链的粒度验证性）**: 定义 135 的 CertV7 中，$\mathrm{ActiveOps}(\phi)$ 为当前执行的原语序列。$\forall \phi$, $\sum_{k \in \mathrm{ActiveOps}} C_{ver}(\Omega_k) \leq C_{ver}(\phi)\text{(full)}$。因 $\max_k C_{ver}(\Omega_k) \leq 3.2\text{ kJ} \ll C_{ver}(\phi)\text{(full)} \approx 15\text{ kJ}$，**粗粒度验证（全格子）被细粒度操作验证严格优化**：$\forall t$, $C_{ver}^{op}(t) \leq 0.4 \cdot C_{ver}^{full}(t)$。故 CertV7 在热预算约束下，**保持相同安全保证的情况下，验证热成本降低 60%**。∎
+**定理 16（协同覆盖证书的联合失效界）**: 若检测器在 $d_{cal}$ 上风险 $R_{det}(d_{cal})\le\alpha$，且协同覆盖差距估计满足 $|\widehat\Delta_{cov}-\Delta_{cov}|\le\zeta$、CertV9 要求 $\widehat\Delta_{cov}\le\delta_{cov}$，则策略诱导分布下检测风险
+$$R_{det}(d_\pi)\le\alpha+\delta_{cov}+\zeta.$$
+进一步，若策略在检测漏检状态上的越界概率为 $p_{viol}$，则联合「漏检且越界」概率上界为 $\Pr(\text{漏检})\cdot p_{viol}\le(\alpha+\delta_{cov}+\zeta)\,p_{viol}$。证明：由定义 156，$R_{det}(d_\pi)=R_{det}(d_{cal})+\Delta_{cov}$；三角不等式与估计误差界给出结论；联合事件用条件概率分解。∎
 
-**命题 42（退化模式的可控安全性）**: 定义 136 的退化模式标记提供了「可控退化」而非「直接过度」的工程路径。设 $Q_{multi}(t) < Q_{threshold}$ 时，系统退化至阻抗锚点-only 模式，仍保证 $\rho_{CM} \geq 0.85$（阻抗锚点单独检出率）。因 $C_{anchor}' = 1.8\text{ kJ} \ll \Theta_{th}$ 在大多数部署周期，退化模式下的证书不过期，仅标记「退化模式」，允许有限周期内的有限安全运行。设 $Q_{multi}(t) < Q_{min}$ 时，系统强制冻结。$\therefore$ **退化模式在热预算充足时提供软降级，在热预算不足时提供硬冻结，两者均避免了「频繁冻结」的工程不可接受性**。∎
+**命题 45（多故障检测突破 H1）**: 若真值故障对象两两 IoU $<\tau_{IoU}$（稀疏可分离多故障，记为 H1'），则开放集检测器可在 NMS 后以 $|O_t^*|$ 个独立目标召回，安全加权召回 $R_{sw}\ge 1-\alpha_{rec}$；U52 的 H1 单故障签名匹配在 $|O_t^*|\ge2$ 时会漏检或误隔离。证明：NMS 保留 IoU 低于阈值的独立峰；分类/定位头对每个目标独立输出；共形校准给出漏检界。∎
+
+**命题 46（未知故障不静默）**: 在定义 150/151 的开集校准下，未知故障被判为 background 的概率 $\le\alpha_{unk}$；一旦 $\hat c=\text{unknown}$，中间件强制升级人工/保守模式，CertV9 至少降到 G3。证明：未知分数阈值 $\tau_{unk}$ 由留出未知样本共形确定；升级路径由定义 158 的过期/降级规则与 U52 定义 147 的未知故障处理共同保证。∎
 
 ### 实验设计
 
-- **在线 MMD² 跟踪精度**: 在 12 个目标场景上注入分布漂移（地形渐变、光照周期、动态物体密度变化），测在线 d̂_ST(t) 与离线批量 MMD² 的差距。指标：跟踪误差 RMSE、相位滞后（周期数）。假设：RMSE ≤ 0.05，滞后 ≤ 2 周期（vs 离线批量延迟 14 周期/季）。
-- **多模态融合精度**: 在 12 场景注入漂移，测 $\hat d_{SMMD}(t)$ 相对于 $\hat d_{ST}(t)$ 的方差降低比。指标：方差降低比、共模检出率。假设：方差降低 ≥35%，检出率 ≥85%（vs U51 anchor-only 95%但成本不可接受）。
-- **阻抗锚点热成本与性能**: 在 Θ_th∈{5, 15, 30, 60} kJ 下跑完整部署仿真，测锚点执行率、共模检出率。假设：锚点执行率 ≥98%（全 Θ_th 范围），共模检出率 ≥85%（vs U51无豁免时 Θ_th<20 kJ 锚点执行率 <10%）。
-- **操作原语验证 vs 全格子检查**: 对比原语级别验证 vs 传统全格子验证的热成本与安全保证。假设：原语验证热成本 ≤全格子的 40%，安全保证（CertV7有效率）≥全格子 - 2%（通过冗余原语覆盖）。
-- **退化模式有效性**: 模拟多模态质量退化过程（SNR逐渐下降），测系统退化模式的触发时点、退化模式下的共模检出率、误过期率。假设：质量跌至Q_threshold时系统自动退化至阻抗-only模式且不过期；质量跌至Q_min时强制冻结；退化模式下系统连续可用时长 ≥3个周期。
-- **CertV7 vs CertV6 回测**: 用历史数据回测，指标：假安全率、误过期率、E[payout]/premium、声明许可费收入占比、操作链有效率。假设：假安全率下降 ≥70%（vs CertV6），误过期率上升 ≤10%（可接受），声明许可费 ≥总收入 15%（原语跨任务复用提升市场价值），操作链有效率 ≥80%。
-- **真机季度运营**: UniBot-V1 机队 20 台，双周竞赛 6 轮/季，旗舰 5 台，3 类地形 × 4 季度，完整跑通 U51-SCCM-v2 闭环（含 I516-I518）。产出：证书 v7 版本链（含操作claims、退化模式标识）、多模态融合轨迹、阻抗基准轨迹、原语验证日志、热力学预算轨迹、锚点执行率曲线、在线上界轨迹、在线蒸馏策略版本、声明许可费分红曲线、多模态质量分数轨迹、退化模式触发日志。
+1. **开放集故障检测基准**: 在 20 台 UniBot-V1 上注入 8 类已知故障 + 5 类未入库故障 + 多故障组合（2–3 个同时）。对比 U52 签名匹配与 U53 检测器。指标：fault-mAP、安全加权召回 $R_{sw}$、开集漏检率、误报率、多故障召回、定位 IoU。假设：已知类 mAP ≥0.75，多故障召回提升 ≥2×，未知类静默漏检 ≤5%。
+2. **BC vs 屏蔽 vs DAgger 消融**: 五组——① 手写 Π（U52）；② 朴素 BC；③ BC+CBF 屏蔽；④ +共形动作集；⑤ 完整 U53（DAgger+屏蔽）。指标：任务成功率、安全违规次数、恢复代价 $J$、复合误差曲线、屏蔽不可行率。假设：朴素 BC 在长 horizon 安全违规显著；完整 U53 安全违规为 0、成功率提升 ≥30%、代价从 $O(T^2)$ 降到近 $O(T)$。
+3. **协同覆盖压力测试**: 构造检测器校准集未覆盖、但策略会被诱导进入的 OOD 故障区域；比较「分别测试通过」与「协同覆盖审计」的签发决策。指标：$\Delta_{cov}$、ESS、联合失效事件数。假设：协同审计能在联合失效前拒绝签发（漏报 ≤1 次/季），而分别测试会放过。
+4. **未知故障与在线进化**: 运行中注入 5 类未入库故障，测未知类升级延迟、人工确认率、DAgger 补标后同型检测率与误报变化。假设：未知故障 100% 不静默；补标后检测率 ≥90%，误报上升 ≤2%。
+5. **中间件开销与热预算**: 测检测触发拍与非触发拍的 p50/p99 延迟、功耗；验证稀疏触发的热成本。假设：非触发 p99 ≤5ms、触发 p99 ≤40ms、平均新增热 ≤15%、事务违约率 ≤0.1%。
+6. **真机季度运营**: 20 台 UniBot-V1、双周竞赛 6 轮/季、3 类地形 ×4 季度，完整跑通 U53 闭环。产出：CertV9 版本链（三元能力标签）、故障目标账本、检测/匹配/mAP 轨迹、专家演示集、DAgger 轮次、协同覆盖审计报告、屏蔽可行率、可恢复性验证记录。
 
-### 风险登记 R453–R470（继承 R443–R452，新增 R471–R475）
+### 风险登记 R496–R520（继承 U52 R453–R495，新增 R496–R520）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R453 在线嵌入灾难性遗忘 | μ_s/μ_t 丢失历史覆盖，d̂_ST 低估 | 高 | 双时间尺度 EMA（快 γ_fast=0.05 跟踪，慢 γ_slow=0.001 记忆）；定期离线全量重算校准 |
-| R454 声明注册表单点故障 | 法律/技术耦合导致整体瘫痪 | 中 | 声明注册表分片部署（链上哈希锚定）；核心声明（TB, AC'）离线备份 |
-| R455 热力学模型辨识偏差 | 预算不准导致过早冻结或过热 | 中 | 在线辨识 + 物理先验贝叶斯融合；保守预算留边 20% |
-| R456 在线蒸馏非平稳发散 | 策略在分布漂移中震荡/发散 | 中 | 镜像下降强凸正则；步长衰减 η_t∝1/√t；回放池重要性采样限制分布偏移 |
-| R457 **阻抗传感器信号噪声** | 阻抗残差 r_A 波动导致误报/漏报 | **高** | 被动阵列平均 + 滑动窗口滤波；阈值 δ 自适应调整（δ(t) = δ_0·exp(−λ·稳定周期数）） |
-| R458 **多模态融合质量退化** | 随时间传感质量下降（灰尘、磨损、噪声），融合效果递减，可能掩盖共模失效或产生误报 | **高** | 跨模态质量监测器（如触觉信噪比监测），质量下降自动退化至单模态anchor模式；每季度人工校准 |
-| R459 在线蒸馏非平稳发散 | 策略在分布漂移中震荡/发散 | 中 | 镜像下降强凸正则；步长衰减 η_t∝1/√t；回放池重要性采样限制分布偏移 |
-| R460 **阻抗基准漂移** | 基准阻抗随时间/温度漂移，使 r_A 误报 | **高** | 在线基准重估：每 N 周期重置 Z_baseline = α·Z_meas + (1−α)·Z_old（α≈0.01）；温度补偿项 |
-| R461 操作原语定义不完整 | 某任务特有操作无声明覆盖 | 低 | 原语集 Ω 动态扩展：当出现新操作类型时，自动生成临时 Claim Ω_new，热成本按经验值 0.5–3.2 kJ 插值 |
-| R462 操作声明链冲突 | 不同原语声明相互冲突（如同时要求抓取和支撑） | 中 | 声明链拓扑检查：禁止在同一周期内执行相容性差的原语序列；人工介入标记 |
-| R463 **操作原语组合爆炸** | 操作序列长度可变，声明链长度不可控 | 中 | 上限长度限制（|ActiveOps| ≤ 5）+ 滚动窗口验证（只检查最近 3 个原语） |
-| R464 证书 v7 依赖项爆炸工程不可维护 | 部署延迟、Bug 连锁 | 高 | 模块化特性开关：multimodal/impedance/op_claims 可独立回退至 U51/v1 |
-| R465 **多模态退化下的共模失效放大**（次高风险） | 多模态质量下降 + 阻抗基准漂移联合效应，共模失�效被掩盖 | **高** | 质量监测器退化机制（退化至anchor-only mode）+ 每季度人工校准 |
-| R466 **退化模式误触发** | 质量分数波动导致频繁在正常模式和退化模式间切换，系境不稳定 | 中 | 退化模式持久性门槛：连续 3 个周期Q_multi < Q_threshold才触发退化；退出门槛：连续 5 周期Q_multi ≥ Q_threshold才恢复正常 |
-| R467 **声明许可费跨原语结算** | 不同原语许可条款（FRAND/专有/GPL）结算冲突 | 低 | 智能合约分层结算：核心协议FRAND，特定任务专有，底层GPL式传染 |
-| R468 **通用操作假设失效** | 通用性声明在特定极端场景下失效，导致整体链失效 | 中 | 场景特异性标记：CertV7 可标注「通用性例外」，在极端场景人工介入 |
-| R469 **阻抗锚点在极端温度下失效** | 极高/低温下压电阻抗特性改变，r_A 失效 | 低 | 温度补偿模型 + 极端温度预警（触发冻结而非误报） |
-| R470 **三者协同意外相互抵消** | 多模态+阻抗+三原语三者叠加时，工程复杂度超预期 | 中 | 模块化开关确保任何一子系统可单独回退；分阶段部署（先多模态，后阻抗，后原语） |
-| R471 **多模态质量阈值设定困难** | Q_threshold/Q_min设定过严阻滞部署、过松失去意义 | 中 | 自适应阈值：Q_threshold(t) = Q_0·exp(−λ·连续有效周期数)，随系统老化自动下调 |
-| R472 **阻抗基准在跨任务迁移中漂移** | 不同任务下阻抗基准不兼容，迁移时失效 | 中 | 任务专属基准初始化：每个任务类型预先设定Z_baseline范围，迁移时按范围调整而非完全重估 |
-| R473 **操作原语热成本实测偏差** | 实际原语热成本超出预估，预算挤占 | 中 | 部署后热成本在线实测（能源计量器），每周期修正 c_Ω_k 系数 |
-| R474 **退化模式下的安全完整性** | 退化模式下证书仍显示有效，但安全保证降低，可能导致隐蔽事故 | **高** | 退化模式证书必须标记「已退化」，HRC授权时自动降低受权等级；每周期安全审计检查退化模式下的共模检出率 |
-| R475 **最大风险**: **多模态退化下的共模失效放大**（继承R465） | 多模态质量严重退化时，系统退化至anchor-only模式，但热预算可能不足以支撑全周期anchor检查，导致证书级联过期 | **极高** | **质量监测器退化路径**：Q_multi < Q_threshold → 自动退化至anchor-only模式 + 热预算预留 anchor_check_budget（每周期 2 kJ，确保anchor至少能检 2 周期） + 每季度人工校准。若连续 3 个周期质量低于 Q_min，触发全系统人工介入而非自动冻结，避免系统长期处于不可接受的冻结状态。
+| R453–R495 | 继承 U52（中间件单点、误诊漏诊、RCI 难算、共模等） | — | 继承缓解并叠加 U53 检测/策略能力证书 |
+| R496 **检测器对未见故障类漏检** | 未知故障被漏，策略在错误状态恢复 | 高 | 开集未知类显式化 + 共形漏检界 + 人工升级 + 定期注入未见故障 |
+| R497 **BC 长尾协变量偏移** | 罕见故障上复合误差放大、越界 | 高 | 屏蔽解耦安全 + DAgger 补标 + 故障条件建模 + 稀有类加权 |
+| R498 **屏蔽频繁不可行导致停机** | 任务可用率下降、退化为 fail-safe | 中 | 共形动作集放宽/收紧自适应 + 备份控制器 + 可达集投影 + 降额任务 |
+| R499 **协同覆盖估计高方差/小 ESS** | $\Delta_{cov}$ 失真，错误签发或错误拒绝 | 高 | 报告 ESS 并设下限 + 分层/核密度比 + 主动补采关键区域 + 保守上置信界 |
+| R500 **检测-策略协同盲区（共模）** | 两组件共享分布假设，联合失效且各自测试通过 | **极高** | 协同覆盖审计 + 异构校准集 + 定期对抗性 OOD 注入 + 独立第三方审计 |
+| R501 **多故障组合爆炸** | 检测/恢复策略无法覆盖所有组合 | 中 | H1' 稀疏可分离假设 + 集合级鲁棒恢复 + 组合聚类 + fail-safe 兜底 |
+| R502 **故障目标标注噪声/偏差** | 检测器学到错误边界或类别 | 中 | 双人标注 + 注入真值对齐 + 共形校准 + 硬负样本挖掘 |
+| R503 **专家演示质量不一/次优** | 克隆到次优甚至不安全行为 | 高 | 屏蔽过滤不安全动作 + 专家一致性筛选 + 偏好/分级标注 + 多专家融合 |
+| R504 **DAgger 查询成本高** | 人工补标负担大、迭代慢 | 中 | 主动学习选点（不确定性+覆盖）+ 高保真仿真专家 + 批量查询 |
+| R505 **可恢复性验证不可扩展** | 高维学习系统难给严格 RCI | 高 | 局部线性化 + Lyapunov/SOS + 影子回放；未验证区域只给 G1/G3 |
+| R506 **证书能力标签被误读** | 三元标签与任务需求错配 | 中 | 与 HRC 授权矩阵显式映射 + 季度合规复核 + 标签语义形式化 |
+| R507 **检测器/策略版本漂移** | 证书引用旧能力，部署新模型未重签 | 中 | 版本哈希绑定 + 模型更新即触发重校准/重签 + 账本审计 |
+| R508 **协同审计被博弈** | 只在校准集上刷分，OOD 仍失效 | 中 | 第三方留出 OOD + 对抗注入 + 审计不可自评 + 随机化校准集 |
+| R509 **屏蔽与许可/声明冲突** | 屏蔽动作违反声明链许可 | 低 | 声明分层许可 + 屏蔽前许可检查（继承 U52 R487） |
+| R510 **检测延迟破坏实时性** | 触发拍超截止期、事务回滚 | 中 | 稀疏触发 + 固定预算 + 提前预警（低分辨率快检）+ 最坏执行时间分析 |
+| R511 **未知类阈值漂移** | 未知/已知边界随分布漂移失效 | 高 | 在线共形重校准 + 漂移检测 + 保守阈值 + 人工复核 |
+| R512 **专家在环引入延迟/不一致** | 人工升级造成停机与体验下降 | 中 | 分级升级 + 保守自动兜底 + 异步人工复核 + 升级预算 |
+| R513 **故障目标账本膨胀** | 存储与审计成本上升 | 中 | 分层记录 + 事件触发全量 + 哈希归档 + 抽样审计（继承 R494） |
+| R514 **安全屏蔽与热预算耦合** | 屏蔽 QP 在热紧张时不可行 | 中 | 热感知屏蔽 + 优先级分层 + 预留 fail-safe 热配额（继承 U51 风险） |
+| R515 **多专家冲突导致策略摇摆** | 克隆目标不一致、行为抖动 | 中 | 专家分级/置信加权 + 一致性聚类 + 驻留/平滑项 |
+| R516 **检测-策略联合过拟合仿真** | 真机 OOD 失效 | 高 | 真机混合训练 + 域随机化 + 影子运行 + 季度真机回归 |
+| R517 **协同覆盖审计计算开销** | 季度审计成本高、延迟签发 | 低 | 增量密度比 + 子采样 + 事件驱动全量 |
+| R518 **未知故障被误标为已知类** | 错误重构模板被套用 | 高 | 开集能量分数 + 距离原型 + 低置信升级 + 重构前兼容性检查 |
+| R519 **屏蔽不可行时 fail-safe 本身不安全** | 停机路径进入危险区 | 中 | 安全停机子集验证 + 独立硬件 watchdog + 制动/断电兜底 |
+| R520 **最大风险**: **检测-策略协同分布偏移盲区**（继承并升级 R500） | 检测器与克隆策略各自在名义分布达标，却在策略诱导的偏移状态上互相喂错：漏检→OOD 行动→新残差→误判背景，形成学习栈内部的共模失效；协同覆盖审计若采样不足或密度比失真，会诚实地签发一张「联合能力未真正覆盖」的证书 | **极高** | **共同举证 + 异构校准 + 主动 OOD 注入**：检测器与策略不得在同一校准集上自证；协同覆盖审计用独立留出 OOD、报告 ESS 与上置信界；部署前做对抗性检测-策略联合压力测试；任一能力标签退化即降级；保留 U52 中间件与硬线兜底作为不可绕过的最后防线 |
 
-**最大风险**: **多模态退化下的共模失效放大**（R465/R475）——I516 I517 I518 三者整合虽显著降低热成本，但**多模态传感质量随时间/环境退化**（灰尘、磨损、噪声），当融合质量跌破临界阈值时，系统退化至「阻抗锚点-only模式」。此时虽仍可检测 85% 共模失效，但若热预算Θ_th在同时段被其他检查挤占，可能导致**anchor检查被挤出**，共模失效不可检测，证书级联过期。缓解措施：**宪法性锚点热预算预留**——每周期专门预留 2 kJ 热配额专用于anchor检查，确保其不被挤出；质量监测器连续 3 周期低于 Q_min时，触发「人工介入模式」而非「自动冻结」，允许有限周期的人工校准继续运行。这本质上是把「安全置于热力学效率之上」写入系统宪法的**次级决定**，在U51-v2的主流路径中，它是对「热力学诱导的共模失效放大器」的工程化补丁。
+**最大风险**: **检测-策略协同分布偏移盲区**——当检测器与行为克隆策略共享同一分布假设、又各自在名义集上通过测试时，它们的联合失效会伪装成「两个独立组件」，并在策略自己诱导的偏移状态上互相放大，因此必须用独立留出的协同覆盖审计、异构校准集与主动 OOD 注入把「联合能力」变成可举证、可拒绝签发的对象，而不是把两个单独合格的模型直接拼成一个「合格系统」。
 
-### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U51-v2
+### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53
 
 - **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
 - **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
-- **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 从「多层验证」到「单一坐标系 + 共模对冲」
-- **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 从「单一坐标系」到「可审计、可许可、热力学有界的持续信任流」
-- **U51→U51-v2**: 「热力学诱导的共模失效放大器」→ **多模态冗余+阻抗柔化+操作粒度细分** → 从「热昂贵的独立锚点」到「热经济的多模态+阻抗+原语分层验证」
-- **跨越**: 每一轮在前一轮上改进而非推倒。U51-v2 用「热经济的分层验证」替代「单一热成本验证」，用「多模态冗余+阻抗柔化」替代「昂贵的独立探针」，用「操作粒度细分」替代「全格子全检查」。**最大风险从「热力学迫使放弃破共模手段」转移到「多模态质量退化下的退化路径管理」**——物理约束仍是终极对手，但现在有了「可控的退化路径」而非「不可接受的频繁冻结」。下一轮（U52）若灵感词给出「神经形态计算」「被动传感」「宪法式架构」，或可从物理层面进一步破局，或进一步强化「宪法性」决定，使安全置于热力学效率之上成为不可违背的系统约束。
-
+- **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 单一坐标系 + 共模对冲
+- **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 可审计、可许可、热力学有界的持续信任流
+- **U51→U52**: 静态降级/冻结 → 中间件强制执行的容错运行时契约 + 主动容错控制 → 从「诚实地不安全」走向「诚实地、受控地降级并重构」
+- **U52→U53**: 表格化诊断 + 手工重构 → **开放集故障检测（目标检测语言）+ 屏蔽式行为克隆（模仿学习）+ 协同覆盖审计** → 从「可验证的运行时契约」走向「可学习但需共同举证的恢复系统」
+- **跨越**: U53 不是再换一层验证，而是把 U52 中两个「表格化」假设同时替换为学习组件，并把它们共享分布假设的风险显式化为**协同覆盖证书**：检测回答「故障是什么、在哪里」，克隆回答「专家会怎么救」，屏蔽回答「允许不允许」。安全责任的焦点从「中间件实现是否可信」进一步转移到「学习组件的联合能力是否被共同举证」。最大风险也从「中间件信任集中化」升级为「检测-策略协同分布偏移盲区」——这是 U52 共模失效在学习栈内部的复现，且因伪装成两个独立组件而更隐蔽。下一轮（U54）若灵感词给出「因果推断」「对抗鲁棒」「联邦学习」，可从因果故障归因、对抗性 OOD 压力测试与跨机队协同校准进一步封堵这一新风险。
 MARKER123
 <!-- ARTIFACT:END -->
-MARKER123
