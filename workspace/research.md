@@ -3,371 +3,403 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U54（灵感词：并发推理 / 本体感知）
+# 想法区 · U53（灵感词：创新点 / 中间件）
 
-> 灵感驱动研究循环 · 新周期第 2 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U53
+> 灵感驱动研究循环 · 第 1 轮（2026-12-16）· 模拟人类研究者思考过程 · 承接 U52
 >
-> **直觉解释（先说人话）**：这两个词看起来都像“系统词”而不是“任务词”，但接口条文把它们直接变成了本轮的结构线索。README §5 明写：评测是 N 台机器人以随机顺序、同时接入 N 个连续端口，共享后端必须真正处理并发、不能互相阻塞、不能把延迟撑大，而且每个端口的 `reset` 与历史必须严格隔离；§6 又明写逐帧响应延迟及其**波动**、返回动作的**统计规律**都会被记录、可能随成绩公布。也就是说，「并发推理」不是部署细节，而是评分可信度的一部分。更妙的是：机器人执行一个动作块的 T_a 步时，这个端口的服务器其实在等下一次调用——**机器人的开环盲区，恰好是服务器的空闲算力窗口**。
+> **直觉驱动**：U52 用「验证—提交—回滚事务 + FDI + 虚拟传感器/执行器 + 热约束控制分配 + CBF 安全滤波」把 UniBot-V1 的静态降级升级为受控主动容错，但它自己指出的最大死穴是——**中间件自身成为新的共模单点故障**。把感知、验证、诊断、分配、fail-safe 全部汇聚到同一信任基，一旦实现缺陷、模型失配或被攻破，就可能同时穿透所有故障域。更隐蔽的是：U52 把「离线形式验证的保守机制」与「仍在线学习、尚未验证的新能力」混在同一信任等级，既没有度量「创新有多新」，也没有保证「把所有创新拿掉后仍然安全」。
 >
-> 再看 §2 的观测目录：评测给的本体状态只有位置量——左右臂 7×2、左右 EE 位姿 6×2、左右夹爪开合 1×2、`lower_body[15]`，共 43 维（计数为派生）；**没有关节速度、没有力矩、没有力/触觉键**；图像仍是四路 480×640。但 `obs_delta_indices` 允许静态声明过去帧偏移，且 `observation.language` 整集不变。这带来两个直觉：第一，速度、接触、滑脱只能靠「对位置做时间差分 + 学一个正模型残差」自己造出来——本体感知是唯一不受遮挡、背景、光照影响又几乎零带宽的模态，是一个**免费但需要解码的接触代理**；第二，若把状态键的堆叠偏移按 `[-T_a, …, 0]` 声明，下一次块边界就能**回溯看到上一个块执行期间的状态轨迹**（README 只承诺偏移是相对当前步的帧偏移；是否保留逐步帧、与 30fps 数据集的关系需在 S0' 实测）。块内不能改动作，但块边界可以知道自己刚经历了什么、在哪一步接触/滑脱/被推。
+> 本轮三个缺口正好由两个灵感词给出修正路径：
 >
-> **两词的化学反应**：并发推理把“块内盲区”变成“推测计算窗口”；本体感知把“块边界观测”变成“事件证据与验证器”。U53 的块边界决策器是**反应式**的：等进展报警出现，才在边界展开候选，反而在最需要快反应的时刻多付 +40ms。本轮主攻假设——**U54 本体感知推测并发分块（Proprioceptive Speculative Chunking, PSC / ProSpec）**：在当前块执行期间，用轻量本体正模型 + 相机自运动几何预测下一观测上下文，**并发预计算** K 条事件条件分支（名义 / 接触 / 滑脱 / 碰撞 / 外推 / 停滞）的候选动作块；下一个块边界用真实本体残差 + 轻量视觉一致性做验证，接受就只需 ~20–30ms 刷新提交，否则回退完整 VLA 解码。并发调度层保证后台推测只在 GPU 空闲时隙运行、随时可抢占，不把真实请求的 p99 延迟与动作统计规律性搞坏。
+> 1. **创新点 → 把每一项能力增强做成可隔离、可度量、可撤销的「能力增量」**：U47–U52 每一项创新（迁移上界、声明链、热预算、多模态融合、阻抗锚点、主动 FTC、CBF）本质上都是相对某个安全基线的**创新点 ι**。把 ι 显式建模为 `(Δ_stmt, assumptions, domain, evidence, novelty, authority, blast_radius)`：新增能力必须是相对基线的可形式化增量；越新颖（ν 越大）越要偿还**新颖度债务**——同样的运行时权威需要更多独立证据。运行时权威沿**权威阶梯** A0→A4 逐级挣得、随时可降级/撤销，并强制**基线回退不变式**：剥离全部创新点后系统必回到离线验证过的安全基线 B₀，只损失能力、不损失安全性。这把「创新」从默认可信的代码，变成「先证明、再授权、可追责」的一等公民。
+> 2. **中间件 → 从单体中间件到「机制—策略分离」的联邦安全中间件**：机制内核 𝒦 极小（无在线学习、静态内存、可形式验证），只负责身份/能力令牌验证、权威阶梯判定、默认拒绝门控、确定性调度/截止期 watchdog 与 B₀ 回退；具体验证/诊断/分配/滤波策略放在多个**独立供应商、独立实现、独立运行时的策略模块** {ℳ_j} 中，它们只能提交候选动作与证书、无直接执行权；**联邦仲裁器**按设计多样性加权表决：同构副本之间的一致不算独立票，独立配额不足、超时或约束交集为空时直接回退 B₀。多样性成为解锁高权威的必要条件，而不是可选的加分项。
 >
-> **对 U53 的修剪（深化而非推倒）**：I53-1 `UnifiedBlockDecider` 保留为决策外壳，但从“报警后现算”升级为“验证/提交预计算分支”；I53-2 `GenReplay-WMA` 保留为**离线**数据引擎（生成人手/扰动/失败事件段，用来训练本体正模型与事件条件分支），但 WMA 扩散视频太慢，**不作为在线推测器**；I53-3 `PivotWorkspace` 退为基线，由 I54-4 的本体平衡守卫增强（可选）；I53-4 的 `LatencySLO` 升级为 I54-3 的并发感知调度；I53-5 `DataTTA-lite` 继续默认关闭。U52 的 `WristFovea` 与单权重多会话继续作为基础设施。
+> 两者合力封堵 U52 的三个侧翼：
+> - **单一信任基** → 机制内核极小且可形式验证，策略故障被限制在模块边界内，任何单模块/单创新失效最多移除它自己的 Δ，爆炸半径有界；
+> - **创新与基线混淆** → 新颖度债务 + 证据势能 + 权威阶梯，未证明的创新拿不到 A3/A4，且基线永远作为不可移除的兜底；
+> - **同构冗余的虚假安全感** → 独立性加权联邦表决：同厂商/同代码/同电源域的模块 β→1，有效独立票数→1，无法形成高权威共识，只能跑基线；只有真正异构才能解锁创新授权。
 >
-> **问题归纳：**
-> 1. **并发是评测常态，延迟抖动被记录**：N 端口共享后端若用大锁/单流串行，多个机器人同时到块边界时头部阻塞，p99 与方差飙升；§6 会记录并可能公布，既伤成绩又伤可信度。
-> 2. **本体感知只有位置量**：没有速度/力矩/接触；块周期采样让块内发生的滑脱、碰撞、插入接触在边界才可见，且差分噪声随采样间隔放大。
-> 3. **块内开环 + 反应式决策**：U53 决策器仅在边界报警后展开候选（+40ms），而块执行期间服务器空闲；每次块边界还要付完整解码延迟，对滑脱/退让/回抓等时效动作不利。
-> 4. **推测的静默错误面**：若分支假设没覆盖真实事件，或相机自运动预测失准，接受门可能把“错的块”在开环下执行整整 T_a 步——比延迟更危险；必须有保守拒绝与回退，并控制误接受率。
-> 5. **动作统计规律性**：从预计算分支切换可能造成动作跳变，触碰 §6 的异常统计；需要平滑性/安全集校验。
-> 6. **任务族差异**：精插/液转/柔性挂放依赖接触时序，本体残差信号强；堆叠/收纳更依赖视觉几何——事件词表与阈值必须按族门控，不能一刀切。
+> 飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → 流式场景图更新 → 在线迁移上界刷新 → 声明链完整性校验 → 热力学预算分配 → **创新点注册与新颖度重估** → **证据账本更新与权威阶梯晋升/降级** → **组合兼容图联合认证** → **异构中间件联邦仲裁** → 基线回退保护 → SLAM 守版本 → **创新点契约证书 CertV9** → HRC 授权与归因结算 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；U51 流式声明证书；U52 容错安全契约中间件；**U53 把中间件从单一信任基拆成「可验证机制内核 + 可插拔创新点 + 异构联邦仲裁」，并把信任做成按新颖度折价、按证据授予、可撤销的预算**——从「诚实地、受控地降级并重构」走向「可隔离、可度量、可回滚、可追责且不依赖单点信任的创新运行时」。
 >
-> **解法构想（5 点，详见产物区定义 151–158）：**
-> - **I54-1 ProSpec 本体感知推测并发分块**（主押注）：块执行期间并发预计算事件条件分支；边界用本体残差 + 视觉一致性验证后提交或回退；
-> - **I54-2 PRS 本体感知残差传感**：从静态时间堆叠重建速度/块内轨迹，用轻量正模型残差做接触/滑脱/碰撞/外推/停滞事件代理，接 U53 进展监控、Q_dec 与接触守卫；
-> - **I54-3 CAS 并发感知调度**：单权重多会话 + 隔离 KV/状态 + 真实请求优先级/截止期 + 可抢占推测时隙（只用 slack），守住 p99 与动作规律性；
-> - **I54-4 本体平衡与相位守卫（可选）**：用 `lower_body` 关节位置做准静态 CoM/支撑裕度代理，守卫 pivot 前导/后退；用本体相位估计增强 PhaseRhythm；
-> - **I54-5 事件条件训练与接受校准**：用真实演示残差伪标签 + U53 GenReplay 扰动续段训练事件分类器/正模型/分支适配器，用分割校准控制误接受率。
+> **问题归纳**（继承 U52 定义 137–147，U51 定义 126–132，U51-v2 定义 133–136 等）:
+> 1. **中间件单点故障**：U52 的 FT-SCM 汇聚感知/验证/诊断/分配/fail-safe，实现缺陷、模型失配或攻击可同时穿透全部故障域。
+> 2. **创新与基线共享信任**：离线验证的保守机制与在线学习的新能力处于同一信任等级，缺少「新颖度—证据—权威」映射，导致未证明创新被默认可信。
+> 3. **无基线回退不变式**：现有降级/冻结依赖阈值启发式，不保证「移除全部创新后仍存在已验证安全基线」，存在创新锁定（innovation lock-in）。
+> 4. **同构冗余的共模盲区**：U52 的 D_div/β 只用于冗余声明链，未覆盖中间件实现本身；同厂商/同代码副本的一致会伪装成独立验证。
+> 5. **创新组合无联合证书**：多个创新点同时激活时，域重叠与约束交互（如提速 + CBF 松绑、热预算 + 激进策略）未被认证；单点失效的爆炸半径与相互污染也无形式边界。
 >
-> **一句话押注**：把「本体残差验证 + 并发推测分块」押为最高杠杆——它把机器人开环盲区变成服务器算力窗口，把位置级本体感知变成无接触传感器的接触代理，且完全落在现有接口（静态堆叠、T_a、N 端口）之内，风险有回退路径。
+> **解法构想**:
+> - **I531 BaselineInnovationSplit 基线—创新点分离**：安全基线 B₀ 为不含学习/未验证声明的极小安全栈；每个创新点 ι 显式携带 Δ_stmt、假设、适用域、证据账本、新颖度、权威等级与爆炸半径；强制可移除性。
+> - **I532 FederatedMiddlewareKernel 联邦机制内核**：机制内核 𝒦 只做授权、门控、调度、watchdog、账本哈希链与基线回退；策略放 {ℳ_j} 异构模块；仲裁器按独立性权重表决，分歧/无独立配额/超时 → B₀。
+> - **I533 NoveltyTrustBudget 新颖度信任预算**：τ_ι = 证据势能 / (1+λ_ν·ν_ι) × 新鲜度衰减；权威阶梯 a_ι = max{k: τ_ι ≥ η_k}；新颖度越高，达到同一权威所需证据越多。
+> - **I534 InnovationBlastRadius 创新点隔离与组合证书**：单创新失效最多移除其自身 Δ；域重叠的创新对必须持有联合证书才能同时激活，否则按兼容团（clique）取交集或降级。
+> - **I535 CertV9InnovationContract 创新点契约证书**：CertV9 = CertV8 ∧ 内核认证 ∧ 权威有效 ∧ 组合有效 ∧ 基线可回退；证书附带创新清单（激活的 ι、等级、Δ、新颖度、证据哈希、兼容团）与归因结算指纹。
 >
-> **当前方案的最大风险**：位置级本体感知与轻量正模型可能漏掉未建模接触或外推事件，导致验证门误接受一条基于错误事件或过时视觉的候选块，并在开环 T_a 步内把可恢复偏差放大成不可逆失败；因此本轮把误接受率、分支覆盖与视觉自运动预测误差设为一级判停门槛，误接受就退回无推测的 PRS + 完整解码。
+> **形式化定义**（U53 定义 148–157，继承 U52 定义 137–147，U51 126–132，U51-v2 133–136，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
+>
+> **定义 148（安全基线与创新点）**: 安全基线 B₀=(u_fs, 𝓤_{B₀}, 𝒦_gate, watchdog) 是不含在线学习与未验证声明的最小安全栈，满足基线不变式：x∈𝓢 ⇒ f(x,u)∈𝓢, ∀u∈𝓤_{B₀}（在最保守包络下）。创新点 ι=(id, Δ_ι, Ass_ι, Dom_ι, E_ι, ν_ι, a_ι, Carrier_ι)，其中 Δ_ι 为相对 B₀ 的可形式化能力增量（动作集扩张/约束松绑/性能提升），Ass_ι 为成立假设，Dom_ι⊆𝓢×𝓩 为认证适用域，E_ι 为证据账本，ν_ι∈[0,1] 为新颖度，a_ι 为权威等级，Carrier_ι 为承载它的策略模块集合。
+>
+> **定义 149（新颖度度量与创新账本）**: 设先前技术/声明库为 𝓟（继承 U51 声明注册表与历史地图版本）。ν_ι = κ_class(ι) · max_{c∈𝓟}(1 − sim(Δ_ι,c)) ∈ [0,1]，其中 sim 为形式蕴含/语义图重叠度（被先前声明蕴含则 sim→1、ν→0；新机制类别 κ_class 更高）。创新账本 𝓘={(ι, owner, claim_ref, license, royalty, version)} 记录来源、声明引用与归因结算，防止自评与来源不明（新颖度需独立审计签署）。
+>
+> **定义 150（证据势能与新颖度债务）**: 证据账本 E_ι=(ℓ_proof, ℓ_shadow, ℓ_field, ℓ_dis, t_last)，各分量为下置信界（离线证明义务完成率、影子运行 Clopper–Pearson 下界、现场/回放下界、独立验证多样性）。信任预算（新颖度债务）:
+> τ_ι(t) = [w_p·ℓ_proof + w_s·ℓ_shadow + w_f·ℓ_field + w_d·ℓ_dis] / (1 + λ_ν·ν_ι) · exp(−λ_fr·(t − t_last(t))) ∈ [0,1]。
+> 新颖度越高，同一证据对应的预算越低；证据陈旧按 U51 新鲜度衰减；撤销 = 清零对应证据/新鲜度。
+>
+> **定义 151（权威阶梯与基线回退不变式）**: 阶梯 𝓐={A0,A1,A2,A3,A4} 与阈值 0=η₀<η₁<…<η₄≤1：A0 禁用/隔离；A1 影子（只预测不执行）；A2 建议（基线裁决）；A3 监督（仅在 Dom_ι 内、有界监督预算内扩张动作集）；A4 认证自主（Dom_ι 内完整增量）。a_ι(t)=max{k: τ_ι(t)≥η_k}。有效增量 Δ𝓤_ι(t) 仅在 a_ι≥A3 且 x_t∈Dom_ι 时非空（A3 取有界子集 Δ𝓤_ι^{A3}⊆Δ𝓤_ι^{A4}），否则为空。运行时可达动作集:
+> 𝓤^{adm}_{U53}(t) = 𝓤_{B₀} ∪ ⋃_{ι∈𝓘, a_ι(t)≥A3, x_t∈Dom_ι, Compat} Δ𝓤_ι(t)。
+> 基线回退不变式：∀t, 𝓤_{B₀}⊆𝓤^{adm}_{U53}(t)；若所有 ι 均未达 A3 或内核失去全部策略模块，则 𝓤^{adm}_{U53}(t)=𝓤_{B₀}。权限只能由内核依据签名证据元数据计算，策略模块不得自授权。
+>
+> **定义 152（机制—策略分离的联邦安全中间件）**: 𝓜_{II-FSM}=(𝒦, {ℳ_j}_{j=1}^M, 𝒜, ℬ, 𝓛)。机制内核 𝒦 极小白名单、无在线学习、静态内存、可形式验证（≤2k LoC），承担：身份/能力令牌验证、权威阶梯与可达动作集判定、默认拒绝门控、确定性调度与截止期看门狗、基线 B₀ 回退、账本哈希链。内核不变式：(K1) 无策略不变式——内核决策不依赖可训练权重；(K2) 单调授权——内核绝不超出预计算的 Δ𝓤_ι 证书扩张动作集，且创新动作仍需通过 B₀ 安全不变式/RCI 检查；(K3) 默认拒绝+时限——模块缺失/超时/未认证即无权限。异构策略模块 ℳ_j 独立供应商/实现/语言/运行时，承载 U52 策略与创新点，只输出候选动作与约束/证书。𝒜 为联邦仲裁器，ℬ 为基线执行器与硬件 watchdog，𝓛 为可验证哈希链账本。
+>
+> **定义 153（独立性加权联邦表决与分歧回退）**: 模块 j 每拍返回 (𝓒_j, u_j, att_j)，继承 U52 定义 146 的共模耦合 β_jk（物理节点/代码库/供应商/电源域/验证器差异）。有效独立权重 w_j=(1/∑_k β_jk)/∑_l(1/∑_k β_lk)，独立票数 M_eff=(∑_j w_j)²/∑_j w_j²（同构副本 β→1 时 M_eff→1）。一致条件：存在独立加权配额 ∑_{j∈agree} w_j≥q_min（且 M_eff≥M_min）与非空约束交集，则取
+> u^{cons}(t) ∈ (⋂_{j∈J_ok(t)} 𝓒_j(t)) ∩ 𝓤^{adm}_{U53}(t)，
+> 选最接近请求且代价最小者。分歧/交集为空/超时（>Δ_c）→ 直接回退 u∈𝓤_{B₀} 并记账；持续分歧 > τ_dis 触发相关创新进入影子/证据重审；不以相关多数派覆盖基线。单文化中间件 M_eff≈1，永远无法解锁 A3/A4。
+>
+> **定义 154（创新点隔离、爆炸半径与组合兼容性）**: 对任意被移除子集 S⊂𝓘，隔离性要求运行时动作集精确按增量移除：
+> 𝓤^{adm}_{U53}(t; 𝓘∖S) = 𝓤_{B₀} ∪ ⋃_{ι∉S, active} Δ𝓤_ι(t)，
+> 且 ι 的失效/恶意输出不得修改其他 Δ 或内核授权。爆炸半径 BR(ι)⊆Dom_ι，移除 ι 造成的性能损失在 BR(ι) 内有界、在安全关键他者增量域上为空。组合兼容图 G_comp=(𝓘,E_comp)：(ι,κ)∈E_comp 当域重叠且增量交互；激活集 S 合法当且仅当
+> Compat(S) ⇔ ∀(ι,κ)∈E_comp∩C(S,2): JointCert(ι,κ) 有效。
+> 未认证组合必须被内核拆分为兼容团（按静态优先级/τ 排序），不允许「朴素并集」。
+>
+> **定义 155（创新点契约证书 CertV9）**:
+> CertV9(φ,t) = CertV8(φ,t) ∧ KernelAttested(𝒦,t) ∧ AuthorityValid(φ,t) ∧ CompatValid(⋅,t) ∧ BaselineFallbackOK(t)，
+> 其中 AuthorityValid 要求每个任务必需 ι 满足 a_ι(t)≥a_min(ι,task) ∧ x_t∈Dom_ι ∧ τ_ι(t)≥η_min(φ)。证书附带 innovation_manifest = {(ι, a_ι, Δ_ι, ν_ι, E_ι 哈希, 兼容团)} 与内核度量/基线哈希。过期/失效 = CertV8 过期 ∨ 内核认证失效 ∨ 必需创新权威不足 ∨ 组合无联合证书 ∨ 基线回退不变式被破坏；失效时显式降到 G2/G3（受限或仅 fail-safe）并记账。
+>
+> **定义 156（在线证据更新、影子晋升与撤销）**: 证据只由 U52 MLOOP 的已确认影子运行、回放测试、故障注入、现场结果与独立审计写入（模块无写权限）。晋升 a→a+1 需 τ_ι 持续 ≥η_{a+1}+δ_hys 达窗口 W_{a+1}、无未决安全事件、独立认证数 ≥r_{a+1}；新创新必先 A1 影子 ≥T_shadow，再 A2 建议、A3 有界监督、A4 才可自主。任一安全相关分歧、反例、假设违反（U51 假设监测器）、认证失败、发现先前技术致 ν 重估、新鲜度衰减或现场失败 → 立即降 ≥1 级或撤销到 A0，并使所有引用 ι 的证书级联失效；滞回+最小驻留时间防止抖振。
+>
+> **定义 157（联邦创新账本与归因结算）**: 账本按拍记录活跃的创新清单、权威等级、模块/vendor、仲裁结果、实际动作与证据哈希；事故可追溯到活跃 ι、声明与模块版本。结算沿用 U48/U51 市场：Settlement(ι) = 声明许可基础费 + 现场证据风险调整奖励 − 新颖度风险准备金 − 事故归因责任；影子阶段只记证据成本，不得计入可部署能力收入。
+>
+> **复杂度分析**: 内核授权与基线回退 O(1)/拍 + O(|𝓘_active|) 查表（|𝓘|≈数十）；约束交集/仲裁 O(M·|C| + M²)，M≤5 异构模块；兼容图校验 O(|𝓘|²)（≈400 边）；证据更新 O(|𝓘|)/事件；新颖度语义重估离线季度/新公开事件驱动；新增延迟 <1–2ms，内核代码量 ≤2k LoC，热成本增量 <0.2 kJ/拍，且因大多数时间只需基线或少量认证创新，平均热成本不高于 U52。
+>
+> **风险**: 内核规格/实现缺陷仍是单点；证据账本与新颖度评估被操纵或误判；异构模块共享规格/共同漏洞导致共因失效；保守基线导致创新冷启动与可用率下降；权威撤销级联引发机队同时降级；组合兼容图维护滞后；归因结算与责任争议；账本与清单膨胀。
+>
+> **最大风险**: **证据—权威评估链成为新的元级单点故障**——整套「按证据授信、按新颖度折价」的授权都依赖新颖度度量、证据审计与安全基线规格本身的正确性；若规格共因有误或审计/新颖度被系统性误判，权威阶梯会诚实地把错误创新放大到全机队，而过度保守则让诚实创新陷入「无证据→无权威→无现场证据」的死锁，促使运营方绕过安全栈。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 54. 本体感知推测分块 × 残差接触代理 × 并发服务调度 · ProSpec + PRS + CAS + ProPrio · UniBot-V1 通才赛道 · U54
+# ARTIFACT:START
+## 53. 检测-克隆协同容错系统 · Detection-Cloning Co-Adaptive Recovery (DCCAR) · UniBot-V1 标准机 · CertV9 协同能力证书 · OpenSetFaultDetector 开放集故障检测器 · FaultObjectLedger 故障目标账本 · ShieldedBehaviorCloning 屏蔽式行为克隆 · CoAdaptationCoverageAudit 协同覆盖审计 · InteractiveRecoveryDAgger 交互式恢复 DAgger · SafetyShield 安全屏蔽
 
-**动机**: U53 已把接口自由度（pivot 必填通道、块边界唯一决策点、生成式重放）挖得较深，但仍留下两个“系统性空置”：① 块内开环期间服务器几乎空闲，块边界决策只能在报警后**现算**（+40ms），而 N 端口并发评测又要求共享后端不阻塞、不抖动；② 评测本体观测只有位置量（F22），没有速度/力/触觉，策略把原始状态当普通 token 喂入，没有把“ commanded action 与实际关节轨迹的差”显式提炼成接触/滑脱/扰动证据。本轮用「并发推理」把块内盲区改写成推测计算窗口，用「本体感知」把位置轨迹改写成事件证据与验证器；两者合成主假设——**本体感知推测并发分块（ProSpec）**：块执行期并发预计算事件条件分支，块边界用本体残差验证后提交或回退；配套 PRS（残差接触代理）、CAS（并发感知调度）、ProPrio（平衡/相位守卫，可选）、事件条件训练与接受校准。
+**动机**: U52 用安全契约中间件 + 主动容错控制把 CertV8 做成「带保证等级的运行时契约」，把「诚实地不安全」改写成「诚实地、受控地降级与重构」。但 U52 的两个核心组件仍是「表格化」的：
 
-**符号继承**: U52 定义 137–143、U53 定义 144–150 沿用。I53-1 `UnifiedBlockDecider` 保留为决策外壳，升级为“验证/提交预计算分支”；I53-2 `GenReplay-WMA` 保留为离线数据引擎（不作在线推测器）；I53-3 `PivotWorkspace` 保留为基线，由 I54-4 可选增强；I53-4/WristFovea/LatencySLO 保留并升级为 CAS；I53-5 默认关闭。新增符号：本体状态 $p_t\in\mathbb{R}^{43}$、偏移堆叠 $\Delta$ 与块内回溯轨迹 $P^{obs}_k$、正模型 $F_\theta$ 与残差 $r_k$、事件集 $\mathcal E$ 与事件后验 $q_\phi(e\mid r_k)$、接触代理 $c_k$、事件条件分支 $\tilde A^{(h)}_{k+1}$、分支证据 $s_k(h)$、接受门限 $\tau_k$ 与误接受率 $\alpha$、并发时隙/预算、平衡裕度 $m_t$、本体相位 $\hat\varphi_t$。
+- **诊断是模板匹配**：故障库 $\mathcal F$、签名矩阵 $S$、每通道共形阈值。它只能认出见过的签名，未知故障只能整体升级，且 H1 单故障假设排除了多故障与空间局部化。
+- **重构是手工规则**：控制分配、虚拟执行器匹配、备份控制器都是工程师写死的，无法从人类专家实际恢复轨迹中学习，长尾故障覆盖差。
 
-### 0. 赛事事实底座（增量核实 · 检索日期 2026-12-17；F1–F21 沿用 U53）
+本轮用「目标检测」与「行为克隆」两个跨学科概念完成结构性跃迁：
 
-| # | 事实 | 来源 | 状态 |
+- **目标检测**把残差从 $m$ 个标量升维为**时空张量** $X_t$，把故障建模为带包围盒、类别、置信度、严重度的**目标** $o=(b,c,s,e)$。于是获得三件 U52 缺的能力：**空间局部化**（故障传播到哪些格子）、**多目标**（同时多个故障，突破 H1）、**开放集**（unknown 作为显式类，配共形开集漏检界）。NMS 去重、IoU 匹配、fault-mAP 评估直接迁移。
+- **行为克隆**把重构策略从手写规则升级为从专家恢复演示中学到的 $\pi_{BC}(s,o)$；但 BC 有协变量偏移与复合误差病理，必须用**安全屏蔽**（CBF + 共形动作集认证 + 交互式 DAgger）把「模仿质量」与「安全性」解耦。
+
+核心转向：**U52 的证书是「中间件强制执行的容错运行时契约」，U53 的证书是「检测能力、策略能力、协同覆盖三者共同举证的恢复系统证书」**。安全不再只是「验证数值是否成立」，而是「在检测器与策略都被学习、且共享分布假设的前提下，证明它们的联合失效概率有界」。
+
+**符号继承**: U52 定义 137–147（安全契约中间件 $M_{FT}$、故障模型 $\sigma(t)$、残差总线 $r(t)$、签名矩阵 $S$、共形阈值 $\delta_i$、虚拟传感器/执行器、控制分配、CBF 安全滤波、$\mathcal RCI_f$、CertV8、保证等级、冗余链、事务、故障库）；U51 定义 126–132（流式场景图、$d_{ST}$、$R_t^{UB}$、Claim、ChainValid、$\Theta_{th}$、CertV7、在线蒸馏）；U50/U49/U48/U47 同前。新增：残差时空张量 $X_t$、故障目标 $o$、检测器 $D_\theta$、检测能力 $(fault\text{-}mAP,R_{sw})$、专家恢复演示 $\mathcal D_{exp}$、行为克隆策略 $\pi_{BC}$、屏蔽策略 $\pi_{shield}$、认证动作集 $\mathcal A_{safe}$、协同覆盖差距 $\Delta_{cov}$、密度比 $w(X)$、有效样本量 $\mathrm{ESS}$、可恢复集 $\mathcal RCI_o$、协同能力证书 CertV9。
+
+### 形式化定义（U53 定义 148–158，继承 U52 定义 137–147，U51 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
+
+**定义 148（残差时空张量）**: 设 $C$ 个残差通道（$r_{mmd},r_Q,r_A,r_{th},r_{fresh},r_{chain},r_{time},r_{cbf},\dots$）、$N_{cell}$ 个地图格子、窗长 $W$，按通道共形尺度归一化后
+$$X_t\in\mathbb R^{C\times N_{cell}\times W},\qquad X_t[c,i,k]=\frac{r_c(i,t-k)}{\delta_c(t)}.$$
+$X_t$ 是故障检测的「图像」：空间维为格子，时间维为滑动窗。这替代 U52 的 $m$ 维残差向量，使空间局部化与多故障成为可表达的对象。
+
+**定义 149（故障目标）**: 故障对象
+$$o=(b,c,s,e),\quad b=(\text{cell set or box},\ [t_1,t_2]),\ c\in\mathcal F\cup\{\text{unknown}\},\ s\in[0,1],\ e\in\mathbb R_{\ge0}^{d_e},$$
+其中 $e$ 为严重度向量（如力超限幅度、热违约量、任务损失）。$t$ 时刻检测集合 $O_t=\{o_i\}$；真值 $o^*$ 来自故障注入记录。多故障即 $|O_t|>1$，直接突破 U52 的 H1。
+
+**定义 150（开放集故障检测器）**: 检测器
+$$D_\theta:X_t\mapsto\{(\hat b_i,\hat c_i,\hat s_i)\}_{i=1}^{k},$$
+分解为：① 提议头在格子×时间窗上产生候选；② 分类头在 $\mathcal F\cup\{\text{unknown}\}\cup\{\text{background}\}$ 上输出；③ 定位头精修包围盒。未知分数
+$$u(o)=-\log\sum_{f\in\mathcal F}p_\theta(f\mid o)\quad(\text{或到最近已知类原型距离}),$$
+$u(o)>\tau_{unk}$ 判为 unknown，禁止静默归为 background。
+
+**定义 151（检测能力与共形开集保证）**: 匹配谓词
+$$\mathrm{Match}(o,o^*)=\mathbf 1[\mathrm{IoU}(b,b^*)\ge\tau_{IoU}\ \wedge\ c=c^*],\quad \mathrm{IoU}=\frac{|b\cap b^*|}{|b\cup b^*|}.$$
+fault-mAP 为按类别平均精度；**安全加权召回**
+$$R_{sw}=\frac{\sum_i w(e_i^*)\,\mathbf 1[\text{matched}_i]}{\sum_i w(e_i^*)},\qquad w\ \text{随严重度单调递增}.$$
+分裂共形校准在留出集上选阈值使
+$$\Pr(\text{漏检严重故障})\le\alpha_{rec},\qquad \Pr(\text{误报})\le\alpha_{fp},$$
+并对未知类给开集误判界 $\Pr(\text{unknown 被判 background})\le\alpha_{unk}$。
+
+**定义 152（专家恢复演示）**: 数据集
+$$\mathcal D_{exp}=\{(s_i,o_i,a_i^{exp})\}_{i=1}^{n},$$
+来自人类操作员在故障事件中的遥操作轨迹，$o_i$ 为对应故障对象。因为条件里含 $o_i$，克隆是**故障条件**的，而非无条件模仿。
+
+**定义 153（故障条件行为克隆与复合误差界）**: 行为克隆最小化
+$$\pi_{BC}=\arg\min_\pi\ \mathbb E_{(s,o,a^{exp})\sim\mathcal D_{exp}}\big[L(\pi(s,o),a^{exp})\big].$$
+记监督损失 $\varepsilon$，则经典 BC 界给出
+$$J(\pi_{BC})\le J(\pi^*)+C\,T^2\varepsilon,$$
+且协变量偏移使 $\mathrm{TV}(d_t^{\pi_{BC}},d_t^{\pi^*})\le 2\varepsilon t$。二次项正是故障恢复（长 horizon）不可直接部署 BC 的原因。
+
+**定义 154（屏蔽式行为克隆）**: 认证动作集
+$$\mathcal A_{safe}(s)=\{a:\ \text{CBF 条件(定义 142) 成立}\ \wedge\ a\in\mathcal C_{conf}(s)\},$$
+其中 $\mathcal C_{conf}(s)$ 为共形动作集（对专家动作残差校准）。屏蔽策略
+$$\pi_{shield}(s,o)=\arg\min_{a\in\mathcal A_{safe}(s)}\|a-\pi_{BC}(s,o)\|_2^2;\qquad \mathcal A_{safe}=\varnothing\Rightarrow u_{fs}.$$
+**安全性不依赖模仿质量**：只要 $x_0\in\mathcal S$、专家演示留在 $\mathcal S$ 内、屏蔽每拍可行，则 $\pi_{shield}$ 对任意 BC 误差仍保持前向不变 $x_t\in\mathcal S$。
+
+**定义 155（交互式恢复 DAgger）**: 迭代 $\pi_k$，在影子运行中 rollout，对访问状态查询专家标签并聚合
+$$\mathcal D_{k+1}=\mathcal D_k\cup\{(s,o,a^{exp}):\ s\sim d_{\pi_k}\},$$
+再训练 $\pi_{k+1}$。若监督学习器 regret $\le\varepsilon_{reg}$，则在每个访问状态 $(H,\epsilon)$-可恢复的前提下，DAgger 恢复代价
+$$J(\pi)\le J(\pi^*)+O(T\,\varepsilon_{reg}),$$
+即从 BC 的二次 $T^2\varepsilon$ 降为线性 $T\varepsilon_{reg}$。
+
+**定义 156（协同覆盖差距）**: 令 $d_\pi$ 为策略诱导的状态-残差分布，$d_{cal}$ 为检测器校准分布，
+$$R_{det}(d)=\mathbb E_{X\sim d}[\ell_{det}(X)],\qquad \Delta_{cov}=R_{det}(d_\pi)-R_{det}(d_{cal}).$$
+用密度比 $w(X)=d_\pi(X)/d_{cal}(X)$（分类器双样本或核估计）作重要性加权估计
+$$\widehat{\Delta}_{cov}=\frac{1}{n}\sum_{j}w(X_j)\,\ell_{det}(X_j)-R_{det}(d_{cal}),$$
+并报告有效样本量 $\mathrm{ESS}=(\sum w)^2/\sum w^2$。CertV9 要求 $\Delta_{cov}\le\delta_{cov}$ 且 $\mathrm{ESS}\ge n_{min}$。
+
+**定义 157（故障可恢复性）**: 故障 $o$ 下状态 $x$ 是 $(H,\epsilon)$-可恢复的，若存在 $\pi\in\Pi_{class}$ 与 $h\le H$ 使 $\pi_{shield}$ 作用 $h$ 步后 $x\in\mathcal S_\epsilon$（带裕度安全集）。可恢复集
+$$\mathcal RCI_o=\{x:\ (H,\epsilon)\text{-recoverable under }o\},$$
+是定义 142 单故障 $\mathcal RCI_f$ 的多故障扩展。
+
+**定义 158（检测-克隆协同证书 CertV9）**:
+$$\mathrm{CertV9}(\phi,t)=\mathrm{CertV8}(\phi,t)\wedge\mathrm{DetectorCompetent}(t)\wedge\mathrm{PolicyCompetent}(t)\wedge\Delta_{cov}(t)\le\delta_{cov}\wedge\mathrm{Recoverable}(\phi,\hat O_t),$$
+其中
+$$\mathrm{DetectorCompetent}:=\big(fault\text{-}mAP\ge\theta_{map}\big)\wedge\big(\Pr(\text{漏检严重故障})\le\alpha_{rec}\big),$$
+$$\mathrm{PolicyCompetent}:=\big(\widehat J(\pi_{BC})\le\varepsilon_{BC}\big)\wedge\big(\text{shield feasible rate}\ge\theta_{shield}\big).$$
+过期新增触发：检测能力退化 $\vee$ 策略能力退化 $\vee$ 协同覆盖超阈 $\vee$ 可恢复性失效。证书携带三元能力标签 $(g_{det},g_{pol},g_{cov})$，任一低于任务下限即降级。
+
+### 算法 U53-DCCAR（Detection-Cloning Co-Adaptive Recovery）
+
+```python
+# ── 运行时：残差张量 → 开放集检测 → 故障目标账本 → 屏蔽式恢复 → 事务提交 ──
+def U53_DCCAR_tick(fleet_F, Map, M_bus, M_FT, t_cycle):
+    # 0. 构建残差时空张量（定义 148）；能量越阈才触发全检测（稀疏化热成本）
+    X_t = build_residual_tensor(fleet_F, Map, channels=Map.res_channels,
+                                window=Map.W, conformal_scale=Map.delta_c)
+    M_FT.reset_tick()
+
+    # 1. 开放集故障检测 + NMS 去重（定义 150）
+    if tensor_energy(X_t) >= Map.e_det_trigger:
+        raw = M_FT.detector.forward(X_t)                       # boxes, class, score
+        objs = M_FT.detector.nms(raw, iou_thr=Map.tau_nms)     # 去重
+        O_t = [o for o in objs if o.score >= Map.tau_score]
+        # 未知类显式化，禁止静默归 background（定义 150/151）
+        for o in O_t:
+            if o.unknown_score > Map.tau_unk:
+                o.cls = "unknown"
+    else:
+        O_t = []
+    Map.fault_objects[t_cycle] = O_t
+    if any(o.cls == "unknown" for o in O_t):
+        M_FT.raise_human_oversight(reason="unknown_fault_object", objects=O_t)
+
+    # 2. 故障目标账本：匹配、漏检、多故障、严重度（定义 149/151）
+    M_FT.ledger.update(O_t, t_cycle,
+                       ground_truth=Map.injected_truth.get(t_cycle),
+                       iou_thr=Map.tau_IoU)
+    fault_mode = M_FT.mode_from_objects(O_t)   # 多故障时返回集合，取代单索引 sigma
+
+    # 3. 健康通道集 + 虚拟传感器（继承定义 140）
+    H = M_FT.healthy_channel_set(fleet_F, Map, h_min=Map.h_min)
+    for phi in Map.deployable_cells():
+        Map.xhat[phi] = M_FT.virtual_sensor(phi, H, Map.gp_model, Map.scene_graph)
+        Map.health[phi] = M_FT.compute_health(phi, H)
+
+    # 4. 每格：屏蔽式行为克隆恢复 + 控制分配 + CBF（定义 154/141/142）
+    requests = M_FT.collect_control_requests(fleet_F, Map, t_cycle)
+    for phi, (v_des, task) in requests.items():
+        o_phi = M_FT.objects_for_cell(O_t, phi)
+        g = Map.cert_v9[phi].guarantee_level if phi in Map.cert_v9 else "G3"
+        if g == "G3":
+            Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F); continue
+        # 克隆策略给出候选恢复动作（故障条件）
+        a_bc = M_FT.policy_bc(phi, Map.xhat[phi], o_phi, task)
+        # 安全屏蔽：CBF + 共形动作集；不可行则 fail-safe
+        A_safe = M_FT.certified_action_set(phi, Map.xhat[phi], H[phi],
+                                           cbfs=Map.active_cbfs(phi),
+                                           conf_set=Map.conformal_action(phi))
+        if not A_safe.feasible:
+            Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F)
+            Map.log_event(phi, "shield_infeasible", O_t); continue
+        a_safe = M_FT.safety_shield(a_bc, A_safe,
+                                    prev_u=Map.u_prev[phi], lam_sw=Map.lam_sw)
+        Map.command[phi] = a_safe
+
+    # 5. 验证—提交—回滚事务（继承定义 144），并校验 CertV9 协同能力
+    for phi in Map.deployable_cells():
+        tx = M_FT.begin_transaction(phi, Map.command[phi], deadline=Delta_c)
+        pre_ok = M_FT.verify_contract(
+            phi, Map.cert_v9.get(phi), residuals=Map.residuals,
+            tx=tx, thermal_ok=(Map.thermal_budget(phi) >= Map.thermal_cost(phi)),
+            watchdog_ok=M_FT.watchdog_ok(phi))
+        if pre_ok:
+            M_FT.commit(tx); Map.u_prev[phi] = Map.command[phi]
+        else:
+            M_FT.rollback_to_failsafe(phi, tau_sw)
+            Map.log_event(phi, "transaction_rollback", O_t, tx.reason)
+
+    ExecuteCommittedActions(fleet_F, Map)
+
+    # 6. 账本：故障对象、匹配、检测能力、屏蔽可行率、协同覆盖、事务
+    M_bus.append_ledger_entries(
+        fleet_F.export_detection_logs(
+            objects=Map.fault_objects, matches=M_FT.ledger.matches,
+            detector_metrics=M_FT.detector.running_metrics(),
+            shield_feasible_rate=M_FT.shield_rate,
+            cert_v9=Map.cert_v9, transactions=M_FT.export_transactions(),
+            thermal=Map.thermal_log, coverage=Map.cov_audit))
+
+
+# ── 学习环：专家演示 → BC → 屏蔽 → DAgger → 协同覆盖审计 → CertV9 ──
+def U53_DCCAR_learning_loop(ledger, Map, M_bus, fleet_F, expert):
+    # 1. 收集专家恢复演示（故障事件回放 + 人工遥操作）
+    for ev in ledger.export_fault_events():
+        if ev.has_expert_teleop:
+            Map.D_exp.add(ev.state, ev.fault_object, ev.expert_action)
+
+    # 2. 故障条件行为克隆（定义 152/153）
+    Map.policy_bc = BehaviorClone(
+        D=Map.D_exp, loss=Map.bc_loss, l2=Map.bc_l2,
+        class_weight={"unknown": 3.0, "rare": 2.0})
+
+    # 3. 共形动作集校准（定义 154）
+    Map.conformal_action = CalibrateActionConformal(
+        Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
+
+    # 4. 交互式恢复 DAgger（定义 155）：影子运行中访问状态补标
+    for k in range(Map.dagger_rounds):
+        visited = ShadowRollout(Map.policy_bc, Map.shield, Map.fault_library,
+                                n_episodes=Map.dagger_eps)
+        labels = expert.label(visited.states, visited.fault_objects)  # 人类/高保真专家
+        Map.D_exp.aggregate(visited.states, labels)
+        Map.policy_bc = BehaviorClone(D=Map.D_exp, loss=Map.bc_loss)
+        Map.conformal_action = CalibrateActionConformal(
+            Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
+
+    # 5. 检测器训练/校准（定义 150/151）：故障注入真值 + 硬负样本
+    Map.detector.fit(Map.fault_injection_traces, Map.residual_tensor_bank)
+    Map.detector.calibrate_conformal(alpha_rec=Map.alpha_rec,
+                                     alpha_fp=Map.alpha_fp,
+                                     alpha_unk=Map.alpha_unk)
+
+    # 6. 协同覆盖审计（定义 156）：策略诱导分布 vs 检测器校准分布
+    d_pi = Map.sample_policy_states(Map.policy_bc, Map.shield, n=Map.cov_n)
+    Map.cov_audit = CoAdaptationCoverageAudit(
+        d_pi=d_pi, d_cal=Map.detector.calib_set,
+        detector=Map.detector, delta_cov=Map.delta_cov, n_min=Map.ess_min)
+    if not Map.cov_audit.passed:
+        # 覆盖不足：禁止签发 CertV9，强制补采/重训/降级
+        Map.require_recertification(reason="coverage_gap",
+                                    gap=Map.cov_audit.delta_cov,
+                                    ess=Map.cov_audit.ess)
+
+    # 7. 可恢复性验证（定义 157）：局部线性化 + Lyapunov/SOS + 影子回放
+    for phi in Map.deployable_cells():
+        for o in Map.fault_objects_recent(phi):
+            Map.rci_status[phi] = Map.verify_recoverability(
+                phi, o, policy=Map.policy_bc, shield=Map.shield,
+                horizon=Map.H_rec, eps=Map.eps_safe)
+
+    # 8. CertV9 重签发（定义 158）：检测能力 + 策略能力 + 协同覆盖 + 可恢复性
+    for phi in Map.deployable_cells():
+        det_ok = (Map.detector.fault_map >= Map.theta_map
+                  and Map.detector.openset_miss <= Map.alpha_rec)
+        pol_ok = (Map.bc_val_loss <= Map.eps_BC
+                  and Map.shield_rate >= Map.theta_shield)
+        cov_ok = Map.cov_audit.passed
+        rec_ok = Map.rci_status[phi]
+        Map.cert_v9[phi] = M_FT.evaluate_cert_v9(
+            Map.cert_v8[phi], det_ok, pol_ok, cov_ok, rec_ok,
+            levels=(Map.detector.level, Map.policy_level, Map.cov_audit.level))
+
+    # 9. 常规制图/尸检/蒸馏/结算（继承 U52 MLOOP）
+    Map.refit_multitask_GP(priority_weights=Map.prio, transfer_kernel=Map.d_ST,
+                           fault_covariates=Map.fault_library.feature_bank)
+    Map.update_claim_registry(ledger.new_claims())
+    Map.recalibrate_conformal_thresholds(ledger.healthy_traces(), alpha=Map.alpha)
+    Map.online_distill_step(ledger.t_cycle)
+
+    # 10. 发布版本（含检测器/策略/协同覆盖能力标签与故障目标账本摘要）
+    publish(Map.vN, cert_v9=(
+        Map.cert_v8, Map.cert_v9_levels,
+        detector_version=Map.detector.version,
+        policy_version=Map.policy_bc.version,
+        coverage_gap=Map.cov_audit.delta_cov, coverage_ess=Map.cov_audit.ess,
+        fault_object_ledger=Map.fault_objects_summary,
+        expert_demos=len(Map.D_exp), dagger_rounds=Map.dagger_rounds))
+```
+
+### 复杂度分析
+
+| 阶段 | 复杂度 | 延迟/热成本 | 备注 |
 |---|---|---|---|
-| F22 | **评测观测目录**：4 路 480×640 RGB 图像 + 位置级本体 43 维（左右臂 `left_arm/right_arm` 7×2、左右 EE 位姿 `*_ee_pose_gripper_base` 6×2、左右夹爪 `*_gripper` 1×2、`lower_body` 15）+ `observation.language`；**无关节速度/力矩/力/触觉键**（43 为按目录求和派生） | unibot_submission README §2（2026-12-17 复核） | ✓ 核实 |
-| F23 | `obs_delta_indices` 是静态 metadata：键集合决定发送哪些 obs，值为每键时间堆叠偏移（int ≤0、严格递增、历史不足用首帧填充）；`observation.language` 整集不变且偏移必须为 `[0]` | 同上 §2 | ✓ 核实 |
-| F24 | 评测是 N 台机器人以随机顺序、N 个连续端口（8765…8765+N−1）接入；共享后端必须处理并发请求、避免互相阻塞与延迟膨胀；各端口 `reset`/历史必须严格隔离；精确 N 由组织方另行公布 | 同上 §5 | ✓ 核实 |
-| F25 | §6：逐帧响应延迟及其波动、返回动作的统计规律会被记录，可能随成绩公布；明确建议延迟平稳、动作良构无异常离群 | 同上 §6 | ✓ 核实 |
-| F26 | `action_chunk_size` 是静态 metadata 的 $T_a\ge1$；每次返回形状 `(T_a,…)`，评测按序执行索引 $0..T_a-1$ 后才再次调用；`ee`/`joint` 互斥，另必返 shared 的 `action.pivot[7]`、双夹爪与 `meta.token` | 同上 §1/§3 | ✓ 核实 |
-| F27 | 官方 `run_server.py`/`PolicyService` 与 msgpack/websockets 模板；共享后端的多路分发需参赛者自实现（N 个轻量端口转发到共享推理后端） | 同上 §5 | ✓ 核实 |
-| F28 | `observation.language` 整集固定 → 语言前缀嵌入可在每集 `reset` 时计算一次并缓存；位置键密集堆叠带宽仍远小于图像（43 floats/帧） | F22/F23 派生 | ✓ 派生 |
-| F29 | **块内回溯取证（待实测）**：若 evaluator 逐步保存状态帧，按偏移 `[-T_a,…,0]` 声明即可在下一次边界内插出上一块执行期间的逐帧本体轨迹；README 未写明控制帧率及与 30fps 数据集的关系 | README §2 + 推断 | ⚠ 待 S0' 实测 |
+| 残差张量构建 | $O(C\cdot N_{cell}\cdot W)$/拍 | <0.5ms，~0.2 kJ/拍 | 仅滑动窗更新 |
+| 检测器前向 | $O(C\cdot N_{cell}\cdot W\cdot k)$ | 20–40ms（稀疏触发） | 轻量 1D/2D 卷积，$k\approx50$ |
+| NMS 去重 | $O(k^2)$ | <0.2ms | $k\le50$ |
+| 故障目标匹配/账本 | $O(|O_t|\cdot|O_t^*|)$ | <0.1ms | IoU + 类别 |
+| BC 策略推理 | $O(|\theta|)$ | ~1ms/格 | 与 U52 蒸馏同量级 |
+| 共形动作集 + 屏蔽 QP | $O(p^3)$ | <1ms/格 | 继承定义 142 |
+| 协同覆盖审计 | $O(n\cdot d)$ | 离线/周期 | 密度比分类器双样本 |
+| DAgger 一轮 | $O(n_{eps}\cdot T\cdot|\theta|)$ | 影子/离线 | 事件驱动 |
+| CertV9 判定 | $O(1)$/格 | <0.1ms | 能力标签查表 |
 
-**任务族分组**沿用 U52/U53：①精插连接 ②容器收纳 ③堆叠排列 ④柔性挂放；接触代理与平衡/相位守卫主要作用于族①④，推测分支对全族生效、按族白名单与阈值门控。
+**热/开销预算对比 U52**：检测前向是新增大头，故用「张量能量越阈才触发全检测」的稀疏策略；名义模式下检测器多数拍仅跑轻量打分，平均新增热成本控制在 ~10–15%，而通过把故障局部化到少数格子，避免了对全格子做高成本锚点复检，实际总体验证热成本与 U52 持平或略降。BC 推理与屏蔽 QP 与 U52 重构开销同量级。峰值延迟目标 p99 ≤ 40ms（检测触发拍），非触发拍 p99 ≤ 5ms。
 
-### 1. 头部方案瓶颈分析（B1–B6 沿用；新增 B7–B9）
+### 正确性论证
 
-- **B7（新增·本轮核心之一）位置模态陷阱**：评测本体状态只有位置（F22），无速度/力矩/接触；块周期采样使滑脱、碰撞、插入接触在块内发生、到边界才可见。视觉接触检测又受遮挡/背景/光照影响。现有方案把原始状态 token 直接喂给 VLA，没有显式构造“指令块 vs 实际轨迹”的残差动力学，等于把最好用的接触代理浪费掉。
-- **B8（新增·本轮核心之二）并发服务与延迟可信度的结构性冲突**：N 端口确实会被同时调用（F24），§6 记录延迟波动与动作统计规律（F25）。U52 的队列隔离只解决同进程排队；U53 的决策激活块还会引入 +40ms p99 尖刺；若再加后台推测而不做优先级/抢占，GPU 争抢会把多机器人同时到边界时的 p99 与方差放大，直接伤可信度。
-- **B9（深化 B2）块边界决策是同步反应式的**：U53 UBD 等进展报警才展开候选比较，而块执行期间服务器空闲；下一个块边界仍需付完整解码延迟。对滑脱、碰撞、外推等时效事件，最需要快的时刻恰好最慢。
-- **B4/B6 沿用**：泛化轴数据缺口仍由 I53-2 GenReplay 离线补；pivot 必填通道仍由 I53-3/I54-4 利用，但 pivot 前导与后退必须在块边界开环执行，因此更需要本体平衡裕度守卫。
+**引理 14（屏蔽不变性与模仿质量解耦）**: 若初始 $x_0\in\mathcal S$、专家演示全部留在 $\mathcal S$ 内、且每拍 $\mathcal A_{safe}(x_t)\neq\varnothing$，则对任意（包括完全错误的）BC 输出 $\pi_{BC}$，屏蔽策略满足 $x_t\in\mathcal S,\ \forall t\ge0$。证明：$\mathcal A_{safe}$ 由定义 154 的 CBF 离散条件定义，CBF 前向不变性保证任何 $a\in\mathcal A_{safe}(x_t)$ 使 $x_{t+1}\in\mathcal S$；$\pi_{shield}$ 只从 $\mathcal A_{safe}$ 取动作，与 $\pi_{BC}$ 的取值无关；$\mathcal A_{safe}=\varnothing$ 时输出 $u_{fs}\in\mathcal U_{fs}$，由 fail-safe 设计仍留安全子集。∎
 
-### 2. 创新点清单（本轮 I54-1~I54-5 · 每点：动机/差异/可行性/资源/步骤/风险）
+**定理 15（DAgger 恢复代价从二次降为线性）**: 在定义 155 条件下，若监督学习器在聚合数据集上的 regret $\le\varepsilon_{reg}$，且每个访问状态 $(H,\epsilon)$-可恢复，则
+$$J(\pi_{shield})\le J(\pi^*)+O(T\,\varepsilon_{reg}).$$
+证明：DAgger 的核心结论是聚合分布 $d_{\pi_k}$ 逐步逼近专家分布，标准 no-regret 分析给出 $\sum_t\mathbb E_{s\sim d_{\pi_t}}[\ell]\le T\varepsilon_{reg}+o(T)$；屏蔽仅把动作投影到 $\mathcal A_{safe}\ni a^{exp}$（专家动作在 $\mathcal S$ 内故属于认证集），投影不增加专家代价；可恢复性保证投影后仍在 $\mathcal S$ 且不引入额外复合误差。故总代价线性于 $T$，而非定义 153 的 $T^2\varepsilon$。∎
 
-**修剪记录（U53→U54）**：I53-1 保留为决策外壳并升级为“验证/提交预计算分支”；I53-2 降为离线数据引擎（WMA 太慢，不作在线推测器）；I53-3 保留为基线，可选 I54-4 增强；I53-4 升级为 I54-3；I53-5 继续默认关闭。
+**定理 16（协同覆盖证书的联合失效界）**: 若检测器在 $d_{cal}$ 上风险 $R_{det}(d_{cal})\le\alpha$，且协同覆盖差距估计满足 $|\widehat\Delta_{cov}-\Delta_{cov}|\le\zeta$、CertV9 要求 $\widehat\Delta_{cov}\le\delta_{cov}$，则策略诱导分布下检测风险
+$$R_{det}(d_\pi)\le\alpha+\delta_{cov}+\zeta.$$
+进一步，若策略在检测漏检状态上的越界概率为 $p_{viol}$，则联合「漏检且越界」概率上界为 $\Pr(\text{漏检})\cdot p_{viol}\le(\alpha+\delta_{cov}+\zeta)\,p_{viol}$。证明：由定义 156，$R_{det}(d_\pi)=R_{det}(d_{cal})+\Delta_{cov}$；三角不等式与估计误差界给出结论；联合事件用条件概率分解。∎
 
-**I54-1 ProSpec 本体感知推测并发分块（灵感词：并发推理 · 本轮主押注）**
-- **动机**：B9 的块内盲区 = 服务器空闲窗口；块边界仍要 55ms 解码 + 报警时 +40ms 决策展开。若把下一块的条件化计算挪到当前块执行期间并发完成，则块边界只需验证与轻刷新。
-- **与现有差异**：不是 token 级 speculative decoding，而是**会话级动作块推测**：事件条件分支由轻量本体正模型 + 相机自运动几何预测的下一观测上下文驱动，块边界由真实本体残差与视觉一致性验证；与 U53 的反应式决策器相比是“预测-验证-提交”。在线不用 WMA（扩散视频生成慢），只用 43 维正模型 + 几何 warp + 轻量分支适配器。
-- **可行性**：中高。全部落在现有接口：静态 `obs_delta_indices`、静态 $T_a$、N 端口（F22–F26）；接受失败永远可回退完整解码；分支计算可抢占、预算有界。
-- **所需资源**：增量训练 8×H100×1–2 天（复用 U53 学生与 GenReplay 数据）；推理仍 1×H100 单权重多会话；每会话仅在 KV/状态上增加 $\mathcal O(\text{session})$ 缓存。
-- **落地步骤**：① 离线测量腕部相机按指令块做 SE(3) ego-motion warp 的误差（验证假设）；② 训练轻量本体正模型 $F_\theta$ 与事件头 $q_\phi$；③ 训练带事件 token 的分支适配器（共享前缀 KV）；④ 用分割校准标定接受门限与误接受率；⑤ 并发负载下压测 p99/方差；⑥ 消融“无推测 / 仅名义分支 / 多事件分支 / 仅 PRS”。
-- **风险**：误接受（R492，本轮最大新风险，判停：误接受率>2% 或成功率掉>0.5pt → 关推测只留 PRS）；推测抢占伤 p99（R494）；视觉自运动 warp 失准（R497）；动作跳变触碰 §6（R496）。
+**命题 45（多故障检测突破 H1）**: 若真值故障对象两两 IoU $<\tau_{IoU}$（稀疏可分离多故障，记为 H1'），则开放集检测器可在 NMS 后以 $|O_t^*|$ 个独立目标召回，安全加权召回 $R_{sw}\ge 1-\alpha_{rec}$；U52 的 H1 单故障签名匹配在 $|O_t^*|\ge2$ 时会漏检或误隔离。证明：NMS 保留 IoU 低于阈值的独立峰；分类/定位头对每个目标独立输出；共形校准给出漏检界。∎
 
-**I54-2 PRS 本体感知残差传感（灵感词：本体感知）**
-- **动机**：B7：评测只有位置量（F22），却没有显式动力学残差；接触/滑脱/碰撞/外推在精插、液转、柔性挂放任务上决定成败。本体状态不受遮挡/背景影响、带宽极小。
-- **与现有差异**：① 利用静态时间堆叠重建速度与上一块内部轨迹（F23/F29）：不仅看当前帧，还看“刚执行完的块里发生了什么”；② 学轻量正模型预测名义本体轨迹，残差 $r_k$ 作为**无传感器接触代理**，输出事件后验与接触时刻估计；③ 作为事件 token 接入 U53 的进展监控、Q_dec、接触守卫，而不是把状态原样喂网络。
-- **可行性**：高。推理只加 ~2–4ms；状态堆叠带宽可忽略（F28）；离线可在 32 数据集上直接拟合与验证；无新硬件。
-- **所需资源**：离线训练 1–2×H100×2–3 天；数据复用 32 数据集 + U53 GenReplay 扰动/人手续段。
-- **落地步骤**：① 在官方数据上验证密集偏移能恢复块内逐帧轨迹（F29 ⚠）；② 对比恒等/线性/MLP/GRU 正模型残差；③ 用接触启发式 + GenReplay 扰动类型构造事件伪标签，训练事件头并按任务族校准；④ 接入进展监控与接触守卫做离线回放评估；⑤ 消融残差特征 vs 纯原始状态。
-- **风险**：残差混淆模型误差与真实接触（R493，判停：关键事件 AUROC<0.75 或下游增益<1pt → 只保留差分作为辅助输入，不用于事件条件）；伪标签噪声（R498）。
+**命题 46（未知故障不静默）**: 在定义 150/151 的开集校准下，未知故障被判为 background 的概率 $\le\alpha_{unk}$；一旦 $\hat c=\text{unknown}$，中间件强制升级人工/保守模式，CertV9 至少降到 G3。证明：未知分数阈值 $\tau_{unk}$ 由留出未知样本共形确定；升级路径由定义 158 的过期/降级规则与 U52 定义 147 的未知故障处理共同保证。∎
 
-**I54-3 CAS 并发感知调度（灵感词：并发推理 · 基础设施升级）**
-- **动机**：B8：N 端口并发（F24）、延迟波动与动作统计规律被记录（F25）；单流/大锁会在多机器人同时到达边界时制造相关延迟尖峰；后台推测若无约束会与真实请求争抢 GPU。
-- **与现有差异**：在 U52/I52-4 单权重多会话 + 队列隔离之上增加：① 真实请求连续批处理 + 截止期优先；② **推测任务低优先级、可抢占、只在 slack 中运行**（按 decode-step 粒度让位）；③ 每会话 KV/历史/RNG/分支缓存完全隔离并有 reset 泄漏测试；④ 接受门的动作平滑性/安全集检查作为“统计规律性防线”；⑤ N 自适应（精确 N 由组织方另行公布，F24）。
-- **可行性**：高。先用单进程批量调度器实现（无需复杂分布式）；即使调度器失败也有无推测回退路径。
-- **所需资源**：1×H100 现有推理卡；调度器与压测脚本工程量约 1 人周；无新增模型。
-- **落地步骤**：① 测单请求各组件延迟与批处理曲线；② 实现真实/推测双队列与抢占点；③ 注入 N=1/3/6 并发流量（模拟多个机器人同步/错峰到边界）测 p50/p99/方差与抢占开销；④ 会话隔离/状态泄漏压力测试；⑤ 加入动作平滑性守卫与统计监控。
-- **风险**：实现复杂度与死锁/泄漏（R495、R499）；推测抢占仍增加延迟（R494，判停：真实请求 p99 增加>20ms 或出现状态串扰 → 回退 I52-4 队列隔离）。
+### 实验设计
 
-**I54-4 ProPrio 平衡与相位守卫（可选 · 灵感词：本体感知 · 延伸 I53-3）**
-- **动机**：U53 pivot 前导与后退是开环插值；手臂/接触/外推改变 CoM，冻结 pivot 目标不等于平衡安全。`lower_body[15]` 可用（F15/F22），虽无力矩/足底压力，但可用关节位置 + 已知 G1 运动学做准静态代理。PhaseRhythm 目前只按时间 $\phi(t)$ 走，遇到节奏漂移会错拍。
-- **与现有差异**：用 FK/质量模型算准静态 CoM 投影与支撑多边形裕度 $m_t$，在块边界若裕度低则中止前导/后退并返回保持块；用本体周期信号（夹爪开合、EE 往复）做相位锁相估计 $\hat\varphi_t$，以相位嵌入替换/校正时间相位。族①④门控，默认关闭，作 I53-3 的增益选项。
-- **可行性**：中。依赖 G1 URDF 质量与 `lower_body` 关节顺序（F15 数据卡给双腿12+腰3，评测 README 只写 lower-body proprioception，语义需 S0' 复核）；无力/足压传感器，只做准静态保守守卫。失稳或规则不允许则回退 I53-3 冻结/仅 height+腰。
-- **所需资源**：几乎零算力；离线 FK/CoM 脚本 + 数据集统计。
-- **落地步骤**：① 核对 `lower_body[15]` 顺序与 URDF/FK；② 离线算准静态 CoM/支撑裕度并标定阈值；③ 本体相位估计与 PhaseRhythm 对接；④ 本地冒烟与消融。
-- **风险**：语义/URDF 不一致或规则限制（R500，继承 R488；判停即降级）。
+1. **开放集故障检测基准**: 在 20 台 UniBot-V1 上注入 8 类已知故障 + 5 类未入库故障 + 多故障组合（2–3 个同时）。对比 U52 签名匹配与 U53 检测器。指标：fault-mAP、安全加权召回 $R_{sw}$、开集漏检率、误报率、多故障召回、定位 IoU。假设：已知类 mAP ≥0.75，多故障召回提升 ≥2×，未知类静默漏检 ≤5%。
+2. **BC vs 屏蔽 vs DAgger 消融**: 五组——① 手写 Π（U52）；② 朴素 BC；③ BC+CBF 屏蔽；④ +共形动作集；⑤ 完整 U53（DAgger+屏蔽）。指标：任务成功率、安全违规次数、恢复代价 $J$、复合误差曲线、屏蔽不可行率。假设：朴素 BC 在长 horizon 安全违规显著；完整 U53 安全违规为 0、成功率提升 ≥30%、代价从 $O(T^2)$ 降到近 $O(T)$。
+3. **协同覆盖压力测试**: 构造检测器校准集未覆盖、但策略会被诱导进入的 OOD 故障区域；比较「分别测试通过」与「协同覆盖审计」的签发决策。指标：$\Delta_{cov}$、ESS、联合失效事件数。假设：协同审计能在联合失效前拒绝签发（漏报 ≤1 次/季），而分别测试会放过。
+4. **未知故障与在线进化**: 运行中注入 5 类未入库故障，测未知类升级延迟、人工确认率、DAgger 补标后同型检测率与误报变化。假设：未知故障 100% 不静默；补标后检测率 ≥90%，误报上升 ≤2%。
+5. **中间件开销与热预算**: 测检测触发拍与非触发拍的 p50/p99 延迟、功耗；验证稀疏触发的热成本。假设：非触发 p99 ≤5ms、触发 p99 ≤40ms、平均新增热 ≤15%、事务违约率 ≤0.1%。
+6. **真机季度运营**: 20 台 UniBot-V1、双周竞赛 6 轮/季、3 类地形 ×4 季度，完整跑通 U53 闭环。产出：CertV9 版本链（三元能力标签）、故障目标账本、检测/匹配/mAP 轨迹、专家演示集、DAgger 轮次、协同覆盖审计报告、屏蔽可行率、可恢复性验证记录。
 
-**I54-5 事件条件训练与接受校准（灵感词：两词交汇 · 训练侧）**
-- **动机**：事件条件分支与残差事件头不能只靠标准条件演示训练；官方 32 数据集以标准执行为主，扰动/人手事件稀少。U53 GenReplay 已能离线造扰动续段（含 human 轴 WMA）。另外推测接受门若无校准保证，误接受会安静地放大。
-- **与现有差异**：① 用真实演示的残差脉冲 + 启发式（夹爪闭合后 EE 停滞、跟踪误差突增、速度跌落）做弱标签，U53 GenReplay 的扰动算子提供已知事件类型强标签；② 训练事件条件分支适配器，并加入**错误事件硬负例**（故意配错事件 token 的分支）；③ 用分割式校准（split conformal）选接受门限使验证集误接受率受控；④ 加入动作平滑正则，鼓励分支块与已执行块连续；⑤ 复用 LP 课程采样。
-- **可行性**：中高。数据/模型设施均继承 U53；风险主要在标签噪声与合成-真实缝隙（R498/R487 继承）。
-- **所需资源**：与 I54-1/I54-2 共享训练，额外 1–2×H100 天；生成成本复用 U53 GenReplay，不新增大规模生成。
-- **落地步骤**：① 弱标签/强标签管线；② 训练正模型/事件头/分支适配器；③ 硬负例与阈值校准；④ 留出集验证误接受率与动作平滑度；⑤ 消融“无事件条件 / 仅名义分支”。
-- **风险**：合成-真实缝隙（R498）、校准交换性假设在分布偏移下失效（R492 的统计侧）。
-
-### 3. 形式化定义（U54 定义 151–158，编号承接 U53 定义 150）
-
-**定义 151（本体状态、静态时间堆叠与块内回溯轨迹）**：评测位置级本体向量
-$$p_t=\operatorname{concat}\big(q^{L}_{t},q^{R}_{t},x^{L}_{t},x^{R}_{t},g^{L}_{t},g^{R}_{t},b_{t}\big)\in\mathbb{R}^{43},$$
-其中 $q^{L/R}\in\mathbb{R}^7$ 为左右臂关节位置，$x^{L/R}\in\mathbb{R}^6$ 为左右 EE 位姿（xyz+rpy），$g^{L/R}\in\mathbb{R}$ 为夹爪开合，$b_t\in\mathbb{R}^{15}$ 为 `lower_body`。设静态偏移表 $\Delta=\{\delta_1<\dots<\delta_L\le0\}$，块边界 $t_k$ 收到堆叠
-$$P_k=\big[p_{t_k+\delta_1},\dots,p_{t_k+\delta_L}\big].$$
-取 $\Delta$ 覆盖上一块的步长集合（如 $[-T_a,\dots,-1,0]$，需 S0' 确认评测保留逐帧，F29），定义块内回溯轨迹 $P^{obs}_k=\{p_{k,j}\}_{j=0}^{T_a}$。速度用后向/中心差分估计
-$$\hat{\dot p}_{t}=\frac{p_t-p_{t-\Delta t}}{\Delta t}\quad\text{或}\quad \hat{\dot p}_{t}=\frac{p_{t+\Delta t}-p_{t-\Delta t}}{2\Delta t},$$
-其截断误差 $\mathcal O(\Delta t^2\|p^{(3)}\|)$，量化/测量噪声项 $\mathcal O(\sigma_p/\Delta t)$——因此速度只作特征，事件判定以定义 152 的动力学残差为主。
-
-**定义 152（本体正模型、残差与事件后验）**：给定当前本体状态 $p_k$、已执行动作块 $A_k=(a_{k,0},\dots,a_{k,T_a-1})$ 与可选视觉上下文 $z_k$，轻量正模型
-$$F_\theta:\ (p_k,A_k,z_k)\mapsto \big(\hat p_{k,0:T_a},\ \Sigma_{k,0:T_a}\big)$$
-预测名义本体轨迹及残差协方差。块边界观测到 $P^{obs}_k$ 后构造标准化残差特征
-$$r_k=W_r\,\operatorname{vec}\Big(\big[P^{obs}_k-\hat p_{k,0:T_a},\ \Delta P^{obs}_k-\Delta\hat p_{k,0:T_a}\big]\oslash\sigma_p\Big)\in\mathbb{R}^{d_r}.$$
-事件集 $\mathcal E=\{\textsf{free},\textsf{contact},\textsf{slip},\textsf{collision},\textsf{external\_push},\textsf{stall},\textsf{unstable}\}$，事件头给出 $q_\phi(e\mid r_k,p_k,z_k)$；接触代理
-$$c_k=\sum_{e\in\{\textsf{contact},\textsf{slip},\textsf{collision}\}}q_\phi(e\mid r_k,p_k,z_k).$$
-事件后验是**事后诊断**（$A_k$ 已执行完，不能改当前块），只用于下一块的条件化、进展监控/止损与训练；因 $P^{obs}_k$ 是逐帧轨迹，还可由残差首次超阈位置估计接触/碰撞时刻 $\hat j_c\in\{1,\dots,T_a\}$。
-
-**定义 153（事件条件推测分支）**：在当前块 $A_k$ 的执行窗口 $W_k$（从返回 $A_k$ 到下一次调用的墙钟间隔，在线由会话计时估计）内，按事件先验/正模型采样 $K+1$ 个假设 $\mathcal H_k=\{h_0=\textsf{nominal},h_1,\dots,h_K\}$。对每假设 $h$ 预测下一状态与下一观测上下文
-$$\hat p^{(h)}_{k+1}=\mathbb E_{F_\theta}\big[p_{k,T_a}\mid p_k,A_k,h\big],\qquad
-\hat o^{(h)}_{k+1}=\big(\mathcal W(o_k,A_k,h),\ \hat p^{(h)}_{k+1},\ \text{lang}\big),$$
-其中 $\mathcal W$ 为**几何自运动预测**：腕部相机由指令块对应的 EE/关节 FK 位姿变化与近似深度做 SE(3) warp，头部相机近似取上一帧（头/躯干动作不在评测动作目录，F21）。用共享前缀 KV 批量解码事件条件候选块
-$$\tilde A^{(h)}_{k+1}=\pi_\psi\big(\cdot\mid \hat o^{(h)}_{k+1},\operatorname{emb}(e_h),\text{lang};\ \text{KV}_{\text{shared}}\big),$$
-分支先验 $\pi_k(h)$ 取正模型似然 × 事件先验。推测任务是低优先级、可抢占的后台作业，单次预算 $B_k$（最多 $K+1$ 分支、每分支解码步数上限）。
-
-**定义 154（验证、接受、回退与边界延迟）**：下一次块边界 $t_{k+1}$ 到达后，用真实观测 $(p_{k+1},o_{k+1})$ 与刚得到的 $r_k$ 计算
-$$s_k(h)=\log\pi_k(h)-\ell_{\text{res}}(r_k,h)+\lambda_v c_{\text{vis}}(h)-\lambda_a\psi_{\text{act}}\big(\tilde A^{(h)}_{k+1}\mid A_k\big),$$
-其中 $\ell_{\text{res}}$ 为事件条件下残差负对数似然，$c_{\text{vis}}$ 为实际新视觉特征与预测上下文 $\mathcal W(o_k,A_k,h)$ 的一致性分数，$\psi_{\text{act}}$ 为相对上一块/当前姿态的动作平滑性与安全集违例惩罚。取 $h^*=\arg\max_h s_k(h)$，接受当且仅当
-$$s_k(h^*)\ge\tau_k,\qquad c_{\text{vis}}(h^*)\ge\tau_v,\qquad \psi_{\text{act}}\le\delta_a.$$
-接受则调用轻量适配器以真实新观测刷新 $\tilde A^{(h^*)}_{k+1}$（交叉注意力微调，耗时 $t_{\text{ver}}$）后执行；拒绝则回退完整 VLA 解码（条件含事件 token，耗时 $t_{\text{full}}$）。记接受率 $\rho_k=\Pr(\text{accept})$，边界延迟
-$$L_k=t_{\text{ver}}+\mathbf 1\{\text{reject}\}\,t_{\text{full}}+\epsilon_k,\qquad
-\mathbb E[L_k]=t_{\text{ver}}+(1-\rho_k)t_{\text{full}}+\mathbb E[\epsilon_k]\le t_{\text{full}}+\epsilon_k$$
-当 $t_{\text{ver}}\le\rho_k t_{\text{full}}$（$t_{\text{ver}}\approx15\text{ms},t_{\text{full}}\approx110\text{ms}$ 时仅需 $\rho_k\gtrsim0.14$）；$p_{99}$ 最坏 $t_{\text{ver}}+t_{\text{full}}$ 加队列等待。门限 $\tau_k$ 由 I54-5 的分割校准选取，使校准分布下误接受 $\Pr(\text{accept}\mid h\text{ 错})\le\alpha$（如 $\alpha=0.01$）。
-
-**定义 155（并发感知会话调度与隔离）**：N 个端口对应 N 个独立会话 $S_i=(\text{KV}_i,\text{history}_i,\text{RNG}_i,\text{branch}_i,\text{timers}_i)$，共享权重只读。真实请求队列按截止期优先（EDF）连续批处理，每个真实请求的最坏服务时间预算 $b_{\text{real}}$；定义 GPU 保留容量 $C_{\text{res}}$ 与预测时隙 slack
-$$\text{slack}(t)=C_{\text{res}}-\text{已预留/在途真实需求}.$$
-推测任务仅在 $B_k\le\text{slack}(t)$ 时入场，并可在每个解码步边界被抢占（抢占开销 $\le t_{\text{step}}$，一步解码时间）。调度不变量：在真实请求利用率 $U_{\text{real}}\le C_{\text{res}}$ 下，推测任务不得延长任何真实请求的完成期限；每会话状态按 session-id 标记，`reset` 只清本会话，禁止跨会话共享可变缓冲。
-
-**定义 156（本体平衡裕度与相位锁相，I54-4 可选）**：由 `lower_body` 与臂关节位置经 G1 FK/质量模型得准静态质心投影 $\hat c_t$ 与支撑多边形 $\mathcal P_t$，定义裕度与风险
-$$m_t=\operatorname{dist}(\hat c_t,\partial\mathcal P_t),\qquad
-\zeta_t=\frac{m_t}{\sigma_m}+\frac{\hat{\dot m}_t}{\sigma_{\dot m}};$$
-前导/后退块中若 $\zeta_t<\zeta_{\min}$ 则在块边界中止插值并返回安全保持块（pivot 冻结/仅腰高）。对本体的周期信号（夹爪开合、EE 往复）用解析信号/锁相环估计瞬时相位 $\hat\varphi_t$，替换定义 148 中时间相位项：
-$$\tilde\phi(t)=\big[\cos\hat\varphi_t,\sin\hat\varphi_t,\cos2\hat\varphi_t,\sin2\hat\varphi_t\big],$$
-仅在族①④且相位置信度高于阈值时启用。
-
-**定义 157（事件条件训练与接受校准）**：以真实演示残差弱标签与 GenReplay 扰动类型强标签训练
-$$\mathcal L_{54}=\underbrace{\mathcal L_{\text{FM}}(F_\theta;\hat p,p)}_{\text{正模型}}+\lambda_e\mathcal L_{\text{event}}(q_\phi;e)+\lambda_b\mathcal L_{\text{BC}}(\pi_\psi;\tilde A,e)+\lambda_{-}\mathcal L_{\text{hard-neg}}+\lambda_s\,\mathcal L_{\text{smooth}},$$
-其中硬负例为故意错配事件 token 的分支，$\mathcal L_{\text{smooth}}$ 惩罚分支块与上一块末动作/姿态的跳变。在留出校准集上按非一致性分数定义 $\tau$（取 $(1-\alpha)$ 分位），在交换性假设下给误接受率分布保证；分布偏移时退化为保守经验阈值监控。
-
-**定义 158（评分分解与交互项）**：$\Delta S\approx\sum_{k=1}^{5}\Delta S(I54\text{-}k)+\sum_{k<l}\Delta S_{kl}$；主交互项：I54-1×I54-2（残差即接受验证器）、I54-1×I54-3（调度决定推测能否在不伤 p99 下运行）、I54-2×I53-1（事件 token 进入进展监控/Q_dec）、I54-4×I53-3（平衡裕度守卫 pivot 前导/retreat）。消融需验证交互项非负。
-
-### 4. 算法
-
-**算法 U54-ProSpec（部署侧：边界验证/提交 + 后台推测；单会话视角，CAS 管多会话）**
-
-```python
-class ProSpecPolicy:
-    metadata = dict(
-        control_space="ee",
-        obs_delta_indices={
-            "observation.language": [0],
-            "observation.images.cam_left_high":  [0],
-            "observation.images.cam_right_high": [0],
-            "observation.images.cam_left_wrist": [-1, 0],
-            "observation.images.cam_right_wrist":[-1, 0],
-            # 位置键密集堆叠：覆盖上一块逐帧轨迹（F29 需 S0' 验证）
-            "observation.state.left_arm":  [o for o in range(-T_A_STAR, 1)],
-            "observation.state.right_arm": [o for o in range(-T_A_STAR, 1)],
-            "observation.state.left_ee_pose_gripper_base":  [o for o in range(-T_A_STAR, 1)],
-            "observation.state.right_ee_pose_gripper_base": [o for o in range(-T_A_STAR, 1)],
-            "observation.state.left_gripper":  [o for o in range(-T_A_STAR, 1)],
-            "observation.state.right_gripper": [o for o in range(-T_A_STAR, 1)],
-            "observation.state.lower_body": [o for o in range(-T_A_STAR, 1)],
-        },
-        image_resize={...}, action_chunk_size=T_A_STAR)  # 2~4
-
-    def reset(self):
-        S = SessionStore.get_current(port_id)   # CAS：按端口/会话隔离
-        S = SessionStore.reset(port_id)         # KV/history/RNG/branch/timer 全清
-        S.prev_chunk = None; S.prev_traj = None; S.branch = None
-        S.preamble_done = False; S.k0 = K0
-        S.pi_p = PIVOT_STAR[task_id] if task_id in PIVOT_STAR else ZERO_PIVOT
-
-    def get_action(self, obs):
-        S = SessionStore.get_current(port_id)
-        # 0) 本体堆叠与速度/块内回溯轨迹（定义 151）
-        P_hist, P_obs = proprio_stack_and_diff(obs, T_A_STAR)
-
-        # 1) 对上一块的 post-hoc 诊断（定义 152）
-        r = S.prev_residual = None
-        e_post, c_contact = "free", 0.0
-        if S.prev_chunk is not None:
-            r = PRS.residual(P_obs, S.prev_chunk, S.prev_traj, S.visual_ctx)
-            e_post, c_contact, j_c = PRS.event_head(r, P_hist[-1], obs)
-        # 2) 验证预计算分支（定义 154）
-        branch = S.branch
-        accepted = (branch is not None and
-                    verify_gate(branch, obs, r, P_hist,
-                                tau=S.tau, tau_v=TAU_V, delta_a=DELTA_A))
-        if accepted:
-            chunk = refresh_branch(branch, obs)          # 轻量适配器 t_ver
-            S.accept_log.append(1)
-        else:
-            e_tok = event_embed(e_post, r, c_contact)     # 事件条件 fallback
-            # U53 决策器：仅在报警时展开候选（定义 144/145）
-            if progress_stalled(obs, S, event=(e_post, j_c)):
-                a = decide(obs, S, Q_dec, A_dec_family[task_id])
-                if a is ABANDON:
-                    chunk = hold_block(obs, S)
-                elif a in (PROBE, RETREAT):
-                    chunk = [PRIMITIVE[a]] + replan_tail(obs, S, e_tok)
-                else:
-                    chunk = VLA.decode(fovea_tokens(obs, S), lang, S.KV, event=e_tok)
-            else:
-                chunk = VLA.decode(fovea_tokens(obs, S), lang, S.KV, event=e_tok)
-            S.accept_log.append(0)
-        # 3) 后处理：相位 / 接触守卫 / pivot 冻结/平衡守卫
-        if not S.preamble_done:                          # U53 I53-3 + I54-4
-            chunk = pose_preamble_guarded(obs, S, chunk) # 平衡裕度不足则 hold
-        else:
-            chunk = phase_guard(chunk, obs, S, task_id)  # 定义 156（可选）
-            chunk = contact_guard(chunk, obs, S, e_post, c_contact)
-            chunk = freeze_pivot(chunk, S.pi_p)
-        # 4) 把下一块的推测任务交给 CAS 后台（定义 153/155）
-        warp_ctx = ego_warp_context(obs, chunk, S)       # 腕 SE(3) warp + 头上一帧
-        CAS.submit_spec(session=port_id, budget=SPEC_BUDGET,
-                        task=lambda: spec_worker(obs, P_hist, chunk, S, warp_ctx))
-        S.prev_chunk, S.prev_traj, S.visual_ctx = chunk, P_hist, warp_ctx
-        S.prev_residual = r
-        return pack(chunk, pivot=chunk.pivot)
-
-    def spec_worker(obs, P_hist, chunk, S, warp_ctx):
-        # 定义 153：正模型 rollout + 假设分支；仅使用 CAS 给的 slack
-        hypo = build_hypotheses(P_hist, chunk, K=K_BRANCH,
-                                events=A_dec_family[task_id])  # nominal+事件
-        preds = {h: F_theta.rollout(P_hist, chunk, h) for h in hypo}
-        batch = build_branch_batch(warp_ctx, preds, hypo, S.KV_shared)
-        branches = decode_branches_batched(batch, preempt_at="decode_step",
-                                           max_steps=SPEC_MAX_STEPS)
-        if branches is not None:   # 若被抢占/超预算则保持 None → 下次 fallback
-            S.branch = make_branch_set(branches, preds, hypo)
-```
-
-**算法 U54-CAS（共享后端调度：真实优先 + 可抢占推测）**
-
-```python
-class ConcurrentBackend:
-    def __init__(self, model, n_ports):
-        self.weights = model                      # O(1) 份权重，只读
-        self.sessions = {p: new_session(p) for p in range(n_ports)}
-        self.real_q, self.spec_q = EDFQueue(), SlackQueue()
-
-    def serve_real(self, session, obs):
-        req = self.real_q.push(session, obs, deadline=now() + D_REAL)
-        while not req.done:
-            # 每个解码步边界：真实请求优先，推测可被抢占
-            if self.spec_q.running and (self.real_q.nonempty() or not self.has_slack()):
-                self.spec_q.preempt_at_step_boundary()
-            self.continuous_batch_step(real=[req] + self.real_q.ready_batch(),
-                                       spec=self.spec_q.ready_if_slack())
-        return req.result
-
-    def submit_spec(self, session, budget, task):
-        if self.slack() >= est_cost(budget):      # 定义 155：仅 slack 入场
-            self.spec_q.push(session, task, budget=budget)  # 可抢占、低优先级
-```
-
-**算法 U54-Train（事件条件训练 + 分割校准，接 U53 GRP 骨架）**
-
-```python
-def U54_train(student, teacher, F_theta, q_phi, branch_adapter, WM, D_off, D_syn):
-    for batch in loader(D_off, D_syn):
-        # 1) 正模型/残差：真实轨迹 + GenReplay 扰动类型强标签 + 启发式弱标签
-        P_obs = proprio_stack_and_diff(batch.obs, T_A)
-        r = residual(P_obs, batch.actions, F_theta)
-        loss_fm = mse(F_theta.rollout(batch.obs, batch.actions), batch.proprio)
-        loss_ev = ce(q_phi(r), labels(batch, r))                 # F22/F29
-        # 2) 事件条件分支：正确事件 + 错误事件硬负例 + 平滑正则
-        e_true = labels(batch, r)
-        A_hat = branch_adapter(batch.obs_pred, e_true, batch.lang)
-        A_neg = branch_adapter(batch.obs_pred, shuffle(e_true), batch.lang)
-        loss_br = bc(A_hat, batch.next_chunk) + smooth(A_hat, batch.prev_chunk)
-        loss_hn = margin(A_hat, A_neg)
-        # 3) 更新；LP 课程沿用 U53 定义 139
-        step(loss_fm + loss_ev + loss_br + loss_hn)
-        LP.update(...)
-    # 4) 分割校准：留出集上选阈值，使误接受 ≤ alpha
-    return calibrate_accept_threshold(branch_adapter, q_phi, D_cal,
-                                      alpha=ALPHA_FA, tau_v=TAU_V, delta_a=DELTA_A)
-```
-
-### 5. 复杂度与延迟预算（单块，H100；含并发）
-
-| 组件 | 延迟 p50 | 备注 |
-|---|---|---|
-| 本体堆叠差分 + PRS 残差/事件头 | ~3ms | 43×L floats + 轻量 MLP/GRU，定义 151/152 |
-| 接受验证 + 真实新观测刷新适配器 | ~15–20ms | 接受路径核心成本，定义 154 |
-| **接受路径块边界合计** | **~20–25ms** | 相比 U52/U53 完整解码 ~110ms，需 $\rho\gtrsim0.14$ 即不劣于基线 |
-| 回退路径（真实请求） | ~110ms + 验证 ~15ms = ~125ms | 完整 VLA 解码 + 事件 token；p99 目标 ≤160–180ms |
-| 后台推测（与块执行重叠） | 60–90ms/批（K+1≤4） | 仅在 $W_k$ 窗口与 CAS slack 内运行；可抢占；不计入真实请求关键路径 |
-| 并发调度/抢占开销 | <2ms + ≤t_step | 抢占点=解码步边界；定义 155 |
-| 动作平滑/安全守卫 | ~1ms | §6 统计规律性防线 |
-| 训练（增量） | 8×H100×1–2 天（分支/适配器）+ 1–2×H100×2–3 天（正模型/事件头） | 复用 U53 GenReplay 与课程 |
-| 推理服务 | 1×H100，N=3 端口共享权重 | 每会话独立 KV/历史；显存随 N 线性（小），权重 O(1) |
-
-**实现注意**：$W_k$ 在评测中未知且可能随控制频率变化；会话在首块后在线测得到达间隔并自适应调整推测预算（首块不推测/直接 fallback，故无冷启动风险）。控制频率与数据集 30fps 的关系未在 README 说明（F29 ⚠），预算以实测 $W_k$ 为准。
-
-### 6. 正确性论证
-
-**命题 49（验证门下的延迟非退化与风险界）**：设完整解码耗时 $t_{\text{full}}$、验证+刷新耗时 $t_{\text{ver}}$、接受率 $\rho$。由定义 154，边界期望延迟 $\mathbb E[L]=t_{\text{ver}}+(1-\rho)t_{\text{full}}$，故当 $t_{\text{ver}}\le\rho t_{\text{full}}$ 时 $\mathbb E[L]\le t_{\text{full}}$；最坏 $p_{99}\le t_{\text{ver}}+t_{\text{full}}+$ 队列项，且队列项由定义 155 的真实优先/推测可抢占不变量约束。安全侧：拒绝时回退策略与无推测基线同分布；接受时设提交块分布与真实观测下完整解码分布的总变差为 $\delta_{\text{acc}}$，任务风险对动作分布满足 $L_{\text{risk}}$-Lipschitz，且误接受率 $\le\alpha$、误接受情形风险上界 $\Delta_{\max}$，则
-$$\mathbb E[R_{\text{ProSpec}}]\le (1-\alpha)\big(\mathbb E[R_{\text{fresh}}]+\rho\,\delta_{\text{acc}}L_{\text{risk}}\big)+\alpha\Delta_{\max}.$$
-因此只要接受门校准把 $\alpha$ 压低且 $\delta_{\text{acc}}$ 小，ProSpec 的期望风险不高于基线加上受控小项。∎（交换性/分布偏移下 $\alpha$ 保证会退化——这是 R492 的统计根源与保守阈值/监控的理由。）
-
-**命题 50（位置本体残差对接触的一阶可检测性与时刻定位）**：在块内标称动力学下，外部接触力 $f_{\text{ext}}$ 通过广义力 $J^Tf_{\text{ext}}$ 进入动力学 $M\ddot q+C\dot q+g=\tau_{\text{cmd}}+J^Tf_{\text{ext}}$。对小块长与小幅接触，残差 $\delta q(t)=q^{\text{obs}}(t)-q^{\text{nom}}(t)$ 一阶近似为
-$$\delta q(t)\approx\int_0^t G(t,s)J(s)^Tf_{\text{ext}}(s)\,ds,$$
-其中 $G$ 为逆质量/阻尼脉冲响应。若观测格拉姆矩阵 $\mathcal O=\int_0^{T_a}G J^T J G^T ds$ 在接触方向上良态，则 $f_{\text{ext}}$ 可由最小二乘估计；逐帧回溯轨迹（定义 151）使残差阶跃的首次超阈位置给出接触时刻 $\hat j_c$，定位误差上界为 1 帧（当脉冲响应宽度小于帧间隔）。**不可检出情形**：$J^Tf_{\text{ext}}$ 落在不可观/被摩擦静默补偿方向，或模型 $F_\theta$ 误差大于接触信号——对应 R493，须按族标定并保留视觉回退。∎
-
-**命题 51（并发调度不变量与 p99 约束）**：假设真实请求服务时间预算 $b_{\text{real}}$、会话到达间隔 $\ge W_{\min}$、真实请求利用率 $U_{\text{real}}\le C_{\text{res}}$。定义 155 的调度器中：① 真实请求始终优先于推测；② 推测只在 slack 内入场且在解码步边界可被抢占，抢占引入延迟至多 $t_{\text{step}}$；③ 连续批处理使同批真实请求共享一次权重读取，故 N 个同时到达真实请求的完成时间不超过单请求批处理时间 $B_{\text{real}}(N)$ 加抢占上界。于是任一真实请求完成时间 $\le$ 排队等待（由 EDF + 容量预留约束）$+B_{\text{real}}(N)+t_{\text{step}}$；推测任务对真实请求关键路径的贡献为零（仅占用空闲时隙）。状态隔离（每会话独立 KV/history/RNG、只读权重、无共享可变缓冲）保证 $S_i$ 的演进与并发其他会话无关；若实现违背隔离，则定义 155 不变量失效（R495）。∎
-
-**命题 52（推测对反应延迟的压缩）**：设事件在块内第 $j$ 步发生（$1\le j\le T_a$），U53 反应路径需等到边界后完成完整解码（含报警时决策展开 $\Delta_{\text{dec}}$），额外反应延迟为 $(T_a-j)\Delta t+t_{\text{full}}+\mathbf 1_{\text{alarm}}\Delta_{\text{dec}}$；ProSpec 在接受分支下替换为 $(T_a-j)\Delta t+t_{\text{ver}}$，节省 $\Delta_{\text{react}}=t_{\text{full}}-t_{\text{ver}}+\mathbf 1_{\text{alarm}}\Delta_{\text{dec}}\approx90\text{–}130\text{ms}$（$t_{\text{full}}\approx110,\ t_{\text{ver}}\approx15\text{–}25$）。若拒绝则回到回退路径，不劣于基线的解码部分；且 PRS 的 $\hat j_c$ 估计让边界知道事件发生在块内何时，可在下一块选择与剩余偏差匹配的恢复分支。∎
-
-### 7. 实验设计
-
-- **S0' 接口与并发冒烟（~2 天）**：① 本地 `run_server.py` 起 N=3 端口共享后端，验证并发调用不阻塞、会话 `reset`/历史无串扰；② 实测状态键偏移 `[-T_a,…,0]` 能否在下一边界回溯上一块逐帧轨迹（F29）；③ 实测腕部相机按指令块做 FK/EE 自运动 warp 的离线预测误差；④ 用 `example_env` 的 action 校验验证分支/回退返回格式与 pivot/ee 键齐全；⑤ 测单请求与 N=3 并发延迟分解基线。
-- **S1' 离线模型与校准（~1.5–2 周）**：32 数据集上拟合 $F_\theta$、训练事件头 $q_\phi$ 与分支适配器；用接触启发式 + U53 GenReplay 扰动/人手续段生成事件标签；按任务族报告事件 AUROC/混淆矩阵（contact/slip/collision/push/stall）、接触时刻定位误差、残差 vs 原始状态特征消融；在留出集做分割校准，报告误接受率-接受率曲线与动作平滑度；测量不同 $T_a$ 下 $W_k$ 与推测是否赶得上。
-- **S2' 消融（~2.5 周，本地 32 任务 × 5 轴 × 20 trials）**：±ProSpec（关/仅名义/多事件）、$K\in\{1,2,4\}$、门限 $\tau/\tau_v/\delta_a$ 扫描、±PRS 事件 token、±CAS（单流锁 vs 并发调度）、±I54-4 平衡/相位、$T_a\in\{1,2,4,8\}$ 复扫；并发负载注入 N=1/3/6 同步/错峰到达；注入“错误分支”离线测试误接受；指标：平均成功率、步骤分、五轴分项、接受率、误接受率、p50/p99/方差、动作统计离群率、GVG（贪心/视觉一致性检查）。
-- **S3' 官方提测**：预约时段全量评测，产出成功率、步骤分、五轴分项、延迟分位数与动作统计。
-- **预期结果（*假设值，非实测*）**：U53 骨架（含 I53-2/I53-1/I53-3 中已通过消融者）基础上：I54-2 PRS 对族①④ +1.5–3pt，并给进展监控提供更早事件信号；I54-1 ProSpec 在接受率 60–80% 下边界 p50 ~25–35ms、反应延迟节省 ~90ms，成功率 +1–3pt（恢复更及时、减少滑脱后继续执行）；I54-4 +0.5–2pt（若规则/URDF 允许）；I54-3 不直接加成功率，但把 N=3 并发真实请求 p99 压到目标 ≤160–180ms、方差显著下降，守住 §6 可信度并避免争抢造成的潜在失分；总体目标：成功率较 U53 基线 +3–7pt，同时延迟方差下降。
-- **判停准则**：① 误接受率 >2% 或 ProSpec 成功率低于无推测对照 >0.5pt → 关闭推测，只保留 PRS + 完整解码（I54-1 降级为纯缓存/批处理）；② 事件 AUROC <0.75（关键事件）或 PRS 下游增益 <1pt → 事件头不用于条件化，只保留差分辅助特征；③ 真实请求 p99 恶化 >20ms 或发现会话状态串扰 → 回退 I52-4 队列隔离、禁止后台推测；④ 腕部 warp 预测误差过大导致接受率 <30% → 推测只做决策分支预取（retreat/probe），不做整块提交；⑤ I54-4 规则禁止/URDF 失配/守卫误触发高 → 降级回 I53-3 冻结/仅 height+腰。
-
-### 8. 风险登记 R492–R500（承接 U53 R484–R491，编号连续）
+### 风险登记 R496–R520（继承 U52 R453–R495，新增 R496–R520）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| **R492 推测误接受（错误事件/过时视觉分支在开环 T_a 步执行）** | **不可逆偏差放大、成功率下降** | **中** | 分割校准 $\alpha\le0.01$ + 视觉一致性门 + 动作平滑/安全集门 + 错配硬负例 + 同族小 $T_a$（2–4）；判停①立即回退无推测 |
-| R493 PRS 残差混淆模型误差与接触/不可观方向 | 事件头误触发、资源浪费 | 中高 | 按族标定 + 不确定性阈值 + 结合视觉/位置先验；判停②降级为辅助特征 |
-| R494 推测抢占/批处理伤真实请求 p99 与方差 | §6 可信度失分 | 中 | 真实优先 EDF + 仅 slack 入场 + decode-step 抢占 + 预算上限；N=1/3/6 压测；判停③回退队列隔离 |
-| R495 共享后端会话状态泄漏 | 动作错乱、灾难性失分 | 低中 | 每会话独立 KV/历史/RNG、只读权重、reset 隔离单测与并发压力测试 |
-| R496 分支切换造成动作统计异常/跳变 | §6 动作 regularity 受损、策略抖动 | 中 | 分支块与上一块平滑正则 + 接受门 $\psi_{\text{act}}$ 阈值 + 无优势时默认 EXPLOIT/fallback |
-| R497 腕部相机 ego-motion warp 失准（遮挡/新物体/头部移动） | 接受率低或误接受 | 中高 | 离线测 warp 误差、头部取上帧近似、验证门拒绝大视觉差、接受率<30% 时只预取决策分支；判停④ |
-| R498 事件标签稀缺/合成-真实缝隙（继承 R487） | 事件头泛化差 | 中高 | 真实残差弱标签 + GenReplay 扰动强标签 + 保留无事件条件对照 + 使命中率低时不启用 |
-| R499 并发调度/分支解码实现复杂、死锁或超时 | 延迟尖刺、交互失败 | 中 | 先做单进程双队列 MVP、可一键关闭推测、超时强制 fallback；完整压力测试 |
-| R500 `lower_body` 语义/URDF/平衡守卫失配（继承 R488） | I54-4 失稳或无效 | 中 | S0' 核对顺序与 FK、准静态保守阈值、默认关闭；判停⑤降级到 I53-3 冻结 |
-| **R483（继承·最大结构风险）T_a 三难** | 块内开环盲区 vs 延迟稳定不可兼得 | 高 | ProSpec/PRS 不消除盲区，但把块边界价值密度提高（反应延迟 −90ms、事后块内轨迹可见）；T_a 仍按 U52 取 2–4 并对接受分支取同族更短块；不宣称解决 R483 |
+| R453–R495 | 继承 U52（中间件单点、误诊漏诊、RCI 难算、共模等） | — | 继承缓解并叠加 U53 检测/策略能力证书 |
+| R496 **检测器对未见故障类漏检** | 未知故障被漏，策略在错误状态恢复 | 高 | 开集未知类显式化 + 共形漏检界 + 人工升级 + 定期注入未见故障 |
+| R497 **BC 长尾协变量偏移** | 罕见故障上复合误差放大、越界 | 高 | 屏蔽解耦安全 + DAgger 补标 + 故障条件建模 + 稀有类加权 |
+| R498 **屏蔽频繁不可行导致停机** | 任务可用率下降、退化为 fail-safe | 中 | 共形动作集放宽/收紧自适应 + 备份控制器 + 可达集投影 + 降额任务 |
+| R499 **协同覆盖估计高方差/小 ESS** | $\Delta_{cov}$ 失真，错误签发或错误拒绝 | 高 | 报告 ESS 并设下限 + 分层/核密度比 + 主动补采关键区域 + 保守上置信界 |
+| R500 **检测-策略协同盲区（共模）** | 两组件共享分布假设，联合失效且各自测试通过 | **极高** | 协同覆盖审计 + 异构校准集 + 定期对抗性 OOD 注入 + 独立第三方审计 |
+| R501 **多故障组合爆炸** | 检测/恢复策略无法覆盖所有组合 | 中 | H1' 稀疏可分离假设 + 集合级鲁棒恢复 + 组合聚类 + fail-safe 兜底 |
+| R502 **故障目标标注噪声/偏差** | 检测器学到错误边界或类别 | 中 | 双人标注 + 注入真值对齐 + 共形校准 + 硬负样本挖掘 |
+| R503 **专家演示质量不一/次优** | 克隆到次优甚至不安全行为 | 高 | 屏蔽过滤不安全动作 + 专家一致性筛选 + 偏好/分级标注 + 多专家融合 |
+| R504 **DAgger 查询成本高** | 人工补标负担大、迭代慢 | 中 | 主动学习选点（不确定性+覆盖）+ 高保真仿真专家 + 批量查询 |
+| R505 **可恢复性验证不可扩展** | 高维学习系统难给严格 RCI | 高 | 局部线性化 + Lyapunov/SOS + 影子回放；未验证区域只给 G1/G3 |
+| R506 **证书能力标签被误读** | 三元标签与任务需求错配 | 中 | 与 HRC 授权矩阵显式映射 + 季度合规复核 + 标签语义形式化 |
+| R507 **检测器/策略版本漂移** | 证书引用旧能力，部署新模型未重签 | 中 | 版本哈希绑定 + 模型更新即触发重校准/重签 + 账本审计 |
+| R508 **协同审计被博弈** | 只在校准集上刷分，OOD 仍失效 | 中 | 第三方留出 OOD + 对抗注入 + 审计不可自评 + 随机化校准集 |
+| R509 **屏蔽与许可/声明冲突** | 屏蔽动作违反声明链许可 | 低 | 声明分层许可 + 屏蔽前许可检查（继承 U52 R487） |
+| R510 **检测延迟破坏实时性** | 触发拍超截止期、事务回滚 | 中 | 稀疏触发 + 固定预算 + 提前预警（低分辨率快检）+ 最坏执行时间分析 |
+| R511 **未知类阈值漂移** | 未知/已知边界随分布漂移失效 | 高 | 在线共形重校准 + 漂移检测 + 保守阈值 + 人工复核 |
+| R512 **专家在环引入延迟/不一致** | 人工升级造成停机与体验下降 | 中 | 分级升级 + 保守自动兜底 + 异步人工复核 + 升级预算 |
+| R513 **故障目标账本膨胀** | 存储与审计成本上升 | 中 | 分层记录 + 事件触发全量 + 哈希归档 + 抽样审计（继承 R494） |
+| R514 **安全屏蔽与热预算耦合** | 屏蔽 QP 在热紧张时不可行 | 中 | 热感知屏蔽 + 优先级分层 + 预留 fail-safe 热配额（继承 U51 风险） |
+| R515 **多专家冲突导致策略摇摆** | 克隆目标不一致、行为抖动 | 中 | 专家分级/置信加权 + 一致性聚类 + 驻留/平滑项 |
+| R516 **检测-策略联合过拟合仿真** | 真机 OOD 失效 | 高 | 真机混合训练 + 域随机化 + 影子运行 + 季度真机回归 |
+| R517 **协同覆盖审计计算开销** | 季度审计成本高、延迟签发 | 低 | 增量密度比 + 子采样 + 事件驱动全量 |
+| R518 **未知故障被误标为已知类** | 错误重构模板被套用 | 高 | 开集能量分数 + 距离原型 + 低置信升级 + 重构前兼容性检查 |
+| R519 **屏蔽不可行时 fail-safe 本身不安全** | 停机路径进入危险区 | 中 | 安全停机子集验证 + 独立硬件 watchdog + 制动/断电兜底 |
+| R520 **最大风险**: **检测-策略协同分布偏移盲区**（继承并升级 R500） | 检测器与克隆策略各自在名义分布达标，却在策略诱导的偏移状态上互相喂错：漏检→OOD 行动→新残差→误判背景，形成学习栈内部的共模失效；协同覆盖审计若采样不足或密度比失真，会诚实地签发一张「联合能力未真正覆盖」的证书 | **极高** | **共同举证 + 异构校准 + 主动 OOD 注入**：检测器与策略不得在同一校准集上自证；协同覆盖审计用独立留出 OOD、报告 ESS 与上置信界；部署前做对抗性检测-策略联合压力测试；任一能力标签退化即降级；保留 U52 中间件与硬线兜底作为不可绕过的最后防线 |
 
-### 9. 风险累计谱系
+**最大风险**: **检测-策略协同分布偏移盲区**——当检测器与行为克隆策略共享同一分布假设、又各自在名义集上通过测试时，它们的联合失效会伪装成「两个独立组件」，并在策略自己诱导的偏移状态上互相放大，因此必须用独立留出的协同覆盖审计、异构校准集与主动 OOD 注入把「联合能力」变成可举证、可拒绝签发的对象，而不是把两个单独合格的模型直接拼成一个「合格系统」。
 
-- U47→U52：采样偏差 → 金融定价 → 实时风险状态 → 场景图迁移上界 → 流式证书（存档）→ 接口延迟预算。方法论主线：「预算迫使稀疏化」。
-- U52→U53：动作目录全景盘点——「必填通道被置零」/「空置自由度藏在接口字缝里」；预算视角从热力学→接口延迟→生成预算（Q_gate/λ_syn）。
-- **U53→U54**：从“空置自由度”推进到**空置资源**：静态时间堆叠是一根免费的**回溯传感器**（位置级本体可看块内轨迹），块执行盲区是一段免费的**推测算力窗口**，N 端口并发是必须正面调度的**共享资源**。方法论主线更新为：「接口不只有自由度，还有时间常数与并发语义——约束本身定义了可被复用的时间/带宽/算力」。
-- 下一轮（U55）若灵感词落在「力反馈/触觉/接触动力学」：PRS 残差接触代理可作为无传感器基线，下一轮应叠加接触级表示/主动探测；若落在「多机协同/分布式推理」：直接扩展 CAS，但警惕做成与评分机制不耦合的“机队调度”叙事（U51 教训）；若落在「评测/基准」：S0' 的 N 端口并发与偏移回溯实测应升级为基准工具。
+### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53
 
-### 10. 来源与检索日期
-
-**本轮新增/复核（2026-12-17）**：
-1. https://github.com/unitreerobotics/unibot_submission README.md（**复核**：§2 观测目录=四路 480×640 图 + 位置级本体 43 维 + language、无速度/力/触觉键；`obs_delta_indices` 静态选择+帧偏移堆叠规则；`language` 整集不变；§1/§3 `action_chunk_size` 静态且按序执行全部 $T_a$ 步、ee/joint 互斥+shared pivot/gripper/token；§5 N 台机器人随机顺序、N 连续端口并发、共享后端必须处理并发避免阻塞/膨胀、端口状态隔离、精确 N 另行公布、`run_server.py`/`PolicyService`；§6 延迟+波动+动作统计规律记录并可能公布。）
-2. 沿用 U53 已核验来源（2026-12-16）：challenges 页 32 任务/32000 episodes/169h；leaderboard 页仍 Coming Soon；HF 数据卡 G1_Dex1_HangCup 的 schema（pivot[7]=vx,vy,angle_z,pivot_3..5,height；lower_body[15]=双腿12+腰3；四机位 30fps）；unifolm-world-model-action README（Simulation Engine 交互式合成数据；WMA 部署 action_horizon=16/15Hz）；WMA HF 模型卡许可出入；superdata/sota2 旁证；飞书规则文档无法抓取（NOINDEX）。
-3. U52/U53 已核验 arXiv 条目继续有效（π0=2410.24164、OpenVLA=2406.09246、RDT-1B=2410.07864、UMI=2402.10329、Diffusion Policy=2303.04137、ACT=2304.13705、GR00T N1=2503.14734、Real-Time Chunking=2506.07339、Tent=2006.10726、TSCL=1707.00183、Interactive Perception=1604.03670、UniSim、IRASim、DreamerV3、ExBody、HumanPlus、MimicGen、"Decoupled Q-Chunking"）。
-4. 经典/方法文献（**凭常识引用，本轮未联网核验**）：Leviathan et al., "Fast Inference from Transformers via Speculative Decoding", ICML 2023；Yu et al., "Orca: A Distributed Serving System for Transformer-Based Generative Models", OSDI 2022；Angelopoulos & Bates, "A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification", 2021；Ijspeert, "Central pattern generators for locomotion control in animals and robots: a review", Neural Networks 2008（U53 已引）。
-5. 用户给定、公开渠道未核实（沿用 U53 F14/F29 ⚠）：榜首成功率 <30%；5 类泛化场景划分；`pivot_3..5` 中间三维官方语义未公开；评测控制帧率及状态帧保留策略未在 README 标明（F29 需 S0' 实测）。
-
-**当前最值得押注的创新点**：**I54-1 × I54-2 的耦合（ProSpec + PRS）**——它把 U53 唯一未利用的两类接口资源同时变成收益：位置级本体堆叠做块内回溯/残差事件（无传感器接触代理），块内执行盲区做并发推测窗口（把边界反应延迟降 ~90ms），而验证门、回退路径与误接受判停把风险限制在可测可关的范围内；基础设施侧 CAS 是 N 端口真实并发下守住 §6 可信度的必需项。黑马次押 I54-4（pivot 本体平衡守卫）——零算力、若 `lower_body` 语义/URDF 对得上即确定性增量。
+- **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
+- **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
+- **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 单一坐标系 + 共模对冲
+- **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 可审计、可许可、热力学有界的持续信任流
+- **U51→U52**: 静态降级/冻结 → 中间件强制执行的容错运行时契约 + 主动容错控制 → 从「诚实地不安全」走向「诚实地、受控地降级并重构」
+- **U52→U53**: 表格化诊断 + 手工重构 → **开放集故障检测（目标检测语言）+ 屏蔽式行为克隆（模仿学习）+ 协同覆盖审计** → 从「可验证的运行时契约」走向「可学习但需共同举证的恢复系统」
+- **跨越**: U53 不是再换一层验证，而是把 U52 中两个「表格化」假设同时替换为学习组件，并把它们共享分布假设的风险显式化为**协同覆盖证书**：检测回答「故障是什么、在哪里」，克隆回答「专家会怎么救」，屏蔽回答「允许不允许」。安全责任的焦点从「中间件实现是否可信」进一步转移到「学习组件的联合能力是否被共同举证」。最大风险也从「中间件信任集中化」升级为「检测-策略协同分布偏移盲区」——这是 U52 共模失效在学习栈内部的复现，且因伪装成两个独立组件而更隐蔽。下一轮（U54）若灵感词给出「因果推断」「对抗鲁棒」「联邦学习」，可从因果故障归因、对抗性 OOD 压力测试与跨机队协同校准进一步封堵这一新风险。
+MARKER123
 <!-- ARTIFACT:END -->
