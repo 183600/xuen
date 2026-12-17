@@ -13658,3 +13658,30 @@
 {"event": "candidate", "id": "20261217-110311-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:03:11"}
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:03:13"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-17 11:03:43"}
+{"event": "candidate", "id": "20261217-111848-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:18:48"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:18:50"}
+{"event": "candidate", "id": "20261217-112754-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:27:54"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:27:55"}
+{"event": "verdict", "id": "20261217-111848-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-17 11:28:48"}
+{"event": "candidate", "id": "20261217-113309-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:33:09"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:33:10"}
+{"event": "candidate", "id": "20261217-113441-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:34:41"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:34:43"}
+{"event": "candidate", "id": "20261217-113956-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:39:56"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:39:57"}
+{"event": "verdict", "id": "20261217-113441-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-17 11:44:41"}
+{"event": "candidate", "id": "20261217-114951-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:49:51"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:49:52"}
+{"event": "verdict", "id": "20261217-113956-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-17 11:49:56"}
+{"event": "candidate", "id": "20261217-115333-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:53:33"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:53:35"}
+{"event": "candidate", "id": "20261217-115746-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:57:46"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:57:47"}
+{"event": "candidate", "id": "20261217-115851-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:58:51"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:58:53"}
+{"event": "candidate", "id": "20261217-115928-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 11:59:28"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 11:59:30"}
+{"event": "candidate", "id": "20261217-120237-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-17 12:02:37"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261217-090425-r1", "changed": ["idea", "artifact"], "ts": "2026-12-17 12:02:38"}
+{"event": "verdict", "id": "20261217-115333-r2", "round": 2, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-17 12:03:33"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-17 12:04:17"}
