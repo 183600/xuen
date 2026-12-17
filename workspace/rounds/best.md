@@ -1,541 +1,456 @@
 <!-- IDEA:START -->
-# 想法区 · U54（灵感词：抗干扰 / 开源生态）
+# 想法区 · U56（灵感词：多机器人协作 / 双足机器人）
 
-> 灵感驱动研究循环 · 第 1 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U53
+> 灵感驱动研究循环 · 第 2 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U55
 
-**直觉驱动**：U53 把故障检测做成开放集目标检测、把恢复做成屏蔽式行为克隆，并用协同覆盖审计去堵「检测器与策略各自合格、联合失效」的盲区。但它仍默认了两件事：第一，残差里的异常要么是系统内部故障，要么是未知故障，**没有把外部干扰当成一个独立的、可能对抗的隐状态**；第二，检测器与策略的独立性可以用「不同厂商/不同代码」来近似，**没有追问它们是否共享同一开源上游、同一预训练权重、同一基础镜像、同一维护者**。现实恰好在这两点上击穿它：干扰可以伪造或淹没故障信号，让检测器「看见不存在的故障」或「看不见真实的故障」；开源生态则让看似异构的模块在依赖谱系上同源，使 U53 的独立票数被系统性高估。
+**直觉驱动**：U55 把安全认证从中心化试验台搬到「持证智能体联邦」——日常避障即测试、物理交互即标定、跨智能体观测即互验，证书随运行连续更新，并用 Isaac Sim 的 sim-to-real gap 给权威折价。但它仍默默假设了两件事：第一，机器人是**刚体、准静态基座、平地行走**，于是手眼标定可以在 $SE(3)$ 上离线/慢变估计，连续 CBF 的前向不变性足以刻画安全；第二，智能体之间只通过**成对的空间间隔**相互作用，于是分布式 CBF 的成对约束 $h_{ij}\ge0$ 是完备的。双足机器人把这两条同时击穿：基座是浮动的、随步态摆动与足落冲击而振荡，接触是离散切换的（左支撑/右支撑/双支撑/腾空/滑移），安全不再是一个连续 CBF 的零上水平集，而是**混合自动机上的可生存核**；而双足协同搬运/编队时，机器人之间是**运动学闭环 + 内力耦合 + 步态相位锁定**，成对 CBF 分解在结构上就是错的——一个机器人的安全取决于闭环内力是否落在双方摩擦锥内、以及另一个机器人此刻处于哪个相位。更隐蔽的是，U55 的互验共模风险在双足上被放大：共享步态控制器/相位估计器会让全队基座摆动**相位相关**，于是「互验通过」可能只是「大家一起以相同相位摆动、以相同方式误标定」。
 
 本轮三个灵感词给出的修正路径：
 
-1. **抗干扰 → 状态隔离与可辨识性**：引入正交子空间投影明确故障与干扰子空间分离。观测残差 $r_t=\Phi_f(f_t)+\Phi_i(i_t)+e_t$。只有满足**可辨识性裕度** $\mu(\mathcal F,\mathcal I)>2(\varepsilon_e+\delta_i)$ 且**模态秩条件** $\sigma_{\min}(J(x))\ge\mu_0$ 时，检测器才被允许把异常归因为故障；否则必须同时保留「故障」与「干扰」两个假设并降级。恢复侧不再只依赖名义 CBF，而是用**干扰预算 $\delta_i$ + 鲁棒 CBF + 分布鲁棒行为克隆**，保证在 $\|i_t\|\le\delta_i$ 的最坏干扰下仍前向不变；$\delta_i$ 超预算或不可辨识时直接回退 $B_0$。这把 U53 的「事后协同覆盖审计」前移为「每拍的鲁棒可行性判定」。
+1. **双足机器人 → 接触感知的混合可生存性**：把安全从「连续 CBF」升级为「混合自动机 $\mathcal H$ 上的可生存核 $\mathrm{Viab}(\mathcal H,\mathcal S)$」，落脚点 $p^{step}$ 作为离散控制。残差模型加入**接触/冲击子空间** $\Phi_c$：$r_t=\Phi_f(f_t)+\Phi_i(i_t)+\Phi_c(c_t;m_t)+e_t$。足落冲击是**由已知接触日程驱动的脉冲**，不应被归因为故障或干扰；因此可辨识性必须是**相位条件**的——在冲击窗口 $\mathcal T_{imp}$ 内禁止归因，只保持多假设。
 
-2. **开源生态 → 供应链共因与可信预算**：为每个策略模块/创新点建立 SBOM、可复现构建、签名 provenance、许可与漏洞状态；在依赖图上计算**供应链共因耦合 $\beta^{dep}$**，与物理/组织耦合合成 $\beta^{tot}$，得到真正保守的 $M_{eff}^{tot}$。开源生态既是风险（共享 CVE、维护者被攻破、恶意提交、依赖混淆）也是资产（可复现审计、社区红队、多样 fork）；因此**来源信任预算** $\tau^{sc}$ 与**生态公告撤销**成为权威阶梯的第二条腿：$a_\iota^{eff}=\min(a_\iota^{novelty},\min_{j\in Carrier_\iota}a_j^{sc})$。一条上游 CVE 可以沿依赖图有界地级联撤销所有受影响创新，而不是等事故后追溯。
+2. **多机器人协作 → 闭环协同可生存性与相位同步**：把成对 CBF 换成**闭环协同屏障** $h^{coop}_{ij}$，它同时约束相对位姿、闭环内力可行（$\lambda$ 落在双方摩擦锥）与对象力平衡 $W_o=\sum_i G_i\lambda_i$；把「空间不碰撞」升级为「闭环可生存」。再叠加**相位屏障** $h^{phase}_{ij}=\mathrm{dist}(\theta_i-\theta_j,\Theta_{adm})$，把步态相位锁定在任务允许窗口内；分布式求解用 ADMM 在闭环约束与内力 $\lambda$ 上分解。
 
-3. **状态隔离 → 几何可分性与 sim-to-real 边界**：在干扰歧义集 $\mathcal P_i$ 上引入**正交投影基$\mathcal B=\{\mathbf b_f,\mathbf b_i\}$**，其中 $\mathbf b_f$ spanning 范围为故障子空间，$\mathbf b_i$ 为干扰子空间。可辨识性裕度的几何重表达为
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\mathbf P_{\mathbf b_f}(\Phi_f(f)+\Phi_i(i))-\mathbf P_{\mathbf b_f}(\Phi_f(f')+\Phi_i(i'))\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}},$$
-其中 $\mathbf P_{\mathcal B^\perp}$ 为对 $\mathcal B$ 的正交投影。该投影残差的 sim-to-real gap 由 Isaac Sim 驱动的干扰场景压力测定，结果作为 $\mu$ 的动态修正项 $\Delta\mu^{sim}\in[-\Delta,\Delta]$ 叠加：$\mu\leftarrow\mu+\Delta\mu^{sim}$。仅当修正后 $\mu>2(\varepsilon_e+\delta_i)$ 时，方可归因故障。
+3. **两者交叉 → 运动共模与相位多样性**：把步态控制器、相位估计器、落脚规划器、接触日程估计器作为**运动共模图**的节点，计算 $\beta^{loco}$ 并并入 $\beta^{tot}$，得到 $M_{eff}^{tot}$；互验只在**相位去相关窗口**（$\theta_i-\theta_j$ 落在相关带之外）进行，并要求用接触锚定的稳定系而非浮动基座系来标定。这样「大家一起同相位摆动」不能再伪装成独立证据。
 
-两者合力封堵 U53 的最大风险（检测-策略协同分布偏移盲区）：
+三者合力封堵 U55 的最大风险（跨智能体标定互验的共模失效），并新增两条更深的失败面：
 
-- **干扰-故障混淆** → 显式干扰类 + 可辨识性检验 + 干扰预算，未知干扰不再静默归为故障或背景；
-- **对抗分布偏移** → 鲁棒 CBF + 分布鲁棒 BC + 干扰歧义集上的协同覆盖，保证「最坏干扰下」而非「名义分布下」的能力；
-- **伪独立性** → 依赖图共因 + SBOM/provenance + $M_{eff}^{tot}$，同上游的模块无法再伪装成独立票；
-- **供应链共因** → 生态公告监控 + 级联撤销 + 爆炸半径上界，把「上游出事」变成可审计、可限域的运行时事件；
-- **状态不可分** → 正交投影残差 + Isaac Sim 场景压力测定 + sim-to-real gap 修正，未通过几何可分性检验时必须保持双假设并降级。
+- **接触冲击误归因** → 相位条件可辨识性 + 冲击窗口禁归因 + $\Phi_c$ 子空间，足落脉冲不再污染故障/干扰判定；
+- **成对 CBF 结构错误** → 闭环协同可生存性 + 内力可行域 + 相位屏障，协同安全不再靠「两两距离」近似；
+- **浮动基座污染标定** → 接触锚定稳定系 + 基座/相对协方差分解，只有相对误差进入信任；
+- **运动共模** → 运动共模图 + $\beta^{loco}$ + $M_{eff}^{tot}$，共享步态/相位估计器不再算独立票；
+- **相位锁定伪一致** → 相位多样互验 + 去相关窗口，同相位摆动无法互相确认。
 
-飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → 流式场景图更新 → 在线迁移上界刷新 → 声明链完整性校验 → 热力学预算分配 → 创新点注册与新颖度重估 → 证据账本更新与权威阶梯晋升/降级 → 组合兼容图联合认证 → **残差张量构建** → **干扰-故障分离与可辨识性检验** → 开放集故障/干扰检测 → 故障目标账本 → **鲁棒屏蔽式恢复（鲁棒 CBF + DRO-BC）** → 验证-提交-回滚事务 → **SBOM/provenance 采集** → **依赖共因图与 $M_{eff}^{tot}$** → **生态公告监控与级联撤销** → **干扰鲁棒协同覆盖审计** → **CertV10 干扰-供应链联合证书** → HRC 授权与归因结算 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；U51 流式声明证书；U52 容错安全契约中间件；U53 检测-克隆协同恢复；**U54 把「干扰」与「开源供应链」两个被默认忽略的共因源显式化，并引入「状态隔离」几何条件与「Isaac Sim」驱动的 sim-to-real 边界修正，把恢复系统的信任从「组件各自合格」推进到「在可辨识干扰界内、沿可审计依赖谱系共同举证，经伊萨克仿真验证的可信边界」**——从「可学习但需共同举证的恢复系统」走向「抗干扰、可追溯、可级联撤销、边界验证的恢复运行时」。
+飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → 流式场景图更新 → 在线迁移上界刷新 → 声明链完整性校验 → 热力学预算分配 → 创新点注册与新颖度重估 → 证据账本更新与权威阶梯晋升/降级 → 组合兼容图联合认证 → 残差张量构建 → 干扰-故障分离与可辨识性检验 → 开放集故障/干扰检测 → 故障目标账本 → 鲁棒屏蔽式恢复 → 验证-提交-回滚事务 → SBOM/provenance 采集 → 依赖共因图与 $M_{eff}^{tot}$ → 生态公告监控与级联撤销 → 干扰鲁棒协同覆盖审计 → CertV10 → **接触模式估计** → **接触感知残差分解** → **相位条件可辨识性检验** → **故障/干扰/冲击三分类** → **混合可生存核与落脚决策** → **闭环协同可生存性（内力可行）** → **相位同步屏障** → **相位多样互验** → **运动共模图与 $M_{eff}^{tot}$** → **CertV12 混合协同证书** → HRC 授权与归因结算 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；U51 流式声明证书；U52 容错安全契约中间件；U53 检测-克隆协同恢复；U54 干扰与开源供应链共因显式化；U55 去中心化联邦持续认证；**U56 把「双足接触切换」与「多机协同的闭环/相位耦合」显式化，把安全从连续 CBF 的成对间隔推进到混合可生存核上的闭环协同，并把「共享步态/相位估计器」纳入共模图——从「持证智能体联邦」走向「接触一致、相位去相关、闭环可生存的协同双足安全运行时」**。
 
-**问题归纳**（继承 U53 定义 148–158，U52 137–147，U51 126–132 等）：
+**问题归纳**（继承 U55 定义 171–186，U54 159–171，U53 148–158，U52 137–147 等）：
 
-1. **干扰-故障不可分**：U53 的残差张量没有干扰项，开放集只把未知故障当 unknown；干扰可被误判为故障并触发错误恢复，或把真实故障掩盖成背景。
-2. **干扰下无鲁棒保证**：U53 的 CBF/共形动作集假设无外部扰动或仅有已知有界噪声；对抗/非平稳干扰会破坏前向不变性与共形覆盖。
-3. **供应链共因未建模**：U53 的 $\beta/M_{eff}$ 只覆盖物理/代码/供应商，未覆盖共享上游包、预训练权重、基础镜像、维护者与 CI；「异构供应商」可能只是同一开源项目的 fork。
-4. **开源组件无来源与撤销**：模块缺少 SBOM/provenance/许可/漏洞状态；CVE 或恶意提交无法快速定位受影响创新并级联降级。
-5. **协同覆盖未覆盖干扰维度**：U53 的 $\Delta_{cov}$ 只在故障-状态分布上审计，未在干扰歧义集上取最坏情形，导致「名义干净、对抗失效」。
-6. **生态公告与运行时脱节**：上游披露到机队降级之间无自动、可审计链路；无法证明「当前激活创新不受某 CVE 影响」。
-7. **状态可分性假设未经实验验证**：干扰与故障的正交子空间在真实硬件上是否成立？Isaac Sim 场景压力测不足会导致 $\mu$ 被高估，造成错误归因。
+1. **连续 CBF 无法刻画接触切换**：足落/离地是离散事件，切换面处 CBF 的导数不连续、甚至无定义；U55 的分布式 CBF 在混合轨迹上给不出前向不变性。
+2. **足落冲击被误判为故障/干扰**：U54 残差模型只有 $\Phi_f+\Phi_i$，足击脉冲与接触冲量会进入残差并被开放集检测器错误归因，触发错误恢复。
+3. **成对 CBF 忽略闭环与内力**：协同搬运/编队形成运动学闭环，安全取决于内力是否落在双方摩擦锥与对象力平衡；成对间隔约束既不充分也不必要。
+4. **缺少相位/时间同步约束**：双足协作要求步态相位对齐（同相/反相），纯空间 CBF 不约束相位漂移，可能出现「不碰撞但步态失步导致拉扯失稳」。
+5. **浮动基座污染标定**：基座摆动/振动使手眼标定残差混入运动伪影，$\Sigma_{he}$ 被高估或偏移；U55 的互验把基座误差当成相对标定误差。
+6. **运动共模未建模**：共享步态控制器/相位估计器/落脚规划器产生相关误差，U54 的 $\beta$ 只覆盖物理/代码/供应商/依赖，未覆盖「行为算法」共因，$M_{eff}^{tot}$ 被高估。
+7. **可生存性与可恢复性混淆**：双足可恢复集是 viability kernel，不是捕获点单点；U54/U55 的 RCI 未覆盖混合切换与落脚可行性。
 
 **解法构想**:
 
-- **I541 InterferenceFaultSeparation 干扰-故障分离**：残差分解 $r=\Phi_f(f)+\Phi_i(i)+e$；干扰目标 $o^i=(b,c,s,e,\tau)$；可辨识性裕度 $\mu$ 与模态秩条件；不可辨识时保留双假设并降级。
-- **I542 RobustShieldedRecovery 鲁棒屏蔽恢复**：干扰预算 $\delta_i$；鲁棒 CBF 收紧安全集 $\mathcal S^\delta$；分布鲁棒 BC（Wasserstein/$\|i\|\le\delta$ 歧义集）；不可行即 fail-safe。
-- **I543 SupplyChainCommonModeGraph 供应链共因图**：SBOM + provenance + 依赖图；$\beta^{dep}$ 与 $\beta^{tot}$；$M_{eff}^{tot}$ 修正 U53 的虚假独立。
-- **I544 ProvenanceTrustBudget 来源信任预算**：$\tau^{sc}$ 由可复现构建、provenance、漏洞暴露、维护者多样性决定；$a_\iota^{eff}=\min(a_\iota^{nov},\min_j a_j^{sc})$。
-- **I545 EcosystemAdvisoryRevocation 生态公告撤销**：CVE/advisory → 受影响模块 → 创新级联降级；爆炸半径沿依赖图与兼容图有界。
-- **I546 RobustCoAdaptationCoverage 干扰鲁棒协同覆盖**：在干扰歧义集 $\mathcal P_i$ 上取 $\sup$，报告 ESS 与上置信界；CertV10 要求 $\Delta_{cov}^{rob}\le\delta_{cov}^{rob}$。
-- **I547 CertV10 干扰-供应链联合证书**：CertV9 $\wedge$ 干扰鲁棒 $\wedge$ 可辨识或降级 $\wedge$ 供应链已证明 $\wedge$ 依赖独立 $\wedge$ 公告清洁 $\wedge$ 鲁棒覆盖。
-- **I548 StateIsolationGeometry 状态隔离几何**：正交投影基$\mathcal B=\{\mathbf b_f,\mathbf b_i\}$；可辨识性裕度的几�几何刻画；Isaac Sim 驱动的 $\Delta\mu^{sim}$ 修正机制；未通过检验时保留双假设。
+- **I561 ContactAwareHybridViability 接触感知混合可生存性**：混合自动机 $\mathcal H$；可生存核 $\mathrm{Viab}(\mathcal H,\mathcal S)$；落脚 $p^{step}$ 作离散控制；DCM/LIPM 近似每步可行域。
+- **I562 PhaseConditionedIdentifiability 相位条件可辨识性**：残差加 $\Phi_c$；按接触模式 $m$ 定义 $\mu_m$；冲击窗口 $\mathcal T_{imp}$ 禁止归因，输出 $\{f,i,\text{impact}\}$ 多假设并降级。
+- **I563 ClosedChainCooperativeViability 闭环协同可生存性**：闭环约束 $\Phi_{cl}=0$；内力 $\lambda$ 落在双方摩擦锥且满足 $W_o=\sum_iG_i\lambda_i$；协同屏障 $h^{coop}_{ij}$；ADMM 分布式求解。
+- **I564 PhaseSynchronizedCoordination 相位同步协调**：相位 $\theta_i\in S^1$；相位屏障 $h^{phase}_{ij}$；耦合步态；任务允许相位差集 $\Theta_{adm}$。
+- **I565 BaseMotionDecoupledCalibration 浮动基座解耦标定**：接触锚定基座估计 $\hat T_b,\Sigma_b$；手眼在稳定系；$\Sigma_{he}=\Sigma_{rel}+J_b\Sigma_bJ_b^T$，只有 $\Sigma_{rel}$ 进入信任。
+- **I566 LocomotionCommonModeGraph 运动共模图**：步态/相位/落脚/接触日程节点；$\beta^{loco}$；并入 $\beta^{tot}$ 与 $M_{eff}^{tot}$。
+- **I567 PhaseDiverseCrossVerification 相位多样互验**：只在相位去相关窗口 $\mathcal W_{ij}$ 累积互验证据；相位多样性分数 $\mathrm{PD}_{ij}$；不足则证据不计票。
+- **I568 CertV12 混合协同证书**：CertV11 $\wedge$ 混合可生存 $\wedge$ 接触可辨识或保持 $\wedge$ 闭环协同 $\wedge$ 相位同步 $\wedge$ 运动共模 $\wedge$ 相位多样互验。
 
-**形式化定义**（U54 定义 159–171，继承 U53 定义 148–158，U52 137–147，U51 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
+**形式化定义**（U56 定义 187–198，继承 U55 定义 171–186，U54 159–171，U53 148–158，U52 137–147，U51 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
 
-**定义 159（干扰-故障复合观测模型）**: 设故障状态 $f_t\in\mathcal F$，干扰状态 $i_t\in\mathcal I$（外部电磁、光照、遮挡、对抗扰动、通信干扰、欺骗等），模型/量测误差 $e_t$。归一化残差
-$$r_t=\Phi_f(f_t;x_t)+\Phi_i(i_t;x_t)+e_t,\qquad \|e_t\|_{\mathcal W}\le\varepsilon_e.$$
-干扰可有界 $\|i_t\|_{\mathcal W}\le\delta_i(t)$，或来自歧义集 $\mathcal P_i$（Wasserstein 球）。关键区别：$i_t$ 不由系统故障生成，可被对手选择；$f_t$ 与 $i_t$ 可同时存在。U53 的残差张量 $X_t$ 是 $r_t$ 的时空展开，但未显式包含 $\Phi_i$ 项。
+**定义 187（双足混合自动机与接触模式）**: 双足系统建模为混合自动机
+$$\mathcal H=(X,U,M,\mathcal E,\mathcal F,\mathcal G,\mathcal R),\qquad \mathcal E\subseteq M\times M,$$
+其中 $M$ 为接触模式集（左支撑、右支撑、双支撑、腾空、滑移），$\mathcal F=\{f_m\}_{m\in M}$ 为各模式连续流，$\mathcal G=\{G_e\}_{e\in\mathcal E}$ 为守卫（如足底力过零、达到标称步长），$\mathcal R=\{R_e\}$ 为重置映射（足落冲量）。混合轨迹 $\chi=\{(m_k,x_k,t_k)\}_{k\ge0}$，相位 $\theta(t)\in S^1$ 为步态周期内的归一化事件时间。安全集 $\mathcal S\subseteq X$。关键区别：U55 的 CBF 只作用在单个 $f_m$ 上，未在 $\mathcal E$ 上定义安全迁移。
 
-**定义 160（干扰目标与可辨识性）**: 干扰目标
-$$o^i=(b^i,c^i,s^i,e^i,\tau^i),\quad c^i\in\mathcal I\cup\{\text{unknown}\},$$
-其中 $\tau^i$ 为时间签名（起始时刻、频率带、持续/间歇模式）。干扰感知检测器
-$$D^{IR}:X_t\mapsto O_t^f\cup O_t^i\cup\{\text{unknown}\}.$$
-可辨识性裕度
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\Phi_f(f)+\Phi_i(i)-\Phi_f(f')-\Phi_i(i')\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}}>0.$$
-局部模态秩条件：$J(x)=[\partial\Phi_f/\partial f,\ \partial\Phi_i/\partial i]$，要求 $\sigma_{\min}(J(x))\ge\mu_0$。若 $\mu\le 2(\varepsilon_e+\delta_i)$ 或秩不足，则称该拍**干扰-故障不可辨识**，必须保留双假设并降级，不得静默归因。
+**定义 188（接触感知残差分解）**: 在 U54 定义 159 的残差上加入接触/冲击项：
+$$r_t=\Phi_f(f_t;x_t)+\Phi_i(i_t;x_t)+\Phi_c(c_t;m_t)+e_t,\qquad \|e_t\|_{\mathcal W}\le\varepsilon_e,$$
+其中 $c_t$ 为接触状态，$\Phi_c$ 由接触日程与足落冲量 $\hat p_k=M^{-1}J_c^{\top}\hat\Lambda_k$ 生成。冲击能量 $\mathcal I_k=\|r_{t_k}-r_{t_k^-}\|_{\mathcal W}$ 与接触掩码 $\mathbf 1_{m}$ 一并记录。冲击窗口 $\mathcal T_{imp}(m_k\to m_{k+1})=[t_k-\tau_{imp},t_k+\tau_{imp}]$。U55 的残差张量不含 $\Phi_c$，故足击脉冲会被静默归入 $f$ 或 $i$。
 
-**定义 161（干扰预算与鲁棒 CBF）**: 干扰预算 $\delta_i(t)$ 由扰动观测器/最坏情形估计给出。鲁棒 CBF 要求存在类 $\mathcal K$ 函数 $\alpha$ 使
-$$h(x_{t+1})\ge(1-\gamma)h(x_t)-L_h\delta_i(t),\qquad \forall \|i_t\|_{\mathcal W}\le\delta_i(t),$$
-其中 $L_h$ 为 $h$ 对干扰的 Lipschitz 常数。收紧安全集
-$$\mathcal S^\delta=\{x:\ h(x)\ge L_h\delta_i/\gamma\}.$$
-鲁棒动作集
-$$\mathcal A_{safe}^{rob}(x)=\{a:\ \text{上式成立}\ \wedge\ a\in\mathcal C_{conf}^{rob}(x)\};$$
-$\mathcal A_{safe}^{rob}=\varnothing$ 时输出 $u_{fs}$。若 $\delta_i(t)>\delta_i^{max}(\phi)$，直接 fail-safe 并降级。
+**定义 189（相位条件可辨识性）**: 对每个接触模式 $m$ 定义模式内可辨识性裕度
+$$\mu_m(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\Phi_f(f)+\Phi_i(i)-\Phi_f(f')-\Phi_i(i')\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}},$$
+局部模态秩 $J_m(x)=[\partial\Phi_f/\partial f,\ \partial\Phi_i/\partial i,\ \partial\Phi_c/\partial c]$，要求 $\sigma_{\min}(J_m(x))\ge\mu_0(m)$。归因规则：
+$$\text{可归因} \iff t\notin\mathcal T_{imp}\ \wedge\ \mu_m\ge 2(\varepsilon_e+\delta_i)\ \wedge\ \sigma_{\min}(J_m)\ge\mu_0(m).$$
+在 $\mathcal T_{imp}$ 内或条件不满足时，检测器输出三假设 $\{f,\ i,\ \text{impact}\}$，保留全部假设并降级，不得静默归因。这把 U54 的双假设升级为**接触感知三假设**。
 
-**定义 162（分布鲁棒行为克隆）**: 在 U53 故障条件 BC 上增加干扰条件与歧义集：
-$$\pi_{rob}=\arg\min_\pi\ \sup_{P\in\mathcal P_i}\ \mathbb E_{(s,o,i)\sim P}\big[L(\pi(s,o,i),a^{exp})\big],$$
-$$\mathcal P_i=\{P:\ W_1(P,P_0)\le\rho_i\}\ \text{或}\ \{P:\ \|i\|_{\mathcal W}\le\delta_i\}.$$
-在每访问状态 $(H,\epsilon)$-可恢复的前提下，鲁棒恢复代价
-$$J(\pi_{rob})\le J(\pi^*)+O(\delta_i T+T\varepsilon_{reg}),$$
-即干扰预算线性进入代价，而 DAgger 的 $T\varepsilon_{reg}$ 项保留。内层 $\sup$ 用对抗训练/对偶重加权近似。
+**定义 190（混合可生存核与落脚决策）**: 混合可生存核
+$$\mathrm{Viab}(\mathcal H,\mathcal S)=\{x_0:\ \exists\pi,\ \forall t\ge0,\ x(t)\in\mathcal S\ \text{且}\ (m(t),x(t))\ \text{沿}\ \mathcal H\ \text{合法}\},$$
+落脚点 $p^{step}_k\in\mathcal P^{foot}$ 为离散控制。用线性倒立摆 + 发散分量 $\xi=x+\dot x/\omega$（$\omega=\sqrt{g/h}$）近似，定义每步可行裕度
+$$V_k(p^{step}_k)=\min_{\xi\in\Xi_{k+1}}\mathrm{dist}\big(\xi,\ \partial\,\mathrm{Viab}_m\big)\ge0,$$
+并要求 $p^{step}_k$ 同时满足摩擦锥与关节限位。$\mathrm{Viab}$ 取代 U54/U55 的捕获点单点 RCI，作为恢复可容性的严格版本。
 
-**定义 163（供应链共因图与有效独立性）**: 依赖图 $G_{dep}=(V,E)$，$V$ 含包、模型权重、基础镜像、维护者、CI、许可证节点；$\mathrm{Dep}(j)$ 为模块 $j$ 的传递闭包。关键性权重 $\omega(v)\in[0,1]$（中心性 $\times$ 可利用性 $\times$ 爆炸半径）。依赖耦合
-$$\beta^{dep}_{jk}=\frac{\sum_{v\in\mathrm{Dep}(j)\cap\mathrm{Dep}(k)}\omega(v)}
-{\sqrt{\big(\sum_{v\in\mathrm{Dep}(j)}\omega(v)\big)\big(\sum_{v\in\mathrm{Dep}(k)}\omega(v)\big)}}.$$
-组织耦合 $\beta^{org}_{jk}$ 由维护者/CI/许可证重叠给出。总耦合取保守合成
-$$\beta^{tot}_{jk}=1-\prod_{x\in\{phys,dep,org\}}(1-\beta^x_{jk}).$$
-令对称共因矩阵 $S_{jk}=\beta^{tot}_{jk}\ (j\ne k)$、$S_{jj}=1$，其参与率即有效独立票数
-$$M_{eff}^{tot}=\frac{(\operatorname{tr}S)^2}{\operatorname{tr}(S^2)}=\frac{M^2}{M+\sum_{j\ne k}(\beta^{tot}_{jk})^2}.$$
-因对角固定为 1，$\operatorname{tr}S=M$，故任何 $\beta^{tot}_{jk}>0$ 都严格不增 $M_{eff}^{tot}$；$\beta=0$ 时 $M_{eff}^{tot}=M$，全耦合时 $M_{eff}^{tot}=1$。这修正了 U53 加权票数在对称耦合下可能退化的缺陷，并使「正耦合不可能增加独立票」成为可证性质。A3/A4 授权要求 $M_{eff}^{tot}\ge M_{min}$，而非仅 $M_{eff}^{phys}\ge M_{min}$。
+**定义 191（闭环协同可生存性与内力可行域）**: 协同三元组 $\mathcal C=(i,j,\text{object})$ 的闭环约束
+$$\Phi_{cl}(x_i,x_j,p_o)=0,$$
+对象力平衡 $W_o=\sum_{i}G_i(x_i,p_o)\lambda_i$，内力 $\lambda_i\in\mathcal K_i$（摩擦锥）。协同可生存要求存在内力同时满足平衡、摩擦锥与双方可生存核：
+$$\exists\lambda:\quad W_o=\sum_iG_i\lambda_i,\quad \lambda_i\in\mathcal K_i,\quad V_i(x_i,\lambda_i)\ge0,\quad V_j(x_j,\lambda_j)\ge0.$$
+协同屏障 $h^{coop}_{ij}\ge0$ 编码该可行域到边界的距离。分布式求解用 ADMM：$i,j$ 各自本地优化 $p^{step}_i,\lambda_i$，仅交换闭环约束乘子与对象力平衡残差。关键：成对 CBF $h_{ij}\ge0$ 只是 $h^{coop}_{ij}\ge0$ 的必要不充分近似，闭环耦合下二者可同时「间隔安全」却「内力不可行」。
 
-**定义 164（来源证明与来源信任预算）**: 模块 $j$ 的来源证明
-$$\mathrm{Attest}_j=(SBOM_j,build\_hash_j,reproducible_j,sig_j,license_j,maint_j,vuln_j).$$
-可证明当且仅当签名有效 $\wedge$ 可复现哈希一致 $\wedge$ 许可兼容 $\wedge$ $\mathrm{Dep}(j)$ 无未缓解严重漏洞。来源信任预算
-$$\tau_j^{sc}(t)=\frac{w_r\cdot reproducible_j+w_p\cdot provenance_j+w_v\cdot(1-vuln\_exp_j)+w_m\cdot maint\_div_j}{1+\lambda_{dep}\cdot dep\_debt_j}\cdot e^{-\lambda_{adv}(t-t_{last\_audit_j})}\in[0,1],$$
-$$a_j^{sc}=\max\{k:\tau_j^{sc}\ge\eta_k^{sc}\}.$$
-创新点有效权威
-$$a_\iota^{eff}=\min\Big(a_\iota^{novelty},\ \min_{j\in Carrier_\iota}a_j^{sc}\Big).$$
-来源信任不能由模块自评，必须由独立审计与可复现构建验证；这与 U53「新颖度需独立审计签署」同构，但作用在依赖谱系而非语义新颖度上。
+**定义 192（相位同步协调与相位屏障）**: 相位 $\theta_i\in S^1$，任务允许相位差集 $\Theta_{adm}\subseteq S^1$（同相搬运 $\Theta_{adm}=\{0\}$，反相行走 $\Theta_{adm}=\{\pi\}$）。相位屏障
+$$h^{phase}_{ij}=\mathrm{dist}(\theta_i-\theta_j,\ \Theta_{adm}),\qquad \dot h^{phase}_{ij}\ge-\alpha_{ph}(h^{phase}_{ij}),$$
+耦合步态 $\dot\theta_i=\omega+\kappa\sum_{j\in\mathcal N_i}\sin(\theta_j-\theta_i-\Delta\theta^*_{ij})$。相位屏障把「不碰撞」补成「不失步」；$\kappa$ 过小无法同步、过大引入刚性拉扯，需与 $h^{coop}$ 联合整定。
 
-**定义 165（生态公告与级联撤销）**: 公告事件 $a=(pkg,id,severity,affected\_versions,exploit\_status)$。受影响模块
-$$\mathcal A(a)=\{j:\ pkg\in\mathrm{Dep}(j)\ \wedge\ version\in affected\_versions\}.$$
-级联撤销：对任意 $\iota$ 满足 $Carrier_\iota\cap\mathcal A(a)\ne\varnothing$，置
-$$a_\iota\leftarrow\min(a_\iota,\ \mathrm{cap}(severity)),$$
-其中 critical$\to$A0、high$\to$A1、medium$\to$A2，并失效所有引用 $\iota$ 的 CertV10。疑似传播：若 $j'$ 与受影响模块共享维护者/CI 或依赖距离 $\le d_s$，先降到 A1 待审计。爆炸半径
-$$BR_{sc}(a)=\{\iota:Carrier_\iota\cap\mathcal A(a)\ne\varnothing\}\cup\{\kappa:\exists\iota\in BR_{sc}(a),( \iota,\kappa)\in E_{comp}\},$$
-其规模受依赖图邻域与兼容图度数约束。撤销在审计清除前保持单调，恢复需重新 attest + 影子证据。
+**定义 193（浮动基座解耦标定）**: 基座位姿由接触锚定估计（腿部运动学 + 支撑足约束）给出 $\hat T_b,\Sigma_b$；手眼在稳定系估计 $T_{he}=T_b^{-1}T_{cam}$。总协方差分解
+$$\Sigma_{he}=\Sigma_{rel}+J_b\Sigma_bJ_b^T,$$
+其中 $\Sigma_{rel}$ 为相对标定的内蕴不确定度，$J_b$ 为基座误差传播雅可比。只有 $\Sigma_{rel}$ 进入 CBF 收缩与标定信任；基座伪影 $\epsilon_{base}=\|J_b\|\,\mathrm{tr}(\Sigma_b)$ 单列。跨智能体互验在**接触锚定稳定系**中比较，扣除相位相关基座项，否则 U55 的 $\Delta_{cal}^{ij}$ 会把「同相位摆动」误判为「标定不一致」或反之。
 
-**定义 166（干扰鲁棒协同覆盖）**: 令 $d_\pi(s,o,i)$ 为策略在干扰下的联合分布，$d_{cal}$ 为检测器校准分布，$\mathcal P_i$ 为干扰歧义集。干扰鲁棒覆盖差距
-$$\Delta_{cov}^{rob}=\sup_{P\in\mathcal P_i}\big[R_{det}(d_\pi^P)-R_{det}(d_{cal}^P)\big].$$
-用最坏情形密度比 $w^{rob}(X)=\sup_{P\in\mathcal P_i}d_\pi^P(X)/d_{cal}(X)$ 做重要性加权，报告
-$$\mathrm{ESS}^{rob}=\frac{(\sum_j w^{rob}_j)^2}{\sum_j (w^{rob}_j)^2}.$$
-CertV10 要求 $\Delta_{cov}^{rob}\le\delta_{cov}^{rob}$ 且 $\mathrm{ESS}^{rob}\ge n_{min}$。这把 U53 在名义分布上的覆盖审计升级为在干扰歧义集上的最坏情形审计。
+**定义 194（运动共模图与有效独立）**: 运动共模图 $G_{loco}=(V,E)$，节点含步态控制器、相位估计器、落脚规划器、接触日程估计器、地形分类器；关键性权重 $\omega(v)$。耦合
+$$\beta^{loco}_{jk}=\frac{\sum_{v\in\mathrm{Dep}_{loco}(j)\cap\mathrm{Dep}_{loco}(k)}\omega(v)}{\sqrt{\big(\sum_{v\in\mathrm{Dep}_{loco}(j)}\omega(v)\big)\big(\sum_{v\in\mathrm{Dep}_{loco}(k)}\omega(v)\big)}},$$
+与 U54 的物理/依赖/组织耦合保守合成
+$$\beta^{tot}_{jk}=1-\prod_{x\in\{phys,dep,org,loco\}}(1-\beta^x_{jk}),\qquad M_{eff}^{tot}=\frac{M^2}{M+\sum_{j\ne k}(\beta^{tot}_{jk})^2}.$$
+A3/A4 授权要求 $M_{eff}^{tot}\ge M_{min}$。共享步态控制器/相位估计器的两个机器人，其 $\beta^{loco}\approx1$，不能再算两张独立票。
 
-**定义 167（干扰-供应链联合证书 CertV10）**:
-$$\mathrm{CertV10}(\phi,t)=\mathrm{CertV9}(\phi,t)\wedge\mathrm{InterferenceRobust}(\phi,t)\wedge\mathrm{IdentifiableOrDegraded}(t)$$
-$$\wedge\mathrm{SupplyChainAttested}(t)\wedge\mathrm{DependencyIndependenceOK}(t)\wedge\mathrm{AdvisoryClean}(t)\wedge\mathrm{RobustCoverageOK}(t),$$
+**定义 195（相位多样互验）**: 定义相位相关带 $\Theta_{adm}^{corr}$ 与去相关窗口
+$$\mathcal W_{ij}=\{t:\ \mathrm{dist}(\theta_i-\theta_j,\ \Theta_{adm}^{corr})>\epsilon_\theta\},$$
+相位多样性分数 $\mathrm{PD}_{ij}=|\mathcal W_{ij}|/T$。互验证据只在 $\mathcal W_{ij}$ 累积：
+$$\mathrm{CrossCalibrated}^{PD}_{ij}:=(\Delta_{cal}^{ij}\le\tau_{cal})\ \text{仅在}\ \mathcal W_{ij}\ \text{内统计},\qquad \mathrm{PD}_{ij}\ge PD_{min}.$$
+若 $\mathrm{PD}_{ij}<PD_{min}$，该对互验不计入 $M_{eff}^{tot}$，并在证书中标记「相位锁定，证据降权」。这把 U55「异构准入」从传感器/算法维度扩展到**时间相位维度**。
+
+**定义 196（混合 sim-to-real gap）**: 在 Isaac Sim 中对接触/地形/摩擦做域随机化，定义
+$$\Gamma^{hyb}_{\mathcal F}=\sup_{\xi\sim\mathcal P_{Isaac}^{hyb}}\Big|R^{real}_{task}(\xi)-R^{sim}_{task}(\xi)\Big|,$$
+$\mathcal P_{Isaac}^{hyb}$ 覆盖接触日程、足底摩擦、地形起伏、负载质量。$\Gamma^{hyb}_{\mathcal F}>\gamma_{gap}^{hyb}$ 时冻结混合可生存认证，权威降一档进入影子模式，直到真机接触/地形校准收敛。
+
+**定义 197（混合协同证书 CertV12）**:
+$$\mathrm{CertV12}(\phi,t)=\mathrm{CertV11}(\phi,t)\wedge\mathrm{HybridViabilityOK}\wedge\mathrm{ContactIdentifiableOrHeld}\wedge\mathrm{ClosedChainCoopOK}$$
+$$\wedge\mathrm{PhaseSyncOK}\wedge\mathrm{LocomotionCommonModeOK}\wedge\mathrm{PhaseDiverseVerifyOK},$$
 其中
-$$\mathrm{InterferenceRobust}:=\delta_i(t)\le\delta_i^{max}(\phi)\ \wedge\ \text{robust CBF feasible rate}\ge\theta_{rcbf}\ \wedge\ \widehat J(\pi_{rob})\le\varepsilon_{BC}^{rob},$$
-$$\mathrm{IdentifiableOrDegraded}:=(\mu\ge\mu_{min}\wedge\sigma_{\min}(J)\ge\mu_0)\ \vee\ (\text{所有 A3/A4 创新被降到 A2 及以下}),$$
-$$\mathrm{SupplyChainAttested}:=\forall j\in Carrier(\phi),\ \mathrm{Attest}_j\ \text{valid},$$
-$$\mathrm{DependencyIndependenceOK}:=(\text{任何 A3/A4 创新})\Rightarrow M_{eff}^{tot}\ge M_{min},$$
-$$\mathrm{AdvisoryClean}:=\text{无未缓解 critical/high 公告影响 }Carrier(\phi)\ \wedge\ \text{疑似公告已 cap},$$
-$$\mathrm{RobustCoverageOK}:=\Delta_{cov}^{rob}\le\delta_{cov}^{rob}\ \wedge\ \mathrm{ESS}^{rob}\ge n_{min}.$$
-证书附带 interference_manifest $=(\delta_i,O^i,\mu,\text{robust CBF 可行率},\pi_{rob}\text{ 版本})$ 与 supply_manifest $=(\text{SBOM 哈希},\text{provenance},\text{依赖图快照哈希},\text{advisory 快照},M_{eff}^{tot})$。过期/失效条件显式降到 G2/G3。
+$$\mathrm{HybridViabilityOK}:=V_k(p^{step})\ge0\ \wedge\ \text{viability feasible rate}\ge\theta_{via}\ \wedge\ \Gamma^{hyb}_{\mathcal F}\le\gamma_{gap}^{hyb},$$
+$$\mathrm{ContactIdentifiableOrHeld}:=(\mu_m\ge\mu_{min}(m)\wedge\sigma_{\min}(J_m)\ge\mu_0(m)\wedge t\notin\mathcal T_{imp})\ \vee\ (\text{三假设保持且 A3/A4 降到 A2 及以下}),$$
+$$\mathrm{ClosedChainCoopOK}:=\forall(i,j)\in\mathcal C:\ \exists\lambda,\ h^{coop}_{ij}\ge0,$$
+$$\mathrm{PhaseSyncOK}:=\forall(i,j)\in\mathcal C:\ h^{phase}_{ij}\ge0,$$
+$$\mathrm{LocomotionCommonModeOK}:=\big(\text{任何 A3/A4 创新}\big)\Rightarrow M_{eff}^{tot}\ge M_{min},$$
+$$\mathrm{PhaseDiverseVerifyOK}:=\forall(i,j):\ \mathrm{PD}_{ij}\ge PD_{min}\ \wedge\ \Delta_{cal}^{ij}\le\tau_{cal}\ \text{in}\ \mathcal W_{ij}.$$
+证书附带 hybrid_manifest $=(\text{接触日程快照},\mathcal T_{imp},\mu_m,\text{viability 可行率},\Gamma^{hyb}_{\mathcal F})$ 与 coop_manifest $=(\Phi_{cl},\lambda\text{ 可行域},\Theta_{adm},\mathrm{PD}_{ij},M_{eff}^{tot})$。
 
-**定义 168（双预算权威合成）**: 权威阶梯 A0–A4 与阈值不变，但晋升必须同时满足两条预算：
-$$a_\iota^{eff}(t)=\min(a_\iota^{novelty}(t),a_\iota^{sc}(t)),\qquad \tau_\iota^{eff}(t)=\min(\tau_\iota^{novelty}(t),\tau_\iota^{sc}(t)).$$
-任一预算不足即降级；撤销 = 清零对应证据/来源/新鲜度；恢复需重新审计 + 影子窗口。这样 U53 的「新颖度债务」与 U54 的「来源债务」正交：新想法要多证据，旧依赖也要持续可证明。
+**定义 198（接触-协同联合失效界）**: 设 $E_{ct}$ 为接触切换/冲击导致失效，$E_{coop}$ 为闭环/相位耦合导致失效。则
+$$\Pr(E_{ct}\cup E_{coop})\le\Pr(E_{ct})+\Pr(E_{coop}).$$
+若两机器人共享步态控制器/相位估计器 $v\in G_{loco}$，则
+$$\Pr(E_{ct}\cap E_{coop})\ge\Pr(v\text{ 被误用})\cdot(1-\varepsilon_{ct})(1-\varepsilon_{coop})>0,$$
+简单相加会低估联合风险。定义运动共因项
+$$\zeta_{loco}=\Pr(v\text{ 被误用})\cdot\rho^{loco}_{shared},$$
+其中 $\rho^{loco}_{shared}$ 为共享运动算法在接触/协同判定中的影响占比。CertV12 要求 $\zeta_{loco}\le\zeta_{max}$，否则禁止 A3/A4。
 
-**定义 169（干扰感知屏蔽恢复）**:
-$$\pi_{shield}^{rob}(s,o,i)=\arg\min_{a\in\mathcal A_{safe}^{rob}(s)}\|a-\pi_{rob}(s,o,i)\|_2^2;\qquad \mathcal A_{safe}^{rob}=\varnothing\Rightarrow u_{fs}.$$
-**引理 19（鲁棒屏蔽不变性）**: 若 $x_0\in\mathcal S^\delta$、每拍 $\mathcal A_{safe}^{rob}(x_t)\ne\varnothing$、且 $\|i_t\|_{\mathcal W}\le\delta_i$，则 $x_t\in\mathcal S,\forall t\ge0$，且与 $\pi_{rob}$ 的质量无关。证明：鲁棒 CBF 条件对任意允许干扰成立，屏蔽只从满足条件的动作集中取动作；空集时由 $B_0$ 的 fail-safe 保证安全子集。$\square$
+**复杂度分析**: 接触模式估计 $O(|M|\cdot N_{cell})$；残差分解加 $\Phi_c$ 为 $O(d^2)$/拍；相位条件可辨识性复用 U54 的 $O(K\cdot d+d^3)$；混合可生存核用 DCM/LIPM 近似，$O(|\mathcal P^{foot}|)$/步（离线预计算 $\mathrm{Viab}$ 表，在线查表）；闭环协同 ADMM 为 $O(|\mathcal C|\cdot iter\cdot d_\lambda)$，通常 3–5 迭代；相位屏障 $O(|\mathcal N_i|)$；相位多样互验 $O(|\mathcal N_i|)$；运动共模图 $O(M^2)$，$M\le5$；混合 sim-to-real 压力测离线 $O(S\cdot T_{sim}\cdot|\mathcal P^{Isaac}_{hyb}|)$，结果离线生成查表。在线新增 <2ms/拍（接触估计 + 查表 + 相位屏障），闭环 ADMM 在协同任务时 +1–2ms，触发拍 p99 ≤50ms；平均热成本较 U55 增加约 5–10%。
 
-**定义 170（干扰-供应链联合失效界）**: 设 $E_{int}$ 为干扰导致检测/策略失效，$E_{sc}$ 为供应链共因导致失效。则
-$$\Pr(E_{int}\cup E_{sc})\le\Pr(E_{int})+\Pr(E_{sc}).$$
-若检测器与策略共享依赖 $v$，则
-$$\Pr(E_{int}\cap E_{sc})\ge\Pr(v\text{ 被利用})\cdot(1-\varepsilon_{det})(1-\varepsilon_{pol})>0,$$
-因此简单相加会低估联合风险。定义共因项
-$$\zeta_{sc\text{-}int}=\Pr(v\text{ 被利用})\cdot\rho_{shared},$$
-其中 $\rho_{shared}$ 为共享上游在检测器/策略中的影响占比。CertV10 要求 $\zeta_{sc\text{-}int}\le\zeta_{max}$，否则禁止 A3/A4。证明：联合事件分解 + 共享依赖的条件概率下界。$\square$
+**风险**: 接触模式/日程估计错误导致 $\mathcal T_{imp}$ 误判；DCM/LIPM 近似在强扰动/坡地失效使 $\mathrm{Viab}$ 高估；闭环内力可行域非凸（单边接触、摩擦锥）使 ADMM 不收敛或陷入局部；相位同步与相位多样互验存在结构性张力（协同任务要求同步，检测共模要求去相关）；$\Theta_{adm}^{corr}$ 设定不当使互验证据过少；浮动基座估计误差与腿式里程计漂移耦合；运动共模图节点/权重主观导致 $\beta^{loco}$ 低估；$\Gamma^{hyb}$ 场景覆盖不足；接触冲击窗口长度 $\tau_{imp}$ 整定敏感；协同 ADMM 通信延迟在高速步态下破坏实时性；fail-safe 在双足失步时本身可能跌倒。
 
-**定义 171（状态隔离与可辨识性几何）**: 引入正交子空间投影基$\mathcal B=\{\mathbf b_f,\mathbf b_i\}\subset\mathcal W$，其中$\mathbf b_f$ spanning 范围为故障子空间，$\mathbf b_i$ 为干扰子空间。观测残差的正交分解
-$$r_t = \mathbf P_{\mathbf b_f}(r_t) + \mathbf P_{\mathbf b_i}(r_t) + \mathbf P_{\mathcal B^\perp}(r_t),\qquad \|\mathbf P_{\mathbf b_f}(r_t)\|_{\mathcal W} + \|\mathbf P_{\mathbf b_i}(r_t)\|_{\mathcal W} \le \|r_t\|_{\mathcal W} + \varepsilon_{proj}.$$
-可辨识性裕度的几何刻画
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\mathbf P_{\mathbf b_f}(\Phi_f(f)+\Phi_i(i))-\mathbf P_{\mathbf b_f}(\Phi_f(f')+\Phi_i(i'))\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}}>0.$$
-局部模态秩条件：$J(x)=[\partial\Phi_f/\partial f,\ \partial\Phi_i/\partial i]$，要求 $\sigma_{\min}(J(x))\ge\mu_0$. Isaac Sim 驱动的 sim-to-real gap
-$$\Delta\mu^{sim} = \sup_{\xi\sim\mathcal P_{Isaac}}\Big|\mu^{\text{real}}(\xi) - \mu^{\text{sim}}(\xi)\Big|,$$
-其中 $\mathcal P_{Isaac}$ 为 Isaac Sim 生成的干扰场景分布。若 $|\Delta\mu^{sim}| \ge \mu/2$，则标记 **状态隔离不稳定**，必须保留双假设并降级，不得静默归因。局部模态秩条件在 Isaac Sim 压力测中需满足 $\sigma_{\min}(J(x)) \ge \mu_0 + \Delta\mu^{sim}$。$\square$
-
-...（此处保留定义 160–170 的原文）...
-
-**复杂度分析**: 干扰分离与可辨识性 $O(C\cdot N_{cell}\cdot W+K\cdot d+d^3)$/拍（$d$ 为干扰状态维数，小）；鲁棒 CBF $O(p^3)$/格（与 U52/U53 的 QP 同阶）；DRO-BC 推理 $O(|\theta|)$/格，训练离线；SBOM/provenance 图离线 $O(|V|+|E|)$，增量公告 $O(|\mathrm{Dep}|)$；$M_{eff}^{tot}$ 为 $O(M^2)$，$M\le5$；正交投影计算 $O(d^2)$/拍；Isaac Sim 场景压力测离线 $O(S\cdot T_{sim})$（$S$ 为场景数，$T_{sim}$ 为每场时长），结果离线生成修正项 $\Delta\mu^{sim}$ 供在线查询。新增运行时延迟 <2ms（查表），触发拍 p99 $\le45$ms，平均热成本因鲁棒检查增加约 10–20%，但只在干扰/公告事件时全量运行；Isaac Sim 压力测每月一次，耗时约 2–4 小时，结果生成修正项后可在线实时应用。
-
-**风险**: 干扰模型失配（真实干扰超出 $\delta_i$ 或不在 $\mathcal P_i$）；可辨识性假设过强导致长期降级；鲁棒 CBF 过保守使可用率下降；DRO-BC 在极端干扰下性能崩塌；SBOM 不完整/依赖图滞后导致 $M_{eff}^{tot}$ 仍被高估；维护者/CI 共因未被依赖图捕获；CVE 误报导致机队级联降级；公告到撤销的延迟；provenance/可复现构建被伪造；传递依赖爆炸使图计算与审计不可扩展；开源许可冲突；社区维护者倦怠导致上游停更；鲁棒覆盖 ESS 过低；干扰与供应链联合审计被博弈；fail-safe 在强干扰下本身不安全；Isaac Sim 场景与真实物理差异导致 $\Delta\mu^{sim}$ 低估/高估。
-
-**最大风险**: **状态隔离几何与 sim-to-real gap 未经验证**——正交子空间投影的几何假设若在真实硬件上不成立（如干扰与故障在信号谱上部分重叠），则可辨识性裕度 $\mu$ 被高估，检测器会错误地将干扰归因为故障或反之，导致系统性误归因。Isaac Sim 场景有限性可能无法覆盖真实干扰的高阶特征（如非平稳对抗扰动、多维耦合），$\Delta\mu^{sim}$ 的上界难以量化。必须通过实测数据对 $\Delta\mu^{sim}$ 进行向上修正，并设立 $\mu$ 的下界保守估计。
-
+**最大风险**: **接触模式与相位估计器成为新的共模信任根**——混合可生存性、相位条件可辨识性、相位多样互验三者的正确性都建立在「接触模式 $m$ 与相位 $\theta$ 被可靠估计」之上；一旦全队共享同源接触/相位估计器并系统性误判（如把滑移判成支撑、把失步判成同步），则 $\Phi_c$ 分解、$\mathcal T_{imp}$ 禁归因与相位去相关窗口会**同时失效**，系统会「协同稳定地集体误判接触」，把最危险的失步/滑移掩盖成合格证据。
 <!-- IDEA:END -->
 
 
 <!-- ARTIFACT:START -->
-## 55. 联邦智能体安全系统 · Federated Agentic Safety with Continuous Calibrated Perception-Action Loops (FAS-CCPAL) · UniBot-V1 标准机 · CertV11 联邦智能体证书 · ContinuousHandEyeCalibration 持续手眼标定 · CrossAgentCalibrationVerification 跨智能体标定互验 · CertifiableObstacleAvoidance 可认证避障能力 · FederatedCertificateAggregation 联邦证书聚合 · DistributedCBF 分布式控制屏障函数 · CalibrationShiftDetection 标定驱动分布偏移检测 · DecentralizedRevocation 去中心化证书吊销
+## 56. 接触一致协同可生存双足安全系统 · Contact-Consistent Cooperative Viability for Bipedal Robots (C3V-Biped) · UniBiped-X 标准双足机 · CertV12 混合协同证书 · ContactAwareHybridViability 接触感知混合可生存性 · PhaseConditionedIdentifiability 相位条件可辨识性 · ClosedChainCooperativeViability 闭环协同可生存性 · PhaseSynchronizedCoordination 相位同步协调 · BaseMotionDecoupledCalibration 浮动基座解耦标定 · LocomotionCommonModeGraph 运动共模图 · PhaseDiverseCrossVerification 相位多样互验 · HybridSimToRealGap 混合仿真迁移差距
 
-**动机**: U54 用「真机标准化试验台 + 分级跌倒恢复 + 小样本顺序认证 + 删失校正 + 硬件锚定来源 + 留出轮换」把证书从仿真自评拉回物理世界。但它留下三个结构性缺口：
+**动机**: U55 用「持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + 分布式 CBF + 标定驱动偏移预警 + Isaac Sim gap 监测」把认证从中心化试验台搬进日常交互。但它仍建立在两个未言明的模型假设上，双足多机协同恰好把它们同时击穿：
 
-- **中心化认证单点**：试验台、harness、签名根、留出轮换调度器构成新的中心化信任基，其一失全机队证书失效；且真机测试是周期性的、破坏性的，非持续的。
-- **幸存者偏差本质不可除**：真机破坏性测试天然只能观测幸存者，删失校正只能给保守下界，无法根治「最危险区域无样本」；灾难性跌倒要么毁机、要么被 harness 拦截，永远进不了「自主成功」统计。
-- **标定固化、避障仅作滤波器、无跨智能体互验**：U54 假设手眼标定离线固定、CBF 仅作最后防线、多机协作依赖中心化场景图。运行中标定漂移/碰撞导致的失效无机制感知、量化、响应；避障经验无法积累为可认证能力；多机间无联邦级感知-动作一致性验证。
+- **连续 CBF 假设 vs 双足混合接触**：U55 的分布式 CBF $h_{ij}\ge0$ 假设状态连续演化、约束可微。双足行走是混合自动机：左/右/双支撑/腾空/滑移之间离散切换，足落是带冲量的重置。切换面处 $\dot h$ 不连续甚至无定义，连续 CBF 给不出跨模式的前向不变性；更糟的是足落冲击会进入残差，被 U53/U54 的开放集检测器误判为故障或干扰。
+- **成对间隔假设 vs 闭环协同**：U55 用成对 CBF 近似多机安全。但双足协同搬运/编队是**运动学闭环 + 内力耦合 + 步态相位锁定**：两机可保持「间隔安全」却因内力超出摩擦锥而共同失稳，也可因相位失步而互相拉扯。成对距离约束既非充分也非必要。
+- **浮动基座与运动共模**：U55 的手眼标定在刚体基座 $SE(3)$ 上估计，互验假设误差独立。双足基座浮动、随步态摆动，标定残差混入相位相关的基座伪影；而共享步态控制器/相位估计器/落脚规划器会让全队**同相位摆动、同方式误标定**，使 U55 的「异构准入」在时间维度上被绕过——传感器再异构，只要共享步态时钟，误差仍相关。
 
 本轮三个灵感词给出的结构性跃迁：
 
-- **状态隔理**——在 U54 的干扰-故障模型中引入正交子空间投影，明确故障状态子空间与干扰状态子空间的几何分离条件；Isaac Sim 驱动的场景压力测定作为 sim-to-real gap 的实证基础，不仅仅是数据生成平台，更是可辨识性裕度 $\mu$ 的动态修正源。
-- **仿真到现实迁移**——所有的理论 guarantees（识别边际、鲁棒预算、有效独立票数）必须通过 Isaac Sim 的受控压力测与真实联邦部署的对比来量化边界；当 Isaac Sim 与真实的 gap $\Gamma_{\mathcal{F}}^{sim}$ 超阈时，自动触发证书权威的动态折价，进入影子模式直到重新校准。
-- **Isaac Sim**——不再作为背景仿真默默存在，而作为连接理论 guarantees 与实测可信度的正规平台：在 Isaac Sim 中生成受控干扰/供应链攻击场景，验证 CertV10/CertV11 的边界；通过实测数据校准 $\Delta\mu^{sim}$ 与 $\Gamma_{\mathcal{F}}^{sim}$；在线监测 gap 的实时变化，作为证书权威的动态折价系数。
+- **双足机器人 → 混合可生存性**：安全不再是单个 CBF 的零上水平集，而是混合自动机 $\mathcal H$ 上的可生存核 $\mathrm{Viab}(\mathcal H,\mathcal S)$，落脚点 $p^{step}$ 作离散控制；残差显式加入接触/冲击项 $\Phi_c$，可辨识性按接触模式 $m$ 条件化，冲击窗口内禁止归因。
+- **多机器人协作 → 闭环协同可生存与相位同步**：成对 CBF 换成闭环协同屏障 $h^{coop}_{ij}$，同时约束闭环约束、内力摩擦锥、对象力平衡与双方可生存核；叠加相位屏障 $h^{phase}_{ij}$，把「不碰撞」升级为「不失步」。
+- **两者交叉 → 运动共模与相位多样性**：步态/相位/落脚/接触日程估计器进入运动共模图，$\beta^{loco}$ 并入 $\beta^{tot}$ 压低 $M_{eff}^{tot}$；互验只在相位去相关窗口进行，并用接触锚定稳定系替代浮动基座系。
 
-核心转向：**U54 用「中心化一次性真机认证」替代「仿真自评’，U55 用「持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + Isaac Sim 驱动的 sim-to-real gap 监测 + 状态 isolability 几何验证」替代「中心化试验台 + 破坏性测试 + 静态证书」**。安全证据在日常交互中连续产生（避障即测试、物理交互即标定、互验即审计）、连续验证（顺序统计 + 互验一致性 + gap 监测）、连续聚合（联邦证书动态聚合 + gap 修正），不再依赖中心化试验台与破坏性测试。最大风险从「真机评测悖论」升级为「**跨智能体标定互验的共模失效**」——当多智能体共享传感器模型/标定算法/训练数据/环境偏差时，它们会协同漂移、协同互验通过，形成「相互确认的虚假一致性」；而状态孤立几何条件未满足或 sim-to-real gap 超阈时，这种虚假一致性会被显式检出并触发降级。此风险继承并放大了 U53「检测-策略协同分布偏移」与 U54「真机评测悖论」，且去中心化后无中心裁决者可回溯，必须用强制异构准入、绝对标定锚点、离线三方审计与 Isaac Sim gap 硬门控来缓解。
+核心转向：**U55 用「去中心化联邦 + 连续 CBF + 静态刚体标定」把认证搬到日常交互；U56 用「混合可生存核 + 闭环协同屏障 + 相位同步 + 浮动基座解耦标定 + 运动共模图 + 相位多样互验」替代「连续 CBF + 成对间隔 + 刚体标定 + 独立互验」**。最大风险从 U55 的「跨智能体标定互验共模失效」升级为「**接触模式与相位估计器成为新的共模信任根**」——混合可生存性、相位条件可辨识性、相位多样互验的正确性都依赖接触/相位估计；一旦全队共享同源估计器并系统性误判，系统会协同稳定地集体误判接触，把最危险的滑移/失步掩盖成合格证据。
 
-**符号继承**: U54 定义 159–171（跌倒事件 $\varphi$、严重度 $FS$、试验台 $\mathcal T$、顺序置信界 $L_n$、删失校正 $L_n^{cens}$、留出试验台 $\mathcal T_{hold}$、真机-代理差距 $\Gamma$、CertV10、状态 isolability 几何、$\Delta\mu^{sim}$）；U53 定义 148–158（残差张量 $X_t$、故障对象 $o$、开放集检测器 $D_\theta$、屏蔽策略 $\pi_{shield}$、协同覆盖差距 $\Delta_{cov}$、可恢复集 $\mathcal RCI_o$、CertV9）；U52 定义 137–147（安全契约中间件、共模耦合 $\beta_{jk}$、事务、$\mathcal U_{fs}$）；U51 定义 126–132；U50/U49/U48/U47 同前。新增：智能体 $A_i$、联邦 $\mathcal{F}$、手眼标定 $T_{he}^{(i)},\Sigma_{he}^{(i)}$、跨智能体互验 $\Delta_{cal}^{ij}$、避障策略 $\pi_{obs}$ 与证书 $\mathrm{Cert}_{obs}$、分布式 CBF $h_{ij}$、联邦证书 $\mathrm{CertV11}_{\mathcal{F}}$、动态权威 $a_i(t)$、标定驱动偏移预警 $\mathrm{ShiftAlert}$、Isaac Sim gap 监测 $\Gamma_{\mathcal{F}}^{sim}$、状态 isolability 几何 $\mathcal B=\{\mathbf b_f,\mathbf b_i\}$、 sim-to-real gap $\Gamma_{\mathcal{F}}^{sim}$、修正项 $\Delta\mu^{sim}$、去中心化吊销版本链。
+**符号继承**: U55 定义 171–186（持证智能体 $A_i$、联邦 $\mathcal F$、手眼标定 $T_{he},\Sigma_{he}$、跨智能体互验 $\Delta_{cal}^{ij}$、避障证书 $\mathrm{Cert}_{obs}$、分布式 CBF $h_{ij}$、联邦证书 $\mathrm{CertV11}_{\mathcal F}$、动态权威 $a_i(t)$、$\mathrm{ShiftAlert}$、$\Gamma^{sim}_{\mathcal F}$、状态 isolability 几何、去中心化吊销）；U54 定义 159–171（残差 $r_t=\Phi_f+\Phi_i+e$、可辨识性裕度 $\mu$、鲁棒 CBF、DRO-BC、供应链共因、CertV10、状态隔离几何）；U53 定义 148–158（残差张量 $X_t$、开放集检测器、屏蔽恢复、协同覆盖、CertV9）；U52 137–147；U51 126–132；U50/U49/U48/U47 同前。新增：混合自动机 $\mathcal H$、接触模式 $m$、相位 $\theta$、接触/冲击子空间 $\Phi_c$、冲击窗口 $\mathcal T_{imp}$、混合可生存核 $\mathrm{Viab}$、落脚 $p^{step}$、闭环协同屏障 $h^{coop}_{ij}$、内力 $\lambda$、相位屏障 $h^{phase}_{ij}$、接触锚定稳定系、运动共模图 $\beta^{loco}$、相位多样互验 $\mathrm{PD}_{ij}$、混合 gap $\Gamma^{hyb}_{\mathcal F}$、CertV12。
 
-### 形式化定义（U55 定义 171–186，继承 U54 159–171、U53 148–158、U52 137–147、U51 126–132、U50 120–125、U49 114–119、U48 114–119、U47 108–113）
+### 形式化定义（U56 定义 187–198，继承 U55 171–186、U54 159–171、U53 148–158、U52 137–147、U51 126–132、U50 120–125、U49 114–119、U48 114–119、U47 108–113）
 
-**定义 171（持证智能体与联邦）**: 智能体
-$$A_i=(\mathrm{id},\mathrm{CertV11}^{(i)},T_{he}^{(i)},\Sigma_{he}^{(i)},\pi_{obs}^{(i)},\pi_{rec}^{(i)},\pi_{bc}^{(i)},\mathcal{N}_i),$$
-其中 $\mathrm{CertV11}^{(i)}$ 为个人证书，$T_{he}^{(i)}\in SE(3)$ 手眼变换、$\Sigma_{he}^{(i)}$ 协方差，$\pi_{obs}^{(i)}$ 避障策略、$\pi_{rec}^{(i)}$ 恢复策略、$\pi_{bc}^{(i)}$ 故障条件 BC 策略、$\mathcal{N}_i$ 邻居集。联邦
-$$\mathcal{F}=(\mathcal{A},\mathcal{R}_{admit},\mathcal{P}_{cross},\mathcal{A}_{aggr},\mathcal{M}_{expel}),$$
-$\mathcal{A}=\{A_i\}$ 成员集，$\mathcal{R}_{admit}$ 准入规则（展示 CertV11、通过 $k\ge3$ 成员互验）、$\mathcal{P}_{cross}$ 互验协议、$\mathcal{A}_{aggr}$ 聚合仲裁、$\mathcal{M}_{expel}$ 驱逐机制。联邦领导者 $L_{\mathcal{F}}$ 轮选、任期有限、可弹劾。
+**定义 187（双足混合自动机与接触模式）**: 双足系统建模为混合自动机
+$$\mathcal H=(X,U,M,\mathcal E,\mathcal F,\mathcal G,\mathcal R),\qquad \mathcal E\subseteq M\times M,$$
+其中 $M$ 为接触模式集（左支撑、右支撑、双支撑、腾空、滑移），$\mathcal F=\{f_m\}_{m\in M}$ 为各模式连续流，$\mathcal G=\{G_e\}_{e\in\mathcal E}$ 为守卫（足底力过零、达到标称步长等），$\mathcal R=\{R_e\}$ 为重置映射（足落冲量）。混合轨迹 $\chi=\{(m_k,x_k,t_k)\}_{k\ge0}$，相位 $\theta(t)\in S^1$ 为步态周期内的归一化事件时间。安全集 $\mathcal S\subseteq X$。U55 的 CBF 只作用在单个 $f_m$ 上，未在 $\mathcal E$ 上定义安全迁移。
 
-**定义 172（手眼标定状态与在线更新）**: 标定状态 $C_{he}^{(i)}=(T_{he}^{(i)},\Sigma_{he}^{(i)},t_{last},n_{obs})$。物理交互（抓取/推动/避障接触/跌倒恢复）产生测量三元组 $(z_{vis},z_{prop},z_{force})$，由因子图/滤波器更新：
-$$T_{he}^{(i)}(t+1),\Sigma_{he}^{(i)}(t+1) = \mathrm{Update}\big(T_{he}^{(i)}(t),\Sigma_{he}^{(i)}(t), (z_{vis},z_{prop},z_{force})\big).$$
-标定不确定度传播到感知噪声上界：$\bar\sigma_{vis}^{(i)} = f_{prop}(\Sigma_{he}^{(i)})$（由测量模型雅可比传播），并收缩 CBF 约束：$h(x) \ge \gamma \cdot \mathrm{tr}(\Sigma_{he}^{(i)})$.
+**定义 188（接触感知残差分解）**: 在 U54 定义 159 的残差上加入接触/冲击项：
+$$r_t=\Phi_f(f_t;x_t)+\Phi_i(i_t;x_t)+\Phi_c(c_t;m_t)+e_t,\qquad \|e_t\|_{\mathcal W}\le\varepsilon_e,$$
+其中 $c_t$ 为接触状态，$\Phi_c$ 由接触日程与足落冲量 $\hat p_k=M^{-1}J_c^{\top}\hat\Lambda_k$ 生成。冲击能量 $\mathcal I_k=\|r_{t_k}-r_{t_k^-}\|_{\mathcal W}$ 与接触掩码 $\mathbf 1_{m}$ 一并记录。冲击窗口 $\mathcal T_{imp}(m_k\to m_{k+1})=[t_k-\tau_{imp},t_k+\tau_{imp}]$。U55 的残差张量不含 $\Phi_c$，故足击脉冲会被静默归入 $f$ 或 $i$。
 
-**定义 173（跨智能体标定互验）**: 邻居 $i,j$ 同时观测共享物理实体（AprilTag/特征物体/接触点），得到相对位姿测量 $\hat T_{ij}^{vis},\hat T_{ij}^{prop}$。互验一致性检验：
-$$\Delta_{cal}^{ij} = \big\|\hat T_{ij}^{vis} - (T_{he}^{(i)} \oplus T_{obj} \oplus T_{he}^{(j)-1})\big\| \le \tau_{cal},$$
-其中 $T_{obj}$ 为物体在基座系下位姿（可由三角测量/力觉估计）。通过则更新双方标定后验（贝叶斯融合）；失败则标记 $\mathrm{cross\_fail}^{(ij)}=1$，触发双方标定重估、证书降级、联邦驱逐投票。
+**定义 189（相位条件可辨识性）**: 对每个接触模式 $m$ 定义模式内可辨识性裕度
+$$\mu_m(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\Phi_f(f)+\Phi_i(i)-\Phi_f(f')-\Phi_i(i')\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}},$$
+局部模态秩 $J_m(x)=[\partial\Phi_f/\partial f,\ \partial\Phi_i/\partial i,\ \partial\Phi_c/\partial c]$，要求 $\sigma_{\min}(J_m(x))\ge\mu_0(m)$。归因规则：
+$$\text{可归因} \iff t\notin\mathcal T_{imp}\ \wedge\ \mu_m\ge 2(\varepsilon_e+\delta_i)\ \wedge\ \sigma_{\min}(J_m)\ge\mu_0(m).$$
+在 $\mathcal T_{imp}$ 内或条件不满足时，检测器输出三假设 $\{f,\ i,\ \text{impact}\}$，保留全部假设并降级，不得静默归因。这把 U54 的双假设升级为**接触感知三假设**。
 
-**定义 174（可认证避障能力与证据）**: 避障策略 $\pi_{obs}^{(i)}$ 携带能力证书 $\mathrm{Cert}_{obs}^{(i)}=(\mathcal{D}_{safe},J_{bound},\mathrm{Compat}_{obs})$：
-- $\mathcal{D}_{safe}\subseteq\mathcal{X}$：前向不变安全域，由 CBF $h(x)$ 证明：$\forall x\in\mathcal{D}_{safe},\ \exists u:\ \dot h \ge -\alpha(h)$；
-- $J_{bound}$：域内相对最优代价界，$\forall x\in\mathcal{D}_{safe}:\ J(\pi_{obs}(x)) \le J^* + \epsilon_{obs}$（对专家/全局规划器）；
-- $\mathrm{Compat}_{obs}$：与 $\pi_{rec}^{(i)},\pi_{bc}^{(i)}$ 的组合兼容证书（定义 175）。
-能力证据来自日常避障轨迹：每次避障事件 $e_{obs}=(x_0,\pi_{obs},x_T,\text{success},\text{margin})$ 记入证据账本，按 U54 定义 164 顺序统计更新下置信界 $L_n^{(i)}$.
+**定义 190（混合可生存核与落脚决策）**: 混合可生存核
+$$\mathrm{Viab}(\mathcal H,\mathcal S)=\{x_0:\ \exists\pi,\ \forall t\ge0,\ x(t)\in\mathcal S\ \text{且}\ (m(t),x(t))\ \text{沿}\ \mathcal H\ \text{合法}\},$$
+落脚点 $p^{step}_k\in\mathcal P^{foot}$ 为离散控制。用线性倒立摆 + 发散分量 $\xi=x+\dot x/\omega$（$\omega=\sqrt{g/h}$）近似，定义每步可行裕度
+$$V_k(p^{step}_k)=\min_{\xi\in\Xi_{k+1}}\mathrm{dist}\big(\xi,\ \partial\,\mathrm{Viab}_m\big)\ge0,$$
+并要求 $p^{step}_k$ 同时满足摩擦锥与关节限位。$\mathrm{Viab}$ 取代 U54/U55 的捕获点单点 RCI，作为恢复可容性的严格版本。
 
-**定义 175（避障-恢复-标定组合兼容性）**: 三能力组合兼容图扩展定义 154：
-- $(\pi_{obs},\pi_{rec})$ 兼容：避障动作不破坏捕获点可达性，$\forall x\in\mathcal{D}_{safe}:\ \xi(\pi_{obs}(x)) \in \mathcal{RCI}_{rec}$；
-- $(\pi_{obs},C_{he})$ 兼容：标定不确定度在避障 CBF 允许范围，$\mathrm{tr}(\Sigma_{he}^{(i)}) \le \sigma_{obs\_max}$；
-- $(\pi_{rec},C_{he})$ 兼容：恢复动作对标定更新有充分激励（信息增益 $I \ge I_{min}$）。
-联邦要求全团兼容：$\mathrm{Compat}(\mathcal{F}) := \forall i\in\mathcal{F}:\ \text{上述三对均兼容}$。
+**定义 191（闭环协同可生存性与内力可行域）**: 协同三元组 $\mathcal C=(i,j,\text{object})$ 的闭环约束
+$$\Phi_{cl}(x_i,x_j,p_o)=0,$$
+对象力平衡 $W_o=\sum_{i}G_i(x_i,p_o)\lambda_i$，内力 $\lambda_i\in\mathcal K_i$（摩擦锥）。协同可生存要求存在内力同时满足平衡、摩擦锥与双方可生存核：
+$$\exists\lambda:\quad W_o=\sum_iG_i\lambda_i,\quad \lambda_i\in\mathcal K_i,\quad V_i(x_i,\lambda_i)\ge0,\quad V_j(x_j,\lambda_j)\ge0.$$
+协同屏障 $h^{coop}_{ij}\ge0$ 编码该可行域到边界的距离。分布式求解用 ADMM：$i,j$ 各自本地优化 $p^{step}_i,\lambda_i$，仅交换闭环约束乘子与对象力平衡残差。关键：成对 CBF $h_{ij}\ge0$ 只是 $h^{coop}_{ij}\ge0$ 的必要不充分近似，闭环耦合下二者可同时「间隔安全」却「内力不可行」。
 
-**定义 176（联邦证书聚合）**: 联邦聚合证书
-$$\mathrm{CertV11}_{\mathcal{F}} = \Big(\bigwedge_{i\in\mathcal{F}} \mathrm{CertV11}^{(i)}\Big) \wedge \mathrm{Compat}(\mathcal{F}) \wedge \mathrm{CrossCalibrated}(\mathcal{F}) \wedge \mathrm{Quorum}(\mathcal{F}),$$
+**定义 192（相位同步协调与相位屏障）**: 相位 $\theta_i\in S^1$，任务允许相位差集 $\Theta_{adm}\subseteq S^1$（同相搬运 $\Theta_{adm}=\{0\}$，反相行走 $\Theta_{adm}=\{\pi\}$）。相位屏障
+$$h^{phase}_{ij}=\mathrm{dist}(\theta_i-\theta_j,\ \Theta_{adm}),\qquad \dot h^{phase}_{ij}\ge-\alpha_{ph}(h^{phase}_{ij}),$$
+耦合步态 $\dot\theta_i=\omega+\kappa\sum_{j\in\mathcal N_i}\sin(\theta_j-\theta_i-\Delta\theta^*_{ij})$。相位屏障把「不碰撞」补成「不失步」；$\kappa$ 过小无法同步、过大引入刚性拉扯，需与 $h^{coop}$ 联合整定。
+
+**定义 193（浮动基座解耦标定）**: 基座位姿由接触锚定估计（腿部运动学 + 支撑足约束）给出 $\hat T_b,\Sigma_b$；手眼在稳定系估计 $T_{he}=T_b^{-1}T_{cam}$。总协方差分解
+$$\Sigma_{he}=\Sigma_{rel}+J_b\Sigma_bJ_b^T,$$
+其中 $\Sigma_{rel}$ 为相对标定的内蕴不确定度，$J_b$ 为基座误差传播雅可比。只有 $\Sigma_{rel}$ 进入 CBF 收缩与标定信任；基座伪影 $\epsilon_{base}=\|J_b\|\,\mathrm{tr}(\Sigma_b)$ 单列。跨智能体互验在**接触锚定稳定系**中比较，扣除相位相关基座项，否则 U55 的 $\Delta_{cal}^{ij}$ 会把「同相位摆动」误判为「标定不一致」或反之。
+
+**定义 194（运动共模图与有效独立）**: 运动共模图 $G_{loco}=(V,E)$，节点含步态控制器、相位估计器、落脚规划器、接触日程估计器、地形分类器；关键性权重 $\omega(v)$。耦合
+$$\beta^{loco}_{jk}=\frac{\sum_{v\in\mathrm{Dep}_{loco}(j)\cap\mathrm{Dep}_{loco}(k)}\omega(v)}{\sqrt{\big(\sum_{v\in\mathrm{Dep}_{loco}(j)}\omega(v)\big)\big(\sum_{v\in\mathrm{Dep}_{loco}(k)}\omega(v)\big)}},$$
+与 U54 的物理/依赖/组织耦合保守合成
+$$\beta^{tot}_{jk}=1-\prod_{x\in\{phys,dep,org,loco\}}(1-\beta^x_{jk}),\qquad M_{eff}^{tot}=\frac{M^2}{M+\sum_{j\ne k}(\beta^{tot}_{jk})^2}.$$
+A3/A4 授权要求 $M_{eff}^{tot}\ge M_{min}$。共享步态控制器/相位估计器的两个机器人，其 $\beta^{loco}\approx1$，不能再算两张独立票。
+
+**定义 195（相位多样互验）**: 定义相位相关带 $\Theta_{adm}^{corr}$ 与去相关窗口
+$$\mathcal W_{ij}=\{t:\ \mathrm{dist}(\theta_i-\theta_j,\ \Theta_{adm}^{corr})>\epsilon_\theta\},$$
+相位多样性分数 $\mathrm{PD}_{ij}=|\mathcal W_{ij}|/T$。互验证据只在 $\mathcal W_{ij}$ 累积：
+$$\mathrm{CrossCalibrated}^{PD}_{ij}:=(\Delta_{cal}^{ij}\le\tau_{cal})\ \text{仅在}\ \mathcal W_{ij}\ \text{内统计},\qquad \mathrm{PD}_{ij}\ge PD_{min}.$$
+若 $\mathrm{PD}_{ij}<PD_{min}$，该对互验不计入 $M_{eff}^{tot}$，并在证书中标记「相位锁定，证据降权」。这把 U55「异构准入」从传感器/算法维度扩展到**时间相位维度**。
+
+**定义 196（混合 sim-to-real gap）**: 在 Isaac Sim 中对接触/地形/摩擦做域随机化，定义
+$$\Gamma^{hyb}_{\mathcal F}=\sup_{\xi\sim\mathcal P_{Isaac}^{hyb}}\Big|R^{real}_{task}(\xi)-R^{sim}_{task}(\xi)\Big|,$$
+$\mathcal P_{Isaac}^{hyb}$ 覆盖接触日程、足底摩擦、地形起伏、负载质量。$\Gamma^{hyb}_{\mathcal F}>\gamma_{gap}^{hyb}$ 时冻结混合可生存认证，权威降一档进入影子模式，直到真机接触/地形校准收敛。
+
+**定义 197（混合协同证书 CertV12）**:
+$$\mathrm{CertV12}(\phi,t)=\mathrm{CertV11}(\phi,t)\wedge\mathrm{HybridViabilityOK}\wedge\mathrm{ContactIdentifiableOrHeld}\wedge\mathrm{ClosedChainCoopOK}$$
+$$\wedge\mathrm{PhaseSyncOK}\wedge\mathrm{LocomotionCommonModeOK}\wedge\mathrm{PhaseDiverseVerifyOK},$$
 其中
-- $\mathrm{CrossCalibrated}(\mathcal{F}) := \forall i,j\in\mathcal{F}:\ \mathrm{cross\_fail}^{(ij)}=0 \wedge \Delta_{cal}^{ij}\le\tau_{cal}$；
-- $\mathrm{Quorum}(\mathcal{F}) := |\mathcal{F}|\ge N_{min} \wedge \sum_{i} w_i \ge q_{min}$，权重 $w_i = \phi(\mathrm{tr}(\Sigma_{he}^{(i)}), L_n^{(i)}, \text{cross\_pass\_rate}^{(i)})$ 单调于标定质量、避障证据、互验历史。
-联邦证书随成员状态连续更新，无需重新集中签发。
+$$\mathrm{HybridViabilityOK}:=V_k(p^{step})\ge0\ \wedge\ \text{viability feasible rate}\ge\theta_{via}\ \wedge\ \Gamma^{hyb}_{\mathcal F}\le\gamma_{gap}^{hyb},$$
+$$\mathrm{ContactIdentifiableOrHeld}:=(\mu_m\ge\mu_{min}(m)\wedge\sigma_{\min}(J_m)\ge\mu_0(m)\wedge t\notin\mathcal T_{imp})\ \vee\ (\text{三假设保持且 A3/A4 降到 A2 及以下}),$$
+$$\mathrm{ClosedChainCoopOK}:=\forall(i,j)\in\mathcal C:\ \exists\lambda,\ h^{coop}_{ij}\ge0,$$
+$$\mathrm{PhaseSyncOK}:=\forall(i,j)\in\mathcal C:\ h^{phase}_{ij}\ge0,$$
+$$\mathrm{LocomotionCommonModeOK}:=\big(\text{任何 A3/A4 创新}\big)\Rightarrow M_{eff}^{tot}\ge M_{min},$$
+$$\mathrm{PhaseDiverseVerifyOK}:=\forall(i,j):\ \mathrm{PD}_{ij}\ge PD_{min}\ \wedge\ \Delta_{cal}^{ij}\le\tau_{cal}\ \text{in}\ \mathcal W_{ij}.$$
+证书附带 hybrid_manifest $=(\text{接触日程快照},\mathcal T_{imp},\mu_m,\text{viability 可行率},\Gamma^{hyb}_{\mathcal F})$ 与 coop_manifest $=(\Phi_{cl},\lambda\text{ 可行域},\Theta_{adm},\mathrm{PD}_{ij},M_{eff}^{tot})$。过期/失效条件显式降到 G2/G3。
 
-**定义 177（动态权威与降级/驱逐）**: 成员权威
-$$a_i(t) = \min\big(a_i^{base}, a_i^{cal}(t), a_i^{obs}(t), a_i^{cross}(t)\big),$$
-其中
-- $a_i^{cal}(t) = \psi_{cal}(\mathrm{tr}(\Sigma_{he}^{(i)}))$ 单调递减；
-- $a_i^{obs}(t) = \psi_{obs}(L_n^{(i)})$ 由顺序下界决定；
-- $a_i^{cross}(t) = \psi_{cross}(\text{cross\_pass\_rate}^{(i)}, \max_j \Delta_{cal}^{ij})$。
-任一分量跌破阈值 $\Rightarrow$ 立即降级；持续 $\tau_{expel}$ 失败 $\Rightarrow$ 联邦驱逐投票（需 $>2/3$ 权重同意）；驱逐后证书失效、必须重新准入。
+**定义 198（接触-协同联合失效界）**: 设 $E_{ct}$ 为接触切换/冲击导致失效，$E_{coop}$ 为闭环/相位耦合导致失效。则
+$$\Pr(E_{ct}\cup E_{coop})\le\Pr(E_{ct})+\Pr(E_{coop}).$$
+若两机器人共享步态控制器/相位估计器 $v\in G_{loco}$，则
+$$\Pr(E_{ct}\cap E_{coop})\ge\Pr(v\text{ 被误用})\cdot(1-\varepsilon_{ct})(1-\varepsilon_{coop})>0,$$
+简单相加会低估联合风险。定义运动共因项
+$$\zeta_{loco}=\Pr(v\text{ 被误用})\cdot\rho^{loco}_{shared},$$
+其中 $\rho^{loco}_{shared}$ 为共享运动算法在接触/协同判定中的影响占比。CertV12 要求 $\zeta_{loco}\le\zeta_{max}$，否则禁止 A3/A4。
 
-**定义 178（联邦智能体证书 CertV11）**:
-$$\mathrm{CertV11}^{(i)} = \mathrm{CertV10}^{(i)} \wedge \mathrm{AgenticFederationValid}^{(i)} \wedge \mathrm{HandEyeCalibrated}^{(i)} \wedge \mathrm{ObstacleAvoidanceCertified}^{(i)} \wedge \mathrm{CrossVerified}^{(i)}.$$
-其中
-- $\mathrm{HandEyeCalibrated}^{(i)} := \mathrm{tr}(\Sigma_{he}^{(i)}) \le \sigma_{max} \wedge t-t_{last}\le T_{cal\_max}$；
-- $\mathrm{ObstacleAvoidanceCertified}^{(i)} := L_n^{(i)} \ge \theta_{obs} \wedge \mathcal{D}_{safe}^{(i)}\neq\varnothing$；
-- $\mathrm{CrossVerified}^{(i)} := \forall j\in\mathcal{N}_i:\ \mathrm{cross\_fail}^{(ij)}=0$。
-失效任一子项 $\Rightarrow$ 证书降级/失效、联邦权威调整。
-
-**定义 179（联邦任务执行与证据采集）**: 联邦任务 $\tau_{\mathcal{F}}$ 分配给成员子集 $\mathcal{A}_{sub}\subseteq\mathcal{F}$。执行中每个智能体持续产出三元证据：
-- 避障证据：每次避障动作的安全裕度 $margin_{obs}$、最优性缺口 $\Delta J$；
-- 标定证据：每次物理交互的标定更新量 $\|\Delta T_{he}\|$、残差一致性 $\chi^2$；
-- 互验证据：每次跨智能体观测的一致性检验结果 $\Delta_{cal}^{ij}$、通过/失败。
-证据实时写入个人账本、联邦账本（哈希链、硬件签名），作为证书持续更新的依据。
-
-**定义 180（联邦安全包络与分布式 CBF）**: 联邦层面安全包络由分布式 CBF 定义：每对 $(i,j)$ 维护成对 CBF $h_{ij}(x_i,x_j)\ge0$（碰撞避免/编队保持），联邦安全集
-$$\mathcal{S}_{\mathcal{F}} = \bigcap_{i} \mathcal{S}_{safe}^{(i)} \cap \bigcap_{i<j} \{h_{ij}\ge0\}.$$
-分布式 CBF 求解用 ADMM/共识 + 本地 QP：每智能体仅需邻居信息，解 $\min \|u_i-u_i^{nom}\|^2$ s.t. $\dot h_{ij} \ge -\alpha(h_{ij})$，无中心求解器。
-
-**定义 181（标定驱动的分布偏移检测）**: 标定不确定度突变或互验不一致作为分布偏移的物理早期预警：
-$$\mathrm{ShiftAlert}^{(i)} := \big(\mathrm{tr}(\Sigma_{he}^{(i)}(t)) > \kappa \cdot \mathrm{tr}(\Sigma_{he}^{(i)}(t-1))\big) \vee \big(\exists j:\ \Delta_{cal}^{ij} > \tau_{cal}\big).$$
-触发立即：避障 CBF 收缩 $h \leftarrow h - \gamma\Delta\Sigma$、恢复策略降级 $a_{rec}\leftarrow\max(a_{rec}-1,A1)$、联邦任务暂停、进入标定重采集模式（主动寻找 AprilTag/特征物体做大幅标定更新）。这替代 U53/U54 的分布偏移检测器，具有**物理因果可解释性**。
-
-**定义 182（去中心化证书吊销与版本链）**: 证书状态变更（降级/吊销/恢复/联邦成员变更）生成不可篡改的版本链条目，由当事智能体硬件签名、联邦见证节点多签（$>2/3$ 权重）、写入分布式账本。无中心 CA，吊销即时生效、全联邦广播、见证节点保留归档。
-
-**定义 183（联邦准入与退出协议）**: 新智能体加入需：
-1. 展示 CertV11（含基线 CertV10）；
-2. 与 $k\ge3$ 现有成员完成标定互验（$\Delta_{cal}\le\tau_{cal}$）；
-3. 避障能力演示：在非破坏性场景完成 $\ge N_{demo}$ 次避障、$L_n\ge\theta_{obs}$；
-4. 联邦仲裁通过（权重加权投票 $\ge q_{min}$）。
-退出/驱逐触发：证书冻结、联邦任务重分配、成对 CBF 解绑、账本归档、见证节点确认。
-
-**定义 184（联邦账本与责任结算）**: 账本记录：标定更新、避障事件、互验结果、证书变更、联邦成员变动、任务执行。结算：
-$$\mathrm{Settlement}_i = R_{contrib}^{(i)} - L_{drift}^{(i)} - L_{obs\_fail}^{(i)} - L_{cross\_fail}^{(i)} - C_{coord},$$
-其中 $R_{contrib}$ 为避障/标定/互验贡献奖励，$L$ 为相应责任成本，$C_{coord}$ 联邦协调成本分摊。按 U48/U51 市场机制，但去中心化清算（多签结算合约）。
-
-**定义 185（真机-联邦差距与仿真锚定）**: 类比 U54 定义 166，定义联邦在仿真中的表现与真机联邦表现的差距
-$$\Gamma_{\mathcal{F}} = \big|R_{task}^{sim}(\mathcal{F}) - R_{task}^{real}(\mathcal{F})\big|,$$
-要求 $\Gamma_{\mathcal{F}}\le\gamma_{gap}$ 且定期在真机联邦中校准仿真联邦模型。仿真联邦用于策略训练/证书预审，真机联邦为最终门控。
-
-**定义 186（Isaac Sim 驱动的 sim-to-real gap 与状态 isolability 几何）**: Isaac Sim 为联邦提供仿真驱动平台。每个智能体 $i$ 的个体 sim-to-real gap
-$$\gamma_i = \big|R_{task}^{sim}(A_i) - R_{task}^{real}(A_i)\big|,$$
-联邦整体 gap
-$$\Gamma_{\mathcal{F}}^{sim} = \sqrt{\sum_i \gamma_i^2}.$$
-Isaac Sim 场景压力测生成的修正项
-$$\Delta\mu^{sim} = \sup_{\xi\sim\mathcal P_{Isaac}}\Big|\mu^{\text{real}}(\xi) - \mu^{\text{sim}}(\xi)\Big|,$$
-其中 $\mathcal P_{Isaac}$ 为 Isaac Sim 生成的干扰/故障场景分布。观测残差的正交子空间投影基$\mathcal B=\{\mathbf b_f,\mathbf b_i\}\subset\mathcal W$，其中$\mathbf b_f$ spanning 范围为故障子空间，$\mathbf b_i$ 为干扰子空间。可辨识性裕度的几何刻画并结合 Isaac Sim 修正
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\mathbf P_{\mathbf b_f}(\Phi_f(f)+\Phi_i(i))-\mathbf P_{\mathbf b_f}(\Phi_f(f')+\Phi_i(i'))\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}} + \Delta\mu^{sim}.$$
-Isaac Sim 压力测验证 $\Delta\mu^{sim}$ 的上界；若 $|\Delta\mu^{sim}| \ge \mu/2$，则标记 **状态 isolability 不稳定**，必须保留双假设并降级，不得静默归因。局部模态秩条件在 Isaac Sim 压力测中需满足 $\sigma_{\min}(J(x)) \ge \mu_0 + |\Delta\mu^{sim}|$。$\square$
-
-...（此处保留定义 159–170 的原文）...
-
-**定义 160（干扰目标与可辨识性）**: 干扰目标
-$$o^i=(b^i,c^i,s^i,e^i,\tau^i),\quad c^i\in\mathcal I\cup\{\text{unknown}\},$$
-其中 $\tau^i$ 为时间签名（起始时刻、频率带、持续/间歇模式）。干扰感知检测器
-$$D^{IR}:X_t\mapsto O_t^f\cup O_t^i\cup\{\text{unknown}\}.$$
-可辨识性裕度
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\Phi_f(f)+\Phi_i(i)-\Phi_f(f')-\Phi_i(i')\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}}>0.$$
-局部模态秩条件：$J(x)=[\partial\Phi_f/\partial f,\ \partial\Phi_i/\partial i]$，要求 $\sigma_{\min}(J(x))\ge\mu_0$。若 $\mu\le 2(\varepsilon_e+\delta_i)$ 或秩不足，则称该拍**干扰-故障不可辨识**，必须保留双假设并降级，不得静默归因。
-
-...（此处保留定义 161–169 的原文）...
-
-### 算法 U55-FAS-CCPAL（Federated Agentic Safety with Continuous Calibrated Perception-Action Loops）
+### 算法 U56-C3V-Biped（Contact-Consistent Cooperative Viability for Bipedal Robots）
 
 ```python
-# ── 智能体单拍：感知 → 标定更新 → 避障/恢复/BC → 分布式 CBF → 证据记账 ──
-def U55_agent_tick(agent, Map, M_bus, federation, t_cycle):
-    # 0. 读取邻居状态与共享观测
-    nbr_states = {j: federation.get_state(j) for j in agent.neighbors}
+# ── 双足智能体单拍：接触估计 → 相位条件辨识 → 混合可生存 → 闭环协同 → 相位屏障 → 相位多样互验 ──
+def U56_biped_agent_tick(agent, Map, M_bus, federation, t_cycle):
+    # 0. 读取邻居状态、共享观测与相位
+    nbr = {j: federation.get_state(j) for j in agent.neighbors}
     shared_obs = federation.get_shared_observations(agent.id)
 
-    # 1. 多模态感知 + 手眼标定在线更新（定义 172）
-    z_vis, z_prop, z_force = agent.perceive()   # 视觉/本体感知/力觉
-    if agent.has_physical_interaction():        # 抓取/推动/避障接触/跌倒恢复
-        agent.calib_state = calib_update(
-            agent.calib_state, (z_vis, z_prop, z_force),
-            contact_info=agent.contact_info())
-        Map.calib_evidence[agent.id].append(agent.calib_state.delta)
+    # 1. 接触模式与相位估计（定义 187）；这是新的共模信任根，需独立审计
+    m_t, contact_conf = agent.contact_estimator.update(agent.foot_forces, agent.imu)
+    theta_t = agent.phase_estimator.update(agent.gait_events)
+    in_impulse = agent.in_impulse_window(t_cycle)   # 定义 188 的 T_imp
 
-    # 2. 跨智能体标定互验（定义 173）：与观测同一实体的邻居做相对标定检查
-    for j, obs_j in shared_obs.items():
-        if obs_j.common_entity_id == agent.observed_entity_id:
-            delta_cal = cross_calibration_check(
-                agent.calib_state.T_he, agent.calib_state.Sigma_he,
-                federation.members[j].calib_state.T_he, federation.members[j].calib_state.Sigma_he,
-                obs_j.T_ij_vis, obs_j.T_ij_prop)
-            if delta_cal > Map.tau_cal:
-                agent.cross_fail[j] = 1
-                federation.flag_cross_fail(agent.id, j, delta_cal)
-                # 触发标定重估 + 证书降级（定义 177）
-                agent.downgrade(reason="cross_calib_fail", peer=j)
-            else:
-                agent.cross_fail[j] = 0
-                # 贝叶斯融合更新双方后验
-                agent.calib_state = calib_fuse(agent.calib_state, federation.members[j].calib_state, delta_cal)
-
-    # 3. 标定不确定度 → 感知噪声上界 + CBF 收缩（定义 172/181）
-    sigma_vis = propagate_calib_uncertainty(agent.calib_state.Sigma_he)
-    agent.cbf_margin = Map.gamma_cbf * np.trace(agent.calib_state.Sigma_he)
-    # Isaac Sim 驱动的 sim-to-real gap 修正（定义 186）
-    gamma_i = agent.sim_gamma_i  # 已预装的个体 gap 估计
-    agent.cbf_margin *= (1 + gamma_i)  # 温和放大，反映感知不确定度
-    # 分布偏移预警（定义 181）
-    if (np.trace(agent.calib_state.Sigma_he) > Map.kappa_sigma * agent.prev_sigma_trace
-        or any(agent.cross_fail.values())):
-        agent.shift_alert = True
-        agent.cbf_margin *= Map.shrink_factor
-        agent.rec_authority = max(agent.rec_authority - 1, 1)  # A1 影子
-        federation.pause_tasks(agent.id, reason="calib_shift")
-        agent.enter_recalibration_mode()
-
-    # 4. 故障检测（继承 U53 开放集检测器）
+    # 2. 接触感知残差分解（定义 188）
     X_t = build_residual_tensor(agent, Map)
-    o = M_FT.detector.detect(X_t) if tensor_energy(X_t) >= Map.e_det_trigger else None
+    r_f, r_i, r_c, r_e = decompose_residual(X_t, m_t, agent.contact_schedule)
 
-    # 5. 策略推理：避障 + 恢复 + BC（按权威等级可用）
-    a_obs = agent.policy_obs(agent.state) if agent.obs_authority >= 3 else None
-    a_rec = agent.policy_rec(agent.state, o) if agent.rec_authority >= 3 else None
-    a_bc  = agent.policy_bc(agent.state, o) if agent.bc_authority >= 3 else None
+    # 3. 相位条件可辨识性（定义 189）：冲击窗口内禁止归因
+    mu_m, sigma_min = phase_conditioned_identifiability(r_f, r_i, r_c, m_t, Map)
+    if in_impulse or mu_m < Map.mu_min(m_t) or sigma_min < Map.mu0(m_t):
+        hypotheses = {f, i, impact}                  # 三假设保持
+        agent.hold_attribution(hypotheses)
+        agent.downgrade(reason="contact_unidentifiable", mode=m_t)
+        o = None
+    else:
+        o = M_FT.detector.detect(X_t) if tensor_energy(X_t) >= Map.e_det_trigger else None
 
-    # 6. 分布式 CBF 安全屏蔽（定义 180）：仅与邻居通信，无中心求解器
-    u_nom = fuse_actions(a_obs, a_rec, a_bc, priority=Map.action_priority)
-    u_safe = distributed_cbf_qp(
-        u_nom, agent.state,
-        nbr_states={j: nbr_states[j].state for j in agent.neighbors},
-        cbfs=[agent.cbf_self] + [federation.pair_cbf(agent.id, j) for j in agent.neighbors],
-        margin=agent.cbf_margin)
-    if not u_safe.feasible:
-        u_safe = agent.fail_safe_action()
-        agent.log_event("cbf_infeasible", shift_alert=agent.shift_alert)
-
-    # 7. 执行动作并记录三元证据（定义 179）
-    agent.step(u_safe)
-    if a_obs is not None:
-        margin = compute_avoidance_margin(agent.state, u_safe, agent.cbf_self)
-        delta_J  = compute_optimality_gap(u_safe, agent.global_plan)
-        agent.evidence_obs.append(AvoidanceEvidence(margin, delta_J, success=margin>0))
-        # 顺序统计更新避障下界（定义 174/164）
-        agent.seq_obs.update(success=margin>0)
-        if agent.seq_obs.lower_bound() < Map.theta_obs:
-            agent.downgrade(reason="obs_cert_lost")
-
+    # 4. 浮动基座解耦标定（定义 193）：只有相对协方差进入信任
     if agent.has_physical_interaction():
-        agent.evidence_calib.append(CalibEvidence(
-            delta_T=np.linalg.norm(agent.calib_state.delta_T),
-            chi2=agent.calib_state.residual_chi2))
+        agent.calib_state = calib_update(agent.calib_state, agent.perceive(),
+                                         contact_info=agent.contact_info())
+    Sigma_rel = agent.calib_state.Sigma_he - J_b @ agent.base_cov @ J_b.T
+    agent.cbf_margin = Map.gamma_cbf * np.trace(Sigma_rel)
 
+    # 5. 混合可生存核与落脚决策（定义 190）
+    p_step = agent.footstep_planner.propose(agent.state, m_t, o)
+    V_k = viability_margin(p_step, agent.state, m_t, Map.viab_table)
+    if V_k < 0:
+        p_step = agent.viability_fallback(agent.state, m_t)   # 回到 Viab 内部
+        agent.downgrade(reason="viability_margin")
+        V_k = viability_margin(p_step, agent.state, m_t, Map.viab_table)
+
+    # 6. 闭环协同可生存性（定义 191）：与邻居 ADMM，求解内力 λ 与落脚
+    if agent.has_cooperative_peers(nbr):
+        lambda_star, p_step, coop_feasible = admm_cooperative_viability(
+            agent, nbr, p_step,
+            closure=Map.closure_constraints(agent.id, nbr),
+            friction_cones=Map.friction_cones,
+            viab_tables=Map.viab_table)
+        if not coop_feasible:
+            agent.fail_safe_coop()                       # 松手/降载/后撤
+            agent.downgrade(reason="closed_chain_infeasible")
+
+    # 7. 相位同步屏障（定义 192）
     for j in agent.neighbors:
-        if j in agent.cross_fail:
-            agent.evidence_cross.append(CrossEvidence(
-                peer=j, delta_cal=agent.cross_delta[j], passed=agent.cross_fail[j]==0))
+        h_ph = phase_barrier(theta_t, nbr[j].theta, Map.Theta_adm[(agent.id, j)])
+        if h_ph < 0:
+            agent.phase_corrector.nudge(direction=nbr[j].theta)
+            agent.downgrade(reason="phase_desync", peer=j)
 
-    # 8. 写入个人账本 + 联邦账本（哈希链 + 硬件签名）
+    # 8. 策略推理与混合安全屏蔽
+    a_nom = fuse_actions(agent.policy_obs(agent.state),
+                         agent.policy_rec(agent.state, o),
+                         agent.policy_bc(agent.state, o), priority=Map.action_priority)
+    a_safe = hybrid_safety_shield(a_nom, p_step, agent.state, m_t,
+                                  nbr={j: nbr[j].state for j in agent.neighbors},
+                                  h_coop=agent.coop_barrier,
+                                  h_phase=agent.phase_barrier,
+                                  margin=agent.cbf_margin)
+    if not a_safe.feasible:
+        a_safe = agent.fail_safe_action()
+        agent.log_event("hybrid_infeasible", mode=m_t, V_k=V_k)
+
+    # 9. 相位多样互验（定义 195）：只在去相关窗口累积证据
+    for j, obs_j in shared_obs.items():
+        if obs_j.common_entity_id != agent.observed_entity_id:
+            continue
+        if phase_desynchronized(theta_t, nbr[j].theta, Map.Theta_corr, Map.eps_theta):
+            dcal = cross_calibration_check(agent.calib_state, federation.members[j].calib_state,
+                                           obs_j.T_ij_vis, obs_j.T_ij_prop,
+                                           stable_frame="contact_anchored")
+            agent.evidence_cross.append(CrossEvidence(peer=j, delta_cal=dcal,
+                                                      passed=dcal <= Map.tau_cal))
+            if dcal > Map.tau_cal:
+                agent.downgrade(reason="cross_calib_fail", peer=j)
+        else:
+            agent.evidence_cross_skipped[j] += 1        # 相位锁定，证据降权
+
+    # 10. 执行、记账、证书（定义 197）
+    agent.step(a_safe)
     entry = agent.build_ledger_entry(t_cycle)
     agent.ledger.append(entry)
     federation.ledger.append(entry.federated_view())
-    M_bus.append_ledger_entries({"agent": agent.id, "entry": entry.hash()})
-
-    # 9. 证书自检与联邦聚合触发（定义 176/178）
-    agent.cert_v11 = evaluate_cert_v11(agent, federation)
-    if federation.needs_reaggregate():
-        federation.aggregate_certificates()
+    agent.cert_v12 = evaluate_cert_v12(agent, federation)
 
 
-# ── 联邦层：准入/驱逐/聚合/仲裁/账本/结算 ──
-def U55_federation_loop(federation, Map, M_bus, fleet_F):
-    # 1. 准入新智能体（定义 183）
-    for candidate in federation.pending_admissions():
-        if federation.verify_admission(candidate):
-            # 验证 CertV11、与 k>=3 成员互验、避障演示、仲裁投票
-            federation.admit(candidate)
-            Map.log_event("federation_admit", id=candidate.id)
+# ── 联邦层：接触/相位共模审计、混合 gap 监测、证书聚合 ──
+def U56_federation_loop(federation, Map, M_bus, fleet_F):
+    # 1. 运动共模图与有效独立（定义 194）
+    if federation.loco_graph_dirty:
+        federation.loco_graph = build_locomotion_common_mode_graph(federation)
+        M_eff = effective_independence(federation.loco_graph, federation.physical_graph)
+        federation.M_eff_tot = M_eff
+        if M_eff < Map.M_min and federation.has_A3_A4():
+            federation.downgrade_all_A3_A4(reason="loco_common_mode")
 
-    # 2. 驱逐失效成员（定义 177）
-    for member in federation.members.values():
-        if member.expel_votes > federation.expel_threshold():
-            federation.expel(member.id, reason=member.expel_reason)
-            Map.log_event("federation_expel", id=member.id)
+    # 2. 相位多样性审计（定义 195）
+    for (i, j) in federation.pairs():
+        PD = phase_diversity_score(i, j, Map.Theta_corr, window=Map.PD_window)
+        if PD < Map.PD_min:
+            federation.mark_phase_locked(i, j)         # 该对互验不计票
+            Map.log_event("phase_locked", pair=(i, j), PD=PD)
 
-    # 3. 联邦证书聚合（定义 176）
-    if federation.dirty:
-        cert_F = aggregate_federation_cert(federation)
-        federation.cert_v11 = cert_F
-        # 广播给所有成员
-        for m in federation.members.values():
-            m.federation_cert = cert_F
-
-    # 4. 分布式 CBF 参数同步（定义 180）
-    federation.sync_pair_cbf_params()
-
-    # 5. 账本结算（定义 184）
-    if Map.settlement_cycle_due():
-        for member in federation.members.values():
-            settlement = compute_settlement(member, federation)
-            member.settle(settlement)
-            Map.settlement_log.append(settlement)
-
-    # 6. Isaac Sim 驱动的 sim-to-real gap 监测（定义 186）
-    if federation.sim_gap_update_due():
-        gamma_F = evaluate_real_federation_gap(federation, Map)
-        # 更新每个智能体的个体 gap
-        for m in federation.members.values():
-            m.sim_gamma_i = compute_individual_gap(m, federation.sim_scenario_db)
-        # 检查联邦 gap 阈值
-        if gamma_F > Map.gamma_gap_threshold:
-            # 自动降级：权威 -1，进入影子模式
+    # 3. 混合 sim-to-real gap 监测（定义 196）
+    if federation.hybrid_gap_due():
+        gamma_hyb = evaluate_hybrid_real_gap(federation, Map.hybrid_scenario_db)
+        federation.hybrid_gap = gamma_hyb
+        if gamma_hyb > Map.gamma_gap_hyb:
             for m in federation.members.values():
-                m.authority = max(m.authority - 1, 1)  # A1 影子
-            federation.freeze_certification(reason="sim_gap_exceed", gamma=gamma_F)
-            # 记录事件，触发真机校准模式
-            Map.log_event("sim_gap_exceed", gamma=gamma_F, federation=federation.id)
+                m.authority = max(m.authority - 1, 1)
+            federation.freeze_certification(reason="hybrid_sim_gap", gamma=gamma_hyb)
+            Map.log_event("hybrid_gap_exceed", gamma=gamma_hyb)
 
-    # 7. 发布联邦版本（含证书聚合、成员列表、标定/避障/互验汇总、账本根哈希、Isaac Sim gap 状态）
+    # 4. 证书聚合（CertV12，定义 197）
+    if federation.dirty:
+        federation.cert_v12 = aggregate_cert_v12(federation)
+        for m in federation.members.values():
+            m.federation_cert = federation.cert_v12
+
+    # 5. 发布联邦版本（含接触/相位/闭环/共模/gap 摘要与账本根）
     publish(Map.vN, federation=(
-        federation.cert_v11, federation.roster_hash(),
-        federation.calib_summary(), federation.obs_summary(),
-        federation.cross_summary(), federation.sim_gamma_summary(),
-        federation.ledger.root_hash()))
+        federation.cert_v12, federation.roster_hash(),
+        federation.contact_summary(), federation.phase_summary(),
+        federation.coop_summary(), federation.loco_graph.hash(),
+        federation.hybrid_gap, federation.ledger.root_hash()))
 
 
-# ── 证书评估：CertV11 = CertV10 ∧ 联邦有效 ∧ 标定有效 ∧ 避障认证 ∧ 互验通过 ──
-def evaluate_cert_v11(agent, federation):
-    cert_v10_ok = agent.cert_v10.valid if hasattr(agent, 'cert_v10') else False
-    fed_ok = federation.is_valid_member(agent.id)
-    calib_ok = (np.trace(agent.calib_state.Sigma_he) <= Map.sigma_max
-                and (Map.t_now - agent.calib_state.t_last) <= Map.T_cal_max)
-    obs_ok = (agent.seq_obs.lower_bound() >= Map.theta_obs
-              and agent.cbf_self.domain_nonempty())
-    cross_ok = all(v == 0 for v in agent.cross_fail.values())
-    # Isaac Sim gap 影响：若 gap 超阈，权威折价
-    gap_penalty = 1.0
-    if agent.sim_gamma_i > Map.gamma_gap_threshold:
-        gap_penalty = max(1.0 - agent.sim_gamma_i / Map.gamma_gap_threshold, 0.1)
-    adjusted_authority = max(agent.authority * gap_penalty, 1)
-    return CertV11(
-        base=cert_v10_ok,
-        federation=fed_ok,
-        calibrated=calib_ok,
-        obstacle_avoidance=obs_ok and (adjusted_authority >= Map.theta_obs),
-        cross_verified=cross_ok,
-        level=compute_level(cert_v10_ok, fed_ok, calib_ok, obs_ok, cross_ok,
-                           gap_penalty=gap_penalty))
+# ── 证书评估：CertV12 = CertV11 ∧ 混合可生存 ∧ 接触可辨识/保持 ∧ 闭环协同 ∧ 相位同步 ∧ 运动共模 ∧ 相位多样 ──
+def evaluate_cert_v12(agent, federation):
+    v11_ok = agent.cert_v11.valid
+    viab_ok = (agent.viability_margin >= 0
+               and agent.viab_feasible_rate >= Map.theta_via
+               and federation.hybrid_gap <= Map.gamma_gap_hyb)
+    contact_ok = ((agent.mu_m >= Map.mu_min(agent.m_t)
+                   and agent.sigma_min >= Map.mu0(agent.m_t)
+                   and not agent.in_impulse)
+                  or (agent.attribution_held and agent.max_authority <= 2))
+    coop_ok = all(agent.coop_feasible[j] for j in agent.cooperative_peers)
+    phase_ok = all(agent.phase_barrier[j] >= 0 for j in agent.neighbors)
+    loco_ok = (not agent.has_A3_A4()) or (federation.M_eff_tot >= Map.M_min)
+    pd_ok = all(agent.phase_diversity[j] >= Map.PD_min for j in agent.neighbors)
+    return CertV12(base=v11_ok, hybrid_viability=viab_ok,
+                   contact_identifiable_or_held=contact_ok,
+                   closed_chain_coop=coop_ok, phase_sync=phase_ok,
+                   locomotion_common_mode=loco_ok, phase_diverse=pd_ok,
+                   level=compute_level_v12(v11_ok, viab_ok, contact_ok,
+                                           coop_ok, phase_ok, loco_ok, pd_ok))
 ```
 
 ### 复杂度分析
 
 | 阶段 | 复杂度 | 延迟/热成本 | 备注 |
 |---|---|---|---|
-| 手眼标定更新 | $O(d^3)$/交互 ($d=6$) | <1ms | 因子图增量/滤波器 |
-| 跨智能体互验 | $O(|\mathcal{N}_i|)$/轮 | <1ms | 仅共享实体触发 |
-| 避障策略推理 | $O(|\theta_{obs}|)$/拍 | ~1ms | 与 U53 BC 同量级 |
-| 分布式 CBF QP (ADMM) | $O(|\mathcal{N}_i|\cdot iter)$/拍 | 1–2ms | 通常 3–5 迭代收敛 |
-| 顺序统计更新 | $O(1)$/避障事件 | <0.1ms | e-value/置信序列 |
-| 证书评估/聚合 | $O(|\mathcal{F}|)$/变更 | <0.5ms | 事件驱动 |
-| 账本追加/多签 | $O(1)$/条目 | <1ms | 硬件签名 + 见证 |
-| Isaac Sim gap 监测 | $O(1)$/拍（查表） | <1ms | 修正项 $\Delta\mu^{sim}$ 为离线生成查表 |
-| 真机-联邦差距评测 | $O(|\mathcal{F}|\cdot T)$/周期 | 离线 | 季度/事件驱动 |
+| 接触模式/相位估计 | $O(\lvert M\rvert\cdot N_{cell})$ | <0.5ms | 足底力 + IMU + 事件 |
+| 接触感知残差分解 | $O(d^2)$/拍 | <0.5ms | 加 $\Phi_c$ 子空间投影 |
+| 相位条件可辨识性 | $O(K\cdot d+d^3)$/拍 | <1ms | 复用 U54，按模式缓存 |
+| 混合可生存核（DCM/LIPM） | $O(\lvert\mathcal P^{foot}\rvert)$/步 | <0.5ms | 离线预计算 $\mathrm{Viab}$ 表，在线查表 |
+| 闭环协同 ADMM | $O(\lvert\mathcal C\rvert\cdot iter\cdot d_\lambda)$ | 1–2ms | 3–5 迭代收敛 |
+| 相位屏障 | $O(\lvert\mathcal N_i\rvert)$/拍 | <0.1ms | 环面距离 |
+| 相位多样互验 | $O(\lvert\mathcal N_i\rvert)$/轮 | <0.5ms | 仅共享实体触发 |
+| 运动共模图 + $M_{eff}^{tot}$ | $O(M^2)$/变更 | <0.5ms | $M\le5$，事件驱动 |
+| 混合 sim-to-real gap | $O(1)$/拍（查表） | <0.5ms | 离线生成查表 |
+| 证书评估/聚合 | $O(\lvert\mathcal F\rvert)$/变更 | <0.5ms | 事件驱动 |
 
-**热/开销预算对比 U54**：在线新增来自标定更新（<1ms）、互验（<1ms）、分布式 CBF（1–2ms）、Isaac Sim gap 查表(<1ms），总计 <3ms/拍、<0.3 kJ/拍；**去除了中心化试验台的周期性破坏性测试**，改为日常交互中的连续证据采集 + Isaac Sim 离线压力测（每月约 2–4 小时，不计入在线热成本）。因此线上平均热成本与 U54 持平（≤+5%），换来的是**持续在线认证、无中心单点、物理可解释的偏移预警、Isaac Sim 量化的迁移边界、可组合的避障能力证书**。
+**热/开销预算对比 U55**：在线新增来自接触/相位估计（<1ms）、$\Phi_c$ 分解与三假设（<1ms）、混合可生存查表（<0.5ms）、相位屏障（<0.1ms）、相位多样互验（<0.5ms）；协同任务时 ADMM 额外 1–2ms。总计 <3ms/拍（协同 <5ms/拍），较 U55 平均热成本增加约 5–10%；混合 sim-to-real 压力测离线每月 2–4 小时（接触/地形/摩擦随机化），不计入在线热成本。换来的是**跨接触模式的安全、闭环内力可行、相位不失步、浮动基座标定不被摆动污染、运动共模不再伪装独立**。
 
 ### 正确性论证
 
-**引理 21（手眼标定不确定度的 CBF 收缩保守性）**: 若 CBF 约束收缩为 $h(x) \ge \gamma \cdot \mathrm{tr}(\Sigma_{he})$，且真实手眼变换 $T_{he}^{true}$ 满足 $\|T_{he}^{true} - T_{he}\| \le \beta\sqrt{\mathrm{tr}(\Sigma_{he})}$（高斯置信椭球），则对 $\gamma \ge \beta \cdot L_h$（$L_h$ 为 $h$ 的 Lipschitz 常数），收缩后的 CBF 仍保证真实系统的前向不变性。证明：由测量模型雅可比传播，感知误差上界与 $\sqrt{\mathrm{tr}(\Sigma_{he})}$ 成正比；CBF 条件对感知误差的鲁棒性由输入-状态稳定性给出；取 $\gamma$ 足大使收缩量覆盖最坏感知误差。∎
+**引理 23（冲击窗口禁归因的保守性）**: 在定义 189 下，若 $t\in\mathcal T_{imp}$ 或 $\mu_m<2(\varepsilon_e+\delta_i)$，检测器保留 $\{f,i,\text{impact}\}$ 三假设并降级，则不会发生「把足落冲击静默归因为故障或干扰」的错误归因。证明：冲击窗口内 $\Phi_c$ 的冲量项主导残差，$\Phi_f,\Phi_i$ 的可辨识性无法与 $\Phi_c$ 分离；禁止归因等价于对 $\{f,i\}$ 取并集假设，任何单一归因都会被保守假设覆盖。∎
 
-**引理 22（跨智能体互验的一致性蕴含）**: 若互验通过 $\Delta_{cal}^{ij}\le\tau_{cal}$，且双方标定后验协方差 $\Sigma_{he}^{(i)},\Sigma_{he}^{(j)}$ 正确量化了各自不确定度，则相对手眼变换误差满足 $\|T_{he}^{(i)} \oplus T_{he}^{(j)-1} - T_{he}^{true,i} \oplus T_{he}^{true,j-1}\| \le \tau_{cal} + \epsilon_{stat}$，其中 $\epsilon_{stat}$ 为统计估计误差。证明：互验测量 $\hat T_{ij}$ 由共享实体观测得出，其误差由三角测量/力觉估计精度决定；互验一致性检验直接限制了双方标定拼接后的相对误差。∎
+**引理 24（混合可生存核的安全迁移）**: 在定义 187/190 下，若 $x_0\in\mathrm{Viab}(\mathcal H,\mathcal S)$ 且每步所选 $p^{step}_k$ 满足 $V_k(p^{step}_k)\ge0$ 并落在摩擦锥/关节限位内，则存在控制策略使混合轨迹对所有接触模式迁移保持 $x(t)\in\mathcal S$。证明：$\mathrm{Viab}$ 按定义为「存在控制使状态永不离开 $\mathcal S$ 且迁移合法」的最大集合；$V_k\ge0$ 保证第 $k$ 步落点在下一步可生存域内，归纳即得。DCM/LIPM 近似下以 $V_k$ 的保守下界替代真值，故结论仍成立。∎
 
-**定理 21（联邦证书聚合的单调安全性）**: 在定义 176–178 下，若所有成员个人证书 $\mathrm{CertV11}^{(i)}$ 满足基线安全（含 $B_0$）、联邦兼容性 $\mathrm{Compat}(\mathcal{F})$ 成立、互验全通过 $\mathrm{CrossCalibrated}(\mathcal{F})$，则联邦聚合证书 $\mathrm{CertV11}_{\mathcal{F}}$ 蕴含联邦安全包络 $\mathcal{S}_{\mathcal{F}}$ 的前向不变性。证明：个人证书保证各自 $\mathcal{S}_{safe}^{(i)}$ 不变；兼容性保证避障不破坏恢复可达性、标定不确定度在避障/恢复允许范围；互验保证成对相对标定一致，使得分布式 CBF $h_{ij}$ 的感知误差有界（引理 22）；分布式 CBF 求解保证 $\dot h_{ij}\ge-\alpha(h_{ij})$；综合得 $\mathcal{S}_{\mathcal{F}}$ 前向不变。∎
+**定理 26（闭环协同可生存蕴含成对间隔安全）**: 在定义 191 下，若协同三元组满足 $\exists\lambda$ 使对象力平衡、双方摩擦锥与双方可生存核同时成立，则其成对空间间隔 $h_{ij}\ge0$ 亦成立。证明：闭环约束 $\Phi_{cl}=0$ 与双方可生存核 $V_i,V_j\ge0$ 联合限制了相对位姿在无碰撞集合内；对象力平衡与摩擦锥保证内力不把任一机器人推出其可生存核。反之不成立（间隔安全但内力不可行），故 $h^{coop}$ 严格强于 $h_{ij}$。∎
 
-**定理 22（动态权威降级的安全保持）**: 在定义 177 下，成员权威 $a_i(t)$ 单调非增、仅由可观测证据（标定协方差、顺序下界、互验通过率）决定。任一分量跌破阈值触发降级，降级动作包括：避障 CBF 收缩、恢复策略回退到更低权威（影子/建议）、联邦任务暂停。则**降级过程不破坏安全**，即 $\forall t:\ x(t)\in\mathcal{S}_{\mathcal{F}}$。证明：降级仅收紧约束（CBF margin 增大、策略权威降低、任务暂停），不放松任何安全条件；由引理 21 与定义 180，收紧后的约束仍满足前向不变性。∎
+**定理 27（相位屏障与协同稳定的联合充分性）**: 在定义 191/192 下，若闭环协同可生存成立且相位屏障 $h^{phase}_{ij}\ge0$ 对所有协同对成立，则协同系统不存在「不碰撞但步态失步导致拉扯失稳」的失效模式。证明：$h^{coop}\ge0$ 排除内力不可行，$h^{phase}\ge0$ 把相位差限制在任务允许集 $\Theta_{adm}$，耦合步态在 $\Theta_{adm}$ 内收敛；两者联合覆盖了协同失效的两个正交来源。∎
 
-**定理 23（标定驱动偏移预警的完备性）**: 在定义 181 下，若物理系统发生导致手眼关系显著变化的事件（碰撞/关节松动/相机位移），则以概率 $\ge 1-\delta$ 在 $O(1)$ 次物理交互内触发 $\mathrm{ShiftAlert}$。证明：显著物理变化导致标定残差 $\chi^2$ 显著增大，因子图更新使 $\mathrm{tr}(\Sigma_{he})$ 跳变；或导致与邻居互验不一致 $\Delta_{cal}^{ij}$ 超阈。由测量模型可观测性与统计检验功效，在有限交互内以高概率检出。∎
+**定理 28（浮动基座解耦标定的信任保守性）**: 在定义 193 下，若只有 $\Sigma_{rel}$ 进入 CBF 收缩与标定信任，且 $\Sigma_{he}=\Sigma_{rel}+J_b\Sigma_bJ_b^T$ 为正定分解，则真实相对标定误差以不低于用 $\Sigma_{he}$ 时的置信水平被 $\Sigma_{rel}$ 覆盖之外的基座伪影由 $\epsilon_{base}$ 单列并触发保守降级。证明：$\Sigma_{he}\succeq\Sigma_{rel}$，故用 $\Sigma_{rel}$ 的椭球更紧；基座误差不进入相对信任，避免把「同相位摆动」误算为标定不一致；当 $\epsilon_{base}$ 超阈时降级，保证不低估总误差。∎
 
-**命题 49（去中心化吊销的即时生效）**: 在定义 182 下，证书吊销条目由当事智能体硬件签名、见证节点多签（$>2/3$ 权重）生成，写入分布式账本。则吊销在账本确认后即时对全联邦生效，无中心 CA 依赖。证明：多签门限保证见证节点多数诚实即可生成有效吊销；账本共识保证全联邦节点最终收到相同日志；智能体本地验证吊销签名链即可拒绝被吊销证书。∎
+**定理 29（相位多样互验对运动共模的抑制）**: 在定义 194/195 下，若两机器人共享步态/相位估计器使 $\beta^{loco}_{ij}\approx1$，且互验只在 $\mathcal W_{ij}$ 内计票并要求 $\mathrm{PD}_{ij}\ge PD_{min}$，则它们不能同时贡献两张独立票，$M_{eff}^{tot}$ 严格低于把二者视为独立时的值。证明：$\beta^{loco}_{ij}\approx1\Rightarrow\beta^{tot}_{ij}\approx1$，代入 $M_{eff}^{tot}=M^2/(M+\sum\beta^2)$ 使该对贡献趋近于一张票；若 $\mathrm{PD}_{ij}<PD_{min}$，该对证据不计票，进一步降低 $M_{eff}^{tot}$。∎
 
-**命题 50（避障顺序证据的非破坏性采集）**: 在定义 174/179 下，避障能力证据来自日常任务执行中的避障动作，无需专门破坏性试验。若避障策略在部署分布上真实成功率 $p_{obs}\ge\theta_{obs}$，则顺序下界 $L_n^{(i)}$ 以概率 $\ge1-\alpha$ 最终超过 $\theta_{obs}$（定理 18 类比）；若 $p_{obs}<\theta_{obs}$，则 $L_n^{(i)}$ 最终跌破并触发降级。证明：避障事件满足独立性近似（不同时间、不同障碍物），顺序统计的 Type-I/II 控制直接适用。∎
+**定理 30（CertV12 的联合安全蕴含）**: 在定义 187–197 下，若 $\mathrm{CertV12}(\phi,t)$ 成立，则（i）跨接触模式的安全包络 $\mathcal S$ 前向可生存；（ii）协同闭环内力可行且相位不失步；（iii）接触归因要么可辨识要么保持三假设并降级；（iv）运动共模被计入且相位多样互验通过。证明：逐项由引理 23、引理 24、定理 26、定理 27、定理 28、定理 29 组合；CertV12 为各子条件的合取，任一子项失败即降级，故合取成立时四条同时成立。∎
 
-**定理 24（Isaac Sim 驱动的 sim-to-real gap 监测）**: 令 $\Gamma_{\mathcal{F}}^{sim} = \big|R_{task}^{sim}(\mathcal{F}) - R_{task}^{real}(\mathcal{F})\big|$ 为 Isaac Sim 仿真与真实联邦任务成功率差距。若每个智能体 $i$ 的个体 gap $\gamma_i = \big|R_{task}^{sim}(A_i) - R_{task}^{real}(A_i)\big|$ 满足 $\gamma_i \le \gamma_{max}$，则联邦 gap 满足 $\Gamma_{\mathcal{F}}^{sim} \le \sqrt{\sum_i \gamma_i^2}$。进一步，当 $\Gamma_{\mathcal{F}}^{sim} > \gamma_{gap}^{threshold}$ 时，自动触发证书降级：$a_i^{eff} \leftarrow a_i^{eff} - 1$ 且进入影子模式，直到真机校准将 $\Gamma_{\mathcal{F}}^{sim} \le \gamma_{gap}^{threshold}$。证明：基于 Chebyshev 不等式的 gap 合成界；Isaac Sim 场景的随机采样确保 $\gamma_i$ 的无偏估计；真机校准通过重新对齐 $\Sigma_{he}$ 消除系统偏差。$\square$
-
-**定理 25（联邦层面状态 isolability 保持）**: 若每个智能体 $i$ 的观测残差满足 U54 定义 171 的正交投影条件 $\|\mathbf P_{\mathbf b_i}(r_t)\|_{\mathcal W} \le \varepsilon_i$ 且 $\|\mathbf P_{\mathbf b_f}(r_t)\|_{\mathcal W} \ge \delta_f$（故障/干扰可分），则联邦层面的分布式 CBF $\mathcal S_{\mathcal{F}}$ 在干扰预算 $\delta_i$ 边界内保持前向不变性。证明：个体可辨识性 $\Rightarrow$ 个体鲁棒 CBF 可行性 $\Rightarrow$ 分布式 CBF 约束满足 $\dot h_{ij}\ge-\alpha(h_{ij})$ $\forall i,j$；Isaac Sim 压力测验证 $\Delta\mu^{sim}$ 的上界，确保修正后的 $\mu$ 足以维持分离性。$\square$
+**命题 51（接触-协同联合失效界不被简单相加低估）**: 在定义 198 下，若 $E_{ct}$ 与 $E_{coop}$ 因共享运动算法而正相关，则 $\Pr(E_{ct}\cup E_{coop})<\Pr(E_{ct})+\Pr(E_{coop})$，简单相加给出上界但联合项 $\zeta_{loco}>0$ 表明实际联合风险被低估；CertV12 以 $\zeta_{loco}\le\zeta_{max}$ 强制显式计入。证明：并集界为经典不等式；正相关时交集概率下界由共享 $v$ 的条件概率给出，故相加项遗漏了 $\zeta_{loco}$。∎
 
 ### 实验设计
 
-1. **Isaac Sim 联邦训练与真实校准**: 20 台 UniBot-V1 在 Isaac Sim 中训练协同避障策略，随后部署至真实平台。测任务成功率差距 $\Gamma_{\mathcal{F}}^{sim}$、标定 gap $\gamma_i$、证书权威动态调整次数。假设：$\Gamma_{\mathcal{F}}^{sim} < 15\%$ 时证书保持不变；超过 20% 时自动降级至影子模式，真机校准后恢复。
+1. **混合可生存性 vs 连续 CBF（仿真）**: 在 Isaac Sim 中对 UniBiped-X 注入坡地/低摩擦/侧向推力，比较连续 CBF 与 $\mathrm{Viab}(\mathcal H,\mathcal S)$ 的跌倒率、可行率、保守度。假设：$\mathrm{Viab}$ 跌倒率降低 ≥50%，可行率下降 ≤10%。
 
-2. **跨智能体标定互验一致性与共模失效**: 3–5 机编队同时观测共享 AprilTag/物体，注入共同环境偏差（光照/纹理缺失）与独立噪声。测互验通过率、相对标定误差、共模失效率（全队互验通过但绝对标定漂移）。假设：独立噪声下互验通过率 >95%、相对误差 <1mm；共同环境偏差下共模失效率 <5%（需异构传感器/算法缓解）。
+2. **接触冲击误归因抑制**: 在正常步态中注入已知足落冲击，比较 U55 双假设与 U56 三假设的误归因率（把冲击判成故障/干扰）。假设：误归因率从 >20% 降到 <3%。
 
-3. **可认证避障能力顺序认证效率**: 同一避障策略在仿真预训练后，真机运行 500 避障事件。测达到 $L_n\ge\theta_{obs}$ 所需事件数、与固定样本量检验的对比、Type-I 错误。假设：顺序认证少用 ≥40% 事件；Type-I ≤α。
+3. **闭环协同内力可行性**: 2–3 台双足协同搬运刚体，注入质量/摩擦变化，测 $h^{coop}$ 可行率、成对 CBF 的漏报率（间隔安全但内力不可行）。假设：成对 CBF 漏报 ≥15%，$h^{coop}$ 漏报 <3%。
 
-4. **Isaac Sim 驱动的 sim-to-real gap 监测 vs 真实证书完整性**: 构造「标定漂移/干扰变化」场景，在 Isaac Sim 中测 gap 检测灵敏度 vs 真实证书降级频率。假设：gap 检测提前 ≥10 个交互周期触发降级；真机校准后 gap 圆心收敛至 <5%。
+4. **相位同步与失步拉扯**: 双足反相行走/同相搬运，注入相位扰动，测 $h^{phase}$ 触发率、拉扯失稳率、相位收敛时间。假设：相位屏障把拉扯失稳率降低 ≥60%，收敛时间 <2 步。
 
-5. **分布式 CBF 与中心式 CBF 对比**: 3–5 机编队密集通过狭窄通道，对比分布式 ADMM CBF 与中心式 QP 的安全裕度、计算延迟、通信带宽。假设：安全裕度差异 <5%；分布式延迟 <2ms、带宽 <10kbps/邻居。
+5. **浮动基座解耦标定**: 比较「浮动基座系互验」与「接触锚定稳定系 + $\Sigma_{rel}$」在摆动/振动下的标定误差与误降级率。假设：稳定系把相位相关误降级率降低 ≥70%。
 
-6. **联邦准入/驱逐/聚合压力测试**: 模拟 10–20 机联邦，随机注入标定失效/避障失效/互验失败/拜占庭成员。测驱逐延迟、聚合证书更新延迟、联邦分裂率、安全违规。假设：驱逐 ≤3 秒完成；聚合证书 ≤100ms 更新；无安全违规。
+6. **运动共模与相位多样互验**: 3–5 机共享同一/异构步态控制器，测 $M_{eff}^{tot}$、相位锁定标记率、共模误通过率。假设：共享控制器下 $M_{eff}^{tot}$ 从 5 降到 ≤1.5；异构后 $\mathrm{PD}\ge PD_{min}$ 且共模误通过率 <5%。
 
-7. **真机-联邦差距 $\Gamma_{\mathcal{F}}$ 监测**: 同一联邦策略在仿真训练、真机部署，测任务成功率差距、标定/避障/互验指标差距。假设：$\Gamma_{\mathcal{F}}$ 能提前暴露仿真过拟合；真机联邦校准后仿真模型误差 <10%。
+7. **混合 sim-to-real gap 监测**: 在 Isaac Sim 与真机分别测接触日程/地形/摩擦变化下的任务成功率，估计 $\Gamma^{hyb}_{\mathcal F}$ 并验证超阈降级。假设：$\Gamma^{hyb}_{\mathcal F}$ 提前 ≥5 步态周期暴露失配；真机校准后误差 <10%。
 
-8. **端到端真机季度运营**: 20 台 UniBot-V1 组成 2–3 个联邦，执行协同搬运/巡检/编队任务 3 个月。产出：联邦证书版本链、标定/避障/互验证据流、驱逐/准入记录、分布式 CBF 安全日志、偏移预警触发记录、结算账本、去中心化吊销日志、Isaac Sim gap 监测报告。
+8. **端到端双足联邦季度运营**: 6–10 台 UniBiped-X 组成 2 个联邦，执行协同搬运/巡检/编队 3 个月。产出：CertV12 版本链、接触/相位/闭环证据流、运动共模图快照、相位多样互验记录、混合 gap 报告、降级/恢复日志。
 
-9. **状态 isolability 几何有效性验证**: 在 Isaac Sim 中注入故障/干扰叠加场景，测正交投影分解的可分性判定准确率。假设：项目空间下干扰/故障可分判准确率 >90%；若真实硬件投影误差 >20%，则触发模型重训。
+9. **接触模式估计器误判的共模仿真（对抗）**: 注入系统性接触误判（滑移判成支撑、失步判成同步），测三假设保持、相位去相关窗口、$M_{eff}^{tot}$ 是否能检出并降级。假设：检出率 ≥90%，误降级率 <10%。
 
-10. **Isaac Sim 场景库覆盖验证**: 确保 Isaac Sim 压力测场景覆盖故障/干扰的关键子空间。测 $\Delta\mu^{sim}$ 的估计误差。假设：场景覆盖率 >80% 时 $\Delta\mu^{sim}$ 误差 <10%；覆盖不足时触发场景库扩充。
+10. **ADMM 协同实时性**: 在 100–200Hz 步态控制下测 ADMM 迭代收敛、通信带宽、超时率。假设：p99 延迟 <5ms、带宽 <15kbps/邻居、超时率 <1%。
 
-### 风险登记 R556–R580（继承 U54 R531–R555，新增 R556–R580）
+### 风险登记 R581–R605（继承 U55 R556–R580，新增 R581–R605）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R531–R555 | 继承 U54（真机成本、小样本功效、幸存者偏差、哈希签名等） | — | 继承缓解并叠加联邦去中心化/持续标定/避障证据 |
-| R556 **标定发散/不收敛** | 智能体无法建立可靠感知-动作锚点 | 高 | 多模态融合（视觉+本体+力觉）+ 先验正则 + 定期主动标定动作 + 异构传感器 |
-| R557 **互验共模失效（共同环境偏差）** | 全队互验通过但绝对标定集体漂移 | **极高** | **异构传感器/标定算法/训练数据** 强制多样性准入 + 绝对标定锚点（已知世界坐标 AprilTag/测力台）+ 离线审计 |
-| R558 **避障策略在极端场景失效** | 证据充分但未覆盖长尾导致碰撞 | 高 | CBF 硬约束兜底 + 域外检测降级 + 对抗性训练 + 留出真机场景持续注入 |
-| R559 **分布式 CBF 不可行/振荡** | 编队死锁或安全违规 | 中 | 费斯可行性预检 + 松弛变量 + 优先级分层 + 中心式兜底（仅应急） |
-| R560 **联邦分裂/拜占庭攻击** | 证书聚合被操纵、驱逐失效 | 中 | 权重加权投票（标定质量/证据为权）+ 硬件身份防 Sybil + 见证节点多签 + 离线审计 |
-| R561 **硬件签名密钥泄露/管理失效** | 伪造证书/吊销/账本条目 | 中 | TPM 不可导出 + 密钥轮换 + 多方阈值签名 + 异常签名检测 |
-| R562 **账本膨胀与同步延迟** | 存储/带宽/验证成本上升 | 中 | 分层账本（热/温/冷）+ 聚合证明（Merkle/zk）+ 增量同步 + 定期归档 |
-| R563 **责任归因争议（标定 vs 避障 vs 互验）** | 结算纠纷、信任破裂 | 中 | 因果归因日志（标定更新→CBF margin→避障结果）+ 可复现种子 + 独立仲裁 |
-| R564 **仿真-真机联邦差距 $\Gamma_{\mathcal{F}}$ 大** | 仿真预审失效、真机部署风险 | 高 | 域随机化 + 真机联邦数据回灌仿真 + 定期真机对照 + 差距门控硬冻结 |
-| R565 **标定重采集模式干扰任务** | 主动找 AprilTag 降低任务效率 | 中 | 任务感知标定（在任务轨迹上顺带标定）+ 离线批量标定 + 优先级分层 |
+| R556–R580 | 继承 U55（标定发散、互验共模、避障长尾、分布式 CBF、拜占庭、密钥、账本等） | — | 继承缓解并叠加接触/相位/闭环审计 |
+| R581 **接触模式/日程估计错误** | $\Phi_c$ 分解与 $\mathcal T_{imp}$ 失效，误归因 | **极高** | 多源接触估计（足底力+关节电流+IMU）+ 冲击窗口保守加宽 + 独立审计接触估计器 |
+| R582 **DCM/LIPM 近似在坡地/强扰失效** | $\mathrm{Viab}$ 高估，落脚不可行 | 高 | 非线性 MPC 校核 + 保守裕度 + 域随机化 + 真机留出地形 |
+| R583 **闭环内力可行域非凸** | ADMM 不收敛/局部解，协同失稳 | 高 | 摩擦锥分段线性化 + 松弛变量 + 中心式兜底 + 降载/松手 fail-safe |
+| R584 **相位同步与相位多样互验的结构性张力** | 协同任务要求同步，检测共模要求去相关，证据不足 | **极高** | 任务感知去相关窗口（换相/转身/单支撑期）+ 主动相位激励 + 证据跨任务累积 |
+| R585 **$\Theta_{adm}^{corr}$/$\epsilon_\theta$ 整定不当** | 互验证据过少或共模漏检 | 高 | 在线估计相位-误差相关性 + 自适应窗口 + 离线标定 |
+| R586 **浮动基座估计与腿式里程计漂移耦合** | $\Sigma_{rel}$ 仍被低估 | 高 | 接触锚点重定位 + 零速修正 + 视觉/激光绝对锚 + 漂移检测降级 |
+| R587 **运动共模图节点/权重主观** | $\beta^{loco}$ 低估，$M_{eff}^{tot}$ 高估 | 高 | 强制 SBOM 式运动算法谱系 + 独立审计 + 敏感性分析 |
+| R588 **$\Gamma^{hyb}$ 场景覆盖不足** | 混合 gap 低估，迁移失配漏检 | 中 | 接触/地形/摩擦/负载正交覆盖 + 覆盖率门控 + 真机回灌 |
+| R589 **ADMM 通信延迟破坏高速步态实时性** | 协同控制超时，安全约束失效 | 中 | 事件触发通信 + 预测补偿 + 分层频率 + 本地安全兜底 |
+| R590 **fail-safe 在双足失步时本身跌倒** | 降级动作不安全 | 高 | 跌倒保护（护具/屈膝/受控倒地）+ 松手降载优先 + 独立安全控制器 |
 
-**最大风险**: **跨智能体标定互验的共模失效**——当多智能体共享传感器模型/标定算法/训练数据/环境偏差时，协同漂移、协同互验通过，形成「相互确认的虚假一致性」；联邦诚实地聚合一组「标定完美、避障证据充分、互验全绿」的智能体，却在物理现实中集体偏离真实手眼关系，导致协同避障/操作灾难性失效。此风险继承并放大了 U53「检测-策略协同分布偏移」与 U54「真机评测悖论」，且去中心化后无中心裁决者可回溯。必须用强制异构准入、绝对标定锚点、离线三方审计与Isaac Sim gap 硬门控来缓解：准入要求传感器型号/标定算法/训练数据来源至少 2 维异构；环境中部署已知世界坐标的绝对标定锚点（AprilTag 阵列/测力台/激光跟踪仪）；季度第三方离线审计随机抽取智能体做绝对标定对照；$\Gamma_{\mathcal{F}}^{sim} > \gamma_{gap}^{threshold}$ 即冻结全联邦证书、强制真机校准；保留 U54 试验台、U53 中间件、U52 $B_0$ 基线作为不可绕过的最后防线；Isaac Sim 场景库需覆盖故障/干扰叠加模型，确保 $\Delta\mu^{sim}$ 的上界可被实测数据校验。
+**最大风险**: **接触模式与相位估计器成为新的共模信任根**——混合可生存性、相位条件可辨识性、相位多样互验三者的正确性都建立在「接触模式 $m$ 与相位 $\theta$ 被可靠估计」之上；一旦全队共享同源接触/相位估计器并系统性误判（如把滑移判成支撑、把失步判成同步），则 $\Phi_c$ 分解、$\mathcal T_{imp}$ 禁归因与相位去相关窗口会**同时失效**，系统会「协同稳定地集体误判接触」，把最危险的滑移/失步掩盖成合格证据。此风险继承并放大了 U55「跨智能体标定互验共模失效」：U55 的共模在传感器/算法/数据维度，U56 的共模进一步潜入**时间相位维度**——传感器再异构，只要共享步态时钟，误差仍相位相关。必须用**异构接触/相位估计器准入**（足底力 vs 关节电流 vs IMU vs 视觉接触，至少 2 维异构）、**绝对接触锚点**（测力台/已知地形标记/激光跟踪）、**接触模式独立审计**（离线回放足底力与 IMU 原始信号复核 $m_t$）、**相位主动激励**（周期性换相/转身/单支撑制造去相关窗口）、以及 $\zeta_{loco}\le\zeta_{max}$ 的硬门控来缓解；保留 U55 联邦、U54 试验台、U53 中间件、U52 $B_0$ 基线作为不可绕过的最后防线。
 
-### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53 → U54 → U55
+### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53 → U54 → U55 → U56
 
 - **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
 - **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
@@ -543,9 +458,9 @@ def evaluate_cert_v11(agent, federation):
 - **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 可审计、可许可、热力学有界的持续信任流
 - **U51→U52**: 静态降级/冻结 → 中间件强制执行的容错运行时契约 + 主动容错控制 → 从「诚实地不安全」走向「诚实地、受控地降级并重构」
 - **U52→U53**: 表格化诊断 + 手工重构 → 开放集故障检测 + 屏蔽式行为克隆 + 协同覆盖审计 → 从「可验证的运行时契约」走向「可学习但需共同举证的恢复系统」
-- **U53→U54**: 自证式协同覆盖审计 + 二元恢复 + 仿真/名义依赖 → **真机标准化试验台 + 分级跌倒分类/严重度 + 捕获点恢复 + 小样本顺序认证 + 删失校正 + 硬件锚定来源 + 留出轮换 + 主动试验** → 从「可学习但需共同举证」走向「真机上、统计有效、抗幸存者偏差的认证」
-- **U54→U55**: 中心化一次性真机认证 + 静态标定 + CBF 滤波器 + 无跨智能体互验 → **持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + 分布式 CBF + 标定驱动偏移预警 + Isaac Sim gap 监测 + 状态 isolability 几何** → 从「中心化试验台认证」走向「日常交互中连续产生/验证/聚合证据的联邦智能体安全系统」；在 U54 基础上引入状态 isolability 几何与 Isaac Sim 驱动的 sim-to-real gap 边界，把证书的可信度从「一次性真机验证」提升为「持续在线验证 + 可量化的迁移边界」。
-- **跨越**: U55 不是在 U54 基础上加一层联邦，而是把「认证在哪里发生、由谁发生、用什么证据」这一元问题彻底去中心化：U54 的真机试验台是中心化的、周期性的、破坏性的；U55 让每次避障、每次物理交互、每次跨智能体观测都成为一次非破坏性的微型真机测试，证书随运行持续更新。手眼标定从「离线固定参数」变成「持续在线估计 + 跨智能体互验」的物理锚点，直接给分布偏移一个物理可解释的早期预警。避障从「最后防线 CBF」变成「可学习、可认证、可组合的核心能力」。最大风险从「真机评测悖论」升级为「**跨智能体标定互验的共模失效**」——这是 U53 协同分布偏移与 U54 幸存者偏差在去中心化联邦中的复现与放大。进一步引入 Isaac Sim 与状态 isolability 几何，将风险边界从「主观判断」降至「可量化的几何与 gap 条件」下。下一轮（U56）若灵感词给出「因果推断」「形式化验证」「数字孪生」「联邦学习」，可从标定漂移的因果归因、联邦协议的机器可验证化、跨联邦知识迁移与数字孪生预测性维护进一步封堵这一新风险。
-
+- **U53→U54**: 自证式协同覆盖审计 + 二元恢复 + 仿真/名义依赖 → 真机标准化试验台 + 分级跌倒分类/严重度 + 捕获点恢复 + 小样本顺序认证 + 删失校正 + 硬件锚定来源 + 留出轮换 + 主动试验 → 从「可学习但需共同举证」走向「真机上、统计有效、抗幸存者偏差的认证」
+- **U54→U55**: 中心化一次性真机认证 + 静态标定 + CBF 滤波器 + 无跨智能体互验 → 持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + 分布式 CBF + 标定驱动偏移预警 + Isaac Sim gap 监测 + 状态 isolability 几何 → 从「中心化试验台认证」走向「日常交互中连续产生/验证/聚合证据的联邦智能体安全系统」
+- **U55→U56**: 连续 CBF + 成对间隔 + 刚体标定 + 独立互验 → **混合可生存核 + 接触感知三假设 + 闭环协同屏障（内力可行）+ 相位同步屏障 + 浮动基座解耦标定 + 运动共模图 + 相位多样互验 + 混合 sim-to-real gap** → 从「持证智能体联邦」走向「接触一致、相位去相关、闭环可生存的协同双足安全运行时」；把 U55 的共模风险从传感器/算法/数据维度推进到**时间相位维度**。
+- **跨越**: U56 不是在 U55 上加一层双足控制，而是把「安全在什么状态空间里定义、协同靠什么耦合、互验在什么时间窗口里可信」这三个元问题同时改写。U55 的安全是连续状态上的 CBF 水平集，协同靠成对距离，互验靠「误差独立」；U56 的安全是混合自动机上的可生存核，协同靠闭环内力可行 + 相位锁定，互验靠「相位去相关」。双足把「接触」变成一等公民：足落冲击不再污染检测，落脚点成为可生存性的离散控制，浮动基座不再污染标定。多机把「耦合」变成一等公民：内力摩擦锥、对象力平衡、相位同步成为安全约束，而共享步态/相位估计器被显式计入运动共模图。最大风险从 U55「跨智能体标定互验共模失效」升级为「**接触模式与相位估计器成为新的共模信任根**」——这是 U53 协同分布偏移、U54 真机评测悖论、U55 去中心化共模在**双足时间相位维度**的复现与放大。下一轮（U57）若灵感词给出「因果推断」「形式化验证」「数字孪生」「触觉/多模态」，可从接触事件因果归因、混合自动机的机器可验证安全、接触-地形数字孪生预测、以及触觉闭环的接触模式独立估计进一步封堵这一新风险。
 <!-- ARTIFACT:END -->
 

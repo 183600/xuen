@@ -154,396 +154,427 @@ $$\Delta\mu^{sim} = \sup_{\xi\sim\mathcal P_{Isaac}}\Big|\mu^{\text{real}}(\xi) 
 
 
 <!-- ARTIFACT:START -->
-## 55. 联邦智能体安全系统 · Federated Agentic Safety with Continuous Calibrated Perception-Action Loops (FAS-CCPAL) · UniBot-V1 标准机 · CertV11 联邦智能体证书 · ContinuousHandEyeCalibration 持续手眼标定 · CrossAgentCalibrationVerification 跨智能体标定互验 · CertifiableObstacleAvoidance 可认证避障能力 · FederatedCertificateAggregation 联邦证书聚合 · DistributedCBF 分布式控制屏障函数 · CalibrationShiftDetection 标定驱动分布偏移检测 · DecentralizedRevocation 去中心化证书吊销
+## 56. 轮足混合运动任务分解安全系统 · Wheel-Legged Hybrid-Locomotion Task-Decomposed Safety (WLH-TDS) · UniBot-WL 轮足平台 · CertV12 混合任务证书 · HybridModeCBF 混合模态控制屏障函数 · TerrainTraversabilityCert 地形可通行性证书 · SubtaskContract 子任务契约 · DecompositionSoundnessCert 分解可靠性证书 · InterfaceMarginCert 接口裕度证书 · TaskCapabilityMatching 任务-能力匹配 · SafeTaskPreemption 安全任务抢占 · OnlineRedecomposition 在线再分解 · TaskCommonCauseBound 任务层共因界
 
-**动机**: U54 用「真机标准化试验台 + 分级跌倒恢复 + 小样本顺序认证 + 删失校正 + 硬件锚定来源 + 留出轮换」把证书从仿真自评拉回物理世界。但它留下三个结构性缺口：
+**动机**: U55 用「持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + 分布式 CBF + Isaac Sim gap 监测」把中心化一次性真机认证改写为日常交互中连续产生/验证/聚合证据的联邦安全系统（CertV11）。但 U55 的两个隐含假设在轮足机器人真实任务中同时破裂：
 
-- **中心化认证单点**：试验台、harness、签名根、留出轮换调度器构成新的中心化信任基，其一失全机队证书失效；且真机测试是周期性的、破坏性的，非持续的。
-- **幸存者偏差本质不可除**：真机破坏性测试天然只能观测幸存者，删失校正只能给保守下界，无法根治「最危险区域无样本」；灾难性跌倒要么毁机、要么被 harness 拦截，永远进不了「自主成功」统计。
-- **标定固化、避障仅作滤波器、无跨智能体互验**：U54 假设手眼标定离线固定、CBF 仅作最后防线、多机协作依赖中心化场景图。运行中标定漂移/碰撞导致的失效无机制感知、量化、响应；避障经验无法积累为可认证能力；多机间无联邦级感知-动作一致性验证。
+- **单模态连续动力学假设**：U55 的 $\mathrm{CertV11}^{(i)}$、避障 CBF $h$、分布式 CBF $h_{ij}$ 均假设固定连续模态。轮足机器人却有轮行 $W$、足行 $L$、轮→足/足→轮过渡 $T$、受控停稳 $S$ 等离散模态：轮式在平坦地面高效但受坡度/打滑/非完整约束限制，足式越障但能耗高、接触切换不确定；模态切换是离散跳变，前后属于不同不变集，单一 CBF 证书不能跨模态拼接。更关键是，切换瞬间（轮着地/足离地、台阶边缘）是安全最脆弱点，却没有任何证书覆盖。
+- **任务原子化假设**：U55/U54 认证的是单拍/单能力，真实任务（如「上楼梯→碎石地→货架取物→返回充电」）必须分解为带契约的子任务链，并把子任务分配给联邦中不同能力成员。任务分解引入接口问题：子任务 $Post$ 与下一子任务 $Pre$ 是否邻接、并行子任务是否互相干扰、分解抽象误差是否被预算、成员降级时如何在安全中间态抢占并再分解。若这些没有证书，则每个子任务各自通过、整任务仍可能失败。
 
-本轮三个灵感词给出的结构性跃迁：
+本轮两个灵感词给出的结构性跃迁：
 
-- **状态隔理**——在 U54 的干扰-故障模型中引入正交子空间投影，明确故障状态子空间与干扰状态子空间的几何分离条件；Isaac Sim 驱动的场景压力测定作为 sim-to-real gap 的实证基础，不仅仅是数据生成平台，更是可辨识性裕度 $\mu$ 的动态修正源。
-- **仿真到现实迁移**——所有的理论 guarantees（识别边际、鲁棒预算、有效独立票数）必须通过 Isaac Sim 的受控压力测与真实联邦部署的对比来量化边界；当 Isaac Sim 与真实的 gap $\Gamma_{\mathcal{F}}^{sim}$ 超阈时，自动触发证书权威的动态折价，进入影子模式直到重新校准。
-- **Isaac Sim**——不再作为背景仿真默默存在，而作为连接理论 guarantees 与实测可信度的正规平台：在 Isaac Sim 中生成受控干扰/供应链攻击场景，验证 CertV10/CertV11 的边界；通过实测数据校准 $\Delta\mu^{sim}$ 与 $\Gamma_{\mathcal{F}}^{sim}$；在线监测 gap 的实时变化，作为证书权威的动态折价系数。
+- **轮足机器人**——从「单一连续安全域」到「模态图 + 地形图上的可变安全域」：安全函数按模态索引 $h_m$，新增切换屏障 $h_{m\to m'}$、驻留时间 $\tau_{min}$、切换频次预算 $\nu_{max}$，以及跨模态可行性核 $\mathcal V_i$；轮式/足式分别使用滑移界 $\delta_{slip}$、沉陷界 $\delta_{sink}$ 与地形不确定界 $\delta_T$；地形可通行性分解为格与地形证书 $\mathrm{TerrCert}_i$，并与 U55 共因矩阵联动（共享地图源不得充当独立证据）。这在动力学层把 U54 的「干扰-故障可辨识性」与 U55 的「标定不确定度收缩 CBF」推广到混合模态。
+- **任务分解**——从「认证单能力」到「认证任务分解的组合正确性」：定义带契约的子任务 $\sigma=(Pre,Post,Inv,R,T,\mathcal C,\mathcal M,\epsilon,\delta^{int})$ 与分解树 $D_\tau$；序列/并行/回退算子需满足接口邻接、并行非干扰与误差传递 $\epsilon_\tau\le\delta_{task}$；任务-能力匹配按子任务把模态/避障/标定/能量/公告状态联合门控；成员降级、地形不可行或生态公告级联撤销触发安全任务抢占与在线再分解，先在安全中间态冻结、再持证重分解。这把 U55 的 CertV11 升级为任务级联合证书 CertV12，并把 U55 的最大风险「跨智能体标定互验共模失效」在任务结构层显式化为「分解器-地形图-切换核共模误分解」。
 
-核心转向：**U54 用「中心化一次性真机认证」替代「仿真自评’，U55 用「持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + Isaac Sim 驱动的 sim-to-real gap 监测 + 状态 isolability 几何验证」替代「中心化试验台 + 破坏性测试 + 静态证书」**。安全证据在日常交互中连续产生（避障即测试、物理交互即标定、互验即审计）、连续验证（顺序统计 + 互验一致性 + gap 监测）、连续聚合（联邦证书动态聚合 + gap 修正），不再依赖中心化试验台与破坏性测试。最大风险从「真机评测悖论」升级为「**跨智能体标定互验的共模失效**」——当多智能体共享传感器模型/标定算法/训练数据/环境偏差时，它们会协同漂移、协同互验通过，形成「相互确认的虚假一致性」；而状态孤立几何条件未满足或 sim-to-real gap 超阈时，这种虚假一致性会被显式检出并触发降级。此风险继承并放大了 U53「检测-策略协同分布偏移」与 U54「真机评测悖论」，且去中心化后无中心裁决者可回溯，必须用强制异构准入、绝对标定锚点、离线三方审计与 Isaac Sim gap 硬门控来缓解。
+核心转向：**U55 用「持续在线互验的联邦智能体证书」替代「中心化真机认证」，U56 用「轮足模态图可拼接安全域 + 子任务契约分解 + 接口裕度与误差账本 + 安全抢占再分解 + 任务层共因界 + CertV12」替代「单模态安全域 + 原子任务」**。安全证据从单拍/单能力扩展到模态切换点与子任务接口；任务分解从计划层工程细节升格为**可认证证书的组合结构**，分解器的可靠性、地形来源多样性与执行器异构性共同进入共因矩阵。最大风险从「跨智能体标定互验共模失效」升级为「**分解器-地形图共模误分解叠加模态切换可行性核高估**」——共享同一地图/规划器/模型的分解器可能把危险地形误判为可通行、把不可行切换误判为可行，使所有子任务各自持证、接口闭合，却在切换瞬间或接口处系统性失效。必须用异构地形源与分解器、硬件在环切换压力测、保守可行性核下界、预留抢占恢复预算与 $B_0$ 基线兜底来封堵。
 
-**符号继承**: U54 定义 159–171（跌倒事件 $\varphi$、严重度 $FS$、试验台 $\mathcal T$、顺序置信界 $L_n$、删失校正 $L_n^{cens}$、留出试验台 $\mathcal T_{hold}$、真机-代理差距 $\Gamma$、CertV10、状态 isolability 几何、$\Delta\mu^{sim}$）；U53 定义 148–158（残差张量 $X_t$、故障对象 $o$、开放集检测器 $D_\theta$、屏蔽策略 $\pi_{shield}$、协同覆盖差距 $\Delta_{cov}$、可恢复集 $\mathcal RCI_o$、CertV9）；U52 定义 137–147（安全契约中间件、共模耦合 $\beta_{jk}$、事务、$\mathcal U_{fs}$）；U51 定义 126–132；U50/U49/U48/U47 同前。新增：智能体 $A_i$、联邦 $\mathcal{F}$、手眼标定 $T_{he}^{(i)},\Sigma_{he}^{(i)}$、跨智能体互验 $\Delta_{cal}^{ij}$、避障策略 $\pi_{obs}$ 与证书 $\mathrm{Cert}_{obs}$、分布式 CBF $h_{ij}$、联邦证书 $\mathrm{CertV11}_{\mathcal{F}}$、动态权威 $a_i(t)$、标定驱动偏移预警 $\mathrm{ShiftAlert}$、Isaac Sim gap 监测 $\Gamma_{\mathcal{F}}^{sim}$、状态 isolability 几何 $\mathcal B=\{\mathbf b_f,\mathbf b_i\}$、 sim-to-real gap $\Gamma_{\mathcal{F}}^{sim}$、修正项 $\Delta\mu^{sim}$、去中心化吊销版本链。
+**符号继承**: U55 定义 171–186（持证智能体 $A_i$、联邦 $\mathcal F$、手眼标定 $T_{he}^{(i)},\Sigma_{he}^{(i)}$、跨智能体互验 $\Delta_{cal}^{ij}$、避障证书 $\mathrm{Cert}_{obs}$、分布式 CBF $h_{ij}$、$\mathrm{CertV11}$、动态权威 $a_i(t)$、$\Gamma_{\mathcal{F}}^{sim}$、$\Delta\mu^{sim}$、隔离几何 $\mathcal B$）；U54 定义 159–171（干扰-故障复合观测、可辨识性 $\mu$、鲁棒 CBF、$\mathrm{CertV10}$、$M_{eff}^{tot}$、$\tau^{sc}$、$a^{eff}$）；U53 定义 148–158；U52 定义 137–147；U51 定义 126–132；U50/U49/U48/U47 同前。新增：轮足混合模态 $m\in\mathcal M$、模态图 $G_M$、地形图 $T_t$、可通行裕度 $\rho_m$、滑移/沉陷界 $\delta_{slip},\delta_{sink}$、切换屏障 $h_e$、可行性核 $\mathcal V_i$、子任务契约 $\mathrm{Ctr}(\sigma)$、分解树 $D_\tau$、接口裕度 $\Gamma_{iface}$、分解误差 $\epsilon_\tau$、能力画像 $\mathrm{Cap}_i$、抢占集 $\mathcal S_\sigma^{abort}$、任务版本链、任务共因耦合 $\beta^{task}$、$\mathrm{CertV12}$、任务删失下界 $L_n^{task,cens}$。
 
-### 形式化定义（U55 定义 171–186，继承 U54 159–171、U53 148–158、U52 137–147、U51 126–132、U50 120–125、U49 114–119、U48 114–119、U47 108–113）
+### 形式化定义（U56 定义 187–201，继承 U55 定义 171–186、U54 159–171、U53 148–158、U52 137–147、U51 126–132 等）
 
-**定义 171（持证智能体与联邦）**: 智能体
-$$A_i=(\mathrm{id},\mathrm{CertV11}^{(i)},T_{he}^{(i)},\Sigma_{he}^{(i)},\pi_{obs}^{(i)},\pi_{rec}^{(i)},\pi_{bc}^{(i)},\mathcal{N}_i),$$
-其中 $\mathrm{CertV11}^{(i)}$ 为个人证书，$T_{he}^{(i)}\in SE(3)$ 手眼变换、$\Sigma_{he}^{(i)}$ 协方差，$\pi_{obs}^{(i)}$ 避障策略、$\pi_{rec}^{(i)}$ 恢复策略、$\pi_{bc}^{(i)}$ 故障条件 BC 策略、$\mathcal{N}_i$ 邻居集。联邦
-$$\mathcal{F}=(\mathcal{A},\mathcal{R}_{admit},\mathcal{P}_{cross},\mathcal{A}_{aggr},\mathcal{M}_{expel}),$$
-$\mathcal{A}=\{A_i\}$ 成员集，$\mathcal{R}_{admit}$ 准入规则（展示 CertV11、通过 $k\ge3$ 成员互验）、$\mathcal{P}_{cross}$ 互验协议、$\mathcal{A}_{aggr}$ 聚合仲裁、$\mathcal{M}_{expel}$ 驱逐机制。联邦领导者 $L_{\mathcal{F}}$ 轮选、任期有限、可弹劾。
+**定义 187（轮足混合模态状态与模态图）**: 连续状态 $x_t\in\mathcal X\subset\mathbb R^n$ 含底盘位姿/速度、车轮转角/转速、腿部关节角/角速度、接触标志。离散模态 $m_t\in\mathcal M_i=\{W,L,T_{WL},T_{LW},S\}$，模态图 $G_M=(\mathcal M,E_M)$，边 $e=(m\to m')$ 带守卫 $G_{m\to m'}(x)=\{g_{m\to m'}(x)\ge0\}$。混合动力学
+$$x_{t+1}=f_{m_t}(x_t,u_t,i_t),\qquad m_{t+1}=\delta_m(x_t,m_t,u_t)\in\{m_t\}\cup\{m':g_{m\to m'}(x_t)\ge0\},$$
+其中 $u_t\in\mathcal U_{m_t}$ 为模态相关可行控制集，非完整约束与接触调度内嵌于 $f_m$；每个模态有安全函数 $h_m$，停稳模态 $S$ 具有吸收性且满足稳定停驻条件。切换守卫不可达或 $S$ 不可行时称模态图在该状态**不可切换**。
 
-**定义 172（手眼标定状态与在线更新）**: 标定状态 $C_{he}^{(i)}=(T_{he}^{(i)},\Sigma_{he}^{(i)},t_{last},n_{obs})$。物理交互（抓取/推动/避障接触/跌倒恢复）产生测量三元组 $(z_{vis},z_{prop},z_{force})$，由因子图/滤波器更新：
-$$T_{he}^{(i)}(t+1),\Sigma_{he}^{(i)}(t+1) = \mathrm{Update}\big(T_{he}^{(i)}(t),\Sigma_{he}^{(i)}(t), (z_{vis},z_{prop},z_{force})\big).$$
-标定不确定度传播到感知噪声上界：$\bar\sigma_{vis}^{(i)} = f_{prop}(\Sigma_{he}^{(i)})$（由测量模型雅可比传播），并收缩 CBF 约束：$h(x) \ge \gamma \cdot \mathrm{tr}(\Sigma_{he}^{(i)})$.
+**定义 188（地形表示与可通行性证书）**: 局部地形图 $T_t$（高程、地形类别、摩擦估计）带快照哈希 $H(T_t)$、不确定度 $\Sigma_T$（界 $\delta_T$），分解为地形格 $\{\kappa_j\}$。模态 $m$ 在地形格 $\kappa$ 上可通行裕度 $\rho_m(x,\kappa)$。轮足扰动分为滑移 $i_t^{slip}$ 与沉陷 $i_t^{sink}$：
+$$\|i_t^{slip}\|_{\mathcal W}\le\delta_{slip}(m,\kappa),\qquad \|i_t^{sink}\|_{\mathcal W}\le\delta_{sink}(m,\kappa).$$
+地形证书
+$$\mathrm{TerrCert}_i=\big(H(T_t),\{\kappa_j\},\{\delta_{slip},\delta_{sink},\delta_T\}_j,\{\rho_m(x,\kappa_j)\},\mathrm{diversity\_sources}\big),$$
+要求分配模态 $m$ 到格 $\kappa$ 前 $\rho_m(x,\kappa)\ge\rho_{min}$ 且 $\delta_T\le\delta_T^{max}(\kappa)$；地形图来源（传感器/维护者/上游地图）重叠计入 U54/U55 共因矩阵，共享地图源不得充当独立证据。
 
-**定义 173（跨智能体标定互验）**: 邻居 $i,j$ 同时观测共享物理实体（AprilTag/特征物体/接触点），得到相对位姿测量 $\hat T_{ij}^{vis},\hat T_{ij}^{prop}$。互验一致性检验：
-$$\Delta_{cal}^{ij} = \big\|\hat T_{ij}^{vis} - (T_{he}^{(i)} \oplus T_{obj} \oplus T_{he}^{(j)-1})\big\| \le \tau_{cal},$$
-其中 $T_{obj}$ 为物体在基座系下位姿（可由三角测量/力觉估计）。通过则更新双方标定后验（贝叶斯融合）；失败则标记 $\mathrm{cross\_fail}^{(ij)}=1$，触发双方标定重估、证书降级、联邦驱逐投票。
+**定义 189（模态切换 CBF 与跨模态可行性核）**: 对每条切换边 $e=(m\to m')$ 定义切换屏障 $h_e(x)$，在守卫上 $h_e(x)\ge0$ 且切换瞬间连续。对任意组合干扰 $\|i_t^{tot}\|\le\delta_m^{tot}:=\delta_i+\delta_{slip}(m,\kappa)+\delta_{sink}(m,\kappa)$，过渡条件
+$$h_{m'}(x_{t+1})\ge h_e(x_{t+1})\ge(1-\gamma_{m'})h_e(x_t)-L_e\delta_m^{tot}.$$
+跨模态可行性核
+$$\mathcal V_i=\Big\{x\in\mathcal X:\ \exists\text{ 可认证混合策略 }\pi,\ \forall t\ge0,\forall\|i_t^{tot}\|\le\delta_m^{tot}:\ x_t\in\mathcal S_{m_t},\ \text{切换时 }h_e(x_t)\ge0,\ m_{t+1}\text{ 合法}\Big\}.$$
+切换施加驻留时间 $\tau_{dwell}\ge\tau_{min}$ 与窗口 $W_s$ 内频次上限 $\nu_{max}$，禁止 Zeno/抖振切换。模态证书
+$$\mathrm{ModeCert}_i=\big(\mathcal V_i\ne\varnothing,\{h_m\}_{m\in\mathcal M},\{h_e\}_{e\in E_M},\tau_{min},\nu_{max},\text{模态图版本}\big).$$
+失效条件：$\mathcal V_i$ 空、$\delta_m^{tot}$ 超界、地形/标定不确定度超假设。
 
-**定义 174（可认证避障能力与证据）**: 避障策略 $\pi_{obs}^{(i)}$ 携带能力证书 $\mathrm{Cert}_{obs}^{(i)}=(\mathcal{D}_{safe},J_{bound},\mathrm{Compat}_{obs})$：
-- $\mathcal{D}_{safe}\subseteq\mathcal{X}$：前向不变安全域，由 CBF $h(x)$ 证明：$\forall x\in\mathcal{D}_{safe},\ \exists u:\ \dot h \ge -\alpha(h)$；
-- $J_{bound}$：域内相对最优代价界，$\forall x\in\mathcal{D}_{safe}:\ J(\pi_{obs}(x)) \le J^* + \epsilon_{obs}$（对专家/全局规划器）；
-- $\mathrm{Compat}_{obs}$：与 $\pi_{rec}^{(i)},\pi_{bc}^{(i)}$ 的组合兼容证书（定义 175）。
-能力证据来自日常避障轨迹：每次避障事件 $e_{obs}=(x_0,\pi_{obs},x_T,\text{success},\text{margin})$ 记入证据账本，按 U54 定义 164 顺序统计更新下置信界 $L_n^{(i)}$.
+**定义 190（子任务契约）**: 可执行子任务
+$$\sigma=(id,\mathrm{Ctr}(\sigma)),\quad\mathrm{Ctr}(\sigma)=\big(Pre_\sigma,Post_\sigma,Inv_\sigma,R_\sigma,T_\sigma,\mathcal C_\sigma,\mathcal M_\sigma,\epsilon_\sigma,\delta_\sigma^{int}\big),$$
+$Pre/Post/Inv$ 定义在混合状态 $(x,m)$ 与世界状态 $w$ 上；$R_\sigma$ 为能量/资源预算，$T_\sigma$ 为时限，$\mathcal C_\sigma$ 为所需能力，$\mathcal M_\sigma\subseteq\mathcal M$ 为允许模态，$\epsilon_\sigma$ 为抽象误差界，$\delta_\sigma^{int}$ 为任务自身扰动与并行耦合干扰预算。子任务成功需在 $T_\sigma$ 内终止于 $Post_\sigma$ 且全程保持 $Inv_\sigma$，否则必须进入契约声明的安全终止态。
 
-**定义 175（避障-恢复-标定组合兼容性）**: 三能力组合兼容图扩展定义 154：
-- $(\pi_{obs},\pi_{rec})$ 兼容：避障动作不破坏捕获点可达性，$\forall x\in\mathcal{D}_{safe}:\ \xi(\pi_{obs}(x)) \in \mathcal{RCI}_{rec}$；
-- $(\pi_{obs},C_{he})$ 兼容：标定不确定度在避障 CBF 允许范围，$\mathrm{tr}(\Sigma_{he}^{(i)}) \le \sigma_{obs\_max}$；
-- $(\pi_{rec},C_{he})$ 兼容：恢复动作对标定更新有充分激励（信息增益 $I \ge I_{min}$）。
-联邦要求全团兼容：$\mathrm{Compat}(\mathcal{F}) := \forall i\in\mathcal{F}:\ \text{上述三对均兼容}$。
+**定义 191（任务分解树与组合算子）**: 任务 $\tau$ 分解为有根任务图 $D_\tau=(V_\tau,E_\tau,\mathrm{op})$，叶为可执行子任务，内部节点以三类算子组合：
+- 序列 $\sigma=\sigma_1;\sigma_2$：$\sigma_1$ 终态接口进入 $\sigma_2$；
+- 并行 $\sigma=\sigma_1\parallel\sigma_2$：同工作空间并发，需非干扰界与联合 CBF；
+- 回退 $\sigma=\sigma_1\vee\sigma_2$：$\sigma_1$ 安全终止后若未满足 $Post_{\sigma_1}$，从安全终止态进入 $Pre_{\sigma_2}$。
+根契约即 $\mathrm{Ctr}(\tau)$。叶时空所有权互斥、内部节点声明算子、树无未展开循环则称分解语法良构。
 
-**定义 176（联邦证书聚合）**: 联邦聚合证书
-$$\mathrm{CertV11}_{\mathcal{F}} = \Big(\bigwedge_{i\in\mathcal{F}} \mathrm{CertV11}^{(i)}\Big) \wedge \mathrm{Compat}(\mathcal{F}) \wedge \mathrm{CrossCalibrated}(\mathcal{F}) \wedge \mathrm{Quorum}(\mathcal{F}),$$
-其中
-- $\mathrm{CrossCalibrated}(\mathcal{F}) := \forall i,j\in\mathcal{F}:\ \mathrm{cross\_fail}^{(ij)}=0 \wedge \Delta_{cal}^{ij}\le\tau_{cal}$；
-- $\mathrm{Quorum}(\mathcal{F}) := |\mathcal{F}|\ge N_{min} \wedge \sum_{i} w_i \ge q_{min}$，权重 $w_i = \phi(\mathrm{tr}(\Sigma_{he}^{(i)}), L_n^{(i)}, \text{cross\_pass\_rate}^{(i)})$ 单调于标定质量、避障证据、互验历史。
-联邦证书随成员状态连续更新，无需重新集中签发。
+**定义 192（接口邻接、并行非干扰与接口裕度）**: 序列接口 $\sigma_1\to\sigma_2$：
+$$\mathrm{IfaceOK}(\sigma_1,\sigma_2):=\forall x\in\mathrm{Reach}(\sigma_1)\cap Post_{\sigma_1}:\ x\in Pre_{\sigma_2},$$
+$$\Gamma_{iface}(\sigma_1,\sigma_2):=\mathrm{dist}\big(\mathrm{Reach}(\sigma_1)\cap Post_{\sigma_1},\partial Pre_{\sigma_2}\big)\le\gamma_{iface}^{max}.$$
+并行非干扰
+$$\mathrm{NonInt}(\sigma_a,\sigma_b):=\|i_t^{a\to b}\|+\|i_t^{b\to a}\|\le\delta^{couple}_{ab}\ \wedge\ h_{ab}(x)\ge0,\ \forall t.$$
+接口证书 $\mathrm{IfaceCert}(\tau)=\bigwedge_{e\in E_\tau}\mathrm{IfaceOK}(e)\wedge\bigwedge_{\text{parallel}}\mathrm{NonInt}$，总接口差距 $\Gamma_{iface}(\tau)=\max_e\Gamma_{iface}(e)+\sum_{\text{parallel}}\delta^{couple}_{ab}$。接口不邻接或裕度不足即拒绝该分解。
 
-**定义 177（动态权威与降级/驱逐）**: 成员权威
-$$a_i(t) = \min\big(a_i^{base}, a_i^{cal}(t), a_i^{obs}(t), a_i^{cross}(t)\big),$$
-其中
-- $a_i^{cal}(t) = \psi_{cal}(\mathrm{tr}(\Sigma_{he}^{(i)}))$ 单调递减；
-- $a_i^{obs}(t) = \psi_{obs}(L_n^{(i)})$ 由顺序下界决定；
-- $a_i^{cross}(t) = \psi_{cross}(\text{cross\_pass\_rate}^{(i)}, \max_j \Delta_{cal}^{ij})$。
-任一分量跌破阈值 $\Rightarrow$ 立即降级；持续 $\tau_{expel}$ 失败 $\Rightarrow$ 联邦驱逐投票（需 $>2/3$ 权重同意）；驱逐后证书失效、必须重新准入。
+**定义 193（分解误差传播与任务层总误差界）**: 分解抽象误差沿树传播：
+$$\epsilon_\tau=\sum_{\sigma\in\mathrm{Leaves}}\epsilon_\sigma+\sum_{e\in E_\tau}\Gamma_{iface}(e)+\sum_{\text{parallel}}\delta^{couple}_{ab}+\epsilon_{abs}(\tau),$$
+任务可接受需 $\epsilon_\tau\le\delta_{task}(\tau)$（$\delta_{task}$ 由任务风险与权威等级给出，A3/A4 更严）。若 $\epsilon_\tau>\delta_{task}$，必须细化分解、收紧预算或拒绝任务。各误差项记入误差账本并附证据来源，不可由分解器自评。
 
-**定义 178（联邦智能体证书 CertV11）**:
-$$\mathrm{CertV11}^{(i)} = \mathrm{CertV10}^{(i)} \wedge \mathrm{AgenticFederationValid}^{(i)} \wedge \mathrm{HandEyeCalibrated}^{(i)} \wedge \mathrm{ObstacleAvoidanceCertified}^{(i)} \wedge \mathrm{CrossVerified}^{(i)}.$$
-其中
-- $\mathrm{HandEyeCalibrated}^{(i)} := \mathrm{tr}(\Sigma_{he}^{(i)}) \le \sigma_{max} \wedge t-t_{last}\le T_{cal\_max}$；
-- $\mathrm{ObstacleAvoidanceCertified}^{(i)} := L_n^{(i)} \ge \theta_{obs} \wedge \mathcal{D}_{safe}^{(i)}\neq\varnothing$；
-- $\mathrm{CrossVerified}^{(i)} := \forall j\in\mathcal{N}_i:\ \mathrm{cross\_fail}^{(ij)}=0$。
-失效任一子项 $\Rightarrow$ 证书降级/失效、联邦权威调整。
+**定义 194（任务-能力匹配与联合分配）**: 智能体能力画像
+$$\mathrm{Cap}_i=\big(\mathcal M_i^{avail},a_i^{eff},\mathrm{obs\_cert}_i,\mathrm{cross\_cal\_ok}_i,E_i^{rem},P_i^{thermal},\mathrm{Attest}_i\big).$$
+子任务匹配谓词
+$$\mathrm{Match}(i,\sigma):=\mathcal M_\sigma\subseteq\mathcal M_i^{avail}\wedge\mathcal C_\sigma\subseteq\mathrm{Cap}_i\wedge a_i^{eff}\ge\theta_\sigma\wedge E_i^{rem}\ge B_\sigma\wedge P_i^{thermal}+Q_\sigma\le P_{max}.$$
+分配 $\alpha:\mathrm{Leaves}\to\mathcal A$ 可行当且仅当所有叶 $\mathrm{Match}(\alpha(\sigma),\sigma)$ 成立且定义 198 全局预算满足。A3/A4 子任务额外要求 $\alpha(\sigma)$ 的 CertV11 有效且依赖独立票数与来源证明满足 U54/U55 阈值。
 
-**定义 179（联邦任务执行与证据采集）**: 联邦任务 $\tau_{\mathcal{F}}$ 分配给成员子集 $\mathcal{A}_{sub}\subseteq\mathcal{F}$。执行中每个智能体持续产出三元证据：
-- 避障证据：每次避障动作的安全裕度 $margin_{obs}$、最优性缺口 $\Delta J$；
-- 标定证据：每次物理交互的标定更新量 $\|\Delta T_{he}\|$、残差一致性 $\chi^2$；
-- 互验证据：每次跨智能体观测的一致性检验结果 $\Delta_{cal}^{ij}$、通过/失败。
-证据实时写入个人账本、联邦账本（哈希链、硬件签名），作为证书持续更新的依据。
+**定义 195（任务分解正确性与完整性）**: 可靠性：若 (i) 每叶 $\sigma$ 有有效叶证书（$\delta_\sigma^{int}$ 内 $Pre_\sigma\Rightarrow Post_\sigma\wedge\square Inv_\sigma$），(ii) $\mathrm{IfaceCert}(\tau)$ 成立，(iii) $\epsilon_\tau\le\delta_{task}(\tau)$，则从 $Pre_\tau$ 出发的任意执行保持 $Inv_\tau$，结束后落于 $Post_\tau$ 或声明安全终止态。覆盖完备性：对父任务任一失败模式 $F$，
+$$\mathrm{Failure}(\tau)\subseteq\bigcup_\sigma\mathrm{Fail}(\sigma)\cup\mathrm{IfaceFail}\cup\mathrm{ErrFail}\cup\mathrm{PreemptFail}.$$
+分解证书
+$$\mathrm{DecompCert}(\tau)=\big(D_\tau,\mathrm{IfaceCert}(\tau),\epsilon_\tau,\text{可靠性见证},\text{覆盖审计账本},\text{版本哈希}\big),$$
+其中规划器/分解器版本与使用的模型/地图来源哈希一并记录，参与共因计算。
 
-**定义 180（联邦安全包络与分布式 CBF）**: 联邦层面安全包络由分布式 CBF 定义：每对 $(i,j)$ 维护成对 CBF $h_{ij}(x_i,x_j)\ge0$（碰撞避免/编队保持），联邦安全集
-$$\mathcal{S}_{\mathcal{F}} = \bigcap_{i} \mathcal{S}_{safe}^{(i)} \cap \bigcap_{i<j} \{h_{ij}\ge0\}.$$
-分布式 CBF 求解用 ADMM/共识 + 本地 QP：每智能体仅需邻居信息，解 $\min \|u_i-u_i^{nom}\|^2$ s.t. $\dot h_{ij} \ge -\alpha(h_{ij})$，无中心求解器。
+**定义 196（安全任务抢占与在线再分解）**: 触发集 $\Theta$ 含成员权威降级、CertV11 吊销、地形不可行、模态切换不可行、能量不足、生态公告级联撤销、接口裕度突降。触发时活动子任务 $\sigma$ 必须在 $T_{abort}$ 内转移到安全中间集
+$$\mathcal S_\sigma^{abort}\subseteq Post_\sigma^{abort}\cap Inv_\tau\cap\bigcup_{\sigma'}Pre_{\sigma'},$$
+全程保持鲁棒 CBF 与不变量；随后冻结执行（不启动新子任务），直到新分解 $D'_\tau$ 获得有效 $\mathrm{DecompCert}$ 与可行分配 $\alpha'$。新旧交接需旧终态 $\in Pre_{\sigma'}$ 或显式安全复位；$T_{freeze}$ 内无法持证再分解则进入任务中止/返航/停稳。再分解单调性：不得删除接口约束、不得增大 $\delta^{int}$、不得降低 $\delta_{task}$；所有版本连同抢占原因与安全态证书写入任务版本链，未入链分解禁止执行。
 
-**定义 181（标定驱动的分布偏移检测）**: 标定不确定度突变或互验不一致作为分布偏移的物理早期预警：
-$$\mathrm{ShiftAlert}^{(i)} := \big(\mathrm{tr}(\Sigma_{he}^{(i)}(t)) > \kappa \cdot \mathrm{tr}(\Sigma_{he}^{(i)}(t-1))\big) \vee \big(\exists j:\ \Delta_{cal}^{ij} > \tau_{cal}\big).$$
-触发立即：避障 CBF 收缩 $h \leftarrow h - \gamma\Delta\Sigma$、恢复策略降级 $a_{rec}\leftarrow\max(a_{rec}-1,A1)$、联邦任务暂停、进入标定重采集模式（主动寻找 AprilTag/特征物体做大幅标定更新）。这替代 U53/U54 的分布偏移检测器，具有**物理因果可解释性**。
+**定义 197（混合模态鲁棒 CBF 与轮足滑移界）**: 对模态 $m$ 与地形格 $\kappa$，组合干扰 $i_t^{tot}=i_t+i_t^{slip}+i_t^{sink}$ 满足 $\|i_t^{tot}\|_{\mathcal W}\le\delta_m^{tot}$。模态鲁棒 CBF：
+$$h_m(x_{t+1})\ge(1-\gamma_m)h_m(x_t)-L_{h,m}\delta_m^{tot},\quad\forall\|i_t^{tot}\|_{\mathcal W}\le\delta_m^{tot}.$$
+收紧安全集 $\mathcal S_m^\delta=\{x:h_m(x)\ge L_{h,m}\delta_m^{tot}/\gamma_m\}$，轮式附加牵引/摩擦锥约束 $(1-\epsilon_{slip})\mu_{fric}(\kappa)\ge\|a\|$，足式附加接触点可行性；停稳模态 $S$ 约束为制动距离与姿态稳定。鲁棒动作集空时输出 $u_{fs}$；若 $\delta_m^{tot}>\delta_m^{max}$ 或所需子任务所有模态不可行，禁止该格上的该子任务并触发抢占/回退。
 
-**定义 182（去中心化证书吊销与版本链）**: 证书状态变更（降级/吊销/恢复/联邦成员变更）生成不可篡改的版本链条目，由当事智能体硬件签名、联邦见证节点多签（$>2/3$ 权重）、写入分布式账本。无中心 CA，吊销即时生效、全联邦广播、见证节点保留归档。
+**定义 198（能量/热预算分解与任务可行性）**: 模态相关能耗率 $e_m(x,u)$ 与热负荷 $q_m$。预算：
+$$B(\tau)=\sum_{\sigma\in\mathrm{Leaves}}B_\sigma+\sum_{e\in\text{switches}}E_e+B_{recovery}+\sum_{\text{parallel}}B_{couple}\le B_{total}(\tau),$$
+$$\sum_\sigma Q_\sigma+\sum_e Q_e\le Q_{max},\qquad\forall i:\ E_i^{rem}\ge B_{\alpha^{-1}(i)}+B_{recovery,i}.$$
+$B_{recovery}$ 为抢占/再分解预留，不可挪用；不足时优先重分解为低耗模态/更多充电成员，否则拒绝或降级远程控制。
 
-**定义 183（联邦准入与退出协议）**: 新智能体加入需：
-1. 展示 CertV11（含基线 CertV10）；
-2. 与 $k\ge3$ 现有成员完成标定互验（$\Delta_{cal}\le\tau_{cal}$）；
-3. 避障能力演示：在非破坏性场景完成 $\ge N_{demo}$ 次避障、$L_n\ge\theta_{obs}$；
-4. 联邦仲裁通过（权重加权投票 $\ge q_{min}$）。
-退出/驱逐触发：证书冻结、联邦任务重分配、成对 CBF 解绑、账本归档、见证节点确认。
+**定义 199（CertV12 轮足任务分解联合证书）**:
+$$\mathrm{CertV12}(\tau,t)=\Big(\bigwedge_{i\in Agent(\tau)}\mathrm{CertV11}^{(i)}(t)\Big)\wedge\mathrm{ModeCert}\wedge\mathrm{TerrCert}\wedge\mathrm{DecompCert}\wedge\mathrm{MatchCert}\wedge\mathrm{PreemptReady}\wedge\mathrm{TaskCommonCauseOK}.$$
+各子项由定义 189、188、195、194、196、200 给出；附带：
+- mode_manifest：模态图版本、可行性核哈希、驻留/频次参数；
+- terrain_manifest：地形快照哈希、类别/滑移/沉陷界、来源；
+- decomposition_manifest：分解树哈希、接口裕度、误差账本、版本链；
+- assignment_manifest：子任务→智能体、能力画像、权威、能量预留；
+- preemption_manifest：安全中止集、可用回退分解、预留恢复预算。
+过期/失效：任一子证书失效、地形不确定度超阈、切换频次超限、能量低于预留、版本链不一致，则 CertV12 降级至任务安全模式（只执行到安全中间态后停）。
 
-**定义 184（联邦账本与责任结算）**: 账本记录：标定更新、避障事件、互验结果、证书变更、联邦成员变动、任务执行。结算：
-$$\mathrm{Settlement}_i = R_{contrib}^{(i)} - L_{drift}^{(i)} - L_{obs\_fail}^{(i)} - L_{cross\_fail}^{(i)} - C_{coord},$$
-其中 $R_{contrib}$ 为避障/标定/互验贡献奖励，$L$ 为相应责任成本，$C_{coord}$ 联邦协调成本分摊。按 U48/U51 市场机制，但去中心化清算（多签结算合约）。
+**定义 200（任务层共因与联合失效界）**: 事件 $E_{mode}$（模态/地形失效）、$E_{dec}$（分解/接口失效）、$E_{cap}$（能力/能量失效）、$E_{fed}$（联邦失效）。共享因素 $\mathcal V_{shared}$ 含地形地图提供方、分解规划器/策略、预训练权重、基础镜像、手眼标定算法、CI/维护者、上游公告依赖。对子任务 $j,k$：
+$$\beta^{task}_{jk}=1-\prod_{x\in\{map,planner,executor,weights,ci\}}(1-\beta^x_{jk}),\qquad M_{eff}^{task}=\frac{(M_\tau)^2}{M_\tau+\sum_{j\ne k}(\beta^{task}_{jk})^2},$$
+$$\zeta_{task\text{-}cc}=\sum_{v\in\mathcal V_{shared}}\Pr(v\text{ 被利用})\cdot\rho_v^{task},$$
+$\rho_v^{task}$ 为共享因素在任务链中影响占比。CertV12 要求 $\zeta_{task\text{-}cc}\le\zeta_{max}^{task}$；若涉及 A3/A4 则 $M_{eff}^{task}\ge M_{min}^{task}$，否则强制至少两独立地形源/分解器/执行器，或将权威降至 A2 并回退保守单任务基线 $B_0$。
 
-**定义 185（真机-联邦差距与仿真锚定）**: 类比 U54 定义 166，定义联邦在仿真中的表现与真机联邦表现的差距
-$$\Gamma_{\mathcal{F}} = \big|R_{task}^{sim}(\mathcal{F}) - R_{task}^{real}(\mathcal{F})\big|,$$
-要求 $\Gamma_{\mathcal{F}}\le\gamma_{gap}$ 且定期在真机联邦中校准仿真联邦模型。仿真联邦用于策略训练/证书预审，真机联邦为最终门控。
+**定义 201（任务级删失与终止记账）**: 任务被抢占、中止或提前停稳而未观察到最终成功/失败时记右删失样本，用 U54 删失校正给出任务可靠性下界 $L_n^{task,cens}$，并记录中止原因、安全终止态与恢复路径。任务可靠性/分解覆盖审计以 $L_n^{task,cens}$ 更新；删失比例超阈值或下界低于门限，则标记分解器/任务类型不可信并要求重新分解与影子期复验。
 
-**定义 186（Isaac Sim 驱动的 sim-to-real gap 与状态 isolability 几何）**: Isaac Sim 为联邦提供仿真驱动平台。每个智能体 $i$ 的个体 sim-to-real gap
-$$\gamma_i = \big|R_{task}^{sim}(A_i) - R_{task}^{real}(A_i)\big|,$$
-联邦整体 gap
-$$\Gamma_{\mathcal{F}}^{sim} = \sqrt{\sum_i \gamma_i^2}.$$
-Isaac Sim 场景压力测生成的修正项
-$$\Delta\mu^{sim} = \sup_{\xi\sim\mathcal P_{Isaac}}\Big|\mu^{\text{real}}(\xi) - \mu^{\text{sim}}(\xi)\Big|,$$
-其中 $\mathcal P_{Isaac}$ 为 Isaac Sim 生成的干扰/故障场景分布。观测残差的正交子空间投影基$\mathcal B=\{\mathbf b_f,\mathbf b_i\}\subset\mathcal W$，其中$\mathbf b_f$ spanning 范围为故障子空间，$\mathbf b_i$ 为干扰子空间。可辨识性裕度的几何刻画并结合 Isaac Sim 修正
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\mathbf P_{\mathbf b_f}(\Phi_f(f)+\Phi_i(i))-\mathbf P_{\mathbf b_f}(\Phi_f(f')+\Phi_i(i'))\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}} + \Delta\mu^{sim}.$$
-Isaac Sim 压力测验证 $\Delta\mu^{sim}$ 的上界；若 $|\Delta\mu^{sim}| \ge \mu/2$，则标记 **状态 isolability 不稳定**，必须保留双假设并降级，不得静默归因。局部模态秩条件在 Isaac Sim 压力测中需满足 $\sigma_{\min}(J(x)) \ge \mu_0 + |\Delta\mu^{sim}|$。$\square$
-
-...（此处保留定义 159–170 的原文）...
-
-**定义 160（干扰目标与可辨识性）**: 干扰目标
-$$o^i=(b^i,c^i,s^i,e^i,\tau^i),\quad c^i\in\mathcal I\cup\{\text{unknown}\},$$
-其中 $\tau^i$ 为时间签名（起始时刻、频率带、持续/间歇模式）。干扰感知检测器
-$$D^{IR}:X_t\mapsto O_t^f\cup O_t^i\cup\{\text{unknown}\}.$$
-可辨识性裕度
-$$\mu(\mathcal F,\mathcal I)=\inf_{(f,i)\ne(f',i')}\frac{\|\Phi_f(f)+\Phi_i(i)-\Phi_f(f')-\Phi_i(i')\|_{\mathcal W}}{\|f-f'\|_{\mathcal W}+\|i-i'\|_{\mathcal W}}>0.$$
-局部模态秩条件：$J(x)=[\partial\Phi_f/\partial f,\ \partial\Phi_i/\partial i]$，要求 $\sigma_{\min}(J(x))\ge\mu_0$。若 $\mu\le 2(\varepsilon_e+\delta_i)$ 或秩不足，则称该拍**干扰-故障不可辨识**，必须保留双假设并降级，不得静默归因。
-
-...（此处保留定义 161–169 的原文）...
-
-### 算法 U55-FAS-CCPAL（Federated Agentic Safety with Continuous Calibrated Perception-Action Loops）
+### 算法 U56-WLH-TDS（轮足任务分解安全运行时）
 
 ```python
-# ── 智能体单拍：感知 → 标定更新 → 避障/恢复/BC → 分布式 CBF → 证据记账 ──
-def U55_agent_tick(agent, Map, M_bus, federation, t_cycle):
-    # 0. 读取邻居状态与共享观测
+# ── 任务层：分解 → 契约校验 → 能力分配 → CertV12 → 抢占/再分解 ──
+def U56_decompose_and_assign(task, Map, federation, decomposer, terrain):
+    # 1. 任务分解树（定义 190/191）
+    D = decomposer.decompose(task)                 # 叶为子任务, 内节点为 ; || v
+    assert syntax_wellformed(D)
+
+    # 2. 地形与模态证书（定义 188/189）
+    terr_cert = terrain.build_cert(Map.terrain_snapshot)
+    for leaf in D.leaves:
+        leaf.terrain_cells = terrain.cells_covered(leaf)
+        for cell in leaf.terrain_cells:
+            # 可由轮/足/切换覆盖？滑移/沉陷界是否在阈值内？
+            assert terrain_freely_traversable(leaf, cell, terr_cert), \
+                f"terrain_infeasible:{leaf.id}:{cell}"
+
+    # 3. 接口邻接 / 并行非干扰 / 误差传播（定义 192/193）
+    iface_cert = build_interface_cert(D)
+    if not iface_cert.ok:
+        return reject_decomposition(D, reason=iface_cert.reason)
+    eps_tau = propagate_error(D, iface_cert, abstraction_err(D))
+    if eps_tau > task.delta_task:
+        return reject_decomposition(D, reason=("error_budget", eps_tau))
+    decomp_cert = build_decomp_cert(D, iface_cert, eps_tau)
+
+    # 4. 任务-能力匹配与分配（定义 194，含 U55 权威/能量/热/来源）
+    assignment = match_capabilities(
+        D.leaves, federation.members,
+        caps=lambda m: (
+            m.modes_available, m.eff_authority, m.obs_cert,
+            m.cross_calibration_ok, m.energy_remaining,
+            m.thermal_load, m.attest))
+    if assignment is None:
+        return reject_decomposition(D, reason="no_capable_member")
+
+    # 5. 能量/热预算分解（定义 198，含恢复预留）
+    if not energy_thermal_feasible(D, assignment, Map.energy_thermal_budget):
+        alt = decomposer.redecompose_low_energy(D)
+        return U56_decompose_and_assign(task, Map, federation, alt, terrain)
+
+    # 6. 任务层共因检查（定义 200）
+    task_cc = compute_task_common_cause(D, assignment, Map.dep_graph)
+    if task_cc.zeta > Map.zeta_max_task or (
+        task.requires_A3A4 and task_cc.M_eff_task < Map.M_min_task):
+        enforce_source_diversity(D, assignment)   # 至少两独立地形/分解/执行
+        if still_violated(task_cc):
+            task.downgrade_to_A2()
+            return fallback_single_task(task, Map)
+
+    # 7. 构建抢占/回退预案（定义 196）与 CertV12（定义 199）
+    preempt_plan = build_preemption_plan(D, assignment, Map, federation)
+    cert_v12 = CertV12(
+        cert_v11=[m.cert_v11 for m in assignment.members()],
+        mode=terr_cert.mode_cert,
+        terrain=terr_cert,
+        decomp=decomp_cert,
+        match=assignment,
+        preempt_ready=preempt_plan.ready,
+        task_cc=task_cc)
+    Map.task_registry.register(task.id, D, assignment, cert_v12, preempt_plan)
+    return D, assignment, cert_v12
+
+
+# ── 执行层：单智能体单拍（轮足混合模态调度 + 子任务契约守卫） ──
+def U56_agent_tick(agent, Map, M_bus, federation, task_ctx, t_cycle):
+    # 0. 读取当前子任务与所在分解版本
+    sigma = task_ctx.current_subtask(agent.id)
+    D_hash = task_ctx.decomposition_hash
+    assert task_ctx.version_chain.contains(D_hash)   # 未入链分解禁止执行
+
+    # 1. 读取邻居状态、共享观测、地形快照增量
     nbr_states = {j: federation.get_state(j) for j in agent.neighbors}
-    shared_obs = federation.get_shared_observations(agent.id)
+    Map.update_terrain_local(agent.sensors.terrain_delta())
 
-    # 1. 多模态感知 + 手眼标定在线更新（定义 172）
-    z_vis, z_prop, z_force = agent.perceive()   # 视觉/本体感知/力觉
-    if agent.has_physical_interaction():        # 抓取/推动/避障接触/跌倒恢复
-        agent.calib_state = calib_update(
-            agent.calib_state, (z_vis, z_prop, z_force),
-            contact_info=agent.contact_info())
-        Map.calib_evidence[agent.id].append(agent.calib_state.delta)
+    # 2. 混合模态选择与守卫检查（定义 187/189/197）
+    x = agent.state
+    m = agent.mode
+    # 根据子任务允许模态 + 地形可通行性 + 守卫选择目标模态
+    if sigma.allowed_modes and m not in sigma.allowed_modes:
+        m_next = choose_mode(sigma, x, agent.terrain_local, agent.mode_graph)
+    else:
+        m_next = m
+    delta_tot = agent.delta_i + delta_slip(agent, m_next) + delta_sink(agent, m_next, agent.terrain_local)
+    if delta_tot > Map.delta_max[m_next] or \
+       not switching_in_viability_kernel(x, m, m_next, agent.mode_graph, delta_tot):
+        agent.enter_mode(agent.safe_stop_mode(), reason="mode_infeasible")
+        return task_ctx.request_preemption(agent.id, reason="mode_infeasible")
 
-    # 2. 跨智能体标定互验（定义 173）：与观测同一实体的邻居做相对标定检查
-    for j, obs_j in shared_obs.items():
-        if obs_j.common_entity_id == agent.observed_entity_id:
-            delta_cal = cross_calibration_check(
-                agent.calib_state.T_he, agent.calib_state.Sigma_he,
-                federation.members[j].calib_state.T_he, federation.members[j].calib_state.Sigma_he,
-                obs_j.T_ij_vis, obs_j.T_ij_prop)
-            if delta_cal > Map.tau_cal:
-                agent.cross_fail[j] = 1
-                federation.flag_cross_fail(agent.id, j, delta_cal)
-                # 触发标定重估 + 证书降级（定义 177）
-                agent.downgrade(reason="cross_calib_fail", peer=j)
-            else:
-                agent.cross_fail[j] = 0
-                # 贝叶斯融合更新双方后验
-                agent.calib_state = calib_fuse(agent.calib_state, federation.members[j].calib_state, delta_cal)
+    # 3. 模态切换（若需要）：检查守卫、切换屏障、驻留时间与频次预算
+    if m_next != m:
+        e = (m, m_next)
+        if not (guard_holds(e, x) and switch_barrier_ok(e, x, delta_tot)
+                and dwell_ok(agent.t, e, Map.tau_min)
+                and freq_budget_ok(agent.switch_hist, Map.nu_max)):
+            agent.enter_mode(agent.safe_stop_mode(), reason="switch_guard_fail")
+            return task_ctx.request_preemption(agent.id, reason="switch_guard_fail")
+        agent.switch_mode(m_next, Map)
+        M_bus.record_mode_switch(agent.id, e, x, t_cycle)
 
-    # 3. 标定不确定度 → 感知噪声上界 + CBF 收缩（定义 172/181）
-    sigma_vis = propagate_calib_uncertainty(agent.calib_state.Sigma_he)
-    agent.cbf_margin = Map.gamma_cbf * np.trace(agent.calib_state.Sigma_he)
-    # Isaac Sim 驱动的 sim-to-real gap 修正（定义 186）
-    gamma_i = agent.sim_gamma_i  # 已预装的个体 gap 估计
-    agent.cbf_margin *= (1 + gamma_i)  # 温和放大，反映感知不确定度
-    # 分布偏移预警（定义 181）
-    if (np.trace(agent.calib_state.Sigma_he) > Map.kappa_sigma * agent.prev_sigma_trace
-        or any(agent.cross_fail.values())):
-        agent.shift_alert = True
-        agent.cbf_margin *= Map.shrink_factor
-        agent.rec_authority = max(agent.rec_authority - 1, 1)  # A1 影子
-        federation.pause_tasks(agent.id, reason="calib_shift")
-        agent.enter_recalibration_mode()
+    # 4. 继承 U55：手眼标定更新 / 跨智能体互验 / 偏移预警 / 故障检测
+    agent.calib_state = calib_update_if_interaction(agent)
+    cross_ok = cross_verify_with_neighbors(agent, federation)
+    if not cross_ok or agent.shift_alert:
+        # 标定质量影响模态可通行裕度与 CBF margin，并触发契约抢占（定义 196）
+        agent.downgrade(reason="calib_or_cross_fail")
+        return task_ctx.request_preemption(agent.id, reason="calib_or_cross_fail")
 
-    # 4. 故障检测（继承 U53 开放集检测器）
-    X_t = build_residual_tensor(agent, Map)
-    o = M_FT.detector.detect(X_t) if tensor_energy(X_t) >= Map.e_det_trigger else None
-
-    # 5. 策略推理：避障 + 恢复 + BC（按权威等级可用）
-    a_obs = agent.policy_obs(agent.state) if agent.obs_authority >= 3 else None
-    a_rec = agent.policy_rec(agent.state, o) if agent.rec_authority >= 3 else None
-    a_bc  = agent.policy_bc(agent.state, o) if agent.bc_authority >= 3 else None
-
-    # 6. 分布式 CBF 安全屏蔽（定义 180）：仅与邻居通信，无中心求解器
+    # 5. 策略推理（避障 / 恢复 / BC）
+    a_obs = agent.policy_obs(x) if agent.obs_authority >= 3 else None
+    a_rec = agent.policy_rec(x) if agent.rec_authority >= 3 else None
+    a_bc  = agent.policy_bc(x)  if agent.bc_authority >= 3 else None
     u_nom = fuse_actions(a_obs, a_rec, a_bc, priority=Map.action_priority)
-    u_safe = distributed_cbf_qp(
-        u_nom, agent.state,
-        nbr_states={j: nbr_states[j].state for j in agent.neighbors},
-        cbfs=[agent.cbf_self] + [federation.pair_cbf(agent.id, j) for j in agent.neighbors],
+    if sigma.mode_control is not None:
+        u_nom = sigma.mode_control.filter(u_nom, x, m_next)
+
+    # 6. 模态鲁棒 CBF + 分布式 CBF 安全屏蔽（定义 197 + U55 定义 180）
+    u_safe = robust_mode_cbf_qp(
+        u_nom, x, m_next,
+        delta_tot=delta_tot,
+        h_mode=agent.h_mode[m_next],
+        h_switch=agent.h_switch.get((m, m_next)),
+        nbr_states=nbr_states,
+        pair_cbfs=[federation.pair_cbf(agent.id, j) for j in agent.neighbors],
         margin=agent.cbf_margin)
     if not u_safe.feasible:
-        u_safe = agent.fail_safe_action()
-        agent.log_event("cbf_infeasible", shift_alert=agent.shift_alert)
+        agent.enter_mode(agent.safe_stop_mode(), reason="cbf_infeasible")
+        return task_ctx.request_preemption(agent.id, reason="cbf_infeasible")
 
-    # 7. 执行动作并记录三元证据（定义 179）
+    # 7. 契约守卫：不变量/时限/能量/接口检查（定义 190/192/196）
     agent.step(u_safe)
-    if a_obs is not None:
-        margin = compute_avoidance_margin(agent.state, u_safe, agent.cbf_self)
-        delta_J  = compute_optimality_gap(u_safe, agent.global_plan)
-        agent.evidence_obs.append(AvoidanceEvidence(margin, delta_J, success=margin>0))
-        # 顺序统计更新避障下界（定义 174/164）
-        agent.seq_obs.update(success=margin>0)
-        if agent.seq_obs.lower_bound() < Map.theta_obs:
-            agent.downgrade(reason="obs_cert_lost")
+    agent.energy_remaining -= energy_cost(m_next, u_safe, agent.state)
+    if not invariant_holds(sigma, agent.state, m_next) or \
+       task_ctx.elapsed(agent.id) > sigma.T_limit or \
+       agent.energy_remaining < Map.recovery_reserve:
+        task_ctx.request_preemption(agent.id, reason="contract_guard")
+    if sigma.is_last_in_sequence:
+        task_ctx.check_interface(sigma, agent, next_subtask_of(sigma), Map)
 
-    if agent.has_physical_interaction():
-        agent.evidence_calib.append(CalibEvidence(
-            delta_T=np.linalg.norm(agent.calib_state.delta_T),
-            chi2=agent.calib_state.residual_chi2))
+    # 8. 记录证据与账本（模态/切换/地形/契约/能量/环境）
+    task_ctx.ledger.append(TaskEvidence(
+        agent=agent.id, subtask=sigma.id, mode=m_next,
+        delta_tot=delta_tot, interface_gap=task_ctx.last_interface_gap,
+        energy_left=agent.energy_remaining, cert_hash=task_ctx.cert_hash(t_cycle)))
+    M_bus.append_ledger_entries({"agent": agent.id, "task": task_ctx.id, "h": task_ctx.ledger.tail_hash()})
 
-    for j in agent.neighbors:
-        if j in agent.cross_fail:
-            agent.evidence_cross.append(CrossEvidence(
-                peer=j, delta_cal=agent.cross_delta[j], passed=agent.cross_fail[j]==0))
-
-    # 8. 写入个人账本 + 联邦账本（哈希链 + 硬件签名）
-    entry = agent.build_ledger_entry(t_cycle)
-    agent.ledger.append(entry)
-    federation.ledger.append(entry.federated_view())
-    M_bus.append_ledger_entries({"agent": agent.id, "entry": entry.hash()})
-
-    # 9. 证书自检与联邦聚合触发（定义 176/178）
-    agent.cert_v11 = evaluate_cert_v11(agent, federation)
-    if federation.needs_reaggregate():
-        federation.aggregate_certificates()
+    # 9. 子任务完成/失败判定
+    if sigma.terminal(agent.state, m_next):
+        task_ctx.complete_subtask(sigma, agent)
+    elif task_ctx.timed_out(sigma, agent):
+        task_ctx.fail_subtask(sigma, reason="timeout")
 
 
-# ── 联邦层：准入/驱逐/聚合/仲裁/账本/结算 ──
-def U55_federation_loop(federation, Map, M_bus, fleet_F):
-    # 1. 准入新智能体（定义 183）
-    for candidate in federation.pending_admissions():
-        if federation.verify_admission(candidate):
-            # 验证 CertV11、与 k>=3 成员互验、避障演示、仲裁投票
-            federation.admit(candidate)
-            Map.log_event("federation_admit", id=candidate.id)
+# ── 安全抢占与在线再分解（定义 196） ──
+def U56_preemption_handler(task_ctx, Map, federation, decomposer, terrain):
+    req = task_ctx.pending_preemption()
+    if req is None:
+        return
+    # 1. 先到安全中间集（不跳过 CBF、不启动下一子任务）
+    for agent in req.members:
+        ok = steering_to_safe_set(agent, task_ctx.abort_set(req.subtask),
+                                  timeout=Map.T_abort)
+        if not ok:
+            agent.enter_mode(agent.safe_stop_mode(), reason="abort_set_unreachable")
+            task_ctx.abort(reason="unsafe_abort")
+            return
 
-    # 2. 驱逐失效成员（定义 177）
-    for member in federation.members.values():
-        if member.expel_votes > federation.expel_threshold():
-            federation.expel(member.id, reason=member.expel_reason)
-            Map.log_event("federation_expel", id=member.id)
+    # 2. 冻结推进，记录版本链与原因
+    task_ctx.freeze("preemption")
+    task_ctx.version_chain.append(("frozen", req.subtask, req.reason, t=Map.t_now))
 
-    # 3. 联邦证书聚合（定义 176）
-    if federation.dirty:
-        cert_F = aggregate_federation_cert(federation)
-        federation.cert_v11 = cert_F
-        # 广播给所有成员
-        for m in federation.members.values():
-            m.federation_cert = cert_F
+    # 3. 重分解（不得删除接口约束/增大预算/降低 delta_task）
+    D2 = decomposer.redecompose(task_ctx.task, task_ctx.frozen_states)
+    if not monotone_improvement(D2, task_ctx.old_decomposition):
+        task_ctx.abort(reason="nonmonotone_redecomposition")
+        return
+    result = U56_decompose_and_assign(task_ctx.task, Map, federation, D2, terrain)
+    if result is rejected:
+        task_ctx.abort(reason="no_certified_redecomposition")
+        return
 
-    # 4. 分布式 CBF 参数同步（定义 180）
-    federation.sync_pair_cbf_params()
-
-    # 5. 账本结算（定义 184）
-    if Map.settlement_cycle_due():
-        for member in federation.members.values():
-            settlement = compute_settlement(member, federation)
-            member.settle(settlement)
-            Map.settlement_log.append(settlement)
-
-    # 6. Isaac Sim 驱动的 sim-to-real gap 监测（定义 186）
-    if federation.sim_gap_update_due():
-        gamma_F = evaluate_real_federation_gap(federation, Map)
-        # 更新每个智能体的个体 gap
-        for m in federation.members.values():
-            m.sim_gamma_i = compute_individual_gap(m, federation.sim_scenario_db)
-        # 检查联邦 gap 阈值
-        if gamma_F > Map.gamma_gap_threshold:
-            # 自动降级：权威 -1，进入影子模式
-            for m in federation.members.values():
-                m.authority = max(m.authority - 1, 1)  # A1 影子
-            federation.freeze_certification(reason="sim_gap_exceed", gamma=gamma_F)
-            # 记录事件，触发真机校准模式
-            Map.log_event("sim_gap_exceed", gamma=gamma_F, federation=federation.id)
-
-    # 7. 发布联邦版本（含证书聚合、成员列表、标定/避障/互验汇总、账本根哈希、Isaac Sim gap 状态）
-    publish(Map.vN, federation=(
-        federation.cert_v11, federation.roster_hash(),
-        federation.calib_summary(), federation.obs_summary(),
-        federation.cross_summary(), federation.sim_gamma_summary(),
-        federation.ledger.root_hash()))
+    # 4. 交接需满足接口邻接或显式安全复位；写入新版本链
+    D2, assignment2, cert2 = result
+    if not handoff_ok(task_ctx.frozen_states, D2, assignment2):
+        task_ctx.abort(reason="handoff_interface_fail")
+        return
+    task_ctx.version_chain.append(("redecomposed", hash_tree(D2), cert2.hash()))
+    task_ctx.resume(D2, assignment2, cert2)
 
 
-# ── 证书评估：CertV11 = CertV10 ∧ 联邦有效 ∧ 标定有效 ∧ 避障认证 ∧ 互验通过 ──
-def evaluate_cert_v11(agent, federation):
-    cert_v10_ok = agent.cert_v10.valid if hasattr(agent, 'cert_v10') else False
-    fed_ok = federation.is_valid_member(agent.id)
-    calib_ok = (np.trace(agent.calib_state.Sigma_he) <= Map.sigma_max
-                and (Map.t_now - agent.calib_state.t_last) <= Map.T_cal_max)
-    obs_ok = (agent.seq_obs.lower_bound() >= Map.theta_obs
-              and agent.cbf_self.domain_nonempty())
-    cross_ok = all(v == 0 for v in agent.cross_fail.values())
-    # Isaac Sim gap 影响：若 gap 超阈，权威折价
-    gap_penalty = 1.0
-    if agent.sim_gamma_i > Map.gamma_gap_threshold:
-        gap_penalty = max(1.0 - agent.sim_gamma_i / Map.gamma_gap_threshold, 0.1)
-    adjusted_authority = max(agent.authority * gap_penalty, 1)
-    return CertV11(
-        base=cert_v10_ok,
-        federation=fed_ok,
-        calibrated=calib_ok,
-        obstacle_avoidance=obs_ok and (adjusted_authority >= Map.theta_obs),
-        cross_verified=cross_ok,
-        level=compute_level(cert_v10_ok, fed_ok, calib_ok, obs_ok, cross_ok,
-                           gap_penalty=gap_penalty))
+# ── 周期性：地形刷新 / 切换压力测 / 任务删失记账 ──
+def U56_task_loop(Map, federation, decomposer, terrain, t_cycle):
+    # 1. 地形快照刷新：冲突/不确定超阈则触发受影响任务的抢占（定义 188/196）
+    for changed in terrain.dirty_regions():
+        for task in Map.task_registry.affected_by(changed):
+            if terrain.uncertainty(changed) > Map.delta_T_max:
+                task.request_preemption_all(reason="terrain_uncertainty")
+
+    # 2. 生态公告 / 成员降级事件级联到任务（继承 U55 吊销）
+    for ev in federation.drain_events():
+        for task in Map.task_registry.by_member_or_dependency(ev):
+            task.request_preemption_all(reason=("upstream_event", ev.id))
+
+    # 3. 任务预约/调度：仅有有效 CertV12 的任务可启动
+    for task in Map.task_registry.ready():
+        if task.cert_v12.valid() and task.preemption_plan.ready:
+            task.start()
+        else:
+            task.hold(reason="no_valid_cert_v12")
+
+    # 4. 任务级删失与可靠性更新（定义 201）
+    for task in Map.task_registry.finished_or_aborted():
+        outcome = task.outcome()           # success/failure/censored
+        Map.task_stats.update(task.type, outcome)
+        if outcome == "censored":
+            Map.task_stats.calibrate_censoring(task.abort_info)
+        if Map.task_stats.censored_ratio(task.type) > Map.censor_max:
+            Map.task_registry.mark_decomposer_untrusted(task.type)
 ```
 
 ### 复杂度分析
 
 | 阶段 | 复杂度 | 延迟/热成本 | 备注 |
 |---|---|---|---|
-| 手眼标定更新 | $O(d^3)$/交互 ($d=6$) | <1ms | 因子图增量/滤波器 |
-| 跨智能体互验 | $O(|\mathcal{N}_i|)$/轮 | <1ms | 仅共享实体触发 |
-| 避障策略推理 | $O(|\theta_{obs}|)$/拍 | ~1ms | 与 U53 BC 同量级 |
-| 分布式 CBF QP (ADMM) | $O(|\mathcal{N}_i|\cdot iter)$/拍 | 1–2ms | 通常 3–5 迭代收敛 |
-| 顺序统计更新 | $O(1)$/避障事件 | <0.1ms | e-value/置信序列 |
-| 证书评估/聚合 | $O(|\mathcal{F}|)$/变更 | <0.5ms | 事件驱动 |
-| 账本追加/多签 | $O(1)$/条目 | <1ms | 硬件签名 + 见证 |
-| Isaac Sim gap 监测 | $O(1)$/拍（查表） | <1ms | 修正项 $\Delta\mu^{sim}$ 为离线生成查表 |
-| 真机-联邦差距评测 | $O(|\mathcal{F}|\cdot T)$/周期 | 离线 | 季度/事件驱动 |
+| 任务分解树构建 | $O(|V_\tau|+|E_\tau|)$ | 离线/事件级 | 规划器常数级 |
+| 地形证书与格查询 | $O(N_{terrain})$ 离线；$O(1)$/格查表 | 在线查表 <1ms | 地图哈希与滑移/沉陷界离线更新 |
+| 接口邻接 + 误差传播 | $O(|E_\tau|)$ | <1ms | 与分解树同阶 |
+| 能力匹配与分配 | $O(|Leaves|\cdot|\mathcal F|)$ | <2ms（$|\mathcal F|\le 20$） | 可贪心/匈牙利近似 |
+| 模态切换可行性检查 | $O(|E_M|\cdot p^3)$ | <1ms/拍 | 可行性核查表 + 局部 QP |
+| 模态鲁棒 CBF | $O(p^3)$/拍 | 1–2ms | 与 U55 分布式 CBF 同阶叠加 |
+| 分布式 CBF/ADMM | $O(|\mathcal N_i|\cdot iter)$ | 1–2ms | 继承 U55 |
+| 安全抢占与再分解 | $O(|V_\tau|+|\mathcal A|)$ 事件触发 | <5ms/事件 | 非每拍 |
+| 任务共同因/独立票 | $O(M_\tau^2)$ | <0.5ms | $M_\tau$ 通常 ≤10 |
+| 任务级删失统计 | $O(1)$/任务结束 | 离线 | 顺序统计/删失校正 |
+| 切换压力测与地形覆盖 | 离线批量 | 每月 2–4h | 不计在线热成本 |
 
-**热/开销预算对比 U54**：在线新增来自标定更新（<1ms）、互验（<1ms）、分布式 CBF（1–2ms）、Isaac Sim gap 查表(<1ms），总计 <3ms/拍、<0.3 kJ/拍；**去除了中心化试验台的周期性破坏性测试**，改为日常交互中的连续证据采集 + Isaac Sim 离线压力测（每月约 2–4 小时，不计入在线热成本）。因此线上平均热成本与 U54 持平（≤+5%），换来的是**持续在线认证、无中心单点、物理可解释的偏移预警、Isaac Sim 量化的迁移边界、可组合的避障能力证书**。
+**热/开销预算对比 U55**：在线新增来自地形查表（<1ms）、模态切换守卫/可行性核查表（<1ms）、模态鲁棒 CBF（1–2ms）、任务契约守卫与账本（<1ms），合计 <3ms/拍、<0.3kJ/拍；抢占/再分解仅事件触发。相比 U55 平均热成本 ≤ +10%，换来的是**跨模态可拼接安全域、子任务级组合证书、接口裕度与误差账本、安全抢占再分解、任务层共因界**。离线地形/切换压力测替代部分真机破坏性测试，长期真机成本下降。
 
 ### 正确性论证
 
-**引理 21（手眼标定不确定度的 CBF 收缩保守性）**: 若 CBF 约束收缩为 $h(x) \ge \gamma \cdot \mathrm{tr}(\Sigma_{he})$，且真实手眼变换 $T_{he}^{true}$ 满足 $\|T_{he}^{true} - T_{he}\| \le \beta\sqrt{\mathrm{tr}(\Sigma_{he})}$（高斯置信椭球），则对 $\gamma \ge \beta \cdot L_h$（$L_h$ 为 $h$ 的 Lipschitz 常数），收缩后的 CBF 仍保证真实系统的前向不变性。证明：由测量模型雅可比传播，感知误差上界与 $\sqrt{\mathrm{tr}(\Sigma_{he})}$ 成正比；CBF 条件对感知误差的鲁棒性由输入-状态稳定性给出；取 $\gamma$ 足大使收缩量覆盖最坏感知误差。∎
+**引理 23（混合模态 CBF 的跨模态前向不变性）**: 设 $x_0\in\mathcal V_i$、每次切换 $e=(m\to m')$ 满足守卫、$h_e\ge0$ 与过渡条件 $h_{m'}(x_{t+1})\ge(1-\gamma_{m'})h_e(x_t)-L_e\delta_m^{tot}$，且各模态内 $x_t\in\mathcal S_m^\delta$、$\|i_t^{tot}\|\le\delta_m^{tot}$，则 $\forall t\ge0:\ x_t\in\mathcal S_{m_t}$，且切换频次不超过 $\nu_{max}$、无 Zeno。证明：模态内由定义 197 的鲁棒 CBF 前向不变；切换点由 $\mathcal V_i$ 保证 $x\in\mathcal S_{m'}$ 且 $h_{m'}\ge0$，过渡条件覆盖最坏干扰；驻留/频次约束排除 Zeno。$\square$
 
-**引理 22（跨智能体互验的一致性蕴含）**: 若互验通过 $\Delta_{cal}^{ij}\le\tau_{cal}$，且双方标定后验协方差 $\Sigma_{he}^{(i)},\Sigma_{he}^{(j)}$ 正确量化了各自不确定度，则相对手眼变换误差满足 $\|T_{he}^{(i)} \oplus T_{he}^{(j)-1} - T_{he}^{true,i} \oplus T_{he}^{true,j-1}\| \le \tau_{cal} + \epsilon_{stat}$，其中 $\epsilon_{stat}$ 为统计估计误差。证明：互验测量 $\hat T_{ij}$ 由共享实体观测得出，其误差由三角测量/力觉估计精度决定；互验一致性检验直接限制了双方标定拼接后的相对误差。∎
+**引理 24（任务分解的契约传递性）**: 若分解 $D_\tau$ 中每个叶 $\sigma$ 在其 $\delta_\sigma^{int}$ 内满足 $\{Pre_\sigma\}\, \square\,Inv_\sigma\,;\,Post_\sigma$（或安全终止），且接口证书 $\mathrm{IfaceCert}(\tau)$ 成立、并行非干扰满足，则任一自 $Pre_\tau$ 出发的执行在组合算子语义下保持 $Inv_\tau$，终态落入 $Post_\tau$ 或安全终止态。证明：对树结构归纳。序列由 $\mathrm{IfaceOK}$ 将前一叶终态（含并行耦合界）置入后一叶 $Pre$；并行由非干扰界保证两个子执行的干扰预算不互相破坏；回退由安全终止态转到备用 $Pre$；根由归纳假设与算子语义得证。$\square$
 
-**定理 21（联邦证书聚合的单调安全性）**: 在定义 176–178 下，若所有成员个人证书 $\mathrm{CertV11}^{(i)}$ 满足基线安全（含 $B_0$）、联邦兼容性 $\mathrm{Compat}(\mathcal{F})$ 成立、互验全通过 $\mathrm{CrossCalibrated}(\mathcal{F})$，则联邦聚合证书 $\mathrm{CertV11}_{\mathcal{F}}$ 蕴含联邦安全包络 $\mathcal{S}_{\mathcal{F}}$ 的前向不变性。证明：个人证书保证各自 $\mathcal{S}_{safe}^{(i)}$ 不变；兼容性保证避障不破坏恢复可达性、标定不确定度在避障/恢复允许范围；互验保证成对相对标定一致，使得分布式 CBF $h_{ij}$ 的感知误差有界（引理 22）；分布式 CBF 求解保证 $\dot h_{ij}\ge-\alpha(h_{ij})$；综合得 $\mathcal{S}_{\mathcal{F}}$ 前向不变。∎
+**定理 26（分解可靠性 Soundness）**: 在定义 195 条件下，若叶证书有效、$\mathrm{IfaceCert}$ 成立且 $\epsilon_\tau\le\delta_{task}$，则 $\mathrm{CertV12}\Rightarrow$ 父任务契约成立；并且任何父失败必可归因于叶失败/接口失败/误差超界/抢占失败之一（覆盖完备性）。证明：由引理 24 得契约保持；由误差传播定义 193，抽象误差累计不超过 $\delta_{task}$；覆盖完备性由失败事件分解 $Failure(\tau)=粘帖$ 与接口/误差/抢占的完备事件划分直接得。$\square$
 
-**定理 22（动态权威降级的安全保持）**: 在定义 177 下，成员权威 $a_i(t)$ 单调非增、仅由可观测证据（标定协方差、顺序下界、互验通过率）决定。任一分量跌破阈值触发降级，降级动作包括：避障 CBF 收缩、恢复策略回退到更低权威（影子/建议）、联邦任务暂停。则**降级过程不破坏安全**，即 $\forall t:\ x(t)\in\mathcal{S}_{\mathcal{F}}$。证明：降级仅收紧约束（CBF margin 增大、策略权威降低、任务暂停），不放松任何安全条件；由引理 21 与定义 180，收紧后的约束仍满足前向不变性。∎
+**定理 27（安全任务抢占的安全性）**: 若触发抢占时存在 $\mathcal S_\sigma^{abort}\subseteq Post_\sigma^{abort}\cap Inv_\tau\cap\bigcup_{\sigma'}Pre_{\sigma'}$ 且到该集的受控可达性成立（在 $\delta^{tot}$ 与 $T_{abort}$ 内），则抢占执行期间不破坏 $Inv_\tau$ 与鲁棒安全集，且冻结—重分解—交接仅在新分解持有效 $\mathrm{DecompCert}$ 且单调时恢复推进；否则安全中止/停稳。证明：抢占阶段使用鲁棒 CBF 导引至 $Inv_\tau$ 内集合，不启动新子任务，故保持不变量；若无法到达则进入 $S$（$h_S\ge0$）或安全中止；再分解受单调性与版本链约束，未持证版本禁止执行（定义 196）。$\square$
 
-**定理 23（标定驱动偏移预警的完备性）**: 在定义 181 下，若物理系统发生导致手眼关系显著变化的事件（碰撞/关节松动/相机位移），则以概率 $\ge 1-\delta$ 在 $O(1)$ 次物理交互内触发 $\mathrm{ShiftAlert}$。证明：显著物理变化导致标定残差 $\chi^2$ 显著增大，因子图更新使 $\mathrm{tr}(\Sigma_{he})$ 跳变；或导致与邻居互验不一致 $\Delta_{cal}^{ij}$ 超阈。由测量模型可观测性与统计检验功效，在有限交互内以高概率检出。∎
+**定理 28（模态切换鲁棒性与 Zeno 排除）**: 若每拍 $\|i_t^{tot}\|\le\delta_m^{tot}$ 且 $\delta_m^{tot}\le\delta_m^{max}$，所有切换经守卫且满足 定义 189 的过渡条件，$\tau_{min}>0$、$\nu_{max}<\infty$，则混合执行不发生 Zeno 切换且在每次切换后保持安全；若模态不可行或鲁棒动作集空，则 $S$ 模式下停稳并满足 $h_S\ge0$。证明：切换间隔 $\ge\tau_{min}$ 与窗口频次上限排除无限次有限时间切换；每次切换由引理 23 的不变条件保证；停稳模式 $S$ 的制动/姿态约束由定义 197 鲁棒可行性保证。$\square$
 
-**命题 49（去中心化吊销的即时生效）**: 在定义 182 下，证书吊销条目由当事智能体硬件签名、见证节点多签（$>2/3$ 权重）生成，写入分布式账本。则吊销在账本确认后即时对全联邦生效，无中心 CA 依赖。证明：多签门限保证见证节点多数诚实即可生成有效吊销；账本共识保证全联邦节点最终收到相同日志；智能体本地验证吊销签名链即可拒绝被吊销证书。∎
+**定理 29（能量-任务可行性）**: 若 $B(\tau)\le B_{total}(\tau)$、每成员 $E_i^{rem}\ge B_{\alpha^{-1}(i)}+B_{recovery,i}$、各 $Q$ 约束满足，且子任务实际能耗不超过 $e_m$ 积分上界，则任务可完成（或在任一抢占中仍有预留恢复能量执行安全停止/返航）。证明：能量守恒与单调扣减；$B_{recovery}$ 不可挪用且每成员预留覆盖抢占至安全集的能耗上界；热约束由 $Q$ 预算保证不过热降额。$\square$
 
-**命题 50（避障顺序证据的非破坏性采集）**: 在定义 174/179 下，避障能力证据来自日常任务执行中的避障动作，无需专门破坏性试验。若避障策略在部署分布上真实成功率 $p_{obs}\ge\theta_{obs}$，则顺序下界 $L_n^{(i)}$ 以概率 $\ge1-\alpha$ 最终超过 $\theta_{obs}$（定理 18 类比）；若 $p_{obs}<\theta_{obs}$，则 $L_n^{(i)}$ 最终跌破并触发降级。证明：避障事件满足独立性近似（不同时间、不同障碍物），顺序统计的 Type-I/II 控制直接适用。∎
+**定理 30（CertV12 与任务层共因界）**: 若 CertV12 成立（含 $\zeta_{task\text{-}cc}\le\zeta_{max}^{task}$、A3/A4 时 $M_{eff}^{task}\ge M_{min}^{task}$），则任务层联合失效概率满足
+$$\Pr(E_{task})\le\sum_{i}\Pr(E_i^{ind})+\zeta_{task\text{-}cc}^{bound},$$
+共享因素导致的共因项被显式计入；若共因界超阈或来源多样不足，CertV12 失效并回退 $B_0$/降级 A2。证明：对任务事件集合做容斥/分解为条件独立部分与共享因素部分（与 U54 定义 170 及 U55 定义相似）；$M_{eff}^{task}$ 由对称共因矩阵参与率给出且任何正耦合严格不增有效独立票数（同 U54 定义 163 的单调性证明）。$\square$
 
-**定理 24（Isaac Sim 驱动的 sim-to-real gap 监测）**: 令 $\Gamma_{\mathcal{F}}^{sim} = \big|R_{task}^{sim}(\mathcal{F}) - R_{task}^{real}(\mathcal{F})\big|$ 为 Isaac Sim 仿真与真实联邦任务成功率差距。若每个智能体 $i$ 的个体 gap $\gamma_i = \big|R_{task}^{sim}(A_i) - R_{task}^{real}(A_i)\big|$ 满足 $\gamma_i \le \gamma_{max}$，则联邦 gap 满足 $\Gamma_{\mathcal{F}}^{sim} \le \sqrt{\sum_i \gamma_i^2}$。进一步，当 $\Gamma_{\mathcal{F}}^{sim} > \gamma_{gap}^{threshold}$ 时，自动触发证书降级：$a_i^{eff} \leftarrow a_i^{eff} - 1$ 且进入影子模式，直到真机校准将 $\Gamma_{\mathcal{F}}^{sim} \le \gamma_{gap}^{threshold}$。证明：基于 Chebyshev 不等式的 gap 合成界；Isaac Sim 场景的随机采样确保 $\gamma_i$ 的无偏估计；真机校准通过重新对齐 $\Sigma_{he}$ 消除系统偏差。$\square$
+**命题 51（在线再分解的单调性与可审计性）**: 定义 196 的再分解受单调约束（不删接口、不增 $\delta^{int}$、不降 $\delta_{task}$）且每次版本连同抢占原因、安全态证书写入任务版本链；未入链分解不可执行。因此再分解不会比原分解放宽安全条件，且任意执行序列可追溯到具体分解版本与证据。证明：单调约束逐项比较旧新契约/证书；版本链哈希链与硬件签名由 U55 定义 182 派生，执行前校验版本存在性。$\square$
 
-**定理 25（联邦层面状态 isolability 保持）**: 若每个智能体 $i$ 的观测残差满足 U54 定义 171 的正交投影条件 $\|\mathbf P_{\mathbf b_i}(r_t)\|_{\mathcal W} \le \varepsilon_i$ 且 $\|\mathbf P_{\mathbf b_f}(r_t)\|_{\mathcal W} \ge \delta_f$（故障/干扰可分），则联邦层面的分布式 CBF $\mathcal S_{\mathcal{F}}$ 在干扰预算 $\delta_i$ 边界内保持前向不变性。证明：个体可辨识性 $\Rightarrow$ 个体鲁棒 CBF 可行性 $\Rightarrow$ 分布式 CBF 约束满足 $\dot h_{ij}\ge-\alpha(h_{ij})$ $\forall i,j$；Isaac Sim 压力测验证 $\Delta\mu^{sim}$ 的上界，确保修正后的 $\mu$ 足以维持分离性。$\square$
+**命题 52（地形证书对滑移/沉陷的保守性）**: 若真实滑移与沉陷满足 $\|i_t^{slip}\|\le\delta_{slip}(m,\kappa)+\delta_T$、$\|i_t^{sink}\|\le\delta_{sink}(m,\kappa)+\delta_T$，且证书被允许使用（$\delta_T\le\delta_T^{max}$、$\rho_m\ge\rho_{min}$），则按定义 197 收紧后的模态鲁棒 CBF 在真实地形上仍保证前向不变；若 $\delta_T$ 或滑移上界未知/超阈，证书失效并禁用该格上的对应模态，任务触发抢占而非冒险通行。证明：由扰动上界三角不等式，总和 $\|i_t^{tot}\|\le\delta_m^{tot}$ 覆盖实际干扰，鲁棒 CBF 单调于 $\delta_m^{tot}$；超阈时定义 188/197 禁止分配。$\square$
 
 ### 实验设计
 
-1. **Isaac Sim 联邦训练与真实校准**: 20 台 UniBot-V1 在 Isaac Sim 中训练协同避障策略，随后部署至真实平台。测任务成功率差距 $\Gamma_{\mathcal{F}}^{sim}$、标定 gap $\gamma_i$、证书权威动态调整次数。假设：$\Gamma_{\mathcal{F}}^{sim} < 15\%$ 时证书保持不变；超过 20% 时自动降级至影子模式，真机校准后恢复。
+1. **轮足混合模态切换安全压力测（Isaac Sim + 真机硬件在环）**：UniBot-WL 在平地/斜坡/台阶/碎石上执行 $W\leftrightarrow L$ 切换各 200 次，注入滑移/沉陷/计时偏差。测切换点 $h_e$ 裕度、可行性核 $\mathcal V_i$ 命中率、切换失败率、Zeno/抖振次数。假设：在 $\delta^{tot}$ 界内切换安全违规率 <1%，驻留与频次约束下无 Zeno；若 $\delta^{tot}$ 超界则前瞻拒绝率 >95%。
 
-2. **跨智能体标定互验一致性与共模失效**: 3–5 机编队同时观测共享 AprilTag/物体，注入共同环境偏差（光照/纹理缺失）与独立噪声。测互验通过率、相对标定误差、共模失效率（全队互验通过但绝对标定漂移）。假设：独立噪声下互验通过率 >95%、相对误差 <1mm；共同环境偏差下共模失效率 <5%（需异构传感器/算法缓解）。
+2. **地形可通行性证书与滑移/沉陷界标定**：对不同地形格（坡度 0–25°、碎石粒径、湿滑系数）用异构传感（LiDAR+视觉+轮速+IMU）测 $\rho_m$、$\delta_{slip}$、$\delta_{sink}$，与保守界对比。假设：证书界覆盖真实滑移/沉陷（保守率 >90%），地形分类/裕度查表精度 >85%，超阈格正确触发禁用。
 
-3. **可认证避障能力顺序认证效率**: 同一避障策略在仿真预训练后，真机运行 500 避障事件。测达到 $L_n\ge\theta_{obs}$ 所需事件数、与固定样本量检验的对比、Type-I 错误。假设：顺序认证少用 ≥40% 事件；Type-I ≤α。
+3. **子任务契约分解与接口裕度验证**：构造 5 类复合任务（上楼梯→碎石地→取物→返回；平行双臂搬运；回退替补），人工/自动分解各 50 次，注入接口扰动（位置偏差、载荷变化、标定漂移）。测接口邻接通过率、接口裕度 $\Gamma_{iface}$ 分布、分解误差账本与实际任务失败相关性。假设：$\epsilon_\tau\le\delta_{task}$ 的分解失败率 <2%；失败全部可归因到叶/接口/误差/抢占（覆盖完备性 ≥98%）。
 
-4. **Isaac Sim 驱动的 sim-to-real gap 监测 vs 真实证书完整性**: 构造「标定漂移/干扰变化」场景，在 Isaac Sim 中测 gap 检测灵敏度 vs 真实证书降级频率。假设：gap 检测提前 ≥10 个交互周期触发降级；真机校准后 gap 圆心收敛至 <5%。
+4. **任务-能力匹配与能量/热预算**：联邦 5–10 台不同电量、不同模态可用性、不同避障权威、不同标定质量的机器人执行异质任务；对比有/无匹配与恢复预留下成功率和违约率。假设：匹配后任务成功率提升 ≥15%，能量耗尽/过热违约 <1%；预留恢复预算覆盖 >99% 抢占停机。
 
-5. **分布式 CBF 与中心式 CBF 对比**: 3–5 机编队密集通过狭窄通道，对比分布式 ADMM CBF 与中心式 QP 的安全裕度、计算延迟、通信带宽。假设：安全裕度差异 <5%；分布式延迟 <2ms、带宽 <10kbps/邻居。
+5. **安全抢占与在线再分解时延/安全**：注入成员降级、CVE 级联撤销、地形突变、CBF 不可行，测安全中间态到达时间 $T_{abort}$、冻结—重分解—交接总时延、抢占期间不变量违规率、再分解版本链一致性。假设：$T_{abort}\le2$s、全流程 ≤5s、抢占期间安全违规 0、未持证分解执行 0 次；再分解失败时安全中止成功率 >99%。
 
-6. **联邦准入/驱逐/聚合压力测试**: 模拟 10–20 机联邦，随机注入标定失效/避障失效/互验失败/拜占庭成员。测驱逐延迟、聚合证书更新延迟、联邦分裂率、安全违规。假设：驱逐 ≤3 秒完成；聚合证书 ≤100ms 更新；无安全违规。
+6. **分解器-地形图共模失效检测**：强制规划器与地形感知共享同一上游地图/模型 v.s. 强制至少两独立地形源与分解器，注入共同偏差（地图尺度错误、纹理缺失、坡度假定偏移）。测共模误分解率、$M_{eff}^{task}$ 与 $\zeta_{task\text{-}cc}$ 校准、CertV12 拒绝率。假设：独立源下共模误分解 <2%、CertV12 正确捕获 >90%；共享时触发降级/回退 $B_0$。
 
-7. **真机-联邦差距 $\Gamma_{\mathcal{F}}$ 监测**: 同一联邦策略在仿真训练、真机部署，测任务成功率差距、标定/避障/互验指标差距。假设：$\Gamma_{\mathcal{F}}$ 能提前暴露仿真过拟合；真机联邦校准后仿真模型误差 <10%。
+7. **模态可行性核 $\mathcal V_i$ 的 sim-to-real gap**：Isaac Sim 预计算 $\mathcal V_i$ 与切换屏障，真机同场景对照，测 $\Delta\mu^{sim}$ 类比修正项与真机切换失败率，验证保守下界。假设：真机失败都落于不可行核区；$\mathcal V_i$ 被高估导致真机切换失败 <1%（需加保守系数）；gap 超阈自动扩大不可行区并降级。
 
-8. **端到端真机季度运营**: 20 台 UniBot-V1 组成 2–3 个联邦，执行协同搬运/巡检/编队任务 3 个月。产出：联邦证书版本链、标定/避障/互验证据流、驱逐/准入记录、分布式 CBF 安全日志、偏移预警触发记录、结算账本、去中心化吊销日志、Isaac Sim gap 监测报告。
+8. **任务级删失与终止记账审计**：100 任务运行，统计成功/失败/抢占删失/中止；比较朴素成功率与删失校正下界 $L_n^{task,cens}$。假设：删失校正后下界覆盖真实成功率（覆盖概率 ≥95%），高删失任务类型被正确标为分解器不可信比例 ≥90%。
 
-9. **状态 isolability 几何有效性验证**: 在 Isaac Sim 中注入故障/干扰叠加场景，测正交投影分解的可分性判定准确率。假设：项目空间下干扰/故障可分判准确率 >90%；若真实硬件投影误差 >20%，则触发模型重训。
+9. **CertV12 全链与版本链压力测**：模拟 20 台轮足联邦、随机注入地形不确定超阈、上游公告级联、成员吊销、Byzantine 分解器，测 CertV12 失效/降级传播时延、任务安全模式保持、版本链完整性与不可篡改验证。假设：CertV12 失效传播 ≤3s、无任务在失效后继续推进、版本链审计通过率 100%。
 
-10. **Isaac Sim 场景库覆盖验证**: 确保 Isaac Sim 压力测场景覆盖故障/干扰的关键子空间。测 $\Delta\mu^{sim}$ 的估计误差。假设：场景覆盖率 >80% 时 $\Delta\mu^{sim}$ 误差 <10%；覆盖不足时触发场景库扩充。
+10. **端到端真机轮足任务季度运营**：6–10 台 UniBot-WL 组成 2 个联邦，执行楼梯搬运、碎石巡检、货架取放、充电返航任务 3 个月。产出：模态切换日志、地形证书快照、分解/接口/误差账本、抢占/再分解版本链、能量热预算账本、任务删失统计、CertV12 版本与降级记录、共因矩阵审计。假设：A3/A4 任务零安全违规；故障/失效全部由证书条件或抢占路径解释。
 
-### 风险登记 R556–R580（继承 U54 R531–R555，新增 R556–R580）
+### 风险登记 R581–R600（继承 U55 R531–R580，新增 R581–R600）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R531–R555 | 继承 U54（真机成本、小样本功效、幸存者偏差、哈希签名等） | — | 继承缓解并叠加联邦去中心化/持续标定/避障证据 |
-| R556 **标定发散/不收敛** | 智能体无法建立可靠感知-动作锚点 | 高 | 多模态融合（视觉+本体+力觉）+ 先验正则 + 定期主动标定动作 + 异构传感器 |
-| R557 **互验共模失效（共同环境偏差）** | 全队互验通过但绝对标定集体漂移 | **极高** | **异构传感器/标定算法/训练数据** 强制多样性准入 + 绝对标定锚点（已知世界坐标 AprilTag/测力台）+ 离线审计 |
-| R558 **避障策略在极端场景失效** | 证据充分但未覆盖长尾导致碰撞 | 高 | CBF 硬约束兜底 + 域外检测降级 + 对抗性训练 + 留出真机场景持续注入 |
-| R559 **分布式 CBF 不可行/振荡** | 编队死锁或安全违规 | 中 | 费斯可行性预检 + 松弛变量 + 优先级分层 + 中心式兜底（仅应急） |
-| R560 **联邦分裂/拜占庭攻击** | 证书聚合被操纵、驱逐失效 | 中 | 权重加权投票（标定质量/证据为权）+ 硬件身份防 Sybil + 见证节点多签 + 离线审计 |
-| R561 **硬件签名密钥泄露/管理失效** | 伪造证书/吊销/账本条目 | 中 | TPM 不可导出 + 密钥轮换 + 多方阈值签名 + 异常签名检测 |
-| R562 **账本膨胀与同步延迟** | 存储/带宽/验证成本上升 | 中 | 分层账本（热/温/冷）+ 聚合证明（Merkle/zk）+ 增量同步 + 定期归档 |
-| R563 **责任归因争议（标定 vs 避障 vs 互验）** | 结算纠纷、信任破裂 | 中 | 因果归因日志（标定更新→CBF margin→避障结果）+ 可复现种子 + 独立仲裁 |
-| R564 **仿真-真机联邦差距 $\Gamma_{\mathcal{F}}$ 大** | 仿真预审失效、真机部署风险 | 高 | 域随机化 + 真机联邦数据回灌仿真 + 定期真机对照 + 差距门控硬冻结 |
-| R565 **标定重采集模式干扰任务** | 主动找 AprilTag 降低任务效率 | 中 | 任务感知标定（在任务轨迹上顺带标定）+ 离线批量标定 + 优先级分层 |
+| R531–R580 | 继承 U55（标定共模失效、账本膨胀、拜占庭成员等） | — | 继承缓解并叠加轮足模态/任务契约门控 |
+| R581 **模态切换可行性核 $\mathcal V_i$ 高估** | 切换瞬间滑移/失稳、证书误放行 | **极高** | 硬件在环切换压力测 + 保守 $\Delta\mu^{sim}$ 修正系数 + 驻留时间/频次限 + 失败即停稳 $S$ |
+| R582 **地形-滑移/沉陷界失配** | 轮式打滑越界、足式沉陷、误判可通行 | 高 | 异构地形传感 + 保守 $\delta_{slip},\delta_{sink},\delta_T$ + 超阈禁用该模态 + 定期真机标定 |
+| R583 **分解器-地形图共模误分解** | 每个子任务持证但整体失败 | **极高** | 强制异构地形源/分解器/执行器；$M_{eff}^{task}$ 与 $\zeta_{task\text{-}cc}$ 硬门控；回退 $B_0$；离线三方审计 |
+| R584 **接口契约歧义/漏项** | 子任务拼接处越出安全域 | 高 | 形式化契约模板 + 接口裕度 $\Gamma_{iface}$ 上界 + 接口邻接证明 + 反例账本 |
+| R585 **分解误差预算被低估** | 抽象误差累积突破 $\delta_{task}$ | 中高 | 误差分项账本 + 离线/真机标定 + 保守 $\epsilon_{abs}$ + 超阈细化分解 |
+| R586 **并行子任务相互干扰** | 共享工作空间碰撞/载荷耦合 | 高 | 非干扰界 $\delta^{couple}$ + 联合 CBF + 冲突检测 + 时空所有权互斥 |
+| R587 **任务-能力/能量错配** | 电量不足/热降额/模态不支持导致中途失败 | 中高 | 匹配谓词 + 恢复预留 $B_{recovery}$ 不可挪用 + 低耗再分解 + 热预算门控 |
+| R588 **安全抢占本身不可达/超时** | 抢占过程进入危险态 | 高 | 抢占目标集 $\mathcal S^{abort}\subseteq Inv$ 预验 + 鲁棒 CBF 导引 + 超时即停稳 $S$ + 预留能量 |
+| R589 **在线再分解振荡/非单调** | 频繁重分解、安全条件被放宽 | 中 | 再分解单调性约束 + 版本链 + 最小驻留 + 冻结期间禁止推进 + 振荡计数触发安全中止 |
+| R590 **切换频次预算导致任务无法完成** | 过度保守、可用率下降 | 中 | 模式选择代价优化 + 任务级可达性检查 + 提前重规划 + 调整 $\nu_{max}$ 需审计 |
+| R591 **地形快照过期/冲突** | 用旧地图决策、碰撞/跌落 | 高 | 地图 TTL + 不确定度阈值 + 冲突检测触发抢占 + 局部重感知 |
+| R592 **分配/NP-hard 近似质量差** | 任务分配失败或资源浪费 | 中 | 小规模精确/匈牙利 + 大规模贪心+局部搜索 + 失败回退人工/分批 |
+| R593 **分解树/契约被恶意篡改** | 伪造证书、跳过接口检查 | 中 | 任务版本链哈希 + 硬件签名 + 分解器 attest + 禁止未入链分解 |
+| R594 **多机器人共享规划器单点** | 一次上游故障全队误分解 | 中高 | 异构分解器强制多样性 + 供应商/上游公告监控级联 + 保守回退 |
+| R595 **能量模型误差** | 实际能耗超预估、预留不足 | 中 | 在线能耗辨识 + 保守上界 + 动态重分配 + 低电量早回充 |
+| R596 **任务级删失偏差** | 中止/抢占样本被忽略，高估可靠性 | 中高 | 右删失校正 $L_n^{task,cens}$ + 删失比例阈值 + 中止原因分层审计 |
+| R597 **回退算子 $\vee$ 的备用契约未验证** | 回退路径自身不安全 | 中 | 回退分支同样需叶证书 + 安全终止态交接验证 + 影子演练 |
+| R598 **CertV12 组合爆炸/性能开销** | 在线时延超预算 | 低中 | 证书缓存 + 增量校验 + 查表预计算 + 事件驱动全量校验 |
+| R599 **Isaac Sim 地形/切换场景覆盖不足** | gap 修正项失真、核高估 | 中高 | 场景库覆盖审计 + 域随机化 + 真机对照硬门控 + 覆盖不足触发扩库 |
+| R600 **多模态证书与 U55 联邦证书不一致** | 状态/版本漂移、双重放行 | 中 | 统一版本链与时间戳 + 联合一致性校验 + 任一失效即降级 |
 
-**最大风险**: **跨智能体标定互验的共模失效**——当多智能体共享传感器模型/标定算法/训练数据/环境偏差时，协同漂移、协同互验通过，形成「相互确认的虚假一致性」；联邦诚实地聚合一组「标定完美、避障证据充分、互验全绿」的智能体，却在物理现实中集体偏离真实手眼关系，导致协同避障/操作灾难性失效。此风险继承并放大了 U53「检测-策略协同分布偏移」与 U54「真机评测悖论」，且去中心化后无中心裁决者可回溯。必须用强制异构准入、绝对标定锚点、离线三方审计与Isaac Sim gap 硬门控来缓解：准入要求传感器型号/标定算法/训练数据来源至少 2 维异构；环境中部署已知世界坐标的绝对标定锚点（AprilTag 阵列/测力台/激光跟踪仪）；季度第三方离线审计随机抽取智能体做绝对标定对照；$\Gamma_{\mathcal{F}}^{sim} > \gamma_{gap}^{threshold}$ 即冻结全联邦证书、强制真机校准；保留 U54 试验台、U53 中间件、U52 $B_0$ 基线作为不可绕过的最后防线；Isaac Sim 场景库需覆盖故障/干扰叠加模型，确保 $\Delta\mu^{sim}$ 的上界可被实测数据校验。
+**最大风险**: **分解器-地形图共模误分解叠加模态切换可行性核高估**——当分解规划器与地形感知共享同一上游地图/模型/维护者时，危险地形会被系统性误判为可通行、不可行切换被误判为可行；每个子任务各自持证、接口看似闭合，整任务却在轮足切换边界或接口处集体失效，并使 U55 的「跨智能体标定互验共模失效」沿任务结构进一步放大。缓解必须同时做：强制至少两维异构（地形源、分解器、执行器/模型、标定算法）并进入 $\beta^{task}/M_{eff}^{task}$ 与 $\zeta_{task\text{-}cc}$ 硬门控；对 $\mathcal V_i$ 与 $h_e$ 做硬件在环切换压力测并以保守系数下修、设 $\Delta\mu^{sim}$ 式 gap 修正；校验 $\epsilon_\tau\le\delta_{task}$ 与接口裕度；预留不可挪用的抢占恢复能量；保留 U55 联邦互验、U54 $B_0$、U53 中间件作为不可绕过的最后防线；CertV12 任一子项失效即冻结任务到安全中间态并降级 A2。
 
-### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53 → U54 → U55
+### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53 → U54 → U55 → U56
 
 - **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
-- **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
-- **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 单一坐标系 + 共模对冲
-- **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 可审计、可许可、热力学有界的持续信任流
-- **U51→U52**: 静态降级/冻结 → 中间件强制执行的容错运行时契约 + 主动容错控制 → 从「诚实地不安全」走向「诚实地、受控地降级并重构」
-- **U52→U53**: 表格化诊断 + 手工重构 → 开放集故障检测 + 屏蔽式行为克隆 + 协同覆盖审计 → 从「可验证的运行时契约」走向「可学习但需共同举证的恢复系统」
-- **U53→U54**: 自证式协同覆盖审计 + 二元恢复 + 仿真/名义依赖 → **真机标准化试验台 + 分级跌倒分类/严重度 + 捕获点恢复 + 小样本顺序认证 + 删失校正 + 硬件锚定来源 + 留出轮换 + 主动试验** → 从「可学习但需共同举证」走向「真机上、统计有效、抗幸存者偏差的认证」
-- **U54→U55**: 中心化一次性真机认证 + 静态标定 + CBF 滤波器 + 无跨智能体互验 → **持证智能体联邦 + 持续手眼标定互验 + 可组合避障能力证书 + 分布式 CBF + 标定驱动偏移预警 + Isaac Sim gap 监测 + 状态 isolability 几何** → 从「中心化试验台认证」走向「日常交互中连续产生/验证/聚合证据的联邦智能体安全系统」；在 U54 基础上引入状态 isolability 几何与 Isaac Sim 驱动的 sim-to-real gap 边界，把证书的可信度从「一次性真机验证」提升为「持续在线验证 + 可量化的迁移边界」。
-- **跨越**: U55 不是在 U54 基础上加一层联邦，而是把「认证在哪里发生、由谁发生、用什么证据」这一元问题彻底去中心化：U54 的真机试验台是中心化的、周期性的、破坏性的；U55 让每次避障、每次物理交互、每次跨智能体观测都成为一次非破坏性的微型真机测试，证书随运行持续更新。手眼标定从「离线固定参数」变成「持续在线估计 + 跨智能体互验」的物理锚点，直接给分布偏移一个物理可解释的早期预警。避障从「最后防线 CBF」变成「可学习、可认证、可组合的核心能力」。最大风险从「真机评测悖论」升级为「**跨智能体标定互验的共模失效**」——这是 U53 协同分布偏移与 U54 幸存者偏差在去中心化联邦中的复现与放大。进一步引入 Isaac Sim 与状态 isolability 几何，将风险边界从「主观判断」降至「可量化的几何与 gap 条件」下。下一轮（U56）若灵感词给出「因果推断」「形式化验证」「数字孪生」「联邦学习」，可从标定漂移的因果归因、联邦协议的机器可验证化、跨联邦知识迁移与数字孪生预测性维护进一步封堵这一新风险。
+- **U48→U49**: 金融定价 → 实时风险状态 → 可审计决策链
+- **U49→U50**: 独立误差相加 → 共享场景图迁移上界 → 单一坐标系 + 共模对冲
+- **U50→U51**: 静态证书 → 流式声明证书 → 可审计、可许可、热力学有界的持续信任流
+- **U51→U52**: 静态降级/冻结 → 中间件强制执行的容错运行时契约 + 主动容错控制
+- **U52→U53**: 表格化诊断 + 手工重构 → 开放集故障检测 + 屏蔽式行为克隆 + 协同覆盖审计
+- **U53→U54**: 自证式协同覆盖 + 二元恢复 → 真机标准试验台 + 跌倒分级 + 顺序认证 + 删失校正 + 硬件锚定来源
+- **U54→U55**: 中心化一次性真机认证 → 持证智能体联邦 + 持续手眼标定互验 + 可认证避障 + 分布式 CBF + 标定偏移预警 + Isaac Sim gap 监测
+- **U55→U56**: 单模态安全域 + 原子任务 + 联邦级共模界 → **轮足混合模态证书（$h_m$/$h_e$/可行性核 $\mathcal V_i$/滑移-沉陷界）+ 子任务契约分解（$D_\tau$/接口裕度/误差传播）+ 任务-能力匹配与能量预算 + 安全抢占再分解版本链 + 任务层共因界 + CertV12** → 从「认证单拍交互的联邦智能体」走向「在模态图与地形图上可拼接、在任务分解接口上可组合、在抢占再分解中可审计的轮足任务安全运行时」。
+- **跨越**: U56 不是在 U55 上加一个规划层，而是把安全证书的**支撑集合**从「单拍安全域」扩展到「模态图 × 地形图 × 任务分解树 × 接口契约」：轮足模态切换使安全域不再单一，任务分解使证书必须可组合；模态可行性核与分解接口成为与传感器/标定同级的信任边界。最大风险从「跨智能体标定互验共模失效」升级为「分解器-地形图共模误分解叠加模态切换可行性核高估」，并通过异构源硬门控、硬件在环切换压力测、保守可行性核、不可挪用恢复预留与 CertV12 冻结降级来封堵。下一轮（U57）若灵感词给出「因果推断」「形式化验证」「数字孪生」「多机协同」，可从模态切换失效的因果归因、契约/分解的机器可验证化、地形-切换数字孪生预测性维护、跨机任务协同再分解进一步封堵这一风险。
 <!-- ARTIFACT:END -->
 
