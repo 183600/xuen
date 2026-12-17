@@ -13441,3 +13441,5 @@
 {"event": "verdict", "id": "20261217-032452-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-17 03:34:52"}
 {"event": "verdict", "id": "20261217-033104-r2", "round": 2, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-17 03:41:04"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-17 03:49:44"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-17 04:48:57"}
+{"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261217-010401-r1", "changed": ["idea"], "ts": "2026-12-17 04:48:57"}
