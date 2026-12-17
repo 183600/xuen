@@ -3,249 +3,224 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U54（灵感词：模块化设计 / 最优控制）
+# 想法区 · U53（灵感词：创新点 / 中间件）
 
-> 灵感驱动研究循环 · 第 1 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U53
+> 灵感驱动研究循环 · 第 1 轮（2026-12-16）· 模拟人类研究者思考过程 · 承接 U52
 >
-> **直觉驱动**：U53-DCCAR 用「开放集故障检测 + 屏蔽式行为克隆 + 协同覆盖审计」把 U52 的表格化诊断与手工重构换成了可学习组件，但它把整个恢复栈当成一个不可分的黑箱：检测器、策略、屏蔽器共享隐含假设（同一残差尺度、同一校准分布、同一场景图版本），最后只能靠**分布覆盖统计** $\Delta_{cov}$ 与 ESS 来担保「两个学习组件一起可用」。U53 自己指出的最大死穴正是——检测器与策略各自在名义集达标，却在策略诱导的偏移状态上互相喂错，形成学习栈内部的共模失效。问题的根不在「再训练一个更强的模型」，而在**架构与综合方式**：
+> **直觉驱动**：U52 用「验证—提交—回滚事务 + FDI + 虚拟传感器/执行器 + 热约束控制分配 + CBF 安全滤波」把 UniBot-V1 的静态降级升级为受控主动容错，但它自己指出的最大死穴是——**中间件自身成为新的共模单点故障**。把感知、验证、诊断、分配、fail-safe 全部汇聚到同一信任基，一旦实现缺陷、模型失配或被攻破，就可能同时穿透所有故障域。更隐蔽的是：U52 把「离线形式验证的保守机制」与「仍在线学习、尚未验证的新能力」混在同一信任等级，既没有度量「创新有多新」，也没有保证「把所有创新拿掉后仍然安全」。
 >
-> 1. **模块化设计**给出结构性修正：把恢复系统拆成带显式**假设—保证契约**的模块，接口类型化、无共享可变状态；每个模块声明「在什么假设下我保证什么」，组合是否成立必须逐条核对假设是否被环境或其它模块的保证所兑现。于是「联合能力」不再是「两个模型各自通过测试」的统计巧合，而是可组合、可替换、可运行时监测的证明义务；任一模块失配只能破坏自己的契约，边界之外被接口挡住，系统可按契约回退或重组。
-> 2. **最优控制**给出性能与安全的统一：U53 的屏蔽只是「在安全集里找离行为克隆最近的动作者」，既不最优、也不给出恢复代价保证。把恢复写成带扰动与约束的**有限时域鲁棒最优控制**，用认证值函数与**可达—避碰管**求解；屏蔽器不再做启发式投影，而是在安全动作集里做一步最优备份，并只在 Bellman 残差证书有效时授权。安全由鲁棒管与契约保证，性能由最优值函数与其下界/上界差保证；学习模块只提供候选动作与初值，无法绕过不变式。
+> 本轮三个缺口正好由两个灵感词给出修正路径：
 >
-> 两者合力把安全责任再下沉一层：U53 的证书问「检测器与策略在观测分布上是否共同达标」；U54 的证书问「一组独立契约化的模块，能否在假设被运行时兑现的前提下，在鲁棒安全管内合成一条带代价证书的最优恢复轨迹」。这把「统计上互相覆盖」升级为「契约上可组合 + 最坏情况下有管 + 最优性有界」。
+> 1. **创新点 → 把每一项能力增强做成可隔离、可度量、可撤销的「能力增量」**：U47–U52 每一项创新（迁移上界、声明链、热预算、多模态融合、阻抗锚点、主动 FTC、CBF）本质上都是相对某个安全基线的**创新点 ι**。把 ι 显式建模为 `(Δ_stmt, assumptions, domain, evidence, novelty, authority, blast_radius)`：新增能力必须是相对基线的可形式化增量；越新颖（ν 越大）越要偿还**新颖度债务**——同样的运行时权威需要更多独立证据。运行时权威沿**权威阶梯** A0→A4 逐级挣得、随时可降级/撤销，并强制**基线回退不变式**：剥离全部创新点后系统必回到离线验证过的安全基线 B₀，只损失能力、不损失安全性。这把「创新」从默认可信的代码，变成「先证明、再授权、可追责」的一等公民。
+> 2. **中间件 → 从单体中间件到「机制—策略分离」的联邦安全中间件**：机制内核 𝒦 极小（无在线学习、静态内存、可形式验证），只负责身份/能力令牌验证、权威阶梯判定、默认拒绝门控、确定性调度/截止期 watchdog 与 B₀ 回退；具体验证/诊断/分配/滤波策略放在多个**独立供应商、独立实现、独立运行时的策略模块** {ℳ_j} 中，它们只能提交候选动作与证书、无直接执行权；**联邦仲裁器**按设计多样性加权表决：同构副本之间的一致不算独立票，独立配额不足、超时或约束交集为空时直接回退 B₀。多样性成为解锁高权威的必要条件，而不是可选的加分项。
 >
-> **问题归纳**（继承 U53 定义 148–158，U52 137–147，U51 126–132 等）:
-> 1. **单体学习栈无显式接口契约**：检测器、BC 策略、屏蔽器、中间件之间共享残差尺度/校准集/坐标/场景图版本等隐含假设，谁都不为对方的保证负责。
-> 2. **统计覆盖无法给出最坏情况保证**：$\Delta_{cov}$ 与密度比 $w(X)$ 在支持集不重叠或小 ESS 时失真；策略诱导的 OOD 区域可以越过所有校准支持而不被显式拒绝。
-> 3. **屏蔽只做最近点投影而非最优恢复**：$\arg\min_{a\in\mathcal A_{safe}}\|a-\pi_{BC}\|$ 没有代价函数与值函数，无法回答「这条路代价多大、离最优差多少」，长时域恢复可能保守或次优。
-> 4. **模块故障无组合边界**：一个学习模块更新或失效后，哪些证书/配置失效、是否需要重签、依赖它的其它模块是否受污染，缺少形式化的组合与隔离规则。
-> 5. **无模块切换与驻留管理**：故障发生后应切换检测/恢复模块集合，但没有面向离散配置的切换代价、驻留时间与稳定性约束，易抖振或切入不兼容组合。
-> 6. **最优恢复未纳入热/能量/时延约束**：U53 只在屏蔽后做事后校验，没有把热预算、截止期与恢复代价一起纳入最优控制问题。
+> 两者合力封堵 U52 的三个侧翼：
+> - **单一信任基** → 机制内核极小且可形式验证，策略故障被限制在模块边界内，任何单模块/单创新失效最多移除它自己的 Δ，爆炸半径有界；
+> - **创新与基线混淆** → 新颖度债务 + 证据势能 + 权威阶梯，未证明的创新拿不到 A3/A4，且基线永远作为不可移除的兜底；
+> - **同构冗余的虚假安全感** → 独立性加权联邦表决：同厂商/同代码/同电源域的模块 β→1，有效独立票数→1，无法形成高权威共识，只能跑基线；只有真正异构才能解锁创新授权。
+>
+> 飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → 流式场景图更新 → 在线迁移上界刷新 → 声明链完整性校验 → 热力学预算分配 → **创新点注册与新颖度重估** → **证据账本更新与权威阶梯晋升/降级** → **组合兼容图联合认证** → **异构中间件联邦仲裁** → 基线回退保护 → SLAM 守版本 → **创新点契约证书 CertV9** → HRC 授权与归因结算 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；U51 流式声明证书；U52 容错安全契约中间件；**U53 把中间件从单一信任基拆成「可验证机制内核 + 可插拔创新点 + 异构联邦仲裁」，并把信任做成按新颖度折价、按证据授予、可撤销的预算**——从「诚实地、受控地降级并重构」走向「可隔离、可度量、可回滚、可追责且不依赖单点信任的创新运行时」。
+>
+> **问题归纳**（继承 U52 定义 137–147，U51 定义 126–132，U51-v2 定义 133–136 等）:
+> 1. **中间件单点故障**：U52 的 FT-SCM 汇聚感知/验证/诊断/分配/fail-safe，实现缺陷、模型失配或攻击可同时穿透全部故障域。
+> 2. **创新与基线共享信任**：离线验证的保守机制与在线学习的新能力处于同一信任等级，缺少「新颖度—证据—权威」映射，导致未证明创新被默认可信。
+> 3. **无基线回退不变式**：现有降级/冻结依赖阈值启发式，不保证「移除全部创新后仍存在已验证安全基线」，存在创新锁定（innovation lock-in）。
+> 4. **同构冗余的共模盲区**：U52 的 D_div/β 只用于冗余声明链，未覆盖中间件实现本身；同厂商/同代码副本的一致会伪装成独立验证。
+> 5. **创新组合无联合证书**：多个创新点同时激活时，域重叠与约束交互（如提速 + CBF 松绑、热预算 + 激进策略）未被认证；单点失效的爆炸半径与相互污染也无形式边界。
 >
 > **解法构想**:
-> - **I541 ContractModule 契约化恢复模块**：每个恢复模块是一个假设—保证契约对象，显式声明接口类型、前置条件、保证、能力域、代价/热预算、版本哈希；安全关键保证必须来自离线证明或带假设监测的认证过程。
-> - **I542 AssumeGuaranteeComposer 假设保证组合器**：按有向依赖图组合模块；组合合法当且仅当每个模块的假设被环境与其它模块的保证兑现，环依赖必须提供联合不变式；运行时假设监测器一旦发现越界立即摘除/降级相关模块。
-> - **I543 RobustOptimalRecoveryMPC 鲁棒最优恢复**：把故障条件下的恢复写成带扰动集 $\mathcal W$ 与安全约束的有限时域 min-max 动态规划/MPC，目标包含任务误差、恢复时间、能量、热与切换代价；不可行时回退 $B_0$。
-> - **I544 CertifiedValueFunction 认证值函数**：用模块化 critic 近似值函数，以 Bellman 残差 $\varepsilon_B$ 与区间/抽象解释给出 $V^{L}\le V^*\le V^{U}$；只有上下界间隙 $\le\delta_V$ 才允许用于授权与最优屏蔽。
-> - **I545 ReachAvoidTube 可达—避碰管**：以 HJ/SOS/多面体/区间传播计算故障与扰动下所有可达状态的鲁棒管；管保持在安全集内且到达目标集才签发恢复能力。
-> - **I546 OptimalSafetyShield 最优安全屏蔽**：$\pi^{\mathrm{opt}}_{shield}=\arg\min_{a\in\mathcal A_{safe}\cap\mathcal U_{conf}}[\ell(x,a)+\max_{w\in\mathcal W}\hat V(f(x,a,w))]$，最优性由认证值函数界支撑，安全性由管与 CBF 支撑；不可行或无值证书时切 $u_{fs}$。
-> - **I547 HierarchicalConfigScheduler 分层模块配置调度**：慢时间尺度在配置集合上最小化包含切换代价与驻留时间约束的代价，快时间尺度跑连续最优控制；共同不变集与驻留时间保证切换稳定、无抖振。
-> - **I548 CertV10ContractOptimal 契约—最优恢复证书**：$\mathrm{CertV10}=\mathrm{CertV9}\wedge$ 模块契约有效 $\wedge$ 组合有效 $\wedge$ 值函数界有效 $\wedge$ 鲁棒管有效 $\wedge$ 配置切换可回退；附带模块清单、契约假设兑现记录、配置轨迹、值函数界与鲁棒管摘要。
+> - **I531 BaselineInnovationSplit 基线—创新点分离**：安全基线 B₀ 为不含学习/未验证声明的极小安全栈；每个创新点 ι 显式携带 Δ_stmt、假设、适用域、证据账本、新颖度、权威等级与爆炸半径；强制可移除性。
+> - **I532 FederatedMiddlewareKernel 联邦机制内核**：机制内核 𝒦 只做授权、门控、调度、watchdog、账本哈希链与基线回退；策略放 {ℳ_j} 异构模块；仲裁器按独立性权重表决，分歧/无独立配额/超时 → B₀。
+> - **I533 NoveltyTrustBudget 新颖度信任预算**：τ_ι = 证据势能 / (1+λ_ν·ν_ι) × 新鲜度衰减；权威阶梯 a_ι = max{k: τ_ι ≥ η_k}；新颖度越高，达到同一权威所需证据越多。
+> - **I534 InnovationBlastRadius 创新点隔离与组合证书**：单创新失效最多移除其自身 Δ；域重叠的创新对必须持有联合证书才能同时激活，否则按兼容团（clique）取交集或降级。
+> - **I535 CertV9InnovationContract 创新点契约证书**：CertV9 = CertV8 ∧ 内核认证 ∧ 权威有效 ∧ 组合有效 ∧ 基线可回退；证书附带创新清单（激活的 ι、等级、Δ、新颖度、证据哈希、兼容团）与归因结算指纹。
 >
-> **形式化定义**（U54 定义 159–170，继承 U53 定义 148–158，U52 定义 137–147，U51 定义 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
+> **形式化定义**（U53 定义 148–157，继承 U52 定义 137–147，U51 126–132，U51-v2 133–136，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
 >
-> **定义 159（恢复模块与假设—保证契约）**: 一个恢复模块
-> $$\mathcal M_j=(\Pi^{in}_j,\Pi^{out}_j,A_j,G_j,C_j,\mathrm{cap}_j,\mathrm{cost}_j,\mathrm{ver}_j),$$
-> 其中 $\Pi^{in}_j,\Pi^{out}_j$ 为类型化输入/输出端口，$A_j$ 为对环境和相邻模块输入的假设谓词，$G_j$ 为对输出状态/动作/证书的保证谓词，$C_j\subseteq\mathcal X\times\mathcal Z$ 为认证能力域，$\mathrm{cap}_j$ 为能力描述（可处理故障类、性能、时延），$\mathrm{cost}_j$ 为资源（热/能量/算力）预算。模块满足契约当且仅当
-> $$\forall x\in C_j:\quad A_j(x,\text{邻居输出})\ \Rightarrow\ G_j(x,\Pi^{out}_j). \tag{159a}$$
-> 学习模块（检测器、BC 策略）只有在输出经最优安全屏蔽/假设监测器约束时才能作为契约模块参与组合；其「保证」不允许包含对分布外行为的无条件安全声明。
+> **定义 148（安全基线与创新点）**: 安全基线 B₀=(u_fs, 𝓤_{B₀}, 𝒦_gate, watchdog) 是不含在线学习与未验证声明的最小安全栈，满足基线不变式：x∈𝓢 ⇒ f(x,u)∈𝓢, ∀u∈𝓤_{B₀}（在最保守包络下）。创新点 ι=(id, Δ_ι, Ass_ι, Dom_ι, E_ι, ν_ι, a_ι, Carrier_ι)，其中 Δ_ι 为相对 B₀ 的可形式化能力增量（动作集扩张/约束松绑/性能提升），Ass_ι 为成立假设，Dom_ι⊆𝓢×𝓩 为认证适用域，E_ι 为证据账本，ν_ι∈[0,1] 为新颖度，a_ι 为权威等级，Carrier_ι 为承载它的策略模块集合。
 >
-> **定义 160（模块化体系结构与组合语义）**: 系统架构
-> $$\mathfrak A=(\mathcal M,\mathrm{Conn},\otimes,\mathcal C),$$
-> 其中 $\mathcal M=\{\mathcal M_j\}$ 为模块库，$\mathrm{Conn}$ 为类型化端口连接，$\otimes$ 为并行组合算子，$\mathcal C$ 为合法配置集合。模块之间除经认证的黑板/契约端口外**无共享可变状态**；任意配置 $c\in\mathcal C$ 的语义由组合算子的迹语义导出。模块具有能力描述与可替换性：若 $\mathrm{cap}(\mathcal M_j)$ 被 $\mathrm{cap}(\mathcal M_{j'})$ 覆盖且核心保证不弱，则允许在同一端口处热替换并保留版本哈希链。
+> **定义 149（新颖度度量与创新账本）**: 设先前技术/声明库为 𝓟（继承 U51 声明注册表与历史地图版本）。ν_ι = κ_class(ι) · max_{c∈𝓟}(1 − sim(Δ_ι,c)) ∈ [0,1]，其中 sim 为形式蕴含/语义图重叠度（被先前声明蕴含则 sim→1、ν→0；新机制类别 κ_class 更高）。创新账本 𝓘={(ι, owner, claim_ref, license, royalty, version)} 记录来源、声明引用与归因结算，防止自评与来源不明（新颖度需独立审计签署）。
 >
-> **定义 161（假设—保证组合与运行时假设监测）**: 对配置 $c$ 中的模块集合 $S(c)$，组合契约成立当且仅当
-> $$\mathrm{ComposeOK}(c)\iff \left(\forall j\in S(c),\ \text{假设 }A_j\text{ 被环境 }E\text{ 与 }\bigwedge_{i\in S(c)\setminus\{j\}}G_i\text{ 兑现}\right)$$
-> 且模块依赖图要么无环，要么存在经验证的联合不变式 $\mathcal I_c$ 使环上假设与保证在 $\mathcal I_c$ 内互洽。运行时对每个已声明假设配置监测器 $\mathrm{Mon}_j$；若某个 $A_j$ 被观测违反，则立即将 $\mathcal M_j$ 降到影子/摘除并触发配置重组，禁止「未兑现假设继续输出」。
+> **定义 150（证据势能与新颖度债务）**: 证据账本 E_ι=(ℓ_proof, ℓ_shadow, ℓ_field, ℓ_dis, t_last)，各分量为下置信界（离线证明义务完成率、影子运行 Clopper–Pearson 下界、现场/回放下界、独立验证多样性）。信任预算（新颖度债务）:
+> τ_ι(t) = [w_p·ℓ_proof + w_s·ℓ_shadow + w_f·ℓ_field + w_d·ℓ_dis] / (1 + λ_ν·ν_ι) · exp(−λ_fr·(t − t_last(t))) ∈ [0,1]。
+> 新颖度越高，同一证据对应的预算越低；证据陈旧按 U51 新鲜度衰减；撤销 = 清零对应证据/新鲜度。
 >
-> **定义 162（约束最优恢复问题）**: 故障对象 $o$ 下的离散时间动态
-> $$x_{t+1}=f(x_t,u_t,w_t),\quad w_t\in\mathcal W,\quad u_t\in\mathcal U_c,$$
-> 其中 $\mathcal W$ 覆盖模型误差、接触与扰动，$\mathcal U_c$ 为当前配置允许的控制集。安全集 $\mathcal S$、目标集 $\mathcal T$、时域 $H$。鲁棒最优恢复值为
-> $$V^*_o(x)=\min_{\pi}\ \max_{\{w_t\}\subset\mathcal W}\left[\ell_T(x_H)+\sum_{k=0}^{H-1}\ell(x_k,u_k)+r_{sw}(c_k,c_{k+1})\right] \tag{162a}$$
-> 约束 $x_k\in\mathcal S\ \forall k\le H$，且存在 $h\le H$ 使 $x_h\in\mathcal T$。若该鲁棒可达—避碰问题不可行或最优值超过任务预算 $\bar J$，则不允许宣称恢复能力，回退 $B_0$。
+> **定义 151（权威阶梯与基线回退不变式）**: 阶梯 𝓐={A0,A1,A2,A3,A4} 与阈值 0=η₀<η₁<…<η₄≤1：A0 禁用/隔离；A1 影子（只预测不执行）；A2 建议（基线裁决）；A3 监督（仅在 Dom_ι 内、有界监督预算内扩张动作集）；A4 认证自主（Dom_ι 内完整增量）。a_ι(t)=max{k: τ_ι(t)≥η_k}。有效增量 Δ𝓤_ι(t) 仅在 a_ι≥A3 且 x_t∈Dom_ι 时非空（A3 取有界子集 Δ𝓤_ι^{A3}⊆Δ𝓤_ι^{A4}），否则为空。运行时可达动作集:
+> 𝓤^{adm}_{U53}(t) = 𝓤_{B₀} ∪ ⋃_{ι∈𝓘, a_ι(t)≥A3, x_t∈Dom_ι, Compat} Δ𝓤_ι(t)。
+> 基线回退不变式：∀t, 𝓤_{B₀}⊆𝓤^{adm}_{U53}(t)；若所有 ι 均未达 A3 或内核失去全部策略模块，则 𝓤^{adm}_{U53}(t)=𝓤_{B₀}。权限只能由内核依据签名证据元数据计算，策略模块不得自授权。
 >
-> **定义 163（认证值函数与 Bellman 残差界）**: 设鲁棒 Bellman 算子为 $(\mathcal T V)(x)=\min_{u}\max_{w}[\ell(x,u)+V(f(x,u,w))]$。以模块化 critic 近似 $\hat V$，Bellman 残差
-> $$\varepsilon_B=\sup_{x\in C}\big|(\mathcal T\hat V)(x)-\hat V(x)\big|. \tag{163a}$$
-> 有限时域 $H$ 上有 $|V^*-\hat V|\le H\varepsilon_B$；无限折扣时域有 $\le\varepsilon_B/(1-\gamma)$。用区间/抽象解释同时给出证书界 $V^{L}\le V^*\le V^{U}$，当 $V^{U}-V^{L}\le\delta_V$ 时称值函数已认证。仅认证值函数可用于动作授权与最优屏蔽；未认证时降级到保守策略或 $B_0$。
+> **定义 152（机制—策略分离的联邦安全中间件）**: 𝓜_{II-FSM}=(𝒦, {ℳ_j}_{j=1}^M, 𝒜, ℬ, 𝓛)。机制内核 𝒦 极小白名单、无在线学习、静态内存、可形式验证（≤2k LoC），承担：身份/能力令牌验证、权威阶梯与可达动作集判定、默认拒绝门控、确定性调度与截止期看门狗、基线 B₀ 回退、账本哈希链。内核不变式：(K1) 无策略不变式——内核决策不依赖可训练权重；(K2) 单调授权——内核绝不超出预计算的 Δ𝓤_ι 证书扩张动作集，且创新动作仍需通过 B₀ 安全不变式/RCI 检查；(K3) 默认拒绝+时限——模块缺失/超时/未认证即无权限。异构策略模块 ℳ_j 独立供应商/实现/语言/运行时，承载 U52 策略与创新点，只输出候选动作与约束/证书。𝒜 为联邦仲裁器，ℬ 为基线执行器与硬件 watchdog，𝓛 为可验证哈希链账本。
 >
-> **定义 164（鲁棒可达—避碰管）**: 给定初始集 $\mathcal X_0$、扰动集 $\mathcal W$ 与政策类，定义第 $k$ 步可达集 $\mathcal R_{k+1}=\{f(x,u,w):x\in\mathcal R_k,u\in\mathcal U_c,w\in\mathcal W\}$。鲁棒可达—避碰管 $\mathcal T_H=\{\mathcal R_k\}_{k=0}^{H}$ 满足 $\mathcal R_k\subseteq\mathcal S$（$k\le H$）且存在 $h$ 使 $\mathcal R_h\subseteq\mathcal T$。管内鲁棒裕度
-> $$\gamma_{tube}=\min_{k\le H}\mathrm{dist}(\mathcal R_k,\mathcal S^c)>0. \tag{164a}$$
-> 管可由 Hamilton–Jacobi 可达性、SOS/Lyapunov、多面体/区间传播或采样—覆盖验证计算（并对计算误差加上界）。若管为空、裕度非正或扰动集假设未认证，则配置不可签发 CertV10。
+> **定义 153（独立性加权联邦表决与分歧回退）**: 模块 j 每拍返回 (𝓒_j, u_j, att_j)，继承 U52 定义 146 的共模耦合 β_jk（物理节点/代码库/供应商/电源域/验证器差异）。有效独立权重 w_j=(1/∑_k β_jk)/∑_l(1/∑_k β_lk)，独立票数 M_eff=(∑_j w_j)²/∑_j w_j²（同构副本 β→1 时 M_eff→1）。一致条件：存在独立加权配额 ∑_{j∈agree} w_j≥q_min（且 M_eff≥M_min）与非空约束交集，则取
+> u^{cons}(t) ∈ (⋂_{j∈J_ok(t)} 𝓒_j(t)) ∩ 𝓤^{adm}_{U53}(t)，
+> 选最接近请求且代价最小者。分歧/交集为空/超时（>Δ_c）→ 直接回退 u∈𝓤_{B₀} 并记账；持续分歧 > τ_dis 触发相关创新进入影子/证据重审；不以相关多数派覆盖基线。单文化中间件 M_eff≈1，永远无法解锁 A3/A4。
 >
-> **定义 165（最优安全屏蔽）**: 在继承 U53 的 CBF/共形认证动作集 $\mathcal A_{safe}(x)$ 与配置控制集 $\mathcal U_c$ 内，最优屏蔽输出
-> $$\pi_{shield}^{opt}(x,o)=\arg\min_{u\in\mathcal A_{safe}(x)\cap\mathcal U_c}\left[\ell(x,u)+\max_{w\in\mathcal W}\hat V_o(f(x,u,w))\right], \tag{165a}$$
-> 相等时以 U53 的 BC 动作作平局打破；若 $\mathcal A_{safe}(x)\cap\mathcal U_c=\varnothing$ 或命令动作的认证值函数间隙 $\le\delta_V$，则输出 $u_{fs}\in\mathcal U_{B_0}$。其安全性不依赖 $\pi_{BC}$ 的质量（由 $\mathcal A_{safe}$ 与管保证），其性能次优性由 $\varepsilon_B$ 提供界，故比 U53 的最近点屏蔽多了可量化的最优性证书。
+> **定义 154（创新点隔离、爆炸半径与组合兼容性）**: 对任意被移除子集 S⊂𝓘，隔离性要求运行时动作集精确按增量移除：
+> 𝓤^{adm}_{U53}(t; 𝓘∖S) = 𝓤_{B₀} ∪ ⋃_{ι∉S, active} Δ𝓤_ι(t)，
+> 且 ι 的失效/恶意输出不得修改其他 Δ 或内核授权。爆炸半径 BR(ι)⊆Dom_ι，移除 ι 造成的性能损失在 BR(ι) 内有界、在安全关键他者增量域上为空。组合兼容图 G_comp=(𝓘,E_comp)：(ι,κ)∈E_comp 当域重叠且增量交互；激活集 S 合法当且仅当
+> Compat(S) ⇔ ∀(ι,κ)∈E_comp∩C(S,2): JointCert(ι,κ) 有效。
+> 未认证组合必须被内核拆分为兼容团（按静态优先级/τ 排序），不允许「朴素并集」。
 >
-> **定义 166（分层模块切换与驻留时间）**: 设配置集合 $\mathcal C$ 与切换时刻序列 $\{t_k\}$。上层的配置调度器在慢时间尺度 $\Delta_{cfg}$ 上求解
-> $$c^\star=\arg\min_{\{c_k\}}\ \sum_k \bar V_{c_k}(x_{t_k})+r_{sw}(c_k,c_{k+1}), \tag{166a}$$
-> 受最小驻留时间 $t_{k+1}-t_k\ge\tau_{dwell}$、最大切换次数 $N_{sw}$、组合契约 $\mathrm{ComposeOK}(c_k)$ 与热/能量约束；下层的连续最优控制器在固定 $c_k$ 上求解定义 162。若各配置的认证管共享一个受控不变集 $\mathcal I_{common}$，且切换在 $\mathcal I_{common}$ 内的静态点或满足驻留时间，则任意切换序列保持安全；否则禁止切换并保持当前配置或回退 $B_0$。
+> **定义 155（创新点契约证书 CertV9）**:
+> CertV9(φ,t) = CertV8(φ,t) ∧ KernelAttested(𝒦,t) ∧ AuthorityValid(φ,t) ∧ CompatValid(⋅,t) ∧ BaselineFallbackOK(t)，
+> 其中 AuthorityValid 要求每个任务必需 ι 满足 a_ι(t)≥a_min(ι,task) ∧ x_t∈Dom_ι ∧ τ_ι(t)≥η_min(φ)。证书附带 innovation_manifest = {(ι, a_ι, Δ_ι, ν_ι, E_ι 哈希, 兼容团)} 与内核度量/基线哈希。过期/失效 = CertV8 过期 ∨ 内核认证失效 ∨ 必需创新权威不足 ∨ 组合无联合证书 ∨ 基线回退不变式被破坏；失效时显式降到 G2/G3（受限或仅 fail-safe）并记账。
 >
-> **定义 167（组合契约覆盖审计）**: 对配置 $c$ 与管 $\mathcal T_H$，不再仅依赖密度比覆盖，而要求**契约覆盖**：
-> $$\mathrm{CoverOK}(c)\iff \forall x\in\mathcal T_H,\ \exists j\in S(c):\ x\in C_j\wedge A_j\text{ 被兑现}\wedge \mathrm{Risk}^{UCB}_j(x)\le\alpha_{rec}(c), \tag{167a}$$
-> 且值函数认证与管裕度均通过。U53 的协同覆盖审计 $\Delta_{cov}$/ESS 保留为观测分布的辅助诊断，但**不能替代**最坏情况管与契约覆盖；当 $x\notin\cup_j C_j$ 或存在未兑现假设时，拒绝签发而不是报告一个乐观的平均风险。
+> **定义 156（在线证据更新、影子晋升与撤销）**: 证据只由 U52 MLOOP 的已确认影子运行、回放测试、故障注入、现场结果与独立审计写入（模块无写权限）。晋升 a→a+1 需 τ_ι 持续 ≥η_{a+1}+δ_hys 达窗口 W_{a+1}、无未决安全事件、独立认证数 ≥r_{a+1}；新创新必先 A1 影子 ≥T_shadow，再 A2 建议、A3 有界监督、A4 才可自主。任一安全相关分歧、反例、假设违反（U51 假设监测器）、认证失败、发现先前技术致 ν 重估、新鲜度衰减或现场失败 → 立即降 ≥1 级或撤销到 A0，并使所有引用 ι 的证书级联失效；滞回+最小驻留时间防止抖振。
 >
-> **定义 168（模块库、隔离与资源预算）**: 模块库以版本化条目存储 $(\mathcal M_j,\mathrm{ver}_j,\mathrm{hash}_j)$；任一模块失效时，配置语义精确移除其输出并转入备选配置或基线，且故障不得通过接口修改其它模块的契约与授权。模块切换的热/能量代价计入预算：
-> $$E_{budget}(H)=E_{ctrl}(H)+\sum_k E_{sw}(c_k,c_{k+1})\le \bar E, \tag{168a}$$
-> 与继承的 U51/U53 热预算一致；超出预算则禁止高耗能配置，只允许低耗/基线配置。
+> **定义 157（联邦创新账本与归因结算）**: 账本按拍记录活跃的创新清单、权威等级、模块/vendor、仲裁结果、实际动作与证据哈希；事故可追溯到活跃 ι、声明与模块版本。结算沿用 U48/U51 市场：Settlement(ι) = 声明许可基础费 + 现场证据风险调整奖励 − 新颖度风险准备金 − 事故归因责任；影子阶段只记证据成本，不得计入可部署能力收入。
 >
-> **定义 169（模块契约—最优恢复证书 CertV10）**:
-> $$\mathrm{CertV10}(\phi,t)=\mathrm{CertV9}(\phi,t)\wedge\mathrm{ContractValid}(c_t,t)\wedge\mathrm{ComposeOK}(c_t)\wedge\mathrm{ValueCertified}(o,t)\wedge\mathrm{TubeOK}(c_t,t)\wedge\mathrm{ReconfigOK}(t), \tag{169a}$$
-> 其中 $\mathrm{ContractValid}$ 要求每个活跃模块契约在其域内成立且假设已被兑现，$\mathrm{ValueCertified}$ 要求 $V^U-V^L\le\delta_V$，$\mathrm{TubeOK}$ 要求 $\gamma_{tube}>0$ 与管包含于安全/目标集，$\mathrm{ReconfigOK}$ 要求配置切换有合法驻留/回退方案。证书附 manifest：模块版本哈希、契约与假设兑现记录、配置与切换序列、值函数上下界、鲁棒管摘要、热/能量预算结算。任一条件过期/失效即降到 G2/G3 或切 $B_0$ 并记账。
+> **复杂度分析**: 内核授权与基线回退 O(1)/拍 + O(|𝓘_active|) 查表（|𝓘|≈数十）；约束交集/仲裁 O(M·|C| + M²)，M≤5 异构模块；兼容图校验 O(|𝓘|²)（≈400 边）；证据更新 O(|𝓘|)/事件；新颖度语义重估离线季度/新公开事件驱动；新增延迟 <1–2ms，内核代码量 ≤2k LoC，热成本增量 <0.2 kJ/拍，且因大多数时间只需基线或少量认证创新，平均热成本不高于 U52。
 >
-> **定义 170（最优恢复账本与归因结算）**: 账本按拍记录活跃配置、模块/版本、契约假设监测值、值函数界、管裕度、实际动作、恢复代价、切换事件与资源消耗；事故可沿「故障对象→配置→模块→假设违约→最优屏蔽动作」回溯。结算沿用 U48/U51/U53：
-> $$\mathrm{Settlement}(\iota)=\text{许可基础费}+\text{性能/恢复奖励}-\text{契约与值函数风险准备金}-\text{切换与探测成本}-\text{事故归因责任}; \tag{170a}$$
-> 未认证值函数、未兑现假设或无管支持的配置不得计入可部署能力收入。
+> **风险**: 内核规格/实现缺陷仍是单点；证据账本与新颖度评估被操纵或误判；异构模块共享规格/共同漏洞导致共因失效；保守基线导致创新冷启动与可用率下降；权威撤销级联引发机队同时降级；组合兼容图维护滞后；归因结算与责任争议；账本与清单膨胀。
 >
-> **复杂度分析**: 契约组合检查 $O(\sum_j |\mathrm{Port}_j|+|\mathcal E_{dep}|)$；运行时假设监测 $O(1)$/假设/拍；值函数离线预计算（缓存网格/模块 critic 前向）$O(|\mathcal U|\cdot|\mathcal W|\cdot H)$/状态或增量；在线最优屏蔽为 $O(|\mathcal A_{safe}|)$ 查表或小维 $O(p^3)$ QP；鲁棒管离线/事件驱动计算（HJ/SOS/区间传播），在线只查表/边界校验；分层配置调度在 $|\mathcal C|\approx$ 数十的离散集合上做短时域 DP，$O(|\mathcal C|^2 K)$；新增在线延迟 <1–2ms，平均热成本低于 U53 因最优管可减少无谓保守复检与频繁事务回滚。
->
-> **风险**: 契约假设与真实接口不一致；鲁棒扰动集 $\mathcal W$ 低估或模型失配导致管外状态；值函数近似误差/抽象解释过松使 $\delta_V$ 不可达；模块组合状态/配置空间爆炸；运行时假设监测器误报/漏报；模块热替换导致不一致状态；切换代价与驻留时间造成恢复延迟；多模块共同依赖同一隐性变量（认证/坐标/场景图）仍可共模失效；最优控制计算/热预算挤占任务；契约与值证书审计成本。
->
-> **最大风险**: **契约、模型与扰动集的元级假设错误会成为新的共模单点**——模块化组合与鲁棒最优管都建立在「接口假设已列全、动力学/接触模型正确、扰动上界保守」之上；若这些假设本身遗漏了某个跨模块共享的隐性变量（如坐标/校准/场景图偏移）或低估了扰动，所有模块会各自在契约内「正确地」履约，而组合证书与最优值函数会为错误的模型背书，且比 U53 的统计覆盖更难被机载数据反驳。
+> **最大风险**: **证据—权威评估链成为新的元级单点故障**——整套「按证据授信、按新颖度折价」的授权都依赖新颖度度量、证据审计与安全基线规格本身的正确性；若规格共因有误或审计/新颖度被系统性误判，权威阶梯会诚实地把错误创新放大到全机队，而过度保守则让诚实创新陷入「无证据→无权威→无现场证据」的死锁，促使运营方绕过安全栈。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 54. 模块化最优恢复系统 · Modular-Optimal Reconfigurable Recovery (MORR) · UniBot-V1 标准机 · CertV10 模块契约与最优恢复证书 · ContractModule 契约化恢复模块 · AssumeGuaranteeComposer 假设保证组合器 · RobustOptimalRecoveryMPC 鲁棒最优恢复 MPC · CertifiedValueFunction 认证值函数 · ReachAvoidTube 可达—避碰管 · OptimalSafetyShield 最优安全屏蔽 · HierarchicalConfigScheduler 分层模块配置调度器 · ContractCoverageAudit 契约覆盖审计
+# ARTIFACT:START
+## 53. 检测-克隆协同容错系统 · Detection-Cloning Co-Adaptive Recovery (DCCAR) · UniBot-V1 标准机 · CertV9 协同能力证书 · OpenSetFaultDetector 开放集故障检测器 · FaultObjectLedger 故障目标账本 · ShieldedBehaviorCloning 屏蔽式行为克隆 · CoAdaptationCoverageAudit 协同覆盖审计 · InteractiveRecoveryDAgger 交互式恢复 DAgger · SafetyShield 安全屏蔽
 
-**动机**: U53-DCCAR 用开放集目标检测把残差升级为时空张量、用屏蔽式行为克隆从专家恢复演示学习重构，并以协同覆盖审计把检测器与策略共同举证，把证书推进到 CertV9。但它有两个结构性缺口：
+**动机**: U52 用安全契约中间件 + 主动容错控制把 CertV8 做成「带保证等级的运行时契约」，把「诚实地不安全」改写成「诚实地、受控地降级与重构」。但 U52 的两个核心组件仍是「表格化」的：
 
-- **单体学习栈的隐含共模**：检测器 $D_\theta$、BC 策略 $\pi_{BC}$、屏蔽器与中间件之间共享大量未声明的假设（残差归一化尺度、校准分布、场景图版本、控制周期）；U53 只能用统计覆盖 $\Delta_{cov}$ 与密度比 $w(X)$ 去近似「联合可用」，一旦支持集不重叠或 ESS 小，证书就会诚实地为偏移状态背书。
-- **恢复只求安全、不求最优**：U53 的屏蔽是「在认证动作集里找离 BC 最近的动作者」，没有代价函数、值函数与恢复代价上界；对于长时域多故障恢复，它既可能保守（忽略热/能量/时延）也可能次优，且无法回答「这条恢复轨迹离最优差多少」。
+- **诊断是模板匹配**：故障库 $\mathcal F$、签名矩阵 $S$、每通道共形阈值。它只能认出见过的签名，未知故障只能整体升级，且 H1 单故障假设排除了多故障与空间局部化。
+- **重构是手工规则**：控制分配、虚拟执行器匹配、备份控制器都是工程师写死的，无法从人类专家实际恢复轨迹中学习，长尾故障覆盖差。
 
-本轮用「模块化设计」与「最优控制」完成架构层与控制层的结构性跃迁：
+本轮用「目标检测」与「行为克隆」两个跨学科概念完成结构性跃迁：
 
-- **模块化设计**把恢复栈拆成带显式**假设—保证契约**的模块：类型化端口、无共享可变状态、运行时假设监测、可组合与可热替换。组合合法与否不再靠「各自测试通过」，而是要求每个模块的假设被环境或其它模块的保证逐条兑现；任一模块越界只能破坏自己的契约，边界外由接口挡住并可回退/重组。
-- **最优控制**把恢复从启发式投影升级为带扰动与约束的**有限时域鲁棒最优控制**：用鲁棒 Bellman 方程定义最优恢复值，用认证值函数（Bellman 残差 + 上下界区间）约束授权，用**可达—避碰管**承载最坏情况安全，用最优安全屏蔽在安全动作集中做一步 Bellman 备份；再把离散模块配置选择与连续最优控制组成**分层切换最优控制**，用驻留时间与共同不变集抑制抖振。
+- **目标检测**把残差从 $m$ 个标量升维为**时空张量** $X_t$，把故障建模为带包围盒、类别、置信度、严重度的**目标** $o=(b,c,s,e)$。于是获得三件 U52 缺的能力：**空间局部化**（故障传播到哪些格子）、**多目标**（同时多个故障，突破 H1）、**开放集**（unknown 作为显式类，配共形开集漏检界）。NMS 去重、IoU 匹配、fault-mAP 评估直接迁移。
+- **行为克隆**把重构策略从手写规则升级为从专家恢复演示中学到的 $\pi_{BC}(s,o)$；但 BC 有协变量偏移与复合误差病理，必须用**安全屏蔽**（CBF + 共形动作集认证 + 交互式 DAgger）把「模仿质量」与「安全性」解耦。
 
-核心转向：**U53 的 CertV9 是「检测器与策略在观测分布上共同达标」的统计证书；U54 的 CertV10 是「一组独立契约化的模块，在假设被运行时兑现的前提下，于鲁棒安全管内合成带最优性证书的恢复轨迹」的组合证书**。安全责任从「两个学习模型是否互相覆盖」下沉为两条与学习质量解耦的锚：**契约组合不变量**与**鲁棒最优控制管/值函数界**。
+核心转向：**U52 的证书是「中间件强制执行的容错运行时契约」，U53 的证书是「检测能力、策略能力、协同覆盖三者共同举证的恢复系统证书」**。安全不再只是「验证数值是否成立」，而是「在检测器与策略都被学习、且共享分布假设的前提下，证明它们的联合失效概率有界」。
 
-**符号继承**: U53 定义 148–158（残差时空张量 $X_t$、故障对象 $o$、开放集检测器 $D_\theta$、检测能力 $(fault\text{-}mAP,R_{sw})$、专家演示 $\mathcal D_{exp}$、BC 策略 $\pi_{BC}$、认证动作集 $\mathcal A_{safe}$、协同覆盖 $\Delta_{cov}$、可恢复集 $\mathcal RCI_o$、CertV9）；U52 定义 137–147（安全契约中间件 $M_{FT}$、故障模型 $\sigma$、虚拟传感器/执行器、控制分配、CBF、$\mathcal RCI_f$、CertV8、事务、保证等级、冗余链）；U51 126–132；U50 120–125；U49 114–119；U48 114–119；U47 108–113。新增：模块契约 $(A_j,G_j,C_j)$、组合算子 $\otimes$、配置 $c\in\mathcal C$、运行时假设监测器 $\mathrm{Mon}_j$、鲁棒扰动集 $\mathcal W$、最优恢复值函数 $V^*_o$、认证值函数界 $[V^L,V^U]$、Bellman 残差 $\varepsilon_B$、可达—避碰管 $\mathcal T_H$、管裕度 $\gamma_{tube}$、最优安全屏蔽 $\pi_{shield}^{opt}$、驻留时间 $\tau_{dwell}$、共同不变集 $\mathcal I_{common}$、配置调度器、契约覆盖审计、CertV10。
+**符号继承**: U52 定义 137–147（安全契约中间件 $M_{FT}$、故障模型 $\sigma(t)$、残差总线 $r(t)$、签名矩阵 $S$、共形阈值 $\delta_i$、虚拟传感器/执行器、控制分配、CBF 安全滤波、$\mathcal RCI_f$、CertV8、保证等级、冗余链、事务、故障库）；U51 定义 126–132（流式场景图、$d_{ST}$、$R_t^{UB}$、Claim、ChainValid、$\Theta_{th}$、CertV7、在线蒸馏）；U50/U49/U48/U47 同前。新增：残差时空张量 $X_t$、故障目标 $o$、检测器 $D_\theta$、检测能力 $(fault\text{-}mAP,R_{sw})$、专家恢复演示 $\mathcal D_{exp}$、行为克隆策略 $\pi_{BC}$、屏蔽策略 $\pi_{shield}$、认证动作集 $\mathcal A_{safe}$、协同覆盖差距 $\Delta_{cov}$、密度比 $w(X)$、有效样本量 $\mathrm{ESS}$、可恢复集 $\mathcal RCI_o$、协同能力证书 CertV9。
 
-### 形式化定义（U54 定义 159–170，继承 U53 定义 148–158，U52 定义 137–147，U51 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
+### 形式化定义（U53 定义 148–158，继承 U52 定义 137–147，U51 126–132，U50 120–125，U49 114–119，U48 114–119，U47 108–113）
 
-**定义 159（恢复模块与假设—保证契约）**: 一个恢复模块
-$$\mathcal M_j=(\Pi^{in}_j,\Pi^{out}_j,A_j,G_j,C_j,\mathrm{cap}_j,\mathrm{cost}_j,\mathrm{ver}_j),$$
-其中 $\Pi^{in}_j,\Pi^{out}_j$ 为类型化输入/输出端口，$A_j$ 为对环境和相邻模块输入的假设谓词，$G_j$ 为对输出状态/动作/证书的保证谓词，$C_j\subseteq\mathcal X\times\mathcal Z$ 为认证能力域，$\mathrm{cap}_j$ 为能力描述（可处理故障类、性能、时延），$\mathrm{cost}_j$ 为资源（热/能量/算力）预算。模块满足契约当且仅当
-$$\forall x\in C_j:\quad A_j(x,\text{邻居输出})\ \Rightarrow\ G_j(x,\Pi^{out}_j). \tag{159a}$$
-学习模块（检测器、BC 策略）只有在输出经最优安全屏蔽/假设监测器约束时才能作为契约模块参与组合；其「保证」不允许包含对分布外行为的无条件安全声明。
+**定义 148（残差时空张量）**: 设 $C$ 个残差通道（$r_{mmd},r_Q,r_A,r_{th},r_{fresh},r_{chain},r_{time},r_{cbf},\dots$）、$N_{cell}$ 个地图格子、窗长 $W$，按通道共形尺度归一化后
+$$X_t\in\mathbb R^{C\times N_{cell}\times W},\qquad X_t[c,i,k]=\frac{r_c(i,t-k)}{\delta_c(t)}.$$
+$X_t$ 是故障检测的「图像」：空间维为格子，时间维为滑动窗。这替代 U52 的 $m$ 维残差向量，使空间局部化与多故障成为可表达的对象。
 
-**定义 160（模块化体系结构与组合语义）**: 系统架构
-$$\mathfrak A=(\mathcal M,\mathrm{Conn},\otimes,\mathcal C),$$
-其中 $\mathcal M=\{\mathcal M_j\}$ 为模块库，$\mathrm{Conn}$ 为类型化端口连接，$\otimes$ 为并行组合算子，$\mathcal C$ 为合法配置集合。模块之间除经认证的黑板/契约端口外**无共享可变状态**；任意配置 $c\in\mathcal C$ 的语义由组合算子的迹语义导出。模块具有能力描述与可替换性：若 $\mathrm{cap}(\mathcal M_j)$ 被 $\mathrm{cap}(\mathcal M_{j'})$ 覆盖且核心保证不弱，则允许在同一端口处热替换并保留版本哈希链。
+**定义 149（故障目标）**: 故障对象
+$$o=(b,c,s,e),\quad b=(\text{cell set or box},\ [t_1,t_2]),\ c\in\mathcal F\cup\{\text{unknown}\},\ s\in[0,1],\ e\in\mathbb R_{\ge0}^{d_e},$$
+其中 $e$ 为严重度向量（如力超限幅度、热违约量、任务损失）。$t$ 时刻检测集合 $O_t=\{o_i\}$；真值 $o^*$ 来自故障注入记录。多故障即 $|O_t|>1$，直接突破 U52 的 H1。
 
-**定义 161（假设—保证组合与运行时假设监测）**: 对配置 $c$ 中的模块集合 $S(c)$，组合契约成立当且仅当
-$$\mathrm{ComposeOK}(c)\iff \left(\forall j\in S(c),\ \text{假设 }A_j\text{ 被环境 }E\text{ 与 }\bigwedge_{i\in S(c)\setminus\{j\}}G_i\text{ 兑现}\right)$$
-且模块依赖图要么无环，要么存在经验证的联合不变式 $\mathcal I_c$ 使环上假设与保证在 $\mathcal I_c$ 内互洽。运行时对每个已声明假设配置监测器 $\mathrm{Mon}_j$；若某个 $A_j$ 被观测违反，则立即将 $\mathcal M_j$ 降到影子/摘除并触发配置重组，禁止「未兑现假设继续输出」。
+**定义 150（开放集故障检测器）**: 检测器
+$$D_\theta:X_t\mapsto\{(\hat b_i,\hat c_i,\hat s_i)\}_{i=1}^{k},$$
+分解为：① 提议头在格子×时间窗上产生候选；② 分类头在 $\mathcal F\cup\{\text{unknown}\}\cup\{\text{background}\}$ 上输出；③ 定位头精修包围盒。未知分数
+$$u(o)=-\log\sum_{f\in\mathcal F}p_\theta(f\mid o)\quad(\text{或到最近已知类原型距离}),$$
+$u(o)>\tau_{unk}$ 判为 unknown，禁止静默归为 background。
 
-**定义 162（约束最优恢复问题）**: 故障对象 $o$ 下的离散时间动态
-$$x_{t+1}=f(x_t,u_t,w_t),\quad w_t\in\mathcal W,\quad u_t\in\mathcal U_c,$$
-其中 $\mathcal W$ 覆盖模型误差、接触与扰动，$\mathcal U_c$ 为当前配置允许的控制集。安全集 $\mathcal S$、目标集 $\mathcal T$、时域 $H$。鲁棒最优恢复值为
-$$V^*_o(x)=\min_{\pi}\ \max_{\{w_t\}\subset\mathcal W}\left[\ell_T(x_H)+\sum_{k=0}^{H-1}\ell(x_k,u_k)+r_{sw}(c_k,c_{k+1})\right] \tag{162a}$$
-约束 $x_k\in\mathcal S\ \forall k\le H$，且存在 $h\le H$ 使 $x_h\in\mathcal T$。若该鲁棒可达—避碰问题不可行或最优值超过任务预算 $\bar J$，则不允许宣称恢复能力，回退 $B_0$。
+**定义 151（检测能力与共形开集保证）**: 匹配谓词
+$$\mathrm{Match}(o,o^*)=\mathbf 1[\mathrm{IoU}(b,b^*)\ge\tau_{IoU}\ \wedge\ c=c^*],\quad \mathrm{IoU}=\frac{|b\cap b^*|}{|b\cup b^*|}.$$
+fault-mAP 为按类别平均精度；**安全加权召回**
+$$R_{sw}=\frac{\sum_i w(e_i^*)\,\mathbf 1[\text{matched}_i]}{\sum_i w(e_i^*)},\qquad w\ \text{随严重度单调递增}.$$
+分裂共形校准在留出集上选阈值使
+$$\Pr(\text{漏检严重故障})\le\alpha_{rec},\qquad \Pr(\text{误报})\le\alpha_{fp},$$
+并对未知类给开集误判界 $\Pr(\text{unknown 被判 background})\le\alpha_{unk}$。
 
-**定义 163（认证值函数与 Bellman 残差界）**: 设鲁棒 Bellman 算子为 $(\mathcal T V)(x)=\min_{u}\max_{w}[\ell(x,u)+V(f(x,u,w))]$。以模块化 critic 近似 $\hat V$，Bellman 残差
-$$\varepsilon_B=\sup_{x\in C}\big|(\mathcal T\hat V)(x)-\hat V(x)\big|. \tag{163a}$$
-有限时域 $H$ 上有 $|V^*-\hat V|\le H\varepsilon_B$；无限折扣时域有 $\le\varepsilon_B/(1-\gamma)$。用区间/抽象解释同时给出证书界 $V^{L}\le V^*\le V^{U}$，当 $V^{U}-V^{L}\le\delta_V$ 时称值函数已认证。仅认证值函数可用于动作授权与最优屏蔽；未认证时降级到保守策略或 $B_0$。
+**定义 152（专家恢复演示）**: 数据集
+$$\mathcal D_{exp}=\{(s_i,o_i,a_i^{exp})\}_{i=1}^{n},$$
+来自人类操作员在故障事件中的遥操作轨迹，$o_i$ 为对应故障对象。因为条件里含 $o_i$，克隆是**故障条件**的，而非无条件模仿。
 
-**定义 164（鲁棒可达—避碰管）**: 给定初始集 $\mathcal X_0$、扰动集 $\mathcal W$ 与政策类，定义第 $k$ 步可达集
-$$\mathcal R_0=\mathcal X_0,\qquad \mathcal R_{k+1}=\{f(x,u,w):x\in\mathcal R_k,u\in\mathcal U_c,w\in\mathcal W\}.$$
-鲁棒可达—避碰管 $\mathcal T_H=\{\mathcal R_k\}_{k=0}^{H}$ 满足 $\mathcal R_k\subseteq\mathcal S$（$k\le H$）且存在 $h$ 使 $\mathcal R_h\subseteq\mathcal T$。管内鲁棒裕度
-$$\gamma_{tube}=\min_{k\le H}\mathrm{dist}(\mathcal R_k,\mathcal S^c)>0. \tag{164a}$$
-管可由 Hamilton–Jacobi 可达性、SOS/Lyapunov、多面体/区间传播或采样—覆盖验证计算（并对计算误差加上界）。若管为空、裕度非正或扰动集假设未认证，则配置不可签发 CertV10。
+**定义 153（故障条件行为克隆与复合误差界）**: 行为克隆最小化
+$$\pi_{BC}=\arg\min_\pi\ \mathbb E_{(s,o,a^{exp})\sim\mathcal D_{exp}}\big[L(\pi(s,o),a^{exp})\big].$$
+记监督损失 $\varepsilon$，则经典 BC 界给出
+$$J(\pi_{BC})\le J(\pi^*)+C\,T^2\varepsilon,$$
+且协变量偏移使 $\mathrm{TV}(d_t^{\pi_{BC}},d_t^{\pi^*})\le 2\varepsilon t$。二次项正是故障恢复（长 horizon）不可直接部署 BC 的原因。
 
-**定义 165（最优安全屏蔽）**: 在继承 U53 的 CBF/共形认证动作集 $\mathcal A_{safe}(x)$ 与配置控制集 $\mathcal U_c$ 内，最优屏蔽输出
-$$\pi_{shield}^{opt}(x,o)=\arg\min_{u\in\mathcal A_{safe}(x)\cap\mathcal U_c}\left[\ell(x,u)+\max_{w\in\mathcal W}\hat V_o(f(x,u,w))\right], \tag{165a}$$
-相等时以 U53 的 BC 动作作平局打破；若 $\mathcal A_{safe}(x)\cap\mathcal U_c=\varnothing$ 或命令动作的认证值函数间隙 $\le\delta_V$ 不满足，则输出 $u_{fs}\in\mathcal U_{B_0}$。其安全性不依赖 $\pi_{BC}$ 的质量（由 $\mathcal A_{safe}$ 与管保证），其性能次优性由 $\varepsilon_B$ 提供界，故比 U53 的最近点屏蔽多了可量化的最优性证书。
+**定义 154（屏蔽式行为克隆）**: 认证动作集
+$$\mathcal A_{safe}(s)=\{a:\ \text{CBF 条件(定义 142) 成立}\ \wedge\ a\in\mathcal C_{conf}(s)\},$$
+其中 $\mathcal C_{conf}(s)$ 为共形动作集（对专家动作残差校准）。屏蔽策略
+$$\pi_{shield}(s,o)=\arg\min_{a\in\mathcal A_{safe}(s)}\|a-\pi_{BC}(s,o)\|_2^2;\qquad \mathcal A_{safe}=\varnothing\Rightarrow u_{fs}.$$
+**安全性不依赖模仿质量**：只要 $x_0\in\mathcal S$、专家演示留在 $\mathcal S$ 内、屏蔽每拍可行，则 $\pi_{shield}$ 对任意 BC 误差仍保持前向不变 $x_t\in\mathcal S$。
 
-**定义 166（分层模块切换与驻留时间）**: 设配置集合 $\mathcal C$ 与切换时刻序列 $\{t_k\}$。上层的配置调度器在慢时间尺度 $\Delta_{cfg}$ 上求解
-$$c^\star=\arg\min_{\{c_k\}}\ \sum_k \bar V_{c_k}(x_{t_k})+r_{sw}(c_k,c_{k+1}), \tag{166a}$$
-受最小驻留时间 $t_{k+1}-t_k\ge\tau_{dwell}$、最大切换次数 $N_{sw}$、组合契约 $\mathrm{ComposeOK}(c_k)$ 与热/能量约束；下层的连续最优控制器在固定 $c_k$ 上求解定义 162。若各配置的认证管共享一个受控不变集 $\mathcal I_{common}$，且切换在 $\mathcal I_{common}$ 内的静态点或满足驻留时间，则任意切换序列保持安全；否则禁止切换并保持当前配置或回退 $B_0$。
+**定义 155（交互式恢复 DAgger）**: 迭代 $\pi_k$，在影子运行中 rollout，对访问状态查询专家标签并聚合
+$$\mathcal D_{k+1}=\mathcal D_k\cup\{(s,o,a^{exp}):\ s\sim d_{\pi_k}\},$$
+再训练 $\pi_{k+1}$。若监督学习器 regret $\le\varepsilon_{reg}$，则在每个访问状态 $(H,\epsilon)$-可恢复的前提下，DAgger 恢复代价
+$$J(\pi)\le J(\pi^*)+O(T\,\varepsilon_{reg}),$$
+即从 BC 的二次 $T^2\varepsilon$ 降为线性 $T\varepsilon_{reg}$。
 
-**定义 167（组合契约覆盖审计）**: 对配置 $c$ 与管 $\mathcal T_H$，不再仅依赖密度比覆盖，而要求**契约覆盖**：
-$$\mathrm{CoverOK}(c)\iff \forall x\in\mathcal T_H,\ \exists j\in S(c):\ x\in C_j\wedge A_j\text{ 被兑现}\wedge \mathrm{Risk}^{UCB}_j(x)\le\alpha_{rec}(c), \tag{167a}$$
-且值函数认证与管裕度均通过。U53 的协同覆盖审计 $\Delta_{cov}$/ESS 保留为观测分布的辅助诊断，但**不能替代**最坏情况管与契约覆盖；当 $x\notin\cup_j C_j$ 或存在未兑现假设时，拒绝签发而不是报告一个乐观的平均风险。
+**定义 156（协同覆盖差距）**: 令 $d_\pi$ 为策略诱导的状态-残差分布，$d_{cal}$ 为检测器校准分布，
+$$R_{det}(d)=\mathbb E_{X\sim d}[\ell_{det}(X)],\qquad \Delta_{cov}=R_{det}(d_\pi)-R_{det}(d_{cal}).$$
+用密度比 $w(X)=d_\pi(X)/d_{cal}(X)$（分类器双样本或核估计）作重要性加权估计
+$$\widehat{\Delta}_{cov}=\frac{1}{n}\sum_{j}w(X_j)\,\ell_{det}(X_j)-R_{det}(d_{cal}),$$
+并报告有效样本量 $\mathrm{ESS}=(\sum w)^2/\sum w^2$。CertV9 要求 $\Delta_{cov}\le\delta_{cov}$ 且 $\mathrm{ESS}\ge n_{min}$。
 
-**定义 168（模块库、隔离与资源预算）**: 模块库以版本化条目存储 $(\mathcal M_j,\mathrm{ver}_j,\mathrm{hash}_j)$；任一模块失效时，配置语义精确移除其输出并转入备选配置或基线，且故障不得通过接口修改其它模块的契约与授权。模块切换的热/能量代价计入预算：
-$$E_{budget}(H)=E_{ctrl}(H)+\sum_k E_{sw}(c_k,c_{k+1})\le \bar E, \tag{168a}$$
-与继承的 U51/U53 热预算一致；超出预算则禁止高耗能配置，只允许低耗/基线配置。
+**定义 157（故障可恢复性）**: 故障 $o$ 下状态 $x$ 是 $(H,\epsilon)$-可恢复的，若存在 $\pi\in\Pi_{class}$ 与 $h\le H$ 使 $\pi_{shield}$ 作用 $h$ 步后 $x\in\mathcal S_\epsilon$（带裕度安全集）。可恢复集
+$$\mathcal RCI_o=\{x:\ (H,\epsilon)\text{-recoverable under }o\},$$
+是定义 142 单故障 $\mathcal RCI_f$ 的多故障扩展。
 
-**定义 169（模块契约—最优恢复证书 CertV10）**:
-$$\mathrm{CertV10}(\phi,t)=\mathrm{CertV9}(\phi,t)\wedge\mathrm{ContractValid}(c_t,t)\wedge\mathrm{ComposeOK}(c_t)\wedge\mathrm{ValueCertified}(o,t)\wedge\mathrm{TubeOK}(c_t,t)\wedge\mathrm{ReconfigOK}(t), \tag{169a}$$
-其中 $\mathrm{ContractValid}$ 要求每个活跃模块契约在其域内成立且假设已被兑现，$\mathrm{ValueCertified}$ 要求 $V^U-V^L\le\delta_V$，$\mathrm{TubeOK}$ 要求 $\gamma_{tube}>0$ 与管包含于安全/目标集，$\mathrm{ReconfigOK}$ 要求配置切换有合法驻留/回退方案。证书附 manifest：模块版本哈希、契约与假设兑现记录、配置与切换序列、值函数上下界、鲁棒管摘要、热/能量预算结算。任一条件过期/失效即降到 G2/G3 或切 $B_0$ 并记账。
+**定义 158（检测-克隆协同证书 CertV9）**:
+$$\mathrm{CertV9}(\phi,t)=\mathrm{CertV8}(\phi,t)\wedge\mathrm{DetectorCompetent}(t)\wedge\mathrm{PolicyCompetent}(t)\wedge\Delta_{cov}(t)\le\delta_{cov}\wedge\mathrm{Recoverable}(\phi,\hat O_t),$$
+其中
+$$\mathrm{DetectorCompetent}:=\big(fault\text{-}mAP\ge\theta_{map}\big)\wedge\big(\Pr(\text{漏检严重故障})\le\alpha_{rec}\big),$$
+$$\mathrm{PolicyCompetent}:=\big(\widehat J(\pi_{BC})\le\varepsilon_{BC}\big)\wedge\big(\text{shield feasible rate}\ge\theta_{shield}\big).$$
+过期新增触发：检测能力退化 $\vee$ 策略能力退化 $\vee$ 协同覆盖超阈 $\vee$ 可恢复性失效。证书携带三元能力标签 $(g_{det},g_{pol},g_{cov})$，任一低于任务下限即降级。
 
-**定义 170（最优恢复账本与归因结算）**: 账本按拍记录活跃配置、模块/版本、契约假设监测值、值函数界、管裕度、实际动作、恢复代价、切换事件与资源消耗；事故可沿「故障对象→配置→模块→假设违约→最优屏蔽动作」回溯。结算沿用 U48/U51/U53：
-$$\mathrm{Settlement}(\iota)=\text{许可基础费}+\text{性能/恢复奖励}-\text{契约与值函数风险准备金}-\text{切换与探测成本}-\text{事故归因责任}; \tag{170a}$$
-未认证值函数、未兑现假设或无管支持的配置不得计入可部署能力收入。
-
-### 算法 U54-MORR（Modular-Optimal Reconfigurable Recovery）
+### 算法 U53-DCCAR（Detection-Cloning Co-Adaptive Recovery）
 
 ```python
-# ── 运行时：契约组合 → 分层配置调度 → 最优屏蔽/鲁棒管 → 事务提交 ──
-def U54_MORR_tick(fleet_F, Map, M_bus, M_FT, t_cycle):
-    # 0. 继承 U53：残差张量 + 开放集检测 + 故障对象账本
+# ── 运行时：残差张量 → 开放集检测 → 故障目标账本 → 屏蔽式恢复 → 事务提交 ──
+def U53_DCCAR_tick(fleet_F, Map, M_bus, M_FT, t_cycle):
+    # 0. 构建残差时空张量（定义 148）；能量越阈才触发全检测（稀疏化热成本）
     X_t = build_residual_tensor(fleet_F, Map, channels=Map.res_channels,
                                 window=Map.W, conformal_scale=Map.delta_c)
-    Z_t = build_context(fleet_F, Map, scene_graph=Map.scene_graph_version)
     M_FT.reset_tick()
-    O_t = M_FT.detect_objects(X_t, Z_t, Map)          # 继承 U53 定义 150/151
 
-    # 1. 运行时假设监测：任何模块假设被违反即摘除/降级（定义 161）
-    for j, mon in Map.assumption_monitors.items():
-        if not mon.check(O_t, X_t, Z_t, Map.xhat):
-            Map.modules.demote_or_remove(j, reason="assumption_violated")
-            Map.log_event("assumption_violation", module=j, faults=O_t)
+    # 1. 开放集故障检测 + NMS 去重（定义 150）
+    if tensor_energy(X_t) >= Map.e_det_trigger:
+        raw = M_FT.detector.forward(X_t)                       # boxes, class, score
+        objs = M_FT.detector.nms(raw, iou_thr=Map.tau_nms)     # 去重
+        O_t = [o for o in objs if o.score >= Map.tau_score]
+        # 未知类显式化，禁止静默归 background（定义 150/151）
+        for o in O_t:
+            if o.unknown_score > Map.tau_unk:
+                o.cls = "unknown"
+    else:
+        O_t = []
+    Map.fault_objects[t_cycle] = O_t
+    if any(o.cls == "unknown" for o in O_t):
+        M_FT.raise_human_oversight(reason="unknown_fault_object", objects=O_t)
 
-    # 2. 分层配置调度（定义 166；慢时间尺度/事件触发）
-    if Map.config_scheduler.due(t_cycle, O_t) or Map.config is None:
-        candidate_cfgs = Map.config_library.filter(
-            compose_ok=Map.composer.ComposeOK,
-            contract_coverage=Map.contract_audit,
-            budget_ok=Map.energy_thermal_budget,
-            dwell_ok=Map.config_scheduler.dwell_ok(t_cycle))
-        Map.config = Map.config_scheduler.select(
-            candidates=candidate_cfgs, state=Map.xhat, faults=O_t,
-            value_cache=Map.certified_value, switch_cost=Map.r_sw,
-            tau_dwell=Map.tau_dwell, horizon=Map.K_cfg)
+    # 2. 故障目标账本：匹配、漏检、多故障、严重度（定义 149/151）
+    M_FT.ledger.update(O_t, t_cycle,
+                       ground_truth=Map.injected_truth.get(t_cycle),
+                       iou_thr=Map.tau_IoU)
+    fault_mode = M_FT.mode_from_objects(O_t)   # 多故障时返回集合，取代单索引 sigma
 
-    c_t = Map.config
-    # 3. 组合契约与契约覆盖审计（定义 161/167）
-    if not M_FT.composer.ComposeOK(c_t):
-        Map.force_grade("G3", reason="composition_failed")
-        c_t = Map.fallback_config(c_t)               # 备选配置或 B0
-        Map.config = c_t
+    # 3. 健康通道集 + 虚拟传感器（继承定义 140）
+    H = M_FT.healthy_channel_set(fleet_F, Map, h_min=Map.h_min)
+    for phi in Map.deployable_cells():
+        Map.xhat[phi] = M_FT.virtual_sensor(phi, H, Map.gp_model, Map.scene_graph)
+        Map.health[phi] = M_FT.compute_health(phi, H)
 
-    # 4. 每格：认证值函数 + 最优安全屏蔽（定义 163/164/165）
+    # 4. 每格：屏蔽式行为克隆恢复 + 控制分配 + CBF（定义 154/141/142）
     requests = M_FT.collect_control_requests(fleet_F, Map, t_cycle)
     for phi, (v_des, task) in requests.items():
         o_phi = M_FT.objects_for_cell(O_t, phi)
-        cert = Map.cert_v10.get(phi)
-        grade = cert.guarantee_level if cert is not None else "G3"
-        if grade == "G3" or not Map.contract_audit.CoverOK(c_t, phi):
+        g = Map.cert_v9[phi].guarantee_level if phi in Map.cert_v9 else "G3"
+        if g == "G3":
+            Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F); continue
+        # 克隆策略给出候选恢复动作（故障条件）
+        a_bc = M_FT.policy_bc(phi, Map.xhat[phi], o_phi, task)
+        # 安全屏蔽：CBF + 共形动作集；不可行则 fail-safe
+        A_safe = M_FT.certified_action_set(phi, Map.xhat[phi], H[phi],
+                                           cbfs=Map.active_cbfs(phi),
+                                           conf_set=Map.conformal_action(phi))
+        if not A_safe.feasible:
             Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F)
-            continue
+            Map.log_event(phi, "shield_infeasible", O_t); continue
+        a_safe = M_FT.safety_shield(a_bc, A_safe,
+                                    prev_u=Map.u_prev[phi], lam_sw=Map.lam_sw)
+        Map.command[phi] = a_safe
 
-        # 候选动作集：继承 U53 CBF + 共形动作集，再与当前配置控制集求交
-        A_safe = M_FT.certified_action_set(
-            phi, Map.xhat[phi], Map.healthy_channel_set(fleet_F, Map),
-            cbfs=Map.active_cbfs(phi), conf_set=Map.conformal_action(phi))
-        A_safe = A_safe.intersect(Map.config_control_set(c_t, phi))
-        # 认证值函数必须已签发上下界（定义 163）
-        if A_safe.empty or not Map.certified_value.is_certified(phi, o_phi):
-            Map.command[phi] = M_FT.fail_safe_action(phi, fleet_F)
-            Map.log_event(phi, "optimal_shield_fallback", O_t); continue
-
-        # 最优屏蔽：在安全集内做一步 Bellman 备份（定义 165）
-        a_opt = M_FT.optimal_shield.select(
-            state=Map.xhat[phi], fault_objects=o_phi,
-            safe_actions=A_safe, value=Map.certified_value[phi, o_phi],
-            disturbance_set=Map.W_robust, stage_cost=Map.stage_cost,
-            bc_tiebreak=Map.policy_bc(phi, Map.xhat[phi], o_phi, task))
-        if not Map.certified_value.action_gap_ok(phi, o_phi, a_opt):
-            a_opt = M_FT.optimal_shield.conservative_action(
-                phi, Map.xhat[phi], A_safe)
-        Map.command[phi] = a_opt
-
-    # 5. 鲁棒管校验与事务提交/回滚（定义 164/169；继承 U53 定义 144/158）
+    # 5. 验证—提交—回滚事务（继承定义 144），并校验 CertV9 协同能力
     for phi in Map.deployable_cells():
-        tube_ok = Map.tube_verifier.check(
-            phi, c_t, Map.xhat[phi], O_t,
-            disturbance_set=Map.W_robust, margin=Map.gamma_tube)
         tx = M_FT.begin_transaction(phi, Map.command[phi], deadline=Delta_c)
-        pre_ok = (tube_ok and M_FT.verify_contract(
-            phi, Map.cert_v9.get(phi), Map.cert_v10.get(phi),
-            residuals=Map.residuals, tx=tx,
-            thermal_ok=(Map.thermal_budget(phi) >= Map.thermal_cost(phi)),
-            value_ok=Map.certified_value.is_certified(phi, O_t),
-            watchdog_ok=M_FT.watchdog_ok(phi)))
+        pre_ok = M_FT.verify_contract(
+            phi, Map.cert_v9.get(phi), residuals=Map.residuals,
+            tx=tx, thermal_ok=(Map.thermal_budget(phi) >= Map.thermal_cost(phi)),
+            watchdog_ok=M_FT.watchdog_ok(phi))
         if pre_ok:
             M_FT.commit(tx); Map.u_prev[phi] = Map.command[phi]
         else:
@@ -254,193 +229,177 @@ def U54_MORR_tick(fleet_F, Map, M_bus, M_FT, t_cycle):
 
     ExecuteCommittedActions(fleet_F, Map)
 
-    # 6. 账本：配置、契约兑现、值函数界、管裕度、切换、恢复代价
+    # 6. 账本：故障对象、匹配、检测能力、屏蔽可行率、协同覆盖、事务
     M_bus.append_ledger_entries(
-        fleet_F.export_modular_optimal_logs(
-            config=Map.config_log, modules=Map.module_manifest,
-            assumptions=Map.assumption_trace,
-            value_bounds=Map.certified_value.bounds_log,
-            tube_margins=Map.tube_verifier.margin_log,
-            switches=Map.config_scheduler.switch_log,
-            recovery_costs=Map.recovery_cost_log,
-            faults=Map.fault_objects, cert_v9=Map.cert_v9,
-            cert_v10=Map.cert_v10, energy_thermal=Map.energy_thermal_log))
+        fleet_F.export_detection_logs(
+            objects=Map.fault_objects, matches=M_FT.ledger.matches,
+            detector_metrics=M_FT.detector.running_metrics(),
+            shield_feasible_rate=M_FT.shield_rate,
+            cert_v9=Map.cert_v9, transactions=M_FT.export_transactions(),
+            thermal=Map.thermal_log, coverage=Map.cov_audit))
 
 
-# ── 学习/离线环：契约审计 → 值函数与鲁棒管 → 模块训练 → 组合覆盖 → CertV10 ──
-def U54_MORR_learning_loop(ledger, Map, M_bus, fleet_F, expert):
-    # 1. 模块库与契约审计（定义 159/160）：模块接口、假设、保证、版本
-    Map.module_library.refresh_from_ledger(ledger.export_module_events())
-    Map.composer = AssumeGuaranteeComposer(Map.module_library, Map.conn)
-    for cfg in Map.config_library:
-        if not Map.composer.ComposeOK(cfg):
-            Map.config_library.disable(cfg, reason="contract_composition")
+# ── 学习环：专家演示 → BC → 屏蔽 → DAgger → 协同覆盖审计 → CertV9 ──
+def U53_DCCAR_learning_loop(ledger, Map, M_bus, fleet_F, expert):
+    # 1. 收集专家恢复演示（故障事件回放 + 人工遥操作）
+    for ev in ledger.export_fault_events():
+        if ev.has_expert_teleop:
+            Map.D_exp.add(ev.state, ev.fault_object, ev.expert_action)
 
-    # 2. 认证值函数：鲁棒 Bellman 残差 + 区间/抽象解释上下界（定义 163）
-    Map.certified_value = CertifiedValueFunction.fit(
-        dynamics_model=Map.dynamics, disturbance_set=Map.W_robust,
-        stage_cost=Map.stage_cost, terminal_cost=Map.terminal_cost,
-        critic=Map.value_critic, horizon=Map.H_rec,
-        interval_engine=Map.interval_engine, delta_V=Map.delta_V)
-    if not Map.certified_value.value_gap_ok():
-        Map.require_recertification(reason="value_bound_gap",
-                                    gap=Map.certified_value.gap)
+    # 2. 故障条件行为克隆（定义 152/153）
+    Map.policy_bc = BehaviorClone(
+        D=Map.D_exp, loss=Map.bc_loss, l2=Map.bc_l2,
+        class_weight={"unknown": 3.0, "rare": 2.0})
 
-    # 3. 鲁棒可达—避碰管（定义 164）：HJ/SOS/区间传播 + 计算误差上界
-    for cfg in Map.config_library:
-        Map.tube[cfg.name] = ReachAvoidTube.compute(
-            cfg=cfg, initial_set=Map.X0, safe_set=Map.S,
-            target_set=Map.T, disturbance_set=Map.W_robust,
-            horizon=Map.H_rec, engine=Map.tube_engine,
-            comp_error_bound=Map.tube_err)
-        if Map.tube[cfg.name].empty or Map.tube[cfg.name].margin <= 0:
-            Map.config_library.disable(cfg.name, reason="robust_tube")
+    # 3. 共形动作集校准（定义 154）
+    Map.conformal_action = CalibrateActionConformal(
+        Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
 
-    # 4. 学习模块按接口契约训练（定义 159）：检测器/BC 仅作候选来源
+    # 4. 交互式恢复 DAgger（定义 155）：影子运行中访问状态补标
+    for k in range(Map.dagger_rounds):
+        visited = ShadowRollout(Map.policy_bc, Map.shield, Map.fault_library,
+                                n_episodes=Map.dagger_eps)
+        labels = expert.label(visited.states, visited.fault_objects)  # 人类/高保真专家
+        Map.D_exp.aggregate(visited.states, labels)
+        Map.policy_bc = BehaviorClone(D=Map.D_exp, loss=Map.bc_loss)
+        Map.conformal_action = CalibrateActionConformal(
+            Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
+
+    # 5. 检测器训练/校准（定义 150/151）：故障注入真值 + 硬负样本
     Map.detector.fit(Map.fault_injection_traces, Map.residual_tensor_bank)
     Map.detector.calibrate_conformal(alpha_rec=Map.alpha_rec,
                                      alpha_fp=Map.alpha_fp,
                                      alpha_unk=Map.alpha_unk)
-    Map.policy_bc = BehaviorClone(D=Map.D_exp, loss=Map.bc_loss)
-    Map.conformal_action = CalibrateActionConformal(
-        Map.policy_bc, Map.D_exp, alpha=Map.alpha_act)
 
-    # 5. 组合契约覆盖审计（定义 167）：最坏管 + 假设兑现 + U53 辅助诊断
-    Map.contract_audit = ContractCoverageAudit(
-        configs=Map.config_library, tubes=Map.tube,
-        contracts=Map.module_library.contracts,
-        monitors=Map.assumption_monitors,
-        value_cert=Map.certified_value,
-        distributional_audit=Map.cov_audit if hasattr(Map, "cov_audit") else None,
-        alpha_rec=Map.alpha_rec)
-    if not Map.contract_audit.passed:
-        Map.require_recertification(reason="contract_coverage_gap",
-                                    failed=Map.contract_audit.failed_configs)
+    # 6. 协同覆盖审计（定义 156）：策略诱导分布 vs 检测器校准分布
+    d_pi = Map.sample_policy_states(Map.policy_bc, Map.shield, n=Map.cov_n)
+    Map.cov_audit = CoAdaptationCoverageAudit(
+        d_pi=d_pi, d_cal=Map.detector.calib_set,
+        detector=Map.detector, delta_cov=Map.delta_cov, n_min=Map.ess_min)
+    if not Map.cov_audit.passed:
+        # 覆盖不足：禁止签发 CertV9，强制补采/重训/降级
+        Map.require_recertification(reason="coverage_gap",
+                                    gap=Map.cov_audit.delta_cov,
+                                    ess=Map.cov_audit.ess)
 
-    # 6. 分层配置调度策略更新（定义 166）：离线求解小规模切换 DP/MDP
-    Map.config_scheduler.fit(
-        value_functions=Map.certified_value, switch_cost=Map.r_sw,
-        tau_dwell=Map.tau_dwell, max_switches=Map.N_sw,
-        common_invariant=Map.I_common, energy_budget=Map.E_budget)
-
-    # 7. CertV10 重签发（定义 169）
-    Map.config_library = Map.config_library.enable_passing(Map.contract_audit,
-                                                          Map.tube,
-                                                          Map.certified_value)
+    # 7. 可恢复性验证（定义 157）：局部线性化 + Lyapunov/SOS + 影子回放
     for phi in Map.deployable_cells():
-        c_t = Map.config_for_cell(phi)
-        contract_ok = (Map.composer.ComposeOK(c_t)
-                       and Map.contract_audit.CoverOK(c_t, phi))
-        value_ok = Map.certified_value.is_certified(phi, Map.fault_objects_recent(phi))
-        tube_ok = Map.tube_verifier.ok(c_t, phi)
-        reconfig_ok = Map.config_scheduler.has_fallback(c_t, phi)
-        Map.cert_v10[phi] = M_FT.evaluate_cert_v10(
-            Map.cert_v9[phi], contract_ok, value_ok, tube_ok, reconfig_ok,
-            config=c_t, value_bounds=Map.certified_value.bounds(phi),
-            tube_margin=Map.tube[c_t].margin,
-            contracts=Map.module_library.manifest(c_t))
+        for o in Map.fault_objects_recent(phi):
+            Map.rci_status[phi] = Map.verify_recoverability(
+                phi, o, policy=Map.policy_bc, shield=Map.shield,
+                horizon=Map.H_rec, eps=Map.eps_safe)
 
-    # 8. 常规学习（继承 U53/U52）
-    Map.refit_multitask_GP(priority_weights=Map.prio, transfer_kernel=Map.d_ST)
+    # 8. CertV9 重签发（定义 158）：检测能力 + 策略能力 + 协同覆盖 + 可恢复性
+    for phi in Map.deployable_cells():
+        det_ok = (Map.detector.fault_map >= Map.theta_map
+                  and Map.detector.openset_miss <= Map.alpha_rec)
+        pol_ok = (Map.bc_val_loss <= Map.eps_BC
+                  and Map.shield_rate >= Map.theta_shield)
+        cov_ok = Map.cov_audit.passed
+        rec_ok = Map.rci_status[phi]
+        Map.cert_v9[phi] = M_FT.evaluate_cert_v9(
+            Map.cert_v8[phi], det_ok, pol_ok, cov_ok, rec_ok,
+            levels=(Map.detector.level, Map.policy_level, Map.cov_audit.level))
+
+    # 9. 常规制图/尸检/蒸馏/结算（继承 U52 MLOOP）
+    Map.refit_multitask_GP(priority_weights=Map.prio, transfer_kernel=Map.d_ST,
+                           fault_covariates=Map.fault_library.feature_bank)
     Map.update_claim_registry(ledger.new_claims())
     Map.recalibrate_conformal_thresholds(ledger.healthy_traces(), alpha=Map.alpha)
     Map.online_distill_step(ledger.t_cycle)
 
-    # 9. 发布（含模块契约清单、值函数上下界、鲁棒管、配置与切换轨迹）
-    publish(Map.vN, cert_v10=(
-        Map.cert_v9, Map.cert_v10_levels,
-        module_manifest=Map.module_library.manifest(),
-        config_trace=Map.config_log,
-        value_bounds=Map.certified_value.summary,
-        tube_summaries=Map.tube_summary,
-        contract_coverage=Map.contract_audit.summary,
-        switching=Map.config_scheduler.summary,
-        recovery_cost=Map.recovery_cost_log))
+    # 10. 发布版本（含检测器/策略/协同覆盖能力标签与故障目标账本摘要）
+    publish(Map.vN, cert_v9=(
+        Map.cert_v8, Map.cert_v9_levels,
+        detector_version=Map.detector.version,
+        policy_version=Map.policy_bc.version,
+        coverage_gap=Map.cov_audit.delta_cov, coverage_ess=Map.cov_audit.ess,
+        fault_object_ledger=Map.fault_objects_summary,
+        expert_demos=len(Map.D_exp), dagger_rounds=Map.dagger_rounds))
 ```
 
 ### 复杂度分析
 
 | 阶段 | 复杂度 | 延迟/热成本 | 备注 |
 |---|---|---|---|
-| 残差张量与开放集检测 | 继承 U53（稀疏触发） | 非触发 <0.5ms；触发 20–40ms | 只多常数级上下文/接口 |
-| 契约组合检查 | $O(\sum_j|\mathrm{Port}_j|+|\mathcal E_{dep}|)$ | <0.1ms | 配置变更/事件驱动 |
-| 运行时假设监测 | $O(1)$/假设/拍 | <0.1ms | 边界谓词与阈值查表 |
-| 最优屏蔽 Bellman 一步备份 | $O(|\mathcal A_{safe}|\cdot|\mathcal W_{sample}|)$ 或 $O(p^3)$ QP | <1ms/格 | 值函数/鲁棒模型预计算 |
-| 认证值函数推理 | $O(|\theta_V|)$/格 | ~1ms/格 | 与 U53 BC 推理同量级 |
-| 值函数残差/区间证书 | 离线/周期 | 分钟–小时级 | 区间传播/抽象解释批处理 |
-| 鲁棒可达—避碰管 | 离线/事件驱动 | 秒–分钟级（HJ/SOS/多面体） | 缓存后在线只查表/边界 |
-| 分层配置调度 | $O(|\mathcal C|^2 K)$ 短时域 DP | <1ms/事件 | $|\mathcal C|\approx$ 数十 |
-| 模块切换 | 原子切换 + 状态迁移 | <2ms；受 $\tau_{dwell}$ | 热/能量预算显式计算 |
-| CertV10 判定 | $O(1)$/格 | <0.1ms | 条件与哈希清单查表 |
+| 残差张量构建 | $O(C\cdot N_{cell}\cdot W)$/拍 | <0.5ms，~0.2 kJ/拍 | 仅滑动窗更新 |
+| 检测器前向 | $O(C\cdot N_{cell}\cdot W\cdot k)$ | 20–40ms（稀疏触发） | 轻量 1D/2D 卷积，$k\approx50$ |
+| NMS 去重 | $O(k^2)$ | <0.2ms | $k\le50$ |
+| 故障目标匹配/账本 | $O(|O_t|\cdot|O_t^*|)$ | <0.1ms | IoU + 类别 |
+| BC 策略推理 | $O(|\theta|)$ | ~1ms/格 | 与 U52 蒸馏同量级 |
+| 共形动作集 + 屏蔽 QP | $O(p^3)$ | <1ms/格 | 继承定义 142 |
+| 协同覆盖审计 | $O(n\cdot d)$ | 离线/周期 | 密度比分类器双样本 |
+| DAgger 一轮 | $O(n_{eps}\cdot T\cdot|\theta|)$ | 影子/离线 | 事件驱动 |
+| CertV9 判定 | $O(1)$/格 | <0.1ms | 能力标签查表 |
 
-**热/开销预算对比 U53**：最优屏蔽与认证值函数推理与 U53 的 BC 推理/共形屏蔽 QP 同量级；契约与假设监测为常数级边界检查；值函数证书与鲁棒管离线/事件驱动，不进入名义拍的关键路径；分层切换调度每 $\Delta_{cfg}$ 或故障事件触发。因最优管减少盲目保守复检与事务回滚，平均热成本目标为不高于 U53（名义拍 p99 ≤5ms、检测触发拍 p99 ≤40ms，平均新增热成本 ≤15%）。
+**热/开销预算对比 U52**：检测前向是新增大头，故用「张量能量越阈才触发全检测」的稀疏策略；名义模式下检测器多数拍仅跑轻量打分，平均新增热成本控制在 ~10–15%，而通过把故障局部化到少数格子，避免了对全格子做高成本锚点复检，实际总体验证热成本与 U52 持平或略降。BC 推理与屏蔽 QP 与 U52 重构开销同量级。峰值延迟目标 p99 ≤ 40ms（检测触发拍），非触发拍 p99 ≤ 5ms。
 
 ### 正确性论证
 
-**引理 21（假设—保证组合的健全性与隔離性）**: 若配置 $c$ 满足 $\mathrm{ComposeOK}(c)$、运行时每个模块的假设监测器未报警、且每个模块满足定义 159 的契约，则配置内所有模块的保证 $G_j$ 同时成立；移除任一模块 $j$ 只影响依赖其 $G_j$ 的假设，不得修改其它模块的契约或授权。证明：对 $\mathrm{ComposeOK}(c)$ 逐模块展开，$A_j$ 若由环境或其它模块的保证兑现，则由契约蕴含 $G_j$；运行时监测保证实际迹仍在 $A_j$ 域内；若某 $A_j$ 被违反，定义 161 的摘除/重组把 $j$ 从配置中移除，故其它模块的 $G_i$ 不受 $j$ 输出污染。∎
+**引理 14（屏蔽不变性与模仿质量解耦）**: 若初始 $x_0\in\mathcal S$、专家演示全部留在 $\mathcal S$ 内、且每拍 $\mathcal A_{safe}(x_t)\neq\varnothing$，则对任意（包括完全错误的）BC 输出 $\pi_{BC}$，屏蔽策略满足 $x_t\in\mathcal S,\ \forall t\ge0$。证明：$\mathcal A_{safe}$ 由定义 154 的 CBF 离散条件定义，CBF 前向不变性保证任何 $a\in\mathcal A_{safe}(x_t)$ 使 $x_{t+1}\in\mathcal S$；$\pi_{shield}$ 只从 $\mathcal A_{safe}$ 取动作，与 $\pi_{BC}$ 的取值无关；$\mathcal A_{safe}=\varnothing$ 时输出 $u_{fs}\in\mathcal U_{fs}$，由 fail-safe 设计仍留安全子集。∎
 
-**引理 22（最优安全屏蔽的安全解耦与次优界）**: 若初始状态在鲁棒管 $\mathcal T_H$ 内、每拍 $\mathcal A_{safe}(x)\cap\mathcal U_c\neq\varnothing$、认证值函数满足 $V^U-V^L\le\delta_V$ 且 Bellman 残差为 $\varepsilon_B$，则定义 165 的最优屏蔽对任意 BC 输出（包括恶意/OOD）保持 $x_t\in\mathcal S$ 且存在 $h\le H$ 到达 $\mathcal T$ 或进入 $B_0$；其有限时域代价满足
-$$J(\pi^{opt}_{shield})\le V^*_o(x_0)+2H\varepsilon_B+\delta_V.$$
-证明：安全性：$\pi^{opt}_{shield}$ 只在 $\mathcal A_{safe}$ 与管允许的 $\mathcal U_c$ 中取值，继承 U53 的 CBF 前向不变性与定义 164 的鲁棒管递归包含给出 $x_{t+1}\in\mathcal S$（或管可行时进入目标集）；不可行或无值证书时取 $u_{fs}\in\mathcal U_{B_0}$，由基线不变式保持安全。最优性：由定义 163，$|V^*-V^U|\le H\varepsilon_B$、$|V^*-V^L|\le H\varepsilon_B$；一步 Bellman 备份在每个状态选择使 $\ell+\max_w\hat V$ 最小的安全动作，与最优鲁棒策略的每步不一致误差累计至多 $2H\varepsilon_B$，再加证书间隙 $\delta_V$。该界与 $\pi_{BC}$ 的质量无关。∎
+**定理 15（DAgger 恢复代价从二次降为线性）**: 在定义 155 条件下，若监督学习器在聚合数据集上的 regret $\le\varepsilon_{reg}$，且每个访问状态 $(H,\epsilon)$-可恢复，则
+$$J(\pi_{shield})\le J(\pi^*)+O(T\,\varepsilon_{reg}).$$
+证明：DAgger 的核心结论是聚合分布 $d_{\pi_k}$ 逐步逼近专家分布，标准 no-regret 分析给出 $\sum_t\mathbb E_{s\sim d_{\pi_t}}[\ell]\le T\varepsilon_{reg}+o(T)$；屏蔽仅把动作投影到 $\mathcal A_{safe}\ni a^{exp}$（专家动作在 $\mathcal S$ 内故属于认证集），投影不增加专家代价；可恢复性保证投影后仍在 $\mathcal S$ 且不引入额外复合误差。故总代价线性于 $T$，而非定义 153 的 $T^2\varepsilon$。∎
 
-**定理 23（鲁棒管与认证最优控制的最坏情况安全与代价）**: 若扰动/模型误差 $w_t\in\mathcal W$、配置 $c$ 的鲁棒管 $\{\mathcal R_k\}$ 满足 $\mathcal R_0=\mathcal X_0$、$\mathcal R_{k+1}=\{f(x,u,w):x\in\mathcal R_k,u\in\mathcal U_c,w\in\mathcal W\}\subseteq\mathcal S$ 且 $\mathcal R_h\subseteq\mathcal T$，则任意管内初始状态与任意扰动序列下，最优屏蔽策略使系统在 $h\le H$ 内到达 $\mathcal T$ 而全程留在 $\mathcal S$；若值函数认证且最优值 $\le\bar J$，则实际恢复代价不超过 $\bar J+2H\varepsilon_B+\delta_V$。证明：由定义 164 的递归包含，采用对应鲁棒政策时 $x_k\in\mathcal R_k\subseteq\mathcal S$；$\mathcal R_h\subseteq\mathcal T$ 保证可达目标。代价由引理 22 给出，注意最坏情况值由 $\max_{w\in\mathcal W}$ 定义，故扰动取最坏时仍成立。∎
+**定理 16（协同覆盖证书的联合失效界）**: 若检测器在 $d_{cal}$ 上风险 $R_{det}(d_{cal})\le\alpha$，且协同覆盖差距估计满足 $|\widehat\Delta_{cov}-\Delta_{cov}|\le\zeta$、CertV9 要求 $\widehat\Delta_{cov}\le\delta_{cov}$，则策略诱导分布下检测风险
+$$R_{det}(d_\pi)\le\alpha+\delta_{cov}+\zeta.$$
+进一步，若策略在检测漏检状态上的越界概率为 $p_{viol}$，则联合「漏检且越界」概率上界为 $\Pr(\text{漏检})\cdot p_{viol}\le(\alpha+\delta_{cov}+\zeta)\,p_{viol}$。证明：由定义 156，$R_{det}(d_\pi)=R_{det}(d_{cal})+\Delta_{cov}$；三角不等式与估计误差界给出结论；联合事件用条件概率分解。∎
 
-**定理 24（分层切换的驻留安全与无抖振）**: 若配置集合中每个配置的认证管共享受控不变集 $\mathcal I_{common}$，切换只在 $\mathcal I_{common}$ 内的静态点发生或满足最小驻留时间 $\tau_{dwell}$、最大切换次数 $N_{sw}$，且每次切换满足 $\mathrm{ComposeOK}$ 与热/能量预算，则任意合法切换轨迹保持 $x_t\in\mathcal S$，配置切换次数有限且不产生 Zeno/抖振；若切换目标不可行，保持当前配置或回退 $B_0$ 仍保持安全。证明：共同不变集保证切换瞬间状态不越出安全集；驻留时间与最大次数排除无限快切换（Zeno）；定义 166 的调度只接受满足组合与预算的配置，故切换不破坏契约；不可行时定义 169 的 $\mathrm{ReconfigOK}$ 拒绝签发并触发回退，由基线不变式保证安全。∎
+**命题 45（多故障检测突破 H1）**: 若真值故障对象两两 IoU $<\tau_{IoU}$（稀疏可分离多故障，记为 H1'），则开放集检测器可在 NMS 后以 $|O_t^*|$ 个独立目标召回，安全加权召回 $R_{sw}\ge 1-\alpha_{rec}$；U52 的 H1 单故障签名匹配在 $|O_t^*|\ge2$ 时会漏检或误隔离。证明：NMS 保留 IoU 低于阈值的独立峰；分类/定位头对每个目标独立输出；共形校准给出漏检界。∎
 
-**命题 49（契约覆盖拒绝隐式 OOD 组合）**: 若配置 $c$ 的契约覆盖审计 $\mathrm{CoverOK}(c)$ 通过，则管 $\mathcal T_H$ 内每个状态至少被一个模块的能力域覆盖、其假设被兑现且风险上界 ≤$\alpha_{rec}$；若存在 $x\in\mathcal T_H$ 不在任何 $C_j$ 内或存在未兑现的 $A_j$，则 CertV10 拒绝签发该配置，系统回退备选配置或 $B_0$。因此不可能再出现 U53 中「检测器与策略各自在名义校准集通过、却在策略诱导 OOD 上互相喂错」却仍获签的情形。证明：$\mathrm{CoverOK}$ 按定义 167 对管内所有状态量化，不是只在观测校准分布上取平均；假设监测器与组合规则按定义 161 在执行时检查；条件失败直接触发定义 169 的过期/降级条款。∎
-
-**命题 50（模块替换的证书保持）**: 若在同一端口用模块 $\mathcal M_{j'}$ 替换 $\mathcal M_j$，且 $\mathrm{cap}(\mathcal M_{j'})$ 覆盖 $\mathrm{cap}(\mathcal M_j)$、$G_{j'}\Rightarrow G_j$、$\mathrm{ComposeOK}$ 对替换后的配置仍成立、值函数/管在新配置上重新认证，则替换后 CertV10 保持有效且账本哈希链可追溯替换前后的模块版本；否则必须降级并触发重认证。证明：组合契约与证书判定只依赖接口契约与认证产物，逐条核对定义 159–169 即得；若任一前提不满足，定义 169 的失效条款禁止沿用旧证书。∎
+**命题 46（未知故障不静默）**: 在定义 150/151 的开集校准下，未知故障被判为 background 的概率 $\le\alpha_{unk}$；一旦 $\hat c=\text{unknown}$，中间件强制升级人工/保守模式，CertV9 至少降到 G3。证明：未知分数阈值 $\tau_{unk}$ 由留出未知样本共形确定；升级路径由定义 158 的过期/降级规则与 U52 定义 147 的未知故障处理共同保证。∎
 
 ### 实验设计
 
-1. **模块契约与组合失效注入**：在 20 台 UniBot-V1 上人为违反某模块假设（如切换场景图版本、改变残差归一化尺度、注入接口延迟），对比 U53 单体栈与 U54 契约化配置。指标：假设违约检出率、隔离时间、错误传播范围（受影响模块数/格子数）、证书误签率。假设：U54 对契约内失效 100% 检出/隔离，错误不越过接口；U53 出现跨模块共模失效。
-2. **最优安全屏蔽 vs 最近点屏蔽**：同一故障注入集下对比 U53 的 $\arg\min\|a-\pi_{BC}\|$ 与 U54 的 Bellman 最优屏蔽（认证/未认证值函数两组）。指标：恢复代价 $J$、到达时间、热/能量消耗、次优间隙（对离线 oracle）、屏蔽不可行率、安全违规。假设：安全违规同为 0；U54 恢复代价降低 ≥15%，实测间隙与 $2H\varepsilon_B+\delta_V$ 界一致；未认证值时自动降级。
-3. **鲁棒管 vs 密度比覆盖审计**：构造支持集不重叠、小 ESS、策略诱导 OOD 的故障层，比较 U53 $\Delta_{cov}$/ESS 与 U54 契约覆盖 + 鲁棒管。指标：虚假签发率、正确拒签率、拒签后回退成功率。假设：U54 在无支持层 100% 拒签或在管内证明安全；虚假签发 ≤1 次/季。
-4. **分层切换与驻留时间**：注入多故障/模式变化序列，测配置切换次数、抖振、切换延迟、热/能量超预算次数、状态迁移失败率。对比无驻留/无共同不变集的朴素切换。假设：U54 无 Zeno 切换，切换延迟 <2ms，不超预算；朴素切换出现抖振或越界。
-5. **值函数证书紧度与计算开销**：在 HJ/SOS/区间传播三种引擎上测 $V^U-V^L$、Bellman 残差 $\varepsilon_B$、离线计算时间与验证覆盖。指标：认证通过率、间隙分布、在线推理延迟。假设：在 20 台机队目标故障集上认证通过率 ≥90%，在线延迟与 U53 同量级，热预算不高于 U53 +15%。
-6. **真机季度运营**：20 台 UniBot-V1、双周竞赛 6 轮/季、3 类地形 ×4 季度，完整跑通 U54 闭环。产出：CertV10 版本链（契约清单/值函数上下界/管裕度/配置切换）、模块版本账本、假设监测轨迹、最优屏蔽与恢复代价曲线、季度真机回归与归因结算报告。
+1. **开放集故障检测基准**: 在 20 台 UniBot-V1 上注入 8 类已知故障 + 5 类未入库故障 + 多故障组合（2–3 个同时）。对比 U52 签名匹配与 U53 检测器。指标：fault-mAP、安全加权召回 $R_{sw}$、开集漏检率、误报率、多故障召回、定位 IoU。假设：已知类 mAP ≥0.75，多故障召回提升 ≥2×，未知类静默漏检 ≤5%。
+2. **BC vs 屏蔽 vs DAgger 消融**: 五组——① 手写 Π（U52）；② 朴素 BC；③ BC+CBF 屏蔽；④ +共形动作集；⑤ 完整 U53（DAgger+屏蔽）。指标：任务成功率、安全违规次数、恢复代价 $J$、复合误差曲线、屏蔽不可行率。假设：朴素 BC 在长 horizon 安全违规显著；完整 U53 安全违规为 0、成功率提升 ≥30%、代价从 $O(T^2)$ 降到近 $O(T)$。
+3. **协同覆盖压力测试**: 构造检测器校准集未覆盖、但策略会被诱导进入的 OOD 故障区域；比较「分别测试通过」与「协同覆盖审计」的签发决策。指标：$\Delta_{cov}$、ESS、联合失效事件数。假设：协同审计能在联合失效前拒绝签发（漏报 ≤1 次/季），而分别测试会放过。
+4. **未知故障与在线进化**: 运行中注入 5 类未入库故障，测未知类升级延迟、人工确认率、DAgger 补标后同型检测率与误报变化。假设：未知故障 100% 不静默；补标后检测率 ≥90%，误报上升 ≤2%。
+5. **中间件开销与热预算**: 测检测触发拍与非触发拍的 p50/p99 延迟、功耗；验证稀疏触发的热成本。假设：非触发 p99 ≤5ms、触发 p99 ≤40ms、平均新增热 ≤15%、事务违约率 ≤0.1%。
+6. **真机季度运营**: 20 台 UniBot-V1、双周竞赛 6 轮/季、3 类地形 ×4 季度，完整跑通 U53 闭环。产出：CertV9 版本链（三元能力标签）、故障目标账本、检测/匹配/mAP 轨迹、专家演示集、DAgger 轮次、协同覆盖审计报告、屏蔽可行率、可恢复性验证记录。
 
-### 风险登记 R521–R545（继承 U53 R496–R520，新增 R521–R545）
+### 风险登记 R496–R520（继承 U52 R453–R495，新增 R496–R520）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R496–R520 | 继承 U53（检测漏检、BC 长尾、覆盖估计、协同盲区等） | — | 继承缓解并叠加 U54 契约/最优管层 |
-| R521 **契约假设列不全/隐性接口依赖** | 组合证明漏掉共享变量，仍可共模失效 | **极高** | 契约模板化审计 + 运行时边界监测 + 第三方接口审查 + 跨模块共享变量登记 |
-| R522 **动力学/接触模型失配** | 鲁棒管与值函数基于错误模型，安全证书失效 | 高 | 模型不确定性集在线辨识 + 多模型/集成管 + 真机残差回灌 + 保守包络 |
-| R523 **扰动集 $\mathcal W$ 低估** | 实际状态越出可达—避碰管 | 高 | 极端/对抗注入 + 覆盖验证 + 自适应膨胀 + 硬件限位/watchdog 兜底 |
-| R524 **Bellman 残差/值函数界过松** | $\delta_V$ 无法满足，长期无法签发 CertV10 | 高 | 值函数迭代加密 + 区间/抽象解释细化 + 局部/分层认证 + 降级到 G2/G3 |
-| R525 **值函数与鲁棒管计算不可扩展** | 高维状态/多故障下离线计算爆炸 | 高 | 局部线性化/Lyapunov/SOS + 子空间分解 + 模块化本地管 + 采样覆盖并显式加误差界 |
-| R526 **配置组合空间爆炸** | 调度慢、维护困难、漏掉关键配置 | 中 | 能力描述剪枝 + 组合契约前置过滤 + 层次化配置族 + 事件驱动重算 |
-| R527 **运行时假设监测误报/漏报** | 误摘除导致可用率下降；漏报破坏组合 | 高 | 监测器共形/区间阈值 + 多源交叉校验 + 影子模式预演 + 审计追溯 |
-| R528 **模块热替换状态不一致** | 切换瞬间状态/黑板书不同步 | 中 | 原子切换 + 状态迁移契约 + 版本哈希绑定 + 双缓冲/事务提交 |
-| R529 **驻留时间/切换延迟拖慢恢复** | 故障窗口内不能及时切入最佳配置 | 中 | 分级切换（快安全配置+慢最优配置）+ 预计算切换表 + 事件触发旁路带契约检查 |
-| R530 **跨模块共享隐性变量（校准/坐标/场景图）** | 契约看似独立实则共同偏移 | 高 | 把共享变量显式纳入接口断言与监测 + 版本锁定 + 独立校验通道（与呼吸风险同源） |
-| R531 **最优控制计算/热预算挤占任务** | 触发拍超时、热超限 | 中 | 离线值函数/管缓存 + 稀疏触发 + 热感知动作集 + 预算硬门控 |
-| R532 **最优目标与安全集/基线冲突** | 管可行但任务目标不可达，或无安全动作 | 中 | 显式可达性判定 + 目标集松弛 + 降额任务 + 回退 $B_0$ 并记账 |
-| R533 **学习模块版本/接口漂移** | 旧契约引用新模型，值函数未重认证 | 中 | 版本哈希绑定 + 模型更新即重校准/重认证 + 账本审计（继承 R507） |
-| R534 **模块库维护与第三方验证成本** | 组合审计与认证成本高、迭代慢 | 中 | 契约模板复用 + 组合证书缓存 + 风险分级抽检 + 增量重认证 |
-| R535 **契约/值函数/管/切换账本膨胀** | 存储与审计成本上升 | 中 | 分层记录 + 事件触发全量 + 哈希归档 + 抽样审计（继承 R513/R494） |
-| R536 **假设监测器/接口被对抗利用** | 伪造假设满足以解锁高权威配置 | 高 | 监测器独立隔离 + 不可自评 + 多源交叉 + 签名证据 + 对抗压力测试 |
-| R537 **多故障下配置切换交互复杂** | 切换序列互相干扰、恢复失败 | 中 | 集合级故障对象 + 配置兼容图 + 共同不变集约束 + 稀疏可分离假设 + 兜底 |
-| R538 **切换热/能量成本与预算耦合** | 频繁切换耗尽预算或热超限 | 中 | 切换代价入最优问题 + 预算硬约束 + 预留 fail-safe 配额 + 低耗配置优先 |
-| R539 **最优策略过拟合仿真/模型** | 真机上值函数与管偏离，性能下降 | 高 | 真机混合数据 + 域随机化 + 后验校准 + 影子回放 + 季度真机回归 |
-| R540 **CertV10 字段/契约语义被误读** | 运营方超权使用或错配等级 | 中 | 与 HRC 授权矩阵显式映射 + 字段形式化 + 季度合规复核 |
-| R541 **契约失效归因与结算争议** | 多模块责任边界不清 | 中 | 逐拍假设兑现与切换账本 + 归因规则条款化 + 多机构复核 |
-| R542 **未认证学习模块被用作 critic/模块** | 错误值函数或策略进入授权链 | 高 | 严格角色隔离：学习模块只提供候选；critic 必须通过值证书与版本审核 |
-| R543 **并行/异步组合的时序假设失效** | 截止期/同步假设被违反，组合不成立 | 高 | 时间契约显式化（WCET/截止期）+ 独立 watchdog + 异步边界缓冲 + 假设监测 |
-| R544 **人/外部主动扰动不在 $\mathcal W$ 内** | 无源/有界扰动假设被外部输入打破 | 中 | 人机交互专用扰动上界 + 接触/力感知 + 柔顺让位 + 独立硬件限力 |
-| R545 **最大风险**: **契约、模型与扰动集的元级假设错误形成新共模单点** | 跨模块隐性变量遗漏或模型/扰动低估时，各模块都在契约内正确履约，组合证书与最优值函数为错误模型背书 | **极高** | **显式共享变量与接口审计 + 模型/扰动在线证伪 + 独立硬件兜底**：把校准/坐标/场景图等共享状态纳入契约断言与监测；建立独立于控制栈的模型残差/扰动覆盖监测与硬件安全层；任何假设被证伪即级联降级到 $B_0$ |
+| R453–R495 | 继承 U52（中间件单点、误诊漏诊、RCI 难算、共模等） | — | 继承缓解并叠加 U53 检测/策略能力证书 |
+| R496 **检测器对未见故障类漏检** | 未知故障被漏，策略在错误状态恢复 | 高 | 开集未知类显式化 + 共形漏检界 + 人工升级 + 定期注入未见故障 |
+| R497 **BC 长尾协变量偏移** | 罕见故障上复合误差放大、越界 | 高 | 屏蔽解耦安全 + DAgger 补标 + 故障条件建模 + 稀有类加权 |
+| R498 **屏蔽频繁不可行导致停机** | 任务可用率下降、退化为 fail-safe | 中 | 共形动作集放宽/收紧自适应 + 备份控制器 + 可达集投影 + 降额任务 |
+| R499 **协同覆盖估计高方差/小 ESS** | $\Delta_{cov}$ 失真，错误签发或错误拒绝 | 高 | 报告 ESS 并设下限 + 分层/核密度比 + 主动补采关键区域 + 保守上置信界 |
+| R500 **检测-策略协同盲区（共模）** | 两组件共享分布假设，联合失效且各自测试通过 | **极高** | 协同覆盖审计 + 异构校准集 + 定期对抗性 OOD 注入 + 独立第三方审计 |
+| R501 **多故障组合爆炸** | 检测/恢复策略无法覆盖所有组合 | 中 | H1' 稀疏可分离假设 + 集合级鲁棒恢复 + 组合聚类 + fail-safe 兜底 |
+| R502 **故障目标标注噪声/偏差** | 检测器学到错误边界或类别 | 中 | 双人标注 + 注入真值对齐 + 共形校准 + 硬负样本挖掘 |
+| R503 **专家演示质量不一/次优** | 克隆到次优甚至不安全行为 | 高 | 屏蔽过滤不安全动作 + 专家一致性筛选 + 偏好/分级标注 + 多专家融合 |
+| R504 **DAgger 查询成本高** | 人工补标负担大、迭代慢 | 中 | 主动学习选点（不确定性+覆盖）+ 高保真仿真专家 + 批量查询 |
+| R505 **可恢复性验证不可扩展** | 高维学习系统难给严格 RCI | 高 | 局部线性化 + Lyapunov/SOS + 影子回放；未验证区域只给 G1/G3 |
+| R506 **证书能力标签被误读** | 三元标签与任务需求错配 | 中 | 与 HRC 授权矩阵显式映射 + 季度合规复核 + 标签语义形式化 |
+| R507 **检测器/策略版本漂移** | 证书引用旧能力，部署新模型未重签 | 中 | 版本哈希绑定 + 模型更新即触发重校准/重签 + 账本审计 |
+| R508 **协同审计被博弈** | 只在校准集上刷分，OOD 仍失效 | 中 | 第三方留出 OOD + 对抗注入 + 审计不可自评 + 随机化校准集 |
+| R509 **屏蔽与许可/声明冲突** | 屏蔽动作违反声明链许可 | 低 | 声明分层许可 + 屏蔽前许可检查（继承 U52 R487） |
+| R510 **检测延迟破坏实时性** | 触发拍超截止期、事务回滚 | 中 | 稀疏触发 + 固定预算 + 提前预警（低分辨率快检）+ 最坏执行时间分析 |
+| R511 **未知类阈值漂移** | 未知/已知边界随分布漂移失效 | 高 | 在线共形重校准 + 漂移检测 + 保守阈值 + 人工复核 |
+| R512 **专家在环引入延迟/不一致** | 人工升级造成停机与体验下降 | 中 | 分级升级 + 保守自动兜底 + 异步人工复核 + 升级预算 |
+| R513 **故障目标账本膨胀** | 存储与审计成本上升 | 中 | 分层记录 + 事件触发全量 + 哈希归档 + 抽样审计（继承 R494） |
+| R514 **安全屏蔽与热预算耦合** | 屏蔽 QP 在热紧张时不可行 | 中 | 热感知屏蔽 + 优先级分层 + 预留 fail-safe 热配额（继承 U51 风险） |
+| R515 **多专家冲突导致策略摇摆** | 克隆目标不一致、行为抖动 | 中 | 专家分级/置信加权 + 一致性聚类 + 驻留/平滑项 |
+| R516 **检测-策略联合过拟合仿真** | 真机 OOD 失效 | 高 | 真机混合训练 + 域随机化 + 影子运行 + 季度真机回归 |
+| R517 **协同覆盖审计计算开销** | 季度审计成本高、延迟签发 | 低 | 增量密度比 + 子采样 + 事件驱动全量 |
+| R518 **未知故障被误标为已知类** | 错误重构模板被套用 | 高 | 开集能量分数 + 距离原型 + 低置信升级 + 重构前兼容性检查 |
+| R519 **屏蔽不可行时 fail-safe 本身不安全** | 停机路径进入危险区 | 中 | 安全停机子集验证 + 独立硬件 watchdog + 制动/断电兜底 |
+| R520 **最大风险**: **检测-策略协同分布偏移盲区**（继承并升级 R500） | 检测器与克隆策略各自在名义分布达标，却在策略诱导的偏移状态上互相喂错：漏检→OOD 行动→新残差→误判背景，形成学习栈内部的共模失效；协同覆盖审计若采样不足或密度比失真，会诚实地签发一张「联合能力未真正覆盖」的证书 | **极高** | **共同举证 + 异构校准 + 主动 OOD 注入**：检测器与策略不得在同一校准集上自证；协同覆盖审计用独立留出 OOD、报告 ESS 与上置信界；部署前做对抗性检测-策略联合压力测试；任一能力标签退化即降级；保留 U52 中间件与硬线兜底作为不可绕过的最后防线 |
 
-**最大风险**: **契约、模型与扰动集的元级假设错误会成为新的共模单点**——模块化组合与鲁棒最优管都建立在「接口假设已列全、动力学/接触模型正确、扰动上界保守」之上；若某个跨模块共享的隐性变量被遗漏或扰动被低估，所有模块会各自在契约内「正确地」履约，而组合证书与最优值函数会为错误的模型背书，且比 U53 的统计覆盖更难被机载数据反驳，必须用显式共享变量登记、在线模型/扰动证伪与独立硬件安全层作为不可绕过的最后防线。
+**最大风险**: **检测-策略协同分布偏移盲区**——当检测器与行为克隆策略共享同一分布假设、又各自在名义集上通过测试时，它们的联合失效会伪装成「两个独立组件」，并在策略自己诱导的偏移状态上互相放大，因此必须用独立留出的协同覆盖审计、异构校准集与主动 OOD 注入把「联合能力」变成可举证、可拒绝签发的对象，而不是把两个单独合格的模型直接拼成一个「合格系统」。
 
-### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53 → U54
+### 风险累计 vs U47 → U48 → U49 → U50 → U51 → U52 → U53
 
 - **U47→U48**: 采样偏差 → 金融定价 → 市场对齐
 - **U48→U49**: 金融定价 → 实时风险状态（FM-SLAM-HRC） → 可审计决策链
 - **U49→U50**: 独立误差相加 → 共享场景图的迁移风险上界 → 单一坐标系 + 共模对冲
 - **U50→U51**: 静态证书 → 流式声明证书（在线上界 + 声明链 + 热力学预算） → 可审计、可许可、热力学有界的持续信任流
 - **U51→U52**: 静态降级/冻结 → 中间件强制执行的容错运行时契约 + 主动容错控制 → 从「诚实地不安全」走向「诚实地、受控地降级并重构」
-- **U52→U53**: 表格化诊断 + 手工重构 → 开放集故障检测（目标检测语言）+ 屏蔽式行为克隆（模仿学习）+ 协同覆盖审计 → 从「可验证的运行时契约」走向「可学习但需共同举证的恢复系统」
-- **U53→U54**: 单体学习栈 + 统计分布覆盖 + 最近点安全投影 → **假设—保证契约化模块 + 鲁棒最优控制（值函数界 + 可达—避碰管）+ 分层配置切换** → 从「两个学习组件在观测分布上共同达标」走向「模块契约可组合、最坏情况有管、最优性有界，且共享假设被运行时显式兑现」
-- **跨越**: U54 不是再叠一层检测器或再训练一个更强的策略，而是把 U53 恢复栈的存在前提——**隐含接口假设、统计覆盖与启发式屏蔽**——分别替换为可组合契约、鲁棒最优管与认证最优屏蔽。安全责任焦点从「学习组件联合能力是否被统计覆盖」进一步转移到「契约与模型假设是否完整且被兑现」。最大风险也从「检测—策略协同分布偏移盲区」升级为「契约/模型/扰动假设的元级共模错误」——U53 的共模风险在架构与最优控制层的对应物，且更隐蔽、更必须由独立硬件与独立模型证伪兜底。下一轮（U55）若灵感词给出「形式化验证」「分布式共识」「能量/热管理」或「因果推断」，可从自动契约合成/证伪、跨节点配置一致性、物理能量不变量与因果模型校准进一步封堵这一元级假设风险。
+- **U52→U53**: 表格化诊断 + 手工重构 → **开放集故障检测（目标检测语言）+ 屏蔽式行为克隆（模仿学习）+ 协同覆盖审计** → 从「可验证的运行时契约」走向「可学习但需共同举证的恢复系统」
+- **跨越**: U53 不是再换一层验证，而是把 U52 中两个「表格化」假设同时替换为学习组件，并把它们共享分布假设的风险显式化为**协同覆盖证书**：检测回答「故障是什么、在哪里」，克隆回答「专家会怎么救」，屏蔽回答「允许不允许」。安全责任的焦点从「中间件实现是否可信」进一步转移到「学习组件的联合能力是否被共同举证」。最大风险也从「中间件信任集中化」升级为「检测-策略协同分布偏移盲区」——这是 U52 共模失效在学习栈内部的复现，且因伪装成两个独立组件而更隐蔽。下一轮（U54）若灵感词给出「因果推断」「对抗鲁棒」「联邦学习」，可从因果故障归因、对抗性 OOD 压力测试与跨机队协同校准进一步封堵这一新风险。
+MARKER123
 <!-- ARTIFACT:END -->
