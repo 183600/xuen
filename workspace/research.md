@@ -1,267 +1,271 @@
 <!-- IDEA:START -->
-# 想法区 · U60（灵感词：情感计算 / 可用性评估 / 联邦学习）
+# 想法区 · U61（灵感词：大语言模型 / 知识图谱 / 真机评测）
 
-> 灵感驱动研究循环 · 本轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U59 · 赛事锚定：UniBot-V1 世界挑战赛（宇树科技，任务集 DAPTO 2）
+> 灵感驱动研究循环 · 本轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U60 · 赛事锚定：UniBot-V1 世界挑战赛（宇树科技，任务集 DAPTO 2）
 
 ## 先核查，后推进（本轮检索 2026-12-17；完整证据表见产物区 §0）
 
-- **榜单复核**：leaderboard/runs 直抓本轮是**纯加载动画壳**（7.3KB、空 title、无「Coming Soon」文案——比上轮更空），无任何静态数据。**维持 U59 的 8 行快照**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2% / 33.8；失败集步骤分 s_f≈13.2–13.4），待登录复核。
-- **接口复核**：unibot_submission README raw 再抓与 U58/U59 一致（metadata/get_action/reset、obs_delta_indices 双重语义、image_resize、language 单 str、token 双重校验：handshake + 每步 meta.token），无变化。
-- **数据集复核（本轮实质新证据）**：collection 页面本轮**直抓成功**（334KB 静态渲染），标题「UniBot-V1 Challenge Dataset」，**32 个 G1_Dex1_* 任务数据集全名逐一确认**；但数据集**本体 lastModified = 2026-10-14**，晚于 U59 记录的 collection 更新（09-11）——本体有过一次更新，内容变更未知；行数口径抽查：HangCup 194,564 / ColorArrangement 625,771 / PlugCharger 463,451 rows（帧级，无法直接换算 episode 数）→ 列入 E0-⑧ 用 datasets-server 逐任务核对 schema/episode 快照。
-- **官方 org 动向（S32/S33 新）**：unitreerobotics 名下 478 个数据集，2026-12 仍活跃（G1_WBT_SMPL_Brainco_* 系列 12-09 更新），但无 unibot 新评测资产；collection 内发现官方额外桌面操作数据集 **unifolm-g1-table-top-manipulation-dataset** 等同源自家系列（size API 未开放，gated 待核）——潜在的官方补充数据源；社区已出现官方数据「训练就绪」重处理版 **RooibosT/g1_dex1_unifolm_3cam_16d_no_redgripper**（2026-07，3 相机 16 维）——P0 数据管线可复用其格式约定。
-- **本轮文献新锚（arXiv API，https 通道）**：意图预判族——HUI360（2608.11051，人机交互预判数据集+基线，2026-08）、Anticipating Human Intention for Full-Body Motion Prediction in Object Grasping/Placing（2007.10038）、Human Motion Prediction for HRC（2609.32346，2026-09）、PEAR（2407.21510）；聚合族——**Task Arithmetic through the Lens of One-Shot Federated Learning（2411.18607：任务向量聚合 ≡ 单次联邦学习，正是本轮的理论桥）**、Task Arithmetic in the Tangent Space（2305.12827）、LoRA-FAIR（2411.14961）/pFedLoRA（2310.13283）；梯度冲突活跃问题——Proactive Gradient Conflict Mitigation（2411.18615）、GCond（2509.07252）。
+- **榜单复核**：leaderboard / runs / 主页三页直抓，全部仍为「Coming Soon」静态壳（连续第 5 轮），无任何静态数据。**维持 U59 的 8 行快照**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2% / 33.8；失败集步骤分 s_f≈13.2–13.4），待登录复核。
+- **接口复核**：GitHub unibot_submission 最近 commit 仍为 **2026-08-21（version 2：帧跳过堆叠、图像缩放）**，其后无新提交；README raw 再抓与 U58–U60 记录一致（metadata/get_action/reset、obs_delta_indices 双重语义、image_resize、language 单 str episode 内不变、token 双重校验：handshake + 每步 meta.token、N 连续端口 8765 起、§6 延迟与动作统计可能公示）。无变化。
+- **数据集复核**：HF org 478 个数据集；**32 个 G1_Dex1_* 挑战数据集 lastModified 全部 = 2026-10-14**（与 U60 记录一致，未再更新）；无新 unibot 评测资产；社区重处理版 RooibosT/g1_dex1_unifolm_3cam_16d_no_redgripper 确认在架（2026-07-04，非 gated）。
+- **学术面（新核查项）**：arXiv 全库检索「UniBot」**无相关论文**——头部方案无公开技术写文，榜单分析只能依赖 U59 快照与基座模型文献逆向推断；搜索引擎（DDG html/lite）仍不可用（连续多轮）。
+- **本轮文献新锚（arXiv API）**：Glancer（2612.24607，4B 在线 judge：子任务完成+出错检测二合一，避免每步调大 VLM）；Think-SteerACT-Verify（2612.24688，长时程实时编排、防遗忘）；SPR（2603.09292，进度感知 VLA：显式里程碑+rewind）；KG-M3PO（2603.24083，知识图谱引导多任务操作）；Robot KG（2310.03932，KG 统一行为树与几何约束）；Hardware-aware LLM-VLM 规划（2610.14106）；层级策略综述（2612.24999）；MolmoAct（2508.07917，Action Reasoning Model——榜首基座的推理属性确认）。
 
-## 直觉驱动（三个灵感词的转化路径；从 U59 学到的：先核证据，再动清单）
+## 直觉驱动（三个灵感词的转化路径；从 U60 学到的：先核证据，再动清单）
 
-U59 的 SCOPE 主轴 + I578 护盾 + I579 锻造 + 闸门制路线图经本轮核查无推翻理由，全部保留。三个灵感词都偏「远」，像人类研究者一样先做**同构转化**而不是硬贴：
+U60 的 SCOPE 主轴 + I578 护盾 + I580 前馈 + I582 联邦聚合 + I581 可用性经本轮核查无推翻理由，全部保留。三个灵感词继续做**同构转化**而不是硬贴：
 
-1. **情感计算 → 干扰者意图预判（I580，I578 的前馈级）**：情感计算的本质抽象是「从外部可观测信号推断不可观测的内部状态」（表情→情绪）。UniBot 人为干扰轴上的同构问题：从**人手运动学**（速度曲线、朝向、轨迹外推）推断干扰者的**意图**（要移哪个物/要遮挡哪台相机/要夺工具/要推机身）与**到达时间**。I578 是响应式（检出→freeze→分类→处置，接触后才有证据），I580 是前瞻式（意图在接触前显形于运动学，可提前 0.3–0.6s 触发预处置）——检测窗口前移，是 s_f 池的期望值放大器。文献恰好成链：全息意图预测（2007.10038）→ 交互预判挑战（2605.20901 VISTA）→ 人机交互预判数据集（2608.11051 HUI360）。**I580 不替代 I578，挂为其检测通道的前馈级**（定义 212）。
-2. **可用性评估 → 双落点（I581）**：HCI 的「可用性」= 用户能否顺畅完成任务。UniBot 语境的「用户」有两个：(a) **评测 harness**——任何一次 reject/超时/状态泄漏都是隐性扣分，把 SRE 的 SLO 思想引入：零 reject、延迟 p99 ≤ 0.6·T_a·Δt、N 端口并发无串扰、异常输入（黑帧/乱序帧/空 language）不崩、32×R 长跑无泄漏，落成**预检套件**（E13）并绑进 G1/G3 闸门；(b) **32 个任务本身**——离线计算**任务可用性画像** U_τ =（步骤分密度 ρ、失败成本 κ、恢复难度 χ、干扰暴露面 ξ），由 I569 锚图与计分规则派生，喂给 I572 做**画像加权预算分配**（把时间预算往「分密度高、失败成本低」的阶段倾斜）。半创新点定位：工程卫生升级，不占主创新预算，但产出两张硬表。
-3. **联邦学习 → 任务隔离训练-聚合（I582，本轮主线 p 侧最大增量）**：单队竞赛没有多方数据，联邦学习的隐私动机不适用；但其**核心机制抽象**——「数据分而不混、模型聚而合一」——恰好命中多任务微调的真实痛点：32 个异质任务（抓放/排列/插接/开锁/装袋/分拣）在单一 LoRA 容量下梯度冲突（2411.18615、2509.07252 佐证这是活跃问题），混训互相拉扯可能是榜首 p=29.7% 也未解决的隐性瓶颈。方案：按 I569 锚图的**接触模式签名**（抓/排/插/锁/装/倒）把 32 任务聚成 5–6 簇，每簇独立训练 adapter（数据不交叉=「客户端隔离」），推理时 **I576 任务路由选簇 adapter（零合并成本）**；FedAvg 加权平均与 task-arithmetic 合并（A_0 + Σα_k(A_k−A_0)）作为**路由失效兜底**——理论桥现成：任务向量聚合 ≡ 单次联邦学习（2411.18607）。**I582 是 I571 训练组织的替代方案，由 E12 三设置消融裁决**（混训 vs 簇训+路由 vs 簇训+FedAvg），不达标自动退回混训，不占主线风险。
+1. **大语言模型 → 任务剧本层（I583）**：LLM 的本质抽象是「把非结构化规格编译为结构化程序」。UniBot 语境：episode 内语言指令是唯一不变的任务规格（单 str、无阶段结构，S5 复核确认），而 32 任务多为多阶段长时程（SpellRobot/OrganizeBookshelf/ColorArrangement/PackBag）——VLA 只能隐式跟踪「做到哪了」。转化：episode 开始时**一次** LLM 调用（reset 时点），把「指令 + KG 子图」编译为**带验证问题的阶段剧本** P_τ=[(阶段, 前置, 动作描述, 验证问题, 预估成本)]，喂 I569 锚序 / I570 验证 / I572 预算。验证问题的执行由 Glancer 式轻量 judge 承担（2612.24607 证明 4B 级 judge 可实时二合一回答「完成了吗/出错了吗」）——SPR 证明显式里程碑+rewind 对鲁棒性收益显著（2603.09292），Think-SteerACT-Verify 证明模块化编排可实时（2612.24688）。文献中的规划/层级工作（SayCan/RT-H 系、2610.14106）止步于「出计划」，竞赛语境独有的闭环是：剧本接到**步骤分预算 + rewind 锚图 + 验证问题**三件套上。
+2. **知识图谱 → 任务文法图谱（I584，本轮数据侧最大增量）**：KG 的本质抽象是「把隐式领域结构显式化为可查询关系」。UniBot 语境：32 任务当前是平铺列表，跨任务结构（插接族/抓放族/织物族/分拣族…）分散在锚图与个人直觉里，无人显式编码。转化：离线构建**任务级文法 KG**——节点{物体类型/阶段原语/失败模式/干扰脆弱点}，边{precedes/requires/transforms/symmetric-to/fragile-to}——作为六个既有模块的**单一事实源**：①与接触签名聚类交叉验证簇边界（I582，社区检测 vs 签名聚类，分歧点=边界任务→双簇训练）；②派生干扰暴露先验 ξ（I581 画像）；③提供 I583 的默认剧本与失败模式检索（I570/I572 恢复策略）；④同构任务共享增强模板（I574）；⑤决定 E10 干扰演练矩阵。KG-M3PO 证明 KG 引导多任务操作可行（2603.24083，其 KG 是在线 3D 场景图，我方是离线任务级文法——更低成本更稳）；Robot-KG 证明 KG↔行为树↔几何约束可统一（2310.03932——我们的锚图+剧本正是行为树式结构）。
+3. **真机评测 → 真机观测哨兵（I585，方差压缩器）**：「真机评测」在本赛事不是加分项而是**环境本身**——官方 N 机集群评测（S5：N 端口随机顺序），5 类泛化轴意味着 obs 分布必然偏离训练分布，而 R595（示范外失败）的运行时面完全敞开。转化：把「真机评测是终点检验」翻转为「真机信号是运行时先验来源」：①reset 探针（前 K 帧估计曝光/延迟/抖动→校 I577 延迟补偿与 I567 限速参数）；②漂移哨兵（冻结骨干特征滑窗统计 vs 训练参考，超阈→保守模式：禁 pre-hurry/skip、提高验证频率、收紧 I575 安全尾——保守模式同时是 I580 pre-hurry 的禁用条件）；③E15 真机优先协议：每闸门必过 API 真机金丝雀电池 + sim2real 差距台账。与 I581 显式分工：I581 管「我方服务健康」（SLO），I585 管「世界是否匹配训练分布」——互补不重叠，E13/E15 共享 harness。
 
-本轮**不推倒重来**：I561–I579 与定义 196–211 全部保留；新增 I580/I581/I582、E12/E13、E0-⑧、定义 212–214、R616–R619、S32–S37。
+本轮**不推倒重来**：I561–I582 与定义 196–214 全部保留；新增 I583/I584/I585、E14/E15、定义 215–217、R620–R623、S38–S45。
 
-## 问题归纳（1–16 承 U59 有效，本轮新增 17–19）
+## 问题归纳（17–19 承 U60 有效，本轮新增 20–21）
 
-17. **干扰者意图不可观测且响应窗口极窄**：I578 的证据（IoU 与门）在接触/明显动作后才成立，人手动作从启动到完成常 <0.5s——响应式护盾可能「追不上」；预判能把窗口提前多少、误报代价多大，需 E10 前馈级消融定量。
-18. **多任务混训冲突未被任何头部方案显式处理**：单模型赛道必然要在一个权重里装下 6 类异质操作模式；无公开证据表明头部方案做了任务隔离/聚合设计——这可能是一块无人认领的 p 侧增益。
-19. **提交可靠性没有量化标准**：评分之外，接口层任何一次超时/崩溃/状态串扰都是纯损失且不可见——SLO 指标与预检套件缺位，事故只能靠官方评测「现场暴露」。
-（附：数据集本体 2026-10-14 变更未复核 → 并入 19 的工程面，E0-⑧ 处置。）
+20. **多阶段任务的阶段状态只有隐式跟踪**：语言指令单 str、无阶段结构，VLA 需同时学会「做什么」与「做到哪了」；SPR 证明显式里程碑可学且收益显著，但头部方案无公开证据使用显式阶段规划——长时程任务可能是 p 侧的成片洼地（前 8 名 p∈[20.5,29.7] 密集带意味着任何成片增益都能改排名）。
+21. **评测机环境与训练分布的匹配度不可知**：背景/光照/相机参数由官方决定，提交前无法测量漂移程度；运行时没有「世界不匹配」的检测与降级机制——I581 预检只保证我方服务健康，管不了世界。
 
 ## 解法构想（一行版；完整清单见产物区 §3）
 
-I561–I579 全保留（SCOPE 主轴 + PAS 护盾 + SSF 锻造）· **I580 意图前馈护盾（新，挂 I578 检测通道前馈级）** · **I581 评测可用性工程（新：任务画像→I572 预算 + 预检套件→闸门）** · **I582 任务隔离联邦聚合（新：簇训 + I576 路由 + FedAvg 兜底，E12 裁决）** · 工程卫生：I567 平滑限速 / I568 N 端口 serving。
+I561–I582 全保留（SCOPE 主轴 + PAS 护盾 + SSF 锻造 + UAP/FLA）· **I583 LLM 任务剧本层（新：episode 一次编译→验证问题→I569/I570/I572 接线）** · **I584 任务文法 KG（新：单一事实源→聚类交叉/ξ 先验/默认剧本/增强模板/演练矩阵）** · **I585 真机观测哨兵（新：reset 探针+漂移保守化+E15 真机协议）** · 工程卫生：I567 平滑限速 / I568 N 端口 serving。
 
 ## 修剪清单（显式冻结/合并映射）
 
-- **保留**：I561–I579 全部；定义 196–211；E0–E11；§9 路线图框架。
-- **挂接**：I580 挂入 I578 检测通道（前馈级，非替代）；I581 的画像表是 I572 的离线输入、预检套件是 G1/G3 闸门的新闸门项。
-- **条件采用**：I582 是 I571 训练组织的**候选替代**——E12 三设置消融达标才转正，否则退回混训（转正与否都不影响主轴结构，这是「低耦合创新」的纪律）。
+- **保留**：I561–I582 全部；定义 196–214；E0–E13；§9 路线图框架。
+- **合并/澄清边界**：I581（服务 SLO）与 I585（世界漂移）显式分工，E13/E15 共享 harness——不开第三个「评测」点；「LLM 失败归因」（灵感词 LLM 的另一候选转化）并入 I584 失败模式节点构建（LLM 批量归因失败片段到 KG 节点），不开新点。
+- **挂接**：I583 挂入 I569（锚序先验）/I570（验证问题）/I572（阶段预算）；I584 输出接入 I582（聚类交叉验证）/I581（ξ 先验）/I583（默认剧本）/I574（模板共享）/E10（演练矩阵）；I585 的保守模式作为 I580 pre-hurry 的禁用条件之一（漂移期禁止抢跑）。
+- **条件采用**：I583 的 LLM 调用依赖 reset 阶段算力窗口（R623：接口未保证 reset 时限）→ **先上 KG 默认剧本**（I584 产出，零接口依赖），LLM 编译在 E15-⓪ 实测时限达标后才启用；不达标则 KG 默认剧本长期顶替，I583 收敛为「离线剧本仓库」。
 - **冻结不变**：U47–U55 信任机器继续冻结。
-- **新增**：I580/I581/I582；E12（聚合消融）/E13（预检套件）；E0-⑧（数据 schema/episode 快照复核）；定义 212–214；R616–R619；S32–S37。
+- **新增**：I583/I584/I585；E14（剧本消融）/E15（真机协议+漂移标定）；定义 215–217；R620–R623；S38–S45。
 
 ## 最值得押注（一句话）
 
-**全局押注不变（I578 干扰感知护盾仍是 s_f 池的第一杠杆），本轮增量押注 I582「任务隔离联邦聚合」**——它是三个灵感词中唯一直接作用于主线成功率 p 的增量：32 任务异质性 × 梯度冲突文献佐证 × 理论桥现成（task arithmetic ≡ one-shot FL）× 与 I576 路由零成本对接 × E12 三任务消融可在一周内裁决、不达标即退回混训零残留——「下注便宜、赔率可观」的创新点在清单里最稀缺，值得优先验证。
+**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量），本轮增量押注 I584「任务文法 KG」**——它是三个新点中唯一天然零风险（纯离线、无接口依赖、无在线预算占用）却四处复用（I582 聚类交叉 / I581 ξ 先验 / I583 默认剧本 / I574 模板共享 / E10 演练矩阵）的「基础设施型创新」：两天人工+LLM 辅助构建即可产出，且它把 I583 的落地风险（R623 reset 时限未知）整个解耦掉——先 KG 后 LLM，剧本层随时可上、可退，是当前清单里「建设成本最低、被依赖度最高」的节点。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 60. 意图前馈护盾 · 可用性工程 · 任务隔离联邦聚合 · SCOPE + LGR/TIR + PAS/SSF/UAP/FLA（UniBot-V1 竞赛特化 · 承接 U59）
+## 61. 任务剧本层 · 任务文法图谱 · 真机观测哨兵 · SCOPE + LGR/TIR + PAS/SSF/UAP/FLA（UniBot-V1 竞赛特化 · 承接 U60）
 
-### 0. 检索核查更新（本轮检索日期：2026-12-17；U57–U59 的 S1–S31 仍有效，此处只列复核与新增）
+### 0. 检索核查更新（本轮检索日期：2026-12-17；U57–U60 的 S1–S37 仍有效，此处只列复核与新增）
 
 | # | 来源 | 链接 | 核实结果 |
 |---|---|---|---|
-| S1-复核 | 排行榜/Runs 直抓 | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html | 本轮为**纯加载动画壳**（7.3KB、空 title，连上轮的「Coming Soon」文案都无），仍无静态数据。**维持 U59 快照 8 行**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2/33.8；s_f≈13.2–13.4），待登录复核 |
-| S5-复核 | 提交模板 README（raw 再抓） | https://github.com/unitreerobotics/unibot_submission | 与 U58/U59 记录一致：metadata/get_action/reset；obs_delta_indices 双重语义；image_resize；language 单 str episode 内不变；**token 双重校验**（handshake 校验 metadata.token + 每步返回值内 meta.token 保留键）；N 连续端口 8765 起；§6 延迟与动作统计可能公示。无变化 |
-| S6-复核 | HF collection 页面（本轮直抓成功） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 334KB 静态渲染，标题「UniBot-V1 Challenge Dataset」；**32 个 G1_Dex1_* 任务数据集全名逐一确认**（HangCup/ArrangePlates/ArrangeTestTubes/ZipUp/ColorArrangement/Unlock/DisconnectEthernet/ConveyorSorting/FruitCollection/FoldTowel/OrganizeBookshelf/FruitSorting/SpellRobot/OrganizePencilCase/OrganizeStationery/StackBowls/StoreCups/OrganizeTools/PackDoll/PackBag/PackPhone/StoreEarphones/StorePaddle/PaperCupStacking/PickOutBatteries/ToolboxStorage/PlugCharger/SyringeWaterTransfer/PlugInEthernet/PlacePhotoFrame/RemovePinnedNote/PourOutMedicine）；**数据集本体 lastModified=2026-10-14**（晚于 U59 记录的 collection 09-11 更新，内容变更未知）；行数抽查（帧级）：HangCup 194,564 / ColorArrangement 625,771 / PlugCharger 463,451 rows → E0-⑧ 逐任务核对 |
-| S32-新 | 官方 org 全量数据集扫描 | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 | 共 478 个数据集；2026-12 仍活跃（G1_WBT_SMPL_Brainco_* 系列 12-09 更新），**无 unibot 新评测资产**——官方无新仿真器/新任务集迹象 |
-| S33-新 | collection 内官方额外数据资产 | 同 S6 页面 items | collection 还聚合了官方同源系列：**unifolm-g1-table-top-manipulation-dataset**、unifolm-wbt-dataset-v30、unifolm-r1-dex1 等——潜在的官方补充操作数据源（size API 未开放，gated 待核）；对 I574/I582 是资源增量候选 |
-| S34-新 | 社区重处理版 | https://huggingface.co/datasets/RooibosT/g1_dex1_unifolm_3cam_16d_no_redgripper | 社区已发布官方数据「训练就绪」版（2026-07-04：3 相机、16 维、去红夹爪）——P0 数据加载管线可复用其格式约定，省自研转换成本 |
-| S35-新 | 意图预判文献族（arXiv API，https 通道） | https://arxiv.org/abs/2608.11051 （HUI360，2026-08）；https://arxiv.org/abs/2007.10038 （全息意图预测抓放）；https://arxiv.org/abs/2609.32346 （HRC 人体运动预测，2026-09）；https://arxiv.org/abs/2407.21510 （PEAR）；https://arxiv.org/abs/2605.20901 （VISTA/Ego4D STOIA 挑战，2026-05） | 「从外部运动学推断操作意图」已有数据集+基线+挑战生态（Ego4D STOIA 是成熟评测任务）；HUI360 直接面向**人机交互预判**——I580 的可行性外部锚 |
-| S36-新 | 聚合/联邦文献族 | https://arxiv.org/abs/2411.18607 （Task Arithmetic through the Lens of One-Shot Federated Learning）；https://arxiv.org/abs/2305.12827 （切空间任务算术）；https://arxiv.org/abs/2411.14961 （LoRA-FAIR）；https://arxiv.org/abs/2310.13283 （pFedLoRA）；https://arxiv.org/abs/2411.18615 （梯度冲突主动缓解）；https://arxiv.org/abs/2509.07252 （GCond） | **2411.18607 证明任务向量聚合 ≡ 单次联邦学习**（I582 理论桥）；切空间线性性支撑平均可行性（2305.12827）；联邦 LoRA 聚合工程有成熟做法；多任务梯度冲突是活跃问题（2411.18615/2509.07252）——混训冲突假设成立 |
-| S37-复核 | 搜索引擎新快照 | Bing RSS / DDG lite | 仍不可用（RSS 失真/DDG 验证码）；无新公开榜单快照 |
+| S1-复核 | 排行榜/Runs/主页直抓 | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html ；https://unibot.unitree.com/ | 三页均仍为「Coming Soon」静态壳（连续第 5 轮），无静态数据。**维持 U59 快照 8 行**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2/33.8；s_f≈13.2–13.4），待登录复核 |
+| S5-复核 | 提交模板 README + 提交历史 | https://github.com/unitreerobotics/unibot_submission ；https://api.github.com/repos/unitreerobotics/unibot_submission/commits | 最近 commit 仍为 **2026-08-21（version 2：帧跳过堆叠、图像缩放）**，其后无新提交；README 与 U58–U60 记录一致：metadata/get_action/reset；obs_delta_indices 双重语义；language 单 str episode 内不变；token 双重校验；N 连续端口 8765 起；§6 延迟与动作统计可能公示。无变化 |
+| S6-复核 | HF org 全量 | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 | 478 个数据集；**32 个 G1_Dex1_* 挑战数据集 lastModified 全部 = 2026-10-14**（与 U60 记录一致，未再更新）；无新 unibot 评测资产 |
+| S34-复核 | 社区重处理版 | https://huggingface.co/datasets/RooibosT/g1_dex1_unifolm_3cam_16d_no_redgripper | 确认在架：lastModified 2026-07-04、非 gated、downloads=63——P0 数据管线格式参照仍可用 |
+| S38-新 | 学术面核查 | https://export.arxiv.org/api/query?search_query=all:%22UniBot%22 | arXiv 全库检索「UniBot」**无相关论文**；DDG html/lite 仍不可用（连续多轮）——头部方案无公开写文，榜单分析依赖 U59 快照 + 基座文献逆向推断 |
+| S39-新 | MolmoAct（榜首基座属性确认） | https://arxiv.org/abs/2508.07917 | MolmoAct 是 **Action Reasoning Model**（显式推理 token → 空间对齐动作）：榜首方案的强项在「动作前推理」；其未公开的瓶颈（p=29.7%）大概率不在单步推理而在**跨阶段组织与干扰响应**——支持 I582/I583/I584 的切入点选择 |
+| S40-新 | Glancer：在线具身 judge | https://arxiv.org/abs/2612.24607 （2026-12-15） | 4B 轻量在线 judge，统一回答「子任务完成了吗 + 出错了吗」两问，避免每步调用 frontier VLM（秒级→实时）——**I583 验证问题与 I570 验证器的 D 预算可行性外部锚** |
+| S41-新 | Think-SteerACT-Verify | https://arxiv.org/abs/2612.24688 （2026-12-15） | 长时程操作的两瓶颈（微调遗忘、联合训练数据需求）→ 模块化实时编排（Think→Act→Verify）——I583 剧本层 + I570 验证的编排范式佐证 |
+| S42-新 | SPR：进度感知 VLA | https://arxiv.org/abs/2603.09292 | 显式、可执行的里程碑度量对鲁棒操作关键：ground 当前状态、预判可验证中间态、进度停滞时检测并恢复——**I583/I569/I570 的最直接文献锚**（其 rewind 思想与我方 I569 锚图同构） |
+| S43-新 | KG 引导操作双锚 | https://arxiv.org/abs/2603.24083 （KG-M3PO，2026-03）；https://arxiv.org/abs/2310.03932 （Robot KG） | KG-M3PO：KG+在线 3D 场景图统一感知-知识-策略做多任务操作（其 KG 是运行时场景图）；Robot KG：KG 统一行为树与几何约束（离线语义结构）——两者分别佐证 I584 的「知识引导」与「KG↔行为树（锚图/剧本）统一」可行性 |
+| S44-新 | LLM 规划可行性锚 | https://arxiv.org/abs/2610.14106 （2026-10）；https://arxiv.org/abs/2612.24999 （层级策略综述，2026-12） | LLM 可把指令翻译为尊重硬件约束的操作规划（可达性/碰撞/抓取可行性）——I583 编译时的 grounding 要求；层级策略综述确认「语言→子目标→动作」层级是活跃主线 |
+| S45-新 | 官方渠道状态 | https://unibot.unitree.com/ （contact 区） | 官方联系方式：challenge_support@unitree.com / GitHub / HF / Discord / 微信——E0-⑦ 规则细读与 E7 调试路径的求助通道清单 |
 
-**双源与待核状态**：榜单连续四轮无法直抓复核（四轮一致记录）；飞书规则（S7）未人工核读——干扰细则仍未知（E0-⑦ 维持）；**数据集本体 2026-10-14 变更内容未知**（新待核项 E0-⑧）；DAPTO 2 名称仍为第三方报道（S27）。
+**双源与待核状态**：榜单连续五轮无法直抓复核（五轮一致记录）；飞书规则（S7）未人工核读——干扰细则仍未知（E0-⑦ 维持）；数据集本体 2026-10-14 变更内容仍未逐任务核对（E0-⑧ 维持）；**reset 时限是否有约束未知**（新待核项，R623/E15-⓪）。
 
-**关键核算（沿用 U59）**：$s=100p+(1-p)s_f$；榜首 $p=0.297,\ s=39.0 \Rightarrow s_f=13.2$；$s_f\to 20$ 平均 $+4.8$。本轮补一个 p 侧视角：前 8 名 $p\in[20.5,29.7]$ 的密集带说明**主线成功率仍是第一决定项**——p 每抬 1pp 平均 $+(100-s_f)\times 0.01\approx +0.87$；若 I582 净增益 2–4pp，等价于把 s_f 抬 1.7–3.5 的效果，且两者可叠加。
+**关键核算（沿用）**：$s=100p+(1-p)s_f$；榜首 $p=0.297,\ s=39.0 \Rightarrow s_f=13.2$；p 每抬 1pp 平均 $+(100-s_f)\times 0.01\approx+0.87$。本轮 p 侧视角补充：前 8 名 p∈[20.5,29.7] 密集带 + S39（榜首强项在单步推理）⇒ **跨阶段组织（长时程管理）是头部方案的公共盲区假设进一步强化**——I583/I584 若在 8 个长时程任务上净增 3–5pp 单任务成功率，总体 p 约 +0.8–1.3pp，与 I582 的 2–4pp 可叠加。
 
-### 1. 本轮新证据分析（对 U59 判断的修正）
+### 1. 本轮新证据分析（对 U60 判断的修正）
 
-**P-情感（同构转化而非直接套用）**：情感识别在 UniBot 无直接评测位（机器人不出表情、评委不打「共情分」），但其方法学内核——「低维可观测信号 → 高维不可观测状态推断」——恰好是人为干扰轴的痛点：I578 的与门检测（IoU+运动异常）本质是**事后确认**，而干扰者从「伸手」到「得手」常 <0.5s。S35 文献族证明「手部运动学→操作意图+到达时间」可学（HUI360 把它做成了带基线的数据集任务；2007.10038 证明抓/放意图可从全身运动预测）。转化结论：给 I578 加一个**前馈级**（I580），在事件证据完备前先输出意图分布与预处置建议。
+**P-LLM（从「通用规划」收窄为「剧本编译」）**：检索确认 LLM 规划文献极多但同质化（指令→计划），对本竞赛有价值的收窄有二：(a) 计划必须**接进计分结构**——U60 的 I569 锚图/I572 预算已有计分结构，缺的是「从语言生成锚序先验」的编译器；(b) 计划的执行验证必须**便宜**——Glancer（S40）正面回答了这一点：4B 级 judge 可实时做二合一检查，使「每阶段验证问题」在 D 预算内可行。结论：I583 不是「再加一个 LLM」，而是把 LLM 定位为**离线可缓存的规格编译器**（episode 一次、甚至离线预编译 32 任务全集），在线只跑验证。
 
-**P-可用性（两个「用户」的双落点）**：评测 harness 是隐藏用户——S5 复核确认每步返回必须带 meta.token、N 端口需并发+状态隔离，任何一次校验失败即该步作废；S6/E0-⑧ 的 schema 变更风险（本体 10-14 更新）同样属于「服务不可用」类事故。可用性工程的标准答案（SLO + 故障注入 + 预检）可直接平移。任务本身是另一个用户——U59 的 I572 均匀/启发式预算缺一个**数据驱动的任务难度-收益先验**，由锚图派生画像表补齐（I581）。
+**P-KG（从「场景图」收窄为「文法图谱」）**：KG-M3PO 的 KG 是运行时 3D 场景图（成本高、需在线建图），不适合我方 D 预算；Robot KG 的离线语义结构（行为树+几何约束统一）与本赛更配——我方已有锚图（I569）与剧本（I583）两个行为树式结构，缺的是**跨任务把它们连起来的那一层**。结论：I584 定位为离线任务级文法 KG，成本 2–3 天人工+LLM 辅助，收益是六个模块的先验统一与一致性检查（尤其 I582 聚类边界与 I581 ξ 先验这两个目前「拍脑袋」的量）。
 
-**P-联邦（机制抽象的迁移）**：联邦学习在单队竞赛中隐私动机不成立（唯一成立的 cross-silo 形态——与队友/其他队伍联邦——违背竞赛独立性，显式拒绝）。但其机制抽象「数据分而不混、模型聚而合一」正面命中 32 任务异质性问题：S36 证明 (a) 梯度冲突在大规模多任务学习中普遍且可主动缓解（2411.18615）；(b) 任务向量在切空间近似线性（2305.12827）；(c) **任务隔离训练+向量聚合在数学上就是 one-shot FL**（2411.18607）——我们不需要发明新理论，只需要把「客户端」重定义为「任务簇」。与 U59 的差异：I571 原是「基座 LoRA 微调」默认混训，本轮把训练组织方式升级为**簇训+路由+聚合三选一**，用 E12 裁决。
+**P-真机（从「评测终点」翻转为「信号来源」）**：S5 复核确认评测在官方 N 机集群随机顺序进行——环境（光照/背景/相机）不可控且不可预知；而 S45 官方联系渠道为「调试模式复跑」（E7/E13）提供接口。结论：I585 的 reset 探针与漂移哨兵是**唯一能在线感知世界的通道**，其保守化联动（禁 pre-hurry）把 R617（对抗性抢跑）与 R595（示范外失败）在运行时接在一起。
 
-**P-数据（资源面两条新线索）**：S33 官方 unifolm 桌面操作大集（gated）与 S34 社区训练就绪版（3 相机 16 维）——前者可能扩充 I574/I582 的训练池（尤其对低 episode 任务），后者直接压缩 P0 数据工程时间。两者都写入 P0/P1 资源表。
+**P-榜首瓶颈（更新）**：S39 确认 MolmoAct 的架构强项是「动作前推理」（reasoning tokens）；U59 快照中其 p=29.7% 但 s_f≈13.2——单步强、失败池深。三重证据（S39+S42+问题 20）指向同一假设：**头部方案的公共瓶颈在跨阶段组织与失败恢复，不在单步动作质量**——这正是本轮三个新点的共同靶区，与 U60 的 I582（容量组织）形成「组织侧」合力。
 
-### 2. 方案总体架构（SCOPE + LGR + TIR + PAS + SSF + UAP + FLA）
+### 2. 方案总体架构（SCOPE + LGR + TIR + PAS + SSF + UAP + FLA + PGS）
 
 ```
-                    ┌──────────────── 离线（承 U59 + 本轮新增）──────────────────────────┐
-                    │ I569 步骤锚图 ←【新 I581-a】任务可用性画像 U_τ 派生（ρ/κ/χ/ξ）       │
-                    │ I574 回顾重标注数据引擎 ← I579-a 生成增强 +【S33/S34】补充数据源      │
-                    │【新 I582】任务隔离联邦聚合：接触签名聚类 → 簇 adapter 训练            │
-                    │    → I576 路由表 / FedAvg / task-arithmetic 合并（E12 裁决）          │
-                    │ I570 验证器 / I571 目标条件化 VLA（基座 = 簇训或混训，E12 定）        │
-                    │【新 I581-b】预检套件（异常注入/长跑/并发隔离）→ G1/G3 闸门输入        │
-                    │【新 I580-训练侧】人手意图预判器（HUI360 式运动学特征 → 轻量分类头）    │
-                    └────────────────▲───────────────────────────────────────────────────┘
-                                     │ 权重/路由表/画像表/缓存
-┌────────────────────────────────────┴─────────────────────────────────────────────────┐
-│ 在线 PolicyService（N 端口；U59 ⓪–⑧ 全保留）                                          │
-│ get_action(obs) @ chunk 边界：                                                        │
-│ ⓪ I576 语言路由（episode 内一次解析缓存）+【新】簇 adapter 选择（I582 路由制）  [D0/D1] │
-│ ① I562 残差接触 e_arm/e_grip → q_t                                          [D0<1ms] │
-│ ② I570 进度信念 b_t,p_t + 故障诊断                                          [D1<50ms]│
-│ ②½-a【新 I580】意图前馈：人手关键点 5 帧 → 意图分布 p̂(c)+到达时间 t̂_arr         [D1]  │
-│      p̂≥τ_antic ∧ t̂_arr≤T_react → 预处置建议（pre-freeze/pre-hurry/pre-replan）        │
-│ ②½-b I578 事件确认（IoU 与门 + 状态机）：证据完备 → 正式 dispatch（四出口）      [D1]  │
-│ ③ I573 五轴偏移 σ_t（与 I578/I580 共享人手通道，语义分离）                    [D1]    │
-│ ④ I572 得分预算规划：advance/retry/skip/park +【新】画像加权预算（U_τ 先验≤30%）  [D0] │
-│ ⑤ I571 目标条件化 VLA 出块（当前簇 adapter）；I577 D2 预算 + VLA-Cache + 降级链  [D2]  │
-│ ⑥ I575 软截断安全尾；⑦ I577 延迟补偿外推 + I567 率限平滑；⑧ 可选延迟垫片               │
-└──────────────────────────────────────────────────────────────────────────────────────┘
+                    ┌──────────────── 离线（承 U60 + 本轮新增）────────────────────────────┐
+                    │【新 I584】任务文法 KG：节点{物体/阶段原语/失败模式/脆弱点}×关系边      │
+                    │    → I582 聚类交叉验证 / I581 ξ 先验 / I583 默认剧本 / I574 模板 / E10 矩阵 │
+                    │【新 I583-离线】剧本预编译：LLM(指令, KG 子图) → P_τ（32 任务全集缓存）  │
+                    │ I569 步骤锚图 ← I581 画像 U_τ(ρ/κ/χ/ξ)；I574 回顾重标注 + S33/S34 补充  │
+                    │ I582 任务隔离联邦聚合（簇训 → I576 路由 / FedAvg / task-arith，E12 裁决）│
+                    │ I570 验证器（Glancer 式 4B judge 实现参考）/ I571 目标条件化 VLA        │
+                    │【新 I585-参考统计】训练集冻结骨干特征参考分布 (μ_ref, Σ_ref) 派生        │
+                    │ I581-b 预检套件（SLO 四件套）→ G1/G3 闸门                              │
+                    └───────────────▲──────────────────────────────────────────────────────┘
+                                    │ 权重/路由表/剧本库/画像表/KG/参考分布
+┌───────────────────────────────────┴────────────────────────────────────────────────────┐
+│ 在线 PolicyService（N 端口；U60 ⓪–⑧ 全保留）                                            │
+│ reset()：I576 语言解析缓存 → 剧本加载（预编译 P_τ，命中即用；未命中→KG 默认剧本）          │
+│           【新 I585-a】reset 探针（前 K 帧曝光/延迟/抖动 → 校 I577 补偿与 I567 限速）      │
+│ get_action(obs) @ chunk 边界：                                                          │
+│ ⓪ I576 语言路由 + 簇 adapter 选择（I582）                                    [D0/D1]    │
+│ ① I562 残差接触 e_arm/e_grip → q_t                                          [D0<1ms]   │
+│ ② I570 进度信念 b_t,p_t + Glancer 式阶段验证问题（I583 的 q_k）+ 故障诊断      [D1<50ms]  │
+│ ②½-a I580 意图前馈（人手关键点 → 预处置建议）【漂移模式禁 pre-hurry】          [D1]      │
+│ ②½-b I578 事件确认（IoU 与门 + 状态机四出口）                                [D1]      │
+│ ②¾【新 I585-b】漂移哨兵：d_t = D(φ(o_{t-w..t}), μ_ref, Σ_ref) 超阈 → 保守模式  [D1]      │
+│ ③ I573 五轴偏移 σ_t                                                        [D1]       │
+│ ④ I572 得分预算规划：advance/retry/skip/park + 画像加权 + 剧本阶段预算先验      [D0]     │
+│ ⑤ I571 目标条件化 VLA 出块（当前簇 adapter）；I577 D2 预算 + VLA-Cache + 降级链 [D2]     │
+│ ⑥ I575 软截断安全尾；⑦ I577 延迟补偿外推 + I567 率限平滑；⑧ 可选延迟垫片                  │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-分层说明：I580（前馈）在 ②½-a 只产**建议**，I578（确认）在 ②½-b 才产**指令**——预处置的低风险子集（pre-freeze）可越级即时执行，高风险子集（pre-hurry 加速、pre-replan 重排）必须经 I572 边际分审核。
+分层说明：I583 在线侧**只消费**预编译剧本（P0/P1 离线产出），不占在线 LLM 算力；I585-b 的保守模式是 advisory（改 I572/I577 配置与禁用集，不直接改动作）；I584 全离线。与 U60 图的差异：新增 I584 离线框、I583 离线预编译、②¾ 哨兵级、reset 探针——在线每步仅增加一个 O(1) 特征统计（②¾）。
 
-### 3. 创新点清单（I561–I579 承 U59 保留；I580/I581/I582 本轮新增全展开）
+### 3. 创新点清单（I561–I582 承 U60 保留；I583/I584/I585 本轮新增全展开）
 
-**保留段（要点重述，全文见 U59）**：I561 轴对齐轻增强（I579 兜底层）· I562 残差接触证据 · I569 步骤锚图（rewind 数据结构 + 本轮新增接触模式签名，作 I582 聚类特征）· I570 进度验证器（干扰后信念重估门控）· I571 目标条件化 VLA（训练组织方式本轮流交 I582/E12 裁决）· I572 得分预算规划器（本轮新增画像加权先验）· I573 五轴偏移监测 · I574 回顾重标注引擎（恢复片段对挖掘 + S33/S34 补充数据）· I575 软截断安全尾 · I576 语言接地路由器（本轮升级：路由表扩展为「任务→簇 adapter」二级路由）· I577 分级推理栈 · I578 干扰感知护盾（四出口状态机）· I579 生成式场景锻造引擎（P1 图像级 / P2 世界模型试点）。工程卫生：I567 平滑限速 · I568 N 端口 serving。
+**保留段（要点重述，全文见 U59/U60）**：I561 轴对齐轻增强 · I562 残差接触证据 · I569 步骤锚图（rewind 数据结构 + 接触模式签名）· I570 进度验证器（本轮升级：Glancer 式二合一 judge 实现参考 + 消费 I583 验证问题）· I571 目标条件化 VLA · I572 得分预算规划器（画像加权 + 剧本阶段先验）· I573 五轴偏移监测 · I574 回顾重标注引擎（本轮升级：KG 同构模板共享）· I575 软截断安全尾 · I576 语言接地路由器（任务→簇 adapter 二级路由）· I577 分级推理栈 · I578 干扰感知护盾 · I579 生成式场景锻造 · I580 意图前馈护盾 · I581 评测可用性工程（SLO/预检/画像）· I582 任务隔离联邦聚合。工程卫生：I567 平滑限速 · I568 N 端口 serving。
 
 ---
 
-**I580 IntentFeedforwardShield（干扰者意图前馈：运动学→意图分布→预处置；本轮新增）**
-- **动机**：I578 的证据链（IoU 与门）在接触后完备，而人手动作 <0.5s——响应式窗口可能不够；s_f=13.2 的损失多发生在「检测到了但来不及」。S35 证明运动学→意图可学且已有成熟数据集/基线（HUI360、2007.10038）。预判把可反应窗口从「接触后」提前到「启动后 2–4 帧」。
-- **与现有方案的差异**：SPR/我方 I578 均为**响应式**（证据完备才动作）；我方 I580 是**前瞻式**——输出的是意图分布 p̂(c) 与到达时间 t̂_arr，处置分两级：低风险预处置（pre-freeze）可越级即时执行（误报代价 = 白冻一瞬，无害）；高风险预处置（pre-hurry 抢在干扰前完成当前阶段、pre-replan 阶段重排）必须过 I572 边际分审核（期望增益 > 干扰损失期望才执行）。文献中的意图预测均止步于「预测」，本方案把预测接进**计分预算决策**——这是竞赛语境独有的闭环。
-- **组件**：①人手关键点检测（现成 INT8，与 I578 共享检测器）→ 5 帧窗口特征（速度/加速度/朝向单位向量）；②轻量意图头（MLP/1 层 GRU，D1 预算 <10ms）：输出 p̂(c)∈{move-object(j), occlude, grab-tool, push-body, none} 与 t̂_arr（轨迹外推与 W_τ/目标物包围盒交点时间）；③预处置决策（与 I572/I578 对接）：pre-freeze（p̂≥τ_antic ∧ t̂_arr≤T_react 即冻结受威胁资产走廊）；pre-hurry（仅当 I572 边际分 Δscore>0 且 I567 率限允许）；pre-replan（预判 grab-tool → 提前把工具阶段提前，重排需 I572 复核）。
-- **技术可行性**：关键点 5 帧特征是 O(1) 计算；意图头 <0.1M 参数可 INT8；无新硬件、无接口改动；训练数据可用 I579 注入的合成人手段（S33 有官方人手数据生态可借）+ 本地演练台自采。
-- **所需资源**：D1 预算内一个轻量头；合成/自采意图训练片段（~1–2k 事件）；E10 演练台扩展。
-- **落地步骤**：①检测器/关键点管线确认（与 I578 共用）；②特征与意图头训练（合成+自采数据）；③τ_antic/T_react 在演练台标定（ROC 上选误报 <2% 的工作点）；④对接 I572 边际分审核与 I578 状态机（前馈建议 → 确认通道仲裁）；⑤E10 前馈级消融。
-- **风险**：误预判（高阈值 + 低风险子集才越级 + 演练台标定）；人手遮挡下关键点漂移（与 I578 与门互为备份：前馈失效时退化为响应式，无净损失）；「pre-hurry 抢时间」与干扰者对抗可能违反竞技礼仪/安全（I567 率限硬约束 + 速度上限取官方动作限幅）。
+**I583 TaskPlaybook（LLM 任务剧本层：规格编译→验证问题→计分接线；本轮新增）**
+- **动机**：episode 内语言指令是唯一不变规格（单 str、无阶段结构），而 SpellRobot/OrganizeBookshelf/ColorArrangement/PackBag 等长时程任务需要「做到哪了」的显式跟踪；S42（SPR）证明显式里程碑对鲁棒性收益显著、S41 证明模块化编排可实时、S40 证明轻量 judge 可承担高频验证——证据链完整，而头部方案无公开证据使用显式阶段规划（问题 20 的成片洼地）。
+- **与现有方案的差异**：SayCan/RT-H 系与 2610.14106 止步于「出计划」；我方差异三点：①剧本单元是**带验证问题的阶段**（q_k 可被 I570/Glancer 在 ≤v 帧窗口回答），不是自由文本计划；②剧本接到**计分三件套**——I569 锚序先验（rewind 到最后验证锚）、I572 阶段预算先验（c_k）、I570 验证门——是竞赛计分结构内的闭环；③编译在**离线完成**（32 任务全集预编译缓存），在线零 LLM 算力——区别于所有「在线 LLM 规划」工作，规避 D 预算与 reset 时限风险。
+- **组件**：①**离线预编译器**：LLM（7B 级即可，离线无限算力）输入=官方指令模板+KG 子图（I584）+锚图统计，输出=P_τ=[(s_k, pre_k, a_k, q_k, c_k)]；离线批量生成 32 任务×变体指令；②**在线剧本消费**：reset 时按任务查缓存；I569 用 s_k 序列做锚序先验；I570 在 chunk 边界对当前阶段 q_k 打分（Glancer 式 4B，<50ms）；q_k 连续 m 次否定→触发 rewind（回退到最后验证锚）或 I572 重排；③**幻觉防护**：剧本先验权重 ≤30%（继承 R618 纪律）；验证门一票否决（VLM 实际观测优先于剧本文本）；未命中缓存→KG 默认剧本 P̂_τ。
+- **技术可行性**：离线编译无算力约束；在线只增加 4B judge 的 <50ms 验证（D1 预算内，S40 佐证）；无接口改动（剧本全在策略内部）；训练数据无新增（剧本由指令+KG 生成，不需要新演示）。
+- **所需资源**：离线：1 GPU 数小时批量编译 + 2 天人工审核 32 任务剧本；在线：D1 内 4B judge（若 I570 已是 VLM 验证器则复用）。
+- **落地步骤**：①KG 默认剧本先行（依赖 I584，零 LLM）；②离线 LLM 批量编译 + 人工审核（幻觉率统计）；③E15-⓪ reset/首步时限实测（确认无接口阻碍）；④I570/I572/I569 三点接线；⑤E14 四设置消融。
+- **风险**：剧本幻觉/错位（R620：验证门+权重 clamp+缓存审核）；reset 算力窗口未保证（R623：预编译+缓存使其退化为 O(1) 查表——这是本点相对「在线 LLM 规划」的决定性优势）；长尾指令变体（官方指令模板已知，离线覆盖全部变体+语义相似度匹配兜底）。
 
-**I581 EvaluationUsabilityEngineering（评测可用性工程：任务画像 + 提交 SLO + 预检套件；本轮新增，半创新点）**
-- **动机**：评分之外的隐性损失面——接口校验失败（S5：每步 meta.token）、N 端口状态串扰、超时、异常输入崩溃、长跑内存泄漏、数据 schema 变更（S6：本体 10-14 更新）——任何一项都是「评测现场才暴露」的纯损失；同时 I572 的预算分配缺一个数据驱动的任务难度-收益先验。
-- **与现有方案的差异**：U59 §9 已有「最稳提交 tag」，但只覆盖「版本可回滚」，未覆盖「服务可量化」；头部方案无从得知是否做过预检（无公开证据）。本点把 HCI/SRE 方法平移为两张表+一套件：**画像表**（喂决策）与 **SLO 表**（喂闸门）——不是新模型，是把可用性从「感觉稳」变成「指标绿」。
-- **组件**：①**任务可用性画像**（定义 213）：U_τ=(ρ 步骤分密度, κ 失败成本, χ 恢复难度, ξ 干扰暴露面)，由 I569 锚图深度分布 + 计分规则 + 抓取走廊人迹概率离线派生；I572 预算改为画像加权：$w_s\propto \rho_s/(\kappa_s+\epsilon)$，clamp 上限（先验权重 ≤30%，防分布过拟合）；②**SLO 表**：零 reject、p99 延迟 ≤0.6·T_a·Δt、N 端口并发无跨 episode 泄漏（双开互发观测串扰检测）、异常输入四件套（黑帧/乱序帧/超大帧/空 language）不崩、32×R 连跑无性能衰减（>5% 即不绿）；③**预检套件**（E13）：提交前全自动跑 SLO 全项，产出报告，**G1/G3 闸门新增「预检全绿」必过项**。
-- **技术可行性**：全部是工程实现（无训练、无新模型）；S33/S34 的现成格式约定降低 schema 风险。
-- **所需资源**：1 台评测机 + 数小时长跑时间；画像派生是纯离线计算。
-- **落地步骤**：①SLO 指标定义与探针实现；②异常注入四件套；③32×R 长跑脚本 + 衰减检测；④画像表派生（依赖 E0 锚图派生完成）；⑤绑定 G1/G3 闸门。
-- **风险**：画像过拟合示范分布（R618：先验权重上限 30%）；预检覆盖不了评测端特有故障（与 E7 官方调试路径互补，调试模式下复跑预检）。
+**I584 TaskGrammarKG（任务文法知识图谱：跨任务结构的单一事实源；本轮新增）**
+- **动机**：32 任务当前是平铺列表；跨任务结构（插接族/抓放族/织物族/分拣族/收纳族…）只存在于锚图与直觉里，未被显式编码。目前有四个量在「拍脑袋」：I582 的簇边界、I581 的 ξ 先验、I574 的增强模板选择、E10 的干扰演练矩阵——它们其实是**同一个领域知识**的四个投影。KG 把这个知识建一次、处处查询。S43 双锚证明 KG 引导操作可行且 KG↔行为树可统一。
+- **与现有方案的差异**：KG-M3PO 的 KG 是运行时 3D 场景图（在线建图成本高）；我方是**离线任务级文法 KG**（静态先验、版本化、低维护）；文献中的 KG 多服务于单任务控制，我方 KG 服务于**32 任务的元层组织**（聚类/先验/剧本/模板/演练矩阵五消费方）——竞赛语境独有。
+- **组件**：①**Schema**：节点 N=O∪S∪F∪V（物体类型 60+、阶段原语 8 类{抓/插/倒/叠/旋/锁/装/分}、失败模式 12+、干扰脆弱点 5 类），边 E={precedes, requires, transforms, symmetric-to, fragile-to}；②**构建管线**：I569 锚图自动导出阶段序列边 + LLM 批量抽取（从任务名/指令/数据集标注）+ 2–3 天人工复核（32 任务规模小，可控）；③**五个消费方**：(a) I582 交叉验证——louvain 社区划分 vs 接触签名聚类，agreement<1 的边界任务→双簇训练择优；(b) I581 ξ 先验——fragile-to 边密度 → 干扰暴露面；(c) I583 默认剧本——每任务的 KG 子图直接模板化出 P̂_τ；(d) I574 模板共享——symmetric-to 边连接的同构任务共享回顾重标注增强模板；(e) E10 演练矩阵——任务×干扰类型的演练优先级表；④**版本化**：KG 与数据 schema 版本联动（E0-⑧），锚图更新自动同步部分字段。
+- **技术可行性**：纯离线工程；networkx 级图计算；无训练、无接口改动；LLM 抽取质量由人工复核兜底。
+- **所需资源**：2–3 天人工 + LLM API 费用；单机 CPU 图计算。
+- **落地步骤**：①schema 定稿（半天）；②锚图自动导出 + LLM 抽取（1 天）；③人工复核 32 任务（1–2 天）；④五消费方逐个接线（先 I582 交叉验证与 I581 ξ，再 I583 默认剧本）；⑤E14 报告 agreement 与 ξ 修正量。
+- **风险**：先验错位/维护滞后（R621：版本化+clamp+锚图自动同步+E14 A/B）；LLM 抽取噪声（人工复核兜底）；过度结构化（KG 只产先验不产硬约束，所有消费方保留实测覆盖——与 I572 在线以 b_t/σ_t 为主的纪律一致）。
 
-**I582 TaskIsolatedFederatedAggregation（任务隔离联邦聚合：簇训 + 路由 + 兜底合并；本轮新增）**
-- **动机**：32 任务横跨 6 类异质操作模式（抓放/排列/插接/开锁拉链/装袋收纳/分拣倾倒），单一 LoRA 容量下梯度冲突（S36：2411.18615/2509.07252 证明冲突普遍且有缓解收益）；榜首 p=29.7% 与 2006 年 LIBERO 生态 86%+ 的差距说明「通才装下所有任务」正是本赛制最难处——任务隔离训练是教科书式解法，但推理端需要「多 adapter 的组织方式」，而这恰是联邦学习的聚合机制（S36：2411.18607 理论桥）。
-- **与现有方案的差异**：混训（现有多任务 VLA 默认）vs 本方案「簇隔离 + 三级组织」：①**路由制**（首选）：I576 二级路由「任务→簇 adapter」，推理时只加载当前簇，零合并、零额外延迟（adapter 切换 = 换权重指针）；②**FedAvg**（兜底）：簇 adapter 按 |D_k| 加权平均成单 adapter（路由置信低/评测端不允许动态加载时用）；③**task-arithmetic**（精调）：$\tilde A = A_0 + \sum_k \alpha_k (A_k - A_0)$，α 由留出验证网格搜索。三级由 E12 数据裁决，且**互为降级链**（路由→平均→混训），任何一级失效都有下一级兜底。
-- **组件**：①**接触模式签名聚类**：I569 锚图的接触序列（抓/插/倒/叠/旋/锁）编码为签名向量，层次聚类成 K=5–6 簇（人工复核边界任务，如 FoldTowel 归「双手织物」簇）；②**簇训**：每簇独立 LoRA（同基座同初始化 = FedAvg 共享起点），数据不交叉；③**聚合/路由**（定义 214）：路由表 + α 网格 + 簇间相似度检查 $\min_{k\ne l}\cos(A_k-A_0, A_l-A_0)<\theta_{merge}$ 时禁用合并只留路由（防平均抵消，R616）；④**I576 对接**：episode 内语言解析已得任务 τ → 簇 k 一次查表。
-- **技术可行性**：LoRA 簇训并行（5–6 个小训练，单簇数据量 ≈ 总量/K）；推理端路由制零开销；聚合是向量运算；基座三候选（MolmoAct-7B-D / GR00T-N1.5 / VLA-0 式）均支持 LoRA 挂载。
-- **所需资源**：训练算力 ≈ 混训总量（并行后墙钟时间反而更短）；无新数据（沿用 I574/I579 产出）；E12 评测算力同 E8。
-- **落地步骤**：①签名聚类出簇表（P0 末）；②2 簇 × 2 任务试点训练（P1 前半）；③E12 三设置消融（P1 中）；④全簇扩展 + α 网格（P1 末）；⑤路由表/合并权重固化进 v0.2 tag。
-- **风险**：平均抵消（R616：相似度阈值前置检查）；簇边界任务两头不讨好（边界任务双簇训练择优，成本仅一个训练）；评测端若限制进程内多权重加载 → 直接用 FedAvg 单 adapter（降级链第 2 级）；簇训过拟合小簇（LoRA rank 随簇数据量缩放 + 早停）。
+**I585 RealObsSentinel（真机观测哨兵：reset 探针 + 漂移保守化 + 真机协议；本轮新增）**
+- **动机**：评测在官方 N 机集群随机顺序进行（S5），环境不可控不可预知；5 类泛化轴保证 obs 分布会偏离训练分布；R595（示范外失败）的运行时面完全敞开——当前体系没有任何「世界不匹配」的在线感知。真机评测的意义从「终点检验」翻转为「运行时信号来源」。
+- **与现有方案的差异**：I581/E13 管「我方服务健康」（SLO/预检），I585 管「世界是否匹配训练分布」——互补不重叠（本轮显式分工，不开第三个评测点）；文献中的 OOD 检测多用于训练时过滤或离线评估，我方把它做成**运行时 advisory 降级机制**并与对抗策略（I580 pre-hurry）联动——漂移期禁止抢跑。
+- **组件**：①**reset 探针**：episode 前 K 帧估计曝光均值/帧间抖动/obs→action 往返延迟 → 校 I577 延迟补偿参数与 I567 限速档位（一次性，O(K)）；②**漂移哨兵**：冻结骨干特征（与 I571 共享）滑窗统计 $\bar\mu_t,\bar\Sigma_t$ vs 离线参考 $(\mu_{ref},\Sigma_{ref})$（I585-参考统计离线派生），马氏距离或对角近似 $d_t$；超阈 → 保守模式：禁用 A_risk={pre-hurry, skip, 大步速}、I570 验证频率 ×2、I575 安全尾收紧；③**E15 真机协议**：金丝雀电池（5 代表任务×3 seed，每闸门必跑）+ sim2real 差距台账（每轮记录离线分 vs 真机分差值序列）+ 调试模式复跑预检（E13 共享 harness）。
+- **技术可行性**：特征统计 O(1)/帧（D1 预算内）；探针无接口改动（消费 obs 流即可）；参考分布派生纯离线。
+- **所需资源**：离线：一次参考统计派生（单卡数小时）；在线：D1 内统计更新；E15 需 API 真机访问（E7 调试模式或自备评测机）。
+- **落地步骤**：①参考分布派生（P0）；②探针与哨兵实现（P0 末）；③回放标定（训练集回放 FP<1%；合成扰动注入 TP>80%）（P1）；④保守模式联动 I580/I572（P1）；⑤金丝雀电池接入 G1/G2/G3（P0 起）。
+- **风险**：误报过度保守（R622：advisory-only——保守模式只禁高风险可选动作、不禁基础操作；回放标定阈值；保守模式的得分保持率进 E15 指标）；参考分布与官方环境系统性差异（金丝雀电池先校准一轮再启用哨兵）；探针 K 帧占用 episode 预算（K≤5、约 1 秒内，reset 阶段无动作成本）。
 
-### 4. 形式化定义（U60 定义 212–214；196–211 承 U58/U59 有效）
+### 4. 形式化定义（U61 定义 215–217；196–214 承 U58/U59/U60 有效）
 
-**定义 212（意图前馈与预处置）**：人手关键点序列 $h_{t-4..t}$，特征 $f_t=(v_t,a_t,\hat u_t)$（速度/加速度/朝向）。意图头输出
-$$\hat p(c_{t+k}\mid f_t),\quad c\in\{\text{move-object}(j),\text{occlude},\text{grab-tool},\text{push-body},\text{none}\},\quad \hat t_{arr}=\arg\min_k\{\text{ray}(f_t)\cap B_j\ne\emptyset\}.$$
-预处置触发：$\hat p\ge\tau_{antic}\wedge \hat t_{arr}\le T_{react}$。低风险子集（pre-freeze）越级执行；高风险子集（pre-hurry/pre-replan）需 I572 边际分审核 $\Delta s_{hurry}>\mathbb E[\text{loss}_{c}\mid \hat p]$。I578 确认通道（定义 208）仲裁：前馈与确认冲突时以确认通道为准。
+**定义 215（任务剧本与验证门）**：任务 $\tau$ 的剧本 $P_\tau=[(s_k, pre_k, a_k, q_k, c_k)]_{k=1..K}$：阶段 $s_k$、前置 $pre_k$、动作描述 $a_k$、验证问题 $q_k$、预估成本 $c_k$。编译 $\mathcal C(\text{LLM}, \ell_\tau, G_\tau)\to P_\tau$（离线，$\ell_\tau$=指令，$G_\tau$=KG 子图）。可接受性：每个 $q_k$ 可被验证器 $\mathcal V$ 在 ≤v 帧窗口回答。在线消费：I569 锚序先验取 $s_{1..K}$；I572 阶段预算先验 $w_k\propto c_k^{-1}\rho_k$，clamp 先验权重 ≤30%；验证门：$\mathcal V(q_k)=0$ 连续 $m$ 次 → rewind 至最后验证锚或 I572 重排。幻觉防护：$\mathcal V$ 的实际观测一票否决剧本文本。fallback：$P_\tau$ 未命中 → KG 默认剧本 $\hat P_\tau$（I584 模板化产出）。
 
-**定义 213（任务可用性画像）**：任务 $\tau$ 的画像 $U_\tau=(\rho_\tau,\kappa_\tau,\chi_\tau,\xi_\tau)$：$\rho_s$=阶段 $s$ 的步骤分密度（锚图深度归一得分/单位时间）；$\kappa_s$=在 $s$ 处失败的期望步骤分损失；$\chi_\tau$=各阶段 rewind 可达性（定义 210 中 $\mathcal V_t$ 非空时的平均锚深度）；$\xi_\tau$=抓取走廊与任务相关区域的人迹暴露先验。I572 阶段预算 $w_s\propto \rho_s/(\kappa_s+\epsilon)$，clamp 至先验权重 ≤30%。
+**定义 216（任务文法图谱）**：$G=(N,E)$，$N=O\cup S\cup F\cup V$（物体/阶段原语/失败模式/干扰脆弱点），$E\subseteq N\times T\times N$（$T$={precedes, requires, transforms, symmetric-to, fragile-to}）。社区划分 $C(G)=\text{louvain}(G)$ 与接触签名聚类 $A_{sig}$（I569）交叉：$\text{agree}(A_{sig},C(G))=\frac{1}{32}\sum_\tau \mathbb 1[\text{cluster}(\tau)=\text{community}(\tau)]$；分歧集 $B$→双簇训练择优。$\xi$ 先验：$\xi_\tau\propto|\{(n,v)\in E: n\in G_\tau, v\in V\}|$（fragile-to 密度）。KG 只产先验：所有消费方保留实测覆盖（权重 clamp 继承）。
 
-**定义 214（任务隔离联邦聚合）**：任务簇 $\{C_1..C_K\}$（I569 接触签名聚类），簇 adapter $A_k=\text{LoRA}(A_0, D_{C_k})$（同初始化 $A_0$）。组织方式三选一：
-$$\text{(a) 路由制：}\ \pi(\tau)=k,\ \text{推理用 } A_k;\quad \text{(b) FedAvg: }\ \tilde A=\sum_k \tfrac{|D_{C_k}|}{|D|}A_k;\quad \text{(c) task-arith: }\ \tilde A=A_0+\sum_k\alpha_k(A_k-A_0).$$
-合并前置检查：$\min_{k\ne l}\cos(A_k-A_0,\,A_l-A_0)\ge\theta_{merge}$，否则禁用 (b)(c)。降级链：路由 → 合并 → 混训（E12 数据决定默认档）。
+**定义 217（观测漂移哨兵与保守模式）**：冻结骨干特征 $\phi$，滑窗统计 $(\bar\mu_t,\bar\Sigma_t)$，参考 $(\mu_{ref},\Sigma_{ref})$（训练集离线派生），漂移量 $d_t=(\bar\mu_t-\mu_{ref})^\top \hat\Sigma^{-1}(\bar\mu_t-\mu_{ref})$（对角近似）。模式：$mode(d_t)\in\{normal, conservative\}$，$conservative \iff d_t>\theta_{drift}$ 持续 $w_c$ 窗。保守模式禁用 $A_{risk}=\{\text{pre-hurry},\text{skip},\text{大步速}\}$、I570 验证频率 ×2、I575 尾收紧；advisory-only（改配置不改动作）。reset 探针：前 $K$ 帧估计 $(\hat e_{exp},\hat j_{jit},\hat l_{rtt})$ → I577 补偿与 I567 限速档位校准。
 
-### 5. 算法伪代码（U60 增量；U59 §5 的 I578/I579 部分继续有效）
+### 5. 算法伪代码（U61 增量；U60 §5 的 I580/I582/I581 部分继续有效）
 
 ```python
-# ── I580 意图前馈（挂入 U59 shield 流程，②½-a）──────────────────────
-def intent_feedforward(self, obs, ctx):                  # [D1 <10ms]
-    h = self.hand_kpts_int8(obs)                          # 与 I578 共享检测器
-    f = kin_feat(self.hist[-4:] + [h])                    # 速度/加速度/朝向
-    p, t_arr = self.intent_head(f)                        # p̂(c), t̂_arr（定义 212）
-    if p.max() < self.cfg.tau_antic or t_arr > self.cfg.T_react:
-        return None                                       # 不触发
-    c = p.argmax()
-    if c == "none":
-        return None
-    if self.cfg.low_risk_only or c in ("occlude", "move-object"):
-        return self.freeze_chunk(reason="pre-" + c)       # 越级：低风险预冻结
-    # 高风险：pre-hurry / pre-replan 须过 I572 边际分审核
-    gain = self.planner.marginal_gain(ctx)                # 完成当前阶段期望步骤分
-    loss_exp = p.max() * self.profile.loss_of[c]          # 画像表 U_τ 的 κ/ξ 先验
-    if gain > loss_exp and self.limiter.allows_rush():    # I567 率限硬约束
-        return self.hurry_chunk(ctx) if c == "move-object" \
-               else self.planner.reorder_stages(ctx, drop=c)   # pre-replan
-    return None                                           # 审核不过：交给 I578 确认通道
+# ── I584 文法 KG 构建（离线，P0）──────────────────────────────────────
+def build_task_kg(tasks, anchors, instructions, llm):
+    G = nx.DiGraph()
+    for tau in tasks:
+        seq = stage_sequence(anchors[tau])                    # I569 自动导出
+        G.add_edges_from(zip(seq[:-1], seq[1:], rel="precedes"))
+        G.add_nodes_from(primitives(seq), ntype="S")
+        extracted = llm.extract(instruction=instructions[tau],
+                                schema=KG_SCHEMA)             # LLM 批量抽取
+        G.update(human_review(extracted))                     # 人工复核兜底
+    G = link_symmetric_and_fragile(G)                         # symmetric-to / fragile-to
+    return G                                                  # 版本化，随 E0-⑧ schema 联动
 
-# ── I582 簇训 + 聚合（离线，P1）──────────────────────────────────────
-def federated_cluster_train(tasks, base, data):
-    sig = {t: contact_signature(anchors[t]) for t in tasks}     # I569 签名
-    clusters = hierarchical_cluster(sig, K=CFG.K)               # 5–6 簇，人工复核
-    A = {}
-    for k, Ck in clusters.items():
-        A[k] = lora_fit(base, data[Ck], init=base.lora_A0)      # 同初始化簇训
-    cos_min = min(cos(A[k]-base.lora_A0, A[l]-base.lora_A0)
-                  for k, l in pairs(clusters))
-    route = {t: cluster_of[t] for t in tasks}
-    merged = None
-    if cos_min >= CFG.theta_merge:                              # 合并前置检查
-        merged = fedavg(A, weights={k: len(data[clusters[k]]) for k in A})  # (b)
-        alpha = grid_search_merge(base, A, holdout)             # (c) α 网格
-        merged = better_of(merged, task_arith(base, A, alpha), holdout)
-    return {"route": route, "adapters": A, "merged": merged}    # E12 三设置评测
+def cross_check_clusters(G, sig_clusters):                    # → I582
+    comm = louvain(G)
+    agree = agreement(sig_clusters, comm)
+    boundary = [t for t in tasks if sig_clusters[t] != comm[t]]
+    return agree, boundary                                    # 边界任务双簇训练择优
 
-# ── I581 画像派生 + 预检（离线）──────────────────────────────────────
-def usability_profile(tasks, anchors, scoring, corridors):
-    prof = {}
-    for t in tasks:
-        rho = stage_density(anchors[t], scoring)          # 步骤分密度
-        kap = fail_cost(anchors[t], scoring)              # 失败成本
-        chi  = rewind_reachability(anchors[t])            # 恢复可达性
-        xi   = corridor_traffic(t, corridors)             # 干扰暴露先验
-        prof[t] = dict(rho=rho, kappa=kap, chi=chi, xi=xi)
-    return prof                                           # → I572 画像加权预算
+# ── I583 剧本：离线预编译 + 在线消费 ─────────────────────────────────
+def compile_playbooks(tasks, G, llm):                         # 离线，P1
+    store = {}
+    for tau in tasks:
+        P = llm.compile(instruction=instructions[tau], subgraph=G.subgraph(tau),
+                        anchor_stats=anchors[tau])
+        store[tau] = human_review(P, accept=lambda k: verifiable(k.q, v_frames))
+    return store                                              # 32 任务×变体，全缓存
 
-def preflight_suite(service):                             # E13：G1/G3 必过
-    ok = service.handshake_ok() and service.no_reject(stress_n=500)
-    ok &= service.p99_latency() <= 0.6 * CFG.T_a * CFG.dt
-    ok &= service.no_cross_talk(n_ports=CFG.N)            # 并发无串扰
-    for bad in [black_frame, shuffled_frame, oversized_frame, empty_lang]:
-        ok &= service.survives(bad)                       # 异常四件套
-    ok &= service.longrun(32, R=CFG.R, decay_tol=0.05)    # 长跑无衰减
-    return ok                                             # 全绿才打 tag
+def playbook_step(self, obs, ctx):                            # 在线，D1 内
+    stage = ctx.playbook.current                              # 查表，O(1)
+    ans = self.verifier.ask(stage.q, obs)                     # Glancer 式 4B，<50ms
+    if ans.confident_no and ans.streak >= m:                  # 验证门（定义 215）
+        return self.rewind_or_replan(ctx, fallback=ctx.kg_default_playbook)
+    ctx.planner.prior = stage.c_budget                        # I572 阶段预算先验
+    return None                                               # 不改动作，只改规划
+
+# ── I585 哨兵（在线，D1）─────────────────────────────────────────────
+def on_reset(self, first_frames):                             # reset 探针
+    self.exp, self.jit, self.rtt = probe(first_frames[:K])
+    self.latency_comp.adjust(self.rtt)                        # I577 校准
+    self.limiter.set_tier(self.jit)                           # I567 限速档位
+
+def drift_sentinel(self, obs):                                # ②¾，O(1)/帧
+    x = self.backbone.feat(obs)                               # 与 I571 共享
+    self.win.push(x); mu, sg = self.win.stats()
+    d = mahalanobis_diag(mu, sg, self.mu_ref, self.sg_ref)
+    self.drift_streak = self.drift_streak + 1 if d > CFG.theta_drift else 0
+    if self.drift_streak >= CFG.w_c and self.mode == "normal":
+        self.mode = "conservative"                            # advisory（定义 217）
+        self.disallow.update({"pre-hurry", "skip", "fast-pace"})  # I580 联动
+        self.verifier.freq *= 2; self.safety_tail.tighten()
+    return self.mode
+
+def preflight_real_canary(self, api):                         # E15：每闸门必跑
+    ok = all(api.run_task(t, seeds=3).score >= CANARY_MIN[t]
+             for t in CANARY_TASKS)                          # 5 代表任务金丝雀
+    ledger.append(offline_vs_real_gap(api))                  # sim2real 台账
+    return ok
 ```
 
-### 6. 复杂度与资源预算（增量；U58/U59 §6 全表继续有效）
+### 6. 复杂度与资源预算（增量；U58–U60 §6 全表继续有效）
 
 | 模块 | 离线/在线 | 复杂度 | 资源 |
 |---|---|---|---|
-| I580 意图头 | 在线 | 关键点特征 O(1) + 轻量头 <10ms INT8 | D1 预算内；无新硬件 |
-| I580 意图头训练 | 离线 | 1–2k 事件片段，<0.1M 参数 | 单卡数小时 |
-| I581 画像派生 | 离线一次 | 锚图统计 + 计分规则 O(\|tasks\|) | CPU 数小时 |
-| I581 预检套件 | 离线评测 | 长跑 32×R + 注入四件套 | 1 台评测机数小时 |
-| I582 簇训 | 离线 | K 个并行 LoRA 训练（总量≈混训） | 与 U58 训练预算同量级，并行缩短墙钟 |
-| I582 聚合/α 网格 | 离线 | 向量运算 + 留出评测 | 单卡数小时 |
-| E12 消融 | 离线评测 | 3 设置 × 2 簇试点 | 同 E8 算力 |
+| I584 KG 构建 | 离线一次 | 图构建 O(\|tasks\|×\|nodes\|) + LLM 抽取 | 2–3 天人工 + LLM API；CPU 图计算 |
+| I584 交叉验证/ξ | 离线 | louvain + 统计，秒级 | CPU |
+| I583 离线编译 | 离线一次 | 32 任务×变体 LLM 调用 | 单 GPU 数小时 + 人工审核 |
+| I583 在线消费 | 在线 | 查表 O(1) + 4B judge <50ms | D1 预算内 |
+| I585 参考派生 | 离线一次 | 全训练集特征统计 | 单卡数小时 |
+| I585 探针+哨兵 | 在线 | O(K) reset + O(1)/帧 | D1 预算内 |
+| E14 消融 | 离线评测 | 4 设置 × 8 长时程任务 | 同 E8 算力 |
+| E15 真机协议 | 混合 | 金丝雀 5×3 + 标定 | API 真机访问（E7 通道） |
 
-### 7. 实验设计（E0–E11 承 U59 有效；E0 增第 ⑧ 项；E10 扩展；新增 E12/E13）
+### 7. 实验设计（E0–E13 承 U60 有效；新增 E14/E15；E0-⑧ 维持）
 
-- **E0-⑧（新增，P0）**：数据 schema/episode 快照复核——对 32 个 G1_Dex1_* 用 datasets-server 逐任务核对行数/episode 数/schema 字段（对照 S6 行数抽查），确认 2026-10-14 本体更新是否影响加载器；加载器按 schema 版本化，参考 S34 社区版格式约定。
-- **E10 扩展（I580 前馈级）**：在 U59 E10 四项之上增加：①前馈 vs 响应 vs 无护盾三档，在「干扰提前量 t_arr ∈ {0.3, 0.6, 1.0}s」网格下的任务完成挽回率与步骤分代理；②误预判率（无干扰 episode 上 pre-freeze 触发率 <2%）；③pre-hurry 的边际分审核有效性（抢时间成功 vs 被反干扰的净得分对比）。预期：前馈级在 t_arr≤0.6s 区间比响应级挽回率 +3–5pp。
-- **E12 聚合消融（I582，P1）**：3 设置对比——{混训单 LoRA} vs {簇训+路由} vs {簇训+FedAvg/task-arith}，先 2 簇试点（如抓放簇 {HangCup,StoreCups} + 插接簇 {PlugCharger,SyringeWaterTransfer}）：指标为各簇成功率、跨簇平均、簇内最差任务损失。预期：路由制 ≥ 混训 +2–4pp（对齐梯度冲突缓解文献量级）；若路由制不达标但合并达标，则取合并；两者皆不达标 → 退回混训，I582 关闭且零残留。
-- **E13 预检套件（I581，P0 起）**：SLO 全项报告；G1/G3 闸门必过项；E7 官方调试模式下复跑以覆盖评测端特有环境。
+- **E14 剧本消融（I583+I584，P1）**：8 个长时程任务（SpellRobot/OrganizeBookshelf/ColorArrangement/PackBag/OrganizeStationery/FruitSorting/PaperCupStacking/ToolboxStorage）× 4 设置：{无剧本} vs {KG 默认剧本} vs {LLM 剧本} vs {LLM+KG 互检}。指标：阶段推进率、单任务成功率 p、得分 s、剧本幻觉率（验证门否决比例）、rewind 触发后恢复成功率。回归护栏：4 个短任务（HangCup/StoreCups/PlugCharger/PickOutBatteries）无退化。附带 I582 交叉验证报告：agreement(A_sig, C(G)) 与边界任务双簇训练对照。预期：KG 默认剧本 ≥ 无剧本 +1.5pp（长时程子集），LLM+KG ≥ KG 默认 +1pp；不达标则 I583 收敛为离线剧本仓库（零在线成本保留）。
+- **E15 真机协议（I585，P0 起）**：⓪ reset/首步时限实测（R623 裁决：LLM 剧本是否可在线编译的最终依据）；①金丝雀电池：5 代表任务×3 seed，G1/G2/G3 每闸门必跑，得分低于 CANARY_MIN 即阻断提交；②漂移标定：训练集回放 FP<1%；合成扰动注入（曝光/色偏/背景替换）TP>80%；③保守模式价值：漂移注入下开/关哨兵的得分保持率对比（预期保守模式在强漂移下保持率 +10% 以上、正常episode 损失 <0.5%）；④sim2real 差距台账：每轮记录离线分 vs 真机分差值，若连续两轮扩大 >5pp 触发数据侧复核（联动 I574）。
 
-### 8. 风险登记（R594–R615 承 U59 有效；新增 R616–R619）
+### 8. 风险登记（R594–R619 承 U60 有效；新增 R620–R623）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R616 adapter 平均互相抵消 | 合并版低于最好单簇 | 中 | 合并前置相似度检查（定义 214）+ α 网格仅从留出验证选 + 路由制始终保留 |
-| R617 意图误预判/对抗性抢跑 | 白冻结耗预算；pre-hurry 违规风险 | 中 | 高阈值 τ_antic + 低风险子集才越级 + I572 边际分审核 + I567 率限硬约束 + E10-②标定 |
-| R618 画像过拟合示范分布 | 预算先验错位 | 低-中 | 先验权重 clamp ≤30%，I572 在线仍以 b_t/σ_t 实测为主 |
-| R619 数据本体 2026-10-14 变更未复核 | P0 加载器不兼容 | 低 | E0-⑧ 快照核对 + schema 版本化加载器 + S34 格式参照 |
+| R620 剧本幻觉/错位 | 阶段先验误导规划 | 中 | 验证门一票否决 + 先验权重 clamp ≤30% + 离线人工审核 + 幻觉率进 E14 指标 + KG 默认剧本兜底 |
+| R621 KG 先验错位/维护滞后 | 五消费方同时被污染 | 中 | KG 版本化 + 锚图自动同步 + 只产先验不产硬约束 + E14/E15 A/B + 人工复核 |
+| R622 漂移误报过度保守 | 正常 episode 得分损失 | 低-中 | advisory-only（只禁高风险可选动作）+ 回放标定 FP<1% + 保守模式保持率进 E15 |
+| R623 reset 时限无接口保证 | 在线编译不可行 | 低 | 预编译+缓存使在线侧退化为 O(1) 查表；E15-⓪ 实测裁决；KG 默认剧本零接口依赖长期兜底 |
 
-**最大风险（更新）**：仍为 R594+R595（评分点错位与示范外失败）；本轮新增面中 R616/R617 均有「零残留退路」（I582 退混训、I580 退响应式），不改变主轴风险结构；R612（生成伪影）仍由 E11 把关。
+**最大风险（更新）**：仍为 R594+R595（评分点错位与示范外失败）；本轮 I585 正面加固 R595 的运行时面，I584/I583 有零残留退路（默认剧本仓库），不改变主轴风险结构。
 
-### 9. 分阶段技术路线图（增量更新；框架承 U59 §9）
+### 9. 分阶段技术路线图（增量更新；框架承 U60 §9）
 
 | 阶段 | 时间 | 本轮增量内容 | 闸门增量 | 回滚点 |
 |---|---|---|---|---|
-| **P0 基线冲刺** | 第 1–2 周 | + E0-⑧ 数据 schema 复核；+ E13 预检套件骨架（SLO 四件套）；+ 簇签名聚类出簇表（纯离线）；+ S34 格式参照省数据工程 | G1 新增必过项：**预检全绿**；数据快照核对完成 | tag v0.1 |
-| **P1 主线** | 第 3–6 周 | + I582 两簇试点 → E12 消融 →（达标）全簇扩展 + α 网格；+ I580 意图头训练与演练台标定 → E10 扩展；+ I581 画像表喂 I572 | G2 新增：**E12 路由/合并 ≥ 混训**（不达标则固化混训进 v0.2）；E10 前馈级挽回率 ≥ 响应级 +3pp（不达标则 I580 退响应式） | tag v0.2 |
-| **P2 数据与收尾** | 第 7 周起 | + 聚合版全量 32 任务复验；+ S33 官方补充数据（若可得）并入 I574 混采；+ 预检套件全量长跑 | G3 新增：预检全绿（含 32×R 长跑无衰减）；路由表/合并权重固化 | tag v1.0（最稳提交） |
+| **P0 基线冲刺** | 第 1–2 周 | + I584 KG 初版（schema+自动导出+人工复核）；+ I585 参考派生与探针骨架；+ E15 金丝雀电池接入 G1；+ E15-⓪ 时限实测 | G1 既有项 + **金丝雀电池全绿** | tag v0.1 |
+| **P1 主线** | 第 3–6 周 | + KG 默认剧本接 I569/I572；+ LLM 批量编译+审核；+ I585 哨兵标定与保守模式联动；+ I582/E12、I580/E10 承接推进 | G2 新增：**E14 KG 默认剧本 ≥ 无剧本 +1.5pp**（不达标则剧本只作离线分析产物）；哨兵标定全绿 | tag v0.2 |
+| **P2 数据与收尾** | 第 7 周起 | + LLM+KG 剧本全 32 任务（若 E14 达标）；+ KG 驱动 I574 模板共享全量；+ sim2real 台账收尾 + E15 全量长跑 | G3 既有项 + 预检/金丝雀/哨兵三绿 | tag v1.0（最稳提交） |
 
-### 10. 修剪与继承表（U59→U60）
+### 10. 修剪与继承表（U60→U61）
 
-| 来源 | 处置 | U60 去向 |
+| 来源 | 处置 | U61 去向 |
 |---|---|---|
-| U59 I561–I579（SCOPE+PAS+SSF 全部） | 保留 | 定义 196–211 继续有效；清单见 §3 保留段 |
-| U59 I571 目标条件化 VLA（默认混训） | 训练组织方式移交 | 由 I582/E12 裁决：混训 vs 簇训+路由 vs 簇训+合并；不达标退回混训 |
-| U59 I569 锚图 / I572 规划器 / I576 路由器 | 保留+升级 | I569 新增接触模式签名（I582 聚类特征）；I572 新增画像加权先验（I581）；I576 路由表扩展为任务→簇 adapter 二级路由 |
-| U59 E0 ①–⑦ / E10 | 保留+扩展 | E0 + ⑧ 数据快照复核；E10 + 前馈级三档对比 |
-| U60 新增 | — | I580/I581/I582；E12/E13；定义 212–214；R616–R619；S32–S37；§9 闸门增量 |
+| U60 I561–I582（SCOPE+PAS+SSF+UAP+FLA 全部） | 保留 | 定义 196–214 继续有效；清单见 §3 保留段 |
+| U60 I570 进度验证器 | 保留+升级 | 增加 Glancer 式二合一 judge 实现参考（S40）+ 消费 I583 验证问题 |
+| U60 I572 规划器 / I574 引擎 | 保留+升级 | I572 增加剧本阶段预算先验；I574 增加 KG 同构模板共享 |
+| U60 I581 可用性工程 | 保留+边界澄清 | 与 I585 显式分工（服务 SLO vs 世界漂移），E13/E15 共享 harness |
+| U60 E0-⑧ / E10 / E12 / E13 | 保留 | 全部有效；E10 演练矩阵改由 I584 KG 驱动 |
+| 「LLM 失败归因」（本轮灵感词候选） | 合并 | 并入 I584 失败模式节点构建，不开新点 |
+| U61 新增 | — | I583/I584/I585；E14/E15；定义 215–217；R620–R623；S38–S45；§9 闸门增量 |
 
 ### 11. 一句话押注
 
-最值得押注的创新点：**全局押注不变（I578 干扰感知护盾仍是 s_f 池第一杠杆），本轮增量押注 I582「任务隔离联邦聚合」**——32 任务异质性 × 梯度冲突文献佐证 × 理论桥现成（task arithmetic ≡ one-shot FL，2411.18607）× 与 I576 路由零成本对接 × E12 一周可裁决、不达标退混训零残留：下注便宜、赔率可观、退路完备，是当前清单里性价比最高的未验证增量；I580 意图前馈与 I581 可用性工程分别作为 s_f 期望放大器与事故消灭器并行推进。
+最值得押注的创新点：**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量），本轮增量押注 I584「任务文法 KG」**——它是三个新点中唯一天然零风险（纯离线、无接口依赖、无在线预算占用）却四处复用（I582 聚类交叉 / I581 ξ 先验 / I583 默认剧本 / I574 模板共享 / E10 演练矩阵）的基础设施型创新：两天人工+LLM 辅助构建即可产出，且它把 I583 的落地风险（R623 reset 时限未知）整个解耦掉——先 KG 后 LLM，剧本层随时可上、可退；I585 真机哨兵作为 R595 运行时面的唯一在线感知通道并行推进。
 <!-- ARTIFACT:END -->
