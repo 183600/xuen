@@ -1,0 +1,205 @@
+{
+  "c1_risk_budget": [
+    {
+      "H": 10,
+      "delta_chunk_bonf": 0.005,
+      "episode_indep": 0.04889,
+      "delta_ep": 0.05
+    },
+    {
+      "H": 20,
+      "delta_chunk_bonf": 0.0025,
+      "episode_indep": 0.04883,
+      "delta_ep": 0.05
+    },
+    {
+      "H": 30,
+      "delta_chunk_bonf": 0.001667,
+      "episode_indep": 0.04881,
+      "delta_ep": 0.05
+    },
+    {
+      "H": 50,
+      "delta_chunk_bonf": 0.001,
+      "episode_indep": 0.04879,
+      "delta_ep": 0.05
+    },
+    {
+      "H": 100,
+      "delta_chunk_bonf": 0.0005,
+      "episode_indep": 0.04878,
+      "delta_ep": 0.05
+    }
+  ],
+  "c2_voi": [
+    {
+      "p": 0.5,
+      "acc_no_probe": 0.5,
+      "acc_after_probe": 0.85,
+      "gain_acc": 0.35,
+      "net_gain": 0.33,
+      "probe": true
+    },
+    {
+      "p": 0.6,
+      "acc_no_probe": 0.6,
+      "acc_after_probe": 0.85,
+      "gain_acc": 0.25,
+      "net_gain": 0.23,
+      "probe": true
+    },
+    {
+      "p": 0.7,
+      "acc_no_probe": 0.7,
+      "acc_after_probe": 0.85,
+      "gain_acc": 0.15,
+      "net_gain": 0.13,
+      "probe": true
+    },
+    {
+      "p": 0.8,
+      "acc_no_probe": 0.8,
+      "acc_after_probe": 0.85,
+      "gain_acc": 0.05,
+      "net_gain": 0.03,
+      "probe": true
+    },
+    {
+      "p": 0.9,
+      "acc_no_probe": 0.9,
+      "acc_after_probe": 0.9,
+      "gain_acc": 0.0,
+      "net_gain": -0.02,
+      "probe": false
+    },
+    {
+      "p": 0.95,
+      "acc_no_probe": 0.95,
+      "acc_after_probe": 0.95,
+      "gain_acc": 0.0,
+      "net_gain": -0.02,
+      "probe": false
+    },
+    {
+      "p": 0.99,
+      "acc_no_probe": 0.99,
+      "acc_after_probe": 0.99,
+      "gain_acc": 0.0,
+      "net_gain": -0.02,
+      "probe": false
+    }
+  ],
+  "c3_monotonicity": [
+    {
+      "p": 0.95,
+      "p_spread": 0.725,
+      "H": 0.2864,
+      "H_spread": 0.8485,
+      "r_eff_min": 0.1932,
+      "r_eff_min_spread": 0.6993,
+      "admissible": 40,
+      "admissible_spread": 0,
+      "subset": true
+    },
+    {
+      "p": 0.85,
+      "p_spread": 0.675,
+      "H": 0.6098,
+      "H_spread": 0.9097,
+      "r_eff_min": 0.4549,
+      "r_eff_min_spread": 0.7799,
+      "admissible": 14,
+      "admissible_spread": 0,
+      "subset": true
+    },
+    {
+      "p": 0.75,
+      "p_spread": 0.625,
+      "H": 0.8113,
+      "H_spread": 0.9544,
+      "r_eff_min": 0.6556,
+      "r_eff_min_spread": 0.8522,
+      "admissible": 0,
+      "admissible_spread": 0,
+      "subset": true
+    },
+    {
+      "p": 0.65,
+      "p_spread": 0.575,
+      "H": 0.9341,
+      "H_spread": 0.9837,
+      "r_eff_min": 0.817,
+      "r_eff_min_spread": 0.9169,
+      "admissible": 0,
+      "admissible_spread": 0,
+      "subset": true
+    },
+    {
+      "p": 0.55,
+      "p_spread": 0.525,
+      "H": 0.9928,
+      "H_spread": 0.9982,
+      "r_eff_min": 0.9464,
+      "r_eff_min_spread": 0.9741,
+      "admissible": 0,
+      "admissible_spread": 0,
+      "subset": true
+    },
+    {
+      "p": 0.5,
+      "p_spread": 0.5,
+      "H": 1.0,
+      "H_spread": 1.0,
+      "r_eff_min": 1.0,
+      "r_eff_min_spread": 1.0,
+      "admissible": 0,
+      "admissible_spread": 0,
+      "subset": true
+    }
+  ],
+  "c4_pareto": [
+    {
+      "lam": 0.0,
+      "success": 0.7,
+      "violation": 0.3,
+      "objective": 0.7
+    },
+    {
+      "lam": 0.25,
+      "success": 0.7,
+      "violation": 0.3,
+      "objective": 0.6375
+    },
+    {
+      "lam": 0.5,
+      "success": 0.62,
+      "violation": 0.12,
+      "objective": 0.585
+    },
+    {
+      "lam": 1.0,
+      "success": 0.62,
+      "violation": 0.12,
+      "objective": 0.55
+    },
+    {
+      "lam": 2.0,
+      "success": 0.5,
+      "violation": 0.02,
+      "objective": 0.5
+    },
+    {
+      "lam": 4.0,
+      "success": 0.5,
+      "violation": 0.02,
+      "objective": 0.5
+    },
+    {
+      "lam": 8.0,
+      "success": 0.5,
+      "violation": 0.02,
+      "objective": 0.5
+    }
+  ],
+  "note": "synthetic mechanism check only; not benchmark evidence"
+}
