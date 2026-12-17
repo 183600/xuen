@@ -3,244 +3,371 @@
 > 本文件由 xuen 维护：「想法区」「产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行.
 
 <!-- IDEA:START -->
-# 想法区 · U52（灵感词：腕部相机 / 主动交互 / 课程学习）
+# 想法区 · U54（灵感词：并发推理 / 本体感知）
 
-> 灵感驱动研究循环 · 新周期第 1 轮（2026-12-16）· 模拟人类研究者思考过程 · 承接 U51
+> 灵感驱动研究循环 · 新周期第 2 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U53
 >
-> **本轮纪律：先核实，再发梦。** 三个灵感词（腕部相机 / 主动交互 / 课程学习）比 U51 的（在线学习 / 专利布局 / 热管理）具体得多——具体意味着可以直接被事实检验。动手前先联网翻完了 UniBot-V1 的接口规格（github.com/unitreerobotics/unibot_submission）、数据格式（HuggingFace 官方集合）与评分机制（官网 challenges 页），四个"意外"决定了本轮形状（来源与检索日期见产物区第 10 节）：
+> **直觉解释（先说人话）**：这两个词看起来都像“系统词”而不是“任务词”，但接口条文把它们直接变成了本轮的结构线索。README §5 明写：评测是 N 台机器人以随机顺序、同时接入 N 个连续端口，共享后端必须真正处理并发、不能互相阻塞、不能把延迟撑大，而且每个端口的 `reset` 与历史必须严格隔离；§6 又明写逐帧响应延迟及其**波动**、返回动作的**统计规律**都会被记录、可能随成绩公布。也就是说，「并发推理」不是部署细节，而是评分可信度的一部分。更妙的是：机器人执行一个动作块的 T_a 步时，这个端口的服务器其实在等下一次调用——**机器人的开环盲区，恰好是服务器的空闲算力窗口**。
 >
-> **意外一：「腕部相机」不是"要不要装"，而是"怎么用好"。** 提交仓库观测目录里 `cam_left_wrist` / `cam_right_wrist`（480×640 RGB）是一等公民；官方 32 个数据集（LeRobot v3.0，30fps）同样是 head_stereo_left/right + wrist_left/right 四机位。「腕部相机」的灵感因此从"加传感器"改写为：现有 VLA 基线把 4 路 480p 图统一降采样塞进视觉塔，**接触时刻的视觉主权**（指尖-物体相对位姿、遮挡下的目标确认、未见物品的局部几何）在信息瓶颈处被抹平——这是廉价且没人吃透的增益面。
+> 再看 §2 的观测目录：评测给的本体状态只有位置量——左右臂 7×2、左右 EE 位姿 6×2、左右夹爪开合 1×2、`lower_body[15]`，共 43 维（计数为派生）；**没有关节速度、没有力矩、没有力/触觉键**；图像仍是四路 480×640。但 `obs_delta_indices` 允许静态声明过去帧偏移，且 `observation.language` 整集不变。这带来两个直觉：第一，速度、接触、滑脱只能靠「对位置做时间差分 + 学一个正模型残差」自己造出来——本体感知是唯一不受遮挡、背景、光照影响又几乎零带宽的模态，是一个**免费但需要解码的接触代理**；第二，若把状态键的堆叠偏移按 `[-T_a, …, 0]` 声明，下一次块边界就能**回溯看到上一个块执行期间的状态轨迹**（README 只承诺偏移是相对当前步的帧偏移；是否保留逐步帧、与 30fps 数据集的关系需在 S0' 实测）。块内不能改动作，但块边界可以知道自己刚经历了什么、在哪一步接触/滑脱/被推。
 >
-> **意外二（本轮最重要发现）：动作块内不可中断。** 接口规定 `get_action` 返回长度 T_a 的动作块，评测机"按序执行全部 T_a 步之后才再次调用"——一切「主动交互」（感知性动作、对人为干扰的退让、失败回抓）**只能在块边界发生**。「主动交互」的灵感被接口改写成一道权衡题：T_a 是"闭环频率 ↔ 延迟稳定性"的转换旋钮。而 README §6 明文：逐帧响应延迟及其波动、返回动作的统计规律会被记录，并可能与成绩一起公布——**延迟稳定性本身就是被评测的量**。这正是把 U51 的"热力学预算"修剪成"延迟预算"的理由：约束从物理层换到接口层，但"预算迫使稀疏化、会挤出关键检查"的结构完全同构（产物区最大风险 R483「T_a 三难」）。
+> **两词的化学反应**：并发推理把“块内盲区”变成“推测计算窗口”；本体感知把“块边界观测”变成“事件证据与验证器”。U53 的块边界决策器是**反应式**的：等进展报警出现，才在边界展开候选，反而在最需要快反应的时刻多付 +40ms。本轮主攻假设——**U54 本体感知推测并发分块（Proprioceptive Speculative Chunking, PSC / ProSpec）**：在当前块执行期间，用轻量本体正模型 + 相机自运动几何预测下一观测上下文，**并发预计算** K 条事件条件分支（名义 / 接触 / 滑脱 / 碰撞 / 外推 / 停滞）的候选动作块；下一个块边界用真实本体残差 + 轻量视觉一致性做验证，接受就只需 ~20–30ms 刷新提交，否则回退完整 VLA 解码。并发调度层保证后台推测只在 GPU 空闲时隙运行、随时可抢占，不把真实请求的 p99 延迟与动作统计规律性搞坏。
 >
-> **意外三：官方演示数据里几乎没有泛化轴。** 32 任务 × ~1k episodes（共 32000 演示 / 169 小时）是标准条件下的遥操作演示；5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰，用户给定）在演示分布中覆盖不足。「课程学习」的灵感因此从常规"先易后难"改写为：**用课程引擎制造官方数据里没有的困难分布**——五轴难度参数空间 + 学习进度采样 + 特权 teacher→student 蒸馏 + 失败轨迹自动重演成难例。
+> **对 U53 的修剪（深化而非推倒）**：I53-1 `UnifiedBlockDecider` 保留为决策外壳，但从“报警后现算”升级为“验证/提交预计算分支”；I53-2 `GenReplay-WMA` 保留为**离线**数据引擎（生成人手/扰动/失败事件段，用来训练本体正模型与事件条件分支），但 WMA 扩散视频太慢，**不作为在线推测器**；I53-3 `PivotWorkspace` 退为基线，由 I54-4 的本体平衡守卫增强（可选）；I53-4 的 `LatencySLO` 升级为 I54-3 的并发感知调度；I53-5 `DataTTA-lite` 继续默认关闭。U52 的 `WristFovea` 与单权重多会话继续作为基础设施。
 >
-> **意外四：榜单与运行记录页面均为 "Coming Soon"。** "榜首成功率不到 30%" 来自用户给定信息，公开渠道无法核实——按"内部/预赛信息"处理并在产物区标注。Unitree 自家开源的 UnifoLM-WMA-0（世界模型-动作双模式：仿真引擎 + 策略增强，权重与训练/推理代码齐备）是现成的 VLA/WM 混合基座，其部署形态（服务器推理 + 机器人客户端，action_horizon=16、control_freq=15Hz）与本赛事 API 同构，直接入选基线。
+> **问题归纳：**
+> 1. **并发是评测常态，延迟抖动被记录**：N 端口共享后端若用大锁/单流串行，多个机器人同时到块边界时头部阻塞，p99 与方差飙升；§6 会记录并可能公布，既伤成绩又伤可信度。
+> 2. **本体感知只有位置量**：没有速度/力矩/接触；块周期采样让块内发生的滑脱、碰撞、插入接触在边界才可见，且差分噪声随采样间隔放大。
+> 3. **块内开环 + 反应式决策**：U53 决策器仅在边界报警后展开候选（+40ms），而块执行期间服务器空闲；每次块边界还要付完整解码延迟，对滑脱/退让/回抓等时效动作不利。
+> 4. **推测的静默错误面**：若分支假设没覆盖真实事件，或相机自运动预测失准，接受门可能把“错的块”在开环下执行整整 T_a 步——比延迟更危险；必须有保守拒绝与回退，并控制误接受率。
+> 5. **动作统计规律性**：从预计算分支切换可能造成动作跳变，触碰 §6 的异常统计；需要平滑性/安全集校验。
+> 6. **任务族差异**：精插/液转/柔性挂放依赖接触时序，本体残差信号强；堆叠/收纳更依赖视觉几何——事件词表与阈值必须按族门控，不能一刀切。
 >
-> **对 U51 的修剪**（深化而非推倒）：证书市场 / 声明注册表 / 热力学预算 / 期权结算整体存档——它们与"平均成功率 + 步骤分"的真实评分机制不耦合，且无真实机队支撑。保留两颗种子：① **在线学习 → 评测期内的 TTA-lite**（受可信度审查约束的保守自适应）；② **"预算迫使稀疏化"的结构直觉 → 延迟预算 SLO 工程**。声明链、热力学、HRC 全部剔除。
+> **解法构想（5 点，详见产物区定义 151–158）：**
+> - **I54-1 ProSpec 本体感知推测并发分块**（主押注）：块执行期间并发预计算事件条件分支；边界用本体残差 + 视觉一致性验证后提交或回退；
+> - **I54-2 PRS 本体感知残差传感**：从静态时间堆叠重建速度/块内轨迹，用轻量正模型残差做接触/滑脱/碰撞/外推/停滞事件代理，接 U53 进展监控、Q_dec 与接触守卫；
+> - **I54-3 CAS 并发感知调度**：单权重多会话 + 隔离 KV/状态 + 真实请求优先级/截止期 + 可抢占推测时隙（只用 slack），守住 p99 与动作规律性；
+> - **I54-4 本体平衡与相位守卫（可选）**：用 `lower_body` 关节位置做准静态 CoM/支撑裕度代理，守卫 pivot 前导/后退；用本体相位估计增强 PhaseRhythm；
+> - **I54-5 事件条件训练与接受校准**：用真实演示残差伪标签 + U53 GenReplay 扰动续段训练事件分类器/正模型/分支适配器，用分割校准控制误接受率。
 >
-> **三词的化学反应**：腕部相机给"看得准"（接触时刻主权），主动交互给"用动作买信息"（块边界的 VoI 决策），课程学习给"训得出难例分布"（五轴难度旋钮）。合成本轮主攻假设——**U52 双速双流（Two-Speed Dual-Stream, TSDS）**：慢速大模型在服务器上出粗动作块，腕部流在块边界做 VoI 门控与局部修正，训练由五轴课程引擎供弹。榜单头部卡在 <30% 的三个失分面（遮挡、干扰、未见物品），恰好每个都被一颗灵感词正中。
+> **一句话押注**：把「本体残差验证 + 并发推测分块」押为最高杠杆——它把机器人开环盲区变成服务器算力窗口，把位置级本体感知变成无接触传感器的接触代理，且完全落在现有接口（静态堆叠、T_a、N 端口）之内，风险有回退路径。
 >
-> **问题归纳**：
-> 1. **接触细节在视觉塔信息瓶颈处被压掉**：腕部 480×640 原生分辨率未被分级利用，未见物品与遮挡场景缺乏近距离证据。
-> 2. **块内开环**：T_a 步内无法响应干扰物移入 / 人手伸入 / 抓取滑脱；接口静态声明 T_a，无块内中断通道。
-> 3. **泛化轴数据缺口**：官方演示 = 标准条件，泛化能力只能靠自造分布（仿真 / 增强 / 失败重演）。
-> 4. **延迟抖动双重伤害**：既伤控制质量，又伤 §6"可信度"评分；N 端口（8765…8765+N−1）并发会互相挤兑 GPU。
-> 5. **通才赛道负迁移**：单模型 32 任务横跨精插（PlugCharger / PlugInEthernet）、软物（FoldTowel / ZipUp）、堆叠排列（StackBowls / PaperCupStacking）、液转（SyringeWaterTransfer / PourOutMedicine）四大任务族，均匀混合训练互相拖累。
->
-> **解法构想（5 点，详见产物区清单）**：I52-1 腕部 Fovea 双流（阶段门控双分辨率 + 跨视角一致性）；I52-2 块边界 VoI 感知动作（抬头/低头/回抓/轻推/退让五原语，世界模型短程 rollout 估计信息价值）；I52-3 五轴泛化课程引擎（LP 采样 + 特权蒸馏 + 失败重演）；I52-4 延迟 SLO 分块服务（单权重多会话 + 变块策略 + 队列隔离）；I52-5 TTA-lite（块边界熵最小化，限轻量头、限步长，保延迟平稳）。
->
-> **一句话押注**：把「块边界 VoI 门控的腕部双流」押为最高杠杆——它同时吃掉遮挡 / 干扰 / 未见物品三个失分面，且完全落在接口自由度（obs 选择权 + T_a 声明权 + 非连续帧堆叠）之内。
+> **当前方案的最大风险**：位置级本体感知与轻量正模型可能漏掉未建模接触或外推事件，导致验证门误接受一条基于错误事件或过时视觉的候选块，并在开环 T_a 步内把可恢复偏差放大成不可逆失败；因此本轮把误接受率、分支覆盖与视觉自运动预测误差设为一级判停门槛，误接受就退回无推测的 PRS + 完整解码。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 53. 全身通道无人区 × 生成式重放 × 统一块边界决策 · PivotWorkspace + GenReplay-WMA + UnifiedBlockDecider · UniBot-V1 通才赛道 · U53
+## 54. 本体感知推测分块 × 残差接触代理 × 并发服务调度 · ProSpec + PRS + CAS + ProPrio · UniBot-V1 通才赛道 · U54
 
-**动机**: U52 的 TSDS 经本轮三词检验后深化而非推倒：「决策规划」把 I52-2 的感知动作门控升级为**统一块边界决策器**（I53-1）；「仿真到现实迁移」把 I52-3 的 MuJoCo 复现主路径替换为**官方 WMA 世界模型当生成式仿真器的扰动重放**（I53-2）；「步态规划」被接口与数据卡改写为**必填全身通道 pivot[7] 的准静态位姿规划 + 双手相位节律**（I53-3）。三个灵感词各自命中一个「结构性空置」：必填通道被置零、官方引擎无人用、块边界决策只用于「继续执行」。
+**动机**: U53 已把接口自由度（pivot 必填通道、块边界唯一决策点、生成式重放）挖得较深，但仍留下两个“系统性空置”：① 块内开环期间服务器几乎空闲，块边界决策只能在报警后**现算**（+40ms），而 N 端口并发评测又要求共享后端不阻塞、不抖动；② 评测本体观测只有位置量（F22），没有速度/力/触觉，策略把原始状态当普通 token 喂入，没有把“ commanded action 与实际关节轨迹的差”显式提炼成接触/滑脱/扰动证据。本轮用「并发推理」把块内盲区改写成推测计算窗口，用「本体感知」把位置轨迹改写成事件证据与验证器；两者合成主假设——**本体感知推测并发分块（ProSpec）**：块执行期并发预计算事件条件分支，块边界用本体残差验证后提交或回退；配套 PRS（残差接触代理）、CAS（并发感知调度）、ProPrio（平衡/相位守卫，可选）、事件条件训练与接受校准。
 
-**符号继承**: U52 定义 137–143 沿用（腕部门控 σ_φ、VoI 算子、课程 LP、延迟目标 J(T_a)、评分 S=w_s·mean_success+w_p·mean_step）；其中 I52-3 的「MuJoCo/Isaac 复现」主路径表述废弃，I52-2 的 𝒫 五原语并入 A_dec。新增符号：决策空间 A_dec={exploit, probe(p), retreat, replan, abandon, hold}；进展势 prog(t) 与停滞判据；扰动算子族 𝔈_ξ（ξ∈五轴）与合成质量关卡 Q_gate；合成混合权重 λ_syn；pivot 目标 π_p=(h, ψ_waist, Δxy)（站高/腰 yaw/底盘微移）；双手相位嵌入 φ_i 与任务基频谱 f*(τ)。
+**符号继承**: U52 定义 137–143、U53 定义 144–150 沿用。I53-1 `UnifiedBlockDecider` 保留为决策外壳，升级为“验证/提交预计算分支”；I53-2 `GenReplay-WMA` 保留为离线数据引擎（不作在线推测器）；I53-3 `PivotWorkspace` 保留为基线，由 I54-4 可选增强；I53-4/WristFovea/LatencySLO 保留并升级为 CAS；I53-5 默认关闭。新增符号：本体状态 $p_t\in\mathbb{R}^{43}$、偏移堆叠 $\Delta$ 与块内回溯轨迹 $P^{obs}_k$、正模型 $F_\theta$ 与残差 $r_k$、事件集 $\mathcal E$ 与事件后验 $q_\phi(e\mid r_k)$、接触代理 $c_k$、事件条件分支 $\tilde A^{(h)}_{k+1}$、分支证据 $s_k(h)$、接受门限 $\tau_k$ 与误接受率 $\alpha$、并发时隙/预算、平衡裕度 $m_t$、本体相位 $\hat\varphi_t$。
 
-### 0. 赛事事实底座（增量核实 · 检索日期 2026-12-16；F1–F14 沿用 U52，除 F18 再核实外未变）
+### 0. 赛事事实底座（增量核实 · 检索日期 2026-12-17；F1–F21 沿用 U53）
 
 | # | 事实 | 来源 | 状态 |
 |---|---|---|---|
-| F15 | **全身通道**：评测动作目录 shared 键 `action.pivot[7]`（Lower-body / pivot target）为**每步必返回**；观测含 `observation.state.lower_body[15]`。数据卡对齐：pivot[7]=vx,vy,angle_z,pivot_3..5,height（底盘速度+躯干+站高）；lower_body[15]=双腿(12)+腰(3)。数据集动作侧另有 waist_action_joint[3]、base_command[4]、action_torso[6]、action_d435[6]（头相机位姿目标）；观测侧 state_torso[6]、waist_state_joint[3]、state_d435[6] | unibot_submission README §2/§3 + G1_Dex1_HangCup 数据卡 | ✓ 核实 |
-| F16 | **WMA 仿真模式官方背书**：README 明文世界模型 "(a) Simulation Engine – operates as an interactive simulator to generate synthetic data for robot learning"；独立 world_model_interaction 推理模式（图像 prompt + 机器人状态 + 指令 → 未来视频）；Dual 版两种模式均在官方 G1/Z1 数据后训练 | unifolm-world-model-action README | ✓ 核实 |
-| F17 | **WMA 基线只动手臂**：训练配置 agent_state_dim/agent_action_dim 最大 16 = 双臂14+双夹爪2（无下半身维度）；部署参考 robot_client.py 无 pivot 参数 | 同上 | ✓ 核实（「头部方案同样置零」为推断 ⚠） |
-| F18 | 榜单仍 "Coming Soon"；排序口径 = 平均成功率 + 步骤分（页面副标题再确认） | unibot.unitree.com/leaderboard.html | ✓ 再核实 |
-| F19 | 许可出入：WMA-0-Base 模型卡顶部标签 apache-2.0、正文写 CC BY-NC-SA 4.0 | HF 模型卡 | ✓ 核实（按正文从严，WLA-1.0 备胎） |
-| F20 | 第三方旁证：Superdata 数据页记录 2026-10-15 开源、160+h/33k 轨迹（与官网 169h/32k 微差，以官网为准）；SOTA2 收录 G1 真机 loco-manip 基准（PhysHSI 2026.06 零样本、SplitAdapter，2–6kg 抬放 + 0/30/60cm 位移条件）——G1 全身参与操作是 2026 活跃方向 | superdata-robotai.com / sota2.com | ✓ 核实 |
-| F21 | 评测接口的 ee 模式仅暴露 base frame 的 EE pose 目标（数据集中另有 torso frame 版本，评测不暴露）；头相机主动控制（action_d435）评测接口不直接暴露 | README §2/§3 vs 数据卡 | ✓ 核实（决定 I53-3 的执行载体只能是 pivot 通道） |
+| F22 | **评测观测目录**：4 路 480×640 RGB 图像 + 位置级本体 43 维（左右臂 `left_arm/right_arm` 7×2、左右 EE 位姿 `*_ee_pose_gripper_base` 6×2、左右夹爪 `*_gripper` 1×2、`lower_body` 15）+ `observation.language`；**无关节速度/力矩/力/触觉键**（43 为按目录求和派生） | unibot_submission README §2（2026-12-17 复核） | ✓ 核实 |
+| F23 | `obs_delta_indices` 是静态 metadata：键集合决定发送哪些 obs，值为每键时间堆叠偏移（int ≤0、严格递增、历史不足用首帧填充）；`observation.language` 整集不变且偏移必须为 `[0]` | 同上 §2 | ✓ 核实 |
+| F24 | 评测是 N 台机器人以随机顺序、N 个连续端口（8765…8765+N−1）接入；共享后端必须处理并发请求、避免互相阻塞与延迟膨胀；各端口 `reset`/历史必须严格隔离；精确 N 由组织方另行公布 | 同上 §5 | ✓ 核实 |
+| F25 | §6：逐帧响应延迟及其波动、返回动作的统计规律会被记录，可能随成绩公布；明确建议延迟平稳、动作良构无异常离群 | 同上 §6 | ✓ 核实 |
+| F26 | `action_chunk_size` 是静态 metadata 的 $T_a\ge1$；每次返回形状 `(T_a,…)`，评测按序执行索引 $0..T_a-1$ 后才再次调用；`ee`/`joint` 互斥，另必返 shared 的 `action.pivot[7]`、双夹爪与 `meta.token` | 同上 §1/§3 | ✓ 核实 |
+| F27 | 官方 `run_server.py`/`PolicyService` 与 msgpack/websockets 模板；共享后端的多路分发需参赛者自实现（N 个轻量端口转发到共享推理后端） | 同上 §5 | ✓ 核实 |
+| F28 | `observation.language` 整集固定 → 语言前缀嵌入可在每集 `reset` 时计算一次并缓存；位置键密集堆叠带宽仍远小于图像（43 floats/帧） | F22/F23 派生 | ✓ 派生 |
+| F29 | **块内回溯取证（待实测）**：若 evaluator 逐步保存状态帧，按偏移 `[-T_a,…,0]` 声明即可在下一次边界内插出上一块执行期间的逐帧本体轨迹；README 未写明控制帧率及与 30fps 数据集的关系 | README §2 + 推断 | ⚠ 待 S0' 实测 |
 
-**任务族分组**沿用 U52（①精插连接 ②容器收纳 ③堆叠排列 ④柔性挂放）；I53-3 相位先验作用于族①④，I53-2 课程全族覆盖。
+**任务族分组**沿用 U52/U53：①精插连接 ②容器收纳 ③堆叠排列 ④柔性挂放；接触代理与平衡/相位守卫主要作用于族①④，推测分支对全族生效、按族白名单与阈值门控。
 
-### 1. 头部方案瓶颈分析（B1/B3/B5 沿用；B2/B4 深化；新增 B6）
+### 1. 头部方案瓶颈分析（B1–B6 沿用；新增 B7–B9）
 
-- **B6（新增·本轮核心）全身通道结构性空置**：pivot[7] 是每提交每步必填键（F15），官方基线 16-DoF 配置不含它（F17），推断参赛队普遍置零。后果链：①「位置」轴的极端布局超固定站高可达包络时只能躯干硬代偿（伸臂-失稳-超时）；②站高/腰 yaw 决定头双目与腕相机的观测几何，固定全身 = 遮挡与视角死角被动接受；③人手干扰时的「整体后撤一步」只有底盘通道能平滑实现，纯手臂退让会被桌面边缘截断。
-- **B2 深化（块边界决策面残缺）**：块边界是唯一决策点（F7），但现有方案（推断）只把它当「推理节拍器」：无进展监控（失败轨迹继续执行到超时，烧光步骤分）、无候选比较、无止损切换。I52-2 的 VoI 门控只覆盖「要不要插感知动作」这一个子问题。
-- **B4 深化（引擎选择错误）**：泛化轴缺口（B4 原文）的正确解法不是昂贵失真的物理仿真复现，而是官方已背书的生成式仿真（F16）——把「真机演示」当锚、把「扰动续段」当数据，动力学偏差被真前缀限制在短程。
+- **B7（新增·本轮核心之一）位置模态陷阱**：评测本体状态只有位置（F22），无速度/力矩/接触；块周期采样使滑脱、碰撞、插入接触在块内发生、到边界才可见。视觉接触检测又受遮挡/背景/光照影响。现有方案把原始状态 token 直接喂给 VLA，没有显式构造“指令块 vs 实际轨迹”的残差动力学，等于把最好用的接触代理浪费掉。
+- **B8（新增·本轮核心之二）并发服务与延迟可信度的结构性冲突**：N 端口确实会被同时调用（F24），§6 记录延迟波动与动作统计规律（F25）。U52 的队列隔离只解决同进程排队；U53 的决策激活块还会引入 +40ms p99 尖刺；若再加后台推测而不做优先级/抢占，GPU 争抢会把多机器人同时到边界时的 p99 与方差放大，直接伤可信度。
+- **B9（深化 B2）块边界决策是同步反应式的**：U53 UBD 等进展报警才展开候选比较，而块执行期间服务器空闲；下一个块边界仍需付完整解码延迟。对滑脱、碰撞、外推等时效事件，最需要快的时刻恰好最慢。
+- **B4/B6 沿用**：泛化轴数据缺口仍由 I53-2 GenReplay 离线补；pivot 必填通道仍由 I53-3/I54-4 利用，但 pivot 前导与后退必须在块边界开环执行，因此更需要本体平衡裕度守卫。
 
-### 2. 创新点清单（持续迭代 · 本轮 I53-1~I53-5 · 每点：动机/差异/可行性/资源/步骤/风险）
+### 2. 创新点清单（本轮 I54-1~I54-5 · 每点：动机/差异/可行性/资源/步骤/风险）
 
-**修剪记录（U52→U53）**：I52-1 保留为基础设施；I52-2→I53-1 吸收；I52-3→I53-2 吸收（主路径替换）；I52-4 保留为基础设施；I52-5→I53-5 降级为可选；「步态规划」本义修剪转译入 I53-3。
+**修剪记录（U53→U54）**：I53-1 保留为决策外壳并升级为“验证/提交预计算分支”；I53-2 降为离线数据引擎（WMA 太慢，不作在线推测器）；I53-3 保留为基线，可选 I54-4 增强；I53-4 升级为 I54-3；I53-5 继续默认关闭。
 
-**I53-1 UnifiedBlockDecider 统一块边界决策器**（灵感词：决策规划）
-- **动机**：块边界是唯一决策点（F7），但决策面残缺（B2 深化）：进展监控缺失 → 失败轨迹烧步骤分；无候选比较 → VoI 门控只是单点启发；无止损 → 通才 BC 对分布外只会「继续执行」。
-- **与现有差异**：把块边界显式建模为 MDP 决策点，决策空间 A_dec={exploit, probe(p∈𝒫五原语), retreat, replan, abandon, hold}；Q_dec 由世界模型蒸馏的轻量 V/Q 代理给出；**事件触发**——仅进展监控报警（定义 145）时展开多候选比较，常规块保持单路解码（延迟预算不被常态污染）。锚点：Decoupled Q-Chunking（arXiv 标题核验 2026-12-16）证明「动作块 + 显式 Q 决策」在离线-在线范式下可行；I52-2 的五原语成为 probe 子集。
-- **可行性**：中高。V/Q 代理蒸馏沿用 I52-2 设施；abandon/hold 的语义=「把剩余块置为安全保持姿态」，实现简单；abandon 仅用于确认不可恢复失败（避免越帮越乱）。
-- **所需资源**：继承 I52-2 的 WM/蒸馏设施；自采「干扰-退让-止损」演示 ~8–15h（比 U52 多出止损段）。
-- **落地步骤**：① 训练进展监控头（腕流+EE 轨迹的时序差分预测误差）；② Q_dec 蒸馏与决策白名单（每任务族允许的 A_dec 子集）；③ 本地复现 F7 语义评测脚本验证触发率/误切换率；④ 消融对比 I52-2 规则式。
-- **风险**：Q_dec 失真与误切换（R486，判停：误切换率>10% 回退 I52-2 规则式）；决策激活块的延迟尖刺（R489 缓解见定义 149）。
+**I54-1 ProSpec 本体感知推测并发分块（灵感词：并发推理 · 本轮主押注）**
+- **动机**：B9 的块内盲区 = 服务器空闲窗口；块边界仍要 55ms 解码 + 报警时 +40ms 决策展开。若把下一块的条件化计算挪到当前块执行期间并发完成，则块边界只需验证与轻刷新。
+- **与现有差异**：不是 token 级 speculative decoding，而是**会话级动作块推测**：事件条件分支由轻量本体正模型 + 相机自运动几何预测的下一观测上下文驱动，块边界由真实本体残差与视觉一致性验证；与 U53 的反应式决策器相比是“预测-验证-提交”。在线不用 WMA（扩散视频生成慢），只用 43 维正模型 + 几何 warp + 轻量分支适配器。
+- **可行性**：中高。全部落在现有接口：静态 `obs_delta_indices`、静态 $T_a$、N 端口（F22–F26）；接受失败永远可回退完整解码；分支计算可抢占、预算有界。
+- **所需资源**：增量训练 8×H100×1–2 天（复用 U53 学生与 GenReplay 数据）；推理仍 1×H100 单权重多会话；每会话仅在 KV/状态上增加 $\mathcal O(\text{session})$ 缓存。
+- **落地步骤**：① 离线测量腕部相机按指令块做 SE(3) ego-motion warp 的误差（验证假设）；② 训练轻量本体正模型 $F_\theta$ 与事件头 $q_\phi$；③ 训练带事件 token 的分支适配器（共享前缀 KV）；④ 用分割校准标定接受门限与误接受率；⑤ 并发负载下压测 p99/方差；⑥ 消融“无推测 / 仅名义分支 / 多事件分支 / 仅 PRS”。
+- **风险**：误接受（R492，本轮最大新风险，判停：误接受率>2% 或成功率掉>0.5pt → 关推测只留 PRS）；推测抢占伤 p99（R494）；视觉自运动 warp 失准（R497）；动作跳变触碰 §6（R496）。
 
-**I53-2 GenReplay-WMA 生成式重放课程**（灵感词：仿真到现实迁移 · **本轮主押注**）
-- **动机**：官方 32 数据集全部为标准条件（B4）；上轮 MuJoCo 复现路线贵且失真（R481 的根源）；WMA Simulation Engine 现成（F16）——「Real2Sim2Real-lite」：真前缀锚定初始条件与动力学，扰动续段由 WM 生成。
-- **与现有差异**：**双流水线**。流水线 A（图像/IK 级增强，便宜，扛四轴）：pos 轴=EE 目标平移+IK 校正；distractor 轴=干扰物合成贴图（遮挡关系用贴图深度近似）；bg 轴=背景替换；unseen 轴=物品外观换码（纹理/形状微变）；动作保持或经 IK 校正。流水线 B（WM 续段生成，贵，扛 human 轴）：真前缀 + 人手轨迹 prompt → WMA 交互模式生成「机器人面对人手」续段 → teacher 在特权信息上标注 retreat/replan 目标动作 → 合成段拼接入训练。**human 轴是唯一无法用图像增强伪造动力学（人手是动态物体）的轴——WM 是唯一引擎**，这把生成失真风险局部化到单一轴。骨架保留 U52 的 LP 采样（定义 139）、特权蒸馏、失败重演（fail→重演+扰动→𝒟_hard）。
-- **与 MimicGen 的差异**：MimicGen 需要真实物理仿真器重放；GenReplay 用生成式仿真器，零场景建模，代价是条件生成误差——用真前缀锚定 + 短程续段（≤2s）+ 质量关卡 Q_gate 控制（IRASim/UniSim 证明「细粒度世界模型当机器人仿真器」路线成立，均经 arXiv 标题核验）。
-- **可行性**：中高。全部离线；生成成本一次性摊销（R485）；质量关卡前置（S2' 首关）。
-- **所需资源**：WMA-0-Dual 权重（F19 许可按正文从严）；生成集群 2–4×H100 × 2–4 天（流水线 B 仅 4 个代表性任务试点）；学生训练沿用 8×H100 × 3–5 天。
-- **落地步骤**：① 32 数据集统计先验（各任务物体位姿分布、干扰物尺寸谱、人手出现频率）校准扰动强度（防 R487「太假」）；② 流水线 A 全量生成；③ 流水线 B 试点（4 任务：HangCup/PlugCharger/FruitSorting/StackBowls）+ Q_gate 阈值标定；④ 混合训练（λ_syn 由 LP 门控：某轴 LP 低 → 该轴合成权重升）；⑤ 消融：A only vs A+B vs 无合成。
-- **风险**：WM 漂移/伪影（R484）；生成成本（R485）；合成-真实缝隙（**R487，本轮最大新风险**——判停：B 流水线下游增益 <2pt → 砍掉，保留 A+失败重演）。
+**I54-2 PRS 本体感知残差传感（灵感词：本体感知）**
+- **动机**：B7：评测只有位置量（F22），却没有显式动力学残差；接触/滑脱/碰撞/外推在精插、液转、柔性挂放任务上决定成败。本体状态不受遮挡/背景影响、带宽极小。
+- **与现有差异**：① 利用静态时间堆叠重建速度与上一块内部轨迹（F23/F29）：不仅看当前帧，还看“刚执行完的块里发生了什么”；② 学轻量正模型预测名义本体轨迹，残差 $r_k$ 作为**无传感器接触代理**，输出事件后验与接触时刻估计；③ 作为事件 token 接入 U53 的进展监控、Q_dec、接触守卫，而不是把状态原样喂网络。
+- **可行性**：高。推理只加 ~2–4ms；状态堆叠带宽可忽略（F28）；离线可在 32 数据集上直接拟合与验证；无新硬件。
+- **所需资源**：离线训练 1–2×H100×2–3 天；数据复用 32 数据集 + U53 GenReplay 扰动/人手续段。
+- **落地步骤**：① 在官方数据上验证密集偏移能恢复块内逐帧轨迹（F29 ⚠）；② 对比恒等/线性/MLP/GRU 正模型残差；③ 用接触启发式 + GenReplay 扰动类型构造事件伪标签，训练事件头并按任务族校准；④ 接入进展监控与接触守卫做离线回放评估；⑤ 消融残差特征 vs 纯原始状态。
+- **风险**：残差混淆模型误差与真实接触（R493，判停：关键事件 AUROC<0.75 或下游增益<1pt → 只保留差分作为辅助输入，不用于事件条件）；伪标签噪声（R498）。
 
-**I53-3 PivotWorkspace + PhaseRhythm**（灵感词：步态规划 · 转译）
-- **动机**：B6 全身通道无人区；「位置」轴极端布局的可达性塌陷；站高/腰 yaw 对头/腕相机几何的被动损失。
-- **与现有差异**：把「步态规划」降维为**准静态全身位姿规划**：① 任务开始的前 k_0 块为「位姿前导段」——插值到 π_p*=(h*, ψ_waist*, Δxy*)（最大化可达工作空间椭球 ∩ 任务空间体积 + 腕/头相机视锥覆盖，定义 147）；② 操作段 **pivot 冻结**（稳定性优先，动力学退化为官方数据同构的固定基座双臂系统，零 sim2real 差）；③ 干扰时 retreat 原语可借用 vx/vy/angle_z 维度做「整体后撤半步」（I53-1 的 retreat 增强）。PhaseRhythm：「步态=周期节律」的本质转译——族①④（精插/柔性挂放）任务注入双手相位嵌入 φ_i（正交基频 f*(τ) 从官方遥操作数据的傅里叶谱离线提取），动作解码器交叉注意力带相位差偏置（CPG 思想，Ijspeert 2008 综述，凭文献常识引用）。
-- **可行性**：高（pivot 通道在接口内且必填，F15/F21——执行载体唯一合法通道就是它；但 pivot_3..5 中间三维语义未公开标注 ⚠，只用可解释的 vx/vy/angle_z/height+腰）。数据侧：官方数据集 schema 含 waist/legs/pivot 通道（F15），位姿前导可从数据统计或仿真粗优化获得。
-- **所需资源**：几乎零额外算力（前导段 = 一次离线查表 + 块内插值）；数据统计脚本。
-- **落地步骤**：① 先在本地 G1 上验证 height/腰 yaw 插值的稳定性与规则合规（是否有姿态限制 ⚠ 需查规则，F13 仍不可抓）；② 可达包络查表（关节限位 + 桌面高度先验离线算好）；③ S0' 冒烟确认 pivot 非零值可过评测校验；④ 相位谱提取 + 族①④ 门控注入；⑤ 消融。
-- **风险**：规则禁止/限制全身动作（R488——降级路径：仅 height+腰 yaw，仍保留大部分相机几何收益）；前导段时间成本（k_0 内不计操作进度，压步骤分——k_0 压到 2–3 块）；相位先验错配非周期任务（R490，族门控）。
+**I54-3 CAS 并发感知调度（灵感词：并发推理 · 基础设施升级）**
+- **动机**：B8：N 端口并发（F24）、延迟波动与动作统计规律被记录（F25）；单流/大锁会在多机器人同时到达边界时制造相关延迟尖峰；后台推测若无约束会与真实请求争抢 GPU。
+- **与现有差异**：在 U52/I52-4 单权重多会话 + 队列隔离之上增加：① 真实请求连续批处理 + 截止期优先；② **推测任务低优先级、可抢占、只在 slack 中运行**（按 decode-step 粒度让位）；③ 每会话 KV/历史/RNG/分支缓存完全隔离并有 reset 泄漏测试；④ 接受门的动作平滑性/安全集检查作为“统计规律性防线”；⑤ N 自适应（精确 N 由组织方另行公布，F24）。
+- **可行性**：高。先用单进程批量调度器实现（无需复杂分布式）；即使调度器失败也有无推测回退路径。
+- **所需资源**：1×H100 现有推理卡；调度器与压测脚本工程量约 1 人周；无新增模型。
+- **落地步骤**：① 测单请求各组件延迟与批处理曲线；② 实现真实/推测双队列与抢占点；③ 注入 N=1/3/6 并发流量（模拟多个机器人同步/错峰到边界）测 p50/p99/方差与抢占开销；④ 会话隔离/状态泄漏压力测试；⑤ 加入动作平滑性守卫与统计监控。
+- **风险**：实现复杂度与死锁/泄漏（R495、R499）；推测抢占仍增加延迟（R494，判停：真实请求 p99 增加>20ms 或出现状态串扰 → 回退 I52-4 队列隔离）。
 
-**I53-4 继承基础设施**（WristFovea 腕部双流 + LatencySLO 延迟预算分块服务 + 单权重多会话）
-- 沿用 U52 定义 137/140/141 与算法骨架，本轮不重复形式化；新增两处接线：决策器 Q_dec 并入延迟表（定义 149）；pose_preamble/phase_bias 并入 TSDSPolicy.get_action 的流水线（算法 U53-UBD）。
+**I54-4 ProPrio 平衡与相位守卫（可选 · 灵感词：本体感知 · 延伸 I53-3）**
+- **动机**：U53 pivot 前导与后退是开环插值；手臂/接触/外推改变 CoM，冻结 pivot 目标不等于平衡安全。`lower_body[15]` 可用（F15/F22），虽无力矩/足底压力，但可用关节位置 + 已知 G1 运动学做准静态代理。PhaseRhythm 目前只按时间 $\phi(t)$ 走，遇到节奏漂移会错拍。
+- **与现有差异**：用 FK/质量模型算准静态 CoM 投影与支撑多边形裕度 $m_t$，在块边界若裕度低则中止前导/后退并返回保持块；用本体周期信号（夹爪开合、EE 往复）做相位锁相估计 $\hat\varphi_t$，以相位嵌入替换/校正时间相位。族①④门控，默认关闭，作 I53-3 的增益选项。
+- **可行性**：中。依赖 G1 URDF 质量与 `lower_body` 关节顺序（F15 数据卡给双腿12+腰3，评测 README 只写 lower-body proprioception，语义需 S0' 复核）；无力/足压传感器，只做准静态保守守卫。失稳或规则不允许则回退 I53-3 冻结/仅 height+腰。
+- **所需资源**：几乎零算力；离线 FK/CoM 脚本 + 数据集统计。
+- **落地步骤**：① 核对 `lower_body[15]` 顺序与 URDF/FK；② 离线算准静态 CoM/支撑裕度并标定阈值；③ 本体相位估计与 PhaseRhythm 对接；④ 本地冒烟与消融。
+- **风险**：语义/URDF 不一致或规则限制（R500，继承 R488；判停即降级）。
 
-**I53-5 DataTTA-lite（可选，默认关）**（U52 I52-5 的数据级升级）
-- 动机：评测现场分布偏移；块边界是天然更新点。差异：从 Tent 梯度级升级为「数据级」——等待间隙用 WMA 对当前观测做扰动续段 + 轻量头更新；风险叠加 R478×R487，故默认关闭，仅当 S2' 显示 TTA 收益稳定且合规审查通过才开。资源：与 I53-2 共享 WM 设施。
+**I54-5 事件条件训练与接受校准（灵感词：两词交汇 · 训练侧）**
+- **动机**：事件条件分支与残差事件头不能只靠标准条件演示训练；官方 32 数据集以标准执行为主，扰动/人手事件稀少。U53 GenReplay 已能离线造扰动续段（含 human 轴 WMA）。另外推测接受门若无校准保证，误接受会安静地放大。
+- **与现有差异**：① 用真实演示的残差脉冲 + 启发式（夹爪闭合后 EE 停滞、跟踪误差突增、速度跌落）做弱标签，U53 GenReplay 的扰动算子提供已知事件类型强标签；② 训练事件条件分支适配器，并加入**错误事件硬负例**（故意配错事件 token 的分支）；③ 用分割式校准（split conformal）选接受门限使验证集误接受率受控；④ 加入动作平滑正则，鼓励分支块与已执行块连续；⑤ 复用 LP 课程采样。
+- **可行性**：中高。数据/模型设施均继承 U53；风险主要在标签噪声与合成-真实缝隙（R498/R487 继承）。
+- **所需资源**：与 I54-1/I54-2 共享训练，额外 1–2×H100 天；生成成本复用 U53 GenReplay，不新增大规模生成。
+- **落地步骤**：① 弱标签/强标签管线；② 训练正模型/事件头/分支适配器；③ 硬负例与阈值校准；④ 留出集验证误接受率与动作平滑度；⑤ 消融“无事件条件 / 仅名义分支”。
+- **风险**：合成-真实缝隙（R498）、校准交换性假设在分布偏移下失效（R492 的统计侧）。
 
-### 3. 形式化定义（U53 定义 144–150，编号承接 U52 定义 143）
+### 3. 形式化定义（U54 定义 151–158，编号承接 U53 定义 150）
 
-**定义 144（统一块边界决策器）**: 块边界 t_k 上选择
-$$a_{dec}^* = \arg\max_{a\in\mathcal A_{dec}} \hat Q_{dec}(s_k, a),\quad \hat Q_{dec} = \rho_Q\,\hat{\mathbb E}_{s'\sim WM}[V(s')|\text{执行 } a] - c_a,$$
-其中 EXPLOIT 的 Q 由学生策略自带（默认项），probe/retreat/replan 由五原语与重规划器实现，abandon 输出安全保持块；ρ_Q<1 保守系数继承命题 43 的失真补偿逻辑。事件触发：仅当进展监控（定义 145）报警时才展开非 EXPLOIT 候选的比较。
+**定义 151（本体状态、静态时间堆叠与块内回溯轨迹）**：评测位置级本体向量
+$$p_t=\operatorname{concat}\big(q^{L}_{t},q^{R}_{t},x^{L}_{t},x^{R}_{t},g^{L}_{t},g^{R}_{t},b_{t}\big)\in\mathbb{R}^{43},$$
+其中 $q^{L/R}\in\mathbb{R}^7$ 为左右臂关节位置，$x^{L/R}\in\mathbb{R}^6$ 为左右 EE 位姿（xyz+rpy），$g^{L/R}\in\mathbb{R}$ 为夹爪开合，$b_t\in\mathbb{R}^{15}$ 为 `lower_body`。设静态偏移表 $\Delta=\{\delta_1<\dots<\delta_L\le0\}$，块边界 $t_k$ 收到堆叠
+$$P_k=\big[p_{t_k+\delta_1},\dots,p_{t_k+\delta_L}\big].$$
+取 $\Delta$ 覆盖上一块的步长集合（如 $[-T_a,\dots,-1,0]$，需 S0' 确认评测保留逐帧，F29），定义块内回溯轨迹 $P^{obs}_k=\{p_{k,j}\}_{j=0}^{T_a}$。速度用后向/中心差分估计
+$$\hat{\dot p}_{t}=\frac{p_t-p_{t-\Delta t}}{\Delta t}\quad\text{或}\quad \hat{\dot p}_{t}=\frac{p_{t+\Delta t}-p_{t-\Delta t}}{2\Delta t},$$
+其截断误差 $\mathcal O(\Delta t^2\|p^{(3)}\|)$，量化/测量噪声项 $\mathcal O(\sigma_p/\Delta t)$——因此速度只作特征，事件判定以定义 152 的动力学残差为主。
 
-**定义 145（进展监控与止损）**: 进展势
-$$\mathrm{prog}(t) = -\mathrm{EMA}_\lambda\big[\hat d_{\text{goal}}(o_t)\big]',\quad \text{stalled} \iff \mathrm{prog}(t) < \epsilon_p \ \text{持续}\ k_{stall}\ \text{块},$$
-d̂_goal 为轻量头对「到指令目标剩余距离/完成度」的估计（腕流+EE 轨迹输入）。停滞时决策器接管；连续停滞超过 k_give 块且 Q_dec(abandon)>Q_dec(replan) 时触发 abandon（安全保持，保住已得步骤分，避免越帮越乱）。
+**定义 152（本体正模型、残差与事件后验）**：给定当前本体状态 $p_k$、已执行动作块 $A_k=(a_{k,0},\dots,a_{k,T_a-1})$ 与可选视觉上下文 $z_k$，轻量正模型
+$$F_\theta:\ (p_k,A_k,z_k)\mapsto \big(\hat p_{k,0:T_a},\ \Sigma_{k,0:T_a}\big)$$
+预测名义本体轨迹及残差协方差。块边界观测到 $P^{obs}_k$ 后构造标准化残差特征
+$$r_k=W_r\,\operatorname{vec}\Big(\big[P^{obs}_k-\hat p_{k,0:T_a},\ \Delta P^{obs}_k-\Delta\hat p_{k,0:T_a}\big]\oslash\sigma_p\Big)\in\mathbb{R}^{d_r}.$$
+事件集 $\mathcal E=\{\textsf{free},\textsf{contact},\textsf{slip},\textsf{collision},\textsf{external\_push},\textsf{stall},\textsf{unstable}\}$，事件头给出 $q_\phi(e\mid r_k,p_k,z_k)$；接触代理
+$$c_k=\sum_{e\in\{\textsf{contact},\textsf{slip},\textsf{collision}\}}q_\phi(e\mid r_k,p_k,z_k).$$
+事件后验是**事后诊断**（$A_k$ 已执行完，不能改当前块），只用于下一块的条件化、进展监控/止损与训练；因 $P^{obs}_k$ 是逐帧轨迹，还可由残差首次超阈位置估计接触/碰撞时刻 $\hat j_c\in\{1,\dots,T_a\}$。
 
-**定义 146（双流水线生成式重放）**: 扰动算子族 𝔈 = {𝔈_pos, 𝔈_dist, 𝔈_bg, 𝔈_unseen, 𝔈_human}，注入强度按官方数据统计先验校准。
-- 流水线 A（图像/IK 级）：(o,a) ↦ (𝔈_img(o), a 或 IK(a, Δpos))，动作保持或校正，覆盖 pos/distractor/bg/unseen；
-- 流水线 B（WM 续段）：真前缀 o_{1:k}（k≈30–50% 长度）→ 𝔈_human 注入人手轨迹 prompt → WMA 交互模式生成续段 õ_{k+1:k+H}，H≤2s → teacher 在特权观测上标注目标动作 → 合成段 (õ, â) 拼接，覆盖 human 轴；
-- 质量关卡：Q_gate(seg) = 1{物理一致性检查通过 ∧ 判别器保真分 ≥ θ_syn}——物理一致性含 EE-物体相对位姿连续性、夹爪开合-接触同步、重力方向合理；未过关段弃用。
-- 混合权重：w_syn(ξ) = λ_syn·(1−LP_ξ(τ))（LP 低 → 该轴合成数据权重升），全程保留「无合成」对照。
+**定义 153（事件条件推测分支）**：在当前块 $A_k$ 的执行窗口 $W_k$（从返回 $A_k$ 到下一次调用的墙钟间隔，在线由会话计时估计）内，按事件先验/正模型采样 $K+1$ 个假设 $\mathcal H_k=\{h_0=\textsf{nominal},h_1,\dots,h_K\}$。对每假设 $h$ 预测下一状态与下一观测上下文
+$$\hat p^{(h)}_{k+1}=\mathbb E_{F_\theta}\big[p_{k,T_a}\mid p_k,A_k,h\big],\qquad
+\hat o^{(h)}_{k+1}=\big(\mathcal W(o_k,A_k,h),\ \hat p^{(h)}_{k+1},\ \text{lang}\big),$$
+其中 $\mathcal W$ 为**几何自运动预测**：腕部相机由指令块对应的 EE/关节 FK 位姿变化与近似深度做 SE(3) warp，头部相机近似取上一帧（头/躯干动作不在评测动作目录，F21）。用共享前缀 KV 批量解码事件条件候选块
+$$\tilde A^{(h)}_{k+1}=\pi_\psi\big(\cdot\mid \hat o^{(h)}_{k+1},\operatorname{emb}(e_h),\text{lang};\ \text{KV}_{\text{shared}}\big),$$
+分支先验 $\pi_k(h)$ 取正模型似然 × 事件先验。推测任务是低优先级、可抢占的后台作业，单次预算 $B_k$（最多 $K+1$ 分支、每分支解码步数上限）。
 
-**定义 147（pivot 工作空间规划）**: 位姿前导目标
-$$\pi_p^* = \arg\max_{\pi_p} \Big[\mathrm{Vol}\big(\mathcal R(\pi_p)\cap\mathcal T_\tau\big) + \kappa\,\mathrm{Vis}(\pi_p)\Big],$$
-𝓡(π_p)=该全身位姿下双臂 EE 可达包络（关节限位+桌面高度先验的离线查表），𝓣_τ=任务 τ 的目标空间（由指令解析的粗区域），Vis(π_p)=腕/头相机对 𝓣_τ 的视锥覆盖估计。执行：reset 后前 k_0 块 quasi-static 插值（速度上限、关节限幅、ZMP 余量），操作段 pivot 冻结于 π_p*；干预性 retreat 可解锁 vx/vy/angle_z 做整体后撤半步。
+**定义 154（验证、接受、回退与边界延迟）**：下一次块边界 $t_{k+1}$ 到达后，用真实观测 $(p_{k+1},o_{k+1})$ 与刚得到的 $r_k$ 计算
+$$s_k(h)=\log\pi_k(h)-\ell_{\text{res}}(r_k,h)+\lambda_v c_{\text{vis}}(h)-\lambda_a\psi_{\text{act}}\big(\tilde A^{(h)}_{k+1}\mid A_k\big),$$
+其中 $\ell_{\text{res}}$ 为事件条件下残差负对数似然，$c_{\text{vis}}$ 为实际新视觉特征与预测上下文 $\mathcal W(o_k,A_k,h)$ 的一致性分数，$\psi_{\text{act}}$ 为相对上一块/当前姿态的动作平滑性与安全集违例惩罚。取 $h^*=\arg\max_h s_k(h)$，接受当且仅当
+$$s_k(h^*)\ge\tau_k,\qquad c_{\text{vis}}(h^*)\ge\tau_v,\qquad \psi_{\text{act}}\le\delta_a.$$
+接受则调用轻量适配器以真实新观测刷新 $\tilde A^{(h^*)}_{k+1}$（交叉注意力微调，耗时 $t_{\text{ver}}$）后执行；拒绝则回退完整 VLA 解码（条件含事件 token，耗时 $t_{\text{full}}$）。记接受率 $\rho_k=\Pr(\text{accept})$，边界延迟
+$$L_k=t_{\text{ver}}+\mathbf 1\{\text{reject}\}\,t_{\text{full}}+\epsilon_k,\qquad
+\mathbb E[L_k]=t_{\text{ver}}+(1-\rho_k)t_{\text{full}}+\mathbb E[\epsilon_k]\le t_{\text{full}}+\epsilon_k$$
+当 $t_{\text{ver}}\le\rho_k t_{\text{full}}$（$t_{\text{ver}}\approx15\text{ms},t_{\text{full}}\approx110\text{ms}$ 时仅需 $\rho_k\gtrsim0.14$）；$p_{99}$ 最坏 $t_{\text{ver}}+t_{\text{full}}$ 加队列等待。门限 $\tau_k$ 由 I54-5 的分割校准选取，使校准分布下误接受 $\Pr(\text{accept}\mid h\text{ 错})\le\alpha$（如 $\alpha=0.01$）。
 
-**定义 148（双手相位节律先验）**: 对族①④任务 τ，从官方演示提取双手基频谱 f*(τ)（FFT 主峰）；动作解码器注入相位嵌入
-$$\phi(t) = \big[\sin 2\pi f^* t,\ \cos 2\pi f^* t,\ \sin 4\pi f^* t,\ \cos 4\pi f^* t\big],$$
-双手 token 交叉注意力带相位差 Δφ 偏置；辅助损失 L_phase = ‖a_L(t) − R_Δφ a_R(t+1/f*)‖²（双手对拍一致性）；非族①④任务门控关闭（防 R490）。
+**定义 155（并发感知会话调度与隔离）**：N 个端口对应 N 个独立会话 $S_i=(\text{KV}_i,\text{history}_i,\text{RNG}_i,\text{branch}_i,\text{timers}_i)$，共享权重只读。真实请求队列按截止期优先（EDF）连续批处理，每个真实请求的最坏服务时间预算 $b_{\text{real}}$；定义 GPU 保留容量 $C_{\text{res}}$ 与预测时隙 slack
+$$\text{slack}(t)=C_{\text{res}}-\text{已预留/在途真实需求}.$$
+推测任务仅在 $B_k\le\text{slack}(t)$ 时入场，并可在每个解码步边界被抢占（抢占开销 $\le t_{\text{step}}$，一步解码时间）。调度不变量：在真实请求利用率 $U_{\text{real}}\le C_{\text{res}}$ 下，推测任务不得延长任何真实请求的完成期限；每会话状态按 session-id 标记，`reset` 只清本会话，禁止跨会话共享可变缓冲。
 
-**定义 149（决策延迟预算）**: 常规块（EXPLOIT）≤110ms p50（继承 U52 表）；决策激活块（进展报警 + 候选展开）预算放宽至 ≤180ms p99——通过「报警块降载」（跳过非连续堆叠的远帧、腕流转 64²）实现，避免常态延迟漂移污染 F9 可信度评分；决策激活率目标 <10%。
+**定义 156（本体平衡裕度与相位锁相，I54-4 可选）**：由 `lower_body` 与臂关节位置经 G1 FK/质量模型得准静态质心投影 $\hat c_t$ 与支撑多边形 $\mathcal P_t$，定义裕度与风险
+$$m_t=\operatorname{dist}(\hat c_t,\partial\mathcal P_t),\qquad
+\zeta_t=\frac{m_t}{\sigma_m}+\frac{\hat{\dot m}_t}{\sigma_{\dot m}};$$
+前导/后退块中若 $\zeta_t<\zeta_{\min}$ 则在块边界中止插值并返回安全保持块（pivot 冻结/仅腰高）。对本体的周期信号（夹爪开合、EE 往复）用解析信号/锁相环估计瞬时相位 $\hat\varphi_t$，替换定义 148 中时间相位项：
+$$\tilde\phi(t)=\big[\cos\hat\varphi_t,\sin\hat\varphi_t,\cos2\hat\varphi_t,\sin2\hat\varphi_t\big],$$
+仅在族①④且相位置信度高于阈值时启用。
 
-**定义 150（评分分解与交互项）**: ΔS ≈ Σ_k ΔS(I53-k) + Σ_{k<l} ΔS_{kl}；预判主交互项：I53-1×I53-3（retreat 借用 pivot 通道）、I53-2×I53-1（合成的人手续段同时是决策器 Q_dec 的蒸馏源）。消融需验证交互项非负。
+**定义 157（事件条件训练与接受校准）**：以真实演示残差弱标签与 GenReplay 扰动类型强标签训练
+$$\mathcal L_{54}=\underbrace{\mathcal L_{\text{FM}}(F_\theta;\hat p,p)}_{\text{正模型}}+\lambda_e\mathcal L_{\text{event}}(q_\phi;e)+\lambda_b\mathcal L_{\text{BC}}(\pi_\psi;\tilde A,e)+\lambda_{-}\mathcal L_{\text{hard-neg}}+\lambda_s\,\mathcal L_{\text{smooth}},$$
+其中硬负例为故意错配事件 token 的分支，$\mathcal L_{\text{smooth}}$ 惩罚分支块与上一块末动作/姿态的跳变。在留出校准集上按非一致性分数定义 $\tau$（取 $(1-\alpha)$ 分位），在交换性假设下给误接受率分布保证；分布偏移时退化为保守经验阈值监控。
+
+**定义 158（评分分解与交互项）**：$\Delta S\approx\sum_{k=1}^{5}\Delta S(I54\text{-}k)+\sum_{k<l}\Delta S_{kl}$；主交互项：I54-1×I54-2（残差即接受验证器）、I54-1×I54-3（调度决定推测能否在不伤 p99 下运行）、I54-2×I53-1（事件 token 进入进展监控/Q_dec）、I54-4×I53-3（平衡裕度守卫 pivot 前导/retreat）。消融需验证交互项非负。
 
 ### 4. 算法
 
-**算法 U53-UBD（部署侧：统一块边界决策器，接 U52-TSDS 骨架）**
+**算法 U54-ProSpec（部署侧：边界验证/提交 + 后台推测；单会话视角，CAS 管多会话）**
 
 ```python
-class UBDPolicy:  # WristFovea + LatencySLO + 单权重多会话 均继承 U52（I53-4）
-    metadata = dict(control_space="ee", obs_delta_indices=...,    # 同 U52
-        image_resize=..., action_chunk_size=T_A_STAR)             # T_a*=2~4
+class ProSpecPolicy:
+    metadata = dict(
+        control_space="ee",
+        obs_delta_indices={
+            "observation.language": [0],
+            "observation.images.cam_left_high":  [0],
+            "observation.images.cam_right_high": [0],
+            "observation.images.cam_left_wrist": [-1, 0],
+            "observation.images.cam_right_wrist":[-1, 0],
+            # 位置键密集堆叠：覆盖上一块逐帧轨迹（F29 需 S0' 验证）
+            "observation.state.left_arm":  [o for o in range(-T_A_STAR, 1)],
+            "observation.state.right_arm": [o for o in range(-T_A_STAR, 1)],
+            "observation.state.left_ee_pose_gripper_base":  [o for o in range(-T_A_STAR, 1)],
+            "observation.state.right_ee_pose_gripper_base": [o for o in range(-T_A_STAR, 1)],
+            "observation.state.left_gripper":  [o for o in range(-T_A_STAR, 1)],
+            "observation.state.right_gripper": [o for o in range(-T_A_STAR, 1)],
+            "observation.state.lower_body": [o for o in range(-T_A_STAR, 1)],
+        },
+        image_resize={...}, action_chunk_size=T_A_STAR)  # 2~4
 
-    def get_action(obs):                       # 评测机仅在块边界调用
-        S = session_state(port)
-        if not S.preamble_done:                # 任务开始：位姿前导段（定义 147）
-            chunk = pose_preamble(S, PIVOT_STAR[task_id]); S.k0 -= 1
-            if S.k0 <= 0: S.preamble_done = True
-            return self.pack(chunk, pivot=chunk.pivot)
-        if progress_stalled(obs, S):           # 定义 145：事件触发
-            a = decide(obs, S, Q_dec, A_dec_family[task_id])  # 定义 144
-            if a is ABANDON: return self.pack(hold_block(), pivot=S.pi_p)
-            if a is PROBE(p) or a is RETREAT:  # retreat 可用 pivot 位移维（B6）
-                chunk = [PRIMITIVE[a]] + replan_tail(obs, S)
+    def reset(self):
+        S = SessionStore.get_current(port_id)   # CAS：按端口/会话隔离
+        S = SessionStore.reset(port_id)         # KV/history/RNG/branch/timer 全清
+        S.prev_chunk = None; S.prev_traj = None; S.branch = None
+        S.preamble_done = False; S.k0 = K0
+        S.pi_p = PIVOT_STAR[task_id] if task_id in PIVOT_STAR else ZERO_PIVOT
+
+    def get_action(self, obs):
+        S = SessionStore.get_current(port_id)
+        # 0) 本体堆叠与速度/块内回溯轨迹（定义 151）
+        P_hist, P_obs = proprio_stack_and_diff(obs, T_A_STAR)
+
+        # 1) 对上一块的 post-hoc 诊断（定义 152）
+        r = S.prev_residual = None
+        e_post, c_contact = "free", 0.0
+        if S.prev_chunk is not None:
+            r = PRS.residual(P_obs, S.prev_chunk, S.prev_traj, S.visual_ctx)
+            e_post, c_contact, j_c = PRS.event_head(r, P_hist[-1], obs)
+        # 2) 验证预计算分支（定义 154）
+        branch = S.branch
+        accepted = (branch is not None and
+                    verify_gate(branch, obs, r, P_hist,
+                                tau=S.tau, tau_v=TAU_V, delta_a=DELTA_A))
+        if accepted:
+            chunk = refresh_branch(branch, obs)          # 轻量适配器 t_ver
+            S.accept_log.append(1)
         else:
-            chunk = VLA.decode(fovea_tokens(obs, S), lang, S.KV)  # 常规单路
-        chunk = phase_bias(chunk, task_id)     # 定义 148：族①④ 相位先验
-        chunk = contact_guard(chunk, obs.wrist)
-        chunk = freeze_pivot(chunk, S.pi_p)    # 操作段 pivot 冻结
-        return self.pack(chunk)                # action.* 全键返回，pivot 非零
+            e_tok = event_embed(e_post, r, c_contact)     # 事件条件 fallback
+            # U53 决策器：仅在报警时展开候选（定义 144/145）
+            if progress_stalled(obs, S, event=(e_post, j_c)):
+                a = decide(obs, S, Q_dec, A_dec_family[task_id])
+                if a is ABANDON:
+                    chunk = hold_block(obs, S)
+                elif a in (PROBE, RETREAT):
+                    chunk = [PRIMITIVE[a]] + replan_tail(obs, S, e_tok)
+                else:
+                    chunk = VLA.decode(fovea_tokens(obs, S), lang, S.KV, event=e_tok)
+            else:
+                chunk = VLA.decode(fovea_tokens(obs, S), lang, S.KV, event=e_tok)
+            S.accept_log.append(0)
+        # 3) 后处理：相位 / 接触守卫 / pivot 冻结/平衡守卫
+        if not S.preamble_done:                          # U53 I53-3 + I54-4
+            chunk = pose_preamble_guarded(obs, S, chunk) # 平衡裕度不足则 hold
+        else:
+            chunk = phase_guard(chunk, obs, S, task_id)  # 定义 156（可选）
+            chunk = contact_guard(chunk, obs, S, e_post, c_contact)
+            chunk = freeze_pivot(chunk, S.pi_p)
+        # 4) 把下一块的推测任务交给 CAS 后台（定义 153/155）
+        warp_ctx = ego_warp_context(obs, chunk, S)       # 腕 SE(3) warp + 头上一帧
+        CAS.submit_spec(session=port_id, budget=SPEC_BUDGET,
+                        task=lambda: spec_worker(obs, P_hist, chunk, S, warp_ctx))
+        S.prev_chunk, S.prev_traj, S.visual_ctx = chunk, P_hist, warp_ctx
+        S.prev_residual = r
+        return pack(chunk, pivot=chunk.pivot)
 
-    def reset(): S = session_state(port).clear(); S.k0 = K0; S.pi_p = PIVOT_STAR[task_id]
+    def spec_worker(obs, P_hist, chunk, S, warp_ctx):
+        # 定义 153：正模型 rollout + 假设分支；仅使用 CAS 给的 slack
+        hypo = build_hypotheses(P_hist, chunk, K=K_BRANCH,
+                                events=A_dec_family[task_id])  # nominal+事件
+        preds = {h: F_theta.rollout(P_hist, chunk, h) for h in hypo}
+        batch = build_branch_batch(warp_ctx, preds, hypo, S.KV_shared)
+        branches = decode_branches_batched(batch, preempt_at="decode_step",
+                                           max_steps=SPEC_MAX_STEPS)
+        if branches is not None:   # 若被抢占/超预算则保持 None → 下次 fallback
+            S.branch = make_branch_set(branches, preds, hypo)
 ```
 
-**算法 U53-GRP（训练侧：双流水线生成式重放 + 课程）**
+**算法 U54-CAS（共享后端调度：真实优先 + 可抢占推测）**
 
 ```python
-def GRP_epoch(student, teacher, LP, WM, D_off, D_syn, D_hard):
-    tau, xi, d = sample softmax(beta * LP)                 # 沿用定义 139
-    ep = sample_episode(D_off, tau)
-    if xi in {pos, distractor, bg, unseen}:                # 流水线 A（定义 146）
-        seg = augment_ik(ep, xi, d, PRIORS[tau])           # 图像级/IK 校正，离线预生成
-    else:                                                  # 流水线 B：human 轴
-        k  = anchor_split(ep, ratio=0.4)
-        seg = WM.interact(ep[:k], xi, d, H_SYN<=2s)        # WMA 交互模式续段
-        if not Q_gate(seg): return                         # 质量关卡（弃用）
-        seg.actions = teacher(priv_obs=seg, human_traj=xi.h)  # 特权标注 retreat/replan
-    D_syn.add(splice(seg, ep))
-    B  = mix(D_off, D_syn, w_syn = LAM_SYN * (1 - LP[tau, xi]), D_hard)
-    loss = BC(B) + lam*KL(student(B.obs) || teacher(B.obs, priv)) + lam_x*L_xview + lam_p*L_phase
-    student.step(loss); LP.update(tau, xi, d, B.success_delta)
-    if fail_rate(tau, xi, d) > THETA_F:
-        D_hard.add(replay_augment(B))                      # 失败重演（U52 遗产）
+class ConcurrentBackend:
+    def __init__(self, model, n_ports):
+        self.weights = model                      # O(1) 份权重，只读
+        self.sessions = {p: new_session(p) for p in range(n_ports)}
+        self.real_q, self.spec_q = EDFQueue(), SlackQueue()
+
+    def serve_real(self, session, obs):
+        req = self.real_q.push(session, obs, deadline=now() + D_REAL)
+        while not req.done:
+            # 每个解码步边界：真实请求优先，推测可被抢占
+            if self.spec_q.running and (self.real_q.nonempty() or not self.has_slack()):
+                self.spec_q.preempt_at_step_boundary()
+            self.continuous_batch_step(real=[req] + self.real_q.ready_batch(),
+                                       spec=self.spec_q.ready_if_slack())
+        return req.result
+
+    def submit_spec(self, session, budget, task):
+        if self.slack() >= est_cost(budget):      # 定义 155：仅 slack 入场
+            self.spec_q.push(session, task, budget=budget)  # 可抢占、低优先级
 ```
 
-### 5. 复杂度与延迟预算（单块，H100）
+**算法 U54-Train（事件条件训练 + 分割校准，接 U53 GRP 骨架）**
+
+```python
+def U54_train(student, teacher, F_theta, q_phi, branch_adapter, WM, D_off, D_syn):
+    for batch in loader(D_off, D_syn):
+        # 1) 正模型/残差：真实轨迹 + GenReplay 扰动类型强标签 + 启发式弱标签
+        P_obs = proprio_stack_and_diff(batch.obs, T_A)
+        r = residual(P_obs, batch.actions, F_theta)
+        loss_fm = mse(F_theta.rollout(batch.obs, batch.actions), batch.proprio)
+        loss_ev = ce(q_phi(r), labels(batch, r))                 # F22/F29
+        # 2) 事件条件分支：正确事件 + 错误事件硬负例 + 平滑正则
+        e_true = labels(batch, r)
+        A_hat = branch_adapter(batch.obs_pred, e_true, batch.lang)
+        A_neg = branch_adapter(batch.obs_pred, shuffle(e_true), batch.lang)
+        loss_br = bc(A_hat, batch.next_chunk) + smooth(A_hat, batch.prev_chunk)
+        loss_hn = margin(A_hat, A_neg)
+        # 3) 更新；LP 课程沿用 U53 定义 139
+        step(loss_fm + loss_ev + loss_br + loss_hn)
+        LP.update(...)
+    # 4) 分割校准：留出集上选阈值，使误接受 ≤ alpha
+    return calibrate_accept_threshold(branch_adapter, q_phi, D_cal,
+                                      alpha=ALPHA_FA, tau_v=TAU_V, delta_a=DELTA_A)
+```
+
+### 5. 复杂度与延迟预算（单块，H100；含并发）
 
 | 组件 | 延迟 p50 | 备注 |
 |---|---|---|
-| 头流编码（KV 增量）+ 腕流（U52 沿用） | ~47ms | 接触段 224²×2；决策激活块腕流转 64²（定义 149） |
-| VLA 动作解码（flow 4 步蒸馏） | ~55ms | 同 U52 |
-| 进展监控 + Q_dec（常驻） | ~8ms | 轻量头并入；事件触发时展开候选 +40ms |
-| 位姿前导 / 相位偏置 / pivot 冻结 | ~2ms | 查表 + 插值 |
-| 通信+序列化 | ~5ms | msgpack/websockets（F5） |
-| **合计** | **~115ms p50 常规 / ≤180ms p99 决策激活** | 决策激活率目标 <10%（保 F9 平稳性） |
-| 训练 | 8×H100 × 3–5 天 + 生成集群 2–4×H100 × 2–4 天 | 流水线 B 仅 4 任务试点 |
-| 推理服务 | 1×H100，N=3 端口共享 | O(1) 份权重（定义 141 沿用） |
+| 本体堆叠差分 + PRS 残差/事件头 | ~3ms | 43×L floats + 轻量 MLP/GRU，定义 151/152 |
+| 接受验证 + 真实新观测刷新适配器 | ~15–20ms | 接受路径核心成本，定义 154 |
+| **接受路径块边界合计** | **~20–25ms** | 相比 U52/U53 完整解码 ~110ms，需 $\rho\gtrsim0.14$ 即不劣于基线 |
+| 回退路径（真实请求） | ~110ms + 验证 ~15ms = ~125ms | 完整 VLA 解码 + 事件 token；p99 目标 ≤160–180ms |
+| 后台推测（与块执行重叠） | 60–90ms/批（K+1≤4） | 仅在 $W_k$ 窗口与 CAS slack 内运行；可抢占；不计入真实请求关键路径 |
+| 并发调度/抢占开销 | <2ms + ≤t_step | 抢占点=解码步边界；定义 155 |
+| 动作平滑/安全守卫 | ~1ms | §6 统计规律性防线 |
+| 训练（增量） | 8×H100×1–2 天（分支/适配器）+ 1–2×H100×2–3 天（正模型/事件头） | 复用 U53 GenReplay 与课程 |
+| 推理服务 | 1×H100，N=3 端口共享权重 | 每会话独立 KV/历史；显存随 N 线性（小），权重 O(1) |
+
+**实现注意**：$W_k$ 在评测中未知且可能随控制频率变化；会话在首块后在线测得到达间隔并自适应调整推测预算（首块不推测/直接 fallback，故无冷启动风险）。控制频率与数据集 30fps 的关系未在 README 说明（F29 ⚠），预算以实测 $W_k$ 为准。
 
 ### 6. 正确性论证
 
-**命题 46（决策器对 I52-2 的支配性）**: 设 (i) Q_dec 估计一致偏差 |Q̂_dec−Q|≤ε；(ii) 决策器仅在被触发时偏离 EXPLOIT 且触发阈值含余量 δ>ε；(iii) A_dec ⊇ 𝒫（I52-2 五原语为其子集）。则 E[S|UBD] ≥ E[S|I52-2] − P(误切换)·c_switch：决策器是 I52-2 的严格扩容——I52-2 能做的它都能做，新增能力仅在监控报警且比较确有优势时启用，退化风险由偏差余量与误切换惩罚控制。∎（假设 i 仅近似成立——ρ_Q 与 δ 的存在理由，同命题 43 的 ρ 逻辑。）
+**命题 49（验证门下的延迟非退化与风险界）**：设完整解码耗时 $t_{\text{full}}$、验证+刷新耗时 $t_{\text{ver}}$、接受率 $\rho$。由定义 154，边界期望延迟 $\mathbb E[L]=t_{\text{ver}}+(1-\rho)t_{\text{full}}$，故当 $t_{\text{ver}}\le\rho t_{\text{full}}$ 时 $\mathbb E[L]\le t_{\text{full}}$；最坏 $p_{99}\le t_{\text{ver}}+t_{\text{full}}+$ 队列项，且队列项由定义 155 的真实优先/推测可抢占不变量约束。安全侧：拒绝时回退策略与无推测基线同分布；接受时设提交块分布与真实观测下完整解码分布的总变差为 $\delta_{\text{acc}}$，任务风险对动作分布满足 $L_{\text{risk}}$-Lipschitz，且误接受率 $\le\alpha$、误接受情形风险上界 $\Delta_{\max}$，则
+$$\mathbb E[R_{\text{ProSpec}}]\le (1-\alpha)\big(\mathbb E[R_{\text{fresh}}]+\rho\,\delta_{\text{acc}}L_{\text{risk}}\big)+\alpha\Delta_{\max}.$$
+因此只要接受门校准把 $\alpha$ 压低且 $\delta_{\text{acc}}$ 小，ProSpec 的期望风险不高于基线加上受控小项。∎（交换性/分布偏移下 $\alpha$ 保证会退化——这是 R492 的统计根源与保守阈值/监控的理由。）
 
-**命题 47（生成式重放的混合上界）**: 设评测分布 P_eval 对五轴的支撑被 𝔈 覆盖；真前缀锚定使 WM 条件生成的分布误差沿续段长度 h 以 γ^h 衰减（γ<1，短程生成误差可控）；Q_gate 以 ε_g 水平过滤坏段。则混合训练学生在 P_eval 上的泛化误差上界满足
-$$L(\lambda_{syn}) \le (1-\lambda_{syn})\,L_{real} + \lambda_{syn}\big(\gamma^{H_0} L_{real} + \varepsilon_g\big) + \lambda_{syn}(1-\lambda_{syn})\,\Delta^2_{syn\leftrightarrow real},$$
-存在内点最优 λ_syn*>0（当且仅当 γ^{H_0}L_real+ε_g < L_real）；λ_syn 的 LP 门控（定义 146）把权重推向各轴的 (L_real − γ^{H_0}L_real − ε_g) 最大处。∎（Δ² 项为真-合成分歧方差，由混合权重一阶消失。）
+**命题 50（位置本体残差对接触的一阶可检测性与时刻定位）**：在块内标称动力学下，外部接触力 $f_{\text{ext}}$ 通过广义力 $J^Tf_{\text{ext}}$ 进入动力学 $M\ddot q+C\dot q+g=\tau_{\text{cmd}}+J^Tf_{\text{ext}}$。对小块长与小幅接触，残差 $\delta q(t)=q^{\text{obs}}(t)-q^{\text{nom}}(t)$ 一阶近似为
+$$\delta q(t)\approx\int_0^t G(t,s)J(s)^Tf_{\text{ext}}(s)\,ds,$$
+其中 $G$ 为逆质量/阻尼脉冲响应。若观测格拉姆矩阵 $\mathcal O=\int_0^{T_a}G J^T J G^T ds$ 在接触方向上良态，则 $f_{\text{ext}}$ 可由最小二乘估计；逐帧回溯轨迹（定义 151）使残差阶跃的首次超阈位置给出接触时刻 $\hat j_c$，定位误差上界为 1 帧（当脉冲响应宽度小于帧间隔）。**不可检出情形**：$J^Tf_{\text{ext}}$ 落在不可观/被摩擦静默补偿方向，或模型 $F_\theta$ 误差大于接触信号——对应 R493，须按族标定并保留视觉回退。∎
 
-**命题 48（冻结原则下的稳定性与同构性）**: 操作段 pivot 冻结于常值 → 全身动力学在操作窗口内与固定基座双臂系统同构，学生策略面对的动力学与官方演示分布一致（零 sim2real 差）；位姿前导段以 quasi-static 插值（速度上限 v_max、关节限幅、ZMP 余量）执行，其失稳概率被插值时长 k_0/f_ctrl 与 v_max 双重上界控制，且前导段不执行操作（失败代价 = k_0 块时间，无接触风险）。∎
+**命题 51（并发调度不变量与 p99 约束）**：假设真实请求服务时间预算 $b_{\text{real}}$、会话到达间隔 $\ge W_{\min}$、真实请求利用率 $U_{\text{real}}\le C_{\text{res}}$。定义 155 的调度器中：① 真实请求始终优先于推测；② 推测只在 slack 内入场且在解码步边界可被抢占，抢占引入延迟至多 $t_{\text{step}}$；③ 连续批处理使同批真实请求共享一次权重读取，故 N 个同时到达真实请求的完成时间不超过单请求批处理时间 $B_{\text{real}}(N)$ 加抢占上界。于是任一真实请求完成时间 $\le$ 排队等待（由 EDF + 容量预留约束）$+B_{\text{real}}(N)+t_{\text{step}}$；推测任务对真实请求关键路径的贡献为零（仅占用空闲时隙）。状态隔离（每会话独立 KV/history/RNG、只读权重、无共享可变缓冲）保证 $S_i$ 的演进与并发其他会话无关；若实现违背隔离，则定义 155 不变量失效（R495）。∎
+
+**命题 52（推测对反应延迟的压缩）**：设事件在块内第 $j$ 步发生（$1\le j\le T_a$），U53 反应路径需等到边界后完成完整解码（含报警时决策展开 $\Delta_{\text{dec}}$），额外反应延迟为 $(T_a-j)\Delta t+t_{\text{full}}+\mathbf 1_{\text{alarm}}\Delta_{\text{dec}}$；ProSpec 在接受分支下替换为 $(T_a-j)\Delta t+t_{\text{ver}}$，节省 $\Delta_{\text{react}}=t_{\text{full}}-t_{\text{ver}}+\mathbf 1_{\text{alarm}}\Delta_{\text{dec}}\approx90\text{–}130\text{ms}$（$t_{\text{full}}\approx110,\ t_{\text{ver}}\approx15\text{–}25$）。若拒绝则回到回退路径，不劣于基线的解码部分；且 PRS 的 $\hat j_c$ 估计让边界知道事件发生在块内何时，可在下一块选择与剩余偏差匹配的恢复分支。∎
 
 ### 7. 实验设计
 
-- **S0' 接口冒烟**（1 天）：ExamplePolicy→UBDPolicy 替换全绿；**pivot 专项**——确认 action.pivot 非零值通过 example_env 校验（F15 通道可写性实证）、位姿前导插值本地 G1 试跑无失稳、rule 合规初查。
-- **S1' 数据工程**（1.5 周）：32 数据集统计（**pivot/waist/height 在官方遥操作中的真实使用分布**——用数据回答「官方演示里身体动不动」，若官方演示自身就有 pivot 变化则 I53-3 的先验直接可学）；流水线 A 全量；流水线 B 4 任务试点 + Q_gate 标定。
-- **S2' 消融**（2.5 周，本地 32 任务 × 5 轴 × 20 trials）：±决策器（vs I52-2 规则式）、±生成式重放（A only vs A+B vs 无合成）、±pivot 规划（全 vs 仅 height+腰）、±相位先验；Q_gate 阈值扫描；T_a 复扫（{1,2,4,8,16}）。
-- **S3' 提测**：官方预约时段全量评测；产出平均成功率、步骤分、五轴分项、延迟分位数。
-- **预期结果**（*假设值，非实测*）：U52 骨架（基线+I52-1/I52-4）mean success 22–30%；+I53-2 → +5–9pt（unseen/pos/bg 轴，human 轴视流水线 B 质量）；+I53-1 → +2–4pt（human 轴止损 + 步骤分止损收益）；+I53-3 → +1–4pt（pos 轴极端布局 + 遮挡改善）；决策激活块 p99 ≤180ms、决策激活率 <10%。
-- **判停准则**：① 流水线 B 下游增益 <2pt → 砍掉，保留 A+失败重演（I53-2 退化为「增强课程」）；② 决策器误切换率 >10% → 回退 I52-2 规则式；③ pivot 规划失稳或规则不允许 → 降级仅 height+腰；④ 全部判停后 U53 仍保有 U52 全部基础设施收益。
+- **S0' 接口与并发冒烟（~2 天）**：① 本地 `run_server.py` 起 N=3 端口共享后端，验证并发调用不阻塞、会话 `reset`/历史无串扰；② 实测状态键偏移 `[-T_a,…,0]` 能否在下一边界回溯上一块逐帧轨迹（F29）；③ 实测腕部相机按指令块做 FK/EE 自运动 warp 的离线预测误差；④ 用 `example_env` 的 action 校验验证分支/回退返回格式与 pivot/ee 键齐全；⑤ 测单请求与 N=3 并发延迟分解基线。
+- **S1' 离线模型与校准（~1.5–2 周）**：32 数据集上拟合 $F_\theta$、训练事件头 $q_\phi$ 与分支适配器；用接触启发式 + U53 GenReplay 扰动/人手续段生成事件标签；按任务族报告事件 AUROC/混淆矩阵（contact/slip/collision/push/stall）、接触时刻定位误差、残差 vs 原始状态特征消融；在留出集做分割校准，报告误接受率-接受率曲线与动作平滑度；测量不同 $T_a$ 下 $W_k$ 与推测是否赶得上。
+- **S2' 消融（~2.5 周，本地 32 任务 × 5 轴 × 20 trials）**：±ProSpec（关/仅名义/多事件）、$K\in\{1,2,4\}$、门限 $\tau/\tau_v/\delta_a$ 扫描、±PRS 事件 token、±CAS（单流锁 vs 并发调度）、±I54-4 平衡/相位、$T_a\in\{1,2,4,8\}$ 复扫；并发负载注入 N=1/3/6 同步/错峰到达；注入“错误分支”离线测试误接受；指标：平均成功率、步骤分、五轴分项、接受率、误接受率、p50/p99/方差、动作统计离群率、GVG（贪心/视觉一致性检查）。
+- **S3' 官方提测**：预约时段全量评测，产出成功率、步骤分、五轴分项、延迟分位数与动作统计。
+- **预期结果（*假设值，非实测*）**：U53 骨架（含 I53-2/I53-1/I53-3 中已通过消融者）基础上：I54-2 PRS 对族①④ +1.5–3pt，并给进展监控提供更早事件信号；I54-1 ProSpec 在接受率 60–80% 下边界 p50 ~25–35ms、反应延迟节省 ~90ms，成功率 +1–3pt（恢复更及时、减少滑脱后继续执行）；I54-4 +0.5–2pt（若规则/URDF 允许）；I54-3 不直接加成功率，但把 N=3 并发真实请求 p99 压到目标 ≤160–180ms、方差显著下降，守住 §6 可信度并避免争抢造成的潜在失分；总体目标：成功率较 U53 基线 +3–7pt，同时延迟方差下降。
+- **判停准则**：① 误接受率 >2% 或 ProSpec 成功率低于无推测对照 >0.5pt → 关闭推测，只保留 PRS + 完整解码（I54-1 降级为纯缓存/批处理）；② 事件 AUROC <0.75（关键事件）或 PRS 下游增益 <1pt → 事件头不用于条件化，只保留差分辅助特征；③ 真实请求 p99 恶化 >20ms 或发现会话状态串扰 → 回退 I52-4 队列隔离、禁止后台推测；④ 腕部 warp 预测误差过大导致接受率 <30% → 推测只做决策分支预取（retreat/probe），不做整块提交；⑤ I54-4 规则禁止/URDF 失配/守卫误触发高 → 降级回 I53-3 冻结/仅 height+腰。
 
-### 8. 风险登记 R484–R491（承接 U52 R476–R483，编号连续）
+### 8. 风险登记 R492–R500（承接 U53 R484–R491，编号连续）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R484 WMA 续段漂移/伪影 | 合成段污染训练 | 中高 | 真前缀锚定 + 短程 ≤2s + Q_gate 物理一致性过滤 |
-| R485 生成成本高（扩散视频） | 数据工程超期 | 中 | 一次性离线摊销 + 流水线 B 仅 4 任务 + 低分辨率生成（WMA 支持 256²/128²） |
-| **R487 合成-真实分布缝隙（本轮最大新风险）** | **泛化增益高估、评测分布错位** | **中高** | 官方统计先验校准注入强度 + 质量关卡 + 「无合成」对照必留 + 判停 ① |
-| R486 Q_dec 失真/决策器误切换 | 误止损浪费步骤分 | 中 | 事件触发 + 白名单 + ρ_Q/δ 余量（命题 46）+ 误切换率监控 |
-| R488 全身动作规则限制/失稳 | I53-3 被禁或失分 | 中 | S0' 合规初查 + 冻结原则（命题 48）+ 降级路径（仅 height+腰） |
-| R490 相位先验错配 | 非周期任务被节律干扰 | 低中 | 族①④ 门控 + 频谱置信阈值 |
-| R489 决策激活块延迟尖刺 | F9 可信度评分受损 | 中 | 定义 149 报警块降载 + 激活率 <10% 目标 + 压测 |
-| R485b WMA 许可出入（F19） | 训练资产合规风险 | 低 | WLA-1.0（apache-2.0）备胎基座 |
-| **R483（继承·最大结构风险）T_a 三难** | 块内开环盲区 vs 延迟稳定不可兼得 | 高 | U52 方案不变（T_a*=2~4 + 接触守卫 + SLO 队列）；本轮 I53-1/I53-3 把「块边界的决策价值密度」提高——同一盲区预算下，每块边界换到更多信息 |
+| **R492 推测误接受（错误事件/过时视觉分支在开环 T_a 步执行）** | **不可逆偏差放大、成功率下降** | **中** | 分割校准 $\alpha\le0.01$ + 视觉一致性门 + 动作平滑/安全集门 + 错配硬负例 + 同族小 $T_a$（2–4）；判停①立即回退无推测 |
+| R493 PRS 残差混淆模型误差与接触/不可观方向 | 事件头误触发、资源浪费 | 中高 | 按族标定 + 不确定性阈值 + 结合视觉/位置先验；判停②降级为辅助特征 |
+| R494 推测抢占/批处理伤真实请求 p99 与方差 | §6 可信度失分 | 中 | 真实优先 EDF + 仅 slack 入场 + decode-step 抢占 + 预算上限；N=1/3/6 压测；判停③回退队列隔离 |
+| R495 共享后端会话状态泄漏 | 动作错乱、灾难性失分 | 低中 | 每会话独立 KV/历史/RNG、只读权重、reset 隔离单测与并发压力测试 |
+| R496 分支切换造成动作统计异常/跳变 | §6 动作 regularity 受损、策略抖动 | 中 | 分支块与上一块平滑正则 + 接受门 $\psi_{\text{act}}$ 阈值 + 无优势时默认 EXPLOIT/fallback |
+| R497 腕部相机 ego-motion warp 失准（遮挡/新物体/头部移动） | 接受率低或误接受 | 中高 | 离线测 warp 误差、头部取上帧近似、验证门拒绝大视觉差、接受率<30% 时只预取决策分支；判停④ |
+| R498 事件标签稀缺/合成-真实缝隙（继承 R487） | 事件头泛化差 | 中高 | 真实残差弱标签 + GenReplay 扰动强标签 + 保留无事件条件对照 + 使命中率低时不启用 |
+| R499 并发调度/分支解码实现复杂、死锁或超时 | 延迟尖刺、交互失败 | 中 | 先做单进程双队列 MVP、可一键关闭推测、超时强制 fallback；完整压力测试 |
+| R500 `lower_body` 语义/URDF/平衡守卫失配（继承 R488） | I54-4 失稳或无效 | 中 | S0' 核对顺序与 FK、准静态保守阈值、默认关闭；判停⑤降级到 I53-3 冻结 |
+| **R483（继承·最大结构风险）T_a 三难** | 块内开环盲区 vs 延迟稳定不可兼得 | 高 | ProSpec/PRS 不消除盲区，但把块边界价值密度提高（反应延迟 −90ms、事后块内轨迹可见）；T_a 仍按 U52 取 2–4 并对接受分支取同族更短块；不宣称解决 R483 |
 
 ### 9. 风险累计谱系
 
 - U47→U52：采样偏差 → 金融定价 → 实时风险状态 → 场景图迁移上界 → 流式证书（存档）→ 接口延迟预算。方法论主线：「预算迫使稀疏化」。
-- **U52→U53**：接口自由度盘点（obs 选择权/T_a/堆叠）→ **动作目录全景盘点**（谁必填、谁置零、谁没人用）。同一方法论更深处一层：U52 发现「块内不可中断」，U53 发现「必填通道被全员置零」——两者的共同教训是**竞赛的空置自由度藏在接口规格的字缝里**。预算视角的迁移：U51 物理热力学预算 → U52 接口延迟预算 → U53 **生成预算**（合成数据的质量-数量权衡：Q_gate 与 λ_syn 的联合约束，命题 47 的内点最优）。
-- 下一轮（U54）若灵感词落在「力反馈/触觉/接触动力学」方向：优先攻任务族①（精插/液转）的接触级失分面——那是当前方案族唯一没有专门武器的大类；若落在「多机协同/评测集群」方向：警惕重蹈 U51 证书市场覆辙（与评分机制不耦合）。
+- U52→U53：动作目录全景盘点——「必填通道被置零」/「空置自由度藏在接口字缝里」；预算视角从热力学→接口延迟→生成预算（Q_gate/λ_syn）。
+- **U53→U54**：从“空置自由度”推进到**空置资源**：静态时间堆叠是一根免费的**回溯传感器**（位置级本体可看块内轨迹），块执行盲区是一段免费的**推测算力窗口**，N 端口并发是必须正面调度的**共享资源**。方法论主线更新为：「接口不只有自由度，还有时间常数与并发语义——约束本身定义了可被复用的时间/带宽/算力」。
+- 下一轮（U55）若灵感词落在「力反馈/触觉/接触动力学」：PRS 残差接触代理可作为无传感器基线，下一轮应叠加接触级表示/主动探测；若落在「多机协同/分布式推理」：直接扩展 CAS，但警惕做成与评分机制不耦合的“机队调度”叙事（U51 教训）；若落在「评测/基准」：S0' 的 N 端口并发与偏移回溯实测应升级为基准工具。
 
-### 10. 来源与检索日期（核心项 2026-12-16；F1–F14 沿用 U52 同日核实）
+### 10. 来源与检索日期
 
-1. https://unibot.unitree.com （首页：赛事定位；首页榜单区仍 Coming Soon）
-2. https://unibot.unitree.com/challenges.html （32 任务 / 32000 episodes / 169h / 得分点 / 提交流程 / 飞书规则链接）
-3. https://unibot.unitree.com/leaderboard.html （**2026-12-16 再核实**：仍 "Coming Soon"；副标题确认排序口径=平均成功率+步骤分）
-4. https://github.com/unitreerobotics/unibot_submission （README 全文再核：§2 观测目录含 lower_body[15]、§3 动作目录 **action.pivot[7] 为 shared 必返回键**、§5 N 端口、§6 可信度条款；example_policy.py）
-5. https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （**数据卡全景**：action.pivot[7]=vx,vy,angle_z,pivot_3..5,height；waist_action_joint/base_command/action_torso/action_d435[6] 头相机位姿目标；state_torso/waist_state_joint/state_d435；1.04k episodes/30fps/四机位/Dex1 5.5→0）
-6. https://github.com/unitreerobotics/unifolm-world-model-action （README：Simulation Engine 交互式生成合成数据；world_model_interaction 推理模式；训练配置 agent_state/action_dim≤16=双臂+双夹爪；部署 robot_client.py action_horizon=16/control_freq=15）
-7. https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base （模型卡：标签 apache-2.0 vs 正文 CC BY-NC-SA 4.0 出入，F19）
-8. https://superdata-robotai.com/en/datasets/unibot-v1-challenge/ （第三方数据导航：2026-10-15 开源、160+h/33k 轨迹旁证；质量评分 59/100）
-9. https://www.sota2.com/research/sota/humanoid-loco-manipulation-success-rates-on-unitree-g1-real-world （G1 真机 loco-manip 基准：PhysHSI/SplitAdapter 2026.06，佐证 G1 全身操作方向活跃度）
-10. 飞书规则文档（JS 壳确认无法抓取，curl 实测 NOINDEX+空 title）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （中） / https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （英）
-11. arXiv（经 arXiv API 标题核验 2026-12-16）：UniSim = "Learning Interactive Real-World Simulators"；IRASim = "IRASim: A Fine-Grained World Model for Robot Manipulation"；DreamerV3 = "Mastering Diverse Domains through World Models"；ExBody = "Humanoid Locomotion as Next Token Prediction"；HumanPlus = "Humanoid Shadowing and Imitation from Humans"；MimicGen = "MimicGen: A Data Generation System for Scalable Robot Learning using Human Demonstrations"（ti 检索核验，2310.16096 归属有误不采用）；"Decoupled Q-Chunking"（ti 检索核验）。U52 已核验条目继续有效：π0=2410.24164、OpenVLA=2406.09246、RDT-1B=2410.07864、UMI=2402.10329、Diffusion Policy=2303.04137、ACT=2304.13705、GR00T N1=2503.14734、Real-Time Chunking=2506.07339、Tent=2006.10726、TSCL=1707.00183、Interactive Perception=1604.03670。
-12. 经典文献（凭文献常识引用，未联网核验）：Ijspeert, "Central pattern generators for locomotion control in animals and robots: a review", Neural Networks 2008；Bajcsy, "Active Perception", Proc. IEEE 1988；Portelas et al., Automatic Curriculum Learning survey, IJMLC 2020。
-13. 用户给定、公开渠道未核实（F14 ⚠）：榜首成功率 <30%；5 类泛化场景划分。pivot_3..5 中间三维的官方语义未公开标注（F15/F21 ⚠）。
+**本轮新增/复核（2026-12-17）**：
+1. https://github.com/unitreerobotics/unibot_submission README.md（**复核**：§2 观测目录=四路 480×640 图 + 位置级本体 43 维 + language、无速度/力/触觉键；`obs_delta_indices` 静态选择+帧偏移堆叠规则；`language` 整集不变；§1/§3 `action_chunk_size` 静态且按序执行全部 $T_a$ 步、ee/joint 互斥+shared pivot/gripper/token；§5 N 台机器人随机顺序、N 连续端口并发、共享后端必须处理并发避免阻塞/膨胀、端口状态隔离、精确 N 另行公布、`run_server.py`/`PolicyService`；§6 延迟+波动+动作统计规律记录并可能公布。）
+2. 沿用 U53 已核验来源（2026-12-16）：challenges 页 32 任务/32000 episodes/169h；leaderboard 页仍 Coming Soon；HF 数据卡 G1_Dex1_HangCup 的 schema（pivot[7]=vx,vy,angle_z,pivot_3..5,height；lower_body[15]=双腿12+腰3；四机位 30fps）；unifolm-world-model-action README（Simulation Engine 交互式合成数据；WMA 部署 action_horizon=16/15Hz）；WMA HF 模型卡许可出入；superdata/sota2 旁证；飞书规则文档无法抓取（NOINDEX）。
+3. U52/U53 已核验 arXiv 条目继续有效（π0=2410.24164、OpenVLA=2406.09246、RDT-1B=2410.07864、UMI=2402.10329、Diffusion Policy=2303.04137、ACT=2304.13705、GR00T N1=2503.14734、Real-Time Chunking=2506.07339、Tent=2006.10726、TSCL=1707.00183、Interactive Perception=1604.03670、UniSim、IRASim、DreamerV3、ExBody、HumanPlus、MimicGen、"Decoupled Q-Chunking"）。
+4. 经典/方法文献（**凭常识引用，本轮未联网核验**）：Leviathan et al., "Fast Inference from Transformers via Speculative Decoding", ICML 2023；Yu et al., "Orca: A Distributed Serving System for Transformer-Based Generative Models", OSDI 2022；Angelopoulos & Bates, "A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification", 2021；Ijspeert, "Central pattern generators for locomotion control in animals and robots: a review", Neural Networks 2008（U53 已引）。
+5. 用户给定、公开渠道未核实（沿用 U53 F14/F29 ⚠）：榜首成功率 <30%；5 类泛化场景划分；`pivot_3..5` 中间三维官方语义未公开；评测控制帧率及状态帧保留策略未在 README 标明（F29 需 S0' 实测）。
 
-**当前最值得押注的创新点**：I53-2「GenReplay-WMA 生成式重放」——官方亲手提供引擎（F16）、评测亲手制造缺口（B4）、工具全部开源离线可用，三方对齐且风险有底（双流水线把 WM 失真局部化到 human 轴、质量关卡前置、判停回退明确）；黑马次押 I53-3「pivot 全身无人区」——唯一的「接口白送自由度」，零算力成本、降级路径完整，若规则允许即是确定性增量。
+**当前最值得押注的创新点**：**I54-1 × I54-2 的耦合（ProSpec + PRS）**——它把 U53 唯一未利用的两类接口资源同时变成收益：位置级本体堆叠做块内回溯/残差事件（无传感器接触代理），块内执行盲区做并发推测窗口（把边界反应延迟降 ~90ms），而验证门、回退路径与误接受判停把风险限制在可测可关的范围内；基础设施侧 CAS 是 N 端口真实并发下守住 §6 可信度的必需项。黑马次押 I54-4（pivot 本体平衡守卫）——零算力、若 `lower_body` 语义/URDF 对得上即确定性增量。
 <!-- ARTIFACT:END -->
