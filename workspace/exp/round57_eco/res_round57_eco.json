@@ -1,0 +1,244 @@
+{
+  "note": "Toy mechanism checks only; not robot benchmarks and not UniBot results.",
+  "eps_threshold": {
+    "base": {
+      "E": 1.0,
+      "s": 0.95
+    },
+    "eco_energy_saving": 0.3,
+    "analytic_improve_iff_drop_lt": 0.285,
+    "rows": [
+      {
+        "success_drop_abs": 0.0,
+        "rel_success_drop": 0.0,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.7368421052631579,
+        "eps_ratio": 0.7,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.01,
+        "rel_success_drop": 0.010526315789473686,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.7446808510638298,
+        "eps_ratio": 0.7074468085106383,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.02,
+        "rel_success_drop": 0.02105263157894737,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.7526881720430108,
+        "eps_ratio": 0.7150537634408602,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.03,
+        "rel_success_drop": 0.031578947368421054,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.7608695652173914,
+        "eps_ratio": 0.7228260869565218,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.04,
+        "rel_success_drop": 0.04210526315789474,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.7692307692307693,
+        "eps_ratio": 0.7307692307692308,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.05,
+        "rel_success_drop": 0.052631578947368425,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.7777777777777778,
+        "eps_ratio": 0.7388888888888889,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.08,
+        "rel_success_drop": 0.08421052631578949,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.8045977011494252,
+        "eps_ratio": 0.7643678160919539,
+        "improves": true
+      },
+      {
+        "success_drop_abs": 0.1,
+        "rel_success_drop": 0.10526315789473685,
+        "eps_base": 1.0526315789473684,
+        "eps_eco": 0.8235294117647058,
+        "eps_ratio": 0.7823529411764706,
+        "improves": true
+      }
+    ]
+  },
+  "rcca_toy": {
+    "policies": {
+      "full": {
+        "success_rate": 0.9255666666666666,
+        "mean_energy_per_attempt": 38.510733333333334,
+        "energy_per_success": 41.60773580149098,
+        "mean_latency_ms": 100.0,
+        "eco_call_fraction": 0.0,
+        "mean_calls": 38.510733333333334
+      },
+      "fixed_eco": {
+        "success_rate": 0.4066,
+        "mean_energy_per_attempt": 17.508400000258916,
+        "energy_per_success": 43.060501722230484,
+        "mean_latency_ms": 70.0,
+        "eco_call_fraction": 1.0,
+        "mean_calls": 26.936
+      },
+      "oracle": {
+        "success_rate": 0.9233,
+        "mean_energy_per_attempt": 30.198371667030937,
+        "energy_per_success": 32.706998447991914,
+        "mean_latency_ms": 81.51765236566895,
+        "eco_call_fraction": 0.6160782544777017,
+        "mean_calls": 38.500033333333334
+      },
+      "rcca_calibrated": {
+        "success_rate": 0.9205,
+        "mean_energy_per_attempt": 30.19005666702903,
+        "energy_per_success": 32.797454282486726,
+        "mean_latency_ms": 81.57837663536577,
+        "eco_call_fraction": 0.6140541121544744,
+        "mean_calls": 38.4547
+      }
+    },
+    "tau_grid": [
+      {
+        "tau": 0.1,
+        "success_rate": 0.9244,
+        "mean_energy_per_attempt": 32.77846166692883,
+        "energy_per_success": 35.45917532121249,
+        "mean_latency_ms": 87.22847284663561,
+        "eco_call_fraction": 0.425717571778813,
+        "mean_calls": 38.517633333333336
+      },
+      {
+        "tau": 0.2,
+        "success_rate": 0.9246,
+        "mean_energy_per_attempt": 31.539265000313733,
+        "energy_per_success": 34.111253515372844,
+        "mean_latency_ms": 84.44754060210414,
+        "eco_call_fraction": 0.5184153132631955,
+        "mean_calls": 38.530433333333335
+      },
+      {
+        "tau": 0.3,
+        "success_rate": 0.9245333333333333,
+        "mean_energy_per_attempt": 30.734101667010695,
+        "energy_per_success": 33.2428270121979,
+        "mean_latency_ms": 82.7023744390271,
+        "eco_call_fraction": 0.5765875186990969,
+        "mean_calls": 38.504533333333335
+      },
+      {
+        "tau": 0.4,
+        "success_rate": 0.9225,
+        "mean_energy_per_attempt": 30.344920000356378,
+        "energy_per_success": 32.89422222260854,
+        "mean_latency_ms": 81.91289305205392,
+        "eco_call_fraction": 0.6029035649315363,
+        "mean_calls": 38.460766666666665
+      },
+      {
+        "tau": 0.5,
+        "success_rate": 0.9182666666666667,
+        "mean_energy_per_attempt": 30.12549500036188,
+        "energy_per_success": 32.806913387935836,
+        "mean_latency_ms": 81.57907401390942,
+        "eco_call_fraction": 0.6140308662030192,
+        "mean_calls": 38.37206666666667
+      },
+      {
+        "tau": 0.6,
+        "success_rate": 0.9045666666666666,
+        "mean_energy_per_attempt": 29.80943500036229,
+        "energy_per_success": 32.95438147219179,
+        "mean_latency_ms": 81.29936992880991,
+        "eco_call_fraction": 0.6233543357063362,
+        "mean_calls": 38.127966666666666
+      },
+      {
+        "tau": 0.7,
+        "success_rate": 0.8687666666666667,
+        "mean_energy_per_attempt": 29.00031666702828,
+        "energy_per_success": 33.381019069594764,
+        "mean_latency_ms": 80.69020480854853,
+        "eco_call_fraction": 0.643659839715049,
+        "mean_calls": 37.43333333333333
+      },
+      {
+        "tau": 0.8,
+        "success_rate": 0.7975,
+        "mean_energy_per_attempt": 27.436161667023296,
+        "energy_per_success": 34.40271055426118,
+        "mean_latency_ms": 79.57635659452781,
+        "eco_call_fraction": 0.6807881135157396,
+        "mean_calls": 36.0185
+      },
+      {
+        "tau": 0.9,
+        "success_rate": 0.7043333333333334,
+        "mean_energy_per_attempt": 25.170061667014313,
+        "energy_per_success": 35.73600804592661,
+        "mean_latency_ms": 77.75016644914696,
+        "eco_call_fraction": 0.7416611183617677,
+        "mean_calls": 33.994366666666664
+      }
+    ],
+    "noise_sensitivity": [
+      {
+        "sigma": 0.0,
+        "success_rate": 0.9251666666666667,
+        "mean_energy_per_attempt": 30.26162000036477,
+        "energy_per_success": 32.70937128484752,
+        "mean_latency_ms": 81.56357694336131,
+        "eco_call_fraction": 0.6145474352212894,
+        "mean_calls": 38.55433333333333
+      },
+      {
+        "sigma": 0.15,
+        "success_rate": 0.9238666666666666,
+        "mean_energy_per_attempt": 30.185233333696775,
+        "energy_per_success": 32.672716121045724,
+        "mean_latency_ms": 81.5356223845294,
+        "eco_call_fraction": 0.6154792538490197,
+        "mean_calls": 38.473
+      },
+      {
+        "sigma": 0.35,
+        "success_rate": 0.8609666666666667,
+        "mean_energy_per_attempt": 29.412948333672084,
+        "energy_per_success": 34.16270277634297,
+        "mean_latency_ms": 81.9859020032582,
+        "eco_call_fraction": 0.6004699332247265,
+        "mean_calls": 37.239333333333335
+      },
+      {
+        "sigma": 0.6,
+        "success_rate": 0.7744333333333333,
+        "mean_energy_per_attempt": 28.355186666968788,
+        "energy_per_success": 36.6141092415557,
+        "mean_latency_ms": 82.78109910756224,
+        "eco_call_fraction": 0.5739633630812588,
+        "mean_calls": 35.483333333333334
+      },
+      {
+        "sigma": 1.0,
+        "success_rate": 0.7055666666666667,
+        "mean_energy_per_attempt": 27.506553333607094,
+        "energy_per_success": 38.985052204290305,
+        "mean_latency_ms": 83.48742443261479,
+        "eco_call_fraction": 0.5504191855795073,
+        "mean_calls": 34.070033333333335
+      }
+    ],
+    "chosen_tau": 0.5
+  }
+}
