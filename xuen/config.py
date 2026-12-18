@@ -366,15 +366,24 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
     except (ValueError, TypeError, OverflowError):
         raise ValueError("rounds.judge_timeout")
+    dir_raw = rounds_data.get("dir", "rounds")
+    if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.dir")
+    repo_raw = rounds_data.get("repo", "")
+    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.repo")
+    judge_command_raw = rounds_data.get("judge_command", "")
+    if isinstance(judge_command_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.judge_command")
     rounds = RoundConfig(
         enabled=enabled,
-        dir=str(rounds_data.get("dir", "rounds")),
+        dir=str(dir_raw),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=str(rounds_data.get("repo", "")),
-        judge_command=str(rounds_data.get("judge_command", "")),
+        repo=str(repo_raw),
+        judge_command=str(judge_command_raw),
         judge_timeout=judge_timeout,
     )
 
