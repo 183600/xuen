@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import os
 import re
 import sys
 from typing import Any
@@ -106,7 +107,7 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
         A stripped string representing the workspace path.
-        Raises ValueError if *value* is a container type (list, dict, etc.).
+    Raises ValueError if *value* is a container type (list, dict, etc.).
 
     """
     if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
@@ -114,20 +115,30 @@ def _parse_workspace(value: Any) -> str:
     return str(value).strip()
 
 
-def _validate_bool_field(name: str, value: object) -> None:
-    """Validate a boolean field.
+def _parse_string_field(name: str, value: Any) -> str:
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError(name)
+    try:
+        return str(value)
+    except Exception:
+        raise ValueError(name) from None
 
-    Accept Python ``True`` / ``False`` or integer 0 / 1.
-    Any other type (including ``bool``-subclassed int, other ints, strings, etc.)
-    raises ``ValueError(*name*)``.
-    """
 
+def _parse_float_field(name: str, value: Any) -> float:
     if isinstance(value, bool):
-        return
-    if isinstance(value, int) and not isinstance(value, bool):
-        if value in (0, 1):
-            return
-    raise ValueError(name)
+        raise ValueError(name)
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(name) from None
+
+
+def _validate_bool_field(name: str, value: object) -> None:
+
+    """Validate that *value* is a boolean, raising ``ValueError(*name*)`` if not."""
+
+    if not isinstance(value, bool):
+        raise ValueError(name)
 
 
 def _validate_int_field(name: str, value: object, allow_none: bool | None = None) -> None:
@@ -153,19 +164,23 @@ def _validate_int_field(name: str, value: object, allow_none: bool | None = None
 
 
 def _validate_float_field(name: str, value: object) -> None:
-    """Validate a finite float field.
+    """Validate a finite numeric float field.
 
     Args:
         name: The field name, used in raised ``ValueError`` messages.
         value: The value to validate.
 
     Raises:
-        ``ValueError(name)``: If *value* cannot be converted to a finite float.
+        ``ValueError(name)``: If *value* is not a finite ``int`` or ``float``.
     """
     import math
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(name)
     try:
-        math.isfinite(float(value))
-    except (ValueError, OverflowError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(name) from None
+    if not math.isfinite(number):
         raise ValueError(name)
 
 
@@ -173,6 +188,14 @@ def _validate_str_field(name: str, value: object) -> None:
     """Validate that *value* is a string, raising ``ValueError(*name*)`` if not."""
     if not isinstance(value, str):
         raise ValueError(name)
+
+
+def _validate_command_placeholder(name: str, command: str) -> None:
+    if not command:
+        return
+    from .agents import command_receives_prompt
+    if not command_receives_prompt(command):
+        raise ValueError(f"{name}: 必须包含会被实际替换的占位符")
 
 
 def _validate(cfg: Config) -> None:
@@ -187,6 +210,7 @@ def _validate(cfg: Config) -> None:
     """
     # --- agent ---
     _validate_str_field("agent.command", cfg.agent.command)
+    _validate_command_placeholder("agent.command", cfg.agent.command)
     _validate_float_field("agent.timeout", cfg.agent.timeout)
     # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
@@ -196,13 +220,18 @@ def _validate(cfg: Config) -> None:
     if cfg.rounds.fallback not in ("user", "ai"):
         raise ValueError("rounds.fallback")
     _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score)
+    if not 0.0 <= cfg.rounds.adopt_score <= 10.0:
+        raise ValueError("rounds.adopt_score")
     _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout)
+    if cfg.rounds.verify_timeout < 0:
+        raise ValueError("rounds.verify_timeout")
     _validate_str_field("rounds.repo", cfg.rounds.repo)
     jc = cfg.rounds.judge_command
-    if jc and "$prompt" not in jc and "$prompt_file" not in jc:
-        raise ValueError("rounds.judge_command")
     _validate_str_field("rounds.judge_command", jc)
+    _validate_command_placeholder("rounds.judge_command", jc)
     _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
+    if cfg.rounds.judge_timeout < 0:
+        raise ValueError("rounds.judge_timeout")
     # --- words ---
     _validate_int_field("words.count", cfg.words.count)
     _validate_int_field("words.batch", cfg.words.batch)
@@ -237,7 +266,6 @@ def load_config(path: str) -> Config:
         ``FileNotFoundError``: 文件不存在或为空。
         ``ValueError``: YAML 解析失败或校验未通过。
     """
-    import os as _os
     if not path.strip():
         raise FileNotFoundError(f"配置文件路径为空: {path!r}")
     try:
