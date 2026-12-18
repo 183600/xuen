@@ -366,15 +366,35 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
     except (ValueError, TypeError, OverflowError):
         raise ValueError("rounds.judge_timeout")
+    dir_raw = rounds_data.get("dir")
+    if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.dir")
+    dir_val = str(dir_raw) if dir_raw is not None else "rounds"
+
+    repo_raw = rounds_data.get("repo")
+    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.repo")
+    repo_val = str(repo_raw) if repo_raw is not None else ""
+
+    judge_command_raw = rounds_data.get("judge_command")
+    if isinstance(judge_command_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.judge_command")
+    judge_command_val = str(judge_command_raw) if judge_command_raw is not None else ""
+
+    fallback_raw = rounds_data.get("fallback")
+    if isinstance(fallback_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.fallback")
+    fallback_val = str(fallback_raw) if fallback_raw is not None else "ai"
+
     rounds = RoundConfig(
         enabled=enabled,
-        dir=_parse_string_field("rounds.dir", rounds_data.get("dir", "rounds")),
+        dir=dir_val,
         verify=verify,
-        fallback=_parse_string_field("rounds.fallback", rounds_data.get("fallback", "ai")),
+        fallback=fallback_val,
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=_parse_string_field("rounds.repo", rounds_data.get("repo", "")),
-        judge_command=_parse_string_field("rounds.judge_command", rounds_data.get("judge_command", "")),
+        repo=repo_val,
+        judge_command=judge_command_val,
         judge_timeout=judge_timeout,
     )
 
