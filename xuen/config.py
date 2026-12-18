@@ -369,19 +369,19 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     dir_raw = rounds_data.get("dir")
     if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("rounds.dir")
-    dir_val = str(dir_raw) if dir_raw is not None else "rounds"
+    dir = str(dir_raw) if dir_raw is not None else "rounds"
     repo_raw = rounds_data.get("repo")
     if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("rounds.repo")
-    repo_val = str(repo_raw) if repo_raw is not None else ""
+    repo = str(repo_raw) if repo_raw is not None else ""
     rounds = RoundConfig(
         enabled=enabled,
-        dir=dir_val,
+        dir=dir,
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=repo_val,
+        repo=repo,
         judge_command=str(rounds_data.get("judge_command", "")),
         judge_timeout=judge_timeout,
     )
