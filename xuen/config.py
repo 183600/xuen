@@ -1,5 +1,5 @@
-import os
 from dataclasses import dataclass
+import os
 import re
 import sys
 from typing import Any
@@ -107,7 +107,7 @@ def _parse_workspace(value: Any) -> str:
 
     Returns:
         A stripped string representing the workspace path.
-        Raises ValueError if *value* is a container type (list, dict, etc.).
+    Raises ValueError if *value* is a container type (list, dict, etc.).
 
     """
     if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
@@ -115,17 +115,30 @@ def _parse_workspace(value: Any) -> str:
     return str(value).strip()
 
 
-def _validate_bool_field(name: str, value: object) -> None:
-    """Validate a boolean field.
+def _parse_string_field(name: str, value: Any) -> str:
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError(name)
+    try:
+        return str(value)
+    except Exception:
+        raise ValueError(name) from None
 
-    Accept only Python ``True`` / ``False``.
-    Any other type (including integers, strings, etc.)
-    raises ``ValueError(*name*)``.
-    """
 
+def _parse_float_field(name: str, value: Any) -> float:
     if isinstance(value, bool):
-        return
-    raise ValueError(name)
+        raise ValueError(name)
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(name) from None
+
+
+def _validate_bool_field(name: str, value: object) -> None:
+
+    """Validate that *value* is a boolean, raising ``ValueError(*name*)`` if not."""
+
+    if not isinstance(value, bool):
+        raise ValueError(name)
 
 
 def _validate_int_field(name: str, value: object, allow_none: bool | None = None) -> None:
@@ -151,32 +164,38 @@ def _validate_int_field(name: str, value: object, allow_none: bool | None = None
 
 
 def _validate_float_field(name: str, value: object) -> None:
-    """Validate a finite float field.
+    """Validate a finite numeric float field.
 
     Args:
         name: The field name, used in raised ``ValueError`` messages.
         value: The value to validate.
 
     Raises:
-        ``ValueError(name)``: If *value* cannot be converted to a finite float.
+        ``ValueError(name)``: If *value* is not a finite ``int`` or ``float``.
     """
     import math
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(name)
-    if isinstance(value, (int, float)):
-        try:
-            if not math.isfinite(value):
-                raise ValueError(name)
-        except OverflowError:
-            raise ValueError(name)
-        return
-    raise ValueError(name)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(name) from None
+    if not math.isfinite(number):
+        raise ValueError(name)
 
 
 def _validate_str_field(name: str, value: object) -> None:
     """Validate that *value* is a string, raising ``ValueError(*name*)`` if not."""
     if not isinstance(value, str):
         raise ValueError(name)
+
+
+def _validate_command_placeholder(name: str, command: str) -> None:
+    if not command:
+        return
+    from .agents import command_receives_prompt
+    if not command_receives_prompt(command):
+        raise ValueError(f"{name}: 必须包含会被实际替换的占位符")
 
 
 def _validate(cfg: Config) -> None:
@@ -191,6 +210,7 @@ def _validate(cfg: Config) -> None:
     """
     # --- agent ---
     _validate_str_field("agent.command", cfg.agent.command)
+    _validate_command_placeholder("agent.command", cfg.agent.command)
     _validate_float_field("agent.timeout", cfg.agent.timeout)
     # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
@@ -200,18 +220,17 @@ def _validate(cfg: Config) -> None:
     if cfg.rounds.fallback not in ("user", "ai"):
         raise ValueError("rounds.fallback")
     _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score)
-    if not (0 <= cfg.rounds.adopt_score <= 10):
+    if not 0.0 <= cfg.rounds.adopt_score <= 10.0:
         raise ValueError("rounds.adopt_score")
     _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout)
-    if cfg.rounds.verify_timeout <= 0:
+    if cfg.rounds.verify_timeout < 0:
         raise ValueError("rounds.verify_timeout")
     _validate_str_field("rounds.repo", cfg.rounds.repo)
     jc = cfg.rounds.judge_command
-    if jc and "$prompt" not in jc and "$prompt_file" not in jc:
-        raise ValueError("rounds.judge_command")
     _validate_str_field("rounds.judge_command", jc)
+    _validate_command_placeholder("rounds.judge_command", jc)
     _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
-    if cfg.rounds.judge_timeout <= 0:
+    if cfg.rounds.judge_timeout < 0:
         raise ValueError("rounds.judge_timeout")
     # --- words ---
     _validate_int_field("words.count", cfg.words.count)
@@ -263,7 +282,7 @@ def load_config(path: str) -> Config:
     _validate(cfg)
     # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
     # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
-    if os.name == "nt":
+    if _os.name == "nt":
         from .config import _validate_windows_command
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
@@ -335,35 +354,21 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             enabled = enabled_raw
     else:
         enabled = enabled_raw
-
-    if isinstance(rounds_data.get("dir"), (list, dict)):
-        raise ValueError("rounds.dir")
-    dir_val = rounds_data.get("dir", "rounds")
-    if not isinstance(dir_val, str):
-        dir_val = str(dir_val)
     try:
         adopt_score = float(rounds_data.get("adopt_score", 7.0))
     except (ValueError, TypeError, OverflowError):
-        raise ValueError("rounds.adopt_score")
-    if not (0 <= adopt_score <= 10):
         raise ValueError("rounds.adopt_score")
     try:
         verify_timeout = float(rounds_data.get("verify_timeout", 600.0))
     except (ValueError, TypeError, OverflowError):
         raise ValueError("rounds.verify_timeout")
-    if verify_timeout <= 0:
-        raise ValueError("rounds.verify_timeout")
     try:
         judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
     except (ValueError, TypeError, OverflowError):
         raise ValueError("rounds.judge_timeout")
-    if isinstance(rounds_data.get("repo"), (list, dict)):
-        raise ValueError("rounds.repo")
-    if isinstance(rounds_data.get("judge_command"), (list, dict)):
-        raise ValueError("rounds.judge_command")
     rounds = RoundConfig(
         enabled=enabled,
-        dir=dir_val,
+        dir=str(rounds_data.get("dir", "rounds")),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
         adopt_score=adopt_score,
@@ -490,53 +495,23 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
        raise ValueError: "必须包含会被实际替换的占位符".
     2. On non‑Windows systems, this check is skipped (return immediately).
-    3. On Windows, commands using ``$prompt`` (not ``$prompt_file``) are
-       rejected because the substituted content may contain newlines that
-       cmd.exe cannot handle.
-    4. If the command contains an unescaped ``$prompt_file``, resolve the
-       workspace path and check whether it contains any cmd metacharacters
+    3. If the command contains ``$prompt_file``, resolve the workspace path
+       and check whether it contains any cmd metacharacters
        ``& | < > ^ " ``.
-    5. If the workspace path contains metacharacters, further check whether
+    4. If the workspace path contains metacharacters, further check whether
        the command with ``$prompt_file`` substituted still contains them;
        if so, raise ValueError: "元字符".
-
-    An unescaped placeholder starts with an odd number of ``$`` characters
-    (1, 3, 5, ...), while an even number (``$$``, `$$$$`, ...) represents
-    a literal ``$`` (PID character in Windows cmd context).
     """
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
-    if os.name != "nt":
+    import os as _os
+    if _os.name != "nt":
         return
 
-    def _has_unescaped_placeholder(placeholder: str) -> bool:
-        """Check for unescaped $placeholder (preceded by odd number of $)."""
-        rest = re.escape(placeholder[1:])
-        for m in re.finditer(r'(\$*)(?:' + rest + r')', command):
-            if len(m.group(1)) % 2 == 1:
-                return True
-        return False
-
-    def _has_unescaped_prompt() -> bool:
-        """Check for unescaped $prompt (not followed by _file, odd # of $)."""
-        for m in re.finditer(r'\$+prompt(?![a-z_])', command, re.IGNORECASE):
-            if len(m.group()) % 2 == 1:
-                return True
-        return False
-
-    if _has_unescaped_prompt():
-        raise ValueError(field)
-
-    if _has_unescaped_placeholder('$prompt_file'):
-        _META_RE = re.compile(r'[&|<>"`]')
-        if _META_RE.search(workspace):
-            raise ValueError(field)
-        try:
-            resolved = os.path.realpath(workspace)
-            if _META_RE.search(str(resolved)):
-                raise ValueError("元字符")
-        except (OSError, ValueError):
-            raise ValueError(field)
-    elif _has_unescaped_placeholder('$prompt'):
-        raise ValueError("必须包含会被实际替换的占位符")
+    _META_RE = re.compile(r'[&|<>"`]')
+    if _META_RE.search(workspace):
+        from pathlib import Path
+        resolved = Path(workspace).resolve()
+        if _META_RE.search(str(resolved)):
+            raise ValueError("元字符")
