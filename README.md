@@ -33,7 +33,7 @@ xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent
 
    ```bash
    cp config.example.yaml config.yaml
-   # 编辑 config.yaml，至少设置 agent.command 为实际使用的外部 agent 命令
+   # 编辑 config.yaml，至少设置 `agent.command` 为实际使用的外部 agent 命令
    ```
 
 3. **启动 TUI（默认模式，带图形界面）**：
@@ -98,7 +98,7 @@ agent:
 ```yaml
 agent:
   # 推荐：提示词写入工作区临时文件，命令只接收路径
-  command: 'opencode run "$prompt_file"'
+  command: "opencode run \$prompt_file"
   # 可选：直接传入整段提示词（受系统单参数长度限制）
   # command: 'opencode run "$prompt"'
 ```

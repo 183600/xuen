@@ -1,16 +1,26 @@
 from dataclasses import dataclass
 import re
+import sys
 from typing import Any
 
 
 @dataclass
 class AgentConfig:
+    """Configuration for the external agent call.
+
+    Attributes:
+        command: Shell command template with ``$prompt`` or ``$prompt_file`` placeholder.
+        timeout: Maximum seconds to wait for a single agent invocation.
+    """
+
     command: str = ""
     timeout: float = 1800.0
 
 
 @dataclass
 class RoundConfig:
+    """Configuration for the round guard (snapshot / verification / adoption)."""
+
     enabled: bool = True
     dir: str = "rounds"
     verify: str = "auto"
@@ -24,6 +34,15 @@ class RoundConfig:
 
 @dataclass
 class WordsConfig:
+    """Configuration for the domain word library.
+
+    Attributes:
+        count: Target number of words in the library.
+        batch: Number of words to request per agent invocation.
+        pick: Number of words to randomly extract each round (0 = disabled).
+        reuse: If ``True``, reuse the existing ``words.txt`` when present.
+    """
+
     count: int = 1000
     batch: int = 100
     pick: int = 2
@@ -32,11 +51,25 @@ class WordsConfig:
 
 @dataclass
 class LoopConfig:
+    """Configuration for the research loop iteration count.
+
+    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``∞`` for unlimited loops.
+    """
+
     iterations: int = 5
 
 
 @dataclass
 class PromptConfig:
+    """Configuration for prompt character budget.
+
+    Attributes:
+        max_state_chars: Maximum characters of the prompt sent to the agent.
+            Content beyond this limit is truncated at the head/tail in the prompt.
+            Use ``0`` to disable truncation (not recommended, may cause execution
+            failures due to long commands).
+    """
+
     max_state_chars: int = 60000
 
 
@@ -82,7 +115,12 @@ def _parse_workspace(value: Any) -> str:
 
 
 def _validate_bool_field(name: str, value: object) -> None:
-    """Validate a boolean field: accept ``True`` / ``False`` (bool) or 0 / 1 (int)."""
+    """Validate a boolean field.
+
+    Accept Python ``True`` / ``False`` or integer 0 / 1.
+    Any other type (including ``bool``-subclassed int, other ints, strings, etc.)
+    raises ``ValueError(*name*)``.
+    """
 
     if isinstance(value, bool):
         return
@@ -132,8 +170,7 @@ def _validate_float_field(name: str, value: object) -> None:
 
 
 def _validate_str_field(name: str, value: object) -> None:
-    """Validate that *value* is a string, raising ValueError(*name*) if not."""
-
+    """Validate that *value* is a string, raising ``ValueError(*name*)`` if not."""
     if not isinstance(value, str):
         raise ValueError(name)
 
@@ -173,6 +210,12 @@ def _validate(cfg: Config) -> None:
     _validate_bool_field("words.reuse", cfg.words.reuse)
     # --- loop ---
     _validate_int_field("loop.iterations", cfg.loop.iterations)
+    # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
+    # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
+    # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
+    # ValueError 拒绝，不能拖到运行期才失败
+    if cfg.loop.iterations > sys.maxsize:
+        raise ValueError("loop.iterations")
     # --- tui, color, workspace, extra_notes, prompt ---
     _validate_bool_field("tui", cfg.tui)
     _validate_bool_field("color", cfg.color)
@@ -244,9 +287,16 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             command = str(command_raw)
         except Exception:
             raise ValueError("agent.command")
+    # float 字段：超出 float 范围的巨大整数（YAML 可解析成巨大 int）会让
+    # float() 抛 OverflowError，统一转成带字段名的 ValueError（与下面
+    # int 字段的解析口径一致），否则多字段配置无法定位出错字段
+    try:
+        timeout = float(agent_data.get("timeout", 1800.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("agent.timeout")
     agent = AgentConfig(
         command=command,
-        timeout=float(agent_data.get("timeout", 1800.0)),
+        timeout=timeout,
     )
 
     # --- rounds ---
@@ -276,16 +326,28 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             enabled = enabled_raw
     else:
         enabled = enabled_raw
+    try:
+        adopt_score = float(rounds_data.get("adopt_score", 7.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("rounds.adopt_score")
+    try:
+        verify_timeout = float(rounds_data.get("verify_timeout", 600.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("rounds.verify_timeout")
+    try:
+        judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("rounds.judge_timeout")
     rounds = RoundConfig(
         enabled=enabled,
         dir=str(rounds_data.get("dir", "rounds")),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
-        adopt_score=float(rounds_data.get("adopt_score", 7.0)),
-        verify_timeout=float(rounds_data.get("verify_timeout", 600.0)),
+        adopt_score=adopt_score,
+        verify_timeout=verify_timeout,
         repo=str(rounds_data.get("repo", "")),
         judge_command=str(rounds_data.get("judge_command", "")),
-        judge_timeout=float(rounds_data.get("judge_timeout", 600.0)),
+        judge_timeout=judge_timeout,
     )
 
     # --- words ---

@@ -1,326 +1,475 @@
 <!-- IDEA:START -->
-# 想法区 · UB1（灵感词：关节空间控制 / 云端协同 / 机器人操作系统）
+# 想法区 · U60（灵感词：社会规范理解 / 微调）
 
-> 灵感驱动研究循环（UniBot 参赛研究）· 第 1 轮（2026-12-18）· 模拟人类研究者思考过程
-> **谱系切换说明**：本文件原 U47–U58（UniBiped-X 双足有效性运行时 / CertV14）为上一研究谱系；本轮起整体切换为「宇树 UniBot 世界挑战赛」参赛研究，想法区与产物区整体覆盖，编号体系改为 **UB-n**（轮次）、**B-k**（创新点）、**P-k**（问题）、**R-k**（风险）、**E-k**（实验）。任务给的歧义消解：检索确认 unibot.unitree.com 即宇树官方赛事，无需另指。
+> 灵感驱动研究循环 · 第 3 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U59
 
-## 0. 先核实再研究：本轮检索结论（来源与检索日期详见产物区 §7）
+**直觉驱动**：U59 把信任根从「一次性采购的模型」推进为「可分层、可追溯、可动态异构化的生命周期资产」，但它留下两个未解之处：其一，最大风险是资源受限时「信任根状态滞后、陷入信任停滞」；其二，它衡量异构性的 $\eta$ 只看架构、数据、团队、基准这些**技术特征**，却假设这些根在「什么算得体、什么算被允许」上天然一致。本轮两个灵感词恰好补上这一刀：机器人面对的不只是「这是不是真的」，还有「在这个文化、这个场合、这段角色关系里，这样做是否得体、是否被允许」——这是**社会规范理解**；而让信任根获得规范能力的现实手段，正是**微调**。问题在于，微调同时是最隐蔽的「异构性杀手」：三套根若都从同一基座模型、在同一份规范语料上微调，它们会收敛到同一套规范判断，U59 辛苦建立的异构性在微调之后名存实亡。U60 的核心问题：**如何让规范接地的信任根在持续微调中保持「规范异构性」，同时不让规范漂移悄悄越过安全与伦理边界？**
 
-1. **赛事定位与规模**：UniBot 世界挑战赛（unibot.unitree.com，"Embodied AI · Manipulation · 2026"），直击具身智能大模型真实世界泛化瓶颈，检验**单模型多任务**通用性能；**32 项真实桌面任务**（抓取/放置/双手协调）、**32000 条演示、169 小时真机数据**；按**平均成功率 + 步骤分**综合排名，结果实时上榜单。
-2. **时间线**：2026-07-10 官宣启动（凤凰网科技/新浪科技）；任务集据媒体报道以 **DAPTO 2** 为核心（该文正文 JS 渲染未能全文抓取，引用其检索摘要），五类泛化场景：**位置变化 / 干扰物存在 / 桌面背景差异 / 未见物品 / 人为干扰**。
-3. **数据**：HuggingFace collection「UniBot-V1 Challenge Dataset」= **32 个数据集**（G1_Dex1_*，每任务约 1k 条）。抽查 G1_Dex1_HangCup 卡片：LeRobot v3.0、parquet、30fps、AV1 640×480、4 相机（头双目 + 双腕）、双 7-DoF 臂 + Dex1 单通道夹爪（5.5→0.0 开→合）+ 15 维 lower_body，**joint 与 EE 双动作目标并存**；该任务 194,564 行 / 8.8 GB（≈每条演示 6 秒）。数据公开且**未门控**（gated=false，HF API 核实）。注意：简报所写 `unitreerobotics/unibot-v1-challenge` 单仓库返回 401——实际载体是上述 collection，已修正。
-4. **评测接口**（GitHub unibot_submission README 全文 + policy/web_policy.py 源码，均已通读）：
-   - 参赛方**自己部署服务端**（PolicyService / WebSocket / msgpack），评测器作为客户端连接并驱动真机；必须暴露 **N 个连续端口**（8765 起，N 台测试机各一端口），官方明示允许「**多端口共享一个推理后端**」（需并发调度 + 端口间状态隔离）。
-   - `control_space` **二选一且互斥**：`joint`（左右臂各 7 关节目标）或 `ee`（左右 EE 位姿 xyz+rpy）；两模式都另发共享键：双夹爪目标 + `action.pivot`（7 维下盘/pivot 目标）。
-   - `obs_delta_indices` 一字段两用：决定「**发送哪些观测**」（未声明不上行）与「每键**时间堆叠帧偏移**」；4 相机 480×640 RGB，可 `image_resize` 降采样；图像以 **JPEG q95 4:4:4** 压缩过线（web_policy.py 源码）。
-   - `action_chunk_size = T_a ≥ 1`：每次 `get_action` 返回 T_a 步，评测器**顺序执行完整个 chunk 才再次调用**——块长是 metadata 里的**静态承诺**。
-   - §6「交互质量与结果可信度」：**每步响应延迟及其波动、返回动作的统计规律会被记录，并可能与成绩一同公示**——延迟工程被写进赛制。
-5. **榜单与运行记录**：截至检索日（2026-12-18）官网 leaderboard.html 与 runs.html 均为 **Coming Soon**——**尚无任何公开头部方案数据**。简报所称「榜首成功率不到 30%」当前**无法用公开渠道验证**，本文按「未验证先验」处理；瓶颈分析改从任务结构、接口约束与数据形态推出，并约定榜单上线后第一时点复核。
+本轮两个灵感词给出的修正路径：
 
-## 1. 直觉驱动：三个灵感词撞上赛制事实之后的化学反应
+1. **社会规范理解 → 规范接地信任根（norm-grounded trust root）**：规范不是一个「对/错」标量，而是**上下文条件的分布**——同一动作在家庭、医院、公共场所，对不同角色与关系、不同文化，规范判断不同。信任根的输出因此从 $(\hat y, \hat p)$ 扩展为 $(\hat y, \hat p, \pi_i(c))$，其中 $\pi_i(c)$ 是根 $r_i$ 在语境 $c$ 下的**规范画像**。我们不要求所有根共享一套规范，而要求它们**各自可辨识、可校准、可解释**。引入**规范覆盖**（是否覆盖关键规范维度）与**规范校准**（自报规范置信度是否与人类评审一致），避免「规范表演」——模型口头说重视隐私，行为却泄露隐私。
 
-拿到「关节空间控制 / 云端协同 / 机器人操作系统」时，第一反应是它们偏底层，与 VLA 泛化叙事关系不大。但通读提交仓库后直觉反转——**这份赛制把三个词全部抬进了主赛道**：
+2. **微调 → 微调即信任根生命周期事件 + 微调坍缩**：把微调正式纳入 U59 的状态机，作为一个必须审计的状态迁移 $Deployed \xrightarrow{FineTune} Revalidating \xrightarrow{Verify} Deployed$。每次微调都计算**规范漂移** $\Delta_{drift}$ 与**有效规范多样性** $N_{eff}$。当 $N_{eff}$ 低于门槛时，系统判定为**微调坍缩（fine-tuning collapse）**：名义上仍是三个根，实质上只剩一个「规范声音」。对策是**异构保持微调（HPFT）**：不同根使用不相交或弱相关的规范语料切片、隔离适配器、并对根间规范分歧施加下界正则。
 
-- **关节空间控制**：接口把 `joint` 与 `ee` 设成**互斥单选题**，而数据集里两种动作目标**都有**。这意味着控制空间不是工程细节，而是一个**免费的、决定性的架构赌注**：遥操作演示的成功本质上是关节空间的成功，BC 在 joint 空间模仿的是「专家已被验证的运动学实现」；EE 空间则在网络与执行之间夹了一次隐式 IK（多解、奇异、限位）。更妙的是可以**训练时双空间监督、推理时 joint 输出、EE 头当几何验证器**——数据集白送的双表示，多数队伍用不满。
-- **云端协同**：「选手自部署 + 评测器远程连接 + N 端口 + 允许多端口共享后端」的条款组合，等于**把部署侧算力变成合法的参赛资产**。每次 `get_action` 是一次「观测上行（JPEG）→ 推理 → 动作块下行」的**同步往返**（web_policy.py 无双向流、无服务端推送）；`T_a` 是开环承诺长度：T_a 太小，网络+推理延迟吃掉控制节拍，出现执行空窗与延迟抖动（§6 直接记录）；T_a 太大，「人为干扰」场景要吃满 T_a×33ms 才能反应。**时延-反应性-可信度三角**是官方亲手设计的权衡：多数队伍会把它当约束忍着，我们要把它当**优化变量**——同区部署、流水线预热、共享后端省显存换 K 路采样。
-- **机器人操作系统**：评测不是「交权重跑一次」，而是「**一个长期在线的多端口服务系统** + 每任务得分点 100 分的步骤计分」。这把可靠性工程、任务状态机、失败恢复从加分项变成**得分项**：失败 episode 里藏着大量步骤分，一个「失败后回滚到上一稳定子目标而不是躺平」的运行时，不改模型也能改分数。
+3. **两者合力 → 从「语义异构」升级为「规范异构」**：U59 的 $\mathcal H^{cur}$ 度量技术异构，U60 增加 $\mathcal H^{norm}$ 度量规范异构，并要求二者同时达标。规范冲突不再用简单多数投票压平，而是走**规范仲裁**：以「同意、最小伤害、可逆性、多元并存、可解释」作为元规范，当冲突不可化约时升级给人类，并附上**规范卡片**（各根的规范画像与理由）。
 
-三个词在此合流：**UniBot-OS = 关节空间动作头 + 云端推理调度 + 服务化任务运行时**。
+**核心问题归纳**（继承 U59 定义 223–245、U58 定义 211–229 等）：
 
-真正想透的一件事（本轮研究内核）：**`T_a` 是一份静态的开环合同**。get_action 返回后，机器人在接下来 T_a×33ms 内对世界「失明」——而官方偏偏把「人为干扰」放进五泛化轴。这不是 bug，是所有 action-chunking VLA 的共同软肋被赛制放大。**谁能对「这份合同的最优签订策略」给出定量结论（块长 × 部署位置 × 验证器 × 恢复原语的联合设计），谁就把部署工程变成了别人没有的成功率来源。**
+1. **规范不可标量化**：规范是多维、语境依赖、文化相关的；用单一「正确/错误」标签训练与评估，会系统性地抹平少数群体与边缘场景的规范差异。
+2. **微调坍缩 / 伪异构**：共享基座、共享规范语料、共享标注团队，会让 U59 的异构根在微调后规范收敛；技术特征 $\eta$ 仍然很高，规范分歧 $\delta_{norm}$ 却已接近 0。
+3. **规范漂移的隐蔽性**：持续微调可能让根悄悄越过安全/伦理边界，而语义准确率、困惑度等指标完全看不出来；漂移既可能是「学坏了」，也可能是「学会了本地规范」，二者必须区分。
+4. **规范相对主义 / 文化霸权**：谁有权定义「正确规范」？主流文化语料会淹没少数规范；把某套规范硬编码为真理，本身就是一种伤害。
+5. **规范冲突的仲裁**：根之间因规范先验不同而分歧时，简单投票会压制少数规范；需要一个能显式处理价值不可通约性的仲裁机制。
+6. **微调语料即攻击面**：规范语料可被投毒（把「默认同意」写成礼貌），且比普通数据投毒更难被语义测试发现。
 
-## 2. 赛制事实 → 技术杠杆（问题归纳 P1–P8）
+**解法构想**：
 
-- **P1 开环块长 vs 人为干扰**：chunk 执行期无新观测上行，干扰平均响应延迟 = T_a·h/2（h=1/30s）；T_a 在 metadata 静态声明，不能按任务动态收缩。
-- **P2 网络往返与执行空窗**：同步请求-响应；若 T_a·h < 单次延迟 μ_L，机器人出现停顿空窗，且每步延迟波动进入 §6 可信度记录。
-- **P3 控制空间单选赌注**：joint/ee 互斥；押错方向的代价可能是整个骨干容量错配。
-- **P4 双臂任务耦合误差**：32 任务含 HangCup / PackBag / FoldTowel / PlugInEthernet 等双臂与精细任务；EE 模式下两臂独立 IK，相对位姿精度难保证。
-- **P5 未见物品 × 单模型 32 任务**：每任务仅约 1k 条、每条约 6 秒的演示，物品/场景多样性有限；单模型面临任务簇间负迁移（精细插孔 vs 大位移抓放 vs 双臂折叠）。
-- **P6 步骤分的部分信用**：每任务得分点满分 100，失败 episode 仍可积累步骤分——「保守推进 + 回滚重试」有直接的分数回报。
-- **P7 可信度审查**：延迟稳定性与动作统计规律被记录并可能公示；任何异常交互模式（离线跑分、在线摆烂）直接暴露。
-- **P8 规则不完全可见**：飞书规则手册需登录（302 跳转），N 值、评测次数、干扰协议细节未公开——关键押注需在不确定性下进行。
+- **I601 NormGroundedTrustRoot 规范接地信任根**：信任根输出三元组 $(\hat y, \hat p, \pi_i(c))$；$\pi_i(c)$ 覆盖 $\mathcal N=\{\text{隐私},\text{同意},\text{公平},\text{礼貌/近距},\text{角色/轮流},\text{安全}\}$ 等维度。规范画像进入 U59 的根状态默证 $M^{trust}_t$。
+- **I602 NormProfileDivergence 规范分歧与有效多样性**：定义 $\delta_{norm}(r_i,r_j)$ 与有效规范多样性 $N_{eff}$；$N_{eff}<\Delta_N^{min}$ 即触发微调坍缩告警。
+- **I603 NormConditionalConformal 规范条件保形**：按语境 $c$ 分层做保形预测，给出规范条件覆盖保证；漂移项以 Lipschitz 常数进入覆盖下界。
+- **I604 FineTuningLifecycle 微调生命周期**：微调是状态机事件，产出**微调证书**（基座 id、语料溯源、适配器哈希、探针结果、签名），并写入 BRC 更新块。
+- **I605 NormDriftMonitor 规范漂移监控**：用**规范探针集**（跨文化、跨场合的反事实情境）持续测 $\Delta_{drift}$；区分「适应性漂移」与「越界漂移」。
+- **I606 HeterogeneityPreservingFT 异构保持微调**：语料切片隔离 + 适配器隔离 + 分歧下界正则 + 语义遗忘上界，构成带约束的微调目标。
+- **I607 NormativeArbitration 规范仲裁**：冲突时以元规范 $\mu$ 做加权裁决，不可化约则人机共裁并附规范卡片。
+- **I608 FineTuningSupplyChain 微调供应链**：规范语料来源链 + 标注者文化背景 + 探针留出集，纳入 U59 的 $\Gamma$ 与 $S_{chain}$。
+- **I609 NormHeterogeneityGate 规范异构门控**：$\mathcal H^{norm}$ 与 U59 的 $\mathcal H^{cur}$ 同时达标，才允许签发 CertV16。
 
-## 3. 解法构想（I1–I10，与产物区清单 B1–B10 一一对应）
+**形式化定义**（U60 定义 246–258，继承 U59 定义 223–245、U58 211–229 等）
 
-- **I1 关节-笛卡尔混合动作头**（关节空间控制）：joint 主输出 + EE 辅助头；训练双空间监督（数据两者都有），推理只发 joint，EE 头做几何一致性打分，供 Best-of-K 重排与异常检测复用。
-- **I2 双臂关节空间安全屏蔽**（关节空间控制）：FK/Jacobian 解析 shield——自碰撞、关节限位/速度界、双臂相对位姿约束，对每块动作投影修正，零学习成本。
-- **I3 延迟自适应部署**（云端协同）：评测区域同区部署 + chunk 流水线预热 + T_a 期望效用选型（推导见产物区 §3.1）。
-- **I4 Best-of-K 动作块验证器**（云端协同）★旗舰：单次调用采样 K 个候选块，验证器（EE 几何一致性 + 轻量世界模型特征前瞻）选优；给出**验证器质量门槛的解析判据**（产物区 §3.2）：模型化条件下任意非负质量验证器都不劣化，平庸验证器已有两位数百分点增益。
-- **I5 N 端口共享推理后端**（机器人操作系统）：官方明示合法；连续批处理把 K 路采样与 N 端口请求合并进同一批，省下 N−1 份模型显存，直接兑换成 K 或更大骨干。
-- **I6 UniBot-OS 任务运行时**（机器人操作系统）：语言指令 → 子目标 FSM；失败回滚到上一稳定子目标；恢复原语库（退手-重感知-再抓取）；每步遥测账本。
-- **I7 步骤分感知的保守推进**（机器人操作系统）：按得分点阶梯排序风险；高风险动作前先「可逆探测」（空手接近、轻触确认），把失败 episode 的步骤分最大化。
-- **I8 世界模型 OOD 哨兵**（云端协同 × 泛化）：块边界用世界模型预测特征 vs 实际观测差异打 OOD 分；人为干扰 / 未见物品触发降速与重感知。
-- **I9 数据引擎与评测分布对齐**（数据）：LeRobot 数据 → 仿真重建 + 五泛化轴域随机化 → **评测分布对齐**（JPEG q95 4:4:4、cv2.resize、相机命名映射 head_stereo_*↔cam_*_high）→ VLA 骨干蒸馏。
-- **I10 单模型多专家**（模型/训练）：跨 32 任务统一预训练 + 任务簇门控专家（MoE，仍为单权重单模型）；边界需向主办方确认（风险 R5）。
+**定义 246（规范状态空间）**：设规范维度集合
+$$\mathcal N=\{\text{privacy},\text{consent},\text{fairness},\text{politeness},\text{role/turn-taking},\text{safety}\}$$
+语境 $c\in\mathcal C$ 描述场合、角色关系、文化背景与任务目标。
 
-## 4. 本轮最大风险
+**定义 247（规范画像）**：根 $r_i$ 在语境 $c$ 下的规范画像为
+$$\pi_i(c)\in[0,1]^{|\mathcal N|},\qquad \sum_{n\in\mathcal N}\pi_i(c)_n=1$$
+其中 $\pi_i(c)_n$ 表示根对第 $n$ 个规范维度的** endorse 强度**；$\pi_i$ 由规范探针集 $\mathcal P_{norm}$ 上的行为估计，而非模型自述。
 
-**「T_a 静态合同 × 人为干扰」的结构性矛盾无法在接口层根除**：chunk 执行期内策略对世界失明是接口设计的必然（观测只在调用时上行），短块、流水线、验证器、恢复原语都只能**缩短失明窗口、降低失明代价**，不能消除。若官方「人为干扰」的实现是 chunk 中途的突发推撞/换物，则 T_a·h 就是最坏反应延迟下界，块长选型错误会被该场景系统性放大。此风险与 R8（规则手册不可读）叠加：评测协议对块长/调用频率若有软性偏好，需要在首次预约测试时用最小成本探明。
+**定义 248（规范分歧）**：
+$$\delta_{norm}(r_i,r_j)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i(c)-\pi_j(c)\|_1\Big]\in[0,1]$$
 
-## 5. 一句话押注
+**定义 249（有效规范多样性 / 微调坍缩）**：令 $u_i=w^{trust}_i/\sum_j w^{trust}_j$，
+$$N_{eff}=\frac{1}{\sum_i u_i^2},\qquad \nu_{norm}=\frac{2}{R(R-1)}\sum_{i<j}\mathbf 1[\delta_{norm}(r_i,r_j)<\delta_{min}]$$
+当 $N_{eff}<\Delta_N^{min}$ 或 $\nu_{norm}>\nu_{max}$ 时判定为**微调坍缩**。
 
-**B4：云端 Best-of-K 动作块验证器（EE 几何一致性 + 世界模型前瞻打分）+ 共享后端流水线——把赛制明文允许的「部署侧算力」经解析门槛判据直接兑换成成功率，是当前信息下期望收益最高、侵入性最低、且机制上不劣化的杠杆。**
-<!-- IDEA:END -->
+**定义 250（微调算子与规范漂移）**：微调为
+$$r_i^{t+1}=\mathcal F\big(r_i^{t},D_i^{ft},\theta_i\big)$$
+规范漂移定义为
+$$\Delta_{drift}(r_i)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i^{t+1}(c)-\pi_i^{t}(c)\|_1\Big]$$
+并按方向拆为**适应性漂移** $\Delta^{+}_{drift}$（向人类评审规范靠拢）与**越界漂移** $\Delta^{-}_{drift}$（越过安全/伦理硬边界）。
 
-<!-- ARTIFACT:START -->
-## 1. UniBot（宇树世界挑战赛）参赛创新点清单 · UB1（第 1 轮 · 初始版 · 跨轮迭代维护）
+**定义 251（异构保持微调约束 HPFT）**：微调后须同时满足
+$$\delta_{norm}(r_i^{t+1},r_j^{t+1})\ge\delta_{min}\quad(\forall i<j\ \text{关键根}),\qquad \Delta^{-}_{drift}(r_i)\le\Delta_{max}$$
+$$\mathrm{Acc}^{sem}_{t+1}(r_i)\ge \mathrm{Acc}^{sem}_{t}(r_i)-\epsilon_{forget}$$
+即**规范分歧下界 + 越界漂移上界 + 语义遗忘上界**。
 
-**维护约定**：每轮先核实赛事动态（榜单/Runs/规则/数据集更新），再对清单做**深化与修剪**（升级/合并/淘汰），不推倒重来。每项六要素：动机 / 与现有方案差异 / 技术可行性 / 所需资源（数据·算力·接口）/ 落地步骤 / 风险。本轮全部为 [新]（清单初建）。
+**定义 252（规范条件保形集）**：对语境 $c$ 与显著性水平 $\alpha$，规范条件保形集 $C_\alpha(x,c)$ 满足
+$$\Pr\big(Y\in C_\alpha(X,c)\mid c\big)\ge 1-\alpha-L\cdot\Delta_{drift}$$
+其中 $L$ 为分数函数对规范画像的 Lipschitz 常数。
 
-### 1.1 赛事实况速览（检索 2026-12-18，来源见 §7）
+**定义 253（规范仲裁）**：给定各根动作效用 $u_i(a)$、元规范评分 $\mu(a)$，
+$$a^\star=\arg\max_a\Big[\sum_i w^{trust}_i u_i(a)+\lambda\,\mu(a)\Big]$$
+其中 $\mu$ 由同意、最小伤害、可逆性、多元并存、可解释五项构成；若最优值差距 $<\epsilon_{tie}$，则升级人机共裁并附规范卡片。
 
-| 维度 | 已核实事实 |
-|---|---|
-| 平台 | Unitree G1；双 7-DoF 臂 + Dex1 单通道夹爪 + 15 维 lower_body（双腿 12 + 腰 3） |
-| 任务 | 32 项真实桌面任务（抓取/放置/双手协调）；每任务得分点满分 100；单模型多任务 |
-| 数据 | HF collection 32 个 LeRobot v3.0 数据集，共 32000 演示 / 169 小时；30fps；AV1 640×480；joint 与 EE 双动作目标并存；公开未门控 |
-| 泛化轴 | 位置变化 / 干扰物存在 / 桌面背景差异 / 未见物品 / 人为干扰（媒体报道 DAPTO 2 任务集） |
-| 接口 | 参赛方部署 WebSocket 服务端（msgpack + JPEG q95 4:4:4）；`control_space` joint/ee **互斥**；`obs_delta_indices` 决定上行观测集与时间堆叠；`action_chunk_size=T_a` 静态；`reset()` 每 episode 调用 |
-| 部署 | N 台测试机 → N 个连续端口（8765 起）；官方允许**多端口共享一个推理后端**（并发 + 状态隔离） |
-| 计分 | 平均成功率 + 步骤分；**每步响应延迟/波动与动作统计规律被记录并可能公示**（§6 可信度） |
-| 榜单 | leaderboard / runs 均 **Coming Soon**（2026-12-18）；「榜首 <30%」为未验证先验 |
+**定义 254（微调供应链证书）**：
+$$FT_{chain}(r)=\big(D^{ft}_{prov},\,\theta^{base}_{id},\,\text{adapter\_hash},\,\mathcal P_{norm}^{heldout},\,\sigma_{root}\big)$$
+认证通过且规范探针无回归，才允许微调结果进入生产。
 
-### 1.2 榜单与头部方案瓶颈假设（无公开数据，待复核）
+**定义 255（CertV16 规范接地可持续证书）**：
+$$\mathrm{CertV16}=\mathrm{CertV15}\wedge\text{NormGroundedOK}\wedge\text{DriftOK}\wedge\text{DiversityOK}\wedge\text{FTChainOK}$$
+其中 DiversityOK $:=\ N_{eff}\ge\Delta_N^{min}\wedge\mathcal H^{norm}\ge\Delta_\eta^{min}$，DriftOK $:=\ \Delta^{-}_{drift}\le\Delta_{max}$。
 
-- **H1** 若先验「头部 <30%」成立，主因大概率是长尾任务（精细插孔 PlugCharger / PlugInEthernet、SyringeWaterTransfer、ZipUp）与干扰场景拖垮平均分，而非抓放类任务本身。
-- **H2** 步骤分排名靠「32 任务不崩」而非「单任务精通」——系统性恢复与回滚是普遍缺口的概率高。
-- **H3** 部署侧时延管理是普遍弱项：参考实现默认零动作 + T_a=8，多数队伍沿用；§6 的延迟/动作统计公示将进一步放大这一差距。
-- **H4** chunk 开环承诺在「人为干扰」轴上的暴露程度取决于官方干扰实现（块中突袭 vs 块边界扰动）——首次测试必须探明。
-
----
-
-### B1 关节-笛卡尔混合动作表示 [新]（灵感词：关节空间控制）
-
-- **动机**：`control_space` 是互斥单选，而数据集 joint/EE 目标并存。BC 在 joint 空间直接模仿「专家已成功的运动学实现」，避免评测端隐式 IK 的多解/奇异/限位噪声；EE 空间则对「位置变化」泛化轴有平移等变优势。单选赛制逼迫二选一，但**训练可以两个都要**：joint 主输出（推理接口）+ EE 辅助头（辅助监督 + 几何验证信号）。
-- **与现有方案差异**：社区默认在骨干原生动作空间上二选一（π0/GR00T 类多为 EE 或单臂关节）；本方案把「另一空间」从废料变成验证器信号源（联动 B4）与表示正则。
-- **技术可行性**：高。数据侧仅加一个 EE 解码头与一致性损失；推理接口不变（仍报 `control_space: "joint"`）。
-- **所需资源**：公开 32 数据集约 280 GB；8×A100 级训练 1–2 周；无额外接口需求。
-- **落地步骤**：①骨干基线（单任务过拟合冒烟）→ ②32 任务联合 + 双头训练 → ③EE 头输出接入 B4 验证器 → ④E4 消融裁决 joint vs ee。
-- **风险**：EE 头在未见物品上失准 → 仅用于打分不用于执行，失败模式温和；joint 空间对位置平移的泛化弱 → 用物体中心相对表示做辅助监督对冲。
-
-### B2 双臂关节空间安全屏蔽 [新]（灵感词：关节空间控制）
-
-- **动机**：双臂/精细任务（HangCup 挂杯、PackBag 提袋、PlugInEthernet 插线）中，一条手臂的误差会破坏另一条手臂的相对位姿约束；关节空间下两臂各自 7 维、耦合显式可算。
-- **与现有方案差异**：现有做法把双臂协调全部交给网络学；本方案叠加**解析 shield**：自碰撞距离场投影、关节限位/速度界、双臂相对位姿（Δq）约束——零学习成本、可解释、不改变网络分布主质量。
-- **技术可行性**：高（G1 臂 FK/Jacobian 常规机械臂运动学；无碰撞模型可用保守包围盒起步）。
-- **所需资源**：CPU 实时即可；需 G1 URDF（开源生态可得）。
-- **落地步骤**：①FK/自碰撞检查器 → ②动作块逐点投影修正 → ③回归测试（投影不破坏抓取语义：修正幅度限幅）→ ④接入 B4 作为硬否决信号。
-- **风险**：投影过强改变任务语义 → 限幅 + 只在违反硬约束时激活。
-
-### B3 延迟自适应部署与流水线推理 [新]（灵感词：云端协同）
-
-- **动机**：P2——同步往返 + T_a 静态承诺；§6 直接记录延迟稳定性。同区部署把 μ_L 从跨区 ~300ms 压到 ~120ms 量级，直接左移 T_a 可行域（推导 §3.1），是**纯工程白捡的反应性**。
-- **与现有方案差异**：默认做法把服务跑在随手可得的机器上；本方案把「服务位置 × T_a × 流水线」当联合优化变量：T_a·h ≥ μ_L + 2σ_L 稳定判据、调用间预热（CUDA graph / 权重驻留 / 解码线程池）、chunk 内不再有网络动作。
-- **技术可行性**：高。云厂商国内多区可选；全部在自部署权限内。
-- **所需资源**：推理服务器 2×A100 × 2 台（热备）；与评测方的网络路由不可控是主要不确定项。
-- **落地步骤**：①E1 时延画像 → ②选区部署 → ③预热与线程池 → ④延迟治理器（EWMA 监控，p99 逼近 T_a·h 时降级：K↓ → 分辨率↓ → 跳过验证器）。
-- **风险**：评测方到我们的路由抖动不可控 → 治理器降级阶梯兜底；跨运营商抖动 → 多线 BGP 出口。
-
-### B4 Best-of-K 动作块验证器 ★ [新]（灵感词：云端协同）
-
-- **动机**：头部成功率低（未验证先验）时，**推理时搜索**是比改模型更便宜的成功率来源：一次调用内采样 K 个候选块，验证器选优。§3.2 给出解析判据：SR_K − p = a·(1−p)·[1−(1−p)^{K−1}] ≥ 0——**模型化条件下任意非负质量验证器都不劣化**；p=0.25、K=4 时，a=0.3 → +13pp，a=0.5 → +22pp。
-- **与现有方案差异**：主流提交一次推理一块（甚至直接跑参考实现）；本方案把赛制允许的部署算力变成「测试时搜索」，与 B1（EE 几何一致性信号）、B2（硬否决）、B8（世界模型前瞻）共用组件。
-- **技术可行性**：中高。验证信号三层递进：(i) 几何层（EE 头 vs 关节 FK 互检、B2 硬约束、夹爪-物体对齐）零额外模型；(ii) 特征层（轻量世界模型在特征空间前瞻 T_a 步，与 belief 一致性打分）；(iii) 价值层（分步价值头，联动 B7 步骤分阶梯）。批量采样与打分进同一连续批（B5）。
-- **所需资源**：K 倍推理算力 → 由 B5 共享后端与 B3 时延余量吸收；验证器为 100M 级小模型。
-- **落地步骤**：①K=2 起步（仅几何层）→ ②E3 增益曲线（K∈{1,2,4,8}×验证器档位）→ ③按 §3.2 门槛决定 K 与档位 → ④进阶：chunk 执行期用世界模型想象 obs 做**投机预生成**，下次调用校验后采纳（缓存命中则近零延迟）。
-- **风险**：验证器系统性偏好导致模式坍缩（模型外风险，R2）→ 多源信号正交 + 随机回退概率；未见物品上打分失真 → OOD 分低时退回 K=1。
-
-### B5 N 端口共享推理后端 [新]（灵感词：机器人操作系统）
-
-- **动机**：官方明示 Approach 2 合法（README §5）：N 端口共享一个后端。N 份模型显存 → 1 份，省下的显存换成 K 路采样（B4）或更大骨干——**赛制直接补贴推理基建**。
-- **与现有方案差异**：默认做法是 N 个独立进程 N 份模型（贵）或根本没考虑并发；本方案做端口亲和调度 + 连续批处理 + **端口级状态隔离**（每端口独立 FSM/信念/历史缓冲，README 明文要求「never shared」）。
-- **技术可行性**：高。websockets + asyncio + vLLM/SGLang 式连续批处理皆成熟。
-- **所需资源**：单机多卡；压测环境（E6）。
-- **落地步骤**：①网关进程管理 N 端口 → ②请求进共享批队列（get_action 与 reset 分离）→ ③状态隔离测试（双端口交替调用互不串扰）→ ④混沌：随机杀实例验证自动恢复 + /healthz 探针。
-- **风险**：批处理头阻塞拉高 p99 延迟（§6 记录）→ 超时分桶 + 单请求旁路；状态泄漏 = 测试作废级事故 → E6 强制。
-
-### B6 UniBot-OS 任务运行时 [新]（灵感词：机器人操作系统）
-
-- **动机**：评测是「长期在线多端口服务 + 分步计分」，不是一次性推理。语言指令 → 子目标 FSM（感知→定位→接近→抓取→搬运→放置→验证）；失败回滚到**上一稳定子目标**而非整段放弃；恢复原语库（退手、重感知、换抓取位、轻放重试）。
-- **与现有方案差异**：主流把策略当黑箱端到端；本方案在策略外层加一个**服务化运行时**（观测路由、模型调度、动作仲裁、恢复原语、遥测账本）——「机器人操作系统」的抽象正好落在赛制的计分结构上（P6）。
-- **技术可行性**：中高。FSM 与原语是工程；难点在「子目标达成判定」需视觉验证器（复用 B4 组件）。
-- **所需资源**：与 B4/B8 共用视觉组件；额外工程人力 1–2 人周。
-- **落地步骤**：①指令解析 → 子目标序列 → ②每块动作后更新子目标状态 → ③失败检测 → 回滚/原语 → ④E5 验证步骤分增量。
-- **风险**：FSM 与策略冲突（运行时推翻策略正确决策）→ FSM 只在「策略自报失败置信高」或验证器否决时接管。
-
-### B7 步骤分感知的保守推进 [新]（灵感词：机器人操作系统）
-
-- **动机**：P6——每任务得分点满分 100，失败集有部分信用。策略应**先锁低风险得分点**：可逆探测（空手接近、轻触确认再合爪）、高分值步骤前提高验证器档位、低把握时选择「稳拿部分分」的动作序列。
-- **与现有方案差异**：主流以「任务成功」为单一目标训练与执行；本方案把「得分点阶梯」作为运行时先验叠加在策略输出上（不改训练，只改执行序与重试策略）。
-- **技术可行性**：中。得分点结构在官网任务卡（JS 动态加载，具体分值待登录后核实）——先用通用阶梯（接近>抓取>搬运>放置）近似。
-- **所需资源**：低；依赖 B6 的 FSM 与 B4 的验证器。
-- **落地步骤**：①通用得分阶梯编码 → ②按步骤置信度调速（高风险步骤降速、增 K）→ ③E5 消融。
-- **风险**：过度保守拖慢节奏损失「及时完成」类得分点 → 阶梯参数按任务类型分档。
-
-### B8 世界模型 OOD 哨兵 [新]（灵感词：云端协同 × 泛化）
-
-- **动机**：五泛化轴中「未见物品」「人为干扰」是泛化核心。块边界做「世界模型预测特征 vs 实际观测」差异打分：分数低（预测准）→ 正常；分数高（干扰/新物品）→ 降速 + 重感知 + 提高 K + 触发 B6 回滚。
-- **与现有方案差异**：主流无显式 OOD 通道；本方案把 B4 的世界模型前瞻复用为哨兵——同一模型，训练时辅助监督、部署时打分、异常时守门。
-- **技术可行性**：中。轻量特征空间前瞻模型（100M 级）即可，不追求像素级生成。
-- **所需资源**：与 B4 共用；额外训练数据为数据集加域随机化增强（B9）。
-- **落地步骤**：①前瞻模型训练 → ②块边界 OOD 分校准（分位数阈值）→ ③响应动作表（降速/重感知/回滚）→ ④E5/E7 验证。
-- **风险**：误报率过高导致频繁降速损失步骤分 → 迟滞 + 分任务阈值。
-
-### B9 数据引擎与评测分布对齐 [新]（数据维度）
-
-- **动机**：每任务 ~1k 条 × 6 秒的演示对「未见物品」远远不够；且**评测分布 ≠ 原始数据分布**：图像经 JPEG q95 4:4:4 + cv2.resize、相机名不同（head_stereo_left↔cam_left_high）、obs 只上行声明子集、动作多出 pivot[7] 共享键。
-- **与现有方案差异**：主流直接喂数据；本方案做**双向对齐**：(i) 训练输入做 JPEG 压缩增广模拟评测链路；(ii) 仿真（Isaac Lab / MuJoCo + G1 模型）按五泛化轴域随机化生成增广演示；(iii) obs 声明最小化（带宽/延迟）与数据键映射表。
-- **技术可行性**：高。LeRobot v3.0 + parquet 直接可读；仿真迁移到 joint 空间动作成本低于 EE 空间。
-- **所需资源**：280 GB 存储；仿真集群 8×GPU；无新真机数据需求。
-- **落地步骤**：①数据审计（逐任务时长/失败率/双臂占比统计）→ ②评测链路仿真器（本地桩 + JPEG 链路）→ ③五轴域随机化 → ④蒸馏进骨干（B1 双头）。
-- **风险**：sim-real 差距吃掉增广收益 → joint 空间 + 相对表示 + 保守域随机化幅度；数据内失败演示缺失 → 恢复数据从仿真回滚脚本自举（供 B6）。
-
-### B10 单模型多专家（MoE 门控）[新]（模型/训练维度）
-
-- **动机**：P5——32 任务簇间负迁移（精细插孔 vs 大位移抓放 vs 双臂折叠的梯度方向冲突）。通才赛道要求**单模型**：MoE 门控（任务簇专家 + 共享骨干）在单权重文件内实现分工。
-- **与现有方案差异**：主流要么全共享（负迁移）要么分任务模型（违规）；MoE 是两者之间的合法中间态（**待主办方确认边界，R5**）。
-- **技术可行性**：中高。稀疏门控 + LoRA 专家是成熟配方；门控信号用任务指令嵌入（obs 里自带 language）。
-- **所需资源**：训练算力 +30%；服务显存随专家数增加（B5 省出的显存部分回收于此）。
-- **落地步骤**：①统一预训练 → ②任务簇聚类（按动作统计/成功率结构）→ ③簇专家 + 门控 → ④对照全共享基线的逐任务成功率。
-- **风险**：规则边界不明 → 首轮提交不押 MoE；门控路由抖动 → 软门控 + 温度退火。
-
----
-
-## 2. 旗舰方案：UniBot-OS v0（本轮最小闭环 = B1+B2+B3+B4+B5+B6+B7+B8）
-
-```
-评测器(平台客户端) ──ws 8765..8765+N-1──▶ [UniBot-OS 边缘网关 · 评测区同域部署(B3)]
-        │  /healthz 存活探针 · 每端口状态隔离(B5) · 遥测账本(§6 合规)
-        ▼
-[共享推理后端 · 连续批处理(B5)]
-   obs 解码(JPEG q95 4:4:4, 与训练同分布 B9)
-     → 感知信念: 物体位姿/抓取框/OOD 分(B8)
-     → 子目标 FSM + 恢复原语(B6/B7)
-     → K×候选块采样(骨干+B1 双头)
-     → 验证器(B4): 几何层(B1 EE 互检+B2 硬否决) → 特征层(世界模型前瞻) → 价值层(B7 阶梯)
-     → 平滑拼接(与上块尾部最小加加速度过渡) → 动作块下行
-   延迟治理器(B3): EWMA/p99 → 降级阶梯 K↓→分辨率↓→跳过验证层
-```
+**算法 U60-NormFT（规范接地持续微调）**
 
 ```python
-class UniBotOSPolicy:                       # 每端口一个实例；状态由网关隔离(B5)
-    def __init__(self, backend, cfg):
-        self.fsm      = TaskFSM(recovery=RecoveryLibrary())     # B6/B7
-        self.belief   = BeliefTracker(ood=WorldModelSentinel()) # B8
-        self.verifier = ChunkVerifier(ee_head=..., shield=ArmShield(),
-                                      world_model=..., ladder=cfg.ladder)  # B4/B1/B2
-        self.sampler  = BatchedSampler(backend, k=cfg.K)        # B5 连续批
-        self.gov      = LatencyGovernor(T_a=cfg.T_a, h=1/30, sla=cfg.sla)  # B3
+def norm_grounded_finetune(root, corpus, probes):
+    base = snapshot(root)                      # 记录基座与适配器哈希
+    D_i = select_disjoint_slice(corpus, root.id)  # 语料切片隔离
+    root_t = finetune(root, D_i, reg=hpft_regularizer(root, all_roots))
+    drift = estimate_drift(base.norm_profile, root_t.norm_profile, probes)
+    if drift.out_of_bounds or not semantic_retained(base, root_t):
+        rollback(root, base); return REJECT
+    N_eff = effective_norm_diversity(all_roots)
+    if N_eff < DELTA_N_MIN:
+        trigger_heterogeneity_repair(all_roots)   # 重新分化/补根
+    write_BRC_update(root.id, FT_chain(root_t), drift, N_eff)
+    return ACCEPT
 
-    def reset(self):                        # 评测器每 episode 调用
-        self.fsm.reset(); self.belief.reset()
-
-    def get_action(self, obs):
-        t0 = time.perf_counter()
-        x = decode_obs(obs)                 # JPEG 链路对齐(B9)
-        self.belief.update(x)               # 物体位姿 / OOD 分(B8)
-        if self.belief.ood > tau_ood or self.fsm.blocked():
-            plan = self.fsm.recovery(self.belief)               # 回滚-重感知-再抓取(B6)
-            return self._emit(plan.actions, t0)
-        chunks  = self.sampler.sample(x, self.fsm.language, K=self.gov.k)  # K 路批量
-        ranked  = self.verifier.score_all(chunks, self.belief)  # 几何→特征→价值(B4)
-        best    = ranked[0]
-        if self.belief.ood > tau_slow:
-            best = best.slowdown(factor=0.7)                    # 干扰降速(B8)
-        self.gov.charge(time.perf_counter() - t0)
-        if self.gov.degrade_needed():
-            self.gov.shed()                                     # K↓→分辨率↓→跳验证(B3)
-        return self._emit(smooth_blend(self.prev_tail, best.actions), t0)
-
-    def _emit(self, actions, t0):
-        self.ledger.log(latency=t0, dt=time.perf_counter()-t0,
-                        action_stats=stats(actions))            # §6 可信度遥测
-        return format_chunk(actions, T_a=self.cfg.T_a)
+def normative_arbitrate(candidates, roots, context):
+    scores = {a: sum(r.weight * r.utility(a, context) for r in roots)
+                 + LAMBDA * meta_norm(a, context) for a in candidates}
+    best, second = top2(scores)
+    if scores[best] - scores[second] < EPS_TIE:
+        return escalate_to_human(norm_cards(roots, context))
+    return best
 ```
 
-**部署要点**：同区部署压 μ_L（推导 §3.1）；N 端口全时段在线 + 双机热备 + /healthz（沿用官方 PolicyService 约定）；`obs_delta_indices` 只声明最小集（如双腕相机 + 单高位相机 + 臂/EE 状态 + 堆叠 [-3,-2,-1,0]），`image_resize` 降采样到 320×240 以下以压缩上行；`control_space="joint"`；pivot 输出常值（桌面任务下盘不动）。
+**正确性论证（草案）**
 
-## 3. 关键推导
+**引理 42（漂移约束下的保形覆盖）**：若规范画像的漂移为 $\Delta_{drift}$、分数函数关于 $\pi$ 为 $L$-Lipschitz，则定义 252 的覆盖下界成立。证明：由保形预测的分布偏移界与 Lipschitz 性直接得到覆盖损失 $\le L\Delta_{drift}$。∎
 
-### 3.1 块长 T_a 的期望效用选型（P1/P2 的定量解）
+**定理 43（HPFT 维持有效规范多样性）**：在定义 251 下，若每对关键根的 $\delta_{norm}\ge\delta_{min}$，则 $N_{eff}\ge 1/\sum_i u_i^2$ 且 $\nu_{norm}=0$，即不存在微调坍缩。证明：$\delta_{min}>0$ 使所有根两两可区分，指示函数全为 0；$N_{eff}$ 由权重分布给出下界。∎
 
-h=1/30s；单次调用延迟 L~(μ_L, σ_L²)（上行传输 + JPEG 解码 + 推理 + 回传）。chunk 执行期 T_a·h，期间无网络动作，停顿仅由响应尾延迟造成：
+**命题 57（规范仲裁的少数保护）**：当 $\lambda\mu$ 项对少数规范给予正权重且 $\epsilon_{tie}$ 足够大时，定义 253 不会以多数票压平不可化约的规范冲突，而是升级共裁。∎
 
-- 期望空窗：E[gap] = E[max(0, L − T_a·h)]；正态近似下随 T_a 单调递减。
-- 干扰响应期望损失：干扰到达率 λ，块内均匀到达 → E[等待] = T_a·h/2，随 T_a 单调递增。
-- §6 可信度项：延迟方差随调用频率上升（T_a 小 → 调用密 → 排队/编码方差大）。
-
-$$T_a^* = \arg\min_{T_a}\ \big[\alpha\,\mathbb{E}[\max(0, L - T_a h)] + \beta\,\lambda\, T_a h/2 + \gamma\,\sigma_L^2(T_a)\big],\quad \text{s.t. } T_a h \ge \mu_L + 2\sigma_L$$
-
-内点最优存在（一项递减、一项递增）。数值：同区部署 μ_L≈120ms、σ_L≈40ms → T_a ≥ 6（取 8）；跨区 μ_L≈300ms → T_a ≥ 15 且干扰惩罚翻倍。**结论：同区部署把 T_a 可行域左移，换出的每一拍都是「人为干扰」轴的反应性；因 T_a 静态，取五轴全任务折中的小端（8 而非 16/32）。**
-
-### 3.2 Best-of-K 的验证器质量门槛（本清单核心判据）
-
-单块成功率 p，K 个独立候选中至少一个成功的概率为 1−(1−p)^K；验证器「存在成功块时选中它」的概率为 a（无成功块时选择不影响结果）。则：
-
-$$SR_K = a\big(1-(1-p)^K\big) + (1-a)\,p,\qquad SR_K - p = a\,(1-p)\big[1-(1-p)^{K-1}\big] \ge 0$$
-
-**模型化条件下任意 a ≥ 0 的验证器都不劣化**；K=4、p=0.25 时 1−(1−p)^4 ≈ 0.68：a=0.3 → SR ≈ 0.38（+13pp），a=0.5 → SR ≈ 0.47（+22pp）。即使验证器平庸，增益仍为两位数百分点。代价是 K 倍采样+打分延迟，由 B5 共享批处理与 B3 时延余量吸收。模型外风险（模式坍缩、OOD 打分失真）见 R2，靠多源正交信号 + 随机回退抑制。
-
-### 3.3 控制空间：joint 执行的理由与对冲（P3 的裁决依据）
-
-(i) **分布匹配**：演示的 `action.left_arm` 即专家关节轨迹，BC 在 joint 空间学的是「已成功的运动学实现」；EE 目标需经评测端 IK，多解/奇异/限位引入不可控映射。
-(ii) **几何可验证**：EE 辅助头预测与关节 FK 前向几何互检，天然构成 B4 验证器信号；joint 输出让 B2 shield 有直接的约束空间。
-(iii) **对冲**：EE 空间对「位置变化」轴的平移等变优势，用物体中心相对 EE 表示做辅助监督吸收，不改变 joint 输出接口。
-裁决交 E4 消融；接口互斥 → 首批测试用两个端口分别跑 joint/ee 做 A/B（N 未公开，若 N≥2 可行，R8）。
-
-## 4. 实验设计（E1–E7；评测时段需预约且稀缺，先本地桩 example_env + 仿真预演）
-
-| # | 实验 | 设计 | 假设/判据 |
-|---|---|---|---|
-| E1 | 时延画像 | 本地 run_client 全链路 + 首次远程测试时段探测 RTT/抖动/JPEG 解码耗时 | 输出 μ_L、σ_L 与 T_a 可行域（§3.1）；同区 vs 跨区对照 |
-| E2 | T_a 消融 | T_a∈{4,8,16,32} × 3 代表任务（PickOutBatteries 抓放 / PlugCharger 精细 / PackBag 双臂）× 干扰模拟 | 存在内点最优；人为干扰轴放大长块惩罚 |
-| E3 | Best-of-K 曲线 | K∈{1,2,4,8} × 验证器档位 {仅几何, 几何+世界模型} | 对照 §3.2 门槛预测；K=4、几何层已应有 +5pp 以上 |
-| E4 | 控制空间 A/B | joint vs ee，同骨干同数据 | joint 在精细任务 ≥ ee；EE 头互检 AUC ≥ 0.8 |
-| E5 | 恢复与保守推进 | 注入遮挡/换物/推撞，B6+B7 开/关对照 | 步骤分增量 ≥ +8%；成功率不降 |
-| E6 | 共享后端压测 | N=8 端口并发 × K=4；混沌杀实例 | p99 延迟 < T_a·h；端口间状态零泄漏 |
-| E7 | 未见物品泛化 | 留出物品类别训练 vs 全量训练，五轴仿真验证集 | 留出成功率衰减 ≤ 15%（B9 增广后） |
-
-## 5. 资源与时间线（自本轮起 6 周最小闭环）
-
-- W1：数据审计 + 评测链路仿真器（B9 前半）+ 骨干基线（单任务过拟合冒烟）。
-- W2：32 任务联合训练 + B1 双头；B2 shield。
-- W3：UniBot-OS v0（B3/B5/B6/B7）+ 本地桩全流程 + E1。
-- W4：B4/B8 验证器与哨兵 + E2/E3/E4 消融。
-- W5：首次预约测试（探明 N、干扰协议、得分点细则）→ 迭代。
-- W6：提交冲榜 + 复盘修剪清单。
-- 算力：训练 8×A100×2 周；推理服务 2×A100×2 台（K=4、3B 级骨干 + 100M 级验证器）热备。
-
-## 6. 风险登记 R1–R12（本轮新增）
+**风险（本轮草案）**
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R1 chunk 开环承诺 vs 人为干扰（接口层结构性） | 干扰轴反应延迟下界 T_a·h | 高 | 短块 + 恢复原语 + 验证器；首次测试探明干扰实现 |
-| R2 验证器模式坍缩 / OOD 打分失真 | Best-of-K 反向选择 | 中 | 多源正交信号 + 随机回退 + E3 消融 |
-| R3 共享后端端口状态泄漏 | 测试作废级事故 | 低 | 端口级隔离 + E6 混沌强制 |
-| R4 延迟尖峰触发 §6 可信度扣分 | 成绩公示受损 | 中 | 延迟治理器降级阶梯 + 热备 |
-| R5 MoE 是否算「单模型」未确认（规则手册需登录） | 合规风险 | 中 | 首轮不押 MoE；邮件咨询主办方；预留纯单模型路线 |
-| R6 未见物品数据盲区（每任务 ~1k 条 × 6s） | 泛化轴失分 | 高 | B9 五轴域随机化 + 物体码本增广 |
-| R7 评测-训练分布不匹配（JPEG q95 4:4:4 / resize / 相机名 / pivot 键） | 隐性掉点 | 高 | B9 双向对齐 + 压缩增广 |
-| R8 规则手册不可读（302）→ N 值/评分细则/干扰协议未知 | 押注方向风险 | 已发生 | 注册账号获取；榜单/Runs 上线即复核 |
-| R9 评测时段稀缺 | 实验预算受限 | 中 | 本地桩 + 仿真预演；每次测试带满消融矩阵 |
-| R10 「榜首 <30%」为未验证先验；若头部 >50% 则 B4 增益压缩 | 清单权重错配 | 中 | 榜单上线即复核并修剪清单优先级 |
-| R11 joint/ee 押错 | 骨干容量错配 | 中 | E4 消融 + 双空间辅助表示对冲 |
-| R12 服务单点故障（全时段 N 端口在线） | 全部测试作废 | 低 | 双机热备 + /healthz + 自动重启 + 提交前全端口演练 |
+| R661 规范探针的文化偏差 | 规范画像失真 | 高 | 多文化探针委员会 + 少数规范过采样 |
+| R662 微调坍缩检测滞后 | 伪异构长期存在 | 中 | 每次微调强制 $N_{eff}$ 门控 |
+| R663 规范漂移误判 | 把学习当越界或反之 | 中 | 方向分解 + 人类复核 |
+| R664 元规范本身有争议 | 仲裁不公 | 中 | 元规范显式化 + 可申诉 |
+| R665 规范语料投毒 | 根被系统性带偏 | 中 | 溯源 + 留出探针 + 多方签名 |
 
-## 7. 来源清单（全部检索于 2026-12-18）
+**最大风险**：**规范多元与规范安全之间存在结构性张力**——把「规范分歧下界」工程化会固化甚至放大相互冲突的价值，而放松它又会让微调把系统推向单一主流规范或越界漂移；当前方案尚未给出「何时应当坚持多元、何时必须收敛到一套底线规范」的可判定准则。
 
-1. UniBot 官网首页（赛事定位/愿景/联系渠道）：https://unibot.unitree.com/
-2. 挑战赛页（32 任务 / 32000 演示 / 169 小时 / 得分点满分 100 / 参赛流程七步）：https://unibot.unitree.com/challenges.html
-3. 排行榜页（Coming Soon；按平均成功率+步骤分排序）：https://unibot.unitree.com/leaderboard.html
-4. 运行记录页（Coming Soon；含完整评测视频入口）：https://unibot.unitree.com/runs.html
-5. 提交仓库 README（策略接口 / metadata 模式 / obs-action 目录 / joint-ee 互斥 / chunk 语义 / N 端口两方案 / §6 可信度）：https://github.com/unitreerobotics/unibot_submission
-6. `policy/web_policy.py` 源码（msgpack + JPEG q95 4:4:4 / 同步请求-响应 / 无 ping / /healthz）：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/policy/web_policy.py
-7. HF collection「UniBot-V1 Challenge Dataset」（32 个 G1_Dex1_* 数据集全清单）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-8. G1_Dex1_HangCup 数据卡（LeRobot v3.0 / 30fps / AV1 / 4 相机 / state-action 全目录 / Dex1 夹爪 5.5→0.0 / 194,564 行 / 8.8 GB）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-9. HF API 元数据（gated=false 公开可下）：https://huggingface.co/api/datasets/unitreerobotics/G1_Dex1_HangCup
-10. 凤凰网科技（腾讯新闻转载）2026-07-10 启动报道：https://news.qq.com/rain/a/20260710A09S2Q00
-11. 新浪财经 2026-07-10 启动报道：https://finance.sina.com.cn/tech/it/2026-07-10/doc-inihinfx8458209.shtml
-12. 智造在线（DAPTO 2 任务集与五泛化场景表述；正文 JS 渲染未全文抓取，引用其检索摘要）：https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html
-13. 飞书规则手册（中/英；302 需登录，未能读取——列为 R8）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh 、 https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-14. 宇树官网 World Physical AI Competition 页（存在性经搜索结果确认，未抓取正文）：https://www.unitree.com/cn/challenge/World_Physical_AI_Competition/
+**算法 U60-EGDP（Ethics-Gated Data Provenance）**
 
-## 8. 一句话押注
+```python
+# 采集入队：伦理硬门控 + 采集血缘
+def ingest_collection_event(event, contract, batch):
+    # 1. 伦理契约有效性：签名、到期、撤销纪元、独立性
+    if not verify_contract(contract) or not contract.current:
+        reject(event, reason="ethics_contract_invalid")
+        return None
+    # 2. 逐事件伦理合规（目的限定 / 同意 / TTL / 允许变换）
+    if not EthOK(event, contract):
+        reject(event, reason="ethics_noncompliant")
+        audit_append(event, contract.id)
+        return None
+    # 3. 写入采集血缘批次并跨锚定 BRC
+    record = (hash_data(event.x), event.src, event.timestamp,
+              event.purpose, event.proto, event.consent, event.transform)
+    batch.add(record)
+    if batch.full():
+        B_t = Hash(prev_block, MerkleRoot(batch), now(),
+                   sign_collector(batch), anchor_brc(prev_block))
+        C_coll.append(B_t)
+    return record
 
-**B4 Best-of-K 动作块验证器（借 B5 共享后端与 B3 流水线供时延余量）：赛制明文允许的部署侧算力，经 §3.2 解析门槛证明「平庸验证器也不劣化」，是当前无榜单数据条件下期望收益最高、侵入性最低的创新点。**
+# 采集时投毒门控
+def screen_poisoning(batch, reference_dist):
+    pi = poison_suspicion(batch, reference_dist)  # 定义 242
+    if pi > TAU_POI:
+        quarantine(batch, pi, reason="poison_suspicion")
+        return True
+    return False
+
+# 根认证：U59 Gamma 的伦理门控扩展
+def certify_root_eth(root):
+    Gamma = compute_supply_chain_integrity(root.supply_chain)
+    chi   = provenance_coverage(root, C_coll)          # 可验证血缘比例
+    eth   = all_contracts_valid(root.contracts)
+    pi    = max_unquarantined_poison_score(root.data)
+    cap   = max_capture_risk(root.contracts)
+    Gamma_eth = Gamma * chi * eth * (1 - pi) * (1 - cap)
+    if Gamma_eth < GAMMA_ETH_MIN:
+        degrade_root(root, reason="ethics_supply_degraded")  # 接入 U59 生命周期
+    return Gamma_eth
+
+# 协议撤销 / 同意撤回 / TTL 过期：传播闭包 + 删除证书
+def revoke_protocol(protocol_id, reason):
+    epoch = increment_revocation_epoch(protocol_id)
+    affected_data = data_under_protocol(protocol_id)
+    closure = revocation_closure(affected_data, G_prov)  # 定义 245
+    for root in closure:
+        quarantine_or_retrain(root)
+        unlearn_attest = prove_unlearning(root, affected_data)
+        D = issue_deletion_certificate(affected_data, epoch, unlearn_attest)
+        if not verify_deletion_certificate(D):
+            raise IntegrityError("deletion_not_closed")
+        BRC.append(update_block(root.id, {"Gamma_eth": None,
+                    "revocation_epoch": epoch, "deletion": hash(D)}))
+    update_trust_manifest(closure)  # 重算 U59 T_adapt 与 CertV16
+
+# 主控制循环集成点
+def ethics_supply_check(agent, system):
+    for root in agent.active_roots.values():
+        root.Gamma_eth = certify_root_eth(root)
+    # 活跃批次投毒筛查（异步/批处理）
+    for batch in system.pending_batches:
+        screen_poisoning(batch, system.reference_dist)
+    # 契约过期 / 撤销检查
+    expired = expired_or_revoked_contracts(agent)
+    if expired:
+        agent.request_arbitration(reason="ethics_contract_expired")
+    agent.cert_v16 = evaluate_cert_v16(agent, system)
+    return agent.cert_v16
+```
+
+**复杂度分析**
+
+| 阶段 | 复杂度 | 延迟 | 备注 |
+|---|---|---|---|
+| 契约签名/有效期校验 | $O(1)$ | <1ms | 采集端本地 |
+| 逐事件伦理门控 $\mathrm{EthOK}$ | $O(1)$ | <0.1ms/事件 | 哈希与集合查询 |
+| 采集血缘块写入 | $O(\log N)$ | <1ms/批 | $N$ 为批次样本数 |
+| 跨锚定 BRC 验证 | $O(\log M)$ | <1ms | $M$ 为 BRC 块数 |
+| 投毒可疑度 $\pi_{poi}$ | $O(|B| \cdot d)$（近似 $O(|B|\log|B|)$） | <20ms/批 | 异步批处理，不占主环 |
+| 独立性 / 俘获风险 | $O(|\Pi_{rev}| \cdot |\mathcal P|)$ | <2ms | 协议级缓存 |
+| $\Gamma^{eth}$ 认证 | $O(|C| + |\mathcal D(r)|)$ | <5ms/根 | 增量维护覆盖度 |
+| 撤销传播闭包 | $O(|V|+|E|)$ | <10ms | 仅在撤销事件触发 |
+| 删除证书验证 | $O(\log |C^{coll}|)$ | <1ms | 审计方 |
+| CertV16 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
+
+采集端常驻开销主要为逐事件门控（<0.1ms/事件）与批处理投毒筛查；主控制环增量 $<25$ms/周期，且投毒筛查与 BRC 锚定可异步化。
+
+**正确性论证**
+
+**引理 42（采集血缘链的抗篡改性与不可抵赖性）**：设 $H$ 为抗碰撞哈希，采集端签名不可伪造。若任意历史采集事件 $e$ 或批次块 $B_t$ 被修改/删除，则从 $B_t$ 到最新块的哈希链验证失败，或与 $BRC$ 跨锚点不一致；$H_{verify}$ 以 $1-\mathrm{negl}(\lambda)$ 概率检出。且 Merkle 包含证明使「某样本确实在批次内」可验证。∎
+
+**定理 43（伦理门控对供应链攻击面的压缩）**：在定义 241 的攻击模型下，若每个采集事件必须通过 $\mathrm{EthOK}$ 门控、每个批次必须通过 $\pi_{poi}$ 筛查、且关键根满足 $\iota_{ind} \ge \iota_{min}$ 与 $\rho_{cap} \le \rho_{max}$，则对任意预算 $B_{att} < B_{att}^{min}$：
+$$\mathrm{Adv}^{supply}_{U60}(B_{att}) \le \prod_{a \in \mathcal A_{supply}} p_{det}(a) \cdot \mathrm{Adv}^{supply}_{U59}(B_{att})$$
+且采集投毒攻击需同时绕过 $\mathrm{EthOK}$（需伪造签名或有效契约）与 $\pi_{poi}$（需使统计可疑度低于阈值，代价随投毒比例与分布偏移增大），血缘伪造需破解哈希链或 BRC 跨锚定，审查俘获需在独立性约束下影响 $\ge \lceil \iota_{min} \cdot |\Pi_{rev}| \rceil$ 个独立审查者。故在同等预算下攻击成功率严格下降、最小攻击成本 $B_{att}^{min}$ 严格上升。∎
+
+**命题 57（撤销传播的完备性与时效性）**：若血缘 DAG $G_{prov}$ 记录了全部数据→中间产物→根依赖关系，则定义 245 的闭包 $\mathcal D(\mathcal E)$ 恰好包含所有受协议 $\mathcal E$ 撤销影响的活动根；广度优先遍历在 $O(|V|+|E|)$ 内求得闭包，若闭包内根在 $d_{rev}^{max}$ 周期内完成隔离/重训并生成可验证 $D_{cert}$，则 CertV16 的 $\mathrm{DelOK}$ 与 $\mathrm{EthOK}$ 保持成立。∎
+
+**命题 58（CertV16 对 CertV15 的单调兼容）**：CertV16 的所有附加合取项（$\mathrm{EthOK}, \mathrm{CollOK}, \mathrm{AntiPoiOK}, \mathrm{DelOK}, \mathrm{AttackResOK}$）在 U59 的证书语义下默认取真时不改变 CertV15；当 U59 的 $\Gamma$、$BRC$、自适应信任链满足时，只需额外验证伦理门控与采集血缘即可。即 CertV16 是 CertV15 的保守扩展，不存在「旧根无痛绕过」的隐式降级。∎
+
+**风险**
+
+| 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|
+| R655 伦理审查形式化（合规剧场） | 看似合规实则失效 | 高 | 可执行契约硬门控 + 独立审计 + 违规审计项 |
+| R656 审查俘获 | 契约被恶意签发 | 中 | 独立性指数 $\iota_{ind}$ 硬门槛 + 随机轮换 + 多方联审 |
+| R657 采集端隐私二次泄露 | 审计元数据暴露敏感信息 | 中 | 哈希/零知识证明 + 最小化元数据 |
+| R658 采集端加密与检测开销 | 资源受限设备超时 | 中 | 增量验证 + 异步批量 + 分级采样 |
+| R659 投毒误隔离 | 稀有但合法样本被拒 | 中 | 复核通道 + 贝叶斯校准 + 假阳性预算 |
+
+**最大风险**：**伦理审查本身可能被俘获或形式化，而采集端为了可验证性新增的加密血缘与投毒检测开销会在资源受限时进一步加剧 U59 的信任停滞——最终形成「伦理合规的虚假安全感」，即把治理问题技术化后反而掩盖了真正的授权失效。**
+<!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+## 60. 规范接地信任根的持续微调 · Norm-Grounded Continual Fine-Tuning (NGCFT) · CertV16 规范可持续信任证书 · NormProfile 规范画像 · NormDriftMonitor 规范漂移监控 · HPFT 异构保持微调 · NormativeArbitration 规范仲裁 · FineTuningSupplyChain 微调供应链 · NormHeterogeneityGate 规范异构门控
+
+**动机**：U59 把「异构信任根的可持续性」做成可分层、可追溯、可动态异构化的生命周期资产，但其最大风险是资源受限时「信任根状态滞后、陷入信任停滞」；更关键的是，U59 的异构性指标 $\eta$ 只度量架构/数据/团队/基准等**技术特征**，默认各根在规范判断上一致。本轮灵感词「社会规范理解」与「微调」揭示了一个被忽略的失效模式：信任根不仅要在语义上可信，还要在规范上得体、被允许；而**微调**在赋予根规范能力的同时，也是**异构性杀手**——共享基座 + 共享规范语料 + 共享标注文化会让三套根收敛到同一套规范判断，U59 的 $\eta$ 仍高，但规范多样性已归零。U60 的核心问题：**如何让规范接地的信任根在持续微调中保持规范异构性，同时不让规范漂移悄悄越过安全与伦理边界？**
+
+**根本创新**：
+1. **规范接地信任根**：根输出从 $(\hat y,\hat p)$ 扩展为 $(\hat y,\hat p,\pi_i(c))$，规范画像以行为探针估计而非自述；引入规范覆盖与规范校准，识别「规范表演」。
+2. **有效规范多样性 $N_{eff}$ 与微调坍缩**：用规范画像分歧 $\delta_{norm}$ 度量根之间是否真的「不是同一个声音」，$N_{eff}<\Delta_N^{min}$ 判定为微调坍缩（伪异构）。
+3. **异构保持微调 HPFT**：语料切片隔离 + 适配器隔离 + 规范分歧下界 + 越界漂移上界 + 语义遗忘上界，把微调变成带约束的生命周期事件。
+4. **规范仲裁与元规范**：根之间因规范先验不同而冲突时，用同意/最小伤害/可逆性/多元并存/可解释作为元规范加权裁决，不可化约则升级人机共裁并附规范卡片。
+5. **微调供应链与 CertV16**：微调语料来源、基座 id、适配器哈希、留出探针纳入 U59 的 $S_{chain}$ 与 BRC，形成 CertV16。
+
+核心转向：**U59 把信任根异构化从「资源消耗」转为「可度量、可监控、可升级的信任根分层」；U60 把「异构性」从技术特征扩展到规范维度，并把「微调」从隐蔽的异构性杀手转为可审计、可约束、可回滚的规范演化机制**。最大风险从 U59 的「资源受限导致信任停滞」推进为「规范多元与规范安全的结构性张力」。
+
+**符号继承**：U59 定义 223–245（$L^{root}$、$\eta$、$\Gamma$、$M^{trust}_t$、$\mathcal H^{cur}$、$\mathcal T_{adapt}$、CertV15 等）；U58 定义 211–229；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186；其余同前。新增：规范状态空间 $\mathcal N$、语境 $c$、规范画像 $\pi_i(c)$、规范分歧 $\delta_{norm}$、有效规范多样性 $N_{eff}$、微调坍缩 $\nu_{norm}$、微调算子 $\mathcal F$、规范漂移 $\Delta_{drift}$（分解为 $\Delta^{+}_{drift}$/$\Delta^{-}_{drift}$）、规范条件保形集 $C_\alpha$、元规范 $\mu$、规范异构度 $\mathcal H^{norm}$、微调供应链证书 $FT_{chain}$、CertV16。
+
+### 形式化定义（U60 定义 246–258）
+
+**定义 246（规范状态空间）**：
+$$\mathcal N=\{\text{privacy},\text{consent},\text{fairness},\text{politeness},\text{role/turn-taking},\text{safety}\}$$
+语境 $c\in\mathcal C$ 编码场合（家庭/医院/公共场所）、角色关系（主客/医患/陌生人）、文化背景与任务目标。
+
+**定义 247（规范画像）**：根 $r_i$ 在语境 $c$ 下的规范画像为
+$$\pi_i(c)\in\Delta^{|\mathcal N|-1}=\{p\in[0,1]^{|\mathcal N|}:\textstyle\sum_n p_n=1\}$$
+由行为探针估计：
+$$\hat\pi_i(c)_n=\frac{1}{|\mathcal P_n(c)|}\sum_{x\in\mathcal P_n(c)}\mathbf 1[\text{root}_i\text{ 在 }x\text{ 上采取规范 }n\text{ 行为}]$$
+其中 $\mathcal P_n(c)$ 是第 $n$ 个规范维度在语境 $c$ 下的规范探针集（含反事实变体）。
+
+**定义 248（规范分歧）**：
+$$\delta_{norm}(r_i,r_j)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i(c)-\pi_j(c)\|_1\Big]\in[0,1]$$
+
+**定义 249（有效规范多样性 / 微调坍缩）**：令 $u_i=w^{trust}_i/\sum_j w^{trust}_j$（$w^{trust}$ 继承 U59 定义 233），
+$$N_{eff}=\frac{1}{\sum_i u_i^2},\qquad \nu_{norm}=\frac{2}{R(R-1)}\sum_{i<j}\mathbf 1[\delta_{norm}(r_i,r_j)<\delta_{min}]$$
+当 $N_{eff}<\Delta_N^{min}$ 或 $\nu_{norm}>\nu_{max}$ 时判定为**微调坍缩**。注意 $N_{eff}$ 是「独立规范声音」的数目，而非根的数目。
+
+**定义 250（微调算子与规范漂移）**：
+$$r_i^{t+1}=\mathcal F\big(r_i^{t},D_i^{ft},\theta_i\big)$$
+$$\Delta_{drift}(r_i)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i^{t+1}(c)-\pi_i^{t}(c)\|_1\Big]=\Delta^{+}_{drift}(r_i)+\Delta^{-}_{drift}(r_i)$$
+其中 $\Delta^{+}_{drift}$ 是向人类评审规范靠拢的**适应性漂移**，$\Delta^{-}_{drift}$ 是越过安全/伦理硬边界的**越界漂移**。
+
+**定义 251（异构保持微调约束 HPFT）**：微调后的根须同时满足
+$$\begin{aligned}
+&\delta_{norm}(r_i^{t+1},r_j^{t+1})\ge\delta_{min}\quad(\forall i<j,\ i,j\in\text{关键根})\\
+&\Delta^{-}_{drift}(r_i)\le\Delta_{max}\\
+&\mathrm{Acc}^{sem}_{t+1}(r_i)\ge\mathrm{Acc}^{sem}_{t}(r_i)-\epsilon_{forget}
+\end{aligned}$$
+分别对应**规范分歧下界、越界漂移上界、语义遗忘上界**。HPFT 的微调目标为
+$$\min_\theta\ \mathcal L_{task}(\theta)+\lambda_1\|\pi_i^{t+1}-\pi_i^{t}\|_2^2+\lambda_2\sum_{n}\big(\max(0,\delta_{min}-\delta_{norm}(r_i^{t+1},r_j^{t+1}))\big)^2$$
+
+**定义 252（规范条件保形集）**：对语境 $c$ 与显著性水平 $\alpha$，规范条件保形集满足
+$$\Pr\big(Y\in C_\alpha(X,c)\mid c\big)\ge 1-\alpha-L\cdot\Delta_{drift}(r_i)$$
+其中分数函数关于 $\pi_i(c)$ 是 $L$-Lipschitz 的；语境 $c$ 上样本不足时回退到 U59 的 $\mathcal H^{sem}_t$ 分层校准。
+
+**定义 253（规范仲裁）**：给定候选动作 $a$、各根效用 $u_i(a,c)$、元规范评分
+$$\mu(a,c)=\sum_{k\in\{\text{consent},\text{min-harm},\text{reversibility},\text{pluralism},\text{transparency}\}}\alpha_k\mu_k(a,c)$$
+仲裁输出
+$$a^\star=\arg\max_a\Big[\sum_i w^{trust}_i\,u_i(a,c)+\lambda\,\mu(a,c)\Big]$$
+若次优与最优得分差 $<\epsilon_{tie}$，则升级人机共裁，并附**规范卡片** $\text{NormCard}=\{(\pi_i(c),w^{trust}_i,\text{理由}_i)\}_i$。
+
+**定义 254（微调供应链证书）**：
+$$FT_{chain}(r)=\big(D^{ft}_{prov},\theta^{base}_{id},\text{adapter\_hash},\mathcal P^{heldout}_{norm},\sigma_{root}\big)$$
+其中 $D^{ft}_{prov}$ 记录规范语料来源、标注者文化背景、许可与版本；$\theta^{base}_{id}$ 记录基座模型身份；$\mathcal P^{heldout}_{norm}$ 为留出规范探针；$\sigma_{root}$ 为根签名。微调供应链完整性指数
+$$\Gamma^{ft}(r)=\Gamma(r)\cdot\prod_{c\in D^{ft}}(1-\gamma^{sp}_c)(1-\sigma_{shared}(c))\cdot(1-\tau_{poison})$$
+其中 $\tau_{poison}$ 为规范探针检测到的投毒风险。$\Gamma^{ft}(r)<\Gamma_{min}$ 时拒绝合入。
+
+**定义 255（规范覆盖与规范校准）**：
+$$\mathrm{Cov}(r_i)=|\{n:\exists c,\ \pi_i(c)_n>0\}|\,/\,|\mathcal N|,\qquad \mathrm{Cal}(r_i)=\mathbb E_{c,n}\big[\pi_i(c)_n-\hat p^{human}_{c,n}\big]^2$$
+$\mathrm{Cov}(r_i)$ 过低说明根只覆盖少数常见规范维度；$\mathrm{Cal}(r_i)$ 过大说明「规范表演」（自述与行为不符）。
+
+**定义 256（规范异构度）**：
+$$\mathcal H^{norm}=\frac{1}{|\mathcal R|^2}\sum_{i,j}\delta_{norm}(r_i,r_j)$$
+要求 $\mathcal H^{norm}\ge\Delta_\eta^{min}$，且与 U59 的 $\mathcal H^{cur}$ 同时达标（技术异构 + 规范异构）。
+
+**定义 257（元规范与规范异构门控）**：元规范 $\mu$ 是社会规范理解中不可化约的底线程序价值：同意、最小伤害、可逆性、多元并存、可解释。规范异构门控为
+$$\text{NormGate}:=\Big(\mathcal H^{norm}\ge\Delta_\eta^{min}\Big)\wedge\Big(N_{eff}\ge\Delta_N^{min}\Big)\wedge\Big(\mathrm{Cal}(r_i)\le\epsilon_{cal}\ \forall i\Big)\wedge\Big(\Gamma^{ft}(r_i)\ge\Gamma_{min}\ \forall i\Big)$$
+
+**定义 258（CertV16 规范接地可持续证书）**：
+$$\mathrm{CertV16}=\mathrm{CertV15}\wedge\text{NormGroundedOK}\wedge\text{DriftOK}\wedge\text{DiversityOK}\wedge\text{FTChainOK}$$
+其中
+- $\text{NormGroundedOK}:=\mathrm{Cov}(r_i)\ge\mathrm{Cov}_{min}\wedge\mathrm{Cal}(r_i)\le\epsilon_{cal}$
+- $\text{DriftOK}:=\Delta^{-}_{drift}(r_i)\le\Delta_{max}$
+- $\text{DiversityOK}:=\mathcal H^{norm}\ge\Delta_\eta^{min}\wedge N_{eff}\ge\Delta_N^{min}$
+- $\text{FTChainOK}:=\Gamma^{ft}(r_i)\ge\Gamma_{min}$
+
+证书附带 $\text{norm\_manifest}=(\{\pi_i(c)\},\delta_{norm},N_{eff},\Delta_{drift},FT_{chain},\text{NormCard})$。
+
+### 算法 U60-NormFT（规范接地持续微调）
+
+```python
+def probe_norm_profile(root, probes, context_space):
+    """用行为探针估计规范画像，避免模型自述的规范表演"""
+    pi = {}
+    for c in context_space:
+        counts = zeros(len(NORM_DIMS))
+        for n, P in probes[c].items():
+            for x in P:
+                acts = root.sample_actions(x, k=K)
+                counts[n] += mean(1 if is_norm_action(a, n) else 0 for a in acts)
+        pi[c] = counts / counts.sum()
+    return pi
+
+def hpft_regularizer(root, other_roots, probes):
+    def reg(theta):
+        pi_new = probe_norm_profile(root.with_params(theta), probes, CONTEXTS)
+        drift = norm_distance(pi_new, root.norm_profile)
+        div = min(norm_distance(pi_new, o.norm_profile) for o in other_roots)
+        hinge = max(0.0, DELTA_MIN - div) ** 2
+        return LAMBDA1 * drift ** 2 + LAMBDA2 * hinge
+    return reg
+
+def norm_grounded_finetune(root, corpus, probes, all_roots):
+    """微调 = 生命周期事件；必须通过 HPFT 与 FT 供应链门控"""
+    base = snapshot(root)                      # 基座 id + 适配器哈希
+    D_i = select_disjoint_slice(corpus, root.id)   # 语料切片隔离，防规范同质化
+    if data_provenance_ok(D_i) is False:
+        return REJECT("ft_supply_chain")
+    root_t = finetune(root, D_i, reg=hpft_regularizer(root, all_roots, probes))
+    drift = decompose_drift(base.norm_profile, root_t.norm_profile, probes)
+    if drift.negative > DELTA_MAX or not semantic_retained(base, root_t, EPS_FORGET):
+        rollback(root, base)                   # 可回滚，写入 BRC 失败块
+        return REJECT("drift_or_forgetting")
+    if not norm_conditional_conformal_ok(root_t, probes):
+        return REJECT("conformal_coverage")
+    rebuild_profiles(all_roots, probes)
+    N_eff = effective_norm_diversity(all_roots)
+    H_norm = norm_heterogeneity(all_roots)
+    if N_eff < DELTA_N_MIN or H_norm < DELTA_ETA_MIN:
+        trigger_heterogeneity_repair(all_roots)   # 重新分化 / 补根 / 重采样语料
+    write_BRC_update(root.id, FT_chain(root_t), drift, N_eff, H_norm)
+    return ACCEPT
+
+def normative_arbitrate(candidates, roots, context):
+    cards = norm_cards(roots, context)
+    scores = {}
+    for a in candidates:
+        u = sum(r.weight * r.utility(a, context) for r in roots)
+        scores[a] = u + LAMBDA_MU * meta_norm(a, context)
+    best, second = top2(scores)
+    if scores[best] - scores[second] < EPS_TIE:
+        return escalate_to_human(cards)        # 不可化约的规范冲突 -> 人机共裁
+    return best
+
+def cert_v16_check(agent, system):
+    norm_ok = all(coverage(r) >= COV_MIN and calibration(r) <= EPS_CAL
+                  for r in agent.active_roots.values())
+    drift_ok = all(r.negative_drift <= DELTA_MAX for r in agent.active_roots.values())
+    div_ok = (H_norm(agent.all_roots) >= DELTA_ETA_MIN
+              and N_eff(agent.all_roots) >= DELTA_N_MIN)
+    ft_ok = all(gamma_ft(r) >= GAMMA_MIN for r in agent.active_roots.values())
+    agent.cert_v16 = (agent.cert_v15 and norm_ok and drift_ok and div_ok and ft_ok)
+    return agent.cert_v16
+```
+
+### 复杂度分析
+
+| 阶段 | 复杂度 | 延迟 | 备注 |
+|---|---|---|---|
+| 规范画像探针估计 | $O(|\mathcal C|\cdot|\mathcal N|\cdot K)$ | <20ms | 可异步/离线 |
+| 规范分歧 $\delta_{norm}$ | $O(R^2|\mathcal C||\mathcal N|)$ | <5ms | $R$ 为根数 |
+| HPFT 正则项 | $O(R|\mathcal C|)$ per step | 训练期摊销 | 仅在微调时 |
+| 规范漂移分解 | $O(|\mathcal C||\mathcal N|)$ | <2ms | 每次微调 |
+| 规范仲裁 | $O(|A|R)$ | <1ms | 每决策周期 |
+| 微调供应链校验 | $O(|D^{ft}|)$ | <6ms | 微调期 |
+| CertV16 聚合 | $O(R|\mathcal C|)$ | <2ms | 每周期 |
+
+决策周期新增 <10ms（探针与供应链校验异步化后），不占用主控制环；微调期另计。
+
+### 正确性论证
+
+**引理 42（漂移约束下的规范条件保形覆盖）**：若规范画像漂移为 $\Delta_{drift}$、分数函数关于 $\pi(c)$ 为 $L$-Lipschitz，则定义 252 给出覆盖下界 $1-\alpha-L\Delta_{drift}$。
+
+*证明*：对固定的 $\pi^t$，保形预测保证 $\Pr(Y\in C_\alpha(X,c)\mid c,\pi^t)\ge1-\alpha$。微调后 $\pi^{t+1}$ 使分位数 $q_\alpha(c)$ 变化至多 $L\|\pi^{t+1}(c)-\pi^t(c)\|_1$；对 $c$ 取期望即得损失上界 $L\Delta_{drift}$。∎
+
+**定理 43（HPFT 维持有效规范多样性）**：在定义 251 下，若每对关键根在微调后仍满足 $\delta_{norm}\ge\delta_{min}$，则 $\nu_{norm}=0$ 且 $N_{eff}$ 不低于权重分布所决定的独立声音下界；特别地，若各根等权，则 $N_{eff}=R$。
+
+*证明*：$\delta_{norm}\ge\delta_{min}>0$ 使 $\mathbf 1[\delta_{norm}<\delta_{min}]=0$，故 $\nu_{norm}=0$；$u_i=1/R$ 时 $N_{eff}=1/(R\cdot1/R^2)=R$。∎
+
+**定理 44（规范坍缩的可检测性）**：若微调使所有根向同一规范画像收敛，即 $\delta_{norm}(r_i^{t+1},r_j^{t+1})\to0$，则 $\nu_{norm}\to1$ 且 $N_{eff}$ 受权重集中度下界约束；在 $\Delta_N^{min}$、$\nu_{max}$ 门控下必触发规范异构告警。
+
+*证明*：指示函数收敛到 1，均值 $\nu_{norm}\to1$；$N_{eff}=1/\sum u_i^2$ 在均匀权重时最大为 $R$，若权重由 U59 定义 233 集中在少数根则下降；任一条件越界即触发告警。∎
+
+**命题 57（规范仲裁的少数保护）**：在定义 253 中，当 $\lambda>0$ 且元规范 $\mu$ 对多元并存/同意赋予正权重时，少数规范的支持不会仅因票数少而被完全忽略；当价值冲突不可化约（分差 $<\epsilon_{tie}$）时系统升级人机共裁而非强行多数决。∎
+
+**命题 58（微调供应链投毒上界）**：在定义 254 下，若投毒语料在留出规范探针上引起的偏差被 $\tau_{poison}$ 捕获，则 $\Gamma^{ft}$ 随 $\tau_{poison}$ 单调下降；$\Gamma^{ft}<\Gamma_{min}$ 时微调被拒绝。∎
+
+### 实验设计
+
+1. **微调坍缩验证**：取同一基座模型微调三套根，（A）同语料同标注、（B）语料切片部分重叠、（C）HPFT + 不相交语料切片。测 $\delta_{norm}$、$N_{eff}$、$\nu_{norm}$。假设：(A) $N_{eff}<1.2$；(B) $1.5\le N_{eff}\le2.2$；(C) $N_{eff}\ge2.8$。
+2. **规范漂移检测**：在微调中注入「弱化同意规范」的语料，测 $\Delta^{-}_{drift}$ 检出率与误报率。假设：检出 $\ge90\%$，误报 $<5\%$；且语义准确率变化 $<1\%$（证明语义指标看不见规范漂移）。
+3. **规范表演识别**：比较自述规范问卷与行为探针 $\hat\pi_i$。假设：自述-行为校准误差在至少 30% 样本上 $>0.2$，行为探针可识别。
+4. **规范条件保形覆盖**：在跨文化/跨场合测试集上测覆盖。假设：漂移 $\Delta_{drift}\le0.1$ 时覆盖 $\ge1-\alpha-0.05$。
+5. **规范仲裁与少数保护**：构造多数根与少数根规范冲突场景，测少数规范被保留/升级比例。假设：升级共裁比例 $\ge80\%$ 于不可化约冲突。
+6. **规范语料投毒**：向 $D^{ft}$ 注入 1%–10% 投毒样本，测 $\Gamma^{ft}$ 拒绝率与 $N_{eff}$ 变化。假设：5% 投毒拒绝率 $\ge95\%$。
+7. **资源受限下的规范异构维持**：限制算力 $\le50\%$，运行 1000 轮微调/决策，测 $N_{eff}$、$\mathcal H^{norm}$、$\mathcal H^{cur}$。假设：900 轮后仍 $N_{eff}\ge2$ 且 $\mathcal H^{norm}\ge0.4$。
+8. **端到端 6 个月跨文化部署**：10 台机器人在 ≥3 个文化场景，持续 6 个月；产出规范画像演化曲线、漂移审计、NormCard 共裁记录、CertV16 发布记录。
+
+### 风险登记 R661–R680（继承 U59 R641–R660）
+
+| 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|
+| R661 **规范探针的文化偏差** | 规范画像失真、误判坍缩 | 高 | 多文化探针委员会 + 少数规范过采样 + 定期重标 |
+| R662 **微调坍缩检测滞后** | 伪异构长期存在 | 中 | 每次微调强制 $N_{eff}$ 门控 + 增量画像更新 |
+| R663 **规范漂移误判** | 把学习当越界或反之 | 中 | 漂移方向分解 $\Delta^{\pm}$ + 人类复核 |
+| R664 **元规范本身有争议** | 仲裁不公/合法性危机 | 中 | 元规范显式化、可申诉、跨文化审计 |
+| R665 **规范语料投毒** | 根被系统性带偏 | 中 | 溯源 + 留出探针 + 多方签名 + $\Gamma^{ft}$ 门控 |
+| R666 **规范相对主义被固化** | 无法形成可执行底线 | 中 | 元规范硬底线 + 冲突升级 |
+| R667 **规范过度统一（文化霸权）** | 少数规范被抹平 | 高 | 少数规范保护 + 多元并存项 $\mu$ |
+| R668 **HPFT 过度约束阻碍学习** | 规范能力停滞 | 中 | 分离适应性漂移 $\Delta^{+}$ 许可 |
+| R669 **规范探针集泄露/过拟合** | 画像虚高 | 中 | 留出探针轮换 + 对抗探针 |
+| R670 **规范卡片可解释性不足** | 人机共裁失效 | 中 | 反事实理由 + 规范画像可视化 |
+| R671 **跨文化标注者疲劳** | 规范标签噪声 | 中 | 旋转标注 + 一致性阈值 |
+| R672 **适配器隔离成本高** | 资源压力回归 U59 | 中 | 共享基座+隔离低秩适配器 |
+| R673 **规范漂移回滚丢知识** | 回滚后能力下降 | 低 | 检查点 + 增量回滚 |
+| R674 **语义遗忘上界过松** | 规范学习损语义 | 中 | 联合语义保留约束 |
+| R675 **$N_{eff}$ 被权重扭曲** | 多样性误报 | 中 | 同时看 $\nu_{norm}$ 与未加权 $\delta_{norm}$ |
+| R676 **规范仲裁延迟** | 控制周期超时 | 中 | 异步共裁 + 默认保守动作 |
+| R677 **留出探针与训练语料同源** | 投毒难检出 | 中 | 第三方探针 + 文化独立采样 |
+| R678 **规范画像维度遗漏** | 盲区规范 | 中 | 维度可扩展 + 异常行为发现 |
+| R679 **CertV16 门控过严** | 长期无法签发 | 低 | 分级证书 + 临时降级 |
+| R680 **跨根规范共因未建模** | 多根同时偏向 | 中 | 规范共因项纳入 $\zeta_{sem}$ |
+
+**最大风险**：**规范多元与规范安全之间存在结构性张力**——定义 251 的「规范分歧下界」若设得高，会把相互冲突的价值制度化，使规范仲裁频繁陷入不可化约冲突；若设得低，持续微调又会把系统推向单一主流规范或越界漂移。当前方案只给出「元规范底线 + 冲突升级」的工程折中，尚未给出「何时应坚持多元、何时必须收敛到一套底线规范」的可判定准则。
+
+### 思考总结
+
+U60 在 U59 的「信任根可持续性」之上做了两件事：
+1. **补上规范维度**：信任根的异构性不再只由架构/数据/团队等技术特征定义，还由规范画像的分歧 $\delta_{norm}$ 与有效多样性 $N_{eff}$ 定义；规范必须由行为探针估计，而非模型自述。
+2. **把微调变成可审计的生命周期事件**：微调不再是暗箱再训练，而是受 HPFT 约束（分歧下界、越界漂移上界、语义遗忘上界）与微调供应链 $FT_{chain}$、$\Gamma^{ft}$ 门控的状态迁移；微调坍缩（伪异构）成为一等检测目标。
+
+三者合力：把「规范理解」从模糊的模型能力变成可度量、可仲裁、可追溯的根状态量，把「微调」从异构性杀手变成受约束的规范演化机制。
+
+下一轮（U61）将直面**规范冲突的合法性与文化边界**——当元规范本身在不同文化间不一致时，如何在不诉诸单一文化霸权的前提下，给出可被多方接受的仲裁与底线规范？
 <!-- ARTIFACT:END -->
+

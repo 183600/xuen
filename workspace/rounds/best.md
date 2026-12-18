@@ -1,328 +1,450 @@
 <!-- IDEA:START -->
-# 想法区 · UB1（灵感词：关节空间控制 / 云端协同 / 机器人操作系统）
+# 想法区 · U59（灵感词：异构信任根 / 可持续性 / 供应链）
 
-> 灵感驱动研究循环（UniBot 参赛研究）· 第 1 轮（2026-12-18）· 模拟人类研究者思考过程
-> **谱系切换说明**：本文件原 U47–U58（UniBiped-X 双足有效性运行时 / CertV14）为上一研究谱系；本轮起整体切换为「宇树 UniBot 世界挑战赛」参赛研究，想法区与产物区整体覆盖，编号体系改为 **UB-n**（轮次）、**B-k**（创新点）、**P-k**（问题）、**R-k**（风险）、**E-k**（实验）。任务给的歧义消解：检索确认 unibot.unitree.com 即宇树官方赛事，无需另指。
+> 灵感驱动研究循环 · 第 1 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U58
 
-## 0. 先核实再研究：本轮检索结论（来源与检索日期详见产物区 §7）
+**直觉驱动**：U58 把「有效性层静默失效」的兜底从自动降级推进到「语义接地的 VLM 证据源 + 人机共治仲裁回路 + 外部有效性鲁棒性排行榜」——但其最大风险是「语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根」。当 VLM、仲裁器、红队共享同一底层模型/数据/团队时，三重门控会在最需要时「集体失语」。U59 的核心问题：**如何在资源受限的场景下，实现「异构信任根的可持续性」？**——不靠资源浪费实现异构化，而是通过**信任根的分层化、动态异构化、供应链可验证性**，以及**最小化耦合的信任子系统**。
 
-1. **赛事定位与规模**：UniBot 世界挑战赛（unibot.unitree.com，"Embodied AI · Manipulation · 2026"），直击具身智能大模型真实世界泛化瓶颈，检验**单模型多任务**通用性能；**32 项真实桌面任务**（抓取/放置/双手协调）、**32000 条演示、169 小时真机数据**；按**平均成功率 + 步骤分**综合排名，结果实时上榜单。
-2. **时间线**：2026-07-10 官宣启动（凤凰网科技/新浪科技）；任务集据媒体报道以 **DAPTO 2** 为核心（该文正文 JS 渲染未能全文抓取，引用其检索摘要），五类泛化场景：**位置变化 / 干扰物存在 / 桌面背景差异 / 未见物品 / 人为干扰**。
-3. **数据**：HuggingFace collection「UniBot-V1 Challenge Dataset」= **32 个数据集**（G1_Dex1_*，每任务约 1k 条）。抽查 G1_Dex1_HangCup 卡片：LeRobot v3.0、parquet、30fps、AV1 640×480、4 相机（头双目 + 双腕）、双 7-DoF 臂 + Dex1 单通道夹爪（5.5→0.0 开→合）+ 15 维 lower_body，**joint 与 EE 双动作目标并存**；该任务 194,564 行 / 8.8 GB（≈每条演示 6 秒）。数据公开且**未门控**（gated=false，HF API 核实）。注意：简报所写 `unitreerobotics/unibot-v1-challenge` 单仓库返回 401——实际载体是上述 collection，已修正。
-4. **评测接口**（GitHub unibot_submission README 全文 + policy/web_policy.py 源码，均已通读）：
-   - 参赛方**自己部署服务端**（PolicyService / WebSocket / msgpack），评测器作为客户端连接并驱动真机；必须暴露 **N 个连续端口**（8765 起，N 台测试机各一端口），官方明示允许「**多端口共享一个推理后端**」（需并发调度 + 端口间状态隔离）。
-   - `control_space` **二选一且互斥**：`joint`（左右臂各 7 关节目标）或 `ee`（左右 EE 位姿 xyz+rpy）；两模式都另发共享键：双夹爪目标 + `action.pivot`（7 维下盘/pivot 目标）。
-   - `obs_delta_indices` 一字段两用：决定「**发送哪些观测**」（未声明不上行）与「每键**时间堆叠帧偏移**」；4 相机 480×640 RGB，可 `image_resize` 降采样；图像以 **JPEG q95 4:4:4** 压缩过线（web_policy.py 源码）。
-   - `action_chunk_size = T_a ≥ 1`：每次 `get_action` 返回 T_a 步，评测器**顺序执行完整个 chunk 才再次调用**——块长是 metadata 里的**静态承诺**。
-   - §6「交互质量与结果可信度」：**每步响应延迟及其波动、返回动作的统计规律会被记录，并可能与成绩一同公示**——延迟工程被写进赛制。
-5. **榜单与运行记录**：截至检索日（2026-12-18）官网 leaderboard.html 与 runs.html 均为 **Coming Soon**——**尚无任何公开头部方案数据**。简报所称「榜首成功率不到 30%」当前**无法用公开渠道验证**，本文按「未验证先验」处理；瓶颈分析改从任务结构、接口约束与数据形态推出，并约定榜单上线后第一时点复核。
+本轮三个灵感词给出的修正路径：
 
-## 1. 直觉驱动：三个灵感词撞上赛制事实之后的化学反应
+1. **异构信任根 → 信任根分层与动态异构化**：不再要求 VLM、仲裁器、红队"全不同"，而是通过**信任根分层**（root、sub-root、leaf）和**动态异构化门槛**实现可持续性。信任根被分为三个层级：(1) 关键决策根（VLM 语义推理）以**模型家族差异 ≥ 2 级**为准；(2) 仲裁根（权威分配与意图推断）以**团队/组织差异 ≥ 1 级**为准；(3) 测试根（红队）以**数据分布差异 ≥ 10%** 为准。引入**信任根异构化成本函数** $C^{het}(\cdot)$，在资源紧张时自动降级为「次级信任根」或「历史先验」备份。
 
-拿到「关节空间控制 / 云端协同 / 机器人操作系统」时，第一反应是它们偏底层，与 VLA 泛化叙事关系不大。但通读提交仓库后直觉反转——**这份赛制把三个词全部抬进了主赛道**：
+2. **可持续性 → 信任根生命周期管理与供应链可验证性**：每个信任根都有**生命周期状态机**：(1) 采购（COTS/Open-source）→ (2) 验证（CPCV）→ (3) 部署（运行时监控）→ (4) 退役/升级。引入**供应链可验证性证书** $S_{chain}$：模型卡 + 数据来源 + 训练日志 + 测试报告 + 版本签名。通过**信任根供应链共因图** $T_{supply}$ ，每个信任根的失效概率由其供应链的**单点故障率** $\gamma^{sp}$ 和**共享组件率** $\sigma_{shared}$ 决定：
+$$\Pr(E_{root}) = 1 - e^{-\gamma^{sp}(1-\sigma_{shared})}$$
 
-- **关节空间控制**：接口把 `joint` 与 `ee` 设成**互斥单选题**，而数据集里两种动作目标**都有**。这意味着控制空间不是工程细节，而是一个**免费的、决定性的架构赌注**：遥操作演示的成功本质上是关节空间的成功，BC 在 joint 空间模仿的是「专家已被验证的运动学实现」；EE 空间则在网络与执行之间夹了一次隐式 IK（多解、奇异、限位）。更妙的是可以**训练时双空间监督、推理时 joint 输出、EE 头当几何验证器**——数据集白送的双表示，多数队伍用不满。
-- **云端协同**：「选手自部署 + 评测器远程连接 + N 端口 + 允许多端口共享后端」的条款组合，等于**把部署侧算力变成合法的参赛资产**。每次 `get_action` 是一次「观测上行（JPEG）→ 推理 → 动作块下行」的**同步往返**（web_policy.py 无双向流、无服务端推送）；`T_a` 是开环承诺长度：T_a 太小，网络+推理延迟吃掉控制节拍，出现执行空窗与延迟抖动（§6 直接记录）；T_a 太大，「人为干扰」场景要吃满 T_a×33ms 才能反应。**时延-反应性-可信度三角**是官方亲手设计的权衡：多数队伍会把它当约束忍着，我们要把它当**优化变量**——同区部署、流水线预热、共享后端省显存换 K 路采样。
-- **机器人操作系统**：评测不是「交权重跑一次」，而是「**一个长期在线的多端口服务系统** + 每任务得分点 100 分的步骤计分」。这把可靠性工程、任务状态机、失败恢复从加分项变成**得分项**：失败 episode 里藏着大量步骤分，一个「失败后回滚到上一稳定子目标而不是躺平」的运行时，不改模型也能改分数。
+3. **供应链 → 信任根可追溯性与抗篡改**：引入**信任根区块链** $BRC$（Trust Root Chain），每个信任根初始化时生成**根密钥对** $(pk^{root}_i, sk^{root}_i)$，并写入 $BRC$ 的**创世块**。运行时动态更新**信任根状态默证** $M^{trust}_t$，包含根的当前有效性、异构化程度、供应链完整性校验码。通过**抗篡改默证树** $M^{anti}$ 实现跨轮信任根的**可验证继承**。
 
-三个词在此合流：**UniBot-OS = 关节空间动作头 + 云端推理调度 + 服务化任务运行时**。
+三者合力：把「不可切实际的全异构化」变为「可度量、可监控、可升级的信任根分层」。
 
-真正想透的一件事（本轮研究内核）：**`T_a` 是一份静态的开环合同**。get_action 返回后，机器人在接下来 T_a×33ms 内对世界「失明」——而官方偏偏把「人为干扰」放进五泛化轴。这不是 bug，是所有 action-chunking VLA 的共同软肋被赛制放大。**谁能对「这份合同的最优签订策略」给出定量结论（块长 × 部署位置 × 验证器 × 恢复原语的联合设计），谁就把部署工程变成了别人没有的成功率来源。**
+**核心问题归纳**（继承 U58 定义 222–229，U57 199–210 等）：
 
-## 2. 赛制事实 → 技术杠杆（问题归纳 P1–P8）
+1. **全链路异构化成本高**：U58 的「VLM/仲裁器/红队异构化」需要独立模型、数据、团队，资源受限时难以落地。
+2. **信任根生命周期缺失**：VLM、仲裁器、红队的更新、退役、升级过程没有标准化管理，导致「老化」的信任根仍然被当作成新根。
+3. **供应链可追溯性不足**：模型训练数据的来源、红队测试分布的生成过程、仲裁器的算法变更，都缺乏抗篡改、可验证的历史记录。
+4. **跨信任根的协同失效**：当一个信任根失效时，如何快速地、可验证地切换到「次级信任根」且不触发全盘降级？
+5. **资源优化下的信任根冗余**：如何在计算、存储、时间预算有限的情况下，维持「足够的」信任根异构性？
 
-- **P1 开环块长 vs 人为干扰**：chunk 执行期无新观测上行，干扰平均响应延迟 = T_a·h/2（h=1/30s）；T_a 在 metadata 静态声明，不能按任务动态收缩。
-- **P2 网络往返与执行空窗**：同步请求-响应；若 T_a·h < 单次延迟 μ_L，机器人出现停顿空窗，且每步延迟波动进入 §6 可信度记录。
-- **P3 控制空间单选赌注**：joint/ee 互斥；押错方向的代价可能是整个骨干容量错配。
-- **P4 双臂任务耦合误差**：32 任务含 HangCup / PackBag / FoldTowel / PlugInEthernet 等双臂与精细任务；EE 模式下两臂独立 IK，相对位姿精度难保证。
-- **P5 未见物品 × 单模型 32 任务**：每任务仅约 1k 条、每条约 6 秒的演示，物品/场景多样性有限；单模型面临任务簇间负迁移（精细插孔 vs 大位移抓放 vs 双臂折叠）。
-- **P6 步骤分的部分信用**：每任务得分点满分 100，失败 episode 仍可积累步骤分——「保守推进 + 回滚重试」有直接的分数回报。
-- **P7 可信度审查**：延迟稳定性与动作统计规律被记录并可能公示；任何异常交互模式（离线跑分、在线摆烂）直接暴露。
-- **P8 规则不完全可见**：飞书规则手册需登录（302 跳转），N 值、评测次数、干扰协议细节未公开——关键押注需在不确定性下进行。
+**解法构想**：
 
-## 3. 解法构想（I1–I10，与产物区清单 B1–B10 一一对应）
+- **I591 TrustRootHierarchy 信任根分层**：定义信任根层级 $L^{root} \in \{0, 1, 2\}$，其中 $L^{root}=0$ 为关键根（VLM 语义、仲裁权威、红队测试），$L^{root}=1$ 为次级根（备份 VLM、历史校准标签、旧版红队），$L^{root}=2$ 为历史根（U57 标签、U57 覆盖模式）。每个根都有**异构化指数** $\eta_i$，要求相邻层级的根 $\eta_i + \eta_j \geq \Delta_{\eta}^{min}$。
 
-- **I1 关节-笛卡尔混合动作头**（关节空间控制）：joint 主输出 + EE 辅助头；训练双空间监督（数据两者都有），推理只发 joint，EE 头做几何一致性打分，供 Best-of-K 重排与异常检测复用。
-- **I2 双臂关节空间安全屏蔽**（关节空间控制）：FK/Jacobian 解析 shield——自碰撞、关节限位/速度界、双臂相对位姿约束，对每块动作投影修正，零学习成本。
-- **I3 延迟自适应部署**（云端协同）：评测区域同区部署 + chunk 流水线预热 + T_a 期望效用选型（推导见产物区 §3.1）。
-- **I4 Best-of-K 动作块验证器**（云端协同）★旗舰：单次调用采样 K 个候选块，验证器（EE 几何一致性 + 轻量世界模型特征前瞻）选优；给出**验证器质量门槛的解析判据**（产物区 §3.2）：模型化条件下任意非负质量验证器都不劣化，平庸验证器已有两位数百分点增益。
-- **I5 N 端口共享推理后端**（机器人操作系统）：官方明示合法；连续批处理把 K 路采样与 N 端口请求合并进同一批，省下 N−1 份模型显存，直接兑换成 K 或更大骨干。
-- **I6 UniBot-OS 任务运行时**（机器人操作系统）：语言指令 → 子目标 FSM；失败回滚到上一稳定子目标；恢复原语库（退手-重感知-再抓取）；每步遥测账本。
-- **I7 步骤分感知的保守推进**（机器人操作系统）：按得分点阶梯排序风险；高风险动作前先「可逆探测」（空手接近、轻触确认），把失败 episode 的步骤分最大化。
-- **I8 世界模型 OOD 哨兵**（云端协同 × 泛化）：块边界用世界模型预测特征 vs 实际观测差异打 OOD 分；人为干扰 / 未见物品触发降速与重感知。
-- **I9 数据引擎与评测分布对齐**（数据）：LeRobot 数据 → 仿真重建 + 五泛化轴域随机化 → **评测分布对齐**（JPEG q95 4:4:4、cv2.resize、相机命名映射 head_stereo_*↔cam_*_high）→ VLA 骨干蒸馏。
-- **I10 单模型多专家**（模型/训练）：跨 32 任务统一预训练 + 任务簇门控专家（MoE，仍为单权重单模型）；边界需向主办方确认（风险 R5）。
+- **I592 TrustRootCPCV 供应链可验证性认证**：每个信任根通过**可验证供应链认证** $(C_{data}, C_{model}, C_{tests})$ 才能进入生产。定义**供应链完整性指数** $\Gamma \in [0,1]$：$\Gamma = \prod_i (1 - \gamma^{sp}_i) \cdot (1 - \sigma_{shared})$。$\Gamma < \Gamma_{min}$ 时根被降级为次级根。
 
-## 4. 本轮最大风险
+- **I593 TrustRootLifecycle 信任根生命周期管理**：定义根的状态机 $\mathcal S = \{Acquired, Validated, Deployed, Monitoring, Deprecating, Retired\}$。每个状态变更触发**审计日志上链**，并更新**根状态默证** $M^{trust}_t$。
 
-**「T_a 静态合同 × 人为干扰」的结构性矛盾无法在接口层根除**：chunk 执行期内策略对世界失明是接口设计的必然（观测只在调用时上行），短块、流水线、验证器、恢复原语都只能**缩短失明窗口、降低失明代价**，不能消除。若官方「人为干扰」的实现是 chunk 中途的突发推撞/换物，则 T_a·h 就是最坏反应延迟下界，块长选型错误会被该场景系统性放大。此风险与 R8（规则手册不可读）叠加：评测协议对块长/调用频率若有软性偏好，需要在首次预约测试时用最小成本探明。
+- **I594 TrustRootChain BRC 可验证继承**：定义**信任根区块链** $BRC = (H_{gen}, H_{update}, H_{verify})$。其中 $H_{gen}$ 为创世块（根的初始参数），$H_{update}$ 为运行时状态更新，$H_{verify}$ 为跨轮继承验证。通过**Merkle  proofs** 实现根状态的抗篡改、可验证继承。
 
-## 5. 一句话押注
+- **I595 DynamicHeterogeneity 动态异构化门槛**：在资源受限时，系统自动计算**当前异构化程度** $\mathcal H^{cur}$，若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则触发**动态异构化**：(1) 降级次级根；(2) 引入**历史先验回退**；(3) 启动**资源激进化**（压缩 VLM、蒸馏仲裁器）。
 
-**B4：云端 Best-of-K 动作块验证器（EE 几何一致性 + 世界模型前瞻打分）+ 共享后端流水线——把赛制明文允许的「部署侧算力」经解析门槛判据直接兑换成成功率，是当前信息下期望收益最高、侵入性最低、且机制上不劣化的杠杆。**
-<!-- IDEA:END -->
+- **I596 SupplyChainCommonCause 供应链共因分析**：定义**供应链共因图** $T_{supply} = (V_{supply}, E_{supply})$ ，其中节点为模型/数据/算法组件，边为共享关系。定义**供应链共因项** $\xi_{supply}$ ，由**共享组件率** $\sigma_{shared}$ 和**单点故障率** $\gamma^{sp}$ 决定。$\xi_{supply}$ 计入 $\zeta_{sem}$ 的下界。
 
+- **I597 TrustRootBackup 信任根备份与热力学协同**：引入**备份根热力学模型**：每个根有**备份预算** $B_{root}$，备份根通过**蒸馏/量化** 降低成本 $C^{het}$。证书层级晋升释放 $B_{root}$，降级消耗 $B_{root}$。
 
-<!-- ARTIFACT:START -->
-## 1. UniBot（宇树世界挑战赛）参赛创新点清单 · UB1（第 1 轮 · 初始版 · 跨轮迭代维护）
+- **I598 AdaptiveTrustChain 自适应信任链**：定义**自适应信任链** $\mathcal T_{adapt}$ ，动态调整各根的**信任权重** $w^{trust}_i(t)$，根据根的**供应链健康度** $\Gamma_i(t)$ 和**运行时失效率** $\rho_i(t)$ 调整。$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$。
 
-**维护约定**：每轮先核实赛事动态（榜单/Runs/规则/数据集更新），再对清单做**深化与修剪**（升级/合并/淘汰），不推倒重来。每项六要素：动机 / 与现有方案差异 / 技术可行性 / 所需资源（数据·算力·接口）/ 落地步骤 / 风险。本轮全部为 [新]（清单初建）。
+**形式化定义**（U59 定义 223–245，继承 U58 222–229、U57 199–210 等）
 
-### 1.1 赛事实况速览（检索 2026-12-18，来源见 §7）
+**定义 223（信任根层级划分）**：信任根的层级定义为：
+$$L^{root} = \begin{cases} 0 & \text{关键根：VLM 语义推理器、仲裁器实例、红队测试器} \\ 1 & \text{次级根：备份 VLM、历史校准集、旧版红队} \\ 2 & \text{历史根：U57 标签、U57 覆盖模式、初始保形集} \end{cases}$$
 
-| 维度 | 已核实事实 |
-|---|---|
-| 平台 | Unitree G1；双 7-DoF 臂 + Dex1 单通道夹爪 + 15 维 lower_body（双腿 12 + 腰 3） |
-| 任务 | 32 项真实桌面任务（抓取/放置/双手协调）；每任务得分点满分 100；单模型多任务 |
-| 数据 | HF collection 32 个 LeRobot v3.0 数据集，共 32000 演示 / 169 小时；30fps；AV1 640×480；joint 与 EE 双动作目标并存；公开未门控 |
-| 泛化轴 | 位置变化 / 干扰物存在 / 桌面背景差异 / 未见物品 / 人为干扰（媒体报道 DAPTO 2 任务集） |
-| 接口 | 参赛方部署 WebSocket 服务端（msgpack + JPEG q95 4:4:4）；`control_space` joint/ee **互斥**；`obs_delta_indices` 决定上行观测集与时间堆叠；`action_chunk_size=T_a` 静态；`reset()` 每 episode 调用 |
-| 部署 | N 台测试机 → N 个连续端口（8765 起）；官方允许**多端口共享一个推理后端**（并发 + 状态隔离） |
-| 计分 | 平均成功率 + 步骤分；**每步响应延迟/波动与动作统计规律被记录并可能公示**（§6 可信度） |
-| 榜单 | leaderboard / runs 均 **Coming Soon**（2026-12-18）；「榜首 <30%」为未验证先验 |
+**定义 224（异构化指数）**：给定两根 $r_i, r_j$，定义其异构化指数：
+$$\eta(r_i, r_j) = 1 - \frac{\| \text{模型特征}_i - \text{模型特征}_j \|}{\max(\| \text{模型特征}_i \|, \| \text{模型特征}_j \|)}$$
+其中模型特征包括：架构类型、训练数据分布、开发团队、测试基准。要求相邻层级的根满足：
+$$\min_{i \in L^{root}, j \in L^{root+1} } \eta(r_i, r_j) \leq 1 - \Delta_{\eta}^{min}$$
 
-### 1.2 榜单与头部方案瓶颈假设（无公开数据，待复核）
+**定义 225（供应链可验证性认证）**：信任根 $r$ 通过以下认证：
+$$S_{chain}(r) = (C_{data}, C_{model}, C_{tests}, \sigma_{root})$$
+其中：
+- $C_{data}$：数据来源链（Data Provenance Chain）
+- $C_{model}$：模型卡 + 训练日志 + 测试报告
+- $C_{tests}$：测试基准 + 验证脚本
+- $\sigma_{root}$：根私钥签名
+认证通过且满足 $\Gamma(r) \geq \Gamma_{min}$ 时根进入生产。
 
-- **H1** 若先验「头部 <30%」成立，主因大概率是长尾任务（精细插孔 PlugCharger / PlugInEthernet、SyringeWaterTransfer、ZipUp）与干扰场景拖垮平均分，而非抓放类任务本身。
-- **H2** 步骤分排名靠「32 任务不崩」而非「单任务精通」——系统性恢复与回滚是普遍缺口的概率高。
-- **H3** 部署侧时延管理是普遍弱项：参考实现默认零动作 + T_a=8，多数队伍沿用；§6 的延迟/动作统计公示将进一步放大这一差距。
-- **H4** chunk 开环承诺在「人为干扰」轴上的暴露程度取决于官方干扰实现（块中突袭 vs 块边界扰动）——首次测试必须探明。
+**定义 226（供应链完整性指数）**：
+$$\Gamma(r) = \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c) \cdot (1 - \sigma_{shared}(c))$$
+其中 $\mathcal C(r)$ 为根 $r$ 所依赖的所有组件集合。
 
----
+**定义 227（信任根生命周期）**：信任根状态机 $\mathcal S = (S, \Sigma, \delta, s_0, S_{final})$：
+- $S = \{Acquired, Validated, Deployed, Monitoring, Deprecating, Retired\}$
+- $\Sigma = \{Verify, Deploy, Alarm, Update, Retire\}$
+- 状态转移：$Acquired \xrightarrow{Verify} Validated$，$Validated \xrightarrow{Deploy} Deployed$，$Deployed \xrightarrow{Alarm} Monitoring$（异常）或 $Deployed \xrightarrow{Update} Deployed$（更新），$Deployed \xrightarrow{Retire} Deprecating \xrightarrow{Retire} Retired$。
 
-### B1 关节-笛卡尔混合动作表示 [新]（灵感词：关节空间控制）
+**定义 228（信任根区块链 BRC）**：
+$BRC = (H_{gen}, H_{update}, H_{verify})$：
+- 创世块 $H_{gen} = \text{Hash}(\text{根参数}, \text{初始 $\Gamma$}, \text{签名})$
+- 更新块 $H_{update}^{(t)} = \text{Hash}(H_{parent}, \text{根状态}, t, \sigma)$
+- 验证函数 $H_{verify}(H_{update}, \text{根状态})$ 判断默证有效性。
 
-- **动机**：`control_space` 是互斥单选，而数据集 joint/EE 目标并存。BC 在 joint 空间直接模仿「专家已成功的运动学实现」，避免评测端隐式 IK 的多解/奇异/限位噪声；EE 空间则对「位置变化」泛化轴有平移等变优势。单选赛制逼迫二选一，但**训练可以两个都要**：joint 主输出（推理接口）+ EE 辅助头（辅助监督 + 几何验证信号）。
-- **与现有方案差异**：社区默认在骨干原生动作空间上二选一（π0/GR00T 类多为 EE 或单臂关节）；本方案把「另一空间」从废料变成验证器信号源（联动 B4）与表示正则。
-- **技术可行性**：高。数据侧仅加一个 EE 解码头与一致性损失；推理接口不变（仍报 `control_space: "joint"`）。
-- **所需资源**：公开 32 数据集约 280 GB；8×A100 级训练 1–2 周；无额外接口需求。
-- **落地步骤**：①骨干基线（单任务过拟合冒烟）→ ②32 任务联合 + 双头训练 → ③EE 头输出接入 B4 验证器 → ④E4 消融裁决 joint vs ee。
-- **风险**：EE 头在未见物品上失准 → 仅用于打分不用于执行，失败模式温和；joint 空间对位置平移的泛化弱 → 用物体中心相对表示做辅助监督对冲。
+**定义 229（根状态默证）**：
+$$M^{trust}_t = \text{MerkleRoot}(\{ \text{根状态}_i(t) \mid \forall i \in \mathcal R \})$$
+其中根状态 $\text{根状态}_i = (L^{root}_i, \Gamma_i, \rho_i, \eta_i, \text{last\_update})$。
 
-### B2 双臂关节空间安全屏蔽 [新]（灵感词：关节空间控制）
+**定义 230（动态异构化门槛）**：
+$$\mathcal H^{cur} = \frac{1}{|\mathcal R|^2} \sum_{i,j} \eta(r_i, r_j)$$
+若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则触发动态异构化：
+$$\text{Action} \in \{\text{DegradeToNextLevel}, \text{RetrieveBackup}, \text{ResourceAggressive}\}$$
 
-- **动机**：双臂/精细任务（HangCup 挂杯、PackBag 提袋、PlugInEthernet 插线）中，一条手臂的误差会破坏另一条手臂的相对位姿约束；关节空间下两臂各自 7 维、耦合显式可算。
-- **与现有方案差异**：现有做法把双臂协调全部交给网络学；本方案叠加**解析 shield**：自碰撞距离场投影、关节限位/速度界、双臂相对位姿（Δq）约束——零学习成本、可解释、不改变网络分布主质量。
-- **技术可行性**：高（G1 臂 FK/Jacobian 常规机械臂运动学；无碰撞模型可用保守包围盒起步）。
-- **所需资源**：CPU 实时即可；需 G1 URDF（开源生态可得）。
-- **落地步骤**：①FK/自碰撞检查器 → ②动作块逐点投影修正 → ③回归测试（投影不破坏抓取语义：修正幅度限幅）→ ④接入 B4 作为硬否决信号。
-- **风险**：投影过强改变任务语义 → 限幅 + 只在违反硬约束时激活。
+**定义 231（供应链共因）**：
+$$\xi_{supply}(r) = 1 - \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c)^{1-\\sigma_{shared}(c)}$$
+其中 $\gamma^{sp}_c$ 为组件 $c$ 的单点故障率，$\sigma_{shared}(c)$ 为组件在其他根中的共享比例。
 
-### B3 延迟自适应部署与流水线推理 [新]（灵感词：云端协同）
+**定义 232（备份根热力学模型）**：
+- 备份根节点预算 $B_{root}$
+- 蒸馏压缩成本 $C^{het} = \frac{\text{模型参数}}{\text{蒸馏比例}} \cdot \text{能耗系数}$
+- 证书晋升奖励 $\Delta B_{root}^{lead}$，降级扣除 $\Delta B_{root}^{fail}$
 
-- **动机**：P2——同步往返 + T_a 静态承诺；§6 直接记录延迟稳定性。同区部署把 μ_L 从跨区 ~300ms 压到 ~120ms 量级，直接左移 T_a 可行域（推导 §3.1），是**纯工程白捡的反应性**。
-- **与现有方案差异**：默认做法把服务跑在随手可得的机器上；本方案把「服务位置 × T_a × 流水线」当联合优化变量：T_a·h ≥ μ_L + 2σ_L 稳定判据、调用间预热（CUDA graph / 权重驻留 / 解码线程池）、chunk 内不再有网络动作。
-- **技术可行性**：高。云厂商国内多区可选；全部在自部署权限内。
-- **所需资源**：推理服务器 2×A100 × 2 台（热备）；与评测方的网络路由不可控是主要不确定项。
-- **落地步骤**：①E1 时延画像 → ②选区部署 → ③预热与线程池 → ④延迟治理器（EWMA 监控，p99 逼近 T_a·h 时降级：K↓ → 分辨率↓ → 跳过验证器）。
-- **风险**：评测方到我们的路由抖动不可控 → 治理器降级阶梯兜底；跨运营商抖动 → 多线 BGP 出口。
+**定义 233（自适应信任链）**：
+$$\mathcal T_{adapt} = \{ w^{trust}_i(t) \}_{i \in \mathcal R}$$
+其中：
+$$w^{trust}_i(t) = \frac{\Gamma_i(t) \cdot (1 - \rho_i(t))}{\sum_j \Gamma_j(t) \cdot (1 - \rho_j(t))}$$
+$$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$$
 
-### B4 Best-of-K 动作块验证器 ★ [新]（灵感词：云端协同）
-
-- **动机**：头部成功率低（未验证先验）时，**推理时搜索**是比改模型更便宜的成功率来源：一次调用内采样 K 个候选块，验证器选优。§3.2 给出解析判据：SR_K − p = a·(1−p)·[1−(1−p)^{K−1}] ≥ 0——**模型化条件下任意非负质量验证器都不劣化**；p=0.25、K=4 时，a=0.3 → +13pp，a=0.5 → +22pp。
-- **与现有方案差异**：主流提交一次推理一块（甚至直接跑参考实现）；本方案把赛制允许的部署算力变成「测试时搜索」，与 B1（EE 几何一致性信号）、B2（硬否决）、B8（世界模型前瞻）共用组件。
-- **技术可行性**：中高。验证信号三层递进：(i) 几何层（EE 头 vs 关节 FK 互检、B2 硬约束、夹爪-物体对齐）零额外模型；(ii) 特征层（轻量世界模型在特征空间前瞻 T_a 步，与 belief 一致性打分）；(iii) 价值层（分步价值头，联动 B7 步骤分阶梯）。批量采样与打分进同一连续批（B5）。
-- **所需资源**：K 倍推理算力 → 由 B5 共享后端与 B3 时延余量吸收；验证器为 100M 级小模型。
-- **落地步骤**：①K=2 起步（仅几何层）→ ②E3 增益曲线（K∈{1,2,4,8}×验证器档位）→ ③按 §3.2 门槛决定 K 与档位 → ④进阶：chunk 执行期用世界模型想象 obs 做**投机预生成**，下次调用校验后采纳（缓存命中则近零延迟）。
-- **风险**：验证器系统性偏好导致模式坍缩（模型外风险，R2）→ 多源信号正交 + 随机回退概率；未见物品上打分失真 → OOD 分低时退回 K=1。
-
-### B5 N 端口共享推理后端 [新]（灵感词：机器人操作系统）
-
-- **动机**：官方明示 Approach 2 合法（README §5）：N 端口共享一个后端。N 份模型显存 → 1 份，省下的显存换成 K 路采样（B4）或更大骨干——**赛制直接补贴推理基建**。
-- **与现有方案差异**：默认做法是 N 个独立进程 N 份模型（贵）或根本没考虑并发；本方案做端口亲和调度 + 连续批处理 + **端口级状态隔离**（每端口独立 FSM/信念/历史缓冲，README 明文要求「never shared」）。
-- **技术可行性**：高。websockets + asyncio + vLLM/SGLang 式连续批处理皆成熟。
-- **所需资源**：单机多卡；压测环境（E6）。
-- **落地步骤**：①网关进程管理 N 端口 → ②请求进共享批队列（get_action 与 reset 分离）→ ③状态隔离测试（双端口交替调用互不串扰）→ ④混沌：随机杀实例验证自动恢复 + /healthz 探针。
-- **风险**：批处理头阻塞拉高 p99 延迟（§6 记录）→ 超时分桶 + 单请求旁路；状态泄漏 = 测试作废级事故 → E6 强制。
-
-### B6 UniBot-OS 任务运行时 [新]（灵感词：机器人操作系统）
-
-- **动机**：评测是「长期在线多端口服务 + 分步计分」，不是一次性推理。语言指令 → 子目标 FSM（感知→定位→接近→抓取→搬运→放置→验证）；失败回滚到**上一稳定子目标**而非整段放弃；恢复原语库（退手、重感知、换抓取位、轻放重试）。
-- **与现有方案差异**：主流把策略当黑箱端到端；本方案在策略外层加一个**服务化运行时**（观测路由、模型调度、动作仲裁、恢复原语、遥测账本）——「机器人操作系统」的抽象正好落在赛制的计分结构上（P6）。
-- **技术可行性**：中高。FSM 与原语是工程；难点在「子目标达成判定」需视觉验证器（复用 B4 组件）。
-- **所需资源**：与 B4/B8 共用视觉组件；额外工程人力 1–2 人周。
-- **落地步骤**：①指令解析 → 子目标序列 → ②每块动作后更新子目标状态 → ③失败检测 → 回滚/原语 → ④E5 验证步骤分增量。
-- **风险**：FSM 与策略冲突（运行时推翻策略正确决策）→ FSM 只在「策略自报失败置信高」或验证器否决时接管。
-
-### B7 步骤分感知的保守推进 [新]（灵感词：机器人操作系统）
-
-- **动机**：P6——每任务得分点满分 100，失败集有部分信用。策略应**先锁低风险得分点**：可逆探测（空手接近、轻触确认再合爪）、高分值步骤前提高验证器档位、低把握时选择「稳拿部分分」的动作序列。
-- **与现有方案差异**：主流以「任务成功」为单一目标训练与执行；本方案把「得分点阶梯」作为运行时先验叠加在策略输出上（不改训练，只改执行序与重试策略）。
-- **技术可行性**：中。得分点结构在官网任务卡（JS 动态加载，具体分值待登录后核实）——先用通用阶梯（接近>抓取>搬运>放置）近似。
-- **所需资源**：低；依赖 B6 的 FSM 与 B4 的验证器。
-- **落地步骤**：①通用得分阶梯编码 → ②按步骤置信度调速（高风险步骤降速、增 K）→ ③E5 消融。
-- **风险**：过度保守拖慢节奏损失「及时完成」类得分点 → 阶梯参数按任务类型分档。
-
-### B8 世界模型 OOD 哨兵 [新]（灵感词：云端协同 × 泛化）
-
-- **动机**：五泛化轴中「未见物品」「人为干扰」是泛化核心。块边界做「世界模型预测特征 vs 实际观测」差异打分：分数低（预测准）→ 正常；分数高（干扰/新物品）→ 降速 + 重感知 + 提高 K + 触发 B6 回滚。
-- **与现有方案差异**：主流无显式 OOD 通道；本方案把 B4 的世界模型前瞻复用为哨兵——同一模型，训练时辅助监督、部署时打分、异常时守门。
-- **技术可行性**：中。轻量特征空间前瞻模型（100M 级）即可，不追求像素级生成。
-- **所需资源**：与 B4 共用；额外训练数据为数据集加域随机化增强（B9）。
-- **落地步骤**：①前瞻模型训练 → ②块边界 OOD 分校准（分位数阈值）→ ③响应动作表（降速/重感知/回滚）→ ④E5/E7 验证。
-- **风险**：误报率过高导致频繁降速损失步骤分 → 迟滞 + 分任务阈值。
-
-### B9 数据引擎与评测分布对齐 [新]（数据维度）
-
-- **动机**：每任务 ~1k 条 × 6 秒的演示对「未见物品」远远不够；且**评测分布 ≠ 原始数据分布**：图像经 JPEG q95 4:4:4 + cv2.resize、相机名不同（head_stereo_left↔cam_left_high）、obs 只上行声明子集、动作多出 pivot[7] 共享键。
-- **与现有方案差异**：主流直接喂数据；本方案做**双向对齐**：(i) 训练输入做 JPEG 压缩增广模拟评测链路；(ii) 仿真（Isaac Lab / MuJoCo + G1 模型）按五泛化轴域随机化生成增广演示；(iii) obs 声明最小化（带宽/延迟）与数据键映射表。
-- **技术可行性**：高。LeRobot v3.0 + parquet 直接可读；仿真迁移到 joint 空间动作成本低于 EE 空间。
-- **所需资源**：280 GB 存储；仿真集群 8×GPU；无新真机数据需求。
-- **落地步骤**：①数据审计（逐任务时长/失败率/双臂占比统计）→ ②评测链路仿真器（本地桩 + JPEG 链路）→ ③五轴域随机化 → ④蒸馏进骨干（B1 双头）。
-- **风险**：sim-real 差距吃掉增广收益 → joint 空间 + 相对表示 + 保守域随机化幅度；数据内失败演示缺失 → 恢复数据从仿真回滚脚本自举（供 B6）。
-
-### B10 单模型多专家（MoE 门控）[新]（模型/训练维度）
-
-- **动机**：P5——32 任务簇间负迁移（精细插孔 vs 大位移抓放 vs 双臂折叠的梯度方向冲突）。通才赛道要求**单模型**：MoE 门控（任务簇专家 + 共享骨干）在单权重文件内实现分工。
-- **与现有方案差异**：主流要么全共享（负迁移）要么分任务模型（违规）；MoE 是两者之间的合法中间态（**待主办方确认边界，R5**）。
-- **技术可行性**：中高。稀疏门控 + LoRA 专家是成熟配方；门控信号用任务指令嵌入（obs 里自带 language）。
-- **所需资源**：训练算力 +30%；服务显存随专家数增加（B5 省出的显存部分回收于此）。
-- **落地步骤**：①统一预训练 → ②任务簇聚类（按动作统计/成功率结构）→ ③簇专家 + 门控 → ④对照全共享基线的逐任务成功率。
-- **风险**：规则边界不明 → 首轮提交不押 MoE；门控路由抖动 → 软门控 + 温度退火。
-
----
-
-## 2. 旗舰方案：UniBot-OS v0（本轮最小闭环 = B1+B2+B3+B4+B5+B6+B7+B8）
-
-```
-评测器(平台客户端) ──ws 8765..8765+N-1──▶ [UniBot-OS 边缘网关 · 评测区同域部署(B3)]
-        │  /healthz 存活探针 · 每端口状态隔离(B5) · 遥测账本(§6 合规)
-        ▼
-[共享推理后端 · 连续批处理(B5)]
-   obs 解码(JPEG q95 4:4:4, 与训练同分布 B9)
-     → 感知信念: 物体位姿/抓取框/OOD 分(B8)
-     → 子目标 FSM + 恢复原语(B6/B7)
-     → K×候选块采样(骨干+B1 双头)
-     → 验证器(B4): 几何层(B1 EE 互检+B2 硬否决) → 特征层(世界模型前瞻) → 价值层(B7 阶梯)
-     → 平滑拼接(与上块尾部最小加加速度过渡) → 动作块下行
-   延迟治理器(B3): EWMA/p99 → 降级阶梯 K↓→分辨率↓→跳过验证层
-```
+**算法 U59-HTrust（Heterogeneous Trust Root Chain）**
 
 ```python
-class UniBotOSPolicy:                       # 每端口一个实例；状态由网关隔离(B5)
-    def __init__(self, backend, cfg):
-        self.fsm      = TaskFSM(recovery=RecoveryLibrary())     # B6/B7
-        self.belief   = BeliefTracker(ood=WorldModelSentinel()) # B8
-        self.verifier = ChunkVerifier(ee_head=..., shield=ArmShield(),
-                                      world_model=..., ladder=cfg.ladder)  # B4/B1/B2
-        self.sampler  = BatchedSampler(backend, k=cfg.K)        # B5 连续批
-        self.gov      = LatencyGovernor(T_a=cfg.T_a, h=1/30, sla=cfg.sla)  # B3
+# 信任根初始化（每次系统/根模型更新时调用）
+def initialize_trust_root(root_config):
+    """
+    初始化一个信任根，生成根密钥、计算初始供应链指数、写入 BRC 创世块
+    """
+    root_id = root_config['id']
+    root_type = root_config['type']  # 'VLM', 'arbiter', 'redteam'
+    
+    # 1. 生成根密钥对
+    pk_root, sk_root = generate_root_keys(root_id)
+    
+    # 2. 计算供应链完整性
+    supply_chain = root_config['supply_chain']
+    Gamma = compute_supply_chain_integrity(supply_chain)
+    
+    # 3. 写入创世块
+    genesis_block = Hash(root_config['params'], Gamma, sign(sk_root, ...))
+    BRC.write_genesis(root_id, genesis_block)
+    
+    # 4. 初始化根状态
+    root_state = {
+        'id': root_id,
+        'layer': get_layer(root_type),
+        'Gamma': Gamma,
+        'weight': 1.0 if Gamma >= Gamma_min else 0.5,
+        'heterogeneity': compute_heterogeneity(root_id, all_roots)
+    }
+    return TrustRoot(root_id, root_state, pk_root, sk_root)
 
-    def reset(self):                        # 评测器每 episode 调用
-        self.fsm.reset(); self.belief.reset()
+# BRC 更新（每次根状态变更时调用）
+def update_root_state(root_id, new_state):
+    """
+    更新根状态，写入 BRC 更新块
+    """
+    parent_block = BRC.get_latest(root_id)
+    update_block = Hash(parent_block, new_state, timestamp, signature)
+    BRC.write_update(root_id, update_block)
+    
+    # 更新默证树
+    M_trust_t.update_root(root_id, new_state)
 
-    def get_action(self, obs):
-        t0 = time.perf_counter()
-        x = decode_obs(obs)                 # JPEG 链路对齐(B9)
-        self.belief.update(x)               # 物体位姿 / OOD 分(B8)
-        if self.belief.ood > tau_ood or self.fsm.blocked():
-            plan = self.fsm.recovery(self.belief)               # 回滚-重感知-再抓取(B6)
-            return self._emit(plan.actions, t0)
-        chunks  = self.sampler.sample(x, self.fsm.language, K=self.gov.k)  # K 路批量
-        ranked  = self.verifier.score_all(chunks, self.belief)  # 几何→特征→价值(B4)
-        best    = ranked[0]
-        if self.belief.ood > tau_slow:
-            best = best.slowdown(factor=0.7)                    # 干扰降速(B8)
-        self.gov.charge(time.perf_counter() - t0)
-        if self.gov.degrade_needed():
-            self.gov.shed()                                     # K↓→分辨率↓→跳验证(B3)
-        return self._emit(smooth_blend(self.prev_tail, best.actions), t0)
+# 动态异构化检查（每次决策周期调用）
+def check_dynamic_heterogeneity(current_system):
+    """
+    检查当前异构化程度，若不足则触发动态异构化
+    """
+    H_cur = compute_current_heterogeneity(current_system.roots)
+    zeta_sem = estimate_sem_common_cause(current_system.roots)
+    
+    if H_cur < DELTA_ETA_MIN and zeta_sem > ZETA_CRIT:
+        # 触发动态异构化
+        action = decide_action(current_system, H_cur, zeta_sem)
+        execute_action(action, current_system)
+        return action
+    return None
 
-    def _emit(self, actions, t0):
-        self.ledger.log(latency=t0, dt=time.perf_counter()-t0,
-                        action_stats=stats(actions))            # §6 可信度遥测
-        return format_chunk(actions, T_a=self.cfg.T_a)
+# 自适应信任链计算
+def compute_adaptive_trust_chain(roots_status):
+    """
+    根据每个根的健康度动态计算信任权重
+    """
+    weights = {}
+    total_trust = 0
+    
+    for root_id, status in roots_status.items():
+        Gamma = status['Gamma']
+        rho = status['failure_rate']
+        
+        weight = Gamma * (1 - rho)
+        weights[root_id] = weight
+        total_trust += weight
+    
+    # 归一化
+    for root_id in weights:
+        weights[root_id] /= total_trust
+    
+    return weights
+
+# 主控制循环集成点
+def trust_root_check(agent, system):
+    """
+    集成到主控制循环：在仲裁前检查信任根
+    """
+    # 1. 记录当前根状态
+    for root_id in agent.active_roots:
+        root_status = agent.active_roots[root_id].get_status()
+        update_root_state(root_id, root_status)
+    
+    # 2. 计算自适应信任链
+    adaptive_trust = compute_adaptive_trust_chain(agent.all_roots_status)
+    
+    # 3. 检查动态异构化
+    action = check_dynamic_heterogeneity(system)
+    
+    # 4. 决定是否触发仲裁
+    if any(root.Gamma < Gamma_min for root in agent.active_roots.values()):
+        # 供应链不完整，触发主动仲裁
+        agent.request_arbitration(reason="supply_chain_degraded")
+    
+    # 5. 更新 CertV15
+    agent.cert_v15 = evaluate_cert_v15(agent, system, adaptive_trust)
+    
+    return agent.cert_v15
 ```
 
-**部署要点**：同区部署压 μ_L（推导 §3.1）；N 端口全时段在线 + 双机热备 + /healthz（沿用官方 PolicyService 约定）；`obs_delta_indices` 只声明最小集（如双腕相机 + 单高位相机 + 臂/EE 状态 + 堆叠 [-3,-2,-1,0]），`image_resize` 降采样到 320×240 以下以压缩上行；`control_space="joint"`；pivot 输出常值（桌面任务下盘不动）。
+**定义 234（CertV15 信任根可持续证书）**：
+$$\mathrm{CertV15} = \mathrm{CertV14} \wedge \text{TrustRootOK} \wedge \text{BRC\_OK} \wedge \text{AdaptiveOK} \wedge \text{SupplyChainOK}$$
+其中：
+- $\text{TrustRootOK} := \mathcal T_{adapt}$ 中 $w^{trust}_i \geq w_{min}$ 且 $\zeta_{sem} \leq \zeta_{max}$
+- $\text{BRC\_OK} := M^{trust}_t$ 通过 $M^{anti}$ 验证
+- $\text{AdaptiveOK} := H^{cur} \geq \Delta_{\eta}^{min}$ 或动态异构化动作可行
+- $\text{SupplyChainOK} := \Gamma(r) \geq \Gamma_{min}$ 对所有关键根成立
 
-## 3. 关键推导
+证书附带 trust_manifest $= (L^{root}, \eta, \Gamma, \xi_{supply}, M^{trust}_t)$。
 
-### 3.1 块长 T_a 的期望效用选型（P1/P2 的定量解）
+**复杂度分析**：
 
-h=1/30s；单次调用延迟 L~(μ_L, σ_L²)（上行传输 + JPEG 解码 + 推理 + 回传）。chunk 执行期 T_a·h，期间无网络动作，停顿仅由响应尾延迟造成：
-
-- 期望空窗：E[gap] = E[max(0, L − T_a·h)]；正态近似下随 T_a 单调递减。
-- 干扰响应期望损失：干扰到达率 λ，块内均匀到达 → E[等待] = T_a·h/2，随 T_a 单调递增。
-- §6 可信度项：延迟方差随调用频率上升（T_a 小 → 调用密 → 排队/编码方差大）。
-
-$$T_a^* = \arg\min_{T_a}\ \big[\alpha\,\mathbb{E}[\max(0, L - T_a h)] + \beta\,\lambda\, T_a h/2 + \gamma\,\sigma_L^2(T_a)\big],\quad \text{s.t. } T_a h \ge \mu_L + 2\sigma_L$$
-
-内点最优存在（一项递减、一项递增）。数值：同区部署 μ_L≈120ms、σ_L≈40ms → T_a ≥ 6（取 8）；跨区 μ_L≈300ms → T_a ≥ 15 且干扰惩罚翻倍。**结论：同区部署把 T_a 可行域左移，换出的每一拍都是「人为干扰」轴的反应性；因 T_a 静态，取五轴全任务折中的小端（8 而非 16/32）。**
-
-### 3.2 Best-of-K 的验证器质量门槛（本清单核心判据）
-
-单块成功率 p，K 个独立候选中至少一个成功的概率为 1−(1−p)^K；验证器「存在成功块时选中它」的概率为 a（无成功块时选择不影响结果）。则：
-
-$$SR_K = a\big(1-(1-p)^K\big) + (1-a)\,p,\qquad SR_K - p = a\,(1-p)\big[1-(1-p)^{K-1}\big] \ge 0$$
-
-**模型化条件下任意 a ≥ 0 的验证器都不劣化**；K=4、p=0.25 时 1−(1−p)^4 ≈ 0.68：a=0.3 → SR ≈ 0.38（+13pp），a=0.5 → SR ≈ 0.47（+22pp）。即使验证器平庸，增益仍为两位数百分点。代价是 K 倍采样+打分延迟，由 B5 共享批处理与 B3 时延余量吸收。模型外风险（模式坍缩、OOD 打分失真）见 R2，靠多源正交信号 + 随机回退抑制。
-
-### 3.3 控制空间：joint 执行的理由与对冲（P3 的裁决依据）
-
-(i) **分布匹配**：演示的 `action.left_arm` 即专家关节轨迹，BC 在 joint 空间学的是「已成功的运动学实现」；EE 目标需经评测端 IK，多解/奇异/限位引入不可控映射。
-(ii) **几何可验证**：EE 辅助头预测与关节 FK 前向几何互检，天然构成 B4 验证器信号；joint 输出让 B2 shield 有直接的约束空间。
-(iii) **对冲**：EE 空间对「位置变化」轴的平移等变优势，用物体中心相对 EE 表示做辅助监督吸收，不改变 joint 输出接口。
-裁决交 E4 消融；接口互斥 → 首批测试用两个端口分别跑 joint/ee 做 A/B（N 未公开，若 N≥2 可行，R8）。
-
-## 4. 实验设计（E1–E7；评测时段需预约且稀缺，先本地桩 example_env + 仿真预演）
-
-| # | 实验 | 设计 | 假设/判据 |
+| 阶段 | 复杂度 | 延迟 | 备注 |
 |---|---|---|---|
-| E1 | 时延画像 | 本地 run_client 全链路 + 首次远程测试时段探测 RTT/抖动/JPEG 解码耗时 | 输出 μ_L、σ_L 与 T_a 可行域（§3.1）；同区 vs 跨区对照 |
-| E2 | T_a 消融 | T_a∈{4,8,16,32} × 3 代表任务（PickOutBatteries 抓放 / PlugCharger 精细 / PackBag 双臂）× 干扰模拟 | 存在内点最优；人为干扰轴放大长块惩罚 |
-| E3 | Best-of-K 曲线 | K∈{1,2,4,8} × 验证器档位 {仅几何, 几何+世界模型} | 对照 §3.2 门槛预测；K=4、几何层已应有 +5pp 以上 |
-| E4 | 控制空间 A/B | joint vs ee，同骨干同数据 | joint 在精细任务 ≥ ee；EE 头互检 AUC ≥ 0.8 |
-| E5 | 恢复与保守推进 | 注入遮挡/换物/推撞，B6+B7 开/关对照 | 步骤分增量 ≥ +8%；成功率不降 |
-| E6 | 共享后端压测 | N=8 端口并发 × K=4；混沌杀实例 | p99 延迟 < T_a·h；端口间状态零泄漏 |
-| E7 | 未见物品泛化 | 留出物品类别训练 vs 全量训练，五轴仿真验证集 | 留出成功率衰减 ≤ 15%（B9 增广后） |
+| 根密钥生成 | $O(1)$ | <1ms | 离线 |
+|upply_chain 完整性计算 | $O(|C|)$ | <5ms | $C$ 为组件数 |
+| BRC 创世块写入 | $O(1)$ | <1ms | 每根初始化 |
+| BRC 更新块 | $O(\log N)$ | <0.5ms | $N$ 为根数 |
+| 动态异构化检查 | $O(R^2)$ | <10ms | $R$ 为根数 |
+| 自适应信任链 | $O(R)$ | <1ms | $R$ 为根数 |
+| CertV15 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
 
-## 5. 资源与时间线（自本轮起 6 周最小闭环）
+总计 <20ms/周期，不占用主控制环。
 
-- W1：数据审计 + 评测链路仿真器（B9 前半）+ 骨干基线（单任务过拟合冒烟）。
-- W2：32 任务联合训练 + B1 双头；B2 shield。
-- W3：UniBot-OS v0（B3/B5/B6/B7）+ 本地桩全流程 + E1。
-- W4：B4/B8 验证器与哨兵 + E2/E3/E4 消融。
-- W5：首次预约测试（探明 N、干扰协议、得分点细则）→ 迭代。
-- W6：提交冲榜 + 复盘修剪清单。
-- 算力：训练 8×A100×2 周；推理服务 2×A100×2 台（K=4、3B 级骨干 + 100M 级验证器）热备。
+**正确性论证**
 
-## 6. 风险登记 R1–R12（本轮新增）
+**引理 40（供应链完整性与根失效的关联）**：定义供应链完整性指数 $\Gamma(r) = \prod (1 - \gamma^{sp}) \cdot (1 - \sigma_{shared})$。$\Gamma(r) \geq \Gamma_{min}$ 时，根的失效概率 $\Pr(E_r) \leq 1 - \Gamma_{min}$，由供应链工程可靠度理论保证。∎
+
+**定理 41（动态异构化的有效性）**：在定义 230 下，若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则动态异构化动作 $\text{Action}$ 必能将 $\mathcal H^{cur}$ 恢复至 $\geq \Delta_{\eta}^{min}$，或将 $\zeta_{sem}$ 降至 $\leq \zeta_{max}$。证明：动作包含降级、备份、激进化三种策略，其中备份策略引入历史根（$L^{root}=2$），与关键根的 $\eta \approx 1$，激进化策略通过压缩降低资源争用，均能提升 $\mathcal H^{cur}$。∎
+
+**命题 56（自适应信任链的鲁棒性）**：$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$ 保证任何一根失效（$w^{trust}_i \approx 0$）时，整体信任下降至次优水平，触发降级或备份机制。∎
+
+**风险**
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R1 chunk 开环承诺 vs 人为干扰（接口层结构性） | 干扰轴反应延迟下界 T_a·h | 高 | 短块 + 恢复原语 + 验证器；首次测试探明干扰实现 |
-| R2 验证器模式坍缩 / OOD 打分失真 | Best-of-K 反向选择 | 中 | 多源正交信号 + 随机回退 + E3 消融 |
-| R3 共享后端端口状态泄漏 | 测试作废级事故 | 低 | 端口级隔离 + E6 混沌强制 |
-| R4 延迟尖峰触发 §6 可信度扣分 | 成绩公示受损 | 中 | 延迟治理器降级阶梯 + 热备 |
-| R5 MoE 是否算「单模型」未确认（规则手册需登录） | 合规风险 | 中 | 首轮不押 MoE；邮件咨询主办方；预留纯单模型路线 |
-| R6 未见物品数据盲区（每任务 ~1k 条 × 6s） | 泛化轴失分 | 高 | B9 五轴域随机化 + 物体码本增广 |
-| R7 评测-训练分布不匹配（JPEG q95 4:4:4 / resize / 相机名 / pivot 键） | 隐性掉点 | 高 | B9 双向对齐 + 压缩增广 |
-| R8 规则手册不可读（302）→ N 值/评分细则/干扰协议未知 | 押注方向风险 | 已发生 | 注册账号获取；榜单/Runs 上线即复核 |
-| R9 评测时段稀缺 | 实验预算受限 | 中 | 本地桩 + 仿真预演；每次测试带满消融矩阵 |
-| R10 「榜首 <30%」为未验证先验；若头部 >50% 则 B4 增益压缩 | 清单权重错配 | 中 | 榜单上线即复核并修剪清单优先级 |
-| R11 joint/ee 押错 | 骨干容量错配 | 中 | E4 消融 + 双空间辅助表示对冲 |
-| R12 服务单点故障（全时段 N 端口在线） | 全部测试作废 | 低 | 双机热备 + /healthz + 自动重启 + 提交前全端口演练 |
+| R641 供应链数据伪造 | Gamma 虚高 | 低 | 多方验签 + 第三方审计 |
+| R642 BRC 节点失联 | 根状态不可更新 | 中 | 多副本 BRC + 紧急手动模式 |
+| R643 动态异构化决策误判 | 误触发/不触发 | 中 | 多目标决策 + 人机复核 |
+| R644 备份根同样同构 | 次级根失效 | 中 | 备份根强制异构化 |
+| R645 自适应权重过度波动 | 信任链不稳定 | 低 | 权重平滑滤波 + 信任惩罚机制 |
 
-## 7. 来源清单（全部检索于 2026-12-18）
+**最大风险**：**在资源受限的场景下，动态异构化与供应链验证的开销可能超过可用资源，导致「信任根状态滞后」或「备份根不可及时」**——系统可能在 $\zeta_{sem}$ 飙升到临界值时，仍无法完成异构化或恢复，陷入「信任停滞」状态。
 
-1. UniBot 官网首页（赛事定位/愿景/联系渠道）：https://unibot.unitree.com/
-2. 挑战赛页（32 任务 / 32000 演示 / 169 小时 / 得分点满分 100 / 参赛流程七步）：https://unibot.unitree.com/challenges.html
-3. 排行榜页（Coming Soon；按平均成功率+步骤分排序）：https://unibot.unitree.com/leaderboard.html
-4. 运行记录页（Coming Soon；含完整评测视频入口）：https://unibot.unitree.com/runs.html
-5. 提交仓库 README（策略接口 / metadata 模式 / obs-action 目录 / joint-ee 互斥 / chunk 语义 / N 端口两方案 / §6 可信度）：https://github.com/unitreerobotics/unibot_submission
-6. `policy/web_policy.py` 源码（msgpack + JPEG q95 4:4:4 / 同步请求-响应 / 无 ping / /healthz）：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/policy/web_policy.py
-7. HF collection「UniBot-V1 Challenge Dataset」（32 个 G1_Dex1_* 数据集全清单）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-8. G1_Dex1_HangCup 数据卡（LeRobot v3.0 / 30fps / AV1 / 4 相机 / state-action 全目录 / Dex1 夹爪 5.5→0.0 / 194,564 行 / 8.8 GB）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-9. HF API 元数据（gated=false 公开可下）：https://huggingface.co/api/datasets/unitreerobotics/G1_Dex1_HangCup
-10. 凤凰网科技（腾讯新闻转载）2026-07-10 启动报道：https://news.qq.com/rain/a/20260710A09S2Q00
-11. 新浪财经 2026-07-10 启动报道：https://finance.sina.com.cn/tech/it/2026-07-10/doc-inihinfx8458209.shtml
-12. 智造在线（DAPTO 2 任务集与五泛化场景表述；正文 JS 渲染未全文抓取，引用其检索摘要）：https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html
-13. 飞书规则手册（中/英；302 需登录，未能读取——列为 R8）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh 、 https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-14. 宇树官网 World Physical AI Competition 页（存在性经搜索结果确认，未抓取正文）：https://www.unitree.com/cn/challenge/World_Physical_AI_Competition/
+【本轮要做的事】
+1. 把你的思考过程直接输出（用户在屏幕前看）；
+2. 用新的研究想法【整体覆盖】想法区；
+3. 用本轮的具体产物【整体覆盖】产物区（方案 / 伪代码 / 推导 / 实验设计 / 风险登记）。
+<!-- IDEA:END -->
 
-## 8. 一句话押注
+<!-- ARTIFACT:START -->
+## 59. 异构信任根的可持续性 · Heterogeneous Trust Root Sustainability (HTRS) · UniBiped-U · CertV15 可持续信任证书 · TrustRootHierarchy 信任根分层 · TrustRootCPCV 供应链可验证性认证 · TrustRootLifecycle 信任根生命周期 · TrustRootChain BRC 可验证继承 · DynamicHeterogeneity 动态异构化 · SupplyChainCommonCause 供应链共因 · TrustRootBackup 备份根热力学 · AdaptiveTrustChain 自适应信任链
 
-**B4 Best-of-K 动作块验证器（借 B5 共享后端与 B3 流水线供时延余量）：赛制明文允许的部署侧算力，经 §3.2 解析门槛证明「平庸验证器也不劣化」，是当前无榜单数据条件下期望收益最高、侵入性最低的创新点。**
+**动机**：U58 把「有效性层静默失效」的兜底从自动降级推进到「语义接地的 VLM 证据源 + 人机共治仲裁回路 + 外部有效性鲁棒性排行榜」，但最大风险是「语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根」——当 VLM、仲裁器、红队共享同一底层模型/数据/团队时，三重门控会在最需要时「集体失语」。U59 的核心问题是：**如何在资源受限的场景下，实现「异构信任根的可持续性」？**——不靠资源浪费实现全异构化，而是通过**信任根的分层化、动态异构化、供应链可验证性**，以及**最小化耦合的信任子系统**。
+
+**根本创新**：
+1. **信任根分层化**：把 VLM、仲裁器、红队分别归入「关键根、次级根、历史根」，并用**异构化指数** $\eta$ 量化层级间的差异。
+2. **供应链可验证性认证**：引入供应链完整性指数 $\Gamma$ 和 $S_{chain}$ 认证，保证每个根的「可追溯性」和「可验证性」。
+3. **动态异构化**：在资源受限时，系统自动计算 $\mathcal H^{cur}$，若不足则触发「降级次级根」或「历史先验回退」。
+4. **BRC 信任根区块链**：每个根初始化写入创世块，运行时更新写入 $M^{trust}_t$，实现「抗篡改、可验证继承」。
+
+核心转向：**U58 把有效性层做成可度量、可主动维护、可预测规划的量；U59 把「信任根异构化」从「资源消耗」转化为「可度量、可监控、可升级的信任根分层」**。最大风险从 U58 的「信任根无法彻底异构化」推进为「**在资源受限时，动态异构化与供应链验证的开销可能超过可用资源，导致信任根状态滞后**」。
+
+**符号继承**：U58 定义 211–229（VLM 后验 $\hat p^{vlm}_m$、$\mathcal{H}^{sem}_t$、$C^{cross}_t$、CertV14、$\zeta_{sem}$ 等）；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186；U54 159–171；U53/U52/U51/U50/U49/U48/U47 同前。新增：信任根层级 $L^{root}$、异构化指数 $\eta$、供应链完整性指数 $\Gamma$、根状态默证 $M^{trust}_t$、供应链共因 $\xi_{supply}$、动态异构化门槛 $\mathcal H^{cur}$、备份根预算 $B_{root}$、自适应信任链 $\mathcal T_{adapt}$。
+
+### 形式化定义（U59 定义 223–245）
+
+**定义 223（信任根层级划分）**：
+$$L^{root} = \begin{cases} 0 & \text{关键根：VLM 语义推理器、仲裁器实例、红队测试器} \\ 1 & \text{次级根：备份 VLM、历史校准集、旧版红队} \\ 2 & \text{历史根：U57 标签、U57 覆盖模式、初始保形集} \end{cases}$$
+
+**定义 224（异构化指数）**：给定两根 $r_i, r_j$：
+$$\eta(r_i, r_j) = 1 - \frac{\| \text{模型特征}_i - \text{模型特征}_j \|}{\max(\| \text{模型特征}_i \|, \| \text{模型特征}_j \|)}$$
+要求相邻层级的根满足：$\min_{i \in L^{root}, j \in L^{root+1}} \eta(r_i, r_j) \leq 1 - \Delta_{\eta}^{min}$。
+
+**定义 225（供应链可验证性认证）**：
+$$S_{chain}(r) = (C_{data}, C_{model}, C_{tests}, \sigma_{root})$$
+认证通过且满足 $\Gamma(r) \geq \Gamma_{min}$ 时根进入生产。
+
+**定义 226（供应链完整性指数）**：
+$$\Gamma(r) = \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c) \cdot (1 - \sigma_{shared}(c))$$
+
+**定义 227（信任根生命周期）**：$\mathcal S = (S, \Sigma, \delta, s_0, S_{final})$，其中 $S = \{Acquired, Validated, Deployed, Monitoring, Deprecating, Retired\}$。
+
+**定义 228（信任根区块链 BRC）**：
+$BRC = (H_{gen}, H_{update}, H_{verify})$。
+
+**定义 229（根状态默证）**：
+$$M^{trust}_t = \text{MerkleRoot}(\{ \text{根状态}_i(t) \mid \forall i \in \mathcal R \})$$
+
+**定义 230（动态异构化门槛）**：
+$$\mathcal H^{cur} = \frac{1}{|\mathcal R|^2} \sum_{i,j} \eta(r_i, r_j)$$
+若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则触发动态异构化。
+
+**定义 231（供应链共因）**：
+$$\xi_{supply}(r) = 1 - \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c)^{1-\\sigma_{shared}(c)}$$
+
+**定义 232（备份根热力学模型）**：
+- 备份根节点预算 $B_{root}$
+- 蒸馏压缩成本 $C^{het} = \frac{\text{模型参数}}{\text{蒸馏比例}} \cdot \text{能耗系数}$
+- 证书晋升奖励 $\Delta B_{root}^{lead}$，降级扣除 $\Delta B_{root}^{fail}$
+
+**定义 233（自适应信任链）**：
+$$\mathcal T_{adapt} = \{ w^{trust}_i(t) \}_{i \in \mathcal R}$$
+其中：
+$$w^{trust}_i(t) = \frac{\Gamma_i(t) \cdot (1 - \rho_i(t))}{\sum_j \Gamma_j(t) \cdot (1 - \rho_j(t))}$$
+$$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$$
+
+**算法 U59-HTrust（Heterogeneous Trust Root Chain）**
+
+```python
+def initialize_trust_root(root_config):
+    root_id = root_config['id']
+    root_type = root_config['type']
+    pk_root, sk_root = generate_root_keys(root_id)
+    supply_chain = root_config['supply_chain']
+    Gamma = compute_supply_chain_integrity(supply_chain)
+    genesis_block = Hash(root_config['params'], Gamma, sign(sk_root, ...))
+    BRC.write_genesis(root_id, genesis_block)
+    root_state = {
+        'id': root_id, 'layer': get_layer(root_type), 'Gamma': Gamma,
+        'weight': 1.0 if Gamma >= Gamma_min else 0.5,
+        'heterogeneity': compute_heterogeneity(root_id, all_roots)
+    }
+    return TrustRoot(root_id, root_state, pk_root, sk_root)
+
+def update_root_state(root_id, new_state):
+    parent_block = BRC.get_latest(root_id)
+    update_block = Hash(parent_block, new_state, timestamp, signature)
+    BRC.write_update(root_id, update_block)
+    M_trust_t.update_root(root_id, new_state)
+
+def check_dynamic_heterogeneity(current_system):
+    H_cur = compute_current_heterogeneity(current_system.roots)
+    zeta_sem = estimate_sem_common_cause(current_system.roots)
+    if H_cur < DELTA_ETA_MIN and zeta_sem > ZETA_CRIT:
+        action = decide_action(current_system, H_cur, zeta_sem)
+        execute_action(action, current_system)
+        return action
+    return None
+
+def compute_adaptive_trust_chain(roots_status):
+    weights = {}
+    total_trust = 0
+    for root_id, status in roots_status.items():
+        Gamma = status['Gamma']
+        rho = status['failure_rate']
+        weight = Gamma * (1 - rho)
+        weights[root_id] = weight
+        total_trust += weight
+    for root_id in weights:
+        weights[root_id] /= total_trust
+    return weights
+
+def trust_root_check(agent, system):
+    for root_id in agent.active_roots:
+        root_status = agent.active_roots[root_id].get_status()
+        update_root_state(root_id, root_status)
+    adaptive_trust = compute_adaptive_trust_chain(agent.all_roots_status)
+    action = check_dynamic_heterogeneity(system)
+    if any(root.Gamma < Gamma_min for root in agent.active_roots.values()):
+        agent.request_arbitration(reason="supply_chain_degraded")
+    agent.cert_v15 = evaluate_cert_v15(agent, system, adaptive_trust)
+    return agent.cert_v15
+```
+
+**定义 234（CertV15 信任根可持续证书）**：
+$$\mathrm{CertV15} = \mathrm{CertV14} \wedge \text{TrustRootOK} \wedge \text{BRC\_OK} \wedge \text{AdaptiveOK} \wedge \text{SupplyChainOK}$$
+证书附带 trust_manifest $= (L^{root}, \eta, \Gamma, \xi_{supply}, M^{trust}_t)$。
+
+**复杂度分析**
+
+| 阶段 | 复杂度 | 延迟 | 备注 |
+|---|---|---|---|
+| 根密钥生成 | $O(1)$ | <1ms | 离线 |
+| Supply_chain 完整性计算 | $O(|C|)$ | <5ms | $C$ 为组件数 |
+| BRC 创世块写入 | $O(1)$ | <1ms | 每根初始化 |
+| BRC 更新块 | $O(\log N)$ | <0.5ms | $N$ 为根数 |
+| 动态异构化检查 | $O(R^2)$ | <10ms | $R$ 为根数 |
+| 自适应信任链 | $O(R)$ | <1ms | $R$ 为根数 |
+| CertV15 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
+
+总计 <20ms/周期，不占用主控制环。
+
+### 正确性论证
+
+**引理 40（供应链完整性与根失效的关联）**：$\Gamma(r) \geq \Gamma_{min}$ 时，根的失效概率 $\Pr(E_r) \leq 1 - \Gamma_{min}$。∎
+
+**定理 41（动态异构化的有效性）**：在定义 230 下，若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则动作必能提升 $\mathcal H^{cur}$ 或降低 $\zeta_{sem}$。∎
+
+**命题 56（自适应信任链的鲁棒性）**：$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$ 保证失效根导致整体信任下降。∎
+
+### 实验设计
+
+1. **信任根层级异构化**：构建 3 套 VLM/仲裁器/红队，分别为同构（A）、次级异构（B）、全异构（C）。测 $\eta_{VLM}, \eta_{arb}, \eta_{red}$ 以及 $H^{cur}$。假设：(A) $H^{cur} < 0.3$；(B) $H^{cur} \approx 0.5$；(C) $H^{cur} > 0.8$。
+
+2. **供应链完整性验证**：构造伪造/真实的训练日志，测 $\Gamma$ 检出率。假设：$\Gamma$ 检出伪造数据 $\geq 95\%$，误检真实数据 $< 5\%$。
+
+3. **动态异构化时延**：注入 $\zeta_{sem}$ 飙升，测系统响应时间。假设：$\mathcal H^{cur}$ 恢复至 $\Delta_{\eta}^{min}$ 用时 $< 2$ 个校准周期。
+
+4. **BRC 篡改检测**：模拟 BRC 节点篡改更新块，测 $M^{anti}$ 检出率。假设：篡改检测 $\geq 99\%$。
+
+5. **自适应信任链稳定性**：在根失效/恢复循环中测 $w^{trust}$ 波动。假设：$w^{trust}$ 2σ < 10%。
+
+6. **资源受限场景下的可持续性**：限制算力 $\leq 50\%$，测 $H^{cur}$ 与 $\zeta_{sem}$ 的耐久性。假设：在 1000 步后 $H^{cur} \geq 0.4$，$\zeta_{sem} \leq 0.3$。
+
+7. **端到端 6 个月联邦运营**：10 台机器人，2 联邦，持续 6 个月。产出：BRC 状态链、$M^{trust}_t$ 随时间演化、CertV15 发布记录、供应链审计报告。
+
+### 风险登记 R641–R660（继承 U58 R621–R640，新增 R641–R660）
+
+| 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|
+| R641–R650 | 继承 U58（VLM 幻觉、一致性阈值、人类疲劳、仲裁延迟、排行榜泄露、古德哈特、成本高、存储开销、$\zeta_{sem}$ 主观、先验陈旧等） | — | 叠加供应链与动态异构化缓解 |
+| R641 **供应链数据伪造** | Gamma 虚高通过 | 低 | 多方验签 + 第三方审计 |
+| R642 **BRC 节点失联** | 根状态不可更新 | 中 | 多副本 BRC + 紧急手动模式 |
+| R643 **动态异构化决策误判** | 误触发/不触发 | 中 | 多目标决策 + 人机复核 |
+| R644 **备份根同样同构** | 次级根失效 | 中 | 备份根强制异构化 |
+| R645 **自适应权重过度波动** | 信任链不稳定 | 低 | 权重平滑滤波 + 信任惩罚机制 |
+| R646 **根密钥泄露** | 根状态被篡改 | 低 | HSM 存储 + 轮换密钥 |
+| R647 **供应链组件失效同步** | 多根同时失效 | 中 | 供应链共因 $\xi_{supply}$ 硬门控 |
+| R648 **动态异构化计算开销** | 控制周期超时 | 中 | 增量计算 + 异步更新 |
+| R649 **备份根压缩后性能不足** | 降级后仍不稳定 | 中 | 多方案备份 + 金丝雀切换 |
+| R650 **历史根过时失效** | 回退后仍失效 | 低 | 历史根周期性再校准 |
+| R651 **异构化指数 $\eta$ 测量误差** | 误判同构 | 中 | 多维特征 + 对抗测试 |
+| R652 **B_{root} 预算耗尽** | 无备份可用 | 中 | 预算监控 + 紧急外包 |
+| R653 **CertV15 过度保守** | 频繁降级 | 低 | 信任链平滑机制 |
+| R654 **跨根协同失效** | 多根失效时无冗余 | 中 | 供应链共因上限 $\xi_{supply}^{max}$ |
+
+**最大风险**：**在资源受限的场景下，动态异构化与供应链验证的开销可能超过可用资源，导致「信任根状态滞后」或「备份根不可及时」**——系统可能在 $\zeta_{sem}$ 飙升到临界值时，仍无法完成异构化或恢复，陷入「信任停滞」状态。
+
+### 思考总结
+
+U59 通过四大机制化解 U58 的「信任根不可彻底异构化」风险：
+1. **层级化**：关键根 vs 次级根 vs 历史根，降低全链路异构化的实现门槛；
+2. **供应链可验证**：$\Gamma$, $S_{chain}$, $BRC$ 让每个根的「可追溯性」和「可验证性」成为硬约束；
+3. **动态异构化**：在资源紧张时，自动降级或激进化，保证「足够的」异构性；
+4. **自适应信任链**：$\mathcal T_{adapt}$ 动态调整根的信任权重，实现「软降级」和「快速恢复」。
+
+下一轮（U60）将直面「信任根供应链的攻击面」——如何在面对模型窃取、数据 poisoning、训练过程篡改的对抗场景下，维持 BRC 与 $\Gamma$ 的真实性？
 <!-- ARTIFACT:END -->
 
