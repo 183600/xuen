@@ -5,12 +5,21 @@ from typing import Any
 
 @dataclass
 class AgentConfig:
+    """Configuration for the external agent call.
+
+    Attributes:
+        command: Shell command template with ``$prompt`` or ``$prompt_file`` placeholder.
+        timeout: Maximum seconds to wait for a single agent invocation.
+    """
+
     command: str = ""
     timeout: float = 1800.0
 
 
 @dataclass
 class RoundConfig:
+    """Configuration for the round guard (snapshot / verification / adoption)."""
+
     enabled: bool = True
     dir: str = "rounds"
     verify: str = "auto"
@@ -24,6 +33,15 @@ class RoundConfig:
 
 @dataclass
 class WordsConfig:
+    """Configuration for the domain word library.
+
+    Attributes:
+        count: Target number of words in the library.
+        batch: Number of words to request per agent invocation.
+        pick: Number of words to randomly extract each round (0 = disabled).
+        reuse: If ``True``, reuse the existing ``words.txt`` when present.
+    """
+
     count: int = 1000
     batch: int = 100
     pick: int = 2
@@ -32,11 +50,25 @@ class WordsConfig:
 
 @dataclass
 class LoopConfig:
+    """Configuration for the research loop iteration count.
+
+    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``∞`` for unlimited loops.
+    """
+
     iterations: int = 5
 
 
 @dataclass
 class PromptConfig:
+    """Configuration for prompt character budget.
+
+    Attributes:
+        max_state_chars: Maximum characters of the prompt sent to the agent.
+            Content beyond this limit is truncated at the head/tail in the prompt.
+            Use ``0`` to disable truncation (not recommended, may cause execution
+            failures due to long commands).
+    """
+
     max_state_chars: int = 60000
 
 
@@ -82,7 +114,12 @@ def _parse_workspace(value: Any) -> str:
 
 
 def _validate_bool_field(name: str, value: object) -> None:
-    """Validate a boolean field: accept ``True`` / ``False`` (bool) or 0 / 1 (int)."""
+    """Validate a boolean field.
+
+    Accept Python ``True`` / ``False`` or integer 0 / 1.
+    Any other type (including ``bool``-subclassed int, other ints, strings, etc.)
+    raises ``ValueError(*name*)``.
+    """
 
     if isinstance(value, bool):
         return
@@ -132,8 +169,7 @@ def _validate_float_field(name: str, value: object) -> None:
 
 
 def _validate_str_field(name: str, value: object) -> None:
-    """Validate that *value* is a string, raising ValueError(*name*) if not."""
-
+    """Validate that *value* is a string, raising ``ValueError(*name*)`` if not."""
     if not isinstance(value, str):
         raise ValueError(name)
 

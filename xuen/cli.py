@@ -15,31 +15,46 @@ def _load_tui():
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser for ``xuen``.
+
+    ``xuen`` implements a research-loop interface: random inspiration words
+    are extracted from a domain lexicon each round, and an external agent
+    (e.g. opencode, claude, aider) simulates a human researcher's thinking
+    to evolve the ``IDEA`` / ``ARTIFACT`` sections.
+
+    Supported modes:
+      - TUI (default): graphical terminal interface via ``textual``
+      - Console (``--no-tui``): plain terminal output
+
+    Returns:
+        An ``ArgumentParser`` instance configured with all supported options.
+    """
     p = argparse.ArgumentParser(
         prog="xuen",
-        description="Inspiration-word-driven research loop: generate domain word list → random "
-                    "word extraction each round → external agent (e.g. opencode) simulates "
-                    "human researcher thinking to evolve idea/artifact sections",
+        description="Inspiration-word-driven research loop: generate domain word list → "
+                    "random word extraction each round → external agent (e.g. opencode) "
+                    "simulates human researcher thinking to evolve idea/artifact sections",
         epilog='Example: python main.py "Design a new optimizer"',
     )
     p.add_argument("task", nargs="*", help="Task description, e.g.: Design a new optimizer")
     p.add_argument("-c", "--config", help="Config file path (default: ./config.yaml)")
-    p.add_argument("--task-file", help="Read task from file")
+    p.add_argument("--task-file", help="Read task from file (UTF-8, optional BOM supported)")
     p.add_argument("--workspace", help="Override workspace directory")
-    p.add_argument("--iterations", help="Override iteration count (integer or inf)")
-    p.add_argument("--pick", type=int, help="Override random inspiration words count per round n (>=0)")
+    p.add_argument("--iterations", help="Override iteration count (integer or 'inf' for unlimited)")
+    p.add_argument("--pick", type=int, help="Number of random inspiration words per round (>=0, 0=disable)")
     p.add_argument("--regen-words", action="store_true", help="Ignore existing word list and regenerate")
     p.add_argument("--no-tui", action="store_true", help="Disable TUI, output directly to terminal")
-    p.add_argument("--no-color", action="store_true", help="Disable colored output (effective with --no-tui)")
-    # ---- Round guard: per-round snapshot, candidate/best separation, auto verification and scoring ----
+    p.add_argument("--no-color", action="store_true", help="Disable colored output (with --no-tui)")
+    # Round guard options
     p.add_argument("--no-rounds", action="store_true",
-                   help="Disable round guard (reverts to old behavior: each round directly overwrites, no snapshot, no best)")
+                   help="Disable round guard: each round directly overwrites, no snapshot / best")
     p.add_argument("--rounds-verify", choices=("auto", "tests", "user", "ai", "off"),
-                   help="Candidate verification method (default auto: run tests if available, otherwise use fallback scorer)")
+                   help="Candidate verification method (default auto: run tests if available, "
+                        "otherwise use fallback scorer)")
     p.add_argument("--rounds-fallback", choices=("user", "ai"),
-                   help="Fallback scorer when auto mode has no tests available (default ai)")
+                   help="Fallback scorer when auto mode has no tests available (default: ai)")
     p.add_argument("--rounds-score", type=float, metavar="N",
-                   help="Adoption threshold: candidate promoted to best only if score >= N (0-10, default 7)")
+                   help="Adoption threshold: candidate promoted to best only if score >= N (0-10, default: 7)")
     return p
 
 
@@ -57,6 +72,31 @@ def _interrupted() -> int:
 
 
 def _resolve_task(args) -> str:
+    """Resolve the task description from command-line arguments.
+
+    Sources (in priority order):
+      1. Positional ``task`` argument (space-joined).
+      2. ``--task-file``: read from a UTF-8 file (BOM supported via ``utf-8-sig``).
+      3. Standard input: prompt the user ``"请输入任务..."``.
+
+    Validation:
+      - Task must be non-empty and encodable as UTF-8.
+      - ``--task-file`` and positional task are mutually exclusive.
+      - Empty task (after all sources) yields exit code 2 with message.
+
+    Edge cases handled:
+      - Surrogate escape from terminal bytes → explicit UTF-8 encode check.
+      - ``EOFError`` / ``RuntimeError`` on stdin (piped input, no console).
+      - ``KeyboardInterrupt`` on interactive input (propagates to caller as 130).
+      - UTF-8 encode failure on task input.
+
+    Returns:
+        The resolved task string.
+
+    Raises:
+        ``SystemExit(2)``: If the task is missing or contains invalid UTF-8.
+        ``SystemExit(130)``: If the user presses Ctrl-C during interactive input.
+    """
     task = " ".join(args.task).strip()
     if args.task_file:
         if task:
