@@ -1,0 +1,226 @@
+{
+ "T01": {
+  "slug": "hang_the_cup",
+  "err": "HTTP Error 522: Connection Timeout with Origin Server"
+ },
+ "T02": {
+  "slug": "fruit_basket_collection",
+  "diff": "Easy",
+  "score_steps": [
+   {
+    "zh": "抓住水果1放入果篮",
+    "en": "Grab fruit 1 and put it into the basket",
+    "score": 50
+   },
+   {
+    "zh": "抓住水果2放入果篮",
+    "en": "Grab fruit 2 and put it into the basket",
+    "score": 50
+   }
+  ],
+  "gen": {
+   "unseen_object_3": "缺少不同果篮",
+   "human_1_note": "水果向前",
+   "human_4_note": "水果向右"
+  },
+  "episodes": [
+   {
+    "index": 0,
+    "episode": "episode_0005",
+    "video": "video_0.mp4"
+   },
+   {
+    "index": 1,
+    "episode": "episode_0006",
+    "video": "video_1.mp4"
+   },
+   {
+    "index": 2,
+    "episode": "episode_0007",
+    "video": "video_2.mp4"
+   },
+   {
+    "index": 3,
+    "episode": "episode_0008",
+    "video": "video_3.mp4"
+   },
+   {
+    "index": 4,
+    "episode": "episode_0009",
+    "video": "video_4.mp4"
+   }
+  ],
+  "robot": "Unitree G1",
+  "scoring_points": "1. Grab fruit 1 and put it into the basket (50 pts)\n2. Grab fruit 2 and put it into the basket (50 pts)",
+  "name_en": "FruitCollection",
+  "desc": "Put all the fruits into the fruit basket."
+ },
+ "T03": {
+  "slug": "pack_the_doll",
+  "diff": "Easy",
+  "score_steps": [
+   {
+    "zh": "将所有娃娃装进袋子。",
+    "en": "Pack all the dolls into the bag.",
+    "score": 50
+   },
+   {
+    "zh": "将袋子摆正在面前。",
+    "en": "Place the bag upright in front of you.",
+    "score": 50
+   }
+  ],
+  "gen": {
+   "unseen_object_3": "缺少绿色和紫色娃娃",
+   "human_1_note": "娃娃向前",
+   "human_4_note": "娃娃向右"
+  },
+  "episodes": [
+   {
+    "index": 0,
+    "episode": "episode_0031",
+    "video": "video_0.mp4"
+   },
+   {
+    "index": 1,
+    "episode": "episode_0051",
+    "video": "video_1.mp4"
+   },
+   {
+    "index": 2,
+    "episode": "episode_0055",
+    "video": "video_2.mp4"
+   },
+   {
+    "index": 3,
+    "episode": "episode_0057",
+    "video": "video_3.mp4"
+   },
+   {
+    "index": 4,
+    "episode": "episode_0293",
+    "video": "video_4.mp4"
+   }
+  ],
+  "robot": "Unitree G1",
+  "scoring_points": "1. Pack all the dolls into the bag. (50 pts)\n2. Place the bag upright in front of you. (50 pts)",
+  "name_en": "PackDoll",
+  "desc": "Pack all the dolls into the bag, then place the bag upright in front of you."
+ },
+ "T04": {
+  "slug": "sort_fruit",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T05": {
+  "slug": "disconnect_ethernet",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T06": {
+  "slug": "color_arrangement",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T07": {
+  "slug": "place_photo_frames",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T08": {
+  "slug": "organize_bookshelf",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T09": {
+  "slug": "toolbox_storage",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T10": {
+  "slug": "plug_charger",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T11": {
+  "slug": "pick_out_battery",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T12": {
+  "slug": "unlock",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T13": {
+  "slug": "organize_test_cube",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T14": {
+  "slug": "open_pill_bottle",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T15": {
+  "slug": "organize_tools",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T16": {
+  "slug": "fold_towel",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T17": {
+  "slug": "organize_stationery",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T18": {
+  "slug": "pack_bag",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T19": {
+  "slug": "zip_up",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T20": {
+  "slug": "paper_cup_stacking",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T21": {
+  "slug": "clear_plates",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T22": {
+  "slug": "spell_robot",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T23": {
+  "slug": "store_racket",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T24": {
+  "slug": "sort_food_conveyor",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T25": {
+  "slug": "stack_cups",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T26": {
+  "slug": "plug_in_ethernet",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T27": {
+  "slug": "stack_bowls_three",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T28": {
+  "slug": "store_earphones",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T29": {
+  "slug": "pack_iphone",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T30": {
+  "slug": "remove_pinned_note",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T31": {
+  "slug": "pencil_case",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ },
+ "T32": {
+  "slug": "syring_water",
+  "err": "Expecting value: line 1 column 1 (char 0)"
+ }
+}

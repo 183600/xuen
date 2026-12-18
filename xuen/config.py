@@ -368,14 +368,13 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         raise ValueError("rounds.judge_timeout")
     rounds = RoundConfig(
         enabled=enabled,
-        dir=_parse_string_field("rounds.dir", rounds_data.get("dir", "rounds")),
+        dir=str(rounds_data.get("dir", "rounds")),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=_parse_string_field("rounds.repo", rounds_data.get("repo", "")),
-        judge_command=_parse_string_field("rounds.judge_command",
-                                          rounds_data.get("judge_command", "")),
+        repo=str(rounds_data.get("repo", "")),
+        judge_command=str(rounds_data.get("judge_command", "")),
         judge_timeout=judge_timeout,
     )
 
@@ -493,46 +492,39 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     triggering unintended expansion.
 
     Rules:
-    1. An empty *command* (e.g. ``rounds.judge_command`` 默认复用
-       agent.command 时) is accepted without further checks.
-    2. If the command contains neither ``$prompt`` nor ``$prompt_file``,
-       raise ValueError: "必须包含会被实际替换的占位符".
-    3. On non‑Windows systems, this check is skipped (return immediately).
-    4. A real ``$prompt`` placeholder (per the Windows renderer's ``$$``
-       pairing, i.e. ``$$prompt`` is a literal PID + text) is rejected on
-       Windows: cmd.exe cannot safely receive the embedded multiline
-       prompt; use ``$prompt_file`` instead.
-    5. If the command contains a real ``$prompt_file`` placeholder, resolve
-       the workspace path (expanduser + realpath, 与 runner 的
-       ``Path(workspace).expanduser().resolve()`` 同口径) and reject when
-       the resolved path contains any cmd metacharacters ``& | < > ^ "``;
-       the error message names *field* and mentions "元字符".
-       ``$$prompt_file`` renders as a literal (no path inserted), so it
-       needs no workspace check.
+    1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
+       raise ValueError: "{field}: 必须包含会被实际替换的占位符".
+    2. On non‑Windows systems, the remaining checks are skipped
+       (return immediately).
+    3. If the command contains a ``$prompt`` placeholder that would
+       actually be substituted (``$$`` pairs are cmd's literal PID, not
+       placeholders; pairing mirrors agents._windows_placeholder_starts),
+       raise ValueError: cmd.exe cannot safely receive an inline prompt.
+    4. If the command contains a ``$prompt_file`` placeholder that would
+       actually be substituted, resolve the workspace path
+       (expanduser + realpath) and check whether the resolved path contains
+       any cmd metacharacters ``& | < > ^ " ``; if so, raise
+       ValueError: "{field}: 元字符".
     """
-    if not command or not command.strip():
+    if not command:
         return
     if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
 
     from .agents import _windows_placeholder_starts
-
-    if next(_windows_placeholder_starts(command, "$prompt"), None) is not None:
+    prompt_starts = list(_windows_placeholder_starts(command, "$prompt"))
+    pfile_starts = list(_windows_placeholder_starts(command, "$prompt_file"))
+    if prompt_starts:
         raise ValueError(
-            f"{field}: Windows cmd.exe 无法安全接收内嵌的 $prompt"
-            "（多行提示词会被 cmd 拆行/展开执行），请改用 $prompt_file")
-    if next(_windows_placeholder_starts(command, "$prompt_file"),
-            None) is None:
-        # $$prompt_file 等字面量不会被渲染器替换，路径不会插入命令，
-        # 工作区元字符无需拦截
+            f"{field}: Windows cmd.exe 无法安全接收内嵌 $prompt"
+            f"（提示词可能含换行、& 等字符），请改用 $prompt_file")
+    if not pfile_starts:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
     resolved = os.path.realpath(os.path.expanduser(workspace))
-    if _META_RE.search(workspace) or _META_RE.search(resolved):
-        raise ValueError(
-            f"{field}: 工作区路径含 cmd 元字符（解析后: {resolved}），"
-            "插入 $prompt_file 后会被 cmd 拆分命令或意外展开，元字符必须去掉")
+    if _META_RE.search(resolved):
+        raise ValueError(f"{field}: 元字符")
