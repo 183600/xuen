@@ -282,7 +282,7 @@ def load_config(path: str) -> Config:
     _validate(cfg)
     # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
     # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
-    if _os.name == "nt":
+    if os.name == "nt":
         from .config import _validate_windows_command
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
@@ -493,25 +493,38 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     Rules:
     1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
-       raise ValueError: "必须包含会被实际替换的占位符".
-    2. On non‑Windows systems, this check is skipped (return immediately).
-    3. If the command contains ``$prompt_file``, resolve the workspace path
-       and check whether it contains any cmd metacharacters
-       ``& | < > ^ " ``.
-    4. If the workspace path contains metacharacters, further check whether
-       the command with ``$prompt_file`` substituted still contains them;
-       if so, raise ValueError: "元字符".
+       raise ValueError: "{field}: 必须包含会被实际替换的占位符".
+    2. On non‑Windows systems, the remaining checks are skipped
+       (return immediately).
+    3. If the command contains a ``$prompt`` placeholder that would
+       actually be substituted (``$$`` pairs are cmd's literal PID, not
+       placeholders; pairing mirrors agents._windows_placeholder_starts),
+       raise ValueError: cmd.exe cannot safely receive an inline prompt.
+    4. If the command contains a ``$prompt_file`` placeholder that would
+       actually be substituted, resolve the workspace path
+       (expanduser + realpath) and check whether the resolved path contains
+       any cmd metacharacters ``& | < > ^ " ``; if so, raise
+       ValueError: "{field}: 元字符".
     """
+    if not command:
+        return
     if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
-    import os as _os
-    if _os.name != "nt":
+    if os.name != "nt":
+        return
+
+    from .agents import _windows_placeholder_starts
+    prompt_starts = list(_windows_placeholder_starts(command, "$prompt"))
+    pfile_starts = list(_windows_placeholder_starts(command, "$prompt_file"))
+    if prompt_starts:
+        raise ValueError(
+            f"{field}: Windows cmd.exe 无法安全接收内嵌 $prompt"
+            f"（提示词可能含换行、& 等字符），请改用 $prompt_file")
+    if not pfile_starts:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    if _META_RE.search(workspace):
-        from pathlib import Path
-        resolved = Path(workspace).resolve()
-        if _META_RE.search(str(resolved)):
-            raise ValueError("元字符")
+    resolved = os.path.realpath(os.path.expanduser(workspace))
+    if _META_RE.search(resolved):
+        raise ValueError(f"{field}: 元字符")
