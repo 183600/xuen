@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import re
+import sys
 from typing import Any
 
 
@@ -209,6 +210,12 @@ def _validate(cfg: Config) -> None:
     _validate_bool_field("words.reuse", cfg.words.reuse)
     # --- loop ---
     _validate_int_field("loop.iterations", cfg.loop.iterations)
+    # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
+    # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
+    # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
+    # ValueError 拒绝，不能拖到运行期才失败
+    if cfg.loop.iterations > sys.maxsize:
+        raise ValueError("loop.iterations")
     # --- tui, color, workspace, extra_notes, prompt ---
     _validate_bool_field("tui", cfg.tui)
     _validate_bool_field("color", cfg.color)
@@ -280,9 +287,16 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             command = str(command_raw)
         except Exception:
             raise ValueError("agent.command")
+    # float 字段：超出 float 范围的巨大整数（YAML 可解析成巨大 int）会让
+    # float() 抛 OverflowError，统一转成带字段名的 ValueError（与下面
+    # int 字段的解析口径一致），否则多字段配置无法定位出错字段
+    try:
+        timeout = float(agent_data.get("timeout", 1800.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("agent.timeout")
     agent = AgentConfig(
         command=command,
-        timeout=float(agent_data.get("timeout", 1800.0)),
+        timeout=timeout,
     )
 
     # --- rounds ---
@@ -312,16 +326,28 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             enabled = enabled_raw
     else:
         enabled = enabled_raw
+    try:
+        adopt_score = float(rounds_data.get("adopt_score", 7.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("rounds.adopt_score")
+    try:
+        verify_timeout = float(rounds_data.get("verify_timeout", 600.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("rounds.verify_timeout")
+    try:
+        judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("rounds.judge_timeout")
     rounds = RoundConfig(
         enabled=enabled,
         dir=str(rounds_data.get("dir", "rounds")),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
-        adopt_score=float(rounds_data.get("adopt_score", 7.0)),
-        verify_timeout=float(rounds_data.get("verify_timeout", 600.0)),
+        adopt_score=adopt_score,
+        verify_timeout=verify_timeout,
         repo=str(rounds_data.get("repo", "")),
         judge_command=str(rounds_data.get("judge_command", "")),
-        judge_timeout=float(rounds_data.get("judge_timeout", 600.0)),
+        judge_timeout=judge_timeout,
     )
 
     # --- words ---

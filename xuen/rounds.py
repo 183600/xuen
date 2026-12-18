@@ -1240,7 +1240,7 @@ class RoundGuard:
             return False, text
         return True, text
 
-def _read_candidate_text(self, cid: str) -> str:
+    def _read_candidate_text(self, cid: str) -> str:
         """Strictly read the candidate snapshot content; raise ``OSError`` if
         unreadable (do not fall back to live state).
 
@@ -1318,7 +1318,7 @@ def _read_candidate_text(self, cid: str) -> str:
                       json.dumps(best, ensure_ascii=False, indent=2))
         _atomic_write(self.best_md, text)
 
-def _adopt(self, cid: str, round_no: int, verdict: Verdict) -> None:
+    def _adopt(self, cid: str, round_no: int, verdict: Verdict) -> None:
         """Promote the candidate to best, writing both ``best.md`` / ``best.json``
         and ``research.md``.
 

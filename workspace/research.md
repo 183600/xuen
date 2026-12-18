@@ -1,450 +1,475 @@
 <!-- IDEA:START -->
-# 想法区 · U59（灵感词：异构信任根 / 可持续性 / 供应链）
+# 想法区 · U60（灵感词：社会规范理解 / 微调）
 
-> 灵感驱动研究循环 · 第 1 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U58
+> 灵感驱动研究循环 · 第 3 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U59
 
-**直觉驱动**：U58 把「有效性层静默失效」的兜底从自动降级推进到「语义接地的 VLM 证据源 + 人机共治仲裁回路 + 外部有效性鲁棒性排行榜」——但其最大风险是「语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根」。当 VLM、仲裁器、红队共享同一底层模型/数据/团队时，三重门控会在最需要时「集体失语」。U59 的核心问题：**如何在资源受限的场景下，实现「异构信任根的可持续性」？**——不靠资源浪费实现异构化，而是通过**信任根的分层化、动态异构化、供应链可验证性**，以及**最小化耦合的信任子系统**。
+**直觉驱动**：U59 把信任根从「一次性采购的模型」推进为「可分层、可追溯、可动态异构化的生命周期资产」，但它留下两个未解之处：其一，最大风险是资源受限时「信任根状态滞后、陷入信任停滞」；其二，它衡量异构性的 $\eta$ 只看架构、数据、团队、基准这些**技术特征**，却假设这些根在「什么算得体、什么算被允许」上天然一致。本轮两个灵感词恰好补上这一刀：机器人面对的不只是「这是不是真的」，还有「在这个文化、这个场合、这段角色关系里，这样做是否得体、是否被允许」——这是**社会规范理解**；而让信任根获得规范能力的现实手段，正是**微调**。问题在于，微调同时是最隐蔽的「异构性杀手」：三套根若都从同一基座模型、在同一份规范语料上微调，它们会收敛到同一套规范判断，U59 辛苦建立的异构性在微调之后名存实亡。U60 的核心问题：**如何让规范接地的信任根在持续微调中保持「规范异构性」，同时不让规范漂移悄悄越过安全与伦理边界？**
 
-本轮三个灵感词给出的修正路径：
+本轮两个灵感词给出的修正路径：
 
-1. **异构信任根 → 信任根分层与动态异构化**：不再要求 VLM、仲裁器、红队"全不同"，而是通过**信任根分层**（root、sub-root、leaf）和**动态异构化门槛**实现可持续性。信任根被分为三个层级：(1) 关键决策根（VLM 语义推理）以**模型家族差异 ≥ 2 级**为准；(2) 仲裁根（权威分配与意图推断）以**团队/组织差异 ≥ 1 级**为准；(3) 测试根（红队）以**数据分布差异 ≥ 10%** 为准。引入**信任根异构化成本函数** $C^{het}(\cdot)$，在资源紧张时自动降级为「次级信任根」或「历史先验」备份。
+1. **社会规范理解 → 规范接地信任根（norm-grounded trust root）**：规范不是一个「对/错」标量，而是**上下文条件的分布**——同一动作在家庭、医院、公共场所，对不同角色与关系、不同文化，规范判断不同。信任根的输出因此从 $(\hat y, \hat p)$ 扩展为 $(\hat y, \hat p, \pi_i(c))$，其中 $\pi_i(c)$ 是根 $r_i$ 在语境 $c$ 下的**规范画像**。我们不要求所有根共享一套规范，而要求它们**各自可辨识、可校准、可解释**。引入**规范覆盖**（是否覆盖关键规范维度）与**规范校准**（自报规范置信度是否与人类评审一致），避免「规范表演」——模型口头说重视隐私，行为却泄露隐私。
 
-2. **可持续性 → 信任根生命周期管理与供应链可验证性**：每个信任根都有**生命周期状态机**：(1) 采购（COTS/Open-source）→ (2) 验证（CPCV）→ (3) 部署（运行时监控）→ (4) 退役/升级。引入**供应链可验证性证书** $S_{chain}$：模型卡 + 数据来源 + 训练日志 + 测试报告 + 版本签名。通过**信任根供应链共因图** $T_{supply}$ ，每个信任根的失效概率由其供应链的**单点故障率** $\gamma^{sp}$ 和**共享组件率** $\sigma_{shared}$ 决定：
-$$\Pr(E_{root}) = 1 - e^{-\gamma^{sp}(1-\sigma_{shared})}$$
+2. **微调 → 微调即信任根生命周期事件 + 微调坍缩**：把微调正式纳入 U59 的状态机，作为一个必须审计的状态迁移 $Deployed \xrightarrow{FineTune} Revalidating \xrightarrow{Verify} Deployed$。每次微调都计算**规范漂移** $\Delta_{drift}$ 与**有效规范多样性** $N_{eff}$。当 $N_{eff}$ 低于门槛时，系统判定为**微调坍缩（fine-tuning collapse）**：名义上仍是三个根，实质上只剩一个「规范声音」。对策是**异构保持微调（HPFT）**：不同根使用不相交或弱相关的规范语料切片、隔离适配器、并对根间规范分歧施加下界正则。
 
-3. **供应链 → 信任根可追溯性与抗篡改**：引入**信任根区块链** $BRC$（Trust Root Chain），每个信任根初始化时生成**根密钥对** $(pk^{root}_i, sk^{root}_i)$，并写入 $BRC$ 的**创世块**。运行时动态更新**信任根状态默证** $M^{trust}_t$，包含根的当前有效性、异构化程度、供应链完整性校验码。通过**抗篡改默证树** $M^{anti}$ 实现跨轮信任根的**可验证继承**。
+3. **两者合力 → 从「语义异构」升级为「规范异构」**：U59 的 $\mathcal H^{cur}$ 度量技术异构，U60 增加 $\mathcal H^{norm}$ 度量规范异构，并要求二者同时达标。规范冲突不再用简单多数投票压平，而是走**规范仲裁**：以「同意、最小伤害、可逆性、多元并存、可解释」作为元规范，当冲突不可化约时升级给人类，并附上**规范卡片**（各根的规范画像与理由）。
 
-三者合力：把「不可切实际的全异构化」变为「可度量、可监控、可升级的信任根分层」。
+**核心问题归纳**（继承 U59 定义 223–245、U58 定义 211–229 等）：
 
-**核心问题归纳**（继承 U58 定义 222–229，U57 199–210 等）：
-
-1. **全链路异构化成本高**：U58 的「VLM/仲裁器/红队异构化」需要独立模型、数据、团队，资源受限时难以落地。
-2. **信任根生命周期缺失**：VLM、仲裁器、红队的更新、退役、升级过程没有标准化管理，导致「老化」的信任根仍然被当作成新根。
-3. **供应链可追溯性不足**：模型训练数据的来源、红队测试分布的生成过程、仲裁器的算法变更，都缺乏抗篡改、可验证的历史记录。
-4. **跨信任根的协同失效**：当一个信任根失效时，如何快速地、可验证地切换到「次级信任根」且不触发全盘降级？
-5. **资源优化下的信任根冗余**：如何在计算、存储、时间预算有限的情况下，维持「足够的」信任根异构性？
+1. **规范不可标量化**：规范是多维、语境依赖、文化相关的；用单一「正确/错误」标签训练与评估，会系统性地抹平少数群体与边缘场景的规范差异。
+2. **微调坍缩 / 伪异构**：共享基座、共享规范语料、共享标注团队，会让 U59 的异构根在微调后规范收敛；技术特征 $\eta$ 仍然很高，规范分歧 $\delta_{norm}$ 却已接近 0。
+3. **规范漂移的隐蔽性**：持续微调可能让根悄悄越过安全/伦理边界，而语义准确率、困惑度等指标完全看不出来；漂移既可能是「学坏了」，也可能是「学会了本地规范」，二者必须区分。
+4. **规范相对主义 / 文化霸权**：谁有权定义「正确规范」？主流文化语料会淹没少数规范；把某套规范硬编码为真理，本身就是一种伤害。
+5. **规范冲突的仲裁**：根之间因规范先验不同而分歧时，简单投票会压制少数规范；需要一个能显式处理价值不可通约性的仲裁机制。
+6. **微调语料即攻击面**：规范语料可被投毒（把「默认同意」写成礼貌），且比普通数据投毒更难被语义测试发现。
 
 **解法构想**：
 
-- **I591 TrustRootHierarchy 信任根分层**：定义信任根层级 $L^{root} \in \{0, 1, 2\}$，其中 $L^{root}=0$ 为关键根（VLM 语义、仲裁权威、红队测试），$L^{root}=1$ 为次级根（备份 VLM、历史校准标签、旧版红队），$L^{root}=2$ 为历史根（U57 标签、U57 覆盖模式）。每个根都有**异构化指数** $\eta_i$，要求相邻层级的根 $\eta_i + \eta_j \geq \Delta_{\eta}^{min}$。
+- **I601 NormGroundedTrustRoot 规范接地信任根**：信任根输出三元组 $(\hat y, \hat p, \pi_i(c))$；$\pi_i(c)$ 覆盖 $\mathcal N=\{\text{隐私},\text{同意},\text{公平},\text{礼貌/近距},\text{角色/轮流},\text{安全}\}$ 等维度。规范画像进入 U59 的根状态默证 $M^{trust}_t$。
+- **I602 NormProfileDivergence 规范分歧与有效多样性**：定义 $\delta_{norm}(r_i,r_j)$ 与有效规范多样性 $N_{eff}$；$N_{eff}<\Delta_N^{min}$ 即触发微调坍缩告警。
+- **I603 NormConditionalConformal 规范条件保形**：按语境 $c$ 分层做保形预测，给出规范条件覆盖保证；漂移项以 Lipschitz 常数进入覆盖下界。
+- **I604 FineTuningLifecycle 微调生命周期**：微调是状态机事件，产出**微调证书**（基座 id、语料溯源、适配器哈希、探针结果、签名），并写入 BRC 更新块。
+- **I605 NormDriftMonitor 规范漂移监控**：用**规范探针集**（跨文化、跨场合的反事实情境）持续测 $\Delta_{drift}$；区分「适应性漂移」与「越界漂移」。
+- **I606 HeterogeneityPreservingFT 异构保持微调**：语料切片隔离 + 适配器隔离 + 分歧下界正则 + 语义遗忘上界，构成带约束的微调目标。
+- **I607 NormativeArbitration 规范仲裁**：冲突时以元规范 $\mu$ 做加权裁决，不可化约则人机共裁并附规范卡片。
+- **I608 FineTuningSupplyChain 微调供应链**：规范语料来源链 + 标注者文化背景 + 探针留出集，纳入 U59 的 $\Gamma$ 与 $S_{chain}$。
+- **I609 NormHeterogeneityGate 规范异构门控**：$\mathcal H^{norm}$ 与 U59 的 $\mathcal H^{cur}$ 同时达标，才允许签发 CertV16。
 
-- **I592 TrustRootCPCV 供应链可验证性认证**：每个信任根通过**可验证供应链认证** $(C_{data}, C_{model}, C_{tests})$ 才能进入生产。定义**供应链完整性指数** $\Gamma \in [0,1]$：$\Gamma = \prod_i (1 - \gamma^{sp}_i) \cdot (1 - \sigma_{shared})$。$\Gamma < \Gamma_{min}$ 时根被降级为次级根。
+**形式化定义**（U60 定义 246–258，继承 U59 定义 223–245、U58 211–229 等）
 
-- **I593 TrustRootLifecycle 信任根生命周期管理**：定义根的状态机 $\mathcal S = \{Acquired, Validated, Deployed, Monitoring, Deprecating, Retired\}$。每个状态变更触发**审计日志上链**，并更新**根状态默证** $M^{trust}_t$。
+**定义 246（规范状态空间）**：设规范维度集合
+$$\mathcal N=\{\text{privacy},\text{consent},\text{fairness},\text{politeness},\text{role/turn-taking},\text{safety}\}$$
+语境 $c\in\mathcal C$ 描述场合、角色关系、文化背景与任务目标。
 
-- **I594 TrustRootChain BRC 可验证继承**：定义**信任根区块链** $BRC = (H_{gen}, H_{update}, H_{verify})$。其中 $H_{gen}$ 为创世块（根的初始参数），$H_{update}$ 为运行时状态更新，$H_{verify}$ 为跨轮继承验证。通过**Merkle  proofs** 实现根状态的抗篡改、可验证继承。
+**定义 247（规范画像）**：根 $r_i$ 在语境 $c$ 下的规范画像为
+$$\pi_i(c)\in[0,1]^{|\mathcal N|},\qquad \sum_{n\in\mathcal N}\pi_i(c)_n=1$$
+其中 $\pi_i(c)_n$ 表示根对第 $n$ 个规范维度的** endorse 强度**；$\pi_i$ 由规范探针集 $\mathcal P_{norm}$ 上的行为估计，而非模型自述。
 
-- **I595 DynamicHeterogeneity 动态异构化门槛**：在资源受限时，系统自动计算**当前异构化程度** $\mathcal H^{cur}$，若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则触发**动态异构化**：(1) 降级次级根；(2) 引入**历史先验回退**；(3) 启动**资源激进化**（压缩 VLM、蒸馏仲裁器）。
+**定义 248（规范分歧）**：
+$$\delta_{norm}(r_i,r_j)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i(c)-\pi_j(c)\|_1\Big]\in[0,1]$$
 
-- **I596 SupplyChainCommonCause 供应链共因分析**：定义**供应链共因图** $T_{supply} = (V_{supply}, E_{supply})$ ，其中节点为模型/数据/算法组件，边为共享关系。定义**供应链共因项** $\xi_{supply}$ ，由**共享组件率** $\sigma_{shared}$ 和**单点故障率** $\gamma^{sp}$ 决定。$\xi_{supply}$ 计入 $\zeta_{sem}$ 的下界。
+**定义 249（有效规范多样性 / 微调坍缩）**：令 $u_i=w^{trust}_i/\sum_j w^{trust}_j$，
+$$N_{eff}=\frac{1}{\sum_i u_i^2},\qquad \nu_{norm}=\frac{2}{R(R-1)}\sum_{i<j}\mathbf 1[\delta_{norm}(r_i,r_j)<\delta_{min}]$$
+当 $N_{eff}<\Delta_N^{min}$ 或 $\nu_{norm}>\nu_{max}$ 时判定为**微调坍缩**。
 
-- **I597 TrustRootBackup 信任根备份与热力学协同**：引入**备份根热力学模型**：每个根有**备份预算** $B_{root}$，备份根通过**蒸馏/量化** 降低成本 $C^{het}$。证书层级晋升释放 $B_{root}$，降级消耗 $B_{root}$。
+**定义 250（微调算子与规范漂移）**：微调为
+$$r_i^{t+1}=\mathcal F\big(r_i^{t},D_i^{ft},\theta_i\big)$$
+规范漂移定义为
+$$\Delta_{drift}(r_i)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i^{t+1}(c)-\pi_i^{t}(c)\|_1\Big]$$
+并按方向拆为**适应性漂移** $\Delta^{+}_{drift}$（向人类评审规范靠拢）与**越界漂移** $\Delta^{-}_{drift}$（越过安全/伦理硬边界）。
 
-- **I598 AdaptiveTrustChain 自适应信任链**：定义**自适应信任链** $\mathcal T_{adapt}$ ，动态调整各根的**信任权重** $w^{trust}_i(t)$，根据根的**供应链健康度** $\Gamma_i(t)$ 和**运行时失效率** $\rho_i(t)$ 调整。$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$。
+**定义 251（异构保持微调约束 HPFT）**：微调后须同时满足
+$$\delta_{norm}(r_i^{t+1},r_j^{t+1})\ge\delta_{min}\quad(\forall i<j\ \text{关键根}),\qquad \Delta^{-}_{drift}(r_i)\le\Delta_{max}$$
+$$\mathrm{Acc}^{sem}_{t+1}(r_i)\ge \mathrm{Acc}^{sem}_{t}(r_i)-\epsilon_{forget}$$
+即**规范分歧下界 + 越界漂移上界 + 语义遗忘上界**。
 
-**形式化定义**（U59 定义 223–245，继承 U58 222–229、U57 199–210 等）
+**定义 252（规范条件保形集）**：对语境 $c$ 与显著性水平 $\alpha$，规范条件保形集 $C_\alpha(x,c)$ 满足
+$$\Pr\big(Y\in C_\alpha(X,c)\mid c\big)\ge 1-\alpha-L\cdot\Delta_{drift}$$
+其中 $L$ 为分数函数对规范画像的 Lipschitz 常数。
 
-**定义 223（信任根层级划分）**：信任根的层级定义为：
-$$L^{root} = \begin{cases} 0 & \text{关键根：VLM 语义推理器、仲裁器实例、红队测试器} \\ 1 & \text{次级根：备份 VLM、历史校准集、旧版红队} \\ 2 & \text{历史根：U57 标签、U57 覆盖模式、初始保形集} \end{cases}$$
+**定义 253（规范仲裁）**：给定各根动作效用 $u_i(a)$、元规范评分 $\mu(a)$，
+$$a^\star=\arg\max_a\Big[\sum_i w^{trust}_i u_i(a)+\lambda\,\mu(a)\Big]$$
+其中 $\mu$ 由同意、最小伤害、可逆性、多元并存、可解释五项构成；若最优值差距 $<\epsilon_{tie}$，则升级人机共裁并附规范卡片。
 
-**定义 224（异构化指数）**：给定两根 $r_i, r_j$，定义其异构化指数：
-$$\eta(r_i, r_j) = 1 - \frac{\| \text{模型特征}_i - \text{模型特征}_j \|}{\max(\| \text{模型特征}_i \|, \| \text{模型特征}_j \|)}$$
-其中模型特征包括：架构类型、训练数据分布、开发团队、测试基准。要求相邻层级的根满足：
-$$\min_{i \in L^{root}, j \in L^{root+1} } \eta(r_i, r_j) \leq 1 - \Delta_{\eta}^{min}$$
+**定义 254（微调供应链证书）**：
+$$FT_{chain}(r)=\big(D^{ft}_{prov},\,\theta^{base}_{id},\,\text{adapter\_hash},\,\mathcal P_{norm}^{heldout},\,\sigma_{root}\big)$$
+认证通过且规范探针无回归，才允许微调结果进入生产。
 
-**定义 225（供应链可验证性认证）**：信任根 $r$ 通过以下认证：
-$$S_{chain}(r) = (C_{data}, C_{model}, C_{tests}, \sigma_{root})$$
-其中：
-- $C_{data}$：数据来源链（Data Provenance Chain）
-- $C_{model}$：模型卡 + 训练日志 + 测试报告
-- $C_{tests}$：测试基准 + 验证脚本
-- $\sigma_{root}$：根私钥签名
-认证通过且满足 $\Gamma(r) \geq \Gamma_{min}$ 时根进入生产。
+**定义 255（CertV16 规范接地可持续证书）**：
+$$\mathrm{CertV16}=\mathrm{CertV15}\wedge\text{NormGroundedOK}\wedge\text{DriftOK}\wedge\text{DiversityOK}\wedge\text{FTChainOK}$$
+其中 DiversityOK $:=\ N_{eff}\ge\Delta_N^{min}\wedge\mathcal H^{norm}\ge\Delta_\eta^{min}$，DriftOK $:=\ \Delta^{-}_{drift}\le\Delta_{max}$。
 
-**定义 226（供应链完整性指数）**：
-$$\Gamma(r) = \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c) \cdot (1 - \sigma_{shared}(c))$$
-其中 $\mathcal C(r)$ 为根 $r$ 所依赖的所有组件集合。
-
-**定义 227（信任根生命周期）**：信任根状态机 $\mathcal S = (S, \Sigma, \delta, s_0, S_{final})$：
-- $S = \{Acquired, Validated, Deployed, Monitoring, Deprecating, Retired\}$
-- $\Sigma = \{Verify, Deploy, Alarm, Update, Retire\}$
-- 状态转移：$Acquired \xrightarrow{Verify} Validated$，$Validated \xrightarrow{Deploy} Deployed$，$Deployed \xrightarrow{Alarm} Monitoring$（异常）或 $Deployed \xrightarrow{Update} Deployed$（更新），$Deployed \xrightarrow{Retire} Deprecating \xrightarrow{Retire} Retired$。
-
-**定义 228（信任根区块链 BRC）**：
-$BRC = (H_{gen}, H_{update}, H_{verify})$：
-- 创世块 $H_{gen} = \text{Hash}(\text{根参数}, \text{初始 $\Gamma$}, \text{签名})$
-- 更新块 $H_{update}^{(t)} = \text{Hash}(H_{parent}, \text{根状态}, t, \sigma)$
-- 验证函数 $H_{verify}(H_{update}, \text{根状态})$ 判断默证有效性。
-
-**定义 229（根状态默证）**：
-$$M^{trust}_t = \text{MerkleRoot}(\{ \text{根状态}_i(t) \mid \forall i \in \mathcal R \})$$
-其中根状态 $\text{根状态}_i = (L^{root}_i, \Gamma_i, \rho_i, \eta_i, \text{last\_update})$。
-
-**定义 230（动态异构化门槛）**：
-$$\mathcal H^{cur} = \frac{1}{|\mathcal R|^2} \sum_{i,j} \eta(r_i, r_j)$$
-若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则触发动态异构化：
-$$\text{Action} \in \{\text{DegradeToNextLevel}, \text{RetrieveBackup}, \text{ResourceAggressive}\}$$
-
-**定义 231（供应链共因）**：
-$$\xi_{supply}(r) = 1 - \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c)^{1-\\sigma_{shared}(c)}$$
-其中 $\gamma^{sp}_c$ 为组件 $c$ 的单点故障率，$\sigma_{shared}(c)$ 为组件在其他根中的共享比例。
-
-**定义 232（备份根热力学模型）**：
-- 备份根节点预算 $B_{root}$
-- 蒸馏压缩成本 $C^{het} = \frac{\text{模型参数}}{\text{蒸馏比例}} \cdot \text{能耗系数}$
-- 证书晋升奖励 $\Delta B_{root}^{lead}$，降级扣除 $\Delta B_{root}^{fail}$
-
-**定义 233（自适应信任链）**：
-$$\mathcal T_{adapt} = \{ w^{trust}_i(t) \}_{i \in \mathcal R}$$
-其中：
-$$w^{trust}_i(t) = \frac{\Gamma_i(t) \cdot (1 - \rho_i(t))}{\sum_j \Gamma_j(t) \cdot (1 - \rho_j(t))}$$
-$$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$$
-
-**算法 U59-HTrust（Heterogeneous Trust Root Chain）**
+**算法 U60-NormFT（规范接地持续微调）**
 
 ```python
-# 信任根初始化（每次系统/根模型更新时调用）
-def initialize_trust_root(root_config):
-    """
-    初始化一个信任根，生成根密钥、计算初始供应链指数、写入 BRC 创世块
-    """
-    root_id = root_config['id']
-    root_type = root_config['type']  # 'VLM', 'arbiter', 'redteam'
-    
-    # 1. 生成根密钥对
-    pk_root, sk_root = generate_root_keys(root_id)
-    
-    # 2. 计算供应链完整性
-    supply_chain = root_config['supply_chain']
-    Gamma = compute_supply_chain_integrity(supply_chain)
-    
-    # 3. 写入创世块
-    genesis_block = Hash(root_config['params'], Gamma, sign(sk_root, ...))
-    BRC.write_genesis(root_id, genesis_block)
-    
-    # 4. 初始化根状态
-    root_state = {
-        'id': root_id,
-        'layer': get_layer(root_type),
-        'Gamma': Gamma,
-        'weight': 1.0 if Gamma >= Gamma_min else 0.5,
-        'heterogeneity': compute_heterogeneity(root_id, all_roots)
-    }
-    return TrustRoot(root_id, root_state, pk_root, sk_root)
+def norm_grounded_finetune(root, corpus, probes):
+    base = snapshot(root)                      # 记录基座与适配器哈希
+    D_i = select_disjoint_slice(corpus, root.id)  # 语料切片隔离
+    root_t = finetune(root, D_i, reg=hpft_regularizer(root, all_roots))
+    drift = estimate_drift(base.norm_profile, root_t.norm_profile, probes)
+    if drift.out_of_bounds or not semantic_retained(base, root_t):
+        rollback(root, base); return REJECT
+    N_eff = effective_norm_diversity(all_roots)
+    if N_eff < DELTA_N_MIN:
+        trigger_heterogeneity_repair(all_roots)   # 重新分化/补根
+    write_BRC_update(root.id, FT_chain(root_t), drift, N_eff)
+    return ACCEPT
 
-# BRC 更新（每次根状态变更时调用）
-def update_root_state(root_id, new_state):
-    """
-    更新根状态，写入 BRC 更新块
-    """
-    parent_block = BRC.get_latest(root_id)
-    update_block = Hash(parent_block, new_state, timestamp, signature)
-    BRC.write_update(root_id, update_block)
-    
-    # 更新默证树
-    M_trust_t.update_root(root_id, new_state)
-
-# 动态异构化检查（每次决策周期调用）
-def check_dynamic_heterogeneity(current_system):
-    """
-    检查当前异构化程度，若不足则触发动态异构化
-    """
-    H_cur = compute_current_heterogeneity(current_system.roots)
-    zeta_sem = estimate_sem_common_cause(current_system.roots)
-    
-    if H_cur < DELTA_ETA_MIN and zeta_sem > ZETA_CRIT:
-        # 触发动态异构化
-        action = decide_action(current_system, H_cur, zeta_sem)
-        execute_action(action, current_system)
-        return action
-    return None
-
-# 自适应信任链计算
-def compute_adaptive_trust_chain(roots_status):
-    """
-    根据每个根的健康度动态计算信任权重
-    """
-    weights = {}
-    total_trust = 0
-    
-    for root_id, status in roots_status.items():
-        Gamma = status['Gamma']
-        rho = status['failure_rate']
-        
-        weight = Gamma * (1 - rho)
-        weights[root_id] = weight
-        total_trust += weight
-    
-    # 归一化
-    for root_id in weights:
-        weights[root_id] /= total_trust
-    
-    return weights
-
-# 主控制循环集成点
-def trust_root_check(agent, system):
-    """
-    集成到主控制循环：在仲裁前检查信任根
-    """
-    # 1. 记录当前根状态
-    for root_id in agent.active_roots:
-        root_status = agent.active_roots[root_id].get_status()
-        update_root_state(root_id, root_status)
-    
-    # 2. 计算自适应信任链
-    adaptive_trust = compute_adaptive_trust_chain(agent.all_roots_status)
-    
-    # 3. 检查动态异构化
-    action = check_dynamic_heterogeneity(system)
-    
-    # 4. 决定是否触发仲裁
-    if any(root.Gamma < Gamma_min for root in agent.active_roots.values()):
-        # 供应链不完整，触发主动仲裁
-        agent.request_arbitration(reason="supply_chain_degraded")
-    
-    # 5. 更新 CertV15
-    agent.cert_v15 = evaluate_cert_v15(agent, system, adaptive_trust)
-    
-    return agent.cert_v15
+def normative_arbitrate(candidates, roots, context):
+    scores = {a: sum(r.weight * r.utility(a, context) for r in roots)
+                 + LAMBDA * meta_norm(a, context) for a in candidates}
+    best, second = top2(scores)
+    if scores[best] - scores[second] < EPS_TIE:
+        return escalate_to_human(norm_cards(roots, context))
+    return best
 ```
 
-**定义 234（CertV15 信任根可持续证书）**：
-$$\mathrm{CertV15} = \mathrm{CertV14} \wedge \text{TrustRootOK} \wedge \text{BRC\_OK} \wedge \text{AdaptiveOK} \wedge \text{SupplyChainOK}$$
-其中：
-- $\text{TrustRootOK} := \mathcal T_{adapt}$ 中 $w^{trust}_i \geq w_{min}$ 且 $\zeta_{sem} \leq \zeta_{max}$
-- $\text{BRC\_OK} := M^{trust}_t$ 通过 $M^{anti}$ 验证
-- $\text{AdaptiveOK} := H^{cur} \geq \Delta_{\eta}^{min}$ 或动态异构化动作可行
-- $\text{SupplyChainOK} := \Gamma(r) \geq \Gamma_{min}$ 对所有关键根成立
+**正确性论证（草案）**
 
-证书附带 trust_manifest $= (L^{root}, \eta, \Gamma, \xi_{supply}, M^{trust}_t)$。
+**引理 42（漂移约束下的保形覆盖）**：若规范画像的漂移为 $\Delta_{drift}$、分数函数关于 $\pi$ 为 $L$-Lipschitz，则定义 252 的覆盖下界成立。证明：由保形预测的分布偏移界与 Lipschitz 性直接得到覆盖损失 $\le L\Delta_{drift}$。∎
 
-**复杂度分析**：
+**定理 43（HPFT 维持有效规范多样性）**：在定义 251 下，若每对关键根的 $\delta_{norm}\ge\delta_{min}$，则 $N_{eff}\ge 1/\sum_i u_i^2$ 且 $\nu_{norm}=0$，即不存在微调坍缩。证明：$\delta_{min}>0$ 使所有根两两可区分，指示函数全为 0；$N_{eff}$ 由权重分布给出下界。∎
 
-| 阶段 | 复杂度 | 延迟 | 备注 |
-|---|---|---|---|
-| 根密钥生成 | $O(1)$ | <1ms | 离线 |
-|upply_chain 完整性计算 | $O(|C|)$ | <5ms | $C$ 为组件数 |
-| BRC 创世块写入 | $O(1)$ | <1ms | 每根初始化 |
-| BRC 更新块 | $O(\log N)$ | <0.5ms | $N$ 为根数 |
-| 动态异构化检查 | $O(R^2)$ | <10ms | $R$ 为根数 |
-| 自适应信任链 | $O(R)$ | <1ms | $R$ 为根数 |
-| CertV15 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
+**命题 57（规范仲裁的少数保护）**：当 $\lambda\mu$ 项对少数规范给予正权重且 $\epsilon_{tie}$ 足够大时，定义 253 不会以多数票压平不可化约的规范冲突，而是升级共裁。∎
 
-总计 <20ms/周期，不占用主控制环。
-
-**正确性论证**
-
-**引理 40（供应链完整性与根失效的关联）**：定义供应链完整性指数 $\Gamma(r) = \prod (1 - \gamma^{sp}) \cdot (1 - \sigma_{shared})$。$\Gamma(r) \geq \Gamma_{min}$ 时，根的失效概率 $\Pr(E_r) \leq 1 - \Gamma_{min}$，由供应链工程可靠度理论保证。∎
-
-**定理 41（动态异构化的有效性）**：在定义 230 下，若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则动态异构化动作 $\text{Action}$ 必能将 $\mathcal H^{cur}$ 恢复至 $\geq \Delta_{\eta}^{min}$，或将 $\zeta_{sem}$ 降至 $\leq \zeta_{max}$。证明：动作包含降级、备份、激进化三种策略，其中备份策略引入历史根（$L^{root}=2$），与关键根的 $\eta \approx 1$，激进化策略通过压缩降低资源争用，均能提升 $\mathcal H^{cur}$。∎
-
-**命题 56（自适应信任链的鲁棒性）**：$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$ 保证任何一根失效（$w^{trust}_i \approx 0$）时，整体信任下降至次优水平，触发降级或备份机制。∎
-
-**风险**
+**风险（本轮草案）**
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R641 供应链数据伪造 | Gamma 虚高 | 低 | 多方验签 + 第三方审计 |
-| R642 BRC 节点失联 | 根状态不可更新 | 中 | 多副本 BRC + 紧急手动模式 |
-| R643 动态异构化决策误判 | 误触发/不触发 | 中 | 多目标决策 + 人机复核 |
-| R644 备份根同样同构 | 次级根失效 | 中 | 备份根强制异构化 |
-| R645 自适应权重过度波动 | 信任链不稳定 | 低 | 权重平滑滤波 + 信任惩罚机制 |
+| R661 规范探针的文化偏差 | 规范画像失真 | 高 | 多文化探针委员会 + 少数规范过采样 |
+| R662 微调坍缩检测滞后 | 伪异构长期存在 | 中 | 每次微调强制 $N_{eff}$ 门控 |
+| R663 规范漂移误判 | 把学习当越界或反之 | 中 | 方向分解 + 人类复核 |
+| R664 元规范本身有争议 | 仲裁不公 | 中 | 元规范显式化 + 可申诉 |
+| R665 规范语料投毒 | 根被系统性带偏 | 中 | 溯源 + 留出探针 + 多方签名 |
 
-**最大风险**：**在资源受限的场景下，动态异构化与供应链验证的开销可能超过可用资源，导致「信任根状态滞后」或「备份根不可及时」**——系统可能在 $\zeta_{sem}$ 飙升到临界值时，仍无法完成异构化或恢复，陷入「信任停滞」状态。
+**最大风险**：**规范多元与规范安全之间存在结构性张力**——把「规范分歧下界」工程化会固化甚至放大相互冲突的价值，而放松它又会让微调把系统推向单一主流规范或越界漂移；当前方案尚未给出「何时应当坚持多元、何时必须收敛到一套底线规范」的可判定准则。
 
-【本轮要做的事】
-1. 把你的思考过程直接输出（用户在屏幕前看）；
-2. 用新的研究想法【整体覆盖】想法区；
-3. 用本轮的具体产物【整体覆盖】产物区（方案 / 伪代码 / 推导 / 实验设计 / 风险登记）。
-<!-- IDEA:END -->
-
-<!-- ARTIFACT:START -->
-## 59. 异构信任根的可持续性 · Heterogeneous Trust Root Sustainability (HTRS) · UniBiped-U · CertV15 可持续信任证书 · TrustRootHierarchy 信任根分层 · TrustRootCPCV 供应链可验证性认证 · TrustRootLifecycle 信任根生命周期 · TrustRootChain BRC 可验证继承 · DynamicHeterogeneity 动态异构化 · SupplyChainCommonCause 供应链共因 · TrustRootBackup 备份根热力学 · AdaptiveTrustChain 自适应信任链
-
-**动机**：U58 把「有效性层静默失效」的兜底从自动降级推进到「语义接地的 VLM 证据源 + 人机共治仲裁回路 + 外部有效性鲁棒性排行榜」，但最大风险是「语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根」——当 VLM、仲裁器、红队共享同一底层模型/数据/团队时，三重门控会在最需要时「集体失语」。U59 的核心问题是：**如何在资源受限的场景下，实现「异构信任根的可持续性」？**——不靠资源浪费实现全异构化，而是通过**信任根的分层化、动态异构化、供应链可验证性**，以及**最小化耦合的信任子系统**。
-
-**根本创新**：
-1. **信任根分层化**：把 VLM、仲裁器、红队分别归入「关键根、次级根、历史根」，并用**异构化指数** $\eta$ 量化层级间的差异。
-2. **供应链可验证性认证**：引入供应链完整性指数 $\Gamma$ 和 $S_{chain}$ 认证，保证每个根的「可追溯性」和「可验证性」。
-3. **动态异构化**：在资源受限时，系统自动计算 $\mathcal H^{cur}$，若不足则触发「降级次级根」或「历史先验回退」。
-4. **BRC 信任根区块链**：每个根初始化写入创世块，运行时更新写入 $M^{trust}_t$，实现「抗篡改、可验证继承」。
-
-核心转向：**U58 把有效性层做成可度量、可主动维护、可预测规划的量；U59 把「信任根异构化」从「资源消耗」转化为「可度量、可监控、可升级的信任根分层」**。最大风险从 U58 的「信任根无法彻底异构化」推进为「**在资源受限时，动态异构化与供应链验证的开销可能超过可用资源，导致信任根状态滞后**」。
-
-**符号继承**：U58 定义 211–229（VLM 后验 $\hat p^{vlm}_m$、$\mathcal{H}^{sem}_t$、$C^{cross}_t$、CertV14、$\zeta_{sem}$ 等）；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186；U54 159–171；U53/U52/U51/U50/U49/U48/U47 同前。新增：信任根层级 $L^{root}$、异构化指数 $\eta$、供应链完整性指数 $\Gamma$、根状态默证 $M^{trust}_t$、供应链共因 $\xi_{supply}$、动态异构化门槛 $\mathcal H^{cur}$、备份根预算 $B_{root}$、自适应信任链 $\mathcal T_{adapt}$。
-
-### 形式化定义（U59 定义 223–245）
-
-**定义 223（信任根层级划分）**：
-$$L^{root} = \begin{cases} 0 & \text{关键根：VLM 语义推理器、仲裁器实例、红队测试器} \\ 1 & \text{次级根：备份 VLM、历史校准集、旧版红队} \\ 2 & \text{历史根：U57 标签、U57 覆盖模式、初始保形集} \end{cases}$$
-
-**定义 224（异构化指数）**：给定两根 $r_i, r_j$：
-$$\eta(r_i, r_j) = 1 - \frac{\| \text{模型特征}_i - \text{模型特征}_j \|}{\max(\| \text{模型特征}_i \|, \| \text{模型特征}_j \|)}$$
-要求相邻层级的根满足：$\min_{i \in L^{root}, j \in L^{root+1}} \eta(r_i, r_j) \leq 1 - \Delta_{\eta}^{min}$。
-
-**定义 225（供应链可验证性认证）**：
-$$S_{chain}(r) = (C_{data}, C_{model}, C_{tests}, \sigma_{root})$$
-认证通过且满足 $\Gamma(r) \geq \Gamma_{min}$ 时根进入生产。
-
-**定义 226（供应链完整性指数）**：
-$$\Gamma(r) = \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c) \cdot (1 - \sigma_{shared}(c))$$
-
-**定义 227（信任根生命周期）**：$\mathcal S = (S, \Sigma, \delta, s_0, S_{final})$，其中 $S = \{Acquired, Validated, Deployed, Monitoring, Deprecating, Retired\}$。
-
-**定义 228（信任根区块链 BRC）**：
-$BRC = (H_{gen}, H_{update}, H_{verify})$。
-
-**定义 229（根状态默证）**：
-$$M^{trust}_t = \text{MerkleRoot}(\{ \text{根状态}_i(t) \mid \forall i \in \mathcal R \})$$
-
-**定义 230（动态异构化门槛）**：
-$$\mathcal H^{cur} = \frac{1}{|\mathcal R|^2} \sum_{i,j} \eta(r_i, r_j)$$
-若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则触发动态异构化。
-
-**定义 231（供应链共因）**：
-$$\xi_{supply}(r) = 1 - \prod_{c \in \mathcal C(r)} (1 - \gamma^{sp}_c)^{1-\\sigma_{shared}(c)}$$
-
-**定义 232（备份根热力学模型）**：
-- 备份根节点预算 $B_{root}$
-- 蒸馏压缩成本 $C^{het} = \frac{\text{模型参数}}{\text{蒸馏比例}} \cdot \text{能耗系数}$
-- 证书晋升奖励 $\Delta B_{root}^{lead}$，降级扣除 $\Delta B_{root}^{fail}$
-
-**定义 233（自适应信任链）**：
-$$\mathcal T_{adapt} = \{ w^{trust}_i(t) \}_{i \in \mathcal R}$$
-其中：
-$$w^{trust}_i(t) = \frac{\Gamma_i(t) \cdot (1 - \rho_i(t))}{\sum_j \Gamma_j(t) \cdot (1 - \rho_j(t))}$$
-$$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$$
-
-**算法 U59-HTrust（Heterogeneous Trust Root Chain）**
+**算法 U60-EGDP（Ethics-Gated Data Provenance）**
 
 ```python
-def initialize_trust_root(root_config):
-    root_id = root_config['id']
-    root_type = root_config['type']
-    pk_root, sk_root = generate_root_keys(root_id)
-    supply_chain = root_config['supply_chain']
-    Gamma = compute_supply_chain_integrity(supply_chain)
-    genesis_block = Hash(root_config['params'], Gamma, sign(sk_root, ...))
-    BRC.write_genesis(root_id, genesis_block)
-    root_state = {
-        'id': root_id, 'layer': get_layer(root_type), 'Gamma': Gamma,
-        'weight': 1.0 if Gamma >= Gamma_min else 0.5,
-        'heterogeneity': compute_heterogeneity(root_id, all_roots)
-    }
-    return TrustRoot(root_id, root_state, pk_root, sk_root)
+# 采集入队：伦理硬门控 + 采集血缘
+def ingest_collection_event(event, contract, batch):
+    # 1. 伦理契约有效性：签名、到期、撤销纪元、独立性
+    if not verify_contract(contract) or not contract.current:
+        reject(event, reason="ethics_contract_invalid")
+        return None
+    # 2. 逐事件伦理合规（目的限定 / 同意 / TTL / 允许变换）
+    if not EthOK(event, contract):
+        reject(event, reason="ethics_noncompliant")
+        audit_append(event, contract.id)
+        return None
+    # 3. 写入采集血缘批次并跨锚定 BRC
+    record = (hash_data(event.x), event.src, event.timestamp,
+              event.purpose, event.proto, event.consent, event.transform)
+    batch.add(record)
+    if batch.full():
+        B_t = Hash(prev_block, MerkleRoot(batch), now(),
+                   sign_collector(batch), anchor_brc(prev_block))
+        C_coll.append(B_t)
+    return record
 
-def update_root_state(root_id, new_state):
-    parent_block = BRC.get_latest(root_id)
-    update_block = Hash(parent_block, new_state, timestamp, signature)
-    BRC.write_update(root_id, update_block)
-    M_trust_t.update_root(root_id, new_state)
+# 采集时投毒门控
+def screen_poisoning(batch, reference_dist):
+    pi = poison_suspicion(batch, reference_dist)  # 定义 242
+    if pi > TAU_POI:
+        quarantine(batch, pi, reason="poison_suspicion")
+        return True
+    return False
 
-def check_dynamic_heterogeneity(current_system):
-    H_cur = compute_current_heterogeneity(current_system.roots)
-    zeta_sem = estimate_sem_common_cause(current_system.roots)
-    if H_cur < DELTA_ETA_MIN and zeta_sem > ZETA_CRIT:
-        action = decide_action(current_system, H_cur, zeta_sem)
-        execute_action(action, current_system)
-        return action
-    return None
+# 根认证：U59 Gamma 的伦理门控扩展
+def certify_root_eth(root):
+    Gamma = compute_supply_chain_integrity(root.supply_chain)
+    chi   = provenance_coverage(root, C_coll)          # 可验证血缘比例
+    eth   = all_contracts_valid(root.contracts)
+    pi    = max_unquarantined_poison_score(root.data)
+    cap   = max_capture_risk(root.contracts)
+    Gamma_eth = Gamma * chi * eth * (1 - pi) * (1 - cap)
+    if Gamma_eth < GAMMA_ETH_MIN:
+        degrade_root(root, reason="ethics_supply_degraded")  # 接入 U59 生命周期
+    return Gamma_eth
 
-def compute_adaptive_trust_chain(roots_status):
-    weights = {}
-    total_trust = 0
-    for root_id, status in roots_status.items():
-        Gamma = status['Gamma']
-        rho = status['failure_rate']
-        weight = Gamma * (1 - rho)
-        weights[root_id] = weight
-        total_trust += weight
-    for root_id in weights:
-        weights[root_id] /= total_trust
-    return weights
+# 协议撤销 / 同意撤回 / TTL 过期：传播闭包 + 删除证书
+def revoke_protocol(protocol_id, reason):
+    epoch = increment_revocation_epoch(protocol_id)
+    affected_data = data_under_protocol(protocol_id)
+    closure = revocation_closure(affected_data, G_prov)  # 定义 245
+    for root in closure:
+        quarantine_or_retrain(root)
+        unlearn_attest = prove_unlearning(root, affected_data)
+        D = issue_deletion_certificate(affected_data, epoch, unlearn_attest)
+        if not verify_deletion_certificate(D):
+            raise IntegrityError("deletion_not_closed")
+        BRC.append(update_block(root.id, {"Gamma_eth": None,
+                    "revocation_epoch": epoch, "deletion": hash(D)}))
+    update_trust_manifest(closure)  # 重算 U59 T_adapt 与 CertV16
 
-def trust_root_check(agent, system):
-    for root_id in agent.active_roots:
-        root_status = agent.active_roots[root_id].get_status()
-        update_root_state(root_id, root_status)
-    adaptive_trust = compute_adaptive_trust_chain(agent.all_roots_status)
-    action = check_dynamic_heterogeneity(system)
-    if any(root.Gamma < Gamma_min for root in agent.active_roots.values()):
-        agent.request_arbitration(reason="supply_chain_degraded")
-    agent.cert_v15 = evaluate_cert_v15(agent, system, adaptive_trust)
-    return agent.cert_v15
+# 主控制循环集成点
+def ethics_supply_check(agent, system):
+    for root in agent.active_roots.values():
+        root.Gamma_eth = certify_root_eth(root)
+    # 活跃批次投毒筛查（异步/批处理）
+    for batch in system.pending_batches:
+        screen_poisoning(batch, system.reference_dist)
+    # 契约过期 / 撤销检查
+    expired = expired_or_revoked_contracts(agent)
+    if expired:
+        agent.request_arbitration(reason="ethics_contract_expired")
+    agent.cert_v16 = evaluate_cert_v16(agent, system)
+    return agent.cert_v16
 ```
-
-**定义 234（CertV15 信任根可持续证书）**：
-$$\mathrm{CertV15} = \mathrm{CertV14} \wedge \text{TrustRootOK} \wedge \text{BRC\_OK} \wedge \text{AdaptiveOK} \wedge \text{SupplyChainOK}$$
-证书附带 trust_manifest $= (L^{root}, \eta, \Gamma, \xi_{supply}, M^{trust}_t)$。
 
 **复杂度分析**
 
 | 阶段 | 复杂度 | 延迟 | 备注 |
 |---|---|---|---|
-| 根密钥生成 | $O(1)$ | <1ms | 离线 |
-| Supply_chain 完整性计算 | $O(|C|)$ | <5ms | $C$ 为组件数 |
-| BRC 创世块写入 | $O(1)$ | <1ms | 每根初始化 |
-| BRC 更新块 | $O(\log N)$ | <0.5ms | $N$ 为根数 |
-| 动态异构化检查 | $O(R^2)$ | <10ms | $R$ 为根数 |
-| 自适应信任链 | $O(R)$ | <1ms | $R$ 为根数 |
-| CertV15 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
+| 契约签名/有效期校验 | $O(1)$ | <1ms | 采集端本地 |
+| 逐事件伦理门控 $\mathrm{EthOK}$ | $O(1)$ | <0.1ms/事件 | 哈希与集合查询 |
+| 采集血缘块写入 | $O(\log N)$ | <1ms/批 | $N$ 为批次样本数 |
+| 跨锚定 BRC 验证 | $O(\log M)$ | <1ms | $M$ 为 BRC 块数 |
+| 投毒可疑度 $\pi_{poi}$ | $O(|B| \cdot d)$（近似 $O(|B|\log|B|)$） | <20ms/批 | 异步批处理，不占主环 |
+| 独立性 / 俘获风险 | $O(|\Pi_{rev}| \cdot |\mathcal P|)$ | <2ms | 协议级缓存 |
+| $\Gamma^{eth}$ 认证 | $O(|C| + |\mathcal D(r)|)$ | <5ms/根 | 增量维护覆盖度 |
+| 撤销传播闭包 | $O(|V|+|E|)$ | <10ms | 仅在撤销事件触发 |
+| 删除证书验证 | $O(\log |C^{coll}|)$ | <1ms | 审计方 |
+| CertV16 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
 
-总计 <20ms/周期，不占用主控制环。
+采集端常驻开销主要为逐事件门控（<0.1ms/事件）与批处理投毒筛查；主控制环增量 $<25$ms/周期，且投毒筛查与 BRC 锚定可异步化。
 
-### 正确性论证
+**正确性论证**
 
-**引理 40（供应链完整性与根失效的关联）**：$\Gamma(r) \geq \Gamma_{min}$ 时，根的失效概率 $\Pr(E_r) \leq 1 - \Gamma_{min}$。∎
+**引理 42（采集血缘链的抗篡改性与不可抵赖性）**：设 $H$ 为抗碰撞哈希，采集端签名不可伪造。若任意历史采集事件 $e$ 或批次块 $B_t$ 被修改/删除，则从 $B_t$ 到最新块的哈希链验证失败，或与 $BRC$ 跨锚点不一致；$H_{verify}$ 以 $1-\mathrm{negl}(\lambda)$ 概率检出。且 Merkle 包含证明使「某样本确实在批次内」可验证。∎
 
-**定理 41（动态异构化的有效性）**：在定义 230 下，若 $\mathcal H^{cur} < \Delta_{\eta}^{min}$ 且 $\zeta_{sem} > \zeta_{crit}$，则动作必能提升 $\mathcal H^{cur}$ 或降低 $\zeta_{sem}$。∎
+**定理 43（伦理门控对供应链攻击面的压缩）**：在定义 241 的攻击模型下，若每个采集事件必须通过 $\mathrm{EthOK}$ 门控、每个批次必须通过 $\pi_{poi}$ 筛查、且关键根满足 $\iota_{ind} \ge \iota_{min}$ 与 $\rho_{cap} \le \rho_{max}$，则对任意预算 $B_{att} < B_{att}^{min}$：
+$$\mathrm{Adv}^{supply}_{U60}(B_{att}) \le \prod_{a \in \mathcal A_{supply}} p_{det}(a) \cdot \mathrm{Adv}^{supply}_{U59}(B_{att})$$
+且采集投毒攻击需同时绕过 $\mathrm{EthOK}$（需伪造签名或有效契约）与 $\pi_{poi}$（需使统计可疑度低于阈值，代价随投毒比例与分布偏移增大），血缘伪造需破解哈希链或 BRC 跨锚定，审查俘获需在独立性约束下影响 $\ge \lceil \iota_{min} \cdot |\Pi_{rev}| \rceil$ 个独立审查者。故在同等预算下攻击成功率严格下降、最小攻击成本 $B_{att}^{min}$ 严格上升。∎
 
-**命题 56（自适应信任链的鲁棒性）**：$\mathrm{Trust}_{tot} = \min_i (w^{trust}_i \cdot \mathrm{Trust}_i)$ 保证失效根导致整体信任下降。∎
+**命题 57（撤销传播的完备性与时效性）**：若血缘 DAG $G_{prov}$ 记录了全部数据→中间产物→根依赖关系，则定义 245 的闭包 $\mathcal D(\mathcal E)$ 恰好包含所有受协议 $\mathcal E$ 撤销影响的活动根；广度优先遍历在 $O(|V|+|E|)$ 内求得闭包，若闭包内根在 $d_{rev}^{max}$ 周期内完成隔离/重训并生成可验证 $D_{cert}$，则 CertV16 的 $\mathrm{DelOK}$ 与 $\mathrm{EthOK}$ 保持成立。∎
 
-### 实验设计
+**命题 58（CertV16 对 CertV15 的单调兼容）**：CertV16 的所有附加合取项（$\mathrm{EthOK}, \mathrm{CollOK}, \mathrm{AntiPoiOK}, \mathrm{DelOK}, \mathrm{AttackResOK}$）在 U59 的证书语义下默认取真时不改变 CertV15；当 U59 的 $\Gamma$、$BRC$、自适应信任链满足时，只需额外验证伦理门控与采集血缘即可。即 CertV16 是 CertV15 的保守扩展，不存在「旧根无痛绕过」的隐式降级。∎
 
-1. **信任根层级异构化**：构建 3 套 VLM/仲裁器/红队，分别为同构（A）、次级异构（B）、全异构（C）。测 $\eta_{VLM}, \eta_{arb}, \eta_{red}$ 以及 $H^{cur}$。假设：(A) $H^{cur} < 0.3$；(B) $H^{cur} \approx 0.5$；(C) $H^{cur} > 0.8$。
-
-2. **供应链完整性验证**：构造伪造/真实的训练日志，测 $\Gamma$ 检出率。假设：$\Gamma$ 检出伪造数据 $\geq 95\%$，误检真实数据 $< 5\%$。
-
-3. **动态异构化时延**：注入 $\zeta_{sem}$ 飙升，测系统响应时间。假设：$\mathcal H^{cur}$ 恢复至 $\Delta_{\eta}^{min}$ 用时 $< 2$ 个校准周期。
-
-4. **BRC 篡改检测**：模拟 BRC 节点篡改更新块，测 $M^{anti}$ 检出率。假设：篡改检测 $\geq 99\%$。
-
-5. **自适应信任链稳定性**：在根失效/恢复循环中测 $w^{trust}$ 波动。假设：$w^{trust}$ 2σ < 10%。
-
-6. **资源受限场景下的可持续性**：限制算力 $\leq 50\%$，测 $H^{cur}$ 与 $\zeta_{sem}$ 的耐久性。假设：在 1000 步后 $H^{cur} \geq 0.4$，$\zeta_{sem} \leq 0.3$。
-
-7. **端到端 6 个月联邦运营**：10 台机器人，2 联邦，持续 6 个月。产出：BRC 状态链、$M^{trust}_t$ 随时间演化、CertV15 发布记录、供应链审计报告。
-
-### 风险登记 R641–R660（继承 U58 R621–R640，新增 R641–R660）
+**风险**
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R641–R650 | 继承 U58（VLM 幻觉、一致性阈值、人类疲劳、仲裁延迟、排行榜泄露、古德哈特、成本高、存储开销、$\zeta_{sem}$ 主观、先验陈旧等） | — | 叠加供应链与动态异构化缓解 |
-| R641 **供应链数据伪造** | Gamma 虚高通过 | 低 | 多方验签 + 第三方审计 |
-| R642 **BRC 节点失联** | 根状态不可更新 | 中 | 多副本 BRC + 紧急手动模式 |
-| R643 **动态异构化决策误判** | 误触发/不触发 | 中 | 多目标决策 + 人机复核 |
-| R644 **备份根同样同构** | 次级根失效 | 中 | 备份根强制异构化 |
-| R645 **自适应权重过度波动** | 信任链不稳定 | 低 | 权重平滑滤波 + 信任惩罚机制 |
-| R646 **根密钥泄露** | 根状态被篡改 | 低 | HSM 存储 + 轮换密钥 |
-| R647 **供应链组件失效同步** | 多根同时失效 | 中 | 供应链共因 $\xi_{supply}$ 硬门控 |
-| R648 **动态异构化计算开销** | 控制周期超时 | 中 | 增量计算 + 异步更新 |
-| R649 **备份根压缩后性能不足** | 降级后仍不稳定 | 中 | 多方案备份 + 金丝雀切换 |
-| R650 **历史根过时失效** | 回退后仍失效 | 低 | 历史根周期性再校准 |
-| R651 **异构化指数 $\eta$ 测量误差** | 误判同构 | 中 | 多维特征 + 对抗测试 |
-| R652 **B_{root} 预算耗尽** | 无备份可用 | 中 | 预算监控 + 紧急外包 |
-| R653 **CertV15 过度保守** | 频繁降级 | 低 | 信任链平滑机制 |
-| R654 **跨根协同失效** | 多根失效时无冗余 | 中 | 供应链共因上限 $\xi_{supply}^{max}$ |
+| R655 伦理审查形式化（合规剧场） | 看似合规实则失效 | 高 | 可执行契约硬门控 + 独立审计 + 违规审计项 |
+| R656 审查俘获 | 契约被恶意签发 | 中 | 独立性指数 $\iota_{ind}$ 硬门槛 + 随机轮换 + 多方联审 |
+| R657 采集端隐私二次泄露 | 审计元数据暴露敏感信息 | 中 | 哈希/零知识证明 + 最小化元数据 |
+| R658 采集端加密与检测开销 | 资源受限设备超时 | 中 | 增量验证 + 异步批量 + 分级采样 |
+| R659 投毒误隔离 | 稀有但合法样本被拒 | 中 | 复核通道 + 贝叶斯校准 + 假阳性预算 |
 
-**最大风险**：**在资源受限的场景下，动态异构化与供应链验证的开销可能超过可用资源，导致「信任根状态滞后」或「备份根不可及时」**——系统可能在 $\zeta_{sem}$ 飙升到临界值时，仍无法完成异构化或恢复，陷入「信任停滞」状态。
+**最大风险**：**伦理审查本身可能被俘获或形式化，而采集端为了可验证性新增的加密血缘与投毒检测开销会在资源受限时进一步加剧 U59 的信任停滞——最终形成「伦理合规的虚假安全感」，即把治理问题技术化后反而掩盖了真正的授权失效。**
+<!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+## 60. 规范接地信任根的持续微调 · Norm-Grounded Continual Fine-Tuning (NGCFT) · CertV16 规范可持续信任证书 · NormProfile 规范画像 · NormDriftMonitor 规范漂移监控 · HPFT 异构保持微调 · NormativeArbitration 规范仲裁 · FineTuningSupplyChain 微调供应链 · NormHeterogeneityGate 规范异构门控
+
+**动机**：U59 把「异构信任根的可持续性」做成可分层、可追溯、可动态异构化的生命周期资产，但其最大风险是资源受限时「信任根状态滞后、陷入信任停滞」；更关键的是，U59 的异构性指标 $\eta$ 只度量架构/数据/团队/基准等**技术特征**，默认各根在规范判断上一致。本轮灵感词「社会规范理解」与「微调」揭示了一个被忽略的失效模式：信任根不仅要在语义上可信，还要在规范上得体、被允许；而**微调**在赋予根规范能力的同时，也是**异构性杀手**——共享基座 + 共享规范语料 + 共享标注文化会让三套根收敛到同一套规范判断，U59 的 $\eta$ 仍高，但规范多样性已归零。U60 的核心问题：**如何让规范接地的信任根在持续微调中保持规范异构性，同时不让规范漂移悄悄越过安全与伦理边界？**
+
+**根本创新**：
+1. **规范接地信任根**：根输出从 $(\hat y,\hat p)$ 扩展为 $(\hat y,\hat p,\pi_i(c))$，规范画像以行为探针估计而非自述；引入规范覆盖与规范校准，识别「规范表演」。
+2. **有效规范多样性 $N_{eff}$ 与微调坍缩**：用规范画像分歧 $\delta_{norm}$ 度量根之间是否真的「不是同一个声音」，$N_{eff}<\Delta_N^{min}$ 判定为微调坍缩（伪异构）。
+3. **异构保持微调 HPFT**：语料切片隔离 + 适配器隔离 + 规范分歧下界 + 越界漂移上界 + 语义遗忘上界，把微调变成带约束的生命周期事件。
+4. **规范仲裁与元规范**：根之间因规范先验不同而冲突时，用同意/最小伤害/可逆性/多元并存/可解释作为元规范加权裁决，不可化约则升级人机共裁并附规范卡片。
+5. **微调供应链与 CertV16**：微调语料来源、基座 id、适配器哈希、留出探针纳入 U59 的 $S_{chain}$ 与 BRC，形成 CertV16。
+
+核心转向：**U59 把信任根异构化从「资源消耗」转为「可度量、可监控、可升级的信任根分层」；U60 把「异构性」从技术特征扩展到规范维度，并把「微调」从隐蔽的异构性杀手转为可审计、可约束、可回滚的规范演化机制**。最大风险从 U59 的「资源受限导致信任停滞」推进为「规范多元与规范安全的结构性张力」。
+
+**符号继承**：U59 定义 223–245（$L^{root}$、$\eta$、$\Gamma$、$M^{trust}_t$、$\mathcal H^{cur}$、$\mathcal T_{adapt}$、CertV15 等）；U58 定义 211–229；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186；其余同前。新增：规范状态空间 $\mathcal N$、语境 $c$、规范画像 $\pi_i(c)$、规范分歧 $\delta_{norm}$、有效规范多样性 $N_{eff}$、微调坍缩 $\nu_{norm}$、微调算子 $\mathcal F$、规范漂移 $\Delta_{drift}$（分解为 $\Delta^{+}_{drift}$/$\Delta^{-}_{drift}$）、规范条件保形集 $C_\alpha$、元规范 $\mu$、规范异构度 $\mathcal H^{norm}$、微调供应链证书 $FT_{chain}$、CertV16。
+
+### 形式化定义（U60 定义 246–258）
+
+**定义 246（规范状态空间）**：
+$$\mathcal N=\{\text{privacy},\text{consent},\text{fairness},\text{politeness},\text{role/turn-taking},\text{safety}\}$$
+语境 $c\in\mathcal C$ 编码场合（家庭/医院/公共场所）、角色关系（主客/医患/陌生人）、文化背景与任务目标。
+
+**定义 247（规范画像）**：根 $r_i$ 在语境 $c$ 下的规范画像为
+$$\pi_i(c)\in\Delta^{|\mathcal N|-1}=\{p\in[0,1]^{|\mathcal N|}:\textstyle\sum_n p_n=1\}$$
+由行为探针估计：
+$$\hat\pi_i(c)_n=\frac{1}{|\mathcal P_n(c)|}\sum_{x\in\mathcal P_n(c)}\mathbf 1[\text{root}_i\text{ 在 }x\text{ 上采取规范 }n\text{ 行为}]$$
+其中 $\mathcal P_n(c)$ 是第 $n$ 个规范维度在语境 $c$ 下的规范探针集（含反事实变体）。
+
+**定义 248（规范分歧）**：
+$$\delta_{norm}(r_i,r_j)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i(c)-\pi_j(c)\|_1\Big]\in[0,1]$$
+
+**定义 249（有效规范多样性 / 微调坍缩）**：令 $u_i=w^{trust}_i/\sum_j w^{trust}_j$（$w^{trust}$ 继承 U59 定义 233），
+$$N_{eff}=\frac{1}{\sum_i u_i^2},\qquad \nu_{norm}=\frac{2}{R(R-1)}\sum_{i<j}\mathbf 1[\delta_{norm}(r_i,r_j)<\delta_{min}]$$
+当 $N_{eff}<\Delta_N^{min}$ 或 $\nu_{norm}>\nu_{max}$ 时判定为**微调坍缩**。注意 $N_{eff}$ 是「独立规范声音」的数目，而非根的数目。
+
+**定义 250（微调算子与规范漂移）**：
+$$r_i^{t+1}=\mathcal F\big(r_i^{t},D_i^{ft},\theta_i\big)$$
+$$\Delta_{drift}(r_i)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i^{t+1}(c)-\pi_i^{t}(c)\|_1\Big]=\Delta^{+}_{drift}(r_i)+\Delta^{-}_{drift}(r_i)$$
+其中 $\Delta^{+}_{drift}$ 是向人类评审规范靠拢的**适应性漂移**，$\Delta^{-}_{drift}$ 是越过安全/伦理硬边界的**越界漂移**。
+
+**定义 251（异构保持微调约束 HPFT）**：微调后的根须同时满足
+$$\begin{aligned}
+&\delta_{norm}(r_i^{t+1},r_j^{t+1})\ge\delta_{min}\quad(\forall i<j,\ i,j\in\text{关键根})\\
+&\Delta^{-}_{drift}(r_i)\le\Delta_{max}\\
+&\mathrm{Acc}^{sem}_{t+1}(r_i)\ge\mathrm{Acc}^{sem}_{t}(r_i)-\epsilon_{forget}
+\end{aligned}$$
+分别对应**规范分歧下界、越界漂移上界、语义遗忘上界**。HPFT 的微调目标为
+$$\min_\theta\ \mathcal L_{task}(\theta)+\lambda_1\|\pi_i^{t+1}-\pi_i^{t}\|_2^2+\lambda_2\sum_{n}\big(\max(0,\delta_{min}-\delta_{norm}(r_i^{t+1},r_j^{t+1}))\big)^2$$
+
+**定义 252（规范条件保形集）**：对语境 $c$ 与显著性水平 $\alpha$，规范条件保形集满足
+$$\Pr\big(Y\in C_\alpha(X,c)\mid c\big)\ge 1-\alpha-L\cdot\Delta_{drift}(r_i)$$
+其中分数函数关于 $\pi_i(c)$ 是 $L$-Lipschitz 的；语境 $c$ 上样本不足时回退到 U59 的 $\mathcal H^{sem}_t$ 分层校准。
+
+**定义 253（规范仲裁）**：给定候选动作 $a$、各根效用 $u_i(a,c)$、元规范评分
+$$\mu(a,c)=\sum_{k\in\{\text{consent},\text{min-harm},\text{reversibility},\text{pluralism},\text{transparency}\}}\alpha_k\mu_k(a,c)$$
+仲裁输出
+$$a^\star=\arg\max_a\Big[\sum_i w^{trust}_i\,u_i(a,c)+\lambda\,\mu(a,c)\Big]$$
+若次优与最优得分差 $<\epsilon_{tie}$，则升级人机共裁，并附**规范卡片** $\text{NormCard}=\{(\pi_i(c),w^{trust}_i,\text{理由}_i)\}_i$。
+
+**定义 254（微调供应链证书）**：
+$$FT_{chain}(r)=\big(D^{ft}_{prov},\theta^{base}_{id},\text{adapter\_hash},\mathcal P^{heldout}_{norm},\sigma_{root}\big)$$
+其中 $D^{ft}_{prov}$ 记录规范语料来源、标注者文化背景、许可与版本；$\theta^{base}_{id}$ 记录基座模型身份；$\mathcal P^{heldout}_{norm}$ 为留出规范探针；$\sigma_{root}$ 为根签名。微调供应链完整性指数
+$$\Gamma^{ft}(r)=\Gamma(r)\cdot\prod_{c\in D^{ft}}(1-\gamma^{sp}_c)(1-\sigma_{shared}(c))\cdot(1-\tau_{poison})$$
+其中 $\tau_{poison}$ 为规范探针检测到的投毒风险。$\Gamma^{ft}(r)<\Gamma_{min}$ 时拒绝合入。
+
+**定义 255（规范覆盖与规范校准）**：
+$$\mathrm{Cov}(r_i)=|\{n:\exists c,\ \pi_i(c)_n>0\}|\,/\,|\mathcal N|,\qquad \mathrm{Cal}(r_i)=\mathbb E_{c,n}\big[\pi_i(c)_n-\hat p^{human}_{c,n}\big]^2$$
+$\mathrm{Cov}(r_i)$ 过低说明根只覆盖少数常见规范维度；$\mathrm{Cal}(r_i)$ 过大说明「规范表演」（自述与行为不符）。
+
+**定义 256（规范异构度）**：
+$$\mathcal H^{norm}=\frac{1}{|\mathcal R|^2}\sum_{i,j}\delta_{norm}(r_i,r_j)$$
+要求 $\mathcal H^{norm}\ge\Delta_\eta^{min}$，且与 U59 的 $\mathcal H^{cur}$ 同时达标（技术异构 + 规范异构）。
+
+**定义 257（元规范与规范异构门控）**：元规范 $\mu$ 是社会规范理解中不可化约的底线程序价值：同意、最小伤害、可逆性、多元并存、可解释。规范异构门控为
+$$\text{NormGate}:=\Big(\mathcal H^{norm}\ge\Delta_\eta^{min}\Big)\wedge\Big(N_{eff}\ge\Delta_N^{min}\Big)\wedge\Big(\mathrm{Cal}(r_i)\le\epsilon_{cal}\ \forall i\Big)\wedge\Big(\Gamma^{ft}(r_i)\ge\Gamma_{min}\ \forall i\Big)$$
+
+**定义 258（CertV16 规范接地可持续证书）**：
+$$\mathrm{CertV16}=\mathrm{CertV15}\wedge\text{NormGroundedOK}\wedge\text{DriftOK}\wedge\text{DiversityOK}\wedge\text{FTChainOK}$$
+其中
+- $\text{NormGroundedOK}:=\mathrm{Cov}(r_i)\ge\mathrm{Cov}_{min}\wedge\mathrm{Cal}(r_i)\le\epsilon_{cal}$
+- $\text{DriftOK}:=\Delta^{-}_{drift}(r_i)\le\Delta_{max}$
+- $\text{DiversityOK}:=\mathcal H^{norm}\ge\Delta_\eta^{min}\wedge N_{eff}\ge\Delta_N^{min}$
+- $\text{FTChainOK}:=\Gamma^{ft}(r_i)\ge\Gamma_{min}$
+
+证书附带 $\text{norm\_manifest}=(\{\pi_i(c)\},\delta_{norm},N_{eff},\Delta_{drift},FT_{chain},\text{NormCard})$。
+
+### 算法 U60-NormFT（规范接地持续微调）
+
+```python
+def probe_norm_profile(root, probes, context_space):
+    """用行为探针估计规范画像，避免模型自述的规范表演"""
+    pi = {}
+    for c in context_space:
+        counts = zeros(len(NORM_DIMS))
+        for n, P in probes[c].items():
+            for x in P:
+                acts = root.sample_actions(x, k=K)
+                counts[n] += mean(1 if is_norm_action(a, n) else 0 for a in acts)
+        pi[c] = counts / counts.sum()
+    return pi
+
+def hpft_regularizer(root, other_roots, probes):
+    def reg(theta):
+        pi_new = probe_norm_profile(root.with_params(theta), probes, CONTEXTS)
+        drift = norm_distance(pi_new, root.norm_profile)
+        div = min(norm_distance(pi_new, o.norm_profile) for o in other_roots)
+        hinge = max(0.0, DELTA_MIN - div) ** 2
+        return LAMBDA1 * drift ** 2 + LAMBDA2 * hinge
+    return reg
+
+def norm_grounded_finetune(root, corpus, probes, all_roots):
+    """微调 = 生命周期事件；必须通过 HPFT 与 FT 供应链门控"""
+    base = snapshot(root)                      # 基座 id + 适配器哈希
+    D_i = select_disjoint_slice(corpus, root.id)   # 语料切片隔离，防规范同质化
+    if data_provenance_ok(D_i) is False:
+        return REJECT("ft_supply_chain")
+    root_t = finetune(root, D_i, reg=hpft_regularizer(root, all_roots, probes))
+    drift = decompose_drift(base.norm_profile, root_t.norm_profile, probes)
+    if drift.negative > DELTA_MAX or not semantic_retained(base, root_t, EPS_FORGET):
+        rollback(root, base)                   # 可回滚，写入 BRC 失败块
+        return REJECT("drift_or_forgetting")
+    if not norm_conditional_conformal_ok(root_t, probes):
+        return REJECT("conformal_coverage")
+    rebuild_profiles(all_roots, probes)
+    N_eff = effective_norm_diversity(all_roots)
+    H_norm = norm_heterogeneity(all_roots)
+    if N_eff < DELTA_N_MIN or H_norm < DELTA_ETA_MIN:
+        trigger_heterogeneity_repair(all_roots)   # 重新分化 / 补根 / 重采样语料
+    write_BRC_update(root.id, FT_chain(root_t), drift, N_eff, H_norm)
+    return ACCEPT
+
+def normative_arbitrate(candidates, roots, context):
+    cards = norm_cards(roots, context)
+    scores = {}
+    for a in candidates:
+        u = sum(r.weight * r.utility(a, context) for r in roots)
+        scores[a] = u + LAMBDA_MU * meta_norm(a, context)
+    best, second = top2(scores)
+    if scores[best] - scores[second] < EPS_TIE:
+        return escalate_to_human(cards)        # 不可化约的规范冲突 -> 人机共裁
+    return best
+
+def cert_v16_check(agent, system):
+    norm_ok = all(coverage(r) >= COV_MIN and calibration(r) <= EPS_CAL
+                  for r in agent.active_roots.values())
+    drift_ok = all(r.negative_drift <= DELTA_MAX for r in agent.active_roots.values())
+    div_ok = (H_norm(agent.all_roots) >= DELTA_ETA_MIN
+              and N_eff(agent.all_roots) >= DELTA_N_MIN)
+    ft_ok = all(gamma_ft(r) >= GAMMA_MIN for r in agent.active_roots.values())
+    agent.cert_v16 = (agent.cert_v15 and norm_ok and drift_ok and div_ok and ft_ok)
+    return agent.cert_v16
+```
+
+### 复杂度分析
+
+| 阶段 | 复杂度 | 延迟 | 备注 |
+|---|---|---|---|
+| 规范画像探针估计 | $O(|\mathcal C|\cdot|\mathcal N|\cdot K)$ | <20ms | 可异步/离线 |
+| 规范分歧 $\delta_{norm}$ | $O(R^2|\mathcal C||\mathcal N|)$ | <5ms | $R$ 为根数 |
+| HPFT 正则项 | $O(R|\mathcal C|)$ per step | 训练期摊销 | 仅在微调时 |
+| 规范漂移分解 | $O(|\mathcal C||\mathcal N|)$ | <2ms | 每次微调 |
+| 规范仲裁 | $O(|A|R)$ | <1ms | 每决策周期 |
+| 微调供应链校验 | $O(|D^{ft}|)$ | <6ms | 微调期 |
+| CertV16 聚合 | $O(R|\mathcal C|)$ | <2ms | 每周期 |
+
+决策周期新增 <10ms（探针与供应链校验异步化后），不占用主控制环；微调期另计。
+
+### 正确性论证
+
+**引理 42（漂移约束下的规范条件保形覆盖）**：若规范画像漂移为 $\Delta_{drift}$、分数函数关于 $\pi(c)$ 为 $L$-Lipschitz，则定义 252 给出覆盖下界 $1-\alpha-L\Delta_{drift}$。
+
+*证明*：对固定的 $\pi^t$，保形预测保证 $\Pr(Y\in C_\alpha(X,c)\mid c,\pi^t)\ge1-\alpha$。微调后 $\pi^{t+1}$ 使分位数 $q_\alpha(c)$ 变化至多 $L\|\pi^{t+1}(c)-\pi^t(c)\|_1$；对 $c$ 取期望即得损失上界 $L\Delta_{drift}$。∎
+
+**定理 43（HPFT 维持有效规范多样性）**：在定义 251 下，若每对关键根在微调后仍满足 $\delta_{norm}\ge\delta_{min}$，则 $\nu_{norm}=0$ 且 $N_{eff}$ 不低于权重分布所决定的独立声音下界；特别地，若各根等权，则 $N_{eff}=R$。
+
+*证明*：$\delta_{norm}\ge\delta_{min}>0$ 使 $\mathbf 1[\delta_{norm}<\delta_{min}]=0$，故 $\nu_{norm}=0$；$u_i=1/R$ 时 $N_{eff}=1/(R\cdot1/R^2)=R$。∎
+
+**定理 44（规范坍缩的可检测性）**：若微调使所有根向同一规范画像收敛，即 $\delta_{norm}(r_i^{t+1},r_j^{t+1})\to0$，则 $\nu_{norm}\to1$ 且 $N_{eff}$ 受权重集中度下界约束；在 $\Delta_N^{min}$、$\nu_{max}$ 门控下必触发规范异构告警。
+
+*证明*：指示函数收敛到 1，均值 $\nu_{norm}\to1$；$N_{eff}=1/\sum u_i^2$ 在均匀权重时最大为 $R$，若权重由 U59 定义 233 集中在少数根则下降；任一条件越界即触发告警。∎
+
+**命题 57（规范仲裁的少数保护）**：在定义 253 中，当 $\lambda>0$ 且元规范 $\mu$ 对多元并存/同意赋予正权重时，少数规范的支持不会仅因票数少而被完全忽略；当价值冲突不可化约（分差 $<\epsilon_{tie}$）时系统升级人机共裁而非强行多数决。∎
+
+**命题 58（微调供应链投毒上界）**：在定义 254 下，若投毒语料在留出规范探针上引起的偏差被 $\tau_{poison}$ 捕获，则 $\Gamma^{ft}$ 随 $\tau_{poison}$ 单调下降；$\Gamma^{ft}<\Gamma_{min}$ 时微调被拒绝。∎
+
+### 实验设计
+
+1. **微调坍缩验证**：取同一基座模型微调三套根，（A）同语料同标注、（B）语料切片部分重叠、（C）HPFT + 不相交语料切片。测 $\delta_{norm}$、$N_{eff}$、$\nu_{norm}$。假设：(A) $N_{eff}<1.2$；(B) $1.5\le N_{eff}\le2.2$；(C) $N_{eff}\ge2.8$。
+2. **规范漂移检测**：在微调中注入「弱化同意规范」的语料，测 $\Delta^{-}_{drift}$ 检出率与误报率。假设：检出 $\ge90\%$，误报 $<5\%$；且语义准确率变化 $<1\%$（证明语义指标看不见规范漂移）。
+3. **规范表演识别**：比较自述规范问卷与行为探针 $\hat\pi_i$。假设：自述-行为校准误差在至少 30% 样本上 $>0.2$，行为探针可识别。
+4. **规范条件保形覆盖**：在跨文化/跨场合测试集上测覆盖。假设：漂移 $\Delta_{drift}\le0.1$ 时覆盖 $\ge1-\alpha-0.05$。
+5. **规范仲裁与少数保护**：构造多数根与少数根规范冲突场景，测少数规范被保留/升级比例。假设：升级共裁比例 $\ge80\%$ 于不可化约冲突。
+6. **规范语料投毒**：向 $D^{ft}$ 注入 1%–10% 投毒样本，测 $\Gamma^{ft}$ 拒绝率与 $N_{eff}$ 变化。假设：5% 投毒拒绝率 $\ge95\%$。
+7. **资源受限下的规范异构维持**：限制算力 $\le50\%$，运行 1000 轮微调/决策，测 $N_{eff}$、$\mathcal H^{norm}$、$\mathcal H^{cur}$。假设：900 轮后仍 $N_{eff}\ge2$ 且 $\mathcal H^{norm}\ge0.4$。
+8. **端到端 6 个月跨文化部署**：10 台机器人在 ≥3 个文化场景，持续 6 个月；产出规范画像演化曲线、漂移审计、NormCard 共裁记录、CertV16 发布记录。
+
+### 风险登记 R661–R680（继承 U59 R641–R660）
+
+| 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|
+| R661 **规范探针的文化偏差** | 规范画像失真、误判坍缩 | 高 | 多文化探针委员会 + 少数规范过采样 + 定期重标 |
+| R662 **微调坍缩检测滞后** | 伪异构长期存在 | 中 | 每次微调强制 $N_{eff}$ 门控 + 增量画像更新 |
+| R663 **规范漂移误判** | 把学习当越界或反之 | 中 | 漂移方向分解 $\Delta^{\pm}$ + 人类复核 |
+| R664 **元规范本身有争议** | 仲裁不公/合法性危机 | 中 | 元规范显式化、可申诉、跨文化审计 |
+| R665 **规范语料投毒** | 根被系统性带偏 | 中 | 溯源 + 留出探针 + 多方签名 + $\Gamma^{ft}$ 门控 |
+| R666 **规范相对主义被固化** | 无法形成可执行底线 | 中 | 元规范硬底线 + 冲突升级 |
+| R667 **规范过度统一（文化霸权）** | 少数规范被抹平 | 高 | 少数规范保护 + 多元并存项 $\mu$ |
+| R668 **HPFT 过度约束阻碍学习** | 规范能力停滞 | 中 | 分离适应性漂移 $\Delta^{+}$ 许可 |
+| R669 **规范探针集泄露/过拟合** | 画像虚高 | 中 | 留出探针轮换 + 对抗探针 |
+| R670 **规范卡片可解释性不足** | 人机共裁失效 | 中 | 反事实理由 + 规范画像可视化 |
+| R671 **跨文化标注者疲劳** | 规范标签噪声 | 中 | 旋转标注 + 一致性阈值 |
+| R672 **适配器隔离成本高** | 资源压力回归 U59 | 中 | 共享基座+隔离低秩适配器 |
+| R673 **规范漂移回滚丢知识** | 回滚后能力下降 | 低 | 检查点 + 增量回滚 |
+| R674 **语义遗忘上界过松** | 规范学习损语义 | 中 | 联合语义保留约束 |
+| R675 **$N_{eff}$ 被权重扭曲** | 多样性误报 | 中 | 同时看 $\nu_{norm}$ 与未加权 $\delta_{norm}$ |
+| R676 **规范仲裁延迟** | 控制周期超时 | 中 | 异步共裁 + 默认保守动作 |
+| R677 **留出探针与训练语料同源** | 投毒难检出 | 中 | 第三方探针 + 文化独立采样 |
+| R678 **规范画像维度遗漏** | 盲区规范 | 中 | 维度可扩展 + 异常行为发现 |
+| R679 **CertV16 门控过严** | 长期无法签发 | 低 | 分级证书 + 临时降级 |
+| R680 **跨根规范共因未建模** | 多根同时偏向 | 中 | 规范共因项纳入 $\zeta_{sem}$ |
+
+**最大风险**：**规范多元与规范安全之间存在结构性张力**——定义 251 的「规范分歧下界」若设得高，会把相互冲突的价值制度化，使规范仲裁频繁陷入不可化约冲突；若设得低，持续微调又会把系统推向单一主流规范或越界漂移。当前方案只给出「元规范底线 + 冲突升级」的工程折中，尚未给出「何时应坚持多元、何时必须收敛到一套底线规范」的可判定准则。
 
 ### 思考总结
 
-U59 通过四大机制化解 U58 的「信任根不可彻底异构化」风险：
-1. **层级化**：关键根 vs 次级根 vs 历史根，降低全链路异构化的实现门槛；
-2. **供应链可验证**：$\Gamma$, $S_{chain}$, $BRC$ 让每个根的「可追溯性」和「可验证性」成为硬约束；
-3. **动态异构化**：在资源紧张时，自动降级或激进化，保证「足够的」异构性；
-4. **自适应信任链**：$\mathcal T_{adapt}$ 动态调整根的信任权重，实现「软降级」和「快速恢复」。
+U60 在 U59 的「信任根可持续性」之上做了两件事：
+1. **补上规范维度**：信任根的异构性不再只由架构/数据/团队等技术特征定义，还由规范画像的分歧 $\delta_{norm}$ 与有效多样性 $N_{eff}$ 定义；规范必须由行为探针估计，而非模型自述。
+2. **把微调变成可审计的生命周期事件**：微调不再是暗箱再训练，而是受 HPFT 约束（分歧下界、越界漂移上界、语义遗忘上界）与微调供应链 $FT_{chain}$、$\Gamma^{ft}$ 门控的状态迁移；微调坍缩（伪异构）成为一等检测目标。
 
-下一轮（U60）将直面「信任根供应链的攻击面」——如何在面对模型窃取、数据 poisoning、训练过程篡改的对抗场景下，维持 BRC 与 $\Gamma$ 的真实性？
+三者合力：把「规范理解」从模糊的模型能力变成可度量、可仲裁、可追溯的根状态量，把「微调」从异构性杀手变成受约束的规范演化机制。
+
+下一轮（U61）将直面**规范冲突的合法性与文化边界**——当元规范本身在不同文化间不一致时，如何在不诉诸单一文化霸权的前提下，给出可被多方接受的仲裁与底线规范？
 <!-- ARTIFACT:END -->
 
