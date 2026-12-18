@@ -1,298 +1,561 @@
 <!-- IDEA:START -->
-# 想法区 · U63（灵感词：伦理与合规 / 语音合成）
+# 想法区 · U58（灵感词：多模态大模型 / 共享控制 / 排行榜）
 
-> 灵感驱动研究循环 · 新循环第 2 轮（全局第 63 轮，2026-12-18）· 模拟人类研究者思考过程 · 承接 U62 · 赛事锚定：UniBot-V1 世界挑战赛（宇树科技，任务集 DAPTO 2）
+> 灵感驱动研究循环 · 第 3 轮（2026-12-17）· 模拟人类研究者思考过程 · 承接 U57
 
-## 先核查，后推进（本轮检索 2026-12-18；完整证据表见产物区 §0）
+**直觉驱动**：U57 把「估计器可信」从公理降为**可度量、可主动维护、可预测规划**的量——加权保形接触集给出覆盖保证、主动探针在安全边界内购买信息、预测式 MPC 提前预支冲击窗口、校准事务让重校准可回滚、递归信任链把最弱环显式化。但它留下了一个**无法在本轮内部闭合的硬核**：保形覆盖与 OOD 分数的保证都依赖「校准集与部署分布可交换（或漂移权重正确）」，而地形-接触非平稳恰恰使校准集整体陈旧、漂移权重可被同源或对抗数据污染；届时覆盖保证静默失效，系统带着「已检测过 OOD」的自信**集体**误判接触，CertV13 的数据层成为新的、比 U56 接触估计器更隐蔽的共模信任根（「OOD 检测器自己会 OOD」）。U57 的缓解只能压缩而不能根除。
 
-- **官网复核（外部信息通道被封锁）**：leaderboard / runs / 主页三页直抓均返回 **Tencent Cloud EdgeOne 拦截页**（「请求已被站点的安全策略拦截」），无任何榜单数据——匿名抓取通道被 WAF 关闭，榜单快照只能靠人工登录复核。**维持 U59 的 8 行快照**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2% / 33.8；失败集步骤分 s_f≈13.2–13.4）。
-- **接口复核**：GitHub atom 通道确认 unibot_submission 仍仅 **2 commits**，最新 commit 仍为 **2026-08-21（version 2）**，无新提交；README 与 U58–U62 记录一致（metadata/get_action/reset、obs_delta_indices 双重语义、language 单 str、token 双重校验、N 端口 8765 起、§6 延迟与动作统计可能公示）。
-- **数据集复核（含一处对 U62 的修正）**：HF 官方集合仍为 **32 任务**、全部 lastModified 2026-10-14、非 gated；逐任务 episode 首次量化：**合计 33,276 episodes，最少 PaperCupStacking 969、最多 ColorArrangement 1533；fps 30；4 相机 640×480 AV1**（head_stereo_left/right + wrist_left/right）。**修正 U62 表**：权威 32 清单含 **OrganizeBookshelf**——U62 表只列 31 项、把收纳/装箱族记作 10；实为 **收纳/装箱族 11、总数 32**（见产物区 §1 修正表）。org 全量 478、G1_Dex1 149 不变，G1_Dex1 最新修改日仍停在 2026-11-20。**新疑点**：数据集相机名 `observation.images.head_stereo_left/right + wrist_left/right` 与接口 README 的 `cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist` 不一致——新增待核项 **E0-⑪**（映射/分辨率/帧率对齐）。
-- **学术面**：arXiv「UniBot」仍无相关论文（S38 延续）。**本轮两条文献线丰收（S54–S60）**：语音合成/动作合成同构线——ActionCodec（2602.15397，动作 tokenizer 设计原则：时间重叠最大化/词表冗余最小化/多模态对齐）、TOAST（2610.00899，随机动作 tokenization 提升少数据学习）、BiCAT（2611.23499，双臂协调动作 tokenization，40.5ms/chunk）、FAST（2501.09747，DCT 动作 tokenization 匹配扩散 VLA）、CosyVoice 2（2412.10117，chunk-aware 因果流匹配统一流式/非流式、FSQ、内容/音色解耦）、VALL-E 2（2406.05370，重复感知采样+分组码建模解决长序列重复/无限循环）；伦理与合规/治理线——Runtime Governance（2604.07833，策略约束执行：allow/modify/deny/escalate + 回滚 + 人工覆盖）、Agentic Harnesses（2608.09857，LLM 验证层门控动作许可）、SafeManip（2605.12386，LTLf 时序安全规格+ManipVerse 本体+per-trigger 指标）、Safe Embodied AI 跨层综述（2606.05660）、FEARL（2606.23754，离线认证安全区使 shield 只在未认证区介入）、SARA shield（2412.10180）、人形功能安全 fail-passive gap（2608.02809，G1 EDU on-board compute 非安全认证硬件）、PaCo-VLA（2606.00515，无源性 shield 的柔顺前验——注意与规范合规是两义）。
+本轮三个灵感词给出的修正路径：
 
-## 直觉驱动（两个灵感词的转化路径；从 U62 学到的：先核证据，再动清单，只深化不推倒）
+1. **多模态大模型 → 语义接地的接触推理与不确定性量化**：引入视觉-语言-触觉多模态大模型（VLM）作为**语义接触推理器**——它不直接输出接触模式点估计，而是输出**带置信度的语义假设集** $\mathcal{H}^{sem}_t$（如「湿滑草地可能滑移」「岩石台阶确定支撑」「未知泥土分布模糊」），并给出**校准后的不确定性区间**。关键转向：把 VLM 当作**证据提供者**而非决策者，其输出进入保形校准管道作为**先验权重**或**锚定标签源**，并要求 VLM 自身通过**分布内一致性检验**（如视觉-触觉跨模态一致性）获得「可信证据」资格。这把「校准集陈旧」的问题转化为「VLM 语义先验能否在分布外给出保守覆盖」。
 
-U62 的 I561–I588 与定义 196–220 经本轮核查无推翻理由，全部保留（唯一修正：I584 权威 32 任务表补 OrganizeBookshelf，收纳族 11、总数 32）。两个灵感词做**同构转化**：
+2. **共享控制 → 有效性层的人机共治与权威仲裁**：把「有效性层静默失效」的兜底从「自动降级」升级为**人机共治的权威仲裁回路**。当覆盖率告警、OOD 超阈、$\zeta_{data}$ 超限、VLM 跨模态一致性失败时，触发**共享控制请求**：把「此刻接触不确定性集合 $\widehat M_t$、VLM 语义假设 $\mathcal{H}^{sem}_t$、保形 p 值分布、探针预算余量」打包为**人类可理解的决策简报**，由人类操作员（或高级别自主仲裁器）在**受时限的仲裁窗口**内给出三类裁决之一：(a) 接受风险继续、 (b) 注入锚定标签/修正漂移权重、 (c) 强制保守模式/降级。共享控制协议显式建模**权威分配**（自主 vs 人工）、**意图推断**（人类意图 vs 自主意图）、**干预延迟界**，并把仲裁结果作为**不可篡改的证据链节点**写入 CertV14。
 
-1. **伦理与合规 → 规范即代码的双层治理（I589 运行时 + I591 数据侧）**：伦理与合规的本质抽象是「行为必须满足可明确陈述的规范，且合规性可被验证、追溯、强制与回滚」——它不是又一层统计异常检测器，而是把**规范规格**变成一等公民（规范→可执行测试/时序监控→干预/审计→数据侧回流）。UniBot 语境有三条硬事实：①**外部规则面收窄且未知项多**——官网匿名通道被 WAF 拦死（S1）、飞书竞赛规则未人工核读（E0-⑦）、reset 时限未知（R623）、接口协议细节多（obs_delta_indices 双重语义、token 双重校验、端口 8765+、§6 延迟与动作统计可能公示）；任何一条 hard rule 违例都可能直接失分/失效，而现有护盾（I575 动作安全尾、I578 干扰护盾、I585 哨兵）都是统计/物理异常驱动，**没有「规范规格」这一层**；②**安全≠成功**：SafeManip（S58）证明任务成功的轨迹仍含时序安全违例（污染、过早早释放、错误顺序），只用任务成功率评估会漏掉；③**数据侧缺合规台账**：32 挑战集+117 非挑战集虽 Apache-2.0 非 gated，但没有来源/许可/安全行为审计，直接行为克隆可能把违规捷径学进策略。转化两层：**I589 NormGovernor**（离线规范编译器：hard protocol 契约测试 + LTLf 时序安全规格 + soft 伦理规范 → 运行时 Policy Guard allow/modify/deny/escalate + 审计日志 + 认证安全区旁路）与 **I591 SafeDataCuration**（33,276 episodes 按同一时序规范审计→违规片段降权/剔除→来源许可台账）。与既有模块的边界：I578 管外部干扰、I585 管分布漂移、I575 管动作边界；I589 管**规范是否被满足且可证明/可审计**；I591 管**训练数据是否含规范违例**。
-2. **语音合成 → 韵律化流式动作合成（I590）**：语音合成的本质抽象是「把离散符号意图变成满足时序/韵律约束的连续信号，同时让可控性（语速/风格）与流式低延迟可定价」；VLA 的 chunk 生成正是同一问题类别：文本/技能 token=内容，速度/平滑/接触风格/时长=韵律，动作 chunk 序列=合成波形，接口 chunk 边界=流式合成分块。现代 TTS 的三项关键设计恰好对准我方三个痛点：①**内容与声学解耦**（semantic tokens + flow matching 声码器；FAST/ActionCodec/TOAST 已给动作 tokenizer 的同构证据）→ 把「做什么技能/阶段」与「多快/多柔/多长」解耦；②**chunk-aware 因果流匹配**（CosyVoice 2：同一权重同时覆盖流式与离线、边界缓存重叠、首包低延迟）→ 对准固定 chunk 开环在块边界抖动、训练/推理 chunk 长度不可控；③**重复感知采样 + 分组码建模**（VALL-E 2：抑制自回归重复/无限循环、压缩长序列）→ 对准 31% 长时程重复子任务（PackBag/ColorArrangement/SpellRobot）的重复动作/进度停滞。再加上 TTS 用 ASR 往返（WER）评估可懂度的做法 → 我方 **ActionASR 往返一致性校验**（动作 chunk → 反 tokenizer/阶段归因 → 与预期 (σ,u) 比对），作为推理侧轻量校验与 E18 指标。转化：I590 以「语义 token + 韵律向量（时长/速度/平滑/接触风格/chunk 长）+ chunk-aware 流式流匹配解码」为训练侧方案，先上零重训的时长/韵律推理旋钮，完整 codec/flow 头走 SCOPE 重训窗口并受 E18 闸门约束。
+3. **排行榜 → 有效性鲁棒性基准与证书防古德哈特**：把「证书层级晋升」从内部指标解耦，引入**外部有效性鲁棒性排行榜**——不以任务完成率/速度排名，而是以**有效性层在分布外地形/接触下的覆盖保持率、OOD 检出延迟、校准事务成功率、共享控制触发频次与裁决质量**为核心指标。排行榜规则包含**防古德哈特机制**：(i) 测试分布隐藏、定期轮换、含对抗地形；(ii) 指标为**多目标帕累托前沿**而非单标量；(iii) 证书层级晋升要求**在排行榜上通过「有效性压力测」**，而非仅满足内部阈值。这把「内部自证」变成「外部可复现的有效性竞争」，倒逼 VLM 语义先验、保形校准、探针策略、共享控制协议的联合鲁棒化。
 
-本轮**不推倒重来**：I561–I588 与定义 196–220 全部保留；I584 修正权威 32 表（补 OrganizeBookshelf）；I570/I572/I574/I587/I588 增接新消费口；新增 I589/I590/I591、E18/E19、定义 221–223、R627–R629、S54–S60、E0-⑪。
+三者合力封堵 U57 的最大风险（有效性层静默失效），并新增三条更深的失败面：
 
-## 问题归纳（22–23 承 U62 有效，本轮新增 24–26）
+- **语义先验分布外失效** → VLM 跨模态一致性检验 + 保形先验融合 + 保守覆盖要求，VLM 不再是「黑箱预言家」而是「可校准证据源」；
+- **共享控制权威模糊/延迟** → 显式权威分配协议 + 仲裁窗口硬界 + 意图推断一致性检验 + 证据链不可篡改，人机交接不再是灰色地带；
+- **排行榜古德哈特/过拟合** → 隐藏测试分布 + 多目标帕累托 + 有效性压力测门控，证书不再可被「刷分」。
 
-24. **规范规格层缺失**：所有护盾都是统计/物理异常驱动，没有「规则→可执行测试→时序监控→审计」的规范层；WAF 封锁+飞书规则未核读+协议细节多，使 hard rule 违例成为「归零级」尾部风险，且无法向自己和评审证明合规。
-25. **训练数据的伦理/合规风险从未审计**：32 挑战集 33,276 episodes 的来源/许可/安全行为未逐段核对；SafeManip 证明成功轨迹仍可能违例——直接模仿会把违规捷径学进策略，且评测可能按安全违规扣分/判负。
-26. **动作生成缺少韵律/时长可控性与流式边界一致性**：固定 chunk 长度与固定节奏无法按技能/阶段调节；长时程重复子任务存在重复/循环风险；现有栈只有事后 rewind（I583）与统计哨兵（I585），没有把「内容/韵律/时长」解耦的生成侧方案。
+飞轮闭环再进化：前沿图指缺口 → 便宜侦察去跌 → 每跌必起 → 两段尸检 → 三场上图 → 流式场景图更新 → 在线迁移上界刷新 → 声明链完整性校验 → 热力学预算分配 → 创新点注册与新颖度重估 → 证据账本更新与权威阶梯晋升/降级 → 组合兼容图联合认证 → 残差张量构建 → 干扰-故障分离与可辨识性检验 → 开放集故障/干扰检测 → 故障目标账本 → 鲁棒屏蔽式恢复 → 验证-提交-回滚事务 → SBOM/provenance 采集 → 依赖共因图与 $M_{eff}^{tot}$ → 生态公告监控与级联撤销 → 干扰鲁棒协同覆盖审计 → CertV10 → 接触模式估计 → 接触感知残差分解 → 相位条件可辨识性检验 → 故障/干扰/冲击三分类 → 混合可生存核与落脚决策 → 闭环协同可生存性（内力可行） → 相位同步屏障 → 相位多样互验 → 运动共模图与 $M_{eff}^{tot}$ → CertV12 混合协同证书 → 接触特征/加权保形集 → 集值安全传播 → 探针库与信息价值 → 预测式混合 MPC → 生存管与递归可行性 → 探针-任务联合调度 → 覆盖率追踪与分布偏移告警 → 校准事务与新鲜度门控 → 数据共因与相关覆盖失效 → 递归信任链 → CertV13 数据-预测证书 → **VLM 语义接触推理与校准先验** → **VLM 跨模态一致性检验与保守覆盖** → **共享控制仲裁协议（权威/意图/延迟）** → **人机决策简报与证据链节点** → **有效性鲁棒性排行榜（隐藏分布/多目标/压力测）** → **CertV14 语义-共治-基准证书** → HRC 授权与归因结算 → 回到缺口。本质递进：U47 活体地图；U48 金融层；U49 三层验证；U50 共享场景图迁移界；U51 流式声明证书；U52 容错安全契约中间件；U53 检测-克隆协同恢复；U54 干扰与开源供应链共因显式化；U55 去中心化联邦持续认证；U56 双足混合可生存与闭环协同；U57 分布有效·探针自审·预测生存；**U58 把「有效性层静默失效」的兜底从自动降级推进到「语义接地的 VLM 证据源 + 人机共治仲裁回路 + 外部有效性鲁棒性排行榜」——从「分布有效、探针自审、预测生存」走向「语义接地、共治兜底、基准防古德哈特的有效性鲁棒运行时」**。
 
-## 解法构想（一行版；完整清单见产物区 §3）
+**问题归纳**（继承 U57 定义 199–210，U56 187–198，U55 171–186，U54 159–171，U53 148–158，U52 137–147 等）：
 
-I561–I588 全保留（I584 修正 OrganizeBookshelf）· **I589 NormGovernor（新：规范编译器→离线合同测试+时序监控→运行时 allow/modify/deny/escalate→审计；认证安全区旁路）** · **I590 ProsodyVLA（新：语义/韵律解耦→时长预测+chunk-aware 流式流匹配→ActionASR 往返校验+重复感知解码，先推理旋钮后重训）** · **I591 SafeDataCuration（新：33,276 episodes 时序安全审计→违规降权→来源/许可/同意台账）**
+1. **保形校准依赖可交换性，地形-接触非平稳使校准集整体陈旧**：U57 的漂移加权、覆盖率滑窗、探针刷新只能缓解，无法在分布剧变时给出保守覆盖保证。
+2. **VLM 语义推理缺席**：纯数据驱动的接触估计器缺乏语义泛化（如「从未见过的湿苔藓」），且 VLM 若直接决策会引入幻觉、分布外自信、黑箱不可审计。
+3. **有效性层失效时无结构化人机兜底**：U57 只有自动降级（A3/A4 冻结、保守模式），缺乏「人类注入锚定标签/修正漂移权重/授权风险」的显式仲裁回路，权威分配模糊、干预延迟无界、意图推断缺失。
+4. **证书晋升激励与有效性鲁棒性错位**：内部阈值可被「调参通过」，缺乏外部可复现、隐藏分布、多目标的有效性压力测；古德哈特定律导致「刷证书」而非「真鲁棒」。
+5. **VLM 与保形管道的融合界面未定义**：VLM 输出如何进入加权保形集？语义假设如何转化为先验权重/锚定标签？跨模态一致性如何量化？VLM 自身如何被认证？
+6. **共享控制引入新共模**：人类操作员疲劳、认知偏差、延迟抖动；多机共享同一人类/同一仲裁器成为新的共模节点；仲裁证据链可被篡改。
+7. **排行榜测试分布泄露/过拟合**：若测试地形/接触分布被逆向工程，排行榜失去压力测效力；单指标排名诱导针对性过拟合。
 
-## 修剪清单（显式冻结/合并映射）
+**解法构想**:
 
-- **保留**：I561–I588 全部；定义 196–220；E0–E17；§9 路线图框架。
-- **修正**：I584 权威 32 任务表——补 **OrganizeBookshelf**（收纳/装箱族 11、总计 32）；相应簇先验与剧本默认值同步重算（不推翻 I584 结构）。
-- **升级**：①I588 失败归因新增「规范违例」归因维度（消费 I589 审计日志）；②I570 进度验证门新增 ActionASR 往返一致性证据；③I572 预算规划消费 I590 时长预测（d̂）做阶段预算先验；④I587 相位档（b 层）成为 I590 韵律控制的推理侧旋钮之一；⑤I574 重标注消费 I591 违规/安全标签；⑥I578/I585 的保守模式作为 I589 Guard 的执行后端之一（不新增护盾，只做规范层外壳）。
-- **合并**：「安全类 shield」候选全部并入 I589 的 actuator 抽象（I575/I578/I585/I587 已有能力复用，不重复造）；「TTS/ASR 往返校验」并入 I590（不新开模型）；「数据许可/来源盘点」并入 I591 台账（不新开训练点）；「机械柔顺 compliance」不混入规范合规——归 I587/I587-c 既有语义。
-- **条件采用**：I589 的 hard 规则契约测试 P0 立即做；时序安全规格 P1（需 E19-a 规格覆盖评审）；I590 训练侧 codec/flow 头仅在 E18-③ 达标后进重训窗口（推理旋钮可 P0 先上）；I591 仅在 E19-b 双标注 agreement≥85% 且 p 不降 >0.5pp 后全量。
-- **冻结不变**：U47–U55 信任机器继续冻结。
-- **新增**：I589/I590/I591；E18/E19；定义 221–223；R627–R629；S54–S60；E0-⑪（相机命名映射）。
+- **I581 VLMContactSemanticReasoning VLM 语义接触推理**：多模态大模型（视觉-语言-触觉）输出语义假设集 $\mathcal{H}^{sem}_t$ 与校准不确定性区间；跨模态一致性检验（视觉-触觉、语言-动作）作为「可信证据」门控；融入保形校准作为先验权重 $w^{vlm}_i$ 与锚定标签源。
+- **I582 VLMCrossModalConsistency VLM 跨模态一致性检验**：定义一致性分数 $C^{cross}_t\in[0,1]$；仅当 $C^{cross}_t\ge\tau_{cross}$ 时 VLM 证据进入校准管道；否则 VLM 降级为「仅提示」不计入覆盖保证。
+- **I583 SharedControlArbitration 共享控制仲裁协议**：权威分配 $\alpha^{auth}\in[0,1]$（自主/人工）；仲裁窗口 $T_{arb}$ 硬界；意图推断一致性 $\mathcal{I}^{intent}$；三类裁决 $\{accept, inject, force\}$；仲裁结果写入不可篡改证据链 $\mathcal{E}^{arb}$。
+- **I584 HumanInTheLoopCalibration 人机联合校准**：人类在仲裁窗口内可注入锚定标签、修正漂移权重、授权风险预算；注入操作带溯源签名，计入 $\rho_{anc}$ 与 $\zeta_{data}$ 重算。
+- **I585 ValidityRobustnessLeaderboard 有效性鲁棒性排行榜**：隐藏测试分布 $\mathcal{P}^{test}_{hidden}$（含对抗地形/接触）；多目标指标 $\{覆盖保持率, OOD检出延迟, 校准事务成功率, 共享控制触发频次与裁决质量\}$；帕累托前沿排名；CertV14 晋升门控 = 排行榜压力测通过。
+- **I586 AntiGoodhartMechanism 防古德哈特机制**：测试分布定期轮换 + 对抗生成 + 指标多目标化 + 证书晋升强制关联排行榜压力测通过 + 审计日志公开可复现。
+- **I587 CertV14 语义-共治-基准证书**：CertV13 $\wedge$ VLM语义证据有效 $\wedge$ 共享控制仲裁合规 $\wedge$ 排行榜压力测通过 $\wedge$ 防古德哈特合规。
 
-## 最值得押注（一句话）
+**形式化定义**（U58 定义 211–222，继承 U57 199–210、U56 187–198、U55 171–186、U54 159–171、U53 148–158、U52 137–147、U51 126–132、U50 120–125、U49–U47 同前）
 
-**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量、I584 文法 KG 管基建复用、I587 精度微操作管 25% 精度面），本轮增量押注 I589「规范→测试编译器 + 审计」**——它是三个新点中唯一**零重训、1–2 天可落地、直接封堵归零级尾部风险**（WAF 封锁+飞书规则未读+协议细节多）的点：hard 规则契约测试让提交符合度可验证，运行时 Guard 复用既有护盾零新增延迟风险，审计日志反哺 I588、规范规格反哺 I591；I590 作为训练侧韵律/流式主线在 E18 验证后择优入链，I591 作为数据侧合规底盘在 E19 审计后生效。
+**定义 211（VLM 语义接触推理与先验融合）**：令 VLM 为视觉-语言-触觉多模态大模型 $f_{VLM}:\mathcal Z_{vis}\times\mathcal Z_{lang}\times\mathcal Z_{tac}\to\Delta(\mathcal M)\times\mathcal U$，输出模式后验分布 $\hat p^{vlm}_m(z_t)$ 与不确定性区间 $\mathcal U_t=[l_t,u_t]$（如熵区间、置信度区间）。语义假设集 $\mathcal{H}^{sem}_t=\{m:\ \hat p^{vlm}_m(z_t)>\tau_{sem}\}$。VLM 证据进入加权保形校准管道作为**先验权重**：
+$$w_i(z_t)\leftarrow w_i(z_t)\cdot\big(1+\lambda_{vlm}\cdot\mathbf 1[m_i\in\mathcal{H}^{sem}_t]\big),$$
+并作为**锚定标签源**：若 VLM 跨模态一致性通过（定义 212），其高置信预测 $\arg\max_m\hat p^{vlm}_m$ 可作为弱锚定标签写入 $\mathcal D_{cal}$，标记来源 $s=vlm\_anchor$，权重 $\omega_{vlm}$。
+
+**定义 212（VLM 跨模态一致性检验与保守覆盖）**：定义视觉-触觉一致性 $C^{vt}_t=1-\mathrm{dist}\big(\phi_{vis}(z_t^{vis}),\ \phi_{tac}(z_t^{tac})\big)$，语言-动作一致性 $C^{la}_t=1-\mathrm{dist}\big(\phi_{lang}(z_t^{lang}),\ \phi_{act}(a_t)\big)$。综合一致性分数
+$$C^{cross}_t=\min(C^{vt}_t,\ C^{la}_t).$$
+VLM 证据准入规则：
+$$\text{VLM 证据进入校准管道} \iff C^{cross}_t\ge\tau_{cross}\ \wedge\ \mathcal{U}_t\subseteq\mathcal{U}_{adm}.$$
+**保守覆盖要求**：若 $C^{cross}_t<\tau_{cross}$，则 VLM 仅作为「提示」输出，不改变保形集 $\widehat M_t$ 与覆盖保证；此时要求 $\widehat M_t$ 在无 VLM 先验下仍满足 $\Pr(m_t\in\widehat M_t)\ge1-\alpha$。
+
+**定义 213（共享控制仲裁协议）**：仲裁状态机 $\mathcal{A}=(S_{arb},\Sigma_{arb},\delta_{arb},s_0,F_{arb})$，其中
+- 状态 $S_{arb}=\{\text{自主},\ \text{请求中},\ \text{仲裁中},\ \text{执行裁决},\ \text{降级}\}$，
+- 事件 $\Sigma_{arb}=\{\text{覆盖告警},\ \text{OOD超阈},\ \zeta_{data}\text{超限},\ \text{VLM一致性失败},\ \text{人类响应},\ \text{超时}\}$，
+- 转移 $\delta_{arb}$ 含硬时间界：请求→仲裁最长 $T_{req}$，仲裁→裁决最长 $T_{arb}$，超时强制进入「降级」。
+权威分配参数 $\alpha^{auth}\in[0,1]$：$\alpha^{auth}=1$ 纯自主，$\alpha^{auth}=0$ 纯人工，中间值为混合仲裁（如 $\alpha^{auth}=0.7$ 表示自主提案、人类否决）。意图推断一致性
+$$\mathcal{I}^{intent}=\mathrm{sim}\big(\text{人类意图编码},\ \text{自主意图编码}\big)\in[0,1],$$
+要求 $\mathcal{I}^{intent}\ge\tau_{intent}$ 才允许混合仲裁，否则回退纯自主或纯人工。三类裁决：
+$$\text{Cut}\in\{\text{accept}(继续),\ \text{inject}(注入锚定/修正权重),\ \text{force}(强制保守模式/降级)\}.$$
+仲裁记录 $\mathcal{R}^{arb}=(\text{触发原因},\ \text{决策简报},\ \text{人类响应},\ \text{裁决},\ \text{时间戳},\ \text{签名})$ 写入不可篡改证据链 $\mathcal{E}^{arb}$（Merkle 树 + 定期锚定区块链/可信时间戳）。
+
+**定义 214（人机联合校准与漂移权重修正）**：在仲裁裁决为 $\text{inject}$ 时，人类可执行：
+- **锚定标签注入**：$(z_t, m^{human})$ 写入 $\mathcal D_{cal}$，来源 $s=human\_anchor$，权重 $\omega_{human}=1$；
+- **漂移权重修正**：指定新的似然比加权函数 $w^{new}_i(z)$ 或核带宽 $h^{new}$；
+- **风险预算授权**：临时增大 $B_{risk}$ 或 $B_{th}$，带签名与过期时间。
+修正后立即触发**校准事务**（定义 202）：候选集 → 留出覆盖验证 → 提交/回滚。人类注入操作计入 $\rho_{anc}$ 与 $\zeta_{data}$ 重算：
+$$\rho_{anc}\leftarrow\frac{\sum_{s\in\{anchor,human\_anchor,vlm\_anchor\}}\omega_s}{\sum_{all}\omega_s},\qquad
+\zeta_{data}\leftarrow\Pr(v_{data}\text{ 陈旧})\cdot\rho^{data}_{shared}\text{ 重算}.$$
+
+**定义 215（有效性鲁棒性排行榜与压力测）**：排行榜定义为三元组 $\mathcal{L}=(\mathcal{P}^{test}_{hidden},\ \mathcal{M},\ \mathcal{R})$，其中
+- 隐藏测试分布 $\mathcal{P}^{test}_{hidden}$：地形类别、摩擦分布、接触日程分布、扰动谱，**不公开**，定期轮换（周）、对抗生成（红队）；
+- 多目标指标集 $\mathcal{M}=\{M_1,M_2,M_3,M_4\}$：
+  - $M_1$：覆盖保持率 $\hat c^{OOD}_W=\frac{1}{|W|}\sum_{t\in W}\mathbf 1[m_t\in\widehat M_t]$ 在 $\mathcal{P}^{test}_{hidden}$ 下；
+  - $M_2$：OOD 检出延迟 $\tau^{detect}_{OOD}$（从分布偏移发生到告警触发的拍数）；
+  - $M_3$：校准事务成功率 $\mathrm{SR}_{calib}$（留出验证通过 / 总尝试）；
+  - $M_4$：共享控制触发频次 $f^{arb}$ 与裁决质量 $Q^{cut}$（事后尸检评分）；
+- 排名规则 $\mathcal{R}$：帕累托前沿 $\mathcal{P}^*=\{x:\ \nexists y\ \text{s.t.}\ y\succ x\}$；证书晋升要求 **在 $\mathcal{P}^*$ 上且 $M_1\ge\theta_{cov}^{lead},\ M_2\le\theta_{\tau}^{lead},\ M_3\ge\theta_{SR}^{lead},\ M_4$ 符合人机协作规范**。
+
+**定义 216（防古德哈特机制）**：
+- **测试分布轮换**：$\mathcal{P}^{test}_{hidden}\leftarrow\mathcal{P}^{test}_{hidden}\cup\mathcal{P}^{adv}_{redteam}$，轮换周期 $T_{rot}$；
+- **对抗生成**：红队使用当前冠军系统的梯度/策略生成最难地形/接触序列 $\xi^{adv}=\arg\min_{\xi}\ M_1(\xi)$；
+- **指标多目标化**：禁止标量化加权排名，仅发布帕累托前沿与各维度分位数；
+- **晋升强制关联**：$\text{CertV14 level}\ge L \implies \text{在最近 }K\text{ 期排行榜中通过压力测}$；
+- **审计日志公开**：所有参赛系统的 $\widehat M_t$ 轨迹、OOD 分数、探针日志、仲裁记录、校准事务日志 **脱敏后公开**，接受第三方复现。
+
+**定义 217（语义-共治-基准证书 CertV14）**：
+$$\mathrm{CertV14}=\mathrm{CertV13}\wedge\mathrm{VLMSemanticOK}\wedge\text{SharedControlOK}\wedge\text{LeaderboardOK}\wedge\text{AntiGoodhartOK},$$
+其中
+$$\mathrm{VLMSemanticOK}:=C^{cross}_t\ge\tau_{cross}\ \Rightarrow\ \big(\mathcal{H}^{sem}_t\text{ 融入校准} \wedge \text{保守覆盖不退化}\big)\ \wedge\ \big(C^{cross}_t<\tau_{cross}\ \Rightarrow\ \text{VLM 仅提示、不计入覆盖}\big),$$
+$$\text{SharedControlOK}:=\forall\text{仲裁事件}:\ T_{req}\le\bar T_{req}\wedge T_{arb}\le\bar T_{arb}\wedge\mathcal{I}^{intent}\ge\tau_{intent}\wedge\mathcal{R}^{arb}\in\mathcal{E}^{arb},$$
+$$\text{LeaderboardOK}:=\text{当前版本在排行榜隐藏测试分布上通过压力测（}M_1\ge\theta_{cov}^{lead}\wedge M_2\le\theta_{\tau}^{lead}\wedge M_3\ge\theta_{SR}^{lead}\text{)},$$
+$$\text{AntiGoodhartOK}:=\text{测试分布轮换合规}\wedge\text{对抗生成记录完整}\wedge\text{审计日志公开可复现}.$$
+证书附带 vlm_manifest $=(C^{cross}_t,\mathcal{H}^{sem}_t,\mathcal{U}_t)$、arb_manifest $=(\mathcal{R}^{arb},\alpha^{auth},\mathcal{I}^{intent})$、leaderboard_manifest $=(\text{榜单版本},\text{帕累托坐标},\text{压力测通过证据})$。
+
+**定义 218（VLM-共治-基准联合失效界）**：设 $E_{vlm}$ 为 VLM 语义先验分布外失效导致覆盖崩塌，$E_{arb}$ 为共享控制仲裁失效（超时/意图不一致/篡改），$E_{lead}$ 为排行榜压力测失效（古德哈特/过拟合）。则
+$$\Pr(E_{vlm}\cup E_{arb}\cup E_{lead})\le\Pr(E_{vlm})+\Pr(E_{arb})+\Pr(E_{lead}).$$
+若 VLM、仲裁器、排行榜红队共享同一底层模型/数据/团队，则存在共因 $v_{sem}$ 使
+$$\Pr(E_{vlm}\cap E_{arb}\cap E_{lead})\ge\Pr(v_{sem}\text{ 失效})\cdot\prod(1-\varepsilon_i)>0.$$
+定义语义-共治-基准共因项
+$$\zeta_{sem}=\Pr(v_{sem}\text{ 失效})\cdot\rho^{sem}_{shared},$$
+CertV14 要求 $\zeta_{sem}\le\zeta_{max}^{sem}$，否则禁止 A3/A4 并强制 VLM/仲裁器/红队异构化。
+
+**定义 219（VLM 自身认证与 SBOM 扩展）**：VLM 作为安全相关组件纳入 SBOM，要求：
+- 模型卡片含训练分布、评测基准、已知失效模式；
+- 推理时一致性检验（定义 212）作为**运行时认证**；
+- 版本变更触发**完整回归压力测**（排行榜隐藏分布）；
+- 依赖共因图（定义 194 扩展）含 VLM 节点，$\beta^{vlm}_{jk}$ 计入 $\beta^{tot}$。
+
+**定义 220（共享控制共模图扩展）**：运动共模图 $G_{loco}$ 扩展为**共治共模图** $G_{gov}=(V_{loco}\cup V_{arb}, E)$，新增节点 $V_{arb}=\{\text{人类操作员池},\ \text{仲裁器实例},\ \text{意图推断模块},\ \text{证据链存储}\}$。耦合
+$$\beta^{gov}_{jk}=1-\prod_{x\in\{phys,dep,org,loco,arb\}}(1-\beta^x_{jk}),\qquad
+M_{eff}^{tot}=\frac{M^2}{M+\sum_{j\ne k}(\beta^{gov}_{jk})^2}.$$
+共享同一人类操作员/仲裁器的两机器人，$\beta^{arb}\approx1$，$M_{eff}^{tot}$ 大幅下降，A3/A4 自动冻结。
+
+**定义 221（排行榜驱动的证书热力学预算）**：热力学预算（U51）扩展：排行榜压力测通过获得**预算奖励** $\Delta B_{th}^{lead}$，失败扣除 $\Delta B_{th}^{fail}$；证书层级晋升消耗预算，降级释放预算。这把「有效性鲁棒性」纳入系统生存的热力学核算。
+
+**定义 222（递归信任链扩展）**：
+$$\mathrm{Trust}_{tot}=\min(\mathrm{Trust}_{CertV13},\ \text{VLM推理有效性},\ \text{仲裁协议合规性},\ \text{排行榜压力测有效性},\ \text{防古德哈特合规性}).$$
+逐环校验，任何一环缺失即整链降级。
+
+**复杂度分析**：VLM 推理（批量/蒸馏）<10ms/拍（异步，不阻塞控制环）；跨模态一致性 <1ms；共享控制仲裁（事件驱动）<50ms 人类响应窗；排行榜压力测（离线/周度）不占在线预算；证书聚合 <1ms。在线热成本较 U57 增加约 3–5%（VLM 蒸馏推理 + 一致性检查），人类仲裁延迟计入 $T_{arb}$ 而非控制拍。
+
+**风险**: VLM 幻觉在分布外表现为高置信错误语义；跨模态一致性阈值 $\tau_{cross}$ 整定敏感；人类操作员疲劳/认知偏差导致仲裁质量下降；仲裁延迟 $T_{arb}$ 在高速步态下可能超时强制降级；排行榜测试分布被逆向工程/泄露；红队对抗生成可能过拟合当前冠军；VLM/仲裁器/红队异构化成本高；证据链存储/同步开销；$\zeta_{sem}$ 估计主观。
+
+**最大风险**: **语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根**——VLM 语义先验、共享控制仲裁器、排行榜红队若共享同一底层模型家族/训练数据/开发团队，则「VLM 分布外幻觉」「仲裁器意图推断失效」「红队对抗生成盲区」会**同步发生**，CertV14 的三重门控在最需要时**集体失语**，系统退化为「自证循环」且无外部可复现证据。缓解只能压缩：强制 VLM/仲裁器/红队**异构化**（不同架构/数据/团队）、$\zeta_{sem}$ 硬门控、证据链公开可复现、保留 U57 递归信任链最弱环（标签质量/覆盖有效性/MPC求解器/探针预算）作为**不可绕过的最后防线**——但「异构化」本身在资源受限时难以彻底落地，这是下一轮（U59）必须直面的「异构信任根的可持续性」问题。
 <!-- IDEA:END -->
 
+
 <!-- ARTIFACT:START -->
-## 63. 规范治理 · 韵律化流式动作合成 · 合规数据治理 · SCOPE + LGR/TIR + PAS/SSF/UAP/FLA（UniBot-V1 竞赛特化 · 承接 U62）
+## 58. 语义接地·共治兜底·基准防古德哈特的有效性鲁棒运行时 · Semantic-Grounded Shared-Governance Benchmark-Hardened Validity Runtime (SG²B-HVR) · UniBiped-X · CertV14 语义-共治-基准证书 · VLMContactSemantic VLM 语义接触推理 · VLMCrossModalConsistency 跨模态一致性检验 · SharedControlArbitration 共享控制仲裁协议 · HumanInTheLoopCalibration 人机联合校准 · ValidityRobustnessLeaderboard 有效性鲁棒性排行榜 · AntiGoodhartMechanism 防古德哈特机制
 
-### 0. 检索核查更新（本轮检索日期：2026-12-18；U57–U62 的 S1–S53 仍有效，此处只列复核与新增）
+**动机**: U57 把「估计器可信」从公理降为可度量、可主动维护、可预测规划的量，但留下了一个无法内部闭合的硬核：保形覆盖与 OOD 分数的保证都依赖「校准集与部署分布可交换（或漂移权重正确）」，而地形-接触非平稳恰恰使校准集整体陈旧、漂移权重可被同源或对抗数据污染；届时覆盖保证静默失效，CertV13 的数据层成为新的共模信任根（「OOD 检测器自己会 OOD」）。本轮三个灵感词逐条击穿：
 
-| # | 来源 | 链接 | 核实结果 |
-|---|---|---|---|
-| S1-复核 | 排行榜/Runs/主页直抓 | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html ；https://unibot.unitree.com/ | 三页均返回 **Tencent Cloud EdgeOne 拦截页**（「请求已被站点的安全策略拦截」，含 EdgeOne 标识），无任何榜单数据——连续七轮无法静态复核（WAF 封锁）。**维持 U59 快照 8 行**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2/33.8；s_f≈13.2–13.4），人工登录复核优先级升到 P0 首日 |
-| S5-复核 | GitHub atom 通道 | https://github.com/unitreerobotics/unibot_submission/commits/main.atom | 仍仅 **2 commits**，最新 **2026-08-21T13:13:37Z「version 2, support observation-based frame-skipping stacking…」**，无新提交；README 语义与 U58–U62 一致（metadata/get_action/reset、obs_delta_indices 双重语义、language 单 str、token 双重校验、N 端口 8765 起、§6 延迟与动作统计可能公示） |
-| S6-复核 | HF 官方集合明细 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8 | 32 任务不变、全部 lastModified 2026-10-14、非 gated、集合 lastUpdated 2026-09-11；**首次逐任务量化**：969（PaperCupStacking）–1533（ColorArrangement），**合计 33,276 episodes**；fps 30；4×640×480 AV1。**修正 U62**：32 项含 **OrganizeBookshelf**（U62 表漏列，记成 31 项/收纳族 10）；实为收纳/装箱族 11、总计 32。相机键 = observation.images.head_stereo_left/right + wrist_left/right |
-| S46-复核 | org 数据资产全量 | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 | org 478、G1_Dex1 149 不变；G1_Dex1 最新 lastModified 仍 2026-11-20（11-12~11-20 批次）；挑战 32 数据集零更新——数据资产线冻结、官方未发新挑战任务 |
-| S54-新 | 动作 tokenization 四锚 | https://arxiv.org/abs/2602.15397 （ActionCodec）；https://arxiv.org/abs/2610.00899 （TOAST）；https://arxiv.org/abs/2611.23499 （BiCAT）；https://arxiv.org/abs/2501.09747 （FAST） | ActionCodec：从 VLA 优化视角给动作 tokenizer 设计原则（时间 token 重叠最大化/词表冗余最小化/多模态对齐/低 token 耦合），LIBERO 免预训练 95.5%、架构增强 97.4%；TOAST：对同一量化动作序列随机采样多种 tokenization，少数据（1/16）LIBERO +6.8pp、真机四任务均值 +15.8pp；BiCAT：双臂共享运动表示+伙伴条件化 token 流，十条 RoboTwin 2.0 任务平均 +17.6pp、40.5ms/chunk；FAST：DCT 频域动作 tokenization+FAST+ 通用 tokenizer，匹配扩散 VLA、训练快 5×——**I590 的动作 tokenizer/解码器证据链** |
-| S55-新 | CosyVoice 2（流式 TTS 系统答案） | https://arxiv.org/abs/2412.10117 | FSQ 提高码本利用率；预训练 LLM 主干（语义建模与音色建模解耦）；**chunk-aware 因果流匹配**用四种 mask 让同一权重覆盖流式/非流式，首包延迟 ~150ms、流式近乎无损；支持情感/语速/口音细粒度韵律控制——**I590 的流式/韵律/解耦三设计直接锚** |
-| S56-新 | VALL-E 2（长序列重复与分组码） | https://arxiv.org/abs/2406.05370 | **Repetition-Aware Sampling** 按解码历史重复度自适应随机/核采样，稳定解码并避开无限循环；**Grouped Code Modeling** 将 codec 码分组预测，缩短序列、加速推理并缓解长上下文退化——**I590 重复子任务与长时程解码的直接锚** |
-| S57-新 | 运行时治理两锚 | https://arxiv.org/abs/2604.07833 （Runtime Governance）；https://arxiv.org/abs/2608.09857 （Agentic Harnesses） | Runtime Governance：把治理从 agent 循环外置为专用运行时层——Policy Check、Capability Admission、Execution Monitor、Rollback、Human Override；Policy Guard 输出 allow/modify/deny/escalate；1000 trials 拦截 96.2% 未授权动作、漂移下不安全续行 100%→22.2%、恢复成功率 91.4% 且全策略合规；LLM-as-judge ensemble 门控 holdout 门控 85% 精度/97% 对抗拦截——**I589 运行时层结构与输出语义直接锚** |
-| S58-新 | 时序安全规格两锚 | https://arxiv.org/abs/2605.12386 （SafeManip）；https://arxiv.org/abs/2606.05660 （Safe Embodied AI 综述） | SafeManip：任务成功≠安全执行——success rollout 仍可含污染/过早早释放/错误顺序；以 LTL_f 时序属性+ManipVerse 本体跨环境复用安全规则，提出 per-trigger 规范化指标（按安全义务被触发的机会归一化）；跨 7 个机器人基座模型审计显示任务能力与时序安全存在系统性缺口；综述给出跨层 shielding/steering 分类——**I589 规格语言与 I591 时序审计的锚** |
-| S59-新 | 低扰动/认证安全两锚 | https://arxiv.org/abs/2606.23754 （FEARL）；https://arxiv.org/abs/2412.10180 （SARA shield） | FEARL：两模块「可验证安全模块 S + 策略」，离线认证大块安全区，运行时 certified 区直接旁路 shield、只在未认证区干预——零违规且 override 率低、性能扰动小；SARA：基于可达性分析的功率/力限制 shield，区分解约束接触（夹持）与自由接触——**I589「认证安全区旁路」与低 override 设计锚** |
-| S60-新 | 人形功能安全与柔顺两义 | https://arxiv.org/abs/2608.02809 （fail-passive gap）；https://arxiv.org/abs/2606.00515 （PaCo-VLA） | 人形功能安全：walking biped 的安全状态是主动控制态，违反 ISO 13849-1/EN 60204-1 的 fail-passive 假设；Unitree G1 EDU on-board compute 非安全认证硬件、fail-passive gap 位于 SDA→balancing policy 接口——**G1 平台外部治理层必要性的硬证据**；PaCo-VLA：无源性 shield 让 VLA 只提案柔顺性而不是直接电机命令——此处 compliance=机械柔顺，须与规范合规（I589）显式区分，避免同名混淆 |
+- **语义接地 vs 纯数据驱动校准**：U57 的校准管道纯数据驱动，缺乏语义泛化（从未见过的湿苔藓/岩石台阶）。引入 VLM 作为**语义证据源**，输出带置信度的语义假设集与校准不确定性区间，**跨模态一致性检验**作为「可信证据」门控，融入保形校准作为先验权重与锚定标签源。VLM 不再是黑箱预言家，而是可校准证据提供者。
+- **共治兜底 vs 自动降级**：U57 只有自动降级（A3/A4 冻结、保守模式），缺乏结构化人机兜底。引入**共享控制仲裁协议**：显式权威分配、硬时间界仲裁窗口、意图推断一致性、三类裁决、不可篡改证据链。人类在仲裁窗口内可注入锚定标签、修正漂移权重、授权风险预算，仲裁结果写入证书链。
+- **基准防古德哈特 vs 内部自证**：U57 证书晋升靠内部阈值，可被「调参通过」。引入**外部有效性鲁棒性排行榜**：隐藏测试分布、定期轮换、对抗生成、多目标帕累托指标、压力测门控证书晋升、审计日志公开可复现。把「内部自证」变成「外部可复现的有效性竞争」。
 
-**双源与待核状态**：榜单连续七轮无法静态复核（本轮 WAF 拦截，登录复核唯一通道）；飞书规则（S7）未人工核读——干扰与提交细则未知（E0-⑦）；数据集 2026-10-14 变更内容未逐任务核对（E0-⑧）；同名双版本差异未核（E0-⑨）；预训练池 117 数据集格式未核（E0-⑩）；**数据集↔接口相机命名映射未核**（新，E0-⑪：head_stereo_left/right vs cam_left_high/cam_right_high，wrist_left/right vs cam_left_wrist/cam_right_wrist）；reset 时限未知（R623/E15-⓪ 维持）。
+核心转向：**U57 把有效性层做成可度量、可主动维护、可预测规划的量；U58 把「有效性层静默失效」的兜底从自动降级推进到「语义接地的 VLM 证据源 + 人机共治仲裁回路 + 外部有效性鲁棒性排行榜」**。最大风险从 U57 的「有效性层在最需要时静默失效」推进为「**语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根**」——VLM、仲裁器、红队若共享同一底层模型/数据/团队，三重门控在最需要时集体失语。
 
-**关键核算（沿用 + 本轮口径）**：$s=100p+(1-p)s_f$；p 每抬 1pp ≈ +0.87s。本轮三类收益分开记：①**I589 合规治理**是尾部风险保险，不直接产 p——写成风险调整期望分 $\mathbb E[s]=(1-q_{viol})s_{\text{base}}+q_{viol}s_{pen}$，若把归零/失效级违例概率 q 从估不准（保守按 2–5%）压到 <0.5%，保住的期望分约 **+0.5–1.2s 量级**（按 s_base≈25–30 粗算，仅作量级，不作为 p 侧收益）；②**I590 韵律/流式动作合成**：11 个长时程重复任务 ×1–3pp（相对 I586 的增量）→ 总 p **+0.35–1.0pp**（s +0.3–0.9），外加边界抖动/延迟/循环率改善（隐性）；③**I591 合规数据治理**：条件收益（E19-b），若违规轨迹占比 5–15%，安全加权后 32 任务 ×0.5–1.5pp → 总 p **+0.5–1.0pp**（s +0.4–0.9），且与 I588 失败归因共用审计数据。三者互不争同一预算：I589 走工程/测试（人日），I590 走 SCOPE 重训窗口，I591 走离线数据管线（P0–P1）。
+**符号继承**: U57 定义 199–210（加权保形集 $\widehat M_t$、OOD 分数 $\mathrm{ODS}_t$、集值裕度 $\underline V$、窗口并集 $\mathcal T^{set}_{imp}$、探针 $\pi$、信息价值 $\mathrm{IV}$、预算 $B_{risk},B_{th}$、锚定比例 $\rho_{anc}$、新鲜度 $\phi_{cal}$、混合 MPC 决策 $\mathbf u_{k:k+H}$、生存管 $\mathbb T_t$、覆盖率 $\hat c_W$、数据共因 $\zeta_{data}$、递归信任链 $\mathrm{Trust}_{tot}$、CertV13）；U56 定义 187–198；U55 定义 171–186；U54 159–171；U53/U52/U51/U50/U49/U48/U47 同前。新增：VLM 后验 $\hat p^{vlm}_m$、不确定性区间 $\mathcal U_t$、语义假设集 $\mathcal{H}^{sem}_t$、跨模态一致性 $C^{cross}_t$、仲裁状态机 $\mathcal A$、权威分配 $\alpha^{auth}$、意图一致性 $\mathcal{I}^{intent}$、裁决 Cut、证据链 $\mathcal{E}^{arb}$、隐藏测试分布 $\mathcal{P}^{test}_{hidden}$、多目标指标 $\mathcal M$、帕累托前沿 $\mathcal{P}^*$、语义共因 $\zeta_{sem}$、CertV14。
 
-### 1. 本轮新证据分析（对 U62 判断的修正与强化）
+### 形式化定义（U58 定义 211–222，继承 U57 199–210、U56 187–198、U55 171–186、U54 159–171、U53 148–158、U52 137–147、U51 126–132、U50 120–125、U49–U47 同前）
 
-**P-规范治理的必要性（本轮最大架构增量）**：三条证据叠加——①**外部规则面不确定但违例代价是归零级**：官网被 EdgeOne WAF 封锁（S1）、飞书规则未读（E0-⑦）、reset 时限未知（R623）、延迟/动作统计可能公示（S5 复核）——这些不是「提升 p」的问题而是「是否有效/是否失格」的问题；而 U58–U62 架构里 I575/I578/I585 都是连续统计/物理异常驱动，**没有任何模块持有可陈述的规范集合**，更无法回答「哪条规则约束了哪个动作/哪次评测会被判违规」。②**运行时治理的学术-工程形态已经成熟**（S57）：Runtime Governance 的分层（Policy Check→Capability Admission→Execution Monitor→Rollback→Human Override）与输出语义（allow/modify/deny/escalate）可直接 migrated；Agentic Harnesses 的 LLM 判官 ensemble 给出「许可性检查」路线。③**安全执行≠任务成功**（S58）：SafeManip 以 LTL_f 时序属性审计 7 个基座模型，发现成功 rollout 仍系统性含时序违例，且提出 per-trigger 指标避免「高风险任务天然违规多」的归一化偏差；FEARL（S59）证明「离线认证安全区+运行时只在未认证区介入」可做到零违规且低 override/低性能扰动——这正好回应「加了 Guard 会不会拖慢/降分」的担心；人形 fail-passive gap（S60）则直接说明 G1 这类平台没法靠硬件认证兜底，必须在软件栈外置治理层。**结论：I589 填的是「规范规格+审计+低扰动执行」空白，不是再堆一个异常检测器。**
+**定义 211（VLM 语义接触推理与先验融合）**：令 VLM 为视觉-语言-触觉多模态大模型 $f_{VLM}:\mathcal Z_{vis}\times\mathcal Z_{lang}\times\mathcal Z_{tac}\to\Delta(\mathcal M)\times\mathcal U$，输出模式后验分布 $\hat p^{vlm}_m(z_t)$ 与不确定性区间 $\mathcal U_t=[l_t,u_t]$（如熵区间、置信度区间）。语义假设集 $\mathcal{H}^{sem}_t=\{m:\ \hat p^{vlm}_m(z_t)>\tau_{sem}\}$。VLM 证据进入加权保形校准管道作为**先验权重**：
+$$w_i(z_t)\leftarrow w_i(z_t)\cdot\big(1+\lambda_{vlm}\cdot\mathbf 1[m_i\in\mathcal{H}^{sem}_t]\big),$$
+并作为**锚定标签源**：若 VLM 跨模态一致性通过（定义 212），其高置信预测 $\arg\max_m\hat p^{vlm}_m$ 可作为弱锚定标签写入 $\mathcal D_{cal}$，标记来源 $s=vlm\_anchor$，权重 $\omega_{vlm}$。
 
-**P-数据侧合规缺口（I591 的直接动机）**：32 挑战集 33,276 episodes（S6 复核）全部 Apache-2.0 非 gated，但**许可合规 ≠ 行为合规**：SafeManip 证明成功示范也可能含污染/过早释放/错误时序；行为克隆对这类轨迹没有天然免疫力（甚至会模仿捷径），且竞赛/评测若含安全或规则判罚，违规轨迹是负资产。U58–U62 的 I574 重标注、I588 失败归因只处理「任务失败」，从未处理「成功但违规」。加上 117 个非挑战 G1_Dex1 拟入预训练池（E0-⑩），需要统一来源/许可/同意/变换台账（datasheet/provenance manifest），否则 P2 扩容会把未知风险带进重训。
+**定义 212（VLM 跨模态一致性检验与保守覆盖）**：定义视觉-触觉一致性 $C^{vt}_t=1-\mathrm{dist}\big(\phi_{vis}(z_t^{vis}),\ \phi_{tac}(z_t^{tac})\big)$，语言-动作一致性 $C^{la}_t=1-\mathrm{dist}\big(\phi_{lang}(z_t^{lang}),\ \phi_{act}(a_t)\big)$。综合一致性分数
+$$C^{cross}_t=\min(C^{vt}_t,\ C^{la}_t).$$
+VLM 证据准入规则：
+$$\text{VLM 证据进入校准管道} \iff C^{cross}_t\ge\tau_{cross}\ \wedge\ \mathcal{U}_t\subseteq\mathcal{U}_{adm}.$$
+**保守覆盖要求**：若 $C^{cross}_t<\tau_{cross}$，则 VLM 仅作为「提示」输出，不改变保形集 $\widehat M_t$ 与覆盖保证；此时要求 $\widehat M_t$ 在无 VLM 先验下仍满足 $\Pr(m_t\in\widehat M_t)\ge1-\alpha$。
 
-**P-语音合成→动作合成的结构同构（I590 的完整证据链）**：①**动作 tokenizer 是被低估的性能杠杆**——ActionCodec/TOAST/BiCAT/FAST（S54）一致显示：tokenizer 设计（时间重叠、词表冗余、跨臂协调、频域压缩）直接决定 VLA 收敛速度、少数据性能与推理延迟（BiCAT 40.5ms/chunk）；这与 TTS 里「语音 tokenizer/codec 决定声学上限」同构。②**流式/非流式统一与边界**——CosyVoice 2（S55）用 chunk-aware 因果流匹配 mask 让一套权重覆盖离线高质量、低延迟流式与折中，并用重叠缓存处理 chunk 边界；我方接口恰好是 chunk 制（get_action 返回 K 步块、块边界重调）且可拿剧本（I583）的**未来技能 token 作为 lookahead 文本**，天然适配「文本前瞻填充」式流式合成。③**长时程重复/循环**——VALL-E 2（S56）的 repetition-aware sampling 与 grouped code modeling 正对 31% 重复子任务（PackBag/ColorArrangement/SpellRobot 等）的自回归重复/进度停滞与长上下文退化。④**韵律/时长可控性**——TTS 把语速/情感/时长作为可控条件独立于文本内容；我方参照系里 I569 锚点已有阶段时长分布统计、I587-b 已有相位档、I572 需要阶段预算先验、I583 有剧本阶段序列——把「内容（σ）/进度（u）」（I586 已有）扩展为「内容+韵律（时长 d、速度/平滑档 s、接触风格 c、chunk 长 K）」是低增量、多消费的结构升级。⑤**评估同构**——TTS 用 ASR 往返 WER 度量可懂度；动作合成可用反 tokenizer/阶段归因做 round-trip 一致性（ActionASR），既做 E18 指标也可在线触发 I570/I589 复核。
+**定义 213（共享控制仲裁协议）**：仲裁状态机 $\mathcal{A}=(S_{arb},\Sigma_{arb},\delta_{arb},s_0,F_{arb})$，其中
+- 状态 $S_{arb}=\{\text{自主},\ \text{请求中},\ \text{仲裁中},\ \text{执行裁决},\ \text{降级}\}$，
+- 事件 $\Sigma_{arb}=\{\text{覆盖告警},\ \text{OOD超阈},\ \zeta_{data}\text{超限},\ \text{VLM一致性失败},\ \text{人类响应},\ \text{超时}\}$，
+- 转移 $\delta_{arb}$ 含硬时间界：请求→仲裁最长 $T_{req}$，仲裁→裁决最长 $T_{arb}$，超时强制进入「降级」。
+权威分配参数 $\alpha^{auth}\in[0,1]$：$\alpha^{auth}=1$ 纯自主，$\alpha^{auth}=0$ 纯人工，中间值为混合仲裁（如 $\alpha^{auth}=0.7$ 表示自主提案、人类否决）。意图推断一致性
+$$\mathcal{I}^{intent}=\mathrm{sim}\big(\text{人类意图编码},\ \text{自主意图编码}\big)\in[0,1],$$
+要求 $\mathcal{I}^{intent}\ge\tau_{intent}$ 才允许混合仲裁，否则回退纯自主或纯人工。三类裁决：
+$$\text{Cut}\in\{\text{accept}(继续),\ \text{inject}(注入锚定/修正权重),\ \text{force}(强制保守模式/降级)\}.$$
+仲裁记录 $\mathcal{R}^{arb}=(\text{触发原因},\ \text{决策简报},\ \text{人类响应},\ \text{裁决},\ \text{时间戳},\ \text{签名})$ 写入不可篡改证据链 $\mathcal{E}^{arb}$（Merkle 树 + 定期锚定区块链/可信时间戳）。
 
-**P-对 U62 的实证修正（数据核查）**：本轮逐项重抓官方集合，确认 32 任务清单**包含 OrganizeBookshelf**。U62 的族表漏列它（只列了 31 行、收纳/装箱算 10），实为 32 任务、收纳/装箱族 11（PackBag, PackDoll, PackPhone, StoreCups, StoreEarphones, StorePaddle, OrganizePencilCase, OrganizeStationery, OrganizeTools, ToolboxStorage, **OrganizeBookshelf**）。该修正不改变「精度关键 8 任务（25%）」判断；长时程重复子集按新表复核为 **10–11 任务（31–34%）**（OrganizeBookshelf 视为长时程收纳）。另确认每任务 ≈1000 episodes、fps 30、4×640×480 AV1，相机键与接口命名不一致（E0-⑪）——影响 I586/I590 训练-部署一致性与 I591 审计时的图像字段读取。
+**定义 214（人机联合校准与漂移权重修正）**：在仲裁裁决为 $\text{inject}$ 时，人类可执行：
+- **锚定标签注入**：$(z_t, m^{human})$ 写入 $\mathcal D_{cal}$，来源 $s=human\_anchor$，权重 $\omega_{human}=1$；
+- **漂移权重修正**：指定新的似然比加权函数 $w^{new}_i(z)$ 或核带宽 $h^{new}$；
+- **风险预算授权**：临时增大 $B_{risk}$ 或 $B_{th}$，带签名与过期时间。
+修正后立即触发**校准事务**（定义 202）：候选集 → 留出覆盖验证 → 提交/回滚。人类注入操作计入 $\rho_{anc}$ 与 $\zeta_{data}$ 重算：
+$$\rho_{anc}\leftarrow\frac{\sum_{s\in\{anchor,human\_anchor,vlm\_anchor\}}\omega_s}{\sum_{all}\omega_s},\qquad
+\zeta_{data}\leftarrow\Pr(v_{data}\text{ 陈旧})\cdot\rho^{data}_{shared}\text{ 重算}.$$
 
-**P-剩余时间与风险结构的再平衡**：WAF 封锁+学术零命中+竞品无公开写文意味着外部信息矿藏继续枯竭（I588 判断强化）；I590 需要重训窗口，若剩余时间收紧容易被 SCOPE 主线挤掉——所以设计为「推理旋钮先行（时长自适应 chunk/韵律重定时）+ 训练侧 codec/flow 头可选」的两段式，E18 前置审计不达标即回退到 I586 条件化 + I587 相位档存量。I589/I591 全是离线/低延迟工程，不占重训预算，即使在短周期也做得完。
+**定义 215（有效性鲁棒性排行榜与压力测）**：排行榜定义为三元组 $\mathcal{L}=(\mathcal{P}^{test}_{hidden},\ \mathcal{M},\ \mathcal{R})$，其中
+- 隐藏测试分布 $\mathcal{P}^{test}_{hidden}$：地形类别、摩擦分布、接触日程分布、扰动谱，**不公开**，定期轮换（周）、对抗生成（红队）；
+- 多目标指标集 $\mathcal{M}=\{M_1,M_2,M_3,M_4\}$：
+  - $M_1$：覆盖保持率 $\hat c^{OOD}_W=\frac{1}{|W|}\sum_{t\in W}\mathbf 1[m_t\in\widehat M_t]$ 在 $\mathcal{P}^{test}_{hidden}$ 下；
+  - $M_2$：OOD 检出延迟 $\tau^{detect}_{OOD}$（从分布偏移发生到告警触发的拍数）；
+  - $M_3$：校准事务成功率 $\mathrm{SR}_{calib}$（留出验证通过 / 总尝试）；
+  - $M_4$：共享控制触发频次 $f^{arb}$ 与裁决质量 $Q^{cut}$（事后尸检评分）；
+- 排名规则 $\mathcal{R}$：帕累托前沿 $\mathcal{P}^*=\{x:\ \nexists y\ \text{s.t.}\ y\succ x\}$；证书晋升要求 **在 $\mathcal{P}^*$ 上且 $M_1\ge\theta_{cov}^{lead},\ M_2\le\theta_{\tau}^{lead},\ M_3\ge\theta_{SR}^{lead},\ M_4$ 符合人机协作规范**。
 
-### 2. 方案总体架构（SCOPE + LGR/TIR + PAS/SSF/UAP/FLA + PGS + GOV）
+**定义 216（防古德哈特机制）**：
+- **测试分布轮换**：$\mathcal{P}^{test}_{hidden}\leftarrow\mathcal{P}^{test}_{hidden}\cup\mathcal{P}^{adv}_{redteam}$，轮换周期 $T_{rot}$；
+- **对抗生成**：红队使用当前冠军系统的梯度/策略生成最难地形/接触序列 $\xi^{adv}=\arg\min_{\xi}\ M_1(\xi)$；
+- **指标多目标化**：禁止标量化加权排名，仅发布帕累托前沿与各维度分位数；
+- **晋升强制关联**：$\text{CertV14 level}\ge L \implies \text{在最近 }K\text{ 期排行榜中通过压力测}$；
+- **审计日志公开**：所有参赛系统的 $\widehat M_t$ 轨迹、OOD 分数、探针日志、仲裁记录、校准事务日志 **脱敏后公开**，接受第三方复现。
 
-```
-                    ┌──────────────── 离线（承 U62 + 本轮新增）────────────────────────────┐
-                    │【I589-a】规范编译器：竞赛规则/README/飞书(S7)/安全标准 → Φ={hard,temporal,soft}│
-                    │    ├ 离线合同测试套件（API/端口/token/reset/延迟/无外联/确定性/披露）      │
-                    │    ├ LTLf 时序安全规格 + ManipVerse 式谓词本体 + per-trigger 指标          │
-                    │    └ 规则版本化/歧义登记；E0-⑦规则人工核读后入库                           │
-                    │【I591】SafeDataCuration：33,276 ep 按 Φ 审计→违规片段/标签→安全权重 w_i    │
-                    │    └ 来源/许可/同意/变换台账（32 挑战集 + 117 预训练候选 E0-⑩）            │
-                    │【I590-训练】ActionCodec：内容 token(σ,u) + 韵律 p(d,s,c,K) → chunk-aware     │
-                    │    流式流匹配动作头；重复感知解码/分组码选项；SCOPE 重训窗口内验证          │
-                    │【I584 修正】32 族表补 OrganizeBookshelf；I583 剧本预编译；I585 参考统计      │
-                    └───────────────▲──────────────────────────────────────────────────────┘
-                                    │ 规则库/测试结果/审计台账/权重/权重/参考分布
-┌───────────────────────────────────┴────────────────────────────────────────────────────┐
-│ 在线 PolicyService（N 端口；U60 ⓪–⑧ 全保留；I589 包在外壳）                              │
-│ 启动/提交前：I589-b 自检（协议握手/reset 语义/延迟预算/确定性/无外联）→ 不通过即拒发        │
-│ reset()：I576 语言缓存 → I583 剧本加载 → I585-a reset 探针 → I589 reset 审计初始化         │
-│ get_action(obs) @ chunk 边界：                                                          │
-│ ⓪ I576 语言路由 + 簇 adapter（I582）+【I589】规则上下文注入                     [D0]     │
-│ ① I562 残差接触 → q_t；I587-a 偏差自校准 b̂；【I590-c】韵律/时长条件 p, d̂       [D0<1ms]  │
-│ ② I570 进度信念/阶段验证 + 故障诊断；【I590-e】ActionASR 往返一致性门           [D1<50ms] │
-│ ②½-a I580 意图前馈；【I586 条件 σ,u → VLA；I590 韵律 p → 动作头】              [D1]      │
-│ ②½-b I578 事件确认（IoU 与门+状态机四出口）                                     [D1]      │
-│ ②¾ I585-b 双通道哨兵→保守模式；【I589-c】时序 Monitor 接 LTLf（只在未认证区）    [D1]      │
-│ ③ I585 行为统计（并入②¾）                                                       [D1]      │
-│ ④ I572 得分预算（+I590 d̂ 阶段预算先验）                                        [D0]      │
-│ ⑤ I571 VLA 出块；【I590】语义/韵律条件化 chunk-aware 流式解码（可选 codec 头）    [D2]      │
-│ ⑤½ I587-c 微搜索子程序（精度技能；I589 安全规格可 modify 半径/步数）             [D2]      │
-│ ⑤¾ I587-b 相位档（= I590 韵律旋钮之一：chunk 减半+限速降档）                     [D0]      │
-│ ⑥ I575 软截断安全尾 →【I589-c】Policy Guard：allow/modify/deny/escalate → 审计   [D0<1ms] │
-│ ⑦ I577 延迟补偿 + I567 率限平滑；⑧ 可选延迟垫片                                      │
-│ 审计：每条干预写 (rule_id, input_hash, verdict, fallback, latency, timestamp) → I588  │
-└─────────────────────────────────────────────────────────────────────────────────────────┘
-```
+**定义 217（语义-共治-基准证书 CertV14）**：
+$$\mathrm{CertV14}=\mathrm{CertV13}\wedge\mathrm{VLMSemanticOK}\wedge\text{SharedControlOK}\wedge\text{LeaderboardOK}\wedge\text{AntiGoodhartOK},$$
+其中
+$$\mathrm{VLMSemanticOK}:=C^{cross}_t\ge\tau_{cross}\ \Rightarrow\ \big(\mathcal{H}^{sem}_t\text{ 融入校准} \wedge \text{保守覆盖不退化}\big)\ \wedge\ \big(C^{cross}_t<\tau_{cross}\ \Rightarrow\ \text{VLM 仅提示、不计入覆盖}\big),$$
+$$\text{SharedControlOK}:=\forall\text{仲裁事件}:\ T_{req}\le\bar T_{req}\wedge T_{arb}\le\bar T_{arb}\wedge\mathcal{I}^{intent}\ge\tau_{intent}\wedge\mathcal{R}^{arb}\in\mathcal{E}^{arb},$$
+$$\text{LeaderboardOK}:=\text{当前版本在排行榜隐藏测试分布上通过压力测（}M_1\ge\theta_{cov}^{lead}\wedge M_2\le\theta_{\tau}^{lead}\wedge M_3\ge\theta_{SR}^{lead}\text{)},$$
+$$\text{AntiGoodhartOK}:=\text{测试分布轮换合规}\wedge\text{对抗生成记录完整}\wedge\text{审计日志公开可复现}.$$
+证书附带 vlm_manifest $=(C^{cross}_t,\mathcal{H}^{sem}_t,\mathcal{U}_t)$、arb_manifest $=(\mathcal{R}^{arb},\alpha^{auth},\mathcal{I}^{intent})$、leaderboard_manifest $=(\text{榜单版本},\text{帕累托坐标},\text{压力测通过证据})$。
 
-分层说明：I589 是**规范外壳 + 审计 + 低扰动执行**（不新造护盾，复用 I575/I578/I585/I587 能力作 actuator；认证安全区可旁路）；I591 全离线数据侧；I590 训练侧进 SCOPE 重训窗口，推理侧先上零重训旋钮（d̂/韵律重定时/自适应 chunk），受 E18 闸门约束；I584 仅修正族表。
+**定义 218（VLM-共治-基准联合失效界）**：设 $E_{vlm}$ 为 VLM 语义先验分布外失效导致覆盖崩塌，$E_{arb}$ 为共享控制仲裁失效（超时/意图不一致/篡改），$E_{lead}$ 为排行榜压力测失效（古德哈特/过拟合）。则
+$$\Pr(E_{vlm}\cup E_{arb}\cup E_{lead})\le\Pr(E_{vlm})+\Pr(E_{arb})+\Pr(E_{lead}).$$
+若 VLM、仲裁器、排行榜红队共享同一底层模型/数据/团队，则存在共因 $v_{sem}$ 使
+$$\Pr(E_{vlm}\cap E_{arb}\cap E_{lead})\ge\Pr(v_{sem}\text{ 失效})\cdot\prod(1-\varepsilon_i)>0.$$
+定义语义-共治-基准共因项
+$$\zeta_{sem}=\Pr(v_{sem}\text{ 失效})\cdot\rho^{sem}_{shared},$$
+CertV14 要求 $\zeta_{sem}\le\zeta_{max}^{sem}$，否则禁止 A3/A4 并强制 VLM/仲裁器/红队异构化。
 
-### 3. 创新点清单（I561–I588 承 U62 保留；I589/I590/I591 本轮新增全展开）
+**定义 219（VLM 自身认证与 SBOM 扩展）**：VLM 作为安全相关组件纳入 SBOM，要求：
+- 模型卡片含训练分布、评测基准、已知失效模式；
+- 推理时一致性检验（定义 212）作为**运行时认证**；
+- 版本变更触发**完整回归压力测**（排行榜隐藏分布）；
+- 依赖共因图（定义 194 扩展）含 VLM 节点，$\beta^{vlm}_{jk}$ 计入 $\beta^{tot}$。
 
-**保留段（要点重述，全文见 U59–U62）**：I561 轴对齐轻增强 · I562 残差接触证据 · I567 平滑限速 · I568 N 端口 serving · I569 步骤锚图 · I570 进度验证器 · I571 目标条件化 VLA（本轮 +韵律条件扩展口）· I572 得分预算规划器（+d̂ 预算先验）· I574 回顾重标注引擎（+安全标签消费）· I575 软截断安全尾 · I576 语言接地路由器 · I577 分级推理栈 · I578 干扰感知护盾 · I579 生成式场景锻造 · I580 意图前馈护盾 · I581 评测可用性工程 · I582 任务隔离联邦聚合 · I583 TaskPlaybook · I584 TaskGrammarKG（本轮修正补 OrganizeBookshelf）· I585 RealObsSentinel · I586 SkillProgCond · I587 FineMicro · I588 FailMine。工程卫生：I567/I568 继续。
+**定义 220（共享控制共模图扩展）**：运动共模图 $G_{loco}$ 扩展为**共治共模图** $G_{gov}=(V_{loco}\cup V_{arb}, E)$，新增节点 $V_{arb}=\{\text{人类操作员池},\ \text{仲裁器实例},\ \text{意图推断模块},\ \text{证据链存储}\}$。耦合
+$$\beta^{gov}_{jk}=1-\prod_{x\in\{phys,dep,org,loco,arb\}}(1-\beta^x_{jk}),\qquad
+M_{eff}^{tot}=\frac{M^2}{M+\sum_{j\ne k}(\beta^{gov}_{jk})^2}.$$
+共享同一人类操作员/仲裁器的两机器人，$\beta^{arb}\approx1$，$M_{eff}^{tot}$ 大幅下降，A3/A4 自动冻结。
 
----
+**定义 221（排行榜驱动的证书热力学预算）**：热力学预算（U51）扩展：排行榜压力测通过获得**预算奖励** $\Delta B_{th}^{lead}$，失败扣除 $\Delta B_{th}^{fail}$；证书层级晋升消耗预算，降级释放预算。这把「有效性鲁棒性」纳入系统生存的热力学核算。
 
-**I589 NormGovernor（规范即代码：编译器 + 运行时治理 + 审计；本轮新增）**
-- **直觉**：伦理与合规在机器人竞赛里不是「多做安全动作」，而是「把允许/禁止的行为写成可执行规范，让每次提交/每个动作都能对规范负责并可追溯」。规范不落地成测试与监控，就只是文档。
-- **动机**：外部规则面被 WAF 封锁（S1）+ 飞书规则未读（E0-⑦）+ 协议细节多（S5）；现有护盾均为统计/物理异常驱动，无规范规格层；SafeManip 证明时序安全与任务成功分离（S58）；Runtime Governance 证明外置治理层可低扰动落地（S57）；FEARL 证明认证安全区旁路可保持低 override（S59）；G1 fail-passive gap 证明硬件兜底不可依赖（S60）。
-- **与现有方案的差异**：①不是新护盾，而是**规范规格层**：每条规则 φ 都有 (scope, predicate, monitor, severity, fallback, test)，可被离线测试、在线监控、审计日志三处消费；②**hard protocol / temporal safety / soft ethics 三分**：hard 规则违例是失格/失效级（必须 P0 清零），temporal 规则是执行序列级 LTL_f（SafeManip 式 per-trigger 指标），soft 规范是伦理/隐私/披露（默认保守+升级人工）；③**认证安全区旁路**（FEARL 式）：离线认证的状态-动作区直接放行，Monitor 只在未认证区/规范敏感区介入，override 率与延迟可定价；④**歧义登记**：pin 住「规则未读/语义歧义」为显式风险项，不装作知道；⑤与 I578/I585 的边界：它们管统计异常/干扰，I589 管规范满足；I589 输出 verdict 后交给它们执行保守化。
-- **组件**：①**I589-a 规范编译器**：规则源（竞赛页/README/飞书 S7/数据许可）→ 规范条目 φ；hard 规则编成合同测试（mock server 握手、端口范围、token 双重校验、reset 时延/幂等、obs 键/相机映射 E0-⑪、无外联扫描、确定性/固定种子、延迟与动作统计披露）；temporal 规则编成 LTL_f/predicate monitor（不超速/超力、不碰人/不越界、夹持前有支撑、释放前有放置面、阶段顺序合法）；soft 规则编成策略偏好+人工升级；②**I589-b 离线合规套件**：提交前运行（P0 每日/每次发版），输出覆盖率/通过率和失败反例；③**I589-c 运行时 Policy Guard**：`verdict ∈ {allow, modify, deny, escalate}`，modify 修改动作（降速/回退/改 chunk/改路径），deny 触发安全 fallback（hold/retract/park），escalate 写审计并交人工/保守模式；接在 I575 之后、I577 之前，D0 预算内；④**I589-d 审计总线**：结构化日志（rule_id、input hash、verdict、fallback、延迟、时间戳）+ 版本化规则库 + 提交合规报告；反哺 I588（违例归因节点）与 I591（同一规范审计数据）。
-- **技术可行性**：纯工程/解析/测试，无训练无接口改动；规范解析先用人工核读+模板，不依赖 LLM 在线（离线 LLM 只做候选提取、人工确认）。
-- **所需资源**：规范编译器/契约测试 1–2 天；运行时 Guard 接现有护盾 1–2 天；E19-a 评测 1 天；无新数据/无重训。
-- **落地步骤**：①P0 首日：拿飞书规则+README+官网文案人工核读，hard 规则清单落库（E0-⑦ 关闭）；②P0：合同测试套件跑通现有提交包；③P1：时序规范首版（8 精度+11 长时程优先）+ Monitor 上线（影子模式先观察 override 率）；④P1/P2：认证安全区旁路 + 审计报表 + 与 I588/I591 联调。
-- **风险**：规范遗漏/误读（R627：规则源变更触发重编译+版本哈希+歧义登记+双人复核）；Guard 干预拖低得分（低扰动：认证区旁路、modify 优先于 deny、override 率监控、E19-a 红线不降 p）；延迟超预算（D0 hard 规则用查表/O(1)，LTLf 监控只在 chunk 边界 D1 跑）。
+**定义 222（递归信任链扩展）**：
+$$\mathrm{Trust}_{tot}=\min(\mathrm{Trust}_{CertV13},\ \text{VLM推理有效性},\ \text{仲裁协议合规性},\ \text{排行榜压力测有效性},\ \text{防古德哈特合规性}).$$
+逐环校验，任何一环缺失即整链降级。
 
-**I590 ProsodyVLA（韵律化流式动作合成：内容/韵律解耦 + chunk-aware 流匹配 + ActionASR；本轮新增）**
-- **直觉**：VLA 出动作块就像 TTS 把文字读成语音——「读什么」和「读多快/什么语气/多长」是两件事；把韵律显式化，才能既让长时程任务不抢拍/不重复，又让精度阶段自动放慢，还能边生成边执行不卡顿。
-- **动机**：固定 chunk/固定节奏无法按技能/阶段调节（I587-b 只能手调档位）；31% 重复子任务有重复/循环与进度停滞风险（S56）；chunk 边界开环抖动与流式延迟需要统一生成配方（S55）；动作 tokenizer 是收敛/少数据/延迟杠杆（S54）；TTS 的 ASR 往返可懂度评估可迁移为动作一致性校验。
-- **与现有方案的差异**：①相对 I586（只加技能/进度条件 σ,u）：I590 把条件扩展为**韵律向量 p**（时长 d、速度/平滑档 s、接触/柔顺风格 c、chunk 长 K），且把「内容意图」与「连续动作解码」结构解耦（语义 token 流→chunk-aware 流式解码器）；②相对 I587：I587-b 的 chunk 减半/限速成为 p 的推理旋钮实例，I587-c 微搜索是 p 的特例轨迹；③相对固定 diffusion/flow 动作头：chunk-aware causal flow matching 统一流式/非流式、边界重叠缓存，并用 I583 剧本的未来技能 token 做 lookahead（对应 CosyVoice 2 文本前瞻填充）；④重复感知解码/分组码（VALL-E 2 式）直面重复子任务循环；⑤ActionASR 往返校验是新评估/轻量在线门（不新开模型，复用反 tokenizer/I570 归因）。
-- **组件**：①**I590-a 动作 codec**（可选训练侧）：动作 chunk 离散/连续 token 化（时间重叠最大化、低冗余，FAST/ActionCodec/TOAST 原则），语义 token（σ,u）与连续残差分离；②**I590-b chunk-aware 流式流匹配动作头**：因果 chunk mask 训练，推理支持流式（重叠缓存）与离线两模；历史 chunk+未来语义 lookahead（剧本）+韵律 p 作条件；③**I590-c 韵律/时长控制**：时长预测 d̂=fψ(obs,σ,p)（由 I569 锚点弧长统计监督）、速度/平滑档 s（I567 限速/I577 补偿接口）、接触风格 c；训练时对 p 做随机化/dropout 使推理可控；零重训先手：用锚点统计 d̂ 做**自适应 chunk 长**+动作重定时（速度缩放/warp）回放验证；④**I590-d 重复感知解码与分组码（可选）**：对离散自回归分支用 repetition-aware sampling（按历史重复度切换采样）与 grouped codes 缩短长序列；非自回归分支用 ActionASR 检出重复后带惩罚重采样；⑤**I590-e ActionASR 往返校验**：`A_chunk → inverse codec/I570 归因 → (σ̂,û)` 与意图条件 (σ,u) 比对，得到动作可懂度误差 AIER（编辑距离归一），高误差触发 I570 复核/I589 Guard；E18 指标。
-- **技术可行性**：推理旋钮（d̂ 自适应 chunk、p 档位、重定时）当天可上/零重训；完整 codec+flow 头需 SCOPE 重训窗口；所有接口不变（仍返回 K 步块）；I590-e 可用现有 I570 归因离线回放实现。
-- **所需资源**：推理旋钮 1–2 天；ActionASR 回放 1–2 天；完整训练并入 SCOPE 窗口（边际：动作头替换+条件 embedding，约 2–4 天工程）；E18 评测算力复用 E8 框架。
-- **落地步骤**：①P0：d̂ 自适应 chunk/韵律重定时影子回放 + ActionASR 实现；②P1：E18-⓪ 审计（d̂ 误差、AIER 分布、重复率）；③P1：完整 codec/flow 头在重训窗口对照（仅长时程 11 任务+4 回归短任务）；④达标后 P2 全量+重复感知选项裁决。
-- **风险**：重训收益不抵成本/干扰 SCOPE（R628：E18 闸门，先零重训旋钮，训练侧仅在不劣于基线+延迟达标时入链）；韵律条件错误导致抢拍/过慢（条件 dropout+剧本供给+I570 校准+安全回退到固定档）；动作 tokenizer 重建误差影响接触精度（保留连续残差头/仅在非精度或先验证精度 8 任务不退化；E18 回归护栏）。
-
-**I591 SafeDataCuration（合规数据治理：时序安全审计 + 安全加权 + 来源/许可台账；本轮新增）**
-- **直觉**：训练数据像语音合成的录音语料——不是「有许可就能直接学」，还要检查录音里有没有违规发音/噪声/不当内容；成功示范也可能包含不安全捷径，直接模仿等于把它们蒸馏进策略。
-- **动机**：33,276 episodes 从未做行为合规审计（S6）；SafeManip 证明 success rollout 可含时序违例（S58）；117 非挑战数据集拟进预训练池（E0-⑩）但来源/许可/同意/变换未盘点；I588 失败归因只覆盖失败轨迹，缺成功但违规样本。
-- **与现有方案的差异**：①I574 重标注处理「任务失败/阶段错误」，I591 处理「任务成功但规范违例」与「数据来源合规」；②与 I589 共享同一套规范 Φ（一处定义两处用：运行时监控 + 离线审计）；③不是剔除样本这么简单：输出 segment 级违规标签 v_i、安全权重 w_i、数据版本/台账，同时供 I588（违例模式统计）、I574（重标注）、I590（训练加权）消费。
-- **组件**：①**I591-a 时序审计器**：在 32 集（及预训练池）上按 Φ_temporal 扫描，输出谓词级违例事件（碰撞/超速/越界/无支撑释放/过早释放/阶段乱序/拖拽等）与 per-trigger 违例率；用动作+本体状态（相机可选）计算，无需新标注模型；人工抽检校准；②**I591-b 安全加权/过滤**：segment 权重 w_i=1/(1+λ v_i)（v_i 违规严重度），超阈值样本剔除；与 I588 PR 联动；③**I591-c 来源账本**：数据集→许可/来源/URL/版本哈希/变换/个人数据标志/同意状态，生成 datasheet；E0-⑩ 格式核对（相机映射 E0-⑪、fps 30、动作维度）一并落账；④**I591-d 重训消费**：SCOPE 训练按 w_i 加权，E19-b 对照。
-- **技术可行性**：全离线；谓词从动作/本体可直接算（无需额外标注）；与 I588 回放存储共用；人工抽检 100–200 条校准。
-- **所需资源**：审计脚本 1–2 天；300–500 episode 抽检 + 校准 1–2 天；无在线开销、无接口改动。
-- **落地步骤**：①P0：抽 32 任务各 ~10 episodes 做违规率粗估+谓词定义评审（E19-b-⓪）；②P0：来源/许可台账首版（E0-⑩/⑪ 同批）；③P1：全量审计 33,276 ep，输出权重与标签；④P1/P2：SCOPE 重训对照（curated vs raw）。
-- **风险**：谓词误报/漏报（R629：双标注人工抽检 agreement≥85% 才全量；保守谓词只覆盖可观测事件；误报用降权不硬删）；审计把不可避免的接触（如插接用力）误判为违规（按任务接触带/阶段设上下文阈值，ManipVerse 式对象/任务谓词）；过度过滤导致分布偏移/降分（E19-b 红线：p 不降 >0.5pp，否则退回只降权不删）。
-
-### 4. 形式化定义（U63 定义 221–223；196–220 承 U58–U62 有效）
-
-**定义 221（规范治理 / Compliance-as-Code）**：规范集 $\Phi=\Phi_{\text{hard}}\cup\Phi_{\text{temp}}\cup\Phi_{\text{soft}}$，每条规范 $\varphi=(R_\varphi, P_\varphi, M_\varphi, \mathrm{sev}_\varphi, F_\varphi, T_\varphi)$：规则源/范围 $R_\varphi$、时序谓词 $P_\varphi$、监控器 $M_\varphi$、严重度 $\mathrm{sev}_\varphi\in\{\text{hard},\text{temp},\text{soft}\}$、违例回退 $F_\varphi$、可执行测试 $T_\varphi$。对执行轨迹 $\tau=(x_{0:T},a_{0:T})$，违例判定 $V_\varphi(\tau)\in\{0,1\}$；时序规范以 LTL_f 表达，如 $\varphi_{\text{safe}}=G(\neg\text{unsafe\_contact}\wedge \neg\text{out\_of\_workspace})$、$\varphi_{\text{place}}=G(\text{release}\Rightarrow \text{Prior}(\text{on\_support}))$。运行时 Policy Guard 为映射 $g:(x_t,a_{t:t+K},\Gamma_t)\mapsto (\delta,\tilde a)$，$\delta\in\{\text{allow},\text{modify},\text{deny},\text{escalate}\}$；modify 返回约束投影后的动作 $\tilde a$，deny 返回安全回退 $a^{\text{safe}}\in\mathcal A_{\text{safe}}(x_t)\neq\varnothing$。定义 override 率 $OR=\frac{1}{T}\sum_t\mathbb 1[\delta_t\neq\text{allow}]$，per-trigger 违例率 $V^{\text{pt}}_\varphi=\frac{\sum_t V_\varphi(t)}{\sum_t \mathbb 1[\text{trigger}_\varphi(t)]}$（SafeManip 口径）。认证安全区 $\mathcal X_{\text{cert}}$ 内直接放行（$\delta=\text{allow}$）以降低 override/延迟；离线契约测试覆盖率 $\mathrm{cov}=|\{\varphi:\exists T_\varphi \text{ pass}\}|/|\Phi_{\text{hard}}|$ 要求 =1。
-
-**定义 222（韵律条件化流式动作合成）**：语义 token $z_t=(\sigma_t,u_t)$（承定义 218）；韵律向量 $p_t=(d_t,s_t,c_t,K_t)$：阶段时长/剩余时长 $d_t$、速度-平滑档 $s_t$、接触/柔顺风格 $c_t$、chunk 长 $K_t$。动作 chunk 生成模型 $A_{t:t+K}=G_\theta(o_{\le t},\ell,z_t,p_t,A_{<t},z_{>t}^{\text{lookahead}})$，其中 $z_{>t}^{\text{lookahead}}$ 来自 I583 剧本未来阶段 token；$G_\theta$ 采用 chunk-aware 因果流匹配：训练时对 chunk 内/跨 chunk 位置施加因果掩码 $m\in\mathcal M$（离线/流式/折中统一权重），推理时按流式掩码生成并以重叠缓存拼接边界（与 I567/I577 平滑衔接）。时长预测器 $\hat d_t=f_\psi(o_{\le t},z_t,p_t)$，自适应 chunk 长 $K_t=\mathrm{clip}(\lceil \hat d_t/\Delta t\rceil,K_{\min},K_{\max})$。训练对 $p_t$ 以概率 $p_{\text{drop}}$ 置空并随机扰动（韵律鲁棒），使推理可连续调 $s_t$（I587-b 档位）。ActionASR 往返：$(\hat\sigma,\hat u)=\mathrm{Inv}_\phi(\mathrm{Enc}(A))$，动作可懂度误差 $\mathrm{AIER}=\mathrm{ED}((\hat\sigma,\hat u),(\sigma,u))/\max(|(\sigma,u)|,1)$；$\mathrm{AIER}>\theta_{\text{aier}}$ 触发 I570 复核或 I589 Guard。重复感知采样：对离散自回归分支，在步 $t$ 统计历史重复度 $\rho_t$，按 $\rho_t$ 在随机/核采样间切换或对已出现 token 施加惩罚（VALL-E 2 式），分组码将 $g$ 帧码合并为一步以缩短长序列。
-
-**定义 223（合规数据治理）**：对示范片段 $i$（episode/segment），时序审计给出违规事件集 $E_i=\{(t,\varphi):V_\varphi(t)=1\}$ 与严重度 $v_i=\sum_{(t,\varphi)\in E_i}\mathrm{sev}_\varphi\cdot\kappa_\varphi$（$\kappa_\varphi$ 为置信度/权重），安全权重 $w_i=1/(1+\lambda v_i)$；$\max_\varphi v_{i,\varphi}>\tau_{\text{filter}}$ 则剔除。训练目标 $\mathcal L_{\text{cur}}\!=\!\sum_i w_i\mathcal L_i$（承 SCOPE 损失）。来源台账 $\mathcal D=\{(id,\text{lic},\text{src},\text{hash},\text{transforms},\text{personal\_flag},\text{consent})\}$，要求可追溯到条目级；格式对齐检查输出可用集 $\mathcal U\subseteq\mathcal D$（含 E0-⑪ 相机映射、fps/动作维度/控制频率核对）。指标：per-trigger 违例率、违例片段占比、标注一致性 agreement、剔除后分布偏移（特征 MMD/KL 监控）与 p 不降约束。
-
-### 5. 算法伪代码（U63 增量；U62 §5 的 I586/I587/I588 部分继续有效）
+### 算法 U58-SG²B（Semantic-Grounded Shared-Governance Benchmark-Hardened）
 
 ```python
-# ── I589 规范编译 + 运行时 Guard ────────────────────────────────────
-def compile_rules(rule_sources):
-    Phi = []
-    for src in rule_sources:
-        for r in parse_rule_src(src):                      # 人工确认+LLM 候选
-            phi = Norm(scope=r.scope, pred=r.pred, sev=r.sev,
-                       monitor=build_monitor(r.pred, r.kind),  # LTLf/谓词
-                       fallback=select_fallback(r), test=build_test(r))
-            Phi.append(phi)
-    assert audit_coverage(Phi) == 1.0                      # E19-a 门
-    return Phi
+# ── 双足智能体单拍：VLM 语义推理 → 保形融合 → 集值传播 → 覆盖追踪 → 预测式 MPC → 协同/相位 → 仲裁检查 → 校准事务 → CertV14 ──
+def U58_sg2b_agent_tick(agent, Map, M_bus, federation, t_cycle):
+    # 0. 邻居状态与共享观测（继承 U57）
+    nbr = {j: federation.get_state(j) for j in agent.neighbors}
+    shared_obs = federation.get_shared_observations(agent.id)
 
-def policy_guard(phi_set, x, a_chunk, ctx):
-    out = []
-    for a in a_chunk:
-        verdict = ("allow", a)
-        if x in certified_safe_region(x, ctx):             # FEARL 式旁路
-            out.append(a); continue
-        for phi in phi_set.active(x):
-            ok, witness = phi.monitor.step(x, a, ctx.history)
-            if not ok:
-                if phi.sev == "hard":
-                    verdict = ("deny", phi.fallback(x, ctx)); break
-                elif phi.sev == "temp":
-                    verdict = ("modify", project(a, phi.constraint(x, ctx)))
-                elif phi.sev == "soft":
-                    verdict = ("escalate", conservative(a, phi))
-        log_audit(verdict, rule_id=getattr(phi, "id", None),
-                  x_hash=hash(x), a=a, ts=now())           # → I588/I591
-        out.append(verdict[1])
-    return out                                             # 始终 ∈ A_safe
+    # 1. VLM 语义接触推理（定义 211/212，异步非阻塞）
+    z_vis, z_lang, z_tac = agent.multimodal_observations()
+    vlm_future = agent.vlm_predictor.predict_async(z_vis, z_lang, z_tac)  # 返回 Future
+    # 主控制环不等待 VLM；VLM 结果在下一拍或异步回调融入校准管道
 
-# ── I590 韵律/时长条件化流式解码 + ActionASR ─────────────────────────
-def prosody_condition(z_t, obs, playbook, budget):
-    d_hat = duration_head(obs, z_t)                        # 由 I569 锚点监督
-    K = clip(ceil(d_hat / DT), K_MIN, K_MAX)
-    s = prosody_gear(z_t.sigma, budget.rem)                # I587-b 档位联动
-    c = contact_style(z_t.sigma, obs)                      # 柔顺/普通/精度
-    return (d_hat, s, c, K)
+    # 2. 加权保形接触集与 OOD 分数（定义 199，融入 VLM 先验权重）
+    z_t = agent.contact_features()
+    # 若上一拍 VLM 完成且一致性通过，先验权重已更新
+    M_hat, ods_t = agent.conformal_contact.predict(z_t)
+    theta_t, Theta_hat = agent.phase_conformal.predict(agent.gait_events)
 
-def stream_action_chunk(policy_head, obs, lang, ctx):
-    z_t = ctx.playbook.current                              # I583 阶段 σ
-    p = prosody_condition(z_t, obs, ctx.playbook, ctx.budget)
-    z_look = ctx.playbook.future_tokens(lookahead=1)       # 流式前瞻 token
-    A = policy_head.sample(obs, lang, condition=(z_t, p),
-                           lookahead=z_look, past=ctx.past_chunks,
-                           mask=STREAM_MASK, repetition_aware=True)
-    aier = action_roundtrip(A, intended=z_t)               # ActionASR
-    if aier > CFG.theta_aier:                              # 触发复核
-        A = ctx.compose.verify_or_fallback(A, z_t, ctx)
-    return overlap_cache_merge(A, ctx.past_chunks)         # 边界平滑
+    # 3. 集值安全传播（定义 200，不变）
+    T_imp_set = union_impulse_windows(M_hat, agent.contact_schedule)
+    in_impulse = t_cycle in T_imp_set
+    if len(M_hat) >= 2 or ods_t > Map.tau_ood:
+        agent.hold_mode_marginal_hypotheses(M_hat)
+        agent.downgrade(reason="contact_set_ambiguous", ods=ods_t)
 
-def action_roundtrip(A, intended):
-    tokens = action_codec.encode(A)                        # 反 tokenizer
-    pred = inverse_attr_probe(tokens)                      # 复用 I570 归因
-    return edit_distance(pred, intended) / max(len(intended), 1)
+    # 4. 覆盖率追踪与分布偏移告警（定义 206）
+    agent.coverage_tracker.update(M_hat=M_hat, realized=agent.contact_truth_proxy(z_t))
+    if agent.coverage_tracker.alarm():
+        agent.calib_txn.request_recalibration()
+        agent.probe_scheduler.prioritize()
+        agent.downgrade(reason="coverage_alarm")
 
-# ── I591 合规数据审计 + 安全加权 ─────────────────────────────────────
-def audit_and_weight(episodes, phi_temporal, ledger):
-    weights, labels = {}, {}
-    for ep in episodes:
-        events = []
-        for phi in phi_temporal:
-            for t in phi.scan(ep.proprio, ep.actions, ep.frames):
-                events.append((t, phi.id, phi.sev))
-        v = sum(sev_weight[e[2]] for e in events)
-        if max_severity(events) > CFG.tau_filter:
-            continue                                       # 剔除超阈值
-        weights[ep.id] = 1.0 / (1.0 + CFG.lam * v)
-        labels[ep.id] = events
-    return weights, labels, ledger_check(episodes, ledger)
+    # 5. VLM 跨模态一致性检验（定义 212，若 VLM 结果就绪）
+    if vlm_future.done():
+        vlm_out = vlm_future.result()
+        C_cross = cross_modal_consistency(vlm_out, agent.state, agent.last_action)
+        agent.vlm_consistency_log.append(C_cross)
+        if C_cross >= Map.tau_cross and vlm_out.uncertainty_interval in Map.U_adm:
+            # VLM 证据准入：更新先验权重 + 写入弱锚定标签
+            agent.conformal_contact.update_vlm_prior(vlm_out.semantic_hypotheses, Map.lambda_vlm)
+            agent.contact_dataset.append_vlm_anchor(vlm_out.high_confidence_prediction,
+                                                    weight=Map.omega_vlm)
+        else:
+            # VLM 仅提示，不改变校准管道
+            agent.vlm_hint_log.append(vlm_out)
+
+    # 6. 相位条件可辨识性（继承 U56，作用于窗口并集与最坏模式）
+    X_t = build_residual_tensor(agent, Map)
+    mu_m, sigma_min = phase_conditioned_identifiability(X_t, M_hat, Map)
+    if in_impulse or mu_m < Map.mu_min_worst(M_hat) or sigma_min < Map.mu0_worst(M_hat):
+        agent.hold_attribution({f, i, impact})
+        agent.downgrade(reason="contact_unidentifiable")
+        o = None
+    else:
+        o = M_FT.detector.detect(X_t) if tensor_energy(X_t) >= Map.e_det_trigger else None
+
+    # 7. 浮动基座解耦标定（继承 U56，不变）
+    ...
+
+    # 8. 预测式混合生存 MPC（定义 203，不变）
+    probe_cands = agent.probe_scheduler.candidates(
+        gate=(underline_V(agent, M_hat) >= Map.V_probe_gate) and (not in_impulse))
+    sol = hybrid_viability_mpc(
+        agent.state, H=Map.H_mpc, M_hat=M_hat,
+        viab_terminal=Map.viab_table_H,
+        T_imp_set=T_imp_set,
+        probe_cands=probe_cands, probe_value_fn=info_value,
+        coop_peers=nbr, friction=Map.friction_cones,
+        phase=(theta_t, Theta_hat, nbr, Map.Theta_adm))
+    if sol.timeout:
+        p_step, sigma = greedy_viability_fallback(agent, M_hat)
+        agent.downgrade(reason="mpc_timeout")
+    else:
+        p_step, sigma, lam, pi = sol.unpack()
+
+    # 9. 集值可生存裕度与管保持（定义 204）
+    V_under = min(viability_margin(p_step, agent.state, m, Map.viab_table) for m in M_hat)
+    if V_under < Map.eta_tube:
+        p_step = conservative_mode_fallback(agent, M_hat)
+        agent.downgrade(reason="tube_margin")
+
+    # 10. 闭环协同 ADMM 与相位屏障（继承 U56，作用于集值量）
+    if agent.has_cooperative_peers(nbr):
+        lam, p_step, coop_ok = admm_cooperative_viability(
+            agent, nbr, p_step, mode_set=M_hat,
+            closure=Map.closure_constraints(agent.id, nbr),
+            friction_cones=Map.friction_cones, viab_tables=Map.viab_table)
+        if not coop_ok:
+            agent.fail_safe_coop()
+            agent.downgrade(reason="closed_chain_infeasible")
+    for j in agent.neighbors:
+        if phase_barrier(theta_t, nbr[j].theta, Map.Theta_adm[(agent.id, j)]) < 0:
+            agent.phase_corrector.nudge(direction=nbr[j].theta)
+            agent.downgrade(reason="phase_desync", peer=j)
+
+    # 11. 探针执行与溯源数据入账（定义 201/202/208）
+    if pi is not None:
+        outcome = agent.execute_probe(pi, guarded=True)
+        entry = label_probe(outcome,
+                            anchors=Map.contact_anchors(agent.pos),
+                            weak=agent.contact_estimator.last())
+        agent.contact_dataset.append(entry, provenance=Map.provenance_hash(entry))
+        agent.probe_budget.charge(risk=outcome.risk_bar, energy=outcome.E)
+
+    # 12. 共享控制仲裁检查（定义 213/214）：触发条件 → 发起仲裁 → 等待裁决（异步，不阻塞控制环）
+    arb_trigger = (agent.coverage_tracker.alarm_active() or
+                   ods_t > Map.tau_ood_arb or
+                   agent.zeta_data > Map.zeta_max or
+                   (vlm_future.done() and agent.vlm_consistency_log[-1] < Map.tau_cross))
+    if arb_trigger and not agent.arbitration_in_progress:
+        brief = agent.build_arbitration_brief(M_hat, ods_t, agent.zeta_data,
+                                              vlm_out if vlm_future.done() else None,
+                                              agent.probe_budget.remaining())
+        agent.arbitration_request = ArbitrationRequest(brief=brief,
+                                                        alpha_auth=Map.alpha_auth,
+                                                        T_req=Map.T_req, T_arb=Map.T_arb)
+        agent.arbitration_in_progress = True
+        agent.downgrade(reason="arbitration_requested")
+
+    # 13. 仲裁响应处理（回调/轮询，不阻塞控制环）
+    if agent.arbitration_in_progress and agent.arbitration_response_ready():
+        cut = agent.arbitration_response.cut
+        if cut == "inject":
+            # 人类注入锚定/修正权重/授权预算
+            agent.apply_human_injection(agent.arbitration_response.injection)
+            agent.calib_txn.request_recalibration()  # 立即触发校准事务
+        elif cut == "force":
+            agent.enter_conservative_mode()
+        # accept: 继续当前模式
+        agent.arbitration_log.append(agent.arbitration_response)
+        agent.arbitration_in_progress = False
+        # 仲裁记录写入证据链（异步）
+        federation.evidence_chain.append_async(agent.arbitration_response.record)
+
+    # 14. 校准事务（定义 202/214）
+    if agent.calib_txn.ready() and agent.contact_dataset.fresh_phi() >= Map.phi_min:
+        cand = refit_conformal(agent.contact_dataset)
+        if holdout_coverage(cand) >= 1 - Map.alpha - Map.eps_c:
+            agent.conformal_contact.commit(cand)
+        else:
+            agent.calib_txn.rollback()
+            agent.downgrade(reason="calib_reject")
+
+    # 15. 策略推理与混合安全屏蔽（继承 U56/57，作用于集值量）
+    a_nom = fuse_actions(agent.policy_obs(agent.state),
+                         agent.policy_rec(agent.state, o),
+                         agent.policy_bc(agent.state, o), priority=Map.action_priority)
+    a_safe = hybrid_safety_shield(a_nom, p_step, agent.state, mode_set=M_hat,
+                                  nbr={j: nbr[j].state for j in agent.neighbors},
+                                  h_coop=agent.coop_barrier, h_phase=agent.phase_barrier,
+                                  margin=agent.cbf_margin)
+    if not a_safe.feasible:
+        a_safe = agent.fail_safe_action()
+        agent.log_event("hybrid_infeasible", V_under=V_under)
+
+    # 16. 相位多样互验 + 执行/记账
+    for j, obs_j in shared_obs.items():
+        if obs_j.common_entity_id == agent.observed_entity_id and \
+           phase_desynchronized(theta_t, nbr[j].theta, Map.Theta_corr, Map.eps_theta):
+            dcal = cross_calibration_check(agent.calib_state, federation.members[j].calib_state,
+                                           obs_j.T_ij_vis, obs_j.T_ij_prop,
+                                           stable_frame="contact_anchored")
+            agent.evidence_cross.append(CrossEvidence(peer=j, delta_cal=dcal,
+                                                      passed=dcal <= Map.tau_cal))
+    agent.step(a_safe)
+    agent.ledger.append(agent.build_ledger_entry(t_cycle))
+    federation.ledger.append(agent.ledger[-1].federated_view())
+    agent.cert_v14 = evaluate_cert_v14(agent, federation)
+
+
+# ── 联邦层：探针去同步、覆盖/新鲜度聚合、数据共因审计、共治共模审计、排行榜提交、证书发布 ──
+def U58_federation_loop(federation, Map, M_bus, fleet_F):
+    # 1. 多机探针去同步调度（定义 205，不变）
+    federation.probe_plan = desync_probe_schedule(federation, Map.delta_probe,
+                                                  forbidden_bands=Map.coupled_phase_bands())
+
+    # 2. 覆盖率与校准新鲜度聚合（定义 206/202，不变）
+    for i, m in federation.members.items():
+        if m.coverage_tracker.window_cov < Map.cov_floor:
+            federation.downgrade(i, reason="fleet_coverage")
+
+    # 3. 数据共因审计（定义 209，不变）
+    zeta_data = data_common_cause(federation.calib_sharing_graph,
+                                  stale_flags=federation.calib_stale_flags())
+    if zeta_data > Map.zeta_max:
+        federation.downgrade_all_A3_A4(reason="data_common_cause")
+        federation.enforce_calib_sharding()
+
+    # 4. 共治共模审计（定义 220）：共享人类/仲裁器的 ζ_arb
+    zeta_arb = governance_common_cause(federation.arb_sharing_graph,
+                                        human_pool=federation.human_operators,
+                                        arbiter_instances=federation.arbiters)
+    if zeta_arb > Map.zeta_arb_max:
+        federation.downgrade_all_A3_A4(reason="governance_common_cause")
+        federation.enforce_arbiter_sharding()
+
+    # 5. VLM 共因审计（定义 219）：共享 VLM 模型/数据的 β_vlm
+    beta_vlm = vlm_common_cause(federation.vlm_sharing_graph)
+    federation.update_beta_tot(beta_vlm=beta_vlm)  # 计入 β^gov 与 M_eff^tot
+
+    # 6. 排行榜压力测提交（周期性/版本发布时）
+    if federation.leaderboard_due():
+        submission = federation.prepare_leaderboard_submission(
+            cert_manifest=federation.cert_v13_manifest(),
+            vlm_manifest=federation.vlm_manifest(),
+            arb_manifest=federation.arb_manifest(),
+            audit_logs=federation.audit_logs_public())
+        Map.leaderboard_client.submit(submission)
+
+    # 7. 排行榜结果接收与证书晋升门控
+    if federation.leaderboard_result_ready():
+        result = federation.leaderboard_result
+        federation.leaderboard_passed = (result.pareto_optimal and
+                                         result.M1 >= Map.theta_cov_lead and
+                                         result.M2 <= Map.theta_tau_lead and
+                                         result.M3 >= Map.theta_SR_lead)
+        if federation.leaderboard_passed:
+            federation.heat_budget += Map.Delta_B_th_lead  # 预算奖励
+        else:
+            federation.heat_budget -= Map.Delta_B_th_fail  # 预算惩罚
+
+    # 8. CertV13 层继承审计（同 U57，略）
+
+    # 9. CertV14 聚合与发布（定义 217/222：逐环校验，最弱环决定）
+    if federation.dirty:
+        federation.cert_v14 = aggregate_cert_v14(federation)
+        for m in federation.members.values():
+            m.federation_cert = federation.cert_v14
+    publish(Map.vN, federation=(federation.cert_v14, federation.roster_hash(),
+            federation.data_manifest_hash(), federation.probe_manifest_hash(),
+            federation.mpc_summary(), federation.arb_manifest_hash(),
+            federation.leaderboard_manifest_hash(), federation.ledger.root_hash()))
+
+
+# ── 证书评估：CertV14 = CertV13 ∧ VLM语义 ∧ 共治合规 ∧ 排行榜通过 ∧ 防古德哈特（定义 222：逐环取最小）──
+def evaluate_cert_v14(agent, federation):
+    v13_ok = agent.cert_v13.valid
+    vlm_ok = (agent.vlm_consistency_log[-1] >= Map.tau_cross
+              if agent.vlm_consistency_log else True)  # 无 VLM 结果时视为通过（仅提示）
+    arb_ok = (not agent.arbitration_in_progress or
+              (agent.last_arbitration.T_req <= Map.T_req and
+               agent.last_arbitration.T_arb <= Map.T_arb and
+               agent.last_arbitration.I_intent >= Map.tau_intent and
+               agent.last_arbitration.record_in_evidence_chain))
+    lb_ok = federation.leaderboard_passed
+    ag_ok = federation.anti_goodhart_compliant
+    return CertV14(base=v13_ok, vlm_semantic_ok=vlm_ok, shared_control_ok=arb_ok,
+                   leaderboard_ok=lb_ok, anti_goodhart_ok=ag_ok,
+                   level=compute_level_v14_min_chain(v13_ok, vlm_ok, arb_ok, lb_ok, ag_ok))
 ```
 
-### 6. 复杂度与资源预算（增量；U58–U62 §6 全表继续有效）
+### 复杂度分析
 
-| 模块 | 离线/在线 | 复杂度 | 资源 |
+| 阶段 | 复杂度 | 延迟 | 备注 |
 |---|---|---|---|
-| I589-a 规范编译/合同测试 | 离线 | O(|Φ|) 规则解析+测试 | 1–2 天；人工核读 S7 规则 0.5 天 |
-| I589-c 运行时 Guard | 在线 | hard 规则 O(1)/步；LTLf 仅在 chunk 边界 O(|φ|) | D0<1ms（hard）/D1（temp）；影子模式先跑 |
-| I589-d 审计总线 | 在线 | 追加写 O(1) | 存储纪律；异步落盘 |
-| I590 推理旋钮（d̂/韵律/自适应 chunk） | 在线 | 查表+O(1) 缩放 | 1–2 天；无重训 |
-| I590 训练侧 codec+flow 头 | 离线（SCOPE 窗口） | 动作头替换+条件 embedding | 2–4 天工程；重训窗口内 |
-| I590-e ActionASR | 离线回放/可选在线 | O(K) 编码+归因 | 1–2 天；复用 I570 |
-| I591 时序审计（32 集 33,276 ep） | 离线 | O(N_ep×T×|Φ|) | 脚本 1–2 天；抽检 1–2 天；无训练 |
-| E18/E19 | 离线评测 | 各 ≈ E8 算力 | 复用评测框架 |
+| VLM 推理（蒸馏/批量） | $O(L_{vlm}\cdot d_{vlm})$ 异步 | <10ms（不阻塞控制环） | 蒸馏模型 2-4B 参数，INT8 量化；回调融入校准 |
+| 跨模态一致性检验 | $O(d_{vis}+d_{tac}+d_{lang})$ | <1ms | 特征距离计算 |
+| 加权保形融合 VLM 先验 | $O(\lvert M\rvert\log n_{cal}+d_z)$ | <0.5ms | 权重乘法更新 |
+| 共享控制仲裁（事件驱动） | 人类响应窗 $T_{arb}\le50$ms | 0ms 控制拍 | 异步，裁决回调处理 |
+| 排行榜压力测（离线/周度） | $O(N_{test}\cdot T_{sim})$ | 不占在线 | 隐藏分布 + 对抗生成 |
+| 证据链追加（Merkle） | $O(\log N)$ | <0.2ms | 批量提交 |
+| 共治共模图更新 | $O(M^2)$，$M\le10$ | <0.1ms | 事件驱动 |
+| CertV14 聚合 | $O(\lvert\mathcal F\rvert)$ | <0.5ms | 逐环校验 |
 
-### 7. 实验设计（E0–E17 承 U62 有效；新增 E18/E19；修正 E0-⑪）
+**热/开销预算对比 U57**：在线新增来自 VLM 一致性检查（<1ms）、仲裁请求构建（<0.3ms）、证据链追加（<0.2ms）、共治共模图（<0.1ms）；VLM 推理异步不计入控制拍；排行榜离线。总计 <2ms/拍 热成本增加，较 U57 平均热成本增加约 3–5%。换来的是**语义接地的分布外泛化证据、结构化人机兜底回路、外部可复现的有效性压力测**。
 
-- **E18 韵律化流式动作合成（I590，P0 影子→P1）**：⓪ 审计先行：d̂ 预测 MAE（按 σ 分层）、AIER 分布（基线与 ActionASR 反 tokenizer 重建误差）、重复率/循环率（长时程 11 任务）。①零重训旋钮：{基线固定 chunk} vs {d̂ 自适应 chunk} vs {+韵律重定时/档位联动}，指标 p/s、边界 jerk/加速度不连续、延迟 p50/p95、循环率；②完整训练侧（仅在 E18-⓪/① 显示有空间且重训窗口允许）：{基线动作头} vs {chunk-aware 流式流匹配+韵律条件} vs {+重复感知/分组码}，长时程 11 任务+精度 8 任务；指标 AIER、p、s、延迟、接触精度退化；③闸门：长时程子集 ≥ 基线 +1pp（或同分但延迟/循环率显著改善）、4 短任务回归无退化（≥−0.5pp）、延迟不超 §6/接口预算、动作重建误差不增 >10%。
-- **E19 合规治理与数据审计（I589/I591，P0–P1）**：**E19-a 运行时**：规则覆盖率（hard=100%）、离线合同测试全绿（含 reset 时限/端口/token/无外联/相机映射 E0-⑪）、红队 100 条模拟违例拦截率（≥95% 硬规则/≥85% 时序）、per-trigger 违例率、override 率（干净场景 ≤2%，影子模式先测）、认证区旁路率（≥70%）、审计字段完整率 100%、Guard 延迟 D0；红线：p 不降 >0.5pp、collision/场景扰动不增（承 E17）。**E19-b 数据**：抽样 32 任务 ×300–500 episodes 双人/模型双标注（agreement≥85% 才全量）；全量审计输出违规片段占比（按任务族，重点精度/长时程/织物）；对照 {raw 训练} vs {安全加权 w_i} vs {过滤+加权}：per-trigger 违例率、p、s、分布偏移；红线：p 不降 >0.5pp，违例率降 ≥50% 才启用过滤（否则只用降权）。**E0-⑪（数据核对，P0）**：数据集相机键↔接口 cam_* 映射、分辨率/resize、fps 30↔部署控制频率对齐、obs_delta_indices 语义核对，输出字段映射表。
-- **E0-⑦（规则核读，P0 首日）**：人工读取飞书竞赛规则与官网文案，填写 hard/soft 规则清单与歧义项（本项不是算力实验而是 I589-a 的输入门）。
+### 正确性论证
 
-### 8. 风险登记（R594–R626 承 U62 有效；新增 R627–R629）
+**引理 27（VLM 先验融合的保形覆盖保持）**: 在定义 211/212 下，若 VLM 证据准入条件 $C^{cross}_t\ge\tau_{cross}\wedge\mathcal U_t\subseteq\mathcal U_{adm}$ 成立，则更新后的加权保形集 $\widehat M_t^{new}$ 仍满足 $\Pr(m_t\in\widehat M_t^{new})\ge1-\alpha$（可交换性下）。证明：先验权重更新为正乘法因子，保形 p 值的分位数性质在正权重重采样下保持；锚定标签注入等价于校准集扩充，交换性下覆盖不降。若 VLM 不准入，$\widehat M_t$ 不变，覆盖 trivially 保持。∎
+
+**引理 28（保守覆盖要求的安全性）**: 在定义 212 下，若 $C^{cross}_t<\tau_{cross}$，系统要求无 VLM 先验时 $\Pr(m_t\in\widehat M_t)\ge1-\alpha$。这保证了 VLM 失效时不引入额外风险——VLM 仅作为「提示」不改变安全逻辑输入。∎
+
+**定理 36（共享控制仲裁的时限合规性）**: 在定义 213 下，仲裁状态机含硬时间界 $T_{req},T_{arb}$，超时强制进入「降级」状态。故任意仲裁事件在时间 $\le T_{req}+T_{arb}$ 内必产生确定裁决 $\{accept, inject, force\}$，无无限等待。∎
+
+**定理 37（仲裁证据链不可篡改性）**: 在定义 213 下，$\mathcal{R}^{arb}$ 写入 Merkle 树并定期锚定区块链/可信时间戳。若哈希函数抗碰撞、锚定时间戳可信，则 $\mathcal{R}^{arb}$ 事后不可篡改且顺序可验证。∎
+
+**定理 38（排行榜防古德哈特的有效性）**: 在定义 215/216 下，(i) 测试分布隐藏、轮换、对抗生成，使得参赛系统无法针对固定分布过拟合；(ii) 多目标帕累托排名禁止标量化权重搜寻；(iii) 晋升强制关联最近 $K$ 期压力测通过，防止一次性通过后退化；(iv) 审计日志公开可复现，引入第三方监督。故排行榜排名与真实有效性鲁棒性正相关，古德哈特效应被压缩至残余对抗生成能力范围内。∎
+
+**定理 39（CertV14 单调蕴含 CertV13）**: CertV14 = CertV13 ∧ 四个新合取项，由合取单调性，CertV14 成立蕴含 CertV13 成立；反之不成立。∎
+
+**命题 54（语义-共治-基准共因的联合失效界）**: 在定义 218 下，若 VLM、仲裁器、红队共享同一底层模型/数据/团队，则存在共因 $v_{sem}$ 使三重失效联合概率为正；$\zeta_{sem}$ 硬门控强制异构化，否则 A3/A4 冻结。∎
+
+**命题 55（人类注入锚定的覆盖增益）**: 在定义 214 下，人类注入的锚定标签 $s=human\_anchor$ 权重 $\omega=1$，直接提升 $\rho_{anc}$ 并降低 $\zeta_{data}$；校准事务留出验证保证注入不破坏覆盖。故结构化人机兜底在覆盖崩塌时提供**可量化的恢复路径**。∎
+
+### 实验设计
+
+1. **VLM 语义先验 vs 纯数据驱动保形覆盖（仿真+真机留出）**: Isaac Sim 域随机化含从未见过的地形语义类（湿苔藓、松散砾石、冰面）；对比加权保形集（含 VLM 先验）vs 无 VLM 先验。假设：VLM 先验使分布外覆盖保持 $\ge1-\alpha-0.01$；无 VLM 覆盖下降 $>0.1$；跨模态一致性检验 AUC $\ge0.92$ 识别 VLM 幻觉。
+
+2. **VLM 幻觉注入对抗测试**: 构造视觉-触觉不一致场景（视觉显示干燥岩石、触觉反馈湿滑），测 $C^{cross}_t$ 检出率。假设：一致性检验拦截 $\ge95\%$ 幻觉，误拦截真实语义 $<3\%$。
+
+3. **共享控制仲裁时限与质量**: 注入覆盖告警/OOD超阈/ζ超限/VLM失败，测仲裁延迟 $T_{req}+T_{arb}$、裁决正确率（事后尸检评分）。假设：p99 延迟 $<40$ms（$T_{arb}=30$ms），裁决质量 $Q^{cut}\ge0.85$；超时强制降级零事故。
+
+4. **人类注入锚定恢复覆盖**: 人为制造校准集陈旧（分布偏移 $\Delta=0.3$），测人类注入 5-10 个锚定标签后覆盖恢复速度。假设：注入后 1-2 个校准事务周期内覆盖恢复至 $\ge1-\alpha-0.02$。
+
+5. **排行榜防古德哈特压力测**: 运行 4 周排行榜，每周轮换隐藏分布 + 红队对抗生成。追踪冠军系统在新分布上的 $M_1$（覆盖保持率）。假设：冠军 $M_1$ 波动 $<0.05$；单指标优化基线在轮换后 $M_1$ 崩塌 $>0.2$。
+
+6. **多目标帕累托前沿稳定性**: 记录各期帕累托前沿，测前沿系统在下一期的留存率。假设：帕累托前沿系统留存率 $\ge70\%$；标量化排名冠军留存率 $<30\%$。
+
+7. **语义-共治-基准共因异构化实验**: 三组系统：(A) 同构 VLM/仲裁器/红队；(B) 异构 VLM（不同架构）、同构仲裁器/红队；(C) 全异构。注入底层模型家族共性失效（如特定视觉骨干在强光下失效），测三重门控联合失效率。假设：(A) 联合失效率 $>20\%$；(B) $<8\%$；(C) $<2\%$；$\zeta_{sem}$ 正确识别并冻结 A3/A4。
+
+8. **证据链公开可复现审计**: 第三方使用公开审计日志复现排行榜前 3 系统的压力测结果。假设：复现覆盖率 $M_1$ 差异 $<0.02$；不可复现系统自动标记。
+
+9. **端到端 3 个月联邦运营**: 6-10 机、2 联邦、3 任务。产出：CertV14 版本链、VLM 推理日志、仲裁记录链、排行榜提交/结果、审计日志公开包。
+
+10. **对抗：VLM 提示词注入/红队模型窃取**: 测试 VLM 对恶意提示词的鲁棒性、红队能否通过 API 逆向工程隐藏测试分布。假设：提示词注入被一致性检验拦截 $>90\%$；模型窃取需 $>10^4$ 次查询触发速率限制。
+
+### 风险登记 R621–R640（继承 U57 R606–R620，新增 R621–R640）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R627 规范遗漏/误读（规则源变更、飞书未读、语义歧义） | 合规层给出错误保证，still 失格 | 中 | 规则版本哈希+变更触发重编译；歧义登记+双人复核；E0-⑦ 首日核读；hard 契约测试覆盖=100%；保守默认 |
-| R628 韵律/流式重训成本高、收益不抵或拖累 SCOPE | 重训窗口被挤占、回归 | 中 | 两段式：零重训旋钮先上；E18 闸门（不达标不入链）；动作重建误差与短任务回归护栏；保留基线动作头 |
-| R629 数据审计误报/过度过滤或漏报 | 分布偏移降分或违规未清 | 中 | 双标注 agreement≥85%；上下文阈值（接触任务例外）；先降权后过滤；E19-b p 不降红线；audit 只覆盖可观测谓词 |
+| R606–R620 | 继承 U57（校准集陈旧、弱标签污染、探针致跌、MIQP超时、探针-任务冲突、同步探针共模、覆盖率窗口偏差、漂移权重对抗、终端Viab误差、探针分布失配、溯源膨胀、SOCP病态、探针污染相位、告警风暴、信任链跳过） | — | 继承缓解并叠加 VLM/仲裁/排行榜 审计 |
+| R621 **VLM 幻觉高置信错误** | 语义先验误导校准管道 | 高 | 跨模态一致性检验 + 保守覆盖要求 + 仅作提示不计入覆盖 |
+| R622 **跨模态一致性阈值敏感** | 过严拦截真语义、过松放行幻觉 | 高 | 自适应阈值（分位数校准）+ 真机留出验证 + 迟滞 |
+| R623 **人类操作员疲劳/偏差** | 仲裁质量下降、注入错误标签 | 高 | 操作员轮换 + 双人复核注入 + 认知负荷监测 + 仲裁质量 $Q^{cut}$ 纳入排行榜 |
+| R624 **仲裁延迟超时强制降级** | 高速步态下频繁降级 | 中 | $T_{arb}$ 可配置 + 预测式仲裁预览 + 保守模式平滑切换 |
+| R625 **排行榜测试分布泄露/逆向** | 压力测失效、古德哈特复发 | 中 | 分布加密分发 + 红队内部隔离 + 审计日志水印追踪 |
+| R626 **红队对抗生成过拟合冠军** | 新分布不具代表性 | 中 | 红队多样性约束 + 多红队竞争 + 分布覆盖度指标 |
+| R627 **VLM/仲裁器/红队异构化成本高** | 资源受限时难以落地 | 中高 | 渐进式异构化路线图 + 开源异构模型池 + 共享蒸馏管线 |
+| R628 **证据链存储/同步开销** | 联邦规模扩大时膨胀 | 中 | 摘要树 + 分代归档 + 零知识证明压缩 |
+| R629 **$\zeta_{sem}$ 估计主观** | 共因量化不可靠 | 中 | 专家引出 + 历史失效数据贝叶斯更新 + 保守上界 |
+| R630 **VLM 推理异步延迟导致先验陈旧** | 融入校准的先验滞后于当前拍 | 中 | 版本号关联 + 先验有效期 TTL + 陈旧先验自动丢弃 |
+| R631 **意图推断一致性 $\mathcal{I}^{intent}$ 虚高** | 混合仲裁掩盖真实分歧 | 中 | 多模态意图编码（语言+动作+生理）+ 对抗验证 |
+| R632 **排行榜多目标帕累托前沿退化为单点** | 失去防古德哈特效力 | 低 | 指标正交性设计 + 强制最小前沿尺寸 |
+| R633 **热力学预算奖励/惩罚振荡** | 证书层级频繁跳变 | 低 | 迟滞带 + 预算变化平滑滤波 |
+| R634 **共治共模图 $\beta^{arb}$ 计算循环依赖** | 仲裁器共模依赖仲裁器认证 | 低 | 分层认证：基础共模图静态、运行时动态更新分离 |
+| R635 **VLM 版本变更回归压力测不全** | 新版本引入隐蔽失效 | 中 | 完整回归压力测门控发布 + 金丝雀部署 |
+| R636 **人类注入锚定被恶意利用** | 投毒校准集 | 低 | 双人复核 + 签名溯源 + 注入后留出验证强制 |
+| R637 **仲裁简报信息过载** | 人类决策质量下降 | 中 | 简报自动摘要 + 关键指标高亮 + 分级仲裁（仅关键触发人类） |
+| R638 **排行榜审计日志脱敏不足泄露隐私/知识产权** | 合规风险 | 低 | 差分隐私 + 知识产权水印 + 法务审核 |
+| R639 **防古德哈特机制本身被古德哈特** | 元层面过拟合 | 低 | 机制参数由独立治理委员会管理 + 定期红队审计 |
+| R640 **终极信任根 $v_{sem}$ 无法彻底异构化** | 三重门控同步失语 | **极高** | 保留 U57 递归信任链最弱环（标签质量/覆盖有效性/MPC求解器/探针预算）作为**不可绕过的最后防线**；下一轮（U59）直面「异构信任根的可持续性」 |
 
-**最大风险（更新）**：仍为 R594+R595（评分点错位与示范外失败）；本轮 I589 把「归零级合规风险」显式化并封堵，I590 训练侧被 E18 闸门隔离，I591 被 E19 红线隔离，均不改变主轴风险结构。
-
-### 9. 分阶段技术路线图（增量更新；框架承 U62 §9）
-
-| 阶段 | 时间 | 本轮增量内容 | 闸门增量 | 回滚点 |
-|---|---|---|---|---|
-| **P0 基线冲刺** | 第 1–2 周 | + 人工核读飞书规则 E0-⑦ + I589 hard 契约测试/提交前自检；+ I589 运行时 Guard 影子模式；+ I590 d̂ 自适应 chunk/ActionASR 回放 + E18-⓪；+ I591 抽检+来源台账（E0-⑩/⑪）；+ I584 补 OrganizeBookshelf | G1 既有项 + **hard 契约测试全绿 + E0-⑦ 关闭 + 相机映射 E0-⑪ 落表** | tag v0.1 |
-| **P1 主线** | 第 3–6 周 | + I589 时序 Monitor 上线（shadow→启用）+ E19-a；+ I590 完整 codec/flow 头进 SCOPE 窗口（E18-①②）+ 重复感知选项；+ I591 全量 33,276 ep 审计 + E19-b 对照；+ I588 消费合规审计日志 | G2 新增：**E19-a 红线全绿（零 hard 违例/override≤2%/p 不降）**、**E18 训练侧达标才入链**、**E19-b 违例率降≥50% 且 p 不降>0.5pp**；哨兵标定全绿（承 U62） | tag v0.2 |
-| **P2 数据与收尾** | 第 7 周起 | + 预训练池（E0-⑩ 可用集）过 I591 台账/审计后混入重训；+ I590 全量/重复感知裁决；+ I589 认证安全区旁路+合规报告；+ I588 每轮挖掘含规范违例归因 | G3 既有项 + 预检/金丝雀/哨兵三绿（承 U62）+ 合规报告版本化 | tag v1.0（最稳提交） |
-
-### 10. 修剪与继承表（U62→U63）
-
-| 来源 | 处置 | U63 去向 |
-|---|---|---|
-| U62 I561–I588（SCOPE+PAS+SSF+UAP+FLA+PGS） | 保留 | 定义 196–220 继续有效 |
-| U62 I584 权威 32 任务表 | 修正 | 补 OrganizeBookshelf；收纳/装箱族 11、总计 32 |
-| U62 I587 timeline b 相位档 | 升级 | → I590 韵律向量 p 的推理旋钮实例（保留原独立功能） |
-| U62 I570 进度验证器 | 升级 | + ActionASR 往返一致性证据 |
-| U62 I572 预算规划 | 升级 | + I590 d̂ 阶段预算先验 |
-| U62 I574 重标注 | 升级 | + I591 安全/违规标签消费 |
-| U62 I588 失败归因 | 升级 | + I589 审计日志的规范违例归因维度 |
-| 「新护盾」候选 | 合并 | → I589 只做规范外壳，执行复用 I575/I578/I585/I587 |
-| 「安全数据清洗」候选 | 合并 | → I591 数据侧（不新开训练点） |
-| 「TTS/ASR 往返校验」候选 | 合并 | → I590-e（不新开模型） |
-| U62 E16/E17、R624–R626、S46–S53 | 保留 | 全部有效 |
-| U63 新增 | — | I589/I590/I591；E18/E19；定义 221–223；R627–R629；S54–S60；E0-⑪；§9 闸门增量 |
-
-### 11. 一句话押注
-
-最值得押注的创新点：**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量、I584 文法 KG 管基建复用、I587 精度微操作管精度面），本轮增量押注 I589「规范→测试编译器 + 审计」**——三个新点中唯一零重训、1–2 天可落地、直接对冲 WAF 封锁/飞书规则未读/协议细节多带来的归零级尾部风险，且其规范集与审计数据同时反哺 I591（数据侧）与 I588（失败归因）；I590 以零重训时长/韵律旋钮先行、完整韵律化流式动作头在 E18 闸门后进 SCOPE 重训窗口，I591 以 E19-b 双标注与 p 不降红线约束。
+**最大风险**: **语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根**——VLM 语义先验、共享控制仲裁器、排行榜红队若共享同一底层模型家族/训练数据/开发团队，则「VLM 分布外幻觉」「仲裁器意图推断失效」「红队对抗生成盲区」会**同步发生**，CertV14 的三重门控在最需要时**集体失语**，系统退化为「自证循环」且无外部可复现证据。缓解只能压缩：强制 VLM/仲裁器/红队**异构化**（不同架构/数据/团队）、$\zeta_{sem}$ 硬门控、证据链公开可复现、保留 U57 递归信任链最弱环（标签质量/覆盖有效性/MPC求解器/探针预算）作为**不可绕过的最后防线**——但「异构化」本身在资源受限时难以彻底落地，这是下一轮（U59）必须直面的「异构信任根的可持续性」问题。
 <!-- ARTIFACT:END -->
+
