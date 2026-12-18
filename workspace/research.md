@@ -1,475 +1,344 @@
 <!-- IDEA:START -->
-# 想法区 · U60（灵感词：社会规范理解 / 微调）
+# 想法区 · U60（灵感词：应用落地 / 对比实验 / 阻抗控制）
 
-> 灵感驱动研究循环 · 第 3 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U59
+> 灵感驱动研究循环 · 第 60 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U59
 
-**直觉驱动**：U59 把信任根从「一次性采购的模型」推进为「可分层、可追溯、可动态异构化的生命周期资产」，但它留下两个未解之处：其一，最大风险是资源受限时「信任根状态滞后、陷入信任停滞」；其二，它衡量异构性的 $\eta$ 只看架构、数据、团队、基准这些**技术特征**，却假设这些根在「什么算得体、什么算被允许」上天然一致。本轮两个灵感词恰好补上这一刀：机器人面对的不只是「这是不是真的」，还有「在这个文化、这个场合、这段角色关系里，这样做是否得体、是否被允许」——这是**社会规范理解**；而让信任根获得规范能力的现实手段，正是**微调**。问题在于，微调同时是最隐蔽的「异构性杀手」：三套根若都从同一基座模型、在同一份规范语料上微调，它们会收敛到同一套规范判断，U59 辛苦建立的异构性在微调之后名存实亡。U60 的核心问题：**如何让规范接地的信任根在持续微调中保持「规范异构性」，同时不让规范漂移悄悄越过安全与伦理边界？**
+**直觉驱动**：U59 把信任栈推进到「分层信任根 + 供应链可验证 + BRC 可继承 + 自适应信任链（CertV15）」。冷静俯视 U51–U59 的全部产物，我看到两个日益刺眼的断层：
 
-本轮两个灵感词给出的修正路径：
+1. **控制论断层**：从 U51 到 U59，所有门控都是「阈值 + 二值动作」——$\Gamma < \Gamma_{min}$ 触发仲裁、$\mathcal H^{cur} < \Delta_\eta^{min}$ 触发异构化、$\zeta_{sem} > \zeta_{crit}$ 触发降级。这在物理人机交互中有精确的对应物：**刚性接触**。刚性接触在噪声与延迟下的必然产物是抖振（chattering）：系统在「信任/不信任」之间高频翻转——仲裁风暴、措施振荡、人类仲裁者被轰炸。U59 的自适应权重 $w^{trust}_i$ 平滑了权重，但「权重→动作」的映射仍是 bang-bang。
+2. **科学断层**：59 轮累积了上百个机制，却从未做过一次对照实验回答「去掉它会怎样」。应用落地不能只回答「我们有什么」，必须回答「**每个机制值不值它的复杂度**」。
 
-1. **社会规范理解 → 规范接地信任根（norm-grounded trust root）**：规范不是一个「对/错」标量，而是**上下文条件的分布**——同一动作在家庭、医院、公共场所，对不同角色与关系、不同文化，规范判断不同。信任根的输出因此从 $(\hat y, \hat p)$ 扩展为 $(\hat y, \hat p, \pi_i(c))$，其中 $\pi_i(c)$ 是根 $r_i$ 在语境 $c$ 下的**规范画像**。我们不要求所有根共享一套规范，而要求它们**各自可辨识、可校准、可解释**。引入**规范覆盖**（是否覆盖关键规范维度）与**规范校准**（自报规范置信度是否与人类评审一致），避免「规范表演」——模型口头说重视隐私，行为却泄露隐私。
+**本轮三个灵感词的联想与融合**：
 
-2. **微调 → 微调即信任根生命周期事件 + 微调坍缩**：把微调正式纳入 U59 的状态机，作为一个必须审计的状态迁移 $Deployed \xrightarrow{FineTune} Revalidating \xrightarrow{Verify} Deployed$。每次微调都计算**规范漂移** $\Delta_{drift}$ 与**有效规范多样性** $N_{eff}$。当 $N_{eff}$ 低于门槛时，系统判定为**微调坍缩（fine-tuning collapse）**：名义上仍是三个根，实质上只剩一个「规范声音」。对策是**异构保持微调（HPFT）**：不同根使用不相交或弱相关的规范语料切片、隔离适配器、并对根间规范分歧施加下界正则。
+1. **阻抗控制 → 信任空间的变阻抗渲染**：物理 HRI 的答案是「不跟踪刚性轨迹，而是渲染期望的力–位移关系 $F = M\ddot{x} + B\dot{x} + K(x - x_0)$」，让机器人在不确定环境面前「顺从而有底线」。映射到信任空间：把**信任缺口**当位移、**干预强度**（仲裁紧急度、证据门控严格度、动作保守化）当力，渲染**信任阻抗** $(M^{tr}, B^{tr}, K^{tr})$——惯性抑制证据噪声导致的信任突变，阻尼抑制仲裁风暴，刚度把系统拉回「已验证安全域」。信任健康（U59 的 $\Gamma^{min}$、$\mathcal H^{cur}$）成为阻抗调度信号：健康差 → 刚而阻尼大（保守但平稳）；健康好 → 柔（敏捷）。
+2. **应用落地 → 隐喻必须兑现为工程形态**：O(1) 每周期步进 <2ms（顺带修正 U59 最大风险：$O(R^2)$ 异构化检查改为事件触发低频后台）、定点编译、现场三探针整定、回退阶梯、CertV16。落地不是发布证书，而是交付一台**可整定、可回退、有预算**的运行时控制器。
+3. **对比实验 → 隐喻要成为模型而非修辞，唯一出路是可证伪预测 + 对照实验**：阻尼↓ ⇒ 抖振↑（可证伪）；刚度↑ ⇒ 恢复快直到过阻尼（可证伪）。为此建立 U60-TIC-Bench：头对头（静态阈值 vs U59-HTrust vs U60-TIC）+ 消融（−阻尼 / −惯性 / −刚度调度 / −能量罐）+ 预注册假设 + 安全非劣性判据（防 Goodhart：刷低抖振指数的最廉价方式是不干预，必须用安全违规配对约束）。
 
-3. **两者合力 → 从「语义异构」升级为「规范异构」**：U59 的 $\mathcal H^{cur}$ 度量技术异构，U60 增加 $\mathcal H^{norm}$ 度量规范异构，并要求二者同时达标。规范冲突不再用简单多数投票压平，而是走**规范仲裁**：以「同意、最小伤害、可逆性、多元并存、可解释」作为元规范，当冲突不可化约时升级给人类，并附上**规范卡片**（各根的规范画像与理由）。
+三者合力：**把 59 轮的「信任栈」从一叠证书变成一台可整定、无源、可对比验证的连续控制器——这是它走向落地的形态。**
 
-**核心问题归纳**（继承 U59 定义 223–245、U58 定义 211–229 等）：
+**对 U59 的继承与修正**（迭代而非推倒）：
 
-1. **规范不可标量化**：规范是多维、语境依赖、文化相关的；用单一「正确/错误」标签训练与评估，会系统性地抹平少数群体与边缘场景的规范差异。
-2. **微调坍缩 / 伪异构**：共享基座、共享规范语料、共享标注团队，会让 U59 的异构根在微调后规范收敛；技术特征 $\eta$ 仍然很高，规范分歧 $\delta_{norm}$ 却已接近 0。
-3. **规范漂移的隐蔽性**：持续微调可能让根悄悄越过安全/伦理边界，而语义准确率、困惑度等指标完全看不出来；漂移既可能是「学坏了」，也可能是「学会了本地规范」，二者必须区分。
-4. **规范相对主义 / 文化霸权**：谁有权定义「正确规范」？主流文化语料会淹没少数规范；把某套规范硬编码为真理，本身就是一种伤害。
-5. **规范冲突的仲裁**：根之间因规范先验不同而分歧时，简单投票会压制少数规范；需要一个能显式处理价值不可通约性的仲裁机制。
-6. **微调语料即攻击面**：规范语料可被投毒（把「默认同意」写成礼貌），且比普通数据投毒更难被语义测试发现。
+- **继承**：CertV15、$\Gamma/\Gamma_{min}$、$\xi_{supply}$、$\mathcal H^{cur}$、$w^{trust}_i$、$BRC/M^{trust}_t$、生命周期状态机，全部作为 TIC 的**调度信号与基线措施集**。
+- **修正 1（直接回应 U59 最大风险「每周期开销超预算 → 信任停滞」）**：动态异构化与供应链深度检查改为**事件触发 + 低频后台**（每 10 个决策周期，或 $\zeta_{sem}$ 跳变超阈值时），常规周期只剩 $O(1)$ 阻抗步进，预算从 <20ms 降至 <2ms。
+- **修正 2**：U59「权重 → 动作」二值映射升级为**单向弹簧连续渲染**：干预只加固、不放开；信任恢复时弹簧自然回落至 U59 基线，安全非劣性几乎免费（命题 58）。
+
+**核心问题归纳**（继承 U59 R641–R654、U58 R621–R640）：
+
+1. 阈值门控在噪声/延迟下抖振：仲裁风暴、措施振荡、人类过载；
+2. 信任栈机制无对照实验：复杂度无凭据，落地评审无证据；
+3. 实验室参数到现场失配：信任控制器同样有 sim-to-real 差距；
+4. 每周期信任栈开销挤占主控制环预算（U59 最大风险延续）；
+5. 落地需要可整定、可回退、有预算的运行时形态，而非仅证书。
 
 **解法构想**：
 
-- **I601 NormGroundedTrustRoot 规范接地信任根**：信任根输出三元组 $(\hat y, \hat p, \pi_i(c))$；$\pi_i(c)$ 覆盖 $\mathcal N=\{\text{隐私},\text{同意},\text{公平},\text{礼貌/近距},\text{角色/轮流},\text{安全}\}$ 等维度。规范画像进入 U59 的根状态默证 $M^{trust}_t$。
-- **I602 NormProfileDivergence 规范分歧与有效多样性**：定义 $\delta_{norm}(r_i,r_j)$ 与有效规范多样性 $N_{eff}$；$N_{eff}<\Delta_N^{min}$ 即触发微调坍缩告警。
-- **I603 NormConditionalConformal 规范条件保形**：按语境 $c$ 分层做保形预测，给出规范条件覆盖保证；漂移项以 Lipschitz 常数进入覆盖下界。
-- **I604 FineTuningLifecycle 微调生命周期**：微调是状态机事件，产出**微调证书**（基座 id、语料溯源、适配器哈希、探针结果、签名），并写入 BRC 更新块。
-- **I605 NormDriftMonitor 规范漂移监控**：用**规范探针集**（跨文化、跨场合的反事实情境）持续测 $\Delta_{drift}$；区分「适应性漂移」与「越界漂移」。
-- **I606 HeterogeneityPreservingFT 异构保持微调**：语料切片隔离 + 适配器隔离 + 分歧下界正则 + 语义遗忘上界，构成带约束的微调目标。
-- **I607 NormativeArbitration 规范仲裁**：冲突时以元规范 $\mu$ 做加权裁决，不可化约则人机共裁并附规范卡片。
-- **I608 FineTuningSupplyChain 微调供应链**：规范语料来源链 + 标注者文化背景 + 探针留出集，纳入 U59 的 $\Gamma$ 与 $S_{chain}$。
-- **I609 NormHeterogeneityGate 规范异构门控**：$\mathcal H^{norm}$ 与 U59 的 $\mathcal H^{cur}$ 同时达标，才允许签发 CertV16。
+- **I601 TrustStateImpedance 信任状态与阻抗三元组**：信任水平 $\mathrm{Tr}(t)$ 聚合 CertV15、关键根最小 $\Gamma$、归一化 $\mathcal H^{cur}$；单向信任缺口 $e_t = \max(0, \mathrm{Tr}^{lo} - \mathrm{Tr})$；阻抗 $(M^{tr}, B^{tr}, K^{tr})$。
+- **I602 UnilateralSpring 单向弹簧干预渲染**：$F_t = \mathrm{clip}(K^{tr}_t e_t + B^{tr}_t \dot e_t,\, 0,\, F^{max})$，渲染到三通道（仲裁紧急度 $\beta^{arb}$、保形严格度 $\alpha$、物理降额 $\gamma^{phys}$），单调、有界、$O(1)$。
+- **I603 EnergyTankPassivity 能量罐无源化**：调度跳变与导数噪声的能量注入全部计入罐 $\tau_t$；无源性充分条件 $B^{tr}_t \ge \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$；罐空回落基线。
+- **I604 LandingKit 落地套件**：WCET ≤ 2ms、ROM ≤ 8KB、定点 Q15/Q16、状态 ≤ 64B；回退阶梯（实时 TIC → 冻结阻抗 → U59 门控 → 安全停机）；CertV16 = CertV15 ∧ PassivityOK ∧ BudgetOK ∧ TunedOK。
+- **I605 HealthScheduledImpedance 健康度调度**：$K^{tr}_t$ 单调不增于 U59 健康度，$B^{tr}_t$ 单调不减于导数噪声方差；调度跳变需罐支付。
+- **I606 ChatteringIndex 抖振指数**：$\mathcal X$（符号翻转加权幅度）+ 仲裁风暴率 $f^{storm}$，作为**过程指标**（非安全指标，须与安全违规配对防 Goodhart）。
+- **I607 TICBench 对比实验基准**：4 场景族 ×（3 基线 + 4 消融），预注册假设、非劣性界 $\delta$、Holm 校正、held-out 场景防泄露；兼做 U51–U59 的 leave-one-mechanism-out 栈瘦身。
+- **I608 FieldTuning 现场三探针整定**：阶跃定 $K$、振荡定 $B$、噪声定 $\tau^{filt}$ 与 $F^{max}$；输出「已整定区域」，即 TunedOK 判据。
 
-**形式化定义**（U60 定义 246–258，继承 U59 定义 223–245、U58 211–229 等）
+**形式化定义**（U60 定义 246–258；U59 已用 223–234，235–245 为 U59 预留未用编号，本轮跳过以免歧义）
 
-**定义 246（规范状态空间）**：设规范维度集合
-$$\mathcal N=\{\text{privacy},\text{consent},\text{fairness},\text{politeness},\text{role/turn-taking},\text{safety}\}$$
-语境 $c\in\mathcal C$ 描述场合、角色关系、文化背景与任务目标。
+**定义 246（信任状态、信任水平与参考域）**：信任状态 $s_t = (\mathrm{CertV15}_t,\ \Gamma^{min}_t,\ \bar{\mathcal H}^{cur}_t)$，其中 $\Gamma^{min}_t = \min_{i \in \mathcal R_{crit}} \Gamma_i(t)$（关键根最小供应链完整性），$\bar{\mathcal H}^{cur}_t = \mathcal H^{cur}_t / \Delta_\eta^{min}$。信任水平：
+$$\mathrm{Tr}(t) = w_1 \mathrm{CertV15}_t + w_2 \Gamma^{min}_t + w_3 \min(\bar{\mathcal H}^{cur}_t, 1) \in [0,1]$$
+权重继承 U59 自适应链 $\mathcal T_{adapt}$ 归一化。参考域 $[\mathrm{Tr}^{lo}, \mathrm{Tr}^{hi}]$（默认 $[0.7, 0.9]$），**单向信任缺口** $e_t = \max(0,\ \mathrm{Tr}^{lo} - \mathrm{Tr}(t))$。
 
-**定义 247（规范画像）**：根 $r_i$ 在语境 $c$ 下的规范画像为
-$$\pi_i(c)\in[0,1]^{|\mathcal N|},\qquad \sum_{n\in\mathcal N}\pi_i(c)_n=1$$
-其中 $\pi_i(c)_n$ 表示根对第 $n$ 个规范维度的** endorse 强度**；$\pi_i$ 由规范探针集 $\mathcal P_{norm}$ 上的行为估计，而非模型自述。
+**定义 247（滤波导数与信任惯性）**：$\dot e_t = (1-\lambda_t) \dot e_{t-1} + \lambda_t \frac{e_t - e_{t-1}}{\Delta t}$，滤波时间常数 $\tau^{filt}_t = M^{tr}_t / B^{tr}_t$（惯性的实现形式：$\tau^{filt}$ 越大惯性越大），截止 $\omega_c = 1/\tau^{filt}$，估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$。
 
-**定义 248（规范分歧）**：
-$$\delta_{norm}(r_i,r_j)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i(c)-\pi_j(c)\|_1\Big]\in[0,1]$$
+**定义 248（信任阻抗三元组与健康度调度律）**：$Z^{tr}_t = (M^{tr}_t, B^{tr}_t, K^{tr}_t)$：
+$$K^{tr}_t = \mathrm{clip}\big(K_0\, \phi_K(\Gamma^{min}_t, \mathcal H^{cur}_t),\ K_{min}, K_{max}\big), \qquad B^{tr}_t = \mathrm{clip}\big(B_0\, \phi_B(\hat\sigma^2_{\dot e}),\ B_{min}, B_{max}\big)$$
+$\phi_K$ 单调不增于健康度、$\phi_B$ 单调不减于导数噪声方差；$(K_0, B_0, \tau^{filt})$ 由定义 254 三探针整定。
 
-**定义 249（有效规范多样性 / 微调坍缩）**：令 $u_i=w^{trust}_i/\sum_j w^{trust}_j$，
-$$N_{eff}=\frac{1}{\sum_i u_i^2},\qquad \nu_{norm}=\frac{2}{R(R-1)}\sum_{i<j}\mathbf 1[\delta_{norm}(r_i,r_j)<\delta_{min}]$$
-当 $N_{eff}<\Delta_N^{min}$ 或 $\nu_{norm}>\nu_{max}$ 时判定为**微调坍缩**。
+**定义 249（单向弹簧干预与三通道渲染）**：
+$$F_t = \mathrm{clip}\big(K^{tr}_t e_t + B^{tr}_t \dot e_t,\ 0,\ F^{max}\big), \qquad \mathcal R: F_t \mapsto (\beta^{arb}_t,\ \alpha_t,\ \gamma^{phys}_t)$$
+- $\beta^{arb}_t = F_t / F^{max}$：仲裁紧急度（驱动 U58 共治回路，带限流）；
+- $\alpha_t = \mathrm{clip}(\alpha_0 - \kappa \beta^{arb}_t,\ \alpha_{min}, \alpha_0)$：保形/证据门控严格度（$\alpha$ 越小越严）；
+- $\gamma^{phys}_t = \mathrm{clip}(1 - \gamma_{rate} \beta^{arb}_t,\ \gamma_{min}, 1)$：物理动作降额（速度/关节刚度上限缩放）。
 
-**定义 250（微调算子与规范漂移）**：微调为
-$$r_i^{t+1}=\mathcal F\big(r_i^{t},D_i^{ft},\theta_i\big)$$
-规范漂移定义为
-$$\Delta_{drift}(r_i)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i^{t+1}(c)-\pi_i^{t}(c)\|_1\Big]$$
-并按方向拆为**适应性漂移** $\Delta^{+}_{drift}$（向人类评审规范靠拢）与**越界漂移** $\Delta^{-}_{drift}$（越过安全/伦理硬边界）。
+三通道对 $F$ 单调、有界、$O(1)$；**单向性**：$F_t \ge 0$，干预只在 U59 基线措施集上叠加谨慎度，信任恢复时弹簧自然回落。
 
-**定义 251（异构保持微调约束 HPFT）**：微调后须同时满足
-$$\delta_{norm}(r_i^{t+1},r_j^{t+1})\ge\delta_{min}\quad(\forall i<j\ \text{关键根}),\qquad \Delta^{-}_{drift}(r_i)\le\Delta_{max}$$
-$$\mathrm{Acc}^{sem}_{t+1}(r_i)\ge \mathrm{Acc}^{sem}_{t}(r_i)-\epsilon_{forget}$$
-即**规范分歧下界 + 越界漂移上界 + 语义遗忘上界**。
+**定义 250（能量罐与无源性充分条件）**：罐 $\tau_t \ge 0$，$\tau_{t+1} = \mathrm{clip}(\tau_t - \delta W_t,\ 0,\ \tau^{max})$，$\delta W_t$ 汇总导数误差能量与调度跳变势能 $\Delta E_{sched} = \frac{1}{2}(K_t - K_{t-1})^+ e_t^2$。**无源性充分条件**：
+$$B^{tr}_t \ \ge\ \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$$
+违反则抬 $B$ 至下界并冻结 $K$（跳变需罐支付，罐不足钳制 $K_t = K_{t-1}$）；$\tau_t = 0$ 时 $F$ 钳制为 0（回落基线）。
 
-**定义 252（规范条件保形集）**：对语境 $c$ 与显著性水平 $\alpha$，规范条件保形集 $C_\alpha(x,c)$ 满足
-$$\Pr\big(Y\in C_\alpha(X,c)\mid c\big)\ge 1-\alpha-L\cdot\Delta_{drift}$$
-其中 $L$ 为分数函数对规范画像的 Lipschitz 常数。
+**定义 251（抖振指数与仲裁风暴率）**：
+$$\mathcal X_{[t_0,t_1]} = \frac{1}{t_1 - t_0} \sum_t \mathbb 1\big[\mathrm{sign}(F_t - F_{t-1}) \ne \mathrm{sign}(F_{t-1} - F_{t-2})\big] \cdot |F_t - F_{t-1}|$$
+归一化到 $[0, F^{max}]$；仲裁风暴率 $f^{storm} = \#\{\text{仲裁请求}\}/T$，窗口内 $\beta^{arb}$ 穿越 0.5 的频率超过 $f^{max}_{storm}$ 触发限流。
 
-**定义 253（规范仲裁）**：给定各根动作效用 $u_i(a)$、元规范评分 $\mu(a)$，
-$$a^\star=\arg\max_a\Big[\sum_i w^{trust}_i u_i(a)+\lambda\,\mu(a)\Big]$$
-其中 $\mu$ 由同意、最小伤害、可逆性、多元并存、可解释五项构成；若最优值差距 $<\epsilon_{tie}$，则升级人机共裁并附规范卡片。
+**定义 252（双层时标分离条件）**：物理阻抗环 $T^{phys} = 1$ms（1kHz），信任阻抗环 $T^{trust} \ge 50$ms（≤20Hz），比值 ≥ 50；干预只改**设定点**（$\alpha, \gamma^{phys}, \beta^{arb}$），不直接输出力矩；$\gamma^{phys}_t \in [\gamma_{min}, 1]$ 保证关节阻尼 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$（物理环无源性保持域）。
 
-**定义 254（微调供应链证书）**：
-$$FT_{chain}(r)=\big(D^{ft}_{prov},\,\theta^{base}_{id},\,\text{adapter\_hash},\,\mathcal P_{norm}^{heldout},\,\sigma_{root}\big)$$
-认证通过且规范探针无回归，才允许微调结果进入生产。
+**定义 253（落地预算与编译产物）**：TIC 运行时模块：WCET ≤ 2ms（Cortex-A 级）、ROM ≤ 8KB、定点 Q15/Q16、状态 ≤ 64B（$e, \dot e, \tau, K, B, \tau^{filt}$ + 计数器）。CertV16（定义 257）与回退阶梯（定义 258）为其门禁。
 
-**定义 255（CertV16 规范接地可持续证书）**：
-$$\mathrm{CertV16}=\mathrm{CertV15}\wedge\text{NormGroundedOK}\wedge\text{DriftOK}\wedge\text{DiversityOK}\wedge\text{FTChainOK}$$
-其中 DiversityOK $:=\ N_{eff}\ge\Delta_N^{min}\wedge\mathcal H^{norm}\ge\Delta_\eta^{min}$，DriftOK $:=\ \Delta^{-}_{drift}\le\Delta_{max}$。
+**定义 254（现场三探针整定协议）**：探针 1（阶跃）：影子回放历史故障注入单位信任缺口，测稳态增益 → 定 $K_0$；探针 2（振荡）：同幅反相扰动对，测衰减率 → 定 $B_0$（须满足定义 250）；探针 3（噪声）：回放高噪声片段，测 $\hat\sigma^2_{\dot e}$ 与 $\mathcal X$ → 定 $\tau^{filt}$ 上界与 $F^{max}$。三探针均在安全包络内、各 ≤ N 周期，输出**已整定区域**（TunedOK 判据）。
 
-**算法 U60-NormFT（规范接地持续微调）**
+**定义 255（U60-TIC-Bench 对比基准）**：场景族 $\mathcal S^{bench} = \{$故障注入（根失效/证据断流）、分布漂移（地面/负载/光照）、对抗（传感器欺骗/指令注入）、复合$\}$；基线 $B_0$ 静态阈值（CertV14 式）、$B_1$ U59-HTrust、$B_2$ U60-TIC；消融 $A_1$–$A_4$（−阻尼、−惯性、−刚度调度、−能量罐）；指标 $\{\mathcal X, f^{storm}, \mathrm{MTTR}, \text{安全违规数}, \text{干预开销}, \mathrm{CertV16}\text{保持率}\}$；场景版本隔离 + held-out 防泄露。
 
-```python
-def norm_grounded_finetune(root, corpus, probes):
-    base = snapshot(root)                      # 记录基座与适配器哈希
-    D_i = select_disjoint_slice(corpus, root.id)  # 语料切片隔离
-    root_t = finetune(root, D_i, reg=hpft_regularizer(root, all_roots))
-    drift = estimate_drift(base.norm_profile, root_t.norm_profile, probes)
-    if drift.out_of_bounds or not semantic_retained(base, root_t):
-        rollback(root, base); return REJECT
-    N_eff = effective_norm_diversity(all_roots)
-    if N_eff < DELTA_N_MIN:
-        trigger_heterogeneity_repair(all_roots)   # 重新分化/补根
-    write_BRC_update(root.id, FT_chain(root_t), drift, N_eff)
-    return ACCEPT
+**定义 256（非劣性判据与统计协议）**：主对比 $B_2$ vs $B_1$：安全违规数差的 95% CI 上界 $< \delta$（预注册，默认 $+5\%$）为非劣性门槛；约束下检验 $\mathcal X$（预期 ↓≥50%）与 MTTR（预期 ↓≥30%）显著：Welch t + Mann-Whitney 双报告、Holm 校正、Cohen's d 效应量；每场景 n ≥ 30 seeds；假设/δ/检验/样本量实验前锁定注册文件。
 
-def normative_arbitrate(candidates, roots, context):
-    scores = {a: sum(r.weight * r.utility(a, context) for r in roots)
-                 + LAMBDA * meta_norm(a, context) for a in candidates}
-    best, second = top2(scores)
-    if scores[best] - scores[second] < EPS_TIE:
-        return escalate_to_human(norm_cards(roots, context))
-    return best
-```
+**定义 257（CertV16 信任阻抗证书）**：
+$$\mathrm{CertV16} = \mathrm{CertV15} \wedge \mathrm{PassivityOK} \wedge \mathrm{BudgetOK} \wedge \mathrm{TunedOK}$$
+PassivityOK：定义 250 每周期成立且 $\tau_t > 0$；BudgetOK：目标硬件静态 WCET/ROM 验证通过；TunedOK：$(K_0, B_0, \tau^{filt})$ 位于已整定区域。证书附带 impedance_manifest $= (Z^{tr}_t, \tau_t, \mathcal X_{\text{窗口}}, f^{storm}, \text{整定来源}, \text{WCET 证明})$。
 
-**正确性论证（草案）**
+**定义 258（阻抗回退阶梯）**：实时 TIC →（TIC 失效）最后验证快照的**冻结阻抗**（保守上界 $K^{max}, B^{max}$）→（快照缺失）U59-HTrust 二值门控 →（门控失效）U55 安全停机。每次回退写审计日志并计入 $M^{trust}_t$（复用 U59 BRC）。
 
-**引理 42（漂移约束下的保形覆盖）**：若规范画像的漂移为 $\Delta_{drift}$、分数函数关于 $\pi$ 为 $L$-Lipschitz，则定义 252 的覆盖下界成立。证明：由保形预测的分布偏移界与 Lipschitz 性直接得到覆盖损失 $\le L\Delta_{drift}$。∎
-
-**定理 43（HPFT 维持有效规范多样性）**：在定义 251 下，若每对关键根的 $\delta_{norm}\ge\delta_{min}$，则 $N_{eff}\ge 1/\sum_i u_i^2$ 且 $\nu_{norm}=0$，即不存在微调坍缩。证明：$\delta_{min}>0$ 使所有根两两可区分，指示函数全为 0；$N_{eff}$ 由权重分布给出下界。∎
-
-**命题 57（规范仲裁的少数保护）**：当 $\lambda\mu$ 项对少数规范给予正权重且 $\epsilon_{tie}$ 足够大时，定义 253 不会以多数票压平不可化约的规范冲突，而是升级共裁。∎
-
-**风险（本轮草案）**
-
-| 风险 | 影响 | 概率 | 缓解 |
-|---|---|---|---|
-| R661 规范探针的文化偏差 | 规范画像失真 | 高 | 多文化探针委员会 + 少数规范过采样 |
-| R662 微调坍缩检测滞后 | 伪异构长期存在 | 中 | 每次微调强制 $N_{eff}$ 门控 |
-| R663 规范漂移误判 | 把学习当越界或反之 | 中 | 方向分解 + 人类复核 |
-| R664 元规范本身有争议 | 仲裁不公 | 中 | 元规范显式化 + 可申诉 |
-| R665 规范语料投毒 | 根被系统性带偏 | 中 | 溯源 + 留出探针 + 多方签名 |
-
-**最大风险**：**规范多元与规范安全之间存在结构性张力**——把「规范分歧下界」工程化会固化甚至放大相互冲突的价值，而放松它又会让微调把系统推向单一主流规范或越界漂移；当前方案尚未给出「何时应当坚持多元、何时必须收敛到一套底线规范」的可判定准则。
-
-**算法 U60-EGDP（Ethics-Gated Data Provenance）**
+**算法 U60-TIC（Trust Impedance Controller）**
 
 ```python
-# 采集入队：伦理硬门控 + 采集血缘
-def ingest_collection_event(event, contract, batch):
-    # 1. 伦理契约有效性：签名、到期、撤销纪元、独立性
-    if not verify_contract(contract) or not contract.current:
-        reject(event, reason="ethics_contract_invalid")
-        return None
-    # 2. 逐事件伦理合规（目的限定 / 同意 / TTL / 允许变换）
-    if not EthOK(event, contract):
-        reject(event, reason="ethics_noncompliant")
-        audit_append(event, contract.id)
-        return None
-    # 3. 写入采集血缘批次并跨锚定 BRC
-    record = (hash_data(event.x), event.src, event.timestamp,
-              event.purpose, event.proto, event.consent, event.transform)
-    batch.add(record)
-    if batch.full():
-        B_t = Hash(prev_block, MerkleRoot(batch), now(),
-                   sign_collector(batch), anchor_brc(prev_block))
-        C_coll.append(B_t)
-    return record
-
-# 采集时投毒门控
-def screen_poisoning(batch, reference_dist):
-    pi = poison_suspicion(batch, reference_dist)  # 定义 242
-    if pi > TAU_POI:
-        quarantine(batch, pi, reason="poison_suspicion")
-        return True
-    return False
-
-# 根认证：U59 Gamma 的伦理门控扩展
-def certify_root_eth(root):
-    Gamma = compute_supply_chain_integrity(root.supply_chain)
-    chi   = provenance_coverage(root, C_coll)          # 可验证血缘比例
-    eth   = all_contracts_valid(root.contracts)
-    pi    = max_unquarantined_poison_score(root.data)
-    cap   = max_capture_risk(root.contracts)
-    Gamma_eth = Gamma * chi * eth * (1 - pi) * (1 - cap)
-    if Gamma_eth < GAMMA_ETH_MIN:
-        degrade_root(root, reason="ethics_supply_degraded")  # 接入 U59 生命周期
-    return Gamma_eth
-
-# 协议撤销 / 同意撤回 / TTL 过期：传播闭包 + 删除证书
-def revoke_protocol(protocol_id, reason):
-    epoch = increment_revocation_epoch(protocol_id)
-    affected_data = data_under_protocol(protocol_id)
-    closure = revocation_closure(affected_data, G_prov)  # 定义 245
-    for root in closure:
-        quarantine_or_retrain(root)
-        unlearn_attest = prove_unlearning(root, affected_data)
-        D = issue_deletion_certificate(affected_data, epoch, unlearn_attest)
-        if not verify_deletion_certificate(D):
-            raise IntegrityError("deletion_not_closed")
-        BRC.append(update_block(root.id, {"Gamma_eth": None,
-                    "revocation_epoch": epoch, "deletion": hash(D)}))
-    update_trust_manifest(closure)  # 重算 U59 T_adapt 与 CertV16
-
-# 主控制循环集成点
-def ethics_supply_check(agent, system):
-    for root in agent.active_roots.values():
-        root.Gamma_eth = certify_root_eth(root)
-    # 活跃批次投毒筛查（异步/批处理）
-    for batch in system.pending_batches:
-        screen_poisoning(batch, system.reference_dist)
-    # 契约过期 / 撤销检查
-    expired = expired_or_revoked_contracts(agent)
-    if expired:
-        agent.request_arbitration(reason="ethics_contract_expired")
-    agent.cert_v16 = evaluate_cert_v16(agent, system)
-    return agent.cert_v16
+# 每个决策周期调用（10–20 Hz），与 1kHz 物理阻抗环时标解耦（定义 252）
+def tic_step(agent, system, dt):
+    # ---- 1. 信任状态估计（复用 U59 缓存，摊销 O(R)）----
+    Tr = aggregate_trust(system)                    # 定义 246
+    e = max(0.0, TR_LO - Tr)                        # 单向信任缺口
+    e_dot = filter_derivative(e, agent.e_dot_prev, agent.tau_f)   # 定义 247
+    # ---- 2. 参数调度（定义 248）：U59 健康度 → (K, B) ----
+    K = clip(K0 * phi_K(system.gamma_min, system.Hcur), K_MIN, K_MAX)
+    B = clip(B0 * phi_B(system.noise_var), B_MIN, B_MAX)
+    # ---- 3. 无源性检查（定义 250）：违反则抬阻尼、冻结刚度 ----
+    B_floor = passivity_floor(K, dt, system.noise_bound)    # Δt·K/2 + ε̇
+    if B < B_floor:
+        B = B_floor
+    if agent.tau < tank_cost_dK(agent.K_prev, K, e):        # 跳变需罐支付
+        K = agent.K_prev
+    # ---- 4. 干预力 + 单向饱和（定义 249）----
+    F = clip(K * e + B * e_dot, 0.0, F_MAX)
+    # ---- 5. 能量罐更新（定义 250）：罐空则回落基线 ----
+    agent.tau = max(0.0, agent.tau - tank_draw(F, e_dot, dt))
+    if agent.tau <= 0.0:
+        F = 0.0
+    # ---- 6. 三通道渲染（定义 249）----
+    beta_arb   = clip(F / F_MAX, 0.0, 1.0)                  # 仲裁紧急度（限流）
+    alpha_conf = clip(ALPHA_0 - KAPPA * beta_arb, ALPHA_MIN, ALPHA_0)
+    gamma_phys = clip(1.0 - GAMMA_RATE * beta_arb, GAMMA_MIN, 1.0)
+    # ---- 7. 事件触发低频检查（修正 U59 每周期 O(R^2) 开销）----
+    if agent.cycles_since_check >= CHECK_EVERY or system.zeta_sem_jump:
+        agent.pending_action = check_dynamic_heterogeneity(system)   # U59 I595
+        agent.cycles_since_check = 0
+    agent.cycles_since_check += 1
+    # ---- 8. CertV16（定义 257）----
+    agent.cert_v16 = evaluate_cert_v16(
+        agent, system,
+        passivity_ok=(agent.tau > 0.0),
+        budget_ok=wcet_ok(),
+        tuned_ok=in_tuned_region(K, B, agent.tau_f))
+    return Intervention(beta_arb, alpha_conf, gamma_phys, F, agent.tau)
 ```
 
-**复杂度分析**
-
-| 阶段 | 复杂度 | 延迟 | 备注 |
-|---|---|---|---|
-| 契约签名/有效期校验 | $O(1)$ | <1ms | 采集端本地 |
-| 逐事件伦理门控 $\mathrm{EthOK}$ | $O(1)$ | <0.1ms/事件 | 哈希与集合查询 |
-| 采集血缘块写入 | $O(\log N)$ | <1ms/批 | $N$ 为批次样本数 |
-| 跨锚定 BRC 验证 | $O(\log M)$ | <1ms | $M$ 为 BRC 块数 |
-| 投毒可疑度 $\pi_{poi}$ | $O(|B| \cdot d)$（近似 $O(|B|\log|B|)$） | <20ms/批 | 异步批处理，不占主环 |
-| 独立性 / 俘获风险 | $O(|\Pi_{rev}| \cdot |\mathcal P|)$ | <2ms | 协议级缓存 |
-| $\Gamma^{eth}$ 认证 | $O(|C| + |\mathcal D(r)|)$ | <5ms/根 | 增量维护覆盖度 |
-| 撤销传播闭包 | $O(|V|+|E|)$ | <10ms | 仅在撤销事件触发 |
-| 删除证书验证 | $O(\log |C^{coll}|)$ | <1ms | 审计方 |
-| CertV16 聚合 | $O(R)$ | <1ms | $R$ 为根数 |
-
-采集端常驻开销主要为逐事件门控（<0.1ms/事件）与批处理投毒筛查；主控制环增量 $<25$ms/周期，且投毒筛查与 BRC 锚定可异步化。
+**复杂度分析**：信任水平聚合 $O(R)$（U59 缓存摊销，<0.5ms）；滤波导数 $O(1)$（<0.1ms）；参数调度 $O(1)$（<0.1ms）；阻抗步进 + 饱和 $O(1)$（<0.1ms）；无源性检查 + 罐更新 $O(1)$（<0.1ms）；三通道渲染 $O(1)$（<0.1ms）；异构化/供应链深检 $O(R^2)$ 但事件触发（CHECK_EVERY=10，摊销 <1ms）；CertV16 聚合 $O(1)$（<0.1ms）。**常规周期 <2ms**（U59 为 <20ms，约 10× 减负），定点 Q15/Q16 进一步压缩，直接缓解 U59 最大风险「信任停滞」。
 
 **正确性论证**
 
-**引理 42（采集血缘链的抗篡改性与不可抵赖性）**：设 $H$ 为抗碰撞哈希，采集端签名不可伪造。若任意历史采集事件 $e$ 或批次块 $B_t$ 被修改/删除，则从 $B_t$ 到最新块的哈希链验证失败，或与 $BRC$ 跨锚点不一致；$H_{verify}$ 以 $1-\mathrm{negl}(\lambda)$ 概率检出。且 Merkle 包含证明使「某样本确实在批次内」可验证。∎
+**引理 41（TIC 无源性）**：在定义 250 条件 $B^{tr}_t \ge \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$ 下，对任意时刻 T：$\sum_{t \le T} F_t \Delta e_t \ge -(\tau_0 + \tau_T)$，即控制器向信任环注入的净能量不超过罐的初始能量。证明思路：弹簧做功 $\sum K e_t \Delta e_t \ge -\frac{1}{2} K e_0^2$（势能有下界），阻尼做功 $\sum B \dot e_t \Delta e_t \ge 0$（耗散），导数估计误差与参数跳变的能量注入全部计入罐扣减，罐空即钳制。∎
 
-**定理 43（伦理门控对供应链攻击面的压缩）**：在定义 241 的攻击模型下，若每个采集事件必须通过 $\mathrm{EthOK}$ 门控、每个批次必须通过 $\pi_{poi}$ 筛查、且关键根满足 $\iota_{ind} \ge \iota_{min}$ 与 $\rho_{cap} \le \rho_{max}$，则对任意预算 $B_{att} < B_{att}^{min}$：
-$$\mathrm{Adv}^{supply}_{U60}(B_{att}) \le \prod_{a \in \mathcal A_{supply}} p_{det}(a) \cdot \mathrm{Adv}^{supply}_{U59}(B_{att})$$
-且采集投毒攻击需同时绕过 $\mathrm{EthOK}$（需伪造签名或有效契约）与 $\pi_{poi}$（需使统计可疑度低于阈值，代价随投毒比例与分布偏移增大），血缘伪造需破解哈希链或 BRC 跨锚定，审查俘获需在独立性约束下影响 $\ge \lceil \iota_{min} \cdot |\Pi_{rev}| \rceil$ 个独立审查者。故在同等预算下攻击成功率严格下降、最小攻击成本 $B_{att}^{min}$ 严格上升。∎
+**引理 42（滤波导数误差有界）**：定义 247 的一阶滤波在截止 $\omega_c$ 下导数估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$，且误差能量按 $\delta W_t$ 计入罐。∎
 
-**命题 57（撤销传播的完备性与时效性）**：若血缘 DAG $G_{prov}$ 记录了全部数据→中间产物→根依赖关系，则定义 245 的闭包 $\mathcal D(\mathcal E)$ 恰好包含所有受协议 $\mathcal E$ 撤销影响的活动根；广度优先遍历在 $O(|V|+|E|)$ 内求得闭包，若闭包内根在 $d_{rev}^{max}$ 周期内完成隔离/重训并生成可验证 $D_{cert}$，则 CertV16 的 $\mathrm{DelOK}$ 与 $\mathrm{EthOK}$ 保持成立。∎
+**定理 42（抖振抑制）**：在引理 41–42 条件下，噪声主导区 $\mathcal X^{TIC} \le c\, \omega_c B^{tr}_t \sigma_\epsilon$；而纯阈值门控（$B=0$、bang-bang 等价）满足 $\mathcal X^{thresh} \approx f_{cross} \Delta F$（$f_{cross}$ 为噪声穿越阈值频率，$\Delta F$ 为满幅跳变）。当 $B^{tr}_t \ge B^{min}$ 且 $\Delta F \ge 2 B^{min} \bar\epsilon_{\dot e}$ 时 $\mathcal X^{TIC} < \mathcal X^{thresh}$，且 $\mathcal X^{TIC}$ 随 $B$ 单调下降至噪声地板。证明思路：力噪声幅度 vs 满幅跳变的比较；E2 数值验证。∎
 
-**命题 58（CertV16 对 CertV15 的单调兼容）**：CertV16 的所有附加合取项（$\mathrm{EthOK}, \mathrm{CollOK}, \mathrm{AntiPoiOK}, \mathrm{DelOK}, \mathrm{AttackResOK}$）在 U59 的证书语义下默认取真时不改变 CertV15；当 U59 的 $\Gamma$、$BRC$、自适应信任链满足时，只需额外验证伦理门控与采集血缘即可。即 CertV16 是 CertV15 的保守扩展，不存在「旧根无痛绕过」的隐式降级。∎
+**定理 43（双层时标无干扰）**：若 $T^{trust}/T^{phys} \ge 50$ 且 $\gamma^{phys}_t \in [\gamma_{min}, 1]$ 使 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$，则信任层干预对物理层无源性裕度的侵蚀 $< \varepsilon$（级联无源性 / 奇异摄动论证；数值上界由 E5 验证 ≤5%）。∎
 
-**风险**
+**命题 57（恢复时间单调性）**：无源区内 MTTR 关于 $K^{tr}_t$ 单调不增（过阻尼边界前），据此三探针整定先定 $B$（稳定性）后定 $K$（速度）。∎
 
-| 风险 | 影响 | 概率 | 缓解 |
-|---|---|---|---|
-| R655 伦理审查形式化（合规剧场） | 看似合规实则失效 | 高 | 可执行契约硬门控 + 独立审计 + 违规审计项 |
-| R656 审查俘获 | 契约被恶意签发 | 中 | 独立性指数 $\iota_{ind}$ 硬门槛 + 随机轮换 + 多方联审 |
-| R657 采集端隐私二次泄露 | 审计元数据暴露敏感信息 | 中 | 哈希/零知识证明 + 最小化元数据 |
-| R658 采集端加密与检测开销 | 资源受限设备超时 | 中 | 增量验证 + 异步批量 + 分级采样 |
-| R659 投毒误隔离 | 稀有但合法样本被拒 | 中 | 复核通道 + 贝叶斯校准 + 假阳性预算 |
+**命题 58（安全非劣性）**：单向弹簧 + 罐空钳制保证 $F_t \ge 0$：干预只在 U59 基线措施集上叠加谨慎度（$\alpha$ 下移、$\beta^{arb}$ 上升、$\gamma^{phys}$ 降额），永不低于基线，故安全违规数随机占优于（不多于）U59-HTrust；代价是干预开销 ≥ 基线（由 E1 度量）。∎
 
-**最大风险**：**伦理审查本身可能被俘获或形式化，而采集端为了可验证性新增的加密血缘与投毒检测开销会在资源受限时进一步加剧 U59 的信任停滞——最终形成「伦理合规的虚假安全感」，即把治理问题技术化后反而掩盖了真正的授权失效。**
+**风险（摘要，完整登记 R661–R680 见产物区）**：现场阻抗失配（R662）、信任导数噪声放大（R661）、抖振指数 Goodhart（R663）、基线调参不公（R666）、能量罐初值不当（R664）、双层耦合低估（R665）、渲染通道人类过载（R670）、干预力饱和失控（R676）、联邦阻抗不一致（R677）、证书栈复杂度失控（R680）。
+
+**最大风险**：**信任阻抗的 $(M, B, K)$ 在部署现场的噪声与时变下失配——实验室调好的参数在现场退化为「抖振」或「僵直」；同时若对比实验基线调参不公或抖振指数被 Goodhart 化，落地信心将是虚假的。**
+
+**下一轮（U61）预告**：直面对比实验的负结果——U51–U59 机制逐个 leave-one-mechanism-out 后若发现零贡献机制，如何在保持安全论证完整性的前提下**可逆地裁剪信任栈**（栈瘦身）；或转向「对抗环境作为主动施力方」的信任导纳控制。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 60. 规范接地信任根的持续微调 · Norm-Grounded Continual Fine-Tuning (NGCFT) · CertV16 规范可持续信任证书 · NormProfile 规范画像 · NormDriftMonitor 规范漂移监控 · HPFT 异构保持微调 · NormativeArbitration 规范仲裁 · FineTuningSupplyChain 微调供应链 · NormHeterogeneityGate 规范异构门控
+## 60. 信任阻抗控制 · Trust Impedance Control (TIC) · UniBiped-U · CertV16 信任阻抗证书 · TrustStateImpedance 信任状态阻抗 · UnilateralSpring 单向弹簧渲染 · EnergyTankPassivity 能量罐无源化 · LandingKit 落地套件 · HealthScheduledImpedance 健康度调度 · ChatteringIndex 抖振指数 · TICBench 对比实验基准 · FieldTuning 现场三探针整定
 
-**动机**：U59 把「异构信任根的可持续性」做成可分层、可追溯、可动态异构化的生命周期资产，但其最大风险是资源受限时「信任根状态滞后、陷入信任停滞」；更关键的是，U59 的异构性指标 $\eta$ 只度量架构/数据/团队/基准等**技术特征**，默认各根在规范判断上一致。本轮灵感词「社会规范理解」与「微调」揭示了一个被忽略的失效模式：信任根不仅要在语义上可信，还要在规范上得体、被允许；而**微调**在赋予根规范能力的同时，也是**异构性杀手**——共享基座 + 共享规范语料 + 共享标注文化会让三套根收敛到同一套规范判断，U59 的 $\eta$ 仍高，但规范多样性已归零。U60 的核心问题：**如何让规范接地的信任根在持续微调中保持规范异构性，同时不让规范漂移悄悄越过安全与伦理边界？**
+**动机**：U58–U59 把信任栈做成「可度量、可验证、可持续」（VLM 语义接地 → 人机共治 → 分层信任根 + 供应链 + BRC），但留下两个落地断层：(1) **控制论断层**——所有门控均为「阈值 + 二值动作」，在噪声与延迟下必然抖振（仲裁风暴、措施振荡、人类过载）；(2) **科学断层**——59 轮累积机制从未做过对照实验，复杂度无凭据。U60 借「阻抗控制」把信任栈改造为**信任空间上的变阻抗控制器**，借「应用落地」把它压进真实机器人预算（<2ms、定点、可整定、可回退），借「对比实验」建立首个信任栈对照基准 U60-TIC-Bench。
 
 **根本创新**：
-1. **规范接地信任根**：根输出从 $(\hat y,\hat p)$ 扩展为 $(\hat y,\hat p,\pi_i(c))$，规范画像以行为探针估计而非自述；引入规范覆盖与规范校准，识别「规范表演」。
-2. **有效规范多样性 $N_{eff}$ 与微调坍缩**：用规范画像分歧 $\delta_{norm}$ 度量根之间是否真的「不是同一个声音」，$N_{eff}<\Delta_N^{min}$ 判定为微调坍缩（伪异构）。
-3. **异构保持微调 HPFT**：语料切片隔离 + 适配器隔离 + 规范分歧下界 + 越界漂移上界 + 语义遗忘上界，把微调变成带约束的生命周期事件。
-4. **规范仲裁与元规范**：根之间因规范先验不同而冲突时，用同意/最小伤害/可逆性/多元并存/可解释作为元规范加权裁决，不可化约则升级人机共裁并附规范卡片。
-5. **微调供应链与 CertV16**：微调语料来源、基座 id、适配器哈希、留出探针纳入 U59 的 $S_{chain}$ 与 BRC，形成 CertV16。
+1. **信任阻抗三元组** $(M^{tr}, B^{tr}, K^{tr})$：干预力 = $K\cdot$信任缺口 + $B\cdot$滤波缺口导数，惯性以滤波时间常数实现；
+2. **单向弹簧**：$F \ge 0$，干预只在 U59 基线上叠加谨慎度，安全非劣性几乎免费（命题 58）；
+3. **能量罐无源化**：变参数调度与导数噪声的能量注入全部计入罐 $\tau_t$，罐空即回落基线——变阻抗控制的老问题用最便宜的手段封死；
+4. **落地套件 + CertV16**：WCET/ROM/定点预算、三探针现场整定、回退阶梯——证书从「静态快照」变成「可整定性证明」；
+5. **U60-TIC-Bench**：首个信任栈对照基准（头对头 + 消融 + 非劣性协议），兼做 U51–U59 栈瘦身的证据来源（E7）。
 
-核心转向：**U59 把信任根异构化从「资源消耗」转为「可度量、可监控、可升级的信任根分层」；U60 把「异构性」从技术特征扩展到规范维度，并把「微调」从隐蔽的异构性杀手转为可审计、可约束、可回滚的规范演化机制**。最大风险从 U59 的「资源受限导致信任停滞」推进为「规范多元与规范安全的结构性张力」。
+**核心转向**：U59 把信任根异构化从「资源消耗」转化为「可度量的分层」；U60 把整个信任栈从「一叠阈值证书」转化为「一台可整定、无源、可对比验证的连续控制器」，并为 59 轮机制补上科学凭据。最大风险从 U59 的「资源受限下信任停滞」推进为「**现场阻抗失配与基准 Goodhart 化导致的虚假落地信心**」。
 
-**符号继承**：U59 定义 223–245（$L^{root}$、$\eta$、$\Gamma$、$M^{trust}_t$、$\mathcal H^{cur}$、$\mathcal T_{adapt}$、CertV15 等）；U58 定义 211–229；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186；其余同前。新增：规范状态空间 $\mathcal N$、语境 $c$、规范画像 $\pi_i(c)$、规范分歧 $\delta_{norm}$、有效规范多样性 $N_{eff}$、微调坍缩 $\nu_{norm}$、微调算子 $\mathcal F$、规范漂移 $\Delta_{drift}$（分解为 $\Delta^{+}_{drift}$/$\Delta^{-}_{drift}$）、规范条件保形集 $C_\alpha$、元规范 $\mu$、规范异构度 $\mathcal H^{norm}$、微调供应链证书 $FT_{chain}$、CertV16。
+**符号继承**：U59 定义 223–234（$\Gamma$、$\Gamma_{min}$、$\xi_{supply}$、$M^{trust}_t$、$L^{root}$、$\eta$、$\Delta_\eta^{min}$、$\mathcal H^{cur}$、$\zeta_{sem}$、$\mathcal T_{adapt}$、$w^{trust}_i$、$B_{root}$、BRC、$S_{chain}$、CertV15）；U58 定义 211–229（$\hat p^{vlm}_m$、$\mathcal H^{sem}_t$、$C^{cross}_t$、CertV14、共治仲裁）；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186（安全停机）。新增：信任水平 $\mathrm{Tr}(t)$、参考域 $[\mathrm{Tr}^{lo},\mathrm{Tr}^{hi}]$、信任缺口 $e_t$、滤波导数 $\dot e_t$ 与 $\tau^{filt}$、信任阻抗 $Z^{tr}_t=(M^{tr}_t,B^{tr}_t,K^{tr}_t)$、干预力 $F_t$、渲染通道 $(\beta^{arb}_t,\alpha_t,\gamma^{phys}_t)$、能量罐 $\tau_t$、抖振指数 $\mathcal X$、仲裁风暴率 $f^{storm}$、时标分离比 $T^{trust}/T^{phys}$、落地预算、三探针协议、非劣性界 $\delta$、CertV16。
 
-### 形式化定义（U60 定义 246–258）
+### 形式化定义（U60 定义 246–258；U59 已用 223–234，235–245 预留未用，跳过以免歧义）
 
-**定义 246（规范状态空间）**：
-$$\mathcal N=\{\text{privacy},\text{consent},\text{fairness},\text{politeness},\text{role/turn-taking},\text{safety}\}$$
-语境 $c\in\mathcal C$ 编码场合（家庭/医院/公共场所）、角色关系（主客/医患/陌生人）、文化背景与任务目标。
+**定义 246（信任状态、信任水平与参考域）**：信任状态 $s_t = (\mathrm{CertV15}_t,\ \Gamma^{min}_t,\ \bar{\mathcal H}^{cur}_t)$，其中 $\Gamma^{min}_t = \min_{i \in \mathcal R_{crit}} \Gamma_i(t)$（关键根，$L^{root}=0$，最小供应链完整性），$\bar{\mathcal H}^{cur}_t = \mathcal H^{cur}_t / \Delta_\eta^{min}$。信任水平：
+$$\mathrm{Tr}(t) = w_1 \mathrm{CertV15}_t + w_2 \Gamma^{min}_t + w_3 \min(\bar{\mathcal H}^{cur}_t, 1) \in [0,1]$$
+权重继承 U59 自适应链 $\mathcal T_{adapt}$ 归一化。参考域 $[\mathrm{Tr}^{lo}, \mathrm{Tr}^{hi}]$（默认 $[0.7, 0.9]$），**单向信任缺口** $e_t = \max(0,\ \mathrm{Tr}^{lo} - \mathrm{Tr}(t))$。
 
-**定义 247（规范画像）**：根 $r_i$ 在语境 $c$ 下的规范画像为
-$$\pi_i(c)\in\Delta^{|\mathcal N|-1}=\{p\in[0,1]^{|\mathcal N|}:\textstyle\sum_n p_n=1\}$$
-由行为探针估计：
-$$\hat\pi_i(c)_n=\frac{1}{|\mathcal P_n(c)|}\sum_{x\in\mathcal P_n(c)}\mathbf 1[\text{root}_i\text{ 在 }x\text{ 上采取规范 }n\text{ 行为}]$$
-其中 $\mathcal P_n(c)$ 是第 $n$ 个规范维度在语境 $c$ 下的规范探针集（含反事实变体）。
+**定义 247（滤波导数与信任惯性）**：$\dot e_t = (1-\lambda_t) \dot e_{t-1} + \lambda_t \frac{e_t - e_{t-1}}{\Delta t}$，滤波时间常数 $\tau^{filt}_t = M^{tr}_t / B^{tr}_t$（惯性的实现形式：$\tau^{filt}$ 越大惯性越大），截止 $\omega_c = 1/\tau^{filt}$，估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$。
 
-**定义 248（规范分歧）**：
-$$\delta_{norm}(r_i,r_j)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i(c)-\pi_j(c)\|_1\Big]\in[0,1]$$
+**定义 248（信任阻抗三元组与健康度调度律）**：$Z^{tr}_t = (M^{tr}_t, B^{tr}_t, K^{tr}_t)$：
+$$K^{tr}_t = \mathrm{clip}\big(K_0\, \phi_K(\Gamma^{min}_t, \mathcal H^{cur}_t),\ K_{min}, K_{max}\big), \qquad B^{tr}_t = \mathrm{clip}\big(B_0\, \phi_B(\hat\sigma^2_{\dot e}),\ B_{min}, B_{max}\big)$$
+$\phi_K$ 单调不增于健康度（健康↓ → 刚度↑）、$\phi_B$ 单调不减于导数噪声方差（噪声↑ → 阻尼↑）；$(K_0, B_0, \tau^{filt})$ 由定义 254 三探针整定。
 
-**定义 249（有效规范多样性 / 微调坍缩）**：令 $u_i=w^{trust}_i/\sum_j w^{trust}_j$（$w^{trust}$ 继承 U59 定义 233），
-$$N_{eff}=\frac{1}{\sum_i u_i^2},\qquad \nu_{norm}=\frac{2}{R(R-1)}\sum_{i<j}\mathbf 1[\delta_{norm}(r_i,r_j)<\delta_{min}]$$
-当 $N_{eff}<\Delta_N^{min}$ 或 $\nu_{norm}>\nu_{max}$ 时判定为**微调坍缩**。注意 $N_{eff}$ 是「独立规范声音」的数目，而非根的数目。
+**定义 249（单向弹簧干预与三通道渲染）**：
+$$F_t = \mathrm{clip}\big(K^{tr}_t e_t + B^{tr}_t \dot e_t,\ 0,\ F^{max}\big), \qquad \mathcal R: F_t \mapsto (\beta^{arb}_t,\ \alpha_t,\ \gamma^{phys}_t)$$
+- $\beta^{arb}_t = F_t / F^{max}$：仲裁紧急度（驱动 U58 共治回路，带限流）；
+- $\alpha_t = \mathrm{clip}(\alpha_0 - \kappa \beta^{arb}_t,\ \alpha_{min}, \alpha_0)$：保形/证据门控严格度（$\alpha$ 越小越严）；
+- $\gamma^{phys}_t = \mathrm{clip}(1 - \gamma_{rate} \beta^{arb}_t,\ \gamma_{min}, 1)$：物理动作降额（速度/关节刚度上限缩放）。
 
-**定义 250（微调算子与规范漂移）**：
-$$r_i^{t+1}=\mathcal F\big(r_i^{t},D_i^{ft},\theta_i\big)$$
-$$\Delta_{drift}(r_i)=\mathbb E_{c\sim\mathcal C}\Big[\tfrac12\|\pi_i^{t+1}(c)-\pi_i^{t}(c)\|_1\Big]=\Delta^{+}_{drift}(r_i)+\Delta^{-}_{drift}(r_i)$$
-其中 $\Delta^{+}_{drift}$ 是向人类评审规范靠拢的**适应性漂移**，$\Delta^{-}_{drift}$ 是越过安全/伦理硬边界的**越界漂移**。
+三通道对 $F$ 单调、有界、$O(1)$；**单向性**：$F_t \ge 0$，干预只在 U59 基线措施集上叠加谨慎度，信任恢复时 $e_t \to 0$ 弹簧自然回落（无需负力）。
 
-**定义 251（异构保持微调约束 HPFT）**：微调后的根须同时满足
-$$\begin{aligned}
-&\delta_{norm}(r_i^{t+1},r_j^{t+1})\ge\delta_{min}\quad(\forall i<j,\ i,j\in\text{关键根})\\
-&\Delta^{-}_{drift}(r_i)\le\Delta_{max}\\
-&\mathrm{Acc}^{sem}_{t+1}(r_i)\ge\mathrm{Acc}^{sem}_{t}(r_i)-\epsilon_{forget}
-\end{aligned}$$
-分别对应**规范分歧下界、越界漂移上界、语义遗忘上界**。HPFT 的微调目标为
-$$\min_\theta\ \mathcal L_{task}(\theta)+\lambda_1\|\pi_i^{t+1}-\pi_i^{t}\|_2^2+\lambda_2\sum_{n}\big(\max(0,\delta_{min}-\delta_{norm}(r_i^{t+1},r_j^{t+1}))\big)^2$$
+**定义 250（能量罐与无源性充分条件）**：罐 $\tau_t \ge 0$，$\tau_{t+1} = \mathrm{clip}(\tau_t - \delta W_t,\ 0,\ \tau^{max})$，$\delta W_t$ 汇总导数误差能量与调度跳变势能 $\Delta E_{sched} = \frac{1}{2}(K_t - K_{t-1})^+ e_t^2$。**无源性充分条件**：
+$$B^{tr}_t \ \ge\ \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$$
+违反则抬 $B$ 至下界并冻结 $K$（跳变需罐支付，罐不足钳制 $K_t = K_{t-1}$）；$\tau_t = 0$ 时 $F$ 钳制为 0（回落基线）。
 
-**定义 252（规范条件保形集）**：对语境 $c$ 与显著性水平 $\alpha$，规范条件保形集满足
-$$\Pr\big(Y\in C_\alpha(X,c)\mid c\big)\ge 1-\alpha-L\cdot\Delta_{drift}(r_i)$$
-其中分数函数关于 $\pi_i(c)$ 是 $L$-Lipschitz 的；语境 $c$ 上样本不足时回退到 U59 的 $\mathcal H^{sem}_t$ 分层校准。
+**定义 251（抖振指数与仲裁风暴率）**：
+$$\mathcal X_{[t_0,t_1]} = \frac{1}{t_1 - t_0} \sum_t \mathbb 1\big[\mathrm{sign}(F_t - F_{t-1}) \ne \mathrm{sign}(F_{t-1} - F_{t-2})\big] \cdot |F_t - F_{t-1}|$$
+归一化到 $[0, F^{max}]$；仲裁风暴率 $f^{storm} = \#\{\text{仲裁请求}\}/T$，窗口内 $\beta^{arb}$ 穿越 0.5 的频率超过 $f^{max}_{storm}$ 触发限流。
 
-**定义 253（规范仲裁）**：给定候选动作 $a$、各根效用 $u_i(a,c)$、元规范评分
-$$\mu(a,c)=\sum_{k\in\{\text{consent},\text{min-harm},\text{reversibility},\text{pluralism},\text{transparency}\}}\alpha_k\mu_k(a,c)$$
-仲裁输出
-$$a^\star=\arg\max_a\Big[\sum_i w^{trust}_i\,u_i(a,c)+\lambda\,\mu(a,c)\Big]$$
-若次优与最优得分差 $<\epsilon_{tie}$，则升级人机共裁，并附**规范卡片** $\text{NormCard}=\{(\pi_i(c),w^{trust}_i,\text{理由}_i)\}_i$。
+**定义 252（双层时标分离条件）**：物理阻抗环 $T^{phys} = 1$ms（1kHz），信任阻抗环 $T^{trust} \ge 50$ms（≤20Hz），比值 ≥ 50；干预只改**设定点**（$\alpha, \gamma^{phys}, \beta^{arb}$），不直接输出力矩；$\gamma^{phys}_t \in [\gamma_{min}, 1]$ 保证关节阻尼 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$（物理环无源性保持域）。
 
-**定义 254（微调供应链证书）**：
-$$FT_{chain}(r)=\big(D^{ft}_{prov},\theta^{base}_{id},\text{adapter\_hash},\mathcal P^{heldout}_{norm},\sigma_{root}\big)$$
-其中 $D^{ft}_{prov}$ 记录规范语料来源、标注者文化背景、许可与版本；$\theta^{base}_{id}$ 记录基座模型身份；$\mathcal P^{heldout}_{norm}$ 为留出规范探针；$\sigma_{root}$ 为根签名。微调供应链完整性指数
-$$\Gamma^{ft}(r)=\Gamma(r)\cdot\prod_{c\in D^{ft}}(1-\gamma^{sp}_c)(1-\sigma_{shared}(c))\cdot(1-\tau_{poison})$$
-其中 $\tau_{poison}$ 为规范探针检测到的投毒风险。$\Gamma^{ft}(r)<\Gamma_{min}$ 时拒绝合入。
+**定义 253（落地预算与编译产物）**：TIC 运行时模块：WCET ≤ 2ms（Cortex-A 级）、ROM ≤ 8KB、定点 Q15/Q16、状态 ≤ 64B（$e, \dot e, \tau, K, B, \tau^{filt}$ + 计数器）。CertV16（定义 257）与回退阶梯（定义 258）为其门禁。
 
-**定义 255（规范覆盖与规范校准）**：
-$$\mathrm{Cov}(r_i)=|\{n:\exists c,\ \pi_i(c)_n>0\}|\,/\,|\mathcal N|,\qquad \mathrm{Cal}(r_i)=\mathbb E_{c,n}\big[\pi_i(c)_n-\hat p^{human}_{c,n}\big]^2$$
-$\mathrm{Cov}(r_i)$ 过低说明根只覆盖少数常见规范维度；$\mathrm{Cal}(r_i)$ 过大说明「规范表演」（自述与行为不符）。
+**定义 254（现场三探针整定协议）**：探针 1（阶跃）：影子回放历史故障注入单位信任缺口，测稳态增益 → 定 $K_0$；探针 2（振荡）：同幅反相扰动对，测衰减率 → 定 $B_0$（须满足定义 250）；探针 3（噪声）：回放高噪声片段，测 $\hat\sigma^2_{\dot e}$ 与 $\mathcal X$ → 定 $\tau^{filt}$ 上界与 $F^{max}$。三探针均在安全包络内、各 ≤ N 周期，输出**已整定区域**（TunedOK 判据）。
 
-**定义 256（规范异构度）**：
-$$\mathcal H^{norm}=\frac{1}{|\mathcal R|^2}\sum_{i,j}\delta_{norm}(r_i,r_j)$$
-要求 $\mathcal H^{norm}\ge\Delta_\eta^{min}$，且与 U59 的 $\mathcal H^{cur}$ 同时达标（技术异构 + 规范异构）。
+**定义 255（U60-TIC-Bench 对比基准）**：场景族 $\mathcal S^{bench} = \{$故障注入（根失效/证据断流）、分布漂移（地面/负载/光照）、对抗（传感器欺骗/指令注入）、复合$\}$；基线 $B_0$ 静态阈值（CertV14 式二值门控）、$B_1$ U59-HTrust（分层 + 自适应权重 + 二值动作）、$B_2$ U60-TIC；消融 $A_1$–$A_4$（−阻尼、−惯性、−刚度调度、−能量罐）；指标 $\{\mathcal X, f^{storm}, \mathrm{MTTR}, \text{安全违规数}, \text{干预开销}, \mathrm{CertV16}\text{保持率}\}$；场景版本隔离 + held-out 防泄露。
 
-**定义 257（元规范与规范异构门控）**：元规范 $\mu$ 是社会规范理解中不可化约的底线程序价值：同意、最小伤害、可逆性、多元并存、可解释。规范异构门控为
-$$\text{NormGate}:=\Big(\mathcal H^{norm}\ge\Delta_\eta^{min}\Big)\wedge\Big(N_{eff}\ge\Delta_N^{min}\Big)\wedge\Big(\mathrm{Cal}(r_i)\le\epsilon_{cal}\ \forall i\Big)\wedge\Big(\Gamma^{ft}(r_i)\ge\Gamma_{min}\ \forall i\Big)$$
+**定义 256（非劣性判据与统计协议）**：主对比 $B_2$ vs $B_1$：安全违规数差的 95% CI 上界 $< \delta$（预注册，默认 $+5\%$）为非劣性门槛；约束下检验 $\mathcal X$（预期 ↓≥50%）与 MTTR（预期 ↓≥30%）显著：Welch t + Mann-Whitney 双报告、Holm 校正、Cohen's d 效应量；每场景 n ≥ 30 seeds；假设/δ/检验/样本量实验前锁定注册文件（注册哈希上链，复用 U59 BRC）。
 
-**定义 258（CertV16 规范接地可持续证书）**：
-$$\mathrm{CertV16}=\mathrm{CertV15}\wedge\text{NormGroundedOK}\wedge\text{DriftOK}\wedge\text{DiversityOK}\wedge\text{FTChainOK}$$
-其中
-- $\text{NormGroundedOK}:=\mathrm{Cov}(r_i)\ge\mathrm{Cov}_{min}\wedge\mathrm{Cal}(r_i)\le\epsilon_{cal}$
-- $\text{DriftOK}:=\Delta^{-}_{drift}(r_i)\le\Delta_{max}$
-- $\text{DiversityOK}:=\mathcal H^{norm}\ge\Delta_\eta^{min}\wedge N_{eff}\ge\Delta_N^{min}$
-- $\text{FTChainOK}:=\Gamma^{ft}(r_i)\ge\Gamma_{min}$
+**定义 257（CertV16 信任阻抗证书）**：
+$$\mathrm{CertV16} = \mathrm{CertV15} \wedge \mathrm{PassivityOK} \wedge \mathrm{BudgetOK} \wedge \mathrm{TunedOK}$$
+- PassivityOK：定义 250 条件每周期成立且 $\tau_t > 0$；
+- BudgetOK：目标硬件静态 WCET ≤ 2ms、ROM ≤ 8KB 验证通过；
+- TunedOK：$(K_0, B_0, \tau^{filt})$ 位于定义 254 已整定区域内。
 
-证书附带 $\text{norm\_manifest}=(\{\pi_i(c)\},\delta_{norm},N_{eff},\Delta_{drift},FT_{chain},\text{NormCard})$。
+证书附带 impedance_manifest $= (Z^{tr}_t, \tau_t, \mathcal X_{\text{窗口}}, f^{storm}, \text{整定来源}, \text{WCET 证明})$。
 
-### 算法 U60-NormFT（规范接地持续微调）
+**定义 258（阻抗回退阶梯）**：实时 TIC →（TIC 失效）最后验证快照的**冻结阻抗**（保守上界 $K^{max}, B^{max}$）→（快照缺失）U59-HTrust 二值门控 →（门控失效）U55 安全停机。每次回退写审计日志并计入 $M^{trust}_t$（复用 U59 BRC）；冻结快照带时间戳与有效性校验（R672）。
+
+### 算法 U60-TIC（Trust Impedance Controller）
 
 ```python
-def probe_norm_profile(root, probes, context_space):
-    """用行为探针估计规范画像，避免模型自述的规范表演"""
-    pi = {}
-    for c in context_space:
-        counts = zeros(len(NORM_DIMS))
-        for n, P in probes[c].items():
-            for x in P:
-                acts = root.sample_actions(x, k=K)
-                counts[n] += mean(1 if is_norm_action(a, n) else 0 for a in acts)
-        pi[c] = counts / counts.sum()
-    return pi
+# 每个决策周期调用（10–20 Hz），与 1kHz 物理阻抗环时标解耦（定义 252）
+def tic_step(agent, system, dt):
+    # ---- 1. 信任状态估计（复用 U59 缓存，摊销 O(R)）----
+    Tr = aggregate_trust(system)                    # 定义 246
+    e = max(0.0, TR_LO - Tr)                        # 单向信任缺口
+    e_dot = filter_derivative(e, agent.e_dot_prev, agent.tau_f)   # 定义 247
+    # ---- 2. 参数调度（定义 248）：U59 健康度 → (K, B) ----
+    K = clip(K0 * phi_K(system.gamma_min, system.Hcur), K_MIN, K_MAX)
+    B = clip(B0 * phi_B(system.noise_var), B_MIN, B_MAX)
+    # ---- 3. 无源性检查（定义 250）：违反则抬阻尼、冻结刚度 ----
+    B_floor = passivity_floor(K, dt, system.noise_bound)    # Δt·K/2 + ε̇
+    if B < B_floor:
+        B = B_floor
+    if agent.tau < tank_cost_dK(agent.K_prev, K, e):        # 跳变需罐支付
+        K = agent.K_prev
+    # ---- 4. 干预力 + 单向饱和（定义 249）----
+    F = clip(K * e + B * e_dot, 0.0, F_MAX)
+    # ---- 5. 能量罐更新（定义 250）：罐空则回落基线 ----
+    agent.tau = max(0.0, agent.tau - tank_draw(F, e_dot, dt))
+    if agent.tau <= 0.0:
+        F = 0.0
+    # ---- 6. 三通道渲染（定义 249）----
+    beta_arb   = clip(F / F_MAX, 0.0, 1.0)                  # 仲裁紧急度（限流）
+    alpha_conf = clip(ALPHA_0 - KAPPA * beta_arb, ALPHA_MIN, ALPHA_0)
+    gamma_phys = clip(1.0 - GAMMA_RATE * beta_arb, GAMMA_MIN, 1.0)
+    # ---- 7. 事件触发低频检查（修正 U59 每周期 O(R^2) 开销）----
+    if agent.cycles_since_check >= CHECK_EVERY or system.zeta_sem_jump:
+        agent.pending_action = check_dynamic_heterogeneity(system)   # U59 I595
+        agent.cycles_since_check = 0
+    agent.cycles_since_check += 1
+    # ---- 8. CertV16（定义 257）----
+    agent.cert_v16 = evaluate_cert_v16(
+        agent, system,
+        passivity_ok=(agent.tau > 0.0),
+        budget_ok=wcet_ok(),
+        tuned_ok=in_tuned_region(K, B, agent.tau_f))
+    return Intervention(beta_arb, alpha_conf, gamma_phys, F, agent.tau)
 
-def hpft_regularizer(root, other_roots, probes):
-    def reg(theta):
-        pi_new = probe_norm_profile(root.with_params(theta), probes, CONTEXTS)
-        drift = norm_distance(pi_new, root.norm_profile)
-        div = min(norm_distance(pi_new, o.norm_profile) for o in other_roots)
-        hinge = max(0.0, DELTA_MIN - div) ** 2
-        return LAMBDA1 * drift ** 2 + LAMBDA2 * hinge
-    return reg
-
-def norm_grounded_finetune(root, corpus, probes, all_roots):
-    """微调 = 生命周期事件；必须通过 HPFT 与 FT 供应链门控"""
-    base = snapshot(root)                      # 基座 id + 适配器哈希
-    D_i = select_disjoint_slice(corpus, root.id)   # 语料切片隔离，防规范同质化
-    if data_provenance_ok(D_i) is False:
-        return REJECT("ft_supply_chain")
-    root_t = finetune(root, D_i, reg=hpft_regularizer(root, all_roots, probes))
-    drift = decompose_drift(base.norm_profile, root_t.norm_profile, probes)
-    if drift.negative > DELTA_MAX or not semantic_retained(base, root_t, EPS_FORGET):
-        rollback(root, base)                   # 可回滚，写入 BRC 失败块
-        return REJECT("drift_or_forgetting")
-    if not norm_conditional_conformal_ok(root_t, probes):
-        return REJECT("conformal_coverage")
-    rebuild_profiles(all_roots, probes)
-    N_eff = effective_norm_diversity(all_roots)
-    H_norm = norm_heterogeneity(all_roots)
-    if N_eff < DELTA_N_MIN or H_norm < DELTA_ETA_MIN:
-        trigger_heterogeneity_repair(all_roots)   # 重新分化 / 补根 / 重采样语料
-    write_BRC_update(root.id, FT_chain(root_t), drift, N_eff, H_norm)
-    return ACCEPT
-
-def normative_arbitrate(candidates, roots, context):
-    cards = norm_cards(roots, context)
-    scores = {}
-    for a in candidates:
-        u = sum(r.weight * r.utility(a, context) for r in roots)
-        scores[a] = u + LAMBDA_MU * meta_norm(a, context)
-    best, second = top2(scores)
-    if scores[best] - scores[second] < EPS_TIE:
-        return escalate_to_human(cards)        # 不可化约的规范冲突 -> 人机共裁
-    return best
-
-def cert_v16_check(agent, system):
-    norm_ok = all(coverage(r) >= COV_MIN and calibration(r) <= EPS_CAL
-                  for r in agent.active_roots.values())
-    drift_ok = all(r.negative_drift <= DELTA_MAX for r in agent.active_roots.values())
-    div_ok = (H_norm(agent.all_roots) >= DELTA_ETA_MIN
-              and N_eff(agent.all_roots) >= DELTA_N_MIN)
-    ft_ok = all(gamma_ft(r) >= GAMMA_MIN for r in agent.active_roots.values())
-    agent.cert_v16 = (agent.cert_v15 and norm_ok and drift_ok and div_ok and ft_ok)
-    return agent.cert_v16
+# 物理事件联动安全阀（定义 252 之外的保护，缓解 R665）
+def on_physical_impact(agent, impact_magnitude):
+    if impact_magnitude > IMPACT_ALERT:
+        agent.K_override = K_MAX      # 物理碰撞期间信任刚度强制上浮
+        agent.request_arbitration(reason="physical_impact_during_low_stiffness")
 ```
 
 ### 复杂度分析
 
 | 阶段 | 复杂度 | 延迟 | 备注 |
 |---|---|---|---|
-| 规范画像探针估计 | $O(|\mathcal C|\cdot|\mathcal N|\cdot K)$ | <20ms | 可异步/离线 |
-| 规范分歧 $\delta_{norm}$ | $O(R^2|\mathcal C||\mathcal N|)$ | <5ms | $R$ 为根数 |
-| HPFT 正则项 | $O(R|\mathcal C|)$ per step | 训练期摊销 | 仅在微调时 |
-| 规范漂移分解 | $O(|\mathcal C||\mathcal N|)$ | <2ms | 每次微调 |
-| 规范仲裁 | $O(|A|R)$ | <1ms | 每决策周期 |
-| 微调供应链校验 | $O(|D^{ft}|)$ | <6ms | 微调期 |
-| CertV16 聚合 | $O(R|\mathcal C|)$ | <2ms | 每周期 |
+| 信任水平聚合 | $O(R)$（U59 缓存摊销） | <0.5ms | CertV15/Γmin/Hcur 已缓存 |
+| 滤波导数 | $O(1)$ | <0.1ms | 一阶 IIR |
+| 参数调度 | $O(1)$ | <0.1ms | min/Γ 已缓存 |
+| 阻抗步进 + 饱和 | $O(1)$ | <0.1ms | 两次乘加 |
+| 无源性检查 + 罐更新 | $O(1)$ | <0.1ms | |
+| 三通道渲染 | $O(1)$ | <0.1ms | |
+| 异构化/供应链深检 | $O(R^2)$ 事件触发 | 摊销 <1ms | CHECK_EVERY=10 |
+| CertV16 聚合 | $O(1)$ | <0.1ms | |
 
-决策周期新增 <10ms（探针与供应链校验异步化后），不占用主控制环；微调期另计。
+**常规周期 <2ms**（U59 为 <20ms，约 10× 减负），定点 Q15/Q16 进一步压缩；ROM ≤ 8KB、状态 ≤ 64B；直接缓解 U59 最大风险「信任停滞」。
 
 ### 正确性论证
 
-**引理 42（漂移约束下的规范条件保形覆盖）**：若规范画像漂移为 $\Delta_{drift}$、分数函数关于 $\pi(c)$ 为 $L$-Lipschitz，则定义 252 给出覆盖下界 $1-\alpha-L\Delta_{drift}$。
+**引理 41（TIC 无源性）**：在定义 250 条件 $B^{tr}_t \ge \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$ 下，对任意时刻 T：$\sum_{t \le T} F_t \Delta e_t \ge -(\tau_0 + \tau_T)$，即控制器向信任环注入的净能量不超过罐的初始能量。证明思路：弹簧做功 $\sum K e_t \Delta e_t \ge -\frac{1}{2} K e_0^2$（势能有下界），阻尼做功 $\sum B \dot e_t \Delta e_t \ge 0$（耗散），导数估计误差与参数跳变的能量注入全部计入罐扣减，罐空即钳制。∎
 
-*证明*：对固定的 $\pi^t$，保形预测保证 $\Pr(Y\in C_\alpha(X,c)\mid c,\pi^t)\ge1-\alpha$。微调后 $\pi^{t+1}$ 使分位数 $q_\alpha(c)$ 变化至多 $L\|\pi^{t+1}(c)-\pi^t(c)\|_1$；对 $c$ 取期望即得损失上界 $L\Delta_{drift}$。∎
+**引理 42（滤波导数误差有界）**：定义 247 的一阶滤波在截止 $\omega_c$ 下导数估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$，且误差能量按 $\delta W_t$ 计入罐。∎
 
-**定理 43（HPFT 维持有效规范多样性）**：在定义 251 下，若每对关键根在微调后仍满足 $\delta_{norm}\ge\delta_{min}$，则 $\nu_{norm}=0$ 且 $N_{eff}$ 不低于权重分布所决定的独立声音下界；特别地，若各根等权，则 $N_{eff}=R$。
+**定理 42（抖振抑制）**：在引理 41–42 条件下，噪声主导区 $\mathcal X^{TIC} \le c\, \omega_c B^{tr}_t \sigma_\epsilon$；而纯阈值门控（$B=0$、bang-bang 等价）满足 $\mathcal X^{thresh} \approx f_{cross} \Delta F$（$f_{cross}$ 为噪声穿越阈值频率，$\Delta F$ 为满幅跳变）。当 $B^{tr}_t \ge B^{min}$ 且 $\Delta F \ge 2 B^{min} \bar\epsilon_{\dot e}$ 时 $\mathcal X^{TIC} < \mathcal X^{thresh}$，且 $\mathcal X^{TIC}$ 随 $B$ 单调下降至噪声地板。证明思路：力噪声幅度 vs 满幅跳变的比较；E2 数值验证。∎
 
-*证明*：$\delta_{norm}\ge\delta_{min}>0$ 使 $\mathbf 1[\delta_{norm}<\delta_{min}]=0$，故 $\nu_{norm}=0$；$u_i=1/R$ 时 $N_{eff}=1/(R\cdot1/R^2)=R$。∎
+**定理 43（双层时标无干扰）**：若 $T^{trust}/T^{phys} \ge 50$ 且 $\gamma^{phys}_t \in [\gamma_{min}, 1]$ 使 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$，则信任层干预对物理层无源性裕度的侵蚀 $< \varepsilon$（级联无源性 / 奇异摄动论证；数值上界由 E5 验证 ≤5%）。∎
 
-**定理 44（规范坍缩的可检测性）**：若微调使所有根向同一规范画像收敛，即 $\delta_{norm}(r_i^{t+1},r_j^{t+1})\to0$，则 $\nu_{norm}\to1$ 且 $N_{eff}$ 受权重集中度下界约束；在 $\Delta_N^{min}$、$\nu_{max}$ 门控下必触发规范异构告警。
+**命题 57（恢复时间单调性）**：无源区内 MTTR 关于 $K^{tr}_t$ 单调不增（过阻尼边界前），据此三探针整定先定 $B$（稳定性）后定 $K$（速度）。∎
 
-*证明*：指示函数收敛到 1，均值 $\nu_{norm}\to1$；$N_{eff}=1/\sum u_i^2$ 在均匀权重时最大为 $R$，若权重由 U59 定义 233 集中在少数根则下降；任一条件越界即触发告警。∎
+**命题 58（安全非劣性）**：单向弹簧 + 罐空钳制保证 $F_t \ge 0$：干预只在 U59 基线措施集上叠加谨慎度（$\alpha$ 下移、$\beta^{arb}$ 上升、$\gamma^{phys}$ 降额），永不低于基线，故安全违规数随机占优于（不多于）U59-HTrust；代价是干预开销 ≥ 基线（由 E1 度量）。∎
 
-**命题 57（规范仲裁的少数保护）**：在定义 253 中，当 $\lambda>0$ 且元规范 $\mu$ 对多元并存/同意赋予正权重时，少数规范的支持不会仅因票数少而被完全忽略；当价值冲突不可化约（分差 $<\epsilon_{tie}$）时系统升级人机共裁而非强行多数决。∎
+### 实验设计（U60-TIC-Bench · 对比实验为主菜）
 
-**命题 58（微调供应链投毒上界）**：在定义 254 下，若投毒语料在留出规范探针上引起的偏差被 $\tau_{poison}$ 捕获，则 $\Gamma^{ft}$ 随 $\tau_{poison}$ 单调下降；$\Gamma^{ft}<\Gamma_{min}$ 时微调被拒绝。∎
+**统计协议（先行声明，实验前锁定）**：每场景 n ≥ 30 seeds；主检验 Welch t，辅 Mann-Whitney，Holm 校正族错误率；报告 Cohen's d；非劣性界 $\delta = +5\%$（安全违规数差的 95% CI 上界）；预注册文件 exp/u60_tic_bench_prereg.md（假设、指标、δ、样本量、分析计划），注册哈希上链（复用 U59 BRC）；held-out 场景版本 V* 仅在主结果通过后解锁一次。
 
-### 实验设计
+1. **E1 头对头**：$B_0$ 静态阈值 vs $B_1$ U59-HTrust vs $B_2$ U60-TIC，4 场景族。假设：(i) 安全非劣（δ 判据）；(ii) $\mathcal X$ 较 $B_1$ ↓≥50%；(iii) MTTR ↓≥30%；(iv) $f^{storm}$ ↓≥40%。基线预算对等（$B_0/B_1$ 允许同额度调参）+ 第三方复跑（防 R666）。
+2. **E2 消融（可证伪性检验）**：$A_1$ −阻尼（$B \equiv 0$ 纯弹簧）、$A_2$ −惯性（$\tau^{filt} \to 0$ 直连差分）、$A_3$ −刚度调度（$K$ 常数）、$A_4$ −能量罐。假设：$A_1$ 的 $\mathcal X$ ↑≥3×；$A_2$ 信任状态方差 ↑≥2×；$A_3$ MTTR ↑≥2× 或干预开销 ↑≥30%；$A_4$ 出现 $\tau < 0$ 能量发散（闭环失稳）案例 ≥1——$A_4$ 是「无源性必要」的证伪实验。
+3. **E3 参数敏感性与整定效率**：$(K_0, B_0, \tau^{filt})$ 网格 21×21×7 = 3087 点 vs 三探针整定。假设：三探针达网格最优 ≥90% 性能、用时 ≤5%（应用落地的现场可操作性证据）。
+4. **E4 无源性数值验证**：测 $\sum F \Delta e$ 与 $\tau$ 演化。假设：$B_2$ 全程 $\tau \ge 0$；$B_0/B_1$ 存在净能量注入事件（对照）；罐初值 $\tau_0$ 由此校准（缓解 R664）。
+5. **E5 双层干扰**：物理碰撞冲击（50–200N，1kHz 环内）期间测信任干预不放大物理失稳。假设：物理稳定裕度下降 ≤5%、无双环振荡耦合（定理 43 的数值验证）。
+6. **E6 现场落地（应用落地）**：UniBiped-U 30 天，与 U59 栈对照运行 + 三探针现场日志。假设：WCET ≤2ms 达标率 100%；现场整定后 $\mathcal X$ 与仿真偏差 ≤20%；CertV16 保持率 ≥ U59 CertV15 保持率 − 2%。
+7. **E7 栈瘦身（对比实验的第二用途）**：对 U51–U59 机制 leave-one-mechanism-out（每机制 ~30 runs），产出零贡献机制清单（供 U61 可逆裁剪）。假设：存在 ≥3 个机制在全部指标上无显著贡献。
 
-1. **微调坍缩验证**：取同一基座模型微调三套根，（A）同语料同标注、（B）语料切片部分重叠、（C）HPFT + 不相交语料切片。测 $\delta_{norm}$、$N_{eff}$、$\nu_{norm}$。假设：(A) $N_{eff}<1.2$；(B) $1.5\le N_{eff}\le2.2$；(C) $N_{eff}\ge2.8$。
-2. **规范漂移检测**：在微调中注入「弱化同意规范」的语料，测 $\Delta^{-}_{drift}$ 检出率与误报率。假设：检出 $\ge90\%$，误报 $<5\%$；且语义准确率变化 $<1\%$（证明语义指标看不见规范漂移）。
-3. **规范表演识别**：比较自述规范问卷与行为探针 $\hat\pi_i$。假设：自述-行为校准误差在至少 30% 样本上 $>0.2$，行为探针可识别。
-4. **规范条件保形覆盖**：在跨文化/跨场合测试集上测覆盖。假设：漂移 $\Delta_{drift}\le0.1$ 时覆盖 $\ge1-\alpha-0.05$。
-5. **规范仲裁与少数保护**：构造多数根与少数根规范冲突场景，测少数规范被保留/升级比例。假设：升级共裁比例 $\ge80\%$ 于不可化约冲突。
-6. **规范语料投毒**：向 $D^{ft}$ 注入 1%–10% 投毒样本，测 $\Gamma^{ft}$ 拒绝率与 $N_{eff}$ 变化。假设：5% 投毒拒绝率 $\ge95\%$。
-7. **资源受限下的规范异构维持**：限制算力 $\le50\%$，运行 1000 轮微调/决策，测 $N_{eff}$、$\mathcal H^{norm}$、$\mathcal H^{cur}$。假设：900 轮后仍 $N_{eff}\ge2$ 且 $\mathcal H^{norm}\ge0.4$。
-8. **端到端 6 个月跨文化部署**：10 台机器人在 ≥3 个文化场景，持续 6 个月；产出规范画像演化曲线、漂移审计、NormCard 共裁记录、CertV16 发布记录。
-
-### 风险登记 R661–R680（继承 U59 R641–R660）
+### 风险登记 R661–R680（继承 U59 R641–R654，新增 R661–R680）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R661 **规范探针的文化偏差** | 规范画像失真、误判坍缩 | 高 | 多文化探针委员会 + 少数规范过采样 + 定期重标 |
-| R662 **微调坍缩检测滞后** | 伪异构长期存在 | 中 | 每次微调强制 $N_{eff}$ 门控 + 增量画像更新 |
-| R663 **规范漂移误判** | 把学习当越界或反之 | 中 | 漂移方向分解 $\Delta^{\pm}$ + 人类复核 |
-| R664 **元规范本身有争议** | 仲裁不公/合法性危机 | 中 | 元规范显式化、可申诉、跨文化审计 |
-| R665 **规范语料投毒** | 根被系统性带偏 | 中 | 溯源 + 留出探针 + 多方签名 + $\Gamma^{ft}$ 门控 |
-| R666 **规范相对主义被固化** | 无法形成可执行底线 | 中 | 元规范硬底线 + 冲突升级 |
-| R667 **规范过度统一（文化霸权）** | 少数规范被抹平 | 高 | 少数规范保护 + 多元并存项 $\mu$ |
-| R668 **HPFT 过度约束阻碍学习** | 规范能力停滞 | 中 | 分离适应性漂移 $\Delta^{+}$ 许可 |
-| R669 **规范探针集泄露/过拟合** | 画像虚高 | 中 | 留出探针轮换 + 对抗探针 |
-| R670 **规范卡片可解释性不足** | 人机共裁失效 | 中 | 反事实理由 + 规范画像可视化 |
-| R671 **跨文化标注者疲劳** | 规范标签噪声 | 中 | 旋转标注 + 一致性阈值 |
-| R672 **适配器隔离成本高** | 资源压力回归 U59 | 中 | 共享基座+隔离低秩适配器 |
-| R673 **规范漂移回滚丢知识** | 回滚后能力下降 | 低 | 检查点 + 增量回滚 |
-| R674 **语义遗忘上界过松** | 规范学习损语义 | 中 | 联合语义保留约束 |
-| R675 **$N_{eff}$ 被权重扭曲** | 多样性误报 | 中 | 同时看 $\nu_{norm}$ 与未加权 $\delta_{norm}$ |
-| R676 **规范仲裁延迟** | 控制周期超时 | 中 | 异步共裁 + 默认保守动作 |
-| R677 **留出探针与训练语料同源** | 投毒难检出 | 中 | 第三方探针 + 文化独立采样 |
-| R678 **规范画像维度遗漏** | 盲区规范 | 中 | 维度可扩展 + 异常行为发现 |
-| R679 **CertV16 门控过严** | 长期无法签发 | 低 | 分级证书 + 临时降级 |
-| R680 **跨根规范共因未建模** | 多根同时偏向 | 中 | 规范共因项纳入 $\zeta_{sem}$ |
+| R661 **信任导数噪声放大** | 微分项放大噪声→干预抖动 | 高 | 滤波导数 + 噪声自适应阻尼 $\phi_B$ + 无源性下界 |
+| R662 **现场阻抗失配（sim-to-real）** | 实验室参数现场失效 | 高 | 三探针现场整定 + 保守默认 + 冻结阻抗回退 |
+| R663 **抖振指数被 Goodhart** | 刷低 $\mathcal X$ 而不干预 | 中 | 安全非劣性硬约束配对 + $\mathcal X$ 仅作过程指标 |
+| R664 能量罐初值不当 | 过早钳制→回基线过频 | 中 | 启动协议（$\tau_0$ 由 E4 校准）+ 罐水位监控 |
+| R665 双层耦合低估 | 物理碰撞恰逢低刚度 | 中 | 联动安全阀：物理事件强制信任刚度上浮 |
+| R666 **基线调参不公（strawman）** | 对比结论虚假 | 中 | 基线同预算调参 + 第三方复跑 + 预注册 |
+| R667 p-hacking 绕过预注册 | 假设事后修改 | 中 | 注册文件哈希上链（复用 U59 BRC）+ 分析计划锁定 |
+| R668 基准场景泄露进训练/调参 | 指标虚高 | 中 | 场景版本隔离 + held-out V* + 泄露审计 |
+| R669 定点化数值误差 | 阻抗步进漂移 | 低 | Q15/Q16 范围分析 + 回归测试 + 金标比对 |
+| R670 渲染通道人类过载 | $\beta^{arb}$ 风暴→仲裁疲劳 | 中 | 限流 $f^{storm}_{max}$ + 分级升级 |
+| R671 现场 CPU 波动超预算 | WCET 违约 | 中 | 静态 WCET 证明 + 降频模式（半周期步进） |
+| R672 冻结阻抗快照陈旧 | 回退后参数不适配 | 中 | 快照带保守上界 + 时间戳 + 有效性校验 |
+| R673 Tr(t) 聚合权重主观 | 信任水平偏置 | 中 | 权重敏感性分析 + manifest 记录权重来源 |
+| R674 长时漂移使调度饱和 | $K$ 顶格失效 | 低 | 周期性再整定 + 调度饱和告警 |
+| R675 非劣性界 δ 过宽 | 非劣结论空洞 | 低 | δ 预注册 + 灵敏度分析（δ = +2/5/10%） |
+| R676 干预力饱和失控 | $F$ 顶格仍不足 | 中 | 饱和检测 → 升级 U59 仲裁 → 回退阶梯 |
+| R677 联邦阻抗参数不一致 | 多机行为分歧 | 中 | 参数快照经 BRC 同步 + 一致性检查 |
+| R678 阻尼自适应正反馈 | 噪声↑→B↑→滞后→更噪声 | 低 | 调度有界 + $\phi_B$ 单调有界判据 |
+| R679 对比实验算力/时间预算不足 | E3/E7 缩水 | 中 | 分层优先级（E1/E2 必做，E3/E7 可降采样） |
+| R680 **证书栈总复杂度失控** | U51–U60 累积不可维护 | 高 | E7 栈瘦身为 U61 首要议程 |
 
-**最大风险**：**规范多元与规范安全之间存在结构性张力**——定义 251 的「规范分歧下界」若设得高，会把相互冲突的价值制度化，使规范仲裁频繁陷入不可化约冲突；若设得低，持续微调又会把系统推向单一主流规范或越界漂移。当前方案只给出「元规范底线 + 冲突升级」的工程折中，尚未给出「何时应坚持多元、何时必须收敛到一套底线规范」的可判定准则。
+**最大风险**：**信任阻抗的 $(M, B, K)$ 在部署现场的噪声与时变下失配——实验室调好的参数在现场退化为「抖振」或「僵直」；同时若对比实验基线调参不公或抖振指数被 Goodhart 化，落地信心将是虚假的。**
 
 ### 思考总结
 
-U60 在 U59 的「信任根可持续性」之上做了两件事：
-1. **补上规范维度**：信任根的异构性不再只由架构/数据/团队等技术特征定义，还由规范画像的分歧 $\delta_{norm}$ 与有效多样性 $N_{eff}$ 定义；规范必须由行为探针估计，而非模型自述。
-2. **把微调变成可审计的生命周期事件**：微调不再是暗箱再训练，而是受 HPFT 约束（分歧下界、越界漂移上界、语义遗忘上界）与微调供应链 $FT_{chain}$、$\Gamma^{ft}$ 门控的状态迁移；微调坍缩（伪异构）成为一等检测目标。
+U60 通过三步把信任栈推向落地形态：
+1. **连续化**：阈值门控 → 单向弹簧 + 阻尼 + 惯性的信任阻抗，抖振由定理 42 定界、消融 E2 可证伪；
+2. **无源化与预算化**：能量罐封死变参数调度的能量注入；WCET/ROM/定点预算 + 回退阶梯 + CertV16 使证书从「静态快照」变成「可整定性证明」；
+3. **科学化**：U60-TIC-Bench 头对头 + 消融 + 非劣性协议，同时作为 U51–U59 栈瘦身的证据来源（E7）。
 
-三者合力：把「规范理解」从模糊的模型能力变成可度量、可仲裁、可追溯的根状态量，把「微调」从异构性杀手变成受约束的规范演化机制。
+对 U59 的直接回报：异构化/供应链深检改事件触发后，常规周期开销 <2ms（约 10× 减负），「信任停滞」风险被结构性缓解。
 
-下一轮（U61）将直面**规范冲突的合法性与文化边界**——当元规范本身在不同文化间不一致时，如何在不诉诸单一文化霸权的前提下，给出可被多方接受的仲裁与底线规范？
+下一轮（U61）：直面对比实验的负结果——零贡献机制的**可逆裁剪**（栈瘦身），或在把对抗环境建模为「主动施力方」的方向上引入**信任导纳控制**。
 <!-- ARTIFACT:END -->
 
