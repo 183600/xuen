@@ -128,7 +128,6 @@ $$\mathrm{Trust}_{tot}=\min(\mathrm{Trust}_{CertV13},\ \text{VLM推理有效性}
 **最大风险**: **语义-共治-基准三位一体的共因 $v_{sem}$ 成为新的终极信任根**——VLM 语义先验、共享控制仲裁器、排行榜红队若共享同一底层模型家族/训练数据/开发团队，则「VLM 分布外幻觉」「仲裁器意图推断失效」「红队对抗生成盲区」会**同步发生**，CertV14 的三重门控在最需要时**集体失语**，系统退化为「自证循环」且无外部可复现证据。缓解只能压缩：强制 VLM/仲裁器/红队**异构化**（不同架构/数据/团队）、$\zeta_{sem}$ 硬门控、证据链公开可复现、保留 U57 递归信任链最弱环（标签质量/覆盖有效性/MPC求解器/探针预算）作为**不可绕过的最后防线**——但「异构化」本身在资源受限时难以彻底落地，这是下一轮（U59）必须直面的「异构信任根的可持续性」问题。
 <!-- IDEA:END -->
 
-
 <!-- ARTIFACT:START -->
 ## 58. 语义接地·共治兜底·基准防古德哈特的有效性鲁棒运行时 · Semantic-Grounded Shared-Governance Benchmark-Hardened Validity Runtime (SG²B-HVR) · UniBiped-X · CertV14 语义-共治-基准证书 · VLMContactSemantic VLM 语义接触推理 · VLMCrossModalConsistency 跨模态一致性检验 · SharedControlArbitration 共享控制仲裁协议 · HumanInTheLoopCalibration 人机联合校准 · ValidityRobustnessLeaderboard 有效性鲁棒性排行榜 · AntiGoodhartMechanism 防古德哈特机制
 
