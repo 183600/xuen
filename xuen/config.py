@@ -282,7 +282,7 @@ def load_config(path: str) -> Config:
     _validate(cfg)
     # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
     # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
-    if _os.name == "nt":
+    if os.name == "nt":
         from .config import _validate_windows_command
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
@@ -368,13 +368,14 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         raise ValueError("rounds.judge_timeout")
     rounds = RoundConfig(
         enabled=enabled,
-        dir=str(rounds_data.get("dir", "rounds")),
+        dir=_parse_string_field("rounds.dir", rounds_data.get("dir", "rounds")),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=str(rounds_data.get("repo", "")),
-        judge_command=str(rounds_data.get("judge_command", "")),
+        repo=_parse_string_field("rounds.repo", rounds_data.get("repo", "")),
+        judge_command=_parse_string_field(
+            "rounds.judge_command", rounds_data.get("judge_command", "")),
         judge_timeout=judge_timeout,
     )
 
@@ -483,35 +484,24 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
-    """Validate Windows cmd metacharacters in a command template.
+    """Validate a Windows command template and its workspace path.
 
-    If the workspace path contains cmd metacharacters (``& | < > ^ "``)
-    and the command uses ``$prompt_file``, check that the resolved absolute
-    path also does not contain metacharacters — otherwise the path would be
-    inserted raw into the command, potentially splitting arguments or
-    triggering unintended expansion.
-
-    Rules:
-    1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
-       raise ValueError: "必须包含会被实际替换的占位符".
-    2. On non‑Windows systems, this check is skipped (return immediately).
-    3. If the command contains ``$prompt_file``, resolve the workspace path
-       and check whether it contains any cmd metacharacters
-       ``& | < > ^ " ``.
-    4. If the workspace path contains metacharacters, further check whether
-       the command with ``$prompt_file`` substituted still contains them;
-       if so, raise ValueError: "元字符".
+    Windows commands cannot safely embed a prompt and must not insert a
+    prompt-file path containing cmd metacharacters into the command.
     """
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
-    import os as _os
-    if _os.name != "nt":
+    if os.name != "nt":
         return
 
-    _META_RE = re.compile(r'[&|<>"`]')
-    if _META_RE.search(workspace):
-        from pathlib import Path
-        resolved = Path(workspace).resolve()
-        if _META_RE.search(str(resolved)):
-            raise ValueError("元字符")
+    from .agents import _windows_placeholder_starts
+
+    if any(_windows_placeholder_starts(command, "$prompt")):
+        raise ValueError(f"{field}: Windows 下不能使用 $prompt，请改用 $prompt_file")
+    if not any(_windows_placeholder_starts(command, "$prompt_file")):
+        return
+
+    resolved = os.path.realpath(os.path.expanduser(workspace))
+    if re.search(r'[&|<>^%"`]', resolved):
+        raise ValueError(f"{field}: 工作区路径包含 Windows cmd 元字符")
