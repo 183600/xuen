@@ -1,292 +1,344 @@
 <!-- IDEA:START -->
-# 想法区 · C1（灵感词：模仿学习 / 扩散策略 / 视觉编码器）
+# 想法区 · U60（灵感词：应用落地 / 对比实验 / 阻抗控制）
 
-> 灵感驱动研究循环 · UniBot 参赛创新点研究 · 第 1 轮（2026-12-18）· 模拟人类研究者思考过程
+> 灵感驱动研究循环 · 第 60 轮（2026-12-18）· 模拟人类研究者思考过程 · 承接 U59
 
-**直觉驱动**：UniBot-V1（宇树 UniBot 世界挑战赛，unibot.unitree.com）是「通才模型 + 真机泛化评测」的赛制：单模型完成 32 项真机桌面任务（抓取/放置/双手协调），按平均成功率与步骤分排名，测试含 5 类泛化扰动（位置/干扰物/背景/未见物品/人为干扰）。榜首成功率据称不足 30%（待验证，见来源 S9）。核心判断：**这不是「单任务刷分赛」，而是「短板赛 + 延迟赛 + 泛化赛」三合一**——平均分被尾部任务拖垮、每步网络往返延迟与方差被官方记录（README §6）用于可信度评估、5 类扰动专打 BC 过拟合的软肋。三个灵感词（模仿学习、扩散策略、视觉编码器）恰好构成参赛方案的「数据范式 × 动作头 × 表征层」三层栈。
+**直觉驱动**：U59 把信任栈推进到「分层信任根 + 供应链可验证 + BRC 可继承 + 自适应信任链（CertV15）」。冷静俯视 U51–U59 的全部产物，我看到两个日益刺眼的断层：
 
-## 一、赛事硬约束（先核实，再创新）
+1. **控制论断层**：从 U51 到 U59，所有门控都是「阈值 + 二值动作」——$\Gamma < \Gamma_{min}$ 触发仲裁、$\mathcal H^{cur} < \Delta_\eta^{min}$ 触发异构化、$\zeta_{sem} > \zeta_{crit}$ 触发降级。这在物理人机交互中有精确的对应物：**刚性接触**。刚性接触在噪声与延迟下的必然产物是抖振（chattering）：系统在「信任/不信任」之间高频翻转——仲裁风暴、措施振荡、人类仲裁者被轰炸。U59 的自适应权重 $w^{trust}_i$ 平滑了权重，但「权重→动作」的映射仍是 bang-bang。
+2. **科学断层**：59 轮累积了上百个机制，却从未做过一次对照实验回答「去掉它会怎样」。应用落地不能只回答「我们有什么」，必须回答「**每个机制值不值它的复杂度**」。
 
-| # | 约束 | 来源 |
-|---|---|---|
-| A1 | 32 真机桌面任务，单模型，平均成功率 + 步骤分综合排名 | S1, S2 |
-| A2 | 32000 演示样本 / 169 小时；32 个 HF 数据集每任务 ~1k episodes（0.97k–1.53k） | S2, S4 |
-| A3 | 观测：4 相机（左上/右上高位 + 左/右腕，480×640 RGB）+ 双臂 7DoF + 双 EE 位姿(base 系) + 双夹爪 + 下身 15 维 + 语言指令；`obs_delta_indices` 自选 key 与历史叠帧；`image_resize` 可降分辨率 | S3 |
-| A4 | 动作：joint（双臂 7+7）或 ee（双 EE pose 6+6）互斥单选；共享键含 `action.pivot[7]`（底盘/腰/高度）；`action_chunk_size` 自选 | S3 |
-| A5 | 传输：WebSocket + msgpack，图像 JPEG q95 4:4:4 有损编码 | S3 |
-| A6 | 部署：选手本地部署，评测系统远程接入；N 机器人 = N 连续端口（8765 起）并发，须处理并发与状态隔离 | S3 |
-| A7 | 每步响应延迟及其方差被记录，可能随成绩一并展示（可信度评估） | S3 §6 |
-| A8 | 数据：LeRobot v3.0 格式，AV1 480×640×3@30fps；Dex1 夹爪开度域 5.5–0.0；任务含柔性（FoldTowel）、流体（PourOutMedicine/SyringeWaterTransfer）、精密插入（PlugCharger/PlugInEthernet/ZipUp/Unlock）、动态（ConveyorSorting）、精细摆放（PlacePhotoFrame）等 | S5 |
-| A9 | 榜单当前「即将发布」；规则手册（飞书）需 JS 渲染未能抓取全文 | S1, S8 |
+**本轮三个灵感词的联想与融合**：
 
-**从约束推出的瓶颈假设**（榜首 <30% 的可能归因，待榜单公布后验证）：
-1. 尾部任务（插入/柔性/流体）在纯 IL 下成功率近 0，拉垮 32 任务均值；
-2. 5 类扰动测试分布 ∉ 演示分布：背景/未见物品靠视觉表征，位置/干扰物靠条件鲁棒性，人为干扰靠闭环反应速度；
-3. chunk 开环执行（主流 VLA 默认 16–50 步）与「人为干扰」直接冲突；
-4. 大模型每步 >200ms 的推理延迟拖慢步骤分并拉高延迟方差（可信度扣分）；
-5. 训练数据（AV1 演示帧）与线上链路（JPEG q95 解码帧）的编码域分布差。
+1. **阻抗控制 → 信任空间的变阻抗渲染**：物理 HRI 的答案是「不跟踪刚性轨迹，而是渲染期望的力–位移关系 $F = M\ddot{x} + B\dot{x} + K(x - x_0)$」，让机器人在不确定环境面前「顺从而有底线」。映射到信任空间：把**信任缺口**当位移、**干预强度**（仲裁紧急度、证据门控严格度、动作保守化）当力，渲染**信任阻抗** $(M^{tr}, B^{tr}, K^{tr})$——惯性抑制证据噪声导致的信任突变，阻尼抑制仲裁风暴，刚度把系统拉回「已验证安全域」。信任健康（U59 的 $\Gamma^{min}$、$\mathcal H^{cur}$）成为阻抗调度信号：健康差 → 刚而阻尼大（保守但平稳）；健康好 → 柔（敏捷）。
+2. **应用落地 → 隐喻必须兑现为工程形态**：O(1) 每周期步进 <2ms（顺带修正 U59 最大风险：$O(R^2)$ 异构化检查改为事件触发低频后台）、定点编译、现场三探针整定、回退阶梯、CertV16。落地不是发布证书，而是交付一台**可整定、可回退、有预算**的运行时控制器。
+3. **对比实验 → 隐喻要成为模型而非修辞，唯一出路是可证伪预测 + 对照实验**：阻尼↓ ⇒ 抖振↑（可证伪）；刚度↑ ⇒ 恢复快直到过阻尼（可证伪）。为此建立 U60-TIC-Bench：头对头（静态阈值 vs U59-HTrust vs U60-TIC）+ 消融（−阻尼 / −惯性 / −刚度调度 / −能量罐）+ 预注册假设 + 安全非劣性判据（防 Goodhart：刷低抖振指数的最廉价方式是不干预，必须用安全违规配对约束）。
 
-## 二、灵感词 → 创新方向映射
+三者合力：**把 59 轮的「信任栈」从一叠证书变成一台可整定、无源、可对比验证的连续控制器——这是它走向落地的形态。**
 
-- **模仿学习**：创新空间不在「更大 BC」，而在 (a) 检索增强——把 32k 演示库当外存（C2）；(b) 失败尾部与任务难度重加权（C6）；(c) 本体感知免费历史帧的利用（C5）。
-- **扩散策略**：扩散/流匹配头在真机上的死穴是去噪步数 × chunk 长度 = 开环时间。创新在 (a) 一致性蒸馏到 1–2 步（C3）；(b) 扰动检测触发的 chunk 内重规划门控（C3）；(c) 语言/检索条件注入方式（C2 联动）。
-- **视觉编码器**：(a) 冻结 DINOv3 + 轻量动作头的解耦架构，直击「背景/未见物品」泛化轴且省显存延迟（C1）；(b) 编码域对齐增广 AV1↔JPEG（C7）；(c) 多相机（2 高位 + 2 腕）非对称融合（C5 联动）。
+**对 U59 的继承与修正**（迭代而非推倒）：
 
-## 三、创新点清单（持续迭代 · 第 1 版 v1，广撒网待修剪）
+- **继承**：CertV15、$\Gamma/\Gamma_{min}$、$\xi_{supply}$、$\mathcal H^{cur}$、$w^{trust}_i$、$BRC/M^{trust}_t$、生命周期状态机，全部作为 TIC 的**调度信号与基线措施集**。
+- **修正 1（直接回应 U59 最大风险「每周期开销超预算 → 信任停滞」）**：动态异构化与供应链深度检查改为**事件触发 + 低频后台**（每 10 个决策周期，或 $\zeta_{sem}$ 跳变超阈值时），常规周期只剩 $O(1)$ 阻抗步进，预算从 <20ms 降至 <2ms。
+- **修正 2**：U59「权重 → 动作」二值映射升级为**单向弹簧连续渲染**：干预只加固、不放开；信任恢复时弹簧自然回落至 U59 基线，安全非劣性几乎免费（命题 58）。
 
-> 每条含：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。优先级 P0 > P1 > P2。
+**核心问题归纳**（继承 U59 R641–R654、U58 R621–R640）：
 
-### C1 · 冻结 DINOv3 表征 + 轻量流匹配动作头（P0）
-- **动机**：32 任务单模型需要通用视觉表征；从零训编码器数据不足（每任务 ~1k episodes），fine-tune 7B VLA 延迟与显存双高（A7 约束）。DINOv3 frozen patch 特征在背景变化、未见物品语义上强（S6, S7），直击「背景」「未见物品」两个泛化轴。
-- **差异**：主流参赛猜想是 fine-tune SmolVLA/OpenVLA/GR00T 或从头训 ACT+ResNet；本方案「冻结强编码器 + 100–300M 生成式头」在延迟（<80ms 可蒸馏到 <40ms）、显存（单 4090 可跑 N 实例或共享后端）、泛化（自监督表征抗分布漂移）三点同时占优。
-- **可行性**：高。LeRobot 生态原生支持换 backbone；DINOv3 权重公开（S7）。
-- **资源**：训练 4×A100 × 1–2 天（32000 episodes 一次全量）；推理 1×4090/A10 起。
-- **步骤**：① DINOv3-B/S 冻结抽 4 路相机 patch 特征 → ② 特征级拼接 + 状态/语言 token 化 → ③ 流匹配头（类 π₀ 但 10× 小）→ ④ 32 任务全量训练。
-- **风险**：任务关键细节（杯沿、按钮）可能被自监督特征抹平 → 缓解：LoRA 轻调最后 4 层或加高位相机特征蒸馏探针。
+1. 阈值门控在噪声/延迟下抖振：仲裁风暴、措施振荡、人类过载；
+2. 信任栈机制无对照实验：复杂度无凭据，落地评审无证据；
+3. 实验室参数到现场失配：信任控制器同样有 sim-to-real 差距；
+4. 每周期信任栈开销挤占主控制环预算（U59 最大风险延续）；
+5. 落地需要可整定、可回退、有预算的运行时形态，而非仅证书。
 
-### C2 · 检索增强模仿（Retrieval-Augmented IL）（P0）
-- **动机**：32 任务存在强家族结构（Organize*/Pack*/Store*/Arrange* 各 3–6 个）；测试的「未见物品/新位置」可通过检索最相似演示片段获得行为先验，等效把 32k 演示变成外存记忆，突破单模型参数容量的任务干扰限制。
-- **差异**：榜单方案（推测）与开源 VLA 均为「一次训练、推理只看当前 obs」；本方案在训练与推理两侧都接入 FAISS 检索记忆库，语言+视觉联合 key。
-- **可行性**：中高。检索开销 <5ms（FAISS IVF）；难点是训练检索空间——用 task_index 做 supervised contrastive 对齐。
-- **资源**：复用 C1 编码器；FAISS 索引 ~2GB；无需额外数据。
-- **步骤**：① 离线为全部演示帧建 DINOv3 特征库 → ② 训练对比检索头 → ③ 检索 top-k 片段的「后续动作统计量 + 任务嵌入」以 cross-attention 注入扩散头 → ④ 门控融合（检索置信度低时自动降权，防人为干扰下先验过时）。
-- **风险**：干扰物测试中检索被干扰物特征带偏 → 缓解：检索 key 只用任务目标区 crop + 语言指令。
+**解法构想**：
 
-### C3 · 一致性蒸馏短 chunk + 扰动触发重规划门控（P0）
-- **动机**：扩散/流匹配头 20 步去噪 + 50 步 chunk 在 30Hz 下开环 ~1.7s，「人为干扰」测试必败（A7 记录延迟）。蒸馏到 1–2 步后单次推理 <40ms，chunk 缩到 4–6 步实现「伪闭环」，同时压低延迟方差。
-- **差异**：π₀/开源复现默认长 chunk 开环；一致性蒸馏（LCM 系）在机器人动作头上少有人系统性用于赛制延迟约束。
-- **可行性**：高。teacher（20 步欧拉）伪标签 + 2 步调度蒸馏，训练成本为基线 ~1.3×。
-- **资源**：同 C1 训练集群；推理时省 60% 显存带宽。
-- **步骤**：① 训好 C1 teacher → ② 2 步调度（t=1.0→0.5→0.0）蒸馏 student → ③ 延迟预算推导定 chunk 长度（见产物区推导）→ ④ 门控：本体状态与 chunk 内预测偏差 > 阈值即废弃剩余 chunk 立即重推理。
-- **风险**：蒸馏损精度（插入类任务敏感）→ 缓解：按任务分桶蒸馏损失加权；门控误触发拉高延迟方差 → 缓解：触发频率上限 + 滞回。
+- **I601 TrustStateImpedance 信任状态与阻抗三元组**：信任水平 $\mathrm{Tr}(t)$ 聚合 CertV15、关键根最小 $\Gamma$、归一化 $\mathcal H^{cur}$；单向信任缺口 $e_t = \max(0, \mathrm{Tr}^{lo} - \mathrm{Tr})$；阻抗 $(M^{tr}, B^{tr}, K^{tr})$。
+- **I602 UnilateralSpring 单向弹簧干预渲染**：$F_t = \mathrm{clip}(K^{tr}_t e_t + B^{tr}_t \dot e_t,\, 0,\, F^{max})$，渲染到三通道（仲裁紧急度 $\beta^{arb}$、保形严格度 $\alpha$、物理降额 $\gamma^{phys}$），单调、有界、$O(1)$。
+- **I603 EnergyTankPassivity 能量罐无源化**：调度跳变与导数噪声的能量注入全部计入罐 $\tau_t$；无源性充分条件 $B^{tr}_t \ge \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$；罐空回落基线。
+- **I604 LandingKit 落地套件**：WCET ≤ 2ms、ROM ≤ 8KB、定点 Q15/Q16、状态 ≤ 64B；回退阶梯（实时 TIC → 冻结阻抗 → U59 门控 → 安全停机）；CertV16 = CertV15 ∧ PassivityOK ∧ BudgetOK ∧ TunedOK。
+- **I605 HealthScheduledImpedance 健康度调度**：$K^{tr}_t$ 单调不增于 U59 健康度，$B^{tr}_t$ 单调不减于导数噪声方差；调度跳变需罐支付。
+- **I606 ChatteringIndex 抖振指数**：$\mathcal X$（符号翻转加权幅度）+ 仲裁风暴率 $f^{storm}$，作为**过程指标**（非安全指标，须与安全违规配对防 Goodhart）。
+- **I607 TICBench 对比实验基准**：4 场景族 ×（3 基线 + 4 消融），预注册假设、非劣性界 $\delta$、Holm 校正、held-out 场景防泄露；兼做 U51–U59 的 leave-one-mechanism-out 栈瘦身。
+- **I608 FieldTuning 现场三探针整定**：阶跃定 $K$、振荡定 $B$、噪声定 $\tau^{filt}$ 与 $F^{max}$；输出「已整定区域」，即 TunedOK 判据。
 
-### C4 · 双速系统：事件驱动 VLM 慢脑 + 扩散快脑（P1）
-- **动机**：「未见物品」「人为干扰」需要语义推理；但 VLM 每步在线不可行（A7）。
-- **差异**：GR00T N1.5 双系统是每步常驻；本方案把 VLM 触发事件化——episode 开始时做一次任务分解/目标描述，运行中仅在「抓取失败/物体丢失」事件唤醒，摊销延迟近零。
-- **可行性**：中。Qwen2.5-VL-3B 单卡可驻留；事件判据来自 C3 门控信号。
-- **资源**：+1 张推理卡或与共享后端合并。
-- **步骤**：① episode 开局 VLM 生成子目标描述/关键点提示 → ② 语言条件注入 C1 头 → ③ 事件触发时 VLM 重估。
-- **风险**：VLM 错误分解误导快脑 → 缓解：VLM 输出仅作 soft 提示（FiLM 调制），可被门控关闭。
+**形式化定义**（U60 定义 246–258；U59 已用 223–234，235–245 为 U59 预留未用编号，本轮跳过以免歧义）
 
-### C5 · 非对称观测工程：本体历史帧 + 多相机非对称融合（P0，纯增益）
-- **动机**：A3 允许自选叠帧——本体（EE pose/关节/夹爪）叠 4–8 帧历史几乎零成本，可显式提供速度/接触信息；动态与插入任务受益最大。
-- **差异**：主流配置图像 1 帧 + 状态 1 帧；本方案「图像 1 帧（省带宽）+ 状态 8 帧（免费时序）+ 腕相机 crop 高分辨率 + 高位相机降采样全局」。
-- **可行性**：极高（metadata 一行 + dataloader 调整）。
-- **资源**：≈0。
-- **步骤**：obs_delta_indices = 状态 [-7,-5,-3,-1,0]、图像 [0]；消融验证。
-- **风险**：几乎无；注意历史不足时官方用首帧 padding 的边界行为。
+**定义 246（信任状态、信任水平与参考域）**：信任状态 $s_t = (\mathrm{CertV15}_t,\ \Gamma^{min}_t,\ \bar{\mathcal H}^{cur}_t)$，其中 $\Gamma^{min}_t = \min_{i \in \mathcal R_{crit}} \Gamma_i(t)$（关键根最小供应链完整性），$\bar{\mathcal H}^{cur}_t = \mathcal H^{cur}_t / \Delta_\eta^{min}$。信任水平：
+$$\mathrm{Tr}(t) = w_1 \mathrm{CertV15}_t + w_2 \Gamma^{min}_t + w_3 \min(\bar{\mathcal H}^{cur}_t, 1) \in [0,1]$$
+权重继承 U59 自适应链 $\mathcal T_{adapt}$ 归一化。参考域 $[\mathrm{Tr}^{lo}, \mathrm{Tr}^{hi}]$（默认 $[0.7, 0.9]$），**单向信任缺口** $e_t = \max(0,\ \mathrm{Tr}^{lo} - \mathrm{Tr}(t))$。
 
-### C6 · 任务难度重加权 + 失败尾部合成微调（P1）
-- **动机**：平均分被尾部任务支配；BC 对演示全场景均匀拟合，对难任务欠拟合。
-- **差异**：纯 IL 均匀采样；本方案按「任务-场景难度先验」（插入/柔性/流体 × 泛化轴）上采样 + 演示轨迹扰动增广（初始状态 ±、抓取点 ± 构造近失败分布）。
-- **可行性**：中。无真机反馈环（真机在主办方），失败分布只能靠数据增广与仿真（G1 桌面仿真域差大）。
-- **资源**：增广管线 CPU 集群即可。
-- **步骤**：① 难度分桶 → ② 轨迹级增广（时移/空间抖动/物体位姿重渲染）→ ③ loss 加权训练。
-- **风险**：增广分布偏离真机物理 → 缓解：小幅扰动 + 混合比例退火。
+**定义 247（滤波导数与信任惯性）**：$\dot e_t = (1-\lambda_t) \dot e_{t-1} + \lambda_t \frac{e_t - e_{t-1}}{\Delta t}$，滤波时间常数 $\tau^{filt}_t = M^{tr}_t / B^{tr}_t$（惯性的实现形式：$\tau^{filt}$ 越大惯性越大），截止 $\omega_c = 1/\tau^{filt}$，估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$。
 
-### C7 · 编码域对齐增广（AV1↔JPEG）（P0，零成本高确定性）
-- **动机**：训练数据是 AV1 帧（S5），线上观测是 JPEG q95 4:4:4 解码帧（S5, A5）；编码伪影差异对视觉编码器是系统性分布差，可能白丢 1–3 个点。
-- **差异**：公开方案未见有人处理此 gap。
-- **可行性**：极高：训练时对图像先 JPEG q95(4:4:4) 再进编码器（一行代码）；或预转换全数据集。
-- **资源**：≈0。
-- **步骤**：dataloader 加 `cv2.imencode('.jpg', frame, [IMWRITE_JPEG_QUALITY, 95])`。
-- **风险**：≈0（增广只会更鲁棒）。
+**定义 248（信任阻抗三元组与健康度调度律）**：$Z^{tr}_t = (M^{tr}_t, B^{tr}_t, K^{tr}_t)$：
+$$K^{tr}_t = \mathrm{clip}\big(K_0\, \phi_K(\Gamma^{min}_t, \mathcal H^{cur}_t),\ K_{min}, K_{max}\big), \qquad B^{tr}_t = \mathrm{clip}\big(B_0\, \phi_B(\hat\sigma^2_{\dot e}),\ B_{min}, B_{max}\big)$$
+$\phi_K$ 单调不增于健康度、$\phi_B$ 单调不减于导数噪声方差；$(K_0, B_0, \tau^{filt})$ 由定义 254 三探针整定。
 
-### C8 · 多机并发推理服务：连续批处理 + 状态隔离（P1）
-- **动机**：A6 要求 N 端口并发且延迟稳定（A7 记录方差）；每端口独立副本浪费显存且无批处理收益。
-- **差异**：常见做法是 N 份模型副本；本方案单后端 continuous batching（类 vLLM）+ 每端口独立 KV/隐藏状态池 + 优先级调度防单端口饥饿。
-- **可行性**：高（工程）。
-- **资源**：1 台多卡推理机。
-- **步骤**：① 端口→会话管理器 → ② 批处理调度器（对齐到控制节拍）→ ③ 压测 p50/p95 与方差。
-- **风险**：批处理抖动转化为延迟方差 → 缓解：节拍对齐 + 超时降级（上一 chunk 外推）。
+**定义 249（单向弹簧干预与三通道渲染）**：
+$$F_t = \mathrm{clip}\big(K^{tr}_t e_t + B^{tr}_t \dot e_t,\ 0,\ F^{max}\big), \qquad \mathcal R: F_t \mapsto (\beta^{arb}_t,\ \alpha_t,\ \gamma^{phys}_t)$$
+- $\beta^{arb}_t = F_t / F^{max}$：仲裁紧急度（驱动 U58 共治回路，带限流）；
+- $\alpha_t = \mathrm{clip}(\alpha_0 - \kappa \beta^{arb}_t,\ \alpha_{min}, \alpha_0)$：保形/证据门控严格度（$\alpha$ 越小越严）；
+- $\gamma^{phys}_t = \mathrm{clip}(1 - \gamma_{rate} \beta^{arb}_t,\ \gamma_{min}, 1)$：物理动作降额（速度/关节刚度上限缩放）。
 
-### C9 · 语言条件任务家族 MoE（LoRA 路由）（P2）
-- **动机**：32 任务异质（刚体抓放 vs 柔性 vs 插入）；单主干容量冲突。
-- **差异**：不是 32 个 LoRA 独立模型（违单模型精神且路由易错），而是语言条件门控的 4–8 专家 LoRA 组（家族共享）。
-- **可行性**：中。训练稳定性与路由正确性需验证。
-- **资源**：与 C1 同集群。
-- **风险**：路由错误导致灾难性错动作 → 缓解：路由熵正则 + 检索任务先验（与 C2 联动）作路由辅助。
+三通道对 $F$ 单调、有界、$O(1)$；**单向性**：$F_t \ge 0$，干预只在 U59 基线措施集上叠加谨慎度，信任恢复时弹簧自然回落。
 
-### C10 · 指令/物品改写增广 + 未见物品开放词汇探针（P2）
-- **动机**：测试指令措辞与物品可能与训练不同（泛化轴 4）。
-- **差异**：常规不做语言侧增广；本方案指令改写（同义/详细化）+ 用 DINOv3 特征做「物品可交换性」评测探针（离线量化未见物品泛化能力，指导数据补采）。
-- **可行性**：中。图像级换物（inpaint）会破坏接触几何，只用于探针不用于训练。
-- **风险**：合成质量低误导判断 → 仅作诊断信号。
+**定义 250（能量罐与无源性充分条件）**：罐 $\tau_t \ge 0$，$\tau_{t+1} = \mathrm{clip}(\tau_t - \delta W_t,\ 0,\ \tau^{max})$，$\delta W_t$ 汇总导数误差能量与调度跳变势能 $\Delta E_{sched} = \frac{1}{2}(K_t - K_{t-1})^+ e_t^2$。**无源性充分条件**：
+$$B^{tr}_t \ \ge\ \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$$
+违反则抬 $B$ 至下界并冻结 $K$（跳变需罐支付，罐不足钳制 $K_t = K_{t-1}$）；$\tau_t = 0$ 时 $F$ 钳制为 0（回落基线）。
 
-## 四、迭代计划（下一轮）
+**定义 251（抖振指数与仲裁风暴率）**：
+$$\mathcal X_{[t_0,t_1]} = \frac{1}{t_1 - t_0} \sum_t \mathbb 1\big[\mathrm{sign}(F_t - F_{t-1}) \ne \mathrm{sign}(F_{t-1} - F_{t-2})\big] \cdot |F_t - F_{t-1}|$$
+归一化到 $[0, F^{max}]$；仲裁风暴率 $f^{storm} = \#\{\text{仲裁请求}\}/T$，窗口内 $\beta^{arb}$ 穿越 0.5 的频率超过 $f^{max}_{storm}$ 触发限流。
 
-- **深化**：C1/C2/C3 的组合拳细化——蒸馏损失设计、检索注入的注意力结构、门控阈值学习；
-- **修剪标准**：每条按「模拟评测增益（本地 stub 回放）× 工程成本」二维排序，删除增益 <1% 或成本 >2 天的项；
-- **待验证**：榜单公布后（S9）核对瓶颈假设 1–5；确认规则手册（S8）中是否限制模型参数量/预训练权重来源；
-- **下一轮灵感词接口预留**：若为「世界模型 / RL / 仿真」，C6 的失败尾部合成可升级为世界模型滚动微调。
+**定义 252（双层时标分离条件）**：物理阻抗环 $T^{phys} = 1$ms（1kHz），信任阻抗环 $T^{trust} \ge 50$ms（≤20Hz），比值 ≥ 50；干预只改**设定点**（$\alpha, \gamma^{phys}, \beta^{arb}$），不直接输出力矩；$\gamma^{phys}_t \in [\gamma_{min}, 1]$ 保证关节阻尼 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$（物理环无源性保持域）。
 
-## 五、来源（检索日期 2026-12-18）
+**定义 253（落地预算与编译产物）**：TIC 运行时模块：WCET ≤ 2ms（Cortex-A 级）、ROM ≤ 8KB、定点 Q15/Q16、状态 ≤ 64B（$e, \dot e, \tau, K, B, \tau^{filt}$ + 计数器）。CertV16（定义 257）与回退阶梯（定义 258）为其门禁。
 
-- S1 官网首页/挑战赛页：https://unibot.unitree.com/ ，/challenges.html ——32 任务、32000 episodes、169h、5 类泛化场景（challenges 页「泛化场景」见任务描述，页面 JS 渲染部分经 webfetch 获取）
-- S2 排行榜页：https://unibot.unitree.com/leaderboard.html ——「即将发布 Coming Soon」
-- S3 提交模板 README（接口/传输/端口/延迟可信度）：https://github.com/unitreerobotics/unibot_submission （README.md / README.zh.md / policy/web_policy.py）
-- S4 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ——32 数据集，每任务 ~1k episodes
-- S5 任务数据卡示例：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup ——LeRobot v3.0、AV1 480×640×3@30fps、Dex1 夹爪 5.5–0.0、状态/动作 schema
-- S6 π₀：VLA 流匹配模型，arXiv:2410.24164（2024-10-31），https://arxiv.org/abs/2410.24164 ；开源 openpi：https://github.com/Physical-Intelligence/openpi ；LeRobot 集成（2025-02-04）：https://huggingface.co/blog/pi0
-- S7 DINOv3：arXiv:2508.10104（2025-08-13），https://arxiv.org/abs/2508.10104 ；实现：https://github.com/facebookresearch/dinov3
-- S8 比赛规则（中/英，飞书，JS 渲染未能抓取全文）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh 、https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-- S9 「榜首成功率 <30%」：来自任务描述，公开渠道（官网/Bing 检索）未见榜单数据，标记为**待验证前提**
+**定义 254（现场三探针整定协议）**：探针 1（阶跃）：影子回放历史故障注入单位信任缺口，测稳态增益 → 定 $K_0$；探针 2（振荡）：同幅反相扰动对，测衰减率 → 定 $B_0$（须满足定义 250）；探针 3（噪声）：回放高噪声片段，测 $\hat\sigma^2_{\dot e}$ 与 $\mathcal X$ → 定 $\tau^{filt}$ 上界与 $F^{max}$。三探针均在安全包络内、各 ≤ N 周期，输出**已整定区域**（TunedOK 判据）。
+
+**定义 255（U60-TIC-Bench 对比基准）**：场景族 $\mathcal S^{bench} = \{$故障注入（根失效/证据断流）、分布漂移（地面/负载/光照）、对抗（传感器欺骗/指令注入）、复合$\}$；基线 $B_0$ 静态阈值（CertV14 式）、$B_1$ U59-HTrust、$B_2$ U60-TIC；消融 $A_1$–$A_4$（−阻尼、−惯性、−刚度调度、−能量罐）；指标 $\{\mathcal X, f^{storm}, \mathrm{MTTR}, \text{安全违规数}, \text{干预开销}, \mathrm{CertV16}\text{保持率}\}$；场景版本隔离 + held-out 防泄露。
+
+**定义 256（非劣性判据与统计协议）**：主对比 $B_2$ vs $B_1$：安全违规数差的 95% CI 上界 $< \delta$（预注册，默认 $+5\%$）为非劣性门槛；约束下检验 $\mathcal X$（预期 ↓≥50%）与 MTTR（预期 ↓≥30%）显著：Welch t + Mann-Whitney 双报告、Holm 校正、Cohen's d 效应量；每场景 n ≥ 30 seeds；假设/δ/检验/样本量实验前锁定注册文件。
+
+**定义 257（CertV16 信任阻抗证书）**：
+$$\mathrm{CertV16} = \mathrm{CertV15} \wedge \mathrm{PassivityOK} \wedge \mathrm{BudgetOK} \wedge \mathrm{TunedOK}$$
+PassivityOK：定义 250 每周期成立且 $\tau_t > 0$；BudgetOK：目标硬件静态 WCET/ROM 验证通过；TunedOK：$(K_0, B_0, \tau^{filt})$ 位于已整定区域。证书附带 impedance_manifest $= (Z^{tr}_t, \tau_t, \mathcal X_{\text{窗口}}, f^{storm}, \text{整定来源}, \text{WCET 证明})$。
+
+**定义 258（阻抗回退阶梯）**：实时 TIC →（TIC 失效）最后验证快照的**冻结阻抗**（保守上界 $K^{max}, B^{max}$）→（快照缺失）U59-HTrust 二值门控 →（门控失效）U55 安全停机。每次回退写审计日志并计入 $M^{trust}_t$（复用 U59 BRC）。
+
+**算法 U60-TIC（Trust Impedance Controller）**
+
+```python
+# 每个决策周期调用（10–20 Hz），与 1kHz 物理阻抗环时标解耦（定义 252）
+def tic_step(agent, system, dt):
+    # ---- 1. 信任状态估计（复用 U59 缓存，摊销 O(R)）----
+    Tr = aggregate_trust(system)                    # 定义 246
+    e = max(0.0, TR_LO - Tr)                        # 单向信任缺口
+    e_dot = filter_derivative(e, agent.e_dot_prev, agent.tau_f)   # 定义 247
+    # ---- 2. 参数调度（定义 248）：U59 健康度 → (K, B) ----
+    K = clip(K0 * phi_K(system.gamma_min, system.Hcur), K_MIN, K_MAX)
+    B = clip(B0 * phi_B(system.noise_var), B_MIN, B_MAX)
+    # ---- 3. 无源性检查（定义 250）：违反则抬阻尼、冻结刚度 ----
+    B_floor = passivity_floor(K, dt, system.noise_bound)    # Δt·K/2 + ε̇
+    if B < B_floor:
+        B = B_floor
+    if agent.tau < tank_cost_dK(agent.K_prev, K, e):        # 跳变需罐支付
+        K = agent.K_prev
+    # ---- 4. 干预力 + 单向饱和（定义 249）----
+    F = clip(K * e + B * e_dot, 0.0, F_MAX)
+    # ---- 5. 能量罐更新（定义 250）：罐空则回落基线 ----
+    agent.tau = max(0.0, agent.tau - tank_draw(F, e_dot, dt))
+    if agent.tau <= 0.0:
+        F = 0.0
+    # ---- 6. 三通道渲染（定义 249）----
+    beta_arb   = clip(F / F_MAX, 0.0, 1.0)                  # 仲裁紧急度（限流）
+    alpha_conf = clip(ALPHA_0 - KAPPA * beta_arb, ALPHA_MIN, ALPHA_0)
+    gamma_phys = clip(1.0 - GAMMA_RATE * beta_arb, GAMMA_MIN, 1.0)
+    # ---- 7. 事件触发低频检查（修正 U59 每周期 O(R^2) 开销）----
+    if agent.cycles_since_check >= CHECK_EVERY or system.zeta_sem_jump:
+        agent.pending_action = check_dynamic_heterogeneity(system)   # U59 I595
+        agent.cycles_since_check = 0
+    agent.cycles_since_check += 1
+    # ---- 8. CertV16（定义 257）----
+    agent.cert_v16 = evaluate_cert_v16(
+        agent, system,
+        passivity_ok=(agent.tau > 0.0),
+        budget_ok=wcet_ok(),
+        tuned_ok=in_tuned_region(K, B, agent.tau_f))
+    return Intervention(beta_arb, alpha_conf, gamma_phys, F, agent.tau)
+```
+
+**复杂度分析**：信任水平聚合 $O(R)$（U59 缓存摊销，<0.5ms）；滤波导数 $O(1)$（<0.1ms）；参数调度 $O(1)$（<0.1ms）；阻抗步进 + 饱和 $O(1)$（<0.1ms）；无源性检查 + 罐更新 $O(1)$（<0.1ms）；三通道渲染 $O(1)$（<0.1ms）；异构化/供应链深检 $O(R^2)$ 但事件触发（CHECK_EVERY=10，摊销 <1ms）；CertV16 聚合 $O(1)$（<0.1ms）。**常规周期 <2ms**（U59 为 <20ms，约 10× 减负），定点 Q15/Q16 进一步压缩，直接缓解 U59 最大风险「信任停滞」。
+
+**正确性论证**
+
+**引理 41（TIC 无源性）**：在定义 250 条件 $B^{tr}_t \ge \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$ 下，对任意时刻 T：$\sum_{t \le T} F_t \Delta e_t \ge -(\tau_0 + \tau_T)$，即控制器向信任环注入的净能量不超过罐的初始能量。证明思路：弹簧做功 $\sum K e_t \Delta e_t \ge -\frac{1}{2} K e_0^2$（势能有下界），阻尼做功 $\sum B \dot e_t \Delta e_t \ge 0$（耗散），导数估计误差与参数跳变的能量注入全部计入罐扣减，罐空即钳制。∎
+
+**引理 42（滤波导数误差有界）**：定义 247 的一阶滤波在截止 $\omega_c$ 下导数估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$，且误差能量按 $\delta W_t$ 计入罐。∎
+
+**定理 42（抖振抑制）**：在引理 41–42 条件下，噪声主导区 $\mathcal X^{TIC} \le c\, \omega_c B^{tr}_t \sigma_\epsilon$；而纯阈值门控（$B=0$、bang-bang 等价）满足 $\mathcal X^{thresh} \approx f_{cross} \Delta F$（$f_{cross}$ 为噪声穿越阈值频率，$\Delta F$ 为满幅跳变）。当 $B^{tr}_t \ge B^{min}$ 且 $\Delta F \ge 2 B^{min} \bar\epsilon_{\dot e}$ 时 $\mathcal X^{TIC} < \mathcal X^{thresh}$，且 $\mathcal X^{TIC}$ 随 $B$ 单调下降至噪声地板。证明思路：力噪声幅度 vs 满幅跳变的比较；E2 数值验证。∎
+
+**定理 43（双层时标无干扰）**：若 $T^{trust}/T^{phys} \ge 50$ 且 $\gamma^{phys}_t \in [\gamma_{min}, 1]$ 使 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$，则信任层干预对物理层无源性裕度的侵蚀 $< \varepsilon$（级联无源性 / 奇异摄动论证；数值上界由 E5 验证 ≤5%）。∎
+
+**命题 57（恢复时间单调性）**：无源区内 MTTR 关于 $K^{tr}_t$ 单调不增（过阻尼边界前），据此三探针整定先定 $B$（稳定性）后定 $K$（速度）。∎
+
+**命题 58（安全非劣性）**：单向弹簧 + 罐空钳制保证 $F_t \ge 0$：干预只在 U59 基线措施集上叠加谨慎度（$\alpha$ 下移、$\beta^{arb}$ 上升、$\gamma^{phys}$ 降额），永不低于基线，故安全违规数随机占优于（不多于）U59-HTrust；代价是干预开销 ≥ 基线（由 E1 度量）。∎
+
+**风险（摘要，完整登记 R661–R680 见产物区）**：现场阻抗失配（R662）、信任导数噪声放大（R661）、抖振指数 Goodhart（R663）、基线调参不公（R666）、能量罐初值不当（R664）、双层耦合低估（R665）、渲染通道人类过载（R670）、干预力饱和失控（R676）、联邦阻抗不一致（R677）、证书栈复杂度失控（R680）。
+
+**最大风险**：**信任阻抗的 $(M, B, K)$ 在部署现场的噪声与时变下失配——实验室调好的参数在现场退化为「抖振」或「僵直」；同时若对比实验基线调参不公或抖振指数被 Goodhart 化，落地信心将是虚假的。**
+
+**下一轮（U61）预告**：直面对比实验的负结果——U51–U59 机制逐个 leave-one-mechanism-out 后若发现零贡献机制，如何在保持安全论证完整性的前提下**可逆地裁剪信任栈**（栈瘦身）；或转向「对抗环境作为主动施力方」的信任导纳控制。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## C1. UniBot-V1 参赛创新点方案 v1 · 「快慢解耦的检索增强模仿学习栈」
+## 60. 信任阻抗控制 · Trust Impedance Control (TIC) · UniBiped-U · CertV16 信任阻抗证书 · TrustStateImpedance 信任状态阻抗 · UnilateralSpring 单向弹簧渲染 · EnergyTankPassivity 能量罐无源化 · LandingKit 落地套件 · HealthScheduledImpedance 健康度调度 · ChatteringIndex 抖振指数 · TICBench 对比实验基准 · FieldTuning 现场三探针整定
 
-> 产物区 · 第 1 轮（2026-12-18）· 覆盖上一研究线（HTRS/U59）· 所有外部事实来源与检索日期见想法区第五节（S1–S9）
+**动机**：U58–U59 把信任栈做成「可度量、可验证、可持续」（VLM 语义接地 → 人机共治 → 分层信任根 + 供应链 + BRC），但留下两个落地断层：(1) **控制论断层**——所有门控均为「阈值 + 二值动作」，在噪声与延迟下必然抖振（仲裁风暴、措施振荡、人类过载）；(2) **科学断层**——59 轮累积机制从未做过对照实验，复杂度无凭据。U60 借「阻抗控制」把信任栈改造为**信任空间上的变阻抗控制器**，借「应用落地」把它压进真实机器人预算（<2ms、定点、可整定、可回退），借「对比实验」建立首个信任栈对照基准 U60-TIC-Bench。
 
-### 0. 方案总览（五层栈）
+**根本创新**：
+1. **信任阻抗三元组** $(M^{tr}, B^{tr}, K^{tr})$：干预力 = $K\cdot$信任缺口 + $B\cdot$滤波缺口导数，惯性以滤波时间常数实现；
+2. **单向弹簧**：$F \ge 0$，干预只在 U59 基线上叠加谨慎度，安全非劣性几乎免费（命题 58）；
+3. **能量罐无源化**：变参数调度与导数噪声的能量注入全部计入罐 $\tau_t$，罐空即回落基线——变阻抗控制的老问题用最便宜的手段封死；
+4. **落地套件 + CertV16**：WCET/ROM/定点预算、三探针现场整定、回退阶梯——证书从「静态快照」变成「可整定性证明」；
+5. **U60-TIC-Bench**：首个信任栈对照基准（头对头 + 消融 + 非劣性协议），兼做 U51–U59 栈瘦身的证据来源（E7）。
 
-```
-┌─ 服务层 L5：N 端口并发网关 + 连续批处理 + 延迟稳定化        (C8, P1)
-├─ 执行层 L4：短 chunk 伪闭环 + 扰动触发重规划门控             (C3, P0)
-├─ 策略层 L3：流匹配扩散头（一致性蒸馏 1–2 步）+ 检索条件注入  (C3+C2, P0)
-├─ 表征层 L2：冻结 DINOv3 + 非对称观测（本体历史/多相机融合）  (C1+C5, P0)
-└─ 数据层   L1：编码域对齐 JPEG(q95) 增广 + 难度重加权 + 指令增广 (C7+C6+C10)
-```
+**核心转向**：U59 把信任根异构化从「资源消耗」转化为「可度量的分层」；U60 把整个信任栈从「一叠阈值证书」转化为「一台可整定、无源、可对比验证的连续控制器」，并为 59 轮机制补上科学凭据。最大风险从 U59 的「资源受限下信任停滞」推进为「**现场阻抗失配与基准 Goodhart 化导致的虚假落地信心**」。
 
-单模型 = 一个 policy 类（满足赛制 A1），内部可含检索库、门控与可选 VLM 慢脑（C4）。
+**符号继承**：U59 定义 223–234（$\Gamma$、$\Gamma_{min}$、$\xi_{supply}$、$M^{trust}_t$、$L^{root}$、$\eta$、$\Delta_\eta^{min}$、$\mathcal H^{cur}$、$\zeta_{sem}$、$\mathcal T_{adapt}$、$w^{trust}_i$、$B_{root}$、BRC、$S_{chain}$、CertV15）；U58 定义 211–229（$\hat p^{vlm}_m$、$\mathcal H^{sem}_t$、$C^{cross}_t$、CertV14、共治仲裁）；U57 定义 199–210；U56 定义 187–198；U55 定义 171–186（安全停机）。新增：信任水平 $\mathrm{Tr}(t)$、参考域 $[\mathrm{Tr}^{lo},\mathrm{Tr}^{hi}]$、信任缺口 $e_t$、滤波导数 $\dot e_t$ 与 $\tau^{filt}$、信任阻抗 $Z^{tr}_t=(M^{tr}_t,B^{tr}_t,K^{tr}_t)$、干预力 $F_t$、渲染通道 $(\beta^{arb}_t,\alpha_t,\gamma^{phys}_t)$、能量罐 $\tau_t$、抖振指数 $\mathcal X$、仲裁风暴率 $f^{storm}$、时标分离比 $T^{trust}/T^{phys}$、落地预算、三探针协议、非劣性界 $\delta$、CertV16。
 
----
+### 形式化定义（U60 定义 246–258；U59 已用 223–234，235–245 预留未用，跳过以免歧义）
 
-### 1. 核心架构（C1：编码器-策略解耦）
+**定义 246（信任状态、信任水平与参考域）**：信任状态 $s_t = (\mathrm{CertV15}_t,\ \Gamma^{min}_t,\ \bar{\mathcal H}^{cur}_t)$，其中 $\Gamma^{min}_t = \min_{i \in \mathcal R_{crit}} \Gamma_i(t)$（关键根，$L^{root}=0$，最小供应链完整性），$\bar{\mathcal H}^{cur}_t = \mathcal H^{cur}_t / \Delta_\eta^{min}$。信任水平：
+$$\mathrm{Tr}(t) = w_1 \mathrm{CertV15}_t + w_2 \Gamma^{min}_t + w_3 \min(\bar{\mathcal H}^{cur}_t, 1) \in [0,1]$$
+权重继承 U59 自适应链 $\mathcal T_{adapt}$ 归一化。参考域 $[\mathrm{Tr}^{lo}, \mathrm{Tr}^{hi}]$（默认 $[0.7, 0.9]$），**单向信任缺口** $e_t = \max(0,\ \mathrm{Tr}^{lo} - \mathrm{Tr}(t))$。
 
-**观测编码**（metadata 实际取值示例）：
+**定义 247（滤波导数与信任惯性）**：$\dot e_t = (1-\lambda_t) \dot e_{t-1} + \lambda_t \frac{e_t - e_{t-1}}{\Delta t}$，滤波时间常数 $\tau^{filt}_t = M^{tr}_t / B^{tr}_t$（惯性的实现形式：$\tau^{filt}$ 越大惯性越大），截止 $\omega_c = 1/\tau^{filt}$，估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$。
+
+**定义 248（信任阻抗三元组与健康度调度律）**：$Z^{tr}_t = (M^{tr}_t, B^{tr}_t, K^{tr}_t)$：
+$$K^{tr}_t = \mathrm{clip}\big(K_0\, \phi_K(\Gamma^{min}_t, \mathcal H^{cur}_t),\ K_{min}, K_{max}\big), \qquad B^{tr}_t = \mathrm{clip}\big(B_0\, \phi_B(\hat\sigma^2_{\dot e}),\ B_{min}, B_{max}\big)$$
+$\phi_K$ 单调不增于健康度（健康↓ → 刚度↑）、$\phi_B$ 单调不减于导数噪声方差（噪声↑ → 阻尼↑）；$(K_0, B_0, \tau^{filt})$ 由定义 254 三探针整定。
+
+**定义 249（单向弹簧干预与三通道渲染）**：
+$$F_t = \mathrm{clip}\big(K^{tr}_t e_t + B^{tr}_t \dot e_t,\ 0,\ F^{max}\big), \qquad \mathcal R: F_t \mapsto (\beta^{arb}_t,\ \alpha_t,\ \gamma^{phys}_t)$$
+- $\beta^{arb}_t = F_t / F^{max}$：仲裁紧急度（驱动 U58 共治回路，带限流）；
+- $\alpha_t = \mathrm{clip}(\alpha_0 - \kappa \beta^{arb}_t,\ \alpha_{min}, \alpha_0)$：保形/证据门控严格度（$\alpha$ 越小越严）；
+- $\gamma^{phys}_t = \mathrm{clip}(1 - \gamma_{rate} \beta^{arb}_t,\ \gamma_{min}, 1)$：物理动作降额（速度/关节刚度上限缩放）。
+
+三通道对 $F$ 单调、有界、$O(1)$；**单向性**：$F_t \ge 0$，干预只在 U59 基线措施集上叠加谨慎度，信任恢复时 $e_t \to 0$ 弹簧自然回落（无需负力）。
+
+**定义 250（能量罐与无源性充分条件）**：罐 $\tau_t \ge 0$，$\tau_{t+1} = \mathrm{clip}(\tau_t - \delta W_t,\ 0,\ \tau^{max})$，$\delta W_t$ 汇总导数误差能量与调度跳变势能 $\Delta E_{sched} = \frac{1}{2}(K_t - K_{t-1})^+ e_t^2$。**无源性充分条件**：
+$$B^{tr}_t \ \ge\ \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$$
+违反则抬 $B$ 至下界并冻结 $K$（跳变需罐支付，罐不足钳制 $K_t = K_{t-1}$）；$\tau_t = 0$ 时 $F$ 钳制为 0（回落基线）。
+
+**定义 251（抖振指数与仲裁风暴率）**：
+$$\mathcal X_{[t_0,t_1]} = \frac{1}{t_1 - t_0} \sum_t \mathbb 1\big[\mathrm{sign}(F_t - F_{t-1}) \ne \mathrm{sign}(F_{t-1} - F_{t-2})\big] \cdot |F_t - F_{t-1}|$$
+归一化到 $[0, F^{max}]$；仲裁风暴率 $f^{storm} = \#\{\text{仲裁请求}\}/T$，窗口内 $\beta^{arb}$ 穿越 0.5 的频率超过 $f^{max}_{storm}$ 触发限流。
+
+**定义 252（双层时标分离条件）**：物理阻抗环 $T^{phys} = 1$ms（1kHz），信任阻抗环 $T^{trust} \ge 50$ms（≤20Hz），比值 ≥ 50；干预只改**设定点**（$\alpha, \gamma^{phys}, \beta^{arb}$），不直接输出力矩；$\gamma^{phys}_t \in [\gamma_{min}, 1]$ 保证关节阻尼 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$（物理环无源性保持域）。
+
+**定义 253（落地预算与编译产物）**：TIC 运行时模块：WCET ≤ 2ms（Cortex-A 级）、ROM ≤ 8KB、定点 Q15/Q16、状态 ≤ 64B（$e, \dot e, \tau, K, B, \tau^{filt}$ + 计数器）。CertV16（定义 257）与回退阶梯（定义 258）为其门禁。
+
+**定义 254（现场三探针整定协议）**：探针 1（阶跃）：影子回放历史故障注入单位信任缺口，测稳态增益 → 定 $K_0$；探针 2（振荡）：同幅反相扰动对，测衰减率 → 定 $B_0$（须满足定义 250）；探针 3（噪声）：回放高噪声片段，测 $\hat\sigma^2_{\dot e}$ 与 $\mathcal X$ → 定 $\tau^{filt}$ 上界与 $F^{max}$。三探针均在安全包络内、各 ≤ N 周期，输出**已整定区域**（TunedOK 判据）。
+
+**定义 255（U60-TIC-Bench 对比基准）**：场景族 $\mathcal S^{bench} = \{$故障注入（根失效/证据断流）、分布漂移（地面/负载/光照）、对抗（传感器欺骗/指令注入）、复合$\}$；基线 $B_0$ 静态阈值（CertV14 式二值门控）、$B_1$ U59-HTrust（分层 + 自适应权重 + 二值动作）、$B_2$ U60-TIC；消融 $A_1$–$A_4$（−阻尼、−惯性、−刚度调度、−能量罐）；指标 $\{\mathcal X, f^{storm}, \mathrm{MTTR}, \text{安全违规数}, \text{干预开销}, \mathrm{CertV16}\text{保持率}\}$；场景版本隔离 + held-out 防泄露。
+
+**定义 256（非劣性判据与统计协议）**：主对比 $B_2$ vs $B_1$：安全违规数差的 95% CI 上界 $< \delta$（预注册，默认 $+5\%$）为非劣性门槛；约束下检验 $\mathcal X$（预期 ↓≥50%）与 MTTR（预期 ↓≥30%）显著：Welch t + Mann-Whitney 双报告、Holm 校正、Cohen's d 效应量；每场景 n ≥ 30 seeds；假设/δ/检验/样本量实验前锁定注册文件（注册哈希上链，复用 U59 BRC）。
+
+**定义 257（CertV16 信任阻抗证书）**：
+$$\mathrm{CertV16} = \mathrm{CertV15} \wedge \mathrm{PassivityOK} \wedge \mathrm{BudgetOK} \wedge \mathrm{TunedOK}$$
+- PassivityOK：定义 250 条件每周期成立且 $\tau_t > 0$；
+- BudgetOK：目标硬件静态 WCET ≤ 2ms、ROM ≤ 8KB 验证通过；
+- TunedOK：$(K_0, B_0, \tau^{filt})$ 位于定义 254 已整定区域内。
+
+证书附带 impedance_manifest $= (Z^{tr}_t, \tau_t, \mathcal X_{\text{窗口}}, f^{storm}, \text{整定来源}, \text{WCET 证明})$。
+
+**定义 258（阻抗回退阶梯）**：实时 TIC →（TIC 失效）最后验证快照的**冻结阻抗**（保守上界 $K^{max}, B^{max}$）→（快照缺失）U59-HTrust 二值门控 →（门控失效）U55 安全停机。每次回退写审计日志并计入 $M^{trust}_t$（复用 U59 BRC）；冻结快照带时间戳与有效性校验（R672）。
+
+### 算法 U60-TIC（Trust Impedance Controller）
+
 ```python
-metadata = {
-  "control_space": "ee",   # 待 A/B：joint 保留演示臂型（利于插入），ee 平滑（利于抓放）→ §5 E1
-  "obs_delta_indices": {
-    "observation.language":                   [0],
-    "observation.images.cam_left_high":       [0],   # 降采样 240×320（image_resize），全局场景
-    "observation.images.cam_right_high":      [0],
-    "observation.images.cam_left_wrist":      [0],   # 保持 480×640，操作细节
-    "observation.images.cam_right_wrist":     [0],
-    "observation.state.left_ee_pose_gripper_base":  [-7,-5,-3,-1,0],  # C5：免费时序
-    "observation.state.right_ee_pose_gripper_base": [-7,-5,-3,-1,0],
-    "observation.state.left_gripper":  [-7,-5,-3,-1,0],
-    "observation.state.right_gripper": [-7,-5,-3,-1,0],
-    "observation.state.lower_body":    [0],
-  },
-  "image_resize": {"observation.images.cam_left_high": [240,320],
-                   "observation.images.cam_right_high": [240,320]},
-  "action_chunk_size": 5,   # 由 §3 延迟推导确定
-  "token": TOKEN,
-}
+# 每个决策周期调用（10–20 Hz），与 1kHz 物理阻抗环时标解耦（定义 252）
+def tic_step(agent, system, dt):
+    # ---- 1. 信任状态估计（复用 U59 缓存，摊销 O(R)）----
+    Tr = aggregate_trust(system)                    # 定义 246
+    e = max(0.0, TR_LO - Tr)                        # 单向信任缺口
+    e_dot = filter_derivative(e, agent.e_dot_prev, agent.tau_f)   # 定义 247
+    # ---- 2. 参数调度（定义 248）：U59 健康度 → (K, B) ----
+    K = clip(K0 * phi_K(system.gamma_min, system.Hcur), K_MIN, K_MAX)
+    B = clip(B0 * phi_B(system.noise_var), B_MIN, B_MAX)
+    # ---- 3. 无源性检查（定义 250）：违反则抬阻尼、冻结刚度 ----
+    B_floor = passivity_floor(K, dt, system.noise_bound)    # Δt·K/2 + ε̇
+    if B < B_floor:
+        B = B_floor
+    if agent.tau < tank_cost_dK(agent.K_prev, K, e):        # 跳变需罐支付
+        K = agent.K_prev
+    # ---- 4. 干预力 + 单向饱和（定义 249）----
+    F = clip(K * e + B * e_dot, 0.0, F_MAX)
+    # ---- 5. 能量罐更新（定义 250）：罐空则回落基线 ----
+    agent.tau = max(0.0, agent.tau - tank_draw(F, e_dot, dt))
+    if agent.tau <= 0.0:
+        F = 0.0
+    # ---- 6. 三通道渲染（定义 249）----
+    beta_arb   = clip(F / F_MAX, 0.0, 1.0)                  # 仲裁紧急度（限流）
+    alpha_conf = clip(ALPHA_0 - KAPPA * beta_arb, ALPHA_MIN, ALPHA_0)
+    gamma_phys = clip(1.0 - GAMMA_RATE * beta_arb, GAMMA_MIN, 1.0)
+    # ---- 7. 事件触发低频检查（修正 U59 每周期 O(R^2) 开销）----
+    if agent.cycles_since_check >= CHECK_EVERY or system.zeta_sem_jump:
+        agent.pending_action = check_dynamic_heterogeneity(system)   # U59 I595
+        agent.cycles_since_check = 0
+    agent.cycles_since_check += 1
+    # ---- 8. CertV16（定义 257）----
+    agent.cert_v16 = evaluate_cert_v16(
+        agent, system,
+        passivity_ok=(agent.tau > 0.0),
+        budget_ok=wcet_ok(),
+        tuned_ok=in_tuned_region(K, B, agent.tau_f))
+    return Intervention(beta_arb, alpha_conf, gamma_phys, F, agent.tau)
+
+# 物理事件联动安全阀（定义 252 之外的保护，缓解 R665）
+def on_physical_impact(agent, impact_magnitude):
+    if impact_magnitude > IMPACT_ALERT:
+        agent.K_override = K_MAX      # 物理碰撞期间信任刚度强制上浮
+        agent.request_arbitration(reason="physical_impact_during_low_stiffness")
 ```
 
-**网络结构**：
-```python
-class UniBotPolicy:                                  # 单模型，内部模块化
-    def __init__(self):
-        self.encoder = frozen_dinov3("dinov3_vits16")      # L2，冻结；LoRA 于最后 2 块（可选）
-        self.retrieve = FaissMemoryBank(k=8)               # C2
-        self.head    = FlowHead(d_model=512, layers=12,    # L3：~150M 流匹配头
-                                cond=feat_dim + retrieved_dim + lang_dim)
-        self.distill = TwoStepSchedule(t=[1.0, 0.5, 0.0])  # C3：2 步生成
-        self.gate    = PerturbationGate(eps_pos=0.02, eps_vel=0.05,
-                                        cooldown_ms=150)   # C3 门控
-        self.vlm     = None                                # C4 可选：事件驱动 Qwen2.5-VL-3B
+### 复杂度分析
 
-    def reset(self): per_episode_state_clear()
+| 阶段 | 复杂度 | 延迟 | 备注 |
+|---|---|---|---|
+| 信任水平聚合 | $O(R)$（U59 缓存摊销） | <0.5ms | CertV15/Γmin/Hcur 已缓存 |
+| 滤波导数 | $O(1)$ | <0.1ms | 一阶 IIR |
+| 参数调度 | $O(1)$ | <0.1ms | min/Γ 已缓存 |
+| 阻抗步进 + 饱和 | $O(1)$ | <0.1ms | 两次乘加 |
+| 无源性检查 + 罐更新 | $O(1)$ | <0.1ms | |
+| 三通道渲染 | $O(1)$ | <0.1ms | |
+| 异构化/供应链深检 | $O(R^2)$ 事件触发 | 摊销 <1ms | CHECK_EVERY=10 |
+| CertV16 聚合 | $O(1)$ | <0.1ms | |
 
-    def get_action(self, obs):
-        f = self.encoder.encode4cams(obs)                  # 4 路 patch 池化特征
-        r = self.retrieve.query(f, obs["observation.language"])   # top-k 片段先验
-        a = self.head.generate(f, obs.state_hist, obs.lang, r, steps=2)
-        return chunk(a)                                    # (T_a, dim) 动作
-```
+**常规周期 <2ms**（U59 为 <20ms，约 10× 减负），定点 Q15/Q16 进一步压缩；ROM ≤ 8KB、状态 ≤ 64B；直接缓解 U59 最大风险「信任停滞」。
 
----
+### 正确性论证
 
-### 2. 检索增强模仿（C2）——机制与训练目标
+**引理 41（TIC 无源性）**：在定义 250 条件 $B^{tr}_t \ge \frac{\Delta t}{2} K^{tr}_t + \bar\epsilon_{\dot e}$ 下，对任意时刻 T：$\sum_{t \le T} F_t \Delta e_t \ge -(\tau_0 + \tau_T)$，即控制器向信任环注入的净能量不超过罐的初始能量。证明思路：弹簧做功 $\sum K e_t \Delta e_t \ge -\frac{1}{2} K e_0^2$（势能有下界），阻尼做功 $\sum B \dot e_t \Delta e_t \ge 0$（耗散），导数估计误差与参数跳变的能量注入全部计入罐扣减，罐空即钳制。∎
 
-**记忆库**：对全部 32k 演示帧离线计算
-$$k_i = [\,P_{\text{high}}(\phi(I_i^{\text{high,L/R}})),\; W(\phi(I_i^{\text{wrist,L/R}})),\; e_{\text{lang}}(\ell_{t(i)})\,] \in \mathbb{R}^{d}$$
-（$P$=任务目标区池化，$W$=腕相机 patch 池化；排除干扰物区域以抗 C2 风险）。值侧存 $v_i = (\text{task\_embed}_{t(i)},\ \bar a_{i:i+H},\ \text{phase}_i)$。
+**引理 42（滤波导数误差有界）**：定义 247 的一阶滤波在截止 $\omega_c$ 下导数估计误差 $|\dot e_t - \dot e^*_t| \le \bar\epsilon_{\dot e} = O(\omega_c \sigma_e)$，且误差能量按 $\delta W_t$ 计入罐。∎
 
-**推理**：FAISS IVF top-k（k=8，<5ms）→ 检索片段的后续动作统计量 $\bar a$ 与任务嵌入经 cross-attention 注入：
-$$c_t = \mathrm{MHA}(q=\text{policy token},\ K=V=[v_{(1)},\dots,v_{(k)}])$$
+**定理 42（抖振抑制）**：在引理 41–42 条件下，噪声主导区 $\mathcal X^{TIC} \le c\, \omega_c B^{tr}_t \sigma_\epsilon$；而纯阈值门控（$B=0$、bang-bang 等价）满足 $\mathcal X^{thresh} \approx f_{cross} \Delta F$（$f_{cross}$ 为噪声穿越阈值频率，$\Delta F$ 为满幅跳变）。当 $B^{tr}_t \ge B^{min}$ 且 $\Delta F \ge 2 B^{min} \bar\epsilon_{\dot e}$ 时 $\mathcal X^{TIC} < \mathcal X^{thresh}$，且 $\mathcal X^{TIC}$ 随 $B$ 单调下降至噪声地板。证明思路：力噪声幅度 vs 满幅跳变的比较；E2 数值验证。∎
 
-**训练**：检索头用任务监督对比损失
-$$\mathcal L_{\text{ret}} = -\log \frac{\exp(\langle q_i, k_i^+\rangle/\tau)}{\sum_j \exp(\langle q_i, k_j\rangle/\tau)}$$
-正例为同任务同 phase 帧，负例跨任务。扩散头总损失 $\mathcal L = \mathcal L_{\text{flow}} + \lambda_1 \mathcal L_{\text{ret}} + \lambda_2 \|\Delta \theta_{\text{enc}}\|^2$（编码器近冻结正则）。
+**定理 43（双层时标无干扰）**：若 $T^{trust}/T^{phys} \ge 50$ 且 $\gamma^{phys}_t \in [\gamma_{min}, 1]$ 使 $B^{phys}(\gamma^{phys}_t) \ge B^{phys}_{min}$，则信任层干预对物理层无源性裕度的侵蚀 $< \varepsilon$（级联无源性 / 奇异摄动论证；数值上界由 E5 验证 ≤5%）。∎
 
-**门控融合**：检索得分 softmax 熵 $H_r$ 过高（场景与训练分布不符，如人为干扰重排后）时，融合权重 $w=\exp(-H_r/H_0)$ 退化为无条件模式，防过时先验。
+**命题 57（恢复时间单调性）**：无源区内 MTTR 关于 $K^{tr}_t$ 单调不增（过阻尼边界前），据此三探针整定先定 $B$（稳定性）后定 $K$（速度）。∎
 
----
+**命题 58（安全非劣性）**：单向弹簧 + 罐空钳制保证 $F_t \ge 0$：干预只在 U59 基线措施集上叠加谨慎度（$\alpha$ 下移、$\beta^{arb}$ 上升、$\gamma^{phys}$ 降额），永不低于基线，故安全违规数随机占优于（不多于）U59-HTrust；代价是干预开销 ≥ 基线（由 E1 度量）。∎
 
-### 3. 一致性蒸馏 + 延迟-重规划权衡推导（C3）
+### 实验设计（U60-TIC-Bench · 对比实验为主菜）
 
-**延迟模型**。设单次 `get_action` 端到端延迟 $L = L_{\text{net}} + L_{\text{codec}} + L_{\text{enc}} + L_{\text{head}} + L_{\text{post}}$，控制节拍 $f_c=30\text{Hz}$（数据 30fps，A8），chunk 长 $T_a$。
+**统计协议（先行声明，实验前锁定）**：每场景 n ≥ 30 seeds；主检验 Welch t，辅 Mann-Whitney，Holm 校正族错误率；报告 Cohen's d；非劣性界 $\delta = +5\%$（安全违规数差的 95% CI 上界）；预注册文件 exp/u60_tic_bench_prereg.md（假设、指标、δ、样本量、分析计划），注册哈希上链（复用 U59 BRC）；held-out 场景版本 V* 仅在主结果通过后解锁一次。
 
-(a) **摊销推理约束**（避免机器人「走走停停」）：chunk 执行时间须 ≥ 推理时间（流水线可重叠）：
-$$\frac{T_a}{f_c} \ge \rho^{-1} L \;\Rightarrow\; T_a \ge \lceil \rho^{-1} L f_c \rceil,\quad \rho\in(0,1]\ \text{为允许占用率}$$
-取 $\rho=0.5$（留一半节拍给抖动）：蒸馏后 $L\approx 80\text{ms}$ ⇒ $T_a \ge 1.2$；未蒸馏 teacher $L\approx 600\text{ms}$ ⇒ $T_a \ge 9$。
+1. **E1 头对头**：$B_0$ 静态阈值 vs $B_1$ U59-HTrust vs $B_2$ U60-TIC，4 场景族。假设：(i) 安全非劣（δ 判据）；(ii) $\mathcal X$ 较 $B_1$ ↓≥50%；(iii) MTTR ↓≥30%；(iv) $f^{storm}$ ↓≥40%。基线预算对等（$B_0/B_1$ 允许同额度调参）+ 第三方复跑（防 R666）。
+2. **E2 消融（可证伪性检验）**：$A_1$ −阻尼（$B \equiv 0$ 纯弹簧）、$A_2$ −惯性（$\tau^{filt} \to 0$ 直连差分）、$A_3$ −刚度调度（$K$ 常数）、$A_4$ −能量罐。假设：$A_1$ 的 $\mathcal X$ ↑≥3×；$A_2$ 信任状态方差 ↑≥2×；$A_3$ MTTR ↑≥2× 或干预开销 ↑≥30%；$A_4$ 出现 $\tau < 0$ 能量发散（闭环失稳）案例 ≥1——$A_4$ 是「无源性必要」的证伪实验。
+3. **E3 参数敏感性与整定效率**：$(K_0, B_0, \tau^{filt})$ 网格 21×21×7 = 3087 点 vs 三探针整定。假设：三探针达网格最优 ≥90% 性能、用时 ≤5%（应用落地的现场可操作性证据）。
+4. **E4 无源性数值验证**：测 $\sum F \Delta e$ 与 $\tau$ 演化。假设：$B_2$ 全程 $\tau \ge 0$；$B_0/B_1$ 存在净能量注入事件（对照）；罐初值 $\tau_0$ 由此校准（缓解 R664）。
+5. **E5 双层干扰**：物理碰撞冲击（50–200N，1kHz 环内）期间测信任干预不放大物理失稳。假设：物理稳定裕度下降 ≤5%、无双环振荡耦合（定理 43 的数值验证）。
+6. **E6 现场落地（应用落地）**：UniBiped-U 30 天，与 U59 栈对照运行 + 三探针现场日志。假设：WCET ≤2ms 达标率 100%；现场整定后 $\mathcal X$ 与仿真偏差 ≤20%；CertV16 保持率 ≥ U59 CertV15 保持率 − 2%。
+7. **E7 栈瘦身（对比实验的第二用途）**：对 U51–U59 机制 leave-one-mechanism-out（每机制 ~30 runs），产出零贡献机制清单（供 U61 可逆裁剪）。假设：存在 ≥3 个机制在全部指标上无显著贡献。
 
-(b) **扰动反应上界**：扰动在 chunk 内均匀发生时平均反应延迟
-$$\bar\tau_{\text{react}} = \frac{T_a}{2f_c} + L \quad\text{（最坏 } \tau^{\max}=T_a/f_c + L\text{)}$$
-teacher（$T_a{=}16$，$L{=}600$ms）：$\bar\tau \approx 567\text{ms}$，最坏 1.13s；蒸馏+门控（$T_a{=}5$，$L{=}80$ms）：$\bar\tau \approx 163\text{ms}$，最坏 247ms，且门控可在扰动事件（本体偏差越界）时立刻废弃剩余 chunk，期望反应再降至 $\approx L + \mathcal O(\text{检测延迟})$。
+### 风险登记 R661–R680（继承 U59 R641–R654，新增 R661–R680）
 
-(c) **结论**：$T_a^\* = 4\text{–}6$（ee 空间 21 维 × 5 步 = 105 维/次，msgpack 负载 <1KB，网络可忽略）。门控滞回 + 冷却期（150ms）防止频繁重推理造成延迟方差（A7 可信度风险）。
+| 风险 | 影响 | 概率 | 缓解 |
+|---|---|---|---|
+| R661 **信任导数噪声放大** | 微分项放大噪声→干预抖动 | 高 | 滤波导数 + 噪声自适应阻尼 $\phi_B$ + 无源性下界 |
+| R662 **现场阻抗失配（sim-to-real）** | 实验室参数现场失效 | 高 | 三探针现场整定 + 保守默认 + 冻结阻抗回退 |
+| R663 **抖振指数被 Goodhart** | 刷低 $\mathcal X$ 而不干预 | 中 | 安全非劣性硬约束配对 + $\mathcal X$ 仅作过程指标 |
+| R664 能量罐初值不当 | 过早钳制→回基线过频 | 中 | 启动协议（$\tau_0$ 由 E4 校准）+ 罐水位监控 |
+| R665 双层耦合低估 | 物理碰撞恰逢低刚度 | 中 | 联动安全阀：物理事件强制信任刚度上浮 |
+| R666 **基线调参不公（strawman）** | 对比结论虚假 | 中 | 基线同预算调参 + 第三方复跑 + 预注册 |
+| R667 p-hacking 绕过预注册 | 假设事后修改 | 中 | 注册文件哈希上链（复用 U59 BRC）+ 分析计划锁定 |
+| R668 基准场景泄露进训练/调参 | 指标虚高 | 中 | 场景版本隔离 + held-out V* + 泄露审计 |
+| R669 定点化数值误差 | 阻抗步进漂移 | 低 | Q15/Q16 范围分析 + 回归测试 + 金标比对 |
+| R670 渲染通道人类过载 | $\beta^{arb}$ 风暴→仲裁疲劳 | 中 | 限流 $f^{storm}_{max}$ + 分级升级 |
+| R671 现场 CPU 波动超预算 | WCET 违约 | 中 | 静态 WCET 证明 + 降频模式（半周期步进） |
+| R672 冻结阻抗快照陈旧 | 回退后参数不适配 | 中 | 快照带保守上界 + 时间戳 + 有效性校验 |
+| R673 Tr(t) 聚合权重主观 | 信任水平偏置 | 中 | 权重敏感性分析 + manifest 记录权重来源 |
+| R674 长时漂移使调度饱和 | $K$ 顶格失效 | 低 | 周期性再整定 + 调度饱和告警 |
+| R675 非劣性界 δ 过宽 | 非劣结论空洞 | 低 | δ 预注册 + 灵敏度分析（δ = +2/5/10%） |
+| R676 干预力饱和失控 | $F$ 顶格仍不足 | 中 | 饱和检测 → 升级 U59 仲裁 → 回退阶梯 |
+| R677 联邦阻抗参数不一致 | 多机行为分歧 | 中 | 参数快照经 BRC 同步 + 一致性检查 |
+| R678 阻尼自适应正反馈 | 噪声↑→B↑→滞后→更噪声 | 低 | 调度有界 + $\phi_B$ 单调有界判据 |
+| R679 对比实验算力/时间预算不足 | E3/E7 缩水 | 中 | 分层优先级（E1/E2 必做，E3/E7 可降采样） |
+| R680 **证书栈总复杂度失控** | U51–U60 累积不可维护 | 高 | E7 栈瘦身为 U61 首要议程 |
 
-**蒸馏目标**。teacher：流匹配 $v_\theta$，20 步欧拉积分得伪标签 $x_0^{\text{tea}}$；student $F_\psi$ 直接映射：
-$$\mathcal L_{\text{cd}} = \mathbb E_{t\in\{0.5,1.0\},\,x_t}\big\| F_\psi(x_t, t) - \mathrm{sg}\,x_0^{\text{tea}}(x_t, t)\big\|^2$$
-推理调度 $t: 1.0 \to 0.5 \to 0.0$（2 步）。对插入类任务（PlugCharger/ZipUp 等，A8）按任务桶加权 $\lambda_{\text{task}}$ 防蒸馏精度损失。
+**最大风险**：**信任阻抗的 $(M, B, K)$ 在部署现场的噪声与时变下失配——实验室调好的参数在现场退化为「抖振」或「僵直」；同时若对比实验基线调参不公或抖振指数被 Goodhart 化，落地信心将是虚假的。**
 
----
+### 思考总结
 
-### 4. 数据层（C7+C6+C10）
+U60 通过三步把信任栈推向落地形态：
+1. **连续化**：阈值门控 → 单向弹簧 + 阻尼 + 惯性的信任阻抗，抖振由定理 42 定界、消融 E2 可证伪；
+2. **无源化与预算化**：能量罐封死变参数调度的能量注入；WCET/ROM/定点预算 + 回退阶梯 + CertV16 使证书从「静态快照」变成「可整定性证明」；
+3. **科学化**：U60-TIC-Bench 头对头 + 消融 + 非劣性协议，同时作为 U51–U59 栈瘦身的证据来源（E7）。
 
-1. **C7 编码域对齐**：dataloader 中对每帧先 `JPEG(q95, 4:4:4)` 编解码再进编码器，对齐线上链路（A5 vs A8）。成本≈0，先做（消融 E2 单独验证）。
-2. **C6 难度重加权**：任务桶权重 $w_{\text{task}} \propto (1 - \bar s_{\text{task}})$（模拟评测成功率的递增权重，自举）；轨迹级增广：初始状态 ±2cm/±5°、抓取点 ±1cm、时移 ±3 帧。
-3. **C10 指令增广**：模板改写 ×3（"move the block to the target position" ↔ "put the block at the target"）；DINOv3 物品交换探针仅作诊断。
+对 U59 的直接回报：异构化/供应链深检改事件触发后，常规周期开销 <2ms（约 10× 减负），「信任停滞」风险被结构性缓解。
 
----
-
-### 5. 实验设计
-
-**评测基础设施**（无真机）：官方 `example_env.py` 本地 stub（S3）+ 演示回放 teacher-forcing 滑窗（模型在演示初始状态接管，测动作与真值偏差 MAD）+ 视觉探针（任务分类 acc、DINOv3 线性探针物体定位）。代理指标 → 排行榜的相关性在榜单公布（S9）后校准。
-
-| # | 实验 | 变量 | 指标 | 假设 |
-|---|---|---|---|---|
-| E1 | 控制空间 A/B | joint vs ee（同架构） | 全任务 MAD、模拟成功率 | ee 优任务 ≥20 个，joint 优插入类 ≤4 个 → 单选 ee |
-| E2 | 编码域对齐 | ± C7 增广 | MAD、背景扰动鲁棒性 | C7 使扰动下 MAD ↓ ≥5% |
-| E3 | 编码器消融 | ResNet-10 / DINOv2-B / DINOv3-S/B / SigLIP | 未见物品/背景轴模拟分 | DINOv3-B 冻结 ≥ fine-tune ResNet-10 +8% |
-| E4 | 蒸馏 | teacher 20 步 vs student 2 步 | 成功率差、L、延迟方差 | 成功率损失 <2%，L 600→80ms，方差 ↓ 50% |
-| E5 | chunk/门控 | $T_a\in\{4,5,8,16\}$ × 门控 ± | 模拟人为干扰反应延迟、步骤分 | $T_a{=}5$+门控 反应 <200ms，步骤分 +10% |
-| E6 | 检索 | ± C2（k=1,8,32） | 全任务均值、未见物品轴 | +4% 均值，未见物品轴 +8% |
-| E7 | 重加权 | ± C6 | 尾部任务（插入/柔性/流体桶）分 | 尾部桶 +6%，头部桶损失 <1% |
-| E8 | 服务压测 | N 副本 vs 共享后端批处理 | p50/p95 延迟、方差、N=3 并发 | 共享后端 p95 <150ms，方差 <20ms |
-| E9 | 全量 | C1+C2+C3+C7 完整栈 vs 各消融 | 模拟平均成功率 | 完整栈相对基线 ACT +12%，相对 π₀ 复现 +6% |
-
-**里程碑**：W1–2 基线复现（LeRobot ACT/Diffusion，8 任务子集）；W3–4 C1+C7+E3；W5–6 C3 蒸馏+E4/E5；W7–8 C2+E6、全量 32 任务；W9–10 C8 服务压测与提交流程演练（N 端口 + token + run_client 验证，S3）。
-
----
-
-### 6. 风险登记（v1）
-
-| ID | 风险 | 影响 | 概率 | 缓解 |
-|---|---|---|---|---|
-| R1 | DINOv3 抹平任务关键细节（杯沿/按钮） | 插入/精细任务失败 | 中 | LoRA 轻调末 2 块；腕相机高分辨率分支 |
-| R2 | 蒸馏损失插入类精度 | 尾部任务崩 | 中 | 任务桶加权蒸馏；插入类保留 4 步 teacher 分支 |
-| R3 | 门控误触发拉高延迟方差 | 可信度扣分（A7） | 中 | 滞回+冷却+触发频率上限 |
-| R4 | 检索被干扰物带偏 | 干扰物轴失分 | 中 | 检索 key 排除干扰物区 + 熵门控退化 |
-| R5 | 榜单未发布，代理指标与真机脱节 | 优化方向错 | 高 | 榜单公布后校准（S9）；保守叠加多项独立增益 |
-| R6 | joint/ee 选择错误 | 全局损失 | 低 | E1 在 W2 内完成 A/B |
-| R7 | 规则手册未读（S8 JS 渲染失败） | 违规（参数量/预训练限制未知） | 中 | 换渠道抓取/咨询官方 Discord（S1 尾链接）后再定 C4 |
-| R8 | 共享后端并发竞态 | 端口间状态串扰 | 中 | 每端口独立会话状态池 + 集成测试 |
-| R9 | 数据许可/权重许可（DINOv3 商用许可） | 赛事合规 | 低 | 核对 DINOv3 license 与赛事条款 |
-| R10 | 32 任务语言指令与训练措辞漂移 | 未见指令失败 | 低 | C10 指令增广 |
-
-**最大风险**：R5——榜单与规则全文不可得（S2「即将发布」、S8 抓取失败），当前全部优化基于约束反推的瓶颈假设；榜首 <30%（S9）为待验证前提。缓解：本栈各创新点增益相互独立（表征/延迟/检索/数据四轴），单一假设证伪不推翻全局。
-
----
-
-### 7. 本轮结论
-
-三个灵感词合成为一个可落地的参赛栈：**冻结 DINOv3 表征（泛化）× 检索增强模仿（任务广度）× 一致性蒸馏短 chunk 扩散头（延迟+伪闭环）**，辅以编码域对齐（C7）与非对称观测（C5）两个零成本项。下一轮按 E 系列实验结果修剪清单，并优先核实 S8 规则全文与 S9 榜单数据。
+下一轮（U61）：直面对比实验的负结果——零贡献机制的**可逆裁剪**（栈瘦身），或在把对抗环境建模为「主动施力方」的方向上引入**信任导纳控制**。
 <!-- ARTIFACT:END -->
 

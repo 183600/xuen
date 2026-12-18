@@ -211,7 +211,6 @@ def _validate(cfg: Config) -> None:
         raise ValueError("rounds.verify")
     if cfg.rounds.fallback not in ("user", "ai"):
         raise ValueError("rounds.fallback")
-    # adopt_score 是 0-10 的评分阈值（与 cli --rounds-score 的取值范围一致）
     _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score,
                           min_value=0.0, max_value=10.0)
     _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout,
@@ -242,11 +241,6 @@ def _validate(cfg: Config) -> None:
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
     _validate_str_field("prompt.max_state_chars", str(cfg.prompt.max_state_chars))
-    # --- 占位符可兑现性（按各平台渲染器的真实语义判断）---
-    # 不能只用 "$prompt" / "$prompt_file" 子串判断：$$prompt_file 里的
-    # $prompt_file 是字面量（$$ 是 PID），提示词会被静默丢弃。用
-    # command_receives_prompt（复用渲染器 dry-run）判断占位符是否真的
-    # 会被替换，渲染器直接拒绝的模板（如方言引用 $'...'）同样拦截。
     from .agents import command_receives_prompt
     if cfg.agent.command and not command_receives_prompt(cfg.agent.command):
         raise ValueError(
@@ -256,7 +250,6 @@ def _validate(cfg: Config) -> None:
         raise ValueError(
             "rounds.judge_command 必须包含会被实际替换的占位符（$prompt 或 "
             "$prompt_file）：当前模板不会把评审提示词传给外部 agent")
-    # --- Windows：cmd.exe 元字符 / 内嵌 $prompt 校验 ---
     if os.name == "nt":
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
@@ -371,10 +364,6 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         raise ValueError("rounds.judge_timeout")
 
     def _scalar_str(raw: Any, field: str) -> str:
-        """字符串字段收到 list/dict/字节/集合时拒绝：str() 会把它们变成
-        Python repr（如 "['opencode', 'run', '$prompt']"），占位符/路径
-        校验会在 repr 里误判放行，运行时才崩溃。标量照常 str() 接受
-        （如 workspace: 2024 → "2024"）。"""
         if isinstance(raw, (list, dict, bytes, bytearray, set, frozenset)):
             raise ValueError(field)
         return str(raw)
@@ -498,21 +487,12 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
-    """Windows（cmd.exe）下的命令模板校验：占位符、内嵌 $prompt 与元字符。
+    """Validate a Windows command template before it reaches cmd.exe.
 
-    规则：
-    1. 命令既不含 ``$prompt`` 也不含 ``$prompt_file``（子串判断）时抛
-       ValueError（带字段名）。占位符能否真正被渲染器替换由 ``_validate``
-       里的 command_receives_prompt 校验负责。
-    2. 非 Windows（``os.name != "nt"``）直接返回。
-    3. 命令含「真实」的 ``$prompt`` 占位符（与渲染器 _windows_placeholder_
-       starts 同口径：``$$prompt`` 的 $$ 是 PID 字面量，不算）时拒绝：
-       cmd.exe 无法安全接收内嵌多行提示词，必须改用 ``$prompt_file``。
-    4. 命令含「真实」的 ``$prompt_file`` 占位符时，工作区会被解析成绝对
-       路径裸插进命令：用 ``os.path.realpath`` 取解析后的真实路径（符号
-       链接目标 / 相对路径 + 元字符父目录都逃不过），含 cmd 元字符
-       ``& | < > ^ " ` 即抛 ValueError（带字段名）。``$$prompt_file`` 是
-       字面量、不插路径，无需检查工作区。
+    Windows cannot safely carry an inline ``$prompt`` and a resolved
+    ``$prompt_file`` path containing cmd metacharacters. Placeholder detection
+    follows the renderer's Windows rules, including caret escapes and paired
+    dollar signs.
     """
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError(f"{field} 必须包含会被实际替换的占位符")
@@ -520,21 +500,17 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if os.name != "nt":
         return
 
-    # 与渲染器完全同口径的占位符定位（^ 转义 / 双引号状态 / 连续 $ 配对）
     from .agents import _windows_placeholder_starts
 
-    for _ in _windows_placeholder_starts(command, "$prompt"):
+    if any(_windows_placeholder_starts(command, "$prompt")):
         raise ValueError(
             f"{field} 在 Windows（cmd.exe）下不能使用内嵌 $prompt：提示词"
             "含换行或 cmd 元字符时会被命令解释器执行，请改用 $prompt_file")
 
     if any(_windows_placeholder_starts(command, "$prompt_file")):
-        _META_RE = re.compile(r'[&|<>"`]')
-        # 用 os.path.realpath 按字符串解析真实路径（等价于 Path.resolve），
-        # 不经过 pathlib.Path：测试环境会把 WindowsPath.__new__ 重定向到
-        # 未初始化的 PosixPath，Path().resolve() 会炸出 AttributeError
+        meta_re = re.compile(r'[&|<>"`]')
         resolved = os.path.realpath(workspace)
-        if _META_RE.search(resolved):
+        if meta_re.search(resolved):
             raise ValueError(
                 f"{field} 工作区解析后路径含 cmd 元字符，$prompt_file 会把"
                 f"路径裸插进命令：{resolved}")
