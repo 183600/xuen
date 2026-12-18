@@ -1,281 +1,293 @@
 <!-- IDEA:START -->
-# 想法区 · U63（灵感词：预测性维护 / 通用操作）
+# 想法区 · U62（灵感词：创新点挖掘 / 技能学习 / 谐波减速器）
 
-> 灵感驱动研究循环 · 新循环第 2 轮（全局第 63 轮，2026-12-18）· 模拟人类研究者思考过程 · 承接 U62 · 赛事锚定：UniBot-V1 世界挑战赛（宇树科技，任务集 DAPTO 2）
+> 灵感驱动研究循环 · 新循环第 1 轮（全局第 62 轮，2026-12-17）· 模拟人类研究者思考过程 · 承接 U61 · 赛事锚定：UniBot-V1 世界挑战赛（宇树科技，任务集 DAPTO 2）
 
-## 先核查，后推进（本轮检索 2026-12-18；完整证据表见产物区 §0）
+## 先核查，后推进（本轮检索 2026-12-17；完整证据表见产物区 §0）
 
-- **榜单复核**：主页 / leaderboard / runs 三页直抓，均 7071 B 同一纯 JS 壳（构建占位数字 `1797556500`，无「Coming Soon」、无静态榜单），**维持 U59 的 8 行快照**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2% / 33.8；失败集步骤分 s_f≈13.2–13.4），登录复核优先级不变。
-- **接口复核**：GitHub atom feed 仍仅 2 commits，最新仍为 **2026-08-21「version 2」**；README 语义无变化。
-- **数据集复核**：挑战集合 32 数据集仍全部 lastModified=2026-10-14、集合 lastUpdated=2026-09-11；U62 的 117 个非挑战 G1_Dex1 预训练池候选与 E0-⑨⑩ 待核项维持。**本轮新增数据线信号**：官方 `G1_WBT_SMPL_Inspire_*` 全身遥操家务数据集 82 个（2026-12-11 批量更新，如 Wipe/Mirror/Wipe Table/Dishwasher/Tidy Shelf/Replace Toilet Paper/Restock Drinks）、`UnifoLM-WBT-Dataset V3.0`（12-17）、`unitree_pingpong_datasets`（12-16）、`blog-assets`（12-14）——**官方数据资产从桌面 32 任务向全身家务大任务库扩张**；新增待核项 **E0-⑪**（WBT 数据格式/动作空间/embodiment 与 G1_Dex1 的差异，是否可作跨任务语义与阶段原语挖掘语料）。
-- **学术面（本轮最大增量）**：arXiv「UniBot」仍无论文。**预测性维护轴新锚**：VLA-Tug（2611.08425，冻结 VLA 隐层校准探针做早期失败检测，约束漏报/误报）、Backtrack（2610.32941，冻结 VLA 小失败预测头 + 回退恢复，无需重训）、PREFAIL（2607.16921，升降任务失败前兆 + **latest intervention time**）、AAAI「Machines that know they are aging」（2607.28451，硬件健康度进推理/规划）、RoboMATCH（2611.40428，监控增强的多时间尺度任务-控制层次）、Glancer（2612.24607，4B 在线 judge 统一「子任务完成/出错」两问，29ms/次——**U61 的 I570「Glancer 式」首次有正式论文锚**）。**通用操作轴新锚**：GLA（2612.18079，14.1k 小时异构视频隐动作预训练通用 VLA）、WAIM（2612.26898，动作图像统一跨 embodiment 目标）、INSIDE（2612.24804，系统辨识式 embodiment gap 上下文）、PRIORA（2612.22936，MLLM 与动作基座共享动作接口 + 失败恢复）、StriPE（2612.05221，相位感知两阶段训练）、EffectVLA（2612.25986，动作条件效应预测接地动作表示）、ADAPT-M（2612.25728，自适应观测条件先验多任务 VLA）、RoboCommons（2612.12064，语言驱动的开放式演化评测）、LIBERO-Belt（2612.25945，移动传送带 + 指令不声明次数的重复循环评测——直接对应我方的 ConveyorSorting/重复子任务压力场景）。
-- **不动摇**：U61–U62 的 I561–I588、定义 196–220、S1–S53 经核查无推翻理由，全部保留；本轮只做两件事：给「失败处理」补上前瞻预测与时机决策（I589），给「通用操作」补上统一接口/效应接地/留族泛化审计（I590）。
+- **榜单复核**：leaderboard / runs / 主页三页直抓，**外壳已更新**——「Coming Soon」文案消失（连续 5 轮后首次变化），现为纯 JS 应用壳（仅含构建数字，无静态数据）；榜单仍需登录复核。**维持 U59 的 8 行快照**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2% / 33.8；失败集步骤分 s_f≈13.2–13.4）。
+- **接口复核**：GitHub API 限流，改用 **atom feed 通道**确认：unibot_submission 最新 commit 仍为 **2026-08-21（version 2）**，全库仅 2 commits，其后无新提交；README raw 再抓与 U58–U61 记录一致。无变化。
+- **数据集复核（本轮最大增量）**：①HF 官方集合 **UniBot-V1 Challenge Dataset**（slug: unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8）给出**权威 32 任务清单**，32 数据集 lastModified 全部 = 2026-10-14、全部非 gated——U61 记录成立且首次拿到完整任务名录；②**新发现：39 个同名族非挑战 G1_Dex1_*（下划线命名）数据集 2026-11-12~20 批量更新**（Store_Earphones / Toolbox_Storage / Fold_Clothes / Assemble_Mouse / Insert_Electronic_Components / Beading / Sort_The_Pills / Replace_Mosquito_Liquid / Assemble_The_Watch_Band / Jigsaw_Puzzle 等），org 全量 G1_Dex1=149、Apache-2.0 非 gated——**SCOPE 主轴预训练池可直接扩容**；③UnifoLM_WBT_SMPL 集合 12-10、UnifoLM-WBT-Dataset V3.0 集合 **12-17（当日）** 更新——官方数据资产线活跃，全身遥操（WBT）系列或为后续版本预兆；④**同名双版本疑点**：G1_Dex1_Store_Earphones（11-16，5 parquet）vs G1_Dex1_StoreEarphones（10-14，8 parquet）并存——新待核项 E0-⑨。
+- **学术面**：arXiv「UniBot」仍无论文；DDG html/lite 仍不可用。**本轮文献新锚**：MAST-VLA（2610.32312，技能条件化 LoRA-MoE + 轨迹可供性先验，CALVIN 长时程）；PHASE（2609.30889，柔顺触觉相位检索用于少样本插入）；TDC（2602.14174，可迁移方向性柔顺控制）；F/T 运动学自适应（2608.21592）；谐波减速器传动误差/摩擦建模（2310.15875 / 2410.12685，物理背景）；ProTracer（2609.21369，本体感知引导失败诊断）；FLARE（2608.26645，失败感知自主纠正恢复）；FACT（2608.10232，失败感知因果训练）；BiPOP（2611.15317，长时程双手操作的偏序规划）；HARP-Bench（2611.11123，主动人类旁的 манипulation 评测）；WAM BEHAVIOR-1K 亚军写文（2611.13818，竞品方案公开先例）。
+- **权威 32 任务族分类落档（I584 实证级增量）**：插接族 4（PlugCharger/PlugInEthernet/DisconnectEthernet/RemovePinnedNote）+ 锁扣拉链族 2（Unlock/ZipUp）+ 精密转移倾倒族 2（SyringeWaterTransfer/PourOutMedicine）+ 叠放族 2（PaperCupStacking/StackBowls）+ 排列族 3（ColorArrangement/ArrangePlates/ArrangeTestTubes）+ 分拣族 4（ConveyorSorting/FruitSorting/FruitCollection/PickOutBatteries）+ 收纳装箱族 10（PackBag/PackDoll/PackPhone/StoreCups/StoreEarphones/StorePaddle/OrganizePencilCase/OrganizeStationery/OrganizeTools/ToolboxStorage）+ 悬挂贴放族 2（HangCup/PlacePhotoFrame）+ 拼装族 1（SpellRobot）+ 织物族 1（FoldTowel；ZipUp 交叉）。**精度关键子集约 8 任务（25%）、长时程重复子任务子集约 10–11 任务（31%）——两类系统性失败面首次有精确坐标。**
 
-## 直觉驱动（两个灵感词的转化路径；先直觉后定义）
+## 直觉驱动（三个灵感词的转化路径；从 U61 学到的：先核证据，再动清单，只深化不推倒）
 
-1. **预测性维护 → 失败前瞻监测与干预时窗（I589）**。**直觉**：好技师不是等机器冒烟再拆（反应式维修），而是听异响、看振动趋势、算剩余寿命，在最晚还能安全停机的那一刻动手——太早是浪费，太晚则不可逆。**U62 的缺口**：现有 I570 验证门、I583 rewind、I587 微搜索、I588 失败挖掘全是「失败已显现」后的反应式或离线事后；长时程任务（31% 重复子任务）与精度任务（25%）的失败多有前兆且累积（滑移、错位、进度偏移、抓取将脱），早 1–2 个 chunk 可救，但盲目早干预又会耗尽 I572 预算并制造扰动。**转化**：在 chunk 边界用轻量探针融合 VLA 隐层（可选）+ 已有可解释信号（I587-a 的跟踪残差 b̂ 当「硬件健康度/磨损代理」、I562 接触残差、I570 验证信念与连续失败 streak、I585 双通道漂移统计、限幅触发率），输出多时间尺度失败概率 p̂_t(h)、健康指数 H_t 与最近可干预时刻；再由 I583/I572 的动作集（continue/rewind/微搜索/降档/park）里选**期望净收益最大**的干预，而不是一超阈值就动。**与文献差异**：VLA-Tug 止于检测与漏报/误报界，Backtrack 只有单一回退，PREFAIL 面向非抓持升降且依赖已知策略结构，AAAI 只讲硬件老化未接任务层；我方把探针挂在 KG 阶段语义上、显式估计可挽救性与干预时窗、干预动作复用既有恢复基建、训练标签直接来自 I588 失败库——是「阶段化预测性维护」而非又一个失败分类器。
-2. **通用操作 → 通用技能契约与留族泛化审计（I590）**。**直觉**：真正的通用操作是「一套工具箱做万种任务」，不是给 32 个任务各配一把专用扳手。**U62 的张力**：I582 簇适配器 + I583 逐任务剧本 + I584 KG 短期能抬分，但可能滑向碎片化补丁；I586 共享 (σ,u) 条件已把「一处定义」铺好，却缺少**接口契约、效应语义与必测的跨族迁移协议**，无法回答「共享主干到底够不够，适配器是否在掩盖不通用」。**转化**：不追 GLA/WAIM 级别的大规模预训练（时间与算力不许可），而是在接口层做「通用技能契约」——①统一 32 任务（及预训练池）的观测/动作/条件/效应字段；②把 KG 的 8 个阶段原语升级为共享技能槽，并加**动作条件效应预测**辅助头（预测物体状态/插入/包含/计数进度变化），用效应一致性对齐跨族原语语义；③建**留族/留簇泛化审计**（transfer matrix、worst-family 覆盖度 U、适配器边际增益 g_ad），用 E19 裁决共享主干与 I582 适配器的边界；④WBT Inspire 82 数据集只作语义/原语/效应词表挖掘候选（E0-⑪ 过格式门才用）。**与文献差异**：GLA/WAIM 是预训练范式、INSIDE 做 embodiment 上下文、PRIORA 是 MLLM 与动作基座共享接口、EffectVLA 做效应预测接地；我方把它们拆成可在现有 SCOPE 上增量落地的三件事（契约 schema、效应辅助损失、留族审计），核心产出是**可证伪的通用性裁决**而非新基座。
+U61 的 I561–I585 与定义 196–217 经本轮核查无推翻理由，全部保留（含一处合并：I573 并入 I585）。三个灵感词继续做**同构转化**：
 
-本轮**不推倒重来**：I561–I588 与定义 196–220 全部保留；升级 I570（失败标签/在线风险共享）、I583（暴露阶段级可干预动作）、I585（健康度特征源）、I587（b̂ 并入健康信号，微搜索降为可选干预动作）、I588（失败库为 I589 供标签，PR 表纳入预测误差）、I582（适配器改为条件保留，E19 裁决）、I586（原语槽与 I590 共享）；新增 I589/I590、E18/E19、定义 221–222、R627–R628、S54–S63、E0-⑪。
+1. **技能学习 → 技能-进度条件化（I586）**：技能学习的本质抽象是「把可复用的行为结构变成一等公民」。UniBot 语境：31% 任务是**重复子任务长时程**（PackBag 装 N 件、ColorArrangement 摆 N 个、SpellRobot 拼 N 块）——同一场景同一技能在不同进度下正确动作不同，纯观测条件存在**进度歧义**；而 U61 的剧本（I583）与 KG 阶段原语（I584）已把「当前技能+阶段内进度」显式化了，只是停留在**旁路先验**（改规划不改模型）。转化：把 (技能 token σ, 进度标量 u) 作为 VLA 的**条件输入**——训练侧由 I569/I574 自动重标注导出标签（κ_z 置信度门控 + 条件 dropout），推理侧由剧本供给条件、I570 验证门校准。MAST-VLA 证明技能条件化 + LoRA-MoE 专家化在长时程多技能上有效（2610.32312），SPR 证明显式进度可学（2603.09292）。与 MAST-VLA 的差异：其技能词表需人工设计、MoE 专家化为主轴；我方技能词表直接由 KG 阶段原语导出（8 类）、且技能条件与 I583 剧本/I572 预算共享同一事实源——**结构先验一处定义、三处消费（模型条件/规划先验/验证门）**；MoE 专家化降级为可选变体（与 I582 任务簇适配器同占一轴，须 E16 裁决避免双轴打架）。
+2. **谐波减速器 → 精度带柔顺微操作（I587）**：谐波减速器的本质抽象是「位置指令与真实关节之间存在系统性物理残差」（传动误差、扭转柔性、摩擦——2310.15875/2410.12685 的物理背景）。UniBot 语境：约 25% 任务是精度关键（插接/锁扣/精密转移），次毫米级对准在**纯位置控制 + 固定 chunk** 下成功率受限；头部方案（MolmoAct 单步推理强）大概率在「硬件物理层」没有专门处理。转化三层，全部**推理侧、零重训**：①**在线跟踪偏差自校准**——用指令关节增量 vs 实测关节增量的残差滑窗稳健估计偏差 b̂，动作前馈修正（F/T 运动学自适应同构，2608.21592；我方无 F/T 传感，用本体残差替代——ProTracer 证明本体感知足以定位失败，2609.21369）；②**相位依赖控制档**——精度技能（σ∈{插,旋/锁}）时 chunk 减半 + 限速降档（I567/I577 联动，已有基建）；③**微搜索子程序**——I570 验证「对准未插入」×连续 m_s 次 + I562 残差在接触带内时，触发平面螺旋（半径收缩）+ 轴向微进给（PHASE 证明柔顺相位检索可行 2609.30889；TDC 证明方向性柔顺可 sim2real 2602.14174），带半径/步数/次数三重上限，越带即退。
+3. **创新点挖掘 → 失败驱动研发闭环（I588，流程型）**：创新点挖掘的本质抽象是「让优先级由数据决定而不是由直觉决定」。UniBot 语境：竞赛无公开写文（S38 连续确认）、榜单不可见——**别人的经验挖不到，自己的失败是唯一矿藏**；且 U58–U62 六轮清单里「哪个值得做」的排序一直靠拍脑袋。转化：内部评测后自动跑**失败挖掘管线**——失败片段定位（ProTracer 式本体感知）→ 双 judge 归因到 KG F 节点（I570 + Glancer 式 4B）→ 优先级得分 PR(f)=freq×Δp̂/cost → 实验积压（每项挂可证伪实验）→ 数据侧行动（I574 重标注 / FACT 式失败感知加权 2608.10232）。它与 I574/I584 共享全部基建，是**研发操作系统**而非新模型模块；FLARE 证明失败感知纠正可闭环（2608.26645），其运行时部分我们已有（I583 rewind），I588 只做**离线研发侧**。
 
-## 问题归纳（20–23 承 U61–U62 有效，本轮新增 24–25）
+本轮**不推倒重来**：I561–I582 与定义 196–214 全部保留；I583 增 BiPOP 式偏序 DAG 选项；I584 增权威 32 任务族表；I585 扩双通道（并入 I573）；新增 I586/I587/I588、E16/E17、定义 218–220、R624–R626、S46–S53、E0-⑨⑩。
 
-24. **失败处理仍是反应式且缺时机估计**：I570/I583/I587 都在失败显现后动作，没有「前兆→风险→最近可安全干预时刻」的前瞻决策；早干预浪费得分预算，晚干预则不可逆——需要一个带校准与净收益判据的预测性维护层（I589）。
-25. **通用操作与任务特化的边界未裁决**：I582 簇适配器 + I583 逐任务剧本可能掩盖共享表示的不足；32 任务/10 族缺少统一技能契约、效应语义与留族泛化必测协议，无法证伪「是否真的更通用」（I590）。
+## 问题归纳（20–21 承 U61 有效，本轮新增 22–23）
+
+22. **两类系统性失败从未被显式建模**：(a) 精度族任务的次毫米插入在纯位置控制下存在系统性物理残差（指令-实测偏差、柔性形变）；(b) 重复子任务长时程的进度歧义（同场景同技能不同进度）。两者合计覆盖约 25%+31% 任务面，且都属「头部方案单步推理强也解不了」的结构性问题——I586/I587 分别对准。
+23. **创新优先级缺数据驱动闭环**：清单 28 个点的排序依赖研究者直觉；竞赛无公开写文、榜单不可见，直觉错配的代价随剩余时间放大——需要把「挖掘」本身工程化（I588）。
 
 ## 解法构想（一行版；完整清单见产物区 §3）
 
-I561–I588 全保留并升级触点（I570/I582/I583/I585/I586/I587/I588）· **I589 预失败前瞻监测与干预时窗（新：多尺度风险探针 H_t/p̂_t(h) → 可挽救性 → 干预净收益 argmax over continue/rewind/微搜索/降档/park，纯推理侧轻量头、标签来自 I588 失败库）** · **I590 通用技能契约与留族泛化审计（新：统一 schema + 8 原语效应预测辅助头 + 留族 transfer matrix/适配器边际增益裁决，E19 裁决 I582）** · 数据：117 非挑战 G1_Dex1 预训练池候选 + 82 个 G1_WBT_SMPL_Inspire 语义语料候选（E0-⑩⑪ 格式核对）。
+I561–I585 全保留（SCOPE 主轴 + PAS 护盾 + SSF 锻造 + UAP/FLA；I583 增 DAG 选项；I584 增权威族表；I585 扩双通道并入 I573）· **I586 技能-进度条件化（新：KG 原语→σ/u 标签→VLA 条件注入→MAST-VLA 式 MoE 仅作备选）** · **I587 精度带柔顺微操作（新：偏差自校准→相位控制档→螺旋微搜索，全推理侧）** · **I588 失败驱动研发闭环（新：ProTracer 式定位→双 judge 归因→PR 优先级→实验积压）** · 数据扩容：149 个 G1_Dex1 开放数据集作跨任务预训练池（E0-⑩ 格式核对）。
 
-## 修剪清单（显式冻结/合并/升级映射）
+## 修剪清单（显式冻结/合并映射）
 
-- **保留**：I561–I588 全部；定义 196–220；E0–E17；S1–S53；U47–U55 信任机器继续冻结。
-- **升级**：I570（在线验证信念 + 失败片段标签接口给 I589）；I583（阶段节点暴露允许干预动作集与风险）；I585（双通道统计作为 I589 健康特征源）；I587（b̂ 作为硬件磨损/偏差健康代理并入 I589；c 层微搜索成为 I589 动作集之一）；I588（失败库供预失败标签；PR 表增加「预测误差/假阳性成本」项）；I582（簇适配器需 E19 边际增益证明）；I586（(σ,u) 原语槽与 I590 契约共享）。
-- **合并**：①AAAI 硬件老化监测 → 并入 I589 的特征/健康度定义（不新开硬件监测模块）；②Glancer 在线 judge → 并入 I570 文献锚（不新增 judge）；③RoboCommons 开放式评测 → 并入 I581/E19 评测协议；④StriPE 相位感知采样/EffectVLA 效应预测 → 并入 I590 的效应辅助变体与 I586 训练可选变体（不新开训练点）。
-- **条件采用**：I589 的干预动作必须过 E18 校准/安全/预算红线（ECE、漏报率、干预净值）；I590 效应头与共享主干必须过 E19 留族闸门，未过则保留 I582 适配器作为回退。
-- **新增**：I589/I590；E18/E19；定义 221–222；R627–R628；S54–S63；E0-⑪。
+- **保留**：I561–I582 全部；定义 196–214；E0–E15；§9 路线图框架。
+- **合并**：①I573（五轴偏移监测）并入 I585 哨兵，扩为**双通道**（世界漂移通道=特征统计 vs 训练参考；策略偏移通道=原 I573 行为统计）——共享统计引擎与保守化动作集，减一个独立模块；②「MAST-VLA 式技能 MoE 专家」并入 I586 作可选变体（与 I582 适配器轴冲突，E16 裁决）；③「FACT 失败感知训练」并入 I588 的数据侧消费（不新开训练点）；④「BiPOP 偏序规划」并入 I583 剧本结构升级选项（线性链→DAG）。
+- **升级**：I583（DAG 选项 + 消费 I586 条件）；I584（32 任务权威族表落档，簇边界/ξ 先验从直觉变实证）；I585（双通道）。
+- **条件采用**：I586 的进度标签质量依赖 I569/I574 自动重标注准确率——先在 4 任务上审计标签混淆矩阵（E16-⓪），κ_z<θ 丢弃标签；I587 的微搜索必须过 E17 安全指标（碰撞率不增）才可进提交链。
+- **冻结不变**：U47–U55 信任机器继续冻结。
+- **新增**：I586/I587/I588；E16/E17；定义 218–220；R624–R626；S46–S53；E0-⑨（同名双版本差异）⑩（预训练池格式核对）。
 
 ## 最值得押注（一句话）
 
-**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量、I584 文法 KG 管基建复用），本轮增量押注 I589「预失败前瞻监测与干预时窗」**——它把 U62 已有的 I570/I583/I585/I587/I588 信号与标签串成**零重训、纯推理侧、当天可先用低维特征版上线**的前瞻层：若 5–10% 的失败 episode 存在可挽救前兆且干预成功率 30–50%，则 p 增 0.7–1.9pp（s 约 +0.6–1.7），代价仅是轻量探针与严格预算；I590 是训练侧的通用性裁决与长期基建，随 SCOPE 重训窗口并行，E18/E19 分头证伪。
-
-**最大风险**：仍是 R594+R595（评分点错位与示范外失败）——I589 只能挽救有前兆且可干预的失败（新增执行层衍生风险 R627：假阳性导致过度保守/预算浪费），对任务理解或评分维度错位无能为力。
+**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量、I584 文法 KG 管基建复用），本轮增量押注 I587「精度带柔顺微操作」**——它是三个新点中唯一天然**零重训、纯推理侧、可逐层回滚**（偏差自校准→控制档→微搜索，三层各自独立上/下线）却正对 25% 精度任务面的点：头部方案强在单步推理、大概率没在「位置指令与真实关节的物理残差」这一层做文章（学术面检索亦无 UniBot 相关公开工作），8 个精度任务每抬 4–8pp 即总 p +1.0–2.0pp（≈s +0.9–1.7），且三层中的第一层（偏差自校准）当天可实现——I586 条件化作为训练侧主线随 SCOPE 重训窗口并行推进，两者在 E16/E17 分头验证。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 63. 预失败前瞻监测与干预时窗 · 通用技能契约与留族泛化审计 · SCOPE + LGR/TIR + PAS/SSF/UAP/FLA（UniBot-V1 竞赛特化 · 承接 U62）
+## 62. 技能-进度条件化 · 精度带柔顺微操作 · 失败驱动研发闭环 · SCOPE + LGR/TIR + PAS/SSF/UAP/FLA（UniBot-V1 竞赛特化 · 承接 U61）
 
-### 0. 检索核查更新（本轮检索日期：2026-12-18；U57–U62 的 S1–S53 仍有效，此处只列复核与新增）
+### 0. 检索核查更新（本轮检索日期：2026-12-17；U57–U61 的 S1–S45 仍有效，此处只列复核与新增）
 
 | # | 来源 | 链接 | 核实结果 |
 |---|---|---|---|
-| S54-复核 | 主页 / 排行榜 / Runs 直抓 | https://unibot.unitree.com/ ；https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html | 三页均为 **7071 B 同一纯 JS 壳**（含构建占位数字 `1797556500`，无「Coming Soon」、无静态榜单数据）；**维持 U59 快照 8 行**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2/33.8；s_f≈13.2–13.4），登录复核优先级不变 |
-| S55-复核 | GitHub atom feed | https://github.com/unitreerobotics/unibot_submission/commits/main.atom | 全库仍仅 **2 commits**，最新仍为 **2026-08-21「version 2, support observation-based frame-skipping stacking…」**；接口语义记录无变化 |
-| S56-复核 | HF 挑战集合 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8 | 32 个数据集全部 lastModified=2026-10-14，集合 lastUpdated=2026-09-11；权威 32 任务清单与 U62 一致 |
-| S46-复核 | 预训练池候选 | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 | org 仍 478 数据集；G1_Dex1 系列 149、非挑战 117 候选不变（E0-⑩ 仍待核） |
-| S57-新 | 官方数据线扩张（WBT/其他） | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 ；https://huggingface.co/api/collections?owner=unitreerobotics&limit=50 | **`G1_WBT_SMPL_Inspire_*` 全身遥操家务数据集 82 个（2026-12-11 批量更新）**：Wipe Mirror / Wipe Sink / Wash Clothes / Load-Unload Washer / Put Cups & Plates in Dishwasher / Tidy Shelf / Restock Drinks / Replace Toilet Paper / Take Fried Food & Serve 等；`UnifoLM-WBT-Dataset V3.0` 12-17、`unitree_pingpong_datasets` 12-16、`blog-assets` 12-14 更新——**官方资产从桌面 32 任务向全身家务长时程扩张**；WBT 的格式/动作空间/embodiment 未核（**新待核 E0-⑪**） |
-| S58-新 | 失败预测/恢复双锚 | https://arxiv.org/abs/2611.08425 （VLA-Tug）；https://arxiv.org/abs/2610.32941 （Backtrack） | **VLA-Tug**：冻结 VLA 隐层上的轻量校准探针，用预失败片段监督做早期失败检测，显式约束漏报/误报率；**Backtrack**：冻结 VLA 的小失败预测头 + 回退恢复，只用户外结果标注的 rollout、无需重训策略——**I589 的直接文献锚** |
-| S59-新 | 干预时窗 + 硬件老化 | https://arxiv.org/abs/2607.16921 （PREFAIL）；https://arxiv.org/abs/2607.28451 （AAAI aging） | **PREFAIL**：升降任务的失败前兆识别，强调 **latest intervention time**（检测到失败是否仍可被及时干预）；**AAAI**：硬件老化（电池/传感器漂移/时序错误）显式进入推理规划，提出硬件自感知——**I589「时机」与「健康度」两要素锚** |
-| S60-新 | 监控层次 + 在线 judge | https://arxiv.org/abs/2611.40428 （RoboMATCH）；https://arxiv.org/abs/2612.24607 （Glancer） | **RoboMATCH**：监控增强的多时间尺度任务-控制层次，用低层物理状态动态调高层决策频率以治长时程开环盲；**Glancer**：4B 在线 judge，统一「子任务完成/是否出错」两问（29.0 ms/次）——**I570 的正式论文锚**（并入，不新增 judge） |
-| S61-新 | 通用操作/跨 embodiment 四锚 | https://arxiv.org/abs/2612.18079 （GLA）；https://arxiv.org/abs/2612.26898 （WAIM）；https://arxiv.org/abs/2612.24804 （INSIDE）；https://arxiv.org/abs/2612.22936 （PRIORA） | **GLA**：14.1k 小时异构视频隐动作监督预训练通用 VLA；**WAIM**：把末端位姿/夹爪渲染成动作图像作为跨 embodiment 共同目标；**INSIDE**：系统辨识式推断 command-response / motion-image 关系作为 embodiment gap 上下文；**PRIORA**：MLLM 与动作基座共享动作接口（运动提案既可执行又可作推理基础）+ 失败恢复——**I590 接口/上下文/效应思路锚** |
-| S62-新 | 效应/相位/先验三锚 | https://arxiv.org/abs/2612.25986 （EffectVLA）；https://arxiv.org/abs/2612.05221 （StriPE）；https://arxiv.org/abs/2612.25728 （ADAPT-M） | **EffectVLA**：动作条件效应预测（预测动作导致的潜空间变化）接地动作表示；**StriPE**：相位感知的两阶段训练（stride resampling + phase-guided exploration）；**ADAPT-M**：CVAE 动作头用可部署观测预测自适应先验，解决训练-推理先验错配——**I590 效应辅助头与 I586/训练可选变体的锚** |
-| S63-新 | 通用评测/动态重复两锚 | https://arxiv.org/abs/2612.12064 （RoboCommons）；https://arxiv.org/abs/2612.25945 （LIBERO-Belt） | **RoboCommons**：语言驱动的开放式演化评测（用户指定行为→生成可验证任务并累积共享仓库）；**LIBERO-Belt**：移动传送带 + 指令不声明循环次数的重复任务，评测异步策略——**直接对应我方 ConveyorSorting/重复子任务面，I581/E19 压力测试锚** |
+| S1-复核 | 排行榜/Runs/主页直抓 | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html ；https://unibot.unitree.com/ | 三页**外壳更新**：「Coming Soon」文案消失（连续 5 轮后首次变化），现为纯 JS 应用壳（HTML≈7.1KB，正文仅构建数字），无任何静态榜单数据。**维持 U59 快照 8 行**（榜首 MolmoAct/DexHacker 29.7% / 39.0；前 8 平均 25.2/33.8；s_f≈13.2–13.4），待登录复核 |
+| S5-复核 | GitHub atom feed（API 限流改道） | https://github.com/unitreerobotics/unibot_submission/commits/main.atom | 全库仅 **2 commits**，最新 **2026-08-21「version 2, support observation-based frame-skipping stacking, image s…」**，与 U58–U61 记录一致，无新提交；README raw 再抓一致（metadata/get_action/reset、obs_delta_indices 双重语义、language 单 str、token 双重校验、N 端口 8765 起、§6 延迟与动作统计可能公示） |
+| S6-复核 | HF 官方集合明细 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset-6a3138a00ea492d60df023c8 | **权威 32 任务清单首次完整落档**（见 §1 表）；32 数据集 lastModified 全部 = 2026-10-14、全部 gated:false、集合 lastUpdated 2026-09-11——U61 记录成立 |
+| S46-新 | 数据资产扩容 | https://huggingface.co/api/datasets?author=unitreerobotics&limit=1000 | org 全量 478 数据集、G1_Dex1 系列 149 个（Apache-2.0、非 gated）；**39 个同名族非挑战 G1_Dex1_*（下划线命名）2026-11-12~20 批量更新**：Arrange_Surgical_Kits / Assemble_Mouse / Jigsaw_Puzzle / Light_The_Birthday_Candles / Assemble_The_Watch_Band / Beading / Mix_Drinks / Cosmetic_Storage / Notebook_Storage / Fasten_The_Belt_To_The_Pants / Fold_Clothes_Piece_By_Piece / Assemble_The_Gripper / Catch_Fish / Fold_Paper_Planes / Fold_Socks / Fold_The_Paper_Box / Hang_To_Dry_Socks / Inflate_Basketball / Insert_Electronic_Components / Install_The_Aluminum_Box / Jewelry_Box_Storage / Organize_The_Tweezer_Set / Packaged_Bread / Replace_Mosquito_Liquid / Serve_Pizza / Shoe_Rack_Placement / Soap_Storage / Sort_The_Pills / Stock_Beverages_On_Shelves / Storage_For_Emergency_Kit / Store_Earphones / Store_The_Badminton_Balls / Take_Out_The_Fan_And_Turn_On / Tie_Sandal_Straps / Toolbox_Storage / Wash_Cherries / Pink_Tool_Storage_Hard / Fold_Clothes / Assemble_Stool——**SCOPE 预训练池扩容候选（117 个非挑战 G1_Dex1）** |
+| S47-新 | 同名双版本疑点 | https://huggingface.co/api/datasets/unitreerobotics/G1_Dex1_StoreEarphones ；https://huggingface.co/api/datasets/unitreerobotics/G1_Dex1_Store_Earphones | 挑战版 StoreEarphones（10-14，8 parquet）vs 非挑战版 Store_Earphones（11-16，5 parquet）并存；ToolboxStorage/Toolbox_Storage 同理。**E0-⑨ 新待核项**：双版本内容差异与命名规则 |
+| S48-新 | 官方数据线活跃度 | https://huggingface.co/api/collections?owner=unitreerobotics&limit=50 | UnifoLM_WBT_SMPL 集合 12-10、**UnifoLM-WBT-Dataset V3.0 集合 12-17（当日）** 更新（全身遥操 SMPL 数据线）；UnifoLM_G1_Dex1_Dataset 集合 11-23——官方持续发资产，WBT 系列或为后续版本任务族预兆 |
+| S49-新 | MAST-VLA | https://arxiv.org/abs/2610.32312 | 技能条件化 LoRA-MoE 适配器（LLM 骨干内 skill-query token + 路由偏置）+ 轨迹可供性空间先验；CALVIN ABC→D 长时程多技能跨场景 SOTA——**I586 的直接文献锚**；差异：其技能词表人工设计且以 MoE 为主轴，我方由 KG 原语导出且以条件 token 为主轴 |
+| S50-新 | 柔顺插入/物理残差四锚 | https://arxiv.org/abs/2609.30889 （PHASE）；https://arxiv.org/abs/2602.14174 （TDC）；https://arxiv.org/abs/2608.21592 （F/T 运动学自适应）；https://arxiv.org/abs/2310.15875 + https://arxiv.org/abs/2410.12685 （谐波减速器传动误差/摩擦建模） | PHASE：柔顺触觉相位检索支撑少样本插入（插入有可检索的相位结构）；TDC：方向性柔顺可 sim2real；F/T 运动学自适应：用物理残差在线修正指令；谐波减速器两篇：传动误差与摩擦的系统性物理背景——**I587 的完整证据链** |
+| S51-新 | 失败诊断三锚 | https://arxiv.org/abs/2609.21369 （ProTracer）；https://arxiv.org/abs/2608.26645 （FLARE）；https://arxiv.org/abs/2608.10232 （FACT） | ProTracer：本体感知即可引导失败片段定位（我方无 F/T 传感的替代路径）；FLARE：失败感知自主纠正恢复闭环；FACT：失败感知因果训练（数据加权）——分别锚定 I588 的定位、运行时（已有 I583 rewind 承接）、数据侧消费 |
+| S52-新 | 长时程/干扰/竞品三锚 | https://arxiv.org/abs/2611.15317 （BiPOP）；https://arxiv.org/abs/2611.11123 （HARP-Bench）；https://arxiv.org/abs/2611.13818 （WAM BEHAVIOR-1K 亚军写文） | BiPOP：长时程双手操作的**偏序**规划（I583 DAG 选项锚）；HARP-Bench：主动人类旁操作评测（人为干扰轴参照）；WAM 亚军方案公开写文：**竞品竞赛方案公开是常态先例**——若 UniBot 榜单开榜后头部写文，I588 挖掘面可扩至竞品经验 |
+| S53-复核 | 社区重处理版 | https://huggingface.co/api/datasets/RooibosT/g1_dex1_unifolm_3cam_16d_no_redgripper | 确认在架：2026-07-04、非 gated——P0 数据管线格式参照仍可用 |
 
-**双源与待核状态**：榜单连续七轮无法静态复核（维持登录复核）；飞书规则未人工核读（E0-⑦）；数据集 2026-10-14 变更内容未逐任务核对（E0-⑧）；同名双版本差异未核（E0-⑨）；117 预训练池格式未核（E0-⑩）；**82 个 WBT Inspire 数据的格式/动作空间/embodiment 未核（新 E0-⑪）**；reset 时限未知（R623/E15-⓪ 维持）。
+**双源与待核状态**：榜单连续六轮无法静态复核（外壳本轮更新，登录复核优先级 ↑）；飞书规则（S7）未人工核读——干扰细则未知（E0-⑦）；数据集本体 2026-10-14 变更内容未逐任务核对（E0-⑧）；**同名双版本差异未核**（新，E0-⑨）；**预训练池 117 数据集格式未核**（新，E0-⑩）；reset 时限未知（R623/E15-⓪ 维持）。
 
-**关键核算（沿用 + 本轮细分）**：$s=100p+(1-p)s_f$；p 每抬 1pp ≈ +0.87s。**I589 预测性维护面**：若失败 episode 中 5–10% 存在可挽救前兆、干预成功率 30–50%，则 Δp=(1-p)·ε·ρ≈0.748×0.05×0.30…0.748×0.10×0.50 = **+1.1–3.7pp 毛值**，扣除假阳性/预算成本后保守取 **+0.7–1.9pp（s +0.6–1.7）**；**I590** 不单独许诺 p，主要通过训练窗口的效应辅助与池数据利用兑现（E19 通过后保守计 +0.5–1.2pp，防止 I582 碎片化隐性损失）；与 U62 路径（I582 +2–4pp、I587 +1.0–2.0pp、I586 +0.9–1.6pp、I583/I584 +0.8–1.3pp）叠加：p 25.2 → 29–32（理论值，实际按达成率打折）。
+**关键核算（沿用 + 本轮细分）**：$s=100p+(1-p)s_f$；p 每抬 1pp ≈ +0.87s。本轮按任务面细分：**I587 精度面** 8 任务×4–8pp → 总 p +1.0–2.0pp（s +0.9–1.7）；**I586 重复子任务面** 10–11 任务×3–5pp → 总 p +0.9–1.6pp；与 I582（2–4pp）、I583/I584（0.8–1.3pp）叠加路径：p 25.2 → 29–32（理论值，实际按达成率打折）。
 
-### 1. 本轮新证据分析（对 U62 判断的修正与强化）
+### 1. 本轮新证据分析（对 U61 判断的修正与强化）
 
-**P-预失败前瞻可行（VLA-Tug/Backtrack/PREFAIL）**：三篇独立工作共同确认失败前兆可从 (a) VLA 隐层（VLA-Tug/Backtrack 冻结探针）与 (b) 预失败本体/动作轨迹（PREFAIL）学到，且不需要重训策略。U62 的 I570/I587 都是失败显现后的反应式门控；VLA-Tug 的校准漏报/误报界、Backtrack 的冻结策略低开销、PREFAIL 的「最近可干预时刻」分别补上了 I589 的检测、成本、时机三块。
+**P-任务清单实证化（数据侧最大增量）**：权威 32 任务（S6）：
 
-**P-时机与硬件健康（PREFAIL/AAAI/RoboMATCH/Glancer）**：PREFAIL 指出「检测到失败≠仍可挽救」，必须显式估计干预时窗；AAAI 把硬件退化/传感器漂移作为可估计状态而非故障才处理；RoboMATCH 证明监控驱动的多时间尺度协调能治长时程开环盲；Glancer 证明 29ms 级在线 judge 可同时回答「完成/出错」。U62 已把 Glancer 式 judge 写进 I570，本轮获得正式论文锚并明确：I589 不只做检测，要做**健康趋势→风险→净收益干预**。
+| 族 | 任务 | 数量 | 关键属性 |
+|---|---|---|---|
+| 插接（含逆向） | PlugCharger, PlugInEthernet, DisconnectEthernet, RemovePinnedNote | 4 | 精度关键、接触带窄 |
+| 锁扣/拉链 | Unlock, ZipUp | 2 | 精度+织物交叉 |
+| 精密转移/倾倒 | SyringeWaterTransfer, PourOutMedicine | 2 | 精度+流体 |
+| 叠放 | PaperCupStacking, StackBowls | 2 | 长时程重复 |
+| 排列 | ColorArrangement, ArrangePlates, ArrangeTestTubes | 3 | 长时程重复（TestTubes 兼精度） |
+| 分拣 | ConveyorSorting, FruitSorting, FruitCollection, PickOutBatteries | 4 | 长时程重复/动态 |
+| 收纳/装箱 | PackBag, PackDoll, PackPhone, StoreCups, StoreEarphones, StorePaddle, OrganizePencilCase, OrganizeStationery, OrganizeTools, ToolboxStorage | 10 | 长时程（Earphones 线缆精度） |
+| 悬挂/贴放 | HangCup, PlacePhotoFrame | 2 | 定位精度 |
+| 拼装 | SpellRobot | 1 | 长时程重复 |
+| 织物 | FoldTowel | 1 | 形变体 |
 
-**P-通用操作表示与审计（GLA/WAIM/INSIDE/PRIORA/EffectVLA/StriPE/ADAPT-M）**：文献主流是更大规模预训练/跨 embodiment 表示，直接复制不现实；可迁移的三点是：①统一动作接口（PRIORA 的共享接口、WAIM 的动作图像共同目标）；②用**效应预测**接地动作语义（EffectVLA）；③把 embodiment gap 作为显式上下文（INSIDE）而非假设领域无关。我方 32 任务/10 族已有 KG 8 原语，正好可搭轻量「通用技能契约」：schema + 原语效应辅助头 + 留族泛化审计；StriPE 的相位感知采样与 ADAPT-M 的自适应先验作为 I586/I590 训练可选变体，不新开模块。
+→ **精度关键子集 8 任务（PlugCharger/PlugInEthernet/DisconnectEthernet/Unlock/ZipUp/SyringeWaterTransfer/RemovePinnedNote/StoreEarphones，25%）；长时程重复子集 10–11 任务（31%）**。I584 的簇边界、ξ 先验、I583 默认剧本从此建立在实证族表上——U61 的「两天构建」成本再降。
 
-**P-动态与隐含计数评测（LIBERO-Belt/RoboCommons）**：LIBERO-Belt 的「移动传送带 + 指令不声明次数」正对应我方 ConveyorSorting（32 任务之一）与重复子任务进度歧义（I586）；RoboCommons 的开放式演化评测支持 I581/E19 的留族与动态压力测试设计。
+**P-技能条件化（从旁路先验升级为模型条件）**：U61 的 I583 刻意让结构先验「不碰模型」（规避重训风险）；本轮证据表明应该补上「结构进模型」这条腿：MAST-VLA（S49）证明技能条件化是长时程多技能的 SOTA 路线；31% 重复子任务面的**进度歧义**（同场景同技能不同进度）是纯观测条件无法分辨的——SPR（S42）从「度量」侧、I586 从「条件」侧，两面夹击同一问题。与 I583 的关系：**互补而非冗余**——条件化失败（标签噪声）时剧本旁路仍工作；条件化成功时剧本条件供给更准。风险结构互不拖累。
 
-**P-数据线扩张（WBT Inspire 82）**：12-11 批量出现的 G1_WBT_SMPL_Inspire 家务数据集语义覆盖（擦拭/洗涤/洗碗机/整理/补货/替换）与挑战的收纳/织物/排列族高度同构，可作为阶段原语与效应词表的挖掘语料；但动作空间/embodiment 未核（E0-⑪），**只作语义候选，不默认混入动作预训练**。
+**P-精度物理层（灵感词的硬件洞察）**：谐波减速器文献（S50 两篇背景）确认「指令-实测」系统性残差是高减速比传动的固有属性；G1 关节即此构型。三个文献锚（PHASE 柔顺相位/TDC 方向柔顺/F-T 运动学自适应）共同指向：**接触富集任务的最后一毫米属于控制层，不属于 VLA 单步推理**——而检索显示头部方案（单步推理强，S39）与全部 UniBot 相关工作（S38 零命中）均未覆盖此层。学术面上的「无人区 + 25% 任务面」是本轮最强的差异化机会。
 
-### 2. 方案总体架构（SCOPE + LGR + TIR + PAS + SSF + UAP + FLA + PGS + 本轮 I589/I590）
+**P-失败挖掘（流程创新的时机）**：竞赛无公开写文（S38 连续多轮）+ 榜单不可见 → 外部经验矿藏枯竭，**内部失败是唯一可挖矿藏**；WAM 亚军写文先例（S52）提示未来可挖竞品。ProTracer 证明本体感知足以做失败定位（我方接口恰无 F/T）；I588 把 U58–U62 六轮「直觉排序」升级为「数据排序」，服务剩余所有轮次的资源分配。
+
+**P-数据扩容（SCOPE 主轴直接受益）**：S46 发现 117 个非挑战 G1_Dex1 开放数据集（149−32），其中 39 个 11 月刚更新；任务族高度互补（Fold_Clothes/Fold_Socks→织物族、Assemble_*→拼装族、Insert_Electronic_Components/Replace_Mosquito_Liquid/Beading→插接族、Sort_The_Pills→分拣族、Organize_The_Tweezer_Set→精密放置）——跨任务技能迁移的预训练池。前提是格式对齐（E0-⑩：通道数/分辨率/动作维度/控制频率核对，RooibosT 版管线为参照）。
+
+**P-上线临近信号**：外壳更新（S1）+ WBT V3.0 当日更新（S48）→ 官方在活跃推进；榜单开榜后第一批动作应是登录复核快照 + I588 启动挖掘。
+
+### 2. 方案总体架构（SCOPE + LGR + TIR + PAS + SSF + UAP + FLA + PGS）
 
 ```
-                    ┌──────────────── 离线（承 U62 + 本轮新增）────────────────────────────┐
-                    │【I584+】任务文法 KG：32 任务权威族表 ×{物体/阶段原语/失败模式/脆弱点}   │
-                    │【I588+】失败挖掘管线：失败片段定位→双 judge 归因→PR 优先级→实验积压     │
-                    │    └─ 新增：失败库输出 outcome/预失败片段标签 →【I589-训练】             │
-                    │【新 I589】PredMaintGuard 训练：多尺度失败风险探针 + 校准（ECE/漏误报界）│
-                    │【新 I590】UnivSkillContract：统一 schema + 8 原语效应预测辅助头         │
-                    │           + 留族/留簇 transfer matrix + 适配器边际增益审计(E19)         │
-                    │【I586-训练】(σ,u) 标签导出（原语槽与 I590 共享，κ_z 门控）→ VLA 条件化   │
-                    │【SCOPE+】117 非挑战 G1_Dex1 预训练池（E0-⑩）                           │
-                    │【WBT-语义】82 G1_WBT_SMPL_Inspire 原语/效应词表候选（E0-⑪ 过门才用）    │
-                    │ I583 剧本预编译（DAG 选项）；I585 双通道参考统计；I581 评测协议(+E19)    │
+                    ┌──────────────── 离线（承 U61 + 本轮新增）────────────────────────────┐
+                    │【I584+】任务文法 KG：32 任务权威族表（S6）×{物体/阶段原语/失败模式/脆弱点}│
+                    │    → I582 聚类交叉 / I581 ξ 先验 / I583 默认剧本 / I574 模板 / E10 矩阵 │
+                    │【新 I588】失败挖掘管线：失败片段定位→双 judge 归因→PR 优先级→实验积压    │
+                    │【新 I586-训练】(σ,u) 标签自动导出（I569/I574，κ_z 门控）→ VLA 条件化训练  │
+                    │【新 SCOPE+】117 个非挑战 G1_Dex1 预训练池（E0-⑩ 格式核对后混入）        │
+                    │ I583 剧本预编译（新增 DAG 选项，BiPOP 锚）；I585-参考统计（双通道参考）  │
+                    │ I581-b 预检套件（SLO 四件套）→ G1/G3 闸门                              │
                     └───────────────▲──────────────────────────────────────────────────────┘
-                                    │ 权重/探针/路由表/剧本库/画像表/KG/参考分布/契约 schema
+                                    │ 权重/路由表/剧本库/画像表/KG/参考分布
 ┌───────────────────────────────────┴────────────────────────────────────────────────────┐
 │ 在线 PolicyService（N 端口；U60 ⓪–⑧ 全保留）                                            │
-│ reset()：I576 语言缓存 → 剧本加载（P_τ）→ I585-a reset 探针 → I589 风险状态/探针清零     │
+│ reset()：I576 语言缓存 → 剧本加载（预编译 P_τ）→ I585-a reset 探针（曝光/延迟/抖动）      │
 │ get_action(obs) @ chunk 边界：                                                          │
-│ ⓪ I576 语言路由 + 簇 adapter 选择（I582，E19 后条件保留）                     [D0/D1]    │
-│ ① I562 残差接触 e_arm/e_grip → q_t；I587-a 跟踪偏差自校准 b̂（兼作健康特征）    [D0<1ms]   │
-│ ② I570 进度信念 + 阶段验证问题 + 故障归因；【I589 特征汇入】                    [D1<50ms]  │
-│ ②½-a I580 意图前馈；I586 条件供给：σ_k,u_k→VLA（与 I590 契约同源）            [D1]      │
-│ ②½-b I578 事件确认（IoU 与门 + 状态机四出口）                                  [D1]      │
-│ ②½-c【新 I589】前瞻监测与干预时窗：p̂_t(h)/H_t/可挽救性 → argmax 净收益动作     [D1<50ms]  │
-│       （continue / rewind(I583) / 微搜索(I587-c) / 降档 / park(I572)）         [D0/D1]   │
-│ ②¾ I585-b 双通道哨兵（世界漂移 + 策略偏移）→ 保守模式（禁激进干预/微搜索）      [D1]       │
-│ ④ I572 得分预算规划：advance/retry/skip/park + 画像加权；【I589 干预消耗预算】   [D0]     │
-│ ⑤ I571 目标+技能+进度条件化 VLA 出块（I586 条件；I582 adapter；I590 契约同构）   [D2]     │
-│ ⑤½ I587-c 微搜索子程序（= I589 可选干预动作之一，三重上限不变）                 [D2]      │
-│ ⑤¾ I587-b 相位依赖控制档（精度技能→chunk 减半+限速降档）                        [D0]     │
+│ ⓪ I576 语言路由 + 簇 adapter 选择（I582）                                    [D0/D1]    │
+│ ① I562 残差接触 e_arm/e_grip → q_t；【新 I587-a】跟踪偏差自校准 b̂ → 动作前馈   [D0<1ms]   │
+│ ② I570 进度信念 + 阶段验证问题（I583 q_k）+ 故障诊断                          [D1<50ms]  │
+│ ②½-a I580 意图前馈（漂移模式禁 pre-hurry）【I586 条件供给：σ_k,u_k→VLA】      [D1]      │
+│ ②½-b I578 事件确认（IoU 与门 + 状态机四出口）                                [D1]      │
+│ ②¾ I585-b 双通道哨兵（世界漂移 + 策略偏移[原 I573]）→ 保守模式                [D1]      │
+│ ③ I573→I585 行为统计（并入②¾）                                              [D1]       │
+│ ④ I572 得分预算规划：advance/retry/skip/park + 画像加权 + 阶段预算先验         [D0]     │
+│ ⑤ I571 目标+技能+进度条件化 VLA 出块（I586 条件；当前簇 adapter）              [D2]     │
+│ ⑤½【新 I587-c】微搜索子程序（精度技能∧验证「对准未插入」∧残差∈接触带→螺旋+微进给）[D2]  │
+│ ⑤¾【新 I587-b】相位依赖控制档（精度技能→chunk 减半+限速降档，I567/I577 联动）   [D0]     │
 │ ⑥ I575 软截断安全尾；⑦ I577 延迟补偿外推 + I567 率限平滑；⑧ 可选延迟垫片                  │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-分层说明：I589 在线层是**轻量风险探针 + 干预决策器**（复用 I570/I585/I587-a/I562 特征，不重训 VLA；若可选 VLA 隐层探针则线性探针冻结主干），全部可一键回退到 U62 的「仅 I570 反应式」；I590 是**接口契约 + 效应辅助训练 + 留族审计**（离线/训练侧），其 E19 结论直接决定 I582 簇适配器保留强度；WBT 82 数据只进语义挖掘（E0-⑪）。
+分层说明：I586 是**训练配方**（推理侧只多两个 embedding 查表）；I587 三层全部推理侧且逐层独立可回滚（a 校准→b 档位→c 微搜索）；I588 全离线（研发流程，不进在线链路）；I573 并入②¾后行为统计与世界漂移共享滑窗引擎。
 
-### 3. 创新点清单（I561–I588 承 U62 保留；I589/I590 本轮新增全展开）
+### 3. 创新点清单（I561–I585 承 U61 保留；I586/I587/I588 本轮新增全展开）
 
-**保留段（要点重述，全文见 U59–U62）**：I561 轴对齐轻增强 · I562 残差接触证据 · I569 步骤锚图 · I570 进度验证器（Glancer 式二合一 judge；本轮+失败标签接口） · I571 目标条件化 VLA（+技能+进度条件） · I572 得分预算规划器（本轮+干预预算） · I573→I585 策略偏移通道 · I574 回顾重标注引擎（+I586 标签导出） · I575 软截断安全尾 · I576 语言接地路由器 · I577 分级推理栈 · I578 干扰感知护盾 · I579 生成式场景锻造 · I580 意图前馈护盾 · I581 评测可用性工程（+E19/动态压力） · I582 任务隔离联邦聚合（本轮降为条件保留，E19 裁决） · I583 TaskPlaybook（DAG 选项；本轮+阶段可干预动作集/风险） · I584 TaskGrammarKG（权威 32 族表；本轮+8 原语效应槽） · I585 RealObsSentinel（双通道；本轮+健康特征源） · I586 SkillProgCond（技能-进度条件化；本轮与 I590 共享契约） · I587 FineMicro（精度带柔顺微操作；本轮 b̂ 并入健康信号，c 层并入 I589 动作集） · I588 FailMine（失败驱动研发闭环；本轮供 I589 标签）。工程卫生：I567 平滑限速 · I568 N 端口 serving。
+**保留段（要点重述，全文见 U59–U61）**：I561 轴对齐轻增强 · I562 残差接触证据 · I569 步骤锚图 · I570 进度验证器（Glancer 式二合一 judge）· I571 目标条件化 VLA（本轮升级：+技能+进度条件）· I572 得分预算规划器 · I574 回顾重标注引擎（本轮升级：+I586 标签导出）· I575 软截断安全尾 · I576 语言接地路由器 · I577 分级推理栈 · I578 干扰感知护盾 · I579 生成式场景锻造 · I580 意图前馈护盾 · I581 评测可用性工程 · I582 任务隔离联邦聚合 · I583 TaskPlaybook（本轮升级：DAG 选项 + 供给 I586 条件）· I584 TaskGrammarKG（本轮升级：权威 32 族表）· I585 RealObsSentinel（本轮升级：双通道，并入 I573）。工程卫生：I567 平滑限速 · I568 N 端口 serving。
 
 ---
 
-**I589 PredMaintGuard（预失败前瞻监测与干预时窗：把反应式恢复变成前瞻式保养；本轮新增）**
-- **动机**：U62 的 I570/I583 rewind/I587 微搜索都在「失败已显现」后动作，缺「前兆→风险→最近可安全干预时刻」的前瞻层；长时程重复（31%）与精度（25%）任务的失败具累积前兆（滑移/错位/将脱/进度偏移），早 1–2 chunk 可救、晚则不可逆，盲目早干预又浪费 I572 预算并引入扰动。VLA-Tug（S58）证明冻结 VLA 隐层校准探针可早期检测并约束漏/误报；Backtrack（S58）证明小失败预测头+回退无需重训；PREFAIL（S59）强调 latest intervention time；AAAI（S59）证明硬件健康/漂移应显式建模；RoboMATCH（S60）证明监控驱动多尺度协调有效。
-- **与现有方案的差异**：①**阶段条件化多尺度风险**：不是 episode 级单一标量，而是以 I583 当前阶段 σ_k 为条件预测未来 h∈{1,2,4} chunk 的失败概率，与 KG 阶段绑定；②**时机而非仅检测**：显式估计可挽救性与最近可干预时刻 W_t，避免「一超阈值就动」；③**动作集复用**：干预候选就是既有 continue/rewind(I583)/微搜索(I587-c)/降档/park(I572)，按期望净收益选择并受预算与安全门约束；④**特征多源不增传感**：I587-a b̂（指令-实测残差）当硬件磨损/偏差健康代理 + I562 接触残差 + I570 验证 streak/信念方差 + I585 双通道漂移统计 + 可选冻结 VLA 隐层线性探针；⑤**标签来自 I588 失败库**：outcome-labeled rollout 的预失败片段自动标注，按任务/episode 分组切分防泄漏；⑥文献中 VLA-Tug 止于检测、Backtrack 仅回退、PREFAIL 局限非抓持升降且依赖策略结构——我方是阶段化预测性维护+多动作时机决策。
-- **组件**：①**特征 φ_t**（chunk 边界计算）：低维可解释特征（必选）+ 冻结 VLA 隐层探针（可选，只在 E18 证明低维版不足时启用）；②**多尺度探针**：输出 p̂_t(h)=P(未来 h chunk 内失败 | φ_t)，经 isotonic/温度校准，训练标签由 I588 失败库生成（失败 episode 内距失败 ≤h 的窗口为正，成功 episode 负；分组切分）；③**健康/提前量**：H_t=1−max_h p̂_t(h)，L̂_t=min{h:p̂_t(h)≥θ_fail}，可挽救性 q_t（同窗内是否仍处于可干预状态，由历史干预成功与阶段残差界定）；④**干预决策**：对 a∈A_t={continue, rewind, micro_search, downshift, park} 估 r_a(t)·p̂−c_a，仅当 max_a G_a>0 ∧ t∈W_t ∧ 预算未耗尽 ∧ 非漂移保守禁用时动作；⑤**校准闭环**：记录干预结果回灌 I588 失败库，按周重校准阈值与 r_a。
-- **技术可行性**：低维特征版零重训、D1 内 <50ms，当天可回放验证；探针为轻量 MLP/logistic/GBDT；标签复用 I588 失败库与 I570；可选 VLA 隐层线性探针训练成本≈E16 标签导出级别。无需新传感器/新接口。
-- **所需资源**：标签 schema + 落盘 1 天（与 I588 合并）；低维探针训练/校准 1–2 天；E18 回放评测复用 E8 框架；无新数据采集。
-- **落地步骤**：①P0：I588 失败库补 outcome/预失败标签字段；低维特征版探针在回放集上训练并校准；②P0 末：E18 回放 A/B（反应式 vs +I589），仅先接精度 8 任务 + 长时程 11 任务；③P1：通过闸门后全量启用，逐动作灰度（先 rewind/降档，后微搜索/park）；④P1：可选隐层探针消融；⑤P2：周级重校准 + 干预结果回灌 I588。
-- **风险**：假阳性致过度保守/预算浪费；漏报导致错过不可逆点；干预动作本身扰动场景（R627：校准+净收益判据+时窗门+预算上限+漂移模式禁激进动作+E18 红线+保留反应式回退）。
+**I586 SkillProgCond（技能-进度条件化训练：结构先验进模型；本轮新增）**
+- **动机**：31% 任务是重复子任务长时程——同场景同技能在不同进度下正确动作不同，纯观测条件存在**进度歧义**；U61 的剧本/KG 已显式化「当前技能+阶段内进度」，但停留在旁路（改规划不改模型）。MAST-VLA（S49）证明技能条件化是长时程多技能 SOTA 路线；SPR（S42）证明进度可学。证据链完整。
+- **与现有方案的差异**：MAST-VLA 的技能词表人工设计、以 LoRA-MoE 专家化为主轴；我方三点差异：①技能词表由 KG 阶段原语直接导出（8 类，零人工标注）；②技能条件与 I583 剧本/I572 预算/I570 验证门**共享同一事实源**——一处定义三处消费；③主轴是条件 token（近零参数增量），MoE 专家化仅为可选变体（与 I582 任务簇适配器同占适配器轴，须 E16 裁决）。
+- **组件**：①**标签导出**：I569 锚点序列 → σ_t（阶段原语）与 u_t（锚点间弧长归一进度），κ_z 置信度门控（低置信丢弃标签而非错标）；②**条件注入**：VLA 条件 c_t=[ℓ; e_σ; p(u_t)]，训练时 10% 条件 dropout（防止推理时条件错误即崩）；③**推理供给**：剧本（I583）给出 (σ_k, û)，I570 验证门校准后再喂 VLA；④**可选变体（E16-③）**：精度族 LoRA-MoE 微专家（仅插/旋锁两族，MAST-VLA 式）。
+- **技术可行性**：标签由既有 I569/I574 管线导出（增量=导出脚本）；训练并入 SCOPE 重训窗口（边际成本=两个 embedding 层+数据管道）；推理边际成本≈两次查表。
+- **所需资源**：标签导出 1–2 天；重训走既有窗口；无接口改动。
+- **落地步骤**：①4 任务标签混淆矩阵审计（E16-⓪）；②条件化训练 vs 无条件化对照（E16-①②）；③达标则全量+MoE 变体裁决；④与 I583 联调（条件供给链路）。
+- **风险**：标签噪声导致条件失配（R624：κ_z 门控+dropout+E16 审计）；条件过度依赖（推理条件错误即崩——dropout 缓解+I570 校准兜底）；与 I582 适配器轴冲突（MoE 变体仅在 E16 证明 token 不足时启用）。
 
-**I590 UnivSkillContract（通用技能契约：统一接口 + 效应接地 + 留族泛化审计；本轮新增，训练/评测基建）**
-- **动机**：通用操作的本质是「一套共享能力覆盖多任务」，而非 32 个任务各配补丁。U62 的 I582 簇适配器 + I583 逐任务剧本 + I584 KG 短期有效但可能碎片化；I586 已把 (σ,u) 做成共享条件，却缺接口契约、效应语义与跨族迁移的必测协议，无法裁决「共享主干是否足够、适配器是否掩盖不通用」。GLA（S61）证明大规模视频隐动作预训练可做通用 VLA、WAIM（S61）用动作图像统一跨 embodiment 目标、INSIDE（S61）把 embodiment gap 当上下文、PRIORA（S61）证明 MLLM 与动作基座共享动作接口可行、EffectVLA（S62）证明动作条件效应预测能接地动作表示、StriPE（S62）相位感知训练、ADAPT-M（S62）自适应先验、RoboCommons/LIBERO-Belt（S63）提供演化评测与动态重复压力场景。我方不复制大规模预训练，而是把这些洞察落成可在现有 SCOPE 上增量实现的**契约 + 效应辅助 + 留族审计**。
-- **与现有方案的差异**：①I582 是容量隔离（簇适配器）、I586 是条件输入，I590 是**接口/组合/通用性裁决**——回答「要不要适配器、共享表示迁移到哪」；②不是新基座模型，而是版本化 schema + 8 原语共享技能槽 + 轻量效应预测辅助头；③显式以 worst-family（最差族）与留族/留簇 drop 作为闸门，防止平均分掩盖精度族/织物族崩塌；④WBT 82 数据先过 E0-⑪ 格式/embodiment 门，只作语义与效应词表候选；⑤E19 可证伪 I582 适配器与 I590 共享主干，两条路线由数据裁决，不双轴打架。
-- **组件**：①**契约 schema C**（版本化）：统一 obs/action/language/stage(σ,u)/effect 字段与归一化、chunk 语义；32 任务 + 预训练池全部可解析（schema checker 100% 通过）；②**原语效应槽**：每个 KG 阶段原语 σ∈{抓,插,倒,叠,旋/锁,装,分,持} 定义结构化效应签名 ΔE_t（如目标位移/接触/包含/覆盖/计数或进度增量，尽量用可观测/可标注字段），训练共享效应预测头 ê(ΔE_t | h_t, a_t) 作为辅助损失，并用同类原语效应一致性、异类可分离性衡量对齐；③**留族/留簇泛化审计**：transfer matrix M、留族 drop Δ_LOFO(f)=S_f(全族训练)−S_f(留出f)、适配器边际增益 g_ad(f)=S_f(共享+I582)−S_f(共享)、通用覆盖度 U=各族得分的调和平均（惩罚最差族）；④**上下文/可选训练变体**：INSIDE 式 system-ID 上下文（用 I587-a 的 command-response 残差统计作为 embodiment/退化上下文，仅在池混合时启用）；StriPE 式相位感知采样与 ADAPT-M 式观测条件先验作为 I586/重训可选变体，不新开训练点。
-- **技术可行性**：schema 与 checker 1–2 天工程；效应标签可由 32 任务 KG 阶段 + I569 锚点自动导出（与 I586 标签同管线）；效应预测头可先在冻结骨干特征上独立训练做审计（无需重训），再在 SCOPE 窗口作为辅助损失并入；E19 分阶段：先冻结骨干 effect/contract 审计，再在重训窗口做留簇/留族对照，避免一次性 10 族全量重训成本。
-- **所需资源**：契约 schema 1–2 天；效应标签导出 1 天（复用 I574/I586 管线）；E19 评测 ≈ E16 算力（分阶段）；训练边际=效应预测小头+可选相位采样；无新传感器。
-- **落地步骤**：①P0：定义 schema v1 与 8 原语效应字段；32 任务数据全量解析校验；②P0：E0-⑪ 抽样 5 个 WBT 数据集做格式/embodiment 判定；③P1：冻结骨干上训效应预测头 + 原语效应分离度审计；④P1：重训窗口做共享主干 vs I582 簇适配器对照（E19 分阶段）并计算 g_ad/U；⑤P2：按 E19 结论定适配器保留清单与池混合方案。
-- **风险**：共享契约稀释难族容量（精度/织物）或强制统一导致训练成本上升；留族实验算力大；缓解（R628：worst-family 约束 + I582 适配器条件保留 + E19 分阶段 + 未过门回退 U62 方案）。
+**I587 FineMicro（精度带柔顺微操作：物理残差的三层推理侧补偿；本轮新增）**
+- **动机**：谐波减速器构型的「指令-实测」系统性残差（传动误差/扭转柔性/摩擦，S50 背景文献）+ 25% 精度任务面的次毫米对准需求——纯位置控制+固定 chunk 的成功率天花板；头部方案强在单步推理、学术检索显示此层无人覆盖（S38+S39+S50）。
+- **与现有方案的差异**：F/T 运动学自适应（2608.21592）需要力传感，我方用**本体残差**（指令关节增量 vs 实测关节增量）替代（ProTracer S51 证明本体信号足以定位接触异常）；PHASE（2609.30889）需触觉阵列，我方微搜索由 **I570 验证门 + I562 视觉-本体残差**触发；文献均面向单任务插入，我方嵌入**剧本阶段结构**（σ∈{插,旋/锁} 时自动激活）——技能条件化的控制层配对。
+- **组件**：①**I587-a 跟踪偏差自校准**：r_t=Δq_cmd,t−Δq_obs,t，滑窗 W_b 稳健估计 b̂（中位数/截尾），动作前馈修正 a'=a+Ĉb̂（‖b̂‖∞≤β_clamp），episode 内在线更新、reset 后重置；②**I587-b 相位依赖控制档**：σ∈{插,旋/锁} 时 chunk 减半+限速降一级（I567/I577 联动，纯配置切换）；③**I587-c 微搜索子程序**：触发=验证门「对准未插入」连续 m_s 次 ∧ I562 残差∈接触带；动作=平面螺旋（r_0→r_min 收缩，节距 λ）+轴向微进给；退出=插入验证通过/残差越带/步数预算 B_s 耗尽；每阶段至多一次。
+- **技术可行性**：三层全部推理侧、零重训、零接口改动；a 层 O(1)/步（D0 内）；c 层动作模式是预定义参数化轨迹（不占推理预算）；回滚粒度=层。
+- **所需资源**：实现 2–3 天；E17 评测算力（复用 E8 框架）；无新数据。
+- **落地步骤**：①a 层先行（当天可上，回放验证 b̂ 稳定性）；②b 层配置接线；③c 层回放标定（触发精度/退出率）+ E17 消融；④三层依 E17 结果独立决定进提交链。
+- **风险**：微搜索扰动场景（R625：三重上限+越带即退+episode 限次+E17 安全指标——碰撞率不增才启用）；b̂ 估计发散（clamp+中位数稳健估计+漂移模式禁用 c 层——与 I585 保守模式联动）；a 层与延迟补偿（I577）耦合（b̂ 只吸收低频偏差，高频归 I577——频带显式划分）。
 
-### 4. 形式化定义（U63 定义 221–222；196–220 承 U58–U62 有效）
+**I588 FailMine（失败驱动研发闭环：让优先级由数据决定；本轮新增，流程型）**
+- **动机**：竞赛无公开写文+榜单不可见（S38）→ 外部经验矿藏枯竭、内部失败是唯一矿藏；U58–U62 六轮清单排序依赖直觉，错配代价随剩余时间放大。WAM 亚军写文先例（S52）提示未来可挖竞品经验。
+- **与现有方案的差异**：文献失败分析多止步于「诊断报告」（ProTracer）或「运行时恢复」（FLARE，我方已有 I583 rewind 承接运行时面）；我方差异：①诊断直接落到 **KG F 节点**（结构化归因，不是自由文本）；②产出是**带优先级得分的实验积压**（PR(f)=freq×Δp̂/cost），每项必须挂可证伪实验；③与 I574 重标注、FACT 式数据加权（2608.10232）双向闭环——挖掘结果反哺数据侧。
+- **组件**：①**失败库**：内部评测全量回放落盘（episode+动作+判定）；②**定位**：ProTracer 式本体感知失败片段定位；③**归因**：双 judge（I570 + Glancer 式 4B）×KG F 节点（12+ 失败模式），置信度加权；④**排序**：PR 得分（Δp̂ 来自消融先验表，随实验结果回溯校准）；⑤**积压**：实验候选列表 → E 系列优先级；数据侧行动 → I574/FACT。
+- **技术可行性**：全部离线、复用 I574/I584/I570 基建；LLM 辅助归因+人工抽检 20 条/月。
+- **所需资源**：回放存储纪律 + 1–2 天管线实现；无训练。
+- **落地步骤**：①失败库 schema+落盘（P0 起）；②定位+归因管线（P1）；③PR 表首版（首次内部全量评测后）；④每轮迭代优先深化积压头部项（与本循环的「挖掘/深化/修剪」纪律同构）。
+- **风险**：归因噪声/挖掘偏置（R626：双 judge 交叉+置信度加权+人工抽检+PR 回溯校准）；回放存储不足（P0 起强制落盘纪律）。
 
-**定义 221（预失败前瞻监测与干预时窗）**：设 chunk 边界 t 的特征 $\phi_t\in\mathbb R^d$（可选冻结 VLA 隐层 $h_t$、I587-a 偏差估计 $\hat b_t$、I562 接触残差 $e_t$、I570 验证信念/连续失败 streak、I585 双通道统计）。多尺度探针输出 $\hat p_t(h)=\Pr(\text{未来 }h\text{ 个 chunk 内失败}\mid\phi_t)$，$h\in H=\{1,2,4\}$；经保序校准 $g$ 使留出集 $\mathrm{ECE}\le\epsilon_{cal}$ 且 $\hat p_t(h_1)\le\hat p_t(h_2)$（$h_1<h_2$）。健康指数 $H_t=1-\max_{h\in H}\hat p_t(h)$；估计提前量 $\hat L_t=\min\{h:\hat p_t(h)\ge\theta_{fail}\}$（无则 $\infty$）；可挽救性 $q_t=\Pr(\text{当前状态存在可成功干预动作}\mid\phi_t)$。干预动作集 $A_t=\{\text{continue},\text{rewind},\text{micro-search},\text{downshift},\text{park}\}$，各动作估计恢复率 $r_a(t)$ 与步数/预算成本 $c_a(t)$；净收益 $G_a=p̂_t(\hat L_t)\cdot q_t\cdot r_a(t)-\lambda_t c_a(t)$。干预时窗 $W_t$ 定义为 $q_t\ge\theta_s$ 且至少一动作 $G_a>0$ 的时段；在线决策 $a^*=\arg\max_a G_a$ 仅当 $t\in W_t$、$G_{a^*}>0$、阶段/回合干预预算未耗尽且非漂移保守禁用时执行，否则 continue；干预结果回灌 I588 失败库用于周级重校准。
+### 4. 形式化定义（U62 定义 218–220；196–217 承 U58–U61 有效）
 
-**定义 222（通用技能契约与留族泛化审计）**：契约 $\mathcal C$ 将任意任务 $\tau$ 的转移映射为规范元组 $(o_t,a_t,\ell_\tau,z_t,\Delta E_t)$，其中 $z_t=(\sigma_t,u_t)$ 为 I586 技能-进度标签，$\sigma_t\in\Sigma$（KG 8 阶段原语），$\Delta E_t$ 为原语效应签名（目标状态/接触/包含/覆盖/计数或进度增量等可观测字段）。共享策略 $\pi_\theta(a\mid o,\ell,z,\text{ctx})$，效应预测头 $e_\psi(\Delta E\mid h(o),a)$，效应辅助损失 $\mathcal L_{eff}=\mathbb E[\mathrm{dist}(e_\psi,\Delta E)]$；原语对齐度以类内效应离散度/类间距比衡量。对族集合 $\mathcal F$（10 族）：转移矩阵 $M_{f\leftarrow f'}=\mathrm{Eval}_f(\pi\text{ 训练于 }f'\cup\mathcal F\setminus f)$；留族退化 $\Delta_{LOFO}(f)=S_f(\pi_{\mathcal F})-S_f(\pi_{\mathcal F\setminus f})$；适配器边际增益 $g_{ad}(f)=S_f(\pi_{\text{共享}}+\text{adapter}_f)-S_f(\pi_{\text{共享}})$；通用覆盖度 $U=\mathrm{HM}_{f\in\mathcal F}(S_f)$（调和平均）。E19 闸门：共享主干通过需 $U_{share}\ge U_{cluster}-\delta_U$ 且 $\min_f S_f$ 不低于基线 $-\delta_w$；簇适配器保留需 $g_{ad}(f)>\delta_{ad}$；否则回退 I582 默认。
+**定义 218（技能-进度条件化）**：标签 $z_t=(\sigma_t,u_t)$：$\sigma_t\in\{$抓,插,倒,叠,旋/锁,装,分,持$\}$（KG 阶段原语），$u_t\in[0,1]$（锚点间弧长归一进度）。标签置信度 $\kappa_z$ 由锚点匹配度给出，$\kappa_z<\theta_z$ 丢弃标签。VLA 条件 $c_t=[\ell;\;e_{\sigma_t};\;p(u_t)]$；训练时以 $p_{drop}=0.1$ 条件 dropout（$c_t$ 退化为 $[\ell]$）。推理时 $(\sigma_k,\hat u)$ 由剧本（I583）供给、I570 验证门校准。可选变体：精度族 LoRA-MoE 微专家（条件同上+路由偏置 $\rho(\sigma)$）——仅在 E16 证明 token 条件化不足时启用（与 I582 适配器轴冲突需裁决）。
 
-### 5. 算法伪代码（U63 增量；U62 §5 的 I586/I587/I588 继续有效）
+**定义 219（精度带柔顺微操作）**：①跟踪偏差自校准：$r_t=\Delta q^{cmd}_t-\Delta q^{obs}_t$，$b̂_t=\mathrm{median}(r_{t-W_b..t})$（episode 内），修正 $a'_t=a_t+\hat C b̂_t$，$\|b̂\|_\infty\le\beta_{clamp}$；频带划分：b̂ 只吸收低频（<0.5Hz）偏差，高频归 I577 延迟补偿。②相位依赖控制档：$\sigma\in\{$插,旋/锁$\}\Rightarrow$ chunk 长度减半 ∧ 限速档 $-1$。③微搜索子程序：触发 $g_t=\mathbb 1[\mathcal V(\text{对准未插入})\ge m_s \wedge e_t\in B_{contact}]$；动作=平面螺旋 $r(s)=\max(r_{min},r_0-\lambda s)$ + 轴向微进给 $\delta_z$；退出 $=\mathcal V(\text{插入})=1 \vee e_t\notin B_{contact} \vee s\ge B_s$；每阶段至多一次；漂移保守模式下禁用。
+
+**定义 220（失败挖掘优先级）**：失败模式 $f\in F$（KG 节点）；$\mathrm{PR}(f)=\mathrm{freq}(f)\times\widehat{\Delta p}(f)/\mathrm{cost}(f)$，其中 freq 由双 judge 归因置信度加权（$\mathrm{freq}=\sum_i \kappa_{judge}\cdot\mathbb 1[\hat f_i=f]$），$\widehat{\Delta p}(f)$ 为该失败模式对应干预的消融先验增益（随实验回溯更新），cost 为实现人日。积压按 PR 降序；每项必须挂一个可证伪实验（预期方向+判定阈值），两次实验不显著则降权（PR×0.3）。
+
+### 5. 算法伪代码（U62 增量；U61 §5 的 I583/I584/I585 部分继续有效）
 
 ```python
-# ── I589 预失败前瞻监测（训练离线，推理在线）────────────────────────────
-def extract_health_features(policy_state, obs, ctx):
-    return concat([
-        policy_state.vla_hidden,                 # 可选（冻结 VLA 隐层）
-        policy_state.b_hat,                      # I587-a 跟踪残差=磨损/偏差代理
-        obs.contact_residual,                    # I562 e_t
-        ctx.verifier.streak_no, ctx.verifier.belief_entropy,  # I570
-        ctx.sentinel.world_drift, ctx.sentinel.policy_shift,  # I585
-        policy_state.action_sat_rate,            # 限幅触发率
-    ])
+# ── I586 标签导出（离线，并入 I574 管线）──────────────────────────────
+def export_skill_progress_labels(episodes, anchors, kg_primitives):
+    Z = {}
+    for ep in episodes:
+        seq = match_anchor_sequence(ep, anchors[ep.task])       # I569 匹配
+        for t, (k, arc) in enumerate(zip(seq.stage_idx, seq.arc)):
+            kap = anchor_confidence(ep, t, seq)                # 匹配度
+            if kap >= CFG.kappa_z:                             # 低置信丢弃
+                Z[ep, t] = (kg_primitives[seq.stage[k]], arc, kap)
+    return Z                                                   # (σ, u, κ_z)
 
-def train_failure_probe(labeled_rollouts, group_key):
-    # 标签来自 I588 失败库：失败 ep 内距失败 <=h chunk 的窗口为正
-    X, Y, G = [], [], []
-    for ep in labeled_rollouts:
-        t_fail = ep.first_terminal_failure_time()
-        for t, phi in ep.chunk_features():
-            y = {h: int(t_fail is not None and 0 < t_fail - t <= h)
-                 for h in CFG.horizons}
-            X.append(phi); Y.append(y); G.append(ep.task_id)
-    # 分组切分（任务/episode）防泄漏；多尺度头 + 单调性约束/校验
-    probe = fit_calibrated_multihorizon(X, Y, groups=G,
-                                        calibrator="isotonic")
-    assert ece(probe, valid_split) <= CFG.eps_cal
-    return probe
+def vla_forward(obs, lang, cond, drop):                        # 条件注入
+    if drop: cond = None                                       # p=0.1 条件 dropout
+    e_sigma = embed_skill(cond.sigma) if cond else PAD
+    e_prog  = embed_progress(cond.u)   if cond else PAD
+    return vla(obs, lang, e_sigma, e_prog, cluster_adapter)    # I582 轴不变
 
-def predicative_maintenance(self, obs, ctx):
-    phi = extract_health_features(self.state, obs, ctx)
-    p = self.probe.predict(phi)                       # {h: p_hat_t(h)}
-    H = 1.0 - max(p.values())
-    L_hat = min([h for h, v in p.items() if v >= CFG.theta_fail],
-                default=float("inf"))
-    q = self.salvage_model.predict(phi)               # 可挽救性
-    if ctx.drift_mode == "conservative":
-        return "continue"                             # 漂移保守禁用激进动作
-    best, best_g = "continue", 0.0
-    for a in ["rewind", "micro_search", "downshift", "park"]:
-        r_a, c_a = self.intervention_value(a, ctx)
-        g_a = p.get(L_hat if L_hat != float("inf") else 1, 0.0) * q * r_a \
-              - CFG.lam * c_a
-        if g_a > best_g and ctx.budget.can_afford(c_a):
-            best, best_g = a, g_a
-    if best_g <= 0 or not ctx.in_window(q) or ctx.intervention_used >= CFG.B_int:
-        return "continue"
-    ctx.log_intervention(best, phi, p, q)             # 回灌 I588 失败库
-    return best
+# ── I587 三层（在线）─────────────────────────────────────────────────
+def bias_calibrate(self, dq_cmd, dq_obs):                       # ⑤ 前一步后
+    self.res_win.push(dq_cmd - dq_obs)                         # 低频带
+    self.b_hat = clip(median(self.res_win), beta_clamp)        # 稳健+限幅
 
-# ── I590 通用技能契约（离线审计 + 训练辅助）───────────────────────────────
-def validate_contract(episodes, schema):
-    for ep in episodes:                                # 32 任务 + 预训练池
-        rec = schema.parse(ep)                         # (o,a,l,z,dE)
-        assert schema.check(rec), f"{ep.task}: schema violation"
-    return True
+def apply_correction(self, a):
+    return a + self.C @ self.b_hat                             # a'=a+Ĉb̂
 
-def effect_aux_loss(e_pred, dE_true):
-    return mean_distance(e_pred, dE_true)              # 共享原语效应槽
+def phase_gear(self, sigma):                                    # ⑤¾ [D0]
+    if sigma in {INSERT, ROTATE_LOCK}:                         # 定义 219-②
+        self.chunk_len //= 2; self.limiter.tier -= 1           # I567/I577
 
-def generalization_audit(eval_scores, families, shared, cluster):
-    # eval_scores: S[f][setting], 共享主干 vs 逐簇适配器 vs 留族训练
-    U_share = harmonic_mean([eval_scores[f]["shared"] for f in families])
-    U_clu   = harmonic_mean([eval_scores[f]["cluster"] for f in families])
-    delta_w = min(eval_scores[f]["shared"] for f in families) \
-              - min(eval_scores[f]["baseline"] for f in families)
-    g_ad = {f: eval_scores[f]["cluster"] - eval_scores[f]["shared"]
-            for f in families}
-    keep_adapters = [f for f in families if g_ad[f] > CFG.delta_ad]
-    # E19 闸门：共享主干不劣于簇方案且最差族不退化
-    shared_pass = (U_share >= U_clu - CFG.delta_u) and (delta_w >= -CFG.delta_w)
-    return {"U_share": U_share, "U_cluster": U_clu,
-            "keep_adapters": keep_adapters, "shared_pass": shared_pass}
+def micro_search(self, obs, ctx):                               # ⑤½ [D2]
+    st = ctx.playbook.current                                  # I583 阶段
+    if not (st.sigma in {INSERT, ROTATE_LOCK}
+            and ctx.verifier.streak_no >= CFG.m_s
+            and ctx.contact.in_band):                          # 触发门
+        return None
+    if ctx.drift_mode == "conservative" or st.searched:        # 漂移/限次
+        return None
+    st.searched = True
+    return spiral_trajectory(r0=CFG.r0, r_min=CFG.r_min,
+                             pitch=CFG.lam, dz=CFG.dz,
+                             exit=lambda o: ctx.verifier.inserted(o)
+                                        or not ctx.contact.in_band)  # 越带即退
+
+# ── I588 挖掘管线（离线，P1 起）──────────────────────────────────────
+def mine_failures(self, eval_round):
+    F = defaultdict(float)
+    for ep in eval_round.failures:
+        seg = protracer_locate(ep.proprio, ep.actions)         # S51 定位
+        a1 = self.verifier.attribute(seg, KG.F_nodes)          # I570 judge
+        a2 = glancer_judge.attribute(seg, KG.F_nodes)          # 4B judge
+        if a1.mode == a2.mode:                                 # 双 judge 交叉
+            F[a1.mode] += (a1.conf + a2.conf) / 2
+    ranked = sorted(KG.F_nodes,
+                    key=lambda f: PR(f, F[f], self.gain_prior,
+                                     self.cost_table), reverse=True)
+    backlog = [falsifiable_experiment(f, self.gain_prior[f])
+               for f in ranked[:K_TOP]]                        # 每项挂可证伪实验
+    self.gain_prior.update(eval_round.ablation_results)        # 回溯校准
+    return backlog                                             # → E 系列优先级
 ```
 
-### 6. 复杂度与资源预算（增量；U58–U62 §6 全表继续有效）
+### 6. 复杂度与资源预算（增量；U58–U61 §6 全表继续有效）
 
 | 模块 | 离线/在线 | 复杂度 | 资源 |
 |---|---|---|---|
-| I589 低维特征探针 | 在线 | 特征拼接 + 小模型前向，O(d)，D1 内 | <5ms/chunk；训练分钟级 |
-| I589 隐层探针（可选） | 在线 | 冻结 VLA 隐层线性/MLP 头 | 复用隐层，边际 <5ms；训练小时级 |
-| I589 干预决策 | 在线 | 4 动作净收益计算 O(|A|)，D0/D1 | 可忽略 |
-| I589 标签生成 | 离线 | O(N_ep×T) 复用 I588 失败库 | 1 天（与 I588 合并） |
-| I590 契约 schema/checker | 离线一次 | O(N_ep) 解析 | 1–2 天工程 |
-| I590 效应标签导出 | 离线一次 | 复用 I569/I586 锚点管线 | 1 天 |
-| I590 效应预测辅助头 | 训练侧 | 小预测头（可选冻结骨干先审计） | 重训窗口边际成本 |
-| I590 留族/留簇审计 | 离线评测 | 分阶段（先冻结骨干，再重训窗口） | ≈E16 算力，E19 分阶段 |
+| I586 标签导出 | 离线一次 | O(N_ep×T) 锚点匹配 | 1–2 天，复用 I574 管线 |
+| I586 条件化训练 | 离线（并入 SCOPE 重训） | +2 embedding 层 | 重训窗口内边际成本 |
+| I586 推理条件供给 | 在线 | 查表 O(1) | D1 内 |
+| I587-a 校准 | 在线 | O(W_b) 滑窗中位数，D0 内 | <1ms/步 |
+| I587-b 相位档 | 在线 | 配置切换 O(1) | D0 |
+| I587-c 微搜索 | 在线 | 参数化轨迹，无推理开销 | D2（动作流） |
+| I588 挖掘管线 | 离线 | O(|F|×双 judge) | LLM API + 存储纪律 |
+| E16/E17 消融 | 离线评测 | 各 ≈ E8 算力 | 复用评测框架 |
 
-### 7. 实验设计（E0–E17 承 U62 有效；新增 E18/E19/E0-⑪；E0-⑨⑩ 维持）
+### 7. 实验设计（E0–E15 承 U61 有效；新增 E16/E17；E0-⑨⑩ 维持）
 
-- **E18 预失败前瞻监测消融（I589，P0 末先行低维版，P1 完整版）**：数据=I588 失败库 outcome-labeled rollout（按任务/episode 分组切分）；设置：①U62 反应式基线（I570 验证门+rewind+可选微搜索）②+低维特征探针与校准 ③+净收益干预时窗决策 ④可选隐层探针变体 ⑤消融：去掉校准/去掉时窗/只允许单一动作（对照 Backtrack 式回退）。指标：校准 ECE≤0.05、Brier、早期检测 AUROC/AUPRC、触发精度≥60%、漏报率/假阳性率、提前量分布中位数≥1 chunk、干预后挽救率、p、s、**安全红线（碰撞/跌落/场景扰动率不增）**、干预预算消耗与净值>0、每阶段步数。回归护栏：4 短任务（HangCup/StoreCups/PlugCharger/PickOutBatteries）及 4 个非精度短线任务不退化；先仅在精度 8 + 长时程 11 子集灰度。预期：相对反应式基线净 p +0.7–1.9pp（s +0.6–1.7），假阳性成本被净收益判据压住。
-- **E19 通用技能契约与留族泛化审计（I590，P1，随 SCOPE 重训窗口分阶段）**：⓪ schema 合规：32 任务 + 预训练池抽样 100% 通过 schema checker；⓪½ 8 原语效应标签一致性抽检（4 任务人工核对）；①冻结骨干效应头审计：原语效应类内散度/类间距比、效应对下游阶段推进的线性可读性；②训练窗口对照：`共享主干` vs `共享+I582簇适配器` vs `共享+可选相位采样/自适应先验变体`，分阶段先 4 簇/代表 3 族（插接/叠放/织物），再决定是否全 10 族；指标：各族成功率、调和平均覆盖度 U、最差族分数、留簇/留族 drop Δ_LOFO、适配器边际增益 g_ad、少样本适配（k=5/10 示范）效率、条件混淆率；闸门：共享主干 U_share≥U_cluster−δ_U 且 worst-family 不退化；仅 g_ad>δ_ad 的簇保留 I582 适配器，否则收敛为共享主干。③动态/隐含计数压力测试（LIBERO-Belt/RoboCommons 锚）：内部仿真造「移动传送带 + 指令不声明次数」切片，测重复进度/计数鲁棒性（对接 ConveyorSorting 与 I586）。预期：共享主干在池数据混入后 3 个代表族少样本效率提升，且不牺牲精度族。
-- **E0-⑪ WBT 格式/embodiment 核对（P0）**：抽样 5 个 `G1_WBT_SMPL_Inspire_*`（如 Wipe Mirror / Dishwasher 系列 / Tidy Shelf）核对字段 schema（相机数/分辨率、动作/关节维度、控制频率、SMPL 与机器人映射、是否 G1 本体）；输出判定：仅语义/原语/效应词表可用 vs 可直接作动作预训练；不通过则只进 I590 的语义挖掘。
+- **E16 条件化消融（I586，P1，随 SCOPE 重训窗口）**：⓪ 标签审计先行：4 任务（PackBag/ColorArrangement/PlugCharger/SpellRobot）混淆矩阵（σ 标签 vs I570 实测阶段），agreement<85% 则暂停训练先修标签；①{无条件化} vs ②{技能 token} vs ③{技能+进度} × 长时程重复 11 任务；④可选 MoE 变体仅在②③不足时测。指标：阶段推进率、p、s、条件混淆率、dropout 鲁棒性（推理时随机投毒条件 10% 的得分退化）。回归护栏：4 短任务（HangCup/StoreCups/PlugCharger/PickOutBatteries）无退化。预期：③≥① +2pp（长时程子集）、进度条件贡献 ≥ 技能条件贡献（歧义假设检验）。
+- **E17 微操作消融（I587，P1，先行 a 层 P0 末）**：精度 8 任务 × {基线 / 仅 a 校准 / a+b 相位档 / a+b+c 微搜索}。指标：p、插入完成率、**碰撞/场景扰动率（安全红线：不增才启用下一层）**、每阶段步数、微搜索触发精度（触发时真需搜索的比例≥60%）与退出正确率≥90%。预期：a 层 +1–2pp（8 任务）、c 层再 +2–5pp；a 层回放验证：b̂ 收敛（W_b=50 步内方差<0.2×终值）。
+- **E0-⑨⑩（数据核对，P0）**：⑨ 同名双版本抽样对比（StoreEarphones vs Store_Earphones 各 1 episode 并排可视化+特征 schema diff）；⑩ 预训练池格式核对：117 数据集 × {相机数/分辨率/动作维度/控制频率/language 字段} 批量脚本核对 → 输出可用集清单（预计优先纳入：织物/拼装/插接族近邻任务）。
 
-### 8. 风险登记（R594–R626 承 U62 有效；新增 R627–R628）
+### 8. 风险登记（R594–R623 承 U61 有效；新增 R624–R626）
 
 | 风险 | 影响 | 概率 | 缓解 |
 |---|---|---|---|
-| R627 前瞻监测假阳性/漏报/时机错 | 过度保守耗预算、扰动场景；或错过不可逆点白丢分 | 中 | 保序校准（ECE≤0.05）+ 净收益判据 G_a>0 + 可挽救性/时窗门 + 干预预算上限 + 漂移保守禁用激进动作 + E18 触发精度≥60%/漏误报红线 + 保留 I570 反应式回退 + 精度/长时程子集先行灰度 |
-| R628 通用契约稀释难族容量/审计成本 | 强制共享主干降低精度族/织物族分数；留族实验耗算力 | 中 | worst-family 硬约束（最差族不退化）+ I582 适配器按 g_ad 条件保留 + E19 分阶段（冻结骨干审计先行）+ 效应头不在低维可解释特征未验证前不并入主训练 + 未过门回退 U62 方案 |
+| R624 技能/进度标签噪声 | 条件化失配，训练被污染 | 中 | κ_z 门控丢弃低置信标签 + 10% 条件 dropout + E16-⓪ 审计先行（agreement<85% 不开训）+ 推理侧 I570 校准条件 |
+| R625 微搜索扰动场景/卡死 | 精度任务反而丢分 | 中 | 触发三重门控 + 半径/步数上限 + 越带即退 + 每阶段限一次 + 漂移模式禁用 + E17 安全红线（碰撞率不增） |
+| R626 失败归因噪声/挖掘偏置 | 积压误导资源分配 | 中 | 双 judge 交叉 + 置信度加权 + 月度人工抽检 20 条 + PR 回溯校准 + 两次不显著降权 ×0.3 |
 
-**最大风险（更新）**：仍为 **R594+R595（评分点错位与示范外失败）**——I589 只挽救「有前兆且可干预」的失败，对任务语义理解/评分维度错位无能为力；其执行层主要衍生风险是 R627（假阳性过度保守），由净收益判据与 E18 红线隔离在灰度链内。
+**最大风险（更新）**：仍为 R594+R595（评分点错位与示范外失败）；本轮 I587 的 a 层（零风险先手）不改变主轴风险结构，c 层被 E17 安全红线隔离在可选链之外。
 
-### 9. 分阶段技术路线图（增量更新；框架承 U62 §9）
+### 9. 分阶段技术路线图（增量更新；框架承 U61 §9）
 
 | 阶段 | 时间 | 本轮增量内容 | 闸门增量 | 回滚点 |
 |---|---|---|---|---|
-| **P0 基线冲刺** | 第 1–2 周 | + I588 失败库补 outcome/预失败标签字段；+ I589 低维特征探针与回放校准（当天可上灰度）；+ I590 契约 schema v1 与 8 原语效应字段、32 任务解析校验；+ E0-⑪ WBT 抽样核对 | G1 既有项 + **E18 低维版触发精度≥60%/ECE≤0.05/安全红线绿** + schema 100% 合规 | tag v0.1 |
-| **P1 主线** | 第 3–6 周 | + E18 完整版（净收益干预时窗+可选隐层探针）；+ I590 冻结骨干效应头审计 + 重训窗口分阶段留簇对照（E19）；+ I582 适配器按 g_ad 裁决；+ 动态重复压力切片（LIBERO-Belt 式）；+ I586/I583 触点在重训中与契约联调 | G2 新增：**E18 净 p/s 正收益且安全红线全绿**、**E19 共享主干不劣于簇方案且最差族不退化**；承 U62 哨兵标定绿 | tag v0.2 |
-| **P2 数据与收尾** | 第 7 周起 | + I589 全量启用与周级重校准（干预结果回灌 I588）；+ I590 按 E19 结论固化适配器清单；+ 预训练池（E0-⑩）与 WBT 语义（E0-⑪ 通过部分）混入/词表落地；+ sim2real 台账收尾 | G3 既有项 + 预检/金丝雀/哨兵三绿（承 U62）+ E18/E19 达标项入链 | tag v1.0（最稳提交） |
+| **P0 基线冲刺** | 第 1–2 周 | + I587-a 校准（当天可上，回放验证 b̂ 收敛）；+ I584 权威 32 族表落档（S6）；+ E0-⑨⑩ 数据核对；+ I588 失败库落盘纪律（P0 起）；+ I586 标签导出脚本 | G1 既有项 + **a 层回放验证绿** + 族表/数据核对产出 | tag v0.1 |
+| **P1 主线** | 第 3–6 周 | + E16-⓪标签审计→条件化训练（随 SCOPE 窗口）；+ I587-b/c 与 E17 消融；+ I588 定位/归因/PR 首版；+ I583 DAG 选项实现（BiPOP 锚） | G2 新增：**E16-③ ≥ 无条件化 +2pp（长时程）**、**E17 各层安全红线全绿**；哨兵标定全绿（承 U61） | tag v0.2 |
+| **P2 数据与收尾** | 第 7 周起 | + 预训练池（E0-⑩ 可用集）混入重训；+ I586 全量+MoE 裁决；+ I585 双通道全量；+ I588 每轮挖掘迭代 + sim2real 台账收尾 | G3 既有项 + 预检/金丝雀/哨兵三绿（承 U61）+ E16/E17 达标项已入链 | tag v1.0（最稳提交） |
 
-### 10. 修剪与继承表（U62→U63）
+### 10. 修剪与继承表（U61→U62）
 
-| 来源 | 处置 | U63 去向 |
+| 来源 | 处置 | U62 去向 |
 |---|---|---|
-| U62 I561–I588（SCOPE+PAS+SSF+UAP+FLA+PGS） | 保留 | 定义 196–220 继续有效 |
-| U62 I570 进度验证器 | 保留+扩展 | 失败片段标签/在线信念供给 I589 |
-| U62 I583 TaskPlaybook | 保留+扩展 | 阶段节点暴露允许干预动作集与风险 |
-| U62 I585 RealObsSentinel | 保留+扩展 | 双通道统计作为 I589 健康特征源 |
-| U62 I587 FineMicro | 保留+整合 | b̂ 并入 I589 健康代理；c 层微搜索成为 I589 可选干预动作 |
-| U62 I588 FailMine | 保留+扩展 | 失败库供 I589 预失败标签；PR 表加预测误差/假阳性成本项 |
-| U62 I582 任务簇适配器 | 保留+条件化 | E19 用 g_ad 裁决保留清单 |
-| U62 I586 SkillProgCond | 保留+共享 | 8 原语槽与 I590 契约共享 |
-| AAAI 硬件老化监测（本轮候选） | 合并 | → I589 特征/健康度定义（不新开硬件模块） |
-| Glancer 在线 judge（本轮候选） | 合并 | → I570 文献锚（不新增 judge） |
-| RoboCommons/LIBERO-Belt（本轮候选） | 合并 | → I581/E19 评测协议与动态压力切片 |
-| StriPE/EffectVLA/ADAPT-M（本轮候选） | 合并 | → I590 效应辅助/训练可选变体（不新开训练点） |
-| U62 E14–E17、R620–R626、S38–S53 | 保留 | 全部有效 |
-| U63 新增 | — | I589/I590；E18/E19；定义 221–222；R627–R628；S54–S63；E0-⑪；§9 闸门增量 |
+| U61 I561–I582（SCOPE+PAS+SSF+UAP+FLA） | 保留 | 定义 196–214 继续有效 |
+| U61 I583 TaskPlaybook | 保留+升级 | +DAG 选项（BiPOP，S52）+ 供给 I586 条件（σ_k,û） |
+| U61 I584 TaskGrammarKG | 保留+升级 | +权威 32 任务族表（S6）——簇边界/ξ 先验/默认剧本实证化 |
+| U61 I585 RealObsSentinel | 保留+扩容 | 双通道（世界漂移+策略偏移），**I573 并入**（共享统计引擎与保守化动作集） |
+| U61 I573 五轴偏移监测 | 合并 | → I585 第二通道 |
+| MAST-VLA 式技能 MoE（本轮候选） | 合并/降级 | → I586 可选变体（与 I582 适配器轴冲突，E16 裁决） |
+| FACT 失败感知训练（本轮候选） | 合并 | → I588 数据侧消费（不新开训练点） |
+| BiPOP 偏序规划（本轮候选） | 合并 | → I583 DAG 选项 |
+| U61 E14/E15、R620–R623、S38–S45 | 保留 | 全部有效 |
+| U62 新增 | — | I586/I587/I588；E16/E17；定义 218–220；R624–R626；S46–S53；E0-⑨⑩；§9 闸门增量 |
 
 ### 11. 一句话押注
 
-最值得押注的创新点：**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量、I584 文法 KG 管基建复用），本轮增量押注 I589「预失败前瞻监测与干预时窗」**——它把已有 I570/I583/I585/I587/I588 信号与标签串成零重训、纯推理侧、低维特征版当天可灰度的前瞻层：若 5–10% 失败 episode 有可挽救前兆且干预成功率 30–50%，净 p +0.7–1.9pp（s +0.6–1.7），代价仅为轻量探针、严格校准与预算门；I590 通用技能契约与留族审计作为训练/评测侧长期基建随 SCOPE 重训窗口并行，E18/E19 分头证伪、未过门即回退 U62 方案。
+最值得押注的创新点：**全局押注不变（I578 干扰护盾管 s_f 池、I582 簇训聚合管 p 侧容量、I584 文法 KG 管基建复用），本轮增量押注 I587「精度带柔顺微操作」**——它是三个新点中唯一天然零重训、纯推理侧、可逐层独立回滚（a 偏差自校准→b 相位档→c 螺旋微搜索）却正对 25% 精度任务面的点：头部方案强在单步推理、学术检索确认「指令-实测物理残差」这一硬件层无人覆盖，8 个精度任务每抬 4–8pp 即总 p +1.0–2.0pp（s +0.9–1.7），a 层当天可上；I586 技能-进度条件化作为训练侧主线随 SCOPE 重训窗口并行，在 E16/E17 分头验证后择优入链。
 <!-- ARTIFACT:END -->
