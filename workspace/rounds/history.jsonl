@@ -14219,3 +14219,4 @@
 {"event": "verdict", "id": "20261218-204608-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-18 20:46:45"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-18 21:11:47"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-18 21:34:17"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-18 21:53:40"}
