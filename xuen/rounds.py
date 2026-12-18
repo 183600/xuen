@@ -977,6 +977,24 @@ class RoundGuard:
         return result
 
     def _round_end(self, round_no: int) -> str:
+        """One-round guard main workflow, called after an agent round ends.
+
+        Steps:
+          1. Read current ``research.md``; if missing, skip and restore best.
+          2. Structural check: if IDEA/ARTIFACT markers are corrupted, snapshot
+             the damaged content as candidate, then reject and restore best.
+          3. No-change → heartbeat (no candidate produced).
+          4. Changes detected → snapshot as candidate, then verify → adopt /
+             reject / pending.
+
+        After verification, the result is one of: ``"adopted"``, ``"rejected"``,
+        ``"pending"``, or ``"heartbeat"``.  The verdict is recorded in the
+        audit log and the guard's stats.
+
+        Returns:
+            One of ``"adopted"``, ``"rejected"``, ``"pending"``, ``"heartbeat"``,
+            or ``"skipped"``.
+        """
         text = self._read_state_text()
         if not text:
             # research.md 整个没了：没法当候选，也别让下一轮拿到空状态
@@ -1076,20 +1094,27 @@ class RoundGuard:
     def _verify(self, round_no: int, cid: str) -> Verdict:
         """Determine the verdict for a candidate in the current round.
 
-        ``verify`` mode controls the decision path:
+        The verification mode (``self.cfg.rounds.verify``) controls the decision
+        path:
 
-        * ``off``           → candidate automatically adopted (snapshot stored,
-          no verification).
-        * ``auto``          → run tests if available, otherwise fall back to
-          the configured ``fallback`` scorer (``user`` / ``ai``).
+        * ``off``           → candidate automatically adopted; snapshot stored,
+          no verification performed.
+        * ``auto``          → run tests if a suite is available (see
+          ``detect_test_suite``); if no suite is available, fall back to the
+          configured ``fallback`` scorer (``user`` or ``ai``).
         * ``tests``         → run tests only; if the suite cannot be executed
-          the candidate is left pending.
-        * ``user``          → candidate pending until the user writes a score
-          in ``rounds/verdicts.txt``.
-        * ``ai``            → use an external agent as judge to assign a score.
+          (e.g. no pytest/nomake/go), the candidate is left pending.
+        * ``user``          → candidate is pending until the user writes a score
+          in ``rounds/verdicts.txt`` (via ``adopt_score`` supplementation).
+        * ``ai``            → use an external agent as judge to assign a score
+          (via ``judge_command``); the candidate is pending until the AI
+          verdict is received.
 
         If the sink receives a stop request (TUI ``q`` / ``Ctrl+C``) the
-        candidate is left pending without falling back.
+        candidate is left pending without falling back to another scorer.
+
+        Returns:
+            A ``Verdict`` instance describing the result.
         """
         mode = self.cfg.rounds.verify
         if mode == "off":
@@ -1117,6 +1142,7 @@ class RoundGuard:
                     return Verdict(verifier="tests", result="pending",
                                    reason="用户请求停止，套件未跑完")
                 if mode == "tests":
+                    # 显式只要测试，但套件运行时拉不起来：无法下结论 → 挂起
                     # 显式只要测试，但套件运行时拉不起来：无法下结论 → 挂起
                     self.sink.warn(f"测试套件无法运行（{res.reason}），"
                                    "候选挂起等待用户评分")
@@ -1215,13 +1241,27 @@ class RoundGuard:
         return True, text
 
     def _read_candidate_text(self, cid: str) -> str:
-        """严格读取候选快照内容；不可读时抛 OSError（不退回实时状态）。
+        """Strictly read the candidate snapshot content; raise ``OSError`` if
+        unreadable (do not fall back to live state).
 
-        与 _adopt / _apply_user_verdicts 同一读取口径：评审员必须看到与
-        被晋升物【完全相同】的内容。评审期间 research.md 可能被外部再改
-        一次，直接重读实时状态会让评审的是 A、晋升的是快照 B。快照在
-        验证期间被删除/损坏时，调用方按「待评分」挂起，绝不能拿未验证
-        的实时状态顶替。"""
+        Shared read scope with ``_adopt`` / ``_apply_user_verdicts``: the
+        adjudicator must see the exact same content that is eligible for
+        promotion.  During verification the ``research.md`` may be re-edited
+        by the external agent; reading live state would evaluate A while the
+        promotion uses snapshot B.  If the snapshot is deleted or damaged
+        during verification, the candidate is left pending -- never use
+        unverified live state as a substitute.
+
+        Args:
+            cid: Candidate id (safe for filename ``cand-<id>.md``).
+
+        Returns:
+            The candidate snapshot text.
+
+        Raises:
+            ``OSError``: If the snapshot file cannot be read or contains
+                invalid UTF-8.
+        """
         try:
             return self._candidate_path(cid).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as e:
@@ -1279,6 +1319,26 @@ class RoundGuard:
         _atomic_write(self.best_md, text)
 
     def _adopt(self, cid: str, round_no: int, verdict: Verdict) -> None:
+        """Promote the candidate to best, writing both ``best.md`` / ``best.json``
+        and ``research.md``.
+
+        The candidate text read from the snapshot is the authority; best.md /
+        best.json are the mirror / metadata.  Reading from the live ``research.md``
+        is intentionally avoided during adoption because the agent may have
+        already overwritten it in the current round – only the snapshot is
+        authoritative.  If the snapshot's structure is damaged, raise ``OSError``
+        and the caller (``on_round_end``) will fall back to pending.
+
+        Two files are written atomically (``best.md`` then ``best.json``); only
+        after both succeed is the in-memory ``self.best`` updated and the stats
+        incremented.  This ordering prevents a crash / power-loss between the two
+        writes from leaving inconsistent state.
+
+        Args:
+            cid: Candidate id (safe for filename ``cand-<id>.md``).
+            round_no: Current round number.
+            verdict: The ``Verdict`` that led to adoption.
+        """
         # 晋升的必须是被验证过的候选快照本身：测试套件 / AI 评审可能跑
         # 很久，期间状态文件可能被外部再改一次。直接读当前状态会把未经
         # 验证的内容写进 best.md；快照不可读/结构损坏时抛异常，由
@@ -1539,10 +1599,20 @@ def _best_record(cid: str, round_no: int, verifier: str,
 
 
 def verdesc(v: Verdict) -> str:
-    """将 Verdict 实例转换为易读的描述字符串。
+    """Convert a ``Verdict`` instance to a readable description string.
 
-    格式：<验证员> [<分数> 分]：<原因>
-    分数为 None 时不显示；原因为空时也不显示冒号。
+    Format: ``<verifier> [<score> 分]：<reason>``.
+    - Score is shown only when it is not ``None`` (using ``:g`` format,
+      e.g. ``7 分`` or ``3 分``).
+    - Reason is shown only when it is non‑empty; if empty, the trailing
+      colon is omitted.
+
+    Args:
+        v: The verdict instance.
+
+    Returns:
+        A human-readable description string, e.g. ``"tests 7 分：测试全部通过"``
+        or ``"user 8 想法区更有深度"``.
     """
     parts = [v.verifier]
     if v.score is not None:

@@ -113,12 +113,32 @@ def _strip_pairs(w: str) -> str:
 
 
 def _unwrap_pair(w: str) -> str:
-    """剥掉成对装饰符：先剥词头（含被后续解释挡住的收尾符），
-    再剥词中任意位置的完整成对（_strip_pairs）。
+    """Strip paired decoration markers from a word.
 
-    循环处理嵌套（如 "「**术语**（解释）」"）；每次至少剥掉两个装饰符、
-    严格变短，必然收敛。收尾符找不到配对时原样返回（如 "*args"、
-    "C*代数"、"_private_var" 这类词中符号），交给后续的边缘字符剥离。
+    Process priority:
+      1. Strip leading emphasis pair (``*``/``~``/`````...``*``/``~``/`````),
+         if the character before the opening marker is a word character, keep the
+         original (don't strip emphasis that merges with preceding word).
+      2. Strip leading underscore pair (``_``...``_``) if a closing underscore
+         exists somewhere in the word.
+      3. Strip leading quote pair (``"``...``"``, ``'``...``'``, ````...````,
+         ``「...」``, ``『...』``, ``《...》``, ``【...】``, ``〔...〕``, ``〖...〗``).
+         If the first character after the closing quote is alphanumeric or ``_``,
+         do NOT strip (the quote is part of the term).
+      4. If none of the above matched, strip all inner decoration pairs
+         repeatedly via ``_strip_pairs`` until no more changes occur.  If the
+         result is the same as the input, return the input unchanged (this
+         handles cases where decoration symbols are embedded in the term itself,
+         e.g. ``*args``, ``C*代数``, ``_private_var``).
+
+    The loop always strictly shortens the word, so convergence is guaranteed.
+
+    Args:
+        w: The word string to strip decorations from.
+
+    Returns:
+        The word with decoration markers removed, or the original word if no
+        decoration pair could be identified and stripped.
     """
     while True:
         m = _EMPHASIS_PAIR.match(w)
@@ -268,7 +288,23 @@ def _unwrap_segments(w: str) -> str:
 
 
 def _is_invalid_word(w: str) -> bool:
-    """词是否为空、过长或明显不是术语（标题符/序号/无文字字符）。"""
+    """Check whether a word is invalid: empty, too long, or clearly not a term.
+
+    A word is considered invalid if any of the following holds:
+      - Empty string.
+      - Length exceeds 60 characters.
+      - Starts with a title/sign marker: ``#``, ``>``, ``|``, ``=``.
+      - Consists entirely of plain integer/Han numeral (e.g. ``123``, ``一二三``)
+        as determined by ``_is_plain_index``.
+      - Contains no word-character (``[^\W_]``), meaning no alphanumeric or
+        underscore characters -- effectively no substantive text.
+
+    Args:
+        w: The word candidate to check.
+
+    Returns:
+        ``True`` if the word is invalid, ``False`` otherwise.
+    """
     return (
         not w or len(w) > 60
         or w.startswith(("#", ">", "|", "="))
@@ -278,6 +314,35 @@ def _is_invalid_word(w: str) -> bool:
 
 
 def _clean_once(line: str) -> str | None:
+    """Clean a word by stripping edge decorations and numbering.
+
+    Steps (each applied iteratively until fixed point):
+      1. Strip head decorations (emphasis pairs, quote pairs, bullet markers).
+      2. Strip leading edge characters (``_EDGE_CHARS``), preserving a leading
+         ``.`` that is a term prefix (e.g. ``.NET``, ``.env``) per ``_is_dot_term``.
+      3. If the remainder contains no opening/closing decoration participants,
+         strip a single layer of leading edge chars and stop.
+      4. Otherwise unwrap a full decoration pair (emphasis or quotes) from
+         any position and repeat from step 1.
+      5. Unwrap segment-internal decorations (bullet numbers) recursively.
+      6. Strip trailing edge characters and whitespace.
+      7. Validate the result: reject if empty, >60 chars, plain index, has no
+         word-char, contains ``://`` or ``：//``.
+      8. Collapse colon-separated head (e.g. ``"prefix:definition"`` →
+         ``"definition"``), keeping only the head if it is non-empty and ≤30
+         chars; otherwise reject.
+      9. Strip trailing CJK punctuation and whitespace.
+     10. Final edge/leading-char strip and validation.
+
+    Each full iteration strictly shortens the word; therefore the loop
+    converges.
+
+    Args:
+        line: A raw line from the word list file.
+
+    Returns:
+        The cleaned word, or ``None`` if the word is invalid.
+    """
     w = _strip_head_decorations(line.strip())
     while w and w[0] in _EDGE_CHARS:
         if _is_dot_term(w):
@@ -316,11 +381,20 @@ _LINE_SPLIT = re.compile(r"\r\n|\r|\n")
 
 
 def _clean_line(line: str) -> Optional[str]:
-    """清洗到不动点：单次清洗剥掉边缘字符后可能暴露出新的序号/标点/分隔符
-    （如 "「9、注意力」" 先剥引号、下一轮才露出 "9、"），只清洗一次会让
-    generate_words_shell 保存的词与 load_words 再次清洗得到的词不一致
-    （词表随保存-读取漂移），且带引号的编号词会残留序号混进词库。
-    每次有效清洗都严格变短，故循环必然收敛。"""
+    """Clean a line to a fixed point by repeatedly stripping edge characters.
+
+    Single-pass cleaning may miss edge cases (e.g. circled numbers that are
+    only revealed after quote stripping), causing word-list drift between
+    save and load rounds.  Each effective cleaning strictly shortens the word,
+    so the loop must converge.
+
+    Args:
+        line: A raw line from the word list file.
+
+    Returns:
+        The cleaned word, or ``None`` if the word is invalid (empty, too long,
+        or fails validation checks).
+    """
     if len(line) > _MAX_CLEAN_LEN:
         return None
     w = line
@@ -335,6 +409,18 @@ def _clean_line(line: str) -> Optional[str]:
 
 
 def parse_word_lines(text: str) -> List[str]:
+    """Parse a text block into a deduplicated word list.
+
+    Splits the input on line boundaries, cleans each line via ``_clean_line``,
+    and collects unique words (case-insensitive dedup using ``str.casefold``).
+
+    Args:
+        text: Raw text potentially containing word-list content (one word per
+            line, possibly with numbering, decorations, or bullet markers).
+
+    Returns:
+        A list of unique cleaned words, in the order of first appearance.
+    """
     out: List[str] = []
     seen = set()
     for line in _LINE_SPLIT.split(text):
@@ -378,8 +464,22 @@ def generate_words_shell(
 ) -> List[str]:
     """通过外部 agent（如 opencode）分批生成领域词库。
 
-    stop：可选的停止回调（如 TUI 按 q）。当前批次的 agent 会被外部
-    kill，但若不检查停止标志，循环仍会为剩余批次继续拉起新 agent 进程。
+    每次调用 agent 会请求一批术语，通过 ``parse_word_lines`` 清洗去重后累积。
+    ``stop`` 为可选的停止回调（如 TUI 按 q），当前批次的 agent 被外部 kill
+    后，如未检查停止标志循环仍会为剩余批次继续拉起新 agent 进程。
+
+    Args:
+        shell_agent：已配好的 ShellAgent 实例，用于运行 agent 命令。
+        task：研究任务描述，会在提示词中告知 agent 研究方向。
+        count：目标词库规模（正整数）；生成时的目标词数。
+        batch：每批向外部 agent 请求的词数。
+        info：日志回调，用于报告生成进度。
+        warn：警告回调，用于报告生成问题（如词表不再增长）。
+        stop：可选的停止标志回调。轮次中途被中断时若返回 ``True``，
+            将提前终止生成循环。
+
+    Returns:
+        提取好的词列表，长度不超过 ``count``。若生成失败返回空列表。
     """
     word_list: List[str] = []
     seen = set()

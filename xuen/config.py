@@ -1,16 +1,26 @@
 from dataclasses import dataclass
+import os
 import re
 from typing import Any
 
 
 @dataclass
 class AgentConfig:
+    """Configuration for the external agent call.
+
+    Attributes:
+        command: Shell command template with ``$prompt`` or ``$prompt_file`` placeholder.
+        timeout: Maximum seconds to wait for a single agent invocation.
+    """
+
     command: str = ""
     timeout: float = 1800.0
 
 
 @dataclass
 class RoundConfig:
+    """Configuration for the round guard (snapshot / verification / adoption)."""
+
     enabled: bool = True
     dir: str = "rounds"
     verify: str = "auto"
@@ -24,6 +34,15 @@ class RoundConfig:
 
 @dataclass
 class WordsConfig:
+    """Configuration for the domain word library.
+
+    Attributes:
+        count: Target number of words in the library.
+        batch: Number of words to request per agent invocation.
+        pick: Number of words to randomly extract each round (0 = disabled).
+        reuse: If ``True``, reuse the existing ``words.txt`` when present.
+    """
+
     count: int = 1000
     batch: int = 100
     pick: int = 2
@@ -32,11 +51,25 @@ class WordsConfig:
 
 @dataclass
 class LoopConfig:
+    """Configuration for the research loop iteration count.
+
+    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``∞`` for unlimited loops.
+    """
+
     iterations: int = 5
 
 
 @dataclass
 class PromptConfig:
+    """Configuration for prompt character budget.
+
+    Attributes:
+        max_state_chars: Maximum characters of the prompt sent to the agent.
+            Content beyond this limit is truncated at the head/tail in the prompt.
+            Use ``0`` to disable truncation (not recommended, may cause execution
+            failures due to long commands).
+    """
+
     max_state_chars: int = 60000
 
 
@@ -82,7 +115,12 @@ def _parse_workspace(value: Any) -> str:
 
 
 def _validate_bool_field(name: str, value: object) -> None:
-    """Validate a boolean field: accept ``True`` / ``False`` (bool) or 0 / 1 (int)."""
+    """Validate a boolean field.
+
+    Accept Python ``True`` / ``False`` or integer 0 / 1.
+    Any other type (including ``bool``-subclassed int, other ints, strings, etc.)
+    raises ``ValueError(*name*)``.
+    """
 
     if isinstance(value, bool):
         return
@@ -132,8 +170,7 @@ def _validate_float_field(name: str, value: object) -> None:
 
 
 def _validate_str_field(name: str, value: object) -> None:
-    """Validate that *value* is a string, raising ValueError(*name*) if not."""
-
+    """Validate that *value* is a string, raising ``ValueError(*name*)`` if not."""
     if not isinstance(value, str):
         raise ValueError(name)
 
@@ -173,6 +210,12 @@ def _validate(cfg: Config) -> None:
     _validate_bool_field("words.reuse", cfg.words.reuse)
     # --- loop ---
     _validate_int_field("loop.iterations", cfg.loop.iterations)
+    # 正整数语义上合法，但超出平台 range 可表示范围（len(range(n)) 溢出
+    # OverflowError）时 runner 无法迭代，必须在配置阶段就带字段名拒绝
+    try:
+        len(range(cfg.loop.iterations))
+    except OverflowError:
+        raise ValueError("loop.iterations")
     # --- tui, color, workspace, extra_notes, prompt ---
     _validate_bool_field("tui", cfg.tui)
     _validate_bool_field("color", cfg.color)
@@ -415,8 +458,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
-    import os as _os
-    if _os.name != "nt":
+    if os.name != "nt":
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
