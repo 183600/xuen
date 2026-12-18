@@ -368,15 +368,13 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         raise ValueError("rounds.judge_timeout")
     rounds = RoundConfig(
         enabled=enabled,
-        dir=_parse_string_field("rounds.dir", rounds_data.get("dir", "rounds")),
+        dir=str(rounds_data.get("dir", "rounds")),
         verify=verify,
-        fallback=_parse_string_field(
-            "rounds.fallback", rounds_data.get("fallback", "ai")),
+        fallback=str(rounds_data.get("fallback", "ai")),
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=_parse_string_field("rounds.repo", rounds_data.get("repo", "")),
-        judge_command=_parse_string_field(
-            "rounds.judge_command", rounds_data.get("judge_command", "")),
+        repo=str(rounds_data.get("repo", "")),
+        judge_command=str(rounds_data.get("judge_command", "")),
         judge_timeout=judge_timeout,
     )
 
