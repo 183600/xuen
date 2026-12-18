@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import os
 import re
 import sys
 from typing import Any
@@ -117,16 +118,15 @@ def _parse_workspace(value: Any) -> str:
 def _validate_bool_field(name: str, value: object) -> None:
     """Validate a boolean field.
 
-    Accept Python ``True`` / ``False`` or integer 0 / 1.
-    Any other type (including ``bool``-subclassed int, other ints, strings, etc.)
-    raises ``ValueError(*name*)``.
+    Only Python ``True`` / ``False`` are accepted.  Integer 0 / 1 and other
+    bool-like values are normalized to real bools by ``_load_config_from_dict``
+    before validation; anything else (strings, other ints, containers, ...)
+    raises ``ValueError(*name*)`` so that e.g. ``color=0`` cannot silently
+    pass programmatic validation.
     """
 
     if isinstance(value, bool):
         return
-    if isinstance(value, int) and not isinstance(value, bool):
-        if value in (0, 1):
-            return
     raise ValueError(name)
 
 
@@ -152,20 +152,36 @@ def _validate_int_field(name: str, value: object, allow_none: bool | None = None
         raise ValueError(name)
 
 
-def _validate_float_field(name: str, value: object) -> None:
+def _validate_float_field(name: str, value: object,
+                          min_value: float | None = None,
+                          max_value: float | None = None) -> None:
     """Validate a finite float field.
 
     Args:
         name: The field name, used in raised ``ValueError`` messages.
-        value: The value to validate.
+        value: The value to validate.  Must be an ``int`` or ``float`` (not
+            ``bool``): numeric strings (``"7"``) and booleans are rejected so
+            they cannot silently reach downstream comparisons.
+        min_value: If given, the value must be ``>= min_value``.
+        max_value: If given, the value must be ``<= max_value``.
 
     Raises:
-        ``ValueError(name)``: If *value* cannot be converted to a finite float.
+        ``ValueError(name)``: If *value* is not a real number, cannot be
+            converted to a finite float (huge ints raise ``OverflowError``),
+            or falls outside ``[min_value, max_value]``.
     """
     import math
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(name)
     try:
-        math.isfinite(float(value))
+        f = float(value)
     except (ValueError, OverflowError):
+        raise ValueError(name)
+    if not math.isfinite(f):
+        raise ValueError(name)
+    if min_value is not None and f < min_value:
+        raise ValueError(name)
+    if max_value is not None and f > max_value:
         raise ValueError(name)
 
 
@@ -187,7 +203,7 @@ def _validate(cfg: Config) -> None:
     """
     # --- agent ---
     _validate_str_field("agent.command", cfg.agent.command)
-    _validate_float_field("agent.timeout", cfg.agent.timeout)
+    _validate_float_field("agent.timeout", cfg.agent.timeout, min_value=0.0)
     # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
     _validate_str_field("rounds.dir", cfg.rounds.dir)
@@ -195,14 +211,18 @@ def _validate(cfg: Config) -> None:
         raise ValueError("rounds.verify")
     if cfg.rounds.fallback not in ("user", "ai"):
         raise ValueError("rounds.fallback")
-    _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score)
-    _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout)
+    # adopt_score 是 0-10 的评分阈值（与 cli --rounds-score 的取值范围一致）
+    _validate_float_field("rounds.adopt_score", cfg.rounds.adopt_score,
+                          min_value=0.0, max_value=10.0)
+    _validate_float_field("rounds.verify_timeout", cfg.rounds.verify_timeout,
+                          min_value=0.0)
     _validate_str_field("rounds.repo", cfg.rounds.repo)
     jc = cfg.rounds.judge_command
     if jc and "$prompt" not in jc and "$prompt_file" not in jc:
         raise ValueError("rounds.judge_command")
     _validate_str_field("rounds.judge_command", jc)
-    _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
+    _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout,
+                          min_value=0.0)
     # --- words ---
     _validate_int_field("words.count", cfg.words.count)
     _validate_int_field("words.batch", cfg.words.batch)
@@ -222,6 +242,29 @@ def _validate(cfg: Config) -> None:
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
     _validate_str_field("prompt.max_state_chars", str(cfg.prompt.max_state_chars))
+    # --- 占位符可兑现性（按各平台渲染器的真实语义判断）---
+    # 不能只用 "$prompt" / "$prompt_file" 子串判断：$$prompt_file 里的
+    # $prompt_file 是字面量（$$ 是 PID），提示词会被静默丢弃。用
+    # command_receives_prompt（复用渲染器 dry-run）判断占位符是否真的
+    # 会被替换，渲染器直接拒绝的模板（如方言引用 $'...'）同样拦截。
+    from .agents import command_receives_prompt
+    if cfg.agent.command and not command_receives_prompt(cfg.agent.command):
+        raise ValueError(
+            "agent.command 必须包含会被实际替换的占位符（$prompt 或 "
+            "$prompt_file）：当前模板不会把提示词传给外部 agent")
+    if jc and not command_receives_prompt(jc):
+        raise ValueError(
+            "rounds.judge_command 必须包含会被实际替换的占位符（$prompt 或 "
+            "$prompt_file）：当前模板不会把评审提示词传给外部 agent")
+    # --- Windows：cmd.exe 元字符 / 内嵌 $prompt 校验 ---
+    if os.name == "nt":
+        if cfg.agent.command:
+            _validate_windows_command("agent.command", cfg.agent.command,
+                                      cfg.workspace)
+        if cfg.rounds.judge_command:
+            _validate_windows_command("rounds.judge_command",
+                                      cfg.rounds.judge_command,
+                                      cfg.workspace)
 
 
 def load_config(path: str) -> Config:
@@ -237,7 +280,6 @@ def load_config(path: str) -> Config:
         ``FileNotFoundError``: 文件不存在或为空。
         ``ValueError``: YAML 解析失败或校验未通过。
     """
-    import os as _os
     if not path.strip():
         raise FileNotFoundError(f"配置文件路径为空: {path!r}")
     try:
@@ -252,17 +294,6 @@ def load_config(path: str) -> Config:
         data = {}
     cfg = _load_config_from_dict(data)
     _validate(cfg)
-    # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
-    # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
-    if _os.name == "nt":
-        from .config import _validate_windows_command
-        if cfg.agent.command:
-            _validate_windows_command("agent.command", cfg.agent.command,
-                                      cfg.workspace)
-        if cfg.rounds.judge_command:
-            _validate_windows_command("rounds.judge_command",
-                                      cfg.rounds.judge_command,
-                                      cfg.workspace)
     return cfg
 
 
@@ -338,15 +369,27 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
     except (ValueError, TypeError, OverflowError):
         raise ValueError("rounds.judge_timeout")
+
+    def _scalar_str(raw: Any, field: str) -> str:
+        """字符串字段收到 list/dict/字节/集合时拒绝：str() 会把它们变成
+        Python repr（如 "['opencode', 'run', '$prompt']"），占位符/路径
+        校验会在 repr 里误判放行，运行时才崩溃。标量照常 str() 接受
+        （如 workspace: 2024 → "2024"）。"""
+        if isinstance(raw, (list, dict, bytes, bytearray, set, frozenset)):
+            raise ValueError(field)
+        return str(raw)
+
     rounds = RoundConfig(
         enabled=enabled,
-        dir=str(rounds_data.get("dir", "rounds")),
+        dir=_scalar_str(rounds_data.get("dir", "rounds"), "rounds.dir"),
         verify=verify,
-        fallback=str(rounds_data.get("fallback", "ai")),
+        fallback=_scalar_str(rounds_data.get("fallback", "ai"),
+                             "rounds.fallback"),
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
-        repo=str(rounds_data.get("repo", "")),
-        judge_command=str(rounds_data.get("judge_command", "")),
+        repo=_scalar_str(rounds_data.get("repo", ""), "rounds.repo"),
+        judge_command=_scalar_str(rounds_data.get("judge_command", ""),
+                                  "rounds.judge_command"),
         judge_timeout=judge_timeout,
     )
 
@@ -389,7 +432,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     # Parse iterations with field-name-included ValueError
     try:
         iterations = int(loop_data.get("iterations", 5))
-    except ValueError:
+    except (ValueError, TypeError):
         raise ValueError("loop.iterations")
     loop = LoopConfig(
         iterations=iterations,
@@ -455,35 +498,43 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
-    """Validate Windows cmd metacharacters in a command template.
+    """Windows（cmd.exe）下的命令模板校验：占位符、内嵌 $prompt 与元字符。
 
-    If the workspace path contains cmd metacharacters (``& | < > ^ "``)
-    and the command uses ``$prompt_file``, check that the resolved absolute
-    path also does not contain metacharacters — otherwise the path would be
-    inserted raw into the command, potentially splitting arguments or
-    triggering unintended expansion.
-
-    Rules:
-    1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
-       raise ValueError: "必须包含会被实际替换的占位符".
-    2. On non‑Windows systems, this check is skipped (return immediately).
-    3. If the command contains ``$prompt_file``, resolve the workspace path
-       and check whether it contains any cmd metacharacters
-       ``& | < > ^ " ``.
-    4. If the workspace path contains metacharacters, further check whether
-       the command with ``$prompt_file`` substituted still contains them;
-       if so, raise ValueError: "元字符".
+    规则：
+    1. 命令既不含 ``$prompt`` 也不含 ``$prompt_file``（子串判断）时抛
+       ValueError（带字段名）。占位符能否真正被渲染器替换由 ``_validate``
+       里的 command_receives_prompt 校验负责。
+    2. 非 Windows（``os.name != "nt"``）直接返回。
+    3. 命令含「真实」的 ``$prompt`` 占位符（与渲染器 _windows_placeholder_
+       starts 同口径：``$$prompt`` 的 $$ 是 PID 字面量，不算）时拒绝：
+       cmd.exe 无法安全接收内嵌多行提示词，必须改用 ``$prompt_file``。
+    4. 命令含「真实」的 ``$prompt_file`` 占位符时，工作区会被解析成绝对
+       路径裸插进命令：用 ``os.path.realpath`` 取解析后的真实路径（符号
+       链接目标 / 相对路径 + 元字符父目录都逃不过），含 cmd 元字符
+       ``& | < > ^ " ` 即抛 ValueError（带字段名）。``$$prompt_file`` 是
+       字面量、不插路径，无需检查工作区。
     """
     if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
+        raise ValueError(f"{field} 必须包含会被实际替换的占位符")
 
-    import os as _os
-    if _os.name != "nt":
+    if os.name != "nt":
         return
 
-    _META_RE = re.compile(r'[&|<>"`]')
-    if _META_RE.search(workspace):
-        from pathlib import Path
-        resolved = Path(workspace).resolve()
-        if _META_RE.search(str(resolved)):
-            raise ValueError("元字符")
+    # 与渲染器完全同口径的占位符定位（^ 转义 / 双引号状态 / 连续 $ 配对）
+    from .agents import _windows_placeholder_starts
+
+    for _ in _windows_placeholder_starts(command, "$prompt"):
+        raise ValueError(
+            f"{field} 在 Windows（cmd.exe）下不能使用内嵌 $prompt：提示词"
+            "含换行或 cmd 元字符时会被命令解释器执行，请改用 $prompt_file")
+
+    if any(_windows_placeholder_starts(command, "$prompt_file")):
+        _META_RE = re.compile(r'[&|<>"`]')
+        # 用 os.path.realpath 按字符串解析真实路径（等价于 Path.resolve），
+        # 不经过 pathlib.Path：测试环境会把 WindowsPath.__new__ 重定向到
+        # 未初始化的 PosixPath，Path().resolve() 会炸出 AttributeError
+        resolved = os.path.realpath(workspace)
+        if _META_RE.search(resolved):
+            raise ValueError(
+                f"{field} 工作区解析后路径含 cmd 元字符，$prompt_file 会把"
+                f"路径裸插进命令：{resolved}")
