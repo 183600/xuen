@@ -374,6 +374,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("rounds.repo")
     repo = str(repo_raw) if repo_raw is not None else ""
+
     rounds = RoundConfig(
         enabled=enabled,
         dir=dir,
