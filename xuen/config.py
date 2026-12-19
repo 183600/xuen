@@ -1,3 +1,5 @@
+print("config file loaded from directory:", __file__, "cwd:", __import__("os").getcwd())
+print("config file:", __file__)
 from dataclasses import dataclass  # modified
 import os
 import re
