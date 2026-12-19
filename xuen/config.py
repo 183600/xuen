@@ -373,7 +373,7 @@ dir = str(dir_raw) if dir_raw is not None else "rounds"
 repo_raw = rounds_data.get("repo")
 if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
 repo = str(repo_raw) if repo_raw is not None else ""
-rounds = RoundConfig(
+    rounds = RoundConfig(
         enabled=enabled,
         dir=dir,
         verify=verify,
@@ -383,7 +383,7 @@ rounds = RoundConfig(
         repo=repo,
         judge_command=str(rounds_data.get("judge_command", "")),
         judge_timeout=judge_timeout,
-)
+    )
 
     # --- words ---
     words_data = data.get("words", {}) or {}
