@@ -366,14 +366,14 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
     except (ValueError, TypeError, OverflowError):
         raise ValueError("rounds.judge_timeout")
-    dir_raw = rounds_data.get("dir")
-    if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
+dir_raw = rounds_data.get("dir")
+if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("rounds.dir")
-    dir = str(dir_raw) if dir_raw is not None else "rounds"
-    repo_raw = rounds_data.get("repo")
-    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
-    repo = str(repo_raw) if repo_raw is not None else ""
-    rounds = RoundConfig(
+dir = str(dir_raw) if dir_raw is not None else "rounds"
+repo_raw = rounds_data.get("repo")
+if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
+repo = str(repo_raw) if repo_raw is not None else ""
+rounds = RoundConfig(
         enabled=enabled,
         dir=dir,
         verify=verify,
@@ -389,6 +389,17 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
     if reuse_raw is None:
+        reuse = True
+    elif isinstance(reuse_raw, bool):
+        reuse = reuse_raw
+    elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
+        if reuse_raw in (0, 1):
+            reuse = bool(reuse_raw)
+        else:
+            reuse = reuse_raw
+    else:
+        reuse = reuse_raw
+
         reuse = True
     elif isinstance(reuse_raw, bool):
         reuse = reuse_raw
