@@ -1,148 +1,222 @@
 <!-- IDEA:START -->
-# 想法区 · UniBot 世界挑战赛（灵感词：技能组合 / 关节驱动 / 强化学习训练）
+# 想法区 · UniBot 世界挑战赛（灵感词：轻量化设计 / 语言指令 / 常识推理）
 
-> 灵感驱动研究循环 · 第 5 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，5 类泛化，单模型通才，远程 API）· 检索日期 2026-12-18
-> 轮次说明：状态文件已有第 1–4 轮产出，本轮按 **第 5 轮** 处理。本轮不推倒重来：保留 I-11 的接触图 / χ / 技能分解 / 云治理骨架；用新证据修剪掉两个不可部署假设；把「技能组合—关节驱动—RL」收敛为 **I-12 JD-SC-VLA（Joint-Drive Skill-Composition VLA）**。
+> 灵感驱动研究循环 · 第 6 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，5 类泛化，单模型通才，远程 API）· 检索日期 2026-12-19
+> 轮次说明：状态文件已有第 1–5 轮产出，本轮按 **第 6 轮** 处理。本轮不推倒重来：保留 I-12 的 joint-drive、Δ 接触代理、铰接原语、接触残差与恢复骨架；修剪掉「重模型 + 语言当附属 token + 技能 MoE 当多专家」的路线；把「轻量化—语言—常识」收敛为 **I-13 LCP-VLA（Language-Compiled Policy VLA）**。
 
-## 1. 本轮先核实：榜单、任务、接口与两个硬错误
+## 1. 本轮先核实：榜单没变，但语言管道里有一个被忽略的 bug
 
-### 1.1 榜单与任务画像（检索 2026-12-18）
+### 1.1 榜单与任务：终态接触相仍是最大漏点（检索 2026-12-19）
 
-- 榜首 **MolmoAct/DexHacker 29.7% / 步骤分 39.0**；WALLOSS 28.5 / 38.9；DreamZero 27.9 / 37.9；Spirit 25.9 / 34.4；DM 23.5 / 31.7；PI 22.8 / 30.6；GigaBrain 22.6 / 29.5；GR00T 20.5 / 28.1 [S18]。
-- 32 项任务、32,000 演示、169 小时；五类泛化轴：位置 / 干扰物 / 背景 / 未见物品 / 人为干扰 [S19][S20][S54]。
-- 数据集：30 fps，4 路相机，左右臂各 7 关节，夹爪 0–4.5，含 lower_body / EE pose；**视频 `has_audio: false`** [S22]。按总行数 / 集数估算，单集约 **14–15 s**（Unlock 420,522/970≈433 帧；ZipUp 426,552/1006≈424；PlugCharger 463,451/1022≈453；Syringe 474,353/1034≈459）[S23]。
-- 任务间方差很大：WALLOSS Plug Charger 38.2 / 52.1；Spirit Arrange Test Tubes 30.6 / 40.7；DM Syringe 24.3 / 32.8；PI Organize Stationery 13.3 / 17.9；GigaBrain Place Photo Frames 33.5 / 43.7；GR00T Fruit 24.5 / 33.6 [S53]。
-- **关键解读**：榜首步骤分 39.0 明显高于成功率 29.7，说明大量任务已经走到后段，却卡在终态 / 接触相；这不是「不会开始」，而是「收不了尾」。接触密集任务（Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、Syringe、PourOutMedicine、RemovePinnedNote）是最大漏点。
-- 头部方案：MolmoAct2（action reasoning / 空间计划）、WALL-OSS（MoE action expert + Uni-CoT + flow matching）、DreamZero（14B World Action Model，7 Hz 闭环）、Spirit-v1.5（开放多样数据）、DM0（embodied-native，2B，空间 CoT）、Pi0.5 / GigaBrain / GR00T。**技术细节未公开**，以上是从模型家族与公开论文推断 [S25–S30]。共同点：都是单体 VLA / WAM，没有显式的关节接触层、技能组合层和失败恢复层。
+- 榜首 **MolmoAct/DexHacker 29.7% / 步骤分 39.0**；WALLOSS 28.5/38.9；DreamZero 27.9/37.9；Spirit 25.9/34.4；DM 23.5/31.7；PI 22.8/30.6；GigaBrain 22.6/29.5；GR00T 20.5/28.1 [S18]。
+- 官方口径 32 任务 / 32,000 集 / 169 h；HF 集合实际 **32 数据集 / 33,276 集 / 18,282,246 帧 / 169.28 h**（30 fps）[S19][S65]。
+- 逐任务平均长度差异极大：ToolboxStorage 37.6 s、StorePaddle 34.1 s、SpellRobot 31.2 s、PackPhone 29.2 s、FoldTowel 25.8 s；HangCup 6.2 s、StackBowls 10.1 s、OrganizeBookshelf 10.3 s [S65]。
+- 步骤分 39.0 > 成功率 29.7：大量 rollout 已走到后段，却卡在终态 / 接触相；Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、RemovePinnedNote 是最大漏点 [S18][S53]。
+- 头部仍是单体 VLA / WAM，没有显式的语言程序层、常识可供性层、成功验证层；技术细节未公开，模型家族为推断 [S25–S30]。
 
-### 1.2 两个硬错误（必须修剪）
+### 1.2 语言管道的隐藏 bug：5 条释义被 `@` 拼成一条
 
-1. **声学接触感知不可用**：官方观测目录只有 4 路 RGB、7+7 关节、夹爪、lower_body、language；**没有音频 key**。数据集视频也明确 `has_audio: false`。第 4 轮把 G1 麦克风当接触传感器，无法在评测中部署 [S21][S22]。→ **删除声学管道**。
-2. **力觉 / 触觉因子不可用**：API 没有 6D 力 / 力矩，也没有触觉阵列；第 4 轮因子图里的 force 因子没有观测。→ **删除 force 因子**，融合降为 vision + proprio + joint disparity。
+- 每个任务的 `meta/tasks.parquet` 只有 **1 行**；`task` 字段把 **5 条释义用 `@` 拼接**。32 任务 × 5 = **160 条释义**；全部 32 个文件都是 5 条，无例外 [S66]。
+- 数据 parquet **没有 language 列**；只有 `task_index`，而且每个数据集内都是 0；不能把 `task_index` 当全局任务 ID [S67]。
+- 评测时 `observation.language` 是 **单条 str**，整集不变；不是 5 条拼接 [S21]。
+- 如果直接拿 `task` 字段训练，训练分布是「5 条拼接的长句」，评测分布是「单条短句」——这是一个免费的 train/test mismatch；同时 5 倍 token 预算被浪费，模型也学不到释义不变性。
+- 例（Unlock）[S66]：
+  1. Unlock the lock using the key.
+  2. Use the key to open the lock.
+  3. Open the lock with a key.
+  4. Unfasten the lock by means of the key.
+  5. Release the lock using the matching key.
+- **P0 修复**：按 `@` 拆分；每个 episode 采样 1 条；跨 epoch 轮换；离线 LLM + 规则做同义/语序/属性替换增强；保留 2 条作为 held-out 释义，专门测释义泛化。
 
-这两个修剪很重要：第 4 轮的「多模态融合」在评测接口下只剩视觉和本体，继续堆音频 / 力觉会把工程预算花在不可部署的模块上。
+### 1.3 只加语言还不够：小模型会把语言当 task ID
 
-### 1.3 新机会：关节空间「指令-到位差」是免费接触代理
+- MINERVA：0.54M 参数策略在 LIBERO 4 套件 95.1%（2000 rollouts），但 **task-ID permutation** 只改任务 ID 映射就把成功率打到接近随机——标准 LIBERO 的指令条件主要是在「选记忆中的任务」，不是真读语言 [S74]。
+- LIBERO-Para：7 个 VLA 配置（0.6B–7.5B）在释义下一致下降 **22–52 pp**；主要驱动是对象词的同义替换；**80–96% 的失败是规划级轨迹分叉**，不是执行误差 [S75]。
+- GSR：根因是「动态视觉 + 文本联合编码」的特征漂移，不是语义没保留；解耦语义重绑定 + 重初始化 action expert，LIBERO-Para 最高 +44.6%；ParaVLA 0.33B 接近完美释义鲁棒 [S76]。
+- Rephrase Before You Act：一个词就能让 π0.5 在 LIBERO 炉灶上从 100% 掉到 2%；部署时按规则重写指令，冻结策略 +16–27% 相对提升 [S77]。
+- Do VLAs Understand Instructions?：π0.5 / GR00T N1.7 对抽象改写、不存在物体相对不敏感，但对 **方向性语言** 和 **空字符串** 反应最强——方向/空间词是语言因果性的核心 [S78]。
+- 结论：语言不是「多一个模态」，而是 **任务程序 + 方向/顺序/数量约束**；必须做释义不变性 + 反事实敏感性，否则小模型会背 task ID。
 
-- API 允许 `control_space="joint"`；策略知道自己上一条 chunk 的 `q_cmd`，观测里有 `q_obs`。定义
-  **Δ_t = q_cmd(t−1) − q_obs(t)**。
-- 自由空间 Δ 很小；接触时环境阻止关节到达指令位置，准静态下 **Δ ≈ −K⁻¹ τ_ext**（K 为关节阻抗刚度）。这是无传感器的外部力矩 / 接触代理 [S35][S49]。
-- 它比视觉早至少 1 帧（30 Hz 下 33 ms），比夹爪开度更直接，且不需要新硬件。可用于：接触起始检测、滑移 / 卡阻检测、柔顺调制、残差学习、失败恢复触发。
-- 结论：第 5 轮应选 **joint 控制**，把 Δ 作为核心信号；这正好接住「关节驱动」，也解释了为什么不是纯 EE 控制。
+### 1.4 轻量化：6B 教师已开源，0.5–1B 学生可行
+
+- Unitree 开源 **UnifoLM-WLA-1.0-Base 6B**：Apache 2.0，约 2,500 h 真机数据，64 任务，`action_horizon=30`，`num_inference_timesteps=4`，DiT-L action expert，QwenMMDiT；提供微调 / LoRA 代码；bf16 权重约 12 GB 量级 [S61][S62][S63][S64]。
+- 学生侧证据：
+  - SmolVLA（约 450M 级），单 GPU 可训练，消费级 GPU/CPU 可部署，异步推理 [S68]。
+  - Shallow-π：VLM + flow head 18→6 层，>2× 加速，成功率绝对下降 <1% [S69]。
+  - CoTinyVLA：0.9B（Qwen3.5-0.8B），35B 教师分层 CoT 蒸馏，40 条命令扩到 800 条释义；LIBERO-Plus Spatial 90.8 / Object 87.3 / Goal 86.6 / Long 80.7 [S70]。
+  - VLA-AD：158M 学生，44× 更小，平均相对差距 0.27%，RTX 4090 12.5 Hz [S71]。
+  - FastOPD：2 步推理保留 π0.5 84%，延迟降 78.1% [S72]。
+  - 剪枝恢复：OpenVLA-OFT 剪 63% 后 93.2→0.8，离线隐状态蒸馏回到教师 3.5 pp 内，约 8 GPU-hours [S73]。
+- 结论：**6B 教师离线标注/蒸馏，0.5–1B 学生在线执行**；不是「小模型单打」，而是「重推理放 episode 开始，轻执行放每步」。
+- 观测预算：4 相机 640×480×3、30 fps，原始约 110.6 MB/s；声明最小 obs key、resize 到 240×320、必要时 3 相机，可把带宽/编码降到约 1/4–1/3 [S21]。
+
+### 1.5 常识：错对象/错部件是主要失败，不是低层控制
+
+- MolmoSpaces-CommonSense：clutter 增加时成功率下降 **>50%**；策略在 clutter 中 **30%** 的情况作用在错误对象上；即使语言提示很具体，正确部件选择也只有约 **50%**；VLM 的成功估计在这些场景也不可靠 [S79]。
+- ADAPT/DynAfford：物体可供性会随时间变化且不写在指令里；需要感知状态、推断隐式前置条件；LoRA 微调的 VLM 作为可供性后端 **优于 GPT-4o** [S80]。
+- CVPR 2026「Physically Ground Commonsense」：用 MLLM 常识 + 解析概念（analytic concepts）落地到物理结构；相对 A3VLM，训练类 +15.2%、测试类 +27.1% [S81]。
+- RelAfford6D：关系型 6D 可供性图，主交互部件 + 物理锚点，零样本、跨类、训练-free，把执行写成运动学约束满足 [S82]。
+- 验证/恢复：PROVE 从指令 + 初始场景 + 目标图细化成功条件，6,500 rollouts 与人类 **96.83%** 一致；PROVE-Lite 4B **91.2%**，快约 38× [S83]。RoboJev-27B 成功检测 **95.2%** balanced accuracy / 0.993 AUROC [S84]。I-FailSense 用 VLM + 轻量 FS heads 检测语义错配失败 [S85]。Goal2Skill 用高层规划器 + 低层 VLA + 验证/反思闭环 [S86]。VLA-Corrector 用 stage-aware verifier + prompt recovery，不改策略参数 [S87]。Robot Critics 用成功/失败 rollout 做 pairwise progress 监督，真实任务平均 +11% [S88]。
+- 结论：**错对象/错部件（30% / 50%）+ 终态（步骤分 39 vs 成功率 29.7）** 是比「低层控制」更大的漏点；语言程序 + 常识本体 + 成功验证器正好打这两处。
 
 ## 2. 三个词把我推向哪里
 
-### 2.1 技能组合：从「分解」到「语法 + 组合 + 恢复」
+### 2.1 轻量化设计：把重推理搬到 episode 开始
 
-第 4 轮的技能分解器是一个平面序列：VLA 输出 skill_seq，MPC 执行。它缺三样东西：
+- 语言在整集不变 → **编译一次**，不是每步都跑 LLM/VLM 推理。episode 开始时把单条指令编译成程序；之后每步只做「程序条件的小策略」。
+- 三层预算：
+  1. **参数预算**：0.5–1B 学生；6B 教师只离线。
+  2. **观测预算**：声明最小 obs key；3–4 相机、240×320、2 帧堆叠；只传模型真正用的 key。
+  3. **计算预算**：2 步 flow / 短 chunk（T_a=8–12）、双速率（策略 10–15 Hz，执行 30 Hz）、共享后端。
+- 蒸馏配方：动作监督 + 隐状态蒸馏（Shallow-π / 剪枝恢复）+ on-policy 蒸馏（FastOPD）+ 语言不变性 + 程序辅助头。
+- 不做：14B WAM 实时、4 相机 640×480 每步、每步外部 LLM、任务级多模型。
 
-- **组合规则**：技能之间的前置 / 后置条件、参数传递、失败回退；
-- **单模型内的技能结构**：如何在不违反「单模型」的前提下让不同技能共享骨干又互不干扰；
-- **恢复**：长程任务一旦中途失败，如何检测并重新组合技能，而不是继续执行错误计划。
+### 2.2 语言指令：从「token」到「程序」
 
-证据：AtomicVLA 用 atomic skill MoE 在真实长程任务 +18.3%；PRISM 用 skill LoRA + router 在 RoboCasa365 复合任务 20.0% vs π0.5-LoRA 17.5%；SPELL 在权重空间组合技能；LiLo-VLA 用 linked object-centric policies 在长程真实任务 85%；DeCo 用 VLM 调度技能；ReCoVLA 用 failure-conditioned residual recovery 把 36.7%→66.7%；Bee / ROVE 用人类干预和 RL 提升精度段 [S40–S48]。
+- 编译器：`ℓ → P = (objects, parts, action_seq, order, cardinality, constraints, success_predicate, failure_modes, recovery)`。
+- 语法 + 本体 + 确定性解析；embedding 检索兜底；离线 LLM 只用于生成候选/扩充本体，推理时不调用。
+- 释义不变性：拆分 5 条、每集采样、增强、对比一致性；反事实替换（颜色/顺序/目标/左右）做硬负例；方向词重点增强（Do VLAs Understand 的结论）。
+- 解耦语义绑定：语言/程序编码与视觉特征分开融合，避免 GSR 指出的联合编码漂移。
+- 防 task-ID 记忆：不输入 task ID；程序从语言派生；held-out 释义 + 反事实敏感性门控；MINERVA 式 permutation 自检。
+- 为什么能赢：评测只给单条指令；程序显式给出目标/顺序/成功条件，模型不用从长拼接句里猜任务。
 
-新做法：**技能语法**（skill token + pre/post condition + 参数）+ **单模型 skill-MoE**（一个 checkpoint，条件计算）+ **组合路由器**（VLA 特征 + 进度 + Δ）+ **恢复技能**（regrasp / reorient / retry / handoff）+ **技能级 RL**。与头部差异：头部是单体 VLA / WAM，没有显式技能边界与恢复；我们在单模型内加结构，不增加第二个策略。
+### 2.3 常识推理：本体 + 可供性 + 成功谓词
 
-### 2.2 关节驱动：双层含义
+- 本体：对象/部件/可供性/前置条件/效果/成功谓词/失败模式/恢复。
+- 可供性过滤：候选对象/部件按「部件兼容 + 空间关系 + 顺序 + 前置条件」打分；拒绝错对象/错部件；未见物体用部件级（handle-like、cap-like、tab-like）而不是类别记忆。
+- 人为干扰：检测手/臂进入工作区 → 暂停/后退/等待；程序里有 `human_interference` 处理器。
+- 验证器：程序谓词 + 学生辅助头（success/progress/failure_type）；进度停滞或谓词失败 → 恢复（重观察/重抓/重插/重规划），最多 2 次，避免破坏性重试。
+- 为什么能赢：MolmoSpaces 的 30% 错对象、50% 错部件、终态漏点，正是本体/可供性/验证器能直接攻击的。
 
-- **(a) 机器人关节驱动**：joint chunk、限位 / 速度 / 加速度 / 奇异点、柔顺剖面、Δ 接触代理。G1 单臂 7 关节，官方限位明确（肩 pitch −3.09~2.67、肘 −1.05~2.09、腕 ±1.97/1.61 等），整机最大关节 120 N·m，第三方汇总手臂关节峰值约 25 N·m [S24][S57][S58]。关节空间不是「低级替代」，而是唯一能免费拿到力代理的通道。
-- **(b) 铰接物体驱动**：Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、RemovePinnedNote 等任务都涉及铰接 / 棱柱 / 拉链 / 卡扣。用螺旋（screw）或棱柱轴估计 + 沿轴运动 + 视觉伺服 + 柔顺，比纯端到端 VLA 更有物理先验。
-- 证据：Camera is All You Need 用 Δ 学接触残差（1.02M MLP，冻结 VLA，零初始化，真实接触任务显著提升）；ORIGAMI 从单次 RGB-D 演示恢复关节类型 / 轴 / 拓扑，零样本 sim2real；Buchanan 等用因子图在线估计铰接；SPARR 用 sim base + real residual；Hybrid Residual RL 书插入 26.7%→63.3%；FWBC-VLA 用无传感器关节残差估计 [S35–S39][S49]。
-- 为什么这是矛头：榜首步骤分 39 vs 成功率 29.7，终态接触相是最大漏点；joint 是 API 里唯一能免费拿到力代理的通道。
+## 3. 收敛：I-13 LCP-VLA
 
-### 2.3 强化学习训练：不是在线真机 RL，而是「残差 RL + 技能级 RL + 可选世界模型」
-
-- 证据：SimpleVLA-RL 用 outcome GRPO + 探索增强，LIBERO 99%、RoboTwin 相对 +80%；PLD 残差 RL + 蒸馏，真实任务 100%；HiL-ResRL 1.5 h 真机 >95%；RFS 残差流引导；GigaBrain-0.5M* 用 world-model RL（RAMP）在长程任务 +30%；ReCoVLA / Bee / ROVE 用失败 / 干预做恢复 [S31–S34][S30][S45–S47]。
-- 新做法：
-  1. **先用演示监督学接触残差**（Δ 作标签），零成本、安全、可解释；
-  2. **在 MuJoCo / Isaac 里对 6–8 个接触 / 铰接任务做残差 RL**（base 冻结，残差有界，域随机化），再蒸馏回单模型；
-  3. **技能级 RL** 训练路由器 / 组合器（outcome + progress + step），恢复技能用扰动 / 人为干扰训练；
-  4. 世界模型只作为离线 rollout / 评估，不进实时环。
-- 不做：评测机器人上的在线 RL（规则 / 成本）、任务级模型切换、云端实时参与。
-
-## 3. 收敛：I-12 JD-SC-VLA
-
-一句话：**在 I-11 的接触感知与技能分解骨架上，换成 joint 控制 + 技能语法（单模型 skill-MoE + 组合路由器）+ 关节空间接触残差（Δ 代理，监督 + sim RL 蒸馏）+ 铰接物体原语（螺旋 / 棱柱轴）+ 技能级 RL 恢复；用 3–4B 基座保延迟，不引入音频 / 力觉 / 14B 视频模型。**
+一句话：**episode 开始时把单条语言编译成可执行任务程序 + 成功谓词；用常识本体/可供性过滤错对象与错部件；用 0.5–1B 蒸馏学生执行；用程序引导验证器触发恢复；保留 I-12 的 joint-drive 与 Δ 接触残差。**
 
 四层：
 
-1. **基座 VLA**：MolmoAct2 / WALL-OSS-0.5 / DM0 三选一，3–4B 优先；输入 4 相机 + 语言 + proprio + Δ 历史 + 上一 chunk；输出 skill token / params + joint chunk（T_a=8–12）+ gripper + pivot。
-2. **技能语法**：约 18 个技能，pre/post 条件，组合路由器，恢复技能；单 checkpoint 条件计算。
-3. **关节驱动**：阻尼 IK + 限位 / 速度 / 奇异点 + 柔顺剖面 + Δ 接触检测 + 铰接轴原语 + 视觉伺服。
-4. **接触残差 RL**：演示监督残差 → sim 残差 RL → 蒸馏；技能级 RL / 恢复；可选 f_φ 世界模型离线评估。
+1. **语言编译器 + 常识本体**（CPU，episode 开始一次）：单条指令 → 程序 + 成功谓词 + 失败模式 + 恢复策略。
+2. **程序条件学生**（0.5–1B，10–15 Hz）：3–4 相机、240×320、2 帧堆叠、2 步 flow、T_a=8–12；输出 joint chunk + gripper + pivot + skill/phase + success/progress 辅助头。
+3. **执行器**（30 Hz）：joint-drive、限位/速度/奇异点、Δ 接触代理、铰接轴原语、接触残差（继承 I-12）。
+4. **验证器 + 恢复**（2–5 Hz）：程序谓词 + 学生头；失败/停滞 → 重观察/重抓/重插/重规划；最多 2 次。
 
 继承 / 修剪：
 
-- **保留**：接触图 C（视觉 + 本体 + Δ）、χ 校准（简化）、技能分解（升级为语法）、MPC（改为关节空间执行器）、云治理（轻量，训练期）。
-- **删除**：声学、力觉因子、14B WAM 主线、云端实时融合、任务级多模型。
-- **新增**：Δ 接触代理、joint-drive、铰接轴、skill-MoE / router、残差 RL / 蒸馏、恢复 RL、延迟工程。
+- **保留**：I-12.1 Δ 接触代理 + joint-drive；I-12.3 铰接轴原语；I-12.4 接触残差；I-12.5 恢复思想；I-12.6 延迟工程。
+- **修剪**：3–4B 基座 → 0.5–1B 学生；skill-MoE 多专家 → 程序条件单头 + skill embedding；EE → joint；每步重推理 → episode 开始编译一次；14B WAM → 只做离线教师/评估。
+- **新增**：语言编译器、释义不变性/反事实训练、常识本体/可供性过滤、程序引导验证器、蒸馏配方、观测预算/双速率。
 
 为什么能过 30%：
 
-- 攻终态接触相（最大漏点）；
-- 攻长程复合 / 恢复（人为干扰轴）；
-- 攻未见物体（铰接轴 / 对象中心先验，不靠记忆）；
-- 不增加传感器 / 接口，单模型可合规；
-- 3–4B + T_a=8 保延迟，避免 DreamZero 7 Hz 的实时性风险。
+- 语言修复是免费分：训练/评测分布对齐；
+- 错对象 30% / 错部件 50%：本体 + 可供性直接攻击；
+- 终态 39 vs 29.7：验证器 + 恢复把部分进度转成成功；
+- 0.5–1B + 2 步 + 3 相机 + 双速率：N 端口延迟可控；
+- 单 checkpoint + 确定性编译器：合规风险可控。
 
 ## 4. 先否掉的方案
 
-1. **声学 / 力觉融合**：API 没有，删。
-2. **14B 视频 WAM 主线**：7 Hz、视频生成误差会直接变成动作误差；可作为教师 / 离线评估，不做实时。
-3. **多个任务专属 LoRA / 专家当独立模型**：单模型规则风险；改为一个 checkpoint 内的 skill-MoE / 条件头；若仍被判多模型，退化为单头 + skill embedding。
-4. **评测机器人上的在线 RL**：成本 / 规则 / 可复现性都不行；只做离线 / 仿真 RL + 蒸馏。
-5. **纯 EE 控制**：丢掉 Δ 接触代理；joint 控制是本轮核心。
-6. **云端实时融合 / 决策**：延迟与合规风险；云端只做训练 / 审计。
+1. **纯小模型，不加程序/本体**：MINERVA 已示警，语言会退化成 task ID；小模型省了延迟但丢了泛化。
+2. **继续用 `@` 拼接句训练**：训练/评测分布不一致，免费丢分。
+3. **task ID → 程序查表**：评测换释义/换对象就失效，且像硬编码；必须从语言编译。
+4. **每步调用外部 LLM / 云端**：延迟 + 合规风险；只允许离线生成、缓存、冻结。
+5. **推理时挂 27B 验证器**：RoboJev 很强但太大；蒸馏成学生辅助头或确定性谓词。
+6. **14B WAM / 4 相机 640×480 / 4 步去噪**：实时性风险；只做教师/离线评估。
+7. **多任务 LoRA / 多专家当独立模型**：单模型合规风险；程序条件单头 + 条件计算。
+8. **评测机器人上的在线 RL**：成本/规则/可复现性都不行；只做离线蒸馏/仿真。
+9. **音频/力觉**：接口没有，继续删。
 
-## 5. 第 5 轮执行计划（预注册）
+## 5. 第 6 轮执行计划（预注册）
 
-- **Phase 0（第 1 周，纯离线）**：数据审计；技能分割；Δ 接触检测器；演示监督残差。门 0：Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差下降 ≥ 20%；技能分割覆盖率 ≥ 95%。不达 → 残差只做辅助，joint-drive 仍保留。
-- **Phase 1（第 2 周，离线 / 回放）**：基座 VLA 微调；monolithic vs skill-MoE vs skill-MoE + 残差；留出任务 / 对象。门 1：skill-MoE + 残差在长程 / 接触子集 +2 pp，整体不退 > 1 pp；技能准确率 ≥ 90%。
-- **Phase 2（第 3–4 周，仿真）**：MuJoCo G1 + 6–8 个接触 / 铰接任务；残差 RL + 技能级 RL + 恢复；域随机化。门 2：残差 +3 pp 接触子集；恢复 +5 pp 干扰轴；p95 延迟 < 0.6D；动作无离群。
-- **Phase 3（第 5 周起，真机）**：3 任务测试通道 → 32 任务；合规观察；在线监控 Δ / 技能 / 延迟。门 3：官方分数 > 基线；接触子集 ≥ 35%；无异常动作 / 超时。
-- **砍留**：门 0 失败 → 残差降级；门 1 失败 → skill-MoE 降级为单头；门 2 失败 → 只保留监督残差 + 规则恢复；门 3 失败 → 回退 I-11 + joint-drive。
+- **Phase 0（第 1 周，纯离线）**：语言审计/拆分/增强；32 任务本体 + 编译器；Δ 接触检测；验证器标签。
+  - 门 G0：160/160 条释义可解析；held-out 释义解析 ≥85%；同集释义动作一致性 ≥90%；反事实程序变化 ≥90%；Δ 接触 F1 ≥0.8（接触子集）。
+  - 不达 → 编译器降级为 embedding 检索 + 端到端学生；Δ 只做辅助。
+- **Phase 1（第 2 周，离线/回放）**：6B 教师在 UniBot-V1 上验证/微调；0.5–1B 学生蒸馏；释义/反事实消融。
+  - 门 G1：≤1B；held-out episode 成功率在教师 2 pp 内；释义 gap <5 pp；p95 延迟 <0.5D（D=T_a/30 s）；无 NaN/离群。
+  - 不达 → 学生放大到 1.5–3B 或保留 4 步；蒸馏配方降级。
+- **Phase 2（第 3 周，仿真/回放）**：常识可供性过滤 + 验证器 + 恢复；错对象/遮挡/容器/人为干扰子集。
+  - 门 G2：错对象率相对 ↓30%；终态子集 +3 pp；恢复 precision ≥80%、误触发 ≤5%；未见物体 +2 pp。
+  - 不达 → 只保留确定性谓词 + 规则恢复；可供性过滤降级为训练先验。
+- **Phase 3（第 4–5 周，真机）**：3 任务测试通道 → 32 任务；N 端口并发；合规观察。
+  - 门 G3：官方分数 > I-12 基线（若无可比，则 >29.7%）；接触子集 ≥35%；无超时/异常动作；p95 稳定。
+  - 不达 → 回退 I-12 + 语言修复（至少保住免费分）。
 
 ## 6. 本轮最大风险
 
-**joint 残差 + skill-MoE 的合规与 sim2real 双重不确定**：若评测方认定 skill-MoE 是「多模型」或残差是「第二个策略」，需退化为单头 + 蒸馏残差；若 sim2real 残差伤害自由段，门控可关。但即使全部退化，joint-drive + Δ 接触代理 + 铰接轴原语仍独立保值——这是本轮的下限。
+**语言编译器/本体在未见释义与未见物体上的泛化**：如果编译器只认 160 条训练释义，评测换一种说法就失效；如果本体只覆盖 32 任务的对象，未见物品就退化为硬编码。缓解：语义框架 + 同义词/属性替换 + embedding 兜底 + 离线 LLM 候选缓存 + 部件级可供性；低置信时回退端到端学生；所有门控以 held-out 释义/任务为准。第二风险是蒸馏学生丢失接触精度；保留 Δ 残差并把它一起蒸馏。
 
 ## 7. 本轮最值得押注
 
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。**
+**把单条语言在 episode 开始时编译成「任务程序 + 成功谓词」，用常识本体/可供性过滤错对象与错部件，再用 0.5–1B 蒸馏学生执行并由程序验证器触发恢复——语言修复是免费分，错对象（30%）与终态（39 vs 29.7）是最大漏点，轻量学生让 N 端口延迟可控；这是本轮最值得押注的组合。**
+
+### 本轮新增来源（检索 2026-12-19）
+
+- [S61] UnifoLM-WLA GitHub: https://github.com/unitreerobotics/unifolm-wla
+- [S62] UnifoLM-WLA-1.0-Base: https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
+- [S63] config.yaml: https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base/raw/main/config.yaml
+- [S64] fine-tuning docs: https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md
+- [S65] HF collection API: https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset
+- [S66] tasks.parquet (Unlock): https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/meta/tasks.parquet
+- [S67] data parquet (Unlock): https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/data/chunk-000/file-000.parquet
+- [S68] SmolVLA: https://arxiv.org/abs/2506.01844
+- [S69] Shallow-π: https://arxiv.org/abs/2601.20262
+- [S70] CoTinyVLA: https://arxiv.org/abs/2607.25487
+- [S71] VLA-AD: https://arxiv.org/abs/2605.16241
+- [S72] FastOPD: https://arxiv.org/abs/2610.02832
+- [S73] Pruned VLA recovery: https://arxiv.org/abs/2609.19579
+- [S74] MINERVA: https://arxiv.org/abs/2609.03715
+- [S75] LIBERO-Para: https://arxiv.org/abs/2603.28301
+- [S76] GSR / ParaVLA: https://arxiv.org/abs/2608.02497
+- [S77] Rephrase Before You Act: https://arxiv.org/abs/2610.10526
+- [S78] Do VLAs Understand Instructions?: https://arxiv.org/abs/2610.10178
+- [S79] MolmoSpaces-CommonSense: https://arxiv.org/abs/2610.41377
+- [S80] ADAPT / DynAfford: https://arxiv.org/abs/2604.14902
+- [S81] Physically Ground Commonsense (CVPR 2026): https://arxiv.org/abs/2503.23348
+- [S82] RelAfford6D: https://arxiv.org/abs/2606.27036
+- [S83] PROVE: https://arxiv.org/abs/2611.33733
+- [S84] RoboJev: https://arxiv.org/abs/2610.33718
+- [S85] I-FailSense: https://arxiv.org/abs/2509.16072
+- [S86] Goal2Skill: https://arxiv.org/abs/2604.13942
+- [S87] VLA-Corrector: https://arxiv.org/abs/2609.06508
+- [S88] Robot Critics: https://arxiv.org/abs/2606.21572
+- [S89] GTA-2: https://arxiv.org/abs/2609.09808
+
+> 榜单/任务/API/头部方案事实沿用第 5 轮 [S18]–[S60]；本轮复核榜单与 HF 集合（2026-12-19）未变。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · UniBot 世界挑战赛 · I-12 JD-SC-VLA 完整设计 · 第 5 轮（2026-12-18）
+# 产物区 · UniBot 世界挑战赛 · I-13 LCP-VLA 完整设计 · 第 6 轮（2026-12-19）
 
-> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**技能组合 / 关节驱动 / 强化学习训练** · 检索日期：**2026-12-18**
-> 继承关系：I-12 建立在 I-10（对象中心接触 MPC）与 I-11（FUSION-CA-OC-MPC）之上；保留接触图、χ 校准、技能分解、轻量云治理；**删除声学与力觉因子**（评测接口不可用）；新增关节空间接触代理、单模型技能语法、铰接物体原语、残差 RL 与恢复 RL。
+> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**轻量化设计 / 语言指令 / 常识推理** · 检索日期：**2026-12-19**
+> 继承关系：I-13 建立在 I-12（JD-SC-VLA）之上；保留 joint-drive、Δ 接触代理、铰接原语、接触残差、恢复与端口工程；**删除** 3–4B 基座 + 技能 MoE 多专家 + 每步重推理；**新增** 语言编译器、释义不变性/反事实训练、常识本体/可供性过滤、程序引导验证器、0.5–1B 蒸馏学生、观测预算/双速率。
 
 ## 0. 结论先行
 
-1. **本轮主张**：把「技能组合」从平面分解升级为**单模型技能语法 + 组合路由器 + 恢复技能**；把「关节驱动」做成**关节空间接触代理 Δ + 柔顺驱动 + 铰接轴原语**；把「强化学习训练」做成**演示监督残差 → 仿真残差 RL → 蒸馏**，外加**技能级 RL**。统一命名 **I-12 JD-SC-VLA**。
-2. **为什么现在**：榜首 29.7% / 步骤分 39.0，说明终态接触相是最大漏点；官方 API 只有 RGB + 本体，**没有音频 / 力觉**，Δ 是唯一免费的外力代理；头部方案全是单体 VLA / WAM，没有显式技能组合与恢复。
-3. **本轮 P0**：I-12.1（Δ 接触代理 + joint-drive）与 I-12.2（技能语法 + 单模型 skill-MoE）先做；I-12.3（铰接轴）与 I-12.4（残差 RL）紧随；I-12.5（技能级 RL / 恢复）与 I-12.6（延迟工程）为放大器。
-4. **最大风险**：skill-MoE / 残差的单模型合规口径未核验；sim2real 残差可能伤害自由段。缓解：单 checkpoint 条件计算、残差零初始化 + 有界 + 门控、失败即退化到单头 + 规则恢复。
-5. **一句话押注**：用 Δ 训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把 29.7% 推过 35% 的杠杆。
+1. **本轮主张**：把语言从「附属 token」升级为「episode 开始时编译一次的任务程序 + 成功谓词」；把常识从「隐式先验」升级为「对象/部件/可供性/前置条件本体 + 错对象过滤」；把轻量化从「换小模型」升级为「6B 教师离线 + 0.5–1B 学生在线 + 观测/计算/参数三层预算」。统一命名 **I-13 LCP-VLA（Language-Compiled Policy VLA）**。
+2. **为什么现在**：榜单 29.7% / 39.0 未变，终态接触相仍是最大漏点；HF 数据里 5 条释义被 `@` 拼成 1 条、数据 parquet 无 language 列，训练/评测语言分布天然错位；MolmoSpaces 显示错对象 30%、错部件约 50%；UnifoLM-WLA 6B 教师 + SmolVLA / Shallow-π / CoTinyVLA / VLA-AD / FastOPD 已把 0.5–1B 学生路线铺平。
+3. **本轮 P0**：I-13.1（语言管道修复 + 释义不变性）、I-13.2（语言编译器 + 任务程序）、I-13.5（0.5–1B 蒸馏学生）。I-13.3（常识可供性）、I-13.4（验证器 + 恢复）紧随；I-13.6（观测预算/双速率/共享后端）贯穿。
+4. **最大风险**：编译器/本体在未见释义与未见物体上的泛化；其次是蒸馏学生丢失接触精度。缓解：语义框架 + 同义词/属性替换 + embedding 兜底 + 部件级可供性 + 低置信回退端到端；保留 Δ 残差并蒸馏。
+5. **一句话押注**：把单条语言在 episode 开始时编译成「任务程序 + 成功谓词」，用常识本体/可供性过滤错对象与错部件，再用 0.5–1B 蒸馏学生执行并由程序验证器触发恢复——语言修复是免费分，错对象与终态是最大漏点，轻量学生让 N 端口延迟可控。
 
 ## 1. 本轮核实：事实底座
 
 | 事实 | 数值 / 结论 | 来源 | 检索日期 | 置信度 / 备注 |
 |---|---|---|---|---|
-| 排行榜 Top 8 | MolmoAct 29.7/39.0；WALLOSS 28.5/38.9；DreamZero 27.9/37.9；Spirit 25.9/34.4；DM 23.5/31.7；PI 22.8/30.6；GigaBrain 22.6/29.5；GR00T 20.5/28.1 | [S18] | 2026-12-18 | 高；榜单页快照。直连 `leaderboard_data.json` 被 EdgeOne 拦截（HTTP 567），数值以页面快照为准 |
-| 任务规模 | 32 tasks；32,000 episodes；169 h；五类泛化 | [S19][S20][S54] | 2026-12-18 | 高 |
-| 数据集结构 | 30 fps；4 相机（head_stereo_left/right、wrist_left/right）；双臂各 7 关节 + 各 1 夹爪；lower_body 15；EE pose 6；**`has_audio: false`** | [S22] | 2026-12-18 | 高；`G1_Dex1_HangCup/meta/info.json`：1043 episodes / 194,564 frames |
-| 动作 / 状态 | state：left/right_arm[7]、left/right_gripper[1]、lower_body[15]、left/right_ee_pose_gripper_base[6] 等；action：left/right_arm[7]、left/right_gripper[1]、pivot[7]、gripper_controls[4]、left/right_ee_pose_gripper_base[6] 等 | [S22][S23] | 2026-12-18 | 高；夹爪范围 0–4.5；pivot 在桌面任务中基本固定（示例 0.15、0.72） |
-| 单集长度 | Unlock 970 集 / 420,522 帧≈433 帧≈14.4 s；ZipUp 1006/426,552≈424≈14.1 s；PlugCharger 1022/463,451≈453≈15.1 s；Syringe 1034/474,353≈459≈15.3 s | [S23] | 2026-12-18 | 中；总行数 / 集数估算 |
-| 官方 API | `metadata`：control_space（joint/ee 互斥）、obs_delta_indices、image_resize、action_chunk_size、token；obs：4 路 RGB + 7+7 关节 + 夹爪 + lower_body + language；**无音频 / 无力觉** | [S21] | 2026-12-18 | 高；README 观测 / 动作目录 |
-| G1 关节 | 单臂 7 DOF；官方限位（肩 pitch −3.09~2.67、肘 −1.05~2.09、腕 ±1.97/1.61 等）；整机最大关节 120 N·m；第三方汇总手臂峰值约 25 N·m | [S24][S57][S58] | 2026-12-18 | 中高；官方只给整机最大值与负载，手臂峰值为第三方汇总 |
-| 逐任务示例 | WALLOSS Plug Charger 38.2/52.1；Spirit Test Tubes 30.6/40.7；GigaBrain Photo Frames 33.5/43.7；DM Syringe 24.3/32.8；GR00T Fruit 24.5/33.6；PI Stationery 13.3/17.9 | [S53] | 2026-12-18 | 中；示例，不是全量官方分解 |
-| 头部方案 | MolmoAct2、WALL-OSS、DreamZero、Spirit-v1.5、DM0、Pi0.5、GigaBrain、GR00T | [S25–S30][S59][S60] | 2026-12-18 | 中；技术细节未公开，按模型家族推断 |
-| 参赛手册 | Feishu 文档客户端渲染，正文不可读；单模型 / 评分口径未核验 | [S2] | 2026-12-18 | 低；需以官方后续公告 / 评测反馈为准 |
-| 评测时序 | README 未明确控制频率与 chunk 执行时序；按数据集 30 fps 设计，T_a=8–12 | [S21][S22] | 2026-12-18 | 中；需用官方 evaluator / 反馈校准 |
+| 排行榜 Top 8 | MolmoAct 29.7/39.0；WALLOSS 28.5/38.9；DreamZero 27.9/37.9；Spirit 25.9/34.4；DM 23.5/31.7；PI 22.8/30.6；GigaBrain 22.6/29.5；GR00T 20.5/28.1 | [S18] | 2026-12-19 | 高；榜单页快照。直连 `leaderboard_data.json` 仍被 EdgeOne 拦截（HTTP 567），数值以页面快照为准 |
+| 官方任务规模 | 32 tasks；32,000 episodes；169 h；五类泛化：位置 / 干扰物 / 背景 / 未见物品 / 人为干扰 | [S19][S54] | 2026-12-19 | 高 |
+| HF 实际规模 | 32 datasets；33,276 episodes；18,282,246 frames；169.28 h @30 fps | [S65] | 2026-12-19 | 高；集合 API 逐数据集求和；比官方口径略多 |
+| 逐任务长度 | ToolboxStorage 37.6 s；StorePaddle 34.1 s；SpellRobot 31.2 s；PackPhone 29.2 s；FoldTowel 25.8 s；OrganizeTools 25.0 s；…；HangCup 6.2 s；StackBowls 10.1 s；OrganizeBookshelf 10.3 s | [S65] | 2026-12-19 | 高；rows / episodes / 30 |
+| 数据集结构 | 30 fps；4 相机（head_stereo_left/right、wrist_left/right）；640×480；AV1；`has_audio: false`；双臂各 7 关节；夹爪 0–4.5；lower_body 15；EE pose 6 | [S22] | 2026-12-19 | 高；`G1_Dex1_HangCup/meta/info.json` |
+| 语言格式 | 每任务 1 行；5 条释义用 `@` 拼接；32×5=160 条；全部 32 个 tasks.parquet 均 5 条 | [S66] | 2026-12-19 | 高；逐文件解析；例：Unlock 5 条释义 |
+| 数据语言列 | 数据 parquet 无 language 列；37 列状态/动作/索引；只有 `task_index`（每数据集为 0） | [S67] | 2026-12-19 | 高；Unlock file-000：138,840 行、219 row groups |
+| 评测语言 | `observation.language` 单条 str，整集不变；无时间轴；offset 必须 `[0]` | [S21] | 2026-12-19 | 高；README §2 |
+| 评测 API | metadata：control_space（joint/ee 互斥）、obs_delta_indices（声明哪些 key 发送 + 时间堆叠）、image_resize、action_chunk_size、token；obs：4 RGB + 7+7 关节 + 夹爪 + lower_body + EE pose + language；action 需 `action.pivot` + 双臂 + 夹爪 | [S21] | 2026-12-19 | 高；README §1–§3 |
+| 端口 / 延迟 | N 台测试机器人；必须暴露 N 个连续端口 8765..8765+N−1；可共享后端；每端口 reset/历史必须隔离；每步延迟与动作统计会被记录 | [S21] | 2026-12-19 | 高；N 由官方另行公布；示例 N=3 |
+| 6B 教师 | UnifoLM-WLA-1.0-Base 6B；Apache 2.0；约 2,500 h 真机；64 任务；支持 UniBot-V1 数据集；微调 / LoRA | [S61][S62][S64] | 2026-12-19 | 高 |
+| 教师配置 | `action_horizon=30`；`num_inference_timesteps=4`；DiT-L；QwenMMDiT；`action_dim=54`；`state_dim=0`（projector 120） | [S63] | 2026-12-19 | 高；config.yaml |
+| 参赛手册 | Feishu 客户端渲染，正文不可读；单模型 / 评分口径未核验 | [S2] | 2026-12-19 | 低；需官方公告 / 评测反馈 |
+| 评测时序 | README 未明确控制频率与 chunk 执行时序；按数据集 30 fps 设计，T_a=8–12 | [S21][S22] | 2026-12-19 | 中；需 evaluator / 反馈校准 |
 
-**结论**：本轮的设计必须以「4 RGB + 本体 + joint」为硬约束；任何依赖音频 / 力觉 / 触觉的方案都不进入主路径。Δ 是唯一免费的外力代理，joint 控制是唯一能拿到 Δ 的控制空间。
+**结论**：硬约束是「4 RGB + 本体 + language + joint」；语言是单条、静态；数据语言是 5 条拼接、无语言列；单模型 + N 端口 + 延迟记录。I-13 的所有模块必须在这个约束内。
 
 ## 2. 榜单头部方案与瓶颈拆解
 
@@ -163,580 +237,657 @@
 
 ### 2.2 五个共同瓶颈
 
-1. **终态接触相（最大）**：步骤分 > 成功率，且 Plug / Test Tube / Syringe / Stationery 等任务显著低于均值。接触密集任务的最后 1–3 cm、最后 1–2 个关节自由度是主要失败点。
-2. **长程复合与恢复**：32 个任务多为多阶段；一旦中途失败（掉落、夹偏、对象移位、人为干扰），单体 VLA 倾向继续执行错误计划，缺少「检测 → 回退 → 重新组合」。
-3. **未见物体 / 背景**：五类泛化轴中的「未见物品」「背景」「干扰物」要求对象中心 / 铰接先验，而不是记忆训练分布。
-4. **延迟与动作 chunk**：14B WAM 约 7 Hz；重模型在远程 API 上的 p95 延迟与 chunk 开环会放大误差。轻量 2–4B + 短 chunk 更稳。
-5. **单模型多任务干扰**：32 任务共享一个 checkpoint，任务间梯度冲突 / 技能干扰；需要条件计算（skill token / MoE）而不是任务级切换。
+1. **终态接触相（最大）**：步骤分 39.0 > 成功率 29.7，且 Plug / Test Tube / Syringe / Stationery 等任务显著低于均值。接触密集任务的最后 1–3 cm、最后 1–2 个自由度是主要失败点。
+2. **错对象 / 错部件 / 常识**：MolmoSpaces-CommonSense 显示 clutter 增加时成功率下降 >50%，策略 30% 作用在错误对象上，正确部件选择仅约 50% [S79]。这不是低层控制问题，而是「选什么、抓哪里、先做什么」的常识问题。
+3. **释义脆弱 / 语言当 task ID**：LIBERO-Para 22–52 pp 下降，80–96% 是规划级分叉 [S75]；MINERVA 的 task-ID permutation 直接把小策略打到随机 [S74]。语言管道不修，模型学到的只是任务 ID。
+4. **长程复合与恢复**：32 个任务多为多阶段；一旦中途失败（掉落、夹偏、对象移位、人为干扰），单体 VLA 倾向继续执行错误计划，缺少「检测 → 回退 → 重新组合」。
+5. **延迟 / 多任务 / 单模型**：14B WAM 约 7 Hz；N 端口并发；32 任务共享一个 checkpoint，任务间梯度冲突 / 技能干扰。需要条件计算而不是任务级切换。
 
-### 2.3 我们的切入点（瓶颈 → 模块）
+### 2.3 瓶颈 → I-13 模块
 
-| 瓶颈 | I-12 模块 | 机制 |
+| 瓶颈 | I-13 模块 | 机制 |
 |---|---|---|
-| 终态接触相 | I-12.1 Δ 接触代理 + I-12.4 残差 | Δ 检测接触 / 卡阻；残差补偿接触偏移 |
-| 长程复合 / 恢复 | I-12.2 技能语法 + I-12.5 恢复 RL | 技能边界、pre/post、失败检测、重试 / 换手 |
-| 未见物体 / 铰接 | I-12.3 铰接轴原语 | 螺旋 / 棱柱轴估计 + 沿轴运动 + 视觉伺服 |
-| 延迟 / chunk | I-12.6 接口工程 | 3–4B 基座、T_a=8–12、共享后端、端口隔离 |
-| 多任务干扰 | I-12.2 单模型 skill-MoE | 一个 checkpoint 内条件计算；技能 token / 路由 |
+| 终态接触相 | I-13.4 + I-12.1 | 程序成功谓词 + 验证器 + Δ 接触残差 |
+| 错对象 / 错部件 | I-13.3 | 常识本体 + 可供性过滤 + 部件级选择 |
+| 释义脆弱 / task-ID | I-13.1 + I-13.2 | 拆分/增强/对比 + 语义框架 + 程序条件 |
+| 长程恢复 | I-13.4 | 失败分类 + 恢复技能 + 最多 2 次重试 |
+| 延迟 / N 端口 | I-13.5 + I-13.6 | 0.5–1B + 2 步 + 观测预算 + 共享后端 |
+| 多任务干扰 | I-13.2 | 程序条件单头 + skill embedding；不做多专家 |
 
 ## 3. 创新点清单（持续迭代）
 
-### 3.1 继承 / 修剪表（第 4 轮 → 第 5 轮）
+### 3.1 继承 / 修剪表（第 5 轮 → 第 6 轮）
 
-| 第 4 轮要素 | 本轮状态 | 原因 / 处理 |
+| 第 5 轮要素 | 本轮状态 | 原因 / 处理 |
 |---|---|---|
-| 声学接触感知 | **删除** | API 无音频；数据集 `has_audio: false` [S21][S22] |
-| 力觉 / 触觉因子 | **删除** | API 无力 / 力矩 / 触觉；因子图 force 因子无观测 |
-| 因子图融合（音频 + 力觉） | **缩减** | 只保留 vision + proprio + Δ；图结构简化 |
-| χ 协方差校准 | **保留简化** | 用于视觉 / 本体 / Δ 的置信度加权；不做全量 NEES |
-| 技能分解器 | **升级** | 平面序列 → 技能语法 + 组合路由器 + 恢复 |
-| 对象中心接触 MPC | **保留并关节空间化** | MPC 作为技能执行器；输出 joint 目标 |
-| 14B 视频 WAM | **降级** | 不作为实时主线；可做教师 / 离线评估 |
-| 云数据治理 | **保留轻量** | 训练期 / 离线审计，不进实时环 |
-| 任务级多模型 | **禁止** | 单模型合规；改为单 checkpoint 条件计算 |
+| I-12.1 Δ 接触代理 + joint-drive | **保留** | 终态接触相；API 唯一免费力代理 |
+| I-12.2 技能语法 + skill-MoE | **升级 / 降级** | 升级为「程序条件 skill embedding + 单头」；不做多专家，降低合规风险 |
+| I-12.3 铰接轴原语 | **保留** | 作为程序原语（螺旋 / 棱柱 / 拉链 / 卡扣） |
+| I-12.4 接触残差 | **保留并蒸馏** | 学生执行；教师 / 仿真离线训练 |
+| I-12.5 技能级 RL + 恢复 | **合并** | 改为验证器触发恢复；不做评测机在线 RL |
+| I-12.6 延迟 / 端口工程 | **升级** | 观测预算 + 双速率 + 共享后端 + 端口隔离 |
+| 3–4B 基座 | **降为 0.5–1B 学生** | 6B 教师离线；学生在线 |
+| 14B 视频 WAM | **只做教师 / 离线** | 实时性风险；不进主路径 |
+| 音频 / 力觉 | **删除** | API 不可用；数据集 `has_audio: false` |
+| 任务级多模型 | **禁止** | 单模型合规；程序条件单 checkpoint |
 
-### 3.2 I-12 子创新点清单
+### 3.2 I-13 子创新点清单
 
 | ID | 创新点 | 动机（瓶颈） | 与现有方案的差异 | 技术可行性 | 所需资源 | 落地步骤 | 风险 |
 |---|---|---|---|---|---|---|---|
-| **I-12.1** | 关节空间接触代理 Δ + 柔顺驱动 | 终态接触相；API 无力觉 | 头部用 EE / 视觉；我们把 Δ=q_cmd−q_obs 当免费力矩代理 | 高：Camera is All You Need、FWBC-VLA 已证 | 关节 action/state；无需新传感器；1–2 GPU 做检测器 | 计算 Δ → 接触 F1 → 柔顺剖面 → 门控 → 消融 | Δ 受跟踪滞后 / 摩擦干扰；需自由段基线校准 |
-| **I-12.2** | 单模型技能语法 + skill-MoE + 路由器 | 长程复合 / 多任务干扰 / 恢复 | 头部单体 VLA；I-11 只是平面分解 | 高：AtomicVLA / PRISM / SPELL / LiLo-VLA | 32k demos；8×A100；单 checkpoint | 技能分割 → 技能 token → MoE 头 → 路由 → RL | 分割错误；合规口径；技能干扰 |
-| **I-12.3** | 铰接物体螺旋 / 棱柱原语 | Unlock / Zip / Plug / Syringe / Pour | 头部端到端；无显式铰接模型 | 中高：ORIGAMI / Buchanan / SPARR | RGB + 本体 + 任务先验；2–4 GPU | 轴估计 → 沿轴运动 → 视觉伺服 → 柔顺 | 轴估计误差；遮挡；未见铰接 |
-| **I-12.4** | 接触残差：演示监督 + sim RL + 蒸馏 | 插入 / 铰接精度 | 头部纯模仿；无残差；PLD / HiL-ResRL 已证 | 高：Δ 监督 + MuJoCo 残差 RL | 演示 + MuJoCo G1；8 GPU；2–4 天 | 监督残差 → sim RL → 蒸馏 → 门控 | sim2real；残差伤害自由段；合规 |
-| **I-12.5** | 技能级 RL + 恢复技能 | 人为干扰 / 失败恢复 | 头部无显式恢复；ReCoVLA / ROVE / Bee | 中高：PPO / GRPO；仿真扰动 | 仿真任务；8 GPU；2–3 天 | 失败检测 → 恢复技能 → 技能 RL → 蒸馏 | 奖励设计；样本效率；真机迁移 |
-| **I-12.6** | 延迟 / 端口工程 | 远程 API 实时性 | 头部重模型；DreamZero 7 Hz | 高：3–4B + T_a=8 | 推理 GPU；共享后端 | 预热 → 批处理 → 端口隔离 → p95 监控 | 并发抖动；evaluator 时序未知 |
+| **I-13.1** | 语言管道修复 + 释义不变性/反事实训练 | `@` 拼接、无 language 列、评测单条；释义脆弱；task-ID 记忆 | 头部把语言当 token；我们拆分 5 条、每集采样、增强、对比 + 反事实 | 高：160 条释义 + 离线 LLM；LIBERO-Para / GSR / MINERVA 已证 | CPU + 1 GPU；1–2 天 | 审计 → 拆分 → 增强 → 对比/反事实训练 → held-out 评估 | 增强漂移；held-out 泄漏；过度增强 |
+| **I-13.2** | Episode-start 语言编译器 + 任务程序 + 成功谓词 | 语言静态；需要显式目标/顺序/成功条件 | 头部端到端；我们 grammar + ontology + deterministic parser，程序条件单策略 | 高：32 任务、160 释义；JSON 本体；embedding 兜底 | CPU；1–2 天本体 + 2 天工程；离线 LLM 可选 | 语法 → 本体 → 32 模板 → 解析 → 校验 → held-out | 未见释义/物体；歧义；被误判硬编码 |
+| **I-13.3** | 常识本体 + 可供性过滤（错对象/错部件/遮挡/容器/人为干扰） | 错对象 30%、错部件 50%、clutter >50% 下降 | 头部隐式常识；我们显式对象/部件/可供性/前置条件；未见物体部件级 | 中高：ADAPT / RelAfford6D / CVPR 2026 已证 | 1–2 GPU；本体 + 标签；3–5 天 | 本体 → 标签 → 学生辅助头 → 过滤 → 消融 | 检测误差；本体覆盖；辅助模型合规 |
+| **I-13.4** | 程序引导验证器 + 恢复 | 终态 39 vs 29.7；长程失败无恢复 | 头部无显式成功验证；我们用程序谓词 + 学生头 + 阶段恢复 | 高：PROVE 96.83%、RoboJev 95.2%、VLA-Corrector | 1–2 GPU；标签；2–3 天 | 标签 → 头 → 校准 → 恢复策略 → 门控 | 假阳性；破坏性重试；隐藏状态 |
+| **I-13.5** | 0.5–1B 学生蒸馏（动作 + 隐状态 + on-policy + 语言不变性 + 2 步） | 6B 教师延迟；N 端口 | 头部重模型；我们教师离线、学生在线、2 步、3 相机 | 高：SmolVLA / Shallow-π / CoTinyVLA / VLA-AD / FastOPD / 剪枝恢复 | 8×A100/H100；3–5 天；教师离线 | 教师验证/微调 → 缓存 → 蒸馏 → 剪枝/2 步 → 延迟 | 蒸馏 gap；动作空间映射；接触精度 |
+| **I-13.6** | 观测预算 + 双速率 + 共享后端/端口隔离 | 4 相机 640×480；N 端口；延迟记录 | 头部重推理；我们最小 obs key、240×320、策略 10–15 Hz/执行 30 Hz | 高：README 支持 obs 选择 / resize / 共享后端 | 推理 GPU；工程；1–2 周 | profile → 选 key → resize → 双速率 → 并发 → p95 | 丢相机伤精度；并发抖动；评测时序未知 |
 
 ### 3.3 优先级与依赖
 
 ```
 P0（先做，独立保值）
-  I-12.1 Δ 接触代理 + joint-drive
-  I-12.2 技能语法 + 单模型 skill-MoE（先 supervised，后 RL）
+  I-13.1 语言管道修复 + 释义不变性
+  I-13.2 语言编译器 + 任务程序
+  I-13.5 0.5–1B 学生蒸馏
 P1（P0 有信号后）
-  I-12.4 监督残差 → sim RL → 蒸馏
-  I-12.3 铰接轴原语（先 Unlock / Plug / Zip）
+  I-13.3 常识本体 + 可供性过滤
+  I-13.4 验证器 + 恢复
 P2（放大器）
-  I-12.5 技能级 RL + 恢复
-  I-12.6 延迟 / 端口工程（贯穿始终）
+  I-13.6 观测预算 + 双速率 + 共享后端
 ```
 
-**依赖**：I-12.4 依赖 I-12.1 的 Δ 检测；I-12.5 依赖 I-12.2 的技能 token / 恢复技能；I-12.3 可与 I-12.1 共享关节驱动层。若 I-12.2 合规受阻，I-12.1 / I-12.3 / I-12.4 仍可独立成立。
+**依赖**：I-13.2 依赖本体；I-13.3 依赖程序对象/部件；I-13.4 依赖程序成功谓词 + 验证器标签；I-13.5 依赖教师；I-13.1 独立保值。若 I-13.2 失败，I-13.3/4 退化为通用谓词 + 规则恢复；I-13.1 / I-13.5 仍成立。
 
-## 4. I-12 系统设计
+## 4. I-13 系统设计
 
 ### 4.1 总体架构
 
 ```
-4×RGB + language + proprio + last chunk + Δ history
-                 │
-                 ▼
-   [Base VLA 3–4B: MolmoAct2 / WALL-OSS-0.5 / DM0]
-                 │ skill logits/params + joint chunk q_plan
-                 ▼
-   [Skill Grammar + Router + Recovery]
-                 │ skill token, pre/post, progress
-                 ▼
-   [Joint-Drive: damped IK + limits + compliance + Δ contact]
-                 │ q_cmd
-                 ▼
-   [Contact Residual: supervised / RL / gated] ──► δq
-                 │
-                 ▼
-   [Safety clamp + smoothing + chunk] ──► action dict (T_a=8–12)
-                 │
-                 └──► store q_cmd, Δ history; reset() clears all
+observation.language (single str)
+        │
+        ▼
+[Language Compiler + Ontology]  (once per episode, CPU)
+        │ Program P: objects/parts/actions/order/constraints/
+        │            success/failures/recovery
+        ▼
+[Program-conditioned Student 0.5–1B]  (10–15 Hz)
+   inputs: 3–4 RGB (240×320), proprio, Δ history, program embedding, phase
+   outputs: joint chunk (T_a=8–12), gripper, pivot, skill/phase,
+            success/progress/failure heads
+        │
+        ▼
+[Joint-Drive Executor + Δ Contact Residual]  (30 Hz)
+   damped IK, limits, compliance, articulated primitives, residual
+        │
+        ▼
+[Verifier + Recovery]  (2–5 Hz)
+   program predicates + student heads; retry/regrasp/replan; max 2
+        │
+        └──► back to student / executor
 ```
 
-### 4.2 数据流与状态
+### 4.2 语言编译器与任务程序
 
-- **输入**：4 路 RGB（`cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`）、language、proprio（7+7 关节、夹爪、lower_body、EE pose）、上一 chunk 的 `q_cmd`、Δ 历史（最近 8–16 帧）、技能状态。
-- **输出**：`action.left_arm`、`action.right_arm`、`action.left_gripper`、`action.right_gripper`、`action.pivot`；形状 `(T_a, ...)`；`control_space="joint"`。
-- **状态**：`last_cmd`、`delta_hist`、`skill_state`、`progress`、`residual_state`、`chunk_buffer`；`reset()` 全部清空，避免跨 episode 泄漏。
-- **频率**：30 Hz；T_a=8–12（0.27–0.4 s）；每次 `get_action` 重新规划，执行 chunk 但保留重规划能力。
+#### 4.2.1 语法
 
-### 4.3 基座 VLA
+```
+Program := {
+  task: str,                    # internal template name; not fed to policy
+  objects: [ObjectRef],
+  target: TargetRef,
+  actions: [Action],
+  constraints: Constraints,
+  success: Predicate,
+  failures: [FailureMode],
+  recovery: [Recovery]
+}
 
-- **候选**：MolmoAct2（最强，但需确认参数量 / 延迟）、WALL-OSS-0.5（3B 级，MoE + Uni-CoT + flow，工程成熟）、DM0（2B，轻量，空间 CoT）。优先 3–4B；若 MolmoAct2 过大，用其做教师蒸馏到 3B。
-- **输入编码**：4 相机 resize 到 320×240（或 224×224）；language 用 tokenizer；proprio 用 MLP；Δ 历史用 1D conv / MLP；上一 chunk 用 action encoder。
-- **输出头**：
-  - skill logits（~18 类）+ skill params（如轴方向、目标点、抓取宽度）；
-  - joint chunk（T_a × 14）+ gripper（T_a × 2）+ pivot（T_a × 7，通常固定）；
-  - 可选 progress / value head（供技能级 RL 使用）。
-- **训练**：先在所有 32 任务上做 SFT（行为克隆 + flow matching / regression）；技能 token 由离线分割提供；再冻结骨干训练 router / residual；最后联合微调（LoRA 或全参）。
-- **为什么不是纯 EE**：joint 输出保留 Δ 信号；EE 输出会丢掉关节级接触信息。若 IK 不稳定，可退化为 EE + 关节阻抗，但主路径是 joint。
+Action := MOVE(pose) | GRASP(part) | LIFT(h) | INSERT(part, target, axis)
+        | ROTATE(axis, angle) | PULL(part, axis, dist) | PUSH(part, axis, dist)
+        | PLACE(obj, target) | POUR(src, dst, amount) | RELEASE | RETREAT | WAIT
 
-### 4.4 技能语法与单模型 skill-MoE
+Predicate := ON(obj, target) | IN(obj, target) | INSERTED(a, b) | LATCHED(a)
+           | ZIPPED(a, θ) | UNLOCKED(a) | POURED(src, dst, v)
+           | SORTED(obj, bin, cat) | STACKED(a, b) | HANGING(obj, hook)
+           | COUNT(obj, target, n) | ORDER(objs, seq) | SPELL(objs, word)
+           | AND / OR / NOT
 
-**技能库（约 18 个）**：
+ObjectRef := {category, color?, count?, instance?, part?}
+TargetRef := {category, relation?, index?}
+```
 
-| 类别 | 技能 | 典型任务 |
+#### 4.2.2 本体 schema（示例）
+
+```json
+{
+  "objects": {
+    "plate":      {"parts": ["rim", "base"], "affordances": ["graspable", "stackable"], "grasp": "rim"},
+    "test_tube":  {"parts": ["body", "cap"], "affordances": ["graspable", "insertable"], "grasp": "body"},
+    "plug":       {"parts": ["body", "prong"], "affordances": ["graspable", "insertable"], "grasp": "body"},
+    "ethernet":   {"parts": ["body", "clip", "contact"], "affordances": ["graspable", "insertable", "pullable"], "grasp": "body"},
+    "syringe":    {"parts": ["barrel", "plunger", "needle"], "affordances": ["graspable", "pushable", "pourable"], "grasp": "barrel"},
+    "lock":       {"parts": ["body", "keyhole", "shackle"], "affordances": ["rotatable", "pullable"], "grasp": "body"},
+    "key":        {"parts": ["handle", "blade"], "affordances": ["graspable", "insertable", "rotatable"], "grasp": "handle"},
+    "zipper":     {"parts": ["pull_tab", "teeth"], "affordances": ["pullable"], "grasp": "pull_tab"},
+    "pin":        {"parts": ["head", "shaft"], "affordances": ["graspable", "pullable"], "grasp": "head"},
+    "cup":        {"parts": ["rim", "body", "handle"], "affordances": ["graspable", "stackable", "hangable"], "grasp": "body"},
+    "bowl":       {"parts": ["rim", "base"], "affordances": ["graspable", "stackable"], "grasp": "rim"},
+    "book":       {"parts": ["spine", "cover"], "affordances": ["graspable", "placeable"], "grasp": "spine"},
+    "battery":    {"parts": ["terminal", "body"], "affordances": ["graspable", "insertable"], "grasp": "body"}
+  },
+  "tasks": {
+    "Unlock": {
+      "actions": ["GRASP(key.handle)", "INSERT(key.blade, lock.keyhole, +z)",
+                  "ROTATE(lock, z, +90)", "PULL(lock.shackle, +z)"],
+      "success": "UNLOCKED(lock) AND KEY_USED(key)",
+      "failures": ["wrong_key_orientation", "key_not_inserted", "lock_jammed"],
+      "recovery": ["reobserve", "regrasp_key", "reinsert", "rotate_other_way"]
+    },
+    "PlugCharger": {
+      "actions": ["ALIGN(strip)", "GRASP(plug.body)", "INSERT(plug.prong, socket_1, +x)"],
+      "success": "INSERTED(plug, socket_1) AND STRAIGHT(strip)",
+      "failures": ["wrong_socket", "prong_misaligned", "strip_moved"],
+      "recovery": ["reobserve", "regrasp_plug", "realign", "retry"]
+    }
+  }
+}
+```
+
+#### 4.2.3 编译流程
+
+1. **规范化**：小写、去标点、词形还原、分句；保留颜色 / 序数 / 左右 / 数量 / 目标容器。
+2. **语义框架**：抽取 `action`（place/insert/plug/unlock/zip/pour/pick/sort/fold/hang/stack/store/pack/remove/disconnect/spell）、`objects`、`attributes`（color/count/order）、`target`、`relations`（left/right, first/second, top/bottom）。
+3. **模板匹配**：在 32 个本体模板上打分：`s = w1·action_match + w2·object_jaccard + w3·target_match + w4·constraint_match + w5·prior`。
+4. **实例化**：填 `actions`、`success`、`failures`、`recovery`；默认抓取部件从本体取（plate→rim、key→handle、zipper→pull_tab）。
+5. **校验**：类型、前置条件、可达性、顺序一致性；失败则试下一个模板。
+6. **置信度**：`c = softmax(s)`；`c < τ1` → embedding 检索 160 条释义的模板；`c < τ2` → 通用程序 `{action: DO_TASK, success: TASK_SUCCESS}`，交端到端学生。
+7. **缓存**：`hash(instruction) → P`；编译器每 episode 只跑一次；`reset()` 清 episode 状态，不清只读缓存。
+8. **离线 LLM**：只用于本体/模板/释义增强的离线生成与校验；推理时不调用任何外部模型。
+
+#### 4.2.4 32 任务模板覆盖
+
+| # | 任务 | 程序动作（canonical） | 成功谓词（可观测） |
+|---|---|---|---|
+| 1 | ArrangePlates | PLACE ×3 + ORDER | `on(plate,rack) ∧ order(red,green,blue,R→L)` |
+| 2 | ArrangeTestTubes | PLACE ×n | `in(tube,rack) ∧ upright(tube) ∀` |
+| 3 | ColorArrangement | PLACE ×3 + ORDER | `on(block,slot) ∧ order(red,green,yellow,R→L)` |
+| 4 | ConveyorSorting | PICK + SORT | `sorted(food,rack_right,category) ∀` |
+| 5 | DisconnectEthernet | GRASP + PULL | `unplugged(cable,port)` |
+| 6 | FoldTowel | FOLD + PLACE | `folded(towel,≥2) ∧ placed_aside` |
+| 7 | FruitCollection | PICK + PLACE | `in(fruit,basket) ∀` |
+| 8 | FruitSorting | PLACE | `on(fruit,plate_color_match) ∀` |
+| 9 | HangCup | HANG | `hanging(cup,marked_spot)` |
+| 10 | OrganizeBookshelf | PICK + PLACE | `on(top_book,shelf)` |
+| 11 | OrganizePencilCase | OPEN + PLACE + CLOSE | `in(stationery,case) ∧ zipped(case)` |
+| 12 | OrganizeStationery | PLACE | `in(stationery,case)` |
+| 13 | OrganizeTools | PLACE + ORDER | `on(tool,rack) ∧ order(R→L)` |
+| 14 | PackBag | PLACE + ZIP | `in(pencil_case,backpack) ∧ zipped(backpack)` |
+| 15 | PackDoll | PLACE | `in(doll,bag) ∧ upright(bag)` |
+| 16 | PackPhone | PLACE | `in(phone,box)` |
+| 17 | PaperCupStacking | STACK | `stacked(2 bottom,1 top)` |
+| 18 | PickOutBatteries | PICK + PLACE | `removed(battery,blocks) ∧ in(battery,green_box)` |
+| 19 | PlacePhotoFrame | OPEN + PLACE | `open(frame) ∧ on(frame,table)` |
+| 20 | PlugCharger | ALIGN + INSERT | `inserted(plug,socket_1) ∧ straight(strip)` |
+| 21 | PlugInEthernet | INSERT | `inserted(cable,port) ∧ latched` |
+| 22 | PourOutMedicine | UNSCREW + POUR | `cap_off ∧ poured(medicine,container)` |
+| 23 | RemovePinnedNote | REMOVE | `removed(note,pins) ∧ intact(note)` |
+| 24 | SpellRobot | PLACE + ORDER | `spell(letters,"robot")` |
+| 25 | StackBowls | STACK + ORDER | `stacked(bowls) ∧ order(red,green,blue)` |
+| 26 | StoreCups | PLACE | `on(cup,rack) ∀` |
+| 27 | StoreEarphones | PLACE | `in(earphones,case) ∧ in(case,box)` |
+| 28 | StorePaddle | PLACE + ZIP | `in(paddle,case) ∧ zipped(case)` |
+| 29 | SyringeWaterTransfer | INSERT + PULL + PUSH | `transferred(water,large→small) ∧ volume≥v` |
+| 30 | ToolboxStorage | PLACE + LOCK | `in(tools,toolbox) ∧ locked(toolbox)` |
+| 31 | Unlock | INSERT + ROTATE + PULL | `unlocked(lock) ∧ key_used` |
+| 32 | ZipUp | STRAIGHTEN + ZIP | `straight(pouch) ∧ zipped(pouch)` |
+
+> 表中谓词是「可观测代理」：颜色/数量/位置用检测头或确定性 CV；inserted/latched/zipped/locked 用学生辅助头或视觉状态分类器。谓词不要求仿真特权状态。
+
+#### 4.2.5 歧义与回退
+
+- **多模板同分**：用当前场景检测到的对象集合消歧；仍同分则选先验高者，验证器负责纠错。
+- **未见释义**：语义框架 + 同义词词典 + embedding 检索；低置信回退通用程序。
+- **未见物体**：不匹配具体类别时，用部件级模板（handle-like / cap-like / tab-like / prong-like）和可供性，而不是任务 ID。
+- **禁止**：不把 `task_index` 或数据集 slug 作为策略输入；程序必须从语言 + 本体派生。
+
+### 4.3 释义不变性与反事实训练
+
+#### 4.3.1 数据管线
+
+1. 解析 32 个 `tasks.parquet`，按 `@` 拆成 160 条；建立 `dataset_slug → [5 paraphrases]` 映射（不能依赖 `task_index`）。
+2. 每个 episode 采样 1 条；跨 epoch 轮换，保证同一视觉轨迹见过多条释义。
+3. 规则增强：同义词（unlock/open/unfasten/release；plug/insert/put in；rack/holder/stand）、语序变换、颜色/顺序/左右/数量替换。
+4. 离线 LLM 增强：把 40 条基础命令扩到 800 条（CoTinyVLA 风格）[S70]；人工抽检 + 规则过滤。
+5. 反事实硬负例：交换颜色/顺序/目标/左右/数量，生成 `ℓ'`；动作应改变，程序字段应改变。
+6. 语言 dropout：5–10% 用 learned `<null>` token 替换，仅作正则；评测始终有语言。
+7. Held-out：每任务留 2 条释义不训练；另留任务/对象/背景做泛化测试。
+
+#### 4.3.2 损失
+
+- **释义一致性**：同一 episode、同一视觉，不同释义的 action/program embedding 应一致。
+- **反事实敏感性**：改变颜色/顺序/目标时，程序字段（object/order/target）必须改变；动作距离应超过 margin。
+- **程序辅助**：从语言预测 action verb / object / target / order / success predicate。
+- **方向词重点**：Do VLAs Understand 显示方向性语言因果性最强 [S78]；对 left/right、first/second、R→L、top/bottom 做额外增强与字段监督。
+
+#### 4.3.3 MINERVA 式自检
+
+- 训练后做 task-ID permutation：把「指令 → 任务」映射打乱，若成功率仍高，说明模型在背 task ID 而不是读语言；目标是 permutation 后显著下降、正常指令保持。
+- 做「空字符串 / 不存在物体 / 方向翻转」压力测试：正常应下降，但不能崩到随机；方向翻转应产生可测的动作变化。
+
+### 4.4 常识本体与可供性过滤
+
+#### 4.4.1 本体字段
+
+| 字段 | 内容 | 用途 |
 |---|---|---|
-| 接近 / 抓取 | reach、grasp、lift、regrasp | 全部 |
-| 运输 / 放置 | transport、align、place、insert | 全部 |
-| 接触 / 铰接 | pull、push、rotate、turn、press、pull_tab、zip、pour | Unlock、ZipUp、Plug、Syringe、Pour |
-| 双手 / 交接 | handoff、stabilize | FoldTowel、PackBag、ArrangePlates |
-| 恢复 | recover、retry、reorient、wait | 全部（失败时） |
+| `objects` | 类别、颜色、数量、实例 | 目标解析 |
+| `parts` | handle / cap / lid / tab / prong / plunger / zipper_pull / slot / port / hook | 抓取/插入点 |
+| `affordances` | graspable / insertable / rotatable / pullable / pushable / pourable / stackable / hangable / foldable / sortable | 候选打分 |
+| `preconditions` | gripper_open / object_visible / support_stable / cap_aligned / plug_oriented / container_open / no_human_hand | 动作前检查 |
+| `effects` | placed_on / inserted_into / removed_from / stacked / zipped / unlocked / poured / sorted | 进度/验证 |
+| `success` | 程序谓词 | 终止/恢复 |
+| `failures` | wrong_object / wrong_part / wrong_order / occlusion / containment / slip / jam / human_interference / timeout | 恢复分类 |
+| `recovery` | reobserve / regrasp / reorient / retry / replan / wait / safe_pose | 恢复策略 |
 
-**技能语法**：每个技能有
+#### 4.4.2 可供性打分
 
-- `pre`：对象可见 / 夹爪开度 / EE 接近 / 任务阶段；
-- `post`：对象位姿变化 / 关节角变化 / 接触 Δ 释放 / 夹爪状态；
-- `params`：目标点、轴、力 / 柔顺剖面、最大步数；
-- `next`：允许的后继技能集合（避免非法组合）。
+```
+a(o_i | P) = σ( w_a·φ_aff(o_i, part) + w_s·φ_spatial(o_i, target)
+             + w_p·φ_pre(o_i, P) + w_c·φ_ctx(o_i) )
+```
 
-**单模型 skill-MoE**：
+- `φ_aff`：部件形状/类别与程序 `part` 的兼容性（plate→rim、key→handle、zipper→pull_tab）。
+- `φ_spatial`：与目标的空间关系（left/right、first socket、rack slot、on/inside）。
+- `φ_pre`：前置条件（cap 可见、plug 朝向、container 打开、无人手）。
+- `φ_ctx`：上下文（颜色、数量、顺序、遮挡）。
+- 选 `argmax a` 且 `a > τ_a`；低于阈值 → 主动观察（转头/换视角）或回退端到端。
 
-- 共享 VLA 骨干；action head 分 skill-specific expert（轻量 MLP / LoRA），router 根据 skill token + 特征选择 top-1 / top-2 expert。
-- 一个 checkpoint 内完成条件计算；不加载第二个模型；不按任务切换权重文件。
-- 若合规判定 MoE 为「多模型」，退化为 **单头 + skill embedding（FiLM / AdaLN）**；技能 token 仍保留。
+#### 4.4.3 失败模式 → 过滤/恢复
 
-**路由器**：
+| 失败模式 | 证据 | 过滤 / 恢复 |
+|---|---|---|
+| wrong_object | MolmoSpaces 30% [S79] | 可供性 + 空间 + 顺序过滤；重观察后重选 |
+| wrong_part | 正确部件仅 ~50% [S79] | 部件级抓取点；part affordance 头 |
+| occlusion / containment | clutter >50% 下降 [S79] | 主动观察；先移开遮挡物；容器打开 |
+| slip / jam | 终态接触相 | Δ 接触代理 + 残差 + 重抓/重插 |
+| human_interference | 五类泛化轴 | 检测人手/手臂 → 暂停/后退/等待 |
+| timeout | 长程 | 程序进度检查 → 重规划/安全姿态 |
 
-- 输入：VLA 池化特征、当前技能、progress、Δ 统计、夹爪状态；
-- 输出：下一技能分布 + 参数残差；
-- 训练：离线技能标签 SFT → 仿真技能级 RL（outcome + progress + step）；
-- 推理：带 pre/post 校验的约束解码；非法技能回退到 `recover` / `wait`。
+#### 4.4.4 集成方式（合规）
 
-**恢复**：
+- 可供性头是**学生 checkpoint 的辅助头**，不是第二个策略；输入是学生视觉特征 + 程序 embedding。
+- 确定性 CV（颜色/数量/位置）可作为代码回退；不引入外部大模型。
+- 本体是 JSON 代码资产，不是模型；编译器是确定性代码。
 
-- 失败检测：progress 停滞（> N 步）、Δ 持续超阈值、对象丢失、夹爪滑移、技能超时；
-- 恢复技能：`regrasp`（重抓）、`reorient`（重定向）、`retry`（重试当前技能）、`handoff`（换手）、`wait`（等人为干扰结束）；
-- 恢复策略：规则优先（可解释、可关闭），RL 只学参数 / 选择；失败两次则回退到安全姿态。
+### 4.5 轻量学生与蒸馏
 
-### 4.5 关节驱动层
+#### 4.5.1 学生架构
 
-**输入**：技能给出的 EE 目标 / 关节目标 / 轴；当前 `q`、`qd`；Δ 历史。
-**输出**：`q_cmd`（14 维）+ gripper + pivot。
+| 组件 | 选择 | 说明 |
+|---|---|---|
+| Backbone | 0.5–1B VLM（SmolVLA 级 / Qwen3.5-0.8B 级 / Shallow-π 6 层） | 单卡可跑；支持 3–4 图 + 语言 + proprio |
+| Action head | DiT-S / flow matching，2 步 | 继承教师 flow；FastOPD 2 步 |
+| Action horizon | T_a = 8–12 | 30 Hz 下 0.27–0.4 s |
+| Inputs | 3–4 RGB @240×320；proprio；Δ 历史；程序 embedding；phase | `obs_delta_indices` 最小声明 |
+| Outputs | joint chunk 7+7、gripper 1+1、pivot 7、skill/phase、success/progress/failure 头 | 评测 action 格式 |
+| History | 图像 2 帧（`[-2,0]`）、proprio 3 帧（`[-4,-2,0]`） | 控制显存/延迟 |
 
-1. **阻尼 IK**：
-   `q* = q + Jᵀ (J Jᵀ + λ² I)⁻¹ (x_des − x)`
-   λ 随 manipulability 自适应；奇异点附近增大阻尼。
-2. **限位 / 速度 / 加速度**：
-   `q* = clip(q*, q_min + margin, q_max − margin)`；
-   `|q* − q| ≤ dq_max`；`|q* − 2q + q_prev| ≤ ddq_max`。
-3. **柔顺剖面**：
-   每个技能一个刚度 `K_s`；接触时用 Δ 调制：
-   `q_cmd = q* − α_s · Δ`，`α_s ∈ [0, 1]`；
-   或 `q_cmd = q* + K_s⁻¹ F_ext`，用 `F_ext ≈ −K Δ` 估计。
-   自由段 α≈0；接触段 α>0；插入 / 铰接段增大柔顺。
-4. **接触检测**：
-   `c_t = 1[||Δ_t||_W > θ_s]`；θ_s 按技能 / 关节归一化；用 3–5 帧中值滤波去抖。
-5. **铰接轴原语**：
-   见 4.6；输出沿轴的目标位姿，再交给 IK。
-6. **平滑 / 拼接**：
-   最小 jerk 或 DMP；chunk 边界用 2–3 帧线性混合；限制 jerk，避免 evaluator 判定动作异常。
+#### 4.5.2 教师
 
-### 4.6 铰接物体原语
+- **UnifoLM-WLA-1.0-Base 6B**：Apache 2.0；约 2,500 h；64 任务；`action_horizon=30`；4 步；DiT-L；QwenMMDiT [S61][S62][S63][S64]。
+- 先在 UniBot-V1 上验证/微调教师（LoRA 或 action expert），确认动作空间映射与任务覆盖；教师只离线。
+- 教师输出 54 维 action；学生/评测只需 23 维（7+7+1+1+7）。映射按 UnifoLM 的 robot action/state processing 文档；不确定时用教师隐状态 + ground-truth action 蒸馏，避免硬映射错误。
 
-**目标**：Unlock（锁芯旋转）、ZipUp（拉链沿曲线）、PlugCharger / PlugInEthernet（插入 + 卡扣）、DisconnectEthernet（拔出）、Syringe（推杆 + 液体）、PourOutMedicine（倾倒）、RemovePinnedNote（拔钉）。
+#### 4.5.3 蒸馏阶段
 
-1. **先验**：从演示 / 任务语言 / 对象类别得到铰接类型（revolute / prismatic / helical / zipper）与粗略轴。
-2. **在线估计**：
-   - 从连续 EE 位姿 `T_t` 估计相对变换 `T_t⁻¹ T_{t+1}`；
-   - 螺旋运动 `ξ = (ω, v)`；revolute 轴 `(ω, o)`，prismatic 方向 `v/||v||`；
-   - 用因子图 / 最小二乘融合多帧；RANSAC 剔除离群；
-   - 若视觉可分割对象，结合对象点云 / 关键点；否则用腕相机 + 本体。
-3. **沿轴运动**：
-   - revolute：`q(θ)` 沿轴旋转，θ 由进度 / 视觉伺服决定；
-   - prismatic：沿 `v` 平移；
-   - 插入：先对准轴，再沿轴小步推进；Δ 超阈值则回退 / 微调；
-   - 拉链：用视觉跟踪拉链头，沿曲线切向运动，保持法向柔顺。
-4. **视觉伺服**：
-   - 腕相机 ROI + 目标点跟踪；误差 < 2–3 mm 时进入接触；
-   - 头部双目可用于深度 / 对象位姿，但不依赖重型深度模型。
-5. **失败处理**：轴估计置信度低 → 探测动作（小幅度推 / 转，观察 Δ 与视觉变化）；两次失败 → `reorient` / `handoff`。
+| 阶段 | 目标 | 损失 | 数据 |
+|---|---|---|---|
+| A. 离线动作 | 学生动作接近 GT / 教师 | `L_act`（MSE / flow matching） | 33k episodes（先 8–12 任务） |
+| B. 隐状态 | 学生中间特征接近教师 | `L_hid`（投影后 MSE） | 教师单次前向缓存 |
+| C. On-policy | 学生 roll-out 状态上教师纠偏 | `L_opd`（flow map / KL） | 仿真 / 回放 |
+| D. 语言不变性 | 同集不同释义一致 | `L_inv` + `L_cf` + `L_prog` | 160 + 增强释义 |
+| E. 接触残差 | 学生学 Δ 残差 | `L_res`（监督 / RL 蒸馏） | 演示 + MuJoCo |
 
-### 4.7 接触残差：监督 + RL + 蒸馏
+#### 4.5.4 剪枝 / 2 步 / 观测预算
 
-**监督阶段（演示）**：
+- **深度剪枝**：18→6 层，>2× 加速，<1% 绝对下降 [S69]；用隐状态蒸馏恢复。
+- **宽度剪枝**：63% 剪枝 + 离线隐状态蒸馏，回到教师 3.5 pp 内，约 8 GPU-hours [S73]。
+- **2 步 flow**：FastOPD 保留 π0.5 84%，延迟降 78.1% [S72]；若不达标，回退 4 步。
+- **观测预算**：
 
-- 对每个演示帧，取 `q_plan(t)`（来自动作 / 计划）与 `q_obs(t+1)`；
-- `Δ_t = q_cmd(t−1) − q_obs(t)`；
-- 目标残差 `δ*_t = q_cmd(t) − q_plan(t)`（或 `q_obs(t+1) − q_plan(t)`）；
-- 训练 `ρ_ψ(s_t, Δ_{t−k:t}, skill)` → `δq`，零初始化，`||δq|| ≤ δ_max`（如 0.05 rad）；
-- 损失：`L = ||δq − δ*||² + λ||δq||² + λ_s||δq_t − δq_{t−1}||²`；
-- 只在接触 / 铰接技能上采样；自由段标签为 0。
+| 配置 | 相机 | 分辨率 | 原始带宽（4 路基准） | 预期 |
+|---|---|---|---|---|
+| A | 4 | 640×480 | 110.6 MB/s | 教师 / 上限 |
+| B | 4 | 240×320 | 27.6 MB/s | 默认 |
+| C | 3（左高 + 双腕） | 240×320 | 20.7 MB/s | 延迟优先 |
+| D | 2（左高 + 左腕） | 224×224 | 9.0 MB/s | 极限回退 |
 
-**仿真 RL 阶段**：
+> 数据集相机名 → 评测 key 的假设映射：`head_stereo_left → cam_left_high`、`head_stereo_right → cam_right_high`、`wrist_left → cam_left_wrist`、`wrist_right → cam_right_wrist`。需用 evaluator 校准。
 
-- 环境：MuJoCo / Isaac G1 + 6–8 个任务（Unlock、Plug、Zip、Syringe、Pour、PegInsert、BookInsert、Drawer）；
-- 基座 VLA 冻结；残差 actor `π_δ(δq | s)` 为有界 MLP / SAC；
-- 观测：关节、EE、对象位姿（特权 critic）、Δ、技能；
-- 奖励：`r = Δprogress + 1[success] − λ_c||δq||² − λ_j||δq_t−δq_{t−1}||² − λ_t`；
-- 域随机化：摩擦、质量、关节阻尼、延迟、视觉噪声、对象位姿；
-- 算法：SAC（连续残差）或 PPO（高斯残差）；2–4 天 / 8 GPU。
+#### 4.5.5 动作映射
 
-**蒸馏阶段**：
+- 评测 joint action：`action.left_arm[7]`、`action.right_arm[7]`、`action.left_gripper[1]`、`action.right_gripper[1]`、`action.pivot[7]`。
+- 数据集 action：7+7+1+1+15+7+4+6+6+...；夹爪 0–4.5；pivot 多为固定。
+- 学生输出 23 维；pivot 用数据集统计的固定安全值或从 state 复制；夹爪映射到 0–4.5；关节限位裁剪。
+- 教师 54 维 → 学生 23 维：优先用 GT action 监督；教师 action 仅在确认映射后作为辅助。
 
-- 把 `ρ_ψ` / RL actor 蒸馏到 VLA action head 的残差通道；或保留小型确定性 MLP（若合规允许）；
-- 蒸馏损失：`||δq_student − δq_teacher||²` + 任务损失；
-- 推理门控：仅当 `c_t=1` 或技能 ∈ {insert, zip, unlock, plug, pour} 时启用；零初始化；有界；可一键关闭。
+### 4.6 程序引导验证器与恢复
 
-### 4.8 技能级 RL 与恢复
+#### 4.6.1 验证器输入/输出
 
-- **状态**：VLA 特征、当前技能、progress、Δ 统计、夹爪、对象可见性；
-- **动作**：下一技能 + 参数残差（目标点 / 轴 / 柔顺）；
-- **奖励**：`r = 1[success] + step_score + Δprogress − λ_t − λ_retry·retries`；
-- **算法**：PPO / GRPO；仿真并行 64–256 环境；2–3 天；
-- **恢复训练**：随机扰动（对象位移、夹爪打滑、人为遮挡 / 推搡、延迟）；失败后奖励恢复成功；用 ReCoVLA 式失败条件残差 / ROVE 式价值不匹配恢复；
-- **人为干扰**：TRIP 式事件触发（人靠近 / 遮挡）→ `wait` / `recover`；不依赖预测，只做反应；
-- **蒸馏**：router 蒸馏回 VLA 的 skill head；恢复技能保留为 token，规则触发。
+- 输入：最近 k 帧多视角图（下采样）、proprio、已执行 action、程序 P、phase、Δ 统计。
+- 输出：`success`（0/1）、`progress`（0–1）、`failure_type`（wrong_object / wrong_part / wrong_order / slip / jam / human / timeout / none）。
+- 形式：学生 backbone + 3 个轻量头；与策略共享视觉特征，不增加第二个大模型。
 
-### 4.9 接口工程与延迟
+#### 4.6.2 标签
 
-- **控制空间**：joint；`action_chunk_size=8`（或 12）；30 Hz。
-- **延迟目标**：p95 < 0.6D（D 为 evaluator 的 deadline；README 未给出，先用 200 ms 量级做内部目标）；动作无离群、无 NaN、无超限。
-- **工程**：
-  - 共享后端，per-port 状态隔离（`last_cmd`、`delta_hist`、`skill_state`、`residual_state`）；
-  - 预热（模型 / CUDA / IK）；批处理多 port；异步图像预处理；
-  - `get_action` 内不做动态内存分配 / 不做磁盘 IO；预分配 buffer；
-  - 输出前 clamp + shape / token 校验；异常回退到上一 chunk 的安全子集；
-  - 监控 p50 / p95 / p99、动作平滑度、Δ 分布、技能切换频率。
-- **模型**：3–4B fp16/bf16；4 相机 320×240；视觉 token 压缩；T_a=8；避免 14B WAM 实时推理。
+- 程序谓词可自动判定的（颜色/数量/位置/顺序）→ 规则标签。
+- 隐藏状态（inserted / latched / zipped / locked / poured）→ 离线 VLM 教师（PROVE-Lite / RoboJev 风格）标注 + 人工抽检 [S83][S84]。
+- 失败类型 → 回放/仿真注入（错对象、掉落、卡阻、人手进入、超时）。
+- 校准：按任务/阶段分层，报告 precision / recall / false-trigger。
 
-### 4.10 合规设计
+#### 4.6.3 触发与恢复
 
-- **一个策略类、一个 checkpoint**：skill-MoE 是条件计算，不是多模型；router / residual 是同一计算图内的模块。
-- **残差蒸馏**：优先把残差蒸馏进 action head；若保留小 MLP，需证明它是策略的一部分、非任务级切换、无外部调用。
-- **确定性模块**：IK / 限位 / 安全检查是确定性后处理，不是学习策略；不引入外部模型 / 云调用。
-- **无音频 / 力觉假设**：只用官方观测；不伪造传感器。
-- **reset 清空**：所有跨 episode 状态清零；不缓存评测集答案。
-- **不硬编码评分**：只用公开任务语言、观测、动作；不针对隐藏评分公式做特判。
-- **可复现**：固定 seed、记录配置、保留消融；官方要求时提供模型卡 / 数据说明。
+```
+trigger = 1[ ŝ < τ_s ∧ ( g_t − g_{t−k} < ε
+                         ∨ ||Δ_t|| > τ_Δ
+                         ∨ t > τ_T ) ]
+```
+
+| 失败类型 | 恢复动作 | 上限 |
+|---|---|---|
+| wrong_object | 重观察 → 重新打分 → 重选/重抓 | 2 |
+| wrong_part | 换抓取点 / 重定位部件 | 2 |
+| slip | 重抓 + 增大夹持力/深度 | 2 |
+| jam | 反向微退 + 重对轴 + 重插 | 2 |
+| wrong_order | 回退到上一阶段 + 重排 | 1 |
+| human_interference | 暂停 / 后退 / 等待人手离开 | 事件驱动 |
+| timeout | 重规划 / 安全姿态 | 1 |
+
+- 最多 2 次重试；超过则安全姿态并结束，避免破坏性动作。
+- 部分进度：步骤分 39 > 成功率 29.7，验证器要保留已完成子目标，不要因一次失败重置全部。
+
+### 4.7 关节驱动与 Δ 接触残差（继承 I-12）
+
+- **joint 控制**：`control_space="joint"`；输出双臂 7+7、夹爪、pivot；阻尼 IK + 限位/速度/加速度/奇异点 + 柔顺剖面。
+- **Δ 接触代理**：`Δ_t = q_cmd(t−1) − q_obs(t)`；自由空间小，接触时 `Δ ≈ −K⁻¹ τ_ext`；无需力传感器。
+- **接触检测**：`||Δ_t|| > τ_c`（按技能/关节校准）；中值滤波 + 视觉交叉验证。
+- **接触残差**：`δq = g_φ(Δ, vision, proprio)`；零初始化、有界、门控；只接触技能启用。
+- **铰接原语**：螺旋 / 棱柱 / 拉链 / 卡扣；沿轴运动 + 视觉伺服 + 柔顺；用于 Unlock / Zip / Plug / Syringe / Pour。
+- **保留理由**：终态接触相是最大漏点；Δ 是 API 唯一免费力代理；学生轻量化后更需要显式接触层补精度。
+
+### 4.8 服务与延迟
+
+- **N 端口**：必须暴露 N 个连续端口 8765..8765+N−1；N 由官方公布；不能多也不能少。
+- **共享后端**：0.5–1B 单模型可多端口共享；每端口独立 `reset()`、程序、验证器状态、历史、重试计数；后端并发队列 + 批处理，避免互相阻塞。
+- **双速率**：学生 10–15 Hz 出 chunk；执行器 30 Hz 插值/跟踪；异步推理，执行当前 chunk 时计算下一个。
+- **延迟预算**：`D = T_a/30`；目标 `p95 < 0.5D`；编译器 episode 开始一次（目标 <50 ms）；验证器 2–5 Hz。
+- **动作校验**：形状、dtype、token、control_space、限位、NaN/Inf、离群值；异常时回退到上一安全 chunk。
+- **预热**：启动时跑空推理；监控 p50/p95/p99；记录每端口延迟。
+
+| 阶段 | 频率 | 预算（目标） | 备注 |
+|---|---|---|---|
+| 编译器 | 1×/episode | <50 ms | CPU；缓存 |
+| 学生 | 10–15 Hz | p95 <0.5D | 2 步 flow；3 相机 |
+| 执行器 | 30 Hz | <5 ms | joint 插值/限位 |
+| 验证器 | 2–5 Hz | <30 ms | 共享特征；轻量头 |
 
 ## 5. 伪代码
 
-### 5.1 策略类
+### 5.1 编译器
 
 ```python
-class JDSCPolicy:
-    def __init__(self):
-        self.base = load_vla("molmoact2|walloss|dm0")   # 3–4B
-        self.skill_head = SkillMoE(...)                  # 单 checkpoint 条件计算
-        self.router = SkillRouter(...)
-        self.joint_drive = JointDrive(...)
-        self.residual = ContactResidual(...)             # 零初始化、有界
-        self.reset()
-
-    @property
-    def metadata(self):
-        return {
-            "control_space": "joint",
-            "obs_delta_indices": [-1, 0],                 # 可按需
-            "image_resize": (320, 240),
-            "action_chunk_size": 8,
-            "token": "...",
-        }
-
-    def reset(self):
-        self.last_cmd = None
-        self.delta_hist = []
-        self.skill = "reach"
-        self.progress = 0
-        self.chunk_buf = None
-        self.residual_state = None
-
-    def get_action(self, obs):
-        # 1) 预处理
-        imgs = preprocess(obs.images)                    # 4×RGB
-        q = concat(obs.left_arm, obs.right_arm)
-        g = concat(obs.left_gripper, obs.right_gripper)
-        lang = obs.language
-        delta = compute_delta(self.last_cmd, q) if self.last_cmd else zeros(14)
-        self.delta_hist = update(self.delta_hist, delta)
-
-        # 2) 基座 VLA
-        feat, skill_logits, params, q_plan = self.base(imgs, lang, q, g, delta, self.last_cmd)
-
-        # 3) 技能路由 + pre/post 校验
-        skill = self.router(feat, self.skill, self.progress, delta, g)
-        if not pre_ok(skill, obs, self.skill):
-            skill = "recover" if self.progress > 0 else "reach"
-        self.skill = skill
-        self.progress = update_progress(skill, obs, delta)
-
-        # 4) 关节驱动
-        q_cmd = self.joint_drive(q, q_plan, skill, delta)
-
-        # 5) 接触残差（门控）
-        if contact_gate(delta, skill):
-            dq = self.residual(q_plan - q, self.delta_hist, skill)
-            q_cmd = clamp(q_cmd + dq, q_min, q_max)
-
-        # 6) 安全 / 平滑 / chunk
-        q_cmd = safety_clamp(q_cmd, q, dq_max)
-        q_cmd = smooth(q_cmd, self.last_cmd)
-        action = build_action(q_cmd, g, pivot=0.15, T_a=8)
-        self.last_cmd = q_cmd
-        return action
+def compile_instruction(text, ontology):
+    frame = parse_semantic_frame(text)          # action/objects/attrs/target/relations
+    candidates = match_templates(frame, ontology)
+    if not candidates or candidates[0].score < TAU1:
+        candidates = embedding_fallback(text, ontology)
+    if not candidates or candidates[0].score < TAU2:
+        return generic_program(text)
+    P = instantiate(candidates[0], frame, ontology)
+    validate(P, ontology)
+    return P
 ```
 
-### 5.2 关节驱动
+### 5.2 训练
 
 ```python
-def joint_drive(q, q_plan, skill, delta):
-    x_des = forward_kinematics(q_plan)
-    J = jacobian(q)
-    lam = adaptive_damping(J)                        # 奇异点增大
-    dq = J.T @ solve(J @ J.T + lam**2 * I, x_des - fk(q))
-    q_star = q + dq
-    q_star = clip(q_star, q_min + margin, q_max - margin)
-    q_star = limit_velocity(q_star, q, dq_max)
-    alpha = skill.compliance * contact_indicator(delta, skill)
-    q_star = q_star - alpha * delta                  # Δ 柔顺
-    return q_star
+for batch in loader:
+    obs, actions, slug, para = batch
+    P = compile_instruction(para, ontology)
+    pred = student(obs, P)
+
+    L_act  = action_loss(pred.actions, actions)
+    L_hid  = hidden_loss(student.feats, teacher.feats)
+    L_prog = program_aux_loss(pred.program_logits, P)
+    L_inv  = consistency_loss(pred, student(obs, other_paraphrase(slug)))
+    L_cf   = counterfactual_loss(pred, student(obs, counterfactual(P)))
+    L_res  = residual_loss(pred.residual, delta_target)
+
+    L = λa*L_act + λh*L_hid + λp*L_prog + λi*L_inv + λc*L_cf + λr*L_res
+    L.backward(); opt.step()
 ```
 
-### 5.3 残差训练
+### 5.3 推理
 
 ```python
-# Stage A: 演示监督
-for batch in contact_demos:
-    delta = q_cmd_prev - q_obs
-    target = q_cmd - q_plan
-    pred = rho(s, delta_hist, skill)
-    loss = mse(pred, target) + l2(pred) + smooth(pred)
+def reset():
+    state.clear()
+    program = None
+    retry = 0
 
-# Stage B: 仿真残差 RL（base frozen）
-for rollout in sim:
-    delta = q_cmd_prev - q_obs
-    dq = actor(s, delta_hist, skill)                 # bounded
-    r = progress + success - c1*||dq||^2 - c2*||ddq||^2 - c3
-    update(actor, critic, r)
+def get_action(obs):
+    if program is None:
+        program = compile_instruction(obs["observation.language"], ontology)
 
-# Stage C: 蒸馏
-for batch in demos_and_sim:
-    loss = mse(student_residual(s), teacher_residual(s)) + task_loss
+    if verifier_trigger(obs, program, state):
+        action = recovery_policy(program, state, obs)
+    else:
+        action = student(obs, program)
+
+    state.update(obs, action)
+    return format_action(action)
 ```
 
-### 5.4 技能级 RL
+### 5.4 恢复
 
 ```python
-for rollout in sim_with_disturbance:
-    skill = router(feat, prev_skill, progress, delta)
-    r = success + step_score + progress - time - retry_penalty
-    update_router_ppo(r)
-    if failed:
-        recover_skill = select_recovery(...)
-        r_recover = success_after_recover - time
-        update_recovery(r_recover)
+def recovery_policy(P, state, obs):
+    f = classify_failure(obs, P, state)
+    if f == "wrong_object": return reobserve_and_regrasp(P)
+    if f == "wrong_part":   return regrasp_part(P)
+    if f == "slip":         return regrasp(P, deeper=True)
+    if f == "jam":          return reorient_and_retry(P)
+    if f == "wrong_order":  return rollback_phase(P)
+    if f == "human":        return wait_or_retreat()
+    if f == "timeout":      return replan_or_safe(P)
+    return safe_pose()
 ```
 
 ## 6. 关键数学
 
-### 6.1 指令-到位差作为接触代理
-
-准静态关节阻抗控制下：
-
-```
-τ_cmd = K (q_cmd − q) + D q̇
-τ_cmd − τ_ext = 0（稳态）
-⇒ q_cmd − q ≈ K⁻¹ τ_ext
-⇒ Δ = q_cmd − q ≈ −K⁻¹ τ_ext
-```
-
-因此 `||Δ||_W` 是外力 / 接触的代理；方向 `−Δ` 近似外力方向。注意：Δ 还包含跟踪滞后、摩擦、重力补偿误差；用自由段基线 `Δ_free` 做校准：
-
-```
-Δ_contact = Δ − Δ_free
-c_t = 1[||Δ_contact||_W > θ_s]
-```
-
-### 6.2 阻尼 IK
-
-```
-q* = q + Jᵀ (J Jᵀ + λ² I)⁻¹ (x_des − x)
-λ = λ0 · (1 + κ / (σ_min + ε))
-```
-
-`σ_min` 为最小奇异值；接近奇异点时 λ 增大，避免关节速度爆炸。
-
-### 6.3 柔顺 / 导纳
-
-```
-q_cmd = q* + K_s⁻¹ F_ext
-F_ext ≈ −K Δ
-⇒ q_cmd = q* − α_s Δ,  α_s = K_s⁻¹ K
-```
-
-`α_s` 按技能调：自由段 0；抓取 0.1–0.2；插入 / 铰接 0.3–0.6；倒液 / 拉链 0.5–0.8。
-
-### 6.4 螺旋轴估计
-
-相对变换 `T_t⁻¹ T_{t+1}` 对应螺旋运动 `exp(ξ̂ θ)`；`ξ = (ω, v)`。
-
-- revolute：轴方向 `ω/||ω||`，轴上一点 `o = ω × v / ||ω||²`；
-- prismatic：方向 `v/||v||`，`ω≈0`；
-- 多帧用因子图 / 鲁棒最小二乘融合；`Σ_ξ` 作为置信度，低置信度触发探测。
-
-### 6.5 残差 RL 目标
-
-```
-max_πδ  E[ Σ_t ( r_progress + r_success − λ_c||δq_t||² − λ_s||δq_t − δq_{t−1}||² − λ_t ) ]
-s.t.    ||δq_t||∞ ≤ δ_max,  base frozen,  δq zero-init
-```
-
-### 6.6 技能级 RL 目标（GRPO 形式）
-
-```
-J(θ) = E_{o~πθ_old, {a_i}~πθ_old} [
-  (1/G) Σ_i min( ρ_i Â_i, clip(ρ_i, 1−ε, 1+ε) Â_i )
-]
-ρ_i = πθ(a_i|o) / πθ_old(a_i|o)
-Â_i = (R_i − mean(R)) / std(R)
-R = success + step_score + progress − time − retry_penalty
-```
+- **编译器**：`P* = argmax_{P∈T} s(ℓ,P)`，`s = w1·sim(frame, P.frame) + w2·obj_match + w3·target_match + w4·constraint_match + w5·prior`。
+- **释义不变性**：`L_inv = E_{ℓ_i,ℓ_j∈P_k} ||π_θ(ℓ_i,o) − π_θ(ℓ_j,o)||²`。
+- **反事实敏感性**：`L_cf = E_{ℓ'} max(0, m − ||π_θ(ℓ,o) − π_θ(ℓ',o)||²)`，或对程序字段做 CE。
+- **程序辅助**：`L_prog = Σ_f CE(ŷ_f, y_f)`，`f ∈ {action, object, target, order, success}`。
+- **蒸馏总损失**：`L = λa·L_act + λh·L_hid + λo·L_opd + λi·L_inv + λp·L_prog + λc·L_cf + λr·L_res`。
+- **隐状态**：`L_hid = Σ_l ||W_l·h_s^l − h_t^l||²`。
+- **On-policy**：`L_opd = E_{s~π_s}[D(π_t(·|s) || π_s(·|s))]`（或 flow map 回归）。
+- **可供性**：`a(o_i|P) = σ(w_a·φ_aff + w_s·φ_spatial + w_p·φ_pre + w_c·φ_ctx)`。
+- **验证器**：`V(o_{t−k:t},P) → (ŝ, ĝ, f̂)`；触发条件如上。
+- **Δ 接触**：`Δ_t = q_cmd(t−1) − q_obs(t)`；`contact = 1[||Δ_t|| > τ_c]`；`δq = g_φ(Δ,o)`；`q_cmd = clip(q_plan + δq)`。
+- **延迟**：`D = T_a/30`；要求 `p95 ≤ 0.5D`；观测带宽 `B = Σ_cams H_i·W_i·3·f_s`。
+- **成功**：`S(P,o) ∈ {0,1}`；episode 成功 `max_t S(P,o_t)`；进度 `g_t`；部分分保留。
 
 ## 7. 实验设计与门控
 
 ### 7.1 数据与任务分组
 
-- **全部**：32 任务；训练 / 留出按任务 + 对象 + 背景分组，避免泄漏。
+- **全部**：32 任务；训练/留出按任务 + 对象 + 背景分组，避免泄漏。
+- **语言分组**：每任务 3 条释义训练、2 条 held-out；另做 LLM 增强释义测试。
 - **接触密集子集**：Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、RemovePinnedNote。
 - **铰接子集**：Unlock、ZipUp、PlugCharger、DisconnectEthernet、Syringe、RemovePinnedNote。
 - **长程子集**：FoldTowel、PackBag、OrganizeBookshelf、ArrangePlates、ToolboxStorage、StoreCups。
-- **干扰子集**：人为干扰 / 对象移位 / 遮挡（按挑战五类泛化轴）。
+- **常识子集**：clutter / occlusion / containment / unseen object / human interference（按 MolmoSpaces 的轴构造）[S79]。
+- **迭代子集**：先 8–12 任务（覆盖接触 / 铰接 / 长程 / 常识），再全量 32。
 
 ### 7.2 基线与消融
 
 | 基线 / 消融 | 目的 |
 |---|---|
-| I-11（vision + proprio，EE / MPC） | 继承基线 |
-| 单体 VLA（MolmoAct2 / WALL-OSS / DM0） | 头部风格基线 |
-| 单体 + joint（无 Δ / 无残差） | 验证 joint 本身 |
-| 单体 + Δ 检测（无残差） | 验证 Δ 信号 |
-| 单体 + 监督残差 | 验证残差 |
-| 单体 + skill-MoE（无残差） | 验证技能组合 |
-| 单体 + skill-MoE + 残差 | I-12 完整 |
-| 单体 + skill-MoE + 残差 + 技能 RL | 验证 RL |
-| EE vs joint | 控制空间消融 |
-| T_a=4 / 8 / 12 | 延迟 / 反应性消融 |
-| 320×240 vs 224×224 | 视觉分辨率消融 |
+| I-12（joint-drive + Δ + skill） | 继承基线 |
+| 6B 教师（UnifoLM-WLA） | 教师上限 |
+| 学生（无语言修复） | 验证 `@` 拼接 bug 的代价 |
+| 学生 + 语言修复 | 验证拆分/采样/增强 |
+| 学生 + 语言修复 + 程序 | 验证程序条件 |
+| 学生 + 程序 + 本体/可供性 | 验证常识过滤 |
+| 学生 + 程序 + 本体 + 验证器/恢复 | I-13 完整 |
+| 3–4B vs 0.5–1B | 参数预算 |
+| 4 相机 vs 3 vs 2 | 观测预算 |
+| T_a=4 / 8 / 12 | 延迟/反应性 |
+| 2 步 vs 4 步 | 去噪步数 |
+| 释义训练 on/off | 释义 gap |
+| 反事实训练 on/off | 语言敏感性 |
+| Δ 残差 on/off | 接触相 |
+| task-ID permutation | 语言是否真被使用 |
 
 ### 7.3 指标
 
 - **主指标**：官方成功率、步骤分。
-- **子集**：接触密集、铰接、长程、干扰。
-- **过程**：Δ 接触 F1 / AUROC；技能准确率；技能切换次数；恢复成功率；残差幅度 / 饱和率；动作平滑度（jerk）；p50 / p95 / p99 延迟；超时率；NaN / 超限次数。
-- **统计**：每任务 ≥ 20 episodes；3 seeds；bootstrap 95% CI；配对比较；报告每任务胜率，不只均值。
+- **子集**：接触、铰接、长程、常识、未见物体、人为干扰。
+- **语言**：160 条解析准确率；held-out 释义准确率；释义 gap（pp）；反事实程序变化率；空字符串/方向翻转压力测试；MINERVA 式 permutation 下降幅度。
+- **常识**：错对象率；正确部件率；遮挡/容器成功率。
+- **验证/恢复**：成功谓词 F1；验证器 precision/recall；误触发率；恢复成功率；平均重试次数。
+- **接触**：Δ 接触 F1/AUROC；残差幅度/饱和率。
+- **延迟**：p50/p95/p99；超时率；N 端口并发下的抖动。
+- **动作**：平滑度（jerk）；NaN/Inf；限位/离群次数。
+- **统计**：每任务 ≥20 episodes；3 seeds；bootstrap 95% CI；配对比较；报告每任务胜率。
 
 ### 7.4 门控
 
 | 门 | 阶段 | 通过条件 | 不通过处理 |
 |---|---|---|---|
-| G0 | Phase 0 离线 | Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差 ↓ ≥ 20%；技能分割覆盖 ≥ 95% | 残差降级为辅助；joint-drive 保留 |
-| G1 | Phase 1 离线 / 回放 | skill-MoE + 残差在长程 / 接触 +2 pp；整体不退 > 1 pp；技能准确率 ≥ 90% | skill-MoE 退化单头 + skill embedding |
-| G2 | Phase 2 仿真 | 残差 +3 pp 接触；恢复 +5 pp 干扰；p95 < 0.6D；无动作离群 | 只保留监督残差 + 规则恢复 |
-| G3 | Phase 3 真机 | 官方分数 > 基线；接触子集 ≥ 35%；无异常 / 超时 | 回退 I-11 + joint-drive |
+| G0 | Phase 0 离线 | 160/160 解析；held-out 释义 ≥85%；同集释义动作一致性 ≥90%；反事实程序变化 ≥90%；Δ 接触 F1 ≥0.8 | 编译器降级 embedding；Δ 只做辅助 |
+| G1 | Phase 1 离线/回放 | ≤1B；held-out episode 在教师 2 pp 内；释义 gap <5 pp；p95 <0.5D；无 NaN/离群 | 学生放大到 1.5–3B 或保留 4 步；蒸馏降级 |
+| G2 | Phase 2 仿真/回放 | 错对象率相对 ↓30%；终态 +3 pp；恢复 precision ≥80%、误触发 ≤5%；未见物体 +2 pp | 只保留确定性谓词 + 规则恢复；可供性降级为训练先验 |
+| G3 | Phase 3 真机 | 官方分数 > I-12 基线（否则 >29.7%）；接触子集 ≥35%；无超时/异常；p95 稳定 | 回退 I-12 + 语言修复 |
 
 ### 7.5 时间线
 
 | 周 | 工作 | 产出 |
 |---|---|---|
-| 1 | 数据审计、技能分割、Δ 检测、监督残差 | G0 报告 |
-| 2 | 基座 VLA 微调、skill-MoE、router、离线消融 | G1 报告 |
-| 3–4 | MuJoCo 残差 RL、铰接轴、技能 RL、恢复 | G2 报告 |
-| 5 | 3 任务真机测试通道 | 真机报告 |
-| 6–8 | 32 任务全量、延迟 / 合规、消融 | 最终提交 |
+| 1 | 语言审计/拆分/增强；32 任务本体 + 编译器；Δ 检测；验证器标签 | G0 报告 |
+| 2 | 教师验证/微调；0.5–1B 学生蒸馏；释义/反事实消融 | G1 报告 |
+| 3 | 常识可供性 + 验证器 + 恢复；仿真/回放 | G2 报告 |
+| 4 | 3 任务真机测试通道；N 端口并发 | 真机报告 |
+| 5 | 32 任务全量；延迟/合规/消融 | 最终提交 |
 
 ## 8. 资源与算力
 
-- **数据**：32k episodes / 169 h；AV1 视频约 811 GB（按 4 相机估算）；迭代先用 8–12 任务子集（约 1/3），全量微调再上 32 任务。
-- **训练**：
-  - 基座 SFT：8×A100/H100，3–5 天（LoRA 可降到 2–3 天）；
-  - 监督残差：1×A100，1 天；
-  - 仿真残差 RL：8×A100，2–4 天；
-  - 技能级 RL：8×A100，2–3 天；
-  - 蒸馏：1–2×A100，1 天。
-- **推理**：3–4B bf16 约 7–9 GB 权重；单卡 L40S / A10G 可跑 2–4 个 port（视 batch / 图像编码）；共享后端 + 端口隔离。
-- **存储 / 工程**：特征缓存、技能标签、Δ 统计、实验追踪；AV1 解码 CPU 开销需预估。
-- **人力**：2–3 人（VLA 训练、仿真 RL、工程 / 评测）。
+- **数据**：33,276 episodes / 169.28 h；4 相机 AV1；存储数百 GB 级；迭代先用 8–12 任务子集（约 1/3），全量再上 32。
+- **教师**：6B；离线推理/特征缓存；8×H100，3–5 天（先子集）；LoRA 微调 2–3 天。教师标注是最大算力项。
+- **学生**：0.5–1B；8×A100/H100，3–5 天；LoRA 可降到 2–3 天；蒸馏 + 剪枝 + 2 步。
+- **验证器/可供性**：1–2×A100，1–3 天；标签生成 + 头训练。
+- **推理**：0.5–1B bf16 约 1–2 GB；单卡 L40S/A10G 可跑 4–8 端口（视 batch / 图像编码）；共享后端 + 端口隔离。
+- **存储/工程**：特征缓存、程序缓存、Δ 统计、实验追踪；AV1 解码 CPU 开销需预估。
+- **人力**：2–3 人（VLA 训练、本体/编译器、工程/评测）。
 
 ## 9. 风险与缓解
 
 | ID | 风险 | 影响 | 缓解 |
 |---|---|---|---|
-| R15 | 关节 IK 奇异 / 限位 | 动作抖动、超限 | 阻尼 IK、限位 margin、速度 / 加速度限制、EE 回退 |
-| R16 | Δ 受跟踪滞后 / 摩擦干扰 | 接触误检 | 自由段基线校准、中值滤波、视觉交叉验证、按技能阈值 |
-| R17 | 技能分割错误 | router 学错 | VLM + 人工抽检、事件检测、RL 修正、pre/post 校验 |
-| R18 | skill-MoE / 残差合规 | 被判多模型 | 单 checkpoint、条件计算、残差蒸馏、单头回退 |
-| R19 | sim2real 残差伤害自由段 | 整体退化 | 零初始化、有界、门控、只在接触技能启用、真机小步验证 |
-| R20 | 延迟 / chunk 开环 | 评测超时 / 误差 | 3–4B、T_a=8、共享后端、预热、p95 监控 |
-| R21 | 过拟合 32 任务 | 泛化差 | 留出任务 / 对象 / 背景、增强、铰接先验、对象中心 |
-| R22 | 人为干扰 / 恢复失败 | 长程任务崩 | 失败检测、恢复技能、TRIP 式事件触发、两次失败回安全姿态 |
-| R23 | 数据 / 许可 / 解码 | 训练受阻 | 只用官方数据集、遵守许可、AV1 解码预算、子集迭代 |
+| R24 | 编译器在未见释义上失效 | 程序错 / 回退端到端 | 语义框架 + 同义词 + embedding 兜底 + 离线 LLM 候选缓存；held-out 门控 |
+| R25 | 本体只覆盖 32 任务对象 | 未见物体退化硬编码 | 部件级可供性 + 开放词表特征 + 本体作为先验而非硬约束 |
+| R26 | 程序错误级联 | 长程崩 | 置信度门控 + 验证器 + 低置信回退端到端 |
+| R27 | 验证器假阳性/假阴性 | 破坏性重试 / 不恢复 | 保守阈值 + 校准 + 最多 2 次 + 部分分保留 |
+| R28 | 蒸馏 gap / 动作空间不匹配 | 学生不如教师 | 教师先验证/微调；GT action 监督；隐状态 + on-policy；门控 |
+| R29 | 轻量学生丢接触精度 | 终态退化 | 保留 Δ 残差 + joint-drive；残差蒸馏；接触子集门控 |
+| R30 | 编译器/验证器被判「多模型」 | 合规风险 | 编译器/本体确定性代码；验证器是学生辅助头；无外部 LLM；文档说明 |
+| R31 | 延迟 / N 端口并发 | 超时 / 抖动 | 0.5–1B + 2 步 + 3 相机 + 共享后端 + 预热 + p95 监控 |
+| R32 | 语言 task-ID 记忆 | 释义/对象泛化差 | 反事实 + held-out 释义 + permutation 自检 + 不输入 task ID |
+| R33 | 数据/许可/解码 | 训练受阻 | 只用官方数据集；遵守许可；AV1 解码预算；子集迭代 |
 
 ## 10. 合规性检查清单
 
-- [ ] 一个策略类、一个 checkpoint；skill-MoE 是条件计算，不是多模型。
-- [ ] 残差已蒸馏进 action head，或证明小 MLP 是同一策略的一部分。
-- [ ] 无任务级权重切换、无外部模型 / 云调用、无在线 RL。
-- [ ] 只用官方观测（4 RGB + 本体 + language）；无音频 / 力觉 / 触觉假设。
-- [ ] `reset()` 清空所有跨 episode 状态。
-- [ ] 输出形状 `(T_a, ...)`、token、control_space 正确；动作在限位内。
-- [ ] 不硬编码隐藏评分 / 评测集答案；不针对 evaluator 特判。
+- [ ] 一个策略类、一个 checkpoint；编译器/本体是确定性代码；验证器/可供性是同一 checkpoint 的辅助头。
+- [ ] 推理时不调用外部 LLM / 云 / 其他大模型；离线 LLM 只用于数据增强/本体编写。
+- [ ] 无任务级权重切换；程序条件在单模型内完成；不做多专家独立模型。
+- [ ] 只用官方观测（4 RGB + 本体 + language）；无音频/力觉/触觉假设；声明最小 obs key。
+- [ ] `reset()` 清空程序、验证器状态、历史、重试计数；端口间状态隔离。
+- [ ] 输出形状 `(T_a, ...)`、token、control_space 正确；joint 限位内；pivot 安全。
+- [ ] 不硬编码隐藏评分/评测集答案；程序从语言 + 本体派生；不把 task ID 作为输入。
 - [ ] 记录配置 / seed / 消融；可按要求提供模型卡 / 数据说明。
+- [ ] N 端口数量与官方一致；每端口独立可靠完成交互；延迟稳定。
 
-## 11. 来源（检索日期 2026-12-18）
+## 11. 来源（检索日期 2026-12-19）
 
-**沿用第 1–4 轮来源 [S1]–[S17]**；其中 [S2] 为官方 Feishu 手册：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（检索 2026-12-18；正文客户端渲染，未能读取）。
+**沿用第 1–5 轮来源 [S1]–[S60]**；本轮直接引用的关键沿用来源如下（检索 2026-12-19）：
 
 | 编号 | 来源 | 用途 |
 |---|---|---|
-| [S18] | https://unibot.unitree.com/leaderboard.html | 排行榜 Top 8、成功率 / 步骤分 |
-| [S19] | https://unibot.unitree.com/challenges.html | 32 任务、32k episodes、169 h、五类泛化 |
-| [S20] | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 个任务数据集 |
-| [S21] | https://github.com/unitreerobotics/unibot_submission | 观测 / 动作目录、metadata、joint/ee 互斥、无音频 / 力觉 |
-| [S22] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json | 30 fps、4 相机、7+7 关节、has_audio=false |
-| [S23] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/meta/stats.json | 动作 / 状态范围、夹爪 0–4.5、pivot |
-| [S24] | https://support.unitree.com/home/en/G1_developer | G1 关节 / 限位 / 整机最大力矩 |
+| [S2] | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | 官方手册（客户端渲染，未能读取） |
+| [S18] | https://unibot.unitree.com/leaderboard.html | 排行榜 |
+| [S19] | https://unibot.unitree.com/challenges.html | 任务 / 规模 / 泛化轴 |
+| [S21] | https://github.com/unitreerobotics/unibot_submission | 观测/动作/端口/延迟接口 |
+| [S22] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json | 数据集结构 |
+| [S23] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/meta/stats.json | 动作/状态范围 |
+| [S24] | https://support.unitree.com/home/en/G1_developer | G1 关节/限位 |
 | [S25] | https://arxiv.org/abs/2605.02881 | MolmoAct2 |
 | [S26] | https://huggingface.co/x-square-robot/wall-oss-0.5 ; https://github.com/X-Square-Robot/wall-x | WALL-OSS |
-| [S27] | https://arxiv.org/abs/2602.15922 ; https://dreamzero0.github.io/ | DreamZero WAM |
+| [S27] | https://arxiv.org/abs/2602.15922 ; https://dreamzero0.github.io/ | DreamZero |
 | [S28] | https://www.spirit-ai.com/en/research/spirit-v1-5 | Spirit-v1.5 |
 | [S29] | https://arxiv.org/abs/2602.14974 | DM0 |
-| [S30] | https://arxiv.org/abs/2602.12099 | GigaBrain-0.5M* / RAMP |
-| [S31] | https://proceedings.iclr.cc/paper_files/paper/2026/file/cbfbcb4da14235bd69b134070898ae9d-Paper-Conference.pdf | SimpleVLA-RL（GRPO） |
-| [S32] | https://proceedings.iclr.cc/paper_files/paper/2026/file/163a875ab0c2631ed30b7435c4c9b8f1-Paper-Conference.pdf | PLD（残差 RL + 蒸馏） |
-| [S33] | https://arxiv.org/abs/2606.22860 | HiL-ResRL |
-| [S34] | https://proceedings.iclr.cc/paper_files/paper/2026/file/e5681277af35789f6c9dfcaf83047aec-Paper-Conference.pdf | RFS（残差流引导） |
-| [S35] | https://arxiv.org/abs/2612.24864 | Camera is All You Need（Δ 接触代理 + 残差） |
-| [S36] | https://www.merl.com/publications/docs/TR2026-141.pdf | ORIGAMI（单次 RGB-D 铰接） |
-| [S37] | https://arxiv.org/html/2601.01438 | Buchanan 等（在线铰接估计 / 因子图） |
-| [S38] | https://arxiv.org/abs/2602.23253 | SPARR（sim base + real residual） |
-| [S39] | https://arxiv.org/abs/2609.19962 | Hybrid residual RL（书插入） |
-| [S40] | https://openaccess.thecvf.com/content/CVPR2026/papers/Zhang_AtomicVLA_Unlocking_the_Potential_of_Atomic_Skill_Learning_in_Robots_CVPR_2026_paper.pdf | AtomicVLA（atomic skill MoE） |
-| [S41] | https://arxiv.org/abs/2611.08917 | PRISM（primitive routing） |
-| [S42] | https://arxiv.org/abs/2611.37211 | SPELL（skill LoRA 组合） |
-| [S43] | https://arxiv.org/html/2602.21531 | LiLo-VLA（linked object-centric policies） |
-| [S44] | https://ieeexplore.ieee.org/document/11399854 | DeCo（技能分解 / 链式） |
-| [S45] | https://arxiv.org/abs/2606.09630 | ReCoVLA（失败恢复残差） |
-| [S46] | https://arxiv.org/html/2609.27450v1 | Bee（干预自适应 RL） |
-| [S47] | https://arxiv.org/abs/2606.17011 | ROVE（价值不匹配恢复） |
-| [S48] | https://arxiv.org/abs/2611.27182 | TRIP（事件触发中断） |
-| [S49] | https://arxiv.org/abs/2609.03889 | FWBC-VLA（无传感器关节残差） |
-| [S50] | https://openaccess.thecvf.com/content/CVPR2026/papers/Li_ForceVLA2_Unleashing_Hybrid_Force-Position_Control_with_Force_Awareness_for_Contact-Rich_CVPR_2026_paper.pdf | ForceVLA2（力觉 VLA；仅作对照，API 不可用） |
-| [S51] | https://arxiv.org/abs/2602.12532 | CRAFT（力觉 VLA；仅作对照） |
-| [S52] | https://arxiv.org/abs/2603.12665 | TacVLA（触觉 VLA；仅作对照） |
-| [S53] | https://unibot.unitree.com/runs.html | 逐任务运行示例（Plug / Test Tubes / Syringe 等） |
-| [S54] | https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge | 32k / 169 h 数据摘要 |
-| [S55] | https://tech.ifeng.com/c/8ueO0H1KMK7 | 赛事报道 / 任务背景（媒体，非官方） |
-| [S56] | https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html | 赛事解读（媒体，非官方） |
-| [S57] | https://docs.westonrobot.com/guides/unitree/g1_dev_guide/ | G1 关节限位 / 参数 |
-| [S58] | https://robotdata.dev/hardware/unitree-g1 | G1 执行器 / 力矩汇总（第三方） |
-| [S59] | https://allenai.org/papers/molmoact2 | MolmoAct2 项目页 |
-| [S60] | https://huggingface.co/docs/lerobot/walloss | WALL-OSS LeRobot 文档 |
+| [S30] | https://arxiv.org/abs/2602.12099 | GigaBrain |
+| [S53] | https://unibot.unitree.com/runs.html | 逐任务运行示例 |
+| [S54] | https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge | 32k/169h 数据摘要 |
+
+**本轮新增来源**：
+
+| 编号 | 来源 | 用途 |
+|---|---|---|
+| [S61] | https://github.com/unitreerobotics/unifolm-wla | UnifoLM-WLA 6B、2,500 h、64 任务、Apache 2.0、微调/LoRA |
+| [S62] | https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base | 教师权重 / 模型卡 |
+| [S63] | https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base/raw/main/config.yaml | action_horizon 30、4 步、DiT-L、QwenMMDiT、action_dim 54 |
+| [S64] | https://github.com/unitreerobotics/unifolm-wla/blob/main/docs/train_action_expert_en.md | 教师微调 / 评估文档 |
+| [S65] | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 数据集 / 33,276 集 / 18,282,246 帧 / 169.28 h |
+| [S66] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/meta/tasks.parquet | 5 条释义 `@` 拼接；32 任务 160 条 |
+| [S67] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/data/chunk-000/file-000.parquet | 数据 parquet 无 language 列；仅 task_index |
+| [S68] | https://arxiv.org/abs/2506.01844 | SmolVLA（约 450M 级、单 GPU、异步推理） |
+| [S69] | https://arxiv.org/abs/2601.20262 | Shallow-π（18→6 层、>2×、<1% 下降） |
+| [S70] | https://arxiv.org/abs/2607.25487 | CoTinyVLA（0.9B、35B 教师、800 释义） |
+| [S71] | https://arxiv.org/abs/2605.16241 | VLA-AD（158M、44×、0.27%、12.5 Hz） |
+| [S72] | https://arxiv.org/abs/2610.02832 | FastOPD（2 步、84%、延迟 −78.1%） |
+| [S73] | https://arxiv.org/abs/2609.19579 | 剪枝 VLA 恢复（63%、3.5 pp、8 GPU-hours） |
+| [S74] | https://arxiv.org/abs/2609.03715 | MINERVA（0.54M、95.1%、task-ID permutation） |
+| [S75] | https://arxiv.org/abs/2603.28301 | LIBERO-Para（22–52 pp、80–96% 规划级分叉） |
+| [S76] | https://arxiv.org/abs/2608.02497 | GSR / ParaVLA（解耦语义重绑定、0.33B、+44.6%） |
+| [S77] | https://arxiv.org/abs/2610.10526 | Rephrase Before You Act（100→2、+16–27%） |
+| [S78] | https://arxiv.org/abs/2610.10178 | Do VLAs Understand Instructions?（方向词 / 空字符串） |
+| [S79] | https://arxiv.org/abs/2610.41377 | MolmoSpaces-CommonSense（>50% 下降、30% 错对象、~50% 部件） |
+| [S80] | https://arxiv.org/abs/2604.14902 | ADAPT / DynAfford（隐式可供性、LoRA VLM > GPT-4o） |
+| [S81] | https://arxiv.org/abs/2503.23348 ; https://openaccess.thecvf.com/content/CVPR2026/html/Wei_Physically_Ground_Commonsense_Knowledge_for_Articulated_Object_Manipulation_with_Analytic_CVPR_2026_paper.html | 解析概念 + 常识（+15.2% / +27.1%） |
+| [S82] | https://arxiv.org/abs/2606.27036 | RelAfford6D（关系 6D 可供性图） |
+| [S83] | https://arxiv.org/abs/2611.33733 | PROVE（96.83%、PROVE-Lite 4B 91.2%、38×） |
+| [S84] | https://arxiv.org/abs/2610.33718 | RoboJev（27B、95.2% balanced acc、0.993 AUROC） |
+| [S85] | https://arxiv.org/abs/2509.16072 | I-FailSense（VLM + FS heads 失败检测） |
+| [S86] | https://arxiv.org/abs/2604.13942 | Goal2Skill（规划 + 验证/反思闭环） |
+| [S87] | https://arxiv.org/abs/2609.06508 | VLA-Corrector（stage-aware verifier + prompt recovery） |
+| [S88] | https://arxiv.org/abs/2606.21572 | Robot Critics（pairwise progress、真实 +11%） |
+| [S89] | https://arxiv.org/abs/2609.09808 | GTA-2（多 VLM 任务轴技能、73.9%、+31.4 pp） |
 
 **未核验 / 需跟进**：
 
 - 官方 Feishu 手册正文（客户端渲染，curl 不可读）[S2]；单模型 / 评分 / 控制频率 / chunk 时序以官方为准。
 - `leaderboard_data.json`、`tasks_v2/<slug>/info.json` 被 EdgeOne 拦截（HTTP 567），无法取得逐任务官方 JSON。
+- 评测实际使用的语言分布未知；可能不是 160 条释义之一。
+- N 的具体数值未公布；端口/并发行为需用官方 evaluator 校准。
+- 数据集相机名 → 评测 `cam_*` key 的映射为假设，需校准。
+- 教师 54 维 action → 评测 23 维 action 的映射需按 UnifoLM 文档验证。
 - 头部队伍技术细节未公开；模型家族为推断。
-- 手臂峰值扭矩约 25 N·m 为第三方汇总；官方只给整机最大 120 N·m。
-- 逐任务 runs 为示例，不是全量分解。
+- 手臂峰值扭矩约 25 N·m 为第三方汇总；官方只给整机最大 120 N·m（I-12 遗留）。
 
 ## 12. 本轮最值得押注
 
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。**
+**把单条语言在 episode 开始时编译成「任务程序 + 成功谓词」，用常识本体/可供性过滤错对象与错部件，再用 0.5–1B 蒸馏学生执行并由程序验证器触发恢复——语言修复是免费分，错对象（30%）与终态（39 vs 29.7）是最大漏点，轻量学生让 N 端口延迟可控；这是本轮最值得押注的组合。**
 <!-- ARTIFACT:END -->
 
