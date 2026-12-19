@@ -1,0 +1,66 @@
+{
+ "task_id": "T15",
+ "slug": "organize_tools",
+ "difficulty_zh": "中等",
+ "difficulty_en": "Medium",
+ "zh_name": "整理工具",
+ "en_name": "OrganizeTools",
+ "zh_desc": "将工具从右到左依次放到工具架上。",
+ "en_desc": "Place the tools onto the tool rack from right to left.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 抓住工具1放回架中（25分）\n2. 抓住工具2放回架中（25分）\n3. 抓住工具3放回架中（25分）\n4. 抓住工具4放回架中（25分）",
+ "scoring_points_en": "1. Grab tool 1 and return it to the rack (25 pts)\n2. Grab tool 2 and return it to the rack (25 pts)\n3. Grab tool 3 and return it to the rack (25 pts)\n4. Grab tool 4 and return it to the rack (25 pts)",
+ "generalization": {
+  "human_1_note": "钳子向左移动",
+  "human_4_note": "螺丝刀向右移动"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0026",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0079",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0112",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0138",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0145",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "抓住工具1放回架中",
+   "en": "Grab tool 1 and return it to the rack",
+   "score": 25
+  },
+  {
+   "zh": "抓住工具2放回架中",
+   "en": "Grab tool 2 and return it to the rack",
+   "score": 25
+  },
+  {
+   "zh": "抓住工具3放回架中",
+   "en": "Grab tool 3 and return it to the rack",
+   "score": 25
+  },
+  {
+   "zh": "抓住工具4放回架中",
+   "en": "Grab tool 4 and return it to the rack",
+   "score": 25
+  }
+ ]
+}

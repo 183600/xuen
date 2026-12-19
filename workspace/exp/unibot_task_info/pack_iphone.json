@@ -1,0 +1,61 @@
+{
+ "task_id": "T29",
+ "slug": "pack_iphone",
+ "difficulty_zh": "困难",
+ "difficulty_en": "Hard",
+ "zh_name": "装手机",
+ "en_name": "PackPhone",
+ "zh_desc": "将手机装入包装盒。",
+ "en_desc": "Pack the phone into its packaging box.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 将托盘放入包装盒（30分）\n2. 将手机放到托盘上（30分）\n3. 盖上包装盒（40分）",
+ "scoring_points_en": "1. Place the tray into the box (30 pts)\n2. Put the phone onto the tray (30 pts)\n3. Close the box (40 pts)",
+ "generalization": {
+  "human_1_note": "手机向上移动",
+  "human_4_note": "外壳盖移开"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0050",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0066",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0221",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0244",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0287",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "将托盘放入包装盒",
+   "en": "Place the tray into the box",
+   "score": 30
+  },
+  {
+   "zh": "将手机放到托盘上",
+   "en": "Put the phone onto the tray",
+   "score": 30
+  },
+  {
+   "zh": "盖上包装盒",
+   "en": "Close the box",
+   "score": 40
+  }
+ ]
+}

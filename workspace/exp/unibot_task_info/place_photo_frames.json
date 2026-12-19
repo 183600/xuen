@@ -1,0 +1,62 @@
+{
+ "task_id": "T07",
+ "slug": "place_photo_frames",
+ "difficulty_zh": "中等",
+ "difficulty_en": "Medium",
+ "zh_name": "摆放相框",
+ "en_name": "PlacePhotoFrame",
+ "zh_desc": "把相框展开并将其摆放到桌子上。",
+ "en_desc": "Open the photo frame and place it on the table.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 抓住相框（30分）\n2. 打开相框支架（30分）\n3. 摆正相框（40分）",
+ "scoring_points_en": "1. Grab the photo frame (30 pts)\n2. Open the frame stand (30 pts)\n3. Straighten the photo frame (40 pts)",
+ "generalization": {
+  "unseen_object_3": "只有一种相框",
+  "human_1_note": "相框向上移动",
+  "human_4_note": "相框向上移动"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0015",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0030",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0047",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0052",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0053",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "抓住相框",
+   "en": "Grab the photo frame",
+   "score": 30
+  },
+  {
+   "zh": "打开相框支架",
+   "en": "Open the frame stand",
+   "score": 30
+  },
+  {
+   "zh": "摆正相框",
+   "en": "Straighten the photo frame",
+   "score": 40
+  }
+ ]
+}

@@ -1,0 +1,52 @@
+{
+ "task_id": "T32",
+ "slug": "syring_water",
+ "difficulty_zh": "中等",
+ "difficulty_en": "Medium",
+ "zh_name": "针管转移液体",
+ "en_name": "SyringeWaterTransfer",
+ "zh_desc": "使用针管将大杯子中的水转移到小杯子中。",
+ "en_desc": "Transfer water from the large cup to the small cup using a syringe.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 使用针管从大杯中吸取水（50分）\n2. 将水注入小杯（50分）",
+ "scoring_points_en": "1. Draw water from the large cup using the syringe (50 pts)\n2. Inject the water into the small cup (50 pts)",
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0005",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0014",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0036",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0133",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0184",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "使用针管从大杯中吸取水",
+   "en": "Draw water from the large cup using the syringe",
+   "score": 50
+  },
+  {
+   "zh": "将水注入小杯",
+   "en": "Inject the water into the small cup",
+   "score": 50
+  }
+ ]
+}

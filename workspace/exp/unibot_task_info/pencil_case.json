@@ -1,0 +1,57 @@
+{
+ "task_id": "T31",
+ "slug": "pencil_case",
+ "difficulty_zh": "中等",
+ "difficulty_en": "Medium",
+ "zh_name": "整理文具袋",
+ "en_name": "OrganizePencilCase",
+ "zh_desc": "拉开文具袋拉链，将桌面上的所有文具收纳进文具袋，并拉上拉链。",
+ "en_desc": "Open the pencil case zipper, place all stationery items into the pencil case, and close the zipper.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 拉开文具袋拉链（30分）\n2. 将所有文具放入文具袋（30分）\n3. 拉上文具袋拉链（40分）",
+ "scoring_points_en": "1. Open the pencil case zipper (30 pts)\n2. Put all stationery items into the pencil case (30 pts)\n3. Close the zipper (40 pts)",
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0004",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0044",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0052",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0069",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0197",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "拉开文具袋拉链",
+   "en": "Open the pencil case zipper",
+   "score": 30
+  },
+  {
+   "zh": "将所有文具放入文具袋",
+   "en": "Put all stationery items into the pencil case",
+   "score": 30
+  },
+  {
+   "zh": "拉上文具袋拉链",
+   "en": "Close the zipper",
+   "score": 40
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "task_id": "T27",
+ "slug": "stack_bowls_three",
+ "difficulty_zh": "容易",
+ "difficulty_en": "Easy",
+ "zh_name": "碗具堆叠",
+ "en_name": "StackBowls",
+ "zh_desc": "将三个碗按红色、绿色、蓝色的顺序叠放。",
+ "en_desc": "Stack the three bowls in the order: red, green, blue.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 把碗1放到中间（30分）\n2. 把碗2堆叠到碗1上（30分）\n3. 把碗3堆叠到碗2上（40分）",
+ "scoring_points_en": "1. Place bowl 1 in the middle (30 pts)\n2. Stack bowl 2 onto bowl 1 (30 pts)\n3. Stack bowl 3 onto bowl 2 (40 pts)",
+ "generalization": {
+  "unseen_object_3": "除了塑料类型",
+  "human_1_note": "把粉色碗向下移动",
+  "human_4_note": "叠了第二个之后拿下第二个"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0010",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0011",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0037",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0143",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0283",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "把碗1放到中间",
+   "en": "Place bowl 1 in the middle",
+   "score": 30
+  },
+  {
+   "zh": "把碗2堆叠到碗1上",
+   "en": "Stack bowl 2 onto bowl 1",
+   "score": 30
+  },
+  {
+   "zh": "把碗3堆叠到碗2上",
+   "en": "Stack bowl 3 onto bowl 2",
+   "score": 40
+  }
+ ]
+}

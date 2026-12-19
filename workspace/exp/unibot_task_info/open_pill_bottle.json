@@ -1,0 +1,57 @@
+{
+ "task_id": "T14",
+ "slug": "open_pill_bottle",
+ "difficulty_zh": "困难",
+ "difficulty_en": "Hard",
+ "zh_name": "倒出药品",
+ "en_name": "PourOutMedicine",
+ "zh_desc": "拧开瓶盖，把瓶子里的药倒进盒子里。",
+ "en_desc": "Unscrew the bottle cap and pour the medicine from the bottle into the container.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 打开药瓶盖（50分）\n2. 倒出药品（50分）",
+ "scoring_points_en": "1. Open the pill bottle cap (50 pts)\n2. Pour out the medicine (50 pts)",
+ "generalization": {
+  "unseen_object_3": "缺少不同颜色的药品收纳盒",
+  "human_1_note": "拧开盖子之后拧动回来",
+  "human_4_note": "把瓶子向左移动"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0010",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0063",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0076",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0244",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0283",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "打开药瓶盖",
+   "en": "Open the pill bottle cap",
+   "score": 50
+  },
+  {
+   "zh": "倒出药品",
+   "en": "Pour out the medicine",
+   "score": 50
+  }
+ ]
+}

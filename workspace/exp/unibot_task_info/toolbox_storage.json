@@ -1,0 +1,66 @@
+{
+ "task_id": "T09",
+ "slug": "toolbox_storage",
+ "difficulty_zh": "困难",
+ "difficulty_en": "Hard",
+ "zh_name": "工具箱收纳",
+ "en_name": "ToolboxStorage",
+ "zh_desc": "将桌面上所有工具收纳进工具箱，并锁上箱子。",
+ "en_desc": "Store all the tools on the table in the toolbox and lock the toolbox.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 完成2个工具的收纳（25分）\n2. 完成所有工具的收纳（25分）\n3. 盖上箱子盖（25分）\n4. 锁上箱子（25分）",
+ "scoring_points_en": "1. Store two tools in the toolbox. (25 pts)\n2. Store all the remaining tools in the toolbox. (25 pts)\n3. Close the toolbox lid. (25 pts)\n4. Lock the toolbox. (25 pts)",
+ "generalization": {
+  "human_1_note": "胶带向后移动",
+  "human_4_note": "胶带向右移动"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0004",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0006",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0033",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0138",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0145",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "完成2个工具的收纳",
+   "en": "Store two tools in the toolbox.",
+   "score": 25
+  },
+  {
+   "zh": "完成所有工具的收纳",
+   "en": "Store all the remaining tools in the toolbox.",
+   "score": 25
+  },
+  {
+   "zh": "盖上箱子盖",
+   "en": "Close the toolbox lid.",
+   "score": 25
+  },
+  {
+   "zh": "锁上箱子",
+   "en": "Lock the toolbox.",
+   "score": 25
+  }
+ ]
+}

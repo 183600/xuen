@@ -1,0 +1,67 @@
+{
+ "task_id": "T28",
+ "slug": "store_earphones",
+ "difficulty_zh": "困难",
+ "difficulty_en": "Hard",
+ "zh_name": "装耳机",
+ "en_name": "StoreEarphones",
+ "zh_desc": "将耳机放入充电盒，并将充电盒放入收纳盒。",
+ "en_desc": "Place the earphones into the charging case and put the case into the storage box.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 抓住耳机舱（25分）\n2. 把左耳机放到耳机舱中（25分）\n3. 把右耳机放到耳机舱中（25分）\n4. 把耳机盖盖上放到收纳盒中（25分）",
+ "scoring_points_en": "1. Grab the earphone case (25 pts)\n2. Put the left earphone into the case (25 pts)\n3. Put the right earphone into the case (25 pts)\n4. Close the earphone case lid and put the case into the storage box (25 pts)",
+ "generalization": {
+  "unseen_object_3": "缺少不同的收纳盒以及耳机托盘",
+  "human_1_note": "把黄色盒子的耳机向前移动",
+  "human_4_note": "把红盒子的耳机向右移动"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0004",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0007",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0048",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0079",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0096",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "抓住耳机舱",
+   "en": "Grab the earphone case",
+   "score": 25
+  },
+  {
+   "zh": "把左耳机放到耳机舱中",
+   "en": "Put the left earphone into the case",
+   "score": 25
+  },
+  {
+   "zh": "把右耳机放到耳机舱中",
+   "en": "Put the right earphone into the case",
+   "score": 25
+  },
+  {
+   "zh": "把耳机盖盖上放到收纳盒中",
+   "en": "Close the earphone case lid and put the case into the storage box",
+   "score": 25
+  }
+ ]
+}

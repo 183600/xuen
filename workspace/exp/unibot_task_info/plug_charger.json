@@ -1,0 +1,62 @@
+{
+ "task_id": "T10",
+ "slug": "plug_charger",
+ "difficulty_zh": "困难",
+ "difficulty_en": "Hard",
+ "zh_name": "插插头",
+ "en_name": "PlugCharger",
+ "zh_desc": "摆正插线板，并将插头插入第一个插座孔。",
+ "en_desc": "Position the power strip properly and plug the plug into the first socket.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 抓住插排（30分）\n2. 抓住插头（30分）\n3. 把插头插到插排中（40分）",
+ "scoring_points_en": "1. Grab the power strip (30 pts)\n2. Grab the plug (30 pts)\n3. Plug it into the power strip (40 pts)",
+ "generalization": {
+  "unseen_object_3": "缺少其他颜色的插排",
+  "human_1_note": "抓插头前进行移动",
+  "human_4_note": "将插头拔起"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0001",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0021",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0049",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0053",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0081",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "抓住插排",
+   "en": "Grab the power strip",
+   "score": 30
+  },
+  {
+   "zh": "抓住插头",
+   "en": "Grab the plug",
+   "score": 30
+  },
+  {
+   "zh": "把插头插到插排中",
+   "en": "Plug it into the power strip",
+   "score": 40
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "task_id": "T13",
+ "slug": "organize_test_cube",
+ "difficulty_zh": "容易",
+ "difficulty_en": "Easy",
+ "zh_name": "整理试管",
+ "en_name": "ArrangeTestTubes",
+ "zh_desc": "把试管整齐地摆回试管架。",
+ "en_desc": "Place the test tubes neatly back into the test tube rack.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 抓起试管1放回架中指定位置（30分）\n2. 抓起试管2放回架中指定位置（30分）\n3. 抓起试管3放回架中指定位置（40分）",
+ "scoring_points_en": "1. Pick up test tube 1 and return it to its designated spot in the rack (30 pts)\n2. Pick up test tube 2 and return it to its designated spot in the rack (30 pts)\n3. Pick up test tube 3 and return it to its designated spot in the rack (40 pts)",
+ "generalization": {
+  "unseen_object_3": "不同类型的试管",
+  "human_1_note": "试管向右移动",
+  "human_4_note": "试管向左移动"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0060",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0100",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0139",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0145",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0235",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "抓起试管1放回架中指定位置",
+   "en": "Pick up test tube 1 and return it to its designated spot in the rack",
+   "score": 30
+  },
+  {
+   "zh": "抓起试管2放回架中指定位置",
+   "en": "Pick up test tube 2 and return it to its designated spot in the rack",
+   "score": 30
+  },
+  {
+   "zh": "抓起试管3放回架中指定位置",
+   "en": "Pick up test tube 3 and return it to its designated spot in the rack",
+   "score": 40
+  }
+ ]
+}

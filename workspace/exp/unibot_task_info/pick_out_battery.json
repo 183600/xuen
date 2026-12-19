@@ -1,0 +1,62 @@
+{
+ "task_id": "T11",
+ "slug": "pick_out_battery",
+ "difficulty_zh": "中等",
+ "difficulty_en": "Medium",
+ "zh_name": "挑出电池",
+ "en_name": "PickOutBatteries",
+ "zh_desc": "把电池从积木中挑出来，放到绿色盒子中。",
+ "en_desc": "Pick out the batteries from the blocks and place them into the green box.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 挑出电池1（不夹带积木）（30分）\n2. 挑出电池2（不夹带积木）（30分）\n3. 挑出电池3（不夹带积木）（40分）",
+ "scoring_points_en": "1. Pick out battery 1 (without grabbing any block) (30 pts)\n2. Pick out battery 2 (without grabbing any block) (30 pts)\n3. Pick out battery 3 (without grabbing any block) (40 pts)",
+ "generalization": {
+  "unseen_object_3": "缺少黑色电池",
+  "human_1_note": "抓取电池之前动底座",
+  "human_4_note": "抓电池之后动绿色盒子"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0013",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0026",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0027",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0038",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0117",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "挑出电池1（不夹带积木）",
+   "en": "Pick out battery 1 (without grabbing any block)",
+   "score": 30
+  },
+  {
+   "zh": "挑出电池2（不夹带积木）",
+   "en": "Pick out battery 2 (without grabbing any block)",
+   "score": 30
+  },
+  {
+   "zh": "挑出电池3（不夹带积木）",
+   "en": "Pick out battery 3 (without grabbing any block)",
+   "score": 40
+  }
+ ]
+}

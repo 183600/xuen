@@ -1,0 +1,72 @@
+{
+ "task_id": "T17",
+ "slug": "organize_stationery",
+ "difficulty_zh": "容易",
+ "difficulty_en": "Easy",
+ "zh_name": "整理文具",
+ "en_name": "OrganizeStationery",
+ "zh_desc": "把文具装进文具盒里。",
+ "en_desc": "Put the stationery into the pencil case.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 摆正文具盒（20分）\n2. 放入文具1到文具盒中（20分）\n3. 放入文具2到文具盒中（20分）\n4. 放入文具3到文具盒中（20分）\n5. 盖上文具盒（20分）",
+ "scoring_points_en": "1. Straighten the pencil case (20 pts)\n2. Put stationery 1 into the case (20 pts)\n3. Put stationery 2 into the case (20 pts)\n4. Put stationery 3 into the case (20 pts)\n5. Close the pencil case (20 pts)",
+ "generalization": {
+  "unseen_object_3": "缺少黑色的文件盒",
+  "human_1_note": "荧光笔向后",
+  "human_4_note": "笔盒合上之后手动打开"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0011",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0014",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0105",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0194",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0199",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "摆正文具盒",
+   "en": "Straighten the pencil case",
+   "score": 20
+  },
+  {
+   "zh": "放入文具1到文具盒中",
+   "en": "Put stationery 1 into the case",
+   "score": 20
+  },
+  {
+   "zh": "放入文具2到文具盒中",
+   "en": "Put stationery 2 into the case",
+   "score": 20
+  },
+  {
+   "zh": "放入文具3到文具盒中",
+   "en": "Put stationery 3 into the case",
+   "score": 20
+  },
+  {
+   "zh": "盖上文具盒",
+   "en": "Close the pencil case",
+   "score": 20
+  }
+ ]
+}

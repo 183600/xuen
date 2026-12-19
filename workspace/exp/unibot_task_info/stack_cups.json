@@ -1,0 +1,62 @@
+{
+ "task_id": "T25",
+ "slug": "stack_cups",
+ "difficulty_zh": "容易",
+ "difficulty_en": "Easy",
+ "zh_name": "整理纸杯",
+ "en_name": "StoreCups",
+ "zh_desc": "把桌上的纸杯依次收纳到杯架中。",
+ "en_desc": "Place the paper cups on the table into the cup rack one by one.",
+ "robot": "Unitree G1",
+ "scoring_points": "1. 把纸杯1放入架中（30分）\n2. 把纸杯2放入架中（30分）\n3. 把纸杯3放入架中（40分）",
+ "scoring_points_en": "1. Place paper cup 1 into the rack (30 pts)\n2. Place paper cup 2 into the rack (30 pts)\n3. Place paper cup 3 into the rack (40 pts)",
+ "generalization": {
+  "unseen_object_3": "缺少不同颜色的纸杯",
+  "human_1_note": "把纸杯向左移动",
+  "human_4_note": "放了第一个马上放第二个挪一下底座"
+ },
+ "episodes": [
+  {
+   "index": 0,
+   "episode": "episode_0016",
+   "video": "video_0.mp4"
+  },
+  {
+   "index": 1,
+   "episode": "episode_0019",
+   "video": "video_1.mp4"
+  },
+  {
+   "index": 2,
+   "episode": "episode_0035",
+   "video": "video_2.mp4"
+  },
+  {
+   "index": 3,
+   "episode": "episode_0098",
+   "video": "video_3.mp4"
+  },
+  {
+   "index": 4,
+   "episode": "episode_0203",
+   "video": "video_4.mp4"
+  }
+ ],
+ "score_steps": [
+  {
+   "zh": "把纸杯1放入架中",
+   "en": "Place paper cup 1 into the rack",
+   "score": 30
+  },
+  {
+   "zh": "把纸杯2放入架中",
+   "en": "Place paper cup 2 into the rack",
+   "score": 30
+  },
+  {
+   "zh": "把纸杯3放入架中",
+   "en": "Place paper cup 3 into the rack",
+   "score": 40
+  }
+ ]
+}
