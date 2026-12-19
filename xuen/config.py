@@ -20,7 +20,7 @@ class AgentConfig:
     timeout: float = 1800.0
 
 
-    @dataclass
+@dataclass
 class RoundConfig:
     """Configuration for the round guard (snapshot / verification / adoption)."""
 
@@ -36,8 +36,8 @@ class RoundConfig:
 
 
     @dataclass
-class WordsConfig:
-    """Configuration for the domain word library.
+    class WordsConfig:
+    """Configuration for the domain word library."""
 
     Attributes:
         count: Target number of words in the library.
@@ -56,7 +56,7 @@ class WordsConfig:
 class LoopConfig:
     """Configuration for the research loop iteration count.
 
-    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``∞`` for unlimited loops.
+    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``inf`` for unlimited loops.
     """
 
     iterations: int = 5
@@ -256,13 +256,13 @@ def _validate(cfg: Config) -> None:
 
 
 def load_config(path: str) -> Config:
-    """从配置文件路径加载 YAML 配置并返回 ``Config`` 对象。
+    """从配置文件路径加载 YAML 配置并返回 ``Config`` 对象.
 
     参数:
-        path: 配置文件的绝对或相对路径。空字符串将抛 ``FileNotFoundError``。
+        path: 配置文件的绝对或相对路径. 空字符串将抛 ``FileNotFoundError``.
 
     返回:
-        ``Config`` 实例。
+         ``Config`` 实例.
 
     异常:
         ``FileNotFoundError``: 文件不存在或为空。
