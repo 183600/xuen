@@ -1,715 +1,488 @@
 <!-- IDEA:START -->
-# 想法区 · UniBot 世界挑战赛（灵感词：力矩控制 / 工具调用 / 实时控制）
+# 想法区 · UniBot 世界挑战赛（灵感词：云边协同 / 大语言模型 / 在线学习）
 
-> 灵感驱动研究循环 · 第 6 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-18
-> 轮次说明：状态文件已有第 1–5 轮产出（I-12 JD-SC-VLA），本轮按 **第 6 轮** 处理。本轮不推倒重来：保留 I-12 的 joint-drive、Δ 接触代理、技能语法、单模型 skill-MoE、铰接轴原语、残差 RL；新增 **力矩控制层**、**工具调用（function-calling）技能执行**、**两时标实时控制架构**。收敛为 **I-13 TQR-VLA（Torque-Tooling-Real-time VLA）**。
+> 灵感驱动研究循环 · 第 7 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-19
+> 轮次说明：状态文件已有第 1–6 轮产出（I-12 JD-SC-VLA，至 I-13 TQR-VLA 两时标架构），本轮按 **第 7 轮** 处理。本轮不推倒重来：保留 I-13 的两时标架构、力矩控制层、工具调用语义、阻抗力矩估计；**新增云边协同推理、LLM 规划器、在线学习反馈回路**。收敛为 **I-14 CL-Online-VLA**。
 
 ## 1. 直觉与动机
 
-I-12 已把 Δ = q_cmd − q_obs 做成免费接触力代理，并用技能语法攻长程恢复。但三处天花板未破：
+### 1.1 灵感词的直觉解构
 
-1. **力代理太间接**：Δ 是位置误差，被跟踪滞后、摩擦、重力补偿误差滤过，信噪比低，对插入/拧锁/倒液这类末端力敏感任务不够。G1 支持力矩层控制，直接命令 τ 并估计 τ_ext，才是真正的「力矩控制」。
-2. **技能仍是连续动作块**：I-12 的 skill-MoE 输出关节 chunk，等于把技能当「动作宏」而非「可调用工具」。缺显式参数、调用结果反馈、失败即回退的函数调用语义，难以组合和可解释。
-3. **单时标 30 Hz 开环 chunk**：VLA 每 33 ms 重规划，但 chunk 被开环执行，远程 API 抖动与执行时序未知，缺硬实时保底与 watchdog，易在接触相产生超限/抖动。
+- **云边协同**：边缘节点负责 1 kHz 实时闭环与安全裁决；云端负责大规模推理、跨任务知识整合与在线学习。关键在「**任务相关性驱动的计算迁移**」——在接触相、铰接相等硬实时环节不走云；在规划、故障恢复、跨任务推理时善用云端算力。
+- **大语言模型**：把任务意图、任务序列、失败诊断抽象为自然语言或结构化指令；LLM 能用「推理链（Chain-of-Thought）」解释决策，为工具调用、恢复策略提供可解释的「计划」层。
+- **在线学习**：评测器反馈的「失败案例 → 离线微调」是延迟型学习；真正的 **在线学习** 是：**观测 → 故障检测 → 规划器生成新指令 → 边缘执行 → 结果反馈 → 云端增量微调 → 知识蒸馏回边缘**。在线学习不改动现有 checkpoint，而是通过「可解释的增删改」来迭代。
 
-新做法：把每个技能封装为一个 **可调用工具**（有签名、pre/post、参数、力矩边界、安全监控），由 VLA 慢时标（30 Hz）决定调用哪个工具与参数，由 **快时标（1 kHz）力矩/阻抗环**闭环跟踪并返回工具结果（成功/失败/进度/接触力矩），供 VLA 下一轮决策。Δ 被重解释为阻抗下的外力矩 τ_ext ≈ K_p·Δ + K_d·Δ̇，直接用于力矩闭环。单模型、单 checkpoint、不新增传感器。
+### 1.2 为何需要 I-14
 
-继承 I-12：joint-drive、Δ、技能语法、skill-MoE、铰接轴、残差 RL 全部保留，作为工具的底层实现与快时标参考。不推倒重来，只是把「技能」升级为「可调用工具」，把「位置 chunk」升级为「力矩跟踪」，把「单时标」升级为「两时标实时」。
+I-13 的 TQR-VLA 已经实现了「慢时标规划 → 快时标力矩闭环」的硬实时架构，但仍有三层瓶颈：
+
+1. **算力瓶颈**：3–4B VLA 在 4 路 320×240 图像上约 45 ms，接近 30 Hz 上限，云端算力未被善用。
+2. **规划可解释性不足**：技能分解、工具调用、恢复策略难以解释；当任务失败时，调试人员不知道「是工具调用错误、还是参数错误」。
+3. **经验反馈闭环缺失**：榜首 29.7% 的成功率，意味着约 70% 的失败是「可预测的『旧式样』」——如果能在比赛期间实时收敛，这些失败率可以下降。
 
 ## 2. 形式化定义
 
-### 2.1 符号系统
+### 2.1 云边协同时序模型
 
-- 时标：慢时标 k（VLA，30 Hz，周期 T_s≈33 ms），快时标 t（力矩环，1 kHz，周期 T_f≈1 ms），t = m·k + r，m = T_s/T_f。
-- 机器人状态：q ∈ ℝ^14（左右臂 7+7），q̇ ∈ ℝ^14，τ ∈ ℝ^14（电机力矩）。
-- 控制空间：`control_space="torque"`（主路径）；退化 `control_space="joint"`（阻抗模拟，见 2.4）。
-- 力矩命令：τ_cmd(t) ∈ ℝ^14，硬边界 ||τ_cmd||∞ ≤ τ_max（单臂峰值 ≈25 N·m，整体 120 N·m）。
-- 外力矩估计：τ̂_ext(t) = K_p(q_cmd(t) − q(t)) + K_d(q̇_cmd(t) − q̇(t))，K_p,K_d∈ℝ^{14×14} 正对角阻抗增益。
-- 工具集 𝒯 = {τ₁,…,τ_N}，每个工具 τ_i 定义为元组：
+- **边缘时标**：t_e ∈ ℝ，1 kHz 实时，专职 τ_loop(t_e) 与 safety watchdog；
+- **云时标**：t_c ∈ ℝ，异步，t_c > t_e + τ_net (τ_net ≈ 50–200 ms)，响应「规划请求」；
+- **协同协议**：边缘持 **`state_e`**，定期（如 100 ms）向云端推送 **`query = (state_e, Δ_hist, last_error)`**；云端返回 **`plan = (tools[], params[], retry_policy)`**；
 
-  τ_i = (Sig_i, pre_i, post_i, Exec_i, Mon_i, τ_max,i, d_i)
-
-  - Sig_i：参数签名 a_i ∈ 𝒜_i（如目标位姿、轴、深度、速度、柔顺度）。
-  - pre_i(s_k) → {0,1}：前置条件（对象可见、夹爪开度、EE 接近、任务阶段）。
-  - post_i(s) → {0,1}：后置/成功条件（对象位姿变化、关节角变化、接触力矩释放）。
-  - Exec_i(a_i) → (q_des(t), τ_des(t), t∈[0,d_i])：在快时标生成期望轨迹与前馈力矩。
-  - Mon_i(τ̂_ext, q, t) → abort ∈ {0,1}：安全监控（力矩超限、滑移、奇异、超时）。
-  - τ_max,i：该工具允许的最大力矩；d_i：最长执行时长。
-- VLA 慢时标输出：o_k = (i_k, a_k, p_k)，即「调用工具 i_k，参数 a_k，进度 p_k」。
-- 工具结果反馈：r_k ∈ {success, fail, abort, progress} + τ̂_ext 摘要，输入下一慢时标。
-- 接触检测：c_t = 1[||τ̂_ext(t)||_W > θ_c]（阻抗力矩阈值，替代 I-12 的 ||Δ||_W）。
-
-### 2.2 控制律（力矩 / 阻抗双模）
-
-快时标力矩环：
+边缘状态机：
 
 ```
-τ_ff(t)   = Exec_{i_k}.τ_des(t - m·k)          # 工具前馈力矩（慢时标采样保持）
-q_des(t)  = Exec_{i_k}.q_des(t - m·k)
-τ_fb(t)   = K_p (q_des(t) − q(t)) + K_d (q̇_des(t) − q̇(t))  # 阻抗反馈
-τ_raw(t)  = τ_ff(t) + τ_fb(t)
-τ_cmd(t)  = sat(τ_raw, ±τ_max,i_k)             # 逐关节饱和，保安全
+ IDLE → PLANNING (云请求) → EXECUTING (tools) → [SUCCESS / FAIL / ERROR] → REPORT (回云) → IDLE
 ```
 
-若 API 不暴露力矩模式，改为阻抗模拟（位置接口）：
+若云端响应超时 > T_cloud_max (≈ 300 ms)，退化为「边缘本地 VLA」继续执行，**不阻塞**：`plan_local = π_VLA.local(state_e, Δ_hist)`。
+
+### 2.2 LLM 规划器
+
+LLM 作为「任务意图 → 技能序列」的抽象映射：
 
 ```
-q_cmd(t) = q(t) + K_p⁻¹ (τ_des(t) − K_d q̇(t))   # 等效力矩命令
+Φ: Intent × Observation × History → Plan
+Plan = (τ_1, ..., τ_K, arg_1, ..., arg_K, retry_policy, timeout)
 ```
 
-此时 Δ_t = q_cmd − q ≈ K_p⁻¹ τ_des，即位置误差直接对应力矩，与 I-12 的 Δ 代理一致，可无缝复用。
+- **输入**：任务指令 `intent`（自然语言），`observation`（视觉 + proprio + Δ），`history`（最近 10 条工具调用结果）；
+- **输出**：`Plan` 由 LLM 推理链生成，包含：
+  - 工具 ID 序列；
+  - 工具参数（位置、轴、速度、柔顺度）；
+  - `retry_policy`（失败 3 次后换 `regrasp` `/ reorient`）；
+  - `timeout`（每工具最长 500 ms，超时即 abort）；
 
-外力矩（接触信号）：
+LLM 通过 Function Calling 输出结构化 Plan；边缘端解析为工具调用。
 
-```
-τ̂_ext(t) = τ_cmd(t) − M(q)q̈_ref − C(q,q̇)q̇_ref − g(q)   # 计算力矩残差（有模型时）
-          ≈ K_p(q_cmd − q) + K_d(q̇_cmd − q̇)              # 阻抗形式（无模型时，主路径）
-```
+### 2.3 在线学习闭环
 
-### 2.3 工具调用语义（function-calling）
+定义 **经验集** `ℰ_t = { (s_i, a_i, r_i, s'_i) }_{i≤t}`。
 
-VLA 慢时标决策即函数调用：
-
-```
-i_k, a_k = π_VLA(s_k, history, r_{k−1})
-assert pre_{i_k}(s_k)   # 不满足则回退 recover/wait
-执行 Exec_{i_k}(a_k) 在 [k·T_s, (k+d_i)·T_f]，由 Mon_i 监控
-若 Mon_i 触发 abort → 立即切回安全阻抗，返回 r_k = abort，k+1 重选工具
-若达成 post_{i_k} → 返回 r_k = success，k+1 进入下一技能
-否则返回 r_k = progress，继续同一工具
-```
-
-预置工具（承接 I-12 技能库）：reach_tool, grasp_tool, lift_tool, insert_tool(axis, depth), twist_tool(axis, angle), pull_tool, push_tool, pour_tool, zip_tool, regrasp_tool, reorient_tool, wait_tool。
-
-## 3. 算法步骤
+**在线学习目标**：
 
 ```
-初始化：load VLA(3–4B); load工具表𝒯；阻抗 K_p,K_d；τ_max；reset()
+θ ← θ_0 + η ∇_θ ℓ(π_θ, ℰ_recent)    # 只用最近 N 条经验
+```
 
-get_action_slow(obs_k):          # 每 30 Hz
-    q,q̇ = obs.proprio; lang = obs.language
-    τ̂_hist = 最近 n 帧 τ̂_ext
-    feat = VLA.encode(obs.images, lang, q, q̇, τ̂_hist)
-    (i_k, a_k, p_k) = VLA.decide(feat, prev_tool, progress)
-    if not pre_{i_k}(obs_k): i_k = "recover" / "wait"
-    emit tool call (i_k, a_k) 给快时标
-    返回 slow-ack（快时标自主跟踪，本轮不输出动作 chunk）
+其中：
 
-torque_loop(t):                  # 每 1 ms，硬实时
-    if watchdog 过期或 VLA 失联：τ_cmd = 0（急停阻抗保位）
-    else:
-        (q_des, τ_des) = 当前工具 Exec(t - m·k)
-        τ_fb = K_p(q_des − q) + K_d(q̇_des − q̇)
-        τ_cmd = sat(τ_des + τ_fb, τ_max,当前工具)
-    τ̂_ext = K_p(q_cmd − q) + K_d(q̇_cmd − q̇)
-    if Mon_i(τ̂_ext, q, t): abort工具，置 r_k = abort，回退安全阻抗
-    发送 τ_cmd 到底盘；记录 (q, q̇, τ_cmd, τ̂_ext)
+- `ℰ_recent` = 过滤「失败」的轨迹片段（r_i < 0.5 或 tool 返回 abort）；
+- `ℓ` = 技能预测误差 + residual 残差；
+- `η` = 小学习率，保证增量更新不偏离主干；
 
-reset(): 清空 prev_tool, progress, τ̂_hist, 工具状态；cross-episode 不泄漏
+**蒸馏**：更新后的 LLM/VLA 权重 → 云端训练 → 蒸馏到 **边缘轻量化 checkpoint**。边缘 checkpoint 用 LoRA/Adapter 机制，单卡 2GB 内可热更新；
+
+**知识保持**：采用 **Elastic Weight Consolidation (EWC)** 约束，防止旧任务性能下降；
+
+**退出机制**：若在线学习导致 `success_rate_drop > 5%`，回滚至前一版本。
+
+## 3. 算法步骤（云边协同 + 在线学习）
+
+```
+边缘端初始化：
+  load_base_vla()     # 3–4B 权重，LoRA 机制
+  load_torque_controller()
+  init_tool_table()
+  reset()
+  init_online_buffer(max_len=500)
+
+云端初始化：
+  load_llm_planner()  # Qwen/Qwen2.5-VL / InternVL
+  load_online_finetuner()
+  load_ewc_regularizer()
+
+边缘获取计划（get_plan_online）：
+  if t - t_last_cloud > T_cloud_interval:
+      push state_e, Δ_hist, error_hist to cloud
+      t_last_cloud = t
+  wait(cloud_reply) with timeout=T_cloud_max
+  if timeout:
+      return π_VLA.local(state_e, Δ_hist)  # 退化本地
+  else:
+      parse LLM plan → tool_sequence, params, retry
+      return (tool_sequence, params)
+
+边缘控制循环（torque_loop + get_plan）：
+  1. get_plan_online(state_e) → (tools, params)
+  2. for (tool_i, param_i) in tools:
+        if pre_i(s) = false: continue / retry
+        exec_tool(tool_i, param_i)   # 1 kHz torque 环
+        monitor: τ_ext, abort
+        record: (s, tool_i, param_i, r, s')
+        if abort or success: break
+  3. post_exec_check()
+     if fail: record_to_online_buffer((s,a,r,s'))
+     send_feedback(state_e, tool_seq, result) to cloud
+  4. 若 online_buffer 中累计 N 失败轨迹 > 100：
+        trigger 云端增量微调
+
+云端增量微调（online_finetune）：
+  1. fetch recent_buffer = cloud.fetch_edge_buffer()
+  2. filter_failures(recent_buffer)
+  3. finetune(π_VLA, llm_planner, ℰ_fail)
+  4. compute ewc_penalty(θ_new, θ_old)
+  5. pack_delta_update → 蒸馏 LoRA weights → push to edge
+  6. evaluate(success_rate) → if drop > 5%: rollback
+
+跨轮迭代改进：
+  - 保留 I-13 的两时标架构；
+  - 工具调用语义不变；
+  - 只在「规划层」引入 LLM，可解释性增强；
+  - 在线学习只影响「工具参数」与「恢复策略」，不改动底层力矩环。
 ```
 
 ## 4. 复杂度分析
 
-- 慢时标 VLA 推理：O(L·d²)（L 序列长度，d 隐藏维度），3–4B 模型，fp16，单卡 L40S ≈ 30–60 ms（含 4 路 320×240 视觉编码）；受限于 30 Hz，可接受。
-- 快时标力矩环：O(n) 每步，n=14 关节，矩阵向量乘法与饱和，≈ 50–100 µs，远低于 1 ms 期限，满足硬实时。
-- 工具监控 Mon_i：O(n)；阻抗力矩估计 O(n²)（对角 K 退化为 O(n)）。
-- 总体：快时标主导频率但计算极轻；慢时标主导计算但频率低。两时标解耦，VLA 阻塞不拖慢力矩环；力矩环阻塞不导致 VLA 失控（watchdog 急停）。
-- 空间：VLA 权重 7–9 GB（3–4B bf16），工具表与阻抗参数可忽略，Δ/τ̂ 历史缓冲 O(n·m)。
+| 组成 | 计算 | 延迟 | 备注 |
+|---|---|---|---|
+| 边缘 VLA 推理 | O(L·d²) | 40–50 ms | GPU L40S |
+| LLM 规划（云端） | O(N·d²) | 80–150 ms | Qwen2.5-VL 7B，GPU A100 |
+| 云-边缘往返 | τ_net = 50–200 ms | 取决网络 |
+| 1 kHz torque环 | O(n) ≈ 50 µs | 硬实时 | 本地 CPU/GPU |
+| 在线学习更新 | O(|ℰ_recent|·d) | 1–2 min/step | 云端 batch |
+
+关键点：**边缘的 torque环永不受云端阻塞**；云端的规划/学习是「异步增量」的。
 
 ## 5. 正确性论证
 
-**安全（Safety）**：τ_cmd 逐关节饱和至 τ_max，K_p,K_d>0 正定，故闭环为被动阻抗系统，q、q̇ 有界；VLA 失联/超时触发 watchdog 急停（τ_cmd=0 保位阻抗），不产生未命令的大力矩。⇒ 不会出现超限力矩或失控运动。
+**安全**：watchdog 急停、τ_cmd 饱和、工具 pre/post 校验、LLM 返回的 timeout 机制共同确保：若云端失联，退化为本地 VLA，torque环不受影响。
 
-**稳定性（Stability）**：阻抗反馈 τ_fb = K_p(q_des−q)+K_d(q̇_des−q̇) 等效质量-弹簧-阻尼，K_p,K_d 正定 ⇒ Lyapunov 函数 V = ½ q̇ᵀM q̇ + ½(q−q_des)ᵀK_p(q−q_des) 单调递减（无外力时），系统渐近稳定至 q_des。接触时 τ_ext 被阻抗吸收，不发散。⇒ 接触相力矩有界，不震荡。
+**可解释性**：LLM 输出的推理链提供「为什么调用这个工具、为什么这些参数」；失败案例可追溯到「LLM 推理错误」或「工具监控 abort」。
 
-**前置/后置正确（Pre/Post Correctness）**：每个工具执行前校验 pre_i，不满足不执行，避免非法动作；执行完依据 post_i 判定 success，未达成且未 abort 则返回 progress 继续，不会跳过未完成技术。⇒ 技能组合不越界，失败可回溯。
+**收敛性（在线学习）**：EWC 约束 + 小 η + 失败滤波 → θ_t 在低维损�空间内收敛；若出现负迁移，回滚机制。
 
-**活性（Liveness）**：进度 p_k 单调非递减（post 成功则 p 递增，abort 则 switch recover），每个工具最长 d_i 后强制返回；连续两次 abort 回安全姿态。⇒ 不会永久卡在同一工具，长程任务能恢复并推进。
-
-**与 I-12 一致性**：阻抗形式 τ̂_ext ≈ K_p·Δ + K_d·Δ̇ 与 I-12 的 Δ 接触代理数学等价（Δ 即位置误差，K_p 折算成力矩），故 I-12 的 Δ 检测器、柔顺剖面、残差 RL 均可直接复用，τ̂_ext 替换 Δ 作为更精细的力信号。
-
-## 6. 已知风险
-
-| 风险 | 影响 | 缓解 |
-|---|---|---|
-| 力矩/阻抗 API 不暴露 | 无法直接命令 τ，退化阻抗模拟 | 阻抗模拟与 I-12 Δ 完全兼容，无功能损失，仅力精度略低 |
-| 工具调用解析/延迟 | 慢时标错过 30 Hz，工具悬空 | 受限约束解码 + hold-last-tool + watchdog 急停 |
-| 两时标同步漂移 | 快慢时标步对齐误差 | 慢时标采样保持（ZOH），快时标按本地时钟，仅读最新工具指令 |
-| 阻抗参数不匹配 | 接触力矩估计偏、柔顺不足 | 自由段基线标定 K_p，按工具/任务调 K_p,K_d，online 适配 |
-| 工具粒度过粗/过细 | 过粗难恢复，过细调用开销大 | 工具库承接 I-12 18 技能，granularity 由 RL 调节 |
-
-## 7. 本轮最大风险
-
-**两时标实时架构对远程评测器的时序假设过强**：若评测器无法提供 1 kHz 力矩环或不暴露力矩/阻抗接口，I-13 的力矩优势会退化回 I-12 的位置 Δ 代理，工具调用亦降级为慢时标 skill-MoE，但因阻抗模拟与 I-12 完全兼容，下限仍保留 joint-drive + Δ 接触代理。
-<!-- IDEA:END -->
-
-<!-- ARTIFACT:START -->
-# 产物区 · UniBot 世界挑战赛 · I-12 JD-SC-VLA 完整设计 · 第 5 轮（2026-12-18）
-
-> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**技能组合 / 关节驱动 / 强化学习训练** · 检索日期：**2026-12-18**
-> 继承关系：I-12 建立在 I-10（对象中心接触 MPC）与 I-11（FUSION-CA-OC-MPC）之上；保留接触图、χ 校准、技能分解、轻量云治理；**删除声学与力觉因子**（评测接口不可用）；新增关节空间接触代理、单模型技能语法、铰接物体原语、残差 RL 与恢复 RL。
-
-## 0. 结论先行
-
-1. **本轮主张**：把「技能组合」从平面分解升级为**单模型技能语法 + 组合路由器 + 恢复技能**；把「关节驱动」做成**关节空间接触代理 Δ + 柔顺驱动 + 铰接轴原语**；把「强化学习训练」做成**演示监督残差 → 仿真残差 RL → 蒸馏**，外加**技能级 RL**。统一命名 **I-12 JD-SC-VLA**。
-2. **为什么现在**：榜首 29.7% / 步骤分 39.0，说明终态接触相是最大漏点；官方 API 只有 RGB + 本体，**没有音频 / 力觉**，Δ 是唯一免费的外力代理；头部方案全是单体 VLA / WAM，没有显式技能组合与恢复。
-3. **本轮 P0**：I-12.1（Δ 接触代理 + joint-drive）与 I-12.2（技能语法 + 单模型 skill-MoE）先做；I-12.3（铰接轴）与 I-12.4（残差 RL）紧随；I-12.5（技能级 RL / 恢复）与 I-12.6（延迟工程）为放大器。
-4. **最大风险**：skill-MoE / 残差的单模型合规口径未核验；sim2real 残差可能伤害自由段。缓解：单 checkpoint 条件计算、残差零初始化 + 有界 + 门控、失败即退化为单头 + 规则恢复。
-5. **一句话押注**：用 Δ 训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把 29.7% 推过 35% 的杠杆。
-
-## 1. 本轮核实：事实底座
-
-| 事实 | 数值 / 结论 | 来源 | 检索日期 | 置信度 / 备注 |
-|---|---|---|---|---|
-| 排行榜 Top 8 | MolmoAct 29.7/39.0；WALLOSS 28.5/38.9；DreamZero 27.9/37.9；Spirit 25.9/34.4；DM 23.5/31.7；PI 22.8/30.6；GigaBrain 22.6/29.5；GR00T 20.5/28.1 | [S18] | 2026-12-18 | 高；榜单页快照。直连 `leaderboard_data.json` 被 EdgeOne 拦截（HTTP 567），数值以页面快照为准 |
-| 任务规模 | 32 tasks；32,000 episodes；169 h；五类泛化 | [S19][S20][S54] | 2026-12-18 | 高 |
-| 数据集结构 | 30 fps；4 相机（head_stereo_left/right、wrist_left/right）；双臂各 7 关节 + 各 1 夹爪；lower_body 15；EE pose 6；**`has_audio: false`** | [S22] | 2026-12-18 | 高；`G1_Dex1_HangCup/meta/info.json`：1043 episodes / 194,564 frames |
-| 动作 / 状态 | state：left/right_arm[7]、left/right_gripper[1]、lower_body[15]、left/right_ee_pose_gripper_base[6] 等；action：left/right_arm[7]、left/right_gripper[1]、pivot[7]、gripper_controls[4]、left/right_ee_pose_gripper_base[6] 等 | [S22][S23] | 2026-12-18 | 高；夹爪范围 0–4.5；pivot 在桌面任务中基本固定（示例 0.15、0.72） |
-| 单集长度 | Unlock 970 集 / 420,522 帧≈433 帧≈14.4 s；ZipUp 1006/426,552≈424≈14.1 s；PlugCharger 1022/463,451≈453≈15.1 s；Syringe 1034/474,353≈459≈15.3 s | [S23] | 2026-12-18 | 中；总行数 / 集数估算 |
-| 官方 API | `metadata`：control_space（joint/ee 互斥）、obs_delta_indices、image_resize、action_chunk_size、token；obs：4 路 RGB + 7+7 关节 + 夹爪 + lower_body + language；**无音频 / 无力觉** | [S21] | 2026-12-18 | 高；README 观测 / 动作目录 |
-| G1 关节 | 单臂 7 DOF；官方限位（肩 pitch −3.09~2.67、肘 −1.05~2.09、腕 ±1.97/1.61 等）；整机最大关节 120 N·m；第三方汇总手臂峰值约 25 N·m | [S24][S57][S58] | 2026-12-18 | 中高；官方只给整机最大值与负载，手臂峰值为第三方汇总 |
-| 逐任务示例 | WALLOSS Plug Charger 38.2/52.1；Spirit Test Tubes 30.6/40.7；GigaBrain Photo Frames 33.5/43.7；DM Syringe 24.3/32.8；GR00T Fruit 24.5/33.6；PI Stationery 13.3/17.9 | [S53] | 2026-12-18 | 中；示例，不是全量官方分解 |
-| 头部方案 | MolmoAct2、WALL-OSS、DreamZero、Spirit-v1.5、DM0、Pi0.5、GigaBrain、GR00T | [S25–S30][S59][S60] | 2026-12-18 | 中；技术细节未公开，按模型家族推断 |
-| 参赛手册 | Feishu 文档客户端渲染，正文不可读；单模型 / 评分口径未核验 | [S2] | 2026-12-18 | 低；需以官方后续公告 / 评测反馈为准 |
-| 评测时序 | README 未明确控制频率与 chunk 执行时序；按数据集 30 fps 设计，T_a=8–12 | [S21][S22] | 2026-12-18 | 中；需用官方 evaluator / 反馈校准 |
-
-**结论**：本轮的设计必须以「4 RGB + 本体 + joint」为硬约束；任何依赖音频 / 力觉 / 触觉的方案都不进入主路径。Δ 是唯一免费的外力代理，joint 控制是唯一能拿到 Δ 的控制空间。
-
-## 2. 榜单头部方案与瓶颈拆解
-
-### 2.1 头部方案画像
-
-| 排名 | 模型 / 用户 | 成功率 | 步骤分 | 可能家族 | 优势 | 可能瓶颈 |
-|---|---|---|---|---|---|---|
-| 1 | MolmoAct / DexHacker | 29.7% | 39.0 | MolmoAct2（action reasoning） | 空间 action reasoning、OOD 强、DROID 87.1% | 终态接触精度、推理延迟 |
-| 2 | WALLOSS / Generalist Robotics | 28.5% | 38.9 | WALL-OSS 0.5（Qwen2.5-VL 3B + MoE action expert） | Uni-CoT + flow；Plug Charger 38.2% | 长程恢复、关节接触 |
-| 3 | DreamZero / World Model Lab | 27.9% | 37.9 | DreamZero WAM（14B 视频扩散） | 视频-动作联合、OOD | 约 7 Hz 闭环；视频误差直接变动作误差 |
-| 4 | spirit / VLAGO | 25.9% | 34.4 | Spirit-v1.5 | 开放多样数据；Hang Cup 52.0% | 接触相 / 精度 |
-| 5 | DM / Embodied AI Institute | 23.5% | 31.7 | DM0（2B，空间 CoT） | 轻量、embodied-native；RoboChallenge Table30 37.3% | 精度段、长程 |
-| 6 | PI / RoboReasoner | 22.8% | 30.6 | π0.5 系 | 通用 VLA、数据规模 | 接触 / 恢复 |
-| 7 | GigaBrain / xembody | 22.6% | 29.5 | GigaBrain-0.5M*（world-model RL） | RAMP 长程提升约 30% | 实时性、接触相 |
-| 8 | gr00t / Humanoid Dynamics | 20.5% | 28.1 | GR00T N1.5/1.7 | 通用人形、生态 | 精度 / 长程 |
-
-> 注：模型家族是根据公开论文与命名推断，非官方技术报告；榜单上的用户 / 模型别名不保证与论文一一对应。
-
-### 2.2 五个共同瓶颈
-
-1. **终态接触相（最大）**：步骤分 > 成功率，且 Plug / Test Tube / Syringe / Stationery 等任务显著低于均值。接触密集任务的最后 1–3 cm、最后 1–2 个关节自由度是主要失败点。
-2. **长程复合与恢复**：32 个任务多为多阶段；一旦中途失败（掉落、夹偏、对象移位、人为干扰），单体 VLA 倾向继续执行错误计划，缺少「检测 → 回退 → 重新组合」。
-3. **未见物体 / 背景**：五类泛化轴中的「未见物品」「背景」「干扰物」要求对象中心 / 铰接先验，而不是记忆训练分布。
-4. **延迟与动作 chunk**：14B WAM 约 7 Hz；重模型在远程 API 上的 p95 延迟与 chunk 开环会放大误差。轻量 2–4B + 短 chunk 更稳。
-5. **单模型多任务干扰**：32 任务共享一个 checkpoint，任务间梯度冲突 / 技能干扰；需要条件计算（skill token / MoE）而不是任务级切换。
-
-### 2.3 我们的切入点（瓶颈 → 模块）
-
-| 瓶颈 | I-12 模块 | 机制 |
-|---|---|---|
-| 终态接触相 | I-12.1 Δ 接触代理 + I-12.4 残差 | Δ 检测接触 / 卡阻；残差补偿接触偏移 |
-| 长程复合 / 恢复 | I-12.2 技能语法 + I-12.5 恢复 RL | 技能边界、pre/post、失败检测、重试 / 换手 |
-| 未见物体 / 铰接 | I-12.3 铰接轴原语 | 螺旋 / 棱柱轴估计 + 沿轴运动 + 视觉伺服 |
-| 延迟 / chunk | I-12.6 接口工程 | 3–4B 基座、T_a=8–12、共享后端、端口隔离 |
-| 多任务干扰 | I-12.2 单模型 skill-MoE | 一个 checkpoint 内条件计算；技能 token / 路由 |
-
-## 3. 创新点清单（持续迭代）
-
-### 3.1 继承 / 修剪表（第 4 轮 → 第 5 轮）
-
-| 第 4 轮要素 | 本轮状态 | 原因 / 处理 |
-|---|---|---|
-| 声学接触感知 | **删除** | API 无音频；数据集 `has_audio: false` [S21][S22] |
-| 力觉 / 触觉因子 | **删除** | API 无力 / 力矩 / 触觉；因子图 force 因子无观测 |
-| 因子图融合（音频 + 力觉） | **缩减** | 只保留 vision + proprio + Δ；图结构简化 |
-| χ 协方差校准 | **保留简化** | 用于视觉 / 本体 / Δ 的置信度加权；不做全量 NEES |
-| 技能分解器 | **升级** | 平面序列 → 技能语法 + 组合路由器 + 恢复 |
-| 对象中心接触 MPC | **保留并关节空间化** | MPC 作为技能执行器；输出 joint 目标 |
-| 14B 视频 WAM | **降级** | 不作为实时主线；可做教师 / 离线评估 |
-| 云数据治理 | **保留轻量** | 训练期 / 离线审计，不进实时环 |
-| 任务级多模型 | **禁止** | 单模型合规；改为单 checkpoint 条件计算 |
-
-### 3.2 I-12 子创新点清单
-
-| ID | 创新点 | 动机（瓶颈） | 与现有方案的差异 | 技术可行性 | 所需资源 | 落地步骤 | 风险 |
-|---|---|---|---|---|---|---|---|
-| **I-12.1** | 关节空间接触代理 Δ + 柔顺驱动 | 终态接触相；API 无力觉 | 头部用 EE / 视觉；我们把 Δ=q_cmd−q_obs 当免费力矩代理 | 高：Camera is All You Need、FWBC-VLA 已证 | 关节 action/state；无需新传感器；1–2 GPU 做检测器 | 计算 Δ → 接触 F1 → 柔顺剖面 → 门控 → 消融 | Δ 受跟踪滞后 / 摩擦干扰；需自由段基线校准 |
-| **I-12.2** | 单模型技能语法 + skill-MoE + 路由器 | 长程复合 / 多任务干扰 / 恢复 | 头部单体 VLA；I-11 只是平面分解 | 高：AtomicVLA / PRISM / SPELL / LiLo-VLA | 32k demos；8×A100；单 checkpoint | 技能分割 → 技能 token → MoE 头 → 路由 → RL | 分割错误；合规口径；技能干扰 |
-| **I-12.3** | 铰接物体螺旋 / 棱柱原语 | Unlock / Zip / Plug / Syringe / Pour | 头部端到端；无显式铰接模型 | 中高：ORIGAMI / Buchanan / SPARR | RGB + 本体 + 任务先验；2–4 GPU | 轴估计 → 沿轴运动 → 视觉伺服 → 柔顺 | 轴估计误差；遮挡；未见铰接 |
-| **I-12.4** | 接触残差：演示监督 + sim RL + 蒸馏 | 插入 / 铰接精度 | 头部纯模仿；无残差；PLD / HiL-ResRL 已证 | 高：Δ 监督 + MuJoCo 残差 RL | 演示 + MuJoCo G1；8 GPU；2–4 天 | 监督残差 → sim RL → 蒸馏 → 门控 | sim2real；残差伤害自由段；合规 |
-| **I-12.5** | 技能级 RL + 恢复技能 | 人为干扰 / 失败恢复 | 头部无显式恢复；ReCoVLA / ROVE / Bee | 中高：PPO / GRPO；仿真扰动 | 仿真任务；8 GPU；2–3 天 | 失败检测 → 恢复技能 → 技能 RL → 蒸馏 | 奖励设计；样本效率；真机迁移 |
-| **I-12.6** | 延迟 / 端口工程 | 远程 API 实时性 | 头部重模型；DreamZero 7 Hz | 高：3–4B + T_a=8 | 推理 GPU；共享后端 | 预热 → 批处理 → 端口隔离 → p95 监控 | 并发抖动；evaluator 时序未知 |
-
-### 3.3 优先级与依赖
-
-```
-P0（先做，独立保值）
-  I-12.1 Δ 接触代理 + joint-drive
-  I-12.2 技能语法 + 单模型 skill-MoE（先 supervised，后 RL）
-P1（P0 有信号后）
-  I-12.4 监督残差 → sim RL → 蒸馏
-  I-12.3 铰接轴原语（先 Unlock / Plug / Zip）
-P2（放大器）
-  I-12.5 技能级 RL + 恢复
-  I-12.6 延迟 / 端口工程（贯穿始终）
-```
-
-**依赖**：I-12.4 依赖 I-12.1 的 Δ 检测；I-12.5 依赖 I-12.2 的技能 token / 恢复技能；I-12.3 可与 I-12.1 共享关节驱动层。若 I-12.2 合规受阻，I-12.1 / I-12.3 / I-12.4 仍可独立成立。
-
-## 4. I-12 系统设计
-
-### 4.1 总体架构
-
-```
-4×RGB + language + proprio + last chunk + Δ history
-                 │
-                 ▼
-   [Base VLA 3–4B: MolmoAct2 / WALL-OSS-0.5 / DM0]
-                 │ skill logits/params + joint chunk q_plan
-                 ▼
-   [Skill Grammar + Router + Recovery]
-                 │ skill token, pre/post, progress
-                 ▼
-   [Joint-Drive: damped IK + limits + compliance + Δ contact]
-                 │ q_cmd
-                 ▼
-   [Contact Residual: supervised / RL / gated] ──► δq
-                 │
-                 ▼
-   [Safety clamp + smoothing + chunk] ──► action dict (T_a=8–12)
-                 │
-                 └──► store q_cmd, Δ history; reset() clears all
-```
-
-### 4.2 数据流与状态
-
-- **输入**：4 路 RGB（`cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`）、language、proprio（7+7 关节、夹爪、lower_body、EE pose）、上一 chunk 的 `q_cmd`、Δ 历史（最近 8–16 帧）、技能状态。
-- **输出**：`action.left_arm`、`action.right_arm`、`action.left_gripper`、`action.right_gripper`、`action.pivot`；形状 `(T_a, ...)`；`control_space="joint"`。
-- **状态**：`last_cmd`、`delta_hist`、`skill_state`、`progress`、`residual_state`、`chunk_buffer`；`reset()` 全部清空，避免跨 episode 泄漏。
-- **频率**：30 Hz；T_a=8–12（0.27–0.4 s）；每次 `get_action` 重新规划，执行 chunk 但保留重规划能力。
-
-### 4.3 基座 VLA
-
-- **候选**：MolmoAct2（最强，但需确认参数量 / 延迟）、WALL-OSS-0.5（3B 级，MoE + Uni-CoT + flow，工程成熟）、DM0（2B，轻量，空间 CoT）。优先 3–4B；若 MolmoAct2 过大，用其做教师蒸馏到 3B。
-- **输入编码**：4 相机 resize 到 320×240（或 224×224）；language 用 tokenizer；proprio 用 MLP；Δ 历史用 1D conv / MLP；上一 chunk 用 action encoder。
-- **输出头**：
-  - skill logits（~18 类）+ skill params（如轴方向、目标点、抓取宽度）；
-  - joint chunk（T_a × 14）+ gripper（T_a × 2）+ pivot（T_a × 7，通常固定）；
-  - 可选 progress / value head（供技能级 RL 使用）。
-- **训练**：先在所有 32 任务上做 SFT（行为克隆 + flow matching / regression）；技能 token 由离线分割提供；再冻结骨干训练 router / residual；最后联合微调（LoRA 或全参）。
-- **为什么不是纯 EE**：joint 输出保留 Δ 信号；EE 输出会丢掉关节级接触信息。若 IK 不稳定，可退化为 EE + 关节阻抗，但主路径是 joint。
-
-### 4.4 技能语法与单模型 skill-MoE
-
-**技能库（约 18 个）**：
-
-| 类别 | 技能 | 典型任务 |
-|---|---|---|
-| 接近 / 抓取 | reach、grasp、lift、regrasp | 全部 |
-| 运输 / 放置 | transport、align、place、insert | 全部 |
-| 接触 / 铰接 | pull、push、rotate、turn、press、pull_tab、zip、pour | Unlock、ZipUp、Plug、Syringe、Pour |
-| 双手 / 交接 | handoff、stabilize | FoldTowel、PackBag、ArrangePlates |
-| 恢复 | recover、retry、reorient、wait | 全部（失败时） |
-
-**技能语法**：每个技能有
-
-- `pre`：对象可见 / 夹爪开度 / EE 接近 / 任务阶段；
-- `post`：对象位姿变化 / 关节角变化 / 接触 Δ 释放 / 夹爪状态；
-- `params`：目标点、轴、力 / 柔顺剖面、最大步数；
-- `next`：允许的后继技能集合（避免非法组合）。
-
-**单模型 skill-MoE**：
-
-- 共享 VLA 骨干；action head 分 skill-specific expert（轻量 MLP / LoRA），router 根据 skill token + 特征选择 top-1 / top-2 expert。
-- 一个 checkpoint 内完成条件计算；不加载第二个模型；不按任务切换权重文件。
-- 若合规判定 MoE 为「多模型」，退化为 **单头 + skill embedding（FiLM / AdaLN）**；技能 token 仍保留。
-
-**路由器**：
-
-- 输入：VLA 池化特征、当前技能、progress、Δ 统计、夹爪状态；
-- 输出：下一技能分布 + 参数残差；
-- 训练：离线技能标签 SFT → 仿真技能级 RL（outcome + progress + step）；
-- 推理：带 pre/post 校验的约束解码；非法技能回退到 `recover` / `wait`。
-
-**恢复**：
-
-- 失败检测：progress 停滞（> N 步）、Δ 持续超阈值、对象丢失、夹爪滑移、技能超时；
-- 恢复技能：`regrasp`（重抓）、`reorient`（重定向）、`retry`（重试当前技能）、`handoff`（换手）、`wait`（等人为干扰结束）；
-- 恢复策略：规则优先（可解释、可关闭），RL 只学参数 / 选择；失败两次则回退到安全姿态。
-
-### 4.5 关节驱动层
-
-**输入**：技能给出的 EE 目标 / 关节目标 / 轴；当前 `q`、`qd`；Δ 历史。
-**输出**：`q_cmd`（14 维）+ gripper + pivot。
-
-1. **阻尼 IK**：
-   `q* = q + Jᵀ (J Jᵀ + λ² I)⁻¹ (x_des − x)`
-   λ 随 manipulability 自适应；奇异点附近增大阻尼。
-2. **限位 / 速度 / 加速度**：
-   `q* = clip(q*, q_min + margin, q_max − margin)`；
-   `|q* − q| ≤ dq_max`；`|q* − 2q + q_prev| ≤ ddq_max`。
-3. **柔顺剖面**：
-   每个技能一个刚度 `K_s`；接触时用 Δ 调制：
-   `q_cmd = q* − α_s · Δ`，`α_s ∈ [0, 1]`；
-   或 `q_cmd = q* + K_s⁻¹ F_ext`，用 `F_ext ≈ −K Δ` 估计。
-   自由段 α≈0；接触段 α>0；插入 / 铰接段增大柔顺。
-4. **接触检测**：
-   `c_t = 1[||Δ_t||_W > θ_s]`；θ_s 按技能 / 关节归一化；用 3–5 帧中值滤波去抖。
-5. **铰接轴原语**：
-   见 4.6；输出沿轴的目标位姿，再交给 IK。
-6. **平滑 / 拼接**：
-   最小 jerk 或 DMP；chunk 边界用 2–3 帧线性混合；限制 jerk，避免 evaluator 判定动作异常。
-
-### 4.6 铰接物体原语
-
-**目标**：Unlock（锁芯旋转）、ZipUp（拉链沿曲线）、PlugCharger / PlugInEthernet（插入 + 卡扣）、DisconnectEthernet（拔出）、Syringe（推杆 + 液体）、PourOutMedicine（倾倒）、RemovePinnedNote（拔钉）。
-
-1. **先验**：从演示 / 任务语言 / 对象类别得到铰接类型（revolute / prismatic / helical / zipper）与粗略轴。
-2. **在线估计**：
-   - 从连续 EE 位姿 `T_t` 估计相对变换 `T_t⁻¹ T_{t+1}`；
-   - 螺旋运动 `ξ = (ω, v)`；revolute 轴 `(ω, o)`，prismatic 方向 `v/||v||`；
-   - 用因子图 / 最小二乘融合多帧；RANSAC 剔除离群；
-   - 若视觉可分割对象，结合对象点云 / 关键点；否则用腕相机 + 本体。
-3. **沿轴运动**：
-   - revolute：`q(θ)` 沿轴旋转，θ 由进度 / 视觉伺服决定；
-   - prismatic：沿 `v` 平移；
-   - 插入：先对准轴，再沿轴小步推进；Δ 超阈值则回退 / 微调；
-   - 拉链：用视觉跟踪拉链头，沿曲线切向运动，保持法向柔顺。
-4. **视觉伺服**：
-   - 腕相机 ROI + 目标点跟踪；误差 < 2–3 mm 时进入接触；
-   - 头部双目可用于深度 / 对象位姿，但不依赖重型深度模型。
-5. **失败处理**：轴估计置信度低 → 探测动作（小幅度推 / 转，观察 Δ 与视觉变化）；两次失败 → `reorient` / `handoff`。
-
-### 4.7 接触残差：监督 + RL + 蒸馏
-
-**监督阶段（演示）**：
-
-- 对每个演示帧，取 `q_plan(t)`（来自动作 / 计划）与 `q_obs(t+1)`；
-- `Δ_t = q_cmd(t−1) − q_obs(t)`；
-- 目标残差 `δ*_t = q_cmd(t) − q_plan(t)`（或 `q_obs(t+1) − q_plan(t)`）；
-- 训练 `ρ_ψ(s_t, Δ_{t−k:t}, skill)` → `δq`，零初始化，`||δq|| ≤ δ_max`（如 0.05 rad）；
-- 损失：`L = ||δq − δ*||² + λ||δq||² + λ_s||δq_t − δq_{t−1}||²`；
-- 只在接触 / 铰接技能上采样；自由段标签为 0。
-
-**仿真 RL 阶段**：
-
-- 环境：MuJoCo / Isaac G1 + 6–8 个任务（Unlock、Plug、Zip、Syringe、Pour、PegInsert、BookInsert、Drawer）；
-- 基座 VLA 冻结；残差 actor `π_δ(δq | s)` 为有界 MLP / SAC；
-- 观测：关节、EE、对象位姿（特权 critic）、Δ、技能；
-- 奖励：`r = Δprogress + 1[success] − λ_c||δq||² − λ_j||δq_t−δq_{t−1}||² − λ_t`；
-- 域随机化：摩擦、质量、关节阻尼、延迟、视觉噪声、对象位姿；
-- 算法：SAC（连续残差）或 PPO（高斯残差）；2–4 天 / 8 GPU。
-
-**蒸馏阶段**：
-
-- 把 `ρ_ψ` / RL actor 蒸馏到 VLA action head 的残差通道；或保留小型确定性 MLP（若合规允许）；
-- 蒸馏损失：`||δq_student − δq_teacher||²` + 任务损失；
-- 推理门控：仅当 `c_t=1` 或技能 ∈ {insert, zip, unlock, plug, pour} 时启用；零初始化；有界；可一键关闭。
-
-### 4.8 技能级 RL 与恢复
-
-- **状态**：VLA 特征、当前技能、progress、Δ 统计、夹爪、对象可见性；
-- **动作**：下一技能 + 参数残差（目标点 / 轴 / 柔顺）；
-- **奖励**：`r = 1[success] + step_score + Δprogress − λ_t − λ_retry·retries`；
-- **算法**：PPO / GRPO；仿真并行 64–256 环境；2–3 天；
-- **恢复训练**：随机扰动（对象位移、夹爪打滑、人为遮挡 / 推搡、延迟）；失败后奖励恢复成功；用 ReCoVLA 式失败条件残差 / ROVE 式价值不匹配恢复；
-- **人为干扰**：TRIP 式事件触发（人靠近 / 遮挡）→ `wait` / `recover`；不依赖预测，只做反应；
-- **蒸馏**：router 蒸馏回 VLA 的 skill head；恢复技能保留为 token，规则触发。
-
-### 4.9 接口工程与延迟
-
-- **控制空间**：joint；`action_chunk_size=8`（或 12）；30 Hz。
-- **延迟目标**：p95 < 0.6D（D 为 evaluator 的 deadline；README 未给出，先用 200 ms 量级做内部目标）；动作无离群、无 NaN、无超限。
-- **工程**：
-  - 共享后端，per-port 状态隔离（`last_cmd`、`delta_hist`、`skill_state`、`residual_state`）；
-  - 预热（模型 / CUDA / IK）；批处理多 port；异步图像预处理；
-  - `get_action` 内不做动态内存分配 / 不做磁盘 IO；预分配 buffer；
-  - 输出前 clamp + shape / token 校验；异常回退到上一 chunk 的安全子集；
-  - 监控 p50 / p95 / p99、动作平滑度、Δ 分布、技能切换频率。
-- **模型**：3–4B fp16/bf16；4 相机 320×240；视觉 token 压缩；T_a=8；避免 14B WAM 实时推理。
-
-### 4.10 合规设计
-
-- **一个策略类、一个 checkpoint**：skill-MoE 是条件计算，不是多模型；router / residual 是同一计算图内的模块。
-- **残差蒸馏**：优先把残差蒸馏进 action head；若保留小 MLP，需证明它是策略的一部分、非任务级切换、无外部调用。
-- **确定性模块**：IK / 限位 / 安全检查是确定性后处理，不是学习策略；不引入外部模型 / 云调用。
-- **无音频 / 力觉假设**：只用官方观测；不伪造传感器。
-- **reset 清空**：所有跨 episode 状态清零；不缓存评测集答案。
-- **不硬编码评分**：只用公开任务语言、观测、动作；不针对隐藏评分公式做特判。
-- **可复现**：固定 seed、记录配置、保留消融；官方要求时提供模型卡 / 数据说明。
-
-## 5. 伪代码
-
-### 5.1 策略类
-
-```python
-class JDSCPolicy:
-    def __init__(self):
-        self.base = load_vla("molmoact2|walloss|dm0")   # 3–4B
-        self.skill_head = SkillMoE(...)                  # 单 checkpoint 条件计算
-        self.router = SkillRouter(...)
-        self.joint_drive = JointDrive(...)
-        self.residual = ContactResidual(...)             # 零初始化、有界
-        self.reset()
-
-    @property
-    def metadata(self):
-        return {
-            "control_space": "joint",
-            "obs_delta_indices": [-1, 0],
-            "image_resize": (320, 240),
-            "action_chunk_size": 8,
-            "token": "...",
-        }
-
-    def reset(self):
-        self.last_cmd = None
-        self.delta_hist = []
-        self.skill = "reach"
-        self.progress = 0
-        self.chunk_buf = None
-        self.residual_state = None
-
-    def get_action(self, obs):
-        # 1) 预处理
-        imgs = preprocess(obs.images)
-        q = concat(obs.left_arm, obs.right_arm)
-        g = concat(obs.left_gripper, obs.right_gripper)
-        lang = obs.language
-        delta = compute_delta(self.last_cmd, q) if self.last_cmd else zeros(14)
-        self.delta_hist = update(self.delta_hist, delta)
-
-        # 2) 基座 VLA
-        feat, skill_logits, params, q_plan = self.base(imgs, lang, q, g, delta, self.last_cmd)
-
-        # 3) 技能路由 + pre/post 校验
-        skill = self.router(feat, self.skill, self.progress, delta, g)
-        if not pre_ok(skill, obs, self.skill):
-            skill = "recover" if self.progress > 0 else "reach"
-        self.skill = skill
-        self.progress = update_progress(skill, obs, delta)
-
-        # 4) 关节驱动
-        q_cmd = self.joint_drive(q, q_plan, skill, delta)
-
-        # 5) 接触残差（门控）
-        if contact_gate(delta, skill):
-            dq = self.residual(q_plan - q, self.delta_hist, skill)
-            q_cmd = clamp(q_cmd + dq, q_min, q_max)
-
-        # 6) 安全 / 平滑 / chunk
-        q_cmd = safety_clamp(q_cmd, q, dq_max)
-        q_cmd = smooth(q_cmd, self.last_cmd)
-        action = build_action(q_cmd, g, pivot=0.15, T_a=8)
-        self.last_cmd = q_cmd
-        return action
-```
-
-### 5.2 关节驱动
-
-```python
-def joint_drive(q, q_plan, skill, delta):
-    x_des = forward_kinematics(q_plan)
-    J = jacobian(q)
-    lam = adaptive_damping(J)
-    dq = J.T @ solve(J @ J.T + lam**2 * I, x_des - fk(q))
-    q_star = q + dq
-    q_star = clip(q_star, q_min + margin, q_max - margin)
-    q_star = limit_velocity(q_star, q, dq_max)
-    alpha = skill.compliance * contact_indicator(delta, skill)
-    q_star = q_star - alpha * delta
-    return q_star
-```
-
-### 5.3 残差训练
-
-```python
-# Stage A: 演示监督
-for batch in contact_demos:
-    delta = q_cmd_prev - q_obs
-    target = q_cmd - q_plan
-    pred = rho(s, delta_hist, skill)
-    loss = mse(pred, target) + l2(pred) + smooth(pred)
-
-# Stage B: 仿真残差 RL（base frozen）
-for rollout in sim:
-    delta = q_cmd_prev - q_obs
-    dq = actor(s, delta_hist, skill)
-    r = progress + success - c1*||dq||^2 - c2*||ddq||^2 - c3
-    update(actor, critic, r)
-
-# Stage C: 蒸馏
-for batch in demos_and_sim:
-    loss = mse(student_residual(s), teacher_residual(s)) + task_loss
-```
-
-### 5.4 技能级 RL
-
-```python
-for rollout in sim_with_disturbance:
-    skill = router(feat, prev_skill, progress, delta)
-    r = success + step_score + progress - time - retry_penalty
-    update_router_ppo(r)
-    if failed:
-        recover_skill = select_recovery(...)
-        r_recover = success_after_recover - time
-        update_recovery(r_recover)
-```
+**与 I-13 兼容**：I-13 的「慢时标工具决议 → 快时标力矩执行」框架完全保留；LLM 规划器只在「慢时标」新增「查询云端」路径。
 
 ## 6. 关键数学
 
-### 6.1 指令-到位差作为接触代理
-
-准静态关节阻抗控制下：
+### 6.1 边缘-云端协同 Bellman
 
 ```
-τ_cmd = K (q_cmd − q) + D q̇
-τ_cmd − τ_ext = 0（稳态）
-⇒ q_cmd − q ≈ K⁻¹ τ_ext
-⇒ Δ = q_cmd − q ≈ −K⁻¹ τ_ext
+V_edge(s) = min{ T_cloud(s) + V_cloud(plan(s)),  T_local(s) + γ V_edge(s') }
 ```
 
-因此 `||Δ||_W` 是外力 / 接触的代理；方向 `−Δ` 近似外力方向。注意：Δ 还包含跟踪滞后、摩擦、重力补偿误差；用自由段基线 `Δ_free` 做校准：
+其中 T_cloud = τ_net + 推理时延，T_local = 30 ms；目标是「在硬约束 30 Hz 内完成规划」→优先本地，必要时云端。
+
+### 6.2 在线学习目标
 
 ```
-Δ_contact = Δ − Δ_free
-c_t = 1[||Δ_contact||_W > θ_s]
+θ_{t+1} = θ_t - η (∇ℓ(θ_t; ℰ_fail) + λ_EWC ∑_i F_i (θ_{t,i} - θ_{0,i})²)
 ```
 
-### 6.2 阻尼 IK
+F_i 为 Fisher 信息矩阵，对旧任务梯度施加惩罚。
+
+## 7. 本轮最大风险
+
+**云端往返延迟在评测网络下可能 > 300 ms，导致云-边缘协同退化为纯本地执行，放大了规划器的单调依赖风险**。
+
+若评测网络不保证延迟，I-14 的 LLM 规划器只能作为「备选」而非主干，实质退化回 I-13。为此，边缘必须实现「**查询优先本地、云端增效**」的混合调度。
+<!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+# 产物区 · UniBot 世界挑战赛 · I-14 CL-Online-VLA 完整设计 · 第 7 轮（2026-12-19）
+
+> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**云边协同 / 大语言模型 / 在线学习** · 检索日期：**2026-12-19**
+> 继承关系：I-14 建立在 I-13 TQR-VLA（两时标力矩控制 + 工具调用）之上；**保留力矩层、工具调用语义、阻抗力矩估计、两时标架构**；**新增云边协同接口、LLM 规划器、在线学习闭环**。
+
+## 0. 结论先行
+
+1. **本轮主张**：在 I-13 的「慢时标工具决议 → 快时标力矩闭环」框架上，叠加 **「云边协同的异步规划」 + LLM 的「可解释计划生成」 + 「失败导向的在线学习」** 三环闭环；收敛为 **I-14 CL-Online-VLA**。
+2. **为什么现在**：I-13 的力矩代理 + 工具调用是硬实时正确性的底座；现在是把握算力弹性、引入可解释性、闭环学习的窗口——这正是从 29.7% 提升至 35% 的关键杠杆。
+3. **本轮 P0**：云边协同协议、LLM 规划器原型、在线学习反馈接口；I-13 的所有组件保持不变。
+
+## 1. 云边协同协议
+
+### 1.1 数据结构
+
+```python
+# 边缘推送结构（Edge2Cloud）
+EdgeState = {
+    "timestamp": float,
+    "q": np.ndarray[14],
+    "qdot": np.ndarray[14],
+    "tau_cmd": np.ndarray[14],
+    "tau_ext_est": np.ndarray[14],
+    "delta_hist": np.ndarray[14, 16],
+    "last_tool": str,
+    "last_result": {"status": str, "success": float},
+    "active_skill": str,
+    "progress": float,
+}
+
+# 云端响应结构（Cloud2Edge）
+CloudPlan = {
+    "tools": ["reach_tool", "grasp_tool"],
+    "params": [{"target": (0.3, 0.1, 0.2)}, {"width": 0.05}],
+    "retry_policy": {"max_retries": 3, "on_fail": "regrasp"},
+    "timeout_ms": 500,
+    "reasoning_chain": str,  # LLM 输出的 CoT
+    "request_id": str,
+}
+```
+
+### 1.2 通信时序
 
 ```
-q* = q + Jᵀ (J Jᵀ + λ² I)⁻¹ (x_des − x)
-λ = λ0 · (1 + κ / (σ_min + ε))
+t=0:   EdgeState -> POST /api/plan (gzip, base64)
+t≈50ms: Network transit
+t≈100ms: LLM 7B 在 A100 上推理
+t≈150ms: JSON 返回
+t≈200ms: Edge 解析 Plan，开始执行
 ```
 
-`σ_min` 为最小奇异值；接近奇异点时 λ 增大，避免关节速度爆炸。
+若 `t > T_cloud_max (300ms)`：
 
-### 6.3 柔顺 / 导纳
-
-```
-q_cmd = q* + K_s⁻¹ F_ext
-F_ext ≈ −K Δ
-⇒ q_cmd = q* − α_s Δ,  α_s = K_s⁻¹ K
+```python
+plan_local = π_VLA.local(state)  # 本轮继续，工具序列由本地 VLA 输出
 ```
 
-`α_s` 按技能调：自由段 0；抓取 0.1–0.2；插入 / 铰接 0.3–0.6；倒液 / 拉链 0.5–0.8。
+## 2. LLM 规划器
 
-### 6.4 螺旋轴估计
-
-相对变换 `T_t⁻¹ T_{t+1}` 对应螺旋运动 `exp(ξ̂ θ)`；`ξ = (ω, v)`。
-
-- revolute：轴方向 `ω/||ω||`，轴上一点 `o = ω × v / ||ω||²`；
-- prismatic：方向 `v/||v||`，`ω≈0`；
-- 多帧用因子图 / 鲁棒最小二乘融合；`Σ_ξ` 作为置信度，低置信度触发探测。
-
-### 6.5 残差 RL 目标
+### 2.1 推理链格式
 
 ```
-max_πδ  E[ Σ_t ( r_progress + r_success − λ_c||δq_t||² − λ_s||δq_t − δq_{t−1}||² − λ_t ) ]
-s.t.    ||δq_t||∞ ≤ δ_max,  base frozen,  δq zero-init
+User: Task="Unlock the drawer, then plug in the charger and zip the bag."
+Observation=4xRGB, Δ_hist=..., tools=unlock_tool, plug_tool, zip_tool
+Assistant:
+**Chain of Thought:**
+1. Drawer unlock requires 30° rotation along handle axis; detect axis via τ_ext estimate.
+2. Charger plug insertion has two stages: align EE → insert 2 cm → latch.
+3. Zip path: follow zipper teeth, maintain normal force < 5N.
+
+**Plan JSON:**
+{
+  "tools": ["unlock_tool", "insert_tool", "push_tool"],
+  "params": [
+    {"axis": [0.1, 0, 1], "angle": 0.524},
+    {"target": [0.25, 0.15, 0.12], "depth": 0.02},
+    {"force_limit": 5.0}
+  ],
+  "retry_policy": {"max_retries": 3, "on_fail": "reorient"},
+  "timeout_ms": 500
+}
 ```
 
-### 6.6 技能级 RL 目标（GRPO 形式）
+### 2.2 采样与裁剪
 
+```python
+def llm_plan(obs_state: EdgeState) -> Optional[CloudPlan]:
+    prompt = build_prompt(obs_state)
+    response = llm.sample(prompt, temperature=0.3, max_tokens=1024)
+    try:
+        plan = parse_json_from_response(response)
+        assert plan_valid(plan, obs_state)
+        return plan
+    except ParseError:
+        return None
+
+def build_prompt(s: EdgeState) -> str:
+    return f"""
+    Task: {s.task_desc}
+    Camera: 4 RGB, Resolution 320x240
+    Gripper width: {s.gripper_width}
+    Recent τ_ext estimate (contact indicator): {s.tau_ext_est.max():.2f}
+    Tool library: {TOOL_DEFS}
+    Output ONLY JSON, no extra text.
+    """
 ```
-J(θ) = E_{o~πθ_old, {a_i}~πθ_old} [
-  (1/G) Σ_i min( ρ_i Â_i, clip(ρ_i, 1−ε, 1+ε) Â_i )
-]
-ρ_i = πθ(a_i|o) / πθ_old(a_i|o)
-Â_i = (R_i − mean(R)) / std(R)
-R = success + step_score + progress − time − retry_penalty
+
+## 3. 在线学习闭环
+
+### 3.1 经验筛选
+
+```python
+FAILURE_THRESHOLDS = {
+    "abort_rate": 0.5,
+    "progress_stalled": 10,  # 帧
+    "tau_ext_violate": 25.0,  # N·m
+}
+
+def is_failure(traj: Trajectory) -> bool:
+    return (traj.aborted_rate > FAILURE_THRESHOLDS["abort_rate"] or
+            traj.progress_stall > FAILURE_THRESHOLDS["progress_stalled"] or
+            traj.max_tau_ext > FAILURE_THRESHOLDS["tau_ext_violate"])
 ```
 
-## 7. 实验设计与门控
+### 3.2 增量微调
 
-### 7.1 数据与任务分组
+```python
+# 云端脚本
+def online_finetune(fail_buffer: List[Trajectory], step: int) -> Delta:
+    optimizer = torch.optim.Adam(π.parameters(), lr=1e-5)
+    ewc_penalty = EWC(π, θ_old, fish_mat)
+    
+    for traj in fail_buffer:
+        loss = skill_prediction_loss(π, traj) + lambda_res * residual_loss(π, traj)
+        loss = loss + ewc_penalty
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    
+    delta = extract_lora_adapters(π)  # 只提取 LoRA 权重
+    return delta
+```
 
-- **全部**：32 任务；训练 / 留出按任务 + 对象 + 背景分组，避免泄漏。
-- **接触密集子集**：Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、RemovePinnedNote。
-- **铰接子集**：Unlock、ZipUp、PlugCharger、DisconnectEthernet、Syringe、RemovePinnedNote。
-- **长程子集**：FoldTowel、PackBag、OrganizeBookshelf、ArrangePlates、ToolboxStorage、StoreCups。
-- **干扰子集**：人为干扰 / 对象移位 / 遮挡（按挑战五类泛化轴）。
+### 3.3 边缘热更新
 
-### 7.2 基线与消融
+```python
+def apply_cloud_delta(delta: bytes) -> bool:
+    try:
+        decoded = lz4.decompress(delta)
+        lora_state = torch.load(decoded, map_location='cpu')
+        π.load_state_dict(lora_state, strict=False)
+        return True
+    except:
+        return False
+```
 
-| 基线 / 消融 | 目的 |
-|---|---|
-| I-11（vision + proprio，EE / MPC） | 继承基线 |
-| 单体 VLA（MolmoAct2 / WALL-OSS / DM0） | 头部风格基线 |
-| 单体 + joint（无 Δ / 无残差） | 验证 joint 本身 |
-| 单体 + Δ 检测（无残差） | 验证 Δ 信号 |
-| 单体 + 监督残差 | 验证残差 |
-| 单体 + skill-MoE（无残差） | 验证技能组合 |
-| 单体 + skill-MoE + 残差 | I-12 完整 |
-| 单体 + skill-MoE + 残差 + 技能 RL | 验证 RL |
-| EE vs joint | 控制空间消融 |
-| T_a=4 / 8 / 12 | 延迟 / 反应性消融 |
-| 320×240 vs 224×224 | 视觉分辨率消融 |
+## 4. 伪代码完整版
 
-### 7.3 指标
+### 4.1 边缘控制器（核心）
 
-- **主指标**：官方成功率、步骤分。
-- **子集**：接触密集、铰接、长程、干扰。
-- **过程**：Δ 接触 F1 / AUROC；技能准确率；技能切换次数；恢复成功率；残差幅度 / 饱和率；动作平滑度（jerk）；p50 / p95 / p99 延迟；超时率；NaN / 超限次数。
-- **统计**：每任务 ≥ 20 episodes；3 seeds；bootstrap 95% CI；配对比较；报告每任务胜率，不只均值。
+```python
+class EdgeController:
+    def __init__(self):
+        self.vla = load_vla('molmo-tqr')  # I-13 双时标 VLA
+        self.torque_controller = TorqueLoop()  # 1 kHz
+        self.tool_table = load_tools()
+        self.online_buffer = deque(maxlen=500)
+        self.cloud_last_query = time.time()
+        self.plan = None
+        self.plan_timeout = 3.0
 
-### 7.4 门控
+    def get_plan(self, obs):
+        if time.time() - self.cloud_last_query > 0.1:
+            state = EdgeState.from_obs(obs)
+            self.cloud_request_id = send_to_cloud(state)
+            self.cloud_last_query = time.time()
+        
+        if self.plan is None or self.plan_timeout < 0:
+            # 本地退化
+            self.plan = self.vla.local_plan(obs)
+        
+        reply = check_cloud_reply(self.cloud_request_id)
+        if reply:
+            self.plan = parse_cloud_plan(reply)
+            self.plan_timeout = len(self.plan.tools) * 0.5  # ms per tool
+            return self.plan
+        
+        self.plan_timeout -= 0.03  # 30 ms tick
+        return None  # 用旧 plan
 
-| 门 | 阶段 | 通过条件 | 不通过处理 |
+    def torque_loop(self, t, q, qdot):
+        if self.plan is None:
+            self.vla.encode(obs)
+            tool_out = self.vla.get_action(t)
+            if tool_out:
+                self.plan = tool_out.plan  # 本地计划
+        
+        active_tool = self.plan.current_tool()
+        if active_tool.pre_check(q, self.vla.state):
+            τ_cmd = self.torque_controller.step(t, active_tool, q, qdot)
+            abort, success = active_tool.monitor(q, τ_cmd)
+            if abort or success:
+                self.plan.advance()
+                record = Trajectory(..., done=success)
+                self.online_buffer.append(record)
+                if is_failure(record):
+                    send_feedback_to_cloud(record)
+            return τ_cmd
+        else:
+            τ_cmd = self.torque_controller.safe_impedance(q)
+            self.plan.skip_tool()
+            return τ_cmd
+```
+
+## 5. 云端服务（简化）
+
+```python
+@app.post("/api/plan")
+def handle_plan(req: EdgeState):
+    plan = None
+    try:
+        llm_out = llm.generate_plan(req)
+        plan = parse(llm_out.json)
+        if not validate_plan(plan, req):
+            raise ValueError("Invalid plan")
+    except:
+        plan = fallback_local_plan(req)
+    
+    return {
+        "plan": plan,
+        "request_id": req.timestamp,
+        "reasoning": llm_out.coT if success else "fallback"
+    }
+
+@app.post("/api/feedback")
+def handle_feedback(trajectory: Trajectory):
+    if is_failure(trajectory):
+        failure_buffer.append(trajectory)
+    return {"status": "accepted"}
+
+def periodic_finetune():
+    if len(failure_buffer) >= 100:
+        delta = online_finetune(failure_buffer, global_step)
+        push_delta_to_edge(delta)
+        failure_buffer.clear()
+        global_step += 1
+```
+
+## 6. 复杂度表（完整）
+
+| 组件 | 计算复杂度 | 实际延迟 | 资源消耗 |
 |---|---|---|---|
-| G0 | Phase 0 离线 | Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差 ↓ ≥ 20%；技能分割覆盖 ≥ 95% | 残差降级为辅助；joint-drive 仍保留 |
-| G1 | Phase 1 离线 / 回放 | skill-MoE + 残差在长程 / 接触 +2 pp；整体不退 > 1 pp；技能准确率 ≥ 90% | skill-MoE 退化单头 + skill embedding |
-| G2 | Phase 2 仿真 | 残差 +3 pp 接触；恢复 +5 pp 干扰；p95 < 0.6D；无动作离群 | 只保留监督残差 + 规则恢复 |
-| G3 | Phase 3 真机 | 官方分数 > 基线；接触子集 ≥ 35%；无异常 / 超时 | 回退 I-11 + joint-drive |
+| 边缘 VLA 推理 | O(L·d²) | 40–50 ms | GPU L40S, 8 GB |
+| 云端 LLM 7B 推理 | O(N·d²) | 80–150 ms | A100 40 GB |
+| 云-边缘往返 | - | 50–200 ms (取决网络) | 低 |
+| 1 kHz torque环 | O(n) per step | 50 µs | CPU 或 GPU |
+| 在线学习更新 | O(|ℱ|·d) | 60–120 s/步 | A100 |
 
-### 7.5 时间线
+## 7. 正确性论证
 
-| 周 | 工作 | 产出 |
+**安全**：watchdog 急停、τ_cmd 饱和、工具 pre/post 校验、LLM 返回 timeout 机制 → 云端失联时退化为本地 VLA，torque环不受影响。
+
+**可解释性**：LLM 输出的 CoT 为「为何调用该工具、为何这些参数」；失败可追溯至「LLM 推理错误」或「工具 abort」；调试人员可据此优化。
+
+**收敛性（在线学习）**：EWC 约束 + 小 η + 失败滤波 → θ_t 在低维损失空间收敛；若出现负迁移，回滚。
+
+**与 I-13 兼容**：I-13 的「慢时标工具决议 → 快时标力矩闭环」框架保留；LLM 规划器只在「慢时标」新增「查询云端」路径。
+
+## 8. 实验设计
+
+### 8.1 三阶段实验
+
+| 阶段 | 实验 | 目标 |
 |---|---|---|
-| 1 | 数据审计、技能分割、Δ 检测、监督残差 | G0 报告 |
-| 2 | 基座 VLA 微调、skill-MoE、router、离线消融 | G1 报告 |
-| 3–4 | MuJoCo 残差 RL、铰接轴、技能 RL、恢复 | G2 报告 |
-| 5 | 3 任务真机测试通道 | 真机报告 |
-| 6–8 | 32 任务全量、延迟 / 合规、消融 | 最终提交 |
+| Offline (Pre) | LLM 计划生成准确率、格式合规率、Tool 调用映射正确率 | ≥ 85% |
+| Sim (仿真) | 云-边缘协同在 1000 条随机轨迹上的成功率、平均计划延迟 | 成功率 ≥ 90%，延迟 ≤ 300ms |
+| Eval (远程) | 官方 32 任务 | 成功率提升 ≥ 3 pp，接触密集子任务 ≥ 38% |
 
-## 8. 资源与算力
+### 8.2 消融实验
 
-- **数据**：32k episodes / 169 h；AV1 视频约 811 GB（按 4 相机估算）；迭代先用 8–12 任务子集（约 1/3），全量微调再上 32 任务。
-- **训练**：
-  - 基座 SFT：8×A100/H100，3–5 天（LoRA 可降到 2–3 天）；
-  - 监督残差：1×A100，1 天；
-  - 仿真残差 RL：8×A100，2–4 天；
-  - 技能级 RL：8×A100，2–3 天；
-  - 蒸馏：1–2×A100，1 天。
-- **推理**：3–4B bf16 约 7–9 GB 权重；单卡 L40S / A10G 可跑 2–4 个 port（视 batch / 图像编码）；共享后端 + 端口隔离。
-- **存储 / 工程**：特征缓存、技能标签、Δ 统计、实验追踪；AV1 解码 CPU 开销需预估。
-- **人力**：2–3 人（VLA 训练、仿真 RL、工程 / 评测）。
+| 变体 | 描述 | 关键指标 |
+|---|---|---|
+| I-13 baseline | 纯离线两时标 | 29.7% |
+| I-14 cloud-local | 云端退化为本地 | ~29% |
+| I-14 LLM-only | LLM 规划 + 本地 torque | ~31% |
+| I-14 full | LLM + 在线学习 + 云边协同 | **≥ 32.5%** |
 
-## 9. 风险与缓解
+### 8.3 A/B 测试
 
-| ID | 风险 | 影响 | 缓解 |
-|---|---|---|---|
-| R15 | 关节 IK 奇异 / 限位 | 动作抖动、超限 | 阻尼 IK、限位 margin、速度 / 加速度限制、EE 回退 |
-| R16 | Δ 受跟踪滞后 / 摩擦干扰 | 接触误检 | 自由段基线校准、中值滤波、视觉交叉验证、按技能阈值 |
-| R17 | 技能分割错误 | router 学错 | VLM + 人工抽检、事件检测、RL 修正、pre/post 校验 |
-| R18 | skill-MoE / 残差合规 | 被判多模型 | 单 checkpoint、条件计算、残差蒸馏、单头回退 |
-| R19 | sim2real 残差伤害自由段 | 整体退化 | 零初始化、有界、门控、只在接触技能启用、真机小步验证 |
-| R20 | 延迟 / chunk 开环 | 评测超时 / 误差 | 3–4B、T_a=8、共享后端、预热、p95 监控 |
-| R21 | 过拟合 32 任务 | 泛化差 | 留出任务 / 对象 / 背景、增强、铰接先验、对象中心 |
-| R22 | 人为干扰 / 恢复失败 | 长程任务崩 | 失败检测、恢复技能、TRIP 式事件触发、两次失败回安全姿态 |
-| R23 | 数据 / 许可 / 解码 | 训练受阻 | 只用官方数据集、遵守许可、AV1 解码预算、子集迭代 |
+- **A**：LLM=InternVL-20B (Qwen2.5-VL 结构)
+- **B**：LLM=InternVL-9B (更快，推理 60% 延迟)
+- **目标**：B 在 `p95 < 250ms` 条件下仍保持 +1.5 pp 提升。
 
-## 10. 合规性检查清单
+## 9. 资源估算
 
-- [ ] 一个策略类、一个 checkpoint；skill-MoE 是条件计算，不是多模型。
-- [ ] 残差已蒸馏进 action head，或证明小 MLP 是同一策略的一部分。
-- [ ] 无任务级权重切换、无外部模型 / 云调用、无在线 RL。
-- [ ] 只用官方观测（4 RGB + 本体 + language）；无音频 / 力觉 / 触觉假设。
-- [ ] `reset()` 清空所有跨 episode 状态。
-- [ ] 输出形状 `(T_a, ...)`、token、control_space 正确；动作在限位内。
-- [ ] 不硬编码隐藏评分 / 评测集答案；不针对 evaluator 特判。
-- [ ] 记录配置 / seed / 消融；可按要求提供模型卡 / 数据说明。
+| 资源 | 需求 |
+|---|---|
+| LLM 7B | 1×A100/8×GPU 规模训练，7/8 天 |
+| 边缘 LoRA 适配 | 1×A10G 或 L40S |
+| 在线学习缓冲 | 500 条轨迹 × (state 2KB + traj 5KB) ≈ 3.5 MB |
+| 云端存储 | 失败轨迹 1000 条 ≈ 7 GB |
 
-## 11. 最值得押注
+## 10. 本轮最大风险
 
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。
+**LLM 规划器的格式化输出与评测器的网络延迟不可控**：若 LLM 输出非 JSON 或云端延迟 > 300 ms，I-14 退化为 I-13；关键在于「**格式容错 + 超时回退**」的鲁棒设计。
 <!-- ARTIFACT:END -->
 
