@@ -371,8 +371,8 @@ if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("rounds.dir")
 dir = str(dir_raw) if dir_raw is not None else "rounds"
 repo_raw = rounds_data.get("repo")
-if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):\n    raise ValueError("rounds.repo")
-repo = str(repo_raw) if repo_raw is not None else ""\n\n\n\n\n
+if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
+repo = str(repo_raw) if repo_raw is not None else ""
     rounds = RoundConfig(
         enabled=enabled,
         dir=dir,
