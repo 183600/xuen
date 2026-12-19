@@ -109,7 +109,7 @@
 
 ## 7. 本轮最值得押注
 
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。**
+**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -123,7 +123,7 @@
 1. **本轮主张**：把「技能组合」从平面分解升级为**单模型技能语法 + 组合路由器 + 恢复技能**；把「关节驱动」做成**关节空间接触代理 Δ + 柔顺驱动 + 铰接轴原语**；把「强化学习训练」做成**演示监督残差 → 仿真残差 RL → 蒸馏**，外加**技能级 RL**。统一命名 **I-12 JD-SC-VLA**。
 2. **为什么现在**：榜首 29.7% / 步骤分 39.0，说明终态接触相是最大漏点；官方 API 只有 RGB + 本体，**没有音频 / 力觉**，Δ 是唯一免费的外力代理；头部方案全是单体 VLA / WAM，没有显式技能组合与恢复。
 3. **本轮 P0**：I-12.1（Δ 接触代理 + joint-drive）与 I-12.2（技能语法 + 单模型 skill-MoE）先做；I-12.3（铰接轴）与 I-12.4（残差 RL）紧随；I-12.5（技能级 RL / 恢复）与 I-12.6（延迟工程）为放大器。
-4. **最大风险**：skill-MoE / 残差的单模型合规口径未核验；sim2real 残差可能伤害自由段。缓解：单 checkpoint 条件计算、残差零初始化 + 有界 + 门控、失败即退化到单头 + 规则恢复。
+4. **最大风险**：skill-MoE / 残差的单模型合规口径未核验；sim2real 残差可能伤害自由段。缓解：单 checkpoint 条件计算、残差零初始化 + 有界 + 门控、失败即退化为单头 + 规则恢复。
 5. **一句话押注**：用 Δ 训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把 29.7% 推过 35% 的杠杆。
 
 ## 1. 本轮核实：事实底座
@@ -422,7 +422,7 @@ class JDSCPolicy:
     def metadata(self):
         return {
             "control_space": "joint",
-            "obs_delta_indices": [-1, 0],                 # 可按需
+            "obs_delta_indices": [-1, 0],
             "image_resize": (320, 240),
             "action_chunk_size": 8,
             "token": "...",
@@ -438,7 +438,7 @@ class JDSCPolicy:
 
     def get_action(self, obs):
         # 1) 预处理
-        imgs = preprocess(obs.images)                    # 4×RGB
+        imgs = preprocess(obs.images)
         q = concat(obs.left_arm, obs.right_arm)
         g = concat(obs.left_gripper, obs.right_gripper)
         lang = obs.language
@@ -477,13 +477,13 @@ class JDSCPolicy:
 def joint_drive(q, q_plan, skill, delta):
     x_des = forward_kinematics(q_plan)
     J = jacobian(q)
-    lam = adaptive_damping(J)                        # 奇异点增大
+    lam = adaptive_damping(J)
     dq = J.T @ solve(J @ J.T + lam**2 * I, x_des - fk(q))
     q_star = q + dq
     q_star = clip(q_star, q_min + margin, q_max - margin)
     q_star = limit_velocity(q_star, q, dq_max)
     alpha = skill.compliance * contact_indicator(delta, skill)
-    q_star = q_star - alpha * delta                  # Δ 柔顺
+    q_star = q_star - alpha * delta
     return q_star
 ```
 
@@ -500,7 +500,7 @@ for batch in contact_demos:
 # Stage B: 仿真残差 RL（base frozen）
 for rollout in sim:
     delta = q_cmd_prev - q_obs
-    dq = actor(s, delta_hist, skill)                 # bounded
+    dq = actor(s, delta_hist, skill)
     r = progress + success - c1*||dq||^2 - c2*||ddq||^2 - c3
     update(actor, critic, r)
 
@@ -624,7 +624,7 @@ R = success + step_score + progress − time − retry_penalty
 
 | 门 | 阶段 | 通过条件 | 不通过处理 |
 |---|---|---|---|
-| G0 | Phase 0 离线 | Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差 ↓ ≥ 20%；技能分割覆盖 ≥ 95% | 残差降级为辅助；joint-drive 保留 |
+| G0 | Phase 0 离线 | Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差 ↓ ≥ 20%；技能分割覆盖 ≥ 95% | 残差降级为辅助；joint-drive 仍保留 |
 | G1 | Phase 1 离线 / 回放 | skill-MoE + 残差在长程 / 接触 +2 pp；整体不退 > 1 pp；技能准确率 ≥ 90% | skill-MoE 退化单头 + skill embedding |
 | G2 | Phase 2 仿真 | 残差 +3 pp 接触；恢复 +5 pp 干扰；p95 < 0.6D；无动作离群 | 只保留监督残差 + 规则恢复 |
 | G3 | Phase 3 真机 | 官方分数 > 基线；接触子集 ≥ 35%；无异常 / 超时 | 回退 I-11 + joint-drive |
@@ -677,66 +677,8 @@ R = success + step_score + progress − time − retry_penalty
 - [ ] 不硬编码隐藏评分 / 评测集答案；不针对 evaluator 特判。
 - [ ] 记录配置 / seed / 消融；可按要求提供模型卡 / 数据说明。
 
-## 11. 来源（检索日期 2026-12-18）
+## 11. 最值得押注
 
-**沿用第 1–4 轮来源 [S1]–[S17]**；其中 [S2] 为官方 Feishu 手册：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（检索 2026-12-18；正文客户端渲染，未能读取）。
-
-| 编号 | 来源 | 用途 |
-|---|---|---|
-| [S18] | https://unibot.unitree.com/leaderboard.html | 排行榜 Top 8、成功率 / 步骤分 |
-| [S19] | https://unibot.unitree.com/challenges.html | 32 任务、32k episodes、169 h、五类泛化 |
-| [S20] | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 个任务数据集 |
-| [S21] | https://github.com/unitreerobotics/unibot_submission | 观测 / 动作目录、metadata、joint/ee 互斥、无音频 / 力觉 |
-| [S22] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json | 30 fps、4 相机、7+7 关节、has_audio=false |
-| [S23] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/meta/stats.json | 动作 / 状态范围、夹爪 0–4.5、pivot |
-| [S24] | https://support.unitree.com/home/en/G1_developer | G1 关节 / 限位 / 整机最大力矩 |
-| [S25] | https://arxiv.org/abs/2605.02881 | MolmoAct2 |
-| [S26] | https://huggingface.co/x-square-robot/wall-oss-0.5 ; https://github.com/X-Square-Robot/wall-x | WALL-OSS |
-| [S27] | https://arxiv.org/abs/2602.15922 ; https://dreamzero0.github.io/ | DreamZero WAM |
-| [S28] | https://www.spirit-ai.com/en/research/spirit-v1-5 | Spirit-v1.5 |
-| [S29] | https://arxiv.org/abs/2602.14974 | DM0 |
-| [S30] | https://arxiv.org/abs/2602.12099 | GigaBrain-0.5M* / RAMP |
-| [S31] | https://proceedings.iclr.cc/paper_files/paper/2026/file/cbfbcb4da14235bd69b134070898ae9d-Paper-Conference.pdf | SimpleVLA-RL（GRPO） |
-| [S32] | https://proceedings.iclr.cc/paper_files/paper/2026/file/163a875ab0c2631ed30b7435c4c9b8f1-Paper-Conference.pdf | PLD（残差 RL + 蒸馏） |
-| [S33] | https://arxiv.org/abs/2606.22860 | HiL-ResRL |
-| [S34] | https://proceedings.iclr.cc/paper_files/paper/2026/file/e5681277af35789f6c9dfcaf83047aec-Paper-Conference.pdf | RFS（残差流引导） |
-| [S35] | https://arxiv.org/abs/2612.24864 | Camera is All You Need（Δ 接触代理 + 残差） |
-| [S36] | https://www.merl.com/publications/docs/TR2026-141.pdf | ORIGAMI（单次 RGB-D 铰接） |
-| [S37] | https://arxiv.org/html/2601.01438 | Buchanan 等（在线铰接估计 / 因子图） |
-| [S38] | https://arxiv.org/abs/2602.23253 | SPARR（sim base + real residual） |
-| [S39] | https://arxiv.org/abs/2609.19962 | Hybrid residual RL（书插入） |
-| [S40] | https://openaccess.thecvf.com/content/CVPR2026/papers/Zhang_AtomicVLA_Unlocking_the_Potential_of_Atomic_Skill_Learning_in_Robots_CVPR_2026_paper.pdf | AtomicVLA（atomic skill MoE） |
-| [S41] | https://arxiv.org/abs/2611.08917 | PRISM（primitive routing） |
-| [S42] | https://arxiv.org/abs/2611.37211 | SPELL（skill LoRA 组合） |
-| [S43] | https://arxiv.org/html/2602.21531 | LiLo-VLA（linked object-centric policies） |
-| [S44] | https://ieeexplore.ieee.org/document/11399854 | DeCo（技能分解 / 链式） |
-| [S45] | https://arxiv.org/abs/2606.09630 | ReCoVLA（失败恢复残差） |
-| [S46] | https://arxiv.org/html/2609.27450v1 | Bee（干预自适应 RL） |
-| [S47] | https://arxiv.org/abs/2606.17011 | ROVE（价值不匹配恢复） |
-| [S48] | https://arxiv.org/abs/2611.27182 | TRIP（事件触发中断） |
-| [S49] | https://arxiv.org/abs/2609.03889 | FWBC-VLA（无传感器关节残差） |
-| [S50] | https://openaccess.thecvf.com/content/CVPR2026/papers/Li_ForceVLA2_Unleashing_Hybrid_Force-Position_Control_with_Force_Awareness_for_Contact-Rich_CVPR_2026_paper.pdf | ForceVLA2（力觉 VLA；仅作对照，API 不可用） |
-| [S51] | https://arxiv.org/abs/2602.12532 | CRAFT（力觉 VLA；仅作对照） |
-| [S52] | https://arxiv.org/abs/2603.12665 | TacVLA（触觉 VLA；仅作对照） |
-| [S53] | https://unibot.unitree.com/runs.html | 逐任务运行示例（Plug / Test Tubes / Syringe 等） |
-| [S54] | https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge | 32k / 169 h 数据摘要 |
-| [S55] | https://tech.ifeng.com/c/8ueO0H1KMK7 | 赛事报道 / 任务背景（媒体，非官方） |
-| [S56] | https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html | 赛事解读（媒体，非官方） |
-| [S57] | https://docs.westonrobot.com/guides/unitree/g1_dev_guide/ | G1 关节限位 / 参数 |
-| [S58] | https://robotdata.dev/hardware/unitree-g1 | G1 执行器 / 力矩汇总（第三方） |
-| [S59] | https://allenai.org/papers/molmoact2 | MolmoAct2 项目页 |
-| [S60] | https://huggingface.co/docs/lerobot/walloss | WALL-OSS LeRobot 文档 |
-
-**未核验 / 需跟进**：
-
-- 官方 Feishu 手册正文（客户端渲染，curl 不可读）[S2]；单模型 / 评分 / 控制频率 / chunk 时序以官方为准。
-- `leaderboard_data.json`、`tasks_v2/<slug>/info.json` 被 EdgeOne 拦截（HTTP 567），无法取得逐任务官方 JSON。
-- 头部队伍技术细节未公开；模型家族为推断。
-- 手臂峰值扭矩约 25 N·m 为第三方汇总；官方只给整机最大 120 N·m。
-- 逐任务 runs 为示例，不是全量分解。
-
-## 12. 本轮最值得押注
-
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。**
+**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。
 <!-- ARTIFACT:END -->
 
