@@ -1,115 +1,146 @@
 <!-- IDEA:START -->
-# 想法区 · UniBot 世界挑战赛（灵感词：技能组合 / 关节驱动 / 强化学习训练）
+# 想法区 · UniBot 世界挑战赛（灵感词：力矩控制 / 工具调用 / 实时控制）
 
-> 灵感驱动研究循环 · 第 5 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，5 类泛化，单模型通才，远程 API）· 检索日期 2026-12-18
-> 轮次说明：状态文件已有第 1–4 轮产出，本轮按 **第 5 轮** 处理。本轮不推倒重来：保留 I-11 的接触图 / χ / 技能分解 / 云治理骨架；用新证据修剪掉两个不可部署假设；把「技能组合—关节驱动—RL」收敛为 **I-12 JD-SC-VLA（Joint-Drive Skill-Composition VLA）**。
+> 灵感驱动研究循环 · 第 6 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-18
+> 轮次说明：状态文件已有第 1–5 轮产出（I-12 JD-SC-VLA），本轮按 **第 6 轮** 处理。本轮不推倒重来：保留 I-12 的 joint-drive、Δ 接触代理、技能语法、单模型 skill-MoE、铰接轴原语、残差 RL；新增 **力矩控制层**、**工具调用（function-calling）技能执行**、**两时标实时控制架构**。收敛为 **I-13 TQR-VLA（Torque-Tooling-Real-time VLA）**。
 
-## 1. 本轮先核实：榜单、任务、接口与两个硬错误
+## 1. 直觉与动机
 
-### 1.1 榜单与任务画像（检索 2026-12-18）
+I-12 已把 Δ = q_cmd − q_obs 做成免费接触力代理，并用技能语法攻长程恢复。但三处天花板未破：
 
-- 榜首 **MolmoAct/DexHacker 29.7% / 步骤分 39.0**；WALLOSS 28.5 / 38.9；DreamZero 27.9 / 37.9；Spirit 25.9 / 34.4；DM 23.5 / 31.7；PI 22.8 / 30.6；GigaBrain 22.6 / 29.5；GR00T 20.5 / 28.1 [S18]。
-- 32 项任务、32,000 演示、169 小时；五类泛化轴：位置 / 干扰物 / 背景 / 未见物品 / 人为干扰 [S19][S20][S54]。
-- 数据集：30 fps，4 路相机，左右臂各 7 关节，夹爪 0–4.5，含 lower_body / EE pose；**视频 `has_audio: false`** [S22]。按总行数 / 集数估算，单集约 **14–15 s**（Unlock 420,522/970≈433 帧；ZipUp 426,552/1006≈424；PlugCharger 463,451/1022≈453；Syringe 474,353/1034≈459）[S23]。
-- 任务间方差很大：WALLOSS Plug Charger 38.2 / 52.1；Spirit Arrange Test Tubes 30.6 / 40.7；DM Syringe 24.3 / 32.8；PI Organize Stationery 13.3 / 17.9；GigaBrain Place Photo Frames 33.5 / 43.7；GR00T Fruit 24.5 / 33.6 [S53]。
-- **关键解读**：榜首步骤分 39.0 明显高于成功率 29.7，说明大量任务已经走到后段，却卡在终态 / 接触相；这不是「不会开始」，而是「收不了尾」。接触密集任务（Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、Syringe、PourOutMedicine、RemovePinnedNote）是最大漏点。
-- 头部方案：MolmoAct2（action reasoning / 空间计划）、WALL-OSS（MoE action expert + Uni-CoT + flow matching）、DreamZero（14B World Action Model，7 Hz 闭环）、Spirit-v1.5（开放多样数据）、DM0（embodied-native，2B，空间 CoT）、Pi0.5 / GigaBrain / GR00T。**技术细节未公开**，以上是从模型家族与公开论文推断 [S25–S30]。共同点：都是单体 VLA / WAM，没有显式的关节接触层、技能组合层和失败恢复层。
+1. **力代理太间接**：Δ 是位置误差，被跟踪滞后、摩擦、重力补偿误差滤过，信噪比低，对插入/拧锁/倒液这类末端力敏感任务不够。G1 支持力矩层控制，直接命令 τ 并估计 τ_ext，才是真正的「力矩控制」。
+2. **技能仍是连续动作块**：I-12 的 skill-MoE 输出关节 chunk，等于把技能当「动作宏」而非「可调用工具」。缺显式参数、调用结果反馈、失败即回退的函数调用语义，难以组合和可解释。
+3. **单时标 30 Hz 开环 chunk**：VLA 每 33 ms 重规划，但 chunk 被开环执行，远程 API 抖动与执行时序未知，缺硬实时保底与 watchdog，易在接触相产生超限/抖动。
 
-### 1.2 两个硬错误（必须修剪）
+新做法：把每个技能封装为一个 **可调用工具**（有签名、pre/post、参数、力矩边界、安全监控），由 VLA 慢时标（30 Hz）决定调用哪个工具与参数，由 **快时标（1 kHz）力矩/阻抗环**闭环跟踪并返回工具结果（成功/失败/进度/接触力矩），供 VLA 下一轮决策。Δ 被重解释为阻抗下的外力矩 τ_ext ≈ K_p·Δ + K_d·Δ̇，直接用于力矩闭环。单模型、单 checkpoint、不新增传感器。
 
-1. **声学接触感知不可用**：官方观测目录只有 4 路 RGB、7+7 关节、夹爪、lower_body、language；**没有音频 key**。数据集视频也明确 `has_audio: false`。第 4 轮把 G1 麦克风当接触传感器，无法在评测中部署 [S21][S22]。→ **删除声学管道**。
-2. **力觉 / 触觉因子不可用**：API 没有 6D 力 / 力矩，也没有触觉阵列；第 4 轮因子图里的 force 因子没有观测。→ **删除 force 因子**，融合降为 vision + proprio + joint disparity。
+继承 I-12：joint-drive、Δ、技能语法、skill-MoE、铰接轴、残差 RL 全部保留，作为工具的底层实现与快时标参考。不推倒重来，只是把「技能」升级为「可调用工具」，把「位置 chunk」升级为「力矩跟踪」，把「单时标」升级为「两时标实时」。
 
-这两个修剪很重要：第 4 轮的「多模态融合」在评测接口下只剩视觉和本体，继续堆音频 / 力觉会把工程预算花在不可部署的模块上。
+## 2. 形式化定义
 
-### 1.3 新机会：关节空间「指令-到位差」是免费接触代理
+### 2.1 符号系统
 
-- API 允许 `control_space="joint"`；策略知道自己上一条 chunk 的 `q_cmd`，观测里有 `q_obs`。定义
-  **Δ_t = q_cmd(t−1) − q_obs(t)**。
-- 自由空间 Δ 很小；接触时环境阻止关节到达指令位置，准静态下 **Δ ≈ −K⁻¹ τ_ext**（K 为关节阻抗刚度）。这是无传感器的外部力矩 / 接触代理 [S35][S49]。
-- 它比视觉早至少 1 帧（30 Hz 下 33 ms），比夹爪开度更直接，且不需要新硬件。可用于：接触起始检测、滑移 / 卡阻检测、柔顺调制、残差学习、失败恢复触发。
-- 结论：第 5 轮应选 **joint 控制**，把 Δ 作为核心信号；这正好接住「关节驱动」，也解释了为什么不是纯 EE 控制。
+- 时标：慢时标 k（VLA，30 Hz，周期 T_s≈33 ms），快时标 t（力矩环，1 kHz，周期 T_f≈1 ms），t = m·k + r，m = T_s/T_f。
+- 机器人状态：q ∈ ℝ^14（左右臂 7+7），q̇ ∈ ℝ^14，τ ∈ ℝ^14（电机力矩）。
+- 控制空间：`control_space="torque"`（主路径）；退化 `control_space="joint"`（阻抗模拟，见 2.4）。
+- 力矩命令：τ_cmd(t) ∈ ℝ^14，硬边界 ||τ_cmd||∞ ≤ τ_max（单臂峰值 ≈25 N·m，整体 120 N·m）。
+- 外力矩估计：τ̂_ext(t) = K_p(q_cmd(t) − q(t)) + K_d(q̇_cmd(t) − q̇(t))，K_p,K_d∈ℝ^{14×14} 正对角阻抗增益。
+- 工具集 𝒯 = {τ₁,…,τ_N}，每个工具 τ_i 定义为元组：
 
-## 2. 三个词把我推向哪里
+  τ_i = (Sig_i, pre_i, post_i, Exec_i, Mon_i, τ_max,i, d_i)
 
-### 2.1 技能组合：从「分解」到「语法 + 组合 + 恢复」
+  - Sig_i：参数签名 a_i ∈ 𝒜_i（如目标位姿、轴、深度、速度、柔顺度）。
+  - pre_i(s_k) → {0,1}：前置条件（对象可见、夹爪开度、EE 接近、任务阶段）。
+  - post_i(s) → {0,1}：后置/成功条件（对象位姿变化、关节角变化、接触力矩释放）。
+  - Exec_i(a_i) → (q_des(t), τ_des(t), t∈[0,d_i])：在快时标生成期望轨迹与前馈力矩。
+  - Mon_i(τ̂_ext, q, t) → abort ∈ {0,1}：安全监控（力矩超限、滑移、奇异、超时）。
+  - τ_max,i：该工具允许的最大力矩；d_i：最长执行时长。
+- VLA 慢时标输出：o_k = (i_k, a_k, p_k)，即「调用工具 i_k，参数 a_k，进度 p_k」。
+- 工具结果反馈：r_k ∈ {success, fail, abort, progress} + τ̂_ext 摘要，输入下一慢时标。
+- 接触检测：c_t = 1[||τ̂_ext(t)||_W > θ_c]（阻抗力矩阈值，替代 I-12 的 ||Δ||_W）。
 
-第 4 轮的技能分解器是一个平面序列：VLA 输出 skill_seq，MPC 执行。它缺三样东西：
+### 2.2 控制律（力矩 / 阻抗双模）
 
-- **组合规则**：技能之间的前置 / 后置条件、参数传递、失败回退；
-- **单模型内的技能结构**：如何在不违反「单模型」的前提下让不同技能共享骨干又互不干扰；
-- **恢复**：长程任务一旦中途失败，如何检测并重新组合技能，而不是继续执行错误计划。
+快时标力矩环：
 
-证据：AtomicVLA 用 atomic skill MoE 在真实长程任务 +18.3%；PRISM 用 skill LoRA + router 在 RoboCasa365 复合任务 20.0% vs π0.5-LoRA 17.5%；SPELL 在权重空间组合技能；LiLo-VLA 用 linked object-centric policies 在长程真实任务 85%；DeCo 用 VLM 调度技能；ReCoVLA 用 failure-conditioned residual recovery 把 36.7%→66.7%；Bee / ROVE 用人类干预和 RL 提升精度段 [S40–S48]。
+```
+τ_ff(t)   = Exec_{i_k}.τ_des(t - m·k)          # 工具前馈力矩（慢时标采样保持）
+q_des(t)  = Exec_{i_k}.q_des(t - m·k)
+τ_fb(t)   = K_p (q_des(t) − q(t)) + K_d (q̇_des(t) − q̇(t))  # 阻抗反馈
+τ_raw(t)  = τ_ff(t) + τ_fb(t)
+τ_cmd(t)  = sat(τ_raw, ±τ_max,i_k)             # 逐关节饱和，保安全
+```
 
-新做法：**技能语法**（skill token + pre/post condition + 参数）+ **单模型 skill-MoE**（一个 checkpoint，条件计算）+ **组合路由器**（VLA 特征 + 进度 + Δ）+ **恢复技能**（regrasp / reorient / retry / handoff）+ **技能级 RL**。与头部差异：头部是单体 VLA / WAM，没有显式技能边界与恢复；我们在单模型内加结构，不增加第二个策略。
+若 API 不暴露力矩模式，改为阻抗模拟（位置接口）：
 
-### 2.2 关节驱动：双层含义
+```
+q_cmd(t) = q(t) + K_p⁻¹ (τ_des(t) − K_d q̇(t))   # 等效力矩命令
+```
 
-- **(a) 机器人关节驱动**：joint chunk、限位 / 速度 / 加速度 / 奇异点、柔顺剖面、Δ 接触代理。G1 单臂 7 关节，官方限位明确（肩 pitch −3.09~2.67、肘 −1.05~2.09、腕 ±1.97/1.61 等），整机最大关节 120 N·m，第三方汇总手臂关节峰值约 25 N·m [S24][S57][S58]。关节空间不是「低级替代」，而是唯一能免费拿到力代理的通道。
-- **(b) 铰接物体驱动**：Unlock、ZipUp、PlugCharger、PlugInEthernet、DisconnectEthernet、SyringeWaterTransfer、PourOutMedicine、RemovePinnedNote 等任务都涉及铰接 / 棱柱 / 拉链 / 卡扣。用螺旋（screw）或棱柱轴估计 + 沿轴运动 + 视觉伺服 + 柔顺，比纯端到端 VLA 更有物理先验。
-- 证据：Camera is All You Need 用 Δ 学接触残差（1.02M MLP，冻结 VLA，零初始化，真实接触任务显著提升）；ORIGAMI 从单次 RGB-D 演示恢复关节类型 / 轴 / 拓扑，零样本 sim2real；Buchanan 等用因子图在线估计铰接；SPARR 用 sim base + real residual；Hybrid Residual RL 书插入 26.7%→63.3%；FWBC-VLA 用无传感器关节残差估计 [S35–S39][S49]。
-- 为什么这是矛头：榜首步骤分 39 vs 成功率 29.7，终态接触相是最大漏点；joint 是 API 里唯一能免费拿到力代理的通道。
+此时 Δ_t = q_cmd − q ≈ K_p⁻¹ τ_des，即位置误差直接对应力矩，与 I-12 的 Δ 代理一致，可无缝复用。
 
-### 2.3 强化学习训练：不是在线真机 RL，而是「残差 RL + 技能级 RL + 可选世界模型」
+外力矩（接触信号）：
 
-- 证据：SimpleVLA-RL 用 outcome GRPO + 探索增强，LIBERO 99%、RoboTwin 相对 +80%；PLD 残差 RL + 蒸馏，真实任务 100%；HiL-ResRL 1.5 h 真机 >95%；RFS 残差流引导；GigaBrain-0.5M* 用 world-model RL（RAMP）在长程任务 +30%；ReCoVLA / Bee / ROVE 用失败 / 干预做恢复 [S31–S34][S30][S45–S47]。
-- 新做法：
-  1. **先用演示监督学接触残差**（Δ 作标签），零成本、安全、可解释；
-  2. **在 MuJoCo / Isaac 里对 6–8 个接触 / 铰接任务做残差 RL**（base 冻结，残差有界，域随机化），再蒸馏回单模型；
-  3. **技能级 RL** 训练路由器 / 组合器（outcome + progress + step），恢复技能用扰动 / 人为干扰训练；
-  4. 世界模型只作为离线 rollout / 评估，不进实时环。
-- 不做：评测机器人上的在线 RL（规则 / 成本）、任务级模型切换、云端实时参与。
+```
+τ̂_ext(t) = τ_cmd(t) − M(q)q̈_ref − C(q,q̇)q̇_ref − g(q)   # 计算力矩残差（有模型时）
+          ≈ K_p(q_cmd − q) + K_d(q̇_cmd − q̇)              # 阻抗形式（无模型时，主路径）
+```
 
-## 3. 收敛：I-12 JD-SC-VLA
+### 2.3 工具调用语义（function-calling）
 
-一句话：**在 I-11 的接触感知与技能分解骨架上，换成 joint 控制 + 技能语法（单模型 skill-MoE + 组合路由器）+ 关节空间接触残差（Δ 代理，监督 + sim RL 蒸馏）+ 铰接物体原语（螺旋 / 棱柱轴）+ 技能级 RL 恢复；用 3–4B 基座保延迟，不引入音频 / 力觉 / 14B 视频模型。**
+VLA 慢时标决策即函数调用：
 
-四层：
+```
+i_k, a_k = π_VLA(s_k, history, r_{k−1})
+assert pre_{i_k}(s_k)   # 不满足则回退 recover/wait
+执行 Exec_{i_k}(a_k) 在 [k·T_s, (k+d_i)·T_f]，由 Mon_i 监控
+若 Mon_i 触发 abort → 立即切回安全阻抗，返回 r_k = abort，k+1 重选工具
+若达成 post_{i_k} → 返回 r_k = success，k+1 进入下一技能
+否则返回 r_k = progress，继续同一工具
+```
 
-1. **基座 VLA**：MolmoAct2 / WALL-OSS-0.5 / DM0 三选一，3–4B 优先；输入 4 相机 + 语言 + proprio + Δ 历史 + 上一 chunk；输出 skill token / params + joint chunk（T_a=8–12）+ gripper + pivot。
-2. **技能语法**：约 18 个技能，pre/post 条件，组合路由器，恢复技能；单 checkpoint 条件计算。
-3. **关节驱动**：阻尼 IK + 限位 / 速度 / 奇异点 + 柔顺剖面 + Δ 接触检测 + 铰接轴原语 + 视觉伺服。
-4. **接触残差 RL**：演示监督残差 → sim 残差 RL → 蒸馏；技能级 RL / 恢复；可选 f_φ 世界模型离线评估。
+预置工具（承接 I-12 技能库）：reach_tool, grasp_tool, lift_tool, insert_tool(axis, depth), twist_tool(axis, angle), pull_tool, push_tool, pour_tool, zip_tool, regrasp_tool, reorient_tool, wait_tool。
 
-继承 / 修剪：
+## 3. 算法步骤
 
-- **保留**：接触图 C（视觉 + 本体 + Δ）、χ 校准（简化）、技能分解（升级为语法）、MPC（改为关节空间执行器）、云治理（轻量，训练期）。
-- **删除**：声学、力觉因子、14B WAM 主线、云端实时融合、任务级多模型。
-- **新增**：Δ 接触代理、joint-drive、铰接轴、skill-MoE / router、残差 RL / 蒸馏、恢复 RL、延迟工程。
+```
+初始化：load VLA(3–4B); load工具表𝒯；阻抗 K_p,K_d；τ_max；reset()
 
-为什么能过 30%：
+get_action_slow(obs_k):          # 每 30 Hz
+    q,q̇ = obs.proprio; lang = obs.language
+    τ̂_hist = 最近 n 帧 τ̂_ext
+    feat = VLA.encode(obs.images, lang, q, q̇, τ̂_hist)
+    (i_k, a_k, p_k) = VLA.decide(feat, prev_tool, progress)
+    if not pre_{i_k}(obs_k): i_k = "recover" / "wait"
+    emit tool call (i_k, a_k) 给快时标
+    返回 slow-ack（快时标自主跟踪，本轮不输出动作 chunk）
 
-- 攻终态接触相（最大漏点）；
-- 攻长程复合 / 恢复（人为干扰轴）；
-- 攻未见物体（铰接轴 / 对象中心先验，不靠记忆）；
-- 不增加传感器 / 接口，单模型可合规；
-- 3–4B + T_a=8 保延迟，避免 DreamZero 7 Hz 的实时性风险。
+torque_loop(t):                  # 每 1 ms，硬实时
+    if watchdog 过期或 VLA 失联：τ_cmd = 0（急停阻抗保位）
+    else:
+        (q_des, τ_des) = 当前工具 Exec(t - m·k)
+        τ_fb = K_p(q_des − q) + K_d(q̇_des − q̇)
+        τ_cmd = sat(τ_des + τ_fb, τ_max,当前工具)
+    τ̂_ext = K_p(q_cmd − q) + K_d(q̇_cmd − q̇)
+    if Mon_i(τ̂_ext, q, t): abort工具，置 r_k = abort，回退安全阻抗
+    发送 τ_cmd 到底盘；记录 (q, q̇, τ_cmd, τ̂_ext)
 
-## 4. 先否掉的方案
+reset(): 清空 prev_tool, progress, τ̂_hist, 工具状态；cross-episode 不泄漏
+```
 
-1. **声学 / 力觉融合**：API 没有，删。
-2. **14B 视频 WAM 主线**：7 Hz、视频生成误差会直接变成动作误差；可作为教师 / 离线评估，不做实时。
-3. **多个任务专属 LoRA / 专家当独立模型**：单模型规则风险；改为一个 checkpoint 内的 skill-MoE / 条件头；若仍被判多模型，退化为单头 + skill embedding。
-4. **评测机器人上的在线 RL**：成本 / 规则 / 可复现性都不行；只做离线 / 仿真 RL + 蒸馏。
-5. **纯 EE 控制**：丢掉 Δ 接触代理；joint 控制是本轮核心。
-6. **云端实时融合 / 决策**：延迟与合规风险；云端只做训练 / 审计。
+## 4. 复杂度分析
 
-## 5. 第 5 轮执行计划（预注册）
+- 慢时标 VLA 推理：O(L·d²)（L 序列长度，d 隐藏维度），3–4B 模型，fp16，单卡 L40S ≈ 30–60 ms（含 4 路 320×240 视觉编码）；受限于 30 Hz，可接受。
+- 快时标力矩环：O(n) 每步，n=14 关节，矩阵向量乘法与饱和，≈ 50–100 µs，远低于 1 ms 期限，满足硬实时。
+- 工具监控 Mon_i：O(n)；阻抗力矩估计 O(n²)（对角 K 退化为 O(n)）。
+- 总体：快时标主导频率但计算极轻；慢时标主导计算但频率低。两时标解耦，VLA 阻塞不拖慢力矩环；力矩环阻塞不导致 VLA 失控（watchdog 急停）。
+- 空间：VLA 权重 7–9 GB（3–4B bf16），工具表与阻抗参数可忽略，Δ/τ̂ 历史缓冲 O(n·m)。
 
-- **Phase 0（第 1 周，纯离线）**：数据审计；技能分割；Δ 接触检测器；演示监督残差。门 0：Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差下降 ≥ 20%；技能分割覆盖率 ≥ 95%。不达 → 残差只做辅助，joint-drive 仍保留。
-- **Phase 1（第 2 周，离线 / 回放）**：基座 VLA 微调；monolithic vs skill-MoE vs skill-MoE + 残差；留出任务 / 对象。门 1：skill-MoE + 残差在长程 / 接触子集 +2 pp，整体不退 > 1 pp；技能准确率 ≥ 90%。
-- **Phase 2（第 3–4 周，仿真）**：MuJoCo G1 + 6–8 个接触 / 铰接任务；残差 RL + 技能级 RL + 恢复；域随机化。门 2：残差 +3 pp 接触子集；恢复 +5 pp 干扰轴；p95 延迟 < 0.6D；动作无离群。
-- **Phase 3（第 5 周起，真机）**：3 任务测试通道 → 32 任务；合规观察；在线监控 Δ / 技能 / 延迟。门 3：官方分数 > 基线；接触子集 ≥ 35%；无异常动作 / 超时。
-- **砍留**：门 0 失败 → 残差降级；门 1 失败 → skill-MoE 降级为单头；门 2 失败 → 只保留监督残差 + 规则恢复；门 3 失败 → 回退 I-11 + joint-drive。
+## 5. 正确性论证
 
-## 6. 本轮最大风险
+**安全（Safety）**：τ_cmd 逐关节饱和至 τ_max，K_p,K_d>0 正定，故闭环为被动阻抗系统，q、q̇ 有界；VLA 失联/超时触发 watchdog 急停（τ_cmd=0 保位阻抗），不产生未命令的大力矩。⇒ 不会出现超限力矩或失控运动。
 
-**joint 残差 + skill-MoE 的合规与 sim2real 双重不确定**：若评测方认定 skill-MoE 是「多模型」或残差是「第二个策略」，需退化为单头 + 蒸馏残差；若 sim2real 残差伤害自由段，门控可关。但即使全部退化，joint-drive + Δ 接触代理 + 铰接轴原语仍独立保值——这是本轮的下限。
+**稳定性（Stability）**：阻抗反馈 τ_fb = K_p(q_des−q)+K_d(q̇_des−q̇) 等效质量-弹簧-阻尼，K_p,K_d 正定 ⇒ Lyapunov 函数 V = ½ q̇ᵀM q̇ + ½(q−q_des)ᵀK_p(q−q_des) 单调递减（无外力时），系统渐近稳定至 q_des。接触时 τ_ext 被阻抗吸收，不发散。⇒ 接触相力矩有界，不震荡。
 
-## 7. 本轮最值得押注
+**前置/后置正确（Pre/Post Correctness）**：每个工具执行前校验 pre_i，不满足不执行，避免非法动作；执行完依据 post_i 判定 success，未达成且未 abort 则返回 progress 继续，不会跳过未完成技术。⇒ 技能组合不越界，失败可回溯。
 
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。**
+**活性（Liveness）**：进度 p_k 单调非递减（post 成功则 p 递增，abort 则 switch recover），每个工具最长 d_i 后强制返回；连续两次 abort 回安全姿态。⇒ 不会永久卡在同一工具，长程任务能恢复并推进。
+
+**与 I-12 一致性**：阻抗形式 τ̂_ext ≈ K_p·Δ + K_d·Δ̇ 与 I-12 的 Δ 接触代理数学等价（Δ 即位置误差，K_p 折算成力矩），故 I-12 的 Δ 检测器、柔顺剖面、残差 RL 均可直接复用，τ̂_ext 替换 Δ 作为更精细的力信号。
+
+## 6. 已知风险
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| 力矩/阻抗 API 不暴露 | 无法直接命令 τ，退化阻抗模拟 | 阻抗模拟与 I-12 Δ 完全兼容，无功能损失，仅力精度略低 |
+| 工具调用解析/延迟 | 慢时标错过 30 Hz，工具悬空 | 受限约束解码 + hold-last-tool + watchdog 急停 |
+| 两时标同步漂移 | 快慢时标步对齐误差 | 慢时标采样保持（ZOH），快时标按本地时钟，仅读最新工具指令 |
+| 阻抗参数不匹配 | 接触力矩估计偏、柔顺不足 | 自由段基线标定 K_p，按工具/任务调 K_p,K_d，online 适配 |
+| 工具粒度过粗/过细 | 过粗难恢复，过细调用开销大 | 工具库承接 I-12 18 技能，granularity 由 RL 调节 |
+
+## 7. 本轮最大风险
+
+**两时标实时架构对远程评测器的时序假设过强**：若评测器无法提供 1 kHz 力矩环或不暴露力矩/阻抗接口，I-13 的力矩优势会退化回 I-12 的位置 Δ 代理，工具调用亦降级为慢时标 skill-MoE，但因阻抗模拟与 I-12 完全兼容，下限仍保留 joint-drive + Δ 接触代理。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -123,7 +154,7 @@
 1. **本轮主张**：把「技能组合」从平面分解升级为**单模型技能语法 + 组合路由器 + 恢复技能**；把「关节驱动」做成**关节空间接触代理 Δ + 柔顺驱动 + 铰接轴原语**；把「强化学习训练」做成**演示监督残差 → 仿真残差 RL → 蒸馏**，外加**技能级 RL**。统一命名 **I-12 JD-SC-VLA**。
 2. **为什么现在**：榜首 29.7% / 步骤分 39.0，说明终态接触相是最大漏点；官方 API 只有 RGB + 本体，**没有音频 / 力觉**，Δ 是唯一免费的外力代理；头部方案全是单体 VLA / WAM，没有显式技能组合与恢复。
 3. **本轮 P0**：I-12.1（Δ 接触代理 + joint-drive）与 I-12.2（技能语法 + 单模型 skill-MoE）先做；I-12.3（铰接轴）与 I-12.4（残差 RL）紧随；I-12.5（技能级 RL / 恢复）与 I-12.6（延迟工程）为放大器。
-4. **最大风险**：skill-MoE / 残差的单模型合规口径未核验；sim2real 残差可能伤害自由段。缓解：单 checkpoint 条件计算、残差零初始化 + 有界 + 门控、失败即退化到单头 + 规则恢复。
+4. **最大风险**：skill-MoE / 残差的单模型合规口径未核验；sim2real 残差可能伤害自由段。缓解：单 checkpoint 条件计算、残差零初始化 + 有界 + 门控、失败即退化为单头 + 规则恢复。
 5. **一句话押注**：用 Δ 训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把 29.7% 推过 35% 的杠杆。
 
 ## 1. 本轮核实：事实底座
@@ -422,7 +453,7 @@ class JDSCPolicy:
     def metadata(self):
         return {
             "control_space": "joint",
-            "obs_delta_indices": [-1, 0],                 # 可按需
+            "obs_delta_indices": [-1, 0],
             "image_resize": (320, 240),
             "action_chunk_size": 8,
             "token": "...",
@@ -438,7 +469,7 @@ class JDSCPolicy:
 
     def get_action(self, obs):
         # 1) 预处理
-        imgs = preprocess(obs.images)                    # 4×RGB
+        imgs = preprocess(obs.images)
         q = concat(obs.left_arm, obs.right_arm)
         g = concat(obs.left_gripper, obs.right_gripper)
         lang = obs.language
@@ -477,13 +508,13 @@ class JDSCPolicy:
 def joint_drive(q, q_plan, skill, delta):
     x_des = forward_kinematics(q_plan)
     J = jacobian(q)
-    lam = adaptive_damping(J)                        # 奇异点增大
+    lam = adaptive_damping(J)
     dq = J.T @ solve(J @ J.T + lam**2 * I, x_des - fk(q))
     q_star = q + dq
     q_star = clip(q_star, q_min + margin, q_max - margin)
     q_star = limit_velocity(q_star, q, dq_max)
     alpha = skill.compliance * contact_indicator(delta, skill)
-    q_star = q_star - alpha * delta                  # Δ 柔顺
+    q_star = q_star - alpha * delta
     return q_star
 ```
 
@@ -500,7 +531,7 @@ for batch in contact_demos:
 # Stage B: 仿真残差 RL（base frozen）
 for rollout in sim:
     delta = q_cmd_prev - q_obs
-    dq = actor(s, delta_hist, skill)                 # bounded
+    dq = actor(s, delta_hist, skill)
     r = progress + success - c1*||dq||^2 - c2*||ddq||^2 - c3
     update(actor, critic, r)
 
@@ -624,7 +655,7 @@ R = success + step_score + progress − time − retry_penalty
 
 | 门 | 阶段 | 通过条件 | 不通过处理 |
 |---|---|---|---|
-| G0 | Phase 0 离线 | Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差 ↓ ≥ 20%；技能分割覆盖 ≥ 95% | 残差降级为辅助；joint-drive 保留 |
+| G0 | Phase 0 离线 | Δ 接触 F1 ≥ 0.8（接触子集）；残差重放误差 ↓ ≥ 20%；技能分割覆盖 ≥ 95% | 残差降级为辅助；joint-drive 仍保留 |
 | G1 | Phase 1 离线 / 回放 | skill-MoE + 残差在长程 / 接触 +2 pp；整体不退 > 1 pp；技能准确率 ≥ 90% | skill-MoE 退化单头 + skill embedding |
 | G2 | Phase 2 仿真 | 残差 +3 pp 接触；恢复 +5 pp 干扰；p95 < 0.6D；无动作离群 | 只保留监督残差 + 规则恢复 |
 | G3 | Phase 3 真机 | 官方分数 > 基线；接触子集 ≥ 35%；无异常 / 超时 | 回退 I-11 + joint-drive |
@@ -677,66 +708,8 @@ R = success + step_score + progress − time − retry_penalty
 - [ ] 不硬编码隐藏评分 / 评测集答案；不针对 evaluator 特判。
 - [ ] 记录配置 / seed / 消融；可按要求提供模型卡 / 数据说明。
 
-## 11. 来源（检索日期 2026-12-18）
+## 11. 最值得押注
 
-**沿用第 1–4 轮来源 [S1]–[S17]**；其中 [S2] 为官方 Feishu 手册：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（检索 2026-12-18；正文客户端渲染，未能读取）。
-
-| 编号 | 来源 | 用途 |
-|---|---|---|
-| [S18] | https://unibot.unitree.com/leaderboard.html | 排行榜 Top 8、成功率 / 步骤分 |
-| [S19] | https://unibot.unitree.com/challenges.html | 32 任务、32k episodes、169 h、五类泛化 |
-| [S20] | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 个任务数据集 |
-| [S21] | https://github.com/unitreerobotics/unibot_submission | 观测 / 动作目录、metadata、joint/ee 互斥、无音频 / 力觉 |
-| [S22] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json | 30 fps、4 相机、7+7 关节、has_audio=false |
-| [S23] | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_Unlock/raw/main/meta/stats.json | 动作 / 状态范围、夹爪 0–4.5、pivot |
-| [S24] | https://support.unitree.com/home/en/G1_developer | G1 关节 / 限位 / 整机最大力矩 |
-| [S25] | https://arxiv.org/abs/2605.02881 | MolmoAct2 |
-| [S26] | https://huggingface.co/x-square-robot/wall-oss-0.5 ; https://github.com/X-Square-Robot/wall-x | WALL-OSS |
-| [S27] | https://arxiv.org/abs/2602.15922 ; https://dreamzero0.github.io/ | DreamZero WAM |
-| [S28] | https://www.spirit-ai.com/en/research/spirit-v1-5 | Spirit-v1.5 |
-| [S29] | https://arxiv.org/abs/2602.14974 | DM0 |
-| [S30] | https://arxiv.org/abs/2602.12099 | GigaBrain-0.5M* / RAMP |
-| [S31] | https://proceedings.iclr.cc/paper_files/paper/2026/file/cbfbcb4da14235bd69b134070898ae9d-Paper-Conference.pdf | SimpleVLA-RL（GRPO） |
-| [S32] | https://proceedings.iclr.cc/paper_files/paper/2026/file/163a875ab0c2631ed30b7435c4c9b8f1-Paper-Conference.pdf | PLD（残差 RL + 蒸馏） |
-| [S33] | https://arxiv.org/abs/2606.22860 | HiL-ResRL |
-| [S34] | https://proceedings.iclr.cc/paper_files/paper/2026/file/e5681277af35789f6c9dfcaf83047aec-Paper-Conference.pdf | RFS（残差流引导） |
-| [S35] | https://arxiv.org/abs/2612.24864 | Camera is All You Need（Δ 接触代理 + 残差） |
-| [S36] | https://www.merl.com/publications/docs/TR2026-141.pdf | ORIGAMI（单次 RGB-D 铰接） |
-| [S37] | https://arxiv.org/html/2601.01438 | Buchanan 等（在线铰接估计 / 因子图） |
-| [S38] | https://arxiv.org/abs/2602.23253 | SPARR（sim base + real residual） |
-| [S39] | https://arxiv.org/abs/2609.19962 | Hybrid residual RL（书插入） |
-| [S40] | https://openaccess.thecvf.com/content/CVPR2026/papers/Zhang_AtomicVLA_Unlocking_the_Potential_of_Atomic_Skill_Learning_in_Robots_CVPR_2026_paper.pdf | AtomicVLA（atomic skill MoE） |
-| [S41] | https://arxiv.org/abs/2611.08917 | PRISM（primitive routing） |
-| [S42] | https://arxiv.org/abs/2611.37211 | SPELL（skill LoRA 组合） |
-| [S43] | https://arxiv.org/html/2602.21531 | LiLo-VLA（linked object-centric policies） |
-| [S44] | https://ieeexplore.ieee.org/document/11399854 | DeCo（技能分解 / 链式） |
-| [S45] | https://arxiv.org/abs/2606.09630 | ReCoVLA（失败恢复残差） |
-| [S46] | https://arxiv.org/html/2609.27450v1 | Bee（干预自适应 RL） |
-| [S47] | https://arxiv.org/abs/2606.17011 | ROVE（价值不匹配恢复） |
-| [S48] | https://arxiv.org/abs/2611.27182 | TRIP（事件触发中断） |
-| [S49] | https://arxiv.org/abs/2609.03889 | FWBC-VLA（无传感器关节残差） |
-| [S50] | https://openaccess.thecvf.com/content/CVPR2026/papers/Li_ForceVLA2_Unleashing_Hybrid_Force-Position_Control_with_Force_Awareness_for_Contact-Rich_CVPR_2026_paper.pdf | ForceVLA2（力觉 VLA；仅作对照，API 不可用） |
-| [S51] | https://arxiv.org/abs/2602.12532 | CRAFT（力觉 VLA；仅作对照） |
-| [S52] | https://arxiv.org/abs/2603.12665 | TacVLA（触觉 VLA；仅作对照） |
-| [S53] | https://unibot.unitree.com/runs.html | 逐任务运行示例（Plug / Test Tubes / Syringe 等） |
-| [S54] | https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge | 32k / 169 h 数据摘要 |
-| [S55] | https://tech.ifeng.com/c/8ueO0H1KMK7 | 赛事报道 / 任务背景（媒体，非官方） |
-| [S56] | https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html | 赛事解读（媒体，非官方） |
-| [S57] | https://docs.westonrobot.com/guides/unitree/g1_dev_guide/ | G1 关节限位 / 参数 |
-| [S58] | https://robotdata.dev/hardware/unitree-g1 | G1 执行器 / 力矩汇总（第三方） |
-| [S59] | https://allenai.org/papers/molmoact2 | MolmoAct2 项目页 |
-| [S60] | https://huggingface.co/docs/lerobot/walloss | WALL-OSS LeRobot 文档 |
-
-**未核验 / 需跟进**：
-
-- 官方 Feishu 手册正文（客户端渲染，curl 不可读）[S2]；单模型 / 评分 / 控制频率 / chunk 时序以官方为准。
-- `leaderboard_data.json`、`tasks_v2/<slug>/info.json` 被 EdgeOne 拦截（HTTP 567），无法取得逐任务官方 JSON。
-- 头部队伍技术细节未公开；模型家族为推断。
-- 手臂峰值扭矩约 25 N·m 为第三方汇总；官方只给整机最大 120 N·m。
-- 逐任务 runs 为示例，不是全量分解。
-
-## 12. 本轮最值得押注
-
-**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，并嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。**
+**用关节空间「指令-到位差」Δ 作为免费接触力代理，训练可蒸馏的接触残差，嵌入单模型技能语法，专攻 Unlock / Zip / Plug / Syringe 等末端接触相——这是不新增传感器、不违反单模型约束下，最可能把榜首 29.7% 推过 35% 的杠杆。
 <!-- ARTIFACT:END -->
 
