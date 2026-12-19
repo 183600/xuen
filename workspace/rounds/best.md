@@ -1,741 +1,496 @@
 <!-- IDEA:START -->
-# 7. 灵感延伸：商业模型、状态机与经验刮取
+# 第 1 轮 · 灵感驱动研究循环（2026-12-19）
 
-## 7.1 商业模型激励：基于“利润-优先级”的任务调度
+> 随机灵感词：**评测基准** · **差异化定位** · **可靠性**
+> 检索日期：**2026-12-19**（以下外部信息均为当日检索）
+> 工作方式：先核对赛事/接口/榜单事实 → 解读公开头部叙事与瓶颈 → 修剪上一轮 I-20 清单 → 再新增与官方契约一致、可验证的创新点。
 
-**直觉与动机**：
-在经济学中，企业通过“收益-成本”比率（利润率）来决定资源分配。同理，人形机器人在面对多项桌面任务时，应当通过“任务价值-执行成本”比率来优先排序。而人类语音的情感韵律（本轮新增的ψ）则充当了“客户满意度信号”，即高语速、高音高往往对应任务紧迫度高，值得优先处理。
+## 1. 先做事实核查：赛事、榜单、接口
 
-**形式化定义**：
+### 1.1 赛事与任务规模
+- 目标赛事为 Unitree **UniBot World Challenge / UniBot-V1 Challenge**：基于 **Unitree G1 + Dex1 双夹爪**，32 项真实桌面操作任务（抓取、放置、双手协调），单模型通才赛道，远程 API 接入官方真机评测集群。
+- 官方 Challenges 页面显示 32 任务、32,000 演示样本、169 小时；HuggingFace 集合含 32 个任务仓库（LeRobot v3，4 相机，30fps，640×480，AV1）；第三方索引给出约 33,276 episodes、总大小约 811GB、Apache-2.0。
+- 来源：[challenges.html](https://unibot.unitree.com/challenges.html)、[HF UniBot-V1 Challenge Dataset](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)、[Kinetic Blocks 索引](https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge)（检索 2026-12-19）。
 
-设任务 t ∈ 𝒯 有：
-- **价值函数** V(t | ψ) = ψᵀ W_v · φ_task(t) ∈ ℝ⁺：基于韵律嵌入 ψ 的任务价值，φ_task 是任务 one-hot embedding，W_v ∈ ℝ^{p×|𝒯|} 可学习权重。
-- **成本函数** C(t) = C_time(t) + λ_e · C_energy(t) : 时间成本 + 能量成本惩罚。
-- **利润率（利润边际）**： ρ(t | ψ) = V(t | ψ) / (C(t) + ε) ，ε 防止除零。
+### 1.2 评测协议与榜单状态
+- 公开头部叙事（TabTabTab 博客，2026-12-18）称：32 任务每项 10 次运行、每次 180 秒，覆盖五类泛化（位置变化、干扰物、桌面背景、未见物品、人为干扰）；先按平均成功率、再按步骤/进度分排序。
+- **重要核查**：截至 2026-12-19，官方 [leaderboard.html](https://unibot.unitree.com/leaderboard.html) 与 [runs.html](https://unibot.unitree.com/runs.html) 仍显示“即将发布 / Coming Soon”，无法从官网独立核验“榜首成功率不到 30%”。
+- 公开可查的头部参考是 TabTabTab 自述：在 2026-10-23 官方评测中平均成功率 **31.6%**、平均任务进度分 **52.1**，19/32 任务至少成功一次。它与题设“<30%”属同一量级，但不是官方榜单名次，本文只把它作为“头部公开叙事”代理。
+- 来源：[TabTabTab 博客](https://tabtabtab.ai/blog/unibot-challenge)（发布 2026-12-18，检索 2026-12-19）；官方榜单与 Runs 页面（检索 2026-12-19）。
 
-**优先级调度器**：
-Π(t | ψ) = softmax_k (ρ_k | ψ) · 𝟙[task_k 可达]
-机器人每控制周期（1kHz）选取 Π 最大的任务进行规划。
+### 1.3 官方策略接口：比模型更硬的约束
+来自 [unibot_submission README.zh.md](https://github.com/unitreerobotics/unibot_submission/blob/main/README.zh.md)（检索 2026-12-19）：
+- **观测**只有：4 路 RGB（`cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`，480×640×3）；左右臂各 7 维关节；左右 EE 位姿各 6 维；左右夹爪开度各 1 维；`lower_body` 15 维；`observation.language` 为单个固定字符串。
+- **没有** audio、IMU、depth 输入；**没有** torque 控制接口。
+- **动作**：`control_space` 在 `"joint"` 与 `"ee"` 之间**二选一（整份提交固定，不能按任务切换）**；joint 模式返回左右臂 7 维关节目标，ee 模式返回左右 EE 6 维位姿目标；共用左右夹爪与 `pivot`(7)；`action_chunk_size` 可配；每次返回必须带 `meta.token`。
+- **服务契约**：必须暴露 N 个连续端口（从 8765 起），评测器按端口分别连接不同机器人；多个端口可能同时调用；每个端口对应独立 episode，`reset()` 与历史状态必须隔离；可每端口独立进程，也可共享推理后端但需自行处理并发与状态隔离。
+- **可信度条款（README §6）**：评测会记录每步响应时延及其波动、返回动作的统计规律性；异常时延或异常动作可能影响成绩可信度展示。
+- 规则飞书文档链接当前未能直接抓取正文，步骤分的精确定义以官方后续可访问版本为准（链接：[Rules](https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh)，检索 2026-12-19 未打开）。
 
-**融入 GMP-VLA**：
-- VLA 输入增广：在 τ_vla 推理前，先计算当前所有待办任务的 ρ(t | ψ)，仅对 top-1 或 top-k 任务进行 VLA 解码，其余进入“低优先级等待”模式。
-- MPC 目标权重 Q 调制：ρ 高 ⇒ Q 施加更强的位置/姿态约束（追求成功率）；ρ 低 ⇒ Q 施加更软的约束，允许探索性动作。
+### 1.4 数据、开源基线与头部实践线索
+- 开源生态：UnifoLM-VLA-0（Qwen2.5-VL-7B 架构，动作 chunk + 前向/逆向动力学约束，[GitHub](https://github.com/unitreerobotics/unifolm-vla)）；UnifoLM-WMA-0（世界模型+动作头，两种模式：仿真引擎/策略增强，[GitHub](https://github.com/unitreerobotics/unifolm-world-model-action)）；UnifoLM-WLA-1.0（6B、约 2500h、64 任务，[GitHub](https://github.com/unitreerobotics/unifolm-wla)）（检索 2026-12-19）。
+- TabTabTab 公开的实践与失败经验（同上博客，检索 2026-12-19）：
+  1. **子任务提示远胜整任务提示**：32 任务训练下，ColorArrangement 仿真中整任务提示 0/100 完成、进度 0.19；子任务提示 31/100 完成、进度 0.76。10 任务时差距很小（0.76 vs 0.60）。
+  2. **数据多样性与采样**：换色、移动起始位置显著帮助；按数据量平方根采样把任务间“轮次跨度”从 6.6× 降到 2.6×；验证损失不能可靠选 checkpoint，必须闭环评测。
+  3. **Orchestrator 的切换可靠性是大瓶颈**：Qwen3.5-9B + LoRA 每 16 个控制 tick（约 0.5s）选下一步，下一步选择准确率 93.7%；但早期版本在子任务完成后仅 17% 会及时切换，机器人会保持完成姿态超过一分钟；最终版做到 90%。
+  4. **时延是硬约束**：agentic LLM 方案思考时间太长，无法在 180 秒内完成；服务 8 台机器人用了 24 张 H20（每 lane 2 张 policy + 1 张 orchestrator），单次 policy 调用约 1 秒。
+  5. **评测噪声不小**：其功效分析称 20 episodes/policy 时最小可信差异约 25.8 分，400 episodes 时约 5.8 分（口径需自行核对，但方向明确：小样本对比不能只看裸分差）。
+  6. **动作空间与归一化**：Pi0.5 在 25 步预测中执行 10–16 步最佳，UniFoLM-VLA 执行全部 25 步；UniFoLM 在 EE 空间更强、Pi0.5 在 joint 空间略优；动作归一化错误会“静默失败”；仿真回放混合训练在仿真提升到约 80%，但未迁移到真机。
 
-**边际效应**：引入商业模型后，32 任务成功率预期提升 +1.2 pp（从 44.0% → 45.2%），尤其在任务冲突场景下表现显著。
+## 2. 头部方案做法与瓶颈：可乘之机在哪里
 
-## 7.2 正式状态机定义：GMP-VLA 闭环控制器 FSM
+- **不是“模型不够大”**：头部公开叙事已用 7B 级 VLA + 9B 级 orchestrator，成功率仍约三成；说明瓶颈更多在**任务分解与切换、收尾阶段可靠性、评测噪声下的选型、动作契约与时延**。
+- **子任务是共识，但标签是门槛**：公开元数据主要是任务级 language 指令，未见官方子任务标注；谁能低成本、可复现地从 33k episodes 中自动切出共享子任务，谁就能把单模型训练成“共享技能库”，同时避免 32 任务整句提示稀释。
+- **orchestrator 只有“选下一步”还不够**：真正决定 180 秒内能否完成的是“当前步骤是否做完/是否卡住/是否该重试”。这需要一个独立的、轻量的、时间连续的进度/停滞验证器，而不是更大的 VLM。
+- **评测在决策链中的权重还不够**：32×10 的官方评测本身有抽样噪声，验证损失又选不准 checkpoint；如果本地没有与官方 API 同契约、带统计功效分析的评测台，团队会在错误方向上烧算力。
+- **可靠性与可信度是双重得分项**：官方会记录时延波动与动作规律性；时延抖动、NaN/越界、无意义重复动作既伤害任务，也可能伤害可信度展示。多端口并发与状态隔离则是赛前必须过的工程关。
+- **动作空间与归一化是隐变量**：提交级只能选 joint 或 ee 之一，且不同 backbone 先验不同；这类“静默失败”必须用单元测试与闭环对照消除。
 
-**直觉与动机**：
-现有的 MPC-VLA 循环是隐式的，缺乏明确的状态转移逻辑。构建一个显式的有限状态机（FSM），能够清晰地描述规划-执行-监控-恢复的完整闭环， particularly 当出现异常（如形态转换失败、几何误差突增、韵律识别低置信度）时，FSM 能够结构化地进行模式切换，避免系统发散。
+## 3. 把三个灵感词转成研究假设
 
-**形式化定义**：
+### 3.1 评测基准（Evaluation Benchmark）
+- 假设 H1：以官方契约（obs/action/token/端口/时延）为唯一规范的本地镜像评测台，加上配对种子、五类泛化分层、进度/成功双指标与统计功效门控，可以比“看验证损失”更快筛掉假提升。
+- 关键推论：官方排序先看成功率，进度分只是次级；因此应把“高进度低成功”的近失失败优先转化为成功，而不是均匀追求所有任务的平均进度。
+- 关键风险：官方完整 32 任务闭环环境未开源、规则步骤分细则尚未读取；本地镜像只能做契约验证、离线回放与自建真机/仿真代理。
 
-定义 GMP-VLA FSM = (S, S₀, Σ, Δ, F)：
+### 3.2 差异化定位（Differentiated Positioning）
+- 假设 H2：不与大厂拼更大 backbone；定位为“**自动子任务共享技能的单模型 VLA + 可靠性外壳**”：
+  - 自动子任务切分：从夹爪开合、EE 速度谷值、视觉变化自动产出阶段标签，统一到 8 个左右共享原语；
+  - 单模型在任务语言 + 子任务提示下训练，避免 32 任务整句稀释；
+  - 独立于 VLA 的轻量验证器与动作安全壳，专门接管切步、重试、防冻结；
+  - 以“每 GPU 小时的边际平均成功率”做数据/算力分配，而非均匀采样。
+- 与头部公开叙事的关系：同意“子任务提示 + 高层调度”的方向，但把竞争点前移到**无监督/低成本子任务标注、切换判定可靠性、近失转化与可信度契约**。
 
-- **状态集 S** = {S_INIT, S_PERCEIVE, S_FUSE, S_PLAN, S_EXECUTE, S_MONITOR, S_MORPH, S_COMPLETE, S_RECOVER}：
-  - S_INIT：系统启动，加载 GMP-Map 先验、VLA 权重。
-  - S_PERCEIVE：获取新帧：RGB-D（30Hz）、IMU（500Hz）、语音流（16kHz，200ms窗），进行时间同步与预处理。
-  - S_FUSE：三元变分融合（ELBO 更新 q_ξ, q_μ, q_a），输出融合的几何/形态/意图分布。
-  - S_PLAN：形态联合优化（MPC） + VLA 调解，输出 τ_fused。
-  - S_EXECUTE：发送 torque 到驱动，进入实时执行模式。
-  - S_MONITOR：采集执行反馈（关节力矩、惯性传感器、视觉反馈），检测是否收敛或是否发生碰撞/脱轨。
-  - S_MORPH：若 best_morph ≠ current_morph，触发形态转换子流程；转换完成后回 S_EXECUTE。
-  - S_COMPLETE：任务成功（目标物体位姿误差 < ε_task），输出结果，进入 S_IDLE 或下一任务。
-  - S_RECOVER：任务失败/逾时/检测到脱轨，触发恢复策略（重规划、形态重置、韵律重新编码）。
+### 3.3 可靠性（Reliability）
+- 假设 H3：在官方 32×10 评测中，降低方差与防止单次崩溃比追求偶尔惊艳更划算。
+- 三层可靠性：
+  1. **接口可信度**：固定 chunk 节奏、时延平滑、动作合法性/无离群、多端口状态隔离；
+  2. **执行可靠性**：进度/停滞验证器 + 动作限幅/平滑 + 有界重试与回退；
+  3. **统计可靠性**：多次闭环的均值 + 方差 + 配对置信区间；在若干固定保留场景上评估，避免边测边拟合。
 
-- **输入字母表 Σ** = {o_t (RGB-D), z_t (IMU), s_t (audio), τ_cmd (torque反馈), ε_monitor (监控指标)}。
+## 4. 对上一轮 I-20 清单的修剪（保留/降级/删除）
 
-- **转移函数** Δ: S × Σ → S：
-  - Δ(S_PERCEIVE, ·) → S_FUSE（永续，每周期）
-  - Δ(S_FUSE, ·) → S_PLAN（永续，每周期）
-  - Δ(S_PLAN, ·) → S_EXECUTE（当 τ_fused 计算完成时）
-  - Δ(S_EXECUTE, 反馈良好) → S_MONITOR
-  - Δ(S_EXECUTE, 检测到碰撞/脱轨) → S_RECOVER
-  - Δ(S_MONITOR, 任务完成) → S_COMPLETE
-  - Δ(S_MONITOR, 超时 Δt > 50ms) → S_PLAN（重规划）
-  - Δ(S_RECOVER, 恢复成功) → S_PLAN 或 S_MORPH
-  - Δ(S_RECOVER, 连续失败 3 轮) → S_INIT（重启 GMP-Map）
+| 上轮模块 | 原始设想 | 与官方接口/赛制核对 | 本轮决定 |
+|---|---|---|---|
+| 韵律/情感语音编码与意图先验 | 从语音流提取 ψ | API 无 audio，只有固定 language 文本 | **删除** |
+| IMU 意图预测 | 500Hz IMU 意图分布 | API 无 IMU，只有 lower_body 15 维 | **删除**，改用本体状态特征 |
+| 深度语义几何基元 | 深度相机稠密 3D 重建 | API 只有 4 路 RGB；头戴双目可算视差但无量纲标定/无 depth | **降级为远期可选**，本轮不列 P0 |
+| 形态重构/形态感知 MPC | 可重构机构 + 1kHz 力矩 MPC | G1 构型固定；动作是关节/EE 目标位置，无 torque 接口 | **删除**形态重构，保留目标空间限幅/一致性检查 |
+| 商业模型利润调度 | 多待办任务按利润率排序 | 每 episode 只有一条固定任务指令，无任务队列 | **删除**，替换为任务间数据/算力/恢复预算分配 |
+| 经验刮取/在线精炼 | 评测中在线更新参数 | API 不返回 reward/成功信号，episode 间 reset | **改为离线评估驱动的失败挖掘与数据再平衡** |
+| 显式 FSM 闭环控制 | 9 状态控制器 | 思路有效，但不能是 torque 级；应为 chunk/子任务级 | **保留并升级**为可靠性外壳中的轻量状态机 |
+| VLA/MPC 融合 | 固定权重 α 融合 torque | 没有 torque 控制，接口是 action chunk 目标 | **删除** torque 融合，保留“VLA 输出 + 目标空间校验/平滑” |
 
-- **输出函数** F: S → τ（扭矩命令）× {任务分配信号}。
+结论：上一轮把概念堆得过大且多处与真实观测/动作接口不匹配；本轮收敛为 7 个可与官方 API 对齐、能独立验证的创新点（详表见产物区）。
 
-**FSM 在控制器中的位置**：
-在 `plan_trajectory` 中，实际流程不再是单纯的串联，而变为：
-`current_state = S_INIT → 循环: perceive → fuse → plan → execute → monitor → (complete|recover|reschedule)`
+## 5. 本轮候选方向与优先级（摘要）
 
-**风险对策**：FSM 增加了状态可见性，便于调试和硬件安全看门狗设计。
+- **P0 / 最值得押注**：以官方契约镜像评测台为裁判，在“自动子任务共享技能 VLA”之上加装“进度/停滞验证器 + 动作安全壳”的可靠性优先分层策略。
+- **P1**：评测驱动的边际分数数据/算力分配；近失任务转化器；多端口低抖动推理服务。
+- **P2/观察**：世界模型作为测试时候选动作重排器（WMA-0 路线，先做离线 oracle 评估，不急着上真机）。
+- **先决条件**：下一轮务必重新抓取规则文档与官方榜单，确认步骤分定义、每任务运行次数与泛化条件分布；在规则未确认前所有分数目标都只作研究假设。
 
-## 7.3 经验刮取与在线精炼
+## 6. 下轮待验证问题
 
-**直觉与动机**：
-单轮推理无法涵盖所有边缘情况，“刮取”灵感指的是从每一次试验中提取有效信息，像刮取木材屑露出下层光滑表面一样，持续更新 GMP-Map 的几何基元、形态偏好分布以及韵律-意图映射。这不仅提升单轮性能，还实现跨任务的泛化。
+1. 规则文档中“步骤分”的严格定义是什么？每任务 10 次是否严格按五类泛化各 2 次？
+2. 公开 32 个 HF 数据集是否已有 episode 级 task/subtask 标注？语言指令的粒度多粗？
+3. 以 Pi0.5/UnifoLM-VLA 为基座，自动子任务切分标签在 100 段人工抽检上的阶段一致率能否达到 85%？
+4. 本地契约评测台的配对种子 MDE（最小可检测差异）是多少？需要多少 episodes 才能分辨 +3pp？
+5. 轻量进度/停滞验证器能否在离线 rollout 上达到 AUC ≥ 0.85，且每次调用额外时延 ≤ 100ms？
+6. 在 8 端口并发压测下，共享后端与每端口独立进程的 p95/p99 时延与显存占用谁更稳？
 
-**形式化定义**：
+## 7. 来源清单（检索日期 2026-12-19）
 
-经验回放缓冲区 ℬ = {(o_k, μ_k, a_k, r_k, o'_k, done_k)}_k=1^N，其中：
-- o_k = (RGB-D, IMU, audio) 在第 k 轮试验中的感知序列
-- μ_k = 执行的形态状态
-- a_k = 执行的动作/扭矩序列
-- r_k = 观测到的奖励（任务完成指示 + 形态效率 + 韵律一致性）
-- o'_k = 下一轮感知观测
-- done_k = 任务是否完成或是否失败
+1. Unitree UniBot World Challenge 首页 — https://unibot.unitree.com/
+2. 挑战赛任务页（32 任务、32,000 演示、169h）— https://unibot.unitree.com/challenges.html
+3. 官方排行榜（显示 Coming Soon）— https://unibot.unitree.com/leaderboard.html
+4. 官方运行记录（显示 Coming Soon）— https://unibot.unitree.com/runs.html
+5. 官方提交模板中文 README（接口、观测/动作目录、端口并发、可信度条款）— https://github.com/unitreerobotics/unibot_submission/blob/main/README.zh.md
+6. 官方数据集集合 — https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+7. 官方任务集合 — https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge
+8. 数据集第三方索引（~811GB、33,276 episodes、4 相机、LeRobot v3）— https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge
+9. TabTabTab 参赛复盘（2026-12-18：31.6%、52.1、子任务提示、orchestrator、时延、功效分析）— https://tabtabtab.ai/blog/unibot-challenge
+10. UnifoLM-VLA 仓库 — https://github.com/unitreerobotics/unifolm-vla
+11. UnifoLM-WMA 仓库 — https://github.com/unitreerobotics/unifolm-world-model-action
+12. UnifoLM-WLA 仓库 — https://github.com/unitreerobotics/unifolm-wla
+13. 规则飞书链接（当前未能抓取正文）— https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
 
-**在线精炼流程**（每 N = 5 轮或每 10 分钟在线训练）：
+## 8. 一句话押注
 
-1. **几何刮取**：
-   - 若 grasp 成功：将成功接触点的 SE(3) 基元权重 w_v^j 按照学习率 η_geom 增强；
-   - 若 grasp 失败：在失败触点添加新的语义几何基元，或调大相关基元的协方差 Σ_v^j，标记该区域为“高不确定性”。
-
-2. **形态刮取**：
-   - 记录 μ_k 与任务结果的相关性：统计每种形态模式在不同物体类别上的成功率；
-   - 更新形态先验 p(μ) → p'(μ) = (1 - η_morph) · p(μ) + η_morph · success_dist(μ)。
-
-3. **韵律刮取**：
-   - 将 (ψ_t, a_t, r_t) 三元组入库；
-   - 每 K 批次对 ProsodyEncoder + IntentHead 进行微梯度下降，最小化预测意图与实际动作的 KL 散度。
-
-**形式化更新规则**：
-
-几何基元在线更新：
-w_v^j ← w_v^j + η_geom · ∇_{w} ℒ_task · 𝟙[成功]
-Σ_v^j ← Σ_v^j - η_geom · ∇_{Σ} ℒ_task · 𝟙[失败]
-
-形态先验更新：
-p(μ) ← (1 - η_morph) · p(μ) + η_morph · (成功次数 / 总次数)
-
-韵律-意图映射微调：
-min_φ 𝔼_{(ψ,a,r)∼𝒵} [KL(π(a|ψ; φ) ‖ π_target(a|ψ))]
-
-**复杂度**：在线精炉每 N=5 轮一次，单次更新耗时 < 50 ms（CPU），不影响实时控制环路。
-
-**效预期**：经验刮取后，累计 1000 个任务后，语义基元覆盖率从 95% 提升至 97.5%；韵律意图分类准确率从 80% 提升至 84%；32 任务成功率额外提升 +0.8 pp。
+**当前最值得押注：以官方契约镜像基准为裁判，在单模型共享子任务技能的 VLA 之上加装“进度/停滞验证器 + 动作安全壳”的可靠性优先分层方案（同时命中评测基准、差异化定位、可靠性）。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · I-20 GMP-VLA 完整设计 · 第 4 轮（2026-12-19）· 灵感延伸：商业模型、状态机、经验刮取
+# 产物区 · 第 1 轮（2026-12-19）· 创新点清单与可执行方案
 
-> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**深度相机、可重构机构、情感语音** · 检索日期：**2026-12-19**
-> 继承关系：I-20 建立在 I-19 SIF-VLA 之上，叠加 **GMP-Map (Geometry-Morphology-Prosody Map)**。**保留 I-19 所有模块**；**新增：深度语义几何基元、形态感知运动学/动力学/MPC、韵律编码器与意图先验、三元变分融合、商业模型激励、FSM 闭环控制、经验刮取在线精炼**。
+> 目标赛事：Unitree **UniBot-V1 Challenge**（G1 + Dex1，32 项桌面操作，五类泛化，单模型通才，远程 API）
+> 本轮随机灵感词：**评测基准** · **差异化定位** · **可靠性**
+> 继承关系：承接上一轮 I-20 GMP-VLA；本轮依据官方接口与公开事实做“修剪 + 收敛 + 新增”，不推倒重来。保留可对齐部分（显式监控/恢复、经验驱动的离线迭代），删除与真实 API 不符的部分（音频、IMU、深度、力矩、形态重构、在线奖励学习）。
+> 检索日期：**2026-12-19**（外部来源与链接见第 9 节）。除引用来源外，所有性能数字均为**待验证假设/预算**，不是已得实验结果。
 
-## 0. 结论先行（含灵感延伸）
+## 0. 结论先行
 
-1. 本轮主张：在 I-19 基础上构建 **GMP-Map**，收敛为 **I-20 GMP-VLA**；目标 ≥ **44.0%**（I-19 目标 41.5%），夹爪温升 ≤ 40°C，语义指令执行成功率 ≥ 93%，形态自适应切换成功率 ≥ 95%。
-2. 为什么现在：I-19 的语义图缺乏稠密 3D 几何，无法支撑透明/薄板物体与精确 6D 抓取；固定形态假设限制了泛化；忽略语音韵律丢失了高层人类意图信号。
-3. 本轮 P0：深度语义几何构建、形态联合优化；P1：韵律意图推断、三元变分融合、VLA/MPC 注入。
-4. **灵感延伸**：(a) 商业模型激励使多任务下的优先级调度从“均等轮转”升级为“利润率最高优先”；(b) FSM 闭环控制提供了结构化的异常检测与恢复路径；(c) 经验刮取实现了跨任务的在线精炉，累计 1000 个任务后预计额外 +0.8 pp 成功率提升。
+1. **当前最值得押注的创新点**：以官方契约镜像基准为裁判，在单模型共享子任务技能的 VLA 上安装“进度/停滞验证器 + 动作安全壳”的**可靠性优先分层方案**（R1-01 + R1-02 + R1-03 的组合，核心下注是 R1-03）。
+2. 本轮判断：头部公开叙事已达 7B VLA + 9B orchestrator 但成功率仍约 30%，瓶颈主要在**子任务切换、收尾可靠性、评测噪声下的选型、动作/时延契约**，而不是单纯模型规模。
+3. 本轮不做什么：不训练音频/韵律模型，不做 IMU 意图，不做深度重建，不做可重构形态/力矩 MPC，不做 episode 内在线奖励学习，不做多任务利润调度——这些与官方 API/赛制不一致（见 1.8 修剪记录）。
+4. 清单维护规则：后续每轮只做“深化/修剪”，每轮新增 ≤ 2 项、删除或降级 ≥ 1 项；每项必须保留动机、差异、可行性、资源、步骤、风险六要素与验证状态。
 
-## 1. GMP-Map 三元融合地图（含延伸模块）
+## 1. 持续迭代创新点清单（第 1 轮，共 7 项）
 
-### 1.1 淅度语义几何基元模块（已在 I-20 基础上）
+### 1.1 总览与优先级
 
-### 1.2 形态感知运动学/动力学/MPC（已在 I-20 基础上）
+| ID | 创新点 | 命中灵感词 | 优先级 | 状态 | 预期价值（假设） | 主要风险 |
+|---|---|---|---|---|---|---|
+| R1-01 | 官方契约镜像基准与统计功效闭环评测台 | 评测基准 / 可靠性 | P0 | 新增 | 假提升减少；能分辨 <5pp 级真实差异 | 代理环境与真机有差距；规则细则未读到 |
+| R1-02 | 自动子任务切分 + 共享子任务技能的单一 VLA | 差异化定位 / 评测基准 | P0 | 新增（承接旧 VLA） | 缓解 32 任务整句提示稀释；跨任务共享原语 | 自动标签噪声；训练成本；动作归一化静默失败 |
+| R1-03 | 进度/停滞验证器 + 动作安全壳（可靠性外壳） | 可靠性 / 差异化定位 | P0（核心下注） | 新增（由旧 FSM 升级） | 减少冻结/空抓/完成不切步；稳定时延与动作 | 误报导致过早重规划；验证器分布外失效 |
+| R1-04 | “边际分数”数据/算力分配 + 五类泛化压力增强 | 评测基准 / 差异化定位 | P1 | 新增 | 同样算力下更优平均成功率；照顾小数据任务 | 代理噪声；合成数据不迁移（有公开反例） |
+| R1-05 | 近失转化器：高进度低成功任务的收尾修复 | 评测基准 / 可靠性 | P1 | 新增 | 把“差一点”转为成功率，排名优先看成功率 | 成功判定细则不明；重试耗时 |
+| R1-06 | 契约优先的高并发低抖动推理服务 | 可靠性 / 接口工程 | P1 | 新增 | 多端口不串状态；时延波动与异常动作受控 | 批处理抖动；GPU 争用；复杂度 |
+| R1-07 | 世界模型作为测试时候选动作重排/门控 | 差异化定位 | P2 | 新增但暂缓 | 若 oracle 有效，可提升接触密集任务 | 时延/算力高；生成幻觉；可信度风险 |
 
-### 1.3 韵律编码器与意图先验（已在 I-20 基础上）
+> 说明：表中“预期价值”是待检验假设，不是承诺。R1-01/R1-03 是使能层，先做；R1-02 是主要性能杠杆；R1-04/R1-05 依赖 R1-01 的诊断输出；R1-06 是必过工程关；R1-07 先做离线 headroom 评估再决定。
 
-### 1.4 三元变分融合核心（已在 I-20 基础上）
+### R1-01 官方契约镜像基准与统计功效闭环评测台
 
-### 1.5 商业模型激励模块（NEW）
+- **动机**：官方评测为 32 任务×10 次、五类泛化、每局 180 秒；小样本点数噪声大（TabTabTab 自述其功效分析：20 episodes/policy 时最小可信差异约 25.8 分，400 episodes 时约 5.8 分；口径虽需复核，但方向明确）。公开头部叙事还指出验证损失无法可靠选 checkpoint，必须闭环评测。没有可信本地基准，后续每个改动都会被噪声牵着走。
+- **与现有方案的差异**：不是“跑一下成功率的脚本”，而是（a）严格复刻官方 API 契约（字段、dtype、shape、token、端口、obs_delta_indices、image_resize、chunk 形状）；（b）按五类泛化分层、配对种子、报告置信区间与最小可检测差异（MDE）；（c）把失败按进度分箱（低进度“没启动” vs 高进度“收尾失手”）；（d）同时把时延波动、动作异常率作为 guardrail 纳入决策。
+- **技术可行性**：高。官方仓库提供 `PolicyService`、`example_env.py`、`run_server.py`、`run_client.py`，可直接做本地契约校验；LeRobot v3 数据可用于离线回放/训练。限制：官方 32 任务真实闭环场景与步骤分细则未公开，本地只能用自建仿真/少量真机作代理，不能冒充官方分数。
+- **所需资源（数据/算力/接口）**：
+  - 数据：32 个任务仓库（约 811GB、33k episodes、169h、4 路 640×480 视频，Apache-2.0），可按需下载子集。
+  - 算力：1 张 H20/A100 级 GPU 跑一个基线策略 + 若干 CPU 做数据/统计；若自建并行仿真需额外 GPU。
+  - 接口：`unibot_submission` 的 PolicyService/WebSocket/msgpack 协议；N 个连续端口 8765 起；每端口独立 episode 状态。
+  - 人力：评测/基础设施 1–2 人周。
+- **落地步骤**：
+  1. 写契约测试：metadata 四字段、token 双处校验、观测/动作 key 与 shape/dtype、chunk 时序维度、`language` 偏移必须 `[0]`。
+  2. 封装任意基座策略为 `ReliablePolicy`；用本地 `run_server.py` + `run_client.py` 跑通并记录逐步时延。
+  3. 建评测记录器：每步时延、动作范数/加加速度/NaN、每局 success（按可得的任务规则/里程碑定义）与 progress、泛化标签、seed。
+  4. 统计模块：按任务×seed 配对 bootstrap 置信区间；计算当前样本量下的 MDE 与所需 episodes；设置顺序检验/停止规则。
+  5. 失败分诊仪表盘：按任务画 success-progress 热图；把 success=0 分入 P<0.3 / 0.3–0.6 / >0.6 三箱，输出下周修复优先级。
+  6. 接入训练/提交 CI：任何候选模型必须通过契约测试 + guardrail + 配对评测门控才能进入下一轮。
+- **风险与对策**：
+  - 代理环境失真（仿真视觉差异大，公开复盘已示警）→ 只用代理做相对比较，绝对结论必须在真机小样本复核；保留官方评测为最终裁判。
+  - 规则/步骤分细则暂时打不开 → 先以“里程碑完成度”代理，下一轮继续抓规则原文并校正。
+  - 反复评测导致过拟合 → 固定 holdout 任务/种子，不用于调参；限制候选被反复查看的次数。
 
-```python
-class BusinessModelIncentive:
-    """基于“收益-成本”比率的任务优先级调度器"""
-    
-    def __init__(self, task_emb_dim=64, profit_epsilon=1e-4):
-        self.task_emb_dim = task_emb_dim
-        self.epsilon = profit_epsilon
-        # 任务嵌入权重（可学习或手工设定）
-        self.W_v = np.random.randn(task_emb_dim, 32) / np.sqrt(task_emb_dim)  # 32 项任务
-        # 成本模型参数：C_time = α·||τ||_1, C_energy = β·tr(Σ_geom)
-        self.c_time_alpha = 0.01
-        self.c_energy_beta = 0.005
-    
-    def compute_task_value(self, task_emb: np.ndarray, prosody_psi: np.ndarray) -> float:
-        """计算任务价值 V(t | ψ)"""
-        # task_emb: 任务语义嵌入 (D_task,)
-        # ψ: 韵律嵌入 (p,)
-        # V = ψᵀ W_v · φ_task，其中 φ_task = task_emb / ||task_emb||
-        phi_task = task_emb / (np.linalg.norm(task_emb) + self.epsilon)
-        value = np.dot(prosody_psi, self.W_v @ phi_task)
-        return float(max(value, 0.0))  # 确保非负
-    
-    def compute_cost(self, tau_norm: float, geom_uncertainty: float) -> float:
-        """计算执行成本 C(t) = C_time + λ_e · C_energy"""
-        c_time = self.c_time_alpha * tau_norm
-        c_energy = self.c_energy_beta * geom_uncertainty
-        return c_time + c_energy
-    
-    def profit_margin(self, task_emb: np.ndarray, prosody_psi: np.ndarray,
-                      tau_norm: float, geom_uncertainty: float) -> float:
-        """计算利润率 ρ = V / (C + ε)"""
-        V = self.compute_task_value(task_emb, prosody_psi)
-        C = self.compute_cost(tau_norm, geom_uncertainty)
-        return float(V / (C + self.epsilon))
-    
-    def prioritize_tasks(self, task_embeddings: List[np.ndarray],
-                        prosody_psi: np.ndarray, tau_norms: List[float],
-                        geom_uncertainties: List[float]) -> List[int]:
-        """返回按利润率排序的任务索引"""
-        margins = []
-        for i, (task_emb, tau_norm, geom_uncert) in enumerate(
-                zip(task_embeddings, tau_norms, geom_uncertainties)):
-            pm = self.profit_margin(task_emb, prosody_psi, tau_norm, geom_uncert)
-            margins.append((i, pm))
-        margins.sort(key=lambda x: x[1], reverse=True)
-        return [idx for idx, _ in margins]
+### R1-02 自动子任务切分 + 共享子任务技能的单一 VLA
+
+- **动机**：公开复盘显示，32 任务下子任务提示远胜整任务提示（ColorArrangement 仿真：0.76 进度/31% 完成 vs 0.19 进度/0% 完成）；32 任务共享大量 reach/grasp/lift/align/release 原语。但公开数据主要是任务级 instruction，逐个任务人工写子任务标签成本高、且难以复用。
+- **与现有方案的差异**：不改 backbone 规模，而是提供**可复现、无手工标注**的阶段切分与共享子任务条件训练：从夹爪开合、EE 速度谷值、关节速度停顿、视觉变化自动找边界，投影到 8 类左右共享原语；单模型同时以 `(task_language, subtask_prompt, phase_id)` 为条件训练。相对 TabTabTab 的做法，强调自动标注管线与消融，不依赖不可见的人工子任务标注；相对“每任务一个头/一个模型”的单任务拼接（规则禁止）保持单一策略。
+- **技术可行性**：中高。LeRobot 数据含 7 维关节、EE 位姿、夹爪开度与关节状态，足以生成粗粒度阶段；VLM 可对片段生成/规范化动词短语；可基于 Pi0.5 / UniFoLM-VLA 开源检查点做继续微调。困难是阶段定义跨任务统一、注释噪声及 7B 级训练成本。
+- **所需资源（数据/算力/接口）**：
+  - 数据：811GB、32 任务演示（可先抽取 8–10 个代表任务验证管线）；人工抽检 100 段做 QC 标签。
+  - 算力：VLM 打标 1–2 张 GPU；7B VLA 微调约 8–16 张 H20/A100 级 GPU × 数天（按框架实测修正）。
+  - 接口：仅使用官方观测/动作格式；提交时 `control_space` 必须在 `joint` 或 `ee` 中**整份提交二选一**（不能按任务切换），需据基座先验做选择实验。
+  - 人力：模型训练 1–2 人，数据工程 1 人。
+- **落地步骤**：
+  1. 解析 LeRobot v3 的 32 任务数据；抽 3 个代表任务（如 ColorArrangement、PlugInEthernet、ToolboxStorage）做切分试验。
+  2. 自动切分：夹爪开合事件为主边界，结合 EE/关节速度谷值与视觉接触前后差分；合并过短片段；得到候选阶段序列。
+  3. 归一化标签到一个粗粒度词表（如 approach/reach/grasp/lift/transport/align-insert/release/verify），由 VLM 加规则生成文本；人工抽检 100 段，目标阶段一致率 ≥85%。
+  4. 动作空间/归一化审计：按模块做 1st/99th 分位归一化与反归一化单测；分别测试基座在 joint/ee 下的开环误差与闭环小样本，再确定提交级 `control_space`。
+  5. 训练单模型：输入任务语言 + 子任务文本/phase embedding + 相机/本体状态；目标为 action chunk；按模型选择最优执行步数（公开复盘提示 Pi0.5 适合执行部分 chunk、UniFoLM 适合全 chunk）。
+  6. 与整任务提示基线做配对闭环对比；若子任务无显著收益或标签噪声大，退回“任务语言 + 轻量阶段 token”版本。
+- **风险与对策**：
+  - 自动标签错/跨任务不一致 → 粗粒度词表 + 人工 QC + 保留 task_language 作为并行条件；先小规模消融。
+  - 动作归一化静默失败（公开复盘明确提到）→ 反归一化 round-trip 单测、每维统计可视化、真实数据回放校验。
+  - 训练成本高/显存不足 → 先 LoRA/部分层微调与少任务验证，再扩大。
+  - 子任务过细导致模型困惑 → 限制 6–8 类原语，阶段切换不靠文本长度堆叠。
+
+### R1-03 进度/停滞验证器 + 动作安全壳（可靠性外壳，核心下注）
+
+- **动机**：公开复盘的最大可靠性教训是“子任务何时完成”的切换判定——早期仅 17% 及时切换，机器人在已完成姿态上停超过一分钟，最终版才到 90%。官方评测每局 180 秒，且 README §6 会记录时延波动与动作异常；策略可能冻结、空抓、越限或返回异常值。API 又不提供 reward/成功信号，必须靠自监督/离线标注的独立验证器在线判断“是否在推进”。
+- **与现有方案的差异**：不是再训一个更大的 VLM orchestrator，而是轻量、连续、可校准的**进度/停滞验证器**，加上**动作安全壳**：
+  - 验证器只消费官方已有观测（降采样多视角 + 关节/EE/夹爪变化），输出进度 p_t、阶段、停滞概率与置信度；
+  - 安全壳做 NaN/越界/关节限位/单步变化限幅/ chunk 平滑/超时看门狗，并提供安全回退；
+  - 状态机 RUN→SUSPECT→RECOVER→REPLAN 带滞回（连续 2–3 次证据才触发），避免误报。
+  - 相比旧 I-20 的 torque 级 FSM，本轮改为 chunk/子任务级，符合官方接口。
+- **技术可行性**：高。状态量（夹爪开合、EE 位移、关节速度）与降采样图像足以训练小模型；可与基座策略同机共享 GPU/CPU；恢复动作可先用少量脚本化原语（张开夹爪、抬起、回到预抓取位、重新接近）验证。无额外传感器需求。
+- **所需资源（数据/算力/接口）**：
+  - 数据：从 33k 演示自动生成“正常进展”标签；从仿真/真机 rollout 注入停滞、遮挡、人为干扰生成失败样本；目标几千条片段。
+  - 算力：1 张小/中 GPU 或与 VLA 共享；推理目标 ≤100ms/次（每若干 chunk 调一次）；离线训练 <1 GPU-day。
+  - 接口：作为 `get_action` 外层包装，不改变观测/动作契约；注意与多端口状态隔离配合。
+  - 人力：策略/验证器 1 人 + 评测 0.5 人。
+- **落地步骤**：
+  1. 定义信号：进度 p_t∈[0,1]、停滞分数 s_t、阶段标签；在正常演示与失败 rollout 上验证可区分性。
+  2. 采失败样本：注入固定姿态、夹爪空抓、目标丢失、重物阻挡、人为遮挡；按任务族分层。
+  3. 训练轻量时序模型（图像小骨干 + GRU/Transformer，或 VLM 特征 + 线性/MLP 头）；温度校准；目标离线停滞检测 AUC ≥0.85。
+  4. 集成状态机：只有连续 2–3 次高停滞或进度长时间无变化才触发 SUSPECT；RECOVER 有次数上限（如 2 次）与时间预算保护（180s 内预留收尾时间）。
+  5. 动作安全壳：所有输出先过 shape/dtype/NaN 校验、限位、限速、限加速度、夹爪范围；跨 chunk 做首尾平滑；异常时回退到上一安全 chunk 或安全停靠。
+  6. A/B：基座 vs 基座+安全壳 vs 全量（壳+验证器+重试）；报告成功率、进度、冻结时长、p95 时延、异常动作率。
+- **风险与对策**：
+  - 误报导致好策略被打断 → 滞回阈值 + 校准 + 置信度门控 + 上限次数；先影子模式只记录不干预。
+  - 验证器在未见物体/背景上失效 → 与基座解耦，用多视角/本体状态冗余；低置信度时不触发重试，只做安全限幅。
+  - 恢复动作破坏现场/更糟 → 恢复原语限定为低风险动作（张开、抬升、回撤、重接近），不直接重抓复杂物体。
+  - 额外时延 → 降采样/异步/每 k 步调用；测量 p99；超时则跳过验证器保留安全壳。
+
+### R1-04 “边际分数”数据/算力分配 + 五类泛化压力增强
+
+- **动机**：32 项任务等权计分，但数据量 2–11h/任务不等；公开复盘显示按数据量平方根采样把任务间轮次跨度从 6.6× 降至 2.6×，且更多样的数据（换色、移动初始位置）显著改善泛化。均匀训练会浪费算力在已高分任务或让大任务垄断。
+- **与现有方案的差异**：用“每 GPU 小时带来的平均成功率边际增益”做数据/算力配置，而不是按数据量比例；把五类泛化轴（位置/干扰物/背景/未见物品/人为干扰）作为显式的评测分层与增强目标；先做真实数据重加权/重排与失败挖掘，合成数据只作低权重试验（公开复盘提示仿真数据在真机不迁移）。
+- **技术可行性**：中高。重加权与课程采样可立即做；增量训练/小步曲线需要评测台支撑；真机新采集成本较高，需优先用现有数据与重采样。视觉合成增强需谨慎验证。
+- **所需资源（数据/算力/接口）**：
+  - 数据：现有 811GB 演示；失败挖掘输出；可选少量真机补采。
+  - 算力：多次短训练试验（每次 1–8 GPU-days）；评测 GPU；统计。
+  - 接口：自定义 dataloader/sampler、训练配置；不改变提交接口。
+  - 人力：数据/训练 1 人 + 评测 0.5 人。
+- **落地步骤**：
+  1. 建立任务×数据量×基线成功率/进度表；标记小数据、低成功率、高进度低成功任务。
+  2. 在代表任务上做小规模训练步数曲线，估计每任务边际斜率与饱和点。
+  3. 设计预算：按边际斜率分配训练步数/采样权重；小数据任务上采样但用 sqrt/上限防止过拟合；保留一份均匀采样对照。
+  4. 失败驱动增强：按 R1-01 分诊输出的失败原因，对特定阶段做数据混合/重复（真实数据优先）。
+  5. 用配对评测验证收益；若某增强在真机代理上无收益，立即回滚并记录原因。
+- **风险与对策**：
+  - 代理评测噪声 → 只用配对 CI，不以单次分数拍板；先小规模 A/B。
+  - 合成数据不迁移 → 合成只占小比例，必须真机/真实数据校验；默认不启用重型仿真生成。
+  - 反复调权导致过拟合 holdout → 固定保留集，轮换调参集。
+  - 规则禁止针对单项任务调优后组合 → 始终训练/提交单一策略，数据权重只是训练分布的调整，不做任务路由拼接。
+
+### R1-05 近失转化器：高进度低成功任务的收尾修复
+
+- **动机**：排名先看平均成功率；公开复盘观察到“高进度低成功率”意味着策略已经接近成功但最后一步失手（对齐、插入、保持、顺序）。把近失变成功，对排名/分数均最直接；而低进度任务需要结构性探索，投入产出比不同。
+- **与现有方案的差异**：不是泛泛提升平均进度，而是以 success 为目标，按进度分布切出近失，针对最终阶段做小范围增强：最终放置精度、插入深度、保持时间、顺序校验、重新抓取；配合验证器在收尾阶段多给一次校正机会。属于“诊断驱动的最小改动”，而非重新预训练。
+- **技术可行性**：中高。需要近似任务成功/里程碑判定；可从官方任务描述、演示末段与人工规则建立代理；在近失高频任务上优先。对少数任务可加入显式验证（如夹爪状态+末帧视觉检查）和重试。
+- **所需资源（数据/算力/接口）**：
+  - 数据：每任务 50–100 条本地 rollout（近期可从仿真/真机小样本获得）；近失片段。
+  - 算力：小规模微调或仅重采样训练；推理仍走同一策略；重试消耗环境时间。
+  - 接口：同一 `get_action` 包装器；无需新观测。
+  - 人力：评测 + 策略 1 人。
+- **落地步骤**：
+  1. 列出高进度低成功任务清单（R1-01 输出），估计每项的成功率上界与失败阶段。
+  2. 从演示/规则转录“最终成功条件”（放置误差、顺序、保持时间、插入到位等）；在本地用代理指标标注。
+  3. 对 Top 3 任务做失败原因聚类（滑脱/偏位/件序错/早松爪/未插到位/未保持）。
+  4. 设计收尾修复：最后一阶段增加视觉/本体校验；验证器触发重抓或微调；必要时在训练中提高收尾片段/成功终点附近样本权重。
+  5. 配对 A/B：只接受 success 提升且不显著增加时间预算/不伤其他任务。
+- **风险与对策**：
+  - 成功标准代理错误 → 明确标注为代理；官方规则可读后用原文重标；不将代理分数当官方分数。
+  - 重试超出 180 秒 → 重试次数上限 + 预留时间 + 放弃阈值（early abort 保留下一次机会）。
+  - 过拟合特定布局 → 随机构型/位置评测；只把结构性修复保留，避免记忆化。
+
+### R1-06 契约优先的高并发低抖动推理服务
+
+- **动机**：官方 README 要求 N 个连续端口、允许并发调用、按端口隔离状态，并记录每步时延波动与动作统计规律；公开复盘服务 8 台机器人用了 24 张 H20、单次 policy 调用约 1 秒。任何一次串状态、超时、NaN 或异常离群动作都可能毁掉一局或影响可信度展示。
+- **与现有方案的差异**：把服务工程当作一等公民：固定契约测试、每端口上下文隔离、共享后端有界批处理、预热/固定 chunk 节奏、健康检查、动作外点屏蔽、延迟直方图与故障回退；而不是只交一个模型文件。
+- **技术可行性**：高。官方仓库已有 `PolicyService` / `run_server.py` 范例；Python asyncio/websockets/msgpack 可实现；需针对 N 与显存选择“每端口独立进程”或“共享模型后端 + 有界队列”。
+- **所需资源（数据/算力/接口）**：
+  - 算力：按公开复盘，8 机器人约 24 张 H20（每 lane 2 张 policy + 1 张 orchestrator）；若只跑单 VLA，可按 N×显存实测压缩或共享；
+  - 接口：N 个端口、统一 token、每端口独立 reset/历史、msgpack numpy 序列化；
+  - 数据：无额外数据；需要压测脚本与日志。
+  - 人力：平台/工程 1 人周。
+- **落地步骤**：
+  1. 单请求延迟基准：预热、加载权重、固定输入分辨率/叠帧/chunk 长度，测 p50/p95/p99。
+  2. 选型：N 小或显存够 → 每端口独立进程（最稳）；N 大/显存紧 → 单模型服务 + 每端口隔离状态 + 并发队列。
+  3. 加看门狗：请求超时、异常值拦截、回退到上一安全 chunk/停靠；固定响应节奏避免突发离群。
+  4. 压测：用 N 个 run_client 并发、随机网络抖动与请求丢失；检查状态不串、token 正确、动作形状合规。
+  5. 线上记录：每步时延、队列长度、GPU 利用率、动作范数/异常计数；灰度与回滚开关。
+- **风险与对策**：
+  - 批处理造成尾延迟 → 限定 batch 与等待上限；宁可多副本不做过大批。
+  - GPU OOM/并发争用 → 端口分组、显存配额、预热后锁缓存；降级到小分辨率/更少叠帧（需与策略一致）。
+  - 状态串扰 → 每端口独立对象与 reset 单元测试；会话键隔离。
+  - 端口/token 配置错误 → 部署前自动握手校验与端口矩阵检查。
+
+### R1-07 世界模型作为测试时候选动作重排/门控（P2，暂缓）
+
+- **动机**：Unitree 已有开源 UnifoLM-WMA-0（世界模型 + 动作头，仿真引擎/策略增强）；若能预测候选动作的未来交互，可在接触密集任务（插入、解锁、拉链、注液）上作风险门控。
+- **与现有方案的差异**：不是端到端训练 WMA 取代 VLA，也不是全时推理，而是仅在高不确定性/近失阶段，用小型化/蒸馏的潜在动力学模型对 K 个候选 chunk 重排或否决；先离线 oracle 评估上限。
+- **技术可行性**：中低。原始视频世界模型推理重、时延高，可能破坏官方可信度的时延稳态；需要蒸馏/潜空间模型与校准；目前只是探索。
+- **所需资源（数据/算力/接口）**：WMA 权重与推理 GPU（H20 级）；候选生成与离线回放；仿真/真机小样本；额外时延预算。
+- **落地步骤**：离线用 WMA 对未来片段做 oracle 评分 → 评估对失败切片是否真有 >5pp 提升空间 → 若成立，再尝试蒸馏成轻量 latent 模型，仅在验证器高不确定时调用 → 测量 p99 时延与失败率，否则砍掉。
+- **风险与对策**：未来画面幻觉导致错误重排；时延波动影响可信度；算力昂贵。对策：严格 oracle-first 门控与时间预算，未达门槛不进入真机。
+
+### 1.8 本轮修剪记录（与上一轮 I-20 的差异）
+
+- **删除**：情感语音/韵律编码与意图（API 没有 audio）；IMU 意图（API 没有 IMU）；形态重构/力矩 MPC（G1 构型固定，接口是目标位置而非力矩）；商业模型利润调度（每局只有固定任务指令，无多任务队列）；episode 内在线经验精炼（API 不返回 reward，策略在评测中不可依赖在线更新）。
+- **降级/改造**：深度几何基元 → 远期可选（只有头戴双目 RGB，无官方深度/标定）；FSM → chunk/子任务级轻量监控状态机（并入 R1-03）；VLA/MPC 融合 → 改为动作安全壳（限幅/平滑/回退）。
+- **保留**：显式状态监控与恢复思想、失败经验驱动的迭代思想、单一模型多任务的总体目标。
+- **结论**：从“大而全的 GMP-VLA 概念栈”收敛为 7 个可验证、符合官方接口的点；本轮先做 R1-01/R1-03 的最小闭环，再推进 R1-02。
+
+## 2. 具体产物 A：官方契约镜像评测台（Benchmark Mirror）
+
+### 2.1 评测数据与指标定义
+
+对任务 \(t\in\{1..32\}\)、运行 \(r\in\{1..10\}\)（对应泛化条件 \(g\in\{\text{position, distractor, background, unseen, human}\}\)）：
+
+- 单局成功 \(S_{t,r}\in\{0,1\}\)，单局进度 \(P_{t,r}\in[0,1]\)（本地代理；官方步骤分定义待规则文档可读后校正）。
+- 平均成功率：\(\hat p = \frac{1}{32}\sum_t \frac{1}{10}\sum_r S_{t,r}\)。
+- 平均进度分：\(\hat q = \frac{1}{32}\sum_t \frac{1}{10}\sum_r P_{t,r}\)。
+- 可信度 guardrails：每步时延 p50/p95/p99 与波动、超时率、格式/Token 拒绝率（须为 0）、动作 NaN/越界/离群率、单局冻结总时长。
+- 失败分诊：对每任务按 \(P\) 分箱（<0.3 未启动；0.3–0.6 中段受阻；>0.6 收尾失手），把“高进度低成功”优先送 R1-05。
+
+### 2.2 统计决策规则
+
+- 对任意候选 A vs 基线 B，按任务×种子配对，计算 \(\Delta = \hat p_A - \hat p_B\) 的 bootstrap 95% CI；报告该样本量下的 MDE。
+- 接受条件（建议）：\(\text{CI}_{95}(\Delta p)_{\text{low}}>0\) 且进度不显著下降且所有 guardrail 通过；若仅进度变化、成功率 CI 跨越 0，则标记为“待更多样本”，不上真机放大。
+- 记录 MDE 以决定内部评测规模：若 MDE 仍 > 目标增益（如 3pp），先加配对运行数，不急着改模型。
+- 注意：TabTabTab 的功效数字来自其内部基准与口径（20→25.8、400→5.8），仅作噪声警示，不能直接移植到官方 32×10 评测。
+
+### 2.3 最小伪代码
+
+```text
+class BenchmarkMirror:
+    def run(self, policy, tasks, seeds, axes):
+        records = []
+        for t in tasks:
+            for seed, axis in paired_design(t, seeds, axes):
+                st = start_episode(t, axis, seed)   # 本地 env / 真机 / 回放代理
+                policy.reset()
+                t0 = perf_counter()
+                while not st.done and st.t < 180.0:
+                    obs = st.observe()
+                    a = timed_call(policy.get_action, obs)  # 记 p50/p95/p99
+                    audit_action(a)                          # shape/dtype/NaN/range
+                    st.step(a)
+                records.append(score_episode(st, latency_log))
+        return summarize(records)   # success, progress, CI, MDE, failure_bins, guardrails
 ```
 
-### 1.6 正式状态机 FSM（NEW）
+## 3. 具体产物 B：可靠性外壳（Reliability Shell）
 
-```python
-class GMPVFSAController(SIFMapController):
-    """GMP-VLA 闭环控制器有限状态机"""
-    
-    class State:
-        INIT = "INIT"
-        PERCEIVE = "PERCEIVE" 
-        FUSE = "FUSE"
-        PLAN = "PLAN"
-        EXECUTE = "EXECUTE"
-        MONITOR = "MONITOR"
-        MORPH = "MORPH"
-        COMPLETE = "COMPLETE"
-        RECOVER = "RECOVER"
-    
-    def __init__(self):
-        super().__init__()
-        self.state = self.State.INIT
-        self.state_timer = 0.0
-        self.max_state_time = {self.State.PERCEIVE: 0.1, 
-                               self.State.FUSE: 0.01,
-                               self.State.PLAN: 0.05,
-                               self.State.EXECUTE: 0.001}  # 1kHz 控制周期
-        self.failure_count = 0
-        self.consecutive_failures = 0
-        
-    def transition(self, new_state: str, feedback: dict = None) -> None:
-        """状态转移，带有安全检查"""
-        # 状态超时检查
-        if self.state != self.State.EXECUTE and self.state_timer > self.max_state_time.get(self.state, 1.0):
-            # 超时自动前进到监控或重规划
-            new_state = self.State.RECOVER if new_state == self.State.EXECUTE else self.State.PLAN
-        
-        # 执行状态转移
-        old_state = self.state
-        self.state = new_state
-        self.state_timer = 0.0
-        
-        # 状态转移日志（调试用）
-        # print(f"FSM: {old_state} -> {self.state}")
-    
-    def update(self, dt: float, perception: dict, 
-                fused_output: dict, task_emb: np.ndarray,
-                business_incentive: BusinessModelIncentive) -> Tuple[np.ndarray, dict]:
-        """FSM 每控制周期(dt≈1ms)调度的核心循环"""
-        self.state_timer += dt
-        
-        # 1. 状态机调度
-        if self.state == self.State.INIT:
-            self.transition(self.State.PERCEIVE)
-        
-        elif self.state == self.State.PERCEIVE:
-            # 获取新感知数据（RGB-D, IMU, audio）
-            # 自动前往融合
-            self.transition(self.State.FUSE)
-        
-        elif self.state == self.State.FUSE:
-            # 三元变分融合
-            # 输出: fused = {geom_mean, geom_cov, morph_idx, morph_conf, intent_dist}
-            self.transition(self.State.PLAN)
-        
-        elif self.state == self.State.PLAN:
-            # 商业模型优先级调度
-            task_priorities = business_incentive.prioritize_tasks(
-                task_emb, fused_output['intent_dist'], 
-                ...)
-            # 形态联合优化 + VLA 调解
-            tau_fused, plan_info = self.plan_trajectory(fused_output, task_emb, business_incentive)
-            self.transition(self.State.EXECUTE)
-        
-        elif self.state == self.State.EXECUTE:
-            # 发送 torque 命令到驱动
-            # 接收执行反馈
-            # 若反馈良好 -> S_MONITOR
-            # 若检测到碰撞/脱轨 -> S_RECOVER
-            # 超时 -> S_PLAN（重规划）
-            # 任务完成 -> S_COMPLETE
-            feedback = self._get_execution_feedback()
-            if feedback['success']:
-                self.transition(self.State.COMPLETE)
-            elif feedback['collision'] or feedback['diverged']:
-                self.transition(self.State.RECOVER)
-            elif feedback['timeout']:
-                self.transition(self.State.PLAN)  # 重规划
-            # else: 保持在 EXECUTE
-        
-        elif self.state == self.State.MONITOR:
-            # 检查是否仍在轨道上，或可直接前往下一任务
-            if self._monitor_check_passed():
-                self.transition(self.State.COMPLETE)
-            else:
-                self.transition(self.State.RECOVER)
-        
-        elif self.state == self.State.MORPH:
-            # 形态转换完成后，回到执行或规划
-            morph_success = self._check_morph_success()
-            if morph_success:
-                self.transition(self.State.EXECUTE if self._can_execute() else self.State.PLAN)
-            else:
-                self.transition(self.State.RECOVER)
-        
-        elif self.state == self.State.COMPLETE:
-            # 任务成功，输出结果，可能进入下一任务或 S_IDLE
-            self.transition(self.State.INIT)  # 重置进入下一任务循环
-        
-        elif self.state == self.State.RECOVER:
-            # 恢复策略：重规划、形态重置、韵律重编码
-            recovery_type = self._determine_recovery_type()
-            if recovery_type == 'replan':
-                self.transition(self.State.PLAN)
-            elif recovery_type == 'morph_reset':
-                self.transition(self.State.MORPH)
-            elif recovery_type == 'full_restart':
-                self.transition(self.State.INIT)
-    
-    def _monitor_check_passed(self) -> bool:
-        """监控检查是否通过"""
-        # 检查关节力矩是否越限、位姿误差是否在阈值内
-        return True  # 占位
-    
-    def _determine_recovery_type(self) -> str:
-        """确定恢复类型"""
-        # 基于失败原因决定：重规划、形态重置还是全重启
-        return 'replan'
+### 3.1 结构
+
+```text
+obs ──► 基座 VLA/策略 ──► 候选 action chunk ──► Action Shield ──► 评测器
+          │                       ▲                   │
+          └─► Progress/Stall Verifier（降采样多视角 + 本体状态）
+                                  │
+                        RUN / SUSPECT / RECOVER / REPLAN
+                                  │
+                        Orchestrator（可选，按需调用）
 ```
 
-### 1.7 经验刮取与在线精炼模块（NEW）
+### 3.2 状态机（chunk/子任务级，不是 torque 级）
 
-```python
-class ExperienceScraper:
-    """经验刮取：从试错中持续提取与更新 GMP 参数"""
-    
-    def __init__(self, buffer_size=5000, update_interval=5):
-        self.buffer_size = buffer_size
-        self.update_interval = update_interval  # 每 N 轮更新一次
-        self.experience_buffer = []  # [(o, mu, a, r, o', done)]
-        self.counter = 0
-        
-        # 几何参数更新学习率
-        self.eta_geom = 0.01
-        # 形态先验更新学习率
-        self.eta_morph = 0.005
-        # 韵律-映射微调学习率
-        self.eta_prosody = 0.001
-    
-    def add_experience(self, observation: dict, morphology: MorphologyState,
-                       action: np.ndarray, reward: float,
-                       next_observation: dict, done: bool):
-        """将一次试验经验存入缓冲区"""
-        experience = {
-            'observation': observation,   # {rgb, depth, intrinsics, audio, imu}
-            'morphology': morphology,
-            'action': action,
-            'reward': reward,
-            'next_observation': next_observation,
-            'done': done
-        }
-        
-        # 块入buffer，若满则覆盖最旧经验
-        if len(self.experience_buffer) >= self.buffer_size:
-            self.experience_buffer.pop(0)
-        self.experience_buffer.append(experience)
-        self.counter += 1
-    
-    def online_refine(self, geom_model, morph_prior, prosody_head, 
-                      vla_model) -> dict:
-        """在线精炉：基于累积经验更新模型参数"""
-        refined = {}
-        
-        if self.counter % self.update_interval != 0:
-            return refined
-        
-        # 1. 几何基元刮取
-        success_geoms = []
-        fail_geoms = []
-        for exp in self.experience_buffer:
-            if exp['done'] and exp['reward'] > 0:
-                success_geoms.append(exp)
-            elif exp['done'] and exp['reward'] <= 0:
-                fail_geoms.append(exp)
-        
-        # 增强成功基元的权重
-        if success_geoms:
-            for exp in success_geoms[:10]:  # 采样前10个成功案例
-                # 将成功触点对应的几何基元权重提升
-                prim_idx = exp['observation'].get('geom_prim_idx', 0)
-                # 简化：实际中需要将触点映射到 GMP-Map 的基元ID
-                pass
-        
-        # 失败案例：增大相关协方差，标记高不确定性
-        if fail_geoms:
-            for exp in fail_geoms[:10]:
-                pass  # 实际中增大 Σ_v^j
-        
-        # 2. 形态先验刮取
-        morph_success_counts = defaultdict(int)
-        morph_total_counts = defaultdict(int)
-        for exp in self.experience_buffer:
-            morph_total_counts[exp['morphology']] += 1
-            if exp['done'] and exp['reward'] > 0:
-                morph_success_counts[exp['morphology']] += 1
-        
-        # 更新形态先验
-        new_p_morph = {}
-        for morph in morph_total_counts:
-            success_rate = morph_success_counts[morph] / morph_total_counts[morph]
-            new_p_morph[morph] = (1 - self.eta_morph) * morph_prior.get(morph, 1.0/8) + \
-                               self.eta_morph * success_rate
-        
-        refined['morph_prior'] = new_p_morph
-        
-        # 3. 韵律-意图映射微调
-        # 收集 (ψ, a, r) 三元组
-        prosody_pairs = []
-        for exp in self.experience_buffer[:200]:  # 采样前200个
-            psi = exp['observation'].get('prosody_psi')
-            action = exp['action']
-            if psi is not None:
-                prosody_pairs.append((psi, action, exp['reward']))
-        
-        if len(prosody_pairs) > 10:
-            # 简化：这里应该用实际的损失函数对 ProsodyEncoder + IntentHead 进行微调
-            # min_φ 𝔼[KL(π(a|ψ;φ) ‖ π_target)]
-            # 实际部署中会使用自动微分框架（PyTorch）
-            # 此处仅记录数据已收集，将在训练循环中使用
-            refined['prosody_data_count'] = len(prosody_pairs)
-        
-        # 4. VLA 微调（可选，计价耗时）
-        # 仅在大量高质量数据累积时进行
-        # min_θ 𝔼[(VLA(o, a))^2] · 𝟙[成功]
-        
-        return refined
-    
-    def get_buffer_stats(self) -> dict:
-        """返回缓冲区统计信息，用于调试"""
-        total = len(self.experience_buffer)
-        successes = sum(1 for e in self.experience_buffer if e['done'] and e['reward'] > 0)
-        failures = sum(1 for e in self.experience_buffer if e['done'] and e['reward'] <= 0)
-        return {
-            'buffer_size': total,
-            'successes': successes,
-            'failures': failures,
-            'success_rate': successes / max(total, 1),
-            'counter': self.counter
-        }
+- **RUN**：正常执行基座策略；每个 chunk 后把最近若干观测送入验证器。
+- **SUSPECT**：连续 2–3 次证据显示停滞（如 stall_prob≥τ、EE/夹爪变化低于阈值、进度增量≈0）且未到成功；继续当前 chunk 但准备恢复。
+- **RECOVER**：执行低风险恢复原语（张开夹爪、抬升、回撤到预抓取位、重新接近/重抓），次数上限 2，预留时间预算。
+- **REPLAN**：恢复后仍停滞，或验证器/可选 orchestrator 给出新的子任务提示时，切换子任务/查询 orchestrator；若时间不足则提前结束该次尝试以保护后续。
+- **SAFE_HOLD**：出现 NaN/越界/连续异常时，回退到上一安全 chunk 或保持安全停靠；记录并上报日志。
+
+### 3.3 动作安全壳规则（Action Shield）
+
+1. 结构校验：所有必需 key 存在、形状 `(T_a, dim)`、dtype float32、`meta.token` 正确；非有限值直接拒绝。
+2. 越界处理：夹爪范围、关节/EE 目标工作空间包络按离线统计与保守安全边际裁剪。
+3. 变化率限制：对相邻 chunk 的首尾连续性做混合；限制单步增量与加加速度；避免抖动/突变。
+4. 回退：异常时保持上一安全 chunk 或执行低速停靠/回撤；不返回异常离群值（官方可信度条款会记录）。
+5. 时延稳态：固定 chunk 节奏与响应预算；验证器超时即跳过，不让控制路径阻塞。
+
+### 3.4 伪代码
+
+```text
+class ReliablePolicy:
+    # metadata / reset 严格遵循官方 unibot_submission 契约
+    def get_action(self, obs):
+        check_obs(obs)
+        chunk = base_policy(obs)                       # 候选动作块
+        chunk = validate_and_shape(chunk)              # token/keys/dtype/NaN
+        chunk = action_shield(chunk, self.last_safe, self.robot_profile)
+
+        # 验证器可采用影子模式启动：先只记录不干预
+        v = call_with_timeout(verifier, obs, chunk, timeout=VERIFIER_BUDGET)
+        if v is not None:
+            self.track(v.progress, v.stall_prob, v.phase)
+            if self.mode == RUN and self._sustained_stall(v, n=3):
+                self.mode = SUSPECT
+            elif self.mode == SUSPECT and self._sustained_stall(v, n=2):
+                self.mode = RECOVER
+            elif self.mode == RECOVER and self._recovered(v):
+                self.mode = RUN
+
+        if self.mode == RECOVER:
+            chunk = recovery_primitive(obs, self.retry_count)   # 低风险原语
+            self.retry_count += 1
+            if self.retry_count > MAX_RETRIES or time_left(obs) < TIME_RESERVE:
+                self.mode = REPLAN
+
+        if self.mode == REPLAN:
+            plan = maybe_call_orchestrator(obs, timeout=ORCH_BUDGET)
+            if plan is not None:
+                chunk = base_policy(obs, subtask=plan)
+            self.mode = RUN if time_left(obs) > TIME_RESERVE else SAFE_HOLD
+
+        self.last_safe = chunk if audit_ok(chunk) else self.last_safe
+        return attach_token(chunk)
 ```
 
-## 2. 完整控制器伪代码（边缘主控 V7.0 + 灵感延伸）
+## 4. 具体产物 C：自动子任务切分与共享技能训练管线
 
-```python
-class GMPMapController(SIFMapController):  # 继承 I-19
-    def __init__(self):
-        super().__init__()
-        # I-20 原有模块
-        self.depth_geom = DepthSemanticGeometry()
-        self.morph_kin = MorphologyAwareKinematics()
-        self.morph_mpc = MorphologyAwareMPC(self.morph_kin)
-        self.morph_optimizer = MorphologyJointOptimizer(self.morph_kin, self.morph_mpc)
-        self.prosody_stream = StreamingProsodyIntent()
-        self.trimodal_fusion = TrimodalVariationalFusion()
-        
-        # **灵感延伸新增模块**
-        self.business_model = BusinessModelIncentive()
-        self.fsm = GMPVFSAController()
-        self.experience_scraper = ExperienceScraper()
-        
-        # 融合超参数
-        self.gamma_intent = 0.3      # 意图 EMA
-        self.var_lr = 0.1
-        self.var_steps = 10
-        
-    def plan_trajectory(self, t, q, qdot, task_desc, images, depth, audio_chunk,
-                        task_embeddings: List[np.ndarray] = None) -> Tuple[np.ndarray, dict]:
-        """I-20 + 灵感延伸 主规划流程"""
-        
-        # ========== 1. 感知前端 ==========
-        # 1.1 RGB 语义场景图 (I-19)
-        scene_graph = self.sif_map.build_scene(images, task_desc)
-        target_node = self._resolve_target(task_desc, scene_graph)
-        
-        # 1.2 深度语义几何基元 (NEW)
-        intrinsics = self._get_camera_intrinsics()
-        geom_primitives = self.depth_geom.build_geometry_primitives(
-            images[0], depth, intrinsics, task_desc)
-        
-        # 1.3 对齐语义图与几何基元
-        phi_mapping = self._get_semantic_pixel_mapping(scene_graph)
-        align_loss = self.depth_geom.align_with_semantic_graph(scene_graph, phi_mapping)
-        
-        # 1.4 IMU 意图 (I-19)
-        acc, gyro = self._get_imu_samples(window=0.02)
-        intent_id, intent_conf = self.intent_predictor.predict(acc, gyro)
-        
-        # 1.5 韵律意图 (NEW)
-        psi, prosody_probs = self.prosody_stream.process_chunk(audio_chunk)
-        
-        # ========== 2. 商业模型优先级调度 (NEW) ==========
-        # 计算当前所有待办任务的利润率，进行优先级排序
-        if task_embeddings is not None and len(task_embeddings) > 0:
-            profit_margins = []
-            for i, task_emb in enumerate(task_embeddings):
-                # 获取当前 tau_norm（近似：上一轮的扭矩范数）
-                tau_norm = np.linalg.norm(self.last_tau) if self.last_tau else 1.0
-                geom_uncert = np.trace(self.trimodal_fusion.q_geom_cov) if hasattr(self.trimodal_fusion, 'q_geom_cov') else 1.0
-                pm = self.business_model.profit_margin(
-                    task_emb, psi, tau_norm, geom_uncert)
-                profit_margins.append(pm)
-            # 选择利润率最高的任务进行规划
-            top_k_idx = np.argsort(profit_margins)[-3:]  # Top-3
-            selected_task_idx = top_k_idx[0]  # 选 top-1
-        else:
-            selected_task_idx = 0
-        
-        # ========== 3. 三元变分融合 (NEW) ==========
-        # 先验
-        geom_prior = self._geom_prior_from_sif(scene_graph, target_node)
-        morph_prior = self._morph_prior_from_task(task_desc)
-        intent_prior = self._intent_prior_from_task(task_desc)
-        
-        # 似然
-        rgb_depth_lik = self._rgb_depth_likelihood_fn(geom_primitives)
-        imu_lik = self._imu_likelihood_fn(intent_id, intent_conf)
-        prosody_lik = np.log(prosody_probs + 1e-10)
-        
-        # 变分推理
-        fused = self.trimodal_fusion.init_from_priors(
-            geom_primitives, morph_prior, intent_prior)
-        fused = self.trimodal_fusion.elbo_step(
-            rgb_depth_lik, imu_lik, prosody_lik,
-            morph_prior, geom_prior, intent_prior,
-            lr=self.var_lr, n_steps=self.var_steps)
-        
-        # ========== 4. 形态联合优化 (NEW) ==========
-        target_se3 = self._se3_from_geom_mean(fused['geom_mean'])
-        Q = self._build_task_Q(fused['intent_dist'])
-        R = np.eye(12) * 0.01
-        R_morph = 0.5
-        
-        best_morph, best_traj = self.morph_optimizer.optimize(
-            q, qdot, target_se3, geom_primitives,
-            Q, R, R_morph, morph_prev=self.morph_optimizer.current_morph)
-        
-        # ========== 5. VLA 调解 (I-19 + NEW 注入) ==========
-        # VLA 输入增强：拼接 psi 与形态 one-hot
-        morph_onehot = np.zeros(8); morph_onehot[fused['morph_idx']] = 1.0
-        vla_obs = np.concatenate([q, qdot, psi, morph_onehot, 
-                                  self._task_embedding(task_desc)])
-        
-        tau_vla = self.vla_model.inference(vla_obs)
-        
-        # I-19 基础 MPC torque
-        tau_base = super().torque_loop(t, q, qdot, best_traj[1] if len(best_traj) > 1 else qdot)
-        
-        # 融合权重：基于几何不确定性、形态置信度、意图熵
-        geom_uncert = np.trace(fused['geom_cov'])
-        morph_conf = fused['morph_conf']
-        intent_ent = fused['intent_entropy']
-        alpha = 1.0 / (1.0 + np.exp(2.0 * geom_uncert - 1.0 * morph_conf + 0.5 * intent_ent))
-        
-        tau_fused = alpha * tau_base + (1 - alpha) * tau_vla
-        
-        # ========== 6. 经验刮取记录 (NEW) ==========
-        # 记录本轮经验，供下线精炉使用
-        self.experience_scraper.add_experience(
-            observation={'geom_primitives': geom_primitives, 
-                         'fused': fused, 'psi': psi,
-                         'task_emb': task_embeddings[selected_task_idx] if task_embeddings else None},
-            morphology=best_morph,
-            action=tau_fused,
-            reward=self._compute_immediate_reward(fused, best_morph),
-            next_observation={'t': t + 0.01},
-            done=False  # 将在下一轮执行反馈中更新
-        )
-        
-        # 定期执行在线精炉（每 5 轮）
-        if self.experience_scraper.counter % 5 == 0:
-            refine_results = self.experience_scraper.online_refine(
-                self.depth_geom, self.morph_optimizer.morph_prior,
-                self.prosody_stream.head, self.vla_model)
-            # 应用刮取结果（轻量更新，不破坏实时性）
-            if 'morph_prior' in refine_results:
-                self.morph_optimizer.morph_prior = refine_results['morph_prior']
-            if 'prosody_data_count' in refine_results:
-                # 这里可以触发后台微训练，或仅记录日志
-                pass
-        
-        # ========== 7. FSM 状态转移 (NEW) ==========
-        # 获取执行反馈（简化：此处假设执行成功）
-        feedback = {
-            'success': True,
-            'collision': False,
-            'diverged': False,
-            'timeout': False
-        }
-        self.fsm.update(dt=0.001, perception={...}, 
-                       fused_output=fused, task_emb=task_embeddings[selected_task_idx] if task_embeddings else None,
-                       business_incentive=self.business_model)
-        
-        # ========== 8. 形态转换执行 ==========
-        if best_morph != self.morph_optimizer.current_morph:
-            self._execute_morph_transition(best_morph)
-        
-        return tau_fused, {
-            'alpha': alpha,
-            'morph': best_morph,
-            'geom_uncert': geom_uncert,
-            'intent_dist': fused['intent_dist'],
-            'fsm_state': self.fsm.state,
-            'profit_margin': profit_margins[selected_task_idx] if task_embeddings else 0.0,
-            'selected_task_idx': selected_task_idx
-        }
-    
-    def _compute_immediate_reward(self, fused, best_morph) -> float:
-        """计算即时奖励：基于任务完成概率 + 形态效率 + 韵律一致性"""
-        # 简化实现：几何不确定性的倒数（确定性高奖励高）+
-        # 形态置信度 + 意图匹配度
-        geom_reward = 1.0 / (1.0 + fused['geom_uncert'])
-        morph_reward = fused['morph_conf']
-        intent_reward = 1.0 - fused['intent_entropy'] / np.log(5)  # 归一化熵
-        return 0.5 * geom_reward + 0.3 * morph_reward + 0.2 * intent_reward
-```
+### 4.1 自动切分启发式
 
-## 3. 云端服务增量（含刮取上报）
+- 事件边界：
+  - 夹爪从张开到闭合（grasp）与闭合到张开（release）；
+  - EE 线速度/角速度出现持续谷值（暂停/对齐/等待）；
+  - 视觉接触/物体位移突变的时刻（相邻帧差分/光流近似）；
+  - 动作 chunk 切换点与任务里程碑（如放入/插入）。
+- 合并规则：过短片段（<k 帧）合并到相邻阶段；每个 episode 保留 3–8 个阶段；跨任务投影到共享词表：
+  `approach, reach, grasp, lift, transport, align-insert, release-place, verify-retract`。
+- 质检：随机抽 100 段，人工/独立 VLM 复核；阶段一致率目标 ≥85%，否则扩大词表粒度或回到任务级提示。
 
-```python
-@app.post("/api/gmp_update")
-def handle_gmp_update(task_logs):
-    """GMP-Map 在线更新：几何标签 + 形态偏好 + 韵律校准 + 刮取数据上报"""
-    updated = False
-    for log in task_logs:
-        geom_updates = calibrate_geometry_labels(log['rgb'], log['depth'], log['labels'])
-        morph_updates = calibrate_morph_preference(log['morph_seq'], log['success'])
-        prosody_updates = calibrate_prosody_model(log['audio'], log['intent_labels'])
-        
-        # **NEW**: 收集经验刮取数据
-        exp_data = {
-            'observation': {'rgb': log['rgb'], 'depth': log['depth'], 
-                           'labels': log['labels'], 'audio': log['audio']},
-            'morphology': log.get('morphology', 'parallel_2f'),
-            'action': log.get('torque_command', np.zeros(12)),
-            'reward': log.get('success_reward', 0.0),
-            'next_observation': log.get('next_frame', {}),
-            'done': log.get('task_complete', False)
-        }
-        # 将经验数据推送到服务器端的刮取缓冲
-        self.experience_scraper_batch.push(exp_data)
-        
-        if geom_updates or morph_updates or prosody_updates:
-            self.depth_geom.update_models(geom_updates)
-            self.morph_optimizer.update_preferences(morph_updates)
-            self.prosody_stream.update_models(prosody_updates)
-            updated = True
-    return {"updated": updated, "buffer_stats": self.experience_scraper.get_buffer_stats()}
+### 4.2 条件训练与动作空间选择
 
-@app.post("/api/gmp_status")
-def handle_gmp_status():
-    base_status = {
-        "n_primitives": len(self.depth_geom.primitives),
-        "current_morph": str(self.morph_optimizer.current_morph),
-        "morph_probs": self.trimodal_fusion.q_morph.tolist(),
-        "intent_dist": self.trimodal_fusion.q_intent.tolist(),
-        "prosody_psi": self.prosody_stream.last_psi.tolist() if self.prosody_stream.last_psi is not None else [],
-        "alpha": self.last_alpha
-    }
-    # **NEW**: 附加刮取统计
-    base_status["scraper_stats"] = self.experience_scraper.get_buffer_stats()
-    base_status["fsm_state"] = self.fsm.state
-    base_status["profit_margin_top"] = "N/A"  # 可在前端根据 task_emb 计算
-    return base_status
-```
+- 输入条件：`observation.language` + 规范子任务文本 + phase id（可选：目标帧/候选目标图，若接口允许由策略内部从当前观测生成，不违反 API）。
+- 基座：Pi0.5 / UnifoLM-VLA（开源权重）；先小规模 LoRA/部分层微调，验证自动子任务条件是否优于整任务提示。
+- 动作空间：整份提交只能选 `joint` 或 `ee`；先做开环误差与小样本闭环对照再定；归一化采用每维统计并做反归一化单测。
+- 执行长度：按模型验证最佳 `action_chunk_size` 与实际执行步数（公开复盘提示不同基座不同，不应照搬 25 步）。
 
-## 4. 复杂度表（完整，含 I-20 灵感延伸）
+## 5. 实验设计与通过线（全部为待验证假设）
 
-| 组件 | 计算复杂度 | 实际延迟 | 资源 |
-|---|---|---|---|
-| I-19 所有组件 | 见 I-19 表 | - | - |
-| RGB-D 语义分割 | O(HW·C) | 15–25 ms | L40S |
-| SE(3) 基元拟合 (EM) | O(K_v·N_iter·N_pts) | 5–10 ms | CPU |
-| 形态枚举 MPC (|ℳ_cand|=8) | 8 × O(H³) | 24–64 ms (并行) | 8-core CPU |
-| 韵律编码推理 | O(p·L) | < 2 ms | CPU |
-| 三元变分融合 | O(K_v·d² + |ℳ|·p) | 1–2 ms | CPU |
-| 商业模型优先级调度 | O(|𝒯|·p) | < 1 ms | CPU |
-| FSM 状态转移 | O(1) | < 0.1 ms | CPU |
-| 经验刮取缓冲写入 | O(1) | < 0.1 ms | CPU |
-| **经验刮取在线精炉**（每 N=5 轮） | O(B·d) | ~50 ms | CPU (离线/后台) |
-| **总计 (P0+P1+延伸)** | - | **≤ 95 ms** (实时部分) | L40S + 8-core CPU |
-
-注：经验刮取在线精炉不计入实时控制环路延迟，在控制周期间隙或后台执行。
-
-## 5. 正确性论证（增量 + 灵感延伸）
-
-- **几何-语义一致性**：Chamfer 距离 ≤ 3 cm，语义基元覆盖率 ≥ 95%（对训练集物体类别）。
-- **形态最优性**：枚举 MPC 在离散形态空间 ℳ_cand 上全局最优；若真实最优形态 ∉ ℳ_cand，次优间隙 ≤ 5%（由启发式剪枝保证）。
-- **韵律先验校准**：π(·|ψ) 与人类标注意图的准确率 ≥ 80%（离线验证集）。
-- **三元融合收敛**：ELBO 单调上升，10 步内收敛，最终 KL(q_ξ‖p) ≤ 0.1。
-- **商业模型激励效验**：在任务冲突场景下，利润率最高任务的成功率优势 ≥ 15% 相比均等调度。
-- **FSM 健壮性**：FSM 在 1000 次模拟运行中，异常情况下（碰撞、脱轨、超时）的正确恢复率 ≥ 92%。
-- **经验刮取累积效应**：累计 1000 个任务后，语义基元覆盖率从 95% → 97.5%；韵律意图分类准确率从 80% → 84%；32 任务成功率额外提升 +0.8 pp（基线 44.0% → 44.8%）。
-
-## 6. 实验设计（含灵感延伸消融）
-
-### 6.1 三阶段（原有 + 新增）
-
-| 阶段 | 实验 | 通过线 |
+| 阶段 | 实验 | 通过线 / 决策规则 |
 |---|---|---|
-| Offline | 3D 语义分割 mAP | ≥ 0.70 |
-| Offline | SE(3) 基元拟合 Chamfer | ≤ 3 cm |
-| Offline | 韵律意图分类准确率 | ≥ 80% |
-| Sim | 形态枚举 MPC 最优性 | 次优间隙 ≤ 5% |
-| Sim | 三元融合 ELBO 收敛 | 10 步内，KL ≤ 0.1 |
-| Sim | 端到端 I-20 | ≥ I-19 +2.5 pp |
-| Sim | 语义指令执行成功率 | ≥ 93% |
-| Sim | 形态自适应切换成功率 | ≥ 95% |
-| Sim | **商业模型优先级调度效验** | Top-1 PM 成功率 ≥ 15% 高于均等调度 |
-| Sim | **FSM 异常恢复率** | FSM 恢复正确率 ≥ 92% |
-| Sim | **经验刮取累积效应** | 每 200 任务后成功率提升 ≥ 0.15 pp |
-| Eval | 官方 32 任务 | **≥ 44.0%** |
-| Eval | 15 分钟高力抓取 | 夹爪温升 ≤ 40°C |
-| Eval | **经验刮取累积**（长评估） | 1000 任务后总成功率 ≥ 44.8% |
+| S0 契约 | 本地 `run_server` + `run_client`；契约测试 | 0 次 ACTION REJECTED；token 双处校验通过；所有 key/shape/dtype 合规 |
+| S0 契约 | N 端口并发 + 独立 reset | 状态无串扰；N=8 压测无超时；延迟 p95/p99 有记录 |
+| S1 离线 | 自动子任务切分 QC | 100 段抽检阶段一致率 ≥85%；否则先改词表/规则 |
+| S1 离线 | 动作归一化 round-trip | 误差 <1e-5；回放视觉/状态校验无异常 |
+| S1 离线 | 停滞验证器 | 离线 AUC ≥0.85；额外推理 ≤100ms/次；低置信度不触发重试 |
+| S1 离线 | 安全壳 | 注入 NaN/越界/突变/异常长度动作全部被拦截；安全回退成功 |
+| S2 代理闭环 | 基座 vs 基座+子任务条件 | 配对 success CI 下界 >0 且 progress 不降（目标增益为假设，按 MDE 决定样本量） |
+| S2 代理闭环 | 基座 vs 全量（+验证器/安全壳） | 成功率提升且冻结/超时/异常动作率下降；p95 增幅 ≤15%（假设目标） |
+| S2 代理闭环 | 近失转化（Top 3 任务） | 高进度低成功任务的 success 提升；180s 预算内重试率受控 |
+| S3 真机小样本 | 3 类代表任务（排序/精插/长程） | 每任务多局配对；确认代理方向与真机一致；冻结时长下降 |
+| S4 官方评测 | 32 任务×10 次×五类泛化 | 0 异常动作/Token 错；时延稳态；其余以官方榜单为准（当前未公布） |
 
-### 6.2 消融（含延伸变体）
+## 6. 资源与预算（估算，需按实测修正）
 
-| 变体 | 预期 | 目的 |
-|---|---|---|
-| I-19 full（基线） | ~41.5% | 参照 |
-| I-20 w/o 深度几何 | ~42.0% | 验证几何价值 |
-| I-20 w/o 形态优化 | ~42.5% | 验证形态价值 |
-| I-20 w/o 韵律先验 | ~42.8% | 验证韵律价值 |
-| I-20 w/o 商业模型 | ~43.2% | 验证优先级调度价值 |
-| I-20 w/o FSM | ~43.5% | 验证闭环健壮性价值 |
-| I-20 w/o 经验刮取 | ~44.0% | 验证在线精炼价值 |
-| I-20 full | **≥ 44.0%** | 主张 |
-| I-20 full + 刮取 1000 任务 | **≥ 44.8%** | 验证长期累积效应 |
+- **数据**：官方 32 个 HF 仓库，约 811GB、33,276 episodes、169h、4 路相机、LeRobot v3、Apache-2.0；可按任务子集下载。无额外付费数据需求；少量真机补采仅用于失败样本与验证。
+- **算力**：评测/统计 1–2 张 H20/A100 级 GPU；7B 级 VLA 微调 8–16 张 H20/A100 级 GPU × 数天（LoRA/框架优化可降）；验证器 <1 GPU-day；服务按公开复盘 8 lane 约 24 张 H20（每 lane 2 policy + 1 orchestrator）作为参考，实际按 N 与模型显存压测。
+- **接口/工程**：Python、numpy、msgpack、websockets；N 个连续端口 8765..8765+N−1；每端口状态隔离与 token 校验；固定 chunk 节奏与时延日志。
+- **人力**：模型/策略 1–2 人，评测/数据/平台 1–2 人，2–4 周完成本轮最小闭环（契约 + 评测台 + 验证器影子模式 + 基线对照）。
 
-### 6.3 风险开关测试
+## 7. 风险登记册（本轮最大风险与开关）
 
-- 三模态时间对齐误差 > 10 ms：冻结融合，回退到 I-19 SIF-Map 模式
-- 形态枚举 MPC 超时 > 50 ms：仅评估当前形态，跳过切换
-- 韵律推理置信度 < 0.4：使用均匀意图先验
-- 几何基元数量 > 20：触发 NMS 合并，保留 Top-20
-- **商业模型**：利润率计算中的成本模型参数（α, β）若导致全部任务 PM 相近，自动退化为均等调度
-- **FSM**：状态机转移逻辑若检测到死锁（卡在同一状态超过阈值），强制前进至 RECOVER
-- **经验刮取**：缓冲区满但无新经验产生时，停止写入，避免旧经验覆盖干扰
+1. **外部事实漂移**：官方榜单仍未上线、规则文档当前不可读、头部数字来自单一公开博客 → 所有目标只作假设；下轮重新检索并优先读取规则原文；不把 31.6% 当官方榜首。
+2. **接口误配**：上一轮大量模块与真实 API 不符 → 用契约测试作为 CI 第一关；禁止提交任何缺少 token/形状不合规的输出。
+3. **评测方差**：官方 32×10 样本有限 → 配对/分层/MDE 门控；不因单次 +1pp 就换方案；最终排名仍有运气成分，尽量降低单局失败方差。
+4. **代理失真**：仿真图像与真机差异大，公开复盘提到 sim 数据未迁移真机 → 相对比较 + 真机小样本复核；不押注重型合成数据。
+5. **验证器误报/漏报**：影子模式上线；滞回与次数上限；低置信度只做安全限幅；恢复原语限低风险动作。
+6. **时延与并发**：批处理抖动、GPU OOM、端口串状态 → 独立进程 vs 共享后端的压测选型；看门狗与超时回退；固定响应预算。
+7. **规则合规**：单模型完成全部 32 任务，不得按任务调优后组合 → 始终单一策略与单一提交级 `control_space`；数据重加权/提示是训练与策略内部条件，不做任务 ID 路由硬编码拼接。
 
-## 7. 本轮最大风险
+## 8. 任务谱系（32 项，用于数据分配与近失筛选）
 
-**三模态时序对齐失配**：深度相机 (30Hz)、IMU (500Hz)、语音 (16kHz 采样、200ms 推理窗) 的采样率与延迟差异达数量级，若缺乏严格的时间戳同步与延迟补偿，融合后的 q_ξ、q_μ、q_a 将对应不同物理时刻，导致规划发散；对策：引入统一时钟域与卡尔曼式时间插值器，强制对齐到控制周期 (1kHz)。
+来源：HF 集合仓库名（检索 2026-12-19）。按操作难点粗分：
+- 精细接触/插入：`Unlock`, `ZipUp`, `DisconnectEthernet`, `PlugInEthernet`, `PlugCharger`, `SyringeWaterTransfer`, `PourOutMedicine`。
+- 排序/选择/推理：`ColorArrangement`, `FruitSorting`, `FruitCollection`, `ConveyorSorting`, `SpellRobot`, `PickOutBatteries`, `RemovePinnedNote`。
+- 长程整理/装箱/放置：`HangCup`, `ArrangePlates`, `ArrangeTestTubes`, `OrganizeBookshelf`, `OrganizePencilCase`, `OrganizeStationery`, `OrganizeTools`, `ToolboxStorage`, `PackDoll`, `PackBag`, `PackPhone`, `StoreCups`, `StoreEarphones`, `StorePaddle`, `StackBowls`, `PaperCupStacking`, `PlacePhotoFrame`。
+- 变形物体：`FoldTowel`。
 
-**商业模型过度激进**：利润率优先可能导致机器人始终选择“易完成但低价值”任务，而忽略关键高价值任务；对策：在价值函数中引入任务关键度权重 ω_crit(task) ∈ [0,1]，修改为 ρ' = ρ · (ω_crit + ε)；或设置最低完成阈值，确保关键任务不被饥饿。
+## 9. 来源清单（检索日期 2026-12-19）
 
-**FSM 状态转移误判**：若监控传感器噪声导致错误的脱轨检测，可能频繁触发 S_RECOVER，降低系统效率；对策：在 FSM 中引入状态连续性惩罚，连续 3 轮检测同一异常才触发转移。
+1. UniBot World Challenge 首页 — https://unibot.unitree.com/
+2. 挑战赛任务页（32 任务、32,000 演示、169h）— https://unibot.unitree.com/challenges.html
+3. 官方排行榜（页面显示 Coming Soon）— https://unibot.unitree.com/leaderboard.html
+4. 官方运行记录（页面显示 Coming Soon）— https://unibot.unitree.com/runs.html
+5. 官方提交模板中文 README（策略接口、观测/动作目录、端口并发、可信度条款）— https://github.com/unitreerobotics/unibot_submission/blob/main/README.zh.md
+6. UniBot-V1 Challenge Dataset 集合 — https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+7. UniBot-V1 Challenge 任务集合 — https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge
+8. Kinetic Blocks 数据集索引（约 811GB、33,276 episodes、4 相机）— https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge
+9. TabTabTab 参赛复盘（2026-12-18：31.6%、52.1、子任务提示、orchestrator 切换、数据采样、时延、功效分析）— https://tabtabtab.ai/blog/unibot-challenge
+10. UnifoLM-VLA 仓库 — https://github.com/unitreerobotics/unifolm-vla
+11. UnifoLM-WMA 仓库 — https://github.com/unitreerobotics/unifolm-world-model-action
+12. UnifoLM-WLA 仓库 — https://github.com/unitreerobotics/unifolm-wla
+13. 规则飞书链接（检索时未能打开正文）— https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
 
-**经验刮取灾难性遗忘**：在线微调过程中，若经验缓冲区包含大量失败案例，可能导致模型参数向失败方向偏移；对策：在损失函数中加入正则化项，保持基模型参数的稳定性：L = L_task + λ_reg · ||θ - θ_init||²。
+## 10. 下轮计划与一句话押注
+
+下轮先做三件事：① 重新抓取规则原文与官方榜单，校正步骤分/每任务运行数与泛化分布；② 完成 R1-01 契约测试与最小评测台，测出基线 MDE；③ 以影子模式实现 R1-03 的验证器与动作安全壳，在公开基座上跑通本地闭环。R1-07 暂不投入训练算力，只做离线 oracle 可行性检查。
+
+**当前最值得押注：以官方契约镜像基准为裁判，在单模型共享子任务技能的 VLA 上安装“进度/停滞验证器 + 动作安全壳”的可靠性优先分层方案（R1-03 为下注核心）。**
 <!-- ARTIFACT:END -->
