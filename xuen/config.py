@@ -373,7 +373,7 @@ dir = str(dir_raw) if dir_raw is not None else "rounds"
 repo_raw = rounds_data.get("repo")
 if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
 repo = str(repo_raw) if repo_raw is not None else ""
-    rounds = RoundConfig(
+rounds = RoundConfig(
         enabled=enabled,
         dir=dir,
         verify=verify,
@@ -389,6 +389,17 @@ repo = str(repo_raw) if repo_raw is not None else ""
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
     if reuse_raw is None:
+        reuse = True
+    elif isinstance(reuse_raw, bool):
+        reuse = reuse_raw
+    elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
+        if reuse_raw in (0, 1):
+            reuse = bool(reuse_raw)
+        else:
+            reuse = reuse_raw
+    else:
+        reuse = reuse_raw
+
         reuse = True
     elif isinstance(reuse_raw, bool):
         reuse = reuse_raw
