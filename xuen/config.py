@@ -384,7 +384,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         repo=repo,
         judge_command=str(rounds_data.get("judge_command", "")),
         judge_timeout=judge_timeout,
-)
+    )
 
     # --- words ---
     words_data = data.get("words", {}) or {}
