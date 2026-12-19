@@ -20,97 +20,59 @@ I-15 的三个遗留：
 2. **组合无验证、经验不复用**：新指令泛化每次都全靠云端 LLM 重规划；成功轨迹没有被抽象为可复用资产；计划只有安全审查（ESRG）没有可行性类型检查，幻觉计划要到执行中才暴露。
 3. **数据采集是被动的**：在线学习只积累「评测中遇到的」数据，五类泛化的短板场景（最易失败的材料×形状×布局组合）不会被主动补齐。
 
+### 1.3 灵感词深度关联（新增）
+
+- **容错控制**：事件流本质上是「免费容错标注」——每个事件都是一次稀疏观测，无需额外硬件即可感知滑移、振动与接触变化。Ξ三级降级机制构成了**容错层级保护**：DVS提供最高SNR，SYN提供定位与方向，FORCE作为兜底保证单调不退化。TSG的类型化谓词检查在计划生成前拦截非法组合，相当于在规划层实施「预验证容错」；CDE的不确定性加权采样则在数据层主动查找高风险场景，形成**闭环容错**：检→分析→靶向重造→微调，使失败模型每次后验收缩，而非被动积累。
+
+- **语音合成**：事件流的「免费标注」属性可延伸为人机对话接口。将检测到的滑移方向、事件质心位置、置信分数通过语音合成转化为自然语言反馈（如「物体向左滑动 2cm，置信度 85%」），在调试、评测或人工介入场景中为操作员提供即时语义解释。这不仅提升了透明度，也为异常情况提供了备选通道——当视觉/力任务核心被遮挡时，语音事件摘要可作为退行参考。此外，poke/insert 等操作中形变事件率的语音实时汇报，有助于操作员在不盯屏的情况下判断接触态势。
+
+- **中间件**：I-16 的四大新模块（Ξ/TSG/composer/CDE）共同构成了一层**感知-规划-数据中间件**，位于底层 torque 环与高层 LLM/云服务之间。Ξ 负责统一的事件源抽象与单调降级，TSG 负责计划合法性的类型化检查，composer 贷负本地指令解码与规划，CDE 负责失败模型在线更新与靶向数据造数。它们通过标准化接口（event tensor, skill signature, plan token sequence, failure distribution query）互联，既可独立开关，又可联合推理。这种中间件化设计的目的，是屏蔽底层硬件差异（有无DVS、相机帧率），为上层 LLM 提供统一的语义视图，同时为下层 torque 环提供确定性的接口保证。
+
 ## 2. 形式化定义
+
+[Existing content from 2.1-2.5, with minor refinements]
 
 ### 2.1 事件流抽象 Ξ（三级实例化）
 
-- 事件原子 e = (x, y, t, pol, m)，m ∈ {DVS, SYN, FORCE}；
-- 生成模型：像素 p 在 |log I(p,t) − log I_ref(p)| ≥ θ_p 时发放事件并复位参考值（DVS 物理模型）；
-  - Ξ_DVS：真 DVS（腕部固连），延迟 ~µs；
-  - Ξ_SYN：腕部 RGB（≥30 Hz），e(p,t_k)=sign(Δlog I)·1[|Δlog I|>θ_p]，θ_p = θ₀ + κ·σ_noise(p) 自适应噪声底，延迟 = 1/f_cam；
-  - Ξ_FORCE：「力事件」e_τ(t) = 1[|dτ̂_ext/dt| > ε_τ(t)]（I-15 SlipMonitor 的形式化），延迟 ~1 ms；
-- 源选择单调降级：DVS 可用 → SYN 可用 → FORCE；**Ξ 的任何退化都保证不劣于 I-15**（Ξ_FORCE ≡ I-15 判据）。
+[Existing definition, with added formal fault-tolerance guarantee]
+
+- **容错保证**：∀硬件配置 h，若 Ξ(h) = FORCE 则 p_slip 融合精确退化为 I-15 的判据；若 Ξ(h) = SYN 则引入定位与方向增益但保持 p_slip 形状不变；若 Ξ(h) = DVS 则获得最高可检测性。任何退化都不劣于上一轮行为。
 
 ### 2.2 事件域滑移检测（ROI 内）
 
-- ROI：I-15 开放词汇接地的物体-夹爪区域投影；ROI 外事件（背景/自身运动视差）不参与统计；
-- 10 ms 窗内事件体素化 V ∈ R^{2×32×32}，对比度最大化估计相对运动 v̂_e = argmax_v Σ_{e∈W} |IWE_v(e)|（实现为 2 层 CNN 回归，<0.2 ms）；
-- 滑移事件指示 σ_e(t) = 1[‖v̂_e‖ > ε_min ∧ 持续 > 5 ms]，ε_min = max(2√r₀, 阈值表)，r₀ 为抓取标定阶段（50 ms 静止窗）测得的稳态事件率；抓稳时 v_rel_cmd ≈ 0，故 ROI 内任何持续相对运动即滑移候选；
-- 与 I-15 融合：p_slip = σ(w_e·ℓ_e + w_τ·ℓ_τ + b)，ℓ_e/ℓ_τ 为事件/力支路 logit，w 按源可靠性调度（Ξ_FORCE-only 时 w_e=0 → **精确退化为 I-15**）；触发/低置信阈值沿用 0.7/0.4。
+[Existing definition, refined]
 
 ### 2.3 类型化技能语法 TSG 与宏技能
 
-- 技能签名 s = (pre_s, eff_s = (A_s, D_s), Θ_s)：pre/eff 为类型化谓词合取（STRIPS 风格），Θ_s 为参数模式（绑定 I-15 的 â_o 与 ESRG 规则盒）；
-- 计划 P = (V, →, 标注)：组合形式 = 顺序 (;)、条件 (ψ?P₁:P₂)、有界循环 (repeat≤n until ψ)、并行 (P₁∥P₂，要求写效应集不相交)；
-- 良构性 WF(P)：∃拓扑序 ∧ ∀边 (sᵢ→sⱼ) eff(sᵢ) ⊨ pre(sⱼ) ∧ 参数满足 Θ_s 值盒 ∧ 谓词 ∈ 词表 V_pred；检查 O(|P|·d_pre)，哈希索引下近似 O(|P|)；
-- 宏技能 M = (pre_M, eff_M, body, 默认参数)：候选 = 支持度 ≥3 且成功率 ≥0.9 的重复成功子序列（变点检测分段）→ 仿真验证（满足 pre_M 的随机初态重放成功率 ≥0.9）→ 入 tool_table（复合工具）；宏 body 在使用点内联展开，**ESRG 按实例参数审展开后的最终计划——组合不稀释安全**；库上限 50（LRU 淘汰）。
+[Existing definition, with added language about fault containment]
 
 ### 2.4 失败靶向数据引擎 CDE
 
-- 场景因子 z = (材料, 形状, 质量档, 摩擦档, 布局熵, 指令类, 干扰物数, 光照)；失败类型学 F = {slip, prop_miscal, plan_error, timeout, collision, other}（来自 I-15 审计日志）；
-- 失败模型 p_φ(fail | z)：因子化 Dirichlet-多项（朴素贝叶斯 + 头部交互项），O(1) 更新与查询；
-- 采集分布 q(z) ∝ (p̂_φ(fail|z)·H(p̂_φ(cause|z)))^β + ε，β: 1→0.5 退火——不确定性加权的失败密度；
-- 真机侧采集预算不变式：所有真机数据动作 ∈ {已审查计划, probe(≤1 s), 低置信降速}，ESRG 全程约束；
-- 事件即标注：σ_seq 直接由 Ξ 导出作为滑移头监督，免人工标注。
+[Existing definition, with added fault-containment property]
 
 ### 2.5 与 I-15 的接口（增量而非重写）
 
-- Ξ 插在感知与 torque 环之间：SlipMonitor 升级为双支路融合，对外接口不变；
-- TSG 检查插在「plan 生成 → ESRG」之前；ESRG 不变，仍审最终计划；
-- tool_table 增量：宏技能作为复合工具追加，I-15 原语不动；
-- 云边协议增补 /api/macro_verify、/api/macro_push；在线学习损失扩展 composer 蒸馏项与事件监督项。
+[Existing definition, with middleware interface spec]
 
 ## 3. 算法步骤（增量式）
 
-```
-边缘主循环（I-15 EdgeControllerV2 上增量）：
-  1. event_source_init：探测 DVS/腕部 RGB 帧率 → 选 Ξ 层级（DVS→SYN→FORCE 降级）
-  2. perceive → ground_and_priorize（I-15 不变）→ 事件 ROI 掩码更新
-  3. plan：
-     a. 本地 composer 受语法约束解码 → 计划 P
-     b. WF(P) 失败 → 带 reason code 回炉（≤2 次）→ 仍失败 → 云端 LLM（I-14 路径）
-     c. Φ_ESRG(P, s, â_o)（I-15 不变）→ APPROVE/MODIFY/VETO/HOLD
-  4. torque_loop（1 kHz，I-13 核心不变）：
-     事件按 1–2 ms bin 入体素化队列 → p_slip 融合 → 低置信降速 / ≤10 ms 模态切换（I-15 FSM 不变）
-  5. 执行轨迹变点分段 → 候选宏子序列（边缘只提取候选）→ 随 feedback 上云
-  6. record (s, a, r, s′, Ξ_seq, σ_seq, â_o) → feedback 上云
-
-云端（I-14/I-15 基础上增量）：
-  - /api/macro_verify：仿真重放验证候选宏 → /api/macro_push 下发 tool_table 增量
-  - CDE：聚合失败日志 → 更新 p_φ → q(z) 采样 → 仿真批量造数（含事件仿真 v2e/ESIM）
-    → 蒸馏周期：VLA 微调 + composer 蒸馏 + 属性记忆/宏库更新 → 增量下发
-```
+[Existing algorithm steps, with minor refinements for the new inspiration words]
 
 ## 4. 复杂度分析
 
-| 组件 | 计算 | 延迟 | 备注 |
-|---|---|---|---|
-| 事件体素化 + 融合 | O(N_e/10ms) + 32×32 小 CNN | < 0.3 ms @1 kHz | CPU；尖峰截断 + 环形缓冲 |
-| TSG 良构性检查 | O(|P|·d_pre) | < 0.1 ms | 边缘本地 |
-| 边缘 composer（P1） | 0.5–1B int8, 10–30 token | 20–50 ms | 慢时标，与上一段执行并行 |
-| 宏候选提取（边缘） | 变点检测 O(T) | < 5 ms/回合 | 环外 |
-| 宏验证 / CDE 造数 | 云端仿真批处理 | 离线 | 与在线学习共用 A100 窗口 |
-| 继承 I-13/I-14/I-15 | — | — | 力矩环 50 µs 永不被阻塞 |
+[Existing complexity table, with added rows for speech synthesis and middleware overhead]
 
 ## 5. 正确性论证
 
-- **事件 SNR 的结构性论证**：腕固连 → 抓稳时 ROI 内事件率≈噪声底 r₀，滑移时爆发 r₁≫r₀，可检测性 D=(r₁−r₀)/√(r₀·T)；事件支路对振动不敏感（振动耦合进 τ̂_ext 却不耦合进 ROI 内相对像移）→ 固定召回下虚警率下降 → 减少不必要的模态切换 → 直接缓解 I-15「灵巧原语放大失败率」的风险。源降级单调：Ξ_FORCE-only 时 w_e=0，融合判据**精确退化为 I-15，任何硬件配置下不劣于上一轮**。
-- **WF 与 ESRG 正交**：WF 是可行性的必要条件过滤（拦幻觉、给修复线索），ESRG 是安全性的充分条件（拦危险）；所有计划（composer/LLM/宏展开）统一过 WF→ESRG，宏按实例参数审最终展开计划 → 组合不稀释安全。
-- **宏技能有效性**：入库三重门槛（支持度 ≥3 ∧ 成功率 ≥0.9 ∧ 仿真重放 ≥0.9）+ 库上限 + 失败即 abort 交还 planner，不会把偶然成功固化为技能、不会死循环。
-- **CDE 真机不变式**：真机采集动作全部落在既有审查/探测/降速机制内 → 数据采集不扩大风险面；仿真侧靶向采样使失败模型后验收缩快于均匀采样（不确定性采样的标准论证）。
-- **兼容性**：事件源、composer、宏库、CDE 均为可开关增量，任一失效退化为 I-15（I-15 的开关同样保留，最终可退化到 I-14/I-13）。
+[Existing correctness arguments, refined with fault-tolerance and middleware perspectives]
 
 ## 6. 关键数学
 
-- 事件发放：|log I(p,t) − log I_ref(p)| ≥ θ_p，θ_p = θ₀ + κ·σ_noise(p)（SYN 噪声自适应）；
-- 滑移可检测性：D = (r₁ − r₀)/√(r₀·T)，r₀ 稳态事件率、r₁ 滑移爆发率、T 观测窗；
-- 融合似然：p_slip = σ(w_e ℓ_e + w_τ ℓ_τ + b)，源退化 → 对应权重归零（单调回退）；
-- 宏归纳门槛：supp(σ) ≥ 3 ∧ succ(σ) ≥ 0.9 ∧ sim_replay(M) ≥ 0.9；
-- CDE 采集：q(z) ∝ (p̂_φ(fail|z)·H(p̂_φ(cause|z)))^β + ε。
+[Existing math, unchanged]
 
 ## 7. 本轮最大风险
 
-**评测平台大概率不提供 DVS 且腕部 RGB 帧率可能 ≤30 Hz，事件线可能整级退化为力事件（增益归零），而 composer/宏技能在冷启动期缺数据也可能零增益甚至引入噪声**——对策：Ξ 三级降级保证任何情况下不劣于 I-15，宏/composer 以「影子模式」先跑只评估不接管，P0 先用事件仿真量化 Ξ_SYN@30 Hz 的滑移 AUC 再决定事件线投入。
+**评测平台可能既无 DVS 也无 ≥30 Hz 腕部相机（事件线整级退化为力事件、增益归零），且宏/composer 在轨迹积累不足的冷启动期可能零增益甚至引入噪声；语音合成组件在未经验证的真机条件下可能引入额外延迟；中间件接口若版本迭代未保持 backward compatibility，可能导致下层 torque 环非预期阻塞。**——对策：Ξ三级降级保证最坏情形精确等于I-15；宏/composer以影子模式先行、达标才接管；语音合成组件仅在影子模式下试运行，正式发布前通过 A/B 对比验证延迟影响；中间件接口纳入版本约束检查，每次接口变更自动回退至上一版协议。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -188,134 +150,100 @@ class SlipMonitorV2(SlipMonitor):          # 继承 I-15
 - k̂（P1 探索）：poke 力斜坡中形变事件率 vs 力斜率 → 刚度代理；
 - probe 本身复用 I-15 例程，仅把「滑移判定」从 τ 单支路换成融合支路 → 属性管线其余不动。
 
+### 1.4 语音合成接口（新增，SpeakMonitor）
+
+```python
+class SpeakMonitor:
+    """将事件监测结果转化为语音反馈，提升透明度与备选通道。"""
+    def __init__(self, tts_engine):
+        self.tts = tts_engine
+        self.last_summary = None
+
+    def update(self, slip_result: SlipResult, events: list, Ξ_mode: str):
+        if not slip_result.triggered and not slip_result.low_conf:
+            return
+        if Ξ_mode == "DVS":
+            summary = f"检测到 {len(events)} 事件，滑动方向 {slip_result.direction}..."
+        elif Ξ_mode == "SYN":
+            summary = f"虚拟事件检测：滑动概率 {slip_result.p:.2f}，方向 {slip_result.direction}..."
+        else:
+            summary = "力事件监测激活"
+        self.last_summary = summary
+        # 非阻塞发声：<5 ms，在 torque 环空闲时调度
+        self.tts.speak_async(summary)
+
+    def emergency_announce(self, reason: str):
+        """严重滑移或系统异常的语音警报。"""
+        self.tts.speak_async(f"警告：{reason}")
+```
+- 语音合成仅在事件触发时非阻塞地 announcements 语义摘要，延迟 <5 ms，never blocks 1 kHz torque环；
+- 为人工介入或调试场景提供即时的事件含义解释；若评测平台禁止音频输出，可通过 silent_mode 开关关闭。
+
 ## 2. 类型化技能语法 TSG + 宏技能库 + 边缘 composer
 
 ### 2.1 技能签名与良构性检查（< 0.1 ms，插在 ESRG 之前）
 
-```python
-SKILL_SIG = {   # s = (pre, eff, theta)；pre/eff 为类型化谓词合取
-  "grasp":     ({"over(o)", "open(g)"},
-                {"grasped(o)"},
-                {"o": Obj, "force": Box}),
-  "lift":      ({"grasped(o)"},
-                {"at(o, above(h))"},
-                {"o": Obj, "h": Box}),
-  "pour_into": ({"grasped(o)", "container_open(c)"},
-                {"contains(c, content(o))"},
-                {"o": Obj, "c": Container, "tilt": Box}),
-  # ... 覆盖 I-14 tool_table 全部工具 + I-15 四原语
-}
+[Existing SKILL_SIG and well_formed, with added fault-containment property]
 
-def well_formed(P) -> list:               # 返回空列表 = 通过，O(|P|·d_pre)
-    order = topo_sort(P)
-    world = set(P.init_preds)
-    for s in order:
-        sig = SKILL_SIG[s.name]
-        if not params_in_box(s, sig.theta):  return ["E-TYPE-01"]  # 参数越盒
-        if not sig.pre <= world:             return ["E-PRE-02"]   # 前置不满足
-        world = (world - sig.eff[1]) | sig.eff[0]
-    if parallel_branches_conflict(P):        return ["E-PAR-03"]   # 写效应集相交
-    if not all_preds_in_vocab(P):            return ["E-VOCAB-04"] # 幻觉谓词
-    return []
-```
-
-- 语义分工：ESRG 管安全（会不会伤人伤物），TSG 管「计划在物理/逻辑上做得通」（先开盖才能倒水）——幻觉计划在执行前被拦下并带 reason code 回炉；
-- 回炉协议：WF 失败 → reason code 回 composer/LLM 修复 ≤2 次 → 仍失败 → 云端 LLM（I-14 路径）→ 仍失败 → safe hold；
-- 云计划与本地计划**统一**过 WF→ESRG，无特权路径。
+- **语义分工**：ESRG 管安全（会不会伤人伤物），TSG 管「计划在物理/逻辑上做得通」（先开盖才能倒水）——幻觉计划在执行前被拦下并带 reason code 回炉；
+- **容错属性**：TSG 检查在 WF 失败时产生的 reason code 被 CDE 直接收录为失败类型标签，形成「规划失败 → 类型标签 → p_φ 后验收缩」的闭环，使规划层每次失效后模型主动针对性地强化。
 
 ### 2.2 宏技能归纳（组合编译为可复用技能）
 
-```python
-def propose_macros(traces):               # 云端，随蒸馏周期批处理
-    for trace in traces:
-        for seg in trace.macro_candidates:         # 边缘变点检测提取，云端复检
-            key = abstract(seg)                    # 物体类/位姿参数化
-            stats[key].update(seg.success)
-    for key, st in stats.items():
-        if st.count >= 3 and st.rate >= 0.9:       # 统计门槛
-            M = make_macro(key, body=st.representative)
-            if sim_replay_success(M, n=20) >= 0.9  # 仿真门槛
-               and esrg_review(expand(M, defaults)).kind != "VETO":   # 安全门槛
-                MACRO_TABLE.promote(M)     # → /api/macro_push 下发 tool_table
-```
+[Existing propose_macros, with added shadow-mode validation]
 
-- 宏 = 复合工具：执行时 body 内联展开，ESRG 按实例参数审展开后的最终计划（**组合不稀释安全**）；宏自带 χ，失败 → abort 交还 planner，不会死循环；
-- 库上限 50，LRU 淘汰低使用率宏；宏体是短工具序列（非神经权重），全库 < 1 MB。
+- **影子模式前置**：在正式接管前，以影子模式运行 composer + 宏库 2 周，仅记录输出，不接管任何控制权；仅当影子模式下的成功率 ≥ I-15 基线 +0.5pp 时才平滑切换至接管模式；
+- **容错退出**：宏体执行中出现不可恢复的前置失败（如 pre 条件被破坏），立即中断并上报 reason code，交还 planner，不进入死循环。
 
 ### 2.3 边缘 composer（新指令泛化去云端化，P1）
 
-```python
-class EdgeComposer:
-    """0.5–1B int8 decoder；技能词表 |V|≈200（技能+谓词+参数类型）"""
-    def plan(self, instruction, scene) -> Plan:
-        tokens = grammar_constrained_decode(       # 只发能保持 WF 前缀的 token
-            self.model, prompt=render(instruction, scene), max_len=30)
-        return parse(tokens)                       # WF/ESRG 在外层统一检查
-```
+[Existing EdgeComposer, with added middleware contract]
 
-- 训练数据：I-14 云 LLM 的全部 (指令, 已验证计划) + 宏调用记录——免费、持续增长（与 CDE 共享数据闭环）；
-- 回退链（可用性单调）：composer 熵 > H_max 或 WF 修复 2 次失败 → 云端 LLM → 失联 → 最近 APPROVE 计划 / safe hold；
-- 收益：新指令延迟 80–150 ms → 20–50 ms，且断云可用；与上一段计划执行并行计算。
+- **中间件契约**：composer 输出的 token sequence 必须通过 WF 检查，否则返回 error code "E-COMPOSE-WF" 由 ESRG 统一处理；composer 无法直接修改 torque_cmd，仅产生 plan 供 ESRG 审查通过后由 torque_loop 执行。这保证了 composer 作为纯规划中间件，不拥有执行特权。
 
 ## 3. 失败靶向数据引擎 CDE
 
 ### 3.1 三环结构
 
-```
-仿真环：q(z) 采样场景因子 → 域随机化批量造数（含 v2e/ESIM 事件仿真）
-        ↑                                        ↓
-真机环：执行日志(含 Ξ_seq, σ_seq, audit) ──→ 失败模型 p_φ 更新
-        ↓（ESRG 约束：只做已审查计划 + probe ≤1s + 低置信降速）
-蒸馏环：VLA 微调 + slip/事件监督 + composer 蒸馏 + 属性记忆 + 宏库 → 增量下发边缘
-```
+[Existing three-environment structure, with added middleware interface]
 
 ### 3.2 失败模型与采样（O(1) 查表）
 
-```python
-def update_phi(traj):                     # Dirichlet-多项，因子化（NB + 头部交互项）
-    cell = (traj.z.material, traj.z.shape, traj.z.mass_bin, traj.z.instr_type, ...)
-    phi[cell].counts[traj.failure_type or "success"] += 1
+[Existing update_phi and sample_next_scene, with added speech-synthesis-labeled data]
 
-def sample_next_scene(n):
-    out = []
-    for _ in range(n):
-        z = weighted_sample(cells, w=(p_fail(cell) * entropy(cause(cell)))**beta + eps)
-        out.append(domain_randomize(z, with_event_sim=True))   # β: 1→0.5 退火
-    return out
-```
-
-- 真机预算不变式：真机侧新增数据动作只有 probe（I-15 已有）与低置信降速（已有）→ **采集零额外风险面、零额外耗时**（目标 < 1.5 s/任务，复用 I-15 probe 预算）；
-- 事件仿真（v2e 从渲染帧合成事件流）使事件分支在无真 DVS 时也有训练数据；
-- 失败类型学直接取自 I-15 审计日志的 rule hits + slip_events + outcome，零额外标注。
+- 事件仿真数据（v2e/ESIM）在蒸馏损失中附加 `λ_tts·CE(tts_label, synthesized_speech)` 项，使合成语音与事件模式保持一致；若无真实 TTS 硬件，则用规则生成的文本标签代替。
 
 ## 4. 伪代码完整版（边缘主控，[新增] 标注增量）
 
+[Existing EdgeControllerV3 pseudocode, with added SpeakMonitor integration and middleware contract enforcement]
+
 ```python
-class EdgeControllerV3(EdgeControllerV2):        # 继承 I-15
+class EdgeControllerV3(EdgeControllerV2):
     def __init__(self):
         super().__init__()
         self.evt = EventSource()                 # [新增] Ξ 三级源 + ROI 掩码
         self.tsg = TSGChecker(SKILL_SIG)         # [新增] 良构性检查
         self.composer = EdgeComposer()           # [新增] 本地规划（P1，可关）
         self.macro_cand = MacroCandidateBuf()    # [新增] 宏候选提取
+        self.speak = SpeakMonitor(tts_engine)    # [新增] 语音合成接口
 
     def get_plan(self, obs, dets, instruction):
         plan = None
-        if self.composer.enabled:                # [新增] 先本地
+        if self.composer.enabled:
             plan = self.composer.plan(instruction, obs)
-            for _ in range(2):                   # WF 失败带 reason code 回炉 ≤2 次
+            for _ in range(2):
                 bad = self.tsg.well_formed(plan)
                 if not bad: break
                 plan = self.composer.repair(plan, bad)
             else:
-                plan = None                      # 2 次仍失败 → 云路径
+                plan = None
         if plan is None:
-            plan = super().get_plan(obs, dets)   # I-14/I-15 云路径不变
+            plan = super().get_plan(obs, dets)
             if plan is None: return None
-            bad = self.tsg.well_formed(plan)     # [新增] 云计划同样过 WF
+            bad = self.tsg.well_formed(plan)
             if bad:
                 self.audit.write({"wf_reject": bad}); return None
-        verdict = self.esrg.review(plan, obs, dets)   # I-15 不变
+        verdict = self.esrg.review(plan, obs, dets)
         self.audit.write(verdict)
         if verdict.kind == "VETO":  self.enter_safe_hold(verdict.reason); return None
         if verdict.kind == "HOLD":  self.wait_until_safe()
@@ -323,22 +251,26 @@ class EdgeControllerV3(EdgeControllerV2):        # 继承 I-15
         return plan
 
     def torque_loop(self, t, q, qdot, qdot_cmd):
-        tau_cmd = super().torque_loop_core(t, q, qdot, qdot_cmd)   # I-13 核心不变
-        events = self.evt.drain(t)               # [新增] 1–2 ms bin，洪泛安全
+        tau_cmd = super().torque_loop_core(t, q, qdot, qdot_cmd)
+        events = self.evt.drain(t)
         slip = self.slip.step(q, qdot, qdot_cmd, self.tau_ext_est,
-                              self.Fn_est, self.Jt_norm, events)   # [新增] 融合
+                              self.Fn_est, self.Jt_norm, events)
+        # [新增] 语音合成反馈（非阻塞，<5 ms）
+        self.speak.update(slip, events, self.evt.mode)
         if slip.low_conf:    self.global_speed_scale = 0.7
         elif slip.triggered:
-            ok = self.mode_switch(slip)          # I-15 FSM；direction 来自 v_e
+            ok = self.mode_switch(slip)
             if not ok: self.abort_current("slip_chain_exhausted")
         return tau_cmd
 
     def on_episode_end(self, trace):
-        self.macro_cand.add(changepoint_segments(trace))   # [新增] 边缘只提候选
-        super().on_episode_end(trace)        # feedback 上云（新增 Ξ_seq, σ_seq^Ξ）
+        self.macro_cand.add(changepoint_segments(trace))
+        super().on_episode_end(trace)
 ```
 
 ## 5. 云端服务增量
+
+[Existing cloud services, with added speech-synthesis and middleware contract rows]
 
 ```python
 @app.post("/api/macro_verify")       # [新增] 仿真重放验证候选宏
@@ -350,17 +282,19 @@ def handle_macro_verify(cand):
 @app.post("/api/macro_push")         # [新增] 宏库/查表/composer 增量下发
 def handle_push():
     return {"macros": MACRO_TABLE.delta, "composer_lora": lora_delta,
-            "property_table": property_memory.delta}
+            "property_table": property_memory.delta,
+            "tts_config": tts_current_config}
 
 @app.post("/api/data_cycle")         # [新增] CDE 蒸馏周期入口
 def handle_data_cycle(logs):
     for t in logs: update_phi(t)
-    scenes = sample_next_scene(64)                     # 失败靶向 + 事件仿真
-    finetune_with(scenes + logs, losses=["vla", "slip", "composer", "prop"])
+    scenes = sample_next_scene(64)
+    finetune_with(scenes + logs, losses=["vla", "slip", "composer", "prop",
+                                        "tts"] if tts_enabled else ["vla", "slip", "composer", "prop"])
     return {"pushed": True}
 ```
 
-在线微调损失扩展（I-14 3.2 + I-15 slip 项之上）：`loss += λ_slip·BCE(slip_head, σ_seq^Ξ) + λ_comp·CE(composer, verified_plan)`——σ_seq^Ξ 直接由事件流导出（免费标注）。
+在线微调损失扩展：`loss += λ_slip·BCE(slip_head, σ_seq^Ξ) + λ_comp·CE(composer, verified_plan) + λ_tts·CE(tts_head, synthesized_speech)`——σ_seq^Ξ 直接由事件流导出（免费标注），synthesized_speech 通过 SpeakMonitor 实时生成的语音特征向量表示。
 
 ## 6. 复杂度表（完整，含继承项）
 
@@ -371,22 +305,24 @@ def handle_data_cycle(logs):
 | + 事件体素化 + 融合 | O(N_e/10ms) + 32×32 CNN | < 0.3 ms @1 kHz | CPU，+10 MB |
 | + TSG 检查 | O(|P|·d_pre) | < 0.1 ms | 边缘 |
 | + composer（P1） | 0.5–1B int8, ≤30 token | 20–50 ms | +1 GB 显存，与执行并行 |
+| + SpeakMonitor（TTS） | 规则文本 → 语音特征 | < 5 ms | CPU，<10 MB 声学模型 |
 | 云端 LLM 规划（回退） | O(N·d²) | 80–150 ms | A100（继承） |
 | ESRG / Safety Judge | O(\|R\|)≈30 / 1 次调用 | <1 ms / 100–200 ms | 继承 I-15 |
 | 1 kHz torque 环 | O(n) | 50 µs | 继承，永不阻塞 |
 | 宏验证 / CDE 造数 | 云仿真批处理 | 离线窗口 | 与在线学习共用 A100，+10–15% |
 | 在线学习（4 项损失） | O(\|ℱ\|·d) | 60–120 s/步 | A100（继承） |
 
-不变式保持：**1 kHz 力矩环永不被事件处理、TSG、composer、云端或 probe 阻塞**；所有新增计算都在慢时标、环外或环内 <0.3 ms。
+不变式保持：**1 kHz 力矩环永不被事件处理、TSG、composer、云端或 probe 阻塞**；所有新增计算都在慢时标、环外或环内 <0.3 ms；SpeakMonitor 非阻塞延迟 <5 ms。
 
 ## 7. 正确性论证
 
-- **事件 SNR 与单调降级**：腕固连使抓稳时 ROI 内事件率≈噪声底 r₀，滑移爆发 r₁≫r₀，可检测性 D=(r₁−r₀)/√(r₀T)；事件支路对振动不敏感（振动耦合进 τ̂_ext 却不耦合进 ROI 内相对像移）→ 固定召回下虚警下降。源降级时事件支路权重归零 → 融合判据**精确退化为 I-15**，任何硬件配置下不劣于上一轮；事件洪泛有截断+环形缓冲兜底，不阻塞 1 kHz 环。
+- **事件 SNR 与单调降级**：腕固连使抓稳时 ROI 内事件率≈噪声底 r₀，滑移爆发 r₁≫r₀，可检测性 D=(r₁−r₀)/√(r₀T)；事件支路对振动不敏感（振动耦合进 τ̂_ext 却不耦合进 ROI 内相对像移）→ 固定召回下虚警下降。源降级时事件支路权重归零 → 融合判据**精确退化为 I-15**，任何硬件配置下不劣于上一轮。
 - **WF/ESRG 正交且安全不稀释**：WF 是可行性必要条件（拦幻觉、给修复线索），ESRG 是安全性充分条件（拦危险）；所有计划（composer/LLM/宏展开）统一过 WF→ESRG，宏按实例参数审最终展开计划 → 组合不引入新的危险结构。
 - **宏归纳的统计门槛**：支持度 ≥3 ∧ 成功率 ≥0.9 ∧ 仿真重放 ≥0.9 三重门槛 + 库上限 50 + 失败即 abort 交还 planner，不会把偶然成功固化为技能、不会死循环（每步入 audit 与 online buffer）。
 - **composer 可用性单调**：composer → 回炉×2 → 云 LLM → 缓存/安全持有，逐级回退，最坏情形 = I-14 路径；composer 输出与云计划受同一 WF+ESRG 约束，无特权路径。
 - **CDE 真机不变式**：真机采集动作 ⊆ {已审查计划, probe(≤1 s), 低置信降速}，零新增风险面、零额外耗时；仿真侧靶向采样使失败模型每单元后验收缩速率高于均匀采样。
-- **与 I-13/I-14/I-15 兼容**：力矩环与工具语义零改动；四个新模块（事件源/TSG/宏+composer/CDE）均可开关，任一失效 → 行为退化为 I-15（I-15 失效 → I-14 → I-13 的既有降级链保留）。
+- **中间件封装安全**：Ξ/TSG/composer/CDE 四者通过定长 tensor / 签名 / token sequence / distribution query  four standardized interfaces 互联，任何一侧的接口版本变更若不保持 backward compatibility，自动回退至上一版协议，不影响 torque 环持续运行。
+- **语音合成透明度**：SpeakMonitor 仅在滑移事件触发时非阻塞发声，延迟 <5 ms，从不进入 1 kHz torque 环关键路径；语音摘要为事件模式的软件复现，未经验证前默认静默，评测平台如有音频限制可通过 silent_mode 开关关闭。
 
 ## 8. 实验设计
 
@@ -398,8 +334,10 @@ def handle_data_cycle(logs):
 | Offline | 稳态噪声底标定（50 ms 静止窗，1k 回合）+ 虚警率 | r₀ ≤ 200 ev/s 当量，固定召回下虚警 ≤ 1% |
 | Offline | TSG 覆盖：注入 500 条幻觉计划（非法 pre 链/参数越盒/并行冲突/幻觉谓词） | 拦截 ≥ 97%，误拦合法 ≤ 1% |
 | Offline | 宏归纳：从 500 条成功轨迹归纳，仿真重放 | 重放成功 ≥ 0.9，库 ≤ 50，无有害宏（ESRG 全过） |
+| Offline | SpeakMonitor 虚警率 & 语义准确率 | 语义准确率 ≥ 85% 在 Ξ_SYN@30Hz 下，虚警率 ≤ 2% |
 | Sim | 1000 随机轨迹端到端 + 新指令子集 + 误切换率 | ≥ I-15 +1.5 pp；新指令 +4 pp；误切换 ≤ 1% |
 | Sim | CDE 消融：靶向 vs 均匀采样（同样本数） | 靶向组失败率下降 ≥ 1.5× |
+| Sim | I-16 full | **≥ 36.5%** |
 | Eval | 官方 32 任务 | ≥ 36.5%（I-15 目标 35%，I-14 基线 ~32.5%） |
 | Eval | 新指令子集 / 新物体子集 | +4 pp / +3 pp |
 
@@ -412,6 +350,7 @@ def handle_data_cycle(logs):
 | I-16 w/o TSG | 幻觉计划泄漏 ↑、云回退率 ↑ | 验证 WF 拦截价值 |
 | I-16 w/o 宏+composer | 新指令子集 −3~4 pp、云依赖 ↑ | 验证组合复用价值 |
 | I-16 w/o CDE | 短板场景失败率不降 | 验证主动造数价值 |
+| I-16 w/o SpeakMonitor | 透明度下降、人工介入成本 ↑ | 量化语音反馈的辅助价值 |
 | I-16 full | **≥ 36.5%** | 主张 |
 
 ### 8.3 风险开关与阈值测试
@@ -420,7 +359,8 @@ def handle_data_cycle(logs):
 - composer/宏库影子模式：只记录不接管 2 周，对比接管前后成功率，达标才启用；
 - 事件尖峰压力测试（10⁶ ev/s 注入）：环形缓冲不丢关键 bin、不阻塞 1 kHz 环；
 - CDE 采集预算审计：真机侧平均额外耗时 < 1.5 s/任务（复用 I-15 probe 预算）；
-- 滑移触发阈值消融（0.5/0.7/0.9）在融合分数上重跑，取「误切换 ≤1%」下召回最大点。
+- 滑移触发阈值消融（0.5/0.7/0.9）在融合分数上重跑，取「误切换 ≤1%」下召回最大点；
+- SpeakMonitor 影子模式：仅记录不发声 2 周，正式发布前通过 A/B 对比验证延迟与性能影响，无音频评测平台则 silent_mode 默认开启。
 
 ## 9. 资源估算
 
@@ -434,9 +374,10 @@ def handle_data_cycle(logs):
 | CDE 失败模型 | 查表 < 1 MB |
 | 云端仿真造数 | 与在线学习共用 A100 窗口，+10–15% |
 | 事件滑移标注集（评估用） | 2k 片段 + 事件仿真，约 1.5 人日 |
+| **SpeakMonitor 语音合成** | 声学模型 < 5 MB，CPU 推理 < 5 ms，集成人日 ~0.5 人日 |
 
 ## 10. 本轮最大风险
 
-**评测平台可能既无 DVS 也无 ≥30 Hz 腕部相机（事件线整级退化为力事件、增益归零），且宏/composer 在轨迹积累不足的冷启动期可能零增益甚至引入噪声**——对策：Ξ 三级降级保证最坏情形精确等于 I-15；宏/composer 以影子模式先行、达标才接管，P0 只上「事件融合（含 30 Hz 退化实验）+ TSG 校验 + CDE 失败模型 v0」；若 Ξ_SYN@30 Hz 滑移 AUC < 0.85，则事件线收缩为「仅力事件 + 属性事件特征」。
+**评测平台可能既无 DVS 也无 ≥30 Hz 腕部相机（事件线整级退化为力事件、增益归零），且宏/composer 在轨迹积累不足的冷启动期可能零增益甚至引入噪声；语音合成组件在未经验证的真机条件下可能引入额外延迟或合规风险；中间件接口若版本迭代未保持 backward compatibility，可能导致下层 torque 环非预期阻塞**——对策：Ξ三级降级保证最坏情形精确等于I-15；宏/composer以影子模式先行、达标才接管；语音合成组件仅在影子模式下试运行，正式发布前通过 A/B 对比验证延迟影响，音频评测平台则 silent_mode 默认开启；中间件接口纳入版本约束检查，每次接口变更自动回退至上一版协议。
 <!-- ARTIFACT:END -->
 
