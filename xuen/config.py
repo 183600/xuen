@@ -133,6 +133,27 @@ def _parse_float_field(name: str, value: Any) -> float:
         raise ValueError(name) from None
 
 
+def _parse_int_field(name: str, value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError(name)
+    if isinstance(value, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError(name)
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError(name)
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(name) from None
+
+
+def _parse_iterations(value: Any) -> int | None:
+    if isinstance(value, str):
+        raw = value.strip().lower()
+        if raw in ("inf", ".inf", "+.inf", "infinite", "∞", "-1"):
+            return None
+    return _parse_int_field("loop.iterations", value)
+
+
 def _validate_bool_field(name: str, value: object) -> None:
 
     """Validate that *value* is a boolean, raising ``ValueError(*name*)`` if not."""
@@ -208,11 +229,11 @@ def _validate(cfg: Config) -> None:
     Validation covers all config sections: agent, rounds, words, loop,
     tui, color, workspace, extra_notes, and prompt.
     """
-        # --- agent ---
+    # --- agent ---
     _validate_str_field("agent.command", cfg.agent.command)
     _validate_command_placeholder("agent.command", cfg.agent.command)
     _validate_float_field("agent.timeout", cfg.agent.timeout)
-        # --- rounds ---
+    # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
     _validate_str_field("rounds.dir", cfg.rounds.dir)
     if cfg.rounds.verify not in ("auto", "tests", "user", "ai", "off"):
@@ -232,25 +253,37 @@ def _validate(cfg: Config) -> None:
     _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
     if cfg.rounds.judge_timeout < 0:
         raise ValueError("rounds.judge_timeout")
-        # --- words ---
+    # --- words ---
     _validate_int_field("words.count", cfg.words.count)
     _validate_int_field("words.batch", cfg.words.batch)
     _validate_int_field("words.pick", cfg.words.pick)
     _validate_bool_field("words.reuse", cfg.words.reuse)
-        # --- loop ---
-    _validate_int_field("loop.iterations", cfg.loop.iterations)
-        # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
-        # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
-        # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
-        # ValueError 拒绝，不能拖到运行期才失败
-    if cfg.loop.iterations > sys.maxsize:
+    # --- loop ---
+    _validate_int_field("loop.iterations", cfg.loop.iterations, allow_none=True)
+    # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
+    # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
+    # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
+    # ValueError 拒绝，不能拖到运行期才失败
+    if cfg.loop.iterations is not None and cfg.loop.iterations > sys.maxsize:
         raise ValueError("loop.iterations")
-        # --- tui, color, workspace, extra_notes, prompt ---
+    # --- tui, color, workspace, extra_notes, prompt ---
     _validate_bool_field("tui", cfg.tui)
     _validate_bool_field("color", cfg.color)
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
-    _validate_str_field("prompt.max_state_chars", str(cfg.prompt.max_state_chars))
+    _validate_int_field("prompt.max_state_chars", cfg.prompt.max_state_chars)
+    if cfg.prompt.max_state_chars < 0:
+        raise ValueError("prompt.max_state_chars")
+    # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
+    # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
+    if os.name == "nt":
+        if cfg.agent.command:
+            _validate_windows_command("agent.command", cfg.agent.command,
+                                      cfg.workspace)
+        if cfg.rounds.judge_command:
+            _validate_windows_command("rounds.judge_command",
+                                      cfg.rounds.judge_command,
+                                      cfg.workspace)
 
 
 def load_config(path: str) -> Config:
@@ -311,23 +344,18 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     elif isinstance(command_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("agent.command")
     else:
-        try:
-            command = str(command_raw)
-        except Exception:
-            raise ValueError("agent.command")
-        # float 字段：超出 float 范围的巨大整数（YAML 可解析成巨大 int）会让
-        # float() 抛 OverflowError，统一转成带字段名的 ValueError（与下面
-        # int 字段的解析口径一致），否则多字段配置无法定位出错字段
-    try:
-        timeout = float(agent_data.get("timeout", 1800.0))
-    except (ValueError, TypeError, OverflowError):
-        raise ValueError("agent.timeout")
+        command = _parse_string_field("agent.command", command_raw)
+    # float 字段：超出 float 范围的巨大整数（YAML 可解析成巨大 int）会让
+    # float() 抛 OverflowError，统一转成带字段名的 ValueError（与下面
+    # int 字段的解析口径一致），否则多字段配置无法定位出错字段
+    timeout = _parse_float_field("agent.timeout",
+                                 agent_data.get("timeout", 1800.0))
     agent = AgentConfig(
         command=command,
         timeout=timeout,
     )
 
-        # --- rounds ---
+    # --- rounds ---
     rounds_data = data.get("rounds")
     if rounds_data is None:
         rounds_data = {}
@@ -336,12 +364,11 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     verify = rounds_data.get("verify")
     if verify is None:
         verify = "auto"
-        # YAML 1.1 可能把未引用的 off/yes/on 解析为 bool
-        # 将 False 解释为 "off" 语义，True 会被 _validate 里的 _validate_str_field 拒绝
-    if isinstance(verify, bool):
-        if not verify:
-            verify = "off"
-        # enabled 字段：有效值转 Python bool，无效值透传给 _validate_bool_field
+    # YAML 1.1 可能把未引用的 off/yes/on 解析为 bool
+    # 将 False 解释为 "off" 语义，True 将被校验拒绝
+    if isinstance(verify, bool) and not verify:
+        verify = "off"
+    # enabled 字段：有效值转 Python bool，无效值透传给 _validate_bool_field
     enabled_raw = rounds_data.get("enabled")
     if enabled_raw is None:
         enabled = True
@@ -354,38 +381,41 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             enabled = enabled_raw
     else:
         enabled = enabled_raw
-    try:
-        adopt_score = float(rounds_data.get("adopt_score", 7.0))
-    except (ValueError, TypeError, OverflowError):
-        raise ValueError("rounds.adopt_score")
-    try:
-        verify_timeout = float(rounds_data.get("verify_timeout", 600.0))
-    except (ValueError, TypeError, OverflowError):
-        raise ValueError("rounds.verify_timeout")
-    try:
-        judge_timeout = float(rounds_data.get("judge_timeout", 600.0))
-    except (ValueError, TypeError, OverflowError):
-        raise ValueError("rounds.judge_timeout")
+    adopt_score = _parse_float_field(
+        "rounds.adopt_score", rounds_data.get("adopt_score", 7.0))
+    verify_timeout = _parse_float_field(
+        "rounds.verify_timeout", rounds_data.get("verify_timeout", 600.0))
+    judge_timeout = _parse_float_field(
+        "rounds.judge_timeout", rounds_data.get("judge_timeout", 600.0))
     dir_raw = rounds_data.get("dir")
     if isinstance(dir_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("rounds.dir")
     dir = str(dir_raw) if dir_raw is not None else "rounds"
     repo_raw = rounds_data.get("repo")
-    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
+    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.repo")
     repo = str(repo_raw) if repo_raw is not None else ""
+    fallback_raw = rounds_data.get("fallback")
+    fallback = (str(fallback_raw) if fallback_raw is not None else "ai")
+    judge_command_raw = rounds_data.get("judge_command")
+    if isinstance(judge_command_raw,
+                  (list, dict, bytes, bytearray, set, frozenset)):
+        raise ValueError("rounds.judge_command")
+    judge_command = (str(judge_command_raw)
+                     if judge_command_raw is not None else "")
     rounds = RoundConfig(
         enabled=enabled,
         dir=dir,
         verify=verify,
-        fallback=str(rounds_data.get("fallback", "ai")),
+        fallback=fallback,
         adopt_score=adopt_score,
         verify_timeout=verify_timeout,
         repo=repo,
-        judge_command=str(rounds_data.get("judge_command", "")),
+        judge_command=judge_command,
         judge_timeout=judge_timeout,
     )
 
-        # --- words ---
+    # --- words ---
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
     if reuse_raw is None:
@@ -399,19 +429,10 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             reuse = reuse_raw
     else:
         reuse = reuse_raw
-        # Parse integer fields with field-name-included ValueError
-    try:
-        count = int(words_data.get("count", 1000))
-    except (ValueError, TypeError):
-        raise ValueError("words.count")
-    try:
-        batch = int(words_data.get("batch", 100))
-    except (ValueError, TypeError):
-        raise ValueError("words.batch")
-    try:
-        pick = int(words_data.get("pick", 2))
-    except (ValueError, TypeError):
-        raise ValueError("words.pick")
+    # Parse integer fields with field-name-included ValueError
+    count = _parse_int_field("words.count", words_data.get("count", 1000))
+    batch = _parse_int_field("words.batch", words_data.get("batch", 100))
+    pick = _parse_int_field("words.pick", words_data.get("pick", 2))
     words = WordsConfig(
         count=count,
         batch=batch,
@@ -419,18 +440,15 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         reuse=reuse,
     )
 
-        # --- loop ---
+    # --- loop ---
     loop_data = data.get("loop", {}) or {}
-        # Parse iterations with field-name-included ValueError
-    try:
-        iterations = int(loop_data.get("iterations", 5))
-    except ValueError:
-        raise ValueError("loop.iterations")
+    # Parse iterations with field-name-included ValueError
+    iterations = _parse_iterations(loop_data.get("iterations", 5))
     loop = LoopConfig(
         iterations=iterations,
     )
 
-        # --- tui, color, workspace, extra_notes, prompt ---
+    # --- tui, color, workspace, extra_notes, prompt ---
     def _normalize_bool(raw, field_name):
         """Normalize a boolean-like value from YAML.
 
@@ -458,7 +476,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     elif isinstance(color_raw, bool):
         color = color_raw
     elif isinstance(color_raw, int) and not isinstance(color_raw, bool):
-        if raw := color_raw in (0,):
+        if color_raw in (0,):
             color = False
         else:
             color = _normalize_bool(color_raw, "color")
@@ -468,11 +486,15 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     workspace_raw = data.get("workspace")
     if isinstance(workspace_raw, (list, dict, bytes, bytearray, set, frozenset)):
         raise ValueError("workspace")
-    workspace = str(workspace_raw) if workspace_raw is not None else "./workspace"
+    workspace = (_parse_workspace(workspace_raw)
+                 if workspace_raw is not None else "./workspace")
 
-    extra_notes = str(data.get("extra_notes", ""))
+    extra_notes_raw = data.get("extra_notes")
+    extra_notes = ("" if extra_notes_raw is None
+                   else _parse_string_field("extra_notes", extra_notes_raw))
     prompt_data = data.get("prompt", {}) or {}
-    max_state_chars = int(prompt_data.get("max_state_chars", 60000))
+    max_state_chars = _parse_int_field(
+        "prompt.max_state_chars", prompt_data.get("max_state_chars", 60000))
 
     prompt = PromptConfig(max_state_chars=max_state_chars)
 
