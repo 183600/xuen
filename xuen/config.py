@@ -210,11 +210,11 @@ def _validate(cfg: Config) -> None:
     Validation covers all config sections: agent, rounds, words, loop,
     tui, color, workspace, extra_notes, and prompt.
     """
-    # --- agent ---
+        # --- agent ---
     _validate_str_field("agent.command", cfg.agent.command)
     _validate_command_placeholder("agent.command", cfg.agent.command)
     _validate_float_field("agent.timeout", cfg.agent.timeout)
-    # --- rounds ---
+        # --- rounds ---
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
     _validate_str_field("rounds.dir", cfg.rounds.dir)
     if cfg.rounds.verify not in ("auto", "tests", "user", "ai", "off"):
@@ -234,20 +234,20 @@ def _validate(cfg: Config) -> None:
     _validate_float_field("rounds.judge_timeout", cfg.rounds.judge_timeout)
     if cfg.rounds.judge_timeout < 0:
         raise ValueError("rounds.judge_timeout")
-    # --- words ---
+        # --- words ---
     _validate_int_field("words.count", cfg.words.count)
     _validate_int_field("words.batch", cfg.words.batch)
     _validate_int_field("words.pick", cfg.words.pick)
     _validate_bool_field("words.reuse", cfg.words.reuse)
-    # --- loop ---
+        # --- loop ---
     _validate_int_field("loop.iterations", cfg.loop.iterations)
-    # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
-    # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
-    # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
-    # ValueError 拒绝，不能拖到运行期才失败
+        # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
+        # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
+        # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
+        # ValueError 拒绝，不能拖到运行期才失败
     if cfg.loop.iterations > sys.maxsize:
         raise ValueError("loop.iterations")
-    # --- tui, color, workspace, extra_notes, prompt ---
+        # --- tui, color, workspace, extra_notes, prompt ---
     _validate_bool_field("tui", cfg.tui)
     _validate_bool_field("color", cfg.color)
     _validate_str_field("workspace", cfg.workspace)
@@ -282,8 +282,8 @@ def load_config(path: str) -> Config:
         data = {}
     cfg = _load_config_from_dict(data)
     _validate(cfg)
-    # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
-    # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
+        # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
+        # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
     if os.name == "nt":
         from .config import _validate_windows_command
         if cfg.agent.command:
@@ -303,7 +303,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     将数字字符串还原为 int/float 等），确保填入 dataclass 后的字段类型
     与预期一致。
     """
-    # --- agent ---
+        # --- agent ---
     agent_data = data.get("agent", {}) or {}
     command_raw = agent_data.get("command")
     if command_raw is None:
@@ -329,7 +329,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         timeout=timeout,
     )
 
-    # --- rounds ---
+        # --- rounds ---
     rounds_data = data.get("rounds")
     if rounds_data is None:
         rounds_data = {}
@@ -387,7 +387,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         judge_timeout=judge_timeout,
     )
 
-    # --- words ---
+        # --- words ---
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
     if reuse_raw is None:
@@ -402,7 +402,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     else:
         reuse = reuse_raw
 
-    # Parse integer fields with field-name-included ValueError
+        # Parse integer fields with field-name-included ValueError
     try:
         count = int(words_data.get("count", 1000))
     except (ValueError, TypeError):
@@ -422,9 +422,9 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         reuse=reuse,
     )
 
-    # --- loop ---
+        # --- loop ---
     loop_data = data.get("loop", {}) or {}
-    # Parse iterations with field-name-included ValueError
+        # Parse iterations with field-name-included ValueError
     try:
         iterations = int(loop_data.get("iterations", 5))
     except ValueError:
@@ -433,7 +433,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         iterations=iterations,
     )
 
-    # --- tui, color, workspace, extra_notes, prompt ---
+        # --- tui, color, workspace, extra_notes, prompt ---
     def _normalize_bool(raw, field_name):
         """Normalize a boolean-like value from YAML.
 
@@ -504,7 +504,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     Rules:
     1. If the command contains neither ``$prompt`` nor ``$prompt_file``,
        raise ValueError: "{field}: 必须包含会被实际替换的占位符".
-    2. On non-Windows systems, the remaining checks are skipped
+    2. On non‑Windows systems, the remaining checks are skipped
        (return immediately).
     3. If the command contains a ``$prompt`` placeholder that would
        actually be substituted (``$$`` pairs are cmd's literal PID, not
