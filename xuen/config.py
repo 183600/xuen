@@ -401,7 +401,6 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             reuse = reuse_raw
     else:
         reuse = reuse_raw
-
         # Parse integer fields with field-name-included ValueError
     try:
         count = int(words_data.get("count", 1000))
