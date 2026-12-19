@@ -1,6 +1,4 @@
-print("config file loaded from directory:", __file__, "cwd:", __import__("os").getcwd())
-print("config file:", __file__)
-from dataclasses import dataclass  # modified
+from dataclasses import dataclass
 import os
 import re
 import sys
@@ -20,7 +18,7 @@ class AgentConfig:
     timeout: float = 1800.0
 
 
-    @dataclass
+@dataclass
 class RoundConfig:
     """Configuration for the round guard (snapshot / verification / adoption)."""
 
@@ -35,7 +33,7 @@ class RoundConfig:
     judge_timeout: float = 600.0
 
 
-    @dataclass
+@dataclass
 class WordsConfig:
     """Configuration for the domain word library.
 
@@ -52,7 +50,7 @@ class WordsConfig:
     reuse: bool = True
 
 
-    @dataclass
+@dataclass
 class LoopConfig:
     """Configuration for the research loop iteration count.
 
@@ -62,7 +60,7 @@ class LoopConfig:
     iterations: int = 5
 
 
-    @dataclass
+@dataclass
 class PromptConfig:
     """Configuration for prompt character budget.
 
@@ -76,7 +74,7 @@ class PromptConfig:
     max_state_chars: int = 60000
 
 
-    @dataclass
+@dataclass
 class Config:
     agent: AgentConfig = None  # type: ignore
     rounds: RoundConfig = None  # type: ignore
@@ -391,17 +389,6 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
     if reuse_raw is None:
-        reuse = True
-    elif isinstance(reuse_raw, bool):
-        reuse = reuse_raw
-    elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
-        if reuse_raw in (0, 1):
-            reuse = bool(reuse_raw)
-        else:
-            reuse = reuse_raw
-    else:
-        reuse = reuse_raw
-
         reuse = True
     elif isinstance(reuse_raw, bool):
         reuse = reuse_raw
