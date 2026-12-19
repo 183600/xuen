@@ -1,5 +1,3 @@
-print("config file loaded from directory:", __file__, "cwd:", __import__("os").getcwd())
-print("config file:", __file__)
 from dataclasses import dataclass  # modified
 import os
 import re
@@ -373,8 +371,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         raise ValueError("rounds.dir")
     dir = str(dir_raw) if dir_raw is not None else "rounds"
     repo_raw = rounds_data.get("repo")
-    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)):
-        raise ValueError("rounds.repo")
+    if isinstance(repo_raw, (list, dict, bytes, bytearray, set, frozenset)): raise ValueError("rounds.repo")
     repo = str(repo_raw) if repo_raw is not None else ""
     rounds = RoundConfig(
         enabled=enabled,
