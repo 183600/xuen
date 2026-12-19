@@ -1,488 +1,746 @@
 <!-- IDEA:START -->
-# 想法区 · UniBot 世界挑战赛（灵感词：云边协同 / 大语言模型 / 在线学习）
+# 想法区 · UniBot 世界挑战赛（灵感词：数据规模 / 论文创新点 / 意图识别）
 
-> 灵感驱动研究循环 · 第 7 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-19
-> 轮次说明：状态文件已有第 1–6 轮产出（I-12 JD-SC-VLA，至 I-13 TQR-VLA 两时标架构），本轮按 **第 7 轮** 处理。本轮不推倒重来：保留 I-13 的两时标架构、力矩控制层、工具调用语义、阻抗力矩估计；**新增云边协同推理、LLM 规划器、在线学习反馈回路**。收敛为 **I-14 CL-Online-VLA**。
+> 灵感驱动研究循环 · 第 8 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-19
+> 轮次说明：状态文件已有第 1–7 轮（至 I-14 CL-Online-VLA）。任务模板称“第 1 轮”，但按状态文件连续性，本轮记为第 8 轮，产出 I-15。本轮不推倒重来：保留 I-14 的“慢意图—快动作”两时标思想与安全监控；修剪与官方接口不兼容的 1 kHz 力矩环、逐 step 云端 LLM、评测期在线微调；新增“意图保持的数据规模化”为主轴。
 
-## 1. 直觉与动机
+## 1. 先核实，再想象：本轮查到的硬约束
 
-### 1.1 灵感词的直觉解构
+这一轮我先做了三件事：把官网、GitHub 提交模板、HuggingFace 数据全部重新核一遍；把排行榜前八名与任务级运行记录对齐；再检查 I-14 的设计有多少能落在真实接口上。结论是：**I-14 的方向（慢规划 + 快执行）仍然对，但它对“力矩环、逐 step 云端、评测期在线学习”的假设与官方接口不匹配，必须修剪；真正值得加码的是数据与意图。**
 
-- **云边协同**：边缘节点负责 1 kHz 实时闭环与安全裁决；云端负责大规模推理、跨任务知识整合与在线学习。关键在「**任务相关性驱动的计算迁移**」——在接触相、铰接相等硬实时环节不走云；在规划、故障恢复、跨任务推理时善用云端算力。
-- **大语言模型**：把任务意图、任务序列、失败诊断抽象为自然语言或结构化指令；LLM 能用「推理链（Chain-of-Thought）」解释决策，为工具调用、恢复策略提供可解释的「计划」层。
-- **在线学习**：评测器反馈的「失败案例 → 离线微调」是延迟型学习；真正的 **在线学习** 是：**观测 → 故障检测 → 规划器生成新指令 → 边缘执行 → 结果反馈 → 云端增量微调 → 知识蒸馏回边缘**。在线学习不改动现有 checkpoint，而是通过「可解释的增删改」来迭代。
+### 1.1 赛事与榜单
 
-### 1.2 为何需要 I-14
+- 官方挑战页给出的规模是 **32 项真实桌面任务、32,000 个演示、169 小时**；评分按**平均成功率 + 步骤分（满分 100）**综合排序（[challenges](https://unibot.unitree.com/challenges.html)，2026-12-19）。
+- 排行榜头部：**MolmoAct/DexHacker 29.7%/39.0**，WALLOSS 28.5%/38.9，DreamZero 27.9%/37.9；第 8 名 gr00t 20.5%/28.1（[leaderboard](https://unibot.unitree.com/leaderboard.html)，2026-12-19）。
+- 前三名恰好代表三种范式：MolmoAct2 的“动作推理 VLA”、WALLOSS（公开资料对应 Wall-OSS 系列，可能是 0.5）的“4B 梯度桥接共训 VLA”、DreamZero 的“14B 世界动作模型（WAM）”。三者差距只有 1–2 个百分点，说明**单一架构红利已经很小，数据和接口可能才是分水岭**。
+- 任务级记录同样残酷：MolmoAct 在 Disconnect Ethernet 21.3%/28.0，DreamZero 在 Organize Pencil Case 30.3%/41.2，DM 在 Fold Towel 30.5%/41.2，gr00t 在 Fruit Basket 24.5%/33.6（[runs](https://unibot.unitree.com/runs.html)，2026-12-19）。**多数任务集中在 20–30%，长程任务也没有因为步骤多而显著更高；没有任务被稳定解决。**
 
-I-13 的 TQR-VLA 已经实现了「慢时标规划 → 快时标力矩闭环」的硬实时架构，但仍有三层瓶颈：
+### 1.2 接口与评测的真实约束
 
-1. **算力瓶颈**：3–4B VLA 在 4 路 320×240 图像上约 45 ms，接近 30 Hz 上限，云端算力未被善用。
-2. **规划可解释性不足**：技能分解、工具调用、恢复策略难以解释；当任务失败时，调试人员不知道「是工具调用错误、还是参数错误」。
-3. **经验反馈闭环缺失**：榜首 29.7% 的成功率，意味着约 70% 的失败是「可预测的『旧式样』」——如果能在比赛期间实时收敛，这些失败率可以下降。
+GitHub 提交模板（[unitreerobotics/unibot_submission](https://github.com/unitreerobotics/unibot_submission)，2026-12-19）把约束写得很清楚：
 
-## 2. 形式化定义
+- policy 只需实现 `metadata`、`get_action(obs)`、`reset()`；动作空间 **joint 或 ee 二选一**，另含左右夹爪与 `action.pivot`；每次返回一个 `action_chunk_size` 的动作块。
+- 观测是 4 路 480×640 相机、左右臂 7 维、左右 EE 位姿 6 维、夹爪开度、下身 15 维，以及一条**整段 episode 不变的语言指令**。
+- 评测在 **N 台真实 G1** 上随机顺序进行，policy 要暴露 **N 个连续端口**（8765 起）；每步时延与动作统计都会被记录，异常波动会影响成绩可信度。
+- **没有力矩接口、没有奖励接口、没有中途人工提示**。这意味着 I-14 的 1 kHz 力矩闭环、逐 step 云端 LLM 规划、评测期在线微调都不能作为主干；能保留的是“episode 级慢意图 + chunk 级快动作”的两时标思想，以及安全监控。
 
-### 2.1 云边协同时序模型
+### 1.3 数据与任务
 
-- **边缘时标**：t_e ∈ ℝ，1 kHz 实时，专职 τ_loop(t_e) 与 safety watchdog；
-- **云时标**：t_c ∈ ℝ，异步，t_c > t_e + τ_net (τ_net ≈ 50–200 ms)，响应「规划请求」；
-- **协同协议**：边缘持 **`state_e`**，定期（如 100 ms）向云端推送 **`query = (state_e, Δ_hist, last_error)`**；云端返回 **`plan = (tools[], params[], retry_policy)`**；
+- 官方汇总数据集 `unitreerobotics/unibot-v1-challenge` 直接访问返回 401（可能需要登录或权限）；按任务拆分的 `G1_Dex1_*` 可以访问。我抽查了 8 个任务的 `meta/info.json`：每个约 **970–1069 episodes、30 fps**，与 32k/169h 的总量一致（HuggingFace 数据集页，2026-12-19）。
+- 抽查的平均单任务时长约 4.9 小时，任务时长从 HangCup 的约 6 秒到 FoldTowel 的约 26 秒不等。**长程任务（FoldTowel、OrganizeStationery）的 episode 时长是短任务的 3–4 倍，对意图保持与进度判断的要求更高**；榜单中 Fold Towel 约 30.5%，并未显著高于平均，说明“步骤多”本身不会自动带来更高成功率。
+- 32 项任务清单可从官方详情页的评测视频列表核对（[GR00T N1.5 details](https://unibot.unitree.com/details.html?model=GR00T+N1.5&user=Humanoid+Dynamics)，2026-12-19）：Hang the Cup、Fruit Basket Collection、Pack the Doll、Fruit Sorting、Disconnect Ethernet、Color Arrangement、Place Photo Frames、Organize Bookshelf、Toolbox Storage、Plug Charger、Pick Out Battery、Unlock、Arrange Test Tubes、Open Pill Bottle、Organize Tools、Fold Towel、Organize Stationery、Pack Bag、Zip Up、Paper Cup Stacking、Clear Plates、Spell robot、Store Racket、Conveyor Food Sorting、Stack Cups、Plug In Ethernet、Stack Bowls、Store Earphones、Pack Phone、Remove Pinned Note、Organize Pencil Case、Syringe Water Transfer。
 
-边缘状态机：
+### 1.4 对 I-14 的修剪
 
-```
- IDLE → PLANNING (云请求) → EXECUTING (tools) → [SUCCESS / FAIL / ERROR] → REPORT (回云) → IDLE
-```
+| I-14 组件 | 本轮判断 | 原因 |
+|---|---|---|
+| 1 kHz 力矩环 | **修剪** | 接口只接受位置/EE 位姿与 pivot，没有力矩反馈；只能在策略内部做位置级阻抗假设，不能依赖真实力矩闭环 |
+| 逐 step 云端 LLM 规划 | **修剪** | 指令整段不变，逐 step 调用只会增加 50–200 ms 往返与可信度风险；改为 episode 开始时解析一次 |
+| 评测期在线微调 | **修剪** | 评测是一次性、无奖励、有时延审计；改为“跨评测轮次的离线数据迭代” |
+| 工具调用语义 | **修剪** | 接口是端到端动作块，不是工具 API；改为“意图程序中的子目标/阶段” |
+| 两时标架构 | **保留** | 慢时标解析意图与阶段，快时标生成动作块，正好匹配 API |
+| 安全监控/回退 | **保留** | 动作限幅、NaN 检查、平滑性、异常回退仍然必要 |
+| 云边协同 | **降级为可选** | policy server 本身已在远程；云端只适合离线数据生成与评测后分析，不适合逐 step |
 
-若云端响应超时 > T_cloud_max (≈ 300 ms)，退化为「边缘本地 VLA」继续执行，**不阻塞**：`plan_local = π_VLA.local(state_e, Δ_hist)`。
+## 2. 灵感词解构
 
-### 2.2 LLM 规划器
+### 2.1 数据规模：不是“再多录一倍”，而是“再多覆盖一个维度”
 
-LLM 作为「任务意图 → 技能序列」的抽象映射：
+数据规模的第一反应是“32k 不够，再采 10 倍”。但真机采集成本高，且已有研究给出了更细的结论：
 
-```
-Φ: Intent × Observation × History → Plan
-Plan = (τ_1, ..., τ_K, arg_1, ..., arg_K, retry_policy, timeout)
-```
+- Sheng 等人的真机数据缩放实验发现，泛化性能与**环境数、物体数**近似幂律，而每个环境/物体下的演示数超过阈值后收益迅速饱和；他们建议每个环境-物体对约 50 条演示，并把多样性放在数量之前（[Data Scaling Laws in Imitation Learning](https://arxiv.org/abs/2410.18647)，ICLR 2025）。
+- “Is Diversity All You Need?” 进一步指出：**任务多样性比单任务演示量更重要，场景多样性比技能多样性更能提升分布偏移下的鲁棒性**；多 embodiment 预训练并非必需，专家多样性反而可能带来混淆（[arXiv:2507.06219](https://arxiv.org/abs/2507.06219)，2026）。
+- VLA 缩放研究提醒：**朴素混合异构数据会产生负迁移**，统一的末端相对动作表示与对齐是关键（[arXiv:2602.09722](https://arxiv.org/abs/2602.09722)，2026）；Qwen-RobotManip 则用统一对齐 + 人类视频合成，把公开数据扩到约 38,100 小时，说明“对齐后的规模”才有效（[arXiv:2606.17846](https://arxiv.org/abs/2606.17846)，2026）。
+- GigaBrain 系列（公开资料为 GigaBrain-0）用世界模型生成 Real2Real、视角迁移、Sim2Real、人类迁移数据，证明了生成数据能显著提升外观/位置/视角泛化；但 UniBot 榜上 GigaBrain 仅第 7（22.6%），说明**“生成数据”本身不是胜负手，生成什么、如何保持任务语义才是**（[arXiv:2510.19430](https://arxiv.org/abs/2510.19430)；[leaderboard](https://unibot.unitree.com/leaderboard.html)）。
 
-- **输入**：任务指令 `intent`（自然语言），`observation`（视觉 + proprio + Δ），`history`（最近 10 条工具调用结果）；
-- **输出**：`Plan` 由 LLM 推理链生成，包含：
-  - 工具 ID 序列；
-  - 工具参数（位置、轴、速度、柔顺度）；
-  - `retry_policy`（失败 3 次后换 `regrasp` `/ reorient`）；
-  - `timeout`（每工具最长 500 ms，超时即 abort）；
+所以，本轮对“数据规模”的理解是：**在意图不变的前提下，沿五类泛化轴扩大有效覆盖，而不是重复采集同一分布。** 这正好可以把“数据规模”和“意图识别”接起来。
 
-LLM 通过 Function Calling 输出结构化 Plan；边缘端解析为工具调用。
+### 2.2 论文创新点：从“比赛技巧”到“可检验的科学主张”
 
-### 2.3 在线学习闭环
+比赛方案容易变成堆 tricks；论文需要一条可被证伪的主张。本轮候选主张是：
 
-定义 **经验集** `ℰ_t = { (s_i, a_i, r_i, s'_i) }_{i≤t}`。
+> **意图保持的数据缩放（Intent-Preserving Scaling）是通用操作的一阶缩放轴：在固定意图程序下扩大位置、干扰物、背景、未见物体、人为干扰的多样性，其收益近似幂律；而单纯增加同一意图下的演示数会饱和。**
 
-**在线学习目标**：
+这条主张与现有工作的差异：
 
-```
-θ ← θ_0 + η ∇_θ ℓ(π_θ, ℰ_recent)    # 只用最近 N 条经验
-```
+- GigaBrain-0 证明了世界模型生成数据有效，但没有把“意图”形式化为不变量，也没有给出五轴缩放曲线；
+- MolmoAct2 的贡献在动作推理架构（深度 token、FAST tokenizer、流匹配、自适应深度），不是数据缩放；
+- Wall-OSS-0.5 的贡献在预训练共训配方与跨 embodiment 迁移，不是意图保持；
+- IntentVLA 关注短时程意图别名导致的 chunk 冲突，但没有把意图用于数据生成与缩放律；
+- 数据缩放论文关注环境/物体/演示数，没有把“意图”作为控制变量，也没有在 UniBot 这种真实五轴基准上验证。
 
-其中：
+可写的贡献因此是：(1) 意图程序与“意图保持变换群”的形式化；(2) 五轴反事实数据引擎与意图泄漏度量；(3) 意图条件 VLA + 进度头；(4) 真实机器人上的缩放律与五轴消融；(5) 公开 32 任务意图标注与数据引擎。**这比“我们比榜首高 2 个点”更像一篇论文。**
 
-- `ℰ_recent` = 过滤「失败」的轨迹片段（r_i < 0.5 或 tool 返回 abort）；
-- `ℓ` = 技能预测误差 + residual 残差；
-- `η` = 小学习率，保证增量更新不偏离主干；
+### 2.3 意图识别：不只是“听懂指令”，而是“在歧义中保持目标”
 
-**蒸馏**：更新后的 LLM/VLA 权重 → 云端训练 → 蒸馏到 **边缘轻量化 checkpoint**。边缘 checkpoint 用 LoRA/Adapter 机制，单卡 2GB 内可热更新；
+挑战的指令是显式文本，看起来不需要“意图识别”。但真实失败往往来自三类歧义：
 
-**知识保持**：采用 **Elastic Weight Consolidation (EWC)** 约束，防止旧任务性能下降；
+- **指代歧义**：桌上有多个杯子/电池/工具，指令说“把杯子挂起来”，目标由场景与任务阶段决定；
+- **阶段歧义**：同一帧既可能对应“接近”也可能对应“抓取后撤回”，短时程意图不同，动作块会冲突；
+- **外部意图**：人为干扰时，人的手伸向某个物体，机器人需要判断“他要拿什么”，从而让位、等待或换目标。
 
-**退出机制**：若在线学习导致 `success_rate_drop > 5%`，回滚至前一版本。
+文献给了三个直接支撑：
 
-## 3. 算法步骤（云边协同 + 在线学习）
+- IntentVLA 指出，相似的视觉-语言观测可能对应不同的短时程意图，帧条件策略会在相邻重规划步重采样不同意图，导致 chunk 间冲突；用历史条件化的短时程意图表示可以稳定执行（[ACL Anthology 2026.emnlp-main.230](https://aclanthology.org/2026.emnlp-main.230/)）。
+- IntentionVLA 表明，隐式意图推理比显式指令映射更难，但经过意图推理课程训练后，在意图指令上可达约 45%，基线不足其一半（<22.5%）；OOD 意图任务上可达到基线两倍以上（[arXiv:2510.07778](https://arxiv.org/abs/2510.07778)）。
+- Stable Language Guidance 发现 VLA 存在“模态坍缩”：强视觉先验压过稀疏语言信号，模型对指令措辞过拟合；用语义后验与残差引导可提升语言鲁棒性（[ACL 2026 long 190](https://aclanthology.org/2026.acl-long.190.pdf)）。
 
-```
-边缘端初始化：
-  load_base_vla()     # 3–4B 权重，LoRA 机制
-  load_torque_controller()
-  init_tool_table()
-  reset()
-  init_online_buffer(max_len=500)
+因此，意图识别在本方案中承担四个角色：**(a) 数据变换的不变量；(b) 策略的条件输入；(c) 步骤分的进度监控器；(d) 人为干扰的意图预测器。** 这比单纯加一个 LLM 规划器更贴近评测。
 
-云端初始化：
-  load_llm_planner()  # Qwen/Qwen2.5-VL / InternVL
-  load_online_finetuner()
-  load_ewc_regularizer()
+## 3. 综合判断：为什么是 I-15 IPS-VLA
 
-边缘获取计划（get_plan_online）：
-  if t - t_last_cloud > T_cloud_interval:
-      push state_e, Δ_hist, error_hist to cloud
-      t_last_cloud = t
-  wait(cloud_reply) with timeout=T_cloud_max
-  if timeout:
-      return π_VLA.local(state_e, Δ_hist)  # 退化本地
-  else:
-      parse LLM plan → tool_sequence, params, retry
-      return (tool_sequence, params)
+三个灵感词在这里汇合：**数据规模**提供杠杆，**意图识别**提供不变量，**论文创新点**提供可检验的主张。收敛为 **I-15 IPS-VLA（Intent-Preserving Scaling VLA）**。
 
-边缘控制循环（torque_loop + get_plan）：
-  1. get_plan_online(state_e) → (tools, params)
-  2. for (tool_i, param_i) in tools:
-        if pre_i(s) = false: continue / retry
-        exec_tool(tool_i, param_i)   # 1 kHz torque 环
-        monitor: τ_ext, abort
-        record: (s, tool_i, param_i, r, s')
-        if abort or success: break
-  3. post_exec_check()
-     if fail: record_to_online_buffer((s,a,r,s'))
-     send_feedback(state_e, tool_seq, result) to cloud
-  4. 若 online_buffer 中累计 N 失败轨迹 > 100：
-        trigger 云端增量微调
+### 3.1 四条可检验假设
 
-云端增量微调（online_finetune）：
-  1. fetch recent_buffer = cloud.fetch_edge_buffer()
-  2. filter_failures(recent_buffer)
-  3. finetune(π_VLA, llm_planner, ℰ_fail)
-  4. compute ewc_penalty(θ_new, θ_old)
-  5. pack_delta_update → 蒸馏 LoRA weights → push to edge
-  6. evaluate(success_rate) → if drop > 5%: rollback
+- **H1（数据轴）**：在固定意图下，沿五轴生成 2–3 倍反事实数据，比等量重复真实演示更能提升五轴泛化；收益随“有效环境-物体-意图组合数”近似幂律。
+- **H2（意图轴）**：意图程序 + 进度头能减少长程任务的 chunk 冲突与阶段回退，从而同时提升成功率与步骤分。
+- **H3（一致性轴）**：意图一致性损失能抑制外观增强带来的负迁移与模态坍缩；意图泄漏率越低，增强数据收益越高。
+- **H4（接口轴）**：4B 级模型 + 意图条件 + 保守 chunk，能在 N 端口、p95 时延可控的前提下，达到与 14B WAM 可比的泛化，而不必承担 14B 的部署成本。
 
-跨轮迭代改进：
-  - 保留 I-13 的两时标架构；
-  - 工具调用语义不变；
-  - 只在「规划层」引入 LLM，可解释性增强；
-  - 在线学习只影响「工具参数」与「恢复策略」，不改动底层力矩环。
-```
+### 3.2 主押注与副押注
 
-## 4. 复杂度分析
+- **主押注**：意图保持的数据引擎 + 意图条件 VLA + 进度监控。它是数据、意图、论文三条线的最小公倍数，且直接对齐“成功率 + 步骤分”。
+- **副押注**：轻量潜在世界模型（预测未来视觉/深度 latent）作为辅助损失，而不是 DreamZero 式的 14B 视频扩散；以及人为干扰的意图预测。
+- **不押注**：逐 step 云端大模型、评测期在线微调、1 kHz 力矩环、复杂工具调用。这些在官方接口下要么不可实现，要么收益/风险比不划算。
 
-| 组成 | 计算 | 延迟 | 备注 |
-|---|---|---|---|
-| 边缘 VLA 推理 | O(L·d²) | 40–50 ms | GPU L40S |
-| LLM 规划（云端） | O(N·d²) | 80–150 ms | Qwen2.5-VL 7B，GPU A100 |
-| 云-边缘往返 | τ_net = 50–200 ms | 取决网络 |
-| 1 kHz torque环 | O(n) ≈ 50 µs | 硬实时 | 本地 CPU/GPU |
-| 在线学习更新 | O(|ℰ_recent|·d) | 1–2 min/step | 云端 batch |
+### 3.3 与 I-14 的关系
 
-关键点：**边缘的 torque环永不受云端阻塞**；云端的规划/学习是「异步增量」的。
+I-15 保留 I-14 的“慢时标意图—快时标动作”骨架，但把慢时标从“云端 LLM 每 100 ms 规划”改成“episode 开始时解析一次意图程序”，把快时标从“1 kHz 力矩环”改成“EE/关节动作块 + 安全监控”。I-14 的在线学习改为“跨评测轮次的数据引擎迭代”：每轮评测后看失败视频，定向生成数据，再训练下一版。这样既不违反评测规则，也能形成真实闭环。
 
-## 5. 正确性论证
+## 4. 形式化草图
 
-**安全**：watchdog 急停、τ_cmd 饱和、工具 pre/post 校验、LLM 返回的 timeout 机制共同确保：若云端失联，退化为本地 VLA，torque环不受影响。
+### 4.1 意图程序
 
-**可解释性**：LLM 输出的推理链提供「为什么调用这个工具、为什么这些参数」；失败案例可追溯到「LLM 推理错误」或「工具监控 abort」。
+对任务指令 \(l\) 与场景 \(s\)，解析为意图程序
 
-**收敛性（在线学习）**：EWC 约束 + 小 η + 失败滤波 → θ_t 在低维损�空间内收敛；若出现负迁移，回滚机制。
+\[
+z=(v,o,r,c,g,\pi_1,\dots,\pi_K)
+\]
 
-**与 I-13 兼容**：I-13 的「慢时标工具决议 → 快时标力矩执行」框架完全保留；LLM 规划器只在「慢时标」新增「查询云端」路径。
+其中 \(v\) 是技能/动词，\(o\) 是目标物体（可带属性），\(r\) 是参考物/容器，\(c\) 是约束（姿态、力、顺序、避碰），\(g\) 是成功谓词，\(\pi_k\) 是子目标阶段。例如：
 
-## 6. 关键数学
+- Zip Up：\(v=\)zip，\(o=\)zipper tab，\(r=\)bag track，\(c=\)沿轨道、法向力小，\(g=\)拉链闭合；
+- Syringe Water Transfer：\(v=\)transfer liquid，\(o=\)syringe，\(r=\)vial，\(c=\)先抽后注、避免气泡，\(g=\)目标液量转移；
+- Hang the Cup：\(v=\)hang，\(o=\)cup，\(r=\)rack hook，\(c=\)杯柄朝向钩子，\(g=\)杯子稳定悬挂。
 
-### 6.1 边缘-云端协同 Bellman
+### 4.2 意图保持变换
 
-```
-V_edge(s) = min{ T_cloud(s) + V_cloud(plan(s)),  T_local(s) + γ V_edge(s') }
-```
+定义变换 \(T=(T_o,T_a)\) 作用在观测与动作上。若
 
-其中 T_cloud = τ_net + 推理时延，T_local = 30 ms；目标是「在硬约束 30 Hz 内完成规划」→优先本地，必要时云端。
+\[
+z(T_o(o))=z(o),\qquad g(T_o(o),T_a(a))=g(o,a)
+\]
 
-### 6.2 在线学习目标
+则称 \(T\) 是意图保持的。背景替换、光照、非遮挡干扰物、同 affordance 物体替换、位置平移（配合动作的 SE(3) 变换）都应满足该条件；而“把杯子换成无法悬挂的球”会破坏意图，应被过滤器拒绝。**意图泄漏率**可定义为：在增强样本上，意图分类器/成功谓词与原始样本不一致的比例。
 
-```
-θ_{t+1} = θ_t - η (∇ℓ(θ_t; ℰ_fail) + λ_EWC ∑_i F_i (θ_{t,i} - θ_{0,i})²)
-```
+### 4.3 意图条件策略
 
-F_i 为 Fisher 信息矩阵，对旧任务梯度施加惩罚。
+\[
+\pi_\theta(a_{t:t+H}\mid o_t,l,z,h_t)
+\]
 
-## 7. 本轮最大风险
+其中 \(h_t\) 是意图进度/阶段历史。训练目标：
 
-**云端往返延迟在评测网络下可能 > 300 ms，导致云-边缘协同退化为纯本地执行，放大了规划器的单调依赖风险**。
+\[
+\mathcal{L}=\mathcal{L}_{\text{flow}}
++\lambda_1\mathcal{L}_{\text{intent}}
++\lambda_2\mathcal{L}_{\text{progress}}
++\lambda_3\mathcal{L}_{\text{consistency}}
++\lambda_4\mathcal{L}_{\text{future}}
+\]
 
-若评测网络不保证延迟，I-14 的 LLM 规划器只能作为「备选」而非主干，实质退化回 I-13。为此，边缘必须实现「**查询优先本地、云端增效**」的混合调度。
+- \(\mathcal{L}_{\text{intent}}\)：意图程序/阶段分类（辅助监督）；
+- \(\mathcal{L}_{\text{progress}}\)：子目标进度回归或阶段分类；
+- \(\mathcal{L}_{\text{consistency}}\)：同一意图在不同外观/位置下的意图嵌入对齐，不同意图推开；
+- \(\mathcal{L}_{\text{future}}\)：可选的未来视觉/深度 latent 预测，用于物理动力学。
+
+### 4.4 缩放律假设
+
+\[
+S(N_z,N_o,N_b,N_d)=S_\infty-\beta_z N_z^{-\alpha_z}-\beta_o N_o^{-\alpha_o}-\beta_b N_b^{-\alpha_b}-\beta_d N_d^{-\alpha_d}
+\]
+
+其中 \(N_z\) 是意图变体数，\(N_o\) 是物体实例数，\(N_b\) 是背景数，\(N_d\) 是干扰物配置数。论文要检验的核心是 \(\alpha_o,\alpha_b,\alpha_d\) 是否显著大于“重复演示”的指数，以及意图平衡采样是否改变拟合。
+
+## 5. 本轮最大风险
+
+**生成数据可能“看起来像”但“动起来不像”**：背景/物体替换若破坏几何、接触或 affordance，策略会学到虚假相关；在真机上表现为“接近正确物体但抓取/放置失败”。缓解方式是优先 Real2Real 而非纯仿真、限制增强比例、用深度/边缘/动作平滑性/意图分类器多重过滤，并在每轮评测后用失败视频做定向修正。第二个风险是意图解析器在歧义场景下给出错误程序；用多假设 + 置信度 + 回退到原始语言嵌入，并对 32 个任务做人工校验。
+
+## 6. 下一轮要深化/修剪
+
+- **深化**：32 任务意图程序与子目标标注；数据引擎 v1（背景/干扰物/位置三轴）；意图进度头；4B 模型基线；首个排行榜提交。
+- **修剪**：彻底移除 I-14 的力矩环、逐 step 云端、评测期在线微调；把“云边协同”降级为离线数据生成与赛后分析。
+- **保留观察**：DreamZero 式世界模型作为副押注；若数据引擎收益不足，再把潜在世界模型升级为主押注。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · UniBot 世界挑战赛 · I-14 CL-Online-VLA 完整设计 · 第 7 轮（2026-12-19）
+# 产物区 · UniBot 世界挑战赛 · I-15 IPS-VLA 设计与创新点清单 · 第 8 轮（2026-12-19）
 
-> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**云边协同 / 大语言模型 / 在线学习** · 检索日期：**2026-12-19**
-> 继承关系：I-14 建立在 I-13 TQR-VLA（两时标力矩控制 + 工具调用）之上；**保留力矩层、工具调用语义、阻抗力矩估计、两时标架构**；**新增云边协同接口、LLM 规划器、在线学习闭环**。
+> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**数据规模 / 论文创新点 / 意图识别** · 检索日期：**2026-12-19**
+> 继承关系：I-15 承接 I-14 CL-Online-VLA。**保留**“慢意图—快动作”两时标思想、安全监控、多端口服务；**修剪**与官方接口不兼容的 1 kHz 力矩环、逐 step 云端 LLM、评测期在线微调、工具调用语义；**新增**“意图保持的数据规模化”为主轴。本轮无真机实验结果；文中的“实验结果”均为可执行实验设计与验收标准，另有本轮对公开数据的实测抽查。
 
 ## 0. 结论先行
 
-1. **本轮主张**：在 I-13 的「慢时标工具决议 → 快时标力矩闭环」框架上，叠加 **「云边协同的异步规划」 + LLM 的「可解释计划生成」 + 「失败导向的在线学习」** 三环闭环；收敛为 **I-14 CL-Online-VLA**。
-2. **为什么现在**：I-13 的力矩代理 + 工具调用是硬实时正确性的底座；现在是把握算力弹性、引入可解释性、闭环学习的窗口——这正是从 29.7% 提升至 35% 的关键杠杆。
-3. **本轮 P0**：云边协同协议、LLM 规划器原型、在线学习反馈接口；I-13 的所有组件保持不变。
+1. **本轮主张**：UniBot 的 29.7% 天花板不是单一模型容量问题，而是**有效数据多样性 + 长程意图保持 + 接口工程**三者叠加的问题。I-15 用**意图程序**把三者统一：意图是数据增强的不变量、策略的条件输入、步骤分的进度监控器、人为干扰的预测目标。
+2. **主押注**：**I-15 IPS-VLA（Intent-Preserving Scaling VLA）** = 32 任务意图程序 + 五轴意图保持数据引擎 + 意图条件 4B VLA + 进度/一致性头 + 稳定的多端口服务。
+3. **为什么现在**：榜首 29.7%、第二名 28.5%、第三名 27.9%，架构差距已很小；公开数据约 32k episodes/169h，单任务约 1k episodes，但五轴覆盖与意图标注不足。此时用数据引擎把“有效覆盖”放大 2–3 倍，比换更大模型更可能带来 3–5 个点的提升。
+4. **本轮 P0**：32 任务意图程序与子目标标注；公开数据基线复现；数据引擎 v1（背景/干扰物/位置三轴）；意图解析器与进度头；4B 模型三端口服务；首次排行榜提交。
+5. **论文主张**：**意图保持的数据缩放是通用操作的一阶缩放轴**——固定意图下扩大五轴多样性近似幂律，而重复演示会饱和。该主张可在 UniBot 真实五轴基准上被证伪，且与 GigaBrain-0、MolmoAct2、Wall-OSS、IntentVLA 都有明确差异。
+6. **一句话押注**：把“意图”当作数据增强的不变量，用五轴反事实数据引擎把 32k 演示放大 2–3 倍，并以意图进度头同时优化成功率与步骤分。
 
-## 1. 云边协同协议
+## 1. 已核实事实与来源
 
-### 1.1 数据结构
+| 事实 | 来源 | 检索日期 |
+|---|---|---|
+| 32 任务、32,000 演示、169 小时；按平均成功率 + 步骤分（满分 100）排序 | [unibot.unitree.com/challenges.html](https://unibot.unitree.com/challenges.html) | 2026-12-19 |
+| 榜单：MolmoAct 29.7%/39.0；WALLOSS 28.5%/38.9；DreamZero 27.9%/37.9；VLAGO 25.9%/34.4；DM 23.5%/31.7；RoboReasoner 22.8%/30.6；GigaBrain 22.6%/29.5；gr00t 20.5%/28.1 | [leaderboard](https://unibot.unitree.com/leaderboard.html) | 2026-12-19 |
+| 任务级：MolmoAct Disconnect Ethernet 21.3%/28.0；DreamZero Organize Pencil Case 30.3%/41.2；DM Fold Towel 30.5%/41.2；gr00t Fruit Basket 24.5%/33.6；WALLOSS Fruit Sorting 25.9%/35.4 | [runs](https://unibot.unitree.com/runs.html) | 2026-12-19 |
+| 32 项任务清单（Hang the Cup … Syringe Water Transfer） | [GR00T N1.5 details](https://unibot.unitree.com/details.html?model=GR00T+N1.5&user=Humanoid+Dynamics) | 2026-12-19 |
+| policy 接口：metadata/get_action/reset；joint 或 ee 二选一；4 路 480×640 相机；语言指令整段不变；动作 chunk；N 台机器人、N 个连续端口；记录时延与动作统计 | [unitreerobotics/unibot_submission](https://github.com/unitreerobotics/unibot_submission) | 2026-12-19 |
+| 无扭矩接口、无奖励接口；动作仅位置/EE 位姿/夹爪/pivot | 同上（Action catalog） | 2026-12-19 |
+| 汇总数据集 `unitreerobotics/unibot-v1-challenge` 返回 401；按任务拆分的 `G1_Dex1_*` 可访问 | [HuggingFace 数据集页](https://huggingface.co/unitreerobotics) | 2026-12-19 |
+| 抽查 8 任务：约 970–1069 episodes、30 fps；HangCup 1043/194564，ArrangePlates 1069/683859，ArrangeTestTubes 1004/535169，ConveyorSorting 1049/383721，OrganizeStationery 1028/738414，FoldTowel 1053/814363，Unlock 970/420522，ZipUp 1006/426552 | 各数据集 `meta/info.json`（如 [HangCup](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup)） | 2026-12-19 |
+| MolmoAct2：动作推理、深度 token、FAST tokenizer、流匹配、逐层 KV；扰动平均 50.7%，空间方差最低 26.25%，干扰物优势仅 5.8% | [arXiv:2605.02881](https://arxiv.org/abs/2605.02881) | 2026-12-19 |
+| Wall-OSS-0.5：4B VLA、3B VLM、梯度桥接共训、20+ embodiments、每 epoch 100 万+ 轨迹；15 任务平均进度 60.5% | [arXiv:2605.30877](https://arxiv.org/abs/2605.30877) | 2026-12-19 |
+| DreamZero：14B 世界动作模型、视频+动作联合预测、7 Hz 闭环；未见任务 39.5%，跨 embodiment 视频迁移相对提升 42% | [arXiv:2602.15922](https://arxiv.org/abs/2602.15922) | 2026-12-19 |
+| GigaBrain（公开资料对应 GigaBrain-0 系列）：世界模型生成 Real2Real/视角/Sim2Real/人类迁移数据；UniBot 榜第 7（22.6%） | [arXiv:2510.19430](https://arxiv.org/abs/2510.19430)；[leaderboard](https://unibot.unitree.com/leaderboard.html) | 2026-12-19 |
+| 数据缩放：环境/物体多样性近似幂律，演示数饱和；每环境-物体对约 50 条 | [arXiv:2410.18647](https://arxiv.org/abs/2410.18647) | 2026-12-19 |
+| 任务/场景多样性比技能多样性更重要；专家多样性可能混淆 | [arXiv:2507.06219](https://arxiv.org/abs/2507.06219) | 2026-12-19 |
+| 朴素混合异构数据会负迁移；统一 EE 相对动作与对齐是关键 | [arXiv:2602.09722](https://arxiv.org/abs/2602.09722) | 2026-12-19 |
+| 对齐后的规模有效：Qwen-RobotManip 约 38,100 小时，人类视频合成 + 统一对齐 | [arXiv:2606.17846](https://arxiv.org/abs/2606.17846) | 2026-12-19 |
+| 意图别名：相似观测对应不同短时程意图，帧条件策略会 chunk 冲突；历史条件意图表示可稳定 | [IntentVLA, ACL Anthology](https://aclanthology.org/2026.emnlp-main.230/) | 2026-12-19 |
+| 隐式意图：IntentionVLA 在意图指令约 45%，基线不足其一半（<22.5%）；OOD 意图可达两倍 | [arXiv:2510.07778](https://arxiv.org/abs/2510.07778) | 2026-12-19 |
+| 模态坍缩：强视觉先验压过语言，VLA 对措辞过拟合 | [Stable Language Guidance, ACL 2026](https://aclanthology.org/2026.acl-long.190.pdf) | 2026-12-19 |
+| 主动意图：RoboOmni 从语音/声音/视觉推断意图，OmniAction 140k episodes | [arXiv:2510.23763](https://arxiv.org/abs/2510.23763) | 2026-12-19 |
 
-```python
-# 边缘推送结构（Edge2Cloud）
-EdgeState = {
-    "timestamp": float,
-    "q": np.ndarray[14],
-    "qdot": np.ndarray[14],
-    "tau_cmd": np.ndarray[14],
-    "tau_ext_est": np.ndarray[14],
-    "delta_hist": np.ndarray[14, 16],
-    "last_tool": str,
-    "last_result": {"status": str, "success": float},
-    "active_skill": str,
-    "progress": float,
-}
+> 说明：参赛手册需登录，未能直接抓取；以上规则以官网挑战页、GitHub 提交模板与公开报道交叉核对。2026-08 的社区观察曾指出公开数据子集偏小且不均衡（[LinkedIn 观察](https://www.linkedin.com/posts/leo-mrl_unitree-unitreerobotics-has-officially-start-activity-7495465349350420480-aIaz)，2026-08-18）；本轮直接检查 `meta/info.json` 显示抽查任务已约 1k episodes，说明“数量”已补齐，但“五轴多样性/意图标注”仍是缺口。
 
-# 云端响应结构（Cloud2Edge）
-CloudPlan = {
-    "tools": ["reach_tool", "grasp_tool"],
-    "params": [{"target": (0.3, 0.1, 0.2)}, {"width": 0.05}],
-    "retry_policy": {"max_retries": 3, "on_fail": "regrasp"},
-    "timeout_ms": 500,
-    "reasoning_chain": str,  # LLM 输出的 CoT
-    "request_id": str,
-}
+## 2. 榜单头部方案与瓶颈
+
+### 2.1 三种范式
+
+| 排名 | 方案 | 核心做法 | 在 UniBot 的表现 | 对本方案的启示 |
+|---|---|---|---|---|
+| 1 | MolmoAct2 / DexHacker | 动作推理 VLA：深度 token、FAST 离散动作 tokenizer、流匹配动作专家、逐层 KV 条件、自适应深度 | 29.7%/39.0 | 空间推理与动作表示重要；但其空间方差仅 26.25%，说明空间泛化仍是弱点 |
+| 2 | Wall-OSS 系列（公开资料为 0.5）/ Generalist Robotics | 4B VLA，3B VLM + 动作组件；离散动作、多模态、连续流匹配三目标梯度桥接；20+ embodiments、百万级轨迹/epoch | 28.5%/38.9 | 4B 级模型即可接近榜首；预训练对齐与数据规模比单纯加大模型更关键 |
+| 3 | DreamZero / World Model Lab | 14B 世界动作模型：视频扩散 + 动作联合预测，7 Hz 闭环；视频-only 跨 embodiment 迁移 | 27.9%/37.9 | 物理动力学与未来预测有价值；但 14B/7 Hz 的部署成本高，适合做辅助而非主干 |
+| 7 | GigaBrain（公开资料对应 GigaBrain-0 系列）/ xembody | 世界模型生成 Real2Real、视角迁移、Sim2Real、人类迁移数据 + RGBD + 具身 CoT | 22.6%/29.5 | 生成数据方向对，但“生成什么、如何保持意图”没有解决，单靠生成不够 |
+
+补充：第 4 名 spirit/VLAGO（25.9%）、第 5 名 DM（23.5%）、第 6 名 PI/RoboReasoner（22.8%）、第 8 名 gr00t/GR00T N1.5（20.5%）的公开方法细节有限；从命名与公开资料看，分别偏向 VLA/推理/GR00T 系列，但不应把未证实的细节当成事实。
+
+### 2.2 任务级证据
+
+- 长程任务（Fold Towel、Organize Stationery、Arrange Plates）单任务约 19–26 秒；Fold Towel 的公开任务级记录约 30.5%，并不比平均高，说明**长程任务的瓶颈更可能在意图保持与阶段切换，而不是“步骤数”本身**。
+- Disconnect Ethernet 的公开任务级记录仅 21.3%/28.0%，提示**接触相与阶段切换**是另一个瓶颈；其他精细任务（Plug Charger、Zip Up、Syringe Water Transfer）的公开任务级数据有限，需要首轮评测补全，不能预设同一区间。
+- 位置/背景/干扰物/未见物体/人为干扰五轴中，MolmoAct2 论文自己报告空间方差最弱（26.25%），干扰物优势最窄（5.8%）；这与 UniBot 的五轴设计高度重合。
+
+### 2.3 瓶颈诊断
+
+1. **有效多样性不足**：32k episodes 看似不少，但若背景、物体、干扰物、位置覆盖有限，有效环境-物体-意图组合数远低于演示数；数据缩放文献一致指出“多样性 > 演示数”。
+2. **意图别名与长程漂移**：相似观测对应不同阶段/意图，帧条件策略在相邻 chunk 间重采样，导致“靠近—退回—再靠近”的振荡；长程任务尤其明显。
+3. **模态坍缩**：视觉先验压过语言，模型对指令措辞与训练分布过拟合；未见物体/干扰物时更容易退回主导行为（如无脑抓取）。
+4. **接口与部署**：4 路 480×640、N 端口、时延审计；chunk 太长则人为干扰下反应慢，太短则调用频繁、时延波动大。
+5. **步骤分未被充分利用**：步骤分奖励部分完成；但多数端到端策略只优化最终成功，没有显式的子目标/进度建模。
+
+## 3. I-15 总体架构
+
+```text
+                         ┌─────────────────────────────────────────────┐
+                         │ 离线数据引擎（本轮主押注）                  │
+                         │ 32k 真实演示 → 分割/深度/意图标注            │
+                         │ → 五轴意图保持生成 → 质量过滤 → 意图平衡混合 │
+                         └──────────────────────┬──────────────────────┘
+                                                │ 训练数据
+                                                ▼
+语言指令 l ──► 意图解析器 P（episode 开始时一次）──► 意图程序 z
+                                                │
+                                                ▼
+                                    意图编码器（文本/结构 token）
+                                                │
+                    4 路图像 + 本体状态 ──► 4B VLA（EE 相对动作 + 流匹配）
+                                                │
+                                                ▼
+                                    动作块 a_{t:t+H}（H=8/16）
+                                                │
+                          意图进度/一致性监控 ◄──┘
+                                                │
+                          ┌─────────────────────┴─────────────────────┐
+                          │ 正常：执行；进度停滞/意图不匹配：回退/重观测 │
+                          └───────────────────────────────────────────┘
 ```
 
-### 1.2 通信时序
+两时标映射：
 
-```
-t=0:   EdgeState -> POST /api/plan (gzip, base64)
-t≈50ms: Network transit
-t≈100ms: LLM 7B 在 A100 上推理
-t≈150ms: JSON 返回
-t≈200ms: Edge 解析 Plan，开始执行
-```
+- **慢时标（episode 级）**：解析语言 → 意图程序 → 子目标序列；只在 episode 开始或严重失败后重解析，不逐 step 调云端。
+- **快时标（chunk 级）**：VLA 生成动作块；进度头/一致性监控在每个 chunk 后判断是否继续、回退或重抓。
+- **跨轮次（评测间）**：看失败视频 → 归类失败轴 → 定向生成数据 → 再训练；这是 I-14“在线学习”的现实版本。
 
-若 `t > T_cloud_max (300ms)`：
+## 4. 意图程序与识别
 
-```python
-plan_local = π_VLA.local(state)  # 本轮继续，工具序列由本地 VLA 输出
-```
+### 4.1 Schema
 
-## 2. LLM 规划器
-
-### 2.1 推理链格式
-
-```
-User: Task="Unlock the drawer, then plug in the charger and zip the bag."
-Observation=4xRGB, Δ_hist=..., tools=unlock_tool, plug_tool, zip_tool
-Assistant:
-**Chain of Thought:**
-1. Drawer unlock requires 30° rotation along handle axis; detect axis via τ_ext estimate.
-2. Charger plug insertion has two stages: align EE → insert 2 cm → latch.
-3. Zip path: follow zipper teeth, maintain normal force < 5N.
-
-**Plan JSON:**
+```json
 {
-  "tools": ["unlock_tool", "insert_tool", "push_tool"],
-  "params": [
-    {"axis": [0.1, 0, 1], "angle": 0.524},
-    {"target": [0.25, 0.15, 0.12], "depth": 0.02},
-    {"force_limit": 5.0}
-  ],
-  "retry_policy": {"max_retries": 3, "on_fail": "reorient"},
-  "timeout_ms": 500
+  "task_id": "zip_up",
+  "verb": "zip",
+  "target": {"object": "zipper_tab", "attributes": ["small", "metal"]},
+  "reference": {"object": "bag", "part": "zipper_track"},
+  "constraints": ["follow_track", "normal_force_lt_5N", "avoid_fabric_jam"],
+  "success": "zipper_closed",
+  "phases": [
+    {"id": 1, "name": "locate_tab", "progress_range": [0.0, 0.2]},
+    {"id": 2, "name": "grasp_tab", "progress_range": [0.2, 0.4]},
+    {"id": 3, "name": "align_track", "progress_range": [0.4, 0.6]},
+    {"id": 4, "name": "pull_along_track", "progress_range": [0.6, 0.9]},
+    {"id": 5, "name": "release_and_verify", "progress_range": [0.9, 1.0]}
+  ]
 }
 ```
 
-### 2.2 采样与裁剪
+### 4.2 32 任务程序（示例）
 
-```python
-def llm_plan(obs_state: EdgeState) -> Optional[CloudPlan]:
-    prompt = build_prompt(obs_state)
-    response = llm.sample(prompt, temperature=0.3, max_tokens=1024)
-    try:
-        plan = parse_json_from_response(response)
-        assert plan_valid(plan, obs_state)
-        return plan
-    except ParseError:
-        return None
-
-def build_prompt(s: EdgeState) -> str:
-    return f"""
-    Task: {s.task_desc}
-    Camera: 4 RGB, Resolution 320x240
-    Gripper width: {s.gripper_width}
-    Recent τ_ext estimate (contact indicator): {s.tau_ext_est.max():.2f}
-    Tool library: {TOOL_DEFS}
-    Output ONLY JSON, no extra text.
-    """
-```
-
-## 3. 在线学习闭环
-
-### 3.1 经验筛选
-
-```python
-FAILURE_THRESHOLDS = {
-    "abort_rate": 0.5,
-    "progress_stalled": 10,  # 帧
-    "tau_ext_violate": 25.0,  # N·m
-}
-
-def is_failure(traj: Trajectory) -> bool:
-    return (traj.aborted_rate > FAILURE_THRESHOLDS["abort_rate"] or
-            traj.progress_stall > FAILURE_THRESHOLDS["progress_stalled"] or
-            traj.max_tau_ext > FAILURE_THRESHOLDS["tau_ext_violate"])
-```
-
-### 3.2 增量微调
-
-```python
-# 云端脚本
-def online_finetune(fail_buffer: List[Trajectory], step: int) -> Delta:
-    optimizer = torch.optim.Adam(π.parameters(), lr=1e-5)
-    ewc_penalty = EWC(π, θ_old, fish_mat)
-    
-    for traj in fail_buffer:
-        loss = skill_prediction_loss(π, traj) + lambda_res * residual_loss(π, traj)
-        loss = loss + ewc_penalty
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-    
-    delta = extract_lora_adapters(π)  # 只提取 LoRA 权重
-    return delta
-```
-
-### 3.3 边缘热更新
-
-```python
-def apply_cloud_delta(delta: bytes) -> bool:
-    try:
-        decoded = lz4.decompress(delta)
-        lora_state = torch.load(decoded, map_location='cpu')
-        π.load_state_dict(lora_state, strict=False)
-        return True
-    except:
-        return False
-```
-
-## 4. 伪代码完整版
-
-### 4.1 边缘控制器（核心）
-
-```python
-class EdgeController:
-    def __init__(self):
-        self.vla = load_vla('molmo-tqr')  # I-13 双时标 VLA
-        self.torque_controller = TorqueLoop()  # 1 kHz
-        self.tool_table = load_tools()
-        self.online_buffer = deque(maxlen=500)
-        self.cloud_last_query = time.time()
-        self.plan = None
-        self.plan_timeout = 3.0
-
-    def get_plan(self, obs):
-        if time.time() - self.cloud_last_query > 0.1:
-            state = EdgeState.from_obs(obs)
-            self.cloud_request_id = send_to_cloud(state)
-            self.cloud_last_query = time.time()
-        
-        if self.plan is None or self.plan_timeout < 0:
-            # 本地退化
-            self.plan = self.vla.local_plan(obs)
-        
-        reply = check_cloud_reply(self.cloud_request_id)
-        if reply:
-            self.plan = parse_cloud_plan(reply)
-            self.plan_timeout = len(self.plan.tools) * 0.5  # ms per tool
-            return self.plan
-        
-        self.plan_timeout -= 0.03  # 30 ms tick
-        return None  # 用旧 plan
-
-    def torque_loop(self, t, q, qdot):
-        if self.plan is None:
-            self.vla.encode(obs)
-            tool_out = self.vla.get_action(t)
-            if tool_out:
-                self.plan = tool_out.plan  # 本地计划
-        
-        active_tool = self.plan.current_tool()
-        if active_tool.pre_check(q, self.vla.state):
-            τ_cmd = self.torque_controller.step(t, active_tool, q, qdot)
-            abort, success = active_tool.monitor(q, τ_cmd)
-            if abort or success:
-                self.plan.advance()
-                record = Trajectory(..., done=success)
-                self.online_buffer.append(record)
-                if is_failure(record):
-                    send_feedback_to_cloud(record)
-            return τ_cmd
-        else:
-            τ_cmd = self.torque_controller.safe_impedance(q)
-            self.plan.skip_tool()
-            return τ_cmd
-```
-
-## 5. 云端服务（简化）
-
-```python
-@app.post("/api/plan")
-def handle_plan(req: EdgeState):
-    plan = None
-    try:
-        llm_out = llm.generate_plan(req)
-        plan = parse(llm_out.json)
-        if not validate_plan(plan, req):
-            raise ValueError("Invalid plan")
-    except:
-        plan = fallback_local_plan(req)
-    
-    return {
-        "plan": plan,
-        "request_id": req.timestamp,
-        "reasoning": llm_out.coT if success else "fallback"
-    }
-
-@app.post("/api/feedback")
-def handle_feedback(trajectory: Trajectory):
-    if is_failure(trajectory):
-        failure_buffer.append(trajectory)
-    return {"status": "accepted"}
-
-def periodic_finetune():
-    if len(failure_buffer) >= 100:
-        delta = online_finetune(failure_buffer, global_step)
-        push_delta_to_edge(delta)
-        failure_buffer.clear()
-        global_step += 1
-```
-
-## 6. 复杂度表（完整）
-
-| 组件 | 计算复杂度 | 实际延迟 | 资源消耗 |
+| 任务 | 意图程序要点 | 关键阶段 | 主要泛化轴 |
 |---|---|---|---|
-| 边缘 VLA 推理 | O(L·d²) | 40–50 ms | GPU L40S, 8 GB |
-| 云端 LLM 7B 推理 | O(N·d²) | 80–150 ms | A100 40 GB |
-| 云-边缘往返 | - | 50–200 ms (取决网络) | 低 |
-| 1 kHz torque环 | O(n) per step | 50 µs | CPU 或 GPU |
-| 在线学习更新 | O(|ℱ|·d) | 60–120 s/步 | A100 |
+| Hang the Cup | 抓杯柄 → 对准挂钩 → 悬挂 → 释放 | 定位、抓取、对准、悬挂 | 位置、背景、未见杯子 |
+| Zip Up | 抓拉链头 → 沿轨道拉合 → 验证 | 定位、抓取、对准、拉合 | 接触、干扰物、人为干扰 |
+| Syringe Water Transfer | 抓注射器 → 抽液 → 移液 → 注液 | 抓取、插入、抽液、注液 | 精细接触、未见容器 |
+| Fold Towel | 抓角 → 对折 → 压平 → 再折 | 抓取、对折、压平 | 长程、形变、背景 |
+| Plug Charger | 抓插头 → 对准插座 → 插入 → 验证 | 抓取、对准、插入 | 精细接触、位置、干扰物 |
+| Organize Stationery | 逐件抓取 → 分类 → 放入笔袋/笔筒 | 抓取、分类、放置 | 长程、未见物品、干扰物 |
+| Disconnect Ethernet | 抓线缆/接头 → 按下卡扣 → 拔出 | 定位、按压、拔出 | 精细接触、遮挡 |
+| Clear Plates | 双手/单手持盘 → 叠放/搬运 → 放置 | 抓取、协调、放置 | 双手协调、位置 |
 
-## 7. 正确性论证
+> 完整 32 任务程序表在下一轮补齐；本轮先给出 schema 与 8 个代表任务，避免“拍脑袋全量”。
 
-**安全**：watchdog 急停、τ_cmd 饱和、工具 pre/post 校验、LLM 返回 timeout 机制 → 云端失联时退化为本地 VLA，torque环不受影响。
+### 4.3 解析器与接地
 
-**可解释性**：LLM 输出的 CoT 为「为何调用该工具、为何这些参数」；失败可追溯至「LLM 推理错误」或「工具 abort」；调试人员可据此优化。
+- **解析**：用开源 VLM/LLM（如 Qwen2.5-VL、InternVL）把指令解析为 schema；对 32 个任务做人工校验，形成“任务程序库”。
+- **接地**：用 GroundingDINO/SAM2 检测目标与参考物；用深度/位姿估计候选 3D 位置；把“杯子/电池/工具”绑定到具体实例。
+- **歧义处理**：输出 top-k 意图假设与置信度；置信度低时回退到原始语言嵌入，不强行结构化。
+- **运行时**：指令整段不变，解析只在 episode 开始做一次；即使 200 ms 也不影响 30 Hz 控制，因为不逐 step 调用。
 
-**收敛性（在线学习）**：EWC 约束 + 小 η + 失败滤波 → θ_t 在低维损失空间收敛；若出现负迁移，回滚。
+### 4.4 进度与监控
 
-**与 I-13 兼容**：I-13 的「慢时标工具决议 → 快时标力矩闭环」框架保留；LLM 规划器只在「慢时标」新增「查询云端」路径。
+- **进度头**：在 VLM 特征上接轻量 MLP/Transformer，预测阶段 \(k\) 与进度 \(\rho\in[0,1]\)；标签来自任务程序的时间归一化 + VLM 伪标签 + 少量人工校验。
+- **停滞检测**：若 \(\rho\) 连续 \(M\) 个 chunk 增长小于阈值，或视觉目标消失/被遮挡，触发“回退—重观测—重抓”。
+- **意图一致性**：若当前观测的意图嵌入与 \(z\) 的相似度低于阈值，或检测到人手进入目标区域，触发让位/等待/换目标。
+- **与步骤分对齐**：阶段完成即对应部分分；训练时对阶段分类/进度回归加权，直接优化“部分完成”的能力。
+
+## 5. 意图保持的数据引擎
+
+### 5.1 五轴变换表
+
+| 泛化轴 | 变换 | 工具 | 意图保持检查 | 主要风险 |
+|---|---|---|---|---|
+| 位置变化 | 目标/容器/相机 SE(3) 变换；EE 轨迹同步变换；关节动作用 IK 重定向 | 单目深度 + 3D 重建；Isaac Lab G1 资产；Blender | 成功谓词不变；抓取/放置关系不变 | 深度误差导致穿透/悬空；IK 不可达 |
+| 干扰物 | 插入非遮挡干扰物；随机材质/颜色/尺寸 | SAM2 + 3D 资产 + 图像合成 | 目标不被遮挡；意图分类不变 | 干扰物改变可达空间；阴影不真实 |
+| 背景 | Real2Real 换背景/光照/桌面纹理 | DepthAnything V2 + Canny/Depth ControlNet + SDXL/Flux | 几何/边缘/动作一致 | 生成伪影；颜色偏移影响抓取 |
+| 未见物品 | 同 affordance 3D 资产替换目标 | Objaverse/GSO/ABO + Blender + 抓取模型 | 可抓/可挂/可插；成功谓词可执行 | 资产物理属性错误；affordance 不匹配 |
+| 人为干扰 | 真人手/臂轨迹叠加；或采集 50–100 条真实干扰 episode | Ego4D/EPIC-KITCHENS 手部视频；实验室采集 | 人类意图标签（接近/抓取/拿走/放置） | 合成手不真实；真实数据少 |
+
+### 5.2 Pipeline
+
+```text
+1. Ingest：32k episodes + language + states/actions；统一 30 fps、EE/关节坐标。
+2. Segment：SAM2 目标/夹爪/手；GroundingDINO 开放词物体；DepthAnything V2 深度。
+3. Annotate：VLM 生成阶段/属性/关系伪标签；人工校验 32 任务程序与 5% 样本。
+4. Generate：
+   - Real2Real 背景/光照/纹理（每 episode 3–10 变体）
+   - 干扰物插入（每 episode 1–5 变体）
+   - 位置/相机变换（每 episode 1–3 变体）
+   - 同 affordance 物体替换（每任务 20–50 个新物体）
+   - 人为干扰（先 50–100 条真实，再合成扩展）
+5. Filter：深度/边缘一致、光流一致、动作平滑、无 no-op、成功谓词（仿真可验）、意图分类一致、去重。
+6. Mix：按任务 × 轴 × 意图分层采样；real:aug 从 1:1 起步，最多 1:2；避免简单任务过采样。
+7. Train：4B VLA + 意图条件 + 进度/一致性头。
+8. Evaluate：排行榜 + 失败视频归类；回到 4 做定向生成。
+```
+
+### 5.3 质量过滤（意图泄漏控制）
+
+- **几何一致**：重渲染深度 vs 预测深度、边缘 vs Canny、光流 vs 原视频；阈值过滤。
+- **动作一致**：EE 轨迹平滑性、关节速度/加速度限幅、抓取闭合时序；异常丢弃。
+- **意图一致**：用任务程序/意图分类器检查增强样本的阶段与目标；不一致即“意图泄漏”，丢弃或降权。
+- **物理合理**：物体不悬空、不穿透、不遮挡目标；抓取点可达；必要时用 Isaac Lab 快速 rollout 验证。
+- **多样性**：CLIP/DINO 嵌入去重；按背景/物体/位置聚类，保证每类有足够样本。
+
+### 5.4 缩放律实验
+
+- **数据规模**：1×（32k）、2×（64k）、5×（160k）有效样本；每档固定真实:增强比例与训练步数。
+- **五轴消融**：只加背景、只加干扰物、只加位置、只加物体、只加人；以及全加。
+- **测量**：平均成功率、步骤分、每轴成功率、意图泄漏率、意图解析准确率、进度校准误差。
+- **拟合**：\(S=S_\infty-\beta N^{-\alpha}\)；比较“增强有效样本数”与“重复真实演示数”的指数。
+- **论文主张**：若 \(\alpha_{\text{aug}}>\alpha_{\text{repeat}}\) 且意图泄漏率与收益负相关，则主张成立；否则修剪为主押注。
+
+### 5.5 数据与算力预算
+
+| 项目 | 首轮（v1） | 扩展（v2） |
+|---|---|---|
+| 真实数据 | 32k episodes（约 169h） | 同左 + 50–100 条人类干扰 |
+| 增强倍数 | 2×（约 64k 有效样本） | 3–5×（96k–160k） |
+| 生成 GPU | 4×A100 约 1 周 | 8×A100 约 2 周 |
+| 存储 | 10–20 TB | 30–50 TB |
+| 训练 GPU | 8×A100/H100，LoRA/全参 1–2 周/轮 | 同左，2–3 轮 |
+| 推理 | 3×L40S/A100（每端口一份 4B） | 同左或共享后端 |
+
+## 6. 模型与训练
+
+### 6.1 基座选择
+
+| 基座 | 优势 | 风险 | 本轮定位 |
+|---|---|---|---|
+| Wall-OSS-0.5（4B） | 4B 级、接近榜首、跨 embodiment 预训练、部署成本低 | 需要适配 G1 动作空间与相机 | **主基座** |
+| MolmoAct2 | 榜首同款、动作推理/深度 token 强 | 参数量与推理成本更高；3 端口显存压力 | **A/B 基座** |
+| 3B 级开源 VLA | 延迟最低、易三端口 | 泛化可能不足 | 对照组 |
+
+策略：先用 Wall-OSS-0.5 4B 做完整数据/意图管线；若数据引擎收益明确，再用 MolmoAct2 做一次 A/B，确认是否值得为架构多付延迟。
+
+### 6.2 架构
+
+- **VLM 主干**：冻结/部分微调；加入意图程序文本 token（或结构编码器）。
+- **动作专家**：流匹配（flow matching）预测 EE 相对动作块；输出绝对 EE 位姿给评测器。
+- **进度头**：VLM 特征 → 阶段分类 + 进度回归；轻量，几乎不增加延迟。
+- **一致性头**：投影头 + 对比损失；训练时用增强对，推理时可不用。
+- **可选未来头**：预测下一帧 DINOv2/深度 latent；作为辅助损失，不生成完整视频。
+- **动作空间**：主用 `ee`（空间泛化更好，符合 VLA 缩放研究的 EE 相对动作结论）；接触密集任务用 `joint` 做 A/B。两者互斥，分别提交。
+
+### 6.3 损失
+
+\[
+\mathcal{L}=\mathcal{L}_{\text{flow}}
++\lambda_1\mathcal{L}_{\text{phase}}
++\lambda_2\mathcal{L}_{\text{progress}}
++\lambda_3\mathcal{L}_{\text{intent-consistency}}
++\lambda_4\mathcal{L}_{\text{future}}
+\]
+
+- \(\mathcal{L}_{\text{phase}}\)：子目标阶段分类（交叉熵）；
+- \(\mathcal{L}_{\text{progress}}\)：进度回归（L1/分位数）；
+- \(\mathcal{L}_{\text{intent-consistency}}\)：同一意图不同外观的嵌入对齐，不同意图推开；
+- \(\mathcal{L}_{\text{future}}\)：可选，下一帧/深度 latent 预测。
+
+### 6.4 训练阶段
+
+| 阶段 | 数据 | 目标 | 验收 |
+|---|---|---|---|
+| S0 基线 | 32k 真实 | 复现 4B 基线；跑通接口 | 排行榜有成绩；p95 时延达标 |
+| S1 意图 | 32k + 意图程序/阶段标签 | 意图解析、进度头 | 阶段分类 > 80%；进度 MAE < 0.15 |
+| S2 数据 v1 | 2×（背景/干扰物/位置） | 五轴泛化 | 平均成功率 +2 pp |
+| S3 数据 v2 | +未见物体 | 未见物体轴 | 未见物体子集 +3 pp |
+| S4 干扰 | +人为干扰数据 | 人为干扰轴 | 干扰子集 +2 pp |
+| S5 一致性/世界模型 | +一致性损失/未来头 | 负迁移抑制 | 消融正向；无任务显著下降 |
+
+### 6.5 观测/动作配置（metadata 草案）
+
+```python
+metadata = {
+    "control_space": "ee",
+    "obs_delta_indices": {
+        "observation.images.cam_left_high": [-4, 0],
+        "observation.images.cam_right_high": [-4, 0],
+        "observation.images.cam_left_wrist": [-2, 0],
+        "observation.images.cam_right_wrist": [-2, 0],
+        "observation.state.left_arm": [0],
+        "observation.state.right_arm": [0],
+        "observation.state.left_ee_pose_gripper_base": [0],
+        "observation.state.right_ee_pose_gripper_base": [0],
+        "observation.state.left_gripper": [0],
+        "observation.state.right_gripper": [0],
+        "observation.state.lower_body": [0],
+        "observation.language": [0],
+    },
+    "image_resize": {
+        "observation.images.cam_left_high": [240, 320],
+        "observation.images.cam_right_high": [240, 320],
+        "observation.images.cam_left_wrist": [240, 320],
+        "observation.images.cam_right_wrist": [240, 320],
+    },
+    "action_chunk_size": 8,
+    "token": "<issued-token>",
+}
+```
+
+- 先声明最小观测集，减少带宽；若手腕相机对接触任务重要，保留 2 帧叠帧。
+- `action_chunk_size` 先取 8（30 Hz 下约 0.27 s）；若时延允许可试 16，但人为干扰下 8 更稳。
+- `action.pivot` 默认保持当前值；除非任务需要更大工作空间或让位，不主动改变。
+
+## 7. 接口工程
+
+### 7.1 多端口与状态隔离
+
+- N 未公开，README 以 N=3 示例；必须暴露 N 个连续端口（8765 起）。
+- **优先方案**：每个端口一个进程、一份 4B 模型；3×4B 在 80GB GPU 上可行，隔离最好、时延最稳。
+- **备选方案**：共享推理后端 + 每端口轻量端点；必须做请求队列、并发隔离、每端口独立 `reset`/历史/意图状态。
+- 避免动态 batching 造成 p95 抖动；固定 batch=1、CUDA Graph、FP16/TensorRT。
+
+### 7.2 时延预算
+
+| 阶段 | 目标 |
+|---|---|
+| 图像解码/resize | 3–5 ms |
+| 视觉编码（4×320×240） | 15–25 ms |
+| 动作专家/流匹配 | 10–20 ms |
+| 意图/进度头 | < 2 ms |
+| 总 p50 | 40–60 ms |
+| 总 p95 | < 100 ms |
+
+若 4B 模型在目标 GPU 上达不到，降级到 3B 或减少相机/分辨率；不要靠“少返回动作”掩盖时延。
+
+### 7.3 安全与可信度
+
+- 动作限幅：关节/EE 工作空间、速度、加速度、夹爪开度；超限截断。
+- 异常检查：NaN/Inf、动作跳变、全零/全常数；异常时返回保持位姿并记录。
+- 平滑性：一阶低通/速率限制；避免评测器记录到“统计异常”的动作。
+- 时延稳定：预热、固定 batch、避免首次推理冷启动；每步记录 p50/p95。
+
+### 7.4 服务伪代码
+
+```python
+class IPSPolicy:
+    def __init__(self, model, intent_parser, token):
+        self.model = model
+        self.parser = intent_parser
+        self.token = token
+        self.reset()
+
+    def reset(self):
+        self.history = []
+        self.intent = None
+        self.phase = 0
+        self.progress = 0.0
+        self.stall = 0
+
+    def get_action(self, obs):
+        if self.intent is None:
+            self.intent = self.parser.parse(obs["observation.language"], obs)
+        feat = self.model.encode(obs, self.intent)
+        action = self.model.act(feat, self.history)
+        phase, progress = self.model.progress_head(feat)
+        self._monitor(phase, progress, obs)
+        self.history.append((obs, action, phase, progress))
+        return {"meta.token": self.token, **action}
+
+    def _monitor(self, phase, progress, obs):
+        if phase != self.phase:
+            self.phase, self.progress, self.stall = phase, progress, 0
+        elif progress - self.progress < 0.01:
+            self.stall += 1
+        else:
+            self.progress, self.stall = progress, 0
+        if self.stall >= 3 or self._intent_mismatch(obs):
+            self.intent = self.parser.reparse(obs, self.intent)
+            self.stall = 0
+```
+
+### 7.5 Chunk 策略
+
+- 固定 `action_chunk_size`，不能在中途打断；因此 chunk 越短越安全，但调用越频繁。
+- 先取 8；若 p95 远低于 100 ms 且任务长程稳定，再试 16。
+- 进度停滞/意图不匹配只能在下一个 chunk 生效；所以监控要尽早、阈值要保守。
+- 对人为干扰，输出“保持/后退/重观测”的安全 chunk，而不是继续原轨迹。
 
 ## 8. 实验设计
 
-### 8.1 三阶段实验
+### 8.1 基线与消融
 
-| 阶段 | 实验 | 目标 |
+| 编号 | 方案 | 目的 | 预期 |
+|---|---|---|---|
+| B0 | 公开数据 + 4B VLA + EE + chunk 8 | 基线 | 接近 25–29% |
+| B1 | B0 + 意图程序文本 | 意图条件 | +1–2 pp |
+| B2 | B1 + 进度头 | 步骤分/长程 | 步骤分 +2–4 |
+| B3 | B2 + 背景/干扰物/位置 2× | 数据 v1 | +2–3 pp |
+| B4 | B3 + 未见物体替换 | 未见物体轴 | +2–3 pp |
+| B5 | B4 + 人为干扰数据 | 干扰轴 | +1–2 pp |
+| B6 | B5 + 意图一致性 | 负迁移抑制 | +1 pp，泄漏率下降 |
+| B7 | B6 + 未来 latent 头 | 动力学辅助 | 看消融，不预设 |
+
+### 8.2 指标
+
+- 主指标：平均成功率、步骤分（满分 100）。
+- 分轴：位置/干扰物/背景/未见物体/人为干扰（能拆则拆；不能拆则用任务级视频人工归类）。
+- 效率：p50/p95 时延、时延方差、动作平滑性、异常率。
+- 意图：解析准确率、接地准确率、阶段分类准确率、进度 MAE、意图泄漏率。
+- 论文：缩放指数 \(\alpha\)、五轴消融、跨任务迁移、真实案例。
+
+### 8.3 验收目标
+
+- 首个提交：不低于公开数据基线的合理范围（约 25–29%），且 p95 时延稳定。
+- 数据 v1 后：平均成功率 **≥ 32%**，步骤分 **≥ 42**。
+- 数据 v2 + 干扰后：平均成功率 **34–36%**，步骤分 **44–47**。
+- 论文：至少 3 个数据规模点、5 轴消融、意图泄漏与收益的相关性；若主张不成立，及时降级为“数据引擎 + 接口工程”的比赛方案。
+
+### 8.4 时间线（8 周）
+
+| 周 | 任务 | 产出 |
 |---|---|---|
-| Offline (Pre) | LLM 计划生成准确率、格式合规率、Tool 调用映射正确率 | ≥ 85% |
-| Sim (仿真) | 云-边缘协同在 1000 条随机轨迹上的成功率、平均计划延迟 | 成功率 ≥ 90%，延迟 ≤ 300ms |
-| Eval (远程) | 官方 32 任务 | 成功率提升 ≥ 3 pp，接触密集子任务 ≥ 38% |
+| 1 | 基线复现、接口跑通、32 任务程序 v0 | 首个排行榜提交 |
+| 2 | 意图解析/接地/进度标签 | 意图模块 v1 |
+| 3–4 | 数据引擎 v1（背景/干扰物/位置） | 2× 数据 + 训练 |
+| 5 | 未见物体替换 | 3× 数据 + 提交 |
+| 6 | 人为干扰采集/合成 | 干扰模块 + 提交 |
+| 7 | 一致性/未来头消融 | 最终模型 |
+| 8 | 失败视频归类、论文实验 | 论文初稿 + 最终提交 |
 
-### 8.2 消融实验
+## 9. 创新点清单（持续迭代）
 
-| 变体 | 描述 | 关键指标 |
+### 9.1 主清单
+
+#### I-15A 意图保持的五轴数据引擎（主押注，P0）
+
+- **动机**：32k 演示的有效多样性不足；数据缩放文献一致指出环境/物体/场景多样性比重复演示更重要；五轴正是评测的分布偏移方向。
+- **与现有方案差异**：GigaBrain-0 生成数据但没有“意图不变量”与“意图泄漏”控制；常规增强（颜色/裁剪）不覆盖未见物体/人为干扰；本方案把“意图程序”作为变换合法性的判据。
+- **技术可行性**：Real2Real、SAM2、DepthAnything、ControlNet、3D 资产替换均为成熟组件；先用背景/干扰物/位置三轴，风险可控。
+- **所需资源**：32k 真实数据 + 10–20 TB 存储；4–8×A100 生成 1–2 周；8×A100 训练 1–2 周/轮。
+- **落地步骤**：分割/深度 → 三轴生成 → 质量过滤 → 2× 训练 → 排行榜 → 加物体/人 → 缩放律实验。
+- **风险**：生成伪影/物理不一致/affordance 错配；用 Real2Real 优先、多重过滤、限制比例、失败视频定向修正。
+- **状态**：本轮立项，下一轮做 v1。
+
+#### I-15B 意图条件 VLA + 进度头（主押注，P0）
+
+- **动机**：长程任务存在意图别名与阶段漂移；步骤分奖励部分完成，但端到端策略缺少显式进度建模。
+- **与现有方案差异**：IntentVLA 用历史意图稳定 chunk，但没有任务程序/步骤分对齐；本方案把意图程序、阶段分类、进度回归接到 VLA 上，直接服务“成功率 + 步骤分”。
+- **技术可行性**：意图程序可序列化为文本 token；进度头是轻量 MLP；不需要改动作接口。
+- **所需资源**：32 任务阶段标注（人工 2–3 人周）+ VLM 伪标签；单卡即可训练进度头。
+- **落地步骤**：schema → 32 任务程序 → 阶段标签 → 辅助损失 → 消融。
+- **风险**：阶段标注主观/不一致；用多标注 + 置信度 + 只在低置信时回退。
+- **状态**：本轮立项，下一轮补全 32 任务表。
+
+#### I-15C 意图一致性与泄漏过滤（P0/P1）
+
+- **动机**：激进增强会改变任务语义，导致负迁移；模态坍缩使模型忽略语言，回到主导行为。
+- **与现有方案差异**：常规数据过滤只看图像质量；本方案用意图分类器/成功谓词/阶段一致性定义“意图泄漏率”，并把它作为数据筛选与损失项。
+- **技术可行性**：意图分类器可用任务程序 + VLM 伪标签训练；对比损失简单。
+- **所需资源**：少量人工校验；训练开销 < 10%。
+- **落地步骤**：定义泄漏率 → 过滤 v1 → 一致性损失 → 消融。
+- **风险**：分类器自身偏差；用多模型投票 + 人工抽检。
+- **状态**：与 A/B 耦合，下一轮实现。
+
+#### I-15D 人为干扰的意图预测与让位（P1）
+
+- **动机**：五轴之一；人手进入工作空间时，继续原轨迹既危险又容易失败；需要判断“人要拿什么”。
+- **与现有方案差异**：多数 VLA 把人手当遮挡/干扰物；本方案把人的手部轨迹当作“外部意图”，预测接近/抓取/拿走/放置，并切换让位/等待/换目标。
+- **技术可行性**：手部检测/轨迹预测成熟；可先采集 50–100 条真实干扰 episode，再用 Ego4D/合成扩展。
+- **所需资源**：实验室采集 1–2 周；标注 1 人周；训练轻量。
+- **落地步骤**：采集 → 手部意图标签 → 预测器 → 安全策略 → 评测。
+- **风险**：真实干扰数据少、合成不真实；先做“检测到人手即减速/让位”的保守版，再做意图预测。
+- **状态**：P1，数据引擎 v2 后加入。
+
+#### I-15E 轻量潜在世界模型（P2）
+
+- **动机**：DreamZero 证明世界模型对未见物理动作有效，但 14B/7 Hz 成本高；UniBot 需要稳定时延。
+- **与现有方案差异**：不做完整视频扩散，只预测下一帧 DINOv2/深度 latent，作为辅助损失/不确定性估计。
+- **技术可行性**：小预测头 + 现有 VLM 特征；训练成本低。
+- **所需资源**：单卡到 4 卡；无需额外数据。
+- **落地步骤**：未来 latent 头 → 辅助损失 → 消融；若无收益则修剪。
+- **风险**：辅助任务与动作目标冲突；用低权重、早停。
+- **状态**：P2，数据引擎收益不足时再升级。
+
+#### I-15F 接口工程：稳定多端口与自适应 chunk（P0 使能项）
+
+- **动机**：评测记录时延与动作统计；N 端口并发、4 路图像、4B 模型，工程不稳会直接丢分。
+- **与现有方案差异**：不是模型创新，但决定“模型能力能否兑现”；重点是固定 batch、每端口隔离、p95 稳定、异常动作过滤。
+- **技术可行性**：成熟；3×4B 单机 80GB 可行；TensorRT/FP16/CUDA Graph。
+- **所需资源**：1 名工程 + 3×L40S/A100；1 周调优。
+- **落地步骤**：单端口跑通 → 三端口并发 → 时延压测 → 异常注入测试 → 提交。
+- **风险**：共享后端导致排队抖动；优先每端口独立进程。
+- **状态**：P0，与基线并行。
+
+#### I-15G 失败分类驱动的定向数据闭环（P0 流程）
+
+- **动机**：每轮评测后只有分数/视频，没有奖励；需要把失败转成下一轮数据。
+- **与现有方案差异**：不是“在线学习”，而是“跨轮次主动学习”：按五轴/阶段归类失败，优先补最短板。
+- **技术可行性**：人工看视频 + VLM 自动归类；每轮 1–2 天。
+- **所需资源**：评测名额、视频、1 名分析员。
+- **落地步骤**：失败 taxonomy → 统计 → 定向生成 → 再训练 → 再提交。
+- **风险**：评测名额有限；用单任务调试模式先验证。
+- **状态**：P0，贯穿全程。
+
+#### I-15H 论文与基准：32 任务意图标注 + 五轴缩放基准（P1）
+
+- **动机**：把比赛方案升级为可发表贡献；意图标注与五轴缩放曲线可复用。
+- **与现有方案差异**：现有 UniBot 只给任务/数据，不给意图程序/阶段/五轴诊断；本方案补上“可解释、可度量”的一层。
+- **技术可行性**：标注 + 实验设计；不需要新硬件。
+- **所需资源**：2–3 人周标注；论文写作 2 周。
+- **落地步骤**：标注发布 → 缩放实验 → 消融 → 论文。
+- **风险**：标注主观性/评审质疑；用多标注一致性 + 公开协议。
+- **状态**：P1，与 A/B 同步。
+
+### 9.2 修剪清单（本轮明确不做）
+
+| 被修剪项 | 原属 | 修剪原因 | 替代 |
+|---|---|---|---|
+| 1 kHz 力矩闭环 | I-13/I-14 | 接口无扭矩反馈，无法在评测侧实现 | EE/关节位置动作块 + 安全限幅 |
+| 逐 step 云端 LLM 规划 | I-14 | 指令整段不变；50–200 ms 往返 + 可信度风险 | episode 级意图解析一次 |
+| 评测期在线微调/EWC 热更新 | I-14 | 无奖励、一次性评测、时延审计 | 跨评测轮次的离线数据迭代 |
+| 工具调用语义 | I-13/I-14 | 接口是端到端动作，不是工具 API | 意图程序中的阶段/子目标 |
+| 14B 视频世界模型作主干 | DreamZero 启发 | 7 Hz/14B 部署成本高，3 端口压力大 | 4B VLA + 轻量 latent 辅助 |
+| 纯仿真合成数据作主 | 常规 sim2real | 接触/形变/线缆的 sim2real 差距大 | Real2Real 优先，仿真只做位置/视角 |
+
+### 9.3 优先级矩阵
+
+| 创新点 | 影响力 | 可行性 | 论文新颖性 | 成本 | 优先级 |
+|---|---|---|---|---|---|
+| I-15A 五轴数据引擎 | 高 | 高 | 高 | 中高 | P0 |
+| I-15B 意图条件 + 进度 | 高 | 高 | 中高 | 中 | P0 |
+| I-15C 一致性与泄漏过滤 | 中高 | 高 | 高 | 低 | P0/P1 |
+| I-15D 人为干扰意图 | 中高 | 中 | 中高 | 中 | P1 |
+| I-15E 轻量世界模型 | 中 | 中 | 中 | 低中 | P2 |
+| I-15F 接口工程 | 高（使能） | 高 | 低 | 中 | P0 |
+| I-15G 失败闭环 | 高（过程） | 高 | 低 | 低 | P0 |
+| I-15H 论文/基准 | 高 | 中 | 高 | 中 | P1 |
+
+## 10. 资源与风险登记
+
+### 10.1 资源
+
+| 资源 | 需求 | 备注 |
 |---|---|---|
-| I-13 baseline | 纯离线两时标 | 29.7% |
-| I-14 cloud-local | 云端退化为本地 | ~29% |
-| I-14 LLM-only | LLM 规划 + 本地 torque | ~31% |
-| I-14 full | LLM + 在线学习 + 云边协同 | **≥ 32.5%** |
+| 数据 | 32k 真实 + 2–3× 增强；10–30 TB | 公开数据已约 1k/task；增强需过滤 |
+| 生成算力 | 4–8×A100，1–2 周/轮 | Real2Real/物体替换/干扰合成 |
+| 训练算力 | 8×A100/H100，1–2 周/轮 | 4B 全参/LoRA；MolmoAct2 A/B 另算 |
+| 推理算力 | 3×L40S/A100 | 每端口一份 4B；或共享后端 |
+| 人力 | 1 研究 + 1 工程 + 2–3 标注 | 32 任务程序/阶段/质量抽检 |
+| 评测 | 多轮排行榜 + 单任务调试 | 用单任务调试先验证再全量 |
 
-### 8.3 A/B 测试
+### 10.2 风险
 
-- **A**：LLM=InternVL-20B (Qwen2.5-VL 结构)
-- **B**：LLM=InternVL-9B (更快，推理 60% 延迟)
-- **目标**：B 在 `p95 < 250ms` 条件下仍保持 +1.5 pp 提升。
+| 风险 | 概率 | 影响 | 缓解 |
+|---|---|---|---|
+| 生成数据不迁移 | 中高 | 高 | Real2Real 优先；小比例起步；每轮真机验证；失败定向修正 |
+| 意图解析错误 | 中 | 中高 | 32 任务人工校验；多假设/置信度；回退原始语言 |
+| 物体替换破坏 affordance | 中 | 中高 | 同类别/同 affordance；抓取模型/人工抽检；限制替换范围 |
+| 人为干扰数据不足 | 高 | 中 | 先做保守让位；采集 50–100 条真实；合成仅辅助 |
+| 时延/p95 不达标 | 中 | 高 | 4B + FP16/TensorRT；每端口独立；固定 batch；压测 |
+| 评测名额/轮次不足 | 中 | 中 | 单任务调试优先；每轮只改一个变量 |
+| 论文主张不成立 | 中 | 中 | 预设降级方案：数据引擎 + 接口工程 + 失败分析仍可成文 |
+| 过度拟合榜单 | 中 | 高 | 保留 held-out 任务/轴；不针对单任务写死规则 |
 
-## 9. 资源估算
+## 11. 与 I-14 的差异（一页对照）
 
-| 资源 | 需求 |
-|---|---|
-| LLM 7B | 1×A100/8×GPU 规模训练，7/8 天 |
-| 边缘 LoRA 适配 | 1×A10G 或 L40S |
-| 在线学习缓冲 | 500 条轨迹 × (state 2KB + traj 5KB) ≈ 3.5 MB |
-| 云端存储 | 失败轨迹 1000 条 ≈ 7 GB |
+| 维度 | I-14 CL-Online-VLA | I-15 IPS-VLA |
+|---|---|---|
+| 核心命题 | 云边协同 + LLM 规划 + 在线学习 | 意图保持的数据规模化 + 意图条件策略 |
+| 慢时标 | 每 100 ms 云端 LLM 规划 | episode 开始时解析一次意图程序 |
+| 快时标 | 1 kHz 力矩闭环 | EE/关节动作块 + 安全监控 |
+| 学习闭环 | 评测期在线微调 + EWC + 热更新 | 跨评测轮次的离线数据引擎迭代 |
+| 数据 | 使用现有数据 | 五轴反事实生成 + 意图泄漏过滤 + 意图平衡 |
+| 模型 | 3–4B VLA + LLM 规划器 | 4B VLA + 意图/进度/一致性头；可选 latent 世界模型 |
+| 接口 | 假设可读力矩/奖励 | 严格按 GitHub README：EE/joint、chunk、N 端口、时延审计 |
+| 论文点 | 云边协同系统 | 意图保持缩放律 + 五轴基准 + 意图标注 |
+| 保留 | 两时标、安全、工具语义 | 两时标、安全；工具语义改为阶段 |
 
-## 10. 本轮最大风险
+## 12. 下一轮的具体动作（可直接执行）
 
-**LLM 规划器的格式化输出与评测器的网络延迟不可控**：若 LLM 输出非 JSON 或云端延迟 > 300 ms，I-14 退化为 I-13；关键在于「**格式容错 + 超时回退**」的鲁棒设计。
+1. **补齐 32 任务意图程序表**：每个任务 4–6 个阶段、成功谓词、关键约束、主要泛化轴；人工校验。
+2. **基线复现**：Wall-OSS-0.5 4B + EE + chunk 8，按 metadata 草案跑通三端口；提交首个排行榜成绩。
+3. **数据引擎 v1**：先做背景替换、非遮挡干扰物、位置变换三轴；生成 2×；训练一轮；对比 B0/B3。
+4. **意图模块 v1**：解析器 + 接地 + 阶段/进度头；在公开数据上测阶段分类与进度 MAE。
+5. **失败 taxonomy**：收集首轮评测视频，按五轴/阶段归类，确定第二轮只补一个最短板。
+6. **论文实验设计**：确定 1×/2×/5× 三个数据点与五轴消融；预注册指标与验收线。
+
+## 13. 一句话押注
+
+**最值得押注的是 I-15A + I-15B 的组合：把“意图”当作数据增强的不变量，用五轴意图保持数据引擎把 32k 演示放大 2–3 倍，并用意图进度头同时优化成功率与步骤分；这既是当前最可能把 29.7% 推到 35% 的工程路径，也是最容易写成“意图保持缩放律”论文的科学路径。**
 <!-- ARTIFACT:END -->
 
