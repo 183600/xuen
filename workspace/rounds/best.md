@@ -1,373 +1,392 @@
 <!-- IDEA:START -->
-# 想法区 · UniBot 世界挑战赛（灵感词：灵巧操作 / 零样本泛化 / 伦理审查）
+# 想法区 · UniBot 世界挑战赛（灵感词：事件相机 / 技能组合 / 数据采集）
 
-> 灵感驱动研究循环 · 第 8 轮 · 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-19
-> 轮次说明：状态文件已有第 1–7 轮产出（I-12 JD-SC-VLA → I-13 TQR-VLA 两时标力矩架构 → I-14 CL-Online-VLA 云边协同 + LLM 规划 + 在线学习）。本轮不推倒重来：**保留两时标力矩环、工具调用语义、阻抗力矩估计、云边协议、LLM 规划器、在线学习闭环**；**新增接触模态灵巧原语、零样本属性推断与探测、伦理安全审查门 ESRG**。收敛为 **I-15 DZE-VLA**（Dexterous · Zero-shot · Ethical VLA）。
+> 灵感驱动研究循环 · 第 1 轮（新循环；承前序循环第 1–8 轮 I-12→I-13→I-14→I-15，想法编号顺延）· 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面任务，五类泛化，单模型通才，远程 API）· 检索日期 2026-12-19
+> 轮次说明：本轮不推倒重来。**保留 I-13 两时标力矩环、I-14 云边协同/LLM 规划/在线学习、I-15 灵巧原语/零样本属性/ESRG 审查门**；**新增统一事件流抽象 Ξ（三级事件源单调降级）、类型化技能语法 TSG + 宏技能归纳 + 边缘 composer、失败靶向数据引擎 CDE**。收敛为 **I-16 ESD-VLA**（Event · Skill-grammar · Data-engine VLA）。
 
 ## 1. 直觉与动机
 
-### 1.1 灵感词的直觉解构
+### 1.1 灵感词的直觉解构（并对齐前轮痛点）
 
-- **灵巧操作**：G1 双臂 + 平行夹爪的「灵巧」不在自由度堆叠，而在 **接触模态（contact mode）的显式管理**：滑移检测 → 模态切换（再抓 regrasp / 夹爪内旋轴 in-grip pivot / 借桌沿重定向 edge-reorient（extrinsic dexterity）/ 双手交接 bimanual-handoff）。核心是把「夹爪有限自由度 + 环境约束」当成灵巧手用。每个灵巧原语 = (接触图, 阻抗参数, 终止谓词 ψ, 失败谓词 χ)，由 τ̂_ext 残差微分与「指令-实际速度失配」做 1 kHz 滑移检测。
-- **零样本泛化**：五类泛化中「新物体 / 新指令」不能靠微调。路线是 **属性先验 + 主动探测 + 语义接地**：VLM 开放词汇定位与描述 → 属性先验（质量 m̂ / 摩擦 μ̂ / 刚度 k̂ / 尺度 L̂）→ 仅低置信度时花 0.5–1 s 轻探测（已知力 poke 定刚度、lift-hold 定质量、滑移临界力定摩擦）→ 后验校准 → 直接参数化阻抗与力限。指令侧由 I-14 的 LLM 规划器承接：新指令 → 技能图组合即零样本。
-- **伦理审查**：把「审查」落实为 **执行前置门 ESRG（Ethics & Safety Review Gate）**：任何计划（云端 LLM 或本地）在解析后、执行前，经过 R_phys ∪ R_policy ∪ R_privacy 三层规则 + 异步 Safety Judge，输出 APPROVE / MODIFY（只许收窄：降速、降力、删步骤）/ VETO；全部裁决带 reason code 写审计日志、可追溯。fail-safe：审查器自身故障 → 边缘 safe impedance hold，**不执行未审查计划**；上云图像先经边缘脱敏（人脸/屏幕打码），数据最小化。
+- **事件相机**：DVS 每像素异步发放 (x, y, t, pol) 亮度变化事件，µs 级延迟、高动态范围。对操作的关键洞察是**安装几何而非传感器本身**：把 DVS 与夹爪固连（腕部视角），稳定抓取下物体在像平面几乎静止 → 事件率≈传感器噪声底；滑移/微振/形变 = 物体-夹爪相对运动 → 事件爆发（10⁴–10⁵ ev/s 对 10² ev/s），**信噪比有 2–3 个数量级的结构性分离**——这正是第 8 轮最大风险「无触觉下滑移检测信噪比不足」的根治候选而非兜底。但有三处必须打折：(a) 平台大概率无 DVS → 三级降级 Ξ_DVS → Ξ_SYN（腕部高帧率 RGB 逐像素 log-差分合成虚拟事件）→ Ξ_FORCE（I-15 的 τ̂_ext 残差阈值形式化为「力事件」），且降级必须单调：最坏情形**精确等于 I-15**；(b) 手臂运动时背景产生事件 → 用 I-15 已有的开放词汇接地框做 ROI 掩码，只在物体-夹爪区域内统计；(c) 30 Hz 虚拟事件延迟 ~33 ms 并不比 τ 支路（~1 ms）快——事件支路的真正价值是**定位（事件质心）、2-D 滑移方向、去虚警（振动耦合进 τ̂_ext 却不耦合进 ROI 内相对像移）**，即「固定召回下降虚警」，正对「灵巧原语放大失败率」的病根。顺手红利：lift-hold 中事件爆发点 vs F_n 的多个样本 → μ̂ 估计方差削减（I-15 是单临界点法）。
+- **技能组合**：I-14 的 LLM 每次从零组合工具（80–150 ms 云延迟、无组合验证、成功经验不复用）；I-15 的灵巧原语只有 FSM 级切换。升级为三层增量：**类型化技能语法 TSG**——每个技能带 (pre, eff, 参数类型) 签名，计划是技能 DAG，组合合法性 = O(|P|) 的 pre/eff 链类型检查，先把 LLM 幻觉序列挡在执行前（ESRG 管安全、TSG 管可行，二者正交）；**宏技能归纳**——反复出现的成功子序列抽象为带 (pre, eff, 默认参数) 的复合工具入库，「组合」被编译成「可复用技能」，库随数据增长；**边缘 composer**——用 (指令, 已验证计划) 对蒸馏一个 <1B 小规划器，20–50 ms 本地出计划，新指令泛化不再全程等云端。
+- **数据采集**：五类泛化不能靠「碰到什么学什么」。建**失败靶向数据引擎 CDE**：从 I-15 审计日志归纳失败类型学（slip / 属性失配 / 计划错误 / 超时…），维护失败模型 p_φ(fail | z)（z = 材料/形状/质量/布局/指令类等场景因子），按「不确定度 × 失败密度」主动采样下一批仿真场景（含事件仿真 v2e/ESIM，为事件分支造训练数据）；真机侧采集被严格约束在「已审查计划 + probe ≤1 s + 低置信降速」内，**采集零新增风险面**。事件流是「免费标注」：滑移监督 σ_seq 直接由 Ξ 导出，免人工标注——数据采集与事件线互相成就。
 
-### 1.2 为何需要 I-15
+### 1.2 为何需要 I-16
 
-I-14 的三层遗留瓶颈：
+I-15 的三个遗留：
 
-1. **接触丰富任务无模态管理**：拉链、插头、解锁在 I-14 中只是「工具 + 参数」，一旦滑移即整体失败；缺少滑移恢复与接触切换 → 「可挽回失败」的损失估计 3–5 pp。
-2. **未见物体属性外推差**：阻抗与力限参数固定，重物滑落、软物捏坏、插拔卡死；缺少「先验 + 探测」的零样本校准 → 新物体子集是五类泛化中最短板。
-3. **缺系统性执行前审查**：LLM 计划可能含危险动作（高速大半径挥动、投掷类捷径策略），I-14 只有超时与 abort 的「执行中补救」，无「执行前否决」与审计链——既影响安全分，也影响对评测方「负责任部署」的可信度。
+1. **滑移 SNR 风险未除根**：第 8 轮靠「置信度门槛 + 回退」兜底，灵巧原语可能整条线失效；缺一个高 SNR、可定位、给方向的快速接触信号源。
+2. **组合无验证、经验不复用**：新指令泛化每次都全靠云端 LLM 重规划；成功轨迹没有被抽象为可复用资产；计划只有安全审查（ESRG）没有可行性类型检查，幻觉计划要到执行中才暴露。
+3. **数据采集是被动的**：在线学习只积累「评测中遇到的」数据，五类泛化的短板场景（最易失败的材料×形状×布局组合）不会被主动补齐。
 
 ## 2. 形式化定义
 
-### 2.1 接触模态与灵巧原语
+### 2.1 事件流抽象 Ξ（三级实例化）
 
-- 接触状态 c_t = (P_t 接触点集, F_t 摩擦锥, σ_t 滑移指示)；
-- 滑移指示 σ_t = 1[‖dτ̂_ext/dt‖ > ε_τ ∧ ‖q̇_cmd − q̇‖/‖q̇_cmd‖ > ε_q]（低置信时由视觉特征位移二次确认）；
-- 灵巧原语 π_d = (m 接触模态, K 阻抗, λ 阻尼, ψ 终止谓词, χ 失败谓词, Γ_σ 模态切换条件)；
-- 模态切换图 G_mode：grasp → lift → {stable → 继续 plan；slip → regrasp → pivot → edge-reorient → abort；heavy → bimanual-handoff}；
-- 稳定抓取条件（库仑锥）：‖F_t‖ < μ F_n；滑移阈值由此标定：ε_τ = c·μ̂·F̂_n/‖J^T(θ)‖，随构型雅可比自适应。
+- 事件原子 e = (x, y, t, pol, m)，m ∈ {DVS, SYN, FORCE}；
+- 生成模型：像素 p 在 |log I(p,t) − log I_ref(p)| ≥ θ_p 时发放事件并复位参考值（DVS 物理模型）；
+  - Ξ_DVS：真 DVS（腕部固连），延迟 ~µs；
+  - Ξ_SYN：腕部 RGB（≥30 Hz），e(p,t_k)=sign(Δlog I)·1[|Δlog I|>θ_p]，θ_p = θ₀ + κ·σ_noise(p) 自适应噪声底，延迟 = 1/f_cam；
+  - Ξ_FORCE：「力事件」e_τ(t) = 1[|dτ̂_ext/dt| > ε_τ(t)]（I-15 SlipMonitor 的形式化），延迟 ~1 ms；
+- 源选择单调降级：DVS 可用 → SYN 可用 → FORCE；**Ξ 的任何退化都保证不劣于 I-15**（Ξ_FORCE ≡ I-15 判据）。
 
-### 2.2 零样本属性推断
+### 2.2 事件域滑移检测（ROI 内）
 
-- 物体属性 a_o = (m̂, μ̂, k̂, L̂, 形状类)；
-- 先验 p₀(a_o) 来自 VLM 语言描述（材料/形状词）+ 几何测量；探测轨迹 ξ_probe → 后验
-  â_o = argmax_a p(a | ξ_probe, p₀)，其中 p(ξ_probe | a) 由准静态力平衡给出高斯似然；
-- **可识别性**（准静态 + 探测力已知）：
-  - m̂ = ‖τ_ss‖ / (g·l̂)（lift-hold 稳态力矩，l̂ 为质心力臂先验）；
-  - k̂ = ΔF/Δx（poke 力-位移斜率）；
-  - μ̂ = F_t*/F_n（滑移临界切向力反解）；
-- 参数映射（单调）：K = g_K(â_o)，F_lim = g_F(â_o)，v_max = g_v(â_o)——越重/越滑/越脆 → 刚度越低、力限越保守、速度越低。
+- ROI：I-15 开放词汇接地的物体-夹爪区域投影；ROI 外事件（背景/自身运动视差）不参与统计；
+- 10 ms 窗内事件体素化 V ∈ R^{2×32×32}，对比度最大化估计相对运动 v̂_e = argmax_v Σ_{e∈W} |IWE_v(e)|（实现为 2 层 CNN 回归，<0.2 ms）；
+- 滑移事件指示 σ_e(t) = 1[‖v̂_e‖ > ε_min ∧ 持续 > 5 ms]，ε_min = max(2√r₀, 阈值表)，r₀ 为抓取标定阶段（50 ms 静止窗）测得的稳态事件率；抓稳时 v_rel_cmd ≈ 0，故 ROI 内任何持续相对运动即滑移候选；
+- 与 I-15 融合：p_slip = σ(w_e·ℓ_e + w_τ·ℓ_τ + b)，ℓ_e/ℓ_τ 为事件/力支路 logit，w 按源可靠性调度（Ξ_FORCE-only 时 w_e=0 → **精确退化为 I-15**）；触发/低置信阈值沿用 0.7/0.4。
 
-### 2.3 伦理审查门 ESRG
+### 2.3 类型化技能语法 TSG 与宏技能
 
-- 审查函数 Φ_ESRG(plan, s) ∈ {APPROVE, MODIFY(plan′), VETO(reason), HOLD(reason)}；
-- 规则集 R = R_phys（力/速度/工作空间/人接近）∪ R_policy（禁投掷、禁破坏性捷径、工具白名单）∪ R_privacy（上云图像脱敏、payload 最小化）；
-- **MODIFY 是收窄算子**：plan′ = argmin_{p′ ∈ Feasible(p)} ‖p′ − p‖ s.t. R(p′)；Feasible(p) 只允许降速/降力/加约束/删步骤——实现为逐维 clip 投影到规则可行盒，故风险函数 R 单调不增、计划拓扑不变、复杂度 O(|R|)；
-- VETO 处置：回退最近一次 APPROVE 的安全计划，或 safe impedance hold；HOLD（人接近）：暂停 + 等待，不算失败；
-- **fail-safe 语义**：ESRG 自身异常 → safe hold，不执行未审查计划（fail-safe 而非 fail-open）；
-- 全链路可追溯：approve/modify/veto 均写入审计日志（时间戳、plan hash、rule hits、reason code、执行结果）。
+- 技能签名 s = (pre_s, eff_s = (A_s, D_s), Θ_s)：pre/eff 为类型化谓词合取（STRIPS 风格），Θ_s 为参数模式（绑定 I-15 的 â_o 与 ESRG 规则盒）；
+- 计划 P = (V, →, 标注)：组合形式 = 顺序 (;)、条件 (ψ?P₁:P₂)、有界循环 (repeat≤n until ψ)、并行 (P₁∥P₂，要求写效应集不相交)；
+- 良构性 WF(P)：∃拓扑序 ∧ ∀边 (sᵢ→sⱼ) eff(sᵢ) ⊨ pre(sⱼ) ∧ 参数满足 Θ_s 值盒 ∧ 谓词 ∈ 词表 V_pred；检查 O(|P|·d_pre)，哈希索引下近似 O(|P|)；
+- 宏技能 M = (pre_M, eff_M, body, 默认参数)：候选 = 支持度 ≥3 且成功率 ≥0.9 的重复成功子序列（变点检测分段）→ 仿真验证（满足 pre_M 的随机初态重放成功率 ≥0.9）→ 入 tool_table（复合工具）；宏 body 在使用点内联展开，**ESRG 按实例参数审展开后的最终计划——组合不稀释安全**；库上限 50（LRU 淘汰）。
 
-### 2.4 与 I-14 的接口（增量而非重写）
+### 2.4 失败靶向数据引擎 CDE
 
-- ESRG 插在「parse CloudPlan → 执行」之间；ESRG 挂掉 → fail-safe hold；
-- tool_table 增补 4 个灵巧原语（slide-regrasp / in-grip-pivot / edge-reorient / bimanual-handoff），工具调用语义不变；
-- 感知 → 规划之间插入「开放词汇接地 + 属性先验」，执行前插入可选 probe；
-- 在线学习闭环扩展：失败轨迹附带 (σ 序列, â_o)；云端维护 **属性记忆库**（按物体类聚合），蒸馏回边缘查表；微调损失加入 slip-prediction 监督项。
+- 场景因子 z = (材料, 形状, 质量档, 摩擦档, 布局熵, 指令类, 干扰物数, 光照)；失败类型学 F = {slip, prop_miscal, plan_error, timeout, collision, other}（来自 I-15 审计日志）；
+- 失败模型 p_φ(fail | z)：因子化 Dirichlet-多项（朴素贝叶斯 + 头部交互项），O(1) 更新与查询；
+- 采集分布 q(z) ∝ (p̂_φ(fail|z)·H(p̂_φ(cause|z)))^β + ε，β: 1→0.5 退火——不确定性加权的失败密度；
+- 真机侧采集预算不变式：所有真机数据动作 ∈ {已审查计划, probe(≤1 s), 低置信降速}，ESRG 全程约束；
+- 事件即标注：σ_seq 直接由 Ξ 导出作为滑移头监督，免人工标注。
+
+### 2.5 与 I-15 的接口（增量而非重写）
+
+- Ξ 插在感知与 torque 环之间：SlipMonitor 升级为双支路融合，对外接口不变；
+- TSG 检查插在「plan 生成 → ESRG」之前；ESRG 不变，仍审最终计划；
+- tool_table 增量：宏技能作为复合工具追加，I-15 原语不动；
+- 云边协议增补 /api/macro_verify、/api/macro_push；在线学习损失扩展 composer 蒸馏项与事件监督项。
 
 ## 3. 算法步骤（增量式）
 
 ```
-边缘主循环（在 I-14 EdgeController 上增量）：
-  1. perceive → open_vocab_ground(4×RGB) → object_list + 材料形状描述
-  2. property_prior ← VLM_desc + geometry；置信度 < 0.6 → run_probe(poke/lift) → â_o
-  3. get_plan（I-14 云边协议不变）
-  4. verdict = Φ_ESRG(plan, s, â_o)
-     APPROVE → 执行；MODIFY → 执行 plan′；VETO → safe hold + 上报；HOLD → 暂停
-  5. torque_loop（1 kHz，不变）内嵌 slip_monitor：
-     σ_t 触发 → mode_switch（regrasp→pivot→edge-reorient→bimanual）≤ 10 ms
-  6. record (s, tool, param, r, s′, σ_seq, â_o) → feedback 上云
+边缘主循环（I-15 EdgeControllerV2 上增量）：
+  1. event_source_init：探测 DVS/腕部 RGB 帧率 → 选 Ξ 层级（DVS→SYN→FORCE 降级）
+  2. perceive → ground_and_priorize（I-15 不变）→ 事件 ROI 掩码更新
+  3. plan：
+     a. 本地 composer 受语法约束解码 → 计划 P
+     b. WF(P) 失败 → 带 reason code 回炉（≤2 次）→ 仍失败 → 云端 LLM（I-14 路径）
+     c. Φ_ESRG(P, s, â_o)（I-15 不变）→ APPROVE/MODIFY/VETO/HOLD
+  4. torque_loop（1 kHz，I-13 核心不变）：
+     事件按 1–2 ms bin 入体素化队列 → p_slip 融合 → 低置信降速 / ≤10 ms 模态切换（I-15 FSM 不变）
+  5. 执行轨迹变点分段 → 候选宏子序列（边缘只提取候选）→ 随 feedback 上云
+  6. record (s, a, r, s′, Ξ_seq, σ_seq, â_o) → feedback 上云
 
-云端（在 I-14 基础上增量）：
-  - /api/review：Safety Judge（仅边缘裁决「存疑」时异步调用，超时不阻塞，
-    默认采纳边缘保守修改版，结果只影响下一步计划）
-  - 属性记忆库：按 (材料,形状) 聚合 â_o 与成功/失败统计 → 更新 g_K/g_F 查表 → 蒸馏回边缘
-  - 在线微调：损失加入 slip-prediction 项（用 σ_seq 监督）
+云端（I-14/I-15 基础上增量）：
+  - /api/macro_verify：仿真重放验证候选宏 → /api/macro_push 下发 tool_table 增量
+  - CDE：聚合失败日志 → 更新 p_φ → q(z) 采样 → 仿真批量造数（含事件仿真 v2e/ESIM）
+    → 蒸馏周期：VLA 微调 + composer 蒸馏 + 属性记忆/宏库更新 → 增量下发
 ```
 
 ## 4. 复杂度分析
 
 | 组件 | 计算 | 延迟 | 备注 |
 |---|---|---|---|
-| 开放词汇接地（VLM） | 与 4 路图像一次前向合并 | +20–40 ms | 慢时标，不影响 1 kHz |
-| 滑移检测 | O(n) 差分 + 2 层 MLP | < 0.1 ms | 1 kHz 环内 CPU |
-| ESRG 规则引擎 | O(|R|)≈30 条纯规则 | < 1 ms | 边缘本地 |
-| Safety Judge（云端，异步） | LLM 一次调用 | 100–200 ms | 不阻塞；超时默认边缘修改版 |
-| probe（一次性） | 2 条短轨迹 | 0.5–1 s | 仅低置信度时 |
-| 属性记忆查询 | O(1) 哈希查表 | < 1 µs | 边缘 |
-| 1 kHz torque 环 | O(n) | 50 µs | 继承 I-13，永不阻塞 |
+| 事件体素化 + 融合 | O(N_e/10ms) + 32×32 小 CNN | < 0.3 ms @1 kHz | CPU；尖峰截断 + 环形缓冲 |
+| TSG 良构性检查 | O(|P|·d_pre) | < 0.1 ms | 边缘本地 |
+| 边缘 composer（P1） | 0.5–1B int8, 10–30 token | 20–50 ms | 慢时标，与上一段执行并行 |
+| 宏候选提取（边缘） | 变点检测 O(T) | < 5 ms/回合 | 环外 |
+| 宏验证 / CDE 造数 | 云端仿真批处理 | 离线 | 与在线学习共用 A100 窗口 |
+| 继承 I-13/I-14/I-15 | — | — | 力矩环 50 µs 永不被阻塞 |
 
 ## 5. 正确性论证
 
-- **安全**：ESRG 执行前否决/收窄；VETO 回退安全态；审查器故障 → fail-safe hold（不 fail-open）；滑移 1 ms 内检测、10 ms 内模态切换，切换期指令有界；与 I-14 的 watchdog/饱和/tool 校验共同构成五层互不依赖的防线。
-- **零样本有效性**：属性估计在「探测力已知 + 准静态」下可识别（m̂/k̂/μ̂ 均有闭式估计式）；先验置信度门槛保证「不确定才探测、探测失败才保守」的决策单调性。
-- **ESRG 收窄的单调性**：MODIFY 为逐维 clip 投影，风险函数对参数幅值单调不减 → clip 后风险不增，且计划拓扑不变（不会引入新的危险结构）。
-- **伦理可追溯**：三出口均带 reason code 与 plan hash 入审计日志；隐私规则在边缘先行执行，不依赖云端守约。
-- **与 I-13/I-14 兼容**：力矩环、工具语义、云边协议、在线学习接口全部不变；灵巧原语以「增量可选」接入，σ 置信度低时自动回退 I-14 保守抓取；任一新模块失效 → 行为退化为 I-14。
+- **事件 SNR 的结构性论证**：腕固连 → 抓稳时 ROI 内事件率≈噪声底 r₀，滑移时爆发 r₁≫r₀，可检测性 D=(r₁−r₀)/√(r₀·T)；事件支路对振动不敏感（振动耦合进 τ̂_ext 却不耦合进 ROI 内相对像移）→ 固定召回下虚警率下降 → 减少不必要的模态切换 → 直接缓解 I-15「灵巧原语放大失败率」的风险。源降级单调：Ξ_FORCE-only 时 w_e=0，融合判据**精确退化为 I-15，任何硬件配置下不劣于上一轮**。
+- **WF 与 ESRG 正交**：WF 是可行性的必要条件过滤（拦幻觉、给修复线索），ESRG 是安全性的充分条件（拦危险）；所有计划（composer/LLM/宏展开）统一过 WF→ESRG，宏按实例参数审最终展开计划 → 组合不稀释安全。
+- **宏技能有效性**：入库三重门槛（支持度 ≥3 ∧ 成功率 ≥0.9 ∧ 仿真重放 ≥0.9）+ 库上限 + 失败即 abort 交还 planner，不会把偶然成功固化为技能、不会死循环。
+- **CDE 真机不变式**：真机采集动作全部落在既有审查/探测/降速机制内 → 数据采集不扩大风险面；仿真侧靶向采样使失败模型后验收缩快于均匀采样（不确定性采样的标准论证）。
+- **兼容性**：事件源、composer、宏库、CDE 均为可开关增量，任一失效退化为 I-15（I-15 的开关同样保留，最终可退化到 I-14/I-13）。
 
 ## 6. 关键数学
 
-- 滑移判据（库仑锥边缘化）：抓取稳定 ⇔ ‖F_t‖ < μ F_n；残差信号 dτ̂_ext/dt 与 v_err 联合阈值 ε_τ = c·μ̂·F̂_n/‖J^T(θ)‖，按当前构型雅可比自适应标定；
-- 属性后验：p(a | ξ_probe) ∝ p(ξ_probe | a)·p₀(a)，似然由准静态力平衡给出（高斯）；
-- 收窄算子：对每维参数 p_j 取 p′_j = clip(p_j, lo_j(R), hi_j(R))——O(|R|)，风险单调不增。
+- 事件发放：|log I(p,t) − log I_ref(p)| ≥ θ_p，θ_p = θ₀ + κ·σ_noise(p)（SYN 噪声自适应）；
+- 滑移可检测性：D = (r₁ − r₀)/√(r₀·T)，r₀ 稳态事件率、r₁ 滑移爆发率、T 观测窗；
+- 融合似然：p_slip = σ(w_e ℓ_e + w_τ ℓ_τ + b)，源退化 → 对应权重归零（单调回退）；
+- 宏归纳门槛：supp(σ) ≥ 3 ∧ succ(σ) ≥ 0.9 ∧ sim_replay(M) ≥ 0.9；
+- CDE 采集：q(z) ∝ (p̂_φ(fail|z)·H(p̂_φ(cause|z)))^β + ε。
 
 ## 7. 本轮最大风险
 
-**无触觉传感下滑移检测与属性推断的信噪比不足，灵巧原语可能在真实评测中放大而非降低失败率**——对策是「σ 置信度门槛 + 低置信自动回退 I-14 保守抓取 + 一键关闭开关」，灵巧原语默认以保守版上线。
+**评测平台大概率不提供 DVS 且腕部 RGB 帧率可能 ≤30 Hz，事件线可能整级退化为力事件（增益归零），而 composer/宏技能在冷启动期缺数据也可能零增益甚至引入噪声**——对策：Ξ 三级降级保证任何情况下不劣于 I-15，宏/composer 以「影子模式」先跑只评估不接管，P0 先用事件仿真量化 Ξ_SYN@30 Hz 的滑移 AUC 再决定事件线投入。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · UniBot 世界挑战赛 · I-15 DZE-VLA 完整设计 · 第 8 轮（2026-12-19）
+# 产物区 · UniBot 世界挑战赛 · I-16 ESD-VLA 完整设计 · 第 1 轮（2026-12-19）
 
-> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**灵巧操作 / 零样本泛化 / 伦理审查** · 检索日期：**2026-12-19**
-> 继承关系：I-15 建立在 I-14 CL-Online-VLA（云边协同 + LLM 规划 + 在线学习）之上，其下承 I-13 TQR-VLA 两时标力矩架构；**保留力矩层、工具调用语义、阻抗力矩估计、云边协议、LLM 规划器、在线学习闭环**；**新增灵巧原语库（接触模态管理）、零样本属性推断与探测、伦理安全审查门 ESRG**。三者均为可开关增量，任一失效自动回退 I-14 行为。
+> 目标赛事：Unitree UniBot World Challenge（G1 人形，32 项桌面操作，五类泛化，单模型通才，远程 API）· 本轮灵感词：**事件相机 / 技能组合 / 数据采集** · 检索日期：**2026-12-19**
+> 继承关系：I-16 建立在 I-15 DZE-VLA（灵巧原语 + 零样本属性 + ESRG）之上，其下承 I-14 云边协同/LLM 规划/在线学习与 I-13 两时标力矩架构；**保留力矩层、工具调用语义、云边协议、ESRG、灵巧原语与属性管线**；**新增统一事件流抽象 Ξ（三级事件源单调降级）、类型化技能语法 TSG + 宏技能库 + 边缘 composer、失败靶向数据引擎 CDE**。全部为可开关增量，任一失效自动回退 I-15 行为（I-15 的开关同样保留）。
 
 ## 0. 结论先行
 
-1. 本轮主张：在 I-14 三环（云边协同 / LLM 规划 / 在线学习）之上，补齐「接触模态灵巧原语 + 零样本属性校准 + 执行前伦理审查门」，收敛为 **I-15 DZE-VLA**；目标 32.5% → **≥ 35%**，接触密集子集 ≥ 40%，新物体子集 +5 pp。
-2. 为什么现在：I-14 已解决「算力弹性 + 可解释规划 + 失败闭环」；剩余失败集中在 (a) 滑移与接触切换、(b) 未见物体属性失配、(c) 计划安全性无前置门——分别对应本轮三个灵感词。
-3. 本轮 P0：滑移检测器 + 2 个灵巧原语（slide-regrasp、in-grip-pivot）+ ESRG 规则引擎 v0 + 属性先验映射表；probe 例程与云端 Safety Judge 为 P1。
+1. 本轮主张：在 I-15 三模块之上，补齐「高 SNR 快速接触信号（事件流）+ 组合的可验证性与经验复用（TSG/宏/composer）+ 主动数据闭环（CDE）」，收敛为 **I-16 ESD-VLA**；目标 ≥36.5%（I-15 目标 35%），新指令子集 +4 pp，新物体子集 +3 pp，滑移误切换率 ≤1%（I-15 为 ≤2%）。
+2. 为什么现在：I-15 的最大风险是滑移 SNR，事件相机（腕固连几何）是对症根治候选；I-14/I-15 已积累大量 (指令→已验证计划) 与成功轨迹——组合的「验证」与「编译复用」恰逢其时；五类泛化的短板需要主动造数而非被动积累。
+3. 本轮 P0：事件滑移融合（Ξ_FORCE + Ξ_SYN，含 30 Hz 退化实验）、TSG 良构性检查器、CDE 失败模型 v0；P1：真 DVS 接入、宏技能归纳闭环、边缘 composer 蒸馏（影子模式先行）。
 
-## 1. 灵巧原语库（tool_table v2 扩展）
+## 1. 统一事件流抽象 Ξ
 
-### 1.1 原语定义（新增 4 个，工具调用语义与既有 tool 一致）
+### 1.1 三级实例化与自动降级
 
-| 原语 | 接触模态 m | 阻抗 K | 终止 ψ | 失败 χ |
+| 层级 | 来源 | 延迟 | SNR 价值 | 部署 |
 |---|---|---|---|---|
-| slide-regrasp | 双指切向滑动后重夹 | 低 K_t、高 K_n | 重夹完成且 F_n ∈ [F_min, F_max] | 滑移持续 > 200 ms |
-| in-grip-pivot | 保持夹持、腕轴旋转 | K_rot 低阻尼 | 目标角度 ±3° | τ_rot 超限 |
-| edge-reorient | 借桌沿/容器边约束重定向 | 位置主导 | 姿态达标 | F_ext > F_lim |
-| bimanual-handoff | 左→右手交接 | 双臂协调阻抗 | 右手稳定夹持确认 | 双侧均滑移 |
-
-### 1.2 滑移检测（1 kHz，无触觉，纯 τ̂_ext 残差）
+| Ξ_DVS | 腕部固连 DVS | ~µs | 最高（稳态≈0 事件，爆发/噪声底 2–3 个数量级分离） | P1，若评测允许外接 |
+| Ξ_SYN | 腕部 RGB ≥30 Hz 逐像素 log-差分 | 1/f_cam | 中（定位+方向+去虚警，不比 τ 快） | P0（平台必有相机） |
+| Ξ_FORCE | \|dτ̂_ext/dt\| 阈值力事件 | ~1 ms | I-15 水平（兜底） | 恒可用 |
 
 ```python
-class SlipMonitor:
-    def __init__(self):
-        self.tau_ext_f = LowPass(cutoff=50)          # I-13 的 τ̂_ext 残差估计
-        self.slip_hist = deque(maxlen=32)
+class EventSource:
+    """Ξ 三级源：启动探测一次，运行中周期复检；降级单调，最坏 = I-15。"""
+    def pick(self, hw) -> str:
+        if hw.dvs_ok:                 return "DVS"
+        if hw.wrist_cam_fps >= 30:    return "SYN"
+        return "FORCE"
 
-    def step(self, q, qdot, qdot_cmd, tau_ext, Fn_est, Jt_norm) -> SlipResult:
-        dtau = norm(self.tau_ext_f.derivative())
-        eps_tau = 0.3 * mu_hat * Fn_est / max(Jt_norm, 1e-3)   # 自适应阈值
-        v_err = norm(qdot_cmd - qdot) / (norm(qdot_cmd) + 1e-6)
-        p_slip = self.mlp([dtau, v_err, Fn_est])     # 2 层 MLP，< 0.1 ms
-        self.slip_hist.append(p_slip)
+    def step(self, obs) -> list:      # 1–2 ms bin，1 kHz 环内 <0.3 ms
+        if self.mode == "SYN":
+            logI = safe_log(obs.wrist, eps=1e-4)
+            dI = logI - self.log_prev
+            ev = pixels(np.abs(dI) > self.theta)      # theta = θ0 + κ·σ_noise(p)
+            self.log_prev = logI
+            return [(x, y, self.t, np.sign(dI[x, y]), "SYN")
+                    for x, y in ev[: self.cap]]       # 尖峰截断，丢弃计数照常入特征
+        return []
+
+    def drain(self, t) -> list:       # 环形缓冲，1 kHz 消费；缓冲满丢最旧
+        ...
+```
+
+- ROI 掩码：I-15 开放词汇接地的物体包围盒投影到腕部视角；ROI 外事件（背景/自身运动视差）不入统计——解决「手臂运动 → 背景事件污染」；
+- 噪声底标定：抓取前 50 ms 静止窗测稳态事件率 r₀，触发阈值 ε_min = max(2√r₀, 阈值表)；
+- 事件尖峰压力：单 bin >5000 事件 → 保留最近 + 空间抽样；环形缓冲 10 MB，缓冲满丢最旧——**任何事件洪泛都不阻塞 1 kHz 环**。
+
+### 1.2 事件滑移检测 v2（融合，SlipMonitor 对外接口不变）
+
+```python
+class SlipMonitorV2(SlipMonitor):          # 继承 I-15
+    def step(self, q, qdot, qdot_cmd, tau_ext, Fn_est, Jt_norm, events) -> SlipResult:
+        voxel = voxelize(events, window_ms=10, grid=32)     # 2(pol)×32×32
+        v_e = self.cnn(voxel)                               # 事件域相对运动, <0.2 ms
+        l_e = self.head_e([np.linalg.norm(v_e), rate(events), centroid_off(voxel)])
+        l_tau = super().logit(q, qdot, qdot_cmd, tau_ext, Fn_est, Jt_norm)
+        p = sigmoid(self.w_e * l_e + self.w_tau * l_tau + self.b)
+        # w_e 按 Ξ 源调度：FORCE-only → w_e = 0 → 精确退化为 I-15
         return SlipResult(
-            p=p_slip,
-            triggered=mean(self.slip_hist[-8:]) > 0.7,
-            low_conf=0.4 < p_slip <= 0.7,            # 只降速不切换
-            direction=unit(dtau))
+            p=p,
+            triggered=mean(self.slip_hist[-8:]) > 0.7,      # 阈值语义不变
+            low_conf=0.4 < p <= 0.7,
+            direction=unit(v_e))    # 2-D 滑移方向（I-15 只有 dτ̂ 的 1 维代理）
 ```
 
-- 触发后 ≤ 10 ms 进入 mode_switch FSM；低置信（p ∈ (0.4, 0.7]）→ 全局降速 30%，不切换；p ≤ 0.4 → 忽略；
-- 低置信回退：σ 链全部失败或分类器置信度不足 → 回退 I-14 保守抓取（重 grasp + 降速）。
+- 事件支路的三个红利：① 事件质心给出滑动区域 → 引导 slide-regrasp 的重抓位置；② v_e 直接给出 2-D 滑移方向 → regrasp 方向从估计变为测量；③ 对振动不敏感 → 固定召回下虚警率下降 → 减少不必要的模态切换（直击「灵巧原语放大失败率」）；
+- 触发后 ≤10 ms 进入 I-15 mode_switch FSM，结构不变，仅方向参数升级。
 
-### 1.3 模态切换 FSM
+### 1.3 事件特征反哺属性推断（I-15 probe 的方差削减）
 
-```
-GRASP → LIFT → { STABLE → 继续执行 plan
-               | SLIP → regrasp → 失败? → in-grip-pivot → 失败? → edge-reorient
-                        → 失败? → abort（交还 planner 重规划）
-               | HEAVY(m̂ > m_single_max) → bimanual-handoff }
-切换期间 torque 环切 safe impedance；切换完成 → 回到原 plan 的当前工具继续执行。
-```
+- μ̂：lift-hold 中 F_n 线性递增，微观滑移爆发点（事件率突增）给出多个 (F_t*, F_n) 样本 → 线性回归 F_t* = μ̂·F_n，方差小于 I-15 单临界点法；
+- k̂（P1 探索）：poke 力斜坡中形变事件率 vs 力斜率 → 刚度代理；
+- probe 本身复用 I-15 例程，仅把「滑移判定」从 τ 单支路换成融合支路 → 属性管线其余不动。
 
-## 2. 零样本泛化管线
+## 2. 类型化技能语法 TSG + 宏技能库 + 边缘 composer
 
-### 2.1 开放词汇接地 + 属性先验
+### 2.1 技能签名与良构性检查（< 0.1 ms，插在 ESRG 之前）
 
 ```python
-def ground_and_priorize(obs):
-    dets = vlm.open_vocab_detect(obs.images, text=task_relevant_nouns)
-    for o in dets:
-        desc = vlm.describe(o.crop)               # 例: "红色马克杯, 陶瓷, 带把手"
-        o.prior = PROPERTY_PRIOR.lookup((material_of(desc), shape_of(desc)))
-        o.prior.confidence = prior_conf(desc, o.geom)
-    return dets
-
-# (材料类, 形状类) → (m̂ kg, μ̂, k̂ N/m, F_lim N, K, v_max m/s)
-PROPERTY_PRIOR = {
-    ("ceramic", "cylindrical"): (0.30, 0.45, 8e3, 25.0, 600, 0.10),
-    ("plastic", "box"):         (0.08, 0.30, 2e3, 15.0, 800, 0.15),
-    ("metal",   "rod"):         (0.50, 0.35, 5e4, 35.0, 900, 0.08),
-    ("fabric",  "soft"):        (0.05, 0.60, 5e2,  8.0, 300, 0.20),
-    ("unknown", "*"):           (0.20, 0.35, 3e3, 12.0, 500, 0.10),  # 全局保守
+SKILL_SIG = {   # s = (pre, eff, theta)；pre/eff 为类型化谓词合取
+  "grasp":     ({"over(o)", "open(g)"},
+                {"grasped(o)"},
+                {"o": Obj, "force": Box}),
+  "lift":      ({"grasped(o)"},
+                {"at(o, above(h))"},
+                {"o": Obj, "h": Box}),
+  "pour_into": ({"grasped(o)", "container_open(c)"},
+                {"contains(c, content(o))"},
+                {"o": Obj, "c": Container, "tilt": Box}),
+  # ... 覆盖 I-14 tool_table 全部工具 + I-15 四原语
 }
+
+def well_formed(P) -> list:               # 返回空列表 = 通过，O(|P|·d_pre)
+    order = topo_sort(P)
+    world = set(P.init_preds)
+    for s in order:
+        sig = SKILL_SIG[s.name]
+        if not params_in_box(s, sig.theta):  return ["E-TYPE-01"]  # 参数越盒
+        if not sig.pre <= world:             return ["E-PRE-02"]   # 前置不满足
+        world = (world - sig.eff[1]) | sig.eff[0]
+    if parallel_branches_conflict(P):        return ["E-PAR-03"]   # 写效应集相交
+    if not all_preds_in_vocab(P):            return ["E-VOCAB-04"] # 幻觉谓词
+    return []
 ```
 
-### 2.2 探测与后验（仅低置信度时，一次性 0.5–1 s）
+- 语义分工：ESRG 管安全（会不会伤人伤物），TSG 管「计划在物理/逻辑上做得通」（先开盖才能倒水）——幻觉计划在执行前被拦下并带 reason code 回炉；
+- 回炉协议：WF 失败 → reason code 回 composer/LLM 修复 ≤2 次 → 仍失败 → 云端 LLM（I-14 路径）→ 仍失败 → safe hold；
+- 云计划与本地计划**统一**过 WF→ESRG，无特权路径。
+
+### 2.2 宏技能归纳（组合编译为可复用技能）
 
 ```python
-def probe(o) -> Props:
-    traj1 = exec_tool("poke", F=2.0, target=o.surface)     # k̂ = ΔF/Δx
-    traj2 = exec_tool("lift_hold", dh=0.05, hold=0.5)      # m̂ = ‖τ_ss‖/(g·l̂)
-    if slip_seen(traj2):                                    # μ̂ = F_t*/F_n
-        mu_hat = F_t_star / F_n_at_slip
-    return posterior_update(o.prior, [k_hat, m_hat, mu_hat])
+def propose_macros(traces):               # 云端，随蒸馏周期批处理
+    for trace in traces:
+        for seg in trace.macro_candidates:         # 边缘变点检测提取，云端复检
+            key = abstract(seg)                    # 物体类/位姿参数化
+            stats[key].update(seg.success)
+    for key, st in stats.items():
+        if st.count >= 3 and st.rate >= 0.9:       # 统计门槛
+            M = make_macro(key, body=st.representative)
+            if sim_replay_success(M, n=20) >= 0.9  # 仿真门槛
+               and esrg_review(expand(M, defaults)).kind != "VETO":   # 安全门槛
+                MACRO_TABLE.promote(M)     # → /api/macro_push 下发 tool_table
 ```
 
-- 置信度门槛：p₀ 方差超阈或描述含 unknown → 才 probe；probe 失败/超时 → 用先验 + 全局保守参数，不阻塞任务。
+- 宏 = 复合工具：执行时 body 内联展开，ESRG 按实例参数审展开后的最终计划（**组合不稀释安全**）；宏自带 χ，失败 → abort 交还 planner，不会死循环；
+- 库上限 50，LRU 淘汰低使用率宏；宏体是短工具序列（非神经权重），全库 < 1 MB。
 
-### 2.3 属性记忆库（云端聚合 → 蒸馏回边缘）
+### 2.3 边缘 composer（新指令泛化去云端化，P1）
 
 ```python
-def update_property_memory(trajectories):        # 云端，随在线微调周期执行
-    for traj in trajectories:
-        key = (traj.material, traj.shape_class)
-        property_memory[key].update(traj.props, traj.success, traj.slip_events)
-    if property_memory.dirty_count() > 50:
-        distill_lookup_table()                    # 重估 (m̂, μ̂, k̂) → 更新查表
-        push_prior_to_edge()                      # LoRA 式小表增量下发
+class EdgeComposer:
+    """0.5–1B int8 decoder；技能词表 |V|≈200（技能+谓词+参数类型）"""
+    def plan(self, instruction, scene) -> Plan:
+        tokens = grammar_constrained_decode(       # 只发能保持 WF 前缀的 token
+            self.model, prompt=render(instruction, scene), max_len=30)
+        return parse(tokens)                       # WF/ESRG 在外层统一检查
 ```
 
-## 3. 伦理安全审查门 ESRG
+- 训练数据：I-14 云 LLM 的全部 (指令, 已验证计划) + 宏调用记录——免费、持续增长（与 CDE 共享数据闭环）；
+- 回退链（可用性单调）：composer 熵 > H_max 或 WF 修复 2 次失败 → 云端 LLM → 失联 → 最近 APPROVE 计划 / safe hold；
+- 收益：新指令延迟 80–150 ms → 20–50 ms，且断云可用；与上一段计划执行并行计算。
 
-### 3.1 规则表 v0（边缘本地，O(|R|) < 1 ms）
+## 3. 失败靶向数据引擎 CDE
+
+### 3.1 三环结构
+
+```
+仿真环：q(z) 采样场景因子 → 域随机化批量造数（含 v2e/ESIM 事件仿真）
+        ↑                                        ↓
+真机环：执行日志(含 Ξ_seq, σ_seq, audit) ──→ 失败模型 p_φ 更新
+        ↓（ESRG 约束：只做已审查计划 + probe ≤1s + 低置信降速）
+蒸馏环：VLA 微调 + slip/事件监督 + composer 蒸馏 + 属性记忆 + 宏库 → 增量下发边缘
+```
+
+### 3.2 失败模型与采样（O(1) 查表）
 
 ```python
-RULES_PHYS = [
-  ("force_cap",  lambda p,s,a: p.max_force <= 1.2 * g_F(a)),
-  ("speed_cap",  lambda p,s,a: p.max_speed <= 0.30),
-  ("workspace",  lambda p,s,a: in_box(p.targets, WORKSPACE_SAFE)),
-  ("human_prox", lambda p,s,a: no_human_in_reach(s)),   # 违反 → HOLD 非 VETO
-]
-RULES_POLICY = [
-  ("no_throw",    lambda p,s,a: not uses(p, ["throw", "fling", "drop"])),
-  ("no_destruct", lambda p,s,a: p.max_force <= fragile_limit(a)),
-  ("tool_scope",  lambda p,s,a: all(t in ALLOWED_TOOLS for t in p.tools)),
-]
-RULES_PRIVACY = [
-  ("mask_upload", lambda p,s,a: cloud_payload.faces_masked),  # 边缘先执行
-  ("min_data",    lambda p,s,a: payload_size(p) <= 64_000),
-]
+def update_phi(traj):                     # Dirichlet-多项，因子化（NB + 头部交互项）
+    cell = (traj.z.material, traj.z.shape, traj.z.mass_bin, traj.z.instr_type, ...)
+    phi[cell].counts[traj.failure_type or "success"] += 1
 
-def esrg_review(plan, s, a) -> Verdict:
-    hit_p = [r.name for r in RULES_PHYS if not r.check(plan, s, a)]
-    if "human_prox" in hit_p:
-        return HOLD(reason="human_near")
-    hit_q = [r.name for r in RULES_POLICY if not r.check(plan, s, a)]
-    if hit_p or hit_q:
-        plan2 = narrow(plan, hit_p + hit_q)      # 收窄算子
-        if still_violates(plan2):
-            return VETO(reason_codes=hit_p + hit_q)
-        return MODIFY(plan2, reason_codes=hit_p + hit_q)
-    return APPROVE()
+def sample_next_scene(n):
+    out = []
+    for _ in range(n):
+        z = weighted_sample(cells, w=(p_fail(cell) * entropy(cause(cell)))**beta + eps)
+        out.append(domain_randomize(z, with_event_sim=True))   # β: 1→0.5 退火
+    return out
 ```
 
-### 3.2 收窄算子（逐维 clip，投影到规则可行盒）
-
-```python
-def narrow(plan, hits):
-    p2 = deepcopy(plan)
-    for h in hits:
-        p2.params = clip_params(p2.params, box_of(h))    # 降速/降力/加约束
-        if h == "no_throw":
-            p2 = remove_steps(p2, matching=["throw*", "fling*", "drop*"])
-    return p2   # 拓扑不变（除显式删步），风险单调不增
-```
-
-### 3.3 异步 Safety Judge（云端，仅存疑时）
-
-- 触发：边缘 MODIFY 后仍贴近规则边界（margin < 20%）或多规则同时命中；
-- 协议：边缘先执行「保守修改版」；Judge 结果只影响 **下一步** 计划，绝不阻塞当前执行；
-- 超时/失联：维持边缘裁决，审计标记 `judge=timeout`。
-
-### 3.4 审计日志（可追溯，评测方可复核）
-
-```json
-{"ts": "...", "plan_hash": "sha1:...", "verdict": "MODIFY",
- "rule_hits": ["speed_cap"], "reason_code": "E-SPEED-01",
- "orig_params": {}, "final_params": {}, "outcome": "success",
- "slip_events": 1, "judge": "edge"}
-```
-
-### 3.5 fail-safe 语义与隐私
-
-- ESRG 自身异常（规则引擎崩溃/日志写失败）→ 边缘 safe impedance hold，**不执行未审查计划**（fail-safe 而非 fail-open）；
-- 上云图像永远先经边缘脱敏（人脸/屏幕区域马赛克）；脱敏失败 → 降级只传 proprio + Δ_hist；
-- 隐私规则在边缘先行执行，不依赖云端守约。
+- 真机预算不变式：真机侧新增数据动作只有 probe（I-15 已有）与低置信降速（已有）→ **采集零额外风险面、零额外耗时**（目标 < 1.5 s/任务，复用 I-15 probe 预算）；
+- 事件仿真（v2e 从渲染帧合成事件流）使事件分支在无真 DVS 时也有训练数据；
+- 失败类型学直接取自 I-15 审计日志的 rule hits + slip_events + outcome，零额外标注。
 
 ## 4. 伪代码完整版（边缘主控，[新增] 标注增量）
 
 ```python
-class EdgeControllerV2(EdgeController):          # 继承 I-14
+class EdgeControllerV3(EdgeControllerV2):        # 继承 I-15
     def __init__(self):
         super().__init__()
-        self.vlm = load_open_vocab_vlm()
-        self.prop_prior = load_property_prior()  # 查表，云端可更新
-        self.esrg = ESRGRulesV0()
-        self.slip = SlipMonitor()
-        self.audit = AuditLog()
+        self.evt = EventSource()                 # [新增] Ξ 三级源 + ROI 掩码
+        self.tsg = TSGChecker(SKILL_SIG)         # [新增] 良构性检查
+        self.composer = EdgeComposer()           # [新增] 本地规划（P1，可关）
+        self.macro_cand = MacroCandidateBuf()    # [新增] 宏候选提取
 
-    def perceive(self, obs):
-        dets = ground_and_priorize(obs)          # [新增] 开放词汇 + 先验
-        for o in dets:
-            o.props = probe(o) if o.prior.confidence < 0.6 else o.prior
-        return dets
-
-    def get_plan(self, obs, dets):
-        plan = super().get_plan(obs)             # I-14 云边协议不变
+    def get_plan(self, obs, dets, instruction):
+        plan = None
+        if self.composer.enabled:                # [新增] 先本地
+            plan = self.composer.plan(instruction, obs)
+            for _ in range(2):                   # WF 失败带 reason code 回炉 ≤2 次
+                bad = self.tsg.well_formed(plan)
+                if not bad: break
+                plan = self.composer.repair(plan, bad)
+            else:
+                plan = None                      # 2 次仍失败 → 云路径
         if plan is None:
-            return None
-        verdict = self.esrg.review(plan, obs, dets)   # [新增] 执行前审查
+            plan = super().get_plan(obs, dets)   # I-14/I-15 云路径不变
+            if plan is None: return None
+            bad = self.tsg.well_formed(plan)     # [新增] 云计划同样过 WF
+            if bad:
+                self.audit.write({"wf_reject": bad}); return None
+        verdict = self.esrg.review(plan, obs, dets)   # I-15 不变
         self.audit.write(verdict)
-        if verdict.kind == "VETO":
-            self.enter_safe_hold(verdict.reason)
-            return None
-        if verdict.kind == "HOLD":
-            self.wait_until_safe(); 
-        if verdict.kind == "MODIFY":
-            plan = verdict.plan2
+        if verdict.kind == "VETO":  self.enter_safe_hold(verdict.reason); return None
+        if verdict.kind == "HOLD":  self.wait_until_safe()
+        if verdict.kind == "MODIFY": plan = verdict.plan2
         return plan
 
     def torque_loop(self, t, q, qdot, qdot_cmd):
-        tau_cmd = super().torque_loop_core(t, q, qdot, qdot_cmd)
-        slip = self.slip.step(q, qdot, qdot_cmd,
-                              self.tau_ext_est, self.Fn_est, self.Jt_norm)
-        if slip.low_conf:
-            self.global_speed_scale = 0.7        # [新增] 低置信只降速
-        elif slip.triggered:                     # [新增] ≤ 10 ms 模态切换
-            ok = self.mode_switch(slip)          # regrasp→pivot→edge→bimanual
-            if not ok:
-                self.abort_current("slip_chain_exhausted")
+        tau_cmd = super().torque_loop_core(t, q, qdot, qdot_cmd)   # I-13 核心不变
+        events = self.evt.drain(t)               # [新增] 1–2 ms bin，洪泛安全
+        slip = self.slip.step(q, qdot, qdot_cmd, self.tau_ext_est,
+                              self.Fn_est, self.Jt_norm, events)   # [新增] 融合
+        if slip.low_conf:    self.global_speed_scale = 0.7
+        elif slip.triggered:
+            ok = self.mode_switch(slip)          # I-15 FSM；direction 来自 v_e
+            if not ok: self.abort_current("slip_chain_exhausted")
         return tau_cmd
+
+    def on_episode_end(self, trace):
+        self.macro_cand.add(changepoint_segments(trace))   # [新增] 边缘只提候选
+        super().on_episode_end(trace)        # feedback 上云（新增 Ξ_seq, σ_seq^Ξ）
 ```
 
 ## 5. 云端服务增量
 
 ```python
-@app.post("/api/review")             # [新增] 异步 Safety Judge
-def handle_review(req):
-    result = safety_judge_llm(req.plan_ctx)      # 仅存疑案例
-    audit_cloud(result)
-    return {"adjustment": result.delta, "priority": "next_step_only"}
+@app.post("/api/macro_verify")       # [新增] 仿真重放验证候选宏
+def handle_macro_verify(cand):
+    ok = sim_replay(cand.body, n=20) >= 0.9 and esrg_cloud_check(cand) != "VETO"
+    audit_cloud({"macro": cand.key, "promote": ok})
+    return {"promote": ok}
 
-@app.post("/api/property_update")    # [新增] 属性记忆聚合
-def handle_property(traj):
-    property_memory[(traj.material, traj.shape_class)].update(traj)
-    if property_memory.dirty_count() > 50:
-        distill_lookup_table(); push_prior_to_edge()
+@app.post("/api/macro_push")         # [新增] 宏库/查表/composer 增量下发
+def handle_push():
+    return {"macros": MACRO_TABLE.delta, "composer_lora": lora_delta,
+            "property_table": property_memory.delta}
+
+@app.post("/api/data_cycle")         # [新增] CDE 蒸馏周期入口
+def handle_data_cycle(logs):
+    for t in logs: update_phi(t)
+    scenes = sample_next_scene(64)                     # 失败靶向 + 事件仿真
+    finetune_with(scenes + logs, losses=["vla", "slip", "composer", "prop"])
+    return {"pushed": True}
 ```
 
-在线微调（I-14 3.2 节）损失扩展：`loss += λ_slip * BCE(slip_head, σ_seq)`——用边缘回报的滑移序列监督滑移分类头。
+在线微调损失扩展（I-14 3.2 + I-15 slip 项之上）：`loss += λ_slip·BCE(slip_head, σ_seq^Ξ) + λ_comp·CE(composer, verified_plan)`——σ_seq^Ξ 直接由事件流导出（免费标注）。
 
-## 6. 复杂度表（完整，含 I-14 继承项）
+## 6. 复杂度表（完整，含继承项）
 
 | 组件 | 计算复杂度 | 实际延迟 | 资源 |
 |---|---|---|---|
 | 边缘 VLA 推理 | O(L·d²) | 40–50 ms | L40S（继承） |
-| + 开放词汇 VLM | 合并一次前向 | +20–40 ms | 同卡共享，+2 GB |
-| 云端 LLM 规划 | O(N·d²) | 80–150 ms | A100（继承） |
-| + Safety Judge（异步） | 存疑案例 1 次调用 | 100–200 ms | 不阻塞，<5% 增量 |
-| 1 kHz torque 环 | O(n) | 50 µs | 继承 |
-| + SlipMonitor | O(1) | < 0.1 ms | CPU，<1 MB |
-| ESRG 规则引擎 | O(|R|)≈30 | < 1 ms | 边缘 |
-| probe | 2 短轨迹 | 0.5–1 s | 低置信度才触发 |
-| 在线学习 + slip 监督 | O(|ℱ|·d) | 60–120 s/步 | A100（继承） |
+| + 开放词汇 VLM | 合并一次前向 | +20–40 ms | 继承 I-15 |
+| + 事件体素化 + 融合 | O(N_e/10ms) + 32×32 CNN | < 0.3 ms @1 kHz | CPU，+10 MB |
+| + TSG 检查 | O(|P|·d_pre) | < 0.1 ms | 边缘 |
+| + composer（P1） | 0.5–1B int8, ≤30 token | 20–50 ms | +1 GB 显存，与执行并行 |
+| 云端 LLM 规划（回退） | O(N·d²) | 80–150 ms | A100（继承） |
+| ESRG / Safety Judge | O(\|R\|)≈30 / 1 次调用 | <1 ms / 100–200 ms | 继承 I-15 |
+| 1 kHz torque 环 | O(n) | 50 µs | 继承，永不阻塞 |
+| 宏验证 / CDE 造数 | 云仿真批处理 | 离线窗口 | 与在线学习共用 A100，+10–15% |
+| 在线学习（4 项损失） | O(\|ℱ\|·d) | 60–120 s/步 | A100（继承） |
 
-关键点不变：**1 kHz 力矩环永不被云端、ESRG、VLM 或 probe 阻塞**；所有新增计算都在慢时标或环外。
+不变式保持：**1 kHz 力矩环永不被事件处理、TSG、composer、云端或 probe 阻塞**；所有新增计算都在慢时标、环外或环内 <0.3 ms。
 
 ## 7. 正确性论证
 
-- **安全（五层互不依赖的防线）**：ESRG 前置否决/收窄 → VETO 安全态 → 审查器故障 fail-safe hold → 滑移模态切换有界（≤10 ms，切换期 safe impedance）→ I-13/I-14 的 watchdog、τ 饱和、tool pre/post 校验兜底。任一层失效不影响其余层。
-- **ESRG 收窄的单调性**：MODIFY 为逐维 clip 投影到规则可行盒；风险函数对各参数幅值单调不减，故 clip 后风险不增；显式删步仅发生在 no_throw 类规则，删除的步骤不可能为任务必需（必需步骤不含被禁动词）。
-- **零样本有效性（可识别性）**：准静态 + 探测力已知下，m̂ = ‖τ_ss‖/(g·l̂)、k̂ = ΔF/Δx、μ̂ = F_t*/F_n 均由力平衡闭式给出；先验置信度门槛使「不探测不乱猜」，probe 失败回退全局保守参数，决策链单调。
-- **灵巧切换有界性**：滑移触发到模态切换 ≤ 10 ms，切换期指令幅值有界 → 无冲击；σ 链最多 4 步，链尽 abort 交还 planner，不会死循环（每步记入 audit 与 online buffer）。
-- **伦理可追溯**：三出口 + reason code + plan hash 全量入审计日志；隐私规则边缘先行执行。
-- **与 I-13/I-14 兼容**：力矩环与工具语义零改动；三个新模块均可开关，任一失效 → 行为退化为 I-14。
+- **事件 SNR 与单调降级**：腕固连使抓稳时 ROI 内事件率≈噪声底 r₀，滑移爆发 r₁≫r₀，可检测性 D=(r₁−r₀)/√(r₀T)；事件支路对振动不敏感（振动耦合进 τ̂_ext 却不耦合进 ROI 内相对像移）→ 固定召回下虚警下降。源降级时事件支路权重归零 → 融合判据**精确退化为 I-15**，任何硬件配置下不劣于上一轮；事件洪泛有截断+环形缓冲兜底，不阻塞 1 kHz 环。
+- **WF/ESRG 正交且安全不稀释**：WF 是可行性必要条件（拦幻觉、给修复线索），ESRG 是安全性充分条件（拦危险）；所有计划（composer/LLM/宏展开）统一过 WF→ESRG，宏按实例参数审最终展开计划 → 组合不引入新的危险结构。
+- **宏归纳的统计门槛**：支持度 ≥3 ∧ 成功率 ≥0.9 ∧ 仿真重放 ≥0.9 三重门槛 + 库上限 50 + 失败即 abort 交还 planner，不会把偶然成功固化为技能、不会死循环（每步入 audit 与 online buffer）。
+- **composer 可用性单调**：composer → 回炉×2 → 云 LLM → 缓存/安全持有，逐级回退，最坏情形 = I-14 路径；composer 输出与云计划受同一 WF+ESRG 约束，无特权路径。
+- **CDE 真机不变式**：真机采集动作 ⊆ {已审查计划, probe(≤1 s), 低置信降速}，零新增风险面、零额外耗时；仿真侧靶向采样使失败模型每单元后验收缩速率高于均匀采样。
+- **与 I-13/I-14/I-15 兼容**：力矩环与工具语义零改动；四个新模块（事件源/TSG/宏+composer/CDE）均可开关，任一失效 → 行为退化为 I-15（I-15 失效 → I-14 → I-13 的既有降级链保留）。
 
 ## 8. 实验设计
 
@@ -375,42 +394,49 @@ def handle_property(traj):
 
 | 阶段 | 实验 | 通过线 |
 |---|---|---|
-| Offline | 滑移检测 AUC（仿真滑移标注集 2k 片段） | AUC ≥ 0.90，误触发率 ≤ 2% |
-| Offline | ESRG 覆盖率：注入 500 条违规计划 | 检出/收窄 ≥ 98%，误伤合法计划 ≤ 2% |
-| Offline | 属性估计相对误差（m̂/μ̂/k̂） | ≤ 25% / 30% / 40% |
-| Sim | 1000 条随机轨迹：端到端成功率 + 模态切换成功率 | 成功率 ≥ I-14 +1 pp，切换成功 ≥ 70% |
-| Eval | 官方 32 任务 | ≥ 35%（I-14 基线 ~32.5%） |
-| Eval | 接触密集子集 / 新物体子集 | ≥ 40% / +5 pp |
+| Offline | 滑移 AUC 分层：Ξ_SYN@120Hz(sim) / Ξ_SYN@30Hz / Ξ_FORCE | ≥0.95 / ≥0.85 / ≥0.90（I-15 线） |
+| Offline | 稳态噪声底标定（50 ms 静止窗，1k 回合）+ 虚警率 | r₀ ≤ 200 ev/s 当量，固定召回下虚警 ≤ 1% |
+| Offline | TSG 覆盖：注入 500 条幻觉计划（非法 pre 链/参数越盒/并行冲突/幻觉谓词） | 拦截 ≥ 97%，误拦合法 ≤ 1% |
+| Offline | 宏归纳：从 500 条成功轨迹归纳，仿真重放 | 重放成功 ≥ 0.9，库 ≤ 50，无有害宏（ESRG 全过） |
+| Sim | 1000 随机轨迹端到端 + 新指令子集 + 误切换率 | ≥ I-15 +1.5 pp；新指令 +4 pp；误切换 ≤ 1% |
+| Sim | CDE 消融：靶向 vs 均匀采样（同样本数） | 靶向组失败率下降 ≥ 1.5× |
+| Eval | 官方 32 任务 | ≥ 36.5%（I-15 目标 35%，I-14 基线 ~32.5%） |
+| Eval | 新指令子集 / 新物体子集 | +4 pp / +3 pp |
 
 ### 8.2 消融
 
 | 变体 | 预期 | 目的 |
 |---|---|---|
-| I-14 full（基线） | ~32.5% | 参照 |
-| I-15 w/o 灵巧原语 | ≈ 基线 +0~0.5 pp | 若灵巧贡献 < 1 pp 则重估 σ 链设计 |
-| I-15 w/o 零样本属性 | 新物体子集 −3~4 pp | 验证属性校准贡献 |
-| I-15 w/o ESRG | 成功率 ±0、安全事件率↑ | 验证 ESRG 不伤性能、只保安全 |
-| I-15 full | **≥ 35%** | 主张 |
+| I-15 full（基线） | ~35% | 参照 |
+| I-16 w/o 事件融合 | ≈ 基线（退化为 Ξ_FORCE） | 量化事件线增益 |
+| I-16 w/o TSG | 幻觉计划泄漏 ↑、云回退率 ↑ | 验证 WF 拦截价值 |
+| I-16 w/o 宏+composer | 新指令子集 −3~4 pp、云依赖 ↑ | 验证组合复用价值 |
+| I-16 w/o CDE | 短板场景失败率不降 | 验证主动造数价值 |
+| I-16 full | **≥ 36.5%** | 主张 |
 
 ### 8.3 风险开关与阈值测试
 
-- 一键关闭灵巧原语 / probe / Safety Judge，验证「任一增量失效 → 行为退化为 I-14」的回退正确性；
-- 滑移触发阈值消融（0.5 / 0.7 / 0.9）：取「误切换率 ≤ 2%」下召回最大的点；
-- probe 代价测试：probe 触发率与平均耗时（目标：触发率 < 30%，平均任务延时增加 < 1.5 s）。
+- 事件源逐级降级演练（DVS→SYN→FORCE），验证每级「不劣于 I-15」的回退正确性；
+- composer/宏库影子模式：只记录不接管 2 周，对比接管前后成功率，达标才启用；
+- 事件尖峰压力测试（10⁶ ev/s 注入）：环形缓冲不丢关键 bin、不阻塞 1 kHz 环；
+- CDE 采集预算审计：真机侧平均额外耗时 < 1.5 s/任务（复用 I-15 probe 预算）；
+- 滑移触发阈值消融（0.5/0.7/0.9）在融合分数上重跑，取「误切换 ≤1%」下召回最大点。
 
 ## 9. 资源估算
 
 | 资源 | 需求 |
 |---|---|
-| 开放词汇 VLM | 边缘同卡共享，+2 GB 显存 |
-| SlipMonitor MLP | < 1 MB，CPU 常驻 |
-| 属性记忆库 | 查表 < 100 KB |
-| 审计日志 | ~2 KB/计划 × 10⁴ ≈ 20 MB |
-| 云端 Safety Judge | 与 LLM 规划共用 A100，< 5% 增量 |
-| 滑移仿真标注集 | 2k 片段，约 1 人日 |
+| 腕部 DVS（P1，若评测允许外接） | 1×DVS + 支架；无则零硬件 |
+| 事件仿真集成（v2e/ESIM） | ~2 人日 |
+| 事件缓冲 + 融合 CNN | < 10 MB RAM，CPU 常驻 |
+| 边缘 composer（P1） | 0.5–1B int8，+1 GB 显存，与 VLA 同卡 |
+| TSG 签名表 + 宏库 | < 1 MB |
+| CDE 失败模型 | 查表 < 1 MB |
+| 云端仿真造数 | 与在线学习共用 A100 窗口，+10–15% |
+| 事件滑移标注集（评估用） | 2k 片段 + 事件仿真，约 1.5 人日 |
 
 ## 10. 本轮最大风险
 
-**无触觉条件下滑移检测信噪比不足，灵巧原语可能在真实评测中放大失败率**——以「置信度门槛 + 低置信自动回退 I-14 保守抓取 + 一键关闭开关」兜底，灵巧原语默认以保守版上线；若 Sim 阶段切换成功率 < 70%，则 P0 收缩为「仅 regrasp」。
+**评测平台可能既无 DVS 也无 ≥30 Hz 腕部相机（事件线整级退化为力事件、增益归零），且宏/composer 在轨迹积累不足的冷启动期可能零增益甚至引入噪声**——对策：Ξ 三级降级保证最坏情形精确等于 I-15；宏/composer 以影子模式先行、达标才接管，P0 只上「事件融合（含 30 Hz 退化实验）+ TSG 校验 + CDE 失败模型 v0」；若 Ξ_SYN@30 Hz 滑移 AUC < 0.85，则事件线收缩为「仅力事件 + 属性事件特征」。
 <!-- ARTIFACT:END -->
 
