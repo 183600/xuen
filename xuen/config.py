@@ -35,9 +35,9 @@ class RoundConfig:
     judge_timeout: float = 600.0
 
 
-@dataclass
-class WordsConfig:
-    """Configuration for the domain word library.
+    @dataclass
+    class WordsConfig:
+    """Configuration for the domain word library."""
 
     Attributes:
         count: Target number of words in the library.
@@ -52,17 +52,17 @@ class WordsConfig:
     reuse: bool = True
 
 
-@dataclass
+    @dataclass
 class LoopConfig:
     """Configuration for the research loop iteration count.
 
-    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``∞`` for unlimited loops.
+    Use ``inf``, ``.inf``, ``+.inf``, ``infinite``, or ``inf`` for unlimited loops.
     """
 
     iterations: int = 5
 
 
-@dataclass
+    @dataclass
 class PromptConfig:
     """Configuration for prompt character budget.
 
@@ -76,7 +76,7 @@ class PromptConfig:
     max_state_chars: int = 60000
 
 
-@dataclass
+    @dataclass
 class Config:
     agent: AgentConfig = None  # type: ignore
     rounds: RoundConfig = None  # type: ignore
@@ -256,13 +256,13 @@ def _validate(cfg: Config) -> None:
 
 
 def load_config(path: str) -> Config:
-    """从配置文件路径加载 YAML 配置并返回 ``Config`` 对象。
+    """从配置文件路径加载 YAML 配置并返回 ``Config`` 对象.
 
     参数:
-        path: 配置文件的绝对或相对路径。空字符串将抛 ``FileNotFoundError``。
+        path: 配置文件的绝对或相对路径. 空字符串将抛 ``FileNotFoundError``.
 
     返回:
-        ``Config`` 实例。
+         ``Config`` 实例.
 
     异常:
         ``FileNotFoundError``: 文件不存在或为空。
@@ -391,6 +391,17 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
     if reuse_raw is None:
+        reuse = True
+    elif isinstance(reuse_raw, bool):
+        reuse = reuse_raw
+    elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
+        if reuse_raw in (0, 1):
+            reuse = bool(reuse_raw)
+        else:
+            reuse = reuse_raw
+    else:
+        reuse = reuse_raw
+
         reuse = True
     elif isinstance(reuse_raw, bool):
         reuse = reuse_raw
