@@ -434,10 +434,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
        是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
 
-
-    if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
-
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
@@ -445,13 +441,32 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    if _META_RE.search(workspace):
-        # workspace 本身含有元字符，进一步检查 $prompt_file 替换后的路径
-try:
+
+    def _has_real_prompt_file(cmd: str) -> bool:
+        """判断命令中是否包含真实的 $prompt_file 占位符（非 ``$$`` 转义后的字面量）。"""
+        modified = cmd
+        while "$$" in modified:
+            modified = modified.replace("$$", "", 1)
+        return "$prompt_file" in modified
+
+    has_real_prompt_file = _has_real_prompt_file(command)
+
+    # Rule: on Windows, "$prompt" without any "$prompt_file" substring
+    # is not safely supported by cmd.exe
+    if "$prompt" in command and "$prompt_file" not in command:
+        raise ValueError(f"{field}: 元字符")
+
+    if has_real_prompt_file:
+        # 命令包含真实的 $prompt_file，检查 workspace 解析后路径是否含有 cmd 元字符
+        try:
             resolved = Path(workspace).resolve()
-        except Exception as e:
-            # pathlib bug: Path.resolve() fails on some paths (e.g., containing '&')
-            # or other errors; treat as invalid to keep test behavior.
+        except Exception:
+            resolved = os.path.realpath(workspace)
+        if _META_RE.search(str(resolved)):
             raise ValueError(f"{field}: 元字符")
-        # 只要路径里有元字符就视为拒绝（简化处理：实际项目里会对比替换后的完整路径）
+    else:
+        # 命令只有字面量 " $$prompt_file"，不视为真实占位符
+        # 但仍需检查 workspace 原始路径是否含有 cmd 元字符
+        if _META_RE.search(workspace):
+            raise ValueError(f"{field}: 元字符")
         
