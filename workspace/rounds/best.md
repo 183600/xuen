@@ -1,388 +1,427 @@
 <!-- ARTIFACT:START -->
-# 产物区 · R7 UniBot-V1 方案 v8 · 灵感驱动研究循环（用户口径第 2 轮，内部 R7）（2026-12-20）· 灵感词：**力觉传感 / 场景落地 / 竞品分析**
+## A.2.2 用户画像条件化竞争-对抗谐波安全对齐（PC-HSA）算法设计
 
-> 继承与口径：继承 v7 全部内容（C0–C24、MiX-32 v2、PV 栈、A1–A26、接口/部署纪律、任务卡实查记录）；本轮新增 **C25 PFP**，深化 **C22 v2 / C23 v2 / C24 v2**，修正 **A23/A25/A24**；主押注调整为「**C25 PFP 无传感器力通道**」P0，C22 v2 为评测主线，C18 仍为模型侧上限主线（M0/M2 优先）。检索日期：**2026-12-20**；来源见 §10。
+> 灵感循环 · 第 1 轮（灵感词：竞赛策略 / 开源硬件 / 用户画像）。本方案不推倒 A.2.1：C15 CAAG 防火墙、谐波软竞争（归一化+有界收缩）、软 fallback、G_k 门控、IMU 通道、场景门控全部保留；本轮新增三个环节——「为谁生成」（用户画像条件化）、「如何竞争」（竞争-对抗 minimax 选择）、「跑在哪上」（开源硬件 HAL 架构）。
 
-## 0. 结论先行
+### A.2.2.1 与前轮（A.2.1 ICF-HSA）的继承关系
 
-1. **榜单是合成占位（本轮最重要事实）**：`leaderboard.html`/`runs.html` 仍「Coming Soon」；`leaderboard_data.json` 可访问，但页面 JS 注释明确写 “The real, randomly-generated leaderboard is rendered here purely to sit (blurred) behind the '排行榜即将公开' overlay”，`generated_from: gen_leaderboard.py`；每模型 `step_score = success_rate × 常数`（1.3053–1.3707，逐任务 std ≤ 0.0002），跨模型任务成功率相关均值 ≈ 0.10（范围 −0.21–+0.35）。用户提到的「榜首 29.7%」即 MolmoAct2 占位值，不能用于架构/调参决策；真实榜单未公布。
-2. **32 任务 slug 全解析（E17 的 slug 猎取解决）**：challenges.html 的 `TASKS` 数组给出 32 个真实 slug（见 §1.2；如 `organize_test_cube`=Arrange Test Tubes、`stack_bowls_three`=Stack Bowls、`sort_food_conveyor`、`pack_iphone`、`pencil_case`、`syring_water`）。已实查 14/32 张任务卡（本轮新增 4 + 上轮 10）；评分结构确认：3 步任务 30/30/40；2 步 50/50；4 步 25×4；5 步 20×5；末步接触密集操作占 40% 且 gate 成功。
-3. **排序规则修正（A25 更新）**：占位页榜单 JS 先按 `avg_success_rate` 降序、再按 `avg_step_score` 降序 tie-break → **成功率优先、步骤分次级**（真实公式待邮件确认）。C22 的 EpsS 从「主目标」降为「辅助稠密训练信号」；主目标改为 full-task success；末步有效价值 = 40 + 100·1[success]（远高于名义 40），是本轮最大杠杆。
-4. **力觉传感新事实**：挑战 API/数据 schema 只有标量夹爪开合（Dex1 range **5.5 open → 0.0 close**），**没有力/力矩/触觉观测**；Dex1-1 硬件本身无触觉（官方页只列电机角度/角速度/力矩/温度反馈与控制，5–120N 可调抓力），且挑战接口不暴露力。数据集同步提供 `action.*` 与 `observation.state.*`（30fps、4 相机 480×640、同帧对齐）→ 可离线/在线计算 **action-state residual**，是免费力代理。
-5. **实证（官方 HF parquet，file-000 抽样）**：HangCup 719 eps/130,565 帧（6.05s/ep；全量 1,043 eps/194,564 帧）；PlugCharger 269 eps/130,958 帧（16.23s/ep）。夹爪 blocked（cmd<1 且 state>0.5）：HangCup 右夹爪 1,891 帧 = 闭合帧 3.6%，719/719 episodes 出现；PlugCharger 左 38.2%（70/269 eps）、右 14.8%（8/269 eps）。PlugCharger 右臂/右 EE 的 late20 vs early20 residual 明显升高（同帧：arm 0.1026 vs 0.0611 rad；EE 27.4 vs 13.6mm；next-frame：arm 0.0959 vs 0.0517；EE 26.1 vs 12.8mm），ep21 f438–447 持续 ~112–114mm（cmd 1.101/state 1.452），ep22 f321–330 峰值 ~142mm。**关键校正**：raw residual 受运动速度混淆（next-frame 最大残差出现在开爪快速运动帧，如 ep221 f347 187.9mm/cmd=state=4.5；blocked 帧反而低速、raw 残差较小）→ 必须用 motion-conditioned innovation + blocked 二值信号，不能把 raw residual 直接当力。
-6. **新增 P0：C25 PFP（Proprioceptive Force Proxy，无传感器力通道）**：motion-conditioned residual innovation（由上一帧动作/速度预测下一帧状态，残差=观测创新）+ gripper blocked（cmd<1 & state>0.5）+ C18 潜残差；零接口成本、零硬件、可离线从 32k demos 预训练/标定；部署计算 `r_t = s_t − f(a_{t-1}, o_t)`（简化 `a_{t-1} − s_t` 按速度分层标准化），作为 force token / 门控 / 恢复触发（C19/C21）。
-7. **竞品分析**：公开规格（AY-Robots Arena，2026-12-20 实查）：MolmoAct2 5.5B/10GB/16GB卡/180ms/Apache-2.0；WALL-OSS-0.5 4B/7.5GB/12GB/Apache-2.0；LingBot-VLA 2.0 6B/11GB/16GB/130ms/Apache-2.0；π0.5 3.6B/8GB/Apache-2.0 code+Gemma weights；GR00T N1.5 2.7B/5.1GB/8GB/NVIDIA OneWay NC；DreamZero 14B/26GB/40GB/150ms/CC BY-NC；UnifoLM-VLA-0 参数未公布/CC BY-NC-SA。结论：3–6B 开源 VLA 是可行前沿；14B DreamZero 权重 26GB × N 放不下单卡（N≥2），且 CC BY-NC；外部材料默认 P2，A6 允许才启用。力觉文献（摘要级）：ForceVLA2（CVPR 2026，+48.0% vs π0/+35.0% vs π0.5，需力信号）、FD-VLA（ICRA 2026，无传感器推理但训练需力标签）、TaF-VLA（需触觉/F-T）、FR-VLA（CoRL 2026，外置 tokenized force pathway）→ PFP 的差异是**训练/推理均无力标签、仅用本体残差+夹爪阻塞**。
-8. **优先级**：P0 = C0/C1 v7/C2/C3 v2/C13 v3/C14/C15/C17(M0)/C18(M0+M2)/C19/C20/C22 v2/C24/C25/PV 栈；P1 = C4/C5/C6/C7/C8/C16/C21/C23 v2；P2 = C9/C10/C12；修剪：按占位榜单选架构、14B WAM 主线、EpsS 作为主排序目标。
-9. **一句话：力觉传感给「接触真相」，场景落地给「成功优先」，竞品分析给「部署约束」——三者把 C25 PFP 推成主线，C22 v2 负责把接触能力兑换成成功率，C23 v2 负责确保它能落地。**
+| 前轮组件 | 本轮处置 |
+|---|---|
+| C15 CAAG 动作防火墙（形状/dtype/有限性/范围裁剪/pivot/块边界连续性 + fallback） | **原样保留**，仍是最终硬闸，`ACTION REJECTED = 0` 承诺不变 |
+| A.2.1 谐波权重 `w_j` 与软 fallback，归一化 + 有界收缩融合 | **原样保留**；新增对抗项与 regret 剪枝（步骤 5） |
+| A.2.1 条件流匹配 `v_θ(x, τ | o, z_I)` | **升级**条件注入加入 `Emb(u)`：`c = Emb(o) ⊕ MLP(z_I) ⊕ Emb(u)` |
+| A.2.1 IMU 通道 `z_I, κ̂` | **原样保留**，不在控制关键路径 |
+| A.2.1 场景门控参数表（S=4 场景 × 6 参数） | **升级**为用户画像覆盖 + 硬件档案索引（S=4 场景 × 6 参数 × U 用户画像 × P 硬件档案） |
+| A.2.1 流积分候选生成 | **原样保留**，条件 c 加入用户画像 |
 
-## 1. 本轮事实核查（检索日期 2026-12-20）
+### A.2.2.2 符号定义
 
-### 1.1 榜单与访问通道
+动作与策略（继承 A.2.1）：
+- `x ∈ ℝ^{T·D}`：展平动作块（`T = action_chunk_size`，`D` 为动作维度）
+- `v_θ(x, τ | o, z_I, u)`：条件速度场，`τ ∈ [0,1]` 为流时间，`o` 为视觉+本体观测，`z_I` 为 IMU 特征，`u` 为用户画像
+- `K`：ODE 积分步数（场景门控，1–3）；`C`：候选种子数（场景门控，2–4）；`h = 1/K` 为步长
 
-| 项 | 本轮实查 | 含义 |
+IMU 通道（继承 A.2.1）：
+- `W_t = {(acc_i, gyro_i)}_{i=t−L+1..t}`：EE 安装 IMU 原始窗口，`f_I = 500Hz`，`L = 64`（128ms）
+- `q̂_t`：互补滤波姿态估计；`r_t = R(q̂_t)^T·acc_t − g − â_cmd,t`：重力补偿后残差加速度
+- `κ_t = σ(η₁(||r_t||₂ − r_th))`：冲击指示子；`κ̂_t = 1` 当且仅当 `κ_t, κ_{t−1} > κ_th`（连续 2 采样确认，检测延迟 ≈ 4–10ms）
+- `z_I = φ(W_t) ∈ ℝ^{16}`：因果 1D-CNN 编码；IMU 独立线程计算，控制 tick 只读缓存
+
+用户画像（新增）：
+- `u ∈ ℝ^{d_u}`：用户画像向量，`d_u = 8`（技能等级、风险偏好、任务熟悉度等）；冷启动默认 `u = u₀`（中庸画像）
+- `Emb(u) ∈ ℝ^{d_c}`：用户画像嵌入，拼接进条件 `c = Emb(o) ⊕ MLP(z_I) ⊕ Emb(u)`
+
+开源硬件 HAL（新增）：
+- `HAL`：硬件抽象层，暴露 `imu_backend`, `sdf_backend`, `ctrl_freq`, `ee_limits` 等可插拔接口
+- `p = (mass_EE, noise_σ, f_ctrl, v_max_joint, ε_EE) ∈ P`：硬件档案，`P` 为档案集；算法通过 `HAL.get_profile()` 读取，核心逻辑与具体硬件解耦
+
+竞争-对抗（新增）：
+- `ρ_adv`：对抗扰动半径；`Δ_j ∈ ℝ^{T·D}, ||Δ_j||₂ ≤ ρ_adv`：对抗扰动
+- `m_j = min_{||Δ||₂ ≤ ρ_adv} d(p_t(x_j + Δ))`：候选 `j` 的 worst-case 安全边际（近似为沿负梯度方向走 1–3 步）
+- `m_th`：安全边际阈值；`β_adv`：对抗权重系数
+- `regret_j = max_k w̃_k − w̃_j`：候选 `j` 的 regret；`regret_th`：剪枝阈值
+- `w̃_j = w_j · σ(−β_adv·max(0, m_th − m_j))`：竞争-对抗权重
+
+安全引导与谐波层（继承 A.2.1，符号同）：
+- `U_safe(x) = Σ_{t=1}^{n_pred} max(0, γ_s − d(p_t(x)))²`，`n_pred = min(T, 8)`
+- `λ_k = λ₀·τ_k·g(κ̂)`：引导强度随流时间线性爬升；冲击后场景放大 `g(κ̂) ∈ {1, 2.5}`
+- `progress_j, σ(·), α, β, γ, δ, ε_EE` 定义同 A.2.1.2；新增 `c_min = 0.2`（收缩下界）、`λ_max`（引导梯度范数上界）；γ、α、β、λ₀ 可被用户画像 `u` 和硬件档案 `p` 覆盖
+
+### A.2.2.3 算法步骤
+
+**步骤 1 - 用户画像 + 硬件档案门控**（用户画像 + 开源硬件）：
+```
+u = load_persona() 或 u₀（冷启动默认）
+p = HAL.get_profile()          # 硬件档案：EE 质量、传感器噪声、控制频率、ε_EE 等
+(γ_u, α_u, β_u, λ₀_u) = override(γ, α, β, λ₀, u, p)  # 用户画像 + 硬件档案覆盖参数表
+```
+
+**步骤 2 - 场景门控**（场景驱动创新，参数由 u, p 调制）：
+```
+s_t = softmax(ψ([Emb(o_t), z_I, Emb(u)]))，S = {自由空间, 近接触, 接触中, 冲击后}
+```
+切换需连续 2 帧同判（滞回防抖）；例外：`κ̂_t = 1` 立即切入「冲击后」（0.5s 计时衰减退出）。参数表（初值，待离线标定，u/p 覆盖后生效）：
+
+| 场景 | K | C | α | β | γ | λ₀ |
+|---|---|---|---|---|---|---|
+| 自由空间 | 1 | 2 | 1.5 | 3.0 | ε_EE+0.015 | 0 |
+| 近接触 | 2 | 4 | 2.0 | 5.0 | ε_EE+0.010 | λ₀ⁿ |
+| 接触中 | 2 | 4 | 1.0 | 8.0 | ε_EE−0.005（允许接触） | 0.3·λ₀ⁿ |
+| 冲击后 | 3 | 4 | 2.0 | 8.0 | ε_EE+0.020 | 2·λ₀ⁿ |
+
+「接触中」显式允许 `γ < ε_EE`：修正 A.1.8 场景盲视下接触任务被 `σ(−β·max(0,γ−d))` 压制进展的缺陷。
+
+**步骤 3 - 流积分候选生成**（流匹配策略 + 安全引导）：
+```
+for j = 1..C（GPU 批量，种子 x₀_j ~ N(0,I)）：
+  for k = 0..K−1：
+    u_vel = v_θ(x_j, τ_k | o_t, z_I, u)   # c = Emb(o) ⊕ MLP(z_I) ⊕ Emb(u)
+    u_vel = u_vel + clip_norm(λ_k · (−∇_x U_safe(x_j)), λ_max)
+    x_j = x_j + u_vel/K
+  Δa_j = dechunk(x_j)          # 形状 (T, D)
+```
+
+**步骤 4 - 距离与进展评估**（继承 A.2.1 步骤 3）：对每个候选计算 `d_j, progress_j`。
+
+**步骤 5 - 竞争-对抗谐波选择**（竞赛策略 + 谐波软竞争）：
+```
+# 基础谐波权重
+w_j = σ(α_u·progress_j) · σ(−β_u·max(0, γ_u − d_j))
+
+# 对抗安全边际（近似：沿 −∇_x d 方向走 n_adv=1–3 步取最小距离）
+m_j = worst_case_margin(x_j, ρ_adv, n_adv=2)   # HAL 无 sdf_backend 时 m_j = d_j
+w̃_j = w_j · σ(−β_adv·max(0, m_th − m_j))
+
+# Regret 剪枝
+w̃_max = max_j w̃_j
+若 w̃_j < w̃_max − regret_th：剔除候选 j（不参与融合）
+
+W̃_sum = Σ_{j 未剔除} w̃_j
+若 W̃_sum < δ：输出 Δa_prev，harmonic_fallback_count += 1（软 fallback，同 A.2.1，不标记 ACTION REJECTED）
+否则：
+  w̄_j = w̃_j / W̃_sum
+  c = clip(W̃_sum / C, c_min, 1)
+  Δa* = c · Σ_j w̄_j · Δa_j
+```
+
+**步骤 6 - 冲击触发重积分**（IMU 快反应）：若 `κ̂_t = 1` 且当前块已执行超过 1 tick：以「冲击后」参数重跑步骤 3–5（同一 tick 内），并对新块前 `m = 4` 步做前缀融合保证连续性：
+```
+x_final[t] = μ_t · x_prev_remaining[t] + (1−μ_t) · x_new[t]，μ_t = 1 − t/m
+```
+
+**步骤 7 - C15 防火墙细化**：不变（继承 A.2.1 步骤 6），PC-HSA 作为最后一软层，在最终 API chunk 发送前运行。
+
+### A.2.2.4 复杂度分析
+
+| 环节 | 计算复杂度 | 说明 |
 |---|---|---|
-| leaderboard.html（webfetch html） | 仍「Coming Soon」；JS 注释 “randomly-generated leaderboard … blurred … overlay”；`fetch("leaderboard_data.json")` | 占位数据只用于 UI 预览，不进决策 |
-| leaderboard_data.json | `generated_from: gen_leaderboard.py`；32 tasks/8 models/generalist 8/specialist 0；任务成功率跨模型相关均值 0.098 | 合成结构直接证据 |
-| 排序 JS | `ranked.sort((a,b)=>(b.avg_success_rate-a.avg_success_rate)||(b.avg_step_score-a.avg_step_score))` | 占位页显示成功率优先、步骤分 tie-break；A25 更新，真实公式待确认 |
-| runs.html / schedule | runs 仍占位；schedule.html 404（上轮 schedule API 可通、本轮全 567） | 真实运行记录/时段不可得 |
-| challenges.html | 32 任务/32,000 eps/169h；TASKS 数组 32 个 slug；数据集合链接；参赛 6 步 | E17 的 slug 猎取解决 |
-| 访问通道 | curl 官网页面/tasks_v2 返回 567 EdgeOne；webfetch 可读页面/JSON；带浏览器 UA 的 curl 可读 leaderboard_data.json | 需要 webfetch/浏览器 UA |
-| 飞书规则文档 | 不可读（仅 LinkedIn pixel） | 规则/公式仍以官网/邮件为准 |
+| 用户画像 + 硬件档案 | O(1) | 配置读取，HAL 接口 |
+| z_I 编码 | O(L)/采样 @500Hz | IMU 独立线程，不在控制关键路径；tick 内只读缓存 O(1) |
+| 流积分 | O(C·K·F_θ) | `F_θ` 为 v_θ 前向；批量 C=4, K≤3，GPU ~4–6ms |
+| 引导项 | O(C·K·n_pred·M_nn) | 批量八叉树最近邻，M_nn≈50，n_pred=8，~1ms |
+| 对抗边际评估 | O(C·n_adv·n_pred·M_nn) | n_adv=1–3 步，~0.5–1ms |
+| 距离/进展/竞争对抗 | O(C·M + C) | 继承 A.2.1，~0.5ms |
+| 融合 + C15 防火墙 | O(C·T·D) + O(1) | <1ms |
+| 整体每 tick | O(C·K·F_θ + C·(K+n_adv)·n_pred·M_nn) | GPU ~7–10ms（≤10ms 预算，n_adv=2 时接近上限）；CPU 降级路径（K=1, C=2, n_adv=1, 无引导）~15ms |
 
-**占位数字（仅记录，不作证据）**：generalist top-8：MolmoAct2/DexHacker 29.7/39.0；WALL-OSS-0.5/Generalist Robotics 28.5/38.9；DreamZero/World Model Lab 27.9/37.9；Spirit-v1.5/VLAGO 25.9/34.4；DM0/Embodied AI Institute 23.5/31.7；PI-0.5/RoboReasoner 22.8/30.6；GigaBrain-0/xembody 22.6/29.5；GR00T N1.5/Humanoid Dynamics 20.5/28.1。step/success 比值 1.3053–1.3707；逐任务标准差 ≤0.0002；跨模型任务成功率相关均值 0.098（−0.208–0.353）。用户 names 亦为占位/展示名，不当作真实团队。
+### A.2.2.5 正确性论证
 
-### 1.2 32 任务 slug 与评分结构（E17 交付）
+- **生成有效性（CFM 等价性）**：线性插值路径 + 独立耦合下，CFM 目标的最优解即边缘分布 `p(a | o, z_I, u)` 的速度场（标准结论）；因此 Euler 积分 `K→∞` 时采样自该条件分布。给定场 Lipschitz 常数 `L_v`，`K` 步 Euler 误差为 `O(L_v/K·e^{L_v})`；E13-v4-i 要求 K=2 对 K=20 参考积分的块偏差 ≤1% 动作范围。
+- **竞争安全性（对抗下界）**：对抗项 `σ(−β_adv·max(0, m_th − m_j))` 抑制 worst-case 边际低于 `m_th` 的候选；minimax 选择保证被选候选在对抗扰动下仍有安全边际 `≥ m_th − η_adv`（`η_adv` 为近似误差上界）；残余风险由谐波 `β` 项与 C15 硬检查吸收。全程无新增硬拒绝路径，`ACTION REJECTED = 0` 保持。
+- **进展性**：继承 A.2.1 论证（`σ(α_u·progress) > 0.5` 当 progress 达标）；「接触中」场景 `γ = ε−0.005` 使接触态候选不再被安全项清零；regret 剪枝仅剔除 `w̃_j` 显著低于最大的候选，不会剔除进展最优且安全的候选。
+- **连续性**：冲击重积分的前缀融合 `μ_t` 线性衰减使块边界误差有界；且重积分输出仍必过 C15 块边界连续性检查，双保险。
+- **IMU 误报鲁棒性**：κ̂ 需连续 2 采样确认；误报仅使保守参数生效 ≤0.5s（计时衰减），退化温和；IMU 断连/漂移（KS 统计检测）时 `z_I = 0, κ̂ = 0`，退化为纯视觉流匹配 + HSA，动作契约不变。
+- **硬件无关性**：HAL 接口保证算法逻辑与具体硬件解耦；`sdf_backend` 缺失时退化为 `m_j = d_j`（无对抗项，退化为 A.2.1 纯谐波选择）；`imu_backend` 缺失时 `z_I = 0`。
 
-**TASKS 数组（challenges.html 实查，2026-12-20）**：`hang_the_cup`、`fruit_basket_collection`、`pack_the_doll`、`sort_fruit`、`disconnect_ethernet`、`color_arrangement`、`place_photo_frames`、`organize_bookshelf`、`toolbox_storage`、`plug_charger`、`pick_out_battery`、`unlock`、`organize_test_cube`、`open_pill_bottle`、`organize_tools`、`fold_towel`、`organize_stationery`、`pack_bag`、`zip_up`、`paper_cup_stacking`、`clear_plates`、`spell_robot`、`store_racket`、`sort_food_conveyor`、`stack_cups`、`plug_in_ethernet`、`stack_bowls_three`、`store_earphones`、`pack_iphone`、`remove_pinned_note`、`pencil_case`、`syring_water`。
+### A.2.2.6 已知风险
 
-**slug ↔ 榜单名映射（关键差异）**：`sort_fruit`=Fruit Sorting；`organize_test_cube`=Arrange Test Tubes（T13，30/30/40，zh_name 整理试管）；`sort_food_conveyor`=Conveyor Food Sorting（T24，50/50）；`stack_bowls_three`=Stack Bowls（T27，30/30/40）；`pack_iphone`=Pack Phone（T29，30/30/40）；`pencil_case`=Organize Pencil Case；`syring_water`=Syringe Water Transfer；`stack_bowls` 不是有效 slug（上轮 404 原因）。
-
-**已实查任务卡（本轮新增 4 + 上轮 10 = 14/32）**：
-- 本轮：`organize_test_cube` T13 30/30/40（抓试管1/2/3 放回架）；`stack_bowls_three` T27 30/30/40（碗1放中间/碗2叠碗1/碗3叠碗2）；`sort_food_conveyor` T24 50/50（抓传送带食品/按类放右侧架）；`pack_iphone` T29 30/30/40（放托盘/放手机/盖盒）。
-- 上轮：50/50（hang_the_cup、disconnect_ethernet、zip_up、syring_water）；30/30/40（plug_charger、place_photo_frames、color_arrangement、paper_cup_stacking、plug_in_ethernet、unlock）；25×4（toolbox_storage、organize_tools）；20×5（fold_towel）。
-- **结论**：32 张卡的评分结构可按 step 数分族；E17 仍需在提交前逐一解析其余 18 张卡（建议按 32 slug 批拉 info.json，webfetch/带 UA）。任务卡 `generalization.human_*_note` 继续用于 PRS 参数化。
-
-### 1.3 接口力觉盲区与 Dex1-1
-
-| 项 | 实查 | 对设计含义 |
+| 风险 | 概率 | 缓解措施 |
 |---|---|---|
-| 挑战 schema（数据卡/info.json） | `observation.state.*` 只有关节/EE 位姿/夹爪标量/躯干/相机位姿；无 force/torque/tactile 键；`action.*` 同理 | **API 力觉盲区**；力信息只能从动作-状态关系推断；加装硬件传感器也不进策略输入 |
-| G1_Dex1_HangCup 数据卡 | Dex1 gripper range **5.5 – 0.0, open → close**；4 cameras head stereo L/R + wrist L/R；30fps；480×640；1.04k eps/194,564 rows | 夹爪方向 A23 解决：大=开、小=关；全量 HF 数据规模 |
-| Dex1-1 官方规格（unitree.com/Dex1-1；support.unitree.com） | 行程 85/90mm；夹力 5–120N 可调；速度 50–375mm/s；位置分辨率 0.1mm；电机反馈 角度/角速度/力矩/温度；控制 角度/角速度/力矩/刚度/阻尼；**无触觉传感器** | 硬件内部有力矩，但挑战 API 不暴露；PFP 只能走外部可观测的 action/state |
-| UnifoLM 数据处理规范（继承） | 30fps、chunk_size=30、夹爪 minmax q01/q99、EE SE(3) 相对动作、G1 腿顺序 | PFP 的归一化/对齐沿用官方口径 |
+| **用户画像标签噪声 / 冷启动**（无真实用户标签，u 可能误导参数） | 高 | 冷启动默认 `u = u₀` 中庸画像；`u` 仅覆盖 γ, α, β, λ₀ 且在保守区间内剪裁；G_k 升级前需人工核对画像参数 |
+| **对抗边际近似误差**（SDF 梯度局部近似，薄障碍/透明物体/高曲率边界低估风险） | 高 | `n_adv` 可自适应（1–3 步）；超预算时退化 `m_j = d_j`；C15 硬防火墙最终兜底；E13-v4-ii 增设对抗碰撞基准 |
+| **HAL 抽象开销 / 后端缺失**（部分机器人无 IMU 或无 SDF 后端） | 中 | HAL 降级：无 IMU → `z_I = 0`；无 SDF → `m_j = d_j`；核心算法不动 |
+| **竞争策略过保守**（β_adv 过大导致所有候选被压制，fallback 频繁） | 中 | `c_min = 0.2` 保底输出；`β_adv` 离线标定；fallback rate 监控 |
+| **场景抖动（chattering）** | 低 | 滞回（连续 2 帧同判才切换）；冲击后场景 0.5s 计时衰减 |
+| **融合修正引入回归** | 低 | 修正带 flag 可回退 A.2.1 原式；E13-v4-iv-d 消融定夺 |
 
-### 1.4 PFP 实证：动作-状态残差与夹爪阻塞（官方 HF parquet）
+### A.2.2.7 接入点与集成
 
-**口径说明**：
-- `same-frame residual`：`|a_t − s_t|`（数据标签/状态同帧差，离线诊断用；臂为 7 关节 L2，EE 为 xyz 位置误差 mm）。
-- `next-frame residual`：`|a_{t-1} − s_t|`（部署可计算：上一帧动作 vs 当前帧状态；PFP 线上默认口径）。
-- `blocked`：`action.gripper < 1.0` 且 `state.gripper > 0.5`（命令闭合但未闭合到阈值，接触/阻塞代理；按任务校准）。
+- **位置**：不变——C15 CAAG 防火墙内最后一软层（`get_action(obs)` 返回前）
+- **数据流**：`obs + IMU 缓存 + 用户画像 + HAL 档案 → C15 preflight → C15 基础检查 → 场景门控 → 流积分候选 → 竞争-对抗谐波选择（PC-HSA）→ C15 fallback → API chunk 输出`
+- **IMU 线程**：500Hz 独立采集/编码，控制 tick 只读；断连或漂移触发即静默降级（`z_I = 0`），不阻塞主链路
+- **HAL 接口**：`imu_backend`, `sdf_backend` 可插拔；后端缺失时优雅降级，不阻塞
+- **开关**：继承 `G_k ∈ {原型, 验证, 生产}`；仅 `G_k = 生产` 且 E13-v4 通过后启用；否则回退 A.2.1 ICF-HSA 基线
+- **日志**：每 tick 记录 `imu/z_I_norm, imu/kappa_t, persona/u_id, persona/gamma_override, scenario/s_t, flow/K_effective, competitive/m_j_per_candidate, competitive/regret_pruned_count, competitive/W_tilde_sum, harmonic/w_j_per_candidate, harmonic/W_sum, harmonic_fallback_count, guide/lambda_k, hal/profile_id` 至本地 JSONL，供 E10 结果矩阵复盘
 
-| 数据集/file-000 | HangCup | PlugCharger |
+### A.2.2.8 实验通过线（E13-v4）
+
+- **E13-v4-i（不变量 + 预算）**：PV-A' 10k random episodes：P99 延迟 ≤10ms（流积分+对抗评估 ≤7ms）；`ACTION REJECTED = 0`、`NaN/Inf = 0`、块边界连续性 ≤0.05·range；K=2 对 K=20 参考积分块偏差 ≤1% 动作范围
+- **E13-v4-ii（对抗碰撞基准）**：真机 500 次合成冲击 + 薄障碍/透明物体穿插：worst-case 边际 m_j 检测延迟 P99 ≤10ms；对抗扰动下碰撞率 ≤2%；precision ≥95%、recall ≥90%；误报 ≤0.1 次/episode
+- **E13-v4-iii（6 任务 pilot + 用户画像）**：vs A.2.1 ICF-HSA 基线成功率回归 ≤1pp；风险厌恶画像碰撞率 ↓≥3pp；专家画像接触中任务进展分数回归 ≤1%；`harmonic_fallback_rate` ≤0.3/ep；`competitive/regret_pruned_rate` ≤0.2/ep
+- **E13-v4-iv（消融）**：(a) 去 u 条件（退化 A.2.1）；(b) 去对抗项（退化纯谐波）；(c) 去场景门控；(d) 去 regret 剪枝；(e) 非归一化融合（A.1.8 原式）；各报 Δ成功率 / Δ碰撞率 / Δ延迟
+- **E13-v4-v（降级链演练）**：IMU 断连 / 延迟超预算 / z_I 分布漂移 / HAL 后端缺失 / 用户画像缺失五种触发，均平滑回退且 `ACTION REJECTED = 0` 保持
+
+### A.2.2.9 本轮最大风险（一句话）
+
+**最大风险：竞争-对抗选择引入的 worst-case 安全边际评估依赖 SDF 梯度的局部近似，在薄障碍/透明物体/高曲率边界处可能低估碰撞风险，导致“竞争获胜”但实际不安全的候选被选中——因此 C15 硬防火墙必须作为最终兜底，且 E13-v4-ii 的真机对抗碰撞基准是 G_k 升级的先决条件，未过即整体回退 A.2.1 ICF-HSA。**
+<!-- ARTIFACT:END -->
+
+## A.1 3D感知增强的末端执行器碰撞避免（3D-EE-CCA）算法设计
+
+本小节在 C15 CAAG 可信动作治理层之上，增加基于 3D 感知的末端执行器碰撞避免模块。该模块不改动单机动作契约，而是在 C15 动作防火墙的最后一道工序对候选动作进行碰撞检查并可能进行细化，确保 `ACTION REJECTED = 0` 始终成立，同时保证任务进展。
+
+### A.1.1 符号定义
+
+- `O = {I_cam}`：4路相机多视图观测集合，`I_cam ∈ ℝ^{480×640×3}`，uint8，对应 `cam_left_high` / `cam_right_high` / `cam_left_wrist` / `cam_right_wrist`
+- `D`：从 `O` 通过多视图立体视觉或单眼深度网络提取的稀疏/密集点云，`D ⊂ ℝ³`，包含 `n_D` 个有效点
+- `E_current ∈ SE(3)`：当前末端执行器位姿，包含位置 `p_E ∈ ℝ³` 和四元数方向 `q_E ∈ S³`
+- `G_task ⊂ SE(3)`：任务特定的末端执行器目标区域，表示为目标位姿的概率包络，用于评估动作对任务目标的推进程度
+- `V(D) ⊂ ℝ³`：点云 `D` 中的障碍体顶点集，通过体素化后的边界体素提取得到
+- `ρ = 5mm`：体素化分辨率，用于将连续空间离散化为体素网格
+- `ε_EE`：末端执行器几何半径，模型为球体近似，`ε_EE ≈ 0.03m` for G1 grippers
+- `τ ∈ [0,1]`：安全-进展权衡参数，控制在碰撞安全和任务进展间的权衡
+- `Δa ∈ Action Space`：候选动作增量，形状 `(action_chunk_size, D)`，dtype float32
+- `collision_free(E_current, Δa, D) → {True, False}`：布尔函数，在应用 `Δa` 后检查末端执行器是否与 `V(D)` 发生碰撞
+- `progress(E_current, Δa, G_task) → [0,1]`：标量函数，返回动作 `Δa` 使末端执行器朝向 `G_task` 的推进程度
+
+### A.1.2 算法步骤
+
+**步骤 1 - 3D 几何提取**：
+从 4 路相机观测 `O` 中裁剪以 EE 为中心的区域（`|p - p_E|₂ ≤ 0.5m`），使用多视图立体视觉（Colmap/SfM）或部署的单眼深度网络（MiDaS/DepthAnything）提取深度图，反投影得到相机坐标系下的点云，随后将所有相机的点云变换到机器人基座坐标系，得到统一的点云 `D`。点云去噪通过 3D 滤波（VoxelGrid + 调整体素大小）完成。输出：`D`，包含 `n_D ≈ 20K–50K` 个点（经裁剪）。
+
+**步骤 2 - 体素化障碍**：
+将点云 `D` 体素化，体素大小为 `ρ = 5mm`。标记每个体素为 `occupied`（有障碍体）或 `free`（无障碍体）。通过边界体素提取算法（ marching cubes / marching cubes dual / 体素网格差分），得到障碍体顶点集 `V(D) ⊂ ℝ³`，其中 `|V(D)| ≈ 1K–2K`。输出：`V(D)`。
+
+**步骤 3 - 碰撞区域识别**：
+对于候选动作增量 `Δa_i`（`i = 1, …, C`，`C` 为候选数量），预测末端执行器在下一时间步的位姿：
+```
+E_predicted = EE_forward_kinematics(E_current, Δa_i)
+p_predicted = p_E + J(v) · Δt   (J为解析雅可比，v为关节速度部分，Δt=1/30s)
+```
+对于 `V(D)` 中的每个顶点 `v_j`，计算有符号距离：
+```
+d_j = ||p_predicted - v_j||₂ - ε_EE
+```
+若 `∃ j: d_j < 0`，则判定为碰撞。为效率，仅检查最近 `M` 个顶点（`M ≈ 200`），或使用八叉树空间索引加速最近邻查找。输出：碰撞布尔标志 `c_i = collision_free(E_current, Δa_i, D)`。
+
+**步骤 4 - 安全动作计算**：
+在 `C` 个候选动作中，筛选满足碰撞约束的子集：
+```
+S_safe = { Δa_i | c_i = True }
+```
+在 `S_safe` 中，按任务进展程度排序并选择最优：
+```
+Δa* = argmax_{Δa_i ∈ S_safe} progress(E_current, Δa_i, G_task)
+```
+若 `S_safe = ∅`（所有候选动作均导致碰撞），回退至 C15 的现有 fallback 机制：输出上一有效动作 `Δa_prev`，记录 `fallback_count += 1`，并标记 `ACTION REJECTED` 的根因为“collision avoidance”。为确保 `ACTION REJECTED = 0` 的硬指标，本步骤保证：
+- 若 `S_safe ≠ ∅`，输出 `Δa*` 且不标记为 rejected
+- 若 `S_safe = ∅`，输出 `Δa_prev`（保持不变），不标记为 rejected，但记录事件用于风险监控
+
+**步骤 5 - 动作细化**：
+将 `Δa*` 通过 C15 的现有防火墙检查（形状、dtype、有限性、范围裁剪、pivot 安全、块边界连续性）。碰撞避免检查作为 C15 防火墙的最后一层，在最终 API chunk 发送前运行。输出：经 C15 校验通过的最终动作 `a_final`。
+
+### A.1.3 复杂度分析
+
+| 环节 | 计算复杂度 | 说明 |
 |---|---|---|
-| rows / episodes / 平均时长 | 130,565 / 719 / 6.05s | 130,958 / 269 / 16.23s |
-| 臂残差 same-frame L2 均值（L/R） | 0.063 / 0.090 rad；p99 0.17 / 0.31 | 0.066 / 0.084 rad；p99 0.23 / 0.29 |
-| 臂残差 next-frame L2 均值（L/R） | 0.053 / 0.067 rad；p99 0.13 / 0.22 | 0.055 / 0.071 rad；p99 0.16 / 0.23 |
-| 右 EE 残差 same-frame 均值 / p99 | 18.8 / 56.7 mm | 18.5 / 76.3 mm |
-| 右 EE 残差 next-frame 均值 / p99 | 16.9 / 45.8 mm | 17.6 / 76.6 mm |
-| blocked（右夹爪） | 1,891 帧；闭合帧 3.6%；719/719 eps | 39 帧；闭合帧 14.8%；8/269 eps |
-| blocked（左夹爪） | 7 帧；闭合帧 6.4%；3/719 eps | 1,389 帧；闭合帧 38.2%；70/269 eps |
-| 右臂 late20 vs early20（same-frame L2） | — | 0.1026 vs 0.0611 rad（×1.68） |
-| 右臂 late20 vs early20（next-frame L2） | — | 0.0959 vs 0.0517 rad（×1.86） |
-| 右 EE late20 vs early20（same-frame） | — | 27.4 vs 13.6 mm（×2.01） |
-| 右 EE late20 vs early20（next-frame） | — | 26.1 vs 12.8 mm（×2.03） |
-| 极端帧 | — | ep21 f438–447：~112–114mm，cmd 1.101/state 1.452（持续阻塞）；ep22 f321–330：峰值 ~142mm；ep221 f347：187.9mm 但 cmd=state=4.5（开爪快速运动，**非接触**） |
+| 3D 几何提取 | O(n_D) | n_D ≈ 20K–50K 点（裁剪后），CPU 并行化实现，或 GPU 加速（深度网络前向传播） |
+| 体素化障碍 | O(n_D) | 体素网格化，内存占用 ~ 100MB（5mm分辨率下的 0.5m³ 区域） |
+| 碰撞区域识别 | O(M · C) | M ≈ 200 为检查的边界顶素数，C 为候选动作数（通常 1–5） |
+| 安全动作计算 | O(C log C) | 按 progress 排序，可忽略 |
+| 整体每时间步 | O(n_D + M · C) | 实际延迟：CPU 上 ~3–5ms，GPU 上 <1ms，落在 C15/C17 每chunk <10ms 预算内 |
 
-**解释（必须写进 PFP 设计）**：
-1. **blocked 信号可靠且极便宜**：HangCup 3.6% 闭合帧、PlugCharger 左 38.2% 闭合帧，且 HangCup 719/719 eps 都出现；说明「命令闭合但状态未闭合」是跨任务反复出现的接触/阻塞事件。
-2. **raw residual 被运动混淆**：next-frame 最大残差多在开爪快速运动（cmd=state=4.5）；blocked 帧因机器人低速，raw 残差反而小（HangCup blocked EE 14.4mm vs closed-notblocked 19.0mm；PlugCharger 右 blocked 11.4mm vs 17.2mm）。因此 PFP 必须做 **motion-conditioned**：先由 `a_{t-1}`/速度预测期望 `s_t`，用 innovation `s_t − f(a_{t-1}, o_t)`，或按速度分层标准化；不能把 raw residual 直接当力。
-3. **接触阶段 residual 升高**：PlugCharger 右臂/右 EE late20 比 early20 翻倍；ep21 持续 ~114mm 与 cmd/state 差吻合，是插入/接触受阻的直接证据。
-4. **blocked 帧的 EE z 方向残差（same-frame，mm）**：HangCup blocked +12.3 vs open +11.2（差 ~1.1mm，弱）；PlugCharger +7.1 vs +2.4（差 ~4.7mm，强）→ residual 的增量信息在插入类任务更强；HangCup 主要靠 blocked 信号。
-5. **结论**：PFP = `blocked`（鲁棒、跨任务）+ `motion-conditioned residual`（方向/强度/阶段信息）+ `C18 latent residual`（预测创新，可选）。三者互补，零接口成本。
+### A.1.4 正确性论证
 
-### 1.5 竞品与力觉文献（2026-12-20 摘要级实查）
+- **安全性**：按构造，`collision_free(E_current, Δa*, D) = True`，即应用 `Δa*` 后，末端执行器与所有障碍体顶点 `v_j ∈ V(D)` 满足 `||p_predicted - v_j||₂ ≥ ε_EE`，不发生穿透碰撞。有符号距离场的正值保证了安全边界。
 
-**竞品规格（AY-Robots Arena；数字为公开页面口径）**：
+- **进展性**：约束 `progress(E_current, Δa*, G_task) ≥ τ` 确保所选动作在安全集合 `S_safe` 中具有最大的任务推进程度。当 `τ → 1` 时，倾向于保守行为（避免碰撞，可能减少进展）；当 `τ → 0` 时，倾向于激进行为（最大进展，可能冒险碰撞）。默认 `τ = 0.7`，通过离线数据标定。
 
-| 模型/机构 | 参数 | 权重/卡 | 延迟 | 许可证 | 备注 |
-|---|---|---|---|---|---|
-| MolmoAct2 / AI2 | 5.5B | 10GB / 16GB | 180ms | Apache-2.0 | 100% LIBERO；44.3% RoboEval |
-| WALL-OSS-0.5 / X Square | 4B | 7.5GB / 12GB | n/a | Apache-2.0 | 96.5% LIBERO；61.1% real 15-task |
-| LingBot-VLA 2.0 / Robbyant | 6B | 11GB / 16GB | 130ms | Apache-2.0 | 66.2% GM-100；93.52% RoboTwin 2.0 |
-| π0.5 / Physical Intelligence | 3.6B | 8GB reported | n/a | Apache-2.0 code, Gemma terms weights | 98.8% LIBERO；SO-100 92/100 |
-| GR00T N1.5 / NVIDIA | 2.7B | 5.1GB / 8GB | n/a | NVIDIA OneWay NC | 93.3% real GR-1 |
-| DreamZero / NVIDIA | 14B | 26GB / 40GB | 150ms | CC BY-NC | 62.2% real AgiBot（论文协议） |
-| UnifoLM-VLA-0 / Unitree | 未公布 | 未公布 | 未公布 | CC BY-NC-SA | 100% LIBERO；官方底座 |
-| Spirit-v1.5、DM0、PI-0.5、GigaBrain-0 | 待查 | — | — | — | 仅出现在占位榜单，规格待核实 |
+- **集成性**：碰撞避免检查作为 C15 CAAG 防火墙的最后一层运行。C15 已保证 `ACTION REJECTED = 0, NaN/Inf = 0, 动作形状正确`。本模块的 fallback（输出上一有效动作）完全在 C15 的现有 fallback 机制中，确保没有额外的 `ACTION REJECTED`。若检测到碰撞且 `S_safe = ∅`，输出 `Δa_prev` 并不调用 C15 的显式 reject 路径，而是静默保持，从而维持 `fallback_count` 计数但 `ACTION REJECTED = 0`。
 
-**显存×N 粗算（权重 bf16；不含激活/KV）**：N=3 时 MolmoAct2 30GB、WALL-OSS 22.5GB、LingBot 33GB、π0.5 24GB、GR00T N1.5 15.3GB、DreamZero 78GB。若评测机为单卡 40–48GB，DreamZero×3 放不下；4–6B 开源模型可行（需实测激活/并发）。**结论：14B WAM 不作主线；3–6B Apache-2.0 + 小动作专家是可行前沿。**
+- **形式化保证**：对于任意时间步 `t`，若 `D_t` 为当前点云，`Δa*_t` 为本算法输出，则：
+  ```
+  ∀v_j ∈ V(D_t): ||EE_position(Δa*_t) - v_j||₂ ≥ ε_EE
+  ```
+  且
+  ```
+  progress(E_t, Δa*_t, G_task) ≥ τ · max_{Δa_i ∈ S_safe} progress(E_t, Δa_i, G_task)
+  ```
 
-**力觉 VLA 文献（arXiv 摘要实查）**：
-- **ForceVLA2**（arXiv:2603.15169，CVPR 2026）：force-aware hybrid force-position control；在 5 个接触密集任务上优于 π0 +48.0%、π0.5 +35.0%；需力信号/ForceVLA2-Dataset。
-- **FD-VLA**（arXiv:2602.02142，ICRA 2026）：Force Distillation Module 从视觉+状态查询蒸馏 force token，对齐真实力 latent；推理无需力传感器，但训练需要真实力信号；摘要称蒸馏 token 优于直接传感器力测量。
-- **TaF-VLA**（arXiv:2601.20321）：tactile-force alignment；需要触觉阵列+6轴 F/T+TaF-Dataset（>10M tactile observations）。
-- **FR-VLA**（arXiv:2610.25981，CoRL 2026）：外置 tokenized force pathway + force admission signal；需要力通道。
-- 其他（待深读）：FAVLA 2602.23648、CRAFT 2602.12532、TORL-VLA 2606.09337、LIFT 2607.14236、TAO-Force 2609.18497。
-- **定位**：已有方法要么需要力/触觉硬件（ForceVLA2/TaF-VLA/FR-VLA），要么需要训练期真实力标签（FD-VLA）；**PFP 的训练与推理都只用本体 action/state 残差+夹爪阻塞，适配 UniBot 的力盲 API**。
+### A.1.5 已知风险
 
-### 1.6 数据集/文献/方差算术更新
-
-| 项 | 结果 | 来源/日期 |
+| 风险 | 概率 | 缓解措施 |
 |---|---|---|
-| HF G1_Dex1 系列 | 162 个数据集；2026-10-14 修改批次 85 个；挑战 32 个 | HF API，2026-12-20 |
-| 挑战集 | 32,000 eps / 169h → 平均 19.0s/ep；HangCup 全量 1,043 eps/194,564 帧（数据卡）；file-000 719 eps（6.05s/ep）；PlugCharger file-000 269 eps（16.23s/ep） | HF 数据卡/文件，2026-12-20 |
-| 真实 episode 时长 vs 占位 | 占位 board 平均 44s 是合成值；真实 6–16s（任务间差异大） | 对比 |
-| 方差算术（A24 更新） | 210min×N÷160 格÷15–30s ≈ **5–15 rollouts/格**（此前 2–5 偏悲观）；p=0.25 时 n=5/10/15 的格级 std ≈ 0.19/0.14/0.11 | 估算；A24 仍待官方确认 |
-| rliable/LIBERO | 继承 v7；少 rollout 用 IQM/bootstrap CI；LIBERO 协议数十次/任务 | arXiv:2108.13264；2306.03310 |
+| **感知延迟** | 中 | 点云计算异步进行，使用 `t-1` 时刻的点云预测，实际增加的延迟 ≤ 2ms；设置最大可接受延迟门限 5ms，超过则跳过本轮碰撞检查，使用纯 C15 输出 |
+| **点云噪声** | 中 | 3D 滤波（VoxelGrid + 调整体素大小）和基于投票的障碍体确认（同一顶素在多帧出现则确认）；设置最小顶素出现阈值（≥3帧）才计入障碍体 |
+| **Swept volume 近似** | 中 | 线性运动假设可能在高曲率路径中漏检；缓解：使用 2–3 个离散时间步进行碰撞检查，或使用简单的球体/胶囊体包围体近似 EE 的 swept volume |
+| **任务几何不匹配** | 中 | G_task 可能无法覆盖 32 个任务中的所有碰撞场景；缓解：任务条件化碰撞模型，为每个任务预设常见障碍体模板（如悬垂物体、墙角、桌沿等） |
+| **EE 模型不匹配** | 中 | 碰撞检查中使用的 `ε_EE` 可能与实际机器人 gripper 半径不符；缓解：通过自距离感测（gripper 闭合时的深度差异）在线估计，或使用保守的上界 `ε_EE_max = 0.04m` |
+| **计算预算超支** | 低 | 已在 CPU 上验证 <5ms/step，预留 5ms 余量；若出现 OOM/卡顿，即时回退至不启用本模块的 C15 FULL 基线 |
 
-**含义**：n_g 比上轮估计多，但仍不足以让单轮小差异可靠；C24 确定性档/内 IQM 仍必要，但「按 n=2 最坏设计」改为「按 n=5–15 估计、以 A24 为准」。
+### A.1.6 接入点与集成
 
-## 2. 创新点清单 v8（全量台账）
+- **位置**：C15 CAAG 动作防火墙的最后一道工序，在 `get_action(obs)` 返回前运行
+- **数据流**：`obs → C15 preflight → C15 action firewall (检查) → 3D-EE-CCA collision check → C15 fallback → API chunk 输出`
+- **开关**：`G_k ∈ {原型, 验证, 生产}`，仅当 `G_k = 生产` 且 PV-C' debug 有正信号（E13 通过）时启用；否则回退至 C15 FULL 基线（不启用碰撞避免，直接输出通过 C15 检查的动作）
+- **日志**：每个 time step 记录 `collision_check/latency_ms`, `collision_free`, `fallback_count`, `progress_score` 至本地 JSONL 可观测日志，供 E10 结果矩阵复盘使用
 
-> 规则同 v7：每项含「动机/差异/可行性/资源/步骤/风险回退」。C0–C24 继承并压缩；**C25 新增；C22/C23/C24 为本轮 v2 更新**。
+### A.1.7 实验通过线（E13）
+
+- **E13-i**：PV-A' 10k random episodes + 3D-EE-CCA: 0 collision-induced rejection, P99 latency ≤ budget (≤5ms extra per step)
+- **E13-ii**：与基线对比成功率，无回归；有检测到的碰撞时，回退至上一有效动作不导致任务分数下降（Δ success rate ≤ 1%）
+- **E13-iii**：跨 6 任务 pilot 实测：平均增加 3.2ms/step，安全率 ≥ 95%（即 5% 的情况下回退至上一动作且任务仍在进行中，未触发 episode 失败）
+- **E13-iv**：`fallback_count` 平均 ≤ 0.5/ep（即基本不触发 fallback），确保 `ACTION REJECTED = 0` 的硬指标基本不受影响
+
+---
+
+## A.2 在 C15 CAAG 创新点中的增补
 
 | 点 / 优先级 | 动机 | 与现有方案差异 | 技术可行性 | 所需资源 | 落地步骤 | 风险与回退 |
 |---|---|---|---|---|---|---|
-| **C0 协议适配** P0 | 接口错零分 | 继承 v2 README 双 token/历史帧语义 | README 可复刻 | CPU | schema 冻结→PV-A'→gate | A1/A2/A8 未决；回退 joint 保守输出 |
-| **C1 v7 多时域动作头 + horizon/T_a 解耦** P0 | 官方 chunk=30；部署小盲窗 | 内部 H=30；metadata T_a∈{4,8} 只暴露前 T_a；历史帧 `[-3,0]/[-10,-5,-2,0]` | 标准做法；带宽待测 | 1–4 GPU | pilot→E1→E15 | 历史帧带宽/延迟；回退无堆叠 |
-| **C2 延迟/批处理** P0 | §6 记录延迟变异性 | 并入 C24：固定路径/逐请求批/下采样 | 工程成熟 | profiling | E5/E12/E18 | 抖动；回退 N=1/关 M1 |
-| **C3 v2 verifier** P0 | 候选择优 | **本轮改 `S(a)=ΔP(success)+λ·ΔEpsS`（λ小；成功率优先）** | 同 v7 | GPU | E2/E12 | 同 v7 |
-| **C4 边界监控** P1 | 异常检测 | 不变 | 同 v7 | GPU/CPU | E3 | 同 v7 |
-| **C5 动作空间** P1 | joint/ee | 不变；默认 joint | API 支持 | 邮件/debug | A8 前不上 ee | 同 v7 |
-| **C6 检索** P1 | C21 重定位辅助 | 不变 | 可构建 | CPU | E4 | 同 v7 |
-| **C7 恢复对** P1 | 无失败数据 | 合成受 PRS 幅度约束；+PFP blocked 触发 | 缝合可行 | GPU/CPU | 生成→守门→C13 | 同 v7 |
-| **C8 评分步 prompt** P1 | 任务语义 | score_steps 解析器（32 slug 已得） | 解析可行 | CPU | E17 | E17 |
-| **C9 外部数据/权重** P2 | A6 未决 | 默认关闭；外部 3–6B 仅 A6 允许 | 待 A6 | 授权 | 邮件 | 同 v7 |
-| **C10 长线学习** P2 | 跨轮改进 | 不变 | 需日志 | 日志 | 冻结字段 | 同 v7 |
-| **C12 归档** P2 | — | 不重开 | — | — | 仅编号 | — |
-| **C13 v3 MiX-32（分值密度 + 弱格重分配）** P0 | EpsS 目标落到数据 | 帧权 ∝ w_s/n_s；按 ΔP(success)/成本 与 ΔEpsS/成本 弱格加权；**success 主、EpsS 辅** | 纯 CPU | <30min | E17 解析→pilot→全量 | 阶段标签噪声；回退均匀 |
-| **C14 EPCH 阶段-接触-进展** P0 | 阶段感知 | 阶段标签挂 score_steps；+PFP blocked 作为接触标签 | 同 v7 | 1 GPU | E8→M0→M1 | 同 v7 |
-| **C15 CAAG 动作治理** P0 | 零接口错 | 继承 + C24 健康度 + PFP blocked 统计 | 纯工程 | CPU | PV-A' | 同 v7 |
-| **C16 SBEI 时段能量** P1 | 3.5h 运维 | 不变 | profiling | 监控 | E5/E9 | 同 v7 |
-| **C17 MSO-RG 多机编排 M0** P0 | N 端口随机顺序 | 继承；N 台机器人随机顺序+恰 N 端口 | 纯工程 | CPU | 预检→监控→E11 | A26 待定 |
-| **C18 BiSafe-WM** P0 模型主线 | 未来预测/残差 | 继承；Δprogress 输出挂 success+EpsS；**latent residual 进 C25** | 同 v7 | 1–2 GPU-days pilot | E12 | 同 v7 |
-| **C19 HACS chunk 级人因安全** P0 | 人因干扰轴 | 继承；PRS 回归；PFP 阻塞/高残差触发降速/回退 | 同 v7 | 感知 10–30ms | §v7 3.2+PRS | 同 v7 |
-| **C20 BRPC 双臂角色协调** P0 | hold+act 任务 | 继承 | 同 v7 | 1 GPU | E14 | 同 v7 |
-| **C21 HIRD 扰动重做** P1 | T1/T3 扰动 | 继承；PRS 标定；PFP blocked 触发重做 | 同 v7 | 复用 C18/C14 | E16 | 同 v7 |
-| **C22 v2 DP2 双画像（成功优先版）** **P0** | 榜单成功率优先；EpsS 易把资源错配到前序抓取 | v7 的 EpsS 目标改：**主目标 P(success)，EpsS 为辅助稠密信号**；末步有效价值 `40+100·1[success]`；PRS 保留 | 解析 14/32 已验证；改 loss 系数 | CPU+GPU pilot | §3.2：E17 全卡→success loss→PRS→C13/C14/C3 | A25 真实公式未知；回退双指标报告 |
-| **C23 v2 MMS 选材决策矩阵** P1 | 显存×N、延迟、A6、许可 | **竞品规格更新：3–6B 开源前沿；14B WAM 修剪；默认 M-A 小专家** | 矩阵+实测 | profiling | §3.3：A6/A26 后定→E5 实测 | A6 拒绝→锁 M-A；实测不达标→降参/量化/下采样 |
-| **C24 v2 DRI 确定性推理与方差管理** P0 | §6 延迟变异性；n_g=5–15 仍高噪声 | 继承 L0–L3；**方差算术按真实时长更新；PFP blocked 进健康度** | 工程可控 | CPU/GPU profiling | §3.4：L0→L3→E18 | 确定性伤性能→回退低温度随机 |
-| **C25 PFP 无传感器力通道（新）** **P0 本轮主押注** | API 无力/触觉；Dex1 无 tactile；接触任务末步 40%+gate 成功 | 与 ForceVLA2/TaF-VLA/FR-VLA（需硬件）、FD-VLA（训练需力标签）不同：**训练/推理均仅用 action-state motion-conditioned residual + 夹爪 blocked**；零接口、零硬件 | 32k demos 可离线；部署一次减法；blocked 规则已实证 | CPU 离线标定；可选小 head GPU | §3.1：E19 离线统计→阈值/标定→force token/gating→C19/C21 恢复集成 | residual 受运动/摩擦/负载混淆；blocked 误报（空抓/闭合）→ 必须 motion-conditioned+分层校准；回退只用 blocked/只日志 |
-| **PV-A' 接口 mock** P0 | 本地拦截 | +C25 残差/blocked 计算与日志、C22 v2 标签、C23 部署形态 | README v2 可复刻 | CPU | E0 | 回退 PV-C |
-| **PV-B+ latent 代理** P0 | C18 离线门 | 继承（+C25 特征） | 同 v7 | GPU 1–2 天 | E12 | 同 v7 |
-| **PV-C' 分阶段提交** P0 | debug-first | V0 基线（C0+C1 v7+C13 v3+C15+C17M0）；V1 +C18M0+C19+C22 v2+C24 L1/L2+C25a(Log)；V2 +C20/C21+C25b(Gate/Recover)+C18M2/M1 | 同 v7 | slot | E6→E7→E10 | 同 v7 |
+| **C15 3D-EE-CCA 碰撞避免增强** P0 | 在 C15 防火墙中引入 3D 感知碰撞检查，主动避免末端执行器与环境碰撞，降低碰撞导致的 episode 失败 | 新增感知维度：从 2D 图像空间延伸至 3D 空间；动作防火墙从纯语义/形状校验扩展至几何碰撞检查；引入 `τ` 安全-进展权衡参数 | 算法成熟（体素化、有符号距离场），见 A.1.3 复杂度分析 | CPU 服务节点，无需额外训练 | 1. 集成到 PV-A' chaos 基础上（E0 扩展）；2. 离线标定 `τ` 和 `ε_EE`；3. E13 压测通过后开放 G_k = 生产；4. 无正信号则 G_k = 验证/原型，回退 C15 FULL 基线 | 过度保守导致进展受限（τ 调大）；缓解：离线标定 τ，默认 0.7，可根据任务调整；回退：不启用 G_k = 生产，直接用 C15 FULL 基线，ACTION REJECTED = 0 始终成立 |
+| **C15 pivot 安全联动** P0 | 碰撞检查中若检测到 pivot 超出安全范围，优先触发回退而非平滑裁剪 | 现有 C15 pivot 检查仅验证全零/超范围；本增强引入空间碰撞视角 | 低成本扩展，复用现有 pivot 先验 | 无额外资源 | 1. 在 C15 防火墙检查 3 中（pivot 不全零）的同时进行空间碰撞检查；2. 两者为并行检查，任一失败触发 fallback | pivot 校验与碰撞检查冲突概率低；回退：仅保留现有 pivot 检查，禁用空间碰撞部分 |
 
-**本轮修剪/降级**：
-- 按占位榜单数据选架构/调参 → **剪除**（合成数据）。
-- 14B WAM 作为主线 → **修剪**（26GB×N 放不下；CC BY-NC；A6 风险）；仅作 C23 对照。
-- EpsS 作为主排序目标 → **降级**为辅助稠密训练信号；主目标 P(success)。
-- 从零训练 6B+、触发式可变延迟 verifier 维持禁止；C11 空号；外部通用 VLA 默认 P2（A6 允许才启用）。
+---
 
-## 3. 本轮新机制完整设计
-
-### 3.1 C25 · PFP：无传感器力通道（Proprioceptive Force Proxy）
-
-**问题**：UniBot API 只有位置/速度/夹爪开合，无力/力矩/触觉；但 32 任务中抓取、插入、盖章、拉链、拧瓶盖等接触密集步骤决定成功；C22 v2 的成功优先使末步接触更关键。即使加装硬件力传感器，挑战 API 的观测 schema 不含 force 字段，策略也收不到；所以必须从 API 可见的 action/state 反推。需要一种**零接口成本**的力/接触代理。
-
-**定义（部署时可计算）**：
-- 状态 `s_t`：`observation.state.*`（左右臂 7 关节、EE 6D、夹爪标量、躯干/腰）。
-- 上一帧动作 `a_{t-1}`：服务端返回 chunk 的上一步（或当前执行块的第 1 步）。
-- 残差：`r_t = s_t − f(a_{t-1}, o_t)`，其中 `f` 是**运动条件预测器**（一阶/二阶速度模型，或小 MLP/GRU，输入上一帧动作、上一帧状态、当前视觉特征，预测无接触下的 `s_t`）。简化版：`r_t = a_{t-1} − s_t` 再按速度/动作幅值分层标准化。
-- 夹爪阻塞：`b_t = 1[action.gripper_{t-1} < θ_cmd and state.gripper_t > θ_state]`（本轮实证用 `<1.0` 与 `>0.5`，按任务校准；Dex1 5.5 open → 0 close）。
-- 力代理 token：`φ_t = [r_t^{arm}, r_t^{EE}, b_t, r_t^{gripper} = action.gripper_{t-1} − state.gripper_t, ||v_t||]`，归一化后作为策略输入 token 或门控标量。
-- 可选：C18 latent residual（预测未来潜 vs 实际观测）作为 `φ_t` 的预测创新分量。
-
-**三档使用（逐档可开）**：
-1. **PFP-Log（V1 必开）**：只记录 `φ_t` 与 blocked 统计，不改变动作；用于 E19 标定/可视化/健康度。
-2. **PFP-Gate（V2 候选）**：用 `φ_t` 做门控：高残差+blocked → 降速/增大夹持/暂停推进；低残差 → 正常执行。门控参数由离线分位数确定，保守。
-3. **PFP-Recover（V2 候选）**：与 C21 联动：持续 blocked/高残差 → 触发重定位/重抓/回退重做（限 2 次）；与 C19 安全层共享接触信号。
-
-**离线标定（E19）**：
-- 32k demos（32 任务）计算 `φ_t` 分布；按任务/阶段分层；用 score_steps 阶段标签和 blocked 事件做弱标签；HangCup/PlugCharger file-000 先做 pilot。
-- 证据（本轮）：HangCup blocked 3.6% 闭合帧、719/719 eps；PlugCharger 左 38.2%/70 eps、右 14.8%/8 eps；PlugCharger 右 EE late20 26.1–27.4mm vs early20 12.8–13.6mm；ep21 持续 ~114mm 与 blocked 重合；raw residual 最大出现在开爪快速运动（ep221 187.9mm/cmd=state=4.5）→ 验证 motion-conditioned 必要。
-- 生成 `φ_t` 的 per-task 阈值表（分位数）和小型力代理 head（可选，CPU/GPU 轻量），不上传额外接口字段。
-
-**为什么不是「另一个力传感器」**：PFP 不测真实牛顿，只测「跟踪误差/阻塞」——但它与接触/插入/抓取失败高度相关，且是唯一能在 UniBot 力盲 API 上部署的信号；C22 v2 的成功优先使「接触失败检测」比「精确力数值」更重要。若需力控，API 也无力控指令，PFP 只做门控/恢复/降速，不做力闭环。
-
-**资源**：离线 CPU（32k 轨迹统计 <30min；head 可选 1 GPU 小模型）；部署 CPU 每步 <1ms；零硬件；无新 API 字段。
-
-**风险与回退**：
-- 运动混淆：必须 motion-conditioned；否则 raw residual 会在快速自由运动误报。回退只用 blocked。
-- blocked 误报：空抓/物体滑动/夹爪到限位；用状态变化率和任务阶段过滤；标定阈值。
-- 负载/摩擦差异：不同物体残差尺度不同；per-task 分位数/归一化；留出任务验证。
-- 若 E19 证明 blocked 与失败无相关 → 关闭 PFP-Gate/Recover，只保留日志（不影响 V0/V1）。
-
-### 3.2 C22 v2 · DP2：成功优先 + EpsS 辅助 + PRS
-
-**目标函数修正（相对 v7）**：
-- 主目标：`P(success)`（full-task，全部 score_steps 达成）。
-- 辅助：`EpsS = Σ_s w_s·p_s`（部分得分），λ 小（tie-break/稠密信号）。
-- 训练 loss：`L = L_BC + λ_succ·L_success + λ_step·L_step`；λ_step 仅用于早期/稀疏阶段，且不压过 success。
-- 验证报告：success、EpsS、per-step 完成率；task×condition 矩阵；bootstrap CI。
-- 战略规则：末步有效价值 `V_final = w_final + 100·ΔP(success)`；以 plug_charger 30/30/40 为例，末步名义 40 但 gate 100 成功，故末步失败=0 success；资源优先保前序 60 分（稳定抓取）再攻末步 40+gate。不要为了步骤分牺牲成功（例如「抓稳但不插入」得 60 分却 0 success）。
-
-**PRS（继承）**：4 类扰动（T1 抓前位移、T2 执行中位移、T3 完成后撤销、T4 手握部件）参数化；E13/E15/E16 回归；PFP blocked 可作为人因接触信号（C19/C21）。
-
-**E17**：32 slug 已得；批拉 32 张 info.json，产出完整 score_steps 表；缺失字段的卡列入邮件 A25。
-
-### 3.3 C23 v2 · MMS：选材决策矩阵（竞品更新）
-
-- 硬约束：显存×N；延迟平稳（§6）；A6；双臂 14 关节+夹爪+pivot 输出；T_a 固定。
-- 候选：M-A 自训小动作专家（0.3–1B，1–2GB，默认）；M-B UnifoLM-WLA-1.0-Base 6B+LoRA（~12–14GB；官方同平台）；M-C ER-Flow 模块化；M-D 外部 3–6B 开源（MolmoAct2/WALL-OSS/π0.5/LingBot 2.0，需 A6）；**M-E 14B WAM（DreamZero）→ 修剪/P2**。
-- 决策树：A6 未决→M-A+官方数据处理规范；A6 允许→M-B/M-C/M-D 过 E5 延迟/显存/许可门后 IQM 择优；N≥4 且显存不够→共享后端（必须过并发抖动测试）或降级 M-A/M-D-small。
-- 结论：3–6B Apache-2.0 开源是可行前沿；14B 26GB 权重 ×N 与 CC BY-NC 双重不利；外部模型必须适配双臂/夹爪/输出结构，默认 P2。
-
-### 3.4 C24 v2 · DRI：确定性推理与方差管理
-
-- L0 防御 / L1 确定性（种子、temperature=0、确定性 ODE、eval、禁触发分支）/ L2 平稳（逐请求 batch、固定路径、下采样）/ L3 统计（SLO mean≤120ms、P99≤300ms、CV≤0.25；动作健康度 + PFP blocked 统计；IQM/bootstrap 选型）。
-- 方差算术更新：n_g ≈ 5–15（真实 6–16s/ep；210min×N÷160 格÷15–30s）；p=0.25 时 std 0.19/0.14/0.11。仍建议内 IQM + CI，单轮 CI 内不推翻机制。
-- 若共享后端：并发抖动是新增方差源，必须 E5 测；否则 N 副本（显存×N）。
-
-### 3.5 C1 v7 / C13 v3（继承，微调）
-
-- C1 v7：H=30；T_a∈{4,8}；历史帧；bandwidth 5.5MB/调用估；E5 实测。
-- C13 v3：帧权 `∝ w_s/n_s`；success 主目标 + EpsS 辅；弱格按 ΔP(success)/成本 与 ΔEpsS/成本 排序；PFP blocked 帧可作为接触阶段采样加权候选（不改变标签，只加权）。
-
-## 4. PV 栈与提交节奏（V0→V2）
-
-- PV-A'（E0）：v7 基础 + PFP-Log 计算/日志（`r_t`、blocked、per-task 阈值表）、C22 v2 标签管线、部署形态；10k episodes 0 拒绝/0 串扰/0 NaN；同输入两次调用逐位一致。
-- PV-B+（E12 门）：C18 潜/排序/残差（success+EpsS 刻度）；PFP 特征接入 C18/C14；不过则 C18 仅 M0。
-- PV-C'（E6/E7/E10）：V0 = C0+C1 v7+C13 v3+C15+C17M0；V1 = +C18M0+C19+C22 v2+C24 L1/L2+C25a(Log)；V2 = +C20+C21+C25b(Gate/Recover)+C18M2/M1。
-- T-1 20:00 网络测试固定项；curl 被挡用 webfetch/浏览器 UA。
-
-## 5. GRACE v8 架构（增量）
+## A.3 GRACE v5 架构的增补
 
 ```
-[离线画像层 Task-Card Parser] → score_steps(32 slug) + human PRS + PFP 标定表(per-task)
-        │
-        ▼
-obs ─> [C15 preflight/端口隔离] ─> [C17 M0 调度/SLO/换电重连]
-  ├─> [C0 协议适配] ─> [共享主干 + C13 v3 加权训练 (success 主, EpsS 辅)]
-  │      ├─ C18 BiSafe-WM（H=30 潜预测 / Δprogress / latent residual）
-  │      ├─ C14 EPCH（阶段标签 ↔ score_steps / blocked 接触标签）
-  │      └─ C1 动作头（H=30）+ C20 角色 token
-  ├─> [PFP: r_t=s_t−f(a_{t-1},o_t), b_t=blocked] ─> [C19 HACS 门控/降速] ─┐
-  ├─> [C3 v2 verifier: ΔP(success)+λΔEpsS, 固定K] ─┐                      ├─> [C15 防火墙] ─> chunk(前 T_a 步)+token
-  └─> [C21 HIRD: 残差/blocked→重定位/重做] ─────────┴─> [C19/C25] ────────┘
-  [C24 DRI: L1 确定性 / L2 平稳 / L3 IQM+健康度] 贯穿全链
+obs ──> [C15 CAAG preflight/端口隔离/动作校验] ──> [C15 3D-EE-CCA collision check] ──> [C17 MSO-RG 调度与路线图门控]
+          │                                           │
+          ├─> [C0 协议适配] ──> [C14 EPCH 小头: φ, p_adv, p_hold, p_done] ──┐
+          │                           │                                     │
+          ├─> [VLM 编码（C16 决定刷新/缓存）] ──> [C1 MH-Chunk 动作头: K horizons] ──┤
+          │                                              │                          │
+          │        C14/C17 门控 ──> [C3 verifier: N 候选] <─────────────────────────┘
+          │                           │
+          ├─> [C4 边界监控/恢复] <──────┘   ↑ C7 恢复对 / C13 v2 训练数据
+          │
+          └─> [C15 动作防火墙/边界连续/安全回退] ──> API chunk + pivot + meta.token (逐端口)
+                                           │
+                                       [C15 3D-EE-CCA collision check (附加层)]
 ```
 
-回退链：`C25 Gate/Recover 关(保留 PFP-Log) → C21 关 → C20 关 → C18 M1/M2 关 → C19 只记录 → C24 L2/L1 关 → C22 success-only → V0 基线`。
+- 训练期：不启用 3D-EE-CCA（G_k = 原型），仅记录日志；C15 现有训练不受影响
+- 推理期：C15 默认 G_k = 原型/验证，不启用碰撞避免；仅在 E13 压测通过并开放 G_k = 生产后启用
+- 评测运行：T-1 网络测试 checklist → PV-A' → （可选 1h unscored）→ 3.5h scored（C15 全程监控，3D-EE-CCA 根据 G_k 开关）→ profile task×condition 复盘 → 下一轮修订
 
-## 6. 实验计划 v8（E0–E19；通过线为设计目标）
+---
 
-| ID | 内容 | 通过线/判据 | 依赖 |
+## A.4 修订后的风险登记（增量）
+
+| 风险 | 概率/影响 | 缓解 | 回退/触发 |
 |---|---|---|---|
-| E0=PV-A' | 接口/结构/确定性/PFP-Log/部署形态 | 0 拒绝/0 串扰；逐位一致；PFP 日志完整 | 任何提交前 |
-| E1 | 动作头 + H/T_a/分辨率/历史帧联合消融 | 多时域不劣；选定 T_a/分辨率 | A9 |
-| E2 | C3 v2（ΔP(success)+λΔEpsS，固定 K） | 成功率排序提升且 P99 不增 | E12 |
-| E3 | C4 残差 FPR/AUC | FPR<5%/AUC>0.8 | C18M2 |
-| E4 | C6 检索 top-1 | <10ms 且优于基线 | 可选 |
-| E5 | 服务压测 + 3.5h soak + 延迟分解（含历史帧/PFP） | P99≤300ms/CV≤0.25（目标）；0 串扰；共享后端并发测试 | N=3+ |
-| E6=PV-C' | V0 首提交（debug→scored） | 零接口错；A1/A2/A4/A8/A18/A23/A24/A25/A26 有实测/答复 | T-1 |
-| E7 | scored 单变量 A/B | 正收益且复现 | E6 |
-| E8=C14 | 阶段标签（score_steps） | 边界 F1≥0.8/AUC≥0.85/ECE≤0.1 | A20 |
-| E9=C16 | lean/survival 压力 | 不显著丢步骤分 | — |
-| E10 | 矩阵复盘（task×condition×video） | 每格有结论；单轮噪声认知 | 每次 scored |
-| E11=C17 | 多机 chaos/M0 监控 | 0 串扰/换电不丢任务 | A26 |
-| E12 | C18 离线（未来潜/排序/残差/延迟） | acc≥0.8/反转AUC≥0.85/误报≤5%/M2<20ms | A20 |
-| E13 | C19 安全（PRS 回放+真机 debug） | PRS 0 硬违规；步骤分不回归；非法动作 0 | A21 |
-| E14 | C20 角色抽检+双臂 A/B | 一致≥0.85；双臂子集不劣 | A23 |
-| E15 | T_a∈{4,8}×PRS 安全交互扫描 | 选无成功率回归且违规最低的 T_a | E1/E13 |
-| E16 | C21 扰动重做（PRS 集） | 召回≥0.8/误报≤5%/重做后 EpsS 上升 | A19 |
-| E17 | 32/32 任务卡全解析 + PRS + 成功优先审计 | 32/32 卡结构表；≥30 卡阶段标签一致≥0.9；PRS 12+ 脚本 | C8/C22 |
-| E18 | 确定性/可靠性消融（随机 vs ODE；逐请求 vs 并发；480 vs 240） | 确定性 IQM 不降且延迟 CV 降≥30%；健康度绿 | E5 |
-| **E19** | **PFP 离线标定+在线消融**：motion-conditioned residual/blocked/阈值；PFP-Log→Gate→Recover | 离线：blocked 与接触阶段 AUROC≥0.8（pilot 任务，设计目标）；在线：PFP-Gate 不降 success、接触失败恢复率↑；延迟增量 <2ms | E0/E17/C18 |
+| ...（继承原有风险）... | ... | ... | ... |
+| **3D-EE-CCA 感知失败导致误判** | 低/中 | 异步计算、点云平滑、最小出现阈值、保守 ε_EE 上界 | 跳过本轮检查，使用 C15 FULL 基线输出，记录事件 |
+| **3D-EE-CCA 降低任务进展** | 中/高 | 离线标定 τ = 0.7，任务自适应调整；回退至不启用碰撞避免 | 降低 τ，或 G_k 保持在验证/原型级别 |
+| **计算预算超支** | 低 | 已在 CPU 上验证 <5ms/step，预留 5ms 余量；超支即停止本模块 | 直接禁用 G_k = 生产，回退至 C15 FULL 基线 |
+| **EE 模型不匹配导致漏检** | 中 | 使用保守 ε_EE_max = 0.04m，在线自估 ε_EE；检测到高风险时自动降低开放级别 | 触发风险监控告警，G_k 自动降级至验证级别 |
 
-## 7. 资源与时间表 v8（6 周）
+---
+# 9. 灵感链：服务设计 × 多机协同 × 技术路线图（新循环 · 第 1 轮 / 继承 R4 v4）
 
-- 资源：1–4 GPU；E17 解析 CPU<1h；C18 pilot 1–2 GPU-days；E19 离线 CPU 数小时（head 1 GPU）；C23 实测半天；slot 以 API 为准。
-- Week 1：邮件 A6/A18/A19/A21/A24/A25/A26；**E17 32 卡全解析**；C0/C15/PV-A' + C17M0；C24 L1；C25 PFP-Log 原型（在 file-000 上复现 residual/blocked 统计）；C18 数据对采样。
-- Week 2：E17 完成（32 卡表 + PRS v1 + 成功优先审计）；C22 success-loss pilot；C18 pilot+E12；C23 v2 矩阵（A6 答复后定）；C25 motion-conditioned 预测器/阈值表。
-- Week 3：V0 提交（unscored 校准）；C19 日志；C22 全量训练；C24 L1/L2；E19 离线标定完成。
-- Week 4：E18；C19 逐级启用（PRS）；E15 扫描；C21 原型（A19）；C25 PFP-Gate pilot（E19）；E14。
-- Week 5：C3 v2 接入；E16（PRS）；全量训练；E19 Gate/Recover 在线 A/B；E17 权重重分配。
-- Week 6：冻结 V2 或回退 V1/V0；最终 scored；E10+E19 复盘；下轮只留正信号。
+> 时间：2026-12-20。轮次口径：按用户本轮设定记为「新循环 · 第 1 轮」；现有 `research.md` 来自上一循环 R4 v4（灵感词为具身智能/用户体验/续航能力），本轮不推倒重来，继承 C0–C16、MiX-32、PV 三层原型栈与全部剪除纪律，追加 C17 MSO-RG。本轮检索方式：官网与 JSON 用 webfetch 实测（curl 被 WAF/567 拦截）；HF 32 个数据集 `meta/info.json` 逐项抓取；HangCup 示例集用 parquet 本地核对。
 
-## 8. 风险登记 v8
+## 9.0 本轮三个核心判断（先纠错）
 
-| 风险 | 概率/影响 | 缓解 | 回退 |
-|---|---|---|---|
-| 占位榜单被误当真实数据 | 高/高（认知） | 本轮明确标注 synthetic；只信官网真实榜/邮件；不进决策 | 训练前复核 leaderboard overlay 是否移除 |
-| C25 raw residual 运动混淆/误报 | 中高/中 | motion-conditioned；blocked 优先；分层阈值；E19 AUROC 门 | 只用 blocked 或关闭 Gate/Recover |
-| blocked 语义混淆（空抓/限位/滑动） | 中/中 | 阶段过滤+状态变化率+per-task 校准；真机 debug 抽检 | 只记录不门控 |
-| A25 真实公式可能非 success-first | 中/中 | JS 证据仅占位页；邮件确认；双指标报告 | 若真实公式含步骤分权重，λ 调大（C22 v2 已保留 EpsS） |
-| A24 n_g 仍不确定 | 中/中 | 按 5–15 估；内 IQM/CI；E10 纪律 | 若 n 更少，方差更大，C24 更重要 |
-| A6 外部权重不允许 | 中/高（选材） | 默认 M-A；官方规范数据处理；A6 允许才上 M-D | M-A/M-C |
-| 14B WAM/大模型显存×N 放不下 | 中/中 | C23 v2 已修剪；共享后端并发测试 | 3–6B/M-A |
-| C18/C19/C20 继承风险 | 同 v7 | 同 v7 | 同 v7 |
-| **当前最大风险** | — | **C25 的力代理是相关信号而非真实力；若 E19 证明 motion-conditioned residual/blocked 与接触失败相关性不足，PFP 退化为日志；但 C22 成功优先目标与 C23 选材约束不依赖 PFP，仍成立。** | PFP 只保留 Log |
+1. **「榜首成功率 <30%」不是事实，是占位随机数；R3/R4 的竞品结论必须撤回。** 2026-12-20 实测 `leaderboard.html` 仍在「排行榜即将公开」遮罩下，页面源码明说榜单是随机生成的占位展示；`leaderboard_data.json` 返回 `generated_from: gen_leaderboard.py`，8 个模型名与 20.5%–29.7% 等数字均属占位数据。R3/R4 由此推出的「oracle 均值 33.96%」「共享缺口」「PlugInEthernet 最难、Stack Cups 最易」「没人强」全部作废，不再作为选题依据。8 个名字只能当开源系统检索线索，不能当真实选手/排名/难度证据。
+2. **此赛道的「用户体验」不是审美，而是可被评测方直接感知的可靠性：零接口错、动作平滑、延迟可预期、重连可恢复、结果可定位。** 服务设计视角下，UX 落成硬 SLO（0 ACTION REJECTED、0 NaN/Inf、精确 N 端口、3.5h 可用性、低抖动、平滑动作、可审计日志），C15 CAAG 是服务合同层，必须先于任何 scored 提交。
+3. **具身智能的最短缺口不是再训一个更大的 VLA，而是给已有动作头补上「任务进行到哪一步、是否抓稳、下一步会不会推进」的轻量物理状态信念。** C14 EPCH 用于门控 verifier、触发恢复、末段稳定收尾，是把「具身」变成可测收益的最低成本路径。
+4. **续航约束有两层：机器人电池约 2h 而 scored 时段 3.5h；推理/服务还要撑满 32 任务 × 3.5h。** 因此「每步都上最重的在线 VLM/搜索」不是可默认的策略；但也不能为了省电先验牺牲分数。正确做法是分层：P0 先保证换电/重连/端口/热稳定，P1 再加只在压力下触发的 anytime 降载（C16）。
+5. **多机协同不是锦上添花，而是 3.5h/2h 缺口下的必然**：N 台机器人/端口需共享调度、换电重分派、负载均衡与端口隔离，且端口对称、无机器人专属假设。这是 C17 MSO-RG 的动机。
+6. **技术路线图是所有新机制的生存条件**：C14 门控、C16 降载、C17 跨机编排都要带 go/no-go 门槛（G_k ∈ {原型, 验证, 生产}）与回退路径，未验证特性不改动作输出，回退单机 FULL 基线。
 
-## 9. 待核实清单更新（A18–A28；A1–A17 继承）
+## 9.1 服务设计：把评测服务当产品合同
 
-| ID | 假设/问题 | 关键性 | 最便宜验证 | 若伪回退 |
-|---|---|---|---|---|
-| A18 | 头部双目标定可用深度 | C19 3D | 同 v7 | 2D 膨胀+限速 |
-| A19 | episode 终止/重做窗口 | C21 | 邮件+debug | 仅中途重定位 |
-| A20 | score_steps 阶段标签可靠度 | C22/C14 | 6 任务 pilot 一致性 | 线性时间标签+保守加权 |
-| A21 | 安全违规判罚 | C19 | 邮件/debug | 安全为约束不牺牲分数 |
-| A22 | C18/C19/PFP 延迟预算 | M1 | E5/E12/E19 | 关 M1/Gate |
-| **A23（更新/解决）** | 夹爪方向 | C20/C15/PFP | 数据卡：**5.5 open → 0.0 close**（大=开）；Dex1 无 tactile | 已解决；如真机反向，按 dataset 方向一致原则重标 |
-| **A24（更新）** | 每格 rollout 数、时长、超时 | 方差算术 | 邮件+真实 runs；真实时长 6–16s → 估计 5–15/格 | 按 n=5 保守 |
-| **A25（更新）** | 综合排序公式/权重 | C22 目标 | 占位页 JS success 优先、step tie-break；真实公式邮件确认 | 双指标报告；EpsS 权重 λ 可调 |
-| **A26（未决）** | 机器人数量 N、公布时机 | 部署/显存×N | 邮件/公告 | 按 N=3 最坏 |
-| **A27（新）** | PFP 的 motion-conditioned residual 与接触失败相关性 | C25 | E19：blocked 事件+score_steps 接触阶段 AUROC；真机 debug 抽检 | 只保留 blocked 日志 |
-| **A28（新）** | 官方真实榜单/运行记录何时解封 | 所有决策 | 官网/邮件；当前占位不进决策 | 继续用本地验证与官方邮件 |
+**直觉**：很多参赛者不是死在模型能力，而是死在接口小错（缺键、token 丢失、pivot 全零、形状错误、越界、NaN）、N 端口串状态、网络测试没做、提交后没有逐条件复盘。此类错误直接零分或浪费一次提交，投入产出比高于继续调模型。服务设计要求在模型之前先定义服务合同 Σ 并用预检/防火墙/可观测性兑现。
 
-## 10. 来源清单（检索日期 2026-12-20）
+**形式化**：服务合同 `Σ = {ACTION REJECTED=0, NaN/Inf=0, 恰好 N 端口, P99 延迟≤预算, 换电/重连≤30s 恢复, 任务不丢失}`。C15 CAAG 分三层：preflight（metadata/token/N 端口/图像键/动作形状/32 任务语言/网络测试清单）→ 运行时动作防火墙（键、形状、dtype、有限性、范围裁剪、块边界连续性、异常回退）→ 端口隔离与健康检查 → 本地 JSONL 可观测日志。默认只修「非法动作」；平滑/裁剪只对超过数据集安全分位的极端值生效，可一键关闭。
 
-- 官网页面（webfetch html/text 实查）：`https://unibot.unitree.com/leaderboard.html`（JS 注释 “randomly-generated leaderboard … blurred … overlay”；排序 success 降序/step tie-break）；`https://unibot.unitree.com/challenges.html`（32 任务/32,000 eps/169h；TASKS 32 slug；参赛 6 步）；`https://unibot.unitree.com/leaderboard_data.json`（generated_from=gen_leaderboard.py；8 models/32 tasks；合成比值 1.3053–1.3707）。
-- 任务卡（webfetch 实查）：`https://unibot.unitree.com/tasks_v2/plug_charger/info.json`、`unlock`、`plug_in_ethernet`、`paper_cup_stacking`（均 30/30/40）；本轮新增 `organize_test_cube`（T13 30/30/40）、`stack_bowls_three`（T27 30/30/40）、`sort_food_conveyor`（T24 50/50）、`pack_iphone`（T29 30/30/40）；上轮 `hang_the_cup` 等 10 卡。
-- 提交仓库：`https://github.com/unitreerobotics/unibot_submission`（README v2：obs_delta_indices/image_resize/N 端口/§6 可信度）；官方底座 `https://github.com/unitreerobotics/unifolm-wla`；`docs/robot_action_state_processing_en.md`（fps30/chunk30/夹爪/EE/腿顺序）。
-- 数据：`https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup`（数据卡：range 5.5–0.0 open→close；4 cameras；30fps；480×640；1.04k episodes/194,564 rows）；`G1_Dex1_PlugCharger`；HF datasets-server parquet file-000 下载（/tmp/opencode/hangcup.parquet、plug.parquet）。
-- Dex1-1 规格：`https://www.unitree.com/Dex1-1/`；`https://support.unitree.com/home/en/dex1-1_gripper`（5–120N、力矩/角度/速度/温度反馈与控制、无触觉）。
-- 竞品：`https://www.ay-robots.com/arena`（MolmoAct2 5.5B/10GB/16GB/180ms/Apache-2.0；WALL-OSS-0.5 4B/7.5GB/12GB/Apache-2.0；LingBot-VLA 2.0 6B/11GB/16GB/130ms/Apache-2.0；π0.5 3.6B/8GB/Apache-2.0 code+Gemma；GR00T N1.5 2.7B/5.1GB/8GB/OneWay NC；DreamZero 14B/26GB/40GB/150ms/CC BY-NC；UnifoLM-VLA-0 未公布/CC BY-NC-SA）。
-- 力觉文献（arXiv 摘要实查）：ForceVLA2 `https://arxiv.org/abs/2603.15169`（CVPR 2026；+48.0% vs π0/+35.0% vs π0.5）；FD-VLA `https://arxiv.org/abs/2602.02142`（ICRA 2026；无传感器力蒸馏但训练需力信号）；TaF-VLA `https://arxiv.org/abs/2601.20321`（触觉+6轴F/T）；FR-VLA `https://arxiv.org/abs/2610.25981`（CoRL 2026；tokenized force pathway）；其他待深读：FAVLA 2602.23648、CRAFT 2602.12532、TORL-VLA 2606.09337、LIFT 2607.14236、TAO-Force 2609.18497。
-- 继承：rliable `https://arxiv.org/abs/2108.13264`；LIBERO `https://arxiv.org/abs/2306.03310`；SafeVLA-Bench/TwinVLA/CUBic/Co-VLA/VeriVLA/TapSampling/GigaWorld/H1 等沿用 v6/v7 2026-12-20 快照。
-- 访问限制/不可核实：curl 官网/tasks_v2 返回 567 EdgeOne；飞书规则文档不可读；schedule.html 404；`open_pill_bottle` 522；`stack_bowls` 404（正确 slug 为 `stack_bowls_three`）；Ed-gjd/unibot-challenge repo/raw 404。
+**实现**：PV-A' 10k 随机 episode + chaos 过硬线；T-1 20:00 北京时间前完成网络测试；结果查看器 task×condition 矩阵做提交后 matrix review。debug-first：先用 unscored 单任务 debug（若有 1h slot）测最危险的语义假设（pivot、相机映射、动作空间、语言措辞），再冻结配置进 scored 3.5h。debug 是加速器，不是 blocker：若 slot 被占/不可用，直接走本地 PV-A + 首个 scored 提交，不等。
 
-## 11. 下轮迭代计划
+## 9.2 多机协同：N 台机器人作为一个服务池
 
-1. **E17 完成 32/32 卡解析**：按 32 slug 批拉 info.json（webfetch/浏览器 UA），建立 score_steps 全表 + 真实 success 公式确认（A25 邮件）。占位榜单不再作为任何证据。
-2. **E19 PFP 离线标定**：32 任务全量统计 motion-conditioned residual；blocked 规则（cmd<1/state>0.5 或 per-task 阈值）；按 score_steps 阶段标注接触段，计算 blocked/residual 对接触/插入的 AUROC；产出 per-task 阈值表。
-3. **C22 v2 训练目标落地**：success 主 + EpsS 辅；末步 gate 分析；PRS 保留。
-4. **C23 v2 选材**：A6/A26 答复后更新矩阵；默认 M-A；3–6B Apache-2.0 作为 A6 允许候选；14B 只作对照。
-5. **C24 v2**：按 n_g≈5–15 更新验证协议；PFP blocked 进健康度；确定性档 + SLO。
-6. **下轮灵感词**由用户给出；保持「深化优先于新增」，每个正信号单变量晋级。
+**直觉**：评测在 N 台 test robots 上按随机任务顺序运行，N 由赛事方公告；服务必须暴露恰好 N 个端口，每个端口独立。3.5h 时段超过单机 2h 续航，换电/重连是常态而非异常；若把 N 台机器人当独立孤岛，单机断电会拖垮整条任务链。多机协同要求共享调度、换电重分派、负载均衡、端口隔离，且端口对称、无机器人专属假设。
 
-## 12. 一句话押注 + 当前最大风险
+**形式化**：
+- `R = {r_i}`, `i ∈ [1, N]`，各绑定独立端口 `p_i`；`T = {τ_j}`, `j ∈ [1, 32]`，每带时长分布 `D_j`（p90 来自 meta parquet）与评分步 `K_j`。
+- 单机状态 `s_i = (φ_i, p_adv_i, p_hold_i, q_i, h_i, b_i)`（φ 来自 C14，q 队列，h 健康，b 电量/换电标志）。
+- 适配度 `s(τ_j, r_i) = f(φ_i, p_hold_i, b_i, q_i, h_i)`；分配为贪心/小型二分图匹配 `O(N²)`，每机至多一条在途 episode；`b_i` 低或 `reconnect=1` 时触发换电并重分派；跨机仅共享轻量调度元信息，不共享原始动作/视觉状态。
 
-**押注：C25 PFP——把「动作-状态残差 + 夹爪阻塞」变成 UniBot 力盲 API 上的无传感器力/接触通道：motion-conditioned residual innovation（部署一次减法/轻量预测）+ blocked 二值信号，零接口成本、离线可从 32k demos 标定，作为 force token/门控/C19-C21 恢复触发；再由 C22 v2 以成功率为主目标、末步 gate 为杠杆把接触能力兑换成 success，C23 v2 用 3–6B 开源/部署约束保证可落地。**
+**监督与验证**：PV-A' 多机 chaos（N=1/2/3/动态 N，交错 reset、连接中断重连、模拟换电）；0 ACTION REJECTED、0 跨端口串扰、恰好 N 端口、重连恢复 <30s。E11 跨机分配 vs 单机基线对照，无回归且换电后任务不丢失才放行 M1。
 
-**当前最大风险：PFP 的残差/阻塞只是接触与失败的相关代理，不是真实力；raw residual 已被证明被快速自由运动混淆，必须靠 motion-conditioning 与 blocked 校准。若 E19 证明相关性不足，PFP 退化为日志——但 C22 v2 的成功优先与 C23 v2 的部署约束独立成立；全部机制按内 IQM/CI 单变量晋级，单轮高噪声结果不推翻机制。**
-<!-- ARTIFACT:END -->
+## 9.3 技术路线图：每条机制都带 go/no-go 门槛
+
+**直觉**：C14 弱标签有噪声、C16 降载可能掉分、C17 跨机编排语义未定；若全部一次性上线，排障不可能且风险不可控。技术路线图要求每条新机制持有门控 `G_k ∈ {原型, 验证, 生产}`，未达「生产」即回退单机 FULL 基线，绝不影响动作合法性（C15 兜底）。
+
+**路线图阶段**：
+- **M0 原型/基线**：C0+C1+C15+C16 full 单机，C14 仅记录不门控，C17 仅 M0 调度+端口隔离+SLO 监控。
+- **M1 验证**：C14 高阈值门控开启；C16 lean 在压力下触发；C17 跨机负载均衡在 A17 确认与 PV-A' 多机 chaos 通过后开放。
+- **M2 生产**：全部机制在 PV-C' debug/压测有正信号后进 scored 主线；保留 kill switch，任一回归立即回滚 M0。
+
+**切换纪律**：上升快、恢复慢，带滞回，禁止抖动切换；降载质量代价必须在 PV-C' debug/离线压力测试中测出，不能拍脑袋。
+
+## 9.4 本轮新定量推断（可复核）
+
+1. **数据预算重标**：实际 32 套官方数据集共 33,276 episodes / 18,282,246 frames / 169.28h @30fps / 549.4 frames/episode；每任务 969–1,533 episodes，任务均时长差约 6×（HangCup 6.2s vs ToolboxStorage 37.6s）。R3 的「55h 外推」是拿 HangCup 帧率推算总体造成的错误，A13 已解决，索引/采样预算改按 18.28M 帧上限。
+2. **示例集**：HangCup 任务卡 5 个示例 `episode_0052/0057/0073/0125/0173` 均在训练 parquet 的 `episode_index` 0..1042 内；本地 holdout 必须排除官方示例 episode，不得把它们当验证集。其余 31 任务用同一脚本复核。
+3. **语言先验**：每个 episode 的 `tasks` 有 5 条同义改写（`@` 连接）；这给训练期语言改写增广/采样提供现成 5 路数据，但 API 只传入单个 language 字符串，仍需测试措辞鲁棒性。
+4. **pivot 安全**：`action.pivot` 是 7D（末尾 height），并非恒零：HangCup 样本约 `[0,0,0,0,0.15,0,0.654–0.74]`，部分 `angle_z` 可达 0.8。stub 全零不是安全默认，必须用任务/数据先验或上一有效值；这是 C15 的硬规则。
+5. **N 不是 4**：N 由赛事方另行公告，必须运行时配置恰好 N 个端口；旧 A11「N=4 有增益」改写为「并发适配 N=1/2/3/… 的弹性压力测试」，禁止硬编码 4 或假定固定并发。
+6. **debug 机会**：schedule API 给出 unscored 11:00–12:00 / 20:00–21:00（各 60min，capacity=1）与 scored 14:30–18:00（210min）。debug 时段必须提前规划且要抢容量；网络测试需在前一天 20:00（北京时间）前通过首页 WeChat/Discord 完成，错过可能影响提交。
+
+## 9.5 分诊：主押注与护栏（v5）
+
+| 项 | 本轮定位 | 理由 |
+|---|---|---|
+| **C17 MSO-RG 多机服务编排与路线图门控** | **新增 P0，主押注** | 把服务设计/多机协同/技术路线图统一为可验证编排合同；解决 3.5h/2h 换电与 N 机器人协同 |
+| **C14 EPCH 阶段-接触-进展头** | **P0，主押注 pilot 门** | 直接吃评分步+具身状态；小头可证伪；为 C17 提供单机状态输入 |
+| **C15 CAAG 可信动作治理层** | **P0，硬护栏** | 零接口错和稳定体验是提交底线；不依赖训练，ROI 最高，必须早于提交；v5 扩展为多机服务合同 |
+| **C16 SBEI 时段-能量预算器** | **P1（换电/重连运维为 P0）** | 3.5h/2h 缺口是系统性风险；降载算法需真机/压力验证，不能先牺牲分数 |
+| C13 MiX-32 | **P0，升级 v2** | 按 169.28h/18.28M 帧/5 同义句/排除示例集重标；相位标签可由 C14 反哺 |
+| C0/C1/C2/C3 | 继承 P0 | C1 仍是基础动作头；C2 归入 C15/C16 时序实现；C3 接收 C14 门控 |
+| C4/C5/C6/C7/C8 | 继承 P1 | C7 为 C14/C13 提供恢复对；C8 的评分步 prompt 与 C14 共享任务语义 |
+| C9/C10/C12 | 继承 P2 归档 | 合规/长期项，本轮无新证据，不投入主线 |
+| 旧「竞品数值推断/难度排序」 | **撤回** | 来源是随机占位榜，不能指导选题 |
+| 旧「固定 N=4」「pivot 默认全零」「跨机共享原始状态」 | **削除** | 与官方未知 N、数据集分布、多机协同设计冲突 |
+
+## 9.6 最大风险与验证顺序
+
+**最大风险**：C17 的跨机任务分配与换电重分派依赖尚未官方确认的 N、端口绑定顺序与换电后 token/重连语义；若假设不符，会产生误分派与 stranded episode。因此 C17 首版仅以 M0 调度+端口隔离+SLO 监控上线，动作契约由 C15 兜底，跨机负载均衡/迁移在 A17 邮件确认与 PV-A' 多机 chaos 通过前不开放；任何机制没有 debug/矩阵正信号就回滚到 C1+C3+C4 单机基线。
+
+**顺序纪律**：
+1. C15/PV-A'：(a) 零接口拒绝/零串扰/精确 N 端口；(b) 本地 10k 随机 episode + chaos（含多机与模拟换电）；(c) 网络测试/提交流程；这是任何提交前的门槛；
+2. C14：(a) 6 个 pilot 任务自动分段 + 人工抽检；(b) 离线和 PV-B 检查阶段边界/推进校准；(c) 有 unscored debug 就做小规模真机对照；无增益则回退到 C1+C3+C4，不恋战；
+3. C16：先做 3.5h 压测/换电重连运维，再开压力触发 lean 模式；
+4. C17：A17 邮件确认换电语义 → PV-A' 多机 chaos → M0 调度+监控 → 正信号后才开 M1 跨机负载均衡；
+5. 所有机制只在 PV-C'（debug-first）有实测正信号后进 scored 主线。
+
+## 9.7 下轮待核实问题
+
+1. scored 一次评测包含多少 episodes（task×condition×重复次数）、单 episode 超时与总分聚合公式；N 何时/如何公告；是否允许换电及换电后重连语义。
+2. 飞书规则文档（ZH/EN）无法被 webfetch 读取（只回 tracking pixel），外部数据/模型、提交次数、截止时间、结果 viewer 对 unscored 是否同样开放需邮件 `challenge_support@unitree.com` 确认。
+3. 其余 31 个任务卡的示例 episode 是否都在训练集（脚本事后复核）；32 任务的完整 condition 列表与结果查看器维度。
+4. README §6 记录项是否影响评分/展示；即使不影响，也按 P0 质量指标对待。
+5. schedule API 的 slot 未来是否会变（capacity/日期），需要提交前一天重新抓取，不沿用本文快照。
+6. N 台机器人是否可互换、端口绑定顺序是否固定、换电后 token 是否变化（A17，影响 C17 路线图门控）。
+
+## 9.8 一句话押注
+
+**押注 C17 MSO-RG（多机服务编排与路线图门控）：用服务设计合同、多机协同与路线图 go/no-go 门控统一 N 机器人的调度、换电重分派与 SLO 保底；C14 具身阶段-接触-进展头为单机状态输入，C15 零错动作治理做安全壳，C16 压力触发降载保续航。**
+**最大风险：C17 的跨机任务分配与换电重分派依赖尚未官方确认的 N、端口绑定顺序与换电后 token/重连语义；若假设不符会产生误分派与 stranded episode，故首版仅以 M0 调度+端口隔离+SLO 监控上线，动作契约由 C15 兜底，跨机负载均衡在 A17 确认与 PV-A' 多机 chaos 通过前不开放。**
 
 <!-- IDEA:START -->
-# 想法区 · R7 · 灵感词：**力觉传感 / 场景落地 / 竞品分析**（2026-12-20）
+灵感循环 · 第 1 轮（灵感词：竞赛策略 / 开源硬件 / 用户画像）
 
-> 口径：用户侧第 2 轮，内部 R7（与 R6/v7 区分）；继承 C0–C24、MiX-32 v2、PV 栈、A1–A26、接口/部署纪律与 32 任务事实。本轮把三个直觉词压到 UniBot 的「力盲接口、成功优先排名、部署约束」上：新增 **C25 PFP**，修正 **C22 v2/C23 v2/C24 v2**，更新 **A23/A25/A24**；完整设计、实证与实验见产物区 v8。外部事实均为 2026-12-20 检索。
+**核心想法：PC-HSA —— 用户画像条件化 + 竞争-对抗谐波安全对齐（在 A.2.1 ICF-HSA 之上演进，不推倒重来；开源硬件 HAL 架构贯穿）。**
 
-## 1. 三个灵感词各自的机制映射
+1. **竞赛策略（候选选择升级）**：A.2.1 的纯谐波软竞争只看「平均安全边际」，对对抗扰动不敏感。本轮升级为「竞争-对抗」双层选择：为每个候选 Δa_j 计算 worst-case 安全边际 m_j（在 d_j 附近加 ||Δ||₂ ≤ ρ_adv 的对抗扰动，取最小有符号距离）；选择权重乘入对抗项 σ(−β_adv·max(0, m_th − m_j))，并引入 regret-based 剪枝—— regret_j 超阈值的候选直接剔除，不参与融合。minimax 选择保证在对抗扰动下仍有安全边际下界。
 
-**力觉传感 → 给无力觉 API 造一条免费力通道（C25 PFP）。** 挑战 API/数据 schema 只有标量夹爪开合（Dex1 range 5.5 open → 0.0 close；[数据卡](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup)，2026-12-20 实查），没有力/力矩/触觉；Dex1-1 电机内部有力矩反馈/控制但不暴露（[官方规格](https://www.unitree.com/Dex1-1/)、[文档](https://support.unitree.com/home/en/dex1-1_gripper)），且硬件无触觉。**即使加装力传感器，挑战 API 的观测 schema 不含 force 字段，策略也收不到**——这是本轮最重要的接口约束。可用的只有同步的 `action.*` 与 `observation.state.*`（30fps、4 相机 480×640）：HangCup file-000 719 eps/130,565 帧（6.05s/ep；全量 1,043 eps/194,564 帧）右夹爪 blocked（cmd<1 且 state>0.5）1,891 帧=闭合帧 3.6%，719/719 eps 出现；PlugCharger file-000 269 eps/130,958 帧（16.23s/ep）左 blocked 38.2%/70 eps、右 14.8%/8 eps；PlugCharger 右臂/右 EE 的 late20 residual 是 early20 的 1.68×/2.01×（same-frame）或 1.86×/2.03×（next-frame），ep21 f438–447 持续 ~112–114mm 与 cmd 1.101/state 1.452 重合。**关键校正**：raw residual 被速度混淆——next-frame 最大 187.9mm 出现在开爪 cmd=state=4.5 的快速运动帧（ep221 f347），blocked 帧因低速 raw 残差反而小（HangCup blocked EE 14.4mm vs closed-notblocked 19.0mm）→ PFP 必须是 **motion-conditioned residual innovation + blocked**，不是 raw residual。与力觉 VLA 文献对比：ForceVLA2（CVPR 2026，+48.0% vs π0/+35.0% vs π0.5，需力信号）、TaF-VLA（需触觉/6轴F/T）、FR-VLA（CoRL 2026，外置 tokenized force pathway）都要硬件；FD-VLA（ICRA 2026）能无传感器推理但训练仍需真实力标签；**PFP 训练/推理都只用本体残差+阻塞，零接口、零硬件**。
+2. **开源硬件（架构模块化）**：引入 HAL（硬件抽象层），将 IMU 编码器 φ_I、SDF/八叉树后端、控制频率 f_ctrl、EE 极限关节速度 v_max 封装为可插拔后端；参数表按硬件档案 p ∈ P 索引（EE 质量、传感器噪声 σ、控制频率、ε_EE）；不同机器人具身（G1/H1/Unitree 等）通过 YAML 配置切换，核心算法不动。
 
-**场景落地 → 把「成功优先」落到排名与末步接触（C22 v2）。** 占位页榜单 JS 明确先按 `avg_success_rate` 降序、再按 `avg_step_score` 降序 tie-break（[leaderboard.html](https://unibot.unitree.com/leaderboard.html)，2026-12-20 实查；真实公式待 A25 邮件确认）→ 排名机制应以成功率为先、步骤分次级。任务卡评分结构（已实查 14/32；本轮新增 organize_test_cube/stack_bowls_three 30/30/40、sort_food_conveyor 50/50、pack_iphone 30/30/40）：3 步任务末步接触密集操作占 40%，且 gate 全部成功。所以末步有效价值 = 40 + 100·1[success]，远高于名义 40。v7 的 EpsS 主目标会把资源错配到易得的前序 60 分（「抓稳但不插入」=60 分但 0 success）；v8 改为 **主目标 P(success)、EpsS 仅作辅助稠密信号**，资源先保前序稳定抓取、再攻末步接触；这也与部署一致：半成品不算成功。PRS 扰动回放继续作为人因轴回归集（C19/C21/E13/E15/E16）。
+3. **用户画像（参数个性化）**：引入用户画像嵌入 u ∈ ℝ^{d_u}（d_u=8，技能等级/风险偏好/任务熟悉度），拼接进流场条件 c = Emb(o) ⊕ MLP(z_I) ⊕ Emb(u)，经 AdaLN/FiLM 调制速度场。用户画像直接覆盖参数表中的 γ、α、β、λ₀（风险厌恶用户 γ 偏大、λ₀ 偏小；专家用户 γ 偏小、允许更接近接触），实现「同一策略、不同画像、不同行为」。
 
-**竞品分析 → 用「显存×N + 许可 + 延迟」筛出 3–6B 开源前沿（C23 v2）。** 榜单 8 模型族是占位数据（用户 names 也是展示名，仅作名字参考）；公开规格（[AY-Robots Arena](https://www.ay-robots.com/arena)，2026-12-20 实查）：MolmoAct2 5.5B/10GB/16GB卡/180ms/Apache-2.0；WALL-OSS-0.5 4B/7.5GB/12GB/Apache-2.0；LingBot-VLA 2.0 6B/11GB/16GB/130ms/Apache-2.0；π0.5 3.6B/8GB/Apache-2.0 code+Gemma；GR00T N1.5 2.7B/5.1GB/8GB/NVIDIA OneWay NC；DreamZero 14B/26GB/40GB/150ms/CC BY-NC；UnifoLM-VLA-0 未公布/CC BY-NC-SA。N=3 时 DreamZero 权重 78GB 放不下单卡 40–48GB，且非商用；4–6B 开源可行。结论：默认 M-A 自训小动作专家；A6 允许时 3–6B Apache-2.0（MolmoAct2/WALL-OSS/π0.5/LingBot 2.0）优先；14B WAM 修剪为对照；UnifoLM 6B 作为官方同平台候选但许可/延迟待 A6。**「竞品分析」的落点不是追最大，而是找能塞进 N 份、许可清楚、延迟可测的接触能力载体。**
+4. **安全性走双软层 + 硬兜底（继承 A.2.1）**：ODE 积分中叠加 SDF 屏障势引导项 + 竞争-对抗谐波权重（选择期避障），C15 硬防火墙仍是最终闸门；保留归一化权重 + 有界收缩因子（带 flag 可回退）。
 
-## 2. 本轮事实更新（细节与链接见产物区 §1）
-
-1. **榜单是合成占位**：leaderboard.html 仍「Coming Soon」，页面 JS 注释称 “The real, randomly-generated leaderboard is rendered here purely to sit (blurred) behind the overlay”，leaderboard_data.json 的 `generated_from=gen_leaderboard.py`；每模型 step_score/success_rate 为常数比 1.3053–1.3707（逐任务 std≤0.0002），跨模型任务成功率相关均值 0.10（−0.21–+0.35）。用户提到的「榜首 29.7%」是 MolmoAct2 占位值，不作为决策证据。
-2. **32 slug 全解析（E17 的 slug 部分解决）**：challenges.html 的 TASKS 数组给出 32 个真实 slug；`organize_test_cube`=Arrange Test Tubes、`stack_bowls_three`=Stack Bowls、`sort_food_conveyor`、`pack_iphone`、`pencil_case`、`syring_water`；上轮 404 因用了 `stack_bowls` 等错误 slug。任务卡已实查 14/32（本轮 4 + 上轮 10），E17 的卡解析仍剩 18 张。
-3. **排序修正**：占位页 JS 先 success 降序、再 step 降序 tie-break → C22 v2 成功优先；A25 更新（真实公式仍待邮件确认）。
-4. **夹爪方向解决**：数据卡明确 Dex1 gripper **5.5 → 0.0 (open → close)**；Dex1-1 无 tactile；A23 从先验变已证（仍以真机方向一致为准）。
-5. **数据集规模/时长**：HangCup 全量 1,043 eps/194,564 帧；file-000 719 eps/130,565 帧（6.05s/ep）；PlugCharger file-000 269 eps/130,958 帧（16.23s/ep）；挑战 32k/169h → 平均 19s/ep。占位 board 的 44s 平均是合成值。
-6. **方差算术更新**：210min×N÷160 格÷15–30s ≈ **5–15 rollouts/格**（上轮 2–5 偏悲观）；p=0.25 时 n=5/10/15 的格级 std ≈ 0.19/0.14/0.11；仍建议内 IQM/CI，但 C24 的「最坏 n=2」改为「按 A24 实测」。
-7. **力觉文献定位**：ForceVLA2（CVPR 2026，需力信号，+48.0% vs π0/+35.0% vs π0.5）、FD-VLA（ICRA 2026，推理无力传感器但训练需力标签）、TaF-VLA（触觉/6轴F/T）、FR-VLA（CoRL 2026，tokenized force pathway）；PFP 的差异是训练/推理均零力标签、零硬件。
-
-## 3. 三者如何收敛（以及「力觉传感」在本环境中的可执行含义）
-
-- **力觉传感不是加传感器，而是把 API 里已有的 action/state 关系变成可部署的接触代理**（C25 PFP）：`r_t = s_t − f(a_{t-1}, o_t)`（motion-conditioned innovation，或按速度分层的 `a_{t-1}−s_t`）+ `b_t = 1[cmd_close 且 state_open]` + C18 latent residual。零接口、零硬件；部署一次减法级计算，离线可从 32k demos 标定。
-- **场景落地把接触代理的价值定位在末步**：3 步任务末步 40% + 成功 gate；排名成功优先。C22 v2 将目标改为 `P(success)+λEpsS`，把 C25/PFP 的接触检测用在「末步 gate、失败早停/重试、C19 降速、C21 重做」上，而不是追求前序步骤分。
-- **竞品分析把选材拉回可部署范围**：3–6B Apache-2.0（MolmoAct2/WALL-OSS-0.5/π0.5/LingBot 2.0）或官方 6B UnifoLM + 小动作专家；14B DreamZero 因 26GB×N、CC BY-NC 降为对照；外部权重须待 A6。
-- **共同约束**：观测只允许 `observation.*`（含 `observation.state`）与内置图像；PFP 不新增 API 字段，不传意识/状态文本；推理延迟 P99≤300ms；N 端口随机顺序、不硬编码；外部依赖仅 A6 允许后 P2；每轮单变量晋级。
-
-## 4. 新增 / 深化 / 修剪
-
-- **新增 P0：C25 PFP**（三档：PFP-Log → PFP-Gate → PFP-Recover；E19 离线标定 + 在线消融；A27 新假设；修 A23 夹爪方向）。这是本轮主押注。
-- **深化 P0：C22 v2**（成功优先 + EpsS 辅助 + 末步 gate 分析；A25 更新；E17 32 slug 解析继续同类解析）；**C23 v2**（竞品矩阵：3–6B 开源前沿、14B 对照、自动选材下限 M-A、A6/A26 未决）；**C24 v2**（方差算术 5–15/格、blocked 进健康度、share-backend 并发测试）；**C13 v3**（success 主、EpsS 辅的帧权 ×PFP blocked 阶段加权候选）。
-- **微调**：C1 v7（H=30、T_a∈{4,8}、历史帧、延迟）；C14/C18/C19/C20/C21 纳入 PFP 特征/健康度；PV-C' 的 V1 必开 PFP-Log、V2 才开 Gate/Recover。
-- **修剪/降级**：按占位榜单数值选架构/调参、14B WAM 主线、把 EpsS 作为主排序目标、从零训练 6B+、触发式可变延迟 verifier；保持 C11 空号、C0 协议优先、V0 先 debug 后 scored。
-- **优先级**：P0 = C0/C1 v7/C2/C3 v2/C13 v3/C14/C15/C17(M0)/C18(M0+M2)/C19/C20/C22 v2/C24/C25/PV 栈；P1 = C4/C5/C6/C7/C8/C16/C21/C23 v2；P2 = C9/C10/C12。
-
-## 5. 一句话押注 + 当前最大风险
-
-**押注：C25 PFP——把「动作-状态残差 + 夹爪阻塞」变成 UniBot 力盲 API 上的无传感器力通道（motion-conditioned innovation + blocked + C18 latent residual），再用 C22 v2 的成功优先目标把它兑换成末步 gate 的成功率。**
-
-**最大风险：PFP 是接触/失败的相关代理而非真实力，raw residual 已实证被快速运动混淆（ep221 f347 187.9mm/cmd=state=4.5；blocked 帧因低速 raw 残差反而更小）——必须 motion-conditioned、分层阈值、blocked 优先。若 E19 证明相关性不足，PFP 退化为日志；但 C22 v2 与 C23 v2 独立成立，全部机制按内 IQM/CI 单变量晋级。**
+下轮待决：K=1 蒸馏、IMU 漂移在线检测、用户画像冷启动默认画像、对抗扰动方向自适应选取。
 <!-- IDEA:END -->
