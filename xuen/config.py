@@ -428,18 +428,13 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
-       提示「必须包含会被实际替换的占位符」。
-    2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
+    1. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
-    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+    2. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
-    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
+    3. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
        是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
-
-    if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
@@ -453,15 +448,20 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
             modified = modified.replace("$$", "", 1)
         return "$prompt_file" in modified
 
-    has_real_prompt_file = _has_real_prompt_file(command)
+    def _has_real_prompt(cmd: str) -> bool:
+        """判断命令中是否包含真实的 $prompt 占位符（非 ``$$`` 转义后的字面量）。"""
+        modified = cmd
+        while "$$" in modified:
+            modified = modified.replace("$$", "", 1)
+        return "$prompt" in modified
 
-    # Rule: on Windows, "$prompt" without any "$prompt_file" substring
-    # is not safely supported by cmd.exe
-    if "$prompt" in command and "$prompt_file" not in command:
+    has_real_prompt_file = _has_real_prompt_file(command)
+    has_real_prompt = _has_real_prompt(command)
+
+    if has_real_prompt and not has_real_prompt_file:
         raise ValueError(f"{field}: 元字符")
 
     if has_real_prompt_file:
-        # 命令包含真实的 $prompt_file，检查 workspace 解析后路径是否含有 cmd 元字符
         try:
             resolved = Path(workspace).resolve()
         except Exception:
