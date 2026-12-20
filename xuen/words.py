@@ -288,7 +288,7 @@ def _unwrap_segments(w: str) -> str:
 
 
 def _is_invalid_word(w: str) -> bool:
-    r"""Check whether a word is invalid: empty, too long, or clearly not a term.
+    """Check whether a word is invalid: empty, too long, or clearly not a term.
 
     A word is considered invalid if any of the following holds:
       - Empty string.
