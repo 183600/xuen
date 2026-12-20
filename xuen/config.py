@@ -417,79 +417,79 @@ def _parse_float(name: str, raw: object) -> float:
     except (TypeError, ValueError, OverflowError):
         raise ValueError(name) from None
 
-_WORD_CHAR = re.compile(r"[A-Za-z0-9_]")
-_META_RE = re.compile(r'[&|<>"`]')
-
-
-def _has_real_placeholder(command: str, ph: str) -> bool:
-    """命令里 ph 是否为会被实际替换的占位符。
-
-    按 cmd 的 $$ 成对规则：前置连续 $ 为偶数（含 0）的占位符才会被兑现；
-    ``$$prompt_file`` 里的 $$ 是字面量 PID，不兑现。同时要求占位符为完整
-    词，避免把 ``$$$prompt_file`` 内部的 ``$prompt`` 或 ``x$prompt`` 误判。
-    """
-    i = 0
-    n = len(command)
-    plen = len(ph)
-    while i <= n - plen:
-        if not command.startswith(ph, i):
-            i += 1
-            continue
-        k = i - 1
-        dollars = 0
-        while k >= 0 and command[k] == "$":
-            dollars += 1
-            k -= 1
-        if dollars % 2 != 0:
-            i += plen
-            continue
-        if i > 0 and _WORD_CHAR.match(command[i - 1]):
-            i += plen
-            continue
-        end = i + plen
-        if end < n and _WORD_CHAR.match(command[end]):
-            i = end
-            continue
-        return True
-    return False
-
-
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     """Windows cmd 元字符校验。
+    如果工作区路径含有 cmd 元字符（& | < > ^ "），且命令里使用了
+    ``$prompt_file``，则检查解析后的绝对路径是否也含有元字符——避免
+    路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 若命令里不含会被实际替换的 ``$prompt``/``$prompt_file``，抛 ValueError，
+    1. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
+       Windows 环境下按调用）。
+    2. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
        提示「必须包含会被实际替换的占位符」。
-    2. 若操作系统非 Windows（os.name != "nt"），直接返回。
-    3. Windows 下内嵌多行的 $prompt 无法安全传递给 cmd.exe，直接拒绝。
-    4. 若命令里含 ``$prompt_file``，取工作区的真实路径，检查是否含有 cmd
-       元字符；含有则抛 ValueError，提示「元字符」。
+    3. 若命令里含 ``$prompt``（而非 ``$prompt_file``），抛 ValueError，
+       仅字段名（Windows cmd 不支持 $prompt）。
+    4. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > " ``。
+    5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
-    real_prompt = _has_real_placeholder(command, "$prompt")
-    real_prompt_file = _has_real_placeholder(command, "$prompt_file")
+    _WORD_CHAR = re.compile(r"[A-Za-z0-9_]")
 
-    if not real_prompt and not real_prompt_file:
-        # 非 Windows 一律要求占位符；Windows 下工作区本身已含元字符时，
-        # 纯字面量的 ``$$prompt_file`` 不插入路径，无需再要求占位符。
-        if os.name != "nt" or not _META_RE.search(workspace):
-            raise ValueError("必须包含会被实际替换的占位符")
+    def _find_valid_placeholders(cmd: str):
+        positions = []
+        i = 0
+        n = len(cmd)
+        while i < n:
+            if cmd[i] == "$":
+                for ph in ("$prompt_file", "$prompt"):
+                    if cmd.startswith(ph, i):
+                        end = i + len(ph)
+                        if end < n and _WORD_CHAR.match(cmd[end]):
+                            break
+                        dollars = 0
+                        k = i - 1
+                        while k >= 0 and cmd[k] == "$":
+                            dollars += 1
+                            k -= 1
+                        if dollars % 2 == 0:
+                            positions.append((i, ph))
+                        break
+            i += 1
+        return positions
 
     if os.name != "nt":
         return
 
-    # Windows 下内嵌多行的 $prompt 无法安全传递给 cmd.exe
-    if real_prompt:
-        raise ValueError(
-            f"{field}: Windows cmd 无法安全传递内嵌多行的 $prompt")
+    if "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("必须包含会被实际替换的占位符")
 
-    # $prompt_file 会把工作区路径裸插进命令：解析后的路径含元字符会拆命令。
-    # 用 os.path.realpath 而非 pathlib.Path.resolve，避免在 os.name=="nt"
-    # 时因 pathlib WindowsPath 处理失败而误报/漏报。
-    if real_prompt_file:
-        try:
-            resolved = os.path.realpath(workspace)
-        except OSError:
-            resolved = workspace
-        if _META_RE.search(resolved):
-            raise ValueError(f"{field}: 元字符")
+    placeholders = _find_valid_placeholders(command)
+
+    if not placeholders:
+        _META_RE = re.compile(r'[&|<>"`]')
+        if _META_RE.search(workspace):
+            return
+        raise ValueError("必须包含会被实际替换的占位符")
+
+    has_prompt = any(ph == "$prompt" for _, ph in placeholders)
+    if has_prompt:
+        raise ValueError(field)
+
+    has_prompt_file = any(ph == "$prompt_file" for _, ph in placeholders)
+    if not has_prompt_file:
+        return
+
+    _META_RE = re.compile(r'[&|<>"`]')
+
+    if _META_RE.search(workspace):
+        raise ValueError(f"{field}: 元字符")
+
+    try:
+        resolved = os.path.realpath(workspace)
+    except (OSError, RuntimeError):
+        return
+
+    if _META_RE.search(resolved):
+        raise ValueError(f"{field}: 元字符")
         
