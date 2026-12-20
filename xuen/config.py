@@ -13,7 +13,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import PosixPath, WindowsPath, Path
 from typing import Any
 
 import yaml
@@ -364,7 +364,7 @@ def _parse_str(name: str, raw: object) -> str:
     """把原始值解析为字符串；None/字节/容器类型直接拒绝。"""
     if isinstance(raw, str):
         return raw
-    if raw is None or isinstance(raw, (bytes, bytearray, list, dict, set, frozenset)):
+    if raw is None or isinstance(raw, (bytes, bytearray, list, dict, set)):
         raise ValueError(name)
     return str(raw)
 
@@ -407,24 +407,23 @@ def _parse_float(name: str, raw: object) -> float:
 def _has_real_placeholder(command: str, ph: str) -> bool:
     """命令里是否存在会被实际兑现的占位符 ``ph``（``$prompt`` / ``$prompt_file``）。
 
-    尊重 cmd 的 ``$$`` 转义：前置连续 ``$`` 为偶数（含 0）才真正开启展开，
+    尊重 cmd 的 ``$$`` 转义：前置连续 ``$`` 为偶数（含 0）才开启展开，
     即 ``$prompt_file`` / ``$$$prompt_file`` 兑现，``$$prompt_file`` /
     ``$$$$prompt_file`` 里的 ``$$`` 是 cmd 的 PID 字面量，不兑现。
     ``$prompt`` 是 ``$prompt_file`` 的前缀，属于 ``$prompt_file`` 的匹配不
     单独计入 ``$prompt``。
     """
     i = 0
-    n = len(command)
     while True:
         i = command.find(ph, i)
         if i == -1:
             return False
-        dollars = 0
-        k = i - 1
-        while k >= 0 and command[k] == "$":
-            dollars += 1
-            k -= 1
-        if dollars % 2 != 0:
+        group_len = 1
+        j = i - 1
+        while j >= 0 and command[j] == "$":
+            group_len += 1
+            j -= 1
+        if group_len % 2 == 0:
             i += 1
             continue
         if ph == "$prompt" and command.startswith("_file", i + len(ph)):
@@ -435,24 +434,22 @@ def _has_real_placeholder(command: str, ph: str) -> bool:
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     """Windows cmd 元字符校验。
-    如果工作区路径含有 cmd 元字符（& | < > ^ " `` `），且命令里使用了
+    如果工作区路径含有 cmd 元字符（& | < > ^ "），且命令里使用了
     ``$prompt_file``，则检查解析后的绝对路径是否也含有元字符——避免
     路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 空命令（如未设置 ``rounds.judge_command``）不要求占位符，直接返回。
-    2. 命令里必须包含会被实际兑现的 ``$prompt``/``$prompt_file`` 占位符
-      （尊重 ``$$`` 转义），否则抛 ValueError，提示「必须包含会被实际替换的占位符」。
-    3. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
+    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
+       提示「必须包含会被实际替换的占位符」。
+    2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
-    4. ``$prompt`` 会把多行提示词原样嵌入 cmd 命令行，Windows 下不安全，
-       直接拒绝。
-    5. ``$prompt_file`` 会把工作区路径裸插进命令：工作区字符串或
-       ``Path.resolve()`` 后的真实路径含 cmd 元字符时，抛 ValueError，
-       提示「元字符」。
+    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
+    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
+       是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
-    if not command:
-        return
+    if "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
@@ -467,11 +464,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     meta = bool(_META_RE.search(workspace))
     if not meta:
         try:
-            resolved = os.path.realpath(workspace)
-        except (OSError, RuntimeError, NotImplementedError):
+            resolved = PosixPath(workspace).resolve()
+        except (OSError, RuntimeError, NotImplementedError, AttributeError):
             resolved = None
         if resolved is not None:
-            meta = bool(_META_RE.search(resolved))
+            meta = bool(_META_RE.search(str(resolved)))
 
     if real_prompt_file and meta:
         raise ValueError(f"{field}: 元字符")
