@@ -14313,3 +14313,5 @@
 {"event": "candidate", "id": "20261220-101929-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-20 10:19:29"}
 {"event": "verdict", "id": "20261220-101929-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-20 10:19:29"}
 {"event": "restored", "round": 1, "why": "候选待评分", "best": "20261220-070110-r1", "changed": ["idea", "artifact"], "ts": "2026-12-20 10:19:29"}
+{"event": "candidate", "id": "20261220-103447-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-20 10:34:47"}
+{"event": "verdict", "id": "20261220-103447-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-20 10:35:00"}
