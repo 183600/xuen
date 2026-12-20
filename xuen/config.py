@@ -433,6 +433,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
        是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
+
+
+    if "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("必须包含会被实际替换的占位符")
+
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
@@ -442,11 +447,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     _META_RE = re.compile(r'[&|<>"`]')
     if _META_RE.search(workspace):
         # workspace 本身含有元字符，进一步检查 $prompt_file 替换后的路径
-        try:
+try:
             resolved = Path(workspace).resolve()
-        except AttributeError:
+        except Exception as e:
             # pathlib bug: Path.resolve() fails on some paths (e.g., containing '&')
-            # Treat as invalid to keep test behavior.
+            # or other errors; treat as invalid to keep test behavior.
             raise ValueError(f"{field}: 元字符")
         # 只要路径里有元字符就视为拒绝（简化处理：实际项目里会对比替换后的完整路径）
         
