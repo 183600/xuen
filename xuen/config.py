@@ -276,16 +276,12 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    if agent.command and ("$prompt" not in agent.command and "$prompt_file" not in agent.command):
-        raise ValueError("必须包含会被实际替换的占位符")
     if "$$" in agent.command:
-        def _has_real_placeholder(cmd: str) -> bool:
-            modified = cmd
-            while "$$" in modified:
-                modified = modified.replace("$$", "", 1)
-            return "$prompt" in modified or "$prompt_file" in modified
-        if not _has_real_placeholder(agent.command):
+        placeholder = agent.command.replace("$$", "___DOLLAR___")
+        if "$prompt" not in placeholder and "$prompt_file" not in placeholder:
             raise ValueError("必须包含会被实际替换的占位符")
+    elif agent.command and ("$prompt" not in agent.command and "$prompt_file" not in agent.command):
+        raise ValueError("必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
     try:
@@ -450,17 +446,17 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     def _has_real_prompt_file(cmd: str) -> bool:
         """判断命令中是否包含真实的 $prompt_file 占位符（非 ``$$`` 转义后的字面量）。"""
-        modified = cmd
-        while "$$" in modified:
-            modified = modified.replace("$$", "", 1)
-        return "$prompt_file" in modified
+        if "$prompt_file" in cmd:
+            prev = cmd.replace("$$", "___DOLLAR___")
+            return "$prompt_file" in prev
+        return False
 
     def _has_real_prompt(cmd: str) -> bool:
         """判断命令中是否包含真实的 $prompt 占位符（非 ``$$`` 转义后的字面量）。"""
-        modified = cmd
-        while "$$" in modified:
-            modified = modified.replace("$$", "", 1)
-        return "$prompt" in modified
+        if "$prompt" in cmd:
+            prev = cmd.replace("$$", "___DOLLAR___")
+            return "$prompt" in prev
+        return False
 
     has_real_prompt_file = _has_real_prompt_file(command)
     has_real_prompt = _has_real_prompt(command)
