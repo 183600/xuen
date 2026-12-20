@@ -1,73 +1,95 @@
 <!-- ARTIFACT:START -->
-## A.2.2 Uni-Space-HSA 统一动作空间谐波安全对齐算法设计
+## SIM-INTERACT 仿真锚定交互式语言指令对齐算法设计
 
-> 灵感循环 · 第 1 轮（灵感词：动作空间 / VLA / UniBot）。在 C15 CAAG 防火墙之上，扩展「动作合法性」评估维度：语言指令一致性、物理可达性、能力匹配。
+> 灵感循环 · 第 1 轮（灵感词：语言指令 / 仿真训练 / 交互设计）。在 A.2.2 Uni-Space-HSA 三重约束场与 C15 CAAG 防火墙之上，追加仿真滚动锚定与交互澄清闭环。
 
-### A.2.2.1 符号定义
+### 符号定义
 
-新增符号（继承 A.2.1 及 C15 现有符号）：
-- $z_{lang} = \text{LLM}_{task}(task\_desc) \in \mathbb{R}^{d_l}$：语言任务嵌入
-- $z_{action,j} = \text{MLP}_{\phi}(a_j) \in \mathbb{R}^{d_a}$：候选动作嵌入
-- $c_{LA,j} = \mathbb{1}\{\cos(z_{lang}, z_{action_j}) > \tau_{LA}\}$：语言-动作一致性约束
-- $x_{next,j} = \text{FK}(x_{curr}, a_j)$：下一时刻机器人状态
-- $c_{phy,j} = \text{IK\_feasible}(x_{next_j}, joint\_limits) \land \text{obstacle\_free}(x_{next_j}, sdf)$：物理可达性
-- $T_j = \Delta t_{ctrl} \cdot \sum_{t,d} r_d \cdot (\Delta a_{j,[t,d]})^2$：动作能耗代理
-- $T_{max} = f(\text{battery}, \text{thermal})$：机器人当前能力上限
-- $c_{cap,j} = \mathbb{1}\{T_j < T_{max}\}$：能力匹配约束
+（继承 A.2.2 及 C15 现有符号；新增）：
+- $z_{lang} = \text{LLM}_{task}(task\_desc) \in \mathbb{R}^{d_l}$：语言任务嵌入（继承）
+- $z_{action,j} = \text{MLP}_{\phi}(a_j) \in \mathbb{R}^{d_a}$：候选动作嵌入（继承）
+- $c_{LA,j} = \mathbb{1}\{\cos(z_{lang}, z_{action,j}) > \tau_{LA}\}$：语言-动作一致性（继承）
+- $\pi_\theta(a | x, z_{lang})$：仿真训练的语言条件动作策略，输出候选动作分布
+- $\text{SimRollout}(x_{curr}, a_j, h) \to \{\hat x_{j,t}\}_{t=1}^h$：基于学习前向动力学的短时滚动，horizon $h$
+- $\hat R_{sim,j} = \text{Critic}_\psi(\{\hat x_{j,t}\}, z_{lang}) \in [0,1]$：仿真 critic 对动作与指令对齐的打分
+- $c_{sim,j} = \mathbb{1}\{\hat R_{sim,j} > \tau_{sim}\}$：仿真锚定对齐约束（新增）
+- $\gamma_{int} = \text{Confidence}(z_{lang}, \{\hat R_{sim,j}\}) \in [0,1]$：交互置信度
+- $z_{corr} = \text{Enc}_{corr}(corr\_text)$：操作员语言修正嵌入（交互输入）
+- $z'_{lang} = (1-\alpha_{int}) z_{lang} + \alpha_{int} z_{corr}$：交互 refined 指令嵌入（$\alpha_{int}$ 由置信度调度）
+- $c_{int,j} = \mathbb{1}\{\gamma_{int} > \tau_{int} \lor \text{correction\_accepted}_j\}$：交互接受门控（新增）
 
-### A.2.2.2 算法步骤
+### 算法步骤
 
-**步骤 1 - 语言-动作语义对齐**
+**步骤 1 - 语言编码（继承 A.2.2 步骤 1）**
 ```
-z_lang = LLM_encode(task_description)   # O(|task|)
-z_action_j = MLP_action(a_j)              # O(d_act)
+z_lang = LLM_encode(task_description)            # O(|task|)
+z_action_j = MLP_action(a_j)                      # O(d_act)
 c_LA_j = cos_sim(z_lang, z_action_j) > τ_LA
 ```
 
-**步骤 2 - 物理可达性校验**
+**步骤 2 - 仿真训练策略采样与短时滚动（新增：仿真训练）**
+```
+a_j ~ π_θ(a | x_curr, z_lang), j = 1..C           # O(C·d_act)
+{x̂_j,t}_{t=1}^h = SimRollout(x_curr, a_j, h)      # O(C·h·d_state)，学习前向动力学，GPU 批量
+R̂_sim_j = Critic_ψ({x̂_j,t}, z_lang)               # O(C·h·d_critic)
+c_sim_j = R̂_sim_j > τ_sim
+```
+
+**步骤 3 - 物理可达性 + 能力匹配（继承 A.2.2 步骤 2-3）**
 ```
 x_next_j = FK(x_curr, a_j)
 c_phy_j = IK_feasible(x_next_j, joint_limits) ∧ obstacle_free(x_next_j, sdf)
+T_j = Δt_ctrl · Σ(r_d · Δa_j²);  T_max = f(Battery, Thermal);  c_cap_j = T_j < T_max
 ```
 
-**步骤 3 - 能力匹配评估**
+**步骤 4 - 交互置信度与澄清闭环（新增：交互设计）**
 ```
-T_j = Δt_ctrl · Σ(r_d · Δa_j²)
-T_max = f(Battery, Thermal)
-c_cap_j = T_j < T_max
-```
-
-**步骤 4 - 谐波选择**
-```
-w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · c_LA_j · c_cap_j
-# 后续 regret 剪枝、软 fallback、归一化、收缩 c 全部继承 A.2.1
+γ_int = Confidence(z_lang, {R̂_sim_j})
+if γ_int < τ_int:
+    z_corr = Enc_corr(request_operator_correction())   # 交互阻塞，预算 ≤ τ_int_ms
+    z'_lang = (1−α_int)·z_lang + α_int·z_corr
+    以 z'_lang 重新计算 R̂_sim_j
+c_int_j = γ_int > τ_int ∨ correction_accepted_j
 ```
 
-### A.2.2.3 复杂度分析
+**步骤 5 - 谐波选择（继承并扩展 A.2.2 步骤 4）**
+```
+w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · c_LA_j · c_sim_j · c_phy_j · c_cap_j · c_int_j
+# regret 剪枝、软 fallback、归一化、收缩 c 继承 A.2.1
+```
+
+### 复杂度分析
 
 | 环节 | 计算复杂度 | 说明 |
 |---|---|---|
-| 语言嵌入 | O(|task|) | 文本长度，GPU <1ms |
-| 动作嵌入 | O(C·d_a) | 常数 <0.5ms |
-| FK + 碰撞 | O(C·K·F_θ) | 继承 A.2.1，GPU ~4-6ms |
+| 语言编码 | O(|task|) | GPU <1ms（继承） |
+| 动作采样 + sim rollout | O(C·h·d_state) | h=3，GPU 批量，~2–3ms |
+| Critic 打分 | O(C·h·d_critic) | ~1ms |
+| FK + 碰撞 | O(C·K·F_θ) | 继承 A.2.1，~4–6ms |
 | 能耗评估 | O(C·T·D) | <0.2ms |
-| 总体 | <12ms | 包含所有新增约束 |
+| 交互澄清（慢路径） | 阻塞 | 仅 γ_int < τ_int 时触发，预算 ≤ 30ms，不计入常规帧 |
+| 总体（常规帧） | <12ms | 含 sim rollout + critic |
 
-### A.2.2.4 正确性论证
+### 正确性论证
 
-- **语义一致性**：$c_{LA}$ 的余弦门控确保动作与指令语义对齐；低于阈值时 $\omega_{LA}=0$，候选被压制。
-- **物理可达性**：$c_{phy}$ 继承 CFM 等价性与 Euler 误差界 $O(L_v/K \cdot e^{L_v})$。
-- **能力匹配**：$T_j < T_{max}$ 保证动作在当前机器人能力范围内可执行。
-- **安全性**：三重约束皆为「调制」而非「硬门控」；C15 硬防火墙仍是最终闸门。
+- **语义一致性**：保留 $c_{LA}$ 余弦门控，低于阈值时候选被压制。
+- **仿真锚定对齐**：$c_{sim}$ 要求动作在学习前向动力学下的短时滚动通过语言条件 critic 打分，消除「嵌入相似但仿真中语义错误」的假阳性（对比 A.2.2 纯静态余弦）。
+- **物理可达性**：继承 A.2.2 的 IK 可行性 + CFM 碰撞检查，CFM 等价性与 Euler 误差界 $O(L_v/K \cdot e^{L_v})$。
+- **能力匹配**：$T_j < T_{max}$ 保证动作在当前机器人能力上限内可执行。
+- **交互兜底**：置信度不足时触发操作员修正，避免在指令歧义下盲目执行；$c_{int}$ 为软门控，C15 硬防火墙仍是最终闸门。
+- **安全性**：全部约束为「调制」而非硬门控（交互阻塞除外，但其走 C15 fallback）；C15 保底不变。
 
-### A.2.2.5 已知风险
+### 已知风险
 
 | 风险 | 概率 | 缓解 |
 |---|---|---|
-| 语言-动作语义漂移 | 中 | 周期性重新标定，回退 A.2.1 |
-| IK 求解失败 | 低 | 热身初始化，随机扰动 |
-| 能耗模型不匹配 | 中 | 保守 $T_{max}$，紧急豁免 |
-| 语义约束过严降低通过率 | 低 | 可调 $\tau_{LA}$，回退选项 |
+| Sim-to-real gap：critic 与真机动力学偏差 | 中 | critic 在多域随机化 sim 中训练；保守 $\tau_{sim}$；C15 硬防火墙兜底 |
+| 交互阻塞延迟 | 低 | 仅低置信度触发，预算 30ms，超时则 $c_{int}=0$ 走 C15 fallback |
+| 指令修正歧义 | 中 | 修正文本再经 LLM 二次确认；多次修正失败回退 A.2.2 |
+| 前向动力学误差随 h 累积 | 低 | 限制 h=3，短时滚动；不用长时规划 |
+| 多重门控叠加降低通过率 | 中 | $\tau_{sim}, \tau_{int}$ 可调；软 fallback 继承 A.2.1 |
+
+**本轮最大风险**：仿真 critic 与真机动力学的领域偏差可能导致 $c_{sim}$ 误压制合法动作或误放行不可执行动作，且缺乏真机 closed-loop 验证。
 <!-- ARTIFACT:END -->
 
 ## A.1 3D感知增强的末端执行器碰撞避免（3D-EE-CCA）算法设计
@@ -315,88 +337,15 @@ obs ──> [C15 CAAG preflight/端口隔离/动作校验] ──> [C15 3D-EE-CC
 **最大风险：C17 的跨机任务分配与换电重分派依赖尚未官方确认的 N、端口绑定顺序与换电后 token/重连语义；若假设不符会产生误分派与 stranded episode，故首版仅以 M0 调度+端口隔离+SLO 监控上线，动作契约由 C15 兜底，跨机负载均衡在 A17 确认与 PV-A' 多机 chaos 通过前不开放。**
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 1 轮（灵感词：动作空间 / VLA / UniBot）
+# 灵感循环 · 第 1 轮（灵感词：语言指令 / 仿真训练 / 交互设计）
 
-**核心想法：Uni-Space-HSA —— 统一动作空间谐波安全对齐**
+**核心想法：SIM-INTERACT —— 仿真锚定交互式语言指令对齐动作空间**
 
-1. **动作空间 → 语义-物理-能力三维谐波**：把「合法动作空间」从几何碰撞检查升级为「语言指令一致性 + 物理可达性 + 能力匹配」的三重约束场。
-   - 语言指令一致性 $c_{LA}$：用 LLM 编码任务描述，用 MLP 编码动作，余弦相似度门控；
-   - 物理可达性 $c_{phy}$：IK 可行性 + CFM 碰撞检查；
-   - 能力匹配 $c_{cap}$：动作能耗 $T_j$ 与机器人剩余能力 $T_{max}$ 比较。
+继承 A.2.2 Uni-Space-HSA 的三重约束场（语言一致性 + 物理可达性 + 能力匹配）与 C15 CAAG 防火墙，不推倒重来，在两个维度上迭代：
 
-2. **继承 A.2.2 PC-HSA**：C15 CAAG 防火墙、竞争-对抗谐波、IMU 通道、HAL 架构全部保留；新增「语言-动作语义通道」$z_{lang}$ 与「能力通道」$T_{max}$。
+1. **仿真训练 → 语言-动作对齐从「静态余弦门控」升级为「仿真 rollout + sim 训练 critic 打分」**：动作不再只看与指令的嵌入相似度，而在基于学习前向动力学的短时滚动中展开，由在仿真中语言条件训练的 critic 打分，得到仿真锚定的对齐分 $\hat R_{sim}$，作为第四约束 $c_{sim}$。消除「嵌入相似但仿真中语义错误」的假阳性。
 
-3. **下轮遗留**：VLM 动态指令修改、跨机协同动作空间、实时能力预测模型。
+2. **交互设计 → 引入「置信度触发的交互澄清/修正」**：当对齐置信度 $\gamma_{int}$ 低于阈值时，向操作员请求语言修正 $z_{corr}$，在线更新指令嵌入为 $z'_{lang}$，并用交互接受门控 $c_{int}$ 决定是否执行。闭环处理指令歧义与语义漂移，而不是一次性下注静态余弦。
 
---- 产物区 ---
-
-## A.2.2 Uni-Space-HSA 统一动作空间谐波安全对齐算法设计
-
-> 灵感循环 · 第 1 轮（灵感词：动作空间 / VLA / UniBot）。在 C15 CAAG 防火墙之上，扩展「动作合法性」评估维度：语言指令一致性、物理可达性、能力匹配。
-
-### A.2.2.1 符号定义
-
-新增符号（继承 A.2.1 及 C15 现有符号）：
-- $z_{lang} = \text{LLM}_{task}(task\_desc) \in \mathbb{R}^{d_l}$：语言任务嵌入
-- $z_{action,j} = \text{MLP}_{\phi}(a_j) \in \mathbb{R}^{d_a}$：候选动作嵌入
-- $c_{LA,j} = \mathbb{1}\{\cos(z_{lang}, z_{action,j}) > \tau_{LA}\}$：语言-动作一致性约束
-- $x_{next,j} = \text{FK}(x_{curr}, a_j)$：下一时刻机器人状态
-- $c_{phy,j} = \text{IK\_feasible}(x_{next,j}, \text{joint\_limits}) \land \text{obstacle\_free}(x_{next,j}, \text{sdf})$：物理可达性
-- $T_j = \Delta t_{ctrl} \cdot \sum_{t,d} r_d \cdot (\Delta a_{j,[t,d]})^2$：动作能耗代理
-- $T_{max} = f(\text{battery}, \text{thermal})$：机器人当前能力上限
-- $c_{cap,j} = \mathbb{1}\{T_j < T_{max}\}$：能力匹配约束
-
-### A.2.2.2 算法步骤
-
-**步骤 1 - 语言-动作语义对齐**
-```
-z_lang = LLM_encode(task_description)   # O(|task|)
-z_action_j = MLP_action(a_j)          # O(d_act)
-c_LA_j = cos_sim(z_lang, z_action_j) > τ_LA
-```
-
-**步骤 2 - 物理可达性校验**
-```
-x_next_j = FK(x_curr, a_j)            # O(d_kinematic)
-c_phy_j = IK_feasible(x_next_j, joint_limits) ∧ obstacle_free(x_next_j, sdf)
-```
-
-**步骤 3 - 能力匹配评估**
-```
-T_j = Δt_ctrl · Σ(r_d · Δa_j²)        # O(C·T·D)
-T_max = f(Battery, Thermal)          # O(1)
-c_cap_j = T_j < T_max
-```
-
-**步骤 4 - 谐波选择**
-```
-w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · c_LA_j · c_cap_j
-# 后续 regret 剪枝、软 fallback、归一化、收缩 c 全部继承 A.2.1
-```
-
-### A.2.2.3 复杂度分析
-
-| 环节 | 计算复杂度 | 说明 |
-|---|---|---|
-| 语言嵌入 | O(|task|) | 文本长度，GPU <1ms |
-| 动作嵌入 | O(C·d_a) | 常数 <0.5ms |
-| FK + 碰撞 | O(C·K·F_θ) | 继承 A.2.1，GPU ~4-6ms |
-| 能耗评估 | O(C·T·D) | <0.2ms |
-| 总体 | <12ms | 包含所有新增约束 |
-
-### A.2.2.4 正确性论证
-
-- **语义一致性**：$c_{LA}$ 的余弦门控确保动作与指令语义对齐；低于阈值时 $\omega_{LA}=0$，候选被压制。
-- **物理可达性**：$c_{phy}$ 继承 CFM 等价性与 Euler 误差界 $O(L_v/K \cdot e^{L_v})$。
-- **能力匹配**：$T_j < T_{max}$ 保证动作在当前机器人能力范围内可执行。
-- **安全性**：三重约束皆为「调制」而非「硬门控」；C15 硬防火墙仍是最终闸门。
-
-### A.2.2.5 已知风险
-
-| 风险 | 概率 | 缓解 |
-|---|---|---|
-| 语言-动作语义漂移 | 中 | 周期性重新标定，回退 A.2.1 |
-| IK 求解失败 | 低 | 热身初始化，随机扰动 |
-| 能耗模型不匹配 | 中 | 保守 $T_{max}$，紧急豁免 |
-| 语义约束过严降低通过率 | 低 | 可调 $\tau_{LA}$，回退选项 |
+**下轮遗留**：跨任务 sim critic 迁移、多轮对话状态机、真机交互延迟预算、sim-to-real domain randomization 标定。
 <!-- IDEA:END -->
