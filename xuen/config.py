@@ -242,9 +242,9 @@ def _validate(cfg: Config) -> None:
         # --- loop ---
     _validate_int_field("loop.iterations", cfg.loop.iterations)
         # runner 以 range(1, iterations + 1) 生成轮次序列：超出平台 range
-        # 上限（C ssize_t）的巨大正整数语义上合法，但 range/len 无法表示，
+        # 上限(C ssize_t)的巨大正整数语义上合法,但 range/len 无法表示,
         # 会让 runner 抛 OverflowError——必须在配置阶段按带字段名的
-        # ValueError 拒绝，不能拖到运行期才失败
+        # ValueError 拒绝,不能拖到运行期才失败
     if cfg.loop.iterations > sys.maxsize:
         raise ValueError("loop.iterations")
         # --- tui, color, workspace, extra_notes, prompt ---
@@ -265,8 +265,8 @@ def load_config(path: str) -> Config:
          ``Config`` 实例.
 
     异常:
-        ``FileNotFoundError``: 文件不存在或为空。
-        ``ValueError``: YAML 解析失败或校验未通过。
+        ``FileNotFoundError``: 文件不存在或为空.
+        ``ValueError``: YAML 解析失败或校验未通过.
     """
     if not path.strip():
         raise FileNotFoundError(f"配置文件路径为空: {path!r}")
@@ -282,8 +282,8 @@ def load_config(path: str) -> Config:
         data = {}
     cfg = _load_config_from_dict(data)
     _validate(cfg)
-        # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
-        # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
+        # 若在 Windows 环境下,对 agent.command 与 rounds.judge_command 进行
+        # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错.
     if os.name == "nt":
         from .config import _validate_windows_command
         if cfg.agent.command:
@@ -297,11 +297,11 @@ def load_config(path: str) -> Config:
 
 
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
-    """从字典填充 Config dataclass（会做 YAML 类型归一化）。
+    """从字典填充 Config dataclass(会做 YAML 类型归一化).
 
-    此函数会还原 YAML 类型（如把 ``true``/``false`` 还原为 Python bool，
-    将数字字符串还原为 int/float 等），确保填入 dataclass 后的字段类型
-    与预期一致。
+    此函数会还原 YAML 类型(如把 ``true``/``false`` 还原为 Python bool,
+    将数字字符串还原为 int/float 等),确保填入 dataclass 后的字段类型
+    与预期一致.
     """
         # --- agent ---
     agent_data = data.get("agent", {}) or {}
@@ -317,9 +317,9 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
             command = str(command_raw)
         except Exception:
             raise ValueError("agent.command")
-        # float 字段：超出 float 范围的巨大整数（YAML 可解析成巨大 int）会让
-        # float() 抛 OverflowError，统一转成带字段名的 ValueError（与下面
-        # int 字段的解析口径一致），否则多字段配置无法定位出错字段
+        # float 字段：超出 float 范围的巨大整数(YAML 可解析成巨大 int)会让
+        # float() 抛 OverflowError,统一转成带字段名的 ValueError(与下面
+        # int 字段的解析口径一致),否则多字段配置无法定位出错字段
     try:
         timeout = float(agent_data.get("timeout", 1800.0))
     except (ValueError, TypeError, OverflowError):
@@ -339,11 +339,11 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     if verify is None:
         verify = "auto"
         # YAML 1.1 可能把未引用的 off/yes/on 解析为 bool
-        # 将 False 解释为 "off" 语义，True 会被 _validate 里的 _validate_str_field 拒绝
+        # 将 False 解释为 "off" 语义,True 会被 _validate 里的 _validate_str_field 拒绝
     if isinstance(verify, bool):
         if not verify:
             verify = "off"
-        # enabled 字段：有效值转 Python bool，无效值透传给 _validate_bool_field
+        # enabled 字段：有效值转 Python bool,无效值透传给 _validate_bool_field
     enabled_raw = rounds_data.get("enabled")
     if enabled_raw is None:
         enabled = True
@@ -448,7 +448,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         """Normalize a boolean-like value from YAML.
 
         YAML may parse unquoted ``off``/``yes``/``on`` as booleans.
-        This function maps ``False`` / ``0`` → ``False``, and any other
+        This function maps ``False`` / ``0`` -> ``False``, and any other
         truthy value (including ``True``) stays as-is; the caller's
         ``_validate_bool_field`` will then reject non‑boolean/non-0/1 ints.
         ``None`` defaults to ``True``.
@@ -540,7 +540,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if prompt_starts:
         raise ValueError(
             f"{field}: Windows cmd.exe 无法安全接收内嵌 $prompt"
-            f"（提示词可能含换行、& 等字符），请改用 $prompt_file")
+            f"(提示词可能含换行、& 等字符),请改用 $prompt_file")
     if not pfile_starts:
         return
 
