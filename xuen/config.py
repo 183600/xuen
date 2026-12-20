@@ -275,6 +275,16 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
+    if "$prompt" not in agent.command and "$prompt_file" not in agent.command:
+        raise ValueError("agent.command")
+    if "$$" in agent.command:
+        def _has_real_placeholder(cmd: str) -> bool:
+            modified = cmd
+            while "$$" in modified:
+                modified = modified.replace("$$", "", 1)
+            return "$prompt" in modified or "$prompt_file" in modified
+        if not _has_real_placeholder(agent.command):
+            raise ValueError("agent.command")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
     try:
@@ -424,13 +434,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
-       提示「必须包含会被实际替换的占位符」。
-    2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
+    1. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
-    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+    2. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
-    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
+    3. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
        是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
 
@@ -451,17 +459,12 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         modified = cmd
         while "$$" in modified:
             modified = modified.replace("$$", "", 1)
-        return "$prompt" in modified and "$prompt_file" not in modified
+        return "$prompt" in modified
 
     has_real_prompt_file = _has_real_prompt_file(command)
     has_real_prompt = _has_real_prompt(command)
 
-    if not has_real_prompt and not has_real_prompt_file:
-        if _META_RE.search(workspace):
-            return
-        raise ValueError("必须包含会被实际替换的占位符")
-
-    if has_real_prompt:
+    if has_real_prompt and not has_real_prompt_file:
         raise ValueError(f"{field}: 元字符")
 
     if has_real_prompt_file:
