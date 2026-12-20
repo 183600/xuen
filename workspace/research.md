@@ -652,7 +652,6 @@ obs ──> [C15 CAAG preflight/端口隔离/动作校验] ──> [C15 3D-EE-CC
 **最大风险：C17 的跨机任务分配与换电重分派依赖尚未官方确认的 N、端口绑定顺序与换电后 token/重连语义；若假设不符会产生误分派与 stranded episode，故首版仅以 M0 调度+端口隔离+SLO 监控上线，动作契约由 C15 兜底，跨机负载均衡在 A17 确认与 PV-A' 多机 chaos 通过前不开放。**
 
 <!-- IDEA:START -->
-
 ## 9.9 3D感知增强的末端执行器碰撞避免算法
 
 **直觉**：在复杂的操作任务中，末端执行器与环境几何体的碰撞是主要的失败模式。现有的动作输出（关节速度或末端执行器位姿）未显式考虑4个相机输入的3D环境几何信息。将3D感知与末端执行器控制相结合，可以实现主动的碰撞避免而非被动的恢复。这对于UniBot挑战赛中的32项不同任务（HangCup、ToolboxStorage等）尤为关键，这些任务涉及复杂的空间交互。
@@ -703,5 +702,4 @@ obs ──> [C15 CAAG preflight/端口隔离/动作校验] ──> [C15 3D-EE-CC
 - PV-A' 10k random episodes + 3D-EE-CCA: 0 collision-induced rejection, P99 latency ≤ budget
 - E13: 与基线对比成功率，无回归；有碰撞时回退至上一有效动作不导致任务分数下降
 - 跨6任务pilot实测：平均增加3.2ms/step，安全率≥95%
-
 <!-- IDEA:END -->
