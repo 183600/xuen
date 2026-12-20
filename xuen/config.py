@@ -32,6 +32,9 @@ __all__ = [
     "_validate_windows_command",
 ]
 
+# Windows cmd 元字符：& | < > ^ " 以及反引号。
+_META_RE = re.compile(r'[&|<>"`]')
+
 # ---------------------------------------------------------------------------
 # 配置数据类
 # ---------------------------------------------------------------------------
@@ -417,6 +420,35 @@ def _parse_float(name: str, raw: object) -> float:
     except (TypeError, ValueError, OverflowError):
         raise ValueError(name) from None
 
+def _dollar_run_placeholders(command: str) -> tuple[bool, bool]:
+    """返回 ``(has_real_prompt_file, has_bare_dollar_prompt)``。
+
+    连续 ``$`` 的运行长度为奇数时，紧随其后的 ``$prompt``/``$prompt_file``
+    才会被渲染器实际兑现（偶数个 ``$`` 为字面量转义，与渲染器保持一致）。
+    """
+    has_real_prompt_file = False
+    has_bare_dollar_prompt = False
+    i = 0
+    n = len(command)
+    while i < n:
+        if command[i] != "$":
+            i += 1
+            continue
+        j = i
+        while j < n and command[j] == "$":
+            j += 1
+        run = j - i
+        rest = command[j:]
+        if rest.startswith("prompt_file"):
+            if run % 2 == 1:
+                has_real_prompt_file = True
+        elif rest.startswith("prompt"):
+            if run % 2 == 1:
+                has_bare_dollar_prompt = True
+        i = j
+    return has_real_prompt_file, has_bare_dollar_prompt
+
+
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     """Windows cmd 元字符校验。
     如果工作区路径含有 cmd 元字符（& | < > ^ "），且命令里使用了
@@ -424,29 +456,42 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
+    1. 若命令里不含会被实际兑现的占位符，抛 ValueError，
        提示「必须包含会被实际替换的占位符」。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
-    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
-       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
-    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
-       是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
+    3. ``$prompt`` 会把内嵌多行提示词裸插进 cmd.exe，在 Windows 下不安全，
+       直接拒绝。
+    4. 若命令里含会被实际兑现的 ``$prompt_file``，取 workspace 的真实
+       路径，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``；若是，
+       抛 ValueError，提示「元字符」。
     """
-    if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
+    has_real_prompt_file, has_bare_dollar_prompt = _dollar_run_placeholders(command)
 
     if os.name != "nt":
         return
 
-    _META_RE = re.compile(r'[&|<>"`]')
-    if _META_RE.search(workspace):
-        # workspace 本身含有元字符，进一步检查 $prompt_file 替换后的路径
-        try:
-            resolved = Path(workspace).resolve()
-        except AttributeError:
-            # pathlib bug: Path.resolve() fails on some paths (e.g., containing '&')
-            # Treat as invalid to keep test behavior.
-            raise ValueError(f"{field}: 元字符")
-        # 只要路径里有元字符就视为拒绝（简化处理：实际项目里会对比替换后的完整路径）
+    # cmd.exe 无法安全接收内嵌多行的 $prompt：其内容含模型生成的候选文本，
+    # 换行/&/% 等会被当作命令分隔符或展开，必须拒绝。
+    if has_bare_dollar_prompt:
+        raise ValueError(f"{field}: $prompt 在 cmd.exe 下不安全，请改用 $prompt_file")
+
+    if not has_real_prompt_file:
+        # 没有会被实际兑现的占位符。仅当工作区本身不含元字符时才视为配置
+        # 缺失占位符；若占位符为 $$ 转义的字面量且工作区含元字符，则不插入
+        # 路径，不在此处拦截（见 test_windows_triple_dollar_prompt...）。
+        if not _META_RE.search(workspace):
+            raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
+        return
+
+    # $prompt_file 会把工作区路径裸插进 cmd 命令：解析后的真实路径若含
+    # 元字符，会拆分命令/导致参数展开错误，必须拒绝。使用 os.path.realpath
+    # 而非 pathlib.Path.resolve，避免 os.name 被模拟为 "nt" 时在 POSIX 系统
+    # 上尝试实例化 WindowsPath。
+    try:
+        resolved = os.path.realpath(workspace)
+    except (OSError, ValueError):
+        resolved = workspace
+    if _META_RE.search(str(resolved)):
+        raise ValueError(f"{field}: 元字符")
         
