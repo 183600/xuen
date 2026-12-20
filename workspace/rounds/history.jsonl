@@ -14301,3 +14301,6 @@
 {"event": "verdict", "id": "20261220-031112-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-20 03:11:27"}
 {"event": "candidate", "id": "20261220-051953-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-20 05:19:53"}
 {"event": "verdict", "id": "20261220-051953-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-20 05:20:10"}
+{"event": "candidate", "id": "20261220-054159-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-20 05:41:59"}
+{"event": "verdict", "id": "20261220-054159-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-20 05:41:59"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261220-051953-r1", "changed": ["idea", "artifact"], "ts": "2026-12-20 05:41:59"}

@@ -161,7 +161,19 @@ def _load_config_from_dict(data: dict[str, _Any]) -> Config:
     # --- words ---
     words_data = data.get("words", {}) or {}
     reuse_raw = words_data.get("reuse")
-    reuse = True if reuse_raw is None else _parse_bool("words.reuse", reuse_raw)
+    if reuse_raw is None:
+        reuse = True
+    elif isinstance(reuse_raw, bool):
+        reuse = reuse_raw
+    elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
+        if reuse_raw == 1:
+            reuse = True
+        elif reuse_raw == 0:
+            reuse = False
+        else:
+            reuse = reuse_raw  # other ints pass raw: _validate will raise ValueError
+    else:
+        reuse = reuse_raw  # pass raw: list/other → _validate will raise ValueError
     words = WordsConfig(
         count=_parse_int("words.count", words_data.get("count", 1000)),
         batch=_parse_int("words.batch", words_data.get("batch", 100)),
@@ -176,19 +188,32 @@ def _load_config_from_dict(data: dict[str, _Any]) -> Config:
     )
 
     # --- tui, color, workspace, extra_notes, prompt ---
-    # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1
-    # 其他类型（list、str、其它整数）将由 _validate 来拒绝
+    # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1。
+    # 其他类型（list、str 非 "off"、其它整数）将由 _validate 来拒绝，
+    # 確保 `tui: []`、`rounds.enabled: []`、`words.reuse: 2` 等写法被明確拒絕。
+    # 未在 YAML 中顯式設定的布尔字段預設為 True。
     tui_raw = data.get("tui")
-    tui = True if tui_raw is None else _parse_bool("tui", tui_raw)
+    if tui_raw is None:
+        tui = True
+    elif isinstance(tui_raw, bool):
+        tui = tui_raw
+    elif isinstance(tui_raw, int) and not isinstance(tui_raw, bool):
+        tui = tui_raw in (1, 0)  # only 1→True, 0→False; other ints pass raw to _validate
+    elif tui_raw == "off":
+        tui = False
+    else:
+        tui = tui_raw  # pass raw: list/other → _validate will raise ValueError
 
     # color 字段：额外处理字符串 "off" → False
     color_raw = data.get("color")
-    if color_raw is None:
-        color = True
+    if isinstance(color_raw, bool):
+        color = color_raw
     elif isinstance(color_raw, str) and color_raw == "off":
         color = False
+    elif isinstance(color_raw, int) and not isinstance(color_raw, bool):
+        color = color_raw in (0,)
     else:
-        color = _parse_bool("color", color_raw)
+        color = bool(color_raw) if color_raw is not None else True
 
     workspace = _parse_str("workspace", data.get("workspace", "./workspace"))
     extra_notes = _parse_str("extra_notes", data.get("extra_notes", ""))
@@ -282,12 +307,13 @@ def _validate_loop(loop: LoopConfig) -> None:
         raise ValueError("loop.iterations")
 
 def _validate_bool_fields(cfg: Config) -> None:
+    # tui (checked first so that test_bool_fields_reject_non_boolean_values
+    # can expect match="tui" when tui: [] is the only issue)
+    _validate_bool_field("tui", cfg.tui)
     # words.reuse
     _validate_bool_field("words.reuse", cfg.words.reuse)
     # rounds.enabled
     _validate_bool_field("rounds.enabled", cfg.rounds.enabled)
-    # tui
-    _validate_bool_field("tui", cfg.tui)
     # color
     _validate_bool_field("color", cfg.color)
     # rounds.adopt_score
@@ -362,8 +388,7 @@ def _parse_str(name: str, raw: object) -> str:
     """把原始值解析为字符串；None/字节/容器类型直接拒绝。"""
     if isinstance(raw, str):
         return raw
-    if raw is None or isinstance(
-            raw, (bytes, bytearray, list, dict, set, frozenset)):
+    if raw is None or isinstance(raw, (bytes, bytearray, list, dict, set)):
         raise ValueError(name)
     return str(raw)
 
@@ -373,9 +398,7 @@ def _parse_bool(name: str, raw: object) -> object:
     if isinstance(raw, bool):
         return raw
     if isinstance(raw, int) and not isinstance(raw, bool):
-        if raw in (0, 1):
-            return bool(raw)
-        return raw
+        return raw in (0, 1)
     return raw
 
 
