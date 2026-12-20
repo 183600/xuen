@@ -275,10 +275,6 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    if agent.command.strip():
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(agent.command):
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
     try:
@@ -287,6 +283,10 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.timeout")
     if not math.isfinite(value):
         raise ValueError("agent.timeout")
+    if agent.command:
+        from .agents import command_receives_prompt
+        if not command_receives_prompt(agent.command):
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
 
 def _validate_rounds(rounds: RoundConfig) -> None:
     _validate_str_field("rounds.dir", rounds.dir)
@@ -375,10 +375,8 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
-    if command:
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(command):
-            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 def _validate_str_field(name: str, value: object) -> None:
     """校验字符串字段：必须是 str 类型。"""
@@ -447,19 +445,27 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    from .agents import _windows_placeholder_starts
 
-    has_real_prompt = any(_windows_placeholder_starts(command, "$prompt"))
-    has_real_prompt_file = any(
-        _windows_placeholder_starts(command, "$prompt_file"))
+    def _has_real_prompt_file(cmd: str) -> bool:
+        """判断命令中是否包含真实的 $prompt_file 占位符（非 ``$$`` 转义后的字面量）。"""
+        modified = cmd
+        while "$$" in modified:
+            modified = modified.replace("$$", "", 1)
+        return "$prompt_file" in modified
 
-    if has_real_prompt:
+    has_real_prompt_file = _has_real_prompt_file(command)
+
+    # Rule: on Windows, "$prompt" without any "$prompt_file" substring
+    # is not safely supported by cmd.exe
+    if "$prompt" in command and "$prompt_file" not in command:
         raise ValueError(f"{field}: 元字符")
 
     if has_real_prompt_file:
+        # 命令包含真实的 $prompt_file，检查 workspace 解析后路径是否含有 cmd 元字符
         try:
             resolved = Path(workspace).resolve()
         except Exception:
             resolved = os.path.realpath(workspace)
         if _META_RE.search(str(resolved)):
             raise ValueError(f"{field}: 元字符")
+        
