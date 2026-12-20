@@ -284,7 +284,7 @@ def _validate_agent(agent: AgentConfig) -> None:
                 modified = modified.replace("$$", "", 1)
             return "$prompt" in modified or "$prompt_file" in modified
         if not _has_real_placeholder(agent.command):
-            raise ValueError("必须包含会被实际替换的占位符")
+287:            raise ValueError("必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
     try:
