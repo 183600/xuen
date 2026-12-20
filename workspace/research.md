@@ -1,509 +1,456 @@
 <!-- ARTIFACT:START -->
-# 产物区 · R4 UniBot-V1 方案 v4 · 新循环第 1 轮（2026-12-20）· 灵感词：**具身智能 / 用户体验 / 续航能力**
+# 产物区 · UniBot-V1 方案 v5 · 新循环第 1 轮（2026-12-20）｜灵感词：用户画像 / 低成本方案 / 人机协作
 
-> 继承声明：按用户本轮口径记为「新循环 · 第 1 轮」；继承上一循环 R3（第 2 轮，原型验证/数据配比/竞品分析）的 C0–C13、MiX-32、PV 三层原型栈与全部剪除纪律，不推倒重来。本轮整体改写为：**撤回占位榜推论 → C13 v2 重标 → 新增 C14/C15/C16 → PV-C' 改为 debug-first**。检索日期：2026-12-20（官网/页面/API 用 webfetch；HF 用公开 API；HangCup parquet 本地核对）。
+> 继承声明：继承上轮 v4 的 C0–C16、MiX-32、PV 三层原型栈与全部剪除纪律；本轮不推倒重来，只做三件事：①以「三类用户画像」重排资源与验收；②把 C14 深化为双向阶段信念并新增 C17 HRI-R（边界级外源变化恢复）作为主押注；③新增 C18 低成本 24GB 基线栈与 C19 人审分诊，同时修剪 C5/C6/C8/C9/C10/C12 等低证据项。所有外部事实检索日期 **2026-12-20**，来源见 §11。
 
 ## 0. 结论先行
 
-1. **「榜首成功率不到 30%」是占位随机表，不是真实成绩。** 实查 `leaderboard.html` 仍在「排行榜即将公开」遮罩，页面源码明确说它是随机生成的占位展示；`leaderboard_data.json` 返回 `generated_from: gen_leaderboard.py`。R3 基于预览榜的「oracle 33.96%」「共享缺口」「难度排序」「没人强」全部撤回；8 个模型名只保留为开源系统检索线索。
-2. **当前最值得押注的新机制是 C14 具身阶段-接触-进展头（EPCH）**：把评分步结构、夹爪/末端/腕部接触和未来阶段推进变成轻量、校准过的在线信念，用于门控 verifier/恢复/末段稳定收尾，把「分步评分 + 真机闭环 + 3.5h 预算」统一起来。
-3. **C15 可信动作治理层（CAAG）是提交底线**：preflight + 动作防火墙 + 精确 N 端口隔离 + 可观测日志，目标零 ACTION REJECTED、零 NaN/Inf、无串扰。它不依赖训练，必须先于任何 scored 提交完成。
-4. **C16 时段-能量预算器（SBEI）处理 3.5h/2h 的真实矛盾**：G1 官方续航约 2h，scored 时段 210min；若同机连续运行，至少一次换电/轮转，重连与 per-port reset 必须当正常事件。算法上只在压力下触发 lean/survival 模式，不先验牺牲分数。
-5. **数据事实重标**：32 套官方数据集实际 **33,276 episodes / 18,282,246 frames / 169.28h @30fps / 549.4 frames/ep**；每任务 969–1,533 episodes，平均时长差约 6×（HangCup 6.2s vs ToolboxStorage 37.6s）。R3 的 55h 外推是错误，A13 已解决。
-6. **两个高风险语义点**：HangCup 示例 episode 0052/0057/0073/0125/0173 都在训练集内，holdout 必须排除；`action.pivot` 是 7D 且非零（HangCup 样本高度约 0.654–0.74、部分角度可达 0.8），stub 全零属分布外，禁止作为默认。
-7. **N 由赛事方另行公告**，必须运行时配置恰好 N 个端口（示例 N=3 用 8765–8767）；旧「固定 N=4 假设」撤回。
-8. 优先级：P0 = C0/C1/C2/C3/C14（主押注 pilot 门）/C15/C13 v2/PV 栈；P1 = C4–C8/C16；P2 = C9/C10/C12；剪除/撤回项见 §9。
+1. **排行榜仍不可用，竞品结论继续撤回。** `leaderboard.html` 源码注释明确说榜是随机生成的占位内容并置于「排行榜即将公开」遮罩后；`runs.html` 也显示「即将发布」。本轮不引用任何「榜首 29.7%」类数字；`runs.html` 预告的完整评测视频是将来的人审入口。
+2. **主押注改为 EPCH-HRI 包：C14 v2 双向阶段信念 + C17 HRI-R 边界级外源变化恢复。** 任务卡证实「人为干扰」会移动目标，甚至拿掉已叠好的碗/已盖好的壳（进度可回退）；而这种恢复只能在 `get_action` 的 chunk 边界发生，因为 API 没有中途打断接口。
+3. **用户画像决定资源分配：主画像是「低成本单人/小组参赛者」。** 该画像可能是 1×24GB GPU、无本地 G1、无 debug slot；因此方案必须单卡可跑、共享推理后端、不靠外部数据、不靠等 slot 才能提交。
+4. **低成本基线 C18：** SmolVLA 类 450M（冻视觉塔 + ~100M flow-matching 动作专家）或冻结特征小动作头，4 相机 + 本体 + language → joint 23D chunk；N 个轻量端口共享 1 个推理后端；C14 1–5M；C17/C15 近 CPU 开销。单卡 24GB 是起点，不承诺 18M 帧全量快速收敛。
+5. **接口校验精确化：** 本地 `example_env.py` 只强制 token、key 集合、ndarray、精确 shape `(T_a,...)`、`dtype=float32`；不校验 NaN/Inf/范围。因此「0 ACTION REJECTED」首要针对 token/key/shape/dtype/端口；有限性/范围/平滑是安全与可信度指标，不能混为一谈。
+6. **人机协作的物理含义是「让行-重观察-重锚定」而非对话。** `get_action` 边界才发现外源变化；盲窗约 `T_a/f_ctrl + L_p99`。T_a=8 示例下约 0.27s（30Hz 假设）+ 推理时延；小 T_a 是 P3 用户的安全机制，但会增加网络调用与抖动风险，需 E5 压测。
+7. **数据事实保持：** 32 任务 / 33,276 episodes / 18,282,246 frames / 169.28h @30fps；第三方估算 32 仓约 811GB、每仓约 25GB。低成本数据策略是 T0 CPU 画像审计 → T1 六任务 pilot → T2 全 32 任务分层采样；holdout 强制排除官方示例 episode。
+8. **优先级：** P0 = C0/C1/C3/C4/C13/C14/C15/C17/C18 + PV 栈；P1 = C2/C7/C8/C16/C19；C5/C6/C9/C10/C12 归档或剪除；C16 的换电/重连 runbook 仍按 P0 运维执行。
 
-## 1. 本轮事实核查与纠错（2026-12-20）
+## 1. 本轮事实核查表（2026-12-20）
 
-### 1.1 榜单占位：撤回 R3 全部竞品数值推断
-
-- `https://unibot.unitree.com/leaderboard.html`：显示「排行榜即将公开」；页面源码说明榜单是随机生成的占位内容，位于遮罩后。榜单当前没有可读取的真实参赛成绩。
-- `https://unibot.unitree.com/leaderboard_data.json`：返回数据中 `generated_from` 为 `gen_leaderboard.py`；占位表含 8 个名称（MolmoAct2 / WALL-OSS-0.5 / DreamZero / Spirit-VLAGO / DM / PI / GigaBrain-0 / GR00T）及 20.5%–29.7% 等占位指标。
-- 影响：**所有「top 不到 30%」「逐任务 oracle 33.96%」「PlugInEthernet 最难」「共享能力缺口」的推论作废**。占位名只用于寻找公开开源系统；真实排行、真实分差、真实任务难度必须等官方榜单或自己的 debug/结果矩阵。
-- 处理：不把任何资源/调参预算押在占位榜的数值结构上；R3 的「竞品分析」改为「公开架构参照 + 自身结果反馈」。
-
-### 1.2 评测流程、时段与结果反馈（已实查）
-
-| 项 | 实查结果（2026-12-20） | 设计含义 |
+| 项 | 实测结果 | 设计含义 |
 |---|---|---|
-| 评分构成 | `profile.html`：`scored` 为多任务评测，覆盖全部 32 tasks 并计入 leaderboard；`unscored` 为单任务 debug，不计入 leaderboard | debug 用来验证语义/接口/策略，不计分；scored 才是正式目标 |
-| scored 时段 | `/api/schedule/week` 返回 14:30–18:00（210min），slot `capacity=1` | 3.5h 预算；capacity 需提前规划 |
-| unscored 时段 | 返回 11:00–12:00、20:00–21:00（各 60min），`capacity=1` | 1h 单任务调试窗口，适合验证 A1/A2/A4/A8 等致命假设 |
-| 提交前置 | 需要管理员确认/批准；token 计入提交与动作 metadata；profile 页显示 submission 管理 | 不要临时改 token；每次提交走官方流程 |
-| 网络测试 | 官方要求测试日前一天 **20:00（北京时间）前**通过首页 WeChat/Discord 联系完成网络通信测试 | 错过窗口可能影响可提交性；必须列入 T-1 checklist |
-| 结果查看器 | `profile.html` 提供 task × condition 的成功率与步骤分矩阵（渲染上传结果均值）、按 task/condition/camera 的视频浏览器、提交 token 详情 | 这是最直接的逐条件错误分析来源；提交后立即做 matrix review |
-| 时段变化 | 上述是抓取当周 API 返回值 | 每次提交前重新抓 `/api/schedule/week`，不沿用本文快照 |
+| 赛事指向 | `challenges.html`：UniBot-V1，32 项 G1 桌面任务，32,000 演示 / 169h；规则链接指向飞书参赛手册 | 确认是宇树 UniBot-V1；规则正文仍不可直接抓取 |
+| 排行榜 | `leaderboard.html` 页面源码注释：榜单是随机生成、置于 blur 遮罩；`leaderboard_data.json` 本轮请求 522；`runs.html` 显示「即将发布」 | 无真实分数/难度证据；不做竞品数值推断 |
+| 运行记录 | `runs.html` 文案：每次运行可看完整评测视频，当前未发布 | 将来人审闭环的优先数据源；当前不依赖 |
+| 时段 API | `/api/schedule/week`：2026-12-20 至 2027-01-02 每天 unscored 11:00–12:00、scored 14:30–18:00、unscored 20:00–21:00；capacity=1，booked=0 | 提交前重抓；scored 210min；debug 1h 不保证有 slot |
+| 策略接口 | `metadata`（control_space、obs_delta_indices、image_resize、action_chunk_size、token）；`get_action(obs)`；`reset()` | 无跨 chunk 重规划、无 chunk 内打断、无 done 字段 |
+| 观测 | 4 相机 480×640×3 uint8；左右臂关节 7；EE 位姿 6×2；gripper 1×2；lower_body 15；language str；`obs_delta_indices` 的 key 决定发送哪些 obs，值决定叠帧；language 必须 `[0]` | 通过声明最小观测子集省带宽；策略服务端可缓存历史做 C17 残差 |
+| 动作 | joint：left/right_arm 各 7 + 两 gripper 各 1 + pivot 7 + meta.token；ee：左右 EE 位姿各 6 + gripper 2 + pivot 7 + token；shape `(T_a, D)`，float32 | pivot 非零；示例 env 不查范围/有限性，但物理安全和 §6 仍要求稳定 |
+| 校验 | `example_env.py` 校验 token、必需/未知 key、ndarray、精确 shape、dtype；`validate_obs_delta_indices` 要求 offsets ≤0 严格递增、language=[0]；image_resize `[H,W]` 正整数且在 obs_delta_indices 中 | C15 的 0 拒绝目标锁定此契约；NaN/范围/连续性作为自有安全 SLO |
+| N 端口 | README：N 由组委会另行通知；必须从 8765 起暴露恰好 N 个连续端口；允许多端口共享模型，但需并发与状态隔离 | 启动时读取 N、逐端口自检；禁止 N=4 硬编码；共享后端必须 per-port reset/状态表 |
+| §6 可信度 | README：记录每步 latency、latency variability、action statistical regularity；可能随成绩展示 | C15 日志/平滑/延迟稳定是硬质量项；但默认只修非法，不重写合法动作 |
+| 人干扰语义 | HangCup：杯子向后/向右；FruitCollection：水果向前/向右；PlugInEthernet：移开网线/移开插口；StackBowls：碗向下/叠好后拿下第二个；PackPhone：手机向上/外壳盖移开 | 人为扰动既移动又移除/撤销进度；C14 必须允许相位回退 |
+| 数据规模 | 32 套 `G1_Dex1_*`；上轮 HF `meta/info.json` 合计 33,276 eps / 18,282,246 frames / 169.28h；第三方统计约 811GB、25GB/仓 | T0/T1/T2 数据分级；低配先不下载全量视频 |
+| 外部方法 | SmolVLA：450M、开源社区数据、可在单张 24GB 微调，官方 20k steps/A100 约 4h 是 ~50 eps 量级示例；TRIP（2026-11）事件中断；CarryOn（2026-10）恢复层；AdaVLA/MOVE 执行时扰动 | 借思路不照搬：UniBot 无中途打断，TRIP 降级到 chunk 边界；SmolVLA 仅作低成本锚点，需适配验证 |
 
-### 1.3 接口、N 端口与安全相关动作语义
+**重要推断边界**：任务卡的 `generalization` 字段是稀疏的（例如 PackPhone 没有 `unseen_object_3`，HangCup 有人干扰 note），不能据此断言每任务都有完整五轴；它只证明这些任务存在人干扰情形。全 32 卡的 condition 覆盖需脚本审计。
 
-- **N 机器人**：评测在 N 台 test robots 上按随机任务顺序运行，N 由赛事方另行公告；服务必须暴露恰好 N 个端口（README 示例 N=3 → 8765–8767），每个端口独立。不得硬编码固定 N；启动前检查端口数量与绑定，失败即 fail-fast。**端口到机器人绑定/顺序未在已读资料中说明，端口实现必须对称、无机器人专属假设。**
-- **metadata 字段**：`control_space`（`joint`/`ee`）、`obs_delta_indices`、`image_resize`、`action_chunk_size`（固定，至少 1）、`token`。
-- **接口语义**：`reset()` 每 episode 一次；`get_action(obs)` 返回固定整块 action；评测端串行调用并执行整块，无跨 chunk 的在线重规划接口；服务常驻。示例 `action_chunk_size=8` 仅示例。
-- **观测（示例）**：4 相机 `cam_left_high` / `cam_right_high` / `cam_left_wrist` / `cam_right_wrist`（480×640×3 uint8），`left_arm`/`right_arm` 7D，`left_ee_pose_gripper_base`/`right_ee_pose_gripper_base` 6D，`left_gripper`/`right_gripper` 1D，`lower_body` 15D，`language` str；训练实际键可能与 API 映射有差异（A2 未决）。
-- **动作（示例）**：joint 模式 7+7+1+1 + `pivot` 7D + `meta.token`；ee 模式 6+6+1+1 + pivot + token。pivot 维度含高度控制，**不是常量零**。
-- **传输**：websocket + msgpack + JPEG；示例库不依赖第三方。README §6 记录每步 latency、latency variability、statistical regularity of actions（是否计分未说明，按质量硬指标对待）。
-- **实际动作安全**：HangCup 采样中 `action.pivot` 约 `[0,0,0,0,0.15,0,0.654–0.74]`（7 维：vx, vy, angle_z, 3 个 pivot 姿态项, height），部分 episode `angle_z` 可达 0.8；stub 填零会把高度设为 0、处于训练分布外，极可能直接姿态错/失败。所有数据集 `action.pivot` 需作为任务先验统计；禁止无校准的零向量默认。
+## 2. 用户画像卡（P1 主画像）
 
-### 1.4 数据集审计、语言与示例集（A13/A9 更新）
-
-**32 个官方 `unitreerobotics/G1_Dex1_*` 数据集（2026-12-20 HF `meta/info.json` 汇总）**：
-
-| 指标 | 实测值 |
-|---|---:|
-| 任务数据集数 | 32 |
-| episodes | 33,276 |
-| frames | 18,282,246 |
-| 帧率/总时长 | 30fps / 169.28h |
-| 平均 frames/episode | 549.4（≈18.3s） |
-| episodes/task 范围 | 969–1,533（ColorArrangement 1,533；PaperCupStacking 969；HangCup 1,043） |
-| 平均时长范围 | HangCup 6.2s（186.5 f/ep）– ToolboxStorage 37.6s（1,127 f/ep） |
-
-- **A13 关闭**：55h 是只按 HangCup 的 frames/ep 外推造成的错误；实际 169.28h / 18.28M 帧。C13 索引预算按 18.28M 上限；任务级样本量差 √(1533/969)=1.258（τ=0.5），任务内帧/相位/来源配比仍是主战场。
-- **语言**：每个 episode 的 `tasks` 字段有 5 条语义同义的英文指令（用 `@` 连接；HangCup 所有 episodes 为同一组 5 条）；API 侧只传一条 `language` 字符串。训练时按 5 条做指令采样/改写增广，并测试 API 实际措辞（A4）。
-- **示例 episode 泄漏**：HangCup task info 中的 5 个示例 `episode_0052/0057/0073/0125/0173` 已核实均在训练 parquet `episode_index` 0..1042 内（A9 对 HangCup 关闭）。本地 holdout 必须排除这些 episode；是否可在正式训练使用按规则/官方说明，但绝不能当未见验证。
-- **待补**：其余 31 个任务卡的 `example episodes` 尚未逐个核对；落地时用一个脚本在 HF meta parquet 中批量查 `episode_index`，并把结果写入审计日志。
-- **评分模式**：已整理 32 任务评分步分布（50/50 共 11；30/30/40 共 14；25×4 共 5；20×5 共 2）、难度分布（12 Easy / 12 Medium / 8 Hard）；最后一步常用 40 或 25 分，部分分与末段收益高。精确综合排名公式/N/每题重复次数仍待官方/邮件核实。
-
-### 1.5 续航与时长硬约束
-
-- Unitree G1 官方产品/支持资料标称续航约 **2h**、9000mAh 快拆电池（具体随负载/配置变化，需以官方页面与赛事实际设备为准）：scored 3.5h 是约 1.75× 单次续航。若同一机器人连续评测，必然需要换电或机器人轮转；本方案不假设“一块电撑满 3.5h”。
-- 32 任务均分 210min ≈ 6.56min/任务；官方平均 episode 仅 18.3s、最长平均 37.6s。故时段的大头不只是执行，而是推理、通信、重置、失败重试、排队、换电/重连。C16 要压尾延迟和无效算力；C15 要保证重连后服务即刻可用。
-- 1h unscored debug 对单任务足够做多轮策略/接口校准，但 slot capacity=1，不保证每次可用；不把它作为 scored 的唯一前置。
-
-### 1.6 公开架构参照（不是榜单竞品）
-
-| 系统 | 公开资料要点（作为设计参照） | 可借鉴点 |
-|---|---|---|
-| MolmoAct2（AI2） | 约 4B，VLM + flow matching 动作专家，KV cache bridge（repo/arXiv 2605.02881） | 多时域动作头与通用视觉语言表征；C1/PV-B 的数据与结构参照 |
-| WALL-OSS-0.5（arXiv 2605.30877） | 3B VLM + action expert；多层目标（RVQ CE、多模态 CE、flow matching）；FM 只更新部分主干 | 快慢双系统、动作专家与多目标训练；C2/C13 参照 |
-| DreamZero（arXiv 2602.15922） | 14B 自回归视频扩散 WAM，约 7Hz，强调跨任务泛化 | 世界模型/潜空间预测作为 verifier/边界代理的架构思路（不直接照搬规模） |
-| GigaBrain-0（repo open-gigaai/giga-brain-0） | 世界模型生成数据、RGB-D、具身 CoT；真实外部基准 RoboChallenge 0.1 第一（51.67%，**不是 UniBot 成绩**） | 具身推理与进展线索；C8/C14 的公开参照，非当前榜单证据 |
-| π0.5 / GR00T N1.5 | 前轮已记的开源系统；flow matching/快慢系统/异构数据广度 | 仅作参考，不再引用占位榜分数 |
-
-> 竞品纪律：无法确认任何参赛队真实成绩；不声称「榜首方案」。R3 的占位榜数字从本文档彻底移除。
-
-### 1.7 待核实清单（最省路径）
-
-1. 邮件 `challenge_support@unitree.com` 一次问全：scored 评测 episode 数/重复次数、单 episode 超时、总分聚合公式、N 的公告方式、换电/重连是否允许、外部数据/预训练政策、完整 condition 列表、结果 viewer 对 unscored 是否开放。
-2. 飞书规则文档（ZH: `https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`；EN: `.../ZNHIdaGx0oPOlBxNVxkcswqqnnh`）webfetch 只拿到 tracking pixel，需登录/人工通道读取。
-3. 官方 WeChat/Discord：确认网络测试预约流程与 T-1 20:00 截止的补做政策。
-4. 读 `/api/schedule/week` 每个工作日；读 README §6 是否计分（当前未见规则文档）。
-
-## 2. 创新点清单 v4（全量台账）
-
-> 记录规则：每项持续保留「动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险」；C0–C13 继承 R3，C14–C16 本轮新增；明确降级/撤回项也在此表体现。
-
-| 点 / 优先级 | 动机 | 与现有方案差异 | 技术可行性 | 所需资源 | 落地步骤 | 风险与回退 |
-|---|---|---|---|---|---|---|
-| **C0 协议适配** P0 | 接口小错直接零分 | 只做协议语义层，不改模型 | README + 示例可复刻 | CPU；无需数据 | 冻结 schema → PV-A chaos → 所有提交前 gate | A1/A2/A8 语义未知；回退：joint 保守输出 + 官方邮件 |
-| **C1 多时域 chunk 动作头** P0 基础 | 一次输出整块，降低 chunk 边界误差 | 保留原主基础：同一动作头联合预测多个 horizon | 公开 VLA/flow matching 路线可行 | 1–2 GPU；官方数据 | pilot 6 任务 → E1 选 T_a/λ_h → 全量 | 延迟/误差；回退：单 horizon + 固定 T_a=16 |
-| **C2 延迟/批处理** P0 | 同步评测下 P99/抖动影响体验与时段 | 固定 batch/特征复用/精确预算；并入 C15/C16 | 工程成熟 | CPU/GPU profiling | E5 压测；记录每步 latency/regularity | batch 过大/抖动；回退：N=1、逐请求 |
-| **C3 verifier** P0 | 在候选 chunk 间选更可能成功者 | 从候选评分改为 C14 门控的 N 候选筛选 | PV-B 离线排序可先验证 | GPU；PV-B 数据 | E2 AUC；高置信跳过、低置信全算 | 代理分布偏；回退：N=1/固定基线 |
-| **C4 边界监控** P1 | 检测阶段切换/接触失败/异常 | 用前后观测+动作预测边界；接收 C14 风险 | PV-B 可做 | GPU/CPU | E3 标定 FPR/AUC → debug | 误报/漏报；回退：关闭恢复仅保留日志 |
-| **C5 动作空间** P1 | joint/ee 选择与语义安全 | 仅在 A8 验证后启用 ee；否则固定 joint | 官方接口支持 | 评测 slot/邮件 | 先 joint；debug 验证 ee | ee 语义误读零分；回退：永久 joint |
-| **C6 检索** P1 | 复用相似成功动作/技能 | latent top-k 检索作为候选/提示 | 数据索引可构建 | CPU/内存 | E4 top-1 误差/耗时 | 分布偏移/延迟；回退：不启用 |
-| **C7 恢复对** P1 | 成功演示缺失败/恢复样本 | 状态匹配合成恢复对 + 可行性过滤，注入 r_rec | 缝合/过滤可行，但需 PV-B | GPU；CPU 索引 | 生成→守门→C14/C13 来源槽 | 物理不可行对；回退：r_rec=0 |
-| **C8 评分步 prompt** P1 | 评分文明细提供任务语义 | 用 score_steps + 5 条改写做结构化提示 | 32 task info 可解析 | CPU | 解析任务卡→统一模板→A/B | 模板泄漏/措辞过拟合；回退：只用任务名 |
-| **C9 外部数据** P2 | 若政策允许补数据/预训练 | 合规前提的额外来源 | **待规则确认** | 外部数据/授权 | 先邮件确认；不确认默认关闭 | 违规风险；回退：只用官方 |
-| **C10 长线学习** P2 | 跨轮持续改进 | 轮间离线复盘，不做在线更新 | 需多轮结果 | 日志/评测 | 本轮只保留日志字段 | 分散主线；回退：冻结 |
-| **C12 归档项** P2 | R2 低优先候选；本轮无新证据 | 继承 R2 设计，不重开 | 未评估 | 不分配 | 仅保留编号，有新证据再审 | 注意力分散；默认不做 |
-| **C13 MiX-32 v2** P0 | 数据配比决定上限，官方 169h 是新预算 | 任务内帧/相位/来源配比；5 条语言；示例排除；169h 重标 | 纯 CPU 可落地 | CPU <30min；~0.2GB 索引 | §4 审计/索引→pilot→全量 | 相位弱标签/示例泄漏；回退：均匀+相位无 boost |
-| **C14 EPCH 阶段-接触-进展头** **P0 主押注** | 补「任务进行到哪/是否抓稳/下一步能否推进」的具身状态信念 | 不同于 C3 候选评分/C4 边界/C8 文本；输出校准的相位、advance、hold 概率并门控 | 弱监督可行，1–5M 小头；<10ms | 1 GPU 数小时–1天；pilot 标注抽检 | §3.1：自动分段→校准→PV-B/debug→门控；再决定 FiLM | 标签噪声/过度自信；回退：只记录不门控，回到 C1+C3+C4 |
-| **C15 CAAG 可信动作治理层** **P0 护栏** | 零接口错、平滑、可观测、N 端口稳定 | 外包在模型外的 preflight + 动作防火墙 + 观测 | 纯工程，确定性强 | CPU；无训练 | §3.2：schema/防火墙/端口/日志→PV-A→T-1 runbook | 过度裁剪伤动作；回退：仅修非法动作，安全阈值可关 |
-| **C16 SBEI 时段-能量预算器** P1（换电/重连运维 P0） | 3.5h/2h 缺口与 32 任务尾延迟 | 压力触发的 full/lean/survival + 能量感知 tie-break | profiling + soak 可验证 | CPU/GPU 监控；评测 slot | §3.3：监控→滞回切换→3.5h soak→debug A/B | 降载掉分；回退：M0/FULL，只保留换电重连 runbook |
-| **PV-A' 接口 mock** P0 | 本地拦截接口/并发/语义错 | 动态 N、pivot/ token/语言/网络流程 chaos | README 可复刻 | CPU | E0：10k episodes 零拒绝、零串扰 | mock≠真机；回退：PV-C debug 校验 |
-| **PV-B latent 代理** P0 | 无真机时的低成本机制排序 | 前向 latent + 保真门，只排序不报绝对值 | 可行；成功分布限制明确 | GPU 1–2 天 | 训练→ε_f/ cos>0.9 门→E1.5 | 保真门失败/分布差；回退：不做离线排序，直接 debug |
-| **PV-C' 最小提交** P0 | 把假设变实测；debug-first | 先 unscored 校准，再 scored；结果矩阵复盘 | 有 slot，但 capacity=1 | 评测 slot；C0+C1+C15 | E6：T-1 网络测试→debug→scored→复盘 | slot/网络/规则未知；回退：不依赖 debug，先交最小基线 |
-
-**降级/剪除/撤回（v4 明确）**：
-- 撤回：所有来自占位榜单的数值推断、难度排序、竞品对比结论；
-- 剪除：固定 N=4 假设（改为动态 exact-N 端口）、pivot 默认全零、把示例 episode 当验证集、未经验证的 ee 模式上线；
-- 继承剪除：软自适应分块、自适应 N、步骤分头、尾部专攻、跨 episode 记忆、路由/任务专攻（占位榜撤销后更无依据）；
-- 不重开：C11（历史空号/空位）。编号体系沿用历史，不新增未经验证的大模型重训。
-
-## 3. 本轮三个新机制（完整设计）
-
-### 3.1 C14 · EPCH 具身阶段-接触-进展头
-
-**一句话**：用低成本小头估计「当前评分步相位 + 下一步推进概率 + 抓持/接触概率」，把具身状态变成可校准门控信号。
-
-**输入**（每 chunk 或每 T_a 步一次）：
-- 复用策略视觉骨干的全局/池化特征 + 腕部相机 patch 特征（若无法复用，使用冻结 DINOv2-S/轻量 ViT）；
-- 本体状态：EE 位姿/增量、关节/夹爪开合、关节速度（由相邻观测/动作估计）；
-- 上一条动作 chunk 的摘要（是否闭合夹爪、末端运动量）与 language/task embedding。
-
-**输出**（经温度校准）：
-- `φ_t`：K_i 个评分步相位的概率分布（K_i 由 task info `score_steps`/评分定义解析；HangCup K=2，PlugInEthernet K=3）；未知 K 的任务先不分段（退化为无相位）。
-- `p_adv = P(φ_{t+H}=φ_t+1 | h_t)`：未来 H 步内推进到下一评分步的概率；
-- `p_hold`：夹爪闭合且物体随末端稳定移动的抓持概率；
-- `p_done`：处于末相位（K_i）的概率；
-- 可选 `p_regress`：相位倒退/推进停滞风险，由 `1 - p_adv` 与夹爪状态融合得到；不把未经真机验证的 `p_regress` 直接当物理滑移真值。
-
-**弱监督与自动标注**：
-1. **相位分段**：对每条成功演示，解析任务卡的 K_i 个评分步；在夹爪开合变化、EE 速度/加速度峰、腕部光流变化、阶段时长先验上做动态规划，求 K_i−1 个边界（如最短持续 0.3–0.5s）；6 个 pilot 任务各抽 20–30 条人工检查，标定边界误差。噪声用 label smoothing + 置信度加权。
-2. **推进标签**：由分段结果生成 `(h_t, 是否在 H 步内进入 φ_t+1)`；远期相位用 sequence sampling 防泄漏。
-3. **抓持/接触标签**：夹爪闭合后、后续阶段仍推进且腕部画面随动 → `p_hold` 正例；闭爪但不推进/阶段退化 → 负例。仅当 pilot 审核显示标签可信（与视频抽查一致）才把 `p_hold` 作为门控；否则只作为辅助损失。
-4. **失败样本**：官方无失败演示；C14 先只用成功演示的未来推进弱监督。C7 生成并过滤后的恢复对作为额外负例/校准集，不进入首版训练的必要条件。
-
-**模型与训练**：
-- 小 Transformer/GRU：2 层、hidden≈256、总参数 1–5M；复用视觉特征时不重训视觉塔；
-- 损失：相位 CE + future-advance BCE（软标签）+ hold BCE（可选）+ 进度回归辅助；验证集监控 ECE，温度缩放校准；
-- 训练成本：单卡数小时到 1 天；推理目标 <10ms/chunk；不支持/不确定时输出 abstain，不门控；
-- 门控规则：连续 `m` 步置信超过 `θ` + 滞回；只在 `p_adv` 高且 `p_hold` 高时允许跳过 verifier/缩短搜索；`p_done` 高时只做稳定收尾动作。
-
-**接入点（按风险递增）**：
-- **M0（先做，只推理门控）**：C14 特征给 C3 verifier 用作候选门控/prior；给 C4 恢复触发阈值；给 C16 做相位预算（接触相位开 full，接近/搬运相位可 lean）；**不改变 C1 的动作分布**。
-- **M1（验证增益后）**：把相位/进展 embedding 以 FiLM/拼接注入 C1 动作头，轻量微调；需 E8/PV-C' 正信号，不能跳过 M0。
-- **末段 UX**：`p_done` 高时输出低扰动保持动作（避免末段碰撞/破坏已完成步骤）；API 没有 done 字段，不假设能提前结束评测。`p_hold` 低或 `p_adv` 低时触发既有 C4 恢复策略，避免对已完成步骤继续用力。
-- 与 C8 分工：C8 是离线/提示层的评分步文本；C14 是在线物理状态信念；与 C3 分工：C3 评「哪个候选动作好」，C14 判「此刻处于哪一步、是否值得花候选预算」。
-
-**实验与通过线（E8）**：
-- 离线：相位边界 F1 ≥ 0.80；future-advance AUC ≥ 0.85；校准 ECE ≤ 0.10；`p_hold` AUROC ≥ 0.80（仅标签审核通过时）；单 chunk 推理 <10ms。
-- 6 任务 pilot + PV-B 排序：至少一个任务减少恢复延迟或提高步骤分，且不造成任务成功率下降。
-- 1h unscored debug（若拿到 slot，选 2–4 个任务）：与同 checkpoint 无 C14 门控基线对照；无成功率回归，至少一项步骤分/恢复时间/告警误报改善；否则关闭 C14 门控，仅保留离线分析。
-- 最大风险：弱标签与离线分布差；缓解=校准/滞回/只做 M0 门控/高阈值 abstain/随时可关。
-
-### 3.2 C15 · CAAG 可信动作治理层
-
-**目标**：在模型输出与评测端之间加一层可验证、可回退、可观测的「接口与动作保险丝」，保证提交的基本分不因工程错误丢失。
-
-**A. Preflight（每次会话/提交前）**
-1. 校验 `metadata`：读取 `control_space`、`obs_delta_indices`、`image_resize`、`action_chunk_size`、`token`；以 schema 检查所有必需键和形状，拒绝未声明键误用。
-2. 启动端口：`N` 从赛事公告/环境变量读取；绑定恰好 N 个连续端口（示例 N=3 → 8765–8767）；逐端口健康检查；绑定失败 fail-fast，不返回半残服务。
-3. 干跑：32 任务语言各发一条 dummy obs；校验动作 keys/shape/dtype/有限性/token 回填；逐端口并发 `reset()` 验证无串扰。
-4. 运行前清单：按 `/api/schedule/week` 确认 slot；确认管理员批准与 token；T-1 20:00 北京时间前完成网络测试（微信/Discord）；启动服务并记录 health；如当天 schedule 变化，重新拉取 API。
-5. 若网络测试错过：立即联系官方支持确认补救；无法确认时不得把 scored slot 当作已就绪；debug 仍可本地 PV-A 跑。
-
-**B. 动作防火墙（每次 `get_action` 返回前）**
-- 检查 1：必需字段齐全，token 与当前 metadata 一致，不修改未声明字段。
-- 检查 2：所有数值数组形状等于 `(action_chunk_size, D)`（joint: 7+7+1+1+7；ee: 6+6+1+1+7，以官方示例为准），dtype float32/可接受浮点，无 NaN/Inf。
-- 检查 3：按训练数据分位/安全范围裁剪（关节、夹爪、pivot）；对异常幅值做硬限制；**pivot 不得全零**（除非该任务已官方验证零 pivot 合法）；pivot 优先用任务/数据集先验或上一有效 chunk，不能拿 stub 零值兜底。
-- 检查 4：块边界连续性：若新 chunk 首步与上一有效 chunk 末步的差超过训练分布高分为阈值（如 p99.9），只对边界 1–2 步做短斜坡混合；不整体平滑，以免抹掉接触/插入动作。
-- 检查 5：非法时回退：回退顺序=上一有效 chunk（首步保持/复用）+ 安全保持动作；绝不因异常返回 NaN/零 pivot/错误 shape。回退必须记录 `fallback_count`。
-- 原则：**默认只修非法，不重写合法动作**；裁剪/斜坡有配置开关，先离线消融再上线，避免为了「平滑」破坏任务。
-
-**C. N 端口/服务隔离**
-- 每端口独立存：previous valid chunk、pivot prior、episode state、C14 hidden state、语言/任务缓存；`reset(port)` 只清该端口；线程/进程隔离或锁粒度按端口。
-- 重连处理：任何连接断开后按当前 token 重新握手；不得把旧端口状态泄漏到新 episode；不要求评测端重启服务。
-- 健康与观测：`/health` 或 stdout 心跳；本地 JSONL 记录 ts/port/chunk_idx/latency_ms/reject_reason/fallback/jump_p99/phase_conf（token 只存哈希或后四位，避免日志泄漏）。
-- 背压：当队列超过阈值，C16 接管降载；C15 只保证不崩、不串、不延迟失控。
-
-**D. SLO 与通过线（PV-A' / E5）**
-- 硬线：10k 随机 episode + chaos 下 **0 ACTION REJECTED**；0 NaN/Inf；0 跨端口串扰；恰好 N 端口绑定成功；所有 32 任务语言合法；3.5h soak 无崩溃/无单调内存泄漏。
-- 软线：P99 chunk latency 在 C2/E5 预算内（由实测标定，不拍脑袋）；P99/P50 抖动受控；块边界跳变与急动不超过训练分布高分位；nominal 下 `fallback_count=0`。
-- 与 C0/C2 的关系：C0 负责语义适配，C2 负责调度/批处理，C15 是包住两者的运行期保险丝；不要复制三套实现。
-
-**E. 风险**
-- 阈值过严会截断必要的大动作 → 用全量数据分位 + PV-C' debug 真实动作校准；提供 kill switch；
-- fallback 保持动作本身可能让任务失败 → 仅在非法/极端时用；记录率并做根因分析；
-- 日志/健康接口引入额外延迟 → 异步写盘/采样；不在动作关键路径做重计算。
-
-### 3.3 C16 · SBEI 时段-能量预算器
-
-**硬事实**：scored 210min；G1 电池约 2h；32 任务；官方平均 episode ≈18.3s（范围 6.2–37.6s）；N 与评测 episode 数未知；服务必须在不崩溃的前提下维持低尾延迟。C16 的目标不是用省电换低分，而是避免资源崩溃时的断崖失败，并保证换电/重连期间可恢复。
-
-**预算变量（不假定未知的 episode 数/电池遥测）**：
-- `T_slot`：当周 API 的 slot 秒数（scored=12600s，debug=3600s）；
-- `B_task(i)`：任务 i 的成功演示时长分布 p90（离线从 meta parquet 计算，先对 pilot 6 任务计算；不是拍脑袋）；
-- `q_t`：排队请求数/最老请求等待；`L_p99`：最近窗口 chunk 延迟；`T_therm`/`M_mem`：设备热/内存压力；`reconnect`：换电/重连事件；
-- `t_rem = T_slot - t`：只在操作层用于调度「不要启动高代价搜索」和提醒，不单独决定降低动作质量。
-
-**模式**（只改内部计算，不改变 API 返回形状）：
-
-| 模式 | 触发（持续 m 个窗口 + 滞回） | 内部行为 | 质量保护 |
+| 维度 | **P1 低成本单人/小组参赛者（主）** | **P2 评测/运维/审核方** | **P3 桌面旁的人（人机共存）** |
 |---|---|---|---|
-| M0 FULL | 默认/压力解除 | C1 + C3 全候选 + C14 门控 + VLM 正常刷新 | 正常精度 |
-| M1 LEAN | 队列/延迟/热/内存接近预算，或某 episode 超过 `B_task(i)` 且 C14 进展停滞 | 减少 C3 候选数；C14 高置信（`p_adv`/`p_hold` 高）时跳过 verifier；复用近邻视觉特征；非接触相位降低 VLM 刷新频率 | 接触相位（gripper 闭合/低 `p_hold`/低置信）保持 FULL；末相位保持稳定 |
-| M2 SURVIVAL | 持续高压/特征过旧/服务可能不可用 | 不刷新 VLM；用缓存特征 + C1 轻量动作头；必要时输出保持/安全回退 | 只在服务生存风险时用；恢复压力后回 FULL |
+| 目标 | 用最少 GPU/时间拿到可复现分数 | 稳定跑完 N 台机器人并保证结果可信 | 机器人安全地完成任务，不与人抢、不丢已得步骤 |
+| 资源/处境 | 1×24GB GPU 或租单卡；1 名兼职人审；可能无 G1、无 debug slot；读 811GB 数据慢 | N 端口连接、token 检查、3.5h 时段、可能换电/重连 | 会移动/拿走目标；可能在机器人动作时进入工作区 |
+| 核心痛点 | 追大模型/等 slot 导致零提交；接口错归零；数据 IO 大 | 端口串状态、异常时延/动作、重连后状态错乱 | 机器人按旧计划硬做、重复无效动作、碰撞/扰动 |
+| 设计约束 | 单卡可训、共享推理、CPU mock、分层数据、6 任务 pilot | 精确 N 端口、per-port 隔离、token 双处一致、JSONL、重连握手 | 外源变化→hold/让行→重观察→重锚定；进度可回退；不指望 mid-chunk 打断 |
+| 验收指标 | 单卡冒烟通过；T0/T1/T2 预算内；T-1 网络测试；首个 scored 有矩阵 | 10k chaos 0 拒绝/0 NaN（自有 SLO）/0 串扰；3.5h soak 无泄漏；P99 稳定 | 人干扰下不丢已完成步骤；误触发 hold 率低；不晃、不撞、不无限重试 |
 
-- 切换规则：上升（FULL→LEAN→SURVIVAL）快，恢复慢；滞回避免抖动；`reconnect=1` 期间允许一次性重置缓存/队列，新 episode 从 FULL 开始（避免把上一台机器压力状态带入）。
-- **压力降载 ≠ 时段末降质**：`t_rem` 很低时只禁止新建高成本恢复/搜索，不把所有动作降成 survival；不能在最后几分钟主动放弃任务得分。
-- **能量感知排序**：仅在候选 verifier/采样分数差 `<δ_Q` 时，按动作平滑度/关节速度/加速度的代理能量 `E(a)=||Δq||²+λ||Δv||²` 做 tie-break，减少无效抖动与跌倒风险；`δ_Q` 小，不能牺牲任务成功/步骤分；不伪造电表遥测。
+**反画像**：8×H100 从头预训练 14B；本地有 G1 可随时真机调；debug slot 必有；测试时可人工遥操作；能看真实对手榜。若依赖任一反画像，方案直接降级。
 
-**换电/重连 runbook（P0 运维，先于 C16 算法）**：
-- 设计时假设 scored 3.5h 内会发生至少一次外部断电/换电/机器人轮转；服务进程保持，连接可重连；不依赖 episode 状态跨连接存活。
-- 3.5h soak：模拟 mock evaluator 在约 105min 触发一次换电/断连（停 2–5min）并重连；检查端口重绑/继续监听、token 重校验、per-port reset、内存/延迟恢复；同时在 N=3（及配置的 N）下跑。
-- 记录每端口 reset 次数、重连时间、错误率；若评测方明确不需要换电，仍保留重连处理作为免费保险。
-- 上线前与官方确认：换电后 token 是否变化、是否重新调用 reset、端口是否保持；未知则按「都可能」实现。
+## 3. 低成本方案 C18 · LC-Stack（24GB 起步的可复现栈）
 
-**实验与通过线（E5/E9）**：
-- E5：3.5h  soak（N=3 + 动态 N）无 OOM/崩溃/单调泄漏；P99 在预算内；模拟换电重连 <30s 恢复；`fallback_count=0` nominal；
-- E9：仅在压力触发下测 M1/M2 的延迟收益与任务步骤分损失；若 debug/PV-C' 显示降载导致成功率回归，则提高触发阈值或关闭 M1/M2，只保留换电重连与监控。
+### 3.1 资源档位（粗估，非承诺；以 E12 实测校准）
 
-## 4. C13 · MiX-32 v2 更新（数据配比）
-
-继承 R3 的四级采样框架；本轮只更新实测事实、示例/语言与接入方式，不重开已被否定的「任务级大调参」：
-
-| 项 | R3 记录 | R4 实测/更新 |
-|---|---|---|
-| 官方数据规模 | 约 32k episodes；55h 待核对 | **33,276 episodes / 18,282,246 frames / 169.28h** |
-| 每任务 episodes | 970–1,530 | **969–1,533**；任务级质量比上界 1.258（τ=0.5）→ τ 仍不扫 |
-| 时长差异 | HangCup 短、长任务存在 | 均值 6.2s–37.6s（≈6×）；不能按 HangCup 帧率外推总量 |
-| 示例集 | A9 未解 | HangCup 5 个示例均在训练集；holdout 排除；其余 31 任务脚本补查 |
-| 语言 | tasks 有多个改写 | 每 episode 5 条同义句；训练做 5 路采样/改写；API 单条待 A4 |
-| 相位标签 | 夹爪事件+EE 接触段自动对齐 | 由 C14 分段器提供弱标签；失败则 b≡1；人工抽检 pilot |
-| 预算 | 索引按 6–18M 帧计 | F=18.28M 帧；索引约 0.16–0.22GB；CPU <30min（粗估） |
-
-**保留超参（默认）**：`M=32`、ε=0.05、τ=0.5、α=0.5、γ=0.5、b_max=3、`r_rec 0→0.08`（80% 后爬升）、`λ_h=0.45/0.33/0.22`（h=4/8/16）、holdout 每任务 2%（至少 5 episodes，且排除官方示例）。α/γ 仍在 6 任务 pilot 子集上通过 PV-B 排序/离线验证；若新增相位标签不可靠，b_phi 回退为 1。
-
-**采样与公平**：
-- 任务级 ε-floor 保留（覆盖保证）；帧级运动权重只压静止/低信息帧，不压接触/悬停关键帧（α 下限 0.3）；
-- 来源级 `r_rec` 守门 G 保留：主任务 held-out 宏指标退化则回退到 0；
-- 5 条语言是同一指令的同义改写，不是独立数据集，不重计 episode 权重；训练样本随机抽 1 条，验证用 API 风格单一语言，另设改写鲁棒性测试；
-- 示例 episode 不用于验证；HangCup 用 verified training parquet `episode_index` 生成 holdout，非示例优先。
-
-## 5. 原型栈更新：PV-A' / PV-B / PV-C'（debug-first）
-
-### 5.1 PV-A' 接口 mock（C0/C2/C15 的门）
-
-在 R3 chaos 基础上新增：
-- 动态 N 端口（N=1/2/3/可配置）+ 跨端口交错 reset；检查精确端口数与串扰；
-- pivot 校验：全零/超范围/缺失必须被拦截，合法数据集先验可通过；
-- token 篡改/缺失/跨端口串用；
-- 32 任务 × 5 语言改写 × 单语言；
-- 块边界大跳变/NaN/Inf/突发超长延迟/图像损坏/连接中断重连；
-- 10k 随机 episode 的 **零 ACTION REJECTED**。
-通过线：硬线全过；P99 落在 E5 预算；`fallback_count=0` nominal。
-
-### 5.2 PV-B latent 代理（C3/C4/C13 排序器）
-
-保持 R3 设计：冻结视觉特征 + EE/gripper，前向预测 `(z_t, a, s_t)→z_{t+k}`；保真门 `ε_f=1.5cm + latent cos>0.9`；只做变体间排序（`Δ>Δ_min`），不报绝对成功率，不用于给 C14 接触标签背书（PV-B 只见成功分布）。若门不过，C13/C3/C4 排序改为离线 pilot 小样本+真机 debug，不以代理结论上报。
-
-### 5.3 PV-C' 最小可提交系统（debug-first）
-
-组成：C0 + UnifoLM/基线策略（pilot 6 任务或官方子集，先按可用训练资源）+ C13 v2 默认配比 + C15 CAAG；先 N=1 验证，再启动公告的 N 个端口；C14 首版只作为 M0 门控开关（可关闭）。
-**流程（不等待不存在的资源）**：
-1. T-1 前：PV-A' 通过；T-1 20:00 北京时间前完成网络测试；按当周 schedule 预约可用的 unscored/scored。
-2. 若拿到 unscored 60min：选 2–4 个任务验证 A1（pivot）、A2（相机映射）、A4（语言）、A8（动作空间）以及 C14 门控开关；记录试次/失败模式，不追分；查看 profile 结果矩阵/视频（若 unscored 也开放）。
-3. 若没有 unscored slot：用 PV-A' + 本地回放/local mock 过门后，用首个 scored slot 作为最小实测；不长时间无提交盲调。
-4. scored 210min：冻结配置（token 用当前批准值；除安全开关外不改代码）；运行 C15 监控；结束后立刻看 task×condition 矩阵与视频，形成下一轮修订；任何机制必须在 E7/下一次 debug 有正信号才保留。
-
-**假设证伪板（A1–A16）**：
-
-| ID | 假设/问题 | 状态（2026-12-20） | 最便宜验证 | 若伪的回退 |
+| 档 | 硬件/人 | 数据波次 | 能做什么 | 风险/回退 |
 |---|---|---|---|---|
-| A1 | 数据集 pivot 语义被评测端接受 | 未决 | debug 动作 + 官方邮件 | 用任务先验/上一有效值，禁零；问支持 |
-| A2 | 相机左右/高低映射同侧 | 未决 | debug 视频与结果；邮件 | 交换映射重提；先固定保守映射 |
-| A3 | 评测端无预取 | 未决 | 读 §6/问官方 | 若预取，启用前缀/缓冲策略 |
-| A4 | language 措辞与 API 一致/鲁棒 | 数据侧已知 5 条改写；API 未决 | 5 条变体 + debug | 加强改写增广/模板回退 |
-| A5 | 控制频率 30fps | 数据 30fps；API 待确认 | 官方邮件/文档 | 重标 E1/T_a |
-| A6 | 允许外部数据/模型 | 未决（规则页不可读） | 邮件支持 | 只用官方数据 |
-| A7 | 预览榜是占位 | **已确认（占位随机）** | 页面源码+JSON | 关闭；不再引用任何数值 |
-| A8 | ee 动作语义如理解 | 未决 | debug/mail | 永久 joint 模式 |
-| A9 | 示例 episode 不在训练集 | **HangCup 已确认在训练集；其余 31 待脚本查** | HF meta parquet 核对 | 从 holdout 排除；示例不当验证 |
-| A10 | T_a 最优在 8–16 | 未决 | E1 曲线 | 重选 T_a |
-| A11 | N=4 有增益 | **撤回**（N 由官方公告） | E5/E9 在真实 N=1/2/3 上做并发压测 | 动态端口；不假定 N |
-| A12 | 配比 (α,γ) 有增益 | 未决 | PV-B/pilot | 均匀+无 boost |
-| A13 | 55h vs 169h 数据预算 | **已解决：169.28h / 18.28M 帧** | HF info 审计 | 已按实测重标 |
-| A14 | C14 阶段-接触信念可迁移并提分/恢复 | 未决（新） | E8 离线 + debug | M0 关闭，仅留日志；回 C1+C3+C4 |
-| A15 | 3.5h 内换电/重连是常态且可恢复 | 未决（硬件 2h vs slot 3.5h） | 支持邮件 + E5 soak | 仍保留重连代码；不假设不断电 |
-| A16 | debug-first 比直接 scored 更好（不阻塞） | 未决（debug slot capacity=1） | E6 对比首轮结果 | 不用 debug；直接最小 scored |
+| **S 最低配** | 1×24GB GPU；1 名兼职人审；CPU 跑 C15/PV-A' | T0（全 32 卡+meta）→ T1（6 任务 pilot）→ T2 分层采样（每任务约 20–40% episodes，优先覆盖不同条件） | SmolVLA 类 450M 仅训动作专家/末层；C14 1–5M；C17 shadow；单机共享后端 | 24GB 全量训练时间可能 1–2 周；若 pilot 不达标，升级到 M 或退到冻结特征动作头 |
+| **M 标准低配** | 1×A100 40/80GB 或租 4×L4；2–3 天人审余量 | T2 全 32 任务分层采样，较高分辨率/更多 episode | 450M 全量微调动作专家；或 3B 级 VLA LoRA | 仍可能不如大模型；但可在 scored 前拿到真实矩阵 |
+| **L 宽裕** | 4–8×A100；全职人审 | 全量高分辨率/更多步数 | 3B+ VLA、更大 verifier | 不作为 P1 主画像假设；仅作升级路径 |
 
-**决策顺序**：PV-A' ① → 安全语义 A1/A2/A8/A9 ② → slot/网络/规则 A6/A15 ③ → C14/C13/C16 机制调参 ④；debug slot 是加速器不是硬依赖。
+### 3.2 数据波次
 
-## 6. GRACE v4 架构
+- **T0（CPU-only，<30min 目标）**：32 个任务卡 + `meta/*.parquet` 审计：task_id、K_i、评分步文本与分值、difficulty、`generalization` 可见 keys/notes、5 条同义语言、官方示例 episodes、episode 数/帧数/时长、pivot/夹爪/动作统计先验；输出 `task_profile.json` 与示例泄漏审计。
+- **T1（6 任务 pilot）**：HangCup（短、易、K=2）、FruitCollection（双物体、移物）、PlugInEthernet（K=3、插拔、移开线/口）、StackBowlsThree（堆叠、进度可被撤销）、PackPhone（K=3、盖子移除）、ToolboxStorage 或 FoldTowel（长时/可变形/多步）。每任务小规模下载、抽帧；先验预算 1–2 卡天，不承诺收敛。
+- **T2（全 32 任务）**：每任务按 episode 分层（时长、阶段/夹爪分布、可见 condition 字段），保留接触/阶段边界帧；训练指令随机取 5 条之一，验证用 API 风格单句另设改写测试；**holdout 排除任务卡列出的官方示例 episode**（HangCup 5 个已确认在训练集内；其余 31 个用同一脚本核查）。外部数据默认关闭（C9 归档）。
+
+### 3.3 模型与训练（S 档默认）
 
 ```
-obs ──> [C15 CAAG preflight/端口隔离/动作校验]
-          │
-          ├─> [C0 协议适配] ─> [C14 EPCH 小头: φ, p_adv, p_hold, p_done]
-          │                           │
-          ├─> [VLM 编码（C16 决定刷新/缓存）] ─> [C1 MH-Chunk 动作头: K horizons]
-          │                                              │
-          │        C14 门控 ──> [C3 verifier: N 候选] <─┘
-          │                           │
-          ├─> [C4 边界监控/恢复] <──────┘   ↑ C7 恢复对 / C13 v2 训练数据
-          │
-          └─> [C15 动作防火墙/边界连续/安全回退] ──> API chunk + pivot + meta.token
+4 cameras (resize 256x256 / 240x320, test)
+        + state (arm 7+7, EE 6+6, gripper 1+1, lower_body 15)
+        + language (single instruction; 5 rewrites for train)
+                │
+        frozen small VLM (SmolVLM2-class / 450M total)
+                │  pooled/patch features
+        ├──> flow-matching action expert (~100M)
+        │       └──> action chunk (T_a, 23) joint: 7+7+2+7
+        │
+        └──> C14 EPCH v2 (1–5M GRU/Transformer, <10ms)
+                └──> φ phase, p_adv, p_hold, p_done, p_reg(derived)
+                         │
+                  C17 HRI-R at chunk boundary (rules + re-ground)
+                         │
+                  C15 guardrail/firewall → API (pivot 7 + meta.token)
 ```
 
-- 训练期：C13 v2（5 语言、示例排除、169h 预算、MIX 采样/守门）+ C7 恢复对；C14 用分段弱监督；PV-B 只排序 C3/C4；C1 主训练。
-- 推理期：C14/C15 的默认开销目标 <10ms/chunk（C15 校验 <1ms）；C16 仅在压力下改变内部计算，不改变接口契约。
-- 评测运行：T-1 网络测试 checklist → PV-A' → （可选 1h unscored）→ 3.5h scored（C15 全程监控）→ profile task×condition 复盘 → 下一轮修订。
+- **默认 joint 控制空间**；ee 仅在 A8 被 debug/邮件验证后启用。动作形状与键严格按 README §3（joint: `action.left_arm/right_arm` (T,7), `action.left_gripper/right_gripper` (T,1), `action.pivot` (T,7), `meta.token`；不能多也不能少）。
+- **训练配方**：VLM 冻结，先只训动作专家（flow matching，chunk 预测多 horizon 至少支持 T_a=8 与 16 的消融）；bf16/梯度检查点；若 24GB 仍紧，降 batch 或冻结更多层；LoRA 仅作可选。C14 单独训练、温度校准。
+- **假设与失败门**：SmolVLA 社区数据以单臂 SO100 为主，迁移到 G1 双臂 4 相机 23D 动作存在域差；T1 pilot 只用来判断「是否学到有效行为」，不达标则升级 M 档或改用冻结视觉+动作头（C1 的旧基线），不把 18M 帧一次烧完。
+- **算力口径**：官方 SmolVLA 页面称 20k steps 在单 A100 约 4h、且是约 50 episodes 级数据集示例；不能外推到 33,276 episodes / 18.28M 帧。我们的 T2 预计是「1×A100 数天」或「24GB 单卡 1–2 周」量级，属规划估计，必须由 E12 的 1 个 pilot 计时校准。
 
-## 7. 实验计划 v4
+### 3.4 服务形态（共享推理 + 精确 N 端口）
+
+```
+Evaluator  ──ws──>  port 8765 frontend ─┐
+           ──ws──>  port 8766 frontend ─┼──>  Dispatcher (batch/queue)
+           ──ws──>  port 8765+N-1 ...  ─┘          │
+                                                   ├─> shared model (C1/C18 + C14)
+                                                   ├─> per-port Session: prev_chunk, obs cache, φ, hold, fallback
+                                                   └─> C17/C15 per request
+```
+
+- 启动脚本从公告/环境变量读取 **N**，绑定 **恰好 N 个连续端口**（示例 N=3 → 8765–8767）；端口数不等或绑定失败 fail-fast。
+- 每端口独立 `Session`：`reset()` 只清该端口；上一有效 chunk、pivot 先验、C14 信念、C17 hold 状态、语言/任务缓存、C15 回退状态；禁止跨端口共享可变状态。
+- 共享后端并发处理，带每端口请求 deadline/超时；排队时 C15 先返回上一有效 chunk 的安全保持（仅在异常/超时），并记录 `fallback_count`；正常路径不降质。
+- 重连/换电：连接断开后重新握手并校验 token；不要求评测端重启服务；按端口恢复会话；未知语义按「可能重连/可能重新 reset」实现。
+
+### 3.5 低成本关键动作
+
+1. **T_a 先取 8（示例值）而非追求大 chunk**：缩短人干扰盲窗与初次响应，代价是更多网络往返；E5 比较 T_a=8/16 的 P99 与 C17 触发收益。
+2. **C17/C15 只在异常时用重计算**：正常步只做 O(1) 检查与小头；VLM 重定位只在 C17 事件发生时调用（每 episode 上限 2 次）。
+3. **人审只审最不确定 5%**：每迭代 60–90min，不上全量标注。
+4. **不下载全量视频先训练**：T0 先产出任务画像与审计；T1 只下 6 仓；T2 再分层。
+5. **不把 `action.pivot` 归零**：从数据先验/上一有效 chunk 取；首 chunk 用任务/数据统计先验（上轮 HangCup 样本约 `[0,0,0,0,0.15,0,0.654–0.74]`，只作示例，正式按全量统计）。
+
+## 4. 创新点清单 v5（全量台账）
+
+### 4.1 P0（最小可提交系统与主押注）
+
+| 点 | 动机 | 与现有方案差异 | 技术可行性 | 所需资源 | 落地步骤 | 风险/回退 |
+|---|---|---|---|---|---|---|
+| **C0 协议适配** | 接口/键/shape 小错直接归零 | 只做协议层，不改模型 | README+示例可复刻 | CPU | 冻结 schema → PV-A' → 每次提交前 gate | 语义 A1/A2/A8 未证；回退 joint 保守输出+邮件 |
+| **C1 多时域 chunk 动作头** | 一次输出整块，减少块边界误差 | 在 C18 小 VLA/冻结特征上支持多 horizon 与 T_a 消融 | 公开 flow matching 路线可行 | 1×24GB 起 | T1 pilot 选 T_a/λ_h → T2 全量 | 24GB 欠拟合；回退动作头或升级 M 档 |
+| **C3 verifier** | 在候选间选更可能成功者 | 由 C14 信念门控，高置信跳过候选 | PV-B/小样本离线可先验证 | 1 GPU；PV-B | 离线 AUC → 候选数消融 → debug | 代理分布偏；回退单候选固定策略 |
+| **C4 边界/残差监控** | 发现阶段切换、滑落、外源变化 | 从「前后观测差异」升级为「自运动解释残差」；给 C17 供事件 | CPU/小视觉头可行 | CPU/GPU；无新数据 | E3 标定 FPR/AUC → shadow 日志 → 受控接管 | 误报；回退只记日志不触发 hold |
+| **C13 MiX-32 v3** | 数据配比+任务画像决定上限 | 增加 T0 任务画像、human note、人审/条件覆盖、T0/T1/T2 预算；5 语言、示例排除 | 纯 CPU 可落地 | CPU <30min；~0.2GB 索引 | 审计脚本 → pilot 采样 → 全量分层 | 标签噪声/泄漏；回退均匀+无 boost |
+| **C14 EPCH v2 双向阶段信念** | 补「任务到哪、抓稳否、是否会被撤销」的物理进度信念 | 不是 C3 候选评分/C4 纯异常/C8 文本；显式输出双向相位与 advance/hold/regress | 1–5M 小头；成功演示弱监督；<10ms | 1 GPU 数小时–1 天；人审抽检 | 自动分段 → 校准 → PV-B/debug → 门控 | 弱标签/无回退监督；回退仅记录不门控 |
+| **C15 CAAG 可信动作治理层** | 0 拒绝、0 串扰、可观测、可恢复 | 外包 preflight + 动作防火墙 + exact-N 端口隔离 + JSONL | 纯 CPU 工程 | CPU；无训练 | §5 → 10k chaos → 3.5h soak → T-1 runbook | 过严裁剪伤动作；回退只保留 schema/token/pivot/finite 必需检查 |
+| **C17 HRI-R 边界级外源变化恢复（主押注）** | 人干扰会移动/移除物体并撤销进度；API 无中途打断 | 不做人类检测器，做外源残差+安全保持+重锚定；把进度回退当一等情况 | 规则+小头+现有 VLM；无额外训练数据 | CPU；事件时 VLM；复用观测缓存 | C4 残差 → shadow 日志 → 安全 hold → 重锚定 → debug 验证 | 误触发/无真机数据；回退只记录+末段撤销锁存，不接管动作 |
+| **C18 LC-Stack 低成本 24GB 基线** | P1 画像无大算力；811GB 数据/未知 N 成本高 | 明确 S/M/L 档位、VLM 冻结+小动作专家、共享后端、不靠外部数据 | SmolVLA 类单卡有公开依据；需 C18 适配验证 | 1×24GB 起；数据 T0/T1/T2 | 冒烟 → T1 pilot → T2 或升级 → 共享服务 | 域差/训练不足；回退冻结特征动作头或租 A100 |
+
+### 4.2 P1（有证据后晋级）
+
+| 点 | 动机 | 差异 | 可行性 | 资源 | 步骤 | 风险/回退 |
+|---|---|---|---|---|---|---|
+| **C2 延迟/批处理** | P99/抖动影响 §6 与时段 | 与 C18 共享后端、C15 超时回退合并；不重复实现 | 工程成熟 | CPU/GPU profiling | E5 压测 → 调 batch/队列 | 抖动；回退逐请求/N=1 |
+| **C7 恢复对** | 成功演示无失败/恢复样本 | 合成恢复对+过滤后注入 r_rec，给 C14/C17 负例 | 需 PV-B/C17 过滤 | GPU/CPU | 生成→可行性过滤→小比例注入 | 物理不可行；回退 r_rec=0 |
+| **C8 评分步 prompt** | 评分文本提供任务语义，支撑重锚定 | 结构解析 32 任务 K_i/谓词；作为 C14/C17 文本源 | CPU 可做 | CPU | 解析 → 模板 → A/B | 措辞过拟合；回退只用任务名 |
+| **C16 SBEI 压力降载** | 3.5h/2h 电量与尾延迟 | 仅压力触发 full/lean/survival；换电/重连 runbook 为 P0 运维 | profiling/soak | CPU/GPU 监控 | 3.5h soak → 阈值标定 → 质量门 | 降载掉分；回退 M0/FULL，仅留 runbook |
+| **C19 P-Triage 画像分诊 + 人审闭环** | 低成本人时/实验预算需纪律 | 以三画像约束实验；只看最差矩阵格/视频；小样本人审校准 C14/C17 | 纯流程/脚本 | 60–90min/迭代人时 + CPU | 画像卡 → 矩阵 top 失败格 → 10–20 视频 → 单变量实验 | 人审偏差；回退模板化 rubric+盲评 |
+
+### 4.3 归档/剪除/撤回（v5）
+
+| 项 | 处置 | 原因 |
+|---|---|---|
+| C5 ee 控制模式 | 条件归档 | A8 未证前只用 joint；debug/邮件证实后再单变量测试 |
+| C6 检索候选 | 剪除 | 低成本画像下索引/延迟/分布风险不划算；仅保留为可选想法 |
+| C9 外部数据 | 归档关闭 | 规则文档不可读，默认只用官方数据；未获书面确认不启用 |
+| C10 长线在线学习 | 剪除 | 分散主线、评测期不可控；日志留给轮间离线复盘 |
+| C12 历史归档项 | 保持归档 | 无新证据 |
+| 固定 N=4 / pivot 全零 / 示例集当验证 | 永久剪除 | 与 README/数据冲突 |
+| 占位榜的数值/难度排序/竞品结论 | 永久撤回 | 来源是 `gen_leaderboard.py` 随机占位（上轮核实，本轮 HTML 注释再确认） |
+
+## 5. 机制详设
+
+### 5.1 C14 v2 + C17 HRI-R（主押注包）
+
+**定义**：对任务 i 的 K_i 个评分步，维持信念 `b_t(k)=P(φ_t=k|o_{1:t})`；输出：
+- `p_adv = P(φ_{t+H}>φ_t | o_t)`：未来 H 步推进概率；
+- `p_hold`：夹爪闭合且物体随末端稳定移动的持续抓持概率；
+- `p_done`：当前物理状态满足最后评分步谓词的概率；
+- `p_reg`：**运行时派生**的回退风险，不由成功演示监督（成功演示无回退），由外源事件 + 阶段后验坍塌/谓词失效触发。
+
+**监督与训练**：只用成功演示。相位标签由任务卡 K_i、评分步文本、夹爪开合、EE 速度/加速度、腕部光流与阶段时长先验动态规划分段；6 个试点任务各抽 20–30 条人工抽检；标签平滑+温度缩放；损失为相位 CE + advance BCE + hold BCE（若 human note 无法在 demo 中支持 hold 标签则 hold 仅作辅助/门控降权）。`p_reg` 不设假标签。
+
+**C17 外源变化判定（边界级）**：每个 `get_action` 开头用服务端缓存的上一观测/上一动作与本步观测计算：
+1. **外源视觉/状态残差**：目标/末端区域的变化超过「上一 chunk 动作可解释」的预测阈值，且机器人自身运动能量低（或夹爪闭合但物体消失/位移）；
+2. **进度谓词翻转**：按 C8 评分步文本重查时，已完成谓词由真变假（例如碗被拿走、盖子被移开）；
+3. 触发后进入 `HOLD`，不立刻判任务失败；连续 `M` 个边界稳定后重锚定并恢复。
+
+**伪代码（服务端每端口 Session）**：
+
+```python
+def get_action(obs):
+    hist = session.push(obs)                  # per-port cache; reset() clears it
+    phi, p_adv, p_hold, p_done = c14(hist)    # <10 ms small head
+    ev = c17.detect(hist, prev_action, phi, score_steps)  # residual + predicate flips
+
+    if session.mode == "HOLD":
+        if ev.stable_m > M and session.cooldown == 0:
+            phi = c14.reanchor(hist, language, score_steps)  # allow regression
+            session.mode = "NORMAL"
+            session.cooldown = K
+            log("hri_resume", phi, ev)
+        else:
+            return c15.guard(safe_hold(session.prev_valid, gripper_hold=True,
+                                       pivot_prior=session.pivot_prior,
+                                       ramp=True))
+    if ev.trigger and session.cooldown == 0:
+        session.mode = "HOLD"
+        session.events += 1
+        session.cooldown = K
+        log("hri_hold", ev.reason, ev.residual, phi)
+        return c15.guard(safe_hold(session.prev_valid, gripper_hold=True,
+                                   pivot_prior=session.pivot_prior,
+                                   ramp=True))
+
+    # normal path: C14 gates C3 verifier and informs C1
+    return c15.guard(normal_policy(hist, phi, p_adv, p_hold, p_done,
+                                   verifier_gate=p_adv, done_lock=p_done))
+```
+
+**安全保持规则**：重复上一有效 chunk 的末步位姿/关节（保持夹爪开合，不清空夹爪，不输出零 pivot）；若与当前步跳变超过数据高分位，做短斜坡；不用全零 stub。`HOLD` 不是永久放弃：若 `M` 个边界稳定且目标可重定位 → 重锚定；若目标被拿走/不可达或次数上限达 2 → 停止无效重试，保留已完成评分步，由 C1 做低扰动收尾（不假设有 done 信号）。
+
+**与 C14/C3/C4 的关系**：C4 做异常分数（快，规则/小头）；C14 做任务进度（慢一点，校准）；C17 是行动层（hold/re-anchor）；C3 只在 normal 路径被 C14 门控；C17 事件优先级高于 C3。
+
+**盲窗与 T_a**：`τ_blind ≤ T_a/f_ctrl + L_p99 + τ_infer`。T_a 是全局 metadata，不随 episode 变；因此把 T_a=8 作为人干扰响应的默认候选（示例 env 的示例值），与 T_a=16 做 E5/E11 对比；`f_ctrl` 未确认前不把 0.27s 当事实，只作为按 30Hz 假设的规划数。
+
+**验收（E11，阈值先标定后启用）**：
+- PV-A' 注入状态/观测跳变（非物理）：触发事件、进入 hold、恢复；nominal 路径误触发率初始目标 ≤1 次/50 chunks（可调）；
+- 有 debug 时：在带 `human_*_note` 的 2–4 个任务（优先 HangCup/FruitCollection/PlugInEthernet/StackBowls/PackPhone）跑 C17 开关对照；至少一个任务在进度回退/恢复时间上改善且无成功率回归；
+- 若无 debug 或未达标：C17 **shadow 模式**（只记录不接管），保留 C14 门控与 C15 安全壳，不阻塞 scored 提交。
+
+### 5.2 C15 动作治理层（按本轮校验事实修订）
+
+**Preflight 契约（以 README/example_env 为准）**：
+1. `metadata`：`control_space ∈ {joint, ee}`；`obs_delta_indices` 非空映射，key 属于观测目录，offsets 为 ≤0 的严格递增 int 列表，`observation.language` 必须 `[0]`；`image_resize` 的 key 属于图像且已在 obs_delta_indices 中，value 为 `[H,W]` 正整数；`action_chunk_size` 为正 int；`token` 与环境变量一致。
+2. 观测叠帧：shape = `(len(offsets), *per_frame_shape)`，历史不足用第一帧补齐；图像 resize 用 `cv2.resize(frame, (W,H))`；只声明最小需要的 obs 以省带宽。
+3. 动作：joint 必须恰好含 `action.left_arm (T,7)`、`action.right_arm (T,7)`、`action.left_gripper (T,1)`、`action.right_gripper (T,1)`、`action.pivot (T,7)`、`meta.token`；ee 必须恰好含 `action.left_ee_pose_gripper_base (T,6)`、`action.right_ee_pose_gripper_base (T,6)`、gripper 2、pivot 7、`meta.token`；全部 ndarray、float32、无缺 key/多 key；token 每步携带。
+4. 启动：读 N、绑定恰好 N 个连续端口（示例 N=3 → 8765–8767）；逐端口握手/健康检查；失败 fail-fast；N 变更只重绑端口。
+
+**运行期防火墙（每次返回前）**：
+- 必检：token、key 集合、shape、dtype、有限性；不修改任何合法动作。
+- `pivot`：从任务/数据统计先验或上一有效 chunk 继承，禁止无校准零向量（仅当官方/任务数据明确验证零合法时才允许）。
+- 极端值：对超训练分位/物理范围的数值做硬限幅与替换，不整体平滑；块边界跳变超过 p99.9 才做 1–2 步短斜坡（可开关，先离线/ PV-C' 消融）。
+- 非法回退：上一有效 chunk 的末步安全保持 + pivot 先验 + 原夹爪开合；首 chunk 用数据先验安全姿态；记录 `fallback_count`、`reject_reason`、`jump`。
+- 日志：JSONL 每端口：ts、port、chunk_idx、latency_ms、reject_reason、fallback、phase_conf、p_adv、p_hold、events、action jump；token 只存 hash/后四位，不落明文。
+- `reset(port)` 仅清该端口状态；重连重新握手 token；不把旧端口状态带入新 episode。
+
+**SLO**：PV-A' 10k 随机 episode + chaos：0 ACTION REJECTED、0 跨端口串扰、恰好 N 端口、0 非有限值/缺失 key（自有目标）；3.5h soak 无崩溃/无单调泄漏；nominal `fallback_count=0`；P99 latency 由 E5 实测预算（不拍脑袋）；`§6` 的动作统计规律（跳变/离群）保持在数据高分位内；任何平滑/限幅可一键关闭。
+
+**边界说明**：示例 env 不校验有限性/范围，所以不要把 NaN/范围写成「必然 ACTION REJECTED」；它们仍是物理安全与 §6 可信度项，C15 仍拦截并记为自有安全事件。
+
+### 5.3 C18 低成本栈落地清单
+
+- **观测声明**：language `[0]`；`cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist` 各 `[0]`（先低分辨率 resize `[240,320]` 或 `[256,256]` 测试）；state 左右臂 `[-2,0]`（或 `[0]` 起，E5 权衡带宽）、EE pose `[-2,0]`、gripper `[-2,0]`、lower_body `[0]`；服务端缓存逐端口历史给 C17。
+- **动作声明**：`control_space="joint"`；`action_chunk_size=8`（初始候选）；所有 action float32，形状按 §5.2；pivot 由数据统计先验与上一有效 chunk 管理。
+- **训练步骤**：T0 审计 → T1 六任务小试（先只训动作专家；监控 loss/token 化动作误差、离线 chunk 误差、夹爪闭合时序）→ 若 pilot 有正信号再 T2 分层全量；C14 可先于/并行于 C1 训练（用现有视频/特征做分段，之后接入策略特征）。
+- **计算预算记录**：每次实验记录 GPU 型号/显存峰值/每 1k step 时间/数据加载耗时/每 chunk 推理延迟/每端口内存；先跑 24GB 的 1k-step 冒烟，不通过则直接换 M 档或改用冻结特征小头，避免盲烧周期。
+- **共享后端验收**：N=3（及配置值）并发交错请求下无跨端口状态污染、无互相阻塞超时；每端口 reset 后历史清空；单端口异常不影响其他端口；重连后按新握手恢复。
+
+### 5.4 C19 P-Triage（人与实验预算）
+
+**每次迭代固定动作**：
+1. 用画像卡检查本次实验服务谁（P1 成本/P2 可靠性/P3 人干扰），不服务任何画像的实验不做；
+2. 训练/评测后只看 `profile.html` 的 task×condition 结果矩阵，取最差 3 个格；若 `runs.html` 视频开放，抽 10–20 条失败/异常视频；
+3. 人审 60–90min，给失败打 3 类：接口/状态、语义/定位、物理/恢复；更新 C19 台账；
+4. 下轮最多开 2 个新机制、只做单变量；任何机制无正信号即回退（C14/C17 回退到日志模式）。
+
+**人审抽检样本**：C14 pilot 分段每任务 20–30 条；只抽模型最不确定的 5%（阶段边界/夹爪翻转/外源事件前后）；保留 `task_id, episode, t_start, t_end, label, reviewer, note`，不把未审核段当金标。
+
+### 5.5 C13 v3 任务画像 schema（CPU-only）
+
+```json
+{
+  "task_id": "T01",
+  "slug": "hang_the_cup",
+  "difficulty": "Easy",
+  "K": 2,
+  "score_steps": [{"zh": "抓住杯把", "score": 50}, {"zh": "挂到杯架标记位置上", "score": 50}],
+  "language_variants": ["...5句..."],
+  "generalization_visible": {"unseen_object_3": "...", "human_1_note": "...", "human_4_note": "..."},
+  "example_episodes": ["episode_0052", "..."],
+  "stats": {"episodes": 1043, "frames": 0, "fps": 30, "pivot_quantiles": {}, "gripper_quantiles": {}},
+  "holdout_excludes_examples": true,
+  "notes": "human_4 may undo progress; condition list incomplete in public card"
+}
+```
+
+用途：C14 的 K_i 与评分步语义、C17 的谓词重查模板、C13 的分层采样与 holdout 排除、C18 的 pivot/动作安全先验、C19 的失败归因。**不把 `generalization` 稀疏字段假装成完整五轴列表**；缺的 condition 由官方规则/邮件/结果矩阵补。
+
+## 6. 原型栈更新：PV-A' / PV-B / PV-C'
+
+- **PV-A' 接口 mock（P0）**：在 R3/R4 基础上加：exact-N 动态端口、per-port reset 串扰、共享后端并发、token 篡改/缺失、全部 action key 集合/shape/dtype、pivot 全零/越界、NaN/Inf、观测叠帧/补齐、language 非 `[0]`、image_resize 非法、块边界大跳变、连接断连重连、C17 外源事件注入（状态/观测阶跃，仅测状态机不宣称物理真实）。通过线：0 ACTION REJECTED、0 非有限值（自有 SLO）、0 串扰、恰好 N 端口、nominal fallback=0。
+- **PV-B latent 代理（P0，仅 C3/C13）**：继承冻结特征 + `(z_t,a,s_t)→z_{t+k}` 与保真门（`ε_f=1.5cm`、latent cos>0.9）；只做变体排序，不报绝对成功率；**不用于给 C17 人干扰背书**（成功数据无外源扰动），C17 只能靠 PV-A' 状态注入 + debug/视频。
+- **PV-C' 最小提交（P0，debug-first）**：C0 + C18 最小策略 + C13 v3 默认配比 + C15 CAAG；C14 默认 M0 门控（可关）；C17 默认 shadow（可开）。若抢到 unscored：优先选带 `human_*_note` 的 2–4 个任务，验证接口/pivot/相机映射/语言/C14/C17 开关；若无 slot：PV-A' + 本地 mock 过门后直接首个 scored 最小提交，不等待。scored 结束后立即看 task×condition 矩阵与视频（若开放），形成 E10 复盘。
+
+## 7. 实验计划 v5
 
 | ID | 内容 | 通过线 | 依赖/备注 |
 |---|---|---|---|
-| E0=PV-A' | 动态 N + chaos + 10k episodes + 32×5 语言 + token/pivot | 0 拒绝/0 NaN/0 串扰；P99 在预算；回退 0 nominal | 任何提交前 |
-| E1 | C1/C13 数据与多 horizon 消融；示例排除后的 holdout | 多时域不劣于单时域；选出 T_a/λ_h | A5/A13/A9 审计 |
-| E1.5=PV-B | 保真门 ε_f/ cos；配比/候选排序 | 门通过后才用排序；只在变体内比较 | 代理不可当绝对值 |
-| E2 | C3 verifier（C14 门控）AUC/候选增益 | AUC 提升且不增 P99 | E1.5；高置信门控 |
-| E3 | C4 边界监控 FPR/AUC | FPR<5%；AUC>0.8（按数据标定） | PV-B + debug |
-| E4 | C6 检索 top-1 误差/延迟 | 优于基线且 <10ms | — |
-| E5 | C15/C2 服务压测 + 3.5h soak + 换电/重连模拟 | 无崩溃/泄漏；P99 稳定；重连恢复 | N=3 与配置 N；模拟 105min 断电 2–5min |
-| E6=PV-C' | debug-first 首提交（能抢 unscored 则先 1h，否则 scored） | A1/A2/A4/A8 有实测结论；零接口错；拿到矩阵 | T-1 网络测试；capacity=1 |
-| E7 | scored 机制 A/B（C14 门控/配比等） | 相对基线正收益且可复现；否则回退 | E6 后；只做单变量 |
-| E8=C14 | 离线阶段/推进/接触指标 + 6 任务 pilot + 2–4 任务 debug | 边界 F1≥0.8；advance AUC≥0.85；ECE≤0.1；<10ms；无回归 | 失败只留日志，不门控 |
-| E9=C16 | lean/survival 压力测试 + 质量回归 | 延迟压力缓解且步骤分损失在可接受范围 | 不达标则 M1/M2 关闭，仅保留 runbook |
-| E10 | 结果矩阵复盘 | 每 task×condition 有结论与下一轮修复项 | 每次 scored/debug 后 |
+| E0=PV-A' | 上述接口/并发/chaos/动态 N | 0 拒绝、0 串扰、恰好 N 端口、nominal fallback=0 | 任何提交前；CPU |
+| E1 | C13 v3 任务画像+示例排除+5 语言；C1/C18 T1 pilot | 审计通过；pilot 学到可测进展；不泄漏示例 | T0 先跑；T1 1–2 卡天 |
+| E1.5=PV-B | 保真门 + C3/C13 排序 | 门通过后才用代理排序；不用于 C17 | 1 GPU；分布限制声明 |
+| E2 | C3 verifier（C14 门控）AUC/候选增益 | AUC 提升且不增 P99 | 高置信跳过、低置信全算 |
+| E3 | C4 外源/边界残差 FPR/AUC | FPR 初始目标 <5%、AUC>0.8（数据标定） | PV-B + 注入测试；C17 前置 |
+| E5 | C15/C18 服务压测 + 3.5h soak + 105min 断电/重连 | 无崩溃/泄漏；P99 稳定；重连 <30s 恢复；N 端口正确 | 模拟换电 2–5min；T_a=8/16 对比 |
+| E6=PV-C' | debug-first 首提交 | A1/A2/A4/A8 有实测结论；0 接口错；拿到矩阵 | T-1 网络测试；slot capacity=1 |
+| E7 | scored 单变量 A/B（C14/C17/配比） | 相对基线正收益且可复现；否则回退 | 每轮只一个变量 |
+| E8=C14 v2 | 离线阶段 F1/advance AUC/ECE/延迟 + pilot | 边界 F1≥0.8；advance AUC≥0.85；ECE≤0.1；<10ms；无回归 | 6 任务 pilot + 人审抽检 |
+| E9=C16 | 压力降载质量门 + 换电 runbook | 延迟压力缓解且步骤分损失可接受；否则关闭 M1/M2 | 只压力触发，不先验降质 |
+| E10 | 结果矩阵/视频复盘 | 每个最差 task×condition 有结论与下一修复项 | 每次 scored/debug |
+| **E11=C17** | 外源事件 shadow→受控 hold/re-anchor；PV-A' 注入 + debug 人干扰任务 | nominal 误触发 ≤初始阈值；人干扰任务进度保持/恢复改善且无成功率回归；否则仅 shadow | 依赖 C4/C14/C8；无真机人干扰不清高 |
+| **E12=C18** | 24GB 冒烟、T1 计时、共享后端 N 并发、内存/显存 | 24GB 可前向/反传；N 并发无串扰；P99 在 E5 预算；记录每 step 成本 | 与 E1/E5 合并执行；不达标升级 M 档 |
 
-## 8. 资源与时间表 v4（6 周，按实际 slot 调整）
+## 8. 资源与 6 周计划（按 P1 低成本画像；实际按 slot 调整）
 
-- **资源估算**：C13 索引/审计 CPU <30min、索引 ~0.2GB；C14 单卡数小时–1天；PV-B/C1 pilot 1–2 卡天级；C15/C16 无训练，CPU 服务节点；评测 slot 以 API 为准，T-1 网络测试是固定运营成本。
-- **Week 1**：C15/PV-A' + 运行手册；邮件问规则/网络测试/Discord；全 32 任务示例 episode 批量核查脚本；C13 v2 索引；C14 分段器与 6 任务 pilot 抽检。
-- **Week 2**：C14 训练/校准；C13/C1 pilot；PV-B 训练与保真门；E1/E1.5/E8 离线；C15 接入服务；开始 3.5h mock soak。
-- **Week 3**：E5 压测/换电重连；T-1 网络测试；如有 unscored slot，E8/PV-C' debug；否则用首个 scored 最小提交；E6 结果矩阵复盘。
-- **Week 4**：C3/C4（C14 门控）接入；E7 单变量 A/B（按可用 slot）；C16 profiling/lean 阈值标定；C6/E4 可选。
-- **Week 5**：C7 恢复对 + C13 来源配比；E8 若首轮回归则只留 M0；全量训练；E9 蓄压测试。
-- **Week 6**：最终 scored 固化；C15 全程监控；结果矩阵/视频复盘；冻结回退版本（C14 关闭、C16 full、pivot/相机安全配置）。
+- **资源口径**：C13 T0 审计 CPU <30min；PV-A'/C15 纯 CPU；C14 单卡数小时–1 天；C18 T1 pilot 1–2 卡天，T2 估计单 A100 数天或 24GB 1–2 周（待 E12 校准）；评测 slot 以 API 为准；T-1 20:00 北京时间前必须完成网络测试（微信/Discord），错过立即联系官方补救。
+- **Week 1**：邮件问全规则（episode 数、超时、聚合、N、换电/重连、外部数据、unscored viewer、§6 是否计分）；C15/PV-A'；全 32 任务 T0 画像与示例审计；T-1 日历提醒。
+- **Week 2**：C18 24GB 冒烟；T1 六任务小试；C14 分段器+人审抽检；PV-B 训练/保真门；C17 规则原型（shadow）。
+- **Week 3**：E8 校准；E0/E3/E12；C18 训练；若有 debug slot，优先安排带 human note 的任务；否则准备首个 scored 最小提交。
+- **Week 4**：C3/C4/C17 接入；E11 shadow/受控测试；E5 3.5h soak + 换电重连；结果矩阵复盘。
+- **Week 5**：E7 单变量 scored；若回归则回退 C14/C17 到日志/关闭；T2 全量或升级 M 档；C16 压测。
+- **Week 6**：最终 scored 固化（token 当前值、配置冻结、kill switch 明确）；C15 全程监控；视频/矩阵复盘；准备回退版本（C14 关闭、C17 shadow、C16 FULL、joint 保守配置）。
+- **4 周压缩版**：Week1 只做 T0+C15+PV-A'；Week2 T1+C14 分段+C17 shadow；Week3 首 scored；Week4 单变量+复盘；放弃 T2 全量，接受低分基线先保提交。
 
-## 9. 风险登记 v4（增量；继承 R3 §7）
+## 9. 风险登记 v5（增量；继承上轮 §9）
 
 | 风险 | 概率/影响 | 缓解 | 回退/触发 |
 |---|---|---|---|
-| 占位榜误当真实竞品（已发生） | 已发生/高 | 撤回全部数值；只引用公开架构；先看真实结果矩阵 | 任何占位数字不得进入后续决策 |
-| C14 弱标签/分布差导致错误门控 | 中高/高 | 校准/ECE/滞回/高阈值/只门控不改动作；先 debug | 关闭 C14 门控；回到 C1+C3+C4 |
-| C15 裁剪/边界平滑伤任务 | 中/高 | 默认只修非法；分位阈值/开关/消融；先 PV-A/debug | 关闭平滑与裁剪，仅保留 schema/finite/token/pivot 安全 |
-| 3.5h 换电/断连导致状态错乱 | 中/高 | per-port 状态隔离、重连重握手、105min 断电 soak | 任何 episode 可重来；不依赖持久状态 |
-| 降载 M1/M2 降分 | 中/高 | 只压力触发；接触/末相位保持 FULL；E9 质量门 | 阈值提高或彻底关闭 M1/M2 |
-| 错过 T-1 20:00 网络测试 | 中/高 | 日历提醒；T-1 前联系 WeChat/Discord；提前本地测试 | 立即联系官方请求补救；未确认不把 slot 当就绪 |
-| 规则/外源数据不明 | 中/中 | 默认只用官方数据；邮件支持 | 未获书面确认不启用 C9 |
-| N 公告晚于部署 | 中/中 | 参数化 N 端口启动脚本；快速自检 | N 变更时只重绑端口，不改模型 |
-| 示例 episode 污染验证 | 已发生 HangCup/中 | holdout 强制排除示例；31 任务脚本核查 | A9 审计失败则重划 holdout |
-| 结果查看器不开放 unscored | 低/中 | 不依赖；用 scored 首个矩阵 | debug 仅本地 PV-A/PV-B |
+| 把占位榜当真实竞品（历史已发生） | 已发生/高 | 只看公开架构与自己的矩阵/视频；引用必标来源 | 任何占位数字不得进入决策 |
+| C17 误触发/无真机人干扰数据 | 中高/高 | 先 shadow；安全保持不判失败；冷却/上限；只在事件时调 VLM；数据卡只证明存在性 | 退回只记录+末段撤销锁存；不接管动作 |
+| C14 弱标签/阶段回退无监督 | 中高/高 | 校准 ECE、温度缩放、高阈值 abstain；p_reg 不假装监督；人审 top-5% | 关闭 C14 门控，回到 C1+C3+C4 |
+| C18 小 VLA 域差/24GB 欠拟合 | 中高/中 | T1 pilot 先行；只训动作专家；分层采样；E12 实测计时；升级 M 档 | 冻结特征小动作头或租单卡 A100；不烧全量 |
+| C15 过严裁剪/平滑伤动作 | 中/高 | 默认只修非法；分位阈值可关；先 PV-A'/debug 消融 | 仅保留 schema/token/shape/dtype/finite/pivot 必检 |
+| 3.5h/2h 换电/重连状态错乱 | 中/高 | per-port Session、重连重握手、E5 模拟 105min 断电 2–5min | 任何 episode 可重来；不依赖持久状态 |
+| N 公告晚/端口不匹配 | 中/中 | 参数化启动；恰好 N 端口自检；N 变更只重绑 | fail-fast，不半残启动 |
+| 示例 episode 泄漏 | 已确认 HangCup/中 | T0 脚本全 32 排查；holdout 排除；示例视频不当验证 | 审计失败则重划 holdout |
+| T-1 网络测试错过 | 中/高 | 日历+提前联系 WeChat/Discord；T-1 前本地测试 | 立即联系官方补救；未确认不把 slot 当就绪 |
+| 规则/外部数据不明 | 中/中 | 默认只用官方数据；邮件书面确认 | 未确认不启用 C9 |
+| 结果 viewer 对 unscored 不开放 | 低/中 | 不依赖 debug；用 scored 首个矩阵 | debug 仅本地 PV-A'/PV-B |
 
-**当前方案最大风险**：C14 的具身弱标签在真机分布上可能不校准，导致门控误关恢复或误判进展；因此 C14 首版只做可关闭的 M0 门控，C15 保证安全回退，C16 只做压力响应，任何机制没有 debug/矩阵正信号就回滚到 C1+C3+C4 基线。
+## 10. 待核实问题（最省路径）
 
-## 10. 来源清单（检索日期 2026-12-20；继承 R3 的 2026-12-19 快照）
+1. 邮件 `challenge_support@unitree.com` 一次问全：scored 评测 episode 数/重复次数、单 episode 超时、总分聚合公式、N 何时/如何公告、允许换电/重连语义、外部数据/预训练政策、32 任务完整 condition 列表、unscored 是否开放结果 viewer/video、README §6 指标是否影响成绩或只展示。
+2. 飞书规则文档 ZH/EN 仍不可直接读取（本轮未视为已读）；需登录/人工通道或邮件确认。
+3. 全 32 任务卡 `generalization` 字段脚本审计：哪些任务有人干扰 note、哪些任务列出五轴、condition 与结果矩阵维度是否一一对应。
+4. `runs.html` 何时开放完整评测视频；`details.html` 是否对参赛者开放历史运行详情。
+5. 控制频率 `f_ctrl`（是否 30Hz）、相机左右/高低映射 A2、pivot 语义 A1、ee 语义 A8：通过邮件 + debug 验证，未证前 joint + 安全先验。
+6. 每次提交前重抓 `/api/schedule/week`；T-1 网络测试预约流程以官方回复为准。
 
-- 赛事主页/挑战页：`https://unibot.unitree.com/challenges.html`（32 任务、五泛化轴、50/50 评分等；2026-12-20 核对）。
-- 榜单：`https://unibot.unitree.com/leaderboard.html`（「即将公开」遮罩及页面源码说明）；`https://unibot.unitree.com/leaderboard_data.json`（`generated_from: gen_leaderboard.py`，占位随机数据）。
-- 个人中心/结果查看器与提交：`https://unibot.unitree.com/profile.html`（scored/unscored、批准/token、结果矩阵、视频浏览器）。
-- 时段：`https://unibot.unitree.com/api/schedule/week`（2026-12-20 抓取：scored 14:30–18:00；unscored 11:00–12:00 / 20:00–21:00；capacity=1）。
-- HangCup 任务卡：`https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json`；32 任务评分步与 slug 映射来自 R2/R3 抓取与本轮核对。
-- 数据集：Hugging Face `unitreerobotics/G1_Dex1_*` 共 32 套；`https://huggingface.co/api/datasets?author=unitreerobotics&search=G1_Dex1`；例：`https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup`。`meta/info.json` 32 项合计 33,276 eps / 18,282,246 frames / 169.28h；HangCup `meta/episodes` parquet 用于示例 episode 核查（`episode_index` 0..1042）。
-- 提交接口 README：`UniBot-V1 Challenge — Submission Template`（本地快照 `/tmp/unibot_repo.md`，2026-12-19；中文版 `unibot_repo_zh.md`；原 repo URL 未在 README 内）。
-- 官方规则文档（本轮不可读，待登录/人工）：中文 `https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`；英文 `https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh`。
-- 联系/支持：`challenge_support@unitree.com`；官网底部 WeChat / Discord 入口（网络测试需用）。
-- G1 产品/支持：`https://www.unitree.com/g1/`；`https://support.unitree.com/home/en/G1_developer/about_G1`（约 2h / 9000mAh 官方规格，具体以设备为准）。
-- 公开参考系统：`https://github.com/allenai/molmoact2`、`https://arxiv.org/abs/2605.02881`；`https://arxiv.org/abs/2605.30877`；`https://arxiv.org/abs/2602.15922`；`https://github.com/open-gigaai/giga-brain-0/`（RoboChallenge 0.1 51.67% 是外部基准，不是 UniBot 成绩）。π0.5 / GR00T N1.5 等继承 R3 来源。
-- 说明：curl 直接访问官网 JSON/页面曾返回 HTTP 567 人机验证 HTML；以上页面/JSON 以 webfetch 可核验结果为准，最终比赛条款以官方登录页面和邮件回复为准。
+## 11. 来源清单（全部检索日期 2026-12-20）
 
-## 11. 下轮迭代计划与待核实
+- 赛事主页/挑战页：`https://unibot.unitree.com/`；`https://unibot.unitree.com/challenges.html`（32 任务、32,000 演示、169h；参赛流程；任务清单 `TASKS` 与 `tasks_v2/<slug>/info.json` 加载逻辑）。
+- 排行榜：`https://unibot.unitree.com/leaderboard.html`（源码注释：随机生成占位榜单、blur 遮罩、即将公开）；`https://unibot.unitree.com/leaderboard_data.json`（本轮 HTTP 522；上轮曾见 `generated_from: gen_leaderboard.py`）。
+- 运行记录：`https://unibot.unitree.com/runs.html`（「即将发布」；将提供完整评测视频）。
+- 个人主页/结果：`https://unibot.unitree.com/profile.html`（scored/unscored、管理员批准、结果矩阵/视频浏览器）。
+- 时段 API：`https://unibot.unitree.com/api/schedule/week`（2026-12-20 抓取：2026-12-20 至 2027-01-02；scored 14:30–18:00；unscored 11:00–12:00 / 20:00–21:00；capacity=1）。
+- 提交 README/代码：`https://github.com/unitreerobotics/unibot_submission`；`https://github.com/unitreerobotics/unibot_submission/blob/main/README.md`；`https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_env.py`；`.../run_server.py`；`.../run_client.py`。
+- 任务卡（人干扰/评分步/示例）：`https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json`；`.../fruit_basket_collection/info.json`；`.../plug_in_ethernet/info.json`；`.../stack_bowls_three/info.json`；`.../pack_iphone/info.json`（均 2026-12-20 抓取）。
+- 数据集：`https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset`；`https://huggingface.co/unitreerobotics`；第三方规模统计 `https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge`（约 811GB、25GB/仓，第三方估算）。
+- 规则文档（本轮不可直接读）：中文 `https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`；英文 `https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh`。
+- SmolVLA：`https://huggingface.co/lerobot/smolvla_base`；`https://huggingface.co/docs/lerobot/smolvla`；论文 `https://arxiv.org/abs/2506.01844`（450M、单 GPU 可微调、20k steps/A100 ~4h 的约数示例）。
+- 外部人机协作/扰动参考（非 UniBot 成绩）：TRIP `https://arxiv.org/html/2611.27182`（2026-11，事件驱动中断，RoboHD）；CarryOn `https://arxiv.org/abs/2610.21453`（2026-10，恢复层/反思，LIBERO 等）；AdaVLA/MOVE `https://ieeexplore.ieee.org/document/11829743`（执行时扰动，2026-12）；ANCHOR `https://arxiv.org/abs/2604.25323`（层级恢复）。
+- 说明：以上外部工作均只作方法参照，不是 UniBot-V1 排名/成绩；规则、N、换电、外部数据等以官方登录页面/邮件回复为准。
 
-1. **立即**：邮件 `challenge_support@unitree.com` 一次问全（评测 episode 数/超时/聚合公式、N 公告、换电重连、外部数据政策、condition 列表、unscored 结果 viewer、§6 是否计分）；同时联系 WeChat/Discord 做网络测试预约；每个提交日前一天 20:00 北京时间前复查。
-2. **审计**：把 HangCup 示例核对脚本推广到其余 31 任务（HF meta parquet），生成审计报告；若有示例在训练集，holdout 排除；若发现不匹配，另立风险。
-3. **C15/PV-A'**：先实现并冻结协议/schema/N 端口/动作防火墙；E0 跑通后再接任何模型改动；把 T-1 网络测试与启动 runbook 写成可执行 checklist。
-4. **C14**：先做 6 任务自动分段+人工抽检，确认标签可用；再训练小头并校准；E8 未达标则只保留日志；达标后先 M0 门控，再决定是否 M1 FiLM。
-5. **C13 v2/C1**：用真实 169.28h/18.28M 帧与 5 条语言重标；用 pilot 跑 E1；示例排除后的 holdout 不得回流训练。
-6. **C16**：E5 做 3.5h 模拟换电 soak；确认真实 N 后启动精确 N 端口；M1/M2 阈值只用压测与 debug 证据，不凭直觉。
-7. **机制纪律**：所有改动保留 kill switch；E7 只在单变量正信号下晋级；在拿到真实结果矩阵前，不恢复任何基于占位榜的难度/竞品断言。
+## 12. 一句话押注 + 当前最大风险
 
-## 12. 一句话押注 + 当前方案最大风险
+**押注：C17 HRI-R + C14 v2——用双向阶段信念在 chunk 边界识别外源变化、安全保持并重锚定，让低成本单卡方案在人为干扰下守住已完成步骤与安全；C15 零错接口与 C18 共享小 VLA 保成本底线。**
 
-**押注：C14 具身阶段-接触-进展头（EPCH）——用低成本的物理进度信念把分步评分、真机闭环和有限时段统一起来；C15 零错动作治理做安全壳，C16 压力触发降载保续航。**
-**最大风险：C14 的弱标签与真机分布不匹配时会误判进展/抓持，所以首版只能做高阈值、可关闭的 M0 门控；PV-C' debug-first 是唯一能尽早证伪并回退到 C1+C3+C4 的实测通道。**
+**最大风险：C17 没有真实人干扰训练数据、只能靠残差/谓词/规则，可能在正常接触或滑落时误触发 hold；因此首版默认 shadow 日志、可关闭，只有 PV-C' 人干扰任务出现正信号才接管动作，否则退回 C14/C15/C18 基线。**
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 9. 灵感链：具身智能 × 用户体验 × 续航能力（新循环 · 第 1 轮 / 继承 R3）
+# 研究循环 · 新循环第 1 轮（2026-12-20）｜灵感词：用户画像 · 低成本方案 · 人机协作
 
-> 时间：2026-12-20。轮次口径：按用户本轮设定记为「新循环 · 第 1 轮」；现有 `research.md` 来自上一循环 R3（第 2 轮，灵感词为原型验证/数据配比/竞品分析），本轮不推倒重来，继承 R3 的 C0–C13、MiX-32、PV 三层原型栈与全部剪除纪律。
-> 本轮检索方式：官网与 JSON 用 webfetch 实测（curl 被 WAF/567 拦截）；HF 32 个数据集 `meta/info.json` 逐项抓取；HangCup 示例集用 parquet 本地核对。
+> 继承声明：本轮继承上轮方案 v4 的 C0–C16、MiX-32 与 PV 三层原型栈，不推倒重来；只在新事实下深化、加点和修剪。检索方式：官网/任务卡/API/README/示例代码用 webfetch 实测，外部论文与模型用 websearch 交叉核对；所有外部信息均在行内给出链接与检索日期，完整来源清单见产物区 §11。早期 curl 仍被站点以 HTTP 567 的人机验证拦截，因此本地脚本无法直接抓取任务 JSON。
 
-## 9.0 本轮三个核心判断（先纠错）
+## 0. 先确认赛事与纠错：本轮六个硬事实
 
-1. **「榜首成功率 <30%」不是事实，是占位随机数；R3 的竞品结论必须撤回。** 2026-12-20 实测 `leaderboard.html` 仍在「排行榜即将公开」遮罩下，页面源码明说榜单是随机生成的占位展示；`leaderboard_data.json` 返回 `generated_from: gen_leaderboard.py`，8 个模型名与 20.5%–29.7% 等数字均属占位数据。R3 由此推出的「oracle 均值 33.96%」「共享缺口」「PlugInEthernet 最难、Stack Cups 最易」「没人强」全部作废，不再作为选题依据。8 个名字只能当开源系统检索线索，不能当真实选手/排名/难度证据。
-2. **此赛道的「用户体验」不是审美，而是可被评测方直接感知的可靠性：零接口错、动作平滑、延迟可预期、重连可恢复、结果可定位。** README §6 明确记录每步延迟、延迟波动与动作统计规律；`profile.html` 还展示了 task×condition 的成功率/步骤分矩阵与对应视频。于是 UX 可以落成硬 SLO（0 ACTION REJECTED、0 NaN/Inf、精确 N 端口、3.5h 可用性、低抖动、平滑动作、可审计日志），而不是空泛口号。
-3. **具身智能的最短缺口不是再训一个更大的 VLA，而是给已有动作头补上「任务进行到哪一步、是否抓稳、下一步会不会推进」的轻量物理状态信念。** 评分本来就是分步部分分；官方数据只有成功演示，但评分步文本、夹爪开合、EE/关节运动、腕部相机与未来阶段转移足以构造噪声监督。把阶段/接触/进展估计做成小头（C14），用于门控 verifier、触发恢复、末段稳定收尾，是把「具身」变成可测收益的最低成本路径。
-4. **续航约束有两层：机器人电池约 2h 而 scored 时段 3.5h；推理/服务还要撑满 32 任务 × 3.5h。** 因此「每步都上最重的在线 VLM/搜索」不是可默认的策略；但也不能为了省电先验牺牲分数。正确做法是分层：P0 先保证换电/重连/端口/热稳定，P1 再加只在压力下触发的 anytime 降载（C16）。
+1. **确认对象是宇树 UniBot-V1，不是同名别的项目。** `challenges.html` 写明 32 项 G1 桌面任务、32,000 演示、169 小时；公开任务清单为 `tasks_v2/<slug>/info.json`（`https://unibot.unitree.com/challenges.html`，2026-12-20）。
+2. **排行榜依然不可用作竞品证据。** `leaderboard.html` 的 HTML 注释明确写：真实榜单数据是随机生成的，放在模糊层后作为「排行榜即将公开」的占位背景；`runs.html` 也显示「即将发布」。因此任何「榜首 29.7%」「某模型强/弱」的论断仍不能进入研究依据；上轮已撤回的数值结论继续保持撤回。`runs.html` 预告将来可看「每次运行的完整评测视频」，这是未来最有价值的人审反馈来源，但当前没有数据（`https://unibot.unitree.com/leaderboard.html`、`/runs.html`，2026-12-20）。
+3. **接口校验比我们此前写得更精确。** 读 `example/example_env.py`：本地桩实际强制校验的是 token、必需/未知 key 集合、`np.ndarray`、精确 shape `(T_a, ...)`、`dtype == float32`；**桩并不检查 NaN/Inf、范围或连续性**。README 说本地桩与生产用同一套校验，因此「零 ACTION REJECTED」的首要靶点是 **token/key/shape/dtype/端口**；数值有限性和动作范围仍是物理安全与 §6 可信度问题，不能混称为「一定会被拒」（`https://github.com/unitreerobotics/unibot_submission/blob/main/example/example_env.py`，2026-12-20）。
+4. **API 没有跨 chunk 的在线重规划，也没有 chunk 中途打断接口。** `get_action(obs)` 返回整块 action，评测端按序执行完整 chunk。README §6 记录每步时延、时延波动与动作统计规律并可能对外展示。这意味着任何「人在中途干扰后立刻停」的想法（如 TRIP 式事件中断）在 UniBot 里只能在 **chunk 边界**生效；响应盲窗约 `T_a / f_ctrl + L_p99`，`f_ctrl` 仍待确认（`https://github.com/unitreerobotics/unibot_submission`，2026-12-20）。
+5. **任务卡里的「人为干扰」会移动目标，也会撤销已完成步骤。** 实测五张卡：HangCup「杯子向后/向右」；FruitCollection「水果向前/向右」；PlugInEthernet「把网线移开/把插口移开」；StackBowls「把粉色碗向下移动 / 叠了第二个之后拿下第二个」；PackPhone「手机向上移动 / 外壳盖移开」。这直接推翻「任务进度只会前进」的隐含假设，C14 必须改成双向相位信念，恢复要能识别进度回退（`https://unibot.unitree.com/tasks_v2/<slug>/info.json`，2026-12-20；卡片见文末）。
+6. **时段与数据规模保持稳定。** `/api/schedule/week` 返回 2026-12-20 至 2027-01-02 每天 unscored 11:00–12:00、scored 14:30–18:00、unscored 20:00–21:00，均 `capacity=1`、`booked=0`（提交前需重抓）。官方 32 套 HF 数据集上轮已核对为 33,276 episodes / 18,282,246 frames / 169.28h @30fps；第三方页面估算 32 仓约 811GB、每仓约 25GB，视频解码与训练 IO 对低成本选手是真实门槛（`https://unibot.unitree.com/api/schedule/week`，2026-12-20；`https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge`，2026-12-20，第三方统计）。
 
-## 9.1 具身智能：从「更大模型」转向「阶段-接触信念」
+## 1. 用户画像：先问「谁在用这套系统」
 
-**直觉**：VLA 会生成动作，却常常不知道自己是在「接近杯把」还是「已经抓住但正在滑」；现有 C3 verifier 评的是候选动作，C4 只看前后观测是否对得上，C8 用文本提示评分步——它们都缺少一个显式的、跨任务共享的物理进度变量。
+这里不把「用户画像」理解成推荐系统里的个人标签，而是**三类真实利益相关者的约束画像**。画像不是为了抒情，而是为了把资源从「不服务任何人的大模型军备竞赛」里拿回来。
 
-**形式化**：定义每个 chunk 后的隐状态信念
-- `φ_t ∈ {1..K_i}`：当前评分步相位（K_i 来自任务卡评分步，例如 HangCup K=2、PlugInEthernet K=3）；
-- `p_adv = P(φ_{t+H} = φ_t + 1 | h_t)`：未来 H 步内推进到下一步的概率；
-- `p_hold`：夹爪已闭合且物体随末端稳定移动的接触/抓持概率；
-- `p_done = P(φ_t = K_i)`：当前是否处于末段；API 没有显式 done，因此末段只能输出稳定保持/不扰动，不能假设能提前终止评测。
+| 画像 | 真实处境 | 最痛的点 | 直接设计约束 |
+|---|---|---|---|
+| **P1 低成本单人/小组参赛者（主画像）** | 可能没有 G1、没有 debug slot、只有 1×24GB GPU；要读 32 仓约 811GB 数据；T-1 还要做网络测试 | 算力/IO/调试机会都少；很容易把时间烧在追 14B 模型或等 slot | 单卡可训/可服、共享后端、先 CPU 仿真与 6 任务 pilot；不依赖 debug slot 才能提交 |
+| **P2 评测/运维/审核方** | 同时连 N 台机器人、N 个端口；记录 token、shape、时延、动作规律；可能现场换电/重连 | 任何端口串状态、异常时延、越界动作都会让结果不可信 | 恰好 N 个端口、per-port 状态隔离、token 双处一致、JSONL 可审计、重连可恢复 |
+| **P3 桌面旁的人（人机共存用户）** | 会在机器人工作时移动/拿走物体，甚至撤销已完成步骤；也可能只是靠近工作区 | 机器人可能对人固执重放旧计划、撞到人或把已得分弄丢 | 识别「外源状态变化」→ 安全保持/退让 → 重观察与重锚定；进度可回退；不假定人类是静态障碍物 |
 
-监督来源：
-- 相位标签：用夹爪开合事件、EE 速度/加速度变化、腕部光流和评分步文本，对成功演示做分段；6 个 pilot 任务人工抽检少量片段；噪声用标签平滑 + 温度校准吸收；
-- 推进/完成标签：由分段后的未来相位自动生成，不依赖失败示范；
-- 接触/保持标签：由夹爪闭合与后续「物体随动/阶段保持推进」事件弱监督；若标签不可靠则只用作软门控，不上强硬约束。
+**反画像（明确不做）**：不在本轮假设「能拿到真实榜单对手数据」「能在测试时调用人工遥操作」「能在线向评测方要额外信息」「有 8×H100 做 14B 从头预训练」。这些假设都会把方案带偏。
 
-用途：
-- 给 C3 verifier 做候选门控（高置信时少算候选）；
-- 给 C4 做恢复触发（阶段倒退/推进概率坍塌）；
-- 给 C16 做阶段预算（接近段可快、接触段重算）；
-- 给 C1 做可选 FiLM 条件化（先做纯推理门控，验证有增益后再微调，避免一上来改动主干）。
+画像还揭示一个容易被忽视的 UX 事实：对 P1 来说，**最省钱的提升往往来自接口与恢复正确性，而不是更大模型**；对 P3 来说，**一次错误的固执重放比一次慢动作更糟**；对 P2 来说，**可解释日志比离线精度更能建立结果可信度**。这三者在本轮收敛到同一处：边界级的外源变化恢复。
 
-**为什么不选「端到端大模型从头重训」**：资源与数据都不占优，且可解释的失败点会被掩盖；C14 是 1–5M 参数的小头，复用已有视觉特征，推理目标 <10ms，能把「具身」落到可消融的小组件上。
+## 2. 低成本方案：从预算反推架构，而不是从模型往下砍
 
-## 9.2 用户体验：可信动作治理 + debug-first 反馈闭环
+### 2.1 成本分解
 
-**直觉**：很多参赛者不是死在模型能力，而是死在接口小错（缺键、token 丢失、pivot 全零、形状错误、越界、NaN）、N 端口串状态、网络测试没做、提交后没有逐条件复盘。此类错误直接零分或浪费一次提交，投入产出比高于继续调模型。
+- **数据成本**：32 仓约 811GB、18.28M 帧、AV1 视频；单机全量下载、解码、索引会吃掉大量时间。低成本不是「不看数据」，而是分波次：先用 `meta/*.parquet` 和任务卡做全 32 任务的 **CPU-only 画像/审计/索引**（不碰视频）；再选 6 个 pilot 任务（覆盖抓取、双手、插拔、可变形物体）做小规模训练和分段抽检；最后才对全量做分层采样训练。
+- **训练成本**：低成本的可行锚点是 SmolVLA 类小 VLA（450M，视觉语言骨干冻结 + 约 100M flow-matching 动作专家，公开资料称可在单张 24GB 卡上微调；官方给出的 4h/A100 是 20k steps 的约数，不等于 18M 帧全量收敛，必须当作小额试跑而非承诺）。我们把它作为 **C18 低成本基线档**：4 相机 + 本体状态 + language → chunk 动作（joint 模式 23D = 双臂 7+7 + 夹爪 2 + pivot 7）。若单卡 24GB 装不下或迁移效果差，回退到「冻结视觉特征 + 更小动作头」或租单张 A100 做一次全量微调。
+- **推理成本**：N 未知，可能是 3 或更多；不能默认「每端口一份模型」。README 明确允许共享后端，但要求并发不互堵、每端口 `reset`/历史严格隔离。因此低成本服务应是 **N 个轻量 websocket 前端 + 1 个共享推理后端 + per-port session 表**，而不是 N 份模型显存。C14/C17/C19 主要是 CPU/小头开销，C15 几乎纯 CPU，能把 GPU 留给动作策略。
+- **人的成本**：人审是稀缺资源。只让人类看「模型最不确定的 5%」片段（阶段边界、抓持翻转、异常恢复），不做全量标注；单任务 20–30 条片段抽检即可校准 C14，1–2 小时可完成。
 
-**定义**：把体验拆成可度量的 `U = (E_interface, L_tail, J_jitter, S_smooth, A_uptime, T_recover)`：
-- `E_interface`：协议拒绝次数（目标 0）、NaN/Inf（目标 0）、端口串扰（0）；
-- `L_tail/J_jitter`：P99 延迟及其相对抖动；
-- `S_smooth`：动作块边界跳变、超数据集分位的加速度/急动；
-- `A_uptime`：scored 3.5h 内服务可用性；
-- `T_recover`：异常后恢复到正常动作的时间。
+### 2.2 低成本路线（C18 LC-Stack）
 
-**实现**：
-- **C15 可信动作治理层（CAAG）**：上线前 preflight（metadata/token/N 端口/图像键/动作形状/32 任务语言/网络测试清单）→ 运行时动作防火墙（键、形状、dtype、有限性、范围裁剪、块边界连续性、异常回退）→ 端口隔离与健康检查 → 本地 JSONL 可观测日志。默认只修「非法动作」；平滑/裁剪只对超过数据集安全分位的极端值生效，可一键关闭。
-- **debug-first 反馈闭环**：先用 unscored 单任务 debug（若有 1h slot）测最危险的语义假设（pivot、相机映射、动作空间、语言措辞），再用 `profile.html` 的结果矩阵/视频看 task×condition 差异，最后才把配置冻结进 scored 3.5h 提交。debug 是加速器，不是 blocker：若 slot 被占/不可用，直接走本地 PV-A + 首个 scored 提交，不等。
+优先级不是「先训出最强的」，而是「先把可复现的低成本闭环跑通，再用数据/小头补短板」：
 
-## 9.3 续航能力：3.5h/2h 的硬约束与「压力触发」降载
+1. **C15/接口先行**（CPU，零训练）：先保证 0 拒绝、0 串扰、精确 N 端口、可重连、可观测；
+2. **C13 任务画像 + 数据分级**（CPU）：全 32 任务的任务卡/评分步/人干扰 note/示例 episode/数据统计一次审计；训练采用 6 任务 pilot → 全量分层采样；
+3. **C1/C18 小 VLA 或冻结特征动作头**（1×24GB 起）：先跑通 joint 模式，ee 模式仅作待证假设；
+4. **C14 v2（1–5M 小头）**：复用动作/VLM 特征，输出双向阶段信念与抓持概率，<10ms；
+5. **C17 HRI-R（规则+小头，无额外训练数据）** 与 **C19 人审分诊**：只在有边界事件或有不确定片段时消耗计算与人的时间。
 
-**第一性算术**：
-- scored 3.5h = 210min，是 G1 官方约 2h 续航的 1.75×；若连续用同一台机器人，理论上至少需要一次换电/轮转（真实是否发生待与赛事方确认）。因此换电后的重连、token 重握手、per-port reset 应按正常事件设计，而不是异常处理。
-- 32 任务均分 210min 只有约 6.56min/任务；官方平均演示 549.4 帧 @30fps ≈18.3s（范围 6.2–37.6s）。这说明时段大部分不是「机器人执行动作」，而是推理/通信/重置/长尾任务/等待。C16 要压的是尾延迟和无效计算，不是单纯缩短 episode。
-- 每次 episode 的评分是部分分；一个稳定但稍慢的策略优于为了省算力而乱动的策略。因此只在压力证据出现时降载，并保留恢复到 full 的滞回。
+### 2.3 一个被低估的低成本权衡：chunk 长度就是「人的响应盲窗」
 
-**C16 分层策略**：
-- M0 full：正常 VLM/动作头/verifier/C14 全开；
-- M1 lean：队列/延迟/温度/内存接近预算时，降低 verifier 候选数、复用近邻视觉特征、C14 高置信时跳过冗余重算；接触相位仍保留重算；
-- M2 survival：特征过旧或服务受压过久时，动作头用缓存特征 + 安全保持/回退，优先保证服务不崩、端口不串、可恢复；
-- 切换带滞回和最短驻留，禁止抖动切换；降载质量代价必须在 PV-C' debug/离线压力测试中测出，不能拍脑袋。
-- 能耗感知排序只在候选评分接近时偏好低加速度/低急动/少冗余运动，不能用它替代任务成功目标。
+`action_chunk_size=T_a` 固定，API 无中途打断，因此人对物体动手后，机器人最晚要等当前 chunk 执行完才会重新观察。若控制频率约 30Hz（A5 未确认），`T_a=8` 的盲窗约 0.27s，`T_a=16` 约 0.53s，`T_a=50` 约 1.67s；再加一次推理时延 `L_p99`。所以低成本方案不应盲目追大 `T_a` 省网络往返：**在 P3 人为干扰场景，较小的 `T_a`（示例值 8）本身就是安全机制**；但要同时承担更多网络调用、时延抖动风险，需要 E5 压测确认。这个权衡比「把模型再缩小 10%」更直接地影响人机协作体验。
 
-## 9.4 本轮新定量推断（可复核）
+## 3. 人机协作：把「人」当作会改变世界的协作者，而非背景噪声
 
-1. **数据预算重标**：实际 32 套官方数据集共 33,276 episodes / 18,282,246 frames / 169.28h @30fps / 549.4 frames/episode；每任务 969–1,533 episodes，任务均时长差约 6×（HangCup 6.2s vs ToolboxStorage 37.6s）。R3 的「55h 外推」是拿 HangCup 帧率推算总体造成的错误，A13 已解决，索引/采样预算改按 18.28M 帧上限。
-2. **示例集**：HangCup 任务卡 5 个示例 `episode_0052/0057/0073/0125/0173` 均在训练 parquet 的 `episode_index` 0..1042 内；本地 holdout 必须排除官方示例 episode，不得把它们当验证集。其余 31 任务用同一脚本复核。
-3. **语言先验**：每个 episode 的 `tasks` 有 5 条同义改写（`@` 连接）；这给训练期语言改写增广/采样提供现成 5 路数据，但 API 只传入单个 language 字符串，仍需测试措辞鲁棒性。
-4. **pivot 安全**：`action.pivot` 是 7D（末尾 height），并非恒零：HangCup 样本约 `[0,0,0,0,0.15,0,0.654–0.74]`，部分 `angle_z` 可达 0.8。stub 全零不是安全默认，必须用任务/数据先验或上一有效值；这是 C15 的硬规则。
-5. **N 不是 4**：N 由赛事方另行公告，必须运行时配置恰好 N 个端口；旧 A11「N=4 有增益」改写为「并发适配 N=1/2/3/… 的弹性压力测试」，禁止硬编码 4 或假定固定并发。
-6. **debug 机会**：schedule API 给出 unscored 11:00–12:00 / 20:00–21:00（各 60min，capacity=1）与 scored 14:30–18:00（210min）。debug 时段必须提前规划且要抢容量；网络测试需在前一天 20:00（北京时间）前通过首页 WeChat/Discord 完成，错过可能影响提交。
+### 3.1 赛题里的合作不是「人手把手教」，而是「人会在场并扰动」
 
-## 9.5 分诊：主押注与护栏
+五泛化轴中「人为干扰」并非静态背景，而是对象位移/移除/进度撤销。于是「人机协作」在本赛的落点不是遥操作，也不是多模态对话，而是：
 
-| 项 | 本轮定位 | 理由 |
-|---|---|---|
-| **C14 EPCH 阶段-接触-进展头** | **新增 P0，主押注** | 直接吃评分步+具身状态；一次做对/恢复/收尾/省算力都能受益；小头可证伪 |
-| **C15 CAAG 可信动作治理层** | **新增 P0，硬护栏** | 零接口错和稳定体验是提交底线；不依赖训练，ROI 最高，必须早于提交 |
-| **C16 SBEI 时段-能量预算器** | **新增 P1（换电/重连运维为 P0）** | 3.5h/2h 缺口是系统性风险；降载算法需真机/压力验证，不能先牺牲分数 |
-| C13 MiX-32 | **P0，升级 v2** | 按 169.28h/18.28M 帧/5 同义句/排除示例集重标；相位标签可由 C14 反哺 |
-| C0/C1/C2/C3 | 继承 P0 | C1 仍是基础动作头；C2 归入 C15/C16 时序实现；C3 接收 C14 门控 |
-| C4/C5/C6/C7/C8 | 继承 P1 | C7 为 C14/C13 提供恢复对；C8 的评分步 prompt 与 C14 共享任务语义 |
-| C9/C10/C12 | 继承 P2 归档 | 合规/长期项，本轮无新证据，不投入主线 |
-| 旧「竞品数值推断/难度排序」 | **撤回** | 来源是随机占位榜，不能指导选题 |
-| 旧「固定 N=4」「pivot 默认全零」 | **剪除** | 与官方未知 N、数据集分布冲突 |
+- 机器人要能判断**世界变了，而且不是我刚才的动作造成的**；
+- 在无法中途打断的接口下，最安全的协作是 **先让（hold/withdraw）→ 等场景稳定 → 重定位/重确认进度 → 再继续**；
+- 如果人撤掉了已经叠好的碗，机器人要接受「当前步骤回到未完成」，不能按原计划硬做完剩余步骤。
 
-## 9.6 最大风险与验证顺序
+### 3.2 C17 HRI-R：边界级外源变化恢复
 
-**最大风险**：C14 的阶段/接触弱标签有噪声，且离线/真机分布差可能让「高置信门控」反而误关正确恢复或过早收尾；必须用校准/滞回/只做门控不改动作来限制伤害。
+核心不是训练一个「人类检测器」，而是检测**外源变化残差**：用上一 chunk 的自己动作/夹爪状态与视觉/本体变化预测对比；若机器人几乎未动而目标区域发生大变化、或夹爪闭合却物体消失、或阶段谓词由真变假，就判为 `event=exogenous`。这同时覆盖人手移动、抓持滑落、物体被拿走，不需要在真机上先收集大量人干扰数据。
 
-**顺序纪律**：
-1. C15/PV-A：(a) 零接口拒绝/零串扰/精确 N 端口；(b) 本地 10k 随机 episode + chaos；(c) 网络测试/提交流程；这是任何提交前的门槛；
-2. C14：(a) 6 个 pilot 任务自动分段 + 人工抽检；(b) 离线和 PV-B 检查阶段边界/推进校准；(c) 有 unscored debug 就做小规模真机对照；无增益则回退到 C1+C3+C4，不恋战；
-3. C16：先做 3.5h 压测/换电重连运维，再开压力触发 lean 模式；
-4. 所有机制只在 PV-C'（debug-first）有实测正信号后进 scored 主线。
+恢复流程（只在 `get_action` 边界执行）：① 触发后输出安全保持 chunk（保持上一有效关节/EE 与夹爪开合、pivot 不用零向量、不跳变）；② 连续 M 个边界观测稳定后，用 C8 的评分步文本 + 当前图像重新定位目标；③ 用 C14 双向信念重算阶段（允许回退），若目标不可达/被拿走则停止无效重试并保留已完成得分；④ 以新状态重新调用 C1/C3。整个过程有冷却与每 episode 次数上限，防止抖动式「发现异常→停→再发现」循环。
 
-## 9.7 下轮待核实问题
+### 3.3 与外部人机协作工作的关系
 
-1. scored 一次评测包含多少 episodes（task×condition×重复次数）、单 episode 超时与总分聚合公式；N 何时/如何公告；是否允许换电及换电后重连语义。
-2. 飞书规则文档（ZH/EN）无法被 webfetch 读取（只回 tracking pixel），外部数据/模型、提交次数、截止时间、结果 viewer 对 unscored 是否同样开放需邮件 `challenge_support@unitree.com` 确认。
-3. 其余 31 个任务卡的示例 episode 是否都在训练集（脚本事后复核）；32 任务的完整 condition 列表与结果查看器维度。
-4. README §6 记录项是否影响评分/展示；即使不影响，也按 P0 质量指标对待。
-5. schedule API 的 slot 未来是否会变（capacity/日期），需要提交前一天重新抓取，不沿用本文快照。
+- **TRIP**（arXiv 2611.27182，2026-11）用事件驱动 tripwire 在策略调用中途打断，这是很好的思想，但 UniBot 没有 chunk 内中断接口，不能直接照搬；我们只借「事件触发、先停住再重规划」的结构，把它降级到 chunk 边界，并用 `T_a` 控制盲窗。
+- **CarryOn**（arXiv 2610.21453，2026-10）的恢复技能库与反思回路说明「恢复」应是独立于 VLA 的可靠层；我们采纳「可恢复层外包」思想，但用 C17 的轻规则 + C14 信念替代其重型 VLM/反思调用，符合低成本画像。
+- **AdaVLA / MOVE**（执行时目标移动鲁棒性）提示要显式建模动态场景；我们的低成本版本不是改主干加 token，而是把动态变化当作触发信号与重锚定事件，避免为此重训大模型。
 
-## 9.8 一句话押注
+### 3.4 人的回路：C19 分诊与「看视频」而非「猜榜单」
 
-**押注 C14 具身阶段-接触-进展头（EPCH）：用低成本的物理进度信念把「分步评分 + 真机闭环 + 有限时段」三件事统一起来，外层用 C15 零错动作治理保底、C16 压力触发降载保续航。**
+上轮已确认 `profile.html` 有 task×condition 结果矩阵和视频浏览器；本轮新增看到 `runs.html` 将提供逐次运行完整视频（当前「即将发布」）。因此人审流程应是：**先看结果矩阵找最差 task×condition → 再看少量视频归档失败模式 → 只对失败模式对应的机制做单变量实验**。C19 用一张「画像-问题-实验」表管住实验预算：每个 P1 周期最多开 2 个新机制，P3 人干扰恢复只在有视频/真机证据时升级。人不是标注机器，而是校准者与裁判。
+
+## 4. 对 C14 的深化：相位信念必须双向
+
+任务卡证据（StackBowls 拿掉第二个碗、PackPhone 移开外壳盖、PlugInEthernet 移开网线/插口）说明阶段不是单调递增。把 C14 v2 定义为：
+
+- 输出 `P(φ_t)`、`p_adv=P(φ_{t+H}>φ_t)`、`p_hold`、`p_done`，并增加 `p_reg`（进度回退风险）；
+- **训练仍只用成功演示**得到前进/保持弱监督；`p_reg` 不假装有监督标签，而是运行时由「视觉阶段谓词/目标消失 + 外源残差」触发的后验修正项；
+- 一旦 C17 触发重锚定，用新观测重新计算 `P(φ)`，允许大幅回退；若回退后的步骤对象已不存在，C17 停止重试，避免把有限时段烧在不可完成任务上；
+- 末段 `p_done` 高且无外源事件时输出低扰动稳定收尾；若 `p_done` 因外源事件坍塌，撤销末段锁存。
+
+这样 C14 不再只是「选动作的 verifier 门控」，而成为 **C17 的进度内核**；C17 成为 C14 在 API 边界上的行动化。
+
+## 5. 本轮清单修剪（先剪再押）
+
+- **新增**：C17 HRI-R（边界级外源变化恢复，P0 主押注，与 C14 v2 合并为 EPCH-HRI 包）；C18 LC-Stack（24GB 低成本基线，P0/P1）；C19 P-Triage（画像分诊 + 小样本人审闭环，P1 方法项）。
+- **深化**：C14→v2 双向相位；C15 纠偏校验范围；C13→v3 加入任务画像/人干扰 note/数据分级；C16 保留换电/重连 runbook，降载算法仍 P1。
+- **降级/剪除**：C5（ee 模式，A8 未证前不启动）、C6（检索，低优先级剪除）、C9（外部数据，规则不明默认关闭）、C10（长线在线学习，剪除）、C12（历史归档）；C2 并入 C15/C18 服务实现，C8 并入 C14/C17 的重锚定文本来源，不再单列大项。
+- **保持撤回**：占位榜的全部数字、难度排序、竞品结论；固定 N=4、pivot 全零、示例 episode 当验证集。
+
+## 6. 风险与下轮优先核实
+
+1. **C17 误触发风险**：正常接触/滑落也可能触发 hold，若阈值过松会浪费步数；缓解=只触发安全保持与重观察（不直接判失败）、冷却/次数上限、在 PV-A'/PV-C' 中先只记录不接管，证明收益后再启用。
+2. **无真机人干扰训练数据**：C17 只能靠规则/残差/重锚定，不能声称已学会人类意图；必须在任务卡 human_* 条件或 debug 录像中验证，否则只保留为安全日志与撤销锁存。
+3. **低成本 VLA 迁移风险**：SmolVLA 类社区数据以单臂为主，迁移到 G1 双臂 4 相机可能不如 3B+ 模型；用 C18 做基线、保留升级到更大开源 VLA 的接口，不在首轮押上全部时间。
+4. **规则/设备问题**：scored episode 数、单 episode 超时、总分公式、N 公告、换电重连语义、外部数据政策仍未确认，继续走 `challenge_support@unitree.com` 与 T-1 网络测试清单。
+5. **下轮最值得补的数据**：32 任务卡 `generalization` 字段全量核查（人干扰 note 覆盖多少任务、五轴是否每任务齐全）、`runs.html` 是否开放视频、以及在 1h unscored 中优先选带 `human_*_note` 的任务做 C17 开关对照。
+
+**一句话押注：押注 C17 HRI-R——用 C14 v2 的双向阶段信念在 chunk 边界识别外源变化、安全保持并重锚定，把低成本单卡方案在人为干扰下最易丢的已完成步骤与安全性守住；C15 零错接口做外壳、C18 小 VLA/共享后端守住成本。**
 <!-- IDEA:END -->
