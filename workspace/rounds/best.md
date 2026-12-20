@@ -1,77 +1,111 @@
 <!-- ARTIFACT:START -->
-# UniBot 世界挑战赛 · 产物区（SPG-BT 创新点清单 v3）
+# UniBot 世界挑战赛 · 产物区（CIF-BT 创新点清单 v4）
 
-> 轮次：灵感循环第 1 轮（新循环）· 灵感词：视觉感知 / 群体智能 / 双臂协作 · 检索日期：2026-12-20。
-> 定位：面向 Unitree G1 + 32 项桌面任务的**单一通用策略**（语言条件、不按 task id 特化）；本清单在上一循环 GARL-BT v2 上**优先深化与修剪**。所有外部事实附来源表（§11）。
+> 轮次：灵感循环第 1 轮（新循环）· 灵感词：传感器融合 / 双臂协作 / 需求洞察 · 检索日期：2026-12-20。
+> 定位：面向 Unitree G1 + 32 项桌面任务的**单一共享动作基座**（语言条件、不按 task id 特化）；本清单在 SPG-BT v3 上优先深化与修剪。所有外部事实附来源表（§11）。
 
 ## 0. 本轮结论与优先级总表
 
 | 编号 | 创新点 | 优先级 | 继承/状态 | 一句话 |
 |---|---|---|---|---|
-| S1 | SPB 共享感知骨干 + **双目蒸馏** | **P0 新增（本轮主押注）** | 新增 | 单一感知服务供全部谓词/grounding/跟随；用数据里的 head_stereo 双目 3D 免费蒸馏到线上单目 |
-| B0 | CAAG 接口/动作可靠性防火墙 | P0 硬护栏 | 保留 | 0 非法动作、pivot pooled mean+常数、N 端口隔离、时延平稳 |
-| B1 | SSG-BT 官方计分步骤→行为树编译器 | P0 | 保留 | 32 任务/94 步骤/160 改写 → 带权可重入 BT DSL |
-| B2 | GKM+ 抓取/阶段关键帧与接触校准 | P0 | 保留（+双臂时序） | 夹爪事件/stage/keyframe/grasp anchor/held-width/负例 |
-| B3 | GAV+ 抓取锚定 VLA + stage/progress/grasp 头 | P0 主押注 | 保留（+深度蒸馏头） | 开放基座 VLA + 子目标 prompt + 锚点/进度/宽度监督 |
-| B4 | BTX 可重入 BT 执行器 + 结构化智能体 | P0 主押注 | 保留（票源升级 P1） | 进度谓词、撤销检测/重入、对象重绑定、按分值恢复、VLM 事件触发 |
-| B5 | GSL 接触校验抓取技能库 | P0 主押注 | 保留 | 夹爪开度=接触传感器；close-stall/lift-verify/regrasp |
-| D1 | 双臂角色语法（hold-act / transport-support / 保守并发） | P1 新增 | 新增（承接 B5 Parallel） | 双手任务 hold 臂用接触证据保持，时间错峰+空间分区防干涉 |
-| P2 | 候选群体共识（best-of-N / P&P + 不确定性门控） | P1 新增 | 新增 | VLA 多采样打分选优；不确定性超阈值触发恢复，异步不进内环 |
-| P3 | 机器人群记忆池（经验回灌，吸收旧 B6） | P1 | B6 并入 | N 端口调试失败结构化入库，跨端口校准阈值/回灌 verifier |
-| B7 | LSR 低延迟多端口服务与降级 | P1 | 保留 | 状态隔离、静态形状、事件触发 VLM、deadline fallback、动作平滑 |
+| B3+ | WAM 优先的统一动作基座（FLUX 3 Action 7B / VLA 回退） | **P0 主押注** | B3 升级 | LoopWAM 真机榜领先、FLUX 仿真领先；子任务 prompt + 闭环选模；VLA 回退 |
+| F4 | CSV 跨任务共享子任务词表 | **P0 主押注** | 新增 | 12–16 子任务压 94 步；32 任务 0.19→0.76 progress、0→31/100 success 的直接证据 |
+| F1 | CIF 接触-交互融合 + 完成验证器 | **P0 主押注** | 新增 | 宽度/本体/视觉/WAM surprise 融合；contact/slip/disturb/insert；1 秒保持 |
+| B0 | CAAG 接口/动作可靠性防火墙 | P0 硬护栏 | 保留/更新 | 夹爪标定、filter-aware、token/pivot/端口隔离 |
+| B1 | SSG-BT 官方计分步骤→行为树编译器 | P0 | 保留/更新 | 94 步→BT；接 CSV；最终 1 秒保持 |
+| B2 | GKM+ 抓取/阶段关键帧与接触校准 | P0 | 保留/更新 | 双臂时序；gripper_controls/squeeze；双目 3D |
+| B4 | BTX 可重入 BT + SCV 完成验证 | P0 | 保留/升级 | 完成判定是一等公民；证据群体；1 秒保持 |
+| B5 | GSL 接触校验抓取技能库 | P0 | 保留/更新 | close-stall/lift-verify/regrasp；标定曲线；双臂 hold |
+| F2 | BRVF 双臂相对位姿虚拟夹具 | P1 | 新增/升级 D1 | hold-act 连续化；干扰跟随；扩展双手任务 |
+| F3 | SAP 计分感知策略 | P1 | 新增 | success 优先；near-miss 组合；风险预算；180 秒 |
+| P3+ | rollout 数据飞轮（质量标注回灌） | P1 | P3 升级 | 失败视频监督；LoopWAM 23.67→43.33% |
+| S1 | SPB 感知骨干 + 特权蒸馏 | P1 | 保留/更新 | 双目/相机位姿/squeeze 蒸馏；跨视角；相机鲁棒 |
+| B7 | LSR 低延迟多端口服务 | P1 | 保留/更新 | 双频服务；8 机器人/24 GPU 参照；缓存/量化 |
+| P2 | 候选群体共识（best-of-N） | P2 可选 | 降级 | 只在低熵点触发；不是主杠杆 |
 
-**主押注：S1 → B1/B2 → B3 → B4/B5/D1**——S1 是上一版所有谓词/锚点的隐性依赖的显式化，且 head_stereo 双目蒸馏是本轮独有的不对称信息；B0 全程护栏。
+**主押注：B3+ → F4 → F1**——先用 WAM 把动作基座换到真机领先的代际，再用共享子任务词表解决 32 任务样本稀释，最后用接触-视觉融合完成验证器解决头部自述的最大瓶颈（步骤完成判定）。B0 全程护栏；B1/B2/B4/B5 承接；F2/F3/P3+/S1 支撑。
 
 ## 1. 继承、裁剪与红线
 
-| 上一版 GARL-BT v2 | 本版 | 处置 |
+| 上一版 SPG-BT v3 | 本版 | 处置 |
 |---|---|---|
-| B0–B5、B7 | 保留 | 主干不变；关键参数与公式保留在 §4/§5 |
-| B4 的 2-of-3 quorum | 升级为「证据群体」票源 | 4 视角×2 臂本体×VLA 头×VLM，票权可学 |
-| B6 泛化增广 | 并入 P3 | 合成负例保留，真实调试失败优先 |
-| G2/GraspGen 可选（B3b） | 继续冻结 | 部署端无双目/无标定 |
-| G7 世界模型 | 已剪除 | 不复活 |
+| B0–B5、B7 | 保留/更新 | 主干不变；B3 升级为 B3+；B0/B2/B5 加夹爪标定与滤波器感知 |
+| S1 双目蒸馏 | 保留 P1，并入相机鲁棒性/特权蒸馏 | 头部复盘证明相机位置是独立大坑；双目/相机位姿/squeeze 是免费监督 |
+| D1 双臂语法 | 升级为 F2 BRVF | 从离散 hold-act 到连续相对位姿；覆盖更多双手任务 |
+| P2 候选共识 | 降为 P2 可选 | 公开头部收益不来自 best-of-N；先做子任务/完成判定 |
+| P3 记忆池 | 升级为 P3+ rollout 飞轮 | LoopWAM 三轮 23.67→43.33% 是最强数据证据 |
+| G2/GraspGen | 继续冻结 | 部署端无双目/无标定 |
+| G7 世界模型 | 不复活 | 但 WAM 预测头作为 F1 的 surprise 证据 |
 
 红线（不变）：
-- 单一统一 policy 对象、统一 VLA 权重服务全部 32 任务；**不按 task id 分支/查表**；B1 由语言（+公开任务描述先验）编译并现场 grounding，做留一改写/留一任务评测。
+- 单一共享动作基座（WAM 或 VLA）服务全部 32 任务；**不按 task id 分支/查表**；B1 由语言（+公开任务描述先验）编译并现场 grounding，做留一改写/留一任务评测。
 - 不假设 API 有深度、相机标定、触觉、IMU 或隐藏 task id；pivot 不置零（数据证明其为常数 [S5]）。
 - 不从零训练 14B 级模型；任何未通过离线与不计分调试门控的模块不进 scored。
-- 遵守 §6：VLM/P2 共识不进高频 get_action 内环；动作 chunk 平滑；每端口状态严格隔离。
+- 遵守 §6：VLM/orchestrator/P2 共识不进高频 get_action 内环；动作 chunk 平滑；每端口状态严格隔离。
 
 ## 2. 事实基线（本轮更新）
 
-### 2.1 官网与接口复核
-- 本轮 curl（浏览器 UA + cache-busting）`leaderboard_data.json`、`tasks_v2/hang_the_cup/info.json` 均返回 JS 反爬校验页 [S1,S2,S4]；榜单与任务元数据沿用同日早些时候抓取：榜单仍占位（`generated_from: gen_leaderboard.py`），32 任务=12 易+12 中+8 难、共 94 计分步骤、每任务合计 100 分、分值∈{20,25,30,40,50}。
-- README 复核：`control_space` joint/ee 互斥；ee 动作=base 系 6D xyz+rpy；共用夹爪[1]+pivot[7]+meta.token；观测 4×RGB(480×640)+臂/EE/夹爪/lower_body+language；obs_delta_indices 键=发送选择、值=≤0 严格递增偏移；image_resize；N 端口 8765 起、两种部署方式（每端口独立进程 / 共享后端+并发+状态隔离）；token 握手+每步校验；§6 时延/波动/动作统计可信度条款 [S6]。
+### 2.1 官方榜单、规则与“榜首<30%”纠错
 
-### 2.2 官方任务与 94 计分步骤（沿用，附录 A）
-- 步骤形态：pick&place 为主（27 步含「抓」、44 步含「放」）；双手扶+插/拔（T05/T10/T26）、拉链（T18/T19/T23/T31）、拧盖/倒出（T14）、开锁（T12）、折叠（T16）、堆叠/排列（T04/T06/T13/T20/T21/T25/T27）、针管（T32）、挂杯（T01）、计数式（T09/T15/T17/T30/T03）。
-- 泛化标注：30/32 有 human_1（抓取前/中移动物体）、30/32 有 human_4（撤销已完成步骤或移动目标/载体；T05 专打 hold 臂）、23/32 有 unseen_object_3（缺件/换色/换款式）。
+- 2026-12-20 复核：官网榜单仍显示“即将发布 / Coming Soon”，`leaderboard_data.json`、`tasks_v2/.../info.json` 仍返回 JS 反爬校验页 [S1,S2,S4]；因此“榜首成功率<30%”没有官方榜单依据。
+- 公开可核实成绩：TabTabTab 2026-12-18 复盘，2026-10-23 在杭州用 8 台 G1 评测，**平均成功率 31.6%、平均任务进度 52.1**，32 任务中 19 项至少成功一次（评测日展示为每任务一次运行，不是 10 次统计）[S29]。这已经高于“<30%”，且他们自述“amongst much larger labs”，不一定是榜首。
+- 真实量级参照：RoboChallenge Table30 V2，LoopWAM 43.33% / 56.80 分居首（每本体一个多任务模型，不是跨四本体单一 checkpoint；论文/榜单快照），VLA-DM0.5 40.67% [S32,S33]。所以本轮按“**30–45% 是头部量级**”设计，不再假设 30% 是天花板。
+- 规则（TabTabTab 复盘 [S29]）：每任务 **10 次运行 × 180 秒**；覆盖位置/干扰物/背景/未见物品/人为干扰五类泛化；**先按平均成功率排名，再按 partial-progress 分**（官方页面措辞为综合排序，精确公式待手册确认）。
+- 成功/进度定义 [S29]：成功是全有或全无——所有物体被抓起、按正确顺序放好、并在最终状态**保持 1 秒**；进度 0–1，一半来自“抓起每个物体”，另一半来自“最终排列质量”，且后者只有在所有物体都被抓起后才计入；什么都不做 = 0。
+- 运行规模 [S29]：8 台机器人并行 4 小时；每台 2 张 H20 跑 policy + 1 张跑 orchestrator，共 24 张 GPU；一次 policy 调用约 1 秒；orchestrator 每 0.5 秒一次。
 
-### 2.3 语言与数据
-- HF `meta/tasks.parquet`：每任务 5 条 "@" 分隔英文改写，共 160 条；任务页另有官方中英描述（约 9–11 种说法/任务）[S4,S5]。
-- 32 个 `G1_Dex1_*` 数据集合计约 33,276 episodes / 18.28M 帧 / 169.28h；全成功演示，无 reward/success 标签；每任务 5 个示例 episode/video [S4,S5]。
-- **图像键（HangCup）**：`head_stereo_left / head_stereo_right / wrist_left / wrist_right`——头部双目立体存在于训练数据 [S5]；API 只发 4 路单目 [S6]。
-- **EE 位姿双系**：数据含 `*_ee_pose_gripper_torso` 与 `*_ee_pose_gripper_base` 两套；API 只发 base 系 [S5,S6]。
-- `action.pivot` mean=[0,0,0,0,0.15,0,0.7384]、std≈0（dim2=0.0072/dim5=0.0003/dim6=0.0064）→ 常数；`left_gripper` mean 4.462、全开 4.5 [S5]。
+### 2.2 头部方案拆解：TabTabTab（UniBot 公开最强样本之一）
 
-### 2.4 社区证据（新细节）
-- `unibot-muscle-memory`：800,513 参数 looped transformer、无视觉、17/32 数据集 17,320 episodes/6,716,092 帧、CPU 3–5ms、成功率近零但靠回放拿 partial step-score credit [S7]。本轮新确认：videos/ 树全 32 任务约 **796 GB**（作者自评 vision 是最高价值改动）；confidence-gated replanning（低置信少执行 chunk）；ee 需 G1 URDF FK。
-- `calibration.json`/`contact.py`：接触判据 gap=w_meas−w_cmd，自由 p99 +0.040 / stall +0.247（约 18 帧）/ 运动中可达 +0.45（必须 settle 后读）；滞回 gap_on=0.15/gap_off=0.08、settle_eps=0.02/3 帧、hold 3 帧；held width 按任务：ZipUp 0.230±0.031、StackBowls 0.283±0.077、HangCup 0.304±0.009、PlugCharger 0.261±0.025、Unlock 0.499±0.053、PickOutBatteries 0.525±0.018、PlugInEthernet 0.572±0.144、DisconnectEthernet 0.982±0.025；FruitCollection/FruitSorting/OrganizeBookshelf width_repeatable=false；ArrangeTestTubes grasp_events=0、ConveyorSorting 仅 9 事件；ArrangeTestTubes/PaperCupStacking/PlacePhotoFrame 从不闭合夹爪（需更高 close_cmd_max）；量纲自定义、全开≈4.5；技能参数 APPROACH_MARGIN=0.06、VERIFY_FRAMES=20、WIDTH_TOLERANCE=0.12、MAX_ATTEMPTS=3、闭爪期冻结手臂 [S8]。
-
-### 2.5 本轮新文献
-| 来源 | 关键证据 | 对本方案的作用 |
+| 维度 | 事实 | 对本方案的含义 |
 |---|---|---|
-| Self-Refining VLA Sampling [S23] | P&P 多候选自精炼：LIBERO/SmolVLA +5.3pp；episode 级不确定性-失败 AUC 0.851 | P2 候选共识+不确定性触发恢复的直接证据 |
-| Subtask-Conditioned Control DiT [S24] | frontier VLM 每 episode 一次知识工作→typed 子任务计划，低层闭环执行 | B1 编译/B3 叶执行分工同构 |
-| PeaceVLA 双臂 [S25] | 双臂 10 任务：13,082 脚本专家增广、随机化配置过官方种子验收、guarded execution | D1 保守并发与执行守护 |
-| S²Mem [S26] | VLA 记忆双稀疏：决定性视觉线索转瞬即逝、多数动作可由当前视图预测 | S1 关键瞬间入记忆 |
-| VM-VLA [S27] | 多视角表征学习提升 viewpoint 鲁棒 | S1 跨视角融合 |
-| Post-hoc Epistemic Uncertainty for VLA [S28] | VLA 后验认知不确定性可离线估计 | P2 备选不确定性来源 |
-| （沿用）Hi-VLA [S11]、RePlan-VLA [S12]、StaKe [S13]、MIRA [S14]、RB-VLA [S15]、Goal2Skill [S16]、Green-VLA [S17]、GenBT [S18]、Video-to-BT [S19]、CABTO [S20]、GraspGen [S21] | 见上轮表 | B1–B4 论证沿用 |
+| 动作基座 | **FLUX 3 Action 7B WAM**，联合预测未来视频与动作；先试过 UniFoLM-VLA、GR00T-N1.7、Pi0.5，FLUX 真机最好 [S29] | B3+ 必须把 WAM 放首位，不再默认 VLA |
+| 高层 | **Qwen3.5-9B + LoRA orchestrator**，每 16 个控制 tick（约 0.5s）选下一子任务 [S29] | F4 的 orchestrator 可复用同量级模型；0.5s 是预算上限 |
+| 子任务提示 | 32 任务：whole-task 0.19 progress、0/100 成功；subtask 0.76 progress、31/100 成功。10 任务：0.76/53-of-109 vs 0.60/16-of-99 [S29] | F4 是本轮最确定的成功率杠杆 |
+| 完成判定 | 步骤命名 93.7%，但“当前步是否完成”从 17% 提升到 90% [S29] | F1 是本轮最确定的瓶颈杠杆 |
+| 训练 | 真实数据 only；sim 在 sim 涨、真机不涨；128k steps、8×H100 约 21 天、约 $6,700、18.3M 帧/667GB；81k checkpoint 提交 [S29] | 数据飞轮 P3+ 优先真实 rollout；算力按 8×H100 量级规划 |
+| 采样/选模 | 按数据量平方根采样任务；按闭环评测选 checkpoint，不看验证 loss；2–11 小时/任务 [S29] | B3+/F4 训练必须 sqrt sampling + 闭环选模 |
+| 执行 | Pi0.5 执行 25 个预测动作中的 10–16 个最好；UniFoLM 执行全部 25 个；FLUX 32 步计划缓存、隔一次请求复用 [S29] | chunk 长度是独立超参；B7 要做计划缓存 |
+| 真机坑 | 相机位置/视场差异解释约一半 sim-to-real gap；办公室 G1 换相机后几乎不可用；4 抽头滑动平均 0.4/0.3/0.2/0.1；61–69% 方向反转但真机平滑 [S29] | S1 相机鲁棒 + B0/B3+ filter-aware 必做 |
+| 测量噪声 | 17% scene flip rate；约 100 episodes 才能可信检测 12 点差异 [S29] | O-SAP/O-W 必须做 power analysis，不能靠小样本 pilot |
 
-### 2.6 占位纠错与真实参照
-- 榜单仍占位；「榜首<30%」继续不可用 [S1,S2]。RoboChallenge Table30 V2 榜首约 43.33%、v1 头部约 64.33% [S3]——仅作量级参照。
+### 2.3 外部证据（真机 + 仿真）：WAM 领先，混合架构最合理
+
+| 方案 | 类型/规模 | 结果 | 关键结论 |
+|---|---|---|---|
+| FLUX 3 Action [S30,S36] | 7B WAM，开放权重 | **仿真** RoboLab-120 **42.92%**（榜单提交；六 seed 均值 41.60）；32 actions ~2s @15Hz（DROID）/42 @30Hz（SO-101） | 7B 级 WAM 可微调、可部署；仿真高于 π0.5 28.0%、Cosmos3-Nano 16B 36.8%；42.92 是最佳 seed，需按 41.6 均值看 |
+| LoopWAM [S32] | WAM | **真机** Table30 V2 **43.33% / 56.80** 第一（每本体一个多任务模型） | 三轮“部署 rollout→质量标注→重训”23.67→43.33%；失败轨迹只给视频监督 |
+| VLA-DM0.5 [S32] | VLA | **真机** Table30 V2 40.67% | VLA 仍强，但榜首是 WAM；差距不是代际碾压，是数据飞轮+架构 |
+| DreamZero [S31] | 14B WAM | 论文报告 7Hz 闭环（2×GB200）；未见任务/环境泛化约 2× VLA | WAM 的泛化 thesis 成立；14B 成本高，7B 更现实 |
+| π0.5 [S30] | VLA | 仿真 RoboLab-120 28.0% | 纯 VLA 在仿真泛化上落后同代 WAM |
+
+> 口径：FLUX 的 42.92% 是 RoboLab-120 仿真榜单提交（BFL 自报，六 seed 最好；多 seed 均值 41.60）[S30,S36]；LoopWAM 的 43.33% 是 RoboChallenge Table30 V2 真机、每本体一个多任务模型，不是跨四本体单一 checkpoint [S32]。RoboChallenge Table30 V2 每任务 10 rollouts、重试扣 0.5 分、最多 100 次/任务，与 UniBot 的 10×180s 不同，只作量级参照 [S33]。
+
+结论：**WAM 做动作基座、VLM 做子任务编排、BT/验证器做安全与完成判定** 的混合架构，比“更大 VLA”更符合 2026 年底的真机+仿真证据。VLA 仍适合语义 grounding 和低成本回退，不应完全放弃。
+
+### 2.4 数据、接口与夹爪量纲
+
+- 32 个 `G1_Dex1_*` 数据集合计约 33,276 episodes / 18.28M 帧 / 169.28h；全成功演示，无 reward/success 标签；每任务 5 个示例 episode/video [S4,S5]。
+- **图像键（HangCup）**：`head_stereo_left / head_stereo_right / wrist_left / wrist_right`——训练数据有头部双目；API 只发 4 路单目（`cam_left_high/right_high` + `cam_left_wrist/right_wrist`）[S5,S6]。
+- **EE 位姿双系**：数据含 `*_ee_pose_gripper_torso` 与 `*_ee_pose_gripper_base`；API 只发 base 系 [S5,S6]。
+- **相机位姿/躯干**：数据含 `state_d435`、`state_torso`、`recomputed_ee_valid`；API 没有 [S5,S6]。这是免费的相机几何/特权监督。
+- `action.pivot` mean=[0,0,0,0,0.15,0,0.7384]、std≈0（dim2=0.0072/dim5=0.0003/dim6=0.0064）→ 常数；`left_gripper` mean 4.462、全开 4.5 [S5]。
+- **夹爪量纲冲突**：数据集卡写 Dex1 range **5.5–0.0**（open→close）[S34]；HangCup `action.left_gripper` max=**4.5**，`observation.state.left_gripper` max≈**4.78**；`action.gripper_controls` 为 4 维，均值约 [9.995, 0.009, 8.135, 0.074]（left_trigger, left_squeeze, right_trigger, right_squeeze）[S5]。**不能假设 4.5 或 5.5 是 API 满量程**；必须做命令→实测宽度标定曲线。
+- 社区 `unibot-muscle-memory` 校准 [S8]：gap=w_meas−w_cmd，自由 p99 +0.040、stall +0.247（约 18 帧）、运动中可达 +0.45（必须 settle 后读）；滞回 gap_on=0.15/gap_off=0.08、settle_eps=0.02/3 帧、hold 3 帧；held width 逐任务差异大（HangCup 0.304±0.009、PlugCharger 0.261±0.025、Unlock 0.499±0.053、PlugInEthernet 0.572±0.144、DisconnectEthernet 0.982±0.025）；FruitCollection/FruitSorting/OrganizeBookshelf `width_repeatable=false`；ArrangeTestTubes `grasp_events=0`、ConveyorSorting 仅 9 事件；ArrangeTestTubes/PaperCupStacking/PlacePhotoFrame 从不闭合夹爪（需更高 close_cmd_max）；全开≈4.5。
+- 语言：每任务 5 条 "@" 分隔英文改写，共 160 条；任务页另有官方中英描述（约 9–11 种说法/任务）[S4,S5]。
+- 官方任务：32 任务=12 易+12 中+8 难、共 94 计分步骤、每任务合计 100 分、分值∈{20,25,30,40,50}；步骤以 pick&place 为主（27 步含“抓”、44 步含“放”）[S4]。
+
+### 2.5 社区/工程证据
+
+- `unibot-muscle-memory`：800,513 参数 looped transformer、无视觉、17/32 数据集 17,320 episodes/6,716,092 帧、CPU 3–5ms、成功率近零但靠回放拿 partial step-score credit；videos/ 树全 32 任务约 796GB；confidence-gated replanning；ee 需 G1 URDF FK [S7]。
+- `xr_teleoperate` 的 4 抽头加权滑动平均：权重 0.4/0.3/0.2/0.1，30Hz；保留 2Hz 的 92%，但 7–15Hz 仅 20–32%；约 1 帧延迟 [S29,S35]。policy 命令有 61–69% 方向反转，但 97% 净运动被保留 [S29]。
+- 相机：head_stereo 双目 + 两腕；API 4 路单目；相机位置/视场差异是 sim-to-real 的独立大坑 [S5,S29]。
+- 夹爪：`gripper_controls` 的 squeeze 是训练期力代理；部署只有宽度/命令，可做特权蒸馏 [S5,S8]。
+
+### 2.6 真实参照与纠错
+
+- 榜单仍占位；「榜首<30%」不可用 [S1,S2]。
+- UniBot 公开可核实最强之一 31.6%/52.1 [S29]；RoboChallenge Table30 V2 榜首 43.33%（每本体一个多任务模型）[S32,S33]；两者不是同一评测，只作量级参照。
+- 本轮结论：**不要用“榜首<30%”做保守假设；按 30–45% 头部区间设计，目标先把公开 31.6% 的可复现基线打出来，再冲 40%+。**
 
 ## 3. 算法总览
 
@@ -79,99 +113,168 @@
 obs: 4×RGB(单目) + proprio(左右臂/EE/夹爪/lower_body) + language
    │
    ├─ S1 SPB 感知骨干（每帧/事件）: 4 路开放词表检测+掩码+点跟踪
-   │      ├─ 跨视角对象 ID 关联（高位↔腕部）→ 一致性票 → B4 quorum
+   │      ├─ 跨视角对象 ID 关联（高位↔腕部）→ 一致性票 → B4/CIF
    │      ├─ 关键瞬间帧缓存（抓取/插入）→ 记忆 [S26]
-   │      └─ 单目 3D 先验（训练期由 head_stereo 双目蒸馏而来 [S5]）
+   │      └─ 单目 3D/相机几何（训练期由 head_stereo + state_d435 蒸馏 [S5]）
    │
    ├─ B1 SSG-BT（episode 开始/事件触发）: language → 检索/编译 BT → 现场槽位 grounding
-   ├─ B3 GAV+（每 chunk）: 叶 prompt + grasp anchor + obs → ee 6D / joint 7D chunk
-   │      └─ stage/progress/grasp-width 辅助头；低置信回退
-   ├─ P2 候选共识（事件触发，异步）: N 候选 chunk → 谓词/进度打分选优；
-   │      episode 不确定性超阈 → 触发 B4 恢复 [S23]
+   │      └─ F4 CSV: 94 步 → 12–16 子任务 + 对象槽
+   ├─ B3+ 动作基座（每 chunk）: WAM(FLUX 3 Action) 优先 / VLA 回退
+   │      ├─ 输入: 子任务 prompt + 对象槽 + 4 视角 + proprio
+   │      ├─ 输出: ee 6D / joint 7D chunk；chunk 长度可调
+   │      └─ WAM 预测未来 → F1 的 surprise 证据
+   ├─ F1 CIF 接触-交互融合（30Hz）: 宽度/本体/视觉/WAM surprise
+   │      └─ contact/hold/slip/disturb/insert/jam + hold confidence
+   ├─ F2 BRVF 双臂: hold 臂锁载体 → act 臂在 hold 系执行 → 干扰跟随
    ├─ B5 GSL 技能叶: approach → close-until-stall → lift-verify → transport
-   │      → place/release → retreat/regrasp；D1 双臂模式：hold-act / transport-support
-   └─ B4 BTX（tick 执行器 + 低频异步 VLM）
-          ├─ 证据群体：4 视角×2 臂本体×VLA 头×VLM，滞回+2-of-3 quorum
-          ├─ 完成位图 P_t；POST 监控：撤销/位移 → 重入最低破损步 + 重绑定
-          └─ Fallback/Retry/Parallel；按剩余分值与依赖排序；P3 记忆池回灌阈值
+   │      → place/release → retreat/regrasp；F3 最终 1 秒保持
+   ├─ B4 BTX（tick 执行器 + 低频异步 VLM）
+   │      ├─ 证据群体：4 视角×2 臂本体×WAM/VLA 头×CIF×VLM
+   │      ├─ 完成位图 P_t；POST 监控：撤销/位移 → 重入最低破损步 + 重绑定
+   │      └─ Fallback/Retry/Parallel；按剩余分值与依赖排序
+   ├─ F3 SAP: success 优先；near-miss 组合；风险预算；180 秒
+   └─ P3+ rollout 飞轮: 不计分调试 → 质量标注 → 失败视频监督 → 重训
    B0 CAAG: shape/dtype/finite/token/pivot 常数/端口隔离/deadline
 ```
 
 ## 4. 创新点详表
 
-### S1 SPB：共享感知骨干 + 双目蒸馏（P0，本轮主押注）
+### B3+ WAM 优先的统一动作基座（P0，本轮主押注）
 
-- **动机**：B1 槽位 grounding、B4 谓词（containment/count/spatial/open-close/slip）、B5 目标跟随全部消费视觉证据，但上一版未显式定义感知层；API 无深度/标定/双目，4 路单目是唯一证据源；human_1/human_4 移动物体要求抗移位重捕获；unseen_object_3 要求开放词表。**数据侧 head_stereo 双目提供免费 3D 真值** [S5]，不用即浪费。
-- **与现有方案的差异**：不做独立 6-DoF 抓取管线（旧 G2，已冻结），而是把感知做成全系统共享的单一证据服务；不做每 tick 重分割的重计算，检测/跟踪事件触发+跨帧传播（CoTracker 式点跟踪）；唯一利用「训练数据有立体、部署只有单目」这一不对称的方案。
+- **动机**：公开证据显示 WAM 已领先——FLUX 3 Action 7B 在仿真 RoboLab-120 榜单提交 42.92%（六 seed 均值 41.60），LoopWAM 在真机 Table30 V2 43.33% 第一（每本体一个多任务模型），TabTabTab 用 FLUX 拿到 UniBot 公开最强样本之一 31.6% [S29,S30,S32,S36]。继续默认纯 VLA 是把最强证据放在一边。
+- **与现有方案的差异**：不是“再训一个更大的 VLA”，而是把 B3 升级为 **WAM-first、VLA-fallback** 的统一动作基座；WAM 的预测头不用于开环规划，而用于 F1 的“预测未来 vs 实际未来”surprise；VLA 保留语义 grounding 和低成本回退。单一共享权重服务 32 任务，子任务 prompt 区分技能，不按 task id。
 - **设计**：
-  1. 每路相机：开放词表检测（对象类=任务相关词表）+ 掩码 + 质心/关键点 + 点跟踪；
-  2. 跨视角关联：高位↔高位、高位↔腕部对象 ID 一致性（外观特征+时序+运动一致性），一致性票供 B4 quorum；
-  3. 单目 3D 头：从单目特征回归物体相对 base 的 3D 位置/尺度（训练期以 head_stereo 视差 3D 为监督蒸馏）；腕部相机输出相对位移用于 approach 伺服闭环（无标定，image-based）；
-  4. 关键瞬间记忆：抓取/插入/释放瞬间帧+掩码缓存入 episode 记忆，供 VLM 核验与 P3 回灌 [S26]。
-- **形式化**：训练损失 `L_spb = Σ_views CE(det) + λ_trk L_track + λ_3d ||f_mono(x) − z_stereo||`（Huber）；`z_stereo` 由 head_stereo 视差三角化得到（离线一次性处理 33k episodes 的采样帧）；`vote_v = 1[多视角 ID 一致]`。
-- **技术可行性**：检测/跟踪均为成熟组件，可 CPU/GPU 混合、事件触发控制频率；双目三角化仅需对 33k episodes 抽样帧离线跑一次（796 GB 视频树太大，只解码采样段 [S7,S8]）；蒸馏头为小 MLP/CNN，训练成本远低于 VLA 本体。
-- **落地步骤**：S1 双目 3D 管线（标定-free 视差→点云→物体质心轨迹）在 HangCup/PlugCharger 上验证；S2 检测+跟踪 baseline；S3 跨视角关联；S4 单目 3D 蒸馏头训练与离线评测；S5 接入 B4/B5；S6 不计分调试观察移位重捕获。
-- **风险与缓解**：head_stereo 双目标定未知→用极线几何自标定+人工抽检；双目遮挡/反光→只取高置信帧、多帧中值；单目 3D 误差大→只作先验，approach 端靠腕部伺服+接触证据闭环收尾；算力→事件触发+降采样（image_resize 可降到 240×320 [S6]）。
+  1. embodiment：4 相机（高位左/右、腕左/右）+ 14 臂关节 + 2 夹爪 + 7 pivot；动作优先 ee（base 系 6D xyz+rpy + 夹爪 1D），joint 7D+1 对照。
+  2. 基座：FLUX 3 Action 7B（开放权重）；冻结 VAE/文本编码器，微调状态编码器/动作头；LoRA/FP8 控算力；输入子任务 prompt + 对象槽 + 4 视角 + proprio；输出 16–32 步 action chunk。
+  3. 训练：真实演示 only；F4 子任务标签；sqrt 任务采样；闭环评测选 checkpoint；chunk 长度/滤波器在环；先 10 任务再 32 任务课程。
+  4. 推理：policy 调用约 1 秒；chunk 执行 1–2 秒；计划缓存；orchestrator 0.5 秒异步；B7 双频服务。
+  5. 回退：VLA（UnifoLM-VLA-0 / LingBot-VLA 2.0）保留；WAM 许可/算力/延迟不达标时回退。
+- **技术可行性**：7B；官方 RoboLab 榜单记录约 34.4GB VRAM（BF16）；FLUX 开放权重、支持微调；TabTabTab 已在 8×H100 上 21 天完成 32 任务训练；LoRA/FP8 可把成本压到单机多卡；推理 1 秒与公开头部一致 [S29,S30]。
+- **所需资源**：数据=33k episodes + 160 改写 + F4 子任务标签；算力=8×H100 级（全参）或 1–2×H100（LoRA）；接口=4 相机/EE/夹爪/proprio；人力=1 名训练工程师 + 1 名评测工程师。
+- **落地步骤**：S1 定义 G1 embodiment 与动作/状态归一化；S2 在 HangCup/ColorArrangement 复现 FLUX 微调；S3 接 F4 子任务 prompt；S4 10 任务课程；S5 32 任务全量；S6 闭环选模；S7 与 VLA 对比；S8 真机不计分调试。
+- **风险与回退**：算力/许可/微调不稳/1 秒延迟→LoRA/FP8/蒸馏/回退 VLA；WAM 视频预测在 G1 数据上不收敛→只保留动作头，预测头仅做辅助损失；许可（FLUX Kommunity，商用<$5M）→核查竞赛条款 [S30]。
 
-### P2 候选群体共识（P1）
+### F4 CSV 跨任务共享子任务词表（P0，本轮主押注）
 
-- **动机**：flow/diffusion VLA 同一状态多采样可得不同轨迹与结果 [S23]；单样本等价于掷骰子；谓词/进度/锚点头已有，正好当候选评分器；episode 级不确定性是失败前兆（AUC 0.851 [S23]）。
-- **差异**：不同于外部 corrector 或大 ensemble（成本高），用「VLA 自身多采样 + 已有头打分」的轻量 best-of-N / P&P；只在关键节点（步骤切换、抓取前、插入前、谓词中间区）触发，N≈4–8；结果缓存、get_action 不等待。
-- **形式化**：`chunk* = argmax_k [λ1 φ_ok(c_k) + λ2 p_progress(c_k) + λ3 anchor_err(c_k)]`；`U_ep = Var_k(φ_ok)` 或 P&P 扰动敏感度；`U_ep > θ_u → B4 进入检查/恢复`。
-- **可行性/步骤**：S1 在演示回放验证多候选差异性与打分器的区分度；S2 触发点选择；S3 与 B4 恢复联动；S4 延迟预算（候选生成可与当前 chunk 执行重叠，流水线化）。
-- **风险**：候选间差异小→只在低熵点触发无意义，先做分布分析；打分器误判→保守融合（与谓词 quorum 联合）；延迟→流水线+预算+可关断（消融保留开关）。
+- **动机**：32 个任务的重叠远大于名字差异；TabTabTab 在 32 任务下把 whole-task prompt 换成 subtask prompt，progress 0.19→0.76、success 0→31/100；10 任务时反而 whole-task 更好 [S29]。这说明 **任务数一多，共享子任务词表是抗样本稀释的核心**。
+- **与现有方案的差异**：不是给每个任务写更长的任务描述，也不是让 VLM 每 tick 自由生成子任务；而是固定的 12–16 个规范子任务 + 对象槽 + 统一 prompt 模板，训练时用 oracle 子任务序列，部署时 orchestrator 选子任务、F1 判完成。把“32 任务”压成“16 技能 × 对象槽”的组合泛化。
+- **设计**：
+  1. 词表：`reach / grasp / lift / move / place / insert / extract / twist / pull / push / open / close / fold / pour / hang / press`（16 个；可按覆盖率合并到 12 个）。
+  2. prompt 模板：`"pick up the {object}"`, `"place the {object} on the {target}"`, `"insert the {object} into the {target}"`, `"pull the {object} to {direction}"`, `"turn the {object} {direction}"`, `"open the {object}"`, `"close the {object}"`, `"fold the {object} along {axis}"`, `"pour from {object} into {target}"`, `"hang the {object} on {target}"`, `"press the {object}"`。
+  3. 映射：94 个官方步骤 → 子任务 + 对象槽 + 目标槽；160 条改写做增广；附录 A 的步骤表逐行标注。
+  4. 训练：oracle 子任务序列（来自官方步骤）→ 单任务 → 10 任务 → 32 任务；sqrt 任务采样；同一子任务跨任务共享权重；保留 whole-task prompt 作为回退/对照。
+  5. 部署：orchestrator（Qwen3.5-9B LoRA 或 4B VLM）每 16 tick 选下一子任务；F1 判完成；B4 推进/重入；orchestrator 失败时回退到 BT 的静态子任务序列。
+- **技术可行性**：不需要新数据；官方 94 步和 160 改写已足够标注；orchestrator 0.5 秒与公开头部一致；WAM/VLA 都可用子任务 prompt；可用留一任务/留一改写评估组合泛化 [S29]。
+- **所需资源**：数据=94 步映射 + 160 改写；算力=orchestrator LoRA 单卡；接口=语言 + 4 视角；人力=1 名标注/评测。
+- **落地步骤**：S1 定义 16 子任务与模板；S2 映射 94 步；S3 训练 oracle 子任务策略；S4 10 任务验证；S5 32 任务验证；S6 学习 orchestrator；S7 留一任务/留一改写；S8 与 whole-task 对照。
+- **风险与回退**：词表覆盖不全→先按 94 步覆盖审计，允许 `other` 兜底；orchestrator 延迟/误选→静态 BT 回退；完成判定错误→F1 兜底；子任务边界与官方步骤不一致→以官方 score_steps 为准，必要时一个子任务拆两步。
 
-### P3 机器人群记忆池（P1，吸收旧 B6）
+### F1 CIF 接触-交互融合 + 完成验证器（P0，本轮主押注）
 
-- **动机**：不计分调试期间 N 端口并行面对不同任务/扰动，失败经验（抓空宽度对、移位后重定位轨迹、谓词误判片段）当前丢弃；全成功演示缺负例；P&P 式不确定性也需要真实失败校准 [S23]。
-- **差异**：不是离线合成增强为主（旧 B6），而是「真实调试失败优先、合成为补充」的统一经验回灌；记忆按 (任务语言簇, 干扰类型, 失败类型) 结构化索引。
-- **内容**：(a) 接触阈值/宽度先验的在线更新（替代一次性 calibration.json [S8]）；(b) 谓词阈值与 quorum 权重校准；(c) verifier/单目 3D 头的增量微调集；(d) 重定位策略库（扫描方向/等待时长）；(e) 合成负例（旧 B6 的 human_1/human_4/unseen 模板）作为冷启动。
-- **形式化**：`Mem = {(τ_lang, cond, fail_type, traj_segment, label)}`；`θ_contact ← θ_contact ⊕ update(Mem)`；回灌训练只用调试/公开数据，不接触测试集。
-- **可行性/风险**：合规上调试日志可用；失败样本少→先积累再回灌；跨端口隔离的是运行时状态而非学习成果（学习更新发生在 episode 间，不违反每端口隔离）；注意更新期间服务一致性（灰度更新+回滚）。
+- **动机**：TabTabTab 自述步骤命名 93.7%，但完成判定从 17% 才到 90%，这是最大瓶颈 [S29]；API 没有力/触觉/深度，唯一力代理是夹爪宽度差 `gap`；human_1/human_4 会移动物体/载体，1 秒保持是成功定义的一部分。单阈值 contact 在 `width_repeatable=false` 任务上会失效 [S8]。
+- **与现有方案的差异**：不是再加一个阈值谓词，而是学习一个 **多模态接触-交互状态估计器**：宽度/命令/本体/视觉/WAM surprise 融合，输出 contact/hold/slip/disturb/insert/jam 与 hold confidence；用训练期双目 3D、`state_d435` 相机位姿、`gripper_controls` squeeze 做特权蒸馏；完成判定要求多模态一致 + 稳定窗口（中间 0.3–0.5 秒，最终 1 秒）。WAM 的预测未来作为“自由世界模型”提供 surprise，不另训规划器。
+- **设计**：
+  1. 输入：`w_cmd_L/R, w_meas_L/R, gap, Δw`；双臂关节 q/δq、EE 位姿/速度、夹爪命令；4 路视觉（物体掩码质心/速度、腕部光流、跨视角 ID 一致）；WAM 预测 latent/视频与实际 latent/视频的误差；可选 `state_torso` 蒸馏。
+  2. 模型：1–2 层 causal Transformer/TCN，hidden 256，窗口 30–60 帧（1–2 秒）；多任务头：contact、hold、slip、disturb、insert、jam、hold_confidence、object_rel_pose（可选）。
+  3. 标签：B2 的夹爪事件/stall 规则给弱标签；视觉物体-EE 相对运动给 slip；human_4/合成扰动给 disturb；插入轴相对运动给 insert；宽度停滞+无进度给 jam；最终 1 秒稳定给 hold。
+  4. 训练：多任务 BCE/回归 + 时序平滑 + 类不平衡加权；双目 3D/相机位姿/squeeze 特权蒸馏；成功/扰动片段对比学习；留一任务评估。
+  5. 部署：30Hz、<5ms；事件触发；输出给 B4 完成判定/B5 抓取校验/F2 hold 门控/F3 最终保持；失败时回退到 B2 阈值。
+- **形式化**：
+  - `gap_t = w_meas,t − w_cmd,t`；`Δw_t = w_meas,t − w_meas,t−1`。
+  - 跨模态一致：`z_v`=视觉物体相对 EE 位姿，`z_p`=EE+抓取变换推算的物体位姿；`a_t = exp(−||z_v−z_p||²/σ²)`。
+  - `slip_t = 1[closed ∧ a_t<θ_a ∧ ||Δz_v||>ε]`；`disturb_t = 1[external motion ∧ hold_confidence<θ_h]`。
+  - `insert_t = σ(f(Δee_along_axis, Δobject_along_axis, contact))`；`jam_t = 1[closed ∧ |Δw|<ε_w ∧ no_progress>k]`。
+  - 完成：`done_i(t) = 1[quorum(contact/hold/visual/pose) ∧ stable_for(W_i)]`；中间步 `W_i=0.3–0.5s`，最终 `W=1.0s`；任何模态破坏则重置计时。
+  - WAM surprise：`s_t = ||φ(video_pred)−φ(video_obs)||`；`s_t` 超阈值 → 检查/恢复，不直接判失败。
+- **技术可行性**：33k episodes 足够训练小模型；宽度/本体/视觉均已有；WAM surprise 复用 B3+ 预测头，无额外大模型；30Hz 小模型可 CPU/GPU；无深度/力觉依赖。
+- **所需资源**：数据=33k episodes + B2 标签 + 合成扰动；算力=单卡训练/CPU 推理；接口=4 视角+proprio+夹爪；人力=1 名感知/控制工程师。
+- **落地步骤**：S1 在 HangCup/PlugCharger 标 contact/slip/disturb；S2 训练 CIF；S3 离线 AUC/完成 FPR；S4 接 B4/B5；S5 不计分调试 T05/T10/T26/T18/T19/T31；S6 1 秒保持验证；S7 消融（去视觉/去宽度/去 WAM surprise）。
+- **风险与回退**：宽度不可重复→视觉/动力学兜底；扰动样本少→合成 + human_4 回放；标签噪声→弱监督 + 多任务；假完成→多模态 quorum + 1 秒稳定；延迟→事件触发 + 小模型；WAM surprise 不敏感→只用动作/视觉。
 
-### D1 双臂角色语法（P1）
+### F2 BRVF 双臂相对位姿虚拟夹具（P1，升级 D1）
 
-- **动机**：T05/T10/T26（扶+插/拔，插入步 40–50 分）、T18（拉书包）明确双手；T05 的 human_4「移动道具手握网口」专打 hold 臂；无碰撞模型/力觉下双臂并发易干涉。
-- **差异**：不是让 VLA 隐式学双手，也不是通用运动规划，而是三模式角色语法 + 保守并发守护（guarded execution 思路 [S25]）：
-  1. `hold-act(X, Y)`：hold 臂先到位→闭合至 stall 锁定（接触证据）→act 臂执行；hold 臂全程保持宽度带+微小位移补偿；干扰移动载体时 hold 臂跟随（保持相对位形）。
-  2. `transport-support(X)`（T18）：先单臂拉载体到目标→再操作内容物；两阶段串行，避免同时动。
-  3. 保守并发约束：时间错峰（hold 先 settle 再 act 启动）+ 空间分区（左右臂 EE 目标限制在各自半区，越界即降速/暂停 act 臂）+ 限速与中间 waypoint 检查。
-- **形式化**：`hold_state = Hyst(stall_hold; on/off)`；`act 允许 ⇔ hold_state ∧ dist(ee_L, ee_R) > d_min ∧ both_in_own_zone`；干扰时 `hold 臂目标 ← hold 臂目标 + Δ(载体)`（由腕部视觉相对位移估计）。
-- **可行性/步骤**：数据侧从 B2 挖左右臂 gripper 事件时序（谁先谁后、hold 起点相对 act 起点的偏移分布）作同步先验；技能实现复用 B5 原语；S1–S4 同 B5，S5 用不计分调试 T05/T10/T18/T26 验证 hold 稳定性与零干涉。
-- **风险**：左右臂工作空间重叠区任务（中间插入）→分区阈值放宽+限速；hold 臂跟随引入抖动→低通+死区；双手数据左右归属不清→按动作通道+EE 轨迹判定（B2 审计）。
+- **动机**：真正需要双手的任务远多于 4 个：T05/T10/T26（扶+插/拔）、T18/T19/T23/T31（扶包/拉链）、T16（扶毛巾+折叠）、T32（扶杯+针管）、T17/T28/T29（扶盒+放置/盖）、T14（扶瓶+拧/倒）、T12（扶锁+拧钥匙）。human_4 专门移动“扶着的那只手”的目标 [S4]。API 无碰撞模型/力觉，双臂并发容易干涉。
+- **与现有方案的差异**：把 D1 的离散 hold-act 升级为 **连续相对位姿虚拟夹具**：hold 臂锁住载体后，act 臂的目标写在 hold 臂坐标系里；human_4 移动载体时 hold 臂跟随，act 臂目标随之平移，保持相对位形；CIF 的 hold confidence 掉下阈值就暂停 act、重抓。不是让 VLA 隐式学双手，也不是通用运动规划。
+- **设计**：
+  1. 角色分配：`hold`（稳定载体）/`act`（操作）/`transport-support`（先搬载体再操作）；按任务语言+物体角色+数据时序先验分配；不确定时串行。
+  2. 相对夹具：`T_rel = T_hold^{-1} T_act`；act 目标 `T_act* = T_hold T_rel*`；hold 跟随用腕部视觉相对位移 + EE 速度，低通+死区。
+  3. 门控：`act_ok ⇔ hold_confidence>θ_h ∧ dist(ee_L,ee_R)>d_min ∧ zone_ok`；CIF 检测 slip/disturb 时暂停 act、重抓/重定位。
+  4. 并发：hold 先 settle 再 act；左右半区限速；越界降速/暂停；中间插入任务放宽分区但限速。
+  5. 任务审计：附录 A 逐任务标 hold/act/transport；至少覆盖 14 个双手任务。
+- **形式化**：`hold_state=Hyst(stall_hold; on/off)`；`T_rel* = T_hold^{-1} T_act_target`；`T_act_cmd = T_hold T_rel*`；`act_ok` 如上；干扰时 `T_hold ← T_hold Δ(载体)`，`T_act_cmd` 同步更新。
+- **技术可行性**：数据侧可从 B2 挖左右臂 gripper 事件时序；hold 臂可用经典视觉伺服/阻抗式位置保持；act 臂用 WAM/VLA；不需要力觉/碰撞模型。
+- **所需资源**：数据=左右臂事件时序 + 14 任务标注；算力=现有 policy；接口=双臂 EE/夹爪；人力=1 名控制工程师。
+- **落地步骤**：S1 审计双手任务；S2 挖时序；S3 实现 hold 控制器；S4 相对夹具；S5 CIF 门控；S6 不计分调试 T05/T10/T26/T18/T19/T31/T16/T32；S7 消融。
+- **风险与回退**：工作空间重叠→分区放宽+限速；hold 抖动→低通+死区；角色不清→串行；CIF 误判→回退固定 hold 宽度；双臂数据左右归属不清→按动作通道+EE 轨迹判定。
 
-### B0 CAAG（P0 硬护栏，保留）
-- 动机/差异/步骤/风险同 v2：合同表（metadata/obs key 白名单与偏移/动作形状与有限性/token 两处/pivot pooled mean 且 episode 内常数/chunk 边界/端口隔离/deadline/动作平滑）+ preflight + 运行时 guard + 多端口 chaos；不裁剪正常动作、只修非法/异常值 [S5,S6,S7]。
+### F3 SAP 计分感知策略（P1）
 
-### B1 SSG-BT（P0，保留）
-- 94 步骤→类型化 BT DSL（GuardedSequence/Fallback/Retry/Parallel/Condition/Action(skill,params,w)），叶只用通用技能；离线 4B 级 VLM+规则+人工审计；推理时语言检索+现场 grounding；留一改写/留一任务评估。外部佐证升级：Subtask-Conditioned DiT 证明「每 episode 一次知识工作→typed 子任务计划」的分工 [S24]；GenBT 证明 4B 级 VLM 编译 BT 可行 [S18]。
+- **动机**：排名先 success 后 progress；success 要求所有步骤+最终 1 秒保持；每任务 10 次×180 秒；头部 19/32 任务至少成功一次（评测日展示为每任务一次运行），剩下 13 项是边际机会 [S29]。在已成功任务上刷进度不如把 near-miss 转 success。
+- **与现有方案的差异**：不是“更保守”或“更激进”的单开关，而是显式的 **success-first 风险预算**：按任务估计成功率、near-miss 距离、剩余时间、失败代价，决定探索/保守；保护已完成步骤；最终 1 秒保持；progress 只做 tie-break。
+- **设计**：
+  1. 任务 ROI：`p_success(task)`、`near_miss(task)`、`remaining_steps`、`time_budget`；优先 near-miss + 高权重步骤。
+  2. 风险预算：success 是 lexicographic 第一目标；只有能提高 `p_success` 的探索才做；纯 progress 提升但降低 success 的动作不做。
+  3. 执行：B4 后置监控；撤销重入最低破损步；最终 1 秒保持；不要提前释放/撤退；180 秒内避免慢 LLM。
+  4. 组合：32 任务等权；按 near-miss 分配调试/训练资源；已解决任务保持基线，不牺牲。
+  5. 测量：10 次运行/任务；power analysis（100 episodes 才能信 12 点差异 [S29]）；per-task 置信区间。
+- **形式化**：`max Σ_t E[1[success_t]]`，`s.t. time_t≤180s`；`action = argmax [p_success gain − λ risk]`；`progress` 仅用于 tie-break/学习；`final_hold=1s`。
+- **技术可行性**：不需要新数据；用官方权重/步骤；B4/F1 已提供完成判定；风险预算可配置。
+- **所需资源**：数据=调试成功率；算力=无额外；接口=官方计分；人力=1 名评测。
+- **落地步骤**：S1 估计每任务 p；S2 标 near-miss；S3 风险预算；S4 最终保持；S5 10 次运行验证；S6 与 progress-first 对照。
+- **风险与回退**：p 估计噪声→贝叶斯/区间；near-miss 误判→保守；探索导致已解决任务回退→保护基线；进度公式未知→两种语义下都不亏。
 
-### B2 GKM+（P0，保留+双臂时序）
-- 夹爪开合事件/停滞宽度/pre-grasp-grasp-lift-transport-place 阶段/EE 轨迹/与 94 步对齐的 stage 标签/grasp anchor(6D+宽度)/next-gripper-event keyframe/逐任务接触校准/撤销-移动负例；本轮新增：**左右臂事件时序对齐**（D1 同步先验）与 **head_stereo 3D 物体轨迹**（S1 蒸馏标签同源管线）。注意 grasp_events 稀少任务（ArrangeTestTubes=0、ConveyorSorting=9 [S8]）→ 宽度先验缺失时以动力学+视觉证据兜底。
+### P3+ rollout 数据飞轮（P1，升级 P3）
 
-### B3 GAV+（P0 主押注，保留+蒸馏头）
-- 单一开放基座（UnifoLM-VLA-0 7B / LingBot-VLA 2.0 6.3B + LoRA）服务全部任务；叶 prompt+anchor+观测历史→ee 6D 或 joint 7D chunk；stage/progress/grasp-width 辅助头（StaKe 式监督 [S13]）；闭爪期冻结手臂；保留原指令 prompt 保 steerability [S11]。本轮新增：**单目 3D/深度辅助头**（S1 蒸馏标签），让锚点头有 3D 一致性约束。
-- 许可注意：UnifoLM-VLA-0 为 CC BY-NC-SA，需核查竞赛条款 [S10]；LingBot LoRA 已验证 10K steps/单卡 4090 [S9]。
+- **动机**：LoopWAM 用三轮“部署 rollout→质量标注→重训”把 Table30 V2 从 23.67% 提到 43.33%，每轮约 100 rollouts/task，失败轨迹只给视频监督、不给动作监督 [S32]；TabTabTab 也证明真实数据 only、sim 不迁移 [S29]。全成功演示缺负例，调试 rollout 是免费的真实失败数据。
+- **与现有方案的差异**：不是只存失败片段做阈值校准，而是 **质量标注的 rollout 数据飞轮**：成功轨迹做动作监督，失败轨迹做视频/完成判定/偏好监督；按轮重训；held-out 任务/扰动防过拟合。
+- **设计**：
+  1. 采集：不计分调试 + 8 机器人并行；每任务/扰动/相机条件收集 rollout；每轮约 100/task；记录 obs/action/视频/成功/进度/失败类型。
+  2. 标注：成功/失败/部分成功；失败类型（抓空/滑落/插入失败/扰动/超时）；质量分。
+  3. 训练：成功→动作监督；次优→质量加权动作监督；失败→视频预测/完成判定/对比学习（动作权重为 0）；偏好对（成功 vs 失败）；按轮混入专家数据。
+  4. 评估：held-out 任务/扰动/相机；每轮闭环；防止只涨调试分布。
+  5. 回灌：更新 B3+/F1/B4 阈值；灰度+回滚。
+- **形式化**：`D_round = D_expert ∪ D_success ∪ D_fail(video-only) ∪ D_pref`；`L = L_action(success) + λ_v L_video(all) + λ_c L_completion(all) + λ_p L_pref`。
+- **技术可行性**：不计分调试可用；8 机器人并行；33k 专家数据打底；失败视频监督不需要动作标签；存储/解码是主要成本（796GB 视频树 [S7]）。
+- **所需资源**：数据=调试 rollout；算力=每轮微调；存储=视频；人力=1 名数据工程师。
+- **落地步骤**：S1 采集管线；S2 质量标注；S3 一轮重训；S4 held-out 评估；S5 二/三轮；S6 灰度回灌。
+- **风险与回退**：分布偏移→held-out；标签噪声→多标注/规则；过拟合→混专家数据；算力→LoRA/只训头；合规→只用调试/公开数据。
 
-### B4 BTX（P0 主押注，保留+证据群体）
-- 可重入 GuardedSequence（每 tick 重评已完成叶谓词，破损重入最低步+重绑定）、多证据谓词融合（滞回+2-of-3 quorum）、事件触发 VLM（异步+缓存+预算）、Fallback/Retry 按剩余分值与依赖排序、对象缺失扫描/等待、episode 记忆。本轮升级：票源显式化为**证据群体**（4 视角×2 臂本体×VLA 头×VLM），S1 的跨视角一致性票与 P2 的不确定性信号接入；confidence-gated replanning 与社区实践一致 [S7,S23]。
+### S1 SPB 共享感知骨干 + 特权蒸馏（P1，保留/更新）
 
-### B5 GSL（P0 主押注，保留）
-- approach(余量 0.06)→close-until-stall(settle 0.02/3 帧、滞回 0.15/0.08、闭爪冻结手臂)→lift-verify(2–3cm+宽度持续+视觉跟随)→transport→place/release→retreat/regrasp(MAX_ATTEMPTS=3)；宽度只作先验（width_repeatable=false 任务靠动力学证据 [S8]）；夹带检测入宽度/掩码后置条件（T11）。
+- **动机**：B1 槽位 grounding、B4 谓词、B5 目标跟随、F1 视觉证据都消费感知；API 无深度/标定/双目；human_1/human_4 要求抗移位重捕获；unseen_object_3 要求开放词表；数据侧 head_stereo 双目、state_d435、state_torso 是免费 3D/几何监督 [S5]。
+- **差异**：不做独立 6-DoF 抓取管线；把感知做成全系统共享证据服务；事件触发+跨帧传播；唯一利用“训练有双目/相机位姿、部署只有单目”的不对称。
+- **设计**：4 路开放词表检测+掩码+点跟踪；跨视角 ID 关联；单目 3D/相机几何头（双目+state_d435 蒸馏）；关键瞬间记忆；跨视角一致性票；相机位置/FOV/颜色增广。
+- **可行性/步骤/风险**：沿用 v3 S1；新增 O-CAM 相机鲁棒性；双目自标定失败→高置信帧+人工抽检；3D 只作先验；跨相机测试。
 
-### B7 LSR（P1，保留）
-- 每端口状态隔离（独立进程或共享后端+并发）、预热/静态形状/CUDA Graph/量化、异步 VLM/候选共识、deadline 安全保持、chunk 边界平滑与干预限频、p50/p99/队列/fallback/干预率可观测 [S6,S7]。
+### B0–B5/B7 更新（P0/P1，保留）
+
+| 编号 | 本版更新 |
+|---|---|
+| B0 CAAG | 夹爪命令→宽度标定曲线；filter-aware（4 抽头 0.4/0.3/0.2/0.1，避免双重平滑）；token/pivot 常数/端口隔离；动作有限性/形状/边界 |
+| B1 SSG-BT | 94 步→BT；接 F4 子任务词表；最终 1 秒保持作为 BT 后置条件；留一改写/留一任务 |
+| B2 GKM+ | 左右臂事件时序；`gripper_controls` squeeze 作为力代理；head_stereo 3D 轨迹；grasp anchor；负例 |
+| B4 BTX | 完成判定升级为 SCV（F1）；证据群体（4 视角×2 臂×WAM/VLA×CIF×VLM）；1 秒保持；撤销重入 |
+| B5 GSL | close-stall/lift-verify/regrasp；标定曲线；双臂 hold；宽度不可重复任务用动力学/视觉兜底 |
+| B7 LSR | 双频服务（policy 1s / orchestrator 0.5s）；计划缓存；8 机器人/24 GPU 参照；量化/静态形状；p99/fallback |
+
+### P2 候选群体共识（P2 可选，降级）
+
+- 保留 best-of-N/P&P 作为可选：只在低熵点（步骤切换/抓取前/插入前）触发，N=4–8；用 F1/B4 打分；异步不阻塞 get_action。
+- 降级理由：TabTabTab 的公开收益主要来自子任务提示与完成判定，不是多候选；P2 的 +5.3pp 证据来自 LIBERO/SmolVLA，未在 UniBot 真机验证 [S23]。
+- 回退：无正增益或 p99 破线即关闭。
 
 ## 5. 关键公式与实现细节
 
-1. **BT/进度目标**：`P_t^i = Hyst(φ_i(o_t,h_t))`；`advance_i ⇔ ΔP_i=1 ∧ quorum`；`reenter_i ⇔ P_{t-1}^i=1 ∧ P_t^i=0`；`J = E[Σ_i w_i P_T^i] + λ_succ·1[∧_i P_T^i]`；`w_i` 官方分值。
-2. **接触检测**（沿用社区校准 [S8]）：`gap=w_meas−w_cmd`；`stall=(w_cmd≤c_max) ∧ settled(ε=0.02, k=3) ∧ gap>gap_on=0.15`；`held=Hyst(stall; off=0.08, hold=3)`；闭爪期冻结手臂；宽度先验 `[w_lo,w_hi]=held_width±0.12`（repeatable=false 时禁用）。
-3. **S1 双目蒸馏**：离线 `z_stereo = triangulate(head_L, head_R, mask)`（自标定极线几何）；`L_3d = Huber(f_mono(x_high, x_wrist), z_stereo)`；线上一致性票 `vote_v = 1[ID 关联一致]`。
-4. **P2 候选共识**：`chunk* = argmax_k λ1 φ̂ + λ2 p_prog + λ3 (−anchor_err)`；`U_ep = Var_k(φ̂(c_k))`；`U_ep>θ_u → B4 检查/恢复`；触发点=步骤切换/抓取前/插入前/谓词中间区；N=4–8，流水线化不阻塞 get_action。
-5. **D1 双臂**：`hold_state=Hyst(stall_hold)`；`act_ok ⇔ hold_state ∧ dist(ee_L,ee_R)>d_min ∧ zone_ok`；hold 跟随：`Δhold ← g(腕部相对位移)`；时间错峰：hold 先 settle 再 act。
-6. **谓词融合**：`p_i = σ(b + Σ_j α_j f_j + β p_head + γ vote_v)`；滞回+2-of-3；VLM 仅 `p_i∈[θ_lo,θ_hi]` 或步骤切换/异常时异步确认。
-7. **VLA 损失**：`L = L_action + λ_s L_stage + λ_k L_key + λ_g L_grasp + λ_p L_progress + λ_d L_3d`；保留原指令 prompt 回退。
-8. **控制空间**：优先测 ee（base 系 6D xyz+rpy，锚点直接可用）；joint 对照；pivot 每 episode 发 pooled mean 常数 [S5,S7]；image_resize 降到 240×320 控感知带宽 [S6]。
+1. **WAM 动作损失**：`L_act = E[||a_t − a*_t||_H]`（chunk Huber）；`L_video = flow-matching`；`L = L_act + λ_v L_video + λ_s L_subtask + λ_c L_completion`；冻结 VAE/文本编码器，只训状态/动作头/LoRA。
+2. **CSV 映射**：`step_i → (subtask s_i, object o_i, target g_i)`；prompt `π(s_i,o_i,g_i)`；`oracle` 训练序列来自官方 score_steps；`orchestrator` 部署时 `s_t = argmax p(s|o_t, history)`；F1 判 `done_i` 后推进。
+3. **CIF 融合**：`gap_t=w_meas−w_cmd`；`a_t=exp(−||z_v−z_p||²/σ²)`；`slip=1[closed∧a_t<θ_a∧||Δz_v||>ε]`；`disturb=1[external∧hold_conf<θ_h]`；`insert=σ(f(Δee_axis,Δobj_axis,contact))`；`jam=1[closed∧|Δw|<ε_w∧no_progress>k]`；`done=1[quorum∧stable_for(W)]`；`W=0.3–0.5s`（中间）/`1.0s`（最终）；WAM surprise `s_t=||φ(pred)−φ(obs)||`。
+4. **BRVF**：`T_rel=T_hold^{-1}T_act`；`T_act_cmd=T_hold T_rel*`；`act_ok⇔hold_conf>θ_h∧dist(ee_L,ee_R)>d_min∧zone_ok`；干扰时 `T_hold←T_hold Δ(carrier)`。
+5. **SAP**：`max Σ_t E[1[success_t]]`，`s.t. time≤180s`；`action=argmax[p_success gain−λ risk]`；progress 只做 tie-break；最终 `hold=1s`。
+6. **夹爪标定**：`w_meas = f(cmd)` 单调标定；`gap=w_meas−w_cmd`；`stall=(w_cmd≤c_max)∧settled(0.02,3)∧gap>0.15`；`held=Hyst(stall; off=0.08, hold=3)`；`squeeze` 训练期力代理，部署不用；`width_repeatable=false` 时禁用宽度先验。
+7. **滤波器**：`y_t=0.4x_t+0.3x_{t−1}+0.2x_{t−2}+0.1x_{t−3}`，30Hz；~1 帧延迟；训练时把滤波器放进环境，避免双重平滑；chunk 长度与滤波器联合调。
+8. **采样/epoch**：`p(task)∝sqrt(n_task)`；`epochs≈2–3`；`steps≈epochs×N/sqrt(Σn)`；按数据量平方根采样，避免小任务被淹没 [S29]。
+9. **服务**：policy 1s/chunk，orchestrator 0.5s/16 tick；计划缓存；8 机器人/24 GPU；p99/队列/fallback 可观测；LLM 不进 get_action 内环。
+10. **最终保持**：`success ⇔ ∧_i done_i ∧ stable(final_state, 1.0s)`；任何模态破坏重置计时；不要提前释放/撤退。
 
 ## 6. 附录 A：32 任务 / 94 计分步骤编译表（官方 `score_steps`，采集于 2026-12-20 [S4]）
 
@@ -210,11 +313,44 @@ obs: 4×RGB(单目) + proprio(左右臂/EE/夹爪/lower_body) + language
 | T31 | pencil_case | 中 | 拉开拉链(30); 所有文具放入(30); 拉上拉链(40) | — |
 | T32 | syring_water | 中 | 针管从大杯吸水(50); 注入小杯(50) | — |
 
-## 7. 附录 B：BT DSL、技能叶与谓词目录（沿用 v2，D1 扩展）
+## 7. 附录 B：BT DSL、技能叶、谓词与 CSV 映射
 
 - **DSL**：`GuardedSequence(children, post_monitor=true, reentry_budget=k)` / `Fallback` / `Retry(n, backoff)` / `Parallel` / `Condition(φ, w)` / `Action(skill, params, w)`。示例：T19 `GuardedSequence([Ckpt(upright(pouch),50), Ckpt(zipper_closed,50)])`；T10 `GuardedSequence([Ckpt(held(strip),30), Ckpt(held(plug),30), Ckpt(inserted,40, repair=Parallel([PickHold(strip), Insert(plug,strip)]))])`。
 - **技能叶**：pick_place / pick_hold+Parallel / insert·extract / twist / open_close(hinge/zipper/box) / stack·arrange / count_place / fold / syringe_draw·inject / hang / place_upright·unlock。
-- **谓词目录**：contact/hold（接触+抬升+视觉跟随）、containment/count（T09/T15/T17/T30/T03）、insertion/removal、open/close state（h4 常撤销：T17/T19/T29/T31/T10/T27）、spatial/order、deformable（T16）、liquid（T32）、lock（T12）、dynamic（T24）；每谓词标注主证据与重入触发；S1 提供跨视角一致性票。
+- **谓词目录**：contact/hold（接触+抬升+视觉跟随）、containment/count（T09/T15/T17/T30/T03）、insertion/removal、open/close state（h4 常撤销：T17/T19/T29/T31/T10/T27）、spatial/order、deformable（T16）、liquid（T32）、lock（T12）、dynamic（T24）；每谓词标注主证据与重入触发；S1 提供跨视角一致性票；F1 提供 contact/slip/disturb/insert。
+- **CSV 映射（16 子任务）**：
+
+| 子任务 | 覆盖任务（示例） | 关键证据/备注 |
+|---|---|---|
+| reach | 全部 | 接近对象/目标；腕部伺服 |
+| grasp | 全部含“抓” | 宽度/接触/抬升验证 |
+| lift | 抓取类 | 2–3cm + 宽度持续 + 视觉跟随 |
+| move | 全部 | EE 相对位移；避障 |
+| place | 全部含“放” | 目标槽/containment |
+| insert | T05/T10/T26/T12/T14/T29/T31/T32 | 插入轴/接触/视觉 |
+| extract | T05/T10/T12/T14/T30/T32 | 拔出/取出 |
+| twist | T12/T14 | 旋转/拧盖/钥匙 |
+| pull | T18/T19/T23/T31 | 拉链/拉包 |
+| push | T05/T10/T26 | 插入/按压 |
+| open | T14/T17/T19/T23/T28/T29/T31 | 开盖/开拉链/开盒 |
+| close | T14/T17/T19/T23/T28/T29/T31 | 合盖/拉拉链 |
+| fold | T16 | 毛巾折叠 |
+| pour | T14/T32 | 倒药/吸水/注水 |
+| hang | T01 | 挂杯 |
+| press | T30 | 拔钉/按压 |
+
+- **双手审计（F2）**：
+
+| 任务 | 角色 | 证据 |
+|---|---|---|
+| T05/T10/T26 | hold 网口/插排 + act 插拔 | 插入步 40–50 分；h4 移动 hold 目标 |
+| T18 | hold 书包 + act 放文具/拉拉链 | 书包需拉近 |
+| T19/T23/T31 | hold 包/拍套/笔袋 + act 拉拉链 | 拉链需稳定载体 |
+| T16 | hold 毛巾 + act 折叠 | 可变形物体 |
+| T32 | hold 杯 + act 针管 | 吸水/注水 |
+| T17/T28/T29 | hold 盒 + act 放置/合盖 | 盖子/托盘 |
+| T14 | hold 瓶 + act 拧盖/倒出 | 旋转+液体 |
+| T12 | hold 锁 + act 拧钥匙/拨环 | 双手稳定 |
 
 ## 8. 实验矩阵与门控
 
@@ -223,44 +359,61 @@ obs: 4×RGB(单目) + proprio(左右臂/EE/夹爪/lower_body) + language
 | O0 | B0 接口合同 | 非法动作/漂移/串扰/p99 | 0 非法/0 串扰 |
 | O1 | B1 编译：32 schema/94 步；160 改写 5 折留一；validity；留一任务 | 覆盖率/准确率/validity | 全覆盖、validity 100% |
 | O2 | B2 关键帧/接触（+双臂时序） | 事件/阶段准确率、接触 AUC、宽度误差 | 停稳后稳定；不可重复任务有降级 |
-| O-V | **S1 感知**：双目 3D 管线精度；单目蒸馏误差；跨视角 ID 一致率；移位重捕获 | 3D 误差(cm)、ID 一致率、重捕获率 | 3D 误差支撑 approach；一致性票可用 |
+| O-V | S1 感知：双目 3D 管线精度；单目蒸馏误差；跨视角 ID 一致率；移位重捕获 | 3D 误差(cm)、ID 一致率、重捕获率 | 3D 误差支撑 approach；一致性票可用 |
 | O3 | B4 谓词/撤销离线回放 | 谓词 P/R、false-advance/reentry | 低于阈值、不振荡 |
-| O4 | B3 VLA：基线复现→辅助头→ee/joint→steerability | 开环 MSE/MAE、头指标、prompt 区分度 | 头达标；有明确胜者 |
-| O-P | **P2 共识**：best-of-N vs 单采样；AUC | 增益、AUC、延迟 | 正增益且 p99 不破 |
+| O-W | **B3+ WAM vs VLA**：闭环；子任务 prompt；chunk；filter-aware；成本 | 成功率/progress、p50/p99、训练成本 | WAM 至少 8 任务胜出且 180s 内完成 |
+| O-CSV | **F4 CSV**：覆盖率；oracle vs 学习 orchestrator；留一任务/改写 | 覆盖率、步骤命名、完成推进 | 覆盖率 100%、命名≥90%、推进≥80% |
+| O-CIF | **F1 CIF**：contact/hold/slip/disturb/insert AUC；完成 FPR；1s 保持 | AUC、FPR、保持通过率 | FPR<5%、最终保持≥95% |
+| O-BRVF | **F2 BRVF**：T05/T10/T26/T18/T19/T23/T31/T16/T32 | hold 位移方差、act 完成率、干涉 | 干涉=0、hold 稳定 |
+| O-SAP | **F3 SAP**：near-miss 转换；success vs progress；10 次噪声 | success、转换率、置信区间 | success 提升且不牺牲已解决任务 |
+| O-FLY | **P3+**：调试 rollout 轮次；质量标注；失败视频监督 | 每轮增益、held-out | 至少一轮正增益 |
+| O-CAM | **S1 相机鲁棒**：位置/FOV/颜色增广；特权蒸馏；跨相机 | 换相机后成功率 | 下降<10 点 |
+| O-GRIP | **夹爪标定**：命令→宽度；gap 自由/接触；squeeze 蒸馏 | 标定误差、抓取成功率 | 不低于社区校准基线 |
+| O-FILTER | **滤波器**：4 抽头在环；方向反转；chunk 边界 | 平滑度、p99 | 不增加延迟且更平滑 |
+| O4 | B3 VLA 基线：复现→辅助头→ee/joint→steerability | 开环 MSE/MAE、头指标 | 头达标；有明确胜者 |
+| O-P | P2 共识：best-of-N vs 单采样；AUC | 增益、AUC、延迟 | 正增益且 p99 不破 |
 | O5 | 不计分单任务调试：T01/T05/T10/T16/T19/T24/T26/T31 等 | 成功率/步骤代理分/重试重入/p99 | 有正增益无抖动 |
-| O-D | **D1 双臂**：T05/T10/T18/T26 | hold 位移方差、act 完成率、干涉次数 | 干涉=0、hold 稳定 |
-| O6 | 消融：无 BT/无重入/无接触/无 S1/无共识/无 VLM | 边际贡献 | 剔除负贡献模块 |
+| O-D | D1/F2 双臂：T05/T10/T18/T26 | hold 位移方差、act 完成率、干涉 | 干涉=0、hold 稳定 |
+| O6 | 消融：无 WAM/无 CSV/无 CIF/无 BRVF/无 SAP/无 flywheel/无 S1 | 边际贡献 | 剔除负贡献模块 |
 | O7 | B7 并发/降级压力 | p50/p99、fallback/干预率 | 满足 §6 |
 
-**门控纪律**：B0 硬门槛；O1/O2/O-V 通过才进 O4；B3/B4/B5/D1/P2 在不计分调试有正增益才进 32 任务 scored；任一回归立即回退「基线 VLA + B0」。
+**门控纪律**：B0 硬门槛；O1/O2/O-V 通过才进 O4；B3+/F4/F1/F2/F3/P3+ 在不计分调试有正增益才进 32 任务 scored；任一回归立即回退「VLA + B0 + B1/B4/B5」。
 
 ## 9. 风险登记（Top）
 
 | 风险 | 概率/影响 | 缓解 | 触发回退 |
 |---|---|---|---|
 | 手册不可读（分式/重试/时限/N/物体集未知） | 高/中 | 只用公开事实；步骤代理分；优先不计分调试 | 不基于未确认规则承诺 |
-| S1 双目自标定失败/遮挡导致 3D 标签噪声 | 中/高 | 极线自标定+人工抽检+高置信帧过滤；3D 只作辅助损失不作硬约束 | 关蒸馏头，VLA 退回 2D |
-| 单目 3D 头误差过大误导 approach | 中/高 | 腕部伺服+接触证据闭环收尾；3D 仅作先验 | 回退视觉伺服抓取 |
-| P2 打分器误判/候选无差异 | 中/中 | 先离线分析候选分布；保守融合；可关断 | 关闭 best-of-N |
-| D1 干涉/hold 跟随抖动 | 中/高 | 时间错峰+空间分区+限速；低通+死区 | 串行化双臂动作 |
-| 谓词误判（假完成/假重入） | 高/高 | quorum+滞回+VLM 确认+重入预算 | 关重入只留监控 |
-| VLM/共识延迟破坏 §6 | 中/高 | 异步+缓存+预算+流水线；不进 get_action | 关 VLM/共识 |
-| 接触宽度不可重复/抓取事件稀少任务 | 高/高 | 动力学证据+视觉跟随兜底；宽度只作先验 | 该任务回退 VLA |
-| ee 下位机动态/IK 未知 | 中/高 | 不计分调试小动作先行；限速；joint 备份 | 切 joint |
-| 基座许可（CC BY-NC-SA）/算力 | 中/高 | 核查条款；LoRA/量化/蒸馏/分端口 | 降级小模型 |
+| WAM 算力/许可/微调不稳/1s 延迟 | 中/高 | LoRA/FP8/蒸馏；核查 FLUX Kommunity 条款；闭环选模 | 回退 VLA |
+| WAM 视频预测在 G1 数据上不收敛 | 中/中 | 预测头只做辅助损失；动作头独立 | 只保留动作头 |
+| CSV 词表覆盖不全/边界与官方步骤不一致 | 中/高 | 先做 94 步覆盖审计；`other` 兜底；以 score_steps 为准 | 回退 whole-task prompt |
+| orchestrator 误选/0.5s 延迟 | 中/高 | 静态 BT 回退；缓存；异步；4B 模型 | 关学习 orchestrator |
+| CIF 标签噪声/宽度不可重复/扰动样本少 | 高/高 | 弱监督+多模态 quorum；合成扰动；视觉/动力学兜底 | 回退 B2 阈值 |
+| 假完成/假重入 | 高/高 | 1 秒保持；多模态一致；重入预算；VLM 异步确认 | 关重入只留监控 |
+| F2 双臂干涉/hold 抖动/角色不清 | 中/高 | 时间错峰+空间分区+限速；低通+死区；串行回退 | 串行化双臂 |
+| SAP 风险预算导致已解决任务回退 | 中/高 | 保护基线；per-task 门控；保守探索 | 关闭风险探索 |
+| P3+ 分布偏移/标签噪声/过拟合 | 中/高 | held-out；多标注；混专家数据；灰度 | 停止回灌 |
+| 相机位置/视场差异 | 高/高 | S1 增广+特权蒸馏；跨相机测试；固定安装 | 回退单相机策略 |
+| 夹爪量纲/标定错误 | 高/高 | 实测命令→宽度；gap 分布；全开/全闭边界；squeeze 只作训练 | 回退保守 close_cmd |
+| 滤波器双重平滑/延迟 | 中/中 | 滤波器在环训练；chunk 联合调；p99 监控 | 降低平滑/加大 chunk |
+| ee 下位机动态/IK 未知 | 中/高 | 不计分调试小动作；限速；joint 备份 | 切 joint |
 | B1 被视为 task-id 查表 | 中/高 | 语言+公开先验编译；通用技能叶；留一评估 | 退化通用 BT/VLA |
 | 步骤分公式未知（增量 vs 终态） | 中/中 | 两种语义下恢复策略都不亏 | 维持恢复策略 |
 
 ## 10. 下轮待核实
 
-1. 飞书手册 [S22]：步骤分公式、重试规则、单任务时限、N、物体集合、外部 VLM/预训练权重使用边界（决定 P3 记忆回灌与基座选择合规性）。
-2. head_stereo 双目的实际标定/同步质量：抽 HangCup 数帧做极线校正与三角化，验证 3D 标签噪声水平（O-V 的第一件事）。
-3. ee 模式 IK/频率/限幅/RPY 约定、chunk 插值；pivot 在 ee 模式下语义。
-4. 官方判定：插入/拉链/盖子/液体/计数是终态还是过程；步骤是否严格按序。
-5. `gripper_controls`[4] 与左右夹爪命令/实测关系；双手任务左右臂归属。
-6. 每任务 5 个示例视频定位与内容（是否含干扰演示）；用于 B1/B2 校验。
-7. 7B/6.3B 在目标硬件/N 端口 p50/p99；量化/蒸馏可行性；4B VLM 本地延迟。
-8. P2/P&P 在本数据分布上的候选多样性与不确定性 AUC（离线可测）。
+1. 飞书手册 [S22]：步骤分公式、重试规则、单任务时限、N、物体集合、外部 VLM/预训练权重使用边界（决定 P3+ 回灌与基座选择合规性）。
+2. 官方榜单/任务 JSON 的反爬是否有可合规读取方式；当前只能沿用公开页面/复盘 [S1,S2]。
+3. FLUX 3 Action 的 G1 微调接口、动作空间映射、许可条款、7B 在目标硬件的 p50/p99；LoRA/FP8 是否够 [S30]。
+4. TabTabTab 的 FLUX 微调细节（是否全参/LoRA、chunk 长度、orchestrator prompt、completion verifier 实现）是否还有 Part 2/代码 [S29]。
+5. `gripper_controls`[4] 与左右夹爪命令/实测关系；Dex1 5.5 vs 4.5 的真实满量程；命令→宽度标定曲线 [S5,S34]。
+6. head_stereo 双目标定/同步质量；state_d435 与 API 相机的几何对应；跨相机泛化 [S5,S6]。
+7. 官方判定：插入/拉链/盖子/液体/计数是终态还是过程；步骤是否严格按序；最终 1 秒保持的精确判定 [S29]。
+8. F4 的 16 子任务对 94 步的覆盖审计；orchestrator 在 32 任务上的步骤命名/完成推进；留一任务泛化。
+9. F1 在 `width_repeatable=false`/`grasp_events=0` 任务上的兜底；human_4 扰动检测的召回/误报。
+10. F2 的 14 个双手任务角色标注；hold 控制器在真实 G1 上的稳定性；双臂工作空间重叠。
+11. P3+ 的不计分调试数据量/存储/合规；一轮重训的真实增益；held-out 设计。
+12. 8 机器人/24 GPU 的服务编排在本队硬件上的可行性；p99/队列/fallback。
 
 ## 11. 来源（检索日期均为 2026-12-20）
 
@@ -270,10 +423,10 @@ obs: 4×RGB(单目) + proprio(左右臂/EE/夹爪/lower_body) + language
 | S2 | 榜单占位 JSON | https://unibot.unitree.com/leaderboard_data.json |
 | S3 | RoboChallenge 真实榜单（Table30 V2 约 43.33%） | https://robochallenge.ai/leaderboard?selectBenchmark=table30_v2 ; https://arxiv.org/html/2510.17950 |
 | S4 | 32 任务元数据 `tasks_v2/<slug>/info.json?v=2026-07` | https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json?v=2026-07 ; https://unibot.unitree.com/challenges.html |
-| S5 | HF collection；HangCup `info.json`/`stats.json`/`tasks.parquet`（本轮复核：head_stereo 双目、pivot 常数、gripper 4.5、torso/base 双系 EE） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ; https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json ; https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/stats.json ; https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/tasks.parquet |
-| S6 | `unibot_submission` README（本轮全文复核） | https://github.com/unitreerobotics/unibot_submission |
-| S7 | `unibot-muscle-memory` MODEL.md（本轮复核：796GB videos、confidence gate、17 数据集名单） | https://github.com/palontologist/unibot-muscle-memory/blob/main/MODEL.md |
-| S8 | 同 repo contact.py / calibration.json / skills.py（本轮复核：grasp_events=0 任务、不闭合任务清单、全开 4.5） | https://github.com/palontologist/unibot-muscle-memory/blob/main/policy/contact.py ; https://github.com/palontologist/unibot-muscle-memory/blob/main/policy/calibration.json ; https://github.com/palontologist/unibot-muscle-memory/blob/main/policy/skills.py |
+| S5 | HF collection；HangCup `info.json`/`stats.json`/`tasks.parquet`（head_stereo、pivot 常数、gripper 4.5、torso/base 双系 EE） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ; https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json ; https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/stats.json ; https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/tasks.parquet |
+| S6 | `unibot_submission` README（接口/控制空间/时延条款） | https://github.com/unitreerobotics/unibot_submission |
+| S7 | `unibot-muscle-memory` MODEL.md（796GB videos、confidence gate、17 数据集名单） | https://github.com/palontologist/unibot-muscle-memory/blob/main/MODEL.md |
+| S8 | 同 repo contact.py / calibration.json / skills.py（grasp_events=0、不闭合任务、全开 4.5） | https://github.com/palontologist/unibot-muscle-memory/blob/main/policy/contact.py ; https://github.com/palontologist/unibot-muscle-memory/blob/main/policy/calibration.json ; https://github.com/palontologist/unibot-muscle-memory/blob/main/policy/skills.py |
 | S9 | LingBot-VLA 2.0 UniBot LoRA | https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora |
 | S10 | UnifoLM-VLA-0（CC BY-NC-SA） | https://github.com/unitreerobotics/unifolm-vla ; https://unigen-x.github.io/unifolm-vla.github.io/ ; https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base |
 | S11 | Hi-VLA 系统研究 | https://arxiv.org/abs/2606.10267 |
@@ -294,10 +447,18 @@ obs: 4×RGB(单目) + proprio(左右臂/EE/夹爪/lower_body) + language
 | S26 | S²Mem: From Sparse Cues to Decision-Relevant Memory in VLA Models | https://arxiv.org/abs/2612.06133 |
 | S27 | VM-VLA: Viewpoint-Robust Monocular VLA via Multi-View Representation Learning | https://arxiv.org/abs/2612.10381 |
 | S28 | Post-hoc Epistemic Uncertainty for VLA Policies | https://arxiv.org/abs/2610.29730 |
+| S29 | TabTabTab 2026-12-18 UniBot 复盘（31.6%/52.1、19/32、FLUX+Qwen3.5-9B、子任务提示 0.19→0.76、完成 17%→90%、8×H100/21 天/$6.7k、4 抽头滤波、相机 gap） | https://tabtabtab.ai/blog/unibot-challenge |
+| S30 | FLUX 3 Action（7B WAM，RoboLab-120 42.92% 榜单提交/六 seed 均值 41.60，开放权重，32 actions ~2s@15Hz/42@30Hz，FLUX Kommunity 许可） | https://bfl.ai/models/flux-3-action ; https://huggingface.co/blog/black-forest-labs/flux-3-action ; https://docs.bfl.ai/flux_3/flux3_action_overview ; https://github.com/black-forest-labs/flux-action ; https://research.nvidia.com/labs/srl/projects/robolab/leaderboard.html |
+| S31 | DreamZero（14B WAM，7Hz，2×GB200，2× 泛化） | https://arxiv.org/abs/2602.15922 ; https://dreamzero0.github.io |
+| S32 | LoopWAM / Table30 V2（43.33%/56.80，每本体一个多任务模型，三轮 23.67→43.33，失败视频监督） | https://arxiv.org/abs/2610.18873 ; https://loopwam.github.io/ ; https://github.com/loop-wam/LoopWAM |
+| S33 | RoboChallenge 榜单（Table30 V2 头部：LoopWAM 43.33、VLA-DM0.5 40.67；每任务 10 rollouts/重试扣 0.5 分） | https://robochallenge.ai/leaderboard?selectBenchmark=table30_v2 ; https://robochallenge.ai/benchmark_detail/table30_v2 |
+| S34 | HF HangCup 数据集卡（Dex1 range 5.5–0.0 open→close） | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup |
+| S35 | Unitree xr_teleoperate 4 抽头加权滑动平均实现 | https://github.com/unitreerobotics/xr_teleoperate/blob/main/teleop/utils/weighted_moving_filter.py |
+| S36 | FLUX 3 Action 第三方复核（42.92 为六 seed 最好；均值 41.60；RoboLab 为仿真） | https://ai.satyajit.si/articles/flux-3-action |
 
 ## 12. 一句话押注
 
-**最值得押注 S1「双目蒸馏共享感知骨干」：官方 33k episodes 的训练数据自带 head_stereo 立体双目，而部署 API 只有 4 路单目、无深度无标定——把双目 3D 免费蒸馏进单目感知与 B3 抓取锚点头，直接解开「谓词/锚点需要 3D 而线上无深度」的死结，这是竞争者大概率忽略的免费 3D 监督来源；其上的 B1/B4 可重入行为树与 B5 接触技能仍是失分点的主攻手。**
+**押注 B3+（WAM 动作基座）+ F4（共享子任务词表）+ F1（接触-视觉融合完成验证器）的组合：公开真机证据显示 WAM 已占 RoboChallenge Table30 V2 榜首（LoopWAM 43.33%，每本体一个多任务模型）与 UniBot 公开可核实最好成绩之一（TabTabTab 31.6%），而 TabTabTab 自述 32 任务下子任务提示把成功率从 0/100 拉到 31/100、最大瓶颈是步骤完成判定（17%→90%）——把“做完没有”用夹爪宽度/本体/视觉/WAM surprise 融合判稳，比换更大 VLA 更直接。**
 <!-- ARTIFACT:END -->
 
 ## A.1 3D感知增强的末端执行器碰撞避免（3D-EE-CCA）算法设计
@@ -545,91 +706,114 @@ obs ──> [C15 CAAG preflight/端口隔离/动作校验] ──> [C15 3D-EE-CC
 **最大风险：C17 的跨机任务分配与换电重分派依赖尚未官方确认的 N、端口绑定顺序与换电后 token/重连语义；若假设不符会产生误分派与 stranded episode，故首版仅以 M0 调度+端口隔离+SLO 监控上线，动作契约由 C15 兜底，跨机负载均衡在 A17 确认与 PV-A' 多机 chaos 通过前不开放。**
 
 <!-- IDEA:START -->
-# UniBot 世界挑战赛 · 想法区（SPG-BT：共享感知骨干 + 三层群体共识 + 双臂角色语法，承载 GARL-BT 主干）
+# UniBot 世界挑战赛 · 想法区（CIF-BT v4：WAM 动作基座 + 共享子任务词表 + 接触-视觉融合完成验证器）
 
-> 灵感循环第 1 轮（新循环）· 灵感词：视觉感知 / 群体智能 / 双臂协作 · 检索日期：2026-12-20。
-> 本区块整体覆盖上一循环的 GARL-BT。主押注链路 B0→B1→B2→B3→B4/B5 保留并继续作为骨架；本轮把上一版的三个「隐性依赖/未组织结构」显式化为三个新模块群：**S1 共享感知骨干**（视觉感知——上一版谓词与 grounding 都假设「有视觉」但没写谁来做）、**P2/P3 群体候选与机器人群记忆**（群体智能）、**D1 双臂角色语法**（双臂协作）。B6 并入 P3；旧 G2（独立双目抓取管线）继续冻结为可选。完整清单、附录与来源表见产物区。
+> 灵感循环第 1 轮（新循环）· 灵感词：传感器融合 / 双臂协作 / 需求洞察 · 检索日期：2026-12-20。
+> 本区块整体覆盖上一版 SPG-BT v3。主干 B0–B5/B7 与 S1/P3/D1 保留；新增 B3+（WAM 优先的统一动作基座）、F4（跨任务子任务词表）、F1（接触-交互融合与完成验证）、F2（双臂相对位姿虚拟夹具）、F3（计分感知策略）；P2 降为可选，P3 升级为“质量标注 rollout 数据飞轮”。完整清单、32 任务表、实验矩阵与来源见产物区。
 
 ## 1. 先核实，再选题
 
-### 1.1 官网复核：反爬页持续，榜单仍按占位处理
-- 2026-12-20 本轮以浏览器 UA + cache-busting 直接 curl `leaderboard_data.json` 与 `tasks_v2/hang_the_cup/info.json`，均返回 JS 反爬校验页（上轮同日早些时候曾绕过抓取）[S1,S2,S4]。因此：榜单继续按「占位、Coming Soon」处理；RoboChallenge Table30（V2 榜首约 43.33%）仍是唯一真实量级参照 [S3]；32 任务/94 计分步骤元数据沿用同日早些时候抓取版本（附录 A 不变）。
-- `unibot_submission` README 全文复核无变化：joint/ee 互斥、ee=base 系 6D xyz+rpy、N 端口从 8765 起、每端口独立 episode/历史隔离、§6 记录每步时延波动与动作统计并可能公示 [S6]。
+### 1.1 榜单与“榜首<30%”的前提需要纠正
 
-### 1.2 社区证据更新：三处新细节
-- `unibot-muscle-memory` MODEL.md「What would come next」确认 [S7]：(a) 作者自评 vision 是「最高价值改动」，全 32 任务 videos/ 树约 **796 GB**（视觉训练成本真实量级）；(b) confidence-gated replanning——低置信时执行更少的 chunk 步（与 B4 低置信回退同思路）；(c) ee 控制需要 G1 URDF 正运动学。
-- `calibration.json`/`contact.py` 新细节 [S8]：ArrangeTestTubes `grasp_events=0`（演示中无闭合抓取事件）；ConveyorSorting 仅 9 个抓取事件、grasped_frame_frac≈0.0011（动态抓取极稀少）；FruitCollection/FruitSorting `width_repeatable=false`；三个数据集（ArrangeTestTubes、PaperCupStacking、PlacePhotoFrame）**从不发全闭夹爪指令**，需更高 close_cmd_max；夹爪量纲自定义、全开 ≈4.5。→ B2 接触校准必须逐任务做；部分任务抓取事件本身稀少，宽度先验覆盖不全，动力学证据+视觉跟随必须兜底。
-- HangCup `stats.json` 复核 [S5]：`action.pivot` mean=[0,0,0,0,0.15,0,0.7384]、std 仅 dim2/5/6 极小非零 → pivot 实际是常数，发 pooled mean 正确；`left_gripper` mean 4.462、范围 0.0096–4.5 → 全开 4.5 确认。
+- 2026-12-20 复核：官网榜单仍显示“即将发布 / Coming Soon”，`leaderboard_data.json` 仍返回反爬校验页 [S1,S2]；因此“榜首成功率<30%”目前没有官方榜单依据。
+- 但公开可核实的真实成绩已经出现：TabTabTab 团队 2026-12-18 复盘，2026-10-23 在杭州用 8 台 G1 评测，**平均成功率 31.6%、平均任务进度 52.1**，32 任务中 19 项至少成功一次 [S29]。这已经高于“<30%”，且他们自述“amongst much larger labs”，不一定是榜首。
+- 真实量级参照仍是 RoboChallenge Table30 V2：WAM 类 LoopWAM 43.33% 成功率 / 56.80 分居首（每本体一个多任务模型，不是跨四本体单一 checkpoint），VLA-DM0.5 40.67% [S32,S33]。所以更准确的说法是：**真机泛化操作仍在 30–45% 区间，UniBot 公开可核实最好成绩之一约 31.6%，不是“<30%”**。本轮所有策略按“30–45% 是头部量级”来设计。
 
-### 1.3 本轮最大发现：训练数据有头部双目立体相机，部署 API 只有 4 路单目
-- HangCup 数据 `meta/stats.json` 图像键为 `observation.images.head_stereo_left / head_stereo_right / wrist_left / wrist_right` [S5]——**头部是立体双目**；而 API 观测只发 `cam_left_high / cam_right_high / cam_left_wrist / cam_right_wrist` 4 路单目 RGB [S6]。数据还含 torso/base 两套 EE 位姿（API 只发 base 系）。
-- 含义：离线可**从双目视差恢复真实 3D**（物体相对基座的深度/位置、head 相机几何线索），作为辅助监督**蒸馏到单目模型**——部署时无深度，但模型从 33k episodes 学到单目→3D 先验。直击「ee 抓取锚点需要 3D、而部署 API 无深度无标定」的死结，是 B3 锚点头与 S1 感知层的免费 3D 监督源，也是竞争者大概率忽略的不对称优势。
+### 1.2 规则：成功优先，进度只做 tie-break
 
-### 1.4 灵感词文献（检索于 2026-12-20）
-- **群体智能/多候选**：Self-Refining VLA Sampling——Predict-and-Perturb 自精炼采样，LIBERO/SmolVLA +5.3pp，episode 级不确定性与失败 AUC 0.851 [S23]；Post-hoc Epistemic Uncertainty for VLA [S28]。→ 多候选共识+不确定性门控有直接证据，不确定性可当失败检测器喂给恢复层。
-- **任务分解分工**：Subtask-Conditioned Control DiT——frontier VLM 每 episode 做一次「知识工作」输出 typed 子任务计划（step kind/object/destination），低层模型闭环执行 [S24]——与 B1 编译/B3 叶执行分工同构，强外部佐证。
-- **视觉感知**：VM-VLA——多视角表征学习提升 viewpoint 鲁棒 [S27]；S²Mem——VLA 记忆双稀疏：决定性视觉线索转瞬即逝、多数动作可由当前视图预测 [S26]——支持「关键瞬间入记忆」与「多视角融合」。
-- **双臂协作**：PeaceVLA / Time-Aligned Sim-Real Co-Training and Guarded Execution for Dual-Arm（RoboSynChallenge 2026 双臂 10 任务；13,082 条脚本专家增广、随机化配置需过官方评测种子验收、guarded execution）[S25]——双臂靠「安全执行守护+大量增广」取胜，与 B5/D1 一致。
+- TabTabTab 复盘给出可操作的规则细节 [S29]：每任务 **10 次运行 × 180 秒**；覆盖位置/干扰物/背景/未见物品/人为干扰五类泛化；**先按平均成功率排名，再按 partial-progress 分**。
+- 成功是全有或全无：所有物体被抓起、按正确顺序放好、并在最终状态**保持 1 秒**；进度分 0–1，一半来自“抓起每个物体”，另一半来自“最终排列质量”，且后者只有在所有物体都被抓起后才计入；什么都不做 = 0 [S29]。
+- 这直接改写优化目标：**先最大化 full success 的概率，再谈进度**；“最后 1 秒保持”是成功定义的一部分，不是可选的后处理。
+- 官方飞书手册仍受 JS/登录保护，精确排名公式、重试规则与全部 progress 语义未能直接读取 [S22]；本版以 TabTabTab 复盘 + 官方页面可读部分为准，并把“公式未知”列入风险。
+
+### 1.3 头部方案：WAM + 子任务提示 + 编排器
+
+TabTabTab 的公开复盘是本轮最重要的头部样本 [S29]：
+
+- 旗舰模型是 **FLUX 3 Action**（Black Forest Labs 的 7B World Action Model，开放权重；联合预测未来视频与动作），不是纯 VLA；他们先试过 UniFoLM-VLA、GR00T-N1.7、Pi0.5，最终 FLUX 在真机上最好。
+- 高层是 **Qwen3.5-9B + LoRA 的 orchestrator**，每 16 个控制 tick（约 0.5 秒）看一次相机，决定下一个子任务；子任务命名准确率 93.7%，但“判断当前步是否完成”的准确率从早期 17% 提升到最终 90%——**完成判定才是瓶颈，不是步骤命名**。
+- 训练：真实演示 only（sim 数据在 sim 里涨、真机不涨）；128k steps、8×H100 约 21 天、约 $6,700、18.3M 帧 / 667GB；按数据量平方根采样任务，避免小任务被淹没；按闭环评测选 checkpoint，而不是验证 loss；Pi0.5 执行 25 个预测动作中的 10–16 个最好，UniFoLM 执行全部 25 个。
+- 最关键的单点证据：32 任务下，**whole-task prompt 0.19 progress、0/100 成功；subtask prompt 0.76 progress、31/100 成功**；10 任务时两者接近甚至 whole-task 更好 [S29]。32 个任务的重叠远大于名字差异：抓积木/杯子/电池都是 reach-grasp-lift，子任务提示把共享步骤压成同一套词。
+- 真机工程：8 台机器人并行 4 小时；每台 2 张 H20 跑 policy + 1 张跑 orchestrator，共 24 张 GPU；一次 policy 调用约 1 秒；orchestrator 每 0.5 秒一次；他们把 FLUX 的 32 步计划缓存，隔一次请求复用，避免等 2 秒才检查步骤完成 [S29]。
+- 真机坑：相机位置/视场差异单独就能解释约一半的 sim-to-real gap；办公室 G1 换了相机后 policy 几乎不可用；真机对关节命令做 4 抽头滑动平均（0.4/0.3/0.2/0.1），policy 命令有 61–69% 方向反转但真机仍平滑执行 [S29]。这些是接口工程，不是模型架构。
+
+### 1.4 外部证据：真机 WAM 领先，仿真也领先；混合架构最合理
+
+- FLUX 3 Action：7B WAM，**仿真** RoboLab-120 榜单提交 42.92%（六 seed 均值 41.60，仍高于 16B Cosmos3-Nano 的 36.8% 与 π0.5 的 28.0%）；开放权重、可微调 [S30,S36]。
+- LoopWAM：**真机** Table30 V2 43.33% / 56.80 分第一（每本体一个多任务模型）；三轮“部署 rollout → 质量标注 → 重训”把成功率从 23.67% 提到 43.33%；失败轨迹只给视频监督、不给动作监督 [S32]。这证明 **真机 rollout 数据飞轮** 是当前最强的数据杠杆。
+- DreamZero：14B WAM，未见任务/环境泛化约为 VLA 的 2 倍，2×GB200 上 7Hz 闭环；30 分钟新本体数据可适配 [S31]。
+- 结论：**WAM 做动作基座、VLM 做子任务编排、BT/验证器做安全与完成判定** 的混合架构，比“更大 VLA”更符合 2026 年底的真机+仿真证据。VLA 仍适合语义 grounding 和低成本回退，不应完全放弃。
+
+### 1.5 数据与接口的新细节
+
+- HF HangCup 复核：`head_stereo_left/right` + `wrist_left/right` 四路视频；`state_d435`、`state_torso`、`recomputed_ee_valid`、`left/right_ee_pose_gripper_torso` 等训练期特权信息，API 只给 4 路单目 + base 系 EE + 夹爪/本体 [S5,S6]。
+- 夹爪量纲有歧义：数据集卡写 Dex1 range **5.5–0.0**（open→close），但 HangCup 的 `action.left_gripper` max=**4.5**，`observation.state.left_gripper` max≈**4.78**；`action.gripper_controls` 是 4 维，均值约 [9.995, 0.009, 8.135, 0.074]（left_trigger, left_squeeze, right_trigger, right_squeeze）[S5,S34]。**不能假设 4.5 或 5.5 是 API 的满量程**，必须做命令→实测宽度的标定曲线。
+- 数据里有双目、相机位姿、torso 位姿、原始 squeeze；部署没有。这些是免费的“特权监督”：双目 3D、相机几何、夹爪力代理都可以蒸馏到部署可用的单目/宽度模型里 [S5]。
+- 社区 `unibot-muscle-memory` 的校准仍有效：gap=w_meas−w_cmd，自由 p99 +0.040、stall +0.247；held width 逐任务差异大；部分任务 `width_repeatable=false`、`grasp_events=0`；ArrangeTestTubes/PaperCupStacking/PlacePhotoFrame 从不发全闭夹爪指令 [S8]。这要求 CIF 不能只靠阈值，必须有视觉/动力学兜底。
 
 ## 2. 灵感词拆出的主矛盾
 
-### 2.1 视觉感知：上一版谓词系统建立在「假设有视觉」上
-B4 的谓词（containment/count/spatial/open-close）、B1 的槽位 grounding、B5 的「目标视觉跟随/滑落检测」全消费视觉证据，但上一版没写感知层由谁提供。API 无深度、无标定、无双目；4 路相机（2 高位+2 腕部）是唯一证据源；human_1/human_4 移动物体、unseen_object_3 换物体——感知必须开放词表、跨视角、抗移位。同时数据侧 head_stereo 双目是免费 3D 监督，不用即浪费。矛盾 =「谓词需要 3D/关联证据」vs「部署只有 2D 单目×4」。
+### 2.1 传感器融合：线上只有“宽度”这一个力代理
 
-### 2.2 群体智能：三类「群体」都已在系统里，但没有组织
-- **证据群体**：4 相机+夹爪本体+VLA 头+VLM 各自给票，B4 已有 quorum，但票源无统一感知层，视觉票无法跨视角互相校验。
-- **候选群体**：flow/diffusion VLA 天然可多采样，上一版只取单样本；P&P 证明多候选+自精炼 +5.3pp 且不确定性 AUC 0.851 可当失败信号 [S23]。
-- **机器人群**：评测本身是 N 台机器人并行；不计分调试时多端口面对不同任务/扰动，失败经验目前白白丢弃。
-矛盾 =「有群体结构」vs「没有组织成共识与记忆」。
+B4 的完成谓词、B5 的抓取校验、D1 的 hold 判定都需要“接触/滑落/插入/扰动”状态；API 没有力觉、触觉、深度、IMU，唯一接近力的是夹爪命令与实测宽度的差 `gap`。但宽度本身噪声大、部分任务不可重复，单靠阈值会误判。矛盾 = **完成判定需要力/3D 证据，而线上只有 4 路单目 + 宽度**。解法只能是把宽度、本体（EE/关节速度）、视觉（物体掩码/腕部光流/跨视角）在时间上融合，并用训练期的双目/相机位姿/squeeze 做特权蒸馏。
 
-### 2.3 双臂协作：双手任务少而硬，干扰专打「扶着的那只手」
-T05/T10/T26（扶+插/拔）、T18（拉书包）明确双手；T05 的 human_4 恰是「移动道具手握网口」——专打 hold 臂的稳定保持。双手任务分值高（插入步 40–50 分）、失败连坐；但 API 无碰撞模型、无力觉，双手同时动有互撞风险。矛盾 =「hold-act 需要同时稳定+操作」vs「无碰撞/力觉，双臂并发易干涉」。
+### 2.2 双臂协作：真正需要双手的任务远多于 4 个
 
-## 3. 核心想法：SPG-BT（GARL-BT v3）
+上一版只把 T05/T10/T26/T18 标为双手；但 T19/T23/T31 的拉链、T16 的折毛巾、T32 的针管、T17/T28/T29 的盖子、T14 的拧盖/倒出、T12 的开锁，都需要“一只手稳定载体、另一只手操作”。human_4 又专门移动“扶着的那只手”的目标。矛盾 = **hold+act 需要同时稳定与操作，而 API 没有碰撞模型/力觉，双臂并发容易干涉**。解法不是让 VLA 隐式学双手，而是显式的角色语法 + 相对位姿夹具 + 接触证据门控。
 
-**在 GARL-BT 主干（B0 接口防火墙 → B1 步骤→BT 编译 → B2 关键帧/接触校准 → B3 抓取锚定 VLA → B4 可重入 BT 智能体 → B5 接触校验技能库 → B7 低延迟服务）上，新增三个模块群：**
+### 2.3 需求洞察：评测要的是“可靠的步骤状态机”，不是更高的动作精度
 
-1. **S1 SPB 共享感知骨干（P0，视觉感知）**：单一感知服务为 B1/B2/B4/B5 提供统一视觉证据：4 路相机开放词表检测+掩码+点跟踪、跨视角对象 ID 关联（高位↔腕部）、关键瞬间入记忆（抓取/插入瞬间帧缓存，S²Mem 启发）[S26]；**双目蒸馏**：离线用 head_stereo 视差恢复 3D 物体轨迹作单目深度/锚点头辅助监督 [S5]；腕部相对伺服（无标定下 approach 用腕部图像相对位移闭环）。多视角一致性票直接供 B4 quorum。
-2. **P2 候选群体共识（P1，群体智能）**：VLA chunk 多采样（N≈4–8）→ 谓词/进度/锚点头打分选优（best-of-N）或 P&P 自精炼；episode 级不确定性超阈值→触发 B4 恢复（暂停/回退/重 grounding）。事件触发+异步+预算，绝不进 get_action 内环 [S23]。
-3. **P3 机器人群记忆池（P1，吸收旧 B6）**：不计分调试期间 N 端口并行的失败案例（对象移位后重定位轨迹、抓取失败宽度对、谓词误判片段）结构化入库、跨端口共享：校准接触/谓词阈值、更新宽度先验、回灌 verifier 训练；合成负例（旧 B6）降级为补充。真实失败优先，来自调试而非测试集。
-4. **D1 双臂角色语法（P1，双臂协作）**：把 B5 的 `Parallel(hold,act)` 升级为显式模式库：hold-act（T05/T10/T26：hold 臂用接触证据保持+跟随干扰）、transport-support（T18：先拉载体到位再操作）、时间错峰+空间分区的保守并发（无碰撞模型：hold 臂先到位锁定→act 臂动作→全程限速+中间检查）[S25]；从数据挖左右臂 gripper 事件时序（B2 的一部分）作同步先验。
+公开证据把需求说得很清楚 [S29]：
 
-修剪记录：B6 并入 P3；G2/GraspGen 继续冻结（部署端无双目/无标定，几何抓取管线 ROI 低）；其余 B0–B5/B7 不变，B4 吸收「证据群体」表述。
+- 排名先看 success；success 要求所有步骤 + 最终保持 1 秒；进度只是 tie-break。
+- 32 任务下子任务提示把成功率从 0/100 拉到 31/100；步骤命名已 93.7%，完成判定却从 17% 才爬到 90%。
+- 每任务 10 次 × 180 秒，真机 8 台并行；policy 调用约 1 秒，orchestrator 0.5 秒；LLM 推理太慢会直接输在时钟上。
+- 头部团队 19/32 任务至少成功一次（评测日展示为每任务一次运行），剩下 13 项是边际机会；把 near-miss 转成 success 比在已成功任务上刷进度更值钱。
 
-## 4. 继承与剪除（相对 GARL-BT v2）
+矛盾 = **大家继续卷 VLA 动作精度，而榜单实际奖励“步骤完成判定 + 最终保持 + 扰动恢复 + 不超时”**。这就是本轮“需求洞察”的核心。
+
+## 3. 核心想法：CIF-BT v4
+
+在 SPG-BT v3 主干上，v4 做五件事：
+
+1. **B3+ 统一动作基座：WAM 优先，VLA 回退。** 以 FLUX 3 Action 7B（或同量级 WAM）为主，按 G1 的 4 相机 + 14 臂关节 + 2 夹爪 + pivot 定义 embodiment，冻结 VAE/文本编码器，微调状态/动作头；用 LoRA/FP8 控制算力。VLA（UnifoLM/LingBot）保留为低成本回退和语义 grounding。选择标准只看闭环真机/仿真评测，不看验证 loss [S29,S30]。
+2. **F4 跨任务子任务词表（CSV）。** 把 94 个计分步骤压成 12–16 个规范子任务（reach/grasp/lift/move/place/insert/extract/twist/pull/push/open/close/fold/pour/hang/press），每个子任务用同一套 prompt 模板 + 对象槽；用官方 160 条改写做增广；训练时用 oracle 子任务序列，部署时用 orchestrator 选子任务，完成验证器决定何时推进。直接复现 TabTabTab 的 0.19→0.76 / 0→31/100 杠杆 [S29]。
+3. **F1 接触-交互融合与完成验证器（CIF）。** 融合 `w_cmd/w_meas/gap/Δw`、双臂关节/EE 速度、4 路视觉（物体掩码、腕部光流、跨视角 ID）、以及 WAM 的“预测未来 vs 实际未来” surprise；输出 contact/hold/slip/disturb/insert/jam 概率与 hold confidence。用训练期双目 3D、`state_d435` 相机位姿、`gripper_controls` 的 squeeze 做特权蒸馏。完成判定要求多模态一致 + 稳定窗口（中间步 0.3–0.5 秒，最终 1 秒），直接对齐 success 定义。
+4. **F2 双臂相对位姿虚拟夹具（BRVF）。** 把 D1 的 hold-act 从离散模式升级为连续相对位姿约束：hold 臂锁住载体后，act 臂的目标写在 hold 臂坐标系里；human_4 移动载体时 hold 臂跟随，act 臂目标随之平移，保持相对位形；CIF 的 hold confidence 掉下阈值就暂停 act、重抓。扩展双手审计到拉链/折叠/针管/盖子/拧盖/开锁等任务。
+5. **F3 计分感知策略（SAP）+ P3+ rollout 数据飞轮。** 先最大化 success，再谈 progress；保护已完成步骤，撤销时重入最低破损步；最终 1 秒保持；按 near-miss 任务分配风险预算；180 秒内避免慢 LLM。P3 从“失败记忆池”升级为 LoopWAM 式质量标注 rollout 飞轮：不计分调试收集成功/失败轨迹（每轮约 100/task），失败轨迹只做视频/完成判定监督，成功轨迹做动作监督、次优按质量加权，按轮重训 [S32]。
+
+**修剪**：P2 best-of-N 降为 P2 可选（TabTabTab 的收益主要来自子任务提示与完成判定，不是多候选）；S1 保留但并入相机鲁棒性与特权蒸馏；D1 保留并升级为 F2；G2/GraspGen 继续冻结；G7 不再作为“规划世界模型”，但 WAM 的预测头作为 F1 的 surprise 证据复活。
+
+## 4. 继承与剪除（相对 SPG-BT v3）
 
 | 上一版 | 本版 | 为什么 |
 |---|---|---|
-| B0–B5、B7 主干 | 保留 | 上轮论证成立，本轮不推倒 |
-| B4 的 2-of-3 quorum | P1 证据群体（并入 B4） | 票源显式化：4 视角×2 臂本体×VLA 头×VLM |
-| B6 泛化增广 | 并入 P3 | 合成负例保留，真实调试失败优先；统一为经验回灌 |
-| G2/GraspGen 可选 | 继续冻结 | 部署无双目/无标定，几何抓取管线 ROI 低 |
-| （新）S1 感知骨干 | 新增 P0 | 上轮隐性依赖显式化；head_stereo 发现使收益可量化 |
-| （新）P2 候选共识 | 新增 P1 | P&P/不确定性证据直接可用，工程量小 |
-| （新）D1 双臂语法 | 新增 P1 | 双手任务分值高、干扰专打 hold 臂；guarded execution 佐证 |
+| B0–B5、B7 | 保留/更新 | 主干成立；B3 升级为 B3+（WAM/VLA），B0/B2/B5 加夹爪标定与滤波器感知 |
+| S1 感知骨干 | 保留 P1，并入相机鲁棒性/特权蒸馏 | 头部复盘证明相机位置是独立大坑；双目/相机位姿是免费监督 |
+| D1 双臂语法 | 升级为 F2 BRVF | 从离散 hold-act 到连续相对位姿；覆盖更多双手任务 |
+| P2 候选共识 | 降为 P2 可选 | 公开头部收益不来自 best-of-N；先做子任务/完成判定 |
+| P3 记忆池 | 升级为 P3+ rollout 飞轮 | LoopWAM 三轮 23.67→43.33% 是最强数据证据 |
+| （新）B3+ WAM | 新增 P0 | FLUX 仿真 42.92% RoboLab、LoopWAM 真机 43.33% Table30 V2、TabTabTab 31.6% UniBot |
+| （新）F4 CSV | 新增 P0 | 32 任务 0.19→0.76 progress、0→31/100 success |
+| （新）F1 CIF | 新增 P0 | 完成判定是头部自述最大瓶颈（17%→90%）；宽度是唯一力代理 |
+| （新）F3 SAP | 新增 P1 | 排名先 success 后 progress；1 秒保持；near-miss 组合 |
 
-红线不变：单一统一 policy/统一 VLA 权重服务 32 任务；BT 由语言+公开先验编译、不查 task id；不假设深度/标定/触觉；pivot 不置零；VLM/共识不进内环；未过门控不进 scored。
+红线不变：单一共享动作基座（WAM 或 VLA）服务 32 任务；不按 task id 分支/查表；不假设深度/标定/触觉/IMU；VLM/orchestrator/共识不进高频内环；未过门控不进 scored；pivot 不置零；夹爪命令必须标定。
 
 ## 5. 验证顺序与判据（在 O0–O7 上增补）
 
-- **O-V（S1）**：4 路相机检测/跟踪在 200 抽样帧上的检测质量与跨视角 ID 一致率；双目蒸馏后单目 3D 误差（用 head_stereo 视差真值离线评测）；遮挡/移位下重捕获率。
-- **O-P（P2）**：演示回放上 best-of-N vs 单采样开环指标；不确定性-失败 AUC（对标 P&P 的 0.851 [S23]）；候选共识延迟不破坏 p99。
-- **O-D（D1）**：不计分调试 T05/T10/T18/T26；hold 臂位移方差、act 完成率、干涉次数=0。
-- 其余 O0–O7 同上一版（接口/编译/关键帧/谓词回放/VLA/调试/消融/部署）。
+- **O-W（B3+）**：WAM vs VLA 闭环对比；子任务 prompt vs whole-task；chunk 执行长度；filter-aware；8×H100/单卡 LoRA 成本；真机 p50/p99。放行：WAM 在至少 8 个任务上闭环胜出，且 180 秒内可完成。
+- **O-CSV（F4）**：12–16 子任务对 94 步的覆盖率；oracle 子任务序列 vs 学习 orchestrator；留一任务/留一改写；跨任务技能迁移。放行：覆盖率 100%，orchestrator 步骤命名 ≥90%，完成推进 ≥80%。
+- **O-CIF（F1）**：contact/hold/slip/disturb/insert 的 AUC；完成判定 false-positive/false-negative；1 秒保持通过率；跨任务泛化；无宽度可重复性任务的兜底。放行：完成判定 FPR <5%，最终保持 ≥95%。
+- **O-BRVF（F2）**：T05/T10/T26/T18/T19/T23/T31/T16/T32 不计分调试；hold 位移方差、act 完成率、干涉次数=0。放行：干涉 0，hold 稳定优于单臂基线。
+- **O-SAP（F3）**：near-miss 任务转换率；success 优先 vs progress 优先；10 次运行噪声；power analysis（100 episodes 才能信 12 点差异 [S29]）。放行：success 提升且不牺牲已解决任务。
+- **O-FLY（P3+）**：不计分调试 rollout 轮次；质量标注；失败视频监督；每轮增益。放行：至少一轮正增益，且不污染 held-out。
+- **O-CAM（S1）**：相机位置/FOV/颜色增广；特权蒸馏；跨相机测试。放行：换相机后成功率下降 <10 点。
+- **O-GRIP（B0/B2/B5）**：命令→宽度标定曲线；gap 自由/接触分布；squeeze 蒸馏；全开/全闭边界。放行：抓取成功率不低于社区校准基线。
+- **O-FILTER（B0/B3+）**：4 抽头滤波器在环；方向反转率；chunk 边界；p99。放行：不增加延迟且动作更平滑。
+- O0–O7 沿用 v3（接口合同/编译/关键帧/谓词回放/VLA/调试/消融/部署）。
 
 ## 6. 一句话押注
 
-**本赛道最值得押注 SPG-BT 的「S1 双目蒸馏共享感知骨干」：官方训练数据自带 head_stereo 立体双目而部署 API 只有 4 路单目，把 33k episodes 的双目 3D 免费蒸馏进单目感知与抓取锚点头——这是本轮独有的、竞争者大概率没注意的免费 3D 监督来源，直接解开「谓词/锚点需要 3D 而线上无深度」的死结。**
-
-## 来源（检索日期均为 2026-12-20；完整 URL 见产物区 §11）
-
-| ID | 来源 |
-|---|---|
-| S1–S22 | 同上一循环来源表（本轮复核 S5/S6/S7/S8 有新细节；S1/S2/S4 官网反爬未能直接复核，沿用同日早些时候抓取） |
-| S23 | Self-Refining VLA Sampling（P&P 多候选自精炼，+5.3pp，不确定性 AUC 0.851） |
-| S24 | Subtask-Conditioned Control DiT（VLM 一次知识工作→typed 子任务计划） |
-| S25 | PeaceVLA / Time-Aligned Sim-Real Co-Training and Guarded Execution for Dual-Arm（双臂 10 任务） |
-| S26 | S²Mem（VLA 记忆双稀疏：关键线索转瞬即逝） |
-| S27 | VM-VLA（多视角表征学习、viewpoint 鲁棒） |
-| S28 | Post-hoc Epistemic Uncertainty for VLA Policies（VLA 后验认知不确定性） |
+**押注 B3+（WAM 动作基座）+ F4（共享子任务词表）+ F1（接触-视觉融合完成验证器）的组合：公开真机证据显示 WAM 已占 RoboChallenge Table30 V2 榜首（LoopWAM 43.33%，每本体一个多任务模型）与 UniBot 公开可核实最好成绩之一（TabTabTab 31.6%），而 TabTabTab 自述 32 任务下子任务提示把成功率从 0/100 拉到 31/100、最大瓶颈是步骤完成判定（17%→90%）——把“做完没有”用夹爪宽度/本体/视觉/WAM surprise 融合判稳，比换更大 VLA 更直接。**
 <!-- IDEA:END -->
