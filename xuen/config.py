@@ -384,6 +384,12 @@ def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
     if command and "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("rounds.judge_command")
+    if "$$" in command:
+        modified = command
+        while "$$" in modified:
+            modified = modified.replace("$$", "", 1)
+        if "$prompt" not in modified and "$prompt_file" not in modified:
+            raise ValueError("rounds.judge_command")
 
 def _validate_str_field(name: str, value: object) -> None:
     """校验字符串字段：必须是 str 类型。"""
