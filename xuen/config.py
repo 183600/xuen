@@ -12,6 +12,7 @@ import math
 import os
 import re
 import sys
+from .agents import _dollar_starts_expansion
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -283,8 +284,8 @@ def _validate_agent(agent: AgentConfig) -> None:
             while "$$" in modified:
                 modified = modified.replace("$$", "", 1)
             return "$prompt" in modified or "$prompt_file" in modified
-        if not _has_real_placeholder(agent.command):
-287:            raise ValueError("必须包含会被实际替换的占位符")
+            if not _has_real_placeholder(agent.command):
+                raise ValueError("必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
     try:
