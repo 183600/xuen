@@ -1,7 +1,7 @@
 <!-- ARTIFACT:START -->
-## SIM-INTERACT 仿真锚定交互式语言指令对齐算法设计
+## SIM-INTERACT 仿真锚定交互式语言指令对齐算法设计 (第2轮迭代)
 
-> 灵感循环 · 第 1 轮（灵感词：语言指令 / 仿真训练 / 交互设计）。在 A.2.2 Uni-Space-HSA 三重约束场与 C15 CAAG 防火墙之上，追加仿真滚动锚定与交互澄清闭环。
+> 灵感循环 · 第 2 轮（灵感词：平衡控制 / 轨迹优化 / 开放词汇）。在 A.2.2 Uni-Space-HSA 三重约束场与 C15 CAAG 防火墙之上，在原有仿真锚定与交互澄清基础上，额外引入平衡控制、轨迹优化与开放词汇三大维度。
 
 ### 符号定义
 
@@ -17,6 +17,23 @@
 - $z_{corr} = \text{Enc}_{corr}(corr\_text)$：操作员语言修正嵌入（交互输入）
 - $z'_{lang} = (1-\alpha_{int}) z_{lang} + \alpha_{int} z_{corr}$：交互 refined 指令嵌入（$\alpha_{int}$ 由置信度调度）
 - $c_{int,j} = \mathbb{1}\{\gamma_{int} > \tau_{int} \lor \text{correction\_accepted}_j\}$：交互接受门控（新增）
+
+新增平衡控制相关符号：
+- $\Delta \omega_j = \omega(a_j, x_{curr}) - \omega(x_{curr}) \in \mathbb{R}^3$：动作 $a_j$ 相对于当前状态 $x_{curr}$ 的角动量变化
+- $\omega_{max} \in \mathbb{R}^+$：最大允许角动量变化阈值，由机器人当前速度与重心状态确定
+- $\mathcal{P}_{support}(x_{curr}) \subset \mathbb{R}^3$：当前状态下的支持多边形，由足端/轮接触点构成的凸包
+- $\text{CoM}(x) \in \mathbb{R}^3$：位置 $x$ 下的重心位置
+- $c_{bal,j} = \mathbb{1}\{\|\Delta \omega_j\| < \omega_{max} \land \text{CoM}(x_{curr} + \Delta x_j) \in \mathcal{P}_{support}(x_{curr})\}$：平衡约束调制因子（新增）
+
+新增轨迹优化相关符号：
+- $\mathcal{T}_{opt}(a_j, z_{lang}, h) \to \{\hat x_{j,t}^{opt}\}_{t=1}^h$：基于 Critic 梯度的局部轨迹优化，horizon $h$（通常 $h=3$，沿 rollout 轨迹进行微调）
+- $\hat R_{sim,j}^{opt} = \text{Critic}_\psi(\{\hat x_{j,t}^{opt}\}, z_{lang})$：轨迹优化后的仿真评分（新增）
+
+新增开放词汇相关符号：
+- $\mathcal{L}_{open}$：开放词汇空间，包含任意自然语言字符串
+- $l_{open} \in \mathcal{L}_{open}$：操作员实时输入的开放语言指令
+- $\text{OpenVLM}(l_{open}) \to z_{lang}^{open} \in \mathbb{R}^{d_l}$：开放词汇语言编码器（非固定LLM，支持开放域词汇）
+- $\alpha_{vocab} \in [0,1]$：词汇混合系数，控制 $z_{lang}^{open}$ 与原有 $z_{lang}$ 的融合比例
 
 ### 算法步骤
 
@@ -35,6 +52,13 @@ R̂_sim_j = Critic_ψ({x̂_j,t}, z_lang)               # O(C·h·d_critic)
 c_sim_j = R̂_sim_j > τ_sim
 ```
 
+**步骤 2.5 - 平衡控制检查（新增：平衡控制）**
+```
+Δω_j = ω(a_j, x_curr) - ω(x_curr)                # O(d_ω)，角动量变化
+c_bal_j = ||Δω_j|| < ω_max ∧ CoM(x_curr + Δx_j) ∈ P_support(x_curr)  # O(1)
+若 c_bal_j = 0，则标记动作为平衡失败，后续步骤将自动置零权重
+```
+
 **步骤 3 - 物理可达性 + 能力匹配（继承 A.2.2 步骤 2-3）**
 ```
 x_next_j = FK(x_curr, a_j)
@@ -42,19 +66,27 @@ c_phy_j = IK_feasible(x_next_j, joint_limits) ∧ obstacle_free(x_next_j, sdf)
 T_j = Δt_ctrl · Σ(r_d · Δa_j²);  T_max = f(Battery, Thermal);  c_cap_j = T_j < T_max
 ```
 
-**步骤 4 - 交互置信度与澄清闭环（新增：交互设计）**
+**步骤 3.5 - 轨迹优化（新增：轨迹优化）**
 ```
-γ_int = Confidence(z_lang, {R̂_sim_j})
+{x̂_j,t^{opt}}_{t=1}^h = T_{opt}(a_j, z_{lang}, h)  # critic-guided local optimization, O(C·h·d_critic)
+R̂_sim,j^{opt} = Critic_ψ({x̂_j,t^{opt}}, z_lang)   # O(C·h·d_critic)
+c_sim_j = R̂_sim,j^{opt} > τ_sim                     # 使用优化后的评分
+```
+
+**步骤 4 - 交互置信度与澄清闭环（修订：开放词汇集成）**
+```
+γ_int = Confidence(z_lang, {R̂_sim,j^{opt}})
 if γ_int < τ_int:
-    z_corr = Enc_corr(request_operator_correction())   # 交互阻塞，预算 ≤ τ_int_ms
-    z'_lang = (1−α_int)·z_lang + α_int·z_corr
-    以 z'_lang 重新计算 R̂_sim_j
+    l_open = request_operator_language_input()     # 开放语言输入，阻塞预算 ≤ τ_int_ms
+    z_lang^{open} = OpenVLM(l_open)                # 开放词汇编码
+    z'_lang = (1−α_vocab−α_int)·z_lang + α_vocab·z_lang^{open} + α_int·z_corr
+    以 z'_lang 重新计算 R̂_sim,j^{opt}
 c_int_j = γ_int > τ_int ∨ correction_accepted_j
 ```
 
 **步骤 5 - 谐波选择（继承并扩展 A.2.2 步骤 4）**
 ```
-w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · c_LA_j · c_sim_j · c_phy_j · c_cap_j · c_int_j
+w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · σ(−β_bal·||Δω_j||) · σ(−β_tra·ℒ_{traj}) · c_LA_j · c_sim_j · c_phy_j · c_cap_j · c_int_j
 # regret 剪枝、软 fallback、归一化、收缩 c 继承 A.2.1
 ```
 
@@ -65,18 +97,24 @@ w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · c_LA_j · c_sim_j · c_phy_j
 | 语言编码 | O(|task|) | GPU <1ms（继承） |
 | 动作采样 + sim rollout | O(C·h·d_state) | h=3，GPU 批量，~2–3ms |
 | Critic 打分 | O(C·h·d_critic) | ~1ms |
+| 平衡检查 | O(1) | 角动量与CoM检查，<0.1ms |
+| 轨迹优化 | O(C·h·d_critic) | critic梯度下降，T_traj=1~2步，额外~1ms |
 | FK + 碰撞 | O(C·K·F_θ) | 继承 A.2.1，~4–6ms |
 | 能耗评估 | O(C·T·D) | <0.2ms |
+| 开放词汇编码 | O(1) | OpenVLM前向传播，~1ms，仅当有新输入时触发 |
 | 交互澄清（慢路径） | 阻塞 | 仅 γ_int < τ_int 时触发，预算 ≤ 30ms，不计入常规帧 |
-| 总体（常规帧） | <12ms | 含 sim rollout + critic |
+| 总体（常规帧） | <14ms | 新增平衡检查+轨迹优化+可能的OpenVLM |
 
 ### 正确性论证
 
 - **语义一致性**：保留 $c_{LA}$ 余弦门控，低于阈值时候选被压制。
 - **仿真锚定对齐**：$c_{sim}$ 要求动作在学习前向动力学下的短时滚动通过语言条件 critic 打分，消除「嵌入相似但仿真中语义错误」的假阳性（对比 A.2.2 纯静态余弦）。
+- **平衡守恒**：$c_{bal}$ 确保动作不破坏角动量守恒与支持多边形约束，防止在仿真中语义正确但物理上导致跌倒的动作被执行。
+- **轨迹连续性**：$\mathcal{T}_{opt}$ 利用 critic 梯度进行局部微调，消除离散动作的量化误差，提升对齐精度。
 - **物理可达性**：继承 A.2.2 的 IK 可行性 + CFM 碰撞检查，CFM 等价性与 Euler 误差界 $O(L_v/K \cdot e^{L_v})$。
 - **能力匹配**：$T_j < T_{max}$ 保证动作在当前机器人能力上限内可执行。
 - **交互兜底**：置信度不足时触发操作员修正，避免在指令歧义下盲目执行；$c_{int}$ 为软门控，C15 硬防火墙仍是最终闸门。
+- **开放词汇兼容**：OpenVLM 编码的 $z_{lang}^{open}$ 通过 $\alpha_{vocab}$ 与固定 $z_{lang}$ 平滑融合，当无开放输入时 $\alpha_{vocab}=0$，退化为原有行为；有新输入时可在线扩展指令支持范围。
 - **安全性**：全部约束为「调制」而非硬门控（交互阻塞除外，但其走 C15 fallback）；C15 保底不变。
 
 ### 已知风险
@@ -88,8 +126,11 @@ w̃_j = w_j · σ(−β_adv·max(0, m_th−m_j)) · c_LA_j · c_sim_j · c_phy_j
 | 指令修正歧义 | 中 | 修正文本再经 LLM 二次确认；多次修正失败回退 A.2.2 |
 | 前向动力学误差随 h 累积 | 低 | 限制 h=3，短时滚动；不用长时规划 |
 | 多重门控叠加降低通过率 | 中 | $\tau_{sim}, \tau_{int}$ 可调；软 fallback 继承 A.2.1 |
+| **Balance model domain gap** | **中** | **balance model 在 sim 中标定；保守 $\omega_{max}$；真机时通过短时速度测量在线校准；C15 兜底保持不动作** |
+| **Trajectory opt overfitting to sim** | **中** | **$T_{opt}$ 步数极少（1~2步），使用 critic 梯度而非完整规划；留出验证集验证真机效果** |
+| **OpenVLM embedding mismatch** | **中** | **$\alpha_{vocab}$ 从 0 开始逐步调整；开放输入时先经过 LLM 二次确认；嵌入空间通过 Procrustes 对齐微调** |
 
-**本轮最大风险**：仿真 critic 与真机动力学的领域偏差可能导致 $c_{sim}$ 误压制合法动作或误放行不可执行动作，且缺乏真机 closed-loop 验证。
+**本轮最大风险**：三维约束叠加（平衡、轨迹、开放词汇）在真机上的联合域偏差可能导致多重约束过度保守，显著降低任务通过率；若各约束独立评估未能捕捉交互效应，可能既误压制合法动作又误放行危险动作。关键在于通过线下随机化与真机 closed-loop 验证约束组合的有效性。
 <!-- ARTIFACT:END -->
 
 ## A.1 3D感知增强的末端执行器碰撞避免（3D-EE-CCA）算法设计
@@ -337,15 +378,15 @@ obs ──> [C15 CAAG preflight/端口隔离/动作校验] ──> [C15 3D-EE-CC
 **最大风险：C17 的跨机任务分配与换电重分派依赖尚未官方确认的 N、端口绑定顺序与换电后 token/重连语义；若假设不符会产生误分派与 stranded episode，故首版仅以 M0 调度+端口隔离+SLO 监控上线，动作契约由 C15 兜底，跨机负载均衡在 A17 确认与 PV-A' 多机 chaos 通过前不开放。**
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 1 轮（灵感词：语言指令 / 仿真训练 / 交互设计）
+# 灵感循环 · 第 2 轮（灵感词：平衡控制 / 轨迹优化 / 开放词汇）
 
-**核心想法：SIM-INTERACT —— 仿真锚定交互式语言指令对齐动作空间**
+**核心迭代**：在 SIM-INTERACT 的框架下，针对「平衡控制」、「轨迹优化」与「开放词汇」三个维度进行叠加迭代：
 
-继承 A.2.2 Uni-Space-HSA 的三重约束场（语言一致性 + 物理可达性 + 能力匹配）与 C15 CAAG 防火墙，不推倒重来，在两个维度上迭代：
+1. **平衡控制 → 在物理可达性检查中引入 balance-awareness**：动作不再仅检查关节极限与碰撞， additionally verify that关节运动不破坏机器人平衡态。在短时仿真滚动中引入角动量守恒约束与CoM（重心）支持多边形约束，输出平衡约束调制因子 $c_{bal}$。防止在仿真中语义正确但物理上导致跌倒的动作被执行。
 
-1. **仿真训练 → 语言-动作对齐从「静态余弦门控」升级为「仿真 rollout + sim 训练 critic 打分」**：动作不再只看与指令的嵌入相似度，而在基于学习前向动力学的短时滚动中展开，由在仿真中语言条件训练的 critic 打分，得到仿真锚定的对齐分 $\hat R_{sim}$，作为第四约束 $c_{sim}$。消除「嵌入相似但仿真中语义错误」的假阳性。
+2. **轨迹优化 → 在仿真 critic 打分之前引入局部轨迹微调**：对通过 $c_{LA}$ 与 $c_{sim}$ 筛选的候选动作，使用 critic 的梯度信息进行 $T_{traj}$ 步的局部轨迹优化，得到修正后的轨迹 $\{\hat x_{j,t}^{opt}\}$ 与优化后的评分 $\hat R_{sim,j}^{opt}$。这不仅消除了离散动作的量化误差，还利用 critic 的优化能力进一步压榨对齐质量。
 
-2. **交互设计 → 引入「置信度触发的交互澄清/修正」**：当对齐置信度 $\gamma_{int}$ 低于阈值时，向操作员请求语言修正 $z_{corr}$，在线更新指令嵌入为 $z'_{lang}$，并用交互接受门控 $c_{int}$ 决定是否执行。闭环处理指令歧义与语义漂移，而不是一次性下注静态余弦。
+3. **开放词汇 → 将静态 LLM 嵌入升级为开放词汇编码器**：支持不仅限于任务描述文本，还包括操作员实时输入的开放自然语言。引入 OpenVLM（Open Vocabulary Language Model）编码器，将任意输入的语言字符串映射到动作空间，并与固定的 $z_{lang}$ 通过交互调度 $\alpha_{int}$ 进行空间投影对齐。消除「仅支持预定义指令」的限制，实现指令的在线扩展。
 
-**下轮遗留**：跨任务 sim critic 迁移、多轮对话状态机、真机交互延迟预算、sim-to-real domain randomization 标定。
+**下轮遗留**：跨任务 sim-critic 迁移与平衡模型真机标定、多轮对话状态机、真机交互延迟预算、sim-to-real domain randomization 标配。
 <!-- IDEA:END -->

@@ -279,12 +279,10 @@ def _validate_agent(agent: AgentConfig) -> None:
     if agent.command and ("$prompt" not in agent.command and "$prompt_file" not in agent.command):
         raise ValueError("必须包含会被实际替换的占位符")
     if "$$" in agent.command:
-        def _has_real_placeholder(cmd: str) -> bool:
-            modified = cmd
-            while "$$" in modified:
-                modified = modified.replace("$$", "", 1)
-            return "$prompt" in modified or "$prompt_file" in modified
-        if not _has_real_placeholder(agent.command):
+        modified = agent.command
+        while "$$" in modified:
+            modified = modified.replace("$$", "", 1)
+        if "$prompt" not in modified and "$prompt_file" not in modified:
             raise ValueError("必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
