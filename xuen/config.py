@@ -275,6 +275,10 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
+    if agent.command.strip():
+        from .agents import command_receives_prompt
+        if not command_receives_prompt(agent.command):
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
     try:
@@ -283,11 +287,6 @@ def _validate_agent(agent: AgentConfig) -> None:
         raise ValueError("agent.timeout")
     if not math.isfinite(value):
         raise ValueError("agent.timeout")
-    if agent.command:
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(agent.command):
-            raise ValueError(
-                "agent.command: 必须包含会被实际替换的占位符")
 
 def _validate_rounds(rounds: RoundConfig) -> None:
     _validate_str_field("rounds.dir", rounds.dir)
@@ -379,8 +378,7 @@ def _validate_judge_command(command: str) -> None:
     if command:
         from .agents import command_receives_prompt
         if not command_receives_prompt(command):
-            raise ValueError(
-                "rounds.judge_command: 必须包含会被实际替换的占位符")
+            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
 
 def _validate_str_field(name: str, value: object) -> None:
     """校验字符串字段：必须是 str 类型。"""
@@ -441,29 +439,27 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
        是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
+
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
 
+    _META_RE = re.compile(r'[&|<>"`]')
     from .agents import _windows_placeholder_starts
 
-    has_prompt = next(
-        _windows_placeholder_starts(command, "$prompt"), None) is not None
-    has_prompt_file = next(
-        _windows_placeholder_starts(command, "$prompt_file"), None
-    ) is not None
-    if has_prompt:
-        raise ValueError(
-            f"{field}: Windows cmd 不支持内嵌 $prompt，请改用 $prompt_file")
-    if not has_prompt_file:
-        return
+    has_real_prompt = any(_windows_placeholder_starts(command, "$prompt"))
+    has_real_prompt_file = any(
+        _windows_placeholder_starts(command, "$prompt_file"))
 
-    _META_RE = re.compile(r'[&|<>^"%`]')
-    try:
-        resolved = os.path.realpath(os.path.expanduser(workspace))
-    except (OSError, ValueError, RuntimeError):
-        resolved = workspace
-    if _META_RE.search(workspace) or _META_RE.search(resolved):
-        raise ValueError(f"{field}: 工作区路径包含 cmd 元字符：{workspace}")
+    if has_real_prompt:
+        raise ValueError(f"{field}: 元字符")
+
+    if has_real_prompt_file:
+        try:
+            resolved = Path(workspace).resolve()
+        except Exception:
+            resolved = os.path.realpath(workspace)
+        if _META_RE.search(str(resolved)):
+            raise ValueError(f"{field}: 元字符")
