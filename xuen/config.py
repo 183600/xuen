@@ -434,9 +434,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
        是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
     """
 
-    if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
-
     if os.name != "nt":
         return
 
@@ -449,25 +446,29 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
             modified = modified.replace("$$", "", 1)
         return "$prompt_file" in modified
 
-    has_real_prompt_file = _has_real_prompt_file(command)
+    def _has_real_prompt(cmd: str) -> bool:
+        """判断命令中是否包含真实的 $prompt 占位符（非 ``$$`` 转义后的字面量）。"""
+        modified = cmd
+        while "$$" in modified:
+            modified = modified.replace("$$", "", 1)
+        return "$prompt" in modified and "$prompt_file" not in modified
 
-    # Rule: on Windows, "$prompt" without any "$prompt_file" substring
-    # is not safely supported by cmd.exe
-    if "$prompt" in command and "$prompt_file" not in command:
+    has_real_prompt_file = _has_real_prompt_file(command)
+    has_real_prompt = _has_real_prompt(command)
+
+    if not has_real_prompt and not has_real_prompt_file:
+        if _META_RE.search(workspace):
+            return
+        raise ValueError("必须包含会被实际替换的占位符")
+
+    if has_real_prompt:
         raise ValueError(f"{field}: 元字符")
 
     if has_real_prompt_file:
-        # 命令包含真实的 $prompt_file，检查 workspace 解析后路径是否含有 cmd 元字符
         try:
             resolved = Path(workspace).resolve()
         except Exception:
             resolved = os.path.realpath(workspace)
         if _META_RE.search(str(resolved)):
             raise ValueError(f"{field}: 元字符")
-    else:
-        # 命令只有字面量 " $$prompt_file"，不视为真实占位符
-        # 只有当工作区路径没有 cmd 元字符时，才报错
-        # 有元字符的工作区配合字面量 $$prompt_file 不会导致命令裸插路径
-        if not _META_RE.search(workspace):
-            raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
         
