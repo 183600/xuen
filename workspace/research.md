@@ -580,6 +580,7 @@ Algorithm HANDLE-RECONNECT(r_i):
 | C14 误判 | 验证不达标 | M0 只记录，不门控 |
 | 语言漂移 | API 语义差异 | E1 语义校准 |
 | 换电 token 失效 | 换电后 token 变化 | 重连时重新加载 |
+| C14-CL 质量估计失效 | 质量 heuristics 在 HangCup 边缘失效 | τ_q=0.4 阈值 + episode 级 kill switch 完全回退至 uniform C14 loss | M0 自动回退，不影响动作输出契约 |
 
 # 9. 灵感链：服务设计 × 多机协同 × 技术路线图（新循环 · 第 1 轮）
 
