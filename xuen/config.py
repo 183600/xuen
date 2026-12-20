@@ -466,7 +466,8 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
             raise ValueError(f"{field}: 元字符")
     else:
         # 命令只有字面量 " $$prompt_file"，不视为真实占位符
-        # 但仍需检查 workspace 原始路径是否含有 cmd 元字符
-        if _META_RE.search(workspace):
-            raise ValueError(f"{field}: 元字符")
+        # 只有当工作区路径没有 cmd 元字符时，才报错
+        # 有元字符的工作区配合字面量 $$prompt_file 不会导致命令裸插路径
+        if not _META_RE.search(workspace):
+            raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
         
