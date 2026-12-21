@@ -3,293 +3,289 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：仿真到现实 / 多机协作 / 机器人）· UniBot 第 1 轮
+# 灵感循环 · 本轮（灵感词：动作分块 / 动态避障 / 并发推理）· UniBot 第 2 轮
 
-> 检索日期：2026-12-21。本轮完成赛事核实，研究对象正式锁定「宇树科技 UniBot 世界挑战赛」（unibot.unitree.com）的 UniBot-V1 挑战赛：基于 Unitree G1 人形平台的具身智能泛化操作评测。研究主轴由旧谱系（EORL/FIP-ROL 轮足移动）整体切换到 G1 桌面泛化操作，旧谱系只做"思想迁移 + 大幅修剪"。
+> 检索日期：2026-12-21。上轮已锁定赛事主体（unibot.unitree.com 的 UniBot-V1：G1 平台、32 任务通才赛道），本轮先复核协议源码与最新公开状态，再把三个灵感词拧成一个执行层主轴。本轮不推倒 v1 清单，按"深化 + 修剪"推进：C7/C5 升格、C3 角色修订、C1/C2/C4/C6 保留微调。
 
-## 1. 赛事核实（本轮检索结论，来源见产物区 §0）
+## 1. 本轮核实（增量事实，均于 2026-12-21 检索，来源见产物区 §0）
 
-- **赛道与平台**：G1 系列人形机器人统一真机评测；仅设多任务通才模型（Multi-task）赛道——单模型完成全部 32 项桌面任务（抓取/放置/双手协调），不得混用多模型，但模型类型不限（World Model、VLA 均可）；选手自行部署模型，以标准化 WebSocket API 远程接入，评测系统自动连入。
-- **评测结构**：每任务 10 次真机执行 = 5 类泛化 × 2 次（位置泛化 / 干扰物泛化 / 桌面背景泛化 / 未见物品泛化 / 人为干扰泛化）；单次执行上限 180 秒，超时记失败；成功率 = 成功次数/10；步骤分统计关键步骤（失败也给分）。
-- **排名**：32 任务总平均成功率（主）> 总平均步骤分（次）> 提交时间（末）；多次提测取最优；每队每日仅可预约一个测试时段；另有不计分单任务调试通道。
-- **部署形态**：评测跑在 N 台 G1 上（N 由组委会另行通知），任务随机分配到各机；选手须从 8765 起暴露 N 个连续端口，可"每端口独立进程"或"共享推理后端 + 并发 + 状态隔离"。
-- **接口**：`metadata`（control_space=joint|ee 互斥、obs_delta_indices 同时决定"发哪些观测键 + 每键时间堆叠"、image_resize、action_chunk_size、token）、`get_action(obs)` 返回动作 chunk、`reset()`；观测含 4 路 480×640 RGB（双头高位 + 双腕）、双臂 7 关节、双 EE pose（base 系）、双夹爪、15 维下半身、语言指令字符串。
-- **数据**：HuggingFace `unitreerobotics` 的 UniBot-V1 Challenge Dataset 集合共 32 个数据集（每任务约 1k 条演示，合计约 32000 条 / 169 小时），LeRobot v3.0 格式，4 相机 640×480@30fps AV1，Dex1 夹爪量程 5.5→0.0（开→合），含 base/torso 双参考系 EE pose、D435 位姿、waist 关节、pivot 等。任务名从数据集确认：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine。
-- **可信度机制**：每步 `get_action` 响应时延与内容均被记录，作为成绩可信度评估，可能与成绩一同展示；参赛方原因导致的异常不补测。
-- **榜单现状**：官网排行榜/运行记录页公网当前显示"即将发布"（数据经登录后加载，本轮无法公开核验）；"榜首成功率不到 30%"来自本轮任务书提供的背景信息，按可信背景采信并作为分析锚点。
-- **歧义判定**：检索确认 unibot.unitree.com 与任务书描述（G1、32 任务、通才赛道、远程 API、数据集与提交仓库）逐项吻合，不存在"其他 UniBot"的歧义，按此展开。
+- **排行榜**：公网仍显示"即将发布 Coming Soon"（leaderboard.html 静态页），"榜首 <30%"继续作为背景锚点而非实测数据。
+- **挑战赛页**：确认 32 任务 / 32000 演示 / 169 小时；每任务存在"得分点（满分 100）Scoring Steps"板块——步骤分是每任务显式定义的评分点清单（具体条目动态加载，公网不可见，需登录后核查）。
+- **协议源码级确认（unibot_submission：example_env.py / run_client.py / README）**，四条硬约束直接改写本轮研究方向：
+  1. `action_chunk_size = T_a` 在 metadata 握手时一次性声明；每次 `get_action` 返回的每个动作数组 shape 必须精确等于 `(T_a, *per_frame)`，否则 `ACTION REJECTED` → **变长 chunk 被协议禁止**，"自适应分块"只能在内容层面做，不能在长度层面做。
+  2. chunk 的 T_a 步按序全部执行完，评测器才发起下一次 get_action → **chunk 内盲执行是协议内定的**，"执行中途重规划"不存在；反应性的最小粒度就是 T_a 步。
+  3. 可信度评估采集三要素：每步响应时延、时延波动、**返回动作的统计规律**（README §6 "statistical regularity of the returned actions"）→ 长程重复/冻结式 chunk 有被标记风险，hold 类机制必须有节制并留痕。
+  4. `obs_delta_indices` 支持任意历史堆叠（如 wrist 图像 `[-3, 0]`）→ 免费的帧间运动线索；`image_resize` 由评测端先缩放再传输。
+- **控制周期 τ_ctrl 未公开**（run_client.py 的 stub 不步进 T_a 次）→ 列为本轮新增头号待实测参数，它决定整个执行时序模型；可从会话内 get_action 间隔在线估计（EMA）。
 
-## 2. 头部方案瓶颈的结构性分析（为什么 <30%）
+## 2. 三个灵感词的语义展开与协议碰撞
 
-- **计分结构决定天花板**：每任务 10 次中 6 次属"常规可练轴"（位置/干扰物/背景），4 次属"分布外轴"（未见物品/人为干扰）。设常规轴通过率 p1、外轴通过率 p2，任务均值 ≈ 0.6·p1 + 0.4·p2。头部 <30% 意味着外轴成功率已趋近于零——纯 SFT/行为克隆在分布外两轴几乎不产出分数。
-- **三类失效机制不同**：位置/背景/干扰物是"观测偏移"（可用数据增强部分缓解）；未见物品是"语义偏移"（指令指向训练中没见过的同类物体，检索/grounding 失败）；人为干扰是"动态非平稳"（执行中途物体被搬动，开环 chunk 执行整段作废且无重规划）。第三类对"生成 8 步动作 chunk 后闷头执行"的架构是系统性打击。
-- **长尾接触富任务**：ZipUp、PlugCharger、PlugInEthernet、SyringeWaterTransfer、FoldTowel 等任务涉及插拔/拉链/形变体与双臂协调，纯模仿学习成功率天花板低，是平均分的稳定拖累项。
-- **时间与稳定性即分数**：180s/次上限 + 每步时延被记录——重模型 + 慢服务直接吃掉时间预算并伤害可信度评估；共享后端并发不当会互相阻塞，触发"参赛方异常不补测"。
-- **步骤分被低估**：排名第二裁决来自"失败也统计关键步骤"，多数队伍只优化最终成功率，浪费了步骤分这条并列裁决防线。
+- **动作分块**：chunking 自 ACT 起是 VLA 标配（时间一致性 + 摊销推理时延），但 chunk 边界的暂停/抖动与盲执行反应性损失是公认痛点。RTC（Black, Galliker, Levine；NeurIPS 2025；arXiv 2506.07339 本轮核实）给出推理时解法：执行当前 chunk 的同时生成下一个 chunk，冻结必执行前缀、inpainting 其余，对推理时延显著鲁棒。**但 RTC 的前提是每个控制步都能重新查询策略——UniBot 协议恰好砍掉这个前提**（每 T_a 步才能查询一次、T_a 会话级固定）。这把"分块反应性"从论文设定变成更尖锐的赛题约束，也逼出本轮主创新（§3/§4）。
+- **动态避障**：UniBot 语境 = 人为干扰轴（人手/目标物中途移动）+ 干扰物轴（静态物被碰倒转动态）。经典解法是反应式控制层，但协议下 chunk 内无法反应——因此避障必须**前移到发射时刻**：对将要盲执行的 T_a 步做事前 CBF-QP 过滤 + 人手/障碍检测 + 避让（yield）行为。
+- **并发推理**：单 session 节奏 = "盲执行 T_a·τ_ctrl + 等响应 t_inf"。t_inf 是机器人停摆等动作的时间，T_a·τ_ctrl 期间 GPU 空闲。N 端口并发靠连续批处理（vLLM 思想）解决；单 session 空闲窗口则可装进"预计算下一 chunk"（推测执行）与"k 候选 WM 重排"（测试时扩展）——上轮 C3 的时延矛盾由此消解。
 
-## 3. 三个灵感词到参赛策略的映射
+## 3. 核心推演：把三个词拧成一个执行时架构
 
-- **仿真到现实（主杠杆）**：五类泛化全部可在孪生环境中参数化——位置抖动、干扰物投放、桌布/纹理替换、类别级物体替换、脚本化"人手搬动物品"。真机数据（32k 条）当"锚"，仿真当"泛化尾巴的发生器"。这是唯一不受"每队每日一个测试时段"约束、能批量制造分布外训练样本的途径，也是本轮押注主轴（C1）。
-- **多机协作（速度杠杆）**：评测协议本身就建在 N 机集群上（N 端口随机分配任务）。三层合法利用：(a) 不计分单任务调试通道多机并行 A/B 两个策略变体，日级进化；(b) 共享推理后端连续批处理，N 端口并发时延稳定（直接服务可信度评估）；(c) 各机失败 episode 汇总成"任务 × 泛化类型"失败矩阵，指挥仿真课程权重——把测试从"验收"变成"数据引擎"（C6）。
-- **机器人（具身先验杠杆）**：数据集与接口免费送出强先验——EE pose 双参考系（base/torso）、Dex1 开合量程、15 维下半身 + pivot 7 维（可蹲/可移位扩展可达域）。动作空间建议选 ee（数据集自带 EE 目标真值，且便于孪生重放与残差校正）；夹爪限幅 + 安全回退姿态放进接口层，减少"动作离谱"型失效与安全终止（C7）。
+1. **反应延迟下界**：干扰随机落在 chunk 内 → 期望盲走 T_a/2 步 + 响应时延；前者只随 T_a 缩小，后者只有把推理"藏"进执行窗口才能压掉。
+2. **T_a 定量权衡**：每调用墙钟 ≈ T_a·τ_ctrl + t_inf；T_a 大→摊销好但盲走多；T_a 小→反应快但每次付全价 t_inf。**若 t_inf 能被推测执行压到 ≈ 网络往返，T_a 就可降到 2–4 而不牺牲时间预算**——"推测执行买回反应性"是三个灵感词的交汇点。
+3. **固定 T_a 下的四个合法分块旋钮**：① 内容结构化：前 L 步主动 + 其余 hold-pad，把"有效时域"做成不确定性驱动的自适应量（Diffusion Forcing 的 variable-horizon 思想背书，arXiv 2407.01392 本轮核实）；② 不确定性门控 hold（不确定时收缩主动段，代价是墙钟时间）；③ 干扰后 chunk 减速/限幅，降低盲走损伤；④ 只有推测失败才付全价 t_inf。
+4. **推测分块执行（GHOST 主轴）**：chunk 执行后半段，用"若 chunk 按命令执行完的世界"为条件预计算下一 chunk——v0 条件 = 上帧真实图像 + FK 外推本体状态（RTC 式延迟条件化的 chunk 粒度适配），v1 可选加 WM 预测腕部帧；评测器带真实 obs 调用时先过 <30ms 验证门（本体一致性硬校验 + 视觉突变分）→ 通过直接返回（p50 时延崩塌式下降，可信度直接受益）；不通过才现场重算（恰好在该花算力的时刻），重算再兜底常驻 draft 小模型 → 最后才是 hold chunk。
+5. **发射时避障**：对每个 chunk 的 T_a 个 waypoint 逐一解 CBF-QP 最小失真修正，障碍集 = 桌面物体占据 + 人手检测 + 按 T_a·τ_ctrl 膨胀的运动不确定半径；人手正抓同一目标时切 yield（冻结安全位姿 + 夹爪微张，清空后再续）——与 C5 的检测/恢复合并成完整反应层。
 
-## 4. 对旧谱系（EORL/FIP-ROL）的继承与修剪
+## 4. 对 v1 清单的深化与修剪（不推倒重来）
 
-- **保留（思想迁移）**："痛点/失效前兆探测" → 人为干扰检测器与异常门控（C5）；"意图条件化" → 语言指令 grounding 校验（指令指称的物体在场景中检测不到时切换谨慎模式）；"少样本适应" → 同一任务 10 次执行间的缓存式测试时适应（复用前几次执行的场景先验）；"BC 先验 + RL 上限" → SFT（真机数据）+ RLFT（里程碑奖励）两段式（C4）；"数据配比门控" → 仿真-真实数据配比在线门控（C1 防负迁移）。
-- **修剪（与平台不符）**：事件相机（G1 无此传感器）、可重构机构模式空间（动作空间只有 joint/ee）、面部表情识别（人为干扰不经过面部，性价比低）、轮足重构代价项。
-- **保留精神**：安全护盾 → 接口层限幅、看门狗、超时回退安全 chunk（C7）。
+- **升格 C7→G1（本轮押注主轴）**：低延迟服务栈 → GHOST 推测执行栈（推测预计算 + 验证门控 + draft 兜底 + 连续批处理 + 量化/CUDA graph）。
+- **升格 C5→G2**：干扰检测+恢复 → 反应式动态避障层（+ 发射时 CBF 过滤、人手检测、yield 行为）。
+- **修订 C3→G3**：世界模型从"chunk 重排评分器"改为"视觉前瞻预测器 + 验证门共享底座"；k 候选重排降级为空闲窗口可选件（免费算力，不再抢响应时延）。
+- **保留并微调**：C1 孪生+对抗课程（新增义务：hand-agent 必须与 G2 安全层联合仿真，避免"学到的抗扰动"被过滤器改形后失配）；C2 资产库不变；C4 里程碑 RLFT（新增 chunk 级 RS-FT：按提交前缀的里程碑进度筛选）；C6 舰队闭环（新增任务：τ_ctrl 实测、T_a 扫描、推测 on/off A/B）。
+- **修剪**：无整条删除；C3 的推理时重排从主路径降级为可选项（理由：响应路径时延风险 > 收益）。
 
-## 5. 本轮创新点清单（v1，按押注优先级排序，展开见产物区）
+## 5. 新增待验证问题（进入下轮遗留）
 
-1. **C1 真机锚定的数字孪生 + 对抗扰动课程蒸馏**（仿真到现实主轴，最大单一杠杆）
-2. **C2 类别级物体资产库**（未见物品轴，纯数据工程高 ROI）
-3. **C3 世界模型在线 chunk 校验/重排**（VLA×WM 混合架构，对标 UnifoLM-WMA-0 但用于推理时）
-4. **C4 步骤分感知的里程碑 RLFT**（训练策略，吃并列裁决）
-5. **C5 人为干扰检测 + 恢复原语**（旧谱系"痛点前兆"的落地形态）
-6. **C6 舰队化评测闭环**（多机协作主轴：调试通道 A/B + 失败挖掘 + 失败矩阵指挥课程）
-7. **C7 低延迟舰队服务栈**（接口工程：并发批处理、预取、看门狗、端口隔离）
+- τ_ctrl 真机实测值与"响应时延是否计入 episode 墙钟"（决定时序模型两条分支）。
+- 推测命中率 h 在真机各任务段的分布（自由空间段应 >0.9，接触段预计 <0.5）——决定推测收益上限。
+- 验证门两类错误代价不对称：误接受（拿过期 chunk 应对已变世界）>> 误拒绝（多付一次重算）→ 阈值必须保守偏拒绝。
+- hold-pad 比例对"动作统计规律"可信度指标的影响是否安全（计分前用调试通道观察官方反馈）。
+- G1 与 G2 共训的 reward 归属：安全过滤器改形后的动作是否仍计入策略的 KL 限幅。
 
-## 6. 下轮遗留
+## 6. 本轮最大风险
 
-- 孪生环境对接触富任务（插拔/拉链/形变体）的动力学保真度上限：残差 RL 是否足以闭合，还是该类任务应降级为"感知增强 + 里程碑 RLFT"。
-- 微型世界模型在人为干扰（OOD）下自身预测失真的量化，与 C5 的门控分工边界。
-- 不计分单任务调试通道是否也含 5 类泛化设定（手册未明说）：若不含，C6 的 A/B 结论对计分评测的外推需打折。
-- 类别级资产与真实物品的尺度/摩擦/重心失配对抓取策略的迁移损耗。
-- N 的具体数量未知：服务栈需按 N=3 与 N=5 两档做容量规划与压测。
-
-## 7. 本轮最大风险
-
-数字孪生的接触动力学失真使"仿真里练出的抗扰动"在真机上失效甚至负迁移（对真实扰动作出仿真式过度反应）。因此 C1 必须始终以真机数据为锚：动作重放 + 残差校正对齐真值、仿真-真实数据配比门控、每次蒸馏后先过不计分调试通道小步验证再全量推开；凡是仿真闭环执行不可信的接触富任务，退回真机数据驱动的 C4/C5。
+推测执行的验证门在视觉前瞻模型 OOD 失真时**假阴性**（误接受过期 chunk）。双保险：本体硬校验不依赖任何视觉模型（FK 命令终态 vs 实测 EE pose，滑移/被拖动必超阈值）+ 保守阈值；且人为干扰轴 episode 必须先在孪生中做"推测 on/off"对照回归、再经不计分调试通道验证后才开启。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot-V1 参赛创新方案 v1 — S2F-WM：Sim-to-real 蒸馏 × 舰队闭环 × 世界模型校验的通才操作栈
+# UniBot-V1 参赛创新方案 v2 — GHOST 栈：推测分块执行 × 发射时避障 × 并发推理隐藏的通才操作栈
 
-> 检索日期：2026-12-21。本方案是"灵感循环"第 1 轮产物：以本轮核实的赛事事实为基座（§0），给出失分结构定量模型（§1）、七条创新点清单（§2，动机/差异/可行性/资源/步骤/风险/预期收益）、系统架构（§3）、关键伪代码（§4）、评测设计（§5）、8 周路线图（§6）与风险登记表（§7）。
+> 检索日期：2026-12-21。本方案是"灵感循环"第 2 轮产物，是 v1（S2F-WM）的**执行层升级**而非重写：v1 的训练侧（孪生蒸馏/资产库/里程碑 RLFT/舰队闭环）原样保留并微调，本轮把三个灵感词（动作分块/动态避障/并发推理）拧成一个可押注的执行时架构 GHOST，直接改写"时延—反应性"Pareto 前沿。清单编号从 C 系改为 G 系并标注升格/修订/保留关系。
 
-## 0. 事实基座与来源（检索日期均为 2026-12-21）
+## 0. 事实基座 v2（含 v1 基座 F1–F9 不变；本轮新增 F10–F16，均于 2026-12-21 检索）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F1 | UniBot-V1：G1 平台、32 项真实桌面任务（抓取/放置/双手协调）、32000 演示样本、169 小时数据、通才模型赛道（单模型全任务，World Model/VLA 均可）、标准化 API 远程接入、选手自主部署算力 | 官网挑战赛页 https://unibot.unitree.com/challenges.html |
-| F2 | 每任务 10 次真机执行 = 5 类泛化 × 2（位置 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰如中途移动物品）；成功率 = 成功/10；步骤分统计关键步骤（失败也给分）；单次执行上限 180s，超时记失败 | 参赛手册（飞书）https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh |
-| F3 | 排名：32 任务总平均成功率 > 总平均步骤分 > 提交时间；可多次提测取最优；入围须完成一次全 32 任务计分评测且总步骤分非零；每队每日限一个测试时段；另有不计分单任务调试通道；异常申诉须 24h 内附全程录像 | 同上（第四章、3.3/3.4/5.1 节） |
-| F4 | 评测在 N 台 G1 上随机分配任务；选手暴露 8765 起 N 个连续端口；两法：每端口独立进程（最稳）或共享后端（须并发 + 每端口 reset/历史状态隔离） | 手册 3.5 节 + GitHub README https://github.com/unitreerobotics/unibot_submission |
-| F5 | 接口：`metadata`（control_space=joint|ee 互斥；obs_delta_indices 的键决定发哪些观测、值决定每键时间堆叠；image_resize；action_chunk_size；token）、`get_action(obs)`→动作 chunk（含 action.left/right_gripper、action.pivot(7) 及 joint 双臂 7 维或 ee 双臂 6 维）、`reset()`；观测目录：4 路 480×640 RGB、双臂关节 7、双 EE pose 6（gripper_base 系）、双夹爪 1、lower_body 15、observation.language 字符串 | GitHub unibot_submission README §1–§3 与 example/example_policy.py |
-| F6 | 传输：WebSocket + msgpack；图像在线路上被 JPEG 编码（质量 95、4:4:4 全色度）；其余 ndarray 原样字节传输；每步响应时延与内容被记录用于成绩可信度评估，可能随成绩一同展示 | policy/web_policy.py + README §6 |
-| F7 | 数据：LeRobot v3.0，每任务约 1k 条；4 相机 640×480@30fps AV1（head_stereo_left/right + wrist_left/right）；Dex1 夹爪量程 5.5→0.0（开→合）；观测含 base/torso 双参考系 EE pose、torso/D435 位姿、waist 关节、base_command/pivot 等 | HF 数据集卡 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup 及集合 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
-| F8 | 宇树自研参照：UnifoLM-WMA-0（世界模型双功能：交互仿真引擎造数据 + 连接动作头做策略增强）；UnifoLM-VLA-0（2D/3D 空间语义增强、单策略完成 12 类复杂操作） | HF 模型卡 https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base 、https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base |
-| F9 | 官网排行榜/运行记录公网当前显示"即将发布"（需登录后查看）；"榜首成功率不到 30%"来自本轮任务书背景，公网暂无法核验 | https://unibot.unitree.com/leaderboard.html ；任务书 |
+| F1–F9 | 同 v1：32 任务/32000 演示/169h；5 类泛化 ×2 次计分、180s/次；排名=成功率>步骤分>提交时间、每日 1 计分时段+不计分调试通道；N 台 G1、8765 起 N 连续端口、共享后端须并发+状态隔离；观测/动作目录与 metadata 字段；WebSocket+msgpack、图像 JPEG(95, 4:4:4)；数据 LeRobot v3.0；宇树参照 UnifoLM-WMA-0/VLA-0；排行榜公网"即将发布" | v1 产物区 §0 所列来源（官网/手册/GitHub/HF），本轮未发现规则变更 |
+| F10 | `action_chunk_size = T_a`（int ≥ 1）在 metadata 握手时一次性声明；每次 `get_action` 返回的**每个**动作数组 shape 必须精确等于 `(T_a, *per_frame_shape)`，dtype 必须 float32，多键/缺键/类型错一律 `ACTION REJECTED` → 变长 chunk 被协议硬禁 | GitHub unibot_submission `example/example_env.py`（`validate` 分支逐键校验 shape）https://github.com/unitreerobotics/unibot_submission/blob/main/example/example_env.py |
+| F11 | chunk 的 T_a 步"index 0 先执行、其余按序执行完，评测器才再次调用 get_action"→ chunk 内盲执行是协议内定，重查询最小粒度 = T_a 步 | 同上 README §3 "action_chunk_size — number of action steps" |
+| F12 | 可信度评估采集三要素：每步响应时延及其波动、返回动作的统计规律（"statistical regularity of the returned actions"）；建议保持时延平滑稳定、动作良构无离群、避免不规则交互模式 | 同上 README §6 |
+| F13 | `obs_delta_indices` 支持任意非正偏移历史堆叠（如 wrist `[-3, 0]`，两帧相隔 3 控制步）→ 免费帧间运动线索；末偏移非 0 时仅告警不报错；`image_resize` 由**评测端**先 `cv2.resize` 再传输 | 同上 `example_env.py`（`validate_obs_delta_indices`/`validate_image_resize`）+ README §2 |
+| F14 | `run_client.py` 的本地回路为"每 get_action 调用计时并打印时延统计（mean/min/max）"——评测端同样按 get_action 调用粒度计时；本地 stub **不**步进 T_a 次控制循环，τ_ctrl 无公开数值 | 同上 `example/run_client.py` |
+| F15 | 排行榜公网仍"Coming Soon"（本轮复核）；挑战赛页确认 32 任务/32000/169h，且每任务有"得分点（满分 100）Scoring Steps"板块（条目动态加载，公网不可见） | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/challenges.html |
+| F16 | 文献锚点：RTC（Real-Time Execution of Action Chunking Flow Policies，Black/Galliker/Levine，**NeurIPS 2025**）：执行当前 chunk 的同时生成下一 chunk，冻结必执行前缀 + inpainting 其余，免重训适配任意 diffusion/flow VLA，对推理时延显著鲁棒——其前提是**每个控制步可重查询**；Diffusion Forcing（Chen et al.）：per-token 独立噪声水平的因果扩散，支持**变长时域**生成与指导式采样 | arXiv 2506.07339 https://arxiv.org/abs/2506.07339 （本轮核实）；arXiv 2407.01392 https://arxiv.org/abs/2407.01392 （本轮核实） |
 
-## 1. 失分结构定量模型
+记忆引用（未在本轮重新核实，低风险）：ACT（arXiv 2304.13705，chunking 起点）、pi0（arXiv 2410.24164，flow matching 50 步 chunk）、vLLM/PagedAttention（arXiv 2309.06180，连续批处理）、CBF-QP 综述（Ames et al., arXiv 1903.11199）。
 
-每任务 10 次执行中 6 次常规轴（位置/干扰物/背景）、4 次分布外轴（未见物品/人为干扰）：
+## 1. 执行时序定量模型（本轮新增核心推导）
 
-$$\bar{s}_{task} \approx 0.6\,p_1 + 0.4\,p_2,\qquad \bar{S}_{32} = \frac{1}{32}\sum_{i=1}^{32} \bar{s}_{task}^{(i)}$$
+设控制周期 τ_ctrl（待实测，先验 1/30 s）、单次推理时延 t_inf、推测命中率 h、验证耗时 t_ver、chunk 长 T_a。
 
-- 头部 <30% 的自洽分解：p1 ≈ 0.40、p2 ≈ 0.15 → 总平均 ≈ 0.30。**p2 趋零是主要失分源**。
-- 杠杆分析：Δp2 = +0.10 → 总平均 +4 pt；Δp1 = +0.10 → +6 pt。p1 提升依赖长尾接触富任务的真机级打磨（难），p2 提升依赖分布外覆盖（仿真可批量造）——**p2 是"对手最难复制、且不占真机时长"的杠杆**。
-- 步骤分（第二裁决）：对失败 episode 统计"到位/合爪/搬运/对准"等关键步骤，等价于奖励里程碑鲁棒性 → 训练目标应对齐里程碑而非只对齐最终成功（C4）。
-- 时间预算：180s/次 ÷ (chunk 长度 × 每步时延) = 可用决策轮数。若每步 0.5s、chunk=8 → 45 轮决策、360 动作步；每步时延每增加 0.2s，可用动作步减少约 23%——时延直接是成功率函数（C7）。
+- **每 get_action 调用的墙钟成本**：`C(T_a) = T_a·τ_ctrl + t_eff`，其中朴素服务 `t_eff = t_inf`，推测服务 `t_eff = h·t_ver + (1−h)·t_inf`。
+- **episode 内可用动作步数**：`N(180s) = 180 / C(T_a) × T_a`。
+- **人为干扰轴的反应延迟**（干扰在 chunk 内均匀发生）：`D = (T_a/2)·τ_ctrl + t_eff`——前项只随 T_a 缩小且任何模型无法改进；后项只有把推理藏进执行窗口才能压掉。
+- **数值表**（τ_ctrl=33ms，t_inf=200ms，t_ver=20ms，h=0.8）：
 
-## 2. 创新点清单（核心产物 v1）
+| 配置 | 调用周期 C | 动作步速率 | 180s 动作步 | 干扰反应延迟 D | 说明 |
+|---|---|---|---|---|---|
+| 朴素 T_a=8 | 464ms | 17.2 步/s | 3100 | 332ms | v1 默认 |
+| 推测 T_a=8 | 292ms | 27.4 步/s | 4930 | 188ms | p50 时延≈网络往返 |
+| 推测 T_a=4 | 188ms | 21.3 步/s | 3830 | 122ms | **推荐落点**：反应性≈翻倍 |
+| 推测 T_a=2 | 122ms | 16.4 步/s | 2950 | 89ms | 接近 RTC 反应性，步数仍够大多数任务 |
 
-> 每条格式：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险与缓解 / 预期收益（对 32 任务总平均成功率）。收益为工程估计，供排序用，非承诺。
+- **结论**：推测执行把"T_a 必须大才能摊销时延"的约束解除，使 T_a=2–4 可行 → 人为干扰轴盲走时间从 ~130ms 压到 ~33–66ms，同时 p50 响应时延崩塌式下降（直接利好 F12 可信度指标）。
+- **GPU 代价**：推测任务有 (1−h) 比例被丢弃 → 总推理量上浮 1/(1−丢弃率) 倍；但推测任务填的是空闲窗口且可大批量合并。**GPU 是自有资源，时延是计分资源**——这笔交换值得做。
+- **hold-pad 的代价**：有效主动步 L<T_a 时，每调用浪费 (T_a−L)·τ_ctrl 墙钟；只在不确定性高时启用，并设每 episode hold 比例上限（如 30%）。
 
-### C1 真机锚定的数字孪生 + 对抗扰动课程蒸馏（押注主轴；灵感词：仿真到现实）
-- **动机**：F2 的五类泛化全部可在仿真中参数化；真机时长受"每队每日一个时段"硬约束（F3），只有仿真可以批量制造"未见物品 + 人为干扰"样本。32k 条真机演示（F7）提供动作与感知的"锚"。
-- **差异**：预期头部队伍主要在真机数据上做 SFT/RLFT；本条把"泛化轴"从被动数据增强升级为**主动课程**——由对抗扰动器（模拟测试员的人手代理）在孪生环境中定向攻击策略薄弱点，并把失败矩阵（C6）反哺为课程权重。
-- **可行性**：高。Isaac Lab/ManiSkill3 有 G1 类资产与成熟的重放-残差范式；难点在 Dex1 夹爪与 32 组真实物品的资产化（可由 4 相机序列 + 类别代理资产混合解决）。
-- **资源**：4–8 卡 GPU（仿真采集 + 蒸馏训练）；2–3 人周搭建孪生管线；无需额外真机时长（验证走不计分调试通道）。
-- **落地步骤**：① 场景重建：每任务桌面/桌布纹理库 + 物体网格（数据集 4 相机序列重建，失败则用类别代理资产）；② 动作对齐：关节/EE 重放 + 残差 RL 校正，使 1k 条演示在孪生内"重放成功"（真值锚定）；③ 扰动课程：位置抖动 → 干扰物密度 → 纹理/光照 → 类别替换 → 对抗扰动机（奖励 = 最大化策略失败/降低其里程碑进度）；④ 混合训练：SFT(真机) 与 RL(孪生) 交替，动作分布 KL 限幅 + 仿真-真实配比门控（继承旧谱系门控思想，由验证集表现在线调整）；⑤ 先在 5 个代表任务上经调试通道验证 sim→real 增益，再推全 32 任务。
-- **风险与缓解**：接触富任务动力学失真（插拔/拉链）→ 该类任务降级为 C4/C5 路线，不做全动力学仿真；负迁移 → 配比门控 + 每次蒸馏小步真机验证。
-- **预期收益**：p2 +0.10~0.20 → **总平均 +4~8 pt（最大单一杠杆）**。
+## 2. 创新点清单 v2（G1–G7；升格/修订/保留标记）
 
-### C2 类别级物体资产库（未见物品轴）
-- **动机**：F2 定义"未见物品 = 同类不同外观（颜色/形状/材质替换物）"；真机数据只覆盖固定物品集，语义检索失败直接导致 0 步骤分。
-- **差异**：把"识别 + 操作"解耦为**类别级条件化**——训练时每任务用同类别 20–50 个资产轮换，指令保持类别级描述，迫使策略学"类别 → 抓取位形"而非"实例 → 记忆"。
-- **可行性**：高，纯数据工程；可与 C1 渲染管线共用。
-- **资源**：1 人周资产管线 + 渲染算力。
-- **落地步骤**：① 从 32 任务清单归纳物品类别（杯/盘/瓶/盒/工具/织物…）；② 资产来源：Objaverse 筛选 + 程序化变形 + 真实尺度对齐；③ 孪生内替换训练 + 真机图像域随机化（纹理/光照/背景）联合；④ 提测前用不计分通道对替换物做 1–2 次探测。
-- **风险与缓解**：资产摩擦/重心失配 → 只用于感知-抓取泛化，精细接触仍靠真机数据。
-- **预期收益**：未见物品轴 p2 +0.05~0.10 → +2~4 pt。
+> 格式同 v1。预期收益为工程估计。与 v1 的映射：G1←C7（升格，押注主轴）、G2←C5（升格）、G3←C3（修订）、G4←C1（保留）、G5←C2（保留）、G6←C4（保留+扩展）、G7←C6（保留+扩展）。
 
-### C3 世界模型在线 chunk 校验/重排（VLA × WM 混合；灵感词：机器人×仿真到现实）
-- **动机**：F2 人为干扰 = 执行中途环境突变；开环执行 8 步 chunk 时干扰会让整段作废。若在下发 chunk 前用轻量世界模型预测"该 chunk 执行后的第 k 帧"，可提前发现目标消失/位移并触发重规划。
-- **差异**：UnifoLM-WMA-0（F8）把世界模型用于**训练期**（仿真引擎 + 策略增强）；本条把蒸馏后的微型 WM（<300M，腕部 128×128，horizon 8–16 帧）用作**推理时校验器**：VLA 采样 k 个候选 chunk → WM 评分（里程碑一致性 + 环境突变幅度）→ 选择最优/回退短 chunk。
-- **可行性**：中。时延预算紧（F2/F6）→ WM 仅在 C5 探测器报警或每次 chunk 下发前做一次前向；WM 用 169h 真机数据 + 孪生数据联合训练。
-- **资源**：1–2 卡推理余量；WM 训练 2 人周。
-- **落地步骤**：① 腕部视频 token 化训练微型因果 WM；② 定义评分函数：预测帧的里程碑一致性 − 突变惩罚；③ 推理时 chunk 重排；评分低 → 改发 1–2 步短 chunk + 重新观测；④ 消融：WM 校验 vs 仅 C5 vs 无校验。
-- **风险与缓解**：WM 在 OOD 干扰下自身失真 → 与 C5 互为门控；高异常时回退"短 chunk + 慢速"保守模式；WM 推理时延纳入 p99 监控。
-- **预期收益**：人为干扰轴 +0.05~0.10 → +2~4 pt，并减少"撞飞物品"型零步骤分失败。
+### G1 GHOST 推测执行栈（升格自 C7；灵感词：动作分块 × 并发推理；**本轮押注主轴**）
+- **动机**：F10/F11 使 chunk 内盲执行不可回避、变长 chunk 不可用；F12 时延+波动+动作统计均被记录；§1 推导表明把推理藏进执行窗口可同时改善时间预算、反应延迟与可信度三项。
+- **差异**：RTC 假设每控制步可重查询（冻结+inpainting 消时延）；本方案在"每 T_a 步才能重查询、T_a 会话级固定"的更严协议下，把同一思想推到 chunk 粒度并新增**验证门控**——RTC 式延迟条件化（上帧真实图像 + FK 外推本体）预计算 → 调用时刻 <30ms 验证 → 命中即发（p50≈网络往返）、未命中现场重算 → draft 兜底 → hold 兜底。协议约束逼出的适配与超越是可声称的差异点。
+- **可行性**：高。v0 不需要视觉前瞻模型（延迟条件化即可，RTC 已证明该条件化对动态任务鲁棒）；验证门以本体硬校验为主（不依赖视觉模型）。工程栈：连续批处理 + FP8/INT8 + CUDA graph + 双缓冲解码。
+- **资源**：2–4 卡推理（推测任务占空闲窗口）；2 人周 v0，+1 人周 draft 模型蒸馏。
+- **落地步骤**：① 会话内 EMA 在线估计 τ_ctrl 与调用间隔；② 后台调度器：chunk 发出后按 `remaining = T_a − elapsed/τ_ctrl` 估计剩余步，剩余 ≤ 阈值时提交低优先级推测任务（条件 = 最后真实 obs + FK 外推本体 + 同指令）；③ 验证门（见 P2）；④ 优先级队列：活请求 > 推测任务；⑤ draft 模型（SmolVLA 级蒸馏，<50ms 出合规 T_a 步 chunk）；⑥ 全链路压测与推测 on/off A/B。
+- **风险与缓解**：验证门假阴性（误接受过期 chunk）→ 本体硬校验（FK 命令终态 vs 实测 EE pose，滑移/被拖动必超阈）+ 保守阈值偏拒绝 + 孪生中人为干扰轴"推测 on/off"对照回归；时延双峰（命中 20ms/未命中 200ms）看起来"不稳定" → 未命中与真实环境事件相关属正当波动，且 p99 由 draft 兜底压到 <80ms，在计分前用调试通道观察官方反馈。
+- **预期收益**：动作步速率 +30~60%、干扰反应延迟 −40~60%、p50 时延 −80% → 总平均 +2~4 pt，可信度指标直接受益；并是 G2/G3 的使能底座。
 
-### C4 步骤分感知的里程碑 RLFT（训练策略）
-- **动机**：F2/F3 步骤分 = 失败也给关键步骤分，且是排名第二裁决；SFT 只对齐演示全程，不优化里程碑鲁棒性。
-- **差异**：从 32k 演示自动挖掘里程碑（EE 位移阈值、夹爪闭合时刻、物体离面/入区事件——规则可自动标注），构造稠密奖励；用 rejection-sampling fine-tuning（采样多条 → 按里程碑完成度筛选 → 加权 SFT，无需在线真机），叠加 C1 孪生内的 GRPO。
-- **可行性**：高。资源：8 卡 × 数天 + 1 人周标注管线。
-- **落地步骤**：① 每任务自动标注里程碑序列（人工抽检 5 任务校准）；② 离线 RS-FT；③ 仿真内 GRPO（与 C1 共用环境）。
-- **风险与缓解**：里程碑标注噪声 → 抽检校准 + 温度平滑。
-- **预期收益**：总平均 +1~2 pt；步骤分 +5~10%（并列裁决优势）。
+### G2 反应式动态避障层（升格自 C5；灵感词：动态避障）
+- **动机**：人为干扰轴 = 执行中途人手/目标物移动；chunk 内无法反应 → 避障前移到发射时刻；干扰物轴的静态物也可能被碰倒转动态。
+- **差异**：经典反应式控制层在协议下不成立；本条做"发射时过滤"——对每个 chunk 的 T_a 个 waypoint 逐一解 CBF-QP 最小失真修正（<1ms/waypoint，OSQP），障碍集 = 桌面物体占据（双高位相机 + 固定外参投影到桌面坐标）+ 人手检测（肤色 + 运动显著性 + 自上方进入先验，利用 F13 的 wrist/高位历史堆叠帧差，CPU <10ms）+ 按 `v_obs_max·(T_a−i)·τ_ctrl` 膨胀的运动不确定半径；新增 **yield 行为**：人手正抓同一目标 → 冻结安全位姿 + 夹爪微张，清空 k 帧再续（hold-pad 的语义化版本，避免"人机抢物体"型零步骤分失败）。
+- **可行性**：高；CBF-QP 与检测器均为成熟组件，难点在外参与占据投影标定（一次）。
+- **资源**：1–2 人周；无额外真机需求（人手扰动在孪生中由 hand-agent 扮演，见 G4）。
+- **落地步骤**：① 外参标定 + 桌面占据投影；② 人手/障碍检测器 + 干扰概率 P_t（与 v1 C5 检测器合一）；③ CBF-QP 过滤器接入发射管线；④ yield 状态机（approach/grasp/transport 各阶段的避让策略）；⑤ 恢复原语库（继承 C5：重抓/重对准/放下重放，按任务检索）。
+- **风险与缓解**：过滤器改形动作分布导致策略失配 → 与 G4 联合仿真（hand-agent 对抗被过滤后的策略）；误检人手导致频繁 yield 损失时间 → 检测阈值保守 + yield 有超时退出。
+- **预期收益**：人为干扰轴 +0.05~0.10、减少"撞飞物品"型失败 → +2~4 pt（与 G1 复合）。
 
-### C5 人为干扰检测 + 恢复原语（安全/鲁棒；旧谱系"痛点前兆"的落地）
-- **动机**：干扰响应第一环是"检测"；演示数据中天然存在"扰动后恢复"片段（重抓、重新对准、放下重放），可检索复用。
-- **差异**：轻量检测器（<10ms）：腕部光流突变 + 高位相机目标位移 + 夹爪开合/位姿残差 → 干扰概率 P_t；P_t 超阈值即中止当前 chunk、重新观测、切换恢复原语库（按任务检索最近邻恢复片段）。
-- **可行性**：高；资源：演示数据内挖掘监督 + 1 人周。
-- **预期收益**：与 C3 复合；单独 +1~2 pt。
+### G3 视觉前瞻模型 = 预测与验证共享底座（修订自 C3；灵感词：动作分块）
+- **动机**：G1 的推测条件（v1：延迟条件化；v2 可选）与验证门的视觉突变分都需要一个"动作条件短时视觉预测"能力；v1 的"k 候选 WM 重排"在响应路径上时延风险高。
+- **差异**：角色从"推理时重排评分器"改为"前瞻预测器 + 验证器共享底座"；k 候选重排**降级为空闲窗口可选件**（推测任务本来就跑在空闲 GPU 上，重排免费）。
+- **可行性**：中；腕部 128×128、horizon 8–16 帧、<300M、169h 真机 + 孪生数据训练。
+- **落地步骤**：① 因果视频 token 化训练；② 接入 G1 验证门（预测帧 vs 实测帧 embedding 距离作为视觉突变分）；③ 空闲窗口 k 候选重排（消融验证增量后默认关闭/按需开）。
+- **风险与缓解**：OOD 干扰下 WM 自身失真 → 验证门以本体硬校验为主、WM 分为辅；WM 时延纳入 p99 监控。
+- **预期收益**：使 G1 验证更准、干扰轴再 +0~2 pt（作为增量组件单独计量）。
 
-### C6 舰队化评测闭环（多机协作主轴）
-- **动机**：F4 评测跑在 N 机集群（任务随机分配）；F3 每队每日一个计分时段 + 不计分单任务调试通道。
-- **差异**：多数队伍把测试当"验收"；本条把多机测试当**数据引擎**：① 端口-策略映射自由 → 多机并行 A/B 两个变体（如带/不带 C3）；② 每次运行回收失败 episode → 对齐评测回放录像（F3 申诉材料即录像）做失败归因；③ 维护"任务 × 泛化类型"失败矩阵，指挥 C1 课程权重与 C2 资产补充；④ 日级节奏：当日调试挖掘 → 当夜重训 → 次日计分提测。
-- **风险与缓解**：调试通道泛化设定可能与计分不同（手册未明说，见想法区遗留）→ 以计分提测结果校准外推；严禁滥用预约资源（F3 条款）。
-- **预期收益**：间接但复利——决定整个循环的迭代速度上限。
+### G4 真机锚定数字孪生 + 对抗扰动课程（保留自 C1，新增联合仿真义务）
+- 保留 v1 全部内容（重放+残差校正、五阶段扰动课程、SFT/RL 混合、配比门控）。**本轮新增**：① hand-agent 必须与 G2 安全层联合仿真（对"被过滤后的策略"攻击，否则真机上过滤器会改形 sim 里学到的应对）；② 扰动时序对齐协议：扰动插入时刻按"chunk 中点"建模（对齐 F11 的盲执行结构），使训练分布匹配真实评测的干扰时序；③ 孪生同时承担 G1 的推测 on/off 对照回归与 T_a 扫描（离线仿真 T_a∈{2,4,6,8} × 32 任务期望分数曲面）。
+- **预期收益**：同 v1（p2 +0.10~0.20 → +4~8 pt），仍是训练侧最大杠杆。
 
-### C7 低延迟舰队服务栈（接口工程）
-- **动机**：F6 每步时延被记录并可能公示；F4 共享后端须并发 + 状态隔离；§1 时间预算分析表明时延直接换算成功率；"参赛方异常不补测"（F3）使稳定性即分数。
-- **落地要点**：① 共享后端连续批处理（类 vLLM），端口层只做会话管理；② obs 预取/双缓冲：msgpack 解码与 GPU 前向流水线化；JPEG 解码向量化；③ `obs_delta_indices` 只声明必需键（少发键 = 少传输 + 评测端少编码），图像降采样（高位 240×320、腕部 128×128，对齐 example_policy 的量级）；④ 看门狗：推理超时 → 立即下发"保持当前 EE pose + 夹爪不变"的安全 chunk，避免超时/异常判罚；⑤ 每端口独立状态（reset/历史）隔离 + 崩溃自动重启 + 端口健康探针；⑥ `action_chunk_size` 折中：长 chunk 省 请求数但抗干扰差，建议 8（与示例一致）× C3/C5 中止机制补刀；⑦ 评测前全链路压测：N 并发 × 180s × 32 任务脚本，p99 时延达标才提测。
-- **预期收益**：防异常判罚 + 时延下降 30–50% → 每任务可用决策轮数增加，总平均 +1~3 pt。
+### G5 类别级物体资产库（保留自 C2）
+- 同 v1：类别级条件化、Objaverse+程序化变形、孪生替换 + 真机域随机化。不变。
 
-## 3. 系统总架构
+### G6 步骤分感知的里程碑 RLFT（保留自 C4，新增 chunk 级 RS-FT）
+- 保留 v1（里程碑自动挖掘、RS-FT、孪生 GRPO）。**本轮新增**：**chunk 级 rejection sampling**——采样整段 T_a 步 chunk，按"提交前缀（前 L 步主动段）的里程碑进度 + CBF 可行性"筛选后加权 SFT，使策略内生学会"在不确定处收短主动段"（hold-pad 从推理时启发式升级为策略行为）；同时吃 F15 确认的每任务 100 分制得分点结构。
+- **预期收益**：同 v1（+1~2 pt、步骤分 +5~10%）。
+
+### G7 舰队化评测闭环（保留自 C6，新增本轮标定任务）
+- 保留 v1（调试通道多机 A/B、失败矩阵指挥课程、日级节奏）。**本轮新增标定任务**：① 首个调试会话实测 τ_ctrl（从 get_action 间隔 EMA）与"响应时延是否计入 episode 墙钟"；② T_a ∈ {2,4,8} 的调试通道 A/B（同任务对照）；③ 推测 on/off A/B；④ 记录官方对 hold 比例/动作统计规律的反馈（F12 风险探测）。
+- **预期收益**：同 v1（复利：决定迭代速度上限）。
+
+## 3. 系统总架构 v2（异步执行时序）
 
 ```
-评测器(N 台 G1, 8765..8765+N-1)
-   │ obs(4相机/状态/语言)                    ▲ action chunk(8步)
+评测器(N 台 G1, 8765..8765+N-1)   每 T_a·τ_ctrl 调用一次 get_action（F11）
+   │ obs(4相机+本体+语言)                    ▲ action chunk(固定 T_a 步, F10)
    ▼                                        │
-[端口层 ×N] ──会话/状态隔离/看门狗──────────┘
-   │  (并发转发)
+[端口层 ×N：会话/状态隔离/τ_ctrl 在线估计]──┘
+   │  (并发转发, 活请求优先)
    ▼
-[共享推理后端：连续批处理 + 双缓冲预取]
-   ├─ VLA 主干（SFT 起点：LeRobot pi0/SmolVLA 或 UnifoLM-VLA-0 微调于 32k 演示）
-   │    ├─ 采样 k 个候选 chunk
-   │    ├─ [C3] 微型世界模型：候选 chunk → 未来帧预测 → 里程碑一致性评分 → 重排
-   │    └─ [C4] 里程碑 RLFT 后的奖励对齐头（辅助评分）
-   ├─ [C5] 干扰检测器：光流突变+目标位移+夹爪残差 → P_t
-   │        └─ P_t 高 → 中止 chunk / 改发短 chunk / 检索恢复原语
-   └─ [C7] 限幅/安全回退：EE 限速限幅、夹爪范围 5.5→0.0、超时安全 chunk
-
+[GHOST 推测执行栈 G1]
+   ├─ 验证门(<30ms)：本体硬校验(FK 终态 vs 实测) + 视觉突变分[G3] → 命中即发
+   ├─ draft 兜底(<50ms 小模型) → hold 兜底(安全位姿)
+   ├─ 连续批处理后端(vLLM 式) + FP8/INT8 + CUDA graph
+   └─ 空闲窗口任务：推测预计算(延迟条件化) / k 候选 WM 重排(可选, G3)
+[发射管线 G1×G2×G3]
+   obs → 有效时域 L(不确定性门控) → 策略采样(前 L 主动 + hold-pad) → CBF-QP 逐 waypoint 过滤(G2)
+       → 人手检测/yield 状态机(G2) → 限幅/夹爪量程(5.5→0.0)/安全回退
 离线侧（不占真机时长）：
-[数字孪生 C1]：演示重放+残差校正 → 对抗扰动课程 → 混合蒸馏(SFT真 + RL仿真, 配比门控)
-[资产库 C2]：类别级物体替换 + 域随机化
-[失败矩阵 C6]：调试/计分运行 → 失败归因 → 课程与资产权重更新
+[G4 孪生] 演示重放+残差 → 对抗 hand-agent × 安全层联合仿真 → 混合蒸馏(配比门控) + T_a 扫描
+[G5 资产库] [G6 chunk 级 RS-FT + GRPO] [G7 失败矩阵 → 课程/资产权重 + τ_ctrl/T_a/推测 A/B 标定]
 ```
 
 ## 4. 关键伪代码
 
-### P1 孪生重建与重放校正（C1 核心）
+### P1 推测调度器（G1 核心）
 
 ```python
-def build_twin(task_episodes, scene_cfg):
-    scene = make_table(scene_cfg.table_tex_pool)              # 桌布/纹理库
-    scene.objects = reconstruct_or_proxy(task_episodes)       # 4相机重建 or 类别代理
-    scene.robot = load_G1_with_dex1()                         # Isaac Lab
-    ok_flags = []
-    for ep in task_episodes:
-        traj = ep.action_ee  # ee 控制空间真值（F7 提供 base 系 EE 目标）
-        success, residual = replay_with_residual(scene, traj) # 重放+残差RL校正
-        ok_flags.append(success); scene.calibrate(residual)
-    return scene if mean(ok_flags) > 0.9 else tighten_modeling(scene)
+class SpeculativeScheduler:
+    def __init__(self, backend, verifier, T_a):
+        self.backend, self.verifier, self.T_a = backend, verifier, T_a
+        self.tau = 1 / 30                      # τ_ctrl 先验, 会话内 EMA 修正
+        self.t_emit, self.spec = None, None
+
+    def on_chunk_emitted(self, chunk):         # 每次 get_action 返回后回调
+        self.t_emit, self.spec = time.monotonic(), None
+
+    def on_idle(self):                         # 后台循环: 只填空闲窗口, 永不阻塞活请求
+        if self.t_emit is None: return
+        remaining = self.T_a - (time.monotonic() - self.t_emit) / self.tau
+        if remaining <= PREEMPT_DEPTH and self.spec is None:   # e.g. 后半段
+            cond = self.backend.last_real_obs()        # 延迟条件化: 上帧真实图像
+            cond.state = fk_extrapolate(cond.state, self.pending_chunk_tail())  # FK 外推本体
+            self.spec = self.backend.submit(priority=IDLE, obs=cond)   # 低优先级推测
+
+    def on_get_action(self, obs):
+        dt = time.monotonic() - self.t_emit            # 在线估计 τ_ctrl (EMA)
+        if dt and self.pending is not None: self.tau = 0.9*self.tau + 0.1*dt/self.T_a
+        if self.spec and self.verifier.accept(obs, self.spec):     # <30ms 验证门
+            self.on_chunk_emitted(self.spec.chunk); return self.spec.chunk   # p50≈网络往返
+        chunk = self.backend.infer(priority=LIVE, obs=obs)         # 未命中: 现场重算
+        self.on_chunk_emitted(chunk); return chunk
 ```
 
-### P2 对抗扰动课程（C1）
+### P2 验证门（G1, 双保险, 误接受代价 >> 误拒绝 → 阈值偏拒绝）
 
 ```python
-def disturbance_curriculum(policy, scene_pool, fail_matrix):
-    stage = ["pos_jitter", "distractors", "texture_light",
-             "category_swap", "adversarial_hand"]
-    for k, s in enumerate(stage):
-        w = fail_matrix.stage_weight(s)          # C6 失败矩阵指挥权重
-        for it in range(iters(s)):
-            sc = sample_scene(scene_pool, stage=s)
-            if s == "adversarial_hand":
-                hand = train_hand_agent(policy, sc,        # 奖励=最小化策略里程碑进度
-                                       steps=hand_steps(k))
-            traj = rollout(policy, sc, disturber=hand if s=="adversarial_hand" else None)
-            update(policy, milestone_reward(traj), kl_clip=0.05)  # 动作分布限幅
-    mix_ratio = gate(real_val_score, sim_val_score)   # 仿真-真实配比门控(防负迁移)
-    return mix_data(policy, real_sft_buffer, sim_buffer, mix_ratio)
+def accept(self, obs, spec):
+    e_cmd  = self.last_commanded_ee()                          # 当前 chunk 命令终态 (FK)
+    e_act  = obs.state.ee_pose                                  # 实测 EE pose
+    if norm(e_act - e_cmd) > BETA_PROP: return False            # 本体硬校验: 不依赖视觉,
+                                                                # 滑移/被外力拖动必超阈
+    if self.change_score(obs.images.wrist[-1], spec.cond_wrist) > BETA_VIS: return False  # G3
+    if self.hand_detector(obs) > BETA_HAND: return False        # G2 人手在场一律重算(保守)
+    return True
 ```
 
-### P3 推理时世界模型校验（C3）
+### P3 发射管线（G1×G2×G6：有效时域 + CBF 过滤）
 
 ```python
-def get_action(obs):                                  # 部署侧策略主循环
-    feats = encode(obs)                               # obs_delta_indices 选定的键
-    if disturbance_detector(obs).P_t > TAU_P:         # C5 报警
-        return short_chunk(hold_or_recover(obs))      # 1-2 步保守 chunk + 恢复原语
-    cands = vla.sample(feats, k=3)                    # 3 个候选 8 步 chunk
-    if wm_enabled:
-        scores = [wm_milestone_score(wm, obs, c) for c in cands]  # WM 一次前向/候选
-        chunk = cands[argmax(scores)]
-        if scores[argmax(scores)] < TAU_WM:           # 预测含异常(目标消失/位移)
-            return short_chunk(reobserve_pause())     # 改发短 chunk, 下轮重新观测
-    return chunk
+def emit(self, obs):
+    u = uncertainty(obs)                       # 检测器 P_t + WM 分歧 + 策略熵
+    L  = active_horizon(u)                     # 不确定性高 → 收短主动段 (Diffusion-Forcing 式变时域)
+    c  = policy.sample(obs, T_a=T_a, active=L, hold_pad=True)   # 前 L 步主动, 其余 hold
+    if self.spec_hit: c = self.spec.chunk      # 预计算 chunk 同样过下两行过滤器
+    c  = cbf_filter(c, self.scene.obstacles()) # 逐 waypoint 最小失真修正
+    if hand_detected(obs) and hand_on_target(obs):
+        c = yield_chunk(c)                     # 冻结安全位姿 + 夹爪微张, 清空 k 帧再续
+    self.scheduler.on_chunk_emitted(c); return c
 ```
 
-### P4 里程碑自动挖掘（C4）
+### P4 CBF-QP 过滤器（G2）
 
 ```python
-def mine_milestones(episodes):
-    ms = []
-    for ep in episodes:
-        ev = []
-        ev += [("reach",   first(|ee_t - obj_t| < r0))]
-        ev += [("close",   first(gripper_t < g_close and holding))]
-        ev += [("lift",    first(obj_z_t - obj_z_0 > h))]
-        ev += [("place",   first(in_target_region(obj_t)))]
-        ms.append(sparse_marks(ev))                   # 规则可自动标注, 人工抽检5任务
-    return ms  # -> RS-FT: 采样多条按里程碑完成度筛选 -> 加权SFT; 仿真内再做GRPO
+def cbf_filter(waypoints, obstacles):
+    for i, u in enumerate(waypoints):                       # u: 双臂 EE waypoint
+        inflate = V_OBS_MAX * (T_a - i) * self.tau + MARGIN # 运动不确定半径按盲走时长膨胀
+        A, b = barrier_constraints(u, obstacles, inflate)   # h(x_{i+1}) ≥ 0, 双臂成对
+        waypoints[i] = osqp_solve(min||u'-u||^2, s.t. A u'<= b, warm=True) or safe_hold(u)
+    return waypoints                                        # OSQP <1ms/waypoint
 ```
 
-### P5 共享后端服务（C7）
+### P5 会话服务栈（G1, N 端口共享后端）
 
 ```python
 class FleetBackend:
-    def __init__(self, model, n_ports):
-        self.model = model; self.sem = Semaphore(B)   # 连续批处理容量
-        self.sessions = {p: Session() for p in range(8765, 8765+n_ports)}
-    async def serve(self, port, obs_iter):
-        s = self.sessions[port]; obs = await obs_iter.latest()   # 双缓冲预取
-        async with self.sem:
-            fut = self.model.infer_async(obs, s.state)           # 与解码流水线重叠
-            chunk = await wait_or_timeout(fut, T_INF)
-        if timed_out(chunk): chunk = safe_hold_chunk(s.last_ee)  # 看门狗安全chunk
-        s.update(chunk); return chunk
-    def reset(self, port): self.sessions[port].clear()           # 端口状态隔离
+    def __init__(self, policy, draft, n_ports):
+        self.sessions = {p: Session(policy, draft) for p in range(8765, 8765 + n_ports)}
+        self.q = PriorityQueue()               # LIVE > IDLE; 连续批处理 + CUDA graph + FP8
+
+    async def serve(self, port, obs_iter):     # 每端口独立状态隔离, 崩溃自动重启
+        s = self.sessions[port]; obs = await obs_iter.latest()      # 双缓冲预取
+        if s.spec_ready() and s.verifier.accept(obs, s.spec):       # 命中
+            return s.commit(s.spec.chunk)
+        fut = self.q.submit(LIVE, s, obs)
+        chunk = await wait_or_timeout(fut, T_INF)
+        if timed_out(chunk): chunk = s.draft_infer(obs) or safe_hold_chunk(s.last_ee)
+        return s.commit(chunk)
+
+    def idle_loop(self):                       # 空闲窗口: 拉各会话的推测任务填满 GPU
+        while True:
+            for s in self.sessions.values(): s.scheduler.maybe_submit_spec(self)
+            await asyncio.sleep(0.001)
 ```
 
-## 5. 评测与实验设计
+## 5. 评测与实验设计（在本轮方向上的增量）
 
-- **接口回归（本地，0 真机成本）**：`run_server.py + run_client.py` 全量通过；`example_env.py` 校验桩覆盖 joint/ee 两空间、异常 token、畸形动作；N 并发 × 180s × 32 任务压测脚本，报告 p50/p99 时延与失配率。
-- **仿真回归**：孪生内 32 任务回归集（含 5 类泛化各 ≥20 集），报告 p1/p2 分解与负迁移检查（真机验证集不掉点才合入）。
-- **真机协议**：不计分调试通道做多机 A/B（两端口两变体，同任务对照）；计分提测每周 1–2 次，每次保留全程录像用于失败归因（对齐 F3 申诉/核查机制）。
-- **消融阶梯**：B0 SFT 基线 → +C4 里程碑 RLFT → +C1 孪生蒸馏 → +C2 资产库 → +C5 检测/恢复 → +C3 WM 校验 → +C7 服务栈。每级报告：总平均成功率、步骤分、p1/p2 分解、时延 p50/p99、异常率。
-- **统计纪律**：每任务仅 10 次执行、真机样本贵 → 用跨任务配对检验（Wilcoxon）+ bootstrap CI 报告；仿真侧 5 种子取均值。
-- **基线与参照**：自训 SFT 基线（LeRobot pi0/SmolVLA 微调）与 UnifoLM-VLA-0 微调并行起步（F8），择优作为 VLA 主干。
+- **微基准（本地 0 真机成本）**：t_inf 分布（批 1/批 N）、验证门耗时（目标 <30ms）、draft 时延（<50ms）、CBF-QP 每调用总耗时（8×OSQP <8ms）；输出 p50/p99 时延与动作步速率对照 §1 数值表。
+- **孪生回归**：人为干扰轴"推测 on/off"对照（反应延迟分布、成功率、零步骤分失败数）；T_a 扫描曲面 {2,4,6,8}×32 任务；CBF 过滤 on/off 对干扰物轴的碰撞率；hold 比例统计（≤30% 门禁）。
+- **协议回归**：run_server + run_client 全绿；shape/dtype/token 逐项过 example_env 校验桩；N 并发 × 180s × 32 任务压测（含推测任务风暴）。
+- **消融阶梯（执行层）**：B0 朴素同步 → +连续批处理/量化 → +推测执行（延迟条件化 v0）→ +验证门 → +draft 兜底 → +CBF/yield（G2）→ +WM 验证分（G3）→ +chunk 级 RS-FT（G6）。每级报：总平均成功率、步骤分、p1/p2 分解、干扰反应延迟分布、p50/p99 时延、hold 比例、推测命中率。
+- **真机协议**：调试通道顺序：τ_ctrl 实测 → T_a A/B → 推测 A/B → 官方对动作统计规律反馈观察；计分提测沿用 v1 节奏。
+- **统计纪律**：同 v1（Wilcoxon 配对 + bootstrap CI；仿真 5 种子）。
 
-## 6. 里程碑路线图（8 周示例）
+## 6. 路线图（把 GHOST 提前；8 周表 v2）
 
 | 周 | 目标 | 关键产出 |
 |---|---|---|
-| W1 | 接口与基线 | C7 服务栈 + SFT 基线（32k 演示）+ 调试通道首跑 |
-| W2 | 里程碑与闭环 | C4 挖掘/RS-FT；C6 失败矩阵 v0；首次多机 A/B |
-| W3–4 | 孪生管线 | 5 个代表任务孪生（重放成功率>90%）+ C2 资产库 v1 |
-| W5–6 | 扰动课程 | 对抗扰动机 + 混合蒸馏 + 配比门控；调试通道验证 sim→real 增益 |
-| W7 | 世界模型 | 微型 WM 训练 + C3 校验上线（含时延回归） |
-| W8 | 全量冲刺 | 32 任务孪生回归全绿 + 计分提测冲击（先 p2 轴后全量） |
+| W1 | 接口与基线 | C7→G1 v0 服务栈（批处理+预取+看门狗）+ SFT 基线 + 首个调试会话实测 τ_ctrl |
+| W2 | 推测执行 v0 | 调度器+延迟条件化预计算+本体硬校验门；调试通道推测 A/B |
+| W3 | 避障层 | 外参标定+人手检测+CBF-QP+yield；G4 5 任务孪生重放>90% |
+| W4 | draft 与 T_a | draft 蒸馏<50ms；T_a 扫描（孪生+调试通道）；chunk 级 RS-FT v0 |
+| W5–6 | 课程与资产 | 对抗 hand-agent × 安全层联合仿真；混合蒸馏+配比门控；G5 资产库 v1 |
+| W7 | WM 前瞻 | 微型 WM 接入验证门；k 候选空闲重排消融（默认关） |
+| W8 | 全量冲刺 | 32 任务孪生回归全绿（含推测 on/off、CBF on/off）+ 计分提测冲击 |
 
-## 7. 风险登记表
+## 7. 风险登记表 v2（v1 条目保留，本轮新增 ★ 行）
 
 | 风险 | 概率 | 影响 | 缓解 | 残余 |
 |---|---|---|---|---|
-| 孪生接触动力学失真 → sim 策略真机负迁移 | 中 | 高 | 真机锚定重放+残差、配比门控、调试通道小步验证、接触富任务走 C4/C5 | 插拔类任务增益有限 |
-| 微型 WM 在 OOD 干扰下预测失真误导重排 | 中 | 中 | 与 C5 互为门控、低置信回退短 chunk、消融验证增量 | 极端干扰下保守模式牺牲速度 |
-| 里程碑标注噪声污染 RLFT 奖励 | 中 | 中 | 人工抽检 5 任务、温度平滑、RS-FT 而非硬奖励 | 少数任务里程碑定义歧义 |
-| 资产尺度/摩擦失配 → 抓取迁移差 | 中 | 低-中 | 仅用于感知-抓取泛化、真实物品保留微调 | 精细操作仍靠真机数据 |
-| 共享后端并发抖动 → 可信度评估受损 | 低-中 | 高 | 连续批处理 + 压测门禁 + 看门狗安全 chunk | 平台侧网络波动不可控 |
-| 调试通道与计分评测设定不一致 → A/B 外推失真 | 中 | 中 | 以计分提测校准、失败矩阵双源记录 | 每日仅 1 计分时段的节奏约束 |
-| N 数量未定 → 服务容量误配 | 中 | 中 | 按 N=3/5 两档压测、后端水平扩展 | 突发 N 变化 |
-| 规则变动（计分/接口） | 低 | 高 | 每轮迭代前重查手册与 GitHub diff（本轮已核对至 2026-12-21） | 未预告的规则修订 |
+| ★ 验证门假阴性：视觉前瞻 OOD 失真 → 误接受过期 chunk | 中 | 高 | 本体硬校验（不依赖视觉）+ 阈值偏拒绝 + 人手在场一律重算 + 孪生干扰轴对照回归 | 极端情况退化为"推测永不命中"= 损失收益不失稳 |
+| ★ 时延双峰（命中/未命中）被可信度指标判为"不稳定" | 低-中 | 中 | p99 由 draft 压 <80ms；未命中与真实环境事件相关；调试通道观察官方反馈后再全量 | 指标口径未知 |
+| ★ hold-pad 触发"动作统计规律"标记 | 低-中 | 中 | hold 比例 ≤30% 门禁 + 只在真不确定时启用 + 内容随 obs 变化 | 阈值不可见 |
+| ★ τ_ctrl 与"时延是否计入墙钟"未知 → 时序模型错支 | 中 | 中 | W1 调试会话实测；按两分支分别压测 | 平台侧行为变化 |
+| ★ 安全过滤器与策略失配（被改形的动作分布超出策略泛化域） | 中 | 中 | G4 联合仿真（hand-agent 攻击被过滤策略）+ 过滤幅度上限 + 消融 | 少数任务需关闭过滤 |
+| 孪生接触动力学失真 → sim 负迁移 | 中 | 高 | 同 v1（真机锚定+配比门控+小步验证） | 插拔类任务增益有限 |
+| 里程碑/资产/N 端口/规则变动等 v1 风险 | — | — | 同 v1 登记表 | 同 v1 |
 
 ## 8. 结论
 
-**当前最值得押注的创新点：C1「真机锚定的数字孪生 + 对抗扰动课程蒸馏」**——它是唯一同时攻击"未见物品 + 人为干扰"两大失分轴（p2 趋零是榜首 <30% 的主因）、不受每队每日一个真机时段约束、并与 C2/C5/C3/C6 复合放大的杠杆；纪律是永远以真机数据为锚、以不计分调试通道小步验证，仿真只造"泛化尾巴"，不替代真值。
+**当前最值得押注的创新点：G1「GHOST 推测分块执行栈」**——它是三个灵感词（动作分块 × 动态避障 × 并发推理）的唯一交汇点：在"变长 chunk 被协议硬禁、chunk 内盲执行内定"（F10/F11）的约束下，用推测预计算把推理时延藏进执行窗口，从而同时买回反应性（人为干扰轴）、时间预算（180s 上限）与可信度（F12 的时延/波动指标），并与 G2 发射时避障、G3 前瞻底座、G4 孪生课程复合放大；纪律是验证门永远保守偏拒绝、本体硬校验打底、计分前先过调试通道与孪生对照回归。
 <!-- ARTIFACT:END -->
