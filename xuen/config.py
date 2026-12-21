@@ -278,10 +278,11 @@ def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     if agent.command and ("$prompt" not in agent.command and "$prompt_file" not in agent.command):
         raise ValueError("必须包含会被实际替换的占位符")
-    if agent.command and "$$" in agent.command:
-        if "$$prompt_file" in agent.command:
-            raise ValueError("必须包含会被实际替换的占位符")
-    if agent.command and "$prompt" not in agent.command:
+    if "$$" in agent.command:
+    if "$$prompt_file" in agent.command:
+        raise ValueError("必须包含会被实际替换的占位符")
+    if "$prompt" not in agent.command:
+        raise ValueError("必须包含会被实际替换的占位符")
         raise ValueError("必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
         raise ValueError("agent.timeout")
