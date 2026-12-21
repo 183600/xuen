@@ -3,495 +3,397 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：真机评测 / 自主导航 / 数据质量）
+# 灵感循环 · 本轮（灵感词：具身智能大模型 / 扩散策略 / 多语言支持）
 
-> 检索日期：2026-12-21。本轮承接 DIR-ROL / VERSA-ROL / MADR-ROL / DIVA-ROL / CASA-ROL / ARENA-ROL / GRACE-ROL 的积累（双模事件-帧感知、意图潜变量、痛点失效风险、动态避障、工具调用、分层实时预算、安全护盾、多轮澄清、语义安全与共形认证、移动底盘-抓取联合规划、语音流式意图与 ROS2 契约层），提出 **QNAV-ROL（Quality-aware Autonomous Navigable Reconfigurable Locomotion Online Verification）**。核心主张：把**数据质量**从「事后日志」提升为**每传感器源在线估计、熔断/降级与少样本更新门控的一等公民**；把**自主导航**从「仿真路径点跟踪」提升为**语音意图条件化、受护盾与 TTL 约束、可取消的全局/局部规划与机构重构联合闭环**；把**真机评测**从「一次性部署验证」提升为**以 rosbag2 统一时间基准的在线监控、离线反事实回放、sim-to-real 差距量化与真机回归测试闭环**。
+> 检索日期：2026-12-21。本轮承接 DIR-ROL / VERSA-ROL / MADR-ROL / DIVA-ROL / CASA-ROL / ARENA-ROL / GRACE-ROL / QNAV-ROL 的积累（双模事件-帧感知、意图潜变量、痛点失效风险、动态避障、工具调用、分层实时预算、安全护盾、多轮澄清、语义安全与共形认证、移动底盘-抓取联合规划、语音流式意图与 ROS2 契约层、多源数据质量熔断与降级、自主导航事务、真机 rosbag2 评测闭环），提出 **GLIDE-ROL（Guided Language-Integrated Diffusion Embodiment for Reconfigurable Locomotion Online Verification）**。核心主张：把**具身智能**从「模块化小模型管线」升级为 **VLA 统一语义骨干 + LoRA 机器人适配器**，事件/帧/本体/多语言指令/质量向量共享一个 token 空间，跨模态一致性校验在统一空间内天然完成（直接补强 QNAV-ROL 的多源交叉验证缓解手段）；把**策略生成**从「高斯单点输出 + 事后护盾拦截」升级为**安全引导扩散策略**，痛点分数、质量向量与碰撞裕度以引导梯度进入每个去噪步，形成「生成期约束 + 终点共形验证」双保险；把**多语言支持**从「单语 ASR + 固定关键词」升级为**跨语言共享意图空间 + 逐语言共形校准 + 多语言 KWS 旁路 + 语言识别降级**。
 
 **直觉解释（先给画面，再给定义）**：
-- **数据质量**：机器人在真实客厅自主导航去抓杯子，事件相机在强光下退化为噪声、帧相机在运动模糊下丢特征、远场语音在电视噪声下误转写「冲过去」而非「绕过去」、TF2 因 Wi-Fi 抖动超时导致坐标变换失效。系统不盲目相信任何单一传感器，而是在线为每个源估计质量分数 $q_t^{(s)}\in[0,1]$（缺失率、延迟抖动、时钟偏差、遮挡、ASR 置信、TF 可用性）；单源质量低时退回多模冗余，多源同时低时触发保守停靠/蹲伏，脏数据被隔离不进入决策与少样本原型更新。
-- **自主导航**：导航目标可来自语音事务（「去厨房拿水杯」）或导航栈目标点，统一封装为带 id/TTL/优先级/取消令牌的 ROS2 action 事务；全局规划器给出可行路径，局部规划器与 DIR-ROL 的机构模式选择（轮/腿/混合/蹲伏）联合优化速度、步态与抓持力；动态障碍（行人、宠物）触发痛点护盾与机构重构；语音可抢占并取消旧导航目标。
-- **真机评测**：rosbag2 以统一时间戳记录所有传感器源、质量分数、护盾裁决、事务状态机、QoS 健康与控制指令；支持在线质量看板与离线反事实回放（「若当时事件相机质量熔断，是否会避免碰撞？」）；通过仿真-真机同场景对比量化 sim-to-real 差距，并将高质量真机片段构成回归测试集。
+- **具身大模型**：给轮足机器人装一片「多模态大脑皮层」——事件相机的脉冲流、帧相机图像、关节/IMU 本体感知、人的一句话（「去厨房拿水杯」或「bring me the cup from the kitchen」）都被 token 化进统一语义空间；冻结的大 VLM 提供常识与跨任务迁移，LoRA 适配器让算力增量在边缘可控；各模态保留自己的投影头，「事件流与图像讲的故事不一致」立即在统一空间内表现为跨模态分歧 $\delta_t$——QNAV-ROL 想要的多源交叉验证由此获得一个原理性实现。
+- **扩散策略**：雕刻家从一块噪声里雕出未来 0.8 秒的动作块，雕刻全程有一只「安全之手」在拉——每个去噪步，世界模型 rollout 出的未来状态被痛点头与碰撞裕度打分，其梯度把动作块往安全区域拉；「绕行」与「等待让行」都被雕成高概率峰（多峰分布），而不是像高斯策略那样平均成一条危险的中间路线；雕完再由共形认证器验一次成品，失败则加大引导系数重雕（≤2 次）或回退到缓存的安全动作块。
+- **多语言**：方言「厨房头拿杯杯来」与英文 "fetch the cup in the kitchen" 被同一多语言编码器映到相邻意图向量；每种语言有自己的共形阈值（普通话紧、带噪粤语松而不失控），KWS 旁路关键词（「停」「stop」「企住」）逐语言模糊匹配，语言识别低置信时自动落到最保守语言通道——安全旁路在方言环境中不再失效。
 
-**本轮动机（承接前序积累）**：
-- DIR-ROL 主攻仿真双模感知与动态避障，缺少真机部署下的数据质量闭环与传感器退化降级策略；实时预算未与数据质量协同。
-- VERSA-ROL 建立了语音流式意图与 ROS2 契约，但未将契约扩展到自主导航的全局/局部规划、TF2 时钟同步与跨机数据质量，也未与真机评测回放结合。
-- 自主导航在真机上面临传感器噪声、时钟漂移、网络分区、计算超时；需以数据质量感知的自适应降级保证安全，并以真机评测闭环量化 sim-to-real 差距。
-- 少样本原型在脏数据（低置信 ASR、遮挡视觉、失效 TF）上更新会导致记忆污染，需「仅在高数据质量段更新」的防污染门控。
+**本轮动机（承接前序积累，尤其 QNAV-ROL）**：
+- QNAV-ROL 上轮最大风险是「质量熔断与护盾降级不同步：事后拦截依赖对退化数据的检测时延」。扩散策略给出原理性回应：约束在生成期以 guidance 注入（每个去噪步），事后验证只作最后防线，「脏数据进入决策→护盾拦截」的窗口从控制周期量级收缩到生成过程内部。
+- DIR/VERSA/GRACE 的模块化小模型（$g_\xi,h_\phi,e_\kappa,M_\eta$ 各自独立）接口传递有信息损失与误差累积；VLA 统一骨干已在具身社区验证跨任务迁移，LoRA 可在边缘设备上保持算力增量可控。
+- 高斯策略只能表达单峰动作分布：面对「绕行 vs 等待让行」（两者皆合理）会平均成危险的中间动作；扩散的多峰分布天然覆盖此类歧义决策，且动作分块 + 时间集成机制与 100–1000Hz 控制环天然契合。
+- 生产环境多语多方言：单语意图编码器阈值未逐语言校准，误触发率跨语言相差一个量级；KWS 关键词只覆盖单一语言，安全旁路在方言环境失效。
 
 **本轮核心判断**：
-1. **数据质量是一等公民**：对事件、帧、IMU、里程计、TF2、语音/ASR、KWS 各源在线估计 $q_t^{(s)}$，合成质量向量 $\mathbf q_t$；$q_t^{(s)}<\tau_q^{(s)}$ 触发该源熔断，多源熔断触发保守模式。
-2. **质量驱动降级阶梯**：正常 → 单源降级（退回冗余模态或保守参数） → 多源降级（仅 KWS 旁路 + 最后已知安全动作） → 冻结新事务 → 最小风险停靠/蹲伏；恢复需契约健康 + 质量回升确认。
-3. **自主导航闭环**：导航目标与语音意图统一为可取消 ROS2 action 事务 $X_t^{nav}$，受 $P_t\le\tau_P$、$\|\eta_t\|\le\tau_\eta$、TTL 与取消令牌约束；新导航目标或安全语音可抢占旧目标。
-4. **导航-机构联合**：全局规划器输出路径 $\rho^g$，局部规划器与 DIR-ROL 工具调用 $\mathcal T$ 联合输出 $(m_t,\pi_t)$（机构模式+速度/步态/抓持力），语义 frame 与动态避障 $\eta_t$ 条件化。
-5. **真机评测闭环**：rosbag2 统一时间基准记录源数据、质量分数、熔断/降级事件、护盾裁决、事务状态；支持离线确定性回放与反事实评估；定义 sim-to-real 差距 $\Delta_{sr}$ 与真机失效率-数据质量相关性。
-6. **ROS2 契约扩展**：每条边 QoS 契约追加数据质量字段（丢包率、延迟抖动 $\sigma_{delay}$、时钟偏差 $\Delta_{clk}$、TF 可用率）；契约健康 $h_t$ 纳入质量分数。
-7. **少样本原型安全更新**：仅当 $\mathbf q_t\ge\boldsymbol\tau_q$、$\rho_t\ge\tau_{upd}$、任务成功、未发生误执行/澄清纠正时允许原型增量更新；保留最近 $N$ 条可回滚记忆。
-8. **实时预算与质量协同**：数据质量低时，感知可跳过非必要重传/重采样，放宽局部预算但保持安全路径硬实时；$T_{max}$ 与质量分数联动。
-9. **审计与回放**：记录质量分数、熔断决策、降级动作、导航事务状态到 rosbag2；支持反事故归因（是数据质量差导致误执行，还是护盾失效？）。
-10. **多源时钟与 TF 对齐**：跨源消息按 ROS2 时间戳与时钟同步（PTP/chrony）对齐，误差 $>\tau_{clk}$ 时标记该源质量为 0 并熔断。
+1. **VLA 统一语义空间**：冻结 VLM + 机器人 LoRA 适配器；事件/帧/本体/多语言指令/质量向量 $\mathbf q_t$ 全部 token 化；意图头、痛点头、扩散条件读同一 context，消除接口误差累积；跨模态分歧 $\delta_t$ 升级为统一空间投影距离，成为质量交叉验证信号。
+2. **安全引导扩散策略**：动作块 $A_t$ 经 $K_d$ 步去噪生成，每步 $\tilde\epsilon=\epsilon_\psi-\lambda_g\sqrt{1-\bar\alpha_k}\nabla_{A}\Phi_{safe}$；安全势 $\Phi_{safe}$ 由痛点头（世界模型 rollout）、碰撞裕度、低质量陈旧惩罚组成；降级阶梯 $G_0$–$G_4$ 映射到生成配置 $(K_d,\lambda_g,H_c)$ 或暂停生成。
+3. **质量感知生成预算**：$K_d=\mathrm{clip}(\kappa_0+\kappa_1(1-\bar q_t)+\kappa_2 P_t,1,K_{max})$ 且须满足 $K_d(C_\epsilon+C_{wm}+C_p)\le T_{max}-T_{fixed}$；质量越低引导越强、步数越多但始终在预算内；超预算降级到一步蒸馏头。
+4. **生成+验证双保险**：终点共形认证（承接 GRACE-ROL）；失败则 $\lambda_g\leftarrow2\lambda_g$ 重采样 ≤2 次，仍失败回退缓存安全块 $A^{safe}_t$——引导不是验证，痛点头误差只能把动作推到伪安全位置的有界范围内。
+5. **多语言共享意图空间**：多语言指令编码器 + 跨语言 InfoNCE 对齐；逐语言共形校准 $\hat\tau_z^{(\ell)}$ 给出误接受上界 $\delta+O(\epsilon_{xl})$；多语言 KWS 旁路（模糊匹配，<50ms）作为方言环境安全基线。
+6. **多峰动作分布**：歧义场景（窄门 + 对向来人）下「绕行/等待」双峰保留；高斯基线会模态坍缩成碰撞路线；以模态覆盖率量化。
+7. **动作分块与时间集成**：$H_c$ 步块、指数加权集成、下一块 warm start（噪声尺度对齐）；warm start 变量纳入 Markov 状态不破坏策略梯度正确性；块内/块间模态一致性检查，模态翻转触发降速或澄清（接 CASA-ROL）。
+8. **质量门控数据筛选（继承 QNAV-ROL）**：扩散训练与 RL 微调仅高质量段全权重，低质量段降权不丢弃；少样本原型升级为 LoRA 适配器质量门控增量更新，保留最近 $N$ 版可回滚。
+9. **双速率执行**：VLA + 引导扩散 5–10Hz 出动作块；一步蒸馏头 50–100Hz 块间填充；安全旁路（多语言 KWS、急停、$D_{stop}$）硬实时，与生成管线解耦。
+10. **评测扩展**：rosbag2 增记 /diffusion/guidance_norm、/diffusion/K_d、/diffusion/retry_count、/lang/lid_conf、/lang/conformal；反事实问题升级为「若引导早 $k$ 步启动 / 系数加倍，碰撞概率如何变化？」。
 
-**形式化框架（续 1–67，新增 68–86）**：
+**形式化框架（续 1–86，新增 87–104）**：
 
-68. **多源数据质量流**：$\mathcal Q_t=\{(s,q_t^{(s)},\varsigma_t^{(s)},\Delta^{clk}_t^{(s)})\}_{s\in\mathcal S}$，$\mathcal S=\{\text{evt},\text{frm},\text{imu},\text{odom},\text{tf},\text{asr},\text{kws}\}$，$q_t^{(s)}\in[0,1]$ 为源 $s$ 在时刻 $t$ 的质量分数，$\varsigma_t^{(s)}=t-\mathrm{stamp}_t^{(s)}$ 消息年龄，$\Delta^{clk}_t^{(s)}$ 时钟偏差；质量向量 $\mathbf q_t=[q_t^{(s)}]_{s\in\mathcal S}$。
-69. **源质量估计**：$q_t^{(s)}=f_q(\text{miss}_t^{(s)},\text{jitter}_t^{(s)},\text{skew}_t^{(s)},\text{occl}_t^{(s)},\text{conf}_t^{(s)})$，其中 $\text{miss}$ 缺失率、$\text{jitter}$ 延迟抖动、$\text{skew}$ 时钟偏差、$\text{occl}$ 遮挡/强光/运动模糊、$\text{conf}$ ASR/接地置信度；$q_t^{(s)}<\tau_q^{(s)}$ 触发源熔断 $\mathrm{mute}_t^{(s)}=1$。
-70. **数据质量熔断与降级**：降级状态 $g_t\in\{G_0^{norm},G_1^{single},G_2^{multi},G_3^{conserv},G_4^{minrisk}\}$；$G_1$ 单源熔断→退回冗余模态（evt↔frm）或保守参数；$G_2$ 多源熔断→仅 KWS 旁路 + 最后安全动作；$G_3$ 冻结新事务；$G_4$ 最小风险停靠/蹲伏；恢复需连续 $N_{rec}$ 步 $\mathbf q_t\ge\boldsymbol\tau_q$ 且契约健康 $h_t=1$。
-71. **自主导航事务**：ROS2 action 导航事务 $X_t^{nav}=(\mathrm{id},\mathrm{goal},\mathrm{priority},\mathrm{ttl},\mathrm{deadline},\rho^g,\mathrm{precond},\mathrm{cancel\_token},\mathrm{safety\_class},\mathrm{state})$；目标 $\mathrm{goal}$ 可来自语音事务或导航栈；接受条件含 TTL、前置条件（局部成本图可用、TF2 基座到地图变换有效）、未取消；新安全语音/导航目标可抢占并取消旧 goal。
-72. **导航-机构联合工具调用**：$\mathcal T^{nav}:(z_t,\mathbf q_t,P_t,\eta_t,\phi_t,\rho^g,\ell_t)\to(m_t,\pi_t,\mathrm{act}_t)$，其中 $\rho^g$ 为全局路径，$\ell_t$ 局部成本图；$\mathrm{act}_t\in\{\text{execute},\text{replan},\text{hold},\text{cancel}\}$；质量低时 $\pi_t$ 取保守子集（降速、蹲伏、原地等待）。
-73. **全局/局部规划器**：全局规划器 $\pi^{g}:\ell_t,\text{start},\text{goal}\to\rho^g$（A*/Dijkstra/NAV2 全局规划器，布尔/代价地图）；局部规划器 $\pi^{l}:\rho^g,\eta_t,\mathbf q_t,P_t\to c_t^{l}$（局部 DWA/TEB，动态窗口与避障）；局部输出与机构参数 $\pi_t$ 联合。
-74. **数据质量驱动护盾**：痛点分数扩展为 $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t;\|\eta_t\|;\bar q_t])$，$\bar q_t=\min_s q_t^{(s)}$ 或加权平均；$\bar q_t<\tau_q^{shield}$ 时提高护盾敏感度（$\tau_P,\tau_\eta$ 下调），强制保守子集。
-75. **真机评测记录**：rosbag2 话题集 $\mathcal B^{rt}=\{\text{/sensors/*},\text{/voice/*},\text{/tf},\text{/odom},\text{/quality/*},\text{/safety/shield},\text{/nav/transaction},\text{/control/cmd},\text{/sys/contract_health}\}$，统一时间基准 $t^{ros}$；离线回放 $\mathcal R$ 支持确定性决策链重建与反事实评估。
-76. **sim-to-real 差距量化**：$\Delta_{sr}=\mathbb E[\text{TaskFail}_{real}-\text{TaskFail}_{sim}\mid \text{相同场景配置}]$；真机失效率与数据质量相关性 $\mathrm{Corr}(\text{Fail}_t,\bar q_t)$；质量分低于 $\tau_q$ 时的条件失效率 $\Pr[\text{fail}\mid \bar q_t<\tau_q]$。
-77. **ROS2 契约质量扩展**：边契约 $q_e=(\text{reliability},\text{durability},\text{deadline},\text{liveliness},\text{history},\text{depth},\text{miss}_{max},\text{jitter}_{max},\text{skew}_{max})$；契约健康 $h_t=\bigwedge_e\mathbb 1[\text{QoS及质量字段满足}]$。
-78. **少样本原型质量门控更新**：支撑集 $S^{nav}=\{(\mathcal H^i,\mathbf q^i,z^i,\Gamma^i,r^i)\}_{i=1}^{K}$；仅当 $\min_s q_t^{(s)}\ge\tau_q^{upd}$、$\rho_t\ge\tau_{upd}$、任务成功、无误执行时允许增量更新；保留最近 $N$ 条可回滚。
-79. **实时预算与质量联动**：$T_{max}^{(s)}=T_{max}\cdot(1+\lambda_q(1-q_t^{(s)}))$ 对非安全路径放宽，但安全旁路 $D_{stop}$ 保持硬实时；超时惩罚 $\mathcal L_{real}$ 与质量分联动。
-80. **审计与反事实回放**：记录质量分数、熔断/降级事件、护盾裁决、导航事务状态；反事实问题「若将低质量源熔断提前 $k$ 步，碰撞概率如何变化？」形成回归测试集。
-81. **联合损失扩展**：$\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}+\gamma_r\mathcal L_{ratio}+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}+\lambda_p\mathcal L_{pain}+\lambda_\eta\mathcal L_\eta+\lambda_G\mathcal L_{grasp}+\lambda_{asr}\mathcal L_{asr}+\lambda_{gnd}\mathcal L_{ground}+\lambda_{dlg}\mathcal L_{dialogue}+\lambda_{sf}\mathcal L_{firewall}+\lambda_{aud}\mathcal L_{audit}+\lambda_q\mathcal L_{q}+\chi\mathcal L_{real}+\lambda_{voice}\mathcal L_{voice}+\lambda_{nav}\mathcal L_{nav}$，其中 $\mathcal L_q=\mathbb E[(q_t^{(s)}-\hat q_t^{(s)})^2]$ 质量估计监督，$\mathcal L_{nav}$ 导航任务完成与规划一致性损失。
-82. **学习目标**：$\max_{\xi,\phi,\theta,\psi,\kappa,\dots}\mathbb E[\sum_t\gamma^t r_t]$，约束：安全护盾优先于语言与导航、$L_p\le D_p$、数据质量熔断不变量、事务 TTL/取消不变量、少样本原型质量门控。
+87. **VLA 统一 token 化**：$\mathcal V_t=\mathrm{Tok}(\mathrm{Vox}(E_t),\mathrm{Patch}(o_t),p_t,\mathbf q_t,h^{cmd}_t,\tau_{t-w:t})$；骨干 $F_\Theta$（冻结 VLM $\Theta_0$）+ LoRA 适配器 $\Delta\Theta$，context $\mathbf c^{vla}_t=F_\Theta(\mathcal V_t;\Theta_0+\Delta\Theta)$。
+88. **多语言指令编码**：语言集 $\mathcal L$；语言识别 $(\hat\ell_t,\mathrm{conf}^{lid}_t)=\mathrm{LID}(u^{cmd}_t)$；多语言编码器 $e_\lambda^{mul}:u^{cmd}_t\to h^{cmd}_t\in\mathbb R^{d_l}$ 语言无关；$\mathrm{conf}^{lid}_t<\tau_{lid}$ 时按最低资源语言（最保守阈值）降级。
+89. **跨语言对齐**：翻译对 $(u,u')$，$\mathcal L_{xling}=-\log\frac{e^{\mathrm{sim}(h,h')/\tau_{xl}}}{\sum_{j\ne}e^{\mathrm{sim}(h,h_j)/\tau_{xl}}}$；对齐后 $\|e(u)-e(u')\|\le\epsilon_{xl}$。
+90. **逐语言共形校准**：非一致性分数 $s=1-\rho_t$；$\hat\tau_z^{(\ell)}$ 取语言 $\ell$ 校准集的 $\lceil(n+1)(1-\delta/|\mathcal L|)\rceil/n$ 分位（Bonferroni），保证 $\Pr[\rho_t\ge\hat\tau_z^{(\ell)}\mid z\text{ 正确}]\ge1-\delta$。
+91. **多语言 KWS 旁路**：逐语言关键词集 $\mathcal K^{(\ell)}$（停/过来/等待），编辑距离 $\le d_{kws}$ 模糊匹配，延迟 <50ms；命中直入安全旁路，独立于 ASR 主通路。
+92. **扩散策略**：动作块 $A_t=[a_t,\dots,a_{t+H_c-1}]\in\mathbb R^{H_c d_a}$；前向 $A^{(k)}=\sqrt{\bar\alpha_k}A^{(0)}+\sqrt{1-\bar\alpha_k}\epsilon$；条件去噪网络 $\epsilon_\psi(A^{(k)},k,\mathbf c^{vla}_t)$。
+93. **世界模型 rollout**：轻量一步模型 $W:(s_t,a)\to\hat s_{t+1}$，块内自回归展开 $\{\hat s_{t+i}\}_{i\le H_c}$，供引导与痛点打分；$\mathcal L_{wm}$ 以真实转移监督。
+94. **安全势**：$\Phi_{safe}(A^{(k)},s_t)=\lambda_p\hat P(\{\hat s_{t+i}\})+\lambda_c\sum_i\max(0,d_{safe}-\hat d^{obs}_{t+i})+\lambda_{stale}\mathbb 1[\bar q_t<\tau_q]\|A^{(k)}-A^{safe}_t\|^2$；$\hat P$ 为痛点头对展开序列打分（含 $\bar q_t$ 维度）。
+95. **引导去噪**：$\tilde\epsilon_\psi=\epsilon_\psi-\lambda_g(k)\sqrt{1-\bar\alpha_k}\nabla_{A^{(k)}}\Phi_{safe}$；$\lambda_g$ 与降级状态 $g_t$ 耦合（$G_0\to\lambda_0$，$G_1\to1.5\lambda_0$，$G_2$+ 暂停生成）。
+96. **自适应步数与预算**：$K_d(t)=\mathrm{clip}(\kappa_0+\kappa_1(1-\bar q_t)+\kappa_2 P_t,1,K_{max})$，约束 $K_d(C_\epsilon+C_{wm}+C_p)\le T_{max}-T_{fixed}$；超预算降级到一步蒸馏头 $\epsilon_{\psi'}^{1st}$（50–100Hz）。
+97. **终点共形验证**：生成块经 GRACE-ROL 认证器验证；失败且重试 <2 则 $\lambda_g\leftarrow2\lambda_g$ 重采样；仍失败回退 $A^{safe}_t$ 或最小风险基元。
+98. **时间 warm start 与集成**：块 $t+1$ 从块 $t$ 尾部动作在噪声尺度 $\sqrt{1-\bar\alpha_{K_d}}$ 上加噪初始化；执行用指数加权集成 $\sum_j w_j a^{(j)}_{t+i}$；warm start 变量进入 Markov 状态。
+99. **质量门控筛选与适配器更新**：训练池权重 $w_i\propto\mathbb 1[\bar q\ge\tau_q^{upd}]\cdot r_i$；LoRA 适配器增量更新条件同 QNAV-ROL 原型更新（高质量、成功、无误执行），保留最近 $N$ 版可回滚。
+100. **降级→生成配置映射**：$G_0\to(K_d^0,\lambda_0,H_c^0)$；$G_1\to(K_d^0{+}\Delta,\,1.5\lambda_0,\,H_c^0/2)$；$G_2\to$ 暂停生成 + 多语言 KWS 旁路 + 最后安全块（随时间衰减）；$G_3\to$ 仅执行已验证块剩余段、冻结新事务；$G_4\to$ 最小风险基元（蹲伏/停止），不经扩散。
+101. **联合损失扩展**：$\mathcal L=\mathcal L_{QNAV}+\lambda_{diff}\mathcal L_{diff}+\lambda_{guide}\mathcal L_{cal}+\lambda_{wm}\mathcal L_{wm}+\lambda_{xl}\mathcal L_{xling}+\lambda_{dist}\mathcal L_{distill}$；$\mathcal L_{diff}=\mathbb E[w(\bar q)\|\epsilon-\epsilon_\psi\|^2]$（高质量段加权），$\mathcal L_{cal}$ 痛点头/世界模型校准损失（分位/Brier），$\mathcal L_{distill}=\mathbb E[\|\epsilon_{\psi'}^{1st}-\epsilon_\psi\|^2]$。
+102. **RL 微调**：优势加权扩散损失 $\mathcal L_{diff}^{RL}=\mathbb E[\exp(\hat A_t/b)\mathbb 1[\bar q_t\ge\tau_q^{upd}]\|\epsilon-\epsilon_\psi\|^2]$；引导采样链经 DDIM 重参数化有限 $K_d$ 步可微回传。
+103. **学习目标**：$\max\mathbb E[\sum_t\gamma^t r_t]$，约束：引导生成+共形验证双保险、逐语言误接受上界、质量熔断阶梯、事务 TTL/取消、实时预算不变量。
+104. **评测扩展**：rosbag2 增记 /diffusion/guidance_norm、/diffusion/K_d、/diffusion/retry_count、/lang/lid_conf、/lang/conformal；反事实：「若引导早 $k$ 步启动 / 系数加倍，碰撞概率变化？」
 
 **下轮遗留**：
-- 跨机器人/多源时钟同步（PTP vs NTP 精度）与分布式数据质量一致性；
-- 对抗性传感器干扰（强光遮蔽事件相机、超声波干扰麦克风、GPS 欺骗）下的质量估计鲁棒性；
-- 语音与导航目标冲突时的优先级仲裁（「去厨房」vs 突发动态障碍）；
-- 真机电池/热约束与长时间自主导航的质量衰减；
-- 少样本原型在真机长尾场景（罕见地形、罕见口音）下的漂移与回滚触发条件；
-- 反事实回放的因果识别假设（无未观测混淆）在真机系统中的可验证性；
-- 多语言/方言语音与跨文化导航手势的数据质量基准。
+- VLA 骨干幻觉与语言伪相关（指令歧义时大模型「脑补」子目标）与指令 ground-truth 偏差；
+- 痛点头/世界模型校准在分布偏移下的漂移维护——引导可信性的前提；
+- 共形认证与扩散分布偏移的联合理论（协变量偏移破坏逐语言校准的可交换性前提）；
+- 扩散在边缘设备的算子级优化（INT8 量化、算子融合、跨模态批采样）与能耗；
+- 方言/低资源语言的数据闭环与隐私合规；
+- 反事实回放对连续干预（guidance 系数）的归因方法论（重要性加权 vs 重采样）；
+- 跨本体迁移：单一 VLA 适配器集服务多种底盘/形态。
 
-**本轮最大风险**：数据质量估计自身存在延迟与误报（例如在遮挡刚开始时质量分仍为高，或轻微抖动被误判为熔断导致过度保守频繁降级），若质量熔断与护盾降级不同步，机器人可能基于已退化但未被及时标记的传感器数据执行导航/抓取事务，在护盾来得及响应前造成碰撞或倾覆；需通过多源交叉验证、质量分平滑与保守的熔断滞后缓解。
+**本轮最大风险**：安全引导扩散的安全势 $\Phi_{safe}$ 依赖痛点头与世界模型这两个未校准估计，引导系数过大时动作分布可能过度保守塌缩为 hold/crouch（多峰性丧失），或被错误梯度推向安全集外的伪安全动作（引导不等于验证），必须以终点共形验证与缓存回退链兜底，并以校准损失、引导范数监测与经验覆盖率漂移触发动态管理引导可信度。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# QNAV-ROL: Quality-aware Autonomous Navigable Reconfigurable Locomotion Online Verification
+# GLIDE-ROL: Guided Language-Integrated Diffusion Embodiment for Reconfigurable Locomotion Online Verification
 
 ## 0. 算法正式定义
 
 ### 0.1 符号定义扩展
 
+继承 QNAV-ROL 全部符号（$m_t,\mathcal M,z_t,\mathcal Z,o_t,E_t,p_t,\phi_t,\alpha_t,e_\kappa,\delta_t,u_t,d^{bdy}_t,\iota_t,\eta_t,\bar q_t,P_t,\mathcal T^{nav},\rho^g,\ell_t,X^{nav}_t,g_t,T_{max},\tau_q$ 系列不变），新增：
+
 | 符号 | 解释 |
 |---|---|
-| $\mathcal M=\{m_1,\dots,m_K\}$ | 机构模式空间（轮/腿/混合/蹲伏） |
-| $m_t\in\mathcal M$ | 时刻 $t$ 当前机构模式 |
-| $\mathcal Z=\{z_1,\dots,z_L\}$ | 意图空间（高速巡航/穿越缝隙/负重平地/躲避障碍/目标点导航/回充） |
-| $z_t\in\mathcal Z$ | 时刻 $t$ 推断的任务意图 |
-| $o_t\in\mathcal I$ | 帧相机图像观测（固定帧率，如 30Hz） |
-| $E_t=\{(x_i,y_i,t_i,p_i)\}_{i=1}^{N_t}$ | 事件相机异步事件流 |
-| $p_t\in\mathbb R^{d_p}$ | 本体感受（关节/IMU/接触力） |
-| $s_t=(o_t,E_t,p_t,m_t)$ | 状态 |
-| $c_t$ | 任务提示（目标位置、任务类型标签） |
-| $u^{cmd}_t$ | 人机指令（自然语言/按键/手势编码） |
-| $\tau_{t-w:t}$ | 最近 $w$ 步轨迹上下文 |
-| $g_\xi:E_t\to\phi^{evt}_t\in\mathbb R^{d_{evt}}$ | 事件编码器 |
-| $h_\phi:o_t\to\phi^{frm}_t\in\mathbb R^{d_{frm}}$ | 帧检测器（RoIPool 语义特征） |
-| $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$ | 数据配比门控（事件权重） |
-| $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t\in\mathbb R^{d_{det}}$ | 融合语义特征 |
-| $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t,\rho_t$ | 意图编码器，输出意图与置信度 $\rho_t\in[0,1]$ |
-| $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$ | 模态分歧（事件-帧特征距离） |
-| $u_t$ | 融合特征不确定性 |
-| $d^{bdy}_t$ | 到模式决策边界的距离 |
-| $\iota_t$ | 接触不稳定信号 |
-| $\eta_t\in\mathbb R^2$ | 动态避障信号，$\|\eta_t\|$ 表征动态障碍接近程度，$arg(\eta_t)$ 表征相对运动方向 |
-| $\bar q_t=\min_{s\in\mathcal S}q_t^{(s)}$ | 最小源数据质量分数 |
-| $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t;\|\eta_t\|;\bar q_t])\in[0,1]$ | 痛点分数（失效风险），追加数据质量维度 |
-| $\mathcal T^{nav}:(z_t,\mathbf q_t,P_t,\eta_t,\phi_t,\rho^g,\ell_t)\to(m_t,\pi_t,\mathrm{act}_t)$ | 导航-机构联合工具调用函数 |
-| $\rho^g$ | 全局规划器输出的可行路径 |
-| $\ell_t$ | 局部成本图 |
-| $X_t^{nav}$ | 导航 ROS2 action 事务 |
-| $g_t\in\{G_0^{norm},G_1^{single},G_2^{multi},G_3^{conserv},G_4^{minrisk}\}$ | 数据质量降级状态 |
-| $T_{max}$ | 实时计算预算上限（ms） |
-| $\chi>0$ | 实时惩罚系数 |
-| $\tau_q,\tau_q^{(s)},\tau_q^{shield},\tau_q^{upd}$ | 数据质量熔断/护盾/更新阈值 |
+| $\mathbf c^{vla}_t\in\mathbb R^{N_c\times d_c}$ | VLA 统一 context tokens |
+| $F_\Theta$ | 冻结 VLM 骨干（$\Theta_0$，1–3B，边缘 INT8）+ LoRA 适配器 $\Delta\Theta$ |
+| $\mathcal L$ | 语言集（普通话/英语/粤语/川话/…） |
+| $(\hat\ell_t,\mathrm{conf}^{lid}_t)$ | 语言识别结果与置信度，阈值 $\tau_{lid}$ |
+| $e_\lambda^{mul}:u^{cmd}_t\to h^{cmd}_t$ | 多语言指令编码器（语言无关嵌入） |
+| $\epsilon_{xl}$ | 翻译对语义嵌入间隙上界（对齐质量） |
+| $\hat\tau_z^{(\ell)}$ | 语言 $\ell$ 的共形意图阈值（Bonferroni $\delta/\|\mathcal L\|$） |
+| $\mathcal K^{(\ell)}$ | 语言 $\ell$ 的 KWS 旁路关键词集（模糊匹配距离 $\le d_{kws}$） |
+| $A_t=[a_t,\dots,a_{t+H_c-1}]\in\mathbb R^{H_c d_a}$ | 动作块（$H_c\in\{8,16\}$） |
+| $\bar\alpha_k$ | DDPM 累积噪声调度 |
+| $\epsilon_\psi(A^{(k)},k,\mathbf c^{vla}_t)$ | 条件去噪网络（transformer decoder） |
+| $W:(s_t,a)\to\hat s_{t+1}$ | 轻量一步世界模型（供 rollout） |
+| $\hat P(\{\hat s_{t+i}\})$ | 痛点头对展开序列的打分（含 $\bar q_t$ 维度） |
+| $\Phi_{safe}(A^{(k)},s_t)$ | 安全势（引导目标）：痛点 + 碰撞裕度 + 低质量陈旧惩罚 |
+| $\lambda_g(k)$ | 引导系数，与降级状态 $g_t$ 耦合 |
+| $K_d(t)\in[1,K_{max}]$ | 自适应去噪步数（$K_{max}=4$，DDIM） |
+| $\epsilon_{\psi'}^{1st}$ | 一步蒸馏头（50–100Hz 块间填充） |
+| $A^{safe}_t$ | 最近一次通过共形验证的安全块缓存 |
+| $d_{safe},\hat d^{obs}_{t+i}$ | 碰撞安全裕度与世界模型预测障碍距离 |
+| $\tau_{lid},\delta,\tau_{xl},d_{kws}$ | 语言识别阈值、共形显著性、跨语言对齐裕度、KWS 匹配距离 |
 
 ### 0.2 算法步骤
 
-**算法 1：QNAV-ROL 端到端训练与执行**
+**算法 1：GLIDE-ROL 离线训练**
 ```
-输入：模式空间 M、意图空间 Z（含导航意图）、重构代价 C_reconf、折扣 γ、
-      少样本数 K_s、痛点阈值 τ_P、意图置信度阈值 τ_z、动态避障阈值 τ_η、
-      数据质量阈值 τ_q、实时预算 T_max、实时惩罚系数 χ、
-      导航事务 TTL 与取消令牌
-输出：(ξ*, φ*, θ*, ψ*, κ*, 𝒯^{nav}*)
-
-1. 初始化：g_ξ、h_φ、π_θ、π_ψ、e_κ、MLP_p、M_η、𝒯^{nav}、全局规划器 π^g、
-   局部规划器 π^l、质量估计器 f_q 随机或预训练；
-   重放缓冲区 B=∅；事件缓存 Q_evt=∅；少样本支撑集 S^{nav}=∅；
-   降级状态 g_t=G_0^{norm}
-2. 主循环（每轮 episode）：
-   for episode = 1,2,... do:
-      重置环境，获得 o_0, E_0, p_0, m_0，任务提示 c_0，人机指令 u^{cmd}_0，
-      导航目标 goal_0（来自语音事务或导航栈）
-      for t = 0,1,...,T do:
-         a) 双模感知：事件窗 E_t→体素化 V_t→$\phi^{evt}_t=g_\xi(V_t)$；
-            帧感知 $D_t=h_\phi(o_t)$，$\phi^{frm}_t=\text{RoIPool}(D_t)$
-         b) 模态可靠性与配比：$\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$；
-            $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$；
-            $u_t=\alpha_t(1-\alpha_t)\|\phi^{evt}_t-\phi^{frm}_t\|^2+\mathcal H(\pi_\theta)$
-         c) 动态避障估计：$\eta_t = M_\eta(\mathcal{V}_t^{evt})$
-         d) 多源数据质量估计：对 $s\in\mathcal S$ 估计 $q_t^{(s)}=f_q(\cdot)$，
-            合成 $\mathbf q_t$ 与 $\bar q_t=\min_s q_t^{(s)}$；$q_t^{(s)}<\tau_q^{(s)}$ 置 $\mathrm{mute}_t^{(s)}=1$
-         e) 意图理解：$(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t,goal_t)$
-         f) 痛点分析：$\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$，
-            $d^{bdy}_t=\text{dist}(\phi_t,\partial\pi_\theta)$，
-            $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t;\|\eta_t\|;\bar q_t])$
-         g) 数据质量降级：根据熔断源数与 $\bar q_t$ 设定 $g_t$；
-            $G_1$→退回冗余模态或保守参数；$G_2$→仅 KWS 旁路+最后安全动作；
-            $G_3$→冻结新导航/语音事务；$G_4$→最小风险停靠/蹲伏
-         h) 全局/局部规划：$\rho^g=\pi^g(\ell_t,\text{start},\text{goal}_t)$；
-            $c_t^{l}=\pi^l(\rho^g,\eta_t,\mathbf q_t,P_t)$
-         i) 工具调用：$(m_t,\pi_t,\mathrm{act}_t)=\mathcal T^{nav}(z_t,\mathbf q_t,P_t,\eta_t,\phi_t,\rho^g,\ell_t)$
-            若 $P_t>\tau_P$ 或 $\|\eta_t\|>\tau_\eta$ 或 $\bar q_t<\tau_q^{shield}$ 或 $t_{compute}>T_{max}$：
-               𝒯^{nav} 强制重定向至保守工具：$m_t\leftarrow m_{safe}$，$\pi_t\leftarrow\pi_{safe}$，
-               $\mathrm{act}_t\leftarrow\text{hold}$ 或 $\text{cancel}$
-         j) 安全护盾/保守回退：若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$ 或 $g_t\in\{G_3,G_4\}$：
-            冻结模式切换 $\mu_t=m_t$，或回退蹲伏/低速轮；门控置信度降低
-            否则 $\mu_t=\arg\max_{m\in\mathcal M}\pi_\theta^{(S)}(m|p_t,\phi_t,z_t)$
-         k) 少样本适配（训练期）：若累积高质量成功片段≥K_s 且 $\bar q_t\ge\tau_q^{upd}$，
-             构建支撑集 S^{nav}，经内环梯度步更新 $\theta,\kappa$ 于 S^{nav}，得 $\pi_\theta^{(S)}$
-         l) 机构重构：若 $\mu_t\ne m_t$ 且 通过护盾与冷却：重构，$m_{t+1}\leftarrow\mu_t$，
-             支付 $C_{reconf}(m_t,\mu_t)$；否则 $m_{t+1}\leftarrow m_t$
-         m) 运动控制：$c_t=\pi_\psi(s_t,\mu_t,z_t,c_t^{l},\pi_t)$，执行（受导航事务 TTL/取消令牌约束）
-         n) 环境交互：执行 $c_t$，观测 $r_{task}$、(o_{t+1},E_{t+1},p_{t+1})、结束标志
-         o) 奖励：$r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t-\chi\cdot\mathcal L_{real}(t_{compute},T_{max})
-             -\lambda_q(1-\bar q_t)-\lambda_{stale}\mathbb 1[\text{stale/cancelled executed}]$
-         p) 存储：$\mathcal B\leftarrow\mathcal B\cup\{(s_t,\phi^{evt}_t,\phi^{frm}_t,\alpha_t,z_t,P_t,\eta_t,\bar q_t,\mu_t,c_t,r_t,u_t,s_{t+1},g_t)\}$
-      end for
-      q) 策略更新：PPO/actor-critic 联合更新 θ, ψ
-      r) 意图编码器更新：最大化意图-任务互信信息，最小化后验坍缩
-      s) 少样本微调：仅高质量成功轨迹弱监督，损失 $\mathcal L=...+\lambda_q\mathcal L_q+\lambda_{nav}\mathcal L_{nav}+\chi\mathcal L_{real}$
-      t) 实时预算记录：$t_{compute}$ 记入 episode 累计
-   end for
-3. 返回 (ξ*,φ*,θ*,ψ*,κ*, 𝒯^{nav}*)
+输入：冻结 VLM Θ_0、LoRA 秩 r、语言集 L、动作块长 H_c、最大去噪步 K_max、
+      痛点阈值 τ_P、质量阈值族 τ_q、实时预算 T_max、共形显著性 δ
+输出：(ΔΘ*, ψ*, λ*, ψ'*, W*, f_q*, {τ̂_z^{(ℓ)}}, 𝒦^{(ℓ)}, 生成配置表)
+1. 初始化：加载 Θ_0（INT8），初始化 LoRA、ε_ψ、W、MLP_p、e_λ^{mul}、f_q；
+   高质量池 D_hq=∅；逐语言校准集 C^{(ℓ)}=∅
+2. 数据筛选（质量门控，继承 QNAV-ROL）：对演示/交互库每段 (s_{t:t+H},A,u,z,r,q̄)：
+   权重 w_i ∝ 1[q̄≥τ_q^{upd}]·1[任务成功]·1[无误执行]；入 D_hq
+3. 多语言对齐：在翻译对库上以 InfoNCE 训练 e_λ^{mul}（难负例：跨语言易混指令）；
+   验证 ‖e(u)−e(u′)‖≤ε_xl
+4. VLA 适配：在 D_hq 上 LoRA 微调 F_Θ（事件/帧/本体/指令/质量 token 化）；
+   联合训练意图头、痛点头（含 δ_t 统一空间重定义、q̄_t 维度）、世界模型 W
+   （L_wm 真实转移监督、L_cal 校准损失）
+5. 扩散策略训练：在 D_hq 上最小化 L_diff（质量加权 w(q̄)）；
+   RL 微调：优势加权 L_diff^{RL}，引导采样链经 DDIM 重参数化可微（有限 K_d 步）
+6. 蒸馏：ε_ψ → 一步蒸馏头 ε_{ψ'}^{1st}（L_distill）
+7. 逐语言共形校准：对每个 ℓ∈L 在 C^{(ℓ)} 上取 ⌈(n+1)(1−δ/|L|)⌉/n 分位得 τ̂_z^{(ℓ)}
+8. 多语言 KWS：构建 𝒦^{(ℓ)} 与编辑距离/双拼模糊匹配表（<50ms 延迟预算）
+9. 生成配置表：G_0→(K_d^0,λ_0,H_c^0)；G_1→(K_d^0+Δ,1.5λ_0,H_c^0/2)；
+   G_2→暂停；G_3→仅残余；G_4→最小风险基元
+10. 返回全部参数与配置表
+```
 
 **算法 2：在线执行（推理）**
 ```
-输入：(o_t,E_t,p_t,m_t,c_t,u^{cmd}_t,goal_t,τ_{t-w:t})、已训练 (g_ξ,h_φ,e_κ,M_η,f_q,𝒯^{nav},π_θ^{(S)},π_ψ)
+输入：(o_t,E_t,p_t,m_t,u^{cmd}_t,goal_t,τ_{t-w:t},A_{t-1},A^{safe}_t)、
+      已训练 (F_Θ+LoRA, ε_ψ, ε_{ψ'}^{1st}, W, MLP_p, f_q, e_λ^{mul}, 𝒦^{(ℓ)}, {τ̂_z^{(ℓ)}})
 
-1. $\phi^{evt}_t=g_\xi(\text{VoxelGrid}(E_t))$；$\phi^{frm}_t=\text{RoIPool}(h_\phi(o_t))$
-2. $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$；
-   $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-3. $\eta_t=M_\eta(\mathcal{V}_t^{evt})$；多源质量 $q_t^{(s)}=f_q(\cdot)$，$\bar q_t=\min_s q_t^{(s)}$
-4. $(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t,goal_t)$
-5. 痛点 $P_t=\text{MLP}_p([\|\phi^{evt}_t-\phi^{frm}_t\|^2;u_t;d^{bdy}_t;\iota_t;\|\eta_t\|;\bar q_t])$
-6. 质量降级设定 $g_t$；若 $g_t\in\{G_3,G_4\}$ 冻结新事务/保守停靠
-7. 全局/局部规划：$\rho^g=\pi^g(\cdot)$，$c_t^{l}=\pi^l(\cdot)$
-8. 工具调用：$(m_t,\pi_t,\mathrm{act}_t)=\mathcal T^{nav}(z_t,\mathbf q_t,P_t,\eta_t,\phi_t,\rho^g,\ell_t)$
-   若 $P_t>\tau_P$ 或 $\|\eta_t\|>\tau_\eta$ 或 $\bar q_t<\tau_q^{shield}$ 或 计算超时：
-      强制重定向至保守工具：$m_t\leftarrow m_{safe}$，$\pi_t\leftarrow\pi_{safe}$，$\mathrm{act}_t\leftarrow\text{hold}$
-9. 若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：$\mu_t\leftarrow m_t$（冻结）/回退蹲伏低速；
-   否则 $\mu_t=\arg\max_{m\in\mathcal M}\pi_\theta^{(S)}(m|p_t,\phi_t,z_t)$
-10. 若 $\mu_t\ne m_t$ 且 满足冷却/护盾：重构到 $\mu_t$
-11. $c_t=\pi_\psi((o_t,E_t,p_t,m_{t+1}),\mu_t,z_t,c_t^{l},\pi_t)$；输出 $c_t$
-12. 若 $t_{compute}>T_{max}$：记录超时惩罚，触发软惩罚而非硬性回退
+1. 语言通道：LID(u^{cmd}_t)→(ℓ̂_t,conf^{lid})；多语言 KWS 模糊匹配（<50ms）；
+   命中→安全旁路直接执行（硬实时，与主通路并行）
+2. 统一感知：token 化→c^{vla}_t=F_Θ(V_t)；统一空间跨模态分歧 δ_t；
+   多源质量 q_t^{(s)}=f_q(·)，q̄_t=min_s；设定降级状态 g_t（继承 QNAV-ROL 阶梯）
+3. 意图：(z_t,ρ_t) 读自 c^{vla}_t；逐语言共形检查 ρ_t≥τ̂_z^{(ℓ̂_t)}
+   （conf^{lid}<τ_{lid} 时用最保守语言阈值）；不达标→澄清/保持（CASA-ROL 接口）
+4. 生成配置：查 g_t→(K_d,λ_g,H_c,模式) 表；
+   G_2/G_3/G_4→暂停生成/执行已验证块残余/最小风险基元，跳步骤 9
+5. 引导采样：A^{(K_d)} 由 A_{t-1} warm start（噪声尺度 √(1−ᾱ_{K_d}) 对齐）；
+   for k=K_d,…,1：
+     世界模型 W 块内 rollout→{ŝ_{t+i}}→Φ_safe
+     ε̃ = ε_ψ(A^{(k)},k,c^{vla}_t) − λ_g√(1−ᾱ_k)·∇_{A^{(k)}}Φ_safe
+     DDIM 更新 A^{(k−1)}
+6. 终点验证：GRACE-ROL 共形认证 A^{(0)}；
+   失败且 retry<2：λ_g←2λ_g，回步骤 5 重采样；
+   仍失败：A_t←A^{safe}_t（有效时）或最小风险基元
+7. 双速率执行：块内 50–100Hz 由 ε_{ψ'}^{1st} 填充 + 时间指数集成；
+   块间模态一致性检查：翻转→降速/澄清；导航事务 TTL/取消令牌约束（继承 QNAV-ROL）
+8. 滑动更新：A^{safe}_t←已验证 A_t；rosbag2 记录 guidance_norm/K_d/retry/lang 指标
+9. 安全旁路常并行：急停、D_stop 硬实时，独立于生成管线
 ```
 
 ### 0.3 复杂度分析
 
 | 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| 事件体素化 | $O(N_t)$ | $O(d_x d_y d_t\cdot C)$ | |
-| 事件编码 $g_\xi$ | $O(C_{evt})$ | $O(d_{evt})$ | |
-| 帧检测 $h_\phi$ | $O(C_{det})$ | $O(d_{frm})$ | 检测器主导 |
-| 动态避障 $M_\eta$ | $O(C_\eta)$ | $O(d_\eta)$ | 轻量光流网络 |
-| 意图编码 $e_\kappa$ | $O(C_{int})$ | $O(d_z)$ | Transformer/GRU |
-| 多源质量估计 $f_q$ | $O(|\mathcal S|)$ | $O(|\mathcal S|)$ | 每源常时量统计 |
-| 模态可靠性 | $O(d_x d_y)$ | $O(1)$ | |
-| 数据配比门控 | $O(d_{evt}+d_{frm})$ | $O(1)$ | |
-| 特征融合 | $O(d_{det})$ | $O(d_{det})$ | |
-| 痛点探测 MLP_p | $O(d_{pain})$ | $O(1)$ | 追加 $\bar q_t$ 维度 |
-| 全局规划 $\pi^g$ | $O(V+E\log V)$ | $O(V+E)$ | A*/Dijkstra，V 为栅格节点 |
-| 局部规划 $\pi^l$ | $O(C_{l})$ | $O(d_{l})$ | DWA/TEB 动态窗口 |
-| 工具调用 $\mathcal T^{nav}$ | $O(d_z+d_{det}+\|\eta_t\|+|\mathcal S|)$ | $O(1)$ | 原型匹配 + 参数解码 |
-| 少样本原型匹配 | $O(K_s\cdot d_z)$ | $O(K_s\cdot d_z)$ | $K_s\le5$ |
-| 机构策略 | $O(d_p+d_{det}+d_z+K)$ | $O(K)$ | |
-| 运动控制 | $O(d_{ctrl})$ | $O(d_{ctrl})$ | |
-| 重构决策 | $O(K)$ | $O(1)$ | |
-| 策略更新（PPO） | $O(B(d_p+d_{det}+d_z+d_c))$ | $O(BT)$ | |
+| VLA 骨干前向 $F_\Theta$ | $O(C_{vla})$ | $O(N_c d_c)$ | INT8+LoRA，5–10Hz；继承模块（事件编码/帧检测/意图）合并为单次前向 |
+| 多语言编码 + LID | $O(C_{lang})$ | $O(d_l)$ | 轻量 |
+| 多语言 KWS 匹配 | $O(\|\mathcal K^{(\ell)}\| L_{max})$ | $O(1)$ | <50ms，独立线程 |
+| 世界模型 rollout $W$ | $O(H_c C_{wm})$ | $O(H_c d_s)$ | 供引导 |
+| 痛点头 $\hat P$ | $O(C_p)$ | $O(1)$ | |
+| 引导梯度（每步） | $O(C_{wm}+C_p)$ | $O(1)$ | 反传只过小头 |
+| 引导去噪全程 | $O(K_d(C_\epsilon+C_{wm}+C_p))$ | $O(H_c d_a)$ | $K_d\le K_{max}=4$（DDIM） |
+| 一步蒸馏头 | $O(C_\epsilon)$ | $O(H_c d_a)$ | 50–100Hz 块间填充 |
+| 终点共形验证 | $O(C_v)$ | $O(1)$ | 承接 GRACE-ROL |
+| 策略更新（RL 扩散） | $O(B\cdot K_d(C_\epsilon+C_{wm}))$ | $O(BT)$ | 优势加权，可微采样链 |
 
-单步推理总复杂度：$O(C_{evt}+C_{det}+C_\eta+C_{int}+|\mathcal S|+d_{det}+d_z+K_s d_z+(V+E\log V)+C_l+d_p+K+d_{ctrl})$，由事件编码、帧检测、动态避障、意图编码、全局规划主导（前四者可并行异步，全局规划在慢环运行）。
+单块决策总复杂度：$O(C_{vla}+K_d(C_\epsilon+C_{wm}+C_p)+C_{lang}+C_v)$，由 VLA 骨干与 $K_d$ 次去噪主导；与 100–1000Hz 控制环解耦（蒸馏头填充）。相对 QNAV-ROL：模块化感知前向（$C_{evt}+C_{det}+C_{int}+\dots$）合并为单次 $C_{vla}$；护盾从「一个控制周期的事后拦截时延」变为「生成期零时延引导」。
 
 ### 0.4 正确性论证
 
-**引理 1（意图-导航条件化模式充分性）**：若不同意图 $z$（含导航意图）对应可分离的最优机构-参数集合 $\mathcal M^*(z)$，且意图编码器 $e_\kappa$ 将任务提示/轨迹/指令/导航目标映射到可区分的 $z$，则存在工具调用 $\mathcal T^{nav*}$ 使 $\mathbb E[r_{task}]$ 在各意图下近似最大化。
+**引理 1（跨语言意图对齐）**：若多语言编码器对全部翻译对满足 $\|e(u)-e(u')\|\le\epsilon_{xl}$，且 $\hat\tau_z^{(\ell)}$ 在语言 $\ell$ 校准集上以显著性 $\delta/\|\mathcal L\|$ 校准，则任意语言输入的意图误接受率 $\le\delta+O(\epsilon_{xl})$。
 
-**证明**：$\mathcal T^{nav}$ 条件化于 $(z_t,\mathbf q_t,P_t,\eta_t,\phi_t,\rho^g,\ell_t)$，等价于为每个意图-状态对学一个专用工具调用；意图可区分时，工具调用类并集覆盖各意图最优策略。
+**证明**：InfoNCE 对齐把翻译对嵌入间隙压到 $\epsilon_{xl}$；单语言内共形校准在可交换性下给出边际覆盖 $1-\delta/\|\mathcal L\|$；跨语言 Bonferroni 联合得 $1-\delta$；跨语言漂移经 $\epsilon_{xl}$ 线性进入非一致性分数。
 
-**引理 2（数据质量熔断的安全性）**：若 $q_t^{(s)}<\tau_q^{(s)}$ 蕴含源 $s$ 的观测失效概率上界 $\Pr[\text{fail}_s|q_t^{(s)}<\tau_q^{(s)}]\le\epsilon_q$，且多源熔断触发保守模式 $G_2$~$G_4$，则任一步基于脏数据的决策概率不超过 $\max(\epsilon_q,\epsilon_{shield})$，其中 $\epsilon_{shield}$ 为护盾失效率。
+**引理 2（引导可信度上界——引导不是验证）**：若 $\Phi_{safe}$ 对 $A$ 为 $L$-Lipschitz，且痛点头在支撑集上 $\epsilon_P$-校准（$\|\hat P-P^*\|_\infty\le\epsilon_P$），则引导采样器使 $\Pr[A\notin\mathcal S_{safe}]$ 随 $\lambda_g$ 单调不增，但收益受校准误差扰动项 $O(K_d L\epsilon_P\eta_{step})$ 限制；引导采样的伪安全概率下界由校准误差决定，故终点共形验证（漏检率 $\le\delta_v$）不可省略。
 
-**证明**：熔断将失效源从感知管线剔除，退回冗余模态或保守动作；$G_3$ 冻结新事务防止脏数据形成新导航/语义指令；$G_4$ 最小风险停靠消除剩余执行风险。
+**证明（梗概）**：分类器引导等价于从温度化分布 $p(A)\exp(\lambda_g\Phi_{safe}/\eta_{step})$ 采样；头部偏差 $\epsilon_P$ 等价于势函数扰动，经 $K_d$ 步累积，影响与 $\epsilon_P$、步长 $\eta_{step}$ 线性相关；保守陈述即得单调性与有界性。推论：当痛点头漂移（校准失败）时，系统退化为「验证+回退」单保险，安全性上界仍由 $\delta_v$ 主导。
 
-**引理 3（导航-机构联合一致性）**：全局路径 $\rho^g$ 与局部输出 $c_t^{l}$ 在动态窗口内一致，且机构模式 $m_t$ 与参数 $\pi_t$ 由同一工具调用 $\mathcal T^{nav}$ 输出，则局部控制不会与全局路径产生冲突；若 $\|\eta_t\|>\tau_\eta$ 或 $P_t>\tau_P$，强制保守子集使路径偏差不超过安全缓冲。
+**引理 3（双速率实时保证）**：若生成配置表保证 $K_d(C_\epsilon+C_{wm}+C_p)+C_{vla}+C_{lang}+C_v\le T_{max}-T_{fixed}$，$K_d$ 经在线预算可行性检查选取，超预算降级一步蒸馏头，则 $\Pr[t_{compute}>T_{max}]\le\epsilon_{real}$。
 
-**证明**：局部规划器在动态窗口内截取全局路径并考虑动态障碍 $\eta_t$；工具调用将机构重构与局部控制耦合，保证 $m_t,\pi_t$ 可在当前路径段上执行。
+**证明**：逐步代价最坏求和 + 确定性可行性检查（不满足即降级到常数代价蒸馏头）；安全旁路 $D_{stop}$、多语言 KWS 与生成管线线程隔离，尾时延不影响安全路径。
 
-**引理 4（重构代价正则化）**：同 VERSA-ROL/DIR-ROL，$-\lambda C_{reconf}$ 上界切换频次；痛点项 $-\zeta P_t$ 与质量项 $-\lambda_q(1-\bar q_t)$ 进一步抑制在高失效风险/低数据质量状态下的不必要切换。
+**引理 4（warm start 的 Markov 性）**：状态增广为 $(s_t,A_{t-1})$，策略在增广 MDP 上仍为平稳策略，策略梯度与优势估计的正确性不受影响。
 
-**定理 1（策略收敛）**：在有限 MDP、策略类足够表达、无偏优势估计、意图编码器可微、少样本内环步数有限、实时预算有限条件下，QNAV-ROL 联合更新收敛到 $J$ 的局部驻点。
+**证明**：warm start 初始化是 $(s_t,A_{t-1})$ 的确定性函数，增广过程仍具马尔可夫性；折扣奖励结构不变。
 
-**证明**：标准策略梯度定理；$\alpha_t,z_t,P_t,\eta_t,\bar q_t$ 均可微（$z_t$ 经 Gumbel-Softmax，$\eta_t,\bar q_t$ 经可微网络），内环少样本更新为有限步梯度下降，不破坏外环收敛；实时惩罚与质量项为软约束，不破坏梯度流。
+**定理 1（联合训练收敛）**：在有限增广 MDP、LoRA 参数化（$\Theta_0+BA$ 低秩光滑）、有限 $K_d$ 可微采样链、无偏优势估计条件下，GLIDE-ROL 交替更新（扩散损失、蒸馏、适配器 RL、多语言对齐）收敛到 $J$ 的局部驻点。
 
-**定理 2（实时性与质量保证）**：在有限时间horizon 内，QNAV-ROL 满足 $\Pr[t_{compute}>T_{max}]\le\epsilon_{real}$ 且 $\Pr[\text{决策基于熔断源}]\le\epsilon_q$。
+**证明**：各子块均为光滑目标的梯度下降（LoRA 是 $\Theta_0$ 的光滑重参数化，梯度有界）；引导采样链经 DDIM 重参数化有限步可微；交替块坐标下降满足 Zangwill 全局收敛条件；质量加权与优势加权均为有界正权重，不破坏梯度流。
 
-**证明**：$\mathcal L_{real}$ 最小化超时期望；质量熔断阈值 $\tau_q^{(s)}$ 与降级阶梯确保脏数据不进入决策；硬性保守回退确保超时/低质量时不发生安全事故。
+**定理 2（安全双保险）**：记 $\epsilon_q$ 为质量熔断漏检率、$\epsilon_P$ 为痛点头校准误差、$\delta_v$ 为共形验证漏检率、$p_{fb}$ 为回退基元失效率，则执行不安全动作的概率满足
+$\Pr[\text{unsafe executed}]\le\epsilon_q+(1-\epsilon_q)\big[\Pr_{guided}(\lambda_g,\epsilon_P)+2\delta_v+p_{fb}\big]$
+其中 $\Pr_{guided}$ 随 $\lambda_g$ 单调不增（引理 2）；当引导失效（头部漂移）时上界退化为 $\epsilon_q+(1-\epsilon_q)(2\delta_v+p_{fb})$，仍由验证与回退主导。QNAV-ROL 的「熔断-护盾不同步」风险由生成期引导把拦截时延从控制周期量级压到 0，残余风险转移为校准漂移，由 $G_2$+ 暂停生成与覆盖率漂移触发的在线重校准兜底。
 
 ## 1. 算法设计细节
 
-### 1.1 双模感知与数据质量（继承 FIP-ROL / VCL-ROL + 新增）
+### 1.1 VLA 统一骨干（新增，继承 DIR-ROL 双模感知 / QNAV-ROL 质量流）
 
-- 事件相机 DVS/ATIS，事件 $(x,y,t,p)$；体素网格/时间表面→轻量 3D-CNN/事件 Transformer，$d_{evt}=256$
-- 帧检测器 YOLO/RT-DETR，RoIPool，$d_{frm}=256$
-- 检测类别：障碍物、台阶、缝隙、斜坡、平地、行人、宠物
-- 融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-- **数据质量估计 $f_q$**：对每源 $s$ 维护滑动窗口内的缺失率、延迟抖动、时钟偏差（ROS2 时间戳 vs 本地时钟）、遮挡/强光/运动模糊（帧）、ASR 置信（语音）、TF 可用率；输出 $q_t^{(s)}\in[0,1]$；质量向量 $\mathbf q_t$ 与 $\bar q_t=\min_s q_t^{(s)}$
-- **动态避障模块 $M_\eta$**：事件运动历史体素→轻量 3D 事件 Transformer 或 SpyNet 光流→$\eta_t\in\mathbb R^2$
+- Token 化：事件→3D 体素 patch 嵌入；帧→ViT patch（与事件共享视觉投影器）；本体→线性投影；质量向量 $\mathbf q_t$→可学习质量 token；多语言指令→$e_\lambda^{mul}$ tokens；最近轨迹 $\tau_{t-w:t}$→因果压缩 tokens
+- 骨干：1–3B VLM（边缘 INT8），LoRA（r=16）只挂 attention/FFN；机器人领域适配
+- 统一头：意图头 $(z_t,\rho_t)$、痛点头（输入含统一空间跨模态分歧 $\delta_t$、$\bar q_t$、$\|\eta_t\|$、$d^{bdy}_t$、$\iota_t$）、世界模型 $W$ 共享骨干表示
+- 跨模态分歧 $\delta_t$ = 统一空间事件/帧投影头距离 → QNAV-ROL 式质量交叉验证主信号（缓解「单源退化未及时标记」）
 
-### 1.2 自主导航与导航-机构联合工具调用
+### 1.2 安全引导扩散策略
 
-- **导航意图空间**：$\mathcal Z$ 扩展为含目标点导航、回充、动态障碍规避等导航意图
-- **全局规划器 $\pi^g$**：输入局部成本图 $\ell_t$、起点、目标，输出可行路径 $\rho^g$（NAV2 全局规划器/A*）
-- **局部规划器 $\pi^l$**：输入 $\rho^g,\eta_t,\mathbf q_t,P_t$，输出局部控制指令 $c_t^{l}$（DWA/TEB，动态窗口与避障）；质量低时收缩动态窗口、降速
-- **工具调用 $\mathcal T^{nav}$**：$(z_t,\mathbf q_t,P_t,\eta_t,\phi_t,\rho^g,\ell_t)\to(m_t,\pi_t,\mathrm{act}_t)$；语义部分由 $z_t,\rho^g$ 提供，感知部分由 $(\phi_t,\eta_t,\ell_t)$ 校验，安全部分由 $P_t,\bar q_t$ 判定；$P_t>\tau_P$ 或 $\|\eta_t\|>\tau_\eta$ 或 $\bar q_t<\tau_q^{shield}$ 时输出保守工具 $(m_{safe},\pi_{safe},\text{hold})$
-- **工具参数先验**：由少样本支撑集 $S^{nav}$ 原型匹配决定；仅在 $\bar q_t\ge\tau_q^{upd}$ 的高质量段更新原型
+- 去噪网络 $\epsilon_\psi$：transformer decoder（动作块 token 自注意 + 交叉注意 $\mathbf c^{vla}$），轻量化，DDIM $K_d\le4$
+- 安全势 $\Phi_{safe}$：痛点头对世界模型 rollout 序列打分 + 碰撞裕度 hinge + 低质量陈旧块惩罚；三项均可微
+- 引导系数与降级阶梯耦合：$G_0\to\lambda_0$，$G_1\to1.5\lambda_0$，$G_2$+ 暂停生成（回退缓存块/基元）
+- 终点共形验证（承接 GRACE-ROL 认证）：失败 $\lambda_g\leftarrow2\lambda_g$ 重试 ≤2 次，仍失败回退 $A^{safe}_t$
+- 多峰性：歧义场景「绕行/等待」双峰保留；执行端集成权重熵自适应——块内熵低时取主导模态，熵高时降速并触发澄清（CASA-ROL 接口）；块间模态翻转检测防止集成把双峰平均成危险中间动作
 
-### 1.3 数据质量熔断与降级阶梯
+### 1.3 多语言支持
 
-- $G_0^{norm}$：全源正常，常规执行
-- $G_1^{single}$：单源熔断，退回冗余模态（evt↔frm）或保守参数（如仅帧、降速）
-- $G_2^{multi}$：多源熔断，仅 KWS 旁路 + 最后已知安全动作，不执行新导航/语音事务
-- $G_3^{conserv}$：冻结新事务，维持当前/最后安全模式
-- $G_4^{minrisk}$：最小风险停靠/蹲伏/停止
-- 恢复：连续 $N_{rec}$ 步 $\mathbf q_t\ge\boldsymbol\tau_q$ 且契约健康 $h_t=1$
+- LID 轻量模型 + 置信度；低置信→最保守语言通道（最小 $\hat\tau_z^{(\ell)}$、最大引导系数）
+- 跨语言 InfoNCE + 难负例挖掘（跨语言易混指令：停/走、come/come back）
+- 逐语言共形校准：每语言校准集 $n\ge n_{min}$，Bonferroni $\delta/\|\mathcal L\|$；经验覆盖率漂移超阈值触发在线重校准
+- 多语言 KWS：逐语言关键词 + 编辑距离/双拼模糊匹配（方言音变），<50ms，最高优先级，独立线程
+- 澄清联动：低资源语言歧义指令→逐语言澄清模板（继承 CASA-ROL 多轮澄清）
 
-### 1.4 实时预算约束与奖励修正
+### 1.4 质量感知生成预算与双速率执行
 
-- **实时预算 $T_{max}$**：所有感知、质量估计、意图、痛点、规划、工具调用必须在 $T_{max}$ 内完成；全局规划在慢环异步运行，不阻塞控制循环
-- **实时惩罚**：$\mathcal L_{real}=\max(0,t_{compute}-T_{max})\cdot\kappa$；损失中加入 $\chi\cdot\mathcal L_{real}$
-- **奖励修正**：$r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t-\chi\mathcal L_{real}-\lambda_q(1-\bar q_t)-\lambda_{stale}\mathbb 1[\text{stale/cancelled executed}]$
-- **质量联动预算**：$T_{max}^{(s)}=T_{max}\cdot(1+\lambda_q(1-q_t^{(s)}))$ 对非安全路径放宽，安全旁路 $D_{stop}$ 保持硬实时
+- $K_d$ 自适应 + 预算可行性检查 + 蒸馏头兜底；质量联动预算 $T_{max}^{(s)}$（继承 QNAV-ROL）作用于生成管线，安全旁路硬实时
+- 动作块 $H_c$：$G_0$→16、$G_1$→8；块重规划频率随 $g_t$ 升高而提高
+- warm start 噪声尺度再注入 + 周期性冷启动重采样，抑制块间漂移累积
 
 ### 1.5 联合损失
 
 $$
-\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}+\gamma_r\mathcal L_{ratio}
-+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}+\lambda_p\mathcal L_{pain}
-+\lambda_\eta\mathcal L_\eta+\lambda_G\mathcal L_{grasp}+\lambda_{asr}\mathcal L_{asr}
-+\lambda_{gnd}\mathcal L_{ground}+\lambda_{dlg}\mathcal L_{dialogue}
-+\lambda_{sf}\mathcal L_{firewall}+\lambda_{aud}\mathcal L_{audit}
-+\lambda_q\mathcal L_{q}+\chi\mathcal L_{real}+\lambda_{voice}\mathcal L_{voice}+\lambda_{nav}\mathcal L_{nav}
+\mathcal L=\mathcal L_{QNAV}+\lambda_{diff}\mathcal L_{diff}+\lambda_{guide}\mathcal L_{cal}+\lambda_{wm}\mathcal L_{wm}+\lambda_{xl}\mathcal L_{xling}+\lambda_{dist}\mathcal L_{distill}
 $$
 
-- $\mathcal L_q=\mathbb E[(q_t^{(s)}-\hat q_t^{(s)})^2]$：数据质量估计监督损失
-- $\mathcal L_{nav}$：导航任务完成与规划一致性损失（路径偏差、目标达成、动态避障成功率）
-- $\mathcal L_{fs},\mathcal L_{intent},\mathcal L_{pain},\mathcal L_\eta,\mathcal L_{real}$ 同 DIR-ROL，$\mathcal L_{real}$ 与质量分联动
-- 仅在高质量成功轨迹段加权 $\mathcal L_{det},\mathcal L_{intent},\mathcal L_{q}$
+- $\mathcal L_{QNAV}$：DIR/VERSA/GRACE/QNAV 系列既有各项（检测、一致性、意图、痛点、避障、语音、导航、质量估计、实时惩罚等）
+- $\mathcal L_{diff}=\mathbb E[w(\bar q)\|\epsilon-\epsilon_\psi\|^2]$：扩散噪声预测，高质量段全权重、低质量段降权
+- $\mathcal L_{cal}$：痛点头/世界模型校准损失（分位回归 + Brier）——引导可信性的前提
+- $\mathcal L_{wm}$：世界模型一步预测损失（真实转移监督）
+- $\mathcal L_{xling}$：跨语言 InfoNCE；$\mathcal L_{distill}=\mathbb E[\|\epsilon_{\psi'}^{1st}-\epsilon_\psi\|^2]$
 
-### 1.6 系统架构（集成数据质量、自主导航、真机评测）
+### 1.6 系统架构
 
 ```
-帧图像 o_t (30Hz) ──→ [帧检测器 h_φ] ──→ φ^{frm}_t
-事件流 E_t (异步, µs) ──→ [体素化] ──→ [事件编码 g_ξ] ──→ φ^{evt}_t
-                                       │
-                                       ├─→ [模态可靠性 ψ] ──→ [数据配比门控 α_t] ──→
-                                       │                                                    ↓
-                                       └──────────────────────── fused φ_t ─────────┐
-本体感受 p_t ──────────────────────────────────────────────────────────────────────────────────────┤
-任务提示 c_t ─────────────────────────┐                                                            ↓
-最近轨迹 τ_{t-w:t} ───────────────────┤                                                        [工具调用 𝒯^{nav}] ──→ (m_t, π_t, act_t)
-人机指令 u^{cmd}_t ───────────────────┤                                                        ↓
-导航目标 goal_t ──────────────────────┤                                                        [局部规划 π^l] ──→ c_t^l
-                                              [意图编码器 e_κ] ──→ (z_t, ρ_t) ──────────────────────┘
-                                                                       │                                                            ↓
-                                                                       └────────────────────────────────────→ [动态避障 M_η] ──→ η_t
-                                                                       │                                                            ↓
-                                                                     ┌─────────────────────┐                                       
-                                                                     │  多源质量估计 f_q   │                                       
-                                                                     │ [miss,jitter,skew,  │                                       
-                                                                     │  occl,conf]→q_t^(s)│                                       
-                                                                     └─────────────────────┘                                       
-                                                                        ↓                                                         
-                                                                        [降级状态机 g_t] ──→ m_{safe}/π_{safe}                                
-                                                                        ↓                                                         
-                                                                        [痛点探测 MLP_p] ──→ P_t                                 
-                                                                        ↓                                                         
-                                                                        [安全护盾/保守回退] ──→ m_{t+1}                                 
-                                                                        ↓                                                         
-                                                                        轮足机器人执行器 → 动作                                                               
-[全局规划 π^g] ────────────────────────────────────────────────────────→ ρ^g ─────────────────────────────────────────────────┘
-rosbag2 ──────────────────────────────────→ [/sensors/*, /voice/*, /tf, /odom, /quality/*, /safety/shield, /nav/transaction, /control/cmd, /sys/contract_health]
+多语言语音 u^{cmd} ──→ [LID] ──→ [e_λ^{mul}] ──→ h^{cmd} ────────────────┐
+        └──→ [多语言 KWS 旁路 <50ms] ────────→ 安全旁路（硬实时）         │
+事件流 E_t ──→ [体素化] ──┐                                              │
+帧图像 o_t ──→ [Patch] ───┼─→ [VLA 骨干 F_Θ + LoRA] ──→ c^{vla}_t ────────┼─→ [意图头 (z,ρ)] ──(逐语言共形 τ̂_z^{(ℓ)})
+本体 p_t ──→ [线性] ──────┤         │                                    ├─→ [痛点头 MLP_p] ──→ P̂
+质量向量 q_t ─→ [质量token]┘         │                                    ├─→ [世界模型 W] ──→ {ŝ_{t+i}}
+                                     │                                    └─→ [扩散条件]
+多源质量 f_q ──→ q̄_t ──→ [降级阶梯 g_t] ──→ 生成配置 (K_d, λ_g, H_c)
+                                     │
+[引导采样 ε̃=ε_ψ−λ_g√(1−ᾱ_k)∇Φ_safe] ──→ A^{(0)} ──→ [共形验证 GRACE-ROL] ──→ A_t
+                                     │                └失败→λ_g×2 重试≤2 → 回退 A^safe
+[一步蒸馏头 ε_{ψ'}^{1st}] ──→ 50–100Hz 块间填充 + 时间集成（模态翻转检测） ──→ 执行器
+[导航事务 X^{nav} / ROS2 QoS 质量契约 / rosbag2: /diffusion/*, /lang/*]（继承 QNAV-ROL）
 ```
 
 ### 1.7 离线训练伪代码
 
 ```python
-def qnav_rol_offline_training(env, M, Z, episodes, K_s, dt_evt, f_frm=30,
-                              tau_P=0.7, tau_z=0.6, tau_eta=0.5, tau_q=0.5,
-                              T_max=10, chi=0.1, n_adapt=3):
-    event_encoder = init_event_encoder()      # g_ξ
-    frame_detector = pretrain_detector()      # h_φ
-    dyn_avoid_net = init_dyn_avoid_net()      # M_η
-    quality_estimator = init_quality_estimator()  # f_q
-    global_planner = init_global_planner()    # π^g
-    local_planner = init_local_planner()      # π^l
-    tool_call = init_tool_call_nav()          # 𝒯^{nav}
-    ratio_gate = init_ratio_gate()            # α_t MLP
-    intent_encoder = init_intent_encoder()    # e_κ
-    prototype_module = PrototypeModule()      # μ_z
-    pain_detector = init_pain_detector()      # MLP_p (6维输入，含 q)
-    mode_policy = ModePolicy()                # π_θ
-    controller = Controller()                 # π_ψ
-    buffer = ReplayBuffer()
-    event_cache = AsyncEventCache(window=dt_evt)
-    support_set = []                          # S^{nav}，少样本支撑集
-    real_budget_sum = 0
+def glide_rol_offline_training(demos, pair_corpus, calib_sets, languages,
+                               r=16, K_max=4, delta=0.05, T_max=15,
+                               tau_q_upd=0.7, tau_P=0.7):
+    vlm = load_frozen_vlm(int8=True)                # Θ_0
+    lora = LoRAAdapter(r=r)                         # ΔΘ
+    eps_psi = init_denoiser()                       # ε_ψ
+    world_model = init_world_model()                # W
+    pain_head = init_pain_head(with_quality=True)   # MLP_p（含 q̄ 维度）
+    lang_encoder = pretrain_multilingual(pair_corpus,
+                    loss=infonce_hard_negatives)    # e_λ^{mul}
+    quality_estimator = init_quality_estimator()    # f_q（继承）
+    D_hq = curate_high_quality(demos, tau_q_upd)    # 质量门控筛选
 
-    for ep in range(episodes):
-        obs = env.reset()          # o_0, p_0, m_0, c_0, u^cmd_0, goal_0
-        tau_hist = deque(maxlen=w)
-        m = "wheel"
-        g_t = "G0_norm"
-        S = build_support(support_set, K_s)   # 少样本支撑集
-        mode_policy_S = adapt_inner_loop(mode_policy, S, n_adapt)  # π_θ^{(S)}
-        episode_real_budget = 0
+    for epoch in range(E1):                          # VLA 适配 + 扩散训练
+        for batch in D_hq:
+            tokens = tokenize(batch.events, batch.frames, batch.proprio,
+                              batch.quality, batch.h_cmd, batch.history)
+            c_vla = vlm(tokens, lora)
+            z, rho = intent_head(c_vla)
+            loss = ce(z, batch.z) + brier(rho) + L_wm(world_model, batch) \
+                 + L_cal(pain_head, batch) \
+                 + w_quality(batch.q_bar) * mse(eps_psi(noise_inject(batch.A), c_vla),
+                                                batch.noise)
+            loss.backward(); step()
 
-        while not done:
-            E_win = event_cache.latest_window()
-            phi_evt = event_encoder(voxel_grid(E_win))
-            if frame_tick():
-                D = frame_detector(obs.image)
-                phi_frm = RoIPool(D)
-            psi_evt = event_reliability(E_win, obs.imu)
-            psi_frm = frame_reliability(obs.image)
-            alpha = sigmoid(ratio_gate(concat(psi_evt, psi_frm)))
-            phi = alpha * phi_evt + (1 - alpha) * phi_frm
-            u = alpha * (1 - alpha) * norm(phi_evt - phi_frm)^2 + entropy(mode_policy_S)
-            eta = dyn_avoid_net(motion_history_evts(E_win, dt_evt))
-            # 多源数据质量估计
-            q_vec = quality_estimator(obs.sensors)  # q_t^(s) for s in S
-            q_bar = min(q_vec.values())
-            episode_real_budget += compute_inference_time()
-            # 意图理解（含导航目标）
-            z, rho = intent_encoder(obs.task_cue, tau_hist, obs.cmd, obs.goal)
-            # 痛点分析
-            delta = norm(phi_evt - phi_frm)^2
-            d_bdy = distance_to_boundary(phi, mode_policy_S)
-            iota = contact_instability(obs.contact_force, obs.imu)
-            P = pain_detector(concat(delta, u, d_bdy, iota, norm(eta), q_bar))
-            # 数据质量降级
-            g_t = degradation_state(q_vec, q_bar, tau_q)
-            if g_t in ("G3_conserv", "G4_minrisk"):
-                mu = m  # 冻结
-                if g_t == "G4_minrisk":
-                    m = "crouch"  # 最小风险停靠
-            else:
-                # 全局/局部规划
-                rho_g = global_planner(obs.costmap, obs.start, obs.goal)
-                c_l = local_planner(rho_g, eta, q_vec, P)
-                # 工具调用
-                m_tool, pi_tool, act = tool_call(z, q_vec, P, eta, phi, rho_g, obs.costmap)
-                if P > tau_P or norm(eta) > tau_eta or q_bar < tau_q or episode_real_budget > T_max:
-                    m_tool = "crouch"
-                    pi_tool = "stop"
-                    act = "hold"
-                # 保守回退 / 冻结切换
-                if P > tau_P or rho < tau_z or g_t in ("G3_conserv",):
-                    mu = m  # 冻结
-                    if P > tau_P and is_risky_mode(m):
-                        m = "crouch"
-                else:
-                    mu = mode_policy_S(concat(obs.proprio, phi, z))
-            if mu != m and cooldown_ok() and shield_ok():
-                m = mu
-            c = controller(obs, m_tool, z, c_l, pi_tool, act)
-            next_obs, r_task, done = env.step(c)
-            tau_hist.append((obs, c, r_task))
-            r = (r_task - lambda_ * reconfig_cost(m_prev, m) - eta_ * u
-                 - zeta * P - chi * max(0, episode_real_budget - T_max) * kappa
-                 - lambda_q * (1 - q_bar)
-                 - lambda_stale * int(stale_or_cancelled_executed))
-            buffer.push(obs, phi_evt, phi_frm, alpha, z, P, eta, q_bar, mu, c, r,
-                        u, next_obs, eta.norm(), episode_real_budget, g_t)
-            obs = next_obs
+    for epoch in range(E2):                          # RL 微调（优势加权扩散）
+        for traj in high_quality_rollouts(env, guided_sampler):
+            A = advantage(traj)
+            loss = (torch.exp(A / beta) * int(traj.q_bar >= tau_q_upd)
+                    * mse(eps_psi(traj.A_noisy, traj.c_vla), traj.noise)).mean()
+            loss.backward(); step()                  # 引导链经 DDIM 重参数化可微
 
-        ppo_update(buffer, mode_policy, controller)
-        update_intent_encoder(buffer, intent_encoder)
-        succ = buffer.successful_high_quality_trajectories()  # q_bar >= tau_q_upd
-        support_set = select_support(succ, K_s)
-        finetune(succ,
-                 loss=L_det + beta*L_consist + gamma_r*L_ratio
-                      + lambda_fs*L_fs + lambda_int*L_intent + lambda_p*L_pain
-                      + lambda_eta*L_eta + lambda_q*L_q + chi*L_real
-                      + lambda_voice*L_voice + lambda_nav*L_nav)
-        real_budget_sum += episode_real_budget
-
-    return event_encoder, frame_detector, dyn_avoid_net, quality_estimator, \
-           global_planner, local_planner, tool_call, ratio_gate, \
-           intent_encoder, prototype_module, pain_detector, \
-           mode_policy, controller
+    eps_1st = distill(eps_psi, steps=[1])            # L_distill
+    tau_z = {l: conformal_quantile(calib_sets[l], delta / len(languages))
+             for l in languages}                     # 逐语言 Bonferroni
+    kws = build_multilingual_kws(languages, max_edit_dist=2)
+    gen_config = {"G0": (4, lam0, 16), "G1": (4, 1.5 * lam0, 8),
+                  "G2": "suspend", "G3": "residual_only", "G4": "min_risk"}
+    return (vlm, lora, eps_psi, eps_1st, world_model, pain_head,
+            lang_encoder, quality_estimator, tau_z, kws, gen_config)
 ```
 
-### 1.8 异步对齐与部署（继承 FIP-ROL / VCL-ROL + 新增）
+### 1.8 在线执行伪代码
 
-- 事件流 µs 级异步，帧 30Hz 同步：事件缓存滑动窗口 $\Delta t_{evt}$，控制循环读取最新事件窗与最新帧
-- 门控 $\alpha_t$ 与意图 $z_t$ 以模式决策频率（5–10Hz）更新，控制 $c_t$ 高频执行（100–1000Hz）
-- 动态避障 $\eta_t$ 与多源质量 $\mathbf q_t$ 以事件运动历史/传感器频率（10–20Hz）更新，低于控制频率但高于 episode 级统计
-- 事件-帧-里程计-TF2 时戳对齐：硬件时间戳 + ROS2 时钟同步（PTP/chrony），误差 $>\tau_{clk}$ 时标记该源质量为 0 并熔断
-- 少样本推理：支撑集 $S^{nav}$ 预计算各意图原型 $\mu_z$，在线仅做最近原型匹配，开销 $O(K_s d_z)$ 可忽略
-- 工具调用 $\mathcal T^{nav}$ 在线开销 $O(d_z+d_{det}+\|\eta_t\|+|\mathcal S|)$，通过原型匹配与参数解码并行加速
-- 实时预算监控：每轮记录 $t_{compute}$，若累计超额则在 episode 末调整 $\chi$ 或触发预算降级策略
-- 语音双通路：旁路 KWS 优先级最高，主通路 ASR + 意图推理在 $T_{max}$ 内完成；超时/低质量则主通路回退至旁路保守动作
-- 真机评测：rosbag2 统一时间基准记录所有源、质量分数、熔断/降级事件、护盾裁决、导航事务状态、控制指令；支持离线确定性回放与反事实评估
+```python
+def glide_rol_online_step(obs, u_cmd, goal, A_prev, A_safe, state):
+    ell_hat, conf_lid = lid(u_cmd)
+    hit = fuzzy_kws_match(u_cmd, KWS[conservative_lang(ell_hat, conf_lid)])
+    if hit:                                          # <50ms 安全旁路，独立线程
+        return safety_bypass(hit)
+    h_cmd = lang_encoder(u_cmd)
+    c_vla = vlm(tokenize(obs, h_cmd, state.q, state.history), lora)
+    q_vec = quality_estimator(obs.sensors)
+    q_bar = min(q_vec.values())
+    g = degradation_state(q_vec, state.contract_health)   # 继承 QNAV-ROL
+    z, rho = intent_head(c_vla)
+    if rho < tau_z[conservative_lang(ell_hat, conf_lid)]:
+        return clarify_or_hold(z, ell_hat)           # CASA-ROL 接口
+    if g in ("G2", "G3", "G4"):
+        return execute_ladder(g, A_safe)             # 暂停/残余/最小风险基元
+    K_d, lam_g, H_c = gen_config[g]
+    A = warm_start(A_prev, noise_scale=sqrt(1 - alpha_bar[K_d]))
+    for retry in range(3):                           # 1 次生成 + ≤2 次重试
+        for k in range(K_d, 0, -1):
+            rollout = world_model.roll(obs, A, horizon=H_c)
+            Phi = lam_p * pain_head(rollout, q_bar) \
+                + lam_c * hinge(rollout.collision_margin, d_safe) \
+                + lam_stale * int(q_bar < tau_q) * mse(A, A_safe)
+            eps_tilde = eps_psi(A, k, c_vla) \
+                - lam_g * sqrt(1 - alpha_bar[k]) * grad(A, Phi)
+            A = ddim_step(A, eps_tilde, k)
+        if conformal_verify(A, obs):                 # GRACE-ROL 认证
+            break
+        lam_g *= 2                                   # 引导加倍重雕
+    else:
+        A = A_safe if still_valid(A_safe) else min_risk_primitive()
+    log_rosbag2(guidance_norm, K_d, retry, lang=(ell_hat, conf_lid))
+    cmd = temporal_ensemble(A, A_prev)               # 熵自适应权重
+    if mode_flipped(A, A_prev):                      # 块间模态翻转检测
+        slow_down(); maybe_clarify(z)
+    A_safe, A_prev = A, A
+    return cmd                                       # 块间由 ε_1st 50–100Hz 填充
+```
+
+### 1.9 异步对齐与部署（继承 FIP/VERSA/QNAV 部署层）
+
+- VLA + 引导扩散 5–10Hz（块级）；一步蒸馏头 50–100Hz（块间填充）；多语言 KWS/事件动态避障按原生频率；控制环 100–1000Hz 解耦
+- 边缘部署：VLM INT8 + LoRA 算子融合；去噪器批采样；事件-帧-里程计-TF2 时戳对齐与 $\tau_{clk}$ 熔断（继承）
+- rosbag2 扩展话题：/diffusion/guidance_norm、/diffusion/K_d、/diffusion/retry_count、/lang/lid_conf、/lang/conformal；反事实回放对连续干预（guidance 系数）采用重要性加权
+- QNAV-ROL 契约层完整保留：逐边 QoS 质量字段、契约健康 $h_t$、导航事务 TTL/取消令牌、真机回归测试闭环
 
 ## 3. 实验设计
 
 ### 3.1 消融实验
 
-| 变体 | 感知 | 意图 | 少样本 | 动态避障 | 数据质量 | 实时预算 | 工具调用 | 自主导航 | 语音交互 | 预期效果 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| B0 (DIR-ROL 基线) | 事件+帧 | 否 | 否 | 是 | 否 | 否 | 否 | 否 | 否 | 新任务适配慢，无数据质量闭环 |
-| B1 + 意图 | 事件+帧 | 是 | 否 | 是 | 否 | 否 | 否 | 否 | 否 | 相同感知下不同意图选不同模式 |
-| B2 + 少样本 | 事件+帧 | 否 | 是 | 是 | 否 | 否 | 否 | 否 | 否 | K-shot 快速适配新任务 |
-| B3 + 数据质量 | 事件+帧 | 否 | 否 | 是 | 是 | 否 | 否 | 否 | 否 | 传感器退化下自动降级，减少误判 |
-| B4 + 实时预算 | 事件+帧 | 否 | 否 | 是 | 否 | 是 | 否 | 否 | 否 | 在 T_max 约束下策略学习收敛 |
-| B5 + 工具调用 | 事件+帧 | 是 | 是 | 是 | 否 | 否 | 是 | 否 | 否 | 模式决策可解释，参数可调 |
-| B6 + 自主导航 | 事件+帧 | 是 | 是 | 是 | 否 | 否 | 是 | 是 | 否 | 目标点导航与机构重构联合 |
-| B7 + 语音交互 | 事件+帧 | 是 | 是 | 是 | 否 | 否 | 是 | 是 | 是 | 语音指令与导航意图显式耦合 |
-| B8 (QNAV-ROL 完整) | 事件+帧 | 是 | 是 | 是 | 是 | 是 | 是 | 是 | 是 | 最全：数据质量+自主导航+实时+语音 |
-| B9 + 真机评测 | 事件+帧 | 是 | 是 | 是 | 是 | 是 | 是 | 是 | 是 | 真机 rosbag2 回放、sim-to-real 差距量化、回归测试 |
+| 变体 | 感知 | 策略 | 引导 | 多语言 | 自适应步数 | 蒸馏双速率 | 预期效果 |
+|---|---|---|---|---|---|---|---|
+| B0 (QNAV-ROL 基线) | 模块化编码器 | 高斯 + 事后护盾 | 否 | 否 | 否 | 否 | 护盾拦截有控制周期量级时延 |
+| B1 +VLA 骨干 | 统一 token 空间 | 高斯 + 事后护盾 | 否 | 否 | 否 | 否 | 接口误差累积消除，δ_t 交叉验证增强 |
+| B2 +扩散（无引导） | 统一 token 空间 | 扩散 | 否 | 否 | 否 | 否 | 多峰动作分布，歧义场景不再模态坍缩 |
+| B3 +安全引导 | 统一 token 空间 | 扩散 | 是 | 否 | 否 | 否 | 生成期约束，碰撞率较 B2 下降 |
+| B4 +多语言 | 统一 token 空间 | 扩散 | 是 | 是 | 否 | 否 | 方言/多语意图准确，KWS 旁路全覆盖 |
+| B5 +自适应步数 | 统一 token 空间 | 扩散 | 是 | 是 | 是 | 否 | 质量-预算-成功率 Pareto 改善 |
+| B6 +蒸馏双速率 | 统一 token 空间 | 扩散 | 是 | 是 | 是 | 是 | 控制环平滑，块间无停顿 |
+| B7 (GLIDE-ROL 完整) | 统一 token 空间 | 扩散 | 是 | 是 | 是 | 是 | 全部协同 |
+| B8 +真机评测 | 同 B7 | 同 B7 | 是 | 是 | 是 | 是 | rosbag2 扩展记录、Δ_sr、回归测试 |
+| B9 引导压力测试 | 同 B7 | 同 B7 | 是（注入校准漂移） | 是 | 是 | 是 | 验证「共形验证+回退」兜底能力 |
 
 ### 3.2 评估指标
 
-1. 主指标：任务完成率、平均能耗（J/m）、机构切换次数、摔倒/失效次数、动态障碍规避成功率、少样本适配轮数
-2. 数据质量指标：各源质量分数 AUC（真阳性 vs 误报熔断）、熔断与真机失效的相关性 $\mathrm{Corr}(\text{Fail}_t,\bar q_t)$、低质量条件失效率 $\Pr[\text{fail}\mid\bar q_t<\tau_q]$、质量分平滑后的降级抖动次数
-3. 自主导航指标：目标达成率、路径偏差、局部规划重规划次数、动态避障成功率、导航事务取消/TTL 过期率、机构-路径一致率
-4. 实时指标：单步推理时长均值/最大值、$\Pr[t_{compute}>T_{max}]$、实时惩罚项 $\mathcal L_{real}$ 轨迹、超时触发次数与任务进展权衡
-5. 语音交互指标：语音意图预测准确率、语音-感知冲突检出率、澄清触发次数与有效性
-6. 真机评测指标：sim-to-real 差距 $\Delta_{sr}$、rosbag2 回放决策链一致率、反事实评估覆盖的事故场景数、真机回归测试通过率
-7. 抗干扰：运动模糊/强光/暗/遮挡/传感器噪声下的成功率、sim-to-real 迁移损耗、动态避障在遮挡下的退化程度
+1. 主指标（继承 QNAV-ROL）：任务完成率、能耗、机构切换次数、摔倒/失效次数、动态避障成功率、少样本适配轮数
+2. 扩散/引导指标：有/无引导碰撞率对比；引导范数分布与异常检测；模态覆盖率（歧义场景「绕行/等待」行为合理比例）与高斯基线模态坍缩度；$K_d$–预算–成功率 Pareto 前沿；重试次数分布；块间模态翻转频率
+3. 多语言指标：逐语言意图准确率（普通话/英语/粤语/川话）；跨语言一致率（同语义跨语言→同意图）；经验共形覆盖率 vs $1-\delta$；逐语言误触发率；LID 低置信回退率；方言 KWS 命中率
+4. VLA/迁移指标：新意图少样本适配轮数（vs B0 模块化）；跨任务迁移增益；幻觉率（执行无视觉接地的子目标，人工标注）
+5. 实时指标（继承+扩展）：块生成时长均值/最大值、$\Pr[t>T_{max}]$、蒸馏头填充时延分布、安全旁路 <50ms 验证
+6. 真机指标（继承 QNAV-ROL）：$\Delta_{sr}$、回放决策链一致率、反事实（引导早 $k$ 步/系数加倍）碰撞概率变化、回归测试通过率
 
 ### 3.3 实验协议
 
-- 仿真：Isaac Gym 可重构轮足平台，$\mathcal M=\{$轮、腿、混合、蹲伏$\}$，$\mathcal Z=\{$高速巡航、穿越缝隙、负重平地、躲避障碍、目标点导航、回充$\}$
-- 动态障碍协议：引入 1–3 m/s 移动障碍（圆柱体/人形），随机起始位置和时间；评估动态避障检测率与规避成功率
-- 数据质量协议：注入传感器缺失、延迟抖动、时钟偏差、遮挡、强光、运动模糊、ASR 低置信；评估质量估计 AUC 与降级时机
-- 少样本协议：每新任务只给 $K_s\in\{1,3,5\}$ 条标注成功轨迹作为支撑集，其余在线探索；仅在高质量段更新原型
-- 实时协议：人为引入计算延迟（模拟硬件负载、线程竞争），设定 $T_{max}\in\{5,10,15\}$ ms，评估不同预算下的任务完成率与安全率
-- 语音协议：远场麦克风阵列输入，电视/人声噪声干扰；评估语音意图在动态避障触发下的鲁棒性
-- 干扰场景：运动模糊、光照突变、镜头遮挡、传感器高斯/椒盐噪声、事件背景噪声、动态障碍速度突变、Wi-Fi 抖动导致 TF2 超时
-- 痛点基准：人工标注失败前兆片段、动态避障前兆片段、低质量前兆片段，评估痛点探测器与质量估计器 AUC
-- 每设置 5 种子 × 100 episodes，95% bootstrap CI，Wilcoxon 配对检验
-- 真机：2–3 台开源硬件轮足样机，选装事件相机与帧相机，人机指令通过自然语言/按键输入，语音通过远场麦克风阵列；rosbag2 记录全链路；离线回放与反事实评估构成回归测试集
+- 仿真：Isaac Gym 可重构轮足平台（继承）；新增歧义场景协议：窄门 + 对向来人（绕行/等待皆合理），统计模态覆盖率
+- 多语言协议：普通话/英语（clean+噪）+ 粤语/川话（远场），每语言 8 小时真实录音 + TTS 增广；翻译对库取自公开多语言指令语料并人工校验
+- 引导压力协议：推理期对痛点头人为加偏置（模拟校准漂移），测共形验证捕获率与回退正确率
+- 实时协议：边缘板（Jetson Orin 级）实测 $T_{max}\in\{10,15,20\}$ms；仿真继承 $T_{max}\in\{5,10,15\}$ms
+- 质量协议（继承）：注入缺失/延迟抖动/时钟偏差/遮挡/强光/运动模糊/ASR 低置信；评估质量 AUC 与降级时机
+- 统计：每设置 5 种子 × 100 episodes，95% bootstrap CI，Wilcoxon 配对检验
+- 真机：2–3 台轮足样机（继承），测试员多语多方言；rosbag2 全链路记录；离线回放与反事实评估构成回归测试集
 
 ## 4. 风险分析
 
 | 风险 | 描述 | 缓解方案 | 残余风险 |
 |---|---|---|---|
-| 数据质量估计延迟/误报 | 质量分在遮挡刚开始时仍为高，或轻微抖动被误判熔断导致过度保守频繁降级 | 多源交叉验证、质量分平滑、保守熔断滞后、降级阶梯滞后恢复 | 极端场景下残余误判或过度保守 |
-| 单源退化未被及时熔断 | 基于已退化但未标记的传感器数据执行导航/抓取，护盾来不及响应 | 多源交叉验证、$\bar q_t=\min_s q_t^{(s)}$ 最小质量驱动护盾、$G_4$ 最小风险停靠 | 极端并发下残余碰撞/倾覆风险 |
-| 导航-机构联合冲突 | 全局路径与局部控制/机构模式不一致，导致路径偏差或撞墙 | 局部规划器在动态窗口内截取全局路径，工具调用耦合机构与控制，超出安全缓冲强制保守 | 复杂窄通道下残余偏差 |
-| 实时预算违约 | 计算超时频繁触发，任务进展受阻，过度保守频繁回退 | 软惩罚 $\mathcal L_{real}$、预算自适应、关键路径并行加速、安全旁路硬实时 | 极端硬件负载下残余超时 |
-| 语音与导航目标冲突 | 语音指令与导航栈目标冲突（如「去厨房」vs 突发动态障碍），优先级仲裁不明 | 导航事务优先级 $P_0^{stop}>P_1^{safety}>P_2^{user}$，安全语音可抢占旧目标，TTL 过期自动丢弃 | 极端并发下优先级抖动 |
-| 少样本支撑集污染 | 脏数据（低置信 ASR、遮挡视觉、失效 TF）污染原型，导致错误工具参数匹配 | 支撑集仅从高质量成功轨迹选取、去噪聚类、原型置信度加权、最近 $N$ 条可回滚 | 收敛后支撑集仍可能含边缘噪声样本 |
-| sim-to-real 差距 | 仿真参数与真机传感器噪声、延迟、摩擦不一致，导致仿真成功真机失败 | rosbag2 真机记录与仿真同场景对比量化 $\Delta_{sr}$、域随机化、真机回归测试 | sim-to-real 差距不可完全消除 |
-| 模块接口不兼容 | 版本升级或模块替换后接口契约不匹配，导致闭环破坏 | 版本化契约检查、兼容性层、热插拔默认保守模式、回退机制 | 非预期模块组合可能导致短时失效 |
-| 多机器人时钟/质量一致性 | 跨机 DDS QoS 协商、时钟同步、分布式数据质量一致性 | PTP/chrony 时钟同步、跨机契约健康聚合、分布式降级 | 跨机网络分区下残余不一致 |
+| 引导校准失配 | 痛点头/世界模型漂移→引导推伪安全或过度保守塌缩 | $\mathcal L_{cal}$ 校准损失、引导范数监测、共形验证 + ≤2 次重试 + $A^{safe}$ 回退、$G_2$+ 暂停生成 | 极端分布偏移下验证漏检 $\delta_v$ |
+| 集成平均多峰 | 时间集成把「绕行/等待」双峰平均成危险中间动作 | 块内模态一致性检查；块间模态翻转检测→降速/澄清；熵自适应集成权重 | 高熵区快速模态翻转 |
+| VLA 幻觉 | 大模型从歧义指令脑补子目标 | 意图视觉接地一致性检查、逐语言共形阈值、澄清联动 | 全新物体类别上语言先验过强 |
+| 边缘算力 | 1–3B VLM + 扩散时延超预算 | INT8 + LoRA 融合、$K_d\le4$、一步蒸馏头、质量联动预算 | 低配板卡性能衰减 |
+| 多语言数据稀缺 | 方言/低资源校准样本不足→共形阈值不可靠 | TTS 增广、跨语言迁移初始化、Bonferroni 保守、LID 回退 | 极低资源语言口音漂移 |
+| 共形可交换性破坏 | 协变量偏移破坏逐语言校准前提 | 经验覆盖率漂移监测触发在线重校准、保守阈值 | 长尾场景覆盖率漂移未及时检出 |
+| warm start 漂移 | 块间 warm start 误差复合累积 | 噪声尺度再注入、周期性冷启动重采样 | 低质量段漂移更久 |
+| QNAV-ROL 遗留风险 | 质量熔断时延、导航-机构冲突、语音-导航优先级等 | 统一 VLA 空间强化 $\delta_t$ 交叉验证；降级阶梯、事务 TTL、优先级仲裁全继承 | 多源同时退化且交叉验证失效 |
 
-**当前方案最大风险**：数据质量估计自身存在延迟与误报，若质量熔断与护盾降级不同步，机器人可能基于已退化但未被及时标记的传感器数据执行导航/抓取事务，在护盾来得及响应前造成碰撞或倾覆；需通过多源交叉验证、质量分平滑与保守的熔断滞后缓解。
+**当前方案最大风险**：安全引导扩散的 $\Phi_{safe}$ 依赖痛点头与世界模型这两个未校准估计，引导系数过大时动作分布可能过度保守塌缩为 hold/crouch（多峰性丧失），或被错误梯度推向安全集外的伪安全动作（引导不等于验证），必须以终点共形验证与缓存回退链兜底，并以校准损失、引导范数监测与经验覆盖率漂移触发动态管理引导可信度。
 <!-- ARTIFACT:END -->
