@@ -12,7 +12,7 @@ import math
 import os
 import re
 import sys
-from .agents import _dollar_starts_expansion
+from .agents import _dollar_starts_expansion, command_receives_prompt
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -276,7 +276,6 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    from .agents import command_receives_prompt
     if agent.command and not command_receives_prompt(agent.command):
         raise ValueError("必须包含会被实际替换的占位符")
     if not isinstance(agent.timeout, (int, float)):
