@@ -14382,3 +14382,15 @@
 {"event": "verdict", "id": "20261221-075112-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-21 07:51:20"}
 {"event": "candidate", "id": "20261221-084024-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 08:40:24"}
 {"event": "verdict", "id": "20261221-084024-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-21 08:40:39"}
+{"event": "candidate", "id": "20261221-091637-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 09:16:37"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261221-084024-r1", "changed": ["idea", "artifact"], "ts": "2026-12-21 09:16:38"}
+{"event": "candidate", "id": "20261221-091830-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 09:18:30"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261221-084024-r1", "changed": ["idea", "artifact"], "ts": "2026-12-21 09:18:31"}
+{"event": "candidate", "id": "20261221-091936-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 09:19:36"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261221-084024-r1", "changed": ["idea", "artifact"], "ts": "2026-12-21 09:19:37"}
+{"event": "candidate", "id": "20261221-092042-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 09:20:42"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261221-084024-r1", "changed": ["idea", "artifact"], "ts": "2026-12-21 09:20:43"}
+{"event": "candidate", "id": "20261221-092118-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 09:21:18"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261221-084024-r1", "changed": ["idea", "artifact"], "ts": "2026-12-21 09:21:19"}
+{"event": "verdict", "id": "20261221-091936-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-21 09:29:36"}
+{"event": "verdict", "id": "20261221-092118-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-21 09:31:19"}
