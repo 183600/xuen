@@ -3,426 +3,293 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：痛点分析 / 少样本学习 / 意图理解）
+# 灵感循环 · 本轮（灵感词：仿真到现实 / 多机协作 / 机器人）· UniBot 第 1 轮
 
-> 检索日期：2026-12-21。本轮基于前人 EORL（双模异步感知、自适应数据配比门控、重构代价、安全护盾）积累，首次引入 FIP-ROL（Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion）：在 EORL 的事件+帧双模感知与检测→重构→控制闭环基础上，痛点分析显式定位高失效风险状态（模态分歧、不确定性峰值、模式边界附近、接触不稳定），意图理解引入隐性意图变量 z 从任务提示/历史轨迹/人机指令中推断并条件化模式选择，少样本学习通过元学习意图编码器与原型式模式策略在 K 条支撑轨迹内快速适应新任务/新环境/新模式，在保留 OSCAR 重构代价与安全护盾框架的同时，把决策主轴从“仅凭当前感知特征选模式”迁移到“基于推断意图与痛点感知的少样本自适应选模式”。
+> 检索日期：2026-12-21。本轮完成赛事核实，研究对象正式锁定「宇树科技 UniBot 世界挑战赛」（unibot.unitree.com）的 UniBot-V1 挑战赛：基于 Unitree G1 人形平台的具身智能泛化操作评测。研究主轴由旧谱系（EORL/FIP-ROL 轮足移动）整体切换到 G1 桌面泛化操作，旧谱系只做"思想迁移 + 大幅修剪"。
 
-**本轮直觉与动机**：
-- **痛点分析**：EORL 的核心痛点是（1）数据配比门控易坍缩至单模态，丧失互补冗余；（2）检测器微调依赖大量成功轨迹，样本效率低，难以快速适应新场景；（3）模式选择隐式编码任务意图，无显式意图建模，导致在同一感知下不同任务（如“穿越狭窄缝隙”vs“平地高速巡航”）可能做出相同模式决策，与真实意图不符；（4）高不确定性/模态分歧时缺乏显式的保守回退与意图重推机制。痛点分析应将这些失效前兆显式化，作为触发意图重推与保守模式的信号。
-- **少样本学习**：真机部署下每轮交互代价高，无法承受 EORL 所需的大规模成功轨迹；需在 K 条（通常 K∈{1,3,5}）标注或成功支撑轨迹内，通过原型网络/MAML 风格内环适应，将意图编码器与模式策略快速迁移到新任务、新地形、新传感器噪声分布。
-- **意图理解**：引入意图潜变量 z∈Z，由任务提示 c_t、最近窗口轨迹 τ_{t-w:t}、人机指令 u^cmd 经意图编码器 e_κ 推断；模式策略条件化为 π_θ(·|p_t, φ_t, z)，使相同感知下不同意图选择不同机构模式（如 z="穿越障碍"→腿模式，z="负重平地"→轮模式），并由痛点模块在 z 置信度低时触发保守蹲伏/停止。
+## 1. 赛事核实（本轮检索结论，来源见产物区 §0）
 
-**本轮核心判断**：
-- **痛点感知与保守回退**：新增痛点探测器 MLP_p 持续评估四类痛点（模态分歧 δ_t=‖φ^evt−φ^frm‖、不确定性 u_t、模式边界距离 d_bdy、接触不稳定 ι_t）；痛点分数 P_t 超阈值 τ_P 时冻结模式切换、降低门控置信度、触发意图重推并回退到安全保守模式（蹲伏/轮低速）。
-- **意图条件化的少样本模式策略**：意图 z 与感知 φ_t 共同条件化模式策略；少样本适配通过支撑集 S={(z^(i), φ^(i), m^(i))}_{i=1}^K 建立原型 μ_z，查询样本与最近原型匹配，内环梯度步更新意图编码器与策略头部，实现 K-shot 快速泛化。
-- **端到端联合训练**：保留 EORL 的 PPO 策略更新、成功轨迹弱监督、一致性/对抗正则；新增少样本对比损失 L_fs、意图一致性损失 L_intent、痛点正则 L_pain，与 EORL 的 L_det、L_consist、L_ratio 共同优化。
-- **可解释性与安全**：意图 z 与痛点 P_t 均可解读，便于人机交互与故障诊断；安全护盾在 P_t>τ_P 或 z 置信度<τ_z 时强制保守动作。
+- **赛道与平台**：G1 系列人形机器人统一真机评测；仅设多任务通才模型（Multi-task）赛道——单模型完成全部 32 项桌面任务（抓取/放置/双手协调），不得混用多模型，但模型类型不限（World Model、VLA 均可）；选手自行部署模型，以标准化 WebSocket API 远程接入，评测系统自动连入。
+- **评测结构**：每任务 10 次真机执行 = 5 类泛化 × 2 次（位置泛化 / 干扰物泛化 / 桌面背景泛化 / 未见物品泛化 / 人为干扰泛化）；单次执行上限 180 秒，超时记失败；成功率 = 成功次数/10；步骤分统计关键步骤（失败也给分）。
+- **排名**：32 任务总平均成功率（主）> 总平均步骤分（次）> 提交时间（末）；多次提测取最优；每队每日仅可预约一个测试时段；另有不计分单任务调试通道。
+- **部署形态**：评测跑在 N 台 G1 上（N 由组委会另行通知），任务随机分配到各机；选手须从 8765 起暴露 N 个连续端口，可"每端口独立进程"或"共享推理后端 + 并发 + 状态隔离"。
+- **接口**：`metadata`（control_space=joint|ee 互斥、obs_delta_indices 同时决定"发哪些观测键 + 每键时间堆叠"、image_resize、action_chunk_size、token）、`get_action(obs)` 返回动作 chunk、`reset()`；观测含 4 路 480×640 RGB（双头高位 + 双腕）、双臂 7 关节、双 EE pose（base 系）、双夹爪、15 维下半身、语言指令字符串。
+- **数据**：HuggingFace `unitreerobotics` 的 UniBot-V1 Challenge Dataset 集合共 32 个数据集（每任务约 1k 条演示，合计约 32000 条 / 169 小时），LeRobot v3.0 格式，4 相机 640×480@30fps AV1，Dex1 夹爪量程 5.5→0.0（开→合），含 base/torso 双参考系 EE pose、D435 位姿、waist 关节、pivot 等。任务名从数据集确认：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine。
+- **可信度机制**：每步 `get_action` 响应时延与内容均被记录，作为成绩可信度评估，可能与成绩一同展示；参赛方原因导致的异常不补测。
+- **榜单现状**：官网排行榜/运行记录页公网当前显示"即将发布"（数据经登录后加载，本轮无法公开核验）；"榜首成功率不到 30%"来自本轮任务书提供的背景信息，按可信背景采信并作为分析锚点。
+- **歧义判定**：检索确认 unibot.unitree.com 与任务书描述（G1、32 任务、通才赛道、远程 API、数据集与提交仓库）逐项吻合，不存在"其他 UniBot"的歧义，按此展开。
 
-**形式化框架**：
-1. 机构模式空间 $\mathcal M=\{m_1,\dots,m_K\}$，$m_t\in\mathcal M$
-2. 意图空间 $\mathcal Z=\{z_1,\dots,z_L\}$，$z_t\in\mathcal Z$（隐性意图潜变量）
-3. 状态 $s_t=(o_t,E_t,p_t,m_t)$，$o_t$ 帧图像，$E_t$ 事件流，$p_t$ 本体感受
-4. 事件编码 $g_\xi:E_t\to\phi^{evt}_t$；帧编码 $h_\phi:o_t\to\phi^{frm}_t$；融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-5. 模态可靠性 $\psi^{evt}_t,\psi^{frm}_t$，数据配比门控 $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$
-6. 意图编码 $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t\in\mathcal Z$，意图置信度 $\rho_t\in[0,1]$
-7. 痛点探测：四类信号 $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$（模态分歧）、$u_t$（融合不确定性）、$d^{bdy}_t=\text{dist}(\phi_t,\partial\mathcal M)$（模式边界距离）、$\iota_t$（接触不稳定，来自接触力/IMU）；痛点分数 $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$
-8. 机构策略 $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$，少样本原型适配 $\pi_\theta^{(S)}$
-9. 运动控制器 $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$
-10. 重构代价 $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$
-11. 即时奖励 $r_t=r_{task}(s_t,c_t,z_t)-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
-12. 目标：$\max_{\xi,\phi,\theta,\psi,\kappa}\mathbb E[\sum_t\gamma^t r_t]$，内环少样本适配更新 $\theta,\kappa$ 于支撑集 S
+## 2. 头部方案瓶颈的结构性分析（为什么 <30%）
 
-**下轮遗留**：
-- 意图潜变量 z 的先验与后验坍缩（后验趋向先验，丢失任务信息）
-- 少样本支撑集 S 的选取与去噪（失败/噪声支撑样本污染原型）
-- 痛点阈值 τ_P、τ_z 的自适应校准与误报/漏报权衡
-- 意图-模式映射的多义性（同一意图在不同地形下对应不同最优模式）
-- sim-to-real 意图编码器域偏移（人机指令表述、任务提示分布）
+- **计分结构决定天花板**：每任务 10 次中 6 次属"常规可练轴"（位置/干扰物/背景），4 次属"分布外轴"（未见物品/人为干扰）。设常规轴通过率 p1、外轴通过率 p2，任务均值 ≈ 0.6·p1 + 0.4·p2。头部 <30% 意味着外轴成功率已趋近于零——纯 SFT/行为克隆在分布外两轴几乎不产出分数。
+- **三类失效机制不同**：位置/背景/干扰物是"观测偏移"（可用数据增强部分缓解）；未见物品是"语义偏移"（指令指向训练中没见过的同类物体，检索/grounding 失败）；人为干扰是"动态非平稳"（执行中途物体被搬动，开环 chunk 执行整段作废且无重规划）。第三类对"生成 8 步动作 chunk 后闷头执行"的架构是系统性打击。
+- **长尾接触富任务**：ZipUp、PlugCharger、PlugInEthernet、SyringeWaterTransfer、FoldTowel 等任务涉及插拔/拉链/形变体与双臂协调，纯模仿学习成功率天花板低，是平均分的稳定拖累项。
+- **时间与稳定性即分数**：180s/次上限 + 每步时延被记录——重模型 + 慢服务直接吃掉时间预算并伤害可信度评估；共享后端并发不当会互相阻塞，触发"参赛方异常不补测"。
+- **步骤分被低估**：排名第二裁决来自"失败也统计关键步骤"，多数队伍只优化最终成功率，浪费了步骤分这条并列裁决防线。
 
-**本轮最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
-**本轮创新迭代（灵感词：行为克隆/开源软件/面部表情识别）**：
-- 行为克隆作为策略先验正则化：MIR-ROL 的超网络生成的 $\theta_t$ 在极少样本下易过拟合当前模块组合；行为克隆从跨任务人类演示中学习直接感知→动作映射 $\pi_{bc}: (\phi_t, z_t) \mapsto a_t^{bc}$，作为 $\theta_t$ 的强正则化 prior。BC loss $\mathcal L_{bc} = \mathbb E_{(\phi,z,a)\sim\mathcal D_{bc}}[\|\pi_\theta(a|\phi,z) - a^{bc}\|^2]$ 与超网络生成目标联合优化，BC 提供任务无关的行为基线，超网络在少样本下从 BC 融合中获取更健壮的参数初始化。
-- 面部表情识别作为意图的辅助观测：在人机交互场景中，面部表情是丰富的情绪/意图信号。增加面部相机模块 $f_\omega: I_t^{face} \mapsto \phi_t^{expr}$，提取表情嵌入 $\phi_t^{expr}$，将其作为第四模态共同条件化策略：$\pi_{\theta_t}(m| \phi_t, z_t, \phi_t^{expr})$. 表情模态在语言/轨迹模糊时提供备选意图判断，尤其在模态分歧高时（$\delta_t$ 大）作为意图重推的置信校验信号。
-- 开源软件原则的模块化契约：MIR-ROL 的每个组件（事件编码 $g_\xi$、帧检测 $h_\phi$、模块指纹 $\Psi_\omega$、意图编码 $e_\kappa$、痛点探测 MLP_p、超网络 $H_\omega$）均定义标准接口（输入/输出维度、数据格式、版本契约），支持插拔与协同开发。版本化接口契约确保组件替换不破坏闭环（如更换 YOLO 版本、更新表情检测器、切换超网络架构），均通过统一的模块描述子 $h^{mod}_t=\Psi_\omega(f^I_t,\text{cmd}^{exc}_t)$ 进行兼容性检查。具体接口契约包括：感知接口 $E_t,o_t \mapsto \phi^{evt}_t,\phi^{frm}_t$，模块辨识接口 $I_t,\text{cmd}^{exc}_t \mapsto h^{mod}_t$，意图调制接口 $(c_t,\tau_{t-w:t},u^{cmd}_t,s^{imu}_t,h^{mod}_t,\phi_t^{expr}) \mapsto (z_t,\rho_t)$。模块间通过契约而非内部耦合，支持独立升级（如在不改其他模块的情况下更换表情检测器或超网络架构），体现“可检查、可替换、可升级”的开源精神。
-- 迭代逻辑：行为克隆先行提供策略先验，面部表情模块在后续轮次可被独立替换或升级（开源插件模式），两者在 MIR-ROL 的模块辨识、意图条件化、痛点回闭环与少样本适配中协同工作，形成「克隆先行→表情调制→开源即插即用」的迭代链条，既保留 MIR-ROL 的模块热插拔与瞬态安全框架，又在少样本、开放集、开放模态三个维度进行结构性改进。
+## 3. 三个灵感词到参赛策略的映射
+
+- **仿真到现实（主杠杆）**：五类泛化全部可在孪生环境中参数化——位置抖动、干扰物投放、桌布/纹理替换、类别级物体替换、脚本化"人手搬动物品"。真机数据（32k 条）当"锚"，仿真当"泛化尾巴的发生器"。这是唯一不受"每队每日一个测试时段"约束、能批量制造分布外训练样本的途径，也是本轮押注主轴（C1）。
+- **多机协作（速度杠杆）**：评测协议本身就建在 N 机集群上（N 端口随机分配任务）。三层合法利用：(a) 不计分单任务调试通道多机并行 A/B 两个策略变体，日级进化；(b) 共享推理后端连续批处理，N 端口并发时延稳定（直接服务可信度评估）；(c) 各机失败 episode 汇总成"任务 × 泛化类型"失败矩阵，指挥仿真课程权重——把测试从"验收"变成"数据引擎"（C6）。
+- **机器人（具身先验杠杆）**：数据集与接口免费送出强先验——EE pose 双参考系（base/torso）、Dex1 开合量程、15 维下半身 + pivot 7 维（可蹲/可移位扩展可达域）。动作空间建议选 ee（数据集自带 EE 目标真值，且便于孪生重放与残差校正）；夹爪限幅 + 安全回退姿态放进接口层，减少"动作离谱"型失效与安全终止（C7）。
+
+## 4. 对旧谱系（EORL/FIP-ROL）的继承与修剪
+
+- **保留（思想迁移）**："痛点/失效前兆探测" → 人为干扰检测器与异常门控（C5）；"意图条件化" → 语言指令 grounding 校验（指令指称的物体在场景中检测不到时切换谨慎模式）；"少样本适应" → 同一任务 10 次执行间的缓存式测试时适应（复用前几次执行的场景先验）；"BC 先验 + RL 上限" → SFT（真机数据）+ RLFT（里程碑奖励）两段式（C4）；"数据配比门控" → 仿真-真实数据配比在线门控（C1 防负迁移）。
+- **修剪（与平台不符）**：事件相机（G1 无此传感器）、可重构机构模式空间（动作空间只有 joint/ee）、面部表情识别（人为干扰不经过面部，性价比低）、轮足重构代价项。
+- **保留精神**：安全护盾 → 接口层限幅、看门狗、超时回退安全 chunk（C7）。
+
+## 5. 本轮创新点清单（v1，按押注优先级排序，展开见产物区）
+
+1. **C1 真机锚定的数字孪生 + 对抗扰动课程蒸馏**（仿真到现实主轴，最大单一杠杆）
+2. **C2 类别级物体资产库**（未见物品轴，纯数据工程高 ROI）
+3. **C3 世界模型在线 chunk 校验/重排**（VLA×WM 混合架构，对标 UnifoLM-WMA-0 但用于推理时）
+4. **C4 步骤分感知的里程碑 RLFT**（训练策略，吃并列裁决）
+5. **C5 人为干扰检测 + 恢复原语**（旧谱系"痛点前兆"的落地形态）
+6. **C6 舰队化评测闭环**（多机协作主轴：调试通道 A/B + 失败挖掘 + 失败矩阵指挥课程）
+7. **C7 低延迟舰队服务栈**（接口工程：并发批处理、预取、看门狗、端口隔离）
+
+## 6. 下轮遗留
+
+- 孪生环境对接触富任务（插拔/拉链/形变体）的动力学保真度上限：残差 RL 是否足以闭合，还是该类任务应降级为"感知增强 + 里程碑 RLFT"。
+- 微型世界模型在人为干扰（OOD）下自身预测失真的量化，与 C5 的门控分工边界。
+- 不计分单任务调试通道是否也含 5 类泛化设定（手册未明说）：若不含，C6 的 A/B 结论对计分评测的外推需打折。
+- 类别级资产与真实物品的尺度/摩擦/重心失配对抓取策略的迁移损耗。
+- N 的具体数量未知：服务栈需按 N=3 与 N=5 两档做容量规划与压测。
+
+## 7. 本轮最大风险
+
+数字孪生的接触动力学失真使"仿真里练出的抗扰动"在真机上失效甚至负迁移（对真实扰动作出仿真式过度反应）。因此 C1 必须始终以真机数据为锚：动作重放 + 残差校正对齐真值、仿真-真实数据配比门控、每次蒸馏后先过不计分调试通道小步验证再全量推开；凡是仿真闭环执行不可信的接触富任务，退回真机数据驱动的 C4/C5。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# FIP-ROL: Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion
+# UniBot-V1 参赛创新方案 v1 — S2F-WM：Sim-to-real 蒸馏 × 舰队闭环 × 世界模型校验的通才操作栈
 
-## 0. 算法正式定义
+> 检索日期：2026-12-21。本方案是"灵感循环"第 1 轮产物：以本轮核实的赛事事实为基座（§0），给出失分结构定量模型（§1）、七条创新点清单（§2，动机/差异/可行性/资源/步骤/风险/预期收益）、系统架构（§3）、关键伪代码（§4）、评测设计（§5）、8 周路线图（§6）与风险登记表（§7）。
 
-### 0.1 符号定义
+## 0. 事实基座与来源（检索日期均为 2026-12-21）
 
-| 符号 | 解释 |
-|---|---|
-| $\mathcal M=\{m_1,\dots,m_K\}$ | 机构模式空间（轮/腿/混合/蹲伏） |
-| $m_t\in\mathcal M$ | 时刻 $t$ 当前机构模式 |
-| $\mathcal Z=\{z_1,\dots,z_L\}$ | 意图空间（潜变量，如高速巡航/穿越缝隙/负重平地/躲避障碍） |
-| $z_t\in\mathcal Z$ | 时刻 $t$ 推断的任务意图 |
-| $o_t\in\mathcal I$ | 帧相机图像观测（固定帧率，如 30Hz） |
-| $E_t=\{(x_i,y_i,t_i,p_i)\}_{i=1}^{N_t}$ | 事件相机异步事件流 |
-| $p_t\in\mathbb R^{d_p}$ | 本体感受（关节/IMU/接触力） |
-| $s_t=(o_t,E_t,p_t,m_t)$ | 状态 |
-| $c_t$ | 任务提示（目标位置、任务类型标签） |
-| $u^{cmd}_t$ | 人机指令（自然语言/按键/手势编码） |
-| $\tau_{t-w:t}$ | 最近 $w$ 步轨迹上下文 |
-| $g_\xi:E_t\to\phi^{evt}_t\in\mathbb R^{d_{evt}}$ | 事件编码器 |
-| $h_\phi:o_t\to\phi^{frm}_t\in\mathbb R^{d_{frm}}$ | 帧检测器（RoIPool 语义特征） |
-| $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$ | 数据配比门控（事件权重） |
-| $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t\in\mathbb R^{d_{det}}$ | 融合语义特征 |
-| $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t,\rho_t$ | 意图编码器，输出意图与置信度 $\rho_t\in[0,1]$ |
-| $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$ | 模态分歧（事件-帧特征距离） |
-| $u_t$ | 融合特征不确定性 |
-| $d^{bdy}_t$ | 到模式决策边界的距离 |
-| $\iota_t$ | 接触不稳定信号 |
-| $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$ | 痛点分数（失效风险） |
-| $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$ | 意图条件化机构选择策略 |
-| $\pi_\theta^{(S)}$ | 基于支撑集 S 的少样本适配策略（K-shot） |
-| $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$ | 运动控制器 |
-| $S=\{(z^{(i)},\phi^{(i)},m^{(i)})\}_{i=1}^{K_s}$ | 少样本支撑集（成功轨迹片段） |
-| $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$ | 重构代价 |
-| $r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$ | 即时奖励 |
-| $\gamma$ | 折扣因子 |
-| $\tau_P,\tau_z$ | 痛点阈值与意图置信度阈值 |
+| # | 事实 | 来源 |
+|---|---|---|
+| F1 | UniBot-V1：G1 平台、32 项真实桌面任务（抓取/放置/双手协调）、32000 演示样本、169 小时数据、通才模型赛道（单模型全任务，World Model/VLA 均可）、标准化 API 远程接入、选手自主部署算力 | 官网挑战赛页 https://unibot.unitree.com/challenges.html |
+| F2 | 每任务 10 次真机执行 = 5 类泛化 × 2（位置 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰如中途移动物品）；成功率 = 成功/10；步骤分统计关键步骤（失败也给分）；单次执行上限 180s，超时记失败 | 参赛手册（飞书）https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh |
+| F3 | 排名：32 任务总平均成功率 > 总平均步骤分 > 提交时间；可多次提测取最优；入围须完成一次全 32 任务计分评测且总步骤分非零；每队每日限一个测试时段；另有不计分单任务调试通道；异常申诉须 24h 内附全程录像 | 同上（第四章、3.3/3.4/5.1 节） |
+| F4 | 评测在 N 台 G1 上随机分配任务；选手暴露 8765 起 N 个连续端口；两法：每端口独立进程（最稳）或共享后端（须并发 + 每端口 reset/历史状态隔离） | 手册 3.5 节 + GitHub README https://github.com/unitreerobotics/unibot_submission |
+| F5 | 接口：`metadata`（control_space=joint|ee 互斥；obs_delta_indices 的键决定发哪些观测、值决定每键时间堆叠；image_resize；action_chunk_size；token）、`get_action(obs)`→动作 chunk（含 action.left/right_gripper、action.pivot(7) 及 joint 双臂 7 维或 ee 双臂 6 维）、`reset()`；观测目录：4 路 480×640 RGB、双臂关节 7、双 EE pose 6（gripper_base 系）、双夹爪 1、lower_body 15、observation.language 字符串 | GitHub unibot_submission README §1–§3 与 example/example_policy.py |
+| F6 | 传输：WebSocket + msgpack；图像在线路上被 JPEG 编码（质量 95、4:4:4 全色度）；其余 ndarray 原样字节传输；每步响应时延与内容被记录用于成绩可信度评估，可能随成绩一同展示 | policy/web_policy.py + README §6 |
+| F7 | 数据：LeRobot v3.0，每任务约 1k 条；4 相机 640×480@30fps AV1（head_stereo_left/right + wrist_left/right）；Dex1 夹爪量程 5.5→0.0（开→合）；观测含 base/torso 双参考系 EE pose、torso/D435 位姿、waist 关节、base_command/pivot 等 | HF 数据集卡 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup 及集合 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| F8 | 宇树自研参照：UnifoLM-WMA-0（世界模型双功能：交互仿真引擎造数据 + 连接动作头做策略增强）；UnifoLM-VLA-0（2D/3D 空间语义增强、单策略完成 12 类复杂操作） | HF 模型卡 https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base 、https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base |
+| F9 | 官网排行榜/运行记录公网当前显示"即将发布"（需登录后查看）；"榜首成功率不到 30%"来自本轮任务书背景，公网暂无法核验 | https://unibot.unitree.com/leaderboard.html ；任务书 |
 
-### 0.2 算法步骤
+## 1. 失分结构定量模型
 
-**算法 1：FIP-ROL 端到端训练与执行**
-```
-输入：模式空间 M、意图空间 Z、重构代价 C_reconf、折扣 γ、少样本数 K_s、
-     痛点阈值 τ_P、意图置信度阈值 τ_z、帧率 f_frm、事件窗 Δt_evt
-输出：(ξ*, φ*, θ*, ψ*, κ*)
+每任务 10 次执行中 6 次常规轴（位置/干扰物/背景）、4 次分布外轴（未见物品/人为干扰）：
 
-1. 初始化：g_ξ、h_φ、π_θ、π_ψ、e_κ、MLP_p 随机或预训练；
-   重放缓冲区 B=∅；事件缓存 Q_evt=∅；少样本支撑集 S=∅
-2. 主循环（每轮 episode）：
-   for episode = 1,2,... do:
-      重置环境，获得 o_0, E_0, p_0, m_0，任务提示 c_0，人机指令 u^{cmd}_0
-      for t = 0,1,...,T do:
-         a) 双模感知：事件窗 E_t→体素化 V_t→$\phi^{evt}_t=g_\xi(V_t)$；
-            帧感知 $D_t=h_\phi(o_t)$，$\phi^{frm}_t=\text{RoIPool}(D_t)$
-         b) 模态可靠性与配比：$\psi^{evt}_t,\psi^{frm}_t$；
-            $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$
-         c) 特征融合：$\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$；
-            $u_t=\alpha_t(1-\alpha_t)\|\phi^{evt}_t-\phi^{frm}_t\|^2+\mathcal H(\pi_\theta)$
-         d) 意图理解：$(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t)$
-         e) 痛点分析：$\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$，
-            $d^{bdy}_t=\text{dist}(\phi_t,\partial\pi_\theta)$，$P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])$
-         f) 安全护盾/保守回退：若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：
-            强制 $\mu_t\leftarrow m_t$（冻结切换）、或回退蹲伏/低速轮模式，
-            门控置信度降低，不计入重构奖励惩罚
-         g) 少样本适配（训练期）：若累积成功片段≥K_s，构建支撑集 S，
-            经内环梯度步更新 $\theta,\kappa$ 于 S，得 $\pi_\theta^{(S)}$；执行期直接用 $\pi_\theta^{(S)}$
-         h) 机构决策：$\mu_t\sim\pi_\theta^{(S)}(\cdot|p_t,\phi_t,z_t)$（或 $\arg\max$ 推理）
-         i) 重构：若 $\mu_t\ne m_t$ 且 通过护盾与冷却：重构，$m_{t+1}\leftarrow\mu_t$，
-            支付 $C_{reconf}(m_t,\mu_t)$；否则 $m_{t+1}\leftarrow m_t$
-         j) 运动控制：$c_t=\pi_\psi(s_t,\mu_t,z_t)$，执行
-         k) 环境交互：执行 $c_t$，观测 $r_{task}$、(o_{t+1},E_{t+1},p_{t+1})、结束标志
-         l) 奖励：$r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
-         m) 存储：$\mathcal B\leftarrow\mathcal B\cup\{(s_t,\phi^{evt}_t,\phi^{frm}_t,\alpha_t,z_t,P_t,\mu_t,c_t,r_t,u_t,s_{t+1})\}$
-      end for
-      n) 策略更新：PPO/actor-critic 联合更新 θ, ψ（优势 $\hat A_t$）
-      o) 意图编码器更新：最大化意图-任务互信信息 $\mathcal I(z;c,\tau,u^{cmd})$，
-            最小化意图后验坍缩 $\text{KL}(q_\kappa(z|·)\|p(z))$
-      p) 少样本微调：成功轨迹弱监督，损失 $\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}
-            +\gamma_r\mathcal L_{ratio}+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}
-            +\lambda_p\mathcal L_{pain}$
-   end for
-3. 返回 (ξ*,φ*,θ*,ψ*,κ*)
-```
+$$\bar{s}_{task} \approx 0.6\,p_1 + 0.4\,p_2,\qquad \bar{S}_{32} = \frac{1}{32}\sum_{i=1}^{32} \bar{s}_{task}^{(i)}$$
 
-**算法 2：在线执行（推理）**
-```
-输入：(o_t,E_t,p_t,m_t,c_t,u^{cmd}_t,τ_{t-w:t})、已训练 (g_ξ,h_φ,e_κ,π_θ^{(S)},π_ψ)
+- 头部 <30% 的自洽分解：p1 ≈ 0.40、p2 ≈ 0.15 → 总平均 ≈ 0.30。**p2 趋零是主要失分源**。
+- 杠杆分析：Δp2 = +0.10 → 总平均 +4 pt；Δp1 = +0.10 → +6 pt。p1 提升依赖长尾接触富任务的真机级打磨（难），p2 提升依赖分布外覆盖（仿真可批量造）——**p2 是"对手最难复制、且不占真机时长"的杠杆**。
+- 步骤分（第二裁决）：对失败 episode 统计"到位/合爪/搬运/对准"等关键步骤，等价于奖励里程碑鲁棒性 → 训练目标应对齐里程碑而非只对齐最终成功（C4）。
+- 时间预算：180s/次 ÷ (chunk 长度 × 每步时延) = 可用决策轮数。若每步 0.5s、chunk=8 → 45 轮决策、360 动作步；每步时延每增加 0.2s，可用动作步减少约 23%——时延直接是成功率函数（C7）。
 
-1. $\phi^{evt}_t=g_\xi(\text{VoxelGrid}(E_t))$；$\phi^{frm}_t=\text{RoIPool}(h_\phi(o_t))$
-2. $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$；
-   $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-3. $(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t)$
-4. 痛点 $P_t=\text{MLP}_p([\|\phi^{evt}_t-\phi^{frm}_t\|^2;u_t;d^{bdy}_t;\iota_t])$
-5. 若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：$\mu_t\leftarrow m_t$（冻结）/回退蹲伏低速；
-   否则 $\mu_t=\arg\max_{m\in\mathcal M}\pi_\theta^{(S)}(m|p_t,\phi_t,z_t)$
-6. 若 $\mu_t\ne m_t$ 且 满足冷却/护盾：重构到 $\mu_t$
-7. $c_t=\pi_\psi((o_t,E_t,p_t,m_{t+1}),\mu_t,z_t)$；输出 $c_t$
-```
+## 2. 创新点清单（核心产物 v1）
 
-### 0.3 复杂度分析
+> 每条格式：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险与缓解 / 预期收益（对 32 任务总平均成功率）。收益为工程估计，供排序用，非承诺。
 
-| 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
-|---|---|---|---|
-| 事件体素化 | $O(N_t)$ | $O(d_x d_y d_t\cdot C)$ | |
-| 事件编码 $g_\xi$ | $O(C_{evt})$ | $O(d_{evt})$ | |
-| 帧检测 $h_\phi$ | $O(C_{det})$ | $O(d_{frm})$ | 检测器主导 |
-| 意图编码 $e_\kappa$ | $O(C_{int})$ | $O(d_z)$ | 轻量 Transformer/GRU 过 τ_{t-w:t} |
-| 模态可靠性 | $O(d_x d_y)$ | $O(1)$ | |
-| 数据配比门控 | $O(d_{evt}+d_{frm})$ | $O(1)$ | |
-| 特征融合 | $O(d_{det})$ | $O(d_{det})$ | |
-| 痛点探测 MLP_p | $O(d_{pain})$ | $O(1)$ | |
-| 少样本原型匹配 | $O(K_s\cdot d_z)$ | $O(K_s\cdot d_z)$ | $K_s$ 通常 ≤5 |
-| 机构策略 | $O(d_p+d_{det}+d_z+K)$ | $O(K)$ | |
-| 运动控制 | $O(d_{ctrl})$ | $O(d_{ctrl})$ | |
-| 重构决策 | $O(K)$ | $O(1)$ | |
-| 策略更新（PPO） | $O(B(d_p+d_{det}+d_z+d_c))$ | $O(BT)$ | |
+### C1 真机锚定的数字孪生 + 对抗扰动课程蒸馏（押注主轴；灵感词：仿真到现实）
+- **动机**：F2 的五类泛化全部可在仿真中参数化；真机时长受"每队每日一个时段"硬约束（F3），只有仿真可以批量制造"未见物品 + 人为干扰"样本。32k 条真机演示（F7）提供动作与感知的"锚"。
+- **差异**：预期头部队伍主要在真机数据上做 SFT/RLFT；本条把"泛化轴"从被动数据增强升级为**主动课程**——由对抗扰动器（模拟测试员的人手代理）在孪生环境中定向攻击策略薄弱点，并把失败矩阵（C6）反哺为课程权重。
+- **可行性**：高。Isaac Lab/ManiSkill3 有 G1 类资产与成熟的重放-残差范式；难点在 Dex1 夹爪与 32 组真实物品的资产化（可由 4 相机序列 + 类别代理资产混合解决）。
+- **资源**：4–8 卡 GPU（仿真采集 + 蒸馏训练）；2–3 人周搭建孪生管线；无需额外真机时长（验证走不计分调试通道）。
+- **落地步骤**：① 场景重建：每任务桌面/桌布纹理库 + 物体网格（数据集 4 相机序列重建，失败则用类别代理资产）；② 动作对齐：关节/EE 重放 + 残差 RL 校正，使 1k 条演示在孪生内"重放成功"（真值锚定）；③ 扰动课程：位置抖动 → 干扰物密度 → 纹理/光照 → 类别替换 → 对抗扰动机（奖励 = 最大化策略失败/降低其里程碑进度）；④ 混合训练：SFT(真机) 与 RL(孪生) 交替，动作分布 KL 限幅 + 仿真-真实配比门控（继承旧谱系门控思想，由验证集表现在线调整）；⑤ 先在 5 个代表任务上经调试通道验证 sim→real 增益，再推全 32 任务。
+- **风险与缓解**：接触富任务动力学失真（插拔/拉链）→ 该类任务降级为 C4/C5 路线，不做全动力学仿真；负迁移 → 配比门控 + 每次蒸馏小步真机验证。
+- **预期收益**：p2 +0.10~0.20 → **总平均 +4~8 pt（最大单一杠杆）**。
 
-单步推理总复杂度：$O(C_{evt}+C_{det}+C_{int}+d_{det}+d_z+K_s d_z+d_p+K+d_{ctrl})$，由事件编码、帧检测、意图编码主导（前两者可并行异步）。
+### C2 类别级物体资产库（未见物品轴）
+- **动机**：F2 定义"未见物品 = 同类不同外观（颜色/形状/材质替换物）"；真机数据只覆盖固定物品集，语义检索失败直接导致 0 步骤分。
+- **差异**：把"识别 + 操作"解耦为**类别级条件化**——训练时每任务用同类别 20–50 个资产轮换，指令保持类别级描述，迫使策略学"类别 → 抓取位形"而非"实例 → 记忆"。
+- **可行性**：高，纯数据工程；可与 C1 渲染管线共用。
+- **资源**：1 人周资产管线 + 渲染算力。
+- **落地步骤**：① 从 32 任务清单归纳物品类别（杯/盘/瓶/盒/工具/织物…）；② 资产来源：Objaverse 筛选 + 程序化变形 + 真实尺度对齐；③ 孪生内替换训练 + 真机图像域随机化（纹理/光照/背景）联合；④ 提测前用不计分通道对替换物做 1–2 次探测。
+- **风险与缓解**：资产摩擦/重心失配 → 只用于感知-抓取泛化，精细接触仍靠真机数据。
+- **预期收益**：未见物品轴 p2 +0.05~0.10 → +2~4 pt。
 
-### 0.4 正确性论证
+### C3 世界模型在线 chunk 校验/重排（VLA × WM 混合；灵感词：机器人×仿真到现实）
+- **动机**：F2 人为干扰 = 执行中途环境突变；开环执行 8 步 chunk 时干扰会让整段作废。若在下发 chunk 前用轻量世界模型预测"该 chunk 执行后的第 k 帧"，可提前发现目标消失/位移并触发重规划。
+- **差异**：UnifoLM-WMA-0（F8）把世界模型用于**训练期**（仿真引擎 + 策略增强）；本条把蒸馏后的微型 WM（<300M，腕部 128×128，horizon 8–16 帧）用作**推理时校验器**：VLA 采样 k 个候选 chunk → WM 评分（里程碑一致性 + 环境突变幅度）→ 选择最优/回退短 chunk。
+- **可行性**：中。时延预算紧（F2/F6）→ WM 仅在 C5 探测器报警或每次 chunk 下发前做一次前向；WM 用 169h 真机数据 + 孪生数据联合训练。
+- **资源**：1–2 卡推理余量；WM 训练 2 人周。
+- **落地步骤**：① 腕部视频 token 化训练微型因果 WM；② 定义评分函数：预测帧的里程碑一致性 − 突变惩罚；③ 推理时 chunk 重排；评分低 → 改发 1–2 步短 chunk + 重新观测；④ 消融：WM 校验 vs 仅 C5 vs 无校验。
+- **风险与缓解**：WM 在 OOD 干扰下自身失真 → 与 C5 互为门控；高异常时回退"短 chunk + 慢速"保守模式；WM 推理时延纳入 p99 监控。
+- **预期收益**：人为干扰轴 +0.05~0.10 → +2~4 pt，并减少"撞飞物品"型零步骤分失败。
 
-**引理 1（意图条件化模式充分性）**：若不同意图 $z$ 对应可分离的最优模式集合 $\mathcal M^*(z)$，且意图编码器 $e_\kappa$ 将任务提示/轨迹/指令映射到可区分的 $z$，则存在 $\pi_\theta^*$ 使 $\mathbb E[r_{task}]$ 在各意图下近似最大化。
+### C4 步骤分感知的里程碑 RLFT（训练策略）
+- **动机**：F2/F3 步骤分 = 失败也给关键步骤分，且是排名第二裁决；SFT 只对齐演示全程，不优化里程碑鲁棒性。
+- **差异**：从 32k 演示自动挖掘里程碑（EE 位移阈值、夹爪闭合时刻、物体离面/入区事件——规则可自动标注），构造稠密奖励；用 rejection-sampling fine-tuning（采样多条 → 按里程碑完成度筛选 → 加权 SFT，无需在线真机），叠加 C1 孪生内的 GRPO。
+- **可行性**：高。资源：8 卡 × 数天 + 1 人周标注管线。
+- **落地步骤**：① 每任务自动标注里程碑序列（人工抽检 5 任务校准）；② 离线 RS-FT；③ 仿真内 GRPO（与 C1 共用环境）。
+- **风险与缓解**：里程碑标注噪声 → 抽检校准 + 温度平滑。
+- **预期收益**：总平均 +1~2 pt；步骤分 +5~10%（并列裁决优势）。
 
-**证明**：类比 EORL 引理 1。$\pi_\theta$ 条件化于 $z_t$，等价于为每个意图学一个专用策略 $\pi_\theta(\cdot|·,·,z)$；意图可区分时，策略类并集覆盖各意图最优策略。
+### C5 人为干扰检测 + 恢复原语（安全/鲁棒；旧谱系"痛点前兆"的落地）
+- **动机**：干扰响应第一环是"检测"；演示数据中天然存在"扰动后恢复"片段（重抓、重新对准、放下重放），可检索复用。
+- **差异**：轻量检测器（<10ms）：腕部光流突变 + 高位相机目标位移 + 夹爪开合/位姿残差 → 干扰概率 P_t；P_t 超阈值即中止当前 chunk、重新观测、切换恢复原语库（按任务检索最近邻恢复片段）。
+- **可行性**：高；资源：演示数据内挖掘监督 + 1 人周。
+- **预期收益**：与 C3 复合；单独 +1~2 pt。
 
-**引理 2（少样本原型一致性）**：在支撑集 $S$ 中，同一意图的成功样本 $(\phi,m)$ 聚集于原型 $\mu_z$，查询样本与最近原型匹配；在高斯类别假设下，最近原型分类器贝叶斯最优，少样本过拟合由原型间距下界 $\Delta=\min_{z\ne z'}\|\mu_z-\mu_{z'}\|$ 控制。
+### C6 舰队化评测闭环（多机协作主轴）
+- **动机**：F4 评测跑在 N 机集群（任务随机分配）；F3 每队每日一个计分时段 + 不计分单任务调试通道。
+- **差异**：多数队伍把测试当"验收"；本条把多机测试当**数据引擎**：① 端口-策略映射自由 → 多机并行 A/B 两个变体（如带/不带 C3）；② 每次运行回收失败 episode → 对齐评测回放录像（F3 申诉材料即录像）做失败归因；③ 维护"任务 × 泛化类型"失败矩阵，指挥 C1 课程权重与 C2 资产补充；④ 日级节奏：当日调试挖掘 → 当夜重训 → 次日计分提测。
+- **风险与缓解**：调试通道泛化设定可能与计分不同（手册未明说，见想法区遗留）→ 以计分提测结果校准外推；严禁滥用预约资源（F3 条款）。
+- **预期收益**：间接但复利——决定整个循环的迭代速度上限。
 
-**证明**：原型网络标准推导；$\Delta$ 越大，$K_s$ 越小时泛化误差越小（覆盖数参数）。
+### C7 低延迟舰队服务栈（接口工程）
+- **动机**：F6 每步时延被记录并可能公示；F4 共享后端须并发 + 状态隔离；§1 时间预算分析表明时延直接换算成功率；"参赛方异常不补测"（F3）使稳定性即分数。
+- **落地要点**：① 共享后端连续批处理（类 vLLM），端口层只做会话管理；② obs 预取/双缓冲：msgpack 解码与 GPU 前向流水线化；JPEG 解码向量化；③ `obs_delta_indices` 只声明必需键（少发键 = 少传输 + 评测端少编码），图像降采样（高位 240×320、腕部 128×128，对齐 example_policy 的量级）；④ 看门狗：推理超时 → 立即下发"保持当前 EE pose + 夹爪不变"的安全 chunk，避免超时/异常判罚；⑤ 每端口独立状态（reset/历史）隔离 + 崩溃自动重启 + 端口健康探针；⑥ `action_chunk_size` 折中：长 chunk 省 请求数但抗干扰差，建议 8（与示例一致）× C3/C5 中止机制补刀；⑦ 评测前全链路压测：N 并发 × 180s × 32 任务脚本，p99 时延达标才提测。
+- **预期收益**：防异常判罚 + 时延下降 30–50% → 每任务可用决策轮数增加，总平均 +1~3 pt。
 
-**引理 3（痛点触发保守回退的安全性）**：若 $P_t>\tau_P$ 蕴含失效概率上界 $\Pr[\text{fail}|P_t>\tau_P]\le\epsilon_P$，则强制冻结切换/回退蹲伏使任一步失效概率不超过 $\max(\epsilon_P,\epsilon_{shield})$，其中 $\epsilon_{shield}$ 为护盾失效率。
-
-**证明**：由护盾阻止危险重构，冻结切换消除 $C_{reconf}$ 诱发的瞬态不稳定。
-
-**引理 4（重构代价正则化）**：同 EORL 引理 3，$-\lambda C_{reconf}$ 上界切换频次；痛点项 $-\zeta P_t$ 进一步抑制在高失效风险状态下的不必要切换。
-
-**定理 1（策略收敛）**：在有限 MDP、策略类足够表达、无偏优势估计、意图编码器可微、少样本内环步数有限条件下，FIP-ROL 联合更新收敛到 $J$ 的局部驻点。
-
-**证明**：标准策略梯度定理；$\alpha_t,z_t,P_t$ 均可微（$z_t$ 经 Gumbel-Softmax/连续松弛），内环少样本更新为有限步梯度下降，不破坏外环收敛。
-
-## 1. 算法设计细节
-
-### 1.1 双模感知（继承 EORL）
-
-- 事件相机 DVS/ATIS，事件 $(x,y,t,p)$；体素网格/时间表面→轻量 3D-CNN/事件 Transformer，$d_{evt}=256$
-- 帧检测器 YOLO/RT-DETR，RoIPool，$d_{frm}=256$
-- 检测类别：障碍物、台阶、缝隙、斜坡、平地
-- 融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$，$\alpha_t$ 由模态可靠性门控产生
-
-### 1.2 意图理解与少样本适配
-
-- 意图编码器 $e_\kappa$：输入 concat(任务提示编码, 最近轨迹 GRU/Transformer 编码, 人机指令编码) → 意图 logits → Gumbel-Softmax 得 $z_t$，置信度 $\rho_t=\max_k \text{softmax}(\text{logits})_k$
-- 少样本支撑集 $S=\{(z^{(i)},\phi^{(i)},m^{(i)})\}_{i=1}^{K_s}$：从成功轨迹中按意图标签/聚类抽取 $K_s$ 片段
-- 原型 $\mu_z=\frac{1}{|S_z|}\sum_{(z^{(i)}=z)}\phi^{(i)}$；查询 $\phi_t$ 与各原型距离，反比加权得到意图条件化模式先验 $\tilde\pi_\theta(m|z)\propto\exp(-\|\phi_t-\mu_z\|^2/\tau)$，与 $\pi_\theta$ 融合
-- 内环适配：在支撑集 S 上执行 $n_{adapt}$ 步梯度下降更新 $\theta,\kappa$，得 $\pi_\theta^{(S)}$；外环冻结内环参数更新 meta-参数（MAML 风格）
-
-### 1.3 痛点分析与保守回退
-
-- 四类痛点信号：模态分歧 $\delta_t$、融合不确定性 $u_t$、模式边界距离 $d^{bdy}_t$、接触不稳定 $\iota_t$
-- 痛点探测器 MLP_p 输出 $P_t\in[0,1]$
-- 保守回退策略：$P_t>\tau_P$ 或 $\rho_t<\tau_z$ 时（1）冻结模式切换 $\mu_t=m_t$；（2）若已在高风险模式则回退蹲伏/低速轮；（3）门控 $\alpha_t$ 向更可靠模态偏移并增大不确定性惩罚 $\zeta P_t$
-- 痛点正则损失 $\mathcal L_{pain}=\mathbb E[(P_t-\mathbb 1[\text{失败前兆}])^2]$，在标注失败前兆片段上监督
-
-### 1.4 联合损失
-
-$$
-\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}+\gamma_r\mathcal L_{ratio}
-+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}+\lambda_p\mathcal L_{pain}
-$$
-
-- $\mathcal L_{fs}$：少样本原型对比损失，同意图样本拉近、不同意图推远（InfoNCE）
-- $\mathcal L_{intent}=\mathbb E[\text{CE}(e_\kappa(\cdot),z^{gt})]\cdot\mathbb 1[\text{success}]+\text{KL}(q_\kappa(z|·)\|p(z))$
-- $\mathcal L_{pain}=\mathbb E[(P_t-y^{pain}_t)^2]$
-
-仅在成功轨迹段加权 $\mathcal L_{det},\mathcal L_{intent}$，保留“对选模式与意图有用”的语义。
-
-### 1.5 面部表情识模块
-
-- 面部相机 $I_t^{face}$（30Hz，与帧同步）：提取面部关键点与表情特征
-- 表情编码器 $f_\omega: I_t^{face} \mapsto \phi_t^{expr} \in \mathbb R^{d_{expr}}$：轻量CNN/Transformer，输出 64/128 维表情嵌入
-- 表情类别：专注、困惑、急躁、无表情、疲劳
-- 表情调制策略：$\pi_{\theta_t}(m| \phi_t, z_t, \phi_t^{expr})$，将表情嵌入作为第四模态与意图共同条件化
-- 表情正则损失 $\mathcal L_{expr} = \mathbb E[\|\phi_t^{expr} - \phi_{t-1}^{expr}\|^2] + \mathcal H(\text{表情分类})$，鼓励表情连续性与分类准确性
-
-### 1.6 行为克隆正则化
-
-- BC 演示缓冲区 $\mathcal D_{bc}$：累积人类演示或高置信度轨迹，每条记录 $(s_t, \phi_t, z_t, a_t^{bc})$
-- BC 目标检索：$a_t^{bc} = \text{NN}(\phi_t, z_t; \mathcal D_{bc})$，在支持集中按 $(z_t, \text{近似地形})$ 检索最近演示
-- BC 权重调度：$\beta_t = \beta_0 \cdot (1 - t/T_{max})$，线性从 $\beta_0=0.5$ 衰减到 $0.05$，确保BC在少样本初期提供强先验，随后逐步让位于RL策略
-- BC loss：$\mathcal L_{bc} = \mathbb E_{(\phi,z,a)\sim\mathcal D_{bc}}[\|\pi_\theta(a|\phi,z) - a^{bc}\|^2]$，与超网络生成目标$\mathcal L_{super} = \|θ_t - H_\omega(h^{mod}_t)\|^2$ 联合优化
-- BC 回退机制：当$\rho_t < \tau_z$ 或 $P_t > \tau_P$ 时，$\beta_t$ 暂时恢复至 $\beta_0$，使用BC动作作为安全 fallback
-
-### 1.7 开源软件模块契约
-
-- 感知接口契约：$E_t, o_t \mapsto \phi^{evt}_t, \phi^{frm}_t$（维度：$d_{evt}=256, d_{frm}=256$），支持 YOLO↔RT-DETR 互换
-- 模块辨识接口契约：$I_t, \text{cmd}^{exc}_t \mapsto h^{mod}_t$（模块描述子），支持热插拔时的兼容性检查
-- 意图调制接口契约：$(c_t, \tau_{t-w:t}, u^{cmd}_t, s^{imu}_t, h^{mod}_t, \phi_t^{expr}) \mapsto (z_t, \rho_t)$，版本化确保意图编码器与表情编码器接口兼容
-- 运动控制器接口契约：$s_t, \mu_t, z_t, h^{mod}_t \mapsto c_t$，支持控制器架构升级
-- 痛点探测接口契约：$[\delta_t; u_t; d^{bdy}_t; \iota_t; h^{mod}_t] \mapsto P_t \in [0,1]$
-- 所有模块通过版本号 $v \in \mathbb N$ 在 $h^{mod}_t$ 中编码，检测到版本不匹配时触发保守回退并记录事件用于后续联调
-
-## 2. 应用到轮足机器人场景
+## 3. 系统总架构
 
 ```
-g_ξ (事件编码): 体素网格 -> 3D-CNN/事件Transformer -> φ^{evt}_t ∈ R^{256}
-h_φ (帧检测): o_t -> YOLO/RT-DETR -> RoIPool -> φ^{frm}_t ∈ R^{256}
-门控 MLP: [ψ^{evt};ψ^{frm}] -> σ -> α_t ∈ [0,1]
-意图编码 e_κ: [任务提示; 最近轨迹GRU; 人机指令] -> 意图logits -> Gumbel-Softmax -> z_t, ρ_t
-原型模块: 支撑集 S -> μ_z (各意图原型) -> 查询匹配 -> 先验 \tilde\pi_θ(m|z)
-MLP_p (痛点): [δ_t;u_t;d^{bdy}_t;ι_t] -> P_t ∈ [0,1]
-π_θ: concat(p_t, φ_t, z_t) -> softmax(K)  （少样本内环适配后得 π_θ^{(S)}）
-π_ψ: concat(o编码, p_t, onehot(m_{t+1}), z_t) -> c_t
+评测器(N 台 G1, 8765..8765+N-1)
+   │ obs(4相机/状态/语言)                    ▲ action chunk(8步)
+   ▼                                        │
+[端口层 ×N] ──会话/状态隔离/看门狗──────────┘
+   │  (并发转发)
+   ▼
+[共享推理后端：连续批处理 + 双缓冲预取]
+   ├─ VLA 主干（SFT 起点：LeRobot pi0/SmolVLA 或 UnifoLM-VLA-0 微调于 32k 演示）
+   │    ├─ 采样 k 个候选 chunk
+   │    ├─ [C3] 微型世界模型：候选 chunk → 未来帧预测 → 里程碑一致性评分 → 重排
+   │    └─ [C4] 里程碑 RLFT 后的奖励对齐头（辅助评分）
+   ├─ [C5] 干扰检测器：光流突变+目标位移+夹爪残差 → P_t
+   │        └─ P_t 高 → 中止 chunk / 改发短 chunk / 检索恢复原语
+   └─ [C7] 限幅/安全回退：EE 限速限幅、夹爪范围 5.5→0.0、超时安全 chunk
+
+离线侧（不占真机时长）：
+[数字孪生 C1]：演示重放+残差校正 → 对抗扰动课程 → 混合蒸馏(SFT真 + RL仿真, 配比门控)
+[资产库 C2]：类别级物体替换 + 域随机化
+[失败矩阵 C6]：调试/计分运行 → 失败归因 → 课程与资产权重更新
 ```
 
-## 2. 应用到轮足机器人场景
+## 4. 关键伪代码
 
-### 2.1 系统架构
-
-```
-帧图像 o_t (30Hz) ──→ [帧检测器 h_φ] ──→ φ^{frm}_t
-事件流 E_t (异步, µs) ──→ [体素化] ──→ [事件编码 g_ξ] ──→ φ^{evt}_t
-                                       │
-                                       ├─→ [模态可靠性 ψ] ──→ [数据配比门控 α_t] ──→
-                                       │                                                    ↓
-                                       └──────────────────────── fused φ_t ─────────┐
-本体感受 p_t ──────────────────────────────────────────────────────────────────────────────────────┤
-任务提示 c_t ─────────────────────────┐                                                            ↓
-最近轨迹 τ_{t-w:t} ───────────────────┤                                                        [机构策略 π_θ^{(S)}] ──→ μ_t
-人机指令 u^{cmd}_t ───────────────────┤                                                        ↓
-                                              [意图编码器 e_κ] ──→ (z_t, ρ_t) ──────────────────────┘
-                                                                      │                                                            ↓
-                                                                      └────────────────────────────────────→ [运动控制器 π_ψ] ──→ c_t
-                                                                                  ↓
-                                                                      [痛点探测 MLP_p] ──→ P_t
-                                                                                  ↓
-                                                                      [安全护盾/保守回退] ──→ m_{t+1}
-                                                                                  ↓
-                                                                      轮足机器人执行器 → 动作
-面部图像 I_t^{face} (30Hz) ────→ [表情编码器 f_ω] ──→ ϕ_t^{expr} ──────┘
-                                                              │
-                                                              └─→ 与 (z_t, ρ_t) 共同条件化 π_θ^{(S)}
-```
-
-### 2.2 离线训练伪代码
+### P1 孪生重建与重放校正（C1 核心）
 
 ```python
-def fip_rol_offline_training(env, M, Z, episodes, K_s, dt_evt, f_frm=30,
-                             tau_P=0.7, tau_z=0.6, n_adapt=3):
-    """
-    FIP-ROL 离线训练：事件编码器 + 帧检测器 + 意图编码器 +
-    少样本原型模块 + 痛点探测器 + 机构策略 + 运动控制器 联合优化
-    """
-    event_encoder = init_event_encoder()      # g_ξ
-    frame_detector = pretrain_detector()      # h_φ
-    ratio_gate = init_ratio_gate()            # α_t MLP
-    intent_encoder = init_intent_encoder()    # e_κ
-    prototype_module = PrototypeModule()      # μ_z
-    pain_detector = init_pain_detector()      # MLP_p
-    mode_policy = ModePolicy()                # π_θ
-    controller = Controller()                 # π_ψ
-    buffer = ReplayBuffer()
-    event_cache = AsyncEventCache(window=dt_evt)
-    support_set = []                          # S，少样本支撑集
-
-    for ep in range(episodes):
-        obs = env.reset()          # o_0, p_0, m_0, c_0, u^cmd_0
-        tau_hist = deque(maxlen=w)
-        m = "wheel"
-        S = build_support(support_set, K_s)   # 少样本支撑集
-        mode_policy_S = adapt_inner_loop(mode_policy, S, n_adapt)  # π_θ^{(S)}
-
-        while not done:
-            E_win = event_cache.latest_window()
-            phi_evt = event_encoder(voxel_grid(E_win))
-            if frame_tick():
-                D = frame_detector(obs.image)
-                phi_frm = RoIPool(D)
-            # 模态可靠性与配比
-            psi_evt = event_reliability(E_win, obs.imu)
-            psi_frm = frame_reliability(obs.image)
-            alpha = sigmoid(ratio_gate(concat(psi_evt, psi_frm)))
-            phi = alpha * phi_evt + (1 - alpha) * phi_frm
-            u = alpha * (1 - alpha) * norm(phi_evt - phi_frm)^2 + entropy(mode_policy_S)
-            # 意图理解
-            z, rho = intent_encoder(obs.task_cue, tau_hist, obs.cmd)
-            # 痛点分析
-            delta = norm(phi_evt - phi_frm)^2
-            d_bdy = distance_to_boundary(phi, mode_policy_S)
-            iota = contact_instability(obs.contact_force, obs.imu)
-            P = pain_detector(concat(delta, u, d_bdy, iota))
-            # 保守回退 / 冻结切换
-            if P > tau_P or rho < tau_z:
-                mu = m  # 冻结
-                # 若已在高风险模式则回退蹲伏/低速轮
-                if P > tau_P and is_risky_mode(m):
-                    m = "crouch"  # 保守回退
-            else:
-                mu = mode_policy_S(concat(obs.proprio, phi, z))
-            if mu != m and cooldown_ok() and shield_ok():
-                m = mu
-            c = controller(obs, m, z)
-            next_obs, r_task, done = env.step(c)
-            tau_hist.append((obs, c, r_task))
-            r = r_task - lambda_ * reconfig_cost(m_prev, m) - eta * u - zeta * P
-            buffer.push(obs, phi_evt, phi_frm, alpha, z, P, mu, c, r, u, next_obs)
-            obs = next_obs
-
-        # PPO 更新 θ, ψ
-        ppo_update(buffer, mode_policy, controller)
-        # 意图编码器：最大化互信信息，最小化后验坍缩
-        update_intent_encoder(buffer, intent_encoder)
-        # 少样本微调（成功轨迹弱监督）
-        succ = buffer.successful_trajectories()
-        support_set = select_support(succ, K_s)  # 去噪选取
-        finetune(succ,
-                 loss=L_det + beta*L_consist + gamma_r*L_ratio
-                      + lambda_fs*L_fs + lambda_int*L_intent + lambda_p*L_pain)
-
-    return event_encoder, frame_detector, ratio_gate, intent_encoder, \
-           prototype_module, pain_detector, mode_policy, controller
+def build_twin(task_episodes, scene_cfg):
+    scene = make_table(scene_cfg.table_tex_pool)              # 桌布/纹理库
+    scene.objects = reconstruct_or_proxy(task_episodes)       # 4相机重建 or 类别代理
+    scene.robot = load_G1_with_dex1()                         # Isaac Lab
+    ok_flags = []
+    for ep in task_episodes:
+        traj = ep.action_ee  # ee 控制空间真值（F7 提供 base 系 EE 目标）
+        success, residual = replay_with_residual(scene, traj) # 重放+残差RL校正
+        ok_flags.append(success); scene.calibrate(residual)
+    return scene if mean(ok_flags) > 0.9 else tighten_modeling(scene)
 ```
 
-### 2.3 异步对齐与部署（继承 EORL）
+### P2 对抗扰动课程（C1）
 
-- 事件流 µs 级异步，帧 30Hz 同步：事件缓存滑动窗口 $\Delta t_{evt}$，控制循环读取最新事件窗与最新帧
-- 门控 $\alpha_t$ 与意图 $z_t$ 以模式决策频率（5–10Hz）更新，控制 $c_t$ 高频执行（100–1000Hz）
-- 事件-帧时戳对齐：硬件时间戳，误差 $>\tau_{max}$ 时增大 $u_t$ 或触发保守回退
-- 少样本推理：支撑集 $S$ 预计算各意图原型 $\mu_z$，在线仅做最近原型匹配，开销 $O(K_s d_z)$ 可忽略
+```python
+def disturbance_curriculum(policy, scene_pool, fail_matrix):
+    stage = ["pos_jitter", "distractors", "texture_light",
+             "category_swap", "adversarial_hand"]
+    for k, s in enumerate(stage):
+        w = fail_matrix.stage_weight(s)          # C6 失败矩阵指挥权重
+        for it in range(iters(s)):
+            sc = sample_scene(scene_pool, stage=s)
+            if s == "adversarial_hand":
+                hand = train_hand_agent(policy, sc,        # 奖励=最小化策略里程碑进度
+                                       steps=hand_steps(k))
+            traj = rollout(policy, sc, disturber=hand if s=="adversarial_hand" else None)
+            update(policy, milestone_reward(traj), kl_clip=0.05)  # 动作分布限幅
+    mix_ratio = gate(real_val_score, sim_val_score)   # 仿真-真实配比门控(防负迁移)
+    return mix_data(policy, real_sft_buffer, sim_buffer, mix_ratio)
+```
 
-## 3. 实验设计
+### P3 推理时世界模型校验（C3）
 
-### 3.1 消融实验
+```python
+def get_action(obs):                                  # 部署侧策略主循环
+    feats = encode(obs)                               # obs_delta_indices 选定的键
+    if disturbance_detector(obs).P_t > TAU_P:         # C5 报警
+        return short_chunk(hold_or_recover(obs))      # 1-2 步保守 chunk + 恢复原语
+    cands = vla.sample(feats, k=3)                    # 3 个候选 8 步 chunk
+    if wm_enabled:
+        scores = [wm_milestone_score(wm, obs, c) for c in cands]  # WM 一次前向/候选
+        chunk = cands[argmax(scores)]
+        if scores[argmax(scores)] < TAU_WM:           # 预测含异常(目标消失/位移)
+            return short_chunk(reobserve_pause())     # 改发短 chunk, 下轮重新观测
+    return chunk
+```
 
-| 变体 | 感知 | 意图 | 少样本 | 痛点回退 | 预期效果 |
-|---|---|---|---|---|---|
-| B0 (EORL 基线) | 事件+帧 | 否 | 否 | 否 | 新任务/新环境适配慢，意图隐式 |
-| B1 + 意图 | 事件+帧 | 是 | 否 | 否 | 相同感知下不同意图选不同模式 |
-| B2 + 少样本 | 事件+帧 | 否 | 是 | 否 | K-shot 快速适配新任务 |
-| B3 + 痛点回退 | 事件+帧 | 否 | 否 | 是 | 高失效风险状态下保守，减少摔倒 |
-| B4 + 意图+少样本 | 事件+帧 | 是 | 是 | 否 | 新任务快速且符合意图的选模式 |
-| B5 (FIP-ROL 完整) | 事件+帧 | 是 | 是 | 是 | 最佳：少样本+意图+痛点安全 |
-| B6 + 表情+BC | 事件+帧+面部 | 是 | 是 | 是 | BC先行先行+表情调制，少样本+安全提升 |
+### P4 里程碑自动挖掘（C4）
 
-### 3.2 评估指标
+```python
+def mine_milestones(episodes):
+    ms = []
+    for ep in episodes:
+        ev = []
+        ev += [("reach",   first(|ee_t - obj_t| < r0))]
+        ev += [("close",   first(gripper_t < g_close and holding))]
+        ev += [("lift",    first(obj_z_t - obj_z_0 > h))]
+        ev += [("place",   first(in_target_region(obj_t)))]
+        ms.append(sparse_marks(ev))                   # 规则可自动标注, 人工抽检5任务
+    return ms  # -> RS-FT: 采样多条按里程碑完成度筛选 -> 加权SFT; 仿真内再做GRPO
+```
 
-1. 主指标：任务完成率、平均能耗（J/m）、机构切换次数、摔倒/失效次数、少样本适配轮数（K-shot 达基线性能需多少 episode）
-2. 意图指标：意图预测准确率、意图置信度校准、意图-模式一致率
-3. 少样本指标：K∈{1,3,5} 下的任务成功率、与全样本性能差距、支撑集选取鲁棒性
-4. 痛点指标：痛点分数与真实失效的 AUC、误报率/漏报率、保守回退触发次数、因回避而失去的任务进展
-5. 抗干扰：运动模糊/强光/暗/遮挡/传感器噪声下的成功率、sim-to-real 迁移损耗
-6. 行为克隆指标：BC 初始性能下限、BC→RL 融合收益（RL性能相对于BC纯模式的提升）、BC 权重衰减路径、少样本+B+C 相比少样本-only 的样本效率提升
-7. 面部表情指标：表情识别准确率、表情-意图一致率、表情在模态分歧触发下的意图重推召回率、面部遮挡下的鲁棒性评估
+### P5 共享后端服务（C7）
 
-### 3.3 实验协议
+```python
+class FleetBackend:
+    def __init__(self, model, n_ports):
+        self.model = model; self.sem = Semaphore(B)   # 连续批处理容量
+        self.sessions = {p: Session() for p in range(8765, 8765+n_ports)}
+    async def serve(self, port, obs_iter):
+        s = self.sessions[port]; obs = await obs_iter.latest()   # 双缓冲预取
+        async with self.sem:
+            fut = self.model.infer_async(obs, s.state)           # 与解码流水线重叠
+            chunk = await wait_or_timeout(fut, T_INF)
+        if timed_out(chunk): chunk = safe_hold_chunk(s.last_ee)  # 看门狗安全chunk
+        s.update(chunk); return chunk
+    def reset(self, port): self.sessions[port].clear()           # 端口状态隔离
+```
 
-- 仿真：Isaac Gym 可重构轮足平台，$\mathcal M=\{$轮、腿、混合、蹲伏$\}$，$\mathcal Z=\{$高速巡航、穿越缝隙、负重平地、躲避障碍、缓慢通过$\}$
-- 少样本协议：每新任务只给 $K_s\in\{1,3,5\}$ 条标注成功轨迹作为支撑集，其余在线探索
-- 干扰场景：注入运动模糊、光照突变、镜头遮挡、传感器高斯/椒盐噪声、事件背景噪声、面部遮挡/眼镜/光线不足
-- 痛点基准：人工标注失败前兆片段，评估痛点探测器 AUC
-- 每设置 5 种子 × 100 episodes，95% bootstrap CI，Wilcoxon 配对检验
-- 真机：2–3 台开源硬件轮足样机，选装事件相机与帧相机+面部相机，人机指令通过自然语言/按键输入
-- BC 协议：每任务提供 $K_{bc}\in\{5,10,20\}$ 条人类演示作为 BC 初始缓冲区，BC 权重$\beta_0=0.5$ 线性衰减至$\beta_T=0.05$；对比实验对比 $K_{bc}=0$（纯RL）与 $K_{bc}>0$（BC+RL）的样本效率差距
-- 表情协议：人工标注 $K_{expr}\in\{3,5,8\}$ 条面部表情片段作为表情类别原型，评估表情识别在模态分歧触发下的意图重推效果
+## 5. 评测与实验设计
 
-## 4. 风险分析
+- **接口回归（本地，0 真机成本）**：`run_server.py + run_client.py` 全量通过；`example_env.py` 校验桩覆盖 joint/ee 两空间、异常 token、畸形动作；N 并发 × 180s × 32 任务压测脚本，报告 p50/p99 时延与失配率。
+- **仿真回归**：孪生内 32 任务回归集（含 5 类泛化各 ≥20 集），报告 p1/p2 分解与负迁移检查（真机验证集不掉点才合入）。
+- **真机协议**：不计分调试通道做多机 A/B（两端口两变体，同任务对照）；计分提测每周 1–2 次，每次保留全程录像用于失败归因（对齐 F3 申诉/核查机制）。
+- **消融阶梯**：B0 SFT 基线 → +C4 里程碑 RLFT → +C1 孪生蒸馏 → +C2 资产库 → +C5 检测/恢复 → +C3 WM 校验 → +C7 服务栈。每级报告：总平均成功率、步骤分、p1/p2 分解、时延 p50/p99、异常率。
+- **统计纪律**：每任务仅 10 次执行、真机样本贵 → 用跨任务配对检验（Wilcoxon）+ bootstrap CI 报告；仿真侧 5 种子取均值。
+- **基线与参照**：自训 SFT 基线（LeRobot pi0/SmolVLA 微调）与 UnifoLM-VLA-0 微调并行起步（F8），择优作为 VLA 主干。
 
-| 风险 | 描述 | 缓解方案 | 残余风险 |
-|---|---|---|---|
-| 意图后验坍缩 | 意图编码器后验趋近先验，丢失任务区分信息 | 最大化意图-任务互信信息 $\mathcal I(z;c,\tau,u^{cmd})$、KL 正则、意图温度退火 | 极少样本下仍可能混淆相似意图 |
-| 少样本支撑集污染 | 失败/噪声支撑样本污染原型 $\mu_z$，导致错误匹配 | 支撑集仅从成功轨迹选取、去噪聚类、原型置信度加权 | 收敛后支撑集仍可能含边缘噪声样本 |
-| 痛点误报/漏报 | 误报导致过度保守、任务进展丧失；漏报导致高风险重构未拦截 | τ_P、τ_z 自适应校准、多信号融合、护盾二次确认 | 极端未见干扰下残余误报/漏报 |
-| 意图-模式多义性 | 同一意图在不同地形下对应不同最优模式，单一 z 映射歧义 | 意图与感知 φ_t 共同条件化策略、原型按 (z, 地形) 分簇 | 极端地形-意图组合仍可能决策错误 |
-| sim-to-real 意图域偏移 | 真实人机指令表述/任务提示分布与仿真不一致 | 指令域随机化、真实世界少样本微调、人机交互校验 | 真实指令歧义未建模部分 |
-| 面部表情识别偏差 | 表情检测器在强光/暗光/遮挡下误判，导致$\phi^{expr}_t$噪声大、意图调制错误 | 表情增强（闪光灯、HDR）、跨环境微调、遮挡检测置信度下调、备选模态回退 | 极端光照/长期老化下残余误判 |
-| 行为克隆分布偏移 | 演示数据不覆盖目标任务状态空间，BC提供的动作在新场景下亚最优或危险 | 分布校正、BC权重自适应降低、RL在BC良区域的微调、主动采集高价值演示 | BC在极端状态下仍可能误导策略 |
-| 模块接口不兼容 | 版本升级或模块替换后接口契约不匹配，导致闭环破坏 | 版本化契约检查、兼容性层、热插拔时的默认保守模式、回退机制 | 非预期的模块组合可能导致短时失效 |
+## 6. 里程碑路线图（8 周示例）
 
-**当前方案最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高失效风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
+| 周 | 目标 | 关键产出 |
+|---|---|---|
+| W1 | 接口与基线 | C7 服务栈 + SFT 基线（32k 演示）+ 调试通道首跑 |
+| W2 | 里程碑与闭环 | C4 挖掘/RS-FT；C6 失败矩阵 v0；首次多机 A/B |
+| W3–4 | 孪生管线 | 5 个代表任务孪生（重放成功率>90%）+ C2 资产库 v1 |
+| W5–6 | 扰动课程 | 对抗扰动机 + 混合蒸馏 + 配比门控；调试通道验证 sim→real 增益 |
+| W7 | 世界模型 | 微型 WM 训练 + C3 校验上线（含时延回归） |
+| W8 | 全量冲刺 | 32 任务孪生回归全绿 + 计分提测冲击（先 p2 轴后全量） |
+
+## 7. 风险登记表
+
+| 风险 | 概率 | 影响 | 缓解 | 残余 |
+|---|---|---|---|---|
+| 孪生接触动力学失真 → sim 策略真机负迁移 | 中 | 高 | 真机锚定重放+残差、配比门控、调试通道小步验证、接触富任务走 C4/C5 | 插拔类任务增益有限 |
+| 微型 WM 在 OOD 干扰下预测失真误导重排 | 中 | 中 | 与 C5 互为门控、低置信回退短 chunk、消融验证增量 | 极端干扰下保守模式牺牲速度 |
+| 里程碑标注噪声污染 RLFT 奖励 | 中 | 中 | 人工抽检 5 任务、温度平滑、RS-FT 而非硬奖励 | 少数任务里程碑定义歧义 |
+| 资产尺度/摩擦失配 → 抓取迁移差 | 中 | 低-中 | 仅用于感知-抓取泛化、真实物品保留微调 | 精细操作仍靠真机数据 |
+| 共享后端并发抖动 → 可信度评估受损 | 低-中 | 高 | 连续批处理 + 压测门禁 + 看门狗安全 chunk | 平台侧网络波动不可控 |
+| 调试通道与计分评测设定不一致 → A/B 外推失真 | 中 | 中 | 以计分提测校准、失败矩阵双源记录 | 每日仅 1 计分时段的节奏约束 |
+| N 数量未定 → 服务容量误配 | 中 | 中 | 按 N=3/5 两档压测、后端水平扩展 | 突发 N 变化 |
+| 规则变动（计分/接口） | 低 | 高 | 每轮迭代前重查手册与 GitHub diff（本轮已核对至 2026-12-21） | 未预告的规则修订 |
+
+## 8. 结论
+
+**当前最值得押注的创新点：C1「真机锚定的数字孪生 + 对抗扰动课程蒸馏」**——它是唯一同时攻击"未见物品 + 人为干扰"两大失分轴（p2 趋零是榜首 <30% 的主因）、不受每队每日一个真机时段约束、并与 C2/C5/C3/C6 复合放大的杠杆；纪律是永远以真机数据为锚、以不计分调试通道小步验证，仿真只造"泛化尾巴"，不替代真值。
 <!-- ARTIFACT:END -->

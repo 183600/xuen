@@ -15177,3 +15177,5 @@
 {"event": "skipped", "round": 3, "reason": "退出码 -9", "ts": "2026-12-21 20:34:38"}
 {"event": "skipped", "round": 4, "reason": "退出码 -9", "ts": "2026-12-21 20:34:38"}
 {"event": "skipped", "round": 4, "reason": "退出码 -9", "ts": "2026-12-21 20:34:38"}
+{"event": "candidate", "id": "20261221-211647-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-21 21:16:47"}
+{"event": "verdict", "id": "20261221-211647-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-21 21:17:30"}
