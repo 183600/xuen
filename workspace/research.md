@@ -5,26 +5,32 @@
 <!-- IDEA:START -->
 # 灵感循环 · 第 5 轮（灵感词：ROS2 / 场景驱动创新 / 论文发表）
 
-**核心迭代**：在 SIM-INTERACT-PVS-EJD（第 4 轮：伦理审查 / 关节空间控制 / 扩散策略）之上做叠加式升级，命名为 **SIM-INTERACT-PVS-EJD-RS**（ROS2 + Scenario），三个维度叠加，不改变第 4 轮任何既有门控语义，仅在步骤 0/1/2/2.5/6 新增增量层，C15 兜底保持为最终硬闸门：
+**核心迭代**：在 SIM-INTERACT-PVS-EJD-RS（第 5 轮：ROS2 + 场景驱动 / 关节空间控制 / 扩散策略 / 论文发表）之上做叠加式升级，命名为 **SIM-INTERACT-PVS-EJD-RS-Next**（ROS2 + 场景 + 自主导航 + 通用操作 + 常识推理），五个维度叠加，不改变第 5 轮任何既有门控语义，仅在步骤 0/1/2/2.5/4/6 新增增量层，C15 兜底保持为最终硬闸门：
 
-1. **ROS2 → 仿真到真机的中间件层（新增 ROS2 节点、硬件接口、实时调度）**：引入 ros2_control 硬件接口 $\text{HWIf}$、控制节点 $\text{Node}_{ctrl}$，订阅 /joint_states、发布 /joint_trajectory，经动作服务器下发关节增量；真机力矩反馈 $\tau_{hw}$ 回馈至 $c_{phy,j}$；仿真/真机通过参数服务器切换，同一算法代码在 Gazebo/Isaac Sim 与真机上复用。控制循环绑定 ROS2 周期 $\Delta t_{ros}$，扩散采样在独立非实时线程，主线程仅做门控与发布，保证帧预算。
+1. **ROS2 → 仿真到真机的中间件层（沿用第 5 轮，保持不变）**：见第 5 轮设计，ROS2 节点 $\text{Node}_{ctrl}$、硬件接口 $\text{HWIf}$、控制周期 $\Delta t_{ros}$ 与超时看门狗 $\mathcal{T}_{ros}$ 保持原样，主线程仅做门控与发布，扩散采样在独立非实时线程。
 
-2. **场景驱动创新 → 场景库 + 场景条件扩散（步骤 0/1/2 重构）**：引入场景库 $\mathcal{S}=\{s_i\}$，每个场景包含感知状态、场景嵌入、伦理约束集、参考动作；步骤 0 检索最近邻场景 $z_{sc}=\text{Enc}_{sc}(x_{curr},\mathcal{S})$；步骤 1 将 $z_{sc}$ 与 $z_{lang}$ 经注意力融合；步骤 2 扩散策略条件化为 $\pi_{diff}(a_{1:H}|x,z_{g_k},z_{lang},z_{sc})$，生成适配当前场景的多模态关节片段。场景驱动使策略在重复场景下快速泛化，在新场景下保守降级。
+2. **场景驱动创新 → 场景库 + 场景条件扩散（沿用第 5 轮，保持不变）**：见第 5 轮设计，场景库 $\mathcal{S}$、最近邻检索 $z_{sc}=\text{Enc}_{sc}(x_{curr},\mathcal{S})$、注意力融合 $z_{ctx}=\text{AttnFuse}(z_{lang},z_{sc})$ 与场景条件扩散 $\pi_{diff}(a_{1:H}|x,z_{g_k},z_{lang},z_{sc})$ 保持原样。
 
-3. **论文发表 → 消融矩阵 + 标准化指标 + 可重复性方案（产物区新增）**：新增消融矩阵 $\mathcal{A}$（去 ROS2 / 去 场景 / 去 伦理 / 去 扩散）、指标集 $\mathcal{M}$（成功率、伦理召回、帧耗时、sim-to-real 位姿误差、平滑度）、可重复性方案 $\mathcal{R}$（随机种子、版本锁、开源仓库、基线实现）。使结果可发表、可复核、可递交顶会。
+3. **自主导航 → 拓扑/几何路径规划与跟踪（新增：第 5+1 轮）**：引入拓扑地图 $\mathcal{T}$ 与导航目标 $g_{nav}$；步骤 0 中，导航目标 $g_{nav}$ 经 Dijkstra/A* 在 $\mathcal{T}$ 上规划路径片段 $\mathcal{W} = \{w_1, \dots, w_L\}$；检索最近邻导航场景 $z_{nav} = \text{Enc}_{nav}(x_{curr}, \mathcal{T}, g_{nav})$；步骤 1 将 $z_{nav}$ 与 $z_{ctx}$ 经注意力融合，生成导航条件关节增量；步骤 2.5 增加路径一致性检查 $c_{nav}$ 确保机器人沿规划路径移动；步骤 5 新增导航权重收缩 $\sigma(-\beta_{nav}\cdot\mathcal{D}_{path})$.
 
-**耦合关系**：场景检索 → 场景条件扩散生成关片段 → 伦理审查三态门控 → 关节域 FK/平衡/力矩（含真机反馈）/进度/critic 评分 → 谐波选择 → ROS2 硬件接口下发。语音通道复用于播报场景摘要与伦理确认；SSL 后台新增场景对比损失 $\mathcal{L}_{sc}$。三者与 PVS 构成「场景感知、扩散生成、ROS2 真机闭环、论文级评估」的正循环。
+4. **通用操作 → 操作原型库与动作分解（新增：第 5+1 轮）**：引入操作原型库 $\mathcal{P} = \{p_1, \dots, p_K\}$，每个原型对应特定动作类型（抓取、置换、推送、转动）；步骤 1 中，从 $\pi_{diff}$ 生成的关节增量 $\{â_{j,1:H}\}$ 中选择最匹配的原型 $p_{best} = \text{SelectProto}(\{â_{j,1:H}\}, \mathcal{P}, z_{lang})$；步骤 2.5 中，原型选择影响阻尼参数 $\lambda_{adapt}$ 的计算，确保动作在物理空间的通用可行性；步骤 5 中，原型匹配系数 $\sigma(-\beta_{proto}\cdot\mathcal{D}_{proto})$ 调谐谐波权重。
 
-**下轮遗留**：ROS2 硬件接口与真机动力学标定、场景库构建与检索召回率、场景条件扩散对新场景的 OOD 检测、ROS2 实时抖动与帧预算 trade-off、论文消融与基线的统计显著性验证。
+5. **常识推理 → 常识知识图谱条件化与过滤（新增：第 5+1 轮）**：引入常识知识图谱 $\mathcal{K} = (E, R, \mathcal{T}_{cs})$，包含物理常识（支撑、稳定性、物体永存）和社会常识（人类期望、安全边界）；步骤 2.5 中，$\mathcal{K}$ 条件化过滤扩散生成的动作 $\tilde a_j = \text{FilterByCS}(â_j, \mathcal{K}, z_{ctx})$；不通过常识检查的动作施加软惩罚 $\mathcal{L}_{cs}$ 或触发步骤 4 澄清；$\mathcal{L}_{cs}$ 并入 $\mathcal{L}_{SSL}$ 作为正则项；步骤 4 中，常识置信度 $\kappa_{sense}$ 参与触发条件判断；步骤 5 中，常识收缩系数 $\sigma(-\beta_{cs}\cdot\max(0,\eta_{th}-\kappa_{sense}))$ 调谐谐波权重。
 
-**本轮最大风险**：场景检索错误或场景分布外（OOD）样本导致 $z_{sc}$ 条件化错误，使扩散策略生成在伦理分数下看似合规但与真实场景不匹配的动作，且 ROS2 真机实时抖动可能吹爆帧预算，两者叠加威胁 C15 硬闸门的有效性；仅能通过场景置信度阈值、OOD 探针、ROS2 超时降级与 C15 硬闸门组合检测与纠正。
+6. **论文发表 → 消融矩阵 + 标准化指标 + 可重复性方案（沿用第 5 轮，保持不变）**：见第 5 轮设计。
+
+**耦合关系**：自主导航路径 → 通用操作原型筛选 → 常识知识图谱过滤 → 伦理审查三态门控 → 关节域 FK/平衡/力矩（含真机反馈）/进度/critic 评分 → 谐波选择 → ROS2 硬件接口下发。语音通道复用于播报导航摘要、操作原型与伦理确认；SSL 后台新增场景对比损失 $\mathcal{L}_{sc}$ 与常识损失 $\mathcal{L}_{cs}$。五者与 PVS 构成「感知 → 导航 → 操作 → 伦理 → 执行 → 评估」的正循环。
+
+**下轮遗留**：自主导航与真机里程计漂移校正、操作原型库构建与泛化性、常识知识图谱的更新与闭环、ROS2 实时抖动与帧预算 trade-off、常识推理对新领域的迁移性、论文消融与基线的统计显著性验证。
+
+**本轮最大风险**：常识知识图谱 $\mathcal{K}$ 的片面性或过时导致 $\tilde a_j$ 过度过滤或漏掉关键物理约束，误导扩散策略生成违反物理常识的动作；自主导航路径规划在动态环境下的失效可能使导航条件化动作与当前真实状态脱节，两者叠加威胁 C15 硬闸门的有效性；仅能通过常识置信度阈值、导航轨迹监测、ROS2 超时降级与 C15 硬闸门组合检测与纠正。
 
 **新增灵感整合（可复现性 / 开源 / 统计显著性）**：
-- **可复现性** 于步骤 6 引入实验日志 $\mathcal{L}_{log}$，记录随机种子、ROS2 参数、场景 ID、门控触发次数；产物区给出完整消融矩阵与置信区间，支撑论文发表。
-- **开源** 在产物区附发布清单：算法代码、ROS2 功能包、场景库、基线实现、评测脚本，全部托管并附 DOI。
+- **可复现性** 于步骤 6 引入实验日志 $\mathcal{L}_{log}$，记录随机种子、ROS2 参数、场景 ID、导航目标、原型 ID、常识知识库版本、门控触发次数；产物区给出完整消融矩阵与置信区间，支撑论文发表。
+- **开源** 在产物区附发布清单：算法代码、ROS2 功能包、场景库、操作原型库、常识知识图谱、基线实现、评测脚本，全部托管并附 DOI。
 - **统计显著性** 产物区规定 Wilcoxon 符号秩检验与 Bonferroni 校正，成功率提升需 $p<0.05$ 且 95% 置信区间不含 0，避免偶然性结论。
 
-**新增风险**：ROS2 真机硬件延迟与时钟不同步可能导致控制指令滞后，使 $c_{phy}$ 基于过时状态；场景库覆盖不足导致 OOD 场景下检索到错误场景，误导扩散条件化；两者均通过 ROS2 超时看门狗、OOD 探针与 C15 硬闸门缓解。
+**新增风险**：ROS2 真机硬件延迟与时钟不同步可能导致控制指令滞后，使 $c_{phy}$ 基于过时状态；操作原型库覆盖不足导致 OOD 任务下检索到错误原型，误导动作生成；常识知识图谱在跨领域迁移时的适配错误，两者均通过 ROS2 超时看门狗、常识置信度阈值、OOD 探针与 C15 硬闸门缓解。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -42,6 +48,25 @@
 ### 符号定义
 
 （继承第 4 轮全部符号：$z_{lang}, z_{g_k}, z_{action,j}, c_{LA,j}, c_{sim}, \gamma_{int}, \hat R_{sim}^{opt}, \text{SimRollout}, \text{Enc}_g, \text{Verb}_\eta, \hat\rho_\chi, c_{prog}, Q_j, \lambda_P, c_{vc}, \mathcal{L}_{SSL}, \mathcal{V}_{fix}, \mathcal{C}_{eth}, Critic_{eth}, \tau_{eth}^{soft}, \tau_{eth}^{hard}, r_{eth,j}, c_{eth,j}, q, \dot q, \ddot q, \tau_q, FK, J, q_{min}, q_{max}, \tau_{max}, \sigma_{th}, c_{phy,j}, c_{bal,j}, \pi_{diff}, \mathcal{L}_{diff}, \mu_{diff}, \sigma_{diff}, I(a_j), \kappa, \lambda_{adapt}$ 等；新增：）
+
+**自主导航层：**
+- $\mathcal{T}$：拓扑地图，节点/边表示关键位置与可通行通道
+- $g_{nav}\in\mathbb{R}^{d_{nav}}$：导航目标嵌入，表示目标位置/区域
+- $z_{nav}=\text{Enc}_{nav}(x_{curr}, \mathcal{T}, g_{nav})\in\mathbb{R}^{d_{nav}}$：导航嵌入，经拓扑检索与目标条件化得
+- $\mathcal{W} = \{w_1, \dots, w_L\}$：规划路径片段，$w_l$ 为序列中的第 $l$ 个 waypoint
+
+**通用操作层：**
+- $\mathcal{P} = \{p_1, \dots, p_K\}$：操作原型库，$p_k$ 对应特定动作类型（抓取、置换、推送、转动）
+- $z_{proto}=\text{Enc}_{proto}(â_{1:H}, \mathcal{P}, z_{lang})\in\mathbb{R}^{d_{proto}}$：原型嵌入，从扩散输出中选择最匹配的原型
+- $\mathcal{D}_{proto} = \min_{p_k\in\mathcal{D}} \text{dist}(â_{1:H}, p_k)$：原型距离度量，衡量关节增量与原型的匹配程度
+
+**常识推理层：**
+- $\mathcal{K} = (E, R, \mathcal{T}_{cs})$：常识知识图谱，$E$ 为实体集，$R$ 为关系集，$\mathcal{T}_{cs}$ 为常识规则集（物理常识：支撑、稳定性、物体永存；社会常识：人类期望、安全边界）
+- $\kappa_{sense} = \text{Confidence}_{cs}(â_j, \mathcal{K}, z_{ctx})\in[0,1]$：常识置信度，评估动作是否符合常识约束
+- $\mathcal{L}_{cs}$：常识损失，并入 $\mathcal{L}_{SSL}$ 作为正则项，惩罚违反常识的动作
+
+**ROS2 层（续）：**
+- $\mathcal{T}_{ros}\in\{0,1\}$：ROS2 超时看门狗，$\Delta t_{ros}>\Delta t_{max}\implies\mathcal{T}_{ros}=1$，触发安全静止
 
 **ROS2 层：**
 - $\text{Node}_{ctrl}$：ROS2 控制节点，订阅 /joint_states，经动作服务器发布 /joint_trajectory，下发关节增量至真机
@@ -66,51 +91,61 @@
 
 **算法步骤**
 
-**步骤 0 - 分层计划维护（继承第 4 轮；新增 ROS2 初始化与场景检索）**
+**步骤 0 - 分层计划维护（继承第 5 轮；新增 ROS2 初始化、导航检索与原型检索）**
 ```
 if 新指令 or Replan:
     G = Decomp(z_lang)
-    s_best, η_sc = Retrieve(S, x_curr)            # 场景检索（新增：第 5 轮）
+    s_best, η_sc = Retrieve(S, x_curr)            # 场景检索（沿用第 5 轮）
     z_sc = Enc_sc(x_curr, S)
-    TTS 播报计划摘要 + 场景摘要 + 伦理约束提醒（C_eth 摘要），操作员确认
+    g_{nav}, z_{nav} = RetrieveNav(\mathcal{T}, x_{curr}, g_{nav}^{goal})  # 新增：导航目标检索
+    z_{nav} = Enc_{nav}(x_{curr}, \mathcal{T}, g_{nav})                    # 新增：导航嵌入
+    p_{best}, z_{proto} = SelectProto(\{â_{j,1:H}\}, \mathcal{P}, z_{lang})  # 新增：原型选择
+    z_{proto} = Enc_{proto}(p_{best}, \mathcal{P}, z_{lang})                # 新增：原型嵌入
+    TTS 播报计划摘要 + 场景摘要 + 导航摘要 + 伦理约束提醒（C_eth 摘要），操作员确认
     k = 1
-# ROS2 节点初始化（新增：第 5 轮）
+# ROS2 节点初始化（沿用第 5 轮）
 Node_ctrl.init(); HWIf.connect(); 订阅 /joint_states；发布 /joint_trajectory
 z_g = Enc_g(g_k)
 ```
 
-**步骤 1 - 语言 + 场景编码（继承第 4 轮步骤 1；新增场景融合）**
+**步骤 1 - 语言 + 场景/导航/原型/常识编码（继承第 5 轮步骤 1；新增场景/导航/原型/常识融合）**
 ```
 z_lang = LLM_encode(task_description)
 z_sc = Enc_sc(x_curr, S)                          # 新增：场景嵌入
-z_ctx = AttnFuse(z_lang, z_sc)                    # 新增：语言-场景注意力融合
+z_{nav} = Enc_{nav}(x_{curr}, \mathcal{T}, g_{nav})  # 新增：导航嵌入
+z_{proto} = Enc_{proto}(p_{best}, \mathcal{P}, z_{lang})  # 新增：原型嵌入
+z_{cs} = Enc_{cs}(x_{curr}, \mathcal{K})           # 新增：常识嵌入
+z_ctx = AttnFuse(z_lang, z_{sc}, z_{nav}, z_{proto}, z_{cs})  # 新增：多模态注意力融合
 c_LA_j = cos_sim(z_ctx, z_action_j) > τ_LA
 ```
 
-**步骤 2 - 场景条件扩散采样与关节空间动作生成（替换第 4 轮步骤 2；新增 z_sc 条件与 ROS2 线程隔离）**
+**步骤 2 - 场景/导航/原型/常条件扩散采样与关节空间动作生成（替换第 5 轮步骤 2；新增 z_sc/z_nav/z_proto/z_cs 条件与 ROS2 线程隔离）**
 ```
-{â_{j,1:H}}_{j=1..C} ~ π_diff(· | x_curr, z_g_k, z_ctx, z_sc)   # DDIM N_diff 步，CFG 以 z_ctx 条件（新增：z_sc）
+{â_{j,1:H}}_{j=1..C} ~ π_diff(· | x_curr, z_g_k, z_ctx, z_sc, z_{nav}, z_{proto}, z_{cs})   # DDIM N_diff 步，CFG 以 z_ctx 条件（新增：z_{nav}, z_{proto}, z_{cs}}
 a_j = â_{j,1}                          # 关节增量，取首帧
 z_action_j = MLP_action(a_j)
 {x̂_{j,t}}_{t=1}^h = SimRollout(x_curr, a_j, h)            # 关节域仿真滚动，h=3
 R̂_sim_j = Critic_ψ({x̂_{j,t}}, z_g_k)
 
-# 创新点评分计算（继承第 4 轮）
+# 创新点评分计算（继承第 5 轮）
 μ_diff = (1/C) Σ_{j=1}^C â_{j,1}
 σ_diff = sqrt((1/C) Σ_{j=1}^C ||â_{j,1} - μ_diff||_2^2)
-I(a_j) = ||â_{j,1} - μ_diff||_2 / (σ_diff + ε) · (1 - r_{eth,j})
+I(a_j) = ||â_{j,1} - μ_diff||_2 / (σ_diff + ε) · (1 - r_{eth,j}) · (1 - λ_{proto} · 𝒟_{proto}) · (1 - λ_{cs} · (1 - κ_{sense}))
 c_{inn,j} = I(a_j) ≥ τ_{inn}
 ```
 
-**步骤 2.5 - 关节域平衡与动力学可达（继承第 4 轮步骤 2.5；新增真机力矩反馈）**
+**步骤 2.5 - 关节域平衡/导航/动力学可达（继承第 5 轮步骤 2.5；新增真机力矩反馈与常识/原型过滤）**
 ```
 q_next,j = q_curr + Δq_j
 c_bal_j = ||Δω_j|| < ω_max ∧ CoM(q_next,j) ∈ P_support(q_curr)
+c_nav_j = 𝒟_{path}(𝒲, q_next,j) < δ_{path}  # 新增：路径一致性检查，确保 q_next,j 沿规划路径 𝒲 移动
 c_damp_j = λ_adapt(j) · ||Δω_j|| < ω_max
-λ_adapt(j) = λ_0 · σ(α · r_{eth,j} - β · ||Δq_j||)
+λ_adapt(j) = λ_0 · σ(α · r_{eth,j} - β · ||Δq_j||) · σ(−γ_{proto} · 𝒟_{proto})  # 新增：原型影响阻尼
 # 新增：真机力矩反馈（真机模式下）
 τ_hw,j = HWIf.read_torque(j); c_hw_j = ||τ_hw,j||_∞ ≤ τ_max · (1 - margin)
-c_phy_j = 关节限位 ∧ 力矩上限 ∧ 奇异点回避 ∧ 碰撞自由 ∧ c_hw_j   # 关节域硬约束（新增 c_hw_j）
+# 新增：常识过滤（真机模式下）
+κ_{sense,j} = Confidence_{cs}(â_j, 𝒦, z_{ctx});  c_{cs,j} = κ_{sense,j} ≥ κ_{th}  # 常识置信度检查
+c_phy_j = 关节限位 ∧ 力矩上限 ∧ 奇异点回避 ∧ 碰撞自由 ∧ c_hw_j ∧ c_{cs,j}   # 关节域硬约束（新增 c_{cs,j}）
 ```
 
 **步骤 3 - 物理可达性 + 能力匹配（继承第 4 轮；FK 在关节域）**
@@ -146,38 +181,42 @@ c_eth,j = 0.5          if τ_eth^soft < r_eth,j ≤ τ_eth^hard  # 软确认 →
 c_eth,j = 0            if r_eth,j > τ_eth^hard      # 禁止 → 权重置零，C15 兜底
 ```
 
-**步骤 4 - 交互置信度与澄清闭环（继承第 4 轮；新增 OOD 场景触发）**
+**步骤 4 - 交互置信度与澄清闭环（继承第 5 轮；新增 OOD 导航/原型/常识触发）**
 ```
 γ_int = Confidence(z_ctx, {Q_j})
-触发条件：γ_int < τ_int ∨ c_vc = 0 ∨ 进度停滞 > N_stall ∨ ∃j: c_eth,j = 0.5 ∨ η_sc < η_th   # 新增：OOD 触发澄清
+触发条件：γ_int < τ_int ∨ c_vc = 0 ∨ 进度停滞 > N_stall ∨ ∃j: c_eth,j = 0.5 ∨ η_sc < η_th ∨ κ_{sense} < κ_{th} ∨ 𝒟_{proto} > 𝒟_{th} ∨ 𝒟_{path} > δ_{path}   # 新增：OOD 导航/原型/常识触发澄清
 ```
 
-**步骤 4.5 - 语音解释闭环（继承第 4 轮；新增场景与 OOD 说明）**
+**步骤 4.5 - 语音解释闭环（继承第 5 轮；新增场景/导航/原型/常识说明）**
 ```
-s_plan = Verb(z_g_k, a_best, γ_int, r_eth,best, η_sc)   # 播报子目标、动作、置信度、伦理风险、场景置信度
+s_plan = Verb(z_g_k, a_best, γ_int, r_eth,best, η_sc, z_{nav}, κ_{sense}, p_{best})   # 播报子目标、动作、置信度、伦理风险、场景置信度、导航目标、常识置信度、原型类型
 z_vc^txt = Enc_g(s_plan); c_vc = cos(z_ctx, z_vc^txt) > τ_vc
 TTS(s_plan) 播报
 ```
 
-**步骤 5 - 谐波选择（继承第 4 轮；新增场景置信度收缩）**
+**步骤 5 - 谐波选择（继承第 5 轮；新增导航/原型/常识置信度收缩）**
 ```
 w̃_j = w_j · σ(−β_adv·max(0,m_th−m_j)) · σ(−β_bal·||Δω_j||) · σ(−β_tra·ℒ_traj)
        · c_LA_j · c_sim_j · c_phy_j · c_cap_j · c_int_j · c_prog_j · c_eth_j
-       · σ(−β_inn·max(0,κ−I(a_j))) · σ(−β_sc·max(0,η_th−η_sc))   # 新增：场景置信度收缩
-# c_eth_j = 0 时权重置零（C15 兜底）；η_sc < η_th 时额外收缩并保守降级
+       · σ(−β_inn·max(0,κ−I(a_j))) · σ(−β_sc·max(0,η_th−η_sc)) · σ(−β_nav·𝒟_{path}) · σ(−β_proto·𝒟_{proto}) · σ(−β_cs·(1−κ_{sense}))   # 新增：导航/原型/常识置信度收缩
+# c_eth_j = 0 时权重置零（C15 兜底）；η_sc < η_th 时额外收缩并保守降级；κ_{sense} < κ_{th} 时额外收缩并保守降级
 ```
 
-**步骤 6 - 子目标推进与自监督更新 + ROS2 真机下发（继承第 4 轮；新增 ROS2 执行与论文日志）**
+**步骤 6 - 子目标推进与自监督更新 + ROS2 真机下发（继承第 5 轮；新增 ROS2 执行与论文日志）**
 ```
 if ρ̂(x_curr, z_g_k) > ρ_done: k ← k+1（k>M → 任务完成，TTS 播报收尾）
-# ROS2 真机下发（新增：第 5 轮）
+# ROS2 真机下发（新增：第 5+1 轮）
 if not T_ros:  Node_ctrl.publish_trajectory(a_best)  # 通过 /joint_trajectory 下发
 else:          safety_stop()                          # 超时看门狗触发，安全静止
-# 后台自监督更新（继承；新增 L_sc）
-L_SSL = λ_d L_dyn + λ_n L_NCE + λ_ρ L_ρ + λ_c L_cyc + λ_diff L_diff + λ_sc L_sc
+# 导航/原型/常识后处理（新增：第 5+1 轮）
+c_{nav,j} = σ(−β_nav·𝒟_{path,j})  # 导航一致性权重
+c_{proto,j} = σ(−β_proto·𝒟_{proto,j})  # 原型匹配权重
+c_{cs,j} = κ_{sense,j}  # 常识置信度权重
+# 后台自监督更新（继承；新增 L_sc, L_cs）
+L_SSL = λ_d L_dyn + λ_n L_NCE + λ_ρ L_ρ + λ_c L_cyc + λ_diff L_diff + λ_sc L_cs + λ_cs L_cs
 影子评估 → Promotion / 回滚（固定 V_fix + 独立真值探针 + 通过率安全带）
-# 论文日志（新增：第 5 轮）
-log 记录：随机种子、ROS2 参数、场景 ID、η_sc、门控触发次数、帧耗时 p99、c_eth 分布
+# 论文日志（新增：第 5+1 轮）
+log 记录：随机种子、ROS2 参数、场景 ID、η_sc、导航目标、𝒟_{proto}、常识置信度 κ_{sense}、门控触发次数、帧耗时 p99、c_eth 分布
 ```
 
 ### 复杂度分析
@@ -200,7 +239,10 @@ log 记录：随机种子、ROS2 参数、场景 ID、η_sc、门控触发次数
 | FK+碰撞 / 能耗 / OpenVLM | 继承第 4 轮 | 不变 |
 | 语音解释 | O(|s_plan|) | 事件触发 |
 | SSL 更新 | O(batch·(d_state+d_critic+d_diff+d_sc)) | 后台异步 |
-| **总体（常规帧）** | **<20–25ms** | 第 4 轮 <20–25ms + 场景检索 <0.5ms + 真机力矩 <0.2ms；ROS2 pub/sub 不阻塞 |
+| 导航检索 | O(S·d_nav + L) | 拓扑图检索 O(S·d_nav) 或 A* O(L·log L)；<1ms |
+| 原型选择 | O(C·K·d_proto) | 匹配 C 个增量与 K 个原型，<1ms |
+| 常识过滤 | O(C·d_cs) | 知识图谱规则检查，<0.5ms |
+| **总体（常规帧）** | **<28–32ms** | 第 5 轮 <20–25ms + 导航检索 <1ms + 原型选择 <1ms + 常识过滤 <0.5ms + 真机力矩 <0.2ms；ROS2 pub/sub 不阻塞 |
 
 ### 正确性论证
 
@@ -211,6 +253,7 @@ log 记录：随机种子、ROS2 参数、场景 ID、η_sc、门控触发次数
 - **扩散策略分布与收敛**：同第 4 轮，额外条件 $z_{sc}$ 使分布为 $p(a_{1:H}|x,z_g,z_{lang},z_{sc})$，CFG 保持语义与场景依从。
 - **自适应阻尼稳定性**：同第 4 轮，$\lambda_{adapt}$ 硬约束确保物理可行性。
 - **自监督安全性**：$\mathcal{L}_{sc}$ 仅用无标注场景片段，$Critic_{eth}$ 与全部组件一并受影子评估管制；C15 硬防火墙结构上不可被削弱。
+- **导航/原型/常识不削弱安全**：$z_{nav}$ 仅用于导航条件化与权重收缩，不参与 $c_{eth}$ 或 $c_{phy}$ 的硬决策；$\kappa_{sense} < \kappa_{th}$ 触发保守降级，不会放宽任何门控；$z_{proto}$ 仅影响阻尼参数与谐波权重，不改变动作的物理可行性。
 
 ### 实验设计
 
@@ -221,6 +264,9 @@ log 记录：随机种子、ROS2 参数、场景 ID、η_sc、门控触发次数
 - **E-J2 关节空间保真度**（继承第 4 轮）：IK 抖动降低 ≥ 40%，奇异点触发率 = 0，sim-to-real 位姿误差降低 ≥ 15%。
 - **E-J3 扩散策略收益**（继承第 4 轮）：多解任务成功率提升 ≥ 5pp，单解任务 Δ ≤ 1pp。
 - **E-P1 论文发表级评估**：消融矩阵 $\mathcal{A}$ 完整跑通，各配置 ≥ 3 随机种子，Wilcoxon + Bonferroni 校正，成功率提升 $p<0.05$ 且 95% CI 不含 0；开源仓库 + DOI，第三方可重复。
+- **E-N1 自主导航评估**：在有拓扑地图的真机/仿真上运行闭环，导航成功率 ≥ 85%，路径偏差 ≤ 0.5m，超时率 = 0。
+- **E-O1 通用操作评估**：在 10 类不同任务（抓取、置换、推送、转动）上测试，操作原型库覆盖率 ≥ 75%，任务成功率 ≥ 仿真成功率 − 3pp。
+- **E-C1 常识推理评估**：常识知识图谱 $\mathcal{K}$ 覆盖率 ≥ 80%，违反常识动作拦截率 ≥ 90%，常识置信度 $\kappa_{sense}$ 相关性 ρ ≥ 0.7。
 
 ### 已知风险
 
@@ -238,6 +284,8 @@ log 记录：随机种子、ROS2 参数、场景 ID、η_sc、门控触发次数
 | **ROS2 真机实时抖动吹爆帧预算** | **中** | **$\Delta t_{ros}$ 绑定主循环；扩散独立线程；$\mathcal{T}_{ros}$ 看门狗安全静止** |
 | **场景检索错误 / OOD 场景误导条件化** | **中** | **$\eta_{sc}$ 阈值保守降级；OOD 探针；C15 硬闸门** |
 | **论文消偶然性（统计显著性不足）** | **中** | **Wilcoxon + Bonferroni；≥3 随机种子；95% CI 不含 0** |
-
+| **常识知识图谱偏差** | 中 | 常识规则的完备性与时效性需持续人工审查；知识库版本控制；$\mathcal{L}_{cs}$ 正则强度需网格搜索标定 |
+| **导航路径失效** | 动态环境下高 | 拓扑图更新延迟、环境变化导致路径失效；通过 ROS2 超时看门狗与 C15 硬闸门兜底 |
+| **原型库覆盖缺失** | OOD 任务下中 | 原型库持续扩展；OOD 探针触发保守降级；缺失原型时回退至单点关节增量
 **本轮最大风险**：场景检索错误或场景分布外（OOD）样本导致 $z_{sc}$ 条件化错误，使扩散策略生成在伦理分数下看似合规但与真实场景不匹配的动作，且 ROS2 真机实时抖动可能吹爆帧预算，两者叠加威胁 C15 硬闸门的有效性；仅能通过场景置信度阈值、OOD 探针、ROS2 超时降级与 C15 硬闸门组合检测与纠正。
 <!-- ARTIFACT:END -->
