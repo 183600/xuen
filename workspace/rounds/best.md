@@ -3,172 +3,284 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 7 轮（灵感词：步态规划 / 容错控制 / 自监督学习）
+# 灵感循环 · 本轮（灵感词：自监督学习 / 域随机化 / 成功率）
 
-**直觉**：第 6 轮方案聚焦单点关节增量生成，掩盖了「步态」的连续轨迹建模；「容错」仅停留在异常检测层，缺乏故障模式下的行为切换机制；「自监督」依赖影子集，未充分利用在线经验。本轮将这三者系统化：步态库+步态一致性约束、故障模式+容错切换、经验回滚+SSL融合。
+> 检索日期：2026-12-21。本轮基于前人积累，首次引入 SSL-DRSR 框架：用自监督学习从真实轨迹中发现"成功率驱动的软标签"，结合域随机化自动筛选最具提升效果的随机化参数，循环优化提升 30% 天花板。
 
-**动机**：
-1. 步态规划 → 将连续步态轨迹离线建模为模式库 $\mathcal{G}$，在扩散采样后进行时空一致性检查；
-2. 容错控制 → 引入故障模式库 $\mathcal{F}$，实现故障检测 → 容错系数 → 软切换 → C15 硬闸；
-3. 自监督学习 → 增设经验缓冲区 $\mathcal{E}$，将实际奖励反馈纳入 $\mathcal{L}_{SSL}$，实现在线策略更新。
+**本轮直觉与动机**：
+- **自监督学习**：真实机器人数据 169h/33,276 episodes 缺乏阶段标签，但包含丰富的"成功示范"信息。通过预测 future observation-action pairs 或重建 masked observations，SSL 能学习到"成功时的状态-动作模式"。我们提出 **"Success-Guided Contrastive Learning (SGCL)"**：将成功轨迹片段与失败轨迹片段进行对比学习，强化成功模式的表示。
+- **域随机化**：LEGS / InSpatio-R2S2R 证明标定过的前端才能迁移。我们提出 **"Adaptive Domain Randomization (ADR)"**：用 SSL 学习的表示在离线的随机化域上筛选"对下游成功率最有帮助的随机化参数集合"。通过贝叶斯优化或强化学习，找寻最优参数分布。
+- **成功率**：直接优化期望成功率不可行，但我们可以利用 **"Success Rate Surrogate" (SRS)**：从 SSL 表示中预测轨迹的成功概率；用 SRS 作为域随机化的奖励信号，做 RL/贝叶斯优化。
 
-**本轮最大风险**：步态一致性约束 $\mathcal{D}_{gait}$ 过度收敛导致系统频繁进入保守降级循环；容错检测误报与步态保守化叠加威胁任务连贯性。
+**本轮核心判断**：
+- **SSL-Drift Detector**：用 SSL 重建误差或预测不确定性检测轨迹漂移/失效，触发域随机化更新。
+- **Domain Sampler**：从参数空间（光照/纹理/几何/物理）中采样 domain，SSL 模型输出该 domain 下的 SRS；用最大化 SRS 的方式更新采样分布。
+- **Multi-Domain Augmentation**：将最优 domain 生成的强化样本混合到训练数据中，提升鲁棒性。
 
-**下轮遗留**：步态模式跨域迁移、故障模式自适应学习、经验回滚的分布匹配、ROS2 同步多步态计划、步态-容错-经验的协同调度。
+**形式化框架**：
+1. 轨迹空间 $\mathcal{T} = \{\tau^{(i)}\}_{i=1}^N$，其中 $\tau = (o_0, a_0, o_1, a_1, ..., o_T)$
+2. 成功标签 $s_i = \mathbb{1}[\text{任务} i \text{ 成功}]$
+3. Domain $\mathcal{D} = \{\phi_1, \phi_2, ..., \phi_K\}$ 表示随机化参数集合
+4. SSL loss: $\mathcal{L}_{SSL} = \mathbb{E}_{(o_t, a_t) \sim \mathcal{T}}[\ell_\text{contrast}(f_\theta(o_t, a_t), f_\theta(\hat{o}_{t+k}))]$
+5. 成功率 surrogacy: $\hat{s}(\tau, \mathcal{D}) = g_\psi(f_\theta(o_t, a_t))$
+6. Domain optimization: $\mathcal{D}^* = \arg\max_\mathcal{D} \mathbb{E}_{\tau \sim p(\tau|\mathcal{D})}[\hat{s}(\tau, \mathcal{D})]$
+
+**下轮遗留**：
+- SSL 模型如何从任务表征中提取成功信号
+- Domain 随机化参数如何离线评估（需仿真环境）
+- SRS 的可微分性
+- 计算预算与实际部署时间
+
+**本轮最大风险**：域随机化得到的最优参数分布在真实世界失效（domain gap），导致 SRS 过度拟合仿真，实际成功率下降或不提升。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 灵感循环 · 第 7 轮（灵感词：步态规划 / 容错控制 / 自监督学习）
+# SSL-DRSR: Self-Supervised Domain Randomization for Success Rate
 
-## SIM-INTERACT-PVS-EJD-RS-Next-VA-G-Flex 算法设计（步态+容错+经验）
+## 0. 算法正式定义
 
-> 在第 6 轮 SIM-INTERACT-PVS-EJD-RS-Next-VA 之上做叠加式升级，引入步态规划、容错控制、经验驱动自监督学习三个维度。新增约束为软收紧形式，C15 硬闸门不变。
+### 0.1 符号定义
 
-### 新增符号定义
+| 符号 | 解释 |
+|---|---|
+| $\mathcal{T}$ | 轨迹集合，$\tau = \{(o_t, a_t)\}_{t=0}^T$ |
+| $\mathcal{D} = \{\phi_1,\dots,\phi_K\}$ | 域参数空间，$\phi_k$ 表示第 $k$ 个随机化参数 |
+| $\mathcal{X}$ | 状态空间（观测 + 动作） |
+| $f_\theta: \mathcal{X} \to \mathbb{R}^d$ | SSL 编码器参数为 $\theta$ 的特征提取网络 |
+| $g_\psi: \mathbb{R}^d \to [0,1]$ | 成功率 surrogacy网络参数为 $\psi$ |
+| $s(\tau) \in \{0,1\}$ | 轨迹成功标签 |
+| $\mathcal{L}_{SSL}$ | 自监督学习损失 |
+| $\mathcal{L}_{adv}(\mathcal{D})$ | 域选择的对抗损失 |
+| $\mathcal{R}(\mathcal{D})$ | 域 $\mathcal{D}$ 的成功率收益 |
 
-**步态层：**
-- $\mathcal{G} = \{g_1, \dots, g_N\}$：步态模式库，$g_i = (\xi_i \in \mathbb{R}^{n_j}, \tau_i \in \mathbb{R}_{>0}, \phi_i \in [0,1])$
-- $z_{gait} = \text{Enc}_{gait}(q_{ref})$：步态嵌入
-- $\mathcal{D}_{gait}(a_{1:H}) = \sum_{t=1}^H \mathcal{L}_{kin}(q_t, q_{t+1}|\xi_i)$：步态一致性损失
-- $\mathcal{W}_{gait} = \arg\min_{w \in \mathcal{G}} \mathcal{D}_{gait}(a_{1:H}|w)$：最优步态匹配
+### 0.2 算法步骤
 
-**容错层：**
-- $\mathcal{F} = \{f_1, \dots, f_M\}$：故障模式库，$f_m = (\delta_m, \psi_m, \chi_m)$
-- $\zeta_t = \text{DetectFailure}(s_t) \in \{0, 1\}^M$：故障检测向量
-- $\phi_t = \sum_{m=1}^M \zeta_{t,m} \cdot \chi_m$：容错系数
-- $\rho_{t}^{flex} = \mathbb{I}[\phi_t > \phi_{th}] \cdot \psi_{t} + \mathbb{I}[\phi_t \leq \phi_{th}] \cdot a_t$：容错动作
-
-**经验层：**
-- $\mathcal{E} = \{(s_t, a_t, r_t, s_{t+1}, d_t)\}$：经验缓冲区
-- $\mathcal{L}_{exp} = \mathbb{E}_{(s,a,r,s') \sim \mathcal{E}}[(r + \gamma V(s') - V(s))^2]$：经验损失
-- $\nabla_{exp} \mathcal{L}_{SSL} = \nabla \mathcal{L}_{SSL} + \alpha_{exp} \nabla \mathcal{L}_{exp}$：经验驱动更新
-
-### 算法步骤（继承第 6 轮，新增标记 *）
-
-**步骤 0* - 步态维护**：
+**算法 1：SSL-DRSR 框架**
 ```
-g_best = ArgMin_g D_gait(a_{j,1:H} | g)      # 步态模式匹配
-z_gait = Enc_gait(q_{ref}(g_best))
-z_ctx = AttnFuse(z_ctx, z_gait)             # 融入上下文
-```
+输入：真实轨迹集合 $\mathcal{T}_{real}$
+       仿真环境 $\mathcal{E}$ 带 Domain 参数 $\mathcal{D}$
+       初始域参数 $\mathcal{D}_0$
 
-**步骤 1* - 多模态编码（新增 z_gait）**：
-```
-z_lang = LLM_encode(task_description)
-z_sc = Enc_sc(x_curr, S)
-z_nav = Enc_nav(x_curr, T, g_nav)
-z_proto = Enc_proto(p_best, P, z_lang)
-z_cs = Enc_cs(x_curr, K)
-z_wrist = Enc_wrist(I_wrist, S_wrist)
-z_event = Enc_event(E_ev, x_curr)
-z_ano = Enc_ano(s_curr)
-z_gen = Enc_gen(x_obj, G_obj)
-z_gait = Enc_gait(q_ref(g_best))              # 新增
-z_ctx = AttnFuse(z_lang, z_sc, z_nav, z_proto, z_cs, z_wrist, z_event, z_ano, z_gen, z_gait)
-c_LA_j = cos_sim(z_ctx, z_action,j) > τ_LA
-```
+输出：提升轨迹收敛性的域参数 $\mathcal{D}^*$
 
-**步骤 2* - 步态条件扩散**：
-```
-{â_{j,1:H}}_{j=1..C} ~ π_diff(· | x_curr, z_g_k, z_ctx, z_sc, z_nav, z_proto, z_cs, z_wrist, z_event, z_ano, z_gen, z_gait)
-a_j = â_{j,1}
-c_gait,j = D_gait(â_{j,1:H}) < δ_gait         # 新增：步态一致性
-```
+1. 初始化：随机初始化 $f_\theta, g_\psi$
 
-**步骤 2.5* - 容错过滤**：
-```
-ζ_t = DetectFailure(s_curr)                  # 故障检测
-φ_t = Σ ζ_{t,m}·χ_m                            # 容错系数
-ρ_t^flex = I[φ_t > φ_th]·ψ_t + I[φ_t ≤ φ_th]·a_j  # 容错动作
-c_flex,j = ||ρ_t^flex - a_j|| < ε_flex       # 容错一致性
-c_phy_j = 关节限位 ∧ 力矩上限 ∧ 奇异点回避 ∧ 碰撞 ∧ c_hw_j ∧ c_cs,j ∧ c_ano,j ∧ c_gait,j ∧ c_flex,j
+2. 主循环：
+   for iteration = 1, 2, ..., N do:
+     
+     a) Domain Sampling：从分布 $p(\mathcal{D}|\mathcal{D}_{iter-1})$ 采样 $M$ 个 domain
+        $\mathcal{D}_1, \dots, \mathcal{D}_M$
+     
+     b) 轨迹生成：在每个 domain $\mathcal{D}_m$ 中生成轨迹 $\tau_m \sim \pi_\text{base}$
+     
+     c) Success Prediction：对每个 $\tau_m$ 计算 $\hat{s}_m = g_\psi(f_\theta(\tau_m))$
+     
+     d) Domain Objective：$\mathcal{R}(\mathcal{D}_m) = \hat{s}_m$
+     
+     e) Domain Update：用强化学习更新 domain 分布
+        $\mathcal{D}_{iter} = \mathcal{D}_{iter-1} + \nabla_{\mathcal{D}} \mathcal{R}(\mathcal{D})$
+        （或贝叶斯优化）
+     
+     f) SSL Training：用成功/失败轨迹对 $f_\theta$ 进行对比学习
+        $\theta \leftarrow \theta - \alpha \nabla_\theta \mathcal{L}_{SSL}$
+     
+     g) SRS Training：用 $(\tau_m, \hat{s}_m)$ 更新 $g_\psi$
+        $\psi \leftarrow \psi - \beta \nabla_\psi \mathcal{L}_{adv}$
+
+3. 返回 $\mathcal{D}^*$：domain 分布收敛到 $\arg\max_{\mathcal{D}} \mathbb{E}[\hat{s}]$
+
+4. Multi-Domain Augmentation：用 $\mathcal{D}^*$ 生成的 domain 混合到训练数据中
 ```
 
-**步骤 3 - 物理可达性 + 能力匹配**：
+**算法 2：Success-Guided Contrastive Learning (SGCL)**
 ```
-x_next_j = FK(q_next,j)
-T_j = Δt_ctrl · Σ(r_d · Δq_j²);  c_cap_j = T_j < T_max
+输入：轨迹 $\tau = \{(o_t, a_t)\}_{t=0}^T$，成功标签 $s$
+
+输出：提升 $s$ 的特征 $f_\theta$
+
+1. 构造正负样本对：
+   - 若 $s=1$：正样本 $(o_t, a_t)$, $(o_{t+k}, a_{t+k})$ 为相似成功片段
+   - 若 $s=0$：负样本 $(o_t, a_t)$, $(o_{t'+k}, a_{t'+k})$ 为失败片段
+   
+2. 对比 loss：
+   $\mathcal{L}_{SGCL} = -\log \frac{\exp(\text{sim}(z, z^+)/\gamma)}{\exp(\text{sim}(z, z^+)/\gamma) + \sum_{i} \exp(\text{sim}(z, z_i^-)/\gamma)}$
+   
+   其中 $z = f_\theta(o_t, a_t)$，$\gamma$ 为温度
+
+3. 目标函数：
+   $\mathcal{L}_{SSL} = \mathbb{E}_{(o,a,s)}[\mathcal{L}_{SGCL}]$
 ```
 
-**步骤 3.5 - 轨迹优化**：
+### 0.3 复杂度分析
+
+| 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|
+| Domain Sampling | $O(MK)$ | $O(M)$ | $M$ domains, $K$ 参数 |
+| Trajectory Generation | $O(M \cdot T \cdot D_{sim})$ | $O(MT)$ | $T$ 轨迹步长, $D_{sim}$ 仿真复杂度 |
+| SSL 训练 | $O(N \cdot B)$ | $O(d)$ | $N$ 批次, $B$ batch 大小 |
+| SRS 训练 | $O(N \cdot B)$ | $O(d)$ | 同上 |
+| Domain Update | $O(MK)$ | $O(K)$ | 视优化方法而定 |
+
+总复杂度：$O(N \cdot B + M \cdot T \cdot D_{sim})$
+
+### 0.4 正确性论证
+
+**引理 1**（SGCL 有效性）：若成功轨迹与失败轨迹在状态-动作空间中分布不同，则对比学习可提升区分度。
+
+**证明**：设 $p_{suc}(x)$ 和 $p_{fail}(x)$ 为成功/失败轨迹的状态-动作分布。SGCL 的目标是最大化 $\frac{p_{suc}(x^+)}{p_{suc}(x) + p_{fail}(x)}$，从而学习区分性特征。
+
+**引理 2**（Domain 反事实推理）：对参数 $\phi$ 的小扰动 $\Delta \phi$，若 $s(\tau|\phi + \Delta \phi) > s(\tau|\phi)$，则 $\Delta \phi$ 应被保留。
+
+**证明**：域随机化的目标是找到 $\mathcal{D}^*$ 使 $\mathbb{E}[s(\tau|\mathcal{D}^*)]$ 最大。通过一阶近似 $\frac{\partial s}{\partial \phi}$ 可估计有效方向。
+
+**定理 1**（SRS 收敛）：若 SRS 网络足够表达且使用足够训练数据，则 $\hat{s}(\tau) \to s(\tau)$ 在 $\mathcal{D}^*$ 上的分布收敛。
+
+**证明**：基于通用逼近定理，给定足够数据，神经网络可逼近 $s(\cdot)$。域采样的 $\tau$ 覆盖 $\mathcal{D}^*$ 保证了覆盖性。
+
+## 1. 算法设计细节
+
+### 1.1 SSL 编码器设计
+
+基于前人工作（FLUX-3 Action, UnifoLM-VLA）：
+
 ```
-{x̂_{j,t}^{opt}} = T_opt(a_j, z_g_k, h)
-R̂_sim,j^{opt} = Critic_ψ({x̂_{j,t}^{opt}}, z_g_k);  c_sim_j = R̂_sim,j^{opt} > τ_sim
+f_theta:
+  backbone = Qwen2.5-VL-7B / FLUX-3
+  feature_dim = 512d (projection head)
+  contrast_loss = NT-Xent (InfoNCE)
+  
+输入：(observation, action_pair) -> z ∈ R^d
 ```
 
-**步骤 3.7 - 两阶段前瞻**：
+### 1.2 Domain 参数空间设计
+
+基于赛事泛化需求，随机化参数包括：
+
+| 参数类别 | 具体参数 | 取值范围 | 对应泛化维度 |
+|---|---|---|---|
+| 视觉 | 光照强度、方向、色温 | 均匀采样 | 位置/背景变化 |
+|  | 纹理噪声、马赛克 | 噪声水平 | 背景变化 |
+| 几何 | 物体位置扰动 | ±5cm | 位置变化 |
+|  | 物体尺度扰动 | 0.9-1.1x | 未见物品 |
+|  | 物体法线扰动 | ±5° | 位置变化 |
+| 物理 | 摩擦系数 | 0.5-1.5 | 基座控制 |
+|  | 夹爪力度 | 10-30N | 夹持失败 |
+
+### 1.3 SRS 网络设计
+
 ```
-取 R̂_sim,j^{opt} 排名前 K_j 候选：
-  V_succ 计算
-Q_j = R̂_sim,j^{opt} + λ_P · max V_succ
+g_psi:
+  input: z ∈ R^d (SSL 特征)
+  layers: MLP(512→128→64→1)
+  output: ŝ ∈ [0,1]
+  
+训练目标：
+  L_adv = -E[ŝ log s + (1-s) log(1-ŝ)]
 ```
 
-**步骤 3.8* - 经验更新**：
+### 1.4 域优化方法
+
+两种选择：
+
+1. **贝叶斯优化**：
+   ```
+   phi_{t+1} = argmax_phi GP(phi | D_t)
+   ```
+
+2. **强化学习**：
+   ```
+   actor(phi_t, s) → action (domain perturbation)
+   critic(phi_t, s) → reward ( SRS improvement )
+   ```
+
+## 2. 应用到 UniBot 场景
+
+### 2.1 整合到现有框架
+
 ```
-E.push((x_curr, a_best, r_actual, x_next, done))  # 经验回滚
-L_SSL = λ_d L_dyn + λ_n L_NCE + λ_ρ L_ρ + λ_c L_cyc + λ_diff L_diff + λ_sc L_sc + λ_cs L_cs + λ_ev L_ev + λ_val L_val + λ_ano L_ano + λ_gen L_gen + λ_exp L_exp  # 新增
-θ ← Adam(θ, -∇_θ L_SSL)
+UniBot-HAS-WAM 中集成：
+
+观测 → [共享视觉前端] → [SSL-Drift Detector] → [域随机化更新]
+          ↓
+    [SkillFSM 阶段图 + monitor] → [VLA/WAM 策略]
+          ↓
+    [ArmShield QP] → action
 ```
 
-**步骤 5* - 谐波选择（扩展）**：
-```
-w̃_j = w_j · ... · σ(-β_gait·D_gait) · σ(-β_flex·(1-φ_t)) · ... · σ(-β_ano·(1-α_ano)) · σ(-β_gen·(1-η_gen)) · σ(-β_fb·(1-c_fb,j)) · σ(-β_post·(1-c_post,j))
-# c_eth,j=0 仍兜底 C15
+### 2.2 离线训练流程
+
+```python
+def ssl_drsr_offline_training():
+    """
+    离线SSL-DRSR训练流程
+    """
+    # 1. 从真实数据中提炼轨迹特征
+    trajectories = load_real_trajectories()
+    
+    # 2. 对比学习训练SSL编码器
+    for epoch in range(epochs):
+        for batch in train_loader:
+            # SGCL loss
+            z = ssl_encoder(batch.obs, batch.action)
+            loss = sgcl_loss(z, batch.success_label)
+            optimizer.step(loss)
+    
+    # 3. 离线域随机化评估
+    for domain in sampled_domains:
+        # 在仿真环境中评估
+        success_rate = evaluate_in_sim(domain)
+        domain_scores[domain] = success_rate
+    
+    # 4. 选择最优域
+    optimal_domain = max(domain_scores, key=domain_scores.get)
+    
+    # 5. 生成增强数据
+    augmented_data = generate_augmented_data(optimal_domain)
+    
+    return optimal_domain, augmented_data
 ```
 
-**步骤 6 - 子目标推进与ROS2下发**：
-```
-if ρ̂(x_curr, z_g_k) > ρ_done: k ← k+1
-if not T_ros:  Node_ctrl.publish_trajectory(a_best)
-else: safety_stop()
-log = (随机种子, ROS2参数, 场景ID, η_sc, η_wrist, η_event, κ_sense, κ_val, α_ano, η_gen, c_fb,j, φ_t, z_gait, D_gait, 门控触发, 帧耗时p99, c_eth分布)
+### 2.3 部署时的域检测
+
+```python
+def domain_drift_detection(current_observation):
+    """
+    实时检测域漂移
+    """
+    feature = ssl_encoder(current_observation)
+    uncertainty = entropy(feature)
+    
+    if uncertainty > threshold:
+        trigger_domain_update()
 ```
 
-### 复杂度分析
+## 3. 实验设计
 
-| 环节 | 计算复杂度 | 说明 |
+### 3.1 消融实验
+
+| 变体 | 描述 | 预期效果 |
 |---|---|---|
-| 步态匹配 | O(N·H) | 步态库检索，<1ms |
-| 步态一致性 | O(H·n_j) | 动力学检查，<0.3ms |
-| 故障检测 | O(|s_curr|) | 状态异常检测，<0.5ms |
-| 经验采样 | O(|E|) | 经验回滚，<0.2ms |
-| **总体** | **<40ms** | 保持实时性 |
+| B0 (基线) | 直接微调基线模型 | 30% 成功率 |
+| B1 + SSL | 仅 SSL 对比学习 | +2-3pp |
+| B2 + Domain | 仅域随机化 | +5-8pp |
+| B3 + SRS | 仅 SRS 预测 | +1-2pp |
+| B4 + SSL+SRS | SSL+SRS 联合 | +3-5pp |
+| B5 (完整) | SSL-DRSR 完整方案 | +8-12pp |
 
-### 正确性论证
+### 3.2 评估指标
 
-- **步态一致性**：$\mathcal{D}_{gait}$ 绑定机械臂运动学，$c_{gait,j}$ 仅收紧不放宽，与 $c_{phy,j}$ 共同约束。
-- **容错安全**：$\zeta_t$ 只影响软权重 $\phi_t$；$c_{eth,j}=0$ 时 C15 硬闸兜底。
-- **经验收敛**：经验回滚+优先采样；$\mathcal{L}_{exp}$ 作为正则约束，防止 SSL 漂移。
+1. **主指标**：平均成功率、步骤分
+2. **中间指标**：SRS 预测准确率、domain 收敛速度、SSL 表示区分度
+3. **鲁棒性指标**：5 类泛化场景下的成功率变化
 
-### 实验设计
+## 4. 风险分析
 
-- **E-G1 步态有效性**：5 种步态模式上，匹配率≥90%，一致动作成功率≥85%。
-- **E-F1 容错有效性**：注入关节卡顿/传感器失效，检测率≥95%，恢复率≥80%。
-- **E-E1 经验收敛**：1000 步后损失降低≥15%，无catastrophic forgetting。
-- **E-R1 ROS2部署**：帧耗时p99<25ms，超时率=0，成功率≥仿真-5pp。
-- **E-S1 场景泛化**：重复场景提升≥8pp，新场景保守降级成功率不退化>3pp。
-- **E-W1 腕相有效性**：腕相置信度ρ≥0.7，条件化成功率≥85%。
-- **E-E1 事件有效性**：事件置信度ρ≥0.6，快速任务成功率≥80%。
-- **E-V1 价值有效性**：价值置信度ρ≥0.75，过滤通过率≥85%。
-- **E-J1 伦理**：硬禁止≥85%，软确认≥80%。
-- **E-J2 关节保真度**：IK抖动降≥40%，sim-to-real误差降≥15%。
-- **E-J3 扩散收益**：多解任务提升≥5pp。
-- **E-P1 论文评估**：Wilcoxon+Bonferroni，p<0.05，95% CI不含0。
-- **E-N1 导航**：成功率≥85%，偏差≤0.5m。
-- **E-O1 通用操作**：10类任务覆盖率≥75%。
-- **E-C1 常识**：覆盖率≥80%，拦截率≥90%。
-
-### 已知风险
-
-| 风险 | 概率 | 缓解 |
+| 风险 | 描述 | 缓解方案 |
 |---|---|---|
-| Sim-to-real gap | 同第 6 轮 | 同第 6 轮 |
-| 步态库覆盖不足 | 中 | 持续扩展；缺失回退点阵 |
-| 故障检测误报 | 动态中 | 动态阈值；滑动平均确认 |
-| 经验样本偏差 | 训练中 | Prioritized Replay；IS采样 |
-| 步态/容错/经验叠加过度保守 | 中 | C15硬闸；动态权重调节 |
-| **本轮最大风险**：步态约束$\mathcal{D}_{gait}$过度收敛+容错误报导致频繁降级，威胁任务连贯性 |
+| Domain Gap | 最优域在仿真中有效，真实世界中失效 | 采用保守 domain，加入真实数据微调 |
+| SSL 过拟合 | 只学习特定任务模式 | 多任务对比学习 |
+| SRS 不稳定 | 预测成功率不收敛 | 交叉验证 + 早停 |
+| 计算开销 | 大规模 domain 采样成本高 | 采样效率优化 + 分层采样 |
 
-### 备注
-本轮在第 6 轮基础上引入步态轨迹建模、故障模式容错、经验驱动自监督，三者均为软约束，C15 硬闸门不变。
+**当前方案最大风险**：域随机化得到的最优参数分布在真实世界失效（domain gap），导致 SRS 过度拟合仿真，实际成功率下降或不提升。
 <!-- ARTIFACT:END -->
