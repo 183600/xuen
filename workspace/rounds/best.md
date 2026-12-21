@@ -3,45 +3,47 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：抗干扰 / 事件相机 / 数据配比）
+# 灵感循环 · 本轮（灵感词：痛点分析 / 少样本学习 / 意图理解）
 
-> 检索日期：2026-12-21。本轮基于前人 OGRL（检测→重构→控制）与 OSCAR（团队协同、重构代价、安全护盾、CTDE）积累，首次引入 EORL（Event-driven Robust Object-Guided Reconfigurable Locomotion）：将帧相机升级为“事件相机 + 帧相机”双模异步感知，用事件流的 µs 级时延与无运动模糊特性解决高速 locomotion 下的抗干扰问题，并引入可学习的“数据配比”门控 $\alpha_t$ 自适应平衡事件特征与帧特征的贡献，在保留 OSCAR 的重构代价、团队协同与安全护盾框架的同时，把感知主轴从“固定帧率帧图像”迁移到“异步事件流与帧图像的自适应融合”。
+> 检索日期：2026-12-21。本轮基于前人 EORL（双模异步感知、自适应数据配比门控、重构代价、安全护盾）积累，首次引入 FIP-ROL（Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion）：在 EORL 的事件+帧双模感知与检测→重构→控制闭环基础上，痛点分析显式定位高失效风险状态（模态分歧、不确定性峰值、模式边界附近、接触不稳定），意图理解引入隐性意图变量 z 从任务提示/历史轨迹/人机指令中推断并条件化模式选择，少样本学习通过元学习意图编码器与原型式模式策略在 K 条支撑轨迹内快速适应新任务/新环境/新模式，在保留 OSCAR 重构代价与安全护盾框架的同时，把决策主轴从“仅凭当前感知特征选模式”迁移到“基于推断意图与痛点感知的少样本自适应选模式”。
 
 **本轮直觉与动机**：
-- **事件相机**：每个像素独立异步输出亮度变化事件 $(x,y,t,p)$，$p\in\{-1,+1\}$，µs 级时延，无全局快门运动模糊，高动态范围，天然适合轮足机器人高速移动、快照明变化场景；但事件稀疏、无绝对亮度、易产生噪声事件，在低纹理/静止场景下特征退化。
-- **抗干扰**：帧相机在快速运动、强光/暗对比、遮挡、传感器噪声下易失效；事件流对运动模糊与光照突变更鲁棒，但不能单独依赖。需要“事件+帧”互补，事件负责高频时序/边缘，帧负责低频纹理/语义。
-- **数据配比**：事件流与帧数据的信息量与可靠性随场景动态变化（运动快/光照剧变→事件更可靠；光照稳定且需细纹理→帧更可靠），固定拼接或固定权重次优，需学习自适应配比 $\alpha_t\in[0,1]$。
+- **痛点分析**：EORL 的核心痛点是（1）数据配比门控易坍缩至单模态，丧失互补冗余；（2）检测器微调依赖大量成功轨迹，样本效率低，难以快速适应新场景；（3）模式选择隐式编码任务意图，无显式意图建模，导致在同一感知下不同任务（如“穿越狭窄缝隙”vs“平地高速巡航”）可能做出相同模式决策，与真实意图不符；（4）高不确定性/模态分歧时缺乏显式的保守回退与意图重推机制。痛点分析应将这些失效前兆显式化，作为触发意图重推与保守模式的信号。
+- **少样本学习**：真机部署下每轮交互代价高，无法承受 EORL 所需的大规模成功轨迹；需在 K 条（通常 K∈{1,3,5}）标注或成功支撑轨迹内，通过原型网络/MAML 风格内环适应，将意图编码器与模式策略快速迁移到新任务、新地形、新传感器噪声分布。
+- **意图理解**：引入意图潜变量 z∈Z，由任务提示 c_t、最近窗口轨迹 τ_{t-w:t}、人机指令 u^cmd 经意图编码器 e_κ 推断；模式策略条件化为 π_θ(·|p_t, φ_t, z)，使相同感知下不同意图选择不同机构模式（如 z="穿越障碍"→腿模式，z="负重平地"→轮模式），并由痛点模块在 z 置信度低时触发保守蹲伏/停止。
 
 **本轮核心判断**：
-- **双模异步感知**：保留 OGRL/OSCAR 的检测→重构→控制闭环，将检测器 $h_\omega$ 扩展为双流检测器 $(g_\xi, h_\phi)$，分别编码事件体素网格与帧图像，输出 $\phi^{evt}_t,\phi^{frm}_t$。
-- **自适应数据配比门控**：可学习模态可靠性网络输出 $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$，融合特征 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$，使抗干扰感知随场景自适应。
-- **抗干扰正则**：引入事件-帧一致性损失与对抗干扰训练，使融合表征在帧失效时仍能由事件托底，在事件退化时回退到帧。
-- **端到端联合训练**：与 OSCAR 同构，检测器/门控/机构策略/控制器/安全护盾联合优化，检测器通过成功轨迹弱监督微调，优先保留“对选模式有用”的语义。
+- **痛点感知与保守回退**：新增痛点探测器 MLP_p 持续评估四类痛点（模态分歧 δ_t=‖φ^evt−φ^frm‖、不确定性 u_t、模式边界距离 d_bdy、接触不稳定 ι_t）；痛点分数 P_t 超阈值 τ_P 时冻结模式切换、降低门控置信度、触发意图重推并回退到安全保守模式（蹲伏/轮低速）。
+- **意图条件化的少样本模式策略**：意图 z 与感知 φ_t 共同条件化模式策略；少样本适配通过支撑集 S={(z^(i), φ^(i), m^(i))}_{i=1}^K 建立原型 μ_z，查询样本与最近原型匹配，内环梯度步更新意图编码器与策略头部，实现 K-shot 快速泛化。
+- **端到端联合训练**：保留 EORL 的 PPO 策略更新、成功轨迹弱监督、一致性/对抗正则；新增少样本对比损失 L_fs、意图一致性损失 L_intent、痛点正则 L_pain，与 EORL 的 L_det、L_consist、L_ratio 共同优化。
+- **可解释性与安全**：意图 z 与痛点 P_t 均可解读，便于人机交互与故障诊断；安全护盾在 P_t>τ_P 或 z 置信度<τ_z 时强制保守动作。
 
 **形式化框架**：
 1. 机构模式空间 $\mathcal M=\{m_1,\dots,m_K\}$，$m_t\in\mathcal M$
-2. 状态 $s_t=(o_t,E_t,p_t,m_t)$，$o_t$ 帧图像，$E_t=\{(x_i,y_i,t_i,p_i)\}_{i=1}^{N_t}$ 事件流，$p_t$ 本体感受
-3. 事件编码 $g_\xi:E_t\to\phi^{evt}_t\in\mathbb R^{d_{evt}}$（体素网格/时间表面→编码器）
-4. 帧编码 $h_\phi:o_t\to\phi^{frm}_t\in\mathbb R^{d_{frm}}$（RoIPool 检测特征）
-5. 模态可靠性 $\psi^{evt}_t,\psi^{frm}_t\in\mathbb R$，数据配比门控 $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$
-6. 融合语义特征 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t\in\mathbb R^{d_{det}}$
-7. 复合动作 $a_t=(\mu_t,c_t)$，$\mu_t\in\mathcal M$ 目标模式，$c_t$ 运动控制
-8. 重构代价 $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$
-9. 即时奖励 $r_t=r_{task}(s_t,c_t)-\lambda C_{reconf}(m_t,\mu_t)-\eta\cdot u_t$（$u_t$ 检测不确定性惩罚）
-10. 目标：$\max_{\xi,\phi,\theta,\psi}\mathbb E[\sum_t\gamma^t r_t]$（OSCAR 多机版加团队 critic + 对偶预算）
+2. 意图空间 $\mathcal Z=\{z_1,\dots,z_L\}$，$z_t\in\mathcal Z$（隐性意图潜变量）
+3. 状态 $s_t=(o_t,E_t,p_t,m_t)$，$o_t$ 帧图像，$E_t$ 事件流，$p_t$ 本体感受
+4. 事件编码 $g_\xi:E_t\to\phi^{evt}_t$；帧编码 $h_\phi:o_t\to\phi^{frm}_t$；融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
+5. 模态可靠性 $\psi^{evt}_t,\psi^{frm}_t$，数据配比门控 $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$
+6. 意图编码 $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t\in\mathcal Z$，意图置信度 $\rho_t\in[0,1]$
+7. 痛点探测：四类信号 $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$（模态分歧）、$u_t$（融合不确定性）、$d^{bdy}_t=\text{dist}(\phi_t,\partial\mathcal M)$（模式边界距离）、$\iota_t$（接触不稳定，来自接触力/IMU）；痛点分数 $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$
+8. 机构策略 $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$，少样本原型适配 $\pi_\theta^{(S)}$
+9. 运动控制器 $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$
+10. 重构代价 $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$
+11. 即时奖励 $r_t=r_{task}(s_t,c_t,z_t)-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
+12. 目标：$\max_{\xi,\phi,\theta,\psi,\kappa}\mathbb E[\sum_t\gamma^t r_t]$，内环少样本适配更新 $\theta,\kappa$ 于支撑集 S
 
 **下轮遗留**：
-- 事件相机噪声事件的去噪与背景活动抑制
-- 事件-帧时戳对齐与异步缓存失效时的保守回退
-- 数据配比门控的坍缩风险（单模态主导）及其约束
-- sim-to-real 事件相机域偏移（噪声模型、分辨率、延迟）
-- 低纹理/静止场景事件稀疏导致的特征退化检测
+- 意图潜变量 z 的先验与后验坍缩（后验趋向先验，丢失任务信息）
+- 少样本支撑集 S 的选取与去噪（失败/噪声支撑样本污染原型）
+- 痛点阈值 τ_P、τ_z 的自适应校准与误报/漏报权衡
+- 意图-模式映射的多义性（同一意图在不同地形下对应不同最优模式）
+- sim-to-real 意图编码器域偏移（人机指令表述、任务提示分布）
 
-**本轮最大风险**：数据配比门控误判可靠性（如在低纹理静止场景下高估事件可靠性），导致融合特征退化并引发错误重构；且事件-帧异步对齐误差会在高速运动下引入时延抖动，使模式决策基于过时或错配的语义。
+**本轮最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# EORL: Event-driven Robust Object-Guided Reconfigurable Locomotion
+# FIP-ROL: Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion
 
 ## 0. 算法正式定义
 
@@ -51,157 +53,183 @@
 |---|---|
 | $\mathcal M=\{m_1,\dots,m_K\}$ | 机构模式空间（轮/腿/混合/蹲伏） |
 | $m_t\in\mathcal M$ | 时刻 $t$ 当前机构模式 |
+| $\mathcal Z=\{z_1,\dots,z_L\}$ | 意图空间（潜变量，如高速巡航/穿越缝隙/负重平地/躲避障碍） |
+| $z_t\in\mathcal Z$ | 时刻 $t$ 推断的任务意图 |
 | $o_t\in\mathcal I$ | 帧相机图像观测（固定帧率，如 30Hz） |
-| $E_t=\{(x_i,y_i,t_i,p_i)\}_{i=1}^{N_t}$ | 事件相机异步事件流，$p_i\in\{-1,+1\}$ 极性，µs 时间戳 |
+| $E_t=\{(x_i,y_i,t_i,p_i)\}_{i=1}^{N_t}$ | 事件相机异步事件流 |
 | $p_t\in\mathbb R^{d_p}$ | 本体感受（关节/IMU/接触力） |
-| $s_t=(o_t,E_t,p_t,m_t)$ | 状态：帧图像、事件流、本体感受、机构模式 |
-| $g_\xi:E_t\to\phi^{evt}_t\in\mathbb R^{d_{evt}}$ | 事件编码器（体素网格/时间表面→CNN/Transformer），参数 $\xi$ |
-| $h_\phi:o_t\to\phi^{frm}_t\in\mathbb R^{d_{frm}}$ | 帧检测器（RoIPool 语义特征），参数 $\phi$ |
-| $\psi^{evt}_t,\psi^{frm}_t\in\mathbb R$ | 事件/帧模态可靠性标量 |
+| $s_t=(o_t,E_t,p_t,m_t)$ | 状态 |
+| $c_t$ | 任务提示（目标位置、任务类型标签） |
+| $u^{cmd}_t$ | 人机指令（自然语言/按键/手势编码） |
+| $\tau_{t-w:t}$ | 最近 $w$ 步轨迹上下文 |
+| $g_\xi:E_t\to\phi^{evt}_t\in\mathbb R^{d_{evt}}$ | 事件编码器 |
+| $h_\phi:o_t\to\phi^{frm}_t\in\mathbb R^{d_{frm}}$ | 帧检测器（RoIPool 语义特征） |
 | $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$ | 数据配比门控（事件权重） |
 | $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t\in\mathbb R^{d_{det}}$ | 融合语义特征 |
-| $\pi_\theta:(p_t,\phi_t)\to\Delta(\mathcal M)$ | 机构选择策略 |
-| $\pi_\psi:(s_t,\mu_t)\to c_t$ | 运动控制器 |
+| $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t,\rho_t$ | 意图编码器，输出意图与置信度 $\rho_t\in[0,1]$ |
+| $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$ | 模态分歧（事件-帧特征距离） |
+| $u_t$ | 融合特征不确定性 |
+| $d^{bdy}_t$ | 到模式决策边界的距离 |
+| $\iota_t$ | 接触不稳定信号 |
+| $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$ | 痛点分数（失效风险） |
+| $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$ | 意图条件化机构选择策略 |
+| $\pi_\theta^{(S)}$ | 基于支撑集 S 的少样本适配策略（K-shot） |
+| $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$ | 运动控制器 |
+| $S=\{(z^{(i)},\phi^{(i)},m^{(i)})\}_{i=1}^{K_s}$ | 少样本支撑集（成功轨迹片段） |
 | $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$ | 重构代价 |
-| $u_t\in\mathbb R_{\ge0}$ | 检测不确定性（融合特征方差/熵） |
-| $r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t$ | 即时奖励 |
+| $r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$ | 即时奖励 |
 | $\gamma$ | 折扣因子 |
+| $\tau_P,\tau_z$ | 痛点阈值与意图置信度阈值 |
 
 ### 0.2 算法步骤
 
-**算法 1：EORL 端到端训练与执行**
+**算法 1：FIP-ROL 端到端训练与执行**
 ```
-输入：模式空间 M、重构代价 C_reconf、折扣 γ、帧率 f_frm、事件缓存窗 Δt_evt
-输出：(ξ*, φ*, θ*, ψ*)
+输入：模式空间 M、意图空间 Z、重构代价 C_reconf、折扣 γ、少样本数 K_s、
+     痛点阈值 τ_P、意图置信度阈值 τ_z、帧率 f_frm、事件窗 Δt_evt
+输出：(ξ*, φ*, θ*, ψ*, κ*)
 
-1. 初始化：g_ξ、h_φ、π_θ、π_ψ 随机或预训练；重放缓冲区 B=∅；事件缓存 Q_evt=∅
+1. 初始化：g_ξ、h_φ、π_θ、π_ψ、e_κ、MLP_p 随机或预训练；
+   重放缓冲区 B=∅；事件缓存 Q_evt=∅；少样本支撑集 S=∅
 2. 主循环（每轮 episode）：
    for episode = 1,2,... do:
-      重置环境，获得 o_0, E_0（事件窗），p_0，m_0
+      重置环境，获得 o_0, E_0, p_0, m_0，任务提示 c_0，人机指令 u^{cmd}_0
       for t = 0,1,...,T do:
-         a) 事件感知：从异步事件流截取窗口 E_t（最后 Δt_evt 内事件），
-            构体素网格/时间表面 V_t，$\phi^{evt}_t=g_\xi(V_t)$
-         b) 帧感知：$D_t=h_\phi(o_t)$，$\phi^{frm}_t=\text{RoIPool}(D_t)$
-         c) 模态可靠性：$\psi^{evt}_t=\text{Reliab}^{evt}(V_t,o_t)$，
-            $\psi^{frm}_t=\text{Reliab}^{frm}(o_t)$（运动模糊/光照/遮挡估计）
-         d) 数据配比：$\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$
-         e) 特征融合：$\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$；
-            不确定性 $u_t=\alpha_t(1-\alpha_t)\|\phi^{evt}_t-\phi^{frm}_t\|^2+\text{ent}(\pi_\theta)$
-         f) 机构决策：$\mu_t\sim\pi_\theta(\cdot|p_t,\phi_t)$
-         g) 重构：若 $\mu_t\ne m_t$ 且 满足冷却/安全护盾：重构，$m_{t+1}\leftarrow\mu_t$，
+         a) 双模感知：事件窗 E_t→体素化 V_t→$\phi^{evt}_t=g_\xi(V_t)$；
+            帧感知 $D_t=h_\phi(o_t)$，$\phi^{frm}_t=\text{RoIPool}(D_t)$
+         b) 模态可靠性与配比：$\psi^{evt}_t,\psi^{frm}_t$；
+            $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$
+         c) 特征融合：$\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$；
+            $u_t=\alpha_t(1-\alpha_t)\|\phi^{evt}_t-\phi^{frm}_t\|^2+\mathcal H(\pi_\theta)$
+         d) 意图理解：$(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t)$
+         e) 痛点分析：$\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$，
+            $d^{bdy}_t=\text{dist}(\phi_t,\partial\pi_\theta)$，$P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])$
+         f) 安全护盾/保守回退：若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：
+            强制 $\mu_t\leftarrow m_t$（冻结切换）、或回退蹲伏/低速轮模式，
+            门控置信度降低，不计入重构奖励惩罚
+         g) 少样本适配（训练期）：若累积成功片段≥K_s，构建支撑集 S，
+            经内环梯度步更新 $\theta,\kappa$ 于 S，得 $\pi_\theta^{(S)}$；执行期直接用 $\pi_\theta^{(S)}$
+         h) 机构决策：$\mu_t\sim\pi_\theta^{(S)}(\cdot|p_t,\phi_t,z_t)$（或 $\arg\max$ 推理）
+         i) 重构：若 $\mu_t\ne m_t$ 且 通过护盾与冷却：重构，$m_{t+1}\leftarrow\mu_t$，
             支付 $C_{reconf}(m_t,\mu_t)$；否则 $m_{t+1}\leftarrow m_t$
-         h) 运动控制：$c_t=\pi_\psi(s_t,\mu_t)$，执行
-         i) 环境交互：执行 $c_t$，观测 $r_{task}$、(o_{t+1},E_{t+1},p_{t+1})、是否结束
-         j) 奖励：$r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t$
-         k) 存储：$\mathcal B\leftarrow\mathcal B\cup\{(s_t,\phi^{evt}_t,\phi^{frm}_t,\alpha_t,\mu_t,c_t,r_t,u_t,s_{t+1})\}$
+         j) 运动控制：$c_t=\pi_\psi(s_t,\mu_t,z_t)$，执行
+         k) 环境交互：执行 $c_t$，观测 $r_{task}$、(o_{t+1},E_{t+1},p_{t+1})、结束标志
+         l) 奖励：$r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
+         m) 存储：$\mathcal B\leftarrow\mathcal B\cup\{(s_t,\phi^{evt}_t,\phi^{frm}_t,\alpha_t,z_t,P_t,\mu_t,c_t,r_t,u_t,s_{t+1})\}$
       end for
-      l) 策略更新：PPO/actor-critic 联合更新 θ, ψ（优势 $\hat A_t$）
-      m) 检测器+门控微调：成功轨迹弱监督微调 h_φ、g_ξ、门控 MLP，
-            损失 $\mathcal L=\mathcal L_{det}+\beta\mathcal L_{evt\text{-}frm\text{-}consist}+\gamma\mathcal L_{ratio}$
+      n) 策略更新：PPO/actor-critic 联合更新 θ, ψ（优势 $\hat A_t$）
+      o) 意图编码器更新：最大化意图-任务互信信息 $\mathcal I(z;c,\tau,u^{cmd})$，
+            最小化意图后验坍缩 $\text{KL}(q_\kappa(z|·)\|p(z))$
+      p) 少样本微调：成功轨迹弱监督，损失 $\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}
+            +\gamma_r\mathcal L_{ratio}+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}
+            +\lambda_p\mathcal L_{pain}$
    end for
-3. 返回 (ξ*,φ*,θ*,ψ*)
+3. 返回 (ξ*,φ*,θ*,ψ*,κ*)
 ```
 
 **算法 2：在线执行（推理）**
 ```
-输入：(o_t,E_t,p_t,m_t)、已训练 (g_ξ,h_φ,π_θ,π_ψ)、门控 MLP
+输入：(o_t,E_t,p_t,m_t,c_t,u^{cmd}_t,τ_{t-w:t})、已训练 (g_ξ,h_φ,e_κ,π_θ^{(S)},π_ψ)
 
 1. $\phi^{evt}_t=g_\xi(\text{VoxelGrid}(E_t))$；$\phi^{frm}_t=\text{RoIPool}(h_\phi(o_t))$
-2. $\psi^{evt}_t,\psi^{frm}_t=\text{Reliab}(\cdot)$；$\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$
-3. $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-4. $\mu_t=\arg\max_{m\in\mathcal M}\pi_\theta(m|p_t,\phi_t)$
-5. 若 $\mu_t\ne m_t$ 且 满足冷却/护盾：重构到 $\mu_t$
-6. $c_t=\pi_\psi((o_t,E_t,p_t,m_{t+1}),\mu_t)$；输出 $c_t$
+2. $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$；
+   $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
+3. $(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t)$
+4. 痛点 $P_t=\text{MLP}_p([\|\phi^{evt}_t-\phi^{frm}_t\|^2;u_t;d^{bdy}_t;\iota_t])$
+5. 若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：$\mu_t\leftarrow m_t$（冻结）/回退蹲伏低速；
+   否则 $\mu_t=\arg\max_{m\in\mathcal M}\pi_\theta^{(S)}(m|p_t,\phi_t,z_t)$
+6. 若 $\mu_t\ne m_t$ 且 满足冷却/护盾：重构到 $\mu_t$
+7. $c_t=\pi_\psi((o_t,E_t,p_t,m_{t+1}),\mu_t,z_t)$；输出 $c_t$
 ```
 
 ### 0.3 复杂度分析
 
 | 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| 事件体素化 | $O(N_t)$ | $O(d_x d_y d_t \cdot C)$ | $N_t$ 事件数，$C$ 通道 |
-| 事件编码 $g_\xi$ | $O(C_{evt})$ | $O(d_{evt})$ | 检测前向开销类似 |
-| 帧检测 $h_\phi$ | $O(C_{det})$ | $O(d_{frm})$ | 由检测器主导 |
-| 模态可靠性 | $O(d_x d_y)$ | $O(1)$ | 轻量统计 |
-| 数据配比门控 | $O(d_{evt}+d_{frm})$ | $O(1)$ | 小 MLP |
-| 特征融合 | $O(d_{det})$ | $O(d_{det})$ | 加权求和 |
-| 机构策略 | $O(d_p+d_{det}+K)$ | $O(K)$ | |
+| 事件体素化 | $O(N_t)$ | $O(d_x d_y d_t\cdot C)$ | |
+| 事件编码 $g_\xi$ | $O(C_{evt})$ | $O(d_{evt})$ | |
+| 帧检测 $h_\phi$ | $O(C_{det})$ | $O(d_{frm})$ | 检测器主导 |
+| 意图编码 $e_\kappa$ | $O(C_{int})$ | $O(d_z)$ | 轻量 Transformer/GRU 过 τ_{t-w:t} |
+| 模态可靠性 | $O(d_x d_y)$ | $O(1)$ | |
+| 数据配比门控 | $O(d_{evt}+d_{frm})$ | $O(1)$ | |
+| 特征融合 | $O(d_{det})$ | $O(d_{det})$ | |
+| 痛点探测 MLP_p | $O(d_{pain})$ | $O(1)$ | |
+| 少样本原型匹配 | $O(K_s\cdot d_z)$ | $O(K_s\cdot d_z)$ | $K_s$ 通常 ≤5 |
+| 机构策略 | $O(d_p+d_{det}+d_z+K)$ | $O(K)$ | |
 | 运动控制 | $O(d_{ctrl})$ | $O(d_{ctrl})$ | |
 | 重构决策 | $O(K)$ | $O(1)$ | |
-| 策略更新（PPO） | $O(B(d_p+d_{det}+d_c))$ | $O(BT)$ | |
+| 策略更新（PPO） | $O(B(d_p+d_{det}+d_z+d_c))$ | $O(BT)$ | |
 
-单步推理总复杂度：$O(C_{evt}+C_{det}+d_{det}+d_p+K+d_{ctrl})$，由事件编码与帧检测主导（两者可并行异步运行）。
+单步推理总复杂度：$O(C_{evt}+C_{det}+C_{int}+d_{det}+d_z+K_s d_z+d_p+K+d_{ctrl})$，由事件编码、帧检测、意图编码主导（前两者可并行异步）。
 
 ### 0.4 正确性论证
 
-**引理 1（双模特征充分性）**：若事件特征在运动模糊/强光下保留边缘时序信息，帧特征在光照稳定/低纹理下保留纹理语义，且两者支持集可分，则存在 $\alpha_t^*,\pi_\theta^*$ 使期望任务奖励近似最大化。
+**引理 1（意图条件化模式充分性）**：若不同意图 $z$ 对应可分离的最优模式集合 $\mathcal M^*(z)$，且意图编码器 $e_\kappa$ 将任务提示/轨迹/指令映射到可区分的 $z$，则存在 $\pi_\theta^*$ 使 $\mathbb E[r_{task}]$ 在各意图下近似最大化。
 
-**证明**：类比 OGRL 引理 1，融合特征 $\phi_t$ 是两个可分特征的凸组合，$\alpha_t$ 可学出各场景下的最优权重，使 $\pi_\theta$ 能映射到最优模式。
+**证明**：类比 EORL 引理 1。$\pi_\theta$ 条件化于 $z_t$，等价于为每个意图学一个专用策略 $\pi_\theta(\cdot|·,·,z)$；意图可区分时，策略类并集覆盖各意图最优策略。
 
-**引理 2（数据配比最优性）**：在事件/帧噪声独立、方差分别为 $\sigma^2_{evt},\sigma^2_{frm}$ 的高斯假设下，最小化融合特征方差的最优配比为 $\alpha_t^*=\sigma^2_{frm}/(\sigma^2_{evt}+\sigma^2_{frm})$，由可靠性门控近似学得。
+**引理 2（少样本原型一致性）**：在支撑集 $S$ 中，同一意图的成功样本 $(\phi,m)$ 聚集于原型 $\mu_z$，查询样本与最近原型匹配；在高斯类别假设下，最近原型分类器贝叶斯最优，少样本过拟合由原型间距下界 $\Delta=\min_{z\ne z'}\|\mu_z-\mu_{z'}\|$ 控制。
 
-**证明**：$\text{Var}(\phi_t)=\alpha^2\sigma^2_{evt}+(1-\alpha)^2\sigma^2_{frm}$，求导得 $\alpha^*=\sigma^2_{frm}/(\sigma^2_{evt}+\sigma^2_{frm})$。
+**证明**：原型网络标准推导；$\Delta$ 越大，$K_s$ 越小时泛化误差越小（覆盖数参数）。
 
-**引理 3（重构代价正则化）**：同 OGRL 引理 2，$\lambda C_{reconf}$ 上界切换频次。
+**引理 3（痛点触发保守回退的安全性）**：若 $P_t>\tau_P$ 蕴含失效概率上界 $\Pr[\text{fail}|P_t>\tau_P]\le\epsilon_P$，则强制冻结切换/回退蹲伏使任一步失效概率不超过 $\max(\epsilon_P,\epsilon_{shield})$，其中 $\epsilon_{shield}$ 为护盾失效率。
 
-**定理 1（策略收敛）**：在有限 MDP、策略类足够表达、无偏优势估计条件下，EORL 联合更新收敛到 $J$ 的局部驻点。
+**证明**：由护盾阻止危险重构，冻结切换消除 $C_{reconf}$ 诱发的瞬态不稳定。
 
-**证明**：标准策略梯度定理；门控参数 $\alpha_t$ 可微，纳入反向传播。
+**引理 4（重构代价正则化）**：同 EORL 引理 3，$-\lambda C_{reconf}$ 上界切换频次；痛点项 $-\zeta P_t$ 进一步抑制在高失效风险状态下的不必要切换。
+
+**定理 1（策略收敛）**：在有限 MDP、策略类足够表达、无偏优势估计、意图编码器可微、少样本内环步数有限条件下，FIP-ROL 联合更新收敛到 $J$ 的局部驻点。
+
+**证明**：标准策略梯度定理；$\alpha_t,z_t,P_t$ 均可微（$z_t$ 经 Gumbel-Softmax/连续松弛），内环少样本更新为有限步梯度下降，不破坏外环收敛。
 
 ## 1. 算法设计细节
 
-### 1.1 双模感知与事件编码
+### 1.1 双模感知（继承 EORL）
 
-- 事件相机：DVS/ATIS 式，事件 $(x,y,t,p)$
-- 事件表示：体素网格（时间通道累积极性）或时间表面
-- 编码器 $g_\xi$：轻量 3D-CNN / 事件 Transformer，输出 $d_{evt}=256$
-- 帧检测器 $h_\phi$：YOLO/RT-DETR，RoIPool → $d_{frm}=256$
+- 事件相机 DVS/ATIS，事件 $(x,y,t,p)$；体素网格/时间表面→轻量 3D-CNN/事件 Transformer，$d_{evt}=256$
+- 帧检测器 YOLO/RT-DETR，RoIPool，$d_{frm}=256$
 - 检测类别：障碍物、台阶、缝隙、斜坡、平地
+- 融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$，$\alpha_t$ 由模态可靠性门控产生
 
-### 1.2 模态可靠性与数据配比门控
+### 1.2 意图理解与少样本适配
 
-- 事件可靠性 $\psi^{evt}$：事件率 $N_t/\Delta t$、背景活动抑制后的信噪比、运动速度（IMU）
-- 帧可靠性 $\psi^{frm}$：运动模糊分数（梯度能量）、光照均值/对比度、遮挡比例
-- 门控 MLP：输入 $[\psi^{evt};\psi^{frm}]$，输出 $\alpha_t\in[0,1]$
-- 防坍缩约束：$\alpha_t$ 裁剪到 $[\alpha_{min},\alpha_{max}]$，配合 KL 正则 $\mathcal L_{ratio}$ 防止单模态主导
+- 意图编码器 $e_\kappa$：输入 concat(任务提示编码, 最近轨迹 GRU/Transformer 编码, 人机指令编码) → 意图 logits → Gumbel-Softmax 得 $z_t$，置信度 $\rho_t=\max_k \text{softmax}(\text{logits})_k$
+- 少样本支撑集 $S=\{(z^{(i)},\phi^{(i)},m^{(i)})\}_{i=1}^{K_s}$：从成功轨迹中按意图标签/聚类抽取 $K_s$ 片段
+- 原型 $\mu_z=\frac{1}{|S_z|}\sum_{(z^{(i)}=z)}\phi^{(i)}$；查询 $\phi_t$ 与各原型距离，反比加权得到意图条件化模式先验 $\tilde\pi_\theta(m|z)\propto\exp(-\|\phi_t-\mu_z\|^2/\tau)$，与 $\pi_\theta$ 融合
+- 内环适配：在支撑集 S 上执行 $n_{adapt}$ 步梯度下降更新 $\theta,\kappa$，得 $\pi_\theta^{(S)}$；外环冻结内环参数更新 meta-参数（MAML 风格）
 
-### 1.3 抗干扰正则
+### 1.3 痛点分析与保守回退
 
-- 事件-帧一致性：$\mathcal L_{consist}=\|\phi^{evt}_t-\phi^{frm}_t\|^2$（在干净同步样本上）
-- 对抗干扰：对帧图像施加运动模糊/光照扰动，最大化门控对事件的依赖；对事件施加噪声，最大化对帧依赖
-- 不确定性惩罚：$u_t=\alpha_t(1-\alpha_t)\|\phi^{evt}-\phi^{frm}\|^2+\mathcal H(\pi_\theta)$
+- 四类痛点信号：模态分歧 $\delta_t$、融合不确定性 $u_t$、模式边界距离 $d^{bdy}_t$、接触不稳定 $\iota_t$
+- 痛点探测器 MLP_p 输出 $P_t\in[0,1]$
+- 保守回退策略：$P_t>\tau_P$ 或 $\rho_t<\tau_z$ 时（1）冻结模式切换 $\mu_t=m_t$；（2）若已在高风险模式则回退蹲伏/低速轮；（3）门控 $\alpha_t$ 向更可靠模态偏移并增大不确定性惩罚 $\zeta P_t$
+- 痛点正则损失 $\mathcal L_{pain}=\mathbb E[(P_t-\mathbb 1[\text{失败前兆}])^2]$，在标注失败前兆片段上监督
 
-### 1.4 网络结构
+### 1.4 联合损失
+
+$$
+\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}+\gamma_r\mathcal L_{ratio}
++\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}+\lambda_p\mathcal L_{pain}
+$$
+
+- $\mathcal L_{fs}$：少样本原型对比损失，同意图样本拉近、不同意图推远（InfoNCE）
+- $\mathcal L_{intent}=\mathbb E[\text{CE}(e_\kappa(\cdot),z^{gt})]\cdot\mathbb 1[\text{success}]+\text{KL}(q_\kappa(z|·)\|p(z))$
+- $\mathcal L_{pain}=\mathbb E[(P_t-y^{pain}_t)^2]$
+
+仅在成功轨迹段加权 $\mathcal L_{det},\mathcal L_{intent}$，保留“对选模式与意图有用”的语义。
+
+### 1.5 网络结构
 
 ```
-g_ξ (事件编码):
-  输入: 体素网格 V_t ∈ R^{T_b×H×W×2}（正负极性通道）
-  3D-CNN/事件Transformer -> φ^{evt}_t ∈ R^{256}
-
-h_φ (帧检测):
-  输入: o_t ∈ R^{H×W×3}
-  YOLO/RT-DETR -> D_t; RoIPool -> φ^{frm}_t ∈ R^{256}
-
-门控 MLP (数据配比):
-  输入: concat(ψ^{evt}, ψ^{frm}) ∈ R^2
-  MLP -> σ -> α_t ∈ [0,1]
-
-π_θ: concat(p_t, φ_t) -> softmax(K)
-π_ψ: concat(o 编码, p_t, onehot(m_{t+1})) -> c_t
+g_ξ (事件编码): 体素网格 -> 3D-CNN/事件Transformer -> φ^{evt}_t ∈ R^{256}
+h_φ (帧检测): o_t -> YOLO/RT-DETR -> RoIPool -> φ^{frm}_t ∈ R^{256}
+门控 MLP: [ψ^{evt};ψ^{frm}] -> σ -> α_t ∈ [0,1]
+意图编码 e_κ: [任务提示; 最近轨迹GRU; 人机指令] -> 意图logits -> Gumbel-Softmax -> z_t, ρ_t
+原型模块: 支撑集 S -> μ_z (各意图原型) -> 查询匹配 -> 先验 \tilde\pi_θ(m|z)
+MLP_p (痛点): [δ_t;u_t;d^{bdy}_t;ι_t] -> P_t ∈ [0,1]
+π_θ: concat(p_t, φ_t, z_t) -> softmax(K)  （少样本内环适配后得 π_θ^{(S)}）
+π_ψ: concat(o编码, p_t, onehot(m_{t+1}), z_t) -> c_t
 ```
-
-### 1.5 检测器与门控联合微调
-
-$$
-\mathcal L_{det}=\mathbb E[\text{CE}(h_\phi(o_t),\text{mode-consistent label})]\cdot\mathbb 1[\text{success}]
-$$
-$$
-\mathcal L_{consist}=\mathbb E[\|\phi^{evt}_t-\phi^{frm}_t\|^2]\cdot\mathbb 1[\text{clean}]
-$$
-$$
-\mathcal L_{ratio}=\mathbb E[\text{KL}(\text{Bern}(\alpha_t)\|\text{Bern}(0.5))]
-$$
-
-仅在成功轨迹段上加权，使事件与帧都保留“对选模式有用”的语义；$\mathcal L_{ratio}$ 防止单模态坍缩。
 
 ## 2. 应用到轮足机器人场景
 
@@ -213,113 +241,147 @@ $$
                                                       │
                                                       ├─→ [模态可靠性 ψ] ──→ [数据配比门控 α_t] ──→
                                                       │                                                    ↓
-                                                      └──────────────────────── fused φ_t ─────────→ [机构策略 π_θ] ──→ μ_t
-本体感受 p_t ───────────────────────────────────────────────────────────────────────────────────────┘
+                                                      └──────────────────────── fused φ_t ─────────┐
+本体感受 p_t ──────────────────────────────────────────────────────────────────────────────────────┤
+任务提示 c_t ─────────────────────────┐                                                            ↓
+最近轨迹 τ_{t-w:t} ───────────────────┤                                                        [机构策略 π_θ^{(S)}] ──→ μ_t
+人机指令 u^{cmd}_t ───────────────────┤                                                        ↓
+                                              [意图编码器 e_κ] ──→ (z_t, ρ_t) ──────────────────────┘
+                                                      │                                                            ↓
+                                                      └────────────────────────────────────→ [运动控制器 π_ψ] ──→ c_t
                                                                                   ↓
-                                                                        [重构决策 + 冷却 + 护盾] ──→ m_{t+1}
+                                                                         [痛点探测 MLP_p] ──→ P_t
                                                                                   ↓
-                                                                        [运动控制器 π_ψ] ──→ c_t
+                                                                         [安全护盾/保守回退] ──→ m_{t+1}
                                                                                   ↓
-                                                                         轮足机器人执行器 → 动作
+                                                                          轮足机器人执行器 → 动作
 ```
 
 ### 2.2 离线训练伪代码
 
 ```python
-def eorl_offline_training(env, M, episodes, dt_evt, f_frm=30):
+def fip_rol_offline_training(env, M, Z, episodes, K_s, dt_evt, f_frm=30,
+                             tau_P=0.7, tau_z=0.6, n_adapt=3):
     """
-    EORL 离线训练：事件编码器 + 帧检测器 + 数据配比门控 +
-    机构策略 + 运动控制器 联合优化
+    FIP-ROL 离线训练：事件编码器 + 帧检测器 + 意图编码器 +
+    少样本原型模块 + 痛点探测器 + 机构策略 + 运动控制器 联合优化
     """
     event_encoder = init_event_encoder()      # g_ξ
     frame_detector = pretrain_detector()      # h_φ
     ratio_gate = init_ratio_gate()            # α_t MLP
+    intent_encoder = init_intent_encoder()    # e_κ
+    prototype_module = PrototypeModule()      # μ_z
+    pain_detector = init_pain_detector()      # MLP_p
     mode_policy = ModePolicy()                # π_θ
     controller = Controller()                 # π_ψ
     buffer = ReplayBuffer()
     event_cache = AsyncEventCache(window=dt_evt)
+    support_set = []                          # S，少样本支撑集
 
     for ep in range(episodes):
-        obs = env.reset()          # o_0, p_0, m_0
+        obs = env.reset()          # o_0, p_0, m_0, c_0, u^cmd_0
+        tau_hist = deque(maxlen=w)
         m = "wheel"
+        S = build_support(support_set, K_s)   # 少样本支撑集
+        mode_policy_S = adapt_inner_loop(mode_policy, S, n_adapt)  # π_θ^{(S)}
+
         while not done:
-            # 异步事件窗口（最后 dt_evt 内所有事件）
             E_win = event_cache.latest_window()
             phi_evt = event_encoder(voxel_grid(E_win))
-            # 帧感知（固定帧率，如 30Hz）
             if frame_tick():
                 D = frame_detector(obs.image)
                 phi_frm = RoIPool(D)
-            # 模态可靠性
+            # 模态可靠性与配比
             psi_evt = event_reliability(E_win, obs.imu)
-            psi_frm = frame_reliability(obs.image)  # 运动模糊/光照/遮挡
-            # 数据配比
+            psi_frm = frame_reliability(obs.image)
             alpha = sigmoid(ratio_gate(concat(psi_evt, psi_frm)))
-            # 融合特征
             phi = alpha * phi_evt + (1 - alpha) * phi_frm
-            u = alpha * (1 - alpha) * norm(phi_evt - phi_frm)^2 + entropy(mode_policy)
-            # 机构决策
-            mu = mode_policy(concat(obs.proprio, phi))
+            u = alpha * (1 - alpha) * norm(phi_evt - phi_frm)^2 + entropy(mode_policy_S)
+            # 意图理解
+            z, rho = intent_encoder(obs.task_cue, tau_hist, obs.cmd)
+            # 痛点分析
+            delta = norm(phi_evt - phi_frm)^2
+            d_bdy = distance_to_boundary(phi, mode_policy_S)
+            iota = contact_instability(obs.contact_force, obs.imu)
+            P = pain_detector(concat(delta, u, d_bdy, iota))
+            # 保守回退 / 冻结切换
+            if P > tau_P or rho < tau_z:
+                mu = m  # 冻结
+                # 若已在高风险模式则回退蹲伏/低速轮
+                if P > tau_P and is_risky_mode(m):
+                    m = "crouch"  # 保守回退
+            else:
+                mu = mode_policy_S(concat(obs.proprio, phi, z))
             if mu != m and cooldown_ok() and shield_ok():
-                m = mu  # 重构
-            c = controller(obs, m)
+                m = mu
+            c = controller(obs, m, z)
             next_obs, r_task, done = env.step(c)
-            r = r_task - lambda_ * reconfig_cost(m_prev, m) - eta * u
-            buffer.push(obs, phi_evt, phi_frm, alpha, mu, c, r, u, next_obs)
+            tau_hist.append((obs, c, r_task))
+            r = r_task - lambda_ * reconfig_cost(m_prev, m) - eta * u - zeta * P
+            buffer.push(obs, phi_evt, phi_frm, alpha, z, P, mu, c, r, u, next_obs)
             obs = next_obs
 
         # PPO 更新 θ, ψ
         ppo_update(buffer, mode_policy, controller)
-        # 成功轨迹弱监督微调事件编码器、帧检测器、门控
-        finetune(buffer.successful_trajectories(),
-                 loss=L_det + beta*L_consist + gamma*L_ratio)
+        # 意图编码器：最大化互信信息，最小化后验坍缩
+        update_intent_encoder(buffer, intent_encoder)
+        # 少样本微调（成功轨迹弱监督）
+        succ = buffer.successful_trajectories()
+        support_set = select_support(succ, K_s)  # 去噪选取
+        finetune(succ,
+                 loss=L_det + beta*L_consist + gamma_r*L_ratio
+                      + lambda_fs*L_fs + lambda_int*L_intent + lambda_p*L_pain)
 
-    return event_encoder, frame_detector, ratio_gate, mode_policy, controller
+    return event_encoder, frame_detector, ratio_gate, intent_encoder, \
+           prototype_module, pain_detector, mode_policy, controller
 ```
 
-### 2.3 异步对齐与部署
+### 2.3 异步对齐与部署（继承 EORL）
 
-- 事件流 µs 级异步，帧 30Hz 同步：事件缓存滑动窗口 $\Delta t_{evt}$（如 33ms 对齐一帧），控制循环读取最新事件窗与最新帧
-- 门控 $\alpha_t$ 以模式决策频率（5–10Hz）更新，控制 $c_t$ 高频执行（100–1000Hz）
-- 事件-帧时戳对齐：用相机硬件时间戳，若对齐误差 $>\tau_{max}$ 则增大不确定性 $u_t$ 或回退保守模式
+- 事件流 µs 级异步，帧 30Hz 同步：事件缓存滑动窗口 $\Delta t_{evt}$，控制循环读取最新事件窗与最新帧
+- 门控 $\alpha_t$ 与意图 $z_t$ 以模式决策频率（5–10Hz）更新，控制 $c_t$ 高频执行（100–1000Hz）
+- 事件-帧时戳对齐：硬件时间戳，误差 $>\tau_{max}$ 时增大 $u_t$ 或触发保守回退
+- 少样本推理：支撑集 $S$ 预计算各意图原型 $\mu_z$，在线仅做最近原型匹配，开销 $O(K_s d_z)$ 可忽略
 
 ## 3. 实验设计
 
 ### 3.1 消融实验
 
-| 变体 | 感知模态 | 数据配比 | 抗干扰正则 | 预期效果 |
-|---|---|---|---|---|
-| A0 (基线) | 帧仅 | — | — | 快速运动/光照突变下失败 |
-| A1 + 事件仅 | 事件 | — | — | 低纹理/静止场景特征退化 |
-| A2 + 固定拼接 | 事件+帧 | 固定 0.5 | — | 无法适应场景变化 |
-| A3 + 自适应配比 | 事件+帧 | 可学 $\alpha_t$ | — | 场景自适应，鲁棒性提升 |
-| A4 + 抗干扰正则 | 事件+帧 | 可学 $\alpha_t$ | 一致性+对抗 | 干扰下性能更稳 |
-| A5 (EORL 完整) | 事件+帧 | 可学 $\alpha_t$ | 一致性+对抗+不确定性惩罚 | 最佳综合表现 |
+| 变体 | 感知 | 意图 | 少样本 | 痛点回退 | 预期效果 |
+|---|---|---|---|---|---|
+| B0 (EORL 基线) | 事件+帧 | 否 | 否 | 否 | 新任务/新环境适配慢，意图隐式 |
+| B1 + 意图 | 事件+帧 | 是 | 否 | 否 | 相同感知下不同意图选不同模式 |
+| B2 + 少样本 | 事件+帧 | 否 | 是 | 否 | K-shot 快速适配新任务 |
+| B3 + 痛点回退 | 事件+帧 | 否 | 否 | 是 | 高失效风险状态下保守，减少摔倒 |
+| B4 + 意图+少样本 | 事件+帧 | 是 | 是 | 否 | 新任务快速且符合意图的选模式 |
+| B5 (FIP-ROL 完整) | 事件+帧 | 是 | 是 | 是 | 最佳：少样本+意图+痛点安全 |
 
 ### 3.2 评估指标
 
-1. 主指标：任务完成率、平均能耗（J/m）、机构切换次数、摔倒/失效次数
-2. 感知指标：事件/帧 mAP、模式选择准确率、数据配比 $\alpha_t$ 分布、融合特征不确定性校准
-3. 抗干扰指标：运动模糊/强光/暗/遮挡/传感器噪声下的成功率、sim-to-real 迁移损耗
-4. 异步指标：决策延迟 (p50/p95)、事件缓存窗口失效比例
+1. 主指标：任务完成率、平均能耗（J/m）、机构切换次数、摔倒/失效次数、少样本适配轮数（K-shot 达基线性能需多少 episode）
+2. 意图指标：意图预测准确率、意图置信度校准、意图-模式一致率
+3. 少样本指标：K∈{1,3,5} 下的任务成功率、与全样本性能差距、支撑集选取鲁棒性
+4. 痛点指标：痛点分数与真实失效的 AUC、误报率/漏报率、保守回退触发次数、因回避而失去的任务进展
+5. 抗干扰：运动模糊/强光/暗/遮挡/传感器噪声下的成功率、sim-to-real 迁移损耗
 
 ### 3.3 实验协议
 
-- 仿真：Isaac Gym/MuJoCo 可重构轮足平台，模式空间 $\mathcal M=\{$轮、腿、混合、蹲伏$\}$
-- 干扰场景：注入运动模糊、光照突变（强光/暗）、镜头遮挡、传感器高斯/椒盐噪声、事件背景噪声
-- 数据配比扫描：固定 $\alpha\in\{0,0.25,0.5,0.75,1\}$ 与可学习 $\alpha_t$ 对比
+- 仿真：Isaac Gym 可重构轮足平台，$\mathcal M=\{$轮、腿、混合、蹲伏$\}$，$\mathcal Z=\{$高速巡航、穿越缝隙、负重平地、躲避障碍、缓慢通过$\}$
+- 少样本协议：每新任务只给 $K_s\in\{1,3,5\}$ 条标注成功轨迹作为支撑集，其余在线探索
+- 干扰场景：注入运动模糊、光照突变、镜头遮挡、传感器高斯/椒盐噪声、事件背景噪声
+- 痛点基准：人工标注失败前兆片段，评估痛点探测器 AUC
 - 每设置 5 种子 × 100 episodes，95% bootstrap CI，Wilcoxon 配对检验
-- 真机：2–3 台开源硬件轮足样机，选装事件相机（如 Prophesee/iniVation）与帧相机
+- 真机：2–3 台开源硬件轮足样机，选装事件相机与帧相机，人机指令通过自然语言/按键输入
 
 ## 4. 风险分析
 
 | 风险 | 描述 | 缓解方案 | 残余风险 |
 |---|---|---|---|
-| 数据配比坍缩 | 门控长期偏向单模态，丢失另一模态互补信息 | KL 正则/$\alpha$ 裁剪 $[\alpha_{min},\alpha_{max}]$、成功轨迹双模监督 | 极端场景仍可能误配比 |
-| 事件噪声/背景活动 | 噪声事件产生虚假边缘/语义，导致错误重构 | 背景活动抑制、事件率阈值、去噪滤波、一致性损失 | 高噪声环境下仍有误报 |
-| 低纹理/静止退化 | 事件稀疏导致 $\phi^{evt}$ 退化，融合特征失效 | 帧可靠性提升 $\psi^{frm}$、门控回退帧、检测不确定性惩罚 | 长时间静止后突然运动的突变 |
-| 事件-帧对齐误差 | 异步事件与同步帧时戳错配，引入时延抖动 | 硬件时间戳对齐、滑动窗口、对齐超标时增大 $u_t$ 或保守回退 | 高速下残余对齐误差 |
-| sim-to-real 域偏移 | 仿真事件噪声模型/分辨率/延迟与真实不一致 | 事件域随机化（噪声率、分辨率、延迟）、真实世界微调 | 真实事件相机特性未建模部分 |
+| 意图后验坍缩 | 意图编码器后验趋近先验，丢失任务区分信息 | 最大化意图-任务互信信息 $\mathcal I(z;c,\tau,u^{cmd})$、KL 正则、意图温度退火 | 极少样本下仍可能混淆相似意图 |
+| 少样本支撑集污染 | 失败/噪声支撑样本污染原型 $\mu_z$，导致错误匹配 | 支撑集仅从成功轨迹选取、去噪聚类、原型置信度加权 | 收敛后支撑集仍可能含边缘噪声样本 |
+| 痛点误报/漏报 | 误报导致过度保守、任务进展丧失；漏报导致高风险重构未拦截 | τ_P、τ_z 自适应校准、多信号融合、护盾二次确认 | 极端未见干扰下残余误报/漏报 |
+| 意图-模式多义性 | 同一意图在不同地形下对应不同最优模式，单一 z 映射歧义 | 意图与感知 φ_t 共同条件化策略、原型按 (z, 地形) 分簇 | 极端地形-意图组合仍可能决策错误 |
+| sim-to-real 意图域偏移 | 真实人机指令表述/任务提示分布与仿真不一致 | 指令域随机化、真实世界少样本微调、人机交互校验 | 真实指令歧义未建模部分 |
 
-**当前方案最大风险**：数据配比门控误判模态可靠性（尤其在低纹理静止场景下高估事件可靠性，或在强运动模糊下低估帧可靠性），导致融合特征退化并引发错误机构重构；叠加事件-帧异步对齐误差，高速运动下模式决策可能基于错配/过时语义，造成运动失效或摔倒。
+**当前方案最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高失效风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
 <!-- ARTIFACT:END -->
