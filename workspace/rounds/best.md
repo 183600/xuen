@@ -3,72 +3,118 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：痛点分析 / 少样本学习 / 意图理解）
+# 灵感循环 · 本轮（灵感词：语音交互 / ROS2）
 
-> 检索日期：2026-12-21。本轮基于前人 EORL（双模异步感知、自适应数据配比门控、重构代价、安全护盾）积累，首次引入 FIP-ROL（Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion）：在 EORL 的事件+帧双模感知与检测→重构→控制闭环基础上，痛点分析显式定位高失效风险状态（模态分歧、不确定性峰值、模式边界附近、接触不稳定），意图理解引入隐性意图变量 z 从任务提示/历史轨迹/人机指令中推断并条件化模式选择，少样本学习通过元学习意图编码器与原型式模式策略在 K 条支撑轨迹内快速适应新任务/新环境/新模式，在保留 OSCAR 重构代价与安全护盾框架的同时，把决策主轴从“仅凭当前感知特征选模式”迁移到“基于推断意图与痛点感知的少样本自适应选模式”。
+> 检索日期：2026-12-21。本轮承接 DIR-ROL / MADR-ROL / DIVA-ROL / CASA-ROL / ARENA-ROL / GRACE-ROL 的积累（双模事件-帧感知、意图潜变量、痛点失效风险、动态避障、工具调用、分层实时预算、安全护盾、多轮澄清、语义安全与共形认证、移动底盘-抓取联合规划），提出 **VERSA-ROL（Voice-Enabled ROS2-contracted Safety-Aware Reconfigurable Locomotion）**。核心主张：把**语音交互**从「一次性字符串指令」提升为**带时间戳、置信度、指代、优先级与 TTL 的流式意图证据和可协商事务**；把 **ROS2** 从「进程间通信中间件」提升为**带 QoS/deadline/lifecycle/取消语义的可认证分布式契约层**；使语音请求、感知证据、痛点护盾与模式重构/抓取操作在同一套可审计、可降级的闭环中运行。
 
-**本轮直觉与动机**：
-- **痛点分析**：EORL 的核心痛点是（1）数据配比门控易坍缩至单模态，丧失互补冗余；（2）检测器微调依赖大量成功轨迹，样本效率低，难以快速适应新场景；（3）模式选择隐式编码任务意图，无显式意图建模，导致在同一感知下不同任务（如“穿越狭窄缝隙”vs“平地高速巡航”）可能做出相同模式决策，与真实意图不符；（4）高不确定性/模态分歧时缺乏显式的保守回退与意图重推机制。痛点分析应将这些失效前兆显式化，作为触发意图重推与保守模式的信号。
-- **少样本学习**：真机部署下每轮交互代价高，无法承受 EORL 所需的大规模成功轨迹；需在 K 条（通常 K∈{1,3,5}）标注或成功支撑轨迹内，通过原型网络/MAML 风格内环适应，将意图编码器与模式策略快速迁移到新任务、新地形、新传感器噪声分布。
-- **意图理解**：引入意图潜变量 z∈Z，由任务提示 c_t、最近窗口轨迹 τ_{t-w:t}、人机指令 u^cmd 经意图编码器 e_κ 推断；模式策略条件化为 π_θ(·|p_t, φ_t, z)，使相同感知下不同意图选择不同机构模式（如 z="穿越障碍"→腿模式，z="负重平地"→轮模式），并由痛点模块在 z 置信度低时触发保守蹲伏/停止。
+**直觉解释（先给画面，再给定义）**：
+- **语音交互**：机器人站在杂乱房间里，用户说「绕过那个正在动的东西，慢一点，去抓左边的杯子」。这不是一条可以直接执行的字符串，而是一个异步、可修正的证据流：这句话包含半句时的临时假设、可能被后续纠正的指代（「那个」到底是哪个？）、空间参考系（「左边」是机器人左边还是用户左边？）、程度词（「慢一点」对应哪个速度上界？）、说话人身份与权限（是不是授权用户？）、韵律/紧迫度，以及可能中途被打断（「停！」）。语音的价值是**高带宽意图输入与人机协商**；语音的风险是**误解、指代错误、过期指令、重放/注入、以及语言覆盖物理安全**。因此语音必须被建模为概率 belief 与时序事务，而非确定性 symbol。
+- **ROS2**：语音到动作是一条跨域链路：始终在线的关键词/安全词旁路、流式 ASR、意图/指代接地、对话管理、语义/风险防火墙、工具调用、实时控制器，可能分别运行在 MCU、实时边缘计算盒、companion 计算单元或云端。ROS2 的 topic/service/action、QoS（reliability/durability/deadline/liveliness/history）、lifecycle 节点、callback group 与 executor 优先级、TF2 坐标变换、rosbag2 回放，使这些差异可被显式声明与监控。关键不是「用了 ROS2」，而是**每一条语音相关边都带有契约**：一个 500 ms 的 ASR 结果不应阻塞 20 ms 的安全停靠；云 LLM 断连时机器人不应傻等；过期或乱序的语音指令必须被丢弃而不是补执行。
+- **二者耦合**：语音决定「想做什么、如何澄清/协商」，ROS2 契约决定「在何时、以何种可靠性、由哪个节点、能否取消地把它变成动作」。核心抽象是**语音-感知-动作事务**：自然语言请求经接地与安全防火墙后封装为带 `id / utterance_id / priority / TTL / preconditions / cancel_token / safety_class` 的 ROS2 action 或工具调用；物理安全护盾拥有最终否决权，语言永远不能覆盖护盾。
+
+**本轮动机（承接前序积累）**：
+- DIR-ROL 已有「语音双通路」和语音-感知冲突 $\kappa_t$ 的雏形，但语音仍被编码为单次指令，未建模流式 ASR 假设、部分结果/最终结果、说话人授权、声源方向、韵律紧迫度、指代落地、多轮澄清、指令 TTL、取消/抢占与过期消息。
+- GRACE-ROL 的慢环停靠/抓取与快环运动分离，天然需要语音作为慢环任务目标与操作级指令（「停」「换个手」「抓左边」「把它放下」）的入口，但缺少「语音事务如何安全驱动底盘-模式-抓取联合决策」的契约与取消语义。
+- DIVA-ROL 的多轮对话适合澄清，但未把**澄清的价值（VOI）**与等待代价、误执行风险、打断成本联合建模；也未与 ROS2 action 的可取消反馈结合。
+- CASA-ROL 的常识命题与共形认证、ARENA-ROL 的慢环 VLM 语义裁判可提供语义安全判据，但语音指令是外部不可信输入，需要显式**授权模型 + 语义防火墙 + 物理可行性检查**，而不是直接传给工具调用。
+- MADR-ROL/ARENA-ROL 把实时预算与 Simplex 最小风险控制引入，但实际 ROS2 部署还面临 DDS 延迟抖动、best-effort 丢包、QoS 不兼容、回调阻塞/优先级反转、节点生命周期切换、跨机时钟偏差与网络分区；这些必须进入系统级时间契约与故障降级模型。
+- 前序工作的少样本原型机制可用于少量说话人/口音/噪声样本下的声学-意图原型与安全校准，但需要「仅在高置信安全交互后更新」的防污染门控。
 
 **本轮核心判断**：
-- **痛点感知与保守回退**：新增痛点探测器 MLP_p 持续评估四类痛点（模态分歧 δ_t=‖φ^evt−φ^frm‖、不确定性 u_t、模式边界距离 d_bdy、接触不稳定 ι_t）；痛点分数 P_t 超阈值 τ_P 时冻结模式切换、降低门控置信度、触发意图重推并回退到安全保守模式（蹲伏/轮低速）。
-- **意图条件化的少样本模式策略**：意图 z 与感知 φ_t 共同条件化模式策略；少样本适配通过支撑集 S={(z^(i), φ^(i), m^(i))}_{i=1}^K 建立原型 μ_z，查询样本与最近原型匹配，内环梯度步更新意图编码器与策略头部，实现 K-shot 快速泛化。
-- **端到端联合训练**：保留 EORL 的 PPO 策略更新、成功轨迹弱监督、一致性/对抗正则；新增少样本对比损失 L_fs、意图一致性损失 L_intent、痛点正则 L_pain，与 EORL 的 L_det、L_consist、L_ratio 共同优化。
-- **可解释性与安全**：意图 z 与痛点 P_t 均可解读，便于人机交互与故障诊断；安全护盾在 P_t>τ_P 或 z 置信度<τ_z 时强制保守动作。
+1. **语音是流式概率意图证据 + 时间价值**：维护意图 belief $b_t(z)$（由部分/最终 ASR 假设、说话人、DOA、韵律、对话状态、轨迹上下文与感知共同更新），置信度 $\rho_t$；每条语音请求带 TTL 与年龄，过期/被取消/被新话语覆盖的事务不得执行。
+2. **指代必须落到场景图与 ROS2 坐标系**：把话语中的 entity mention 与空间/动作语义对齐到跟踪对象、TF2 frame 与可操作 affordance；接地失败/多义产生歧义痛点 $a^{gnd}_t$，优先触发澄清或安全子集执行，而非盲动。
+3. **风险感知澄清（VOI）**：澄清问句本身有打扰成本、等待成本和任务延迟；仅当「澄清带来的风险/误执行下降」超过等待与打扰成本时发问；等待期间保持当前安全动作或最小风险停靠，并设澄清超时与默认保守策略。
+4. **双通路语音安全**：永远在线、确定性的 KWS/受限语法旁路（停/慢/过来/撤销/紧急）拥有最高优先级，可打断主通路并取消正在执行的 ROS2 action；主通路流式 ASR+NLU+（慢环）LLM 提供开放语义能力，但超时/低置信时只能建议或澄清，不能越过旁路与护盾。
+5. **语音安全防火墙 + 授权**：$\mathrm{SF}$ 综合说话人授权（声纹/设备令牌/口令/许可等级）、物理可行性、语义安全（CASA-ROL 命题 + 共形认证）、语音-感知冲突、痛点风险，输出 accept / modify / clarify / reject；语言不可覆盖物理安全护盾（$P_t>\tau_P$ 或 $\|\eta_t\|>\tau_\eta$ 仍强制保守/最小风险）。
+6. **ROS2 契约化**：为语音相关节点声明 QoS profile、deadline、liveliness、lifecycle 状态、callback group/executor 优先级与消息年龄上限；contract monitor 持续检查端到端延迟、队列积压、QoS 失配与节点活性；违约触发显式降级阶梯而非无限等待。
+7. **事务化执行与抢占/取消**：语音请求形成 ROS2 action 事务 $X_t$，具备幂等 ID、优先级、TTL、前置条件、取消令牌与反馈/结果；新安全语音可抢占并取消旧 goal；长动作通过 action feedback 监控；过期/乱序/重复 goal 被拒绝。
+8. **分层边缘-云部署**：KWS、安全停靠与 `ros2_control`/micro-ROS 留在实时域；流式 ASR/接地/防火墙在本机或边缘域；LLM/VLM 慢环任务规划在 companion/cloud 异步运行；跨域消息用 ROS2 时间戳/时钟同步与 staleness check，慢环不可用时可退回已验证的保守策略。
+9. **语音驱动可重构运动与操作**：语音意图 belief 和解析出的语义 frame 作为附加条件进入 $\mathcal T_{voice}$、模式策略 $\pi_\theta$、GRACE-ROL 停靠/抓取规划；参数落到速度上限、步态、抓持力上限、停靠位姿约束；语音-痛点/感知冲突时执行「安全子集」或澄清。
+10. **可解释、可审计、可回放**：记录流式假设、belief、接地图谱、澄清对话、防火墙裁决、事务状态机、QoS/延迟指标到 rosbag2；支持反事实回放与事故归因，并可用于离线学习与回归测试。
+11. **少样本个性化与安全校准**：以少量说话人/口音/噪声样本建立语音意图与声学原型，温度/共形校准置信度；仅在高置信且任务成功的交互后更新原型，防止错误语音污染记忆。
 
-**形式化框架**：
-1. 机构模式空间 $\mathcal M=\{m_1,\dots,m_K\}$，$m_t\in\mathcal M$
-2. 意图空间 $\mathcal Z=\{z_1,\dots,z_L\}$，$z_t\in\mathcal Z$（隐性意图潜变量）
-3. 状态 $s_t=(o_t,E_t,p_t,m_t)$，$o_t$ 帧图像，$E_t$ 事件流，$p_t$ 本体感受
-4. 事件编码 $g_\xi:E_t\to\phi^{evt}_t$；帧编码 $h_\phi:o_t\to\phi^{frm}_t$；融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-5. 模态可靠性 $\psi^{evt}_t,\psi^{frm}_t$，数据配比门控 $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$
-6. 意图编码 $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t\in\mathcal Z$，意图置信度 $\rho_t\in[0,1]$
-7. 痛点探测：四类信号 $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$（模态分歧）、$u_t$（融合不确定性）、$d^{bdy}_t=\text{dist}(\phi_t,\partial\mathcal M)$（模式边界距离）、$\iota_t$（接触不稳定，来自接触力/IMU）；痛点分数 $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$
-8. 机构策略 $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$，少样本原型适配 $\pi_\theta^{(S)}$
-9. 运动控制器 $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$
-10. 重构代价 $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$
-11. 即时奖励 $r_t=r_{task}(s_t,c_t,z_t)-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
-12. 目标：$\max_{\xi,\phi,\theta,\psi,\kappa}\mathbb E[\sum_t\gamma^t r_t]$，内环少样本适配更新 $\theta,\kappa$ 于支撑集 S
+**形式化框架（续 1–50，新增 51–67）**：
+
+51. **流式语音观测流**：$\mathcal H_t=\{(u^{\ell},c^{\ell},t^{\ell},f^{\ell})\}_{\ell=1}^{L_t}$，其中 $u^\ell$ 为 ASR 第 $\ell$ 条假设文本（可为 partial 或 final），$c^\ell\in[0,1]$ 置信度，$t^\ell$ 时间戳，$f^\ell\in\{0,1\}$ 是否 final；语音上下文还包括 $e^{spk}_t$（说话人嵌入）、$\alpha^{auth}_t\in\{\text{none},\text{guest},\text{user},\text{admin}\}$（授权等级）、$\theta^{doa}_t$ 声源方向、韵律/紧迫度 $q_t=(\text{pitch},\text{energy},\text{rate})\to \upsilon_t\in[0,1]$。
+
+52. **语音意图 belief**：$b_t(z)=P(z\mid\mathcal H_t,d_{t-1},\tau_{t-w:t},\phi_t)\propto b_{t-1}(z)^{\lambda_{decay}}\cdot \ell_{\kappa}(z\mid\mathcal H_t,d_{t-1},\tau_{t-w:t},\phi_t)\cdot \ell_{perc}(\phi_t\mid z)$，归一化于 $\Delta(\mathcal Z)$；$\rho_t=1-\mathcal H(b_t)/\log|\mathcal Z|$（或 max-prob）为置信度，$\lambda_{decay}\in(0,1]$ 为时序遗忘因子；部分假设可更新 belief 但需满足 $\rho_t\ge\tau^{partial}$ 才能触发预备行为。
+
+53. **指代接地映射**：语义解析得到提及集合 $\mathcal E_t$（对象/位置/动作/程度）；接地映射 $\Gamma_t:\mathcal E_t\to\mathcal O_t\times\mathcal F^{TF}_t\times\mathcal A_t$，其中 $\mathcal O_t$ 为场景跟踪对象、$\mathcal F^{TF}_t$ 为 TF2 坐标系（机器人基座/相机/地图/用户朝向）、$\mathcal A_t$ 为可操作 affordance；接地置信度 $\gamma_t(e)\in[0,1]$，接地歧义 $a^{gnd}_t=1-\frac{1}{\max(1,|\mathcal E_t|)}\sum_{e\in\mathcal E_t}\gamma_t(e)$；未接地提及集合 $\mathcal E^{unk}_t=\{e:\gamma_t(e)<\tau_\gamma\}$。
+
+54. **对话状态与澄清价值**：对话状态 $d_t=(\text{last\_speaker},\text{pending\_question},\text{commitments},n_{clarify},\text{deadline}_{clarify})$，承诺集合记录已确认但未完成/未取消的事务；澄清问句 $Q$ 的价值
+$$
+V_{clar}(Q\mid b_t,d_t)=\mathbb E_{y\sim P(y\mid Q)}[\Delta \text{Risk}_{Q,y}]-\lambda_{time}\mathbb E[\Delta t_{clar}]-\lambda_{nui}C_{nui}(Q)-\lambda_{delay}C_{miss},
+$$
+仅当 $V_{clar}>\tau_{VOI}$ 且 $n_{clarify}<n_{max}$ 时发问；否则在安全子集、当前安全动作或保守模式中选风险最小者，并在超时后执行默认保守策略。
+
+55. **语音安全防火墙**：$\mathrm{SF}(q_t,s_t,b_t,\Gamma_t,P_t,\eta_t,\kappa_t)\to\{\text{accept},\text{modify},\text{clarify},\text{reject}\}$。令请求 $q_t=(\hat z_t,\hat m_t,\hat\pi_t)$，接受条件包含：
+   - 授权：$\alpha^{auth}_t\ge\alpha^{req}(\hat z_t,\hat\pi_t)$；
+   - 物理可行与语义安全：$\mathrm{Feasible}(\hat m_t,\hat\pi_t\mid s_t,\ell_t)=1$ 且语义命题证书 $\mathrm{Cert}(q_t\mid\mathcal K_t)=1$（CASA-ROL/共形认证，风险上界 $\le\epsilon_{sem}$）；
+   - 风险与冲突：$P_t\le\tau_P$ 且 $\|\eta_t\|\le\tau_\eta$ 或仅允许安全子集，且 $c_t^{vp}\le\tau_{conf}$；
+   - 若需修改则 $\mathrm{modify}$ 输出同语义但满足约束的安全参数子集 $\hat\pi^{safe}_t$（如降低速度、限抓持力、改为停靠）；若无法给出语义等价的安全子集则转 clarify/reject。
+
+56. **语音-感知冲突与权威度**：融合意图 $b^{fused}_t(z)\propto b_t(z)\cdot \ell_{perc}(\phi_t\mid z)$；冲突 $c^{vp}_t=\mathrm{JS}(b_t\,\|\,b^{perc}_t)$ 或对解析动作的物理不可行度；语音权威度 $\omega_t=\sigma(w^\top[\alpha^{auth}_t,\rho_t,\gamma_t,1-c^{vp}_t,1-P_t])$ 调制语音请求对模式决策的影响权重；低权威只允许澄清/建议，高权威仍需护盾。
+
+57. **语音动作事务**：ROS2 action 级事务 $X_t=(\mathrm{id},\mathrm{utt\_id},\mathrm{seq},\mathrm{priority},\mathrm{ttl},\mathrm{deadline},q_t,\Gamma_t,\mathrm{precond},\mathrm{cancel\_token},\mathrm{safety\_class},\mathrm{state})$，优先级 $\mathrm{priority}\in\{P_0^{stop},P_1^{safety},P_2^{user},P_3^{clarify},P_4^{bg}\}$；状态机 `created → validated → committed → executing → done | cancelled | expired | rejected | failed`；接受条件 $t-\mathrm{ts}(X_t)\le\mathrm{ttl}$、`seq` 单调、前置条件仍成立、未取消；同一请求重复到达按 `id` 幂等处理。
+
+58. **ROS2 契约图**：节点图 $\mathcal G_t=(\mathcal V_t,\mathcal E_t)$，每节点 $v$ 有生命周期状态 $l_v\in\{\text{unconfigured},\text{inactive},\text{active},\text{finalized},\text{failed}\}$、回调组/执行器优先级与 WCET 上界；每条边 $e$ 有 QoS 契约 $q_e=(\text{reliability},\text{durability},\text{deadline},\text{liveliness},\text{history},\text{depth})$；消息年龄 $\varsigma_t^m=t-\mathrm{stamp}(m)$，契约健康 $h_t=\bigwedge_{e\in\mathcal E_t}\mathbb 1[\text{deadline/liveliness/QoS satisfied}]$；超龄消息按策略丢弃（安全词除外）。
+
+59. **端到端语音时间预算**：对优先级路径 $p\in\{\text{safety\_kws},\text{user\_cmd},\text{clarify},\text{slow\_plan}\}$，端到端延迟
+$$
+L_p=\sum_{v\in p}(t^{queue}_v+t^{compute}_v)+\sum_{e\in p}t^{transport}_e
+$$
+需满足 $L_p\le D_p$，其中安全旁路 $D_{stop}$ 最小（如 50–150 ms 量级，按硬件与平台校准），普通用户指令 $D_{user}$ 约 300–800 ms，慢环 LLM 规划 $D_{plan}$ 约 1–3 s 且不阻塞安全/控制路径；违约惩罚 $\mathcal L_{voice}=\max(0,L_p-D_p)\cdot\kappa_p$。
+
+60. **ROS2 回调/执行器调度假设**：安全旁路 KWS、安全停靠、`ros2_control` 使用独立互斥回调组与高优先级实时执行器（PREEMPT_RT/CPU 隔离，或明确标注为软实时）；慢环 ASR/LLM/抓取规划在低优先级/后台执行器；零拷贝或进程内通信用于高频路径；任何回调不得持锁阻塞控制循环；看门狗周期 $\tau_{wd}$ 内未收到心跳/新状态即触发降级。
+
+61. **语音条件化工具调用与模式选择**：工具调用扩展为
+$$
+\mathcal T_{voice}:(b_t,\Gamma_t,X_t,P_t,\eta_t,\phi_t,\ell_t)\to(m_t,\pi_t,\mathrm{act}_t),
+$$
+其中 $\mathrm{act}_t\in\{\text{execute},\text{clarify},\text{confirm},\text{hold},\text{cancel}\}$；语音语义 frame 约束 $m_t$ 与 $\pi_t$ 的可行域（速度/步态/抓持力/停靠位姿），GRACE-ROL 的 $A_{grasp}$ 与联合优化在语音目标/指代对象上条件化；物理护盾与共形安全证书对所有 $\mathrm{act}_t$ 结果保持最终约束。
+
+62. **即时奖励与语音代价**：
+$$
+r_t=r_{task}-\lambda C_{reconf}-\eta u_t-\zeta P_t-\chi\mathcal L_{real}
+-\lambda_{mis}C_{mis}(X_t)-\lambda_{clar}C_{clar}Q_t-\lambda_{wait}\Delta t_{wait}
+-\lambda_{stale}\mathbb 1[\text{stale/cancelled executed}]
+-\lambda_{voice}\mathcal L_{voice},
+$$
+其中 $C_{mis}$ 为误解/重说/人工纠偏代价，$Q_t$ 为澄清次数，$\Delta t_{wait}$ 为等待澄清时长；过期/已取消事务被执行设高代价；语音事务取消/抢占成功给予安全奖励（或避免重构代价）。
+
+63. **ROS2 故障与降级阶梯**：节点/链路故障模式 $F_t=(\text{node\_failed},\text{topic\_stale},\text{qos\_incompat},\text{queue\_overflow},\text{clock\_skew},\text{network\_partition})$；降级策略 $\pi_{deg}$ 按严重度执行：正常 → 慢环降级（禁用 LLM/VLM 新规划）→ 冻结新语音事务（仅旁路安全词）→ 维持当前/最后安全模式 → 最小风险停靠/蹲伏/停止；故障恢复需经 lifecycle 重新激活 + 契约健康确认 + 重新验证后恢复。
+
+64. **语音少样本原型与安全更新**：支撑集 $S_{voice}=\{( \mathcal H^{i},e^{spk,i},z^{i},\Gamma^{i},r^{i})\}_{i=1}^{K}$ 建立意图/声学原型 $\mu^{voice}_{z,s}$；内环适配意图编码器与声学校准温度；仅当 $\rho_t\ge\tau_{upd}$、任务成功、未发生误执行/澄清纠正且授权为 `user/admin` 时允许原型增量更新，并保留最近 $N$ 条可回滚记忆。
+
+65. **审计与回放**：rosbag2 以统一时间基准记录 `/voice/hypotheses`、`/voice/intent_belief`、`/voice/grounding`、`/dialogue/state`、`/safety/firewall_decision`、`/safety/pain_state`、`/locomotion/transaction`、`/locomotion/mode`、`/control/cmd`、`/sys/contract_health` 与 TF；支持确定性回放决策链与反事实「若当时拒绝/澄清/降速」评估，形成回归测试集与事故归因报告。
+
+66. **联合损失**：
+$$
+\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}+\gamma_r\mathcal L_{ratio}
++\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}
++\lambda_p\mathcal L_{pain}+\lambda_\eta\mathcal L_\eta
++\lambda_G\mathcal L_{grasp}+\lambda_{asr}\mathcal L_{asr}
++\lambda_{gnd}\mathcal L_{ground}+\lambda_{dlg}\mathcal L_{dialogue}
++\lambda_{sf}\mathcal L_{firewall}+\lambda_{aud}\mathcal L_{audit}
++\chi\mathcal L_{real}+\lambda_{voice}\mathcal L_{voice}
+$$
+其中 $\mathcal L_{firewall}$ 为授权/接受-拒绝/安全子集与共形校准损失，$\mathcal L_{dialogue}$ 为澄清策略 imitation/RL 与 VOI 校准损失，$\mathcal L_{ground}$ 为提及-对象-TF 对齐监督，$\mathcal L_{audit}$ 为回放/SLA 一致性回归损失。
+
+67. **学习目标**：$\max_{\xi,\phi,\theta,\psi,\kappa,\dots}\mathbb E[\sum_t\gamma^t r_t]$，约束包括：安全护盾优先于语言、$L_p\le D_p$（软惩罚+运行时降级）、授权/语义证书条件、事务 TTL/取消不变量、以及少样本原型安全更新门控。
 
 **下轮遗留**：
-- 意图潜变量 z 的先验与后验坍缩（后验趋向先验，丢失任务信息）
-- 少样本支撑集 S 的选取与去噪（失败/噪声支撑样本污染原型）
-- 痛点阈值 τ_P、τ_z 的自适应校准与误报/漏报权衡
-- 意图-模式映射的多义性（同一意图在不同地形下对应不同最优模式）
-- sim-to-real 意图编码器域偏移（人机指令表述、任务提示分布）
+- 流式 ASR 的幻觉/否定词/谐音/多说话人鸡尾酒会场景下的高置信错误与共形校准；
+- 声纹认证的抗重放/抗合成语音（deepfake）与隐私（常开麦克风、云端传输、最小化留存）；
+- 多轮承诺、条件指令、指代消解与「刚才说的不算」的会话记忆管理；
+- ROS2 异构网络/多机器人下的 DDS QoS 协商、时钟同步、跨机 action 取消与分布式一致性；
+- 语音与 GRACE-ROL 抓取/负载动力学的安全协商（「抓高点/放下/递给我」）的力与倾覆约束；
+- 澄清提问的语用自然度、跨文化韵律/情绪解释与过度澄清导致的交互疲劳；
+- 慢环 LLM/VLM 非确定性输出的安全证书与可复现性；
+- 真实嵌入式平台上的实时调度验证（PREEMPT_RT vs 非实时、MCU/micro-ROS、零拷贝）；
+- 多语言/方言/代码切换与领域术语少样本适配；
+- 语音事务与动态避障/痛点阈值在极端并发下的优先级/抢占抖动。
 
-**本轮最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
-**本轮创新迭代（灵感词：动态避障/工具调用/实时推理）**：
-- **动态避障**：FIP-ROL / VCL-ROL 的痛点信号主要关注静态语义分歧与模态可靠性，缺乏对动态避障的显式建模。新增动态避障信号 η_t，由事件流的光流/运动历史或帧的稀疏光流估计得出，表征当前帧周围的相对速度与碰撞风险。η_t 与四类既有痛点（δ_t,u_t,d^{bdy}_t,ι_t）同入 MLP_p，构成 5 维痛特征，痛点分数 P_t 超阈值 τ_P 时不仅冻结切换，更触发基于 η_t 的紧急侧避/绕行动作，必要时激活蹲伏/原地停止以规避 moving obstacle。
-- **工具调用**：模式选择 formalize 为“工具调用”语义。原本的 π_θ:(p_t,φ_t,z_t)→Δ(M) 重新表述为工具调用函数 𝒯: (z_t, P_t, η_t, φ_t) → (m_t, κ_t)，其中 m_t ∈ M 被称为“调用的工具/模式”，κ_t ∈ K_parm 是随之而来的参数（如轮模式下的目标速度、腿模式下的步态频率）。工具调用遵循“语义-感知-安全三元组”：意图 z_t 提供语义目的（如“穿越缝隙”），感知 φ_t, η_t 提供实时状态校验，安全护盾在 P_t > τ_P 时强制重定向工具调用至保守模式。此举使模式决策链条可被人类读取：当前“工具”是“轮模式（速度 1.2 m/s）”，由“意图=负重平地”，经“动态避障检测未触发”验证通过。
-- **实时推理**：在事件 µs 级异步与帧 Hz 级同步的双模框架下，推理延迟是关键瓶颈。新增实时预算约束：所有感知、意图、痛点、原型匹配、工具调用必须在 T_max = 10ms 内完成。若计算超时，安全护盾强制触发保守 fallback（冻结当前模式、蹲伏、或最后已知安全模式）。这将实时性从工程假设升格为 MDP 硬约束，并在损失函数中加入惩罚项 ℒ_real = max(0, t_compute − T_max)⋅κ，确保在训练中学习到在时限内完成决策的策略。
-
-**形式化延伸**（在 EORL / FIP-ROL 基础上）：
-
-13. 动态避障信号 η_t = M_η(𝒱_t^{evt})，η_t ∈ ℝ^2，其中 𝒱_t^{evt} 是最近 Δt_evt 秒事件流的运动历史，M_η 为轻量光流网络（如 SpyNet 或 3D 事件 Transformer 的简化版），输出的 ‖η_t‖ ∈ [0,η_max] 表征动态障碍“接近程度”，方向 arg(η_t) ∈ [0,2π) 表征相对运动方向。
-
-14. 工具调用函数 𝒯: (z_t, P_t, η_t, φ_t) → (m_t, π_t)，其中 m_t ∈ M 是调用的机构模式，π_t ∈ Π_{m_t} 是模式参数（速度、 gait、姿态等）。工具调用遵循语义-感知-安全三元组：z_t 提供任务语义目的，(φ_t, η_t) 提供实时状态校验，P_t > τ_P 时 𝒯 强制重定向至保gressive 工具。
-
-15. 即时奖劆修正：$r_t = r_{task} - \lambda C_{reconf}(m_t,\mu_t) - \eta u_t - \zeta P_t - \chi \cdot \mathcal{L}_{real}(t_{compute}, T_{max})$，其中 $\mathcal{L}_{real} = \max(0, t_{compute} - T_{max}) \cdot \kappa$ 惩罚超时计算，χ > 0 是实时惩罚系数。
-
-16. 目标：$\max_{\xi,\phi,\theta,\psi,\kappa}\mathbb E[\sum_t\gamma^t r_t]$，其中包含实时预算约束条件。
-
-**下轮遗留**（在 FIP-ROL 原有遗留基础上）：
-
-- 意图潜变量 z 的先验与后验坍缩（后验趋向先验，丢失任务信息）
-- 少样本支撑集 S 的选取与去噪（失败/噪声支撑样本污染原型）
-- 痛点阈值 τ_P、τ_z 的自适应校准与误报/漏报权衡
-- 意图-模式映射的多义性（同一意图在不同地形下对应不同最优模式）
-- sim-to-real 意图编码器域偏移（人机指令表述、任务提示分布）
-- 动态避障信号 η_t 的噪声与模态歧义（纯事件光流在纹理缺失下退化）
-- 工具参数空间 Π_k 的覆盖不足（少样本下工具参数外推风险）
-- 实时预算 T_max 的硬件依赖性（不同硬件平台 T_max 差异大）
-
-**本轮最大风险**：动态避障信号 η_t 在纹理缺失、强光或遮挡下退化为噪声，导致工具调用 𝒯 基于错误的动态状态做出错误模式重定向（如前方移动物体被误判为“缝隙穿越方向”，工具调用错误切换至腿模式冲入障碍物），或者在实时预算超时时频繁触发保守回退，导致任务进展受阻。此风险需通过 η_t 的多模态冗余（事件+帧联合估计）与实时预算的软惩罚平衡解决。
-
-**本轮创新迭代逻辑链条**：动态避障信号 η_t 的引入 → 为工具调用 𝒯 提供实时状态校验 → 工具调用在少样本支撑集 S 原型匹配下携带参数 π_t → 实时预算约束确保整闭环在 T_max 内完成 → 行为克隆、面部表情、开源契约作为辅助手段提升鲁棒性，形成「感知→痛点→工具调用→实时校验→安全回退」的完整链条，既保留 FIP-ROL 的少样本适配与安全护盾框架，又在动态避障、工具语义、实时约束三个维度进行结构性改进。
+**本轮最大风险**：噪声、多说话人、口音或对抗音频下的流式 ASR 产生高置信错转写（尤其否定/方向/程度词），叠加指代接地错误与 ROS2 链路超时、乱序或队列积压，导致机器人执行错误或过期的语音事务（例如把「绕过移动障碍」听成「冲过去」或延迟执行「停」），在物理护盾来得及响应前造成碰撞、倾覆或抓取损坏；必须依靠旁路安全词、授权/语义防火墙、TTL 与取消不变量、契约监控及最坏情形降级缓解。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
