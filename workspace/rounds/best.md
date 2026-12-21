@@ -38,6 +38,13 @@
 - **价值对齐**：在步骤 2.5 中引入价值对齐损失 $\mathcal{L}_{val}$，确保生成动作与人类意图/伦理规则对齐；$\mathcal{L}_{val}$ 与 $\mathcal{L}_{cs}$ 共同过滤违反价值的动作；步骤 4 中，价值置信度 $\kappa_{val}$ 参与触发条件判断；步骤 5 中，价值收缩系数 $\sigma(-\beta_{val}\cdot\mathcal{D}_{val})$ 调谐谐波权重，确保动作序列在价值空间的连续性。
 
 **本轮最大风险**：腕部相机 extrinsic 标定错误或事件相机时间同步偏差导致 $z_{wrist/ev}$ 条件化错误，使扩散策略生成与真实状态不匹配的动作；价值对齐范式若定义不当可能过度限制动作多样性，抑制创新；两者叠加威胁 C15 硬闸门的有效性。仅能通过多模态一致性检查、传感器健康监测、ROS2 超时降级与 C15 硬闸门组合检测与纠正。
+
+**新增灵感整合（异常检测 / 物体泛化 / 全身控制）——第 1 轮迭代**：
+- **异常检测**：在步骤 0 中引入实时状态异常检测模块，监控关节扭矩、运动学残差与接触力检测，输出异常得分 $lpha_{ano} \in [0,1]$；$lpha_{ano} < lpha_{th}$ 触发保守降级策略，并通过 C15 硬闸门兜底确保安全。异常检测不仅用于风险监测，更在步骤 2.5/5 中作为软约束进入谐波权重收缩，确保检测到的异常状态得到优先保守处理。
+- **物体泛化**：在步骤 1 中新增对象泛化编码 $z_{gen} = 	ext{Enc}_{gen}(x_{obj}, \mathcal{G}_{obj})$，利用常识知识图谱 $\mathcal{K}$ 中的物理属性外推能力，使扩散策略能够面向未见对象生成可行动作；步骤 2 中，$z_{gen}$ 与 $z_{ctx}$ 经多模态注意力融合，指导动作生成的物理约束；步骤 2.5 中，泛化距离 $D_{gen}$ 用于原型匹配的软过滤，缺失原型时回退至全身运动生成；步骤 5 中，对象泛化权重 $\sigma(-eta_{gen}\cdot(1-\eta_{gen}))$ 调谐谐波权重，确保泛化能力的持续性。
+- **全身控制**：在步骤 2.5 中新增全身运动学一致性检查 $c_{fb,j} = \sigma_{min}(J_{fb}(q_{next,j})) > \sigma_{th}^{fb}$，确保关节增量在全身范围内无奇异点且姿态连续；步骤 3 中新增全身能耗检查 $c_{eff,j} = E_{fb,j} < E_{max}$；步骤 5 中，全身姿态权重 $\sigma(-eta_{fb}\cdot(1-c_{fb,j})) \cdot \sigma(-eta_{post}\cdot(1-c_{post,j}))$ 调谐谐波权重，确保动作在全身运动空间的连续性与可达性。
+
+**本轮最大风险**：异常检测阈值 $lpha_{ano}$ 与全身运动学约束 $c_{fb,j}$ 之间的协同失效：当异常检测系统对正常的全身运动误报，或当全身奇异点约束在动态环境下过于保守导致有效任务被过度滤除时，两者叠加可能使系统频繁触发保守降级，既降低任务成功率，又可能因过度保守而触发 C15 硬闸门的频繁激活，长期运行下导致任务连贯性丧失与人类信任度下降；仅能通过线下阈值统计、动态阈值调度、多模态一致性检查与 C15 硬闸门的组合使用来缓解。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -314,4 +321,108 @@ log 记录：随机种子、ROS2 参数、场景 ID、η_sc、η_{wrist}、η_{e
 
 ### 备注
 本轮在第 5 轮基础上整合「腕部相机/事件相机/价值对齐」三个灵感词，通过多模态感知增强扩散策略的场景依从性，通过价值对齐原则约束动作生成的伦理安全性，同时保持 C15 硬闸门作为最后防线，确保系统在感知增强的同时不会牺牲安全边界。所有新增约束均为软收紧或收率收缩形式，硬闸门语义不被任何学习组件削弱。
+
+
+### 新增符号定义（继承第 6 轮；新增异常/对象/全身相关）
+
+**异常检测层：**
+- $z_{ano} = 	ext{Enc}_{ano}(s_{curr}) \in \mathbb{R}^{d_{ano}}$：异常编码从当前状态 $s_{curr}$（关节扭矩、运动学残差、接触力）编码，输出异常分布概率
+- $lpha_{ano} = \mathcal{D}_{ano}(z_{ano}) \in [0,1]$：异常得分，$lpha_{ano} = 1$ 正常，$lpha_{ano} 	o 0$ 检测到异常
+- $\mathcal{L}_{ano}$：异常对比损失，并入 $\mathcal{L}_{SSL}$，惩罚与异常检测结果不一致的动作
+
+**对象泛化层：**
+- $\mathcal{G}_{obj} = \{g_1, \dots, g_M\}$：对象泛化库，每个 $g_m = (c_{cat}, \mathcal{P}_{phys}, \mathcal{C}_{geom})$ 包含类别、物理属性、几何约束
+- $z_{gen} = 	ext{Enc}_{gen}(x_{obj}, \mathcal{G}_{obj}) \in \mathbb{R}^{d_{gen}}$：对象泛化嵌入，编码网络为 CNN + 属性投影，输出可转移语义特征
+- $\eta_{gen} \in [0,1]$：对象泛化置信度，表示对新对象处理的可靠性，$\eta_{gen} < \eta_{gen}^{th}$ 触发保守降级
+- $\mathcal{D}_{gen} = \min_{g \in \mathcal{G}_{obj}} 	ext{dist}(z_{gen}, g)$：泛化距离，衡量生成动作与对象原型的匹配程度
+- $\mathcal{L}_{gen}$：对象泛化损失，并入 $\mathcal{L}_{SSL}$，确保泛化动作符合物理常识
+
+**全身控制层：**
+- $\mathcal{J}_{fb} = \{j_1, \dots, j_{n_j}\}$：全身雅各比堆叠，包含所有链接的雅各比矩阵
+- $c_{fb,j} = \sigma_{min}(\mathcal{J}_{fb}(q_{next,j})) > \sigma_{th}^{fb}$：全身奇异点避免标记
+- $w_{dist,j} = \|q_j - q_{ref,j}\|_{\Sigma_q}$：全身姿态距离，权重协方差 $\Sigma_q$ 的关节偏差
+- $c_{post,j} = w_{dist,j} < \delta_{post}$：姿态连续性检查标记
+- $E_{fb,j} = \sum \|	au_{joint}\| \cdot \Delta t$：全身能耗，$c_{eff,j} = E_{fb,j} < E_{max}$ 能力匹配标记
+
+**算法步骤扩展（在第 6 轮步骤基础上新增）**
+
+**步骤 0 扩展 - 异常检测与对象泛化检索（继承第 6 轮；新增）**
+```
+# 在现有步骤 0 后新增：
+z_{ano}, α_{ano} = DetectAnomaly(x_{curr}, S_{state})  # 实时状态异常检测
+z_{gen}, η_{gen} = GeneralizeObject(x_{obj}, G_{obj})    # 对象泛化检索
+# 将异常得分和泛化置信度写入 TTS 播报摘要
+```
+
+**步骤 1 扩展 - 多模态编码与融合（继承第 6 轮步骤 1；新增 z_{ano}/z_{gen}）**
+```
+z_lang = LLM_encode(task_description)
+z_sc = Enc_sc(x_curr, S)
+z_{nav} = Enc_{nav}(x_{curr}, T, g_{nav})
+z_{proto} = Enc_{proto}(p_{best}, P, z_{lang})
+z_{cs} = Enc_{cs}(x_{curr}, K)
+z_{wrist} = Enc_{wrist}(I_{wrist}, S_{wrist})
+z_{event} = Enc_{event}(E_{ev}, x_{curr})
+z_{ano} = Enc_{ano}(s_{curr})                          # 新增：异常编码
+z_{gen} = Enc_{gen}(x_{obj}, G_{obj})                  # 新增：对象泛化编码
+z_ctx = AttnFuse(z_lang, z_{sc}, z_{nav}, z_{proto}, z_{cs}, z_{wrist}, z_{event}, z_{ano}, z_{gen})  # 新增：z_{ano}, z_{gen} 融合
+c_{LA,j} = cos_sim(z_ctx, z_{action,j}) > τ_{LA}
+```
+
+**步骤 2 扩展 - 条件扩散采样（继承第 6 轮步骤 2；新增 z_{ano}/z_{gen} 条件）**
+```
+{â_{j,1:H}}_{j=1..C} ~ π_diff(· | x_{curr}, z_{g_k}, z_ctx, z_{sc}, z_{nav}, z_{proto}, z_{cs}, z_{wrist}, z_{event}, z_{ano}, z_{gen})  # CFG 以 z_ctx 条件（新增：z_{ano}, z_{gen}}
+a_j = â_{j,1}
+z_{action,j} = MLP_action(a_j)
+{x̂_{j,t}}_{t=1}^h = SimRollout(x_{curr}, a_j, h)
+R̂_{sim,j} = Critic_ψ({x̂_{j,t}}, z_{g_k})
+
+# 创新点评分扩展（继承并扩展第 5/6 轮）
+μ_{diff} = (1/C) Σ_{j=1}^C â_{j,1}
+σ_{diff} = sqrt((1/C) Σ_{j=1}^C ||â_{j,1} - μ_{diff}||_2^2)
+I(a_j) = ||â_{j,1} - μ_{diff}||_2 / (σ_{diff} + ε) · (1 - r_{eth,j}) · (1 - λ_{proto} · D_{proto}) · (1 - λ_{cs} · (1 - κ_{sense})) · α_{ano} · (1 - D_{gen} · (1 - κ_{gen}))
+c_{inn,j} = I(a_j) ≥ τ_{inn}
+```
+
+**步骤 2.5 扩展 - 全身平衡/异常/对象/价值过滤（继承第 6 轮步骤 2.5；新增全身/异常/泛化过滤）**
+```
+q_{next,j} = q_{curr} + Δq_j
+c_{bal,j} = ||Δω_j|| < ω_{max} ∧ CoM(q_{next,j}) ∈ P_{support}(q_{curr})
+c_{nav,j} = D_{path}(W, q_{next,j}) < δ_{path}
+c_{damp,j} = λ_{adapt}(j) · ||Δω_j|| < ω_{max}
+λ_{adapt}(j) = λ_0 · σ(α · r_{eth,j} - β · ||Δq_j||) · σ(−γ_{proto} · D_{proto})
+
+# 新增：全身运动学一致性
+c_{fb,j} = σ_{min}(J_{fb}(q_{next,j})) > σ_{th}^{fb}     # 全身奇异点避免
+w_{dist,j} = ||q_j - q_{ref,j}||_{Σ_q}                    # 与参考姿态距离
+c_{post,j} = w_{dist,j} < δ_{post}                       # 姿态连续性检查
+
+# 新增：异常过滤
+α_{ano,j} = AnomalyScore(â_j, s_{curr});  c_{ano,j} = α_{ano,j} ≥ α_{th}     # 异常置信度检查
+# 若 c_{ano,j} = 0：强制保守降级，权重全部乘以 γ_{ano} << 1
+
+c_{cs,j} = κ_{sense,j} ≥ κ_{th}                         # 常识置信度检查
+c_{val,j} = κ_{val,j} ≥ κ_{val}^{th}                   # 价值置信度检查
+c_{gen,j} = η_{gen,j} ≥ η_{gen}^{th}                   # 对象泛化置信度检查
+c_phy_j = 关节限位 ∧ 力矩上限 ∧ 奇异点回避 ∧ 碰撞自由 ∧ c_{fb,j} ∧ c_{hw,j} ∧ c_{cs,j} ∧ c_{ano,j}  # 新增 c_{fb,j}, c_{ano,j}
+c_{gen}_j = κ_{gen,j} ≥ κ_{gen}^{th}                   # 对象泛化约束标记
+c_val_j = κ_{val,j} ≥ κ_{val}^{th}
+```
+
+**步骤 5 扩展 - 谐波选择扩展（继承第 6 轮步骤 5；新增异常/对象/全身收缩）**
+```
+w̃_j = w_j · σ(−β_{adv}·max(0,m_{th}−m_j)) · σ(−β_{bal}·||Δω_j||) · σ(−β_{tra}·ℒ_{traj})
+       · c_{LA,j} · c_{sim,j} · c_{phy,j} · c_{cap,j} · c_{int,j} · c_{prog,j} · c_{eth,j}
+       · σ(−β_{inn}·max(0,κ−I(a_j))) · σ(−β_{sc}·max(0,η_{th}−η_{sc})) · σ(−β_{nav}·D_{path}) · σ(−β_{proto}·D_{proto}) · σ(−β_{cs}·(1−κ_{sense})) · σ(−β_{wrist}·(1−η_{wrist})) · σ(−β_{event}·(1−η_{event})) · σ(−β_{val}·(1−κ_{val})) · σ(−β_{ano}·(1−α_{ano})) · σ(−β_{gen}·(1−η_{gen})) · σ(−β_{fb}·(1−c_{fb,j})) · σ(−β_{post}·(1−c_{post,j}))   # 新增：异常/对象/全身置信度收缩
+# c_{eth,j} = 0 时权重置零（C15 兜底）；α_{ano} < α_{th} 时额外收缩并保守降级；D_{gen} > D_{gen}^{th} 时额外收缩；c_{fb,j} < σ_{th}^{fb} 时额外收缩并保守降级
+```
+
+**步骤 6 扩展 - 论文日志扩展（继承第 6 轮步骤 6；新增异常/对象/全身日志）**
+```
+# 论文日志新增记录项：
+# 异常相关：α_{ano}、检测延迟、误报率、漏报率
+# 对象泛化相关：η_{gen}、泛化距离 D_{gen}、未见对象成功率
+# 全身控制相关：c_{fb,j}、c_{post,j}、全身能耗 E_{fb,j}、姿态偏差 w_{dist,j}
+# 后台自监督更新扩展：
+L_{SSL} = λ_d L_{dyn} + λ_n L_{NCE} + λ_ρ L_ρ + λ_c L_{cyc} + λ_{diff} L_{diff} + λ_{sc} L_{sc} + λ_{cs} L_{cs} + λ_{ev} L_{ev} + λ_{val} L_{val} + λ_{ano} L_{ano} + λ_{gen} L_{gen}
 <!-- ARTIFACT:END -->
