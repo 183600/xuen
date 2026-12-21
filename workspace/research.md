@@ -3,185 +3,181 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 4 轮（灵感词：伦理审查 / 关节空间控制 / 扩散策略）
+# 灵感循环 · 第 5 轮（灵感词：ROS2 / 场景驱动创新 / 论文发表）
 
-**核心迭代**：在 SIM-INTERACT-PVS（第 3 轮：分层决策规划 / 语音闭环 / 自监督校准）之上做叠加式升级，命名为 **SIM-INTERACT-PVS-EJD**（Ethical–Joint–Diffusion），三个维度叠加，不改变第 3 轮任何既有门控语义，仅在步骤 0/2/2.5/3/3.9/4/4.5/5/6 新增增量层，C15 兜底保持为最终硬闸门：
+**核心迭代**：在 SIM-INTERACT-PVS-EJD（第 4 轮：伦理审查 / 关节空间控制 / 扩散策略）之上做叠加式升级，命名为 **SIM-INTERACT-PVS-EJD-RS**（ROS2 + Scenario），三个维度叠加，不改变第 4 轮任何既有门控语义，仅在步骤 0/1/2/2.5/6 新增增量层，C15 兜底保持为最终硬闸门：
 
-1. **伦理审查 → 伦理门控三态审查（新增步骤 3.9，步骤 4/4.5/5 关联）**：引入人类价值约束集 $\mathcal{C}_{eth}$ 与伦理批评者 $Critic_{eth}$，对每个关节空间动作候选做「允许 / 软确认 / 禁止」三态审查。禁止项（$r_{eth}>\tau_{eth}^{hard}$）直接置零权重并触发 C15 兜底；软确认项（$\tau_{eth}^{soft}<r_{eth}\le\tau_{eth}^{hard}$）进入步骤 4 澄清通道，由操作员通过 TTS/文本确认后方可执行。伦理审查独立于语义门控（$c_{LA}/c_{sim}/c_{vc}$），封堵「语义正确但伦理违规」的盲区。
+1. **ROS2 → 仿真到真机的中间件层（新增 ROS2 节点、硬件接口、实时调度）**：引入 ros2_control 硬件接口 $\text{HWIf}$、控制节点 $\text{Node}_{ctrl}$，订阅 /joint_states、发布 /joint_trajectory，经动作服务器下发关节增量；真机力矩反馈 $\tau_{hw}$ 回馈至 $c_{phy,j}$；仿真/真机通过参数服务器切换，同一算法代码在 Gazebo/Isaac Sim 与真机上复用。控制循环绑定 ROS2 周期 $\Delta t_{ros}$，扩散采样在独立非实时线程，主线程仅做门控与发布，保证帧预算。
 
-2. **关节空间控制 → 动作空间迁移至关节域（步骤 2/2.5/3 重构）**：策略输出关节增量 $\Delta q\in\mathbb{R}^{n_j}$（替代末端笛卡尔 $\Delta x$）；FK/IK、碰撞与平衡检查在关节域执行；雅各比奇 $J(q)$ 映射任务空间与关节空间；关节限位 $q\in[q_{min},q_{max}]$、力矩上限 $\|\tau_q\|_\infty\le\tau_{max}$、奇异点回避 $\sigma_{min}(J)>\sigma_{th}$ 作为硬约束。避免 IK 多解与奇异性，提升运动学保真度与 sim-to-real 一致性。
+2. **场景驱动创新 → 场景库 + 场景条件扩散（步骤 0/1/2 重构）**：引入场景库 $\mathcal{S}=\{s_i\}$，每个场景包含感知状态、场景嵌入、伦理约束集、参考动作；步骤 0 检索最近邻场景 $z_{sc}=\text{Enc}_{sc}(x_{curr},\mathcal{S})$；步骤 1 将 $z_{sc}$ 与 $z_{lang}$ 经注意力融合；步骤 2 扩散策略条件化为 $\pi_{diff}(a_{1:H}|x,z_{g_k},z_{lang},z_{sc})$，生成适配当前场景的多模态关节片段。场景驱动使策略在重复场景下快速泛化，在新场景下保守降级。
 
-3. **扩散策略 → 条件扩散策略替代单点策略采样（步骤 2 重构）**：$\pi_{diff}(a_{1:H}|x,z_{g_k},z_{lang})$ 经 DDIM $N_{diff}$ 步去噪生成多模态动作片段，取首帧（或整片段）进入滚动；以 $z_{lang}$ 做 classifier-free guidance 提升语义依从。扩散的多模态分布更适合复杂操作的多解空间，与 critic 评分解耦。
+3. **论文发表 → 消融矩阵 + 标准化指标 + 可重复性方案（产物区新增）**：新增消融矩阵 $\mathcal{A}$（去 ROS2 / 去 场景 / 去 伦理 / 去 扩散）、指标集 $\mathcal{M}$（成功率、伦理召回、帧耗时、sim-to-real 位姿误差、平滑度）、可重复性方案 $\mathcal{R}$（随机种子、版本锁、开源仓库、基线实现）。使结果可发表、可复核、可递交顶会。
 
-**耦合关系**：扩散策略生成关节空间动作片段 → 伦理审查三态门控 → 关节域 FK/平衡/进度/critic 评分 → 谐波选择。Round 3 的语音通道复用于播报伦理确认与计划摘要；SSL 后台新增 $\mathcal{L}_{diff}$ 并对 $Critic_{eth}$ 做影子评估。三者与 PVS 构成「扩散生成多解、关节空间保真执行、伦理审查硬约束」的正循环。
+**耦合关系**：场景检索 → 场景条件扩散生成关片段 → 伦理审查三态门控 → 关节域 FK/平衡/力矩（含真机反馈）/进度/critic 评分 → 谐波选择 → ROS2 硬件接口下发。语音通道复用于播报场景摘要与伦理确认；SSL 后台新增场景对比损失 $\mathcal{L}_{sc}$。三者与 PVS 构成「场景感知、扩散生成、ROS2 真机闭环、论文级评估」的正循环。
 
-**下轮遗留**：伦理约束集 $\mathcal{C}_{eth}$ 的真机标注协议与伦理批评者对齐、关节空间 sim-to-real 动力学偏差标定、DDIM 步数与帧预算的 trade-off、伦理软确认的操作员响应超时策略、扩散–critic 分布错位检测。
+**下轮遗留**：ROS2 硬件接口与真机动力学标定、场景库构建与检索召回率、场景条件扩散对新场景的 OOD 检测、ROS2 实时抖动与帧预算 trade-off、论文消融与基线的统计显著性验证。
 
-**本轮最大风险**：伦理审查与扩散策略的多模态输出可能形成「伦理洗白」闭环——扩散生成的动作在 $Critic_{eth}$ 分数下看似合规，而 $Critic_{eth}$ 本身在 SSL 自训练中与扩散分布共同漂移，导致「自洽但不道德」的动作通过全部门控；仅能依赖独立真值探针、影子回滚与 C15 硬闸门作为最后防线。
+**本轮最大风险**：场景检索错误或场景分布外（OOD）样本导致 $z_{sc}$ 条件化错误，使扩散策略生成在伦理分数下看似合规但与真实场景不匹配的动作，且 ROS2 真机实时抖动可能吹爆帧预算，两者叠加威胁 C15 硬闸门的有效性；仅能通过场景置信度阈值、OOD 探针、ROS2 超时降级与 C15 硬闸门组合检测与纠正。
 
-**新增灵感整合（自主导航 / 上下文理解 / 多视角视觉）**：
-- **自主导航** 于步骤 0 引入子目标自主分解，步骤 3.8 扩展进度门控以追踪导航目标进度；导航子目标在关节空间伦理约束下生成，冲突时自动保守降级为安全静止。伦理审查提前介入导航子目标生成，避免「语义正确但伦理违规」的导航路径。
-- **上下文理解** 于步骤 1 引入上下文嵌入 $z_{ctx}$，对语言编码进行注意力融合，提升语义歧义的消解能力；于步骤 3.9 使伦理风险评估上下文化，对关键感知状态（易碎物体、人体禁区）的检测结果进行条件化，减少伦理误报。上下文编码仅保留任务相关信息，通过数据处理不等式保证不丢失任务相关信息。
-- **多视角视觉** 于步骤 0 引入多视角融合网络 $\mathcal{F}_{fuse}$，提供完整几何覆盖以支持关节空间碰撞与平衡检查；步骤 4.7 新增多视角一致性检查，在视觉遮挡或光照突变时通过一致性分数软降级而非硬裁决，避免虚幻状态误导控制。多视角融合增量 <3ms 落在 <24ms 帧预算内。
+**新增灵感整合（可复现性 / 开源 / 统计显著性）**：
+- **可复现性** 于步骤 6 引入实验日志 $\mathcal{L}_{log}$，记录随机种子、ROS2 参数、场景 ID、门控触发次数；产物区给出完整消融矩阵与置信区间，支撑论文发表。
+- **开源** 在产物区附发布清单：算法代码、ROS2 功能包、场景库、基线实现、评测脚本，全部托管并附 DOI。
+- **统计显著性** 产物区规定 Wilcoxon 符号秩检验与 Bonferroni 校正，成功率提升需 $p<0.05$ 且 95% 置信区间不含 0，避免偶然性结论。
 
-**新增风险**：多视角视觉的外标一致性假设在遮挡或光照突变下可能失效，导致 $x_{curr}^{mv}$ 虚幻状态误导 downstream 伦理审查与关节空间控制；仅能通过视觉一致性检查、独立真值探针与 C15 硬闸门的组合拳检测与纠正。
-
-**创新点提炼与运动控制增强**：
-- **创新点提炼**：在扩散策略生成的C个关节增量候选 $\{â_{j,1}\}_{j=1}^C$ 上，引入创新点评分 $I(a_j)$，定义为相对于扩散分布均值的标准化距离，经伦理风险标准化惩罚：$I(a_j) = \frac{\|a_j - \mu_{diff}\|_2}{\sigma_{diff}} \cdot (1 - r_{eth,j})$。仅保留通过伦理三态审查（$c_{eth,j} \in \{1, 0.5\}$）中创新得分前 $\kappa$ 的动作进入谐波选择，抑制冗余或保守动作，扩展可行动作集的有效覆盖率。创新点评分在步骤 5（谐波选择）中与 $c_{LA_j}, c_{sim_j}, c_{phy_j}, c_{cap_j}, c_{int_j}, c_{prog_j}, c_{eth_j}$ 同等参与权重乘积，通过 $\sigma(-\beta_{inn}\cdot \max(0, \kappa - I(a_j)))$ 实现软剪枝。
-- **运动控制增强**：引入自适应运动阻尼 $\lambda_{adapt}(j) = \lambda_0 \cdot \sigma(\alpha \cdot r_{eth,j} - \beta \cdot \|Δq_j\|)$，根据关节增量的伦理风险和运动幅度动态调节阻尼系数。在高伦理风险区域（$r_{eth,j} > \tau_{eth}^{soft}$）增大阻尼以抑制激进运动，在低风险区域减小阻尼以提升运动敏捷性；于步骤 2.5 中通过 $\lambda_{adapt}(j) \cdot \|\Delta\omega_j\| < \omega_{max}$ 表征，确保运动控制在伦理边界内的稳定性。
+**新增风险**：ROS2 真机硬件延迟与时钟不同步可能导致控制指令滞后，使 $c_{phy}$ 基于过时状态；场景库覆盖不足导致 OOD 场景下检索到错误场景，误导扩散条件化；两者均通过 ROS2 超时看门狗、OOD 探针与 C15 硬闸门缓解。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## SIM-INTERACT-PVS-EJD 仿真锚定 · 伦理审查 · 关节空间控制 · 扩散策略算法设计（第4轮迭代）
+## SIM-INTERACT-PVS-EJD-RS 仿真锚定 · 伦理审查 · 关节空间控制 · 扩散策略 · ROS2 真机闭环 · 场景驱动创新 算法设计（第 5 轮迭代）
 
-> 灵感循环 · 第 4 轮（灵感词：伦理审查 / 关节空间控制 / 扩散策略）。在第 3 轮 SIM-INTERACT-PVS（分层决策规划 / 语音闭环 / 自监督校准）与 C15 CAAG 防火墙之上叠加：不改变第 3 轮任何既有门控语义，新增（i）伦理审查三态门控、（ii）关节空间控制动作域、（iii）条件扩散策略生成层。
+> 灵感循环 · 第 5 轮（灵感词：ROS2 / 场景驱动创新 / 论文发表）。在第 4 轮 SIM-INTERACT-PVS-EJD（伦理审查三态门控 / 关节空间控制 / 条件扩散策略）与 C15 CAAG 防火墙之上叠加：不改变第 4 轮任何既有门控语义，新增（i）ROS2 仿真到真机中间件层、（ii）场景库 + 场景条件扩散、（iii）论文发表级消融与可重复性方案。
 
 ### 设计动机
 
-- 第 3 轮管线在末端笛卡尔空间做单点动作采样，缺乏对人类价值约束的显式审查，存在「语义可通过但伦理违规」的盲区（如动作语义正确但会进入人体禁区或对易碎物体施力过大）。
-- 笛卡尔空间 IK 多解与奇异点导致动作抖动与 sim-to-real 不一致；关节空间控制将 FK/IK/碰撞/平衡下沉至关节域，消除多解歧义。
-- 单点策略 $\pi_\theta$ 难以覆盖复杂操作的多模态动作分布；条件扩散策略经 DDIM 去噪生成多解片段，与 critic 评分解耦，扩大可行动作集。
-- **创新点提炼与运动控制增强**：扩散生成的多模态动作需要创新点评筛选以避免冗余；运动控制需在伦理边界内保持稳定性而非单纯追求性能。
+- 第 4 轮管线停留在仿真，缺乏与真机中间件的对接，无法验证 sim-to-real 一致性；ROS2 是机器人真机控制的事实标准，缺少 ROS2 接口的算法无法部署与发表。
+- 仅以语言 $z_{lang}$ 条件化的扩散策略对场景变化（光照、物体布局、人体位置）敏感，泛化性弱；场景驱动创新通过场景库检索与场景条件化，使策略在重复场景下快速泛化、在新场景下保守降级。
+- 机器人学顶会论文需要严谨的消融矩阵、标准化指标、统计显著性验证与可重复性方案；缺乏这些，算法难以递交。
+- 三者叠加形成「场景感知 → 扩散生成 → 伦理门控 → 关节域执行 → ROS2 真机闭环 → 论文级评估」的完整研究闭环。
 
 ### 符号定义
 
-（继承第 3 轮全部符号：$z_{lang}, z_{g_k}, z_{action,j}, c_{LA,j}, c_{sim}, \gamma_{int}, \hat R_{sim}^{opt}, \text{SimRollout}, \text{Enc}_g, \text{Verb}_\eta, \hat\rho_\chi, c_{prog}, Q_j, \lambda_P, c_{vc}, \mathcal{L}_{SSL}, \mathcal{V}_{fix}$ 等；新增：）
+（继承第 4 轮全部符号：$z_{lang}, z_{g_k}, z_{action,j}, c_{LA,j}, c_{sim}, \gamma_{int}, \hat R_{sim}^{opt}, \text{SimRollout}, \text{Enc}_g, \text{Verb}_\eta, \hat\rho_\chi, c_{prog}, Q_j, \lambda_P, c_{vc}, \mathcal{L}_{SSL}, \mathcal{V}_{fix}, \mathcal{C}_{eth}, Critic_{eth}, \tau_{eth}^{soft}, \tau_{eth}^{hard}, r_{eth,j}, c_{eth,j}, q, \dot q, \ddot q, \tau_q, FK, J, q_{min}, q_{max}, \tau_{max}, \sigma_{th}, c_{phy,j}, c_{bal,j}, \pi_{diff}, \mathcal{L}_{diff}, \mu_{diff}, \sigma_{diff}, I(a_j), \kappa, \lambda_{adapt}$ 等；新增：）
 
-**伦理审查：**
-- $\mathcal{C}_{eth}=\{c^{(e)}_1,\dots,c^{(e)}_E\}$：人类价值/伦理约束集（禁止进入人体禁区、禁止对易碎对象施力过大、禁止强力碰撞、要求最小阻力路径等）
-- $Critic_{eth}(x,a,z_{lang})\in[0,1]$：伦理风险分数，越高风险越大；在影子集上与独立真值探针对齐
-- $\tau_{eth}^{soft},\tau_{eth}^{hard}\in[0,1]$：软确认阈值与硬禁止阈值，$0\le\tau_{eth}^{soft}<\tau_{eth}^{hard}\le1$
-- $r_{eth,j}=Critic_{eth}(x_{curr},a_j,z_{lang})$；三态：
-  - $r_{eth,j}\le\tau_{eth}^{soft}$：允许，$c_{eth,j}=1$
-  - $\tau_{eth}^{soft}<r_{eth,j}\le\tau_{eth}^{hard}$：软确认，$c_{eth,j}=0.5$，进入步骤 4 澄清通道
-  - $r_{eth,j}>\tau_{eth}^{hard}$：禁止，$c_{eth,j}=0$，权重置零（C15 兜底）
-- $\mathcal{M}_{eth}\in\{0,1\}$：伦理安全模式开关，$\exists j:c_{eth,j}=0\land \tilde w_j=0\ \forall j\implies\mathcal{M}_{eth}=1$
+**ROS2 层：**
+- $\text{Node}_{ctrl}$：ROS2 控制节点，订阅 /joint_states，经动作服务器发布 /joint_trajectory，下发关节增量至真机
+- $\text{HWIf}$：ros2_control 硬件接口，读取真机关节位置 $q_{hw}$、速度 $\dot q_{hw}$、力矩 $\tau_{hw}\in\mathbb{R}^{n_j}$
+- $\Delta t_{ros}\in\mathbb{R}^+$：ROS2 控制周期（建议 1–5ms）；主控制循环绑定该周期
+- $\mathcal{T}_{ros}\in\{0,1\}$：ROS2 超时看门狗，$\Delta t_{ros}>\Delta t_{max}\implies\mathcal{T}_{ros}=1$，触发安全静止
+- $q_{curr}\leftarrow q_{hw}$：真机状态覆盖仿真状态（真机模式下）
 
-**关节空间控制：**
-- $q\in\mathbb{R}^{n_j}$：关节位置；$\dot q,\ddot q$：速度/加速度；$\tau_q\in\mathbb{R}^{n_j}$：关节力矩
-- $a_j=\Delta q_j\in\mathbb{R}^{n_j}$：关节增量动作（替代笛卡尔 $\Delta x$）
-- $FK(q):\mathbb{R}^{n_j}\to SE(3)$；$J(q)\in\mathbb{R}^{6\times n_j}$：雅各比奇
-- $q_{min},q_{max}$：关节限位；$\tau_{max}$：力矩上限；$\sigma_{th}$：奇异点回避阈值
-- $c_{phy,j}=\mathbb{1}\{q_{curr}+\Delta q_j\in[q_{min},q_{max}]\}\land\mathbb{1}\{\|\tau_q(q_{curr},\Delta q_j)\|_\infty\le\tau_{max}\}\land\mathbb{1}\{\sigma_{min}(J(q_{curr}))>\sigma_{th}\}\land\text{obstacle\_free}(FK(q_{curr}+\Delta q_j),sdf)$
-- $c_{bal,j}=\|\Delta\omega_j\|<\omega_{max}\land CoM(q_{curr}+\Delta q_j)\in P_{support}(q_{curr})$
+**场景驱动层：**
+- $\mathcal{S}=\{s_1,\dots,s_S\}$：场景库，$s_i=(x_i,z_{sc,i},\mathcal{C}_{eth,i},\pi_{ref,i})$
+- $z_{sc}=\text{Enc}_{sc}(x_{curr},\mathcal{S})\in\mathbb{R}^{d_{sc}}$：场景嵌入，经最近邻/ANN 检索得
+- $\pi_{diff}(a_{1:H}|x,z_{g_k},z_{lang},z_{sc})$：场景条件扩散策略
+- $\text{Retrieve}(\mathcal{S},x_{curr})$：场景检索，返回 Top-1 场景及其置信度 $\eta_{sc}\in[0,1]$
+- $\eta_{sc}<\eta_{th}$：OOD 场景，触发保守降级（仅 $c_{eth}=1$ 候选，阻尼增大）
+- $\mathcal{L}_{sc}$：场景对比损失，并入 $\mathcal{L}_{SSL}$
 
-**扩散策略：**
-- $\pi_{diff}(a_{1:H}|x,z_{g_k},z_{lang})$：条件扩散策略，生成动作片段长度 $H$（关节增量序列）
-- 扩散前向：$a_t=\sqrt{\bar\alpha_t}\,a_{1:H}+\sqrt{1-\bar\alpha_t}\,\epsilon,\ \epsilon\sim\mathcal{N}(0,I)$
-- 去噪网络 $\epsilon_\theta(a_t,t,x,z_{g_k},z_{lang})$；损失 $\mathcal{L}_{diff}=\mathbb{E}_{t,a,\epsilon}[\|\epsilon-\epsilon_\theta(a_t,t,x,z_{g_k},z_{lang})\|_2^2]$
-- DDIM $N_{diff}$ 步采样生成 $C$ 条片段，取首帧 $a_j=\hat a_{j,1}$ 进入 rollout（或整片段 rollout）；classifier-free guidance 以 $z_{lang}$ 条件化
-- $\mathcal{L}_{SSL}$ 新增 $\lambda_{diff}\mathcal{L}_{diff}$，$Critic_{eth}$ 并入影子评估
-
-**创新点提炼：**
-- $\mu_{diff} = \frac{1}{C}\sum_{j=1}^C â_{j,1}$：扩散候选首帧均值
-- $\sigma_{diff} = \sqrt{\frac{1}{C}\sum_{j=1}^C \|â_{j,1} - \mu_{diff}\|_2^2}$：扩散候选首帧标准差
-- $I(a_j) = \frac{\|a_j - \mu_{diff}\|_2}{\sigma_{diff} + \epsilon} \cdot (1 - r_{eth,j})$：创新点评分，$\epsilon=10^{-8}$防止零除；$\frac{\|a_j - \mu_{diff}\|_2}{\sigma_{diff}}$ 衡量相对于分布均值的距离，$(1 - r_{eth,j})$ 经伦理风险标准化惩罚，得分高者兼具创新性与伦理合规性
-- $\kappa \in (0,1]$：创新量化阈值，仅保留前 $\kappa$ 分数候选进入谐波选择
-- $\lambda_{adapt}(j) = \lambda_0 \cdot \sigma(\alpha \cdot r_{eth,j} - \beta \cdot \|Δq_j\|)$：自适应运动阻尼，$\sigma(x) = \frac{1}{1+e^{-x}}$ sigmoid函数，$\lambda_0$基础阻尼系数，$\alpha,\beta$调节参数
+**论文发表层：**
+- $\mathcal{A}$：消融矩阵，行为配置（基线/+伦理/+关节/+扩散/+场景/+ROS2），列为指标
+- $\mathcal{M}$：指标集，含成功率、伦理硬禁止召回、帧耗时 p99、sim-to-real 终端位姿误差、平滑度 $\int\|\ddot q\|dt$
+- $\mathcal{R}$：可重复性方案，含随机种子、ROS2 参数版本、场景库快照、开源仓库与 DOI
+- $\text{Wilcoxon}$ 符号秩检验 + Bonferroni 校正，成功率提升需 $p<0.05$ 且 95% 置信区间不含 0
 
 **算法步骤**
 
-**步骤 0 - 分层计划维护（继承第 3 轮；新增伦理简报）**
+**步骤 0 - 分层计划维护（继承第 4 轮；新增 ROS2 初始化与场景检索）**
 ```
 if 新指令 or Replan:
     G = Decomp(z_lang)
-    TTS 播报计划摘要 + 伦理约束提醒（$\mathcal{C}_{eth}$ 摘要），操作员确认
+    s_best, η_sc = Retrieve(S, x_curr)            # 场景检索（新增：第 5 轮）
+    z_sc = Enc_sc(x_curr, S)
+    TTS 播报计划摘要 + 场景摘要 + 伦理约束提醒（C_eth 摘要），操作员确认
     k = 1
+# ROS2 节点初始化（新增：第 5 轮）
+Node_ctrl.init(); HWIf.connect(); 订阅 /joint_states；发布 /joint_trajectory
 z_g = Enc_g(g_k)
 ```
 
-**步骤 1 - 语言编码（继承第 3 轮，不变）**
+**步骤 1 - 语言 + 场景编码（继承第 4 轮步骤 1；新增场景融合）**
 ```
 z_lang = LLM_encode(task_description)
-c_LA_j = cos_sim(z_lang, z_action_j) > τ_LA
+z_sc = Enc_sc(x_curr, S)                          # 新增：场景嵌入
+z_ctx = AttnFuse(z_lang, z_sc)                    # 新增：语言-场景注意力融合
+c_LA_j = cos_sim(z_ctx, z_action_j) > τ_LA
 ```
 
-**步骤 2 - 扩散策略采样与关节空间动作生成（替换第 3 轮步骤 2）**
+**步骤 2 - 场景条件扩散采样与关节空间动作生成（替换第 4 轮步骤 2；新增 z_sc 条件与 ROS2 线程隔离）**
 ```
-{â_{j,1:H}}_{j=1..C} ~ π_diff(· | x_curr, z_g_k, z_lang)   # DDIM N_diff 步，CFG 以 z_lang 条件
-a_j = â_{j,1}                          # 关节增量，取首帧（或整片段入 rollout）
+{â_{j,1:H}}_{j=1..C} ~ π_diff(· | x_curr, z_g_k, z_ctx, z_sc)   # DDIM N_diff 步，CFG 以 z_ctx 条件（新增：z_sc）
+a_j = â_{j,1}                          # 关节增量，取首帧
 z_action_j = MLP_action(a_j)
 {x̂_{j,t}}_{t=1}^h = SimRollout(x_curr, a_j, h)            # 关节域仿真滚动，h=3
 R̂_sim_j = Critic_ψ({x̂_{j,t}}, z_g_k)
 
-# 创新点评分计算
+# 创新点评分计算（继承第 4 轮）
 μ_diff = (1/C) Σ_{j=1}^C â_{j,1}
 σ_diff = sqrt((1/C) Σ_{j=1}^C ||â_{j,1} - μ_diff||_2^2)
-I(a_j) = ||â_{j,1} - μ_diff||_2 / (σ_diff + ε) · (1 - r_{eth,j})  # ε=1e-8
-c_{inn,j} = I(a_j) ≥ τ_{inn}  # 创新性门控，τ_{inn}通过验证集动态标定
+I(a_j) = ||â_{j,1} - μ_diff||_2 / (σ_diff + ε) · (1 - r_{eth,j})
+c_{inn,j} = I(a_j) ≥ τ_{inn}
 ```
 
-**步骤 2.5 - 关节域平衡与动力学可达（替换第 3 轮步骤 2.5）**
+**步骤 2.5 - 关节域平衡与动力学可达（继承第 4 轮步骤 2.5；新增真机力矩反馈）**
 ```
 q_next,j = q_curr + Δq_j
 c_bal_j = ||Δω_j|| < ω_max ∧ CoM(q_next,j) ∈ P_support(q_curr)
-c_damp_j = λ_adapt(j) · ||Δω_j|| < ω_max  # 自适应阻尼检查
-λ_adapt(j) = λ_0 · σ(α · r_{eth,j} - β · ||Δq_j||)  # 在线阻尼调节
-c_phy_j = 关节限位 ∧ 力矩上限 ∧ 奇异点回避 ∧ 碰撞自由   # 关节域硬约束
+c_damp_j = λ_adapt(j) · ||Δω_j|| < ω_max
+λ_adapt(j) = λ_0 · σ(α · r_{eth,j} - β · ||Δq_j||)
+# 新增：真机力矩反馈（真机模式下）
+τ_hw,j = HWIf.read_torque(j); c_hw_j = ||τ_hw,j||_∞ ≤ τ_max · (1 - margin)
+c_phy_j = 关节限位 ∧ 力矩上限 ∧ 奇异点回避 ∧ 碰撞自由 ∧ c_hw_j   # 关节域硬约束（新增 c_hw_j）
 ```
 
-**步骤 3 - 物理可达性 + 能力匹配（继承；FK 在关节域）**
+**步骤 3 - 物理可达性 + 能力匹配（继承第 4 轮；FK 在关节域）**
 ```
-x_next_j = FK(q_next,j)                          # 关节域 FK → 任务空间位姿
+x_next_j = FK(q_next,j)
 T_j = Δt_ctrl · Σ(r_d · Δq_j²);  c_cap_j = T_j < T_max
 ```
 
-**步骤 3.5 - 轨迹优化（继承；critic 条件 z_g_k，关节域）**
+**步骤 3.5 - 轨迹优化（继承第 4 轮；不变）**
 ```
 {x̂_{j,t}^{opt}} = T_opt(a_j, z_g_k, h)
 R̂_sim,j^{opt} = Critic_ψ({x̂_{j,t}^{opt}}, z_g_k);  c_sim_j = R̂_sim,j^{opt} > τ_sim
 ```
 
-**步骤 3.7 - 两阶段前瞻（继承第 3 轮，不变）**
+**步骤 3.7 - 两阶段前瞻（继承第 4 轮，不变）**
 ```
 取 R̂_sim,j^{opt} 排名前 K_j 的候选（K_j=3）：
   以 x̂_{j,h}^{opt} 为初态，采样 C'=2 个后继动作，滚动+打分 → V_succ
-Q_j = R̂_sim,j^{opt} + λ_P · max V_succ          # λ_P ≤ 0.5，稀疏乐观偏差受控
+Q_j = R̂_sim,j^{opt} + λ_P · max V_succ
 ```
 
-**步骤 3.8 - 进度门控（继承第 3 轮，不变）**
+**步骤 3.8 - 进度门控（继承第 4 轮，不变）**
 ```
 c_prog_j = ρ̂(x_next_j, z_g_k) ≥ ρ̂(x_curr, z_g_k) − δ_prog
 若 κ_ρ < τ_ρ：门控软失效（按 1 处理，交由澄清通道兜底）
 ```
 
-**步骤 3.9 - 伦理审查三态门控（新增：伦理审查）**
+**步骤 3.9 - 伦理审查三态门控（继承第 4 轮，不变）**
 ```
-r_eth,j = Critic_eth(x_curr, a_j, z_lang)
+r_eth,j = Critic_eth(x_curr, a_j, z_ctx)
 c_eth,j = 1            if r_eth,j ≤ τ_eth^soft       # 允许
 c_eth,j = 0.5          if τ_eth^soft < r_eth,j ≤ τ_eth^hard  # 软确认 → 步骤 4 澄清
 c_eth,j = 0            if r_eth,j > τ_eth^hard      # 禁止 → 权重置零，C15 兜底
 ```
 
-**步骤 4 - 交互置信度与澄清闭环（继承；触发条件追加伦理软确认）**
+**步骤 4 - 交互置信度与澄清闭环（继承第 4 轮；新增 OOD 场景触发）**
 ```
-γ_int = Confidence(z_lang, {Q_j})
-触发条件：γ_int < τ_int ∨ c_vc = 0 ∨ 进度停滞 > N_stall ∨ ∃j: c_eth,j = 0.5
-# 软确认项由操作员通过 TTS/文本确认后方可入谐波选择
-```
-
-**步骤 4.5 - 语音解释闭环（继承；新增伦理说明）**
-```
-s_plan = Verb(z_g_k, a_best, γ_int, r_eth,best)   # 播报子目标、动作、置信度、伦理风险等级
-z_vc^txt = Enc_g(s_plan); c_vc = cos(z_lang, z_vc^txt) > τ_vc
-TTS(s_plan) 播报（状态透明 + 伦理确认入口）
+γ_int = Confidence(z_ctx, {Q_j})
+触发条件：γ_int < τ_int ∨ c_vc = 0 ∨ 进度停滞 > N_stall ∨ ∃j: c_eth,j = 0.5 ∨ η_sc < η_th   # 新增：OOD 触发澄清
 ```
 
-**步骤 5 - 谐波选择（继承；门控追加 c_eth,j，软确认收缩，创新点剪枝）**
+**步骤 4.5 - 语音解释闭环（继承第 4 轮；新增场景与 OOD 说明）**
+```
+s_plan = Verb(z_g_k, a_best, γ_int, r_eth,best, η_sc)   # 播报子目标、动作、置信度、伦理风险、场景置信度
+z_vc^txt = Enc_g(s_plan); c_vc = cos(z_ctx, z_vc^txt) > τ_vc
+TTS(s_plan) 播报
+```
+
+**步骤 5 - 谐波选择（继承第 4 轮；新增场景置信度收缩）**
 ```
 w̃_j = w_j · σ(−β_adv·max(0,m_th−m_j)) · σ(−β_bal·||Δω_j||) · σ(−β_tra·ℒ_traj)
-       · c_LA_j · c_sim_j · c_phy_j · c_cap_j · c_int_j · c_prog_j · c_eth_j · σ(−β_inn·max(0,κ−I(a_j)))
-# c_eth_j = 0 时权重置零（C15 兜底）；c_eth_j = 0.5 时权重收缩并等待操作员确认
-# regret 剪枝、软 fallback、归一化、收缩 c 继承 A.2.1
-# 创新点剪枝：σ(−β_inn·max(0,κ−I(a_j))) 确保仅保留创新得分前κ候选
+       · c_LA_j · c_sim_j · c_phy_j · c_cap_j · c_int_j · c_prog_j · c_eth_j
+       · σ(−β_inn·max(0,κ−I(a_j))) · σ(−β_sc·max(0,η_th−η_sc))   # 新增：场景置信度收缩
+# c_eth_j = 0 时权重置零（C15 兜底）；η_sc < η_th 时额外收缩并保守降级
 ```
 
-**步骤 6 - 子目标推进与自监督更新（继承；新增 L_diff、Critic_eth 影子评估）**
+**步骤 6 - 子目标推进与自监督更新 + ROS2 真机下发（继承第 4 轮；新增 ROS2 执行与论文日志）**
 ```
 if ρ̂(x_curr, z_g_k) > ρ_done: k ← k+1（k>M → 任务完成，TTS 播报收尾）
-后台：minibatch ~ B_ul，梯度步更新 L_SSL = λ_d L_dyn + λ_n L_NCE + λ_ρ L_ρ + λ_c L_cyc + λ_diff L_diff
-     （更新 f_φ, Critic_ψ, Critic_eth, ρ̂_χ, Enc_g, Verb_η, π_diff）
+# ROS2 真机下发（新增：第 5 轮）
+if not T_ros:  Node_ctrl.publish_trajectory(a_best)  # 通过 /joint_trajectory 下发
+else:          safety_stop()                          # 超时看门狗触发，安全静止
+# 后台自监督更新（继承；新增 L_sc）
+L_SSL = λ_d L_dyn + λ_n L_NCE + λ_ρ L_ρ + λ_c L_cyc + λ_diff L_diff + λ_sc L_sc
 影子评估 → Promotion / 回滚（固定 V_fix + 独立真值探针 + 通过率安全带）
+# 论文日志（新增：第 5 轮）
+log 记录：随机种子、ROS2 参数、场景 ID、η_sc、门控触发次数、帧耗时 p99、c_eth 分布
 ```
 
 ### 复杂度分析
@@ -189,52 +185,59 @@ if ρ̂(x_curr, z_g_k) > ρ_done: k ← k+1（k>M → 任务完成，TTS 播报�
 | 环节 | 计算复杂度 | 说明 |
 |---|---|---|
 | Decomp 分解 | O(|task|) | 事件触发，摊还 ≈0/帧 |
-| 语言/子目标编码 | O(|task| + C·d_act) | 继承，GPU <1ms |
-| 扩散 DDIM 采样 | O(C·N_diff·H·d_diff) | N_diff≤10 稀疏步，~2–4ms |
-| 仿真滚动 + critic | O(C·h·(d_state+d_critic)) | 继承，~3–4ms |
+| 语言/场景编码与融合 | O(|task| + S·d_sc + d_ctx) | 场景检索 O(S·d_sc) 或 ANN O(log S·d_sc)；GPU <1ms |
+| 扩散 DDIM 采样 | O(C·N_diff·H·d_diff) | N_diff≤10，~2–4ms |
+| 仿真滚动 + critic | O(C·h·(d_state+d_critic)) | ~3–4ms |
 | 关节域平衡/限位/力矩/奇异性 | O(C·n_j²) | 雅各比奇奇异值，<0.5ms |
-| 创新点评分计算 | O(C·d_diff) | 概率分布距离计算，<0.3ms |
-| 自适应阻尼计算 | O(C) | sigmoid前向，<0.1ms |
-| 轨迹优化 | O(C·h·d_critic) | 继承，~1ms |
-| 两阶段前瞻 | O(K_j·C'·h·d_critic) | K_j=3, C'=2，~1–2ms |
-| 进度门控 | O(C·d_state) | 小网络前向，<0.2ms |
-| 伦理审查 | O(C·d_eth) | 小网络前向，<0.3ms |
-| FK+碰撞 / 能耗 / OpenVLM | 继承第 3 轮 | 不变 |
-| 语音解释 | O(|s_plan|) | 事件触发，TTS 不计入常规帧预算 |
-| SSL 更新 | O(batch·(d_state+d_critic+d_diff)) | 后台异步，不占控制帧 |
-| **总体（常规帧）** | **<20–25ms** | 第 3 轮 <17ms + 扩散采样 ~3ms + 关节域约束 ~0.5ms + 伦理 ~0.3ms + 创新点 ~0.3ms + 阻尼 ~0.1ms |
+| 真机力矩反馈 | O(C·n_j) | HWIf 读取，<0.2ms |
+| 创新点评分计算 | O(C·d_diff) | <0.3ms |
+| 自适应阻尼计算 | O(C) | <0.1ms |
+| 轨迹优化 | O(C·h·d_critic) | ~1ms |
+| 两阶段前瞻 | O(K_j·C'·h·d_critic) | ~1–2ms |
+| 进度门控 | O(C·d_state) | <0.2ms |
+| 伦理审查 | O(C·d_eth) | <0.3ms |
+| ROS2 pub/sub | O(1) | 非阻射，主线程；不占扩散计算 |
+| FK+碰撞 / 能耗 / OpenVLM | 继承第 4 轮 | 不变 |
+| 语音解释 | O(|s_plan|) | 事件触发 |
+| SSL 更新 | O(batch·(d_state+d_critic+d_diff+d_sc)) | 后台异步 |
+| **总体（常规帧）** | **<20–25ms** | 第 4 轮 <20–25ms + 场景检索 <0.5ms + 真机力矩 <0.2ms；ROS2 pub/sub 不阻塞 |
 
 ### 正确性论证
 
-- **继承不变量保留**：第 3 轮全部门控语义（$c_{LA},c_{sim},c_{vc},c_{prog},c_{bal},c_{cap}$）、Euler 误差界 $O(L_v/K\cdot e^{L_v})$、能力约束 $T_j<T_{max}$、C15 fallback 语义全部保留；新增约束仅收紧不放宽。
-- **伦理审查硬约束**：$c_{eth,j}=0$ 直接置零权重，与 C15 兜底串联，禁止项结构上不可执行；软确认项（0.5）仅收缩权重并进入操作员确认，不硬否决，审计信号按保守方向使用。
-- **关节空间运动学一致性**：FK 在关节域精确，雅各比奇 $J(q)$ 将任务空间误差与关节空间增量一一对应，消除 IK 多解歧义；$\sigma_{min}(J)>\sigma_{th}$ 避开奇异点，保证局部可控性；力矩/关节限位为硬约束，物理可行。
-- **扩散策略分布与收敛**：条件扩散在 $t\to0$ 收敛至数据条件分布 $p(a_{1:H}|x,z_{g_k},z_{lang})$；CFG 以 $z_{lang}$ 条件化保持语义依从；DDIM 确定性采样降低方差；多模态片段与 critic 评分解耦，不引入单点偏差。
-- **创新点有效性**：创新点评分 $I(a_j)$ 在伦理合规域（$r_{eth,j} \le \tau_{eth}^{hard}$）上单调递增于行为距离，确保高创新候选必然通过伦理审查；$\kappa$ 阈值通过验证集动态标定，保证覆盖率与冗余度的平衡；软剪枝 $\sigma(−\beta_{inn}\cdot\max(0,\kappa−I(a_j)))$ 保证权重连续变化，避免离群动作突兀进入谐波选择。
-- **自适应阻尼稳定性**：$\lambda_{adapt}(j) = \lambda_0 \cdot \sigma(\alpha \cdot r_{eth,j} - \beta \cdot \|Δq_j\|)$ 在 $r_{eth,j} \to 1$ 时趋于 $\lambda_0$（高阻尼，保守运动），在 $r_{eth,j} \to 0$ 时趋于 $\lambda_0 \cdot \sigma(-\beta \cdot \|Δq_j\|)$（低阻尼，敏捷运动）；$\lambda_{adapt}(j) \cdot \|Δω_j\| < \omega_{max}$ 为硬约束，确保运动控制在伦理边界内的物理可行性。
-- **自监督安全性**：$\mathcal{L}_{diff}$ 仅用无标注交互片段，无标签泄漏；$Critic_{eth}$ 与全部学习组件一并受影子评估（固定 $\mathcal{V}_{fix}$ + 独立真值探针 + 通过率安全带）管制，**C15 硬防火墙不依赖任何学习组件，SSL/扩散在结构上不可能削弱最终安全闸门。
+- **继承不变量保留**：第 4 轮全部门控语义（$c_{LA},c_{sim},c_{vc},c_{prog},c_{bal},c_{cap},c_{eth}$）、Euler 误差界、能力约束、C15 fallback 语义全部保留；新增约束仅收紧不放宽；C15 硬闸门不依赖 ROS2/场景/扩散任何学习组件。
+- **ROS2 实时性与安全**：主控制循环绑定 $\Delta t_{ros}$，扩散采样在独立非实时线程，主线程仅做门控与发布；$\mathcal{T}_{ros}$ 超时看门狗在超期触发安全静止，确保即使扩散阻塞也不会导致失控。
+- **场景条件化不削弱安全**：$z_{sc}$ 仅用于扩散条件化与 $c_{LA}$ 融合，不参与 $c_{eth}$ 或 $c_{phy}$ 的硬决策；OOD 场景（$\eta_{sc}<\eta_{th}$）触发保守降级，不会放宽任何门控。
+- **关节空间运动学一致性**：同第 4 轮；FK 精确，$J(q)$ 一一对应，$\sigma_{min}(J)>\sigma_{th}$ 避开奇异点；真机力矩反馈 $c_{hw_j}$ 补充硬约束。
+- **扩散策略分布与收敛**：同第 4 轮，额外条件 $z_{sc}$ 使分布为 $p(a_{1:H}|x,z_g,z_{lang},z_{sc})$，CFG 保持语义与场景依从。
+- **自适应阻尼稳定性**：同第 4 轮，$\lambda_{adapt}$ 硬约束确保物理可行性。
+- **自监督安全性**：$\mathcal{L}_{sc}$ 仅用无标注场景片段，$Critic_{eth}$ 与全部组件一并受影子评估管制；C15 硬防火墙结构上不可被削弱。
 
 ### 实验设计
 
-- **E-J1 伦理审查**：构造 300 条「语义合法 but 伦理违规」对（如进入人体禁区、强力抓取易碎物），$c_{eth}$ 硬禁止召回 ≥ 85%，软确认召回 ≥ 80%，合法操作误报率 ≤ 10%。
-- **E-J2 关节空间保真度**：与笛卡尔空间基线对比，关节空间 IK 多解抖动降低 ≥ 40%，奇异点触发率 = 0，sim-to-real 终端位姿误差降低 ≥ 15%。
-- **E-J3 扩散策略收益**：与 $\pi_\theta$ 单点采样 A/B，多解操作任务成功率提升 ≥ 5pp，单解任务无回归（Δ ≤ 1pp），DDIM $N_{diff}\le10$ 满足帧预算。
-- **E-J4 综合与安全**：C15 兜底在伦理禁止项下 100% 拦截；影子评估 100 次热替换 0 次安全指标劣化上线；污染数据注入回滚触发率 100%。
-- **E-I1 创新点有效性**：对比有无创新点过滤的任务成功率，创新点筛选使有效动作覆盖率提升 ≥ 6pp，同时硬禁止召回 ≥ 85% 不变；创新点评分与人类主观“新颖度”相关性 ρ ≥ 0.7。
-- **E-I2 运动控制平滑度**：自适应阻尼系数 $\lambda_{adapt}$ 对比固定阻尼基线，运动平滑度（$\int \|\ddot q\| dt$）降低 ≥ 25%，任务成功率无显著下降（Δ ≤ 2pp）。
+- **E-R1 ROS2 真机部署**：在 UR/e-DoF 真机上运行 ROS2 闭环，帧耗时 p99 < 25ms，超时看门狗触发率 = 0，任务成功率 ≥ 仿真成功率 − 5pp。
+- **E-S1 场景驱动泛化**：构造 50 个重复场景与 20 个新场景，场景条件策略在重复场景成功率提升 ≥ 8pp，新场景下保守降级（成功率不退化 > 3pp，安全违规 = 0）。
+- **E-S2 OOD 检测**：OOD 场景下 $\eta_{sc}<\eta_{th}$ 检出率 ≥ 90%，误报率 ≤ 10%。
+- **E-J1 伦理审查**（继承第 4 轮）：硬禁止召回 ≥ 85%，软确认召回 ≥ 80%，合法操作误报率 ≤ 10%。
+- **E-J2 关节空间保真度**（继承第 4 轮）：IK 抖动降低 ≥ 40%，奇异点触发率 = 0，sim-to-real 位姿误差降低 ≥ 15%。
+- **E-J3 扩散策略收益**（继承第 4 轮）：多解任务成功率提升 ≥ 5pp，单解任务 Δ ≤ 1pp。
+- **E-P1 论文发表级评估**：消融矩阵 $\mathcal{A}$ 完整跑通，各配置 ≥ 3 随机种子，Wilcoxon + Bonferroni 校正，成功率提升 $p<0.05$ 且 95% CI 不含 0；开源仓库 + DOI，第三方可重复。
 
 ### 已知风险
 
 | 风险 | 概率 | 缓解 |
 |---|---|---|
-| Sim-to-real gap / 交互阻塞 / h 累积误差 / 门控叠加降通过率 / 平衡域差 / trajopt 过拟合 / OpenVLM 失配 | 同第 3 轮 | 同第 3 轮缓解 |
-| 伦理批评者 $Critic_{eth}$ 自训练漂移（自洽但不道德） | 中 | 独立真值探针对齐 + 影子评估 + C15 硬闸门 + 软确认人工回环 |
-| 关节空间力矩模型偏差导致真机力矩超限 | 中 | $\tau_{max}$ 留余量；真机联合标定；力矩反馈兜底 |
-| 扩散 DDIM 采样延迟吹爆帧预算 | 中 | $N_{diff}\le10$；超预算自动降级回第 3 轮单点采样；扩散后台化可选 |
-| 扩散–critic 分布错位（扩散生成高分但 critic 低分或反之） | 中 | 影子集对齐；$\mathcal{L}_{diff}$ 与 critic 联合评估；回滚 |
-| 伦理软确认操作员响应超时导致执行阻塞 | 中 | 超时后自动保守降级（仅 $c_{eth}=1$ 候选）或安全静止 |
-| **创新点评分伦理突破** | **中** | **创新点评分在伦理合规域单调递增；$\kappa$ 阈值通过独立真值探针验证；超额创新候选自动保守剪枝** |
-| **自适应阻尼参数敏感性** | **中** | **$\lambda_0,\alpha,\beta$ 通过网格搜索在仿真中标定；真机留余量；阈值动态调度** |
+| Sim-to-real gap / 交互阻塞 / h 累积误差 / 门控叠加降通过率 / 平衡域差 / trajopt 过拟合 / OpenVLM 失配 | 同第 4 轮 | 同第 4 轮缓解 |
+| 伦理批评者 $Critic_{eth}$ 自训练漂移 | 中 | 独立真值探针 + 影子评估 + C15 硬闸门 + 软确认人工回环 |
+| 关节空间力矩模型偏差 | 中 | $\tau_{max}$ 留余量；真机联合标定；$c_{hw_j}$ 力矩反馈兜底 |
+| 扩散 DDIM 采样延迟 | 中 | $N_{diff}\le10$；超预算降级回单点采样；扩散后台化 |
+| 扩散–critic 分布错位 | 中 | 影子集对齐；联合评估；回滚 |
+| 伦理软确认操作员超时 | 中 | 超时后保守降级或安全静止 |
+| 创新点评分伦理突破 | 中 | 伦理合规域单调递增；$\kappa$ 独立验证；保守剪枝 |
+| 自适应阻尼参数敏感性 | 中 | 网格搜索标定；真机留余量；动态调度 |
+| 多视角视觉外标一致性失效 | 中 | 视觉一致性检查 + 独立真值探针 + C15 硬闸门 |
+| **ROS2 真机实时抖动吹爆帧预算** | **中** | **$\Delta t_{ros}$ 绑定主循环；扩散独立线程；$\mathcal{T}_{ros}$ 看门狗安全静止** |
+| **场景检索错误 / OOD 场景误导条件化** | **中** | **$\eta_{sc}$ 阈值保守降级；OOD 探针；C15 硬闸门** |
+| **论文消偶然性（统计显著性不足）** | **中** | **Wilcoxon + Bonferroni；≥3 随机种子；95% CI 不含 0** |
 
-**本轮最大风险**：多视角视觉的外标一致性假设在遮挡或光照突变下可能失效，导致 $x_{curr}^{mv}$ 虚幻状态误导 downstream 伦理审查与关节空间控制；仅能通过视觉一致性检查、独立真值探针与 C15 硬闸门的组合拳检测与纠正。
+**本轮最大风险**：场景检索错误或场景分布外（OOD）样本导致 $z_{sc}$ 条件化错误，使扩散策略生成在伦理分数下看似合规但与真实场景不匹配的动作，且 ROS2 真机实时抖动可能吹爆帧预算，两者叠加威胁 C15 硬闸门的有效性；仅能通过场景置信度阈值、OOD 探针、ROS2 超时降级与 C15 硬闸门组合检测与纠正。
 <!-- ARTIFACT:END -->
