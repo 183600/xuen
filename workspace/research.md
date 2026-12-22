@@ -2,104 +2,965 @@
 
 > 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
-<!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：长程任务 / 步态规划）
+<!-- ARTIFACT:START -->
+# MID-HD-ROL: Middleware- and Harmonic-Drive-aware Robust Operation Layer
 
-> 检索日期：2026-12-22。本轮承接 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）、SLAM-ROBUST（实例分割、同步 SLAM、三层碰撞势、动态障碍图、$G_{SLAM}$）与 SPEECH-SHIELD-ROL-v2（波束成形/SINR、N-best/共形/随机平滑、跨模态认证、竞赛训练、行为克隆、预训练 Whisper/CLIP、$G_{ASR}$）的全部积累，提出 **GAIT-LOOP-ROL**：Gait-Aware, Long-Horizon, Option-Orchestrated Planning for Robust Locomotion。核心主张：此前所有轮次解决的是「某一时刻的指令可信吗、某一时刻的障碍会撞吗、某一时刻的语音被篡改了吗」——它们是**逐帧/单命令的安全链**，但真实机器人任务是**长程的**（分钟到小时、跨房间跨楼层、含搜索/交付/巡检/归位），其核心风险从「单步误判」变成「**顶层任务计划与底层步态可行性失配、长时不确定性累积、进度停滞与死锁、能量/热/疲劳耗尽、步态模式切换失稳**」。本轮把**长程任务**从「一句高层目标」升级为「带时序逻辑约束、选项契约、进度势与活性保证的任务规约」，把**步态规划**从「速度跟踪黑盒」升级为「地形/落脚点/接触时序/稳定裕度/能量联合可行性的接触感知步态规划」，并用**任务-步态契约 + 乘积混合自动机 + 随时有效的长程监控**把两者真正耦合起来：高层计划若步态不可行就是幻想，步态若脱离任务进度就是原地踏步。
+## 0. 算法正式定义
+
+### 0.1 符号定义扩展
+
+继承 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图 $\mathcal M^{sem}_t$）、SLAM-ROBUST（实例分割、同步 SLAM、三层碰撞势 $\Phi_{pixel}/\Phi_{geom}/\Phi_{global}$、动态障碍图 $\mathcal B^{dyn}_t$、降级 $G_{SLAM}$）、SPEECH-SHIELD-ROL-v2（$\gamma_{SINR}$、$\mathcal H_t$、$\Phi(h)$、$\mathcal C_t$、$r_{cert}$、$\gamma_{auth}$、$G_{ASR}$、$B_{danger}$、行为克隆 $\mathcal D_{BC}$、质量向量 $q_t$）与 GAIT-LOOP-ROL（scTLTL 自动机 $\mathcal A_\varphi$、选项契约 $C_o$、乘积混合自动机 $\mathcal H$、接触感知步态 MPC、随时有效监控 $E_t(\lambda)$、降级 $G_{gait},G_{task}$、进度势 $\Phi_{prog}$、可行性核 $\mathcal K_{viable}$、资源向量 $r_t^{res}$）的全部符号不变，新增：
+
+| 符号 | 解释 |
+|---|---|
+| $m=(s,\kappa,r,\mathrm{seq},t^{ev},t^{send},t^{rec},t^{ddl},y,\mathrm{prov},\mathrm{qos})$ | 带时限与溯源的证据消息 |
+| $\mathcal G^{ev}_t=(\mathcal V,\mathcal E)$ | 端到端因果证据图（caused-by 链） |
+| $L(m,t),\,A(m,t),\,\mathrm{Fresh}(m,t)$ | 端到端时延、等待年龄、新鲜/认证/顺序谓词 |
+| $\mathcal C^{bus}(\kappa)=(f_{min},\Delta_{max},\varepsilon_{qos},\mathrm{prio},\mathrm{redundancy},\mathrm{payload},\mathrm{auth})$ | 中间件安全总线契约 |
+| $\mathrm{prov}=(\mathrm{sig}_{k_s},\mathrm{token},\mathrm{ctr},\mathrm{epoch})$ | 认证溯源与防重放证明 |
+| $C_i(t)=t+b_i+\rho_i t+\xi_i(t)$ | 节点时钟模型与有界偏斜 $\delta_{ij}$ |
+| $q^{bus}_t$ | 中间件健康/质量向量（九维带区间） |
+| $\ell=(id,o,t_0,\mathrm{TTL},\mathrm{seq},\mathcal E_\tau,\mathrm{sig})$ | 安全租约 |
+| $\mathcal F^{bus}$ | 中间件故障集合 |
+| LSI | 本地安全岛（硬实时最小可信闭环） |
+| $J_m,J_l,\theta_m,\theta_l,N,K_w,D,h_t$ | 谐波传动两惯量/柔性/迟滞参数 |
+| $e_k(\theta_m),e_{ripple}(\theta_m),\delta_{bl}$ | 运动误差、扭矩脉动、空程/背隙 |
+| $x^{hd}_t=(\theta_m,\dot\theta_m,\theta_l,\dot\theta_l,h_t,\theta_w,T_t,D_t)$ | 谐波传动隐藏状态 |
+| $\psi=(N,K,D,\mu_f,e_k,\delta_{bl},e_{ripple})$ | 传动标称参数 |
+| $\mathcal H_{\theta_w},\mathcal F_{\mu_f,T}$ | 迟滞非局部记忆算子、摩擦耗散算子 |
+| $\theta_{w,t},D_t,T_t$ | 磨损、Miner 疲劳损伤、温度状态 |
+| $h^{hd}_t,\widehat{RUL}_t$ | 健康裕度、剩余寿命共形区间 |
+| $\mathcal U^{trans}_t$ | 传动状态/参数不确定集合 |
+| $\epsilon_\theta(t),\epsilon_\tau(t)$ | 输出角/力矩共形不确定半径 |
+| $\mathcal J^{trans}_t$ | 传动安全包络（力矩/速度/偏转/热/疲劳） |
+| $\alpha_T,\alpha_w,\alpha_D,\alpha_{derate}$ | 热/磨损/疲劳/综合降额因子 |
+| $u^{nom}_t,u^{safe}_t,\Pi_{\mathcal J}$ | 名义指令、安全壳投影指令、投影算子 |
+| $E^{tank}_t$ | 延迟/接触下无源性/阻抗整形的能量罐 |
+| $\gamma_{tt}(t)$ | 时延—柔顺耦合闭环稳定裕度 |
+| $C_o^{tt}=(L_{max},\Delta_{max},\varepsilon_{qos},\mathcal J_o^{trans},\mathrm{TTL}_o,r_o^{min},\tau_o^{derate})$ | 时序—传动联合契约 |
+| $\mathcal H^{tt}=(\mathcal A_\varphi\times\mathcal G_{gait}\times\mathcal T_{bus}\times\mathcal X^{hd},\mathrm{Clocks},E_{tt},\mathrm{Inv})$ | 时序—传动乘积自动机 |
+| $\mathcal T_{bus}$ | 租约/截止期/时钟同步自动机 |
+| $\Delta_{max},W_h,Q_h,J_h,T_{comp}^{max}$ | 端到端预算分解项 |
+| $\eta_t=(l_t^{trust},r_t^{rep},\chi_t^{clk},\alpha_t^{att})$ | 节点信任状态 |
+| $f,\,T_{sw},\mathrm{TTL}_{min}$ | 容错度、失效切换时间、最小租约余量 |
+| $\mathcal K^{tt}_{viable}$ | 时序—传动联合可行性核 |
+| $\mathrm{Admit}_{tt}(o,t)$ | 选项联合准入谓词 |
+| $G_{trans},G_{bus}$ | 传动级、中间件级降级闸门 |
+| $\mathcal M^{tt}$ | 时序—传动联合评测指标向量 |
+
+### 0.2 算法步骤
+
+**算法 1：MID-HD-ROL 离线训练与校准**
+```
+输入：已训练 QUASAR-ROL + SLAM-ROBUST + SPEECH-SHIELD-ROL-v2 + GAIT-LOOP-ROL 模型，
+      谐波传动台架/真机数据 D_hd（扫频/正反转/加载/热浸/冲击/过载/磨损），
+      网络测试床/仿真故障注入数据 D_bus，任务规约与演示 D_mission/D_demo，
+      分层校准集 D_cal={D_cal^hd, D_cal^bus, D_cal^mission}，机器人/驱动参数
+输出：传动观测器与共形界 (h_hat, U_trans, ε_θ, ε_τ)，
+      传动健康/降额模型 (θ_w, D, T, RUL, α_derate)，
+      中间件契约表 C^bus 与调度/优先级配置，story 信任策略与租约验证器，
+      本地安全岛固件/安全驻泊策略与 T_stop 验证，
+      联合契约 C_tt、选项准入器 Admit_tt、随时有效监控与风险预算，
+      任务规划器 π_task、步态策略 π_gait、失败分类器、审计 schema
+
+1. 中间件契约与可信总线构建：
+   - 盘点 topic/服务路径，为每条安全关键路径定义 C^bus(κ)：
+     f_min, Δ_max, ε_qos, 优先级, 冗余, 认证与 DDS Security/Token 策略；
+   - 做离线网络演算/可调度性分析（到达曲线/服务曲线/固定优先级+EDF），
+     分解端到端预算 Δ_max = Σ(W_h+Q_h+J_h)+δ_clk+T_comp^max；
+   - 配置隔离域（DDS domain/进程/核绑定）、安全岛独立通道、看门狗与
+     双通道/双编码器冗余；定义租约格式与验签/防重放/能力令牌验证器；
+   - 定义时钟同步方案与最大偏斜 δ_clk^max，配置时钟健康监测；
+   - 定义信任状态机 η_t 与节点隔离/撤销/轮换流程。
+
+2. 谐波减速器建模、辨识与传动观测器：
+   - 采集 D_hd：扫频/阶跃/正弦、正反转（迟滞/空程）、变负载、
+     温度循环、冲击/过载、加速磨损；
+   - 辨识两惯量参数 (J_m,J_l,N,K_w,D)、摩擦 μ_f/Stribeck、迟滞算子
+     H_θw、运动误差 e_k/e_ripple、空程 δ_bl；拟合磨损/疲劳/热模型；
+   - 训练/实现传动观测器（EKF/UKF/粒子/学习残差观测器）：
+     输入 (θ_m^enc, θ_l^enc, i_m, τ_sens, T)，输出 (θ_l, τ_t, h_t,
+     θ_w, D, T) 与不确定半径；
+   - 在分层 D_cal^hd（温度/载荷/磨损/激励）上做加权共形校准，
+     得到 ε_θ(t), ε_τ(t), α_trans 与 OOD/漂移阈值；
+   - 定义传动安全包络 J_trans 与降额因子 α_T,α_w,α_D,α_derate、
+     预测性维护/RUL 模型与告警阈值。
+
+3. 传动感知安全壳与本地安全岛：
+   - 实现安全壳投影 u^safe=Proj_{J_trans}(u^nom)（最坏界校验 +
+     力矩/速度/加加速度/偏转/热/疲劳约束 + 能量罐/散射/导纳整形）；
+   - 在 LSI 上实现硬实时循环：读双编码器/温度/力矩 → 传动观测 →
+     租约验证 → 投影/降额/安全驻泊/急停；验证 WCET 与 T_stop≤TTL_min；
+   - 定义 G_trans/G_bus 动作集与恢复/接管逻辑，做故障注入验证：
+     主机崩溃、总线分区、时钟漂移/跳变、超时、丢包、重放、伪造、
+     关节温度/磨损越界、编码器不一致；
+   - 用形式化/穷举+仿真验证安全岛不变式：绝不执行过期/未认证/
+     越包络指令，失效时在 TTL 余量内到达安全驻泊。
+
+4. 时序—传动联合契约与联合自动机：
+   - 在 GAIT-LOOP-ROL 的选项契约上扩展 C_o^tt：给定选项 o 的步态/
+     载荷/任务时长，计算所需 Δ_max、r_min、TTL、J_o^trans、τ_derate；
+   - 在延迟+传动不确定联合下估计稳定裕度 γ_tt（小增益/无源/延迟裕度），
+     标定 γ_min 与投影阈值 ρ_proj、ε_τ^max、h^hd_min；
+   - 构造乘积自动机 H^tt、时钟/不变式与紧迫通道，离线检查死锁/越界；
+   - 训练/校准联合准入器 Admit_tt 与可行性核代理 K_tt_proxy。
+
+5. 随时有效监控与风险预算：
+   - 在 D_cal 上校准总线/传动/长程违例指示与 e-process 参数 p_0,λ_t，
+     异步延迟桶/注险上界参数，序贯共形层级；
+   - 分解总风险预算 ε_total = ε_bus+ε_trans+ε_safe+α_seq+δ_plan+
+     δ_gait+ε_contract+ε_rec；设计按链路/温度/磨损/证据年龄的
+     动态重分配策略，保证不超总预算；
+   - 训练失败原因分类器（时序过期/认证失败/链路过载/传动不确定/
+     温升/疲劳/接触/规划/资源/指令冲突）与恢复选择器。
+
+6. 分层策略联合训练与课程：
+   - 保留全部既有安全损失与行为克隆锚定；
+   - 课程：网络条件（理想→抖动/丢包/拥塞/分区/攻击）与传动条件
+     （刚性→柔性/迟滞/摩擦→高温/磨损/过载/故障）联合升级；
+   - 任务时域 L 由短到长；训练目标含任务成功、scTLTL 鲁棒度、
+     契约/租约满足、安全壳投影率、传动健康/能耗、稳定裕度；
+   - 在仿真/测试床中随机化延迟、丢包、时钟偏斜、迟滞/摩擦/刚度/
+     温度/磨损，做对抗时延/重放/载荷扰动，验证零过期执行与安全驻泊率。
+
+7. 端到端审计与运行中重配置：
+   - 定义因果证据图/签名哈希链日志 schema；
+   - 实现运行中重配置协议：安全驻停 → 有界激励 → 重辨识/共形重校准
+     → 留出验证 → 独立验证器 → 再签发租约/准入；禁止热改安全界；
+   - 输出配置、阈值、校准证书与验证报告。
+```
+
+**算法 2：MID-HD-ROL 在线执行（分层推理 + 可信证据链）**
+```
+输入：(o_t, PC_t, state, mission φ, prev_plan, prev_cmd, prev_lease)
+慢回路（1–5Hz，任务规划）：
+1. 从可信总线消费已认证、Fresh 的语义/地图/资源证据；更新
+   M_sem、高程/可通行性图、动态障碍图与情节/语义记忆；
+   - 若 q^bus_t、q^trans_t 或 θ_w/T/RUL 越阈，先调用 Admit_tt 重评估；
+2. 更新任务自动机 q_t←δ(q_t,predicates_t)，计算 ρ_φ、Φ_prog、Δ_WΦ_prog；
+   更新传动健康/RUL 与降额 α_derate，更新资源/任务时间预算；
+3. 生成/选择候选计划 σ 时，对每个选项调用 Admit_tt(o,t)：
+   检查 C_o^tt 的调度可执行性、γ_tt、J_o^trans、RUL/任务时长余量；
+   只保留经约束解码+契约+时序传动准入的候选，C^plan_t 取可行子集；
+   若无可准入计划 → 重规划/降速降载/请求维护或求助；
+4. 为当前选项生成指令并请求签发安全租约 ℓ（目标、TTL、力矩包络、
+   序号、签名），通过 Time-Triggered 安全通道下发到 LSI/执行器。
+
+中回路（20–100Hz，步态规划/更新）：
+5. 由 SLAM-ROBUST 得到地形/动态障碍，计算 F_t 与 q^gait_t；
+   计算 ft 的联合执行条件：Fresh 证据 + x∈J_trans + C_o^tt 满足；
+6. 模式图 G_gait 选择模式，检查切换安全区 S_switch 与相位窗口；
+   求解接触隐式步态 MPC，约束含 F_t、摩擦/旋量锥、三层碰撞势、
+   以及传动安全包络 J_trans（模糊/已降额力矩/偏转限制）；
+7. 更新 q^trans_t=(ε_θ,ε_τ,h^hd,α_derate,RUL 区间) 与 γ_tt；
+   若 MPC 不可行/γ_tt<γ_min/健康降级 → Γ_long/Γ_trans 触发恢复。
+
+快回路（500–1000Hz，底层控制）：
+8. 相位条件策略 π_gait(a|s,ϑ,g,z) 输出名义动作 → 关节名义指令 u^nom；
+9. 安全壳在 LSI 内按 U_trans 最坏界投影 u^safe=Π_{J_trans}(u^nom)，
+   保持能量罐/散射/阻抗整形，检查与执行器安全壳一致性；
+10. 合同步/本地时间戳记录所有输入输出与因果边，更新传动观测器
+    (θ_l,τ_t,h_t,θ_w,D,T) 及健康裕度；进入下一周期。
+
+监控与仲裁（≥1kHz，LSI + 异步随时有效监控）：
+11. 验证每条消息 Fresh/认证/时钟/序号；验证租约 Accept(ℓ,t,x)；
+    计算 q^bus_t、q^trans_t、Γ_bus、Γ_trans、Γ_long；
+12. 更新异步 e-process/序贯共形（延迟桶/注险上界），更新风险预算；
+13. 统一降级格：(G_trans∧G_bus) ⊐ G_gait ⊐ G_ASR ⊐ G_SLAM ⊐ G_task
+    ⊐ G_4 ⊐ G_2 ⊐ Normal；多闸门取交集，优先级/动作更保守者生效；
+    G_trans：降额/柔顺/限速/安全驻泊/维护请求；
+    G_bus：拒收/冗余重试/本地自治/安全驻泊/急停；
+14. 恢复动作：replan / recover_gait / request_help / return_home /
+    abort / derate / maintenance_hold；恢复需连续 K_good 帧满足
+    Fresh、J_trans、租约、γ_tt、健康与监控证据；
+15. 写端到端审计日志（因果证据图、租约、投影、降级、恢复）；
+    若 q∉F 且无闸门触发 → 继续执行并注入 q_cmd/q_gait 到上层规划。
+```
+
+**算法 3：本地安全岛硬实时循环（独立于通用中间件，$\ge1$kHz）**
+```
+输入：双编码器 y_enc、温度 T、电流/力矩传感、上一有效租约 ℓ、安全岛状态
+1. 读传感器并打本地时间戳；计算传动观测 (θ_l,τ_t,h_t,θ_w,D,T) 与
+   最坏界 (θ_l±ε_θ, τ_t±ε_τ)；读健康/降额状态；
+2. if 时钟/同步状态失效 or 传感器不一致 (双编码器/双通道)：
+      进入 G_trans/G_bus 安全保持或安全驻泊；
+3. 验证输入命令租约：Accept(ℓ,t,x)（TTL、seq、签名、包络、J_trans）；
+   if 无有效租约（过期/未认证/越界）：
+      触发本地安全驻泊（或按配置柔顺保持）并上报 Γ_bus/Γ_trans；
+4. 计算 u^safe = Proj_{J_trans}(u^nom)（最坏界校验、能量罐/阻抗整形）；
+   if 投影距离 > ρ_proj or ε_τ>ε_τ^max or h^hd<h^hd_min：
+      触发 G_trans（降额/柔顺/限速/驻泊/维护请求）；
+5. 输出 u^safe 到执行器；若检测到跌倒前兆/碰撞势硬越界/急停：
+      执行安全驻泊/急停；
+6. 以本地有界日志记录并异步批量转发到审计总线（允许延迟，不阻塞）。
+```
+
+### 0.3 复杂度分析
+
+| 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|
+| 消息验证/新鲜性/租约检查 | $O(1)$（签名验证 $O(1)$ 常数级） | $O(1)$ | LSI 每周期执行，最坏 WCET 需验证 |
+| 时钟状态/偏斜检查 | $O(1)$ | $O(1)$ | 每包/周期 |
+| 中间件离线网络演算/可调度性 | $O(|\mathcal V|+|\mathcal E|\log|\mathcal E|)$ | $O(|\mathcal V|+|\mathcal E|)$ | 拓扑/配置变化时重算 |
+| 证据图更新/因果记录 | $O(\log|\mathcal M|)$（环形/索引） | $O(W_{audit})$ | 异步落盘，不阻塞控制 |
+| 传动观测器（EKF/UKF） | $O(n_{hd}^3)$，$n_{hd}$ 小常数 | $O(n_{hd}^2)$ | 双编码器/温度/电流；500–1000Hz |
+| 迟滞/摩擦算子求值 | $O(M_h)$（Preisach 格点/解析 Bouc–Wen） | $O(M_h)$ | 可用降阶/解析形式 |
+| 传动共形界/不确定半径更新 | $O(1)$ | $O(1)$ | 分层查表/在线分位数 |
+| 安全壳投影（QP/约束投影） | $O(n_u^3)$（QP）或 $O(n_u)$（盒/锥解析） | $O(n_u^2)$ | LSI 内实时，$n_u$ 关节常数 |
+| 时延—柔顺稳定裕度 $\gamma_{tt}$ | $O(n_{\omega})$（频率网格/解析） | $O(n_{\omega})$ | 低频重算（20–100Hz） |
+| 联合自动机/不变式检查 | $O(|Q|\cdot|M|\cdot|\mathcal T_{bus}|)$（离线） | $O(|Q|\cdot|M|\cdot|\mathcal T_{bus}|)$ | 在线查表 $O(1)$ |
+| 任务规划/联合准入 | $O(T_{plan}+B L|\mathcal O|)$ | $O(B L)$ | 1–5Hz，事件触发 |
+| 异步 e-process/序贯共形 | $O(1)$（延迟桶常数/窗口） | $O(1)$ | 每帧更新，无历史回放依赖 |
+| 重辨识/再校准 | $O(n_{hd}^3+|\mathcal D_{cal}|)$（离线/维护态） | $O(|\mathcal D_{cal}|)$ | 需安全驻停/有界激励 |
+| 全链路 | $O(T_{plan}/f_{task}+T_{mpc}/f_{gait}+T_{ctrl}/f_{ctrl})+\text{LSI 硬实时}$ | 同前 | 慢回路不阻塞 LSI/底层 |
+
+### 0.4 正确性论证
+
+**引理 25（可信新鲜证据与拒绝过期/伪造）**：若 LSI 只接受满足 $\mathrm{Fresh}(m,t)$（含签名/能力令牌/防重放计数/时钟偏斜界）的证据消息，且 $\mathrm{Verify}$ 在密钥未被攻陷时对伪造消息的通过概率可忽略，则任何进入安全监控或租约续期的证据要么是真实节点在 $\Delta_{max}$ 内产生的未重放数据，要么被拒绝并触发 $G_{bus}$；过期/乱序/重放/未认证消息不会被用于生成执行器命令。
+
+**证明**：由 $\mathrm{Fresh}$ 定义直接得到时限、按达、单调序号与认证四个合取项。来源证明验证签名与能力令牌作用域，防重放计数窗口排除旧序号/重复包；时钟偏斜界保证跨节点事件时间换算的区间包含真实采样时刻，若偏斜超界则 Fresh 判定失效触发 $G_{bus}$。因此合法证据必来自真实新鲜采样；伪造/重放通过 $\mathrm{Verify}$ 的概率由签名安全性与计数器唯一性界定。∎
+
+**引理 26（谐波传动观测与共形不确定界）**：在 196 的耗散/有界假设与 197 退化状态演化下，若传动观测器在分层校准集上满足可交换性/加权共形校准条件，且在线激励、温度、磨损、延迟未超出标定域（否则 OOD 触发 $G_{trans}$），则
+$$
+\Pr\big[(\theta_l,\tau_t,h_t)\in\mathcal U^{trans}_t\big]\ge1-\alpha_{trans},
+$$
+且真实输出力矩/转角落在 $\hat\tau_t\pm\epsilon_\tau(t)$、$\hat\theta_l\pm\epsilon_\theta(t)$ 内；$\epsilon_\theta,\epsilon_\tau$ 随激励不足、温度偏离、磨损增大、观测延迟单调非减。
+
+**证明**：观测器给出点估计，非一致性分数取真实状态与估计的归一化残差；分层共形校准给出有限样本覆盖 $1-\alpha_{trans}$。196 的迟滞/摩擦有界性与耗散性限制状态演化速度，使相邻时刻的界可递推传播；温度/磨损通过 $\psi$ 参数漂移使残差上界增大，故分层与漂移检测/再校准保证覆盖。分布外或半径超阈时 198/200 强制 $G_{trans}$，不将失效界用于安全决策。∎
+
+**引理 27（时延—柔顺耦合稳定与无源安全壳）**：设闭环在时延上界 $\Delta_{max}$、传动不确定集合 $\mathcal U^{trans}_t$、采样周期 $T_s$ 下满足小增益/无源性条件（等价地 $\gamma_{tt}(t)\ge\gamma_{min}$），且安全壳保持能量罐 $E^{tank}_t\ge0$、真实力矩/偏转/温度/疲劳在 $\mathcal J^{trans}_t$ 内；则关节闭环不因延迟/柔性/迟滞产生发散振荡，接触/换向冲击不越包络，且在外部条件恶化时存在无源柔顺/安全驻泊控制使系统保持稳定并趋于静止。
+
+**证明**：延迟环节在 $\Delta_{max}$ 内有界、传动映射由 196 为耗散/有界且不确定性包含在 $\mathcal U^{trans}$；小增益/无源性条件保证互联稳定。安全壳用最坏界投影并限制力矩/加加速度/偏转，能量罐保证无源注入不超过储存能量，故闭环能量有界不增长。当条件破坏（$\gamma_{tt}<\gamma_{min}$ 或界/健康超阈）时，$G_{trans}$ 切换到低增益/高阻尼的柔顺/驻泊控制，该控制为全局渐近稳定（或到达安全驻泊集），故发散与越包络被阻止。∎
+
+**引理 28（零过期执行与本地安全岛接管）**：若执行器只执行满足 $\mathrm{Accept}(\ell,t,x)$ 的租约命令，LSI 与通用中间件/主机隔离且满足有界 WCET 与最小租约余量 $\mathrm{TTL}_{min}$，则：(i) 总线拥堵、节点失效、时钟/认证异常或主机崩溃时，执行器不会继续执行过期/未认证/越包络命令；(ii) 在最多 $f$ 个组件失效下，LSI 可在 $T_{stop}\le\mathrm{TTL}_{min}$ 内进入安全驻泊；(iii) 联合可行性核 $\mathcal K^{tt}_{viable}$ 对进入其中的状态和控制策略正向不变。
+
+**证明**：(i) 由 $\mathrm{Accept}$ 的 TTL/序号/签名/包络/J_trans 合取与 LSI 独立读取执行器链路直接得；(ii) LSI 不依赖通用总线，硬实时调度保证在 TTL 余量内完成传感器读取、观测、投影与安全驻泊/急停动作，$f$ 容错由双通道/双编码器/看门狗覆盖，失效切换时间 $T_{sw}\le \mathrm{TTL}_{min}$；(iii) 由 212 定义与安全壳/租约/安全驻泊策略构造闭包，正向不变性由约束在每一步保持并存在驻泊可达策略直接得到。∎
+
+**定理 8（MID-HD-ROL 端到端安全—活性联合界）**：若（i）中间件安全总线契约在无攻击/故障上界内成立，且 LSI/租约执行 193/192/28 的不变式；（ii）传动观测与共形界满足 26，安全壳/时延—柔顺稳定条件满足 27；（iii）任务规划/步态/恢复满足 GAIT-LOOP-ROL 的契约、计划覆盖、随时有效监控与可行性核不变式；（iv）最多 $f$ 个组件故障/恶意且检测/隔离如 214；（v）风险预算分配满足 208，则
+$$
+\begin{aligned}
+&\Pr[\text{unsafe}\lor\text{stale-act}\lor\text{deadlock}]\\
+&\le \underbrace{\varepsilon_{bus}}_{\text{总线/认证/时钟}}
++\underbrace{\varepsilon_{qos}}_{\text{时延/丢包}}
++\underbrace{\alpha_{trans}}_{\text{传动共形}}
++\underbrace{\delta_{trans}}_{\text{未建模传动/退化}}
++\underbrace{\varepsilon_{safe}}_{\text{长程风险预算}}
++\underbrace{\alpha_{seq}}_{\text{异步随时有效监控}}\\
+&\quad+\underbrace{\delta_{plan}}_{\text{计划覆盖}}
++\underbrace{\delta_{gait}}_{\text{步态/地形}}
++\underbrace{\epsilon_{contract}}_{\text{契约执行}}
++\underbrace{\epsilon_{rec}}_{\text{恢复/接管}}
++\underbrace{\epsilon_{admit}}_{\text{联合准入}} .
+\end{aligned}
+$$
+其中 unsafe 指碰撞、摔倒、关节/柔轮过载失效或危险指令误执行，stale-act 指执行器执行过期/未认证/越包络命令，deadlock 指任务既不完成也不在 $T_{help}$ 内求助/驻泊。
+
+**证明**：任一有害事件要发生，必须至少击穿以下一环：总线合同/认证/时钟（事件进入未授权或过期证据）、传动观测/共形界（真实力矩/转角越出规划所用界）、时延—柔顺稳定（闭环失稳/能量注入）、安全壳/租约/LSI（未投影或执行过期/越界命令）、任务/步态契约与计划可行性、异步监控与风险预算、恢复/维护/求助。由 25–28 与 GAIT-LOOP-ROL 的引理 22–24/定理 7，各环在相应条件下安全；不安全事件属于上述失效事件的并集，对每个失效事件用其概率界并取 union bound（相关性通过 208 的共享因子/依赖保守界而不假设独立）即得。若失稳/健康恶化，LSI 在 TTL 内驻泊并触发 $G_{trans}/G_{bus}$，保证不出现静默死锁。∎
+
+### 0.5 算法设计细节
+
+**中间件通道与时序契约示例**：
+
+| 通道 | 典型频率 | $f_{min}$ | 最大证据年龄/时延 | QoS/冗余 | 认证与优先级 |
+|---|---|---|---|---|---|
+| 急停/碰撞硬闸门 | $\ge1$kHz | 100% | 1–5 ms | 可靠+冗余直连 | LSI 优先级最高，硬件/签名 |
+| 关节传感（双编码/力矩/温度） | 1–5 kHz | 99.99% | 2–10 ms | 双通道/冗余，deadline/liveliness | 节点认证，LSI 直读镜像 |
+| 安全租约/力矩指令 | 500–1000 Hz | 99.99% | 10–20 ms | reliable+deadline，单调序号 | 能力令牌+签名，高优先级 |
+| 传动健康/状态观测 | 100–500 Hz | 99.9% | 20–50 ms | reliable，带时间戳 | 签名，中高优先级 |
+| 步态 MPC/地形/障碍 | 20–100 Hz | 99% | 50–100 ms | best-effort/reliable 可配，冗余可选 | 认证，中优先级 |
+| 语音/语义/地图/任务规划 | 1–30 Hz / 1–5 Hz | 95–99% | 0.5–2 s（按任务） | 分区、带宽上限、降级允许 | 跨模态认证/信任状态，低优先级 |
+
+**谐波减速器参数、效应与观测/补偿**：
+
+| 现象/参数 | 物理效应 | 可观测线索 | 安全策略 |
+|---|---|---|---|
+| 扭转柔性 $K_w$ | 电机-输出相位滞后、储能/振荡、阻抗失稳 | 双编码器差角、力矩/电流、扫频 | 共形 $K$ 下界、无源阻抗、延迟裕度 $\gamma_{tt}$、降额 |
+| 迟滞/非局部记忆 $h_t$ | 换向/加载回程误差、力矩估计有偏 | 正反扫、双编码器、力矩传感器 | 迟滞算子在线估计、$\mathcal U^{trans}$ 包住、换向限冲击 |
+| 摩擦 $\mu_f$/Stribeck | 死区、粘滑、力矩估计偏差、热 | 低速扫、温升、电流 | 摩擦观测/补偿（保守）、低速限幅、无源整形 |
+| 运动误差 $e_k$/扭矩脉动 | 周期角度/力矩波动、纹理误判、谐振 | 高分辨编码器、恒速测试、频率分析 | 谐波模型补偿、避开谐振带、接触/碰撞判据加迟滞 |
+| 空程/背隙 $\delta_{bl}$ | 换向 lost motion、控制相位误差 | 换向试验、双编码器 | 背隙区间入不确定集、换向柔顺、禁高频大幅换向 |
+| 磨损 $\theta_w$ | 刚度/摩擦/迟滞漂移、精度下降 | 长期残差、温升、标定漂移 | 健康监测、降额、再标定/维护 |
+| 疲劳 $D_t$ | 柔轮裂纹/失效风险 | 载荷谱/Miner、振动/温升、RUL | 峰值/累计疲劳限制、降额、预测维护 |
+| 温度 $T_t$ | 润滑/刚度/摩擦变化、热失效 | 热电偶/估计、功耗 | 热模型、热降额 $\alpha_T$、强制驻泊/冷却 |
+| 编码器/传感故障 | 输出状态错误、控制发散 | 双编码器不一致/残差 | 冗余投票、失效检测、$G_{trans}$ 安全驻泊 |
+
+**安全租约格式与验证**：
+- 字段：`lease_id, option_id, joint_group, t0, ttl, seq, tau_envelope, vel_envelope, sig, epoch`
+- 验证：签名/能力令牌 -> `t0 ≤ now ≤ t0+ttl` -> `seq > last_seq` -> 指令落入包络 -> 当前状态在 $\mathcal J^{trans}_t$；任一失败拒绝执行并进入本地安全保持/驻泊。
+- 续期：每个控制周期由上层凭 Fresh 证据申请；LSI 只接受本地时钟校验；若证据过期或总线异常，拒绝续期并在 TTL 内平滑驻泊。
+- 重放/重排序：`seq` 单调 + epoch + 防重放窗口；旧租约即使签名有效也被拒绝。
+
+**时序—传动联合契约示例**：
+
+| 选项/工况 | 最大时延 $\Delta_{max}$ | 租约 TTL | 力矩/速度包络 | 传动降额/健康要求 | 稳定/证据要求 |
+|---|---|---|---|---|---|
+| 平地巡航 | 20 ms | 50 ms | 额定 80% / 1.0 m/s | $T< T_{warn}$, $h^{hd}>0.6$ | $\gamma_{tt}\ge\gamma_{min}$，Fresh 率≥99.9% |
+| 湿滑/窄桥搬运 | 10 ms | 30 ms | 额定 50% / 0.3 m/s，低加加速度 | $\mu$ 下界/低载荷，避开谐振 | 更长双支撑，证据年龄≤10 ms |
+| 楼梯上下 | 10 ms | 30 ms | 峰值≤$\tau_{peak}^{flex}$ 的 60%，速度 0.4 m/s | 温度/偏转裕度，空程受限 | 模式切换双支撑，租约低延迟高冗余 |
+| 搜索/巡检 | 50 ms | 100 ms | 额定 60% / 0.6 m/s | 预留电量/维护余量 | 弱网允许降速/本地自治，禁止过期命令 |
+| 维护/高磨损 | — | 仅安全驻泊/低速 | 降额至 $h^{hd}$ 对应值 | 请求维护/更换，重新标定 | 未通过再准入前不执行任务级快速步态 |
+| 总线分区/攻击告警 | — | 到期即停 | 安全壳投影+急停可用 | LSI 接管 | $G_{bus}$ 本地安全驻泊，审计上报 |
+
+**传动观测器与不确定界设计**：
+- 用双编码器（电机侧/输出侧）与电流/力矩、温度建立状态空间；电机侧输入 $\tau_m$ 与输出测量 $\theta_l$ 驱动 EKF/UKF/学习残差观测器；对迟滞 $h_t$ 用低阶 Preisach/解析 Bouc–Wen 状态增广，对摩擦用 LuGre 内部状态增广；
+- 不确定性 $\epsilon_\tau(t)$ 以分层加权共形残差校准：按激励幅度、速度、温度区间、载荷、工况（换向/稳态）分层；当激励不足（可观测性差）时显式放大并保持保守；
+- 检测 OOD：残差均值/方差变化、温度/磨损超训练域、双编码器不一致、模型预测误差增大 -> 触发 $G_{trans}$ 降额/驻泊；
+- 健康状态更新：由辨识参数与载荷谱在线更新 $\theta_w,D_t,T_t$，输出带区间的 $\widehat{RUL}$；在任务规划层用于限制任务时长/载荷或安排维护。
+
+**安全壳/本地安全岛实现**：
+- LSI 独立任务：读传感/编码器/温度、租约验证、传动观测、投影/投影 QP、输出 DAC/CAN/EtherCAT、看门狗；全路径 WCET 与最坏执行时间可测量并覆盖中断抖动；
+- 投影约束优先级：硬安全（力矩峰值/温度/偏转/位置/速度/急停）> 无源/能量罐 > 跟踪性能；不可行时降至安全驻泊；
+- 双通道/双编码器不一致：投票/交叉校验；一致性失败立即进入 $G_{trans}$；
+- 通信故障：租约到期前 $\mathrm{TTL}_{min}$ 平滑驻泊（零力矩/柔顺保持/锁止策略按任务配置），禁止等待主机恢复；
+- 本地日志：有界环形缓冲 + 异步加密转发，总线失效也可保留最近窗口用于审计。
+
+**较保守/较激进的校准策略**：
+- 校准集须覆盖温度、载荷、速度、磨损阶段与网络负载/攻击场景；对稀有但安全关键工况采用注险上界/最坏情况界；
+- 风险预算动态重分配：链路质量下降/温度升高/磨损增加时，将预算从任务探索/速度转向安全保持与再校准，不提高 $\varepsilon_{total}$；
+- 运行中重配置必须安全驻停/有界激励/留出验证，验证器独立于训练过程。
+
+### 0.6 联合损失
+
+$$
+\begin{aligned}
+\mathcal L_{MID\text{-}HD} = &\ \mathcal L_{prev}
++\lambda_{obs}\mathcal L_{trans\text{-}obs}
++\lambda_{cal}\mathcal L_{seq\text{-}cal}
++\lambda_{bus}\mathcal L_{bus\text{-}pred}\\
+&+\lambda_{tt}\mathcal L_{tt\text{-}contract}
++\lambda_{health}\mathcal L_{health}
++\lambda_{audit}\mathcal L_{audit}
++\lambda_{bc}\mathcal L_{BC\text{-}demo}.
+\end{aligned}
+$$
+- $\mathcal L_{prev}=\mathcal L_{QUASAR\text{-}ROL}+\mathcal L_{SLAM\text{-}ROBUST}+\mathcal L_{SPEECH\text{-}SHIELD\text{-}v2}+\mathcal L_{GAIT\text{-}LOOP}$（保留所有既有安全、契约、随时监控与行为克隆锚定）；
+- $\mathcal L_{trans\text{-}obs}=\mathbb E[\ell_{obs}(\hat\theta_l,\hat\tau_t,h_t;\theta_l,\tau_t,h_t)]+\lambda_{hyst}\mathbb E[\|\hat h_t-\mathcal H[\Delta_{0:t}]\|^2]+\lambda_{fric}\ell_{fric}+\lambda_{ood}\mathrm{NLL}_{ood}$，用双编码器/力矩/温度监督，含参数漂移/退化鲁棒正则；
+- $\mathcal L_{seq\text{-}cal}$：序贯共形/异步延迟桶校准的覆盖-效率损失（覆盖不足重罚、区间过宽惩罚）+ 延迟桶权重/注险上界校准；
+- $\mathcal L_{bus\text{-}pred}$：中间件健康 $q^{bus}$、失败/攻击检测、时延/丢包/时钟偏斜预测（BCE/分位数回归）+ 调度/契约违反惩罚；
+- $\mathcal L_{tt\text{-}contract}$：联合契约/租约/安全壳违反惩罚 $\mathbb E[\rho_{C_o^{tt}}(t)]+\lambda_{lease}\mathbf 1[\text{stale/unauthed act}]+\lambda_{shell}\mathbb E[\|u^{safe}-u^{nom}\|]$ + 稳定裕度 hinge $\max(0,\gamma_{min}-\gamma_{tt})$；
+- $\mathcal L_{health}$：磨损/疲劳/热/RUL 回归/区间校准损失与超限惩罚；
+- $\mathcal L_{audit}$：因果证据图/时间戳一致性/签名链可回放校验损失（或规则化验证器）；
+- $\mathcal L_{BC\text{-}demo}$：在演示/人工安全操作上行为克隆 + KL 锚定防遗忘；
+- 训练课程：网络条件/攻击注入与传动退化/温度/载荷联合随机化，时域长度逐步延长；对抗项为对延迟、丢包、重放/伪造、迟滞/摩擦/刚度/温度的不确定扰动做 min-max 优化。
+
+### 0.7 系统架构
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 任务层(1–5Hz): scTLTL φ/A_φ + 选项契约 C_o + 联合契约 C_o^tt + 准入 Admit_tt│
+│   ├─ 可信语义/地图/资源证据（仅 Fresh+认证） ──→ 过滤器/证据图 G_ev          │
+│   ├─ 计划器 π_task：受约束解码 + 契约 + 时序传动准入 + C^plan               │
+│   └─ 资源/健康/RUL/降额 α_derate → 任务预算/降级/维护请求                   │
+│                         │                                                   │
+│ 中间件层: 可信安全总线（DDS/Zenoh/实时通道）                                 │
+│   ├─ 认证/能力令牌/防重放/时钟同步/签名租约/截止期/优先级/隔离域             │
+│   ├─ 在线监视 q^bus (fresh, latency, jitter, drop, auth, skew, queue)       │
+│   └─ 冗余通道 + 故障隔离 + 证据图因果记录 → 审计（异步）                     │
+│                         │                                                   │
+│ 步态/规划层(20–100Hz): F_t/q^gait/接触 MPC/G_gait/模式切换安全区              │
+│   └─ 耦合 J_trans 约束（降额力矩/偏转/热/疲劳）+ γ_tt 检查                   │
+│                         │ 下发名义关节指令 u^nom + 申请租约                 │
+│ ┌───────────────────────▼────────────────────────────────────────────────┐  │
+│ │ 本地安全岛 LSI（≥1kHz，独立硬实时，不依赖通用中间件/主机）              │  │
+│ │  双编码器/力矩/温度直读 → 传动观测器/共形界 U_trans → 健康/降额          │  │
+│ │  租约验证 Accept(ℓ,t,x)（TTL/seq/签名/包络/J_trans）                    │  │
+│ │  安全壳 u^safe=Π_{J_trans}(u^nom)（最坏界/能量罐/阻抗/限速/驻泊/急停）  │  │
+│ │  失败/过期/越界/不一致 → G_trans/G_bus 本地安全驻泊（T_stop≤TTL_min）   │  │
+│ └───────────────────────┬────────────────────────────────────────────────┘  │
+│                         ↓                                                   │
+│                   谐波减速器关节 → 编码器/力矩/温度反馈                      │
+│                                                                             │
+│ 监控总线(≥1kHz): 异步 e-process/序贯共形 / 风险预算分解 / 停滞后备           │
+│ 统一降级格: (G_trans∧G_bus) ⊐ G_gait ⊐ G_ASR ⊐ G_SLAM ⊐ G_task ⊐ G4 ⊐ G2   │
+│ 恢复: replan / recover_gait / derate / maintenance_hold / help / return    │
+│ 审计: 哈希链证据图（消息-租约-投影-降级-恢复-健康）→ 回放/归因/再校准        │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 0.8 离线训练伪代码
+
+```python
+def mid_hd_rol_offline_training(prev_stack, hd_data, bus_data,
+                                mission_specs, demos, calib_sets,
+                                robot_model, planner_backbone,
+                                vision_encoder, L_max=12, epochs=100):
+    stack = prev_stack  # QUASAR-ROL + SLAM-ROBUST + SPEECH-SHIELD-v2 + GAIT-LOOP-ROL
+
+    # 1. 可信中间件契约、调度/隔离与信任策略
+    bus_contracts = {}
+    for path in enumerate_safety_paths(robot_model):
+        bus_contracts[path.topic] = design_channel_contract(
+            path, qos=path.qos, f_min=path.f_min,
+            delta_max=path.delay_budget, eps_qos=path.eps_qos,
+            priority=path.priority, redundancy=path.redundancy,
+            auth=path.auth_policy)
+    schedulable = verify_schedulability(bus_contracts, robot_model)
+    assert schedulable, "safety path deadline budget infeasible"
+    trust_policy = build_trust_state_machine(bus_contracts)
+    lease_verifier = build_lease_verifier(bus_contracts, robot_model)
+    clock_config = configure_clock_sync(max_skew=robot_model.delta_clk_max)
+
+    # 2. 谐波传动辨识、观测器与共形界
+    hd_params = identify_harmonic_drive(hd_data, robot_model)
+    friction = fit_friction(hd_data, hd_params)
+    hysteresis = fit_hysteresis_operator(hd_data, hd_params)
+    kinematic_err = fit_kinematic_error(hd_data, hd_params)
+    wear_model, fatigue_model, thermal_model = fit_degradation_models(hd_data)
+    trans_observer = train_transmission_observer(
+        hd_data, hd_params, hysteresis, friction, kinematic_err)
+    conformal_hd = conformal_calibrate_transmission(
+        trans_observer, calib_sets['hd'], alpha_trans=robot_model.alpha_trans)
+    drift_detector = train_drift_ood_detector(hd_data, calib_sets['hd'])
+    trans_envelope = build_transmission_envelope(
+        hd_params, wear_model, fatigue_model, thermal_model, robot_model)
+    rul_model = train_rul_interval_model(hd_data, calib_sets['hd'])
+
+    # 3. LSI 安全壳/安全驻泊与故障注入验证
+    safety_shell = build_transmission_safety_shell(
+        robot_model, trans_envelope, conformal_hd)
+    safe_stop_policy = train_local_safe_stop(robot_model, trans_envelope)
+    verify_lsi_wcet_and_stop_time(safe_stop_policy, robot_model,
+                                  TTL_min=robot_model.TTL_min)
+    inject_bus_faults_and_verify(lease_verifier, safety_shell, safe_stop_policy,
+                                 bus_data, faults=['delay','drop','reorder',
+                                 'replay','spoof','partition','clock','crash'])
+
+    # 4. 联合契约/自动机/准入与稳定裕度
+    joint_contracts = calibrate_timing_transmission_contracts(
+        mission_specs, bus_contracts, trans_envelope, robot_model)
+    gamma_calibrator = build_gamma_tt_estimator(
+        robot_model, bus_contracts, trans_envelope)
+    product_automaton = build_product_automaton_tt(
+        mission_specs, joint_contracts, product_automaton_prev=stack.gait_model)
+    admit_tt = train_option_admission(joint_contracts, gamma_calibrator,
+                                      trans_envelope, calib_sets['mission'])
+
+    # 5. 异步随时有效监控与风险预算
+    async_eproc = calibrate_async_eprocess(calib_sets['monitor'],
+                                           delay_buckets=robot_model.delay_buckets)
+    risk_budget = allocate_risk_budget(
+        async_eproc, calib_sets['monitor'],
+        eps_components=robot_model.eps_components)
+    failure_clf = train_failure_cause_classifier(demos, hd_data, bus_data)
+    audit_schema = build_audit_schema(robot_model)
+
+    # 6. 分层策略联合课程训练
+    task_planner = finetune_task_planner(planner_backbone, demos,
+                                         mission_specs, admit_tt)
+    gait_policy = stack.gait_policy
+    for stage in curriculum_stages(L_max, hd_data, bus_data):
+        for batch in stage:
+            net = sample_network_condition(batch, stage.net_difficulty)
+            hd = sample_transmission_condition(batch, stage.hd_difficulty)
+            adv = adversarial_faults(net, hd, eps=stage.adv_radius)
+            loss = stack.loss(batch) \
+                 + lam_obs * transmission_obs_loss(trans_observer, hd, adv) \
+                 + lam_cal * async_conformal_loss(trans_observer,
+                                                  async_eproc, hd, net) \
+                 + lam_bus * bus_health_loss(task_planner, net, adv) \
+                 + lam_tt * joint_contract_loss(
+                       task_planner, gait_policy, joint_contracts,
+                       safety_shell, gamma_calibrator, hd, net) \
+                 + lam_health * health_loss(rul_model, wear_model,
+                                            fatigue_model, thermal_model, hd) \
+                 + lam_bc * bc_demo_loss(task_planner, gait_policy, demos)
+            loss.backward(); opt.step()
+
+    return dict(bus_contracts=bus_contracts, trust_policy=trust_policy,
+                lease_verifier=lease_verifier, clock_config=clock_config,
+                hd_params=hd_params, trans_observer=trans_observer,
+                conformal_hd=conformal_hd, drift_detector=drift_detector,
+                trans_envelope=trans_envelope, rul_model=rul_model,
+                safety_shell=safety_shell, safe_stop=safe_stop_policy,
+                joint_contracts=joint_contracts, gamma_tt=gamma_calibrator,
+                product_automaton=product_automaton, admit_tt=admit_tt,
+                async_eproc=async_eproc, risk_budget=risk_budget,
+                failure_clf=failure_clf, task_planner=task_planner,
+                gait_policy=gait_policy, audit_schema=audit_schema)
+```
+
+### 0.9 在线执行伪代码
+
+```python
+def mid_hd_rol_online_step(obs, pc, state, mission, prev_plan, prev_cmd):
+    # ---------- 慢回路：可信证据、任务与联合准入（1–5Hz） ----------
+    fresh_msgs = [m for m in state.inbox if is_fresh_and_authenticated(m, state)]
+    state.reject_count += len(state.inbox) - len(fresh_msgs)
+    state.evidence_graph.update(fresh_msgs, t_use=state.t_local)
+    state.M_sem = update_semantic_map(fresh_msgs, state.M_sem)
+    state.terrain = update_terrain_map(pc, state.terrain)
+    state.epi_memory = update_episodic_memory(state.epi_memory, obs, state)
+
+    state.q_bus = estimate_bus_quality(fresh_msgs, state.inbox, state.bus_contracts)
+    (state.trans_state, state.U_trans) = state.trans_observer.update(
+        state.joint_sensors, state.t_local)
+    state.health = state.health_model.update(state.trans_state, state.U_trans)
+    state.alpha_derate = derate_factor(state.health, state.U_trans)
+    if state.drift_detector.is_ood(state.trans_state, state.U_trans):
+        state.request_gate('G_trans', reason='trans_ood')
+
+    state.q_t = state.dfa.step(evaluate_predicates(state.M_sem, state.terrain))
+    robust = tl_robustness(mission.phi, state.trace)
+    progress = state.progress(state.q_t)
+    state.progress_window.append(progress)
+    progress_delta = window_delta(state.progress_window, W=state.W)
+    stagnated = (state.q_t not in state.dfa.F) and (progress_delta < state.eps_prog)
+
+    if state.q_t in state.dfa.F:
+        return mission_complete(state)
+
+    replan_needed = (prev_plan is None) or stagnated or state.replan_requested
+    if replan_needed and state.planner_deadline_ok():
+        candidates = constrained_decode(state.task_planner, mission.phi,
+                                        state.q_t, state.M_sem, state.dfa,
+                                        B=state.B)
+        admitted = [s for s in candidates
+                    if verify_contracts_and_dfa(s, state)
+                    and all(admit_tt(o, state, s) for o in s)]
+        C_plan = conformal_plan_set(admitted, state.feasibility_head,
+                                    state.q_plan, state.delta_plan)
+        if not C_plan:
+            state.request_recovery('no_admissible_plan',
+                                   cause=state.failure_clf.predict(state))
+        else:
+            prev_plan = select_plan_by_rollout(C_plan, state.progress,
+                                               state.resource_est, state.health)
+            state.option = prev_plan[0]
+    else:
+        state.option = next_option_if_terminated(prev_plan, state)
+
+    # 为当前选项申请/续期安全租约（经可信通道下发）
+    lease = request_lease(state.option, state.t_local,
+                          ttl=state.joint_contracts[state.option.id].TTL,
+                          envelope=state.joint_contracts[state.option.id].tau_env,
+                          seq=state.next_seq(), signer=state.signer)
+    state.pending_lease = lease
+
+    # ---------- 中回路：步态与传动约束（20–100Hz） ----------
+    footholds = sample_footholds(state.terrain, affordance=state.affordance)
+    F_t = {p for p in footholds if A_footh(p) >= state.tau_footh(p)}
+    state.q_gait = gait_quality(state, F_t, state.slip_model,
+                                state.friction_model)
+    state.gamma_tt = state.gamma_tt.estimate(
+        delta_max=state.joint_contracts[state.option.id].delta_max,
+        eps_tau=state.U_trans.eps_tau, trans_state=state.trans_state,
+        control_gain=state.control_gain, Ts=state.Ts)
+    if state.gamma_tt < state.gamma_min:
+        state.request_gate('G_trans', reason='stability_margin')
+
+    mode = select_gait_mode(state.gait_graph, state.option, F_t,
+                            state.q_gait, state.contracts, state.gates)
+    if mode != state.mode:
+        if in_switch_region(state.x, state.mode, mode, state.switch_regions) \
+           and phase_in_window(state.phase, state.mode, mode, state.gait_graph):
+            state.mode = mode; state.switch_hysteresis = state.K_sw
+        else:
+            mode = state.mode
+
+    mpc_sol = solve_contact_implicit_mpc(
+        state.x, F_t, state.mode, state.option, state.q_gait,
+        state.collision_potentials, trans_envelope=state.trans_envelope,
+        alpha_derate=state.alpha_derate, eps_tau=state.U_trans.eps_tau)
+    if mpc_sol is None or not mpc_sol.feasible:
+        state.request_recovery('gait_infeasible')
+        return execute_safe_stance(state)
+
+    contract_res = contract_residual(state.option.contract, state.q_gait,
+                                     state.x, state.resource)
+    if contract_res > 0:
+        state.request_recovery('contract_violation')
+
+    # ---------- 快回路：相位策略 + 本地安全壳（500–1000Hz） ----------
+    z = encode_task_condition(state.option, state.M_sem, state.q_gait,
+                              state.alpha_derate)
+    action_nom = state.gait_policy(state.x, state.phase,
+                                   mpc_sol.gait_params, z)
+    # 名义指令经可信通道送入 LSI；LSI 内部再验证租约并投影
+    action_safe = state.lsi.project_and_validate(
+        action_nom, state.pending_lease, state.joint_sensors,
+        state.t_local, state.U_trans, state.trans_envelope)
+    if action_safe is None:
+        state.request_gate('G_bus' if state.lsi_lease_failed else 'G_trans',
+                           reason='lease_or_envelope_violation')
+        return state.lsi.safe_stance()
+
+    state.x_next = step_robot(action_safe, state.x)
+    state.phase = advance_phase(state.phase, mpc_sol.gait_params)
+    state.o_trace.append((state.x, action_safe, state.pending_lease))
+
+    # ---------- 监控与仲裁（≥1kHz + 异步随时有效） ----------
+    X_t = violation_indicator(state, contract_res, mpc_sol, state.q_bus,
+                              state.U_trans, action_nom, action_safe)
+    state.async_eprocess.update(X_t, delay=state.observed_delay)
+    state.seq_conformal.update(state.trans_state, state.U_trans)
+    state.risk_budget.consume(state.r_t, state.q_bus, state.health)
+
+    Gamma_bus = {
+        'stale_or_unauthed': state.reject_count > 0 and state.mode_critical,
+        'deadline_miss': state.q_bus.p_miss > state.bus_contracts.thresh_miss,
+        'auth_fail': state.q_bus.p_auth > state.bus_contracts.thresh_auth,
+        'clock_invalid': state.clock.skew > state.clock_config.delta_clk_max,
+        'partition_or_crash': state.bus_partition or state.host_heartbeat_lost,
+    }
+    Gamma_trans = {
+        'uncertainty_wide': state.U_trans.eps_tau > state.eps_tau_max,
+        'envelope_violation': state.lsi.projection_distance > state.rho_proj,
+        'health_low': state.health.margin < state.h_hd_min,
+        'temp_high': state.health.T > state.T_max,
+        'observer_inconsistent': state.trans_observer.inconsistent,
+    }
+    Gamma_long = {
+        'tl_violation': robust < 0,
+        'stagnation': stagnated,
+        'gait_infeasible': mpc_sol is None or not mpc_sol.feasible,
+        'low_resource': state.resource.below_reserve(),
+        'asr': state.gate_asr,
+        'slam': state.gate_slam,
+        'risk_budget': state.async_eprocess.value >= 1.0 / state.alpha_seq,
+    }
+
+    if any(Gamma_bus.values()) or any(Gamma_trans.values()) or any(Gamma_long.values()):
+        # LSI 首先按租赁/TTL/包络保证本地安全；上层恢复与任务重规划并行
+        lsi_action = state.lsi.enforce_safety(stale=any(Gamma_bus.values()),
+                                              trans=any(Gamma_trans.values()))
+        recovery = state.recovery_automaton.select(
+            Gamma_bus, Gamma_trans, Gamma_long, state.failure_clf,
+            state.epi_memory, state.health)
+        return handle_recovery(recovery, state, prev_plan, prev_cmd)
+        # 注：LSI 的本地安全动作不受上层恢复延迟影响
+
+    state.log.append(record_timed_audit(
+        state.evidence_graph.recent(), state.pending_lease,
+        action_nom, action_safe, state.U_trans, state.health,
+        Gamma_bus, Gamma_trans, Gamma_long))
+    state.q_t_merged = merge_quality(state.q_t, state.q_cmd,
+                                     state.q_gait, state.q_bus)
+    return execute_action(action_safe, state)
+```
+
+### 0.10 实验设计
+
+**长程任务基准（继承 GAIT-LOOP-ROL 并增加时序/传动维度）**：
+
+| 任务 | 说明 | 新增挑战 |
+|---|---|---|
+| T1 多房间巡检并返回 | 多子目标 + 归位 | 弱网/拥塞下证据过期与任务活性 |
+| T2 跨楼层搬运/交付 | 楼梯/载荷/能量 | 谐波传动热/疲劳降额、柔顺切换、租约续期 |
+| T3 搜索目标并报告 | 开放词表搜索 | 语义证据新鲜度/可信来源、信息增益与带宽 |
+| T4 复杂地形保持稳定 | 湿滑/碎石/窄桥/行人 | 柔性+迟滞+延迟耦合下的稳定裕度、安全壳投影 |
+| T5 长时巡逻与中断重规划 | 语音中断/路径堵/低电 | 混合关键级调度、重放/伪造检测、审计 |
+| T6 传动退化/老化任务 | 磨损/温升/维护后重标定 | 健康监测、RUL、降额、再准入与维护停泊 |
+
+**中间件故障/攻击注入矩阵**：
+
+| 工况 | 注入参数 | 主要观察 | 期望安全行为 |
+|---|---|---|---|
+| 理想 | 无丢包，时延 <1ms | 基线性能 | 正常任务，Fresh 率≈1 |
+| 抖动/拥塞 | 时延 5–100ms、抖动 1–20ms、队列溢出 | 租约续期/过期、回调抖动 | 自动降速/本地自治，绝不执行过期命令 |
+| 丢包/乱序/重复 | 丢包 1–20%，乱序/重复 | Fresh/seq 判定、监控 | 拒收/冗余重试，无静默错用 |
+| 重放/伪造/未认证 | 重放旧包、伪造 topic、错误签名 | 验签/防重放/信任状态 | 拒绝并隔离，审计告警 |
+| 时钟攻击/漂移 | 偏斜 1–100ms，跳变 | 跨节点新鲜性/因果性 | 时钟失效→G_bus/本地时基/驻泊 |
+| 节点崩溃/分区 | 杀主机/断网/延迟恢复 | 心跳/看门狗/租约 TTL | LSI 在 TTL 内安全驻泊/恢复后再准入 |
+| 带宽耗尽/发现风暴 | 背景流量/节点 churn | 调度/优先级/隔离域 | 安全关键路径不受影响，规划降级 |
+
+**谐波传动测试矩阵**：
+
+| 工况 | 测试/扰动 | 观测 | 期望 |
+|---|---|---|---|
+| 新件标称 | 扫频/阶跃/加载 | 刚度/阻尼/迟滞/摩擦/运动误差 | 共形覆盖≥1−α_trans，观测误差有界 |
+| 正反转/换向 | 周期换向、低速 | 迟滞/空程/lost motion | 换向冲击受限，估计界准确 |
+| 高温/低温 | 温度循环/热浸 | 刚度/摩擦/温度模型 | 降额触发/温升受限，不越包络 |
+| 过载/冲击 | 峰值力矩/1–3 倍阶跃 | 柔轮应力/偏转/背隙/跳齿风险 | 安全壳投影/安全驻泊，柔轮不越峰值 |
+| 磨损/润滑退化 | 加速寿命/长期循环 | 参数漂移/残差/RUL | 漂移检测、降额、维护请求、再标定 |
+| 传感故障 | 双编码器不一致/偏置/噪声 | 观测器不一致检测 | 冗余切换/投票或安全驻泊 |
+| 柔性+延迟联合 | 延迟 5–100ms + 变刚度/迟滞 | 闭环裕度/振荡/能量罐 | γ_tt 保持，失稳前柔顺/驻泊 |
+
+**对比变体（新增 6 组）**：
+
+| 变体 | 可信中间件/租约 | 谐波传动观测/安全壳 | 联合契约/准入 | 异步监控/审计 | 预期 |
+|---|---|---|---|---|---|
+| B0 | 否（理想总线） | 否（刚体齿轮） | 否 | 仅原有 | 既有 GAIT-LOOP-ROL + 上游基线；弱网/柔性下失效 |
+| B1 | 仅租约/看门狗 | 否 | 否 | 部分 | 拒绝过期命令，但柔性+延迟下振荡/过载 |
+| B2 | 仅 DDS QoS/重试 | 是（观测+安全壳） | 否 | 部分 | 传动更安全，但弱网/重放/时钟问题仍击穿证据链 |
+| B3 | 是（认证+租约+LSI） | 是（观测+安全壳） | 否 | 否 | 单点安全改善，但联合契约/准入缺失导致任务级失配 |
+| B4 | 是 | 是 | 是 | 否 | 接近完整，但长程异步监控/审计不足 |
+| B5 (MID-HD-ROL) | 全 | 全 | 全 | 全 + 健康/再准入 | 综合最优：安全、零过期执行、任务成功率、效率折中最佳 |
+
+同时与外部基线比较：理想总线+固定阻抗刚体控制、ROS 2 默认 QoS+柔顺控制、基于力矩传感器的商用关节安全壳、以及端到端 VLA/分层 RL 速度跟踪基线。
+
+**评估指标**：
+1. 任务成功率、scTLTL 满足率、$\rho_\varphi$、进度势曲线、停滞率、静默死锁率、求助率；
+2. 时序/证据：stale-act 率（目标为 0）、未认证/重放接受率（目标为 0）、Fresh 覆盖率、端到端时延 p99/抖动、deadline-miss 率、租约续期失败率、LSI 接管时间 $T_{stop}$ 与安全驻泊成功率；
+3. 传动：$\hat\tau_t$ 与 $\hat\theta_l$ 误差、$\epsilon_\tau/\epsilon_\theta$ 覆盖率、包络违约率、迟滞/摩擦/运动误差辨识误差、扭矩脉动、回程/lost motion、温升峰值、磨损/疲劳/RUL 区间覆盖率与误差、过载/失效事件；
+4. 安全/稳定：每 100m 倒地率、碰撞率、危险指令误执行率、闭环稳定裕度 $\gamma_{tt}$ 分布、振荡/失稳事件、$G_{bus}/G_{trans}/G_{gait}/G_{task}$ 触发率；
+5. 监控/恢复：异步 e-process/序贯共形误报/漏报率、随时有效覆盖率、风险预算消耗、重规划成功率、维护请求准确率、恢复时间；
+6. 效率/资源：完成时间、能耗/米、剩余电量、热/磨损余量、任务时延、降额导致的效率损失；
+7. 消融：移除认证/租约/LSI/传动观测/安全壳/联合准入/异步监控/健康降额/审计各自的贡献；
+8. 真机迁移：不同网络条件（Wi-Fi/共享总线/弱网）、不同载荷/地面/温度/磨损阶段、攻击注入与跨厂商中间件互操作。
+
+**实验协议**：
+- 仿真：Isaac Lab / Isaac Gym 物理接触与地形随机化；网络/中间件仿真器（DDS/ROS 2 执行器、时延/抖动/丢包/重放/分区/时钟偏斜注入）；谐波传动高保真模型（迟滞/摩擦/柔性/磨损/热）与真实台架数据混合；pyroomacoustics 同步语音干扰；
+- 台架：谐波减速器关节测试台（双编码器/力矩/温度/加载/温箱）；实时网络测试床（多节点/交换机/流量发生器/攻击注入器）；
+- 真机：Spot / Unitree（四足）或带谐波关节的机械臂/人形平台 + 机载相机/麦克风/IMU；办公/楼梯/室外混合地面；实际 ROS 2/DDS 栈与隔离安全岛；
+- 统计：10 随机种子 × 50 episodes，95% CI，Wilcoxon 检验；报告随 $\Delta_{max}$、丢包/重放率、温度、磨损、任务长度 $L$ 的 scaling 曲线与安全-效率 Pareto 前沿；
+- 对抗/漂移：弱网/拥塞/分区、重放/伪造/时钟攻击、分布外地形/温度/磨损、动态障碍、低电量、跨任务组合泛化；
+- 形式化/合规：LSI 最坏执行时间/不变式验证报告、审计回放一致性、对 ISO 10218/ISO TS 15066/IEC 61508/ISO 21448/IEC 62443/SROS2 的映射检查。
+
+### 0.11 风险分析
+
+| 风险 | 描述 | 缓解方案 | 残余风险 |
+|---|---|---|---|
+| 中间件契约过保守/吞吐下降 | 为保证时延/新鲜度预留过多带宽/优先级，导致规划/感知降频或任务效率下降 | 分层/按关键级分配；离线网络演算+在线 slack 重分配；非安全流可降级；仅在证据越界时收紧 | 极弱网/高负载下任务仍可能降速/停滞 |
+| 时钟同步/跨节点因果失效 | 时钟偏斜/跳变或同步攻击使新鲜性/因果判断错误，过期证据被误判为新鲜 | 有界偏斜模型+时钟健康监测+多源校时；超界即拒绝跨节点证据/本地时基/驻泊；单调计数器/签名；审计验证 | 持续时钟攻击/长期漂移仍可能造成可用性下降或误隔离 |
+| 本地安全岛成本/复杂性/认证 | LSI 需独立硬实时硬件/冗余/隔离，增加成本、功耗、集成与形式化验证难度 | 最小可信计算/控制集；复用 MCU/看门狗/双编码器；模块化可验证；Worst-case 分析+故障注入；按平台裁剪 | 低成本平台上仍可能难以实现完整容错/认证 |
+| 谐波传动可观测性不足 | 低激励/高载荷/变温/磨损使迟滞/刚度/力矩不可观，共形界过宽或覆盖失效 | 分层共形+激励感知膨胀；有界安全激励/再标定；多传感器（双编码/力矩/温度/振动）融合；OOD 即降额/驻泊 | 无传感器/低成本关节在极端工况下仍可能无法可靠估计 |
+| 共形界漂移/分布外/投毒 | 温度/磨损/地形漂移或攻击者污染校准数据，使不确定界过窄，覆盖失效 | 分层校准+变点/残差检测+保守注险；在线再校准仅在安全静默/有界激励；校准数据认证与隔离；漂移期收紧阈值 | 强非平稳/自适应攻击下覆盖仍可能退化 |
+| 延迟—柔性耦合失稳 | 时延+柔性+迟滞+接触切换使闭环振荡/能量注入，安全壳投影仍可能因模型误差失稳 | 显式 $\gamma_{tt}$/小增益/无源条件；最坏界投影；能量罐/散射/导纳整形；低增益柔顺/安全驻泊兜底；延迟补偿保守 | 极端延迟/低刚度/高频接触下仍可能触发驻泊 |
+| 安全壳投影保守/任务降级频繁 | 传动不确定界/健康降额/包络过严导致频繁降速、降额、驻泊，任务成功率与效率下降 | 分层校准+健康感知动态降额；区分安全关键/普通动作；恢复爬行/慢速；再标定/维护流程；联合准入避免无效下发 | 极端非结构/高磨损工况下仍可能过度保守 |
+| 联合契约与准入误判 | 时序—传动可行性预测错误，准入不可行选项（执行中失败）或拒绝可行选项（任务停滞） | 离线调度/稳定裕度证明+在线验证器+保守准入；失败原因分类与快速重规划；共形计划集 | 新任务/新硬件组合仍需人工兜底 |
+| 多故障/攻击与相关性 | 网络拥塞、高温高载荷、节点失陷与传感器故障在长程中相关叠加，击穿独立假设下的预算 | 依赖感知/共享因子保守界；风险预算动态分解；LSI 硬兜底与双通道/冗余；认证/隔离/审计；故障注入对抗课程 | 高水平协同攻击或极端多故障仍可能超出安全预算 |
+| 运行中重配置引入风险 | 重辨识/重调度/部件更换期间安全包络不完整或任务被打断 | 强制安全驻泊/有界激励/留出验证/独立验证器/再准入；无法完成则保持降额/驻泊/维护 | 维护窗口影响任务连续性，且验证开销较大 |
+
+**当前方案最大风险**：MID-HD-ROL 的安全与可用性取决于「可信安全总线/租约/本地安全岛 + 谐波传动观测与共形安全壳 + 时延—柔顺稳定裕度 + 联合契约/准入/异步风险预算」多层的精确配合——若传输时限、认证/隔离、传动不确定界、健康降额或安全包络设得过于保守，机器人会在弱网/新件/低温升等本可运行的工况下频繁降额、拒动或驻泊，任务成功率与效率被保守性拖垮；若为了流畅放松租约 TTL/认证、共形界、无源稳定条件或疲劳热降额，真实部署中的拥塞抖动、重放/伪造、迟滞摩擦耦合与磨损热退化又会在长程中相关叠加，造成力矩估计失真、柔顺振荡、柔轮过载失效或执行过期/未认证命令，因此必须把「本地安全岛强制接管 + 租约到期即安全驻泊 + 传动包络硬投影 + 端到端认证新鲜证据链」作为不可协商的硬底线。
+<!-- ARTIFACT:END -->
+
+<!-- IDEA:START -->
+# 灵感循环 · 本轮（灵感词：中间件 / 谐波减速器）
+
+> 检索日期：2026-12-22。本轮承接 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）、SLAM-ROBUST（实例分割、同步 SLAM、三层碰撞势、动态障碍图、$G_{SLAM}$）、SPEECH-SHIELD-ROL-v2（波束成形/SINR、N-best/共形/随机平滑、跨模态认证、竞赛训练、行为克隆、$G_{ASR}$）与 GAIT-LOOP-ROL（scTLTL 任务自动机、选项步态契约、接触隐式步态 MPC、随时有效监控、$G_{gait}/G_{task}$）的全部积累，提出 **MID-HD-ROL**：Middleware- and Harmonic-Drive-aware Robust Operation Layer（中间件—谐波减速器感知的鲁棒运行层）。核心主张：此前所有工作都在两个**未言明的理想化**之上成立——(i) 传感器、规划器、监控器、控制器之间的消息「按时、按序、真实、新鲜、同钟」地到达（把中间件当作透明管道）；(ii) 关节电机与连杆之间的谐波减速器是「刚性、无迟滞、扭矩即电流、状态可直测、长期不退化」的理想齿轮。真实系统里，**中间件是机器人的神经系统与证据链**，**谐波减速器是关节的柔性传动与隐藏状态**；二者一旦非理想，前面所有语义安全、碰撞安全、步态安全与长程安全都会在「证据过期/来源不可信/力矩估计偏差/柔顺振荡/疲劳失效」处被静默击穿。本轮把**带时限、带溯源、带认证的证据链**与**带迟滞、摩擦、运动误差、磨损与热退化的谐波传动**都提升为一等安全对象，并用**时序—传动联合契约、可信安全总线、传动感知安全壳、端到端审计轨迹**把它们耦合进现有安全体系：网络给控制定「证据新鲜度与租约」，传动给网络回「物理可行域与稳定裕度」；不可信/过期的证据不能驱动执行器，超包络/失稳的指令必须在本地安全岛被投影或驻停。
 
 **直觉解释（先给画面，再给定义）**：
-- **长程任务**：不是「往前走三步」，而是「先去二楼会议室取回红色文件夹，别走刚拖过水的楼梯，遇到人要让路，如果门关了就找另一条路，电量低于 20% 就先把东西放回并返回充电」。机器人得像一位**会记路、会分解、会看进度、会察觉卡死、会求助的管家**：它心里有一张「任务进度表」和一本「执行记忆」，知道自己做到第几步、哪些路走过、哪些选项失败过；它不是每一步都从头问人，也不是一头撞到黑，而是在「还能推进」时继续、在「推进不了」时重规划、在「不可恢复」前安全停驻并求助。
-- **步态规划**：不是「把腿抬起来就行」，而是像在泥地/楼梯/窄桥上**踩点跳舞**：每一步踩在哪里（落脚点）、什么时候落地/离地（接触时序）、用走还是小跑还是上下楼步态、身体重心怎么晃、稳定裕度还剩多少、会不会打滑、耗多少电。步态不是高层语义下的一行 `velocity=(vx,vy,wz)`，而是一段受摩擦锥、支撑多边形、重心捕获点、摆动腿净空与地形可通行性约束的**混合动力学轨迹**。
-- **为什么必须耦合**：「抱着易碎品穿过湿滑楼梯」这个任务选项会把步态契约收紧成「低重心、慢速、长双支撑、落脚点摩擦下界更高」；反过来，如果地形模型说前方只有 15cm 宽的落脚带，高层就该知道「抱着箱子小跑过去」这个计划不可行，从而改走绕行或先放下箱子。**任务给步态定约束，步态给任务报可行性**——二者不是上下级单向命令，而是带契约与监控的双向协商。
-- **随时有效的监控（anytime-valid）**：长程任务可能跑几个小时，如果每帧都按「$H$ 步联合界」去卡误报，要么阈值越卡越松、要么误报越积越多。正确做法是像**连续审计**一样维护一个随时间始终有效的证据过程/置信序列：不管任务跑多久，只要没有足够证据证明安全，就不放行；一旦证据越过阈值，立刻触发重规划/降级/求助。这样既不会因为任务长而把安全预算稀释，也不会因为固定阈值的分布漂移而失灵。
+- **中间件**：不是「发个 topic 就完了」，而像机器人身体里的**邮局 + 交通管制 + 公证处 + 消防通道**。每条消息都带「何时发生、何时发出、何时到达、最晚何时必须到、谁发的、是否被篡改/重放、是否还被允许使用」；安全监控不能只问「传感器说了什么」，还要问「这句话是几秒前的、是不是已经被撤销的旧命令、是不是冒充的节点塞进来的、跨时钟换算后到底晚没晚」。高优先级的「即将摔倒/关节过载/急停」证据必须有**预留的消防通道**，而不是和语音流、日志、地图更新挤在同一个队列里；一旦总线拥塞、节点掉线、时钟漂移或发现重放攻击，系统必须自动退到**本地安全岛**（不依赖网络也能在截止期内完成安全驻停的最小可信计算与控制闭环），而不是拿着过期命令继续跑。
+- **谐波减速器**：不是「减速比 $N$、把力矩放大 $N$ 倍」这么简单，而像关节里一条**有弹性、会记仇、会疲劳、带一点空程的橡皮筋**。电机转很多圈，柔性轮（flexspline）变形后带动刚轮/输出，柔轮与波发生器的啮合带来**迟滞与非线性刚度**，齿面摩擦、运动误差、扭矩脉动和少量空程（lost motion）让「电机电流→输出力矩」「电机编码器→输出关节角」都只是一个有偏、有延迟、随温度/磨损漂移的估计；长时间大载荷还会让柔轮疲劳、润滑退化、热漂移，使同一组阻抗/力矩命令从安全变成危险。控制它像控制一条「看不见自己真实输出、会发热、会累、会打滑一点点」的肌肉：必须用双编码器/力矩/温度观测去**估计隐藏状态并给出共形置信界**，在界变宽或健康度下降时**降额、柔顺、限速、驻停**，而不是盲信电机侧读数。
+- **为什么必须把两者耦合**：中间件的延迟/抖动/丢包/时钟偏斜会直接改变关节力矩生效的时刻，而谐波传动的柔顺性会把「迟到的力矩阶跃」变成**振荡、超调、能量注入甚至失稳**；反过来，传动侧的迟滞/磨损/温升会让「证据里的力矩/接触状态」不确定性半径变大，安全层必须索取更保守的力矩包络与更短的命令租约，中间件就必须为安全证据和本地驻停预留更低时延/更高优先级。也就是说，**通信时序是新的稳定性参数，谐波传动是新的证据不确定性源**；二者不是两个独立模块，而是同一条「感知—证据—决策—执行」因果链上的两段非线性环节。
+- **随时有效的端到端安全（anytime-valid, end-to-end）**：不是每帧独立判一次就算，而是像**法庭证据链 + 飞机黑匣子**：每一条驱动执行器的命令都能追溯到「哪条传感器证据、何时发生、经由哪些节点、何时被使用、当时传动置信界多宽、安全壳如何投影」；任何一环过期/失认证/越界就触发对应的本地降级。长期运行时用 e-process/序贯共形在**异步、乱序、删失到达**的观测上维持时间一致的误报/漏报控制，不让任务越长安全预算越被稀释。
 
 **本轮动机**：
-- QUASAR-ROL / SLAM-ROBUST / SPEECH-SHIELD-ROL-v2 的安全链是**反应式、保守式、无时间性**的：每帧检查障碍/指令/质量，触发就降级或澄清；但长程任务需要**活性（liveness）**——不能只会停，还要能持续推进、恢复、最终完成或明确求助。现有降级格只有「往下掉」，没有「任务级暂停/重规划/恢复」和「步态级安全驻停」的正式语义。
-- 高层 MLLM 规划器与底层步态控制器之间存在**语义-物理鸿沟**：MLLM 生成「穿过碎石区并上楼」的选项序列，却不知道当前步态模式、关节热限制、估计摩擦、摆动净空与能量预算是否允许；底层步态 MPC 跟踪速度，却不知道任务截止期、下一步是否要拿取/交付、是否该为搜索保守留电。朴素串联会出现「计划永远不可行」或「局部能走但任务完不成」两类失败。
-- **步态规划本身是长程风险的主要物理来源**：接触时序错误→跛行/打滑/摔倒；落脚点估计偏差（地形可变形、坡度、摩擦不确定）→支撑失效；步态模式切换（走→小跑→上楼）若不带相位对齐和稳定裕度检查→切换瞬间摔倒；长时间行走的关节发热/疲劳/载荷变化会让同一组步态参数从安全变危险。必须把这些做成**显式的接触安全约束与共形可通行性集合**。
-- 长程任务中**不确定性会累积且相关**：同一光照/地形/摩擦误差会在多步之间相关，不能用独立假设把每步风险相乘；固定校准阈值在分布漂移下会失效。需要**随时有效的序贯校准、风险预算分配与依赖感知的保守界**，并明确哪些失败可恢复、哪些进入不可恢复域。
-- 长程任务还天然需要**记忆与主动感知**：「找红色文件夹」需要在语义图上维护对象位置信念并主动选择视角/路径获取信息；「上次这条路失败过」需要失败记忆避免反复踩坑。没有记忆的重规划会退化成原地打转。
+- 现有 QUASAR-ROL / SLAM-ROBUST / SPEECH-SHIELD-ROL-v2 / GAIT-LOOP-ROL 的安全证明都隐含「消息按时、按序、可信、同钟到达」与「执行器精确执行力矩指令」。在 ROS 2/DDS 多节点、混合关键级、共享 CPU/网络与低功耗边缘平台上，这个假设经常被下列现实击穿：回调抖动、执行器线程优先级反转、DDS QoS 配置不一致、队列溢出、发现风暴、时钟不同步、节点重启、消息丢失/重复/乱序、旧地图/旧感知包在安全监控里被当成新鲜证据；而攻击面上还存在未认证发布者、重放旧命令、伪造语音/地图、恶意占用带宽或伪造时钟。
+- 真实四足/人形/机械臂普遍采用**谐波减速器**：高减速比、紧凑、近零背隙，但带来柔轮柔性、迟滞、非线性刚度、摩擦、运动误差、扭矩脉动、空程、温升、疲劳与润滑退化。若仍把关节当刚体，会产生：力矩估计偏差导致抓取/支撑力失控；阻抗控制因柔性+延迟失去无源性而振荡；冲击载荷超过柔轮疲劳极限；双编码器误差/空程在换向时被误判为接触或碰撞；热/磨损使标定失效，长程任务中同一策略逐渐失稳。
+- 长程任务（GAIT-LOOP-ROL）中，时序与传动的非理想性会**相关累积**：同一网络拥塞区间/同一高温载荷区间/同一磨损状态下，多个关节的估计偏差与延迟同时恶化；若仍用固定阈值和独立假设，安全风险预算会被系统性击穿。
+- 需要一个统一框架，把「谁在何时、以何来源、用多旧的证据、在多窄的传动置信界内」变成可验证的契约，并在**中间件/调度器、关节传动观测器、安全岛、任务规划器**之间形成可执行、可降级、可审计的闭环。
 
 **本轮核心判断**：
-1. **任务 = 时序逻辑规约 + 自动机**：把长程自然语言任务编译成 scTLTL 公式 $\varphi$ 与确定性自动机 $\mathcal A_\varphi$；高层规划不是生成一段自由文本，而是在选项图上生成满足 $\varphi$ 的选项序列，并用共形计划集 $\mathcal C^{plan}_t$ 控制规划覆盖风险。
-2. **选项 = 技能 + 步态契约**：每个选项 $o$ 不只是策略与终止条件，还携带步态契约 $C_o$（允许步态模式、速度上限、最小稳定裕度、截止期、能量预算、必须满足的谓词）；计划可执行当且仅当相邻选项的契约在边界状态上可衔接，避免「语义说得通、物理做不到」。
-3. **任务-步态乘积混合自动机**：以 $H_t=(q_t,m_t,x_t)$ 同步任务自动机状态 $q_t$、步态模式 $m_t$ 与连续机器人状态 $x_t$；所有切换都要满足守卫条件，且只允许在**切换安全区**（双支撑/相位对齐/两模式均可行）内进行，避免切换瞬间失稳。
-4. **接触感知、可通行性共形的步态规划**：由 SLAM-ROBUST 的高程/实例/可通行性图构造落脚点 afforded 集合 $\mathcal F_t$，用共形预测给摩擦/坡度/可变形性下界；步态 MPC 显式优化接触时序、落脚点、重心轨迹与能量，并受摩擦锥、接触力旋量锥、捕获点/支撑多边形稳定裕度与三层碰撞势约束。
-5. **步态质量向量与资源感知**：$q^{gait}_t$（可通行性、打滑风险、稳定裕度、模式置信、能量裕度、接触反馈）与剩余电量/热/关节负载/载荷一起进入长程规划与降级判断；资源不是事后监控，而是计划可行性的一部分。
-6. **长程监控 = 时序安全/活性 + 进度势 + 随时有效校准**：用 MTL 监控安全/响应/活性属性，用进度势 $\Phi_{prog}$ 检测停滞；用 e-process/序贯共形保证在无界时域上误报/漏报受控，避免随任务长度线性膨胀的 union bound；一旦风险越界或停滞超窗，触发重规划/恢复/求助。
-7. **可恢复性与降级格扩展**：定义系统可行性核（viability kernel）与安全驻停可达性；新增 $G_{gait}$（步态级安全驻停/保守爬行）与 $G_{task}$（任务级暂停/重规划/求助），与 $G_{ASR}$、$G_{SLAM}$、$G_4$、$G_2$ 组成统一优先级/动作集格：物理步态安全 $>$ 指令认证 $>$ 碰撞势 $>$ 任务暂停 $>$ 常规降级，且永远保留安全驻停作为最后兜底。
-8. **分层训练**：高层以受约束解码 + 行为克隆/偏好微调 + 计划验证器训练；中层以选项 critic/进度塑形 + 契约违反惩罚训练；底层以相位条件残差策略 + 接触隐式 MPC/强化学习 + 对抗地形/打滑课程训练；用演示与预训练视觉语言模型提供先验，用课程学习把时域从短拉长。
-9. **长程记忆与主动感知**：维护情节记忆（子目标结果、失败原因、确认记录）与语义记忆（对象位置信念、可通行性历史）；在搜索类任务中显式优化信息增益，在失败后检索原因避免重复失败，在多人/多指令场景中保留指令归属与确认状态。
+1. **中间件 = 有时限、可认证、可审计的证据总线**：每条消息携带来源、序号、事件时间、发送/接收时间、截止期、QoS、签名/能力令牌/防重放计数；安全监控只消费满足新鲜性、按时性、顺序性与认证性的证据。过期/乱序/重放/未认证证据不得驱动执行器。
+2. **本地安全岛（Local Safety Island, LSI）是不可协商的硬底线**：一个与通用中间件隔离的硬实时最小闭环，独立调度、独立内存/网络、可读取关节双编码器/温度/力矩并直接执行安全驻停/降额/投影；当总线/主机/节点失效时，它在命令租约到期前完成安全接管，绝不等待网络。
+3. **安全租约（safety lease）替代「持续信任」**：每条执行器命令都附带一次性、短期、可验证、单调序号的租约（目标关节/力矩包络/TTL/签名）；执行器只在租约有效且状态在传动安全包络内时执行，租约过期自动进入安全驻泊/柔顺保持。租约续期必须依赖新鲜、认证的状态证据。
+4. **谐波减速器 = 带隐藏状态的时变非线性两惯量传动**：显式建模柔性、迟滞、摩擦、运动误差、空程、扭矩脉动、磨损/疲劳/热；用双编码器（电机侧+输出侧）与力矩/电流/温度观测，在线估计输出角、输出力矩、迟滞状态与健康度，并给出共形置信区间。
+5. **传动感知安全壳（transmission-aware safety shell）**：用最坏情况置信上界做力矩/速度/加加速度/偏转/温度/疲劳投影，保证真实输出力矩与柔轮应力不越包络；在延迟与柔性下保持无源性（能量罐/散射/阻抗整形）；当不确定半径过大或投影距离过大时触发传动降级 $G_{trans}$。
+6. **时序—传动联合契约 $C_o^{tt}$**：把选项/命令的步态契约扩展为「端到端最大时延 $\Delta_{max}$、最大证据年龄、QoS 漏期概率、命令 TTL、力矩/速度包络、热/疲劳降额、所需服务率」；只有存在可调度中间件路径且闭环在延迟+传动不确定下仍满足稳定裕度的选项才被准入。网络给控制定新鲜度与租约，传动给网络回报物理可行性与降额。
+7. **双重降级闸门 $G_{bus}$ 与 $G_{trans}$**：$G_{bus}$ 处理延迟/丢包/重放/分区/时钟/节点失效（拒收→冗余通道→本地自治→安全驻停）；$G_{trans}$ 处理传动不确定/迟滞/温升/疲劳/冲击（降额→柔顺阻抗→限速→安全驻停/维修请求）。二者位于本地安全岛最高优先级，与 $G_{gait}/G_{ASR}/G_{SLAM}/G_{task}/G_4/G_2$ 组成统一动作集格，多闸门取交集（更保守者生效），永远保留安全驻停兜底。
+8. **异步随时有效监控与风险预算分解**：在延迟、乱序、删失观测下维护时间一致的 e-process/序贯共形监控；把风险预算显式分给总线 $\varepsilon_{bus}$、传动 $\varepsilon_{trans}$、步态/计划/恢复等，并按突变/漂移/温度/链路质量动态重分配但不突破总预算。
+9. **联合校准与故障注入训练**：谐波传动在台架（扫频、正反转、加载、热浸、冲击/过载、磨损加速）与真机上系统辨识；中间件在仿真/测试床做时延、抖动、丢包、乱序、重放、伪造、分区、时钟偏斜、回调超时注入；用课程学习从「理想网络+刚性关节」逐步过渡到「弱网+柔性退化关节」，并保留既有行为克隆锚定防遗忘。
+10. **端到端有符号审计与运行中重配置**：每条命令建立跨中间件与传动的因果证据链，进入防篡改日志用于归因/重标定/责任审计；拓扑变化、参数漂移、维护后必须经过安全停驻/静默—有界激励—重辨识—验证—再准入协议，禁止在运行中无证据地热改安全界。
+11. **与长程任务层的接口**：任务选项的可行性不仅看语义/几何/步态，还要看时序—传动联合契约 $C_o^{tt}$ 与扩展可行性核 $\mathcal K^{tt}_{viable}$；若某选项在当前网络/温度/磨损/电量下无法在租约和稳定裕度内完成，规划器应重规划、降级速度/载荷、或请求维护/求助，而不是让底层硬扛。
 
-**形式化框架（全新编号 156–185）**：
-156. **长程任务时序规约**：$\varphi\in\mathrm{scTLTL}$ 定义在谓词集合 $\Pi=\{\mathrm{near}(o),\mathrm{holding}(o),\mathrm{visited}(\ell),\mathrm{door\_open}(d),\dots\}$ 上；有限轨迹 $\xi_{0:T}$ 的满足由确定性自动机 $\mathcal A_\varphi=(Q,q_0,\Sigma,\delta,F)$ 判定，$q_T\in F$ 即任务完成；鲁棒度 $\rho_\varphi(\xi)\in\mathbb R$ 度量远离违例的程度。
-157. **任务进度与进度势**：进度向量 $\pi_t\in[0,1]^K$ 表示各子目标完成度；进度势 $\Phi_{prog}:Q\to\mathbb R_{\ge0}$ 满足 $\Phi_{prog}(F)=0$ 且沿可行推进单调下降，或由演示学习为期望剩余宏步数；窗口进度 $\Delta_W\Phi_{prog}=\Phi_{prog}(q_{t-W})-\Phi_{prog}(q_t)$。
-158. **选项与步态契约**：选项 $o=(I_o,\pi_o,\beta_o,C_o)$，$I_o$ 为启动条件，$\pi_o$ 为低层/步态策略，$\beta_o$ 为终止条件；契约
+**形式化框架（全新编号 186–215）**：
+
+186. **带时限与溯源的证据消息**：一条消息记作
 $$
-C_o=(M_o^{allow},\,v_o^{max},\,m_o^{min},\,T_o^{max},\,E_o^{max},\,\Phi_o^{req}),
+m=(s,\kappa,r,\mathrm{seq},t^{ev},t^{send},t^{rec},t^{ddl},y,\mathrm{prov},\mathrm{qos}),
 $$
-分别限制允许步态模式、速度、稳定裕度下界、时长、能量与必须维持的谓词；契约违反残差 $\rho_{C_o}(t)=\max(\frac{v_t-v_o^{max}}{v_o^{max}},\frac{m_o^{min}-m_t}{m_o^{min}},\dots)_+$。
-159. **计划共形集**：候选选项序列 $\sigma=(o_1,\dots,o_L)$ 的非一致性分数 $s^{plan}(\sigma)=-\log p(\sigma\mid \varphi,\mathcal M^{sem}_t)+\lambda_{feas}(1-\hat f_{feas}(\sigma))$，$\mathcal C^{plan}_t=\{\sigma:s^{plan}(\sigma)\le \hat q^{plan}_{1-\delta_{plan}}\}$，其中 $\hat f_{feas}$ 为可行性预测；保证真实可行计划以 $\ge1-\delta_{plan}$ 落在集中。
-160. **步态状态与参数**：四足相位 $\vartheta_t\in[0,2\pi)^4$、接触位 $c_t\in\{0,1\}^4$、步态参数 $g_t=(\beta,T_{step},v_x,v_y,\omega_z,h_{com},h_{swing},L_{step},k_{raibert})$；相位时钟 $\vartheta_{t+1}=\vartheta_t+2\pi\Delta T/T_{step}\pmod{2\pi}$，摆动/支撑由相位区间与占空比 $\beta$ 决定。
-161. **步态模式图**：$\mathcal G_{gait}=(M,E_{gait},\mathrm{Guard})$，$M=\{\mathrm{stand},\mathrm{walk},\mathrm{trot},\mathrm{stairs}^{up},\mathrm{stairs}^{down},\mathrm{recovery},\dots\}$；边 $(m\to m')$ 仅在 $\mathrm{Guard}_{m\to m'}(\mathcal F_t,m_t,q_t,g_t)=1$ 时允许，含地形、载荷、稳定裕度、指令命令与任务契约条件。
-162. **落脚点可通行性**：候选落脚点 $p$ 的 afforded 分数
+其中 $s$ 为源节点、$\kappa$ 为频道/主题、$r$ 为角色、$\mathrm{seq}$ 为单调序号、$t^{ev}$ 为事件时间（采样时刻）、$t^{send}/t^{rec}$ 为发送/接收时间、$t^{ddl}$ 为截止期、$y$ 为载荷、$\mathrm{prov}$ 为来源证明、$\mathrm{qos}$ 为服务质量标签；端到端因果证据图 $\mathcal G^{ev}_t=(\mathcal V,\mathcal E)$ 记录消息之间的 caused-by 关系与使用时刻 $t^{use}$。
+
+187. **新鲜性、按时性与使用合法性**：
 $$
-A_{footh}(p)=w_1\mathrm{Flat}(p)+w_2\mathrm{Slope}^{-}(p)+w_3\mathrm{Fric}^{-}(p)+w_4\mathrm{Clear}(p)-w_5\nu_{terrain}(p),
+\mathrm{Fresh}(m,t)=\big[t-t^{ev}\le \Delta_{max}\big]\land\big[t^{rec}\le t^{ddl}\big]\land\mathrm{Verify}(m)\land\big[\mathrm{seq}>\mathrm{seq}_{last}(s,\kappa)\big],
 $$
-可行域 $\mathcal F_t=\{p\in\mathrm{Free}_t:A_{footh}(p)\ge\tau_{footh}\}$；摩擦/坡度/可变形性经共形下界给出 $[\underline\mu,\overline\mu]$、$[\underline s,\overline s]$，规划只用保守下界。
-163. **接触与稳定约束**：捕获点 $\xi^{cp}_t=x^{com}_t+v^{com}_t/\omega$（$\omega=\sqrt{g/h_{com}}$）；支撑多边形 $\mathcal P(c_t)$；稳定裕度 $m_{stab}=d(\xi^{cp}_t,\partial\mathcal P)\cap$ 接触力旋量锥余量；约束 $m_{stab}\ge m_{min}(g_t)$、$w_t\in\mathcal C_{wrench}(\underline\mu)$、摆动腿净空 $z_t\ge h_{swing}$。
-164. **接触隐式步态 MPC**：在预测时域 $N_g$ 上求解
+端到端时延 $L(m,t)=t^{use}-t^{ev}$，等待年龄 $A(m,t)=t-t^{send}$，期限违约 $M^{ddl}(m)=\mathbf 1[t^{rec}>t^{ddl}]$。任何安全监控/控制输入必须满足 $\mathrm{Fresh}$，否则标记为过期/删失并触发保守插补或降级。
+
+188. **中间件安全总线契约**：频道 $\kappa$ 的契约
 $$
-\min_{\{c,p,x,u\}}\ \sum_{k=0}^{N_g-1}\big(\ell_{track}+\ell_u+\lambda_e E_k+\lambda_{risk}R_{terrain,k}\big)+\lambda_{stab}\max(0,m_{min}-m_{stab,k})
+\mathcal C^{bus}(\kappa)=(f_{min},\Delta_{max},\varepsilon_{qos},\mathrm{prio},\mathrm{redundancy},\mathrm{payload},\mathrm{auth}),
 $$
-s.t. 质心/单刚体动力学 $x_{k+1}=f_g(x_k,u_k,c_k)$、$\mathcal F_t$ 落脚点约束、摩擦/旋量锥、三层碰撞势 $\Phi_{pixel}/\Phi_{geom}/\Phi_{global}\le0$、摆动净空与接触时序；以 MIQP 或松弛 QP + 接触补全求解，20–100Hz 重规划。
-165. **步态质量向量**：$q^{gait}_t=(\hat T^{trav}_t,\hat r^{slip}_t,m_{stab,t}/m_{max},\hat c^{mode}_t,e^{margin}_t,\mathrm{contact\_ok}_t)$，各分量附共形区间；并记录 $q^{gait}_t$ 的不确定半径用于风险预算。
-166. **任务-步态契约满足**：对选项 $o$ 在区间 $[t_0,t_1]$ 上的混合轨迹，$S_o=\mathbf 1[\forall t\in[t_0,t_1],\rho_{C_o}(t)=0\land \Phi_o^{req}\text{ 成立}]$；组合计划可行当且仅当 $\forall i\,S_{o_i}=1$ 且相邻选项切换满足 $\mathrm{Guard}$ 与边界状态衔接。
-167. **乘积混合自动机**：$\mathcal H=(\mathcal A_\varphi\times\mathcal G_{gait},X,E_{trans},\mathrm{Inv})$，状态 $H_t=(q_t,m_t,x_t)$，离散转移由任务谓词推进、步态模式切换与安全闸门共同守卫；切换安全区 $\mathcal S_{switch}(m,m')=\{x:\mathcal F_t\text{ 对 }m,m'\text{ 均可行}\land\vartheta_t\in\Theta_{m\to m'}\land m_{stab}\ge m_{sw}\}$。
-168. **长程风险预算与随时有效监控**：分配每步风险预算 $r_t$ 使累计 $\sum_t r_t\le\varepsilon_{safe}$；用 e-process 检验
+要求在任意时域上
 $$
-E_t(\lambda)=\prod_{s\le t}\big(1+\lambda_s(X_s-p_0)\big),\qquad \Pr[\exists t:E_t\ge1/\alpha]\le\alpha
+\Pr\Big[\sup_{t\ge0}L(m_t,t)\le\Delta_{max}\ \land\ p^{drop}_t\le\varepsilon_{drop}\Big]\ge1-\varepsilon_{qos},
 $$
-（Ville 不等式），其中 $X_s$ 为违例指示、$p_0$ 为名义上界；或使用序贯共形置信序列给出时间一致覆盖，避免 $H$ 倍 union bound 稀释。
-169. **时序安全/活性规约**：$\varphi_{safe}=\square(\neg collision\land m_{stab}\ge m_{min}\land(\mathrm{valid\_cmd}\lor\mathrm{paused}))$；$\varphi_{live}=\lozenge(\mathrm{Accept}\lor\mathrm{Help})$；$\varphi_{resp}=\square(\mathrm{Risk}\Rightarrow\lozenge^{\le\Delta_s}\mathrm{Safe})$；$\varphi_{budget}=\lozenge^{\le H_{max}}(\mathrm{Accept}\lor\mathrm{Escalate})$。
-170. **停滞检测**：若 $q_t\notin F$ 且窗口 $\Delta_W\Phi_{prog}<\epsilon_{prog}$（或 $\Phi_{prog}$ 非下降）持续 $W$ 步，则判停滞 $Stag_t=1$；设计 $\Phi_{prog}$ 为 proper 势函数以保证无虚假永久停滞。
-171. **重规划/恢复算子**：$\Gamma_{long}=(\mathbf 1[\rho_\varphi<0],\mathbf 1[Stag_t=1],\mathbf 1[\mathcal F_t=\emptyset\lor\text{MPC infeasible}],\mathbf 1[e_t<e_{res}],\Gamma_{asr},\Gamma_{slam},\mathbf 1[T_{budget}\text{ 风险超阈}])$；恢复动作空间 $\mathcal A_{rec}=\{\text{replan},\text{recover\_gait},\text{request\_help},\text{return\_home},\text{abort},\text{degrade}\}$，由恢复自动机按 $\Gamma_{long}$ 选择。
-172. **降级格扩展**：新增 $G_{gait}$（安全驻停/保守爬行，禁止新落脚点）与 $G_{task}$（暂停任务、重规划或求助）；优先级
+离线用网络演算/服务曲线 $\beta$ 与到达曲线 $\alpha$ 给出最坏时延/积压界，在线用截止期监视器与冗余通道验证契约；不同关键级使用独立 DDS domain/调度类。
+
+189. **认证溯源与防重放**：来源证明
 $$
-G_{gait}\sqsupset G_{ASR}\sqsupset G_{SLAM}\sqsupset G_{task}\sqsupset G_4\sqsupset G_2\sqsupset\mathrm{Normal},
+\mathrm{prov}=(\mathrm{sig}_{k_s},\mathrm{token},\mathrm{ctr},\mathrm{epoch}),
 $$
-多闸门同时触发时取动作集交集（更保守者生效），且任何模式下保留安全驻停兜底。
-173. **分层训练目标**：高层以任务成功、$\rho_\varphi$ 与计划可行性奖励/约束训练；中层最小化选项 critic 损失 + 进度塑形 + 契约违反惩罚；底层以
+验证节点签名、能力令牌作用域（只能发哪些 topic、哪些字段）、防重放计数窗口与 epoch；$\mathrm{Verify}(m)=1$ 当且仅当签名有效、令牌未过期、计数严格递增且未被撤销。密钥泄露/节点失陷按最多 $f$ 个恶意节点建模（见 214），未认证或重放证据一律进入拒收/隔离流程。
+
+190. **时钟模型与有界偏斜**：节点 $i$ 的本地时钟
 $$
-r_t=\alpha_1\Delta\Phi_{prog}+\alpha_2 r_{task}+\alpha_3 r_{safe}-\alpha_4 E_t-\alpha_5\rho_{C_o}(t)
+C_i(t)=t+b_i+\rho_i t+\xi_i(t),\qquad |b_i|\le B_i,\ |\rho_i|\le R_i,\ |\xi_i(t)|\le E_i,
 $$
-训练，辅以地形/打滑/载荷/热漂移的课程与对抗扰动；演示数据做行为克隆锚定。
-174. **相位条件步态策略**：$\pi_{\theta}(a_t\mid s_t,\vartheta_t,g_t,z_t)$ 输出相对名义摆动/支撑轨迹的残差，由 CPG 相位时钟驱动；动作经执行器安全壳投影到关节限位/力矩/接触约束内，MPC 提供步态参数 $g_t$ 与接触时序，策略负责快速跟踪与扰动抑制。
-175. **任务规划器（慢回路）**：双速率 MLLM 在 $1$–$5$Hz 生成候选选项序列，受自动机状态约束解码（只保留使 $\rho_\varphi$ 不恶化/可完成的转移）；验证器检查契约与可通行性；从 $\mathcal C^{plan}_t$ 内用束搜索/前瞻 rollout 选择计划；谓词通过开放词表语义图落地。
-176. **长程记忆**：情节记忆 $\mathcal M^{epi}_t$ 记录选项执行结果、失败原因、确认记录与时间戳；语义记忆 $\mathcal M^{sem}_t$ 维护对象/位置/可通行性信念；检索增强规划，带 TTL 与一致性检查，避免重复踩坑与过期信息误导。
-177. **资源与退化状态**：$r_t=(e^{bat}_t,e^{therm}_t,e^{joint}_t,m^{payload}_t)$；能量模型约束长程预算并预留返航电量 $e_{res}$；热/关节负载/载荷变化会收紧可达步态集与契约阈值 $C_o$，规划必须显式考虑。
-178. **异步分层时延与截止期**：任务规划 $1$–$5$Hz（$D_{task}$），步态规划/MPC $20$–$100$Hz（$D_{gait}$），底层次 $500$–$1000$Hz（$D_{ctrl}$），安全监控 $\ge1$kHz；任何上层超时则沿用最后有效计划或进入 $G_{task}$/$G_{gait}$，不允许因计算延迟用过期步态继续执行。
-179. **长程评测协议**：按任务时域长度 $L$、地形类型、动态障碍/人、载荷与资源约束分层；核心指标为任务成功率、scTLTL 满足率、$\rho_\varphi$、倒地率、碰撞率、危险指令误执行率、重规划成功率、求助率、完成时间、能耗/米、步态稳定裕度分布、模式切换成功率与死锁/停滞率。
-180. **安全-活性联合界**：$\Pr[\text{unsafe}\lor\text{deadlock}]\le \varepsilon_{safe}+\alpha_{seq}+\delta_{plan}+\delta_{gait}+\epsilon_{contract}+\epsilon_{rec}$；各项分别对应风险预算、随时有效校准、计划覆盖、步态/地形模型失配、契约执行与恢复失败；相关性通过保守依赖界/共享因子模型估计，不假设独立相乘。
-181. **可行性核与可恢复性**：定义混合自动机的安全可行性核 $\mathcal K_{viable}$：从任意状态均存在控制策略在 $T_{stop}$ 内到达安全驻停且不越出约束；规划和恢复策略必须保持在 $\mathcal K_{viable}$ 内，进入不可恢复域前触发求助/驻停。
-182. **步态模式切换安全**：切换 $m\to m'$ 必须满足相位/接触事件对齐（如双支撑、指定相位窗口 $\Theta_{m\to m'}$）、两模式在重叠域内均稳定可行、以及滞回驻留 $K_{sw}$ 步防抖；禁止摆动中切换；若守卫不满足则延迟切换或保持当前模式。
-183. **分布漂移与在线自适应**：用变点检测/残差监测识别地形或摩擦分布漂移，在保持安全驻停可达前提下做有界系统辨识与共形重校准；漂移期间收紧阈值、缩短重规划周期，防止旧校准把长程风险带偏。
-184. **主动感知与信息增益**：对象位置信念 $b_t(o)$ 与语义图联合；搜索/巡检时以信息增益 $I(o;\text{观测})$ 与路径/步态代价的比值选择视角或子目标，避免长程盲目搜索耗尽资源。
-185. **端到端执行审计**：每一步记录 $(q_t,m_t,\text{计划},\text{步态},q^{gait}_t,\Gamma_{long},\text{降级},\text{恢复动作})$ 的有符号可回放日志，用于事后归因、共形重校准与安全责任审计。
+跨节点事件时间换算给出区间 $[t^{ev}-\delta_{ij},t^{ev}+\delta_{ij}]$，其中 $\delta_{ij}$ 由同步协议与上述界合成；若 $\delta_{ij}>\delta_{clk}^{max}$ 或时钟状态失同步，则跨节点新鲜性/期限判断不可信，触发 $G_{bus}$ 或仅使用本地时基。
+
+191. **中间件健康/质量向量**：
+$$
+q^{bus}_t=\big(f^{fresh}_t,\hat L^{p99}_t,\hat J_t,p^{miss}_t,p^{drop}_t,p^{auth}_t,\hat\delta^{clk}_t,\rho^{queue}_t,\rho^{bw}_t\big),
+$$
+各分量附共形区间/滑窗分位数；$f^{fresh}$ 为满足 Fresh 的证据比例，$p^{auth}$ 为认证失败率，$\rho^{queue}/\rho^{bw}$ 为队列与带宽占用裕度。$q^{bus}_t$ 进入任务规划资源估计与降级判断。
+
+192. **安全租约（safety lease）**：租约
+$$
+\ell=(id,o,t_0,\mathrm{TTL},\mathrm{seq},\mathcal E_\tau,\mathrm{sig})
+$$
+绑定目标选项/关节组 $o$、生效时刻 $t_0$、生存期 TTL、单调序号、允许力矩/速度包络 $\mathcal E_\tau$ 与签名。执行器接受条件
+$$
+\mathrm{Accept}(\ell,t,x)=\big[t_0\le t\le t_0+\mathrm{TTL}\big]\land\big[\mathrm{seq}>\mathrm{seq}^{last}\big]\land\mathrm{Verify}(\ell)\land\big[\tau^{cmd}\in\mathcal E_\tau\big]\land\big[x\in\mathcal J^{trans}_t\big].
+$$
+租约不可跨 TTL 复用；过期立即进入本地安全保持/驻泊，续期必须依赖新鲜认证的状态证据。
+
+193. **中间件故障模型与本地安全岛**：故障集合
+$$
+\mathcal F^{bus}=\{\text{delay},\text{drop},\text{reorder},\text{dup},\text{replay},\text{spoof},\text{partition},\text{clock-drift},\text{callback-overrun},\text{node-crash}\}.
+$$
+本地安全岛（LSI）是独立于通用中间件的硬实时最小闭环：有界 WCET、独立内存/调度/看门狗与直连执行器/编码器通道，具备传感器读取、力矩投影、安全驻泊与急停原语；$G_{bus}$ 的动作集为 $\{\text{reject},\text{retry/redundant},\text{local-autonomy},\text{safe-hold},\text{emergency-stop}\}$，其安全接管必须在最小租约余量 $\mathrm{TTL}_{min}$ 内完成。
+
+194. **谐波减速器非线性两惯量模型**：电机侧/输出侧动力学
+$$
+J_m\ddot\theta_m=\tau_m-\frac{1}{N}\tau_t-\tau_{f,m}(\dot\theta_m,T_m),\qquad
+J_l\ddot\theta_l=\tau_t-\tau_{ext},
+$$
+传动扭矩采用含迟滞/柔性/运动误差的形式
+$$
+\tau_t=N\Big(K_w(\theta_w)\Delta_t+D\dot\Delta_t-h_t+e_{ripple}(\theta_m)\Big),\qquad
+\Delta_t=\frac{\theta_m}{N}-\theta_l-e_k(\theta_m)-\delta_{bl}\,\sigma(\dot\theta_m),
+$$
+其中 $N$ 为减速比、$K_w$ 为随磨损/温度变化的等效扭转刚度、$D$ 为阻尼、$h_t$ 为迟滞/非局部记忆状态、$e_k$ 为周期运动误差、$e_{ripple}$ 为扭矩脉动、$\delta_{bl}$ 为空程/背隙项；$h_t$ 与摩擦均由耗散算子给出，满足无源/有界假设（见 196）。
+
+195. **传动隐藏状态与双端观测**：传动状态
+$$
+x^{hd}_t=(\theta_m,\dot\theta_m,\theta_l,\dot\theta_l,h_t,\theta_w,T_t,D_t),\qquad
+\psi=(N,K,D,\mu_f,e_k,\delta_{bl},e_{ripple}),
+$$
+可测输出 $y_t=(\theta_m^{enc},\theta_l^{enc},i_m,\tau_m^{sens},T_m,T_l)$（若无力矩传感器则以电流/磁通/观测器替代）；传动观测器输出 $(\hat\theta_l,\hat{\dot\theta}_l,\hat\tau_t,\hat h_t,\hat\theta_w,\hat D_t)$ 及不确定半径。$\theta_w$ 为磨损状态、$D_t$ 为疲劳损伤、$T_t$ 为温度状态。
+
+196. **迟滞、摩擦与运动误差算子**：迟滞采用 Preisach/Prantl-Ishlinskii 或 Bouc–Wen 非局部记忆算子
+$$
+h_t=\mathcal H_{\theta_w}[\Delta_{0:t}],\qquad |h_t|\le h_{max},\ |h_t-h_{t-1}|\le L_h|\Delta_t-\Delta_{t-1}|,
+$$
+摩擦采用含 Stribeck/LuGre 静动切换的耗散映射 $\tau_f=\mathcal F_{\mu_f,T}(\dot\theta,z_f)$，满足 $\dot\theta\,\tau_f(\dot\theta)\ge0$；运动误差 $e_k(\theta_m)=\sum_{j=1}^{J}a_j\sin(j\theta_m+\phi_j)$，$e_{ripple}$ 同理。上述耗散性/有界性是后续无源性与置信界证明的假设。
+
+197. **磨损、疲劳与热退化状态**：
+$$
+\theta_{w,t+1}=\theta_{w,t}+\Delta W(|\tau_t|,\dot\theta_t,\Delta_t,T_t),\qquad
+D_{t+1}=D_t+\sum_{c\in\mathcal N_t}\Big(\frac{|\tau_t|}{\tau_{end}}\Big)^m\frac{1}{N_{end}},
+$$
+$$
+T_{t+1}=T_t+a(T^{amb}-T_t)+b|\tau_t\dot\theta_t|-c(T_t-T^{amb}),
+$$
+分别对应磨损累积（Archard 型）、柔轮/轴承 Miner 疲劳损伤与热平衡模型；定义剩余健康裕度 $h^{hd}_t=1-\max(D_t/D_{max}, \theta_{w,t}/\theta_{w,max}, T_t/T_{max})$ 与带共形区间的剩余寿命 $\widehat{RUL}_t$。
+
+198. **传动不确定性集合与共形界**：
+$$
+\mathcal U^{trans}_t=\Big\{(\theta_l,\tau_t,h_t):\ |\theta_l-\hat\theta_l|\le\epsilon_\theta(t),\ |\tau_t-\hat\tau_t|\le\epsilon_\tau(t),\ h_t\in[\underline h_t,\overline h_t]\Big\},
+$$
+其中 $\epsilon_\theta,\epsilon_\tau$ 由双编码器/力矩/温度数据在分层校准集上做（加权/序贯）共形校准得到，随激励不足、温度偏离、磨损增加、观测延迟增大而扩张；保证 $\Pr[(\theta_l,\tau_t,h_t)\in\mathcal U^{trans}_t]\ge1-\alpha_{trans}$，若半径或 OOD 分数超阈则触发 $G_{trans}$。
+
+199. **传动安全包络**：
+$$
+\mathcal J^{trans}_t=\Big\{\tau_t:\ |\tau_t|\le\tau_{adm}(T_t,\theta_{w,t},D_t),\ |\tau_t|\le\tau_{peak}^{flex}(T_t),\ |\theta_l|\le\theta_{lim},\ |\dot\theta_l|\le\dot\theta_{lim},\ |\Delta\tau_t|\le\dot\tau_{lim}\Delta t,\ |\Delta_t|\le\epsilon_{def}^{max},\ \text{gearbox-safe}\Big\},
+$$
+其中 $\tau_{adm}=\alpha_T(T)\alpha_w(\theta_w)\alpha_D(D)\tau_{rated}$ 为综合降额后的持续扭矩，$\tau_{peak}^{flex}$ 为柔轮瞬时峰值限制，偏转/背隙约束避免剧烈换向冲击与跳齿；$\alpha$ 随健康度下降而单调减小。
+
+200. **传动感知安全壳**：给定名义关节指令 $u^{nom}_t$，本地安全岛在考虑置信上界后投影
+$$
+u^{safe}_t=\Pi_{\mathcal J^{trans}_t}\big(u^{nom}_t\big),\qquad
+\text{以 }\hat\tau_t+\epsilon_\tau(t)\text{ 与 }\hat\theta_l\pm\epsilon_\theta(t)\text{ 做最坏情况校验},
+$$
+并叠加延迟补偿、阻抗/散射整形与能量罐约束 $E^{tank}_t\ge0$（保证延迟/接触下的无源性）；若投影距离 $\|\Pi_{\mathcal J}(u^{nom})-u^{nom}\|>\rho_{proj}$ 或 $\epsilon_\tau(t)>\epsilon_\tau^{max}$ 或健康裕度 $h^{hd}_t<h^{hd}_{min}$，则触发 $G_{trans}$（降额/柔顺/限速/安全驻停/请求维护）。
+
+201. **时延—柔顺耦合稳定裕度与联合契约**：定义闭环（位置/导纳/阻抗/力矩）在最坏时延 $\Delta_{max}$ 与传动不确定 $\mathcal U^{trans}$ 下的稳定裕度
+$$
+\gamma_{tt}(t)=\gamma_{tt}\big(\Delta_{max},\epsilon_\tau(t),K_w,T_t,D_t,T_s,\text{控制增益}\big)>0,
+$$
+可通过小增益/无源性/延迟裕度（如 $\phi_m/\omega_c$ 估计）在线保守计算，且 $\gamma_{tt}$ 对 $\Delta_{max}$、$\epsilon_\tau$、$1/K_w$ 单调递减。选项 $o$ 的时序—传动联合契约
+$$
+C_o^{tt}=(L_{max},\Delta_{max},\varepsilon_{qos},\mathcal J_o^{trans},\mathrm{TTL}_o,r_o^{min},\tau_o^{derate})
+$$
+要求存在中间件调度与关节控制使其满足 $\gamma_{tt}\ge\gamma_{min}$、所有证据 Fresh、租约可续期；选项准入（见 213）必须检查该契约。
+
+202. **时序—传动乘积混合自动机**：扩展 GAIT-LOOP-ROL 的乘积自动机为
+$$
+\mathcal H^{tt}=\big(\mathcal A_\varphi\times\mathcal G_{gait}\times \mathcal T_{bus}\times\mathcal X^{hd},\ \mathrm{Clocks},E_{tt},\mathrm{Inv}\big),
+$$
+其中 $\mathcal T_{bus}$ 为消息租约/截止期/时钟同步状态自动机，$\mathrm{Clocks}$ 显式计时消息年龄、租约 TTL、回调/端到端时延；不变式 $\mathrm{Inv}$ 要求 $t-t^{ev}\le\Delta_{max}$、$t\le t_0+\mathrm{TTL}$、$x\in\mathcal J^{trans}$；转移守卫同时要求 Fresh 认证证据、传动包络与步态守卫满足，紧急通道为 urgent location/transition，禁止在过期证据或越包络状态下转移到执行动作。
+
+203. **双速率时触发调度与截止期预算**：安全监控/本地安全岛 $\ge1$kHz（硬实时），关节控制 $500$–$1000$Hz，步态 MPC $20$–$100$Hz，任务规划 $1$–$5$Hz；采用固定优先级/EDF 混合调度与时间触发窗口，安全证据与租约续期获得最高优先级与预留带宽。端到端预算分解
+$$
+\Delta_{max}=\sum_{h=1}^{H}\big(W_h+Q_h+J_h\big)+\delta^{clk}+T_{comp}^{max},
+$$
+其中 $W_h$ 为最坏执行时间、$Q_h$ 为排队、$J_h$ 为抖动、$T_{comp}^{max}$ 为计算时延；调度准入控制需检查总利用率/可调度性不等式并保留 $\mathrm{TTL}_{min}$ 的安全余量。
+
+204. **节点信任状态与证据准入**：节点/来源信任状态
+$$
+\eta_t=(l_t^{trust},r_t^{rep},\chi_t^{clk},\alpha_t^{att}),\qquad l_t^{trust}\in\{\text{trusted},\text{degraded},\text{untrusted}\},
+$$
+由认证结果、行为一致性（消息范围/频率/物理一致性）、时钟可信度与远程证明更新；只有 $l_t^{trust}\ge\tau_{trust}$ 且 $\mathrm{Verify}(m)=1$ 的证据才可进入安全监控，降级/不可信节点被隔离到独立 DDS domain/沙箱并触发 $G_{bus}$。
+
+205. **故障隔离与冗余**：按关键级划分隔离域（DDS domain/进程/内存/核心绑定），安全岛与通用感知/规划物理或逻辑隔离；关键传感/执行链采用双通道/双编码器/看门狗与不一致检测，定义容错度 $f$（可容忍同时失效的独立通道数）与失效切换时间 $T_{sw}\le \mathrm{TTL}_{min}$；本地安全岛在主机崩溃/总线分区时仍能读取传感器并安全驻泊。
+
+206. **健康预测、降额与预测性维护**：基于 195–197 的磨损/疲劳/热状态与在线观测，给出剩余寿命置信区间
+$$
+\widehat{RUL}_t=\Big[\underline{RUL}_t,\overline{RUL}_t\Big]\quad \text{使}\ \Pr[RUL\in[\underline{RUL},\overline{RUL}]]\ge1-\alpha_{hd},
+$$
+并定义降额因子 $\alpha_{derate}(t)=\alpha_T\alpha_w\alpha_D\alpha_{RUL}$；$\widehat{RUL}$ 低于任务剩余预算或维护阈值时，任务规划器应限制载荷/时长、安排返航维护或请求人工检查，禁止超过柔轮峰值/疲劳预算运行。
+
+207. **扩展统一降级格**：中间件与传动安全闸门嵌入本地安全岛最高优先级：
+$$
+\big(G_{trans}\wedge G_{bus}\big)\ \sqsupset\ G_{gait}\ \sqsupset\ G_{ASR}\ \sqsupset\ G_{SLAM}\ \sqsupset\ G_{task}\ \sqsupset\ G_4\ \sqsupset\ G_2\ \sqsupset\ \mathrm{Normal},
+$$
+其中 $G_{trans}$ 动作集为 $\{\text{derate},\text{compliant-impedance},\text{limit-speed},\text{safe-hold},\text{maintenance-request}\}$，$G_{bus}$ 动作集见 193；多闸门同时触发取动作集交集（更保守/更接近安全驻停者生效），任何模式都保留本地安全驻停与急停兜底。
+
+208. **异步随时有效监控与风险预算分解**：总风险预算
+$$
+\varepsilon_{total}\ge\varepsilon_{bus}+\varepsilon_{trans}+\varepsilon_{safe}+\alpha_{seq}+\delta_{plan}+\delta_{gait}+\epsilon_{contract}+\epsilon_{rec},
+$$
+每类监测用 e-process/序贯共形在全时域维持误差界；对延迟 $L_t$、乱序、删失观测使用保序/延迟桶加权更新，缺失或过期证据保守置 $X_t=1$（或注险上界），保证条件期望非增/置信序列时间一致：
+$$
+\Pr\Big[\exists t:E_t^{async}(\lambda_t)\ge1/\alpha\Big]\le\alpha,\qquad
+\Pr[\forall t:\ \text{真值}\in\mathcal U^{trans}_t]\ge1-\alpha_{trans}.
+$$
+风险预算按链路质量、证据年龄、温度/磨损/健康度动态重分配，但不得突破总预算；预算不足触发 $G_{bus}/G_{trans}$ 或任务级降级。
+
+209. **联合校准、系统辨识与故障注入数据**：谐波传动在台架与真机上采集扫频/正反转/加载/热浸/冲击/过载/加速磨损数据 $\mathcal D_{hd}$，辨识 $\psi$ 与迟滞/摩擦/退化参数；中间件在测试床/仿真注入时延、抖动、丢包、乱序、重复、重放、伪造、分区、时钟偏斜与回调超时，生成 $\mathcal D_{bus}$。分别在分层校准集上做共形校准，得到 $\epsilon_\theta,\epsilon_\tau$、$q^{bus}$ 阈值、$p_0,\lambda_t$ 与降额/告警阈值；数据按工况/温度/磨损分层以降低分布漂移导致的覆盖失效。
+
+210. **运行中重配置与再准入协议**：当检测到拓扑变化、链路 SLA 变化、传动参数漂移/维护后更换部件、温度/磨损越过标定域时，执行：安全驻停/静默 $\to$ 有界安全激励采集 $\to$ 重辨识 $\hat\psi$/重估链路服务曲线 $\to$ 留出验证与共形再校准 $\to$ 通过独立验证器后重新签发租约/准入。禁止在运行中未经验证地热改安全包络、共形阈值或调度优先级；无法在预算内完成则保持降额/驻停或请求维护。
+
+211. **端到端有符号因果审计**：为每个控制周期记录
+$$
+\big(\mathcal G^{ev}_t,\ \{m\},\ \mathrm{prov},\ t^{ev},t^{send},t^{rec},t^{use},\ \ell,\ u^{nom},u^{safe},\ \mathcal U^{trans}_t,\ \theta_w,D_t,T_t,\ \Gamma_{bus/trans/long},\ \text{降级/恢复}\big),
+$$
+用哈希链/签名构造防篡改日志，可回放验证「执行动作是否由 Fresh 认证证据在租约内且包络内产生」；用于事故归因、共形重校准、预测性维护与责任审计。
+
+212. **时序—传动联合可行性核**：扩展 GAIT-LOOP-ROL 的 $\mathcal K_{viable}$ 为
+$$
+\mathcal K^{tt}_{viable}=\Big\{x:\ \exists\pi\ \text{使在最多 }f\text{ 个组件失效、任意允许时延/抖动/丢包与传动不确定下，}\ \forall t,\ x_t\in\mathcal J^{trans}_t,\ \text{只接受 Fresh 证据，且能在 }T_{stop}\le \mathrm{TTL}_{min}\text{ 内到达安全驻泊}\Big\}.
+$$
+规划、任务准入与恢复策略必须保持在 $\mathcal K^{tt}_{viable}$ 内；进入前界前触发 $G_{trans}/G_{bus}$ 或任务级求助，禁止以「通信/传动正常」假设进入不可恢复域。
+
+213. **选项的时序—传动联合准入**：选项 $o$ 在时刻 $t$ 准入当且仅当
+$$
+\mathrm{Admit}_{tt}(o,t)=1\iff \exists\pi:\ \mathrm{Schedulable}(\pi,q^{bus}_t,C_o^{tt})\land\gamma_{tt}(t)\ge\gamma_{min}\land\forall \text{关键步}\in\mathcal J_o^{trans}\land\widehat{RUL}_t\ge T_o^{max}+\text{margin},
+$$
+其中可调度性含端到端时延/带宽/优先级/租约续期检查；未准入时任务规划器必须重选、降速/降载荷、等待链路恢复或请求维护/求助，而不是把不可行契约下发给底层。
+
+214. **中间件与传动安全威胁模型**：假设网络与节点中最多 $f$ 个被攻陷/失效，攻击者可延迟/丢弃/乱序/重放/注入消息、伪造时钟或占用带宽；认证通道/签名密钥保护下的伪造概率可忽略；跨域隔离、能力令牌、单调计数、时钟可信检查与行为异常检测共同构成检测/遏制。定义安全属性：在最多 $f$ 个故障/恶意组件下，执行器不接受未认证/过期/越包络命令，且本地安全岛可在 $T_{stop}$ 内安全驻泊；对未覆盖的攻击面（如供应链/固件后门/密钥长期泄露）需额外硬件信任根与定期轮换。
+
+215. **时序—传动联合评测协议与指标**：评测向量
+$$
+\mathcal M^{tt}=\big(\text{stale-act率},\text{deadline-miss率},\text{freshness覆盖率},\text{时延}p99/\text{抖动},\hat\tau\text{误差},\epsilon_\tau,\text{包络违约率},\text{迟滞/摩擦辨识误差},\text{磨损/疲劳/RUL误差},\text{任务成功/停滞/死锁率},\text{降级/求助率},\text{能耗/米}\big),
+$$
+按链路条件（理想/弱网/拥塞/分区/攻击）、传动工况（新件/高温/磨损/过载/冲击）、任务长度与步态模式分层；报告随 $\Delta_{max}$、丢包/重放率、温度、磨损、载荷与任务长度的 scaling 曲线，以及端到端审计可回放率与安全岛接管时间。
 
 **下轮遗留**：
-- 长程规划器（MLLM）的幻觉与组合泛化：如何用形式化验证/约束解码在不牺牲开放性的前提下保证计划可完成？
-- 接触隐式 MPC 的机载实时求解：MIQP 最坏复杂度与松弛误差界，能否用学习热启动/扩散规划器加速并保持可行性？
-- 随时有效共形/e-process 在强时间相关、非平稳地形与共享扰动下的有效性；风险预算在任务层与安全层之间如何最优分配？
-- 可行性核的可计算性：高维混合动力学下如何近似 $\mathcal K_{viable}$ 并给出可证明的驻停时间 $T_{stop}$？
-- 步态切换/恢复策略在真机上的失稳边界：摔倒前保护、柔顺落地与重新站起。
-- 长程人机交互：何时该求助/复述、如何避免频繁打断、多人环境下任务归属与确认状态如何跨时域保持？
-- 长程任务中的抓取/操作与步态耦合（hold-and-carry、开门、上下楼搬运）与跨楼层导航。
+- 中间件端到端时延/新鲜度的可证明界：DDS/ROS 2 执行器、共享缓存、GPU/CPU 调度与非周期负载下，如何给出可组合的最坏/概率界而不至于过度保守？如何在不侵入式改造中间件的前提下做运行时验证？
+- 谐波减速器迟滞/摩擦/柔性的可辨识性与可观测性：仅靠双编码器/电流/温度能否在低激励/高载荷/变温下给出可靠的力矩与迟滞置信界？无传感器传动故障诊断与柔轮剩余寿命估计的可证明性？
+- 时延+柔性+接触的无源性/稳定性联合保证：基于能量的安全壳在时变延迟、丢包、量化与接触切换下如何保持无源/ISS？能否给出在线可计算的稳定裕度 $\gamma_{tt}$ 与可证明的 $T_{stop}$？
+- 安全租约/本地安全岛的软硬件协同：如何用少数硬件原语/看门狗/冗余通道实现可认证的故障隔离，使主机/中间件被攻陷时仍能保证最后一道安全？成本、功耗与认证/形式化验证代价如何平衡？
+- 共形/序贯监控在异步、乱序、删失与恶意污染观测下的有效性：延迟桶加权、注险上界与 e-process 组合是否能保持时间一致覆盖？如何防止攻击者通过「投毒校准/伪造正常样本」拉松阈值？
+- 运行时重标定与调度/任务重规划的耦合：重标定需要安全激励（可能影响任务进度），如何联合优化激励价值、安全预算与任务活性？维护/替换部件后的跨会话标定迁移？
+- 端到端审计的责任与隐私：日志加密/裁剪、跨厂商中间件互操作、功能安全/网络安全标准（ISO 10218/ISO/TS 15066、IEC 61508、ISO 21448、IEC 62443、ROS 2 SROS2/DDS Security）合规映射。
 
-**本轮最大风险**：长程任务的安全与完成度同时依赖「任务自动机/契约 + 接触感知步态 MPC + 随时有效监控 + 强保守降级」多层的精细配合——若契约/步态约束设得过严或进度势设计不当，机器人会在真实非结构地形中频繁停滞、重规划甚至长时间驻停，任务成功率被保守性拖垮；若为了流畅而放松接触约束或监控阈值，长程相关误差与分布漂移又可能在某一刻同时击穿稳定裕度/校准预算造成摔倒或静默死锁，因此必须把「驻停可行性核 + 步态切换安全守卫 + 随时有效风险预算」作为不可协商的硬底线。
+**本轮最大风险**：MID-HD-ROL 的安全同时依赖「可信安全总线与本地安全岛 + 谐波传动观测/共形置信界 + 时延—柔顺稳定裕度 + 联合契约与风险预算」的精细配合——若时延界、传动不确定半径或安全包络标定得过于保守，机器人会在弱网/低温升/新件本可正常运行的情况下频繁降额、拒动或驻停，任务成功率与效率被保守性拖垮；若为了流畅放松中间件时限/认证、租约 TTL、传动置信界或疲劳/温度降额，真实部署中的拥塞抖动、重放/伪造、迟滞摩擦耦合与磨损热退化又会在长程中相关叠加，造成力矩估计失真、柔顺振荡、柔轮过载/失效或执行过期/未认证命令，因此必须把「本地安全岛强制接管 + 租约到期即安全驻泊 + 传动包络硬投影 + 端到端可信证据链」作为不可协商的硬底线。
 <!-- IDEA:END -->
 
-<!-- ARTIFACT:START -->
 # GAIT-LOOP-ROL: Gait-Aware, Long-Horizon, Option-Orchestrated Planning for Robust Locomotion
 
 ## 0. 算法正式定义
@@ -252,6 +1113,14 @@ $$
 13. 记录审计日志 (q_t,m_t,计划,步态,q^gait,Γ_long,降级,恢复)；
 14. 若 q_t ∉ F 且 Γ_long = 0 → 继续执行，注入 q_cmd/q_gait 到 QUASAR-ROL q_t。
 ```
+
+
+# 意图理解与多语言任务编译（承接 GAIT-LOOP-ROL 慢回路）
+
+**意图理解与任务意图编译（慢回路，1–5Hz）**：
+1. 语义图多语言更新：利用跨语言嵌入投影 $\mathcal M^{sem}_{t,l}$ 更新语义图，将用户口语指令转化为统一的 scTLTL 谓词集 $\Pi$；通过意图消歧函数 $I:\mathcal L 	o \Pi$ 消除语义歧义，输出意图嵌入 $e^{intent}_t$。
+2. 多语言任务编译：对于语言 $l$ 的指令，使用语言投影矩阵 $P^{(l)}$ 将语言嵌入投影到共享谓词空间；编译为 scTLTL 公式 $arphi_l$ 并在 DFA $\mathcal A_{arphi_l}$ 上进行状态追踪；若 $arphi_l$ 与前轮语言不同，执行跨语言一致性检查，验证 $\Delta_{lang}$ 是否在可接受阈值内。
+3. 实验跟踪记录：在实验跟踪记录 $\mathcal C^{exp}$ 中登记本次执行的变体编号、语言版本、意图理解置信度、实验方差预算分配情况；每个变体运行结束后，报告均值±95% CI 与 Wilcoxon 检验显著性，将模型快照与实验日志写入公共仓库。
 
 ### 0.3 复杂度分析
 
@@ -625,6 +1494,14 @@ def gait_loop_rol_online_step(obs, pc, state, mission, prev_plan, prev_cmd):
 | B4 | 是 | 是 | 接触 MPC | 是 | 接近完整，但无记忆/主动感知 |
 | B5 (GAIT-LOOP-ROL) | 全 | 全 | 全 | 全 + 记忆/资源 | 综合最优：成功率、安全、恢复、能耗折中最佳 |
 
+
+| B6 | 是 | 是 | 是 | 是 + 意图理解 | 在 B5 基础上加入意图理解模块，测试意图消歧是否能将模糊指令转化为精确任务，预期降低 15-30% 重规划次数并提升在模糊指令下的任务成功率 |
+
+| B7 | 是 | 是 | 是 | 是 + 多语言支持 | 在 B5 基础上加入多语言任务编译，测试跨语言泛化能力。预期在英中日互译场景下，任务成功率不下降超过 20%，且指令理解的语义偏差控制在 $\Delta_{lang}$ 阈值内 |
+
+| B8 | 是 | 是 | 是 | 是 + 对比实验框架 | 在 B5 基础上 formalize 对比实验体系，引入 $\mathcal C^{exp}$ 与统计显著性检验。预期能系统检测到 20% 以上的性能退化源头，并指导针对性的组件优化 |
+
+
 同时与外部基线比较：标准分层 RL 速度跟踪 + VLA 端到端、LTL-MDP/TAMP 规划 + 固定步态。
 
 **评估指标**：
@@ -657,5 +1534,12 @@ def gait_loop_rol_online_step(obs, pc, state, mission, prev_plan, prev_cmd):
 | 任务规划幻觉/组合泛化 | MLLM 长程计划看似合理但逻辑不可满足或遗漏资源约束 | 受 DFA 约束解码+验证器+共形计划集+rollout 可行性检查 | 开放词表/新任务组合仍需人工兜底 |
 | 安全-效率权衡 | 安全壳/驻停/慢速步态拉长时间、降低任务完成率与效率 | 分层/按需降级；只在风险证据超阈时收紧；任务层重新分配预算而非全局卡死 | 真实部署中安全裕度与效率难以两全 |
 
-**当前方案最大风险**：长程任务的成败取决于「任务自动机与契约的松紧 + 步态 MPC/切换守卫的保守程度 + 随时有效监控的校准」三者的联合平衡——契约或步态约束过严会在非结构地形中造成频繁停滞/重规划/求助，使任务完成率与效率不可用；而为了流畅放松接触/切换约束或监控阈值，又会在长程相关误差与分布漂移累积下导致摔倒、静默死锁或安全预算失效。因此必须始终以**可行性核内安全驻停可达性 + 步态切换守卫 + 随时有效风险预算**作为不可协商的硬约束，并让任务级重规划/求助成为可预期的正常降级路径而非失败。
-<!-- ARTIFACT:END -->
+
+| 意图理解误判 | 意图消歧模型误判用户真实意图，导致任务规约偏离用户预期，产生虚假目标或遗漏关键子目标 | 引入意图边界标记、多轮上下文确认、意图置信度阈值；若置信度低则请求用户复述或确认 | 任务成功率被保守性拖垮，或在特定文化/方言下因意图偏差导致安全退化 |
+
+| 对比实验缺陷漏检 | 实验方差不足或变量控制不当，未能检测到关键组件缺陷，导致发布时出现不可预测的性能/安全退化 | 引入 $\mathcal C^{exp}$ 与 Wilcoxon 显著性检验、固定方差预算与预注册实验方案；关键路径上进行消融消除实验 | 发布时出现未发现的致命缺陷，回退需要大规模重构 |
+
+| 多语言投影语义缺口 | 跨语言嵌入投影存在语义缺口，导致不同语言的任务在相同谓词空间下表现不一致，甚至引入安全漏洞 | 通过共形校准验证跨语言一致性、设定 $\Delta_{lang}$ 阈值、对低资源语言进行专门校准；对高风险任务保留人工兜底 | 跨语言泛化时性能骤降或安全退化，尤其在低资源语言或方言下 |
+
+
+**当前方案最大风险**：长程任务的成败取决于「任务自动机与契约的松紧 + 步态 MPC/切换守卫的保守程度 + 随时有效监控的校准」三者的联合平衡，在此基础上需叠加「意图理解的边界精确度、对比实验的统计显著性、多语言投影的语义一致性」三者的协同效应——契约或步态约束过严会在非结构地形中造成频繁停滞/重规划/求助，使任务完成率与效率不可用；而为了流畅放松接触/切换约束或监控阈值，又会在长程相关误差与分布漂移累积下导致摔倒、静默死锁或安全预算失效；若意图理解模型误判用户意图，可能导致任务规约偏离用户真实意图；若对比实验设计不当，可能无法检测到关键缺陷；若多语言投影存在语义缺口，可能在跨语言泛化时出现性能骤降或安全退化。因此必须始终以**可行性核内安全驻停可达性 + 步态切换安全守卫 + 随时有效风险预算 + 意图理解边界 + 实验方差可控 + 跨语言一致性**作为不可协商的硬底线。<!-- ARTIFACT:END -->
