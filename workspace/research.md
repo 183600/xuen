@@ -3,403 +3,399 @@
 > 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：碰撞检测 / 实例分割 / 同步定位与建图）
+# 灵感循环 · 本轮（灵感词：抗干扰 / 语音识别）
 
-> 检索日期：2026-12-22。本轮承接 QUASAR-ROL 的全部积累（双速率 MLLM、精度级联、量化感知共形、开放词表语义图），提出 **SLAM-ROBUST：Spatial-Linguistic-Adaptive Multi-modal Mapping with Instance-aware Collision Avoidance for Online Robust locomotion**。核心主张：QUASAR-ROL 的慢系统计划是「语义-地图导向」的，却在动态物体、实例级碰撞与同步定位误差上不够稳健；本轮把 **实例分割** 作为「即时碰撞」检测的像素级锚点，把 **同步定位与建图** 作为「全局一致」约束，把 **碰撞检测** 升级为「时空-实例-语义」三层保险，形成「当前帧实例障碍 → 同步SLAM全局约束 → 语义图规划 → 保守碰撞回避」的递进式安全链路，使机器人在人员密集、快速动态环境下也能安全执行开放指令。
+> 检索日期：2026-12-22。本轮承接 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）与 SLAM-ROBUST（实例分割、同步SLAM、三层碰撞势）的全部积累，提出 **SPEECH-SHIELD-ROL**：Interference-Resilient, Multi-hypothesis, Cross-modally Authenticated Speech-to-Action for Robust Locomotion。核心主张：此前所有轮次都把语音命令 $u^{cmd}$ 当作「可信真值」，而真实机器人面对强噪声、多人重叠语音、混响、重放与对抗扰动时，ASR 恰恰是最脆弱的入口——一个被误识别或被篡改的指令可以绕过后面所有精妙的安全机制。本轮把**抗干扰**做进「声学前端的干扰估计 + 语义后端的扰动鲁棒认证」两层，把**语音识别**从孤立模块升级为「带置信度、多假设、共形预测集、随机平滑证书」的一等观测流，接入 QUASAR-ROL 的质量向量 $q_t$ 与降级链路，形成「干扰可测 → 假设可分 → 认证可证 → 冲突可退」的指令安全防线。
 
 **直觉解释（先给画面，再给定义）**：
-- **实例分割**：每一帧 RGB 图像都「切成像素」，像素被标记为「水龙头」「行人」「可通行地面」；这些标签不只是「类别」，更带像素坐标，让机器人知道「水龙头」恰好在前方 0.8 米、左侧 0.3 米；实例分割是「瞬间的、像素级的碰撞警报器」。
-- **同步定位与建图**：机器人不满意「我当前在哪儿」的答案，它会「同时」问多个传感器——里程计、视觉里程计、LiDAR、IMU——并把所有答案「拼成一幅画》；拼图时如果哪张子图和其它子图不对齐，就会「报警」——这就是「同步SLAM」的魂：「不对齐，就不要相信」。
-- **碰撞检测**：传统碰撞是「等 Distance」的缓冲球——只要障碍物在半径 0.5 米内，就说「可能撞」；而本轮的碰撞检测是「层层递进」的防护：**像素碰撞**（实例分割+局部避让）→**几何碰撞**（点云+语义图几何）→**全局碰撞**（同步SLAM+全局一致性）；越往后保护越全局，越往前响应越快。
+- **抗干扰**：不是简单「把音量调大」，而是让机器人有一双「会分辨的耳朵」：它一边把麦克风阵列「定向听」向说话人（波束成形），一边实时估算「信噪比有多少分贝、信号里有没有刺耳的宽带噪声/重复回放/异常的相干扰动」；一旦判定「这声音不可信」，它不会假装听清，而是复述确认、要求澄清，或退回已确认的旧指令/停止。
+- **语音识别（作为带不确定性的观测）**：机器人不把 ASR 的 Top-1 文本当圣旨，而是同时保留若干候选句（N-best），把候选句规整成「动作-对象-位置-数值」的语义槽，检查槽位之间是否自洽、候选之间是否一致；再拿这些句子与「眼睛看到的场景」对质（让我开门，可眼前根本没有门？），只有通过多重校验的意图才被送进规划器。
+- **随机平滑证书**：把 ASR 的意图分类器想成一颗「稳定性的石子」：如果给音频加一点点有界扰动（幅度不超过 $\rho$），意图判定仍不变，我们就说它在半径 $\rho$ 内「抗干扰可证」；半径越大，系统越敢于在嘈杂/对抗环境下相信识别结果。
 
 **本轮动机**：
-- QUASAR-ROL 依赖语义图与点云配准的「宏观一致性」，但在快速动态场景（行人穿梭、轻物抖动）中，实例级的「像素碰撞」检测不足，可能在配准前发生碰撞。
-- 同步定位与建图为 SLAM 链路提供「全局一致性锚点」，可纠正里程计漂移、纠正语义图因配准漂移产生的「幻觉障碍」；SLAM 置信度可直接进入质量向量 $q_t$，与量化误差、配准置信度形成「三位一体」的可信度评估。
-- 实例分割+碰撞检测可在像素级提前规划「绕行路径」，并注入扩散策略的「安全势 $\Phi_{safe}$」，形成「感知-规划-执行」的闭环。
+- QUASAR-ROL / SLAM-ROBUST 的安全链全部依赖指令 $u^{cmd}$ 正确；但在强噪声（工厂、餐厅、多人同时说话）、混响、重放攻击、对抗音频扰动下，ASR 的 Top-1 词错率与「指令级误识别率」都会飙升，且误识别后果是「方向性/语义性」的（停 vs 走、开 vs 关），比感知噪声更危险。
+- 现有 ASR 置信度（softmax 分数）在分布外噪声/对抗样本下严重过自信，不能直接当作安全信号；必须引入**干扰估计**、**多假设共识**、**共形覆盖**与**可证明鲁棒性**四类外部/内禀证据。
+- 语音通道天然可以「冗余编码」：关键指令可通过复述、确认、槽位校验获得低成本纠错能力；这正对应通信中的抗干扰编码思想。
+- 机器人拥有视觉/LiDAR 上下文，天然可对「语义上不可能/与场景冲突」的指令做跨模态认证，这是纯 ASR 系统做不到的第二道闸门。
 
 **本轮核心判断**：
-1. **实例分割作为瞬时碰撞锚点**：每帧 RGB 通过 Mask2Former/RLE 提取实例 $\{\mathcal I_{t,i}\}$；实例类目映射到 VLA 共享 token 空间 $\mathcal T^{inst}$；像素到 3D 通过深度/点云投影，形成 $\mathcal P_{safe,t} = \{ (p_j, d^{inst}_j, m_j) \}_{j\in\mathcal I}$；若任意像素 $m_j=1$ 且 $d^{inst}_j < d_{safe}$，立即触发「像素碰撞模式」→局部避让基元。
-2. **同步定位与建ق作为全局一致器**：SLAM 滀卡尔曼 $\{\mu^{ SLAM }, \Sigma^{ SLAM }\}$ 同步融合里程计、视觉、 LiDAR；若 $\|\mu - \hat\mu_{map}\| > \tau_{SLAM}$ 或 $\text{tr}(\Sigma)$ 突增，标记为「全局不一致」；SLAM 置信度 $\gamma_{SLAM}$ 进入 $q_t$，供 QUASAR-ROL 的降级判断。
-3. **时空-实例-语义碰撞检测**：$\Phi_{safe}$ 新增三层项：$\Phi_{pixel}$（实例+深度违约惩罚）、$\Phi_{geom}$（点云/语义图几何）、$\Phi_{global}$（SLAM 全局一致）；权重 $\omega_{pixel}(t)$ 随 $\min(\gamma_{SLAM}, \gamma_{reg})$ 动态调节，实现「全局不稳定时，优先像素保险」。
-4. **实例-语义联合写图**：若实例 $\mathcal I_{t,i}$ 类目为「人」且 $\gamma_{inst}>0.9$，写入动态体素 $\{\mathcal B^{(dyn)}_t\}$；语义图 $\mathcal M^{sem}_t$ 维护「静态/动态」标签，规划时避让动态障碍；若 SLAM 检测到该体素位置被「反复撞板」则标记为「可移动」→可通行。
-5. **精度-实例-共形闭环**：低比特慢系统 $\pi^-$ 生成的计划若与实例障碍冲突，$Verify(\cdot)$ 需通过「实例-代数」检查；若 $\hat\epsilon_{quant}$ 高或 $\gamma_{SLAM}$ 差、实例检测 OOD，触发「精度+置信度联合升级」或「G4 最小风险基元」。
+1. **干扰可测（声学前端的抗干扰）**：每帧音频经 STFT 后估计 $\gamma_{SINR,t}$ 与干扰指示 $J_t$（频谱平坦度、相位相干性、重放/回声特征、噪声骤升检测）；$\gamma_{SINR}$ 直接进入指令质量向量 $q^{cmd}_t$。
+2. **多假设不盲信（语音识别的不确定性化）**：ASR 输出 N-best $\mathcal H_t=\{(\hat h_i, p_i)\}$；语义规范化 $\Phi(\hat h_i)$；构造意图共形预测集 $\mathcal C_t$ 保证真意图以 $\ge 1-\delta$ 覆盖；候选分歧度 $\Delta_H$ 触发澄清/复述。
+3. **抗干扰可证（随机平滑认证）**：训练带高斯噪声增强的意图分类器，给出每个命令的认证半径 $r_{cert}$；若 $r_{cert} > \rho_{threat}$，标记「$\ell_2$-对抗鲁棒可证」，否则强制降级到确认流程。
+4. **跨模态对质（语义层抗篡改）**：$\gamma_{auth}$ 衡量指令与当前视觉语义图/最近已确认指令的一致性；若指令要求「开某物」但场景无匹配实体，或与安全规章冲突，标记冲突并进入澄清/拒绝。
+5. **语义冗余校验（指令级纠错码）**：对关键槽位（动作极性、方向、对象类别）附加奇偶/一致性约束，单槽翻转可被检出；对危险指令（停/急停/后退）启用更高冗余与更强认证门槛。
+6. **链路打通（与 QUASAR-ROL / SLAM-ROBUST 闭环）**：$(\gamma_{SINR},\gamma_{ASR},\gamma_{auth})$ 并入 $q_t$ 与降级触发 $\Gamma$；新增 $G_{ASR}$ 降级模式（要求复述确认 / 执行最后已认证指令 / 安全停止），并与 $G_{SLAM}$、$G_2/G_4$ 组成统一的分层安全降级格。
 
-**形式化框架（全新编号 119–135）**：
-119. **实例分割**：$\mathcal I_t = \{(\tilde p_{t,k}, m_{t,k}, c_{t,k})\}_{k=1}^{K_t}$，$\tilde p_{t,k}\in\mathbb R^2$ 为像素坐标，$m_{t,k}\in\{0,1\}$ 为分割掩码，$c_{t,k}\in\mathcal Y_{inst}$ 为实例类别。
-120. **实例-语义映射**：$\mathcal T^{inst}: \mathcal Y_{inst}\to\mathcal T_{VLA}$，将实例类目映射到 VLA 统一 token 空间，实现「实例语义桥接」。
-121. **像素-3D 投影**：$\mathcal P_{safe,t} = \mathrm{Project}(\mathcal I_t, PC_t, \mathcal M^{sem}_{t-1})$，得到 $\{p_j, d^{inst}_j, m_j\}$；$d^{inst}_j$ 为深度估计，$m_j$ 为碰撞命中标记。
-122. **同步SLAM 状态**：$\mathcal S^{SLAM}_t=(\mu_t, \Sigma_t)$ 为卡尔曼状态与协方差；$\gamma_{SLAM,t} = 1 - \mathrm{tr}(\Sigma_t)/\mathrm{tr}(\Sigma_0)$ 为置信度。
-123. **全局一致性检验**：$\chi_t = \mathbf{1}\big[\|\mu_t - \hat\mu_{map,t}\| > \tau_{SLAM} \lor \mathrm{tr}(\Sigma_t) > \tau_\Sigma\big]$；若 $\chi_t=1$，进入降级；$\gamma_{SLAM}$ 进入 $q_t$。
-124. **时空碰撞势**：$\Phi_{safe} = \lambda_p \Phi_{pixel} + \lambda_g \Phi_{geom} + \lambda_s \Phi_{global}$，其中：
-   - $\Phi_{pixel} = \sum_j \max(0, d_{safe} - d^{inst}_j) \cdot m_j$；
-   - $\Phi_{geom} = \sum_i \max(0, d_{safe} - \hat d^{map}_i)$（继承 SENSE-ROL）；
-   - $\Phi_{global} = \| \mu_t - \hat\mu_{map,t}\|^2 + \mathrm{tr}(\Sigma_t)$。
-125. **实例-几何融合权重**：$\omega_{pixel}(t) = \min(\gamma_{SLAM,t}, \gamma_{reg}, 1-\hat\epsilon_{quant})$；$\omega_{geom}(t) = \gamma_{reg}\bar c_{map}$；$\omega_{global}(t) = \gamma_{SLAM}$。
-126. **动态障碍图**：$\mathcal B^{dyn}_t = \{ (b_k, v_k, \tau_k) \}$，动态体素、速度、存活时刻；若 $\gamma_{SLAM}$ 低则清空 $\mathcal B^{dyn}_t$ 以防误判。
-127. **实例冲突验证**：$\mathrm{Verify}_{inst}(A)$ 检查计划 $\mathcal A$ 中每条轨迹 $\tau$ 是否与 $\mathcal P_{safe,t}$ 交叉；若交叉且 $\omega_{pixel}>\tau_{pixel}$，返回「升级」或「拒绝」。
-128. **降级映射扩展**：若 $\gamma_{SLAM}<\tau_{SLAM}$ 或实例检测 $\mathrm{mAP}<0.5$，触发 $G_{SLAM}$ → 仅保留传感器本地碰撞检测，静止。
-129. **量化感知实例共形**：$s_i^{(\pi,inst)} = \ell_{task} + \kappa\epsilon_{quant} + \beta(1-\mathrm{mAP})$；阈值 $\hat q_{1-\delta}^{(\pi,inst)}$ 保证像素级碰撞检测在低比特下仍具备有效覆盖。
-130. **联合损失**：$\mathcal L = \mathcal L_{QUASAR} + \lambda_{slam}\mathcal L_{slam} + \lambda_{inst}\mathcal L_{inst} + \lambda_{sync}\mathcal L_{sync-consist}$；其中 $\mathcal L_{sync-consist} = \|\mu_t - \hat\mu_{map}\|^2$ 约束全局一致性。
-131. **实例写入策略**：若 $c_{inst}>\tau_c$ 且 $d^{inst}<d_{safe}$，写入 $\mathcal B^{dyn}$；若 5 帧内 $\mathcal B^{dyn}_t$ 中 $>80\%$ 点云检测不到，标记为「消失」并删除；SLAM 置信度低时暂停写入。
-132. **精度-实例调度**：事件触发 $\Gamma = \mathbf{1}[\chi_t=1] + \mathbf{1}[\mathrm{mAP}_{inst}<\tau_{mAP}] + \mathbf{1}[|\gamma_{SLAM}-\gamma_{prev}|>\Delta_\gamma]$；若 $\Gamma=1$，切换至 $\pi^+$ 或 $G_{SLAM}$。
-133. **评测扩展**：rosbag2 增记 /slam/confidence、/instance/mAP、/instance/collision_pixels、/collision/pixel_depth_violation、/sync/chi_flag；反事实：若实例检测延迟 $k$ 帧/SLAM 置信度下调 $\Delta c$，碰撞率如何变化？
-134. **推理时延模型**：$T_{total} \approx \max(T_{reg}, T_{inst}, T_{SLAM}) + T_{QUASAR}$；实例分割 $T_{inst}\approx 30-50$ms（YOLOv8），SLAM $T_{SLAM}\approx 20-40$ms（ORB-SLAM3），与 QUASAR-ROL 串行或并行构成可调架构。
-135. **风险界**：在高 OMR（Object Motion Rate）环境下，实例分割的时序错位可能导致「漂移的像素碰撞误报」；若 SLAM 与配准同时失效，$\Phi_{safe}$ 降至仅剩传感器距离，触发 $G_{SLAM}$。
+**形式化框架（全新编号 136–155）**：
+136. **音频观测**：$a_t \in \mathbb R^{M\times L}$ 为 $M$ 麦克风、$L$ 采样点帧；STFT 得 $A_t(f,\tau)$。
+137. **SINR 估计**：$\gamma_{SINR,t} = \frac{\hat P_{speech}}{\hat P_{noise}} \in[0,\infty)$（由波束输出与噪声子空间估计），归一化 $\tilde\gamma_{SINR,t}= \frac{\gamma_{SINR,t}}{1+\gamma_{SINR,t}}$。
+138. **干扰指示**：$J_t = \mathbf 1[\text{SFlat}_t>\tau_{sf} \lor \text{PhaseIncoh}_t>\tau_{ph}\lor \Delta P_t> \tau_{\Delta p}]$，涵盖宽带噪声、重放/相位异常与突发干扰。
+139. **N-best 假设**：$\mathcal H_t=\{(\hat h_{t,i}, p_{t,i})\}_{i=1}^{B}$，含 ASR 文本与置信。
+140. **语义规范化**：$\Phi(h)=(\text{act},\text{obj},\text{loc},\text{val},\text{polarity})$，为槽位向量。
+141. **候选共识度**：$c^{cons}_t = \max_{v} \sum_i p_{t,i}\mathbf 1[\Phi(\hat h_{t,i})_{intent}=v]$，即众意图后验质量。
+142. **意图共形集**：以非一致性分数 $s^{ASR}_i = 1 - p_{t,i} + \kappa\hat\epsilon_{quant}$ 构造 $\mathcal C_t=\{v: s(v)\le \hat q^{ASR}_{1-\delta}\}$，满足 $\Pr[intent^* \in \mathcal C_t]\ge 1-\delta$。
+143. **随机平滑意图分类器**：$g(x)=\arg\max_c \Pr_{n\sim\mathcal N(0,\sigma^2 I)}[f(x+n)=c]$，认证半径 $r_{cert}$ 满足对 $\| \delta\|_2\le r_{cert}$ 有 $g(x+\delta)=g(x)$。
+144. **跨模态认证**：$\gamma_{auth,t}=\sigma(\mathrm{Sim}(\Phi(\hat h_t),\;\mathcal M^{sem}_t)\cdot \mathbf 1[\text{entity exists}] + \text{history agreement})$，衡量指令与场景/历史的一致性。
+145. **指令质量向量**：$q^{cmd}_t=( \tilde\gamma_{SINR,t},\, c^{cons}_t,\, 1-\Delta_H,\, \gamma_{auth,t},\, 1-\hat\epsilon_{quant})$；$q_t$ 扩展合并该项。
+146. **语义校验码**：$\mathrm{parity}(\Phi(h))$ 为关键槽位的冗余一致性位；$S_t=\mathbf 1[\mathrm{parity}\text{ 通过}]$，单槽翻转时以高概率 $1-\epsilon_{code}$ 报警。
+147. **对抗扰动威胁模型**：$\|\delta\|_2\le \rho_{threat}$ 的音频扰动；若 $r_{cert}>\rho_{threat}$ 则意图认证通过。
+148. **事件触发扩展**：$\Gamma_{asr}=\mathbf 1[J_t=1]+\mathbf 1[c^{cons}_t<\tau_{cons}]+\mathbf 1[\gamma_{auth,t}<\tau_{auth}]+\mathbf 1[r_{cert}<\rho_{threat}]$。
+149. **澄清/复述请求**：$Q_t^{clar}= \text{Clarify}(\mathcal C_t,\mathcal H_t)$，向用户复述或要求确认，记录确认后方可执行。
+150. **降级模式 $G_{ASR}$**：仅执行「最近已认证且未过期」的指令或安全停止；禁止从未认证的语音发新动作。
+151. **抗干扰训练损失**：$\mathcal L_{asr}=\mathcal L_{CE}+\lambda_{adv}\mathcal L_{PGD}+\lambda_{smooth}\mathcal L_{noise}$，含对抗样本与高斯噪声增强。
+152. **联合抗干扰损失**：$\mathcal L_{SPEECH}=\mathcal L_{SLAM-ROBUST}+\lambda_{asr}\mathcal L_{asr}+\lambda_{auth}\mathcal L_{auth}+\lambda_{cal}\mathcal L_{conformal}$。
+153. **指令时延模型**：$T_{cmd}\approx T_{beamift}+T_{ASR}+T_{auth}$；波束成形 2–5ms，ASR 50–200ms（流式），跨模态认证 5–10ms。
+154. **评测协议扩展**：噪声/混响/对抗/重放/多人重叠五类信道；危险指令误接受率（FAR_danger）为核心安全指标；认证半径分布为鲁棒性指标；澄清率/任务时延为可用性指标。
+155. **风险界**：在多重闸门同时失效（干扰估计漏报 $\land$ 假设全错 $\land$ 跨模态认证误通过）时，系统退化为仅依赖 $G_{ASR}$ 的保守停止；概率被各闸门误判率之积上界控制，但对抗者若同时攻击声学与视觉则可能击穿单闸门，需异步多通道冗余。
 
 **下轮遗留**：
-- 实例分割的实时性能与低功耗部署（边缘AI芯片下的 INT8/YOLO5s）；
-- SLAM-地图-语义图的「一致性融合」器设计：如何把 SLAM 位姿的「概率不确定性」注入地图的几何占据概率？
-- 动态障碍物在实例分割与SLAM中的「时序对齐」：帧率差异如何产生「幻影碰撞」或「漏报碰撞」？
-- 跨模态 token 空间的「实例-语义-规划」桥接：实例 token 与 VLA 计划 token 如何共存而不冲突？
-- 级联触发的「惯性保持」策略：SLAM 降级后如何优雅地从「全局规划」回退到「局部躲闪」？
-- 真实人机交互：若机器人检测到「行人意图」冲突，如何用自然语言表达「让开」？
+- 多说话人重叠（cocktail party）下的目标说话人提取与「指令归属」判定：谁在命令机器人？
+- 随机平滑认证在流式 ASR 上的实时计算代价与 $\sigma$ 选择（鲁棒半径 vs 识别精度的权衡）。
+- 跨模态认证的误拒率：场景遮挡/语义图漂移会让「正确指令」被误判为冲突，如何校准 $\tau_{auth}$？
+- 危险指令集合与安全规章的形式化接入（是否可枚举「绝对禁止动作」白/黑名单做硬约束）？
+- 语音确认的交互设计：复述次数、确认超时、以及多人环境下确认归属。
+- 与 KWS 安全旁路的融合：低延迟关键词通道与高可靠 ASR 通道的仲裁规则。
 
-**本轮最大风险**：实例分割与同步SLAM的时序错位（比如实例分割是30fps、SLAM是10fps），可能导致「全局认为安全、局部危险」的误判；若此时量化误差又高，QUASAR-ROL 的精度升级也可能因延迟被迫使用保守的 G4 基元，长此以往削弱任务完成能力；必需在硬件上实现「实例→SLAM→地图」的「零拷贝同步通道」，确保时序一致。
+**本轮最大风险**：多重安全闸门（干扰检测、多假设共识、随机平滑认证、跨模态认证）的**误拒/误检率叠加**可能导致「系统过度保守、频繁要求澄清甚至安全停止」，在真实噪声环境下严重损害任务完成率与可用性；更隐蔽的是对抗者可能「精心制造听起来清晰但语义篡改」的指令，使 $\gamma_{SINR}$ 高、$c^{cons}$ 高，从而绕过声学侧闸门，真正兜底的只剩跨模态认证与硬性危险指令黑名单——因此必须把「危险动作黑白名单 + 跨模态实体存在性检查」作为不可协商的最后一道硬约束。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# SLAM-ROBUST: Spatial-Linguistic-Adaptive Multi-modal Mapping with Instance-aware Collision Avoidance for Online Robust Locomotion
+# SPEECH-SHIELD-ROL: Interference-Resilient, Multi-hypothesis, Cross-modally Authenticated Speech-to-Action for Robust Locomotion
 
 ## 0. 算法正式定义
 
 ### 0.1 符号定义扩展
 
-继承 QUASAR-ROL 全部符号 ($\mathcal M^{sem}_t, R_\omega, T_t, \gamma_{reg}, \epsilon_{reg}, \mathbf q^{map}_t, \omega_m, \tau_{reg}, \tau_{map}, \Delta_{sim2real}, F_\Theta, \mathbf c^{vla,map}_t, \mathcal L_{QUASAR}, A_t, \epsilon_\psi, W, \Phi_{safe}, \lambda_g, K_d, \epsilon_{\psi'}^{1st}, A^{safe}_t, d_{safe}, \delta, \tau_{xl}, d_{kws}, \pi_t, \mathcal Q_{\theta,\pi_t}, \eta_t, \hat\epsilon_{quant}, \omega_{plan}$ 等不变），新增：
+继承 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）与 SLAM-ROBUST（实例分割、同步SLAM、三层碰撞势 $\Phi_{pixel}/\Phi_{geom}/\Phi_{global}$、动态障碍图 $\mathcal B^{dyn}_t$、降级 $G_{SLAM}$）的全部符号不变，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $\mathcal I_t = \{(\tilde p_{t,k}, m_{t,k}, c_{t,k})\}_{k=1}^{K_t}$ | 实例分割：像素坐标、掩码、类别 |
-| $\mathcal T^{inst}$ | 实例类别到 VLA token 空间的映射函数 |
-| $\mathcal P_{safe,t} = \{ (p_j, d^{inst}_j, m_j) \}_{j\in\mathcal I}$ | 像素-3D 投影后的安全点云 |
-| $\mathcal S^{SLAM}_t=(\mu_t, \Sigma_t)$ | 同步SLAM卡尔曼状态与协方差 |
-| $\gamma_{SLAM,t}$ | SLAM置信度 |
-| $\chi_t = \mathbf{1}\big[\|\mu_t - \hat\mu_{map,t}\| > \tau_{SLAM} \lor \mathrm{tr}(\Sigma_t) > \tau_\Sigma\big]$ | 全局一致性检验指示位 |
-| $\Phi_{pixel}$ | 像素级碰撞势 |
-| $\Phi_{geom}$ | 几何碰撞势 |
-| $\Phi_{global}$ | 全局一致碰撞势 |
-| $\omega_{pixel}(t), \omega_{geom}(t), \omega_{global}(t)$ | 三层碰撞势权重 |
-| $\mathcal B^{dyn}_t = \{ (b_k, v_k, \tau_k) \}$ | 动态障碍物集合 |
-| $\mathrm{Verify}_{inst}(A)$ | 实例冲突验证器 |
-| $G_{SLAM}$ | SLAM 降级模式 |
-| $\mathrm{mAP}_{inst}$ | 实例分割均场平均精度 |
-| $\tau_c, \tau_{mAP}$ | 实例置信度阈值、mAP阈值 |
-| $\mathcal L_{slam}, \mathcal L_{inst}, \mathcal L_{sync-consist}$ | SLAM损失、实例分割损失、同步一致性损失 |
+| $a_t\in\mathbb R^{M\times L}$ | $M$ 麦克风、$L$ 采样点的音频帧 |
+| $\gamma_{SINR,t},\tilde\gamma_{SINR,t}$ | 估计信干噪比及其归一化 |
+| $J_t$ | 干扰/重放/突发噪声指示位 |
+| $\mathcal H_t=\{(\hat h_{t,i}, p_{t,i})\}_{i=1}^B$ | ASR 的 N-best 假设与置信度 |
+| $\Phi(h)$ | 语音文本到语义槽向量的规范化映射 |
+| $c^{cons}_t$ | 候选意图共识度（众意图后验质量） |
+| $\Delta_H$ | 候选假设分歧度（$=1-c^{cons}_t$ 的熵/方差度量） |
+| $\mathcal C_t$ | 意图共形预测集（覆盖 $1-\delta$） |
+| $r_{cert}$ | 随机平滑意图分类器的 $\ell_2$ 认证半径 |
+| $\rho_{threat}$ | 威胁模型允许的最大音频扰动半径 |
+| $\gamma_{auth,t}$ | 跨模态命令认证一致度 |
+| $q^{cmd}_t$ | 指令侧质量向量 |
+| $S_t$ | 语义槽奇偶/一致性校验通过位 |
+| $G_{ASR}$ | 语音通道降级模式 |
+| $Q_t^{clar}$ | 澄清/复述请求 |
+| $\Gamma_{asr}$ | 语音侧事件触发计数 |
+| $\mathcal L_{asr},\mathcal L_{auth},\mathcal L_{conformal}$ | 抗干扰、跨模态认证、共形校准损失 |
 
 ### 0.2 算法步骤
 
-**算法 1：SLAM-ROBUST 离线训练**
+**算法 1：SPEECH-SHIELD-ROL 离线训练**
 ```
-输入：已训练 QUASAR-ROL 快系统、实例分割模型 M_{inst}, SLAM 特征提取网络 F_{slam},
-      同步数据集 D_{sync}(包含 RGB、LiDAR、里程计、全局 poses), 延迟/内存预算
-输出：$\theta_{inst}^*, F_{slam}^*, \mathcal T^{inst}, \lambda_{pixel}, \lambda_{geom}, \lambda_{global}, G_{slam}$
-
-1. 实例分割-语义桥接训练：
-   - 在公共语义实例数据集 COCO-LVIS 上训练 M_{inst}；
-   - 同步学习 $\mathcal T^{inst}: Y_{inst}\to T_{VLA}$，使实例类别可通过 VLA token 被查询。
-
-2. 同步SLAM特征对齐：
-   - 冻结 M_{inst}$ 与 VLA 骨干；
-   - 训练 $F_{slam}$ 将里程计轨迹 $\xi_{odo}$ 与 SLAM 位姿 $\mu_{slam}$ 在全局 pose 上对齐；
-   - 损失 $\mathcal L_{sync} = \|\mu_{slam} - \hat\mu_{global}\|^2 + \beta Var(\mu)$。
-
-3. 三层碰撞势权重学习：
-   - 收集轨迹数据，在每个时间步标记 $\Phi_{pixel}, \Phi_{geom}, \Phi_{global}$；
-   - 通过梯度下降学习 $\lambda_p, \lambda_g, \lambda_s$ 使得 $\Phi_{safe}$ 在人类演示的碰撞回避轨迹上尽量小。
-
-4. 降级策略校准：
-   - 在 OOD 场景仿真中注入实例漂移、SLAM 抖动；
-   - 收集 $\chi_t=1$ 时的正确降级决策，学习 $G_{slam}$ 模式（仅传感器距离 + 低速缓行）。
-
-5. 实例-同步共形校准：
-   - 构造 $s_i^{(\pi,inst)} = \ell_{task} + \kappa\epsilon_{quant} + \beta(1-\mathrm{mAP})$；
-   - 计算阈值 $\hat q_{1-\delta}^{(\pi,inst)}$ 保证像素级碰撞检测覆盖。
+输入：已训练 QUASAR-ROL + SLAM-ROBUST 模型、ASR 骨干 f_ASR、意图分类器 f_int、
+      语义槽编码器 Φ、多通道噪声/混响/对抗语音数据集 D_audio、校准集 D_cal
+输出：f_ASR*, f_int^smooth, Φ*, 阈值(τ_sf, τ_ph, τ_cons, τ_auth, ρ_threat),
+      共形阈值 q̂^{ASR}_{1-δ}, 危险动作黑名单 B_danger
+1. 抗干扰前端标定：
+   - 在 D_audio 上统计频谱平坦度/相位一致性/能量突变分布，标定 τ_sf, τ_ph, τ_Δp；
+   - 训练轻量 SINR 估计器与重放检测头，输出 γ_SINR,t, J_t。
+2. 抗干扰 ASR 微调：
+   - 损失 L_asr = L_CE + λ_adv L_PGD + λ_smooth L_noise；
+   - L_PGD：对音频施加 ℓ2≤ρ 的 PGD 扰动推动意图分类不变；
+   - L_noise：高斯/混响/重叠语音增强，覆盖五类信道。
+3. 随机平滑意图认证：
+   - 以噪声方差 σ 训练平滑版意图分类器 f_int^smooth；
+   - 用 Monte-Carlo 估计认证半径 r_cert(x)；标定 ρ_threat 与 r_cert 分布。
+4. 语义规范化与校验码：
+   - 学习 Φ: 文本→(act,obj,loc,val,polarity) 槽位；
+   - 定义关键槽位 parity；统计单槽翻转报警率，得到 ε_code。
+5. 意图共形校准：
+   - 在 D_cal 上计算 s_i^{ASR}=1-p_i+κ ε̂_quant；
+   - 取 q̂^{ASR}_{1-δ} 保证 Pr[intent* ∈ C_t] ≥ 1-δ。
+6. 跨模态认证阈值：
+   - 在含场景语义图的配对数据上校准 γ_auth 与 τ_auth；
+   - 构建危险动作黑名单 B_danger（急停/后退/越界等）作为硬约束。
+7. 联合训练：
+   - L_SPEECH = L_SLAM-ROBUST + λ_asr L_asr + λ_auth L_auth + λ_cal L_conformal。
 ```
 
-**算法 2：SLAM-ROBUST 在线执行（推理）**
+**算法 2：SPEECH-SHIELD-ROL 在线执行（推理）**
 ```
-输入：$(o_t, E_t, p_t, PC_t, \mathcal I_t, \mu_t, \Sigma_t, \mathcal M^{sem}_{t-1}, A_{t-1}, A^{safe}_t, u^{cmd}_t, goal_t)$
-1. 实例分割与像素碰撞：
-   - $\mathcal I_t = M_{inst}(o_t)$ → 像素/类别/掩码；
-   - $\mathcal P_{safe,t} = \mathrm{Project}(\mathcal I_t, PC_t, \mathcal M^{sem}_{t-1})$；
-   - $\mathrm{collision}_{pixel} = \mathrm{any}(d^{inst}_j < d_{safe} \land m_j=1)$；
-   - 若 $\mathrm{collision}_{pixel}$，局部避让 $\to \text{执行 } A_{avoid} = \text{rotate}_{yaw}(\pm 30^\circ) + \text{forward}(0.2m)$。
-
-2. 同步SLAM 一致性检验：
-   - $\gamma_{SLAM,t} = 1 - \mathrm{tr}(\Sigma_t)/\mathrm{tr}(\Sigma_0)$；
-   - $\chi_t = \mathbf{1}[\|\mu_t - \hat\mu_{map,t}\| > \tau_{SLAM} \lor \mathrm{tr}(\Sigma_t) > \tau_\Sigma]$；
-   - 若 $\chi_t=1$，进入 $G_{SLAM}$；$\gamma_{SLAM,t}$ 进入 $q_t$。
-
-3. 实例-语义联合写图：
-   - 若 $c_{inst}>\tau_c$ 且 $d^{inst}<d_{safe}$：
-     - 写入 $\mathcal B^{dyn}_t$；
-     - $\mathcal M^{sem}_t$ 标记体素为「动态」；
-   - SLAM 置信度低时暂停写入。
-
-4. 质量向量统一：
-   - $\omega_{pixel}(t) = \min(\gamma_{SLAM,t}, \gamma_{reg}, 1-\hat\epsilon_{quant})$；
-   - $\omega_{geom}(t) = \gamma_{reg}\bar c_{map}$；
-   - $\omega_{global}(t) = \gamma_{SLAM,t}$；
-   - $\Phi_{safe} = \lambda_p \omega_{pixel}\Phi_{pixel} + \lambda_g \omega_{geom}\Phi_{geom} + \lambda_s \omega_{global}\Phi_{global}$。
-
-5. 事件触发判断（继承 QUASAR-ROL）：
-   - $\Gamma = \mathbf{1}[\chi_t=1] + \mathbf{1}[\mathrm{mAP}_{inst}<\tau_{mAP}] + \mathbf{1}[|\gamma_{SLAM}-\gamma_{prev}|>\Delta_\gamma]$；
-   - 若 $\Gamma=1$，切换至 $\pi^+$ 或 $G_{SLAM}$。
-
-6. 实例冲突验证（级联延伸）：
-   - $Verify_{inst}(A_t^lo)$ 检查计划是否与 $\mathcal P_{safe,t}$ 交叉；
-   - 若交叉且 $\omega_{pixel}>\tau_{pixel}$，返回「升级」或「拒绝」。
-
-7. 降级执行：
-   - 若 $G_{SLAM}$ 或 $G_{2}$：仅依赖传感器距离 $d_j$；
-   - 执行 $A = \arg\min_A \Phi_{safe}$（局部寻优）。
-
-8. 规划-执行闭环：
-   - 继承 QUASAR-ROL 的扩散条件 $\mathbf c^{vla,map,plan}_t = F_\Theta(V_t, q_t^{map}, c_t^{plan})$；
-   - $\Phi_{safe}$ 注入 $\lambda_p \Phi_{pixel}$ 项；
-   - 采样 $A_t$，终端验证，若 $\mathrm{mAP}_{inst}$ 持续下降，切换至 $G_{SLAM}$。
+输入：(a_t, o_t, PC_t, state, goal_t, u_prev_cmd_confirmed)
+1. 抗干扰前端：
+   - 波束成形 → 增强语音；估计 γ_SINR,t, J_t；
+   - 若 J_t=1 且 γ̃_SINR,t < τ_sinr → 标记 audio_untrusted。
+2. 语音识别与多假设：
+   - H_t = f_ASR^*(a_t, N-best=B)；Φ(h_i) 语义规范化；
+   - c_cons = 众意图后验质量；S_t = parity(Φ(h_best))；
+   - C_t = 意图共形集；若 C_t 含多个互斥意图或 c_cons < τ_cons → 请求澄清。
+3. 随机平滑认证：
+   - r_cert = certified_radius(a_t)；
+   - if r_cert < ρ_threat → 认证失败，进入确认/降级。
+4. 跨模态认证：
+   - γ_auth = Sim(Φ(h_best), M_sem_t) · 1[entity exists] + history_agreement；
+   - if γ_auth < τ_auth → 语义冲突，请求澄清或拒绝。
+5. 危险指令硬约束：
+   - 若意图 ∈ B_danger 且 (J_t=1 ∨ r_cert<ρ_threat ∨ γ_auth<τ_auth) → 硬拒绝，执行上一条已认证安全指令或停止。
+6. 指令质量向量与统一触发：
+   - q_cmd = (γ̃_SINR, c_cons, 1-Δ_H, γ_auth, 1-ε̂_quant)；
+   - Γ_asr = 1[J_t=1]+1[c_cons<τ_cons]+1[γ_auth<τ_auth]+1[r_cert<ρ_threat]；
+   - Γ_asr>0 → 触发澄清 Q_clar 或切换 π^+ / G_ASR；否则合并入 QUASAR-ROL 的 Γ。
+7. G_ASR 降级执行：
+   - 仅允许执行 u_prev_cmd_confirmed（未过期）或安全停止；
+   - 与 G_SLAM/G2/G4 组成安全降级格：优先级 G_ASR > G_SLAM > G4 > G2 > 正常。
+8. 正常链路：
+   - 将 q_cmd 注入 QUASAR-ROL 的 q_t；继续 SLAM-ROBUST 的三层碰撞势与双速率规划；
+   - 若收到用户确认（确认文本再次通过一致性校验）→ 解除 G_ASR。
 ```
 
 ### 0.3 复杂度分析
 
 | 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| 实例分割 M_{inst} | $O(HW)$ | $O(HWK)$ | YOLOv8 s: ~30ms@640×640 |
-| 像素-3D 投影 | $O(N_{pix})$ | $O(N_{pix})$ | $N_{pix}\approx K_t \cdot \mathrm{avg\_mask\_area}$ |
-| SLAM 状态更新 | $O(N_{feat}^2)$ | $O(N_{feat}^2)$ | ORB-SLAM3，$N_{feat}\approx 1000$ |
-| 全局一致检验 | $O(1)$ | $O(1)$ | 仅协方差矩阵迹计算 |
-| 三层碰撞势 | $O(K_{plan} \cdot N_{collision})$ | $O(N_{collision})$ | $N_{collision}$ 为障碍体素数 |
-| 全链路 | $O(T_{inst} + T_{SLAM} + T_{QUASAR})$ | 同 QUASAR-ROL | 并行架构：实例+SLAM 可提前计算 |
+| 波束成形 + SINR 估计 | $O(M B_f L)$ | $O(M L)$ | 4 麦阵列 ~2–5ms |
+| 流式 ASR N-best | $O(T_{asr})$ | $O(B\cdot \text{len})$ | 流式 50–200ms，可提前量并行 |
+| 语义规范化 Φ | $O(\text{len})$ | $O(1)$ | 规则/轻量模型，~1ms |
+| 共形集与共识度 | $O(B)$ | $O(B)$ | 仅查表与聚合 |
+| 随机平滑认证（在线） | $O(N_{mc}\cdot T_{asr})$ | $O(N_{mc})$ | 可离线预认证/缓存高危指令，在线抽检 |
+| 跨模态认证 | $O(|\mathcal M^{sem}|)$ | $O(1)$ | 实体检索 ~5–10ms |
+| 全链路 | $O(T_{asr}+T_{auth}+T_{SLAM-ROBUST})$ | 同前 | 声学侧可与感知侧并行 |
 
 ### 0.4 正确性论证
 
-**引理 12（像素碰撞充分性）**：
-若 $\mathrm{collision}_{pixel}=1$，则存在像素 $(\tilde p, m=1)$ 满足 $\|\pi_{depth}^{-1}(\tilde p) - \text{robot}\| < d_{safe}$，其中 $\pi_{depth}^{-1}$ 为深度反投影。
+**引理 15（SINR 单调界）**：设指令级误识别率为 $\mathrm{CER}(\gamma_{SINR})$，则存在常数 $C>0$ 使 $\mathrm{CER}(\gamma_{SINR}) \le C/\sqrt{\gamma_{SINR}}$（典型 AWGN 信道下语音识别错误率随 SINR 单调下降）。
 
-**证明**：像素碰撞定义即为存在掩码像素在其深度估计下落在安全距离内；反投影给出该点 3D 坐标；距离机器人原点即为碰撞判定。
+**证明**：在加性高斯噪声下，特征可分离度随 $\sqrt{\gamma_{SINR}}$ 增长，Bayes 错误率指数/多项式下降；对一般模型作为经验单调假设，用于设定 $\tau_{sinr}$ 的保守阈值。
 
-**引理 13（SLAM 一致性保护）**：
-若 $\chi_t=0$，则 $\|\mu_t - \hat\mu_{map,t}\| \le \tau_{SLAM}$ 与 $\mathrm{tr}(\Sigma_t) \le \tau_\Sigma$ 同时成立；从而 SLAM 位姿在全局地图上「可信」。
+**引理 16（意图共形覆盖）**：若 $\mathcal C_t$ 由非一致性分数 $s^{ASR}_i$ 的 $(1-\delta)$ 分位数构造，且校准与测试可交换，则 $\Pr[intent^*\in \mathcal C_t]\ge 1-\delta$。
 
-**证明**：$\chi_t$ 为否定形式，直接由定义得到。
+**证明**：标准 split conformal 覆盖定理；$\kappa\hat\epsilon_{quant}$ 为与量化误差耦合的单调追加项，不破坏可交换性假设（在固定 $\hat\epsilon_{quant}$ 条件下成立）。
 
-**引理 14（时空碰撞势上界）**：
-设所有子势 $\Phi_{\cdot}\in[0,1]$，则 $\Phi_{safe} \le \lambda_p + \lambda_g + \lambda_s$。
+**引理 17（随机平滑认证）**：对 $g(x)=\arg\max_c \Pr_{n\sim\mathcal N(0,\sigma^2 I)}[f(x+n)=c]$，若 $p_A=\Pr[f(x+n)=A]\ge \overline{p_A}$，则对 $\|\delta\|_2<r_{cert}=\frac{\sigma}{2}(\Phi^{-1}(\overline{p_A})-\Phi^{-1}(\overline{p_B}))$ ($B$ 为次优类) 有 $g(x+\delta)=g(x)$。
 
-**证明**：线性组合的上界由系数与单位范围变换得到。
+**证明**：Cohen et al. 随机平滑 $\ell_2$ 认证定理的直接应用；只需意图分类器满足平滑化定义。
 
-**定理 5（SLAM-ROBUST 安全降级）**：
-在 $G_{SLAM}$ 模式下，执行不安全动作概率 $\Pr[\text{unsafe}] \le \Pr[\text{传感器漏测}]$。
+**引理 18（语义校验检出率）**：若关键槽位采用 parity 约束，单槽翻转至少改变一个校验位，故以概率 $1-\epsilon_{code}$ 被检出。
 
-**证明**：$G_{SLAM}$ 禁用全局 SLAM/语义图约束，仅保留局部传感器距离 $d_j$；若传感器漏测，理论上无法检测到碰撞；但 $G_{SLAM}$ 启动后速度下降 $\to$ 碰撞惩罚增大，从而 $\Pr[\text{unsafe}]$ 被局部传感器覆盖概率上界控制。
+**证明**：单比特/单槽翻转不可能保持所有校验位不变，除非信道同时伪造多个相关槽位；$\epsilon_{code}$ 来自编码器冲突概率。
+
+**定理 5（SPEECH-SHIELD-ROL 指令安全闸门）**：若意图被判为可执行，则要么 $r_{cert}\ge\rho_{threat}$ 且 $c^{cons}\ge\tau_{cons}$ 且 $\gamma_{auth}\ge\tau_{auth}$ 且 $S_t=1$ 且意图 $\notin B_{danger}$ 未受威胁，要么已显式用户确认；因此「未认证危险指令被执行」的概率满足
+$$
+\Pr[\text{unsafe cmd by ASR}] \le \Pr[\text{干扰漏报}]+\Pr[\text{共形集不覆盖}]+\Pr[\text{平滑认证失效}]+\Pr[\text{跨模态误通过}],
+$$
+且由 $\mathcal C_t$ 与 $r_{cert}$ 的独立构造可进一步收紧为各失败事件概率之和（union bound）。
+
+**证明**：执行路径需依次通过 2–5 步全部闸门；任一闸门正确工作即可拦截错误指令，故错误执行事件必包含至少一个闸门失效，应用 union bound 即得。用户确认路径不计入 ASR 自动执行风险。
 
 ### 0.5 算法设计细节
 
-**实例分割模块**：
-- 采用 YOLOv8-s 或 MobileNetV3- segmentation，FP16/INT8 量化；
-- 输出 RLE 掩码 → 像素坐标 $\tilde p_{t,k}$ → 投影到 3D；
-- 实例类别通过 $\mathcal T^{inst}$ 映射到 VLA token，实现「实例语义桥接」。
+**抗干扰前端**：
+- 采用 MVDR/几何固定波束成形 + 后置谱减；噪声子空间估计给出 $P_{noise}$，语音活动段给出 $P_{speech}$；
+- 干扰特征：频谱平坦度（宽带噪声）、谐波噪声比（语音自然度）、相位相干性/互相关（重放与多径）、能量一阶差分（突发干扰）；
+- 轻量重放检测头（CQT/LCNN 或 1D-CNN）作为附加 $J_t$ 证据，避免把「清晰重放」误判为可信。
 
-**同步SLAM模块**：
-- 选用 ORB-SLAM3 或 RTAB-Map，输出 $\mu_t, \Sigma_t$；
-- 与 QUASAR-ROL 的点云配准 $T_t$ 进行一致性对齐；
-- $\gamma_{SLAM,t}$ 作为「全局置信度」输入 $q_t$。
+**多假设与共形**：
+- ASR 输出 $B=5$ 的 N-best；对每条候选用 $\Phi$ 抽槽位；用意图编号聚合得 $c^{cons}$；
+- 互斥意图同时出现在 $\mathcal C_t$ 时强制澄清；共形阈值随量化误差与慢系统精度动态联动（继承 QUASAR-ROL 的 $\hat\epsilon_{quant}$）。
 
-**三层碰撞检测**：
-- $\Phi_{pixel}$：响应最快（30-50ms），权重随 $\min(\gamma_{SLAM}, \gamma_{reg})$ 动态调节；
-- $\Phi_{geom}$：继承 SENSE-ROL，依赖点云与语义图，延迟 ~100ms；
-- $\Phi_{global}$：最慢（SLAM 10Hz），仅在 $\gamma_{SLAM}$ 较高时发挥主导。
+**随机平滑工程化**：
+- 对高危指令（停/后退/转向/开门等），离线对每条候选做 $N_{mc}=100$ 采样估计 $r_{cert}$ 并缓存；在线只对低置信或高干扰样本抽检，避免拖慢流式响应；
+- $\sigma$ 通过「认证半径—识别精度」帕累托曲线选取，报告 $\sigma\in\{0.1,0.25,0.5\}$ 的权衡。
 
-**降级策略**：
-- $G_{SLAM}$：SLAM 置信度低 $\lor$ 全局不一致；
-- 仅保留 $d_{safe}$ 缓冲 + 低速缓行；
-- 缓解器：平滑目标速度 $v_{cmd} = \alpha v_{target} + (1-\alpha) v_{safe}$。
+**跨模态认证**：
+- 从 $\mathcal M^{sem}_t$ 检索指令提及实体（obj/loc）；实体不存在或类别冲突则降低 $\gamma_{auth}$；
+- 与最近已确认指令的语用一致性（如「再往前一点」需有前序移动指令上下文）；
+- 对否定/极性词（开/关、停/走）加最高权重，防止极性翻转类危险误识别。
+
+**统一降级格**：
+- 优先级 $G_{ASR} > G_{SLAM} > G_4 > G_2 > $ 正常；
+- $G_{ASR}$ 生效时：仅允许执行最近已认证且未过期指令或安全停止，速度上限 $v_{safe}$；
+- 解除条件：连续 $K_{confirm}$ 帧通过全部闸门且用户显式确认（或高置信复述一致）。
 
 ### 0.6 联合损失
 
 $$
-\mathcal L_{SLAM-ROBUST} = \mathcal L_{QUASAR} + \lambda_{slam}\mathcal L_{slam} + \lambda_{inst}\mathcal L_{inst} + \lambda_{sync}\mathcal L_{sync-consist} + \lambda_{coll}\mathcal L_{coll-balance}
+\mathcal L_{SPEECH-SHIELD} = \mathcal L_{SLAM-ROBUST} + \lambda_{asr}\mathcal L_{asr} + \lambda_{auth}\mathcal L_{auth} + \lambda_{cal}\mathcal L_{conformal}
 $$
-
-- $\mathcal L_{QUASAR}$：QUASAR-ROL 全部损失
-- $\mathcal L_{slam} = \|\mu_t - \hat\mu_{global}\|^2 + \beta Var(\mu)$：SLAM 位姿对齐
-- $\mathcal L_{inst}$：实例分割与 VLA token 对齐的跨模态对齐损失
-- $\mathcal L_{sync-consist}$：同步一致性，约束 SLAM 位姿与配准位姿协方差
-- $\mathcal L_{coll-balance} = \sum_t (\lambda_p+\lambda_g+\lambda_s - 1)^2$：归一化约束
+- $\mathcal L_{SLAM-ROBUST}$：前两轮全部损失
+- $\mathcal L_{asr} = \mathcal L_{CE} + \lambda_{adv}\mathcal L_{PGD} + \lambda_{smooth}\mathbb E_{n}\mathcal L_{CE}(f(x+n),y)$
+- $\mathcal L_{auth} = \mathrm{BCE}(\gamma_{auth}, y_{auth})$（命令-场景一致性标签）
+- $\mathcal L_{conformal}$：共形校准的分位数正则/覆盖率惩罚
 
 ### 0.7 系统架构
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│ 多语言语音/指令 u^{cmd} ─→ [KWS 旁路] ─→ 安全旁路（最高优先级）      │
-├─────────────────────────────────────────────────────────────────────┤
-│ RGB 图像 o_t ─→ [实例分割 M_inst] ─→ ℐ_t ─→ 投影 ℙ_safe,t ─→ 碰撞Φ_pixel│
-│    │                      │           │        │                       │
-│    │                      ↓          │        ↓                       │
-│    │            ┌───── [SLAM F_slam] ── μ_t,Σ_t ── γ_SLAM,t       │
-│    │   LiDAR PC_t│                      │                             │
-│    └─→ [配准 R_ω] ─→ T_t,γ_reg,ε_reg ───┴───────────────────────────┘
-│                       │                                             │
-│                       ↓ → [语义图更新 ℳ_sem,t] → [地图查询 q_t_map] │
-│ 事件 E_t / 帧 o_t / 本体 p_t ─→ [快系统 VLA+LoRA] ←───────────────┘
-│                            │
-│          ┌─────────────────┼─────────────────┐
-│          │                 ↓                 │
-│          │      [慢系统触发调度 Γ] ←─────────┘
-│          │                 │
-│          ↓                 ↓
-│   [量化 MLLM Q_θ,π_t] ─→ ℳ_t^plan 结构化计划
-│          │                 │
-│          ↓                 ↓
-│   [Verify + h_ξ] ─→ 接受/升级/拒绝 ──→ ℳ_t^plan ✓
-│          │
-│          ↓
-│   [实例冲突 Verify_inst] ─→ 拒绝则回退
-│          │
-│          ↓
-│   ω_pixel, ω_geom, ω_global → Φ_safe = λ_p·ω_p·Φ_pixel + λ_g·ω_g·Φ_geom + λ_s·ω_s·Φ_global
-│          │
-│          ↓
-│   [扩散去噪 + 共形验证] ─→ A_t → [双速率执行] → 执行器
-│          │
-│          ↓
-│   G_SLAM/G2/G4/安全旁路 ─→ 降级执行
-└─────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ 多麦克风音频 a_t ─→ [波束成形+谱减] ─→ [干扰估计 γ_SINR,J_t]          │
+│                                    │                                 │
+│                                    ↓                                 │
+│                          [ASR N-best H_t] ─→ [Φ 语义槽] ─→ parity S_t │
+│                                    │              │                  │
+│                                    │              ↓                  │
+│                                    │       [意图共形集 C_t] ─→ 共识 c_cons
+│                                    │              │                  │
+│                                    ↓              ↓                  │
+│                         [随机平滑认证 r_cert]   [跨模态认证 γ_auth] ← M_sem
+│                                    │              │                  │
+│                                    └──────┬───────┘                  │
+│                                           ↓                          │
+│                              [危险黑名单 B_danger + 闸门仲裁]          │
+│                                           │                          │
+│              ┌────────────────────────────┼──────────────────────┐   │
+│              ↓ 通过                        ↓ 未通过/冲突             │   │
+│   [q_cmd 注入 QUASAR-ROL q_t]      [澄清 Q_clar / 复述确认]          │   │
+│              │                            │                       │   │
+│              ↓                            ↓                       │   │
+│   [SLAM-ROBUST 三层碰撞势+双速率规划]   [G_ASR: 执行已认证旧指令/停止] │   │
+│              │                                                  │   │
+│              ↓                                                  │   │
+│         [扩散去噪+共形验证] ─→ A_t ─→ 执行器                      │   │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 0.8 离线训练伪代码
 
 ```python
-def slam_robust_offline_training(quasar_models, inst_model, slam_feature,
-                                 sync_dataset, calib_sets,
-                                 lambda_bounds=(0.3, 0.5, 0.3)):
-    reg_net, vlm, lora, err_head, plan_encoder, verifier = quasar_models
-    semantic_head = init_open_vocab_semantic_head()
+def speech_shield_offline_training(prev_models, asr_backbone, intent_head,
+                                   audio_dataset, calib_sets,
+                                   sigma=0.25, rho_threat=0.1):
+    slmodel = prev_models  # QUASAR-ROL + SLAM-ROBUST
 
-    # 1. 实例分割-VLA 语义桥接
-    inst_model = train_instance_model(inst_model, D_coco_lvis)
-    token_map = learn_token_bridge(inst_model, vlm.token_vocab)
+    # 1. 干扰前端标定
+    tau_sf, tau_ph, tau_dp, tau_sinr = calibrate_interference_features(audio_dataset)
+    sinr_estimator = train_sinr_and_replay_detector(audio_dataset)
 
-    # 2. SLAM 同步一致性
-    gamma_slam_history = []
-    for batch in sync_dataset:
-        mu_slam, Sigma_slam = slam_feature(batch.odometry, batch.lidar)
-        mu_global = batch.global_pose
-        loss_sl = torch.norm(mu_slam - mu_global)**2 + beta * torch.trace(Sigma_slam)
-        loss_sl.backward(); optimizer_sl.step()
-        gamma_slam_history.append(1 - torch.trace(Sigma_slam))
-    
-    # 3. 碰撞势权重学习
-    for epoch in range(50):
-        for traj, labels in collision_dataset:
-            phi_pixel = compute_phi_pixel(traj.instances, traj.depth)
-            phi_geom = compute_phi_geom(traj.pc_map)
-            phi_global = compute_phi_global(traj.slam_state, traj.map)
-            loss_coll = collision_loss(lambda_bounds, phi_pixel, phi_geom, phi_global)
-            loss_coll.backward(); optimizer_lambda.step()
+    # 2. 抗干扰 ASR 微调
+    for batch in audio_dataset:
+        x, y = batch.audio, batch.intent
+        x_adv = pgd_audio(x, intent_head, eps=rho_threat, steps=10)
+        x_aug = augment_noise_reverb_overlap(x)
+        loss = ce(intent_head(asr_backbone(x)), y)
+        loss += lam_adv * ce(intent_head(asr_backbone(x_adv)), y)
+        loss += lam_smooth * ce(intent_head(asr_backbone(x_aug)), y)
+        loss.backward(); opt_asr.step()
 
-    # 4. 降级策略 G_SLAM 训练
-    G_slam = train_degradation_policy(verifier, slam_model, collision_dataset)
-    
-    # 5. 实例-同步共形校准
-    tau_q_inst = {}
+    # 3. 随机平滑认证
+    smooth_intent = SmoothClassifier(intent_head, sigma)
+    tau_q_asr = {}
     for delta in [0.01, 0.05]:
-        scores = [compute_task_loss(inst_model(x), y) + kappa_err * err_head(x)
-                  for (x, y) in calib_sets['instance']]
-        tau_q_inst[delta] = conformal_quantile(scores, delta)
+        scores = []
+        for (x, y, y_hat) in calib_sets['audio']:
+            p = asr_confidence(asr_backbone(x))
+            scores.append(1 - p[y_hat] + kappa * quant_error_est(x))
+        tau_q_asr[delta] = conformal_quantile(scores, delta)
 
-    return (inst_model, token_map, slam_feature, verifier, G_slam,
-            lambda_bounds, tau_q_inst, semantic_head)
+    # 4. 语义规范化与校验码
+    slot_encoder = train_slot_encoder(audio_dataset.transcripts)
+    parity_rates = measure_single_slot_flip_detection(slot_encoder)
+
+    # 5. 跨模态认证阈值
+    gamma_auth_calib = calibrate_auth_threshold(calib_sets['audio_scene'], slot_encoder)
+    danger_blacklist = build_danger_blacklist()  # 硬约束
+
+    # 6. 联合微调
+    for batch in joint_dataset:
+        loss = slmodel.loss(batch) + lam_asr * asr_loss(batch) \
+               + lam_auth * auth_loss(batch) + lam_cal * conformal_loss(batch)
+        loss.backward(); opt_joint.step()
+
+    return dict(asr=asr_backbone, intent=smooth_intent, slot_encoder=slot_encoder,
+                sinr=sinr_estimator, tau=(tau_sf, tau_ph, tau_dp, tau_sinr,
+                tau_cons, tau_auth, rho_threat), tau_q_asr=tau_q_asr,
+                danger=danger_blacklist, parity=parity_rates)
 ```
 
 ### 0.9 在线执行伪代码
 
 ```python
-def slam_robust_online_step(obs, pc, u_cmd, goal, state):
-    # 1. KWS 安全旁路
-    if fuzzy_kws_match(u_cmd, KWS[conservative_lang(ell_hat, conf_lid)]):
-        return safety_bypass()
-    
-    # 2. 实例分割
-    instances = inst_model(obs.rgb)
-    p_safe = project_instances_to_3d(instances, pc, state.M_sem)
-    collision_pixel = any(d < d_safe and m == 1 for (_, d, m) in p_safe)
-    if collision_pixel:
-        return local_avoidance_action(p_safe)
-    
-    # 3. SLAM 一致性
-    mu_slam, Sigma_slam = slam_feature(obs.odometry, pc)
-    gamma_slam = 1 - tr(Sigma_slam) / tr(Sigma_slam_init)
-    chi = (norm(mu_slam - estimate_map_pose(state.M_sem)) > tau_SLAM 
-           or tr(Sigma_slam) > tau_Sigma)
-    if chi:
-        state.degrade("G_SLAM")
-    state.gamma_slam = gamma_slam
-    
-    # 4. 动态写图
-    if instances.confidence > tau_c:
-        for inst in instances:
-            if inst.depth < d_safe:
-                state.M_sem = update_dynamic_voxel(state.M_sem, inst)
-    
-    # 5. 质量向量
-    omega_pixel = min(gamma_slam, state.gamma_reg, 1 - state.eps_quant)
-    omega_geom = state.gamma_reg * state.M_sem.avg_confidence()
-    omega_global = gamma_slam
-    phi_safe = (lam_p * omega_pixel * phi_pixel(p_safe) +
-                lam_g * omega_geom * phi_geom(pc, state.M_sem) +
-                lam_s * omega_global * phi_global(mu_slam, Sigma_slam))
-    
-    # 6. 触发判断
-    mAP = compute_mAP(instances)
-    Gamma = int(chi) + int(mAP < tau_mAP) + int(abs(gamma_slam - state.gamma_slam) > Delta_gamma)
-    if Gamma:
-        state.request_precision_escalate()
-        if state.consecutive_rejects >= K_ESCALATE:
-            state.degrade("G_SLAM")
-    
-    # 7. 继承 QUASAR-ROL
-    q_vec = (state.sensor_quality, state.gamma_reg, state.M_sem.confidence,
-             1 - state.eps_quant, state.gamma_slam, omega_pixel)
-    q_bar = min(q_vec)
-    
-    if state.g == "G_SLAM":
-        return safe_motion_primitive()  # 缓慢前进 + 保持距离
-    
-    # 8. 完整 QUASAR-ROL 流程
-    return quasar_rol_full_step(obs, pc, u_cmd, goal, state, phi_safe=phi_safe)
+def speech_shield_online_step(audio, obs, pc, state, goal, prev_confirmed):
+    # 1. 抗干扰前端
+    enhanced = beamform(audio)
+    gamma_sinr, J = estimate_sinr_and_interference(audio, enhanced)
+
+    # 2. ASR N-best + 语义规范化
+    hyps = asr_nbest(enhanced, B=5)
+    slots = [canonicalize_slot(h) for h, _ in hyps]
+    c_cons = intent_consensus_confidence(hyps, slots)
+    S = parity_check(slots[0])
+    C = conformal_intent_set(hyps, state.tau_q_asr, state.eps_quant)
+
+    # 3. 随机平滑认证
+    r_cert = certified_radius(enhanced, sigma=state.sigma)
+    cert_ok = r_cert >= state.rho_threat
+
+    # 4. 跨模态认证
+    gamma_auth = cross_modal_auth(slots[0], state.M_sem, prev_confirmed)
+    auth_ok = gamma_auth >= state.tau_auth
+
+    # 5. 危险指令硬约束
+    intent = slots[0].intent
+    if intent in state.danger_blacklist and not (cert_ok and auth_ok and not J):
+        return safety_fallback(prev_confirmed)  # 硬拒绝
+
+    # 6. 统一闸门与触发
+    Gamma_asr = int(J) + int(c_cons < state.tau_cons) \
+                + int(not auth_ok) + int(not cert_ok) + int(not S)
+    state.q_cmd = (normalize_sinr(gamma_sinr), c_cons, 1 - (1 - c_cons),
+                   gamma_auth, 1 - state.eps_quant)
+    if Gamma_asr > 0 or len(C) > 1 and mutually_exclusive(C):
+        state.request_clarification(C, hyps)
+        if state.consecutive_untrusted >= K_ASR:
+            state.degrade("G_ASR")
+        return clarification_or_safe_hold()
+
+    # 7. G_ASR 降级执行
+    if state.g == "G_ASR":
+        return execute_confirmed_or_stop(prev_confirmed)
+
+    # 8. 正常链路（注入 q_cmd，继续 SLAM-ROBUST / QUASAR-ROL）
+    state.q_t = merge_quality(state.q_t, state.q_cmd)
+    return slamma_quasar_full_step(obs, pc, slots[0].intent, goal, state)
 ```
 
 ### 0.10 实验设计
 
-**消融实验**：
-| 变体 | 实例分割 | SLAM | 语义图 | QUASAR-ROL | 预期效果 |
+**信道/攻击矩阵**：
+| 场景 | 说明 | 注入方式 |
+|---|---|---|
+| Clean | 安静室内 | — |
+| Noise | 工厂/餐厅底噪 60–85 dB | MUSAN + 实测 |
+| Reverb | 混响 $T_{60}=0.6$–$1.2$s | RIR 卷积 |
+| Multi-talker | 2–5 人重叠语音 | 真实/合成混合 |
+| Adversarial | $\ell_2\le\rho$ PGD 音频扰动 | 白盒/黑盒迁移 |
+| Replay | 录音重放/欺骗 | 重放攻击集 |
+
+**对比变体**：
+| 变体 | 抗干扰前端 | 多假设/共形 | 平滑认证 | 跨模态认证 | 预期 |
 |---|---|---|---|---|---|
-| S0 | 否 | 否 | 是 | 否 | 仅 QUASAR-ROL 基线 |
-| S1 | 是 | 否 | 是 | 否 | 像素碰撞提升动态场景安全 |
-| S2 | 否 | 是 | 是 | 否 | SLAM 全局一致性提升 |
-| S3 (SLAM-ROBUST) | 全 | 全 | 全 | 全 | 三层合力，仿真/真实最优 |
+| A0 | 否 | 否 | 否 | 否 | 单 ASR + QUASAR-ROL/SLAM-ROBUST 基线 |
+| A1 | 是 | 否 | 否 | 否 | 前端抗噪提升 WER |
+| A2 | 是 | 是 | 否 | 否 | 不确定性与澄清降低危险误执行 |
+| A3 | 是 | 是 | 是 | 否 | 认证半径抗对抗扰动 |
+| A4 (SPEECH-SHIELD-ROL) | 全 | 全 | 全 | 全 | 综合最优，FAR_danger 最低 |
 
 **评估指标**：
-1. 碰撞率：人均行走距离 < 0.5m 碰撞次数
-2. 实例mAP：COCO style 评估
-3. SLAM 位姿 RMSE：与 Ground Truth 位姿误差
-4. 任务成功率：在人员密集/动态物体环境下的指令完成率
-5. 延迟分布：$T_{pixel}, T_{SLAM}, T_{total}$
-6. 真实部署能耗：Joules/step
+1. WER / 指令级 CER（按信道分层）
+2. **危险指令误接受率 $\mathrm{FAR}_{danger}$**（核心安全指标，越低越好）
+3. 意图共形覆盖率（目标 $\ge 1-\delta$）
+4. 认证半径分布与认证准确率（certified accuracy under $\rho$）
+5. 澄清率、平均任务时延、任务成功率（可用性—安全性权衡曲线）
+6. 与 SLAM-ROBUST 联动：端到端碰撞率、$G_{ASR}$ 触发率与恢复时间
 
 **实验协议**：
-- 仿真： Isaac Gym + Habitat-Matterport3D 动态场景，注入 5-20 人行走
-- 真机：两台 Boston Dynamics Spot，室内办公场所，行人自然活动
-- 统计：10 种子 × 50 episodes，95% CI，Wilcoxon 检验
+- 仿真：Isaac Gym + 带声学仿真（`pyroomacoustics`）的动态场景；
+- 真机：Spot 加装 4 麦环形阵列，在办公/食堂噪声环境采集；
+- 统计：10 种子 × 50 episodes，95% CI，Wilcoxon 检验；对对抗攻击报告 robust accuracy vs $\rho$ 曲线。
 
 ### 0.11 风险分析
 
 | 风险 | 描述 | 缓解方案 | 残余风险 |
 |---|---|---|---|
-| 实例-帧错位 | 实例分割 30fps，SLAM 10fps，导致过时障碍 | 同步缓冲队列，时延补偿 | 极端场景下仍会漂移 |
-| SLAM 假阴性 | 动态物体被 SLAM 当成地面/墙壁 | 动态目标剔除、RANSAC 过滤 | 纹理稀缺场景 |
-| 量化误差放大 | 像素深度估计误差 → 误判 | 双目/立体深度校准、保守 d_safe | 单目+深度图噪声 |
-| 三层权重不收敛 | 训练不收敛导致 Φ 失衡 | 权重正则化、在线自适应调节 | 部署环境与训练不符 |
+| 过度保守 | 多重闸门误拒叠加，澄清/停止频繁 | 校准 $\tau$、缓存预认证高危指令、分级确认（简单指令免确认） | 强噪声下任务完成率下降 |
+| 对抗绕过声学闸门 | 「清晰但语义篡改」的合成/重放指令 | 跨模态认证 + 危险动作硬黑名单 + 说话人验证 | 视觉同时被欺骗时击穿 |
+| 平滑认证开销 | 在线 MC 采样拖慢流式响应 | 离线预认证高危指令 + 在线抽检 + $\sigma$ 帕累托选择 | 低算力边缘设备 |
+| 跨模态误冲突 | 语义图漂移/遮挡导致正确指令被拒 | 不确定性加权 $\gamma_{auth}$、允许降级确认 | 长时地图退化 |
+| 多说话人归属 | 无法判断谁在命令机器人 | 说话人分离+ID 绑定+显式唤醒确认 | 多人同时指令场景 |
 
-**当前方案最大风险**：实例分割与同步SLAM的时序错位（比如实例分割是30fps、SLAM是10fps），可能导致「全局认为安全、局部危险」的误判；若此时量化误差又高，QUASAR-ROL 的精度升级也可能因延迟被迫使用保守的 G4 基元，长此以往削弱任务完成能力；必需在硬件上实现「实例→SLAM→地图」的「零拷贝同步通道」，确保时序一致。
+**当前方案最大风险**：多重安全闸门（干扰检测、多假设共识、随机平滑认证、跨模态认证）的**误拒/误检率叠加**可能导致「系统过度保守、频繁要求澄清甚至安全停止」，在真实噪声环境下严重损害任务完成率与可用性；更隐蔽的是对抗者可能「精心制造听起来清晰但语义篡改」的指令，使 $\gamma_{SINR}$ 高、$c^{cons}$ 高，从而绕过声学侧闸门，真正兜底的只剩跨模态认证与硬性危险指令黑名单——因此必须把「危险动作黑白名单 + 跨模态实体存在性检查」作为不可协商的最后一道硬约束。
 <!-- ARTIFACT:END -->
