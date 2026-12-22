@@ -50,328 +50,413 @@
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot-V1 参赛创新方案 v3 — LIFELINE：恢复式步骤编排 × 接触/运动编译器 × 真实证据驱动的执行栈
+# UniBot-V1 参赛创新方案 v4 — EE-NATIVE × TELEOP-SEED：SE(3) 公共坐标下的恢复式执行栈
 
-> 检索日期：2026-12-22。本方案是灵感循环的 v3 产物，是 v2（GHOST 栈）的**演化**而非重写：v2 的事实基座 F1–F16 保留（F15 按本轮公开任务 JSON 修正），新增 F17–F28；G1–G7 按新证据保留/升格/修剪，新增本轮主轴 H1（LIFELINE）、H2（MOTION/CONTACT 编译器）与条件性 H3（FALL-GUARD）。核心转向：从“把推理时延藏进执行窗口”转向“把进度分转化为成功率 + 对人为撤销/接触失败/硬件异常做恢复”；GHOST 降为执行底座。所有预期收益均为工程估计，以调试通道/100 集基准实测为准。
+> 检索日期：2026-12-22。本方案是灵感循环 v4 产物，是 v3（LIFELINE + MOTION/CONTACT + 条件性 FALL-GUARD）的演化：保留 v3 事实基座与 H1 主押注，新增两个新词驱动的主轴 **H4 EE-NATIVE**（标定后的 SE(3) 末端位姿坐标、控制空间决策、SE(3) 恢复/安全/编译接口）与 **H5 TELEOP-SEED / TELECAL**（遥操作恢复语料 + demo-to-deploy 差校准 + 数据精选）。H2 变为 EE 原生接触/运动编译器；G1–G7 继续按证据保留/升格/修剪；H3 仍条件性低优先。所有收益为工程估计，以 W1 标定、预注册 A/B、调试通道与 100 集基准为准。
 
-## 0. 事实基座 v3（F1–F16 保留；F17–F28 为本轮新增或修订，除标注外均于 2026-12-22 检索）
+## 0. 事实基座 v4
+
+### 0.1 v3 保留事实（压缩；完整来源同 v3 产物 §0）
+
+| # | 关键事实 |
+|---|---|
+| F1–F9 | 32 任务 / 32000 官方演示 / 169h；5 类泛化 ×2 次计分、180s/次；排名 = 成功率 > 步骤分 > 提交时间；每日计分时段 + 不计分调试通道；N 台 G1、8765 起 N 连续端口、共享后端须并发+状态隔离；WebSocket+msgpack、JPEG(95,4:4:4)；数据 LeRobot v3.0；宇树参照 UnifoLM-WMA-0/VLA-0 |
+| F10 | `action_chunk_size=T_a`（int≥1）握手声明；每个动作数组 shape 必须精确 `(T_a,*per_frame_shape)`、float32；变长 chunk 被协议硬禁 |
+| F11 | chunk 内 T_a 步按序盲执行完评测器才再调 `get_action`；重查询最小粒度 = T_a 步 |
+| F12 | 可信度评估采集每步时延/波动与返回动作统计规律；建议时延平滑稳定、动作良构无离群、避免不规则交互 |
+| F13 | `obs_delta_indices` 支持任意非正偏移堆叠；`image_resize` 评测端先缩放；`observation.language` 标量字符串且偏移必须 `[0]` |
+| F14 | 评测端按 `get_action` 调用粒度计时；本地 stub 不步进 T_a 次循环；τ_ctrl 无公开数值 |
+| F15 | 排行榜/runs 公网仍 Coming Soon；挑战赛页确认 32 任务/32000/169h；每任务 scoring steps 可由公开 `info.json` 获取，但现场打分容差/时序仍需规则确认 |
+| F16 | 文献锚点：RTC（2506.07339，NeurIPS 2025）执行当前 chunk 同时生成下一 chunk、冻结前缀+inpainting；Diffusion Forcing（2407.01392）per-token 噪声/变长时域 |
+| F17 | 官方 32 任务：12 Easy/12 Medium/8 Hard；共 94 个 scoring steps（2 步 11 个、3 步 14 个、4 步 5 个、5 步 2 个），每步有中文谓词与分值；30/32 有人为干扰笔记，23/32 未见物体笔记；至少 8 任务 10 条 human 笔记明确“完成后撤销/移除”（T16×2、T17、T14、T10、T24×2、T27、T19、T12），另有 T08/T11/T25/T29 等容器/支撑移动；T11/T25“底座”语义待核实 |
+| F18 | 真实公开锚点 TabTabTab（2026-12-18）：8 台 G1 并行、每任务 10 次×180s；平均进度 52.1 / 成功率 31.6%；19/32 至少成功一次、13 个仅有部分进度；官方 32000 演示 / 团队记 33000；100 集分辨约 12pt（17% 单场景翻转，6pt 需 400 集） |
+| F19 | TabTabTab 方法与数字：FLUX 3 Action WAM + 子任务提示 + Qwen3.5-9B LoRA orchestrator；orchestrator 选对下一步 93.7%、判断完成 90%（早期仅 17%，会保持完成姿态>1min）；Pi0.5 32 任务整任务 0.19 progress/0 of 100 vs 子任务 0.76/31 of 100；仅真机数据（sim replay 约 80% 但真机不迁移，放弃 sim/RL）；21 天/8 卡、128k 步训练/81k 提交 |
+| F20 | TabTabTab 服务/监控：FLUX 规划 32 步≈1s、服务端只下发 16 步、机器人每 0.5s 再请求；实时监控发现右夹爪不跟随命令，报官方修复后重跑 |
+| F21 | `leaderboard_data.json` 为占位生成（页面 Coming Soon；逐任务 `step_score≈success_rate×每模型常数`；`generated_from: gen_leaderboard.py`）；8 个模型名仅作模型家族参考，不作真实基线/调参目标；真实公开锚点用 F18 |
+| F22 | 官方 obs/action catalog：obs 4 路 480×640（左右高位+左右腕）；`left/right_arm` 7+7；`left/right_ee_pose_gripper_base` 6+6（xyz+rpy，base frame）；`left/right_gripper` 1+1；`lower_body` 15；`language` 标量。action 控制空间互斥：joint=arms 7+7+grippers 1+1+pivot 7；ee=EE 6+6+grippers 1+1+pivot 7。**无 IMU/基座姿态、无 F/T**；pivot 语义与双腿可控性待核实 |
+| F23 | 宇树底层运动控制：`unitree_IL_lerobot` 的 `robot_arm_ik.py`（G1_29/G1_23 ArmIK，CasADi IK + smooth cost，`WeightedMovingFilter([0.4,0.3,0.2,0.1], length=14/10)` 旧版）；`xr_teleoperate` 的 `weighted_moving_filter.py`；低通滞后/接触滑移是 H2 依据 |
+| F24 | 恢复文献：RePO-VLA（2605.09410，NeurIPS 2026；恢复驱动策略优化，对抗成功 20→75%）；Backtrack（2610.32941；冻结 VLA+0.48–0.88% 参数失败头，LIBERO-Long 失败率降 19–48%、成功最高 +7.4pp）；Harness VLA（2607.08448；冻结 VLA+记忆/原语，LIBERO-Pro +38.6pp）；ROVE（2606.17011，XPENG；不完美人类干预 RL 后训练，真实人形重试/纠正/拧螺丝） |
+| F25 | 运动/接触文献：SEAM（2607.04609；免训练 flow-matching 推理期 seam 平滑，LIBERO-10/π0.5 边界 jerk −28%、不连续 −27%）；Boundary Fragility（2611.35684；延迟滑移/指垫压缩掩盖摩擦；回撤探测/重规划使异步完成 41.4→90.6%、峰值背挡力 452.9→183.6N、jam 恢复 35.0→88.3%）；Intent-guided Adaptive Stiffening（2610.18386；无力传感用指令-实现运动偏差识别阻力，四模式增刚，52→90%、峰值偏轴力 −61%、免重训） |
+| F26 | 开源基座锚点：MolmoAct2（2605.02881；全开放权重/数据/训练代码，MolmoER 3.3M，MolmoThink 自适应深度）；WALL-OSS-0.5（2605.30877v2；4B=3B VLM+action，20+本体、1M+轨迹/epoch、gradient-bridged co-training，15 真实任务 60.5% avg progress、较 π0.5 +17.5%）；DreamZero（2602.15922；14B 视频扩散 WAM，7Hz 闭环，泛化>2×）；TabTabTab 用 FLUX WAM、Pi0.5 做消融 |
+| F27 | 字面跌倒恢复：VIGOR（2602.16511）、ROOF（2610.42097）、RecoverFormer（2604.22911）证明 G1 恢复可行，但依赖深度/全身控制/IMU；UniBot 公开接口只有 4 相机 + lower_body 15 维 + pivot 7 维 |
+| F28 | 推断（非官方）：由 F20“32 步≈1s、只下发 16 步、每 0.5s 请求”反推 T_a≈16、τ_ctrl≈33ms（30Hz）；本轮 F29 遥操作默认 30Hz 独立支持该频率，但仍需调试通道实测 |
+
+### 0.2 本轮新增事实（F29–F34）
 
 | # | 事实 | 来源 |
 |---|---|---|
-| F1–F9 | 同 v1：32 任务 / 32000 演示 / 169h；5 类泛化 ×2 次计分、180s/次；排名 = 成功率 > 步骤分 > 提交时间、每日计分时段 + 不计分调试通道；N 台 G1、8765 起 N 连续端口、共享后端须并发 + 状态隔离；观测/动作目录与 metadata 字段；WebSocket+msgpack、图像 JPEG(95, 4:4:4)；数据 LeRobot v3.0；宇树参照 UnifoLM-WMA-0/VLA-0 | v1 产物区 §0 所列来源（官网/手册/GitHub/HF），本轮主体未变；数据集更新至 2026-09-11 |
-| F10 | `action_chunk_size = T_a`（int ≥ 1）在 metadata 握手时一次性声明；每次 `get_action` 返回的每个动作数组 shape 必须精确 `(T_a, *per_frame_shape)`、dtype float32；变长 chunk 被协议硬禁 | GitHub `unitreerobotics/unibot_submission` README §3 + `example/example_env.py`（`validate` 逐键校验）https://github.com/unitreerobotics/unibot_submission |
-| F11 | chunk 的 T_a 步按序执行完，评测器才再次调用 `get_action` → chunk 内盲执行是协议内定，重查询最小粒度 = T_a 步 | 同上 README §3 |
-| F12 | 可信度评估采集：每步响应时延及波动、返回动作的统计规律；建议时延平滑稳定、动作良构无离群、避免不规则交互模式 | 同上 README §6 |
-| F13 | `obs_delta_indices` 支持任意非正偏移历史堆叠；`image_resize` 由评测端先缩放再传输；`observation.language` 是标量字符串且偏移必须 `[0]` | 同上 README §2 + `example_env.py` |
-| F14 | 评测端按 `get_action` 调用粒度计时；本地 stub 不步进 T_a 次循环，τ_ctrl 无公开数值 | 同上 `run_client.py`；本轮以 F28 推断补先验 |
-| F15（修订） | 排行榜/runs 公网仍“Coming Soon”；挑战赛页确认 32 任务/32000/169h；**修正：每任务 scoring steps 现已可由公开 `info.json` 获取**（v2 记录的“公网不可见”已被本轮修正），但评测现场的具体打分容差/时序仍需规则确认 | https://unibot.unitree.com/challenges.html ；https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/tasks_v2/pick_out_battery/info.json?v=2026-07 |
-| F16 | 文献锚点：RTC（arXiv 2506.07339，NeurIPS 2025）执行当前 chunk 同时生成下一 chunk，冻结前缀 + inpainting；前提是每控制步可重查询；Diffusion Forcing（arXiv 2407.01392）per-token 噪声/变长时域 | https://arxiv.org/abs/2506.07339 ；https://arxiv.org/abs/2407.01392 |
-| **F17** | **官方 32 任务结构**：12 Easy / 12 Medium / 8 Hard；32 任务共 **94 个 score steps**（2 步 11 个、3 步 14 个、4 步 5 个、5 步 2 个），每步有中文谓词与分值（如 30/30/40、25×4、50/50）；30/32 有人为干扰笔记（`human_1_note`/`human_4_note`），23/32 有 `unseen_object_3`；T31 `pencil_case`、T32 `syring_water` 无 human/unseen 笔记。**至少 8 任务 10 条 human 笔记为“完成后撤销/移除”**：T16（×2）、T17、T14、T10、T24（×2）、T27、T19、T12；容器/支撑移动：T08、T11(h4)、T25(h4)、T29 等。T11(h1)“抓取电池之前动底座”、T25(h4)“放了第一个马上放第二个挪一下底座”语义待核实 | 32 个 `info.json`（示例 https://unibot.unitree.com/tasks_v2/pick_out_battery/info.json?v=2026-07 ；本地归档 `/tmp/opencode/tasks/*.json`、汇总 `/tmp/opencode/tasks_summary.txt`）；挑战赛页 |
-| **F18** | **真实公开评测结果（TabTabTab）**：23 Oct 杭州 8 台 G1 并行 4 小时，每任务 10 次 ×180s、5 类泛化；**平均进度 52.1 / 成功率 31.6%**；19/32 任务至少成功一次，13 个只有最佳部分进度；官方 32,000 演示/169h，TabTabTab 记为 33,000（2–11h/任务） | TabTabTab 团队博客（2026-12-18）https://tabtabtab.ai/blog/unibot-challenge |
-| **F19** | **TabTabTab 方法与关键数字**：FLUX 3 Action WAM（Black Forest Labs，2026-10 开放权重）+ 子任务提示 + Qwen3.5-9B LoRA orchestrator；orchestrator 选对下一步 **93.7%**，判断步骤完成 **90%**（早期仅 17%，会让机器人保持完成姿态 >1 分钟）；Pi0.5 32 任务：整任务 0.19 progress / 0 of 100 vs 子任务 0.76 / 31 of 100；FLUX 3k 步 ColorArrangement 0.08（整任务）vs 0.50（子任务），最终 32 任务 FLUX 子任务模型在该任务 1.00。**仅真机数据**：sim replay 仿真 ~80% 但真机不迁移，放弃 sim/RL；128k 步训练、81k 提交、21 天/8 卡；100 集基准因 17% 单场景翻转需分辨 ~12pt（6pt 需 400 集） | 同上 |
-| **F20** | **TabTabTab 服务/监控经验**：FLUX 规划 32 步≈1s，服务端只下发 16 步，机器人每 0.5s 再请求 → 每 0.5s 给 orchestrator 新观察；实时监控发现右夹爪不跟随命令（SyringeWaterTransfer），报宇树修复后重跑；最终提交 81k/128k 步 | 同上 |
-| **F21** | **排行榜数据是占位（caveat）**：页面/runs 仍 Coming Soon；`leaderboard_data.json` 含 8 个模型：MolmoAct2/DexHacker 29.7/39.0、WALL-OSS-0.5/Generalist Robotics 28.5/38.9、DreamZero/World Model Lab 27.9/37.9、Spirit-v1.5/VLAGO 25.9/34.4、DM0 23.5、PI-0.5 22.8、GigaBrain-0 22.6、GR00T N1.5 20.5；但逐任务 `step_score ≈ success_rate × 每模型常数`（精确到 0.01），页面注释称 randomly-generated placeholder，字段 `generated_from: gen_leaderboard.py`。**不得当真实榜单/调参目标**；只保留模型家族路线参考；prompt 的“<30%”与 29.7% 一致是巧合 | https://unibot.unitree.com/leaderboard_data.json ；https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html （2026-12-22 复核） |
-| **F22** | **官方 obs/action catalog**：obs 4 路 480×640（左右高位 + 左右腕）；`left/right_arm` 7+7；`left/right_ee_pose_gripper_base` 6+6（xyz+rpy，base frame）；`left/right_gripper` 1+1；`lower_body` 15；`language` 标量。action 控制空间互斥：joint = arms 7+7 + grippers 1+1 + `pivot` 7；ee = EE 6+6 + grippers 1+1 + `pivot` 7。**无 IMU/基座姿态、无 F/T 力/力矩**；`action.pivot` 的 7 维具体语义与双腿可控性待核实 | README §2/§3 + `example_env.py`（2026-12-22 复核） |
-| **F23** | **宇树底层运动控制**：`unitreerobotics/unitree_IL_lerobot` 的 `robot_arm_ik.py` 有 G1_29/G1_23 ArmIK，CasADi IK + smooth cost，`WeightedMovingFilter([0.4,0.3,0.2,0.1], length=14)`（29DOF）/length=10（23DOF）；`xr_teleoperate` 有 `weighted_moving_filter.py`；TabTabTab 把它作为机器人平滑控制器参考线索。→ 低通滞后/接触滑移是 H2 的直接物理依据 | GitHub `unitreerobotics/unitree_IL_lerobot`（`robot_arm_ik.py`、`xr_teleoperate/.../weighted_moving_filter.py`，2026-12-21 检索并存档）；TabTabTab 博客附录 C 标题 |
-| **F24** | **恢复文献**：RePO-VLA（arXiv 2605.09410，NeurIPS 2026）把成功/恢复/失败轨迹分角色，RAI + PAS-VF + VCR，FRBench，对抗成功 20→75%（真实放大最高 80%）；Backtrack（arXiv 2610.32941）冻结 VLA + 0.48–0.88% 参数失败头，LIBERO-Long 失败率降 19–48%、成功最高 +7.4pp，回退最近轨迹重试；Harness VLA（arXiv 2607.08448）冻结 VLA + 固定解析原语 + 记忆代理，LIBERO-Pro +38.6pp、RoboCasa365 +25.4pp、RoboTwin C2R 58.4%，真实双臂 grasp recovery/目标重定向；ROVE（arXiv 2606.17011，XPENG）用不完美人类干预做 RL 后训练（OVE + advantage-conditioned），真实人形任务出现重试/纠正并完成拧螺丝 | https://arxiv.org/abs/2605.09410 ；https://arxiv.org/abs/2610.32941 ；https://arxiv.org/abs/2607.08448 ；https://arxiv.org/abs/2606.17011 （2026-12-22 核实） |
-| **F25** | **运动/接触文献**：SEAM（arXiv 2607.04609，免训练、flow-matching 推理期）在 LIBERO-10/π0.5 上边界 jerk −28%、chunk 过渡不连续 −27%，保持成功率、去噪成本近基线；Boundary Fragility（arXiv 2611.35684）指出失败集中在接触边界与决策分支：延迟造成曲缘滑移、指垫压缩掩盖摩擦；回撤探测/接触重规划把异步完成 41.4→90.6%、峰值背挡力 452.9→183.6 N，jam 恢复 35.0→88.3%；Intent-guided Adaptive Stiffening（arXiv 2610.18386）用指令运动 vs 实现运动的偏差在无力传感下识别阻力，四模式 supervisor 沿 action chunk 方向增刚，真实任务 52→90%、峰值偏轴力 −61%、免重训 | https://arxiv.org/abs/2607.04609 ；https://arxiv.org/abs/2611.35684 ；https://arxiv.org/abs/2610.18386 （2026-12-22 核实） |
-| **F26** | **开源基座锚点**：MolmoAct2（arXiv 2605.02881；全开放权重/数据/训练代码，MolmoER 3.3M 样本，7 benchmarks 超 Pi-0.5 等，MolmoThink 自适应深度；项目页 https://allenai.org/blog/molmoact2）；WALL-OSS-0.5（arXiv 2605.30877v2；4B=3B VLM+action，20+ 本体、1M+ 轨迹/epoch，gradient-bridged co-training，零样本真机行为，15 真实任务 60.5% avg progress、较 π0.5 +17.5%）；DreamZero（arXiv 2602.15922；14B 视频扩散 WAM，7Hz 实时闭环，较 VLA 泛化 >2×，10–20min 人类/他机视频相对提升 >42%，30min play data 适配新本体；https://dreamzero0.github.io/）。TabTabTab 实战用 FLUX WAM，Pi0.5 做子任务消融 | 对应 arXiv/项目页（2026-12-22 核实） |
-| **F27** | **字面跌倒恢复文献**：VIGOR（arXiv 2602.16511）用 teacher-student 把地形感知恢复目标蒸馏到仅 egocentric depth + 本体策略，统一 fall avoidance/impact mitigation/stand-up，G1 零样本；ROOF（arXiv 2610.42097）G1 在头顶障碍下恢复，7 个真实场景 95/150 次成功；RecoverFormer（arXiv 2604.22911）G1 MuJoCo 100–300N 推动下 100% 恢复，开放地面训练零样本迁移到有墙环境。**但**它们需要深度/全身控制/IMU；UniBot 公开接口只有 4 相机、lower_body 15 维观测、pivot 7 维动作，字面起身可行性待规则确认 | https://arxiv.org/abs/2602.16511 ；https://arxiv.org/abs/2610.42097 ；https://arxiv.org/abs/2604.22911 （2026-12-22 核实） |
-| **F28（推断，非官方）** | 由 F20 “32 步≈1s、只下发 16 步、每 0.5s 请求”与数据 30fps（Kinetic Blocks 30fps）反推：TabTabTab 实际 **T_a≈16、τ_ctrl≈33ms（30Hz）**。若动作频率不同则数值变化；必须用调试通道实测（会话内 get_action 间隔 EMA） | 推断，依据 F20/F1–F14；待验证 |
+| **F29** | **开源遥操作实际管线**：`xr_teleoperate`（commit `7e5026e`，2026-11-17）默认 `--frequency 30.0`；XR 腕姿 → 每臂 CasADi/IPOPT IK：目标 `50*translational + rotational + 0.02*regularization + 0.1*smooth`，位置/速度有界，warm start 自当前关节，`ipopt.max_iter=30`、`tol=1e-4`，失败 `except` 回退当前关节与零 τ；`L_ee` 帧加在 `wrist_yaw_joint` 外偏 `[0.05,0,0]`；G1_29/G1_23 中 `scale_arms`（人臂0.60→机器人0.75m）调用被注释。IK 输出经 `WeightedMovingFilter([0.4,0.3,0.2,0.1])`（相同数据跳过；未满窗返回最后值；更新规则为最新样本权重 0.4，旧样本 0.3/0.2/0.1），再交 `robot_arm.py`：250Hz 控制环、关节速度限幅 30rad/s、kp/kd（弱臂 80/3、腕 40/1.5、高关节 300/3）、RNEA 重力/前馈 τ。v1.6（2026-07-29）默认 head-yaw-relative 臂参考（忽略头 pitch/roll） | 克隆仓库 `/tmp/opencode/xr_teleoperate`：`teleop/teleop_hand_and_arm.py`、`robot_control/robot_arm_ik.py`、`robot_control/robot_arm.py`、`utils/weighted_moving_filter.py`、`CHANGELOG.md`（2026-12-22 检索）https://github.com/unitreerobotics/xr_teleoperate |
+| **F30** | **遥操作记录/数据格式与协议错位**：`EpisodeWriter` 默认频率 30Hz，`data.json` 记录 `states`（实测 q）与 `actions`（`sol_q` 滤波后关节目标）及夹爪/手状态动作；`unitree_IL_lerobot` 转换 G1_DEX1/DEX3 的 `motors` 与 `observation.state/action` 全为 arm qpos + ee.qpos（夹爪/手关节），**没有笛卡尔 EE 位姿**；其 data editor 支持裁剪/删除失败回合。故官方 32k 演示高置信是“遥操作关节目标”，选 EE 控制空间需经 FK 转 EE，且官方 EE 帧与开源 IK `L_ee` 是否同一原点/朝向未知 | `xr_teleoperate/teleop/utils/episode_writer.py`、`unitree_IL_lerobot/unitree_lerobot/utils/convert_unitree_json_to_lerobot.py`、`constants.py`、README §2（clone commit `41c2805`，2026-05-25；2026-12-22 检索）https://github.com/unitreerobotics/unitree_IL_lerobot |
+| **F31** | **Teleop gap 与演示质量证据**：Hidden Variables（2611.22388）额外延迟 0→200ms 使平均完成时间约 13s→26s、800ms→约62s，诱发 overshoot/等待/回退修正；并行身体部位控制缩短任务 43–53%，接触任务受益于顺应控制。Realtime-VLA V2（2603.26360）指出遥操作演示因硬件限制/延迟反馈显著慢于部署、有训练-推理动态错配，需时间对齐/轨迹整形/闭环控制。DQAF（2605.26349）新手回合虽成功但低效/反复修正/贴近关节限位。ISR（2606.22907）信息距离重采样比 3×均匀下采样成功率约 +25%、跨操作者稳健；SAL/TED（2604.23000）平滑筛选分别以 1/6 数据 +16%、半数据 +20%。SoloXR（2612.21978）单成功回合采集时间 45.7→21.5s、收尾尾段 11.9→2.3s、存储 295→90MB、失败回合标记、近满行程 70.2%→0%、无碰撞复位（900 回合）、同管线迁移灵巧手；OmniClone（2603.14327）FIFO/零阶保持做到约 80ms 端到端遥操作延迟 | 各 arXiv abs/HTML（2026-12-22 核实）https://arxiv.org/abs/2611.22388 ；https://arxiv.org/abs/2603.26360 ；https://arxiv.org/abs/2605.26349 ；https://arxiv.org/abs/2606.22907 ；https://arxiv.org/abs/2604.23000 ；https://arxiv.org/abs/2612.21978 ；https://arxiv.org/abs/2603.14327 |
+| **F32** | **动作空间证据（混合）**：Feng 等 ICML 2026（PMLR v306）13,000+ 真机 rollout/500+ 模型/4 场景：正确设计的 delta 动作持续提升，joint 与 task-space 互补（joint 偏控制稳定、task-space 偏泛化）。Wang 等（2602.09722）EEF-relative 一致最好，冻结 VLM 下预训练相对 scratch 平均 66.9→75.1。SPACE（2606.24049）Cartesian state delta + Action Adapter 对跨机器人/控制频率/物体重量/控制增益漂移稳健，并指出 leader-follower 遥操作常只录 leader 关节命令。Bhat 等（mlresearch v318, 2026）等维 9D 关节观测配笛卡尔速度控制成功率 11.4±7.6%，对齐 EE 观测可达 72.6±4.1% | https://proceedings.mlr.press/v306/feng26ab.html ；https://arxiv.org/abs/2602.09722 ；https://arxiv.org/abs/2606.24049 ；https://raw.githubusercontent.com/mlresearch/v318/main/assets/bhat26a/bhat26a.pdf |
+| **F33** | **遥操作恢复语料可行性**：`xr_teleoperate` 有 `--record`（r 启动、s 开始/保存回放）与 `--ipc`（外部程序驱动状态机，可脚本化 start/record/stop），`EpisodeWriter`/`unitree_IL_lerobot` 有裁剪/删除失败回合工具；SoloXR 已有失败标记与无碰撞复位；ROVE（F24）证明真实人类干预/纠正可做 RL 后训练；因此“从基线失败/人为撤销状态出发，用 XR 遥操作示范恢复段”技术上可行。**边界**：计分评测不能人接管；采集须在离线/调试通道/自采机器人，规则需确认；若无法拿到真机或含失败段的公开数据，先只做官方数据上的 teleop-gap 分析与精选，恢复语料采集作为外部资源依赖分支 | F29/F30/F31 来源 + 仓库 IPC/record 代码；待规则确认 |
+| **F34** | **EE/节协议约束细节**：`control_space` 在 metadata 与服务器环境变量 `UNIBOT_CONTROL_SPACE` 锁定且二选一；EE 动作是绝对目标 `[6]`（xyz+rpy，base frame），无 delta 键；内部 delta 积分后输出绝对目标合法；`action.pivot[7]` 与 `lower_body[15]` 共享/语义未知；无 IMU/力/力矩；G1 IK 模型锁定腿+腰+手（G1_29 锁 12 腿+3 腰+14 手），EE 控制下评测端 IK 是否同构/耗时/滤波未知；可信度看时延与动作统计 | UniBot README §2/§3/§6（2026-12-22 复核）https://github.com/unitreerobotics/unibot_submission ；F29/F30 源码 |
 
-记忆引用（未在本轮重新核实，低风险）：ACT（arXiv 2304.13705）、pi0（arXiv 2410.24164）、vLLM/PagedAttention（arXiv 2309.06180）、CBF-QP 综述（arXiv 1903.11199）、Diffusion Forcing（arXiv 2407.01392）、RTC（arXiv 2506.07339）、FLUX 3 Action（Black Forest Labs，2026-10）。
+记忆引用（未在本轮重新核实，低风险）：VICES（arXiv 1906.08880，变阻抗 EE 动作空间用于接触丰富任务）；ACT（2304.13705）、pi0（2410.24164）、vLLM/PagedAttention（2309.06180）、CBF-QP 综述（1903.11199）、TIVA（arXiv 2602.15872，本轮检索标题）；CVPR 2026 Findings《Teleoperation, Simulation, or Human Video? Data Utilization Law for Robot Manipulation》（Shi 等，CVPRF 2026；仅作数据源选择背景，未采信其具体数字）。
 
-## 1. 需求洞察与失败分类 v3
+## 1. 直觉与严谨定义
 
-### 1.1 三类利益方 → 设计原则
+### 1.1 末端执行器控制
 
-| 利益方 | 真实需求 | 对本方案的约束 |
+**直觉**：关节控制是“每个关节转多少度”，EE 控制是“手到 base frame 下这个位姿”。恢复/接触动作在 EE 坐标里是局部增量，因此更适合 v3 的 H1/H2 原语，也更接近遥操作目标和人类对任务的语言描述；代价是评测端 IK 黑盒、RPY 非欧、帧定义需标定。
+
+**严谨定义**
+- 记 $T_t\in SE(3)$ 为 base frame 下夹爪 EE 位姿，协议表示为 $p_t\in\mathbb R^3$ 与 rpy 角。EE 控制动作 $a^E_t=(T^L_t,T^R_t,g_t,pivot_t)$；关节控制 $a^J_t=(q^L_t,q^R_t,g_t,pivot_t)$。观测含 $q_t$ 与 $T^{obs}_t$ 两套信息。
+- 评测端隐藏映射 $q^{cmd}_t=F(T^{cmd}_t,q_t)$；策略侧无法观测 $F$ 的内部状态/延迟。$T_a$ 步 chunk 内盲执行，动作是绝对目标序列。wrapper 内部可令基座模型预测 $\Delta T$ 并积分：$T^{cmd}_t=T^{obs}_{t_0}\exp(\sum_{s\le t}\xi_s)$，再按协议绝对目标输出。
+- 平滑/插值在切空间定义：$\xi=\log(T_i^{-1}T_j)$，$T(\alpha)=T_i\exp(\alpha\xi)$。角度需要 unwrap/wrap；不同 rpy 的插值不等于测地线插值（对旋转误差大时差异显著）。
+- 帧标定：找常刚体 $X\in SE(3)$ 使 $T^{obs}_t\approx T^{FK}_{link}(q_t)\,X$；以旋转平均/Kabsch+平移最小二乘求解，并用保留集报位置 mm、姿态 deg 残差；同时检查 base frame 是否随 `pivot`/waist 改变（先固定 pivot 测）。
+- 观测-动作对齐：若控制空间为 EE，输入应显式包含 EE 位姿/历史（obs 已有），并注意关节 q 与 EE 之间的冗余；F32 显示对齐与 delta 表示是首阶因素。
+
+### 1.2 遥操作与 teleop gap
+
+**直觉**：遥操作是“人带机器人示范”，既能录 32k 演示也能录恢复示范；但人依赖视觉延迟闭环，轨迹会慢、停、反复修正，且经 IK/滤波后带相位滞后，和自主 chunk 执行不是同一动态。
+
+**严谨定义**
+- 遥操作映射：XR 腕姿序列 $h_t$ @30Hz → 重定向/IK（F29 目标函数与约束）→ 关节滤波 $W(z)=0.4+0.3z^{-1}+0.2z^{-2}+0.1z^{-3}$ → $\hat q_t$ → 250Hz 底层跟踪。执行器滤波群延迟 $\tau_g=\sum_k k w_k / \sum w =1$ 采样 $=33.3$ms（30Hz）；DC 增益 1，Nyquist 增益 0.2。
+- 数据分布：$\mathcal D=\{(o_t,a^D_t)\}$，$a^D_t=\hat q^{teleop}_t$（关节目标）。自主策略分布 $p_\pi(A_t\mid o_t)$。**Teleop gap** 用可测特征向量 $\mathbf g(\tau)$ 表示：平均速度比、停顿占比（连续 $k\ge3$ 步 $\|\Delta a\|<\epsilon$）、反向修正率、指令-实测滞后互相关、jerk、路径效率、接触阶段时长；用于（i）控制空间/重定时校准，（ii）训练前数据精选，（iii）监控部署分布漂移。
+- 恢复遥操作语料：$\mathcal D_{rec}=\{(s^{fail}_k,\tau^{human}_k,y_k)\}$；采集状态包括人为撤销（undo 笔记任务）、接触卡滞（8 Hard 任务）、物体移位/掉落、夹爪不跟随；$y_k$ 为恢复成功/进度增量/耗时/是否需换臂。仅离线/调试/自采；计分无人接管。
+
+### 1.3 新失败分类（补充 v3 §1.3）
+
+| 新类别 | 证据 | 主模块 |
 |---|---|---|
-| 赛事方/评测 | 可信、可复现、时延平滑、动作良构、人机安全；排名看成功率再步骤分 | 不破坏协议 shape/T_a；遵守 F12 动作统计规律；重试/等待不能变成 hold-spam；保留可控回退 |
-| 参赛团队 | 低方差迭代；公开数据/规则可用；算力有限（TabTabTab 21 天/8 卡；100 集才能分辨 12pt） | 模型无关外壳，不重训大基座；只用真机数据做策略；先做调试通道 A/B 与 100 集基准再计分 |
-| 终端用户/部署 | 最后一公里完成率；人为干扰/硬件异常下可恢复；不撞飞/不摔物 | 进度账本 + 回滚重试 + 接触/运动安全壳 + 清晰故障上报 |
+| H. Demo-to-deploy 差（遥操作慢/停顿/修正/滤波滞后被学进策略，与自主 chunk 执行错配） | F29 滤波 33ms 延迟；F31 Hidden Variables/Realtime-VLA V2/DQAF；F32 动作空间 | H5 数据精选/重定时 + H4/H2 超前补偿 |
+| I. EE 帧/RPY/隐藏 IK 不一致（标定错误、base frame 随 pivot 移动、EE 目标被评测 IK 滞后/失败回退） | F29 F30 F34；开源 IK 帧偏移与 fallback | W1 标定门禁 + H4 控制空间 A/B + joint 回退 |
 
-**关键洞察**：真实公开锚点（TabTabTab 31.6%/52.1）不是“平均成功率 30%”这么简单，而是“成功 31.6% 的同时失败回合平均仍有 ~30 进度”。也就是大量回合已经做对了一部分，却在**最后一公里接触失败、人为撤销、卡滞/硬件异常**上丢掉了成功与剩余步骤分。相比继续压 p50 推理时延，恢复这 20.5 个进度差的 ROI 更高。
+## 2. 创新点清单 v4（G1–G7 修订 + H1–H5）
 
-### 1.2 进度—成功率差的定量空间
-
-- 由 F18：平均进度 52.1、成功率 31.6%；若成功回合进度≈100，则失败回合平均进度 `(52.1 − 31.6)/(1 − 0.316) ≈ 30.0`（0–100 分制）。
-- 可恢复失败比例 `r_fail`（人为撤销/最后一步失败/接触卡滞/可重试）与恢复成功率 `r_rec` 给出 `ΔSuccess ≈ (1 − 0.316) · r_fail · r_rec`。假设 r_fail / r_rec 的保守/基准/乐观情形：
-
-| 情形 | r_fail | r_rec | ΔSuccess | 说明 |
-|---|---|---|---|---|
-| 保守 | 10% | 30% | **+2.1pp** | 仅少量明确可恢复失败 |
-| 基准 | 20% | 50% | **+6.8pp** | 8 个 undo 任务 + 最后一步失败中的一部分 |
-| 乐观 | 30% | 60% | **+12.3pp** | 需要可靠进度检测 + 稳定重试 + 预算控制 |
-
-- 步骤分即使不转化为成功也能回收：被撤销步骤重做、失败回合做满前面的步骤、少丢已完成步骤。估计额外 **+3~20 进度分**（随恢复覆盖度变化）。
-- 180s 约束：若每次恢复平均 5–15s，最多 3–4 次/回合、总恢复预算 ≤35s（按可行性调整），避免为尾巴耗尽时间；H2 的接触微原语单次控制在 1–2s。
-- 评测统计：17% 单场景翻转；100 集分辨 ~12pt、400 集分辨 ~6pt（TabTabTab）。所以早期只追“大效应”（恢复/子任务提示），小改动不在 20 集噪声里下结论。
-
-### 1.3 失败分类 v3（每条对应模块）
-
-| 类别 | 证据 | 主模块 |
-|---|---|---|
-| A. 最后一步接触/插入/对齐失败（免手提插头/网线、拉链、开锁、拧盖、针筒、耳机收纳等） | 8 个 Hard 任务；F25 的接触边界、延迟滑移、卡滞、阻力证据；TabTabTab 13/32 任务只有部分进度 | H2（+H1 触发重试） |
-| B. 人为撤销/容器移位（undo 笔记 10 条/8 任务；移架/移盒/移底座） | F17；F18 的 human 轴 | H1 回归检测 + 重做/重新定位 |
-| C. 静默停滞/完成判定失败/保持姿态 | F19 早期 orchestrator 仅 17% 判断完成，机器人保持完成姿态 >1 分钟；F18 失败回合仍有 30 进度 | H1 进度账本 + 停滞检测 + 异步 VLM |
-| D. Chunk 边界不连续/低通滞后/接触振荡 | F23 的加权移动滤波/IK；F25 SEAM/Boundary Fragility | H2 seam 编译 + 滞后补偿 |
-| E. 硬件静默故障（夹爪不跟随） | F20 右夹爪事故；TabTabTab 靠人工监控发现 | H1 检测 + G7 监控/上报/切臂 |
-| F. 机器人底座受扰/字面跌倒 | F17 的 T11/T25 “底座”语义未定；F22 无 IMU/深度；F27 需全身控制 | H3 条件性；先并入 H2 安全壳/重定位 |
-| G. 评测方差/噪声/选点错误 | F19 17% 翻转、100 集基准；checkpoint 需闭环选 | G7 100 集基准 + 监控 + 调试通道 |
-
-## 2. 创新点清单 v3（G1–G7 修订 + H1–H3 新增）
-
-> 映射：G1←v2 G1（保留，降为底座）；G2←v2 G2（合并/简化）；G3←v2 G3（保留可选）；G4←v2 G4（降级重定义）；G5←v2 G5（冻结）；G6←v2 G6（升格）；G7←v2 G7（升格）；H1/H2/H3 为新增。预期收益为工程估计，须以 §5 消融为准。
+> 映射：G1–G7 沿用 v3 修订；H1 LIFELINE 保留主押注；H2 改为 EE 原生接触/运动编译器；新增 H4 EE-NATIVE 与 H5 TELEOP-SEED；H3 条件性。预期收益为工程估计，须以 §6 消融为准，避免重复计分。
 
 | ID | 名称 | 变化 | 核心依据 | 预期收益 | 资源 |
 |---|---|---|---|---|---|
-| G1 | GHOST 推测执行/缓存栈 | 保留，降为执行底座 | F10/F11/F12/F20/F28；TabTabTab 32/16/0.5s 缓存实证 | p50 时延/动作步速率提升，支撑 H1/H2 重试；+1~2pt 可信度/稳定性 | 2 卡推理，1–2 人周 |
-| G2 | 人手 yield + 简化安全过滤 | 合并进 H1/H2，不再独立 CBF 主线 | F17 人为干扰；F12 时延/动作正则 | 防撞飞/防掉物，安全 +1~2pt | 1 人周 |
-| G3 | 视觉前瞻/进度验证底座 | 保留可选，服务 H1 | F26 WAM 证据；F19 orchestrator 视觉判步骤 | 进度/回归判定更准；+0~2pt | 1 人周 + 1 卡 |
-| G4 | 接触/恢复 sim gym | 降级重定义（不训练视觉策略） | F19 sim 不迁移；F25 接触机理需受控实验 | 给 H2/H3 参数与回归；不承诺真机增益 | 1 人 × 1 周，少量 GPU |
-| G5 | 类别级资产库 | 冻结/后置 | F18 真机数据已足够；投入产出低 | 0（释放资源） | 0 |
-| G6 | 子任务/恢复感知训练 | 升格（真机数据 + 共享子任务词表） | F17 94 步；F19 Pi0.5 32 任务 0.19→0.76 progress、0/100→31/100；F24 RePO/ROVE | +2~5pt（取决于 backbone） | 可选 8 卡真机微调 |
-| G7 | 100 集评测 + 舰队监控 | 升格 | F19 17% 翻转/100 集；F20 夹爪事故 | 决策可信度/故障止损；复利 | 调试通道 + 监控开发 |
-| **H1** | **LIFELINE 进度账本 + 恢复式编排** | **新增，本轮押注主轴** | F17 undo 笔记；F18 20.5 进度差；F19 orchestrator 93.7%/90%；F24 | 成功率 +2~7pp、步骤分 +3~12pt | 2–3 人 × 3–4 周，1 卡 |
-| **H2** | **MOTION/CONTACT 编译器** | **新增，物理使能层** | F23 滤波/IK；F25；8 Hard 接触任务；F20 夹爪 | 接触子集 +2~5pt，总体 +1~3pt | 1–2 人 × 3 周，调试机时 |
-| **H3** | **FALL-GUARD 字面防跌倒** | **新增，条件性低优先** | F22/F27；F17 “底座”疑点 | 尾部风险降低；若无规则/接口则投入≈0 | 1 周 spike |
+| G1 | GHOST 推测执行/缓存栈 | 保留，执行底座 | F10/F11/F12/F20/F28/F29；遥操作 30Hz 与 T_a≈16 一致 | p50 时延/动作步速率提升，支撑 H1/H2 重试；+1~2pt 稳定性 | 2 卡推理，1–2 人周 |
+| G2 | 人手 yield + 安全过滤 | 保留，并入 H4/H2 | F17 人为干扰；F12 时延/动作正则 | 防撞飞/防掉物；安全 +1~2pt | 1 人周 |
+| G3 | 视觉前瞻/进度验证 | 保留可选，服务 H1 | F26 WAM；F19 视觉判步骤 | 进度/回归判定更准；+0~2pt | 1 人周+1 卡 |
+| G4 | 接触/恢复 sim gym | 保留降级；加遥操作 IK/滤波回放 | F19 sim 不迁移；F25 接触机理；F29 滤波 | 给 H2/H4 参数与回归，不承诺真机增益 | 1 人×1 周 |
+| G5 | 类别级资产库 | 冻结/后置 | F18 真机数据足够；ROI 低 | 0（释放资源） | 0 |
+| G6 | 子任务/恢复感知训练 | 升格：+遥操作数据标准化/精选 + EE-delta 或 joint A/B + 恢复语料/小恢复头 | F17 94 步；F24；F30 F31 F32；F33 | 数据质量/表示增益约 +1~4pt；恢复头 +1~3pt（若资源允许） | 真机数据离线处理；小头可选 1 卡 |
+| G7 | 100 集评测+舰队监控 | 升格：+控制空间 shootout、EE 标定残差、teleop-gap、demo偏差 | F18/F19 方差；F20 夹爪；F29–F32 | 决策可信度/故障止损；复利 | 调试通道+监控开发 |
+| **H1** | **LIFELINE 进度账本+恢复式编排** | **保留主押注；恢复原语 SE(3) 化 + 遥操作语料校验** | F17 undo；F18 20.5 进度差；F19 93.7%/90%；F24；F33 | 成功率 +2~7pp、步骤分 +3~12pt（受恢复语料/检测精度约束） | 2–3 人×3–4 周，1 卡 |
+| **H2** | **MOTION/CONTACT 编译器（EE 原生）** | **升级：SE(3) seam/限幅/微原语/跟踪误差代理/夹爪监测** | F23 滤波；F25；8 Hard 接触任务；F29/F32 | 接触子集 +2~5pt，总体 +1~3pt | 1–2 人×3 周 |
+| **H3** | FALL-GUARD 字面防跌倒 | 保留条件性低优先 | F22/F27；“底座”疑点 | 尾部风险规避；无规则则≈0 | 1 周 spike |
+| **H4** | **EE-NATIVE：标定后的 SE(3) 末端位姿公共坐标** | **新增，本轮执行接口主轴** | F29/F30/F32/F34；v3 H1/H2 原语 | 使能层；控制空间 A/B 直接差 −1~+3pt（预期接触/恢复子集更优）；降低对齐/迁移风险 | 1–2 人×2–3 周 + W1 标定机时 |
+| **H5** | **TELEOP-SEED / TELECAL：遥操作恢复语料 + demo-to-deploy 校准** | **新增，本轮数据/校准主轴** | F31/F33；F18 33k 遥操作演示；F24 ROVE | 数据精选/重定时 +1~3pt；恢复语料驱动 H1 原语/小头 +1~3pt 成功率、+2~5 步骤分；减少恢复耗时 | 1–2 人×3 周；遥操作采集机时（若可） |
 
-### G1–G7 修订要点（不重写）
+### H4 EE-NATIVE（执行接口主轴）
 
-- **G1 GHOST**：保留推测执行/连续批处理/量化/CUDA graph，但默认对齐 TabTabTab 式 **plan cache**（32 步规划、16 步下发、0.5s 重询；F28 仅推断，先实测 τ_ctrl/T_a）。当 T_a 取 16 时缓存/预取比“压到 T_a=2–4”更现实；当接触段需要小 T_a 时 GHOST 负责隐藏重查询时延。p50 时延与动作统计审计纳入 G7。底层校验门/保守阈值保留，但不再把它当主创新。
-- **G2 安全层**：把 v2 的逐 waypoint CBF-QP 主路径砍成“仅高风险时启用”的轻量工作空间/速度限制 + 人手检测 yield；释放出来的复杂度给 H1/H2。yield 逻辑：人手进入目标邻域 → 夹爪微张/停止逼近，等待 k 帧清空再续；重试属于 H1 预算。
-- **G3 视觉前瞻**：作为 H1 可选的进度/回归验证器（子目标帧预测 vs 实际帧、物体状态变化），或辅助夹爪/异常检测；不再做 k 候选 WM 重排。可复用 FLUX/DreamZero 级 WAM 或小型视频预测器；延迟在异步/块间窗口跑。
-- **G4 sim gym**：只做接触/运动/恢复原语受控实验：chunk seam jerk/滑移、回撤探测/微螺旋参数、人手撤销/容器移位场景、H3 条件性跌倒；明确不把仿真视觉策略迁移当作主路径（F19 负结果）。若能拿到 G1 MuJoCo/Isaac 模型，可复现 F23 滤波与 F27 恢复动作。
-- **G5 资产库**：冻结。真机 32k 演示 + 33k teleop（F18）覆盖物体与任务；类级生成资产对 UniBot 32 任务帮助有限，且会挤占数据/评测时间。
-- **G6 子任务/恢复感知训练**：用 F17 的 94 步构建跨任务共享词表（pick/open/place/close/zip/screw/pour/hang/stack 等），对基座（MolmoAct2/WALL-OSS/FLUX/π0.5）做真机数据微调；可选在真实失败/人为撤销/调试通道纠正后缀上按 RePO（恢复感知初始化/PAS-VF）或 ROVE（不完美干预 RL/优势条件）训练恢复价值头/小恢复头（Backtrack 式 0.48–0.88% 参数头）。注意真机 21 天/8 卡成本（F19），v0 不做大训练，把 G6 当“如果 backbone 有算力再开”的加分项。
-- **G7 100 集评测/舰队监控**：建立本地 100 集基准（优先 8 Hard + undo 类 + 接触任务；全 32 任务用官方调试通道抽检），记录成功率/进度/恢复转化/停滞时长/夹爪命令-实际偏差/时延 p50/p99/动作正则；checkpoint 按闭环而非 val loss 选（F19）；实时监控夹爪等硬件异常，异常时标记/上报/换臂/重跑。17% 翻转与 12pt/400 集统计写进门禁。
-
-### H1 LIFELINE：带官方步骤进度账本的恢复式子任务编排（本轮押注主轴）
-
-- **动机**：F17 的 94 步给每个任务 2–5 个显式谓词；F18 的 20.5 进度分差说明失败回合平均还有 ~30 分可挽回；8 个任务的 10 条 human 笔记直接撤销进度；F19 的 93.7% 下一步选择/90% 完成判定证明“子任务编排”有效，但 Top 团队没有专门做“进度倒退检测 + 回滚/重试 + 预算调度”，且其早期 17% 完成判定会造成 >1 分钟保持姿态。LIFELINE 就是补上“执行后的恢复闭环”。
-- **差异**：对比 RePO-VLA（把恢复训进策略权重，需要大量恢复数据/训练；我们做模型无关外壳 + 可在线纠正）、Backtrack（冻结 VLA 失败头 + 回退轨迹；我们在任务级步骤账本 + 官方谓词 + 子任务重编排 + 预算）、Harness VLA（冻结 VLA + 固定解析原语，无官方步骤分/人为撤销专攻）、ROVE（人类干预 RL；我们利用真实调试干预与撤销轨迹做数据，不要求评测中出现接管）、TabTabTab（orchestrator 选步/判完成；我们不替代它，而是增加 regression/stall/fault 状态与回滚重试）。
+- **动机**：v3 的 H1 恢复/ H2 接触原语在关节空间需 IK、构型连续性与夹爪/几何约束处理；EE 是任务、接触、人类遥操作与观测（`ee_pose_gripper_base`）共同的自然坐标。F32 的动作空间证据显示 delta 与 EE 相对表示常更强，但 joint 偏控制稳定/泛化互补；F34 显示 `control_space` 握手锁定，因此必须早做预注册 A/B，不能拍脑袋选。
 - **核心设计**：
-  1. **Step Schema**：由官方 `info.json` 的 `score_steps`（94 步）建立每任务状态机 `step_j = (谓词 P_j, 权重 w_j, 子任务提示 p_j, 恢复原语集 R_j)`；谓词用快速视觉检查 + 本体（物体是否在盒子/拉链开合/盖子状态/夹爪与位置）实现，VLM 只做低频/低置信复核。
-  2. **Progress Ledger**：维护 `current_step`、`done[]`、`attempts[]`、`last_progress_ts`、`confidence`；在每个 chunk 边界更新，输出 `progress`/`regressed`/`stalled`/`external_undo`/`hardware_fault`。多帧 hysteresis（如连续 2–3 帧）避免遮挡误判。
-  3. **Orchestrator**：选择/重选择子任务提示（可复用 Qwen3.5-9B LoRA 或更小 VLM/规则；v0 先规则 + 视觉）；将内部子任务提示传给基座策略（协议层 language 不变，只改 wrapper 内部输入）。步骤完成后推进；检测到倒退则回滚到被破坏步骤或最近安全步骤。
-  4. **Recovery Primitives**：重逼近/重抓、放下重放、退避后重试、换臂重抓、重新定位容器、重新提示子任务；“安全回退”姿态。恢复时优先用基座模型的当前状态而非从头重放；每次重试记录来源/耗时/结果，供 G6 训练小失败/进度头。
-  5. **Budget Scheduler**：按 180s 上限分配；最大重试次数（如 3–4 次）与累计恢复时长（如 ≤35s）；若恢复预算耗尽或连续无进展，退回基座正常执行/优雅结束，避免把时间浪费在低概率恢复上；可优先高权重步骤（30/30/40 等）但不得违背官方顺序/谓词定义。
-  6. **Human Undo 处理**：检测到人手/物体回到旧位置或已完成谓词失效 → 先 yield（H2/G2）等手离开，再按当前状态重做被撤销步骤；不要机械“从头再来”。
-  7. **Hardware Fault**：夹爪命令-实际偏差/关节卡死持续 k 帧 → 标记故障；能换臂则换，不能则记录并优雅停止/上报（模仿 TabTabTab 监控但自动化）。
-- **可行性**：高-中。v0 不需要训练：公开 94 步 + 规则/视觉谓词 + 现有基座即可；VLM 异步在 0.5s 窗口跑或每 k 个 chunk 跑；1 张推理卡可承载；如 T_a=16/0.5s，orchestrator 正合 Top 团队节奏。主要难点是步骤谓词的遮挡鲁棒性与误触发控制，可通过多帧 hysteresis + VLM 复核 + 调试通道校准。
-- **资源**：2–3 人 × 3–4 周；1 卡 VLM 监控；少量调试机时；G6 可选真机微调（若开，8 卡级）。
-- **落地步骤**：① 建 94 步 schema + 谓词/提示词表（W1）；② 进度账本 + 快速视觉/本体谓词 + 异步 VLM 验证（W2）；③ 子任务 orchestrator + 回滚/重试原语（W3）；④ 预算调度 + undo/fault 场景 + 参与 H2（W4）；⑤ 100 集消融与调试通道校准（W5+）。
-- **风险与缓解**：误判导致无谓重试 → 保守阈值/多帧 + 硬预算 + 收益门控；动作重复/等待被可信度判异常 → 重试有界、保持短、审核动作统计、调试通道先探；VLM 延迟 → 只异步/低频、关键路径用轻量谓词；子任务提示不被基座接受 → 先选支持 prompt 的 backbone 或 G6 微调；人为干扰反复 → yield + 当前状态重规划；官方评分口径不明 → 用调试通道验证步骤分累计规则。
-- **预期收益**：按 §1.2，基准情形成功率 +5~7pp、乐观 +10pp 以上（有不确定性）；步骤分 +5~15pt（回收被撤销/半成品进度）；同时降低 C 类停滞时长。关键是**模型无关**：可以在调试通道直接叠加到任一 backbone 上做 A/B。
+  1. **控制空间 shootout（预注册）**：W1 同一基座/数据/预算下跑 joint vs ee 调试通道 A/B（优先子集 100 集），记录成功率/进度/接触子集/恢复/时延/动作统计/夹爪偏差；若 EE 总体不低于 joint−1pt 且接触/恢复/动作统计更好，选 EE；否则 joint，并把依赖 EE 的分支降级为“FK 监控+joint seam”。
+  2. **EE 帧标定**：用调试通道/公开观测配对 $(q_t,T^{obs}_t)$ 拟合 $X$（§4.3），报告残差与 RPY 约定；冻结点（如 <5mm/<2°）才启用 SE(3) 原语。区分左手/右手、wrist/gripper 原点、base frame。
+  3. **SE(3) 表示与 seam**：内部（训练/推理）支持绝对 $T$ 或 delta $\xi$；chunk seam 用切空间混合/限幅（§4.2），输出协议绝对 `xyz+rpy`，保持 `(T_a,6)`/`(T_a,1)`/`(T_a,7)` 形状与 float32；处理 RPY wrap、角速度限幅、gimbal lock 附近用四元数内部运算/数值保护。
+  4. **EE 原语接口**：`pose_offset(T, Δp, ΔR)`、`withdraw/approach/micro_search/closure_probe` 等均以 base frame 局部 SE(3) 增量定义，直接服务 H1/H2；不依赖自做 IK（避免双重 IK 不一致）。
+  5. **EE 安全壳**：工作空间盒/桌面高度/障碍球/关节速度映射（若能由 FK 估计）与速度/加速度限幅；人手进入目标邻域 yield；夹爪开合探测；保持动作平滑以过 F12。
+  6. **回退**：EE 评测 IK 若出现明显滞后/奇异/失败回退（通过跟踪误差/停滞/动作-实测偏差检测），H1 触发小退避/重逼近或转 joint 提交；不硬扛。
+- **风险与缓解**：帧/RPY 标定错→W1 门禁；EE IK 隐藏延迟→tracking-error 检测 + A/B；EE 总体不如 joint→预注册回退；RPY 插值错误→切空间 + 单元测试；动作统计异常（局部微搜索高频）→限幅/低通与审计；delta 积分漂移→每个 chunk 从新 obs 重置。
+- **落地**：W1 标定+A/B；W2 SE(3) 工具与 seam/安全壳；W3 接入 H1/H2 原语；W4 与 H5 数据转换联调；持续用 G7 审计。
 
-### H2 MOTION/CONTACT 编译器：固定 T_a 下的运动与接触执行层（H1 的物理使能层）
+### H5 TELEOP-SEED / TELECAL（数据与校准主轴）
 
-- **动机**：F22 无 F/T；F23 低层 IK/加权滤波有相位滞后；F25 显示边界不连续/接触滑移/卡滞是主因，且免训练/无传感方法可大幅提升（SEAM 边界 jerk −28%；Boundary Fragility 异步完成 41.4→90.6%、jam 恢复 35→88.3%；Adaptive Stiffening 52→90%）；8 个 Hard 任务多为插拔/拉链/开锁/拧盖/针筒/耳机等接触密集操作；F20 夹爪不跟随故障。
-- **差异**：SEAM 需要改 flow-matching 去噪过程；我们是黑盒协议 wrapper，只能在输出 chunk 上做 seam 混合/限幅/重定时，不改 shape/T_a。Boundary Fragility 侧重训练/后训练与接触重规划研究；我们把它转为在线可执行原语与失败检测。Adaptive Stiffening 需要底层 residual stiffness 层；UniBot 只暴露位置/姿态目标，我们只能做**目标超前（lead）/回撤探测/微搜索/夹爪开合探测**等位置域代理，需实验验证力度是否足够；若底层控制器不可调，则退化为纯运动学/重试策略。
+- **动机**：H1 的恢复能力受限于恢复数据稀缺；官方 33k 遥操作演示是巨大且免费的行为/接触分布，但录的是关节目标、带人类延迟/停顿/修正与滤波滞后；F31 显示遥操作延迟、慢速与低质回合对下游有实质影响，而 ISR/SAL/TED/DQAF/SoloXR 给出可操作的精选/重定时/标记手段。F33 显示可用 `--ipc`/`--record` 采集恢复语料（若有真机/调试资源）。
 - **核心设计**：
-  1. **Seam Compiler**：对每个 chunk 与前一个 chunk 的尾段做速度/位置连续混合（3–5 步），限制 jerk/速度/加速度，保持 T_a、shape、dtype；考虑 F23 低通滤波的相位滞后，做小幅超前/速度前馈补偿；避免高频抖动/动作统计异常。
-  2. **Tracking-Error 力代理（无力传感）**：比较上一条 chunk 指令的 EE/关节/夹爪轨迹与当前 obs 实测轨迹（`left/right_ee_pose_gripper_base`、关节、gripper）；跟踪误差方向/幅值 + 进度停滞 → 判定接触阻力/卡滞/滑移；方向从 action chunk 读取出（Adaptive Stiffening 的 intent 思路）。
-  3. **接触微原语**：`withdraw_reprobe`（回撤探测再插）、`micro_search`（小螺旋/正交抖动）、`press_settle`（按压-停-再推进）、`gripper_closure_probe`（闭合并微撤检查是否夹住，Boundary Fragility 的 closure withdrawal 思路）、`re_grasp`；按任务类型与 H1 的 step/phase 触发；单次 1–2s，受预算限制。
-  4. **虚拟增刚/目标超前**：在阻力方向沿 intent 将目标位置小幅超前（在关节/速度限幅内），或增大目标误差的持续几帧；效果强依赖低层 PD/IK/滤波，先 A/B，默认只在已知接触阶段小幅度启用；不臆造不可用的力矩接口。
-  5. **夹爪异常监测**：持续比较 gripper 指令 vs 观测开度；若长期不跟随/完全不动 → 硬件故障标记（H1/G7），可换另一臂或降级；F20 的真实事故。
-  6. **安全壳**：关节/速度/工作空间限幅、桌面/障碍盒、基于高位相机的碰撞/越界检查、与人手检测联动的 yield；高风险时才用轻量 QP/速度重定向；同时防“碰倒/撞飞”物体（避免对象级灾难，不承诺字面全身跌倒恢复）。
-- **可行性**：中。seam 编译/限幅/跟踪误差/微搜索/夹爪监测都可在 CPU 上以 <几毫秒/chunk 实现，无需重训；难点是虚拟增刚是否被底层控制器兑现、接触阶段标签与阈值；先在 sim gym（G4）与调试通道 A/B，再上计分。EE vs joint 控制空间需 A/B：EE 便于笛卡尔回撤/微搜索；joint 继承宇树 IK/滤波但可能滞后；`action.pivot` 语义先核实，不贸然使用。
-- **资源**：1–2 人 × 3 周；CPU 监控；调试机时；可复用 G4 sim gym。
-- **落地步骤**：① 从 33k 真机数据离线测 chunk seam 统计/跟踪误差分布、低层滤波响应；② 实现 seam 编译 + 限幅 + 夹爪监测；③ tracking-error 阻力检测与 withdraw/micro-search 原语；④ 接触任务调试 A/B（EE vs joint、T_a 扫描）；⑤ 与 H1 联动（失败/卡滞触发 H2 原语）；⑥ 记录动作正则/时延开销。
-- **风险与缓解**：位置域虚拟增刚可能无效或被低层吃掉 → 先从无需力控的 seam/回撤探测/微搜索做起，A/B 无效则关闭；误触发微搜索耗时 → 预算 + 只在接触步骤/进展停滞时；微搜索扰动物体 → 小幅度并避障；动作统计异常 → 平滑/限幅/审计；sim 参数不迁移 → 只用 sim 做机理，阈值在真机调。
-- **预期收益**：8 个 Hard/接触密集任务成功率 +2~5pp，总体 +1~3pp；减少卡滞时间、提升步骤分；夹爪故障可被快速标记避免整批污染。
+  1. **数据审计（v0，无需真机）**：验证官方演示实际字段/频率/是否含失败/纠正段；离线计算 teleop-gap 特征（速度/停顿/反向修正/滞后/jerk/路径效率/夹爪命令-实测差），按任务/难度分层，产出数据卡。
+  2. **Demo-to-Deploy Transducer**：对训练示范做阶段感知处理：去除长停顿（但保护接触/按压/等待稳定阶段）、按信息距离重采样（ISR 思路）、平滑度/质量筛选（SAL/TED/DQAF 思路）、剔除贴限位/异常回合、把关节动作经标定 FK 转成 EE 绝对目标/EE 相对 delta（同时保留关节版供 A/B）；标注对应官方 94 步子任务与接触相位。保留“慢但必要”的接触段，仅在非接触段重定时/提速。
+  3. **Teleop gap 校准**：在调试通道测量自己的策略端到端时延（推理+G1 chunk+网络）与遥操作管线延迟（XR+IK+滤波，已知 33ms 群延迟 + 未知通信）；用互相关/相位滞后给 H2 算超前补偿与安全限幅；把 gap 特征作为 G7 监控指标。
+  4. **Recovery Teleop Corpus**：若可获得真机/调试通道：选 8 Hard+undo 任务，制造或等待失败/撤销状态，用 XR 遥操作示范恢复段（每类 10–30 条，共约 100–300 条）；记录状态/动作/结果/耗时；对齐 H1 的 94 步谓词，自动抽取原语段和成功/失败标签。若不可得：先用基线策略在调试通道的失败 rollout 构造“失败状态库”，用公开演示中的接近-失败/重试片段（若存在）训练/校验恢复原语；把自采集作为外部依赖项。
+  5. **恢复头/数据使用（G6）**：可选训练 <1% 参数失败/恢复价值头（Backtrack/RePO 思路）或把恢复段混入子任务微调；未训练时直接用 H1 规则+原语+语料校验。
+  6. **合规**：遥操作仅离线/调试/自采；计分评测不人接管；不假设仿真视觉策略迁移（F19）。
+- **风险与缓解**：无真机/规则禁遥操作→先做离线审计/精选（v0 可交付）；数据精选伤接触慢段→阶段/接触标签保护 + 消融；遥操作慢/停顿被学入→重定时/跳过动作惩罚 A/B；恢复语料分布窄→按失败族分层与留出任务验证；隐私/合规→只用公开或自采授权数据。
+- **落地**：W2 数据审计/transducer v0；W3 teleop-gap 测量；W4 恢复语料采集（若资源）/失败状态库；W5–W6 与 G6/H1 联动消融。
 
-### H3 FALL-GUARD：字面防跌倒/受扰安全壳（条件性低优先）
+### H1/H2 v4 更新摘要（不重写 v3）
 
-- **动机与证据**：灵感词“跌倒恢复”的字面义；F17 的“动底座”疑点；F27 显示 G1 字面恢复在完整感知/全身控制下可行（VIGOR/ROOF/RecoverFormer），但 F22 公开接口无 IMU/基座姿态/深度、且 action 只暴露双臂 + gripper + pivot[7]，能否控制双腿/起身未知；规则文档仍不可读。
-- **门槛与设计**：W1 先核实规则与调试机：①“底座”是否指机器人底座、评测是否会推动/倾倒机器人；② 跌倒是否计失败；③ `action.pivot[7]` 与 `lower_body[15]` 的语义、双腿可控性；④ 是否允许全身/底座动作。
-  - 若底座固定/不会倒：H3 合并为 H2 的“防倾倒/防碰撞安全壳”+ 视觉重定位（相机/基座被碰后重新标定/重检测目标），投入 1 周内，不单列。
-  - 若确实可能受推/跌倒且 pivot/legs 可控：只做 1 周 spike：基于 F27 思路的轻量恢复/支撑策略或低刚度顺应+重定位，先在 G4 sim 验证；仍不作为主押注，因为数据/接口/规则不确定且目标用户更关心桌面完成率。
-- **资源**：默认 1 周调研/安全壳；仅规则确认后追加 1–2 周 spike。
-- **预期收益**：主要是尾部风险规避与规则合规；不进入基准收益表。
+- **H1 LIFELINE**：94 步 schema/进度账本/orchestrator/预算不变；检测信号增加 teleop-gap/demo 偏差与 EE 跟踪误差；恢复原语调用 H4 的 SE(3) 接口；恢复段可由 H5 语料提供先验/校验；重试仍有硬预算（≤3–4 次/≤35s）与保守阈值。
+- **H2 MOTION/CONTACT**：默认在 EE 坐标下运行：SE(3) seam、速度/角速度/加速度限幅、隐藏滤波滞后补偿、跟踪误差力代理（指令 EE vs obs EE + gripper）、withdraw/reprobe、micro-search、press-settle、closure-probe、re-grasp、夹爪/关节不跟随监测；无 F/T，不声称真实力控；joint 模式保留退化路径。
+- **H3**：仍仅在规则确认“底座/跌倒”风险后做 1 周 spike；H4/H5 的遥操作复位/防碰撞壳不替代字面起身。
 
-## 3. 系统总架构 v3
+## 3. 系统总架构 v4
 
 ```
-评测器 (N 台 G1, 8765..8765+N-1; 每 T_a 步调用一次)
-   │ obs（4 相机 + 本体 + 语言；无 IMU/力）                 ▲ action chunk（固定 T_a）
-   ▼                                                        │
-[端口层 ×N：会话/状态隔离 + GHOST 缓存/推测底座 G1]─────────┘
+评测器 (N 台 G1, 8765..; 每 T_a 步调用; control_space=joint|ee 锁定)
+   │ obs（4 相机 + q + EE pose/base frame + gripper + lower_body + 语言）
+   ▼                                                        ▲ 合法 (T_a,*) float32
+[端口层 ×N：会话/状态隔离 + GHOST 缓存/推测 G1]────────────┘
+   │
+   ▼
+[H4 EE-NATIVE 公共层]
+   ├─ EE 帧标定/单位换算/RPY↔SO(3) 保护（标定残差门禁）
+   ├─ 内部 delta→绝对积分、SE(3) seam/限幅器
+   ├─ EE 工作空间/安全壳 + 人手 yield + 动作正则审计
+   └─ 控制空间策略开关（默认 EE；joint 回退）
    │
    ▼
 [H1 LIFELINE]
-   ├─ 进度账本 ProgressLedger（94 官方步骤 → 谓词/权重/提示；快速视觉+本体；VLM 异步复核）
-   ├─ 子任务 Orchestrator（推进/回滚/重选择；内部 prompt_override，协议 language 不变）
-   ├─ 恢复控制器 RecoveryController（重抓/重放/退避/换臂/重定位/重新提示；重试预算 ≤N 次/≤35s）
-   ├─ 异常检测：regressed（人为撤销/掉落）/ stalled / hardware_fault（夹爪/关节）
-   └─ 180s BudgetScheduler（按时长/收益/重试上限决策；耗尽则优雅回退）
+   ├─ 进度账本（94 官方步骤谓词/权重/提示；快速视觉+本体；VLM 异步）
+   ├─ 子任务 Orchestrator（推进/回滚/重选；内部 prompt_override）
+   ├─ RecoveryController（SE(3) 重逼近/重抓/重放/退避/换臂/重定位/重提示；预算）
+   ├─ 异常检测：regressed / stalled / hardware_fault / EE-follow-error
+   ├─ Teleop-gap/demo偏差监控（H5 联动）
+   └─ 180s BudgetScheduler
    │ 内部子任务提示
    ▼
-[基座策略（模型无关，真机数据微调 G6）]  MolmoAct2 / WALL-OSS-0.5 / FLUX 3 Action / π0.5 / UniFoLM
-   │ action chunk（固定 T_a，shape/dtype 合规）
+[基座策略（模型无关，G6：EE-delta 或 joint 预注册 A/B）]
+   │ action chunk（固定 T_a）
    ▼
-[H2 MOTION/CONTACT 编译器]
-   ├─ SeamCompiler（前后 chunk 速度/位置连续、jerk/速度限幅、超前补偿）
-   ├─ TrackingError 力代理（指令 vs 实测 EE/关节/夹爪 → 阻力/卡滞/不可跟随）
-   ├─ 接触微原语（withdraw/reprobe、micro-search、press-settle、closure probe、re-grasp）
-   ├─ 夹爪/硬件异常监测 + 安全壳（关节/工作空间/障碍/人手 yield；必要时轻量 QP）
-   └─ 输出合法 (T_a,*) float32 chunk；不改动作键
+[H2 MOTION/CONTACT 编译器（EE 原生）]
+   ├─ SE(3) seam/限幅/超前补偿、跟踪误差力代理
+   ├─ 接触微原语 withdraw/micro-search/press-settle/closure-probe/re-grasp
+   ├─ 夹爪/关节异常监测 + 安全壳
+   └─ 输出合法绝对目标 chunk（不改键/不改 shape/dtype）
    │
    ▼
-[G7 舰队评测/监控闭环]
-   ├─ 本地 100 集基准（Hard+undo+接触子集）+ 官方调试通道全 32 任务抽检
-   ├─ 指标：成功率/步骤分/恢复转化率/undo 挽回率/停滞时长/p50-p99 时延/动作统计/夹爪偏差
-   └─ 失败矩阵 → H1 谓词/原语权重、G6 数据选择、G1 性能调参、H2 阈值
+[G7 评测/监控闭环]
+   ├─ 100 集基准（8 Hard+undo+接触子集）+ 调试通道全 32 抽检
+   ├─ 指标：成功率/步骤分/恢复转化/undo 挽回/停滞/时延 p50-p99/动作统计/夹爪偏差
+   ├─ 新指标：EE 标定残差(mm/deg)/控制空间 A/B/teleop-gap/demo偏差
+   └─ 失败矩阵 → H1 谓词、H2/H4 阈值、G6 数据、G1 调参
 离线侧：
-[G4 接触/恢复 sim gym] 仅接触/运动/原语/H3 机理与回归，不做视觉策略 sim 迁移
-[G6 真机数据 + 94 步子任务词表微调 + 可选恢复头/RePO/ROVE 数据]
+[H5 TELEOP-SEED/TELECAL]
+   ├─ 数据审计/teleop-gap 特征（官方 33k 演示）
+   ├─ Demo-to-Deploy Transducer（去停顿/信息重采样/质量筛选/关节→EE/子任务标注）
+   └─ Recovery Teleop Corpus 采集/标注（--ipc/--record；若有真机/调试资源；合规）
+[G4 接触/恢复 sim gym] 仅机理/滤波/IK/原语参数，不训练视觉策略迁移
+[G6 真机数据 + 94 步子任务词表 + 可选恢复头/RePO/ROVE 数据]
 [G3 可选 WAM/视频前瞻：异步进度/回归验证器]
 [H3 条件性 FALL-GUARD spike]
 ```
 
-## 4. 关键伪代码
+## 4. 关键推导
 
-### P1 LIFELINE 主循环（H1；模型无关 wrapper）
+### 4.1 遥操作滤波群延迟与 chunk 对齐
+
+`$W(z)=0.4+0.3z^{-1}+0.2z^{-2}+0.1z^{-3}$`（最新样本权重 0.4）。对线性相位近似，群延迟
+$$\tau_g=\frac{\sum_k k w_k}{\sum_k w_k}=\frac{0\cdot0.4+1\cdot0.3+2\cdot0.2+3\cdot0.1}{1}=1.0\ \text{样本}.$$
+30Hz 下 $\tau_g=33.3$ms；Nyquist（15Hz）增益 $|0.4-0.3+0.2-0.1|=0.2$。若 $T_a=16$、$\tau_{ctrl}=33.3$ms，则一个 chunk $=16/30=0.533$s，与 F20 的“16 步/0.5s”一致（F28 再获独立支持）。推论：遥操作演示的关节目标相对人手意图已滞后约 1 帧；自主策略若经相同 IK/滤波还会再叠一层滞后，H2 的超前补偿须以实测端到端相位为准，不能直接把 33ms 当总延迟。
+
+### 4.2 SE(3) seam 与 RPY 陷阱
+
+对相邻 chunk 尾部 $T_i$ 与新 chunk 首部 $T_j$，令 $\xi=\log(T_i^{-1}T_j)\in\mathfrak{se}(3)$，混合 $T(\alpha)=T_i\exp(\alpha\xi)$（位置/旋转同步测地线）；对速度/加速度/jerk 在切空间差分限幅，再转回 RPY 输出。若对 RPY 直接线性插值，当姿态差大或跨 $\pm\pi$ 时会走非测地路线并产生角速度尖峰；并且 RPY 角度需 wrap 到协议范围且保持连续。EE seam 的实现必须以四元数/旋转矩阵内部计算、RPY 仅作协议边界序列化，并加单元测试（大角度跨越、gimbal 附近、左右手独立）。
+
+### 4.3 EE 帧标定（可证伪、可门禁）
+
+给定 $N$ 组调试通道配对观测 $(q_t,T^{obs}_t)$（$q_t$ 双 7 关节，$T^{obs}_t$ 官方 `ee_pose_gripper_base`），用 URDF/开源 IK 模型计算 $T^{FK}_{link}(q_t)$，求
+$$X^\*=\arg\min_{X\in SE(3)}\sum_t \|T^{obs}_t-T^{FK}_{link}(q_t)X\|^2.$$
+先做旋转平均（Kabsch/SVD）再最小二乘平移；用留出集报 $e_p=\text{RMS}(\|\Delta p\|)$（mm）与 $e_R=\text{RMS}(\angle(R^{obs}_t,R^{FK}_tX))$（deg），并报告 RPY 约定验证（重投影误差）。门禁建议：$e_p<5$mm、$e_R<2^\circ$ 才启用 SE(3) 原语/遥操作 FK 转换；否则只用相对/局部坐标或退回 joint。若观测表明 base frame 随 `pivot`/waist 变化，则标定需以 pivot 为参数或在 pivot 固定段采样并加入监控。
+
+### 4.4 Teleop gap 特征与用途
+
+对轨迹 $\tau$（演示或策略 rollout）计算：$v_{mean}$、停顿比例 $P_{stop}$（滑动窗内位移小于 $\epsilon$）、反向修正率 $R_{rev}$、指令-实测滞后互相关 $\ell_{xy}$、jerk $\int\|\dddot p\|^2$、路径效率 $L_{path}/\|p_{end}-p_{start}\|$、接触/非接触段速度。Teleop gap 向量 $\mathbf g(\tau^{demo})-\mathbf g(\tau^\pi)$ 有两个用途：① 离线筛选/重定时（只对非接触段去停顿/提速/重采样，保护接触稳态）；② 在线 H2 超前/限幅校准与 G7 分布漂移告警。**无真机实验前不假定 gap 一定有害**：先把特征与成功率的相关性在 100 集基准上测出，再决定重定时强度。
+
+### 4.5 内部 delta→绝对目标（不改协议）
+
+协议只接受绝对目标。若基座模型预测相对增量 $\xi_t$（6D 或 12D 双臂），wrapper 在 chunk 起点取 $T_0=T^{obs}_{t_0}$（或上一 chunk 未执行完的参考），重建 $T_t=T_0\exp(\sum_{s\le t}\xi_s)$，再以 `xyz+rpy` 输出绝对目标；每个新 `get_action` 用最新观测重置 $T_0$，避免长期漂移。关节模式下同理对 $q$ 增量积分。F32 支持 delta 训练优势（尤其在 EE 相对表示），但需 A/B 确认评测端低层跟踪与接触稳态不被 delta 抖动拖累。
+
+### 4.6 恢复收益约束（沿用 v3 §1.2）
+
+$\Delta Success\approx(1-0.316)\,r_{fail}\,r_{rec}$；v3 保守/基准/乐观 +2.1/+6.8/+12.3pp。H4/H5 不改变公式，但可提高 $r_{fail}$ 的可恢复占比（更稳的接触/恢复原语）与 $r_{rec}$（恢复语料/更好演示数据），同时降低恢复耗时；仍以 100 集基准与预算上限（≤3–4 次/≤35s）门控，避免把恢复做成时间黑洞。
+
+## 5. 关键伪代码
+
+### P1 LIFELINE v4（H1+H4+H5 接口）
 
 ```python
-# 协议仍只暴露 get_action(obs)->固定 T_a chunk；subtask prompt 仅在 wrapper 内部使用
-class LifelinePolicy:
-    def reset(self):
-        self.ledger = ProgressLedger(STEP_SCHEMA[self.task])       # 94 官方步骤
+class LifelineV4:
+    def reset(self, task):
+        self.ledger = ProgressLedger(STEP_SCHEMA[task])        # 94 官方步骤
         self.recovery = RecoveryController(max_retries=3, max_retry_s=35)
         self.budget = BudgetScheduler(episode_s=180)
+        self.h4 = EENative(control_space=METADATA["control_space"],
+                           calib=CALIB[task], frame_check=True)
+        self.h5 = TeleopGapMonitor()
 
     def get_action(self, obs):
-        st = self.ledger.update(obs)        # done / regressed / stalled / external / fault
+        st = self.ledger.update(obs)
+        self.h5.update(obs, st)
+        if st.fault or self.h4.follow_error(obs):
+            return self.h4.safe_fallback(obs, reason=st)
         if st.needs_recovery():
-            plan = self.recovery.choose(st, obs)
+            plan = self.recovery.choose(st, obs)             # SE(3) 原语计划
             if plan and self.budget.allow(plan):
                 prompt = STEP_SCHEMA[self.task][st.target].prompt
-                chunk = self._emit(obs, prompt, mode=plan.mode, plan=plan)
+                chunk = self._emit(obs, prompt, plan)
                 self.ledger.mark_recovery(st, plan)
                 return chunk
-            # 预算耗尽/无恢复方案：走正常基座，或优雅结束（不得违规）
         if self.ledger.current_done():
             self.ledger.advance()
         step = STEP_SCHEMA[self.task][self.ledger.current]
-        return self._emit(obs, step.prompt, mode="nominal", plan=None)
+        return self._emit(obs, step.prompt, plan=None)
 
-    def _emit(self, obs, prompt, mode, plan):
-        chunk = BASE_MODEL(obs, prompt_override=prompt)   # MolmoAct2/WALL-OSS/FLUX/π0.5...
-        chunk = MOTION.compile(chunk, obs, mode=mode, plan=plan)  # 只改内容，不改shape
+    def _emit(self, obs, prompt, plan):
+        chunk = BASE_MODEL(obs, prompt_override=prompt)       # EE-delta 或 joint
+        if self.h4.control_space == "ee":
+            chunk = self.h4.delta_to_abs(chunk, obs)          # 内部积分→绝对目标
+        chunk = MOTION.compile(chunk, obs, plan=plan)         # H2: 只改数值
+        chunk = self.h4.enforce_and_serialize(chunk, obs)     # seam/限幅/安全壳; 保持shape
         return chunk
 ```
 
-### P2 进度账本与回归/停滞/故障检测（H1）
+### P2 EE 标定与 SE(3) 工具（H4/W1）
 
 ```python
-class ProgressLedger:
-    def update(self, obs):
-        # 1) 快速视觉/本体谓词（物体在目标/盖子/拉链/电池/夹爪持有等）
-        for i in range(self.current, self.n_steps):
-            ok = self.predicates[i](obs)          # 仅示意；实际为视觉+本体规则
-            self.hit[i] = self.hit[i] + 1 if ok else 0
-            if self.hit[i] >= K_ON:
-                self.done[i] = True
-            if self.done[i] and self.hit_miss[i] >= K_OFF:
-                return State(regressed=True, target=i)    # 人为撤销/掉落/被拿走
-        # 2) 可选：VLM/视频前瞻异步复核低置信谓词；不阻塞关键路径
-        # 3) 停滞: 当前步长时间无进度增量
-        if now() - self.last_progress_ts > T_STALL:
-            return State(stalled=True, target=self.current)
-        # 4) 硬件异常: 夹爪/关节命令 vs 实际持续偏离
-        if self.gripper_diverged(obs) or self.joint_stuck(obs):
-            return State(fault=True, target=self.current)
-        return State(current=self.current)
+def calibrate_ee_frame(pairs):  # pairs: [(q14, T_obs_ee)]
+    Tfk = [fk_link(q) for q, _ in pairs]
+    # 1) 旋转平均求 R_X；2) 平移最小二乘求 t_X
+    X = fit_rigid(Tfk, [T for _, T in pairs])  # T_obs ≈ Tfk @ X
+    ep, er = residuals(Tfk, X, pairs)
+    assert er < 2.0 and ep < 5.0, "EE frame calibration failed; disable SE(3) primitives"
+    return X, ep, er
+
+def geodesic_seam(prev_tail, new_head, alpha):
+    # 每步在切空间混合, 内部用 R/t 或 quaternion, 最后只序列化 RPY
+    out = []
+    for i,(Ta,Tb) in enumerate(zip(prev_tail, new_head)):
+        xi = se3_log(Ta.inv() @ Tb)
+        a = min(1.0, alpha[i])
+        out.append(Ta @ se3_exp(a * xi))
+    return out
+
+def delta_to_abs(delta_chunk, T0):
+    T = T0
+    out = []
+    for xi in delta_chunk:          # xi = [dx,dy,dz, drx,dry,drz] 局部增量
+        T = T @ se3_exp(xi)
+        out.append(T)
+    return out
+
+def check_rpy_roundtrip(T_list):
+    # 大角度跨越/±pi/左右手/gimbal 单元测试必须全过
+    return all(rot_err(rpy_to_R(T_to_rpy(T)), T.R) < 1e-4 for T in T_list)
 ```
 
-### P3 运动/接触编译器（H2；固定 T_a，仅改 chunk 数值）
+### P3 H2 编译器（EE 原生，沿用 v3 思路）
 
 ```python
-def compile(chunk, obs, mode, plan):
-    c = seam_blend(chunk, prev_tail)              # 3-5 步速度/位置连续，保留 T_a
-    c = jerk_velocity_limit(c, J_MAX, V_MAX)      # 抑制边界抖动/滤波滞后（可加超前补偿）
-    err = realized_minus_commanded(obs)           # EE/关节/夹爪跟踪偏差（无力传感代理）
-    intent = dominant_motion_dir(chunk)           # 从 action chunk 读取意图方向
-    if is_contact_phase(obs, plan) and norm(err) > TH_TRACK:
-        if mode == "insert": c = withdraw_reprobe(c, intent)
-        elif mode == "jam":  c = micro_search(c, intent)
-        elif mode == "push": c = lead_along_intent(c, intent)  # 位置域“虚拟增刚”，需A/B
-    c = gripper_probe_if_needed(c, obs)           # 闭合并微撤探测是否夹住（按任务）
-    c = safety_envelope(c, obs)                   # 关节/工作空间/桌面/障碍/人手 yield
-    return c                                      # 仍为合法 (T_a,*) float32，不改键
+def compile_ee(chunk_abs, obs, plan, prev_tail, h2cfg):
+    c = geodesic_seam(prev_tail, chunk_abs, alpha=h2cfg.seam_alpha) if prev_tail else chunk_abs
+    c = se3_velocity_jerk_limit(c, V_MAX, W_MAX, A_MAX, J_MAX)
+    # 无力传感代理: obs 的 EE 位姿/夹爪 vs 上一条指令 EE 位姿/夹爪
+    err_ee = realized_minus_commanded_ee(obs)
+    err_g = realized_minus_commanded_gripper(obs)
+    if plan and plan.mode in CONTACT_MODES and norm(err_ee) > TH_TRACK:
+        intent = dominant_se3_dir(c)
+        if plan.mode == "insert": c = withdraw_reprobe_ee(c, obs, intent)
+        elif plan.mode == "jam":  c = micro_search_ee(c, obs, intent, r_max=5e-3)
+        elif plan.mode == "push": c = lead_along_intent_ee(c, intent)  # 位置域近似增刚, A/B
+    if plan and plan.needs_closure_probe:
+        c = closure_probe_ee(c, obs)          # 闭合+微撤检查是否夹住
+    c = safety_envelope_ee(c, obs, workspace=h2cfg.ws, human_yield=True)
+    return c                                 # 仍为合法 (T_a,*) float32
 ```
 
-### P4 恢复原语选择与预算（H1/H2 联动，示意）
+### P4 遥操作数据 transducer 与恢复语料（H5）
 
 ```python
-def choose(self, st, obs):
-    if st.fault:
-        return Plan("flag_fault_switch_arm_or_stop", target=st.target, t=2.0)
-    if st.regressed:
-        # 先等手离开/物体稳定，再按当前状态重做被撤销步骤
-        return Plan("recover_regressed", target=st.target, t=8.0,
-                    steps=["yield_wait", "relocalize", "re_prompt", "re_grasp_or_re_place"])
-    if st.stalled:
-        return Plan("retry_stalled", target=st.target, t=6.0,
-                    steps=["safe_retreat", "withdraw_reprobe_or_micro_search", "re_prompt"])
-    return None
+def audit_demo(ep):
+    # 1) 检查字段/频率/动作是关节目标而非笛卡尔
+    # 2) 阶段标签: 94 步谓词对齐 + 接触/非接触 + 停顿/反向修正
+    # 3) teleop-gap 特征: v_mean, P_stop, R_rev, lag_xy, jerk, path_eff
+    return DemoCard(ep, fields=ep.fields, freq=ep.freq,
+                    phases=phase_segment(ep), gap=gap_features(ep))
+
+def demo_to_deploy(ep, X_ee, cfg):
+    # 保护接触/等待稳定段; 仅在非接触段去长停顿/重定时/信息距离重采样
+    ep = remove_long_pauses(ep, preserve=contact_phases(ep), max_pause=cfg.max_pause)
+    ep = info_distance_resample(ep, preserve=contact_phases(ep))
+    ep = quality_filter(ep, smoothness=cfg.sm, limits=cfg.joint_limits)  # SAL/TED/DQAF 思路
+    ep_ee = joint_actions_to_calibrated_ee(ep, X_ee)                     # 保留 joint 版做 A/B
+    ep_ee = relabel_subtasks(ep_ee, STEP_SCHEMA[ep.task])                # 94 步
+    return ep_ee
+
+def collect_recovery_corpus(task, fail_states, teleop, n_per_family=10):
+    # 仅离线/调试/自采; teleop=XR 遥操作(--ipc/--record); 计分评测禁用
+    for s0 in sample_fail_states(fail_states, task):
+        tau = teleop.record_from(s0, operator="expert")   # actions=滤波后关节目标
+        yield (s0, tau, label_recovery(tau, STEP_SCHEMA[task]))
 ```
 
-## 5. 评测与实验设计 v3
+## 6. 评测与实验设计 v4
 
-- **离线数据/谓词基准（0 真机）**：用 33k 真机演示（F18）抽样标注 94 步的完成帧/状态，测快速谓词 P/R/延迟；用 VLM 伪标 + 人工小样本校验；模拟人为撤销（在仿真 gym 或重放+移物）测 regression 检测的误报/漏报；测 chunk seam 统计、跟踪误差分布、夹爪命令-实际偏差。
-- **G4 接触/恢复 sim gym**：仅做机理与参数：seam 混合/jerk 限幅对滑移影响、withdraw_reprobe/micro_search 成功率与耗时、tracking-error 阈值、H3 条件性跌倒；**不**把仿真视觉策略分数当真实迁移证据（F19）。
-- **真机/调试通道顺序**：① 基线：选定 1 个开源 backbone（优先 MolmoAct2 / WALL-OSS-0.5 / FLUX / π0.5，按调试通道吞吐/成功/progress 选；先测 8 并发时延）；②EE vs joint 与 T_a∈{4,8,16} 小范围 A/B；③G6 子任务提示微调 vs 原任务提示；④LIFELINE 子任务 orchestrator（无重试）→ ⑤+LIFELINE 回滚/重试/undo/fault → ⑥+H2 seam/微原语 → ⑦+G1 cache/推测；⑧H3（仅规则确认后）。
-- **测试场景优先级**：8 Hard + 10 条 undo 笔记相关任务 + 夹爪/拉链/插拔接触任务；每配置先在优先子集上做 100 集级基准（至少 ~100 集以跨过 12pt 分辨率门槛；小效应需更大样本，先只追大效应），再用官方调试通道全 32 任务抽检；最后按计分节奏提交。
-- **指标表**：成功率、平均进度（官方步骤分）、失败回合进度、undo 挽回率、恢复转化率、平均完成时间、停滞/保持时长、每次恢复耗时/次数、夹爪故障检测率、p50/p99 时延、动作统计异常率、spec 违规数、N 端口并发隔离。
-- **消融阶梯**：
-  - B0：开源 backbone（原任务提示）
-  - B1：+G6 子任务提示（真机微调/提示词表）
-  - B2：+H1 子任务 orchestrator（无回滚）
-  - B3：+H1 回归/停滞/故障检测 + 回滚重试 + 预算
-  - B4：+H2 seam 编译/夹爪监测
-  - B5：+H2 接触微原语/跟踪误差代理
-  - B6：+G1 缓存/推测执行（时延/稳定性）
-  - B7：+H3（若规则允许）
-  每级报上述指标；核心假设：B3 在 undo/部分进度任务上带来最大跃升，B4/B5 在 Hard 接触任务上补最后一步。
-- **统计纪律**：配对/同任务随机顺序；报告 bootstrap CI；以 100 集基准为先验，不因 20 集小波动改方案；17% 翻转/官方 10 次×180s 的方差纳入决策（F19）。
-- **协议与可信度回归**：`run_server + run_client` 全绿；每键 shape/dtype/token 校验；N 并发×180s×32 任务压测；动作统计审计（重试/等待/保持比例、离群、抖动）；确保 H1/H2 不触发 F12 异常模式；调试通道观察官方反馈。
-- **数据/合规**：只用公开 33k 真机数据做基座微调；恢复/纠正数据优先来自调试通道/自建数据，不假设仿真视觉策略迁移；保留每 episode 日志用于审计与失败矩阵。
+### 6.1 预注册控制空间 shootout（W1–W2，第一决策门）
 
-## 6. 路线图（8 周 v3）
+- 设计：固定同一开源 backbone（MolmoAct2/WALL-OSS-0.5/FLUX/π0.5 中按调试吞吐选）、同一数据、同一观测集合（包含 q 与 EE pose）；只改 `control_space=joint|ee`（以及必要的 metadata/env）；在优先子集（8 Hard + 10 undo 任务 + 接触任务）上跑 100 集级基准。
+- 指标：总成功率、平均官方步骤分、失败回合进度、接触子集成功率、undo 挽回率、恢复转化率、停滞时长、每次恢复耗时/次数、p50/p99 时延、动作统计异常率、夹爪命令-实测偏差、EE 跟踪误差/标定残差。
+- 统计：配对/同任务随机顺序；bootstrap CI；17% 单场景翻转/100 集分辨约 12pt（F19）写入门禁；先只追大效应（恢复/子任务/控制空间差异），小效应不因 20 集噪声下结论。
+- 预注册规则（示例）：若 EE 总体成功率/进度不低于 joint−1pt 且接触/恢复子集更好的任意一项且动作统计无异常，选 EE；若 EE 明显更差或标定/IK 问题不可控，选 joint 并冻结 H4 的 EE 原语分支。
+
+### 6.2 标定/协议验证（W1）
+
+1. 调试通道/公开观测采集多姿态配对 $(q,T^{obs})$（左右手各 ≥50 姿态，pivot 固定；再在 pivot 小范围移动下测 base frame 变化）。
+2. 拟合 $X$（§4.3），输出 $e_p,e_R$、RPY 顺序/单位/范围验证、左右手/帧命名核对；若残差超标，报告并停用依赖官方 EE 帧的转换。
+3. 回环测试：在调试通道发送小幅 SE(3) 目标，测观测 `ee_pose` 与指令的跟踪误差/相位，验证左/右/夹爪动作键与 `pivot` 约定。
+4. 动作统计基线：记录关节/EE 平滑动作 chunk 的 jerk、速度、抖动、停顿分布，建立 F12 自查阈值。
+
+### 6.3 Teleop gap / 数据精选实验（H5）
+
+- 离线：对官方 33k 演示（或可访问子集）做字段审计 + 阶段/质量/teleop-gap 特征；比较 raw / smoothness-filter（SAL/TED 思路）/ ISR 重采样 / 组合处理在相同数据预算下的策略；消融是否保护接触慢段。
+- 真机/调试：测量本策略推理+G1/网络的端到端时延分布与遥操作 XR+IK+滤波延迟；比较 demo速度 vs 策略执行速度、停顿/修正/滞后特征；按 gap 特征调 H2 超前补偿/限幅（只在调试通道先 A/B）。
+- 恢复语料（若资源允许）：按失败族（undo/接触卡滞/掉落移位/夹爪异常）采集 100–300 条遥操作恢复段；做 0/50/150/300 条 scaling 曲线，评估 H1 原语校验/恢复头/子任务微调对恢复成功率、恢复耗时、100 集成功率的影响；留出任务/操作者验证泛化。
+- 若无法采集：仅交付数据审计/transducer v0 + 公开失败片段分析 + 仿真 G4 原语回归，不声称恢复语料收益。
+
+### 6.4 消融阶梯 v4
+
+- B0：开源 backbone（joint，原任务提示）基线
+- B1：切换到 EE 控制空间（+H4 标定/绝对目标，无原语）
+- B2：+H4 内部 delta 表示 / SE(3) seam 与安全壳（+G2 yield）
+- B3：+H1 子任务 orchestrator（无回滚）
+- B4：+H1 回归/停滞/故障检测 + SE(3) 回滚重试 + 预算
+- B5：+H5 数据审计/ Demo-to-Deploy transducer（精选/重定时）
+- B6：+H5 恢复遥操作语料/小恢复头（若可得）
+- B7：+H2 接触微原语/跟踪误差代理/夹爪监测
+- B8：+G1 缓存/推测执行（时延/稳定性）
+- B9：+H3（仅规则确认后）
+每级在 100 集优先子集上报 §6.1 指标；核心假设：B1/B2 解决接口/对齐，B4 在 undo/部分进度任务上贡献最大，B5/B6 在数据/恢复上补足，B7 在 8 Hard 接触任务上补最后一步。
+
+### 6.5 协议/可信度/合规回归（沿用 v3）
+
+- `run_server + run_client` 全绿；逐键 shape/dtype/token 校验；N 并发×180s×32 任务压测；EE/joint metadata 与 server 环境变量一致。
+- 动作统计审计：重试/等待/保持比例、EE 微搜索/微抖动、RPY wrap、离群、jerk；确保 H1/H2/H4 不触发 F12 异常模式。
+- 规则：遥操作只在离线/调试/自采；计分不人接管；不把占位排行榜当真实基线；只用 100 集基准/调试通道与 F18 真实锚点。
+
+## 7. 路线图（8 周 v4）
 
 | 周 | 目标 | 关键产出 |
 |---|---|---|
-| W1 | 规则/接口/基线 | 核实 ruling（底座/跌倒/pivot/评分容差）；抓 94 步 schema；选开源 backbone + 8 并发吞吐测试；搭 100 集评测/监控雏形；实测 τ_ctrl/T_a（F28） |
-| W2 | H1 账本 v0 | 快速视觉/本体步骤谓词 + 进度账本 + 多帧 hysteresis；离线 P/R/延迟报告；子任务提示词表 |
-| W3 | H1 编排/恢复 v0 | 子任务 orchestrator（规则/小 VLM；可选 Qwen LoRA）+ 回归/停滞/故障检测 + 重抓/重放/重试原语 + 预算 |
-| W4 | H1 undo/fault + G6 | 人为撤销/容器移位/夹爪故障场景调试；真机数据子任务微调（若算力允许）；100 集 B0/B1/B2/B3 消融开始 |
-| W5 | H2 seam/monitor | seam 混合/限幅/滞后补偿；夹爪命令-实际监测；EE vs joint A/B；动作统计审计 |
-| W6 | H2 接触原语 | tracking-error 力代理、withdraw/micro-search/closure probe；8 Hard 接触任务调试；与 H1 失败触发联动 |
-| W7 | 整合与 G1 | GHOST 缓存/推测 + H1/H2 重试时延压测；N 端口并发/隔离；可选 G3 WAM 验证器；H3 仅当规则确认后 spike |
-| W8 | 全量回归/提测 | 32 任务协议回归全绿；100 集消融汇总；官方调试通道抽检；按日级节奏计分提交 |
+| W1 | 标定/协议/控制空间 shootout | EE 帧标定残差报告；RPY/左右手/pivot 验证；joint vs ee 调试通道 A/B 启动；实测 τ_ctrl/T_a 与遥操作/策略时延；94 步 schema 抓取；100 集监控雏形 |
+| W2 | H5 数据审计/transducer v0 + H4 工具 | 官方演示字段/频率审计；teleop-gap 特征/数据卡；去停顿/ISR/质量筛选原型；SE(3) seam/限幅/RPY 单元测试；控制空间 A/B 首轮结果 |
+| W3 | H1 账本/编排 + H4 原语接口 | 94 步快速谓词+进度账本（多帧 hysteresis）；子任务 orchestrator（规则/小 VLM）；SE(3) 恢复原语库与预算；B0/B1/B2/B3 消融开始 |
+| W4 | H1 undo/fault + H5 恢复语料准备 | undo/容器移位/夹爪故障场景调试；失败状态库/恢复语料采集协议（若真机/调试资源）；G6 数据管线（EE/joint 双版本） |
+| W5 | H2 EE seam/监测 + H5 校准 | seam/超前补偿/夹爪命令-实测监测；动作统计审计；teleop-gap 与 H2 参数联动；EE vs joint 二轮 A/B |
+| W6 | H2 接触原语 + H1 联动 | 跟踪误差力代理、withdraw/micro-search/closure probe；8 Hard 接触任务调试；失败触发恢复联动；恢复语料 scaling（若可得） |
+| W7 | 整合/G1/G5 消融 | GHOST 缓存/推测与 H1/H2 重试时延压测；N 端口并发隔离；B4–B8 汇总；G3 可选；H3 仅规则确认后 spike |
+| W8 | 全量回归/提测 | 32 任务协议回归全绿；100 集消融/统计门禁；官方调试通道抽检；按日级节奏计分提交 |
 
-## 7. 风险登记表 v3（v1/v2 条目保留；新增/修订如下）
+## 8. 风险登记表 v4（v3 条目保留；新增/修订）
 
 | 风险 | 概率 | 影响 | 缓解 | 残余 |
 |---|---|---|---|---|
-| H1 进度谓词误判/遮挡 → 误重试、误回滚 | 中 | 高 | 多帧 hysteresis + 本体/视觉双证据 + VLM 低置信复核 + 调试通道校准 | 遮挡极端场景仍可能误判 |
-| 重试/等待/保持动作被 F12 动作统计可信度判异常 | 中 | 中-高 | 硬预算（≤3–4 次/≤35s）+ 平滑重试非 hold-spam + 动作正则审计 + 调试通道先行观察 | 官方阈值不可见 |
-| 180s 预算被恢复耗尽 | 中 | 中 | BudgetScheduler + 收益/耗时门控 + 无进展即回退基座 | 个别长任务需按任务调预算 |
-| 子任务提示/内部 prompt_override 在所选 backbone 上收益小 | 中 | 中 | 先做 backbone 选型与 B0/B1 A/B；必要时 G6 微调；参考 F19 Pi0.5/FLUX 证据 | 不同 backbone 方差 |
-| H2 无真实力控，虚拟增刚/接触原语无效 | 中 | 中 | 先做位置域无需力控的 seam/回撤探测/微搜索；A/B 无效关闭；不声称力控 | 接触任务收益低于论文层 |
-| 低层 IK/滤波参数与开源代码不一致 | 中 | 中 | 调试通道测响应/延迟/滞后；用实测校正 seam/超前；不硬编码 | 平台内部实现变化 |
-| 夹爪/硬件故障未被检测或误报 | 低-中 | 中 | 命令-实际持续偏差检测 + 换臂/上报 + 调试通道日志 | 机械故障仍可能突然发生 |
-| 仿真接触/恢复参数不迁移（F19 负结果重演） | 中 | 中 | G4 仅用于机理/受控对比，不训练视觉策略、不直接采信 sim 阈值 | 接触原语仍需真机调 |
-| 排行榜占位/评测噪声诱发错误迭代 | 中 | 中 | 禁用占位 JSON 做调参；用真实 TabTabTab 锚点 + 100 集基准 + 统计门禁 | 官方榜单迟迟不发布 |
-| 官方规则/“底座”语义未确认 → H3 方向错误或违规 | 中 | 中 | W1 先核实；未确认 H3 不投入；H2 安全壳保守默认 | 规则可能中途变化 |
-| 人为干扰反复/评测人员操作 | 中 | 中 | yield + 手离开检测 + 当前状态重规划 + 重试预算；不与人抢物体 | 极端连续干扰 |
-| 官方步骤分/部分分口径与假设不符 | 中 | 中 | 调试通道验证版本；按多口径准备保守回退（以成功率为主） | 规则文档不可读 |
+| EE 帧/RPY/base frame 与预期不符 → SE(3) 原语/遥操作转换系统偏置 | 中-高 | 高 | W1 `(q,ee_pose)` 配对拟合 $X$；RPY/左右手/pivot 验证；残差门禁；超标即停用 EE 原语 | 官方帧可能随 pivot/硬件版本变化 |
+| `control_space` 选错且握手后不可切换（joint 稳定 vs EE 泛化/接触权衡） | 中 | 高 | 预注册 100 集 shootout；EE 总体−1pt 容忍+接触/恢复子集判据；保留 joint 回退方案与调试通道二次验证 | 评测现场与调试分布差异 |
+| 评测端 EE IK 隐藏延迟/奇异/失败回退，跟踪误差大 | 中 | 中-高 | 观测 EE 跟踪误差/停滞检测；H4 退避/重逼近；必要时退回 joint；轨迹限幅 | 内部控制器不可改 |
+| RPY 非欧插值/角度 wrap/gimbal 造成动作尖峰或可信度异常 | 中 | 中 | 内部四元数/SO(3) 切空间；unwrap/wrap 单测；jerk/角速度限幅；审计 | 极端姿态仍可能奇异 |
+| 官方遥操作演示字段/频率与假设不符或含大量失败/纠正段 | 中 | 中 | W1/W2 元数据审计；分类处理；保留 raw 与 curated 双份数据；不假设字段 | 公开元数据可能不完整 |
+| 无法获得真机/调试遥操作资源采集恢复语料 | 中-高 | 中 | H5 v0 先做离线审计/精选；用基线失败 rollout 构造状态库/公开片段；恢复头降为可选；不虚构收益 | 恢复原语只能规则/仿真验证 |
+| 数据精选/重定时伤接触慢段或改变任务语义 | 中 | 中-高 | 阶段/接触标签保护；只改非接触段；100 集消融；统计门禁；保留 raw 回退 | 接触边界标签可能不准 |
+| Teleop gap 校准错误/超前补偿引入过冲 | 中 | 中 | 实测端到端相位；小增益 A/B；H2 限幅；按任务分阶段；调试通道先行 | 隐藏低层滤波变化 |
+| Delta 内部积分漂移/坐标系混用 | 中 | 中 | 每个 chunk 用最新 obs 重置 $T_0$；SE(3) 单元测试；左右手独立；监控绝对目标连续性 | 接触中重置可能造成微小跳变 |
+| 恢复语料分布窄/负迁移，恢复头拖累基座 | 中 | 中 | 留出任务/操作者；小参数头/可选；规则原语优先；不达标即关闭 | 真机失败分布长尾 |
+| H1 进度谓词误判/遮挡→误重试、误回滚 | 中 | 高 | 多帧 hysteresis+本体/视觉双证+VLM 低置信复核+调试校准 | 遮挡极端场景 |
+| 重试/等待/保持/微搜索动作被 F12 判异常 | 中 | 中-高 | 硬预算（≤3–4 次/≤35s）+平滑非 hold-spam+动作正则审计+调试先行 | 官方阈值不可见 |
+| H2 无真实力控，虚拟增刚/接触原语无效 | 中 | 中 | 先做不依赖力控的 seam/回撤探测/微搜索；A/B 无效关闭 | 接触收益低于论文层 |
+| 仿真接触/恢复参数不迁移（F19 负结果重演） | 中 | 中 | G4 仅机理/受控对比，不采信 sim 阈值/视觉策略 | 接触原语仍需真机调 |
+| 排行榜占位/评测噪声诱发错误迭代 | 中 | 中 | 禁用占位 JSON；用 F18 真实锚点+100 集+统计门禁 | 官方榜单迟发 |
+| 官方规则/评分口径/“底座”语义未确认 | 中 | 中 | W1 核实；未确认 H3 不投入；H1 多口径保守回退；遥操作采集先确认合规 | 规则可能中途变化 |
 | 8 并发/大模型推理时延不足 | 中 | 高 | backbone 吞吐实测；G1 连续批处理/量化/缓存；必要时选较轻模型 | GPU 资源约束 |
 
-## 8. 结论
+## 9. 本轮最大风险（一句话）
 
-**当前最值得押注的创新点：H1「LIFELINE：带官方 94 步进度账本的恢复式子任务编排与回滚/重试层」**。理由：这是本轮三个灵感词与真实证据的唯一高置信交汇点——人为干扰的官方笔记明确在撤销已完成进度，真实头部团队 31.6% 成功率与 52.1% 进度之间留下约 20.5 分的失败回合进度，而其 orchestrator 只解决了“选下一步/判完成”，没有解决“倒退检测 + 回滚重试 + 预算 + 硬件异常”；H1 以模型无关外壳叠加到任意开源基座即可验证，且直接对应 UniBot 的成功率与步骤分双指标。H2（运动/接触编译器）是 H1 的物理使能层，优先做无需力矩接口的 seam 平滑、回撤探测、微搜索与夹爪监测；H3（字面防跌倒）只在规则/接口确认后做 1 周条件性 spike，不占主押注。纪律：先用真实 100 集基准/调试通道验证大效应，再上计分；不把占位排行榜当真实基线，不把未迁移的仿真增益当真机收益。
+**EE 接口的隐藏语义与帧标定风险**：若官方 `ee_pose_gripper_base` 的帧/RPY 约定、base frame 随 pivot 的行为或评测端 IK 的滞后/限幅与假设不一致，H4 的 SE(3) 原语与遥操作 FK 转换会系统性偏置，而 `control_space` 握手后锁定；因此 W1 必须先用 `(q,ee_pose)` 配对标定并做预注册 joint/ee 调试通道 A/B，达不到残差与胜率门禁就退回 joint 基线。
+
+## 10. 结论
+
+**当前最值得押注：H4「EE-NATIVE：标定后的 SE(3) 末端位姿公共坐标」× H5「TELEOP-SEED：遥操作恢复语料 + teleop-gap 校准」叠加在 H1「LIFELINE：官方 94 步进度账本的恢复式编排」上**。EE 控制把恢复/接触原语、基座策略、观测与遥操作演示统一到一个可计算/可组合的坐标，但动作空间证据是混合的（delta 与 EEF 相对强、joint 偏稳定），所以控制空间必须用 W1 预注册 A/B + 帧标定门禁决定；遥操作既补 H1 最缺的恢复示范，又暴露可量化的 demo-to-deploy 延迟/慢速/修正差，用数据审计/精选/重定时直接改善训练与部署；H2 退为 EE 原生接触/运动使能层，G1/G7 保留并扩展标定/teleop-gap 指标，G4 仅做机理，G5 冻结，H3 在规则确认后才启动 1 周 spike。纪律：不把占位排行榜当真实基线，不采信 sim→real 视觉增益，不在计分评测中做任何遥操作接管，所有大效应先经 100 集基准与调试通道验证再上计分。
 <!-- ARTIFACT:END -->
