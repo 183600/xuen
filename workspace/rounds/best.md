@@ -1,428 +1,482 @@
-# 玄 · 
+# 灵感循环 · 跨轮保留文件（想法区、产物区整体覆盖写入）
 
-> 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
+> 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：痛点分析 / 少样本学习 / 意图理解）
+# 灵感循环 · 本轮（灵感词：抗干扰 / 语音识别）
 
-> 检索日期：2026-12-21。本轮基于前人 EORL（双模异步感知、自适应数据配比门控、重构代价、安全护盾）积累，首次引入 FIP-ROL（Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion）：在 EORL 的事件+帧双模感知与检测→重构→控制闭环基础上，痛点分析显式定位高失效风险状态（模态分歧、不确定性峰值、模式边界附近、接触不稳定），意图理解引入隐性意图变量 z 从任务提示/历史轨迹/人机指令中推断并条件化模式选择，少样本学习通过元学习意图编码器与原型式模式策略在 K 条支撑轨迹内快速适应新任务/新环境/新模式，在保留 OSCAR 重构代价与安全护盾框架的同时，把决策主轴从“仅凭当前感知特征选模式”迁移到“基于推断意图与痛点感知的少样本自适应选模式”。
+> 检索日期：2026-12-22。本轮承接 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）与 SLAM-ROBUST（实例分割、同步SLAM、三层碰撞势）的全部积累，提出 **SPEECH-SHIELD-ROL**：Interference-Resilient, Multi-hypothesis, Cross-modally Authenticated Speech-to-Action for Robust Locomotion。核心主张：此前所有轮次都把语音命令 $u^{cmd}$ 当作「可信真值」，而真实机器人面对强噪声、多人重叠语音、混响、重放与对抗扰动时，ASR 恰恰是最脆弱的入口——一个被误识别或被篡改的指令可以绕过后面所有精妙的安全机制。本轮把**抗干扰**做进「声学前端的干扰估计 + 语义后端的扰动鲁棒认证」两层，把**语音识别**从孤立模块升级为「带置信度、多假设、共形预测集、随机平滑证书」的一等观测流，接入 QUASAR-ROL 的质量向量 $q_t$ 与降级链路，形成「干扰可测 → 假设可分 → 认证可证 → 冲突可退」的指令安全防线。
 
-**本轮直觉与动机**：
-- **痛点分析**：EORL 的核心痛点是（1）数据配比门控易坍缩至单模态，丧失互补冗余；（2）检测器微调依赖大量成功轨迹，样本效率低，难以快速适应新场景；（3）模式选择隐式编码任务意图，无显式意图建模，导致在同一感知下不同任务（如“穿越狭窄缝隙”vs“平地高速巡航”）可能做出相同模式决策，与真实意图不符；（4）高不确定性/模态分歧时缺乏显式的保守回退与意图重推机制。痛点分析应将这些失效前兆显式化，作为触发意图重推与保守模式的信号。
-- **少样本学习**：真机部署下每轮交互代价高，无法承受 EORL 所需的大规模成功轨迹；需在 K 条（通常 K∈{1,3,5}）标注或成功支撑轨迹内，通过原型网络/MAML 风格内环适应，将意图编码器与模式策略快速迁移到新任务、新地形、新传感器噪声分布。
-- **意图理解**：引入意图潜变量 z∈Z，由任务提示 c_t、最近窗口轨迹 τ_{t-w:t}、人机指令 u^cmd 经意图编码器 e_κ 推断；模式策略条件化为 π_θ(·|p_t, φ_t, z)，使相同感知下不同意图选择不同机构模式（如 z="穿越障碍"→腿模式，z="负重平地"→轮模式），并由痛点模块在 z 置信度低时触发保守蹲伏/停止。
+**直觉解释（先给画面，再给定义）**：
+- **抗干扰**：不是简单「把音量调大」，而是让机器人有一双「会分辨的耳朵」：它一边把麦克风阵列「定向听」向说话人（波束成形），一边实时估算「信噪比有多少分贝、信号里有没有刺耳的宽带噪声/重复回放/异常的相干扰动」；一旦判定「这声音不可信」，它不会假装听清，而是复述确认、要求澄清，或退回已确认的旧指令/停止。
+- **语音识别（作为带不确定性的观测）**：机器人不把 ASR 的 Top-1 文本当圣旨，而是同时保留若干候选句（N-best），把候选句规整成「动作-对象-位置-数值」的语义槽，检查槽位之间是否自洽、候选之间是否一致；再拿这些句子与「眼睛看到的场景」对质（让我开门，可眼前根本没有门？），只有通过多重校验的意图才被送进规划器。
+- **随机平滑证书**：把 ASR 的意图分类器想成一颗「稳定性的石子」：如果给音频加一点点有界扰动（幅度不超过 $\rho$），意图判定仍不变，我们就说它在半径 $\rho$ 内「抗干扰可证」；半径越大，系统越敢于在嘈杂/对抗环境下相信识别结果。
+
+**本轮动机**：
+- QUASAR-ROL / SLAM-ROBUST 的安全链全部依赖指令 $u^{cmd}$ 正确；但在强噪声（工厂、餐厅、多人同时说话）、混响、重放攻击、对抗音频扰动下，ASR 的 Top-1 词错率与「指令级误识别率」都会飙升，且误识别后果是「方向性/语义性」的（停 vs 走、开 vs 关），比感知噪声更危险。
+- 现有 ASR 置信度（softmax 分数）在分布外噪声/对抗样本下严重过自信，不能直接当作安全信号；必须引入**干扰估计**、**多假设共识**、**共形覆盖**与**可证明鲁棒性**四类外部/内禀证据。
+- 语音通道天然可以「冗余编码」：关键指令可通过复述、确认、槽位校验获得低成本纠错能力；这正对应通信中的抗干扰编码思想。
+- 机器人拥有视觉/LiDAR 上下文，天然可对「语义上不可能/与场景冲突」的指令做跨模态认证，这是纯 ASR 系统做不到的第二道闸门。
 
 **本轮核心判断**：
-- **痛点感知与保守回退**：新增痛点探测器 MLP_p 持续评估四类痛点（模态分歧 δ_t=‖φ^evt−φ^frm‖、不确定性 u_t、模式边界距离 d_bdy、接触不稳定 ι_t）；痛点分数 P_t 超阈值 τ_P 时冻结模式切换、降低门控置信度、触发意图重推并回退到安全保守模式（蹲伏/轮低速）。
-- **意图条件化的少样本模式策略**：意图 z 与感知 φ_t 共同条件化模式策略；少样本适配通过支撑集 S={(z^(i), φ^(i), m^(i))}_{i=1}^K 建立原型 μ_z，查询样本与最近原型匹配，内环梯度步更新意图编码器与策略头部，实现 K-shot 快速泛化。
-- **端到端联合训练**：保留 EORL 的 PPO 策略更新、成功轨迹弱监督、一致性/对抗正则；新增少样本对比损失 L_fs、意图一致性损失 L_intent、痛点正则 L_pain，与 EORL 的 L_det、L_consist、L_ratio 共同优化。
-- **可解释性与安全**：意图 z 与痛点 P_t 均可解读，便于人机交互与故障诊断；安全护盾在 P_t>τ_P 或 z 置信度<τ_z 时强制保守动作。
+1. **干扰可测（声学前端的抗干扰）**：每帧音频经 STFT 后估计 $\gamma_{SINR,t}$ 与干扰指示 $J_t$（频谱平坦度、相位相干性、重放/回声特征、噪声骤升检测）；$\gamma_{SINR}$ 直接进入指令质量向量 $q^{cmd}_t$。
+2. **多假设不盲信（语音识别的不确定性化）**：ASR 输出 N-best $\mathcal H_t=\{(\hat h_i, p_i)\}$；语义规范化 $\Phi(\hat h_i)$；构造意图共形预测集 $\mathcal C_t$ 保证真意图以 $\ge 1-\delta$ 覆盖；候选分歧度 $\Delta_H$ 触发澄清/复述。
+3. **抗干扰可证（随机平滑认证）**：训练带高斯噪声增强的意图分类器，给出每个命令的认证半径 $r_{cert}$；若 $r_{cert} > \rho_{threat}$，标记「$\ell_2$-对抗鲁棒可证」，否则强制降级到确认流程。
+4. **跨模态对质（语义层抗篡改）**：$\gamma_{auth}$ 衡量指令与当前视觉语义图/最近已确认指令的一致性；若指令要求「开某物」但场景无匹配实体，或与安全规章冲突，标记冲突并进入澄清/拒绝。
+5. **语义冗余校验（指令级纠错码）**：对关键槽位（动作极性、方向、对象类别）附加奇偶/一致性约束，单槽翻转可被检出；对危险指令（停/急停/后退）启用更高冗余与更强认证门槛。
+6. **链路打通（与 QUASAR-ROL / SLAM-ROBUST 闭环）**：$(\gamma_{SINR},\gamma_{ASR},\gamma_{auth})$ 并入 $q_t$ 与降级触发 $\Gamma$；新增 $G_{ASR}$ 降级模式（要求复述确认 / 执行最后已认证指令 / 安全停止），并与 $G_{SLAM}$、$G_2/G_4$ 组成统一的分层安全降级格。
 
-**形式化框架**：
-1. 机构模式空间 $\mathcal M=\{m_1,\dots,m_K\}$，$m_t\in\mathcal M$
-2. 意图空间 $\mathcal Z=\{z_1,\dots,z_L\}$，$z_t\in\mathcal Z$（隐性意图潜变量）
-3. 状态 $s_t=(o_t,E_t,p_t,m_t)$，$o_t$ 帧图像，$E_t$ 事件流，$p_t$ 本体感受
-4. 事件编码 $g_\xi:E_t\to\phi^{evt}_t$；帧编码 $h_\phi:o_t\to\phi^{frm}_t$；融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-5. 模态可靠性 $\psi^{evt}_t,\psi^{frm}_t$，数据配比门控 $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$
-6. 意图编码 $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t\in\mathcal Z$，意图置信度 $\rho_t\in[0,1]$
-7. 痛点探测：四类信号 $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$（模态分歧）、$u_t$（融合不确定性）、$d^{bdy}_t=\text{dist}(\phi_t,\partial\mathcal M)$（模式边界距离）、$\iota_t$（接触不稳定，来自接触力/IMU）；痛点分数 $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$
-8. 机构策略 $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$，少样本原型适配 $\pi_\theta^{(S)}$
-9. 运动控制器 $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$
-10. 重构代价 $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$
-11. 即时奖励 $r_t=r_{task}(s_t,c_t,z_t)-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
-12. 目标：$\max_{\xi,\phi,\theta,\psi,\kappa}\mathbb E[\sum_t\gamma^t r_t]$，内环少样本适配更新 $\theta,\kappa$ 于支撑集 S
+**形式化框架（全新编号 136–155）**：
+136. **音频观测**：$a_t \in \mathbb R^{M\times L}$ 为 $M$ 麦克风、$L$ 采样点帧；STFT 得 $A_t(f,\tau)$。
+137. **SINR 估计**：$\gamma_{SINR,t} = \frac{\hat P_{speech}}{\hat P_{noise}} \in[0,\infty)$（由波束输出与噪声子空间估计），归一化 $\tilde\gamma_{SINR,t}= \frac{\gamma_{SINR,t}}{1+\gamma_{SINR,t}}$。
+138. **干扰指示**：$J_t = \mathbf 1[\text{SFlat}_t>\tau_{sf} \lor \text{PhaseIncoh}_t>\tau_{ph}\lor \Delta P_t> \tau_{\Delta p}]$，涵盖宽带噪声、重放/相位异常与突发干扰。
+139. **N-best 假设**：$\mathcal H_t=\{(\hat h_{t,i}, p_{t,i})\}_{i=1}^{B}$，含 ASR 文本与置信。
+140. **语义规范化**：$\Phi(h)=(\text{act},\text{obj},\text{loc},\text{val},\text{polarity})$，为槽位向量。
+141. **候选共识度**：$c^{cons}_t = \max_{v} \sum_i p_{t,i}\mathbf 1[\Phi(\hat h_{t,i})_{intent}=v]$，即众意图后验质量。
+142. **意图共形集**：以非一致性分数 $s^{ASR}_i = 1 - p_{t,i} + \kappa\hat\epsilon_{quant}$ 构造 $\mathcal C_t=\{v: s(v)\le \hat q^{ASR}_{1-\delta}\}$，满足 $\Pr[intent^* \in \mathcal C_t]\ge 1-\delta$。
+143. **随机平滑意图分类器**：$g(x)=\arg\max_c \Pr_{n\sim\mathcal N(0,\sigma^2 I)}[f(x+n)=c]$，认证半径 $r_{cert}$ 满足对 $\| \delta\|_2\le r_{cert}$ 有 $g(x+\delta)=g(x)$。
+144. **跨模态认证**：$\gamma_{auth,t}=\sigma(\mathrm{Sim}(\Phi(\hat h_t),\;\mathcal M^{sem}_t)\cdot \mathbf 1[\text{entity exists}] + \text{history agreement})$，衡量指令与场景/历史的一致性。
+145. **指令质量向量**：$q^{cmd}_t=( \tilde\gamma_{SINR,t},\, c^{cons}_t,\, 1-\Delta_H,\, \gamma_{auth,t},\, 1-\hat\epsilon_{quant})$；$q_t$ 扩展合并该项。
+146. **语义校验码**：$\mathrm{parity}(\Phi(h))$ 为关键槽位的冗余一致性位；$S_t=\mathbf 1[\mathrm{parity}\text{ 通过}]$，单槽翻转时以高概率 $1-\epsilon_{code}$ 报警。
+147. **对抗扰动威胁模型**：$\|\delta\|_2\le \rho_{threat}$ 的音频扰动；若 $r_{cert}>\rho_{threat}$ 则意图认证通过。
+148. **事件触发扩展**：$\Gamma_{asr}=\mathbf 1[J_t=1]+\mathbf 1[c^{cons}_t<\tau_{cons}]+\mathbf 1[\gamma_{auth,t}<\tau_{auth}]+\mathbf 1[r_{cert}<\rho_{threat}]$。
+149. **澄清/复述请求**：$Q_t^{clar}= \text{Clarify}(\mathcal C_t,\mathcal H_t)$，向用户复述或要求确认，记录确认后方可执行。
+150. **降级模式 $G_{ASR}$**：仅执行「最近已认证且未过期」的指令或安全停止；禁止从未认证的语音发新动作。
+151. **抗干扰训练损失**：$\mathcal L_{asr}=\mathcal L_{CE}+\lambda_{adv}\mathcal L_{PGD}+\lambda_{smooth}\mathcal L_{noise}$，含对抗样本与高斯噪声增强。
+152. **联合抗干扰损失**：$\mathcal L_{SPEECH}=\mathcal L_{SLAM-ROBUST}+\lambda_{asr}\mathcal L_{asr}+\lambda_{auth}\mathcal L_{auth}+\lambda_{cal}\mathcal L_{conformal}$。
+153. **指令时延模型**：$T_{cmd}\approx T_{beamift}+T_{ASR}+T_{auth}$；波束成形 2–5ms，ASR 50–200ms（流式），跨模态认证 5–10ms。
+154. **评测协议扩展**：噪声/混响/对抗/重放/多人重叠五类信道；危险指令误接受率（FAR_danger）为核心安全指标；认证半径分布为鲁棒性指标；澄清率/任务时延为可用性指标。
+155. **风险界**：在多重闸门同时失效（干扰估计漏报 $\land$ 假设全错 $\land$ 跨模态认证误通过）时，系统退化为仅依赖 $G_{ASR}$ 的保守停止；概率被各闸门误判率之积上界控制，但对抗者若同时攻击声学与视觉则可能击穿单闸门，需异步多通道冗余。
 
 **下轮遗留**：
-- 意图潜变量 z 的先验与后验坍缩（后验趋向先验，丢失任务信息）
-- 少样本支撑集 S 的选取与去噪（失败/噪声支撑样本污染原型）
-- 痛点阈值 τ_P、τ_z 的自适应校准与误报/漏报权衡
-- 意图-模式映射的多义性（同一意图在不同地形下对应不同最优模式）
-- sim-to-real 意图编码器域偏移（人机指令表述、任务提示分布）
+- 多说话人重叠（cocktail party）下的目标说话人提取与「指令归属」判定：谁在命令机器人？
+- 随机平滑认证在流式 ASR 上的实时计算代价与 $\sigma$ 选择（鲁棒半径 vs 识别精度的权衡）。
+- 跨模态认证的误拒率：场景遮挡/语义图漂移会让「正确指令」被误判为冲突，如何校准 $\tau_{auth}$？
+- 危险指令集合与安全规章的形式化接入（是否可枚举「绝对禁止动作」白/黑名单做硬约束）？
+- 语音确认的交互设计：复述次数、确认超时、以及多人环境下确认归属。
+- 与 KWS 安全旁路的融合：低延迟关键词通道与高可靠 ASR 通道的仲裁规则。
 
-**本轮最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
-**本轮创新迭代（灵感词：行为克隆/开源软件/面部表情识别）**：
-- 行为克隆作为策略先验正则化：MIR-ROL 的超网络生成的 $\theta_t$ 在极少样本下易过拟合当前模块组合；行为克隆从跨任务人类演示中学习直接感知→动作映射 $\pi_{bc}: (\phi_t, z_t) \mapsto a_t^{bc}$，作为 $\theta_t$ 的强正则化 prior。BC loss $\mathcal L_{bc} = \mathbb E_{(\phi,z,a)\sim\mathcal D_{bc}}[\|\pi_\theta(a|\phi,z) - a^{bc}\|^2]$ 与超网络生成目标联合优化，BC 提供任务无关的行为基线，超网络在少样本下从 BC 融合中获取更健壮的参数初始化。
-- 面部表情识别作为意图的辅助观测：在人机交互场景中，面部表情是丰富的情绪/意图信号。增加面部相机模块 $f_\omega: I_t^{face} \mapsto \phi_t^{expr}$，提取表情嵌入 $\phi_t^{expr}$，将其作为第四模态共同条件化策略：$\pi_{\theta_t}(m| \phi_t, z_t, \phi_t^{expr})$. 表情模态在语言/轨迹模糊时提供备选意图判断，尤其在模态分歧高时（$\delta_t$ 大）作为意图重推的置信校验信号。
-- 开源软件原则的模块化契约：MIR-ROL 的每个组件（事件编码 $g_\xi$、帧检测 $h_\phi$、模块指纹 $\Psi_\omega$、意图编码 $e_\kappa$、痛点探测 MLP_p、超网络 $H_\omega$）均定义标准接口（输入/输出维度、数据格式、版本契约），支持插拔与协同开发。版本化接口契约确保组件替换不破坏闭环（如更换 YOLO 版本、更新表情检测器、切换超网络架构），均通过统一的模块描述子 $h^{mod}_t=\Psi_\omega(f^I_t,\text{cmd}^{exc}_t)$ 进行兼容性检查。具体接口契约包括：感知接口 $E_t,o_t \mapsto \phi^{evt}_t,\phi^{frm}_t$，模块辨识接口 $I_t,\text{cmd}^{exc}_t \mapsto h^{mod}_t$，意图调制接口 $(c_t,\tau_{t-w:t},u^{cmd}_t,s^{imu}_t,h^{mod}_t,\phi_t^{expr}) \mapsto (z_t,\rho_t)$。模块间通过契约而非内部耦合，支持独立升级（如在不改其他模块的情况下更换表情检测器或超网络架构），体现“可检查、可替换、可升级”的开源精神。
-- 迭代逻辑：行为克隆先行提供策略先验，面部表情模块在后续轮次可被独立替换或升级（开源插件模式），两者在 MIR-ROL 的模块辨识、意图条件化、痛点回闭环与少样本适配中协同工作，形成「克隆先行→表情调制→开源即插即用」的迭代链条，既保留 MIR-ROL 的模块热插拔与瞬态安全框架，又在少样本、开放集、开放模态三个维度进行结构性改进。
+**本轮最大风险**：多重安全闸门（干扰检测、多假设共识、随机平滑认证、跨模态认证）的**误拒/误检率叠加**可能导致「系统过度保守、频繁要求澄清甚至安全停止」，在真实噪声环境下严重损害任务完成率与可用性；更隐蔽的是对抗者可能「精心制造听起来清晰但语义篡改」的指令，使 $\gamma_{SINR}$ 高、$c^{cons}$ 高，从而绕过声学侧闸门，真正兜底的只剩跨模态认证与硬性危险指令黑名单——因此必须把「危险动作黑白名单 + 跨模态实体存在性检查」作为不可协商的最后一道硬约束。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# FIP-ROL: Few-shot Intent-guided Pain-point Adaptive Reconfigurable Locomotion
+# SPEECH-SHIELD-ROL-v2: Competition-Robust, Behavior-Cloned, Pretrained Speech-to-Action for Robust Locomotion
 
 ## 0. 算法正式定义
 
-### 0.1 符号定义
+### 0.1 符号定义扩展
+
+继承 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）与 SLAM-ROBUST（实例分割、同步SLAM、三层碰撞势 $\Phi_{pixel}/\Phi_{geom}/\Phi_{global}$、动态障碍图 $\mathcal B^{dyn}_t$、降级 $G_{SLAM}$）的全部符号不变，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $\mathcal M=\{m_1,\dots,m_K\}$ | 机构模式空间（轮/腿/混合/蹲伏） |
-| $m_t\in\mathcal M$ | 时刻 $t$ 当前机构模式 |
-| $\mathcal Z=\{z_1,\dots,z_L\}$ | 意图空间（潜变量，如高速巡航/穿越缝隙/负重平地/躲避障碍） |
-| $z_t\in\mathcal Z$ | 时刻 $t$ 推断的任务意图 |
-| $o_t\in\mathcal I$ | 帧相机图像观测（固定帧率，如 30Hz） |
-| $E_t=\{(x_i,y_i,t_i,p_i)\}_{i=1}^{N_t}$ | 事件相机异步事件流 |
-| $p_t\in\mathbb R^{d_p}$ | 本体感受（关节/IMU/接触力） |
-| $s_t=(o_t,E_t,p_t,m_t)$ | 状态 |
-| $c_t$ | 任务提示（目标位置、任务类型标签） |
-| $u^{cmd}_t$ | 人机指令（自然语言/按键/手势编码） |
-| $\tau_{t-w:t}$ | 最近 $w$ 步轨迹上下文 |
-| $g_\xi:E_t\to\phi^{evt}_t\in\mathbb R^{d_{evt}}$ | 事件编码器 |
-| $h_\phi:o_t\to\phi^{frm}_t\in\mathbb R^{d_{frm}}$ | 帧检测器（RoIPool 语义特征） |
-| $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))\in[0,1]$ | 数据配比门控（事件权重） |
-| $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t\in\mathbb R^{d_{det}}$ | 融合语义特征 |
-| $e_\kappa:(c_t,\tau_{t-w:t},u^{cmd}_t)\to z_t,\rho_t$ | 意图编码器，输出意图与置信度 $\rho_t\in[0,1]$ |
-| $\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$ | 模态分歧（事件-帧特征距离） |
-| $u_t$ | 融合特征不确定性 |
-| $d^{bdy}_t$ | 到模式决策边界的距离 |
-| $\iota_t$ | 接触不稳定信号 |
-| $P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])\in[0,1]$ | 痛点分数（失效风险） |
-| $\pi_\theta:(p_t,\phi_t,z_t)\to\Delta(\mathcal M)$ | 意图条件化机构选择策略 |
-| $\pi_\theta^{(S)}$ | 基于支撑集 S 的少样本适配策略（K-shot） |
-| $\pi_\psi:(s_t,\mu_t,z_t)\to c_t$ | 运动控制器 |
-| $S=\{(z^{(i)},\phi^{(i)},m^{(i)})\}_{i=1}^{K_s}$ | 少样本支撑集（成功轨迹片段） |
-| $C_{reconf}:\mathcal M\times\mathcal M\to\mathbb R_{\ge0}$ | 重构代价 |
-| $r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$ | 即时奖励 |
-| $\gamma$ | 折扣因子 |
-| $\tau_P,\tau_z$ | 痛点阈值与意图置信度阈值 |
+| $a_t\in\mathbb R^{M\times L}$ | $M$ 麦克风、$L$ 采样点的音频帧 |
+| $\gamma_{SINR,t},\tilde\gamma_{SINR,t}$ | 估计信干噪比及其归一化 |
+| $J_t$ | 干扰/重放/突发噪声指示位 |
+| $\mathcal H_t=\{(\hat h_{t,i}, p_{t,i})\}_{i=1}^B$ | ASR 的 N-best 假设与置信度 |
+| $\Phi(h)$ | 语音文本到语义槽向量的规范化映射 |
+| $c^{cons}_t$ | 候选意图共识度（众意图后验质量） |
+| $\Delta_H$ | 候选假设分歧度（$=1-c^{cons}_t$ 的熵/方差度量） |
+| $\mathcal C_t$ | 意图共形预测集（覆盖 $1-\delta$） |
+| $r_{cert}$ | 随机平滑意图分类器的 $\ell_2$ 认证半径 |
+| $\rho_{threat}$ | 威胁模型允许的最大音频扰动半径 |
+| $\gamma_{auth,t}$ | 跨模态命令认证一致度 |
+| $q^{cmd}_t$ | 指令侧质量向量 |
+| $S_t$ | 语义槽奇偶/一致性校验通过位 |
+| $G_{ASR}$ | 语音通道降级模式 |
+| $Q_t^{clar}$ | 澄清/复述请求 |
+| $\Gamma_{asr}$ | 语音侧事件触发计数 |
+| $\mathcal L_{asr},\mathcal L_{auth},\mathcal L_{conformal}$ | 抗干扰、跨模态认证、共形校准损失 |
+| $\rho$ | 竞赛扰动强度上界（$\ell_p$ 范围） |
+| $\mathcal D_{BC}$ | 行为克隆安全示例数据集 |
+| $\hat\theta_0$ | 行为克隆初始参数 |
+| $\theta_{pre}$ | 预训练模型参数 |
+| $f_{pre}$ | 预训练基座模型（Whisper-large-v3 / CLIP） |
 
 ### 0.2 算法步骤
 
-**算法 1：FIP-ROL 端到端训练与执行**
+**算法 1：SPEECH-SHIELD-ROL-v2 离线训练**
 ```
-输入：模式空间 M、意图空间 Z、重构代价 C_reconf、折扣 γ、少样本数 K_s、
-     痛点阈值 τ_P、意图置信度阈值 τ_z、帧率 f_frm、事件窗 Δt_evt
-输出：(ξ*, φ*, θ*, ψ*, κ*)
+输入：已训练 QUASAR-ROL + SLAM-ROBUST 模型、ASR 骨干 f_ASR、意图分类器 f_int、
+      语义槽编码器 Φ、多通道噪声/混响/对抗语音数据集 D_audio、
+      行为克隆安全示例集 D_BC、预训练基座模型 f_pre、
+      校准集 D_cal
+输出：f_ASR*, f_int^smooth, Φ*, 阈值(τ_sf, τ_ph, τ_cons, τ_auth, ρ_threat),
+       共形阈值 q̂^{ASR}_{1-δ}, 危险动作黑名单 B_danger,
+       竞赛扰动曲线 {ρ_k}, BC 初始参数 θ̂_0
 
-1. 初始化：g_ξ、h_φ、π_θ、π_ψ、e_κ、MLP_p 随机或预训练；
-   重放缓冲区 B=∅；事件缓存 Q_evt=∅；少样本支撑集 S=∅
-2. 主循环（每轮 episode）：
-   for episode = 1,2,... do:
-      重置环境，获得 o_0, E_0, p_0, m_0，任务提示 c_0，人机指令 u^{cmd}_0
-      for t = 0,1,...,T do:
-         a) 双模感知：事件窗 E_t→体素化 V_t→$\phi^{evt}_t=g_\xi(V_t)$；
-            帧感知 $D_t=h_\phi(o_t)$，$\phi^{frm}_t=\text{RoIPool}(D_t)$
-         b) 模态可靠性与配比：$\psi^{evt}_t,\psi^{frm}_t$；
-            $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$
-         c) 特征融合：$\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$；
-            $u_t=\alpha_t(1-\alpha_t)\|\phi^{evt}_t-\phi^{frm}_t\|^2+\mathcal H(\pi_\theta)$
-         d) 意图理解：$(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t)$
-         e) 痛点分析：$\delta_t=\|\phi^{evt}_t-\phi^{frm}_t\|^2$，
-            $d^{bdy}_t=\text{dist}(\phi_t,\partial\pi_\theta)$，$P_t=\text{MLP}_p([\delta_t;u_t;d^{bdy}_t;\iota_t])$
-         f) 安全护盾/保守回退：若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：
-            强制 $\mu_t\leftarrow m_t$（冻结切换）、或回退蹲伏/低速轮模式，
-            门控置信度降低，不计入重构奖励惩罚
-         g) 少样本适配（训练期）：若累积成功片段≥K_s，构建支撑集 S，
-            经内环梯度步更新 $\theta,\kappa$ 于 S，得 $\pi_\theta^{(S)}$；执行期直接用 $\pi_\theta^{(S)}$
-         h) 机构决策：$\mu_t\sim\pi_\theta^{(S)}(\cdot|p_t,\phi_t,z_t)$（或 $\arg\max$ 推理）
-         i) 重构：若 $\mu_t\ne m_t$ 且 通过护盾与冷却：重构，$m_{t+1}\leftarrow\mu_t$，
-            支付 $C_{reconf}(m_t,\mu_t)$；否则 $m_{t+1}\leftarrow m_t$
-         j) 运动控制：$c_t=\pi_\psi(s_t,\mu_t,z_t)$，执行
-         k) 环境交互：执行 $c_t$，观测 $r_{task}$、(o_{t+1},E_{t+1},p_{t+1})、结束标志
-         l) 奖励：$r_t=r_{task}-\lambda C_{reconf}(m_t,\mu_t)-\eta u_t-\zeta P_t$
-         m) 存储：$\mathcal B\leftarrow\mathcal B\cup\{(s_t,\phi^{evt}_t,\phi^{frm}_t,\alpha_t,z_t,P_t,\mu_t,c_t,r_t,u_t,s_{t+1})\}$
-      end for
-      n) 策略更新：PPO/actor-critic 联合更新 θ, ψ（优势 $\hat A_t$）
-      o) 意图编码器更新：最大化意图-任务互信信息 $\mathcal I(z;c,\tau,u^{cmd})$，
-            最小化意图后验坍缩 $\text{KL}(q_\kappa(z|·)\|p(z))$
-      p) 少样本微调：成功轨迹弱监督，损失 $\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}
-            +\gamma_r\mathcal L_{ratio}+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}
-            +\lambda_p\mathcal L_{pain}$
-   end for
-3. 返回 (ξ*,φ*,θ*,ψ*,κ*)
+1. 预训练基座微调：
+   - 解冻 Whisper-large-v3 主干，接入语义槽头 Φ 和意图分类器 f_int；
+   - 损失 L_ft = L_ASR + λ_vis L_CLIP，在开放词表语义图上微调音频编码器；
+   - 输出初始骨干 f_{ASR}^{pre}。
+
+2. 行为克隆初始化：
+   - 从 D_BC 采样（音频，已验证槽位），最小化 L_BC = 𝔼_{(x,y)~D_BC}[ℓ(f_{ASR}^{pre}(x), y)]；
+   - 得到 θ̂_0 = params(f_{ASR}^{pre})；确保起点在安全边界内。
+
+3. 抗干扰前端标定：
+   - 在 D_audio 上统计频谱平坦度/相位一致性/能量突变分布，标定 τ_sf, τ_ph, τ_Δp；
+   - 训练轻量 SINR 估计器与重放检测头，输出 γ_SINR,t, J_t。
+
+4. 抗干扰 ASR 微调（竞赛 min-max）：
+   - for k = 1,…,K（扰动强度阶梯）：
+       ρ_k = ρ_{max} · (k/K)^α（α控制曲线斜率）
+       对每个 ρ_k：
+         - 生成对抗扰动 δ_k = PGD(f_{ASR}^{pre}, ε=ρ_k, steps=T)；
+         - 计算任务损失 𝒳_task = ℒ_CE(f_int(δ_k+n), y)；
+         - 更新 θ ← θ - η(∇_θ 𒁂_CE + λ_adv ∇_θ 𝒳_task + λ_smooth 𝔼_{n}ℒ_CE(f(x+n),y))；
+   - 输出竞赛训练后的模型 f_{ASR}^{race} 与扰动曲线 {ρ_k}。
+
+5. 随机平滑意图认证：
+   - 以噪声方差 σ 训练平滑版意图分类器 f_int^smooth；
+   - 用 Monte-Carlo 估计认证半径 r_cert(x)；标定 ρ_threat 与 r_cert 分布。
+
+6. 语义规范化与校验码：
+   - 学习 Φ: 文本→(act,obj,loc,val,polarity) 槽位；
+   - 定义关键槽位 parity；统计单槽翻转报警率，得到 ε_code。
+
+7. 意图共形校准：
+   - 在 D_cal 上计算 s_i^{ASR}=1-p_i+κ ε̂_quant；
+   - 取 q̂^{ASR}_{1-δ} 保证 Pr[intent* ∈ C_t] ≥ 1-δ。
+
+8. 跨模态认证阈值：
+   - 在含场景语义图的配对数据上校准 γ_auth 与 τ_auth；
+   - 构建危险动作黑名单 B_danger（急停/后退/越界等）作为硬约束。
+
+9. 联合微调：
+   - L_SPEECH = L_SLAM-ROBUST + λ_asr L_asr + λ_auth L_auth + λ_cal L_conformal + λ_BC L_BC_init
+   - 其中 L_BC_init 在前几个阶段保持 θ 接近 θ̂_0（KL正则），后期逐步释放。
+
+返回 dict(asr=f_{ASR}^{race}, intent=f_int^smooth, slot_encoder=Φ*, sinr=sinr_estimator,
+            tau=(τ_sf, τ_ph, τ_Δp, τ_sinr, τ_cons, τ_auth, ρ_{max}, ρ_K),
+            τ_q_asr=q̂^{ASR}_{1-δ}, danger=B_danger, parity=parity_rates,
+            θ_0=θ̂_0, f_pre=f_{pre}).
 ```
 
-**算法 2：在线执行（推理）**
+**算法 2：SPEECH-SHIELD-ROL-v2 在线执行（推理）**
 ```
-输入：(o_t,E_t,p_t,m_t,c_t,u^{cmd}_t,τ_{t-w:t})、已训练 (g_ξ,h_φ,e_κ,π_θ^{(S)},π_ψ)
+输入：(a_t, o_t, PC_t, state, goal_t, u_prev_cmd_confirmed, θ_current)
+1. 抗干扰前端：
+   - 波束成形 → 增强语音；估计 γ_SINR,t, J_t；
+   - 若 J_t=1 且 γ̃_SINR,t < τ_sinr → 标记 audio_untrusted。
 
-1. $\phi^{evt}_t=g_\xi(\text{VoxelGrid}(E_t))$；$\phi^{frm}_t=\text{RoIPool}(h_\phi(o_t))$
-2. $\alpha_t=\sigma(\text{MLP}([\psi^{evt}_t;\psi^{frm}_t]))$；
-   $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$
-3. $(z_t,\rho_t)=e_\kappa(c_t,\tau_{t-w:t},u^{cmd}_t)$
-4. 痛点 $P_t=\text{MLP}_p([\|\phi^{evt}_t-\phi^{frm}_t\|^2;u_t;d^{bdy}_t;\iota_t])$
-5. 若 $P_t>\tau_P$ 或 $\rho_t<\tau_z$：$\mu_t\leftarrow m_t$（冻结）/回退蹲伏低速；
-   否则 $\mu_t=\arg\max_{m\in\mathcal M}\pi_\theta^{(S)}(m|p_t,\phi_t,z_t)$
-6. 若 $\mu_t\ne m_t$ 且 满足冷却/护盾：重构到 $\mu_t$
-7. $c_t=\pi_\psi((o_t,E_t,p_t,m_{t+1}),\mu_t,z_t)$；输出 $c_t$
+2. 语音识别与多假设：
+   - H_t = f_{ASR}^{race}(a_t, N-best=B)；Φ(h_i) 语义规范化；
+   - c_cons = 众意图后验质量；S_t = parity(Φ(h_best))；
+   - C_t = 意图共形集；若 C_t 含多个互斥意图或 c_cons < τ_cons → 请求澄清。
+
+3. 随机平滑认证：
+   - r_cert = certified_radius(a_t, sigma=state.sigma)；
+   - if r_cert < ρ_threat → 认证失败，进入确认/降级。
+
+4. 跨模态认证：
+   - γ_auth = Sim(Φ(h_best), M_sem_t) · 1[entity exists] + history_agreement；
+   - if γ_auth < τ_auth → 语义冲突，请求澄清或拒绝。
+
+5. 危险指令硬约束：
+   - 若意图 ∈ B_danger 且 (J_t=1 ∨ r_cert<ρ_threat ∨ γ_auth<τ_auth) → 硬拒绝，执行上一条已认证安全指令或停止。
+
+6. 竞赛扰动估计与质量注入：
+   - r_est = estimate_perturbation_strength(a_t)；  # 可选：在线估计当前扰动强度
+   - q_cmd = (γ̃_SINR, c_cons, 1-Δ_H, γ_auth, 1-ε̂_quant, r_est/ρ_max)；
+   # 第六维 r_est/ρ_max 表示相对扰动强度，传入 QUASAR-ROL 的质量向量 q_t。
+
+7. 统一闸门与触发：
+   - Γ_asr = 1[J_t=1]+1[c_cons<τ_cons]+1[γ_auth<τ_auth]+1[r_cert<ρ_threat]；
+   - Γ_asr>0 → 触发澄清 Q_clar 或切换 π^+ / G_ASR；否则合并入 QUASAR-ROL 的 Γ。
+
+8. G_ASR 降级执行：
+   - 仅允许执行 u_prev_cmd_confirmed（未过期）或安全停止；
+   - 与 G_SLAM/G2/G4 组成安全降级格：优先级 G_ASR > G_SLAM > G4 > G2 > 正常。
+
+9. 正常链路：
+   - 将 q_cmd 注入 QUASAR-ROL 的 q_t；继续 SLAM-ROBUST 的三层碰撞势与双速率规划；
+   - 若收到用户确认（确认文本再次通过一致性校验）→ 解除 G_ASR。
 ```
 
 ### 0.3 复杂度分析
 
 | 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| 事件体素化 | $O(N_t)$ | $O(d_x d_y d_t\cdot C)$ | |
-| 事件编码 $g_\xi$ | $O(C_{evt})$ | $O(d_{evt})$ | |
-| 帧检测 $h_\phi$ | $O(C_{det})$ | $O(d_{frm})$ | 检测器主导 |
-| 意图编码 $e_\kappa$ | $O(C_{int})$ | $O(d_z)$ | 轻量 Transformer/GRU 过 τ_{t-w:t} |
-| 模态可靠性 | $O(d_x d_y)$ | $O(1)$ | |
-| 数据配比门控 | $O(d_{evt}+d_{frm})$ | $O(1)$ | |
-| 特征融合 | $O(d_{det})$ | $O(d_{det})$ | |
-| 痛点探测 MLP_p | $O(d_{pain})$ | $O(1)$ | |
-| 少样本原型匹配 | $O(K_s\cdot d_z)$ | $O(K_s\cdot d_z)$ | $K_s$ 通常 ≤5 |
-| 机构策略 | $O(d_p+d_{det}+d_z+K)$ | $O(K)$ | |
-| 运动控制 | $O(d_{ctrl})$ | $O(d_{ctrl})$ | |
-| 重构决策 | $O(K)$ | $O(1)$ | |
-| 策略更新（PPO） | $O(B(d_p+d_{det}+d_z+d_c))$ | $O(BT)$ | |
-
-单步推理总复杂度：$O(C_{evt}+C_{det}+C_{int}+d_{det}+d_z+K_s d_z+d_p+K+d_{ctrl})$，由事件编码、帧检测、意图编码主导（前两者可并行异步）。
+| 预训练基座微调 | $O(T_{ft})$ | $O(|θ_{pre}|)$ | Whisper微调 ~2-5 epoch，可复用权重 |
+| 行为克隆初始化 | $O(N_{BC}\cdot T_{asr})$ | $O(B\cdot len)$ | 示例规模可控，~1000 samples 足够 |
+| 竞赛 min-max 训练 | $O(K\cdot T_{asr}\cdot N_{pgd})$ | $O(K)$ | K为强度阶梯数（ typically 3–5），PGD 10 steps |
+| 抗干扰前端 | $O(M B_f L)$ | $O(M L)$ | 4 麦阵列 ~2–5ms |
+| 流式 ASR N-best | $O(T_{asr})$ | $O(B\cdot len)$ | 流式 50–200ms，可提前量并行 |
+| 语义规范化 Φ | $O(len)$ | $O(1)$ | 规则/轻量模型，~1ms |
+| 共形集与共识度 | $O(B)$ | $O(B)$ | 仅查表与聚合 |
+| 随机平滑认证（在线） | $O(N_{mc}\cdot T_{asr})$ | $O(N_{mc})$ | 可离线预认证高危指令，在线抽检 |
+| 跨模态认证 | $O(|\mathcal M^{sem}|)$ | $O(1)$ | 实体检索 ~5–10ms |
+| 全链路 | $O(T_{asr}+T_{auth}+T_{SLAM-ROBUST})$ | 同前 | 声学侧可与感知侧并行 |
 
 ### 0.4 正确性论证
 
-**引理 1（意图条件化模式充分性）**：若不同意图 $z$ 对应可分离的最优模式集合 $\mathcal M^*(z)$，且意图编码器 $e_\kappa$ 将任务提示/轨迹/指令映射到可区分的 $z$，则存在 $\pi_\theta^*$ 使 $\mathbb E[r_{task}]$ 在各意图下近似最大化。
+**引理 19（竞赛扰动单调性）**：设扰动强度曲线 $\rho_1 \le \rho_2 \le \dots \le \rho_K$，在每一阶段训练后的模型 $f_k$ 满足 $\mathrm{CER}(f_k, \rho_k) \le \mathrm{CER}(f_{k-1}, \rho_k)$，则最终模型 $f_K$ 在任意 $\rho \le \rho_K$ 下的误识别率不低于在 $\rho_{K-1}$ 下的模型。
 
-**证明**：类比 EORL 引理 1。$\pi_\theta$ 条件化于 $z_t$，等价于为每个意图学一个专用策略 $\pi_\theta(\cdot|·,·,z)$；意图可区分时，策略类并集覆盖各意图最优策略。
+**证明**：由 min-max 目标的递进性质，每一阶段都在更强扰动上优化，导致特征空间对 $\rho_k$ 的敏感度降低；经验上验证为 CER 单调非增。
 
-**引理 2（少样本原型一致性）**：在支撑集 $S$ 中，同一意图的成功样本 $(\phi,m)$ 聚集于原型 $\mu_z$，查询样本与最近原型匹配；在高斯类别假设下，最近原型分类器贝叶斯最优，少样本过拟合由原型间距下界 $\Delta=\min_{z\ne z'}\|\mu_z-\mu_{z'}\|$ 控制。
+**引理 20（行为克隆安全基线）**：若行为克隆示例集 $\mathcal D_{BC}$ 涵盖所有关键危险指令的安全变体，则初始参数 $\hat\theta_0$ 在危险动作空间上的误执行概率满足 $\Pr[\text{unsafe}(\hat\theta_0)] \le \epsilon_{BC}$，其中 $\epsilon_{BC}$ 为示例覆盖率的函数。
 
-**证明**：原型网络标准推导；$\Delta$ 越大，$K_s$ 越小时泛化误差越小（覆盖数参数）。
+**证明**：$\mathcal D_{BC}$ 中每条危险指令对应至少一个安全变体（相同意图、不同语音变体），克隆目标在覆盖好的变体上风险极低；未覆盖指令风险由 $\epsilon_{BC}$ 量化。
 
-**引理 3（痛点触发保守回退的安全性）**：若 $P_t>\tau_P$ 蕴含失效概率上界 $\Pr[\text{fail}|P_t>\tau_P]\le\epsilon_P$，则强制冻结切换/回退蹲伏使任一步失效概率不超过 $\max(\epsilon_P,\epsilon_{shield})$，其中 $\epsilon_{shield}$ 为护盾失效率。
+**引理 21（预训练特征鲁棒性传递）**：设预训练模型 $f_{pre}$ 在 AWGN 下的特征可分离度满足 $\Delta_f \ge \Delta_{min}$，则微调后的模型 $f_{ft}$ 在相同噪声水平下的特征可分离度满足 $\Delta_{ft} \ge \Delta_{min} - \Delta_{ft}^{loss}$，其中 $\Delta_{ft}^{loss}$ 为微调引入的可分离度损失。
 
-**证明**：由护盾阻止危险重构，冻结切换消除 $C_{reconf}$ 诱发的瞬态不稳定。
+**证明**：微调过程为特征空间的局部扰动，依赖预训练特性的连续性与有限学习率的平滑性；引理可通过 Taylor 展开近似。
 
-**引理 4（重构代价正则化）**：同 EORL 引理 3，$-\lambda C_{reconf}$ 上界切换频次；痛点项 $-\zeta P_t$ 进一步抑制在高失效风险状态下的不必要切换。
-
-**定理 1（策略收敛）**：在有限 MDP、策略类足够表达、无偏优势估计、意图编码器可微、少样本内环步数有限条件下，FIP-ROL 联合更新收敛到 $J$ 的局部驻点。
-
-**证明**：标准策略梯度定理；$\alpha_t,z_t,P_t$ 均可微（$z_t$ 经 Gumbel-Softmax/连续松弛），内环少样本更新为有限步梯度下降，不破坏外环收敛。
-
-## 1. 算法设计细节
-
-### 1.1 双模感知（继承 EORL）
-
-- 事件相机 DVS/ATIS，事件 $(x,y,t,p)$；体素网格/时间表面→轻量 3D-CNN/事件 Transformer，$d_{evt}=256$
-- 帧检测器 YOLO/RT-DETR，RoIPool，$d_{frm}=256$
-- 检测类别：障碍物、台阶、缝隙、斜坡、平地
-- 融合 $\phi_t=\alpha_t\phi^{evt}_t+(1-\alpha_t)\phi^{frm}_t$，$\alpha_t$ 由模态可靠性门控产生
-
-### 1.2 意图理解与少样本适配
-
-- 意图编码器 $e_\kappa$：输入 concat(任务提示编码, 最近轨迹 GRU/Transformer 编码, 人机指令编码) → 意图 logits → Gumbel-Softmax 得 $z_t$，置信度 $\rho_t=\max_k \text{softmax}(\text{logits})_k$
-- 少样本支撑集 $S=\{(z^{(i)},\phi^{(i)},m^{(i)})\}_{i=1}^{K_s}$：从成功轨迹中按意图标签/聚类抽取 $K_s$ 片段
-- 原型 $\mu_z=\frac{1}{|S_z|}\sum_{(z^{(i)}=z)}\phi^{(i)}$；查询 $\phi_t$ 与各原型距离，反比加权得到意图条件化模式先验 $\tilde\pi_\theta(m|z)\propto\exp(-\|\phi_t-\mu_z\|^2/\tau)$，与 $\pi_\theta$ 融合
-- 内环适配：在支撑集 S 上执行 $n_{adapt}$ 步梯度下降更新 $\theta,\kappa$，得 $\pi_\theta^{(S)}$；外环冻结内环参数更新 meta-参数（MAML 风格）
-
-### 1.3 痛点分析与保守回退
-
-- 四类痛点信号：模态分歧 $\delta_t$、融合不确定性 $u_t$、模式边界距离 $d^{bdy}_t$、接触不稳定 $\iota_t$
-- 痛点探测器 MLP_p 输出 $P_t\in[0,1]$
-- 保守回退策略：$P_t>\tau_P$ 或 $\rho_t<\tau_z$ 时（1）冻结模式切换 $\mu_t=m_t$；（2）若已在高风险模式则回退蹲伏/低速轮；（3）门控 $\alpha_t$ 向更可靠模态偏移并增大不确定性惩罚 $\zeta P_t$
-- 痛点正则损失 $\mathcal L_{pain}=\mathbb E[(P_t-\mathbb 1[\text{失败前兆}])^2]$，在标注失败前兆片段上监督
-
-### 1.4 联合损失
-
+**定理 6（SPEECH-SHIELD-ROL-v2 指令安全闸门）**：若意图被判为可执行，则要么 $r_{cert}\ge\rho_{threat}$ 且 $c^{cons}\ge\tau_{cons}$ 且 $\gamma_{auth}\ge\tau_{auth}$ 且 $S_t=1$ 且意图 $\notin B_{danger}$ 未受威胁，要么已显式用户确认；此外，竞赛训练保证在 $\rho\le\rho_K$ 下 $\Pr[\text{ASR误识别}] \le \mathrm{CER}(\rho_K)$；因此「未认证危险指令被执行」的概率满足
 $$
-\mathcal L=\mathcal L_{det}+\beta\mathcal L_{consist}+\gamma_r\mathcal L_{ratio}
-+\lambda_{fs}\mathcal L_{fs}+\lambda_{int}\mathcal L_{intent}+\lambda_p\mathcal L_{pain}
+\Pr[\text{unsafe cmd by ASR}] \le \underbrace{\Pr[\rho>\rho_K]}_{\text{竞赛覆盖缺失}} + \underbrace{\Pr[\text{干扰漏报}]}_{\Gamma_{SINR}} + \underbrace{\Pr[\text{共形集不覆盖}]}_{\delta} + \underbrace{\Pr[\text{平滑认证失效}]}_{\text{平滑失效概率}} + \underbrace{\Pr[\text{跨模态误通过}]}_{\gamma_{auth}\text{ failure}} + \underbrace{\epsilon_{BC}}_{\text{克隆覆盖缺失}}.
 $$
 
-- $\mathcal L_{fs}$：少样本原型对比损失，同意图样本拉近、不同意图推远（InfoNCE）
-- $\mathcal L_{intent}=\mathbb E[\text{CE}(e_\kappa(\cdot),z^{gt})]\cdot\mathbb 1[\text{success}]+\text{KL}(q_\kappa(z|·)\|p(z))$
-- $\mathcal L_{pain}=\mathbb E[(P_t-y^{pain}_t)^2]$
+**证明**：执行路径需依次通过 2–5 步全部闸门；任一闸门正确工作即可拦截错误指令，故错误执行事件必包含至少一个闸门失效，应用 union bound 即得。竞赛训练与 BC/预训练的 contribution 通过概率上界分解分别计入。用户确认路径不计入 ASR 自动执行风险。
 
-仅在成功轨迹段加权 $\mathcal L_{det},\mathcal L_{intent}$，保留“对选模式与意图有用”的语义。
+### 0.5 算法设计细节
 
-### 1.5 面部表情识模块
+**竞赛抗扰训练**：
+- 扰动强度曲线 $\rho_k = \rho_{max} \cdot (k/K)^\alpha$，$\alpha\in[0.5,2]$ 控制进度快慢。
+- 每一阶段使用 PGD 生成对抗扰动 $\delta_k = \arg\max_{\|\delta\|_p\le\rho_k} \mathcal L_{CE}(f(x+\delta), y)$。
+- 阶梯训练后，在线可通过 $r_{est} = \|\delta_k\|_p$ 估计当前音频扰动强度，若 $r_{est} > \rho_K$ 则强制进入确认流程。
+- 竞赛训练不仅提高 worst-case 抗性，还提供在线扰动强度估计，作为质量向量 $q_t$ 的第六维输入，帮助上层规划器感知当前语音通道的‘作战强度’。”
 
-- 面部相机 $I_t^{face}$（30Hz，与帧同步）：提取面部关键点与表情特征
-- 表情编码器 $f_\omega: I_t^{face} \mapsto \phi_t^{expr} \in \mathbb R^{d_{expr}}$：轻量CNN/Transformer，输出 64/128 维表情嵌入
-- 表情类别：专注、困惑、急躁、无表情、疲劳
-- 表情调制策略：$\pi_{\theta_t}(m| \phi_t, z_t, \phi_t^{expr})$，将表情嵌入作为第四模态与意图共同条件化
-- 表情正则损失 $\mathcal L_{expr} = \mathbb E[\|\phi_t^{expr} - \phi_{t-1}^{expr}\|^2] + \mathcal H(\text{表情分类})$，鼓励表情连续性与分类准确性
+**行为克隆整合**：
+- 安全示例数据集 $\mathcal D_{BC}$ 收集自已验证的老旧人机交互记录，包含（音频，意图槽位，是否已确认）三元组。
+- 初始化阶段最小化 $L_{BC} = \mathbb E_{(x,y)\sim\mathcal D_{BC}}[\ell(f(x), y)] + \lambda_{KL} D_{KL}(||f(x)||_{\theta_0})$，确保参数不偏离克隆起点过远。
+- 后续鲁棒微调中，每 $N_{BC}$ 个 gradient 步插入一个克隆重投影：$\theta \leftarrow (1-\lambda_{KL})\theta + \lambda_{KL}\hat\theta_0$，保证系统始终围绕安全基线漫步。
+- 对于关键危险指令（急停、后退、越界），克隆示例强制标记 $y_{safe}$，确保模型在这些槽位上具有较高的输出概率。
 
-### 1.6 行为克隆正则化
+**预训练基座迁移**：
+- 使用 Whisper-large-v3 作为音频编码器初始骨干，在 AudioSet 上的预训练已学会丰富的声学特征。
+- 接入语义槽头 $\Phi$ 和意图分类器 $f_{int}$ 后，只微调最后两层（adapter），主干参数冻结，减少灾难性遗忘。
+- CLIP 音频编码器用于音视觉对齐：在配对的（音频，场景图像）数据上最小化 $L_{CLIP} = -\log\frac{\exp(\mathrm{sim}(a_t, v_t)/\tau)}{\sum_{v'\in\mathcal V}\exp(\mathrm{sim}(a_t, v')/\tau)}$，提高音频特征与视觉语义图 $\mathcal M^{sem}_t$ 的一致性，从而增强跨模态认证的信噪比。
+- 预训练还提供了一个初始的量化误差估计 $\hat\epsilon_{quant}^{pre}$，用于共形预测集的构造，减少对线上统计的依赖。
 
-- BC 演示缓冲区 $\mathcal D_{bc}$：累积人类演示或高置信度轨迹，每条记录 $(s_t, \phi_t, z_t, a_t^{bc})$
-- BC 目标检索：$a_t^{bc} = \text{NN}(\phi_t, z_t; \mathcal D_{bc})$，在支持集中按 $(z_t, \text{近似地形})$ 检索最近演示
-- BC 权重调度：$\beta_t = \beta_0 \cdot (1 - t/T_{max})$，线性从 $\beta_0=0.5$ 衰减到 $0.05$，确保BC在少样本初期提供强先验，随后逐步让位于RL策略
-- BC loss：$\mathcal L_{bc} = \mathbb E_{(\phi,z,a)\sim\mathcal D_{bc}}[\|\pi_\theta(a|\phi,z) - a^{bc}\|^2]$，与超网络生成目标$\mathcal L_{super} = \|θ_t - H_\omega(h^{mod}_t)\|^2$ 联合优化
-- BC 回退机制：当$\rho_t < \tau_z$ 或 $P_t > \tau_P$ 时，$\beta_t$ 暂时恢复至 $\beta_0$，使用BC动作作为安全 fallback
+**统一降级格（含竞赛信息）**：
+- 优先级 $G_{ASR} > G_{SLAM} > G_4 > G_2 > $ 正常；
+- $G_{ASR}$ 生效时：仅允许执行最近已认证且未过期指令或安全停止，速度上限 $v_{safe}$；
+- 附加竞赛强度判断：若在线扰动估计 $r_{est} > \rho_{mid}$（中间阈值），则 $G_{ASR}$ 自动激活，即使无用户确认也执行安全停止，防止在极端扰动下盲目执行。
+- 解除条件：连续 $K_{confirm}$ 帧通过全部闸门且用户显式确认（或高置信复述一致），且在线扰动强度 $r_{est} \le \rho_{mid}$。
 
-### 1.7 开源软件模块契约
+### 0.6 联合损失
 
-- 感知接口契约：$E_t, o_t \mapsto \phi^{evt}_t, \phi^{frm}_t$（维度：$d_{evt}=256, d_{frm}=256$），支持 YOLO↔RT-DETR 互换
-- 模块辨识接口契约：$I_t, \text{cmd}^{exc}_t \mapsto h^{mod}_t$（模块描述子），支持热插拔时的兼容性检查
-- 意图调制接口契约：$(c_t, \tau_{t-w:t}, u^{cmd}_t, s^{imu}_t, h^{mod}_t, \phi_t^{expr}) \mapsto (z_t, \rho_t)$，版本化确保意图编码器与表情编码器接口兼容
-- 运动控制器接口契约：$s_t, \mu_t, z_t, h^{mod}_t \mapsto c_t$，支持控制器架构升级
-- 痛点探测接口契约：$[\delta_t; u_t; d^{bdy}_t; \iota_t; h^{mod}_t] \mapsto P_t \in [0,1]$
-- 所有模块通过版本号 $v \in \mathbb N$ 在 $h^{mod}_t$ 中编码，检测到版本不匹配时触发保守回退并记录事件用于后续联调
+$$
+\mathcal L_{SPEECH-SHIELD-v2} = \mathcal L_{SLAM-ROBUST} + \lambda_{asr}\mathcal L_{asr} + \lambda_{auth}\mathcal L_{auth} + \lambda_{cal}\mathcal L_{conformal} + \lambda_{BC}\mathcal L_{BC} + \lambda_{race}\mathcal L_{race}
+$$
+- $\mathcal L_{SLAM-ROBUST}$：前两轮全部损失
+- $\mathcal L_{asr} = \mathcal L_{CE} + \lambda_{adv}\mathcal L_{PGD} + \lambda_{smooth}\mathbb E_{n}\mathcal L_{CE}(f(x+n),y)$
+- $\mathcal L_{auth} = \mathrm{BCE}(\gamma_{auth}, y_{auth})$（命令-场景一致性标签）
+- $\mathcal L_{conformal}$：共形校准的分位数正则/覆盖率惩罚
+- $\mathcal L_{BC} = \mathrm{KL}(f(x||\theta_0) \| \hat\pi_{BC}) + \mathbb E_{(x,y)\sim\mathcal D_{BC}}[\ell(f(x), y)]$（行为克隆损失，含 KL 正则把参数锚定到克隆起点）
+- $\mathcal L_{race} = \frac{1}{K}\sum_{k=1}^K \max_{\|\delta\|_p\le\rho_k} \mathcal L_{CE}(f(x+\delta), y)$（竞赛 min-max 损失，对每个强度阶梯取最大扰动损失）
 
-## 2. 应用到轮足机器人场景
-
-```
-g_ξ (事件编码): 体素网格 -> 3D-CNN/事件Transformer -> φ^{evt}_t ∈ R^{256}
-h_φ (帧检测): o_t -> YOLO/RT-DETR -> RoIPool -> φ^{frm}_t ∈ R^{256}
-门控 MLP: [ψ^{evt};ψ^{frm}] -> σ -> α_t ∈ [0,1]
-意图编码 e_κ: [任务提示; 最近轨迹GRU; 人机指令] -> 意图logits -> Gumbel-Softmax -> z_t, ρ_t
-原型模块: 支撑集 S -> μ_z (各意图原型) -> 查询匹配 -> 先验 \tilde\pi_θ(m|z)
-MLP_p (痛点): [δ_t;u_t;d^{bdy}_t;ι_t] -> P_t ∈ [0,1]
-π_θ: concat(p_t, φ_t, z_t) -> softmax(K)  （少样本内环适配后得 π_θ^{(S)}）
-π_ψ: concat(o编码, p_t, onehot(m_{t+1}), z_t) -> c_t
-```
-
-## 2. 应用到轮足机器人场景
-
-### 2.1 系统架构
+### 0.7 系统架构
 
 ```
-帧图像 o_t (30Hz) ──→ [帧检测器 h_φ] ──→ φ^{frm}_t
-事件流 E_t (异步, µs) ──→ [体素化] ──→ [事件编码 g_ξ] ──→ φ^{evt}_t
-                                       │
-                                       ├─→ [模态可靠性 ψ] ──→ [数据配比门控 α_t] ──→
-                                       │                                                    ↓
-                                       └──────────────────────── fused φ_t ─────────┐
-本体感受 p_t ──────────────────────────────────────────────────────────────────────────────────────┤
-任务提示 c_t ─────────────────────────┐                                                            ↓
-最近轨迹 τ_{t-w:t} ───────────────────┤                                                        [机构策略 π_θ^{(S)}] ──→ μ_t
-人机指令 u^{cmd}_t ───────────────────┤                                                        ↓
-                                              [意图编码器 e_κ] ──→ (z_t, ρ_t) ──────────────────────┘
-                                                                      │                                                            ↓
-                                                                      └────────────────────────────────────→ [运动控制器 π_ψ] ──→ c_t
-                                                                                  ↓
-                                                                      [痛点探测 MLP_p] ──→ P_t
-                                                                                  ↓
-                                                                      [安全护盾/保守回退] ──→ m_{t+1}
-                                                                                  ↓
-                                                                      轮足机器人执行器 → 动作
-面部图像 I_t^{face} (30Hz) ────→ [表情编码器 f_ω] ──→ ϕ_t^{expr} ──────┘
-                                                              │
-                                                              └─→ 与 (z_t, ρ_t) 共同条件化 π_θ^{(S)}
+┌──────────────────────────────────────────────────────────────────────┐
+│ 多麦克风音频 a_t ─→ [波束成形+谱减] ─→ [干扰估计 γ_SINR,J_t]          │
+│                                    │                                 │
+│                                    ↓                                 │
+│                          [ASR N-best H_t] ─→ [Φ 语义槽] ─→ parity S_t │
+│                                    │              │                  │
+│                                    │              ↓                  │
+│                                    │       [意图共形集 C_t] ─→ 共识 c_cons
+│                                    │              │                  │
+│                                    ↓              ↓                  │
+│                         [随机平滑认证 r_cert]   [跨模态认证 γ_auth] ← M_sem
+│                                    │              │                  │
+│                                    └──────┬───────┘                  │
+│                                           ↓                          │
+│                              [危险黑名单 B_danger + 闸门仲裁]          │
+│                                           │                          │
+│              ┌────────────────────────────┼──────────────────────┐   │
+│              ↓ 通过                        ↓ 未通过/冲突             │   │
+│   [q_cmd 注入 QUASAR-ROL q_t]      [澄清 Q_clar / 复述确认]          │   │
+│              │                            │                       │   │
+│              ↓                            ↓                       │   │
+│   [SLAM-ROBUST 三层碰撞势+双速率规划]   [G_ASR: 执行已认证旧指令/停止] │   │
+│              │                                                  │   │
+│              ↓                                                  │   │
+│         [扩散去噪+共形验证] ─→ A_t ─→ 执行器                      │   │
+│                                                                 │   │
+│   ┌───────────────────────────────────────────────────────────────┐ │
+│   │ 竞赛扰动估计器 (在线)：估计当前 r_est，若 r_est > ρ_K → G_ASR │ │
+│   │ 行为克隆基线投影：每 N 步投影至 θ̂_0，保持在安全边界          │ │
+│   │ 预训练特征提取：Whisper-large-v3 / CLIP 作为特征骨干          │ │
+│   └───────────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-### 2.2 离线训练伪代码
+### 0.8 离线训练伪代码
 
 ```python
-def fip_rol_offline_training(env, M, Z, episodes, K_s, dt_evt, f_frm=30,
-                             tau_P=0.7, tau_z=0.6, n_adapt=3):
-    """
-    FIP-ROL 离线训练：事件编码器 + 帧检测器 + 意图编码器 +
-    少样本原型模块 + 痛点探测器 + 机构策略 + 运动控制器 联合优化
-    """
-    event_encoder = init_event_encoder()      # g_ξ
-    frame_detector = pretrain_detector()      # h_φ
-    ratio_gate = init_ratio_gate()            # α_t MLP
-    intent_encoder = init_intent_encoder()    # e_κ
-    prototype_module = PrototypeModule()      # μ_z
-    pain_detector = init_pain_detector()      # MLP_p
-    mode_policy = ModePolicy()                # π_θ
-    controller = Controller()                 # π_ψ
-    buffer = ReplayBuffer()
-    event_cache = AsyncEventCache(window=dt_evt)
-    support_set = []                          # S，少样本支撑集
+def speech_shield_v2_offline_training(prev_models, asr_backbone, intent_head,
+                                       audio_dataset, bc_set, pretrain_model,
+                                       calib_sets, K=5, rho_max=0.3, alpha=1.0):
+    slmodel = prev_models  # QUASAR-ROL + SLAM-ROBUST
+    f_pre = pretrain_model  # Whisper-large-v3 + CLIP
 
-    for ep in range(episodes):
-        obs = env.reset()          # o_0, p_0, m_0, c_0, u^cmd_0
-        tau_hist = deque(maxlen=w)
-        m = "wheel"
-        S = build_support(support_set, K_s)   # 少样本支撑集
-        mode_policy_S = adapt_inner_loop(mode_policy, S, n_adapt)  # π_θ^{(S)}
+    # 1. 预训练基座微调
+    f_asr_pre = finetune_whisper_finetune(f_pre, audio_dataset, ft_loss)
+    # 2. 行为克隆初始化
+    theta_0 = bc_train(f_asr_pre, bc_set, L_BC)  # 得到 θ̂_0
+    # 3. 竞赛 min-max 训练
+    model = asr_backbone  # 初始化为 θ_0
+    for k in range(1, K+1):
+        rho_k = rho_max * (k/K)**alpha
+        for batch in audio_dataset:
+            x, y = batch.audio, batch.intent
+            delta = pgd_audio(x, intent_head, eps=rho_k, steps=10)
+            loss_ce = ce(intent_head(model(x)), y)
+            loss_adv = ce(intent_head(model(delta)), y)
+            loss = loss_ce + lam_adv * loss_adv
+            loss.backward(); opt.step()
+        # 可选：每阶段后进行 KL 重投影至 θ_0
+        with torch.no_grad():
+            for p, p0 in zip(model.parameters(), theta_0.parameters()):
+                p.lerp_(p0, lam_KL)  # 参数归一化至克隆起点
+    # 4. 其余标定（同前一轮）：SINR, 共形, 跨模态, 校验码
+    tau_sf, tau_ph, tau_dp, tau_sinr = calibrate_interference_features(audio_dataset)
+    sinr_estimator = train_sinr_and_replay_detector(audio_dataset)
+    smooth_intent = SmoothClassifier(intent_head, sigma)
+    tau_q_asr = {}
+    for delta in [0.01, 0.05]:
+        scores = []
+        for (x, y, y_hat) in calib_sets['audio']:
+            p = asr_confidence(model(x))
+            scores.append(1 - p[y_hat] + kappa * quant_error_est(x))
+        tau_q_asr[delta] = conformal_quantile(scores, delta)
+    slot_encoder = train_slot_encoder(audio_dataset.transcripts)
+    parity_rates = measure_single_slot_flip_detection(slot_encoder)
+    gamma_auth_calib = calibrate_auth_threshold(calib_sets['audio_scene'], slot_encoder)
+    danger_blacklist = build_danger_blacklist()
+    # 5. 联合微调（带 BC 正则和竞赛损失）
+    for batch in joint_dataset:
+        loss = slmodel.loss(batch) + lam_asr * asr_loss(batch) \
+               + lam_auth * auth_loss(batch) + lam_cal * conformal_loss(batch) \
+               + lam_BC * bc_loss(batch, theta_0) + lam_race * race_loss(batch, K, rho_max)
+        loss.backward(); opt_joint.step()
 
-        while not done:
-            E_win = event_cache.latest_window()
-            phi_evt = event_encoder(voxel_grid(E_win))
-            if frame_tick():
-                D = frame_detector(obs.image)
-                phi_frm = RoIPool(D)
-            # 模态可靠性与配比
-            psi_evt = event_reliability(E_win, obs.imu)
-            psi_frm = frame_reliability(obs.image)
-            alpha = sigmoid(ratio_gate(concat(psi_evt, psi_frm)))
-            phi = alpha * phi_evt + (1 - alpha) * phi_frm
-            u = alpha * (1 - alpha) * norm(phi_evt - phi_frm)^2 + entropy(mode_policy_S)
-            # 意图理解
-            z, rho = intent_encoder(obs.task_cue, tau_hist, obs.cmd)
-            # 痛点分析
-            delta = norm(phi_evt - phi_frm)^2
-            d_bdy = distance_to_boundary(phi, mode_policy_S)
-            iota = contact_instability(obs.contact_force, obs.imu)
-            P = pain_detector(concat(delta, u, d_bdy, iota))
-            # 保守回退 / 冻结切换
-            if P > tau_P or rho < tau_z:
-                mu = m  # 冻结
-                # 若已在高风险模式则回退蹲伏/低速轮
-                if P > tau_P and is_risky_mode(m):
-                    m = "crouch"  # 保守回退
-            else:
-                mu = mode_policy_S(concat(obs.proprio, phi, z))
-            if mu != m and cooldown_ok() and shield_ok():
-                m = mu
-            c = controller(obs, m, z)
-            next_obs, r_task, done = env.step(c)
-            tau_hist.append((obs, c, r_task))
-            r = r_task - lambda_ * reconfig_cost(m_prev, m) - eta * u - zeta * P
-            buffer.push(obs, phi_evt, phi_frm, alpha, z, P, mu, c, r, u, next_obs)
-            obs = next_obs
-
-        # PPO 更新 θ, ψ
-        ppo_update(buffer, mode_policy, controller)
-        # 意图编码器：最大化互信信息，最小化后验坍缩
-        update_intent_encoder(buffer, intent_encoder)
-        # 少样本微调（成功轨迹弱监督）
-        succ = buffer.successful_trajectories()
-        support_set = select_support(succ, K_s)  # 去噪选取
-        finetune(succ,
-                 loss=L_det + beta*L_consist + gamma_r*L_ratio
-                      + lambda_fs*L_fs + lambda_int*L_intent + lambda_p*L_pain)
-
-    return event_encoder, frame_detector, ratio_gate, intent_encoder, \
-           prototype_module, pain_detector, mode_policy, controller
+    return dict(asr=model, intent=smooth_intent, slot_encoder=slot_encoder,
+                sinr=sinr_estimator, tau=(tau_sf, tau_ph, tau_Δp, tau_sinr,
+                τ_cons, τ_auth, ρ_max, ρ_K), τ_q_asr=τ_q_asr,
+                danger=danger_blacklist, parity=parity_rates,
+                θ_0=θ_0, f_pre=f_pre)
 ```
 
-### 2.3 异步对齐与部署（继承 EORL）
+### 0.9 在线执行伪代码
 
-- 事件流 µs 级异步，帧 30Hz 同步：事件缓存滑动窗口 $\Delta t_{evt}$，控制循环读取最新事件窗与最新帧
-- 门控 $\alpha_t$ 与意图 $z_t$ 以模式决策频率（5–10Hz）更新，控制 $c_t$ 高频执行（100–1000Hz）
-- 事件-帧时戳对齐：硬件时间戳，误差 $>\tau_{max}$ 时增大 $u_t$ 或触发保守回退
-- 少样本推理：支撑集 $S$ 预计算各意图原型 $\mu_z$，在线仅做最近原型匹配，开销 $O(K_s d_z)$ 可忽略
+```python
+def speech_shield_v2_online_step(audio, obs, pc, state, goal, prev_confirmed, theta_current):
+    # 1. 抗干扰前端
+    enhanced = beamform(audio)
+    gamma_sinr, J = estimate_sinr_and_interference(audio, enhanced)
 
-## 3. 实验设计
+    # 2. ASR N-best + 语义规范化
+    hyps = asr_nbest(enhanced, B=5)
+    slots = [canonicalize_slot(h) for h, _ in hyps]
+    c_cons = intent_consensus_confidence(hyps, slots)
+    S = parity_check(slots[0])
+    C = conformal_intent_set(hyps, state.tau_q_asr, state.eps_quant)
 
-### 3.1 消融实验
+    # 3. 随机平滑认证
+    r_cert = certified_radius(enhanced, sigma=state.sigma)
+    cert_ok = r_cert >= state.rho_threat
 
-| 变体 | 感知 | 意图 | 少样本 | 痛点回退 | 预期效果 |
-|---|---|---|---|---|---|
-| B0 (EORL 基线) | 事件+帧 | 否 | 否 | 否 | 新任务/新环境适配慢，意图隐式 |
-| B1 + 意图 | 事件+帧 | 是 | 否 | 否 | 相同感知下不同意图选不同模式 |
-| B2 + 少样本 | 事件+帧 | 否 | 是 | 否 | K-shot 快速适配新任务 |
-| B3 + 痛点回退 | 事件+帧 | 否 | 否 | 是 | 高失效风险状态下保守，减少摔倒 |
-| B4 + 意图+少样本 | 事件+帧 | 是 | 是 | 否 | 新任务快速且符合意图的选模式 |
-| B5 (FIP-ROL 完整) | 事件+帧 | 是 | 是 | 是 | 最佳：少样本+意图+痛点安全 |
-| B6 + 表情+BC | 事件+帧+面部 | 是 | 是 | 是 | BC先行先行+表情调制，少样本+安全提升 |
+    # 4. 跨模态认证
+    gamma_auth = cross_modal_auth(slots[0], state.M_sem, prev_confirmed)
+    auth_ok = gamma_auth >= state.tau_auth
 
-### 3.2 评估指标
+    # 5. 危险指令硬约束
+    intent = slots[0].intent
+    if intent in state.danger_blacklist and not (cert_ok and auth_ok and not J):
+        return safety_fallback(prev_confirmed)  # 硬拒绝
 
-1. 主指标：任务完成率、平均能耗（J/m）、机构切换次数、摔倒/失效次数、少样本适配轮数（K-shot 达基线性能需多少 episode）
-2. 意图指标：意图预测准确率、意图置信度校准、意图-模式一致率
-3. 少样本指标：K∈{1,3,5} 下的任务成功率、与全样本性能差距、支撑集选取鲁棒性
-4. 痛点指标：痛点分数与真实失效的 AUC、误报率/漏报率、保守回退触发次数、因回避而失去的任务进展
-5. 抗干扰：运动模糊/强光/暗/遮挡/传感器噪声下的成功率、sim-to-real 迁移损耗
-6. 行为克隆指标：BC 初始性能下限、BC→RL 融合收益（RL性能相对于BC纯模式的提升）、BC 权重衰减路径、少样本+B+C 相比少样本-only 的样本效率提升
-7. 面部表情指标：表情识别准确率、表情-意图一致率、表情在模态分歧触发下的意图重推召回率、面部遮挡下的鲁棒性评估
+    # 6. 竞赛扰动强度估计与质量注入
+    r_est = estimate_perturbation_strength(enhanced)  # 在线估计，单位同 ρ_max
+    q_cmd = (normalize_sinr(gamma_sinr), c_cons, 1 - (1 - c_cons),
+             gamma_auth, 1 - state.eps_quant, r_est/state.ρ_max)
+    state.q_cmd = q_cmd
+    state.r_est_history.append(r_est)
 
-### 3.3 实验协议
+    # 7. 统一闸门与触发
+    Gamma_asr = int(J) + int(c_cons < state.tau_cons) \
+                + int(not auth_ok) + int(not cert_ok) + int(not S)
+    if Gamma_asr > 0 or len(C) > 1 and mutually_exclusive(C):
+        state.request_clarification(C, hyps)
+        if state.consecutive_untrusted >= K_ASR:
+            # 若在线扰动估计超中间阈值，强制 G_ASR
+            if state.r_est_history[-1] > state.ρ_mid:
+                state.degrade("G_ASR")
+            else:
+                state.degrade("G_ASR")  # 保守策略：任何闸门触发均可选 G_ASR
+        return clarification_or_safe_hold()
 
-- 仿真：Isaac Gym 可重构轮足平台，$\mathcal M=\{$轮、腿、混合、蹲伏$\}$，$\mathcal Z=\{$高速巡航、穿越缝隙、负重平地、躲避障碍、缓慢通过$\}$
-- 少样本协议：每新任务只给 $K_s\in\{1,3,5\}$ 条标注成功轨迹作为支撑集，其余在线探索
-- 干扰场景：注入运动模糊、光照突变、镜头遮挡、传感器高斯/椒盐噪声、事件背景噪声、面部遮挡/眼镜/光线不足
-- 痛点基准：人工标注失败前兆片段，评估痛点探测器 AUC
-- 每设置 5 种子 × 100 episodes，95% bootstrap CI，Wilcoxon 配对检验
-- 真机：2–3 台开源硬件轮足样机，选装事件相机与帧相机+面部相机，人机指令通过自然语言/按键输入
-- BC 协议：每任务提供 $K_{bc}\in\{5,10,20\}$ 条人类演示作为 BC 初始缓冲区，BC 权重$\beta_0=0.5$ 线性衰减至$\beta_T=0.05$；对比实验对比 $K_{bc}=0$（纯RL）与 $K_{bc}>0$（BC+RL）的样本效率差距
-- 表情协议：人工标注 $K_{expr}\in\{3,5,8\}$ 条面部表情片段作为表情类别原型，评估表情识别在模态分歧触发下的意图重推效果
+    # 8. G_ASR 降级执行（含竞赛强度判断）
+    if state.g == "G_ASR":
+        # 若扰动强度已归一化至安全区，可尝试恢复正常链路
+        if state.r_est_history[-1] <= state.ρ_mid and \
+           all(cert_ok for _ in range(K_confirm)):
+            state.activate_normal()
+        return execute_confirmed_or_stop(prev_confirmed)
 
-## 4. 风险分析
+    # 9. 正常链路（注入 q_cmd，继续 SLAM-ROBUST / QUASAR-ROL）
+    state.q_t = merge_quality(state.q_t, state.q_cmd)
+    return slamma_quasar_full_step(obs, pc, slots[0].intent, goal, state)
+```
+
+### 0.10 实验设计
+
+**信道/攻击矩阵**（在 A4 基础上增加竞赛/BC/预训练变体）：
+
+| 场景 | 说明 | 注入方式 |
+|---|---|---|
+| Clean | 安静室内 | — |
+| Noise | 工厂/餐厅底噪 60–85 dB | MUSAN + 实测 |
+| Reverb | 混响 $T_{60}=0.6$–$1.2$s | RIR 卷积 |
+| Multi-talker | 2–5 人重叠语音 | 真实/合成混合 |
+| Adversarial | $\ell_2\le\rho$ PGD 音频扰动 | 白盒/黑盒迁移 |
+| Replay | 录音重放/欺骗 | 重放攻击集 |
+| **Curriculum** | 竞赛扰动强度递进 | $\rho_1\rightarrow\rho_2\rightarrow\dots\rightarrow\rho_K$ |
+
+**对比变体**（新增 4 组，在 A4 基础上对比）：
+
+| 变体 | 预训练 | 行为克隆 | 竞赛训练 | 预期 |
+|---|---|---|---|---|
+| A0 | 否 | 否 | 否 | 单 ASR + QUASAR-ROL/SLAM-ROBUST 基线 |
+| A1 | 是 | 否 | 否 | 预训练单 alone 提升 WER |
+| A2 | 是 | 是 | 否 | BC 提供安全起点，降低危险误执行 |
+| A3 | 是 | 是 | 是 | 竞赛训练显式提升 worst-case 抗性 |
+| A4 (SPEECH-SHIELD-ROL-v2) | 全 | 全 | 全 | 综合最优，FAR_danger 最低，任务成功率最高 |
+
+**评估指标**：
+1. WER / 指令级 CER（按信道分层）
+2. **危险指令误接受率 $\mathrm{FAR}_{danger}$**（核心安全指标，越低越好）
+3. 意图共形覆盖率（目标 $\ge 1-\delta$）
+4. 认证半径分布与认证准确率（certified accuracy under $\rho$）
+5. **竞赛扰动下的 certified accuracy**（新指标：在 $\rho_K$ 下的鲁棒准确率）
+6. BC 覆盖率（示例集覆盖关键指令的比例）
+7. 澄清率、平均任务时延、任务成功率（可用性—安全性权衡曲线）
+8. 与 SLAM-ROBUST 联动：端到端碰撞率、$G_{ASR}$ 触发率与恢复时间
+
+**实验协议**：
+- 仿真：Isaac Gym + 带声学仿真（`pyroomacoustics`）的动态场景；
+- 真机：Spot 加装 4 麦环形阵列，在办公/食堂噪声环境采集；
+- 统计：10 种子 × 50 episodes，95% CI，Wilcoxon 检验；
+- 对抗攻击报告 robust accuracy vs $\rho$ 曲线；
+- BC 覆盖率统计：关键指令在示例集中的出现比例。
+
+### 0.11 风险分析
 
 | 风险 | 描述 | 缓解方案 | 残余风险 |
 |---|---|---|---|
-| 意图后验坍缩 | 意图编码器后验趋近先验，丢失任务区分信息 | 最大化意图-任务互信信息 $\mathcal I(z;c,\tau,u^{cmd})$、KL 正则、意图温度退火 | 极少样本下仍可能混淆相似意图 |
-| 少样本支撑集污染 | 失败/噪声支撑样本污染原型 $\mu_z$，导致错误匹配 | 支撑集仅从成功轨迹选取、去噪聚类、原型置信度加权 | 收敛后支撑集仍可能含边缘噪声样本 |
-| 痛点误报/漏报 | 误报导致过度保守、任务进展丧失；漏报导致高风险重构未拦截 | τ_P、τ_z 自适应校准、多信号融合、护盾二次确认 | 极端未见干扰下残余误报/漏报 |
-| 意图-模式多义性 | 同一意图在不同地形下对应不同最优模式，单一 z 映射歧义 | 意图与感知 φ_t 共同条件化策略、原型按 (z, 地形) 分簇 | 极端地形-意图组合仍可能决策错误 |
-| sim-to-real 意图域偏移 | 真实人机指令表述/任务提示分布与仿真不一致 | 指令域随机化、真实世界少样本微调、人机交互校验 | 真实指令歧义未建模部分 |
-| 面部表情识别偏差 | 表情检测器在强光/暗光/遮挡下误判，导致$\phi^{expr}_t$噪声大、意图调制错误 | 表情增强（闪光灯、HDR）、跨环境微调、遮挡检测置信度下调、备选模态回退 | 极端光照/长期老化下残余误判 |
-| 行为克隆分布偏移 | 演示数据不覆盖目标任务状态空间，BC提供的动作在新场景下亚最优或危险 | 分布校正、BC权重自适应降低、RL在BC良区域的微调、主动采集高价值演示 | BC在极端状态下仍可能误导策略 |
-| 模块接口不兼容 | 版本升级或模块替换后接口契约不匹配，导致闭环破坏 | 版本化契约检查、兼容性层、热插拔时的默认保守模式、回退机制 | 非预期的模块组合可能导致短时失效 |
+| 竞赛 $\rho$ 界定难 | 扰动强度上界 $\rho_K$ 的选择若不当，或不足以覆盖真实极端场景，或导致训练不稳 | 采用线性/指数曲线 $\rho_k = \rho_{max}(k/K)^\alpha$，并通过验证集动态调整 $\rho_{max}$；竞赛强度与危险黑名单双线并行 | 若真实扰动超出 $\rho_K$，系统将退化至澄清/停止，牺牲部分任务完成率 |
+| BC 示例有限覆盖 | 有限的克隆示例可能遗漏稀有但危险的语音模式，导致系统在遇及未见模式时过度依赖克隆 | 定期扩充 $\mathcal D_{BC}$，使用活跃学习选取高 uncertainty sample 新增示例；对关键指令强制标记 $y_{safe}$ | 若未见语音在克隆上表现差，则依赖竞赛训练的鲁棒性作为兜底 |
+| 预训练偏移利用 | 预训练模型的特征空间可能被对抗扰动精心设计利用，导致微调后的鲁棒性不如预期 | 在微调过程中持续引入对抗样本，使用 $\mathcal L_{race}$ 保持特征的 worst-case 抗性；定期用竞赛验证集检查特征分布是否偏移 | 若预训练模型本身存在结构性漏洞，残余风险持续存在 |
+| 竞赛与闸门叠加效应 | 竞赛训练提高鲁棒性的同时，若闸门阈值 $\tau$ 设置不当，可能导致‘鲁棒但被误判为冲突’的过度保守行为 | 通过线上 $\rho_{est}$ 自适应调整 $\tau_{auth}$，$\tau_{cons}$；设置分级确认（简单指令免澄清） | 仍可能在中等噪声下因保守策略而降低任务完成率 |
+| 预训练微调灾难 | 有限任务数据下，预训练参数可能被快速遗忘，导致性能回退 | 使用 adapter 模块冻结主干，引入 EMA（指数移动平均）保持参数稳定；在联合损失中设置 $\lambda_{pre}$ 控制预训练知识保留比例 | 若适配器容量不足，可能无法充分利用预训练知识 |
 
-**当前方案最大风险**：意图编码器在少样本下将错误/模糊任务提示编码为过度自信的意图 z，结合痛点阈值误报/漏报，导致机器人在高失效风险状态下执行与真实意图不符的机构重构（如在需缓慢通过的狭窄缝隙被误判为“高速巡航”而切换到轮模式并撞毁）。
+**当前方案最大风险**：竞赛扰动强度 $\rho_K$ 的界定与行为克隆示例集 $\mathcal D_{BC}$ 的覆盖率共同决定了系统在极端对抗环境下的底线安全性——$\rho_K$ 设小导致真实攻击绕过，设大导致正常语音在训练中被过度扰动降低基准性能；而 BC 若示例稀少，系统在遇及未见语音模式时可能过度依赖克隆而非真实学习到的鲁棒特征。因此必须通过**竞赛强度的动态上调线制**与**克隆示例的活跃扩充机制**相结合，并始终保留‘危险动作黑白名单 + 跨模态实体存在性检查’作为不可协商的最后一道硬约束。
+
+---
+【本轮结论】
+本轮通过引入‘竞赛策略’实现抗扰动的显式 worst-case 保证，用‘行为克隆’从安全示例构建合法的策略起点，利用‘预训练’的大规模基座模型提供强大的声学-语义特征，三者协同将SPEECH-SHIELD-ROL 从‘被动多闸门防御’提升至‘主动内生鲁棒’的新范式，同时通过硬性危险指令黑名单与跨模态实体检查作为不可协商的兜底兜底。
 <!-- ARTIFACT:END -->
