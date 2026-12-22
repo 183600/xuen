@@ -3,60 +3,110 @@
 > 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：泛化能力 / 视觉定位）
+# 灵感循环 · 本轮（灵感词：仿真到现实迁移 / 情感计算 / 推理延迟）
 
-> 检索日期：2026-12-22。本轮承接 QUASAR-ROL（双速率 MLLM、精度级联、量化感知共形、开放词表语义图）、SLAM-ROBUST（实例分割、同步SLAM、三层碰撞势、动态障碍图、$G_{SLAM}$）与 SPEECH-SHIELD-ROL-v2（抗干扰声学前端、多假设共形、随机平滑认证、竞赛训练、行为克隆、预训练基座、$G_{ASR}$）的全部积累，提出 **GENLOC-ROL**：Generalization-Calibrated, Uncertainty-Aware Visual Localization for Robust Locomotion。核心主张：此前所有轮次都默认「局部化/定位给出的位姿可信」，却没有回答更前置的问题——当机器人被部署到**训练分布之外的场景、外观、光照、视角与相机内参**时，学习型视觉定位/地点识别会不会**静默地自信出错**？本轮把**泛化能力**做成「可在线度量、可共形校准、可触发降级」的定位可靠性维度，把**视觉定位**从「输出单个位姿的模块」升级为「多假设 + 几何一致性 + 分布移位加权共形位姿集 + 测试时自适应 + 主动重定位」的一等观测流，并把定位不确定性和泛化裕度显式传播进 SLAM-ROBUST 的三层碰撞势与 QUASAR-ROL 的质量向量 $q_t$。
+> 检索日期：2026-12-22。本轮从语音-运动赛道切换到 Unitree **UniBot World Challenge（UniBot-V1）**。官方事实：Unitree G1 人形、32 项真实桌面操作、32,000 条演示 / 169 小时、5 类泛化设置（位置变化、干扰物、背景差异、未见物体、人类干扰）、通用赛道单模型、远程 policy server 评测，按**平均成功率 + 步骤分**排名。保留前几轮可迁移的方法论（不确定性门控、共形校准、分层降级、BC 安全基线），删除语音/运动控制专用内容。
 
-**直觉解释（先给画面，再给定义）**：
-- **泛化能力**：不是把地图「背下来」，而是到了没见过的城市还能靠地标认出「我在哪」；更关键的是，一个诚实的导航者在自己不熟时会说「我不太确定」，而不是自信地报一个错误坐标。对机器人而言，泛化能力 = 在未见域上的性能保持 + **知道自己何时不知道**（选择性泛化/OOD 自检）。
-- **视觉定位**：不是「看一帧、算一个位姿」就完事，而是同时保留若干候选位姿（来自不同地标检索结果/位姿回归），用重投影残差、共视关系与时序一致性互相「对质」；若候选分歧太大，就主动转头/环视/寻找地标做重定位，而不是硬着头皮往前走。
-- **两者结合**：当泛化分数低（当前画面陌生）时，定位的位姿集合自动变宽、碰撞势自动膨胀、速度自动下降，甚至进入 $G_{LOC}$ 降级；只有当泛化裕度与几何一致性同时过关，才允许把「精确但危险的快速运动」交给下游规划器。
+## 一、官方事实核验（截至 2026-12-22）
 
-**本轮动机**：
-- SLAM-ROBUST 的 $G_{SLAM}$、三层碰撞势和 QUASAR-ROL 的规划都建立在「当前位姿可信」之上；然而真实部署中的开放环境、光照/季节/服装/遮挡变化、相机标定漂移、地图过期与「绑架机器人」场景，会让学习型视觉定位/地点识别产生严重的**分布外静默失效**。
-- 深度定位模型的置信度（softmax/检索相似度）在 OOD 下同样过自信；必须引入**几何自检**、**分布移位感知共形位姿集**、**在线泛化分数**与**主动重定位**四类证据。
-- 泛化能力不能只靠离线留一环境评测宣称，还要能在线上以 OOD/新颖度分数近似并驱动安全策略——即「可测泛化」。
-- 机器人天然拥有多视角、运动连续性与已有语义图；可利用视角多样性、几何一致性与时序滤波获得低成本的重定位纠错能力。
+- **32 项任务与逐项评分细则公开**：挑战赛页面直接暴露 `tasks_v2/<slug>/info.json`，每项含 `score_steps` 与分值。例如 T01 挂杯子 = 抓杯把 50 + 挂到标记位 50；T06 颜色排列 = 红右 30 + 绿中 30 + 黄左 40；T09 工具箱 = 4×25；T16 叠毛巾 = 5×20。步骤分是**密集、可分解、带权重**的，不是二值成功。
+- **人类干扰是“进度回滚”而非单纯遮挡**：官方 `generalization` 字段写明 human_1/human_4 会移动物体、拿走物体、把已完成的子目标破坏（如“拧开盖子之后拧动回来”“拉上拉链之后拉开”“叠了第二个之后拿下第二个”“把插头拔起”“中途把锁拿走”）。这直接惩罚开环执行动作块、没有恢复行为的策略。
+- **未见物体设置会删改关键对象**：如“缺少红色杯子和塑料架子”“缺少不同果篮”“不同类型的试管”“缺少不同的球拍套装”“缺少不同的收纳盒以及耳机托盘”。像素级记忆和固定类别检测会失效，需要语言引导的开放词表 grounding。
+- **数据与接口**：LeRobot v3.0，4 路相机（head_stereo_left/right + wrist_left/right，480×640），30fps；状态含双臂 7+7、夹爪、下肢 15、腿部 6+6、EE 位姿；动作含 arm/gripper/lower_body/pivot/gripper_controls/EE。提交模板为 `unitreerobotics/unibot_submission`：策略类暴露 `metadata`、`get_action(obs)`、`reset()`，从 8765 起连续端口一机一端口，metadata 声明控制空间、观测键、时序堆叠、图像缩放、动作块长度；官方监控延迟与一致性。
+- **榜单必须谨慎引用**：`leaderboard.html` 仍带 “coming soon” 遮罩，源码注释写明是 “real, randomly-generated leaderboard”。因此本轮**不把任何榜单数字当作官方结果**；只把它当作“当前真实系统成功率仍然很低”的旁证，所有方案以官方任务/评分/接口为准。
+- **基线画像**：Unitree `UnifoLM-WLA-1.0`（6B，约 2500h 真机、64 任务、30Hz、30 步动作块、54 维动作、24GB GPU 可微调）是最强同源基线；MolmoAct 7B（动作推理、OOD 强）、WALL-OSS-0.5 4B（flow-matching、单帧输入）、DreamZero 14B（视频世界动作模型、7Hz）、GigaBrain-0（世界模型造数据、RGB-D）、GR00T N1.5 3B。共同短板：成功-only 演示、无显式恢复、无 rubric 进度、较大推理延迟、对未见物体/背景缺校准。
+- **参赛者证据**：`palontologist/unibot-muscle-memory` 用 800K 参数、纯本体感受、手写 phase engram 做到 17/32；后期 “Brain Router” 32/32 但依赖人工 phase 与 HSV 伺服；作者自述发现 10 个失效的 grasp supervisor、13 个“盲”phase engram，且启发式评分曾误报 100/100 而视觉实际 0–30。这说明：**低延迟本体策略有效，但手写阶段与无校准验证不可靠；视觉进度验证是刚需**。
 
-**本轮核心判断**：
-1. **泛化可测（OOD 与选择性泛化）**：用描述子空间密度/能量分数与域距离得到在线泛化分数 $\gamma_{gen,t}$，并校准其与定位误差的条件风险 $\Pr[\text{err}>\epsilon \mid \gamma_{gen}]$。
-2. **定位多假设化**：检索 top-K 地标 + PnP/位姿回归得到位姿假设集 $\Xi_t$，以重投影残差、共视一致性与时序一致性构造几何共识 $c^{geo}_t$ 与位姿分歧 $\Delta_\xi$。
-3. **移位下仍可覆盖**：采用似然比加权的共形预测构造位姿可信集 $\mathcal C^{pose}_t$，并把权重估计误差显式计入覆盖率界，使 covariate shift 下的覆盖仍有下界。
-4. **不确定性进入安全壳**：由 $\mathcal C^{pose}_t$ 与位姿协方差 $\Sigma_t$ 得到位置/航向不确定度，进而膨胀三层碰撞势、收紧速度上限、扩大安全距离。
-5. **在线自适应且不忘本**：测试时自适应只在信任域内更新少量 adapter/normalization 参数，并设遗忘监测与回滚，保证域适应收益不被源域灾难性遗忘抵消。
-6. **闭环降级**：新增 $G_{LOC}$ 降级模式与主动重定位动作（原地环视、转向地标、回退到最近已确认位姿、安全停止），置入统一降级格；$q^{loc}_t$ 与既有 $q_t$ 融合。
+## 二、三个结构性缺口
 
-**形式化框架（全新编号 156–175）**：
-156. **视觉观测与内参**：$I_t\in\mathbb R^{H\times W\times3}$ 为当前图像，$K_t\in\mathbb R^{3\times3}$ 为相机内参；多视角窗口 $\mathcal I_t^w=\{I_{t-k}\}_{k=0}^{L_w-1}$。
-157. **混合地图**：$\mathcal M_t=(\mathcal M^{topo}_t,\mathcal M^{geo}_t,\mathcal M^{sem}_t)$，分别存放拓扑地点节点、几何地标点云/路标与继承自 QUASAR-ROL/SLAM-ROBUST 的开放词表语义图。
-158. **学习型定位器与多假设输出**：$f_\theta(I_t,K_t,\mathcal M_t)\to\Xi_t=\{(\hat\xi_{t,j},w_{t,j},\mathcal V_{t,j})\}_{j=1}^{J}$，其中 $\hat\xi_{t,j}\in SE(3)$ 为候选位姿，$w_{t,j}$ 为归一化权重，$\mathcal V_{t,j}$ 为支撑地标/检索匹配集。
-159. **几何一致性**：$c^{geo}_t=\frac{1}{J}\sum_{j=1}^{J}w_{t,j}\,\rho^{inl}_j\exp(-\bar e^{reproj}_j/\tau_e)\,\mathbf 1[\text{covisible}_j]$，其中 $\rho^{inl}_j$ 为 RANSAC/重投影内点率，$\bar e^{reproj}_j$ 为平均重投影残差；位姿分歧 $\Delta_\xi=\sum_j w_j\,d_{SE3}(\hat\xi_{t,j},\bar\xi_t)$，$\bar\xi_t=\sum_j w_j\hat\xi_{t,j}$。
-160. **泛化/OOD 分数**：$\phi(I)$ 为视觉描述子；$s_{ood}(I)=d_{kNN}(\phi(I),\mathcal D_{ref})$ 或能量分数 $-\log\sum_i\exp(\phi(I)^\top \phi(r_i))$；在线泛化分数 $\gamma_{gen,t}=\sigma\big(-(s_{ood}(I_t)-\tau_0)/s_\tau\big)\in[0,1]$，越大表示越「熟悉/可信」。
-161. **泛化差距与选择性风险**：$\mathrm{GG}(\theta)=\mathbb E_{D_{out}}[\ell_{loc}]-\mathbb E_{D_{in}}[\ell_{loc}]$；条件风险 $R(\epsilon\mid\gamma)=\Pr[d_{SE3}(\hat\xi,\xi^*)>\epsilon\mid\gamma_{gen}=\gamma]$ 需经校准并随 $\gamma$ 单调不增。
-162. **域距离泛化界**：$\mathrm{GG}(\theta)\le \sqrt{\tfrac12 d_{\mathcal H\Delta\mathcal H}(D_{in},D_{out})}+\sqrt{\tfrac{1}{N}\log\tfrac{2}{\delta}}+\text{复杂度项}$（或以 $TV$/MMD 替代），用于离线留一环境评测与上线阈值设计。
-163. **移位加权共形位姿集**：非一致性分数 $s_j=d_{SE3}(\hat\xi_j,\xi^*)$；目标域/源域密度比 $\omega(x)=p_{out}(x)/p_{in}(x)$（截断为 $\bar\omega$）；加权分位数 $\hat q^{loc}_{1-\delta}$ 由加权经验分布求得；$\mathcal C^{pose}_t=\{\xi: s(\xi)\le \hat q^{loc}_{1-\delta}\}$，在加权可交换性与权重误差 $\epsilon_\omega$ 下有 $\Pr[\xi^*\in\mathcal C^{pose}_t]\ge 1-\delta-\epsilon_\omega$。
-164. **位姿不确定度**：$\Sigma_t=\sum_j w_j(\hat\xi_{t,j}-\bar\xi_t)(\hat\xi_{t,j}-\bar\xi_t)^\top+\Sigma_{geom,t}$；$\sigma_{pos,t}=\sqrt{\mathrm{tr}(\Sigma_t^{pos})}$，$\sigma_{yaw,t}=\sqrt{\Sigma_t^{yaw}}$，并可由 $\mathcal C^{pose}_t$ 的半径互相校验。
-165. **不确定性感知碰撞势**：$\tilde\Phi^{(k)}_t(\mathbf x)=\Phi^{(k)}_t\big(\mathbf x;\,r_i\leftarrow r_i+\kappa_k\sigma_{pos,t},\ \theta_{margin}\leftarrow\lambda_k\sigma_{yaw,t}\big)$，即障碍几何膨胀与势场角向加宽；$\tilde\Phi_t=\max_k\tilde\Phi^{(k)}_t$，保证可信位姿集内处处保守。
-166. **泛化感知路由**：$m^*=\arg\max_{m\in\{\text{map},\text{landmark},\text{relocalize}\}} g_m(\gamma_{gen,t},c^{geo}_t,\mathrm{vol}(\mathcal C^{pose}_t))$，对应已知/半已知/未知三态；未知态禁止快速运动并优先重定位。
-167. **测试时自适应（TTA）**：$\theta_{t+1}=\theta_t-\eta\nabla_\theta\mathcal L_{tta}$，约束 $\|\theta_{t+1}-\theta_0\|_2\le\epsilon_{TTA}$；$\mathcal L_{tta}=\mathcal L_{cons}+\lambda_e\mathcal L_{ent}+\lambda_g\mathcal L_{geom}$；并维护遗忘监测 $\Delta_{forget}$ 与回滚条件。
-168. **主动重定位触发**：$\Gamma_{loc}=\mathbf 1[\gamma_{gen,t}<\tau_{gen}]+\mathbf 1[c^{geo}_t<\tau_{geo}]+\mathbf 1[\Delta_\xi>\tau_\xi]+\mathbf 1[|\mathcal C^{pose}_t|>N_{max}]$；$\Gamma_{loc}>0$ 触发主动重定位/降级。
-169. **主动重定位策略**：$\pi^{reloc}$ 在环视、转向高共视地标、沿原路回退到最近已确认位姿等动作中选择，直至 $\Gamma_{loc}=0$ 或超时进入 $G_{LOC}$。
-170. **定位质量向量**：$q^{loc}_t=(\gamma_{gen,t},\,c^{geo}_t,\,1-\tilde\Delta_\xi,\,\mathrm{vol}(\mathcal C^{pose}_t)^{-1},\,\sigma_{pos,t}/\sigma_{max},\,1-\Delta_{forget})$；与既有 $q_t$ 拼接/加权融合。
-171. **降级模式 $G_{LOC}$**：仅使用最近已确认位姿或安全停止（速度 $v\le v_{safe}$），禁止在定位闸门未通过时执行快速/新动作；统一降级格优先级 $G_{LOC}>G_{ASR}>G_{SLAM}>G_4>G_2>\text{正常}$。
-172. **泛化训练损失**：$\mathcal L_{gen}=\mathcal L_{loc}+\lambda_{inv}\mathcal L_{inv}+\lambda_{ood}\mathcal L_{ood}+\lambda_{meta}\mathcal L_{meta}$；$\mathcal L_{meta}$ 为跨环境 episode/留一域元学习，$\mathcal L_{inv}$ 为外观/几何增强不变性，$\mathcal L_{ood}$ 为 OOD 分数与条件风险的校准损失。
-173. **联合损失**：$\mathcal L_{GENLOC}=\mathcal L_{SPEECH-SHIELD-v2}+\lambda_{loc}\mathcal L_{loc}+\lambda_{gen}\mathcal L_{gen}+\lambda_{cal}^{loc}\mathcal L_{conformal}^{loc}+\lambda_{tta}\mathcal L_{tta}$。
-174. **复杂度与时延**：检索 $O(N\log N)$（ANN），PnP $O(JN_k)$，TTA 摊还 $O(|\theta_{adapter}|)$；总定位时延约 10–40ms；主动重定位为条件触发的秒级恢复过程。
-175. **风险界**：若 OOD 漏报 $\land$ 几何验证误通过 $\land$ 移位共形不覆盖 $\land$ 主动重定位超时同时发生，则错误位姿可能驱动运动；概率由各失效事件 union bound 控制，但**对抗性外观/地图投毒**可同时抬高 $\gamma_{gen}$ 与 $c^{geo}$，故必须以「未知区域限速/禁入 + 最近已确认位姿兜底」作为不可协商的硬约束。
+1. **步骤分被浪费**：现有 VLA 以整任务成功为训练目标，但评测是加性步骤分。一个能稳定完成前 2 个子目标、最后一个失败的策略仍可拿 50–80 分；一个只会“冲整任务”的策略一旦早失败就是 0。应当把官方 rubric 变成**在线可估计的密集进度信号**，显式优化“已得分数”和“可恢复性”。
+2. **人类干扰是恢复问题，不是鲁棒性问题**：成功-only 数据里没有“被回滚后如何重做”的样本。仅靠数据增强或更大模型无法凭空产生恢复行为；需要**恢复数据引擎 + 运行时进度监控 + 重规划**。
+3. **延迟与接触丰富控制冲突**：远程 policy server、6B–14B VLA 的单次推理很难稳定覆盖 30Hz；而拉链、插网线、拧瓶盖、针管、叠毛巾等任务需要 30–50Hz 的力/位闭环。需要**慢语义规划 + 快反应控制的双系统**，并把动作块、观测缩放、缓存、端口隔离做到极致。
 
-**下轮遗留**：
-- OOD 分数的跨环境可迁移性：如何避免 OOD 检测器本身在更远域上失效（二阶泛化）？
-- 移位加权共形中密度比 $\omega(x)$ 在目标域无标签时如何稳定估计，及其置信界。
-- TTA 的长期稳定性与遗忘监测：开放世界连续部署数周后的参数漂移与回滚策略。
-- 多模态定位融合（视觉+LiDAR+语义图+IMU）在跨模态缺失下的鲁棒性与冲突仲裁。
-- 主动重定位的动作选择与代价：何时值得环视/回退 vs 直接安全停止。
-- 地图更新与隐私/记忆：新场景地标在线写入地图后的验证与污染防护。
+补充两个次要缺口：未见物体/背景需要测试时校准与开放词表 grounding；仿真能造恢复数据但存在 real2sim gap，必须**按 gap 加权**而不是无差别混训。
 
-**本轮最大风险**：泛化分数/OOD 检测与几何一致性都可能被精心构造的外观或地图投毒同时欺骗，导致「自信的 OOD 错误定位」绕过所有软闸门；因此必须把「未测绘区域限速/禁入 + 最近已确认位姿兜底」作为不可协商的硬约束。
+## 三、灵感词映射
+
+- **仿真到现实迁移 → Real2Sim2Real Recovery Data Engine（RDE）**：用 4 路相机做 3DGS/NeRF 数字表亲，按官方 human 注记生成“移动/拿走/回滚/替换/遮挡”扰动，采恢复轨迹；用视觉 gap + 动力学 gap + 接触 gap 估计器给每条仿真数据加权，高 gap 的变形体/接触任务以真机 live-flight 数据为主。不是“sim 越多越好”，而是“**只在 gap 低的地方用 sim**”。
+- **情感计算 → Valence-Arousal Meta-Controller（VAMC）**：不做人脸/语音情绪识别（比赛不评、也观测不到），而是把“情感”重解释为**机器人自身的二维元认知状态**：valence = 预期进度（progress critic 的 Δρ），arousal = 不确定性/风险（集成分歧、OOD、接触异常、进度熵）。用这二维状态决定“继续/恢复/重规划/保分/让行”、动作块长度与算力分配。
+- **推理延迟 → Latency-Adaptive Dual-System（LADS）**：慢 VLA 出语义动作块与 phase，快控制器/经典 primitive 以 30–50Hz 执行并纠正；投机式多动作块草稿 + 进度 critic 验证；延迟条件训练与时间对齐；接口侧做观测裁剪、224px、状态缓存、异步推理、TensorRT/ONNX。
+
+## 四、创新点（按优先级）
+
+### I1. Rubric-to-Progress Distillation（RPD，核心）
+- **动机**：官方 rubric 是免费的 task decomposition 先验，但现有模型没有用它做在线进度估计。
+- **做法**：用 VLM 把 `score_steps` 解析成子目标序列与权重；在小规模演示上用 VLM 伪标注 + 物体状态变化点 + DTW 对齐子目标边界，训练轻量进度 critic $q_\phi(k\mid o_t,l)$（SigLIP/DINOv2 + 时序 Transformer），输出每个子目标的完成概率；用保序/单调约束与共形校准，得到可用的 $\rho_t=\sum_k w_k\hat y_{t,k}$。
+- **差异**：不是再训一个更大的 VLA，而是给任意 VLA 加一个**可解释、可校准、低成本**的进度观测器；它同时服务训练（progress-weighted BC）、推理（best-of-N、恢复触发）和评测（步骤分自检）。
+- **可行性**：32 个任务、每任务 5 个左右子目标，标注成本可控；critic 可跑 10–20Hz；官方 rubric 已给出权重，不需要人工设计 reward。
+- **步骤**：解析 rubric → 伪标注 5–10 条/任务 → 训练 critic → 共形校准 → 接入训练/推理。
+- **风险**：伪标注边界噪声；用共形集与滞回避免频繁误触发；对变形体用关键点/分割而非纯语义。
+
+### I2. Real2Sim2Real Recovery Data Engine（RDE）
+- **动机**：人类干扰会回滚进度，成功-only 数据没有恢复样本；仿真可以低成本生成“失败→恢复”轨迹，但直接混训会被 gap 拖累。
+- **做法**：3DGS/NeRF 重建桌面与物体，导入 G1 模型与物理参数；按官方 human 注记建立扰动目录（平移、拿走、回滚子目标、替换未见物体、遮挡、换背景）；用运动规划 + 脚本 primitive + 遥操作生成“从扰动状态回到最后完成子目标”的恢复轨迹；训练 gap 估计器 $d_{gap}$，以 $w_{sim}=e^{-\lambda d_{gap}}$ 加权；每条仿真轨迹在真机抽检，失败则丢弃。
+- **差异**：现有 sim2real 多用于“更多成功演示”；本方案专门造**恢复/纠错**数据，并且按任务接触属性选择 sim 或 real，而不是无差别扩数据。
+- **可行性**：4 路相机足以做静态 3DGS；G1 与桌面物体可建模；恢复轨迹可由 scripted primitive 生成，不必 RL；若规则不允许仿真，退化为“真机扰动飞轮”（记录评测中的失败与人工干预，回放微调）。
+- **风险**：变形体/接触丰富任务 gap 大；用 gap 权重压低，主要靠真机数据；规则不明确，先按“允许公开预训练 + 仿真增强”假设，规则禁止则切换 fallback。
+
+### I3. Latency-Adaptive Dual-System with Speculative Chunks（LADS）
+- **动机**：6B–14B VLA 在远程服务器上很难稳定 30Hz；接触丰富子目标需要快速闭环。
+- **做法**：慢系统 $\pi_S$（UnifoLM-WLA-1.0 / MolmoAct）出 16–32 步动作块、phase logits、不确定性；快系统 $\pi_F$（10–50M 轻量视觉伺服/本体策略）30–50Hz 执行并可覆盖；$\pi_S$ 异步生成 $M$ 个候选块，进度 critic 预测每个块的 $\Delta\rho$，VAMC 做风险敏感选择；动作块长度随 valence/arousal 自适应；训练时注入随机延迟并做时间对齐。
+- **差异**：不是单纯量化/蒸馏，而是**按进度不确定性动态分配算力**；慢模型负责“做什么”，快模型负责“现在怎么做准”。
+- **可行性**：提交接口本就支持 action chunk、obs 选择、图像缩放、时序堆叠；UnifoLM 24GB 可微调；快控制器可用蒸馏 + 经典 primitive 快速得到。
+- **风险**：双系统切换抖动；用滞回与置信阈值；快控制器分布外；用进度 critic 与 OOD 门控。
+
+### I4. Valence-Arousal Meta-Controller（VAMC）
+- **动机**：需要把“进度/风险”变成可执行的元决策，而不是一堆独立阈值。
+- **做法**：$v_t=\tanh(\Delta\rho_t/\rho_{ref})$，$a_t=\sigma(\lambda_1 H(q_\phi)+\lambda_2\mathrm{disag}(\pi_S)+\lambda_3 d_{OOD}+\lambda_4 c_{contact})$；元动作 = 继续/恢复/重规划/保分/让行；风险敏感选择 $\arg\max_A \mathbb E[\Delta\rho(A)]-\lambda a_t\mathrm{Var}[\Delta\rho(A)]$；高 arousal 调慢系统/多候选，低 arousal 用快系统；检测到人手/物体被拿走时先让行再重估进度。
+- **差异**：把 affective computing 从“读人”改为“读自己”，不依赖不可观测、也不被评分的情绪通道；二维状态比多阈值更稳、更可解释。
+- **可行性**：所有输入（进度熵、集成分歧、OOD、接触电流/力）都可从现有接口获得；元控制器可先规则化，再用少量真机数据学阈值。
+- **风险**：arousal 误报导致过度保守；用共形校准与“保分”模式兜底，确保不会因恢复而丢掉已得子目标。
+
+### I5. Test-Time Calibration + Open-Vocab Grounding + Hybrid Primitives（TTC-H）
+- **动机**：未见物体/背景差异 + 接触丰富子目标，是纯端到端 VLA 最不稳的两类。
+- **做法**：测试时做直方图匹配/白平衡/背景归一化；用 GroundingDINO/SAM + 指令名词做开放词表目标定位与 3D 位置估计；用句向量把评测指令映射到 rubric（不假设 task id）；对拉链、插网线、拧瓶盖、针管、叠毛巾等子目标，路由到阻抗/力位/视觉伺服 primitive；primitive 参数由慢系统给出，快系统执行。
+- **差异**：不是“纯神经 end-to-end”或“纯经典 pipeline”，而是**神经语义路由 + 经典接触控制**；在单策略服务内完成，符合提交形态。
+- **可行性**：经典 primitive 在 2–3 周内可调；G1 的腕部相机与本体感受足够做视觉伺服；开放词表检测器可离线/服务端跑。
+- **风险**：规则可能要求“单一神经网络”；若禁止外挂模块，则把 primitive 蒸馏进快控制器，保留同一接口；检测器延迟用异步/裁剪控制。
+
+## 五、集成方案：RAPID-OP
+
+**RAPID-OP = Rubric-Aware, Progress-Informed, Dual-system Operation Policy**。数据流：
+
+```
+4 相机 + 本体状态 + 指令
+   → 测试时校准 / 开放词表 grounding
+   → 慢 VLA（语义动作块 + phase + 不确定性）
+   → 进度 critic（子目标完成概率 + ρ_t）
+   → VAMC（valence/arousal → 继续/恢复/重规划/保分/让行）
+   → 快控制器 + 接触 primitive（30–50Hz）
+   → 动作
+   ↑________ 恢复数据引擎（RDE）离线训练 ________|
+```
+
+**为什么可能赢**：步骤分是加性的，RPD 让策略显式“先拿稳前 50–80 分”；人类干扰回滚进度时，RDE + VAMC 能重做已回滚子目标，而开环基线直接丢分；LADS 把慢语义与快接触控制解耦，既保留大模型泛化又满足 30Hz；TTC-H 处理未见物体/背景。目标不是把 32 个任务的成功率都刷到很高，而是把**平均步骤分**和**抗干扰成功率**同时抬起来。
+
+## 六、资源、步骤与可行性
+
+- **数据**：官方 32k 演示 + 4 相机；每任务 5–10 条 VLM 子目标伪标注；仿真每任务 100–300 条恢复轨迹；真机 live-flight 记录失败/干预。
+- **算力**：8×A100 训练 critic/快控制器/蒸馏；UnifoLM-WLA-1.0 单卡 24GB 可微调；3DGS 每任务 1–2 小时。
+- **人力**：2–3 人，分别负责 RPD/评测、RDE/仿真、LADS/系统集成。
+- **六周计划**：W1–2 基线复现 + rubric 解析 + critic；W3–4 RDE + 恢复训练；W5 LADS + VAMC + TTC-H；W6 消融 + 真机评测 + 规则核验。
+- **最小可行版本**：只做 RPD + LADS + 保分元控制，不依赖仿真，也能在步骤分上明显优于纯 BC 基线。
+
+## 七、风险、假设与诚实边界
+
+- **规则未知**：Feishu 参赛手册（中文 `Uz7OdFBcDoqP1dxgH62cHW1CnMh`、英文 `ZNHIdaGx0oPOlBxNVxkcswqqnnh`）当前不可访问；外部预训练、仿真数据、经典 primitive、多 checkpoint 是否允许未核实。所有方案按“允许公开预训练 + 仿真增强”的乐观假设设计，并保留“仅官方数据 + 真机扰动”的 fallback。
+- **榜单不可信**：不引用具体榜单分数作为目标或证据；以官方 rubric、接口与独立复现为准。
+- **sim2real gap**：变形体/接触丰富任务 gap 大；gap 加权 + 真机抽检 + 规则允许时优先真机。
+- **进度 critic 误差**：共形校准、单调约束、滞回；恢复前先确认“确实回滚”，避免把正常波动当失败。
+- **延迟**：6B VLA 仍可能超预算；双系统 + 异步 + 蒸馏；以 p95 延迟而非均值做门槛。
+- **单模型约束**：以一个策略服务为提交单元；若规则要求单一神经网络，则把 primitive/检测器蒸馏进快控制器，保留同一 `get_action` 接口。
+- **本轮最大风险**：把“rubric 进度”估错，导致策略在错误时机恢复或保分，反而破坏本来能完成的子目标。因此 RPD 必须与 VAMC 的滞回、共形覆盖和“恢复后重新验证”绑定，且恢复动作要可撤销、可回退。
+
+## 八、一句话下注
+
+**押注：UniBot 的胜负手不是把 32 个任务塞进一个更大的 VLA，而是把官方 rubric 变成在线可估计的密集进度信号，用“gap 加权的仿真恢复数据 + 双系统低延迟 + 风险敏感元控制”把步骤分和抗干扰成功率同时抬起来；先赢步骤分，再赢成功率。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
