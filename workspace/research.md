@@ -3,64 +3,63 @@
 > 本文件由 xuen 维护：『想法区』『产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 本轮（灵感词：具身智能大模型 / 扩散策略 / 多语言支持）
+# 灵感循环 · 本轮（灵感词：技能组合 / 零样本泛化）
 
-> 检索日期：2026-12-21。本轮承接 DIR-ROL / VERSA-ROL / MADR-ROL / DIVA-ROL / CASA-ROL / ARENA-ROL / GRACE-ROL / QNAV-ROL 的积累（双模事件-帧感知、意图潜变量、痛点失效风险、动态避障、工具调用、分层实时预算、安全护盾、多轮澄清、语义安全与共形认证、移动底盘-抓取联合规划、语音流式意图与 ROS2 契约层、多源数据质量熔断与降级、自主导航事务、真机 rosbag2 评测闭环），提出 **GLIDE-ROL（Guided Language-Integrated Diffusion Embodiment for Reconfigurable Locomotion Online Verification）**。核心主张：把**具身智能**从「模块化小模型管线」升级为 **VLA 统一语义骨干 + LoRA 机器人适配器**，事件/帧/本体/多语言指令/质量向量共享一个 token 空间，跨模态一致性校验在统一空间内天然完成（直接补强 QNAV-ROL 的多源交叉验证缓解手段）；把**策略生成**从「高斯单点输出 + 事后护盾拦截」升级为**安全引导扩散策略**，痛点分数、质量向量与碰撞裕度以引导梯度进入每个去噪步，形成「生成期约束 + 终点共形验证」双保险；把**多语言支持**从「单语 ASR + 固定关键词」升级为**跨语言共享意图空间 + 逐语言共形校准 + 多语言 KWS 旁路 + 语言识别降级**。
+> 检索日期：2026-12-22。本轮承接 DIR-ROL / VERSA-ROL / MADR-ROL / DIVA-ROL / CASA-ROL / ARENA-ROL / GRACE-ROL / QNAV-ROL / GLIDE-ROL 的积累（双模事件-帧感知、意图潜变量、痛点失效风险、动态避障、工具调用、分层实时预算、安全护盾、多轮澄清、语义安全与共形认证、移动底盘-抓取联合规划、语音流式意图与 ROS2 契约层、多源数据质量熔断与降级、自主导航事务、真机 rosbag2 评测闭环、VLA 统一语义骨干 + 安全引导扩散 + 多语言共形校准），提出 **MOSAIC-ROL（Modular Skill Assembly with Invariant Certification and Zero-shot Compositional generalization for Reconfigurable Locomotion Online Verification）**。核心主张：把**技能组合**从「端到端大策略/手工状态机」升级为**带契约的类型化技能代数**——每个原子技能携带共形预/后置谓词与安全不变式，组合按文法拼接、以「假设-保证」递归合成安全证书与共形预算 \(\delta_{node}\)；把**零样本泛化**从「指望网络插值」升级为**不变内核 + 上下文章节旋钮的因式化技能 + 支持域新颖度弃权**——新任务只需重组已见技能、新本体/载荷只调旋钮，超出支持域则主动弃权并回退到 GLIDE-ROL 安全引导扩散或澄清；接触丰富的技能边界由 GLIDE-ROL 条件扩散做平滑过渡。
 
 **直觉解释（先给画面，再给定义）**：
-- **具身大模型**：给轮足机器人装一片「多模态大脑皮层」——事件相机的脉冲流、帧相机图像、关节/IMU 本体感知、人的一句话（「去厨房拿水杯」或「bring me the cup from the kitchen」）都被 token 化进统一语义空间；冻结的大 VLM 提供常识与跨任务迁移，LoRA 适配器让算力增量在边缘可控；各模态保留自己的投影头，「事件流与图像讲的故事不一致」立即在统一空间内表现为跨模态分歧 $\delta_t$——QNAV-ROL 想要的多源交叉验证由此获得一个原理性实现。
-- **扩散策略**：雕刻家从一块噪声里雕出未来 0.8 秒的动作块，雕刻全程有一只「安全之手」在拉——每个去噪步，世界模型 rollout 出的未来状态被痛点头与碰撞裕度打分，其梯度把动作块往安全区域拉；「绕行」与「等待让行」都被雕成高概率峰（多峰分布），而不是像高斯策略那样平均成一条危险的中间路线；雕完再由共形认证器验一次成品，失败则加大引导系数重雕（≤2 次）或回退到缓存的安全动作块。
-- **多语言**：方言「厨房头拿杯杯来」与英文 "fetch the cup in the kitchen" 被同一多语言编码器映到相邻意图向量；每种语言有自己的共形阈值（普通话紧、带噪粤语松而不失控），KWS 旁路关键词（「停」「stop」「企住」）逐语言模糊匹配，语言识别低置信时自动落到最保守语言通道——安全旁路在方言环境中不再失效。
+- **技能组合**：每个技能是一块带标准接口的乐高积木——凸点就是前置条件 \(Pre\)、后置效果 \(Post\)、安全不变式 \(Inv\) 与终止条件 \(T\)。轮足机器人的技能库里躺着「爬楼梯」「搬箱子」「过窄门」「伸手取物」；「搬箱子过窄门再上楼梯」不是新训练一个策略，而是按类型文法拼装积木：只有上一块的「积木顶面」（后置效果）与下一块的「积木底面」（前置条件）匹配才允许拼接，否则文法拒绝或插入过渡块。每块积木接口的契合度不是拍脑袋，而是由独立校准集上的共形失配率 \(\delta_{bind}\) 给出概率保证。
+- **零样本泛化**：学会「骑自行车」和「走独木桥」之后第一次「骑车过独木桥」，靠的不是背答案，而是把每个技能拆成两半——**不随环境变的不变运动内核**（怎么保持平衡、怎么迈步）与**随环境拧的上下文旋钮**（载荷多重、地面多滑、轮足构型怎么变）。新组合只拧旋钮、重组积木，不重学内核；若发现旋钮位置落在见过的范围之外（新颖度 p 值过小），系统承认「这次没把握」，弃权并退回 GLIDE-ROL 扩散策略或向人澄清，而不是硬闯。
+- **与 GLIDE-ROL 的接力**：GLIDE-ROL 解决「单一任务内的生成期安全引导与共形验证，但痛点势依赖未校准头部」；MOSAIC-ROL 在高一层用离散技能契约给出可审计的假设-保证链，在边界处再请 GLIDE-ROL 的引导扩散做接触平滑，形成「离散契约保证 + 连续生成兜底」的层次双保险。
 
-**本轮动机（承接前序积累，尤其 QNAV-ROL）**：
-- QNAV-ROL 上轮最大风险是「质量熔断与护盾降级不同步：事后拦截依赖对退化数据的检测时延」。扩散策略给出原理性回应：约束在生成期以 guidance 注入（每个去噪步），事后验证只作最后防线，「脏数据进入决策→护盾拦截」的窗口从控制周期量级收缩到生成过程内部。
-- DIR/VERSA/GRACE 的模块化小模型（$g_\xi,h_\phi,e_\kappa,M_\eta$ 各自独立）接口传递有信息损失与误差累积；VLA 统一骨干已在具身社区验证跨任务迁移，LoRA 可在边缘设备上保持算力增量可控。
-- 高斯策略只能表达单峰动作分布：面对「绕行 vs 等待让行」（两者皆合理）会平均成危险的中间动作；扩散的多峰分布天然覆盖此类歧义决策，且动作分块 + 时间集成机制与 100–1000Hz 控制环天然契合。
-- 生产环境多语多方言：单语意图编码器阈值未逐语言校准，误触发率跨语言相差一个量级；KWS 关键词只覆盖单一语言，安全旁路在方言环境失效。
+**本轮动机（承接前序积累，尤其 GLIDE-ROL）**：
+- GLIDE-ROL 最大风险是「安全引导势 \(\Phi_{safe}\) 依赖痛点头与世界模型两个未校准估计，引导系数过大时动作分布可能过保守塌缩或被错误梯度推向伪安全动作」。MOSAIC-ROL 的原理性回应：把安全保证向上一层迁到**可校准、可组合的技能契约**，每段技能有独立共形证书与预算，组合安全由假设-保证归纳而非单一势函数承担；GLIDE 引导扩散保留为边界平滑与弃权回退。
+- 端到端 VLA 策略每次新任务/新本体都要重采集数据微调，边缘数据闭环昂贵；技能复用与零样本组合是降低数据需求的根本杠杆。
+- 现有多数技能组合方法把技能当成无接口的黑盒调用，忽略「上一技能结束时状态是否落入下一技能前置条件」的接口失配；零样本泛化宣称常缺「组合外推误差如何进入安全界」的严格分解，深度一增误差就被隐含地放大。
+- 复式轮足机器人本体形态、载荷、地形变化大：真正的不变内核 + 上下文调制比「一任务一策略」更契合在线重构需求，但不变性正则若过度会丢掉任务必需的本体/载荷信息——需要显式风险权衡与支持域检测。
 
 **本轮核心判断**：
-1. **VLA 统一语义空间**：冻结 VLM + 机器人 LoRA 适配器；事件/帧/本体/多语言指令/质量向量 $\mathbf q_t$ 全部 token 化；意图头、痛点头、扩散条件读同一 context，消除接口误差累积；跨模态分歧 $\delta_t$ 升级为统一空间投影距离，成为质量交叉验证信号。
-2. **安全引导扩散策略**：动作块 $A_t$ 经 $K_d$ 步去噪生成，每步 $\tilde\epsilon=\epsilon_\psi-\lambda_g\sqrt{1-\bar\alpha_k}\nabla_{A}\Phi_{safe}$；安全势 $\Phi_{safe}$ 由痛点头（世界模型 rollout）、碰撞裕度、低质量陈旧惩罚组成；降级阶梯 $G_0$–$G_4$ 映射到生成配置 $(K_d,\lambda_g,H_c)$ 或暂停生成。
-3. **质量感知生成预算**：$K_d=\mathrm{clip}(\kappa_0+\kappa_1(1-\bar q_t)+\kappa_2 P_t,1,K_{max})$ 且须满足 $K_d(C_\epsilon+C_{wm}+C_p)\le T_{max}-T_{fixed}$；质量越低引导越强、步数越多但始终在预算内；超预算降级到一步蒸馏头。
-4. **生成+验证双保险**：终点共形认证（承接 GRACE-ROL）；失败则 $\lambda_g\leftarrow2\lambda_g$ 重采样 ≤2 次，仍失败回退缓存安全块 $A^{safe}_t$——引导不是验证，痛点头误差只能把动作推到伪安全位置的有界范围内。
-5. **多语言共享意图空间**：多语言指令编码器 + 跨语言 InfoNCE 对齐；逐语言共形校准 $\hat\tau_z^{(\ell)}$ 给出误接受上界 $\delta+O(\epsilon_{xl})$；多语言 KWS 旁路（模糊匹配，<50ms）作为方言环境安全基线。
-6. **多峰动作分布**：歧义场景（窄门 + 对向来人）下「绕行/等待」双峰保留；高斯基线会模态坍缩成碰撞路线；以模态覆盖率量化。
-7. **动作分块与时间集成**：$H_c$ 步块、指数加权集成、下一块 warm start（噪声尺度对齐）；warm start 变量纳入 Markov 状态不破坏策略梯度正确性；块内/块间模态一致性检查，模态翻转触发降速或澄清（接 CASA-ROL）。
-8. **质量门控数据筛选（继承 QNAV-ROL）**：扩散训练与 RL 微调仅高质量段全权重，低质量段降权不丢弃；少样本原型升级为 LoRA 适配器质量门控增量更新，保留最近 $N$ 版可回滚。
-9. **双速率执行**：VLA + 引导扩散 5–10Hz 出动作块；一步蒸馏头 50–100Hz 块间填充；安全旁路（多语言 KWS、急停、$D_{stop}$）硬实时，与生成管线解耦。
-10. **评测扩展**：rosbag2 增记 /diffusion/guidance_norm、/diffusion/K_d、/diffusion/retry_count、/lang/lid_conf、/lang/conformal；反事实问题升级为「若引导早 $k$ 步启动 / 系数加倍，碰撞概率如何变化？」。
+1. **带契约的技能原子**：技能库 \(\mathfrak S=\{\pi_k\}_{k=1}^{K}\)，每项附带共形预/后置谓词 \(\widehat{Pre}_k,\widehat{Post}_k\)、安全不变式 \(\widehat{Inv}_k\) 与终止条件 \(T_k\)，误覆盖水平分别受 \(\delta_{pre},\delta_{post},\delta_{inv}\) 约束。
+2. **类型化组合文法**：\(\sigma ::= \pi_k \mid \sigma_1\circ\sigma_2 \mid \sigma_1\parallel\sigma_2 \mid \mathrm{if}\,\phi\,\mathrm{then}\,\sigma_1\,\mathrm{else}\,\sigma_2 \mid \mathrm{repeat}(\sigma,n)\)；良型规则要求相邻接口 \(\widehat{Post}_{\sigma_1}\cap\widehat{Pre}_{\sigma_2}\ne\varnothing\) 且接口失配 \(\delta_{bind}\le\bar\delta_{bind}\)。
+3. **假设-保证合成**：组合树每个节点合成 \((A(\sigma),G(\sigma))\) 契约；若子项保证可推出后继假设则组合安全，证明可递归归纳，深度 \(m\) 的误差以并集界显式累积。
+4. **因式化技能与不变内核**：\(\pi_k(a\mid s,e)=\mu_k^{inv}(s)+\eta_k(e,\phi_k)\odot\sigma_k^{mod}(s)\)；\(\mu_k^{inv}\) 在环境/本体分割上以不变性风险正则学习，\(\eta_k\) 吸收载荷、地形、构型等上下文因子 \(e_t\)。
+5. **零样本组合泛化定义**：组合 \(\sigma^\star\) 未在训练任务标注中出现，但所有原子技能已见且组合深度 \(m\le m_{max}\)；零梯度步完成任务的概率为 \(p_{zs}\)，并给出由原子误覆盖、接口失配、上下文偏移三项组成的显式上界。
+6. **层级共形预算分配**：组合树节点按深度与接口数分配 \(\delta_{node}=w_{node}\delta\)，叶技能与接口分别占用预算，保证整棵树的总误覆盖 ≤ \(\delta\)。
+7. **支持域新颖度弃权**：在因子空间 \(e_t\) 上以密度/离群分数计算共形 p 值 \(p^{nov}_t\)；低于 \(\delta_{nov}\) 时判定「组合/上下文超出校准支持」，收紧阈值、澄清或回退 GLIDE-ROL，避免空头保证。
+8. **运行时组合监督器**：逐步核查 \(Pre_k,Inv_k,T_k\)、接口失配与终止超时；任何违背按「边界扩散平滑→GLIDE-ROL 回退→澄清→最小风险基元」优先级接管，安全旁路 ≥1kHz 独立线程。
+9. **边界扩散平滑（GLIDE 接力）**：技能切换窗口内由 GLIDE-ROL 条件扩散以技能模式 token \((\kappa_k,\phi_{phase})\) 为条件生成过渡动作块，经共形验证后拼接，压低离散切换冲击。
+10. **技能库增量与回滚**：新技能/新版本须通过独立校准集覆盖率与仿真+真机回归方可准入；保留最近 \(N\) 版技能库与 LoRA 适配器，覆盖率漂移自动回滚。
+11. **评测扩展**：留出组合（train 组合不见、test 新组合）、新本体形态与载荷的零样本测试；rosbag2 增记 /skill/id、/skill/phase、/skill/contract_violation、/skill/novelty_pvalue、/compose/depth、/compose/interface_margin；反事实问题升级为「若某原子技能不可用/阈值收紧/去掉边界平滑，零样本组合成功率与契约违背率如何变化？」
 
-**形式化框架（续 1–86，新增 87–104）**：
+**形式化框架（续 105–121）**：
 
-87. **VLA 统一 token 化**：$\mathcal V_t=\mathrm{Tok}(\mathrm{Vox}(E_t),\mathrm{Patch}(o_t),p_t,\mathbf q_t,h^{cmd}_t,\tau_{t-w:t})$；骨干 $F_\Theta$（冻结 VLM $\Theta_0$）+ LoRA 适配器 $\Delta\Theta$，context $\mathbf c^{vla}_t=F_\Theta(\mathcal V_t;\Theta_0+\Delta\Theta)$。
-88. **多语言指令编码**：语言集 $\mathcal L$；语言识别 $(\hat\ell_t,\mathrm{conf}^{lid}_t)=\mathrm{LID}(u^{cmd}_t)$；多语言编码器 $e_\lambda^{mul}:u^{cmd}_t\to h^{cmd}_t\in\mathbb R^{d_l}$ 语言无关；$\mathrm{conf}^{lid}_t<\tau_{lid}$ 时按最低资源语言（最保守阈值）降级。
-89. **跨语言对齐**：翻译对 $(u,u')$，$\mathcal L_{xling}=-\log\frac{e^{\mathrm{sim}(h,h')/\tau_{xl}}}{\sum_{j\ne}e^{\mathrm{sim}(h,h_j)/\tau_{xl}}}$；对齐后 $\|e(u)-e(u')\|\le\epsilon_{xl}$。
-90. **逐语言共形校准**：非一致性分数 $s=1-\rho_t$；$\hat\tau_z^{(\ell)}$ 取语言 $\ell$ 校准集的 $\lceil(n+1)(1-\delta/|\mathcal L|)\rceil/n$ 分位（Bonferroni），保证 $\Pr[\rho_t\ge\hat\tau_z^{(\ell)}\mid z\text{ 正确}]\ge1-\delta$。
-91. **多语言 KWS 旁路**：逐语言关键词集 $\mathcal K^{(\ell)}$（停/过来/等待），编辑距离 $\le d_{kws}$ 模糊匹配，延迟 <50ms；命中直入安全旁路，独立于 ASR 主通路。
-92. **扩散策略**：动作块 $A_t=[a_t,\dots,a_{t+H_c-1}]\in\mathbb R^{H_c d_a}$；前向 $A^{(k)}=\sqrt{\bar\alpha_k}A^{(0)}+\sqrt{1-\bar\alpha_k}\epsilon$；条件去噪网络 $\epsilon_\psi(A^{(k)},k,\mathbf c^{vla}_t)$。
-93. **世界模型 rollout**：轻量一步模型 $W:(s_t,a)\to\hat s_{t+1}$，块内自回归展开 $\{\hat s_{t+i}\}_{i\le H_c}$，供引导与痛点打分；$\mathcal L_{wm}$ 以真实转移监督。
-94. **安全势**：$\Phi_{safe}(A^{(k)},s_t)=\lambda_p\hat P(\{\hat s_{t+i}\})+\lambda_c\sum_i\max(0,d_{safe}-\hat d^{obs}_{t+i})+\lambda_{stale}\mathbb 1[\bar q_t<\tau_q]\|A^{(k)}-A^{safe}_t\|^2$；$\hat P$ 为痛点头对展开序列打分（含 $\bar q_t$ 维度）。
-95. **引导去噪**：$\tilde\epsilon_\psi=\epsilon_\psi-\lambda_g(k)\sqrt{1-\bar\alpha_k}\nabla_{A^{(k)}}\Phi_{safe}$；$\lambda_g$ 与降级状态 $g_t$ 耦合（$G_0\to\lambda_0$，$G_1\to1.5\lambda_0$，$G_2$+ 暂停生成）。
-96. **自适应步数与预算**：$K_d(t)=\mathrm{clip}(\kappa_0+\kappa_1(1-\bar q_t)+\kappa_2 P_t,1,K_{max})$，约束 $K_d(C_\epsilon+C_{wm}+C_p)\le T_{max}-T_{fixed}$；超预算降级到一步蒸馏头 $\epsilon_{\psi'}^{1st}$（50–100Hz）。
-97. **终点共形验证**：生成块经 GRACE-ROL 认证器验证；失败且重试 <2 则 $\lambda_g\leftarrow2\lambda_g$ 重采样；仍失败回退 $A^{safe}_t$ 或最小风险基元。
-98. **时间 warm start 与集成**：块 $t+1$ 从块 $t$ 尾部动作在噪声尺度 $\sqrt{1-\bar\alpha_{K_d}}$ 上加噪初始化；执行用指数加权集成 $\sum_j w_j a^{(j)}_{t+i}$；warm start 变量进入 Markov 状态。
-99. **质量门控筛选与适配器更新**：训练池权重 $w_i\propto\mathbb 1[\bar q\ge\tau_q^{upd}]\cdot r_i$；LoRA 适配器增量更新条件同 QNAV-ROL 原型更新（高质量、成功、无误执行），保留最近 $N$ 版可回滚。
-100. **降级→生成配置映射**：$G_0\to(K_d^0,\lambda_0,H_c^0)$；$G_1\to(K_d^0{+}\Delta,\,1.5\lambda_0,\,H_c^0/2)$；$G_2\to$ 暂停生成 + 多语言 KWS 旁路 + 最后安全块（随时间衰减）；$G_3\to$ 仅执行已验证块剩余段、冻结新事务；$G_4\to$ 最小风险基元（蹲伏/停止），不经扩散。
-101. **联合损失扩展**：$\mathcal L=\mathcal L_{QNAV}+\lambda_{diff}\mathcal L_{diff}+\lambda_{guide}\mathcal L_{cal}+\lambda_{wm}\mathcal L_{wm}+\lambda_{xl}\mathcal L_{xling}+\lambda_{dist}\mathcal L_{distill}$；$\mathcal L_{diff}=\mathbb E[w(\bar q)\|\epsilon-\epsilon_\psi\|^2]$（高质量段加权），$\mathcal L_{cal}$ 痛点头/世界模型校准损失（分位/Brier），$\mathcal L_{distill}=\mathbb E[\|\epsilon_{\psi'}^{1st}-\epsilon_\psi\|^2]$。
-102. **RL 微调**：优势加权扩散损失 $\mathcal L_{diff}^{RL}=\mathbb E[\exp(\hat A_t/b)\mathbb 1[\bar q_t\ge\tau_q^{upd}]\|\epsilon-\epsilon_\psi\|^2]$；引导采样链经 DDIM 重参数化有限 $K_d$ 步可微回传。
-103. **学习目标**：$\max\mathbb E[\sum_t\gamma^t r_t]$，约束：引导生成+共形验证双保险、逐语言误接受上界、质量熔断阶梯、事务 TTL/取消、实时预算不变量。
-104. **评测扩展**：rosbag2 增记 /diffusion/guidance_norm、/diffusion/K_d、/diffusion/retry_count、/lang/lid_conf、/lang/conformal；反事实：「若引导早 $k$ 步启动 / 系数加倍，碰撞概率变化？」
+105. **技能原子与契约**：$\mathfrak S=\{\pi_k\}_{k=1}^{K}$，$\pi_k$ 参数化为 $(\theta_k,\phi_k)$，契约 $C_k=(\widehat{Pre}_k,\widehat{Post}_k,\widehat{Inv}_k,T_k)$；$\widehat{Pre}_k\subseteq\mathcal S$ 等谓词为共形集合，满足 $\Pr[s\in Pre_k \iff s\in \widehat{Pre}_k]\ge 1-\delta_{pre}$ 类覆盖陈述。
+106. **因式化技能**：上下文因子 $e_t=(e^{mor},e^{load},e^{ter},e^{grasp})$（本体形态/载荷/地形/抓持）；$\pi_k(a\mid s,e)=\mu_k^{inv}(s)+\eta_k(e,\phi_k)\odot\sigma_k^{mod}(s)$；不变性风险 $\mathcal L_{inv}=\sum_{e,e'}\|\mathbb E_e[\mu_k^{inv}]-\mathbb E_{e'}[\mu_k^{inv}]\|^2+\lambda_{risk}\mathrm{Var}_e[\mu_k^{inv}]$（或 IRM/V-REx 变体，$\lambda_{risk}$ 防止过度不变）。
+107. **组合文法**：$\sigma ::= \pi_k \mid \sigma_1\circ\sigma_2 \mid \sigma_1\parallel\sigma_2 \mid \mathrm{if}\ \phi\ \mathrm{then}\ \sigma_1\ \mathrm{else}\ \sigma_2 \mid \mathrm{repeat}(\sigma,n)$；良型规则：相邻接口非空且接口失配概率 $\delta_{bind}(\sigma_1,\sigma_2)\le\bar\delta_{bind}$。
+108. **接口失配**：$\delta_{bind}(\sigma_1,\sigma_2)=\Pr_{s\sim Post_{\sigma_1}}[s\notin Pre_{\sigma_2}]$，在独立合成交接校准集上估计；$\sigma_1\parallel\sigma_2$ 额外要求资源/作用域不相交（footprint 冲突检测）。
+109. **假设-保证契约合成**：$\llbracket\sigma\rrbracket=(A(\sigma),G(\sigma))$；$\llbracket\sigma_1\circ\sigma_2\rrbracket$ 的安全条件为 $G(\sigma_1)\Rightarrow A(\sigma_2)$，其保证 $G(\sigma_1\circ\sigma_2)$ 由两子保证在同一不变量框架下取交；归纳定义组合树的证书。
+110. **零样本组合泛化**：目标 $\sigma^\star\notin\mathcal D^{task}_{train}$，$\mathrm{atoms}(\sigma^\star)\subseteq\mathfrak S$ 且 $\mathrm{depth}(\sigma^\star)\le m_{max}$；零样本成功 $p_{zs}=\Pr[\sigma^\star\text{ 完成任务}\mid \text{0 次梯度更新}]$。
+111. **组合误差分解**：$\Pr[\mathrm{fail}(\sigma^\star)]\le\sum_{j=1}^{m}\epsilon_j^{zs}+\sum_{j=1}^{m-1}\delta_{bind}^{(j)}+\sum_{j=1}^{m}\gamma_j^{ctx}$；$\epsilon_j^{zs}$ 为原子技能在新组合下的共形误覆盖，$\delta_{bind}^{(j)}$ 为接口失配，$\gamma_j^{ctx}$ 为上下文偏移项（由不变内核与调制器 Lipschitz 常数及因子偏移控制；支持域外时由 §113 弃权截断）。
+112. **层级共形预算**：组合树节点分配 $\delta_{node}=w_{node}\delta$，例如 $w_{node}\propto 1/(m\cdot \mathrm{depth}(node))\cdot \mathrm{Var}_{node}$（归一化）；叶技能校准 $\delta_{pre/post/inv}$ 与接口校准 $\delta_{bind}$ 均从节点预算支出，整树误覆盖 ≤ δ。
+113. **新颖度分数与弃权**：$o_t=-\log\hat p_{\psi_e}(e_t)$（或马氏距离）；共形 p 值 $p^{nov}_t=\frac{1}{n+1}(1+\sum_{i=1}^{n}\mathbb 1[o_i\ge o_t])$；若 $p^{nov}_t\le\delta_{nov}$ 则弃权：收紧节点预算、请求澄清或回退 GLIDE-ROL/最小风险基元。
+114. **运行时监督器**：逐步检查 $(Pre_k,Inv_k,T_k)$、接口失配与终止超时；违背时按优先级接管：技能边界扩散平滑→GLIDE-ROL 条件回退→澄清（CASA-ROL 接口）→最小风险基元；安全旁路独立线程。
+115. **边界扩散平滑**：技能切换窗口 $[t_b-\tau_b,t_b+\tau_b]$ 内由 GLIDE-ROL 条件扩散以技能模式 token $h^{skill}=(\kappa_k,\phi_{phase})$ 生成过渡块 $A^{trans}$，经共形认证后拼接；平滑时长受实时预算约束。
+116. **技能库版本与回滚**：版本表 $v\in\{1,\dots,N\}$，新版本准入需在 $(D^{val}_k)$ 上验证各谓词覆盖率 ≥ $1-\delta_{pre/post/inv}$ 且无回归；在线覆盖率漂移超阈触发重校准或回滚。
+117. **绑定与多语言对齐损失**：$\mathcal L_{bind}=\mathcal L_{skill-seg}+\lambda_{inv}\mathcal L_{inv}+\lambda_{align}\mathcal L_{sk-lang}$；技能检索嵌入与 GLIDE-ROL 多语言意图空间共享，支持「把箱子搬上楼梯」等跨语言技能名检索。
+118. **联合目标**：$\min_{\theta,\phi}\sum_k\mathcal L_{skill}(\pi_k)+\lambda_{inv}\mathcal L_{inv}+\lambda_{comp}\mathcal L_{comp-cal}+\lambda_{nov}\mathcal L_{nov}+\mathcal L_{GLIDE}$；$\mathcal L_{comp-cal}$ 在合成组合分布上最小化契约误覆盖经验风险，$\mathcal L_{nov}$ 训练因子密度/离群检测器。
+119. **分层实时保证**：高层组合规划与契约检查 1–5Hz；技能策略 50–100Hz；边界扩散 5–10Hz 仅在切换时触发；监督器与安全旁路 ≥1kHz 独立线程；预算不变量在每个控制周期确定性检查。
+120. **评测扩展**：rosbag2 增记 /skill/id、/skill/phase、/skill/contract_violation、/skill/novelty_pvalue、/compose/depth、/compose/interface_margin；反事实：「若某原子技能不可用/阈值收紧/去掉边界平滑，零样本组合成功率与契约违背率如何变化？」
 
 **下轮遗留**：
-- VLA 骨干幻觉与语言伪相关（指令歧义时大模型「脑补」子目标）与指令 ground-truth 偏差；
-- 痛点头/世界模型校准在分布偏移下的漂移维护——引导可信性的前提；
-- 共形认证与扩散分布偏移的联合理论（协变量偏移破坏逐语言校准的可交换性前提）；
-- 扩散在边缘设备的算子级优化（INT8 量化、算子融合、跨模态批采样）与能耗；
-- 方言/低资源语言的数据闭环与隐私合规；
-- 反事实回放对连续干预（guidance 系数）的归因方法论（重要性加权 vs 重采样）；
-- 跨本体迁移：单一 VLA 适配器集服务多种底盘/形态。
+- 学习谓词/不变式的共形有效性在形态与载荷双偏移下的维护（协变量偏移破坏可交换性）；
+- 真正全新技能/新可供性（非已有原子组合）的零样本泛化（本轮只保证组合泛化）；
+- 并行技能的作用域/资源冲突与优先级语义的形式化；
+- 技能库规模增大时的检索、组合搜索与在线准入成本；
+- 不变性正则的过/欠权衡（过不变丢任务信息，欠不变破坏跨本体迁移）；
+- 边界扩散平滑与离散监督器之间的切换抖动与实时预算竞争；
+- 真机形态重构（轮腿切换）时技能契约的在线重校准与安全回滚时延。
 
-**本轮最大风险**：安全引导扩散的安全势 $\Phi_{safe}$ 依赖痛点头与世界模型这两个未校准估计，引导系数过大时动作分布可能过度保守塌缩为 hold/crouch（多峰性丧失），或被错误梯度推向安全集外的伪安全动作（引导不等于验证），必须以终点共形验证与缓存回退链兜底，并以校准损失、引导范数监测与经验覆盖率漂移触发动态管理引导可信度。
+**本轮最大风险**：技能契约谓词与不变内核都是学习得到的估计——组合越深，接口失配与共形预算越紧，且零样本新组合/新本体可能同时落在上下文支持域之外，使理论界变空或阈值过保守导致大量弃权（可用性崩溃）；若不变性正则过度还会丢弃任务必需的本体/载荷上下文，出现「证得安全却完不成任务」。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
