@@ -1,0 +1,98 @@
+{
+  "none": {
+    "baseline": {
+      "collision_rate": 0.0,
+      "success_rate": 0.995,
+      "min_dist_mean": 2.172382894742558,
+      "min_dist_p05": 0.8167051516726912,
+      "degrade_rate": 0.0
+    },
+    "iacs": {
+      "collision_rate": 0.0,
+      "success_rate": 1.0,
+      "min_dist_mean": 2.206215784184969,
+      "min_dist_p05": 0.8929167934727162,
+      "degrade_rate": 0.0
+    }
+  },
+  "bias": {
+    "baseline": {
+      "collision_rate": 0.14,
+      "success_rate": 0.86,
+      "min_dist_mean": 2.2504778318024425,
+      "min_dist_p05": 0.6747610414833667,
+      "degrade_rate": 0.0
+    },
+    "iacs": {
+      "collision_rate": 0.0,
+      "success_rate": 0.955,
+      "min_dist_mean": 2.6575101549362343,
+      "min_dist_p05": 1.225067161583892,
+      "degrade_rate": 0.5463767259707794
+    }
+  },
+  "noise": {
+    "baseline": {
+      "collision_rate": 0.02,
+      "success_rate": 0.98,
+      "min_dist_mean": 2.3889037516409273,
+      "min_dist_p05": 0.8771147948746437,
+      "degrade_rate": 0.0
+    },
+    "iacs": {
+      "collision_rate": 0.0,
+      "success_rate": 0.95,
+      "min_dist_mean": 2.6015273272884376,
+      "min_dist_p05": 1.3336085311136217,
+      "degrade_rate": 0.7568136925579202
+    }
+  },
+  "dropout": {
+    "baseline": {
+      "collision_rate": 0.005,
+      "success_rate": 0.99,
+      "min_dist_mean": 2.358579352025978,
+      "min_dist_p05": 0.8665777052467044,
+      "degrade_rate": 0.0
+    },
+    "iacs": {
+      "collision_rate": 0.0,
+      "success_rate": 1.0,
+      "min_dist_mean": 2.462465313983111,
+      "min_dist_p05": 1.0642720315890204,
+      "degrade_rate": 0.0
+    }
+  },
+  "ghost": {
+    "baseline": {
+      "collision_rate": 0.175,
+      "success_rate": 0.0,
+      "min_dist_mean": 2.2738944793596625,
+      "min_dist_p05": 0.6701011549053015,
+      "degrade_rate": 0.0
+    },
+    "iacs": {
+      "collision_rate": 0.0,
+      "success_rate": 0.915,
+      "min_dist_mean": 2.5977002477885236,
+      "min_dist_p05": 1.4434908174745487,
+      "degrade_rate": 0.9742517015201865
+    }
+  },
+  "spoof_jump": {
+    "baseline": {
+      "collision_rate": 0.025,
+      "success_rate": 0.975,
+      "min_dist_mean": 2.4001520770937326,
+      "min_dist_p05": 0.7913092053151257,
+      "degrade_rate": 0.0
+    },
+    "iacs": {
+      "collision_rate": 0.0,
+      "success_rate": 0.975,
+      "min_dist_mean": 2.432032309975213,
+      "min_dist_p05": 1.2780750994365377,
+      "degrade_rate": 0.19415196743894358
+    }
+  }
+}
