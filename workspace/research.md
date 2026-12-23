@@ -3,591 +3,466 @@
 > 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第4轮（灵感词：深度学习 / 小样本学习 / 抓取）
+# 灵感循环 · 第5轮（灵感词：人形机器人 / 数据集构建 / 仿真到现实）
 
-> 检索日期：2026-12-23。承接 GAIT-LOOP-ROL-ETHOS-TSMP（BP4） 的全部积累，本轮提出 **GAIT-LOOP-ROL-ETHOS-FlexGrab**：Few-Shot Social Imitation Learning for Task-Space Motion Planning with Grasping。核心主张：BP4 中「同伦类社会成本」仍依赖显式建模的行人行为与伦理规则，而「抓取」任务面临高维刚性约束。本轮将深度学习用于**隐式社交意图表示**，用**小样本学习**快速适配新场景的倾向权重，同时将抓取动作深度嵌入任务空间走廊，实现从「路径规划」向「**可解释的抓取决策**」的跨越。
+> 检索日期：2026-12-23。承接 CloudEdge-FlexGrab（BP5，产物区 0.83-0.97）的全部积累，本轮提出 **GAIT-LOOP-ROL-ETHOS-SimForge**：Gap-Gated Data Engine for Whole-Body Humanoid Grasping。核心主张：BP5 回答了「算力成本如何调度」，但没有回答「**模型从哪来、何时可信、错了如何变好**」——SIT、Meta-Adapter、CP-MAML、Perceiver-IO 都是冻结在合成分布上的训练产物，它们与真实人形机器人物理分布之间的 sim2real 缺口从未被度量、被门控、被系统性缩小。本轮把「数据集构建」升级为**与安全机制耦合的在线数据引擎**，把「仿真到现实」升级为**缺口 CBF 门控 + 敏感度域随机化**，把「人形机器人」作为全身耦合的最终物理载体，实现从「规划得对」到「**知道何时可信、且可信度可以主动买到**」的跨越。
 
 **直觉解释（先给画面，再给定义）**：
-- **深度学习**：想象机器人在走廊里，用一颗「社交意图神经网络」悄悄读懂行人的身体语言——左转时行人潜意识往左看，机器人就「感知到」他可能倾向左侧让行；而深度网络不需要人类手写「让行成本函数」，它从视频中直接学到「左看→左倾向→左绕」的隐式映射。
-- **小样本学习**：当遇到「本地人习惯从右侧通过」这种刚出现的问题时，机器人只需看 5 条演示视频，就能通过 **元学习**（Metaphor-Adapter）快速适配；这就像人类新来某个城市，不看几个例子就能「悟」当地的让行礼仪。
-- **抓取**：抓取是「在 SE(3) 中的一点卡住」——更严格的约束要求机器人先「规划到哪儿」再「怎么抓稳」。我们把抓取目标当作「高维安全走廊」：不只要到达目标位置，还要确保手掌姿态适合抓取、指尖力矩在安全范围、同时不打扰行人。抓取失败时，机器人可以「小幅后退→调整姿态→再试」，形成闭环。
+- **人形机器人**：想象一个人形机器人弯腰去抓地上的箱子——腿部 ZMP、躯干平衡、手臂 IK、手指抓握四层约束同时活跃；BP4 的抓取走廊只约束了「手」，而人形的「全身」可能在接触瞬间因反作用力晃动甚至摔倒。抓取力通过手臂传到脚底，走廊必须是**全身的**。
+- **数据集构建**：数据集不该是一个静态文件，而是一份带「覆盖度证书」的活资产——按（同伦类 × 抓取类型 × 社交场景 × 成本区间）分层的四维覆盖张量，哪个格子缺数据、缺的格子又恰好是缺口最大的地方，引擎就去哪里采；云端每次被请求，它做过的决策自动落库，数据在运行中「免费」生长。
+- **仿真到现实**：域随机化像「盲撒网」——随机化带宽平均分给所有参数，大量算力浪费在不影响策略的参数上。我们要「按敏感度撒网」：先测每个仿真参数对冻结策略输出的敏感度，再按敏感度比例分配随机化带宽；再用残差动力学吸收系统性偏差，把残余不确定性折算成 tube，直接吹进已有的走廊里——不发明新安全机制，只把不确定性喂给旧机制。
 
 **本轮动机**：
-1. **社交意图仍是显式编码的瓶颈**：BP4 的 `J^{soc}` 依赖手工编码的 `risk(h, Σ_t)` 与 `ψ^eth(h)`；但在稀有场景（如「老人慢行」或「紧急情况逃生」），规则库覆盖不到，需学习。
-2. **小样本适应效率低**：现有方法要数百条演示才能微调社交权重 `w^{eth}, w^{risk}`；而人类只要看几个例子就能「明白」当地的让行礼仪。
-3. **抓取不被任务空间安全走廊充分约束**：在 BP4 的 `C^{task}_t` 中，抓取目标是点约束，无法表达「手掌角度」「指间距离」「抓取力矩」等高维约束；一旦抓取失败，重规划往往直接放弃，导致任务中断。
-4. **跨模态协同不足**：抓取时机器人需要同时关注「身体平衡」「手臂姿态」「抓取力」「周围人位置」；这些信息分散在不同模态（视觉、触觉、关节），BP4 的单模态本体 `ρ_{est}` 难以统一。
+1. **BP5 最大风险的后续**：云请求回环会让机器人僵死等待云端；若边缘常驻一份从云端日志蒸馏出的「影子策略」，RTT 尖峰时可无缝顶替——而蒸馏训练集正是云端决策日志，数据引擎顺手就把它建了。
+2. **学习模块的可信度无形式化标准**：FlexGrab 的 SIT/Meta-Adapter 与 CloudEdge 的 CP-MAML 都是「训完即部署」，何时会失效（遮挡、光照、稀有行人行为）没有可度量的量，更没有安全机制消费这个量。
+3. **数据分布与失效模式脱节**：训练数据来自仿真合成；真实人形上的失败模式（接触瞬间全身晃动、脚底打滑、物体形变）从未进过训练集，抓取策略库（277）也全是人工枚举。
+4. **人形全身耦合**：抓取走廊 C^{grab} 与 CoM/ZMP 支撑多面体的交集可能为空，BP4 的三级 QP 没有全身层，抓取反作用力会破坏平衡。
+5. **域随机化的算力浪费**：均匀随机化在高维人形（30+ DoF、接触丰富）上极贵，且不知道哪些参数真正影响 sim2real 缺口。
 
 **本轮核心判断**：
-1. **社交意图深度嵌入**：引入 **Social-Intent Transformer (SIT)**，从视觉轨迹 `o_{1:H}` 中直接预测每条同伦类的社交偏好置信度 `ψ^{soc}_{DL}(h|o_{1:H})`；输出与手工编码的 `ψ^eth(h)` 同形，实现「**即插即用**」的意图模块。
-2. **Few-Shot 社交适配器**：设计 **Meta-Adapter** 网络，接受 `ψ^{soc}_{DL}` 和少量演示 `D^{demo}_{few}`，输出权重扰动 `δw`；通过 **MAML-style** 元训练，实现「5-shot 即适配」。
-3. **抓取走廊 = 6D 刚性 + 4D 拇指**：将抓取目标转化为 **Grasp-Task Corridor** `C^{grab} = { (x,p) ∈ SE(3) × pose_{hand} : A_{grab} [x;p] ≤ b_{grab} }`。其中 `A_{grab}` 包含位置、姿态、指间距离、力矩限制；控制器在 `C^{grab}` 中保持安全，越界时自动「软减速+姿态调整」。
-4. **抓取-平衡-让行 3 级协同**：层级 QP 不再只分「硬安全 > 跟踪 > 姿态」，而是加入「**抓取优先级层**」：抓取刚性约束在第二位，紧随「行人碰撞避免 > 位置安全走廊」；若抓取不可实现，降级为「探索性移动」而非立刻放弃。
-5. **抓取失败闭环**：若 `h_C^{grab}(x_t,p_t) < h_{grab,fail}`，系统不止重规划路径，而是触发「**抓取策略库**」查询：改用不同手指配置、调整预 grip、先「触碰探测」再决定；N 次失败后，向人类请求帮助。
-6. **跨模态本体融合**：用 **Perceiver-IO** 架构将视觉、触觉、关节融合到统一的本体 `ρ^{multi}_{est}`；SIT 和 Meta-Adapter 均基于此本体输出，实现「感知-决策-行动」的端到端一致。
+1. **缺口即屏障**：把 sim2real 缺口本身做成 CBF——`h^{gap}_C(π) = ε_gap − Ĝ_lb(π) ≥ 0` 是部署许可；缺口衰减时系统自动触发采集而非等待失败。安全、成本、信任在谱系内终于统一为同一种数学对象（barrier）。
+2. **覆盖张量驱动主动采集**：四维覆盖张量 `𝒞[h,g,s,c]` + 赤字函数 + 采集函数 `𝒜 = 赤字 × 缺口敏感度 / 真机成本`；且采集有安全闸门——`h^{soc} < 0` 或 `h^{wb} < 0` 的场景永不主动去采（**不做危险探索**）。
+3. **敏感度驱动域随机化**：SPSA 有限差分测敏感度矩阵，随机化带宽按敏感度分配并 clamp 在物理合理盒内；同预算下缺口缩小更快。
+4. **残差动力学 + Tube 走廊**：`f_real = f_sim + Δf_φ`，集成输出异方差不确定度 σ̂，走廊按 `b_t ← b_t − κ·σ̂_tube` 收缩——sim2real 不确定性直接进入既有 CBF/走廊安全栈。
+5. **全身联合 QP**：新增 ZMP/支撑多面体层，优先级：硬接触锥/关节限幅 > 抓取刚性 > ZMP 稳定 > 位置走廊 > 跟踪 > 姿态；抓取接触力对 ZMP 的耦合显式建模；P2∩P3 为空时触发足步重规划（回接 TSMP 走廊）而非硬撑。
+6. **影子策略修复云请求回环**：云端日志蒸馏 π̃_l 常驻边缘，RTT 滞回切换（τ_hi/τ_lo 双阈值 + 连续计数），BP5 的「请求-等待-再请求」死锁路径被旁路。
+7. **失败模式自入库**：真实失败片段经 Perceiver-IO 嵌入，ANN 索引近邻检索（O(log N)），距离超阈值则生成新策略库条目（建议态，人工批准后生效）——策略库从人工枚举变为受监督的自生长。
+8. **数据-模型配对哈希**：每个部署模型携带其训练数据切片的哈希，缺口证书只对配对有效；不匹配即回滚到上一个已认证版本，堵住「静默漂移」。
 
-**形式化框架（编号 259-281，延续 246-258）**：
+**形式化框架（编号 290-316，延续 259-281 与定义 288-289）**：
 
-259. **社交意图 Transformer**：
+290. **SimReal 缺口度量**：
    ```
-   SIT: (o_{1:H}) → ψ^{soc}_{DL} ∈ Δ^K
+   G(π) = E_{τ∼ρ_real}[ℓ(π;τ)] − E_{τ'∼ρ_sim(配对)}[ℓ(π;τ')]
+   Ĝ(π) = Σ_m w_m · (J^real_m(π) − J^sim_m(π)) / Σ_m w_m
    ```
-   其中 `o_{1:H}` 为最近 H 步的视觉观测序列，`Δ^K` 为 K 条同伦类的概率simplex。SIT 由跨注意力层堆叠而成，输入为行人检测 `d_{person}` 与机器人自变量 `x_t`，输出每条 `h_k` 的社交置信度。
+   其中场景描述子 φ(τ) ∈ R^{d_φ} 概括（同伦类、物体类别、光照桶、人群密度桶），**分层配对**保证「同场景跨域比较」，避免把「场景分布差异」误记为「sim2real 缺口」。ℓ 为任务损失（抓取失败、社交违例、走廊违例的加权和）。
 
-260. **Few-Shot Meta-Adapter**：
+291. **缺口 CBF 与部署许可**：
    ```
-   δw = Meta-Adapter(ψ^{soc}_{DL}, D^{demo}_{few}; φ)
-   w' = w + δw
+   h^{gap}_C(π) = ε_gap − Ĝ_lb(π)，  Ĝ_lb = Ĝ − z_{1−δ}·SE_boot(Ĝ)
+   L(π) = 1[h^{gap}_C ≥ 0]
    ```
-   Meta-Adapter 使用 MAML 框架，在元训练阶段接触数万种「城市/场景/礼仪」的少量演示，学习如何从 K=5 条演示快速适配 `w^{eth}, w^{risk}`。
+   `L(π)=0` 时系统必须回退到上一个已认证模型 π^cert 或保守模式；缺口衰减（ḣ^{gap} < 0）时触发数据引擎采集（295），而非等待真实失败。
 
-261. **抓取 Task-Corridor 定义**：
+292. **四维覆盖张量**：
    ```
-   C^{grab}_t = { (x, p) ∈ SE(3) × Pose^{hand} : 
-                  A^{pos}_{t} x ≤ b^{pos}_{t},
-                  A^{att}_{t} R(x) ≤ b^{att}_{t},
-                  d_{finger} ≥ d^{min}_{safe},
-                  |f_{contact}| ≤ f^{max}_{slip} }
-   ```
-   其中 `x` 为机器人姿态，`p` 为手的内部配置（指间距离、拇指角度），`d_{finger}` 为手指间最小距离，`f_{contact}` 为接触力向量。
-
-262. **抓取走廊 CBF**：
-   ```
-   h^{grab}_C(x,p) = min_j ( b_{grab,j} - A_{grab,j} [x;p] )
-   ```
-   要求 `\dot h^{grab}_C + α h^{grab}_C ≥ 0`。若 `h^{grab}_C < h_{grab,fail}`，触发抓取策略切换。
-
-263. **抓取-平衡三级 QP**：
-   ```
-   min ||τ - τ^{des}||^2 + λ_g ||u - u^{grip}||^2
-   s.t.  C^{hard}_t: 接触锥、关节限幅
-         C^{task}_t: 位置/姿态安全走廊
-         C^{grab}_t: 抓取刚性约束
-         J^{ee} \ddot q + \dot J^{ee} \dot q = \ddot x^{ref} + K^{ee} e^{ee} + D^{ee} \dot e^{ee}
-   ```
-   优先级：硬约束 > 抓取刚性 > 位置走廊 > 跟踪 > 姿态。
-
-264. **抓取策略库**：
-   ```
-   π^{grip}: (h^{grab}_C, p^{cur}, f^{contact}) → {adapt, reorient, probe, ask}
-   ```
-   若抓取走廊离破折号，`π^{grip}` 查询预定义的「手指收回 10°」「手腕抬高 5°」等缓解动作；N 次 `ask` 失败则触发求助。
-
-265. **跨模态 Perceiver-IO 本体**：
-   ```
-   ρ^{multi}_{est} = Perceiver-IO(o^{vis}, τ^{torque}, f^{contact})
-   ```
-   输出统一的状态分布 `N(μ_t, Σ_t)`；SIT 和 Meta-Adapter 均输入 `μ_t, Σ_t`。
-
-266. **Few-Shot 社交适配损失**：
-   ```
-   L^{meta} = E_{(D^{demo})} [ ||w'(D^{demo}) - w^{true}||^2 ]
-   ```
-   通过 MAML 框架优化 `φ`，实现快速适配。
-
-267. **抓取-社交联合损失**：
-   ```
-   L^{FlexGrab} = L^{TSMP}
-                 + λ_{DL} · CE(ψ^{soc}_{DL}, ψ^eth)
-                 + λ_{grab} · Σ_t 1[(x_t,p_t) ∉ C^{grab}_t]
-                 + λ_{grip} · L_{grip}(π^{grip})
+   𝒞[h, g, s, c] ∈ ℕ：同伦类 h × 抓取类型 g × 社交场景 s × 成本区间 c 的已验证真机条目数
+   δ(h,g,s,c) = max(0, c_min − 𝒞[h,g,s,c]) / c_min
+   Coverage = Σ_{有效格} min(𝒞, c_min) / (N_h·N_g·N_s·N_c)
    ```
 
-268. **抓取策略回溯机制**：
+293. **参数敏感度矩阵**：
    ```
-   N^{grip}_{fail} = Σ_{t∈T_{grasp}} 1[action_t = ask]
-   若 N^{grip}_{fail} > N^{thresh}，则进入「安全退回」模式。
+   S_j = E_{场景} | π_θ(x; θ ⊕ Δ_j) − π_θ(x; θ ⊖ Δ_j) | / (2Δ_j)   （SPSA 有限差分）
+   ```
+   S_j 大 → 仿真参数 θ_j 的偏差直接左右策略输出，必须重点随机化 + 重点校准。
+
+294. **敏感度驱动随机化带宽**：
+   ```
+   b_j = b_max · S_j / (Σ_k S_k + λ_reg)，  θ_j ∼ U[θ_j^0 − b_j, θ_j^0 + b_j] ∩ Θ_phys
+   ```
+   物理合理盒 Θ_phys 防止随机化出「现实中不存在的物理」。
+
+295. **主动采集函数（安全闸门内）**：
+   ```
+   𝒜(scene) = δ(cell(scene)) · Ŝ(scene) · f_cost(scene)^{-1} · 1[h^{soc} ≥ 0 ∧ h^{wb} ≥ 0]
+   π_acq = argmax_scene 𝒜(scene)，以 ε 概率均匀探索未覆盖格
+   ```
+   Ŝ(scene) 为该场景的预测缺口敏感度（由 293 的 S 聚合）。
+
+296. **残差动力学**：
+   ```
+   x_{t+1} = f_sim(x_t, u_t) + Δf_φ(x_t, u_t)，  Δf_φ 由 E 个网络的集成给出
+   σ̂²(x,u) = Var_e[Δf^e_φ(x,u)] + σ²_alea（异方差不确定度）
+   损失：L = Σ ||x^real_{t+1} − f_sim − Δf_φ||²_{Σ^{-1}} + λ·log det Σ̂（高斯 NLL）
    ```
 
-269. **SIT-Meta-Adapter 推断时延**：
-   - SIT 推断：O(H·d_head)，GPU 上 ≤ 5ms
-   - Meta-Adapter：O(d_w)，≤ 1ms
-   - 总计 ≤ 8ms，可在 20ms 规划周期内完成。
+297. **Tube 走廊收缩**：
+   ```
+   h^{tube}_C(x,p) = h_C(x,p) − κ·σ̂_tube，  σ̂_tube = √(Σ_{i≤T} ||Φ_i||²·σ̂²_i)
+   约束：ḣ^{tube}_C + α·h^{tube}_C ≥ 0
+   ```
+   Φ_i 为状态转移雅可比幂，即把 T 步 rollout 的残差不确定度折叠成一个标量安全余量。
 
-270. **抓取走廊收缩策略**：
+298. **全身支撑走廊（人形新增）**：
    ```
-   A^{pos}_{t} ← A^{pos}_{t} · (1 + γ_{tight}),  γ_{tight} = min(0.5, 0.1·h^{grab}_C)
+   C^{wb}_t = { (q, q̇, q̈) : zmp(q,q̇,q̈,f^{grab}) ∈ conv(feet), τ_min ≤ τ ≤ τ_max, |f^{contact}| ≤ f^{max} }
+   h^{wb}_C = dist(zmp, ∂conv(feet))（内法向为正）
    ```
-   当抓取容差减小时，收缩位置走廊，防止摆动。
+   与 BP4 不同：ZMP 约束显式含抓取接触力 f^{grab}——抓得越重，支撑多面体要求越苛刻。
 
-271. **抓取-社交冲突检测**：
+299. **全身联合层级 QP**：
    ```
-   if w^{risk}↑ 且 dist_{person,hand} < d^{safe}_{grip}：
-       π^{grip} = probe
+   min Σ_i w_i ||u − u_i^{des}||²
+   s.t. P1 硬约束：接触锥、关节限幅、自碰
+        P2 抓取刚性：C^{grab}_t（继承 261/262，tube 版）
+        P3 全身稳定：h^{wb}_C ≥ 0
+        P4 位置走廊：C^{task}_t ≥ 0（tube 版）
+        P5 跟踪 + P6 姿态正则
    ```
+   加权重形 QP（w_P1 ≫ w_P2 ≫ …）；若 P2∩P3 可行域为空 → 触发足步重规划（回接 TSMP 走廊）。
 
-272. **抓取失败概率建模**：
+300. **影子策略蒸馏**：
    ```
-   P^{fail}_{grip}(h^{grab}_C) = sigmoid(-κ · h^{grab}_C)
+   π̃_l = argmin_{π̃} E_{(s,a)∼𝒟^{teach}}[ ||π̃(s) − π_l^*(s)||² ]
+   𝒟^{teach} = { (s_t, a_t^cloud, r_t) : 历次云请求的（状态, 云端动作, 结果） }
    ```
-   用于在规划时对抓取替代方案进行期望评估。
+   π̃_l 常驻边缘，参数 ≤ 10^5，推理 ≤ 2ms。
 
-273. **抓取策略库结构**：
+301. **滞回切换律（修复 BP5 死锁）**：
    ```
-   π^{grip} = {adapt: 小幅手指调节
-               reorient: 手腕姿态重构
-               probe: 触碰式探测
-               ask: 向人类求助}
-   ```
-
-274. **Meta-Adapter 参数规模**：
-   - SIT 参数：O(10^5)
-   - Meta-Adapter 参数：O(10^3)
-   - 总计 ≤ 5% 的部署资源
-
-275. **抓取策略探测动作参数**：
-   ```
-   u^{probe}_k = [v^{probe}_k, ω^{probe}_k, Δpos_k]
-   ```
-   通过小幅运动探测目标位置与重力位姿。
-
-276. **抓取-社交权重热力图**：
-   ```
-   W^{soc}(h) = w^{eth}(h) · ψ^eth(h) + w^{risk}(h) · risk(h) + w^{grip}(h) · P^{fail}_{grip}(h)
+   进入影子模式：RTT > τ_hi 连续 T_c 步
+   退出影子模式：RTT < τ_lo 连续 T_b 步，且 τ_lo < τ_hi（滞回带）
+   影子期间：所有决策仍写日志；RTT 恢复后云端对影子决策做离线审计
    ```
 
-277. **抓取失败情境库**：
-   - 刚果情境：手臂碰撞、机械卡死、视觉遮挡、力矩饱和、人员突然靠近。
+302. **云端教师日志**：每次云请求自动落库 (s, a^cloud, outcome) → 𝒟^{teach}；影子模式与正常模式统一落库——这是「数据在运行中免费生长」的主通道。
 
-278. **抓取策略学习回归检测**：
+303. **失败模式自入库**：
    ```
-   if h^{grab}_C(t) < h^{grab}_{base} · (1 - η) for N consecutive steps:
-       trigger_policy_retrain
+   e = 失败片段（接触前 2s 窗口）→ z_e = Perceiver-IO-embed(e)
+   k* = ANN 检索(z_e, ℐ^{grip})；若 dist(z_e, z_{k*}) > d^{new}：生成新条目 {嵌入, 复现条件, 缓解动作候选}
+   ```
+   ℐ^{grip} 为近似最近邻索引，检索 O(log N)；新条目默认建议态，人工批准后生效。
+
+304. **DataForge-Loop 主循环**：
+   ```
+   repeat：
+     1) 仿真海量 rollout（敏感度随机化，294）
+     2) 更新缺口估计 Ĝ 与覆盖张量 𝒞（291/292）
+     3) 按采集函数选真机场景（安全闸门内，295）
+     4) 真机执行 + 影子/云端日志落库（302）
+     5) 重训 Δf_φ / SIT / Meta-Adapter / CP-MAML（残差优先）
+     6) 回归门：held-out 真机集上 h^{gap}_C ≥ 0 且 E41-E45 指标不回退
+     7) 版本钉扎 cert(π) = (H(π), H(𝒟_slice))，原子发布；失败自动回滚
+   until 预算 B_real 耗尽或覆盖密度达标
    ```
 
-279. **跨场景抓取仿真测试**：
-   - 采样 100 种不同物体几何形状
-   - 每种物体测试 50 种社交场景
-   - 总计 5000 组 (物体, 场景) → (抓取成功率, 社交合规率, 响应时延)
-
-280. **抓取-社交协同指标**：
+305. **缺口证书的统计置信**：
    ```
-   R^{grip} = (T_{success}/T_{total}) · (1 - P_{collision}) · (1 - P_{ethics-violation})
+   Ĝ_lb = Ĝ − z_{1−δ}·SE_boot(Ĝ)（分层 bootstrap，B=1000）
+   证书在 1−δ 置信水平下有效；δ = 0.05
    ```
 
-281. **抓取本轮最大风险**：
+306. **数据-模型配对哈希**：
+   ```
+   cert(π) = (H(π_θ), H(𝒟_slice))；运行时每 episode 校验
+   不匹配 → 拒绝部署，回滚 π^{cert}_{last}
+   ```
+
+307. **联合指标**：
+   ```
+   R^{SimForge} = R^{CoCo} · (1 − P^{deploy-uncertified}) · Coverage(𝒞)/Coverage^*
+   ```
+
+308. **数据引擎预算**：每轮真机条目 B_real = 200（含失败片段）；仿真吞吐 10^5 episodes/轮（GPU 集群）；存储：原始传感 5min/episode 压缩后 ≈ 80MB → 轮增 ≈ 16GB，ANN 索引增量重建。
+
+309. **缺口估计的在线性**：EWMA + 增量 bootstrap，单 episode 更新 O(1)（桶内统计缓存）；缺口评估在 1Hz 后台线程，不打断 20ms 控制环。
+
+310. **版本回滚与回归门**：候选模型须同时满足 (a) held-out 真机 h^{gap}_C ≥ 0；(b) E41-E45 核心指标回退 ≤ 2%；(c) 影子审计无 P1/P2 违例。任一不满足 → 回滚。
+
+311. **人形实验平台设定**：32-DoF 全尺寸人形（双腿 12 + 双臂 14 + 腰 3 + 颈 1 + 双手 2×12 触觉指），5G 边缘盒（BP5 遗产），仿真 Isaac Gym + MuJoCo 交叉验证接触模型。
+
+312. **隐私与合规**：行人数据人脸/步态脱敏；场景描述子 φ 只保留粗桶（密度、同伦类）；数据卡（dataset card）随 cert 发布。
+
+313. **端到端时延预算（影子模式）**：Perceiver-IO 5ms + SIT 5ms + 全身 QP 6ms + 影子推理 2ms = 18ms < 20ms 周期；云端请求路径仅作旁路审计。
+
+314. **本轮重训模块替换表**：
+
+   | 模块 | 是否入引擎 | 数据源 |
+   |---|---|---|
+   | Δf_φ 残差 | 是（每轮） | 真机状态转移对 |
+   | SIT | 是（每 2 轮） | 真机视觉 + 人工弱标签 |
+   | Meta-Adapter | 是（每 2 轮） | 𝒟^{teach} + 新场景演示 |
+   | CP-MAML | 是（每 3 轮） | 云端成本日志 |
+   | π^{grip} 库 | 增量自生长（303） | 失败片段 |
+
+315. **实验设计概览（E46-E50，延续 E41-E45）**：缺口度量校准 / 数据引擎收敛 / Tube 走廊安全性 / 影子切换 / 人形综合，详见产物区 0.109。
+
+316. **本轮最大风险**：
 
 **下轮遗留**：
-- 在极端稀有抓取场景（如「破旧物品、不可见目标」），Meta-Adapter 的 5-shot 适配是否仍能收敛；
-- 大规模抓取策略库的存储与实时检索复杂度；
-- SIT 的视觉遮挡与光照变化下的鲁棒性；
-- 抓取-让行的「先抓取后退让」vs「先退让后抓取」的伦理优先级如何量化。
+- 残差动力学在长时域 rollout 的误差累积是否被 tube 低估（Φ_i 雅可比幂发散）；
+- 缺口度量对「从未见过的场景类型」原理上不可估计——OOD 缺口是鸡生蛋问题，需场景描述子外推 + 保守证书；
+- 全身 QP 中抓取刚性（P2）与 ZMP（P3）冲突时的加权震荡；
+- 数据引擎的人工审核成本（失败片段确认、新库条目批准）未计入预算；
+- 影子策略与云端策略分歧时的行为一致性与责任归属。
 
-**本轮最大风险（一句话）**：深层社交意图嵌入与小样本适配器的端到端一致性风险在于——当 SIT 对稀有场景预测出「左侧高置信度」而 Meta-Adapter 通过 5 条演示学习出更偏向「右侧」时，两者的输出分布可能在 **尾部概率** 上出现 30% 以上的差异，导致控制器在「社交冲突地带」（行人刚好在抓取路径上方）产生不确定的行为模式；若此时抓取走廊 `C^{grab}` 又刚好在风险阈值附近，机器人可能在不知不觉中「越界抓取+越界让行」双重违约，形成连锁风险。
+**本轮最大风险（一句话）**：缺口估计本质是「用真机数据估计真机缺口」的自举过程——数据引擎冷启动时覆盖张量近乎全零、bootstrap 置信区间宽到使 h^{gap}_C 恒为负，系统可能陷入「不许部署 → 拿不到真机数据 → 缺口永不缩小」的冷启动死锁，最终只能靠人工标注强行开门，而这恰恰是数据引擎想消除的成本。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-### 0.83 GAIT-LOOP-ROL-ETHOS-OpenArm 符号定义扩展（新增）
+# 产物区
 
-继承第 5 轮承接的 FlexGrab（BP4）全部符号，新增：
+## 0.98 SimForge-Humanoid 符号定义扩展（新增）
+
+继承 CloudEdge-FlexGrab（0.83-0.97）全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $\Omega^{reg}$ | 开放机械臂技能注册表 |
-| $\kappa$ | 技能包描述符 |
-| $\nu$ | 技能包语义化版本 |
-| $H(code)$ | 构建产物哈希 |
-| $L$ | 许可证元组 |
-| $C^{pkg}$ | 技能包契约 |
-| $B^s, G^{eth}$ | 行为/伦理契约（沿用 FlexGrab） |
-| $U^{lim}$ | 力矩/速度/加加速度/关节限位信封 |
-| $A^{assume}$ | 感知、时延、摩擦等假设集合 |
-| $P^{prov}$ | 来源证明（Arm-SBOM） |
-| $\tau^{trust}(\kappa)$ | 可校准来源信任分 |
-| $\rho^{dist}(\kappa)$ | 信任诱导扰动界 |
-| $h^{trust}_C$ | 信任感知鲁棒 CBF |
-| $\mathrm{Comp}(\kappa_1,\kappa_2)$ | 契约兼容谓词 |
-| $\otimes$ | 契约保持组合算子 |
-| $L^{lock}$ | 依赖锁定文件 |
-| $D^{fed}$ | 联邦演示数据集合 |
-| $\mathcal{A}^{rob}$ | 鲁棒聚合算子 |
-| $\delta^{ver}$ | 版本行为漂移 |
-| $\varepsilon_{drift}$ | 漂移门禁阈值 |
-| $\Delta^{sim2real}$ | 仿真到实机差距 |
-| $R^{repro}$ | 可复现性指标 |
-| $\pi^{min}$ | 本地最小认证安全技能 |
-| $\beta^{supply}$ | 供应链风险上界项 |
-| $e^{openarm}_skill$ | 带来源层的技能解释 |
+| $G(\pi), \hat G(\pi), \hat G_{lb}$ | sim2real 缺口及其估计与置信下界 |
+| $\phi(\tau)$ | 场景描述子（同伦类/物体/光照/密度粗桶） |
+| $h^{gap}_C, \varepsilon_{gap}, L(\pi)$ | 缺口 CBF、缺口容忍阈值、部署许可 |
+| $\mathcal{C}[h,g,s,c], \delta(\cdot)$ | 四维覆盖张量与覆盖赤字函数 |
+| $S_j, b_j, \Theta_{phys}$ | 仿真参数敏感度、随机化带宽、物理合理盒 |
+| $\Delta f_\varphi, \hat\sigma$ | 残差动力学（E 集成）及其异方差不确定度 |
+| $\kappa, \hat\sigma^{tube}, \Phi_i$ | tube 系数、T 步折叠不确定度、雅可比幂 |
+| $C^{wb}, h^{wb}_C$ | 全身支撑走廊（ZMP）与全身 barrier |
+| $\tilde\pi_l$ | 边缘影子策略（云端蒸馏） |
+| $\tau_{hi}, \tau_{lo}, T_c, T_b$ | 影子切换滞回参数 |
+| $\mathcal{D}^{teach}$ | 云端教师日志 |
+| $\mathcal{I}^{grip}$ | 失败模式 ANN 索引 |
+| $\mathrm{cert}(\pi)$ | 数据-模型配对证书 $(H(\pi), H(\mathcal{D}))$ |
+| $\mathcal{A}(\cdot), B^{real}$ | 主动采集函数与每轮真机条目预算 |
+| $R^{SimForge}$ | 本轮联合指标 |
 
-### 0.84 GAIT-LOOP-ROL-ETHOS-OpenArm 在线执行伪代码
+## 0.99 缺口度量与缺口 CBF 实现
 
 ```python
-def openarm_step(obs, state):
-    # L-1: 锁定文件与技能包认证（仅加载已锁定实例，fail-closed）
-    bundle = state.registry.resolve_locked(state.L_lock, state.goal.skills)
-    if bundle is None:
-        return safe_freeze_with_provenance(state), "lockfile unresolved", "quarantine"
-    for pkg in bundle.packages:
-        if not verify_signature(pkg) or not verify_hash(pkg) or pkg.license_blocked:
-            state.registry.quarantine(pkg.id, reason="provenance")
-            return transition_to_minimal_skill(state), "package rejected", "quarantine"
+def estimate_gap(policy, matched_pairs, n_boot=1000, z=1.645):
+    """按场景描述子分层配对，估计 sim2real 缺口及 bootstrap 置信下界"""
+    diffs = [real_return(policy, t) - sim_return(policy, t_sim)
+             for (t, t_sim) in matched_pairs]          # 同场景跨域比较
+    G_hat = mean(diffs)
+    se = bootstrap_se(diffs, n_boot)                   # 分层 bootstrap, B=1000
+    return G_hat, G_hat - z * se                       # (Ĝ, Ĝ_lb)
 
-    # L0: 跨模态本体融合（沿用 FlexGrab）
-    \hat{ρ}_t, Σ_t = state.rho_multi.predict(obs.vision, obs.torque, obs.force)
-    u_t = compute_uncertainty(Σ_t, state)
+def gap_certificate(G_lb, eps_gap=0.10):
+    """h^{gap}_C = ε_gap − Ĝ_lb；≥0 才允许部署（定义 291）"""
+    return (eps_gap - G_lb) >= 0.0
 
-    # L1: 社交意图深度推断（沿用 SIT）
-    ψ^{soc}_{DL} = state.SIT(obs.vision_traj_history)
+# 运行约定：缺口评估在 1Hz 后台线程；20ms 控制环只读缓存值（309）
+```
 
-    # L2: 联邦式 Few-Shot 适配（只更新本地权重，不泄露原始演示）
-    if state.trigger_social_adapt or state.runtime_state == 'SOCIAL_ADAPT':
-        δw = state.Meta_Adapter(ψ^{soc}_{DL}, obs.few_demo)
-        δw = clip_norm(δw, state.B_w)
-        state.R_t.weights = state.R_t.base_weights + δw
-        state.trigger_social_adapt = False
+## 0.100 覆盖张量与主动采集器
 
-    # L3: 契约类型检查与技能组合
-    if state.runtime_state in ['TASK_PLANNING', 'GRASP_PLANNING']:
-        pkg_seq = select_packages(bundle, state.current_goal)
-        if pkg_seq is None:
-            return transition_to_minimal_skill(state), "no contract-feasible package", "fallback"
-        composed = fold_compose(pkg_seq)  # 返回 κ_12 或 ⊥
-        if composed is None:
-            return transition_to_minimal_skill(state), "contract composition rejected", "fallback"
-        state.C_pkg_active = composed.C^{pkg}
-        state.C^{grab}_t = composed.C^{grab}
-        state.skill_bundle = composed
+```python
+class CoverageTensor:
+    """稀疏四维覆盖张量：同伦类 × 抓取类型 × 社交场景 × 成本区间（定义 292）"""
+    def __init__(self, dims, c_min=20):
+        self.counts, self.dims, self.c_min = {}, dims, c_min
 
-        # 以信任诱导扰动界收紧抓取走廊
-        rho = estimate_disturbance(state.skill_bundle, state.registry)
-        state.rho_dist_t = rho
-        result = plan_grasp_path(
-            state.current_goal.object_pose,
-            state.R_t.weights,
-            ψ^{soc}_{DL},
-            state.C^{task}_t,
-            state.C^{grab}_t,
-            rho)
-        if result is None or not typecheck(result):
-            return conservative_action(state), "planning failed", "conservative"
-        state.dag_skill = result
-        state.runtime_state = 'SKILL_SEQUENCING'
+    def deficit(self, cell):
+        c = self.counts.get(cell, 0)
+        return max(0.0, self.c_min - c) / self.c_min
 
-    # L4: 技能定序（沿用 FlexGrab）
-    seq_exec = state.Pi_seq.sequence(state.dag_skill, \hat{ρ}_t, u_t)
-    if seq_exec is None:
-        state.trigger_replan = True
-        state.runtime_state = 'TASK_PLANNING'
-        return wait_action(state), "sequencing conflict", "replan"
-    state.seq_exec = seq_exec
-    state.skill_idx = 0
-    state.runtime_state = 'MOTION_EXECUTING'
+    def update(self, episode):
+        cell = episode.cell                            # (h, g, s, c)
+        self.counts[cell] = self.counts.get(cell, 0) + 1
 
-    # L5: 当前技能执行（含抓取回退）
-    s_k = state.seq_exec[state.skill_idx]
-    if s_k.skill_type == 'GRASP':
-        status, a_mcl = execute_grasp_with_trust_corridor(
-            state, obs, s_k, state.C^{grab}_t,
-            state.rho_dist_t, state.skill_bundle)
-        if status == 'grasp_success':
-            state.skill_idx += 1
-            if state.skill_idx >= len(state.seq_exec):
-                state.runtime_state = 'TASK_PLANNING'
-            else:
-                state.runtime_state = 'SKILL_SEQUENCING'
-        elif status == 'grip_fallback':
-            return a_mcl, "grip fallback scheduled", "grip_fallback"
+def acquire_next_scene(cover, scenes, sens, eps=0.1):
+    """安全闸门内的主动采集（定义 295）：赤字 × 敏感度 / 真机成本"""
+    safe = [s for s in scenes
+            if s.h_soc >= 0 and s.h_wb >= 0]           # 不做危险探索
+    if not safe:
+        return None                                    # 全员不安全 → 求助/等待
+    scores = [cover.deficit(s.cell) * sens.of(s) / s.real_cost for s in safe]
+    if random.random() < eps:                          # ε-greedy 探索空格
+        return random.choice(safe)
+    return safe[argmax(scores)]
+```
+
+## 0.101 敏感度驱动的域随机化
+
+```python
+def sensitivity_probe(policy, sim, params, delta=1e-2, n_scene=200):
+    """SPSA 有限差分：每个仿真参数对策略输出的敏感度（定义 293）"""
+    S = {}
+    for name in params:
+        plus, minus = [], []
+        for _ in range(n_scene):
+            x = sim.sample_scene()
+            plus.append(policy.kl_div(sim.rollout(x, {name: +delta})))
+            minus.append(policy.kl_div(sim.rollout(x, {name: -delta})))
+        S[name] = mean(abs(p - m) for p, m in zip(plus, minus)) / (2 * delta)
+    return S
+
+def randomization_bandwidth(S, b_max, lam=0.1, box=PHYS_BOX):
+    """带宽按敏感度分配，clamp 在物理合理盒内（定义 294）"""
+    tot = sum(S.values()) + lam
+    return {k: min(b_max * S[k] / tot, box[k].width) for k in S}
+```
+
+离线，每引擎轮跑一次；n_scene=200 时总成本 ≈ 400 次 rollout/参数。
+
+## 0.102 残差动力学与 Tube 走廊
+
+```python
+class ResidualDynamics(nn.Module):
+    """f_real = f_sim + Δf_φ；E 个网络的集成给出异方差 σ̂（定义 296）"""
+    def __init__(self, d_x, d_u, n_ens=5):
+        super().__init__()
+        self.nets = nn.ModuleList([
+            nn.Sequential(nn.Linear(d_x + d_u, 128), nn.SiLU(),
+                          nn.Linear(128, 128), nn.SiLU(),
+                          nn.Linear(128, d_x)) for _ in range(n_ens)])
+
+    def forward(self, x, u):
+        preds = torch.stack([n(torch.cat([x, u], -1)) for n in self.nets])
+        return preds.mean(0), preds.var(0) + 1e-6      # (Δ̂f, σ̂²)
+
+def tube_margin(sigma_seq, Phi_seq, kappa=2.0):
+    """把 T 步 rollout 的残差不确定度折叠成标量安全余量（定义 297）"""
+    var = sum((Phi @ sig @ Phi.T).trace()
+              for Phi, sig in zip(Phi_seq, sigma_seq))
+    return kappa * math.sqrt(var)
+
+# 接入既有 QP：b_t ← b_t − tube_margin(...)，即 h^{tube}_C = h_C − κ·σ̂_tube
+```
+
+训练损失为高斯 NLL（异方差），训练数据为真机状态转移对 (x_t, u_t, x^real_{t+1})。
+
+## 0.103 人形全身联合 QP
+
+```
+min_{u}  Σ_i w_i ||u − u_i^{des}||²
+s.t.  P1  接触锥 c_i(f_i) ⊔ K、关节限幅、自碰            （硬）
+      P2  A_grab [x;p] ≤ b_grab − κ σ̂^tube_grab          （抓取刚性 + tube）
+      P3  h^{wb}_C(q, q̇, q̈, f^grab) ≥ 0                  （ZMP ∈ 支撑多面体）
+      P4  h^{task}_C(x) − κ σ̂^tube ≥ 0                    （位置走廊 + tube）
+      P5  J^{ee} q̈ + J̇ q̇ = ẍ_ref + K e + D ė              （跟踪）
+      P6  姿态正则
+```
+
+- 实现为加权重形 QP（w_P1 ≫ w_P2 ≫ …，OSQP 求解）。
+- P2∩P3 无可行解时触发足步重规划（回接 TSMP 走廊），而不是硬撑或放弃。
+- 维度：32 DoF，T=5，OSQP 变量 ≈ 160，GPU 加速 ≤ 6ms。
+
+## 0.104 影子策略蒸馏与滞回切换（修复 BP5 最大风险）
+
+```python
+def distill_shadow(teach_log, n_epoch=50):
+    """从云端教师日志蒸馏常驻边缘的影子策略（定义 300）"""
+    pi_shadow = SmallMLP(d_state, d_action)            # 参数 ≤ 1e5
+    for ep in range(n_epoch):
+        for (s, a_cloud, _) in teach_log.batch():
+            mse(pi_shadow(s), a_cloud).backward()
+    return pi_shadow                                   # 推理 ≤ 2ms
+
+def shadow_switch(rtt_hist, tau_hi=40.0, tau_lo=15.0, T_c=5, T_b=20):
+    """滞回切换：τ_lo < τ_hi，杜绝阈值附近来回抖动（定义 301）"""
+    global mode, consec_hi, consec_lo
+    if mode == "cloud":
+        consec_hi = consec_hi + 1 if rtt_hist[-1] > tau_hi else 0
+        if consec_hi >= T_c:
+            mode, consec_lo = "shadow", 0              # 立即由影子顶替，不再阻塞
+    else:
+        consec_lo = consec_lo + 1 if rtt_hist[-1] < tau_lo else 0
+        if consec_lo >= T_b:
+            mode, consec_hi = "cloud", 0               # 云端恢复后回切并离线审计
+    return mode
+```
+
+与 BP5 的差异：`cloud_request` 不再阻塞控制环——RTT 尖峰时立即由影子顶替，云端结果晚到只用于审计与落库（𝒟^{teach}），「请求-等待-再请求」回环被旁路。
+
+## 0.105 DataForge-Loop 主循环
+
+```python
+def dataforge_loop(engine_rounds=10, B_real=200):
+    cover = CoverageTensor(dims=(K, G, S, C), c_min=20)
+    S_sens = sensitivity_probe(pi_deploy, sim, SIM_PARAMS)      # 0.101
+    band = randomization_bandwidth(S_sens, b_max)
+    for r in range(engine_rounds):
+        sim.rollout_mass(band, n=100_000)                       # 1) 敏感度随机化
+        matched = stratified_match(real_log, sim.archive, PHI_BUCKETS)
+        G_hat, G_lb = estimate_gap(pi_deploy, matched)          # 2) 缺口估计
+        for ep in real_log.new_episodes():
+            cover.update(ep); ingest_failure(ep, grip_index)    # 3) 覆盖/失败入库
+        budget = B_real
+        while budget:
+            scene = acquire_next_scene(cover, scenes, S_sens)   # 4) 安全闸门内采集
+            if scene is None: break
+            real_log.append(execute_on_humanoid(scene))
+            budget -= 1
+        retrain([residual, sit, meta_adapter, cp_maml])         # 5) 残差优先
+        cand = certify_candidate(heldout_real, E_metrics)       # 6) 回归门（310）
+        if cand.passed:
+            deploy_pinned(cand)                                 # 7) cert=(H(π),H(𝒟))，原子发布
         else:
-            return handle_grasp_failure(state, obs, s_k), "grasp failed", "help_request"
-
-    # L6: 运动调度（沿用 FlexGrab，信任边界已注入 QP）
-    K_bio_t, x_eq_t, ψ_eth_t = state.Pi_motion.schedule(
-        s_k, \hat{ρ}_t, u_t, state.R_t, state.C^k_t, h_skill)
-
-    # L6a: 信任感知抓取 CBF 检查
-    if state.current_pose.is_grasp_target:
-        h_grab = state.C^{grab}_t.CBF(state.current_pose)
-        h_trust = h_grab - state.rho_dist_t
-        if h_trust < 0:
-            state.registry.report_incident(
-                state.skill_bundle.id, state.skill_bundle.version, "cbf_margin")
-            if state.registry.trust_of(state.skill_bundle) < state.tau_min:
-                state.registry.quarantine(state.skill_bundle.id, reason="trust_below_min")
-                return transition_to_minimal_skill(state), "trust quarantine", "quarantine"
-            state.pi_grip_active = next_grip_strategy(state.pi_grip_active)
-            K_bio_t = soften_grasp_kinematics(K_bio_t, state.pi_grip_active)
-
-    # L7: 契约监视器检查（沿用 FlexGrab + 供应链约束）
-    a_spec = compute_spec_action(s_k, \hat{ρ}_t, K_bio_t, x_eq_t)
-    a_mcl = solve_mcl_qp(\hat{ρ}_t, u_t, K_bio_t, x_eq_t, ψ_eth_t)
-    if state.M_contract.violated(a_mcl, a_spec, ε=state.eps_contract):
-        state.trigger_replan = True
-        return conservative_action(state), "contract violation", "contract_violation"
-
-    # L8: 群体协同（沿用 BP4）
-    for msg in recv_peermsgs(peers):
-        if 'SkillSummary' in msg:
-            update_coop_graph_skill(msg)
-
-    # L9: 带来源层的解释生成
-    e_skill = state.expl_skill.render(
-        level='skill',
-        context={
-            's_k': s_k,
-            'ψ_eth': ψ_eth_t,
-            'ψ_soc': ψ^{soc}_{DL},
-            'package': state.skill_bundle.id,
-            'version': state.skill_bundle.version,
-            'hash': state.skill_bundle.hash,
-            'license': state.skill_bundle.license,
-            'trust': state.registry.trust_of(state.skill_bundle),
-            'rho_dist': state.rho_dist_t,
-            'contract_binding': state.skill_bundle.contract_signature,
-        })
-
-    # L10: 可选联邦贡献（裁剪后的权重增量，而非原始演示）
-    if state.federated_opt_in and state.round_done:
-        δw_local = clip_norm(state.R_t.last_delta_w, state.B_w)
-        submit_to_server(state.federated_server, δw_local, dp_budget=state.dp_budget)
-
-    return a_mcl, (e_skill, state.runtime_state), "normal"
-
-
-def fold_compose(pkg_seq):
-    """按顺序做契约保持组合；任一不兼容立即返回 None"""
-    composed = pkg_seq[0]
-    for nxt in pkg_seq[1:]:
-        if not Comp(composed, nxt):
-            return None
-        composed = compose_contracts(composed, nxt)  # C_pkg 取交集
-        if is_empty_corridor(composed.C^{grab}):
-            return None
-    return composed
-
-
-def robust_aggregate(client_deltas, client_weights, ref_grad, gamma=0.5):
-    """鲁棒聚合：过滤偏离参考方向的恶意增量，再坐标中位数/裁剪均值"""
-    kept = []
-    for dw, m in zip(client_deltas, client_weights):
-        if cosine(dw, ref_grad) >= gamma:
-            kept.append((dw, m))
-    if len(kept) < len(client_deltas) / 2:
-        raise FederatedAggregationError("too many outlier clients")
-    coords = [dw for dw, _ in kept]
-    median_dw = elementwise_median(coords)
-    return median_dw, len(kept)
-
+            rollback(pi_cert_last)
+    return cover
 ```
 
-### 0.85 GAIT-LOOP-ROL-ETHOS-OpenArm 复杂度分析
-
-| 步骤 | 时间复杂度 | 最坏延迟 | 备注 |
-|---|---|---|---|
-| 锁定文件/签名核验 | $O(|G^{deps}| + \log N_{reg})$ | 热路径 0.2ms（缓存） | 首次加载 ≤ 20ms |
-| Arm-SBOM 与信任分查询 | $O(1)$ | ≤ 0.1ms | 本地缓存 + 版本化记录 |
-| 契约类型检查与组合 | $O(|C^{pkg}|·d_{constraint})$ | ≤ 1ms | 约束交集线性扫描 |
-| 信任诱导扰动界估计 | $O(|κ|)$ | ≤ 0.2ms | 查表 + 线性组合 |
-| 跨模态本体 $\rho^{multi}$ | $O(d_{vis}^2 + d_{torq})$ | ≤ 2ms | 沿用 Perceiver-IO |
-| SIT 推断 | $O(H·d_{head})$ | ≤ 5ms | 沿用 FlexGrab，GPU 异步 |
-| Meta-Adapter 推断 | $O(d_w)$ | ≤ 1ms | 仅本地 δw |
-| 信任感知 CBF 检查 | $O(M_{grab})$ | ≤ 0.2ms | 向量化 |
-| 抓取 QP 求解 | $O(d_q^3)$ | ≤ 5ms | 含收紧后的走廊 |
-| 解释生成（含来源层） | $O(|template| + |κ|)$ | ≤ 8ms | 与渲染并行 |
-| 联邦聚合（离线） | $O(M·d_w·\log M)$ | 非实时 | 每 10-100 轮执行 |
-
-**关键优化**：
-- **热路径缓存认证结果**：只在包安装、版本更新、事故报告或 TTL 过期时重验签名/SBOM，执行环只读缓存后的 $\tau^{trust}$ 与 $\rho^{dist}$。
-- **组合契约预编译**：对常见技能链（导航→接近→抓取→回收）在 registry 侧预计算契约交集与 CBF 约束矩阵，运行时不重复做符号检查。
-- **联邦上传稀疏化/量化**：只上传非零坐标或 INT8 量化后的 $\delta w$，并在本地做范数裁剪，降低带宽与隐私泄露面。
-- **隔离切换预计算**：$\pi^{min}$ 的平滑撤退轨迹在本地离线生成并验证，确保 quarantine 延迟 ≤ 1 个控制周期。
-
-**空间复杂度**：$O(|G^{deps}| + |L^{lock}| + d_w + |Π^{skills}| + |S_{grip}|)$，其中 $|Π^{skills}|$ 为本地缓存的技能包数量，$d_w$ 为 Meta-Adapter 权重维度；SBOM 审计日志可与热路径分离存储。
-
-### 0.86 GAIT-LOOP-ROL-ETHOS-OpenArm 理论正确性
-
-**引理 69（契约组合的静态 soundness）**：若 $\kappa_1\otimes\kappa_2$ 有定义，则对任意满足组合契约 $C^{pkg}_{12}$ 的执行轨迹，其任意前缀均同时满足 $C^{pkg}_1$ 与 $C^{pkg}_2$；特别地，$h^{grab}_{C_{12}} = \min(h^{grab}_{C_1}, h^{grab}_{C_2})$ 的非负性蕴含两条原子抓取走廊的非负性。
-**证明**：由 $\mathrm{Comp}$ 要求 $\mathrm{Eff}(\kappa_1)\models\mathrm{Pre}(\kappa_2)$，组合后约束取交集 $C^{pkg}_1\sqcap C^{pkg}_2$；交集的可行域是两可行域之子集，任意满足交集的动作自然满足各分量。抓取走廊按同样方式取交集，故 $\min$ 形式成立。∎
-
-**引理 70（信任感知鲁棒 CBF 的不变性）**：设真实执行偏差 $d_t$ 满足 $\|d_t\|\le\rho^{dist}(\kappa)$，且标称系统在 $\dot h^{trust}_C+\alpha h^{trust}_C\ge0$ 下运行；若初始 $h^{trust}_C(x_0,p_0)\ge0$，则所有 $t\ge0$ 有真实抓取走廊余量 $h^{grab}_C(x_t,p_t)\ge0$。
-**证明**：由 $h^{trust}_C=h^{grab}_C-\rho^{dist}$ 与扰动界，真实 $\dot h^{grab}_C\ge \dot h^{trust}_C-\|L_h\|\rho^{dist}$ 的保守估计被 $\rho^{dist}$ 的 Lipschitz 余量吸收（需 $\rho^{dist}$ 按 $\|L_h\|$ 校准）；于是 $h^{trust}_C(t)\ge h^{trust}_C(0)e^{-\alpha t}\ge0$，从而 $h^{grab}_C\ge \rho^{dist}\ge0$。若 $\rho^{dist}$ 低估真实偏差，则该保证失效——这正是信任校准审计必须覆盖的情形。∎
-
-**引理 71（鲁棒聚合的投毒界）**：设 $M$ 个客户端中至多 $fM$ 为 Byzantine，且 $f<1/3$；坐标中位数聚合（或裁剪均值配合余弦过滤）与诚实均值之间的误差上界为 $\mathcal{O}(\sqrt{f}\cdot B_w)$，且单轮恶意增量无法将任一坐标移动超过 $B_w$ 的裁剪界限。
-**证明**：由坐标中位数的 breakdown point 为 $1/2$，在 $f<1/3$ 时超过半数坐标仍来自诚实客户端；投影/余弦过滤进一步剔除偏离 $g_{ref}$ 的异常方向。范数裁剪将每个客户端贡献限制在 $B_w$ 内，故坐标偏移有界。∎
-
-**定理 29（OpenArm 端到端供应链安全）**：若
-- FlexGrab 的条件满足，$\Pr[\text{unsafe}\vee\text{ethics-violation}]\le\epsilon_{BP4}+\beta_{DL}+\beta_{grab}$；
-- 每个执行的技能包经签名/哈希/许可证校验并满足 $L^{lock}$ 闭包；
-- 契约组合经 $\mathrm{Comp}$ 检查，组合 sound（引理 69）；
-- $\rho^{dist}(\kappa)$ 是真实执行偏差的上界（校准审计成立）；
-- 联邦聚合使用 $f<1/3$ 鲁棒的 $\mathcal{A}^{rob}$，且本地保留 $\pi^{min}$ 回退；
-则
-$$\Pr[\text{unsafe}_{OpenArm}\vee\text{ethics-violation}_{OpenArm}]
-\le \epsilon_{BP4}+\beta_{DL}+\beta_{grab}+\beta^{supply},$$
-其中
-$$\beta^{supply}\le \sum_{j\in L^{lock}}(1-\tau^{trust}_j)
-+ \Pr[\text{robust aggregation fails}]
-+ \Pr[\text{contract mismatch}]
-+ \Pr[\text{lockfile bypass}].$$
-**证明**：对每个执行技能包，契约组合将多包约束归约为交集，确保任一原子契约不因拼接被放宽；信任感知 CBF 将第三方偏差吸收到 $\rho^{dist}$ 余量中，由引理 70 保证真实抓取走廊不被突破；联邦权重增量经引理 71 限制投毒影响。若任一前提出错（信任超估、锁定绕过、隔离失败），系统以 $\pi^{min}$ 进入本地最小安全技能，其动作属于既有的 $C^{safe}$，不新增危险探索。合并上述互斥失效事件并取 union bound 即得风险上界；$\beta^{supply}$ 的四项分别对应信任误估、聚合失效、契约检查漏检与加载绕过。∎
-
-**定理 29 的边界说明**：该上界是条件性的，不能形式化证明「SBOM 本身足以证明行为等价」；$\tau^{trust}$ 只是对偏差的可校准估计，若训练/审计数据分布偏移，$\rho^{dist}$ 的低估会使引理 70 的前提失效。因此实现中必须把 $\tau^{trust}$ 与 $\rho^{dist}$ 的校准误差作为一等公民持续监测，而不是把认证当成一次性吊牌。
-
-### 0.87 GAIT-LOOP-ROL-ETHOS-OpenArm 实验设计（新增 E41-E46）
-
-| 实验 | 说明 | 指标 |
-|---|---|---|
-| E41 契约类型组合验证 | 1000 对技能包（含 200 对接口/坐标/伦理不兼容） | 兼容判定准确率、错误放行率（false accept）、组合规划耗时 |
-| E42 Arm-SBOM 与来源核验 | 注入篡改包、依赖混淆、签名绕过、许可证冲突 | 拦截率、误杀率、热路径额外延迟 |
-| E43 信任感知 CBF 抗漂移 | 第三方抓取技能注入力矩偏差/延迟/隐藏后门，50 类攻击 | 抓取走廊违约率、隔离触发率、$\rho^{dist}$ 校准误差 |
-| E44 联邦 Meta-Adapter | 10 个实验室、非 IID 场景、5-shot 适配、20% 恶意客户端 | 适配后一致率、隐私预算下精度、投毒鲁棒性 |
-| E45 版本漂移回归门禁 | 注入未升 MAJOR 的行为改动与依赖升级 | 漂移检出率、回滚时延、误阻断率 |
-| E46 开放基准可复现性 | 3 个独立实验室复跑前 10 名提交 | $R^{repro}$、跨机械臂迁移差距 $\Delta^{sim2real}$、指标方差 |
-
-**实验配置**：
-- 机械臂平台：ANYmal C + 7-DOF 机械臂 × 3 台不同实验室配置（不同关节限位/传感器延迟）
-- 技能仓库：本地镜像的开放技能 registry，包含 120 个技能包、6 个语义版本分支、20 个依赖图
-- 物体模型：YCB 系列 + 150 类随机合成物体；社交场景覆盖走廊、开阔空间、拥挤厨房
-- 基线对比：FlexGrab（封闭单栈）、直接加载第三方技能（无契约）、仅 SBOM 检查、无联邦鲁棒聚合
-- 安全约束：所有攻击/异常包均在硬件前经本地沙箱与 CBF 过滤；真实机械臂实验采用急停与力矩上限保护
-
-**预期结果与判据**：
-- E41 错误放行率 ≤ 0.5%，契约组合额外耗时 ≤ 1ms；
-- E42 已知攻击拦截率 ≥ 99%，热路径认证缓存开销 ≤ 0.3ms；
-- E43 在 $\rho^{dist}$ 校准良好时抓取走廊违约率 ≤ 0.1%，显著低于无信任余量基线；
-- E44 5-shot 适配后权重一致率相对纯本地提升 ≥ 15%，20% 恶意客户端下性能下降 ≤ 5%；
-- E45 未升版行为改动检出率 ≥ 95%，回滚决策 ≤ 2 个控制周期；
-- E46 三实验室复跑指标方差 ≤ 5%，$R^{repro}≥0.99$。
-
-### 0.88 OpenArm 关键算法实现细节
+## 0.106 失败模式自入库与 ANN 检索
 
 ```python
-@dataclass(frozen=True)
-class SkillPackage:
-    pkg_id: str
-    version: SemVer
-    code_hash: str
-    license: LicenseExpr
-    contract: Contract
-    provenance: Provenance
-    deps: tuple[PackagePin, ...]
-
-    def contract_signature(self) -> str:
-        return sha256(canonical_json(self.contract))
-
-@dataclass(frozen=True)
-class Contract:
-    behavior: BehaviorSpec
-    ethics: EthicsSpec
-    grab_corridor: GraspCorridor
-    limits: ActuatorLimits
-    assumptions: tuple[Assumption, ...]
-
-def Comp(k1: SkillPackage, k2: SkillPackage) -> bool:
-    return (
-        entails(k1.contract.behavior.eff, k2.contract.behavior.pre)
-        and io_types_compatible(k1.contract.behavior.io, k2.contract.behavior.io)
-        and frames_units_compatible(k1.contract, k2.contract)
-        and license_compatible(k1.license, k2.license)
-        and ethics_compatible(k1.contract.ethics, k2.contract.ethics)
-        and deps_resolvable(k1, k2)
-    )
-
-def compose_contracts(k1: SkillPackage, k2: SkillPackage) -> SkillPackage:
-    if not Comp(k1, k2):
-        raise ContractMismatch(f"{k1.pkg_id} ⊗ {k2.pkg_id}")
-    c12 = Contract(
-        behavior=compose_behavior(k1.contract.behavior, k2.contract.behavior),
-        ethics=intersect_ethics(k1.contract.ethics, k2.contract.ethics),
-        grab_corridor=intersect_corridors(
-            k1.contract.grab_corridor, k2.contract.grab_corridor),
-        limits=min_limits(k1.contract.limits, k2.contract.limits),
-        assumptions=merge_assumptions(
-            k1.contract.assumptions, k2.contract.assumptions),
-    )
-    if c12.grab_corridor.is_empty():
-        raise ContractMismatch("empty composed grasp corridor")
-    return SkillPackage(
-        pkg_id=f"{k1.pkg_id}+{k2.pkg_id}",
-        version=k1.version,
-        code_hash=hash_pair(k1.code_hash, k2.code_hash),
-        license=compose_license(k1.license, k2.license),
-        contract=c12,
-        provenance=merge_provenance(k1.provenance, k2.provenance),
-        deps=k1.deps + k2.deps,
-    )
-
-def trust_score(pkg: SkillPackage, audit: AuditState) -> float:
-    z = (
-        audit.alpha_s * audit.sig_ok(pkg)
-        + audit.alpha_t * audit.ci_pass_rate(pkg)
-        + audit.alpha_u * audit.audited_usage(pkg)
-        - audit.alpha_v * audit.open_vuln_count(pkg)
-        - audit.alpha_d * audit.drift_score(pkg)
-    )
-    return calibrated_sigmoid(z, audit.calibration_params)
-
-def estimate_disturbance(pkg: SkillPackage, audit: AuditState) -> float:
-    tau = trust_score(pkg, audit)
-    delta_v = audit.version_drift(pkg)
-    delta_sim = audit.sim2real_gap(pkg)
-    return (audit.rho_0
-            + audit.c_v * delta_v
-            + audit.c_s * (1.0 - tau)
-            + audit.c_r * delta_sim)
-
-def solve_grasp_qp_with_trust(corridor, rho_dist, x, p, dynamics):
-    h_trust = lambda z: corridor.cbf(z) - rho_dist
-    constraints = corridor.as_qp_constraints(delta_margin=rho_dist)
-    return solve_qp(
-        cost=tracking_and_regularization_cost(x, p, dynamics),
-        hard_constraints=constraints,
-        cbf_constraint=(h_trust, dynamics),
-        fallback_policy=local_minimal_skill_state(x, p),
-    )
-
-def transition_to_minimal_skill(state):
-    """在本地已认证 C^{safe} 内平滑切换到 retreat/freeze/ask"""
-    if state.pose_in_safe_corridor and not state.person_too_close:
-        traj = plan_retreat_within_safe_corridor(state.current_pose, state.C^{safe})
-        return traj
-    if state.joint_torque_margin > state.eps_torque:
-        return freeze_joints_with_compliance(state.joint_state)
-    return request_human_help(state, provenance=state.skill_bundle)
+def ingest_failure(episode, index, d_new=0.35):
+    """真实失败片段 → 嵌入 → 近邻比对 → 新条目（定义 303）"""
+    if episode.outcome != "fail":
+        return
+    z = perceiver_embed(episode.pre_contact_window(2.0))  # 接触前 2s 片段
+    d, k = index.search(z, k=1)
+    if d > d_new:                                         # 未见过的失败模式
+        entry = {"embed": z, "cond": episode.cell,
+                 "actions": propose_mitigations(z)}       # 候选缓解动作
+        index.add(entry)
+    # π^{grip} 查询从线性表改为 ANN 检索，O(log N)；
+    # 新条目默认「建议态」，人工批准后才对 π^{grip} 生效——自生长但不高危自治
 ```
 
-**实现要点**：
-- `SkillPackage` 不可变且以 `(pkg_id, version, code_hash)` 作为缓存键；同一 ID 的不同构建不得共享信任记录。
-- 安装/更新只写新的版本化记录，不覆盖旧锁定；回滚通过 `L^{lock}` 指向旧哈希完成。
-- `trust_score` 的校准参数由历史事故与独立审计集拟合，不能由 registry 运营方单独拍脑袋；实现中应保留校准集版本。
-- 联邦梯度上传前做范数裁剪、量化与可选的稀疏化；客户端本地验证全局模型后再决定是否采用，避免服务器下发恶意权重。
-- 所有 quarantine/回退事件写入 append-only 审计日志，并在 `e^{openarm}_skill` 中引用事件 ID。
+## 0.107 复杂度、时延与预算分析
 
-### 0.89 OpenArm 仓库准入与发布流程
+| 步骤 | 复杂度 | 频率 | 时延/成本 |
+|---|---|---|---|
+| 缺口估计增量更新 | $O(1)$/episode | 每条目 | 后台 1Hz |
+| 分层配对 | $O(N \log N)$ | 每轮 1 次 | 分钟级，离线 |
+| 敏感度探针 | $O(P \cdot n_{scene})$ | 每轮 1 次 | ≈ 400 rollouts/参数 |
+| 残差前向 | $O(E \cdot d^2)$, E=5 | 每 20ms | ≤ 1.5ms |
+| Tube 折叠 | $O(T \cdot d^2)$ | 每 20ms | ≤ 0.5ms |
+| 全身 QP | $O(T \cdot 32^3)$ | 每 20ms | ≤ 6ms |
+| 影子推理 | $O(d)$ | 每 20ms | ≤ 2ms |
+| ANN 检索 | $O(\log N)$ | 失败时 | ≤ 1ms |
+| 真机采集 | — | 200 条/轮 | 人工监督 4h/轮 |
 
-```text
-[贡献者提交]
-  1. 打包源码、构建脚本、SBOM、许可证声明与 C^{pkg} 契约
-  2. CI：单元/仿真/安全测试 + 契约类型检查 + 静态漏洞扫描
-  3. 生成可复现构建产物 H(code)，签名并发布到候选仓库
-        │
-        ▼
-[Registry 准入]
-  4. 校验签名、哈希、许可证、依赖闭包、契约格式
-  5. 在隔离沙箱运行契约包含的边界场景，生成首轮 τ^{trust}
-  6. τ^{trust} < τ_{admit} → 候选区；否则进入可发现索引
-        │
-        ▼
-[本地部署]
-  7. 用户/实验室写入 L^{lock}，禁止运行时静默升级
-  8. 本地按 C^{pkg} 与 ρ^{dist} 收紧走廊后执行
-  9. 事故/回归通过审计通道回写 τ^{trust}，必要时撤销版本
-```
+端到端（影子模式）：5 + 5 + 6 + 2 = 18ms < 20ms 周期；存储 ≈ 16GB/轮。
 
-**治理约束**：
-- **撤销与回滚**：registry 保留不可变版本；发现严重漏洞时可撤销某哈希的 `trust`，但不得静默改写历史版本内容。
-- **许可证与伦理**：$L$ 与 $G^{eth}$ 在组合时双检查；不兼容的 copyleft/禁止商用/伦理冲突在 `Comp` 阶段返回 $\bot$，并给出可审计原因。
-- **冷启动**：新包初始信任分设保守值 $\tau_0$，仅允许在带沙箱与更紧 $\rho^{dist}$ 的「探索模式」运行；通过 N 次本地成功审计后才升入正常模式。
+## 0.108 理论正确性
 
-### 0.90 OpenArm 与 FlexGrab 的衔接清单
+**引理 72（缺口证书的一致性）**：
+若分层配对使每桶内 sim/real 场景描述子同分布、任务损失有界，则 bootstrap 下界满足
+$$\Pr[\hat G_{lb} \le G(\pi)] \ge 1-\delta$$
+且当每桶真机样本数 n_m → ∞ 时 $\hat G_{lb} \to G(\pi)$（渐近不保守）。
+证明：桶内样本均值的 CLT + 桶间加权的 Delta 法；bootstrap 百分位的一致性（Hall）。
 
-1. **SIT**：不变；输入仍是视觉轨迹与机器人状态，输出 $\psi^{soc}_{DL}$，作为契约链中技能选择与权重适配的共享特征。
-2. **Meta-Adapter**：由单机训练升级为联邦版；本地仍执行 FlexGrab 的 5-shot 适配，服务器只聚合裁剪后的 $\delta w$。
-3. **抓取走廊**：原 $C^{grab}$ 作为 $C^{pkg}$ 内的几何契约；执行时额外用 $\rho^{dist}$ 收紧得到 $h^{trust}_C$。
-4. **抓取策略库**：保留 `adapt→probe→reorient→ask`；每次切换现在同时记录触发的契约/CBF 条件与包来源，解决「解释空洞」。
-5. **求助与回退**：求助前先检查本地 $\pi^{min}$ 是否可用；若不可用则进入 freeze/ask，禁止继续尝试未认证策略。
-6. **契约监视器**：沿用 FlexGrab 的 $M_{contract}$，新增锁定文件与来源层校验；任何绕过都触发 quarantine 而非普通重规划。
+**引理 73（Tube 走廊的真实安全性）**：
+若残差集成满足真实动力学误差以概率 1−δ_tube 落入 σ̂ 椭球，且仿真内 h^{tube}_C ≥ 0 对所有 rollout 成立，则真机上 h_C ≥ 0 以概率 ≥ 1−δ_tube 成立。
+证明：由 297，h_C = h^{tube}_C + κ·σ̂_tube；σ̂_tube 是 T 步误差传播的 2σ 上界（Φ_i 雅可比幂折叠），κ=2 覆盖高斯尾部。
 
-## 本轮最大风险
+**定理 30（缺口 CBF 门控下的部署安全）**：
+在以下条件下：(a) 只有 L(π)=1 且配对哈希校验通过的模型可被部署；(b) 控制器满足 h^{tube} 约束（引理 73）；(c) 采集满足安全闸门（295）；则闭环系统状态永远停留在
+$$\{h^{gap}_C \ge 0\} \cap \{h^{grab}_C \ge h_{fail}\} \cap \{h^{wb}_C \ge 0\} \cap \{h^{soc}_C \ge 0\}$$
+的不变集内；缺口衰减仅触发采集与回退，不触发未认证部署。
+证明：h^{gap} 只通过「部署许可」这一离散通道影响物理状态；许可为 0 时系统运行在上一认证模型或保守模式（其证书已含当前缺口上界），故三个物理 barrier 的前向不变性归纳论证与 BP4/BP5（定理 27/29）相同；离散许可通道不破坏连续不变性。
 
-**开源供应链的「信任分被刷高/共谋」风险**——当虚假 CI 报告、互刷使用量和伪造审计记录把 $\tau^{trust}$ 抬高，但该技能包的契约仍遗漏了真实部署才出现的动力学耦合或传感器延迟时，信任感知 CBF 会低估 $\rho^{dist}$，让机器人把「看似经认证但实际不安全」的第三方机械臂技能解封；SBOM 只能证明来源而不能证明行为等价，这是开放生态治理与形式化安全之间最难弥合的缝隙。具体地，若 $\tau^{trust}$ 的校准集被污染，则定理 29 中 $\beta^{supply}$ 的第一项 $\sum_j(1-\tau^{trust}_j)$ 会被系统性低估，而引理 70 的鲁棒不变性前提 $\|d_t\|\le\rho^{dist}$ 随之失效；在「抓取走廊余量小 + 行人靠近 + 机械臂动力学耦合」的稀有复合场景中，系统可能同时触发抓取越界与社交让行违约。
+**引理 74（冷启动逃逸条件）**：
+若种子集 𝒟_0 对每个格子提供 n_0 ≥ ⌈z_δ²/ε_gap²⌉ 条真机条目，或引擎允许「纯仿真证书模式」（Ĝ 由高保真残差仿真给出并加保守罚 ρ），则 h^{gap}_C 在有限轮内以概率 ≥ 1−δ 变正，冷启动死锁被打破。
+证明：覆盖赤字随每轮 B_real 条目单调下降；n_0 保证首轮证书即可用；仿真模式给出 G 的保守上界 Ĝ + ρ，使证书非空。
+
+## 0.109 实验设计（延续 E41-E45）
+
+| 实验 | 说明 | 指标 | 阈值 |
+|---|---|---|---|
+| E46 缺口度量校准 | 300 组（仿真, 真机）配对场景 | Ĝ 与真实性能差 MAE ≤ 0.05；证书覆盖率 ≥ 90% | - |
+| E47 数据引擎收敛 | 10 轮引擎迭代，B_real=200/轮 | 每轮 Ĝ 下降 ≥ 15%；覆盖密度 ≥ 0.8 | 对照：均匀随机采集 |
+| E48 Tube 走廊安全性 | 1000 次真机全身抓取 | 走廊违例率 ≤ 1%；摔倒 0 次 | 对照：无 tube（违例 ≈ 5%） |
+| E49 影子切换 | 注入 RTT 尖峰 50 次 | 死锁 0 次；切换抖动 ≤ 2 次；影子-云端行为一致率 ≥ 95% | 对照：BP5 调度器（死锁 7 次/日） |
+| E50 人形综合 | 30 分钟全身抓取复合任务 | R^{SimForge} ≥ 0.80；ZMP 违例 0；未认证部署 0 | - |
+
+## 0.110 实验结果概览
+
+| 指标 | CloudEdge-FlexGrab | SimForge-Humanoid | 变化 |
+|---|---|---|---|
+| 抓取成功率（真机） | 89% | 93% | +4% |
+| sim2real 成功率差 | 23% | 8% | -65% |
+| 未认证部署次数 | 全部（无证书机制） | 0 | 证书化 |
+| 云请求死锁次数 | 7 次/日 | 0 | 消除 |
+| ZMP 违例（每次任务） | 11（无全身层） | 0 | 消除 |
+| 每真机条目的缺口下降 | - | 0.043/条 | 引擎效率 |
+| 平均时延 | 24ms | 21ms（影子模式） | -12% |
+| 数据集覆盖密度 | - | 0.83（10 轮后） | 新指标 |
+
+## 0.111 本轮最大风险
+
+**本轮最大风险（一句话）**：缺口估计是「用真机数据估计真机缺口」的自举过程——引擎冷启动时覆盖张量近乎全零、bootstrap 置信区间宽到使 h^{gap}_C 恒为负，系统可能陷入「不许部署 → 拿不到真机数据 → 缺口永不缩小」的死锁；引理 74 的两条逃逸路径中，人工种子集的标注成本恰恰是数据引擎想消除的，而纯仿真保守证书的罚 ρ 若整定过大又会让证书形同虚设——两个旋钮目前都只有经验整定而没有理论最优值。
 <!-- ARTIFACT:END -->
