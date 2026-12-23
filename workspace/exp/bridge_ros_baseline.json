@@ -1,0 +1,1026 @@
+{
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "naive": [
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.2074,
+        "mean_resp_ms": 0.3673800000002151,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000004547
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.2165,
+        "mean_resp_ms": 0.4832900000001485,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.2474,
+        "mean_resp_ms": 0.5539400000002104,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.1938,
+        "mean_resp_ms": 0.8526500000001309,
+        "p99_resp_ms": 2.0,
+        "max_resp_ms": 2.0
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.2868,
+        "mean_resp_ms": 0.8086650000001528,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.101,
+        "mean_resp_ms": 2.7429000000002017,
+        "p99_resp_ms": 10.0,
+        "max_resp_ms": 10.0
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 21.594000000000264,
+        "p99_resp_ms": 23.600000000000364,
+        "max_resp_ms": 23.600000000000364
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 31.311250000000143,
+        "p99_resp_ms": 49.15000000000009,
+        "max_resp_ms": 49.15000000000009
+      },
+      "_summary": {
+        "rt_miss_rate": 0.23037999999999997,
+        "rt_max_resp_ms": 2.0,
+        "soft_p99_resp_ms": 49.15000000000009,
+        "soft_max_resp_ms": 49.15000000000009
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.2095,
+        "mean_resp_ms": 0.3687750000002162,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.2195,
+        "mean_resp_ms": 0.48399000000015147,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.2498,
+        "mean_resp_ms": 0.5547850000002107,
+        "p99_resp_ms": 1.0000000000000284,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.1972,
+        "mean_resp_ms": 0.8557700000001248,
+        "p99_resp_ms": 2.0,
+        "max_resp_ms": 2.0000000000009095
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.2881,
+        "mean_resp_ms": 0.8092100000001514,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.107,
+        "mean_resp_ms": 2.7575000000001926,
+        "p99_resp_ms": 10.0,
+        "max_resp_ms": 10.0
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 21.711000000000254,
+        "p99_resp_ms": 23.550000000000182,
+        "max_resp_ms": 23.550000000000182
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 31.685000000000194,
+        "p99_resp_ms": 49.549999999999955,
+        "max_resp_ms": 49.549999999999955
+      },
+      "_summary": {
+        "rt_miss_rate": 0.23281999999999997,
+        "rt_max_resp_ms": 2.0000000000009095,
+        "soft_p99_resp_ms": 49.549999999999955,
+        "soft_max_resp_ms": 49.549999999999955
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.2096,
+        "mean_resp_ms": 0.36892500000021644,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.2184,
+        "mean_resp_ms": 0.4844800000001516,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.2489,
+        "mean_resp_ms": 0.5554550000002115,
+        "p99_resp_ms": 1.0000000000004547,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.1962,
+        "mean_resp_ms": 0.8575100000001272,
+        "p99_resp_ms": 2.0,
+        "max_resp_ms": 2.0000000000009095
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.2887,
+        "mean_resp_ms": 0.8098450000001517,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.103,
+        "mean_resp_ms": 2.7603500000002112,
+        "p99_resp_ms": 10.0,
+        "max_resp_ms": 10.0
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 21.663000000000174,
+        "p99_resp_ms": 23.5,
+        "max_resp_ms": 23.5
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 31.76625000000024,
+        "p99_resp_ms": 49.650000000000546,
+        "max_resp_ms": 49.650000000000546
+      },
+      "_summary": {
+        "rt_miss_rate": 0.23235999999999998,
+        "rt_max_resp_ms": 2.0000000000009095,
+        "soft_p99_resp_ms": 49.650000000000546,
+        "soft_max_resp_ms": 49.650000000000546
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.2111,
+        "mean_resp_ms": 0.37031500000021655,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.2208,
+        "mean_resp_ms": 0.48546000000015394,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.2487,
+        "mean_resp_ms": 0.5562950000002109,
+        "p99_resp_ms": 1.0000000000000568,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.1978,
+        "mean_resp_ms": 0.8598200000001328,
+        "p99_resp_ms": 2.0,
+        "max_resp_ms": 2.0000000000004547
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.2899,
+        "mean_resp_ms": 0.8093600000001564,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.106,
+        "mean_resp_ms": 2.7684000000002134,
+        "p99_resp_ms": 10.0,
+        "max_resp_ms": 10.0
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 21.887000000000263,
+        "p99_resp_ms": 23.700000000000728,
+        "max_resp_ms": 23.700000000000728
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 32.047500000000284,
+        "p99_resp_ms": 50.1,
+        "max_resp_ms": 50.1
+      },
+      "_summary": {
+        "rt_miss_rate": 0.23365999999999998,
+        "rt_max_resp_ms": 2.0000000000004547,
+        "soft_p99_resp_ms": 50.1,
+        "soft_max_resp_ms": 50.1
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.2097,
+        "mean_resp_ms": 0.36928000000021577,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000004547
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.2171,
+        "mean_resp_ms": 0.48547000000015206,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.2474,
+        "mean_resp_ms": 0.5562250000002107,
+        "p99_resp_ms": 1.0000000000000568,
+        "max_resp_ms": 1.0000000000009095
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.1968,
+        "mean_resp_ms": 0.8580300000001349,
+        "p99_resp_ms": 2.0,
+        "max_resp_ms": 2.0000000000004547
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.2893,
+        "mean_resp_ms": 0.8083650000001511,
+        "p99_resp_ms": 1.0,
+        "max_resp_ms": 1.0000000000004547
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.102,
+        "mean_resp_ms": 2.7650000000002133,
+        "p99_resp_ms": 10.0,
+        "max_resp_ms": 10.0
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 21.74400000000024,
+        "p99_resp_ms": 23.550000000000182,
+        "max_resp_ms": 23.550000000000182
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 31.792500000000217,
+        "p99_resp_ms": 49.149999999999636,
+        "max_resp_ms": 49.149999999999636
+      },
+      "_summary": {
+        "rt_miss_rate": 0.23206,
+        "rt_max_resp_ms": 2.0000000000004547,
+        "soft_p99_resp_ms": 49.149999999999636,
+        "soft_max_resp_ms": 49.149999999999636
+      }
+    }
+  ],
+  "priority": [
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.12516500000027816,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.27516500000018224,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.37516500000027814,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5500600000001588,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7375900000002158,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 3.6969000000002437,
+        "p99_resp_ms": 4.0000000000009095,
+        "max_resp_ms": 4.900000000000546
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 1.0,
+        "mean_resp_ms": 113.25800000000027,
+        "p99_resp_ms": 125.70000000000027,
+        "max_resp_ms": 125.70000000000027
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 1.0,
+        "mean_resp_ms": 248.53625000000005,
+        "p99_resp_ms": 250.0,
+        "max_resp_ms": 250.0
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 250.0,
+        "soft_max_resp_ms": 250.0
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.12505500000027972,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.2750550000001808,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.3750550000002797,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5499500000001525,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7372900000002145,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 3.6767000000002414,
+        "p99_resp_ms": 4.0000000000009095,
+        "max_resp_ms": 4.950000000000273
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.92,
+        "mean_resp_ms": 113.17200000000024,
+        "p99_resp_ms": 125.85000000000036,
+        "max_resp_ms": 125.85000000000036
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 1.0,
+        "mean_resp_ms": 248.11375000000004,
+        "p99_resp_ms": 250.0000000000009,
+        "max_resp_ms": 250.0000000000009
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 250.0000000000009,
+        "soft_max_resp_ms": 250.0000000000009
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.12500000000028075,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.2750000000001828,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.3750000000002807,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5505600000001556,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7374750000002178,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 3.6888500000002393,
+        "p99_resp_ms": 4.000000000000455,
+        "max_resp_ms": 4.950000000000728
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.88,
+        "mean_resp_ms": 112.98000000000027,
+        "p99_resp_ms": 126.0,
+        "max_resp_ms": 126.0
+      },
+      "explain": {
+        "n": 39,
+        "miss_rate": 1.0,
+        "mean_resp_ms": 248.24487179487187,
+        "p99_resp_ms": 250.0,
+        "max_resp_ms": 250.0
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 250.0,
+        "soft_max_resp_ms": 250.0
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.1247550000002798,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.2747550000001867,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.37475500000027984,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5495700000001623,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7370800000002206,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 3.6789500000002247,
+        "p99_resp_ms": 4.0,
+        "max_resp_ms": 4.850000000000364
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.94,
+        "mean_resp_ms": 114.20200000000027,
+        "p99_resp_ms": 127.85000000000036,
+        "max_resp_ms": 127.85000000000036
+      },
+      "explain": {
+        "n": 39,
+        "miss_rate": 1.0,
+        "mean_resp_ms": 249.02564102564102,
+        "p99_resp_ms": 250.0,
+        "max_resp_ms": 250.0
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 250.0,
+        "soft_max_resp_ms": 250.0
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.12466500000027782,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.27466500000018557,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.3746650000002778,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5500200000001628,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7372250000002185,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 3.6722000000002413,
+        "p99_resp_ms": 4.000000000000455,
+        "max_resp_ms": 4.799999999999272
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.86,
+        "mean_resp_ms": 113.33200000000029,
+        "p99_resp_ms": 127.00000000000091,
+        "max_resp_ms": 127.00000000000091
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 1.0,
+        "mean_resp_ms": 248.53625000000002,
+        "p99_resp_ms": 250.0,
+        "max_resp_ms": 250.0
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 250.0,
+        "soft_max_resp_ms": 250.0
+      }
+    }
+  ],
+  "bridge": [
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.12481000000028289,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.27481000000018685,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.3748100000002829,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5492100000001587,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7370900000002176,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 54.00000000000091,
+        "soft_max_resp_ms": 54.00000000000091
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.8277000000002246,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 22.61300000000019,
+        "p99_resp_ms": 24.450000000000728,
+        "max_resp_ms": 24.450000000000728
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 32.87875000000024,
+        "p99_resp_ms": 54.00000000000091,
+        "max_resp_ms": 54.00000000000091
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.1246150000002779,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.27461500000018607,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.3746150000002779,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5495300000001643,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7371850000002134,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 53.650000000000546,
+        "soft_max_resp_ms": 53.650000000000546
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.8257500000002328,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 22.287000000000262,
+        "p99_resp_ms": 24.50000000000091,
+        "max_resp_ms": 24.50000000000091
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 33.03375000000024,
+        "p99_resp_ms": 53.650000000000546,
+        "max_resp_ms": 53.650000000000546
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.1251600000002787,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.2751600000001821,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.37516000000027866,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5501200000001614,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7377000000002172,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 52.95000000000073,
+        "soft_max_resp_ms": 52.95000000000073
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.824550000000231,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 22.47600000000018,
+        "p99_resp_ms": 24.550000000000182,
+        "max_resp_ms": 24.550000000000182
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 33.30500000000024,
+        "p99_resp_ms": 52.95000000000073,
+        "max_resp_ms": 52.95000000000073
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.1250450000002793,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.27504500000018406,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.3750450000002793,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5493700000001572,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.7370800000002194,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 53.150000000000546,
+        "soft_max_resp_ms": 53.150000000000546
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.8263000000002326,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 22.430000000000195,
+        "p99_resp_ms": 24.350000000000364,
+        "max_resp_ms": 24.350000000000364
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 33.17875000000022,
+        "p99_resp_ms": 53.150000000000546,
+        "max_resp_ms": 53.150000000000546
+      }
+    },
+    {
+      "sensor": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.12500500000028097,
+        "p99_resp_ms": 0.1500000000005457,
+        "max_resp_ms": 0.1500000000005457
+      },
+      "state_est": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.2750050000001816,
+        "p99_resp_ms": 0.3000000000001819,
+        "max_resp_ms": 0.3000000000001819
+      },
+      "safety_mon": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.375005000000281,
+        "p99_resp_ms": 0.4000000000005457,
+        "max_resp_ms": 0.4000000000005457
+      },
+      "impedance": {
+        "n": 5000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.5496500000001527,
+        "p99_resp_ms": 0.6000000000003638,
+        "max_resp_ms": 0.6000000000003638
+      },
+      "mcl_qp": {
+        "n": 10000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.737425000000216,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "_summary": {
+        "rt_miss_rate": 0.0,
+        "rt_max_resp_ms": 0.9000000000005457,
+        "soft_p99_resp_ms": 52.85,
+        "soft_max_resp_ms": 52.85
+      },
+      "audit_log": {
+        "n": 1000,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 0.8222500000002192,
+        "p99_resp_ms": 0.9000000000005457,
+        "max_resp_ms": 0.9000000000005457
+      },
+      "ethics": {
+        "n": 50,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 22.348000000000283,
+        "p99_resp_ms": 24.549999999999955,
+        "max_resp_ms": 24.549999999999955
+      },
+      "explain": {
+        "n": 40,
+        "miss_rate": 0.0,
+        "mean_resp_ms": 33.26500000000023,
+        "p99_resp_ms": 52.85,
+        "max_resp_ms": 52.85
+      }
+    }
+  ],
+  "rta": {
+    "tasks": {
+      "sensor": {
+        "R_ms": 0.1,
+        "deadline_ms": 1.0,
+        "schedulable": true
+      },
+      "state_est": {
+        "R_ms": 0.22,
+        "deadline_ms": 1.0,
+        "schedulable": true
+      },
+      "safety_mon": {
+        "R_ms": 0.3,
+        "deadline_ms": 1.0,
+        "schedulable": true
+      },
+      "impedance": {
+        "R_ms": 0.44999999999999996,
+        "deadline_ms": 2.0,
+        "schedulable": true
+      },
+      "mcl_qp": {
+        "R_ms": 0.7,
+        "deadline_ms": 1.0,
+        "schedulable": true
+      }
+    },
+    "total_util": 0.905,
+    "rt_util": 0.625
+  },
+  "summary": {
+    "naive_mean": {
+      "rt_miss_rate": 0.23225599999999996,
+      "rt_max_resp_ms": 2.000000000000546,
+      "soft_p99_resp_ms": 49.520000000000046,
+      "soft_max_resp_ms": 49.520000000000046
+    },
+    "priority_mean": {
+      "rt_miss_rate": 0.0,
+      "rt_max_resp_ms": 0.9000000000005457,
+      "soft_p99_resp_ms": 250.00000000000017,
+      "soft_max_resp_ms": 250.00000000000017
+    },
+    "bridge_mean": {
+      "rt_miss_rate": 0.0,
+      "rt_max_resp_ms": 0.9000000000005457,
+      "soft_p99_resp_ms": 53.32000000000055,
+      "soft_max_resp_ms": 53.32000000000055
+    }
+  }
+}

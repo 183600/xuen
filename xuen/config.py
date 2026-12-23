@@ -8,14 +8,13 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
-
-from typing import Any as _Any
 
 __all__ = [
     "Config",
@@ -112,22 +111,10 @@ def load_config(path: str) -> Config:
         data = {}
     cfg = _load_config_from_dict(data)
     _validate(cfg)
-    # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
-    # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
-    import os as _os
-    if _os.name == "nt":
-        from .config import _validate_windows_command
-        if cfg.agent.command:
-            _validate_windows_command("agent.command", cfg.agent.command,
-                                      cfg.workspace)
-        if cfg.rounds.judge_command:
-            _validate_windows_command("rounds.judge_command",
-                                      cfg.rounds.judge_command,
-                                      cfg.workspace)
     return cfg
 
 
-def _load_config_from_dict(data: dict[str, _Any]) -> Config:
+def _load_config_from_dict(data: dict[str, Any]) -> Config:
     """从字典填充 Config dataclass（会做 YAML 类型归一化）。"""
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
@@ -255,9 +242,7 @@ def _validate(cfg: Config) -> None:
     _validate_bool_fields(cfg)
     _validate_verify_field(cfg.rounds.verify)
     _validate_judge_command(cfg.rounds.judge_command)
-    import os as _os
-    if _os.name == "nt":
-        from .config import _validate_windows_command
+    if os.name == "nt":
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
@@ -401,8 +386,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
-    import os as _os
-    if _os.name != "nt":
+    if os.name != "nt":
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
