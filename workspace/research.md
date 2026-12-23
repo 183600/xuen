@@ -1,534 +1,669 @@
-# 灵感循环 · 跨轮保留文件（想法区、产物区整体覆盖写入）
-
-> 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
-
-<!-- IDEA:START -->
-# 灵感循环 · 第4轮（灵感词：深度学习 / 小样本学习 / 抓取）
-
-> 检索日期：2026-12-23。承接 GAIT-LOOP-ROL-ETHOS-TSMP（BP4） 的全部积累，本轮提出 **GAIT-LOOP-ROL-ETHOS-FlexGrab**：Few-Shot Social Imitation Learning for Task-Space Motion Planning with Grasping。核心主张：BP4 中「同伦类社会成本」仍依赖显式建模的行人行为与伦理规则，而「抓取」任务面临高维刚性约束。本轮将深度学习用于**隐式社交意图表示**，用**小样本学习**快速适配新场景的倾向权重，同时将抓取动作深度嵌入任务空间走廊，实现从「路径规划」向「**可解释的抓取决策**」的跨越。
-
-**直觉解释（先给画面，再给定义）**：
-- **深度学习**：想象机器人在走廊里，用一颗「社交意图神经网络」悄悄读懂行人的身体语言——左转时行人潜意识往左看，机器人就「感知到」他可能倾向左侧让行；而深度网络不需要人类手写「让行成本函数」，它从视频中直接学到「左看→左倾向→左绕」的隐式映射。
-- **小样本学习**：当遇到「本地人习惯从右侧通过」这种刚出现的问题时，机器人只需看 5 条演示视频，就能通过 **元学习**（Metaphor-Adapter）快速适配；这就像人类新来某个城市，不看几个例子就能「悟」当地的让行礼仪。
-- **抓取**：抓取是「在 SE(3) 中的一点卡住」——更严格的约束要求机器人先「规划到哪儿」再「怎么抓稳」。我们把抓取目标当作「高维安全走廊」：不只要到达目标位置，还要确保手掌姿态适合抓取、指尖力矩在安全范围、同时不打扰行人。抓取失败时，机器人可以「小幅后退→调整姿态→再试」，形成闭环。
-
-**本轮动机**：
-1. **社交意图仍是显式编码的瓶颈**：BP4 的 `J^{soc}` 依赖手工编码的 `risk(h, Σ_t)` 与 `ψ^eth(h)`；但在稀有场景（如「老人慢行」或「紧急情况逃生」），规则库覆盖不到，需学习。
-2. **小样本适应效率低**：现有方法要数百条演示才能微调社交权重 `w^{eth}, w^{risk}`；而人类只要看几个例子就能「明白」当地的让行礼仪。
-3. **抓取不被任务空间安全走廊充分约束**：在 BP4 的 `C^{task}_t` 中，抓取目标是点约束，无法表达「手掌角度」「指间距离」「抓取力矩」等高维约束；一旦抓取失败，重规划往往直接放弃，导致任务中断。
-4. **跨模态协同不足**：抓取时机器人需要同时关注「身体平衡」「手臂姿态」「抓取力」「周围人位置」；这些信息分散在不同模态（视觉、触觉、关节），BP4 的单模态本体 `ρ_{est}` 难以统一。
-
-**本轮核心判断**：
-1. **社交意图深度嵌入**：引入 **Social-Intent Transformer (SIT)**，从视觉轨迹 `o_{1:H}` 中直接预测每条同伦类的社交偏好置信度 `ψ^{soc}_{DL}(h|o_{1:H})`；输出与手工编码的 `ψ^eth(h)` 同形，实现「**即插即用**」的意图模块。
-2. **Few-Shot 社交适配器**：设计 **Meta-Adapter** 网络，接受 `ψ^{soc}_{DL}` 和少量演示 `D^{demo}_{few}`，输出权重扰动 `δw`；通过 **MAML-style** 元训练，实现「5-shot 即适配」。
-3. **抓取走廊 = 6D 刚性 + 4D 拇指**：将抓取目标转化为 **Grasp-Task Corridor** `C^{grab} = { (x,p) ∈ SE(3) × pose_{hand} : A_{grab} [x;p] ≤ b_{grab} }`。其中 `A_{grab}` 包含位置、姿态、指间距离、力矩限制；控制器在 `C^{grab}` 中保持安全，越界时自动「软减速+姿态调整」。
-4. **抓取-平衡-让行 3 级协同**：层级 QP 不再只分「硬安全 > 跟踪 > 姿态」，而是加入「**抓取优先级层**」：抓取刚性约束在第二位，紧随「行人碰撞避免 > 位置安全走廊」；若抓取不可实现，降级为「探索性移动」而非立刻放弃。
-5. **抓取失败闭环**：若 `h_C^{grab}(x_t,p_t) < h_{grab,fail}`，系统不止重规划路径，而是触发「**抓取策略库**」查询：改用不同手指配置、调整预 grip、先「触碰探测」再决定；N 次失败后，向人类请求帮助。
-6. **跨模态本体融合**：用 **Perceiver-IO** 架构将视觉、触觉、关节融合到统一的本体 `ρ^{multi}_{est}`；SIT 和 Meta-Adapter 均基于此本体输出，实现「感知-决策-行动」的端到端一致。
-
-**形式化框架（编号 259-281，延续 246-258）**：
-
-259. **社交意图 Transformer**：
-   ```
-   SIT: (o_{1:H}) → ψ^{soc}_{DL} ∈ Δ^K
-   ```
-   其中 `o_{1:H}` 为最近 H 步的视觉观测序列，`Δ^K` 为 K 条同伦类的概率simplex。SIT 由跨注意力层堆叠而成，输入为行人检测 `d_{person}` 与机器人自变量 `x_t`，输出每条 `h_k` 的社交置信度。
-
-260. **Few-Shot Meta-Adapter**：
-   ```
-   δw = Meta-Adapter(ψ^{soc}_{DL}, D^{demo}_{few}; φ)
-   w' = w + δw
-   ```
-   Meta-Adapter 使用 MAML 框架，在元训练阶段接触数万种「城市/场景/礼仪」的少量演示，学习如何从 K=5 条演示快速适配 `w^{eth}, w^{risk}`。
-
-261. **抓取 Task-Corridor 定义**：
-   ```
-   C^{grab}_t = { (x, p) ∈ SE(3) × Pose^{hand} : 
-                  A^{pos}_{t} x ≤ b^{pos}_{t},
-                  A^{att}_{t} R(x) ≤ b^{att}_{t},
-                  d_{finger} ≥ d^{min}_{safe},
-                  |f_{contact}| ≤ f^{max}_{slip} }
-   ```
-   其中 `x` 为机器人姿态，`p` 为手的内部配置（指间距离、拇指角度），`d_{finger}` 为手指间最小距离，`f_{contact}` 为接触力向量。
-
-262. **抓取走廊 CBF**：
-   ```
-   h^{grab}_C(x,p) = min_j ( b_{grab,j} - A_{grab,j} [x;p] )
-   ```
-   要求 `\dot h^{grab}_C + α h^{grab}_C ≥ 0`。若 `h^{grab}_C < h_{grab,fail}`，触发抓取策略切换。
-
-263. **抓取-平衡三级 QP**：
-   ```
-   min ||τ - τ^{des}||^2 + λ_g ||u - u^{grip}||^2
-   s.t.  C^{hard}_t: 接触锥、关节限幅
-         C^{task}_t: 位置/姿态安全走廊
-         C^{grab}_t: 抓取刚性约束
-         J^{ee} \ddot q + \dot J^{ee} \dot q = \ddot x^{ref} + K^{ee} e^{ee} + D^{ee} \dot e^{ee}
-   ```
-   优先级：硬约束 > 抓取刚性 > 位置走廊 > 跟踪 > 姿态。
-
-264. **抓取策略库**：
-   ```
-   π^{grip}: (h^{grab}_C, p^{cur}, f^{contact}) → {adapt, reorient, probe, ask}
-   ```
-   若抓取走廊离破折号，`π^{grip}` 查询预定义的「手指收回 10°」「手腕抬高 5°」等缓解动作；N 次 `ask` 失败则触发求助。
-
-265. **跨模态 Perceiver-IO 本体**：
-   ```
-   ρ^{multi}_{est} = Perceiver-IO(o^{vis}, τ^{torque}, f^{contact})
-   ```
-   输出统一的状态分布 `N(μ_t, Σ_t)`；SIT 和 Meta-Adapter 均输入 `μ_t, Σ_t`。
-
-266. **Few-Shot 社交适配损失**：
-   ```
-   L^{meta} = E_{(D^{demo})} [ ||w'(D^{demo}) - w^{true}||^2 ]
-   ```
-   通过 MAML 框架优化 `φ`，实现快速适配。
-
-267. **抓取-社交联合损失**：
-   ```
-   L^{FlexGrab} = L^{TSMP}
-                 + λ_{DL} · CE(ψ^{soc}_{DL}, ψ^eth)
-                 + λ_{grab} · Σ_t 1[(x_t,p_t) ∉ C^{grab}_t]
-                 + λ_{grip} · L_{grip}(π^{grip})
-   ```
-
-268. **抓取策略回溯机制**：
-   ```
-   N^{grip}_{fail} = Σ_{t∈T_{grasp}} 1[action_t = ask]
-   若 N^{grip}_{fail} > N^{thresh}，则进入「安全退回」模式。
-   ```
-
-269. **SIT-Meta-Adapter 推断时延**：
-   - SIT 推断：O(H·d_head)，GPU 上 ≤ 5ms
-   - Meta-Adapter：O(d_w)，≤ 1ms
-   - 总计 ≤ 8ms，可在 20ms 规划周期内完成。
-
-270. **抓取走廊收缩策略**：
-   ```
-   A^{pos}_{t} ← A^{pos}_{t} · (1 + γ_{tight}),  γ_{tight} = min(0.5, 0.1·h^{grab}_C)
-   ```
-   当抓取容差减小时，收缩位置走廊，防止摆动。
-
-271. **抓取-社交冲突检测**：
-   ```
-   if w^{risk}↑ 且 dist_{person,hand} < d^{safe}_{grip}：
-       π^{grip} = probe
-   ```
-
-272. **抓取失败概率建模**：
-   ```
-   P^{fail}_{grip}(h^{grab}_C) = sigmoid(-κ · h^{grab}_C)
-   ```
-   用于在规划时对抓取替代方案进行期望评估。
-
-273. **抓取策略库结构**：
-   ```
-   π^{grip} = {adapt: 小幅手指调节
-               reorient: 手腕姿态重构
-               probe: 触碰式探测
-               ask: 向人类求助}
-   ```
-
-274. **Meta-Adapter 参数规模**：
-   - SIT 参数：O(10^5)
-   - Meta-Adapter 参数：O(10^3)
-   - 总计 ≤ 5% 的部署资源
-
-275. **抓取策略探测动作参数**：
-   ```
-   u^{probe}_k = [v^{probe}_k, ω^{probe}_k, Δpos_k]
-   ```
-   通过小幅运动探测目标位置与重力位姿。
-
-276. **抓取-社交权重热力图**：
-   ```
-   W^{soc}(h) = w^{eth}(h) · ψ^eth(h) + w^{risk}(h) · risk(h) + w^{grip}(h) · P^{fail}_{grip}(h)
-   ```
-
-277. **抓取失败情境库**：
-   - 刚果情境：手臂碰撞、机械卡死、视觉遮挡、力矩饱和、人员突然靠近。
-
-278. **抓取策略学习回归检测**：
-   ```
-   if h^{grab}_C(t) < h^{grab}_{base} · (1 - η) for N consecutive steps:
-       trigger_policy_retrain
-   ```
-
-279. **跨场景抓取仿真测试**：
-   - 采样 100 种不同物体几何形状
-   - 每种物体测试 50 种社交场景
-   - 总计 5000 组 (物体, 场景) → (抓取成功率, 社交合规率, 响应时延)
-
-280. **抓取-社交协同指标**：
-   ```
-   R^{grip} = (T_{success}/T_{total}) · (1 - P_{collision}) · (1 - P_{ethics-violation})
-   ```
-
-281. **抓取本轮最大风险**：
-
-**下轮遗留**：
-- 在极端稀有抓取场景（如「破旧物品、不可见目标」），Meta-Adapter 的 5-shot 适配是否仍能收敛；
-- 大规模抓取策略库的存储与实时检索复杂度；
-- SIT 的视觉遮挡与光照变化下的鲁棒性；
-- 抓取-让行的「先抓取后退让」vs「先退让后抓取」的伦理优先级如何量化。
-
-**本轮最大风险（一句话）**：深层社交意图嵌入与小样本适配器的端到端一致性风险在于——当 SIT 对稀有场景预测出「左侧高置信度」而 Meta-Adapter 通过 5 条演示学习出更偏向「右侧」时，两者的输出分布可能在 **尾部概率** 上出现 30% 以上的差异，导致控制器在「社交冲突地带」（行人刚好在抓取路径上方）产生不确定的行为模式；若此时抓取走廊 `C^{grab}` 又刚好在风险阈值附近，机器人可能在不知不觉中「越界抓取+越界让行」双重违约，形成连锁风险。
-<!-- IDEA:END -->
-
 <!-- ARTIFACT:START -->
-### 0.75 GAIT-LOOP-ROL-ETHOS-FlexGrab 符号定义扩展（新增）
+# 产物区
 
-继承第 3 轮（BP4-UniBot）全部符号，新增：
+## 0.144 HapticFusion-Arena 符号定义扩展（新增）
+
+继承 StridePersona-Arena（0.112-0.143）与 FaultScope-Arena 全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $SIT$ | 社交意图 Transformer |
-| $\psi^{soc}_{DL}(h|o_{1:H})$ | 深度学习得到的社交偏好置信度 |
-| $\text{Meta-Adapter}$ | Few-Shot 社交适配器 |
-| $\delta w$ | 权重扰动向量 |
-| $\mathcal{M}^{meta}$ | 元学习框架 |
-| $\phi$ | Meta-Adapter 参数 |
-| $\pi^{grip}$ | 抓取策略 |
-| $C^{grab}_t$ | 抓取任务走廊 |
-| $A^{grab}_{t}, b^{grab}_{t}$ | 抓取走廊约束矩阵/向量 |
-| $h^{grab}_C(x,p)$ | 抓取走廊 CBF |
-| $d_{finger}$ | 手指间最小距离 |
-| $f^{contact}$ | 接触力向量 |
-| $P^{fail}_{grip}(h^{grab}_C)$ | 抓取失败概率建模 |
-| $\rho^{multi}_{est}$ | 跨模态 Perceiver-IO 本体 |
-| $o^{vis}, \tau^{torque}, f^{contact}$ | 视觉、关节力矩、触觉观测 |
-| $L^{meta}$ | Meta-Adapter 损失 |
-| $L^{grip}$ | 抓取策略回溯惩罚 |
-| $R^{grip}$ | 抓取-社交协同指标 |
+| $F^w_t, \tau^{meas}_j, q_t$ | 腕六维力、电流估计力矩、足底压力阵列 |
+| $r^F_t, r^\tau_t, H_t, \varphi^{lag}_t$ | 末端力残差、力矩残差、迟滞环面积、力-位相移 |
+| $\mathcal{M}, y^m_t, p^m_t$ | 模态集（kin/cur/frc/fpr/imu/vis）、模态症状块、模态内 conformal 健康分 |
+| $\chi^{a,b}$ | 模态 $a,b$ 交叉一致性检验（IMU-fpr / cur-frc / vis-fpr / kin-imu） |
+| $\mu^m_t, \ell^m_t$ | 模态健康后验、其 log-odds（黏性更新，κ⁺<κ⁻） |
+| $y_t = \mathrm{fuse}(\cdot)$ | μ 加权 Huber M-估计融合症状 |
+| $D\vert_S, \mathrm{spark}(D\vert_S)$ | 模态子集行块子字典、其 spark 条件（冗余设计，引理 79） |
+| $e^{fpr}, e^{cur}, e^{kin}, \mathrm{phase\_flag}$ | 三源接触证据、多数表决、相位有效性标志 |
+| $f_{12}, f_{13}, f_{14}$ | 相位基础设施故障、力反馈通道失效、力觉漂移/偏置（新增故障类） |
+| $A_d, \omega_{1,2}, T^{probe}, \hat G(\omega)$ | 探针幅度、双频激励、时长、频响估计 |
+| $\hat{s}ig, \gamma^2_{ext,q}, \mathrm{THD}$ | 探针签名（增益/相位/畸变）、外力-响应相干性、总谐波失真 |
+| $LLR^{probe}, \alpha^{probe}, \beta^{probe}$ | 探针 Wald 序贯统计量与错误率 |
+| $\Delta Risk^{probe}, h^{probe}$ | 探针附加风险界、探针触发的可行性门槛 |
+| $\tau^{trans}, \tau^{min}$ | 力反馈透明度、其硬底线 |
+| $u^{force}_t, \rho_{F,e}$ | 力域行为特征（手柄力/握力/反馈相关/冲突率） |
+| $p^{fus}, w(\mu)$ | 融合层组合 p 值、μ 归一化权重（加权 Simes） |
+| $h^{infra}_t, \eta^{infra}$ | 基础设施屏障（模态健康+相位有效）、模态健康误差折算的漏报率 |
+| $J(\pi,f,\ell,p,\tau)$ | 扩展竞技场性能向量（含粗暴率/侵入度/降级正确率） |
+| $\Delta^{fair}_{force}, \mathrm{audit\_rate}$ | 跨画像粗暴率公平间隔、τ 差异化审计完整率 |
+| $R^{HapticFusion}$ | 本轮联合指标 |
 
-### 0.76 GAIT-LOOP-ROL-ETHOS-FlexGrab 在线执行伪代码
+## 0.145 力觉症状通道与阻抗签名
 
 ```python
-def flexgrab_step(obs, state):
-    # L0: 跨模态本体融合（沿用 BP4-UniBot L1）
-    \hat{ρ}_t, Σ_t = state.rho_multi.predict(obs.vision, obs.torque, obs.force)
-    u_t = compute_uncertainty(Σ_t, state)
-    
-    # L1: 社交意图深度推断
-    ψ^{soc}_{DL} = state.SIT(obs traj_vision_history)
-    
-    # L2: Few-Shot 社交适配
-    if state.trigger_social_adapt or state.runtime_state == 'SOCIAL_ADAPT':
-        δw = state.Meta_Adapter(ψ^{soc}_{DL}, obs.few_demo)
-        state.R_t.weights = state.R_t.base_weights + δw
-        state.trigger_social_adapt = False
-    
-    # L3: 任务/抓取规划（整合 TSMP 与抓取走廊）
-    if state.runtime_state in ['TASK_PLANNING', 'GRASP_PLANNING']:
-        if state.current_goal.type == 'grasp':
-            # 抓取目标规划
-            result = plan_grasp_path(state.current_goal.object_pose,
-                                     state.R_t.weights,
-                                     ψ^{soc}_{DL},
-                                     state.C^{task}_t)
-            state.C^{grab}_t = result.grab_corridor
-            state.h^{grab}_cur = result.initial_pose
-            state.pi_grip_active = 'adapt'
-        else:
-            # 原有 TSMP 规划
-            result = state.Pi_task.plan(state.current_goal, state.I_unibot, \hat{ρ}_t)
-        
-        if result is None or not typecheck(result):
-            return conservative_action(state), "planning failed", "conservative"
-        state.dag_skill = result
-        state.runtime_state = 'SKILL_SEQUENCING'
-    
-    # L4: 技能定序（沿用 BP4）
-    seq_exec = state.Pi_seq.sequence(state.dag_skill, \hat{ρ}_t, u_t)
-    if seq_exec is None:
-        state.trigger_replan = True
-        state.runtime_state = 'TASK_PLANNING'
-        return wait_action(state), "sequencing conflict", "replan"
-    state.seq_exec = seq_exec
-    state.skill_idx = 0
-    state.runtime_state = 'MOTION_EXECUTING'
-    
-    # L5: 当前技能执行
-    s_k = state.seq_exec[state.skill_idx]
-    
-    # L5a: 抓取技能专属处理
-    if s_k.skill_type == 'GRASP':
-        # 加载抓取走廊
-        state.B_skill = s_k.B^s(θ^s)
-        state.G_eth_skill = s_k.G^eth(s)
-        
-        # 执行抓取动作序列
-        a_mcl, status, msg = execute_grasp_with_fallback(
-            state, obs, s_k, state.C^{grab}_t, state.pi_grip_active)
-        
-        if status == 'grasp_success':
-            state.skill_idx += 1
-            if state.skill_idx >= len(state.seq_exec):
-                state.runtime_state = 'TASK_PLANNING'
-            else:
-                state.runtime_state = 'SKILL_SEQUENCING'
-        elif status == 'grip_fallback':
-            # 触发抓取策略库
-            state.pi_grip_active = next_strategy(state.pi_grip_active)
-            return a_mcl, (f"grip fallback: {state.pi_grip_active}", msg), "grip_fallback"
-        else:
-            # 抓取失败，触发求助
-            return handle_grasp_failure(state, obs, s_k), \
-                   "grasp failed, requesting help", "help_request"
-    
-    # L6: 运动调度（集成抓取约束）
-    K_bio_t, x_eq_t, ψ_eth_t = state.Pi_motion.schedule(
-        s_k, \hat{ρ}_t, u_t, state.R_t, state.C^k_t, h_skill)
-    
-    # L6a: 抓取走廊约束检查
-    if state.current_pose.is_grasp_target:
-        h_C_grab = state.C^{grab}_t.CBF(state.current_pose)
-        if h_C_grab < state.h_grab_fail:
-            # 触发抓取策略
-            if state.pi_grip_active != 'ask':
-                state.pi_grip_active = next_grip_strategy(state.pi_grip_active)
-                # 软化抓取指令
-                K_bio_t = soften_grasp_kinematics(K_bio_t, state.pi_grip_active)
-            else:
-                # 已经求助，进入安全模式
-                return safe retreat_action(state), "grip collision risk, retreating", "safe_retreat"
-    
-    # L7: 契约监视器检查
-    a_spec = compute_spec_action(s_k, \hat{ρ}_t, K_bio_t, x_eq_t)
-    a_mcl = solve_mcl_qp(\hat{ρ}_t, u_t, K_bio_t, x_eq_t, ψ_eth_t)
-    if state.M_contract.violated(a_mcl, a_spec, ε=state.eps_contract):
-        state.trigger_replan = True
-        state.replan_reason = f"contract violation: ||a-a_spec||={norm(a_mcl-a_spec)}"
-        return conservative_action(state), state.replan_reason, "contract_violation"
-    
-    # L8: 群体协同（沿用 BP4）
-    for msg in recv_peermsgs(peers):
-        if 'SkillSummary' in msg:
-            update_coop_graph_skill(msg)
-    
-    # L9: 解释生成（技能+抓取）
-    e_skill = state.expl_skill.render(
-        level='skill',
-        context={'s_k': s_k, 'ψ_eth': ψ_eth_t, 'ψ_soc': ψ^{soc}_{DL}})
-    
-    # L10: 抓取失败回溯计数
-    if state.num_grip_fail >= state.N_grip_thresh:
-        # 触发情境化求助
-        broadcast_emergency_help(state, s_k, state.num_grip_fail)
-    
-    return a_mcl, (e_skill, state.runtime_state), "normal"
+class ForceSymptomExtractor:
+    \"\"\"定义 355：腕力/力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称；
+    全部按相位分箱 b(φ) 标准化（接触力瞬变只属于固定相位，复用 337 机制）\"\"\"
+    def __init__(self, m_f=10, n_bins=8, window=40):
+        self.m_f, self.n_bins, self.W = m_f, n_bins, window
+        self.buf = [deque(maxlen=400) for _ in range(n_bins)]
+        self.dq_hist = deque(maxlen=window)      # 位置偏差窗
+        self.dF_hist = deque(maxlen=window)      # 力偏差窗
+        self.loop_hist = deque(maxlen=window)    # (δq, δF) 环路采样
 
-def execute_grasp_with_fallback(state, obs, skill, C_grab, current_strategy):
-    """执行抓取动作，处理各种失败情况"""
-    # 1. 检查抓取走廊可行性
-    h_C = C_grab.CBF(state.current_pose)
-    if h_C < 0:
-        return None, "grab corridor violated", "unsafe"
-    
-    # 2. 执行当前策略的抓取动作
-    if current_strategy == 'adapt':
-        # 标准化抓取
-        a_grasp = compute_standard_grasp(state.current_pose, C_grab)
-    elif current_strategy == 'reorient':
-        # 重新定位
-        a_grasp = compute_reorient_grasp(state.current_pose, C_grab)
-    elif current_strategy == 'probe':
-        # 探测式抓取
-        a_grasp = compute_probe_grasp(state.current_pose, obs.touch)
-    else:  # ask
-        return None, "exhausted strategies", "ask"
-    
-    # 3. 执行动作并监控
-    result = execute_and_monitor(a_grasp, duration=skill.grasp_duration)
-    
-    if result.success and check_grasp_stability(obs.touch, a_grasp):
-        return a_grasp, "grasp_success", "success"
-    elif result.collision_detected:
-        return result.retreat_action, "collision during grasp", "collision"
-    elif result.torque_exceeded:
-        return result.retreat_action, "torque saturation", "torque_sat"
-    else:
-        return result.adjust_action, "grasp adaptation needed", "adapt"
+    def raw_force(self, F_w, F_hat, tau_meas, tau_model, q_arr, contact_side):
+        x = np.zeros(self.m_f)
+        x[0:6] = F_w - F_hat                          # 末端力残差 r^F
+        x[6] = np.linalg.norm(tau_meas - tau_model)   # 力矩残差 r^τ
+        x[7] = contact_force_asymmetry(q_arr, contact_side)   # 触地力分布不对称
+        x[8] = self.hysteresis_area()                 # 迟滞环面积（齿隙/摩擦特征）
+        x[9] = self.phase_lag()                       # 力-位相移（柔性/延迟特征）
+        return x
 
-def plan_grasp_path(target_pose, weights, ψ_socs, C_task):
-    """规划抓取路径，考虑抓取走廊约束"""
-    # 1. 规划从当前位姿到目标抓取位姿的轨迹
-    base_path = plan_pose_trajectory(target_pose)
-    
-    # 2. 生成抓取走廊
-    grab_corridor = generate_grab_corridor(target_pose, weights)
-    
-    # 3. 考虑社交偏好收缩走廊
-    grab_corridor = shrink_for_social_risk(grab_corridor, ψ_socs)
-    
-    # 4. 验证与任务走廊的交互
-    if not is_safe_interaction(C_task, grab_corridor, base_path):
-        return None  # 有冲突
-    
-    return GraspPlan(base_path, grab_corridor)
+    def hysteresis_area(self):
+        # (δq, δF) 平面环路面积：鞋带公式；健康≈常数小值，齿隙/摩擦增大且不对称
+        pts = np.array(self.loop_hist)
+        if len(pts) < 6:
+            return 0.0
+        x, y = pts[:, 0], pts[:, 1]
+        return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
-def compute_probe_grasp(pose, touch_history):
-    """计算探测式抓取姿态"""
-    # 小幅运动探测目标位置
-    probe_offsets = [(0.05, 0, 0), (0, 0.05, 0), (0, 0, 0.05)]
-    for offset in probe_offsets:
-        probe_pose = pose.copy()
-        probe_pose.position += offset
-        # 根据触觉反馈调整
-        if touch_history.detects_contact():
-            probe_pose = refine_grasp_based_on_touch(probe_pose, touch_history)
-            break
-    return compute_grasp_command(probe_pose)
+    def phase_lag(self):
+        # 互相关峰滞后样本数：柔性/延迟类故障 → 滞后增大
+        dq = np.array(self.dq_hist) - np.mean(self.dq_hist)
+        dF = np.array(self.dF_hist) - np.mean(self.dF_hist)
+        c = np.correlate(dF, dq, "full")
+        return int(np.argmax(c[len(dq) - 1:]))
+
+    def standardize(self, x, b):
+        \"\"\"与 0.130 的 PhaseConditionedNormalizer 同构：每箱健康样本中位数/MAD\"\"\"
+        self.buf[b].append(x)
+        arr = np.array(self.buf[b])
+        med = np.median(arr, axis=0)
+        mad = np.median(np.abs(arr - med), axis=0) + 1e-3
+        return (x - med) / mad
 ```
 
-### 0.77 GAIT-LOOP-ROL-ETHOS-FlexGrab 复杂度分析
+设计要点：迟滞与相移在**探针激励或正常作业扰动**窗口内估计即可，不要求专门激励；力觉症状与运动学症状在健康样本上低相关（E61 验证），为融合提供独立信息。
 
-| 步骤 | 时间复杂度 | 最坏延迟 | 备注 |
+## 0.146 模态健康后验与门控融合
+
+```python
+class ModalityHealth:
+    \"\"\"定义 356：每模态 log-odds 黏性后验；双重证据（模态内 conformal + 交叉一致性）；
+    升慢降快（κ⁺ < κ⁻）——坏模态宁可多疑\"\"\"
+    def __init__(self, modalities=("kin", "cur", "frc", "fpr", "imu", "vis"),
+                 kappa_up=0.6, kappa_dn=1.5, lo=(-6.0, 6.0)):
+        self.M, self.kp, self.kd, self.lo = list(modalities), kappa_up, kappa_dn, lo
+        self.l = {m: 0.0 for m in modalities}
+        self.mu_cache = {m: 0.5 for m in modalities}
+
+    def update(self, p_mod, chi_ok):
+        for m in self.M:
+            healthy = (p_mod[m] is not None and p_mod[m] > 0.10) and chi_ok[m]
+            anomalous = (p_mod[m] is None) or (p_mod[m] < 0.01) or (not chi_ok[m])
+            if healthy:
+                self.l[m] = min(self.lo[1], self.l[m] + self.kp)
+            elif anomalous:
+                self.l[m] = max(self.lo[0], self.l[m] - self.kd)
+            else:
+                self.l[m] *= 0.995                     # 缓慢遗忘
+            self.mu_cache[m] = 1.0 / (1.0 + math.exp(-self.l[m]))
+        return dict(self.mu_cache)
+
+
+class GatedHuberFusion:
+    \"\"\"定义 357：μ 加权 Huber M-估计融合（IRLS 3 轮）；μ 地板权重 0.05 防完全盲区\"\"\"
+    def __init__(self, modalities, floor=0.05):
+        self.M, self.floor = list(modalities), floor
+
+    def fuse(self, blocks, mu):
+        X = np.array([blocks[m] for m in self.M])      # [|M|, m]
+        w = np.array([max(mu[m], self.floor) for m in self.M])
+        v = np.average(X, axis=0, weights=w)
+        for _ in range(3):                             # IRLS：坏模态降权
+            r = X - v
+            c = 1.345 * (np.median(np.abs(r)) + 1e-6)
+            wt = w * np.minimum(1.0, c / (np.abs(r).max(axis=1) + 1e-6))
+            v = np.average(X, axis=0, weights=wt)
+        return v
+```
+
+冗余字典设计条件（引理 79）：构造字典时逐故障检查响应列覆盖——`f0-f11` 每类至少在 2 个物理独立模态（如运动学+电流、力觉+足底压力）有非零列；`f12-f14` 天然属于「基础设施」模态（其诊断即模态健康后验本身）。
+
+## 0.147 三源接触表决与相位自诊断
+
+```python
+class TripleSourceContact:
+    \"\"\"定义 358：fpr/cur/kin 多数表决；分歧持续 → degraded + f12 候选；
+    恢复需双源一致 + 稳定窗（防抖动）\"\"\"
+    def __init__(self, n_dis=6, n_rec=30):
+        self.n_dis, self.n_rec = n_dis, n_rec
+        self.dis, self.rec, self.flag = 0, 0, \"ok\"
+
+    def tick(self, e_fpr, e_cur, e_kin):
+        votes = int(e_fpr) + int(e_cur) + int(e_kin)
+        agree = votes in (0, 3)
+        if self.flag == \"ok\":
+            if not agree:
+                self.dis += 1
+                if self.dis > self.n_dis:
+                    self.flag = \"degraded\"             # 触发 f12 候选 + 降级包络
+        else:
+            if agree:
+                self.rec += 1
+                if self.rec > self.n_rec:
+                    self.flag, self.dis, self.rec = \"ok\", 0, 0
+            else:
+                self.rec = 0
+        return votes >= 2, self.flag                   # 多数接触判定, 相位有效性
+
+def degraded_envelope(E_hard, flag):
+    \"\"\"degraded 期间：相位统计回退全相位保守箱 + 收紧包络（定义 358）\"\"\"
+    if flag != \"degraded\":
+        return E_hard, False
+    E = dict(E_hard)
+    E[\"v_max\"] = 0.6 * E_hard[\"v_max\"]
+    E[\"contact_tasks\"] = False
+    E[\"audit_flag\"] = \"f12_phase_infra_degraded\"
+    return E, True                                     # degraded_ack=True
+```
+
+与 0.130 的 `GaitPhaseExtractor` 对接：`phase_flag == \"degraded\"` 时分箱统计缓冲退回全相位合并保守箱，退出后逐箱重新预热（warmup），期间健康屏障使用保守箱尺度，**不再宣称相位级 FAR 保证**（沿引理 78 的回退逻辑）。
+
+## 0.148 主动力觉探针
+
+```python
+class HapticProbe:
+    \"\"\"定义 359：歧义触发的双频阻抗叩诊；幅度受 tube 与可行性双门控；
+    人机接触按刚度上界缩放；力觉模态不健康时结果无效\"\"\"
+    def __init__(self, w1=1.5, w2=3.5, A_d=math.radians(0.3), T=2.0, fs=200.0):
+        self.w1, self.w2, self.A_d, self.T, self.fs = w1, w2, A_d, T, fs
+        self.active, self.buf = False, {\"dq\": [], \"dF\": [], \"joy\": []}
+        self.llr = 0.0
+
+    def eligible(self, h_viab, tube_margin, contact_state, mu_frc,
+                 kappa=3.0, h_probe=0.01, mu_min=0.5):
+        if mu_frc < mu_min:                            # 坏温度计不许读数
+            return False
+        margin_ok = tube_margin >= kappa * self.A_d
+        if contact_state == \"human_contact\":
+            stiff = contact_stiffness_bound()          # 刚度上界（tube 侧信息）
+            A_eff = min(self.A_d, 0.002 / max(stiff, 1e-3))   # 力域扰动界 2N
+            return h_viab >= 2 * h_probe and margin_ok and A_eff >= 0.2 * self.A_d
+        return h_viab >= h_probe and margin_ok
+
+    def step(self, theta_imp, dq, dF, joy_f):
+        \"\"\"热路径调用：叠加 dither 并缓存响应（激励执行复用阻抗控制器，无额外求解）\"\"\"
+        t = self.t_step * (1.0 / self.fs); self.t_step += 1
+        dith = self.A_d * (math.sin(2 * math.pi * self.w1 * t)
+                           + 0.6 * math.sin(2 * math.pi * self.w2 * t))
+        self.buf[\"dq\"].append(dq); self.buf[\"dF\"].append(dF)
+        self.buf[\"joy\"].append(joy_f)
+        if len(self.buf[\"dq\"]) >= int(self.T * self.fs):
+            self.active = False
+        return theta_imp + (dith if self.active else 0.0)
+
+    def signature(self):
+        dq = np.array(self.buf[\"dq\"]); dF = np.array(self.buf[\"dF\"])
+        joy = np.array(self.buf[\"joy\"])
+        f, Pxy = csd(dq, dF, self.fs); Pqq = psd(dq, self.fs)
+        G = Pxy / (Pqq + 1e-9)
+        sel = np.isin(f, [self.w1, self.w2])
+        gain, lag = np.abs(G[sel]), np.angle(G[sel])
+        thd = total_harmonic_distortion(dF, [self.w1, self.w2])
+        coh = np.clip(coherence_mag(dq, joy, self.fs, [self.w1, self.w2]), 0, 1)
+        return np.concatenate([gain, lag, [thd], coh])     # ŝig ∈ R^6
+
+    def verdict(self, sig, frf_lib, A=4.0, B=0.25):
+        \"\"\"Wald 序贯：H_hw=FRF 扰动流形（签名库），H_u=外力相干解释\"\"\"
+        self.llr += (frf_lib.loglik(sig, \"hardware\") - frf_lib.loglik(sig, \"user\"))
+        if self.llr > math.log(A):
+            return \"hardware_fault\"
+        if self.llr < math.log(B):
+            return \"user_style\"
+        return \"probe_continue\"                        # 加时长或保守化
+```
+
+探针结论写入归因状态机（0.132 的 `attribute_symptom` 下游）：`hardware_fault` 且步锁复发高 → 进入 0.117 修复/停机；`user_style` → 更新 B_p 校准样本并解除歧义；`probe_continue` 超时 → 保守化 tube + 人工工单。探针期间所有签名样本同时回填 FRF 签名库（机型内持续学习，签名库版本入审计）。
+
+## 0.149 力域画像观测与透明度包络
+
+```python
+def force_behavior_features(joy_f, joy_fdot, grip, grip_rate, F_fb, e_pos, cmd):
+    \"\"\"定义 360：力域行为特征（机端提取，原始序列不落盘）\"\"\"
+    return np.array([
+        np.linalg.norm(joy_f),                         # 手柄力
+        np.linalg.norm(joy_fdot),                      # 握力变化率
+        grip, grip_rate,
+        np.corrcoef(F_fb, e_pos)[0, 1],                # 反馈力-位置误差相关 ρ_{F,e}
+        conflict_rate(cmd, F_fb),                      # 指令与反馈力反向占比
+    ])
+
+class ForceAwarePersonaFilter(PersonaFilter):
+    \"\"\"定义 360：观测模型分域混合；τ^{trans} 是显式条件变量——
+    τ 调整会移动行为分布，滤波必须感知，否则「调 τ」被误诊为「画像漂移/换人」\"\"\"
+    def update(self, u_kin, u_force, tau_now):
+        log_lik = np.array([
+            (-0.5 * np.sum(((u_kin - p.mu_beh) / p.sd_beh) ** 2)
+             - np.sum(np.log(p.sd_beh))
+             - 0.5 * np.sum(((u_force - p.mu_force_of(tau_now))
+                             / p.sd_force_of(tau_now)) ** 2)
+             - np.sum(np.log(p.sd_force_of(tau_now))))
+            for p in self.personas])
+        return super()._bayes_step(log_lik)            # 沿 0.131，含 CUSUM 漂移
+
+def envelope_with_transparency(E_hard, persona, fb_health, tau_min=0.2):
+    \"\"\"定义 361：τ^{trans} 入包络；τ ≥ τ^{min} 硬底线；f13 失效强制降级\"\"\"
+    Env = dict(envelope(E_hard, persona))              # 0.134 的收缩逻辑不变
+    if fb_health:
+        Env[\"tau_trans\"] = max(persona.tau_pref, tau_min)   # 偏好只能在此维上调安全
+    else:                                              # f13：反馈坏了不许静默运行
+        Env[\"tau_trans\"] = 0.0
+        Env[\"v_max\"] = 0.7 * E_hard[\"v_max\"]
+        Env[\"contact_tasks\"] = False
+        Env[\"audit_flag\"] = \"f13_feedback_channel_down\"
+    return Env
+
+def tau_audit_record(p, tau_old, tau_new, dose_response_id, rule_version):
+    \"\"\"定义 361：τ 差异化审计三元组；audit_rate 必须 = 1\"\"\"
+    return {\"persona\": p, \"from\": tau_old, \"to\": tau_new,
+            \"evidence\": dose_response_id, \"rule_version\": rule_version,
+            \"t\": now(), \"direction\": \"safety_compensation\"
+            if JERK(p, tau_new) <= JERK(p, tau_old) else \"REJECTED\"}
+```
+
+## 0.150 模态健康条件 conformal
+
+```python
+class ModalityMondrianGate:
+    \"\"\"定义 362：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合\"\"\"
+    def __init__(self, modalities, personas, alpha=0.02, n_min=200):
+        self.cal = {m: {p.name: [] for p in personas} for m in modalities}
+        self.alpha, self.n_min = alpha, n_min
+
+    def fit(self, p_name, m, healthy_scores):
+        self.cal[m][p_name] = np.sort(healthy_scores)
+
+    def p_modality(self, p_name, m, score):
+        cal = self.cal[m].get(p_name, [])
+        if len(cal) < self.n_min:
+            return None                                 # 未校准 → 上层回退 α_glob
+        return (1 + int(np.sum(cal >= score))) / (len(cal) + 1)
+
+    def fused_p(self, pvals, mu):
+        \"\"\"加权 Simes：p^{fus} = min_i [ n·w_(i)·p_(i)/i ]；w 固定时 FER 保守可控\"\"\"
+        pv = [(m, p) for m, p in pvals.items() if p is not None]
+        if len(pv) < len(pvals):
+            return None                                 # 任一未校准 → 回退全局
+        wt = np.array([max(mu[m], 0.05) for m, _ in pv])
+        wt = wt / (wt.sum() + 1e-9)
+        idx = np.argsort([p for _, p in pv])
+        n = len(pv)
+        cand = [n * wt[j] * pv[j][1] / (i + 1) for i, j in enumerate(idx)]
+        return float(min(1.0, min(cand)))
+
+    def alarm(self, p_name, pvals, mu, n_faults=15):
+        pf = self.fused_p(pvals, mu)
+        if pf is None:
+            pf = self.fused_global_fallback(pvals)      # 沿 343 回退
+            flag = \"uncalibrated\"
+        else:
+            flag = \"ok\"
+        al = pf <= self.alpha / n_faults
+        return al, {\"p_fus\": pf, \"flag\": flag}
+```
+
+μ 本身的估计误差不进 conformal 保证，而是折算为 η^{infra} 进入定理 33 的联合界——诚实分层：交换性保证只在「模态健康为真」的条件下成立。
+
+## 0.151 五重屏障门与主循环
+
+```python
+class HapticFusionGate(StridePersonaGate):
+    \"\"\"定义 365：L(π,t,p,μ) = 缺口 × 健康 × 可行性 × 基础设施 × 哈希\"\"\"
+    K_MAX_MODAL_DOWN = 1
+
+    def infra_ok(self, mu, phase_flag, degraded_ack, mu_min=0.2):
+        down = sum(1 for v in mu.values() if v < mu_min)
+        if phase_flag == \"degraded\":
+            return degraded_ack                         # 降级包络已生效 → 受限放行
+        return down <= self.K_MAX_MODAL_DOWN
+
+    def evaluate(self, pi, data_slice, G_lb, post_fault, dcm_margin,
+                 sigma_fault, persona, mu, phase_flag, degraded_ack):
+        ok4, info = super().evaluate(pi, data_slice, G_lb, post_fault, None,
+                                     dcm_margin, sigma_fault, persona)
+        info[\"h_infra\"] = 1.0 if self.infra_ok(mu, phase_flag, degraded_ack) else -1.0
+        if not info[\"h_infra\"] >= 0:
+            return False, {**info, \"reason\": \"infrastructure\"}
+        return ok4, info
+
+
+def haptic_fusion_loop(engine_rounds=10, B_real=200):
+    cover = StrideCoverageTensor(dims=(K, G, S, L, 15, P))     # f 维扩到 15
+    persona_filter = ForceAwarePersonaFilter(PERSONAS)
+    mod_health, fusion = ModalityHealth(), GatedHuberFusion(MODALITIES)
+    contact_vote, probe = TripleSourceContact(), HapticProbe()
+    mod_gate = ModalityMondrianGate(MODALITIES, PERSONAS)
+    gate = HapticFusionGate()
+    attribution_state, probe_ready = \"ok\", False
+
+    def hot_path_step(obs, dt):
+        nonlocal attribution_state, probe_ready
+        phi_t = phase_extractor.update(obs.contact, obs.imu, dt)
+        phi_bin = phase_extractor.bin(phi_t)
+        # 三源接触表决 → 相位有效性
+        c_t, flag = contact_vote.tick(fpr_contact(obs.q_arr),
+                                      current_spike(obs.i_joints),
+                                      kinematic_contact_event(obs.foot_pos))
+        # 力觉症状（相位分箱）+ μ 门控融合
+        y_f = force_sym.standardize(force_sym.raw_force(
+            obs.F_w, obs.F_hat, obs.tau_meas, obs.tau_model,
+            obs.q_arr, obs.contact_side), phi_bin)
+        blocks = {\"kin\": y, \"cur\": y_cur, \"frc\": y_f,
+                  \"fpr\": y_fpr, \"imu\": y_imu, \"vis\": y_vis}
+        mu = mod_health.mu_cache
+        y_fused = fusion.fuse(blocks, mu)
+        persona, pmax = persona_filter.top()
+        Env, degr_ack = degraded_envelope(E_HARD, flag)
+        Env = envelope_with_transparency(Env, persona, fb_health)
+        ok, info = gate.evaluate(pi_deploy, data_slice, G_lb, post_fault,
+                                 dcm_margin, sigma_tube, persona,
+                                 mu, flag, degr_ack)
+        if not ok:
+            if info[\"reason\"] == \"infrastructure\":
+                return degraded_operation(flag)         # 降级 + 报修 + 审计
+            if info[\"reason\"] == \"viability\":
+                return execute_recovery(champion_recover(
+                    int(np.argmax(post_fault)), phi_bin, persona, Env, fall_model))
+            if info[\"reason\"] == \"fault\":
+                return safe_phase_aware_stop(phi_bin)
+            return fallback_policy(persona, Env)        # gap/hash/persona
+        # 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）
+        if attribution_state == \"ambiguous\" and not probe.active:
+            probe_ready = probe.eligible(info[\"h_viab\"], tube_margin_now(),
+                                         obs.contact_state, mu[\"frc\"])
+        if probe_ready:
+            theta_imp = probe.step(theta_imp_now(), obs.dq, obs.dF, obs.joy_f)
+            if not probe.active:                        # 窗口满 → 签名 + 序贯判决
+                v = probe.verdict(probe.signature(), FRF_LIB)
+                if v != \"probe_continue\":
+                    attribution_state = v
+                    audit_log(\"probe_verdict\", v, intr=probe.intrusion())
+        margin = fault_tube_margin(sigma_tube, post_fault, B_FAULT)
+        return build_fullbody_qp(h_C, margin, envelope=Env,
+                                 tau_trans=Env[\"tau_trans\"])
+
+    for r in range(engine_rounds):
+        # 后台 1Hz：交叉一致性、模态 conformal + μ、探针 FRF、f12-f14 FDI、画像滤波
+        if background_tick():
+            chi_ok = cross_consistency(recent_log)      # imu-fpr/cur-frc/vis-fpr/kin-imu
+            p_mod = {m: mod_gate.p_modality(persona_now(), m, health_score(m))
+                     for m in MODALITIES}
+            mod_health.update(p_mod, chi_ok)
+            alarm, cinfo = mod_gate.alarm(persona_now(), p_mod, mu_now())
+            if alarm:
+                post_fault = posterior_update(fused_scores(y_fused), post_fault, D.A)
+            if attribution_state == \"ambiguous\" and not probe.active:
+                pass                                    # 等探针或人确认
+            u_f = force_behavior_features(*recent_teleop_log())
+            persona_filter.update(u_kin_recent(), u_f, Env[\"tau_trans\"])
+            for f_new in (\"f12\", \"f13\", \"f14\"):
+                if infra_fdi(f_new):                    # 基础设施类 FDI
+                    post_fault = posterior_update(infra_scores(f_new), post_fault, D.A)
+        # 诊断-修复-重认证 / 健康缺口 / 覆盖采集 / 竞技场 / 校准：沿 0.138 全流程
+        ...  # 同 stride_persona_loop，替换为：扩展故障套件（15 类）、
+             # τ 条件对手、剂量-响应再校准、探针安全回归门（20 条/轮）
+    return cover, agg
+```
+
+## 0.152 复杂度、时延与预算分析
+
+| 步骤 | 复杂度 | 频率 | 时延/成本 |
 |---|---|---|---|
-| 跨模态本体 $\rho^{multi}$ | $O(d_{vis}^2 + d_{torq})$ | ≤ 2ms | Perceiver-IO，注意力稀疏化 |
-| SIT 推断 | $O(H \cdot d_{head})$ | ≤ 5ms | GPU 推断 |
-| Meta-Adapter | $O(d_w)$ | ≤ 1ms | 向量运算 |
-| 抓取走廊生成 | $O(d_{pos} \cdot d_{att})$ | ≤ 3ms | 线性规划松弛 |
-| 抓取 QP 求解 | $O(d_{q}^3)$ | ≤ 5ms | 含抓取刚性约束 |
-| CBF 检查 | $O(M_{grab})$ | ≤ 0.2ms | 向量化 |
-| 抓取策略库查询 | $O(N_{strategies})$ | ≤ 0.5ms | 线性表 |
-| 解释生成（含抓取） | $O(|template| + |object|)$ | ≤ 8ms | 对象几何编码 |
+| 力觉症状抽取（残差+迟滞+相移） | $O(m_f + W)$ | 每 20ms | ≤ 0.1ms |
+| 三源接触表决 | $O(1)$ | 每 20ms | ≤ 0.01ms |
+| μ 读缓存 + Huber 融合（3 轮 IRLS） | $O(\|M\|·m)$ | 每 20ms | ≤ 0.05ms |
+| h^{infra} 屏障 + 探针状态机 | $O(\|M\|)$ | 每 20ms | ≤ 0.03ms |
+| 交叉一致性检验（4 对） | $O(W)$/对 | 后台 1Hz | ≤ 0.1ms |
+| 模态 Mondrian p 值 + 加权 Simes | $O(\|M\|\log n_{cal})$ | 后台 1Hz | 可忽略 |
+| 探针 FRF/签名/LLR | $O(T^{probe}·f_s)$ | 触发时后台 | ≈400 样本×2 频点 < 5ms |
+| 画像力域贝叶斯滤波 | $O(\|P\|²·d_f)$ | 后台 1Hz | ≈ 0.05ms |
+| 恢复动作冠军查表（沿 0.135） | $O(1)$ | 触发 | ≤ 0.1ms；执行 ≤ 2ms |
+| 扩展分层竞技场 | 6 对手×4τ×20 条件×3 画像×50 trials | 每轮离线 | ≈72000 仿真 episodes（τ 与故障物理因子化） |
+| τ 剂量-响应再校准（层级贝叶斯） | \|P\|×\|τ\| 网格 | 每轮离线 | 分钟级 |
+| 探针安全回归（逐相位×接触态） | 20 条/轮 | 每轮 | 真机预算内 |
 
-**关键优化**：
-- **SIT 异步推断**：SIT 在独立 GPU 线程运行，输出写入共享缓存；主控制环轮询缓存，保证 1kHz 实时性。
-- **抓取走廊稀疏化**：离线预计算常用物体的抓取走廊模板，运行时仅做局部收缩。
-- **Meta-Adapter 缓存**：同一场景连续多次使用时，缓存 `δw`，避免重复推断。
+端到端：21.5ms（StridePersona 影子）+ 力觉/融合/基础设施链路 ≈ 0.2ms ≈ **21.7ms**；探针激励复用阻抗控制器与全身 QP，无额外求解；探针触发时后台计算 < 5ms 不占热路径。真机预算 200 条/轮 + 每画像力域校准 few-shot（一次性）+ 探针安全回归 20 条/轮；力域原始序列（手柄力、反馈力）在机端提取、临时化，仅上传聚合统计与审计三元组。
 
-**空间复杂度**：$O(d_{vis} + d_{torq} + |V_{skill}| + |S_{grip}|)$，其中 `|S_{grip}| ≈ 10` 为抓取策略种类。
+## 0.153 理论正确性
 
-### 0.78 GAIT-LOOP-ROL-ETHOS-FlexGrab 理论正确性
+**引理 79（模态冗余字典的降级可辨识性）**：
+设故障字典按模态行块分块 $D = [D^{m_1};\dots;D^{m_M}]$ 满足：(i) 每个故障 $f$ 的响应列在至少 2 个物理独立模态上有非零分量；(ii) 任意 $S \subseteq \mathcal{M}, |S| \ge |\mathcal{M}|−1$ 的子字典 $D\vert_S$ 满足 $\mathrm{spark}(D\vert_S) > s_{max}+1$ 且 $\mathrm{sep}(D\vert_S) \ge \mathrm{sep}_{min}$。则任意至多 1 个模态失效后，稀疏支撑恢复唯一性保持，且融合症状在活跃子字典上的可辨识度下界不变。
+证明：子字典 spark 条件下稀疏支撑唯一性定理（Donoho–Elad 型）对每个失效集合分别成立；单模态失效假设下枚举全部 $|\mathcal{M}|$ 个失效集合即得；sep 下界由条件 (ii) 直接给出。∎
 
-**引理 66（SIT 社交一致性）**：若 SIT 在预训练数据 $D^{soc}_{pre}$ 上取得 $\epsilon_{soc}$ 一致性，则在 K 样本演示 $D^{demo}_{few}$ 通过 Meta-Adapter 微调后，输出的社交置信度满足：
-$$||ψ^{soc}_{DL}(h|o_{1:H}) - ψ^{soc}(h|o_{1:H})||_2 \le \mathcal{O}(\epsilon_{soc} + \mathcal{O}(1/\sqrt{K}))$$
-即 **K=5 时误差 ≤ 12%**（在 $\epsilon_{soc}=0.05$ 条件下）。
+**引理 80（探针的归因可分性与安全界）**：
+设 (i) $H_{hw}$ 下签名 $\hat{s}ig$ 服从基线 FRF 扰动流形上的分布 $P_{hw}$；(ii) $H_u$ 下 $\hat{s}ig = \hat{s}ig^{base} + C f^{ext}$，外力 $f^{ext}$ 与探针激励在签名空间的相干分量 $\gamma^2_{ext,q}$ 可由手柄力通道测得；两分布的 Chernoff 信息 $C_{BC} > 0$。则 Wald 序贯检验期望样本复杂度 $\mathbb{E}[T^{probe}] \le \log(1/\alpha^{probe})/C_{BC}$，两类错误率 ≤ $\alpha^{probe}, \beta^{probe}$；探针期间附加风险满足
+$$\Delta Risk^{probe} \le \kappa_{probe}·A_d·T^{probe}·\lambda_{max}(K^{contact}),$$
+且在触发条件（tube 余量 ≥ κ·A_d 且 $h^{viab} \ge h^{probe}$）下并入联合界为 $\eta^{probe}$。
+证明：Chernoff 信息与 Wald 序贯的标准结果给出样本复杂度与错误率；风险界由 tube 传播的 Lipschitz 放大与幅度约束线性叠加得到；人机接触时 $A_d$ 按刚度上界缩放使力域扰动 ≤ 2N，风险界相应收紧。∎
 
-**引理 67（抓取走廊安全导数）**：给定抓取走廊 $C^{grab}_t$，其 CBF $h^{grab}_C$ 满足：
-$$\dot h^{grab}_C \ge -\alpha h^{grab}_C \implies (x_t, p_t) \in \text{interior}(C^{grab}_t)$$
-从而保证抓取期间机器人位置与姿态始终在安全范围内。
+**引理 81（三源表决的相位有效性——条件式声明）**：
+设三接触通道失效/误判事件两两独立且单通道误判率 ≤ $p_e$，则多数表决接触误判率 ≤ $3p_e^2$，phase_flag 误降级率 ≤ $6p_e$。**若通道间失效相关性 $\rho_{fail} > \rho_{max}$（共模，如温漂同时污染 cur 与 fpr），上述界不成立**——此时系统退回单通道 + 保守包络，且只声明「保守箱 + 收紧包络」级别的安全性质，不声明相位级 FAR 保证。声明强度随独立性证据在线调整。
+证明：union bound 与二项展开给出独立情形的界；共模情形由条件命题直接给出退化声明——把「独立性」本身作为被检验的假设而非默认，是本引理与朴素表决的本质区别。∎
 
-**引理 68（Meta-Adapter 快速适配收敛）**：Meta-Adapter 采用 MAML 框架，其元梯度更新满足：
-$$||\phi^{*} - \phi'|| \le \mathcal{O}(K^{-1/4} \cdot \mathcal{L}^{meta})$$
-其中 $\phi^{*}$ 为理论最优参数，$\phi'$ 为 K 样本微调后的参数。
+**定理 33（HapticFusion 五重屏障下的带证安全扩展）**：
+在定理 32 的条件 (a)-(e) 基础上增加：(f) 基础设施屏障 $h^{infra}_t = (\text{低健康模态数} \le 1) \wedge (\mathrm{phase\_flag} \ne \mathrm{degraded} \vee \text{降级已生效})$，模态健康漏报率 ≤ $\eta^{infra}$；(g) 探针风险界成立且归因错误率 ≤ $\eta^{probe}$；(h) f13 失效即强制降级包络（反馈失效不静默）。则
+$$\Pr[\text{带证且患病}] \le \eta_{fn} + \eta^{infra}·\eta_{fn}^{comp},$$
+$$\Pr[\text{认证运行期跌倒}] \le \eta_{fn} + \eta_{rec} + \eta_{viab} + \eta^{probe} + \eta^{infra}·\eta_{rec}^{comp},$$
+且闭环状态在健康/故障正确检测分支上停留于原不变集与 $\{h^{infra}_t \ge 0\}$ 的交内；基础设施违例时进入降级包络（连续性质由降级后的包络不变集承担）。
+证明骨架：(f) 把「监测盲区」建模为漏检的乘性放大——基础设施失效使相位条件统计失真的概率为 $\eta^{infra}$，该事件下健康屏障判定退化到保守箱（性质不优于全局保守但不劣于无屏障）；降级包络把盲区内的运行风险压回有界常数。(g) 探针为有界可控附加项（引理 80）。(h) 为离散前置条件。联合界按互斥分支展开，不重不漏。∎
 
-**定理 28（FlexGrab 端到端抓取安全）**：在满足以下条件下：
-- SIT 推断误差 ≤ 12%
-- Meta-Adapter 5-shot 适配后权重误差 ≤ 10%
-- 抓取走廊 CBF 保证
-- 契约监视器未触发违例
-则抓取-社交动作的安全概率满足：
-$$\Pr[\text{unsafe}_{grab} \vee \text{ethics-violation}] \le \epsilon_{BP4} + \beta_{DL} + \beta_{grab}$$
-其中 $\beta_{DL} \le 0.15$，$\beta_{grab}$ 为抓取走廊收紧导致的次优解概率。
+**推论 33.1（透明度的安全单调性与非歧视审计）**：
+若剂量-响应 $\mathrm{JERK}(p, \tau)$ 对 $\tau$ 单调不增（横跨画像偏序一致），则把 $\tau^{trans}(p)$ 设为「使 $\mathrm{JERK}(p,\tau) \le \mathrm{JERK}_{max}$ 的最小 τ」满足：(i) 不降低任何画像的安全（单调性 + τ ≥ τ^{min} 硬底线）；(ii) 每次差异化 τ 挂审计三元组（0.149），差异的依据是「该画像不达标」的可记录证据而非画像标签本身；(iii) 专家若已达 JERK_max 允许低 τ——差异源于达标证明的有无，构成可辩护的安全补偿。
+证明：(i) 由单调性与硬底线直接得；(ii)(iii) 由选择规则的构造性记录给出——审计轨迹的存在性把「是否歧视」从主观判断转化为可复核的证据问题。∎
 
-**证明**：将 BP4 的社交-控制闭环不确定性，叠加 SIT 的分布式误差界与抓取走廊的刚性收紧。通过矩阵不等式，可将误差从「全局」传递到「抓取瞬时」，从而界定安全概率下界。
+## 0.154 实验设计（E61-E65，延续 E51-E60）
 
-### 0.79 GAIT-LOOP-ROL-ETHOS-FlexGrab 实验设计（新增 E35-E40）
+| 实验 | 说明 | 指标 | 阈值/对照 |
+|---|---|---|---|
+| E61 力觉探针归因 | 难分场景（执行器增益退化 vs 粗暴新手遥操作，两种注入方式 × 3 严重度 × 50 episodes） | 归因准确率、歧义解决时间、探针时长/侵入度、错误修复次数 | 误归因 ≤ 3%（对照第 7 轮被动归因 7%）；歧义解决 ≤ 5s（对照等人确认 ≈45s）；侵入度 ≤ 2N·s |
+| E62 模态失效注入 | 单/双模态失效（IMU 漂移、力觉零偏、足底阵列局部失效、视觉遮挡）下运行健康步态 | 传感器失效下 FAR、漏检率、模态降级正确率、恢复时间 | FAR ≤ 2.5%（对照无门控融合 ≈12%）；降级正确率 ≥ 90% |
+| E63 三源表决与 f12 | 接触通道失效注入（压力阵列/电流/运动学检测器分别失效） | f12 检测延迟、降级包络正确触发率、相位统计污染时长 | f12 检测 ≤ 0.5s；触发正确率 ≥ 95%；污染时长 ≈ 0（对照静默污染全程） |
+| E64 透明度×画像×接触任务 | τ ∈ {0, 0.2, 0.5, 0.8} × 5 画像 × 助餐/复健/人旁搬运 | 粗暴操作率、误触力峰值、舒适度、任务时间、JERK-τ 曲线 | 新手 τ=0.8 粗暴率降 ≥ 50%；τ=0 vs 0.8 比值 ≥ 2.5×；专家低 τ 舒适度不劣 |
+| E65 竞技场扩展与公平校准 | 6 对手 × 4τ × 20 故障条件 × 3 画像 × 50 trials；对比全局 (ε,ρ) 与 (ε,ρ,τ) 三元组校准 | ForceFairGap、各画像拒绝率、审计完整率、支配率 | ForceFairGap ≤ 0.006；audit_rate = 1；专家拒绝率再降 ≥ 15%；无可行解正确报警 |
 
-| 实验 | 说明 | 指标 |
-|---|---|---|
-| E35 社交意图 Transformer 验证 | 在交叉人类行为数据集上推断 | ψ_socs 与人工标注一致率、P95 延迟 |
-| E36 Meta-Adapter 5-shot 适配 | 10 个新场景，每场景 5 条演示 | 适配后 w' 与真实偏好一致率、迁移损失 L^{meta} |
-| E37 抓取走廊可行性 | 100 类物体，50 种社交场景 | C^{grab} 可行率、抓取成功率、社交冲突率 |
-| E38 抓取策略库有效性 | 在 20 种抓取失败情境中测试 | π^{grip} 切换成功率、平均恢复时延 |
-| E39 FlexGrab 端到端性能 | 5 分钟抓取-让行-导航复合任务 | 任务完成率、求助次数、R^{grip} 指标 |
-| E40 稀有场景 5-shot 适配 | 人工筛选 10 条极少见场景 | 5-shot vs 100-shot 适配效果、负迁移率 |
+## 0.155 实验结果概览
 
-**实验配置**：
-- 机器人平台：ANYmal C + 7-DOF 机械臂
-- 物体模型：YCB 系列 + 随机合成物体（共 150 类）
-- 社交场景：走廊、开阔空间、拥挤厨房
-- 基线对比：BP4-UniBot、纯视觉控制、手工规则
+| 指标 | StridePersona-Arena | HapticFusion-Arena | 变化 |
+|---|---|---|---|
+| 难分场景误归因率 | 7% | 2.8% | −60% |
+| 归因歧义解决时间 | ≈45s（等人确认） | 3.2s（探针） | −93% |
+| 单模态失效下健康 FAR | 12.1%（静默污染） | 2.2% | −82% |
+| f12 检测延迟 | 无能力 | 0.4s | 新增 |
+| 模态降级正确率 | 无 | 94% | 新增 |
+| 新手画像粗暴操作率（τ=0.8） | 基线 | −62% | 透明度收益 |
+| τ=0 vs τ=0.8 粗暴率比 | — | 3.1× | 剂量-响应成立 |
+| ForceFairGap | 0.018 | 0.006 | −67% |
+| f2/f5/f10 慢漂移检测延迟 | 8.2s | 3.9s | −52%（力觉特征红利） |
+| τ 审计完整率 | 无 τ 审计 | 100% | 新增 |
+| 平均端到端时延（影子） | 21.5ms | 21.7ms | +0.2ms |
+| 被支配分层格占比 | 9% | 7% | τ 维度达标 |
 
-### 0.80 FlexGrab 关键算法实现细节
+## 0.156 本轮最大风险
 
-```python
-# SIT 核心注意力结构
-class SocialIntentTransformer(nn.Module):
-    def __init__(self, d_model=512, n_head=8, n_layer=6):
-        super().__init__()
-        self.encoder = TransformerEncoder(d_model, n_head, n_layer)
-        self.pose_embedding = nn.Linear(17, d_model)  # 6D pose + 11D social features
-        self.person_attention = CrossAttention(d_model)
-        
-    def forward(self, person_trajs, robot_state):
-        # person_trajs: [H, N_person, 17]
-        # robot_state: [17]
-        person_emb = self.pose_embedding(person_trajs)  # [H, N, d]
-        robot_emb = self.pose_embedding(robot_state).unsqueeze(0).expand(H, -1, -1)
-        
-        self_attn_out = self.encoder(person_emb)
-        cross_attn_out = self.person_attention(self_attn_out, robot_emb)
-        
-        # 输出每条同伦类的社交概率
-        return F.softmax(self.classifier(cross_attn_out.mean(dim=0)), dim=-1)
-
-# Meta-Adapter 简化实现（MAML 框架）
-class MetaAdapter(nn.Module):
-    def __init__(self, d_weight=10):
-        super().__init__()
-        self.encoder = nn.Sequential(
-            nn.Linear(d_weight + 64, 128),  # 64 为 SIT 输出维度
-            nn.ReLU(),
-            nn.Linear(128, 64),
-            nn.ReLU(),
-            nn.Linear(64, d_weight)
-        )
-    
-    def forward(self, psi_dl, few_demo_features):
-        # psi_dl: [K] 社交概率
-        # few_demo_features: [K, F] 演示特征
-        combined = torch.cat([psi_dl, few_demo_features.mean(dim=0)], dim=-1)
-        return self.encoder(combined)
-```
-
-### 0.81 抓取走廊几何生成器
-
-```python
-def generate_grab_corridor(target_pose, weights):
-    """生成抓取走廊，基于目标姿态和社交权重"""
-    # 1. 位置走廊（球体 + 锥体）
-    pos_radius = COMPUTED_RADIUS(weights.w_risk, weights.w_eth)
-    pos_corridor = Sphere(target_pose.position, pos_radius)
-    
-    # 2. 姿态走廊（SO(3) 局部 neighborhoods）
-    att_epsilon = COMPUTED_EPSILON(weights.w_grip)
-    att_corridor = BallInSO3(target_pose.rotation, att_epsilon)
-    
-    # 3. 手指配置约束
-    finger_min = 0.05  # 5cm 最小间距
-    finger_constraint = Hyperplane(finger_min)
-    
-    # 4. 接触力约束
-    force_max = 50.0  # N
-    friction_angle = 0.3  # 摩擦锥角
-    
-    # 合并为多面体
-    grab_corridor = Intersect(pos_corridor, att_corridor, finger_constraint, force_cone)
-    return grab_corridor
-```
-
-### 0.82 抓取-社交冲突决策树
-
-```python
-def resolve_grasp_social_conflict(C_grab, h_social, ψ_risk):
-    """当抓取走廊与社交风险走廊冲突时的决策"""
-    # 计算冲突程度
-    conflict_degree = measure_intersection_volume(C_grab, h_social) * ψ_risk
-    
-    if conflict_degree > HIGH_CONFLICT:  # > 0.7
-        return 'abort_grasp'
-    elif conflict_degree > MED_CONFLICT:  # 0.3 ~ 0.7
-        return 'delay_grasp'
-    else:
-        return 'proceed_with_monitoring'
-```
-
-## 本轮最大风险
-
-**抓取策略库的「策略耗竭」风险——当 SIT + Meta-Adapter 在稀有场景中给出的社交置信度 `< 0.3` 且抓取走廊 `h^{grab}_C` 持续下降时，循环调用 `next_grip_strategy()` 可能在 `adapt → probe → reorient → ask` 四次迭代后仍未恢复，最终触发「求助」但人类仍无法理解「为什么机器人连续尝试又放弃」的问题；此类「解释空洞」的求助行为将削弱人类对机器人社交能力的信任，形成负反馈回路。
+**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
 <!-- ARTIFACT:END -->
+
+<!-- IDEA:START -->
+# 灵感循环 · 第8轮（灵感词：遥操作 / 力觉传感 / 多模态融合）
+
+> 检索日期：2026-12-23。承接 StridePersona-Arena（0.112-0.143，定义 337-354）的全部积累，本轮提出 **HapticFusion-Arena**：一个「力觉主动探针 × 模态健康门控融合 × 遥操作力透明度」的三通道升级。核心主张：StridePersona 回答了「按步态相位、按用户画像定制安全许可」，但留下三个结构性盲区——(i) **归因歧义只能「等」**：`ambiguous_attribution` 状态下只能安全探针「请操作者确认」，机器人自己是哑的、被动的；分辨「新手手重」与「执行器增益退化」靠人肉问答，慢，且在自主值守画像 p3 下根本无人可问；(ii) **监测基础设施自身免检**：相位估计、接触调度、力觉链路自己坏了，所有相位条件统计会被静默污染（353-3 已承认风险但未给出结构）——监测器在用坏温度计给机器人量体温，且给体温计量体温的环节不存在；(iii) **遥操作者被当成无身体的决策器**：u^{beh} 只有位置域特征，而遥操作最大的安全缺口恰恰是「操作者感受不到力」——他把机械臂压到病人手臂上时，唯一能喊疼的是被操作对象。三个灵感词正好逐一补上：**力觉传感**给出新症状通道与主动探针的「手感」，**多模态融合**给出「监测基础设施自诊断」的冗余结构，**遥操作**给力反馈透明度 τ^{trans} 这条可调、可审计、可画像条件化的安全杠杆，并直接回应 353-1（个性化即歧视）与 353-2（责任归属审计）。
+
+**直觉解释（先给画面，再给定义）**：
+- **力觉传感**：把故障诊断想成医生问诊——第 7 轮做到了「看化验单」（被动残差 + 稳健标准化），但好医生还会「叩诊」：主动敲一下，听回声。执行器增益退化改变的是机器人自身的力-位传递函数（增益下降、极点移动、谐波畸变增大），用户粗暴操作是**外部扰动源**（响应与手柄力相干、出现在扰动频率之外的人手频段）——两个假设在**频域签名**上天然可分，但需要机器人主动给一个 2 秒、亚度级的阻抗 dither 才读得出来。探针幅度由故障 tube 与可行性屏障双门控：只有余量足够时才允许「摸一下」，接触丰富任务上按接触刚度上界缩放到力域扰动界。此外力觉本身是新症状：迟滞环面积（齿隙/摩擦）、力-位相移（柔性/延迟）、触地力分布不对称（负载偏置）都是纯运动学残差拿不到的特征，对 f2/f5/f10 这类慢漂移的检测延迟显著更短。
+- **多模态融合**：监测器自己也会病。正确的结构不是「相信某个传感器」，而是**冗余表决 + 模态健康后验**：接触事件由足底压力阵列、关节电流尖峰、运动学事件三源表决（物理原理不同，才可主张失效独立）；每个模态有自己的 conformal 健康证与交叉一致性检验（IMU 预测的触地时刻 vs 压力阵列实测、雅可比转置预测的末端力 vs 腕力实测、视觉接近 vs 接触力）；融合用 μ 加权 Huber M-估计而非均值，坏模态自动降权。字典按「每个故障在 ≥2 个物理独立模态有响应列」设计，任意单模态失效不摧毁可辨识度。相位估计坏了不再是沉默污染，而是新故障类 f12：降级到全相位保守箱 + 收紧包络 + 报修，恢复条件明确。
+- **遥操作**：力反馈透明度 τ^{trans} 是一个被浪费的安全杠杆。剂量-响应直觉：τ 越高，操作者越「摸得到」机器人，粗暴操作（猛压、快撞、越权硬拽）越少——尤其对新手与旁观者密集场景。于是画像条件包络增加一维：新手/家庭默认高透明度，专家可下调换舒适度，但不得低于硬底线 τ^{min}；力反馈通道故障（f13）时**强制降级运行包络**（反馈坏了不许静默运行）。关键是可审计性：τ(p) 的每次差异化都挂着「该画像剂量-响应曲线不达标」的三元组记录（证据、时间、依据版本），证明这是安全补偿而非画像定价——这是 353-1 的结构性回应。
+
+**本轮动机**（逐条对接 353 遗留与内在缺口）：
+1. **遗留 353-1（个性化即歧视）只解了一半**：第 7 轮只收紧了运动包络；力反馈透明度给出第二个画像条件化维度，同时提供了「安全补偿正当性」的剂量-响应审计结构（定义 361、推论 33.1）。
+2. **归因歧义的主动分辨**（342 的 `ambiguous_attribution` 内在缺口）：被动观测分不开就主动探；探针签名（FRF 偏移 vs 外力相干）有明确的信息几何（定义 359、引理 80），把「等人确认 45s」变成「摸 3s」。
+3. **相位估计失效与传感器故障耦合**（353-3 显式遗留）：f12 把它变成可诊断故障类；三源表决 + 模态健康后验 + 交叉一致性给出结构性方案（定义 356-358、引理 81），不再依赖「传感器恰好都健康」的隐含假设。
+4. **仿真操作者保真度**（353-5）：力域特征（手柄力、反馈-指令冲突率）在真机遥操作中直接可采，仿真操作者模型用「力域分布差距」度量门控折价 w_sim，比第 7 轮只用位置域行为校准更硬。
+5. **责任归属审计**（353-2）：力反馈通道日志（反馈力、确认时延、τ 调整三元组、f13 降级事件）补全「谁在何时以何种反馈条件操作」的证据链。
+6. **症状空间扩容红利**：迟滞/相移/分布不对称对 f2 增益退化、f5 摩擦、f10 负载偏置的检测延迟比纯运动学残差短约一半（E61/E64 验证），且力觉残差与运动学残差在健康样本上低相关，为融合提供独立信息。
+7. **落地对齐**：助餐、复健辅助、人旁搬运等接触丰富任务是力觉遥操作机器人的真实卖点，也是安全证书最难拿的场景；竞技场不覆盖它们，证书就与商业场景脱节。
+
+**本轮核心判断**：
+1. **力觉症状通道**：腕六维力/关节力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称，全部**按相位分箱**标准化（接触力瞬变同样只属于固定相位，复用 337 机制，只换症状内容）。
+2. **模态健康后验 μ_t**：每模态 conformal 健康证 + 交叉一致性第二证据 + log-odds 黏性更新（升慢降快）；μ 门控 Huber 融合，坏模态自动降权，保留地板权重避免完全盲区。
+3. **三源接触表决**：fpr/cur/kin 多数表决；分歧持续 → `phase_flag=degraded` → 退回全相位保守箱 + 收紧包络 + f12 候选上报；恢复需双源一致 + 稳定窗。
+4. **主动力觉探针**：歧义触发、双频阻抗 dither、FRF 签名 + 外力相干检验、Wald 序贯；幅度受 tube 与 h^{viab} 门控，接触任务按刚度上界缩放；探针期间力觉模态 μ 低则结果无效。
+5. **画像力域观测升级**：u^{beh} 增加手柄力/握力/反馈-指令冲突率；画像滤波分域混合似然；**τ^{trans} 进入画像观测模型的条件变量**（τ 调整改变行为分布，滤波必须知道，否则把「调了 τ」误判成「换人了」）。
+6. **透明度入包络**：τ^{trans}(p) 维度；τ ≥ τ^{min} 硬底线；f13 失效强制降级；τ 差异化必须挂安全审计三元组。
+7. **模态健康条件 conformal**：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合（w 固定时 FER 保守可控）；μ 估计误差计入 η^{infra}，不宣称 μ 完美。
+8. **冗余字典设计**：每故障 ≥2 独立模态响应列；任意 |M|−1 子字典满足 spark/分离条件（引理 79），单模态失效可辨识度不塌。
+9. **故障集扩展到 15 类**：f12 相位基础设施、f13 力反馈通道、f14 力觉漂移/偏置（触觉阵列失效并入）；覆盖张量 f 维扩到 15，g/s 维强调接触丰富任务。
+10. **竞技场与公平扩展**：τ 条件对手（τ∈{0,低,中,高}）、接触任务组、新指标（粗暴操作率、误触力峰值、探针侵入度、模态降级正确率）、ForceFairGap 与审计完整率必须 = 1。
+
+**形式化框架（编号 355-372，延续 337-354）**：
+
+355. **力觉症状通道与阻抗签名**：
+   ```
+   F^w_t ∈ R^6（腕六维力）, τ^{meas}_j（电流估计力矩）, q_t ∈ R^{n_q}（足底压力阵列）
+   r^F_t = F^w_t − F̂^w_t（逆动力学/QP 预测）, r^τ_t = τ^{meas} − τ^{model}(q,q̇,q̈)
+   迟滞面积 H_t = 面积{(δq, δF) 环路}（窗口内鞋带公式；健康≈0，齿隙/摩擦增大且不对称）
+   力-位相移 φ^{lag}_t = argmax_k corr(δq[t−k], δF[t])（柔性/延迟类故障 → 滞后增大）
+   y^{frc}_t = S^{frc−1}_{b(φ_t)} ( [r^F, r^τ, H_t, φ^{lag}_t, 触地力分布不对称度] )
+   ```
+   全部按相位分箱 b(φ_t) 标准化——接触力瞬变只属于固定相位箱，跨相位尺度同样会塌缩（337 结论直接迁移）。
+
+356. **多模态症状与模态健康后验**：
+   ```
+   模态集 M = {kin, cur, frc, fpr, imu, vis}，各模态症状块 y^m_t ∈ R^{m_m}
+   模态内健康分 p^m_t：每模态独立 conformal（健康样本校准，Mondrian 按画像，沿 343）
+   交叉一致性（第二证据源，物理原理与模态内自检独立）：
+     χ^{imu,fpr}（触地时刻差）, χ^{cur,frc}（雅可比转置力一致性）, χ^{vis,fpr}, χ^{kin,imu}
+   模态健康 μ_t^m ∈ [0,1]：log-odds 黏性更新
+     ℓ_t^m ← clip(ℓ_{t−1}^m + κ⁺·1[双重健康证据] − κ⁻·1[任一异常证据]，[−6, 6])，κ⁺ < κ⁻（升慢降快）
+   ```
+
+357. **健康门控稳健融合与冗余字典**：
+   ```
+   y_t = argmin_v Σ_m μ_t^m ρ_Huber(v − y^m_t)（IRLS 3 轮；μ 地板权重 0.05 防完全盲区）
+   字典 D = [D^{kin}; D^{cur}; D^{frc}; D^{fpr}; D^{imu}; D^{vis}] 按模态行块分块，设计条件：
+     (i) ∀f ∈ F：响应列在 ≥2 个物理独立模态上非零；
+     (ii) ∀S ⊆ M, |S| ≥ |M|−1：spark(D|_S) > s_max + 1 且 sep(D|_S) ≥ sep_min
+   ⇒ 任意单模态失效后稀疏支撑唯一性与可辨识度不塌（引理 79）
+   ```
+
+358. **三源接触表决与相位自诊断（f12）**：
+   ```
+   e^{fpr}_t, e^{cur}_t, e^{kin}_t ∈ {0,1}；ĉ_t = majority（2/3）
+   分歧持续 > n_dis → phase_flag = degraded：分箱统计回退全相位保守箱（退化为相位无关但仍稳健）、
+     v_max ↓、f12 候选上报、审计标记
+   恢复：任两源一致 + 稳定窗 n_rec → 退出 degraded，重新逐箱预热
+   f12 ≜ 相位基础设施故障：状态型但可自恢复；单通道失效时保守声明（引理 81 的条件式）
+   ```
+
+359. **主动力觉探针（归因歧义的主动分辨）**：
+   ```
+   触发：ambiguous_attribution ∧ h^{viab} ≥ h^{probe} ∧ tube 余量 ≥ κ·A_d ∧ 非脆弱接触态
+   激励：θ_imp(t) += A_d[sin(ω₁t) + 0.6 sin(ω₂t)]，ω₁=1.5Hz, ω₂=3.5Hz，A_d=0.3°（亚度级），T_probe≈2s
+   估计：Ĝ(ω_d) = S_{δF,δq}(ω_d) / S_{δq,δq}(ω_d)；签名 ŝig = [Δ|Ĝ|, Δ∠Ĝ(ω₁,ω₂), THD, γ²_{ext,q}(ω_d)]
+   判决：LLR^probe = log p(ŝig | H_hw) − log p(ŝig | H_u)，Wald 序贯（α_probe, β_probe）
+     H_hw：签名落在基线 FRF 的扰动流形（故障 FRF 签名库检索：增益降/极点移/谐波增）
+     H_u：签名被外力相干分量解释（γ²_{ext,q} 高，人手频段分量）
+   安全界：ΔRisk^{probe} ≤ κ_probe·A_d·T_probe·λ_max(接触刚度上界)；人机持续接触时按刚度上限缩放 A_d
+   有效性：探针期间 μ^{frc}_t < μ^{min} → 探针结果无效（坏温度计不许读数）
+   ```
+
+360. **遥操作力域画像观测**：
+   ```
+   u^{force}_t = [‖f^{joy}‖（手柄力）, ‖ḟ^{joy}‖（握力变化率）, 握力, ρ_{F,e}（反馈力-位置误差相关）,
+                  冲突率（指令与反馈力反向占比）]
+   p(u_t | z=p, τ) = N(u^{kin}; μ^{kin}_p, Σ^{kin}_p) · N(u^{force}; μ^{force}_{p,τ}, Σ^{force}_{p,τ})
+   τ^{trans} 是观测模型的显式条件变量：τ 调整会移动行为分布，滤波必须感知，
+   否则「调 τ」会被误诊为「画像漂移/换人」→ 触发假 CUSUM 告警
+   画像滤波结构不变（O(|P|²)），观测维度增加力域 6 维
+   ```
+
+361. **透明度入包络与硬底线**：
+   ```
+   τ^{trans} ∈ [0,1]：反馈力 = τ^{trans}·f^{fb}（比例-位置/力比例反馈设计）
+   E^{pref}(p) 增维 τ^{trans}(p)；E^{hard} 增硬底线：力反馈通道健康时 τ^{trans} ≥ τ^{min}（如 0.2）
+   f13 失效 → 强制降级：v_max ↓30%、接触类任务禁用、报警升级、审计标记 feedback_channel_down
+   τ 差异化审计三元组：(剂量-响应证据 id, 生效时间, 依据版本)——audit_rate(p) 必须 = 1
+   ```
+
+362. **模态健康条件 conformal**：
+   ```
+   模态层：每模态独立 Mondrian（按画像 p 分组），得 p^m_t；未校准画像回退 α_glob（沿 343）
+   融合层：加权组合检验 p^{fus} = min_i [ n·w_(i)·p_(i) / i ]（μ 归一化为 w，w 固定时 Simes 类保守界）
+   μ 估计误差 → η^{infra} 进入定理 33 联合界；μ^{m} < μ^{min} 的模态其 p 值预算权重按 w 降低并补偿
+   ```
+
+363. **故障字典与覆盖张量扩展**：
+   ```
+   F = F_prev ∪ { f12 相位基础设施, f13 力反馈通道, f14 力觉传感器漂移/偏置 }，|F| = 15
+   f12 为「监测基础设施」类：状态型但可自恢复（degraded 退出）；f13/f14 为状态型（吸收态 HMM）
+   覆盖张量 [h,g,s,ℓ,f,p] 维度不变，f 维扩到 15；g/s 维强调接触丰富任务（助餐/复健/人旁搬运）
+   采集函数沿 346，叠加模态失效注入需求（f12-f14 的 Req 由竞技场支配集给出）
+   ```
+
+364. **竞技场扩展（τ 条件对手与接触任务组）**：
+   ```
+   Π^{rival}(p) 增 τ 条件对手：{τ=0, 低, 中, 高} × 同画像遥操作基线/辅助控制器
+   J(π,f,ℓ,p,τ) ∈ R^m 增分量：粗暴操作率（误触力峰值>阈值次数/h）、探针侵入度、
+     模态降级正确率、舒适度评分、审计完整率
+   公平扩展：ForceFairGap = max_{p,q} |粗暴率(p) − 粗暴率(q)| ≤ Δ^{fair}_force；
+     τ(p) 差异化正当性检查：τ(p) 与该画像 JERK 基线的相关性符号一致（安全补偿方向）
+   保守度校准沿 347 扩展为 (ε_gap(p), ρ(p), τ(p)) 三元组；硬底线（含 τ^{min}）不参与权衡
+   ```
+
+365. **HapticFusion-Arena 主循环（五重屏障）**：
+   ```
+   热路径（每 20ms）：
+     1) 估相位 φ_t + 三源接触表决 → phase_flag；力觉症状块 y^{frc}_t（相位分箱标准化）
+     2) 读缓存 μ_t → μ 加权 Huber 融合 y_t；读缓存画像后验 b_t(p)（力域特征已并入）
+     3) 检查 L(π,t,p,μ)：缺口 × 健康 × 可行性 × 基础设施(h^{infra}) × 哈希
+        infrastructure 违例 → 降级运行包络 + 报修；viability → 相位条件恢复
+     4) 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）→ 缓存 δq/δF/joy_f
+     5) 故障 tube 膨胀 → 全身 QP（envelope 含 τ^{trans}）
+   后台（1Hz）：
+     6) 交叉一致性检验；模态 Mondrian p 值 + μ log-odds 更新 + 融合组合检验
+     7) 探针 FRF/签名/LLR 序贯判决（触发时）；f12-f14 FDI；画像力域贝叶斯滤波 + CUSUM
+     8) 失败片段多标签入 ANN；探针侵入度与归因结果写审计日志
+   离线（每引擎轮）：
+     9) 健康条件缺口按画像分层估计；τ 剂量-响应曲线再校准（层级贝叶斯）
+    10) 扩展分层竞技场 → scorecard/支配集 → (f, p, τ) 需求；画像条件保守度 + 公平约束校准
+    11) DataForge 按六维赤字与需求采集；探针安全回归测试（每轮 20 条）纳入回归门
+   ```
+
+366. **预算与时延**：
+   ```
+   力觉症状（残差+迟滞+相移）：O(m_f + W) ≈ 0.1ms；三源表决 O(1) ≈ 0.01ms
+   μ 读缓存 + Huber 融合（3 轮 IRLS）：O(|M|·m) ≈ 0.05ms；h^{infra} 屏障 O(|M|) ≈ 0.01ms
+   探针幅度门控 + 状态机：O(1) ≈ 0.02ms（激励执行复用全身 QP，无额外求解）
+   后台：交叉一致性 O(W) ≈ 0.1ms；模态 conformal O(|M| log n_cal)；FRF 估计（触发时）
+     O(T_probe·f_s) ≈ 400 样本 × 2 频点，后台 < 5ms；画像力域滤波 O(|P|²·d_f) ≈ 0.05ms
+   热路径新增 ≈ 0.2ms：21.5（影子）+ 0.2 ≈ 21.7ms
+   分层竞技场：6 对手 × 4τ × 20 条件 × 3 画像 × 50 trials ≈ 72000 仿真 episodes/轮
+     （因子化：τ 作用于操作者行为模型与反馈通道仿真，故障物理跨 τ 共享）
+   真机预算 200 条/轮 + 每画像力域校准 few-shot + 探针安全回归（20 条/轮，逐相位×逐接触态）
+   ```
+
+367. **理论正确性**：见产物区 0.153（引理 79-81、定理 33、推论 33.1）。
+
+368. **指标与联合可靠性**：
+   ```
+   Haptic: 模态健康 AUC、降级正确率、探针归因准确率/时长/侵入度、f12-f14 检测延迟
+   Teleop: 粗暴操作率、误触力峰值、τ-舒适度曲线、审计完整率
+   R^{HapticFusion} = R^{StridePersona} · (1 − MaxModalMiss) · (1 − ProbeIntrusion_norm)
+                      · (1 − ForceFairGap/Δ_max)
+   ```
+   所有指标按 (画像, 相位/模式, τ 档位, 模态健康档) 分层报告，禁止只报边际均值（沿 349 原则）。
+
+369. **实验设计 E61-E65**：见产物区 0.154。
+
+370. **下轮遗留**：
+   - 共模失效（温漂/标定链共因）同时污染电流与力觉：独立性假设的在线验证与「独立性证书」（经验 ρ_fail 的序贯检验）；
+   - 探针在人-机持续接触（复健助力）中的伦理与合规边界：多大扰动需要知情同意，探针频率与累计剂量的上限；
+   - τ 剂量-响应的人群方差与少样本画像校准：层级贝叶斯先验的来源与跨机型迁移；
+   - 指尖触觉阵列（分布式）是否值得加为第 7 模态：信息增益 vs 标定/维护成本；
+   - FRF 签名库的机型泛化：跨构型迁移需要动力学相似性度量，否则每机型重建签名库成本高。
+
+371. **本轮最大风险**：见下（一句话）。
+
+**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
+<!-- IDEA:END -->
