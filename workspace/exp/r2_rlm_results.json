@@ -1,0 +1,404 @@
+{
+  "seed": 20261223,
+  "S1_reconfig_gate": {
+    "config": {
+      "lam_step": 0.02,
+      "harm_pen": 2.0,
+      "ops": {
+        "CONTINUE": "s=0.12,h=0.02,steps=2",
+        "RECONFIG": "s=p_good*0.88+(1-p)*0.06,h=(1-p)*0.06+0.005,steps=4",
+        "REPLAN": "s=0.86*q+0.08*(1-q),h=0.01,steps=12, q=0.9"
+      }
+    },
+    "crossover_reconfig_vs_replan_p_good": 0.7149,
+    "curve": [
+      {
+        "p_good": 0.0,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.15,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.025,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.1265,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.05,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.103,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.075,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.0795,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.1,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.056,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.125,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.0325,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.15,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": -0.009,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.175,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.0145,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.2,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.038,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.225,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.0615,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.25,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.085,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.275,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.1085,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.3,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.132,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.325,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.1555,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.35,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.179,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.375,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.2025,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.4,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.226,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.425,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.2495,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.45,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.273,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.475,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.2965,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.5,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.32,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.525,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.3435,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.55,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.367,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.575,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.3905,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.6,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.414,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.625,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.4375,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.65,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.461,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.675,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.4845,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.7,
+        "best": "REPLAN",
+        "u_continue": 0.04,
+        "u_reconfig": 0.508,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.725,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.5315,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.75,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.555,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.775,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.5785,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.8,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.602,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.825,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.6255,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.85,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.649,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.875,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.6725,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.9,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.696,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.925,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.7195,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.95,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.743,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 0.975,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.7665,
+        "u_replan": 0.522
+      },
+      {
+        "p_good": 1.0,
+        "best": "RECONFIG",
+        "u_continue": 0.04,
+        "u_reconfig": 0.79,
+        "u_replan": 0.522
+      }
+    ],
+    "monte_carlo": [
+      {
+        "sigma": 0.05,
+        "gate_mean_utility": 0.5673,
+        "oracle_mean_utility": 0.5693,
+        "regret": 0.002,
+        "continue": 0.04,
+        "reconfig": 0.4454,
+        "replan": 0.522,
+        "switch_rate": 0.402
+      },
+      {
+        "sigma": 0.1,
+        "gate_mean_utility": 0.5618,
+        "oracle_mean_utility": 0.5693,
+        "regret": 0.0075,
+        "continue": 0.04,
+        "reconfig": 0.4454,
+        "replan": 0.522,
+        "switch_rate": 0.4
+      },
+      {
+        "sigma": 0.2,
+        "gate_mean_utility": 0.5478,
+        "oracle_mean_utility": 0.5693,
+        "regret": 0.0215,
+        "continue": 0.04,
+        "reconfig": 0.4454,
+        "replan": 0.522,
+        "switch_rate": 0.41
+      },
+      {
+        "sigma": 0.35,
+        "gate_mean_utility": 0.5305,
+        "oracle_mean_utility": 0.5693,
+        "regret": 0.0387,
+        "continue": 0.04,
+        "reconfig": 0.4454,
+        "replan": 0.522,
+        "switch_rate": 0.421
+      }
+    ]
+  },
+  "S2_language_canonicalization": {
+    "config": {
+      "tasks": 32,
+      "dim": 48,
+      "variants": 5,
+      "latent_dim": 3,
+      "paraphrase_spread": 0.9,
+      "obs_noise": 0.7
+    },
+    "rows": [
+      {
+        "cross_lingual_shift": 0.0,
+        "raw_english_proto_acc": 0.7985,
+        "paraphrase_proto_acc": 0.8335,
+        "bilingual_proto_acc": 0.9042,
+        "accept_rate_at_median_margin": 0.5,
+        "conditional_error": 0.0005,
+        "wrong_task_pairwise_separation": 0.9962
+      },
+      {
+        "cross_lingual_shift": 0.25,
+        "raw_english_proto_acc": 0.799,
+        "paraphrase_proto_acc": 0.8233,
+        "bilingual_proto_acc": 0.9267,
+        "accept_rate_at_median_margin": 0.5,
+        "conditional_error": 0.001,
+        "wrong_task_pairwise_separation": 0.998
+      },
+      {
+        "cross_lingual_shift": 0.5,
+        "raw_english_proto_acc": 0.7788,
+        "paraphrase_proto_acc": 0.8083,
+        "bilingual_proto_acc": 0.959,
+        "accept_rate_at_median_margin": 0.5,
+        "conditional_error": 0.0,
+        "wrong_task_pairwise_separation": 0.9985
+      },
+      {
+        "cross_lingual_shift": 0.75,
+        "raw_english_proto_acc": 0.7833,
+        "paraphrase_proto_acc": 0.8173,
+        "bilingual_proto_acc": 0.9825,
+        "accept_rate_at_median_margin": 0.5,
+        "conditional_error": 0.0,
+        "wrong_task_pairwise_separation": 0.9992
+      },
+      {
+        "cross_lingual_shift": 1.0,
+        "raw_english_proto_acc": 0.7472,
+        "paraphrase_proto_acc": 0.7782,
+        "bilingual_proto_acc": 0.9842,
+        "accept_rate_at_median_margin": 0.5,
+        "conditional_error": 0.0,
+        "wrong_task_pairwise_separation": 0.9998
+      }
+    ]
+  },
+  "note": "synthetic mechanism check only; NOT UniBot benchmark evidence"
+}
