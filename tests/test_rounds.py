@@ -63,8 +63,18 @@ def ws(tmp_path):
 
 
 def make_cfg(**rounds_overrides) -> Config:
-    cfg = Config()
-    cfg.agent.command = 'echo "$prompt"'
+    from xuen.config import AgentConfig, RoundConfig, WordsConfig, LoopConfig, PromptConfig
+    cfg = Config(
+        agent=AgentConfig(command='echo "$prompt"'),
+        rounds=RoundConfig(),
+        words=WordsConfig(),
+        loop=LoopConfig(),
+        tui=True,
+        color=True,
+        workspace="./workspace",
+        extra_notes="",
+        prompt=PromptConfig(),
+    )
     for k, v in rounds_overrides.items():
         setattr(cfg.rounds, k, v)
     return cfg
