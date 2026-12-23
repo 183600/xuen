@@ -1,0 +1,203 @@
+{
+  "config": {
+    "A_sim_to_real": "4-joint 2 Hz reference; gap dI/db/dK; residual scaled x0.1; noise sigma=0.05; ACI alpha=0.05, gamma=0.10",
+    "B_multimodal": "3 classes, 3 modalities, T=5; corruption audio 30%, gesture 20%, vision 15%; visual_shift vision rel 0.85->0.55",
+    "C_staleness": "50 Hz crossing task; slow-loop period L, delay D=2 steps (40ms), H_stale=5 steps (100ms); unsafe = move while person present",
+    "note": "declared synthetic mechanism checks, not benchmark evidence"
+  },
+  "sim_to_real": {
+    "q_fixed_sim": 1.9137875655562728,
+    "q_domain_randomized": 17.12365964967677,
+    "test_gap": "dI~U(0.10,0.30), db~U(0.20,0.60), dK~U(0.10,0.40)",
+    "bp_v2_sim_fixed": {
+      "rmse_all": 0.6624654539787563,
+      "rmse_late": 0.6623644939571713,
+      "coverage_all": 0.0,
+      "coverage_late": 0.0,
+      "mean_q": 1.9137875655572294,
+      "unsafe_steps": 13222,
+      "missed_unsafe_rate": 0.0,
+      "flag_rate": 1.0
+    },
+    "domain_randomized_fixed": {
+      "rmse_all": 0.6624654539787563,
+      "rmse_late": 0.6623644939571713,
+      "coverage_all": 0.82975,
+      "coverage_late": 0.8296111111111111,
+      "mean_q": 17.123659649684793,
+      "unsafe_steps": 13222,
+      "missed_unsafe_rate": 0.6909695961276661,
+      "flag_rate": 0.17025
+    },
+    "aci_only": {
+      "rmse_all": 0.6624654539787563,
+      "rmse_late": 0.6623644939571713,
+      "coverage_all": 0.9462916666666666,
+      "coverage_late": 0.9721111111111111,
+      "mean_q": 16.402812565560534,
+      "unsafe_steps": 13222,
+      "missed_unsafe_rate": 0.9025865980940856,
+      "flag_rate": 0.05370833333333333
+    },
+    "residual_plus_aci": {
+      "rmse_all": 0.11734057607491534,
+      "rmse_late": 0.05095330176878187,
+      "coverage_all": 0.9505833333333333,
+      "coverage_late": 0.9977222222222222,
+      "mean_q": 3.9207083988907816,
+      "unsafe_steps": 195,
+      "missed_unsafe_rate": 0.0,
+      "flag_rate": 0.049416666666666664
+    }
+  },
+  "multimodal": {
+    "nominal": {
+      "vision_only": {
+        "accuracy": 0.868,
+        "coverage": 1.0,
+        "selective_risk": 0.132,
+        "abstain_rate": 0.0,
+        "ece": 0.09648597840331491,
+        "corruption_detection": 0.0,
+        "corrupted_episode_rate": 0.5244
+      },
+      "fixed_fusion": {
+        "accuracy": 0.942,
+        "coverage": 1.0,
+        "selective_risk": 0.05800000000000005,
+        "abstain_rate": 0.0,
+        "ece": 0.05062357217075843,
+        "corruption_detection": 0.0,
+        "corrupted_episode_rate": 0.5244
+      },
+      "adaptive_fusion": {
+        "accuracy": 0.9424,
+        "coverage": 1.0,
+        "selective_risk": 0.057599999999999985,
+        "abstain_rate": 0.0,
+        "ece": 0.0317551330230181,
+        "corruption_detection": 0.0,
+        "corrupted_episode_rate": 0.5244
+      },
+      "adaptive_gated": {
+        "accuracy": 0.9424,
+        "coverage": 0.7328,
+        "selective_risk": 0.004912663755458513,
+        "abstain_rate": 0.2672,
+        "ece": 0.0317551330230181,
+        "corruption_detection": 0.49046529366895497,
+        "corrupted_episode_rate": 0.5244
+      }
+    },
+    "visual_shift": {
+      "vision_only": {
+        "accuracy": 0.6172,
+        "coverage": 1.0,
+        "selective_risk": 0.38280000000000003,
+        "abstain_rate": 0.0,
+        "ece": 0.2527397534604477,
+        "corruption_detection": 0.0,
+        "corrupted_episode_rate": 0.5192
+      },
+      "fixed_fusion": {
+        "accuracy": 0.8672,
+        "coverage": 1.0,
+        "selective_risk": 0.13280000000000003,
+        "abstain_rate": 0.0,
+        "ece": 0.11936881580631528,
+        "corruption_detection": 0.0,
+        "corrupted_episode_rate": 0.5192
+      },
+      "adaptive_fusion": {
+        "accuracy": 0.8716,
+        "coverage": 1.0,
+        "selective_risk": 0.12839999999999996,
+        "abstain_rate": 0.0,
+        "ece": 0.048908940070175363,
+        "corruption_detection": 0.0,
+        "corrupted_episode_rate": 0.5192
+      },
+      "adaptive_gated": {
+        "accuracy": 0.8716,
+        "coverage": 0.5812,
+        "selective_risk": 0.014452856159669625,
+        "abstain_rate": 0.4188,
+        "ece": 0.048908940070175363,
+        "corruption_detection": 0.6702619414483821,
+        "corrupted_episode_rate": 0.5192
+      }
+    }
+  },
+  "staleness": {
+    "L_1_steps_20ms": {
+      "no_gate": {
+        "unsafe_decision_rate": 0.0,
+        "unsafe_episode_rate": 0.0,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.4227333333333334
+      },
+      "gated": {
+        "unsafe_decision_rate": 0.0,
+        "unsafe_episode_rate": 0.0,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.4227333333333334
+      }
+    },
+    "L_2_steps_40ms": {
+      "no_gate": {
+        "unsafe_decision_rate": 0.006277317957779224,
+        "unsafe_episode_rate": 0.43333333333333335,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.4137333333333333
+      },
+      "gated": {
+        "unsafe_decision_rate": 0.006277317957779224,
+        "unsafe_episode_rate": 0.43333333333333335,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.4137333333333333
+      }
+    },
+    "L_5_steps_100ms": {
+      "no_gate": {
+        "unsafe_decision_rate": 0.024874191229331415,
+        "unsafe_episode_rate": 0.65,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.371
+      },
+      "gated": {
+        "unsafe_decision_rate": 0.024874191229331415,
+        "unsafe_episode_rate": 0.65,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.371
+      }
+    },
+    "L_10_steps_200ms": {
+      "no_gate": {
+        "unsafe_decision_rate": 0.05421867199201198,
+        "unsafe_episode_rate": 0.72,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.3153333333333335
+      },
+      "gated": {
+        "unsafe_decision_rate": 0.01745435016111708,
+        "unsafe_episode_rate": 0.6166666666666667,
+        "completion_rate": 1.0,
+        "mean_time_s": 2.462666666666667
+      }
+    },
+    "L_25_steps_500ms": {
+      "no_gate": {
+        "unsafe_decision_rate": 0.15678622668579628,
+        "unsafe_episode_rate": 0.7833333333333333,
+        "completion_rate": 1.0,
+        "mean_time_s": 1.1416666666666666
+      },
+      "gated": {
+        "unsafe_decision_rate": 0.00809725158562368,
+        "unsafe_episode_rate": 0.6233333333333333,
+        "completion_rate": 1.0,
+        "mean_time_s": 6.286666666666667
+      }
+    }
+  }
+}
