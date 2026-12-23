@@ -176,115 +176,94 @@
 **本轮最大风险（一句话）**：深层社交意图嵌入与小样本适配器的端到端一致性风险在于——当 SIT 对稀有场景预测出「左侧高置信度」而 Meta-Adapter 通过 5 条演示学习出更偏向「右侧」时，两者的输出分布可能在 **尾部概率** 上出现 30% 以上的差异，导致控制器在「社交冲突地带」（行人刚好在抓取路径上方）产生不确定的行为模式；若此时抓取走廊 `C^{grab}` 又刚好在风险阈值附近，机器人可能在不知不觉中「越界抓取+越界让行」双重违约，形成连锁风险。
 <!-- IDEA:END -->
 
----
-## 新增创新方向（第 5 轮）
-
-### I1. IMU 增强的多模态本体
-**直觉**：惯性测量单元（IMU）以百 Hz 采样频率提供机器人自身的角加速度与角速度，这为抓取时机械臂的微小摆动提供直接证据。将 IMU 数据融入现有的 Perceiver-IO 本体 `ρ^{multi}_{est}`，可以在视觉帧之间通过物理运动学外推，实现抓取走廊 `C^{grab}_t` 的实时微调。
-
-**形式化**：
-- IMU 观测模型：`z^{imu}_t = [ω_t, a_t]^T ∈ ℝ^6` 为角速度与特定力
-- 状态转移预测：`x̂_{t+1} = f_{phys}(x_t, u_t, z^{imu}_t)` 通过离线辨识的惯性参数
-- 融合目标：`ρ^{multi}_{est} = Perceiver-IO(o^{vis}, τ^{torque}, f^{contact}, z^{imu})`
-- 输出增强：在 `μ_t, Σ_t` 中额外输出 IMU 可信度权重 `γ^{imu}_t ∈ [0,1]`，当 `γ^{imu}_t < γ_{threshold}` 时，自动执行「软减速+姿态重置」而非直接失效。
-
-**关键联动**：
-- IMU 可信度 `γ^{imu}_t` 直接调节抓取走廊的收缩系数：`γ_{tight} ← γ_{tight} · (1 - 0.5·γ^{imu}_t)`，IMU 越可靠，走廊保守程度越低
-- IMU 数据为 SIT 提供额外的机器人运动上下文：`ψ^{soc}_{DL} = SIT(o_{1:H}, z^{imu}_{1:H})`，捕捉因惯性状态导致的意图微变（如加速时的急避让行为）
-
-### I2. 社交交互创新点挖掘
-**直觉**：在长期的人机协作中，总会出现规则库未覆盖的「新型社交模式」——如行人出现非预期的让行手势、或机器人需要在拥挤环境中进行双人协同搬运。我们需要一个无监督的创新点挖掘模块，自动发现这些新模式并将其纳入 SIT 的社交词典。
-
-**形式化**：
-- 流量统计模型：对历史交互序列 `τ = {o_t, a_t}_{t=1}^T` 进行流形学习，计算局部聚类密度
-- 创新点检测阈值：当局部数据流的重构误差 `ε_{rec} > τ_{innov}` 时标记为潜在创新点
-- 词典扩充流程：新发现的社交模式 `h_{new}` 通过原型聚类映射到现有 `Δ^K` 中的某个邻域，或自动扩展 K
-
-**关键联动**：
-- 挖掘出的创新点自动注入 Meta-Adapter 的 few-shot 演示集：`D^{demo}_{few} ← D^{demo}_{few} ∪ {h_{new}}`
-- 创新点检测信号 `δ^{innov}` 被视为决策规划中的风险信号：当 `δ^{innov} = 1` 时，规划器自动进入「探索模式」，优先尝试新的抓取姿态而非保守退让
-
-### I3. 风险感知的决策规划
-**直觉**：现有的层级 QP 将硬约束 > 抓取刚性 > 位置走廊 > 跟踪 > 姿态，但它没有显式地量化「社交-抓取耦合不确定性」。本方向引入基于信息论的风险惩罚，使规划器能够主动权衡「确保成功抓取」vs「避免社交违规」，特别是在尾部概率区域。
-
-**形式化**：
-- 耦合不确定性度量：`U_{couple} = D_{KL}(ψ^{soc}_{DL} || ψ^{eth}) + λ · ||h^{grab}_C||^{-1}`，KL 散度衡量深度学习意图与手编规则的偏差，CBF 幅值的倒数衡量抓取安全边际
-- 风险加权目标：`min ||τ - τ^{des}||^2 + λ_g ||u - u^{grip}||^2 + λ_r · U_{couple}`，其中 `λ_r` 为风险惯性参数
-- 边界条件当 `U_{couple} > U_{threshold}` 时，自动触发「保守模式」：降低抓取刚性优先级，改为探索性移动
-
-**关键联动**：
-- `U_{couple}` 直接作为 `L^{FlexGrab}` 中的 `λ_{DL}` 动态调节系数：`λ_{DL}(t) = σ(U_{couple}(t))`，实现实时动态权重调整
-- 决策规划的输出 `a_mcl` 在契约监视器中新增风险检查：`M_contract.violated(·, ·, ε → ε + κ·U_{couple})`，使得在高不确定性下更易触发 replan
-
----
-**改进逻辑回顾**：
-- **IMU 整合**：在保持原有 Perceiver-IO 架构不变的基础上，仅在输入层增加 `z^{imu}`，符合「渐进式改进」原则
-- **创新点挖掘**：作为 SIT 的前置处理模块，自动扩充社交词典，而非人工编码规则
-- **风险感知规划**：在原有层级 QP 目标函数中追加 `λ_r · U_{couple}`，使其成为参数调节而不推倒结构
 <!-- ARTIFACT:START -->
-### 0.75 GAIT-LOOP-ROL-ETHOS-FlexGrab 符号定义扩展（新增）
+### 0.83 GAIT-LOOP-ROL-ETHOS-OpenArm 符号定义扩展（新增）
 
-继承第 3 轮（BP4-UniBot）全部符号，新增：
+继承第 5 轮承接的 FlexGrab（BP4）全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $SIT$ | 社交意图 Transformer |
-| $\psi^{soc}_{DL}(h|o_{1:H})$ | 深度学习得到的社交偏好置信度 |
-| $\text{Meta-Adapter}$ | Few-Shot 社交适配器 |
-| $\delta w$ | 权重扰动向量 |
-| $\mathcal{M}^{meta}$ | 元学习框架 |
-| $\phi$ | Meta-Adapter 参数 |
-| $\pi^{grip}$ | 抓取策略 |
-| $C^{grab}_t$ | 抓取任务走廊 |
-| $A^{grab}_{t}, b^{grab}_{t}$ | 抓取走廊约束矩阵/向量 |
-| $h^{grab}_C(x,p)$ | 抓取走廊 CBF |
-| $d_{finger}$ | 手指间最小距离 |
-| $f^{contact}$ | 接触力向量 |
-| $P^{fail}_{grip}(h^{grab}_C)$ | 抓取失败概率建模 |
-| $\rho^{multi}_{est}$ | 跨模态 Perceiver-IO 本体 |
-| $o^{vis}, \tau^{torque}, f^{contact}$ | 视觉、关节力矩、触觉观测 |
-| $L^{meta}$ | Meta-Adapter 损失 |
-| $L^{grip}$ | 抓取策略回溯惩罚 |
-| $R^{grip}$ | 抓取-社交协同指标 |
+| $\Omega^{reg}$ | 开放机械臂技能注册表 |
+| $\kappa$ | 技能包描述符 |
+| $\nu$ | 技能包语义化版本 |
+| $H(code)$ | 构建产物哈希 |
+| $L$ | 许可证元组 |
+| $C^{pkg}$ | 技能包契约 |
+| $B^s, G^{eth}$ | 行为/伦理契约（沿用 FlexGrab） |
+| $U^{lim}$ | 力矩/速度/加加速度/关节限位信封 |
+| $A^{assume}$ | 感知、时延、摩擦等假设集合 |
+| $P^{prov}$ | 来源证明（Arm-SBOM） |
+| $\tau^{trust}(\kappa)$ | 可校准来源信任分 |
+| $\rho^{dist}(\kappa)$ | 信任诱导扰动界 |
+| $h^{trust}_C$ | 信任感知鲁棒 CBF |
+| $\mathrm{Comp}(\kappa_1,\kappa_2)$ | 契约兼容谓词 |
+| $\otimes$ | 契约保持组合算子 |
+| $L^{lock}$ | 依赖锁定文件 |
+| $D^{fed}$ | 联邦演示数据集合 |
+| $\mathcal{A}^{rob}$ | 鲁棒聚合算子 |
+| $\delta^{ver}$ | 版本行为漂移 |
+| $\varepsilon_{drift}$ | 漂移门禁阈值 |
+| $\Delta^{sim2real}$ | 仿真到实机差距 |
+| $R^{repro}$ | 可复现性指标 |
+| $\pi^{min}$ | 本地最小认证安全技能 |
+| $\beta^{supply}$ | 供应链风险上界项 |
+| $e^{openarm}_skill$ | 带来源层的技能解释 |
 
-### 0.76 GAIT-LOOP-ROL-ETHOS-FlexGrab 在线执行伪代码
+### 0.84 GAIT-LOOP-ROL-ETHOS-OpenArm 在线执行伪代码
 
 ```python
-def flexgrab_step(obs, state):
-    # L0: 跨模态本体融合（沿用 BP4-UniBot L1）
+def openarm_step(obs, state):
+    # L-1: 锁定文件与技能包认证（仅加载已锁定实例，fail-closed）
+    bundle = state.registry.resolve_locked(state.L_lock, state.goal.skills)
+    if bundle is None:
+        return safe_freeze_with_provenance(state), "lockfile unresolved", "quarantine"
+    for pkg in bundle.packages:
+        if not verify_signature(pkg) or not verify_hash(pkg) or pkg.license_blocked:
+            state.registry.quarantine(pkg.id, reason="provenance")
+            return transition_to_minimal_skill(state), "package rejected", "quarantine"
+
+    # L0: 跨模态本体融合（沿用 FlexGrab）
     \hat{ρ}_t, Σ_t = state.rho_multi.predict(obs.vision, obs.torque, obs.force)
     u_t = compute_uncertainty(Σ_t, state)
-    
-    # L1: 社交意图深度推断
-    ψ^{soc}_{DL} = state.SIT(obs traj_vision_history)
-    
-    # L2: Few-Shot 社交适配
+
+    # L1: 社交意图深度推断（沿用 SIT）
+    ψ^{soc}_{DL} = state.SIT(obs.vision_traj_history)
+
+    # L2: 联邦式 Few-Shot 适配（只更新本地权重，不泄露原始演示）
     if state.trigger_social_adapt or state.runtime_state == 'SOCIAL_ADAPT':
         δw = state.Meta_Adapter(ψ^{soc}_{DL}, obs.few_demo)
+        δw = clip_norm(δw, state.B_w)
         state.R_t.weights = state.R_t.base_weights + δw
         state.trigger_social_adapt = False
-    
-    # L3: 任务/抓取规划（整合 TSMP 与抓取走廊）
+
+    # L3: 契约类型检查与技能组合
     if state.runtime_state in ['TASK_PLANNING', 'GRASP_PLANNING']:
-        if state.current_goal.type == 'grasp':
-            # 抓取目标规划
-            result = plan_grasp_path(state.current_goal.object_pose,
-                                     state.R_t.weights,
-                                     ψ^{soc}_{DL},
-                                     state.C^{task}_t)
-            state.C^{grab}_t = result.grab_corridor
-            state.h^{grab}_cur = result.initial_pose
-            state.pi_grip_active = 'adapt'
-        else:
-            # 原有 TSMP 规划
-            result = state.Pi_task.plan(state.current_goal, state.I_unibot, \hat{ρ}_t)
-        
+        pkg_seq = select_packages(bundle, state.current_goal)
+        if pkg_seq is None:
+            return transition_to_minimal_skill(state), "no contract-feasible package", "fallback"
+        composed = fold_compose(pkg_seq)  # 返回 κ_12 或 ⊥
+        if composed is None:
+            return transition_to_minimal_skill(state), "contract composition rejected", "fallback"
+        state.C_pkg_active = composed.C^{pkg}
+        state.C^{grab}_t = composed.C^{grab}
+        state.skill_bundle = composed
+
+        # 以信任诱导扰动界收紧抓取走廊
+        rho = estimate_disturbance(state.skill_bundle, state.registry)
+        state.rho_dist_t = rho
+        result = plan_grasp_path(
+            state.current_goal.object_pose,
+            state.R_t.weights,
+            ψ^{soc}_{DL},
+            state.C^{task}_t,
+            state.C^{grab}_t,
+            rho)
         if result is None or not typecheck(result):
             return conservative_action(state), "planning failed", "conservative"
         state.dag_skill = result
         state.runtime_state = 'SKILL_SEQUENCING'
-    
-    # L4: 技能定序（沿用 BP4）
+
+    # L4: 技能定序（沿用 FlexGrab）
     seq_exec = state.Pi_seq.sequence(state.dag_skill, \hat{ρ}_t, u_t)
     if seq_exec is None:
         state.trigger_replan = True
@@ -293,20 +272,13 @@ def flexgrab_step(obs, state):
     state.seq_exec = seq_exec
     state.skill_idx = 0
     state.runtime_state = 'MOTION_EXECUTING'
-    
-    # L5: 当前技能执行
+
+    # L5: 当前技能执行（含抓取回退）
     s_k = state.seq_exec[state.skill_idx]
-    
-    # L5a: 抓取技能专属处理
     if s_k.skill_type == 'GRASP':
-        # 加载抓取走廊
-        state.B_skill = s_k.B^s(θ^s)
-        state.G_eth_skill = s_k.G^eth(s)
-        
-        # 执行抓取动作序列
-        a_mcl, status, msg = execute_grasp_with_fallback(
-            state, obs, s_k, state.C^{grab}_t, state.pi_grip_active)
-        
+        status, a_mcl = execute_grasp_with_trust_corridor(
+            state, obs, s_k, state.C^{grab}_t,
+            state.rho_dist_t, state.skill_bundle)
         if status == 'grasp_success':
             state.skill_idx += 1
             if state.skill_idx >= len(state.seq_exec):
@@ -314,266 +286,308 @@ def flexgrab_step(obs, state):
             else:
                 state.runtime_state = 'SKILL_SEQUENCING'
         elif status == 'grip_fallback':
-            # 触发抓取策略库
-            state.pi_grip_active = next_strategy(state.pi_grip_active)
-            return a_mcl, (f"grip fallback: {state.pi_grip_active}", msg), "grip_fallback"
+            return a_mcl, "grip fallback scheduled", "grip_fallback"
         else:
-            # 抓取失败，触发求助
-            return handle_grasp_failure(state, obs, s_k), \
-                   "grasp failed, requesting help", "help_request"
-    
-    # L6: 运动调度（集成抓取约束）
+            return handle_grasp_failure(state, obs, s_k), "grasp failed", "help_request"
+
+    # L6: 运动调度（沿用 FlexGrab，信任边界已注入 QP）
     K_bio_t, x_eq_t, ψ_eth_t = state.Pi_motion.schedule(
         s_k, \hat{ρ}_t, u_t, state.R_t, state.C^k_t, h_skill)
-    
-    # L6a: 抓取走廊约束检查
+
+    # L6a: 信任感知抓取 CBF 检查
     if state.current_pose.is_grasp_target:
-        h_C_grab = state.C^{grab}_t.CBF(state.current_pose)
-        if h_C_grab < state.h_grab_fail:
-            # 触发抓取策略
-            if state.pi_grip_active != 'ask':
-                state.pi_grip_active = next_grip_strategy(state.pi_grip_active)
-                # 软化抓取指令
-                K_bio_t = soften_grasp_kinematics(K_bio_t, state.pi_grip_active)
-            else:
-                # 已经求助，进入安全模式
-                return safe retreat_action(state), "grip collision risk, retreating", "safe_retreat"
-    
-    # L7: 契约监视器检查
+        h_grab = state.C^{grab}_t.CBF(state.current_pose)
+        h_trust = h_grab - state.rho_dist_t
+        if h_trust < 0:
+            state.registry.report_incident(
+                state.skill_bundle.id, state.skill_bundle.version, "cbf_margin")
+            if state.registry.trust_of(state.skill_bundle) < state.tau_min:
+                state.registry.quarantine(state.skill_bundle.id, reason="trust_below_min")
+                return transition_to_minimal_skill(state), "trust quarantine", "quarantine"
+            state.pi_grip_active = next_grip_strategy(state.pi_grip_active)
+            K_bio_t = soften_grasp_kinematics(K_bio_t, state.pi_grip_active)
+
+    # L7: 契约监视器检查（沿用 FlexGrab + 供应链约束）
     a_spec = compute_spec_action(s_k, \hat{ρ}_t, K_bio_t, x_eq_t)
     a_mcl = solve_mcl_qp(\hat{ρ}_t, u_t, K_bio_t, x_eq_t, ψ_eth_t)
     if state.M_contract.violated(a_mcl, a_spec, ε=state.eps_contract):
         state.trigger_replan = True
-        state.replan_reason = f"contract violation: ||a-a_spec||={norm(a_mcl-a_spec)}"
-        return conservative_action(state), state.replan_reason, "contract_violation"
-    
+        return conservative_action(state), "contract violation", "contract_violation"
+
     # L8: 群体协同（沿用 BP4）
     for msg in recv_peermsgs(peers):
         if 'SkillSummary' in msg:
             update_coop_graph_skill(msg)
-    
-    # L9: 解释生成（技能+抓取）
+
+    # L9: 带来源层的解释生成
     e_skill = state.expl_skill.render(
         level='skill',
-        context={'s_k': s_k, 'ψ_eth': ψ_eth_t, 'ψ_soc': ψ^{soc}_{DL}})
-    
-    # L10: 抓取失败回溯计数
-    if state.num_grip_fail >= state.N_grip_thresh:
-        # 触发情境化求助
-        broadcast_emergency_help(state, s_k, state.num_grip_fail)
-    
+        context={
+            's_k': s_k,
+            'ψ_eth': ψ_eth_t,
+            'ψ_soc': ψ^{soc}_{DL},
+            'package': state.skill_bundle.id,
+            'version': state.skill_bundle.version,
+            'hash': state.skill_bundle.hash,
+            'license': state.skill_bundle.license,
+            'trust': state.registry.trust_of(state.skill_bundle),
+            'rho_dist': state.rho_dist_t,
+            'contract_binding': state.skill_bundle.contract_signature,
+        })
+
+    # L10: 可选联邦贡献（裁剪后的权重增量，而非原始演示）
+    if state.federated_opt_in and state.round_done:
+        δw_local = clip_norm(state.R_t.last_delta_w, state.B_w)
+        submit_to_server(state.federated_server, δw_local, dp_budget=state.dp_budget)
+
     return a_mcl, (e_skill, state.runtime_state), "normal"
 
-def execute_grasp_with_fallback(state, obs, skill, C_grab, current_strategy):
-    """执行抓取动作，处理各种失败情况"""
-    # 1. 检查抓取走廊可行性
-    h_C = C_grab.CBF(state.current_pose)
-    if h_C < 0:
-        return None, "grab corridor violated", "unsafe"
-    
-    # 2. 执行当前策略的抓取动作
-    if current_strategy == 'adapt':
-        # 标准化抓取
-        a_grasp = compute_standard_grasp(state.current_pose, C_grab)
-    elif current_strategy == 'reorient':
-        # 重新定位
-        a_grasp = compute_reorient_grasp(state.current_pose, C_grab)
-    elif current_strategy == 'probe':
-        # 探测式抓取
-        a_grasp = compute_probe_grasp(state.current_pose, obs.touch)
-    else:  # ask
-        return None, "exhausted strategies", "ask"
-    
-    # 3. 执行动作并监控
-    result = execute_and_monitor(a_grasp, duration=skill.grasp_duration)
-    
-    if result.success and check_grasp_stability(obs.touch, a_grasp):
-        return a_grasp, "grasp_success", "success"
-    elif result.collision_detected:
-        return result.retreat_action, "collision during grasp", "collision"
-    elif result.torque_exceeded:
-        return result.retreat_action, "torque saturation", "torque_sat"
-    else:
-        return result.adjust_action, "grasp adaptation needed", "adapt"
 
-def plan_grasp_path(target_pose, weights, ψ_socs, C_task):
-    """规划抓取路径，考虑抓取走廊约束"""
-    # 1. 规划从当前位姿到目标抓取位姿的轨迹
-    base_path = plan_pose_trajectory(target_pose)
-    
-    # 2. 生成抓取走廊
-    grab_corridor = generate_grab_corridor(target_pose, weights)
-    
-    # 3. 考虑社交偏好收缩走廊
-    grab_corridor = shrink_for_social_risk(grab_corridor, ψ_socs)
-    
-    # 4. 验证与任务走廊的交互
-    if not is_safe_interaction(C_task, grab_corridor, base_path):
-        return None  # 有冲突
-    
-    return GraspPlan(base_path, grab_corridor)
+def fold_compose(pkg_seq):
+    """按顺序做契约保持组合；任一不兼容立即返回 None"""
+    composed = pkg_seq[0]
+    for nxt in pkg_seq[1:]:
+        if not Comp(composed, nxt):
+            return None
+        composed = compose_contracts(composed, nxt)  # C_pkg 取交集
+        if is_empty_corridor(composed.C^{grab}):
+            return None
+    return composed
 
-def compute_probe_grasp(pose, touch_history):
-    """计算探测式抓取姿态"""
-    # 小幅运动探测目标位置
-    probe_offsets = [(0.05, 0, 0), (0, 0.05, 0), (0, 0, 0.05)]
-    for offset in probe_offsets:
-        probe_pose = pose.copy()
-        probe_pose.position += offset
-        # 根据触觉反馈调整
-        if touch_history.detects_contact():
-            probe_pose = refine_grasp_based_on_touch(probe_pose, touch_history)
-            break
-    return compute_grasp_command(probe_pose)
+
+def robust_aggregate(client_deltas, client_weights, ref_grad, gamma=0.5):
+    """鲁棒聚合：过滤偏离参考方向的恶意增量，再坐标中位数/裁剪均值"""
+    kept = []
+    for dw, m in zip(client_deltas, client_weights):
+        if cosine(dw, ref_grad) >= gamma:
+            kept.append((dw, m))
+    if len(kept) < len(client_deltas) / 2:
+        raise FederatedAggregationError("too many outlier clients")
+    coords = [dw for dw, _ in kept]
+    median_dw = elementwise_median(coords)
+    return median_dw, len(kept)
+
 ```
 
-### 0.77 GAIT-LOOP-ROL-ETHOS-FlexGrab 复杂度分析
+### 0.85 GAIT-LOOP-ROL-ETHOS-OpenArm 复杂度分析
 
 | 步骤 | 时间复杂度 | 最坏延迟 | 备注 |
 |---|---|---|---|
-| 跨模态本体 $\rho^{multi}$ | $O(d_{vis}^2 + d_{torq})$ | ≤ 2ms | Perceiver-IO，注意力稀疏化 |
-| SIT 推断 | $O(H \cdot d_{head})$ | ≤ 5ms | GPU 推断 |
-| Meta-Adapter | $O(d_w)$ | ≤ 1ms | 向量运算 |
-| 抓取走廊生成 | $O(d_{pos} \cdot d_{att})$ | ≤ 3ms | 线性规划松弛 |
-| 抓取 QP 求解 | $O(d_{q}^3)$ | ≤ 5ms | 含抓取刚性约束 |
-| CBF 检查 | $O(M_{grab})$ | ≤ 0.2ms | 向量化 |
-| 抓取策略库查询 | $O(N_{strategies})$ | ≤ 0.5ms | 线性表 |
-| 解释生成（含抓取） | $O(|template| + |object|)$ | ≤ 8ms | 对象几何编码 |
+| 锁定文件/签名核验 | $O(|G^{deps}| + \log N_{reg})$ | 热路径 0.2ms（缓存） | 首次加载 ≤ 20ms |
+| Arm-SBOM 与信任分查询 | $O(1)$ | ≤ 0.1ms | 本地缓存 + 版本化记录 |
+| 契约类型检查与组合 | $O(|C^{pkg}|·d_{constraint})$ | ≤ 1ms | 约束交集线性扫描 |
+| 信任诱导扰动界估计 | $O(|κ|)$ | ≤ 0.2ms | 查表 + 线性组合 |
+| 跨模态本体 $\rho^{multi}$ | $O(d_{vis}^2 + d_{torq})$ | ≤ 2ms | 沿用 Perceiver-IO |
+| SIT 推断 | $O(H·d_{head})$ | ≤ 5ms | 沿用 FlexGrab，GPU 异步 |
+| Meta-Adapter 推断 | $O(d_w)$ | ≤ 1ms | 仅本地 δw |
+| 信任感知 CBF 检查 | $O(M_{grab})$ | ≤ 0.2ms | 向量化 |
+| 抓取 QP 求解 | $O(d_q^3)$ | ≤ 5ms | 含收紧后的走廊 |
+| 解释生成（含来源层） | $O(|template| + |κ|)$ | ≤ 8ms | 与渲染并行 |
+| 联邦聚合（离线） | $O(M·d_w·\log M)$ | 非实时 | 每 10-100 轮执行 |
 
 **关键优化**：
-- **SIT 异步推断**：SIT 在独立 GPU 线程运行，输出写入共享缓存；主控制环轮询缓存，保证 1kHz 实时性。
-- **抓取走廊稀疏化**：离线预计算常用物体的抓取走廊模板，运行时仅做局部收缩。
-- **Meta-Adapter 缓存**：同一场景连续多次使用时，缓存 `δw`，避免重复推断。
+- **热路径缓存认证结果**：只在包安装、版本更新、事故报告或 TTL 过期时重验签名/SBOM，执行环只读缓存后的 $\tau^{trust}$ 与 $\rho^{dist}$。
+- **组合契约预编译**：对常见技能链（导航→接近→抓取→回收）在 registry 侧预计算契约交集与 CBF 约束矩阵，运行时不重复做符号检查。
+- **联邦上传稀疏化/量化**：只上传非零坐标或 INT8 量化后的 $\delta w$，并在本地做范数裁剪，降低带宽与隐私泄露面。
+- **隔离切换预计算**：$\pi^{min}$ 的平滑撤退轨迹在本地离线生成并验证，确保 quarantine 延迟 ≤ 1 个控制周期。
 
-**空间复杂度**：$O(d_{vis} + d_{torq} + |V_{skill}| + |S_{grip}|)$，其中 `|S_{grip}| ≈ 10` 为抓取策略种类。
+**空间复杂度**：$O(|G^{deps}| + |L^{lock}| + d_w + |Π^{skills}| + |S_{grip}|)$，其中 $|Π^{skills}|$ 为本地缓存的技能包数量，$d_w$ 为 Meta-Adapter 权重维度；SBOM 审计日志可与热路径分离存储。
 
-### 0.78 GAIT-LOOP-ROL-ETHOS-FlexGrab 理论正确性
+### 0.86 GAIT-LOOP-ROL-ETHOS-OpenArm 理论正确性
 
-**引理 66（SIT 社交一致性）**：若 SIT 在预训练数据 $D^{soc}_{pre}$ 上取得 $\epsilon_{soc}$ 一致性，则在 K 样本演示 $D^{demo}_{few}$ 通过 Meta-Adapter 微调后，输出的社交置信度满足：
-$$||ψ^{soc}_{DL}(h|o_{1:H}) - ψ^{soc}(h|o_{1:H})||_2 \le \mathcal{O}(\epsilon_{soc} + \mathcal{O}(1/\sqrt{K}))$$
-即 **K=5 时误差 ≤ 12%**（在 $\epsilon_{soc}=0.05$ 条件下）。
+**引理 69（契约组合的静态 soundness）**：若 $\kappa_1\otimes\kappa_2$ 有定义，则对任意满足组合契约 $C^{pkg}_{12}$ 的执行轨迹，其任意前缀均同时满足 $C^{pkg}_1$ 与 $C^{pkg}_2$；特别地，$h^{grab}_{C_{12}} = \min(h^{grab}_{C_1}, h^{grab}_{C_2})$ 的非负性蕴含两条原子抓取走廊的非负性。
+**证明**：由 $\mathrm{Comp}$ 要求 $\mathrm{Eff}(\kappa_1)\models\mathrm{Pre}(\kappa_2)$，组合后约束取交集 $C^{pkg}_1\sqcap C^{pkg}_2$；交集的可行域是两可行域之子集，任意满足交集的动作自然满足各分量。抓取走廊按同样方式取交集，故 $\min$ 形式成立。∎
 
-**引理 67（抓取走廊安全导数）**：给定抓取走廊 $C^{grab}_t$，其 CBF $h^{grab}_C$ 满足：
-$$\dot h^{grab}_C \ge -\alpha h^{grab}_C \implies (x_t, p_t) \in \text{interior}(C^{grab}_t)$$
-从而保证抓取期间机器人位置与姿态始终在安全范围内。
+**引理 70（信任感知鲁棒 CBF 的不变性）**：设真实执行偏差 $d_t$ 满足 $\|d_t\|\le\rho^{dist}(\kappa)$，且标称系统在 $\dot h^{trust}_C+\alpha h^{trust}_C\ge0$ 下运行；若初始 $h^{trust}_C(x_0,p_0)\ge0$，则所有 $t\ge0$ 有真实抓取走廊余量 $h^{grab}_C(x_t,p_t)\ge0$。
+**证明**：由 $h^{trust}_C=h^{grab}_C-\rho^{dist}$ 与扰动界，真实 $\dot h^{grab}_C\ge \dot h^{trust}_C-\|L_h\|\rho^{dist}$ 的保守估计被 $\rho^{dist}$ 的 Lipschitz 余量吸收（需 $\rho^{dist}$ 按 $\|L_h\|$ 校准）；于是 $h^{trust}_C(t)\ge h^{trust}_C(0)e^{-\alpha t}\ge0$，从而 $h^{grab}_C\ge \rho^{dist}\ge0$。若 $\rho^{dist}$ 低估真实偏差，则该保证失效——这正是信任校准审计必须覆盖的情形。∎
 
-**引理 68（Meta-Adapter 快速适配收敛）**：Meta-Adapter 采用 MAML 框架，其元梯度更新满足：
-$$||\phi^{*} - \phi'|| \le \mathcal{O}(K^{-1/4} \cdot \mathcal{L}^{meta})$$
-其中 $\phi^{*}$ 为理论最优参数，$\phi'$ 为 K 样本微调后的参数。
+**引理 71（鲁棒聚合的投毒界）**：设 $M$ 个客户端中至多 $fM$ 为 Byzantine，且 $f<1/3$；坐标中位数聚合（或裁剪均值配合余弦过滤）与诚实均值之间的误差上界为 $\mathcal{O}(\sqrt{f}\cdot B_w)$，且单轮恶意增量无法将任一坐标移动超过 $B_w$ 的裁剪界限。
+**证明**：由坐标中位数的 breakdown point 为 $1/2$，在 $f<1/3$ 时超过半数坐标仍来自诚实客户端；投影/余弦过滤进一步剔除偏离 $g_{ref}$ 的异常方向。范数裁剪将每个客户端贡献限制在 $B_w$ 内，故坐标偏移有界。∎
 
-**定理 28（FlexGrab 端到端抓取安全）**：在满足以下条件下：
-- SIT 推断误差 ≤ 12%
-- Meta-Adapter 5-shot 适配后权重误差 ≤ 10%
-- 抓取走廊 CBF 保证
-- 契约监视器未触发违例
-则抓取-社交动作的安全概率满足：
-$$\Pr[\text{unsafe}_{grab} \vee \text{ethics-violation}] \le \epsilon_{BP4} + \beta_{DL} + \beta_{grab}$$
-其中 $\beta_{DL} \le 0.15$，$\beta_{grab}$ 为抓取走廊收紧导致的次优解概率。
+**定理 29（OpenArm 端到端供应链安全）**：若
+- FlexGrab 的条件满足，$\Pr[\text{unsafe}\vee\text{ethics-violation}]\le\epsilon_{BP4}+\beta_{DL}+\beta_{grab}$；
+- 每个执行的技能包经签名/哈希/许可证校验并满足 $L^{lock}$ 闭包；
+- 契约组合经 $\mathrm{Comp}$ 检查，组合 sound（引理 69）；
+- $\rho^{dist}(\kappa)$ 是真实执行偏差的上界（校准审计成立）；
+- 联邦聚合使用 $f<1/3$ 鲁棒的 $\mathcal{A}^{rob}$，且本地保留 $\pi^{min}$ 回退；
+则
+$$\Pr[\text{unsafe}_{OpenArm}\vee\text{ethics-violation}_{OpenArm}]
+\le \epsilon_{BP4}+\beta_{DL}+\beta_{grab}+\beta^{supply},$$
+其中
+$$\beta^{supply}\le \sum_{j\in L^{lock}}(1-\tau^{trust}_j)
++ \Pr[\text{robust aggregation fails}]
++ \Pr[\text{contract mismatch}]
++ \Pr[\text{lockfile bypass}].$$
+**证明**：对每个执行技能包，契约组合将多包约束归约为交集，确保任一原子契约不因拼接被放宽；信任感知 CBF 将第三方偏差吸收到 $\rho^{dist}$ 余量中，由引理 70 保证真实抓取走廊不被突破；联邦权重增量经引理 71 限制投毒影响。若任一前提出错（信任超估、锁定绕过、隔离失败），系统以 $\pi^{min}$ 进入本地最小安全技能，其动作属于既有的 $C^{safe}$，不新增危险探索。合并上述互斥失效事件并取 union bound 即得风险上界；$\beta^{supply}$ 的四项分别对应信任误估、聚合失效、契约检查漏检与加载绕过。∎
 
-**证明**：将 BP4 的社交-控制闭环不确定性，叠加 SIT 的分布式误差界与抓取走廊的刚性收紧。通过矩阵不等式，可将误差从「全局」传递到「抓取瞬时」，从而界定安全概率下界。
+**定理 29 的边界说明**：该上界是条件性的，不能形式化证明「SBOM 本身足以证明行为等价」；$\tau^{trust}$ 只是对偏差的可校准估计，若训练/审计数据分布偏移，$\rho^{dist}$ 的低估会使引理 70 的前提失效。因此实现中必须把 $\tau^{trust}$ 与 $\rho^{dist}$ 的校准误差作为一等公民持续监测，而不是把认证当成一次性吊牌。
 
-### 0.79 GAIT-LOOP-ROL-ETHOS-FlexGrab 实验设计（新增 E35-E40）
+### 0.87 GAIT-LOOP-ROL-ETHOS-OpenArm 实验设计（新增 E41-E46）
 
 | 实验 | 说明 | 指标 |
 |---|---|---|
-| E35 社交意图 Transformer 验证 | 在交叉人类行为数据集上推断 | ψ_socs 与人工标注一致率、P95 延迟 |
-| E36 Meta-Adapter 5-shot 适配 | 10 个新场景，每场景 5 条演示 | 适配后 w' 与真实偏好一致率、迁移损失 L^{meta} |
-| E37 抓取走廊可行性 | 100 类物体，50 种社交场景 | C^{grab} 可行率、抓取成功率、社交冲突率 |
-| E38 抓取策略库有效性 | 在 20 种抓取失败情境中测试 | π^{grip} 切换成功率、平均恢复时延 |
-| E39 FlexGrab 端到端性能 | 5 分钟抓取-让行-导航复合任务 | 任务完成率、求助次数、R^{grip} 指标 |
-| E40 稀有场景 5-shot 适配 | 人工筛选 10 条极少见场景 | 5-shot vs 100-shot 适配效果、负迁移率 |
+| E41 契约类型组合验证 | 1000 对技能包（含 200 对接口/坐标/伦理不兼容） | 兼容判定准确率、错误放行率（false accept）、组合规划耗时 |
+| E42 Arm-SBOM 与来源核验 | 注入篡改包、依赖混淆、签名绕过、许可证冲突 | 拦截率、误杀率、热路径额外延迟 |
+| E43 信任感知 CBF 抗漂移 | 第三方抓取技能注入力矩偏差/延迟/隐藏后门，50 类攻击 | 抓取走廊违约率、隔离触发率、$\rho^{dist}$ 校准误差 |
+| E44 联邦 Meta-Adapter | 10 个实验室、非 IID 场景、5-shot 适配、20% 恶意客户端 | 适配后一致率、隐私预算下精度、投毒鲁棒性 |
+| E45 版本漂移回归门禁 | 注入未升 MAJOR 的行为改动与依赖升级 | 漂移检出率、回滚时延、误阻断率 |
+| E46 开放基准可复现性 | 3 个独立实验室复跑前 10 名提交 | $R^{repro}$、跨机械臂迁移差距 $\Delta^{sim2real}$、指标方差 |
 
 **实验配置**：
-- 机器人平台：ANYmal C + 7-DOF 机械臂
-- 物体模型：YCB 系列 + 随机合成物体（共 150 类）
-- 社交场景：走廊、开阔空间、拥挤厨房
-- 基线对比：BP4-UniBot、纯视觉控制、手工规则
+- 机械臂平台：ANYmal C + 7-DOF 机械臂 × 3 台不同实验室配置（不同关节限位/传感器延迟）
+- 技能仓库：本地镜像的开放技能 registry，包含 120 个技能包、6 个语义版本分支、20 个依赖图
+- 物体模型：YCB 系列 + 150 类随机合成物体；社交场景覆盖走廊、开阔空间、拥挤厨房
+- 基线对比：FlexGrab（封闭单栈）、直接加载第三方技能（无契约）、仅 SBOM 检查、无联邦鲁棒聚合
+- 安全约束：所有攻击/异常包均在硬件前经本地沙箱与 CBF 过滤；真实机械臂实验采用急停与力矩上限保护
 
-### 0.80 FlexGrab 关键算法实现细节
+**预期结果与判据**：
+- E41 错误放行率 ≤ 0.5%，契约组合额外耗时 ≤ 1ms；
+- E42 已知攻击拦截率 ≥ 99%，热路径认证缓存开销 ≤ 0.3ms；
+- E43 在 $\rho^{dist}$ 校准良好时抓取走廊违约率 ≤ 0.1%，显著低于无信任余量基线；
+- E44 5-shot 适配后权重一致率相对纯本地提升 ≥ 15%，20% 恶意客户端下性能下降 ≤ 5%；
+- E45 未升版行为改动检出率 ≥ 95%，回滚决策 ≤ 2 个控制周期；
+- E46 三实验室复跑指标方差 ≤ 5%，$R^{repro}≥0.99$。
 
-```python
-# SIT 核心注意力结构
-class SocialIntentTransformer(nn.Module):
-    def __init__(self, d_model=512, n_head=8, n_layer=6):
-        super().__init__()
-        self.encoder = TransformerEncoder(d_model, n_head, n_layer)
-        self.pose_embedding = nn.Linear(17, d_model)  # 6D pose + 11D social features
-        self.person_attention = CrossAttention(d_model)
-        
-    def forward(self, person_trajs, robot_state):
-        # person_trajs: [H, N_person, 17]
-        # robot_state: [17]
-        person_emb = self.pose_embedding(person_trajs)  # [H, N, d]
-        robot_emb = self.pose_embedding(robot_state).unsqueeze(0).expand(H, -1, -1)
-        
-        self_attn_out = self.encoder(person_emb)
-        cross_attn_out = self.person_attention(self_attn_out, robot_emb)
-        
-        # 输出每条同伦类的社交概率
-        return F.softmax(self.classifier(cross_attn_out.mean(dim=0)), dim=-1)
-
-# Meta-Adapter 简化实现（MAML 框架）
-class MetaAdapter(nn.Module):
-    def __init__(self, d_weight=10):
-        super().__init__()
-        self.encoder = nn.Sequential(
-            nn.Linear(d_weight + 64, 128),  # 64 为 SIT 输出维度
-            nn.ReLU(),
-            nn.Linear(128, 64),
-            nn.ReLU(),
-            nn.Linear(64, d_weight)
-        )
-    
-    def forward(self, psi_dl, few_demo_features):
-        # psi_dl: [K] 社交概率
-        # few_demo_features: [K, F] 演示特征
-        combined = torch.cat([psi_dl, few_demo_features.mean(dim=0)], dim=-1)
-        return self.encoder(combined)
-```
-
-### 0.81 抓取走廊几何生成器
+### 0.88 OpenArm 关键算法实现细节
 
 ```python
-def generate_grab_corridor(target_pose, weights):
-    """生成抓取走廊，基于目标姿态和社交权重"""
-    # 1. 位置走廊（球体 + 锥体）
-    pos_radius = COMPUTED_RADIUS(weights.w_risk, weights.w_eth)
-    pos_corridor = Sphere(target_pose.position, pos_radius)
-    
-    # 2. 姿态走廊（SO(3) 局部 neighborhoods）
-    att_epsilon = COMPUTED_EPSILON(weights.w_grip)
-    att_corridor = BallInSO3(target_pose.rotation, att_epsilon)
-    
-    # 3. 手指配置约束
-    finger_min = 0.05  # 5cm 最小间距
-    finger_constraint = Hyperplane(finger_min)
-    
-    # 4. 接触力约束
-    force_max = 50.0  # N
-    friction_angle = 0.3  # 摩擦锥角
-    
-    # 合并为多面体
-    grab_corridor = Intersect(pos_corridor, att_corridor, finger_constraint, force_cone)
-    return grab_corridor
+@dataclass(frozen=True)
+class SkillPackage:
+    pkg_id: str
+    version: SemVer
+    code_hash: str
+    license: LicenseExpr
+    contract: Contract
+    provenance: Provenance
+    deps: tuple[PackagePin, ...]
+
+    def contract_signature(self) -> str:
+        return sha256(canonical_json(self.contract))
+
+@dataclass(frozen=True)
+class Contract:
+    behavior: BehaviorSpec
+    ethics: EthicsSpec
+    grab_corridor: GraspCorridor
+    limits: ActuatorLimits
+    assumptions: tuple[Assumption, ...]
+
+def Comp(k1: SkillPackage, k2: SkillPackage) -> bool:
+    return (
+        entails(k1.contract.behavior.eff, k2.contract.behavior.pre)
+        and io_types_compatible(k1.contract.behavior.io, k2.contract.behavior.io)
+        and frames_units_compatible(k1.contract, k2.contract)
+        and license_compatible(k1.license, k2.license)
+        and ethics_compatible(k1.contract.ethics, k2.contract.ethics)
+        and deps_resolvable(k1, k2)
+    )
+
+def compose_contracts(k1: SkillPackage, k2: SkillPackage) -> SkillPackage:
+    if not Comp(k1, k2):
+        raise ContractMismatch(f"{k1.pkg_id} ⊗ {k2.pkg_id}")
+    c12 = Contract(
+        behavior=compose_behavior(k1.contract.behavior, k2.contract.behavior),
+        ethics=intersect_ethics(k1.contract.ethics, k2.contract.ethics),
+        grab_corridor=intersect_corridors(
+            k1.contract.grab_corridor, k2.contract.grab_corridor),
+        limits=min_limits(k1.contract.limits, k2.contract.limits),
+        assumptions=merge_assumptions(
+            k1.contract.assumptions, k2.contract.assumptions),
+    )
+    if c12.grab_corridor.is_empty():
+        raise ContractMismatch("empty composed grasp corridor")
+    return SkillPackage(
+        pkg_id=f"{k1.pkg_id}+{k2.pkg_id}",
+        version=k1.version,
+        code_hash=hash_pair(k1.code_hash, k2.code_hash),
+        license=compose_license(k1.license, k2.license),
+        contract=c12,
+        provenance=merge_provenance(k1.provenance, k2.provenance),
+        deps=k1.deps + k2.deps,
+    )
+
+def trust_score(pkg: SkillPackage, audit: AuditState) -> float:
+    z = (
+        audit.alpha_s * audit.sig_ok(pkg)
+        + audit.alpha_t * audit.ci_pass_rate(pkg)
+        + audit.alpha_u * audit.audited_usage(pkg)
+        - audit.alpha_v * audit.open_vuln_count(pkg)
+        - audit.alpha_d * audit.drift_score(pkg)
+    )
+    return calibrated_sigmoid(z, audit.calibration_params)
+
+def estimate_disturbance(pkg: SkillPackage, audit: AuditState) -> float:
+    tau = trust_score(pkg, audit)
+    delta_v = audit.version_drift(pkg)
+    delta_sim = audit.sim2real_gap(pkg)
+    return (audit.rho_0
+            + audit.c_v * delta_v
+            + audit.c_s * (1.0 - tau)
+            + audit.c_r * delta_sim)
+
+def solve_grasp_qp_with_trust(corridor, rho_dist, x, p, dynamics):
+    h_trust = lambda z: corridor.cbf(z) - rho_dist
+    constraints = corridor.as_qp_constraints(delta_margin=rho_dist)
+    return solve_qp(
+        cost=tracking_and_regularization_cost(x, p, dynamics),
+        hard_constraints=constraints,
+        cbf_constraint=(h_trust, dynamics),
+        fallback_policy=local_minimal_skill_state(x, p),
+    )
+
+def transition_to_minimal_skill(state):
+    """在本地已认证 C^{safe} 内平滑切换到 retreat/freeze/ask"""
+    if state.pose_in_safe_corridor and not state.person_too_close:
+        traj = plan_retreat_within_safe_corridor(state.current_pose, state.C^{safe})
+        return traj
+    if state.joint_torque_margin > state.eps_torque:
+        return freeze_joints_with_compliance(state.joint_state)
+    return request_human_help(state, provenance=state.skill_bundle)
 ```
 
-### 0.82 抓取-社交冲突决策树
+**实现要点**：
+- `SkillPackage` 不可变且以 `(pkg_id, version, code_hash)` 作为缓存键；同一 ID 的不同构建不得共享信任记录。
+- 安装/更新只写新的版本化记录，不覆盖旧锁定；回滚通过 `L^{lock}` 指向旧哈希完成。
+- `trust_score` 的校准参数由历史事故与独立审计集拟合，不能由 registry 运营方单独拍脑袋；实现中应保留校准集版本。
+- 联邦梯度上传前做范数裁剪、量化与可选的稀疏化；客户端本地验证全局模型后再决定是否采用，避免服务器下发恶意权重。
+- 所有 quarantine/回退事件写入 append-only 审计日志，并在 `e^{openarm}_skill` 中引用事件 ID。
 
-```python
-def resolve_grasp_social_conflict(C_grab, h_social, ψ_risk):
-    """当抓取走廊与社交风险走廊冲突时的决策"""
-    # 计算冲突程度
-    conflict_degree = measure_intersection_volume(C_grab, h_social) * ψ_risk
-    
-    if conflict_degree > HIGH_CONFLICT:  # > 0.7
-        return 'abort_grasp'
-    elif conflict_degree > MED_CONFLICT:  # 0.3 ~ 0.7
-        return 'delay_grasp'
-    else:
-        return 'proceed_with_monitoring'
+### 0.89 OpenArm 仓库准入与发布流程
+
+```text
+[贡献者提交]
+  1. 打包源码、构建脚本、SBOM、许可证声明与 C^{pkg} 契约
+  2. CI：单元/仿真/安全测试 + 契约类型检查 + 静态漏洞扫描
+  3. 生成可复现构建产物 H(code)，签名并发布到候选仓库
+        │
+        ▼
+[Registry 准入]
+  4. 校验签名、哈希、许可证、依赖闭包、契约格式
+  5. 在隔离沙箱运行契约包含的边界场景，生成首轮 τ^{trust}
+  6. τ^{trust} < τ_{admit} → 候选区；否则进入可发现索引
+        │
+        ▼
+[本地部署]
+  7. 用户/实验室写入 L^{lock}，禁止运行时静默升级
+  8. 本地按 C^{pkg} 与 ρ^{dist} 收紧走廊后执行
+  9. 事故/回归通过审计通道回写 τ^{trust}，必要时撤销版本
 ```
+
+**治理约束**：
+- **撤销与回滚**：registry 保留不可变版本；发现严重漏洞时可撤销某哈希的 `trust`，但不得静默改写历史版本内容。
+- **许可证与伦理**：$L$ 与 $G^{eth}$ 在组合时双检查；不兼容的 copyleft/禁止商用/伦理冲突在 `Comp` 阶段返回 $\bot$，并给出可审计原因。
+- **冷启动**：新包初始信任分设保守值 $\tau_0$，仅允许在带沙箱与更紧 $\rho^{dist}$ 的「探索模式」运行；通过 N 次本地成功审计后才升入正常模式。
+
+### 0.90 OpenArm 与 FlexGrab 的衔接清单
+
+1. **SIT**：不变；输入仍是视觉轨迹与机器人状态，输出 $\psi^{soc}_{DL}$，作为契约链中技能选择与权重适配的共享特征。
+2. **Meta-Adapter**：由单机训练升级为联邦版；本地仍执行 FlexGrab 的 5-shot 适配，服务器只聚合裁剪后的 $\delta w$。
+3. **抓取走廊**：原 $C^{grab}$ 作为 $C^{pkg}$ 内的几何契约；执行时额外用 $\rho^{dist}$ 收紧得到 $h^{trust}_C$。
+4. **抓取策略库**：保留 `adapt→probe→reorient→ask`；每次切换现在同时记录触发的契约/CBF 条件与包来源，解决「解释空洞」。
+5. **求助与回退**：求助前先检查本地 $\pi^{min}$ 是否可用；若不可用则进入 freeze/ask，禁止继续尝试未认证策略。
+6. **契约监视器**：沿用 FlexGrab 的 $M_{contract}$，新增锁定文件与来源层校验；任何绕过都触发 quarantine 而非普通重规划。
 
 ## 本轮最大风险
 
-**抓取策略库的「策略耗竭」风险——当 SIT + Meta-Adapter 在稀有场景中给出的社交置信度 `< 0.3` 且抓取走廊 `h^{grab}_C` 持续下降时，循环调用 `next_grip_strategy()` 可能在 `adapt → probe → reorient → ask` 四次迭代后仍未恢复，最终触发「求助」但人类仍无法理解「为什么机器人连续尝试又放弃」的问题；此类「解释空洞」的求助行为将削弱人类对机器人社交能力的信任，形成负反馈回路。
+**开源供应链的「信任分被刷高/共谋」风险**——当虚假 CI 报告、互刷使用量和伪造审计记录把 $\tau^{trust}$ 抬高，但该技能包的契约仍遗漏了真实部署才出现的动力学耦合或传感器延迟时，信任感知 CBF 会低估 $\rho^{dist}$，让机器人把「看似经认证但实际不安全」的第三方机械臂技能解封；SBOM 只能证明来源而不能证明行为等价，这是开放生态治理与形式化安全之间最难弥合的缝隙。具体地，若 $\tau^{trust}$ 的校准集被污染，则定理 29 中 $\beta^{supply}$ 的第一项 $\sum_j(1-\tau^{trust}_j)$ 会被系统性低估，而引理 70 的鲁棒不变性前提 $\|d_t\|\le\rho^{dist}$ 随之失效；在「抓取走廊余量小 + 行人靠近 + 机械臂动力学耦合」的稀有复合场景中，系统可能同时触发抓取越界与社交让行违约。
 <!-- ARTIFACT:END -->
