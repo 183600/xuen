@@ -1,415 +1,380 @@
-# 灵感循环 · 跨轮保留文件（想法区、产物区整体覆盖写入）
-
-> 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
-
-<!-- IDEA:START -->
-# 灵感循环 · 新循环 R1（灵感词：课程学习 / 关节驱动 / 地形适应）
-
-> 检索日期：2026-12-23。对象确认：「宇树 UniBot 世界挑战赛」（unibot.unitree.com，UniBot-V1）。检索中再次确认与宇树同站导航下的「世界物理AI大赛」（unitree.com/cn/challenge/World_Physical_AI_Competition，8 大类目含 LOCOMOTION「全地形·极限地形」、年度投入 $10M）是**另一场更宽泛的赛事**——地形适应在那里是字面意义，在我们这条 32 项桌面任务赛道里是隐喻；本循环按用户口径继续锁定 UniBot-V1。
-> 新循环首轮，迭代基线 = 上一循环终版 U-RER v2（C1–C6）。本轮按「深化与修剪」推进，主产物为 **U-CAT v1**（UniBot-Curriculum / Actuation / Terrain，C1–C9，详见产物区）。
-
-## 0. 本轮检索的重大突破（相对上一轮的增量）
-
-1. **官方榜单数据接口本轮直接打通**：`leaderboard_data.json` 返回 200（上轮被反爬替换为挑战页 HTML），拿到 **8 模型 × 32 任务的完整成绩矩阵**（逐任务成功率、步骤分、平均时长，共 256 格）。上轮只有 8 行汇总缓存，本轮起"头部方案分析"有真数据可依；上轮标注"推断"的 8 个模型身份全部转正：MolmoAct2 / WALL-OSS-0.5 / DreamZero / Spirit-v1.5 / DM0 / PI-0.5 / GigaBrain-0 / GR00T N1.5。
-2. **提交接口 README 全文核实（339 行）**：观测目录 11 键、`obs_delta_indices`（声明式选键 + 任意历史帧栈）、`image_resize` 逐相机、`action_chunk_size ≥ 1` 任意、`control_space` joint/ee **互斥且为提交级固定选择**、`pivot[7]` 下躯干/枢轴目标全程共享可发、token 双重校验、N 端口自 8765、§6 逐步延迟与"返回动作的统计规律"可能随成绩公布。
-3. **数据侧**：32 个赛事数据集 `lastModified` 统一为 2026-10-14（批量更新过版本，需 diff 校验）；同一本体下还有一批**非赛事辅助公开集**（Wipe_Table、DiverseManip 双/单臂、DualRobot_Clean_Table、Erase_Board、Bag_Insert 等）——课程轴 A 的现成燃料。
-4. **文献侧**：RMA（Rapid Motor Adaptation）谱系三条证据链：腿足（arXiv:2107.04034, RSS 2021）→ 机械臂（arXiv:2312.04670, 2023-12）→ **双臂协调（arXiv:2610.14833, 2026-10-10）**：观测-动作历史 + 双腕深度图条件化的潜在适应模块在 ManiSkill 双臂拾放中保住特权策略性能、零微调迁移到双 Franka；长时程堆叠仍受限——提示把该模块用在"抓持与恢复"而非"全程"。
-5. 仍未核实：飞书规则正文（评分公式/评测次数/N）、`runs_data.json`（仍 HTTP 567）、榜单渲染页仍 Coming Soon、32,000 vs 33,276 差集、辅助数据集许可细节。
-
-## 1. 三个灵感词如何被检索改写
-
-### 1.1 课程学习——从"训练方法学"降级为"调度 + 评测聚焦"，但捡回两块硬核
-
-- 检索前的想象：多任务微调按"易→难"排课是标准涨分 trick。
-- 检索后的两刀修正：
-  - **官方难度与经验难度几乎脱钩**（本轮 256 格矩阵计算）：官方"容易"组跨模型均值 ≈26.0、"中等" ≈24.7、"困难" ≈24.6——梯度近零；全榜最难的 T26 插网线（17.7）是"中等"，第 4 难的 T17 整理文具（22.5）是"容易"，而"困难"的 T05 拔网线（26.8）反而中游。**课程排序的难度必须来自经验矩阵（榜单 + 自有回放），不是任务 JSON 的标签**。
-  - **课程 × VLA 微调的直接公开证据几乎为零**（arXiv 检索 2026-12-23 未命中；RMA/课程经典谱系成立但多在 RL/腿足）→ C7 不做"分阶段大训练"的豪赌，改为**采样调度 + 成功门控 + 评测聚焦**：成本是改 sampler，收益可用 E9 消融证伪。
-- 保留下来的硬核：**score_steps 对齐的相位课程**（官方 76 个评分点天然是 2–5 级课程脚手架，与 C1/C2 复用同一资产）；**扰动幅度反向课程**（为第 5 类"人为干扰"合成由小到大的恢复训练分布，Florensa 式反向课程的操作版）。
-
-### 1.2 关节驱动——"chunk 内双空间切换"被接口证伪，换成四件真实杠杆
-
-- 检索前的想象：按相位在 joint 与 ee 之间切换解码。
-- 检索后的修正：README 明确 `control_space` 是**提交级互斥、整场评测固定**——原想法被接口直接杀死，进修剪清单。真实的杠杆是四件：
-  1. **joint vs ee 的提交级 bake-off**（E10）：数据双空间齐备，共享 trunk 双头联合训练（互为辅助监督），推理只回声明空间——这是一个此前没人公开讨论过的、信息量巨大的一比特决策；
-  2. **动作塑形层**：min-jerk 重定时 + 三阶差分（jerk）惩罚 + 异常值清洗。官方 §6 记录并可能公布"返回动作的统计规律"，平滑动作同时服务可信度与物理合理性（Flash & Hogan 1985 的最小急动度轨迹是人体运动的原语）；found34 审计的全部根因都发生在动作-执行交界处，塑形层是廉价保险；
-  3. **夹爪是唯一"力觉"通道**：Dex1 量程 5.5→0，cmd/meas 差分签名 = 接触验证器的信号源（C1 的物理层，found34 的 `close_cmd_max` 校准惨案就是这一层的反例）；
-  4. **pivot[7] 全程可用**：下躯干/枢轴目标是双模式共享动作键——这是"手臂工作域的地形适应"通道：够远处的物体时重心/躯干先行（与数据中 torso/waist/lower_body 字段闭环）。
-
-### 1.3 地形适应——字面地形属于 LOCOMOTION 赛道，我们的地形是五类泛化场景
-
-- 检索前的担心：桌面赛道用不上地形适应，本词可能浪费。
-- 检索后的修正：字面地形属于 World Physical AI Competition 的 LOCOMOTION 类目（已核实）；**UniBot 的"地形"是五类泛化场景**（位置变化/干扰物存在/桌面背景差异/未见物品/人为干扰，凤凰网 2026-07-10 报道核实口径）。腿足地形适应三件套全部有操作对应物：
-  - 地形课程 → **扰动幅度反向课程**（轴 C）；
-  - 特权教师→学生蒸馏（Lee et al., Science Robotics 2020）→ **rubric/接触标签作特权信号**蒸馏进视觉策略（C1 的标签复用）；
-  - **RMA 潜在适应模块** → 接口原生支持 `obs_delta_indices` 栈任意本体历史帧——**评估端免费送历史**，z_t = h(proprio 历史, obs) 条件化动作专家，实现成本极低；2610.14833 给出双臂可行性证据与边界（长时程堆叠仍受限）。
-- 另一个画面：**桌面对手臂而言的"地形"是可达集**。位置变化泛化 = 工作域边界的地形，pivot[7] + torso/waist 就是越障机构；这与数据里 `ee_pose_gripper_base`（相对 torso/base 两套）的存留互相印证。
-
-## 2. 本轮榜单矩阵给出的三个战略事实
-
-1. **公开步骤分矩阵是"低信息"的，成功率几乎唯一**：逐任务 step_score 精确等于 `c_m × SR_task`（256/256 格核验通过，c_m = avg_step/avg_SR 每模型恒定），故公开矩阵实际只含逐任务 SR + 每模型一个标量 c∈[1.305,1.371]。c 的含义是**失败偏晚程度**（失败时保留的部分分比例；GR00T 1.371 失败最晚、GigaBrain 1.305 最早）。策略含义：先涨 SR（主导）；"让失败变晚"（C1 截断 + C8 塑形）只有 ~5% 相对上界，但免费。
-2. **失败质量偏早期**：榜首 MolmoAct2 的 c=1.313 接近最低——它靠纯 SR 赢，失败者多数倒在早期相位（接近/抓取）；与 found34 "10 任务 supervisor 从未收到闭合指令"同构。**验证/塑形的收益点在早期相位，不在终局**。
-3. **任务干预分两类**（本轮新分析框架）：
-   - **高方差类**（spread = max−min top：T01 挂杯 29.4 / T30 便签 27.0 / T06 颜色排列 25.9 / T27 碗堆叠 25.0 / T07 相框 24.4 / T17 文具 24.0）——"有的队会做"，逐任务 rubric + 适配可摘，是 C1/C9 的摘果区；
-   - **全员卡壳类**（均值最低且 spread 小：T26 插网线 17.7 / T12 开锁 20.1 / T22 拼写 21.8；T09 工具箱 spread 仅 7.9）——系统性瓶颈，集中在接触装配与精密操作，是 C8（执行塑形）与 C9（潜在适应）的主战场。
-4. （附）**动态任务** T24 传送带分拣均值 29.1 但 avgDur 58.2s 全榜最长、GigaBrain-0 拿 37.5 全场最高——时间敏感任务可能奖励不同的调度策略，单列观察。
-
-## 3. 本轮核心判断（C7/C8/C9 新增；C1–C6 深化处置）
-
-- **C7 UniCurriculum（课程学习）**：三轴课程——轴 A 辅助语料（G1_Dex1_Wipe_Table / DiverseManip 等同本体公开集）预热；轴 B 经验难度排序（易 + 高方差先，全员卡壳类后期加权重采样）；轴 C 扰动幅度 0→ε 反向课程。实现为 sampler 调度 + C6 回放成功门控，不是分阶段大训练。
-- **C8 Actuation-Shaping（关节驱动）**：提交级动作空间 bake-off（joint/ee，共享 trunk 双头联合训练）+ min-jerk/jerk 惩罚塑形层 + 夹爪接触签名模块 + pivot 工作域扩展。
-- **C9 Terrain-Robust（地形适应）**：RMA 式潜在适应模块（obs_delta_indices 栈 0.5–1s 本体历史 → z_t 条件化动作专家）+ 视觉地形增广（背景/光照/干扰物粘贴，用泛化 notes 作规格）+ 人为干扰恢复协议（rubric 触发截断重规划）+ 特权蒸馏（rubric/接触标签 → 视觉学生，观察级）。
-- C1–C6 保留并深化：C1 升级为 C7 的门控信号源、C9 的特权标签源、C4 的截断调度器与 C6 的计分证据源（**一个资产四处复用，仍是最值得押注的单点**）；C2 增辅助语料混合与增广管线；C5 增补 obs_delta_indices / image_resize 带宽-延迟杠杆与相机键名映射待验证项。
-
-## 4. 形式化（新循环编号 G1–G8）
-
-- G1 经验难度：$d_i = 1-\bar{SR}_i,\ \sigma_i = \max_j SR_{ij}-\min_j SR_{ij}$；干预分类 $\text{class}_i = \text{high-var}[\sigma_i>\sigma_0] \cup \text{stuck}[d_i>d_0 \wedge \sigma_i<\sigma_0]$。
-- G2 课程权重：$w_i(t) \propto \exp(d_i/\tau_t)\cdot(1+\lambda\tilde\sigma_i)$，$\tau_t$ 退火；阶段 0 混入辅助语料 $\rho_0\to 0$；阶段 2 加权 stuck 类。
-- G3 塑形算子：$\hat a = \mathrm{minjerk}_k(a)$（限幅 + 异常清洗），训练损失 $L = L_{BC} + \lambda_1\|\Delta^3 q\|_2^2 + \lambda_2\|\hat a - a\|_2^2$；**提交的是 $\hat a$**。
-- G4 适应模块：$z_t = h_\psi(\text{proprio}_{t-H:t}, o_t)$，$\pi_\theta(a\mid o, z)$；$H\approx 15$–$30$ 帧（0.5–1s），由 obs_delta_indices 免费供给（RMA 谱系：2107.04034 → 2312.04670 → 2610.14833）。
-- G5 空间决策：一次提交固定 $s\in\{\text{joint},\text{ee}\}$；训练期双头 $a^{\text{joint}}, a^{\text{ee}}$ 共享 trunk 互为辅助监督，推理只回 $s$（E10 bake-off）。
-- G6 pivot 工作域：$p_t = g_\chi(o_t, \hat x^{target})$——远目标先移躯干/重心，再伸手；数据中 torso/waist/lower_body 字段监督。
-- G7 评分模型（本轮修订）：公开口径下 $\text{Score}_{pub} \approx (1+c_m)\cdot \overline{SR}$，$c_m\in[1.305,1.371]$ 每模型恒定 → 优化目标 ≈ SR 主导；"让失败变晚"对步骤分的相对上界 ~5%；真综合排序公式待飞书规则核实。
-- G8 风险分解：$\text{Risk} = P(\text{课程负迁移})\Delta_A + P(\text{塑形失真})\Delta_B + P(\text{适应模块过拟合 8 队口径})\Delta_C + \text{U-RER v2 原三项（截断误报/量化掉点/跨层不一致）}$。
-
-## 5. 遗留与风险
-
-- 遗留：官方 N 与每任务评测次数（决定方差预算与 c 的置信区间）；runs_data.json 单次运行记录（等反爬解除）；curriculum × VLA 的直接文献（保持弱先验）；2610.14833 的腕部深度图前提能否用 wrist RGB 替代（E11）；32 数据集 2026-10-14 更新内容的 diff；辅助数据集许可。
-- 本轮最大风险：**把 8 队快照当真值过拟合**——每格样本量未知，均值差 1–2pt 与 spread 20pt+ 都可能是小样本噪声；若课程排序与任务取舍押在单一快照上会做错功。对策：榜单=先验、自有回放=似然；课程只在 E9 消融显著为正时转正；高方差任务的收益点先在 C1 rubric 本地验证。
-
-## 6. 一句话押注
-
-仍押 **C1（76 个 score_steps 编译的 rubric 验证层）**：本轮三条新证据链——官方难度脱钩（课程需要经验门控）、§6 动作统计公开（塑形需要逐相位真值）、RMA 双臂谱系（适应模块需要特权标签）——全部收敛到这同一资产，它一个资产同时充当 C7 门控、C8/C9 标签、C4 调度与 C6 计分的信号源。
-<!-- IDEA:END -->
-
 <!-- ARTIFACT:START -->
-# UniBot 参赛创新点清单 · 新循环 R1 / U-CAT v1（灵感词：课程学习 / 关节驱动 / 地形适应）
+# 产物区（UniBot 主题 · 编号重启 0.001+；检索日期均为 2026-12-23）
 
-> 赛事对象：宇树 UniBot 世界挑战赛（UniBot-V1，unibot.unitree.com）——Unitree G1 + Dex1 夹爪，32 项真机桌面任务，通才单模型赛道，按平均成功率 + 平均步骤分综合排序。与宇树「世界物理AI大赛」（8 大类目、$10M/年、含 LOCOMOTION 全地形，unitree.com/cn/challenge/World_Physical_AI_Competition）区分，前者为本清单对象（检索日期 2026-12-23 确认并存）。
-> 迭代基线：上一循环终版 U-RER v2（C1–C6）。本轮「深化与修剪」，升级为 **U-CAT v1**（C1–C9）。
-> 检索日期均为 **2026-12-23**（另注明者除外）。
+## 0.001 赛事情报卡片（全部一手来源）
 
-## 0.1 赛事情报核实（本轮增量）
-
-| # | 事实 | 来源 | 核实状态 |
+| 来源 | 链接 | 关键内容 | 状态 |
 |---|---|---|---|
-| 1 | **官方榜单数据接口打通**：`leaderboard_data.json` 返回 200，含 8 模型 × 32 任务全矩阵（逐任务成功率/步骤分/平均时长，256 格） | https://unibot.unitree.com/leaderboard_data.json | ✅ 已核实（本轮新） |
-| 2 | Top8 身份全部转正（上轮为推断）：MolmoAct2、WALL-OSS-0.5、DreamZero、Spirit-v1.5、DM0、PI-0.5、GigaBrain-0、GR00T N1.5 | 同上 | ✅ 已核实（本轮新） |
-| 3 | 榜单**渲染页**仍 Coming Soon；`runs_data.json` 仍 HTTP 567（反爬）；页面渲染与数据接口分离 | leaderboard.html / runs_data.json 抓取记录 | ⚠️ 部分核实 |
-| 4 | **提交接口 README 全文（339 行）**：观测 11 键目录；`obs_delta_indices`=声明式选键+任意历史帧栈（≤0 严格递增，缺帧用首帧填充，language 必须为 [0]）；`image_resize` 逐相机（cv2，服务端缩放）；`action_chunk_size≥1` 任意；`control_space` joint/ee **互斥且提交级固定**；动作目录：夹爪 1+1 与 `pivot[7]` 为共享键、joint 模式回 `left/right_arm[7]`、ee 模式回 `left/right_ee_pose_gripper_base[6]`（xyz+rpy）；token 于 metadata + 每次 get_action 的 `meta.token` 双检；N 端口自 8765、数量须精确等于机器人数、per-port 状态隔离（官方给出 per-port 进程与共享后端两种方案）；§6：逐步延迟及波动 + 返回动作统计规律可能随成绩公布 | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | ✅ 已核实（全文） |
-| 5 | 官方观测相机键名：`cam_left_high / cam_right_high / cam_left_wrist / cam_right_wrist`（480×640 RGB）——与 HF 数据集视频键 `head_stereo_left/right, wrist_left/right` **命名不一致，映射待验证** | 同上 README §2 vs `G1_Dex1_ColorArrangement` README（前轮） | ⚠️ 待验证（新发现） |
-| 6 | 挑战页：32 任务 / 32,000 演示 / 169 小时；注册需邮件申请；提交流程 7 步（注册→登录→登记模型→预约时段→本地部署 API→自动连机评测→实时计分） | https://unibot.unitree.com/challenges.html | ✅ 已核实 |
-| 7 | 五类泛化场景口径：位置变化、干扰物存在、桌面背景差异、未见物品、人为干扰；双指标=平均成功率+平均步骤分；DAPTO 2 任务集 | 凤凰网科技 2026-07-10：https://tech.ifeng.com/c/8ueO0H1KMK7 （本轮直抓全文） | ✅ 已核实 |
-| 8 | 32 个赛事数据集 `lastModified` 统一为 **2026-10-14**（批量更新过版本，需 diff）；同本体**辅助公开集**存在（见 0.2.2） | https://huggingface.co/api/datasets?author=unitreerobotics&search=G1_Dex1 | ✅ 已核实（本轮新） |
-| 9 | found34（Muscle Memory）自 2026-12-22 后无更新；仍无第二家公开全流程 | https://huggingface.co/api/models/palontologist/found34-muscle-memory | ✅ 已核实 |
-| 10 | RMA 谱系文献：腿足 arXiv:2107.04034（RSS 2021）；机械臂 arXiv:2312.04670（2023-12）；**双臂协调 arXiv:2610.14833（2026-10-10）**：obs-act 历史 + 双腕深度条件化适应模块在 ManiSkill 双臂拾放保持特权策略性能、零微调 sim-to-real 双 Franka；长时程堆叠受限 | https://arxiv.org/abs/2107.04034 ; https://arxiv.org/abs/2312.04670 ; https://arxiv.org/abs/2610.14833 （摘要本轮已读） | ✅ 已核实 |
-| 11 | 课程学习经典谱系：Bengio et al. ICML 2009；Matiisen et al. arXiv:1707.09379；Portelas et al. 综述 arXiv:1912.05683；**"curriculum × VLA 微调"直接证据未检索到**（arXiv 2026-12-23 查询） | arXiv API 检索记录 | ⚠️ 负结果（诚实记录） |
-| 12 | 飞书规则正文（评分公式、N、每任务评测次数）仍不可读 | scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | ⚠️ 未能读取 |
-| 13 | 前轮已核实、本轮沿用：tasks_v2 32 个 info.json（76 score_steps/难度/泛化 notes）、HF 32 集合 33,276 eps/18.28M frames/169.28h、UnifoLM-WLA-1.0-Base 6B/54-60 规范/单卡 24GB 微调、提交协议 metadata/get_action/reset | 见上轮清单（research.md 上一版）；tasks_v2 JSON 本轮抽验 T05/T06 通过 | ✅ 沿用 |
+| 官网·首页 | https://unibot.unitree.com/index.html | 赛事愿景：真机泛化操作评测；抓取/放置/双手协调 | 已核 |
+| 官网·挑战赛 | https://unibot.unitree.com/challenges.html | 32 任务 / 32000 episodes / 169 小时；参赛流程：注册→提交模型→预约测试→API 真机评测；评分=成功率+步骤分（得分点满分 100） | 已核 |
+| 官网·排行榜 | https://unibot.unitree.com/leaderboard.html | 动态加载 leaderboard_data.json；按平均成功率与步骤分综合排序 | 已核 |
+| 提交仓库 | https://github.com/unitreerobotics/unibot_submission | 完整接口规范（见下表）；2 commits，7 stars | 已核 |
+| HF collection | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 31 个 G1_Dex1_* 任务数据集，每个约 1k episodes（Gating，下载需申请） | 已核 |
+| HF 数据样例 | https://huggingface.co/datasets/unitreerobotics/G1_Dex1_PlugInEthernet | LeRobot v3.0；4 相机 AV1 480×640@30fps；496k 行 / 21.2 GB；Dex1 夹爪 5.5–0.0（开→闭） | 已核 |
+| 参赛手册（中/英） | scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（及英文版） | 规则/评分细节/泛化场景定义 | **未获取正文（需注册登录），待办** |
+| arXiv cs.RO recent | https://arxiv.org/list/cs.RO/recent | 前沿佐证：PER(2612.37531) 双手主动感知；VLA 视觉域泛化(2612.37227)；HingeTrace(2612.36514) 铰链操作；PipeKV(2612.37657) 流匹配策略低延迟 | 已核 |
 
-### 0.1.1 榜单全矩阵分析（本轮核心增量，来源：leaderboard_data.json，2026-12-23）
+**评测接口规范**（GitHub README §1–6，选手视角最重要的约束）：
+- obs 可选键：4 相机 `cam_{left,right}_{high,wrist}`（480×640 RGB）、`state.{left,right}_arm`(7)、双 EE pose（base 系,6）、双 gripper(1)、`lower_body`(15)、`language`(str，episode 级)；`obs_delta_indices` 同时决定"传哪些键 + 每键帧堆叠"；`image_resize` 可降分辨率。
+- 动作：`control_space` joint/ee 互斥；公共键 gripper×2 + `pivot`(7)；joint 模式加双臂(7)，ee 模式加双 EE pose(6)；`action_chunk_size`=T_a，chunk 顺序执行到完才再次调用 `get_action`（**chunk 内无法中断/重规划**）。
+- 部署：N 台测试机各一端口（8765 起），token 握手+逐步校验；可每端口独立进程或共享后端（需并发+状态隔离）。
+- **可信度条款**：评测方记录每步响应延迟及其波动、返回动作的统计规律，可能随成绩公布——延迟稳定性与动作规范性是隐形成绩单。
+- 观测目录中**没有任何力/触觉/电流通道**——接触状态只能从视觉+本体推断。
 
-**Top8 总表**
+## 0.002 榜单定量分析（8 模型 × 32 任务，数据源 leaderboard_data.json）
 
-| 排名 | 模型 / 队伍 | 平均成功率 | 步骤分 | 平均时长 | c=step/SR |
-|---:|---|---:|---:|---:|---:|
-| 1 | MolmoAct2 / DexHacker | 29.7 | 39.0 | 44.0s | 1.313 |
-| 2 | WALL-OSS-0.5 / Generalist Robotics | 28.5 | 38.9 | 43.7s | 1.365 |
-| 3 | DreamZero / World Model Lab | 27.9 | 37.9 | 44.6s | 1.358 |
-| 4 | Spirit-v1.5 / VLAGO | 25.9 | 34.4 | 45.2s | 1.328 |
-| 5 | DM0 / Embodied AI Institute | 23.5 | 31.7 | 45.1s | 1.349 |
-| 6 | PI-0.5 / RoboReasoner | 22.8 | 30.6 | 43.9s | 1.342 |
-| 7 | GigaBrain-0 / xembody | 22.6 | 29.5 | 43.8s | 1.305 |
-| 8 | GR00T N1.5 / Humanoid Dynamics | 20.5 | 28.1 | 44.7s | 1.371 |
+**任务难度排序**（跨模型平均成功率）：
+- 最难 12：Plug In Ethernet 17.7（最小 9.2）/ Unlock 20.1（6.3）/ Spell robot 21.8 / Organize Stationery 22.5 / Open Pill Bottle 22.7 / Hang the Cup 23.0 / Pick Out Battery 23.3 / Zip Up 23.4 / Pack Phone 23.9 / Organize Pencil Case 24.1 / Fold Towel 24.1 / Stack Bowls 24.1
+- 最易 6：Stack Cups 30.3 / Conveyor Food Sorting 29.1 / Paper Cup Stacking 28.0 / Place Photo Frames 28.0 / Store Earphones 27.9 / Fruit Basket Collection 27.8
+- **无任务跨模型均值超过 31%**。
 
-**三条解析结论**（均为 256 格全量核验）：
+**跨模型相关性**：8 模型 per-task 成功率两两 Pearson 相关平均 **r=0.10**（近乎独立）→ 失败模式高度模型特异，无共同单点瓶颈；排名由整体水位决定。
 
-1. **逐任务步骤分 = c_m × SR_task（0/256 失配）**——公开矩阵实际只含逐任务 SR + 每模型标量 c。c∈[1.305,1.371] 度量"失败偏晚程度"（失败时保留的部分分）。含义：① 成功率是几乎唯一的战场；② "让失败变晚"（C1 截断 + C8 塑形）相对上界 ~5%，但近乎免费；③ 榜首 MolmoAct2 的 c=1.313 接近最低——它是靠纯 SR 赢的，失败偏早，说明头部也未解决早期相位可靠性，**留给验证层的空间巨大**。
-2. **官方难度与经验难度脱钩**：官方"容易/中等/困难"组跨模型均值 ≈ 26.0 / 24.7 / 24.6（梯度近零）。全榜最难 T26 插网线 17.7 是"中等"；T17 文具 22.5 是"容易"；"困难"的 T05 拔网线 26.8 反而中游。→ C7 课程排序必须用经验难度。
-3. **任务干预分两类**：
-   - **高方差类**（spread top）：T01 挂杯 29.4（9.0→38.4）、T30 便签 27.0、T06 颜色排列 25.9、T27 碗堆叠 25.0、T07 相框 24.4、T17 文具 24.0、T12 开锁 21.9、T03 装娃娃 21.7——"有的队会做"，逐任务 rubric+适配可摘；
-   - **全员卡壳类**（均值最低且 spread 小）：T26 插网线 17.7、T12 开锁 20.1、T22 拼写 21.8、T14 倒药 22.7；T09 工具箱 spread 仅 7.9、T02 水果收集 8.8、T28 耳机 9.0——系统性瓶颈，集中在接触装配与精密操作。
+**每模型均匀性**（std / min）：
+MolmoAct2 4.0 / 21.3（榜首，最均匀）· WALL-OSS 4.8 / 20.9 · DreamZero 5.8 / 16.9 · Spirit 6.9 / 9.0 · DM0 5.9 / 9.1 · PI-0.5 5.6 / 9.2 · GigaBrain 5.5 / 12.9 · GR00T 5.9 / 6.3。
 
-**各模型强弱模式**（对头部方案的拆解）：
+**家族均值**：插拔/精密接触 22.7 < 双手协调 25.0 < 排列收纳 25.2 < 打包收纳 25.8 < 堆叠搭建 26.1 < 抓取/分拣/放置 26.7。
 
-- MolmoAct2（榜首）：精密排列/工具类最强（T06 37.3、T15 37.2、T03 37.0）；弱在接触装配与挑拣（T05 21.3、T11 23.5、T12 23.5）。
-- WALL-OSS-0.5：接触/便签/插拔类最强（T30 40.3、T10 38.2、T13 34.4、T22 34.0）；弱在工具/电池（T15 20.9、T11 21.4）。
-- DreamZero（世界模型）：**视觉锚点放置类最强**（T07 42.0 全榜单任务最高、T01 38.4、T04 35.5）；弱在插网线/试管/开锁。
-- Spirit-v1.5：堆叠类强（T27 36.3、T25 35.5、T20 34.0）但 T01 挂杯 9.0 极端离群；T05 拔网线 33.4 反常地好。
-- PI-0.5：接触精密类相对强（T12 28.2、T32 29.4）但 T26 插网线 9.2、T27 碗堆叠 11.3 极端差。
-- GigaBrain-0：T24 传送带 37.5 全场最高（动态任务）；GR00T：T21 餐盘 34.4。
-- **共性**：没有任何模型同时解决"高方差类"与"卡壳类"；全员地板 ~20% 上下，avgDur 全部 44±1s——时长几乎无差异，说明分差不在速度而在成功率。
+**反事实测算**：榜首补齐最难 8 任务至自身平均 → 总分 +0.4pp；中等 20 任务各 +3pp → +1.9pp。
 
-## 0.2 数据资产与接口要点
+**头部方案画像（推断，需下轮核实）**：模型命名映射开源 VLA 家族——PI-0.5（Physical Intelligence π0.5）、GR00T N1.5（NVIDIA）、MolmoAct2（AI2 MolmoAct 系）、GigaBrain-0（公开同名 VLA+世界模型工作）、DreamZero/DM0（世界模型/diffusion 命名）。共性：预训练 VLA 底座 + 官方 32k 数据（可能+自有数据）微调；榜首优势来自训练配方均匀性而非架构尖峰。**结论：榜单尚无队伍展示结构性创新空间被占满——数据侧与推理侧留白最大。**
 
-### 0.2.1 官方 32 任务 ×（官方难度 | score_steps | episodes | 经验难度矩阵）
+## 0.003 创新点清单（v1 · 持续迭代；每条含动机/差异/可行性/资源/步骤/风险）
 
-经验 SR=8 模型跨任务均值；spread=max−min；dur=跨模型平均时长。来源：leaderboard_data.json（2026-12-23）+ tasks_v2/*.info.json（v=2026-07，本轮抽验）+ HF 32 集合（前轮）。
+**C1 分布锚仿真共训（预训练）** ★主推
+- 动机：官方 32×1k episodes 是评测分布唯一确定的锚；5 类泛化场景（位置/干扰物/背景/未见物品/人为干扰）在官方数据中零覆盖，而评测全考。
+- 差异：榜单头部疑似"官方数据直接微调"；无证据表明任何队做了系统化的分布锚→仿真放大。
+- 可行性：高。IsaacLab（Unitree 官方有 usds 资产）+ LeRobot 数据格式成熟；先复刻 6 家族代表任务。
+- 资源：32 任务场景复刻工程量（人/月级）、仿真算力（单机 8 GPU 起步）、HF 数据下载权限。
+- 步骤：E3 spike（复刻 2 任务）→ 复刻 6 家族 → 变体生成器（5 场景配方表见 0.004）→ 真假共训（real:sim≈1:3）→ 真机评测时段校准 gap。
+- 风险：sim2real gap 使仿真增益是幻觉；复刻保真度不足时负迁移。
 
-| T-ID | slug | 难 | score_steps | eps | 经验SR | spread | 最佳(模型) | dur |
-|---|---|---|---|---:|---:|---:|---|---:|
-| T01 | hang_the_cup | 易 | 50/50 | 1043 | 23.0 | 29.4 | DreamZero 38.4 | 29.3 |
-| T02 | fruit_basket_collection | 易 | 50/50 | 1050 | 27.8 | 8.8 | DM0 32.4 | 42.1 |
-| T03 | pack_the_doll | 易 | 50/50 | 1060 | 26.1 | 21.7 | MolmoAct2 37.0 | 55.7 |
-| T04 | sort_fruit | 易 | 30/30/40 | 1032 | 27.0 | 17.3 | DreamZero 35.5 | 35.0 |
-| T05 | disconnect_ethernet | 难 | 50/50 | 1025 | 26.8 | 12.1 | Spirit 33.4 | 47.3 |
-| T06 | color_arrangement | 易 | 30/30/40 | 1533 | 27.1 | 25.9 | MolmoAct2 37.3 | 59.7 |
-| T07 | place_photo_frames | 中 | 30/30/40 | 1041 | 28.0 | 24.4 | DreamZero 42.0 | 38.6 |
-| T08 | organize_bookshelf | 易 | 50/50 | 1027 | 26.6 | 13.2 | MolmoAct2 33.0 | 50.5 |
-| T09 | toolbox_storage | 难 | 25×4 | 1064 | 25.8 | **7.9** | MolmoAct2 30.7 | 31.0 |
-| T10 | plug_charger | 难 | 30/30/40 | 1022 | 25.6 | 21.7 | WALL-OSS 38.2 | 44.3 |
-| T11 | pick_out_battery | 中 | 30/30/40 | 993 | 23.3 | 13.8 | Spirit 30.0 | 56.5 |
-| T12 | unlock | 难 | 30/30/40 | 970 | 20.1 | 21.9 | PI-0.5 28.2 | 39.0 |
-| T13 | organize_test_cube | 易 | 30/30/40 | 1004 | 24.1 | 19.7 | WALL-OSS 34.4 | 49.7 |
-| T14 | open_pill_bottle | 难 | 50/50 | 979 | 22.7 | 18.4 | WALL-OSS 30.1 | 29.9 |
-| T15 | organize_tools | 中 | 25×4 | 1032 | 25.9 | 18.1 | MolmoAct2 37.2 | 40.4 |
-| T16 | fold_towel | 难 | 20×5 | 1053 | 24.1 | 15.4 | WALL-OSS 32.1 | 54.3 |
-| T17 | organize_stationery | 易 | 20×5 | 1028 | 22.5 | 24.0 | WALL-OSS 33.1 | 33.7 |
-| T18 | pack_bag | 中 | 25×4 | 1067 | 25.3 | 15.0 | DM0 31.4 | 49.3 |
-| T19 | zip_up | 中 | 50/50 | 1006 | 23.4 | 19.8 | MolmoAct2 33.4 | 59.2 |
-| T20 | paper_cup_stacking | 易 | 30/30/40 | 969 | 28.0 | 17.3 | MolmoAct2 35.3 | 37.8 |
-| T21 | clear_plates | 易 | 30/30/40 | 1069 | 25.9 | 16.3 | GR00T 34.4 | 51.0 |
-| T22 | spell_robot | 中 | 25×4 | 1018 | 21.8 | 19.6 | WALL-OSS 34.0 | 31.9 |
-| T23 | store_racket | 中 | 50/50 | 1047 | 25.6 | 13.9 | DreamZero 34.2 | 42.9 |
-| T24 | sort_food_conveyor | 中 | 50/50 | 1049 | 29.1 | 20.4 | GigaBrain-0 37.5 | 58.2 |
-| T25 | stack_cups | 易 | 30/30/40 | 1025 | 30.3 | 15.6 | Spirit 35.5 | 37.0 |
-| T26 | plug_in_ethernet | 中 | 30/30/40 | 1009 | **17.7** | 18.3 | MolmoAct2 27.5 | 48.9 |
-| T27 | stack_bowls_three | 易 | 30/30/40 | 979 | 24.1 | 25.0 | Spirit 36.3 | 29.7 |
-| T28 | store_earphones | 难 | 25×4 | 982 | 27.9 | 9.0 | Spirit 32.3 | 42.4 |
-| T29 | pack_iphone | 难 | 30/30/40 | 1016 | 23.9 | 15.0 | DreamZero 31.9 | 55.7 |
-| T30 | remove_pinned_note | 中 | 50/50 | 1026 | 27.3 | 27.0 | WALL-OSS 40.3 | 32.6 |
-| T31 | pencil_case | 中 | 30/30/40 | 1024 | 24.1 | 17.4 | DreamZero 30.3 | 47.1 |
-| T32 | syring_water | 中 | 50/50 | 1034 | 24.6 | 10.4 | PI-0.5 29.4 | 59.4 |
+**C2 域内视频自监督视觉塔（预训练）** ★第2轮候选
+- 动机：169h × 4 相机 × G1 真机视角是最贴域的视觉预训练语料；VLA 视觉域泛化正是 2026-12 arXiv 热点（2612.37227）。
+- 差异：开源 VLA 视觉塔全部是互联网图像预训练；域内自监督（V-JEPA 式预测腕部/头部视角的表观与接触结果）无人占位。
+- 可行性：高，但算力门槛中（一次性 ~200 GPU·h 级）。
+- 步骤：E1 数据侦察后决定 masked-prediction 目标（帧内/跨相机/时序）→ 预训练 → 冻结/微调消融。
+- 风险：自监督目标与操作任务错位，增益被动作头微调洗掉；需小规模消融先证伪。
 
-### 0.2.2 辅助公开语料（本轮新发现，轴 A 燃料）
+**C3 失败恢复自生成（主动交互→数据）** ★主推
+- 动机：官方演示=顺利成功；评测的干扰物/人为干扰场景必然产生"中段状态偏移"，无恢复数据的策略只能从头失败。直击 Per-task 方差主成分。
+- 差异：恢复数据无法从官方数据学到，必须自造；榜单无队公开声明有此配比。
+- 可行性：仿真内注入扰动（物体移位/夹爪打滑/外力推动）+ 运动规划 oracle 从中段重规划到成功终点，全自动可扩展。
+- 资源：依赖 C1 的仿真栈（共享）；oracle 用 RRT/IK+抓取合成即可。
+- 步骤：与 C1 同管线，输出 Recovery-32k；训练时按"扰动率"课程化采样。
+- 风险：oracle 恢复风格与 VLA 行为分布不一致（可用风格蒸馏缓解）。
 
-| 类别 | 数据集（lastModified） | 用途 |
-|---|---|---|
-| 清洁/擦拭 | G1_Dex1_Wipe_Table（2026-10-14, dl 2855）、Erase_Board、DualRobot_Clean_Table（2026-01） | 接触力控/形变交互预热（叠毛巾 T16 近亲） |
-| 双臂/单臂多样化 | G1_Dex1_DiverseManip_DualArm_128/256、_SingleArm_128/256（2026-03） | 双手协调先验、分辨率消融 |
-| 装袋/杂项 | Bag_Insert、Prepare_Fruit、Pack_PencilBox、Pack_PingPong（2026-01） | 放置类预热 |
-| 旧版重复 | Fold_Towel / Pour_Medicine / Organize_Tools（2026-01，与赛事版同名异 repo） | 增补样本（注意口径差异） |
-| 仿真 | PickPlaceCylinder/RedBlock/StackRygBlock _Sim（2025） | 仅消融用，慎入主训练 |
-| 全身 | G1_WBT_Dex1_Put_Clothes_into_Washing_Machine（2026-10-14） | pivot/下躯干通道监督（C8/G6） |
+**C4 探查行为基元（主动交互）** ★第2轮候选
+- 动机：插拔/开锁家族最弱（22.7）且接口无力反馈；"插入前轻摆试探+视觉扫视"是把主动交互编码成行为的最低成本路径（PER 2612.37531 佐证方向可行）。
+- 差异：官方演示无探查行为；直接模仿学不会"试探-修正"回路，需数据增强（在插入段前合成微幅摆动子轨迹）+ 接触状态预测辅助任务（从腕部相机变化+指令-实际关节残差学习）。
+- 可行性：中。行为合成易，接触预测标签从仿真取。
+- 步骤：数据增强版先做（不动架构）→ 若 E2 基线显示插入类任务失败模式是"一步到位盲插"，则加辅助头。
+- 风险：探查动作消耗时长（步骤分扣时）；可能学成"假试探"（摆动无信息）。
 
-### 0.2.3 接口要点（C4/C5/C8 依赖，README 2026-12-23 全文核实）
+**C5 按任务条件化 chunk 与延迟工程（接口）** ★主推
+- 动机：chunk 内开环=被干扰后必须等 chunk 跑完；难任务要高频闭环（T_a 小）、易任务要提速（T_a 大）；官方将延迟波动计入可信度，多端口共享后端必须并发稳定。
+- 差异：榜单平均时长全场 43.7-45.2s 无差异——没人显式做任务条件化 chunk 策略。
+- 可行性：高。`reset()` 时解析 language → 任务分类器（32 类，官方指令模板化程度待 E1 确认）→ 选 chunk_size。
+- 步骤：任务分类器（小模型即可）→ chunk 策略网格（每任务在 sim/评测时段里扫 T_a∈{1,4,8,16}）→ 部署头蒸馏（全尺寸→<2B，量化）→ 压测 N 端口并发。
+- 风险：分类错→chunk 误配；小 chunk 放大延迟敏感性（每步都要及时响应，超时=整段停摆）。
 
-- 观测：4×[480,640,3] RGB + left/right_arm[7] + left/right_ee_pose_gripper_base[6](xyz+rpy) + left/right_gripper[1] + lower_body[15] + language[str]；**obs_delta_indices 决定"发什么+栈多少"**（评估端免费供给本体历史）；image_resize 服务端缩放可省带宽。
-- 动作：left/right_gripper[1] + **pivot[7]**（共享、全程可发）；joint 模式：left/right_arm[7]；ee 模式：left/right_ee_pose_gripper_base[6]；chunk 长度 T_a≥1 自定。
-- control_space 提交级互斥（整场评测固定）；token 双检；N 端口 8765 起、per-port 状态隔离；§6 逐步延迟及波动 + 动作统计规律可能随成绩公布。
+**C6 任务家族条件化（通用机器人）**
+- 动机：r≈0.10 说明各模型短板特异；家族先验（语言→家族→共享基元）是均匀化的结构手段。
+- 差异：对开源 VLA 只做 LoRA/adapter 家族混合而非全量微调，缓解多任务干扰。
+- 可行性：中；依赖指令可分性（E1）。资源：与 C1/C2 共享训练底座。
+- 风险：**规则可能要求纯端到端单模型**（待读手册）；路由错误放大方差。
 
-## 0.3 创新点清单 · U-CAT v1（C1–C9）
+**C7 双臂协调先验（通用机器人）**
+- 动机：Fold Towel/Zip Up/Syringe 等双手任务家族 25.0 分，G1 双臂构型是差异化硬件红利。
+- 可行性：官方数据已含双臂演示；可加双手耦合正则/角色分配辅助任务。风险：与 C6 重叠，单独增益小。
 
-### C1 · Rubric-32：官方 score_steps 驱动的可验证反射/进度层【保留 · 升级为全局信号源】
+**C8 干扰检测-重定位-恢复（主动交互）**
+- 动机：人为干扰/干扰物场景的显式处理；与 C3 数据配套，推理时用"期望 vs 视觉不一致"触发重定位子策略。
+- 可行性：中；一致性检测易（腕部相机目标物消失/位移），重定位靠 C3 数据。风险：误触发率。
 
-- **动机**：本轮三条证据链收敛于此——① 官方难度脱钩→课程需要经验门控；② §6 公布动作统计→塑形需要逐相位真值；③ RMA 谱系→适应模块需要特权标签；④ 榜首 c=1.313 接近最低=失败偏早，全行业未解决早期相位可靠性；⑤ found34 审计（10 任务 supervisor 从未闭合、9 任务相位错分）证明无 rubric 的相位推进系统性失效。
-- **与现有方案差异**：found34 是 per-task 手工校准 + T06 单任务 HSV 闭环；Top8 基座多为开环 chunk。我们做任务注册表驱动：T01–T32 zh/en 描述 + 76 score_steps 编译为子目标 checklist，接触事件（Dex1 cmd/meas 自举阈值，量程 5.5→0）+ 视觉关系验证器 + 官方分值权重 → 输出 `step_done/stalled/regressed` 事件；CPU 常驻、跨任务共享接口。
-- **可行性**：高。76 步仅 2–5 级/任务；公开 33,276 eps 可离线构造正样本，found34 审计为负样本库。
-- **资源**：32 公开数据集回放；CPU + 轻量 GPU 验证器；不改官方接口。
-- **步骤**：① 注册表编译；② 接触事件分段对齐评分步骤（E1）；③ 逐 step 验证器（规则→学习，VLM fallback）；④ 接入 C4 截断/C7 门控/C9 蒸馏标签；⑤ found34 负样本回放测 FP/FN。
-- **风险**：误报打断（拉高步数/延迟）、未见物品下规则失效。对策：置信度门控、离线阈值校准、学习型验证器优先。
+**C9 世界模型离线挖掘（模型架构）**
+- 动机：DreamZero 上榜第 3 佐证 world model 路线在真机评测可行；先用世界模型离线做失败模式挖掘与数据增广，比在线规划务实。
+- 可行性：中；算力大。第 3 轮后再评估。风险：世界模型保真度不足以指导操作。
 
-### C2 · Unified-54/60 数据引擎【保留 · 增补辅助语料与增广管线】
+**C10 部署可信度工程（接口）**
+- 动机：官方明示延迟/动作统计计入可信度；NaN/超时/值域异常=隐形扣分。
+- 可行性：高。动作裁剪+超时回退（重复上一 chunk 尾帧）+ 并发压测。风险：低。
 
-- **动机**：169.28h/33,276 eps（811GB）公开起点；32 repo 命名/相机键/夹爪范围不统一；**本轮新发现辅助语料**（0.2.2）与 lastModified=2026-10-14 版本事件；UnifoLM 54/60 规范完整但训练代码等权重采样未生效。
-- **差异**：注册表 → 54/60 规范化 → score_steps/接触事件重分段 → **经验难度课程采样（C7）** → Arrow 缓存；兼容辅助语料混合（轴 A）；增广管线（C9 视觉地形）挂在引擎出口。
-- **可行性**：高（规范/数据/代码齐备）；风险在 schema 转换细节。
-- **步骤**：沿用上轮 ①–⑤，增补：⑥ 辅助语料标签映射与配比实验（E9 轴 A）；⑦ 2026-10-14 版本 diff 校验；⑧ 增广出口（背景/光照/干扰物粘贴）。
-- **风险**：辅助任务语义漂移污染主任务（对策：配比消融 + 语义距离过滤）；存储/IO 成本。
+## 0.004 GenAnchor-Arena v0 主推方案（C1+C3+C5 组合）
 
-### C3 · Backbone-first：开放 4B–14B VLA/WAM 基座 + 动作专家/LoRA【保留 · 首选不变】
-
-- **动机**：Top8 全部为预训练基座（本轮身份转正）；169h vs 2,500h/37,000h 预训练差距决定微调路线；UnifoLM-WLA-1.0-Base（6B、~2,500h、64 任务、Apache-2.0、原生 G1 Dex1 54/60、单卡 24GB 冻结 VLM 训动作专家）与 MolmoAct2（Ai2，官方 LeRobot 集成，榜首同名）、WALL-OSS-0.5（4B，Top2 同名）、Spirit-v1.5（5B，Top4 同名）、DM0（~2B，Top5 同名）等开源生态。
-- **差异**：基座 bake-off（E3）+ 冻结 VLM/动作专家/LoRA 三档 + **双空间联合训练**（G5）+ **课程化采样调度**（C7，非分阶段重训）。
-- **步骤**：① UnifoLM-WLA-1.0-Base 跑通 32 任务 smoke test；② 并行 bake-off MolmoAct2/WALL-OSS-0.5/Spirit-v1.5（+DM0 小规模）；③ 三档训练制式对比；④ 统一 chunk 接口接入 C1/C4/C5。
-- **风险**：显存/延迟、过拟合/遗忘、许可证；对策：LoRA 优先、分层留出、多候选小规模先筛。
-
-### C4 · OS 感知的推理编排与 chunk 调度【保留 · 增补塑形在线化】
-
-- **动机**：N 端口并发隔离（8765 起、状态隔离）；§6 记录延迟波动与动作统计；avgDur 44s 说明官方对时长敏感度未知但延迟平稳明确入考核。
-- **差异**：权重共享 + per-port 会话/KV/状态隔离 + CPU rubric/GPU 动作专家异构 + 事件触发 chunk 截断 + **C8 塑形算子内联在输出路径** + p50/p95/p99 与动作直方图监控 + 预热/降级。
-- **步骤/风险**：沿用上轮 ①–⑤；风险为并发显存抖动、截断频繁；对策：限活跃会话、事件合并、置信度阈值。
-
-### C5 · UniBot-OS：注册表 + 适配层 + N 端口运行时【保留 · 增补接口新杠杆】
-
-- **动机**：资产/协议分布多处，schema 错配静默失败；**本轮新杠杆**：obs_delta_indices（选键+历史栈=带宽与延迟旋钮，同时是 C9 适应模块的免费输入）、image_resize（省带宽）、chunk 长度自定、**相机键名映射待验证**（接口 cam_left_high/right_high vs 数据 head_stereo_left/right）。
-- **差异**：四层 OS（注册表/数据动作适配/推理运行时/回放判分）；ROS 2/CycloneDDS 仍为可选内部总线。
-- **步骤**：① MVP-0 注册表+54/60 适配+N 端口包装+本地回放；② **相机键映射与量纲校验（含 ee 的 xyz+rpy vs WLA 旋转 6D 转换）**；③ 指标面板；④ 官方模板回归测试；⑤ 打包。
-- **风险**：过度工程；先零依赖跑通。
-
-### C6 · Rubric-grounded 计分诚实与分层评测【保留 · 增补经验难度盯防表】
-
-- **动机**：found34 启发式误报 100/100 前车之鉴；五类泛化口径已核实（凤凰网 2026-07-10）；本轮新增**经验难度盯防表**：高方差类（T01/T30/T06/T27/T07/T17）与卡壳类（T26/T12/T22/T09）分组报告，绝不只看总均值。
-- **步骤**：① score_step 判分与证据格式；② 正/负样本校准；③ 与官方结果对齐（有槽位时）；④ CI 化全量回放 + 分层报告（难度 × 泛化场景 × 干预类别）。
-
-### C7 · UniCurriculum：三轴课程【新 · 课程学习】
-
-- **动机**：官方难度脱钩（0.1.1 结论 2）→ 课程需经验难度；辅助语料现成（0.2.2）；"人为干扰/位置变化"泛化需要由易到难的扰动分布；课程×VLA 无直接文献 → **只做调度不做豪赌**。
-- **与现有方案差异**：不是"分阶段大训练"，而是同一训练作业内的三轴 sampler 调度：轴 A 辅助语料 ρ: 0.3→0 预热；轴 B 经验难度 softmax 温度退火 w_i(t)∝exp(d_i/τ_t)·(1+λσ̃_i)，后期加权 stuck 类；轴 C 扰动幅度 ε:0→ε_max 反向课程（增广强度与合成扰动递增）。门控信号来自 C6 本地回放（Matiisen 式 teacher-student 课程的成功率门控版）。
-- **可行性**：高（纯 sampler/增广调度，零额外算力）；收益不确定 → E9 消融 gate。
-- **资源**：无额外数据/算力；1–2 天工程。
-- **步骤**：① 实现 CurriculumSampler（G2）；② 基线=等任务均匀（UnifoLM 现状）vs 三轴开/关 2×2 消融（E9）；③ 显著为正才转正为默认配方；④ stuck 类重采样配额与过拟合监控。
-- **风险**：课程负迁移（难任务晚学导致欠拟合）、辅助语料分布漂移；对策：门控回退均匀采样、分层评测监控。
-
-### C8 · Actuation-Shaping：执行塑形层【新 · 关节驱动】
-
-- **动机**：§6 公布"返回动作统计规律"；榜首 c=1.313=失败偏早；卡壳类集中在接触装配（T26 17.7/T12 20.1）；found34 全部根因在动作-执行交界；Flash & Hogan 1985 最小急动度是人体运动原语。
-- **与现有方案差异**：Top8 公开材料均无动作塑形层。组件：① **提交级空间 bake-off**（G5：joint vs ee，共享 trunk 双头联合训练互为辅助监督，E10 定夺——据 0.1.1 结论 1，这是公开榜单上从未被讨论的一比特决策）；② **min-jerk 重定时 + jerk 惩罚**（G3：提交前平滑，异常值清洗，chunk 内限幅——同时服务成功率与可信度）；③ **夹爪接触签名模块**（Dex1 cmd/meas 自举阈值，C1 物理层）；④ **pivot 工作域扩展**（G6：远目标先移躯干/重心——位置泛化的"地形越障"，用 lower_body/torso 字段监督）。
-- **可行性**：高；塑形与空间 bake-off 均为低成本工程+一次消融。
-- **资源**：现有训练栈；无新数据。
-- **步骤**：① shaper 实现与离线回放（成功率/步数/jerk 统计三指标）；② λ 扫描；③ E10 双空间对比（两次提交或本地 A/B）；④ pivot 通道数据挖掘（T07/T23 远端放置任务中躯干位移模式）。
-- **风险**：过度平滑损伤快速动作（T24 传送带 58.2s 时间敏感）；ee 模式在接触期漂移。对策：分相位自适应 λ；接触相位默认 joint。
-
-### C9 · Terrain-Robust：桌面对抗适应栈【新 · 地形适应】
-
-- **动机**：五类泛化场景（已核实口径）中"背景/干扰物/人为干扰/位置"直指鲁棒性；腿足地形适应三件套（课程/特权蒸馏/RMA）有 manipulation 对应物；**接口免费供给本体历史**（obs_delta_indices）；2610.14833 证明双臂潜在适应可行（拾放级）。
-- **与现有方案差异**：① **RMA 式适应模块**（G4：z_t=h(proprio_{t-H:t}, o_t) 条件化动作专家，H≈0.5–1s，tune 时混入增广扰动使 z 学到"环境动力学"而非风格）；② **视觉地形增广**（背景替换/光照/色彩/干扰物 copy-paste，规格来自任务 notes——背景差异与干扰物两场景的廉价覆盖）；③ **人为干扰恢复协议**（rubric 检测 stall/regress → 截断重规划；扰动幅度反向课程轴 C 提供训练分布）；④ 特权蒸馏（rubric/接触标签 → 视觉学生，观察级，视 E11 结果升降级）。
-- **可行性**：模块①②③高（工程为主）；④中等。深度图前提（2610.14833 用腕部深度）需 E11 验证 wrist RGB 替代。
-- **资源**：现有数据 + 增广算力（CPU/轻 GPU）；适应模块 ~1–5M 参数。
-- **步骤**：① 增广管线（notes→规格映射）；② 适应模块实现与消融（z 维度、H、扰动混入比例）；③ 五场景代理套件（E11/E6）；④ 干扰恢复端到端演练。
-- **风险**：**代理分布 ≠ 官方五场景实现**（假安全）；适应模块过拟合训练分布；对策：多强度多风格增广、实机槽位前全绿门槛、模块收益用"增广外样本"检验。
-
-## 0.4 修剪与观察清单（本轮更新）
-
-| 项 | 上轮处置 | 本轮处置 | 理由 |
-|---|---|---|---|
-| chunk 内 joint/ee 双空间切换 | 未列 | **修剪（证伪）** | README：control_space 提交级互斥、整场固定；改为提交级 bake-off + 联合训练（C8①） |
-| curriculum 分阶段大训练 | 未列 | **降级为采样调度** | 课程×VLA 无直接文献；811GB 多阶段成本高；E9 gate |
-| 榜单名次的精细决策依赖 | 隐含 | **降级为先验** | 8 队快照、每格样本量未知；均值差 1–2pt 弱证据 |
-| 照搬 2610.14833 深度图设定 | — | **观察** | 腕部深度非接口观测；wrist RGB 替代待 E11 |
-| P2 世界模型 rollout | 观察+ | 维持观察 | DreamZero #3（27.9%）佐证方向；但与榜首差 1.8pt 在噪声边缘 |
-| P3 复制 found34 per-task engram | 不采纳 | 维持不采纳 | 保留其审计方法论 |
-| P4 sim2real RL 域随机化 | 观察 | 维持观察 | 优先真机数据 + 增广；仿真仅消融 |
-| P5 从零大模型训练 | 修剪 | 维持修剪 | 预训练规模差距 |
-| P6 全任务手工 HSV 伺服 | 轻量辅助 | 维持 | 规则保底 + 置信度门控 |
-| P7 直接复用 UnifoLM model server | 不采纳 | 维持不采纳 | 协议/端口/动作空间均不匹配 |
-| 特权蒸馏全量版 | — | **观察**（C9④） | 依赖 rubric 标签质量；E11 后升降级 |
-
-## 0.5 集成架构与伪代码
-
+**训练管线（四阶段）**：
 ```
-            官方评测器 ×N robots（websocket+msgpack, ports 8765..）
-                              │
-                              ▼
-      ┌─────────────────── UniBot-OS (C5) ───────────────────┐
-      │ ws-adapter: token双检 / reset / per-port 会话隔离      │
-      │ obs_delta_indices 声明（含 0.5–1s 本体历史栈）          │
-      │ latency tap + action histogram + rubric events        │
-      │                                                       │
-      │ ┌─────────────┐   ┌────────────────────────────┐      │
-      │ │ TaskRegistry │  │ 54/60 Schema Adapter (C2)   │      │
-      │ │ T01–T32     │◄─┤ LeRobot v3 ↔ WLA 54/60      │      │
-      │ │ 76 steps    │  │ ↔ 官方 joint/ee + 相机键映射  │      │
-      │ │ gen notes   │  └────────────────────────────┘      │
-      │ └──────┬──────┘                                      │
-      │        ▼                                             │
-      │ ┌───────────────────────────────────────────┐        │
-      │ │ C3 Backbone：4B–14B 预训练基座              │        │
-      │ │ UnifoLM-WLA-1.0-Base / MolmoAct2 / …       │        │
-      │ │ 冻结VLM + DiT action expert / LoRA          │        │
-      │ │ ← z_t 适应条件（C9）  双空间联合头（C8①）     │        │
-      │ └──────────────┬────────────────────────────┘        │
-      │                │ raw chunk                           │
-      │      ┌─────────▼─────────┐   ┌──────────────────┐    │
-      │      │ C8 Shaper minjerk │──►│ C4 截断/重规划     │    │
-      │      │ 限幅/异常清洗      │   │ stall/regress     │    │
-      │      └─────────┬─────────┘   └────────┬─────────┘    │
-      │                │                       │              │
-      │      ┌─────────▼─────────┐   ┌─────────▼──────────┐   │
-      │      │ C1 Rubric-32(CPU) │   │ VLM Brain 事件触发  │   │
-      │      │ contact+visual+step│  │ 子目标/恢复规划      │   │
-      │      └─────────┬─────────┘   └────────────────────┘   │
-      │                │ step_done/stalled/regressed          │
-      │                ▼（事件供 C7 门控 / C9 特权标签 / C6 计分）│
-      │      ┌───────────────────────────────────────────┐    │
-      │      │ C6 本地回放判分 + 分层报告（高方差/卡壳分组）│    │
-      │      └───────────────────────────────────────────┘    │
-      └───────────────────────────────────────────────────────┘
-                    │ 可选内部总线：ROS 2 / CycloneDDS
-                    ▼
-   32×赛事集 + 辅助语料 → C2 规范化/重分段/增广 → C7 三轴课程采样 → 训练
+阶段0 域内自监督（可选，C2 延后）：
+  169h×4cam → V-JEPA 式时空 masked prediction → 视觉塔初始化
+阶段1 真机模仿：
+  官方 32×1k episodes（LeRobot v3.0）→ 底座 VLA（π0 系/GR00T 系）全参或 LoRA 微调
+  采样：任务平衡 + 困难任务（0.002 难表 top12）2× 过采样
+阶段2 仿真泛化共训：
+  IsaacLab 复刻 6 家族代表任务 → 官方数据蓝本对齐场景/物体/布局
+  5 场景变体生成配方：
+    位置      ：workspace 目标位 ±5-15cm 抖动，物体初始位随机
+    干扰物    ：无关物体 1-4 个随机摆放（含遮挡路径）
+    背景      ：桌布纹理/光照色温/背景板随机化（domain randomization）
+    未见物品  ：held-out 物体族（30% 物体完全不进微调集）
+    人为干扰  ：人手网格推臂/挡视线/移走目标物（触发 C3 oracle 恢复轨迹）
+  real:sim ≈ 1:3 混合；sim 数据带"域标签"供 GAP 正则（防负迁移）
+阶段3 部署蒸馏与校准：
+  全尺寸 → 蒸馏 <2B 部署头；量化；任务条件化 chunk 网格标定（见下）
 ```
 
+**部署伪代码（PolicyService 端）**：
 ```python
-class UniCatPolicy:  # C5 接口零改动: metadata / get_action / reset
-    def __init__(self, registry, backbone, rubric, shaper, adapter, port):
-        self.task = registry.by_instruction()          # T01–T32
-        self.z = AdaptationModule(dim=32, H=30)        # C9: proprio 历史→z
-        self.shaper = ActuationShaper(k=5)             # C8: min-jerk+限幅+清洗
-        self.space = "joint"                           # C8①: 提交级固定(E10定夺)
-
+class AnchorPolicy:
+    def __init__(self):
+        self.model = load_distilled_vla()          # 量化部署头
+        self.clf  = TaskFamilyClassifier()         # 32 任务指令分类（轻量）
+        self.chunk_table = load_chunk_grid()       # 家族→chunk_size 标定表
+        self.hist = {}                             # 每端口独立状态（reset 隔离）
     @property
     def metadata(self):
-        return {
-          "control_space": self.space,
-          "obs_delta_indices": {                       # 选键=带宽旋钮; 负偏移=免费历史
-            "observation.language": [0],
-            "observation.images.cam_left_high":  [0],  # + resize 240×320
-            "observation.images.cam_right_high": [0],
-            "observation.images.cam_left_wrist": [0],
-            "observation.images.cam_right_wrist":[0],
-            "observation.state.left_arm":  [-29,-19,-9,0],   # 1s 历史(C9)
-            "observation.state.right_arm": [-29,-19,-9,0],
-            "observation.state.left_gripper":  list(range(-9,1)), # 0.3s 接触历史
-            "observation.state.right_gripper": list(range(-9,1)),
-            "observation.state.lower_body": [-19,-9,0],    # pivot 监督(C8④)
-          },
-          "image_resize": {k: [240,320] for k in IMAGES},
-          "action_chunk_size": 30,
-          "token": TOKEN,
-        }
-
+        return {"control_space": "joint",          # joint 免 IK 误差、与数据一致
+                "obs_delta_indices": {"observation.language": [0],
+                    "observation.images.cam_left_wrist":  [0],
+                    "observation.images.cam_right_wrist": [0],
+                    "observation.images.cam_left_high":   [0],
+                    "observation.images.cam_right_high":  [-2, 0],
+                    "observation.state.left_arm":  [-3, 0],
+                    "observation.state.right_arm": [-3, 0],
+                    "observation.state.left_gripper":  [-3, 0],
+                    "observation.state.right_gripper": [-3, 0]},
+                "image_resize": {"observation.images.cam_left_high": [240, 320],
+                                 "observation.images.cam_right_high": [240, 320]},
+                "action_chunk_size": 8, "token": TOKEN}
+    def reset(self):
+        self.hist.clear()
+        self.chunk_n = self.chunk_table.get(self.clf.predict(self.last_lang), 8)
     def get_action(self, obs):
-        obs_u = self.adapter.to_unified(obs, self.task)     # 相机键映射+量纲校验
-        z = self.z(obs_u.proprio_hist, obs_u.img_feat)      # C9
-        raw = self.backbone.predict(obs_u, z)               # C3(+C8①双头取 self.space)
-        act = self.shaper(raw)                              # C8② 提交的是 â
-        k = self.rubric.admit(act, obs_u, self.task)        # C1 置信度截断
-        return self.adapter.to_official(act[:k])            # +pivot 工作域扩展(C8④)
-
-    def on_rubric_event(self, ev):
-        if ev.type in ("step_stalled", "step_regressed", "contact_lost"):
-            self.backbone.interrupt()
-            self.backbone.replan(ev.snapshot, z=self.z.now())   # C9 恢复
-        elif ev.type == "unrecoverable":
-            self.brain.wake(ev.snapshot, self.task)             # VLM 事件触发
-
-
-def curriculum_sampler(task_stats, t):                       # C7 / G2
-    d, sigma = 1 - task_stats.sr/100, task_stats.spread      # G1 经验难度/方差
-    w = softmax(d / tau(t)) * (1 + 0.3 * norm(sigma))
-    if stage(t) == 0: w = 0.7*w + 0.3*aux_weights            # 轴A 辅助语料
-    if stage(t) == 2: w *= stuck_mask(task_stats)            # 轴B 聚焦卡壳类
-    eps(t) = eps_max * t / T                                  # 轴C 扰动反向课程
-    return normalize(w)
+        a = self.model.infer(obs)                  # NaN 防护 + 值域裁剪（C10）
+        a = sanitize(a)
+        return {"meta.token": TOKEN,
+                "action.left_arm":  a[:self.chunk_n, 0:7],   # chunk_n 条件化（C5）
+                "action.right_arm": a[:self.chunk_n, 7:14],
+                "action.pivot":     a[:self.chunk_n, 14:21],
+                "action.left_gripper":  a[:self.chunk_n, 21:22],
+                "action.right_gripper": a[:self.chunk_n, 22:23]}
 ```
+（chunk 大小按 reset 时任务分类动态设定；每步响应加超时回退：超时则重发上一 chunk 尾帧，杜绝停摆。）
 
-## 0.6 实验设计（E1–E11）
+## 0.005 数据与算力预算（v0 估算）
 
-| 实验 | 说明 | 指标 | 验证对象 |
+| 阶段 | 数据 | 算力 | 人力 |
 |---|---|---|---|
-| E1 | 注册表解析 + 接触事件重分段对齐 76 score_steps | 映射正确率、标签抽检、found34 错分复现 | C1/C2/C6 |
-| E2 | 54/60 引擎一致性（SE3/6D/夹爪方向/leg 槽位/归一化/均衡采样）+ 相机键映射 + 2026-10-14 diff | 逐维重建误差 | C2/C5 |
-| E3 | 基座 bake-off：UnifoLM-WLA-1.0-Base vs MolmoAct2 vs WALL-OSS-0.5 vs Spirit-v1.5（+DM0） | 离线动作误差/成功率、显存、p95 延迟 | C3 |
-| E4 | Rubric 截断回放：有/无 C1、阈值扫描 | FP/FNR、步骤分代理、额外步数 | C1/C4 |
-| E5 | N 端口并发隔离压测（官方模板金标准） | p50/p95/p99、状态污染检测 | C4/C5 |
-| E6 | 五类泛化代理评测（notes 驱动）× 难度分层 | 分场景成功率/步骤分 | C6/C3 |
-| E7 | 本地判分 vs 官方实机对齐（有槽位时） | 分步一致率、假阳性率 | C6 |
-| E8 | 端到端消融：backbone / +C1 / +C1+C9 / +C4+C5 | SR×步骤分×延迟×并发 | 全部 |
-| E9 | **课程消融（新）**：均匀 vs 轴B vs 轴B+轴A vs 全三轴；同数据同预算 | 总 SR、分层 SR（易/难/卡壳）、卡壳类增益、负迁移检测 | C7 |
-| E10 | **空间+塑形（新）**：joint vs ee（同 trunk 双头）；shaper 开/关 × λ 扫描 | 两空间成功率、jerk 统计、延迟、§6 口径指标 | C8 |
-| E11 | **地形套件+适应模块（新）**：增广强度阶梯 × z 模块开/关（z 维/H 扫描）；高方差组（T01/T30/T06/T27）与卡壳组（T26/T12/T09）分组 | 增广外样本成功率、泛化差、恢复率 | C9/C6 |
+| E1 侦察 | 下载 2-3 个官方数据集（~60GB） | 1 GPU·天 | 2 天 |
+| E3 仿真 spike | 复刻 Plug Charger + Stack Cups | 1 机 8 GPU × 3 天 | 1 周 |
+| 阶段1 基线 | 官方 32k episodes 全量 | ~300 GPU·h（LoRA 起步） | 1 周 |
+| 阶段2 共训 | sim 变体 ~100k episodes 目标 | ~2000 GPU·h | 3-4 周 |
+| 阶段3 蒸馏 | — | ~100 GPU·h + 压测 | 1 周 |
+| 真机评测 | 预约时段回收 runs 反馈 | — | 持续 |
 
-## 0.7 下轮迭代指引
+## 0.006 旧主题方法学遗产降维复用
 
-- **深化**：C8/E10（空间+塑形，低成本高确定性，最先做）；C1 的 76 步验证器实现；C9/E11 适应模块；C5 相机键映射与 MVP-0。
-- **待核实**：飞书评分公式与 N/评测次数；runs_data.json 反爬；32 数据集 2026-10-14 更新 diff；辅助数据集许可；`c_m` 的官方解释（是否公开说明步骤分计算）。
-- **跟踪**：榜单渲染页更新（对照数据接口）；UnifoLM-WLA 训练脚本更新；第二家公开全流程选手出现。
+1. **相位/阶段分箱稳健标准化**（原 0.130）→ 操作阶段分段（接近/抓取/搬运/放置）的按段归一化与阶段条件监控，用于 C8 的一致性检测。
+2. **conformal 异常门控**（原 0.143）→ 本轮降维为动作合法性护栏与分布外检测（观测突变→触发重定位），形式化推迟。
+3. **分层竞技场思想**（原 0.138）→ 自建 sim 泛化竞技场：5 场景 × 32 任务的分层网格 + 按任务分层的成功率报告（拒绝只看边际均值）。
 
-## 0.8 本轮最大风险
+## 0.007 实验计划（第 2 轮执行）
 
-**代理分布与官方五类场景的实现差异（假安全）**：C7 轴 C 与 C9 的增广/扰动都基于我们自建的合成分布，若官方"位置变化/干扰物/背景/人为干扰"的实现口径不同（幅度、遮挡方式、干扰时机），本地全绿可能仍是实机翻车——found34 的启发式 100/100 就是同构教训。对策：增广强度做多档阶梯而非单点（E11）、rubric 置信度门控、分层报告绝不只看均值、实机槽位前要求"增广外样本"也全绿。
+| 编号 | 实验 | 产出/判据 |
+|---|---|---|
+| E1 | 数据侦察：下载 2-3 个官方数据集，统计指令模板化程度、episode 结构（段划分）、相机视角有效性、Dex1 夹爪语义 | 指令模板表；chunk 与帧堆叠选型依据 |
+| E2 | 基线复现：官方数据微调小型 ACT/π0 风格策略（先仿真内验证管线） | 32 任务 sim 成功率基线；失败模式分类 |
+| E3 | 仿真复刻 spike：IsaacLab 复刻 2 任务，量化视觉/动力学域差距 | 复刻成本模型；go/no-go 判据（视觉 FID 差 + 轨迹可复现性） |
+| E4 | 变体生成器 v0：5 场景配方各生成 50 变体 + 恢复 oracle 试点 | Recovery 数据量/质量统计 |
 
----
+## 0.008 风险与开放问题
 
-**当前最值得押注（一句话）**：仍押 C1——把官方 76 个 score_steps 编译成 rubric 验证层，因为本轮三条新证据链（官方难度脱钩→课程需要经验门控、§6 动作统计公开→塑形需要逐相位真值、RMA 双臂谱系→适应模块需要特权标签）全部收敛到这一个资产，它同时驱动 C7 课程门控、C8 塑形校准、C9 特权标签、C4 截断调度与 C6 诚实计分，是当前榜单证据（榜首失败偏早、c 上界 5%）与可执行算力交汇处复用率最高的单点。
+1. **榜单阶段性质疑**：specialist 赛道为空、数据由 gen_leaderboard.py 生成、队名半匿名——可能是早期快照或含演示队；"方差缩减赛"结论需在榜单更新后复核（runs.html 可监控）。
+2. **规则黑箱**：评分公式（步骤分如何计）、5 类场景确切定义、允许的技术范围（集成/路由/非端到端模块）——全在飞书手册里，注册后第一件事读完。
+3. **数据 gating**：HF 数据集需申请下载权限（API 401 实测），E1 前先提交申请。
+4. **相机命名映射**：数据集 head_stereo_left/right vs 接口 cam_left_high/cam_right_high——疑似同义不同名，需在 E1 用帧内容比对确认。
+5. **sim2real gap**：C1 的所有收益都压在复刻保真度上；E3 是 go/no-go 门。
+6. **接口刚性**：chunk 内不可中断、metadata 全程固定、obs 仅此清单——所有"主动交互"创新都必须在这些约束内成形。
 <!-- ARTIFACT:END -->
+
+<!-- IDEA:START -->
+# 灵感循环 · 第8轮（灵感词：遥操作 / 力觉传感 / 多模态融合）
+
+> 检索日期：2026-12-23。承接 StridePersona-Arena（0.112-0.143，定义 337-354）的全部积累，本轮提出 **HapticFusion-Arena**：一个「力觉主动探针 × 模态健康门控融合 × 遥操作力透明度」的三通道升级。核心主张：StridePersona 回答了「按步态相位、按用户画像定制安全许可」，但留下三个结构性盲区——(i) **归因歧义只能「等」**：`ambiguous_attribution` 状态下只能安全探针「请操作者确认」，机器人自己是哑的、被动的；分辨「新手手重」与「执行器增益退化」靠人肉问答，慢，且在自主值守画像 p3 下根本无人可问；(ii) **监测基础设施自身免检**：相位估计、接触调度、力觉链路自己坏了，所有相位条件统计会被静默污染（353-3 已承认风险但未给出结构）——监测器在用坏温度计给机器人量体温，且给体温计量体温的环节不存在；(iii) **遥操作者被当成无身体的决策器**：u^{beh} 只有位置域特征，而遥操作最大的安全缺口恰恰是「操作者感受不到力」——他把机械臂压到病人手臂上时，唯一能喊疼的是被操作对象。三个灵感词正好逐一补上：**力觉传感**给出新症状通道与主动探针的「手感」，**多模态融合**给出「监测基础设施自诊断」的冗余结构，**遥操作**给力反馈透明度 τ^{trans} 这条可调、可审计、可画像条件化的安全杠杆，并直接回应 353-1（个性化即歧视）与 353-2（责任归属审计）。
+
+**直觉解释（先给画面，再给定义）**：
+- **力觉传感**：把故障诊断想成医生问诊——第 7 轮做到了「看化验单」（被动残差 + 稳健标准化），但好医生还会「叩诊」：主动敲一下，听回声。执行器增益退化改变的是机器人自身的力-位传递函数（增益下降、极点移动、谐波畸变增大），用户粗暴操作是**外部扰动源**（响应与手柄力相干、出现在扰动频率之外的人手频段）——两个假设在**频域签名**上天然可分，但需要机器人主动给一个 2 秒、亚度级的阻抗 dither 才读得出来。探针幅度由故障 tube 与可行性屏障双门控：只有余量足够时才允许「摸一下」，接触丰富任务上按接触刚度上界缩放到力域扰动界。此外力觉本身是新症状：迟滞环面积（齿隙/摩擦）、力-位相移（柔性/延迟）、触地力分布不对称（负载偏置）都是纯运动学残差拿不到的特征，对 f2/f5/f10 这类慢漂移的检测延迟显著更短。
+- **多模态融合**：监测器自己也会病。正确的结构不是「相信某个传感器」，而是**冗余表决 + 模态健康后验**：接触事件由足底压力阵列、关节电流尖峰、运动学事件三源表决（物理原理不同，才可主张失效独立）；每个模态有自己的 conformal 健康证与交叉一致性检验（IMU 预测的触地时刻 vs 压力阵列实测、雅可比转置预测的末端力 vs 腕力实测、视觉接近 vs 接触力）；融合用 μ 加权 Huber M-估计而非均值，坏模态自动降权。字典按「每个故障在 ≥2 个物理独立模态有响应列」设计，任意单模态失效不摧毁可辨识度。相位估计坏了不再是沉默污染，而是新故障类 f12：降级到全相位保守箱 + 收紧包络 + 报修，恢复条件明确。
+- **遥操作**：力反馈透明度 τ^{trans} 是一个被浪费的安全杠杆。剂量-响应直觉：τ 越高，操作者越「摸得到」机器人，粗暴操作（猛压、快撞、越权硬拽）越少——尤其对新手与旁观者密集场景。于是画像条件包络增加一维：新手/家庭默认高透明度，专家可下调换舒适度，但不得低于硬底线 τ^{min}；力反馈通道故障（f13）时**强制降级运行包络**（反馈坏了不许静默运行）。关键是可审计性：τ(p) 的每次差异化都挂着「该画像剂量-响应曲线不达标」的三元组记录（证据、时间、依据版本），证明这是安全补偿而非画像定价——这是 353-1 的结构性回应。
+
+**本轮动机**（逐条对接 353 遗留与内在缺口）：
+1. **遗留 353-1（个性化即歧视）只解了一半**：第 7 轮只收紧了运动包络；力反馈透明度给出第二个画像条件化维度，同时提供了「安全补偿正当性」的剂量-响应审计结构（定义 361、推论 33.1）。
+2. **归因歧义的主动分辨**（342 的 `ambiguous_attribution` 内在缺口）：被动观测分不开就主动探；探针签名（FRF 偏移 vs 外力相干）有明确的信息几何（定义 359、引理 80），把「等人确认 45s」变成「摸 3s」。
+3. **相位估计失效与传感器故障耦合**（353-3 显式遗留）：f12 把它变成可诊断故障类；三源表决 + 模态健康后验 + 交叉一致性给出结构性方案（定义 356-358、引理 81），不再依赖「传感器恰好都健康」的隐含假设。
+4. **仿真操作者保真度**（353-5）：力域特征（手柄力、反馈-指令冲突率）在真机遥操作中直接可采，仿真操作者模型用「力域分布差距」度量门控折价 w_sim，比第 7 轮只用位置域行为校准更硬。
+5. **责任归属审计**（353-2）：力反馈通道日志（反馈力、确认时延、τ 调整三元组、f13 降级事件）补全「谁在何时以何种反馈条件操作」的证据链。
+6. **症状空间扩容红利**：迟滞/相移/分布不对称对 f2 增益退化、f5 摩擦、f10 负载偏置的检测延迟比纯运动学残差短约一半（E61/E64 验证），且力觉残差与运动学残差在健康样本上低相关，为融合提供独立信息。
+7. **落地对齐**：助餐、复健辅助、人旁搬运等接触丰富任务是力觉遥操作机器人的真实卖点，也是安全证书最难拿的场景；竞技场不覆盖它们，证书就与商业场景脱节。
+
+**本轮核心判断**：
+1. **力觉症状通道**：腕六维力/关节力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称，全部**按相位分箱**标准化（接触力瞬变同样只属于固定相位，复用 337 机制，只换症状内容）。
+2. **模态健康后验 μ_t**：每模态 conformal 健康证 + 交叉一致性第二证据 + log-odds 黏性更新（升慢降快）；μ 门控 Huber 融合，坏模态自动降权，保留地板权重避免完全盲区。
+3. **三源接触表决**：fpr/cur/kin 多数表决；分歧持续 → `phase_flag=degraded` → 退回全相位保守箱 + 收紧包络 + f12 候选上报；恢复需双源一致 + 稳定窗。
+4. **主动力觉探针**：歧义触发、双频阻抗 dither、FRF 签名 + 外力相干检验、Wald 序贯；幅度受 tube 与 h^{viab} 门控，接触任务按刚度上界缩放；探针期间力觉模态 μ 低则结果无效。
+5. **画像力域观测升级**：u^{beh} 增加手柄力/握力/反馈-指令冲突率；画像滤波分域混合似然；**τ^{trans} 进入画像观测模型的条件变量**（τ 调整改变行为分布，滤波必须知道，否则把「调了 τ」误判成「换人了」）。
+6. **透明度入包络**：τ^{trans}(p) 维度；τ ≥ τ^{min} 硬底线；f13 失效强制降级；τ 差异化必须挂安全审计三元组。
+7. **模态健康条件 conformal**：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合（w 固定时 FER 保守可控）；μ 估计误差计入 η^{infra}，不宣称 μ 完美。
+8. **冗余字典设计**：每故障 ≥2 独立模态响应列；任意 |M|−1 子字典满足 spark/分离条件（引理 79），单模态失效可辨识度不塌。
+9. **故障集扩展到 15 类**：f12 相位基础设施、f13 力反馈通道、f14 力觉漂移/偏置（触觉阵列失效并入）；覆盖张量 f 维扩到 15，g/s 维强调接触丰富任务。
+10. **竞技场与公平扩展**：τ 条件对手（τ∈{0,低,中,高}）、接触任务组、新指标（粗暴操作率、误触力峰值、探针侵入度、模态降级正确率）、ForceFairGap 与审计完整率必须 = 1。
+
+**形式化框架（编号 355-372，延续 337-354）**：
+
+355. **力觉症状通道与阻抗签名**：
+   ```
+   F^w_t ∈ R^6（腕六维力）, τ^{meas}_j（电流估计力矩）, q_t ∈ R^{n_q}（足底压力阵列）
+   r^F_t = F^w_t − F̂^w_t（逆动力学/QP 预测）, r^τ_t = τ^{meas} − τ^{model}(q,q̇,q̈)
+   迟滞面积 H_t = 面积{(δq, δF) 环路}（窗口内鞋带公式；健康≈0，齿隙/摩擦增大且不对称）
+   力-位相移 φ^{lag}_t = argmax_k corr(δq[t−k], δF[t])（柔性/延迟类故障 → 滞后增大）
+   y^{frc}_t = S^{frc−1}_{b(φ_t)} ( [r^F, r^τ, H_t, φ^{lag}_t, 触地力分布不对称度] )
+   ```
+   全部按相位分箱 b(φ_t) 标准化——接触力瞬变只属于固定相位箱，跨相位尺度同样会塌缩（337 结论直接迁移）。
+
+356. **多模态症状与模态健康后验**：
+   ```
+   模态集 M = {kin, cur, frc, fpr, imu, vis}，各模态症状块 y^m_t ∈ R^{m_m}
+   模态内健康分 p^m_t：每模态独立 conformal（健康样本校准，Mondrian 按画像，沿 343）
+   交叉一致性（第二证据源，物理原理与模态内自检独立）：
+     χ^{imu,fpr}（触地时刻差）, χ^{cur,frc}（雅可比转置力一致性）, χ^{vis,fpr}, χ^{kin,imu}
+   模态健康 μ_t^m ∈ [0,1]：log-odds 黏性更新
+     ℓ_t^m ← clip(ℓ_{t−1}^m + κ⁺·1[双重健康证据] − κ⁻·1[任一异常证据]，[−6, 6])，κ⁺ < κ⁻（升慢降快）
+   ```
+
+357. **健康门控稳健融合与冗余字典**：
+   ```
+   y_t = argmin_v Σ_m μ_t^m ρ_Huber(v − y^m_t)（IRLS 3 轮；μ 地板权重 0.05 防完全盲区）
+   字典 D = [D^{kin}; D^{cur}; D^{frc}; D^{fpr}; D^{imu}; D^{vis}] 按模态行块分块，设计条件：
+     (i) ∀f ∈ F：响应列在 ≥2 个物理独立模态上非零；
+     (ii) ∀S ⊆ M, |S| ≥ |M|−1：spark(D|_S) > s_max + 1 且 sep(D|_S) ≥ sep_min
+   ⇒ 任意单模态失效后稀疏支撑唯一性与可辨识度不塌（引理 79）
+   ```
+
+358. **三源接触表决与相位自诊断（f12）**：
+   ```
+   e^{fpr}_t, e^{cur}_t, e^{kin}_t ∈ {0,1}；ĉ_t = majority（2/3）
+   分歧持续 > n_dis → phase_flag = degraded：分箱统计回退全相位保守箱（退化为相位无关但仍稳健）、
+     v_max ↓、f12 候选上报、审计标记
+   恢复：任两源一致 + 稳定窗 n_rec → 退出 degraded，重新逐箱预热
+   f12 ≜ 相位基础设施故障：状态型但可自恢复；单通道失效时保守声明（引理 81 的条件式）
+   ```
+
+359. **主动力觉探针（归因歧义的主动分辨）**：
+   ```
+   触发：ambiguous_attribution ∧ h^{viab} ≥ h^{probe} ∧ tube 余量 ≥ κ·A_d ∧ 非脆弱接触态
+   激励：θ_imp(t) += A_d[sin(ω₁t) + 0.6 sin(ω₂t)]，ω₁=1.5Hz, ω₂=3.5Hz，A_d=0.3°（亚度级），T_probe≈2s
+   估计：Ĝ(ω_d) = S_{δF,δq}(ω_d) / S_{δq,δq}(ω_d)；签名 ŝig = [Δ|Ĝ|, Δ∠Ĝ(ω₁,ω₂), THD, γ²_{ext,q}(ω_d)]
+   判决：LLR^probe = log p(ŝig | H_hw) − log p(ŝig | H_u)，Wald 序贯（α_probe, β_probe）
+     H_hw：签名落在基线 FRF 的扰动流形（故障 FRF 签名库检索：增益降/极点移/谐波增）
+     H_u：签名被外力相干分量解释（γ²_{ext,q} 高，人手频段分量）
+   安全界：ΔRisk^{probe} ≤ κ_probe·A_d·T_probe·λ_max(接触刚度上界)；人机持续接触时按刚度上限缩放 A_d
+   有效性：探针期间 μ^{frc}_t < μ^{min} → 探针结果无效（坏温度计不许读数）
+   ```
+
+360. **遥操作力域画像观测**：
+   ```
+   u^{force}_t = [‖f^{joy}‖（手柄力）, ‖ḟ^{joy}‖（握力变化率）, 握力, ρ_{F,e}（反馈力-位置误差相关）,
+                  冲突率（指令与反馈力反向占比）]
+   p(u_t | z=p, τ) = N(u^{kin}; μ^{kin}_p, Σ^{kin}_p) · N(u^{force}; μ^{force}_{p,τ}, Σ^{force}_{p,τ})
+   τ^{trans} 是观测模型的显式条件变量：τ 调整会移动行为分布，滤波必须感知，
+   否则「调 τ」会被误诊为「画像漂移/换人」→ 触发假 CUSUM 告警
+   画像滤波结构不变（O(|P|²)），观测维度增加力域 6 维
+   ```
+
+361. **透明度入包络与硬底线**：
+   ```
+   τ^{trans} ∈ [0,1]：反馈力 = τ^{trans}·f^{fb}（比例-位置/力比例反馈设计）
+   E^{pref}(p) 增维 τ^{trans}(p)；E^{hard} 增硬底线：力反馈通道健康时 τ^{trans} ≥ τ^{min}（如 0.2）
+   f13 失效 → 强制降级：v_max ↓30%、接触类任务禁用、报警升级、审计标记 feedback_channel_down
+   τ 差异化审计三元组：(剂量-响应证据 id, 生效时间, 依据版本)——audit_rate(p) 必须 = 1
+   ```
+
+362. **模态健康条件 conformal**：
+   ```
+   模态层：每模态独立 Mondrian（按画像 p 分组），得 p^m_t；未校准画像回退 α_glob（沿 343）
+   融合层：加权组合检验 p^{fus} = min_i [ n·w_(i)·p_(i) / i ]（μ 归一化为 w，w 固定时 Simes 类保守界）
+   μ 估计误差 → η^{infra} 进入定理 33 联合界；μ^{m} < μ^{min} 的模态其 p 值预算权重按 w 降低并补偿
+   ```
+
+363. **故障字典与覆盖张量扩展**：
+   ```
+   F = F_prev ∪ { f12 相位基础设施, f13 力反馈通道, f14 力觉传感器漂移/偏置 }，|F| = 15
+   f12 为「监测基础设施」类：状态型但可自恢复（degraded 退出）；f13/f14 为状态型（吸收态 HMM）
+   覆盖张量 [h,g,s,ℓ,f,p] 维度不变，f 维扩到 15；g/s 维强调接触丰富任务（助餐/复健/人旁搬运）
+   采集函数沿 346，叠加模态失效注入需求（f12-f14 的 Req 由竞技场支配集给出）
+   ```
+
+364. **竞技场扩展（τ 条件对手与接触任务组）**：
+   ```
+   Π^{rival}(p) 增 τ 条件对手：{τ=0, 低, 中, 高} × 同画像遥操作基线/辅助控制器
+   J(π,f,ℓ,p,τ) ∈ R^m 增分量：粗暴操作率（误触力峰值>阈值次数/h）、探针侵入度、
+     模态降级正确率、舒适度评分、审计完整率
+   公平扩展：ForceFairGap = max_{p,q} |粗暴率(p) − 粗暴率(q)| ≤ Δ^{fair}_force；
+     τ(p) 差异化正当性检查：τ(p) 与该画像 JERK 基线的相关性符号一致（安全补偿方向）
+   保守度校准沿 347 扩展为 (ε_gap(p), ρ(p), τ(p)) 三元组；硬底线（含 τ^{min}）不参与权衡
+   ```
+
+365. **HapticFusion-Arena 主循环（五重屏障）**：
+   ```
+   热路径（每 20ms）：
+     1) 估相位 φ_t + 三源接触表决 → phase_flag；力觉症状块 y^{frc}_t（相位分箱标准化）
+     2) 读缓存 μ_t → μ 加权 Huber 融合 y_t；读缓存画像后验 b_t(p)（力域特征已并入）
+     3) 检查 L(π,t,p,μ)：缺口 × 健康 × 可行性 × 基础设施(h^{infra}) × 哈希
+        infrastructure 违例 → 降级运行包络 + 报修；viability → 相位条件恢复
+     4) 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）→ 缓存 δq/δF/joy_f
+     5) 故障 tube 膨胀 → 全身 QP（envelope 含 τ^{trans}）
+   后台（1Hz）：
+     6) 交叉一致性检验；模态 Mondrian p 值 + μ log-odds 更新 + 融合组合检验
+     7) 探针 FRF/签名/LLR 序贯判决（触发时）；f12-f14 FDI；画像力域贝叶斯滤波 + CUSUM
+     8) 失败片段多标签入 ANN；探针侵入度与归因结果写审计日志
+   离线（每引擎轮）：
+     9) 健康条件缺口按画像分层估计；τ 剂量-响应曲线再校准（层级贝叶斯）
+    10) 扩展分层竞技场 → scorecard/支配集 → (f, p, τ) 需求；画像条件保守度 + 公平约束校准
+    11) DataForge 按六维赤字与需求采集；探针安全回归测试（每轮 20 条）纳入回归门
+   ```
+
+366. **预算与时延**：
+   ```
+   力觉症状（残差+迟滞+相移）：O(m_f + W) ≈ 0.1ms；三源表决 O(1) ≈ 0.01ms
+   μ 读缓存 + Huber 融合（3 轮 IRLS）：O(|M|·m) ≈ 0.05ms；h^{infra} 屏障 O(|M|) ≈ 0.01ms
+   探针幅度门控 + 状态机：O(1) ≈ 0.02ms（激励执行复用全身 QP，无额外求解）
+   后台：交叉一致性 O(W) ≈ 0.1ms；模态 conformal O(|M| log n_cal)；FRF 估计（触发时）
+     O(T_probe·f_s) ≈ 400 样本 × 2 频点，后台 < 5ms；画像力域滤波 O(|P|²·d_f) ≈ 0.05ms
+   热路径新增 ≈ 0.2ms：21.5（影子）+ 0.2 ≈ 21.7ms
+   分层竞技场：6 对手 × 4τ × 20 条件 × 3 画像 × 50 trials ≈ 72000 仿真 episodes/轮
+     （因子化：τ 作用于操作者行为模型与反馈通道仿真，故障物理跨 τ 共享）
+   真机预算 200 条/轮 + 每画像力域校准 few-shot + 探针安全回归（20 条/轮，逐相位×逐接触态）
+   ```
+
+367. **理论正确性**：见产物区 0.153（引理 79-81、定理 33、推论 33.1）。
+
+368. **指标与联合可靠性**：
+   ```
+   Haptic: 模态健康 AUC、降级正确率、探针归因准确率/时长/侵入度、f12-f14 检测延迟
+   Teleop: 粗暴操作率、误触力峰值、τ-舒适度曲线、审计完整率
+   R^{HapticFusion} = R^{StridePersona} · (1 − MaxModalMiss) · (1 − ProbeIntrusion_norm)
+                      · (1 − ForceFairGap/Δ_max)
+   ```
+   所有指标按 (画像, 相位/模式, τ 档位, 模态健康档) 分层报告，禁止只报边际均值（沿 349 原则）。
+
+369. **实验设计 E61-E65**：见产物区 0.154。
+
+370. **下轮遗留**：
+   - 共模失效（温漂/标定链共因）同时污染电流与力觉：独立性假设的在线验证与「独立性证书」（经验 ρ_fail 的序贯检验）；
+   - 探针在人-机持续接触（复健助力）中的伦理与合规边界：多大扰动需要知情同意，探针频率与累计剂量的上限；
+   - τ 剂量-响应的人群方差与少样本画像校准：层级贝叶斯先验的来源与跨机型迁移；
+   - 指尖触觉阵列（分布式）是否值得加为第 7 模态：信息增益 vs 标定/维护成本；
+   - FRF 签名库的机型泛化：跨构型迁移需要动力学相似性度量，否则每机型重建签名库成本高。
+
+371. **本轮最大风险**：见下（一句话）。
+
+**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
+<!-- IDEA:END -->
