@@ -95,326 +95,545 @@ v4 已把“语义情境图（SSM）”补齐，但 SSM 是**episode 内工作�
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# RAPID-SKILL v4: 语义情境图驱动 · 技能中心 · 配速/续航 · 双臂角色化的 UniBot-V1 通用操作方案
+# RAPID-SKILL v5: 长时记忆 · 端到端延迟契约 · 技能中心的 UniBot-V1 通用操作方案
 
-> 日期：2026-12-23。基于 v3（检索 2026-12-22）：P0 三件套 SKT/SPT/LSS 冻结；I6 由 SBD 换血为 **SSM（Semantic Situation Map，语义情境图）**，SBD 并入 JSP 训练采样；PCG 保留 P2 做逐帧规范化前端；原有 EPC/SUS/BIC/JSP/RFR/EVA/ASA 保留并接入 SSM。清单仍 12 项封顶（P0=3，P1=6，P2=3）。灵感词：**语义建图 / UniBot-V1**。外部事实与接口以 v3 §16 已核来源为准，本轮新增内容为设计/推断并显式标注。
+> 日期：2026-12-23。基于 v4（2026-12-23）：P0 三件套 SKT/SPT/LSS 冻结；I3 LSS 深化为 **LSS-C（端到端通信/延迟契约）**，不新增模块；I7 由 PCG 换血为 **I7 LTM（Long-Term Memory，跨 episode/跨会话长时经验记忆）**，PCG 的逐帧规范化与回退并入 SSM 前端；其余 I1/I2/I4/I5/I6/I8/I9/I10/I11/I12 保留并接入新接口。清单仍 12 项（P0=3，P1=6，P2=3）。灵感词：**长期记忆 / 通信延迟**。外部事实以本轮 2026-12-23 复核来源为准；所有设计收益与阈值均为待验证假设并显式标注。
 
-## 0. 本轮更新摘要（v3 → v4）
+## 0. 本轮更新摘要（v4 → v5）
 
-| 维度 | v3 | v4（本轮） | 依据/说明 |
+| 维度 | v4 | v5（本轮） | 依据/说明 |
 |---|---|---|---|
-| 感知与状态 | PCG 逐帧规范化 + grounding；各模块各自从当前帧推断 | **I6 SSM**：UniBot-V1 离线先验语义图谱 $\mathcal{A}$ + 在线概率情境图 $\mathcal{M}_t$，统一提供实体/谓词/锚点/依赖查询 | v3 已核：4 相机 + 双臂/EE/夹爪状态、无 task id、5 类泛化、T16/T18/T19 人为干扰（v3 §1.1–1.4） |
-| 清单换血 | I6 SBD（P1）、I7 PCG（P2） | **I6 = SSM（P1）**；SBD 并入 JSP 采样；PCG 仍 P2、缩为逐帧前端 | 遵守 v3 冻结线：12 项不净增，只换血/深化 |
-| 人为干扰 | SPT 按进度下降/停滞间接发现 | SSM 直接做**语义状态回归检测**（folded→unfolded / zipped→open / object moved），触发 RFR/EPC | v3 §1.3 已核 rubric 与 human 干扰 |
-| 双臂 | support_anchor 为字符串参数 | support_anchor 绑定 SSM 区域/节点位姿分布；支撑保持 = 锚点漂移谓词 | 与 BIC 接口对齐；`map_version` 随计划同步 |
-| 泛化五轴 | PCG 处理背景/FOV，SKT/SPT 吸收泛化 | SSM 显式对象/部件/关系先验 + 跨帧身份关联，直接攻未见物体、干扰物、人为干扰 | 设计假设，需实验验证 |
-| 总清单 | 12 项 | **12 项不变**：P0=3（SKT/SPT/LSS），P1=6（JSP/RFR/SSM/EPC/SUS/BIC），P2=3（PCG/EVA/ASA） | 冻结线继续有效 |
+| 长时记忆 | 无；SSM 每集 `reset()` 清空；接口仅支持 `obs_delta_indices` 帧级堆叠 | **I7 LTM**：四层记忆（工作=SSM / 情景 / 语义 / 程序性），事件触发写、异步巩固、有界延迟检索、版本化与作用域隔离、迟到反馈回溯归因 | 官方接口 `reset()` 语义（2026-12-23）；32×10、随机顺序、预约时段、换电与人为回滚（v4 §1） |
+| 延迟模型 | LSS 以推理/缓存/投机/deadline 为主 | **I3 LSS-C**：端到端延迟分解 + p95/p99/抖动契约 + 流量工程（观测键/堆叠/resize/$T_a$）+ 多端口共享后端延迟感知调度 + AoI/饥饿 + 降级 | 官方 repo：websockets+msgpack、metadata 流量杠杆、N 端口共享后端；§6 记录延迟及波动并可能公示 |
+| 记忆与延迟耦合 | 未定义 | **双平面**：数据面硬实时（记忆可 fail-open），记忆面软实时异步；`mem_version`/`map_version`/`plan_generation` 同步断言；迟到结果按时间戳归因 | 本轮核心设计推断，需实验验证 |
+| 清单换血 | I7 PCG（P2） | **I7 = LTM（P2）**；PCG 并入 SSM 前端 | 遵守冻结线：12 项不净增，只换血/深化 |
+| 人为干扰 | SSM 语义状态回归检测 | 回滚/失败事件成为 LTM 写入源；LTM 检索历史恢复模式（advisory 门控） | T16 info.json 2026-12-23 复验：human 翻开毛巾 |
+| 总清单 | 12 项 | **12 项不变**：P0=3（SKT/SPT/LSS-C），P1=6（JSP/RFR/SSM/EPC/SUS/BIC），P2=3（LTM/EVA/ASA） | 冻结线继续有效 |
 
-**一句话**：v4 只换一块基石——把“每帧各自猜世界”换成“一张共享的、带置信度和时效的语义情境图”；其余模块通过查询接口受益，不推倒 v3 骨架。
+**一句话**：v5 不推倒 v4 的语义情境图骨架，而是给它加上**时间纵深**——把跨 episode/跨会话的经验压缩进一个有延迟上界的慢路径记忆层，同时把网络、序列化、多端口排队与记忆访问统一进快路径的端到端延迟契约。
 
-## 1. 赛事、接口与约束（沿用 v3 复验，作为 SSM 设计约束）
+## 1. 赛事、接口与约束（本轮复核与 v4 继承）
 
-### 1.1 任务与语言
+### 1.1 任务与评测（继承 v4，排行榜状态复核）
 
-- UniBot-V1：**32 项真实世界桌面操作任务（抓取、放置、双手协调）**，32,000 演示 / 约 33,276 episodes / 169h，5 类泛化（位置变化、干扰物、背景差异、未见物体、人为干扰）；排名按平均成功率（首要）与步骤分（次要）。官方排行榜截至 2026-12-22 仍 Coming Soon，TabTabTab 31.6% / 52.1 仅作团队自报证据（v3 §1.1/§2.1）。
-- 观测：4 相机 480×640 RGB + 双臂 7+7 + 双 EE 位姿 6+6 + 双夹爪 1+1 + 下肢 15 + language；**无 task id**。动作：`action.pivot[7]`（shared）+ 双臂 joint/ee + 夹爪 + `meta.token`（握手与每步校验）；`action_chunk_size` $T_a$ 固定，`get_action` 一次返回双臂同步 $T_a$ 步（v3 §1.2）。
-- 评测：N 台机器人数量主办方另行公布、**随机顺序**、端口 8765 起精确等于 N；官方两种部署（独立进程或共享后端 + 每端口状态隔离）；§6 可信度条款可能公示逐步响应延迟及波动、动作统计规律（v3 §1.2）。→ SSM 必须状态隔离、边界清晰、延迟可测。
+- UniBot-V1：**32 项真实世界桌面操作任务（抓取、放置、双手协调）**；每任务 10 次 × 180s，覆盖 5 类泛化（位置、干扰物、背景、未见物体、人为干扰）；排名按平均成功率（首要）与步骤分（次要）。
+- 官方 leaderboard 于 **2026-12-23** 抓取仍显示 **Coming Soon**；不引用任何榜单名次。TabTabTab 31.6% 成功率 / 52.1 步骤分仅为团队自报（2026-12-18，二手引用）。
+- 官方数据集：32k 演示 / 约 33,276 episodes / 169h，LeRobot v3，Apache-2.0（Kinetic Blocks 2026-06；沿用 v4 已核）。
 
-### 1.2 rubric 实证与语义谓词来源（v3 §1.3）
+### 1.2 官方提交接口（本轮复验，https://github.com/unitreerobotics/unibot_submission ，检索 2026-12-23）
 
-| 任务 | rubric（权重） | 人为干扰 | SSM 需要维护的语义 |
-|---|---|---|---|
-| T16 叠毛巾 Hard | 挥正(20)→上下对折(20)→抓左对折(20)→抓右对折(20)→放旁边(20) | 双人注记均为“将叠完的毛巾翻开”（双边回滚） | 毛巾四角/左右边、折叠层数/朝向、各阶段状态 `folded_k`，检测 unfolded 回归 |
-| T19 拉上拉链 Medium | 摆正收纳包(50)→拉上拉链(50) | “拉上拉链之后拉开” | 收纳包姿态、拉链头位置、`zipped` 状态，检测 open 回归 |
-| T18 收拾书包 Medium | 抓文具盒(25)→抓书包拉过来(25)→放文具盒入包(25)→拉上拉链(25) | 分别移动文具盒/书包 | 文具盒/书包/包口/包内区域、支撑锚点“书包被拉近”、`contained` 关系，检测 moved 回归 |
+| 项 | 规范 | 对 LSS-C / LTM 的含义 |
+|---|---|---|
+| 交互方式 | 策略类暴露 `metadata`、`get_action(obs)`、`reset()`；参考 `PolicyService` 通过 `websockets` + `msgpack`/NumPy 提供服务 | 网络与序列化在闭环内；服务端处理时间与稳定性可测、可优化；无法假定客户端压缩 |
+| `metadata.obs_delta_indices` | 决定**发送哪些观测键**与每键**历史堆叠偏移**（旧→新）；缺帧用首帧填充 | 流量与延迟的策略变量；堆叠帧线性放大 payload；不能替代跨 episode LTM |
+| `metadata.image_resize` | 评测端在发送前按 `[H,W]` resize（`cv2.resize`） | 降上行与解码成本；需与感知精度做权衡消融 |
+| `metadata.action_chunk_size` | 固定 $T_a \ge 1$，`get_action` 每次返回双臂同步 $T_a$ 步 | $T_a$ 是**往返频率与陈旧度**的折中；一次返回双臂同源计划 |
+| `reset()` | 每 episode 开始调用一次，清除 per-episode 状态 | SSM 属 episode 工作记忆；LTM 必须显式与 episode 状态隔离，并有作用域模式 |
+| `observation.language` | 单条 str，无时间轴，无 task id | LTM 以指令嵌入 + 状态/技能上下文检索，不能依赖 task id |
+| 观测清单 | 4 相机 480×640×3 uint8；双臂关节 [7]×2；双臂 EE 位姿 [6]×2；双夹爪 [1]×2；lower_body[15]；language | 4 相机单帧原始约 $4\times480\times640\times3\approx3.69$MB（未压缩保守估计）；堆叠/多键线性放大 |
+| 动作清单 | `meta.token`（每步校验）；shared：双夹爪[1]、`action.pivot[7]`；joint 或 ee 二选一 | `pivot[7]` 是工作空间补偿；双臂动作必须同代同源 |
+| 部署与端口 | N 由主办方公布、随机顺序；端口从 8765 起精确 N 个；两种部署：每端口独立进程 / 共享模型+自行调度（需并发+端口状态隔离） | 共享后端必须延迟感知调度、防饥饿、端口隔离；LTM 在线写入默认端口隔离 |
+| §6 可信度 | 记录每步响应延迟及波动、返回动作统计规律，可能随成绩公示；要求延迟稳定、动作良构、无异常离群 | 延迟稳定性 + 动作正则性成为正式验收指标；需要 p95/p99/抖动与动作良构断言 |
 
-### 1.3 本体与时间/算力约束（v3 §1.4/§1.5）
+### 1.3 Rubric 抽查（本轮复验 T16）
 
-- G1 约 2h 续航、快拆电池、单臂 5 DOF（标准版无腕）、负载约 2–3kg、臂展 0.45m、腰部 1 DOF；`action.pivot[7]` 是双臂工作空间补偿第一来源。
-- 每集 180s 预算；服务需在 N 端口 × 数小时会话中稳定；推理预算目标 ≤1 GPU/机器人；SSM 必须轻量、有界、可重置。
-- G1 相机内外参/标定稳定性未在 v3 已核信息中确认 → SSM **不得假定精确外参**；有标定用几何，无标定用 EE 运动学 + 多视角学习式融合 + 不确定度。
+- `https://unibot.unitree.com/tasks_v2/fold_towel/info.json`（检索 2026-12-23）：T16 `fold_towel` Hard，5×20 分：挥正毛巾→上下对折→抓左对折→抓右对折→放旁边；`generalization.human_1_note` 与 `human_4_note` 均为“将叠完的毛巾翻开”。与 v4 表一致。
+- 其余 31 个 `info.json` 的逐项核对表本轮未重抓（诚实边界；下一步资产任务）。
 
-## 2. 问题重述：为什么需要语义情境图
+### 1.4 相关研究（本轮检索；均为外部论文，非本赛事官方结论）
+
+- **记忆**：RAEM（arXiv:2612.12668，2026-12-08，AAAI-27）——检索感知情景记忆（关键帧语义索引、容量淘汰）+ hindsight credit assignment（用后续检索/成功回溯学习写入/释放）；NativeMEM（2607.06678）、SnapAct（2612.03522）、MemBodied（2609.28256）、HERM-VLA（2612.14495）、S²Mem（2612.06133）、D&R（2610.00982）、RoboMemo（2612.14388）主要面向**单 episode 内长时程历史**的 VLA 记忆，可作为“快照/事件表示”参考，但不覆盖跨 episode/跨会话的竞赛级经验沉淀。
+- **通信延迟与服务**：ActECC（2603.07949，2026）——分解边缘-云延迟，运动学估计动作块可用范围 $\hat T_t$ + 网络感知重规划调度 $w^\star_t=\max\{w:w+\hat D_t+m_t\le \hat T_t\}$；Armory（2608.00337）——多机器人共享 GPU 的动作块服务 MDP，starvation 指标、异构反应性、lookahead 调度，网络抖动实验下 starvation/吞吐近乎平稳；Feed the Hungriest Robot First（2612.03963）——共享 Wi-Fi/边缘 GPU 的错峰上传与信道感知调度；CRC（2612.00984）——云侧 VLM 压缩潜变量 token + 端侧小 VLA，显式使用 Age of Information 与服务器占用；DASH（2611.11854）——解耦异步 System 1/2 与 LCM 通信；RAPAC-DP（2608.15924）、FutureRTC（2607.24008）、ACNet（2606.25985）、AnyH（2612.04360）——延迟下动作块衔接/补偿。
+- 这些工作支撑“延迟必须显式建模、动作块调度/补偿有效、AoI/饥饿可作为一等指标”，但其网络模型、硬件与基准与 UniBot-V1 不同；本方案对 UniBot-V1 的映射是**设计推断**。
+
+### 1.5 继承的本体与运行约束（v4 §1.2–1.4）
+
+G1 约 2h 续航、快拆电池、单臂 5 DOF（标准版无腕）、负载约 2–3kg、臂展 0.45m、腰部 1 DOF；换电=重上电，零位/相机/夹爪可能微漂移；评测预约时段制 → 多次会话、长会话稳定性与跨会话记忆均相关。每 episode 180s；服务目标 ≤1 GPU/机器人；无标定/外参漂移不得被假定。
+
+## 2. 问题重述、直觉与可检验假设
 
 ### 2.1 直觉
 
-前几版把技能 taxonomy、终止检测、低延迟服务、配速、长会话稳定、双臂角色都补齐了，但感知层仍是“当前帧 → 当前猜测”。这会造成：
+- **长期记忆**：一个参赛模型要在 32 个任务上各跑 10 次、跨多次预约时段、经历换电，但 v4 的“世界状态”每集清零。人会在重复任务中记住“这类失败怎么救、这台机器人换电后偏了多少、这个任务的步骤通常耗时多久、人手常从哪边把毛巾翻开”；模型也应有一个**可审计、可遗忘、延迟有界的经验层**，而不是把原始帧无限堆进观测。
+- **通信延迟**：评测不是本地函数调用，而是“评测端采 obs → 网络 → 策略 → 网络 → 执行”的闭环。延迟不仅让响应变慢，还让观测变旧、动作块变旧、共享后端的另一个端口抢走 GPU、§6 的延迟波动与动作统计成为可信度风险。因此必须把延迟当成与成功率并列的一等约束：**可观测、分预算、可调度、可降级**。
+- **二者的交叉**：记忆若进入关键路径会制造延迟与抖动；记忆若用到达顺序归因会被迟到反馈污染；网络/多端口拥塞时写记忆会雪上加霜。正确架构是**快路径零/有界记忆 + 慢路径异步记忆**，并用版本与时间戳保证两者不互相污染。
 
-1. **重复且不一致的世界假设**：SPT/BIC/RFR/EPC 各自从当前观测推断对象与状态，容易在遮挡/干扰/视角变化时给出互相矛盾的判断。
-2. **指代无法落地**：指令中的“左边/右边/里面/拉过来/拉链头/毛巾角”需要对象-部件-区域-关系图，而非单帧检测框。
-3. **状态回归不可见**：人为干扰让已完成子目标被撤销（翻开、拉开、移动）；仅看进度条无法区分“还在继续”与“被回滚”，需要显式状态谓词及历史。
-4. **泛化缺少结构化先验**：未见物体/干扰物/背景变化下，纯端到端策略缺少可迁移的语义结构；离线先验图谱能把 rubric 与演示中的对象/部件/区域/变化结构化。
+### 2.2 可检验假设（本轮）
 
-### 2.2 可检验假设
+- **H1（LTM 效用）**：在跨 episode/会话的重复任务与人为干扰场景中，启用 LTM（以 session 作用域为主）相对 v4（无 LTM）提升成功率/步骤分与恢复成功率；对未见任务不出现 >1pp 的显著负迁移。
+- **H2（延迟契约）**：LSS-C 在名义条件下成功率不劣于 v4 LSS；在代理注入延迟/抖动/丢包下，服务 p95/p99 与动作年龄满足预算，starvation/超时率显著下降，成功率下降 ≤2pp（相对同条件 v4）。
+- **H3（耦合安全）**：记忆查询/写入不进入硬 deadline 关键路径：记忆查询 p95 ≤10ms、超时 fail-open；异步巩固不造成 `get_action` p95 漂移；`mem_version/map_version/plan_generation` 不一致率为 0（或触发降级）；迟到反馈归因错误率显著低于按到达顺序归因。
+- **H4（合规与统计卫生）**：`reset()` 后 episode 状态隔离测试全通过；跨端口状态/记忆零泄漏；LTM 容量与 RSS 有界可回收；动作良构（无 NaN、形状/类型正确、离群跳变率在阈值内）与延迟稳定性（8h soak p95 漂移 ≤预算）通过。
 
-- **H1（grounding）**：注入 SSM 后，技能参数 grounding（目标对象/部件/区域）准确率显著高于仅 PCG 逐帧 grounding，尤其在干扰物/未见物体子集。
-- **H2（回滚）**：SSM 的语义状态回归检测能在 <1s 内发现人为干扰，降低无效继续执行并提高重试/恢复后的步骤分。
-- **H3（双臂）**：SSM 锚点位姿分布能让 BIC 的支撑保持失败率下降；`plan_generation_gap` 与 `map_version` 不一致为 0。
-- **H4（成本）**：SSM 更新开销 <20ms/次、显存增量可忽略，不破坏 LSS 的延迟/成本目标与 SUS 的 8h soak。
-
-## 3. 系统总览（v4）
+## 3. 系统总览（v5）
 
 ```
-4 相机 + 双臂/夹爪/下肢 + 指令 l（无 task id）
-        │
-        ▼
-[PCG 逐帧规范化：FOV/裁剪/色彩/背景] ──► [SSM 观测前端]
-                                              │
-      UniBot-V1 离线先验图谱 A ────────────────┤
-      (32 rubric + 33k 演示 + 谓词库)          ▼
-                                     [SSM 在线情境图 M_t]
-                                     (对象/部件/区域/关系/状态
-                                      + 信念 + 不确定度 + 时效 + map_version)
-                                        │ Q_ent / Q_pred / Q_anchor / Q_plan_ok
-        ┌───────────────┬───────────────┼───────────────┬──────────────┐
-        ▼               ▼               ▼               ▼              ▼
- [SKT 参数绑定]   [SPT 进度/终止/回滚] [BIC 支撑锚点] [EPC 依赖/降级] [RFR 重抓目标]
-        │               │               │               │              │
-        └───────────────┴───────┬───────┴───────────────┴──────────────┘
-                                ▼
- [技能选择器 + EPC 配速控制器] → [技能条件策略 WAM/VLA]
-                                ▼
- [LSS 技能级缓存/投机/级联/deadline；硬约束：双臂同源同代 + map_version 同步]
-                                ▼
- [快技能控制器 30–50Hz] → [RFR 故障监控] → [SUS 状态卫生断言/泄漏审计]
+评测端 ── websockets/msgpack(obs) ──► [每端口网关/隔离]
+                                          │
+                   ┌──────────────────────┴──────────────────────┐
+                   │            LSS-C 快路径（硬 deadline）        │
+                   │  obs 最小配置/反序列化 → 预处理（PCG 并入 SSM 前端）
+                   │  → SSM 工作记忆(episode) ──► LTM 有界检索(可 fail-open)
+                   │  → SKT/SPT/EPC/BIC 选择 ──► 策略/技能动作块
+                   │  → ASA 后处理/正则化 → 延迟鲁棒补偿 → 返回动作块
+                   └──────────────────────┬──────────────────────┘
+                                          │ 事件/结果（时间戳+版本）
+                   ┌──────────────────────▼──────────────────────┐
+                   │        LTM 记忆面（软实时/异步，端口命名空间）  │
+                   │  事件队列 → 去重/隔离区 → 巩固 → 情景/语义/程序性
+                   │  持久存储（可审计、可回放、容量/衰减/版本）      │
+                   └──────────────────────┬──────────────────────┘
+                                          │ 指标/断言
+                   [SUS：soak/网络注入/内存与存储/§6 正则性]  [EVA：离线+配对评测]
 ```
 
-## 4. I6 SSM：Semantic Situation Map（P1，本轮换血核心）
+## 4. I3 LSS-C：端到端通信/延迟契约（P0，深化，不新增模块）
 
-### 4.1 动机
+### 4.1 动机与差异
 
-- 既有方案（含 v3）没有共享的持久世界状态；各模块每帧重新推断，无法稳定处理部件/区域指代与人为回滚。
-- UniBot-V1 提供 32 rubric + 约 33k 演示，足以离线构建任务语义先验图谱，不需要新采集即可先验证。
-- 泛化五轴中“未见物体、干扰物、背景差异、人为干扰”本质上是语义关联与状态一致性问题。
-- v3 冻结线要求不净增：SBD 的均衡采样并入 JSP，腾出 I6 槽位给 SSM；PCG 仍做逐帧规范化。
+- v4 LSS 已覆盖技能级缓存、投机、级联、deadline 与共享后端批处理；但官方 `get_action` 走网络、obs 含 4 相机且可由 `obs_delta_indices/image_resize` 改变 payload、N 端口可共享一个后端、§6 明确把响应延迟波动与动作统计规律纳入可信度。仅优化推理延迟不足以覆盖端到端闭环。
+- 与常见 serving 的差异：机器人服务的延迟直接改变闭环语义（观测/动作年龄、动作块陈旧、双臂协调、记忆读取），不只是 QoE 指标；v5 需要**延迟预算在快路径各阶段可执行地切分，并可与记忆层隔离**。
 
-### 4.2 差异（相对 v3 与常见方案）
+| 方案 | 延迟视角 | 动作陈旧 | 多端口 | 记忆交互 | 结果 |
+|---|---|---|---|---|---|
+| v4 LSS | 推理/缓存/deadline | 隐式 | 共享后端批处理 | 未定义 | 缺网络/接口层预算与饥饿/年龄指标 |
+| 通用 LLM serving | 吞吐/尾延迟 SLO | 无物理闭环 | 连续批处理 | 外部 | 不建模延迟对成功率的影响 |
+| **LSS-C（本项）** | 端到端分解 + p95/p99/抖动契约 + AoI | 显式动作年龄 + 可用视野 + 运动学前推补偿 | 端口隔离 + 延迟感知调度 + 饥饿监控 | 记忆查询硬上界 + 异步写 + 版本断言 | 把通信与记忆都纳入闭环约束 |
 
-| 方案 | 表示 | 时间一致性 | 任务语义 | 对下游的作用 |
-|---|---|---|---|---|
-| PCG（v3） | 图像规范化 + 单帧 grounding | 无显式状态 | 弱 | 只提供当前帧 |
-| 常见 VLA 隐状态 | 隐式 token/embedding | 隐式、不可校验 | 无显式 rubric 谓词 | 难审计、难回滚 |
-| **SSM（本项）** | 显式概率图（对象/部件/区域/关系/状态） | 身份关联 + 信念/时效 + 版本 | 来自 rubric 与演示的参数化谓词 | 统一查询接口、可校准、可审计、可回退 |
+### 4.2 严谨定义
 
-### 4.3 严谨定义
+**端到端延迟分解**。对第 $t$ 次 `get_action` 调用，定义
+$$L_t = L^{\text{up}}_t + L^{\text{de}}_t + L^{\text{pre}}_t + L^{\text{mem}}_t + L^{\text{inf}}_t + L^{\text{post}}_t + L^{\text{down}}_t,$$
+其中服务端可直接测量 $S_t = L^{\text{de}}_t + L^{\text{pre}}_t + L^{\text{mem}}_t + L^{\text{inf}}_t + L^{\text{post}}_t$（以收到 websocket 帧到发出响应帧的单调时钟差计）；$L^{\text{up}}/L^{\text{down}}$ 依赖网络与评测端，需在本地测试台用代理/`tc netem` 注入并在测试报告中单独标注“服务端不可直接观测”。
 
-**离线先验图谱**：对任务族/指令 $i$，
-$$\mathcal{A}_i=(V^0_i,E^0_i,\Phi^0_i),$$
-其中 $V^0_i$ 含对象类、部件、区域、状态变量；$E^0_i$ 含空间关系（on/in/left-of/attached）与任务关系（precondition/effect/support-anchor），每条边有先验权重；$\Phi^0_i$ 为与 rubric 子目标绑定的谓词模板及变化要求（如 $\Phi_{\text{folded}}: \text{fold\_level}\ge2$，$\Phi_{\text{zipped}}: \text{zipper\_closed}=1$）。由 32 个 `info.json` 的 `score_steps` + 33k 演示自动统计 + VLM 伪标注 + 10% 人工抽检得到。
+**观测与动作年龄（AoI 视角）**。设观测捕获时刻为 $\tau_t^{\text{obs}}$，策略收到/处理时刻为 $t$，返回的第 $j$ 个动作在评测端执行时刻为 $\tau_{t,j}^{\text{exec}}$，则
+$$\text{Age}^{\text{obs}}_t = t-\tau_t^{\text{obs}},\qquad
+\text{Age}^{\text{act}}_{t,j} = \tau_{t,j}^{\text{exec}}-\tau_t^{\text{obs}}.$$
+在无客户端时间戳时，服务端用“接收间隔—处理时间差”估计消费速率并记录 $S_t$；本地 harness 提供真实 $Age$ 用于校准。定义**截止要求** $P(\text{Age}^{\text{act}}_{t,j} > D_{\text{age}})\le \epsilon_{\text{age}}$。
 
-**在线情境图**：
-$$\mathcal{M}_t=(V_t,E_t,\ell,\nu_t),$$
-$V_t$ 中每个节点 $v=(id,c,b_t(\xi,\psi),\sigma_t,\tau_t,\text{prov})$：类别/角色 $c$，位姿与状态后验 $b_t(\xi,\psi)$，不确定度 $\sigma_t$（协方差/熵），最后观测时刻 $\tau_t$，证据来源 $\text{prov}$。边 $e=(u,v,r)$ 的概率 $p_t(r(u,v))$。$\ell$ 为指令条件，$\nu_t$ 为图版本号。
+**可用动作视野与调度**（借鉴 ActECC，用于内部/共享后端请求排序）。由运动学与标定容差估计当前动作块剩余可用时长 $\hat T_t$，由近期延迟分位数估计下一次更新完成时长 $\hat D_t$（含排队+推理+序列化），安全余量 $m_t\ge0$：
+$$w_t^\star = \max\{w\ge0: w+\hat D_t+m_t \le \hat T_t\}.$$
+在官方接口下评测端控制调用时刻、$T_a$ 为 metadata 固定值，因此 $w^\star_t$ 用于**共享后端内部的请求排序与批处理决策**（以及本地 harness/自研调度模式下的重规划）；不能假定策略可主动改变评测端调用节拍。
 
-**更新算子**：
-$$\mathcal{M}_t=\operatorname{Prune}\circ\operatorname{Filter}\circ\operatorname{Assoc}\circ\operatorname{Predict}(\mathcal{M}_{t-1}, o_t, a_{t-1}, \ell),$$
-- Predict：由 EE/关节运动学与 `action.pivot[7]` 做机器人运动补偿；
-- Assoc：外观嵌入 + 几何 + 状态兼容性匹配，Hungarian/注意力；新实体需连续 $m$ 次支持才插入，滞回防抖；
-- Filter：节点位姿/状态贝叶斯/粒子更新；谓词概率经温度/共形校准；
-- Prune：bounded capacity + 陈旧节点降权/淘汰（$\sigma_t$ 随 $\tau_t$ 增长；保留最近证据）。
+**多端口共享后端**。设端口 $j=1..N$ 有执行状态镜像（在途 chunk、已执行步、估计响应/网络延迟）。以可执行控制步数/时间为奖励、以批大小带来的推理延迟为代价，选择批次 $B_k$；定义饥饿率
+$$\text{Starv}_j = \frac{\#\{\text{控制步无可用/已过期动作}\}}{\#\{\text{控制步}\}},$$
+以及加权系统可执行时间 $R(B_k)=\sum_j w_j \Delta i_j(s_k,B_k)$。可用 EDF 作为基线、以小深度 lookahead 改善异构响应需求（借鉴 Armory），但**任何调度都不得把等待中的端口挤到 deadline 之外**；权重按任务动力学/预期 $T_a$ 与 `SPT` 进度调整。
 
-**查询**：
-$$Q_{\text{ent}}(ref;\mathcal{M}_t)\to\{(id,\hat p)\},\quad
-Q_{\text{pred}}(\phi;\mathcal{M}_t)\to(\hat p_\phi,\Delta\hat p_\phi),\quad
-Q_{\text{anchor}}(role)\to b_t(\xi_{\text{anchor}}),$$
-以及 `Q_plan_ok(skill)` 返回前置谓词是否满足及置信度。$\Delta\hat p_\phi$ 用于状态回归（回滚）检测。
+**延迟契约（自设目标，S0 校准）**。定义服务端分位数 $q_{0.95}(S), q_{0.99}(S)$、抖动 $J = q_{0.95}(S)-q_{0.5}(S)$、滑窗漂移 $\Delta_{p95}(W)=|q_{0.95}(S_{[t-W,t]})-q_{0.95}(S_{\text{ref}})|$；目标示例（假设，按实测调整）：
+- 服务端 $q_{0.95}(S)\le 250$ms、$q_{0.99}(S)\le 500$ms、$J\le 150$ms（含预/后处理；不含不可控网络与评测端执行）；
+- 记忆查询在快路径 $q_{0.95}(L^{\text{mem}})\le 10$ms，超时立即返回无记忆（fail-open）；
+- 8h soak 内 $\Delta_{p95}(W)\le 20\%$ 且 RSS/显存无单调增长；超限则重启 worker/降级并告警；
+- §6 动作正则性：NaN/Inf=0、形状/类型 100% 合法、动作一阶差分极值/离群率在标定阈值内、双臂同步切片版本一致率 100%。
 
-**不变量**：技能执行期间绑定的节点 id 稳定；`map_version` 单调递增并与 LSS `plan_generation` 同步；reset 清空 episode 节点、保留 $\mathcal{A}$；每 episode 唯一 id 校验；内存/节点数有上界。
+**降级状态机**。`NORMAL → DEGRADED → SEVERE`：DEGRADED 关闭 LTM 写/巩固与非必要日志、降低可选更新频率、缩小批等待；SEVERE（deadline 将破）只保留最小路径（跳过 LTM 检索与重计算，返回经延迟鲁棒补偿的保守/平滑动作块），并记录事件；不得超时卡死、不得返回格式异常的块。
 
-### 4.4 离线：UniBot-V1 语义先验图谱构建
+### 4.3 流量工程与接口配置（离线标定）
 
-1. **Rubric 解析**：遍历 32 个 `info.json` 的 `score_steps`（约 100 个子目标），抽取技能 token（复用 SKT）、权重 $w_k$、目标对象/部件/区域、完成谓词模板、可能的回滚谓词（如 folded→unfolded）。
-2. **演示挖掘**：对官方演示（LeRobot v3，约 33,276 episodes）做自动事件检测：夹爪开合、EE 位移/速度、接触变化、光流/变化点、容器包含关系；按任务/技能聚类，统计对象/部件词表、典型区域（左侧折叠区、包内、旁边）、演示耗时 $\bar t_k$（同时回填 EPC 的配速统计）。
-3. **谓词库**：每个谓词给出可计算定义（几何条件 + 关系条件 + 时间稳定性）与变化方向；VLM 伪标注 + 10% 人工抽检，报告标注一致性；输出与 SKT SkillGraph 共用的节点/边 ID。
-4. **产出资产**：`unibot_semantic_prior_atlas`（图谱 + 谓词库 + 典型变化签名 + 校准先验），作为下一轮可复现实验资产；标注为本方案设计产物（非官方发布）。
+| 旋钮 | 作用 | 风险/权衡 | 本轮方案 |
+|---|---|---|---|
+| `obs_delta_indices` 观测键 | 只发必要键；未声明不发 | 少键可能缺状态 | 保留感知/本体关键键；逐键消融；语言 [0] |
+| 历史堆叠帧数 | 提供帧级历史 | payload/序列长度线性增加 | 仅保留短窗（如 1–2 帧）或由 SSM 状态承接；消融验证 |
+| `image_resize` | 上/下行与解码成本降低 | 小物体/精细操作感知下降 | 候选如 240×320 / 192×256；按任务族与成功率-延迟曲线选型；离线+配对评测 |
+| `action_chunk_size` $T_a$ | 降低调用频率/网络往返 | 策略陈旧度、反应性下降 | 候选 {4,8,16} 配对测试；训练含延迟增强；共享后端按 $T_a$ 估饥饿 |
+| 传输/编码 | msgpack-NumPy；不假设压缩 | 大数组序列化开销 | 预分配/零拷贝、固定 dtype 与形状、最小副本；热路径不 JSON 化 |
+| 共享部署 | 省显存 | 并发排队、互相拖慢 | 每端口独立状态 + 固定/动态批 + 延迟感知调度；压测决定 N 端口策略 |
 
-### 4.5 在线：轻量情境图更新（伪代码）
+> 说明：`metadata` 是提交期固定配置，本表是**离线设计/消融变量**；运行时不能动态改写。
+
+### 4.4 延迟鲁棒动作与 §6 卫生
+
+- **延迟增强训练**：在 S2/S4 中对训练样本注入随机观测年龄 $\Delta\in[0,\Delta_{\max}]$（参考 CRC/ACNet/RAPAC-DP 的延迟条件化思想，但采用轻量适配头/动作后缀条件，不重训大骨干）：给定旧观测的 latent/最近已执行动作片段与当前 proprio，预测当前可执行动作块；对双臂同时施加，保持同源。
+- **推理时补偿**：用运动学（关节/EE/pivot）在等待期间前推状态；对返回块的起始若干步做基于年龄的修正/裁剪策略（在接口允许的返回块内，通过年龄感知策略生成，而非执行端跳步）；双臂与 `action.pivot` 同步补偿；若年龄超阈值，切换 SEVERE 保守动作。
+- **ASA 与正则性**：对最终动作做有限幅值、平滑/抖动惩罚与形状校验；检测并抑制离群（避免 §6 统计异常）；禁止在热路径做随机分支/未初始化缓冲；输出逐块确定性可复现（记录种子与版本）。
+- **可观测性**：每阶段单调计时、滑窗直方图（p50/p95/p99）、抖动、请求间隔、估计执行/饥饿、批大小、RSS/GPU 显存、记忆查询命中/超时；日志异步落盘且限速。
+
+### 4.5 伪代码（服务端关键路径）
 
 ```python
-class SemanticSituationMap:
-    def __init__(self, prior_atlas, instr_embed, cfg):
-        # A: 由指令检索/实例化先验模板（无 task id）
-        self.prior = prior_atlas.instantiate(instr_embed)
-        self.nodes = {}          # id -> (c, b_t, sigma_t, tau_t, prov)
-        self.edges = {}          # (u, v, r) -> p
-        self.map_version = 0
-        self.episode_id = None
-        self.max_nodes = cfg.max_nodes
+class DeadlineAwareService:
+    def get_action(self, obs):
+        t0 = monotonic()
+        # 0) 端口隔离与 episode 生命周期
+        assert self.state.reset_done_for(obs.episode_ctx)
+        # 1) 轻量反序列化/预处理（固定形状）
+        pre = self.minimal_preprocess(obs)
+        t_pre = monotonic()
 
-    def reset(self, episode_id):
-        assert episode_id != self.episode_id  # 唯一性校验
-        self.nodes.clear(); self.edges.clear()
-        self.episode_id = episode_id
-        self.map_version += 1                # 只清 episode 层，保留 prior
+        # 2) 记忆查询在严格预算内（fail-open）
+        mem = self.ltm.query_bounded(
+            q=self.make_query(obs, pre),
+            budget_ms=self.cfg.mem_budget_ms,      # e.g., 10ms p95
+            scope=self.cfg.ltm_scope,              # off | session | persistent
+        )                                           # returns hits or empty on timeout
+        t_mem = monotonic()
 
-    def update(self, obs, action, instr_embed):
-        # 1) PCG 前端：规范化图像，输出检测/特征（只读）
-        dets = pcg_frontend(obs)             # 类别候选 + 2D 框 + 特征 + 可见性
-        # 2) Predict：按本体/EE/pivot 运动补偿既有节点
-        pred = self._kinematic_predict(self.nodes, obs, action)
-        # 3) Assoc：外观 + 几何 + 状态兼容二分匹配（Hungarian）
-        matches, unmatched = associate(pred, dets, self.prior)
-        # 4) Update/Filter：更新匹配节点信念与新鲜度；未匹配进候选池
-        self.nodes = bayes_update(matches, obs, self.prior)
-        self.nodes = self._candidate_hysteresis(unmatched, obs)
-        # 5) 关系推断：用几何 + 先验模板更新 on/in/held/attached/left-of
-        self.edges = infer_relations(self.nodes, self.prior)
-        # 6) 校准谓词与变化方向；检测状态回归（回滚候选）
-        preds = {}
-        for phi in self.prior.predicates:
-            p = calibrated_predicate(phi, self.nodes, self.edges)
-            preds[phi] = (p, p - self._last_pred.get(phi, p))
-        self._last_pred = {k: v[0] for k, v in preds.items()}
-        # 7) Prune：容量/陈旧度/低置信；版本递增
-        self.nodes = prune(self.nodes, self.max_nodes, now=obs.t)
-        self.map_version += 1
-        return preds
+        # 3) 工作记忆/SSM（episode）与技能选择
+        state = self.ssm.update(pre, obs, mem)      # PCG 已并入前端
+        skill = self.selector.choose(state, obs.language, mem)
+        plan_gen = self.next_plan_generation()
 
-    # ---- 查询接口（下游只读，带校准置信度）----
-    def Q_ent(self, ref):   ...   # ref -> [(id, p)], 支持指令/技能参数/部件/区域
-    def Q_pred(self, phi):  ...   # -> (p_phi, delta_phi, stale_flag)
-    def Q_anchor(self, role): ... # -> pose belief + covariance
-    def Q_plan_ok(self, skill): ...# 前置谓词 + 依赖可达性
+        # 4) 策略推理（deadline 感知；共享后端由调度器批处理）
+        age_est = estimate_age(obs, t0)             # 服务端可观测量 + 校准
+        chunk = self.policy.act(state, skill, plan_gen, age_est,
+                                deadline=self.deadline_for(obs, t0))
+        t_inf = monotonic()
+
+        # 5) 后处理：延迟鲁棒补偿 + ASA + 形状/正则性校验 + 原子双臂块
+        chunk = self.asa_regularize(self.delay_compensate(chunk, age_est))
+        assert chunk.both_arms_same_generation(plan_gen)
+        out = self.attach_shared(chunk, token=self.token)  # pivot, grippers, meta.token
+        validate_schema_and_finite(out)
+
+        t1 = monotonic()
+        self.metrics.record(port=self.port_id, t_pre=t_pre-t0,
+                            t_mem=t_mem-t_pre, t_inf=t_inf-t_mem,
+                            total=t1-t0, age=age_est,
+                            degraded=self.mode)
+        # 6) 异步事件写入（不阻塞返回）
+        self.ltm.enqueue_event(state, skill, chunk, out, timestamps=(t0,t1))
+        return out
+
+    def reset(self, episode_id, robot_id, boot_id):
+        # 仅清 episode 层；持久记忆按 scope/规则保留，且做隔离断言
+        self.ssm.reset(episode_id)
+        self.policy.reset_episode()
+        self.state.assert_clean(episode_id=episode_id, robot_id=robot_id,
+                                boot_id=boot_id)
+        self.expectation_versions += 1
 ```
 
-**降级策略**：无相机标定/外参漂移时，节点位姿以 EE 相对坐标 + 多视角外观证据为主并放大 $\sigma_t$；关联失败率升高时自动降低图查询权重，回退 PCG 单帧 grounding（`SSM_MODE=advisory`）。
+### 4.6 与既有模块接口
 
-### 4.6 与既有模块的接口（逐项）
-
-- **SKT**：技能 schema 的 `args` 支持 `{"obj_ref": ..., "part_ref": ..., "region_ref": ...}`，运行时由 `Q_ent` 绑定到稳定节点 id；SkillGraph 边新增 `pre` / `post` / `rollback` 谓词（来自先验图谱）。不依赖 task id：先验通过指令嵌入检索 top-k 模板并融合。
-- **SPT**：SPT 输入增加 `Q_pred` 的谓词概率向量与 $\Delta$；输出增加 `rollback_score`（由 folded→unfolded、zipped→open、contained→out、moved 等状态回归经校准得到）。原有进度/终止/停滞保留；`p_hold` 读取 BIC 支撑锚点节点的位姿漂移。kill 条件沿用 v3（边界 F1<0.8 回退 VLM），新增：SSM 谓词 F1 不达标时 SPT 不使用其谓词，仅退回视觉特征。
-- **BIC**：`support_anchor` 绑定 SSM 节点/区域位姿分布；支撑保持谓词 = 锚点位姿漂移 < $\delta$ 且 `Q_pred(hold)` 高置信；干涉检查读取节点空间范围；双臂同步切片扩展为 `plan_generation` 与 `map_version` 双同步，断言 `plan_generation_gap==0` 且 `map_version_gap==0`。
-- **EPC**：降级/放弃步骤前调用 `Q_plan_ok` 检查后续依赖（避免降级破坏前提）；SECURE 候选由 SSM 当前可达语义目标与权重决定；配速曲线与 ATR 统计加入建图/查询等待时间；状态回归触发重配速（已得分的步骤可能被回滚）。
-- **RFR**：故障分类映射：对象缺失/被遮挡/被移动、支撑漂移、空抓（夹爪-观测一致性仍由 RFR 原监控）；`re_grasp`/`re_align`/`re_insert` 使用 SSM 稳定节点 id 与最新位姿；人工干扰检测直接走 `Q_pred` 的 rollback_score。
-- **SUS**：内存/节点/候选池上限、reset 清零清单、episode id 唯一性、`map_version` 断言、异步更新不阻塞 `get_action` 的延迟预算（目标 p95 增量 <10ms）纳入 soak；版本不一致即告警并禁用 SSM（降级运行）。
-- **PCG**：保留逐帧规范化与缺失对象告警；新增 BRS 相机自检的 canonical check 复用，并为 SSM 提供观测质量标志（FOV/曝光/模糊）。
-- **EVA**：新增 SSM 指标与配对评测协议（见 §8）。
+- **SSM**：接收预处理观测；对外提供带年龄/不确定度的查询；`map_version` 与 `plan_generation` 一并附在返回动作块的内部元数据中；PCG 规范化/回退并入 SSM 前端，不再独立成项。
+- **SPT**：进度/终止/回滚输出用于延迟降级时的动作保守选择；时间戳与版本写入事件。
+- **LTM**：`query_bounded` 必须在预算内；超时/不可用返回空；写入异步。
+- **EPC**：把服务等待/降级导致的停滞计入 ATR（active-time ratio）与配速重算；保持原有任务级配速。
+- **BIC**：延迟补偿保持双臂同步切片；`plan_generation_gap==0` 与 `map_version_gap==0` 断言；`pivot[7]` 同块生成。
+- **SUS**：把延迟注入、共享后端压测、p95 漂移、内存/存储、§6 正则性纳入 soak/BRS。
+- **EVA**：延迟/抖动/starvation/AoI/正则性指标与配对协议。
 
 ### 4.7 可行性、资源与步骤
 
-- **可行性**：中高。算法为现成目标级关联 + 贝叶斯/粒子滤波 + 校准谓词，不训练大模型；离线图谱来自已有 32k 演示与 rubric；在线更新 <20ms 目标可在 CPU/GPU 轻量完成；无需新真机采集。难点在无精确标定下的 3D 提升与状态谓词定义，采用不确定度 + 回退控制。
-- **资源**：32k 演示离线统计（现有数据）；VLM 伪标注 + 10% 人工抽检（少量标注人力）；在线推理与当前服务共用 GPU（预算增量 <5% 目标，假设）；开发约 2–3 人周（离线图谱 1 周，在线/接口 1–2 周）。
-- **实施步骤**：
-  1. 解析 32 rubric → 谓词模板 + 对象/部件/区域词表接口；
-  2. 33k 演示事件挖掘 + VLM 抽检 → 先验图谱与谓词库（离线评测集）；
-  3. 在线 SSM（关联/滤波/关系/校准/版本）原型 + 离线回放；
-  4. 接 SKT/SPT/RFR/BIC/EPC 查询接口；补 SUS 断言与 reset 单测；
-  5. 配对评测：SSM on/off、先验/在线/动态消融、干扰物/人为干扰脚本；
-  6. 按 kill 条件决定是否收缩为 BIC/SPT 子组件。
+- 可行性：高。主要通过配置（观测键/resize/$T_a$）、服务端异步化/预分配、延迟感知调度、轻量延迟条件化与 ASA 正则性实现，不依赖大模型重训；外部文献（ActECC/Armory/CRC/DASH）证明路线可行，但需在官方接口与 G1 场景实测。
+- 资源：沿用 v4 推理 GPU 预算；增设本地网络注入测试台（代理/`tc netem`）、压测机器与延迟画像；轻量延迟适配头训练为可选小成本（<1% 训练量，假设）。
+- 步骤：S0 延迟画像与 payload 配置扫描 → 服务端异步/预分配/调度原型 → 延迟增强/补偿轻量适配 → 多端口共享后端压测与网络注入 → §6 正则性与 soak → 接入 EVA 配对评测。
 
 ### 4.8 风险与缓解
 
 | 风险 | 表现 | 缓解 |
 |---|---|---|
-| 错配/身份切换 | 把两个对象合成一个或把干扰物当目标 | 外观+几何+状态匹配，候选滞回，低置信不绑定；关键技能参数在动作前用原图复核 |
-| 陈旧/遮挡导致错误信念 | 对象被移走但图里仍在原位 | $\sigma_t$ 随时效增长、`stale_flag` 触发重新观测；低置信查询不进入硬控制 |
-| 跨模块放大 | SPT 用错谓词 → EPC 降级 → RFR 误恢复 | 图查询附校准置信度与 `map_version`；硬谓词才可触发不可逆动作，其余建议性；逐模块 kill/fallback |
-| 无标定/相机漂移（含换电） | 位姿投影错位 | EE 相对坐标 + 多视角证据；BRS 相机自检；误差建模为 $\sigma_t$ |
-| 先验过拟合/未见物体 | 图谱里没有的物体被忽略 | 保留开放词表/未匹配节点候选池；先验仅作软先验；一键切回 PCG grounding |
-| 延迟/内存漂移 | 每集节点累积/ JSON 序列化变慢 | 固定容量 LRU + 时效剪枝；异步更新；soak 指标（p95 增量、RSS、节点数、候选池） |
+| 延迟预算误设 | 过度追求低延迟导致精度下降/频繁降级 | S0/S1 用成功率-延迟帕累托标定；降级只在 deadline 逼近时触发 |
+| 共享后端互相拖慢 | 端口饥饿、批等待放大延迟 | 端口隔离 + 延迟感知调度 + 批大小上限 + 压测；必要时退回每端口独立进程 |
+| 观测减配损失精度 | 小物体/精细操作失败 | `image_resize`/键/堆叠逐项消融；任务族自适应配置（离线分析，metadata 固定） |
+| 延迟补偿失配 | 年龄估计不准、动作错位 | 标定年龄估计误差；超阈值回退保守动作；双臂/EE/pivot 同步补偿并断言 |
+| §6 动作统计异常 | 抖动/离群/NaN 被公示 | ASA 正则化 + 形状/有限性/幅度检查 + 热路径无随机/无 GC；CI 断言 |
+| 评测端/网络不可控 | 服务端无法观察全程 | 本地 harness 注入校准；报告中区分可控/不可控；只对可控段承诺 |
 
 ### 4.9 Kill criteria
 
-1. 离线谓词 F1 < 0.8 或校准 ECE > 0.15 → 不将 SSM 谓词接入 SPT/BIC，只保留诊断可视化与 PCG 直接 grounding；
-2. 在线更新 p95 增量 > 30ms 或显存增量 > 5%（假设门槛，可按实测调整）→ 降频/降级为仅事件触发更新；
-3. 配对评测中 SSM on 在语义密集任务上不优于基线，或使成功率下降 >2pp → 回退 v3 感知路径；
-4. 若仅 BIC 锚点有效 → 把 SSM 收编为 BIC 子组件，释放 P1 槽位（下一轮再议，不净增）。
+1. 名义条件下 LSS-C 使成功率下降 >2pp 或步骤分下降 >3 分 → 回退 v4 LSS，只保留观测性/正则性修复；
+2. 注入典型网络延迟/抖动（如 50–150ms 中位、高抖动）下，成功率相对 v4 下降 >4pp 或 deadline 违约率 >5% → 收缩调度/批处理策略或改每端口独立部署；
+3. 记忆查询 p95 超 10ms 或导致 `get_action` p95 漂移 >20% → 从快路径移除记忆（仅异步/离线）；
+4. 8h soak p95 漂移 >20% 或有单调内存/显存增长 → 未达验收，不进入完整评测。
 
-## 5. 其余模块（继承 v3，摘要 + SSM 接口增量）
+## 5. I7 LTM：Long-Term Memory（P2，本轮换血核心）
 
-- **I1 SKT（P0，冻结）**：32 rubric → 约 12 共享技能 token + SkillGraph；v3 已加双臂模式谱；v4 仅把技能参数/依赖谓词绑定到 SSM 节点与 `pre/post/rollback` 谓词模板，不新增技能类别。
-- **I2 SPT（P0，冻结）**：轻量时序头（10–50M，<20ms），输出 $p_{\text{done}},p_{\text{boundary}},\rho_t,u_t$、stall/rollback；v4 输入加 SSM 谓词概率与 $\Delta$，rollback 融合语义回归检测；kill 同 v3。
-- **I3 LSS（P0，冻结）**：技能级缓存/投机/级联/deadline/共享后端批处理；v3 双臂同步切片；v4 追加 `map_version` 随计划同步，`map_version_gap==0` 断言；SSM 更新异步不阻塞 `get_action`。
-- **I4 JSP（P1）**：共享骨干 + 多任务头联合训练/蒸馏/DAgger；**并入 SBD**：技能均衡采样 $p(s)\propto N_s^\alpha$（$\alpha\in[0.3,0.5]$）+ rubric 权重 + bimanual 模式下限作为训练采样器（不再独立列项）。
-- **I5 RFR（P1）**：夹爪一致性、跟踪误差、反向率、SPT 停滞/回滚、人手检测；v4 增加 SSM 语义异常（对象移动/支撑漂移/缺失/回滚）与稳定节点重抓目标；真机失败飞轮不变。
-- **I7 PCG（P2）**：逐帧规范化（FOV/裁剪/色彩/背景）+ grounding 降级路径 + 缺失对象告警；v4 缩小职责为 SSM 前端与 SSM 不可用时的直接 grounding 回退；BRS 复用其 canonical check。
-- **I8 EVA（P2）**：冻结基准、配对种子、3 seeds、95% CI、失败分类、功效分析；v4 增加 SSM 指标与消融口径（见 §8）。
-- **I9 ASA（P2）**：动作反向/抖动惩罚、时序集成；v4 用 SSM 状态回归事件触发重置/平滑增强（若需要），核心不变。
-- **I10 EPC（P1）**：任务级配速 + 在线重配速 + ATR≥0.85；v4 接入 `Q_plan_ok`、状态回归重配速、秒级建图等待计入 ATR；kill 同 v3。
-- **I11 SUS（P1）**：soak ≥8h、泄漏审计、reset 自检、滚动重启、BRS 换电自检；v4 增加 SSM 容量/版本/reset/延迟断言；kill 同 v3。
-- **I12 BIC（P1）**：lead/support 角色 + 三模式 + support 低频保持 + 双臂同步切片；v4 的 support_anchor 与 hold 谓词走 SSM 位姿分布；`plan_generation_gap` 与 `map_version_gap` 双零断言；kill 同 v3。
+### 5.1 动机
 
-## 6. 创新点清单（完整字段，v4 共 12 项）
+- 官方 `reset()` 每集清空 per-episode 状态；SSM 是工作记忆，无法沉淀 32 任务 × 10 次、跨随机顺序与预约时段、跨换电会话的经验。
+- 接口自带的历史只到观测帧堆叠（且放大流量/延迟），无法表达“事件级、可校验、带置信度、可回溯归因”的经验（失败签名→恢复、标定残差、耗时先验、人为回滚模式）。
+- v4 冻结线要求不净增：PCG 已并入 SSM 前端（v4 中职责为逐帧规范化与回退），将其槽位换血为 LTM。
 
-- **I1 SKT（P0，冻结）**、**I2 SPT（P0，冻结）**、**I3 LSS（P0，冻结）**：同 v3，仅吸收 SSM 查询接口/版本同步。
-- **I4 JSP（P1）**：同 v3，另含 SBD 均衡采样（合并）。
-- **I5 RFR（P1）**：同 v3，另接 SSM 语义异常。
-- **I6 SSM（P1，本轮换血，替代原 I6 SBD）**
-  - **动机**：各模块每帧重复推断、指代与状态回归不可见、泛化五轴缺结构化先验；33k 演示与 rubric 可离线建先验图谱。
-  - **差异**：显式两层概率语义图（先验图谱 + 在线情境图），统一 `Q_ent/Q_pred/Q_anchor/Q_plan_ok`，带校准、时效、版本与回退；区别于 PCG 单帧 grounding 和 VLA 隐状态。
-  - **可行性**：中高——复用已有数据与现成视觉/关联/滤波组件，不训练大模型；无标定与遮挡通过不确定度 + 回退缓解。
-  - **资源**：33k 演示离线统计 + VLM/10% 人工抽检；在线更新目标 <20ms、显存增量 <5%；约 2–3 人周。
-  - **步骤**：rubric 谓词解析 → 演示挖掘/先验图谱 → 在线图原型/离线回放 → 接 SKT/SPT/RFR/BIC/EPC → 配对与消融。
-  - **风险**：错配/陈旧/跨模块放大/无标定/先验过拟合/延迟；缓解见 §4.8；kill 见 §4.9。
-- **I7 PCG（P2）**：同 v3，缩为逐帧前端/回退路径。
-- **I8 EVA（P2）**：同 v3，加 SSM 指标。
-- **I9 ASA（P2）**：同 v3。
-- **I10 EPC（P1）**：同 v3，接 `Q_plan_ok` 与状态回归重配速。
-- **I11 SUS（P1）**：同 v3，加 SSM 断言。
-- **I12 BIC（P1）**：同 v3，锚点走 SSM。
+### 5.2 差异（与相关方案）
 
-**冻结线复核**：总 12 项（P0=3：SKT/SPT/LSS；P1=6：JSP/RFR/SSM/EPC/SUS/BIC；P2=3：PCG/EVA/ASA）。下一轮只允许换血/深化，不允许净增。
+| 方案 | 记忆范围 | 表示/内容 | 写入/淘汰 | 延迟预算 | 适用 |
+|---|---|---|---|---|---|
+| `obs_delta_indices` 帧堆叠 | 单 episode 帧历史 | 原始观测堆叠 | 评测端固定窗口 | 线性增加 payload | 短时视觉上下文 |
+| VLA latent/keyframe memory（NativeMEM/SnapAct/MemBodied/HERM-VLA/S²Mem/D&R/RoboMemo） | 主要单 episode 长时程 | latent/keyframe/工作状态 | 学习式压缩/容量 | 推理内开销 | 长时程任务内历史 |
+| RAEM | 单任务/长时程情景 | 关键帧 + 语义索引 | RL 写入/释放 + 容量 | 检索开销 | 长时程基准 |
+| SSM（v4） | episode 内语义图 | 对象/部件/区域/关系/谓词 | 每集 reset | <20ms 更新 | 本集状态推理 |
+| **LTM（本项）** | **跨 episode/跨会话（可配置作用域）** | **结构化事件：情景/语义/程序性 + 版本/来源** | **事件触发写 + 隔离区晋升 + 效用/衰减/容量淘汰** | **快路径检索 p95≤10ms，fail-open；巩固异步** | **UniBot 多轮/多会话经验沉淀** |
 
-## 7. 训练与服务流程（v4 增量）
+### 5.3 严谨定义
 
-| 阶段 | 内容 | v4 新增 |
+**记忆系统**：$\mathcal{L} = (\mathcal{E}, \mathcal{S}, \mathcal{P}, \mathcal{I})$，其中 $\mathcal{E}$ 为情景记录集合、$\mathcal{S}$ 为语义聚合、$\mathcal{P}$ 为程序性参数/修正、$\mathcal{I}$ 为检索索引；所有存储均带命名空间
+$$\text{ns} = (\text{robot\_id}, \text{boot/session\_id}, \text{port\_id}, \text{skill\_scope})$$
+与版本 $\nu$。
+
+**情景记录**（事件级，非逐帧）：
+$$m = (k,\; x,\; y,\; \text{meta},\; \tau,\; \nu,\; u),$$
+其中
+- 键 $k$：指令嵌入 $e_\ell$ + 技能 token $s$ + 状态/谓词向量 $q_{\text{SSM}}$ + 失败签名 $f$（例如 `rollback:folded→unfolded`、`grasp_miss`、`support_drift`、`calib_residual`） + 可选对象/部件/区域 ref；
+- 上下文 $x$：技能参数/阶段、`plan_generation`、`map_version`、`mem_version`、机器人/启动会话 id；
+- 结果 $y$：rubric 步进展/成功/失败、恢复是否成功、动作残差/参数修正、耗时 $\Delta t$；
+- 元数据 $\text{meta}$：来源（offline prior / online event / human intervention indicator? 仅可见状态变化）、时间戳、作用域、可审计 id；
+- 时间 $\tau$、版本 $\nu$、效用/置信权重 $u\in[0,1]$。
+
+**写入算子**（事件触发，限速，异步入队）：
+$$\mathcal{L}_{t+1} = \operatorname{Decay}\circ\operatorname{Evict}\circ\operatorname{Write}(\mathcal{L}_t, \text{evt}_t).$$
+写入触发仅限：阶段/子目标完成或失败、SSM 检测到状态回归（folded→unfolded、zipped→open、contained→out、moved）、SPT 检测到停滞/恢复结果、RFR 故障分类、换电/重连后的标定残差变化、技能耗时显著偏离先验。每帧观测**不**写入；原始图像默认不持久化（可选仅存哈希/短命嵌入，受隐私与容量限制）。
+
+**巩固算子**（异步、空闲/低负载；不占快路径）：
+$$\text{episodic} \xrightarrow[\text{一致性}\ge n_{\min},\ \text{校验通过}]{\text{去重/聚类/冲突消解}} \text{semantic / procedural}.$$
+候选记录先进入隔离区（quarantine），满足 $n_{\min}$ 次一致观测且不冲突才晋升；冲突保留多版本或降低 $u$；每次巩固记录可重放日志。语义记忆聚合如每技能耗时分布 $\hat\mu_s,\hat\sigma_s$、失败-恢复先验 $P(\text{recover}\mid f,s)$、人为回滚模式、标定残差 $\hat\delta_{\text{cal}}$（按 boot/session 绑定）。程序性记忆保存可复用参数预设/修正量（抓取偏移、插入/对折/拉链动作残差），并标注适用版本。
+
+**淘汰/衰减**：以效用-成本评分
+$$\text{score}(m)=u\cdot e^{-\lambda \,\text{age}(m)}\cdot \text{reliability}(m) - c_{\text{store}}(m),$$
+保留容量上界 $M_{\max}$ 与每命名空间配额；低效用/过期/冲突记录降权或淘汰；删除可审计。
+
+**检索算子**：
+$$\operatorname{Ret}(q;\mathcal{L},k,\tau_{\max},B_{\text{ret}})\to \{(m_i,\hat p_i)\}_{i\le k},$$
+在延迟预算 $B_{\text{ret}}$ 内返回 top-$k$（最大年龄 $\tau_{\max}$），$\hat p_i$ 为校准后的“相关性/可用性”分数，附来源、年龄、版本与过期标志。实现允许近似最近邻/小型向量索引/缓存；预算超时立即返回空集（fail-open）。可用性分数需校准（例如温度/共形或经验频率），并设**门控** $g(q,m)=\mathbb{1}[\text{relevant}\wedge \text{confident}\wedge \text{in-distribution}\wedge \text{authorized}]$；仅在 $g=1$ 时向 SKT/SPT/EPC/RFR/BIC 提供 advisory 建议。
+
+**迟到反馈归因（hindsight）**。每个写事件带不可变索引 $\text{id}=(e_{\text{episode}}, t_{\text{mono}}, \text{plan\_gen}, \text{map\_ver}, \text{mem\_ver})$；若外部/离线结果在延迟 $\delta$ 后到达，更新对应记录的 $u$ 与标签，而不是更新“最近到达”的记录。借鉴 RAEM 的思想：当被存储的事件后来被检索且帮助了成功/恢复，则回溯提升其效用；被检索但未帮助/导致失败则降权；从未被检索且低使用的记录被容量淘汰。为防噪声，更新需满足证据阈值或批处理统计；支持离线重放复算。**禁止按到达顺序归因**。
+
+**版本一致性不变量**：
+- `plan_generation`、`map_version`（SSM）与 `mem_version`（LTM 快照）随每个动作块记录；返回块必须同一代数；
+- 快路径读只有在版本差在允许范围内才作为硬门控输入，否则降级为 advisory/忽略；
+- `reset()` 只清 episode 层，不修改持久 LTM（除非 `LTM_SCOPE=off` 时清理会话缓存）；跨端口在线写默认命名空间隔离；
+- 容量/内存/查询延迟有硬上界。
+
+### 5.4 离线构建：`unibot_ltm_atlas`（设计资产，非官方发布）
+
+1. **Rubric 解析**：32 个任务 `info.json` 的 `score_steps`/权重、完成谓词与回滚谓词（本轮仅复核 T16，其余列入下一轮核对表）；与 SKT SkillGraph 共用节点/技能 id。
+2. **33k 演示事件挖掘**：对官方 LeRobot v3 演示（32k/33,276 episodes）检测夹爪开合、EE 位移/速度/加速度、接触/支撑变化、容器包含、折叠/拉链/插入等事件；按技能聚合耗时分布 $\hat\mu_s,\hat\sigma_s$（回填 EPC）、对象/部件/区域先验、失败-恢复候选；标注为离线统计先验。
+3. **人为干扰模式资产**：从 rubric 的 human 注记（如 T16 翻开、T19 拉开、T18 移动）与扰动脚本生成“回滚签名”模板，用于在线快速匹配与恢复建议；明确这些是离线先验而非评测时必然出现的事件。
+4. **标定残差记忆**：设计换电/重连后的零位/相机/夹爪一致性检查（接 BRS），记录每台机器人/每次启动的残差统计作为语义先验；不假定有外参。
+5. **10% 人工抽检/一致性报告**：事件挖掘与回滚签名做小样本人工核验，记录标注一致性与不确定度；输出可复现实验资产与版本。
+
+### 5.5 在线生命周期与伪代码
+
+```python
+class LongTermMemory:
+    SCOPES = ("off", "session", "persistent")
+
+    def __init__(self, atlas, cfg):
+        self.ns = (cfg.robot_id, cfg.boot_id, cfg.port_id)
+        self.scope = cfg.ltm_scope               # 默认保守：session 或 off（按规则确认）
+        self.quarantine = []                    # 待晋升
+        self.store = DurableStore(cfg.path, ns=self.ns) if self.scope != "off" else None
+        self.index = AnnIndex(atlas.semantic_index, max_entries=cfg.max_entries)
+        self.write_q = AsyncQueue(maxsize=cfg.max_write_q)
+        self.mem_version = 0
+        self.worker = BackgroundWorker(self._consolidate_loop)
+
+    def query_bounded(self, q, budget_ms, scope):
+        t_end = monotonic() + budget_ms / 1000.0
+        if self.scope == "off" or self.store is None and q.is_episode_only:
+            return MemoryHits.empty()
+        # 1) 先用进程内免费缓存/预取（无 IO）
+        hits = self.index.lookup_cache(q.k, top_k=self.cfg.k, deadline=t_end)
+        if hits.empty and monotonic() < t_end:
+            hits = self.index.lookup_ann(q.k, top_k=self.cfg.k,
+                                         deadline=t_end)   # 可中断/有界
+        hits = [h for h in hits if self.gate(q, h) and h.age <= self.cfg.tau_max]
+        return MemoryHits(hits, mem_version=self.mem_version,
+                          stale=(monotonic() >= t_end))
+
+    def enqueue_event(self, state, skill, chunk, out, timestamps):
+        if self.scope == "off":
+            return
+        evt = Event.from_runtime(state, skill, chunk, out,
+                                 timestamps=timestamps,
+                                 plan_gen=state.plan_generation,
+                                 map_ver=state.map_version,
+                                 mem_ver=self.mem_version,
+                                 ns=self.ns)
+        try:
+            self.write_q.put_nowait(evt)        # 绝不阻塞关键路径
+        except QueueFull:
+            self.metrics.inc("ltm_write_drop")  # 丢弃并记录
+
+    def _consolidate_loop(self):
+        while not stop:
+            batch = self.write_q.pop_batch(max_n=self.cfg.batch_n)
+            if not batch:
+                sleep_idle(); continue
+            # 去重、冲突检测、quarantine 计数、晋升/衰减
+            self._apply_decay_and_evict()
+            self._update_index_if_consistent()
+            self.mem_version += 1               # 单调版本；只在持久快照切换时递增
+
+    def reset_episode(self, episode_id):
+        # 只清 episode 级缓存/查询缓存；持久记忆不因 reset 被清空
+        self.index.clear_episode_cache(episode_id)
+        assert self.store is None or self.store.namespace_isolated(self.ns)
+```
+
+**作用域/合规策略（关键诚实边界）**：
+
+- `off`：不写不读在线记忆，仅使用离线先验（最保守，保证完全可复现）；
+- `session`：同一评测会话/进程内跨 episode 积累，进程重启即清；用于验证“跨 episode 记忆收益”且风险较低；
+- `persistent`：跨会话持久化到磁盘/独立存储，需主办方规则明确允许；默认不启用，且必须按端口/机器人命名空间隔离、支持删除与审计。
+
+官方文档只明确 `reset()` 清除 per-episode 状态，并未明文允许或禁止跨 episode 记忆；**须在提交前向主办方确认**。默认评测配置走 `off` 或 `session`（若确认允许），并保留一键切换；任何持久化只影响记忆层，不影响 `meta.token`/动作格式/端口隔离。
+
+### 5.6 与既有模块接口
+
+- **SKT**：技能参数 grounding 时可查 LTM 程序性修正（如抓取偏移/插入参数），仅当校准门控通过；不改变技能分类定义。
+- **SPT**：进度/回滚事件写入 LTM；`rollback_score` 与 LTM 检索的“历史恢复模式”融合（advisory）；delayed labels 带时间戳回写。
+- **SSM**：episode 工作记忆；在 episode 开始时作为 LTM 查询上下文，在事件发生时产生记忆写入信号；`map_version` 与 `mem_version` 一同生效；PCG 规范化已并入 SSM 前端。
+- **RFR**：失败分类/恢复结果写入 LTM；RFR 可检索“同失败签名下的成功恢复动作/参数”，但仍用 SSM/观测验证后执行；恢复失败不污染其他命名空间。
+- **EPC**：读取 LTM 的技能耗时先验 $(\hat\mu_s,\hat\sigma_s)$ 校准每技能时间配额与重配速；记忆检索/通信等待计入 ATR；记忆失效时不使用过期先验。
+- **BIC**：支撑臂保持与双臂角色模式可复用 LTM 中“同任务/同技能成功的 lead/support 参数”，但同步切片与 `plan_generation/map_version` 断言不变；记忆查询不得阻塞双臂同步块。
+- **SUS**：LTM 存储容量/写队列/查询延迟/RSS/持久化崩溃恢复/命名空间隔离/版本断言纳入 soak；网络注入下验证 write_drop 不造成控制异常；BRS 增网络/记忆存储自检。
+- **EVA**：离线检索/归因指标 + 在线配对（LTM on/off、scope、迟到反馈、负迁移）；`off` 为基线。
+- **ASA**：LTM 建议进入策略前的参数修正仍需经过动作平滑/幅值/形状检查；延迟降级动作同样过 ASA。
+- **JSP**：训练时可选用 LTM 事件模板做数据增广（可选，不改变核心训练目标）。
+
+### 5.7 可行性、资源与步骤
+
+- 可行性：中高。所需组件为事件抽取、轻量嵌入/ANN 索引、结构化存储、异步巩固与统计先验；**不训练大模型**，离线明确定义的事件签名与先验可先验证；难点在无 task id 下的检索键设计、跨任务负迁移控制、与官方规则的作用域合规确认、延迟预算内检索。
+- 资源：离线演示挖掘（现有 32k/33k 数据，无需新采集）；VLM/人工抽检小样本；在线为内存索引 + 磁盘持久化（按作用域），CPU 轻量；GPU 增量可忽略（假设），RSS 上界与存储配额需实测；开发约 2–3 人周（离线 atlas 1 周，在线/存储/接口 1–2 周）。
+- 步骤：
+  1. 解析 32 rubric + 事件签名/回滚谓词规格（补齐 T16 之外核对表）；
+  2. 33k 演示事件挖掘 + 抽检 → `unibot_ltm_atlas` v0；
+  3. 离线检索/归因评测（模拟延迟反馈、跨集重复、负迁移）与预算内检索原型；
+  4. 在线 LTM（情景/语义/程序性、隔离/版本/作用域）与 SSM/SPT/RFR/EPC 接口；
+  5. 接 SUS soak/网络注入/存储崩溃恢复；与 LSS-C 的预算耦合压测；
+  6. 配对评测与消融，按 kill/规则决定 scope 与保留级别。
+
+### 5.8 风险与缓解
+
+| 风险 | 表现 | 缓解 |
 |---|---|---|
-| S0 | 基线复现 + 工程坑 + p95 画像 | + SSM 回放前端/延迟基线 |
-| S1 | SkillGraph + SPT 离线训练 + 共形校准 | + 解析 rubric 谓词 + 33k 演示语义事件挖掘 → 先验图谱 |
-| S2 | 技能条件策略 SFT | + 技能参数改用 SSM 节点 id 的合成样本增强（可选，离线） |
-| S3 | JSP 联合训练/蒸馏（含 SBD 采样） | + 合并 SBD，不变 |
-| S4 | DAgger + RFR 真机恢复 | + SSM 语义异常标签与重抓目标 |
-| S5 | LSS + EPC + SUS + BIC + SSM 集成 | + `map_version` 双同步 + soak 断言 + BRS |
-| S6 | 全 32 任务评测 + 消融 + 报告 | + SSM on/off、先验/在线、回滚检测报表 |
+| 规则/合规误判（跨 episode 记忆） | 被判违规或不可复现 | 默认 `off/session`；提交前确认；可一键关闭；持久记忆命名空间隔离、可审计删除；不改变接口协议 |
+| 过期/错误记忆放大 | 用旧参数/旧恢复建议导致新失败 | 年龄衰减、门控 $g$、分布外检测、版本断言、关键动作前用当前观测/SSM 复核；advisory-only |
+| 负迁移/过拟合 | 对未见任务或不同机器人有害 | 命名空间隔离、每机器人/会话先验分离；离线留一任务/会话验证；在线仅高置信使用；不把单次成功当先验 |
+| 延迟挤占关键路径 | 检索/写入拉高 `get_action` p95 | 硬预算 + fail-open + 异步写/后台巩固 + 写队列丢弃；压测断言 |
+| 迟到反馈归因错误 | 把成功归给错误动作 | 单调时间戳 + episode/plan/map/mem 版本对齐；hindsight 回溯更新；延迟到达不覆盖最近记录；可重放 |
+| 人为干扰记忆不足 | 每任务仅约 2 次该类 episode | 离线扰动先验 + 跨任务“回滚签名”泛化；不依赖记忆必然命中；SSM/SPT 仍为主检测 |
+| 存储/内存增长/崩溃损坏 | RSS 上升、重启后状态异常 | 容量上限/配额/衰减淘汰；WAL/原子写与完整性校验；8h soak + 崩溃注入；损坏则隔离重建 |
+| 隐私/数据卫生 | 持久化原始图像/敏感信息 | 默认只存事件摘要/嵌入/哈希/参数；不存原始帧；作用域与删除策略可审计 |
 
-算力预算同 v3（参考 8×A100/H100 量级；FLUX 128k steps 参考）；SSM 不新增训练算力需求，只增加轻量在线推理与少量离线标注。
+### 5.9 Kill criteria
 
-## 8. 实验设计（v4 增量）
+1. 离线检索/服务效用不达门槛：在留出任务/会话上，LTM 建议的校准效用/门控精度不足（如 top-1 有用率 <50% 或负迁移 >1pp）→ 收缩为离线先验，不启用在线检索；
+2. 在线配对中 LTM on 相对 off 成功率下降 >1pp，或未见任务显著下降 → 关闭在线 LTM（保留离线与离线诊断）；
+3. 记忆查询 p95 >10ms 或引发 `get_action` p95 恶化 >20% → 从快路径移除（仅离线/异步）；
+4. `reset()` 隔离/跨端口泄漏/版本不一致任一不通过 → 立即禁用 LTM，修完再验；
+5. 规则确认不允许跨 episode 持久化 → 仅 `off`（或经允许的 `session`），释放 P2 槽位待下一轮评估（不净增清单）。
 
-### 8.1 离线评测（先做，不依赖真机评测时段）
+## 6. 其余模块（继承 v4，摘要 + v5 接口增量）
 
-| 指标 | 定义 | 目标（假设） |
+- **I1 SKT（P0，冻结）**：32 rubric → 共享技能 token + SkillGraph；v5 允许技能参数引用 LTM 程序性条目（经门控），不新增技能类别。
+- **I2 SPT（P0，冻结）**：轻量时序头输出进度/边界/停滞/回滚；v5 产出写入 LTM 的事件与迟到标签的时间戳/版本；kill 同 v4。
+- **I3 LSS-C（P0，深化）**：端到端延迟契约、流量工程、共享后端延迟感知调度、AoI/饥饿、降级、§6 正则性；kill 见 §4.9。
+- **I4 JSP（P1）**：共享骨干 + 多任务头/蒸馏/DAgger；含 SBD 均衡采样；v5 可选延迟增强与 LTM 事件模板增广（可选）。
+- **I5 RFR（P1）**：夹爪一致性/跟踪误差/反向率/SPT 停滞回滚/人手检测；v5 失败签名写入与成功恢复检索；延迟降级触发保守回退。
+- **I6 SSM（P1）**：episode 内语义情境图；**PCG 并入其前端**（规范化/回退）；v5 为 LTM 提供上下文/事件与 `map_version`，查询接口不变。
+- **I7 LTM（P2，换血）**：见 §5；kill 见 §5.9。
+- **I8 EVA（P2）**：冻结基准/配对/多种子/CI/失败分类；v5 增加延迟/记忆/归因/负迁移指标与网络注入协议。
+- **I9 ASA（P2）**：动作平滑/反向/抖动惩罚；v5 作为 §6 动作统计正则性与延迟降级动作的最终闸门。
+- **I10 EPC（P1）**：任务级配速 + 在线重配速 + ATR≥0.85；v5 接入 LTM 耗时先验与通信/记忆等待计时；kill 同 v4。
+- **I11 SUS（P1）**：soak≥8h、泄漏审计、reset 自检、滚动重启、BRS 换电自检；v5 增网络/抖动/丢包注入、共享后端压测、LTM 存储/版本/容量/崩溃恢复与 §6 正则性。
+- **I12 BIC（P1）**：lead/support 角色 + 协调模式 + support 低频保持 + 双臂同步切片；v5 保证延迟/记忆不破坏同代同步与 `pivot` 同步。
+
+## 7. 创新点清单（完整字段，v5 共 12 项）
+
+- **I1 SKT（P0，冻结）**、**I2 SPT（P0，冻结）**：同 v4，仅接 LTM/延迟事件接口。
+- **I3 LSS-C（P0，深化，不新增）**
+  - **动机**：官方网络接口（websockets+msgpack）、4 相机 payload、metadata 流量杠杆、N 端口共享后端与 §6 延迟波动/动作统计公示，使端到端延迟成为闭环与可信度一等约束。
+  - **差异**：延迟分解 + p95/p99/抖动契约 + 流量工程 + 延迟感知多端口调度 + AoI/饥饿 + 降级 + 动作正则性；区别于仅推理/缓存视角的 v4 LSS 与通用 LLM serving。
+  - **可行性**：高——主要为服务工程、配置标定、调度与轻量适配；依据 ActECC/Armory/CRC/DASH 等外部工作（设计映射需实测）。
+  - **资源**：复用推理预算；新增网络注入测试台与压测；轻量延迟适配训练（可选小成本）。
+  - **步骤**：S0 画像/配置扫描 → 异步/预分配/调度原型 → 延迟增强适配 → 共享后端压测/网络注入 → §6 正则化/soak → 配对评测。
+  - **风险**：预算误设、共享后端拖慢、减配损精度、补偿失配、动作统计异常；缓解见 §4.8；kill 见 §4.9。
+- **I4 JSP（P1）**：同 v4，含 SBD 合并；可选延迟增强/LTM 事件增广。
+- **I5 RFR（P1）**：同 v4，增 LTM 失败签名/恢复检索与延迟保守回退。
+- **I6 SSM（P1）**：同 v4；**收编 PCG**；为 LTM 提供上下文/事件；失败/回滚检测不变。
+- **I7 LTM（P2，本轮换血，替代原 I7 PCG）**
+  - **动机**：SSM 每集 reset，跨 32×10/随机顺序/预约时段/换电会话无经验沉淀；帧堆叠无法替代事件级压缩记忆；需延迟有界且可审计。
+  - **差异**：四层记忆（工作=SSM / 情景 / 语义 / 程序性）+ 事件触发写 + 隔离区晋升 + 效用/容量淘汰 + 有界检索 fail-open + 版本/作用域隔离 + 迟到反馈 hindsight 归因；区别于 episode 内 VLA 记忆与常规 replay buffer。
+  - **可行性**：中高——事件抽取 + ANN/结构化存储 + 异步巩固 + 统计先验，不训练大模型；难点在无 task id 的检索键、负迁移与规则确认。
+  - **资源**：33k 演示离线统计 + 小样本人工抽检；在线内存/CPU/磁盘按作用域；GPU 增量小（假设）；约 2–3 人周。
+  - **步骤**：rubric 核对/事件签名 → 演示挖掘/atlas → 离线检索/归因评测 → 在线 LTM 与接口 → 接 SUS/延迟预算 → 配对与消融。
+  - **风险**：合规、过期放大、负迁移、关键路径延迟、迟到归因、记忆不足、存储增长、隐私；缓解见 §5.8；kill 见 §5.9。
+- **I8 EVA（P2）**：同 v4，增延迟/记忆/归因/负迁移指标与网络注入协议。
+- **I9 ASA（P2）**：同 v4，增 §6 正则性与延迟降级动作闸门。
+- **I10 EPC（P1）**：同 v4，接 LTM 耗时先验与等待时长。
+- **I11 SUS（P1）**：同 v4，增网络注入/共享后端/LTM 存储与版本/§6 正则性 soak。
+- **I12 BIC（P1）**：同 v4，保证延迟与记忆不破坏双臂同步与 `plan_generation/map_version` 断言。
+
+**冻结线复核**：总 12 项（P0=3：SKT/SPT/LSS-C；P1=6：JSP/RFR/SSM/EPC/SUS/BIC；P2=3：LTM/EVA/ASA）。下一轮只允许换血/深化，不允许净增。
+
+## 8. 训练与服务流程（v5 增量）
+
+| 阶段 | 内容 | v5 新增 |
 |---|---|---|
-| 谓词 F1 | 在留出任务/演示上，对 rubric 谓词与变化事件的 F1 | ≥0.85（接入门槛 0.8） |
-| 谓词校准 ECE | 谓词概率与经验频率的校准误差 | ≤0.10（上限 0.15） |
-| 实体关联身份切换率 | 每集对象 id 被错误交换的次数/集 | <2%/集 |
-| 指代 grounding 准确率 | 歧义引用（左/右/里面/部件）命中率，SSM vs PCG | 相对提升 ≥10pp |
-| 回滚检测 | 人为翻开/拉开/移动脚本的检测延迟与误报 | 延迟 <1s，误报 <5% |
-| 更新开销 | 单次更新耗时/内存/节点数上界 | p95 <20ms，显存增量 <5% |
+| S0 | 基线复现 + 接口/工程坑 + 延迟画像与 §6 正则性基线 | + payload/`image_resize`/堆叠/$T_a$ 扫描；网络注入测试台；`reset()` 隔离测试 |
+| S1 | SkillGraph + SPT 离线训练 + SSM 离线图谱 | + 32 rubric 核对表补齐；33k 演示事件挖掘 → `unibot_ltm_atlas` v0；LTM 离线检索/归因评测 |
+| S2 | 技能条件策略 SFT | + 可选轻度延迟增强（观测年龄/动作后缀条件）；LTM 参数修正模板（离线） |
+| S3 | JSP 联合训练/蒸馏（含 SBD 采样） | + 可选事件模板增广；其余不变 |
+| S4 | DAgger + RFR 真机恢复 | + 失败签名/恢复事件写入；迟到标签时间戳对齐管线 |
+| S5 | LSS-C + EPC + SUS + BIC + SSM + LTM 集成 | + 双平面异步、版本断言、共享后端压测、8h soak、网络注入、LTM 崩溃恢复 |
+| S6 | 全 32 任务评测 + 消融 + 报告 | + LTM on/off、scope、延迟注入、迟到反馈、负迁移与 §6 正则性报表 |
 
-### 8.2 在线/配对评测（与 v3 的 EVA 协议一致）
+算力预算同 v4（参考 8×A100/H100 量级；沿用既有数据资产）；v5 不新增重训练需求，主要增加服务端工程、网络测试台与轻量离线统计/标注成本。
 
-- 任务：优先语义密集/双臂任务（T16 叠毛巾、T18 收拾书包、T19 拉上拉链，以及 toolbox/syringe/earphones 类，具体清单待对 32 个 info.json 核验）。
-- 因子：SSM off（v3 路径）/ SSM on；先验 only / 在线 only / 先验+在线；静态图 / 动态图；更新频率 1/2/5Hz；人为干扰脚本（翻开、拉开、移动）与干扰物/背景变化。
-- 主指标：成功率、步骤分、ATR、配速偏差、回滚检测延迟/误报、`plan_generation_gap`、`map_version_gap`、p95 延迟、显存/RSS；配对 100 episodes（双臂高功效子集 200 episodes），3 seeds 用于学习组件，Wilcoxon p<0.05；预注册功效分析沿用 v3（17% 翻转 / 100 episodes ≈12pp 分辨率）。
-- 预期（假设，非结果）：语义密集子集成功率 +3–8pp、步骤分提升、人为干扰续跑造成的浪费下降、ATR 更接近配速；开销在可接受范围。若与预期相反按 §4.9 kill。
+## 9. 实验设计（v5 增量）
 
-### 8.3 消融
+### 9.1 离线评测（先做，不依赖真机时段）
 
-1. SSM on/off；2. 先验图谱 on/off（检验 UniBot-V1 先验价值）；3. 在线更新 on/off（静态图）；4. 谓词接入 SPT/BIC/EPC/RFR 的逐模块开关（定位收益来源）；5. 无标定/标定融合消融；6. 候选滞回与 trust gating on/off。
+| 指标 | 定义 | 目标（假设，S0 校准） |
+|---|---|---|
+| 记忆检索有用率（top-k） | 留出任务/会话上，命中的建议被验证为正确/有用的比例 | ≥60%（接入门槛 50%） |
+| 记忆门控精度/召回 | 门控 $g=1$ 的建议中正确比例与应召回比例 | 精度 ≥0.9；负迁移 ≤1pp |
+| 延迟反馈归因准确率 | 模拟延迟到达结果下，回溯更新到正确事件的比率 vs 到达顺序归因 | 显著高于到达顺序（如 ≥90% vs <60%） |
+| 回归/负迁移 | 未见任务/不同机器人上的成功率变化 | 下降 ≤1pp |
+| 检索延迟 | 快路径查询 p95/p99（内存/磁盘混合） | p95 ≤10ms，超时 fail-open 100% |
+| 存储边界 | 条目数/RSS/WAL 重放/崩溃恢复 | 有界；崩溃后可恢复且无版本错乱 |
+| 延迟画像 | S0 模拟网络（净包/抖动/丢包）下服务时间分布与动作年龄 | 建立基线；满足 §4.2 契约（待实测调参） |
+| §6 正则性代理 | 动作形状/有限性/一阶差分离群率/双臂一致性 | 形状合法 100%，离群率 ≤阈值 |
 
-## 9. 资源、成本与计划（v4 增量）
+### 9.2 在线/配对评测（沿用 v4 EVA 协议）
 
-- 资源：沿用 v3（32k 官方演示 Apache-2.0 + 标注 + 少量真机失败日志；训练 8×A100/H100 量级；服务目标 ≤1 GPU/机器人）。SSM 新增：离线图谱统计与 10% 人工抽检；在线更新与预分配；无需新采集。
-- 计划（在 v3 的 6 周 MVP / 11 周完整计划上插入）：
-  - W1–W2：解析 rubric 谓词 + 演示挖掘 → 先验图谱 v0；离线评测框架。
-  - W3–W4：在线 SSM 原型 + 回放 + 接口 mock；延迟/内存画像。
-  - W5：接 SPT/SKT/RFR（先读查询，保守门控）；配对初测。
-  - W6：接 BIC 锚点 + EPC 依赖 + SUS 断言；MVP 里程碑（SSM on/off 报告）。
-  - W7–W9：完整消融（先验/在线/频率/无标定）+ BRS 换电相机自检 + 注入测试。
+- **任务**：语义/干预密集与双手任务优先（T16 叠毛巾、T18 收拾书包、T19 拉上拉链，及 toolbox/syringe/earphones 类，最终清单待 32 info.json 核对后固定）；另选未见任务子集检验负迁移。
+- **因子**：
+  1. LTM：off / session / persistent（若规则允许）；先验-only / 在线检索；写队列开/关；
+  2. LSS-C：v4 LSS 基线 / LSS-C（调度开/关、延迟增强开/关、payload 配置 A/B、$T_a$）；
+  3. 网络注入：名义 / 中位延迟 50ms 低抖动 / 150ms 高抖动 / 500ms+尖峰+丢包（本地 harness/代理；评估端网络不可控，结果区分标注）；
+  4. 人为干扰脚本：翻开毛巾、拉开拉链、移动文具盒/书包；
+  5. 迟到反馈：即时 / 延迟 1 episode / 跨会话到达。
+- **主指标**：成功率、步骤分、ATR、恢复成功率、starvation/超时率、动作年龄、服务 p95/p99/抖动、记忆检索 p95/命中率、版本不一致率、§6 正则性指标、RSS/显存/存储增长；配对 100 episodes（双臂/干预子集 200），学习组件 3 seeds，Wilcoxon p<0.05；功效分析沿用 v4（17% 翻转 / 100 episodes ≈12pp 分辨率）。
+- **预期（假设，非结果）**：LTM session 在重复/恢复/耗时先验上带来 +2–5pp（对第一遇见的任务收益较小，严禁宣称必然）；LSS-C 名义非劣，高抖动下成功率下降 ≤2pp、starvation 明显下降；所有记忆延迟在预算内；若无收益或负迁移按 kill 处理。
+
+### 9.3 消融
+
+1. LTM 三存储层（情景/语义/程序性）分别开关；
+2. hindsight 回溯归因 vs 到达顺序归因 vs 不归因；
+3. 记忆门控/衰减/容量策略；
+4. 记忆检索预算（0/5/10/20ms）与 fail-open 行为；
+5. LSS-C 各组件（流量配置、调度、延迟补偿、正则化）；
+6. 网络注入水平 × $T_a$ × `image_resize` 配置；
+7. `reset()` 隔离与端口命名空间隔离的故障注入测试；
+8. 延迟增强训练开/关。
+
+## 10. 资源、成本与计划（v5 增量）
+
+- 资源：沿用 v4（32k 官方演示 Apache-2.0 + 标注 + 失败日志；训练 8×A100/H100 量级；服务 ≤1 GPU/机器人）；新增服务端压测机/本地网络注入测试台、轻量 LTM 存储（CPU/RAM/磁盘可配置配额）、少量人工抽检；不新增真机采集。
+- 计划（在 v4 的 6 周 MVP / 11 周计划上插入）：
+  - W1：S0 延迟画像、payload/`image_resize`/堆叠/$T_a$ 扫描、§6 正则性基线、`reset()` 隔离测试；32 rubric 核对表；
+  - W2：33k 演示事件挖掘 + `unibot_ltm_atlas` v0 + 离线检索/归因评测；
+  - W3：LTM 在线原型（三层存储/门控/异步/版本）+ 预算内检索；
+  - W4：LSS-C 端到端契约（服务端异步化/预分配/调度/降级） + 网络注入压测；
+  - W5：接 SKT/SPT/RFR/EPC 的 LTM 接口；延迟增强轻量适配；配对初测；
+  - W6：接 BIC/SUS/SSM/PCG 合并与 §6 正则性断言；MVP 里程碑（LTM on/off + 延迟注入报告）；
+  - W7–W9：完整消融（作用域、迟到反馈、负迁移、调度、配置）+ 8h soak/崩溃恢复/共享后端压测；
   - W10–W11：全 32 任务评测、报表与 kill/保留决策。
-- 成本口径：除 v3 的 GPU·s/成功、$/100 episodes、人力值守时长/评测时段外，新增 SSM 离线标注工时与在线 CPU/iGPU 占用；目标不改变 ≤1 GPU/机器人。
+- 成本口径：在 v4 的 GPU·s/成功、$/100 episodes、人力值守时长/评测时段基础上，新增网络测试台与压测机时、LTM 存储/IO、少量标注抽检；目标不改变 ≤1 GPU/机器人。
 
-## 10. 风险、诚实边界与 kill criteria
+## 11. 风险、诚实边界与 kill criteria
 
-- 沿用 v3 诚实边界：官方手册（Feishu）截至 2026-12-22 不可访问；排行榜 Coming Soon；TabTabTab 数据为团队自报；v3 推断 1/2（双臂计划代际撕裂、长会话漂移）仍为我们的架构分析；本轮 SSM 收益为假设，须离线与配对实验验证。
-- v3 kill criteria 7/8/9（EPC/soak/BIC）保留；本轮新增 SSM kill criteria 见 §4.9。
-- 特别边界：SSM 的语义先验图谱是**我们从公开 rubric/演示构建的资产**，不是官方提供的标注；谓词定义与阈值需与 rubric 实际 `score_steps` 逐项核对（本轮未重抓 32 个 info.json，下一轮应补全核对表）。
-- **最大风险**：地图错配/过期会把错误的语义事实放大到 SPT/BIC/RFR/EPC 形成系统性误导 → 必须保守门控、原图复核、版本/时效断言与逐模块回退。
+- 沿用 v4 诚实边界：官方手册截至 2026-12-23 未访问；排行榜 Coming Soon；TabTabTab 数据为团队自报；本方案中“LTM 收益、延迟契约阈值、网络注入响应、负迁移控制”均为待验证假设；外部记忆/延迟工作为论文（preprint/会议）而非本赛事官方结果；本轮只复核了 T16 `info.json`，其余 31 个核对表待补。
+- **规则边界（最高优先）**：官方仅明确 `reset()` 清 per-episode 状态，未明文说明跨 episode 记忆是否允许；默认采用 `off/session`（经确认后）并在报告披露作用域；不修改接口协议、不跨端口共享在线状态、不持久化原始图像。
+- **能力边界**：服务端不能控制评测端采样/序列化、网络路径与 `get_action` 调用节拍；$T_a$、观测键、`image_resize` 为提交期固定配置；延迟补偿效果依赖年龄估计精度与训练分布；LTM 无法弥补观测不足或未知物体识别失败。
+- v4 kill criteria 保留；v5 新增 LSS-C kill 见 §4.9、LTM kill 见 §5.9。
+- **最大风险**：长期记忆一旦在评测中越界持久化/跨端口泄漏或检索写入拖入关键路径，会造成 `reset()` 隔离失效、不可复现、负迁移，并与网络抖动叠加被 §6 的延迟与动作统计公示放大为系统性成绩风险；必须默认零记忆快路径、显式作用域开关、保守门控、版本断言与延迟 fail-open。
 
-## 11. 一句话下注
+## 12. 一句话下注
 
-**押注：把「语义建图」做成跨模块共享的两层语义情境图（UniBot-V1 先验图谱 + 在线概率情境图），用同一张图解决歧义 grounding、T16/T18/T19 人为状态回滚检测与 BIC 支撑锚点；通过 SBD 并入 JSP 换出 I6 槽位，清单仍 12 项、几乎纯软件、复用官方 33k 演示即可先离线验证。**
+**押注：把「长期记忆」做成慢路径、可审计、延迟有界且迟到反馈按时间戳回溯归因的四层记忆（I7 LTM），把「通信延迟」做成快路径的端到端延迟契约（I3 LSS-C：流量工程 + 多端口延迟感知调度 + AoI/饥饿 + 降级 + §6 正则性），以 PCG 并入 SSM 换出 LTM 槽位、清单仍 12 项；几乎纯软件，可用 33k 演示离线建记忆图谱、用网络注入与回放先验证。**
 
-**最大风险一句话**：若 SSM 的实体关联/谓词校准不过关，错误的“语义事实”会经 SPT→EPC/RFR→BIC 链路放大成系统性误判，故必须先离线达标再逐模块门控接入。
+**最大风险一句话**：若 LTM 越界跨 episode 保留脏状态或检索/写入挤占关键路径，就会同时破坏 `reset()` 隔离、可复现性与 §6 的延迟/动作统计可信度，因此必须默认零记忆快路径、作用域开关、门控与 fail-open。
 <!-- ARTIFACT:END -->
