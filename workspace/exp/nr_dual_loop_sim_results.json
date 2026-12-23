@@ -1,0 +1,30 @@
+{
+  "sim1_inquiry": {
+    "passive_entropy": 0.8466777322999675,
+    "passive_acc": 0.7495,
+    "active_entropy": 0.19584768198516128,
+    "active_acc": 0.95725,
+    "avg_queries": 1.18975,
+    "budget": 2
+  },
+  "sim2_shaping": {
+    "policy_mismatch_total": 4,
+    "policy_mismatch_strict": 0,
+    "q_diff_from_potential_invariance": 4.440892098500626e-16,
+    "max_abs_dV_nonterminal": 4.440892098500626e-16,
+    "terminal_V_shaped_minus_base": 0.0
+  },
+  "sim3_reward_hack": {
+    "a_safe": 0.39,
+    "a_proxy": 1.0,
+    "u_safe": 0.6568829414213397,
+    "u_proxy": -0.41831563888873413,
+    "p_safe": 0.7898639287992353,
+    "p_proxy": 0.9816843611112658,
+    "detection_rate": 1.0,
+    "mean_detect_step_given_detect": 0.04875,
+    "false_alarm_rate": 0.0005,
+    "true_util_no_audit": -0.41831563888873413,
+    "true_util_with_audit": 0.6551357437283359
+  }
+}
