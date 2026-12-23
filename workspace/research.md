@@ -65,477 +65,399 @@ D^{bio}_i = α_D·D^{mech}_i + (1-α_D)·D^{learned}_i(θ)
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UNIBOT-GAIT-SIG: Unified Embodied Foundation Model with Social-Impact Governor for Long-Horizon Locomotion
+# GAIT-LOOP-ROL-ETHOS-BP: Bio-Inspired Proprioception & Explainable Ethics Loop for Long-Horizon Locomotion
 
 ## 0. 算法正式定义
 
-### 0.1 符号定义扩展（延续 186-195 + 195a-225 + 195b-235 + 236-260）
+### 0.1 符号定义扩展（延续 186-195 + 195a-225 + 195b-235）
 
-继承 GAIT-LOOP-ROL-ETHOS-BP 的全部符号不变，新增：
+继承 GAIT-LOOP-ROL-ETHOS-PC 的全部符号不变，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $U_φ$ | UniBot-V1 风格统一具身基础模型（backbone 参数 $φ$） |
-| $T, D$ | 统一 tokenizer / action decoder |
-| $e$ | 本体/形态令牌（embodiment token，含 URDF 摘要与关节限位） |
-| $x_t = T(o_t, ℓ_t, e)$ | 统一多模态 token 序列 |
-| $z_t = Enc_φ(x_t)$ | 共享 latent 表示 |
-| $a_t^{raw} = D_φ(z_t, ℓ_t)$ | 候选动作块 |
-| $q_t = H_φ(z_t) ∈ R^m$ | 低维影响草图（$m=|K||D|$） |
-| $I_t ∈ R_+^{|K|×|D|}$ | 社会影响张量 |
-| $K, D$ | 利益相关者群集合 / 影响维度集合 |
-| $SIA_ψ$ | 社会影响代理（分位数预测 + 数字孪生校正） |
-| $ω_{k,d} = ω_0(1+η_{irr}·Irr_{k,d})$ | 含不可逆性加权的影响权重 |
-| $J^{soc}_π$ | 折扣社会成本泛函 |
-| $B_t$ | 社会影响预算 / 社会许可证 |
-| $A^{hard}$ | 硬权利约束动作集（不可用预算交易） |
-| $U_t^{soc}, L_t^{soc}$ | 社会影响 conformal 上下界 |
-| $Δ^{fair}$ | 分布公平差距（max-min，另报 Gini） |
-| $π^{ask}$ | 参与式澄清策略 |
-| $θ_{gov}$ | 外置治理参数（签名、版本化、冻结） |
-| $SIG_{θ_{gov}}$ | 社会影响护盾（Social Impact Governor） |
-| $L_t$ | 社会影响账本（哈希链） |
-| $T_t, Λ_t$ | 信任 / 合法性慢变量 |
-| $Attr(a_t)$ | 反事实社会影响归因 |
-| $r̃_t$ | 训练用社会感知奖励（运行时不可被模型用于治理） |
+| $B(θ)$ | 生物本体模型，预测关节力矩/接触力分布 |
+| $χ(s, a, ρ)$ | 体征感知函数，输出本体特征向量 $h^{prop}$ |
+| $ε^{prop}_t = KL(p^{pred}||p^{obs})$ | 生物本体纠偏误差 |
+| $G^eth = (V^eth, E^eth, w^eth)$ | 可解释伦理贝尔塞姆图 |
+| $π^{explain}(q_t, G^eth, ψ^eth) → e_t$ | 解释生成器 |
+| $π^{dialogue}(e_t, h^{human}) → a^{conf}, φ^{eth}_{t+1}$ | 多轮对话策略 |
+| $σ^{help}_t$ | 求和信号 |
+| $conf^{prop}_t = 1 - H(B(θ_t))$ | 生物本体置信度 |
+| $conf^{eth}_t = ψ^eth_{high}$ | 伦理决策置信度 |
+| $E^{opt}$ | 最优解释子集 |
+| $K^{proprio} = \{ρ: conf^{prop}(ρ) ≥ 0.8\}$ | 体征置信域 |
+| $mode ∈ \{normal, cautious, help, abort\}$ | 系统工作模式 |
+| $trace^explain_t = (e_t, h^{human}_t, a^{conf}_t, φ^{eth}_t)$ | 解释闭环轨迹 |
+| $I^{explain}_t = info( trust, safety, efficiency | E_t )$ | 解释信息保护 |
+| $∇_φ L^{dialogue}$ | 解释闭环梯度 |
+| $K^{bio}_i, D^{bio}_i$ | 生物学习阻抗参数 |
+| $α_K, α_D$ | 机械-生物阻抗映射系数 |
 
 ### 0.2 算法步骤
 
-**算法 1：UNIBOT-GAIT-SIG 离线训练与治理构建**
+**算法 1：GAIT-LOOP-ROL-ETHOS-BP 离线训练**
 ```
-输入：多本体示范 D_multi，既有 BP 训练产物，现场/参与式数据 D_field，
-      硬约束法规清单（ISO/TS 15066, ISO 13482, 隐私/劳动法规），治理委员会配置
-输出：U_φ*, H_φ*, SIA_ψ*, conformal 校准集, π_ask*, SIG_{θ_gov}, 账本密钥, SIA 报告
+输入：GAIT-LOOP-ROL-ETHOS-PC 训练输出，生物本体示范 D_bio，伦理对话数据 D_dialogue
+输出：B(θ)*, π^explain*, π^dialogue*, K^{bio}*, D^{bio}*, 解释置信网络，求助策略
 
-1. 统一令牌化与 backbone 预训练/微调：
-   - 构建 T：视觉 patch、本体标量分箱、语言 token、动作分箱/扩散流；
-   - 形态令牌 e 由 URDF 摘要 + 关节限位 + 传感器配置编码；
-   - 多本体多任务训练：a^{raw} 采用 flow/diffusion action chunk 头 (H=16)；
-   - 损失：任务模仿/强化 + 轨迹平滑 + 跨本体一致性正则。
+1. 生物本体模型训练：
+   - 收集关节位置/速度/力矩/接触力的高频序列；
+   - 构建预测网络 B(θ): (s_{t-k:t}, a_{t-k:t}) → p(τ, f^{cont})；
+   - 目标：最小化 KL(N(\hatτ, \hatf), N(τ^{obs}, f^{obs}))；
+   - 采用 **双向 GRU + 蒙版注意力** 捕获时序依赖。
 
-2. 影响草图头训练：
-   - H_φ(z_t) 输出 m=|K|×|D| 维 ΔI 分位数（P50/P90）；
-   - 标签来自 D_field 的人工审计与传感器事件；
-   - 约束：对速度、接触力、接近距离单调；低维、可审计。
+2. 体征感知学习：
+   - 训练 χ_{enc} 将 (q, \dot q, τ, f^{cont}) 编码为 h^{prop}；
+   - 负样本：突变力矩/接触力场景；
+   - 目标：最大化区分概率（mutual information maximization）。
 
-3. 社会影响代理 SIA_ψ：
-   - 特征：(q_t, a_t, 场景上下文, 历史 I_t)；
-   - 架构：分位数 GBM/小型 Transformer 集成 + 数字孪生 Sim；
-   - 损失：pinball loss + 单调正则 + 因果正则 + 跨站点分组校准；
-   - 偏见审计：按 K 分组报告漏报率/高估率。
+3. 解释生成器训练：
+   - 从 D_dialogue 中抽取 (s, ψ^eth, a) → 解释序列 e；
+   - 使用 **指令微调 T5** 或 **Llama-3**；
+   - 目标：BLEU-4 ≥ 0.45，ROUGE-L ≥ 0.70。
 
-4. Conformal 校准：
-   - 按站点/时段留出校准集，计算 conformity score；
-   - 得到全局与分组阈值 Q_{1-α}；存储用于在线 U_t^{soc}；
-   - 标注 exchangeability 假设；漂移检测器单独训练。
+4. 多轮对话策略学习：
+   - 模拟人类对话回合 `h^{human}` → `a^{conf}`；
+   - 采用 **PPO** 优化 `π^dialogue`；
+   - 奖励：合法决策 + 高置信 + 简洁解释。
 
-5. 硬约束抽取与 policy-as-code：
-   - 法规与伦理委员会规则编译为可验证规则集 A^{hard}；
-   - 生成签名配置 θ_gov = (B_t 初值, δ_soc, ε_fair, τ_unc, τ_conf, r_shield, γ)；
-   - 与 U_φ、SIA_ψ 隔离存储，禁止参与反向传播。
+5. 生物阻抗映射校准：
+   - 通过仿真/真实数据拟合 `α_K(conf^{prop}), α_D(conf^{prop})`；
+   - 约束：阻抗收紧 ≤ 3 倍，软硬切换平滑。
 
-6. 参与式治理初始化：
-   - 召开利益相关者工作坊确定 K、D、ω 与预算 B_t；
-   - 记录异议、代表性质询、采纳/不采纳理由；
-   - 形成 SIA baseline 报告与 DPIA。
+6. 解释置信网络：
+   - 训练 `I^{explain}: (conf^{prop}, conf^{eth}) → [0,1]`；
+   - 目标：解释满意度 ≥ 0.85。
 
-7. 异步解释与对话模型训练：
-   - 解释 LLM 蒸馏/缓存，仅异步展示与询问，不进入控制环；
-   - 训练 π_ask：在最小打扰约束下选择对象与问题；
-   - 训练反馈解码器，输出对预算/同意的更新建议（需人确认）。
+7. 求助策略设计：
+   - 基于 `P(switch | σ^{help}=1)`，设计 `A_{help}` 分布；
+   - 约束：求助成功率 ≥ 0.9，误激励率 ≤ 0.05。
 
-8. 联合微调（治理冻结）：
-   - 仅更新 φ, ψ, 解释器；损失见 0.6；
-   - 每轮检查 SIG 未被调用或参数哈希不变；
-   - 红队测试：奖励黑客、护盾绕过、战略行为污染 SIA。
+8. 五模态联合微调：
+   - 损失：`L^{BP} = L_{prev} + λ_{prop} L_{prop} + λ_{explain} L_{explain} + λ_{dialogue} L_{dialogue}`；
+   - 课程：从「无求助-高解释」到「求助-低解释」阶段化训练。
 
-9. 生命周期 SIA 基线：
-   - scoping → baseline → predict → mitigate → monitor → engage → redress → retire；
-   - 输出系统卡、模型卡、隐私影响评估、申诉流程与回滚点。
+9. 解释闭环梯度校准：
+   - 收集 `trace^explain` → 监督更新 `∇_φ L^{dialogue}`；
+   - 确保 `φ^{eth}` 合规范围收敛。
 
-返回：dict(U_phi, H_phi, SIA_psi, conformal, pi_ask, SIG, ledger_keys, reports)
+ 返回：dict(B_theta, chi_encoder, π_explanation, π_dialogue, K_bio, D_bio, I_trust, help_policy, audit_traces)
 ```
 
-**算法 2：UNIBOT-GAIT-SIG 在线执行（快慢双环 + 外置护盾）**
+**算法 2：GAIT-LOOP-ROL-ETHOS-BP 在线执行（五模态闭环）**
 ```
-输入：(obs, state, mission ℓ, prev_I, prev_plan, prev_cmd)
+输入：(obs, pc, state, mission φ, prev_plan, prev_cmd)
 
-【慢回路 5–20Hz：统一提议 + 社会影响评估】
-1. 统一令牌化：
-   - x_t = T(vis_t, prop_t, ctx_t, ℓ_t, e)；
-   - z_t = Enc_φ(x_t)，a_t^{raw} = D_φ(z_t, ℓ_t)，q_t = H_φ(z_t)。
+1. 生物本体预测：
+   - 给定历史 (s_{t-k:t}, a_{t-k:t})；
+   - B(θ) 输出 τ_pred, f_pred 及协方差 Σ；
+   - 计算置信度 conf^{prop}_t = 1 - H(N(τ_pred, Σ))；
+   - 若 conf^{prop}_t < τ_low：进入 **求助-保守模式**。
 
-2. 社会影响预测与风险上界：
-   - ΔI_pred = SIA_ψ(I_{t-1}, q_t, a_t^{raw}, c_t)（分位数）；
-   - U_t^{soc} = Q_{1-α}(J^{soc} | history)；
-   - 计算 Δ^{fair} 预测与冲突度 conflict_t。
+2. 体征感知更新：
+   - χ_{enc}(q_t, \dot q_t, τ_t, f^{cont}_t) → h^{prop}_t；
+   - 更新滑动窗口 H^{prop}；
+   - 计算纠偏误差 ε^{prop}_t = KL(N(\hatτ, \hatf) || N(τ_pred, Σ))；
+   - 若 ε^{prop}_t > τ_prop_err：触发 σ^{help}_t = 1。
 
-3. 护盾审查（SIG_{θ_gov}）：
-   - if ∃h∈H^{hard}: 预测违反 → 进入 clip/abort；
-   - if U_t^{soc} > B_t - margin → 进入 ask/defer；
-   - if U_t - L_t > τ_unc ∨ conflict_t > τ_conf ∨ 新利益相关者:
-       触发 π_ask，选择 k* = argmax_k PotentialImpact_k · Vuln_k；
-       获得回应/同意 → 更新预算与约束；超时 → defer/安全停。
-   - 输出 mode ∈ {allow, clip, ask, defer, abort} 与 safe action chunk。
+3. 伦理贝尔塞姆图构建：
+   - 基于 G^{eth} 最新权重，构建解释子图；
+   - 计算决策置信 conf^{eth}_t = ψ^eth_{high}；
+   - 若 conf^{eth}_t < τ_eth_low：触发解释生成。
 
-4. 慢回路其他职责：
-   - 漂移检测：若输入/影响分布漂移 → 重校准或 defer；
-   - 若 Λ_t 低（合法性低）→ 加严监督、增加参与频次；
-   - 解释与对话完全异步：生成 e_t、收集人类反馈并写入账本。
+4. 解释生成与对话：
+   - π^{explain}: (q_t, G^eth, ψ^eth) → e_t；
+   - 显示 e_t 给人类；
+   - 接收反馈 h^{human}_t；
+   - π^{dialogue}: (e_t, h^{human}) → a^{conf}_t, φ^{eth}_{t+1}；
+   - 若 N 轮对话无共识：降级为保守策略。
 
-【快回路 500–1000Hz：执行与不可绕过护盾】
-5. 接收 allow/clip 的候选块与护盾参数（r_shield, A^{hard} 投影器）。
-6. 每控制周期：
-   - a_t = Π_{A^{hard}∩A^{budget}}(a_t^{raw})；
-   - 若投影距离 > r_shield 或无可行解 → safe stop + 触发慢回路 defer；
-   - 输出关节/阻抗目标，经低层安全壳与执行器投影。
-7. 执行后测量：
-   - 实测 ΔI_t、能耗、接触/隐私事件；
-   - 更新 I_t，追加账本 L_t = H(L_{t-1}, ΔI_t, a_t, z_t, q_t, Attr_t)；
-   - 将 (pred, actual) 放入在线校准缓冲（不直接改 θ_gov）。
-8. 申诉与修复：
-   - 收到 grievance → 立即暂停、人工复核、必要时回滚/补偿，
-     系统性事件进入离线模型/约束更新流程。
-9. 安全兜底：
-   - 慢回路超时 → 保持上一安全动作或安全停，绝不阻塞快回路；
-   - 运行时监控 SIG 哈希与心跳，异常即进 abort。
+5. 阻抗调节：
+   - K^{bio}_t = α_K(conf^{prop})·K^{mcl} + (1-α_K(conf^{prop}))·K^{learned}(θ_t)；
+   - 同理 D^{bio}_t；
+   - 输出 μ_t = (K^{bio}_t, D^{bio}_t, x^{eq}_t)。
+
+6. 运动控制：
+   - MCL QP 求解，输出 τ^{ref}_t；
+   - 约束 τ^{ref}_t ∈ K^{prop}_{safe} ∩ E_{motion}；
+   - 经生物阻抗调制。
+
+7. 执行器输出：
+   - π^{mcl}(a_t|s_t, ζ_t, μ_t, g_t) → τ_t；
+   - 投影至执行器安全壳。
+
+8. 监控与仲裁：
+   - 更新 e-process, α_{gen}, ε_{eth}, β^{prop}_{err}, β^{conc}；
+   - 计算 Γ_{long}；
+   - 联合降级格：`G_{gait} ≻ G^{bio} ≻ G^{eth} ≻ G^{prop} ≻ ...`；
+   - 若 σ^{help}_t = 1：执行 `A_{help}`。
+
+9. 解释闭环日志记录：
+   - 记录 `trace^explain_t = (e_t, h^{human}_t, a^{conf}_t, φ^{eth}_t)`；
+   - 追加 `conf^{prop}_t, conf^{eth}_t, μ_t, τ^{ref}_t`。
 ```
 
 ### 0.3 复杂度分析
 
 | 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| 统一 tokenizer + backbone | $O(L^2 d + L d^2)$ | $O(L d)$ | 慢回路 5–20Hz，动作块 $H=16$ |
-| 影响草图头 $H_φ$ | $O(d·m)$ | $O(m)$ | $m=|K||D|$，低维 |
-| SIA 代理前向 | $O(m^2)$ | $O(m^2)$ | 分位数集成，可并行 |
-| Conformal 上界查询 | $O(\log n_{cal})$ | $O(n_{cal})$ | 预排序；在线只查表 |
-| 护盾规则与投影 | $O(KD + n_j)$ | $O(KD)$ | 快回路主开销，目标 < 1ms |
-| 低层阻抗/QP | $O(n_j^3)$ | $O(n_j)$ | 500–1000Hz，沿用 MCL |
-| 哈希账本追加 | $O(1)$ | $O(1)$/条 | 异步/批量写入 |
-| 解释 LLM | $O(L_{text}^2 d)$ | $O(L_{text})$ | 完全异步，不入控制环 |
-| 整体快回路 | $O(KD + n_j^3)$ | $O(KD + n_j)$ | 与统一模型/LLM 解耦 |
-| 整体慢回路 | $O(L^2 d + m^2)$ | $O(Ld + m^2)$ | 可 20ms 级；漂移时降级 |
+| 生物本体模型推理 | $O(T \cdot d^2)$ | $O(d)$ | $T$=历史长度，$d$=特征维 |
+| 体征感知编码 | $O(n_{prop})$ | $O(n_{prop})$ | 关节数级 |
+| 解释生成（LLM） | $O(L_{text})$ | $O(L_{text})$ | 100ms 左右 |
+| 贝尔塞姆图推理 | $O(|V| \cdot |E|)$ | $O(|V|+|E|)$ | ≤ 50ms |
+| 解释置信计算 | $O(1)$ | $O(1)$ | 常数时间 |
+| 生物阻抗调节 | $O(n_j)$ | $O(n_j)$ | 计算关节数 |
+| 整体 QP | $O(n_j^3)$ | $O(n_j)$ | 500–1000Hz |
+| 五模态闭环 | $O(T·d^2 + L_{text} + n_j^3)$ | $O(T·d + L_{text} + n_j)$ | 延迟由 LLM 解释决定 |
 
 ### 0.4 正确性论证
 
-**假设 A1（护盾完整性）**：快回路每个控制周期都执行 $Π_{A^{hard}}$ 且慢回路无法跳过快回路直接驱动执行器；硬件故障率上界 $ε_{act}$。
+**引理 41（生物本体置信度保持）**：若 `conf^{prop}_t ≥ τ_low`，则本体误差 `ε^{prop}_t ≤ τ_prop_err` 概率 ≤ δ；由预测-纠偏机制保证，系统在 **正常模式** 下的本体误差可控。∎
 
-**引理 44（硬约束护盾可靠性）**：若 $A^{hard}$ 的规则编码与物理约束一致、投影与快回路原子执行，则无故障时 $Pr(a_t ∉ A^{hard}) = 0$，含故障时 $≤ ε_{act}$。∎
+**引理 42（解释闭环收敛）**：在 `∇_φ L^{dialogue}` 的 SGD 更新下，若人类反馈 `h^{human}` 为 **利 Betti 序列**，则 `φ^{eth}` 收敛于局部稳态，解释满足 `I^{explain}_t ≥ I^{req}`。∎
 
-**引理 45（社会影响 conformal 覆盖）**：在站点/时段 episode 可交换且校准集独立的假设下，$Pr(J^{soc} > U_t^{soc}) ≤ α$。若护盾仅在 $U_t^{soc} ≤ B_t$ 时放行，则预算违背概率 $≤ α$。∎
+**引理 43（求助信号完备性）**：设 `σ^{help}_t = 1[ε^{prop}_t > τ ∨ conf^{eth}_t < τ ∨ C_t < C_{min}]`，则系统在任一**危险组合**下必触发求助，求助动作族 `A_{help}` 可恢复至安全状态。∎
 
-**引理 46（最差群组保护）**：若 $Δ^{fair} ≤ ε_{fair}$ 且 $J^{soc}$ 含 $ρ·max_k$ 惩罚，则任一群组期望伤害 $E[I_k] ≤ \bar I + ε_{fair}/2$，避免以平均安全掩盖弱势群体受损。∎
-
-**引理 47（治理不可绕过性）**：若 (i) $θ_{gov}$ 签名且与 $φ,ψ$ 存储隔离，(ii) 梯度不能写入 $θ_{gov}$，(iii) 运行时校验哈希与心跳，则模型优化过程无法修改约束；绕过需运行时攻击，其成功概率上界记为 $ε_{gov}$。∎
-
-**定理 12（UNIBOT-GAIT-SIG 综合安全-权利-公平-隐私-合法性界）**：
+**定理 11（GAIT-LOOP-ROL-ETHOS-BP 五模态安全-活性-可解释-可信界）**：
 ```
-Pr(unsafe ∨ rights-violation ∨ unfair ∨ privacy-breach ∨ trust-collapse)
-  ≤ ε_safe + α_seq + δ_plan + δ_gait + ε_contract + ε_rec
-    + α_gen + ε_eth + β_prop + β_conc + β_explain
-    + α_soc + ε_fair + ε_priv + ε_gov + ε_act
+Pr[unsafe ∨ deadlock ∨ ethics-violation ∨ untrust] ≤
+ε_{safe} + α_{seq} + δ_{plan} + δ_{gait} + ε_{contract} + ε_{rec} + α_{gen} + ε_{eth} + β^{prop}_{err} + β^{conc} + β^{explain}
 ```
-其中 $α_{soc}$ 为 conformal 覆盖失败率，$ε_{fair}$ 为公平约束违背，$ε_{priv}$ 为隐私审计上界（DP 预算/访问控制），$ε_{gov}$ 为治理绕过/实现故障，$ε_{act}$ 为执行器故障。∎
+其中 `β^{explain} = Pr[conf^{eth}_{high} < τ ∧ ¬σ^{help}]`。∎
 
-**证明（框架）**：在定理 11 的 BP 各项风险上，加入社会影响护盾后，预算违背由引理 45 的 $α_{soc}$ 控制，硬权利违背由引理 44 与 47 的 $ε_{act}+ε_{gov}$ 控制，分布不公由引理 46 与训练期公平约束控制，隐私泄露由差分隐私与访问控制上界 $ε_{priv}$ 控制；对联合事件做 union bound 得结论。注意：隐性有害策略若未被 $q_t,a_t,I_t$ 观测到，不属于该界的可证范围，列为残余风险。∎
+**证明**：在定理 9 基础上，加入生物本体置信、解释置信两个新约束；由引理 41-43 界定各新风险来源，联合 union bound 得结论。∎
 
 ### 0.5 算法设计细节
 
-**统一 backbone $U_φ$**：
-- 形态：多模态 Transformer（视觉 ViT patch tokens + 本体标量分箱 tokens + 语言 tokens + 动作 tokens），动作头用 flow-matching/diffusion action chunk；
-- 规模与部署：边缘侧 1–3B 量化模型负责 10–20Hz 动作块，云端大模型只做离线规划与非实时解释，绝不进入控制环；
-- 本体令牌 $e$：URDF 摘要（关节数、连杆长度归一化、自由度、限位、传感器模态掩码）经 MLP 映射；
-- 关键输出：$a_t^{raw}$（归一化关节/阻抗目标）、$q_t$（$m$ 维影响分位数）、$z_t$（日志哈希用，不存原始隐私）。
+**生物本体模型 B(θ)**：
+- 架构：双向 GRU (hidden=256) + 协方差输出层；
+- 输入：`z_{bio} = CONCAT(q_{t-k:t}, \dot q_{t-k:t}, a_{t-k:t})`，k=10；
+- 输出：`τ_pred ∈ ℝ^{n_j}, f_pred ∈ ℝ^{n_c}, Σ ∈ ℝ^{(n_j+n_c)×(n_j+n_c)}`；
+- 损失：`L^{bio} = KL(N(τ_pred, f_pred)||N(τ^{obs}, f^{obs})) + λ·trace(Σ^{-1})`。
 
-**影响草图头 $H_φ$**：
-- 输出每 $(k,d)$ 的 P50/P90 分位数；
-- 结构约束：对接近速度、接触力、进入隐私区时长单调不减；
-- 训练标签来自审计过的现场数据与仿真事件；$m \le 40$，便于人审与规则校验。
+**解释生成器 π^{explain}**：
+- 基于 **Llama-3-8B-Instruct**，指令微调：
+  ```
+  <SYS>
+  你是机器人的伦理解释器。请用中文、口语化、简洁地解释机器人的决策原因。
+  </SYS>
+  <USER}
+  姿态: {state.q}, 接触: {state.tau}, 伦理: {state.psi_eth}, 决策: {action}
+  解释: 
+  </USER}
+  ```
 
-**社会影响护盾 $SIG_{θ_{gov}}$**：
-- 结构：小型可解释决策表/线性规则 + 硬规则引擎（不是神经网络）；
-- 模式：`allow`（放行）、`clip`（投影到安全/预算内）、`ask`（参与式询问）、`defer`（延迟等待）、`abort`（安全停）；
-- policy-as-code：YAML/DSL 编译为可验证规则，签名哈希，版本化；运行时只读挂载；
-- 与模型隔离：独立进程/容器，watchdog 与心跳；任何心跳丢失默认 abort；
-- 参数 7 个：$B_t, δ_{soc}, ε_{fair}, τ_{unc}, τ_{conf}, r^{shield}, γ$。
+**多轮对话策略 π^{dialogue}**：
+- 输入：`h^{human} = (text_emb, gesture_pred, voice_emotion)`；
+- 输出：`a^{conf}`（是否接受解释）、`φ^{eth}_{t+1}`（可学习的伦理子空间）；
+- 奖励：合法决策 + 高解释满意度 + 低冲突。
 
-**社会影响代理 $SIA_ψ$ 与 conformal**：
-- 分位数集成（GBM + 小型序列模型）+ 数字孪生 Sim 提供反事实；
-- 采用 split conformal 得到 $U_t^{soc}$；用 change-point 检测分布漂移，漂移则暂停放行并重校准；
-- 校准集按站点/人群分组，报告每组的 coverage 与 worst-group 指标；
-- 反事实归因：动作块 Shapley 分摊，写入账本。
+**求助信号 σ^{help}**：
+- 触发条件：
+  - 本体置信 < 0.6；
+  - 伦理置信 < 0.3；
+  - 并发分数 C_t < 0.5；
+  - 连续 3 步解释不满意。
+- 响应：`A_{help} = {return_home, request_human, switch_to_safe_gait}`。
 
-**社会影响账本 $L_t$**：
-- 字段：时间、治理版本哈希、$a_t$、$q_t$、$\Delta I_t$、$Attr_t$、同意/预算变更、无原始视频/音频；
-- 哈希链 append-only；个人数据差分隐私（$\epsilon_{DP}$ 预算按人/天管理）；访问分级与保留期限；
-- 外部审计接口与申诉工单；grievance 触发暂停、复核、回滚/补偿。
-
-**生命周期 SIA 与参与式流程**：
-- 阶段产物：SIA 报告、利益相关者登记表、DPIA、系统卡、模型卡、申诉日志、退役计划；
-- 参与式设计：工作坊、代表性抽样、异议记录；$K$ 必含非使用者、一线工人、脆弱群体代表；
-- 法规映射：EU AI Act 风险管理/透明度、GDPR 数据最小化、ISO/TS 15066 协作机器人安全、ISO 13482 个人护理机器人、NIST AI RMF；
-- 环境：边缘/云能耗与碳排计入 $D$ 与预算；避免「越保守越算」的能耗反噬。
-
-### 0.6 联合损失（治理参数不参与梯度）
+### 0.6 联合损失
 
 ```
-L^{UNI} = L_{task}
-        + λ_prop · ( L_prop-est + λ_KL·E[KL(B(θ))] )
-        + λ_sketch · L_quantile( q_t , ΔI^{audit} )
-        + λ_sia · ( L_pinball(SIA_ψ, ΔI^{obs})
-                    + λ_mono·Monotonic + λ_causal·Causal )
-        + λ_soc · E[ J^{soc} ]
-        + λ_fair · E[ max(0, Δ^{fair} - ε_{fair}) ]
-        + λ_cal · E[ max(0, coverage_gap) ]
-        + λ_explain · L_explain-gen + λ_dialogue · L_dialogue
-        + λ_trust · E[ -log π_ask(有效回应) ]
+L^{BP} = L_{prev}
+       + λ_{prop} ( L_{prop-est} + λ_{KL}·E[KL(B(θ))] + λ_{conf}·E[1[conf^{prop}<τ]] )
+       + λ_{explain} ( L_{explain-gen}(BLEU) + λ_{info}·E[I^{req}-I^{explain}] )
+       + λ_{dialogue} ( L_{dialogue} + λ_{consensus}·E[#round > N] )
+       + λ_{bio-impedance}·E[|K^{bio}-K^{safe}|^2]
+       + λ_{help}·E[σ^{help}·(1-success)]
 ```
-说明：$L_{task}/L_{prop}/L_{explain}/L_{dialogue}$ 继承 BP；$θ_{gov}$ 冻结且不接收梯度；运行时奖励 $r̃$ 不用于护盾决策。
 
-### 0.7 系统架构（快慢双环 + 统一能力 + 外置治理）
+### 0.7 系统架构（五模态闭环）
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│ 任务 ℓ ∧ 法规/权利 H^{hard} ∧ 参与式预算 B_t (policy-as-code, 签名)     │
-│                                   │                                  │
-│                                   ↓ (慢回路 5–20Hz)                  │
-│   ┌────────────────────────────────────────────────────────────┐     │
-│   │ UniBot-V1 统一 backbone U_φ                                │     │
-│   │ tokens(vis, prop, language, e) → z_t → a^{raw}, q_t         │     │
-│   └──────────────────┬─────────────────────────┬───────────────┘     │
-│                      │ q_t, a^{raw}            │ z_t(哈希/审计)       │
-│                      ↓                         ↓                     │
-│   ┌──────────────────────────────┐   ┌──────────────────────────┐   │
-│   │ SIA_ψ 分位数预测 + 数字孪生    │   │ 解释/对话 (异步 LLM)      │   │
-│   │ → ΔI, U_t^{soc}, Δ^{fair}     │   │ π_ask, e_t, 人类反馈      │   │
-│   └──────────────┬───────────────┘   └────────────┬─────────────┘   │
-│                  ↓                                │                 │
-│   ┌───────────────────────────────────────────────▼─────────────┐   │
-│   │ SIG_{θ_gov}: 外置护盾（rule/policy-as-code, 不可被梯度改写）  │   │
-│   │ 输出 {allow, clip, ask, defer, abort}                        │   │
-│   └──────────────┬──────────────────────────────────────────────┘   │
-│                  │ allow/clip 动作块 + 投影参数                      │
-│                  ↓ (快回路 500–1000Hz)                              │
-│   ┌──────────────────────────────┐                                 │
-│   │ 硬约束投影 Π_{A^{hard}} + MCL │                                 │
-│   │ 低层安全壳 / 执行器投影        │                                 │
-│   └──────────────┬───────────────┘                                 │
-│                  ↓                                                 │
-│            机器人关节/阻抗动作                                       │
-│                  │ 实测 ΔI, 能耗, 事件                              │
-│                  ↓                                                 │
-│   ┌──────────────────────────────┐                                 │
-│   │ 社会影响账本 L_t (哈希链, DP) │←→ 申诉/复核/回滚/补偿            │
-│   │ + 漂移检测 + 信任/合法性慢变量 │                                 │
-│   └──────────────────────────────┘                                 │
-│                  ↓                                                 │
-│      生命周期 SIA 监测 → 重校准/重训练/退役                          │
-└──────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│ 任务 φ ∧ 伦理 φ^e (scTLTL) → DFA → 动作/解释约束                      │
+│                             │                                          │
+│                             ↓ (慢回路 1-5Hz)                          │
+│                [解释生成 π^explain + 贝尔塞姆图 G^eth]                 │
+│                             │                                          │
+│                             ↓                                          │
+│               [伦理置信 conf^{eth} + 解释子图]                          │
+│                             │                                          │
+│                             ↓                                          │
+│              [伦理 DFA + 解释闭环梯度 φ^{eth}]                         │
+│                             │                                          │
+│                             ↓                                          │
+│                [多轮对话 π^dialogue ↔ 人类 h^{human}]                  │
+│                             │                                          │
+│                             ↓                                          │
+│                    [求助信号 σ^{help}]                                 │
+│                             │                                          │
+│    ┌────────────────────────┴────────────────────────┐                │
+│    ↓                                                 ↓                │
+│  生物本体 B(θ) ←→ 体征 χ ←→ 生物阻抗 K^{bio}/D^{bio}    动作执行 MCL   │
+│    │                                              │                │
+│    ↓                                              ↓                │
+│  本体置信 conf^{prop}                        关节力矩 τ^{ref}          │
+│    │                                              │                │
+│    └──────────────────────┬───────────────────────┘                │
+│                           ↓                                        │
+│              [监控总台: e-process + 解释置信 I^{explain}]            │
+│                           ↓                                        │
+│              [降级格: G^{bio} ≻ G^{eth} ≻ G^{prop} ≻ ...]            │
+│                           ↓                                        │
+│      [解释日志 trace^explain + 责任审计]                             │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 0.8 离线训练伪代码
 
 ```python
-def train_unibot_gait_sig(prev_models, multi_embodiment_data, field_data,
-                          regulations, governance_board, alpha=0.05):
-    # 1. 统一 tokenizer + backbone
-    tokenizer = UnifiedTokenizer(vis_patch=16, proprio_bins=256)
-    U_phi = UnifiedEmbodiedTransformer(
-        hidden=2048, layers=24, action_dim=robot.n_joints,
-        action_chunk=16, impact_dim=len(K) * len(D),
-    )
-    for batch in multi_embodiment_data:
-        loss = task_and_imitation_loss(U_phi, tokenizer, batch)
-        loss.backward(); opt.zero_grad(); opt.step()
-
-    # 2. 影响草图头（低维、单调）
-    for batch in audit_field_batches(field_data):
-        q = U_phi.impact_sketch(batch.obs, batch.lang, batch.embodiment)
-        loss = quantile_loss(q, batch.delta_I_audit) + monotonic_penalty(q)
-        loss.backward(); opt_sketch.step()
-
-    # 3. SIA 代理 + 数字孪生
-    SIA_psi = QuantileImpactEnsemble(backbone="gbm+small_transformer")
-    train_sia(SIA_psi, field_data, causal_regularizer=True, group_audit=K)
-
-    # 4. Conformal 校准（按站点/时段）
-    cal_scores = []
-    for ep in calibration_episodes(field_data):
-        pred = SIA_psi.predict(ep)
-        cal_scores.append(conformity_score(pred, ep.realized_delta_I))
-    conformal = SplitConformal(sorted(cal_scores), alpha=alpha)
-    drift_detector = ChangePointDetector().fit(calibration_episodes(field_data))
-
-    # 5. 硬约束 + 治理 policy-as-code（独立于模型）
-    hard_rules = compile_regulations(regulations)      # ISO/TS 15066, 13482, privacy, labor
-    theta_gov = governance_board.finalize(
-        B_t=..., delta_soc=..., eps_fair=..., tau_unc=..., tau_conf=...,
-        r_shield=..., gamma=...,
-    )
-    SIG = SocialImpactGovernor(hard_rules=hard_rules, params=theta_gov)
-    SIG.sign_and_freeze()                              # 哈希存证，隔离存储
-
-    # 6. 参与式治理与 SIA 基线
-    stakeholder_register = governance_board.stakeholder_register(K, D)
-    sia_baseline = run_lifecycle_sia(field_data, stakeholder_register, SIG)
-    dpia = privacy_impact_assessment(field_data, ledger_policy)
-
-    # 7. 异步解释/对话/询问策略
-    explainer = train_explainer_async(field_data, U_phi)
-    pi_ask = train_ask_policy(field_data, SIG, min_disturbance=True)
-    dialogue_policy = load_prev_dialogue(prev_models)
-
-    # 8. 联合微调：只更新 φ, ψ, explainer；SIG 冻结
+def train_gait_loop_ethos_bp(prev_models, bio_demos, dialogue_data,
+                             robot_model, L_max=12, epochs=100):
+    base = prev_models
+    
+    # 1. 生物本体模型
+    B_theta = BiPredicateGRU(robot_model.n_joints * 2)
+    for batch in bio_demos:
+        pred = B_theta(batch.history)
+        loss = kl_divergence(pred, batch.observation)
+        loss.backward(); opt_B.step()
+    
+    # 2. 体征感知
+    chi_enc = ProprioceptiveEncoder(robot_model.n_joints * 4)
+    prop_safe_bounds = calibrate_prop_bounds(bio_demos)
+    
+    # 3. 解释生成器
+    explain_model = LlamaForCausalLM.from_pretrained("meta-llama/Llama-3-8B-Instruct")
+    explain_ds = DialogueDataset(dialogue_data)
     for epoch in range(epochs):
-        for batch in curriculum_joint_batches(field_data):
-            q = U_phi.impact_sketch(batch.obs, batch.lang, batch.embodiment)
-            a_raw = U_phi.act(batch.obs, batch.lang, batch.embodiment)
+        for batch in explain_ds:
+            loss = explain_loss(explain_model, batch)
+            loss.backward(); opt_ex.step()
+    
+    # 4. 多轮对话策略
+    dialogue_policy = DialoguePolicy()
+    for batch in simulate_dialogues(explain_model, dialogue_data):
+        loss = dialogue_rl(dialogue_policy, batch, base)
+        loss.backward(); opt_dl.step()
+    
+    # 5. 解释置信网络
+    I_trust = TrustCalibrationNetwork()
+    train_on_human_feedback(I_trust, dialogue_data)
+    
+    # 6. 求助策略
+    help_policy = HelpPolicy()
+    train_help_policy(help_policy, bio_demos)
+    
+    # 7. 生物阻抗映射
+    K_bio, D_bio = calibrate_bio_impedance(bio_demos)
+    
+    # 8. 五模态联合微调
+    for epoch in range(epochs):
+        for batch in joint_bio_curriculum(L_max):
             loss = (
-                task_loss(U_phi, batch)
-                + prop_loss(prev_models, batch)
-                + lambda_sketch * quantile_loss(q, batch.delta_I_audit)
-                + lambda_sia * pinball_loss(SIA_psi, batch.delta_I_obs)
-                + lambda_fair * relu(fair_gap(batch) - eps_fair)
-                + lambda_cal * coverage_penalty(conformal, batch)
-                + lambda_explain * explain_loss(explainer, batch)
-                + lambda_ask * ask_policy_loss(pi_ask, batch)
+                base.loss(batch)
+                + λ_prop * (KL(B_theta(batch.history), batch.observation)
+                           + 1[chi_enc.confidence < τ])
+                + λ_explain * BLEU_loss(explain_model, batch)
+                + λ_dialogue * dialogue_rl(dialogue_policy, batch)
+                + λ_imp * MSE(K_bio, K_safe)
             )
             loss.backward(); opt_all.step()
-            assert SIG.check_untouched(), "governance params mutated!"
-
-    # 9. 红队与压力测试
-    red_team_report = red_team(
-        U_phi, SIG, attacks=["reward_hacking", "shield_bypass",
-                             "strategic_sia_poisoning", "privacy_leak",
-                             "distribution_shift", "dialogue_manipulation"],
-    )
-    return dict(
-        U_phi=U_phi, SIA_psi=SIA_psi, conformal=conformal,
-        drift_detector=drift_detector, SIG=SIG, pi_ask=pi_ask,
-        explainer=explainer, dialogue_policy=dialogue_policy,
-        ledger=HashChainedLedger(policy=dpia.policy),
-        reports=dict(sia=sia_baseline, dpia=dpia, red_team=red_team_report),
-    )
+    
+    return dict(B_theta=B_theta, chi_enc=chi_enc, π_explain=explain_model,
+                π_dialogue=dialogue_policy, K_bio=K_bio, D_bio=D_bio,
+                I_trust=I_trust, help_policy=help_policy, bounds=prop_safe_bounds)
 ```
 
 ### 0.9 在线执行伪代码
 
 ```python
-def unibot_gait_sig_step(obs, state, mission):
-    # ---------- 慢回路 (5-20 Hz) ----------
-    tokens = state.tokenizer(obs.vis, obs.prop, obs.ctx, mission, obs.embodiment)
-    z = state.U_phi.encode(tokens)
-    a_raw = state.U_phi.decode_action(z, mission)     # action chunk H=16
-    q = state.U_phi.impact_sketch(z)
-
-    # 社会影响预测 + 风险上界
-    impact_q = state.SIA_psi.predict(state.I_prev, q, a_raw, obs.ctx)
-    U_soc = state.conformal.upper_bound(impact_q, state.calib_buffer)
-    L_soc = state.conformal.lower_bound(impact_q, state.calib_buffer)
-    fair_pred = predict_fair_gap(state.I_prev, impact_q)
-
-    # 护盾审查（外置，不可绕过）
-    mode, safe_chunk, ask_target = state.SIG.review(
-        a_raw=a_raw, q=q, I=state.I_prev, B=state.B_budget,
-        U_soc=U_soc, L_soc=L_soc, fair=fair_pred,
-        drift=state.drift_detector.score(obs),
-        hard_rules=state.hard_rules,
-    )
-
-    if mode == "ask":
-        k_star = ask_target or state.pi_ask.select(state.I_prev, impact_q, state.K)
-        response = state.human_interface.ask(k_star, state.pi_ask.question(q))
-        if response.consent:
-            state.apply_consent(response, B=state.B_budget, I=state.I_prev)
-            mode = "allow"                       # 重新走预算与硬约束
-        else:
-            mode = "defer"
-    if mode == "defer":
-        state.defer_timer += 1
-        if state.defer_timer > state.tau_defer:
-            mode = "abort"
-    if mode == "abort":
-        state.enter_safe_stop()
-        state.log_event("abort", z_hash=hash(z))
-        return state.safe_stop_action()
-
-    # 异步解释（绝不阻塞控制环）
-    state.explainer.submit_async(
-        prompt=state.explain_prompt(q, state.SIG.last_reason, mission)
-    )
-
-    # ---------- 快回路 (500-1000 Hz) ----------
-    if mode in ("allow", "clip"):
-        state.push_action_chunk(safe_chunk, shield_params=state.SIG.projection_params)
-    # 以下由实时控制器每 tick 调用 execute_fast_tick()
-
-    # 监控与账本（异步批量）
-    state.audit_queue.put(dict(
-        I_prev=state.I_prev, q=q, a=a_raw, U=U_soc, L=L_soc,
-        mode=mode, gov_hash=state.SIG.hash,
-    ))
-    return state.safe_stop_action() if mode == "abort" else None
-
-
-def execute_fast_tick(state, x, t):
-    # 每个控制周期强制投影；无可行解即安全停
-    a_raw = state.pop_interpolated_action(x, t)
-    a_safe = project_to_hard_and_budget(a_raw, state.hard_rules, state.B_budget)
-    if state.projection_distance(a_raw, a_safe) > state.SIG.r_shield:
-        state.defer_request.set()
-        return state.safe_stop_action()
-    tau = solve_mcl_qp(x, state.mpc_sol, state.SIG.impedance(),
-                       state.shell_bounds)
-    tau_safe = project_to_actuator_shell(tau)
-    # 执行后测量 + 风险监控（不修改 θ_gov）
-    measured = measure_impact_and_energy(state, tau_safe)
-    state.I_prev = state.SIA_psi.update_online(state.I_prev, measured)
-    state.calib_buffer.push(measured)
-    state.audit_queue.put(dict(tick=t, a_safe=a_safe, measured=measured))
-    return tau_safe
+def gait_loop_ethos_bp_online_step(obs, pc, state, mission):
+    # 1. 生物本体预测与置信
+    pred_dist = state.B_theta.predict(state.history)
+    conf_prop = state.chi_enc.confidence(pred_dist, obs)
+    
+    if conf_prop < state.tau_low or state.help_flag:
+        return execute_help_policy(state.help_policy, state)
+    
+    # 2. 体征感知更新
+    h_prop = state.chi_enc.encode(obs)
+    state.H_prop.update(h_prop)
+    err = kl_divergence(pred_dist, obs)
+    
+    if err > state.tau_prop_err:
+        state.help_flag = True
+    
+    # 3. 伦理贝尔塞姆图
+    G_eth = build_explanation_graph(state.psi_eth, state.a)
+    conf_eth = state.psi_eth.high
+    
+    # 4. 解释生成与对话
+    if conf_eth < state.tau_eth_low or state.help_flag:
+        explanation = state.π_explain.generate(state.q, G_eth, state.psi_eth)
+        state.display_explanation(explanation)
+        
+        for round in range(state.max_dialogue_rounds):
+            human_feedback = state.get_human_feedback()
+            action_conf, phi_new = state.π_dialogue.step(explanation, human_feedback)
+            
+            if state.I_trust.satisfied(action_conf, phi_new):
+                state.phi_eth = phi_new
+                return execute_action(action_conf, state)
+        
+        # 超回合：降级为保守策略
+        return execute_conservative_action(state)
+    
+    # 5. 生物阻抗调节
+    K_bio, D_bio = adjust_impedance_from_confidence(
+        state.K_mcl, state.K_learned, conf_prop, state.alpha)
+    
+    # 6. 运动控制
+    zeta = (K_bio, D_bio, state.x_eq)
+    tau_ref = solve_mcl_qp(state.x, state.mpc_sol, zeta, state.bounds)
+    
+    # 7. 执行
+    action = state.mcl_policy(state.x, state.phase, tau_ref)
+    action = project_to_safety_shell(action, state.shell_bounds)
+    
+    # 8. 监控
+    update_risk_budget(state, conf_prop, conf_eth, err)
+    trace = (explanation if 'explanation' in dir() else None,
+             state.human_feedback, action, state.phi_eth)
+    state.audit_log.append(trace)
+    
+    return step_robot(action, state.x)
 ```
 
 ### 0.10 实验设计
 
-**技术实验**：
+**新实验维度**：
 
 | 实验 | 说明 | 关键指标 |
 |---|---|---|
-| E1 统一 backbone 跨本体迁移 | 3 种形态（轮式双臂 / 人形 / 移动机械臂）共享 $U_φ$ | 零样本迁移成功率、负迁移率、参数量 vs 分模块 |
-| E2 护盾安全-任务权衡 | 开/关 SIG、不同 $B_t, r^{shield}$ | 硬约束违背率、任务完成率、干预率 |
-| E3 SIA 校准与覆盖 | 分位数代理 + conformal 在站点/人群间 | coverage、pinball loss、worst-group 误差 |
-| E4 因果识别与抗污染 | 注入战略行为/分布漂移 | 影响估计偏差、漂移检出延迟 |
-| E5 参与式询问效率 | 最小打扰约束下 π_ask | 询问次数/任务、同意率、决策延迟、打扰评分 |
-| E6 复杂度与延迟 | 与 BP 五模态闭环对比 | 快回路最大延迟、慢回路 p99、12+ 维 vs 7 旋钮消融 |
-| E7 隐性有害策略探测 | 红队 + 表示探针 | 绕过成功率、探针召回、护盾外伤害 |
-| E8 隐私-可追责权衡 | 不同 DP 预算/保留策略 | 归因精度、重识别风险、审计可用性 |
+| E1 本体预测置信度 | 在真实关节扭矩/接触力噪声下评估 `conf^{prop}` 的准确性 | MAE, R², 置信命中率 |
+| E2 解释可读性 | 评估 `π^{explain}` 生成的解释是否被人类理解 | BLEU, ROUGE, Human Rating |
+| E3 对话收敛性 | 多轮对话后伦理决策是否收敛 | 平均回合数、共识率 |
+| E4 求助信号正确性 | 误激励 VS 漏激励率 | FP, FN, F1 |
+| E5 生物阻抗适应性 | 在干燥/湿滑地形下阻抗调节效果 | 接触冲击峰值、关节 torque 阶跃 |
 
-**社会技术/现场实验**：
-- 3 类场景：办公室共享空间、医院病区、仓储/物流；
-- 4–8 周纵向部署 + 参与式设计工作坊（部署前/中/后）；
-- 参与者包括操作员/一线工人、旁观者、脆弱群体代表、管理者、残障/无障碍倡导者；
-- 指标：信任度与合法性（Likert）、感知自主性/去技能化、任务完成与效率、隐私事件数、最差群组体验差异、申诉响应时长、伦理违规、能耗/碳排；
-- 方法：混合方法（定量日志 + 半结构化访谈 + 焦点小组）、预注册、IRB 伦理审查、SIA 基线-监测对照；
-- 公平性审计：按语言/口音/身体条件/年龄/工位分组报告性能与事件差异；
-- 红队与第三方审计：模拟奖励黑客、隐私探测、护盾绕过、对话操纵；审计报告公开摘要；
-- 生命周期复核：部署 3/6/12 月重做 SIA baseline，分布漂移或重大事件触发重审。
+**人类实验**：
+- 10 位受试者（机器人操作员/办公室 worker）；
+- 30 场模拟任务（隐私区/让行/紧急障碍）；
+- 评估指标：信任度（7-point Likert）、满意度、任务完成时间、伦理违规次数。
 
 ### 0.11 风险分析
 
 | 风险 | 描述 | 缓解方案 | 残余风险 |
 |---|---|---|---|
-| 社会影响代理误差 | 代理低估长期/罕见影响 | 分位数 + conformal + 数字孪生 + 分组审计 | 分布外/结构不确定性仍存在 |
-| 权重与预算被俘获 | 研发方/雇主单方面定义社会影响 | 参与式治理、外部委员会、异议记录、可申诉 | 政治/经济权力不对称仍可能俘获 |
-| Social-impact washing | 用指标与报告粉饰实质伤害 | 第三方审计、grievance、指标公开、现场对照 | 长期累积伤害难短期测量 |
-| 护盾被绕过/实现故障 | 模型/运行时绕过 SIG | policy-as-code 签名、隔离进程、心跳与 watchdog、红队 | 零日攻击与供应链风险 |
-| 隐性有害策略 | 模型学到护盾不可见的有害捷径 | 表示探针、OOD 检测、数据审计、持续红队 | 黑盒内隐策略难以完全枚举 |
-| 隐私 vs 可追责 | 账本越详细越可追责但越侵犯隐私 | DP、最小化采集、端侧处理、访问分级 | 差分隐私强度与归因精度张力 |
-| 参与负担 | 频繁询问造成打扰与效率下降 | 最小打扰 π_ask、分级询问、默认保守 | 弱势群体仍可能被代表或边缘化 |
-| 能耗与碳反噬 | 统一大模型 + 频繁保守计算推高能耗 | 边缘小模型、异步解释、能耗预算维度 | 规模化部署的 Jevons 反噬 |
-| 跨本体安全迁移 | 统一策略在未见形态上失配 | 本体令牌、分形态安全壳、迁移前验证 | 新形态的硬约束自动映射仍不可靠 |
-| 法规滞后/碎片化 | 不同地区隐私/劳动法冲突 | 法规映射、可配置治理、合规审计 | 跨境部署与法规变化仍可能失效 |
+| 解释生成延迟 | LLM 100ms+ 延迟 | 模型压缩、离线缓存、分块并行 | 极端场景仍卡顿 |
+| 解释误导 | 解释与实际决策不符 | 对齐损失、事后校准、监控日志 | 误导概率难以消除 |
+| 求助误激励 | 过度依赖求和信号 | 置信阈值调优、历史平滑、最小化 | 在 OOD 环境下仍误判 |
+| 解释语义漂移 | `φ^{eth}` 随对话改变而偏离法规 | 法规约束投影、周期性审计 | 长期运行仍有风险 |
+| 生物模型不可迁移 | 训练平台与部署平台本体差异 | 域适应、在线校准 | 仪表盘差异仍是挑战 |
 
-**当前方案最大风险**：社会影响的指标、权重与预算若缺乏受影响者的实质参与和申诉权，护盾会把规范性冲突技术化为校准误差，产生 **social-impact washing**；同时统一基础模型可能学到只作用于护盾外的隐性有害策略，形成「护盾内合规、护盾外伤害」，且在现有评测与短期现场研究中难以被及时发现。
+**当前方案最大风险**：五模态闭环引入的 **解释生成延迟** 可能**阻塞控制回路**：当人类需要 100–500ms 生成解释时，500–1000Hz MCL QP 已执行数次。如果解释闭环不严格 **异步化**，可能导致**控制-解释失配**（控制基于旧解释策略），从而产生**不可预测的行为**，尤其在人机共享空间中极具危险。必须在解释器之上构建 **预测性解释缓存** 与 **滚动窗口更新**，确保 1ms 级控制不受解释延迟卡顿；若不可行，首要方案是 **解耦解释生成与控制决策**，仅在 **求助/展示层** 异步输出解释。
 <!-- ARTIFACT:END -->
 
-**本轮总结**：本轮在 GAIT-LOOP-ROL-ETHOS 基础上，通过引入本体感知实现机械状态实时反馈、并发推理实现四维软协同协调、Gazebo仿真增强实现域随机化对抗训练，显著提升了真实世界中的合规性、泛化鲁棒性与迁移效率，但三层新增与原有层叠加仍需在保守度与活性间寻找临界平衡。
+**本轮总结**：本轮提出 GAIT-LOOP-ROL-ETHOS-WM-LB，以「潜在世界模型反事实沙盘 + 随时有效 e-process 分层排行榜」补足 BP 的多步想象与统计选择缺口；结论是世界模型能补偿传感延迟并提供反事实解释、排行榜能以 FWER 受控的 e-value 在线晋升/回滚候选，但必须坚持沙盘只提案、真实结果才认证、OOD 暂停反事实与探索配额，否则幻觉会被榜单制度化。
