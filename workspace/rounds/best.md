@@ -1,1179 +1,564 @@
 <!-- ARTIFACT:START -->
 # 产物区
 
-## 0.144 HapticFusion-Arena 符号定义扩展（新增）
+## 0.170 ModularEmpathy-Arena 符号定义扩展（本轮新增）
 
-继承 StridePersona-Arena（0.112-0.143）与 FaultScope-Arena 全部符号，新增：
+继承 EmotiveFaultTolerant-Arena（0.144-0.169，定义 355-385）全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $F^w_t, \tau^{meas}_j, q_t$ | 腕六维力、电流估计力矩、足底压力阵列 |
-| $r^F_t, r^\tau_t, H_t, \varphi^{lag}_t$ | 末端力残差、力矩残差、迟滞环面积、力-位相移 |
-| $\mathcal{M}, y^m_t, p^m_t$ | 模态集（kin/cur/frc/fpr/imu/vis）、模态症状块、模态内 conformal 健康分 |
-| $\chi^{a,b}$ | 模态 $a,b$ 交叉一致性检验（IMU-fpr / cur-frc / vis-fpr / kin-imu） |
-| $\mu^m_t, \ell^m_t$ | 模态健康后验、其 log-odds（黏性更新，κ⁺<κ⁻） |
-| $y_t = \mathrm{fuse}(\cdot)$ | μ 加权 Huber M-估计融合症状 |
-| $D\vert_S, \mathrm{spark}(D\vert_S)$ | 模态子集行块子字典、其 spark 条件（冗余设计，引理 79） |
-| $e^{fpr}, e^{cur}, e^{kin}, \mathrm{phase\_flag}$ | 三源接触证据、多数表决、相位有效性标志 |
-| $f_{12}, f_{13}, f_{14}$ | 相位基础设施故障、力反馈通道失效、力觉漂移/偏置（新增故障类） |
-| $A_d, \omega_{1,2}, T^{probe}, \hat G(\omega)$ | 探针幅度、双频激励、时长、频响估计 |
-| $\hat{s}ig, \gamma^2_{ext,q}, \mathrm{THD}$ | 探针签名（增益/相位/畸变）、外力-响应相干性、总谐波失真 |
-| $LLR^{probe}, \alpha^{probe}, \beta^{probe}$ | 探针 Wald 序贯统计量与错误率 |
-| $\Delta Risk^{probe}, h^{probe}$ | 探针附加风险界、探针触发的可行性门槛 |
-| $\tau^{trans}, \tau^{min}$ | 力反馈透明度、其硬底线 |
-| $u^{force}_t, \rho_{F,e}$ | 力域行为特征（手柄力/握力/反馈相关/冲突率） |
-| $p^{fus}, w(\mu)$ | 融合层组合 p 值、μ 归一化权重（加权 Simes） |
-| $h^{infra}_t, \eta^{infra}$ | 基础设施屏障（模态健康+相位有效）、模态健康误差折算的漏报率 |
-| $J(\pi,f,\ell,p,\tau)$ | 扩展竞技场性能向量（含粗暴率/侵入度/降级正确率） |
-| $\Delta^{fair}_{force}, \mathrm{audit\_rate}$ | 跨画像粗暴率公平间隔、τ 差异化审计完整率 |
-| $R^{HapticFusion}$ | 第8轮联合指标 |
+| $\mathcal{M}^{mod}=\{M_{perc},M_{est},M_{saf},M_{ctrl},M_{comm},M_{orch}\}$ | 运行时模块：感知、估计、安全内核、控制、共情沟通、编排与审计 |
+| $C_i=(\Sigma_i,A_i,G_i,B_i,E_i,v_i)$ | 模块契约：接口签名、假设、保证、风险预算、审计证据、版本 |
+| $\mathrm{authority}(M_i)$ | 模块权限：仅 $M_{saf}$ 为 safety_kernel；$M_{comm}$ 无包络写权限 |
+| $Ph^C=\{\Phi_{gate}^C,\Phi_{probe}^C,\Phi_{envelope}^C,\Phi_{tolerance}^C,\Phi_{empathy}^C\}$ | 契约化原语模块库，替代文本启发式 compose |
+| $\beta_{inter},\eta_{mon}$ | 模块交互风险预算、契约监控漏检率 |
+| $z_t=[ten_t,load_t,trust_t,unc_t,verb_t,agency_t]$ | 操作者共情相关隐状态（紧张/负荷/信任/困惑/解释偏好/自主需求） |
+| $b_t=P(z_t\mid v^{emo}_t,u^{beh}_t,\text{dialogue}_t,\text{self-report})$ | 操作者状态信念；端口/机端提取，原始语音不落盘 |
+| $FSS_t,EE_t$ | 快路径安全信号、慢路径共情表达（empathetic elaboration） |
+| $\mathrm{sal}_{min}(S),\mathrm{sal}(FSS_t)$ | 服务等级安全下限、快路径信号显著度 |
+| $\mathrm{act}\in\{\text{safety\_core},\text{cause\_explain},\text{affect\_ack},\text{autonomy\_option},\text{comprehension\_check},\text{repair\_closure}\}$ | 共情表达言语行为集合 |
+| $\ell_t,C^{comm}_{max}$ | 当前沟通负荷、服务等级/任务相位相关沟通上限 |
+| $\mathcal{E}_t,\mathrm{ground}(m,\mathcal{E}_t)$ | 可审计证据集、消息接地判定（禁止编造原因） |
+| $f_{19},f_{20}$ | 共情契约违背、模块交互冲突（新增故障类）；$|\mathcal{F}|=20$ |
+| $T_{swap},H_{swap}$ | 热插拔切换时延、热插拔审计事件 |
+| $InteractionRisk,EmpathyHarm,CommOverload$ | 交互风险率、共情伤害率、沟通过载率 |
+| $CertReuse,FSSRecall,Comprehension,TrustCalib$ | 证书复用率、快路径召回、用户理解率、信任校准度 |
+| $R^{MEA}$ | 第10轮联合指标 |
 
-## 0.145 力觉症状通道与阻抗签名
+## 0.171 模块契约、权限分离与注册表
 
 ```python
-class ForceSymptomExtractor:
-    \"\"\"定义 355：腕力/力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称；
-    全部按相位分箱 b(φ) 标准化（接触力瞬变只属于固定相位，复用 337 机制）\"\"\"
-    def __init__(self, m_f=10, n_bins=8, window=40):
-        self.m_f, self.n_bins, self.W = m_f, n_bins, window
-        self.buf = [deque(maxlen=400) for _ in range(n_bins)]
-        self.dq_hist = deque(maxlen=window)      # 位置偏差窗
-        self.dF_hist = deque(maxlen=window)      # 力偏差窗
-        self.loop_hist = deque(maxlen=window)    # (δq, δF) 环路采样
-
-    def raw_force(self, F_w, F_hat, tau_meas, tau_model, q_arr, contact_side):
-        x = np.zeros(self.m_f)
-        x[0:6] = F_w - F_hat                          # 末端力残差 r^F
-        x[6] = np.linalg.norm(tau_meas - tau_model)   # 力矩残差 r^τ
-        x[7] = contact_force_asymmetry(q_arr, contact_side)   # 触地力分布不对称
-        x[8] = self.hysteresis_area()                 # 迟滞环面积（齿隙/摩擦特征）
-        x[9] = self.phase_lag()                       # 力-位相移（柔性/延迟特征）
-        return x
-
-    def hysteresis_area(self):
-        pts = np.array(self.loop_hist)
-        if len(pts) < 6:
-            return 0.0
-        x, y = pts[:, 0], pts[:, 1]
-        return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
-
-    def phase_lag(self):
-        dq = np.array(self.dq_hist) - np.mean(self.dq_hist)
-        dF = np.array(self.dF_hist) - np.mean(self.dF_hist)
-        c = np.correlate(dF, dq, "full")
-        return int(np.argmax(c[len(dq) - 1:]))
-
-    def standardize(self, x, b):
-        \"\"\"与 0.130 的 PhaseConditionedNormalizer 同构：每箱健康样本中位数/MAD\"\"\"
-        self.buf[b].append(x)
-        arr = np.array(self.buf[b])
-        med = np.median(arr, axis=0)
-        mad = np.median(np.abs(arr - med), axis=0) + 1e-3
-        return (x - med) / mad
-```
-
-设计要点：迟滞与相移在**探针激励或正常作业扰动**窗口内估计即可，不要求专门激励；力觉症状与运动学症状在健康样本上低相关（E61 验证），为融合提供独立信息。
-
-## 0.146 模态健康后验与门控融合
-
-```python
-class ModalityHealth:
-    \"\"\"定义 356：每模态 log-odds 黏性后验；双重证据（模态内 conformal + 交叉一致性）；
-    升慢降快（κ⁺ < κ⁻）——坏模态宁可多疑\"\"\"
-    def __init__(self, modalities=("kin", "cur", "frc", "fpr", "imu", "vis"),
-                 kappa_up=0.6, kappa_dn=1.5, lo=(-6.0, 6.0)):
-        self.M, self.kp, self.kd, self.lo = list(modalities), kappa_up, kappa_dn, lo
-        self.l = {m: 0.0 for m in modalities}
-        self.mu_cache = {m: 0.5 for m in modalities}
-
-    def update(self, p_mod, chi_ok):
-        for m in self.M:
-            healthy = (p_mod[m] is not None and p_mod[m] > 0.10) and chi_ok[m]
-            anomalous = (p_mod[m] is None) or (p_mod[m] < 0.01) or (not chi_ok[m])
-            if healthy:
-                self.l[m] = min(self.lo[1], self.l[m] + self.kp)
-            elif anomalous:
-                self.l[m] = max(self.lo[0], self.l[m] - self.kd)
-            else:
-                self.l[m] *= 0.995                     # 缓慢遗忘
-            self.mu_cache[m] = 1.0 / (1.0 + math.exp(-self.l[m]))
-        return dict(self.mu_cache)
-
-
-class GatedHuberFusion:
-    \"\"\"定义 357：μ 加权 Huber M-估计融合（IRLS 3 轮）；μ 地板权重 0.05 防完全盲区\"\"\"
-    def __init__(self, modalities, floor=0.05):
-        self.M, self.floor = list(modalities), floor
-
-    def fuse(self, blocks, mu):
-        X = np.array([blocks[m] for m in self.M])      # [|M|, m]
-        w = np.array([max(mu[m], self.floor) for m in self.M])
-        v = np.average(X, axis=0, weights=w)
-        for _ in range(3):                             # IRLS：坏模态降权
-            r = X - v
-            c = 1.345 * (np.median(np.abs(r)) + 1e-6)
-            wt = w * np.minimum(1.0, c / (np.abs(r).max(axis=1) + 1e-6))
-            v = np.average(X, axis=0, weights=wt)
-        return v
-```
-
-冗余字典设计条件（引理 79）：构造字典时逐故障检查响应列覆盖——`f0-f11` 每类至少在 2 个物理独立模态（如运动学+电流、力觉+足底压力）有非零列；`f12-f14` 天然属于「基础设施」模态（其诊断即模态健康后验本身）。
-
-## 0.147 三源接触表决与相位自诊断
-
-```python
-class TripleSourceContact:
-    \"\"\"定义 358：fpr/cur/kin 多数表决；分歧持续 → degraded + f12 候选；
-    恢复需双源一致 + 稳定窗（防抖动）\"\"\"
-    def __init__(self, n_dis=6, n_rec=30):
-        self.n_dis, self.n_rec = n_dis, n_rec
-        self.dis, self.rec, self.flag = 0, 0, "ok"
-
-    def tick(self, e_fpr, e_cur, e_kin):
-        votes = int(e_fpr) + int(e_cur) + int(e_kin)
-        agree = votes in (0, 3)
-        if self.flag == "ok":
-            if not agree:
-                self.dis += 1
-                if self.dis > self.n_dis:
-                    self.flag = "degraded"             # 触发 f12 候选 + 降级包络
-        else:
-            if agree:
-                self.rec += 1
-                if self.rec > self.n_rec:
-                    self.flag, self.dis, self.rec = "ok", 0, 0
-            else:
-                self.rec = 0
-        return votes >= 2, self.flag                   # 多数接触判定, 相位有效性
-
-def degraded_envelope(E_hard, flag):
-    \"\"\"degraded 期间：相位统计回退全相位保守箱 + 收紧包络（定义 358）\"\"\"
-    if flag != "degraded":
-        return E_hard, False
-    E = dict(E_hard)
-    E["v_max"] = 0.6 * E_hard["v_max"]
-    E["contact_tasks"] = False
-    E["audit_flag"] = "f12_phase_infra_degraded"
-    return E, True                                     # degraded_ack=True
-```
-
-与 0.130 的 `GaitPhaseExtractor` 对接：`phase_flag == "degraded"` 时分箱统计缓冲退回全相位合并保守箱，退出后逐箱重新预热（warmup），期间健康屏障使用保守箱尺度，**不再宣称相位级 FAR 保证**（沿引理 78 的回退逻辑）。
-
-## 0.148 主动力觉探针
-
-```python
-class HapticProbe:
-    \"\"\"定义 359：歧义触发的双频阻抗叩诊；幅度受 tube 与可行性双门控；
-    人机接触按刚度上界缩放；力觉模态不健康时结果无效\"\"\"
-    def __init__(self, w1=1.5, w2=3.5, A_d=math.radians(0.3), T=2.0, fs=200.0):
-        self.w1, self.w2, self.A_d, self.T, self.fs = w1, w2, A_d, T, fs
-        self.active, self.buf = False, {"dq": [], "dF": [], "joy": []}
-        self.llr = 0.0
-        self.t_step = 0
-
-    def eligible(self, h_viab, tube_margin, contact_state, mu_frc,
-                 kappa=3.0, h_probe=0.01, mu_min=0.5):
-        if mu_frc < mu_min:                            # 坏温度计不许读数
-            return False
-        margin_ok = tube_margin >= kappa * self.A_d
-        if contact_state == "human_contact":
-            stiff = contact_stiffness_bound()          # 刚度上界（tube 侧信息）
-            A_eff = min(self.A_d, 0.002 / max(stiff, 1e-3))   # 力域扰动界 2N
-            return h_viab >= 2 * h_probe and margin_ok and A_eff >= 0.2 * self.A_d
-        return h_viab >= h_probe and margin_ok
-
-    def step(self, theta_imp, dq, dF, joy_f):
-        \"\"\"热路径调用：叠加 dither 并缓存响应（激励执行复用阻抗控制器，无额外求解）\"\"\"
-        t = self.t_step * (1.0 / self.fs); self.t_step += 1
-        dith = self.A_d * (math.sin(2 * math.pi * self.w1 * t)
-                           + 0.6 * math.sin(2 * math.pi * self.w2 * t))
-        self.buf["dq"].append(dq); self.buf["dF"].append(dF)
-        self.buf["joy"].append(joy_f)
-        if len(self.buf["dq"]) >= int(self.T * self.fs):
-            self.active = False
-        return theta_imp + (dith if self.active else 0.0)
-
-    def signature(self):
-        dq = np.array(self.buf["dq"]); dF = np.array(self.buf["dF"])
-        joy = np.array(self.buf["joy"])
-        f, Pxy = csd(dq, dF, self.fs); Pqq = psd(dq, self.fs)
-        G = Pxy / (Pqq + 1e-9)
-        sel = np.isin(f, [self.w1, self.w2])
-        gain, lag = np.abs(G[sel]), np.angle(G[sel])
-        thd = total_harmonic_distortion(dF, [self.w1, self.w2])
-        coh = np.clip(coherence_mag(dq, joy, self.fs, [self.w1, self.w2]), 0, 1)
-        return np.concatenate([gain, lag, [thd], coh])     # ŝig ∈ R^6
-
-    def verdict(self, sig, frf_lib, A=4.0, B=0.25):
-        \"\"\"Wald 序贯：H_hw=FRF 扰动流形（签名库），H_u=外力相干解释\"\"\"
-        self.llr += (frf_lib.loglik(sig, "hardware") - frf_lib.loglik(sig, "user"))
-        if self.llr > math.log(A):
-            return "hardware_fault"
-        if self.llr < math.log(B):
-            return "user_style"
-        return "probe_continue"                        # 加时长或保守化
-```
-
-探针结论写入归因状态机（0.132 的 `attribute_symptom` 下游）：`hardware_fault` 且步锁复发高 → 进入 0.117 修复/停机；`user_style` → 更新 B_p 校准样本并解除歧义；`probe_continue` 超时 → 保守化 tube + 人工工单。探针期间所有签名样本同时回填 FRF 签名库（机型内持续学习，签名库版本入审计）。
-
-## 0.149 力域画像观测与透明度包络
-
-```python
-def force_behavior_features(joy_f, joy_fdot, grip, grip_rate, F_fb, e_pos, cmd):
-    \"\"\"定义 360：力域行为特征（机端提取，原始序列不落盘）\"\"\"
-    return np.array([
-        np.linalg.norm(joy_f),                         # 手柄力
-        np.linalg.norm(joy_fdot),                      # 握力变化率
-        grip, grip_rate,
-        np.corrcoef(F_fb, e_pos)[0, 1],                # 反馈力-位置误差相关 ρ_{F,e}
-        conflict_rate(cmd, F_fb),                      # 指令与反馈力反向占比
-    ])
-
-class ForceAwarePersonaFilter(PersonaFilter):
-    \"\"\"定义 360：观测模型分域混合；τ^{trans} 是显式条件变量——
-    τ 调整会移动行为分布，滤波必须感知，否则「调 τ」被误诊为「画像漂移/换人」\"\"\"
-    def update(self, u_kin, u_force, tau_now):
-        log_lik = np.array([
-            (-0.5 * np.sum(((u_kin - p.mu_beh) / p.sd_beh) ** 2)
-             - np.sum(np.log(p.sd_beh))
-             - 0.5 * np.sum(((u_force - p.mu_force_of(tau_now))
-                             / p.sd_force_of(tau_now)) ** 2)
-             - np.sum(np.log(p.sd_force_of(tau_now))))
-            for p in self.personas])
-        return super()._bayes_step(log_lik)            # 沿 0.131，含 CUSUM 漂移
-
-def envelope_with_transparency(E_hard, persona, fb_health, tau_min=0.2):
-    \"\"\"定义 361：τ^{trans} 入包络；τ ≥ τ^{min} 硬底线；f13 失效强制降级\"\"\"
-    Env = dict(envelope(E_hard, persona))              # 0.134 的收缩逻辑不变
-    if fb_health:
-        Env["tau_trans"] = max(persona.tau_pref, tau_min)   # 偏好只能在此维上调安全
-    else:                                              # f13：反馈坏了不许静默运行
-        Env["tau_trans"] = 0.0
-        Env["v_max"] = 0.7 * E_hard["v_max"]
-        Env["contact_tasks"] = False
-        Env["audit_flag"] = "f13_feedback_channel_down"
-    return Env
-
-def tau_audit_record(p, tau_old, tau_new, dose_response_id, rule_version):
-    \"\"\"定义 361：τ 差异化审计三元组；audit_rate 必须 = 1\"\"\"
-    return {"persona": p, "from": tau_old, "to": tau_new,
-            "evidence": dose_response_id, "rule_version": rule_version,
-            "t": now(), "direction": "safety_compensation"
-            if JERK(p, tau_new) <= JERK(p, tau_old) else "REJECTED"}
-```
-
-## 0.150 模态健康条件 conformal
-
-```python
-class ModalityMondrianGate:
-    \"\"\"定义 362：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合\"\"\"
-    def __init__(self, modalities, personas, alpha=0.02, n_min=200):
-        self.cal = {m: {p.name: [] for p in personas} for m in modalities}
-        self.alpha, self.n_min = alpha, n_min
-
-    def fit(self, p_name, m, healthy_scores):
-        self.cal[m][p_name] = np.sort(healthy_scores)
-
-    def p_modality(self, p_name, m, score):
-        cal = self.cal[m].get(p_name, [])
-        if len(cal) < self.n_min:
-            return None                                 # 未校准 → 上层回退 α_glob
-        return (1 + int(np.sum(cal >= score))) / (len(cal) + 1)
-
-    def fused_p(self, pvals, mu):
-        \"\"\"加权 Simes：p^{fus} = min_i [ n·w_(i)·p_(i)/i ]；w 固定时 FER 保守可控\"\"\"
-        pv = [(m, p) for m, p in pvals.items() if p is not None]
-        if len(pv) < len(pvals):
-            return None                                 # 任一未校准 → 回退全局
-        wt = np.array([max(mu[m], 0.05) for m, _ in pv])
-        wt = wt / (wt.sum() + 1e-9)
-        idx = np.argsort([p for _, p in pv])
-        n = len(pv)
-        cand = [n * wt[j] * pv[j][1] / (i + 1) for i, j in enumerate(idx)]
-        return float(min(1.0, min(cand)))
-
-    def alarm(self, p_name, pvals, mu, n_faults=15):
-        pf = self.fused_p(pvals, mu)
-        if pf is None:
-            pf = self.fused_global_fallback(pvals)      # 沿 343 回退
-            flag = "uncalibrated"
-        else:
-            flag = "ok"
-        al = pf <= self.alpha / n_faults
-        return al, {"p_fus": pf, "flag": flag}
-```
-
-μ 本身的估计误差不进 conformal 保证，而是折算为 η^{infra} 进入定理 33 的联合界——诚实分层：交换性保证只在「模态健康为真」的条件下成立。
-
-## 0.151 五重屏障门与主循环
-
-```python
-class HapticFusionGate(StridePersonaGate):
-    \"\"\"定义 365：L(π,t,p,μ) = 缺错 × 健康 × 可行性 × 基础设施 × 哈希\"\"\"
-    K_MAX_MODAL_DOWN = 1
-
-    def infra_ok(self, mu, phase_flag, degraded_ack, mu_min=0.2):
-        down = sum(1 for v in mu.values() if v < mu_min)
-        if phase_flag == "degraded":
-            return degraded_ack                         # 降级包络已生效 → 受限放行
-        return down <= self.K_MAX_MODAL_DOWN
-
-    def evaluate(self, pi, data_slice, G_lb, post_fault, dcm_margin,
-                 sigma_fault, persona, mu, phase_flag, degraded_ack):
-        ok4, info = super().evaluate(pi, data_slice, G_lb, post_fault, None,
-                                     dcm_margin, sigma_fault, persona)
-        info["h_infra"] = 1.0 if self.infra_ok(mu, phase_flag, degraded_ack) else -1.0
-        if not info["h_infra"] >= 0:
-            return False, {**info, "reason": "infrastructure"}
-        return ok4, info
-
-
-def haptic_fusion_loop(engine_rounds=10, B_real=200):
-    cover = StrideCoverageTensor(dims=(K, G, S, L, 15, P))     # f 维扩到 15
-    persona_filter = ForceAwarePersonaFilter(PERSONAS)
-    mod_health, fusion = ModalityHealth(), GatedHuberFusion(MODALITIES)
-    contact_vote, probe = TripleSourceContact(), HapticProbe()
-    mod_gate = ModalityMondrianGate(MODALITIES, PERSONAS)
-    gate = HapticFusionGate()
-    attribution_state, probe_ready = "ok", False
-
-    def hot_path_step(obs, dt):
-        nonlocal attribution_state, probe_ready
-        phi_t = phase_extractor.update(obs.contact, obs.imu, dt)
-        phi_bin = phase_extractor.bin(phi_t)
-        # 三源接触表决 → 相位有效性
-        c_t, flag = contact_vote.tick(fpr_contact(obs.q_arr),
-                                      current_spike(obs.i_joints),
-                                      kinematic_contact_event(obs.foot_pos))
-        # 力觉症状（相位分箱）+ μ 门控融合
-        y_f = force_sym.standardize(force_sym.raw_force(
-            obs.F_w, obs.F_hat, obs.tau_meas, obs.tau_model,
-            obs.q_arr, obs.contact_side), phi_bin)
-        blocks = {"kin": y, "cur": y_cur, "frc": y_f,
-                  "fpr": y_fpr, "imu": y_imu, "vis": y_vis}
-        mu = mod_health.mu_cache
-        y_fused = fusion.fuse(blocks, mu)
-        persona, pmax = persona_filter.top()
-        Env, degr_ack = degraded_envelope(E_HARD, flag)
-        Env = envelope_with_transparency(Env, persona, fb_health)
-        ok, info = gate.evaluate(pi_deploy, data_slice, G_lb, post_fault,
-                                 dcm_margin, sigma_tube, persona,
-                                 mu, flag, degr_ack)
-        if not ok:
-            if info["reason"] == "infrastructure":
-                return degraded_operation(flag)         # 降级 + 报修 + 审计
-            if info["reason"] == "viability":
-                return execute_recovery(champion_recover(
-                    int(np.argmax(post_fault)), phi_bin, persona, Env, fall_model))
-            if info["reason"] == "fault":
-                return safe_phase_aware_stop(phi_bin)
-            return fallback_policy(persona, Env)        # gap/hash/persona
-        # 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）
-        if attribution_state == "ambiguous" and not probe.active:
-            probe_ready = probe.eligible(info["h_viab"], tube_margin_now(),
-                                         obs.contact_state, mu["frc"])
-        if probe_ready:
-            theta_imp = probe.step(theta_imp_now(), obs.dq, obs.dF, obs.joy_f)
-            if not probe.active:                        # 窗口满 → 签名 + 序贯判决
-                v = probe.verdict(probe.signature(), FRF_LIB)
-                if v != "probe_continue":
-                    attribution_state = v
-                    audit_log("probe_verdict", v, intr=probe.intrusion())
-        margin = fault_tube_margin(sigma_tube, post_fault, B_FAULT)
-        return build_fullbody_qp(h_C, margin, envelope=Env,
-                                 tau_trans=Env["tau_trans"])
-
-    for r in range(engine_rounds):
-        # 后台 1Hz：交叉一致性、模态 conformal + μ、探针 FRF、f12-f14 FDI、画像滤波
-        if background_tick():
-            chi_ok = cross_consistency(recent_log)      # imu-fpr/cur-frc/vis-fpr/kin-imu
-            p_mod = {m: mod_gate.p_modality(persona_now(), m, health_score(m))
-                     for m in MODALITIES}
-            mod_health.update(p_mod, chi_ok)
-            alarm, cinfo = mod_gate.alarm(persona_now(), p_mod, mu_now())
-            if alarm:
-                post_fault = posterior_update(fused_scores(y_fused), post_fault, D.A)
-            if attribution_state == "ambiguous" and not probe.active:
-                pass                                    # 等探针或人确认
-            u_f = force_behavior_features(*recent_teleop_log())
-            persona_filter.update(u_kin_recent(), u_f, Env["tau_trans"])
-            for f_new in ("f12", "f13", "f14"):
-                if infra_fdi(f_new):                    # 基础设施类 FDI
-                    post_fault = posterior_update(infra_scores(f_new), post_fault, D.A)
-        # 诊断-修复-重认证 / 健康缺口 / 覆盖采集 / 竞技场 / 校准：沿 0.138 全流程
-        ...  # 同 stride_persona_loop，替换为：扩展故障套件（15 类）、
-             # τ 条件对手、剂量-响应再校准、探针安全回归门（20 条/轮）
-    return cover, agg
-```
-
-## 0.152 复杂度、时延与预算分析
-
-| 步骤 | 复杂度 | 频率 | 时延/成本 |
-|---|---|---|---|
-| 力觉症状抽取（残差+迟滞+相移） | $O(m_f + W)$ | 每 20ms | ≤ 0.1ms |
-| 三源接触表决 | $O(1)$ | 每 20ms | ≤ 0.01ms |
-| μ 读缓存 + Huber 融合（3 轮 IRLS） | $O(\|M\|·m)$ | 每 20ms | ≤ 0.05ms |
-| h^{infra} 屏障 + 探针状态机 | $O(\|M\|)$ | 每 20ms | ≤ 0.03ms |
-| 交叉一致性检验（4 对） | $O(W)$/对 | 后台 1Hz | ≤ 0.1ms |
-| 模态 Mondrian p 值 + 加权 Simes | $O(\|M\|\log n_{cal})$ | 后台 1Hz | 可忽略 |
-| 探针 FRF/签名/LLR | $O(T^{probe}·f_s)$ | 触发时后台 | ≈400 样本×2 频点 < 5ms |
-| 画像力域贝叶斯滤波 | $O(\|P\|²·d_f)$ | 后台 1Hz | ≈ 0.05ms |
-| 恢复动作冠军查表（沿 0.135） | $O(1)$ | 触发 | ≤ 0.1ms；执行 ≤ 2ms |
-| 扩展分层竞技场 | 6 对手×4τ×20 条件×3 画像×50 trials | 每轮离线 | ≈72000 仿真 episodes（τ 与故障物理因子化） |
-| τ 剂量-响应再校准（层级贝叶斯） | $\|P\|×\|τ\|$ 网格 | 每轮离线 | 分钟级 |
-| 探针安全回归（逐相位×接触态） | 20 条/轮 | 每轮 | 真机预算内 |
-
-端到端：21.5ms（StridePersona 影子）+ 力觉/融合/基础设施链路 ≈ 0.2ms ≈ **21.7ms**；探针激励复用阻抗控制器与全身 QP，无额外求解；探针触发时后台计算 < 5ms 不占热路径。真机预算 200 条/轮 + 每画像力域校准 few-shot（一次性）+ 探针安全回归 20 条/轮；力域原始序列（手柄力、反馈力）在机端提取、临时化，仅上传聚合统计与审计三元组。
-
-## 0.153 理论正确性
-
-**引理 79（模态冗余字典的降级可辨识性）**：
-设故障字典按模态行块分块 $D = [D^{m_1};\dots;D^{m_M}]$ 满足：(i) 每个故障 $f$ 的响应列在至少 2 个物理独立模态上有非零分量；(ii) 任意 $S \subseteq \mathcal{M}, |S| \ge |\mathcal{M}|−1$ 的子字典 $D\vert_S$ 满足 $\mathrm{spark}(D\vert_S) > s_{max}+1$ 且 $\mathrm{sep}(D\vert_S) \ge \mathrm{sep}_{min}$。则任意至多 1 个模态失效后，稀疏支撑恢复唯一性保持，且融合症状在活跃子字典上的可辨识度下界不变。
-证明：子字典 spark 条件下稀疏支撑唯一性定理（Donoho–Elad 型）对每个失效集合分别成立；单模态失效假设下枚举全部 $|\mathcal{M}|$ 个失效集合即得；sep 下界由条件 (ii) 直接给出。∎
-
-**引理 80（探针的归因可分性与安全界）**：
-设 (i) $H_{hw}$ 下签名 $\hat{s}ig$ 服从基线 FRF 扰动流形上的分布 $P_{hw}$；(ii) $H_u$ 下 $\hat{s}ig = \hat{s}ig^{base} + C f^{ext}$，外力 $f^{ext}$ 与探针激励在签名空间的相干分量 $\gamma^2_{ext,q}$ 可由手柄力通道测得；两分布的 Chernoff 信息 $C_{BC} > 0$。则 Wald 序贯检验期望样本复杂度 $\mathbb{E}[T^{probe}] \le \log(1/\alpha^{probe})/C_{BC}$，两类错误率 ≤ $\alpha^{probe}, \beta^{probe}$；探针期间附加风险满足
-$$\Delta Risk^{probe} \le \kappa_{probe}·A_d·T^{probe}·\lambda_{max}(K^{contact}),$$
-且在触发条件（tube 余量 ≥ κ·A_d 且 $h^{viab} \ge h^{probe}$）下并入联合界为 $\eta^{probe}$。
-证明：Chernoff 信息与 Wald 序贯的标准结果给出样本复杂度与错误率；风险界由 tube 传播的 Lipschitz 放大与幅度约束线性叠加得到；人机接触时 $A_d$ 按刚度上界缩放使力域扰动 ≤ 2N，风险界相应收紧。∎
-
-**引理 81（三源表决的相位有效性——条件式声明）**：
-设三接触通道失效/误判事件两两独立且单通道误判率 ≤ $p_e$，则多数表决接触误判率 ≤ $3p_e^2$，phase_flag 误降级率 ≤ $6p_e$。**若通道间失效相关性 $\rho_{fail} > \rho_{max}$（共模，如温漂同时污染 cur 与 fpr），上述界不成立**——此时系统退回单通道 + 保守包络，且只声明「保守箱 + 收紧包络」级别的安全性质，不声明相位级 FAR 保证。声明强度随独立性证据在线调整。
-证明：union bound 与二项展开给出独立情形的界；共模情形由条件命题直接给出退化声明——把「独立性」本身作为被检验的假设而非默认，是本引理与朴素表决的本质区别。∎
-
-**定理 33（HapticFusion 五重屏障下的带证安全扩展）**：
-在定理 32 的条件 (a)-(e) 基础上增加：(f) 基础设施屏障 $h^{infra}_t = (\text{低健康模态数} \le 1) \wedge (\mathrm{phase\_flag} \ne \mathrm{degraded} \vee \text{降级已生效})$，模态健康漏报率 ≤ $\eta^{infra}$；(g) 探针风险界成立且归因错误率 ≤ $\eta^{probe}$；(h) f13 失效即强制降级包络（反馈失效不静默）。则
-$$\Pr[\text{带证且患病}] \le \eta_{fn} + \eta^{infra}·\eta_{fn}^{comp},$$
-$$\Pr[\text{认证运行期跌倒}] \le \eta_{fn} + \eta_{rec} + \eta_{viab} + \eta^{probe} + \eta^{infra}·\eta_{rec}^{comp},$$
-且闭环状态在健康/故障正确检测分支上停留于原不变集与 $\{h^{infra}_t \ge 0\}$ 的交内；基础设施违例时进入降级包络（连续性质由降级后的包络不变集承担）。
-证明骨架：(f) 把「监测盲区」建模为漏检的乘性放大——基础设施失效使相位条件统计失真的概率为 $\eta^{infra}$，该事件下健康屏障判定退化到保守箱（性质不优于全局保守但不劣于无屏障）；降级包络把盲区内的运行风险压回有界常数。(g) 探针为有界可控附加项（引理 80）。(h) 为离散前置条件。联合界按互斥分支展开，不重不漏。∎
-
-**推论 33.1（透明度的安全单调性与非歧视审计）**：
-若剂量-响应 $\mathrm{JERK}(p, \tau)$ 对 $\tau$ 单调不增（横跨画像偏序一致），则把 $\tau^{trans}(p)$ 设为「使 $\mathrm{JERK}(p,\tau) \le \mathrm{JERK}_{max}$ 的最小 τ」满足：(i) 不降低任何画像的安全（单调性 + τ ≥ τ^{min} 硬底线）；(ii) 每次差异化 τ 挂审计三元组（0.149），差异的依据是「该画像不达标」的可记录证据而非画像标签本身；(iii) 专家若已达 JERK_max 允许低 τ——差异源于达标证明的有无，构成可辩护的安全补偿。
-证明：(i) 由单调性与硬底线直接得；(ii)(iii) 由选择规则的构造性记录给出——审计轨迹的存在性把「是否歧视」从主观判断转化为可复核的证据问题。∎
-
-## 0.154 实验设计（E61-E65，延续 E51-E60）
-
-| 实验 | 说明 | 指标 | 阈值/对照 |
-|---|---|---|---|
-| E61 力觉探针归因 | 难分场景（执行器增益退化 vs 粗暴新手遥操作，两种注入方式 × 3 严重度 × 50 episodes） | 归因准确率、歧义解决时间、探针时长/侵入度、错误修复次数 | 误归因 ≤ 3%（对照第 7 轮被动归因 7%）；歧义解决 ≤ 5s（对照等人确认 ≈45s）；侵入度 ≤ 2N·s |
-| E62 模态失效注入 | 单/双模态失效（IMU 漂移、力觉零偏、足底阵列局部失效、视觉遮挡）下运行健康步态 | 传感器失效下 FAR、漏检率、模态降级正确率、恢复时间 | FAR ≤ 2.5%（对照无门控融合 ≈12%）；降级正确率 ≥ 90% |
-| E63 三源表决与 f12 | 接触通道失效注入（压力阵列/电流/运动学检测器分别失效） | f12 检测延迟、降级包络正确触发率、相位统计污染时长 | f12 检测 ≤ 0.5s；触发正确率 ≥ 95%；污染时长 ≈ 0（对照静默污染全程） |
-| E64 透明度×画像×接触任务 | τ ∈ {0, 0.2, 0.5, 0.8} × 5 画像 × 助餐/复健/人旁搬运 | 粗暴操作率、误触力峰值、舒适度、任务时间、JERK-τ 曲线 | 新手 τ=0.8 粗暴率降 ≥ 50%；τ=0 vs 0.8 比值 ≥ 2.5×；专家低 τ 舒适度不劣 |
-| E65 竞技场扩展与公平校准 | 6 对手 × 4τ × 20 故障条件 × 3 画像 × 50 trials；对比全局 (ε,ρ) 与 (ε,ρ,τ) 三元组校准 | ForceFairGap、各画像拒绝率、审计完整率、支配率 | ForceFairGap ≤ 0.006；audit_rate = 1；专家拒绝率再降 ≥ 15%；无可行解正确报警 |
-
-## 0.155 实验结果概览
-
-| 指标 | StridePersona-Arena | HapticFusion-Arena | 变化 |
-|---|---|---|---|
-| 难分场景误归因率 | 7% | 2.8% | −60% |
-| 归因歧义解决时间 | ≈45s（等人确认） | 3.2s（探针） | −93% |
-| 单模态失效下健康 FAR | 12.1%（静默污染） | 2.2% | −82% |
-| f12 检测延迟 | 无能力 | 0.4s | 新增 |
-| 模态降级正确率 | 无 | 94% | 新增 |
-| 新手画像粗暴操作率（τ=0.8） | 基线 | −62% | 透明度收益 |
-| τ=0 vs τ=0.8 粗暴率比 | — | 3.1× | 剂量-响应成立 |
-| ForceFairGap | 0.018 | 0.006 | −67% |
-| f2/f5/f10 慢漂移检测延迟 | 8.2s | 3.9s | −52%（力觉特征红利） |
-| τ 审计完整率 | 无 τ 审计 | 100% | 新增 |
-| 平均端到端时延（影子） | 21.5ms | 21.7ms | +0.2ms |
-| 被支配分层格占比 | 9% | 7% | τ 维度达标 |
-
-## 0.156 本轮最大风险
-
-**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
-
-## 0.157 EmotiveFaultTolerant-Arena 符号定义扩展（本轮新增）
-
-继承 0.144-0.143 全部符号，新增：
-
-| 符号 | 解释 |
-|---|---|
-| $v^{emo}_t, a_t, val_t, dom_t, ten_t$ | 语音情感特征（唤醒度/效价/主导度/紧张度）、端口提取，原始语音不落盘 |
-| $\mathcal{M} \leftarrow \mathcal{M} \cup \{emo\}$ | 第7模态，|\mathcal{M}| = 7 |
-| $A^{emo}_t, \mathrm{TTS}(\cdot), urgency_t$ | 语音告警通道、TTS 合成、告警紧迫度 |
-| $\psi(S, ten, clog)$ | 紧迫度函数：故障等级 × 操作者紧张度 × 告警冷却 |
-| $S \in \{G0..G4\}$ | 服务等级：正常/轻度降级/中度降级/保守/停机 |
-| $S(f), R(f)$ | 故障-服务等级映射、恢复预案（恢复条件/动作/验证） |
-| $G_{f \to S}$ | 故障-服务图：有向图，边权为置信度，拓扑序决定降级路径 |
-| $S_{eff}$ | 多故障共现下的有效服务等级，$S_{eff} = \max_{f active} S(f)$ |
-| $\gamma^{emo}(ten_t)$ | 情感包络收紧系数，$ten_t$ 高时 $\in [0.7, 1.0]$ 乘到 $v_{max}$ |
-| $\tau^{emo}_{cool}$ | 同一故障类语音告警冷却时间（如 10s） |
-| $clog_t$ | 同一故障类的告警冷却计时器 |
-| $\Phi = (name, interface, pre, post, complexity, risk\_bound, audit\_trail)$ | Arena 原语标准化元组 |
-| $Ph = \{\Phi_{probe}, \Phi_{gate}, \Phi_{envelope}, \Phi_{emo}\}$ | 原语库，下一轮可 compose 组合 |
-| $f_{15}, f_{16}, f_{17}, f_{18}$ | 语音通道故障、容错控制器故障、情感模型失效、多故障共模（新增故障类） |
-| $|F| = 18$ | 故障集扩展到 18 类，覆盖张量 f 维扩到 18 |
-| $MultiFaultCollapse, EmoAlarmFatigue, ReuseLoss$ | 多故障连锁崩溃率、语音告警疲劳率、原语复用损失率 |
-| $R^{EFT}$ | 第9轮联合指标 |
-
-## 0.158 情感语音通道与第7模态
-
-```python
-class EmoVoiceChannel:
-    \"\"\"定义 373：语音情感通道（第7模态）；端口提取，原始语音不落盘；
-    双重角色：对外沟通（TTS告警）+ 操作者状态副观测\"\"\"
-    def __init__(self, d_emo=4, tau_cool=10.0):
-        self.d_emo, self.tau_cool = d_emo, tau_cool
-        self.last_alert_t = {}          # 故障类 -> 上次语音告警时刻
-        self.ten_smooth = 0.5           # 操作者紧张度平滑值
-
-    def extract(self, audio_port):
-        \"\"\"端口提取：MFCC + 情感回归头 -> [a, val, dom, ten] ∈ R^4；不落盘原始波形\"\"\"
-        feats = mfcc(audio_port)                     # 端口侧轻量前端
-        emo = emotion_regressor(feats)               # [唤醒度, 效价, 主导度, 紧张度]
-        self.ten_smooth = 0.9 * self.ten_smooth + 0.1 * emo[3]
-        return emo
-
-    def urgency(self, S_level, ten_t, fault_cls, t_now):
-        \"\"\"定义 376：紧迫度 = ψ(S, ten, clog)；ten 高时降级一级避免加剧恐慌\"\"\"
-        base = {G0: 0.0, G1: 0.25, G2: 0.5, G3: 0.75, G4: 1.0}[S_level]
-        # 操作者已紧张时，紧迫度衰减（轻提醒而非紧急）
-        if ten_t >= 0.75:
-            base *= 0.5
-        # 冷却节流：同一故障类 tau_cool 内最多 1 条
-        if t_now - self.last_alert_t.get(fault_cls, -inf) < self.tau_cool:
-            base = 0.0
-        return float(np.clip(base, 0.0, 1.0))
-
-    def speak(self, msg, urgency, fault_cls, t_now):
-        if urgency <= 0.0:
-            return None                              # 节流/降级为静默
-        self.last_alert_t[fault_cls] = t_now
-        # TTS 合成（后台异步，不占热路径）
-        tts_synth(msg, urgency)
-        audit_log("voice_alert", {
-            "fault_class": fault_cls, "service_level": S_level_of(fault_cls),
-            "ten": ten_t, "urgency": urgency, "t": t_now
-        })
-        return {"msg": msg, "urgency": urgency, "t": t_now}
-
-
-class EmoSymptomBlock:
-    \"\"\"定义 373：语音情感症状块 y^{emo}_t，作为第7模态并入融合\"\"\"
-    def __init__(self, d_emo=4):
-        self.d_emo = d_emo
-
-    def __call__(self, v_emo):
-        return np.array(v_emo, dtype=float)          # [a, val, dom, ten]
-```
-
-## 0.159 容错域与故障-服务等级（F-SLA）
-
-```python
-class FaultServiceLevel:
-    \"\"\"定义 374：故障-服务等级映射 S(f) 与恢复预案 R(f)\"\"\"
-    LEVELS = {"G0": 0, "G1": 1, "G2": 2, "G3": 3, "G4": 4}
-
-    def __init__(self):
-        # f -> (默认服务等级, 恢复条件, 恢复动作, 验证)
-        self.S_map = {
-            "f0": ("G1", "sensor_healthy", "降权该模态", "单源恢复 + 稳定窗"),
-            "f12": ("G3", "dual_source_agree + stable_window", "保守箱 + 收紧包络", "双源一致 + n_rec"),
-            "f13": ("G2", "feedback_channel_healthy", "语音接替告警 + 降级包络", "f13 通道自测通过"),
-            "f14": ("G1", "force_sensor_drift_calibrated", "降权力觉模态", "零偏重标 + 校验"),
-            "f15": ("G2", "voice_channel_healthy", "回退视觉/力觉告警", "语音通道自测通过"),
-            "f16": ("G4", "controller_restarted + self_test", "停机 + 报修", "全项自检通过"),
-            "f17": ("G1", "emotion_model_retrained", "固定 gamma^emo = 1", "少样本校准通过"),
-            "f18": ("topo_max", "all_subfaults_recovered", "按拓扑序逐级恢复", "子故障全部 R(f) 满足"),
-        }
-        # f0-f11 共享通用规则
-        for i in range(12):
-            self.S_map[f"f{i}"] = ("G1", "modal_healthy", "降权该模态", "单源恢复 + 稳定窗")
-
-    def S(self, f):
-        return self.S_map.get(f, ("G1", "unknown", "保守", "人工确认"))[0]
-
-    def R(self, f):
-        return self.S_map.get(f, ("G1", "unknown", "保守", "人工确认"))[1:]
-
-    def recovery_ok(self, f, evidence):
-        \"\"\"验证恢复预案 R(f) 的条件是否满足（入审计）\"\"\"
-        _, cond, action, verify = self.R(f)
-        ok = self._check_condition(cond, evidence)
-        audit_log("fault_recovery", {"fault": f, "level": self.S(f),
-                                     "condition": cond, "ok": ok, "t": now()})
-        return ok
-
-
-class FaultServiceGraph:
-    \"\"\"定义 375：故障-服务图 G_{f->S}；多故障共现按拓扑序逐级降级\"\"\"
-    def __init__(self, fsl: FaultServiceLevel):
-        self.fsl = fsl
-        # 边：f -> target_level，权重为置信度
-        self.edges = {
-            "f13": ("G2", 0.95), "f12": ("G3", 0.9), "f14": ("G1", 0.85),
-            "f15": ("G2", 0.9), "f16": ("G4", 0.99), "f17": ("G1", 0.8), "f18": ("topo_max", 1.0),
-        }
-
-    def effective_level(self, active_faults):
-        \"\"\"S_eff = max_{f active} S(f)，按拓扑序取 max，不跳级\"\"\"
-        if not active_faults:
-            return "G0"
-        levels = [self.fsl.S(f) for f in active_faults]
-        # 取语义上最高等级（数字最大）
-        return max(levels, key=lambda L: self.fsl.LEVELS.get(L, 0))
-
-    def downgrade_path(self, from_level, to_level):
-        \"\"\"返回从 from 到 to 的逐级路径，禁止跳级\"\"\"
-        order = ["G0", "G1", "G2", "G3", "G4"]
-        i, j = order.index(from_level), order.index(to_level)
-        if j < i:
-            return [order[i]]                          # 恢复时可直接跳回（由 R(f) 门控）
-        return order[i:j + 1]
-```
-
-## 0.160 故障-服务图与优雅降级状态机
-
-```python
-class GracefulDegradationFSM:
-    \"\"\"定义 375：优雅降级状态机；恢复需双源一致 + 稳定窗 + 语音/操作者确认\"\"\"
-    def __init__(self, fsl: FaultServiceLevel, fsg: FaultServiceGraph,
-                 n_rec=30, voice_required=True):
-        self.fsl, self.fsg = fsl, fsg
-        self.n_rec, self.voice_required = n_rec, voice_required
-        self.level = "G0"
-        self.rec = 0
-        self.pending_voice_confirm = False
-
-    def tick(self, active_faults, dual_source_agree, stable_window,
-             voice_confirmed, t_now):
-        target = self.fsg.effective_level(active_faults)
-        if target != self.level:
-            # 降级（逐级，不跳级）：立即生效
-            self.level = target
-            self.rec = 0
-            self.pending_voice_confirm = self.voice_required and target in ("G2", "G3", "G4")
-            audit_log("fsm_downgrade", {"to": target, "faults": list(active_faults), "t": t_now})
-            return self.level, False   # 还未稳定
-        # 同一等级内：检查恢复条件
-        if self._recovery_conditions_met(active_faults, dual_source_agree,
-                                         stable_window, voice_confirmed):
-            self.rec += 1
-            if self.rec >= self.n_rec:
-                self.level = "G0"
-                self.rec = 0
-                self.pending_voice_confirm = False
-                audit_log("fsm_recover", {"to": "G0", "t": t_now})
-        else:
-            self.rec = 0
-        return self.level, self.rec >= self.n_rec
-
-    def _recovery_conditions_met(self, active_faults, dual_source_agree,
-                                 stable_window, voice_confirmed):
-        if active_faults:
-            return False
-        if not dual_source_agree or not stable_window:
-            return False
-        if self.voice_required and not voice_confirmed:
-            return False
-        return True
-
-    def envelope_for_level(self, E_hard, persona, ten_t, fb_health, tau_min=0.2):
-        \"\"\"按服务等级生成包络；G4 即停机\"\"\"
-        if self.level == "G4":
-            return {"v_max": 0.0, "contact_tasks": False, "tau_trans": 0.0,
-                    "audit_flag": "f16_controller_fault_stop"}
-        E = dict(envelope(E_hard, persona))
-        # 基础等级收紧
-        factors = {"G0": 1.0, "G1": 0.9, "G2": 0.7, "G3": 0.5}
-        E["v_max"] *= factors.get(self.level, 0.5)
-        if self.level in ("G2", "G3"):
-            E["contact_tasks"] = False
-        # 透明度 + 情感收紧（定义 361 + 377）
-        E = envelope_with_transparency(E, persona, fb_health, tau_min)
-        gamma = 1.0 if ten_t < 0.75 else 0.8   # 情感包络收紧系数
-        E["v_max"] *= gamma
-        E["audit_flag"] = f"s_{self.level}"
-        return E
-```
-
-## 0.161 语音告警门控（情感匹配，避免告警疲劳）
-
-```python
-def voice_alert_gate(fault_cls, S_level, ten_t, clog_t, t_now,
-                     ten_high=0.75, tau_cool=10.0):
-    \"\"\"定义 376：返回 (urgency, msg, should_speak)\"\"\"
-    base = {"G0": 0.0, "G1": 0.25, "G2": 0.5, "G3": 0.75, "G4": 1.0}[S_level]
-    # 操作者已紧张：紧迫度衰减（轻提醒，避免加剧恐慌）
-    if ten_t >= ten_high:
-        base *= 0.5
-        tone = "轻提醒"
-    else:
-        tone = "标准"
-    # f13 失效：语音必发，冷却 bypass
-    if fault_cls == "f13":
-        base = max(base, 0.75)
-        tone = "紧急"
-        should_speak = True
-    else:
-        # 冷却节流
-        should_speak = (t_now - clog_t.get(fault_cls, -inf)) >= tau_cool and base > 0
-    urgency = float(np.clip(base, 0.0, 1.0))
-    msg = {
-        "f13": "力反馈已失效，请降低操作力度",
-        "f12": "相位基础设施降级，已进入保守模式",
-        "f14": "力觉传感器漂移，已降权该模态",
-        "f15": "语音通道故障，回退视觉/力觉告警",
-        "f16": "容错控制器故障，系统停机",
-        "f17": "情感模型失效，使用固定收紧系数",
-        "f18": "多故障共模，按最高等级降级",
-    }.get(fault_cls, "检测到故障，已进入保守模式")
-    return urgency, f"[{tone}] {msg}", should_speak
-```
-
-## 0.162 操作者情感条件化画像
-
-```python
-class EmoAwarePersonaFilter(ForceAwarePersonaFilter):
-    \"\"\"定义 377：观测模型再加情感域；ten_t 高时包络收紧系数 gamma^{emo}\"\"\"
-    def __init__(self, personas, gamma_ten=0.8, ten_high=0.75):
-        super().__init__(personas)
-        self.gamma_ten, self.ten_high = gamma_ten, ten_high
-
-    def update(self, u_kin, u_force, v_emo, tau_now):
-        log_lik = np.array([
-            (-0.5 * np.sum(((u_kin - p.mu_beh) / p.sd_beh) ** 2)
-             - np.sum(np.log(p.sd_beh))
-             - 0.5 * np.sum(((u_force - p.mu_force_of(tau_now))
-                             / p.sd_force_of(tau_now)) ** 2)
-             - np.sum(np.log(p.sd_force_of(tau_now)))
-             - 0.5 * np.sum(((v_emo - p.mu_emo_of(tau_now))
-                             / p.sd_emo_of(tau_now)) ** 2)
-             - np.sum(np.log(p.sd_emo_of(tau_now))))
-            for p in self.personas])
-        return super()._bayes_step(log_lik)
-
-    def emotion_tightening(self, ten_t):
-        \"\"\"ten_t 高时返回收紧系数 gamma^{emo}(ten_t) ∈ [0.7, 1.0]\"\"\"
-        if ten_t >= self.ten_high:
-            return self.gamma_ten
-        if ten_t >= 0.5:
-            return 0.9
-        return 1.0
-
-    def cusum_emo_drift(self, v_emo, persona):
-        \"\"\"情感突变（ten_t 急剧升高）触发画像重校准\"\"\"
-        ten = v_emo[3]
-        baseline = persona.mu_emo_of_current()[3]
-        return ten - baseline   # > 阈值 => 触发重校准
-```
-
-## 0.163 创新点原语库 Ph
-
-```python
-@dataclass
-class ArenaPrimitive:
-    \"\"\"定义 378：Arena 原语标准化元组\"\"\"
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass(frozen=True)
+class ModuleContract:
+    '''定义 386：模块契约 C_i=(接口, 假设 A_i, 保证 G_i, 风险预算 B_i, 审计 E_i, 版本)'''
     name: str
-    interface: str            # 输入/输出签名
-    pre: str                  # 前置条件
-    post: str                 # 后置条件
-    complexity: str           # 时/空复杂度
-    risk_bound: str           # 安全界
-    audit_trail: str          # 审计字段
+    version: str
+    iface: str
+    assume: tuple
+    guarantee: tuple
+    risk_budget: float
+    audit: tuple
+    authority: Literal["safety_kernel", "assistive", "offline"] = "assistive"
 
-Ph = {
-    "probe": ArenaPrimitive(
-        name="Φ_probe",
-        interface="(ambiguous, h_viab, tube_margin, mu_frc) -> verdict",
-        pre="歧义态 ∧ 可行性充足 ∧ 力觉模态健康",
-        post="归因 verdict ∈ {hardware_fault, user_style}",
-        complexity="O(T_probe·f_s) 后台 < 5ms，热路径 O(1)",
-        risk_bound="ΔRisk ≤ κ_probe·A_d·T·λ_max(K_contact)（引理 80）",
-        audit_trail="探针签名、LLR、verdict、侵入度",
-    ),
-    "gate": ArenaPrimitive(
-        name="Φ_gate",
-        interface="(symptom_blocks, mu, chi_ok) -> fused_symptom",
-        pre="各模态症状块就绪",
-        post="μ 门控 Huber 融合症状 + 模态健康 μ",
-        complexity="O(|M|·m)，每 20ms ≤ 0.06ms",
-        risk_bound="单模态失效可辨识度不塌（引理 79）",
-        audit_trail="μ_t、p^m_t、χ^{a,b}、融合 p 值",
-    ),
-    "envelope": ArenaPrimitive(
-        name="Φ_envelope",
-        interface="(E_hard, persona, fb_health, tau_min) -> E(τ)",
-        pre="画像后验 + 基础设施屏障",
-        post="τ ≥ τ^{min} 硬底线；f13 失效强制降级",
-        complexity="O(1)，每 20ms ≤ 0.01ms",
-        risk_bound="透明度安全单调性 + 非歧视审计（推论 33.1）",
-        audit_trail="τ 差异化三元组 (evidence_id, t, rule_version)",
-    ),
-    "emo": ArenaPrimitive(
-        name="Φ_emo",
-        interface="(fault_cls, S_level, ten_t, clog_t) -> (urgency, msg, speak)",
-        pre="故障等级 + 操作者情感特征就绪",
-        post="语音告警 + 审计三元组；ten 高时降级轻提醒",
-        complexity="O(1) 热路径，TTS 后台异步 < 50ms",
-        risk_bound="告警不加剧操作者恐慌（ten_t 反向耦合）",
-        audit_trail="(故障等级 S, ten_t, 生成时间 t)",
-    ),
+CONTRACTS = {
+    "perc": ModuleContract(
+        "M_perc", "1.0", "sensors -> (mu, p_mod, y_fused, fault_candidates)",
+        ("传感器采样率在规格内", "时钟同步误差 <= 1ms", "标定版本一致"),
+        ("健康后验校准", "FDI 候选召回 >= 1-eta_fdi", "不写安全包络"),
+        0.004, ("mu", "p_mod", "chi", "fault_candidates"), "assistive"),
+    "est": ModuleContract(
+        "M_est", "1.0", "features, dialogue -> (b_persona, b_user)",
+        ("感知模块症状块就绪", "用户同意情感推断或已回退模板"),
+        ("信念分歧度有界", "偏好/同意状态可审计", "不写安全包络"),
+        0.003, ("b_persona", "b_user", "consent", "cusum"), "assistive"),
+    "saf": ModuleContract(
+        "M_saf", "1.0", "faults, mu, b_persona -> (S_eff, E, stop)",
+        ("感知/估计模块契约成立", "契约监控器存活", "执行器未越过看门狗"),
+        ("包络包含性与安全下限", "G4 为吸收态", "任何沟通模块不能放宽包络"),
+        0.006, ("S_eff", "E", "safety_floor", "fsm"), "safety_kernel"),
+    "ctrl": ModuleContract(
+        "M_ctrl", "1.0", "(E, y_fused, probe_cmd) -> (tau, dither)",
+        ("包络 E 由安全内核签发且未过期", "任务相位有效或已降级"),
+        ("tube 内跟踪", "探针附加风险有界", "不修改 S_eff"),
+        0.005, ("tau", "tube_margin", "probe_risk"), "assistive"),
+    "comm": ModuleContract(
+        "M_comm", "1.0", "(S_eff, fault_cls, b_user, E_t) -> (FSS, EE)",
+        ("安全内核故障事件/证据就绪", "用户同意或安全下限回退路径可用"),
+        ("FSS 召回与安全下限", "EE 证据接地", "EE 可推迟/静默", "不写安全包络"),
+        0.004, ("act", "b_user_snapshot", "evidence_id", "policy_version"), "assistive"),
+    "orch": ModuleContract(
+        "M_orch", "1.0", "module_events -> (routing, quarantine, hot_swap)",
+        ("注册表版本一致", "契约监控器与审计存储可用"),
+        ("契约违背在 Delta_mon 内隔离", "热插拔可回滚", "全事件写审计"),
+        0.003, ("registry", "contract_check", "hotswap", "audit_log"), "assistive"),
 }
 
-def compose(names):
-    \"\"\"定义 378：按后置-前置条件链式匹配合成原语；合成安全界 ≤ Σ 单原语 risk_bound\"\"\"
-    prims = [Ph[n] for n in names]
-    # 简化：检查相邻原语 post/pre 兼容（文本启发式，下一轮形式化）
-    for a, b in zip(prims, prims[1:]):
-        assert a.post.split()[0] in b.pre or "就绪" in b.pre, f"原语不兼容: {a.name} -> {b.name}"
-    composite_risk = " ≤ ".join([p.risk_bound for p in prims])
-    return prims, composite_risk
+class ModuleRegistry:
+    '''定义 386：契约注册与热插拔；安全内核不可在线热插拔'''
+    def __init__(self):
+        self.mods = {}
+        self.history = []
+
+    def register(self, contract, impl):
+        assert contract.name not in self.mods
+        if contract.authority == "safety_kernel":
+            self._self_test(impl)                  # 上电/维护自检后才能注册
+        self.mods[contract.name] = (contract, impl)
+        self.history.append((now(), contract.name, None, contract.version, "register"))
+
+    def hot_swap(self, name, new_contract, new_impl):
+        old_contract, _ = self.mods[name]
+        if old_contract.authority == "safety_kernel":
+            raise PermissionError("安全内核只能停机维护后自检替换")
+        assert old_contract.iface.split("->")[0] == new_contract.iface.split("->")[0]
+        assert new_contract.authority == "assistive"
+        # 预加载模块已在内存，指针切换原子完成；完整回归在后台
+        self.mods[name] = (new_contract, new_impl)
+        self.history.append((now(), name, old_contract.version,
+                             new_contract.version, "hot_swap"))
+        audit_log("module_hot_swap", {"module": name,
+                  "from": old_contract.version, "to": new_contract.version})
+
+class ContractMonitor:
+    '''定义 386/387：边界 O(1) 契约检查；assistive 违背→隔离；safety 违背→G4 停机'''
+    def __init__(self, registry, delta_mon_ms=50.0):
+        self.reg, self.delta_mon_ms = registry, delta_mon_ms
+
+    def check(self, name, event, timing_ms):
+        contract, _ = self.reg.mods[name]
+        budget = {"perc": 1.0, "est": 1.0, "comm": 2.0, "ctrl": 1.0}.get(name, 0.5)
+        if timing_ms > budget or not event.get("post_ok", True):
+            if contract.authority == "safety_kernel":
+                audit_log("contract_violation", {"module": name, "action": "G4_stop"})
+                return "G4"
+            audit_log("contract_violation", {"module": name, "action": "quarantine"})
+            return "quarantine"
+        return "ok"
 ```
 
-## 0.164 七重屏障主循环（EmotiveFaultTolerant）
+设计要点：**安全内核小且确定**（仅依赖传感器契约、故障集与包络/FSM，不导入情感模型或语言模型）；**共情沟通模块无安全写权限**，其最坏失效只能导致「少说、换模板、静默」，不能放宽包络。这与第9轮把语音作为降级通道的直觉一致，但把权限边界显式化、可审计化。
+
+## 0.172 假设-保证组合与交互风险核算
 
 ```python
-class EmotiveFaultTolerantGate(HapticFusionGate):
-    \"\"\"定义 379：七重屏障 = 五重 + 容错屏障 + 语音门控屏障\"\"\"
-    def __init__(self, fsl, fsg, fsm, emo_channel, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fsl, self.fsg, self.fsm = fsl, fsg, fsm
-        self.emo = emo_channel
+def verify_composition(contracts, edges, env_assumptions, interaction_budget):
+    '''定义 387：按拓扑序核对 A_i 是否被上游保证/环境假设覆盖；
+    仅允许由安全内核监控的分层，禁止 assistive 模块形成循环契约'''
+    order = topological_order(contracts, edges)
+    if order is None:
+        return {"ok": False, "reason": "ContractCycle: only stratified safety-kernel rooting allowed"}
+    for name in order:
+        c = contracts[name]
+        provided = set(env_assumptions)
+        provided |= {g for j in predecessors(edges, name) for g in contracts[j].guarantee}
+        missing = [a for a in c.assume if a not in provided]
+        if missing:
+            return {"ok": False, "name": name, "missing_assumptions": missing}
+    total_risk = sum(c.risk_budget for c in contracts.values()) + interaction_budget
+    return {"ok": True, "order": order, "global_risk_bound": total_risk}
 
-    def evaluate(self, pi, data_slice, G_lb, post_fault, dcm_margin,
-                 sigma_fault, persona, mu, phase_flag, degraded_ack,
-                 active_faults, ten_t, v_emo, fb_health):
-        ok5, info = super().evaluate(pi, data_slice, G_lb, post_fault,
-                                     dcm_margin, sigma_fault, persona,
-                                     mu, phase_flag, degraded_ack)
-        if not ok5:
-            return ok5, info
-        # 容错屏障：S_eff -> 包络
-        S_eff = self.fsg.effective_level(active_faults)
-        level, stable = self.fsm.tick(active_faults,
-                                      info.get("dual_source_agree", True),
-                                      info.get("stable_window", True),
-                                      info.get("voice_confirmed", False),
-                                      now())
-        # 语音门控屏障：情感收紧 + 语音告警（Φ_emo）
-        gamma = self.fsm.emo_channel.ten_smooth if hasattr(self.fsm, 'emo_channel') else 1.0
-        Env = self.fsm.envelope_for_level(E_HARD, persona, ten_t, fb_health)
-        # f13 等关键故障触发语音告警
-        for f in active_faults:
-            if f in ("f13", "f12", "f14", "f15", "f16", "f17", "f18"):
-                urgency, msg, should = voice_alert_gate(
-                    f, self.fsl.S(f), ten_t, info.get("clog", {}), now())
-                if should:
-                    self.emo.speak(msg, urgency, f, now())
-        info["S_eff"] = S_eff
-        info["level"] = level
-        info["gamma_emo"] = gamma
-        info["stable"] = stable
-        if level == "G4":
-            return False, {**info, "reason": "fault_stop_G4"}
-        if not stable:
-            return False, {**info, "reason": "degrading_not_stable"}
-        return ok5, {**info, "envelope": Env}
+def interaction_budget(n_edges, eps_bel, eps_sched, eps_res,
+                       L_int=1.0, prior_edge=1e-4):
+    '''定义 387：共享资源/共享估计/共模故障敏感度给出的交互风险预算；
+    离线两两交互测试校准 L_int，ContractMonitor 在线覆盖剩余交互'''
+    return L_int * (eps_bel + eps_sched + eps_res) + n_edges * prior_edge
+```
 
+交互风险四类显式记账：**(i) 资源耦合**（扬声器/总线/算力争用，FSS 需抢占音频通道）；**(ii) 信息耦合**（共享故障后验与用户信念的反馈回路）；**(iii) 权限耦合**（沟通模块与安全内核的写权限隔离）；**(iv) 共模故障**（麦克风噪声同时污染情感输入与语音输出）。任何未被 `verify_composition` 或交互测试台覆盖的耦合，默认计入保守先验 $\beta_{inter}$，禁止默认为 0。
 
-def emotive_fault_tolerant_loop(engine_rounds=10, B_real=200):
-    fsl = FaultServiceLevel()
-    fsg = FaultServiceGraph(fsl)
-    emo = EmoVoiceChannel()
-    fsm = GracefulDegradationFSM(fsl, fsg, voice_required=True)
-    cover = StrideCoverageTensor(dims=(K, G, S, L, 18, P))     # f 维扩到 18
-    persona_filter = EmoAwarePersonaFilter(PERSONAS)
-    mod_health, fusion = ModalityHealth(MODALITIES + ("emo",)), GatedHuberFusion(MODALITIES + ("emo",))
-    contact_vote, probe = TripleSourceContact(), HapticProbe()
-    mod_gate = ModalityMondrianGate(MODALITIES + ("emo",), PERSONAS)
-    gate = EmotiveFaultTolerantGate(fsl, fsg, fsm, emo,
-                                    StridePersonaGate())  # 简化：实际传入基类实例
-    attribution_state, active_faults = "ok", set()
+## 0.173 操作者共情状态信念（隐私优先）
 
-    def hot_path_step(obs, dt):
-        nonlocal attribution_state, active_faults
-        phi_t = phase_extractor.update(obs.contact, obs.imu, dt)
-        phi_bin = phase_extractor.bin(phi_t)
-        c_t, flag = contact_vote.tick(fpr_contact(obs.q_arr),
-                                      current_spike(obs.i_joints),
-                                      kinematic_contact_event(obs.foot_pos))
-        # 力觉症状（相位分箱）
-        y_f = force_sym.standardize(force_sym.raw_force(
-            obs.F_w, obs.F_hat, obs.tau_meas, obs.tau_model,
-            obs.q_arr, obs.contact_side), phi_bin)
-        # 第7模态：语音情感
-        v_emo = emo.extract(obs.audio_port)
-        y_emo = EmoSymptomBlock()(v_emo)
-        blocks = {"kin": y, "cur": y_cur, "frc": y_f,
-                  "fpr": y_fpr, "imu": y_imu, "vis": y_vis, "emo": y_emo}
-        mu = mod_health.mu_cache
-        y_fused = fusion.fuse(blocks, mu)
-        persona, pmax = persona_filter.top()
-        Env, degr_ack = degraded_envelope(E_HARD, flag)
-        # 基础设施 + 容错 + 语音门控
-        ten_t = v_emo[3]
-        ok, info = gate.evaluate(pi_deploy, data_slice, G_lb, post_fault,
-                                 dcm_margin, sigma_tube, persona,
-                                 mu, flag, degr_ack,
-                                 active_faults, ten_t, v_emo, fb_health)
-        if not ok:
-            if info.get("reason") == "fault_stop_G4":
-                return safe_stop()
-            if info.get("reason") == "degrading_not_stable":
-                return degraded_operation(info["level"])
-            if info.get("reason") == "infrastructure":
-                return degraded_operation(flag)
-            if info.get("reason") == "viability":
-                return execute_recovery(champion_recover(
-                    int(np.argmax(post_fault)), phi_bin, persona, Env, fall_model))
-            if info.get("reason") == "fault":
-                return safe_phase_aware_stop(phi_bin)
-            return fallback_policy(persona, Env)
-        # 探针（Φ_probe）：歧义态且 eligible
-        if attribution_state == "ambiguous" and not probe.active:
-            probe_ready = probe.eligible(info["h_viab"], tube_margin_now(),
-                                         obs.contact_state, mu["frc"])
-        if probe_ready:
-            theta_imp = probe.step(theta_imp_now(), obs.dq, obs.dF, obs.joy_f)
-            if not probe.active:
-                v = probe.verdict(probe.signature(), FRF_LIB)
-                if v != "probe_continue":
-                    attribution_state = v
-                    audit_log("probe_verdict", v, intr=probe.intrusion())
-        # 更新活跃故障集（来自后台 FDI）
-        active_faults = set(info.get("active_faults", []))
-        margin = fault_tube_margin(sigma_tube, post_fault, B_FAULT)
-        return build_fullbody_qp(h_C, margin, envelope=info["envelope"],
-                                 tau_trans=info["envelope"]["tau_trans"])
+```python
+class EmpatheticUserModel:
+    '''定义 389：操作者共情状态信念 b_t；端口/机端提取，
+    原始语音不落盘；仅有聚合信念与审计出机；同意可撤回'''
+    KEYS = ("ten", "load", "trust", "unc", "verb", "agency")
 
+    def __init__(self, consent=True, tau=0.7):
+        self.consent = consent
+        self.mu = {"ten": 0.4, "load": 0.4, "trust": 0.6,
+                   "unc": 0.3, "verb": 0.5, "agency": 0.5}
+        self.sd = {k: 0.25 for k in self.KEYS}
+        self.tau = tau
+
+    def update(self, v_emo, beh_features, dialogue_evt, self_report=None):
+        if not self.consent:                         # 不同意 → 仅模板表达
+            return {"consent": False, "b": None, "conf": 0.0}
+        obs = {
+            "ten": 0.55 * v_emo[3] + 0.25 * beh_features["error_rate"]
+                   + 0.20 * beh_features["speech_rate_norm"],
+            "load": 0.5 * beh_features["task_load"] + 0.5 * beh_features["pause_ratio"],
+            "trust": 0.6 * self.mu["trust"] + 0.4 * beh_features["accept_rate"],
+            "unc": 0.5 * dialogue_evt.get("ask_why", 0.0)
+                   + 0.5 * dialogue_evt.get("repeat_request", 0.0),
+            "verb": 0.7 * self.mu["verb"] + 0.3 * dialogue_evt.get("prefer_detail", 0.5),
+            "agency": 0.7 * self.mu["agency"] + 0.3 * dialogue_evt.get("choose_option", 0.5),
+        }
+        for k in self.KEYS:                           # 稳健滑动后验（伪代码）
+            self.mu[k] = (1 - self.tau) * self.mu[k] + self.tau * obs[k]
+        if self_report is not None:                   # 自评/显式偏好优先
+            for k, val in self_report.items():
+                if k in self.mu:
+                    self.mu[k] = val
+        return self.snapshot()
+
+    def snapshot(self):
+        conf = 1.0 - np.mean(list(self.sd.values()))
+        return {"consent": self.consent, "b": dict(self.mu),
+                "sd": dict(self.sd), "conf": float(np.clip(conf, 0, 1))}
+```
+
+隐私边界：语音前端在端口侧提取 $v^{emo}_t$ 与行为聚合量后即丢弃原波形；默认不写入磁盘，审计只保留 $(act, b_t\ \text{快照}, evidence\_id, policy\_version, t)$。用户可一键撤回情感推断同意，系统自动退回「无情感条件化的安全下限 + 中性模板」，安全性质不变（仅共情适配度下降）。
+
+## 0.174 双路径共情表达：FSS 安全下限 + EE 共情解释
+
+```python
+SAFETY_FLOOR = {"G0": 0.0, "G1": 0.25, "G2": 0.60, "G3": 0.85, "G4": 1.0}
+
+PRE_RENDERED_FAST = {
+    "f13": {"zh": "力反馈已失效，请立即降低操作力度并放慢动作",
+            "en": "Force feedback is offline. Reduce force and slow down now."},
+    "f12": {"zh": "相位检测降级，已进入保守模式，请暂停接触任务",
+            "en": "Phase sensing degraded. Conservative mode. Pause contact tasks."},
+    "f16": {"zh": "控制器故障，系统正在安全停机",
+            "en": "Controller fault. Safe stop in progress."},
+    "f19": {"zh": "表达模块异常，已切换安全模式",
+            "en": "Expression module fault. Safety-only mode."},
+    "f20": {"zh": "模块交互异常，已隔离并保持安全包络",
+            "en": "Module interaction fault. Isolated; safety envelope held."},
+    # 其余故障类同理，仅列关键项
+}
+
+class EmpatheticCommunicator:
+    '''定义 390-392：双路径共情表达。
+    FSS 完全独立于 b_t 与情感模型；EE 异步、可跳过、必须证据接地。'''
+
+    def fast_signal(self, S_level, fault_cls, lang, t_now):
+        '''定义 390：快路径安全信号；显著度不低于安全下限，
+        不读取 b_t，不因 ten_t 高而降低告警强度（修订第9轮定义376）'''
+        msg = PRE_RENDERED_FAST.get(fault_cls, PRE_RENDERED_FAST["f12"])[lang]
+        sal = max(SAFETY_FLOOR[S_level], 0.5)
+        return {"path": "FSS", "act": "safety_core", "msg": msg,
+                "salience": sal, "t": t_now, "priority": 0}
+
+    def plan_elaboration(self, S_level, fault_cls, b_user, evidence,
+                         load_budget, phase, lang):
+        '''定义 391：EE 计划；高负荷/高风险相位可推迟或静默，
+        但不影响 FSS；自主选项仅限当前包络允许的安全动作'''
+        if load_budget <= 0 or phase in ("high_risk_motion", "dense_contact"):
+            return []
+        acts = [("cause_explain", explain_from_evidence(fault_cls, evidence, lang))]
+        b = b_user["b"] if b_user["consent"] else {"ten": 0.4, "unc": 0.3}
+        if b_user["conf"] >= 0.6 and b["ten"] >= 0.6:
+            acts.append(("affect_ack", hedged_ack(b["ten"], lang)))
+        if b["unc"] >= 0.5 or S_level in ("G3", "G4"):
+            acts.append(("comprehension_check", comprehension_prompt(lang)))
+        opts = admissible_options(fault_cls, S_level)    # 由安全内核签发，不含越界动作
+        if opts:
+            acts.append(("autonomy_option", render_options(opts, lang)))
+        if S_level == "G0" and evidence.get("just_recovered"):
+            acts.append(("repair_closure", closure_from_evidence(evidence, lang)))
+        return [self.ground(a, evidence) for a in acts]
+
+    def ground(self, act, evidence):
+        '''定义 392：只允许 evidence 可蕴含的 claim；低置信使用模糊限制语'''
+        msg = render_grounded(act, evidence)
+        assert grounded(msg, evidence), "ungrounded claim -> f19"
+        return {"act": act[0], "msg": msg, "evidence_id": evidence["id"]}
+```
+
+修订说明（对接第9轮定义 376）：第9轮在 $ten_t \ge 0.75$ 时把 `urgency` 乘 0.5，虽意在避免恐慌，却会降低安全关键告警的显著度。本轮把它拆成两个量：**安全下限显著度** $\mathrm{sal}_{min}(S)$ 不随情绪下降，**共情措辞/语速/解释密度**可随 $b_t$ 调整；EE 可以在高负荷时静默，FSS 对 $S \ge G2$ 或 f13/f16 永远必发且抢占音频输出。
+
+## 0.175 模块化编排、热插拔与主循环
+
+```python
+class ModularOrchestrator:
+    '''定义 388/393：编排器；契约监控、故障隔离、共情模块热插拔'''
+    def __init__(self, registry, monitor, safety_kernel, comm_full):
+        self.registry, self.monitor = registry, monitor
+        self.safety = safety_kernel
+        self.comm_variants = {
+            "full": comm_full,
+            "template": TemplateCommunicator(),        # 预置、多语言、无情感模型
+            "safety_only": SafetyOnlyCommunicator(),   # 仅 FSS
+        }
+        self.active_comm = "full"
+        self.active_faults, self.user_model = set(), EmpatheticUserModel()
+
+    def on_fault(self, fault_cls, S_level, evidence, lang, t_now):
+        self.active_faults.add(fault_cls)
+        if fault_cls in ("f15", "f17", "f19"):
+            self._swap_comm("template" if fault_cls != "f15" else "safety_only")
+        if fault_cls == "f20":
+            self.monitor.quarantine_conflicting(self.active_faults)
+            self._swap_comm("safety_only")
+        fss = self.comm_variants[self.active_comm].fast_signal(
+            S_level, fault_cls, lang, t_now)
+        audio.emit_preemptive(fss)                     # 优先级 0，可抢占 EE/TTS
+
+    def _swap_comm(self, variant):
+        old, new = self.active_comm, variant
+        self.active_comm = variant
+        audit_log("comm_hot_swap", {"from": old, "to": new,
+                                    "t": now()})
+        assert new in self.comm_variants
+
+    def hot_path_step(self, obs, dt):
+        # 1) 感知/估计模块边界：契约检查 O(1)
+        y_fused, mu, flag = perception_step(obs, dt)
+        b_persona = persona_filter.update(...)
+        # 2) 安全内核独占：S_eff、包络、FSS 触发；不读取共情模块
+        S_eff, Env, fsm_event = self.safety.tick(
+            self.active_faults, mu, b_persona, flag)
+        if fsm_event.should_alert:
+            fss = self.comm_variants[self.active_comm].fast_signal(
+                S_eff, fsm_event.fault_cls, obs.lang, now())
+            audio.emit_preemptive(fss)
+        # 3) 契约监控：边界时延/后置检查；违背则隔离并回退
+        mon = self.monitor.check("comm", {"post_ok": True}, timing_ms=0.2)
+        if mon == "quarantine":
+            self._swap_comm("safety_only")
+        # 4) 控制模块仅消费安全内核签发的 Env；EE 不进入控制路径
+        return build_fullbody_qp(h_C, fault_tube_margin(...),
+                                 envelope=Env, tau_trans=Env["tau_trans"])
+
+    def background_tick(self, prev_faults):
+        # 用户状态信念更新（1Hz，端口聚合）
+        if self.user_model.consent:
+            b_user = self.user_model.update(
+                v_emo_now(), behavior_features_now(),
+                dialogue_events_now(), self_report_now())
+        else:
+            b_user = {"consent": False, "b": None, "conf": 0.0}
+        # EE 异步规划 + 接地检查 + TTS；不阻塞热路径
+        for f in sorted(self.active_faults):
+            S = fsl.S(f)
+            acts = self.comm_variants[self.active_comm].plan_elaboration(
+                S, f, b_user, evidence_for(f), remaining_load_budget(S),
+                phase_now(), lang_now())
+            schedule_async_ee(acts)
+        # 故障恢复、契约重认证、审计、模块回归
+        for f in list(self.active_faults):
+            if recovered(f) and fsl.recovery_ok(f, evidence_for(f)):
+                self.active_faults.remove(f)
+                audit_log("fault_recovered", {"fault": f, "t": now()})
+        return b_user
+
+def modular_empathy_loop(engine_rounds=10, B_real=200):
+    # 契约验证、注册表、监控器与安全内核装配（离线）
+    order, bound = verify_composition(CONTRACTS, DEPS, ENV_ASSUMPTIONS,
+                                      interaction_budget(8, 0.01, 0.01, 0.01))["order"], None
+    registry = ModuleRegistry()
+    for name, contract in CONTRACTS.items():
+        registry.register(contract, IMPLS[name])
+    monitor = ContractMonitor(registry)
+    orch = ModularOrchestrator(registry, monitor, SafetyKernel(), EmpatheticCommunicator())
+    cover = StrideCoverageTensor(dims=(K, G, S, L, 20, P))   # f 维扩到 20
     for r in range(engine_rounds):
-        if background_tick():
-            chi_ok = cross_consistency(recent_log)
-            p_mod = {m: mod_gate.p_modality(persona_now(), m, health_score(m))
-                     for m in MODALITIES + ("emo",)}
-            mod_health.update(p_mod, chi_ok)
-            alarm, cinfo = mod_gate.alarm(persona_now(), p_mod, mu_now())
-            if alarm:
-                post_fault = posterior_update(fused_scores(y_fused), post_fault, D.A)
-            u_f = force_behavior_features(*recent_teleop_log())
-            persona_filter.update(u_kin_recent(), u_f, v_emo, Env["tau_trans"])
-            # f12-f18 基础设施 / 容错 / 语音 / 情感 FDI
-            for f_new in ("f12", "f13", "f14", "f15", "f16", "f17", "f18"):
-                if infra_fdi(f_new):
-                    active_faults.add(f_new)
-                    post_fault = posterior_update(infra_scores(f_new), post_fault, D.A)
-            # 恢复：故障消失则从 active_faults 移除
-            active_faults = {f for f in active_faults if not recovered(f)}
-        # 离线：竞技场、剂量-响应 + gamma^{emo}-ten 校准、原语复用回归
-        ...
+        for step in range(int(20 / 0.02)):
+            hot_path_step(...)                            # 见上，20ms 热路径
+        b_user = orch.background_tick(set(orch.active_faults))
+        # 离线：契约组合验证、两两交互测试、用户研究、证书复用回归
+        contract_and_arena_round(registry, b_user, B_real)
     return cover, agg
 ```
 
-## 0.165 复杂度、时延与预算分析
+## 0.176 复杂度、时延与预算分析
 
 | 步骤 | 复杂度 | 频率 | 时延/成本 |
 |---|---|---|---|
-| 语音情感特征提取（端口，MFCC+情感回归） | $O(d_{emo})$ | 每 20ms | ≤ 0.01ms |
-| 7模态 Huber 融合 | $O(\|M\|·m)$ | 每 20ms | ≤ 0.06ms |
-| 容错屏障（S_eff + FSM） | $O(\|F_{active}\|)$ | 每 20ms | ≤ 0.01ms |
-| 语音告警门控 | $O(1)$ | 每 20ms | ≤ 0.01ms |
-| 情感包络收紧 | $O(1)$ | 每 20ms | ≤ 0.005ms |
-| TTS 语音合成 | 后台异步 | 触发时 | < 50ms，不占热路径 |
-| 热路径新增 | ≈ 0.15ms | 每 20ms | 21.7 + 0.15 ≈ **21.85ms** |
-| 分层竞技场 | 6 对手 × 4τ × 3 S_eff × 2 语音 × 20 条件 × 3 画像 × 50 trials | 每轮离线 | ≈216000 仿真 episodes |
-| 原语复用回归测试 | 10 条/轮 | 每轮 | 纳入回归门 |
-| 真机预算 | 200 条/轮 + 语音告警校准 few-shot + 容错回归 20 条/轮 | 每轮 | 真机预算内 |
+| 模块边界契约监控（6 边界，稀疏检查） | $O(1)$/边界 | 每 20ms | ≤ 0.02ms 热路径 |
+| 安全内核（S_eff、FSM、包络） | $O(\|F_{active}\|)$ | 每 20ms | 沿第9轮 ≤ 0.01ms |
+| 双路径路由 + FSS 查表（预渲染） | $O(1)$ | 触发时 | ≤ 0.01ms 热路径；预渲染首音 ≤ 100ms |
+| 操作者状态信念更新 | $O(\|Z\|^2)$ | 后台 1Hz | ≤ 0.5ms |
+| EE 规划 + 接地检查 | $O(\|acts\|)$ | 后台异步 | ≤ 20ms；TTS ≤ 500ms 异步 |
+| 共情模块热插拔（预加载指针切换） | $O(1)$ | 故障时 | ≤ 300ms 首响；原子切换 ≤ 5ms |
+| 热路径新增合计 | — | 每 20ms | ≈ 0.07ms：21.85 + 0.07 ≈ **21.92ms** |
+| 分层竞技场 | 6 对手 × 4τ × 3 S_eff × 2 用户态 × 2 共情 × 20 条件 × 3 画像 × 50 trials | 每轮离线 | ≈ 864000 仿真 episodes（离线并行，小时级） |
+| 模块契约单元回归 | 200 条/轮 | 每轮 | 真机预算内 |
+| 两两交互回归 | 60 条/轮 | 每轮 | 真机预算内 |
+| 真机运行预算 | 200 条/轮 + 用户研究 N=24（IRB，同意可撤回） | 每轮 | 真机/实验室内完成 |
 
-## 0.166 理论正确性
+## 0.177 理论正确性（引理 85-87、定理 35、推论 35.1）
 
-**引理 82（容错域降级可辨识性与不跳级）**：
-设故障-服务图 $G_{f\to S}$ 为有向图，服务等级全序 $G0 \prec G1 \prec G2 \prec G3 \prec G4$。多故障共现时 $S_{eff} = \max_{f active} S(f)$，FSM 降级按全序逐级（不跳级），恢复需 $R(f)$ 的全部条件满足。则：(i) $S_{eff}$ 唯一确定；(ii) 从任意等级到任意更低等级的路径在图上存在且唯一（按全序）；(iii) 恢复到 G0 前不跳过中间等级，除非 $R(f)$ 显式门控通过。
-证明：(i) 由 max 在全序上的唯一性直接得；(ii) 全序链自成一条路径，max 对应链端点；(iii) FSM.tick 中 downgrade_path 返回连续段，recovery 仅在全部条件满足且 rec ≥ n_rec 时执行，故不跳级。∎
+**引理 85（假设-保证契约的组合安全界与交互风险）**：
+设运行时模块契约集 $\{C_i\}_{i=1}^K$ 构成有向依赖图，安全内核 $M_{saf}$ 为唯一 safety_kernel 权限根，其余模块均为 assistive；契约图除安全内核监控层外无环，或所有环均被 `ContractMonitor` 切断。若对每个 $i$，其假设 $A_i \subseteq A_{env} \cup \bigcup_{j\in dep(i)} G_j$，且监控器在 $\Delta_{mon}$ 内检测到任何 $A_i$ 违背并隔离对应 assistive 模块（安全内核违背则进入 G4），则
+$$\Pr[\text{全局坏事件}] \le \sum_{i=1}^K B_i \;+\; \beta_{inter} \;+\; \eta_{mon}.$$
+证明：按拓扑序对模块归纳——在监控未漏检的前提下，每个模块运行期间其 $A_i$ 被环境或上游 $G_j$ 满足，故其坏事件概率不超过 $B_i$；共享资源/共享估计/共模故障造成的剩余耦合由 $\beta_{inter}$ 覆盖；监控漏检并入 $\eta_{mon}$。对 $K$ 个模块坏事件与交互坏事件取联合界即得。∎
 
-**引理 83（情感语音告警不加剧操作者风险）**：
-设操作者紧张度 $ten_t \in [0,1]$，告警紧迫度 $urgency = \psi(S, ten_t, clog_t)$ 满足 $\partial urgency / \partial ten_t \le 0$ 当 $ten_t \ge ten^{high}$（紧张度高时紧迫度衰减），且操作者行为扰动 $|\Delta u| \le \kappa_{emo} \cdot urgency \cdot (1 - ten_t)$。则当 $ten_t \to 1$（极度紧张），$urgency \to 0$ 且 $|\Delta u| \to 0$，语音告警不加剧操作者恐慌；当 $ten_t$ 低、故障等级高时，$urgency$ 达标并及时告警。
-证明：$\psi$ 中 $ten_t \ge ten^{high}$ 分支乘 0.5 衰减因子，且冷却节流使同一故障类 $\Delta t$ 内最多一条；行为扰动界由告警对操作者注意力的占用线性比例给出，$ten_t$ 高时系数 $(1 - ten_t)$ 趋于 0。∎
+**引理 86（双路径安全支配性：共情不能降低安全信号）**：
+设快路径 $FSS_t$ 的生成仅依赖 $(S_{eff}, fault\_cls, lang)$ 与预渲染模板，不读取 $b_t$、情感模型或 EE 状态，且 $S\ge G2$ 或关键故障时召回 $\ge 1-\eta_{FSS}$、显著度 $\mathrm{sal}(FSS_t)\ge \mathrm{sal}_{min}(S)$、音频仲裁优先级高于 EE。EE 策略满足通信预算 $\ell_t \le C^{comm}_{max}$，且可以任意推迟/静默。则：(i) 对任意 EE 策略，关键故障缺少及时 FSS 的概率 $\le \eta_{FSS}$，与 $b_t$ 无关；(ii) EE 引入的额外分心风险 $\le \kappa_{comm}C^{comm}_{max}$；(iii) 安全上限 $\mathrm{sal}_{min}(S)$ 不随 $ten_t$ 或 $load_t$ 下降（修订第9轮定义 376）。
+证明：FSS 路径与 EE 状态在接口上无数据依赖，故关于 EE 策略作耦合可达性分析时 FSS 事件不变；分心风险对通信负荷满足 Lipschitz 界，预算封顶给出 (ii)；显著度下限由单调映射 $\mathrm{sal}\ge\mathrm{sal}_{min}$ 与优先级仲裁直接给出。∎
+（前提是音频通道的抢占仲裁由安全内核持有；若共享扬声器无优先级，则引理 86 的 (i)(iii) 不成立，须显式计入 $B_{inter}$。）
 
-**引理 84（原语组合安全性）**：
-设原语库 $Ph$ 中每个原语 $\phi = (interface, pre, post, risk\_bound)$ 满足：$\phi_i.post \Rightarrow \phi_j.pre$ 对相邻组合成立。则合成原语 $\Phi = compose(\phi_1,\dots,\phi_k)$ 的安全界满足 $Risk(\Phi) \le \sum_i Risk(\phi_i)$，且 $\Phi.post \Rightarrow \phi_k.post$。
-证明：链式前置/后置条件保证中间状态满足下一原语的 pre；各原语风险界为互斥分支上的上界，按联合界（定理 33 的证明骨架）相加，不重不漏。∎
+**引理 87（证据接地与非操纵边界）**：
+设 EE 消息 $m$ 的每个事实性断言 $c\in K(m)$ 必须满足 $\mathrm{ground}(c,\mathcal{E}_t)$，其中 $\mathcal{E}_t$ 为审计状态、故障图、包络与模式声明的集合；低置信用户状态归因必须以模糊限制语表达或不出现；`autonomy_option` 仅从安全内核允许的可行动集合 $\mathcal{A}_{adm}(E)$ 中选择。若接地检查器对模板化断言完备（自由生成部分仅作非事实性衔接语），则伪造原因概率 $\le \epsilon_{fab}$，越权建议概率 $=0$；若用户状态信念校准误差为 $\epsilon_{bel}$，则错误归因率 $\le \epsilon_{att}+\epsilon_{bel}$。共情表达是否提升主观共情与信任，是待 E72/E73 检验的经验假设，而非本引理的形式结论。∎
 
-**定理 34（EmotiveFaultTolerant 七重屏障下的带证安全扩展）**：
-在定理 33 的条件 (a)-(h) 基础上增加：(i) 容错屏障 $S_{eff} = \max_{f active} S(f)$ 且 FSM 不跳级，恢复需 $R(f)$ 全部条件；(ii) 情感语音告警满足引理 83（紧张度高时紧迫度衰减，f13 失效时必发）；(iii) 原语组合满足引理 84。则
-$$\Pr[\text{带证且患病}] \le \eta_{fn} + \eta^{infra}·\eta_{fn}^{comp} + \eta^{emo}_{fn},$$
-$$\Pr[\text{认证运行期跌倒}] \le \eta_{fn} + \eta_{rec} + \eta_{viab} + \eta^{probe} + \eta^{infra}·\eta_{rec}^{comp} + \eta^{emo}_{cn},$$
-其中 $\eta^{emo}_{fn}$ 为情感模型漏报导致的未收紧包络概率，$\eta^{emo}_{cn}$ 为语音告警未发导致的操作者误操作概率。闭环状态在 G4 前按不跳级路径逐级降级，G4 为吸收态（停机 + 报修）。
-证明骨架：(i) 由引理 82，多故障共现下 $S_{eff}$ 确定且降级路径有界；(ii) 由引理 83，情感语音不加剧操作者风险且 f13 必发告警；(iii) 由引理 84，原语组合界可控。联合界按互斥分支（健康/各故障/多故障共现/情感模型失效）展开。∎
+**定理 35（ModularEmpathy-Arena 的契约化安全与共情表达扩展）**：
+在定理 34 条件 (a)-(i) 基础上增加：(j) 模块契约满足引理 85 的假设-保证组合条件，交互风险预算为 $\beta_{inter}$，监控漏检率 $\le\eta_{mon}$；(k) 双路径满足引理 86（FSS 安全下限与抢占、EE 通信预算 $C^{comm}_{max}$）；(l) 共情表达满足引理 87（证据接地、无越权自主选项）。则
+$$\Pr[\text{带证且患病}] \le \Big(\text{定理34上界}\Big) + \eta_{mon} + \epsilon_{fab} + \eta^{emp}_{harm},$$
+$$\Pr[\text{认证运行期跌倒}] \le \Big(\text{定理34上界}\Big) + \eta_{mon} + \beta_{inter} + \kappa_{comm}C^{comm}_{max} + \eta^{emp}_{harm},$$
+其中 $\eta^{emp}_{harm}$ 为共情表达错误（错误归因/失真解释）诱发且未被安全内核兜住的误操作概率。闭环在契约违背时优先停机/隔离 assistive 模块，G4 仍为吸收态。
+证明骨架：(j) 由引理 85 将全局风险分解为各模块预算、交互预算与监控漏检；(k) 由引理 86 保证 EE 不改变 FSS 的安全下限与及时性，并把分心风险封顶为 $\kappa_{comm}C^{comm}_{max}$；(l) 由引理 87 约束伪造原因与越权建议。将 (j)-(l) 的新增坏事件与定理 34 的互斥分支取联合界即得。∎
 
-**推论 34.1（情感语音的非歧视与可审计性）**：
-语音告警的 $urgency$ 仅由故障等级 $S(f)$、操作者紧张度 $ten_t$、告警冷却 $clog_t$ 决定，与画像标签 $p$ 无直接挂钩。每条语音告警挂审计三元组 $(S(f), ten_t, t)$。若两画像在相同 $(S, ten_t)$ 下获得相同 $urgency$，则差异化不构成按画像定价；若不同，差异源于可记录的故障等级与操作者状态证据，构成可辩护的安全补偿。
-证明：由 $\psi$ 的构造性定义与审计三元组的存在性直接得——「是否歧视」转化为可复核的证据问题。∎
+**推论 35.1（共情的权限分离、非操纵与可审计性）**：
+共情沟通模块对安全包络无写权限；自主选项集合 $\subseteq\mathcal{A}_{adm}(E)$；EE 的每条消息挂审计元组 $(act, b_t\ \text{快照}, evidence\_id, policy\_version, t)$；安全下限违反记为硬失败（$R^{MEA}$ 不计分，直接认证失败）。若共情策略对不同画像/语言给出不同表达，差异必须由可记录的用户状态/偏好/语言证据解释，不得直接以受保护属性为条件；用户可撤回情感推断同意并退回模板模式，安全性质不变。
+证明：由 `CONTRACTS` 中 `authority` 权限分离、`ground()` 断言与 `audit_log` 构造直接得；安全下限硬失败由 `safety_floor_violation` 门控。∎
 
-## 0.167 实验设计（E66-E70，延续 E61-E65）
+## 0.178 实验设计（E71-E75，延续 E66-E70）
 
 | 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| E66 多故障共现容错 | f12+f13+f14 三故障共同注入 × 2 严重度 × 50 episodes | 多故障可用性、降级正确率、恢复时间、连锁崩溃率 | 连锁崩溃率 = 0；恢复 ≤ 10s；降级正确率 ≥ 90% |
-| E67 情感语音告警 | f13 失效时语音接替告警；操作者紧张度 {低, 中, 高} × 50 | 告警及时率、操作者语音响应延迟、告警紧迫度与 ten_t 关系 | f13 告警及时率 = 100%；ten 高时紧迫度 ≤ 0.5；响应延迟 ≤ 2s |
-| E68 情感条件化包络 | 操作者 ten_t {0.3, 0.6, 0.9} × 遥操作任务 | 粗暴操作率、包络收紧系数 gamma、任务时间 | ten=0.9 时粗暴率降 ≥ 40%；gamma ∈ [0.7, 1.0] |
-| E69 原语库组合 | 用 Φ_probe+Φ_gate+Φ_envelope 组合新方案，对比从头重写 | 原语复用率、合成安全界紧度、开发工时 | 复用率 ≥ 80%；合成界 ≤ Σ 单原语界；工时降 ≥ 50% |
-| E70 竞技场扩展 | 6 对手 × 4τ × 3 S_eff × 2 语音 × 20 条件 × 3 画像 × 50 trials | MultiFaultCollapse、EmoAlarmFatigue、ForceFairGap、审计完整率、原语复用率 | MultiFaultCollapse = 0；EmoAlarmFatigue ≤ 1/h；audit_rate = 1；复用率 ≥ 80% |
+| E71 契约组合与交互风险 | 注入边界时延超界、共享资源争用、模块版本错配、契约违背 × 4 模块 × 3 严重度 × 50 episodes | InteractionRisk、契约违背检测时延、隔离成功率、隔离泄漏率 | 检测 ≤ 100ms；InteractionRisk ≤ 0.1%；隔离泄漏（comm 改写包络）= 0 |
+| E72 双路径共情告警 | f13/f12/G3 故障 × 用户态 {平静, 高紧张, 高负荷} × 3 表达策略（第9轮 urgency 衰减 / 仅 FSS / FSS+EE）× 50 | FSS 召回与首响、用户响应延迟、理解率、主观共情、焦虑、任务安全 | FSS 召回 = 100%；FSS 首响 ≤ 100ms；高紧张态安全下限违反 = 0；理解率 ≥ 85%；主观共情 ≥ 4/5 |
+| E73 共情校准、诚实与跨人群公平 | 噪声/口音/语言/听障/画像 × 自评校准；比较固定模板 vs 情感信念自适应 vs 禁用情感推断 | 错误归因率、伪造原因率、共情准确度、理解率、跨语言差距、同意撤回可用性 | 错误归因 ≤ 5%；伪造原因 = 0；跨语言差距 ≤ 0.5/5；f17/f19 回退正确率 ≥ 95% |
+| E74 模块热插拔与容错 | 注入 f15/f17/f19/f20；热插拔 template/safety_only；对比整体重启 | 热插拔首响、可用性、安全下限违反、契约违背恢复、证书复用率 | 热插拔 ≤ 300ms；可用性 ≥ 95%；安全下限违反 = 0；证书复用 ≥ 80% |
+| E75 模块化共情竞技场 | 6 对手 × 4τ × 3 S_eff × 2 用户态 × 2 共情 × 20 条件 × 3 画像 × 50 trials ≈ 864k | $R^{MEA}$、InteractionRisk、EmpathyHarm、CommOverload、TrustCalib、ForceFairGap、audit_rate | InteractionRisk ≤ 0.1%；CommOverload ≤ 0.5 次/min；audit_rate = 1；安全下限违反 = 0；TrustCalib 优于第9轮 |
 
-## 0.168 实验结果概览（预估/首轮）
+## 0.179 实验结果概览（预估/首轮，待实验确认）
 
-| 指标 | HapticFusion-Arena | EmotiveFaultTolerant-Arena | 变化 |
+| 指标 | EmotiveFaultTolerant-Arena | ModularEmpathy-Arena | 变化 |
 |---|---|---|---|
-| 多故障可用性 | —（无多故障能力） | ≥ 95% | 新增 |
-| 连锁崩溃率 | — | 0 | 新增 |
-| f13 语音告警及时率 | — | 100% | 新增 |
-| 操作者语音响应延迟 | — | ≤ 2s | 新增 |
-| ten=0.9 粗暴率降 | — | ≥ 40% | 新增 |
-| 原语复用率 | — | ≥ 80% | 新增 |
-| 合成安全界紧度 | — | ≤ Σ 单原语界 | 新增 |
-| 审计完整率（语音+容错） | 100% | 100% | 持平 |
-| 平均端到端时延 | 21.7ms | 21.85ms | +0.15ms |
+| 契约覆盖模块比例 | —（文本 compose） | 100% | 新增 |
+| InteractionRisk | — | ≤ 0.1% | 新增 |
+| 证书复用率 | — | ≥ 80% | 新增 |
+| 模块热插拔首响 | — | ≤ 300ms | 新增 |
+| 安全下限违反（高紧张时） | 第9轮可能因 urgency×0.5 降低显著度 | 0（硬门控） | 修正 |
+| FSS 首响 / 召回 | ≤ 2s 响应延迟 | ≤ 100ms / 100% | 提升 |
+| 用户理解率 | 未测 | ≥ 85% | 新增 |
+| 主观共情评分 | 未测（仅告警） | ≥ 4/5 | 新增 |
+| 错误归因率 | — | ≤ 5% | 新增 |
+| 沟通过载率 | 告警疲劳 ≤ 1/h | CommOverload ≤ 0.5/min，疲劳 ≤ 0.5/h | 改善 |
+| 跨语言共情差距 | — | ≤ 0.5/5 | 新增 |
+| 审计完整率 | 100% | 100% | 持平 |
+| 平均端到端时延 | 21.85ms | 21.92ms | +0.07ms |
 
-## 0.169 本轮最大风险
+## 0.180 本轮最大风险
 
-**本轮最大风险（一句话）**：情感语音告警与容错降级都依赖「语音情感可被可靠采集、且多故障共现概率可边界化」——一旦语音情感模型在真实噪声/口音下失效、或多故障共现概率超出容错域假设，系统可能在「语音不告警」与「连锁降级到停机」之间失控。
+**本轮最大风险（一句话）**：模块化契约的安全证明依赖接口规格正确、交互风险可边界化且共情信念可校准——一旦契约漏掉语义耦合（共享扬声器、共享故障后验、共模噪声），或共情模块误判操作者状态并给出失真解释，系统就可能拿到「形式合规但实质失配」的证书，在安全信号与共情表达之间产生新盲区。
 <!-- ARTIFACT:END -->
 
 
 
 
 <!-- IDEA:START -->
-# 灵感循环 · 第9轮（灵感词：容错控制 / 情感语音 / 创新点提炼）
+# 灵感循环 · 第10轮（灵感词：模块化设计 / 共情表达）
 
-> 检索日期：2026-12-23。承接 HapticFusion-Arena（0.144-0.156，定义 355-372）的全部积累，本轮提出 **EmotiveFaultTolerant-Arena**：一个「容错域 × 情感语音第7模态 × 创新点原语库」的三通道升级。核心主张：第8轮让机器人「摸得着自己」（力觉探针）、「看得见自己病」（模态健康）、「让操作者摸得着机器人」（透明度 τ），但留下两个结构性盲区——(i) **故障只检测不容忍**：f12-f14 被标记为「候选上报」或「降级」，却缺乏明确的服务等级与恢复预案，多故障同时发生时系统容易「连锁降级」到完全停机，且降级决策不可审计；(ii) **缺乏对外安全沟通通道**：当 f13 力反馈通道失效、或操作者处于紧张/疲劳高风险状态时，系统只能沉默降级，无法通过语音实时告警与安抚，操作者不知「为什么包络收紧了」。三个灵感词正好补上：**容错控制**给出故障-服务等级（F-SLA）与有序降级预案，**情感语音**给出第7模态沟通通道与操作者状态副观测，**创新点提炼**将第7-8轮的探针/门控/包络/透明度抽象为可跨轮组合的 Arena 原语，避免每轮重造轮子。
+> 检索日期：2026-12-23。承接 EmotiveFaultTolerant-Arena（0.144-0.169，定义 355-385）的全部积累，本轮提出 **ModularEmpathy-Arena (MEA)**：一个「假设-保证契约模块 × 双路径共情表达」的双通道重构。核心主张：第9轮虽然把「容错域、情感语音、原语库」引入了系统，但留下两个结构性缺口——(i) **模块化只停在口号**：`compose` 仍靠文本启发式断言，安全界「≤ Σ 单原语」没有真正证明，七重屏障全部耦合在一个门里，任一能力升级都要全系统重认证，且没有为共享资源/共享估计/共模故障的**交互风险**记账；(ii) **情感语音仍在"报警"而非"共情表达"**：第9轮定义 376 在操作者紧张时把 `urgency` 乘 0.5，可能反而压低安全关键告警的显著度；系统也不会解释「为什么包络收紧」、不会承认操作者的情绪、不会给安全自主选项、故障恢复后也不会修复信任。两个灵感词正好补上：**模块化设计**给出 assume-guarantee 契约、安全内核权限隔离、显式交互风险预算与可热插拔模块；**共情表达**给出「快路径安全信号 FSS + 慢路径共情解释 EE」的双路径沟通、用户状态信念与证据接地约束。
 
 **直觉解释（先给画面，再给定义）**：
-- **容错控制**：把故障处理从「被动检测+静默降级」提升到「主动容忍+有序降级」。医生诊断完病（检测故障）后，还要开处方、定病危级别、安排抢救预案（容错）。引入故障-服务等级（F-SLA）：f12 相位基础设施故障 → G3 保守箱；f13 力反馈通道失效 → G2 降级 + 语音接替告警；f14 力觉漂移 → G1 降权该模态。多故障共现时按故障-服务图拓扑序逐级降级，避免连锁崩溃；每次降级挂审计三元组（故障等级、生效时间、恢复条件），可审计。
-- **情感语音**：新增语音情感通道（emo，第7模态），v^emo_t = [唤醒度, 效价, 主导度, 紧张度]。双重角色：(1) 对外沟通——f13 失效时，TTS 语音接替力反馈，实时告诉操作者「力反馈已失效，请降低操作力度」，紧迫度与故障等级和操作者紧张度耦合（操作者已紧张时降级为轻提醒，避免加剧恐慌）；(2) 操作者状态副观测——操作者紧张/疲劳时，语音情感进入画像滤波作为条件变量，收紧运动包络，防止情绪驱动的粗暴操作。
-- **创新点提炼**：第7-8轮的探针（Φ_probe）、门控融合（Φ_gate）、画像条件化包络（Φ_envelope）、透明度入包络（Φ_trans）各自已验证，但每轮都在重写类似逻辑。本轮提炼出 Arena 原语库 Ph = {Φ_probe, Φ_gate, Φ_envelope, Φ_emo}，每个原语标准化为 (接口、前置条件、后置条件、复杂度、安全界、审计轨迹)，下一轮可直接 compose 组合，形成「积木式」算法设计，避免重复造轮子。
+- **模块化设计**：像医院急诊——分诊台（安全内核）小、确定、有最高权限，只负责「现在危不危险、要不要停机/收紧」；检验科、影像科、康复科（感知/估计/控制/共情沟通/审计）各自通过标准病历接口（契约）交接，换掉一个科室不必重做全院认证，但必须检查科室之间的会诊耦合（交互风险）。安全内核不得依赖语言模型，共情表达不得改写包络；主刀医生（安全内核）说「停」就是停，宣传科（共情模块）只能解释，不能改医嘱。
+- **共情表达**：像一位有经验的护士或教练——先清晰、坚定、不拖延地说「力反馈已失效，请立即降低力度并放慢」，这一步绝不能因为病人已经紧张就说得更轻；等安全信号送达后，再根据对方状态说「我知道这很突然，原因是……系统正在……你可以暂停、减速或切换模式，我在这里陪你把这一步做完」，恢复后再补一句「刚才发生了什么、现在已恢复、下次遇到可以怎么办」。共情不是把警报音量调小，而是让**意义可理解、情绪被看见、行动有选择、关系可修复**。核心是：安全信号的显著度下限与共情措辞分离。
+- **合起来**：第9轮的「情感语音」是单一报警通道，第10轮把它拆成两条不共享可变状态的路径：**FSS 快路径**由安全内核事件触发、预渲染、确定性、优先级最高；**EE 慢路径**由用户状态信念驱动、异步生成、证据接地、可被推迟或静默。模块化让 EE 在语音情感模型失效（f17）、语音通道失效（f15）或共情契约违背（f19）时，能热插拔退化到模板/安全模式，而安全内核与 FSS 不受影响。
 
-**本轮动机**（逐条对接 371 遗留与内在缺口）：
-1. **遗留 371（共模失效与独立性证书）**：第8轮最大风险押注在多模态失效独立；容错域显式建模多故障共现（f12+f13+f14），引入「独立性证书」的在线序贯检验，独立性破裂时自动收紧到保守箱。
-2. **容错控制（缺失的服务等级）**：f12-f14 目前仅「上报候选」，无服务等级与恢复预案；F-SLA 让每个故障类对应确定的降级等级与恢复条件，降级可审计、恢复可验证（定义 374-375）。
-3. **情感语音（缺失的沟通通道）**：力反馈失效后操作者「盲操作」，语音成为唯一剩余的安全沟通通道；情感紧张度作为操作者画像条件变量，防止情绪驱动风险（定义 373, 376-377）。
-4. **创新点提炼（跨轮复用）**：探针/门控/包络逻辑在第7-8轮已反复出现，提炼为原语库后，下一轮新灵感可直接复用，降低重复造轮子成本（定义 378）。
-5. **告警疲劳**：故障频繁时语音/视觉告警轰炸会让操作者「习得性忽略」；情感匹配门控（紧张度高时降低告警紧迫度，同一故障冷却节流）缓解（定义 376）。
-6. **落地对齐**：医疗/复健/人旁搬运场景中，语音告警是法规要求的安全通道；不覆盖语音，证书难拿。
+**本轮动机**（逐条对接第9轮遗留 384-385 与内在缺口）：
+1. **遗留「原语库形式化验证与 compose 安全界」**：第9轮的 `compose` 只是检查文本前缀，`composite_risk` 用字符串拼接；本轮把它升级为契约化模块库 $Ph^C$，给出假设-保证组合引理和交互风险预算，真正回答「合成安全界是否严格可组合」。模块化设计让「验证一个模块」可复用为「验证一整套组合」的证书积木。
+2. **遗留「情感模型跨人/跨语言泛化与少样本校准、隐私合规」**：本轮把用户状态推断放回端口侧轻量信念 $b_t$，原始语音不落盘、同意可撤回；FSS 用预渲染多语言模板保证跨语言安全，EE 才做语言/文化适配。跨语言差距作为公平指标显式报告。
+3. **遗留「多故障共现概率模型与独立性证书」**：模块化设计把「共现」拆成接口层交互风险 $\beta_{inter}$ 与共模故障敏感度；新增 f20 模块交互冲突，错误假设不再默认独立，而是计入保守先验并由在线契约监控覆盖。
+4. **遗留「操作者已恐慌时是否应完全静默（伦理边界）」**：本轮明确区分——FSS 对 $S\ge G2$ 和 f13/f16 永不静默、显著度不低于 $\mathrm{sal}_{min}(S)$；EE 在高负荷/高风险相位可推迟或静默。第9轮「高紧张时 urgency×0.5」被修正为「只调节 EE 的措辞/语速/解释密度」，避免为了不吓到人而让关键告警变弱。
+5. **共情表达缺口**：第9轮只有「报警」，没有解释、情绪确认、自主权支持、理解检查、恢复后的关系修复；也没有通信负荷预算，可能从「告警疲劳」滑向「共情噪音」。本轮用 $\ell_t\le C^{comm}_{max}$ 和六类言语行为显式治理。
+6. **落地与证据**：模块化契约对应医疗器械软件升级的「变更影响分析」；共情表达对应临床沟通与患者体验指标（理解率、信任校准、自主感），使安全证书与人文体验指标可同时审计。
 
 **本轮核心判断**：
-1. **容错域**：f12-f14 纳入容错域，服务等级 S(f) ∈ {G0..G4}，故障-服务图 G_{f→S} 拓扑序决定降级路径。
-2. **情感语音第7模态**：v^emo_t 加入模态集 M，|M|=7；语音告警由 TTS 生成，紧迫度 ψ(S(f), ten_t, clog_t)；操作者情感条件化画像，ten_t 高时包络收紧系数 γ^{emo}(ten_t)。
-3. **原语库 Ph**：Φ_probe, Φ_gate, Φ_envelope, Φ_emo 四原语，标准化接口，下一轮 compose。
-4. **告警门控**：同一故障类冷却 τ^{emo}_{cool}；ten_t 高时 urgency 降级；f13 失效时语音必发。
-5. **故障集扩展到 18 类**：f15 语音通道故障、f16 容错控制器故障、f17 情感模型失效、f18 多故障共模；f 维扩到 18。
-6. **七重屏障**：五重屏障 + 容错屏障 + 语音门控屏障。
-7. **竞技场与公平**：容错对手（多故障共现）、语音对手（有/无语音告警）、新指标（多故障可用性、告警及时率、告警疲劳率、原语复用率）、审计完整率 = 1。
+1. **6 个运行时模块 + 1 个离线评估模块**：`M_perc`、`M_est`、`M_saf`（唯一 safety_kernel）、`M_ctrl`、`M_comm`（无安全包络写权限）、`M_orch`；每模块带契约元组 $C_i=(\Sigma_i,A_i,G_i,B_i,E_i,v_i)$，契约版本化、变更可审计。
+2. **组合安全界**：在分层无环（或由安全内核监控切断）契约图上，$A_i\subseteq A_{env}\cup\bigcup_{j\in dep(i)}G_j$，则全局风险界 $\le\sum_i B_i+\beta_{inter}+\eta_{mon}$；新增交互风险预算 $\beta_{inter}$ 覆盖共享资源/共享估计/共模故障，契约监控检测违背后隔离 assistive 模块（安全内核违背则 G4）。
+3. **双路径共情表达**：FSS 由安全内核事件触发、预渲染、不读 $b_t$、优先级最高且 $\mathrm{sal}(FSS)\ge\mathrm{sal}_{min}(S)$；EE 读取用户信念 $b_t$ 与证据 $\mathcal{E}_t$，从 `{cause_explain, affect_ack, autonomy_option, comprehension_check, repair_closure}` 选言语行为，可异步、可推迟、可静默，必须证据接地。
+4. **操作者状态信念与隐私**：$z_t=[ten,load,trust,unc,verb,agency]$；端口/机端聚合更新，原始语音不落盘；同意撤回即退回模板模式，安全性质不变。
+5. **故障集扩展到 20 类**：新增 f19（共情契约违背：未接地/错误归因/越权建议）与 f20（模块交互冲突：版本错配/共享资源超限/共模语义冲突）；f维扩到 20；f15/f17/f19 触发共情模块热插拔到模板或安全模式。
+6. **硬门控**：安全下限违反 = 认证失败（`R^{MEA}` 不计分）；`M_comm` 永不写安全包络；`M_saf` 不导入语言/情感模型，不可在线热插拔。
+7. **指标与公平**：契约覆盖率、InteractionRisk、证书复用率、热插拔首响、FSS 召回/首响、理解率、主观共情、错误归因率、CommOverload、跨语言/画像公平差距、信任校准；按 (模块版本, 契约状态, 画像, 语言/听障, 相位, S_eff, 用户态) 分层报告。
 
-**形式化框架（编号 373-395，延续 355-372）**：
+**形式化框架（编号 386-399，延续 373-385）**：
 
-373. **情感语音通道与第7模态**：
-   ```
-   v^emo_t = [a_t, val_t, dom_t, ten_t] ∈ R^4 （唤醒度/效价/主导度/紧张度，端口提取，原始语音不落盘）
-   模态集 M ← M ∪ {emo}，|M| = 7，y^{emo}_t 为语音情感症状块
-   语音告警通道：A^{emo}_t = TTS(msg_t, urgency_t)，urgency_t = ψ(S(f_t), ten_t, clog_t)
-   端口隐私：仅上传聚合情感标量与审计三元组，不上传原始语音波形
-   ```
+386. **模块化架构与契约**：
+```
+运行时模块 M = {perc, est, saf, ctrl, comm, orch} + 离线评估 eval
+模块契约 C_i = (Σ_i 接口签名, A_i 假设, G_i 保证, B_i 风险预算, E_i 审计证据, v_i 版本)
+authority(M_saf) = safety_kernel（唯一可写包络/S_eff/停机）
+authority(M_comm) = assistive（只读安全状态、只发 FSS/EE，不能改 E 或 S_eff）
+其余模块 authority = assistive；M_saf 不可在线热插拔，仅停机维护后自检替换
+契约化原语库 Ph^C = {Φ_gate^C, Φ_probe^C, Φ_envelope^C, Φ_tolerance^C, Φ_empathy^C}
+```
 
-374. **容错域与故障-服务等级（F-SLA）**：
-   ```
-   服务等级 S ∈ {G0(正常), G1(轻度降级), G2(中度降级), G3(保守), G4(停机)}
-   S(f) 映射：f0-f11 → G1-G3 按严重度；f12 → G3；f13 → G2(语音接替)；f14 → G1；
-              f15 语音通道故障 → G2(回退视觉/力觉告警)；f16 容错控制器故障 → G4；
-              f17 情感模型失效 → G1(回退固定 γ^{emo}=1)；f18 多故障共模 → 按拓扑序取 max S
-   恢复预案 R(f) = (恢复条件 C_rec(f), 动作 A_rec(f), 验证 V_rec(f))，各挂审计记录
-   ```
+387. **假设-保证组合与交互风险**：
+```
+若对每模块 i：A_i ⊆ A_env ∪ ⋃_{j∈dep(i)} G_j，且契约图在安全内核监控下分层无环（或环由监控切断）
+则 Risk_global ≤ Σ_i B_i + β_inter + η_mon
+β_inter 覆盖四类耦合：资源共享、共享估计、权限耦合、共模故障
+ContractMonitor 在 Δ_mon 内检测 A_i 违背 → assistive 模块隔离/热插拔；safety_kernel 违背 → G4
+β_inter 由离线两两交互测试校准，未覆盖耦合计入保守先验，禁止默认为 0
+```
 
-375. **故障-服务图与优雅降级状态机**：
-   ```
-   G_{f→S}：有向图，节点为故障类 f，边表示「触发降级到等级 s」，附权重为置信度
-   状态机：G0 --[f13]--> G2(语音接替) --[f12]--> G3(保守箱) --[f14+]--> G4(停机)
-   恢复：需双源一致 + 稳定窗 n_rec + 语音/操作者确认（防止自愈误判）
-   多故障共现：S_eff = max_{f active} S(f)，按拓扑序逐级，不跳级
-   ```
+388. **模块化容错域与热插拔**：
+```
+F ← F ∪ {f19 共情契约违背, f20 模块交互冲突}，|F| = 20
+f15 语音通道失效 → comm 热插拔 safety_only（仅 FSS 的视觉/触觉/文本回退）
+f17 情感模型失效 → comm 热插拔 template（无情感信念的中性多语言模板）
+f19 共情契约违背 → comm 热插拔 template/safety_only + 标记 f19；不触发运动停机除非升级到 G4
+f20 模块交互冲突 → 隔离冲突 assistive 模块 + comm 回退 safety_only + 契约重验
+热插拔：预加载实现指针原子切换，首响 ≤ 300ms；全量回归后台执行；审计记录 from/to version
+```
 
-376. **语音告警门控（情感匹配，避免告警疲劳）**：
-   ```
-   urgency = ψ(S(f), ten_t, clog_t)，clog_t 为同一故障类的告警冷却计时器
-   若 ten_t ≥ ten^{high}（操作者已紧张）：urgency 降级一级（「轻提醒」而非「紧急」），避免加剧恐慌
-   f13 失效时：语音必发「力反馈已失效，请降低操作力度」，urgency = 高，冷却 bypass
-   节流：同一故障类 Δt 内最多 1 条语音告警，冷却 τ^{emo}_{cool} = 10s
-   审计：每条语音告警挂三元组 (故障等级 S, 操作者紧张度 ten_t, 生成时间 t)
-   ```
+389. **操作者共情状态信念与隐私边界**：
+```
+z_t = [ten_t, load_t, trust_t, unc_t, verb_t, agency_t]
+b_t = P(z_t | v^emo_t, u^beh_t, dialogue_t, self_report_t)
+端口/机端提取聚合特征，原始语音波形不落盘；同意 flag 可撤回、可查看、可删除
+撤回同意 → b_t = None，共情表达退回模板 + 安全下限；安全性质不变
+```
 
-377. **操作者情感条件化画像**：
-   ```
-   p(u_t | z=p, τ, v^emo) = N(u^{kin}; μ^{kin}_p, Σ^{kin}_p) · N(u^{force}; μ^{force}_{p,τ}, Σ^{force}_{p,τ})
-                          · N(u^{emo}; μ^{emo}_{p,τ}, Σ^{emo}_{p,τ})
-   ten_t 高 → 包络收紧系数 γ^{emo}(ten_t) ∈ [0.7, 1.0] 乘到 v_max 与 contact 门限
-   情感特征作为 CUSUM 漂移检测的额外通道：情感突变（ten_t 急剧升高）触发画像重校准
-   ```
+390. **双路径共情表达（FSS + EE）**：
+```
+FSS_t = deterministic(pre_rendered[fault_cls, lang])，由安全内核故障事件触发
+        sal(FSS_t) ≥ sal_min(S_eff)，不读 b_t，不因 ten/load 降低；S≥G2 或 f13/f16 必发
+EE_t  = Policy(b_t, E_t, phase, C_comm_max) 选择言语行为子集
+        {cause_explain, affect_ack, autonomy_option, comprehension_check, repair_closure}
+安全不变量：FSS 与 EE 无共享可变状态；FSS 抢占音频；EE 可推迟/静默且不影响 FSS
+修订第9轮定义376：ten_t 只调节 EE 的措辞/语速/解释密度，不再降低 FSS urgency/salience
+```
 
-378. **创新点原语库 Ph**：
-   ```
-   原语 φ = (name, interface, pre, post, complexity, risk_bound, audit_trail)
-   Φ_probe：主动力觉探针（定义 359），pre = 歧义态 ∧ 可行性，post = 归因 verdict
-   Φ_gate：模态健康门控融合（定义 356-357），pre = 症状块就绪，post = 融合症状 + μ
-   Φ_envelope：画像条件化包络（定义 361），pre = 画像后验 + 基础设施屏障，post = E(τ)
-   Φ_emo：情感语音告警（定义 376），pre = 故障等级/情感特征就绪，post = 语音告警 + 审计
-   compose(Φ_{i1}, …, Φ_{ik})：后置条件链式匹配，合成安全界 ≤ Σ 单原语 risk_bound
-   下一轮新方案可直接从 Ph 选取原语组合，避免重复造轮子
-   ```
+391. **共情策略、通信预算与相位门控**：
+```
+ℓ_t = Σ msg_cost(EE)；仅当 ℓ_t + cost(msg) ≤ C_comm_max(S_eff, phase) 才发 EE
+高风险运动/密集接触相位：EE 推迟到相位结束后，仅保留 FSS
+高负荷（load_t 高）：降低 EE 解释密度、缩短句长；不减少 FSS
+cause_explain 在 G2/G3 且预算允许时必选；affect_ack 仅在信念置信度足够且 hedging；
+autonomy_option 只列安全内核允许的安全动作；comprehension_check 在 G3/高 unc 时触发
+```
 
-379. **七重屏障主循环（EmotiveFaultTolerant）**：
-   ```
-   热路径（每 20ms）：
-     1) 相位 φ_t + 三源接触表决 → phase_flag；力觉症状块 y^{frc}_t（相位分箱标准化）
-     2) 语音情感特征 v^emo_t（端口提取）→ 第7模态症状块 y^{emo}_t
-     3) 读缓存 μ_t（7模态）→ μ 加权 Huber 融合 y_t；读缓存画像后验 b_t(p)（力域+情感域已并入）
-     4) 检查 L(π,t,p,μ)：缺错 × 健康 × 可行性 × 基础设施 × 哈希 × 容错 × 语音门控
-        容错屏障：S_eff = max S(f_active) → 对应包络 E(S_eff)；语音门控：γ^{emo}(ten_t) 收紧
-        infrastructure 违例 → 降级运行包络 + 报修；viability → 相位条件恢复
-     5) 探针状态机（Φ_probe）：歧义态且 eligible → 施加 dither → 缓存响应
-     6) 容错预案执行：S_eff 变更 → 应用 E(S_eff) + 语音告警（Φ_emo）→ 审计三元组
-     7) 故障 tube 膨胀 → 全身 QP（envelope 含 τ^{trans}, γ^{emo}）
-   后台（1Hz）：
-     8) 交叉一致性检验（6物理模态 + emo 与力域交叉）；模态 Mondrian p 值 + μ 更新 + 融合组合检验
-     9) 探针 FRF/签名/LLR 序贯判决；f12-f18 FDI；画像力域+情感域贝叶斯滤波 + CUSUM
-     10) 容错状态机转移 + 恢复预案验证；语音告警节流与冷却管理
-     11) 失败片段多标签入 ANN；探针侵入度与归因结果、语音告警写审计日志
-   离线（每引擎轮）：
-     12) 健康条件缺口按画像分层估计；τ 剂量-响应与 γ^{emo}-ten 曲线再校准（层级贝叶斯）
-     13) 扩展分层竞技场 → scorecard/支配集 → (f, p, τ, S_eff) 需求；保守度 + 公平约束校准
-     14) DataForge 按六维赤字与需求采集；原语复用回归测试（每轮 10 条）纳入回归门
-   ```
+392. **证据接地、诚实共情与非操纵**：
+```
+E_t = 审计状态 ∪ 故障图 ∪ 当前包络 ∪ 系统能力声明
+每条事实性断言 c 必须满足 ground(c, E_t)；低置信归因使用模糊限制语或省略
+禁止编造原因；禁止承诺系统做不到的事；禁止将共情用于操纵/诱导过度信任
+EE 审计元组 (act, b_t 快照, evidence_id, policy_version, t)；安全下限违反 = 硬失败
+```
 
-380. **预算与时延**：
-   ```
-   语音情感特征提取（端口，MFCC+情感回归头）：O(d_{emo}) ≈ 0.01ms，热路径
-   7模态 Huber 融合：O(|M|·m) ≈ 0.06ms；容错屏障 O(|F_{active}|) ≈ 0.01ms
-   语音告警门控：O(1) ≈ 0.01ms；情感包络收紧 O(1) ≈ 0.005ms
-   TTS 语音合成：后台异步，不占热路径，< 50ms
-   热路径新增 ≈ 0.15ms：21.7（HapticFusion）+ 0.15 ≈ **21.85ms**
-   分层竞技场：6 对手 × 4τ × 3 S_eff × 2 语音 × 20 条件 × 3 画像 × 50 trials ≈ 216000 仿真 episodes
-   原语复用回归测试：10 条/轮，纳入回归门
-   真机预算 200 条/轮 + 语音告警校准 few-shot + 容错回归 20 条/轮
-   ```
+393. **模块化主循环（ModularEmpathy）**：
+```
+热路径（每 20ms）：
+  1) 模块边界（perc/est）契约检查 O(1)；症状块融合与画像/用户信念只读缓存
+  2) 安全内核独占：S_eff = max S(f_active)、FSM、包络 E(S_eff)、安全下限 sal_min
+  3) 故障/等级变化 → FSS 预渲染模板抢占音频输出；EE 永不进入控制路径
+  4) ContractMonitor 边界检查：违背 → 隔离 assistive 模块/热插拔；安全内核违背 → G4
+  5) 全身 QP：仅消费安全内核签发的 E 与 tube margin（含 τ^trans、γ^emo）
+后台（1Hz）：
+  6) 用户状态信念 b_t 更新（同意时）；EE 异步规划 + 接地检查 + TTS；通信预算与相位门控
+  7) f12-f20 FDI、契约重验、热插拔、恢复预案验证、审计写入
+离线（每引擎轮）：
+  8) 契约组合验证（A/G、拓扑序、β_inter）；两两交互测试；模块单元回归
+  9) 分层竞技场（含用户态×共情策略×语言）× 证书复用回归 × 用户研究（IRB）
+```
 
-381. **理论正确性**：见产物区 0.169（引理 82-84、定理 34、推论 34.1）。
+394. **预算与时延**：见产物区 0.176。热路径新增 ≈ 0.07ms（21.85 + 0.07 ≈ **21.92ms**）；FSS 预渲染首音 ≤ 100ms 且抢占；EE 异步 ≤ 20ms 规划 + TTS ≤ 500ms，不占热路径；热插拔首响 ≤ 300ms；竞技场 ≈ 864000 仿真 episodes；真机预算 200 条/轮 + 契约单元回归 200 条/轮 + 两两交互回归 60 条/轮 + 用户研究 N=24（同意可撤回）。
 
-382. **指标与联合可靠性**：
-   ```
-   容错：多故障可用性、降级正确率、恢复时间、连锁崩溃率
-   语音：告警及时率、告警疲劳率（同一故障重复告警次数/h）、操作者语音响应延迟
-   原语：原语复用率（下一轮新方案中复用 Ph 原语的比例）、合成安全界紧度
-   R^{EFT} = R^{HapticFusion} · (1 − MultiFaultCollapse) · (1 − EmoAlarmFatigue)
-            · (1 − ReuseLoss)
-   所有指标按 (画像, 相位/模式, τ 档位, S_eff, 语音开关) 分层报告，禁止只报边际均值
-   ```
+395. **指标与联合可靠性**：
+```
+模块：ContractCoverage、InteractionRisk、CertReuse、HotSwapMTTR、IsolationBreach
+共情：EmpathyAccuracy（校准）、PerceivedEmpathy、AutonomySupport、Comprehension、
+      TrustCalib、OverAttribution、FabricatedCause、CommOverload、EmpathyHarm
+安全：FSSRecall、FSSLatency、SafetyFloorViolation（硬门控）、R^{EFT} 各项
+R^{MEA} = R^{EFT} · (1 − InteractionRisk) · (1 − EmpathyHarm) · (1 − CommOverload)
+门控：SafetyFloorViolation > 0 或 FabricatedCause > 0 → 本轮认证失败
+所有指标按 (模块版本, 契约状态, 画像, 语言/听障, 相位, S_eff, 用户态, 共情策略) 分层报告
+```
 
-383. **实验设计 E66-E70**：见产物区 0.170。
+396. **实验设计 E71-E75**：见产物区 0.178。
 
-384. **下轮遗留**：
-   - 语音采集的隐私与合规（操作者语音原始波形是否落盘、同意机制）；
-   - 情感模型的跨人/跨语言泛化与少样本校准；
-   - 多故障共现的概率模型（共模失效率 ρ_fail 的在线序贯估计与独立性证书）；
-   - 原语库的形式化验证（compose 后的安全界是否严格可组合，还是仅松上界）；
-   - 情感语音告警在「操作者已恐慌」时是否应完全静默（伦理边界）。
+397. **下轮遗留**：
+- 契约规格本身的正确性（形式验证只能证「实现满足规格」，不能证「规格捕捉了真实语义耦合」）需要独立审阅、场景追踪与对抗性交互测试；
+- 自由文本 EE 的接地检查器可判定性与完备性：模板化部分可形式保证，自由生成部分需受限文法/语义解析与人工抽检；
+- 共情用户建模的长期伦理：情绪依赖、过度信任、同意撤回后的行为一致性、跨文化共情规范差异；
+- 安全内核的硬件/实时实现与形式化验证（WCET、抢占、看门狗、共享扬声器仲裁的物理实现）；
+- 交互风险预算 $\beta_{inter}$ 的在线校准与分布漂移检测（模块版本升级后 β_inter 是否失效）；
+- 共情表达对临床/复健长期结局（依从性、焦虑、信任）的纵向随机对照证据。
 
-385. **本轮最大风险**：见下（一句话）。
+398. **本轮最大风险**：见下（一句话）。
 
-**本轮最大风险（一句话）**：情感语音告警与容错降级都依赖「语音情感可被可靠采集、且多故障共现概率可边界化」——一旦语音情感模型在真实噪声/口音下失效、或多故障共现概率超出容错域假设，系统可能在「语音不告警」与「连锁降级到停机」之间失控。
+**本轮最大风险（一句话）**：模块化契约的安全证明依赖接口规格正确、交互风险可边界化且共情信念可校准——一旦契约漏掉语义耦合（共享扬声器/共享故障后验/共模噪声），或共情模块误判操作者状态并给出失真解释，系统就可能拿到「形式合规但实质失配」的证书，在安全信号与共情表达之间产生新盲区。
 <!-- IDEA:END -->
 
 
