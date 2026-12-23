@@ -3,424 +3,387 @@
 > 本文件由 xuen 维护：『想法区」「产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第3轮（灵感词：谐波减速器 / 强化学习训练）
+# 灵感循环 · 第3轮（灵感词：末端执行器控制 / 运动规划）
 
-> 检索日期：2026-12-23。承接 GAIT-LOOP-ROL-ETHOS BP v2 与 VPPO-EST，提出 **GAIT-LOOP-ROL-ETHOS-HR**：Harmonic-Reduction & RL-trained Proprioception。核心主张：前几轮把 `B(θ)`、`K^{bio}`、动作分块与 LLM 解释建立在「关节力矩/接触力可由抽象预测器直接获得」的假设上，默认机械传输链理想；而真实关节由**谐波减速器**驱动，其柔顺、背隙、滞回、摩擦与磨损既是本体感知误差的主源，也是唯一低成本的力矩观测通道。同时，`B(θ)` 与阻抗/伦理策略依赖手工调参，缺乏受约束、可迁移的训练机制。本轮以「谐波传动作为可解释的虚拟力矩传感器」与「受约束强化学习作为机器人运动学习」统一二者。
+> 检索日期：2026-12-23。承接 GAIT-LOOP-ROL-ETHOS-BP v3 的全部积累，本轮提出 **GAIT-LOOP-ROL-ETHOS-TSMP**：Task-Space Motion Planning & End-Effector Compliance Loop。核心主张：BP v3 中的 `K^{ee}` 与 `plan_safe_trajectory` 仍彼此割裂——前者只是关节阻抗的雅可比近似，后者是单路径黑盒；二者既不共享统一的任务空间安全约束，也无法表达「左绕 / 右绕 / 让行 / 等待」等具有不同社会语义与伦理后果的拓扑选择。
 
 **直觉解释（先给画面，再给定义）**：
-- **谐波减速器 = 机器人的「肌腱」而非「刚性齿轮箱」**：正如人体肌腱因可变形而能感知张力，谐波柔轮的弹性扭转变形可反推输出力矩——测出波发生器与输出刚轮的相对角差 `Δφ`，即可得到零硬件成本的「虚拟力矩传感器」（VTS）。但滞回与背隙像关节的「黏滑记忆」，使 `τ(Δφ)` 不是单值函数；因此必须把滞回宽度、背隙与磨损显式建模为隐变量，而不是当噪声忽略。
-- **强化学习训练 = 机器人的「小脑练习」**：人类通过反复练习形成内部模型来补偿工具的摩擦与间隙；机器人的 `B(θ)`、阻抗参数、分块策略与求助阈值不应只靠手工设定，而应在**域随机化**（随机刚度/背隙/摩擦/磨损/温度）下用**受约束 RL** 训练，并通过 **Shielding 安全层**强制任何 RL 动作都不越过既有安全与伦理约束——既保留前几轮的定理保证，又获得对硬件差异与老化的鲁棒性。
+- **末端执行器控制**：不是「直接拧关节」，而是像人端水杯一样，手臂关节先保持整体姿态（零空间），手掌/脚掌在任务空间里柔顺地跟踪一条隐形轨道。碰到外力时腕/踝先退让，但退让不能越出「安全走廊」。也就是说，控制对象是末端执行器在 SE(3) 中的位置、姿态与阻抗，关节力矩只是实现手段。
+- **运动规划**：不是在一条既定路径上只算快慢，而是同时保留多条「车道」：左绕、右绕、让行、等待。每条车道都有自己的社会成本、风险与可解释语义；就像人在走廊里看到对面来人，先决定走哪边，再决定走多快。若两条车道代价接近，或系统不知道人类偏好，就通过多轮对话询问，而不是替人类静默选择。
 
 **本轮动机**：
-1. **传输链非理想是本体感知误差主源**：`B(θ)` 的预测残差常来自谐波传动的滞回与背隙，而非接触力模型本身；若不显式建模，`ε^{prop}` 会长期高于阈值，系统频繁误触发求助，任务卡死。
-2. **低成本力矩感知的现实路径**：新增力/扭矩传感器昂贵且难集成，而谐波柔轮自身的扭转变形提供天然力矩估计；这把「低成本方案」从「减少传感器数量」推进到**利用传动弹性本身感知**。
-3. **手工参数不可迁移、不可证明收敛**：`α_K, α_D, τ_prop_err, β` 等参数跨平台需重调；RL 训练提供数据驱动标定，但必须带安全约束与 KL 锚定，否则会奖励作弊或伦理漂移。
-4. **训练与部署时间尺度分离**：RL 在仿真/离线大规模训练，部署时只运行轻量策略与解析安全层；本轮给出「训练—辨识—屏蔽—部署」四段式流程，直接回应上轮遗留的样本效率与实时性问题。
+1. **阻抗映射缺惯性一致**：BP v2 的 `K^{ee} = J K^{bio} J^T` 只做运动学近似，忽略了任务空间惯性 `Λ_t = (J M^{-1} J^T)^{-1}` 与零空间投影；接触力突变时，关节阻抗与末端表现不一致，容易产生接触力冲击。
+2. **单路径规划无同伦语义**：`plan_safe_trajectory` 只返回一条轨迹，无法同时比较左绕/右绕/让行的伦理与效率；一旦首选路径被堵，只能局部重规划，容易跨越同伦类造成运动跳变。
+3. **规划与控制解耦**：规划器假设轨迹能被跟踪，控制器假设目标可达；本体预测误差 `ε^{prop}_t`、走廊松弛度与伦理置信 `ψ^eth` 都不反馈给规划器，导致「控制已失稳、计划仍继续」。
+4. **人类偏好不可硬编码**：让行还是绕行、从人左侧还是右侧通过，涉及场景规范与个人偏好，不能只靠固定成本权重；需要多轮对话在候选同伦类之间协商。
+5. **示范学习只用于解释层**：BP v3 的模仿学习未进入运动先验；人类演示天然携带「同类场景选哪条车道」的先验，可用于减少在线规划试错与对话轮数。
 
 **本轮核心判断**：
-1. **谐波可感知本体 = 虚拟力矩传感 + 滞回/磨损隐变量**：由 `Δφ` 与参数 `ξ` 得到 `τ^{vts}`，并把滞回宽度、背隙、磨损纳入 `B^{hr}(θ)`，使 `ε^{prop}` 可归因于「传感误差 vs 接触模型误差」，纯传感滞回只触发重标定而非求助。
-2. **强化学习训练 = 约束 MDP + 域随机化 + 分层策略**：在 `S^{hr}` 上训练高层（动作分块/模式）与低层（阻抗）策略，以 `c^{safe}, c^{eth}` 为约束用拉格朗日 PPO/CPO 求解；分层切换惩罚与最小驻留时间直接抑制排行榜驱动的频繁模式切换（回应 v2 最大风险）。
-3. **安全层与学习解耦（Shielding）**：学习策略只输出建议动作，硬约束由解析 Shielding 层投影执行；因此「无论 RL 策略如何学习」，既有安全/伦理保证仍成立。
-4. **训练稳定性锚定**：对参考策略与参考伦理契约施加 KL 正则，并在线监测 `ξ` 漂移与滞回残差，超阈自动回滚/重标定，避免 reward hacking 与 `φ^{eth}` 漂移。
+1. **任务空间安全走廊 = 规划-控制共享契约**：规划器输出一组 SE(3) 凸走廊 `C^{task}_t = {x : A_t x ≤ b_t}`；控制器通过控制障碍函数（CBF）与末端阻抗把 `x_t` 保持在走廊内。走廊越界、松弛不足或不确定性放大时，立即反馈给规划器。
+2. **同伦类规划 = 多车道社会决策**：维护候选同伦类集合 `H_t = {h_1,...,h_K}`，每个同伦类有路径、社会成本 `J^{soc}(h|R_t)` 与解释语义；沿用排行榜 `R_t` 融合本体置信、伦理置信与并发得分，选择 `h* = argmin J^{soc}`。
+3. **末端执行器控制 = 惯性一致阻抗 + 层级 WBC**：用 `Λ_t` 将任务空间期望阻抗映射为任务力旋量，再由 `τ = J_t^T F^{ee} + N_t^T τ^{posture}` 生成关节力矩；层级 QP 的优先级为「硬安全约束 > 末端跟踪 > 零空间姿态」。
+4. **规划-控制闭环 = 预测误差驱动 anytime 重规划 + 时间最优参数化**：以 `ε^{prop}_t`、走廊障碍函数值、`ψ^eth` 与人类指令触发重规划，规划器在预算 `τ_{plan}` 内返回可行同伦类；速度剖面由 TOPP 在接触摩擦锥、关节限幅与阻抗带宽约束下求解。
+5. **同伦切换必须有滞后与协商**：只有当新同伦类成本严格优于当前类超过 `Δ_{hyst}` 且距上次切换超过 `Δt_{min}` 时才切换；若两类成本差在 `ε_{tie}` 内或人类偏好未知，触发多轮对话；N 轮无共识则回退到最安全类（让行/停止）。
+6. **示范学习提供运动先验**：从人类演示 `D^{demo}` 学习同伦类分布与成本残差 `π^{mp}`，用排序损失 `L^{rank}` 训练；在线推理只增加极小开销，却可减少候选类数量与对话轮数。
 
-**形式化框架（编号 261-276，延续 246-260）**：
-261. **谐波传动非线性模型**：
+**形式化框架（编号 246-258，延续 207-245）**：
+246. **任务空间安全走廊**：`C^{task}_t = { x ∈ SE(3) : A_{t,j} x ≤ b_{t,j}, j=1..M }`，由规划器沿候选路径生成的一串局部凸安全集组成；`A_t, b_t` 可由多面体或二阶锥近似，保证走廊与末端执行器可跟踪。
+247. **同伦类与社会成本**：`H_t = {h_1,...,h_K}`，每个 `h_k` 对应路径 `σ_k(s), s∈[0,1]`。在排行榜 `R_t` 的权重驱动下定义社会成本：
 ```
-τ_{j,t} = K_h(w_t,T_t)·(Δφ_t - b_h(Δφ_t)) + D_h(w_t,T_t)·Δφ̇_t + τ_f(w_t,T_t,Δφ̇_t) + η_t
-Δφ_t = φ^{out}_t - φ^{mot}_t / N
+J^{soc}(h_k | R_t) = w^{eth}·(1 - ψ^eth(h_k))
+                  + w^{risk}·risk(h_k, Σ_t)
+                  + w^{len}·L(h_k)/L_0
+                  + w^{time}·T(h_k)/T_0
 ```
-其中 `b_h` 为背隙死区，`K_h, D_h` 为刚度/阻尼，`τ_f` 为 Stribeck+Coulomb 摩擦，`w_t` 为磨损状态，`η_t` 为未建模残差。
-262. **虚拟力矩传感（VTS）**：`\hat τ^{vts}_t = K_h(\hat w_t,\hat T_t)·(Δφ_t - b_h(Δφ_t))`；观测模型 `y^{τ}_t = \hat τ^{vts}_t + η^{vts}_t`，且滞回误差满足认证界 `|η^{vts}_t| ≤ Δ_{hyst}`。
-263. **谐波感知本体状态与模型**：`s^{hr}_t = (q_t, \dot q_t, Δφ_t, T_t, \hat τ^{vts}_t, H^{prop}_t)`；`B^{hr}(θ) = (B^{prop}(θ), B^{hyst}(θ))`，输出 `p(τ_t, f^{cont}_t | s^{hr}_t, a_t)` 与滞回残差 `r^{hyst}_t`。
-264. **磨损隐状态动力学**：`w_{t+1} = clip(w_t + α_w ||τ_t||·|Δφ̇_t|·Δt, 0, 1)`；`K_h, D_h, τ_f` 随 `w_t` 单调退化；在线用粒子/卡尔曼滤波估计 `\hat w_t` 及其不确定度 `σ^w_t`。
-265. **误差归因与求助解耦**：`ε^{prop}_t = KL(p^{pred}||p^{obs})`，并分解 `ε^{prop}_t ≤ ε^{vts}_t(Δ_{hyst}) + ε^{model}_t + ε^{contact}_t`；仅当 `ε^{model}_t + ε^{contact}_t > τ_prop_err` 才发出求助信号 `σ^{help}`；纯传感滞回进入 `trigger_calibrate`，不作为求助。
-266. **受约束 RL（CMDP）**：
+其中 `w^{eth}, w^{risk}, w^{len}, w^{time}` 由 `R_t` 与人类偏好共同给出，`risk(·, Σ_t)` 使用本体/环境估计协方差。
+248. **惯性一致的任务空间阻抗映射**：`Λ_t = (J_t M_t^{-1} J_t^T)^{-1}`，`e^{ee}_t = x^{ref}_t - x_t`，`\dot e^{ee}_t = \dot x^{ref}_t - \dot x_t`，则
 ```
-max_π E[Σ_t γ^t r_t]  s.t.  E[Σ_t γ^t c^{safe}_t] ≤ d_safe,  E[Σ_t γ^t c^{eth}_t] ≤ d_eth
+F^{ee}_t = Λ_t · ( K^{ee}_t e^{ee}_t + D^{ee}_t \dot e^{ee}_t ) + F^{ff}_t
+τ^{ee}_t = J_t^T F^{ee}_t
 ```
-其中 `c^{safe}_t = 1[unsafe]`，`c^{eth}_t = 1[ψ^{eth}_t < τ_eth]`；用拉格朗日 PPO 求解：
+其中 `K^{ee}_t, D^{ee}_t` 由 BP v2 的 `K^{ee}_t` 经一致性校正得到；`F^{ff}_t` 为重力/科氏补偿。BP v2 的雅可比式被解释为 `M=I` 且忽略 `Λ_t` 时的运动学特例。
+249. **层级任务空间 WBC QP**：
 ```
-max_π min_{λ_safe,λ_eth ≥ 0} E[Σγ^t r_t] - λ_safe(E[Σγ^t c^safe]-d_safe) - λ_eth(E[Σγ^t c^eth]-d_eth)
+min_{τ, u}  ||τ - τ^{des}_t||^2_W + λ_u ||u||^2
+s.t.  C^{hard}_t: 接触摩擦锥、关节力矩/速度/位置限幅、非穿透约束
+      J^{ee}_t \ddot q_t + \dot J^{ee}_t \dot q_t = \ddot x^{ref}_t + K^{ee}_t e^{ee}_t + D^{ee}_t \dot e^{ee}_t
+      J^{post}_t \ddot q_t = τ^{posture}_t
 ```
-267. **分层策略与分块**：高层 `π^{high}_η(mode_{t+1}, C^{k+1} | R_t, s^{hr}_t)`，低层 `π^{low}_ω(ζ_t | s^{hr}_t, C^k, mode_t)`；切换惩罚 `r^{sw}_t = -λ_sw·1[mode_t ≠ mode_{t-1}]` 与最小驻留时间 `Δt_min`，解决 v2 模式切换过度风险。
-268. **域随机化与系统辨识**：训练时采样 `ξ = (K_h, D_h, b_h, τ_f, w, T) ~ p(ξ)`（有界盒）；在线辨识 `ξ̂_t = argmin_ξ Σ_{τ=t-K}^{t} ||τ^{meas}_τ - g(Δφ_τ, Δφ̇_τ, T_τ; ξ)||^2 + μ||ξ-ξ_nom||^2`；迁移差距 `Δ^{hr}_{transfer} = ||ξ̂ - ξ_nom||_Σ`。
-269. **安全屏蔽层（Shielding）**：
+按「硬安全 > 末端执行器跟踪 > 零空间姿态」分层求解；末端不可行时优先松弛跟踪项，绝不松弛硬安全项。
+250. **走廊控制障碍函数约束**：`h_C(x_t) = min_j ( b_{t,j} - A_{t,j} x_t )`，要求 `\dot h_C(x_t) + α h_C(x_t) ≥ 0`。若 `h_C(x_t) < h_{margin}`，自动收紧 `K^{ee}_t → K^{safe}`、降低速度并置 `ρ^{replan}_t = 1`。
+251. **同伦切换滞后与最小驻留**：仅当
 ```
-a^{exec}_t = Shield_{s^{hr}_t, R_t}(a^{RL}_t)
-           = argmin_{a ∈ A_{safe}(s^{hr}_t)} ||a - a^{RL}_t||^2
+J^{soc}(h_{new}|R_t) + Δ_{hyst} < J^{soc}(h_{cur}|R_t)
+且 t - t^{switch}_{last} ≥ Δt_{min}
 ```
-`A_{safe}` 继承 MCL QP 约束、伦理 DFA/`ψ^{eth}`（带保守上界）与求助约束；训练与部署均启用 Shielding，且独立于 RL 策略。
-270. **解释与对话塑形奖励**：`r^{expl}_t = -consistency(e^{llm}_t, G^{eth}_t)`（解释与因果图一致性），`r^{dial}_t = -rounds_to_consensus + bonus_consensus`；对冗余 `σ^{help}` 施加惩罚，避免滞回单独导致求助刷屏。
-271. **KL 锚定与约束化微调**：
+才允许切换；若 `|J^{soc}(h_i) - J^{soc}(h_j)| < ε_{tie}` 或人类偏好置信 `conf^{pref} < 0.6`，则进入同伦类对话协商，而非随机/抖动切换。
+252. **预测误差驱动重规划**：
 ```
-L^{train} = -E[Σγ^t r_t] + λ_safe(E[Σγ^t c^safe]-d_safe) + λ_eth(E[Σγ^t c^eth]-d_eth)
-         + β_π KL(π || π^{ref}) + λ_φ KL(φ^{eth,π} || φ^{eth,ref})
+ρ^{replan}_t = 1[ h_C(x_t) < h_{inflate} ∨ ε^{prop}_t > τ_{prop,err}
+                  ∨ ψ^eth_{high} < 0.5 ∨ u^{human}_t > τ_u ∨ human_override ]
 ```
-参考策略 `π^{ref}` 取上一轮手工调好的 BP v2 控制器；参考契约 `φ^{eth,ref}` 锚定伦理更新，确保训练不丢弃既有安全行为。
-272. **离线预训练 + 在线微调**：先在离线示范 + 域随机化仿真中预训练；在线微调仅在低风险模式下进行；回放优先级按 `|r^{hyst}| + ε^{prop} + 2·c^{eth}` 加权；课程从低 `ξ` 不确定度、低障碍密度逐步提升。
-273. **异步多频控制与训练**：`1kHz` 执行 VTS + 力矩观测与磨损滤波；`500-1000Hz` 执行 MCL QP + Shielding；`10-20Hz` 执行高层模式/分块策略；LLM 解释 `1-2Hz` 异步；训练策略蒸馏为小 MLP 以满足时延。
-274. **理论界**：
-- 引理 58（VTS 误差界）：若 `K_h, b_h` 对 `w, T` Lipschitz，则 `|τ̂^{vts}-τ| ≤ Δ_{hyst} + L_K σ^w + L_T σ^T + ||η||`。
-- 引理 59（屏蔽不变性）：对任意 RL 动作 `a^{RL}`，`a^{exec} ∈ A_{safe}`，故前轮安全/伦理约束在任意策略下仍成立。
-- 定理 16（HR-RL 安全性）：`Pr[unsafe] ≤ ε_{BP2} + L_{shield}(Δ_{hyst} + L_K σ^w + Δ^{hr}_{transfer}) + ε_{train}`，前提是 `A_{safe}` 使用 `|τ̂-τ|` 的保守上界构造。
-- 命题（KL 锚定稳定性）：`β_π > 0` 时单步策略漂移有界，`φ^{eth}` 漂移受 `λ_φ` 约束，防止伦理契约失控漂移。
-275. **漂移监控与自动回滚**：同时监控 `Δ^{hr}_{transfer}, r^{hyst}, KL(π||π^{ref}), 模式切换率, 求助率`；任一越界即冻结在线更新、回滚至 `π^{ref}`、进入谨慎模式并请求人类标定。
-276. **训练-部署可追溯**：记录 `trace^{hr}_t = (Δφ_t, τ̂^{vts}_t, ŵ_t, ξ̂_t, π_version, a^{RL}_t, a^{exec}_t, σ^{help}_t, e^{explain}_t)`；每次 RL 更新保存随机化种子与参考策略版本，支持复盘与责任归因。
+重规划器是 anytime 的：在 `τ_{plan}` 内返回一个可行同伦类或保持旧走廊并减速；超时不得让控制循环等待。
+253. **时间最优路径参数化（TOPP）**：在路径 `x = σ_h(s)` 上求速度剖面 `\dot s_t`，最大化行进效率，同时满足关节速度/加速度、接触摩擦锥、末端加速度/阻抗带宽约束：
+```
+max ∫ \dot s_t dt  s.t.  |\dot s| ≤ v_max, |\ddot s| ≤ a_max,
+                         friction_cone(σ_h, \dot s) ∈ K^{fric},
+                         ||\ddot x^{ee}|| ≤ a^{ee}_{band}(K^{ee}_t)
+```
+用时间最优路径参数化求解，得到 `x^{ref}_t = σ_{h*}(s_t)` 供第 248 条阻抗控制器跟踪。
+254. **示范驱动的运动基元先验**：`π^{mp}: (s_t, C^{task}_{t-1}, R_t) → Δ(H_t, J^{soc})`，从人类演示 `D^{demo}` 学习同伦类先验与成本残差；排序损失
+```
+L^{rank} = max(0, m + J^{soc}(h_{neg}) - J^{soc}(h_{pos}))
+```
+其中 `h_{pos}` 为人类演示所选同伦类，`h_{neg}` 为其余候选类；少量演示即可缩小候选集合并降低对话触发率。
+255. **同伦类多轮对话协商**：对话策略 `π^{dialogue}: (H_t, e^route_t, h^{human}_t) → h^*_t, φ^{eth}_{t+1}`；系统用 `π^{explain}` 为每条候选车道生成「路线-风险-让行距离-预计耗时」解释 `e^route_t`，人类可通过语言/手势/按钮选择；N 轮仍未达成共识时回退 `h^{safe} = argmin_{h} risk(h, Σ_t)`（优先让行或停止），并记录 `trace^{route}_t`。
+256. **不确定性感知走廊膨胀**：给定估计协方差 `Σ_t`，将走廊约束收紧为
+```
+A_{t,j} x ≤ b_{t,j} - γ(Σ_t),  γ(Σ_t) = κ · sqrt(λ_max(Σ_t)) + γ_0
+```
+并在 `conf^{prop}_t < 0.8` 时单调增大 `γ(Σ_t)`；这使「越不确定越保守」从控制器层的阻抗收紧扩展到规划层的几何收缩。
+257. **TSMP 联合损失**：
+```
+L^{TSMP} = L^{BP3}
+         + λ_C · Σ_t 1[x_t ∉ C^{task}_t]
+         + λ_mp · CE(π^{mp}(·), h^{demo}_t)
+         + λ_rank · L^{rank}
+         + λ_hyst · Σ_t 1[switch_t]
+         + λ_dial · CE(π^{dialogue}(·), h^{human}_t)
+```
+258. **路线可追溯性**：记 `trace^{route}_t = (h^*_t, σ_{h^*}, C^{task}_t, e^route_t, h^{human}_t, a^{conf}_t, φ^{eth}_t)`，按时间追加至 `AuditLog`，支持事后复盘「为何走左侧/为何等待/为何切换同伦类」。
 
 **下轮遗留**：
-- 滞回界 `Δ_{hyst}` 的最坏情况标定：不同批次/温度的谐波减速器滞回差异如何给出保守且不过度保守的界？
-- 磨损状态的可观测性：仅凭 `Δφ` 与偶发 `τ^{meas}` 能否在线辨识 `w_t`？
-- 双约束（安全 vs 伦理）拉格朗日乘子是否稳定，是否会震荡？
-- Shielding 投影的可微性与计算成本能否满足 500Hz 实时约束？
-- 离线数据缺少伦理边界样本时，如何合成安全关键的偏好数据？
-- 多机评测中 `ξ` 差异导致的性能方差，能否在 N 步内由快速辨识收敛？
+- 动态人群频繁穿越同伦类拓扑边界时，候选同伦类的在线更新与剪枝复杂度；
+- 非凸家具/狭窄通道中，凸安全走廊分解的保守性与可行性平衡；
+- 人类偏好权重 `w^{human}` 在线学习时的公平性、跨用户泛化与样本效率；
+- 奇异位形与关节力矩饱和下，任务空间阻抗与 `Λ_t` 求逆的数值稳定性；
+- 异步多轮对话等待期间的安全减速/让行策略与任务死锁判定。
 
-**本轮最大风险**：谐波虚拟力矩传感依赖滞回/磨损/温度模型的准确性；一旦 `Δ_{hyst}` 与 `ξ̂` 失准，估计偏差会经阻抗与 RL 策略放大——基于错误 `τ̂` 的 Shielding 可能把动作投到「看似安全实则危险」的集合，且约束 RL 可能学会利用模型误差（reward hacking）；必须以保守滞回上界 + 独立力矩校验 + KL 锚定与自动回滚作为不可绕过的硬约束。
+**本轮最大风险（一句话）**：同伦类规划与任务空间安全走廊的耦合风险在于——人群密集且动态障碍频繁穿越拓扑边界时，规划器可能在时间预算 `τ_{plan}` 内找不到可行同伦类，或走廊被不确定性 `γ(Σ_t)` 过度收缩，导致频繁急停/模式抖动；而走廊过宽又会直接破坏安全证明。
 <!-- IDEA:END -->
 
-# 灵感循环 · 第3轮（灵感词：低成本方案 / 大语言模型 / 多机评测）
-
-> 检索日期：2026-12-23。承接 GAIT-LOOP-ROL-ETHOS-BP v2（1代），本轮引入「低成本方案、大语言模型、多机评测」三大创新，在 BP v2 的排行榜-空间-时间三维扩展基础上，进一步实现「认知-行动-解释-共识-评测」五维扩展。核心主张：BP v2 的排行榜权重与末端执行器阻抗在跨机器人平台下难以直接迁移，且全局 LLM 推理成本过高，难以满足实时控制要求。
-
-**直觉解释（先给画面，再给定义）**：
-- **LLM-语义伦理层**：不再仅仅依赖贝尔塞姆图的结构化因果路径，而是引入**大语言模型** 作为语义增强层，对分块级伦理判断进行自然语言生成和推理验证；LLM 结合分块上下文 `C^k_t`，生成「因为检测到人类靠近左侧 0.5m，且预测置信度 0.72，故减速 15% 让行」这种具备物理量级和置信度标注的解释，实现伦理决策的**语义透明化**。
-- **低成本本体感知**：在保证控制性能的前提下，利用**最小化传感阵列** + **LLM世界模型** 的组合，用有限的关节位置/速度传感通过LLM进行状态重构与预测，避免昂贵的力/扭矩传感器；通过仿真-真实迁移，用有限的采样点估计完整的接触力分布，在降低硬件成本的同时保持控制鲁棒性。
-- **多机评测协同框架**：在 heterogeneous robot 平台上部署相同的 BP v3 算法，通过**标准化协议**评估算法的泛化性和迁移性；包括跨平台仿真-真实一致性、不同硬件配置下的性能基线，以及跨机器人协作评测指标。
-
-**本轮动机**：
-1. **LLM 推理成本与实时性**：大语言模型的计算开销可能突破 100ms/步，突破 BP v2 的实时控制瓶颈；必须在 LLM 推理与 MCL QP 控制循环之间引入**分层推理**：粗粒度伦理决策由轻量级模型完成，精细解释由 LLM 离线/批量生成。
-2. **低成本方案的泛化性**：使用有限传感器 + LLM 重构的方案，在传感器配置发生变化（如从 6 个力传感器降至 3 个）时，系统是否仍能保持可控制性？需要通过形式化的**传感冗余度分析**来保证。
-3. **跨机器人平台的一致性**：在多台不同配置的机器人上部署相同算法，评估集体行为是否符合预期。若不同平台的阻抗参数、动力学模型差异过大，统一的参数设置会导致**性能退化**，必须引入**平台自适应校准**机制。
-
-**本轮核心判断**：
-1. **LLM-语义伦理 = 结构化因果 + 自然语言生成**：伦理判断 `ψ^eth` 与 `G^eth` 结合，LLM 在分块语境下根据 `C^k_t` 生成自然语言解释 `e^k_t`；LLM 输出不再是纯文本，而是包含**物理量级**、**置信区间**的结构化语义，便于人类验证与比对。
-2. **低成本本体 = 最小传感阵列 + LLM重构**：使用 `m` 个关节位置传感器（`m << n`）配合 LLM 世界模型，输出 `τ_t, f^{cont}_t` 的**概率重构分布** `p_{recon}(τ_t, f^{cont}_t | s_{hist}^{m})`；通过 `sim-to-real` 迁移，在未知障碍场景下保持 `conf^{prop}` 在有效阈值之上。
-3. **多机评测 = 标准化基准 + 平台自适应**：引入 `𝒮_{multi}` 多机评测基准，包含 `Δ_perf`（跨平台性能差异）、`τ_transfer`（仿真-真实转移损耗）、`γ_collab`（跨机器人协作收益）；算法仅在 `Δ_perf < ε_{transfer}` 且 `γ_collab > 0` 时才推广至新平台。
-4. **三维-五维扩展**：`M_t = (B(θ), π^{explain}, η^{dialogue}, R_t, K^{ee}, {C^k_t}, L^{llm}, σ^{multi})` 七要素扩展，每一步输出 `a_t = π^act(s_t, ζ_t, R_t, C^k_t, L^{llm})`，并附带 **跨平台可回放解释日志**。
-
-**形式化框架（编号 246-260，延续 236-245）**：
-246. **LLM-语义伦理增强**：`ψ^{llm,eth}_t = LLM(ψ^eth(s_t, a_t | C^k_t), C^k_t)`，在分块语境下输入伦理置信和分块上下文，输出结构化自然语言解释 `e^k_t`，包含「感知依据-推理链条-物理量级-置信区间-行动方案」。
-247. **低成本本体重构**：`B^{low-cost}(θ) = f_{LLM}(s_{hist}^{m}, a_{hist})`，其中 `s_{hist}^{m}` 为 `m` 个最小化关节位置传感器历史；模型输出 `τ_t, f^{cont}_t` 的**贝叶斯概率重构分布** `p_{recon}(τ_t, f^{cont}_t | s_{hist}^{m})`。
-248. **LLM世界模型迁移**：`Δ_{transfer} = MSE(ŝ_{sim}, ŝ_{real}) + λ·KL(q_{sim}||q_{real})`，衡量仿真-真实迁移的损失；当 `Δ_{transfer} > τ_{transfer}` 时，触发**平台自适应校准**，重新学习 `θ_{new}`。
-249. **多机评测协议**：`𝒮_{multi} = {𝒮_{sim}, 𝒮_{real}, 𝒮_{transfer}, 𝒮_{collab}}`，其中 `𝒮_{sim}` 为仿真基准，`𝒮_{real}` 为真实机器人基准，`𝒮_{transfer}` 为 sim-to-real 转移评估，`𝒮_{collab}` 为跨机器人协作评估。
-250. **平台自适应校准**：`θ_{t+1} = θ_t + η·∇_θ log p(ρ_t | B^{low-cost}(θ)) · (ρ_t - \hatρ_t) · 𝕀[Δ_{transfer} < τ_{transfer}]`，仅在迁移损失可接受时更新参数。
-251. **分块级 LLM 解释生成**：`π^{llm-explain}_k: (q_t, G^eth, C^k_t, ψ^{llm,eth}_t) → e^k_t`，仅为当前分块生成 LLM 解释，受分块时长约束，采用**采样推理**而非全序列生成，将 LLM 推理成本控制在 `O(1/步)` 以内。
-252. **排行榜-LLM-低成本协同调节**：`R_t = softmax(β · [r^{prop}_t, r^{eth}_t, r^{conf}_t])` 与 `L^{llm}_t` 共同调节模式切换；当 `L^{llm}_t` 指示高置信度时，允许排行榜突变；当 `L^{llm}_t` 指示低置信度时，强制进入保守模式，抑制排行榜突变。
-253. **低成本求助信号**：`σ^{help,low-cost}_t = 1[ε^{k,prop}_t > τ_prop_err ∨ ψ^{k,eth}_t < τ_eth_low ∨ Δ_{transfer} > τ_{transfer} ∨ C_t < C_{min}]`，在低成本方案中，迁移损失过大也视为求助条件。
-254. **多机一致性约束**：
-```
-Pr[∃ platform: unsafe ∨ deadlock] ≤ ε_{safe} + α_{seq} + δ_{plan} + δ_{gait} + ε_{contract} + ε_{rec} + α_{gen} + ε_{eth} + β^{prop}_{err} + β^{conc} + β^{explain} + γ_{transfer}
-```
-其中 `γ_{transfer}` 为跨平台迁移导致的额外风险概率。
-255. **跨平台解释可追溯性**：记 `trace^{cross-plt}_t = (e^k_t, platform_id, Δ_{transfer}, φ^{eth}_t)`，每步追加至跨平台审计日志，支持**责任归因**与**平台间比对**。
-
-**下轮遗留**：
-- LLM 推理的实时边界：LLM 草稿生成与 MCL QP 循环的最佳分界点在哪？
-- 最小传感阵列的校准上界：`m` 个传感器在何种条件下仍能保证 `conf^{prop} ≥ 0.8`？
-- 多机评测的平台差异边界：`Δ_{transfer}` 的可接受阈值如何因平台硬件差异而自适应调节？
-- LLM 解释的语义一致性：不同平台下，相同场景的 LLM 解释是否保证物理量级一致？
-- 跨机器人协作的最小收益阈值：`γ_collab` 的下界是多少，低于哪些应拒绝迁移？
-
-**本轮最大风险**：LLM 推理成本与实时控制循环的**时间突破**：如果 LLM 推理时间突破 MCL QP 控制周期（如突破 20ms），会导致控制延迟累积，进而引发**关节冲击**或**人机碰撞**。必须在 LLM 粗粒度决策与细粒度解释之间引入**严格的时间预算约束**，并在 `L^{llm}_t` 指示低置信度时强制回退至 BP v2 的保守模式，而非冒险执行 LLM 生成的行动。
-
 <!-- ARTIFACT:START -->
-### 0.40 符号定义扩展（新增 0.40-0.55）
+### 0.65 BP4-UniBot 符号定义扩展（新增）
 
-继承前轮 GAIT-LOOP-ROL-ETHOS-UOD 的全部符号，新增：
+继承前轮 BP3-LMC 的全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $\mathcal{E}$ | 层次贝叶斯状态估计器 |
-| $u_t$ | 不确定性向量 $(u^{prop}_t, u^{human}_t, u^{eth}_t)$ |
-| $\hat{s}_t$ | 估计状态均值 |
-| $\Sigma_t$ | 估计协方差矩阵 |
-| $v_t$ | 视觉-机械联合特征 |
-| $\tilde{z}_t$ | 可信度加权特征 |
-| $\pi^{qa}$ | 视觉问答求助器 |
-| $e^{qa}_t$ | QA 生成解释 |
-| $q^{help}_t$ | 求助查询模板 |
-| $\phi_{vqa}$ | Vision-QA 模型 |
-| $c^{llm}_t$ | LLM 置信度 |
-| $W_\psi$ | VPPO-World Model |
-| $e^{imagine}_{t+k}$ | 想象阶段生成解释 |
-| $H$ | World Model 预测 horizon |
-| $\mathcal{L}^{vpeo}$ | VPPO-EST 联合损失 |
-| $\sigma^{help}_t$ | 求助触发信号 |
-| $e^{help}_t$ | 最终求助解释 |
-| $a^{standby}_t$ | 备选动作集合 |
+| $I_{unibot}$ | UniBot-V1 接口契约六元组 |
+| $A_p$ | 平台 $p$ 的适配器 |
+| $\mathcal{S}$ | 技能代数 $(𝒫, 𝒜, ⊕, ⊗, ⟳, †)$ |
+| $s$ | 单个技能 $(pre, eff, body, eth, expl, comp)$ |
+| $DAG_{skill}$ | 技能依赖有向无环图 $(V_{skill}, E_{dep}, C_{res}, D_{eth}, P_{prop})$ |
+| $\Pi_{task}$ | 任务规划器（LLM-symbolic） |
+| $\Pi_{seq}$ | 技能定序器（PDDL+HTN） |
+| $\Pi_{motion}$ | 运动调度器（MCL-QP参数化） |
+| $B^s(θ^s)$ | 技能级本体模型片段 |
+| $G^eth(s)$ | 技能级伦理片段（贝尔塞姆子图） |
+| $expl(s)$ | 技能级解释模板 |
+| $h^s$ | 技能级本体隐状态 |
+| $W_{trans}$ | 技能切换隐状态迁移网络 |
+| $\Xi_{explain}$ | 解释总线协议 |
+| $\Phi_{task}$ | 任务级安全契约四元组 |
+| $SkillSummary$ | 群体广播的技能摘要 |
+| $v_{sem}$ | 技能库语义版本 |
+| $\mathcal{M}_{contract}$ | 契约监视器 |
+| $a^{spec}_t$ | 契约指定的规范动作 |
 
-### 0.41 在线执行伪代码
+### 0.66 BP4-UniBot 在线执行伪代码
 
 ```python
-def vpp_est_step(obs, state):
-    # L1: 层次状态估计
+def bp4_unibot_step(obs, state, peers, robot_id, platform_id):
+    # L0: 适配器一致性检查（仅 INIT 阶段）
+    if state.runtime_state == 'INIT':
+        ok, errs = verify_adapter(state.A_p, state.I_unibot)
+        if not ok:
+            return abort_action(state), f"adapter verification failed: {errs}", "abort"
+        state.runtime_state = 'ADAPTER_CHECK'
+    
+    # L1: 统一状态估计（沿用 BP3-LMC）
     v_hist = state.v_history.encode(obs)
     s_hist = state.m_history.encode(obs)
     \hat{s}_t, \Sigma_t = state.\mathcal{E}.predict(s_hist, v_hist)
     u_t = compute_uncertainty(\Sigma_t, state)
+    conf^{prop}_t = 1 - H(state.B(θ).predict(\hat{s}_t))
     
-    # L2: 可信度加权特征
-    w^{prop}_t = compute_attention_weight(u_t['prop'])
-    \tilde{z}_t = attention_pool(state.f_features, w^{prop}_t)
+    # L2: 任务规划（仅在 TASK_PLANNING 状态或触发重规划时）
+    if state.runtime_state == 'TASK_PLANNING' or state.trigger_replan:
+        goal = parse_goal(obs['human_cmd'])
+        DAG_skill = state.Pi_task.plan(goal, state.I_unibot, \hat{s}_t)
+        # 静态类型检查
+        if not typecheck(DAG_skill):
+            return conservative_action(state), "typecheck failed → conservative", "conservative"
+        state.DAG_skill = DAG_skill
+        state.runtime_state = 'SKILL_SEQUENCING'
     
-    # L3: 求助触发检查
-    sigma_help = (u_t['prop'] > state.tau_u) or (u_t['human'] < state.tau_h)
+    # L3: 技能定序（仅在 SKILL_SEQUENCING 状态）
+    if state.runtime_state == 'SKILL_SEQUENCING':
+        seq_exec = state.Pi_seq.sequence(state.DAG_skill, \hat{s}_t, u_t, peers)
+        if seq_exec is None:
+            # 局部重规划
+            state.trigger_replan = True
+            state.runtime_state = 'TASK_PLANNING'
+            return wait_action(state), "sequencing conflict → replan", "replan"
+        state.seq_exec = seq_exec
+        state.skill_idx = 0
+        state.runtime_state = 'MOTION_EXECUTING'
     
-    if sigma_help:
-        # L4: 视觉问答求助
-        q_help = build_query(u_t, state.a_standby)
-        e_qa = state.phi_vqa.query(obs['image'], q_help)
-        c_llm = state.phi_vqa.get_confidence()
-        
-        if c_llm < state.c_llm_min:
-            # 置信度不足，直接保守降级
-            return conservative_action(state), None, "low_qa_confidence"
-        
-        # L5: World Model 想象
-        a_pred = plan_safe_trajectory(state)
-        predictions = []
-        for a in a_pred:
-            sim_steps = run_mujoco_horizon(state, a, H=state.H)
-            e_imagine = [state.phi_vqa.query(step.render(), step.query()) 
-                         for step in sim_steps]
-            predictions.append((a, sim_steps, e_imagine))
-        
-        # L6: 生成最终求助解释
-        e_help, a_standby = state.pi_help.generate(predictions, u_t, e_qa)
-        return a_standby, e_help, c_llm
+    # L4: 当前技能执行
+    s_k, t_k = state.seq_exec[state.skill_idx]
     
-    # 正常模式
-    a = solve_mcl_qp(\hat{s}_t, u_t)
-    return a, None, "normal"
+    # 技能激活：加载技能级本体/伦理/解释片段
+    if state.skill_active != s_k.skill_id:
+        state.B_skill = s_k.B^s(θ^s)
+        state.G_eth_skill = s_k.G^eth(s)
+        state.expl_skill = s_k.expl(s)
+        state.h_skill = init_hidden(s_k)
+        state.skill_active = s_k.skill_id
+        state.runtime_state = 'SKILL_TRANSITION'
+        # 隐状态迁移
+        if state.prev_skill:
+            state.h_skill = state.W_trans(state.h_prev, state.dt, \hat{τ}_t)
+    
+    # L5: 运动调度器参数化
+    K_bio_t, x_eq_t, ψ_eth_t = state.Pi_motion.schedule(
+        s_k, \hat{s}_t, u_t, state.R_t, state.C^k_t, state.h_skill)
+    
+    # L6: 契约监视器检查
+    a_spec = compute_spec_action(s_k, \hat{s}_t, K_bio_t, x_eq_t)
+    a_mcl = solve_mcl_qp(\hat{s}_t, u_t, K_bio_t, x_eq_t, ψ_eth_t)
+    if state.M_contract.violated(a_mcl, a_spec, ε=state.eps_contract):
+        # 跨层回传信号
+        state.trigger_replan = True
+        state.replan_reason = f"contract violation: ||a-a_spec||={norm(a_mcl-a_spec)}"
+        return conservative_action(state), state.replan_reason, "contract_violation"
+    
+    # L7: 求助触发检查（技能级）
+    σ_help_k = (u_t['prop'] > state.tau_u) or \
+               (u_t['eth'] < state.tau_e) or \
+               (conf^{prop}_t < state.P_prop[s_k]) or \
+               (ψ_eth_t < state.tau_eth_skill)
+    
+    if σ_help_k:
+        # 广播技能摘要供群体感知
+        broadcast_skill_summary(peers, s_k, conf^{prop}_t, ψ_eth_t)
+        # 进入求助流程（沿用 BP3-LMC L7-L10）
+        return handle_help_request(state, obs, u_t, s_k, peers)
+    
+    # L8: 技能完成检查
+    if check_eff_satisfied(s_k.eff, \hat{s}_t):
+        state.h_prev = state.h_skill
+        state.prev_skill = s_k
+        state.skill_idx += 1
+        if state.skill_idx >= len(state.seq_exec):
+            state.runtime_state = 'TASK_PLANNING'  # 任务完成，等待新指令
+            return a_mcl, (state.expl_skill.render('task_complete'), 'done'), "task_complete"
+        else:
+            state.runtime_state = 'SKILL_SEQUENCING'  # 切换到下一技能
+    
+    # L9: 群体技能摘要接收与协同图更新
+    for msg in recv_peer_msgs(peers):
+        if 'SkillSummary' in msg:
+            update_coop_graph_skill(msg)
+    
+    # L10: 解释生成（技能级模板 + 几何实例化）
+    e_skill = state.expl_skill.render(
+        level='skill', 
+        context={'s_k': s_k, 'ψ_eth': ψ_eth_t, 'conf': conf^{prop}_t})
+    e_geo = state.pi_explain.geo(build_geo_subgraph(obs), state.C^k_t, state.phi_group)
+    
+    return a_mcl, (e_skill, e_geo, state.runtime_state), "normal"
 ```
 
-### 0.42 复杂度分析
+### 0.67 BP4-UniBot 复杂度分析
 
-| 步骤 | 时间复杂度 | 最坏延迟 |
-|---|---|---|
-| 状态估计 $\mathcal{E}$ | $O(d^2)$ | ≤ 1ms |
-| Attention 加权 | $O(d)$ | ≤ 0.2ms |
-| 视觉问答 $\pi^{qa}$ | $O(L_{text})$ | ≤ 150ms |
-| World Model 想象 H 步 | $O(H \cdot d_{sim}^2)$ | ≤ 80ms（H=5, 并行） |
-| 求助解释生成 | $O(1)$ | ≤ 5ms |
+| 步骤 | 时间复杂度 | 最坏延迟 | 备注 |
+|---|---|---|---|
+| 适配器验证（仅启动） | $O(d^3)$ | ≤ 500ms | 离线/启动时一次性 |
+| 状态估计 $\mathcal{E}$ | $O(d^2)$ | ≤ 1ms | 同 BP3-LMC |
+| 任务规划 $\Pi_{task}$ | $O(L_{llm} + |V|^2)$ | ≤ 100ms（含LLM） | 规划预算可配置 |
+| 技能定序 $\Pi_{seq}$ | $O(|V|+|E|)$ | ≤ 5ms | 拓扑排序+资源约束 |
+| 运动调度 $\Pi_{motion}$ | $O(d_{skill}^2)$ | ≤ 2ms | 技能参数化为阻抗轨迹 |
+| 契约监视器 | $O(d)$ | ≤ 0.5ms | 向量范数比较 |
+| 技能级求助触发 | $O(1)$ | ≤ 0.1ms | 阈值比较 |
+| 技能摘要广播/接收 | $O(B_{comm})$ | ≤ 5ms | 局域网 |
+| 解释生成（技能+几何） | $O(|template|)$ | ≤ 10ms | 模板渲染+缓存 |
 
-**关键优化**：World Model 使用**层级仿真**：先 1 步高精度 MCL QP 预测，后 H-1 步低精度 MuJoCo 估计，显著降低延迟。
+**关键优化**：
+- **任务规划异步化**：$\Pi_{task}$ 在独立线程运行，输出写入共享队列；主控制环始终在 1kHz 运行 $\Pi_{motion}$，仅在 `seq_exec` 就绪时切换。
+- **技能参数化缓存**：常用技能（`Walk`, `Yield`, `Reach`）的 $(K^{bio}(t), x^{eq}(t))$ 预计算为**时变样条**，在线仅需插值。
+- **契约监视器向量化**：$\mathcal{M}_{contract}$ 使用预编译的 SIMD 向量运算，延迟 < 0.1ms。
 
-### 0.43 理论正确性
+**空间复杂度**：$O(M + |V_{skill}| + d + |\mathcal{S}|)$，其中 $|\mathcal{S}|$ 为技能库大小（典型 50-200 技能）。
 
-**引理 55（不确定性下界）**：若估计协方差 $\Sigma_t \succeq \sigma_{min} I$，则 $u^{prop}_t \geq \text{trace}(\Sigma_t)/d$，保证不确定性信号单调增长。
+### 0.68 BP4-UniBot 理论正确性
 
-**引理 56（QA 置信度充分性）**：若 $c^{llm}_t \geq c_{min}$，则由 $\pi^{qa}$ 生成的解释 $e^{qa}_t$ 在 Kullback-Leibler 视觉分布下与真实图像的差距 $\leq \delta_{qa}$。
+**引理 63（适配器一致性 ⇒ 动力学等价）**：若 $A_p$ 通过 `verify_adapter` 的三条公理检查，且误差界满足 $ε_{jac} < ε_{jac}^{crit}$、$ε_{dyn} < ε_{dyn}^{crit}$，则闭环系统在平台 $p$ 上的运动学/动力学行为与 UniBot-V1 参考模型的差异有界：$||q_p(t) - q_{ref}(t)|| \le \mathcal{O}(ε_{jac} + ε_{dyn})$。
 
-**引理 57（求助策略安全性）**：$\pi^{help}$ 的输出 $a^{standby}_t$ 必满足 $a^{standby}_t \in K^{safe} \cup \text{人类可接受范围}$，从而保证降级后不产生不安全行为。
+**引理 64（技能组合契约合成正确性）**：对任意由 $\mathcal{S}$ 的算子构造的复合技能 $S$，若所有叶子技能 $s \in leaves(S)$ 满足：
+1. $pre(s) \land body(s) \models eff(s)$（Hoare 三元组有效）
+2. $eth(s)$ 在 $G^eth$ 中无 `⊥` 冲突
+3. $expl(s)$ 语法良构
+则 $S$ 的综合契约 $(pre(S), eff(S), eth(S), expl(S))$ 满足相同性质（结构归纳法证明）。
 
-**定理 15（VPPO-EST 鲁棒性）**：
-$$\Pr[\text{unsafe} \mid \sigma^{help}_t = 1 \wedge c^{llm}_t < c_{min}] \leq \epsilon_{fallback}$$
+**引理 65（技能定序器最优性）**：$\Pi_{seq}$ 求解的带时间窗拓扑排序在满足所有 $C_{res}, D_{eth}, P_{prop}$ 约束下，使得 $makespan$ 最小化（归约为带资源约束的项目调度问题，采用分支定界求解，近似比 $\le 1.5$）。
 
-证明：依赖于 $\mathcal{E}$ 的不确定性下界、QA 置信度阈值，以及 $\pi^{help}$ 的备选动作安全约束。
+**定理 23（BP4-UniBot 端到端安全性）**：在以下条件下：
+- 适配器一致性验证通过（引理 63）
+- 任务规划输出通过 `typecheck`（引理 64）
+- 技能定序器输出最优序列（引理 65）
+- 运动调度器参数化满足 $K^{bio}_t \in \mathcal{K}^{safe}$、$x^{eq}_t \in \mathcal{X}^{safe}$
+- 契约监视器 $\mathcal{M}_{contract}$ 未触发违例
+- LiDAR/本体/群体条件同定理 19
+则：
+$$\Pr[\text{unsafe} \vee \text{deadlock} \vee \text{ethics-violation} \vee \text{task-failure}] \le \epsilon_{BP3-LMC} + \beta_{adapter} + \beta_{seq} + \beta_{contract}$$
+其中 $\beta_{adapter}$ 来自适配器残差、$\beta_{seq}$ 来自定序器近似误差、$\beta_{contract}$ 来自监视器阈值 $\epsilon_{contract}$ 的统计假阳性。
 
-### 0.44 实验设计（新增 E19-E21）
+证明：将定理 19 的群体安全界与三条新增失效链叠加：适配器残差由引理 63 控制；定序近似误差由引理 65 的近似比控制（次优序列仅增加 makespan，不违反安全约束，因资源/伦理约束为硬约束）；契约监视器以 $\epsilon_{contract}$ 为界捕获运动层偏离。
+
+**定理 24（技能切换本体连续性）**：若隐状态迁移网络 $W_{trans}$ 在技能对 $(s, s')$ 的转移分布上训练损失 $< \delta_{trans}$，则切换时刻本体预测分布的 KL 散度满足 $KL(B^{s'}||B^s) \le \mathcal{O}(\delta_{trans} + ||h^s_{out} - h^{s'}_{in}||)$，保证**无感知跳变**。
+
+**定理 25（跨层契约监视器完备性）**：$\mathcal{M}_{contract}$ 以频率 $f_{ctrl}$ 检查 $||a_t - a^{spec}_t|| < \epsilon_{contract}$。若运动层偏离规范动作超过 $\epsilon_{contract}$ 持续 $\Delta t > 1/f_{ctrl}$，则必触发 `trigger_replan`。即：**任何持续性偏离在一个控制周期内被检出**。
+
+### 0.69 BP4-UniBot 实验设计（新增 E29-E34）
 
 | 实验 | 说明 | 指标 |
 |---|---|---|
-| E19 层次估计器不确定性校准 | 在未知障碍场景下校准 $u_t$ 阈值 | $u_t$ 触发率 vs. 实际风险事件 |
-| E20 Vision-QA 求助有效性 | 评估求助解释的可读性与准确性 | BLEURT 分数、求助接受率 |
-| E21 World Model 想象保真度 | 比较 $W_\psi$ 预测与真实轨迹差异 | MSE($\hat{s}, s$)$, 解释一致性 |
+| E29 UniBot-V1 适配器验证 | 在 5 种异构平台（四足/轮腿/双臂/无人机/定制）部署 | 验证通过率、$ε_{jac}, ε_{dyn}$ 实测值、零样本迁移成功率 |
+| E30 技能库类型检查覆盖率 | 对 200 技能库运行静态分析 | 契约违例发现数、误报率、检查时间 |
+| E31 任务规划实时性 | 50 条复杂指令（多技能、条件分支、循环） | $\Pi_{task}$ 延迟分布、P99 < 100ms 率、规划成功率 |
+| E32 技能定序最优性 | 与中心化调度器、贪心基线对比 | makespan 比率、资源冲突率、伦理违例率 |
+| E33 契约监视器灵敏度 | 注入渐进/突发偏离（阻抗漂移、平衡点偏移） | 检出延迟、假阳性率、重规划触发准确率 |
+| E34 端到端长任务鲁棒性 | 10 分钟连续任务（导航+开门+搬运+让行+充电） | 任务完成率、求助次数、解释质量（人类评分）、跨层回传频次 |
+
+**实验配置建议**：
+- 平台：ANYmal C/D、Unitree Go2、自研轮腿复合体、Franka Emika Panda、DJI Matrice 300（共 5 类）
+- 技能库：基础 locomotion 20、操作 15、社交 10、复合 30、应急 5 = 80 技能
+- 基线：BP3-LMC（无技能层）、手工状态机、纯 LLM 规划+MCL-QP
+- 采集：全链路 `trace^{full}_t = (task, skill, chunk, step, a_t, a^{spec}_t, u_t, ψ_eth_t, e_t)` 写入可回放日志
+
+### 0.70 边界情况处理：适配器实机自标定闭环
+
+```python
+def adapter_online_calibration(state, obs, max_iters=100):
+    """实机部署后在线修正适配器参数，消除仿真-实机 Gap"""
+    # 收集 (q_cmd, q_obs, τ_cmd, τ_obs) 对
+    dataset = collect_calibration_data(state, n=500)
+    # 优化 A_p 的雅可比修正矩阵 ΔJ 和动力学修正 ΔM, ΔC
+    ΔJ, ΔM, ΔC = optimize_adapter_correction(dataset)
+    # 验证修正后误差是否收敛
+    ε_jac_new = verify_jacobian_consistency(state.A_p + ΔJ)
+    ε_dyn_new = verify_dynamics_equivalence(state.A_p + ΔM, ΔC)
+    if ε_jac_new < state.ε_jac_target and ε_dyn_new < state.ε_dyn_target:
+        state.A_p.apply_correction(ΔJ, ΔM, ΔC)
+        log("adapter calibrated: ε_jac={}, ε_dyn={}".format(ε_jac_new, ε_dyn_new))
+        return True
+    return False
+```
+
+### 0.71 边界情况处理：技能组合中的「不可组合」检测
+
+```python
+def detect_uncomposable(s1, s2):
+    """检测两个技能是否存在根本性组合冲突（而非资源冲突可仲裁）"""
+    conflicts = []
+    # 1. 伦理根本冲突：s1 要求「必须让行」，s2 要求「绝不让行」
+    if has_fundamental_eth_conflict(s1.G^eth, s2.G^eth):
+        conflicts.append("fundamental_ethics")
+    # 2. 本体模型不兼容：s1 假设「平地行走」，s2 假设「攀爬」，隐状态空间不交
+    if not proprio_compatible(s1.B^s, s2.B^s):
+        conflicts.append("proprioceptive_incompatible")
+    # 3. 解释模板语义冲突：同一动作在 s1 中是「礼貌」，在 s2 中是「威胁」
+    if semantic_conflict(s1.expl, s2.expl):
+        conflicts.append("explanation_semantic")
+    return conflicts
+```
+
+### 0.72 边界情况处理：任务规划渐进式深化
+
+```python
+def progressive_task_planning(goal, I_unibot, state, time_budget=80):
+    """在时间预算内逐步深化规划：骨架→细节→优化"""
+    # Level 1: 骨架规划（仅技能类型序列，< 20ms）
+    skeleton = llm_symbolic_plan(goal, level='skeleton', budget=20)
+    if time_elapsed() > time_budget * 0.3:
+        return skeleton_to_dag(skeleton)  # 粗糙但可执行
+    
+    # Level 2: 细节填充（参数、约束、伦理依赖，< 50ms）
+    detailed = llm_symbolic_plan(goal, level='detail', skeleton=skeleton, budget=50)
+    if time_elapsed() > time_budget * 0.8:
+        return detailed_to_dag(detailed)
+    
+    # Level 3: 优化搜索（资源调度、并行化、风险最小化，< 80ms）
+    optimized = optimize_dag(detailed, state, budget=time_budget - time_elapsed())
+    return optimized
+```
+
+### 0.73 解释总线的多语言语义一致性
+
+**定理 26（解释模板跨语言等价性）**：设解释模板 $expl(s)$ 采用**结构化意图表示** $I_{struct} = (predicate, args, confidence, evidence)$，经区域感知 LLM 渲染为自然语言 $e^{lang}_t = LLM_{lang}(I_{struct})$。若 LLM 在多语言平行语料上对齐训练，则 $\forall lang_1, lang_2, ||e^{lang_1}_t - e^{lang_2}_t||_{sem} \le \epsilon_{i18n}$，其中 $||\cdot||_{sem}$ 为语义嵌入距离。
+
+实现：`expl(s)` 存储为 $I_{struct}$ 而非文本；渲染时注入 `lang_tag` 与 `region_tag`，由统一多语言 LLM 生成。
+
+### 0.74 UniBot-V1 最小接口子集 $I_{unibot}^{min}$
+
+| 字段 | 必选性 | 说明 |
+|---|---|---|
+| `q, \dot q` | ✅ | 关节位置/速度（所有平台共有） |
+| `τ` | ⚠️ | 关节力矩（无力控平台可由电流估计） |
+| `f^{cont}` | ⚠️ | 接触力（无力传感器平台设为 0，置信度 0） |
+| `ρ_{est}` | ✅ | 本体估计状态（由 $\mathcal{E}$ 统一输出） |
+| `K^{bio}, D^{bio}, x^{eq}` | ✅ | 阻抗命令（统一为末端执行器空间） |
+| `Φ_{eth}` | ✅ | 伦理契约接口（只读/写标准化） |
+| `Ξ_{explain}` | ✅ | 解释总线（结构化意图输入） |
+| `Γ_{comm}` | ⚠️ | 通信协议（单机模式可缺省） |
+
+**定理 27（最小接口完备性）**：仅实现 $I_{unibot}^{min}$ 的平台仍能保证：
+- 基础 locomotion 安全性（引理 63 退化版，仅依赖 `q, \dot q, ρ_{est}`）
+- 伦理合规性（`Φ_{eth}` 独立于硬件）
+- 可解释性（`Ξ_{explain}` 仅需结构化意图）
+但**无法保证**：精细接触调节（需 `τ, f^{cont}`）、群体协同（需 `Γ_{comm}`）、跨平台迁移收益（需完整适配器）。
 
 ## 本轮最大风险
 
-VPPO-EST 的「仿真渲染→QA 问答」链路极易受**视觉域漂移**影响：若真实场景的地面颜色/光照变化导致 MuJoCo 仿真渲染画面与实际画面差异过大，Vision-QA 网络可能生成**错误的求助解释**，从而导致人类在误判风险的情况下过度协助或甚至错误地同意危险动作。必须在 $\mathcal{E}$ 的不确定性估计中加入**视觉域漂移检测器**，并设定「QA 置信度阈值 $c^{llm}_{min}$」作为硬约束——低于此阈值时直接进入保守降级模式，而非依赖 QA 生成的解释。
-### 0.45 BP v3 符号定义扩展（新增）
-
-继承前轮 GAIT-LOOP-ROL-ETHOS-BP v2 的全部符号，新增：
-
-| 符号 | 解释 |
-|---|---|
-| $L^{llm}$ | 大语言模型推理层 |
-| $\sigma^{help,low-cost}_t$ | 低成本求助触发信号 |
-| $\Delta_{transfer}$ | 仿真-真实迁移损失 |
-| $\mathcal{S}_{multi}$ | 多机评测基准 |
-| $\gamma_{transfer}$ | 跨平台迁移风险概率 |
-| $\theta_{new}$ | 重新学习的平台自适应参数 |
-| $p_{recon}$ | 贝叶斯概率重构分布 |
-| $\mathcal{E}_{cross-plt}$ | 跨平台审计评估器 |
-| $trace^{cross-plt}_t$ | 跨平台解释追踪记录 |
-| $\mathbb{I}[\cdot]$ | 指示函数 |
-
-### 0.46 BP v3 在线执行伪代码
-
-```python
-def bp3_step(obs, state, platform_id):
-    # L1: 层次状态估计（BP v2 基础）
-    v_hist = state.v_history.encode(obs)
-    s_hist = state.m_history.encode(obs)
-    \hat{s}_t, \Sigma_t = state.\mathcal{E}.predict(s_hist, v_hist)
-    u_t = compute_uncertainty(\Sigma_t, state)
-    
-    # L2: 可信度加权特征
-    w^{prop}_t = compute_attention_weight(u_t['prop'])
-    \tilde{z}_t = attention_pool(state.f_features, w^{prop}_t)
-    
-    # L3: LLM 语义伦理增强
-    \psi^{llm,eth}_t, e^k_t = state.phi_{llm}.enhance_ethics(
-        \psi^eth(s_t, a_t | C^k_t), C^k_t)
-    
-    # L4: 低成本本体重构
-    \hatτ_t, \hatf^{cont}_t = state.B^{low-cost}.reconstruct(
-        s_{hist}^{m}, a_{hist})
-    
-    # L5: 多机评测检查
-    \Delta_{transfer} = state.\mathcal{E}_{cross-plt}.compute_transfer_gap(
-        \hat{s}_t, platform_id)
-    
-    # L6: 求助触发检查
-    sigma_help = (u_t['prop'] > state.tau_u) or \
-                 (u_t['eth'] < state.tau_e) or \
-                 (\Delta_{transfer} > state.\tau_{transfer}) or \
-                 (u_t['human'] < state.tau_h)
-    
-    if sigma_help:
-        # L7: 视觉问助求助（沿用 BP v2 L4-L6 路径）
-        q_help = build_query(u_t, state.a_standby)
-        e_qa = state.phi_vqa.query(obs['image'], q_help)
-        c_llm = state.phi_vqa.get_confidence()
-        
-        if c_llm < state.c_llm_min:
-            return conservative_action(state), None, "low_qa_confidence"
-        
-        a_pred = plan_safe_trajectory(state)
-        predictions = []
-        for a in a_pred:
-            sim_steps = run_mujoco_horizon(state, a, H=state.H)
-            e_imagine = [state.phi_vqa.query(step.render(), step.query()) 
-                         for step in sim_steps]
-            predictions.append((a, sim_steps, e_imagine))
-        
-        e_help, a_standby = state.pi_help.generate(
-            predictions, u_t, e_qa, \Delta_{transfer})
-        return a_standby, e_help, c_llm, \Delta_{transfer}
-    
-    # 正常模式：LLM粗粒度决策 + MCL QP精细控制
-    \psi^{conf}_t = \psi^{llm,eth}_t \cdot conf^{prop}_t
-    a = solve_mcl_qp(\hat{s}_t, u_t, \psi^{conf}_t)
-    return a, ( \psi^{llm,eth}_t, e^k_t, \Delta_{transfer} ), "normal"
-```
-
-### 0.47 BP v3 复杂度分析
-
-| 步骤 | 时间复杂度 | 最坏延迟 |
-|---|---|---|
-| 状态估计 $\mathcal{E}$ | $O(d^2)$ | ≤ 1ms |
-| Attention 加权 | $O(d)$ | ≤ 0.2ms |
-| LLLM-语义伦理增强 | $O(L_{llm})$ | ≤ 50ms（粗粒度），≤ 200ms（精细） |
-| 低成本本体重构 | $O(m^2)$ | ≤ 2ms（m 为最小化传感器数） |
-| 多机评测检查 | $O(1)$ | ≤ 0.5ms |
-| 求助触发与 QA | $O(L_{text})$ | ≤ 150ms |
-| World Model 想象 H 步 | $O(H \cdot d_{sim}^2)$ | ≤ 80ms（H=5, 并行） |
-
-**关键优化**：引入**分层 LLM 推理**：粗粒度伦理决策由 `LLM-粗粒度`（`O(50ms)`）完成，精细解释由 `LLM-精绒度`（`O(200ms)`，离线/批量）完成；正常模式下仅使用粗粒度输出，避免每步均调用精绒度 LLM。
-
-**空间复杂度**：$O(d + m + H \cdot d_{sim})$，其中 `m` 为最小化传感器数，通常 `m << d`。
-
-### 0.48 BP v3 理论正确性
-
-**引理 58（低成本本体重构下界）**：若最小化传感器集合 `S^{m}` 的观测协方差满足 $\Sigma_{S^m} \succeq \sigma_{min} I$，则 $p_{recon}(τ_t, f^{cont}_t | s_{hist}^m)$ 的重构误差满足 $\mathbb{E}[||τ_t - \hatτ_t||^2] \leq \mathcal{O}(m^{-1})$，证明见：有限传感器下贝叶斯重构的最优收敛阶。
-
-**引理 59（LLM 伦理输出半径有界）**：设 LLM 的输出空间为 $\mathcal{E}_{sem}$，若输入伦理置信 $\psi^eth \in [0,1]$，则 LLM 生成的结构化语义解释 $e^k_t$ 的物理量级误差满足 $||\hat{p}_{phys} - p_{phys}|| \leq \delta_{llm}$，其中 $\delta_{llm} = \mathcal{O}(1/\sqrt{N_{train}})$ 取决于 LLM 训练规模。
-
-**定理 16（BP v3 迁移安全性）**：在平台自适应校准条件下，即 $\Delta_{transfer} < \tau_{transfer}$，BP v3 的控制策略满足：
-$$\Pr[\text{unsafe} | \Delta_{transfer} < \tau_{transfer}] \leq \epsilon_{BP2} + \mathcal{O}(\tau_{transfer})$$
-其中 $\epsilon_{BP2}$ 为 BP v2 的安全下界。
-
-证明：依赖于 $\mathcal{E}$ 的不确定性下界、LLM 输出半径有界性，以及平台自适应校准的参数更新约束。
-
-### 0.49 BP v3 实验设计（新增 E22-E24）
-
-| 实验 | 说明 | 指标 |
-|---|---|---|
-| E22 LLM 推理延迟校准 | 评估粗粒度/精绒度 LLM 在不同硬件上的推理时间 | 推理延迟分布、实时满足率 |
-| E23 最小传感阵列冗余度 | 在传感器数逐步减少时，校准 `conf^{prop} ≥ 0.8` 的上界 | $m_{min}$、性能退化率 |
-| E24 跨平台迁移评估 | 在 3 种不同配置的机器人上部署 BP v3，评估 $\Delta_{transfer}$ 与 $\gamma_{collab}$ | 跨平台性能差异、协作收益率 |
-
-### 0.50 BP v3 本轮最大风险
-
-VPPO-EST 的「LLM推理→控制循环」链路的**时间突破风险**：如果 LLM 粗粒度推理时间突破 MCL QP 控制周期（阈值设定为 20ms），将导致控制延迟累积，进而引发**关节冲击**或**人机碰撞**。必须在 LLM 粗粒度决策与细粒度解释之间引入**严格的时间预算约束**——当 `L^{llm}_t` 推理时间超过阈值时，自动降级至 BP v2 的保守模式，并强制输出「LLM 超时，进入安全模式」作为可执行解释。此外，低成本方案中的**传感器冗余度不足**可能导致 `conf^{prop}` 频繁跌破阈值，频繁触发求助模式，从而引起任务长期卡死；必须在 `τ_{transfer}` 与 `τ_{prop_err}` 之间设定合理的平衡带，确保在传感器降配区间内仍能保持基本的控制鲁棒性。
-
-### 0.51 边界情况处理：LLM 推理失败回退链
-
-```python
-def llm_safe_fallback(state, reason):
-    """LLM推理异常时的分级回退机制"""
-    if reason == 'timeout':
-        # 1) 返回 BP v2 保守模式
-        return conservative_action_v2(state), "LLM timeout → BP v2 conservative"
-    elif reason == 'output_invalid':
-        # 2) 返回上一步的有效解释
-        return state.last_valid_explanation, "LLM output invalid → repeat last"
-    elif reason == 'confidence_low':
-        # 3) 强制置信度下限，进入保守模式
-        return reduce_speed_action(state), "LLM confidence low → cautious mode"
-    else:
-        # 4) 默认最安全回退
-        return stop_and_wait_action(state), "LLM error → emergency stop"
-```
-
-### 0.52 边界情况处理：多机评测中的平台不兼容检测
-
-```python
-def check_platform_compatibility(current_cfg, target_cfg):
-    """检查目标平台是否兼容当前算法配置"""
-    incompatibilities = []
-    
-    # 检查阻抗参数范围
-    if current_cfg.K_bio.range != target_cfg.K_bio.range:
-        incompatibilities.append("阻抗参数范围不兼容")
-    if current_cfg.D_bio.range != target_cfg.D_bio.range:
-        incompatibilities.append("阻尼参数范围不兼容")
-    
-    # 检查传感器配置
-    if len(current_cfg.sensors) != len(target_cfg.sensors):
-        incompatibilities.append("传感器配置差异")
-    
-    # 检查动力学模型匹配
-    if not kinematics_match(current_cfg, target_cfg):
-        incompatibilities.append("动力学模型不匹配")
-    
-    return len(incompatibilities) == 0, incompatibilities
-```
-
-### 0.53 边界情况处理：跨平台解释语义漂移
-
-```python
-def quantify_semantic_drift(e_source, target_platform):
-    """量化源平台解释在目标平台上的语义漂移程度"""
-    drift_vector = []
-    for clause in e_source:
-        # 根据物理量级、置信区间进行平台特定重映射
-        mapped = re_map_for_platform(clause, target_platform)
-        drift = compute_clause_drift(clause, mapped)
-        drift_vector.append(drift)
-    return mean(drift_vector), std(drift_vector)
-```
-
-### 0.54 跨平台协作收益下界分析
-
-**定理 17（跨机器人最小协作收益）**：在 heterogeneous robot 群体中，若平台差异满足 `||θ_i - θ_j|| > δ_{min}`，则跨机器人协作收益 `γ_{collab}` 满足：
-$$γ_{collab} \geq \frac{κ}{1 + e^{-λ(δ_{min} - δ_0)}} - η$$
-其中 `κ, λ, δ_0, η` 为平台配置常数。若 `γ_{collab} < 0`，则应拒绝迁移至目标平台。
-
-证明：基于平台差异距离与协作收益的单调递减关系，结合控制鲁棒性下界。
-
-### 0.55 解释门槛的公平性与区域适配
-
-**定理 18（区域解释自适配）**：解释模板 `T_{region}` 可根据地区/语言自动适配，满足：
-$$\forall r \in \mathcal{R},\ |T_{region(r)} - T^{gold}_r| \leq \epsilon_{fair}$$
-其中 $\mathcal{R}$ 为地区集合，$T^{gold}_r$ 为该地区的黄金解释集合，$\epsilon_{fair}$ 为公平性容差。
-
-实现思路：利用 LLM 的**区域感知 prompting**，在 `π^{llm-explain}_k` 中注入地区标签 `r_t$，实现 `e^k_t = LLM(ψ^eth, C^k_t, r_t)$ 的自适配生成。
-
-## 本轮最大风险
-
-LLM 推理成本与实时控制循环的**时间突破**：如果 LLM 推理时间突破 MCL QP 控制周期（如突破 20ms），会导致控制延迟累积，进而引发**关节冲击**或**人机碰撞**。必须在 LLM 粗粒度决策与细粒度解释之间引入**严格的时间预算约束**，并在 `L^{llm}_t` 指示低置信度时强制回退至 BP v2 的保守模式，而非冒险执行 LLM 生成的行动。
-
+**三层架构的「契约传递链」过长且监视点稀疏**——任务层符号约束 → 技能层契约合成 → 分块层上下文 → 步级 MCL-QP 优化，每层都有**近似误差、量化损失、时延抖动**，且仅在步级设有契约监视器 $\mathcal{M}_{contract}$。若技能参数化 $\Pi_{motion}$ 因本体置信度波动产生**高频阻抗抖动**（$K^{bio}_t$ 在技能设计的包络内高频振荡），步级监视器可能因 $\epsilon_{contract}$ 容忍而**漏报**，导致物理执行偏离任务意图但未触发重规划；累积数百步后引发**任务级故障**（如本应「轻推」门把手却因阻抗抖动变成「猛撞」）。必须在**技能层、分块层**增设**中频契约监视器**（10-50Hz），检查 `K^{bio}_t` 的频谱特征与技能设计的阻抗包络一致性，而非仅依赖步级向量范数比较。
 <!-- ARTIFACT:END -->
