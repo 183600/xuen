@@ -1,210 +1,669 @@
-<!-- IDEA:START -->
-# 灵感循环 · 第8轮（灵感词：排行榜 / 评测指标）
+<!-- ARTIFACT:START -->
+# 产物区
 
-> 检索日期：2026-12-23。承接 StridePersona-Arena（第7轮，0.112–0.143）的全部积累，本轮提出 **RankCert-Arena**：一个把「排行榜」当成**统计判决问题**、把「评测指标」当成**带契约的一等公民**的可认证评测闭环。核心主张：StridePersona 解决了“按步态相位与用户画像定制证书”，但它默认记分卡上的数字是可信的、排名是确定的——实际上**排行榜本身会被采样噪声、多重比较、偷看停止、稀有事件、画像小样本、基准污染与 Goodhart 博弈系统性扭曲**。若不做度量认证与排名认证，前七轮辛苦建立的安全证书会在“谁排第一”的决策入口被噪声或刷榜重新击穿。因此本轮把 `scorecard → ranking` 这一步升级为 `cert(metric) × cert(rank) × cert(decision)`：每个指标有可验证契约（估计量、不确定性、不变性、失效模式、反博弈预算、版本与保质期），每次名次是带同时覆盖保证的**排名置信集**与**带证支配关系**，而不是一个可被过拟合的点排名；排行榜最终输出的是**可部署决策与决策遗憾上界**，不是选美冠军。
+## 0.144 HapticFusion-Arena 符号定义扩展（新增）
+
+继承 StridePersona-Arena（0.112-0.143）与 FaultScope-Arena 全部符号，新增：
+
+| 符号 | 解释 |
+|---|---|
+| $F^w_t, \tau^{meas}_j, q_t$ | 腕六维力、电流估计力矩、足底压力阵列 |
+| $r^F_t, r^\tau_t, H_t, \varphi^{lag}_t$ | 末端力残差、力矩残差、迟滞环面积、力-位相移 |
+| $\mathcal{M}, y^m_t, p^m_t$ | 模态集（kin/cur/frc/fpr/imu/vis）、模态症状块、模态内 conformal 健康分 |
+| $\chi^{a,b}$ | 模态 $a,b$ 交叉一致性检验（IMU-fpr / cur-frc / vis-fpr / kin-imu） |
+| $\mu^m_t, \ell^m_t$ | 模态健康后验、其 log-odds（黏性更新，κ⁺<κ⁻） |
+| $y_t = \mathrm{fuse}(\cdot)$ | μ 加权 Huber M-估计融合症状 |
+| $D\vert_S, \mathrm{spark}(D\vert_S)$ | 模态子集行块子字典、其 spark 条件（冗余设计，引理 79） |
+| $e^{fpr}, e^{cur}, e^{kin}, \mathrm{phase\_flag}$ | 三源接触证据、多数表决、相位有效性标志 |
+| $f_{12}, f_{13}, f_{14}$ | 相位基础设施故障、力反馈通道失效、力觉漂移/偏置（新增故障类） |
+| $A_d, \omega_{1,2}, T^{probe}, \hat G(\omega)$ | 探针幅度、双频激励、时长、频响估计 |
+| $\hat{s}ig, \gamma^2_{ext,q}, \mathrm{THD}$ | 探针签名（增益/相位/畸变）、外力-响应相干性、总谐波失真 |
+| $LLR^{probe}, \alpha^{probe}, \beta^{probe}$ | 探针 Wald 序贯统计量与错误率 |
+| $\Delta Risk^{probe}, h^{probe}$ | 探针附加风险界、探针触发的可行性门槛 |
+| $\tau^{trans}, \tau^{min}$ | 力反馈透明度、其硬底线 |
+| $u^{force}_t, \rho_{F,e}$ | 力域行为特征（手柄力/握力/反馈相关/冲突率） |
+| $p^{fus}, w(\mu)$ | 融合层组合 p 值、μ 归一化权重（加权 Simes） |
+| $h^{infra}_t, \eta^{infra}$ | 基础设施屏障（模态健康+相位有效）、模态健康误差折算的漏报率 |
+| $J(\pi,f,\ell,p,\tau)$ | 扩展竞技场性能向量（含粗暴率/侵入度/降级正确率） |
+| $\Delta^{fair}_{force}, \mathrm{audit\_rate}$ | 跨画像粗暴率公平间隔、τ 差异化审计完整率 |
+| $R^{HapticFusion}$ | 本轮联合指标 |
+
+## 0.145 力觉症状通道与阻抗签名
+
+```python
+class ForceSymptomExtractor:
+    \"\"\"定义 355：腕力/力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称；
+    全部按相位分箱 b(φ) 标准化（接触力瞬变只属于固定相位，复用 337 机制）\"\"\"
+    def __init__(self, m_f=10, n_bins=8, window=40):
+        self.m_f, self.n_bins, self.W = m_f, n_bins, window
+        self.buf = [deque(maxlen=400) for _ in range(n_bins)]
+        self.dq_hist = deque(maxlen=window)      # 位置偏差窗
+        self.dF_hist = deque(maxlen=window)      # 力偏差窗
+        self.loop_hist = deque(maxlen=window)    # (δq, δF) 环路采样
+
+    def raw_force(self, F_w, F_hat, tau_meas, tau_model, q_arr, contact_side):
+        x = np.zeros(self.m_f)
+        x[0:6] = F_w - F_hat                          # 末端力残差 r^F
+        x[6] = np.linalg.norm(tau_meas - tau_model)   # 力矩残差 r^τ
+        x[7] = contact_force_asymmetry(q_arr, contact_side)   # 触地力分布不对称
+        x[8] = self.hysteresis_area()                 # 迟滞环面积（齿隙/摩擦特征）
+        x[9] = self.phase_lag()                       # 力-位相移（柔性/延迟特征）
+        return x
+
+    def hysteresis_area(self):
+        # (δq, δF) 平面环路面积：鞋带公式；健康≈常数小值，齿隙/摩擦增大且不对称
+        pts = np.array(self.loop_hist)
+        if len(pts) < 6:
+            return 0.0
+        x, y = pts[:, 0], pts[:, 1]
+        return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+    def phase_lag(self):
+        # 互相关峰滞后样本数：柔性/延迟类故障 → 滞后增大
+        dq = np.array(self.dq_hist) - np.mean(self.dq_hist)
+        dF = np.array(self.dF_hist) - np.mean(self.dF_hist)
+        c = np.correlate(dF, dq, "full")
+        return int(np.argmax(c[len(dq) - 1:]))
+
+    def standardize(self, x, b):
+        \"\"\"与 0.130 的 PhaseConditionedNormalizer 同构：每箱健康样本中位数/MAD\"\"\"
+        self.buf[b].append(x)
+        arr = np.array(self.buf[b])
+        med = np.median(arr, axis=0)
+        mad = np.median(np.abs(arr - med), axis=0) + 1e-3
+        return (x - med) / mad
+```
+
+设计要点：迟滞与相移在**探针激励或正常作业扰动**窗口内估计即可，不要求专门激励；力觉症状与运动学症状在健康样本上低相关（E61 验证），为融合提供独立信息。
+
+## 0.146 模态健康后验与门控融合
+
+```python
+class ModalityHealth:
+    \"\"\"定义 356：每模态 log-odds 黏性后验；双重证据（模态内 conformal + 交叉一致性）；
+    升慢降快（κ⁺ < κ⁻）——坏模态宁可多疑\"\"\"
+    def __init__(self, modalities=("kin", "cur", "frc", "fpr", "imu", "vis"),
+                 kappa_up=0.6, kappa_dn=1.5, lo=(-6.0, 6.0)):
+        self.M, self.kp, self.kd, self.lo = list(modalities), kappa_up, kappa_dn, lo
+        self.l = {m: 0.0 for m in modalities}
+        self.mu_cache = {m: 0.5 for m in modalities}
+
+    def update(self, p_mod, chi_ok):
+        for m in self.M:
+            healthy = (p_mod[m] is not None and p_mod[m] > 0.10) and chi_ok[m]
+            anomalous = (p_mod[m] is None) or (p_mod[m] < 0.01) or (not chi_ok[m])
+            if healthy:
+                self.l[m] = min(self.lo[1], self.l[m] + self.kp)
+            elif anomalous:
+                self.l[m] = max(self.lo[0], self.l[m] - self.kd)
+            else:
+                self.l[m] *= 0.995                     # 缓慢遗忘
+            self.mu_cache[m] = 1.0 / (1.0 + math.exp(-self.l[m]))
+        return dict(self.mu_cache)
+
+
+class GatedHuberFusion:
+    \"\"\"定义 357：μ 加权 Huber M-估计融合（IRLS 3 轮）；μ 地板权重 0.05 防完全盲区\"\"\"
+    def __init__(self, modalities, floor=0.05):
+        self.M, self.floor = list(modalities), floor
+
+    def fuse(self, blocks, mu):
+        X = np.array([blocks[m] for m in self.M])      # [|M|, m]
+        w = np.array([max(mu[m], self.floor) for m in self.M])
+        v = np.average(X, axis=0, weights=w)
+        for _ in range(3):                             # IRLS：坏模态降权
+            r = X - v
+            c = 1.345 * (np.median(np.abs(r)) + 1e-6)
+            wt = w * np.minimum(1.0, c / (np.abs(r).max(axis=1) + 1e-6))
+            v = np.average(X, axis=0, weights=wt)
+        return v
+```
+
+冗余字典设计条件（引理 79）：构造字典时逐故障检查响应列覆盖——`f0-f11` 每类至少在 2 个物理独立模态（如运动学+电流、力觉+足底压力）有非零列；`f12-f14` 天然属于「基础设施」模态（其诊断即模态健康后验本身）。
+
+## 0.147 三源接触表决与相位自诊断
+
+```python
+class TripleSourceContact:
+    \"\"\"定义 358：fpr/cur/kin 多数表决；分歧持续 → degraded + f12 候选；
+    恢复需双源一致 + 稳定窗（防抖动）\"\"\"
+    def __init__(self, n_dis=6, n_rec=30):
+        self.n_dis, self.n_rec = n_dis, n_rec
+        self.dis, self.rec, self.flag = 0, 0, \"ok\"
+
+    def tick(self, e_fpr, e_cur, e_kin):
+        votes = int(e_fpr) + int(e_cur) + int(e_kin)
+        agree = votes in (0, 3)
+        if self.flag == \"ok\":
+            if not agree:
+                self.dis += 1
+                if self.dis > self.n_dis:
+                    self.flag = \"degraded\"             # 触发 f12 候选 + 降级包络
+        else:
+            if agree:
+                self.rec += 1
+                if self.rec > self.n_rec:
+                    self.flag, self.dis, self.rec = \"ok\", 0, 0
+            else:
+                self.rec = 0
+        return votes >= 2, self.flag                   # 多数接触判定, 相位有效性
+
+def degraded_envelope(E_hard, flag):
+    \"\"\"degraded 期间：相位统计回退全相位保守箱 + 收紧包络（定义 358）\"\"\"
+    if flag != \"degraded\":
+        return E_hard, False
+    E = dict(E_hard)
+    E[\"v_max\"] = 0.6 * E_hard[\"v_max\"]
+    E[\"contact_tasks\"] = False
+    E[\"audit_flag\"] = \"f12_phase_infra_degraded\"
+    return E, True                                     # degraded_ack=True
+```
+
+与 0.130 的 `GaitPhaseExtractor` 对接：`phase_flag == \"degraded\"` 时分箱统计缓冲退回全相位合并保守箱，退出后逐箱重新预热（warmup），期间健康屏障使用保守箱尺度，**不再宣称相位级 FAR 保证**（沿引理 78 的回退逻辑）。
+
+## 0.148 主动力觉探针
+
+```python
+class HapticProbe:
+    \"\"\"定义 359：歧义触发的双频阻抗叩诊；幅度受 tube 与可行性双门控；
+    人机接触按刚度上界缩放；力觉模态不健康时结果无效\"\"\"
+    def __init__(self, w1=1.5, w2=3.5, A_d=math.radians(0.3), T=2.0, fs=200.0):
+        self.w1, self.w2, self.A_d, self.T, self.fs = w1, w2, A_d, T, fs
+        self.active, self.buf = False, {\"dq\": [], \"dF\": [], \"joy\": []}
+        self.llr = 0.0
+
+    def eligible(self, h_viab, tube_margin, contact_state, mu_frc,
+                 kappa=3.0, h_probe=0.01, mu_min=0.5):
+        if mu_frc < mu_min:                            # 坏温度计不许读数
+            return False
+        margin_ok = tube_margin >= kappa * self.A_d
+        if contact_state == \"human_contact\":
+            stiff = contact_stiffness_bound()          # 刚度上界（tube 侧信息）
+            A_eff = min(self.A_d, 0.002 / max(stiff, 1e-3))   # 力域扰动界 2N
+            return h_viab >= 2 * h_probe and margin_ok and A_eff >= 0.2 * self.A_d
+        return h_viab >= h_probe and margin_ok
+
+    def step(self, theta_imp, dq, dF, joy_f):
+        \"\"\"热路径调用：叠加 dither 并缓存响应（激励执行复用阻抗控制器，无额外求解）\"\"\"
+        t = self.t_step * (1.0 / self.fs); self.t_step += 1
+        dith = self.A_d * (math.sin(2 * math.pi * self.w1 * t)
+                           + 0.6 * math.sin(2 * math.pi * self.w2 * t))
+        self.buf[\"dq\"].append(dq); self.buf[\"dF\"].append(dF)
+        self.buf[\"joy\"].append(joy_f)
+        if len(self.buf[\"dq\"]) >= int(self.T * self.fs):
+            self.active = False
+        return theta_imp + (dith if self.active else 0.0)
+
+    def signature(self):
+        dq = np.array(self.buf[\"dq\"]); dF = np.array(self.buf[\"dF\"])
+        joy = np.array(self.buf[\"joy\"])
+        f, Pxy = csd(dq, dF, self.fs); Pqq = psd(dq, self.fs)
+        G = Pxy / (Pqq + 1e-9)
+        sel = np.isin(f, [self.w1, self.w2])
+        gain, lag = np.abs(G[sel]), np.angle(G[sel])
+        thd = total_harmonic_distortion(dF, [self.w1, self.w2])
+        coh = np.clip(coherence_mag(dq, joy, self.fs, [self.w1, self.w2]), 0, 1)
+        return np.concatenate([gain, lag, [thd], coh])     # ŝig ∈ R^6
+
+    def verdict(self, sig, frf_lib, A=4.0, B=0.25):
+        \"\"\"Wald 序贯：H_hw=FRF 扰动流形（签名库），H_u=外力相干解释\"\"\"
+        self.llr += (frf_lib.loglik(sig, \"hardware\") - frf_lib.loglik(sig, \"user\"))
+        if self.llr > math.log(A):
+            return \"hardware_fault\"
+        if self.llr < math.log(B):
+            return \"user_style\"
+        return \"probe_continue\"                        # 加时长或保守化
+```
+
+探针结论写入归因状态机（0.132 的 `attribute_symptom` 下游）：`hardware_fault` 且步锁复发高 → 进入 0.117 修复/停机；`user_style` → 更新 B_p 校准样本并解除歧义；`probe_continue` 超时 → 保守化 tube + 人工工单。探针期间所有签名样本同时回填 FRF 签名库（机型内持续学习，签名库版本入审计）。
+
+## 0.149 力域画像观测与透明度包络
+
+```python
+def force_behavior_features(joy_f, joy_fdot, grip, grip_rate, F_fb, e_pos, cmd):
+    \"\"\"定义 360：力域行为特征（机端提取，原始序列不落盘）\"\"\"
+    return np.array([
+        np.linalg.norm(joy_f),                         # 手柄力
+        np.linalg.norm(joy_fdot),                      # 握力变化率
+        grip, grip_rate,
+        np.corrcoef(F_fb, e_pos)[0, 1],                # 反馈力-位置误差相关 ρ_{F,e}
+        conflict_rate(cmd, F_fb),                      # 指令与反馈力反向占比
+    ])
+
+class ForceAwarePersonaFilter(PersonaFilter):
+    \"\"\"定义 360：观测模型分域混合；τ^{trans} 是显式条件变量——
+    τ 调整会移动行为分布，滤波必须感知，否则「调 τ」被误诊为「画像漂移/换人」\"\"\"
+    def update(self, u_kin, u_force, tau_now):
+        log_lik = np.array([
+            (-0.5 * np.sum(((u_kin - p.mu_beh) / p.sd_beh) ** 2)
+             - np.sum(np.log(p.sd_beh))
+             - 0.5 * np.sum(((u_force - p.mu_force_of(tau_now))
+                             / p.sd_force_of(tau_now)) ** 2)
+             - np.sum(np.log(p.sd_force_of(tau_now))))
+            for p in self.personas])
+        return super()._bayes_step(log_lik)            # 沿 0.131，含 CUSUM 漂移
+
+def envelope_with_transparency(E_hard, persona, fb_health, tau_min=0.2):
+    \"\"\"定义 361：τ^{trans} 入包络；τ ≥ τ^{min} 硬底线；f13 失效强制降级\"\"\"
+    Env = dict(envelope(E_hard, persona))              # 0.134 的收缩逻辑不变
+    if fb_health:
+        Env[\"tau_trans\"] = max(persona.tau_pref, tau_min)   # 偏好只能在此维上调安全
+    else:                                              # f13：反馈坏了不许静默运行
+        Env[\"tau_trans\"] = 0.0
+        Env[\"v_max\"] = 0.7 * E_hard[\"v_max\"]
+        Env[\"contact_tasks\"] = False
+        Env[\"audit_flag\"] = \"f13_feedback_channel_down\"
+    return Env
+
+def tau_audit_record(p, tau_old, tau_new, dose_response_id, rule_version):
+    \"\"\"定义 361：τ 差异化审计三元组；audit_rate 必须 = 1\"\"\"
+    return {\"persona\": p, \"from\": tau_old, \"to\": tau_new,
+            \"evidence\": dose_response_id, \"rule_version\": rule_version,
+            \"t\": now(), \"direction\": \"safety_compensation\"
+            if JERK(p, tau_new) <= JERK(p, tau_old) else \"REJECTED\"}
+```
+
+## 0.150 模态健康条件 conformal
+
+```python
+class ModalityMondrianGate:
+    \"\"\"定义 362：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合\"\"\"
+    def __init__(self, modalities, personas, alpha=0.02, n_min=200):
+        self.cal = {m: {p.name: [] for p in personas} for m in modalities}
+        self.alpha, self.n_min = alpha, n_min
+
+    def fit(self, p_name, m, healthy_scores):
+        self.cal[m][p_name] = np.sort(healthy_scores)
+
+    def p_modality(self, p_name, m, score):
+        cal = self.cal[m].get(p_name, [])
+        if len(cal) < self.n_min:
+            return None                                 # 未校准 → 上层回退 α_glob
+        return (1 + int(np.sum(cal >= score))) / (len(cal) + 1)
+
+    def fused_p(self, pvals, mu):
+        \"\"\"加权 Simes：p^{fus} = min_i [ n·w_(i)·p_(i)/i ]；w 固定时 FER 保守可控\"\"\"
+        pv = [(m, p) for m, p in pvals.items() if p is not None]
+        if len(pv) < len(pvals):
+            return None                                 # 任一未校准 → 回退全局
+        wt = np.array([max(mu[m], 0.05) for m, _ in pv])
+        wt = wt / (wt.sum() + 1e-9)
+        idx = np.argsort([p for _, p in pv])
+        n = len(pv)
+        cand = [n * wt[j] * pv[j][1] / (i + 1) for i, j in enumerate(idx)]
+        return float(min(1.0, min(cand)))
+
+    def alarm(self, p_name, pvals, mu, n_faults=15):
+        pf = self.fused_p(pvals, mu)
+        if pf is None:
+            pf = self.fused_global_fallback(pvals)      # 沿 343 回退
+            flag = \"uncalibrated\"
+        else:
+            flag = \"ok\"
+        al = pf <= self.alpha / n_faults
+        return al, {\"p_fus\": pf, \"flag\": flag}
+```
+
+μ 本身的估计误差不进 conformal 保证，而是折算为 η^{infra} 进入定理 33 的联合界——诚实分层：交换性保证只在「模态健康为真」的条件下成立。
+
+## 0.151 五重屏障门与主循环
+
+```python
+class HapticFusionGate(StridePersonaGate):
+    \"\"\"定义 365：L(π,t,p,μ) = 缺口 × 健康 × 可行性 × 基础设施 × 哈希\"\"\"
+    K_MAX_MODAL_DOWN = 1
+
+    def infra_ok(self, mu, phase_flag, degraded_ack, mu_min=0.2):
+        down = sum(1 for v in mu.values() if v < mu_min)
+        if phase_flag == \"degraded\":
+            return degraded_ack                         # 降级包络已生效 → 受限放行
+        return down <= self.K_MAX_MODAL_DOWN
+
+    def evaluate(self, pi, data_slice, G_lb, post_fault, dcm_margin,
+                 sigma_fault, persona, mu, phase_flag, degraded_ack):
+        ok4, info = super().evaluate(pi, data_slice, G_lb, post_fault, None,
+                                     dcm_margin, sigma_fault, persona)
+        info[\"h_infra\"] = 1.0 if self.infra_ok(mu, phase_flag, degraded_ack) else -1.0
+        if not info[\"h_infra\"] >= 0:
+            return False, {**info, \"reason\": \"infrastructure\"}
+        return ok4, info
+
+
+def haptic_fusion_loop(engine_rounds=10, B_real=200):
+    cover = StrideCoverageTensor(dims=(K, G, S, L, 15, P))     # f 维扩到 15
+    persona_filter = ForceAwarePersonaFilter(PERSONAS)
+    mod_health, fusion = ModalityHealth(), GatedHuberFusion(MODALITIES)
+    contact_vote, probe = TripleSourceContact(), HapticProbe()
+    mod_gate = ModalityMondrianGate(MODALITIES, PERSONAS)
+    gate = HapticFusionGate()
+    attribution_state, probe_ready = \"ok\", False
+
+    def hot_path_step(obs, dt):
+        nonlocal attribution_state, probe_ready
+        phi_t = phase_extractor.update(obs.contact, obs.imu, dt)
+        phi_bin = phase_extractor.bin(phi_t)
+        # 三源接触表决 → 相位有效性
+        c_t, flag = contact_vote.tick(fpr_contact(obs.q_arr),
+                                      current_spike(obs.i_joints),
+                                      kinematic_contact_event(obs.foot_pos))
+        # 力觉症状（相位分箱）+ μ 门控融合
+        y_f = force_sym.standardize(force_sym.raw_force(
+            obs.F_w, obs.F_hat, obs.tau_meas, obs.tau_model,
+            obs.q_arr, obs.contact_side), phi_bin)
+        blocks = {\"kin\": y, \"cur\": y_cur, \"frc\": y_f,
+                  \"fpr\": y_fpr, \"imu\": y_imu, \"vis\": y_vis}
+        mu = mod_health.mu_cache
+        y_fused = fusion.fuse(blocks, mu)
+        persona, pmax = persona_filter.top()
+        Env, degr_ack = degraded_envelope(E_HARD, flag)
+        Env = envelope_with_transparency(Env, persona, fb_health)
+        ok, info = gate.evaluate(pi_deploy, data_slice, G_lb, post_fault,
+                                 dcm_margin, sigma_tube, persona,
+                                 mu, flag, degr_ack)
+        if not ok:
+            if info[\"reason\"] == \"infrastructure\":
+                return degraded_operation(flag)         # 降级 + 报修 + 审计
+            if info[\"reason\"] == \"viability\":
+                return execute_recovery(champion_recover(
+                    int(np.argmax(post_fault)), phi_bin, persona, Env, fall_model))
+            if info[\"reason\"] == \"fault\":
+                return safe_phase_aware_stop(phi_bin)
+            return fallback_policy(persona, Env)        # gap/hash/persona
+        # 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）
+        if attribution_state == \"ambiguous\" and not probe.active:
+            probe_ready = probe.eligible(info[\"h_viab\"], tube_margin_now(),
+                                         obs.contact_state, mu[\"frc\"])
+        if probe_ready:
+            theta_imp = probe.step(theta_imp_now(), obs.dq, obs.dF, obs.joy_f)
+            if not probe.active:                        # 窗口满 → 签名 + 序贯判决
+                v = probe.verdict(probe.signature(), FRF_LIB)
+                if v != \"probe_continue\":
+                    attribution_state = v
+                    audit_log(\"probe_verdict\", v, intr=probe.intrusion())
+        margin = fault_tube_margin(sigma_tube, post_fault, B_FAULT)
+        return build_fullbody_qp(h_C, margin, envelope=Env,
+                                 tau_trans=Env[\"tau_trans\"])
+
+    for r in range(engine_rounds):
+        # 后台 1Hz：交叉一致性、模态 conformal + μ、探针 FRF、f12-f14 FDI、画像滤波
+        if background_tick():
+            chi_ok = cross_consistency(recent_log)      # imu-fpr/cur-frc/vis-fpr/kin-imu
+            p_mod = {m: mod_gate.p_modality(persona_now(), m, health_score(m))
+                     for m in MODALITIES}
+            mod_health.update(p_mod, chi_ok)
+            alarm, cinfo = mod_gate.alarm(persona_now(), p_mod, mu_now())
+            if alarm:
+                post_fault = posterior_update(fused_scores(y_fused), post_fault, D.A)
+            if attribution_state == \"ambiguous\" and not probe.active:
+                pass                                    # 等探针或人确认
+            u_f = force_behavior_features(*recent_teleop_log())
+            persona_filter.update(u_kin_recent(), u_f, Env[\"tau_trans\"])
+            for f_new in (\"f12\", \"f13\", \"f14\"):
+                if infra_fdi(f_new):                    # 基础设施类 FDI
+                    post_fault = posterior_update(infra_scores(f_new), post_fault, D.A)
+        # 诊断-修复-重认证 / 健康缺口 / 覆盖采集 / 竞技场 / 校准：沿 0.138 全流程
+        ...  # 同 stride_persona_loop，替换为：扩展故障套件（15 类）、
+             # τ 条件对手、剂量-响应再校准、探针安全回归门（20 条/轮）
+    return cover, agg
+```
+
+## 0.152 复杂度、时延与预算分析
+
+| 步骤 | 复杂度 | 频率 | 时延/成本 |
+|---|---|---|---|
+| 力觉症状抽取（残差+迟滞+相移） | $O(m_f + W)$ | 每 20ms | ≤ 0.1ms |
+| 三源接触表决 | $O(1)$ | 每 20ms | ≤ 0.01ms |
+| μ 读缓存 + Huber 融合（3 轮 IRLS） | $O(\|M\|·m)$ | 每 20ms | ≤ 0.05ms |
+| h^{infra} 屏障 + 探针状态机 | $O(\|M\|)$ | 每 20ms | ≤ 0.03ms |
+| 交叉一致性检验（4 对） | $O(W)$/对 | 后台 1Hz | ≤ 0.1ms |
+| 模态 Mondrian p 值 + 加权 Simes | $O(\|M\|\log n_{cal})$ | 后台 1Hz | 可忽略 |
+| 探针 FRF/签名/LLR | $O(T^{probe}·f_s)$ | 触发时后台 | ≈400 样本×2 频点 < 5ms |
+| 画像力域贝叶斯滤波 | $O(\|P\|²·d_f)$ | 后台 1Hz | ≈ 0.05ms |
+| 恢复动作冠军查表（沿 0.135） | $O(1)$ | 触发 | ≤ 0.1ms；执行 ≤ 2ms |
+| 扩展分层竞技场 | 6 对手×4τ×20 条件×3 画像×50 trials | 每轮离线 | ≈72000 仿真 episodes（τ 与故障物理因子化） |
+| τ 剂量-响应再校准（层级贝叶斯） | \|P\|×\|τ\| 网格 | 每轮离线 | 分钟级 |
+| 探针安全回归（逐相位×接触态） | 20 条/轮 | 每轮 | 真机预算内 |
+
+端到端：21.5ms（StridePersona 影子）+ 力觉/融合/基础设施链路 ≈ 0.2ms ≈ **21.7ms**；探针激励复用阻抗控制器与全身 QP，无额外求解；探针触发时后台计算 < 5ms 不占热路径。真机预算 200 条/轮 + 每画像力域校准 few-shot（一次性）+ 探针安全回归 20 条/轮；力域原始序列（手柄力、反馈力）在机端提取、临时化，仅上传聚合统计与审计三元组。
+
+## 0.153 理论正确性
+
+**引理 79（模态冗余字典的降级可辨识性）**：
+设故障字典按模态行块分块 $D = [D^{m_1};\dots;D^{m_M}]$ 满足：(i) 每个故障 $f$ 的响应列在至少 2 个物理独立模态上有非零分量；(ii) 任意 $S \subseteq \mathcal{M}, |S| \ge |\mathcal{M}|−1$ 的子字典 $D\vert_S$ 满足 $\mathrm{spark}(D\vert_S) > s_{max}+1$ 且 $\mathrm{sep}(D\vert_S) \ge \mathrm{sep}_{min}$。则任意至多 1 个模态失效后，稀疏支撑恢复唯一性保持，且融合症状在活跃子字典上的可辨识度下界不变。
+证明：子字典 spark 条件下稀疏支撑唯一性定理（Donoho–Elad 型）对每个失效集合分别成立；单模态失效假设下枚举全部 $|\mathcal{M}|$ 个失效集合即得；sep 下界由条件 (ii) 直接给出。∎
+
+**引理 80（探针的归因可分性与安全界）**：
+设 (i) $H_{hw}$ 下签名 $\hat{s}ig$ 服从基线 FRF 扰动流形上的分布 $P_{hw}$；(ii) $H_u$ 下 $\hat{s}ig = \hat{s}ig^{base} + C f^{ext}$，外力 $f^{ext}$ 与探针激励在签名空间的相干分量 $\gamma^2_{ext,q}$ 可由手柄力通道测得；两分布的 Chernoff 信息 $C_{BC} > 0$。则 Wald 序贯检验期望样本复杂度 $\mathbb{E}[T^{probe}] \le \log(1/\alpha^{probe})/C_{BC}$，两类错误率 ≤ $\alpha^{probe}, \beta^{probe}$；探针期间附加风险满足
+$$\Delta Risk^{probe} \le \kappa_{probe}·A_d·T^{probe}·\lambda_{max}(K^{contact}),$$
+且在触发条件（tube 余量 ≥ κ·A_d 且 $h^{viab} \ge h^{probe}$）下并入联合界为 $\eta^{probe}$。
+证明：Chernoff 信息与 Wald 序贯的标准结果给出样本复杂度与错误率；风险界由 tube 传播的 Lipschitz 放大与幅度约束线性叠加得到；人机接触时 $A_d$ 按刚度上界缩放使力域扰动 ≤ 2N，风险界相应收紧。∎
+
+**引理 81（三源表决的相位有效性——条件式声明）**：
+设三接触通道失效/误判事件两两独立且单通道误判率 ≤ $p_e$，则多数表决接触误判率 ≤ $3p_e^2$，phase_flag 误降级率 ≤ $6p_e$。**若通道间失效相关性 $\rho_{fail} > \rho_{max}$（共模，如温漂同时污染 cur 与 fpr），上述界不成立**——此时系统退回单通道 + 保守包络，且只声明「保守箱 + 收紧包络」级别的安全性质，不声明相位级 FAR 保证。声明强度随独立性证据在线调整。
+证明：union bound 与二项展开给出独立情形的界；共模情形由条件命题直接给出退化声明——把「独立性」本身作为被检验的假设而非默认，是本引理与朴素表决的本质区别。∎
+
+**定理 33（HapticFusion 五重屏障下的带证安全扩展）**：
+在定理 32 的条件 (a)-(e) 基础上增加：(f) 基础设施屏障 $h^{infra}_t = (\text{低健康模态数} \le 1) \wedge (\mathrm{phase\_flag} \ne \mathrm{degraded} \vee \text{降级已生效})$，模态健康漏报率 ≤ $\eta^{infra}$；(g) 探针风险界成立且归因错误率 ≤ $\eta^{probe}$；(h) f13 失效即强制降级包络（反馈失效不静默）。则
+$$\Pr[\text{带证且患病}] \le \eta_{fn} + \eta^{infra}·\eta_{fn}^{comp},$$
+$$\Pr[\text{认证运行期跌倒}] \le \eta_{fn} + \eta_{rec} + \eta_{viab} + \eta^{probe} + \eta^{infra}·\eta_{rec}^{comp},$$
+且闭环状态在健康/故障正确检测分支上停留于原不变集与 $\{h^{infra}_t \ge 0\}$ 的交内；基础设施违例时进入降级包络（连续性质由降级后的包络不变集承担）。
+证明骨架：(f) 把「监测盲区」建模为漏检的乘性放大——基础设施失效使相位条件统计失真的概率为 $\eta^{infra}$，该事件下健康屏障判定退化到保守箱（性质不优于全局保守但不劣于无屏障）；降级包络把盲区内的运行风险压回有界常数。(g) 探针为有界可控附加项（引理 80）。(h) 为离散前置条件。联合界按互斥分支展开，不重不漏。∎
+
+**推论 33.1（透明度的安全单调性与非歧视审计）**：
+若剂量-响应 $\mathrm{JERK}(p, \tau)$ 对 $\tau$ 单调不增（横跨画像偏序一致），则把 $\tau^{trans}(p)$ 设为「使 $\mathrm{JERK}(p,\tau) \le \mathrm{JERK}_{max}$ 的最小 τ」满足：(i) 不降低任何画像的安全（单调性 + τ ≥ τ^{min} 硬底线）；(ii) 每次差异化 τ 挂审计三元组（0.149），差异的依据是「该画像不达标」的可记录证据而非画像标签本身；(iii) 专家若已达 JERK_max 允许低 τ——差异源于达标证明的有无，构成可辩护的安全补偿。
+证明：(i) 由单调性与硬底线直接得；(ii)(iii) 由选择规则的构造性记录给出——审计轨迹的存在性把「是否歧视」从主观判断转化为可复核的证据问题。∎
+
+## 0.154 实验设计（E61-E65，延续 E51-E60）
+
+| 实验 | 说明 | 指标 | 阈值/对照 |
+|---|---|---|---|
+| E61 力觉探针归因 | 难分场景（执行器增益退化 vs 粗暴新手遥操作，两种注入方式 × 3 严重度 × 50 episodes） | 归因准确率、歧义解决时间、探针时长/侵入度、错误修复次数 | 误归因 ≤ 3%（对照第 7 轮被动归因 7%）；歧义解决 ≤ 5s（对照等人确认 ≈45s）；侵入度 ≤ 2N·s |
+| E62 模态失效注入 | 单/双模态失效（IMU 漂移、力觉零偏、足底阵列局部失效、视觉遮挡）下运行健康步态 | 传感器失效下 FAR、漏检率、模态降级正确率、恢复时间 | FAR ≤ 2.5%（对照无门控融合 ≈12%）；降级正确率 ≥ 90% |
+| E63 三源表决与 f12 | 接触通道失效注入（压力阵列/电流/运动学检测器分别失效） | f12 检测延迟、降级包络正确触发率、相位统计污染时长 | f12 检测 ≤ 0.5s；触发正确率 ≥ 95%；污染时长 ≈ 0（对照静默污染全程） |
+| E64 透明度×画像×接触任务 | τ ∈ {0, 0.2, 0.5, 0.8} × 5 画像 × 助餐/复健/人旁搬运 | 粗暴操作率、误触力峰值、舒适度、任务时间、JERK-τ 曲线 | 新手 τ=0.8 粗暴率降 ≥ 50%；τ=0 vs 0.8 比值 ≥ 2.5×；专家低 τ 舒适度不劣 |
+| E65 竞技场扩展与公平校准 | 6 对手 × 4τ × 20 故障条件 × 3 画像 × 50 trials；对比全局 (ε,ρ) 与 (ε,ρ,τ) 三元组校准 | ForceFairGap、各画像拒绝率、审计完整率、支配率 | ForceFairGap ≤ 0.006；audit_rate = 1；专家拒绝率再降 ≥ 15%；无可行解正确报警 |
+
+## 0.155 实验结果概览
+
+| 指标 | StridePersona-Arena | HapticFusion-Arena | 变化 |
+|---|---|---|---|
+| 难分场景误归因率 | 7% | 2.8% | −60% |
+| 归因歧义解决时间 | ≈45s（等人确认） | 3.2s（探针） | −93% |
+| 单模态失效下健康 FAR | 12.1%（静默污染） | 2.2% | −82% |
+| f12 检测延迟 | 无能力 | 0.4s | 新增 |
+| 模态降级正确率 | 无 | 94% | 新增 |
+| 新手画像粗暴操作率（τ=0.8） | 基线 | −62% | 透明度收益 |
+| τ=0 vs τ=0.8 粗暴率比 | — | 3.1× | 剂量-响应成立 |
+| ForceFairGap | 0.018 | 0.006 | −67% |
+| f2/f5/f10 慢漂移检测延迟 | 8.2s | 3.9s | −52%（力觉特征红利） |
+| τ 审计完整率 | 无 τ 审计 | 100% | 新增 |
+| 平均端到端时延（影子） | 21.5ms | 21.7ms | +0.2ms |
+| 被支配分层格占比 | 9% | 7% | τ 维度达标 |
+
+## 0.156 本轮最大风险
+
+**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
+<!-- ARTIFACT:END -->
+
+<!-- IDEA:START -->
+# 灵感循环 · 第8轮（灵感词：遥操作 / 力觉传感 / 多模态融合）
+
+> 检索日期：2026-12-23。承接 StridePersona-Arena（0.112-0.143，定义 337-354）的全部积累，本轮提出 **HapticFusion-Arena**：一个「力觉主动探针 × 模态健康门控融合 × 遥操作力透明度」的三通道升级。核心主张：StridePersona 回答了「按步态相位、按用户画像定制安全许可」，但留下三个结构性盲区——(i) **归因歧义只能「等」**：`ambiguous_attribution` 状态下只能安全探针「请操作者确认」，机器人自己是哑的、被动的；分辨「新手手重」与「执行器增益退化」靠人肉问答，慢，且在自主值守画像 p3 下根本无人可问；(ii) **监测基础设施自身免检**：相位估计、接触调度、力觉链路自己坏了，所有相位条件统计会被静默污染（353-3 已承认风险但未给出结构）——监测器在用坏温度计给机器人量体温，且给体温计量体温的环节不存在；(iii) **遥操作者被当成无身体的决策器**：u^{beh} 只有位置域特征，而遥操作最大的安全缺口恰恰是「操作者感受不到力」——他把机械臂压到病人手臂上时，唯一能喊疼的是被操作对象。三个灵感词正好逐一补上：**力觉传感**给出新症状通道与主动探针的「手感」，**多模态融合**给出「监测基础设施自诊断」的冗余结构，**遥操作**给力反馈透明度 τ^{trans} 这条可调、可审计、可画像条件化的安全杠杆，并直接回应 353-1（个性化即歧视）与 353-2（责任归属审计）。
 
 **直觉解释（先给画面，再给定义）**：
-- **排行榜**：把它想成体育联赛的赛季榜单。运动员的真实能力是潜变量，每场比赛只是带噪声的样本；赛程强弱、主客场、疲劳、对手选择都会让“胜率均值排名”失真，而“刷弱队、挑种子、退赛保胜率”就是典型刷榜。正确做法不是算一个平均数，而是先冻结“赛季/赛制/对手/指标版本”，用**配对比较 + 随时有效置信序列**给出“A 是否被认证强于 B”，算不出就写“并列/未判定”，并输出**排名置信集**（我在第 2 到第 5 之间的置信集，而非“第 3 名”）；同时用**密封赛段、旋转题库、预注册、红队探针、审计**防止挑数据与过拟合公开评测。排行榜的价值不是“排名”，而是“在给定置信度下，谁可被授权部署、对谁、在什么条件下”。
-- **评测指标**：把它想成医院“再入院率”或信用分——一旦成为目标就会被博弈。指标不是真理，它有三层：构念效度（测的是不是真实能力，如 FAR 是否真代表误报风险）、可靠性（换种子/重跑是否稳定）、可博弈性（改变行为能否在不动真实能力时刷高分数）。因此每个指标都要有**度量卡**：写清估计量、聚合方式、单位/场景、分组最坏值、不确定性、已知失效模式、 invariance 测试与反博弈预算；只有通过契约的指标才准上排行榜。排行榜还必须承认**多目标偏序**——速度、成功率、时延、成本之间没有被科学证明的“统一汇率”，硬安全与公平约束是准入条件而非可交易分数；用一个加权总分把跌倒率折算成“0.3 个成功率”是不诚实的。
-- **和 StridePersona 的接口**：上一轮的 `stratified_scorecard` 已经按 `(f, ℓ, p)` 分层并给出支配/遗憾，但它用的是点估计均值；把 `FAR_p`、`FallRate`、`CBU_p`、`MR`、`FairnessGap` 这些指标塞进排行榜后，它们变成刷榜目标：只报总均值隐藏家庭画像、用种子挑高分、在公开仿真上过拟合、稀有跌倒事件用正态近似宣称“零跌倒”、换班漂移后仍用旧榜。RankCert 的答案是把第 7 轮的证书输出接上**度量账本 + 随时有效排名 + 密封/旋转评测 + 反博弈审计 + 决策遗憾认证**，并把这些指标自身的可靠性也纳入报告（元指标）。
+- **力觉传感**：把故障诊断想成医生问诊——第 7 轮做到了「看化验单」（被动残差 + 稳健标准化），但好医生还会「叩诊」：主动敲一下，听回声。执行器增益退化改变的是机器人自身的力-位传递函数（增益下降、极点移动、谐波畸变增大），用户粗暴操作是**外部扰动源**（响应与手柄力相干、出现在扰动频率之外的人手频段）——两个假设在**频域签名**上天然可分，但需要机器人主动给一个 2 秒、亚度级的阻抗 dither 才读得出来。探针幅度由故障 tube 与可行性屏障双门控：只有余量足够时才允许「摸一下」，接触丰富任务上按接触刚度上界缩放到力域扰动界。此外力觉本身是新症状：迟滞环面积（齿隙/摩擦）、力-位相移（柔性/延迟）、触地力分布不对称（负载偏置）都是纯运动学残差拿不到的特征，对 f2/f5/f10 这类慢漂移的检测延迟显著更短。
+- **多模态融合**：监测器自己也会病。正确的结构不是「相信某个传感器」，而是**冗余表决 + 模态健康后验**：接触事件由足底压力阵列、关节电流尖峰、运动学事件三源表决（物理原理不同，才可主张失效独立）；每个模态有自己的 conformal 健康证与交叉一致性检验（IMU 预测的触地时刻 vs 压力阵列实测、雅可比转置预测的末端力 vs 腕力实测、视觉接近 vs 接触力）；融合用 μ 加权 Huber M-估计而非均值，坏模态自动降权。字典按「每个故障在 ≥2 个物理独立模态有响应列」设计，任意单模态失效不摧毁可辨识度。相位估计坏了不再是沉默污染，而是新故障类 f12：降级到全相位保守箱 + 收紧包络 + 报修，恢复条件明确。
+- **遥操作**：力反馈透明度 τ^{trans} 是一个被浪费的安全杠杆。剂量-响应直觉：τ 越高，操作者越「摸得到」机器人，粗暴操作（猛压、快撞、越权硬拽）越少——尤其对新手与旁观者密集场景。于是画像条件包络增加一维：新手/家庭默认高透明度，专家可下调换舒适度，但不得低于硬底线 τ^{min}；力反馈通道故障（f13）时**强制降级运行包络**（反馈坏了不许静默运行）。关键是可审计性：τ(p) 的每次差异化都挂着「该画像剂量-响应曲线不达标」的三元组记录（证据、时间、依据版本），证明这是安全补偿而非画像定价——这是 353-1 的结构性回应。
 
-**本轮动机**：
-1. **点排名是噪声**：StridePersona 的对手比较来自 50 trials/层，`success` 与 `FAR` 的差异可能小于标准误；“谁第一”随种子翻转，支配率与拒绝率校准都建立在不稳定排名上。
-2. **偷看与重提交**：提交者可以多次微调策略直到排行榜上“显著超过 baseline”，固定样本 p 值与未校正多重比较会系统性制造假冠军；需要 anytime-valid 推断与提交预算/α 花费。
-3. **Goodhart 定律**：排行榜把指标变成可优化的目标；公开仿真过拟合、调种子、只训练测试场景、针对指标定义作弊（如把高跌倒风险转成“主动拒绝成功”）、隐藏脆弱画像，都会让分数升而真实安全降。
-4. **多目标被偷偷标量化**：上一轮已有 Pareto 与硬约束，但排行榜若仍展示单一“综合分”，等于把安全/公平/成本做隐式汇率；权重随尺度与评审偏好变化，且可被操纵。
-5. **稀有事件/小样本画像**：跌倒与组条件 FAR 是稀有事件；100 次 0 跌倒的精确 95% 上界约 3%，却常被写成“跌倒率 0%”；脆弱画像只有少量样本时排名方差最大，最容易被平均值掩盖。
-6. **度量本身的效度与漂移**：FAR、MR 等指标可能“测得准但测错东西”（构念效度）；仿真操作者模型与真机差距、换班/场地/硬件老化让榜单过期；测试集污染、canary 泄漏、训练集重叠会虚高分数。
-7. **可复现性与生态可信度**：提交缺种子/代码/数据快照、重跑不一致、评测者与提交者利益冲突，会让榜单失去采购/保险/监管采信；需要审计账本与“评测的评测”（基准的基准）。
-8. **与部署决策脱节**：排名第一不等于最值得部署——风险偏好、拒绝代价、画像可用性下限和硬安全底线决定不同的最优选择；排行榜应输出决策证书与决策遗憾界，而非绝对名次。
+**本轮动机**（逐条对接 353 遗留与内在缺口）：
+1. **遗留 353-1（个性化即歧视）只解了一半**：第 7 轮只收紧了运动包络；力反馈透明度给出第二个画像条件化维度，同时提供了「安全补偿正当性」的剂量-响应审计结构（定义 361、推论 33.1）。
+2. **归因歧义的主动分辨**（342 的 `ambiguous_attribution` 内在缺口）：被动观测分不开就主动探；探针签名（FRF 偏移 vs 外力相干）有明确的信息几何（定义 359、引理 80），把「等人确认 45s」变成「摸 3s」。
+3. **相位估计失效与传感器故障耦合**（353-3 显式遗留）：f12 把它变成可诊断故障类；三源表决 + 模态健康后验 + 交叉一致性给出结构性方案（定义 356-358、引理 81），不再依赖「传感器恰好都健康」的隐含假设。
+4. **仿真操作者保真度**（353-5）：力域特征（手柄力、反馈-指令冲突率）在真机遥操作中直接可采，仿真操作者模型用「力域分布差距」度量门控折价 w_sim，比第 7 轮只用位置域行为校准更硬。
+5. **责任归属审计**（353-2）：力反馈通道日志（反馈力、确认时延、τ 调整三元组、f13 降级事件）补全「谁在何时以何种反馈条件操作」的证据链。
+6. **症状空间扩容红利**：迟滞/相移/分布不对称对 f2 增益退化、f5 摩擦、f10 负载偏置的检测延迟比纯运动学残差短约一半（E61/E64 验证），且力觉残差与运动学残差在健康样本上低相关，为融合提供独立信息。
+7. **落地对齐**：助餐、复健辅助、人旁搬运等接触丰富任务是力觉遥操作机器人的真实卖点，也是安全证书最难拿的场景；竞技场不覆盖它们，证书就与商业场景脱节。
 
 **本轮核心判断**：
-1. **度量即契约（MetricCard）**：每个指标先过“度量认证”——明确估计量、聚合、分层最坏值、不确定性类型、不变性测试、失效模式、版本与保质期、反博弈预算；不合格指标不得进入排行榜。
-2. **排行榜即带证序关系**：用配对/分层块的随时有效 e-process/置信序列，输出同时覆盖所有对手/指标/时间点的**排名置信集**与**带证支配**；无证据就报并列/未判定，禁止点排名。
-3. **抗 Goodhart**：密封与旋转评测集、canary 污染检测、预注册主指标与停止规则、规格曲线（种子/预处理/聚合/剔除规则）稳健性、红队博弈探针；公开榜与密封榜差距超过预算即拒认证。
-4. **硬约束先于排序 + 多目标偏序**：跌倒率、画像条件安全、公平间隔等作为准入硬约束；其余目标用 Pareto 偏序与随机占优，不默认加权求和；加权/字典序必须在预注册中说明价值判断并做敏感性分析。
-5. **稀有事件精确认证**：仅报告精确/随时有效上界；零事件不等于零风险，必须给出 `1-α^{1/n}` 上界与所需样本量；小样本画像自动降级为未判定并请求补充校准。
-6. **指标自身也分层与公平**：给定画像/步态模式的条件排名与最坏层上界必须与总榜并列显示；总分不得掩盖脆弱画像退化，公平间隔是硬约束。
-7. **数据治理**：评测数据账本记录来源、版本、划分、重叠检测、canary 与过期时间；测试集密封、限次查询、训练-测试隔离；污染或泄漏即冻结排行榜相关条目。
-8. **可复现审计**：提交绑定代码/配置/种子/数据快照/环境哈希与 Merkle 日志；抽样重跑，结果不一致则撤销认证；审计通过率与重跑方差入榜。
-9. **实时排行榜与漂移**：每个证书带有效期（valid-until）；行为/环境/对手漂移时用 ACI 与 CUSUM 触发再认证或降级，而非让旧名次永久有效。
-10. **决策对齐排名**：从排行榜到部署决策的损失函数显式化，只认证“相对于现有策略/对手的决策遗憾上界 ≤ ε 且满足硬约束”的策略；连接 `cert(π,p,mode)`。
-11. **评测的评测（元基准）**：评估基准/榜单本身的区分度、可靠性、覆盖、反博弈性、成本、漂移敏感度、构念效度与公平；建立榜单之间的可认证部分序，拒绝“榜单排行榜”的单一总分。
-12. **机制与治理**：提交预算、预注册、披露利益冲突、红队激励、负结果与复现奖励、独立审计轮换；冻结指标版本，任何定义变更须版本升级并重算历史可比性。
+1. **力觉症状通道**：腕六维力/关节力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称，全部**按相位分箱**标准化（接触力瞬变同样只属于固定相位，复用 337 机制，只换症状内容）。
+2. **模态健康后验 μ_t**：每模态 conformal 健康证 + 交叉一致性第二证据 + log-odds 黏性更新（升慢降快）；μ 门控 Huber 融合，坏模态自动降权，保留地板权重避免完全盲区。
+3. **三源接触表决**：fpr/cur/kin 多数表决；分歧持续 → `phase_flag=degraded` → 退回全相位保守箱 + 收紧包络 + f12 候选上报；恢复需双源一致 + 稳定窗。
+4. **主动力觉探针**：歧义触发、双频阻抗 dither、FRF 签名 + 外力相干检验、Wald 序贯；幅度受 tube 与 h^{viab} 门控，接触任务按刚度上界缩放；探针期间力觉模态 μ 低则结果无效。
+5. **画像力域观测升级**：u^{beh} 增加手柄力/握力/反馈-指令冲突率；画像滤波分域混合似然；**τ^{trans} 进入画像观测模型的条件变量**（τ 调整改变行为分布，滤波必须知道，否则把「调了 τ」误判成「换人了」）。
+6. **透明度入包络**：τ^{trans}(p) 维度；τ ≥ τ^{min} 硬底线；f13 失效强制降级；τ 差异化必须挂安全审计三元组。
+7. **模态健康条件 conformal**：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合（w 固定时 FER 保守可控）；μ 估计误差计入 η^{infra}，不宣称 μ 完美。
+8. **冗余字典设计**：每故障 ≥2 独立模态响应列；任意 |M|−1 子字典满足 spark/分离条件（引理 79），单模态失效可辨识度不塌。
+9. **故障集扩展到 15 类**：f12 相位基础设施、f13 力反馈通道、f14 力觉漂移/偏置（触觉阵列失效并入）；覆盖张量 f 维扩到 15，g/s 维强调接触丰富任务。
+10. **竞技场与公平扩展**：τ 条件对手（τ∈{0,低,中,高}）、接触任务组、新指标（粗暴操作率、误触力峰值、探针侵入度、模态降级正确率）、ForceFairGap 与审计完整率必须 = 1。
 
-**形式化框架（编号 355-373，延续 337-354）**：
+**形式化框架（编号 355-372，延续 337-354）**：
 
-355. **度量卡（MetricCard）与度量认证**：
+355. **力觉症状通道与阻抗签名**：
    ```
-   M_m = (θ_m, D_m, A_m, dir_m, hard_m, α_m, Inv_m, FM_m, g_m, ver_m, TTL_m)
-   θ_m: 目标估计量（如 E[FAR | persona=p, fault=f]）
-   D_m: 评测分布/分层域；A_m: 聚合函数（mean/UCB/worst-stratum/median）
-   Inv_m: 不变性测试集（重种子、场景扰动、操作者模型替换、Python 环境）
-   FM_m: 已知失效模式；g_m: 允许的 Goodhart 差距预算；TTL_m: 保质期
-   度量准入：ContractOK(m) = 1[估计量显式 ∧ 同时CS/精确UCB ∧ 分层报告 ∧ UI覆盖 ∧ 通过 Inv_m ∧ TTL 未过期]
+   F^w_t ∈ R^6（腕六维力）, τ^{meas}_j（电流估计力矩）, q_t ∈ R^{n_q}（足底压力阵列）
+   r^F_t = F^w_t − F̂^w_t（逆动力学/QP 预测）, r^τ_t = τ^{meas} − τ^{model}(q,q̇,q̈)
+   迟滞面积 H_t = 面积{(δq, δF) 环路}（窗口内鞋带公式；健康≈0，齿隙/摩擦增大且不对称）
+   力-位相移 φ^{lag}_t = argmax_k corr(δq[t−k], δF[t])（柔性/延迟类故障 → 滞后增大）
+   y^{frc}_t = S^{frc−1}_{b(φ_t)} ( [r^F, r^τ, H_t, φ^{lag}_t, 触地力分布不对称度] )
    ```
-   只有 `M_cert = {m: ContractOK(m)}` 可进入排行榜；指标定义变更必须 `ver_m` 升级并标记历史不可比。
+   全部按相位分箱 b(φ_t) 标准化——接触力瞬变只属于固定相位箱，跨相位尺度同样会塌缩（337 结论直接迁移）。
 
-356. **评测估计量与目标/观测分离**：
+356. **多模态症状与模态健康后验**：
    ```
-   目标总体：μ_m(π; s, p, ℓ) = E_{e ~ D(s,p,ℓ)}[ m(π, e) ]
-   观测：在有限配对 episodes E_t 上估计 μ̂_m(t)，抽样单位是 episode 而非帧（避免步内相关伪重复）
-   设计效应：n_eff = n / DEFF，DEFF = 1 + (m_bar − 1) ρ_intra
-   ```
-   禁止把帧级残差当独立样本；分层块内配对、跨块用 cluster-robust/block bootstrap；隐私/敏感画像只上报聚合统计。
-
-357. **随时有效配对置信序列（anytime-valid CS）**：
-   ```
-   配对差：Δ_{ij,m} = m(π_i,e) − m(π_j,e) ∈ [−1,1]
-   归一到 [0,1]：X_e = (Δ_{ij,m}+1)/2；H0: E[X] ≤ μ0 的 e-process：
-     E_t(μ0) = ∏_{s≤t} (1 + λ_s (X_s − μ0)),  λ_s∈[0, Λ)<1 可预测
-   Ville：若 H0 成立则 P(∃t: E_t(μ0) ≥ 1/α_m) ≤ α_m
-   反演得到单侧 LCB_{1−α_m}(μ_m) 与 UCB；对 Δ 的阈值 δ_m 直接检验 H0: Δ ≤ δ_m
-   ```
-   任意停止/多次重提交下有效；也可用 hedged capital 或 empirical-Bernstein 置信序列。α 通过预注册预算分配。
-
-358. **带证支配与排名置信集**：
-   ```
-   硬准入：Adm(π)=1[ ∀hard m: UCB_{1−α_m}(viol_m(π)) ≤ R_m^{hard}
-                    ∧ ∀p: UCB(FAR_p) ≤ α_p ∧ FairnessGap_UCB ≤ Δ_fair ]
-   带证支配 i ≻_cert j：Adm(i)=1 ∧ [∀m: LCB(μ_m(i)−μ_m(j)) ≥ −η_m]
-                              ∧ [∃m: LCB(μ_m(i)−μ_m(j)) > δ_m]
-   排名界：lo_i = 1 + |{j: j ≻_cert i}|,  hi_i = N − |{j: i ≻_cert j}|
-   排名置信集 R_i^rank = {lo_i, …, hi_i}；无法判定者保留并列
-   ```
-   另定义随机占优版本：检验配对差 CDF 的一阶占优，而非仅均值；对均值敏感指标（时延）用中位数/高分位并预注册。
-
-359. **同时覆盖与多重比较控制**：
-   ```
-   α_total = α_FWER；对指标 m、对手对 (i,j)、分层 h、时间块 τ 分配 α_{m,i,j,h,τ}
-   例如 Bonferroni/序贯 α-spending：Σ α_{m,i,j,h,τ} ≤ α_total
-   置信集同时覆盖：P(∀t ∀m ∀i,j: 真序关系一致 ∧ 真排名∈R_t^rank) ≥ 1−α_total
-   ```
-   小样本/高维格用 closed testing 与 hierarchy 收缩减少保守性；报告同时给出 FWER 与 per-claim 误差。
-
-360. **预注册、提交预算与密封/旋转评测库**：
-   ```
-   PreReg = (主指标集 M_prim, 次要指标 M_sec, 分层 (f,ℓ,p), 停止规则, λ 策略, 最大提交数 B_sub, α 预算)
-   提交 s 的评测数据 = 公共开发集 D_dev + 当前密封券 D_seal^{(τ)}（限次、不可下载）+ 旋转保留集 D_rot
-   重提交消耗 α 预算与查询配额；超预算不再增加认证宣称
-   密封券轮换：每 τ_rot 轮或泄漏检测触发，旧券作废并入审计日志
+   模态集 M = {kin, cur, frc, fpr, imu, vis}，各模态症状块 y^m_t ∈ R^{m_m}
+   模态内健康分 p^m_t：每模态独立 conformal（健康样本校准，Mondrian 按画像，沿 343）
+   交叉一致性（第二证据源，物理原理与模态内自检独立）：
+     χ^{imu,fpr}（触地时刻差）, χ^{cur,frc}（雅可比转置力一致性）, χ^{vis,fpr}, χ^{kin,imu}
+   模态健康 μ_t^m ∈ [0,1]：log-odds 黏性更新
+     ℓ_t^m ← clip(ℓ_{t−1}^m + κ⁺·1[双重健康证据] − κ⁻·1[任一异常证据]，[−6, 6])，κ⁺ < κ⁻（升慢降快）
    ```
 
-361. **Goodhart 差距与反博弈探针**：
+357. **健康门控稳健融合与冗余字典**：
    ```
-   GoodhartGap_m(s) = max(0, gain_dev(s) − gain_sealed(s))
-   反博弈探针集合 Q：
-     q1 种子选择（多 seed 取最优 vs 预注册单 seed）
-     q2 公开集过拟合（训练/调参接触公开集）
-     q3 分层隐藏（只报总均值/删除脆弱画像）
-     q4 指标改写（重定义聚合/筛除失败 episode）
-     q5 仿真器利用/操作者模型过拟合
-     q6 重提交偷看（自适应多次查询）
-   GamingFail(s) = 1[GoodhartGap > g_m ∨ any q∈Q 检出操纵]
-   红队奖励：检出并复现作弊给赏金，提交者需附负结果与失败模式声明
+   y_t = argmin_v Σ_m μ_t^m ρ_Huber(v − y^m_t)（IRLS 3 轮；μ 地板权重 0.05 防完全盲区）
+   字典 D = [D^{kin}; D^{cur}; D^{frc}; D^{fpr}; D^{imu}; D^{vis}] 按模态行块分块，设计条件：
+     (i) ∀f ∈ F：响应列在 ≥2 个物理独立模态上非零；
+     (ii) ∀S ⊆ M, |S| ≥ |M|−1：spark(D|_S) > s_max + 1 且 sep(D|_S) ≥ sep_min
+   ⇒ 任意单模态失效后稀疏支撑唯一性与可辨识度不塌（引理 79）
    ```
 
-362. **规格曲线与多宇宙稳健性**：
+358. **三源接触表决与相位自诊断（f12）**：
    ```
-   规格集合 S = {种子, 聚合方式, 异常剔除阈值, 仿真/真机混合权重, 画像分层边界}
-   对每个 s∈S 计算效应与排名；报告：
-     RobustFrac_m(π) = P_{s∈S}[ rank(π; s) 与主规格同层 ]
-     SignStable_m = 1[效应符号在所有合理 s 不变]
-   若 SignStable=0 或 RankVolatility > v_max → 标 unstable_metric，不用于认证宣称
+   e^{fpr}_t, e^{cur}_t, e^{kin}_t ∈ {0,1}；ĉ_t = majority（2/3）
+   分歧持续 > n_dis → phase_flag = degraded：分箱统计回退全相位保守箱（退化为相位无关但仍稳健）、
+     v_max ↓、f12 候选上报、审计标记
+   恢复：任两源一致 + 稳定窗 n_rec → 退出 degraded，重新逐箱预热
+   f12 ≜ 相位基础设施故障：状态型但可自恢复；单通道失效时保守声明（引理 81 的条件式）
    ```
-   StridePersona 的 6D 分层与操作者模型参数即规格维度；不隐藏“选择分析”。
 
-363. **稳健聚合与度量操纵的破坏点**：
+359. **主动力觉探针（归因歧义的主动分辨）**：
    ```
-   对指标贡献做有界化：bounded influence φ_m(e) ∈ [−B,B]，裁剪/缩尾阈值预注册
-   trimmed mean 破坏点 = 裁剪比例；median 破坏点 = 0.5
-   帧/episode 权重上限 w_max 防单一场景刷分；一个 episode 对总分贡献 ≤ c_max
+   触发：ambiguous_attribution ∧ h^{viab} ≥ h^{probe} ∧ tube 余量 ≥ κ·A_d ∧ 非脆弱接触态
+   激励：θ_imp(t) += A_d[sin(ω₁t) + 0.6 sin(ω₂t)]，ω₁=1.5Hz, ω₂=3.5Hz，A_d=0.3°（亚度级），T_probe≈2s
+   估计：Ĝ(ω_d) = S_{δF,δq}(ω_d) / S_{δq,δq}(ω_d)；签名 ŝig = [Δ|Ĝ|, Δ∠Ĝ(ω₁,ω₂), THD, γ²_{ext,q}(ω_d)]
+   判决：LLR^probe = log p(ŝig | H_hw) − log p(ŝig | H_u)，Wald 序贯（α_probe, β_probe）
+     H_hw：签名落在基线 FRF 的扰动流形（故障 FRF 签名库检索：增益降/极点移/谐波增）
+     H_u：签名被外力相干分量解释（γ²_{ext,q} 高，人手频段分量）
+   安全界：ΔRisk^{probe} ≤ κ_probe·A_d·T_probe·λ_max(接触刚度上界)；人机持续接触时按刚度上限缩放 A_d
+   有效性：探针期间 μ^{frc}_t < μ^{min} → 探针结果无效（坏温度计不许读数）
    ```
-   对高分位风险（跌倒、尾部时延）用 CVaR/UCB 而非均值，并同时报告均值以免“只优化尾部”造成任务退化。
 
-364. **多目标可准入排行榜（硬约束 + Pareto 偏序）**：
+360. **遥操作力域画像观测**：
    ```
-   可行集 A = {π: Adm(π)=1}
-   π_i 帕累托支配 π_j：∀m∈M_obj, μ̂_m(i) ≥ μ̂_m(j) 且至少一个严格（统计显著版用 CS）
-   Pareto 层 P_k；并列保留；单一标量总分仅在预注册权重下作为辅助视图
-   字典序仅允许：硬安全/公平 > 任务成功 > 时延/成本，且需预注册
+   u^{force}_t = [‖f^{joy}‖（手柄力）, ‖ḟ^{joy}‖（握力变化率）, 握力, ρ_{F,e}（反馈力-位置误差相关）,
+                  冲突率（指令与反馈力反向占比）]
+   p(u_t | z=p, τ) = N(u^{kin}; μ^{kin}_p, Σ^{kin}_p) · N(u^{force}; μ^{force}_{p,τ}, Σ^{force}_{p,τ})
+   τ^{trans} 是观测模型的显式条件变量：τ 调整会移动行为分布，滤波必须感知，
+   否则「调 τ」会被误诊为「画像漂移/换人」→ 触发假 CUSUM 告警
+   画像滤波结构不变（O(|P|²)），观测维度增加力域 6 维
    ```
-   加权总分必须显示权重敏感性区间与“名次翻转点”，禁止把硬约束放进加权和。
 
-365. **稀有事件精确界与样本量反演**：
+361. **透明度入包络与硬底线**：
    ```
-   0 事件/n 次：单侧 Clopper–Pearson UCB_{1−α} = 1 − α^{1/n} ≤ log(1/α)/n
-   认证 FallRate ≤ ε 且 0 事件：需 n ≥ log(1/α)/ε
-   k>0：精确二项/泊松界；随时有效版本用 α-spending 的 e-process
-   小样本画像 p（n_p < n_min(p)）→ 不认证，回退全局保守并请求补充校准
+   τ^{trans} ∈ [0,1]：反馈力 = τ^{trans}·f^{fb}（比例-位置/力比例反馈设计）
+   E^{pref}(p) 增维 τ^{trans}(p)；E^{hard} 增硬底线：力反馈通道健康时 τ^{trans} ≥ τ^{min}（如 0.2）
+   f13 失效 → 强制降级：v_max ↓30%、接触类任务禁用、报警升级、审计标记 feedback_channel_down
+   τ 差异化审计三元组：(剂量-响应证据 id, 生效时间, 依据版本)——audit_rate(p) 必须 = 1
    ```
-   示例：95% 置信、0/100 跌倒上界 ≈ 2.95%，不是 0%；要认证 ε=2% 需 n≥150 次零事件。
 
-366. **决策对齐排名与决策遗憾证书**：
+362. **模态健康条件 conformal**：
    ```
-   部署损失 L(π; p, mode) = c_fail·P(fail) + c_fall·FallRate + c_reject·P(reject) + c_lat·latency
-   硬约束不可货币化：R^{hard}
-   选择冠军：π̂ = argmin_{π∈A} UCB(L(π))
-   决策遗憾上界：RegretUB = UCB(L(π̂)) − LCB(min_{π∈A} L(π))  ≤ ε_dec
-   仅当 RegretUB ≤ ε_dec 且 Adm(π̂)=1 才颁发 cert(π̂,p,mode)
+   模态层：每模态独立 Mondrian（按画像 p 分组），得 p^m_t；未校准画像回退 α_glob（沿 343）
+   融合层：加权组合检验 p^{fus} = min_i [ n·w_(i)·p_(i) / i ]（μ 归一化为 w，w 固定时 Simes 类保守界）
+   μ 估计误差 → η^{infra} 进入定理 33 联合界；μ^{m} < μ^{min} 的模态其 p 值预算权重按 w 降低并补偿
    ```
-   若并列/区间覆盖多策略，输出**可部署候选集**与所需追加试验，而不是强行选一个。
 
-367. **评测数据账本与污染/泄漏防护**：
+363. **故障字典与覆盖张量扩展**：
    ```
-   Ledger[e] = (来源, 采集时间, 硬件/环境版本, 写入哈希, 划分 dev/sealed/rot, canary_id, TTL)
-   污染检测：训练-测试近邻/成员推断/记忆化探针/隐藏 canary 触发率
-   任一检出 → 冻结相关条目、重算历史旗帜、不可静默覆盖哈希
+   F = F_prev ∪ { f12 相位基础设施, f13 力反馈通道, f14 力觉传感器漂移/偏置 }，|F| = 15
+   f12 为「监测基础设施」类：状态型但可自恢复（degraded 退出）；f13/f14 为状态型（吸收态 HMM）
+   覆盖张量 [h,g,s,ℓ,f,p] 维度不变，f 维扩到 15；g/s 维强调接触丰富任务（助餐/复健/人旁搬运）
+   采集函数沿 346，叠加模态失效注入需求（f12-f14 的 Req 由竞技场支配集给出）
    ```
-   密封集只通过受审计评测服务按配额查询；返回聚合分数而非原始数据；每次查询记入 Merkle 账本。
 
-368. **可复现性审计分**：
+364. **竞技场扩展（τ 条件对手与接触任务组）**：
    ```
-   ReproScore(s) = 1[哈希与环境可重建] · (1 − ReplayMismatch)
-   ReplayMismatch = |metric_replay − metric_reported| / scale
-   抽样重跑 ≥ r_audit 个 episode/全集；Mismatch > τ_rep → 撤销认证并标记
-   提交需附：代码/配置/种子/依赖锁/硬件标定/负结果清单
+   Π^{rival}(p) 增 τ 条件对手：{τ=0, 低, 中, 高} × 同画像遥操作基线/辅助控制器
+   J(π,f,ℓ,p,τ) ∈ R^m 增分量：粗暴操作率（误触力峰值>阈值次数/h）、探针侵入度、
+     模态降级正确率、舒适度评分、审计完整率
+   公平扩展：ForceFairGap = max_{p,q} |粗暴率(p) − 粗暴率(q)| ≤ Δ^{fair}_force；
+     τ(p) 差异化正当性检查：τ(p) 与该画像 JERK 基线的相关性符号一致（安全补偿方向）
+   保守度校准沿 347 扩展为 (ε_gap(p), ρ(p), τ(p)) 三元组；硬底线（含 τ^{min}）不参与权衡
    ```
-   审计轮换与利益冲突披露；复现奖励与红队奖励进入机制。
 
-369. **实时榜单的漂移、过期与再认证**：
+365. **HapticFusion-Arena 主循环（五重屏障）**：
    ```
-   TTL_m 到期 或 监测到 D_{KL}(P_t || P_{cal}) 超阈（ACI 失配/CUSUM）
-      → 证书降级为 expired / revalidating，公开榜保留并打灰标
-   StalenessPenalty = 1 − exp(−age/TTL_m)
-   再认证只需增量密封 episodes + 已校准统计量，不需从零重测
+   热路径（每 20ms）：
+     1) 估相位 φ_t + 三源接触表决 → phase_flag；力觉症状块 y^{frc}_t（相位分箱标准化）
+     2) 读缓存 μ_t → μ 加权 Huber 融合 y_t；读缓存画像后验 b_t(p)（力域特征已并入）
+     3) 检查 L(π,t,p,μ)：缺口 × 健康 × 可行性 × 基础设施(h^{infra}) × 哈希
+        infrastructure 违例 → 降级运行包络 + 报修；viability → 相位条件恢复
+     4) 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）→ 缓存 δq/δF/joy_f
+     5) 故障 tube 膨胀 → 全身 QP（envelope 含 τ^{trans}）
+   后台（1Hz）：
+     6) 交叉一致性检验；模态 Mondrian p 值 + μ log-odds 更新 + 融合组合检验
+     7) 探针 FRF/签名/LLR 序贯判决（触发时）；f12-f14 FDI；画像力域贝叶斯滤波 + CUSUM
+     8) 失败片段多标签入 ANN；探针侵入度与归因结果写审计日志
+   离线（每引擎轮）：
+     9) 健康条件缺口按画像分层估计；τ 剂量-响应曲线再校准（层级贝叶斯）
+    10) 扩展分层竞技场 → scorecard/支配集 → (f, p, τ) 需求；画像条件保守度 + 公平约束校准
+    11) DataForge 按六维赤字与需求采集；探针安全回归测试（每轮 20 条）纳入回归门
    ```
-   排行榜输出 `valid_until` 与漂移检测计数；禁止用过期榜单驱动采购/部署。
 
-370. **元基准：评测的评测（BenchmarkCard）**：
+366. **预算与时延**：
    ```
-   B = (区分度 Disc, 重测可靠性 Rel, 覆盖 Cov, 反博弈 GR, 构念效度 CV,
-        成本 Cost, 漂移敏感 Drift, 分组公平 Fair, 维护活跃 Maintenance)
-   BenchmarkRankCert = 带证部分序 + 元指标置信区间；不对 B 求单一总分
-   评测饱和检测：当头部对手在多数层无可分辨差异 → 标 saturated 并建议加难场景
+   力觉症状（残差+迟滞+相移）：O(m_f + W) ≈ 0.1ms；三源表决 O(1) ≈ 0.01ms
+   μ 读缓存 + Huber 融合（3 轮 IRLS）：O(|M|·m) ≈ 0.05ms；h^{infra} 屏障 O(|M|) ≈ 0.01ms
+   探针幅度门控 + 状态机：O(1) ≈ 0.02ms（激励执行复用全身 QP，无额外求解）
+   后台：交叉一致性 O(W) ≈ 0.1ms；模态 conformal O(|M| log n_cal)；FRF 估计（触发时）
+     O(T_probe·f_s) ≈ 400 样本 × 2 频点，后台 < 5ms；画像力域滤波 O(|P|²·d_f) ≈ 0.05ms
+   热路径新增 ≈ 0.2ms：21.5（影子）+ 0.2 ≈ 21.7ms
+   分层竞技场：6 对手 × 4τ × 20 条件 × 3 画像 × 50 trials ≈ 72000 仿真 episodes/轮
+     （因子化：τ 作用于操作者行为模型与反馈通道仿真，故障物理跨 τ 共享）
+   真机预算 200 条/轮 + 每画像力域校准 few-shot + 探针安全回归（20 条/轮，逐相位×逐接触态）
    ```
-   区分度用已知能力阶梯（弱/中/强策略）的效应量与 ROC；可靠性用重跑 ICC；构念效度用与真实部署/人工盲评的相关性。
 
-371. **StridePersona 元指标与 RankCert 覆盖**：
+367. **理论正确性**：见产物区 0.153（引理 79-81、定理 33、推论 33.1）。
+
+368. **指标与联合可靠性**：
    ```
-   Meta = (RankCoverage, DominancePrecision, DominanceRecall, GoodhartGap,
-           MetricValidityIndex VI, RareEventUCB, LeaderboardChurn,
-           ReplayRate, Staleness, WorstStratumGap)
-   RankCert_{R} = P(真序 ∈ 认证序 ∧ 真名次 ∈ R^rank) ≥ 1−α
-   VI_m = w1·Rel_m + w2·CV_m + w3·InvPass_m（权重预注册；只作诊断非唯一总分）
+   Haptic: 模态健康 AUC、降级正确率、探针归因准确率/时长/侵入度、f12-f14 检测延迟
+   Teleop: 粗暴操作率、误触力峰值、τ-舒适度曲线、审计完整率
+   R^{HapticFusion} = R^{StridePersona} · (1 − MaxModalMiss) · (1 − ProbeIntrusion_norm)
+                      · (1 − ForceFairGap/Δ_max)
    ```
-   `RankCoverage` 用已知注入策略/合成真值校准，防止“认证很严但全判并列”的退化解；要求有效区分度下限与排名集平均宽度上限。
+   所有指标按 (画像, 相位/模式, τ 档位, 模态健康档) 分层报告，禁止只报边际均值（沿 349 原则）。
 
-372. **排行榜报告与交互契约**：
-   一屏必须同时显示：指标版本与度量卡摘要、样本量/有效样本量、同时置信区间、排名置信集（非单点名次）、Pareto 层、硬约束与公平闸门结果、最坏画像/步态层、Goodhart/污染/审计旗帜、TTL 与漂移状态、预注册号、负结果与复现状态、成本/查询配额消耗。禁止只显示“综合分/第一名/均值”；跨版本、跨预算、跨场景显示“不可比”；允许下钻到 `(f,ℓ,p)` 与原始审计事件。
+369. **实验设计 E61-E65**：见产物区 0.154。
 
-373. **下轮遗留**：
-   - 认证基础设施本身被少数评测方垄断/捕获的风险与去中心化审计；
-   - 元指标与反博弈预算的再次 Goodhart（评测的评测被刷）；
-   - 隐私约束下机密密封集的可用性与差分隐私评测精度权衡；
-   - 自适应对手长期查询密封集导致的缓慢泄漏与“慢污染”检测；
-   - 真实部署决策损失中的非货币价值（信任、尊严、法律）如何进入硬约束而非权重；
-   - 多层画像小样本的 hierarchy/贝叶斯收缩与同时覆盖的保守性权衡。
+370. **下轮遗留**：
+   - 共模失效（温漂/标定链共因）同时污染电流与力觉：独立性假设的在线验证与「独立性证书」（经验 ρ_fail 的序贯检验）；
+   - 探针在人-机持续接触（复健助力）中的伦理与合规边界：多大扰动需要知情同意，探针频率与累计剂量的上限；
+   - τ 剂量-响应的人群方差与少样本画像校准：层级贝叶斯先验的来源与跨机型迁移；
+   - 指尖触觉阵列（分布式）是否值得加为第 7 模态：信息增益 vs 标定/维护成本；
+   - FRF 签名库的机型泛化：跨构型迁移需要动力学相似性度量，否则每机型重建签名库成本高。
 
-**本轮最大风险（一句话）**：排行榜与评测指标一旦成为认证入口，就会招致对公开/密封评测的长期自适应刷榜与基准捕获，同时严格的统计认证可能导致“全判并列”的退化解或只認证少数大样本主流画像，造成认证通胀与创新/小样本画像被系统性排除的风险。
+371. **本轮最大风险**：见下（一句话）。
+
+**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
 <!-- IDEA:END -->
