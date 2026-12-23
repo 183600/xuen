@@ -98,372 +98,326 @@ v2 已确认的四个瓶颈（终止检测 17%→90%、1s 级延迟/3 GPU 每机
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# RAPID-SKILL v3: 技能中心 · 配速与续航感知 · 双臂角色化的 UniBot-V1 通用操作方案
+# RAPID-SKILL v4: 语义情境图驱动 · 技能中心 · 配速/续航 · 双臂角色化的 UniBot-V1 通用操作方案
 
-> 检索日期：2026-12-22。基于 v2 迭代：P0 三件套（SKT/SPT/LSS）冻结；VAMC 升级为 **EPC 配速-续航控制器**；新增 **SUS 系统续航/状态卫生**与 **BIC 双臂角色化协调**；v2 的 9 个创新点全部保留，清单 12 项封顶并设冻结线。灵感词：UniBot世界挑战赛 / 续航能力 / 双臂协作。所有外部信息见 §16。
+> 日期：2026-12-23。基于 v3（检索 2026-12-22）：P0 三件套 SKT/SPT/LSS 冻结；I6 由 SBD 换血为 **SSM（Semantic Situation Map，语义情境图）**，SBD 并入 JSP 训练采样；PCG 保留 P2 做逐帧规范化前端；原有 EPC/SUS/BIC/JSP/RFR/EVA/ASA 保留并接入 SSM。清单仍 12 项封顶（P0=3，P1=6，P2=3）。灵感词：**语义建图 / UniBot-V1**。外部事实与接口以 v3 §16 已核来源为准，本轮新增内容为设计/推断并显式标注。
 
-## 0. 本轮更新摘要（v2 → v3）
+## 0. 本轮更新摘要（v3 → v4）
 
-| 维度 | v2 | v3（本轮） | 依据 |
+| 维度 | v3 | v4（本轮） | 依据/说明 |
 |---|---|---|---|
-| 元控制 | VAMC 预算/元控制器 | **I10 EPC**：任务级配速计划 + 在线重配速 + active-time ratio | 180s×32 任务×10 次的排名比总量与稳定性；TabTabTab“完成姿势停留 >1 分钟”是续航浪费（2026-12-18 复盘） |
-| 系统工程 | 接口检查清单 | **I11 SUS**：长会话续航（泄漏审计/滚动重启/soak ≥8h）+ BRS 换电自检 | G1 官方续航约 2h、快拆电池（官网参数页，2026-12-22）；官方 §6 延迟波动计入可信度；评测为预约时段制 |
-| 双臂 | `bimanual` 仅作技能 token | **I12 BIC**：lead/support 角色 + 三种协调模式 + support 臂低频保持 + 双臂同步切片 | 官方“抓取、放置与双手协调”三大支柱（challenges 页，2026-12-22）；T16/T18/T19 rubric 实证 stabilize–manipulate 配对；arXiv:2612.27965 时间对齐 |
-| 接口认知 | 基本一致 | 新增：`action.pivot[7]` 必返、token 三重校验、N 台随机顺序评测（N 另行公布）、官方双部署方案 | https://github.com/unitreerobotics/unibot_submission（检索 2026-12-22） |
-| 排行榜 | Coming Soon | 仍 Coming Soon；TabTabTab 31.6%/52.1 维持“团队自报”定位 | leaderboard.html（检索 2026-12-22）；其博客本轮为 SPA 空壳，正文沿用 2026-12-22 早前检索 |
+| 感知与状态 | PCG 逐帧规范化 + grounding；各模块各自从当前帧推断 | **I6 SSM**：UniBot-V1 离线先验语义图谱 $\mathcal{A}$ + 在线概率情境图 $\mathcal{M}_t$，统一提供实体/谓词/锚点/依赖查询 | v3 已核：4 相机 + 双臂/EE/夹爪状态、无 task id、5 类泛化、T16/T18/T19 人为干扰（v3 §1.1–1.4） |
+| 清单换血 | I6 SBD（P1）、I7 PCG（P2） | **I6 = SSM（P1）**；SBD 并入 JSP 采样；PCG 仍 P2、缩为逐帧前端 | 遵守 v3 冻结线：12 项不净增，只换血/深化 |
+| 人为干扰 | SPT 按进度下降/停滞间接发现 | SSM 直接做**语义状态回归检测**（folded→unfolded / zipped→open / object moved），触发 RFR/EPC | v3 §1.3 已核 rubric 与 human 干扰 |
+| 双臂 | support_anchor 为字符串参数 | support_anchor 绑定 SSM 区域/节点位姿分布；支撑保持 = 锚点漂移谓词 | 与 BIC 接口对齐；`map_version` 随计划同步 |
+| 泛化五轴 | PCG 处理背景/FOV，SKT/SPT 吸收泛化 | SSM 显式对象/部件/关系先验 + 跨帧身份关联，直接攻未见物体、干扰物、人为干扰 | 设计假设，需实验验证 |
+| 总清单 | 12 项 | **12 项不变**：P0=3（SKT/SPT/LSS），P1=6（JSP/RFR/SSM/EPC/SUS/BIC），P2=3（PCG/EVA/ASA） | 冻结线继续有效 |
 
-**一句话**：v3 不改 v2 的骨架，而是把三个灵感词变成三块“复用 SPT/LSS 基础设施、几乎纯软件”的增量——配速（EPC）管 180 秒怎么花，SUS 管 4 小时会不会漂，BIC 管双手怎么不打架。
+**一句话**：v4 只换一块基石——把“每帧各自猜世界”换成“一张共享的、带置信度和时效的语义情境图”；其余模块通过查询接口受益，不推倒 v3 骨架。
 
-## 1. 赛事、接口与预算（v3 复验版）
+## 1. 赛事、接口与约束（沿用 v3 复验，作为 SSM 设计约束）
 
-### 1.1 任务集与排名
+### 1.1 任务与语言
 
-- 官方定义：**32 项真实世界桌面操作任务，涵盖抓取、放置与双手协调**（grasping, placement and bimanual coordination）（https://unibot.unitree.com/challenges.html，检索 2026-12-22）。32,000 演示 / 169 小时，5 类泛化（位置变化、干扰物、背景差异、未见物体、人为干扰），通才赛道单模型，按平均成功率（首要）与步骤分（次要）排名。
-- 排名目标（字典序）：$\max \mathbb E[S_{\text{succ}}]$，$\mathbb E[S_{\text{step}}]$ 作 tiebreaker；训练用 SPT 进度估计构造可微代理（同 v2）。
-- 官方排行榜/Runs 仍 Coming Soon（检索 2026-12-22）；TabTabTab 自报 31.6% / 52.1（2026-12-18）仅作强队证据。
+- UniBot-V1：**32 项真实世界桌面操作任务（抓取、放置、双手协调）**，32,000 演示 / 约 33,276 episodes / 169h，5 类泛化（位置变化、干扰物、背景差异、未见物体、人为干扰）；排名按平均成功率（首要）与步骤分（次要）。官方排行榜截至 2026-12-22 仍 Coming Soon，TabTabTab 31.6% / 52.1 仅作团队自报证据（v3 §1.1/§2.1）。
+- 观测：4 相机 480×640 RGB + 双臂 7+7 + 双 EE 位姿 6+6 + 双夹爪 1+1 + 下肢 15 + language；**无 task id**。动作：`action.pivot[7]`（shared）+ 双臂 joint/ee + 夹爪 + `meta.token`（握手与每步校验）；`action_chunk_size` $T_a$ 固定，`get_action` 一次返回双臂同步 $T_a$ 步（v3 §1.2）。
+- 评测：N 台机器人数量主办方另行公布、**随机顺序**、端口 8765 起精确等于 N；官方两种部署（独立进程或共享后端 + 每端口状态隔离）；§6 可信度条款可能公示逐步响应延迟及波动、动作统计规律（v3 §1.2）。→ SSM 必须状态隔离、边界清晰、延迟可测。
 
-### 1.2 接口要点（复验 https://github.com/unitreerobotics/unibot_submission，检索 2026-12-22）
+### 1.2 rubric 实证与语义谓词来源（v3 §1.3）
 
-- policy 类：`metadata`（control_space / obs_delta_indices / image_resize / action_chunk_size / token）+ `get_action(obs)` + `reset()`。
-- 观测 4 相机（480×640 RGB）+ 双臂 7+7 + 双 EE 位姿 6+6 + 双夹爪 1+1 + 下肢 15 + language；动作 `action.pivot[7]`（shared，joint/ee 都必须返回）+ 双臂 joint 或 ee + 双夹爪 + `meta.token`（握手 + **每步**校验）。
-- `action_chunk_size` $T_a$ 在 metadata 固定；`get_action` 一次返回双臂同步的 $T_a$ 步。
-- **评测机器人数量 N 由主办方另行公布、随机顺序**；端口 8765 起、数量精确等于 N；官方推荐两种部署：①每端口独立进程（N 份显存）②共享模型 + 自实现调度（必须并发 + 每端口状态隔离）。
-- **§6 可信度**：逐步响应延迟及波动、动作统计规律可能随成绩公示。
-- 数据集：HF collection 32 repo / ~33,276 episodes / LeRobot v3 / Apache-2.0（https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset，检索 2026-12-22）。
-
-### 1.3 双臂任务 rubric 实证（检索 2026-12-22）
-
-| 任务 | rubric | human 干扰 | 双臂解读 |
+| 任务 | rubric（权重） | 人为干扰 | SSM 需要维护的语义 |
 |---|---|---|---|
-| T16 叠毛巾 (Hard) | 挥正 20→上下对折 20→抓左对折 20→抓右对折 20→放旁边 20 | 双人注记均为“将叠完的毛巾翻开”（双边回滚） | 挥正/对折是 symmetric 双臂；后半段可 sequenced |
-| T19 拉上拉链 (Medium) | 摆正收纳包 50→拉上拉链 50 | “拉上拉链之后拉开” | 拉链 = 一手固定布料/拉链座（support）+ 一手拉头（lead） |
-| T18 收拾书包 (Medium) | 抓文具盒 25→抓书包拉过来 25→放入 25→拉上拉链 25 | 分别移动文具盒/书包 | 步骤 2+3 天然是“一臂拉书包 + 一臂放盒”的时间重叠（stabilize–manipulate） |
+| T16 叠毛巾 Hard | 挥正(20)→上下对折(20)→抓左对折(20)→抓右对折(20)→放旁边(20) | 双人注记均为“将叠完的毛巾翻开”（双边回滚） | 毛巾四角/左右边、折叠层数/朝向、各阶段状态 `folded_k`，检测 unfolded 回归 |
+| T19 拉上拉链 Medium | 摆正收纳包(50)→拉上拉链(50) | “拉上拉链之后拉开” | 收纳包姿态、拉链头位置、`zipped` 状态，检测 open 回归 |
+| T18 收拾书包 Medium | 抓文具盒(25)→抓书包拉过来(25)→放文具盒入包(25)→拉上拉链(25) | 分别移动文具盒/书包 | 文具盒/书包/包口/包内区域、支撑锚点“书包被拉近”、`contained` 关系，检测 moved 回归 |
 
-推论：官方把重叠的双手动作拆成独立计分子目标——**评分上可分解、执行上必须协调**。这正是 rubric 感知技能分解（SKT）+ 双臂角色化（BIC）的用武之地。
+### 1.3 本体与时间/算力约束（v3 §1.4/§1.5）
 
-### 1.4 G1 本体约束（https://www.unitree.com/cn/g1，检索 2026-12-22）
+- G1 约 2h 续航、快拆电池、单臂 5 DOF（标准版无腕）、负载约 2–3kg、臂展 0.45m、腰部 1 DOF；`action.pivot[7]` 是双臂工作空间补偿第一来源。
+- 每集 180s 预算；服务需在 N 端口 × 数小时会话中稳定；推理预算目标 ≤1 GPU/机器人；SSM 必须轻量、有界、可重置。
+- G1 相机内外参/标定稳定性未在 v3 已核信息中确认 → SSM **不得假定精确外参**；有标定用几何，无标定用 EE 运动学 + 多视角学习式融合 + 不确定度。
 
-- **续航约 2h**；9000mAh 快拆电池；充电器 54V/5A（≈270W；9Ah×54V≈486Wh → 理论充满约 1.8h，估算）。
-- 单臂 5 DOF（标准版无腕部自由度；EDU 可选 +2 腕 / Dex3-1 灵巧手）；手臂负载约 2–3kg；臂展 0.45m；腰部 1 DOF；下肢通过 `action.pivot[7]` 补偿。
-- 推论：评测日每台约 2h 必换电 → 换电 = 重上电 = 零位/相机/夹爪可能微漂移 → 需要标准化自检（见 I11·BRS）。双臂协调的工作空间补偿第一来源是 pivot/腰部，而非腕部。
+## 2. 问题重述：为什么需要语义情境图
 
-## 2. 头部证据与瓶颈（v2 结论 + 两个新推断）
+### 2.1 直觉
 
-### 2.1 TabTabTab 公开证据（自报，非官方榜单）
+前几版把技能 taxonomy、终止检测、低延迟服务、配速、长会话稳定、双臂角色都补齐了，但感知层仍是“当前帧 → 当前猜测”。这会造成：
 
-沿用 v2（2026-12-18 复盘，本轮重抓其博客为 SPA 空壳、正文无法复核，引用上一轮 2026-12-22 检索）：31.6% 成功率 / 52.1 步骤分；FLUX 3 Action 主模型 + Qwen3.5-9B LoRA orchestrator（每 0.5s 看相机）；整任务 prompt 0.19 progress/0% 成功 → 子任务 prompt 0.76/31%；orchestrator 选步 93.7%、终止检测早期 17%→最终 90%；32 步计划按 16 步服务、隔次真跑其余缓存；8 台 × 3 张 H20；纯真机数据（sim 数据真机不迁移、放弃 RL）；相机 FOV 不匹配一票否决；夹爪故障靠 live monitor 发现；同 checkpoint 同场景 17% 翻转、100 episodes 可分辨约 12 个百分点。
+1. **重复且不一致的世界假设**：SPT/BIC/RFR/EPC 各自从当前观测推断对象与状态，容易在遮挡/干扰/视角变化时给出互相矛盾的判断。
+2. **指代无法落地**：指令中的“左边/右边/里面/拉过来/拉链头/毛巾角”需要对象-部件-区域-关系图，而非单帧检测框。
+3. **状态回归不可见**：人为干扰让已完成子目标被撤销（翻开、拉开、移动）；仅看进度条无法区分“还在继续”与“被回滚”，需要显式状态谓词及历史。
+4. **泛化缺少结构化先验**：未见物体/干扰物/背景变化下，纯端到端策略缺少可迁移的语义结构；离线先验图谱能把 rubric 与演示中的对象/部件/区域/变化结构化。
 
-### 2.2 本轮两个新推断（来源：我们自己的架构分析，非 TabTabTab 报告）
+### 2.2 可检验假设
 
-- **推断 1｜双臂“计划代际撕裂”**：16/32 缓存切片是单臂思维。若左右臂独立走缓存/重规划（或级联只对一臂触发），两臂会拿到不同代际的计划；在 fold/zip 需要亚秒级相位配合时，一次撕裂 ≈ 一次对折/拉链失败。$T_a=16\approx0.53$s 的服务粒度下这必然发生，除非**显式保证双臂同源同步**（接口不阻止，取决于选手实现）。
-- **推断 2｜长会话性能漂移**：N 端口 × 4h+ × 数千 episodes 的 Python 服务，存在内存泄漏（SPT 时序窗口、缓存字典、日志、websocket 队列）、`reset()` 不彻底的跨 episode 状态污染、GPU 热降频/显存碎片、批处理队列退化；后段评测的 p95 与成功率悄悄劣化，而官方 §6 恰把延迟波动计入可信度。评测预约时段制 + N 随机顺序意味着无人豁免。
+- **H1（grounding）**：注入 SSM 后，技能参数 grounding（目标对象/部件/区域）准确率显著高于仅 PCG 逐帧 grounding，尤其在干扰物/未见物体子集。
+- **H2（回滚）**：SSM 的语义状态回归检测能在 <1s 内发现人为干扰，降低无效继续执行并提高重试/恢复后的步骤分。
+- **H3（双臂）**：SSM 锚点位姿分布能让 BIC 的支撑保持失败率下降；`plan_generation_gap` 与 `map_version` 不一致为 0。
+- **H4（成本）**：SSM 更新开销 <20ms/次、显存增量可忽略，不破坏 LSS 的延迟/成本目标与 SUS 的 8h soak。
 
-### 2.3 可攻击缺口（v3 视图）
-
-G1 技能终止/进度（SPT）；G2 延迟/成本（LSS）；G3 技能共享（SKT/SBD）；G4 真机失败恢复（RFR）；G5 感知/接口鲁棒（PCG）；**G6 时间预算治理（新，EPC）；G7 长会话稳定性（新，SUS）；G8 双臂协调（新，BIC）**。
-
-## 3. 系统总览（v3）
+## 3. 系统总览（v4）
 
 ```
-4 相机 + 双臂/夹爪/下肢状态 + 指令 l（无 task id）
+4 相机 + 双臂/夹爪/下肢 + 指令 l（无 task id）
         │
         ▼
-[PCG 感知规范化：FOV/裁剪/色彩/背景] → [技能参数 grounding：对象/部件/3D/缺失检测]
-        │
-        ├──────────────► [SPT 技能进度/终止头] ──► p_done, p_boundary, ρ_t, 熵, 停滞/回滚
-        │                   ▲ 双臂差分特征 + 支撑保持谓词（v3）
-        ▼                   │
-[技能选择器：指令 → 技能序列 + 参数（含 BIC 角色标注）]
-        │
-        ▼
-[EPC 配速-续航控制器（v3，原 VAMC 升级）] ──► 每技能时间配额 c_k / 在线重配速 / SECURE-YIELD
-        │                        │
-        ▼                        ▼
-[技能条件策略：WAM/VLA，技能边界/OOD/停滞时调用]        [元动作：CONTINUE/SWITCH/RECOVER/REPLAN/SECURE/YIELD]
-        │
-        ▼
-[LSS：技能级缓存 + 投机执行 + 级联 + deadline 调度]
-        │  （v3 硬约束：双臂同源计划 + 缓存切片版本号同步推进）
-        ▼
-[快技能控制器执行 30–50Hz] ──► [RFR 故障监控] ──► [SUS 状态卫生断言/泄漏审计（v3）]
-        ▲
-        └── SKT 技能库 / SBD 技能均衡 / 真机失败飞轮 / BIC 模式谱（离线）
+[PCG 逐帧规范化：FOV/裁剪/色彩/背景] ──► [SSM 观测前端]
+                                              │
+      UniBot-V1 离线先验图谱 A ────────────────┤
+      (32 rubric + 33k 演示 + 谓词库)          ▼
+                                     [SSM 在线情境图 M_t]
+                                     (对象/部件/区域/关系/状态
+                                      + 信念 + 不确定度 + 时效 + map_version)
+                                        │ Q_ent / Q_pred / Q_anchor / Q_plan_ok
+        ┌───────────────┬───────────────┼───────────────┬──────────────┐
+        ▼               ▼               ▼               ▼              ▼
+ [SKT 参数绑定]   [SPT 进度/终止/回滚] [BIC 支撑锚点] [EPC 依赖/降级] [RFR 重抓目标]
+        │               │               │               │              │
+        └───────────────┴───────┬───────┴───────────────┴──────────────┘
+                                ▼
+ [技能选择器 + EPC 配速控制器] → [技能条件策略 WAM/VLA]
+                                ▼
+ [LSS 技能级缓存/投机/级联/deadline；硬约束：双臂同源同代 + map_version 同步]
+                                ▼
+ [快技能控制器 30–50Hz] → [RFR 故障监控] → [SUS 状态卫生断言/泄漏审计]
 ```
 
-## 4. SKT：Rubric-Derived Skill Taxonomy & SkillGraph（P0，冻结）
+## 4. I6 SSM：Semantic Situation Map（P1，本轮换血核心）
 
-- 32 个 `info.json` 的 `score_steps`（约 100 个子目标）→ 约 12 个共享技能 token + 参数 schema + SkillGraph（任务 × 子目标 × 技能 × 权重 × 演示帧区间）。技能词表、schema、标注流程同 v2（grasp/place/insert/extract/stack/fold/zip/rotate/pour/sort/pack/bimanual）。
-- **v3 增量（吸收 BIC）**：每个子目标标注双臂模式谱：`symmetric`（对称同时动，如抖毛巾）/ `leader-follower`（主从，如一臂拉书包一臂放盒）/ `sequenced`（序贯）。标注方法：演示中左右臂 EE 速度同时超阈值的时间占比自动统计 + VLM 抽检 10%。
-- 指令 → 技能序列映射不依赖 task id（句向量/LLM + rubric 关键词回退 + SPT 停滞重规划）。
-- 风险与缓解同 v2：rubric 歧义（折叠/倾倒边界模糊）→ 人工抽检、复合技能、SPT 闭环校验。
+### 4.1 动机
 
-## 5. SPT：Skill Progress & Termination Head（P0，冻结）
+- 既有方案（含 v3）没有共享的持久世界状态；各模块每帧重新推断，无法稳定处理部件/区域指代与人为回滚。
+- UniBot-V1 提供 32 rubric + 约 33k 演示，足以离线构建任务语义先验图谱，不需要新采集即可先验证。
+- 泛化五轴中“未见物体、干扰物、背景差异、人为干扰”本质上是语义关联与状态一致性问题。
+- v3 冻结线要求不净增：SBD 的均衡采样并入 JSP，腾出 I6 槽位给 SSM；PCG 仍做逐帧规范化。
 
-- 10–50M 轻量时序头（冻结 DINOv2/SigLIP + 时序 Transformer/GRU；<20ms，每 8–16 tick 推理一次），输入 $o_{t-L:t}$、本体状态、技能 token/参数，输出 $p_{\text{done}}, p_{\text{boundary}}, \{p_k\}, \rho_t, u_t$、stall、rollback。损失：focal BCE + 边界 + 顺序/单调/时序/校准正则；共形校准 + 滞回（$\tau_{\text{done}}\approx0.85$–0.9，$N_{\text{on}}=2$–3）。标签：rubric 顺序 + VLM 伪标注 + 变化点（夹爪开合/位移/光流）+ DTW + 人工抽检 10%。打 TabTabTab 终止 17%→90% 的痛点。
-- **v3 增量（吸收 BIC/EPC）**：
-  - 输入加入**双臂差分特征**：左右 EE 相对位姿、双夹爪状态差、（对 fold）两臂间距收敛趋势；谓词如“对折完成 = 两臂间距 < d 且毛巾角点聚拢”。
-  - 输出加 **support 保持谓词** $p_{\text{hold}}$（支撑物体/姿势未漂移的概率），供 BIC 的 support 臂 drift 检测。
-  - $\rho_t$ 同时喂给 EPC 做配速对照（见 §7）。
-- 风险与 kill criteria 同 v2：边界 F1 < 0.8 或优于不了 VLM 终止 → 回退子任务 prompt + VLM 终止，SPT 仅监控。
+### 4.2 差异（相对 v3 与常见方案）
 
-## 6. LSS：Latency- & Cost-Aware Skill Serving（P0，冻结）
+| 方案 | 表示 | 时间一致性 | 任务语义 | 对下游的作用 |
+|---|---|---|---|---|
+| PCG（v3） | 图像规范化 + 单帧 grounding | 无显式状态 | 弱 | 只提供当前帧 |
+| 常见 VLA 隐状态 | 隐式 token/embedding | 隐式、不可校验 | 无显式 rubric 谓词 | 难审计、难回滚 |
+| **SSM（本项）** | 显式概率图（对象/部件/区域/关系/状态） | 身份关联 + 信念/时效 + 版本 | 来自 rubric 与演示的参数化谓词 | 统一查询接口、可校准、可审计、可回退 |
 
-- 技能级计划缓存（键：技能+参数+状态桶+指令哈希；失效：技能切换/停滞/回滚/OOD/故障）、投机执行（$T_a$ 固定、内部 $H_{\text{plan}}=kT_a$，慢模型每 $k$ 次请求跑一次）、级联路由（不确定性 $u_t$ 门控慢调用）、deadline 调度、共享后端批处理、p95/动作规律性监控。目标：慢调用 -50%、GPU/机器人 ≤1（TabTabTab 式基线约 3 张 H20/台，检索 2026-12-22 复核）。RTC/REMAC 式 chunk 拼接防边界跳变。
-- **v3 增量（吸收 BIC）——双臂同步切片硬约束**：
-  1. 一次 `get_action` 返回的双臂动作必须**同源同代**：同一计划生成、同一版本号；
-  2. 缓存切片推进时双臂计数器同步（禁止“左臂新计划右臂旧缓存”）；
-  3. 级联触发时**成对失效**：任一臂触发重规划 → 双臂计划整体重生成（support 臂的重规划由 BIC 单独低频处理，见 §8）；
-  4. 元数据与监控按“双臂计划代差”新增指标：`plan_generation_gap`（应恒为 0）。
-- 成本模型同 v2：$C_{\text{ep}}=N_{\text{slow}}T_{\text{slow}}+N_{\text{fast}}T_{\text{fast}}+N_{\text{orc}}T_{\text{orc}}$（GPU·s），success per GPU·h 与 $/100 episodes 作一等指标。
-- 风险与回退同 v2：缓存陈旧→状态偏差检查/短有效期；动作异常→退回每 chunk 调慢模型的安全模式。
+### 4.3 严谨定义
 
-## 7. EPC：Endurance-Pacing Controller（P1，新，由 VAMC 升级）
+**离线先验图谱**：对任务族/指令 $i$，
+$$\mathcal{A}_i=(V^0_i,E^0_i,\Phi^0_i),$$
+其中 $V^0_i$ 含对象类、部件、区域、状态变量；$E^0_i$ 含空间关系（on/in/left-of/attached）与任务关系（precondition/effect/support-anchor），每条边有先验权重；$\Phi^0_i$ 为与 rubric 子目标绑定的谓词模板及变化要求（如 $\Phi_{\text{folded}}: \text{fold\_level}\ge2$，$\Phi_{\text{zipped}}: \text{zipper\_closed}=1$）。由 32 个 `info.json` 的 `score_steps` + 33k 演示自动统计 + VLM 伪标注 + 10% 人工抽检得到。
 
-### 7.1 动机
+**在线情境图**：
+$$\mathcal{M}_t=(V_t,E_t,\ell,\nu_t),$$
+$V_t$ 中每个节点 $v=(id,c,b_t(\xi,\psi),\sigma_t,\tau_t,\text{prov})$：类别/角色 $c$，位姿与状态后验 $b_t(\xi,\psi)$，不确定度 $\sigma_t$（协方差/熵），最后观测时刻 $\tau_t$，证据来源 $\text{prov}$。边 $e=(u,v,r)$ 的概率 $p_t(r(u,v))$。$\ell$ 为指令条件，$\nu_t$ 为图版本号。
 
-- 排名按 32 任务 × 10 次 × 5 类泛化的**平均**成功率/步骤分——耐力赛逻辑：拼的是每集 180s 的稳定产出，不是单集极限。TabTabTab 自述机器人在完成姿势上停留 >1 分钟（2026-12-18）——这就是“续航浪费”的直接证据。
-- v2 的 VAMC 只有“剩余时间/慢调用预算”两个标量；v3 把预算治理提升为**配速（pacing）**：像马拉松一样按赛段分配体力，而不是靠体感冲刺。
+**更新算子**：
+$$\mathcal{M}_t=\operatorname{Prune}\circ\operatorname{Filter}\circ\operatorname{Assoc}\circ\operatorname{Predict}(\mathcal{M}_{t-1}, o_t, a_{t-1}, \ell),$$
+- Predict：由 EE/关节运动学与 `action.pivot[7]` 做机器人运动补偿；
+- Assoc：外观嵌入 + 几何 + 状态兼容性匹配，Hungarian/注意力；新实体需连续 $m$ 次支持才插入，滞回防抖；
+- Filter：节点位姿/状态贝叶斯/粒子更新；谓词概率经温度/共形校准；
+- Prune：bounded capacity + 陈旧节点降权/淘汰（$\sigma_t$ 随 $\tau_t$ 增长；保留最近证据）。
 
-### 7.2 任务级配速计划（离线）
+**查询**：
+$$Q_{\text{ent}}(ref;\mathcal{M}_t)\to\{(id,\hat p)\},\quad
+Q_{\text{pred}}(\phi;\mathcal{M}_t)\to(\hat p_\phi,\Delta\hat p_\phi),\quad
+Q_{\text{anchor}}(role)\to b_t(\xi_{\text{anchor}}),$$
+以及 `Q_plan_ok(skill)` 返回前置谓词是否满足及置信度。$\Delta\hat p_\phi$ 用于状态回归（回滚）检测。
 
-对任务 $i$，rubric 步骤 $k$（权重 $w_k$，技能 token $s_k$）：
+**不变量**：技能执行期间绑定的节点 id 稳定；`map_version` 单调递增并与 LSS `plan_generation` 同步；reset 清空 episode 节点、保留 $\mathcal{A}$；每 episode 唯一 id 校验；内存/节点数有上界。
 
-- 演示统计耗时 $\bar t_k$（SkillGraph 帧区间）与方差；SPT 上线后用真实 episode 校准。
-- 配额 $c_k=\bar t_k \cdot \gamma_k$，$\gamma_k$ 为难度系数（接触丰富/变形体技能放宽：插入/折叠/倾倒 $\gamma\in[1.3,1.6]$；简单抓放 $\gamma\in[0.8,1.0]$）。
-- 约束 $\sum_k c_k \le 180 - t_{\text{reserve}}$，预留 $t_{\text{reserve}}\approx 20$–30s 给恢复/重试/SECURE。
-- 输出：配速曲线 $V_i(t)$（$t$ 时刻应达到的累计 rubric 分）。
+### 4.4 离线：UniBot-V1 语义先验图谱构建
 
-### 7.3 在线重配速（每 SPT 周期）
+1. **Rubric 解析**：遍历 32 个 `info.json` 的 `score_steps`（约 100 个子目标），抽取技能 token（复用 SKT）、权重 $w_k$、目标对象/部件/区域、完成谓词模板、可能的回滚谓词（如 folded→unfolded）。
+2. **演示挖掘**：对官方演示（LeRobot v3，约 33,276 episodes）做自动事件检测：夹爪开合、EE 位移/速度、接触变化、光流/变化点、容器包含关系；按任务/技能聚类，统计对象/部件词表、典型区域（左侧折叠区、包内、旁边）、演示耗时 $\bar t_k$（同时回填 EPC 的配速统计）。
+3. **谓词库**：每个谓词给出可计算定义（几何条件 + 关系条件 + 时间稳定性）与变化方向；VLM 伪标注 + 10% 人工抽检，报告标注一致性；输出与 SKT SkillGraph 共用的节点/边 ID。
+4. **产出资产**：`unibot_semantic_prior_atlas`（图谱 + 谓词库 + 典型变化签名 + 校准先验），作为下一轮可复现实验资产；标注为本方案设计产物（非官方发布）。
 
-- 进度偏差 $e_t=\rho_t - V_i(t)$（SPT 的在线步骤分估计 vs 配速曲线）：
-  - $e_t > 0$（超前）：允许更稳执行；对接触技能降低速度/提高确认帧数；
-  - $e_t < -\theta_{\text{slow}}$（落后）：提高慢调用频率、启用更激进重定时（RACE/PTS 式把 chunk 时间参数压向物理极限，接触技能除外）、对当前步骤判“低权重且难”则**降级执行**（快速完成拿部分分，不追求完美）；
-  - $e_t < -\theta_{\text{skip}}$（严重落后）：SECURE——跳到剩余可达子目标中“成功概率 × 权重”最大者，或直接 SECURE 已完成部分。
-- 元动作表（继承 VAMC 并参数化）：CONTINUE / SWITCH / RECOVER / REPLAN / **PACE-DOWN（超前，求稳）** / **PACE-UP（落后，提速或降级）** / SECURE / YIELD。
-- 决策规则：$\max_a \mathbb E[\hat P_{\text{succ}}(t+\Delta)\mid a]$ s.t. $\tau_{\text{rem}}\ge0, B_{\text{slow}}\ge0$；慢调用性价比 $\Delta\hat P_{\text{succ}}/\Delta t_{\text{slow}} > \lambda_{\text{time}}(e_t)$，$\lambda_{\text{time}}$ 随落后程度自适应下调（落后时更愿意花时间换成功）。
-
-### 7.4 新一等指标：active-time ratio
-
-$$
-\text{ATR} = 1 - \frac{t_{\text{stall}} + t_{\text{wait}} + t_{\text{redundant}}}{180},
-$$
-
-- $t_{\text{stall}}$：SPT 判停滞的时长；$t_{\text{wait}}$：等待慢模型/缓存的空转；$t_{\text{redundant}}$：已完成子目标上的残留执行（TabTabTab 的“停留 >1 分钟”属于此类）。
-- **目标 ATR ≥ 0.85**（对照：若停留 1 分钟 + 空转 20s，ATR ≈ 0.33——按 TabTabTab 自述行为推算的示意下界，非其官方数据）。
-- 报告口径：ATR 与成功率/步骤分同报；EPC 消融（on/off）看 ATR 与“完成子目标数/集”。
-
-### 7.5 与其他模块的耦合
-
-- SPT：提供 $\rho_t$、stall、rollback 与每技能完成事件（配速计账的输入）。
-- LSS：EPC 的 PACE-UP 提高 $\tau_{\text{slow}}$ 通过率（更愿意慢调用）；SECURE 减少“高成本低回报”技能的慢调用。
-- RFR：RECOVER 的重试上限由剩余配额 $c_k - t_k^{\text{used}}$ 决定（时间不够就不重试，转 SECURE）。
-- 评测自检：每集记录配速偏差曲线，离线校准 $\gamma_k$ 与 $\bar t_k$。
-
-### 7.6 风险与 kill criteria
-
-- 配速计划过拟合演示时长（真实 episode 分布漂移）→ 在线校准 + 温和的 $\theta$ 阈值；EPC 只建议不强制（最终决策仍过元控制器安全性检查）。
-- 降级执行可能破坏后续子目标前提 → 降级仅对“无后续依赖”的步骤（查 SkillGraph 依赖）。
-- **Kill**：EPC on 使成功率下降 >2 个百分点（配对 100 episodes）→ 关闭 PACE-UP 降级路径，只保留 ATR 监控与 SECURE。
-
-## 8. SUS：System Endurance & State Hygiene（P1，新）
-
-### 8.1 动机
-
-- 评测为**预约时段制**、N 台随机顺序、服务需在线数小时（challenges 页流程 4–6 步；README §5，检索 2026-12-22）；官方 §6 将逐步延迟波动与动作统计规律计入可信度并可能公示。
-- 推断 2（§2.2）：数千 episodes 的 Python 服务必然面临泄漏/污染/漂移。这类故障不响铃——只是后段成绩变差。
-- 本体侧：G1 续航约 2h + 快拆电池（官网，检索 2026-12-22）→ 换电是评测日必然事件；换电后零位/相机/夹爪微漂移会让“手感”悄悄变化（TabTabTab 的 FOV/夹爪教训同源）。
-
-### 8.2 威胁模型与对策
-
-| 威胁 | 典型来源 | 对策 |
-|---|---|---|
-| 内存泄漏 | SPT 时序窗口累积、缓存字典无淘汰、日志无轮转、msgpack/websocket 缓冲 | 每 episode 边界断言：RSS 增量、缓存条目数、待处理队列深度均在界内；超界告警并强制 GC/清理 |
-| 状态污染 | `reset()` 清理不全（SPT 历史、技能进度、EPC 配额、缓存版本、故障标志、RFR 计数器）、episode id 混淆 | reset() 全量自检清单 + **episode 唯一 id 校验**（每步核对 obs 期号）；单测覆盖“连续两集状态零残留” |
-| 计划代差 | 双臂/多模块缓存不同步 | 见 LSS 同步切片；`plan_generation_gap==0` 断言 |
-| GPU 漂移 | 显存碎片、热降频、批处理队列积压 | 启动预分配（torch.cuda.memory 预留）、worker 温度/利用采样、批处理窗口恒定 |
-| 吞吐漂移 | 句柄泄漏、连接半开、日志 IO 阻塞 | 滑动窗口 p50/p95 监控 + 漂移告警（p95 相对会话开始 >10% 即告警）；日志异步轮转 |
-| 服务崩溃 | 任何未捕获异常 | episode 边界**滚动重启 worker**（每 K 集或内存阈值触发，代价 <2s，发生在 `reset()` 语义内）；崩溃后端口自动拉起 |
-| 本体漂移 | 换电/碰撞/夹爪老化 | 见 BRS |
-
-### 8.3 验收标准（提交门槛）
-
-- **Soak test ≥8h**：N 端口全并发 + 32 任务观测回放（example_env stub 扩展），通过标准：零 OOM、零未处理异常、p95 漂移 <10%、每集断言零违约、动作有效性 100%。
-- 状态卫生单测：同一端口连续 1000 集，第 1 集与第 1000 集对相同观测序列输出动作分布一致（固定种子、无历史依赖模块关断时逐位一致）。
-- 恢复演练：kill -9 worker → 端口 <5s 恢复、当前集判负但后续集无残留。
-
-### 8.4 BRS：Bot-Readiness SOP（本体侧续航）
-
-- 换电 SOP：快拆电池（官网）→ 上电 → **60s 自动自检**：①零位/关节回归（与基准帧比对）；②夹爪命令-观测一致性（各 3 次开合）；③4 相机 FOV/曝光/视角 vs 基准帧（PCG 的 canonical check 复用）；④一次 dry-run 指令序列（安全空载）。
-- 自检不过 → 该端口标记待修，不投入评测；自检通过 → 端口 ready。全程留档，若评测中遇硬件故障（TabTabTab 夹爪先例），有自检记录支撑申诉/重跑。
-- 电池后勤：每台 ≥2 块电池 + 充电位（54V/5A 约 1.8h/块，估算）→ 8 台 × 4h 会话约需 8–12 块循环（估算）。
-
-### 8.5 风险
-
-- 滚动重启若时序不严会撞上正在进行的 get_action → 只在 episode 边界（reset() 后、首次 get_action 前）执行，加互斥。
-- Soak 场景与真实评测分布不一致 → 回放覆盖全部 32 任务 + 人为注入慢客户端/断连重连。
-- **Kill**：soak 无法达标且修复成本高 → 回退官方方案①（每端口独立进程，N 份显存换稳定性），牺牲成本目标保可信度。
-
-## 9. BIC：Bimanual Coordination（P1，新）
-
-### 9.1 动机
-
-- 官方三大支柱之一（“grasping, placement and bimanual coordination”，challenges 页，检索 2026-12-22）。
-- T16/T18/T19 rubric 实证 stabilize–manipulate 配对与双边回滚干扰（§1.3）；arXiv:2612.27965 表明双臂**时间对齐**本身是公认难点（2026-12）。
-- 推断 1（§2.2）：现役头部架构（缓存切片 + 独立 orchestrator）在双臂任务上有“计划代际撕裂”风险。
-- G1 本体：单臂 5 DOF 无腕部（标准版）→ 双臂协调依赖腰部/pivot 补偿；负载 2–3kg 意味着毛巾/书包不是力气问题而是**稳定与协调**问题。
-
-### 9.2 双臂模式谱与角色标注
-
-- 三种协调模式（SKT 标注管线产出）：
-  - `symmetric`：对称同时动（抖平毛巾、双手对折）；
-  - `leader-follower`：一臂操作（lead）、一臂稳定（support）（拉书包放文具盒、扶杯倒药、按布料拉拉链）；
-  - `sequenced`：序贯交替（左手按住→右手拉→换手）。
-- 技能 schema 扩展：
+### 4.5 在线：轻量情境图更新（伪代码）
 
 ```python
-skill = {
-  \"name\": \"place_into\",
-  \"args\": {\"held\": \"pencil_case\", \"target\": \"backpack\"},
-  \"bimanual\": {
-     \"mode\": \"leader-follower\",
-     \"lead\": \"R\", \"support\": \"L\",
-     \"support_anchor\": {\"obj\": \"backpack\", \"pose\": \"pulled_close\"},
-     \"sync\": \"phase\"        # 双臂 chunk 相位对齐
-  },
-  \"horizon\": 16, ...
-}
+class SemanticSituationMap:
+    def __init__(self, prior_atlas, instr_embed, cfg):
+        # A: 由指令检索/实例化先验模板（无 task id）
+        self.prior = prior_atlas.instantiate(instr_embed)
+        self.nodes = {}          # id -> (c, b_t, sigma_t, tau_t, prov)
+        self.edges = {}          # (u, v, r) -> p
+        self.map_version = 0
+        self.episode_id = None
+        self.max_nodes = cfg.max_nodes
+
+    def reset(self, episode_id):
+        assert episode_id != self.episode_id  # 唯一性校验
+        self.nodes.clear(); self.edges.clear()
+        self.episode_id = episode_id
+        self.map_version += 1                # 只清 episode 层，保留 prior
+
+    def update(self, obs, action, instr_embed):
+        # 1) PCG 前端：规范化图像，输出检测/特征（只读）
+        dets = pcg_frontend(obs)             # 类别候选 + 2D 框 + 特征 + 可见性
+        # 2) Predict：按本体/EE/pivot 运动补偿既有节点
+        pred = self._kinematic_predict(self.nodes, obs, action)
+        # 3) Assoc：外观 + 几何 + 状态兼容二分匹配（Hungarian）
+        matches, unmatched = associate(pred, dets, self.prior)
+        # 4) Update/Filter：更新匹配节点信念与新鲜度；未匹配进候选池
+        self.nodes = bayes_update(matches, obs, self.prior)
+        self.nodes = self._candidate_hysteresis(unmatched, obs)
+        # 5) 关系推断：用几何 + 先验模板更新 on/in/held/attached/left-of
+        self.edges = infer_relations(self.nodes, self.prior)
+        # 6) 校准谓词与变化方向；检测状态回归（回滚候选）
+        preds = {}
+        for phi in self.prior.predicates:
+            p = calibrated_predicate(phi, self.nodes, self.edges)
+            preds[phi] = (p, p - self._last_pred.get(phi, p))
+        self._last_pred = {k: v[0] for k, v in preds.items()}
+        # 7) Prune：容量/陈旧度/低置信；版本递增
+        self.nodes = prune(self.nodes, self.max_nodes, now=obs.t)
+        self.map_version += 1
+        return preds
+
+    # ---- 查询接口（下游只读，带校准置信度）----
+    def Q_ent(self, ref):   ...   # ref -> [(id, p)], 支持指令/技能参数/部件/区域
+    def Q_pred(self, phi):  ...   # -> (p_phi, delta_phi, stale_flag)
+    def Q_anchor(self, role): ... # -> pose belief + covariance
+    def Q_plan_ok(self, skill): ...# 前置谓词 + 依赖可达性
 ```
 
-- 数据侧：对 32k 演示自动统计**双臂并动率**（左右 EE 速度同时超阈的时间占比）与模式分布，VLM 抽检 10%；产出“UniBot 双臂模式谱”作为开放标注（并入 SkillGraph 资产）。
+**降级策略**：无相机标定/外参漂移时，节点位姿以 EE 相对坐标 + 多视角外观证据为主并放大 $\sigma_t$；关联失败率升高时自动降低图查询权重，回退 PCG 单帧 grounding（`SSM_MODE=advisory`）。
 
-### 9.3 执行机制
+### 4.6 与既有模块的接口（逐项）
 
-- **support 臂长周期保持**：support 臂不进 LSS 的常规慢调用流水线——以低频（每 2–4s 或 SPT 的 $p_{\text{hold}}$ 谓词触发）重规划，期间输出高刚度保持/微修正 chunk；lead 臂正常走 LSS。收益：双臂任务的慢调用预算近似减半，且 support 更稳（不是每 0.53s 都可能被新计划扰动）。
-- **双臂同步切片**：继承 LSS v3 硬约束（同源计划、版本号、成对失效、`plan_generation_gap==0`）。
-- **相位对齐**：两臂 chunk 起点对齐；lead 臂提前到达边界时，support 侧按 anchor 微调而非独立重规划。
-- **pivot 补偿**：双臂工作空间不足时优先腰部/pivot（`action.pivot[7]`）而非伸展手臂（负载/奇异规避）。
-- **冲突避免**：双臂 EE 轨迹采样 + 简单工作空间干涉检查（轻量几何，不需全场景碰撞模型）。
-- **终止谓词**：SPT 双臂差分特征（§5）；`sequenced` 模式下的交接点（哪只手接）由技能参数声明 + SPT 验证。
+- **SKT**：技能 schema 的 `args` 支持 `{"obj_ref": ..., "part_ref": ..., "region_ref": ...}`，运行时由 `Q_ent` 绑定到稳定节点 id；SkillGraph 边新增 `pre` / `post` / `rollback` 谓词（来自先验图谱）。不依赖 task id：先验通过指令嵌入检索 top-k 模板并融合。
+- **SPT**：SPT 输入增加 `Q_pred` 的谓词概率向量与 $\Delta$；输出增加 `rollback_score`（由 folded→unfolded、zipped→open、contained→out、moved 等状态回归经校准得到）。原有进度/终止/停滞保留；`p_hold` 读取 BIC 支撑锚点节点的位姿漂移。kill 条件沿用 v3（边界 F1<0.8 回退 VLM），新增：SSM 谓词 F1 不达标时 SPT 不使用其谓词，仅退回视觉特征。
+- **BIC**：`support_anchor` 绑定 SSM 节点/区域位姿分布；支撑保持谓词 = 锚点位姿漂移 < $\delta$ 且 `Q_pred(hold)` 高置信；干涉检查读取节点空间范围；双臂同步切片扩展为 `plan_generation` 与 `map_version` 双同步，断言 `plan_generation_gap==0` 且 `map_version_gap==0`。
+- **EPC**：降级/放弃步骤前调用 `Q_plan_ok` 检查后续依赖（避免降级破坏前提）；SECURE 候选由 SSM 当前可达语义目标与权重决定；配速曲线与 ATR 统计加入建图/查询等待时间；状态回归触发重配速（已得分的步骤可能被回滚）。
+- **RFR**：故障分类映射：对象缺失/被遮挡/被移动、支撑漂移、空抓（夹爪-观测一致性仍由 RFR 原监控）；`re_grasp`/`re_align`/`re_insert` 使用 SSM 稳定节点 id 与最新位姿；人工干扰检测直接走 `Q_pred` 的 rollback_score。
+- **SUS**：内存/节点/候选池上限、reset 清零清单、episode id 唯一性、`map_version` 断言、异步更新不阻塞 `get_action` 的延迟预算（目标 p95 增量 <10ms）纳入 soak；版本不一致即告警并禁用 SSM（降级运行）。
+- **PCG**：保留逐帧规范化与缺失对象告警；新增 BRS 相机自检的 canonical check 复用，并为 SSM 提供观测质量标志（FOV/曝光/模糊）。
+- **EVA**：新增 SSM 指标与配对评测协议（见 §8）。
 
-### 9.4 训练
+### 4.7 可行性、资源与步骤
 
-- 双臂任务清单（按 rubric/任务描述初判）：T16 叠毛巾、T19 拉上拉链、T18 收拾书包、ToolboxStorage、SyringeWaterTransfer、StoreEarphones、PackDoll 等（待对 32 个 info.json 逐项核验）；SBD 采样对 bimanual 模式设下限。
-- 消融：显式角色 token（lead/support 标注）vs 端到端无标注；support 臂低频保持 vs 双臂同频；同步切片 vs 独立切片（预期独立切片显著更差——直接验证推断 1）。
-- 目标（假设）：双臂任务分项成功率 +5–15 个百分点；`plan_generation_gap` 恒 0。
+- **可行性**：中高。算法为现成目标级关联 + 贝叶斯/粒子滤波 + 校准谓词，不训练大模型；离线图谱来自已有 32k 演示与 rubric；在线更新 <20ms 目标可在 CPU/GPU 轻量完成；无需新真机采集。难点在无精确标定下的 3D 提升与状态谓词定义，采用不确定度 + 回退控制。
+- **资源**：32k 演示离线统计（现有数据）；VLM 伪标注 + 10% 人工抽检（少量标注人力）；在线推理与当前服务共用 GPU（预算增量 <5% 目标，假设）；开发约 2–3 人周（离线图谱 1 周，在线/接口 1–2 周）。
+- **实施步骤**：
+  1. 解析 32 rubric → 谓词模板 + 对象/部件/区域词表接口；
+  2. 33k 演示事件挖掘 + VLM 抽检 → 先验图谱与谓词库（离线评测集）；
+  3. 在线 SSM（关联/滤波/关系/校准/版本）原型 + 离线回放；
+  4. 接 SKT/SPT/RFR/BIC/EPC 查询接口；补 SUS 断言与 reset 单测；
+  5. 配对评测：SSM on/off、先验/在线/动态消融、干扰物/人为干扰脚本；
+  6. 按 kill 条件决定是否收缩为 BIC/SPT 子组件。
 
-### 9.5 风险
+### 4.8 风险与缓解
 
-- 模式标注噪声 → 自动统计 + VLM 抽检 + 允许“未标注回退端到端”。
-- 过度结构化限制策略 → 保留端到端 fallback：角色标注作为条件信息而非硬分区，策略头仍输出双臂联合动作。
-- **Kill**：显式角色化在配对评测中不优于端到端双臂（100 episodes）→ BIC 降级为“同步切片 + support 保持”两个纯执行层机制。
-
-## 10. 其余模块（继承 v2，摘要）
-
-- **JSP（I4，P1）**：共享骨干 + selector/SPT/action 三头联合训练；教师（Qwen3.5-9B 级）蒸馏到 1–3B；DAgger 闭环；分阶段防不稳。
-- **RFR（I5，P1）**：命令-观测夹爪一致性、跟踪误差、反向率（TabTabTab：policy 61–69% vs 人类 <1%）、SPT 停滞/回滚、人手检测 → re_grasp/re_align/re_insert/re_fold/yield；真机失败飞轮，仿真只做压力测试。
-- **SBD（I6，P1）**：技能级采样 $p(s)\propto N_s^\alpha$（$\alpha\in[0.3,0.5]$）+ rubric 权重 + 课程；v3 加 bimanual 模式下限。
-- **PCG（I7，P2）**：FOV/裁剪/色彩/背景规范化（TabTabTab FOV 教训）+ 技能参数 grounding + 缺失对象检测；v3 的 BRS 相机自检复用其 canonical check。
-- **ASA（I9，P2）**：动作反向/抖动惩罚 + 时序集成 + RTC/REMAC 拼接；按技能调平滑强度。
-- **EVA（I8，P2）**：冻结基准 + 配对种子 + 3 seeds 95% CI + 失败分类 + 功效分析（17% 翻转 / 100 episodes ≈ 12pp 分辨率）；v3 新增 ATR、配速偏差、`plan_generation_gap`、soak 指标的报表口径。
-
-## 11. 训练与服务流程（v3）
-
-| 阶段 | 内容 | 新增 |
+| 风险 | 表现 | 缓解 |
 |---|---|---|
-| S0 | 基线复现（UnifoLM-WLA-1.0 / Pi0.5 / FLUX 3 Action / OpenWAM）+ 修工程坑 + p95 画像 | + SUS 断言框架与 soak 骨架 |
-| S1 | SkillGraph + SPT 离线训练 + 共形校准 | + 双臂模式谱标注 + 配速曲线 $V_i$ 统计 |
-| S2 | 技能条件策略 SFT（SBD） | + bimanual 角色条件 |
-| S3 | JSP 联合训练/蒸馏 | — |
-| S4 | 闭环 DAgger + RFR 真机恢复 | — |
-| S5 | LSS 全量（缓存/级联/deadline）+ EPC + SUS + BIC 上线 | + 双臂同步切片、BRS 自检、soak 验收 |
-| S6 | 全 32 任务评测 + 消融 + 报告 | + ATR/漂移/代差报表 |
+| 错配/身份切换 | 把两个对象合成一个或把干扰物当目标 | 外观+几何+状态匹配，候选滞回，低置信不绑定；关键技能参数在动作前用原图复核 |
+| 陈旧/遮挡导致错误信念 | 对象被移走但图里仍在原位 | $\sigma_t$ 随时效增长、`stale_flag` 触发重新观测；低置信查询不进入硬控制 |
+| 跨模块放大 | SPT 用错谓词 → EPC 降级 → RFR 误恢复 | 图查询附校准置信度与 `map_version`；硬谓词才可触发不可逆动作，其余建议性；逐模块 kill/fallback |
+| 无标定/相机漂移（含换电） | 位姿投影错位 | EE 相对坐标 + 多视角证据；BRS 相机自检；误差建模为 $\sigma_t$ |
+| 先验过拟合/未见物体 | 图谱里没有的物体被忽略 | 保留开放词表/未匹配节点候选池；先验仅作软先验；一键切回 PCG grounding |
+| 延迟/内存漂移 | 每集节点累积/ JSON 序列化变慢 | 固定容量 LRU + 时效剪枝；异步更新；soak 指标（p95 增量、RSS、节点数、候选池） |
 
-算力预算同 v2（参考 TabTabTab：32 任务 FLUX 128k steps / 8 卡 / 21 天；LoRA 可先验证）；2–3 人分工不变。
+### 4.9 Kill criteria
 
-## 12. 实验设计（v3 增量）
+1. 离线谓词 F1 < 0.8 或校准 ECE > 0.15 → 不将 SSM 谓词接入 SPT/BIC，只保留诊断可视化与 PCG 直接 grounding；
+2. 在线更新 p95 增量 > 30ms 或显存增量 > 5%（假设门槛，可按实测调整）→ 降频/降级为仅事件触发更新；
+3. 配对评测中 SSM on 在语义密集任务上不优于基线，或使成功率下降 >2pp → 回退 v3 感知路径；
+4. 若仅 BIC 锚点有效 → 把 SSM 收编为 BIC 子组件，释放 P1 槽位（下一轮再议，不净增）。
 
-### 12.1 新指标
+## 5. 其余模块（继承 v3，摘要 + SSM 接口增量）
+
+- **I1 SKT（P0，冻结）**：32 rubric → 约 12 共享技能 token + SkillGraph；v3 已加双臂模式谱；v4 仅把技能参数/依赖谓词绑定到 SSM 节点与 `pre/post/rollback` 谓词模板，不新增技能类别。
+- **I2 SPT（P0，冻结）**：轻量时序头（10–50M，<20ms），输出 $p_{\text{done}},p_{\text{boundary}},\rho_t,u_t$、stall/rollback；v4 输入加 SSM 谓词概率与 $\Delta$，rollback 融合语义回归检测；kill 同 v3。
+- **I3 LSS（P0，冻结）**：技能级缓存/投机/级联/deadline/共享后端批处理；v3 双臂同步切片；v4 追加 `map_version` 随计划同步，`map_version_gap==0` 断言；SSM 更新异步不阻塞 `get_action`。
+- **I4 JSP（P1）**：共享骨干 + 多任务头联合训练/蒸馏/DAgger；**并入 SBD**：技能均衡采样 $p(s)\propto N_s^\alpha$（$\alpha\in[0.3,0.5]$）+ rubric 权重 + bimanual 模式下限作为训练采样器（不再独立列项）。
+- **I5 RFR（P1）**：夹爪一致性、跟踪误差、反向率、SPT 停滞/回滚、人手检测；v4 增加 SSM 语义异常（对象移动/支撑漂移/缺失/回滚）与稳定节点重抓目标；真机失败飞轮不变。
+- **I7 PCG（P2）**：逐帧规范化（FOV/裁剪/色彩/背景）+ grounding 降级路径 + 缺失对象告警；v4 缩小职责为 SSM 前端与 SSM 不可用时的直接 grounding 回退；BRS 复用其 canonical check。
+- **I8 EVA（P2）**：冻结基准、配对种子、3 seeds、95% CI、失败分类、功效分析；v4 增加 SSM 指标与消融口径（见 §8）。
+- **I9 ASA（P2）**：动作反向/抖动惩罚、时序集成；v4 用 SSM 状态回归事件触发重置/平滑增强（若需要），核心不变。
+- **I10 EPC（P1）**：任务级配速 + 在线重配速 + ATR≥0.85；v4 接入 `Q_plan_ok`、状态回归重配速、秒级建图等待计入 ATR；kill 同 v3。
+- **I11 SUS（P1）**：soak ≥8h、泄漏审计、reset 自检、滚动重启、BRS 换电自检；v4 增加 SSM 容量/版本/reset/延迟断言；kill 同 v3。
+- **I12 BIC（P1）**：lead/support 角色 + 三模式 + support 低频保持 + 双臂同步切片；v4 的 support_anchor 与 hold 谓词走 SSM 位姿分布；`plan_generation_gap` 与 `map_version_gap` 双零断言；kill 同 v3。
+
+## 6. 创新点清单（完整字段，v4 共 12 项）
+
+- **I1 SKT（P0，冻结）**、**I2 SPT（P0，冻结）**、**I3 LSS（P0，冻结）**：同 v3，仅吸收 SSM 查询接口/版本同步。
+- **I4 JSP（P1）**：同 v3，另含 SBD 均衡采样（合并）。
+- **I5 RFR（P1）**：同 v3，另接 SSM 语义异常。
+- **I6 SSM（P1，本轮换血，替代原 I6 SBD）**
+  - **动机**：各模块每帧重复推断、指代与状态回归不可见、泛化五轴缺结构化先验；33k 演示与 rubric 可离线建先验图谱。
+  - **差异**：显式两层概率语义图（先验图谱 + 在线情境图），统一 `Q_ent/Q_pred/Q_anchor/Q_plan_ok`，带校准、时效、版本与回退；区别于 PCG 单帧 grounding 和 VLA 隐状态。
+  - **可行性**：中高——复用已有数据与现成视觉/关联/滤波组件，不训练大模型；无标定与遮挡通过不确定度 + 回退缓解。
+  - **资源**：33k 演示离线统计 + VLM/10% 人工抽检；在线更新目标 <20ms、显存增量 <5%；约 2–3 人周。
+  - **步骤**：rubric 谓词解析 → 演示挖掘/先验图谱 → 在线图原型/离线回放 → 接 SKT/SPT/RFR/BIC/EPC → 配对与消融。
+  - **风险**：错配/陈旧/跨模块放大/无标定/先验过拟合/延迟；缓解见 §4.8；kill 见 §4.9。
+- **I7 PCG（P2）**：同 v3，缩为逐帧前端/回退路径。
+- **I8 EVA（P2）**：同 v3，加 SSM 指标。
+- **I9 ASA（P2）**：同 v3。
+- **I10 EPC（P1）**：同 v3，接 `Q_plan_ok` 与状态回归重配速。
+- **I11 SUS（P1）**：同 v3，加 SSM 断言。
+- **I12 BIC（P1）**：同 v3，锚点走 SSM。
+
+**冻结线复核**：总 12 项（P0=3：SKT/SPT/LSS；P1=6：JSP/RFR/SSM/EPC/SUS/BIC；P2=3：PCG/EVA/ASA）。下一轮只允许换血/深化，不允许净增。
+
+## 7. 训练与服务流程（v4 增量）
+
+| 阶段 | 内容 | v4 新增 |
+|---|---|---|
+| S0 | 基线复现 + 工程坑 + p95 画像 | + SSM 回放前端/延迟基线 |
+| S1 | SkillGraph + SPT 离线训练 + 共形校准 | + 解析 rubric 谓词 + 33k 演示语义事件挖掘 → 先验图谱 |
+| S2 | 技能条件策略 SFT | + 技能参数改用 SSM 节点 id 的合成样本增强（可选，离线） |
+| S3 | JSP 联合训练/蒸馏（含 SBD 采样） | + 合并 SBD，不变 |
+| S4 | DAgger + RFR 真机恢复 | + SSM 语义异常标签与重抓目标 |
+| S5 | LSS + EPC + SUS + BIC + SSM 集成 | + `map_version` 双同步 + soak 断言 + BRS |
+| S6 | 全 32 任务评测 + 消融 + 报告 | + SSM on/off、先验/在线、回滚检测报表 |
+
+算力预算同 v3（参考 8×A100/H100 量级；FLUX 128k steps 参考）；SSM 不新增训练算力需求，只增加轻量在线推理与少量离线标注。
+
+## 8. 实验设计（v4 增量）
+
+### 8.1 离线评测（先做，不依赖真机评测时段）
 
 | 指标 | 定义 | 目标（假设） |
 |---|---|---|
-| ATR | 有效操作时间占比 | ≥0.85 |
-| 配速偏差 | $\rho_t - V_i(t)$ 的终值分布 | 终值 > -10 分 |
-| p95 漂移 | 会话内滑动 p95 相对初值 | <10%（8h soak） |
-| plan_generation_gap | 双臂计划版本差 | 恒 0 |
-| 双臂分项 | T16/T18/T19/Toolbox 等成功率 | 相对基线 +5–15pp |
-| 支撑保持失败率 | $p_{\text{hold}}$ 漏检导致的 support 漂移 | <5% |
+| 谓词 F1 | 在留出任务/演示上，对 rubric 谓词与变化事件的 F1 | ≥0.85（接入门槛 0.8） |
+| 谓词校准 ECE | 谓词概率与经验频率的校准误差 | ≤0.10（上限 0.15） |
+| 实体关联身份切换率 | 每集对象 id 被错误交换的次数/集 | <2%/集 |
+| 指代 grounding 准确率 | 歧义引用（左/右/里面/部件）命中率，SSM vs PCG | 相对提升 ≥10pp |
+| 回滚检测 | 人为翻开/拉开/移动脚本的检测延迟与误报 | 延迟 <1s，误报 <5% |
+| 更新开销 | 单次更新耗时/内存/节点数上界 | p95 <20ms，显存增量 <5% |
 
-### 12.2 新消融
+### 8.2 在线/配对评测（与 v3 的 EVA 协议一致）
 
-- EPC on/off（及 PACE-UP 降级路径单开/单关）；
-- BIC 显式角色 vs 端到端；同步切片 vs 独立切片；support 低频 vs 同频；
-- SUS 断言/滚动重启的注入测试（人为制造泄漏/慢客户端，验证告警与恢复）。
+- 任务：优先语义密集/双臂任务（T16 叠毛巾、T18 收拾书包、T19 拉上拉链，以及 toolbox/syringe/earphones 类，具体清单待对 32 个 info.json 核验）。
+- 因子：SSM off（v3 路径）/ SSM on；先验 only / 在线 only / 先验+在线；静态图 / 动态图；更新频率 1/2/5Hz；人为干扰脚本（翻开、拉开、移动）与干扰物/背景变化。
+- 主指标：成功率、步骤分、ATR、配速偏差、回滚检测延迟/误报、`plan_generation_gap`、`map_version_gap`、p95 延迟、显存/RSS；配对 100 episodes（双臂高功效子集 200 episodes），3 seeds 用于学习组件，Wilcoxon p<0.05；预注册功效分析沿用 v3（17% 翻转 / 100 episodes ≈12pp 分辨率）。
+- 预期（假设，非结果）：语义密集子集成功率 +3–8pp、步骤分提升、人为干扰续跑造成的浪费下降、ATR 更接近配速；开销在可接受范围。若与预期相反按 §4.9 kill。
 
-### 12.3 基线与功效
+### 8.3 消融
 
-基线同 v2（UnifoLM-WLA-1.0 / Pi0.5 / GR00T N1.7 / FLUX 3 Action / TabTabTab-style 复现 / BC 整任务）；配对 100 episodes 起步、3 seeds、Wilcoxon p<0.05；双臂小节允许先在 4 个双臂任务上 200 episodes 高功效对比（官方 10 次/任务噪声大，不能单次解读）。
+1. SSM on/off；2. 先验图谱 on/off（检验 UniBot-V1 先验价值）；3. 在线更新 on/off（静态图）；4. 谓词接入 SPT/BIC/EPC/RFR 的逐模块开关（定位收益来源）；5. 无标定/标定融合消融；6. 候选滞回与 trust gating on/off。
 
-## 13. 创新点清单（完整字段，v3 共 12 项）
+## 9. 资源、成本与计划（v4 增量）
 
-### I1. SKT（P0，冻结）——见 §4。动机/差异/可行性/资源/步骤/风险同 v2；v3 吸收双臂模式谱标注。
-### I2. SPT（P0，冻结）——见 §5。同 v2；v3 加双臂差分特征、$p_{\text{hold}}$ 谓词、喂 EPC。
-### I3. LSS（P0，冻结）——见 §6。同 v2；v3 加双臂同步切片硬约束与代差监控。
-### I10. EPC（P1，新）
-- **动机**：排名=32×10 平均；TabTabTab“停留 >1 分钟”是续航浪费；v2 的 VAMC 只有两个标量预算，无任务级配速。
-- **差异**：把 180s 建成“配速曲线 + 在线重配速 + ATR”的马拉松模型，而非标量倒计时；降级/SECURE 有 SkillGraph 依赖检查兜底。
-- **可行性**：高——纯软件，全部输入来自 SPT/SkillGraph；无需新数据/新模型。
-- **资源**：演示耗时统计（已有数据）；在线计算 <1ms/周期。
-- **步骤**：离线 $\bar t_k/\gamma_k/c_k$ → SPT 接 $\rho_t$ → 阈值 $\theta_{\text{slow}}/\theta_{\text{skip}}$ 共形校准 → PACE-UP/DOWN/SECURE 接元控制器 → 消融。
-- **风险**：配速过拟合、降级破坏依赖、与 RFR 争时间预算 → 在线校准、依赖检查、RECOVER 重试上限与剩余配额挂钩。
-### I11. SUS（P1，新）
-- **动机**：预约时段制 + N 随机 + §6 可信度公示 + 2h 电池；推断 2 的长会话漂移无人设防。
-- **差异**：现有公开方案（含 TabTabTab 复盘）未把“4h 服务马拉松的状态卫生”当一等工程；本项给出威胁模型、断言、soak 验收、滚动重启与 BRS 的完整闭环。
-- **可行性**：高——纯工程；soak 骨架基于官方 example_env 扩展。
-- **资源**：无新数据；一台带 GPU 的 soaker 机器 + 评测日电池后勤（8–12 块，估算）。
-- **步骤**：断言/审计 → soak ≥8h → 注入测试 → 滚动重启 → BRS 自检脚本 → 提交门槛。
-- **风险**：soak 分布偏差、重启撞调用 → 全任务回放 + 互斥窗口；不行就回退每端口独立进程（kill criterion）。
-### I12. BIC（P1，新）
-- **动机**：官方三大支柱 + T16/T18/T19 实证 + 时间对齐文献（arXiv:2612.27965）+ 推断 1 代际撕裂。
-- **差异**：把双臂从“技能 token”提升为“角色 + 模式 + 同步切片 + 低频支撑保持”的执行层机制；support 臂慢调用预算减半。
-- **可行性**：中高——标注管线复用 SKT；同步切片是 LSS 内改造；G1 双臂接口天然同步（单次 get_action 返回双臂）。
-- **资源**：32k 演示统计 + VLM 抽检；无新采集。
-- **步骤**：并动率统计 → 模式谱标注 → schema 扩展 → support 低频保持 + 同步切片实现 → 消融（角色/端到端、同步/独立）。
-- **风险**：标注噪声、过度结构化 → 端到端 fallback；kill criterion 见 §9.5。
-### I4 JSP / I5 RFR / I6 SBD（P1）/ I7 PCG / I8 EVA / I9 ASA（P2）——同 v2，增量见 §5/§6/§10。
+- 资源：沿用 v3（32k 官方演示 Apache-2.0 + 标注 + 少量真机失败日志；训练 8×A100/H100 量级；服务目标 ≤1 GPU/机器人）。SSM 新增：离线图谱统计与 10% 人工抽检；在线更新与预分配；无需新采集。
+- 计划（在 v3 的 6 周 MVP / 11 周完整计划上插入）：
+  - W1–W2：解析 rubric 谓词 + 演示挖掘 → 先验图谱 v0；离线评测框架。
+  - W3–W4：在线 SSM 原型 + 回放 + 接口 mock；延迟/内存画像。
+  - W5：接 SPT/SKT/RFR（先读查询，保守门控）；配对初测。
+  - W6：接 BIC 锚点 + EPC 依赖 + SUS 断言；MVP 里程碑（SSM on/off 报告）。
+  - W7–W9：完整消融（先验/在线/频率/无标定）+ BRS 换电相机自检 + 注入测试。
+  - W10–W11：全 32 任务评测、报表与 kill/保留决策。
+- 成本口径：除 v3 的 GPU·s/成功、$/100 episodes、人力值守时长/评测时段外，新增 SSM 离线标注工时与在线 CPU/iGPU 占用；目标不改变 ≤1 GPU/机器人。
 
-**冻结线**：12 项封顶（P0=3，P1=6，P2=3）。下一轮只允许换血/深化，不允许净增。
+## 10. 风险、诚实边界与 kill criteria
 
-## 14. 资源、成本与计划（v3 增量）
+- 沿用 v3 诚实边界：官方手册（Feishu）截至 2026-12-22 不可访问；排行榜 Coming Soon；TabTabTab 数据为团队自报；v3 推断 1/2（双臂计划代际撕裂、长会话漂移）仍为我们的架构分析；本轮 SSM 收益为假设，须离线与配对实验验证。
+- v3 kill criteria 7/8/9（EPC/soak/BIC）保留；本轮新增 SSM kill criteria 见 §4.9。
+- 特别边界：SSM 的语义先验图谱是**我们从公开 rubric/演示构建的资产**，不是官方提供的标注；谓词定义与阈值需与 rubric 实际 `score_steps` 逐项核对（本轮未重抓 32 个 info.json，下一轮应补全核对表）。
+- **最大风险**：地图错配/过期会把错误的语义事实放大到 SPT/BIC/RFR/EPC 形成系统性误导 → 必须保守门控、原图复核、版本/时效断言与逐模块回退。
 
-- 资源：同 v2（32k 官方演示 Apache-2.0 + SkillGraph/模式谱标注 + 少量真机失败日志；训练 8×A100/H100 量级参考；服务 ≤1 GPU/机器人目标）。EPC/SUS/BIC 均不新增数据/算力需求。
-- 计划（MVP 6 周 / 完整 11 周）：W1–W6 同 v2 MVP（SKT+SPT+LSS 固定 $T_a$/缓存），**v3 追加**：W2 并入双臂模式谱标注与配速统计；W5 EPC 阈值校准 + SUS soak 首跑；W6–W7 BIC 上线 + 双臂分项消融；W8–W9 注入测试 + BRS 演练 + 11 周完整评测与报告。
-- 单位经济：同 v2（8 台 × ≤1 GPU ≈ ≤32 GPU·h vs TabTabTab 式 ≈96 GPU·h；success per GPU·h ≥2× 目标）；新增非货币成本指标：**人力值守时长/评测时段**（BRS/自检自动化降低人为失误）。
+## 11. 一句话下注
 
-## 15. 风险、诚实边界与 kill criteria（v3 增量）
+**押注：把「语义建图」做成跨模块共享的两层语义情境图（UniBot-V1 先验图谱 + 在线概率情境图），用同一张图解决歧义 grounding、T16/T18/T19 人为状态回滚检测与 BIC 支撑锚点；通过 SBD 并入 JSP 换出 I6 槽位，清单仍 12 项、几乎纯软件、复用官方 33k 演示即可先离线验证。**
 
-- 规则边界同 v2：官方手册（Feishu）截至检索日不可访问；“允许公开预训练权重 + 服务内多模块”为乐观假设（TabTabTab 实际通过评测），规则可访问后立即核验。
-- 排行榜未上线；TabTabTab 数据为自报；本轮其博客无法重抓正文（SPA），相关引用沿用上一轮检索记录，已在 §16 标注。
-- 推断 1/2 为我们自己的架构分析，非 TabTabTab 报告——用于指导设计，不作为“头部已失败”的证据。
-- **新增 kill criteria**：
-  7. EPC 使成功率下降 >2pp → 关闭 PACE-UP 降级，仅保留 ATR 监控与 SECURE。
-  8. soak 8h 不能达标 → 回退每端口独立进程部署（牺牲成本保可信度）。
-  9. BIC 显式角色化不优于端到端双臂 → 降级为同步切片 + support 保持两个执行层机制。
-
-## 16. 来源（检索日期 2026-12-22，本轮复验与新增）
-
-1. 官方挑战页（**“32 项…涵盖抓取、放置与双手协调”**、参赛七步、预约时段制）：https://unibot.unitree.com/challenges.html
-2. 排行榜（仍 Coming Soon；宣称“结果实时反映到排行榜”）：https://unibot.unitree.com/leaderboard.html
-3. 提交模板（`action.pivot[7]`、token 每步校验、N 随机/端口精确匹配、双部署方案、§6 可信度条款）：https://github.com/unitreerobotics/unibot_submission
-4. 双臂任务 rubric：https://unibot.unitree.com/tasks_v2/fold_towel/info.json ；https://unibot.unitree.com/tasks_v2/zip_up/info.json ；https://unibot.unitree.com/tasks_v2/pack_bag/info.json
-5. G1 官方参数（续航约 2h、9000mAh 快拆、54V/5A、单臂 5 DOF、负载 2–3kg、臂展 0.45m、腰部 1 DOF）：https://www.unitree.com/cn/g1
-6. TabTabTab 复盘（2026-12-18；本轮重抓为 SPA 空壳，正文沿用 2026-12-22 早前检索记录）：https://tabtabtab.ai/blog/unibot-challenge
-7. 双臂时间对齐/护栏执行：Time-Aligned Sim-Real Co-Training and Guarded Execution for Dual-Arm Manipulation，arXiv:2612.27965（经 export.arxiv.org 查询）
-8. 数据集 collection：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 repo / ~33,276 episodes / LeRobot v3 / Apache-2.0）
-9. 同源基线：https://github.com/unitreerobotics/unifolm-wla ；https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
-10. 低延迟/动作块（v2 已核）：RTC arXiv:2506.07339；REMAC/AAC/RACE/PTS/ChunkAct 见 v2 来源
-11. 参赛手册（Feishu，当前不可访问，待核验）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （中）；https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （英）
-
-## 17. 一句话下注
-
-**押注：把「续航」当一等约束——EPC 用任务级配速把 180s 的有效操作时间占比（ATR）提到 ≥85%，SUS 用状态卫生 + 8h soak 保证 4 小时评测马拉松零污染、p95 不漂移，BIC 用 lead/support 角色化 + 双臂同步切片吃下官方三大支柱里的“双手协调”；三者全部复用 v2 的 SPT/LSS 基础设施，几乎纯软件、无需新真机数据即可先验证 EPC 与 SUS。**
+**最大风险一句话**：若 SSM 的实体关联/谓词校准不过关，错误的“语义事实”会经 SPT→EPC/RFR→BIC 链路放大成系统性误判，故必须先离线达标再逐模块门控接入。
 <!-- ARTIFACT:END -->
