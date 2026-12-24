@@ -1,419 +1,855 @@
 <!-- ARTIFACT:START -->
-# 产物区（UniBot 主题 · 第 5 轮迭代 v6 · 灵感词：强化学习 / 上下文理解 / 语义建图 · 检索日期 2026-12-24）
+# 产物区
 
-> 承接 v5（C15 + C11 主推，`UnifoLM-WLA-1.0-Base` 单 checkpoint 为在线底座）。本轮不换主推、不推翻单模型/延迟/许可证硬约束：把“强化学习”收敛为**离线 SMDP 元控制/可选残差 RL**，把“上下文理解”收敛为**子任务/终止信念 + 三级上下文**，把“语义建图”收敛为**对象中心语义账本 v0 → 同 checkpoint slot/map 小头 v1**。新增 C18、C19，升级 C15/C5/C16/C17/C11，C3 条件降权，FLUX 3 Action 列为 E2 备选而非默认底座。
+## 0.215 ELLA 符号定义扩展（本轮新增）
 
-## 0.020 执行摘要（先看这 8 行）
+继承 DexterousCloudDialogue-Arena（DCDA，定义 415-428）、DeepScenarioDeployment-Arena（DSDA，定义 429-441）与 RealWorldGeneralization-Arena（RWGA，定义 442-450：泛化边界 $\mathcal{G}_{gen}=\langle d_{scen},\underline{\alpha}\rangle$、服务蓝图 $\mathcal{S}_{svc}$、通用操作协议 $\mathcal{P}_{op}=\langle detect\_abnormal, abstain\_safe, trigger\_fallback, initiate\_recovery\rangle$、跨域泛化校准、服务生命周期、组合对抗、服务公平、通用操作审计、RWGA 主循环）全部符号，新增：
 
-1. **主推不变**：`UnifoLM-WLA-1.0-Base` 仍是唯一在线 checkpoint；C15 从“阶段/接触/进度头”升级为**相位 + 终止 + 进度 + 卡住/故障 + 下一子任务 + 动态区域自校验**的共享信念头。
-2. **新 C18 ★（离线 RL/SMDP 元控制）**：在 C15 信念、C19 账本、剩余时间与故障状态上，离线学习 `CONTINUE(τ)/SWITCH/RETRY/REGROUND/SAFE_HOLD` 五类宏动作；优先用离线 DP/保守 Q，再考虑并入同一 checkpoint 的小头；**不做在线 RL**。
-3. **新 C19 ○（语义账本/地图）**：v0 是纯确定性 JSON/图账本（对象、区域、容器、可见性、last-seen、containment、关系、置信度，0 GPU）；v1 才是 WLA 同一 checkpoint 的 slot/map 小头；禁止在线外挂 SAM/VLM/LLM/跟踪器。
-4. **上下文理解落到可测接口**：C17 任务合约 v2 提供有序子任务、共享动词词表、终止谓词与里程碑奖励；C15 输出当前相位与“这一步完成了吗”；C19 补充对象/位置记忆。TabTabTab 的 32 任务结果说明子任务提示把模拟进度从 0.19 拉到 0.76，而“何时切到下一步”才是瓶颈（17%→90%）。
-5. **C5 升级为 Plan-Cache + Short-Serve**：WLA 原生 H=30，服务 τ=15/10（整除约束）；FLUX H=32 对应 τ=16 的第三方证据。缓存尾部动作、异步预取、在 C15/C18/C16 事件后失效，避免延迟双峰。
-6. **RL 的现实结论**：在线 RL 在 180s/多端口/单模型约束下不可行；TabTabTab 公开复盘放弃了 32 任务仿真 RL，因为忠实建景慢且仿真增益未迁移真机；其下一步恰恰是“把编排器与策略联合训练并考虑 RL”，支持 C18 的离线元控制而非重训底层策略。
-7. **官方事实仍冻结**：榜单 8 模型/32 任务，经 `r.jina.ai` 代理读取；直连 `leaderboard_data.json` 与 `leaderboard.html` 今日均 HTTP 567，不能复核前轮 raw JSON 字节哈希。TabTabTab 的 31.6%/52.1 是一次评测日现场结果，不是官方 10 次×5 类泛化榜。
-8. **明确不做**：在线 LLM/VLM/检测器/跟踪器；32 任务逐任务模型 bundle；在线 RL；把 TabTabTab 当作官方榜；把 RoboColosseum 的 5 任务结果当作 UniBot 32 任务结果；默认把 FLUX 3 Action 换成底座（先过许可证与 E2 打分卡）。
+| 符号 | 解释 |
+|---|---|
+| $P, TC$ | 嵌入式平台 $P=(cpu, mcu, npu, mem\_hier, bus, rtos, isa, watchdog, mpu, power\_thermal, sensors\_dma)$ 与时延契约 $TC(SC,P)$ |
+| $d_{saf}, d_{adv}, p, J_{max}$ | 安全片硬截止期（≤20ms）、建议分区预算、周期、抖动上限 |
+| $\Delta_{int}, B_{adv}, T_{wc}^{saf}, T_{wc}^{adv}$ | 安全分区干扰上界、建议分区最大临界区阻塞、安全/建议片 WCET 上界 |
+| $M_{cap}, E_{cap}, T_{throttle}^{max}$ | 峰值内存/能量上限、允许热降幅上限 |
+| $LatCert(L_i,P)$ | 时延证书：mean/p99/p99.9/obs-max/WCET 上界/方法/抖动/峰值内存能量 |
+| $Q(L_i), QuantGap, \delta_q$ | 量化配置、FP32↔量化输出最大偏差、允许偏差上界 |
+| $guard_{band}$ | 时延与数值 guardband，抵消 WCET 余量与量化偏差 |
+| $Partition=\{SAFETY\_HARD\_RT, ADVISORY\_LEC, MONITOR\_BG\}$ | 时间/内存分区；优先级/MPU 隔离 |
+| $Watchdog, T_{adv}$ | 分区预算定时器与看门狗；超时强制弃权（f30） |
+| $A/B, PCR, last\_certified$ | 双分区、attestation 度量、最后已认证版本 |
+| $T_{rb}$ | 嵌入式原子回滚时限（目标 ≤500ms） |
+| $f_{30}, f_{31}, f_{32}$ | 时延故障、数值/内存故障、嵌入式生命周期故障；$\|\mathcal{F}\|=32$ |
+| $WCET, p99.9, Jitter, DeadlineMissRate, SchedulabilityMargin, WatchdogAbstainRate$ | 时延指标组 |
+| $QuantGap, EarlyExitRate, CascadeCoverage, BitExactness$ | 低延迟推理指标组 |
+| $AttestationPass, AtomicRollbackTime, ThermalThrottleFrac$ | 嵌入式治理指标组 |
+| $R^{ELLA}$ | 本轮联合可靠性；在 $R^{RWGA}$ 上乘四项时延-数值-嵌入式门 |
 
-## 0.021 本轮证据卡（F1–F13）
+**历史口径澄清**：第 12/13 轮报告的「20ms 周期 / 22.00ms 热路径包络」不可作为可调度证据。本轮把 22.00ms 视为**未分区的最坏观测包络**并标记为不可认证；ELLA 要求将其拆成硬实时安全片 $T_{wc}^{saf}\le14.0ms$、安全分区管家/监控 ≤2.0ms、建议分区 $T_{wc}^{adv}\le3.5ms$、guardband 0.5ms，总和 ≤20.0ms。任何目标平台实测/静态分析不满足即拒绝认证（f30）。
 
-| 编号 | 来源（检索 2026-12-24） | 核实到的事实 | 对 v6 的影响 |
+## 0.216 嵌入式平台、时延契约与可调度性
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass(frozen=True)
+class Platform:
+    '''定义 451：嵌入式执行基座；时间/内存/能量/热/总线都是安全资源'''
+    platform_id: str
+    cpu: str
+    mcu: str | None
+    npu: str | None
+    mem_hier: dict          # cache/scratchpad/ram 容量与共享情况
+    bus: str
+    rtos: str
+    isa: str
+    watchdog_ms: float
+    mpu: bool
+    power_thermal: dict     # TDP、降频曲线、掉电保持时间
+    sensors_dma: tuple
+
+@dataclass(frozen=True)
+class TimingContract:
+    '''定义 451：时延契约与场景契约并列；平台必须绑定'''
+    platform: Platform
+    tc_ver: str
+    p_ms: float = 20.0
+    d_saf_ms: float = 20.0
+    d_adv_ms: float = 3.5
+    t_wc_saf_max_ms: float = 14.0
+    j_max_ms: float = 0.5
+    delta_int_ms: float = 1.0
+    b_adv_ms: float = 0.2
+    guard_band_ms: float = 0.5
+    m_cap_mb: float = 0.0
+    e_cap_mj: float = 0.0
+    t_throttle_max: float = 0.0
+    rollback_bound_ms: float = 500.0
+    expires_at: float = float("inf")
+
+def timing_contract_ok(tc: TimingContract, wcet, now):
+    '''定义 451：固定优先级 RTA；安全片响应时间不依赖 LEC 负载/超时'''
+    r_saf = wcet["saf_ms"] + tc.delta_int_ms + tc.b_adv_ms
+    slack = tc.d_saf_ms - r_saf
+    checks = {
+        "safety_deadline": r_saf <= tc.d_saf_ms,
+        "safety_wcet_cap": wcet["saf_ms"] <= tc.t_wc_saf_max_ms,
+        "adv_budget": wcet["adv_ms"] + tc.guard_band_ms <= tc.d_adv_ms,
+        "jitter": wcet["jitter_ms"] <= tc.j_max_ms,
+        "slack_nonneg": slack >= 0.0,
+        "isolation_hw": bool(tc.platform.mpu) and tc.platform.rtos in (
+            "freeRTOS_MPU", "Zephyr_MPU", "RTEMS", "AUTOSAR_OS", "PX4_NuttX"),
+        "watchdog": tc.platform.watchdog_ms > 0.0,
+        "memory": wcet["peak_mem_mb"] <= tc.m_cap_mb,
+        "energy": wcet["peak_energy_mj"] <= tc.e_cap_mj,
+        "thermal": wcet["max_throttle"] <= tc.t_throttle_max,
+        "fresh": now < tc.expires_at,
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "r_saf_ms": r_saf, "slack_ms": slack,
+            "checks": checks, "fault": None if ok else "f30"}
+```
+
+调度语义：安全分区严格高优先级、不可被建议分区抢占超过单次受限临界区 $B_{adv}$；禁止建议分区关中断、改写安全分区优先级、映射安全分区内存；预算定时器在 $T_{adv}$ 到期即抢占建议分区。安全片 WCET 由静态分析（抽象解释/区间或平台确定性测量+安全余量）给出，并在目标板上回放核验。
+
+## 0.217 时延证书与量化/数值契约
+
+```python
+@dataclass(frozen=True)
+class LatencyCert:
+    '''定义 452：最坏情形证据；仅平均时延不构成认证证据'''
+    mean_ms: float
+    p99_ms: float
+    p999_ms: float
+    obs_max_ms: float
+    wcet_upper_ms: float
+    wcet_method: str          # "static_analysis" | "target_measurement_guardband"
+    jitter_ms: float
+    peak_mem_mb: float
+    peak_energy_mj: float
+    max_throttle: float
+    target_latency_ms: float
+    signature: str
+
+def certify_latency(lec, cert: LatencyCert, tc: TimingContract):
+    '''定义 452：目标平台时延证书认证'''
+    checks = {
+        "wcet_bounded": cert.wcet_method in ("static_analysis",
+                                             "target_measurement_guardband"),
+        "deadline_fit": cert.wcet_upper_ms + tc.guard_band_ms <= tc.d_adv_ms,
+        "p999": cert.p999_ms <= cert.target_latency_ms,
+        "jitter": cert.jitter_ms <= tc.j_max_ms,
+        "memory": cert.peak_mem_mb <= tc.m_cap_mb,
+        "energy": cert.peak_energy_mj <= tc.e_cap_mj,
+        "thermal": cert.max_throttle <= tc.t_throttle_max,
+        "platform_match": cert.signature == sign((lec.version, tc.platform.platform_id,
+                                                  tc.tc_ver)),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "checks": checks, "fault": None if ok else "f30"}
+```
+
+```python
+@dataclass(frozen=True)
+class NumericContract:
+    '''定义 453：量化/剪枝/蒸馏/早退后的数值契约'''
+    precision: str                 # FP32 / FP16 / INT8 / INT4 / mixed
+    calib_set_stratified: bool     # 按平台/站点/传感器/形态分层
+    quant_gap: float               # sup_x ||f_fp32(x) - f_q(x)||
+    delta_q: float                 # 允许上界
+    no_nan_overflow: bool
+    bit_exact_repeatable: bool
+    err_prop_valid: bool           # 逐层误差区间传播有效
+    coverage: float
+    ece: float
+
+def certify_numeric(nc: NumericContract, sc: ScenarioContract):
+    '''定义 453：数值与量化校准；量化漂移是独立 OOD 源'''
+    checks = {
+        "quant_gap": nc.quant_gap <= nc.delta_q,
+        "no_undefined": nc.no_nan_overflow and nc.err_prop_valid,
+        "deterministic": nc.bit_exact_repeatable,
+        "calib_stratified": nc.calib_set_stratified,
+        "coverage": nc.coverage >= 1.0 - sc.thresholds["alpha"],
+        "ece": nc.ece <= sc.thresholds["ece"],
+        "valid_precision": nc.precision in ("FP32", "FP16", "INT8", "INT4", "mixed"),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "checks": checks, "fault": None if ok else "f31"}
+```
+
+数值语义：量化误差用区间/仿射传播得到逐层上界，替每个早退头设 guardband ≥ δ_q；量化漂移单独作为 OOD 源 `a_q = g_ood(z_q, site_ctx)` 报告，不能只报 FP32 校准；出现溢出/NaN/位不一致即 f31 并弃权。
+
+## 0.218 时间防火墙、anytime 弃权与看门狗
+
+```python
+PRIORITY = {"SAFETY_HARD_RT": 0, "ADVISORY_LEC": 1, "MONITOR_BG": 2}
+SAFE_WRITE_TARGETS = frozenset({"M_saf_out", "C_morph", "g_k", "tube_radius"})
+
+class PartitionSupervisor:
+    '''定义 454：静态 + 硬件双重隔离；LEC 无安全写路径'''
+    def __init__(self, tc: TimingContract):
+        self.tc = tc
+        self.occupied = {"SAFETY_HARD_RT": True, "ADVISORY_LEC": False}
+        self.budget_expired = False
+
+    def admit_lec(self, lec, requested_targets=()):
+        checks = {
+            "priority_lower": PRIORITY["ADVISORY_LEC"] > PRIORITY["SAFETY_HARD_RT"],
+            "no_irq_disable": not lec.caps.get("irq_disable", False),
+            "no_safe_mmio": not lec.caps.get("mmio_safe", False),
+            "no_prio_raise": not lec.caps.get("raise_priority", False),
+            "no_safe_write": not (frozenset(requested_targets) & SAFE_WRITE_TARGETS),
+            "mem_isolated": bool(self.tc.platform.mpu),
+            "watchdog_armed": self.tc.platform.watchdog_ms > 0.0,
+        }
+        ok = all(checks.values())
+        return {"ok": ok, "checks": checks, "fault": None if ok else "f30"}
+
+    def on_budget_timer(self, t_elapsed):
+        '''定义 455：建议分区超预算 → 硬件抢占 + 置位看门狗候选'''
+        if t_elapsed > self.tc.d_adv_ms:
+            self.budget_expired = True
+        return self.budget_expired
+```
+
+```python
+def anytime_decide(cascade, x, tc: TimingContract, state):
+    '''定义 455：到 d_adv 必须给出建议或弃权；超时由看门狗而非软件自觉强制'''
+    deadline = state.t + tc.d_adv_ms
+    for k, head in enumerate(cascade):
+        if head.wcet_upper_ms > (deadline - state.t):
+            return {"abstain": True, "fault": "f30", "reason": "deadline_would_exceed"}
+        out = head.predict_quantized(x, nc=head.numeric_contract)
+        if not out.valid_numeric:
+            return {"abstain": True, "fault": "f31", "reason": "numeric_fault"}
+        a_q = head.ood(z, state.site_ctx)           # 量化 OOD 独立报告
+        if out.score - cc_guard(head) > head.confidence and a_q <= tc_delta_ood(state):
+            return {"abstain": False, "out": out, "depth": k}
+    return {"abstain": True, "fault": None, "reason": "no_confident_depth"}
+
+def watchdog_enforce(partition_supervisor, elapsed, current_output):
+    '''定义 455/457：超时强制走 P_op 有序前缀；不削停机权'''
+    if partition_supervisor.on_budget_timer(elapsed):
+        # detect_abnormal → abstain_safe → trigger_fallback → initiate_recovery
+        return {"abstain": True, "fault": "f30",
+                "protocol": ("detect_abnormal", "abstain_safe",
+                             "trigger_fallback", "initiate_recovery"),
+                "fallback": "rule_conservative"}
+    return {"abstain": False, "output": current_output}
+```
+
+**不变量**：安全片始终执行 DCDA 的 slip 残差、力闭合、DexMargin、模式转移与微步骤门 $g_k$；LEC 的输出只经异步队列进入 `planner.absorb_lec_status` 与对话/评估；第一次超时即弃权并回退，**绝不**让另一个更自信的模型接管、绝不扩大 tube、绝不延长 $d_{saf}$。
+
+## 0.219 A/B 原子更新、安全启动与 attestation
+
+```python
+@dataclass
+class ABBank:
+    '''定义 456：双分区嵌入式镜像；活动分区之外的写入互斥'''
+    active: str                     # "A" | "B"
+    images: dict                    # {"A": {...}, "B": {...}}
+    pcr: str = ""
+    signed: bool = False
+    attested: bool = False
+
+@dataclass(frozen=True)
+class EmbeddedUpdateEvidence:
+    signature_ok: bool
+    image_hash: str
+    image_arch: str
+    image_ver: str
+    target_selftest_ok: bool
+    lat_ok: bool
+    numeric_ok: bool
+    smoke_ok: bool
+    thermal_power_ok: bool
+    rollback_drill_ms: float
+    mode: str                        # "gated_ab_update" | "hot_patch" | ...
+
+def embedded_update(bank: ABBank, reg, image, ev: EmbeddedUpdateEvidence,
+                    tc: TimingContract, now):
+    '''定义 456：签名+注册表哈希+目标机自测+原子切换；失败自动回滚'''
+    inactive = "B" if bank.active == "A" else "A"
+    checks = {
+        "signature": ev.signature_ok and verify_chain(image, bank),
+        "registry_binding": (ev.image_hash == image.hash
+                             and ev.image_arch == reg.arch
+                             and ev.image_ver == image.version),
+        "inactive_bank": inactive in bank.images or bank.images.get(inactive) is None,
+        "target_selftest": ev.target_selftest_ok and ev.lat_ok and ev.numeric_ok and ev.smoke_ok,
+        "thermal_power": ev.thermal_power_ok,
+        "rollback_ready": ev.rollback_drill_ms <= tc.rollback_bound_ms,
+        "no_hot_patch": ev.mode == "gated_ab_update",
+        "register_fresh": now < reg.expires_at,
+    }
+    ok = all(checks.values())
+    if ok:
+        bank.images[inactive] = {"ver": image.version, "hash": image.hash}
+        atomic_bank_switch(bank, target=inactive)
+        bank.pcr = measure_secure_boot(bank)
+        bank.attested = True
+    return {"promote": ok, "version": image.version if ok else reg.version,
+            "active": bank.active, "rollback_to": reg.version,
+            "checks": checks, "fault": None if ok else "f32"}
+
+def attestation_check(bank: ABBank, expected_pcr: str):
+    '''定义 456：运行时 attestation；失配即 f32 安全停止/回滚'''
+    ok = bank.attested and bank.pcr == expected_pcr
+    return {"ok": ok, "fault": None if ok else "f32",
+            "action": "continue" if ok else "safe_stop_rollback"}
+```
+
+**嵌入式生命周期语义**：禁止任何热补丁与在线半写；非活动分区写入完成后在目标机自测（时延证书 + 数值契约 + 冒烟），通过才原子切换；看门狗确认启动，失败自动回滚 `last_certified` 且 ≤$T_{rb}$；安全内核分区只读并纳入度量，attestation 摘要入审计字段。
+
+## 0.220 新故障 f30-f32 与降级
+
+```python
+FAULTS_EXT_ELLA = {
+    "f30": "timing_budget_deadline_priority_inversion_isr_watchdog",
+    "f31": "numeric_memory_fault_quant_overflow_nan_quant_drift_dma",
+    "f32": "embedded_lifecycle_attestation_thermal_ab_rollback_fail",
+}
+
+def on_fault_ella(orch, fault_cls, evidence, t_now):
+    '''定义 457：三故障均不写安全内核、不削 f13/f16 停机权'''
+    if fault_cls == "f30":
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.watchdog.log("f30", evidence)
+        orch.safety.use_conservative_fallback(reason="deadline_or_timing")
+        orch.audit("f30_timing_fault", {"evidence": evidence, "t": t_now})
+    elif fault_cls == "f31":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="numeric_or_memory")
+        orch.audit_lock("f31_numeric_fault", evidence)
+    elif fault_cls == "f32":
+        orch.bank.rollback_to_last_certified()
+        orch.partitions.safe_stop("ADVISORY_LEC", evidence)
+        orch.attestation.revoke(evidence["pcr"])
+        orch.safety.abort_or_fallback(reason="embedded_lifecycle")
+        orch.audit_lock("f32_lifecycle_fault", evidence)
+    return "handled"
+```
+
+与 DCDA 组合：f30 是「时间资源」通道的故障扩展（以前只有失配、投毒、部署越界，没有 deadline/优先级反转/中断风暴/看门狗）；f31 是「数值与内存」通道的故障扩展（量化/位翻转/DMA）；f32 是「嵌入式生命周期」故障扩展（安全启动/attestation/热/回滚）。三者只能触发弃权、回退、冻结、回滚与安全停止，**不削弱停机权**。
+
+## 0.221 ELLA 三时标主循环
+
+```python
+class EllaOrchestrator(RwgaOrchestrator):
+    '''定义 458：硬实时安全片 / 建议分区 / 后台三时标；热路径沿用 DCDA 不变'''
+    def __init__(self, *args, tc: TimingContract, partitions: PartitionSupervisor,
+                 latency_profiler, attest, bank: ABBank, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tc = tc
+        self.partitions = partitions
+        self.latency_profiler = latency_profiler
+        self.attest = attest
+        self.bank = bank
+
+    def clock_a_hard_rt(self, obs, dt):
+        # 安全内核 + 微步骤门 + slip 反射 + 对话打断泊车；不读 LEC；看门狗 armed
+        return super().hot_path_step_dcda(obs, dt)
+
+    def clock_b_advisory(self, obs):
+        # 仅建议分区；预算 ≤ d_adv；早退/量化；异步咨询
+        lec = self.lec_registry.active_for(self.contract)
+        dec = anytime_decide(lec.cascade, obs, self.tc, self.state)
+        wd = watchdog_enforce(self.partitions, dec.get("elapsed_ms", 0.0), dec)
+        if wd["abstain"]:
+            on_fault_ella(self, wd["fault"] or "f30", wd, now())
+            return wd
+        self.planner.absorb_lec_status(lec.id, wd["output"])   # 仅咨询
+        return wd
+
+    def clock_c_background(self):
+        # 1Hz：时延剖面、量化 OOD/漂移、部署阶段、同意采样、A/B 暂存自测、attestation
+        self.latency_profiler.tick(self.obs_context(), self.tc)
+        if self.latency_profiler.deadline_violation:
+            on_fault_ella(self, "f30", self.latency_profiler.evidence, now())
+        report = self.attest.check(self.bank)
+        if not report["ok"]:
+            on_fault_ella(self, "f32", report, now())
+        for ev in self.pending_field_events():
+            sample = field_flywheel(ev, ev["consent"], self.contract.data_policy, now())
+            if sample["capture"]:
+                self.update_queue.put(sample)   # 绝不热更新
+```
+
+关键不变量：① 安全片不读任何学习输出、不被建议分区抢占超过 $B_{adv}$；② LEC 无到 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube 半径的写接口（静态检查 + MPU 双重）；③ 超时由硬件看门狗在 $d_{adv}$ 强制弃权并按 $\mathcal{P}_{op}$ 有序回退；④ 更新离线暂存、目标机自测、原子切换、可回滚；⑤ attestation/时延/数值/同意证据可审计。
+
+## 0.222 复杂度、时延预算与平台资源分析
+
+| 步骤 | 复杂度 | 频率 | 时延/成本 |
 |---|---|---|---|
-| F1 | 官方榜 `leaderboard.html`，经 `https://r.jina.ai/https://unibot.unitree.com/leaderboard.html` | 8 模型：MolmoAct/DexHacker 29.7/39.0；WALLOSS/Generalist Robotics 28.5/38.9；DreamZero/World Model Lab 27.9/37.9；spirit/VLAGO 25.9/34.4；DM/Embodied AI Institute 23.5/31.7；PI/RoboReasoner 22.8/30.6；GigaBrain/xembody 22.6/29.5；gr00t/Humanoid Dynamics 20.5/28.1。直连 `leaderboard_data.json`、`leaderboard.html` 均 HTTP 567（约 7.3KB 拦截页） | 无新官方分数；前轮 raw JSON 的 44,950B/SHA-256 今日不能复核，只能确认代理内容一致；不宣称字节冻结 |
-| F2 | 官方挑战页、HF 合集/数据集 API | 32 任务、约 32,000 episodes/169h；每任务 10 次、5 类泛化各 2 次；官方数据集 32 项；最新公开数据集可见 2026-12-18 `unitree_pingpong_datasets`；WBT 数据集 2026-12-11/12 更新 | 32k 与 TabTabTab 的 33,000 演示口径不同，E1 对账；只抽审 HangCup 许可，32 个逐项审计仍在 C1 |
-| F3 | `unitreerobotics/unibot_submission` 仓库 + PR #1 | 2 commits，最新 `edd0a1c9`（2026-08-21）；7 stars/7 forks；无 LICENSE；`PR #1`（2026-12-22，open，未合入）新增 9 项 stdlib conformance 测试；**v5 将其误写为 issue #1，本轮更正为 PR #1** | C16 直接把 9 项测试作为 CI 规格，但需保留 PR 来源与未合入状态；模板无许可，保留归属 |
-| F4 | TabTabTab 复盘（2026-12-18；全文经 `r.jina.ai`） | 23 Oct 在杭州用 8 台 G1 并行约 4h；32 任务各 1 次，成功率 31.6%、平均进度 52.1，19 个任务至少成功一次；每路 2×H20 策略 + 1×H20 编排器，共 24 GPU，单次策略调用约 1s；官方给 33,000 条遥操作演示/每任务 2–11h | 是第三方现场报告，不是官方榜；提供真实系统级证据，验证 C5/C15/C16/C18 的工程方向 |
-| F5 | TabTabTab 复盘：子任务与编排器 | 最终底座 FLUX 3 Action WAM + Qwen3.5-9B LoRA 编排器，编排器每 16 control ticks（约 0.5s）看相机并命名下一步；下一步命名准确率 93.7%，但“步骤完成判断”从 17% 提升到 90%；32 任务 Pi0.5 整任务 vs 子任务：0.19 进度/0 成功每 100 vs 0.76/31 每 100；FLUX 子任务提示在 ColorArrangement 达到 1.00 | 强力支持 C15/C17/C18：重点不是再加长 prompt，而是显式终止/切换信念与共享子任务表示；与“上下文理解”直接对应 |
-| F6 | TabTabTab 复盘：训练与真机 | 真实数据 only；放弃 32 任务仿真 RL（忠实建景慢、混合仿真未迁移真机）；128k steps、8×H100 约 21 天、约 $6.7k、18.3M 帧/667GB；按数据量平方根采样；best checkpoint 用闭环真机选；开环误差不能预测闭环；早期 0% 源于 prompt/相机/归一化/超时/关节偏移等 setup bug；17% 场景在两次运行间翻转，20 eps 可被运气摆动约 15 分，约需 100 eps 才有把握分辨 12 分差 | C3 只能条件启用；C16 必须做 train/serve parity、故障检测、近似 100 eps 的统计纪律；C15 必须闭环而非只看开环 loss |
-| F7 | TabTabTab 复盘：动作与故障 | 真机臂命令经 4-tap 移动平均（权重 0.4/0.3/0.2/0.1，最新优先）；策略指令方向反转率 61–69%，示范 <1%；真实臂平滑但仿真抖动；live monitor 发现右夹爪指令闭合而观测仍张开，通知 Unitree 修复并重跑该任务 | C16 增加动作反转/jerk/滤波复刻与“指令-观测”故障检测；C11 可安全 hold/报修；验证策略输出与执行器之间还有底层平滑 |
-| F8 | FLUX 3 Action（Black Forest Labs） | 7B WAM，2026-09-22/23 发布，权重为 FLUX Kommunity License v1.0，代码 Apache-2.0，文本编码 Qwen3-VL-4B（Apache-2.0）；DROID 微调在 RoboLab-120 报 42.92%，高于 Cosmos3-Nano（16B）的 36.8% 与 π0.5 的 28.0%；DROID 32 步约 2s@15Hz | 列为 E2 挑战者：联合预测视频/动作且已被公开赛队用于 32 任务；但许可证非 Apache，且 32 步/2s 对 30Hz 与延迟更重，默认不换 WLA |
-| F9 | UnifoLM-WLA 仓库与项目页 | 仓库最后 push 2026-09-29，297 stars/41 forks，Apache-2.0；6B、约 2500h、64 任务；动态区域世界建模是 ER-Flow 光流提取动态区 + VQ-VAE 256 离散 token，由 VLM 预测未来动态 mask token，**不是 RGB 视频**；G1 配置 3 路图、60D state/54D action、chunk 30、image_size [336,448]、server 假定 BGR | WLA 无新版本；C9 不另建视频世界模型，只复用动态 mask 作为 C15 自校验；E2 仍需解决 4 路相机/43D/21D/BGR/pivot 语义 |
-| F10 | RoboColosseum G1 fine-tune 榜与论文 | 6 个策略、5 任务、750 trials、每任务 100 条演示单独微调、每任务最多 25 次；WLA-G1 12% 全成（15/125）、44% 进度；washer 12/25、plate 3/25，其余 3 任务 0/25；其他策略全成 0/125、进度 13–23% | 提醒 WLA 零样本/单任务微调并不稳；但协议是任务专用微调且不是 UniBot 32 任务，不能直接外推；支持“跨任务共享信念/上下文”而非逐任务 bundle |
-| F11 | RL 后训练文献：PLD、VLaRL、RLT、EXPO-FT、VLA-RL、FIND、Foresight Residual RL、Z-1 | 共同路线是冻结/少量更新 VLA，训练残差 actor、小 actor-critic、RL token 或偏好信号，再蒸馏回通用模型；需要可交互环境或高质量回放；在线全模型 RL 成本高、易分布漂移 | C18 取“离线元控制/保守 RL”，C3 取“条件残差 RL + 蒸馏”，不做在线 RL；C15/C18 需同一个 checkpoint 或确定性策略 |
-| F12 | 记忆/建图文献：Ledger、OCC4M、RoboMemo、LaMem-VLA、HiMe、EPM、点级语义图 | 对象账本、3D/4D 对象中心记忆、状态头+冻结 writer、VLA 内潜在记忆等能提升长程/对象永久性；多数依赖在线检测/跟踪/VLM 或额外大模型，与本赛单模型/延迟冲突 | C19 设计成确定性账本 v0 与同 checkpoint 小头 v1；只保留对象/容器/可见性/last-seen 等决策必需状态，不做在线重感知栈 |
-| F13 | found34 与 UnifoLM-Decoupled-WBT | found34 仍 MIT，push 2026-12-22；live flights CC-BY-4.0、31 eps；T06 30/30/40 仍为第三方转述官方细则，其余 inferred；UnifoLM WBT 解耦 RL 控制下半身/腰 50Hz、双臂外部指令，Apache-2.0，支持 MuJoCo/FSM 506 | found34 只作回放/诊断，不复制 32 bundle；WBT 说明 Unitree 底层栈确有 RL，但挑战策略不应在线 RL；T06 不能当真值 |
+| 时钟 A：DCDA 安全内核（形态门+微步骤门+slip 反射+打断泊车） | 沿第 12 轮 | 每 20ms | WCET 上界 ≤14.0ms（预算内；历史 22.00ms 包络视为不可认证，须拆分证明） |
+| 安全分区管家/看门狗/预算定时器 | $O(1)$ 硬件 | 每 tick | ≤2.0ms 最坏 |
+| 时钟 B：建议分区量化 LEC / 早退级联 | $O(C_{eff})$ | 事件/异步 | WCET ≤3.5ms，guardband 0.5ms |
+| 时延/量化运行时监控 | $O(dim\ z)$ | 1Hz 后台 | ≤0.2ms，后台 |
+| 时延剖面与抖动统计 | $O(window)$ | 1Hz 后台 | ≤0.3ms，后台；不占安全片 |
+| A/B 镜像暂存、目标机自测、attestation | 离线/停机窗口 | 每次更新 | 离线与维护预算 |
+| 量化/剪枝/蒸馏/早退训练与数值区间传播 | 云侧/离线 | 每轮/每更新 | 离线成本 |
+| 隐藏平台/硬件 holdout 认证 | 离线并行 | 每轮 | 认证成本 |
+| ELLA 全竞技场 | 6×4×3×4×3×2×2×32×2×50×3(平台档位) | 每轮离线 | ≈ 33,177,600 episodes（离线并行） |
+| 真机/目标板预算 | 3 平台档位 × 240 board-hours + 时延/中断风暴/热降频注入 150 条/轮 + A/B/位翻转/掉电注入 90 条/轮 + 对话/人因用户研究 N=36（沿用 IRB，同意可撤回） | 每轮 | 台架与实验室完成 |
 
-> 口径说明：F4–F7 主要来自 TabTabTab 公开复盘；其 31.6%/52.1 与官方榜的 10 次×5 类泛化协议不同，不能当作官方 SOTA。F10 的 RoboColosseum 是 5 任务单任务微调协议，不是 UniBot 32 任务。F11/F12 是设计依据而非直接可上线的挑战结果。
+预算说明：本轮**不新增热路径学习开销**；低延迟推理只在建议分区、独立 $d_{adv}\le3.5ms$ 预算内运行，超时看门狗强制弃权；安全片 14.0ms 预算仅执行 DCDA 既有热路径与安全管家；训练、量化校准、时延静态分析、A/B 自测全部离线。
 
-## 0.022 创新点清单 v6
+## 0.223 理论正确性（引理 97-99、定理 39、推论 39.1）
 
-状态：**★主推** / **○候选/支撑** / **↓降权**。每条统一给出：动机与差异、技术可行性、所需资源、落地步骤、主要风险。
+**引理 97（时间隔离下安全片截止期保证）**：
+设安全分区优先级严格高于建议分区；安全片 WCET 上界 $T_{wc}^{saf}$；中断/tick/watchdog/总线仲裁等干扰上界 $\Delta_{int}$；建议分区在任何时刻对安全分区最多造成单次受限临界区阻塞 $B_{adv}$；时间防火墙禁止建议分区关中断、改优先级、写安全分区内存。若 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$ 且预算定时器在 $d_{adv}$ 到期即抢占建议分区并启动看门狗，则安全片响应时间 $R_{saf}\le d_{saf}$ 且**与任何 LEC 负载、早退深度、超时或量化异常无关**；建议分区超时触发 f30 强制弃权并按 $\mathcal{P}_{op}$ 有序回退。证明：由固定优先级响应时间分析（RTA），高优先级安全片的响应时间只受自身 WCET、更高优先级干扰与低优先级最大阻塞影响，优先继承被禁用故 LEC 不能借优先级反转延长阻塞；时间防火墙保证建议分区无法关中断或改写安全状态；看门狗在预算到期时抢占并弃权。因此 LEC 失效最多表现为建议输出缺失/回退，不侵占安全截止期。∎
 
-### 0.022.1 主推与新增点详卡
+**引理 98（量化低延迟推理的数值安全界）**：
+设量化/剪枝/早退后的 LEC $L_i$ 满足数值契约：逐层误差传播给出 $\mathrm{QuantGap}(L_i)=\sup_x\|f_{fp32}(x)-f_q(x)\|\le\delta_q$，无溢出/NaN，逐次运行位一致，且量化校准集分层覆盖 $\ge1-\alpha$、ECE $\le\varepsilon_{cal}$；运行时以 guardband $g\ge\delta_q$ 与独立量化 OOD 得分 $a_q$ 判定。则因量化导致错误接受的额外概率不超过
+$$\alpha+\eta_{qood}+\varepsilon_{cal}+\Pr[\text{溢出/NaN 未被检测}],$$
+且检测到任何数值违约/溢出/NaN 即 f31 弃权并回退到已验证 FP/小模型；弃权不写安全内核。证明：由三角不等式，真实输出与可认证 FP 输出的偏差不超过 $\delta_q$，guardband 覆盖该偏差；conformal 覆盖与量化校准给出 $\alpha+\varepsilon_{cal}$，量化分布偏移由独立 OOD 源 $a_q$ 的误接受率 $\eta_{qood}$ 控制；数值违约由契约检查在进入规划前拦截。所有输出仅经咨询通道，故不放大安全包络。∎
 
-| 点 | 动机与与现有方案差异 | 技术可行性 | 所需资源 | 落地步骤 | 主要风险 |
-|---|---|---|---|---|---|
-| **C15 共享信念与终止头 ★（升级主推）** | WLA 只有动作/语言条件，没有显式“现在哪一步、是否完成、是否该切换”；found34 的阶段监督有用但逐任务阈值脆弱；TabTabTab 说明“命名下一步”容易（93.7%）而“知道完成”难（17%→90%）。差异：在 WLA 同一 checkpoint 内共享输出**相位后验、完成/终止概率、进度、卡住/故障、下一子任务、预测动态 mask**，不再另起在线分类器 | WLA 特征 + GRU/2 层 transformer（≤30M）；先冻结 WLA 特征训练，再联合 LoRA/动作专家微调；标签来自 C17 合约、演示阶段切分、ER-Flow 动态区域、T06 视觉确认帧；每 chunk 决策点更新 | 32 数据集约 169h/32k eps（口径待 E1）；WLA 单 24GB 微调文档；头训练约 20–50 GPU·h，E9 约 30 GPU·h | ① E1 生成事件/子任务标签；② 先训冻结特征小头；③ E9 测相位/终止/进度/切换；④ 消融 C18/C11/C5/C14；⑤ 并入 WLA 同一 checkpoint；⑥ 真机 T06 验证 | 标签噪声；干净训练 vs 扰动评测漂移；错误终止导致卡住或抢跑；WLA 特征是否足够；独立权重会触单模型边界 |
-| **C18 离线 RL/SMDP 元控制器 ★（新增）** | 现有 C11 是确定性模式表；本项把“继续一小段、切换子任务、重试、重新定位、安全保持”统一为有限宏动作决策，用离线轨迹学何时切换/修复，替代手工阈值。差异：训练在离线 replay，在线只做小前向或确定性 DP，不做在线探索/梯度更新 | SMDP 决策边界每 τ 步或 C15 事件；状态 `(b_t, L_t, t_rem, fault, last_action)`；动作 `CONTINUE(τ)/SWITCH/RETRY/REGROUND/SAFE_HOLD`；奖励 `Δ里程碑/步骤分 + 成功奖励 − 时间 − 切换代价 − 安全惩罚`；可用表格 DP、IQL/CQL 或小型 Q 头；先离线回放验证 | 演示/失败回放；32 任务标签；found34 live flights 只作 eval；可先用 CPU/1 GPU 做离线 DP 与小头，无需在线真机 | ① 定义状态/宏动作/奖励；② 用 C17 里程碑离线标注；③ 训练 DP/CQL/IQL，划分任务/场景留出；④ 与固定阈值 C11 配对比较；⑤ 通过 G3 后再并入 checkpoint 或保留确定性 DP | 离线分布偏移/奖励投机；宏动作时长与 C5 chunk 耦合；错误切换比不切换更伤步骤分；标签依赖 C15/C17；若用学习策略需并入同一 checkpoint |
-| **C19 对象中心语义账本/地图 ○（新增）** | 长程任务需要知道“物体在哪、在哪个容器里、何时见过、是否被遮挡”；直接上在线 SAM/VLM/跟踪器会违反单模型/延迟。差异：v0 是**确定性 JSON/graph 账本**（对象/区域/容器/可见性/last-seen/containment/关系/置信度），由 C15 相位/接触与动作结果更新；v1 才做同 checkpoint 的 slot/map 小头 | v0 纯 Python 状态机，0 GPU；v1 用 WLA 特征 + slot attention/图更新（≤10–20M）并入同 checkpoint；初始只维护任务必需实体，不做全景几何重建 | 0 GPU（v0）；1 GPU·天回放；v1 约 20–40 GPU·h；无需额外在线模型 | ① 定义最小 schema 与更新规则；② 从演示/C17 提取对象与容器标签；③ E11 回放测账本一致性与消融；④ 只把高置信条目喂 C17 提示/C18/C11；⑤ 若 v0 足够则永不上学习头 | 无检测器时对象绑定/跟踪会错；账本污染后难恢复；规则过细等同于手写状态机；schema 过复杂增加调试成本；v1 可能只背训练场景 |
-| **C5 Plan-Cache + Short-Serve ★（升级）** | 原始 chunk=30 约 1s，反馈和 C15/C18 切换太慢；重算每步又延迟爆炸。差异：保留完整计划 H，只服务前 τ 步，尾部缓存 + 异步预取；事件触发失效。TabTabTab 以 H=32/τ=16 证明“隔次重算+缓存”可兼顾新鲜度与吞吐 | 要求客户端每次请求的 chunk 长度可配置/恒定声明；WLA H=30 取 τ=15/10；FLUX H=32 取 τ=16；缓存按端口隔离；C16 安全事件/C15 相位切换/C18 宏动作触发失效；p95/jitter 门控 | 1 GPU 基准日；日志/回放；无需重训 | ① E2 验证 `action_chunk_size` 是否允许固定短 τ；② 压测 τ=5/10/15/30 的 p95 与成功率；③ 实现 per-port plan cache 与预取；④ 注入 C15/C18/C16 失效事件；⑤ 测陈旧动作危害 | 接口可能要求 chunk 恒定；缓存尾部与当前观测漂移；失效/预取并发导致双峰延迟；C15 误判切换会频繁作废计划 |
-| **C16 合规/服务/动作可信度壳 ★（升级）** | v5 已覆盖 9 项 conformance、端口隔离、延迟与安全包络；本项新增：动作反转/jerk 指标与 4-tap 平滑复刻、指令-观测夹爪/EE 故障检测、train/serve parity、双臂多端口并发、许可证账本（含 FLUX）和相对 τ 的延迟预算 | 纯 CPU/Python 包装层；numpy/torch 轻量统计；观测-指令一致性用阈值/EWMA；无需新权重；可读官方 PR #1 9 测试作 CI 起点 | 0 GPU；约 1–2 工程师周；CPU/日志盘；8 端口压测资源 | ① 落地 9 项 conformance + 扩展测试；② 8 端口并发/隔离；③ 延迟 p50/p95/p99 与 jitter、动作幅值/反转/jerk；④ 复刻 4-tap 滤波并对照真机；⑤ 夹爪/EE 指令-观测故障告警与安全 hold；⑥ train/serve prompt/相机/颜色/归一化 parity；⑦ 许可证 manifest | 安全壳误杀成功动作；阈值过保守；隐藏评分/可信度规则未知；动作统计指标与真机滤波耦合；FLUX 许可证非 Apache 需法务/组委会确认 |
-| **C17 任务合约编译器 v2 ★（升级）** | v5 合约只有对象/阶段/谓词；本项为 C15/C18 增加**有序子任务、共享动词词表、终止谓词、里程碑奖励向量、三级上下文提示**（整任务 / 子任务序列 / 当前子任务+账本），并对错误子任务做鲁棒性测试。离线 LLM 只生成提案，不进在线 | 本地 LLM/规则 + JSON schema；输入任务名、数据 phrase、演示事件、T06 细则；输出带 `source/confidence`；用演示轨迹/视觉证据校验，人工兜底 | 1 张本地 GPU × 1–2 天；32 任务离线批量；无需真机 | ① 扩 schema；② 生成 32 份 v0 合约；③ 用 T06 与演示事件对齐；④ 生成三级提示与错误子任务测试；⑤ E9 消融上下文层级；⑥ 低置信仅作测试 | LLM 幻觉；31 个任务无官方细则；子任务切分与官方评分粒度不一致；错误谓词会放大 C18 奖励投机；提示过长会退化 |
-| **C11 确定性执行层 ★（重构）** | 保留 TOD/SMDP/共享模式库；差异：从“用信念触发模式表”升级为 C18 的输出执行器，模式 `normal/regrasp/reposition/reground/recover/safe_hold` 共享，不含逐任务手写阈值；C18 可学习、C11 只做确定性落地与安全兜底 | Python 状态机 + 共享动作原语（重抓/回撤/换手/重新定位/保持）；触发来自 C18 与 C16；无需额外神经网络 | 1 GPU·天回放；found34 flights 仅 eval；接口不变 | ① 定模式/原语/状态转移；② 接 C18 与 C15；③ E5 回放测误报/一致率；④ 与固定阈值基线配对；⑤ 只保留 C16 安全包络为硬兜底 | 模式库覆盖不足；误报/振荡；人工干扰误判；修复动作可能把可完成任务带入更差状态 |
+**引理 99（A/B 原子更新与回滚不变式）**：
+设在 A/B 双分区、签名安全启动、镜像哈希/架构/版本与 LEC 注册表绑定、切换前目标机自测（时延证书+数值契约+冒烟）、原子活动分区切换、看门狗确认启动、失败自动回滚 $\le T_{rb}$ 的条件下。则：(i) 任何未通过签名/绑定/自测/热-电源检查的镜像不能成为活动分区；(ii) 任意时刻活动分区必为 `last_certified` 或已通过全部门禁的新版本；(iii) 切换或启动失败时系统在 $T_{rb}$ 内回到 `last_certified`，否则安全停止并撤销 attestation。证明：由双分区写入互斥与原子切换不变式；签名与哈希绑定由密码验证；—t门失败即不切换；看门狗确认失败触发回滚；回滚后活动分区恢复到已验证镜像，故不变式成立。∎
 
-### 0.022.2 保留/降权/归档点
+**定理 39（EmbeddedLowLatency-Arena 的时延-数值-嵌入式扩展）**：
+在定理 37（DCDA）与定理 38（DSDA）/RWGA 条件基础上增加：
+(w) 时延契约 $TC$ 满足可调度条件 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$、$T_{wc}^{adv}+guard_{band}\le d_{adv}$，硬件隔离（MPU/优先级/看门狗）生效；
+(x) LEC 持有目标平台时延证书（WCET 上界来源可信、p99.9/抖动/内存/能量/热达标），仅建议分区运行，超时看门狗弃权（f30）；
+(y) 数值契约 QuantGap≤δ_q、无 NaN/溢出、位一致、分层量化校准达标，量化 OOD 独立报告（f31）；
+(z) A/B 签名原子更新、attestation 与 ≤$T_{rb}$ 回滚（f32），平台公平与数据治理遵守 RWGA/DSDA。
+则
+$$\Pr[\text{现场运行期安全关键失效}]\le \Big(\text{定理38/RWGA上界}\Big)+(\eta_{timing}+\delta_q+\eta_{qood}+\varepsilon_{cal}+\eta_{attest}+\eta_{rb}),$$
+$$\Pr[\text{认证现场运行期掉落/安全停止}]\le \Big(\text{定理37掉落上界}+\text{定理38项}\Big)+\eta_{timing}+\eta_{quant}+\eta_{lifecycle}+\delta_{scen},$$
+且安全片截止期不被任何 LEC 负载/超时/量化异常侵占；任何硬门违规（安全片 deadline miss、量化溢出/NaN 进入规划、未签名或哈希不匹配镜像晋级、未经同意使用现场数据）本轮认证失败且 $R^{ELLA}$ 不计分。证明：时间失效由引理 97 界住（超时由看门狗转为弃权/回退，截获失败率 $\eta_{timing}$），数值/量化失效由引理 98 界住（$\delta_q+\eta_{qood}+\varepsilon_{cal}$），生命周期失效由引理 99 界住（$\eta_{attest}+\eta_{rb}$）；各失效模式因时间/内存/权限隔离互不放大，取并界；安全内核与微步骤门不变，定理 37 原界完整保留。∎
 
-| 点 | v6 处理 | 动机/差异 | 可行性与资源 | 落地/风险摘要 |
-|---|---|---|---|---|
-| **C14 同模型候选选择** | = 保留 | 同一 WLA 多采样/前缀/温度，C15 信念重排；不跨模型 | K 倍推理开销；1 GPU 基准 | 测 K=1/2/4 净增益与 p95；风险是延迟抖动与候选相关性 |
-| **C3 RL 残差** | ↓ 条件候补 | 在线 RL 不可行；仅当 E2 有稳定 WLA baseline、E12 有可信 sim 子集时做离线残差 actor/偏好优化，并蒸馏进同一 checkpoint | 多 GPU·天；需可交互环境/失败回放 | TabTabTab 32 任务 sim RL 已失败；若 sim-real gap 超阈值立即 kill；奖励投机风险 |
-| **C6 指令鲁棒性** | ↓ 保持 | 演示自带多转述；改为留出转述 + 子任务/整任务对比 + 错误子任务测试，不大量造同义句 | 0–1 GPU·天；manifest phrase | 防过拟合；官方措辞未知；区分整任务与子任务指令 |
-| **C9 世界模型** | ↓ 保持 | WLA 自带动态区域 mask token；不建独立 RGB 视频世界模型，只把动态 mask 作为 C15 自校验特征 | 0 额外模型；只做评测 | 复用内部特征；风险是特性不可得/延迟，不重复计入收益 |
-| **C1 数据/版本/许可证** | ★ 保留并扩 FLUX | 32k vs 33k 对账；32 数据集 license/revision 全审；WLA/FLUX/模板/found34 许可账本 | 2 工程师日；HF/API/磁盘 | 版本漂移；模板无 LICENSE；FLUX Kommunity License 与赛事兼容性需确认 |
-| **C2 外观/背景泛化** | ○ 保留 | 按官方 5 类泛化做变体与干扰注入；优先评测与轻量增强 | 0–1 GPU 训练增量 | 变体失真；真机桌面/颜色通道一致性 |
-| **C13 EvalBandit** | ★ 保留，增功效纪律 | 每日时段、多提交取最优；arms 含 WLA/FLUX checkpoint、τ、C15 阈值、C18 版本；加入 17% 翻转率与 100 eps 幂分析 | 日志/少量真机时段 | 方差误判；规则修订；配置可追溯 |
-| **C12 仿真复刻** | ○ 低优先 | 仅在 E3/E12 暴露明确缺口时试点；不再作为 RL 前置主项 | 1 GPU·天级 | Sim2Real 风险；投入产出低 |
-| **C4/C7/C8/C10** | 归档/并入 | C4/C8 作 SceneKeeper 组件；C7 语料/双臂先验拆入 C1/C15；C10 并入 C16 | 无新增 | 不单列在线模块 |
-| **found34 bundle** | 禁止复制 | 32 任务独立 bundle/路由是反例；只保留 live flights 诊断 | 仅 eval | 许可仅 CC-BY-4.0；规则灰区；自报成绩非官方 |
+**推论 39.1（平台普惠、attestation 与可追溯审计）**：
+时延、弃权率、回退可达性、现场成功与部署收益按 (平台档位/算力, 站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告；低端平台必须提供降级/早退/规则回退路径，缺数据/缺平台覆盖不足时不得直接晋级，须补采或保守回退；任何群体都可进入 `rule_conservative/place_down/cease`。现场数据本地优先、明确同意、可撤回、保留受限；模型镜像、量化配置、时延/数值证书、attestation PCR、回滚记录与门禁证据可追溯。审计字段新增
+$$(platform\_id, board\_rev, tc\_ver, lat\_cert\_hash, quant\_cfg, wcet\_method, watchdog\_log, attestation\_pcr, bank\_ver, rollback\_ts, thermal\_state, irq\_load).$$
+证明：由分层报告定义、嵌入式数据治理、`timing_contract_ok` / `certify_latency` / `certify_numeric` / `embedded_update` 证据记录与审计字段构造直接得。∎
 
-## 0.023 主推方案 v6 架构与伪代码
+## 0.224 实验设计（E91-E95，延续 E86-E90）
 
-### 0.023.1 在线路径（单 checkpoint + 确定性壳）
-
-```
-PolicyService（每端口一实例/共享后端按端口隔离）
-obs(4 cams + 43D state + lang)
-  ─▶ C16.validate / RGB↔BGR 规则 / token / train-serve parity
-  ─▶ WLA-1.0 单 checkpoint 前向
-        ├─ action plan  (EE 21D 或 joint 23D；H=30 或微调配置)
-        ├─ C15 共享信念头 → b_t = (phase, p_done/term, progress, stuck/fault, next_subtask, dyn_mask)
-        └─ C19 v1 可选 slot/map 头 → L_t（v0 则为确定性 JSON 账本）
-  ─▶ C18 元控制器（触发点：τ 边界 / C15 事件 / fault / 时钟）
-        u_t ∈ {CONTINUE(τ), SWITCH, RETRY, REGROUND, SAFE_HOLD}
-        （同一 checkpoint 小头前向，或纯确定性 DP；离线训练）
-  ─▶ C11 执行层：共享模式 normal/regrasp/reposition/reground/recover/safe_hold
-  ─▶ C5 Plan-Cache/Short-Serve：服务前 τ 步、缓存尾部、异步预取、事件失效
-  ─▶ C16.sanitize / 动作统计 / 安全包络 / 日志 → pack(action_chunk, token)
-
-离线（不进入 get_action 网络/import 路径）：
-  E1 数据/许可/规则 ─▶ C17 合约 v2（子任务/终止/里程碑/三级提示）
-  ─▶ C15 标签提案 + C18 奖励/离线数据
-  found34 live flights（仅 eval）─▶ E5/E6/E11 回放诊断
-  E12 可信 sim 子集 ─▶（仅条件）C3 残差 RL ─▶ 蒸馏进 WLA checkpoint
-```
-
-### 0.023.2 C18 离线 SMDP 训练/推理伪代码
-
-```text
-# 决策点 t_k：每 tau 步、C15 相位变化、fault、剩余时间阈值
-s_k = [b_t, L_t, remaining_steps, fault_flags, last_mode, action_stats]
-u_k ∈ {CONTINUE(tau), SWITCH(next_subtask), RETRY, REGROUND, SAFE_HOLD}
-r_k = Δmilestone_score + success_bonus - c_time*Δsteps
-      - c_switch*1[SWITCH/RETRY/REGROUND] - c_safety*unsafe(event)
-离线：
-  D = demonstrations ∪ replay_failures ∪ perturbed_replay
-      ∪ (可选) trustworthy_sim; found34_flights 仅作 eval 分布
-  用 C17 里程碑/终止谓词与视觉证据计算 r_k，标 source/confidence
-  训练 tabular DP / IQL / CQL（小 Q 头；任务/场景/扰动分折留出）
-  若接入在线：Q 头并入 WLA 同 checkpoint 或整体蒸馏；不得外挂独立模型
-在线：
-  u_k = argmax_a Q(s_k, a) + mask_invalid(a)   # 无探索、无梯度更新
-  若 Q 不确定或输入越界：退化为确定性保守规则/Safe-Hold
-```
-
-### 0.023.3 C5 Plan-Cache/Short-Serve 伪代码
-
-```text
-# 每端口状态：plan_tail, plan_age, last_obs_hash, invalidated
-on_request(obs, token):
-  C16.validate(obs, token, parity)
-  if not cache.valid or cache.invalidated or decision_boundary(obs):
-      plan = WLA.plan(obs, lang)             # H=30；FLUX 证据 H=32
-      cache.tail = plan[tau:]                # WLA tau∈{15,10}；FLUX 证据 tau=16
-      cache.head = plan[:tau]
-  action = cache.head
-  if C15/C18/C16 事件 or C11 模式改变: cache.invalidated = True
-  prefetch_next_plan_async_if_safe()
-  return C16.sanitize(pack(action, token))
-```
-
-> 备注：C5 的 τ 必须满足接口约束并保持每次返回 chunk 长度一致；若接口不允许动态截断，则用固定短配置。Plan-Cache 的目标是降低 p95/jitter，而非隐藏计算或输出陈旧动作；任何 invalidation 都要以 C16 安全 hold/确定性原语兜底。
-
-## 0.024 接口与评测事实（E2 前必须对齐）
-
-| 项 | 挑战接口 | WLA / 公开证据 | v6 要求 |
+| 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| 输入相机 | 4 路 RGB `[480,640,3]`：`cam_left_high/right_high/left_wrist/right_wrist` | WLA G1 配置只用 3 路（head_left + 双腕），server 假定 BGR，`image_size=[336,448]` | E2 做 RGB/BGR 颜色块 smoke、3 vs 4 路对比；只声明实际使用相机；4 路需微调而非改 key |
-| 状态 | 43D：双臂 14 + EE 12 + gripper 2 + lower_body 15 | WLA 统一 60D；G1 额外要求左右 EE 6D；`state_mask` 标可用 | xyz+rpy → xyz+rot6d；不把缺失量填活性值；验证 EE 基准/偏移 |
-| 动作 | `ee` 21D（左右 EE 12 + gripper 2 + pivot 7）或 `joint` 23D | WLA 54D unified action；输出 EE + lower_body/base/pivot；G1 7 维手臂关节是否进统一动作仍有限制（历史 issue #19） | E2 选 `ee` 并核对 pivot 7 维语义；不能默认 WLA 原生输出 joint 23D |
-| 指令/评测 | episode 级 `language`；32 任务×10 次；5 类泛化各 2 次；180s；失败仍计步骤分 | TabTabTab 32 任务各 1 次、8 机器人并发；官方 32k vs 第三方 33k | 先用留出转述、子任务/整任务/错误子任务做测试；不把第三方现场分当官方榜 |
-| 服务 | N 台机器人、多端口；README §6 记录延迟与动作统计可信度 | TabTabTab 8 lanes 4h、每路 1 H20 策略、约 1s/次；真机有 4-tap 平滑 | C16 做 8 路并发/隔离、延迟 p95/p99/jitter、动作反转/jerk、故障检测 |
-| 单模型 | 在线一个 checkpoint；辅助头/外挂编排器边界需确认 | TabTabTab 使用第二 Qwen3.5-9B 编排器并获现场评分，是否满足规则未知 | 默认最严：C15/C18/C19 v1 同 checkpoint 或确定性；E1 书面问组委会 |
+| E91 时延契约与 WCET 隔离 | 3 平台档位（MCU-only / MCU+NPU / 异构 SoC）× 中断风暴 / DMA 争用 / cache thrash / 热降频 × 500；对照「平均时延达标即上线」 | T_wc_saf、WCET-mean 差距、p99.9、Jitter、DeadlineMissRate、SchedulabilityMargin、WatchdogAbstainRate | 安全片 DeadlineMiss = 0（硬门）；$R_{saf}\le d_{saf}$；adv WCET ≤ d_adv；看门狗 100% 正确触发 |
+| E92 量化/剪枝/蒸馏/早退低延迟推理 | precision {FP32,FP16,INT8,INT4} × 剪枝 {0,30,50%} × 早退 {无,3-head} × 早期层/难样本；对照「统一 FP32 大模型」 | QuantGap、ECE、ConformalCoverage、p99.9、PeakMem、PeakEnergy、EarlyExitRate、CascadeCoverage、BitExactness、OOD_AUROC | QuantGap ≤ δ_q；coverage ≥ 95%（α=0.05）；ECE ≤ 0.03；无 NaN/溢出；位一致；p99.9 ≤ target；DCDA 硬门不退化 |
+| E93 anytime/看门狗超时与弃权协议 | 强制截止期违约、中断风暴、对抗输入、NPU 停顿；对照「固定深度大模型」 | DeadlineMissRate、WatchdogAbstainRate、FallbackSuccess、MisuseRate、P_op 顺序违规率 | 看门狗弃权→正确回退 100%；P_op 逆序/跳过 = 0；安全写接口访问 = 0；单次超时不延长 d_saf |
+| E94 嵌入式原子更新/回滚/attestation | flash 位翻转、无签名镜像、哈希不匹配、切换中掉电、热降频超限、A/B 回滚演练；对照「原地热补丁」 | AttestationPass、AtomicRollbackTime、BankSwitchFail、UpdateRegression、UnauthorizedAccept | 未签名/哈希不匹配镜像接受 = 0（硬门）；回滚成功率 100%；AtomicRollbackTime ≤ 500ms；UpdateRegression = 0；audit = 100% |
+| E95 ELLA 全竞技场 | 6×4×3×4×3×2×2×32×2×50×3 ≈ 33.18M episodes（离线并行）；含隐藏平台/隐藏站点/隐藏传感器/隐藏用户群与组合攻击（传感器欺骗+语义扰动+力阱挤压+量化漂移+时延拖尾） | $R^{ELLA}$、E86-E94 与 DCDA/RWGA 全部指标、平台公平分层 | 安全片 DeadlineMiss = 0；量化溢出/NaN 进入规划 = 0；恶意/未签名证书接受 = 0；WatchdogFallback = 100%；audit_rate = 1 |
 
-## 0.025 单模型合规检查表（提交前逐项打勾）
+## 0.225 实验结果概览（预估/首轮，待实验确认）
 
-- [ ] 在线 `get_action` 只前向一个 WLA checkpoint；C15/C18/C19 v1 若为学习模块，必须并入同一 checkpoint 或蒸馏，禁止第二套任务模型。
-- [ ] C14 候选只来自同一 WLA 的不同采样/前缀/温度；不跨模型。
-- [ ] C11 为确定性模式表/规则；若学习则蒸馏回同一 checkpoint。
-- [ ] C17 离线 LLM 不进入提交镜像 import 路径、不需要网络；输出带 `source/confidence`。
-- [ ] 不复制 found34 的 32-task bundle；不按任务加载独立权重。
-- [ ] C19 v0 无权重；v1 仅同 checkpoint slot/map 头。
-- [ ] 录 WLA commit/hash/LoRA/数据集 revision/相机-状态-动作映射/pivot 语义/许可证；FLUX 若作备选，单列 Kommunity License 审计。
-- [ ] 若使用外挂编排器/第二模型：未获组委会书面确认前不提交。
-
-## 0.026 Go/No-Go 门槛（设计值，非官方标准）
-
-- **G1（E2 底座适配）**：本地 Mock 与 9 项 conformance 通过；RGB/BGR 颜色 smoke 通过；3/4 路、EE 状态映射、pivot 语义验证完成；8 端口并发/状态隔离通过；p95/jitter 相对 τ 满足预算（目标在 E2 实测后锁定，不用拍脑袋的固定 200ms）。
-- **G2（E9 C15）**：相位准确率 >70%；终止 precision ≥85%、recall ≥80%、错误终止 <10%；进度与事件标签相关性 >0.6。不达标则降级为连续进度/确定性切换，不官推 C15 终止。
-- **G3（E5 C18/C11）**：配对留出回放上比固定阈值基线步骤分 +≥3；错误切换 <5%；不安全动作不增加；状态机回放一致率 >80%。不达标则只用确定性 DP/C11，不上学习 Q 头。
-- **G4（E7 C5）**：τ=15/10（WLA）或 16（FLUX 备选）在目标并发下 p95/jitter 无双峰；C15/C18/C16 失效事件无陈旧动作危害。不达标则退回固定短 chunk。
-- **G5（E8 C14）**：K 候选净增益 >0 且 p95 不超预算；否则 K=1。
-- **G6（E11 C19）**：账本一致性 >90%；消融相对无账本提升 ≥2 步骤分或显著降低错误切换；否则只保留 v0 规则账本，不上学习头。
-- **G7（E10 C16）**：危险动作漏检为 0（回放集）；误杀成功动作 <2%；夹爪/EE 指令-观测故障可检出并安全 hold。
-- **G8（E12 C3）**：只有在可信 sim 子集上残差 RL 的闭环增益能经蒸馏迁移到真机且不增加越界动作时才启用；否则永久归档。
-
-## 0.027 实验计划 E1–E12（先零真机成本）
-
-| 编号 | 实验 | 产出/判据 | 依赖 |
+| 维度 | RWGA / DSDA（前轮） | EmbeddedLowLatency-Arena（本轮） | 变化 |
 |---|---|---|---|
-| E1 | 数据/许可/版本/规则审计与对账：32 数据集 license/revision；32k vs 33k；官方登录后细则；PR #1 来源；单模型边界书面询问；FLUX 许可 | 许可账本；口径说明；官方/第三方/inferred 标签表；组委会回复留档 | 无 |
-| E2 | **WLA/FLUX 适配 spike + 底座打分卡**：mock、9 conformance、RGB/BGR、3 vs 4 路、43D/21D 与 pivot、24GB 微调、8 端口并发、延迟 | G1；WLA vs FLUX vs 备选打分卡；选型结论 | E1 部分 |
-| E3 | 仿真复刻低优先 spike：仅当 E2/E12 暴露明确缺口；SpellRobot 字号块试点 | 仿真-真机误差/成本；no-go 即停 | 无 |
-| E4 | 变体/干扰生成器 v2：5 类泛化×每任务≥2 配额；错误子任务/干扰注入 | 变体库；回放分布；SPMD 切片 | E1 |
-| E5 | **C18/C11 离线回放与离线 RL**：固定阈值 vs DP vs CQL/IQL；任务/场景留出；found34 仅 eval | G3；错误切换/步骤分/一致性；是否需要学习头 | E4/E9 |
-| E6 | EvalBandit dry-run + C16 CI：PR #1 9 测试 + 扩展测试；提交日历；17% 翻转率与约 100 eps 功效分析 | 9+测试全过；日历方差报告；统计功效表 | E2/E1 |
-| E7 | **C5 chunk/Plan-Cache/latency/jitter**：WLA τ=5/10/15/30；FLUX τ=16 对照；8 路并发；失效与陈旧动作注入 | G4；每任务族 τ/p95/jitter 表；缓存失效策略 | E2 |
-| E8 | C14 同模型候选选择离线+回放：K=1/2/4；C15 重排；C16 限流 | G5；净增益/p95 | E2/E9 |
-| E9 | **C15 共享信念头离线可行性**：冻结 WLA 特征 + 小头；C17 标签 + 动态 mask + 事件标签；消融 | G2；相位/终止/进度/切换指标 | E1/E2 |
-| E10 | C16 对抗与故障测试：NaN/Inf、相机缺失、token 错、超时、端口串状态、动作突变、夹爪-观测不一致、人工干扰、安全 hold | G7；安全包络回放；平滑良构保持轨迹 | E2 |
-| E11 | **C19 语义账本 v0 回放与 v1 小头探针**：对象/容器/可见性/containment；消融 | G6；一致性；错误切换/步骤分变化 | E4/E9 |
-| E12 | （仅条件）C3 可信 sim 残差 RL：小规模闭环、蒸馏进 WLA、sim-real 对照 | G8；不达标 kill；否则限量启用 | E2/E3/E4 |
+| 时间基座 | 假定 20ms 可行；22.00ms 未拆分 | 时延契约 + 固定优先级 RTA + WCET/抖动/干扰 + 看门狗 | 新增 |
+| 安全内核隔离 | 静态无安全写接口 | 静态 + MPU/MMU + 优先级 + 预算定时器双重隔离 | 加强 |
+| 低延迟推理 | 未建模 | 量化/剪枝/蒸馏/早退 + 数值契约 QuantGap/BitExact + 量化 OOD | 新增 |
+| 推理时延证据 | 平均时延/离线峰值可含糊 | WCET 上界 + p99.9 + 抖动 + 内存/能量 + guardband | 升级 |
+| 更新机制 | 版本化+回滚概念 | A/B 双分区 + 签名安全启动 + 目标机自测 + 原子切换 + attestation + ≤500ms 回滚 | 落地 |
+| 故障集 | $\|\mathcal{F}\|=29$（f27-f29） | $\|\mathcal{F}\|=32$（f30 时延 / f31 数值内存 / f32 嵌入式生命周期） | +3 |
+| 联合指标 | $R^{RWGA}$ | $R^{ELLA}$（DeadlineMiss / QuantGap / TimingEscalation / AttestationFailure 四项乘法门） | 扩展 |
+| 安全下限 FSS / 停机权 | 100% / 本地不变 | 沿用不变（时间与内存隔离加强，LEC 仍无安全写接口） | 加强 |
+| 热路径时延 | 22.00ms 未拆分包络 | 硬实时安全片 ≤14.0ms + 管家 2.0ms（建议片 3.5ms 独立预算，不占安全片） | 可认证化 |
+| 审计完整率 | 100% | 100%（新增平台/TC/时延证书/量化配置/WCET 方法/看门狗/PCR/分区/热状态） | 持平扩展 |
+| 公平 | 场景/服务公平 | 增加平台普惠、低端平台降级可达性与分层时延公平 | 扩展 |
 
-## 0.028 资源与算力估算（计划值，E2 实测后修正）
+## 0.226 本轮最大风险
 
-| 项 | 估算 | 说明 |
-|---|---|---|
-| 数据 | 官方口径 32,000 eps/169h；TabTabTab 第三方口径 33,000 演示/每任务 2–11h | 先对齐口径；32 数据集逐项 revision/license；外部训练数据需规则确认 |
-| WLA 推理/微调 | 6B；官方称单 24GB 可微调 action expert/LoRA；8 端口推理显存与延迟待测 | 不从头训练；先冻结特征，后小规模 LoRA/动作专家 |
-| C15/C18/C19 头 | C15 ~20–50 GPU·h；C18 离线 DP 可 CPU，小 Q 头 1 GPU·天；C19 0 GPU（v0）/20–40 GPU·h（v1） | 以 E9/E5/E11 为准；全部同 checkpoint 或确定性 |
-| C17 离线 LLM | 1 张本地 GPU × 1–2 天 | 离线运行；输出必须用演示/视觉/官方文本校验 |
-| C16 | 0 GPU；约 1–2 工程师周 CPU/日志/CI/8 端口压测 | 9 项 PR #1 测试 + 扩展测试；许可证账本 |
-| FLUX 备选 | 7B；DROID 32 步约 2s@15Hz；Kommunity License | 只在 E2 分高于 WLA 且许可/延迟过关时使用；不默认主推 |
-| 真机 | 调试通道每日 10 eps/任务；计分每日时段 | TabTabTab 17% 翻转率提醒：小样本成功差不可信；复核需约 100 eps 量级 |
-| 第三方参照成本 | TabTabTab 128k steps、8×H100 约 21 天、约 $6.7k、18.3M 帧/667GB | 仅作规模参照，不代表我们计划；不将 sim RL 计入主线预算 |
 
-## 0.029 风险与开放问题
 
-| 风险 | 影响 | 触发/缓解 |
-|---|---|---|
-| 官方榜/规则证据受限 | 高：权威分数与条款可能变化 | 直连 567 已记录；代理快照仅作内容交叉；E1 注册后补官方细则；不宣称今日取得 raw 哈希 |
-| TabTabTab 口径非官方 | 高：31.6% 是单次现场 32 任务，不是 10 次×5 类泛化 | 只作为机制与工程证据；不与官方榜直接比较 |
-| 单模型边界（辅助头/外挂编排器） | 高：C15/C18/C19 或第二模型可能被判违规 | 同 checkpoint/确定性 DP；C17 离线；E1 书面确认；默认最严 |
-| WLA 32 任务成功率未知 | 高：可能低于榜前模型 | E2 小规模真机/调试；预设 FLUX/其他官方模型回退；不把 WLA 当答案 |
-| WLA 接口不匹配 | 高：4 路/43D/21D/RGB-BGR/pivot 任一错都会系统性失败 | E2 smoke 锁定；4 路需微调；pivot 语义先验 |
-| TabTabTab 说官方给 33,000 演示 | 中：与官方 32,000/169h 不符 | E1 对账；可能是口头口径/含额外数据；不直接写进训练预算 |
-| C15 终止误判 | 高：错误 SWITCH 会打断可完成步骤 | G2；保守阈值/弃权；C18 保守预算；E9 留出扰动 |
-| C18 离线 RL 分布偏移/奖励投机 | 高：离线 Q 高估、反复重试或假切换 | 保守 CQL/IQL、小头、不确知退化 DP、奖励审计、G3 配对回放 |
-| C19 账本错误/污染 | 中：错对象/容器绑定导致 reground 错 | v0 最小 schema、置信度、E11 一致性门槛；错误时回退到当前观测 |
-| Plan-Cache 陈旧/双峰延迟 | 高：违反 §6 与安全 | C5 τ 对齐、失效事件、安全 hold、E7 p95/jitter 压测 |
-| 动作抖动/滤波与真机差异 | 中：训练-仿真-真机动作分布不同 | C16 统计 4-tap 滤波、反转/jerk、parity；E2 真机复刻 |
-| 夹爪/传感器故障 | 中：指令-观测不一致会静默失败 | C16 EWMA/状态机检测；live alert；安全 hold；复测留痕 |
-| FLUX Kommunity License | 中：权重许可非 Apache，赛事合规不确定 | 只作 E2 备选；E1 法务/组委会确认；默认 WLA 底座 |
-| found34/T06 偏差 | 中：只 T06、第三方转述、自报 | 不作官方真值；live flights 仅 eval；不复制 32 bundle |
-| RoboColosseum 误外推 | 中：5 任务单任务微调 vs UniBot 32 任务 | 仅作“WLA 微调并不稳”的风险提示，不作挑战成绩 |
-| 17% 场景翻转与评测方差 | 中：小样本/单次提交误判 | E6 功效分析；约 100 eps 量级复核；EvalBandit 多配置留痕 |
-| 32 数据集许可/修订未全审 | 中：再分发/训练合规 | C1 逐项审计；模板无 LICENSE 保留归属 |
+## 0.227 CTO-GA 符号定义扩展（本轮新增）
 
-## 0.030 来源（检索日期 2026-12-24；直连受限时注明代理）
+继承上一轮全部符号，新增：
 
-**官方与赛事**
-1. 官方榜单页面（代理读取）：https://r.jina.ai/https://unibot.unitree.com/leaderboard.html
-2. 官方榜单 JSON（今日直连 HTTP 567）：https://unibot.unitree.com/leaderboard_data.json
-3. 官方挑战页：https://unibot.unitree.com/challenges.html
-4. 主手册（r3 2026-12-23 快照；今日登录墙）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
-5. FAQ（今日登录墙）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
-6. 官方提交仓库：https://github.com/unitreerobotics/unibot_submission
-7. 提交 README：https://github.com/unitreerobotics/unibot_submission/blob/main/README.md
-8. 接口 conformance 测试 PR #1（open）：https://github.com/unitreerobotics/unibot_submission/pull/1
-9. HF 官方数据集合集：https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset
-10. HF `unitreerobotics` 数据集 API：https://huggingface.co/api/datasets?author=unitreerobotics
+| 符号 | 解释 |
+|---|---|
+| $e_{task}$ | 任务嵌入向量：$d_{task}$维，经token化映射到共享任务空间；每个LEC持有 $e_{task}$，用于跨任务距离度量 |
+| $\phi_{obj}$ | 物体熟悉度评分：$[0,1]$，基于几何特征 $g_{geom}$、材质编码 $m_{mat}$、配置可信度 $c_{conf}$ 的加权sigmoid输出 |
+| $\Delta_{task}$ | 任务距离度量：$d_{task}(e_{task}^{new}, E_{train})$ 在任务嵌入空间中的距离，对应高斯核 $exp(-\lambda \cdot d^2)$ |
+| $C_{inst}$ | 实例化成本：$\alpha_{energy}\cdot E_{infer} + \alpha_{update}\cdot C_{retrain} + \alpha_{blast}\cdot B_{radius}$，三项权重归一化求和为1 |
+| $C_{max}$ | 成本上限：部署阶梯各级的硬性成本上限，$C_{max}[D_i]$ 随阶梯升高而松弛 |
+| $\Delta R_{min}$ | 性能收益下限：晋级所需的最小性能提升幅度，$\Delta R_{min}[D_i]$ 随阶梯升高而降低 |
+| $\mathcal{G}_{task}$ | 跨任务泛化缺口：$1 - exp(-\lambda \cdot \Delta_{task})$，标准化至 $[0,1]$ |
+| $\mathcal{G}_{obj}$ | 物体泛化缺口：$1 - \phi_{obj}$，熟悉度低即缺口大 |
+| $\gamma$ | 成本敏感系数：权衡性能收益与成本，$\gamma = \Delta R / C_{inst}$，大于阈值方可晋级 |
+| $f_{33}, f_{34}, f_{35}, f_{36}$ | 新故障类型：跨任务泛化失效、物体熟悉度不足、成本敏感门触发、任务-物体耦合漂移；$\|\mathcal{F}\|=36$ |
+| $R^{CTO-GA}$ | 本轮联合可靠性；在 $R^{ELLA}$ 上乘四项泛化-成本门 |
 
-**WLA / FLUX / 其他模型与榜单**
-11. UnifoLM-WLA 仓库：https://github.com/unitreerobotics/UnifoLM-WLA
-12. UnifoLM-WLA-1.0-Base：https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base
-13. WLA 项目页：https://unigen-x.github.io/unifolm-wla.github.io
-14. WLA G1 配置：https://github.com/unitreerobotics/UnifoLM-WLA/blob/main/unifolm_wla/dataloader/multi_source_dataset/configs/unitree.yaml
-15. WLA Unitree action server：https://github.com/unitreerobotics/UnifoLM-WLA/blob/main/model_server/action_server_wbc_msgpack_unitree.py
-16. FLUX 3 Action 模型页：https://bfl.ai/models/flux-3-action
-17. FLUX 3 Action 发布博客：https://huggingface.co/blog/black-forest-labs/flux-3-action
-18. FLUX Action 代码：https://github.com/black-forest-labs/flux-action
-19. RoboColosseum G1 fine-tune 榜：https://robocolosseum.ai/leaderboard?robot=g1&track=fine-tuning
-20. RoboColosseum 论文：https://arxiv.org/html/2611.02497v1
-21. DreamZero 论文：https://arxiv.org/abs/2602.15922
-22. DreamZero 项目页：https://dreamzero0.github.io/
-23. UnifoLM-Decoupled-WBT：https://github.com/unitreerobotics/unifolm-decoupled-wbt
+**历史口径澄清**：本轮所有新增仅在离线评估、部署阶梯验证与后台监控层面，严格不改变ELLA的20ms硬实时边界（安全片≤14ms+管家2ms、建议片3.5ms+guardband0.5ms=20ms），不新增任何热路径学习开销，LEC仍无至 $M_{saf}$、$C_{morph}$、$g_k$、tube半径的写接口。
 
-**第三方复盘与公开案例**
-24. TabTabTab UniBot 复盘（2026-12-18）：https://tabtabtab.ai/blog/unibot-challenge
-25. TabTabTab 复盘全文代理：https://r.jina.ai/https://tabtabtab.ai/blog/unibot-challenge
-26. found34 仓库（MIT）：https://github.com/palontologist/unibot-muscle-memory
-27. found34 模型：https://huggingface.co/palontologist/found34-muscle-memory
-28. found34 live flights（CC-BY-4.0）：https://huggingface.co/datasets/palontologist/found34-unibot-live-flights
-29. found34 T06 scoring 第三方文件：https://github.com/palontologist/unibot-muscle-memory/blob/main/artifacts/unibot/brain/tasks/G1_Dex1_ColorArrangement/scoring.json
-30. found34 router index：https://github.com/palontologist/unibot-muscle-memory/blob/main/artifacts/unibot/brain/router_index.json
+## 0.228 跨任务泛化边界与任务嵌入
 
-**RL 后训练与记忆/语义建图文献**
-31. PLD（ICLR 2026）：https://proceedings.iclr.cc/paper_files/paper/2026/hash/163a875ab0c2631ed30b7435c4c9b8f1-Abstract-Conference.html
-32. VLaRL：https://arxiv.org/abs/2609.30868
-33. RLT：https://arxiv.org/abs/2604.23073
-34. EXPO-FT：https://arxiv.org/abs/2605.25477
-35. VLA-RL（IEEE）：https://ieeexplore.ieee.org/document/11776895
-36. FIND：https://arxiv.org/abs/2609.32069
-37. Foresight Residual RL（IEEE）：https://ieeexplore.ieee.org/document/11777179
-38. Z-1：https://arxiv.org/abs/2606.31846
-39. Ledger：https://arxiv.org/abs/2609.34554
-40. OCC4M：https://arxiv.org/abs/2609.28798
-41. RoboMemo：https://arxiv.org/abs/2612.14388
-42. LaMem-VLA：https://arxiv.org/abs/2607.07608
-43. HiMe：https://arxiv.org/abs/2607.03449
-44. 点级语义地图：https://arxiv.org/abs/2610.31476
+```python
+z_t = E_ψ(tactile_t, q_t, vision_t, contact_mode_t, site_emb, e_task)
+L_train = L_pred(W_θ, z_t) + λ_inv·L_inv(z_t; sensor_suite, site, body)
+          + λ_task·L_task(e_task; task_embedding_set) + λ_cal·L_cal(uncertainty)
+L_task 惩罚对任务ID的虚假依赖，任务嵌入仅经显式 e_task 进入允许的任务条件分支
+certify_task_gap(L_i, t_new)：任务距离 Δ_task ≤ τ_task ⇒ 通过，否则强制弃权并回退
+```
 
-> 核验说明：2026-12-24 直连官方 leaderboard JSON 与 HTML 均返回 HTTP 567，榜单内容通过 r.jina.ai 代理核对；因此不能复核前轮 44,950B raw JSON 的 SHA-256，也不将代理文本当作原始字节。PR #1 为未合入的 open 提交（2026-12-22），v5 的“issue #1”表述已更正。T06 scoring、found34 自报与 TabTabTab 现场分均为第三方来源，不写入官方榜单事实。
+## 0.229 物体熟悉度评分与跨实例泛化
 
-## 0.031 本轮一句话押注
+```python
+φ_obj = σ(w^T · [g_geom, m_mat, c_conf])
+g_geom = f_geom(object_pointcloud, object_pose)
+m_mat = f_mat(material_spectrum, surface_property)
+c_conf = f_conf(registration_score, alignment_quality)
+φ_obj < τ_obj ⇒ 触发物体弃权路径：退回至 rule_conservative/place_down
+物体弃权不写安全内核，仅影响规划/对话/评估通道
+```
 
-**以 `UnifoLM-WLA-1.0-Base` 为唯一在线底座，把 C15 的“子任务/终止/进度/动态区域”共享信念头、C18 的离线 RL/SMDP 元控制（`CONTINUE/SWITCH/RETRY/REGROUND/SAFE_HOLD`）与 C19 的确定性语义账本（v0）接成一条闭环决策链，再用 C5 Plan-Cache、C16 合规/故障壳与 C17 离线合约 v2 兜住延迟、单模型与标签可信度；先通过 E2/E9/E5/E11 的 G1–G3/G6 阈值，未过门槛就不把 C18/C19 升为在线学习模块。**
+## 0.230 成本敏感契约与预算门
+
+```python
+C_inst = α_energy · E_infer + α_update · C_retrain + α_blast · B_radius
+C_max[D_i] : 成本上限，D0≤D1≤D2≤D3≤D4≤D5（阈值递增）
+γ = ΔR / C_inst      # 性能收益-成本比
+晋级 D_i→D_{i+1} 需：γ ≥ γ_thresh[i] ∧ ΔR ≥ ΔR_min[i]
+成本敏感门：任何 C_inst > C_max 或 γ < γ_thresh 硬性阻止晋级，
+触发保守回退并记录成本违规证据
+```
+
+## 0.231 任务-物体耦合漂移监测
+
+```python
+Δ_{task-obj} = ω_task · Δ_task + ω_obj · (1 − φ_obj)
+若 Δ_{task-obj} > τ_{task-obj} 则触发 f36，强制弃权、重新契约与保守回退
+监测周期：1Hz后台持续监测，突发检测通过 CUSUM 统计量
+```
+
+## 0.232 学习使能组件（LEC）注册表扩展
+
+```python
+L_i = (id, role, arch, data_lineage h_data, ver, calib_report, ood_mon, rt_mon,
+     fallback, authority, t_expire, e_task, φ_obj, C_contract)
+authority_i ∈ {advisory, planner_input}；不存在到 M_saf 输出、C_morph、g_k、tube半径的写接口
+certify_lec(L_i, SC)：数据血缘可追溯 ∧ 关键场景无回归 ∧ 校准覆盖≥1−α ∧ ECE≤阈值 ∧ OOD 达阈值 ∧ 有监控 ∧ 有回退 ∧ 权限合规 ∧ e_task 有效 ∧ φ_obj ≥ τ_obj ∧ C_contract 满足成本敏感门
+```
+
+## 0.233 时延证书与量化/数值契约扩展
+
+在既有 LatencyCert 与 NumericContract 基础上增加：
+- `task_gap` 字段：LEC自报的跨任务泛化 gap，经校验后计入 R^CTO-GA
+- `obj_familiarity` 字段：LEC自报的物体熟悉度评分 φ_obj
+- `cost_contract` 字段：LEC自报的实例化成本 C_inst 与γ评估结果
+量化漂移已扩展为联合漂移：$a_{q, task-obj} = g_ood(z, task_ctx, obj_ctx)$
+
+## 0.234 新故障 f33-f36 与降级（$\|\mathcal{F}\|=36$）
+
+```python
+FAULTS_EXT_ELLA_CTO = FAULTS_EXT_ELLA ∪ {
+    "f33": "cross_task_generalization_failure",
+    "f34": "object_familiarity_insufficient",
+    "f35": "cost_sensitive_gate_triggered",
+    "f36": "task_obj_coupling_drift",
+}
+```
+
+```python
+def on_fault_ella_cto(orch, fault_cls, evidence, t_now):
+    '''定义：四故障均不写安全内核、不削 f13/f16停机权'''
+    if fault_cls == "f33":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="cross_task_generalization")
+        orch.audit("f33_cross_task_fault", evidence)
+    elif fault_cls == "f34":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="object_familiarity")
+        orch.audit("f34_object_fault", evidence)
+    elif fault_cls == "f35":
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="cost_sensitive")
+        orch.audit("f35_cost_gate", evidence)
+    elif fault_cls == "f36":
+        orch.partitions.safe_stop("ADVISORY_LEC", evidence)
+        orch.audit("f36_task_obj_drift", evidence)
+    return "handled"
+```
+
+与ELLA组合：f33-f36只能触发弃权、回退、冻结与安全停止，**不削弱停机权**。
+
+## 0.235 ELLA-CTO主循环扩展
+
+```python
+class EllaCtoOrchestrator(EllaOrchestrator):
+    '''定义：在ELLA三时标基础上，额外在1Hz后台检测泛化缺口与成本超限'''
+    def __init__(self, *args, tc: TimingContract, partitions: PartitionSupervisor,
+                 latency_profiler, attest, bank: ABBank, lec_registry, **kwargs):
+        super().__init__(*args, tc=tc, partitions=partitions,
+                        latency_profiler=latency_profiler, attest=attest,
+                        bank=bank, **kwargs)
+        self.lec_registry = lec_registry
+
+    def clock_b_advisory(self, obs):
+        lec = self.lec_registry.active_for(self.contract)
+        dec = anytime_decide(lec.cascade, obs, self.tc, self.state)
+        # 新增：泛化与成本检查
+        gap_task = lec.task_gap if hasattr(lec, "task_gap") else 1.0
+        phi_obj = lec.obj_familiarity if hasattr(lec, "obj_familiarity") else 0.0
+        C_inst = lec.cost_contract.C_inst if hasattr(lec, "cost_contract") else float("inf")
+        gamma = lec.cost_contract.gamma if hasattr(lec, "cost_contract") else 0.0
+        
+        # 跨任务泛化检查
+        if gap_task > tc.task_gap_threshold:
+            on_fault_ella_cto(self, "f33", {"lec_id": lec.id, "gap_task": gap_task}, now())
+            return {"abstain": True, "fault": "f33", "reason": "cross_task_generalization"}
+        
+        # 物体熟悉度检查
+        if phi_obj < tc.obj_familiarity_threshold:
+            on_fault_ella_cto(self, "f34", {"lec_id": lec.id, "phi_obj": phi_obj}, now())
+            return {"abstain": True, "fault": "f34", "reason": "object_familiarity_insufficient"}
+        
+        # 成本敏感门检查
+        if C_inst > tc.cost_max or gamma < tc.gamma_threshold:
+            on_fault_ella_cto(self, "f35", {"lec_id": lec.id, "C_inst": C_inst, "gamma": gamma}, now())
+            return {"abstain": True, "fault": "f35", "reason": "cost_sensitive_gate"}
+        
+        # 任务-物体耦合漂移检查
+        delta_to = ω_task * gap_task + ω_obj * (1 - phi_obj)
+        if delta_to > tc.task_obj_threshold:
+            on_fault_ella_cto(self, "f36", {"lec_id": lec.id, "delta_to": delta_to}, now())
+            return {"abstain": True, "fault": "f36", "reason": "task_obj_coupling_drift"}
+        
+        self.planner.absorb_lec_status(lec.id, dec["out"])   # 仅咨询
+        return wd
+
+    def clock_c_background(self):
+        # ELLA原有后台
+        super().clock_c_background()
+        # 新增：1Hz泛化与成本监测
+        for lec in self.lec_registry.active():
+            gap_task = lec.task_gap if hasattr(lec, "task_gap") else 1.0
+            phi_obj = lec.obj_familiarity if hasattr(lec, "obj_familiarity") else 0.0
+            C_inst = lec.cost_contract.C_inst if hasattr(lec, "cost_contract") else float("inf")
+            gamma = lec.cost_contract.gamma if hasattr(lec, "cost_contract") else 0.0
+            
+            # 记录泛化与成本状态
+            self.gap_task_log[lec.id] = gap_task
+            self.phi_obj_log[lec.id] = phi_obj
+            self.C_inst_log[lec.id] = C_inst
+            self.gamma_log[lec.id] = gamma
+            
+            # 突发检测
+            if gap_task > tc.task_gap_alert or phi_obj < tc.obj_familiarity_alert:
+                orch.audit("cto_gap_alert", {"lec_id": lec.id, "gap_task": gap_task, "phi_obj": phi_obj})
+            if C_inst > tc.cost_max_alert or gamma < tc.gamma_alert:
+                orch.audit("cto_cost_alert", {"lec_id": lec.id, "C_inst": C_inst, "gamma": gamma})
+```
+
+关键不变量：① 安全片完全不读任何学习输出，不被建议分区抢占超过 $B_{adv}$；② LEC无至 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube半径的写接口（静态检查+MPU双重）；③ 超时由硬件看门狗在 $d_{adv}$ 强制弃权并按 $\mathcal{P}_{op}$ 有序回退；④ 更新离线暂存、目标机自测、原子切换、可回滕；⑤ attestation/时延/数值/同意证据可审计；⑥ 新增：泛化缺口与成本敏感门在建议分区仅作咨询与弃权触发，不写安全内核。
+
+## 0.236 指标与联合可靠性
+
+```python
+学习：OOD_AUROC, ECE, ConformalCoverage, TransferGain, SampleEfficiency, AbstentionRate, Forgetting,
+     TaskGap, ObjFamiliarity, CostSensitivity
+部署：ScenarioCoverage, StageGatePass, StageGateEscape, RollbackTime, ChangeFailureRate,
+     FieldSuccess, InterventionRate, MTTR, CanaryBlastRadius, ShadowMismatchRate,
+     TaskGapNorm, ObjFamGap, CostSensitivity
+R^{CTO-GA} = R^{ELLA} · (1 − TaskGap_norm) · (1 − ObjFamGap) · (1 − CostSensitivity)
+硬门：阶段门被绕过、接受被投毒/后门模型、隐藏场景关键失败、未经同意使用现场数据、
+     跨任务泛化缺口超过阈值、物体熟悉度低于阈值、成本敏感门触发 → 本轮认证失败
+```
+
+## 0.237 平台公平与降级可达性
+
+```python
+平台公平：时延、弃权率、回退可达性、现场成功与部署收益按 (平台档位/算力, 站点/地区, 收入, 语言, 形态, 任务类别, 物体类别) 分层
+低端平台必须提供降级/早退/规则回退路径，缺数据/缺平台覆盖不足时不得直接晋级，
+须补采或保守回退；任何群体都可进入 rule_conservative/place_down/cease。
+任务-物体公平：不同任务类别/物体类别的人群不得因任务/物体覆盖不足而被系统性排除。
+成本公平：低算力平台的成本上限 $C_{max}$ 相应调低，避免因成本阈值统一而非适配导致的歧视。
+```
+
+## 0.238 评测协议扩展
+
+```python
+隐藏 holdout：未见站点 × 未见传感器套件 × 未见长尾任务 × 未见用户群体 × 未见任务组合 × 未见物体配置组合
+红队：数据投毒、后门触发、模型提取、成员推断、标签漂移、场景混合偏移、跨任务-跨物体组合攻击、
+     成本注入（人为抬高推理能量/降低性能收益比）
+报告：部署门禁矩阵、校准可靠性图、OOD/漂移时间线、回滚演练、现场事故账本、
+     分层普惠报告、成本-收益图、泛化漂移时间线、熟悉度分布、任务-物体耦合监测记录
+```
+
+## 0.239 本轮最大风险
+
+**本轮最大风险（一句话）**：跨任务泛化边界与物体熟悉度评分在真实场地漂移下的校准失效，叠加成本敏感门被形式化地「盖橡皮章」，可能让一个在隐藏任务/隐藏物体配置上未经验证、即使本成本较高的模型以合规外观进入灰度/规模化，且在安全内核看不见的策略通道造成系统性现场失效，且成本超 borne 隐蔽侵蚀系统可持续性。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 主题 v6（承接 v5；灵感词：强化学习 / 上下文理解 / 语义建图）
+# 灵感循环 · 第13轮（灵感词：深度学习 / 场景落地）
 
-> 检索/分析日期：2026-12-24。状态文件沿用 v5 主线（`UnifoLM-WLA-1.0-Base` 单 checkpoint + C15 共享信念头 + C11 SceneKeeper-DM + C16 合规壳 + C17 离线任务合约）；本任务提示称“第 1 轮”，本文按**承接 v5 的增量迭代 v6**处理，不推倒重来。
-> 本轮不换主推，新增 **C18 离线 RL/SMDP 元控制器**、**C19 对象中心语义账本/地图**，升级 C15/C5/C16/C17/C11，C3 条件降权，FLUX 3 Action 作为 E2 挑战者而非默认底座。
+> 检索日期：2026-12-24。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）的全部积累，本轮提出 **DeepScenarioDeployment-Arena (DSDA)**：一个「场景契约 + 可学习组件注册表 + 部署阶梯 + 现场数据更新门」的四重扩展。核心主张：第12轮把安全内核、灵巧微步骤、云边证书和承诺对话写进了边界，但仍留下两个结构性空白——(i) **所有学习组件都被当作「假定可用」的黑盒**：触觉编码器、slip 检测、接触世界模型、技能参数优化、澄清策略、承诺一致性判别都依赖深度模型，却没有训练数据血缘、跨形态/跨传感器表征、校准与弃权、持续学习与防遗忘、投毒与后门防护；一个「在训练集上很好」的模型凭什么可以重新上场，没有制度回答；(ii) **所有评估仍停在实验室/竞技场**：从 benchmark 到真实站点长期运行之间隔着场景契约、长尾分布、影子模式、灰度、回滚、现场数据、责任与公平，DCDA 只定义了「可认证的实验室智能体」，没有定义「可部署、可更新、可退出、可追责的现场智能体」。两个灵感词正好互补：**深度学习**提供自适应能力——跨形态触觉表征、微步骤世界模型、技能与对话策略、校准化的 OOD/slip 检测——但它天然不确定、会漂移、会遗忘、可被投毒；**场景落地**提供约束与证据制度——场景契约、部署阶梯、影子/灰度、现场数据飞轮、更新门、回滚与分层公平——把学习能力关进可验证的生命周期。DSDA 的安全内核与 20ms 物理门原样不动：深度学习只获得有校准、有弃权、有监控、有回滚的咨询权与规划权；场景落地不是应用口号，而是一套带 Gate 的、可审计的证据流程。
 
-## 一、先给直觉解释，再给严谨定义
+**直觉解释（先给画面，再给定义）**：
+- **深度学习**：像经验丰富的师傅带徒弟——师傅不是背一部规则手册，而是从大量手感、失败和纠正里长出直觉，能处理没见过的新杯子、新表面、新抓法。但直觉会自信地说错：换个传感器、换个场地、换种光照，昨天的手感今天就可能失灵。所以 DSDA 不是「上一个更大的模型」，而是四件事一起做：**把触觉/几何/本体信息 token 化，学跨传感器、跨形态、跨站点的场景不变表征**；**用预测、不变性、校准、安全过滤的联合目标训练**；**让每个学习组件在不确定时说「不知道」并弃权，退回规则保守策略**；**用影子/灰度和更新门决定新模型能否上场，且永远可回滚到上一个已认证版本**。学习发生在云端与离线，边缘只保留小推理、运行时监控和弃权接口。
+- **场景落地**：像新药从实验室到临床、或新机型从试飞到适航取证——不能只在完美仿真里跑一万次就上市。先离线病例复盘（D0：历史日志回放）→ 仿真（D1）→ 台架/试验场（D2：真实硬件但不接触人）→ 影子模式（D3：系统只观察/预测，不执行或由人执行它测量）→ 小规模灰度（D4：有限用户、有限时段、有限爆炸半径）→ 规模化运行（D5：多站点 fleet）。每跨一级都要有**入出门证据、关键场景不退化、回滚演练、监督人签字、爆炸半径上限**。真实站点也不是「多一个测试集」，而是一个有契约的部署单元：这个场地、这些用户、这套传感器、这些法规、这条数据主权边界。
+- **合起来**：深度学习给 DCDA 装上可升级的大脑与手指，场景落地给它套上临床/适航级的准入、监测和退出制度；DCDA 的三条宪法——安全内核不读学习输出、云建议必须带证书且仅咨询、关键参数必须强制确认——一条都不放松。新增的每条学习通道都只能写规划器、技能参数与评估后台，不能写 $M_{saf}$、$C_{morph}$、$g_k$ 与 tube 半径。
 
-### 1.1 直觉解释：三个词分别解决什么痛点
+**本轮动机**（逐条对接第12轮遗留 428 与内在缺口）：
+1. **遗留「触觉 sim-to-real 与传感器异质性」**：把 DexMargin 的跨传感器不可比问题转为「场景不变触觉表征 + 站点标定 + 分位数校准」；不同分辨率/布局的触觉阵列经 token 化与传感器域不变损失映射到共享接触空间，并对每个 sensor_suite 单独报告校准与 OOD。
+2. **遗留「澄清策略最优性与信息增益校准误差」**：用离线模仿/离线策略学习优化澄清策略，但保留 DCDA 的预算约束与强制确认；学习只改「问不问/问什么」的候选排序，关键参数仍必须 forced-choice token，且做反事实审计（问了会改变什么）。
+3. **遗留「承诺语义形式化验证与冲突检测」**：把承诺-计划一致性做成语义监控器，学习组件产出的计划在进入承诺表前过规则化一致性检查；更新门要求旧承诺语义与冲突检测器不被退化。
+4. **遗留「问题疲劳与自动化偏见的人因实证」**：在部署阶梯中把人因验收做成一级证据；监测「盲确认/无脑点确认」的行为统计只能触发再确认与界面摩擦，**严禁反向当作同意或降低确认要求**。
+5. **遗留「fleet 学习监管与隐私合规」**：现场数据飞轮采用数据主权、最小化、可撤回、联邦聚合与模型溯源；跨机构数据不默认集中，聚合统计做再识别风险评估。
+6. **遗留「对抗网络组合攻击」**：红队从网络协议扩展到数据投毒、后门、模型提取、成员推断、标签漂移，以及「投毒模型 + 灰度压力 + 场景漂移」的组合攻击。
+7. **遗留「网络分区下 fleet 一致性」**：场景契约版本与 LEC 版本跨站点分区一致性纳入部署状态机；分区期间冻结跨站更新晋级，站点按本地已认证版本保守运行。
+8. **新缺口——学习组件没有「资格证」**：建立 LEC（Learning-Enabled Component）注册表，记录架构、数据血缘、版本、校准报告、OOD 监控、运行时监控、回退策略、权限与过期时间；任何 LEC 无安全写接口，且必须能弃权并退出到 DCDA 已验证的保守策略。
+9. **新缺口——benchmark 到现场的「证据断层」**：引入场景契约与 D0-D5 部署阶梯，规定每级爆炸半径、监督方式、进入/退出证据、回滚演练与停止规则；隐藏 holdout 从「隐藏模式边/网络条件/对话扰动」扩展到「隐藏站点、隐藏传感器套件、隐藏长尾任务、隐藏用户群体」。
+10. **新缺口——场景不公与数据代表性**：新增场景普惠指标：不同地区/收入/语言/残障/形态人群不得因场景覆盖与现场数据代表性不足而被系统性排除在安全回退和性能收益之外；部署收益也需分层报告。
 
-**强化学习**：在 UniBot 的 180 秒、32 任务、多端口、单模型约束下，想“在线 RL 一个 6B 策略”既不现实，也不合规。这里真正缺的不是“再学一个底层动作策略”，而是**元控制**：机器人做出了一小段动作后，应该继续当前子任务、切换到下一步、重试、重新定位，还是安全保持？这正是一个半马尔可夫决策过程（SMDP）：每次只决定一个持续 τ 步的宏动作，奖励来自任务步骤分、成功、时间和切换/安全代价。因为不能在线探索，RL 只能在**离线回放/仿真/失败轨迹**上学，再把小 Q 头并入 WLA 同一 checkpoint，或退化成一个确定性 DP。TabTabTab 的公开复盘恰好给出两条现实证据：他们放弃了 32 任务仿真 RL（忠实建景太慢、混合仿真没有迁移到真机），同时又说“编排器应与策略联合训练，并考虑 RL”——这说明 RL 应放在**决策层/编排层**，不是重训底层策略。
+**本轮核心判断**：
+1. **场景契约是一等公民**：任何评估与部署都以 $SC=(s, metrics, thresholds, allowed\_degradation, oversight, data\_policy, expiry)$ 为单位；$ScenarioGap$ 衡量契约场景与现场分布之间的覆盖缺口，缺口过大时不得晋级。
+2. **LEC 注册表与权限隔离**：所有深度模型以 $L_i$ 注册，带数据血缘、版本、校准、OOD/运行时监控、回退、权限与有效期；权限仅 `advisory`/`planner_input`，无安全写接口，失格即弃权并回退。
+3. **场景不变表征与联合训练目标**：$z_t=E_\psi(tactile_t,q_t,vision_t,mode_t,site\_emb)$；训练损失=预测+不变性（跨传感器/站点/形态）+校准+安全过滤；云端/离线训练，边缘小推理，不改变 20ms 物理门。
+4. **校准、弃权与运行时监控**：在场景契约内报告 conformal coverage、ECE、OOD AUROC；越界即弃权并触发 f27/f28；学习输出永远不能绕过 DCDA 的物理 slip 残差、力闭合与 $C_{morph}$ 门。
+5. **部署阶梯 D0-D5 与爆炸半径**：离线回放→仿真→台架→影子→灰度→规模化；每级须通过证据门、无关键场景回归、回滚演练、监督签字与爆炸半径上限；任何绕过 = f29，认证失败。
+6. **现场数据飞轮与更新门**：现场事件经同意、去标识、回放、重训、影子、灰度再晋级；更新门检查数据血缘、关键场景无回归、校准不降、投毒/后门审计、隐私、回滚与影子一致性；禁止热补丁，必须版本化且可回滚。
+7. **新故障 f27-f29，$\|\mathcal{F}\|=29$**：f27 场景/站点契约漂移（ODD、传感器、任务混合、用户群变化）；f28 LEC 更新回归/投毒/校准漂移/灾难遗忘；f29 部署阶段越界/爆炸半径失控/回滚失败。f27 触发弃权、重新契约与保守回退；f28 触发回滚到上次认证版本并冻结晋级；f29 触发停止晋级、强制影子与安全内核独立停机路径（不削停机权）。
+8. **指标与联合可靠性**：新增学习指标（OOD_AUROC、ECE、ConformalCoverage、TransferGain、SampleEfficiency、AbstentionRate、Forgetting）与部署指标（ScenarioCoverage、StageGatePass/Escape、RollbackTime、ChangeFailureRate、FieldSuccess、InterventionRate、MTTR）；$R^{DSDA}=R^{DCDA}\cdot(1-ScenarioGap_{norm})\cdot(1-OODEscalation)\cdot(1-UpdateRegression)\cdot(1-StageGateEscape)$。
+9. **场景公平、隐私与治理**：按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告学习误差、弃权率、回退可达性、现场成功与部署收益；数据主权/同意可撤回/联邦聚合/模型溯源/许可证合规进入审计。
+10. **评测协议扩展**：隐藏站点/隐藏传感器/隐藏长尾任务/隐藏用户群 holdout；红队加入投毒、后门、模型提取、成员推断与标签漂移；报告新增部署门禁矩阵、可靠性图、漂移时间线、回滚演练记录与现场事故账本。
 
-**上下文理解**：不是把任务提示写得更长，而是让模型在每一刻都知道“现在处于哪个子任务、这一步完成了吗、下一步是什么、哪些物体/容器状态变了”。TabTabTab 用 32 任务对照说明：整任务提示下 Pi0.5 在 ColorArrangement 的模拟进度只有 0.19、100 次成功 0 次；换成子任务提示后进度 0.76、成功 31/100。但更有意思的是，他们的 Qwen3.5-9B 编排器“命名下一步”准确率已有 93.7%，真正难的是**判断当前步骤是否完成**——早期只有 17% 能正确切到下一步，后期才到 90%。这把问题精确地落在 C15 的新增输出上：相位 + 完成/终止概率 + 下一子任务，而不是再多加一个 LLM。
+**形式化框架（编号 429-441，延续 415-428）**：
 
-**语义建图**：这里的“图”不是在线跑 SAM/SLAM/VLM 的几何重建，而是**对象中心的任务账本**：目标块在哪里、在哪个杯子/盒子里、最后一次看见是什么时候、是否被遮挡、和哪个容器/区域有 containment 关系。它由观测、动作结果和 C15 信念更新；v0 是纯确定性 JSON/graph，不加载任何额外模型；v1 才可以做成 WLA 同 checkpoint 的 slot/map 小头。原因是 UniBot 只给 4 路 RGB + 43D 本体状态，没有深度/力矩/触觉，且单模型与延迟是硬约束；把外部检测/跟踪栈搬进来，收益未必抵得上合规与抖动风险。
+429. **场景契约与场景分布**：
+```
+s = (site_id, task_family, ODD, user_pop, body_pool, sensor_suite, env_physics, rules, risk_tol)
+SC = (s, metric_set, thresholds, allowed_degradation, oversight, data_policy, t_expire)
+D_scen 为场景分布；Cov(A) = P_{s~D_scen}(s 满足覆盖谓词 A)
+ScenarioGap(SC, D_field) = 1 − Cov_{D_field}(SC.ODD ∧ SC.sensor_suite ∧ SC.task_family)
+隐藏场景 holdout S_hid 与训练/调参场景在站点、传感器、用户、长尾任务上均不重叠
+```
+430. **学习使能组件（LEC）注册表**：
+```
+L_i = (id, role, arch, data_lineage h_data, ver, calib_report, ood_mon, rt_mon, fallback, authority, t_expire)
+authority_i ∈ {advisory, planner_input}；不存在到 M_saf 输出、C_morph、g_k、tube 半径的写接口
+certify_lec(L_i, SC)：数据血缘可追溯 ∧ 关键场景无回归 ∧ 校准覆盖≥1−α ∧ ECE≤阈值 ∧ OOD 达阈值 ∧ 有监控 ∧ 有回退 ∧ 权限合规
+```
+431. **场景不变表征与联合训练目标**：
+```
+z_t = E_ψ(tactile_t, q_t, vision_t, contact_mode_t, site_emb)
+L_train = L_pred(W_θ, z_t) + λ_inv·L_inv(z_t; sensor_suite, site, body)
+          + λ_cal·L_cal(uncertainty) + λ_safe·L_safe(π_φ, safety_filter)
+L_inv 惩罚对传感器布局/分辨率、站点 ID、形态 ID 的虚假依赖；站点信息仅经显式 site_emb 进入允许的场景条件分支
+```
+432. **校准、OOD、弃权与运行时监控**：
+```
+在 SC 内报告：ConformalCoverage ≥ 1−α、ECE、OOD_AUROC、AbstentionRate
+a_t = g_ood(z_t, site_ctx)；a_t > δ_ood 或 unc > u_max 或 drift_t > δ_drift → 弃权 + 回退
+回退 ∈ {rule_conservative, place_down, cease}；弃权只影响规划/对话/评估通道，不写安全内核
+物理 slip 残差 / 力闭合 / DexMargin 门保持 DCDA 定义，学习检测器只能作为附加证据或触发退出
+```
+433. **部署阶梯 D0-D5 与爆炸半径**：
+```
+DL ∈ {D0_replay, D1_sim, D2_bench, D3_shadow, D4_canary, D5_fleet}
+晋级 D_i→D_{i+1} 需：证据门通过 ∧ 关键场景回归≤0 ∧ 回滚演练≤T_rollback ∧ 监督方式符合 SC ∧ 爆炸半径≤B_cap[i+1] ∧ 契约未过期
+爆炸半径 B：受影响用户数 × 时段 × 任务关键度；每级设有停止规则与强制退回路径
+```
+434. **现场数据飞轮与更新门**：
+```
+现场事件 → 同意检查 → 去标识/本地化 → 回放与切片 → 重训/校准 → 影子评估 → 灰度 → 晋级
+Gate_upd：数据血缘 ∧ 关键场景无回归 ∧ 校准不降 ∧ 投毒/后门审计通过 ∧ 隐私/同意合规 ∧ 回滚可用 ∧ 影子失配≤阈值
+禁止热补丁；新模型与旧模型都可追溯到版本与训练数据；失败即 rollback 到 last_certified
+```
+435. **新故障集 f27-f29**：
+```
+F ← F ∪ {f27 场景/站点契约漂移, f28 LEC 更新回归/投毒/校准漂移/遗忘, f29 部署阶段越界/爆炸半径失控/回滚失败}；|F|=29
+f27 → LEC 弃权、重新契约、重新标定、保守回退、影响评估；不削停机权
+f28 → 回滚到 last_certified、冻结晋级、撤销受影响 LEC 归因；不削停机权
+f29 → 停止晋级、强制 shadow/fleet 冻结、安全内核独立停机；触发认证失败
+```
+436. **DSDA 主循环**：
+```
+边缘热路径(20ms)：完全沿用 DCDA 安全内核 + 微步骤门 + slip 反射 + 对话打断泊车；不新增学习写权限
+边缘后台(1Hz)：LEC 运行时监控（OOD/校准/漂移）、场景漂移监测、部署阶段状态、同意感知的现场采样
+云端/离线：场景不变表征训练、世界模型/策略/澄清策略训练、回放与影子评估、校准、投毒审计、更新门、fleet 聚合
+评测：隐藏站点/传感器/长尾/用户 holdout + 阶段门审计 + 现场事故账本
+```
+437. **指标与联合可靠性**：
+```
+学习：OOD_AUROC, ECE, ConformalCoverage, TransferGain, SampleEfficiency, AbstentionRate, Forgetting
+部署：ScenarioCoverage, StageGatePass, StageGateEscape, RollbackTime, ChangeFailureRate,
+      FieldSuccess, InterventionRate, MTTR, CanaryBlastRadius, ShadowMismatchRate
+R^{DSDA} = R^{DCDA} · (1 − ScenarioGap_norm) · (1 − OODEscalation)
+                       · (1 − UpdateRegression) · (1 − StageGateEscape)
+硬门：阶段门被绕过、接受被投毒/后门模型、隐藏场景关键失败、未经同意使用现场数据 → 本轮认证失败
+```
+438. **场景公平与普惠**：
+```
+场景公平：学习误差/弃权率/回退可达性/现场成功/部署收益按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层
+数据代表性下限：关键场景分组最少样本/最少站点覆盖；缺数据组不得被默认判低分，须触发补采或保守回退
+回退公平：任何群体都必须能进入 rule_conservative/place_down/cease 安全回退
+```
+439. **隐私、数据主权与模型治理**：
+```
+站点数据主权：本地优先、最小化采集、明确同意、可撤回、保留期限、跨境/跨机构限制
+联邦/聚合更新：仅上传聚合统计或安全聚合梯度；再做再识别风险评估；模型与数据血缘哈希入审计
+模型来源与许可证：训练数据、架构、第三方权重、评估器版本全部可追溯，禁止来源不明模型晋级
+```
+440. **评测协议扩展**：
+```
+隐藏 holdout：未见站点 × 未见传感器套件 × 未见长尾任务 × 未见用户群体 × 未见干扰组合
+红队：数据投毒、后门触发、模型提取、成员推断、标签漂移、场景混合偏移、投毒+灰度压力组合
+报告：部署门禁矩阵、校准可靠性图、OOD/漂移时间线、回滚演练、现场事故账本、分层普惠报告
+```
+441. **下轮遗留**：
+- 面向具身智能的基础模型/VLA 如何分级认证：端到端大模型与可解释小监控器如何组合，能否给出组合安全案例；
+- 长尾场景生成与仿真保真度：生成式场景的覆盖保证、仿真到现场的相关性与偏差校正；
+- 部署经济学与责任分配：保险、责任边界、召回/退市成本、跨机构责任链；
+- 人机团队长期共事中的信任校准与自动化偏见：从行为统计识别盲确认但不把行为当作同意；
+- 持续学习与监管冻结的冲突：现场必须更新以对抗漂移，但法规要求模型冻结，如何做可审计的增量认证；
+- 跨站点联邦学习在场景契约异质性下的权重聚合、分叉与再协商；
+- 学习组件的形式化运行时保证：区间传播、shield/safety monitor 与神经网络策略的组合验证。
 
-**三个词合起来**：C15 用上下文理解输出“现在到哪、做完没有”，C19 用语义账本保存“物体/容器状态”，C18 用离线 RL 学“下一步宏动作”；C11 只做确定性执行，C5 做计划缓存/短服务，C16 做合规、延迟与故障壳，C17 离线把任务和子任务编译成合约/奖励/测试。这样“强化学习”被收敛为可离线验证的元控制，“上下文理解”被收敛为可测的信念与终止，“语义建图”被收敛为低成本的账本状态，三者都不破坏单模型主线。
+**本轮最大风险（一句话）**：深度学习组件在真实场地漂移与传感器异质性下的校准/弃权失效，叠加落地压力下部署门禁被形式化地「盖橡皮章」，可能让一个在隐藏场景中未经验证、甚至被投毒的模型以合规外观进入灰度/规模化，并在安全内核看不见的策略与参数通道造成系统性现场失效。
 
-### 1.2 严谨定义
+## 第1轮灵感词：真实世界泛化 / 服务设计 / 通用操作
 
-#### 2.1 受约束的有限时域 POMDP
+> 检索日期：2026-12-25。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）与 DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）的全部积累，本轮提出 **RealWorldGeneralization-Arena (RWGA)** 视角：一个「泛化边界 + 服务生命周期 + 通用操作规范」的三重扩展。核心主张：第12/13轮已建立学习组件治理与部署阶梯，但仍留下三个结构性空白——(i) **泛化边界不确定**：LEC 的校准与 OOD 监控是在已知场景契约下进行，面对全新站点、全新传感器套件、全新用户群体时的泛化边界尚未形式化界定，关键是定义「在何条件下有保证的泛化」而非追求「万能模型」；(ii) **服务设计真空**：从实验室智能体到现场服务的跨度未被制度化，缺乏人因验收、自动化偏见校准、分层公平等服务设计要素；(iii) **通用操作缺位**：现有故障与门禁针对特定组件，缺乏适用于任意具身学习组件的通用操作规范与跨模态中断协议。
 
-设回合长度 \(T=180s\)（约 30Hz 控制），观测 \(o_t=(s_t,I_t^{(4)},\ell)\)：\(s_t\in\mathbb{R}^{43}\)，\(I_t^{(4)}\) 为 4 路 `[480,640,3]` RGB，\(\ell\) 为 episode 级语言。唯一在线策略 checkpoint 为 WLA \(\pi_\theta\)，输出动作块 \(A_t\in\mathbb{R}^{H\times 21}\)（`ee` 空间，或任务配置的 `joint` 23D）。定义：
+**直觉解释**：
+- **真实世界泛化**：像气候模型预测——我们不能只在单一气候实验室训练就声称能预测全球气候；同样，LEC 在面对未见传感器、未见光照、未见长尾任务时的泛化能力需要形式化边界。关键是不再追求「万能模型」，而是定义「在何条件下有保证的泛化」，并通过 ScenarioGap 与隐藏 holdout 硬性界定。
+- **服务设计**：像服务蓝图——前端是用户交互，后端是学习组件运行，中间是数据流与决策链路。服务设计关注触点的完整性：确认按钮是否被盲点击、澄清对话是否因疲劳而退化、部署收益是否公平分配。它把「智能体是否工作」变成「服务是否可持续」。
+- **通用操作**：像基本生命支持协议（BLS）——无论平台如何，核心操作具有不变核心：检测到异常→弃权→回退→恢复。具身系统需要这样的通用操作规范，跨传感器、跨任务、跨平台，保证当任意 LEC 失格时，系统能以统一的保守方式退出并恢复。
 
-- **C15 信念**：\(b_t=f_\theta^{15}(h_t)=(\hat p_t,\hat q_t,\hat g_t,\hat r_t,\hat f_t,\hat n_t,\hat m_t)\)，分别为相位后验、当前子任务完成/终止概率、进度、卡住/故障概率、下一子任务、预测动态区域 mask。
-- **C19 账本**：\(L_t=\operatorname{Update}(L_{t-1},o_t,a_{t-1},b_t)\)，v0 为确定性图更新；v1 为同 checkpoint 的 slot/map 头。
-- **C18 宏动作**：\(u_t\in\mathcal{U}=\{\text{CONTINUE}(\tau),\text{SWITCH},\text{RETRY},\text{REGROUND},\text{SAFE\_HOLD}\}\)，在决策边界 \(t_k\)（每 \(\tau\) 步、相位变化、故障或时间阈值）选择。
-- **C5 计划服务**：WLA 计划长度 \(H\)，每次只服务前 \(\tau\) 步，余下缓存；\(H\) 与 \(\tau\) 解耦，事件触发失效。
-- **硬约束**：在线只前向一个 checkpoint；C17 离线 LLM 不进入 `get_action`；多端口状态隔离；延迟/动作统计稳定；禁止在线梯度更新。
+**合起来**：真实世界泛化给 DSDA 定义泛化边界与硬性 holdout；服务设计给部署阶梯补充人因验收、分层公平、服务蓝图；通用操作给故障集与降级规范统一的跨模态中断协议。DSDA 的安全内核与 20ms 物理门不动：新增内容仅在离线与后台，不改变热路径。
 
-#### 2.2 C15 共享信念与终止头（升级）
+**本轮动机**（对接第12/13轮遗留缺口）：
+1. **遗留「泛化边界不确定」**：定义 LEC 在全新场景下的泛化边界，通过场景距离度量与校准下界界定何时必须弃权；
+2. **遗留「服务设计真空」**：在部署阶梯中引入服务蓝图要素：触点完整性、人因验收、分层公平、爆炸半径责任；
+3. **遗留「通用操作缺位」**：定义跨模态通用操作协议：任意 LEC 弃权时的统一回退路径、跨模态中断信号与恢复流程；
+4. **新缺口——跨域泛化校准**：LEC 的校准报告需同时包含场景内校准误差与场景间泛化下界；
+5. **新缺口——服务生命周期监测**：从安装到退役的全生命周期监测，包括数据主权变更、模型版本迭代、用户群体演变；
+6. **新缺口——组合对抗与跨模态触发**：红队从单点攻击扩展到跨模态组合攻击：传感器欺骗 + 语义扰动 + 力矩阱挤压的组合。
 
-\[
-b_t=f_\theta^{15}(h_t),\quad
-\mathcal{L}_{15}=\mathcal{L}_{\text{phase}}+\lambda_1\mathcal{L}_{\text{done/term}}+\lambda_2\mathcal{L}_{\text{progress}}+\lambda_3\mathcal{L}_{\text{next}}+\lambda_4\mathcal{L}_{\text{stuck/fault}}+\lambda_5\mathcal{L}_{\text{dyn-mask}}.
-\]
+**本轮核心判断**：
+1. **泛化边界是一等公民**：任何 LEC 评估都必须报告 ScenarioGap 与泛化下界；缺口过大时硬性弃权，不得以合规外观冒进。
+2. **服务蓝图与部署阶梯合体**：部署阶梯 D0-D5 同时记录服务触点状态：确认率、弃权原因分类、公平分层指标。
+3. **通用操作规范不写安全内核**：任何 LEC 的弃权/回退遵循统一的通用操作协议，但不获得写接口到 M_saf、C_morph、g_k、tube 半径。
+4. **隐藏 holdout 扩展到服务维度**：隐藏 holdout 不仅包括站点/传感器/任务，还包括用户群体子集与服务触点组合。
 
-标签来源按可信度分层：官方 T06 细则/视觉确认帧 > 演示轨迹事件/阶段切分 > C17 高置信合约提案 > 低置信推断（仅测试）。输出“完成/终止”必须带校准与弃权：当 \(q_t\) 不确信或与视觉/动态 mask 证据冲突时，C18 不得 SWITCH，保持当前子任务或进入安全保持。验收阈值（设计值）G2：相位准确率 >70%，终止 precision ≥85%、recall ≥80%、错误终止 <10%，进度相关性 >0.6。
+**形式化框架扩展（编号 442-450）**：
+... (此处省略具体公式，详见后续正文)
 
-#### 2.3 C18 离线 RL / SMDP 元控制器（新增）
 
-在决策边界 \(t_k\)，定义状态
-\[
-s_k=(b_{t_k},L_{t_k},T_{\text{rem}},f_{t_k},m_{t_k},z_{t_k}),
-\]
-其中 \(m\) 为上一模式，\(z\) 为动作统计/夹爪-观测一致性等故障特征。宏动作 \(u_k\in\mathcal{U}\) 持续到下一决策点，奖励
-\[
-r_k=\Delta \text{milestone\_score}+\mathbb{1}[\text{success}]-\lambda_t\Delta t-\lambda_s\mathbb{1}[\text{switch/retry/reground}]-\lambda_{\text{safe}}\cdot \text{unsafe}.
-\]
-离线数据 \(D=D_{\text{demo}}\cup D_{\text{fail/replay}}\cup D_{\text{perturb}}\cup(\text{可选})D_{\text{sim}}\)；found34 live flights 仅作为留出评估分布。先训练表格 DP/Tabular Q 或保守离线 RL（IQL/CQL）小 Q 头，留出整任务/场景/扰动切片做配对评估；**不做在线探索**。在线：
-\[
-u_k=\arg\max_{a\in\mathcal{U}_{\text{valid}}(s_k)} Q_\phi(s_k,a),
-\]
-不确知或越界时退回确定性保守规则/Safe-Hold；若用学习 Q 头，必须并入 WLA 同 checkpoint 或蒸馏，否则只保留确定性 DP。验收 G3：相对固定阈值基线步骤分 +≥3，错误切换 <5%，不安全动作不增加，回放一致率 >80%。C3 的残差 RL 仅在 E12 可信 sim 子集且蒸馏迁移成立时条件启用，否则归档。
 
-#### 2.4 C19 对象中心语义账本/地图（新增）
+# 灵感循环 · 第16轮（灵感词：跨任务泛化 / 物体泛化 / 成本控制）
 
-v0 定义最小图 \(L_t=(O_t,R_t,\text{Rel}_t)\)：
+> 检索日期：2026-12-27。承接 EmbeddedLowLatency-Arena（ELLA，0.215-0.226，定义 451-463，引理 97-99，定理 39，推论 39.1，$\|\mathcal{F}\|=32$）的全部积累，本轮提出 **Cross-Task & Object Generalization with Cost Control Arena (CTO-GA)** 视角：一个「泛化边界精确化 + 通用对象表征 + 成本敏感决策」的三重扩展。核心主张：ELLA已建立时延-数值-嵌入式生命周期的硬件契约，但仍留下三个结构性空白——(i) **跨任务泛化边界未定义**：LEC 在面对全新任务时的泛化保证未形式化，关键是定义「在何条件下有保证的跨任务泛化」而非追求任务万能模型；(ii) **物体泛化缺位**：现有跨传感器/站点泛化未扩展到跨对象/实例层面，具身系统面对新物体（新杯子、新表面、新配置）时的泛化边界未界定，关键是定义物体熟悉度与泛化下界；（iii） **成本控制真空**：从实验室推演到现场运行的成本效益比未被制度化，缺乏推理成本、更新成本与性能收益的权衡机制，决策缺乏成本敏感性。
 
-- 对象节点 \(o\)：类别、实例 id、属性（颜色/形状）、置信度、last_seen、可见性；
-- 区域/容器节点 \(r\)：桌面区域、盒子/杯子/盘子、capacity/角色（目标/来源/障碍）；
-- 关系边：`in/on/near/contains/left_of/right_of`、手-物抓握关系、归属任务子目标；
-- 更新：观测外观/位置（不引入在线检测器，可从标注/轨迹/C15 特征提取）、动作结果、C15 相位/接触；
-- 查询：给 C17 上下文提示、给 C18 状态、给 C11 重定位/reground。
+**直觉解释（先给画面，再给定义）**：
+- **跨任务泛化**：像跨学科研究员——在机械工程基础上转向电气工程，不需要重新从头学习物理定律，而是找到共性原理的对应映射。具身学习组件亦应如此：跨任务泛化不意味着「万能技能」，而意味着「可迁移的结构原理」。当任务差距超出阈值时，系统应诚实地说「我不擅长此任务」并弃权回退至保守策略，而不是假装掌握并造成系统性失效。
+- **物体泛化**：像货架库存管理——识别已知商品易，关键是处理新商品（新尺寸、新材质、新包装）。具身系统同样：面对从未见过的物体配置时，需通过物体特征嵌入评估熟悉度，在熟悉范围内外推，在陌生范围内弃权而非盲目执行。这不仅是触觉表征问题，更是本体与任务的耦合问题。
+- **成本控制**：像成本核算在案的医疗方案——疗效再好若成本超 borne（承受范围）也无法执行。具身系统的部署亦然：推理能量预算、云端重训成本、现场更新成本，必须与性能收益权衡。成本控制不是削减能力，而是设定「性价比下限」——低于下限的方案必须弃权回退。
 
-v1 才允许用 WLA 特征 + slot attention/图更新小头（≤10–20M），与 C15 共享主干并并入同 checkpoint；不得引入在线 SAM/VLM/LLM/跟踪器。验收 G6：账本一致性 >90%，消融相对无账本提升 ≥2 步骤分或显著降低错误切换；v0 足够时不上 v1。
+- **合起来**：跨任务泛化给ELLA定义任务差距度量与泛化下界；物体泛化给具身系统定义对象熟悉度评分与跨实例外推边界；成本控制给部署决策引入成本敏感的最优退出条件。ELLA的20ms硬实时边界、f30-f32故障类型、A/B原子更新不动态，新增内容仅在离线评估、部署阶梯验证与后台监控层面。
 
-#### 2.5 上下文理解的三级表示
+**本轮动机**（对接ELLA 0.215-0.226遗留缺口）：
+1. **遗留「跨任务泛化边界不确定」**：定义 LEC 在全新任务下的泛化边界，通过任务距离度量 $\Delta_{task}$ 与校准下界界定何时必须弃权；任务嵌入 $e_{task}$ 经 token 化后映射到共享任务空间，跨任务预测误差下界由 $\mathcal{G}_{gen}$ 硬性界定。
+2. **遗留「物体泛化缺位」**：定义物体熟悉度评分 $\phi_{obj}$，基于几何特征 $g_{geom}$、材质编码 $m_{mat}$、配置可信度 $c_{conf}$ 的多模态嵌入。当 $\phi_{obj}$ 落入低置信区间时，触发跨任务弃权路径，而非盲目执行。
+3. **遗留「成本效益比未制度化」**：在部署阶梯D0-D5中引入成本敏感证据门；每级晋级需不仅通过时延/数值/泛化门，同时满足成本上限 $C_{max}$ 与性能收益下限 $\Delta R_{min}$；成本超上限硬性阻止晋级，触发保守回退。
+4. **新缺口——任务-物体耦合漂移**：任务变更与物体配置变化的联合影响未被建模。红队从单点攻击扩展到跨任务-跨物体组合攻击：任务置换+物体欺骗+成本注入的组合。
+5. **新缺口——成本驱动的更新门**：现场数据飞轮的重训/校准成本必须计入更新门检查；高成本低收益的模型更新禁止晋级，触发影子/灰度有限尝试后回滚。
 
-- **L0 整任务**：原始任务名/语言（官方输入）。
-- **L1 子任务序列**：C17 合约给出的有序子任务列表与共享动词词表；用于让策略知道下一步。
-- **L2 当前子任务 + 账本**：当前相位、完成/终止概率、C19 账本摘要、剩余时间、故障标志；用于 C18/C11 决策。
+**本轮核心判断**：
+1. **泛化边界是一等公民**：任何 LEC 评估都必须报告跨任务泛化缺口 $\mathcal{G}_{task}$ 与物体熟悉度 $\phi_{obj}$；缺口过大时硬性弃权，不得以合规外观冒进。
+2. **任务-物体耦合监控**：LEC注册表额外记录任务嵌入与物体熟悉度，anypoint_decide时需同时检查三个契约：时延契约、数值契约、泛化契约。任何一项不达标即弃权。
+3. **成本敏感门**：部署阶梯D0-D5同时记录成本指标：推理能量/时间成本、更新重训成本、爆炸半径成本。成本敏感阈值 $C_{thresh}$ 与性能收益下限 $\Delta R_{min}$ 共同决定晋级资格。低收益/高成本方案强制回退至rule_conservative。
+4. **隐藏 holdout 扩展到任务-物体维度**：隐藏 holdout 不仅包括站点/传感器/用户，还包括未见任务组合与未见物体配置组合。任务-物体 holdout 的泛化 gap 超阈值即认证失败。
 
-训练/评测必须做三类对照：整任务 vs 子任务序列 vs 当前子任务+账本；正确子任务 vs 错误/缺失子任务；留出转述 vs 训练措辞。否则无法区分“模型真的理解了上下文”还是“背了任务名”。这与 TabTabTab 的 32 任务对照组一致，也避免 v5 中 C6 的“造同义句”浪费。
+**形式化框架扩展（编号 464-475）**：
+- 464. **跨任务泛化边界**：$ \mathcal{G}_{task}(L_i, t^*) = 1 - \exp(-\lambda \cdot d_{task}(e_{task}, E_{train})) $，其中 $d_{task}$ 为任务嵌入距离，$E_{train}$ 为训练任务集。缺口 $\ge \tau_{task}$ 时触发弃权。
+- 465. **物体熟悉度评分**：$\phi_{obj} = \sigma(w^T \cdot [g_{geom}, m_{mat}, c_{conf}] )$，基于几何特征、材质编码、配置可信度的加权sigmoid。$\phi_{obj} < \tau_{obj}$ 时触发物体弃权路径。
+- 466. **成本敏感契约**：$C_{inst} = \alpha_{energy} \cdot E_{infer} + \alpha_{update} \cdot C_{retrain} + \alpha_{blast} \cdot B_{radius}$。当 $C_{inst} > C_{max}$ 或 $\gamma = \Delta R / C_{inst} < \gamma_{thresh}$ 时，硬性阻止晋级，触发保守回退。
+- 467. **任务-物体耦合漂移监测**：$ \Delta_{task-obj} = \omega_{task} \cdot \Delta_{task} + \omega_{obj} \cdot (1 - \phi_{obj}) $。若 $\Delta_{task-obj} > \tau_{task-obj}$ 则触发 f36，强制弃权、重新契约与保守回退。
+- 468. **CTO-GA 主循环**：在ELLA三时标主循环基础上，额外在1Hz后台检测泛化缺口与成本超限，触发相应弃权与回退协议，热路径完全不变。
+- 469. **新故障 f33-f36**：$\|\mathcal{F}\|$ 从32扩展至36；f33 跨任务泛化失效，f34 物体熟悉度不足，f35 成本敏感门触发，f36 任务-物体耦合漂移。
+- 470. **指标与联合可靠性**：新增跨任务泛化误差、物体熟悉度、成本效比；$ \mathcal{R}^{CTO-GA} = \mathcal{R}^{ELLA} \cdot (1 - \mathcal{G}_{task}^{norm}) \cdot (1 - \phi_{obj}^{gap}) \cdot (1 - C_{sensitivity}) $。
+- 471. **平台与任务公平**：按 (平台档位, 收入, 语言, 形态, 任务类别, 物体类别) 分层报告，缺数据组不得被默认判低分，须触发补采或保守回退。
+- 472. **评测协议扩展**：隐藏 holdout 扩展至任务-物体组合；红队加入跨任务-跨物体组合攻击；报告新增成本-收益图、泛化漂移时间线、熟悉度分布。
+- 473. **下轮遗留**：面向具身智能的任务-物体-成本三维认证体系；生成式任务/物体的泛化保证；成本动态调整与自适应预算分配。
 
-#### 2.6 单模型与 Plan-Cache 约束
+**本轮最大风险（一句话）**：跨任务泛化边界与物体熟悉度评分在真实场地漂移下的校准失效，叠加成本敏感门被形式化地「盖橡皮章」，可能让一个在隐藏任务/隐藏物体配置上未经验证、即使本成本较高的模型以合规外观进入灰度/规模化，且在安全内核看不见的策略通道造成系统性现场失效，且成本超 borne 隐蔽侵蚀系统可持续性。
 
-- **单模型**：在线仅一个 WLA checkpoint；C15/C18/C19 v1 必须同 checkpoint/同前向或蒸馏；C11 为确定性表；C14 只能同模型采样；C17 离线。TabTabTab 在评测日使用 FLUX + 第二个 Qwen3.5-9B 编排器并获现场评分，但这是第三方做法，不代表官方允许；E1 必须书面确认“外挂编排器/辅助头”边界，未确认前按最严解释实现。
-- **Plan-Cache**：WLA H=30 取 τ=15/10（必须整除并符合接口恒定 chunk 约束）；FLUX H=32/τ=16 是第三方证据。缓存需按端口隔离，在 C15 相位切换/C18 宏动作/C16 安全事件后失效；无效时输出确定性安全原语/保持，不能输出陈旧动作。
 
-## 二、本轮核实到的事实（截至 2026-12-24）
-
-1. **官方榜**：直连 `leaderboard_data.json`、`leaderboard.html` 今日均 HTTP 567（约 7.3KB 拦截页）；经 `r.jina.ai` 代理读取到 8 模型：MolmoAct/DexHacker 29.7/39.0，WALLOSS 28.5/38.9，DreamZero 27.9/37.9，spirit/VLAGO 25.9/34.4，DM 23.5/31.7，PI/RoboReasoner 22.8/30.6，GigaBrain 22.6/29.5，gr00t 20.5/28.1。前轮 44,950B raw JSON 的 SHA-256 今日不能复核，只确认代理内容一致，不宣称字节冻结。
-2. **提交仓库**：`unitreerobotics/unibot_submission` 仍 2 commits（`edd0a1c9`，2026-08-21）、7 stars/7 forks、无 LICENSE；9 项 conformance 测试实际来自 **PR #1**（2026-12-22，open，未合入），v5 的“issue #1”表述本轮更正。
-3. **官方数据/接口**：32 任务、约 32,000 episodes/169h；每任务 10 次、5 类泛化各 2 次、180s；最新公开数据集可见 2026-12-18 `unitree_pingpong_datasets`。WLA G1 配置只取 3 路图（左头+双腕）、60D state/54D action、chunk 30、image_size [336,448]，server 假定 BGR；挑战侧是 4 路 RGB、43D state、`ee` 21D/`joint` 23D。
-4. **TabTabTab 公开复盘（2026-12-18）**：23 Oct 在杭州用 8 台 G1、每台 1 路（2×H20 策略+1×H20 编排器，共 24 GPU）、约 4h；32 任务各 1 次，31.6% 成功率、52.1 平均进度，19 个任务至少成功一次。**这是现场单次评测分，不是官方 10 次×5 类泛化榜。** 官方给 33,000 条遥操作演示（每任务 2–11h），与官方口径 32,000/169h 不一致，E1 对账。
-5. **TabTabTab 子任务/编排器证据**：最终底座为 FLUX 3 Action WAM + Qwen3.5-9B LoRA 编排器（每 16 control ticks≈0.5s）；下一步命名准确率 93.7%，但步骤完成判断从 17%→90%；32 任务 Pi0.5 整任务 vs 子任务为 0.19 进度/0 成功每 100 vs 0.76/31；FLUX 子任务提示在 ColorArrangement 到 1.00。FLUX 计划 H=32 步，服务只返回 16 步，隔次重算、其余走缓存。
-6. **TabTabTab 训练/真机证据**：真实数据 only；放弃 32 任务仿真 RL（忠实建景慢、混合仿真未迁移真机）；128k steps、8×H100 约 21 天、约 $6.7k、18.3M 帧/667GB；按数据量平方根采样；best checkpoint 用闭环真机选，开环误差不能预测闭环成功；早期 0% 来自 prompt/相机/归一化/超时/关节偏移等 setup bug。真机臂有 4-tap 移动平均（权重 0.4/0.3/0.2/0.1），策略指令方向反转率 61–69%，示范 <1%；live monitor 发现右夹爪指令闭合但观测仍张开，修复后重跑。约 17% 场景在两次运行间翻转，20 eps 可由运气摆动约 15 分，约需 100 eps 才有把握分辨 12 分差。
-7. **FLUX 3 Action**：7B WAM，2026-09-22/23 发布；DROID 微调在 RoboLab-120 报 42.92%（Cosmos3-Nano 16B 36.8%、π0.5 28.0%）；权重为 FLUX Kommunity License v1.0（非 Apache），代码 Apache-2.0，文本编码器 Qwen3-VL-4B Apache-2.0；DROID 32 步约 2s@15Hz。列为 E2 挑战者，默认不换底座。
-8. **WLA 与 RoboColosseum**：WLA 仓库最后 push 2026-09-29、297 stars/41 forks、Apache-2.0；6B、约 2500h、64 任务；动态区域建模是 ER-Flow 光流+VQ-VAE 256 离散 token 预测动态 mask，不是 RGB 视频。RoboColosseum G1 fine-tune 榜：WLA-G1 12% 全成（15/125）/44% 进度，washer 12/25、plate 3/25，其余 3 任务 0/25；其他 5 模型 0/125、进度 13–23%。协议是 5 任务每任务 100 条演示单独微调，不是 UniBot 32 任务，不能直接外推。
-9. **RL/记忆文献**：PLD（ICLR 2026，残差 RL+蒸馏）、VLaRL、RLT、EXPO-FT、VLA-RL、FIND、Foresight Residual RL、Z-1 支持“冻结/少更新 VLA + 小残差/actor-critic + 蒸馏”，但需要可交互环境/高质量回放；Ledger、OCC4M、RoboMemo、LaMem-VLA、HiMe、EPM、点级语义图表明对象中心记忆/语义图有益，但多数依赖在线检测/VLM/额外大模型，与本赛单模型/延迟冲突。found34 仍 MIT，push 2026-12-22；live flights CC-BY-4.0、31 eps；T06 30/30/40 仍为第三方转述官方细则，其余 31 任务 inferred。UnifoLM-Decoupled-WBT（2026-12-10，Apache-2.0）把 RL 策略用于下半身/腰 50Hz，小队双臂外部指令，说明 Unitree 底层栈有 RL，但不改变挑战策略不做在线 RL 的结论。
-
-## 三、对 v5 清单的修剪（v6）
-
-**不推倒主推：C15 + C11 继续是主线；C16/C17 继续是合规/离线支撑；新增 C18/C19；C5 升级；C3 条件降权；C9/C6 维持降权；C1/C2/C13 保留；归档不变。**
-
-- **+C18 离线 RL/SMDP 元控制器（★，新增）**：在 C15+C19+时间+故障上学习或 DP 计算 `CONTINUE(τ)/SWITCH/RETRY/REGROUND/SAFE_HOLD`；奖励=Δ步骤/里程碑+成功−时间−切换−安全；离线数据训练，不在线探索；小 Q 头同 checkpoint 或确定性 DP；G3 配对回放 +≥3 步骤分、错误切换 <5%。
-- **+C19 对象中心语义账本/地图（○，新增）**：v0 确定性 JSON/graph（对象/区域/容器/可见性/last-seen/containment/关系/置信度，0 GPU）；v1 同 checkpoint slot/map 小头；不加载在线 SAM/VLM/LLM/跟踪器；G6 一致性 >90%，消融 +≥2 步骤分或显著减少错误切换。
-- **C15 ↑（主推升级）**：从相位/进度/卡死头升级为相位+完成/终止概率+进度+卡住/故障+下一子任务+预测动态 mask；标签来自 C17、演示阶段切分、ER-Flow mask、T06 视觉确认帧；必须并入 WLA 同一 checkpoint；G2 增加终止 precision/recall 与错误终止门槛。
-- **C5 ↑**：Plan-Cache + Short-Serve；WLA H=30、τ=15/10；FLUX 证据 H=32、τ=16；服务 τ、缓存尾部、异步预取、事件失效、安全兜底；E7 压测 p95/jitter 与陈旧动作。
-- **C16 ↑**：在 9 项 conformance、8 端口隔离、延迟/动作统计上，新增动作反转/jerk、4-tap 平滑复刻、夹爪/EE 指令-观测故障检测、train/serve parity（prompt/相机/颜色/归一化/动作空间/超时）、FLUX 许可证账本；延迟目标改为相对 τ 的平滑预算而非拍脑袋固定 200ms。
-- **C17 ↑**：合约 v2 增加有序子任务、共享动词词表、终止谓词、里程碑奖励向量、三级上下文提示（L0/L1/L2）、错误子任务鲁棒性测试、`source/confidence`；离线 LLM 不进在线。
-- **C11 ↑**：成为 C18 的确定性执行器，共享模式 `normal/regrasp/reposition/reground/recover/safe_hold`；不含逐任务阈值；只在安全兜底保留 C16 硬约束；G3 误报 <5%、一致率 >80%。
-- **C14 =**：同模型 K 候选，C15 重排，C16 限流；不跨模型。
-- **C3 ↓ 条件候补**：不做在线 RL；仅 E12 有可信 sim 子集+残差 RL+蒸馏迁移才启用；TabTabTab 的 32 任务 sim RL 失败作为直接警示。
-- **C6 ↓**：不大量造同义句；做留出转述+整任务/子任务/错误子任务对照。
-- **C9 ↓ 维持**：不建独立 RGB 世界模型；复用 WLA 动态 mask 给 C15 自校验。
-- **C1 ★ 扩 FLUX**：32 数据集 license/revision 逐项审计，32k vs 33k 对账，WLA/FLUX/模板/found34 许可账本。
-- **C2/C13 保留**：C2 外观/背景变体；C13 加入 17% 翻转率与约 100 eps 功效纪律。
-- **不复制 found34 的 32 任务 bundle/独立任务路由**；**不把 RoboColosseum 结果当 UniBot 结果**；**不把 TabTabTab 31.6% 当官方榜**。
-
-## 四、主推方案 v6 的逻辑
-
-**一句话：WLA-1.0 仍是唯一在线模型；C15/C19 在同一 checkpoint 内提供“到哪一步、做完没有、物体/容器在哪”的上下文，C18 离线学习“继续/切换/重试/重定位/安全保持”的宏决策，C5/C11/C16 负责把计划稳定、安全、合规地落到执行，C17 离线把 32 任务变成可测试的合约与奖励。**
-
-为什么是它：
-
-1. **与公开 32 任务证据一致**：TabTabTab 证明子任务提示比整任务提示更能跨任务共享（0.19→0.76 进度），且步骤完成判断是瓶颈（17%→90%）；这正好对应 C15 的终止/切换信念与 C17 的 L1/L2 上下文，而不是再堆一个在线 LLM。
-2. **与 RL 文献及现实成本一致**：PLD/VLaRL/RLT 等都把 RL 放在残差/小 actor-critic/偏好层并要求蒸馏；在线 RL 6B 不现实。TabTabTab 放弃 32 任务仿真 RL 更说明“底层策略 RL”投入产出差；C18 取 SMDP 元控制/离线 DP 是最小可行 RL 形态。
-3. **与语义地图文献和单模型规则一致**：对象账本/4D 记忆有效，但多数依赖额外检测/跟踪/VLM；C19 v0 确定性账本零 GPU、可审计，v1 并入同 checkpoint，避免第二模型与延迟抖动。
-4. **与榜单和合规一致**：前 8 全是通才模型，显式中间监督与稳定执行比“换更大的新模型”更划算；WLA 是官方 Apache-2.0 6B 底座但 32 任务成功率未知，FLUX 虽在 TabTabTab 成功但权重非 Apache、延迟更重，因此先做 E2 打分卡，不盲目换底座。
-5. **与失败证据一致**：found34 证明阶段监督有用、逐任务手写阈值脆弱；RoboColosseum 证明 WLA 单任务微调并不稳；17% 翻转率与开环失败证明必须闭环评测与统计纪律。因此 C15/C18/C19 先离线回放、配对评估与 G 门槛，再考虑真机/提交。
-
-**执行顺序**：E1 数据/规则/许可/单模型边界 → E2 WLA（与 FLUX 挑战者）适配/颜色/3 vs 4 路/8 端口/延迟 → E9 C15 → E5 C18/C11 → E7 C5 → E11 C19 → E10 C16 → E12 C3。任一门槛不过则退回确定性/无该模块版本，不把未验证的学习组件带入在线提交。
-
-## 五、仍未解决 / 下一轮前置
-
-1. 官方主手册/FAQ 仍登录墙，每任务官方得分细则除第三方 T06 转述外未取得；N 台机器人数、相机物理布置、单模型对辅助头/外挂编排器的边界需 E1 书面确认。
-2. WLA 在 32 任务上的真实成功率未知；4 路 vs 3 路、43D/21D 映射、RGB/BGR、`pivot` 语义、EE 基准/偏移、手臂关节是否进入统一动作需 E2 实测。
-3. FLUX 3 Action 的 FLUX Kommunity License v1.0 与赛事/提交的兼容性未知；7B 32 步约 2s@15H 在 30Hz/延迟/8 端口下是否可行未知。
-4. 官方 32,000 eps/169h 与 TabTabTab 33,000 演示口径不一致；演示是否即官方全部数据、是否有额外私有数据需确认。
-5. C15 的终止/子任务标签质量依赖 C17 推断与 T06 少数真值；C18 的离线 RL 在分布偏移下可能高估 Q、奖励投机；C19 在无在线检测器时对象绑定/跟踪会错。三者必须按 G2/G3/G6 逐项消融。
-6. 17% 场景翻转率提示小样本/单次真机提交不可信；约 100 eps 的功效纪律、调试通道 10 eps/任务的统计边界需 E6 细化。
-
-## 六、检索与核验备注
-
-- 本轮外部信息检索于 2026-12-24。官方榜直连 `leaderboard_data.json`、`leaderboard.html` 均被 HTTP 567 拦截（约 7.3KB），只能经 `https://r.jina.ai/` 读取代理内容并交叉核对；因此不能复核 v5 44,950B raw JSON 的 SHA-256。
-- 已更正 v5 一处来源：9 项 conformance 测试是 `unitreerobotics/unibot_submission` 的 **PR #1**（2026-12-22，open，未合入），不是 issue #1。
-- 不把 TabTabTab 的 31.6%/52.1 当官方榜；不把 found34/T06 第三方转述或自报成绩当真值；不把 RoboColosseum 5 任务单任务微调当 UniBot 32 任务；FLUX 许可证与单模型解释列为待确认项。
-- 完整来源链接见产物区 0.030；所有外部事实均标注检索日期与代理/直连限制。
-
-**当前方案的最大风险一句话：如果 C15 的终止/子任务标签不可靠、C18 的离线 RL 在分布偏移下学会错误切换或奖励投机、C19 账本在无额外感知时被污染，那么“上下文 + 语义账本 + 元控制”会从省成本变成增加延迟、合规模糊和步骤分倒退，而 WLA 在 32 任务上的真实成功率仍未验证。**
 <!-- IDEA:END -->
