@@ -1,0 +1,529 @@
+{
+  "date": "2026-12-24",
+  "disclaimer": "synthetic design check only; not an estimate of UniBot performance",
+  "anchor": {
+    "statement": "F6 TabTabTab third-party: ~20 eps luck swing ~15 pts; ~100 eps to resolve ~12 pts",
+    "sigma_episode_derived": 67.08
+  },
+  "part_a_ci_and_power": [
+    {
+      "n_per_arm": 10,
+      "unpaired_rho0": {
+        "diff_se": 30.0,
+        "ci95_half_width": 58.8,
+        "power_delta12": 0.069,
+        "power_delta5": 0.053,
+        "power_delta2": 0.051
+      },
+      "paired_rho0.8": {
+        "diff_se": 13.42,
+        "ci95_half_width": 26.3,
+        "power_delta12": 0.145,
+        "power_delta5": 0.066,
+        "power_delta2": 0.053
+      },
+      "paired_rho0.95": {
+        "diff_se": 6.71,
+        "ci95_half_width": 13.15,
+        "power_delta12": 0.432,
+        "power_delta5": 0.116,
+        "power_delta2": 0.06
+      }
+    },
+    {
+      "n_per_arm": 20,
+      "unpaired_rho0": {
+        "diff_se": 21.21,
+        "ci95_half_width": 41.58,
+        "power_delta12": 0.087,
+        "power_delta5": 0.056,
+        "power_delta2": 0.051
+      },
+      "paired_rho0.8": {
+        "diff_se": 9.49,
+        "ci95_half_width": 18.59,
+        "power_delta12": 0.244,
+        "power_delta5": 0.082,
+        "power_delta2": 0.055
+      },
+      "paired_rho0.95": {
+        "diff_se": 4.74,
+        "ci95_half_width": 9.3,
+        "power_delta12": 0.716,
+        "power_delta5": 0.184,
+        "power_delta2": 0.071
+      }
+    },
+    {
+      "n_per_arm": 50,
+      "unpaired_rho0": {
+        "diff_se": 13.42,
+        "ci95_half_width": 26.3,
+        "power_delta12": 0.145,
+        "power_delta5": 0.066,
+        "power_delta2": 0.053
+      },
+      "paired_rho0.8": {
+        "diff_se": 6.0,
+        "ci95_half_width": 11.76,
+        "power_delta12": 0.516,
+        "power_delta5": 0.133,
+        "power_delta2": 0.063
+      },
+      "paired_rho0.95": {
+        "diff_se": 3.0,
+        "ci95_half_width": 5.88,
+        "power_delta12": 0.979,
+        "power_delta5": 0.385,
+        "power_delta2": 0.102
+      }
+    },
+    {
+      "n_per_arm": 100,
+      "unpaired_rho0": {
+        "diff_se": 9.49,
+        "ci95_half_width": 18.59,
+        "power_delta12": 0.244,
+        "power_delta5": 0.082,
+        "power_delta2": 0.055
+      },
+      "paired_rho0.8": {
+        "diff_se": 4.24,
+        "ci95_half_width": 8.32,
+        "power_delta12": 0.807,
+        "power_delta5": 0.218,
+        "power_delta2": 0.076
+      },
+      "paired_rho0.95": {
+        "diff_se": 2.12,
+        "ci95_half_width": 4.16,
+        "power_delta12": 1.0,
+        "power_delta5": 0.654,
+        "power_delta2": 0.156
+      }
+    },
+    {
+      "n_per_arm": 200,
+      "unpaired_rho0": {
+        "diff_se": 6.71,
+        "ci95_half_width": 13.15,
+        "power_delta12": 0.432,
+        "power_delta5": 0.116,
+        "power_delta2": 0.06
+      },
+      "paired_rho0.8": {
+        "diff_se": 3.0,
+        "ci95_half_width": 5.88,
+        "power_delta12": 0.979,
+        "power_delta5": 0.385,
+        "power_delta2": 0.102
+      },
+      "paired_rho0.95": {
+        "diff_se": 1.5,
+        "ci95_half_width": 2.94,
+        "power_delta12": 1.0,
+        "power_delta5": 0.915,
+        "power_delta2": 0.266
+      }
+    },
+    {
+      "n_per_arm": 320,
+      "unpaired_rho0": {
+        "diff_se": 5.3,
+        "ci95_half_width": 10.39,
+        "power_delta12": 0.619,
+        "power_delta5": 0.156,
+        "power_delta2": 0.066
+      },
+      "paired_rho0.8": {
+        "diff_se": 2.37,
+        "ci95_half_width": 4.65,
+        "power_delta12": 0.999,
+        "power_delta5": 0.559,
+        "power_delta2": 0.135
+      },
+      "paired_rho0.95": {
+        "diff_se": 1.19,
+        "ci95_half_width": 2.32,
+        "power_delta12": 1.0,
+        "power_delta5": 0.988,
+        "power_delta2": 0.392
+      }
+    }
+  ],
+  "part_b_negative_transfer_gate": [
+    {
+      "rho": 0.8,
+      "n_per_task": 10,
+      "per_task_se": 13.42,
+      "per_task_power": 0.056,
+      "power_cluster_m4": 0.073,
+      "power_cluster_m8": 0.097
+    },
+    {
+      "rho": 0.8,
+      "n_per_task": 20,
+      "per_task_se": 9.49,
+      "per_task_power": 0.062,
+      "power_cluster_m4": 0.097,
+      "power_cluster_m8": 0.145
+    },
+    {
+      "rho": 0.8,
+      "n_per_task": 50,
+      "per_task_se": 6.0,
+      "per_task_power": 0.079,
+      "power_cluster_m4": 0.17,
+      "power_cluster_m8": 0.293
+    },
+    {
+      "rho": 0.8,
+      "n_per_task": 100,
+      "per_task_se": 4.24,
+      "per_task_power": 0.109,
+      "power_cluster_m4": 0.293,
+      "power_cluster_m8": 0.516
+    },
+    {
+      "rho": 0.8,
+      "n_per_task": 200,
+      "per_task_se": 3.0,
+      "per_task_power": 0.17,
+      "power_cluster_m4": 0.516,
+      "power_cluster_m8": 0.807
+    },
+    {
+      "rho": 0.95,
+      "n_per_task": 10,
+      "per_task_se": 6.71,
+      "per_task_power": 0.073,
+      "power_cluster_m4": 0.145,
+      "power_cluster_m8": 0.244
+    },
+    {
+      "rho": 0.95,
+      "n_per_task": 20,
+      "per_task_se": 4.74,
+      "per_task_power": 0.097,
+      "power_cluster_m4": 0.244,
+      "power_cluster_m8": 0.432
+    },
+    {
+      "rho": 0.95,
+      "n_per_task": 50,
+      "per_task_se": 3.0,
+      "per_task_power": 0.17,
+      "power_cluster_m4": 0.516,
+      "power_cluster_m8": 0.807
+    },
+    {
+      "rho": 0.95,
+      "n_per_task": 100,
+      "per_task_se": 2.12,
+      "per_task_power": 0.293,
+      "power_cluster_m4": 0.807,
+      "power_cluster_m8": 0.979
+    },
+    {
+      "rho": 0.95,
+      "n_per_task": 200,
+      "per_task_se": 1.5,
+      "per_task_power": 0.516,
+      "power_cluster_m4": 0.979,
+      "power_cluster_m8": 1.0
+    }
+  ],
+  "part_c_synthetic_transfer_topology": {
+    "note": "purely synthetic illustrative topology; NOT UniBot measurements",
+    "task_capability_matrix": [
+      [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      [
+        1,
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        1,
+        1,
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        0,
+        1,
+        1,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        1,
+        1,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        1
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        1,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        1,
+        0,
+        1,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0
+      ]
+    ],
+    "capability_frequencies": [
+      10,
+      10,
+      15,
+      6,
+      13,
+      12
+    ],
+    "strategies": [
+      {
+        "name": "task_only_limited_data",
+        "mean_score": 39.87,
+        "worst_task_delta_vs_task_only": 0.0,
+        "n_tasks_drop_gt_2": 0,
+        "n_tasks_gain_gt_2": 0
+      },
+      {
+        "name": "naive_pooled_all_tasks",
+        "mean_score": 41.3,
+        "worst_task_delta_vs_task_only": -2.59,
+        "n_tasks_drop_gt_2": 2,
+        "n_tasks_gain_gt_2": 13
+      },
+      {
+        "name": "capability_gated_shared",
+        "mean_score": 46.5,
+        "worst_task_delta_vs_task_only": 0.0,
+        "n_tasks_drop_gt_2": 0,
+        "n_tasks_gain_gt_2": 25
+      }
+    ],
+    "gated_threshold": 0.34
+  }
+}

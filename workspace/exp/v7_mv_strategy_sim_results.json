@@ -1,0 +1,133 @@
+{
+ "stats": {
+  "source": "workspace/rounds/unibot_r4_intel/info/*.json + profile_summary.json",
+  "n_tasks": 32,
+  "episodes_total": 33276,
+  "avg_dur_s": {
+   "min": 6.22,
+   "median": 16.25,
+   "mean": 18.3528125,
+   "max": 37.57
+  },
+  "budget_180s_over_max_avg": 4.791056694170881,
+  "camera_summary": {
+   "fx": {
+    "min": 185.9208472858766,
+    "median": 277.3523851483443,
+    "mean": 262.6107020198562,
+    "max": 297.1002438739537
+   },
+   "fy": {
+    "min": 186.06179289139172,
+    "median": 267.83327014603867,
+    "mean": 259.3542996538219,
+    "max": 282.5353675517182
+   },
+   "base_mm": {
+    "min": 46.41853990074738,
+    "median": 58.25257484955571,
+    "mean": 58.30016254282034,
+    "max": 63.235896740014844
+   },
+   "wfx": {
+    "min": 433.4100646972656,
+    "median": 435.0360565185547,
+    "mean": 435.0276322364807,
+    "max": 436.64662170410156
+   },
+   "wfy": {
+    "min": 432.31488037109375,
+    "median": 434.2243957519531,
+    "mean": 434.31641149520874,
+    "max": 435.7684020996094
+   },
+   "avg_dur_s": {
+    "min": 6.218088846276766,
+    "median": 16.24867741185324,
+    "mean": 18.3531415151316,
+    "max": 37.56691729323308
+   },
+   "eps": {
+    "min": 969,
+    "median": 1026.5,
+    "mean": 1039.875,
+    "max": 1533
+   }
+  },
+  "device_geometry": {
+   "0.3": {
+    "disparity_px": 53.85,
+    "cm_per_disp_px": 0.557,
+    "cm_per_disp_px_half_resize": 1.114
+   },
+   "0.5": {
+    "disparity_px": 32.31,
+    "cm_per_disp_px": 1.547,
+    "cm_per_disp_px_half_resize": 3.095
+   },
+   "0.8": {
+    "disparity_px": 20.2,
+    "cm_per_disp_px": 3.961,
+    "cm_per_disp_px_half_resize": 7.923
+   },
+   "1.0": {
+    "disparity_px": 16.16,
+    "cm_per_disp_px": 6.189,
+    "cm_per_disp_px_half_resize": 12.379
+   }
+  },
+  "head_fov_deg_range": [
+   94.25038761570605,
+   119.68659762014357
+  ],
+  "wrist_fov_deg_range": [
+   72.47225187167113,
+   72.87918820514103
+  ],
+  "robot_types": [
+   "unitree_g1",
+   "unitree_g1_8520"
+  ]
+ },
+ "evaluation": {
+  "assumption": "pA=0.50, pB=0.55, 320 trials, independent binomial vs nested paired (same latent scenes); ignores within-task correlation",
+  "p_select_B_unpaired": 0.8986,
+  "p_select_B_paired": 1.0,
+  "se_binomial": {
+   "p0.5_n2": 0.3536,
+   "p0.5_n10": 0.1581,
+   "p0.5_n320": 0.028,
+   "p0.8_n2": 0.2828,
+   "p0.8_n10": 0.1265,
+   "p0.8_n320": 0.0224
+  },
+  "weights": {
+   "total_episodes": 320,
+   "one_class_share_of_task": 0.2,
+   "one_task_share_of_mean": 0.03125,
+   "one_trial_share_of_overall": 0.003125,
+   "one_class_two_trials_share_of_overall": 0.00625
+  }
+ },
+ "class_risk_example": {
+  "A_class_p": [
+   0.7,
+   0.7,
+   0.7,
+   0.7,
+   0.7
+  ],
+  "B_class_p": [
+   0.78,
+   0.78,
+   0.78,
+   0.78,
+   0.4
+  ],
+  "A_mean": 0.7,
+  "B_mean": 0.704,
+  "A_min": 0.7,
+  "B_min": 0.4,
+  "interpretation": "B raises class-average from 0.700 to 0.704 (+0.4pp) while dropping worst-class success by 30pp (0.70->0.40); if 5 classes are equally weighted 2 trials each, a single bad class costs 20% of that task."
+ }
+}
