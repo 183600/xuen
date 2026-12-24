@@ -1,0 +1,294 @@
+{
+ "meta": {
+  "sources": [
+   "exp/unibot_states/*.npz (12 tasks, random+contig)",
+   "rounds/unibot_r4_intel/profile_summary.json + stats/*.json",
+   "exp/r4_hier_mobile_results.json"
+  ],
+  "note": "Offline replay and synthetic budget projection; not robot evaluation."
+ },
+ "trajectory_risk": {
+  "segments": 134,
+  "frames": 20865,
+  "interarm_distance_m": {
+   "min": 0.0798,
+   "p05": 0.1415,
+   "p50": 0.2932,
+   "p95": 0.5322,
+   "frac_lt_015": 0.0735,
+   "frac_lt_020": 0.1472
+  },
+  "ee_speed_mps": {
+   "p50": 0.046,
+   "p95": 0.318,
+   "p99": 0.506,
+   "max": 1.026
+  },
+  "chunk30_displacement_m": {
+   "p50": 0.039,
+   "p95": 0.177,
+   "p99": 0.238,
+   "max": 0.3,
+   "frac_gt_015": 0.0899
+  }
+ },
+ "reaction_budget": [
+  {
+   "chunk_frames": 1,
+   "latency_ms": 33.3,
+   "obstacle_speed_mps": 0.25,
+   "obstacle_travel_m": 0.008,
+   "travel_over_015_buffer": 0.06,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 1,
+   "latency_ms": 33.3,
+   "obstacle_speed_mps": 0.5,
+   "obstacle_travel_m": 0.017,
+   "travel_over_015_buffer": 0.11,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 1,
+   "latency_ms": 33.3,
+   "obstacle_speed_mps": 1.0,
+   "obstacle_travel_m": 0.033,
+   "travel_over_015_buffer": 0.22,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 4,
+   "latency_ms": 133.3,
+   "obstacle_speed_mps": 0.25,
+   "obstacle_travel_m": 0.033,
+   "travel_over_015_buffer": 0.22,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 4,
+   "latency_ms": 133.3,
+   "obstacle_speed_mps": 0.5,
+   "obstacle_travel_m": 0.067,
+   "travel_over_015_buffer": 0.44,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 4,
+   "latency_ms": 133.3,
+   "obstacle_speed_mps": 1.0,
+   "obstacle_travel_m": 0.133,
+   "travel_over_015_buffer": 0.89,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 8,
+   "latency_ms": 266.7,
+   "obstacle_speed_mps": 0.25,
+   "obstacle_travel_m": 0.067,
+   "travel_over_015_buffer": 0.44,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 8,
+   "latency_ms": 266.7,
+   "obstacle_speed_mps": 0.5,
+   "obstacle_travel_m": 0.133,
+   "travel_over_015_buffer": 0.89,
+   "fits_safe_buffer": true
+  },
+  {
+   "chunk_frames": 8,
+   "latency_ms": 266.7,
+   "obstacle_speed_mps": 1.0,
+   "obstacle_travel_m": 0.267,
+   "travel_over_015_buffer": 1.78,
+   "fits_safe_buffer": false
+  },
+  {
+   "chunk_frames": 30,
+   "latency_ms": 1000.0,
+   "obstacle_speed_mps": 0.25,
+   "obstacle_travel_m": 0.25,
+   "travel_over_015_buffer": 1.67,
+   "fits_safe_buffer": false
+  },
+  {
+   "chunk_frames": 30,
+   "latency_ms": 1000.0,
+   "obstacle_speed_mps": 0.5,
+   "obstacle_travel_m": 0.5,
+   "travel_over_015_buffer": 3.33,
+   "fits_safe_buffer": false
+  },
+  {
+   "chunk_frames": 30,
+   "latency_ms": 1000.0,
+   "obstacle_speed_mps": 1.0,
+   "obstacle_travel_m": 1.0,
+   "travel_over_015_buffer": 6.67,
+   "fits_safe_buffer": false
+  }
+ ],
+ "envelope_audit": {
+  "joint": {
+   "hold_current_state_violation_rate": 0.0653,
+   "zero_action_violation_rate": 0.0
+  },
+  "ee": {
+   "hold_current_state_violation_rate": 0.0381,
+   "zero_action_violation_rate": 1.0
+  }
+ },
+ "memory_history_probe": [
+  {
+   "history_frames": 1,
+   "history_seconds": 0.033,
+   "feature_dim": 124,
+   "samples": 1633,
+   "cv_rmse": 0.0424,
+   "mean_baseline_rmse": 0.0465
+  },
+  {
+   "history_frames": 5,
+   "history_seconds": 0.167,
+   "feature_dim": 248,
+   "samples": 1624,
+   "cv_rmse": 0.0436,
+   "mean_baseline_rmse": 0.0465
+  },
+  {
+   "history_frames": 15,
+   "history_seconds": 0.5,
+   "feature_dim": 248,
+   "samples": 1502,
+   "cv_rmse": 0.0446,
+   "mean_baseline_rmse": 0.0464
+  },
+  {
+   "history_frames": 30,
+   "history_seconds": 1.0,
+   "feature_dim": 217,
+   "samples": 1267,
+   "cv_rmse": 0.0455,
+   "mean_baseline_rmse": 0.0455
+  },
+  {
+   "history_frames": 60,
+   "history_seconds": 2.0,
+   "feature_dim": 217,
+   "samples": 901,
+   "cv_rmse": 0.0549,
+   "mean_baseline_rmse": 0.0433
+  }
+ ],
+ "episodic_retrieval_probe": {
+  "aggregate": {
+   "tasks": 12,
+   "retrieval_rmse": 0.0543,
+   "mean_baseline_rmse": 0.0461,
+   "zero_baseline_rmse": 0.0459
+  },
+  "per_task": {
+   "G1_Dex1_ArrangeTestTubes": {
+    "queries": 144,
+    "retrieval_rmse": 0.0486,
+    "mean_baseline_rmse": 0.0409,
+    "zero_baseline_rmse": 0.0407
+   },
+   "G1_Dex1_ConveyorSorting": {
+    "queries": 143,
+    "retrieval_rmse": 0.0599,
+    "mean_baseline_rmse": 0.0468,
+    "zero_baseline_rmse": 0.0463
+   },
+   "G1_Dex1_FoldTowel": {
+    "queries": 147,
+    "retrieval_rmse": 0.0577,
+    "mean_baseline_rmse": 0.0525,
+    "zero_baseline_rmse": 0.0522
+   },
+   "G1_Dex1_HangCup": {
+    "queries": 134,
+    "retrieval_rmse": 0.0511,
+    "mean_baseline_rmse": 0.0582,
+    "zero_baseline_rmse": 0.0599
+   },
+   "G1_Dex1_OrganizeTools": {
+    "queries": 146,
+    "retrieval_rmse": 0.0786,
+    "mean_baseline_rmse": 0.0555,
+    "zero_baseline_rmse": 0.0545
+   },
+   "G1_Dex1_PackDoll": {
+    "queries": 147,
+    "retrieval_rmse": 0.0738,
+    "mean_baseline_rmse": 0.051,
+    "zero_baseline_rmse": 0.0503
+   },
+   "G1_Dex1_PlugInEthernet": {
+    "queries": 146,
+    "retrieval_rmse": 0.0605,
+    "mean_baseline_rmse": 0.0503,
+    "zero_baseline_rmse": 0.05
+   },
+   "G1_Dex1_SpellRobot": {
+    "queries": 140,
+    "retrieval_rmse": 0.0341,
+    "mean_baseline_rmse": 0.0367,
+    "zero_baseline_rmse": 0.0365
+   },
+   "G1_Dex1_StackBowls": {
+    "queries": 131,
+    "retrieval_rmse": 0.0541,
+    "mean_baseline_rmse": 0.0543,
+    "zero_baseline_rmse": 0.0543
+   },
+   "G1_Dex1_ToolboxStorage": {
+    "queries": 147,
+    "retrieval_rmse": 0.0611,
+    "mean_baseline_rmse": 0.0463,
+    "zero_baseline_rmse": 0.0457
+   },
+   "G1_Dex1_Unlock": {
+    "queries": 131,
+    "retrieval_rmse": 0.0284,
+    "mean_baseline_rmse": 0.0216,
+    "zero_baseline_rmse": 0.0212
+   },
+   "G1_Dex1_ZipUp": {
+    "queries": 139,
+    "retrieval_rmse": 0.0434,
+    "mean_baseline_rmse": 0.0394,
+    "zero_baseline_rmse": 0.0392
+   }
+  }
+ },
+ "horizon_profile": {
+  "avg_episode_s": {
+   "min": 6.218088846276766,
+   "median": 16.24867741185324,
+   "max": 37.56691729323308,
+   "p90": 25.779138968027855,
+   "budget_ratio_180_over_max_avg": 4.791449843887599
+  },
+  "chunk_decisions_at_ta30": {
+   "min": 6.2,
+   "median": 16.2,
+   "max": 37.6
+  },
+  "budget_180_over_max_avg": 4.79,
+  "carry_median_max_s": 5.85,
+  "carry_p90_max_s": 10.47,
+  "close_events_per_ep_max": 8.0,
+  "base_motion_summary": {
+   "max_base_vx_std": 0.00336,
+   "max_base_vy_std": 0.00143,
+   "max_base_yaw_std": 0.01175,
+   "max_base_height_std": 0.02494,
+   "max_waist_std_sum": 0.18253,
+   "duration_min_s": 6.22,
+   "duration_max_s": 37.57
+  }
+ }
+}
