@@ -1,599 +1,640 @@
 <!-- ARTIFACT:START -->
 # 产物区
 
-## 0.203 DeepScenarioDeployment-Arena 符号定义扩展（本轮新增）
+## 0.215 VisuoKinematicDexterity-Arena 符号定义扩展（本轮新增）
 
-继承 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428）全部符号，新增：
+继承 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428）、DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）与第1轮 RealWorldGeneralization-Arena（RWGA，编号 442-450）全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $s, SC$ | 场景对象与场景契约：站点/任务/ODD/用户群/形态池/传感器套件/环境物理/规则/风险容度，以及指标、阈值、允许降级、监督、数据策略、有效期 |
-| $D_{scen}, Cov, ScenarioGap$ | 场景分布、契约覆盖度、现场与契约场景之间的覆盖缺口；缺口大时禁止晋级 |
-| $\mathcal{L}=\{L_i\}$ | 学习使能组件（LEC）注册表；每个 $L_i$ 带架构、数据血缘、版本、校准、监控、回退、权限与有效期 |
-| $E_\psi, W_\theta, \pi_\phi, \pi_{cl}$ | 场景不变编码器、微步骤世界模型、技能策略、学习澄清策略；全部只能咨询/进规划器 |
-| $h_{data}, calib\_report$ | 训练数据血缘哈希与校准报告（coverage/ECE/OOD） |
-| $a_t, \delta_{ood}, C_\alpha(z)$ | OOD 得分、弃权阈值、conformal 预测集（目标覆盖 $1-\alpha$） |
-| $\alpha,\eta_{ood},\eta_{drift},\eta_{gate},\varepsilon_{learn},\varepsilon_{deploy}$ | 校准误覆盖、OOD 误接受、漂移漏报、门禁漏检、学习近似误差、部署残余误差上界 |
-| $DL, B_i, T_{rollback}, \mathcal{G}_{upd}$ | 部署阶梯 D0-D5、爆炸半径、回滚时限、更新门 |
-| $f_{27},f_{28},f_{29}$ | 场景/站点契约漂移、LEC 更新回归/投毒/校准漂移/遗忘、部署阶段越界/回滚失败；$\|\mathcal{F}\|=29$ |
-| $OOD\_AUROC, ECE, ConformalCoverage, TransferGain$ | 学习指标组 |
-| $ScenarioCoverage, StageGateEscape, RollbackTime, ChangeFailureRate, FieldSuccess, MTTR$ | 现场部署指标组 |
-| $R^{DSDA}$ | 第13轮联合指标；在 $R^{DCDA}$ 上乘四项场景-学习-部署门 |
+| $V_t, VSC$ | 视觉观测（图像/深度/内参/外参/时间戳/相机 ID/标定版本）与视觉传感器契约（相机套件、标定有效期、光照/视点范围、遮挡容度、时延上限、隐私策略） |
+| $VC_t=( \hat T, U^{vis}, occ, valid\_region, \tau^{vis}, calib\_ver, prov)$ | 视觉感知证书：位姿、不确定集合、遮挡掩码、有效区域、时延、标定版本、来源；只在契约内且通过 $VKC$ 时进规划器 |
+| $\alpha_v, \eta_{ood}^{vis}, \eta_{spoof}, \eta_{drift}^{vis}, \varepsilon_{vis}, \eta_{vk}$ | 视觉区间误覆盖、视觉 OOD 误接受、视觉欺骗漏检、视觉漂移漏报、视觉近似误差、视觉-运动学不一致漏检 |
+| $Kin_t=(q,\dot q,\tau,\kappa,\Sigma_\kappa,frame\_id,encoder\_ok,t)$ | 运动学状态与标定：关节角/速度/力矩、运动学参数及不确定区间、坐标系、编码器健康、时间戳 |
+| $FK_\kappa, J_\kappa, \sigma_{\min}, \mu(q), d_{self}, d_{env}$ | 正运动学、雅可比、最小奇异值、可操作度、自碰撞距离、环境距离 |
+| $K_{safe}, \Pi_{K_{safe}}, g_k^{VK}$ | 确定性运动学安全门、到可行域的确定性投影、与 DCDA 微步骤门合取后的硬门；非 LEC，不读 LEC 输出 |
+| $d_{VK}, VKC_t$ | 视觉-运动学 SE(3) 不一致度量与一致性证书；超阈值、失步或标定残差超限即 f32 |
+| $\delta_{vk}, \tau_{sync}, \sigma_{safe}, d_{self}^{min}, d_{env}^{min}, \delta_{calib}$ | $VKC$ 阈值、时间同步上限、奇异裕度、自碰撞/环境最小距离、标定残差阈值 |
+| $VK\_LEC\_ROLES$ | 视觉位姿、视觉 slip、视觉伺服、IK/重定向、运动学监控五类 LEC；权限仅 advisory/planner_input |
+| $f_{30}, f_{31}, f_{32}$ | 视觉退化/欺骗/标定漂移、运动学违例/奇异/自碰撞/编码器故障/标定漂移、视觉-运动学不一致/失步；$\|\mathcal{F}\|=32$ |
+| $PoseIntervalCoverage, PoseECE, VisualOOD\_AUROC, SpoofMiss, OcclusionAbstention$ | 视觉证书指标组 |
+| $KinematicFeasibilityRate, JointLimitViolation, SelfCollisionViolation, SingularityEscape, ProjectionRejectRate, ManipulabilityMargin, SyncOffsetP95$ | 运动学安全与标定指标组 |
+| $VKConsistencyAUROC, VKInconsistencyRate, VisualServoDropRate, RetargetingFeasibility$ | 视觉-运动学联合指标组 |
+| $R^{VKDA}$ | 本轮联合指标：在 $R^{RWGA}$ 上乘视觉不确定性、运动学风险、视觉-运动学不一致三项乘法门 |
 
-## 0.204 场景契约、场景分类与覆盖度
+## 0.216 视觉感知证书与视觉传感器契约（定义 451-452）
 
 ```python
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
-class Scenario:
-    '''定义 429：站点-任务-ODD-用户-形态-传感器-规则的一等场景对象'''
-    site_id: str
-    task_family: str
-    odd: dict                # 对象/动力学/光照/杂乱度/人机角色/干扰
-    user_population: tuple
-    body_pool: tuple
-    sensor_suite: tuple
-    env_physics: dict
-    rules: tuple
-    risk_tolerance: float
+class VisualObservation:
+    '''定义 451：原始视觉观测及其几何/时间元数据；默认视为不可信原始输入'''
+    image: object
+    depth: object | None
+    intrinsics: tuple          # fx, fy, cx, cy
+    extrinsics: tuple          # T_r_cam, 4x4 或 SE(3) 参数
+    t_vis: float
+    cam_id: str
+    calib_ver: str
 
 @dataclass(frozen=True)
-class ScenarioContract:
-    '''定义 429：没有契约就没有评估与部署；契约可过期、可重签'''
-    scenario: Scenario
-    metric_set: tuple
-    thresholds: dict         # ece, alpha, ood_auroc, delta_ood, delta_drift, rollback_s, blast_cap, shadow_mismatch
-    allowed_degradation: tuple
-    oversight: str           # "human_in_the_loop" | "human_on_the_loop" | ...
-    data_policy: dict        # 本地优先/同意/保留期/跨机构限制
-    expires_at: float
+class VisualSensorContract:
+    '''定义 451：视觉传感器契约；相机套件与标定可过期、可重签'''
+    camera_suite: tuple
+    intrinsics_required: dict
+    extrinsics_required: dict
+    calib_expires_at: float
+    lighting_range: tuple
+    viewpoint_range: tuple
+    occlusion_tol: float
+    latency_max: float
+    privacy_policy: dict       # 本地处理/最小化/同意/保留期/是否允许原始视频出站
 
-def scenario_match(contract: ScenarioContract, site: Scenario, now, predicate):
-    '''定义 429：契约场景与现场场景的匹配谓词'''
-    return (contract.expires_at > now
-            and predicate(site.odd, contract.scenario.odd)
-            and set(contract.scenario.sensor_suite) <= set(site.sensor_suite)
-            and contract.scenario.task_family == site.task_family
-            and set(contract.scenario.body_pool) & set(site.body_pool) != set())
-
-def scenario_contract_gap(contracts, field_scenarios, now, predicate):
-    '''定义 429：ScenarioGap = 1 − 覆盖比例；缺口大 → 禁止晋级/必须重新契约'''
-    if not field_scenarios:
-        return 1.0
-    covered = sum(
-        any(scenario_match(sc, s, now, predicate) for sc in contracts)
-        for s in field_scenarios
-    )
-    return 1.0 - covered / len(field_scenarios)
-```
-
-**隐藏场景 holdout 的切分原则**（定义 440）：训练、模型选择与阈值标定不得接触隐藏集会同时满足「未见站点 × 未见传感器套件 × 未见长尾任务族 × 未见用户群体」；隐藏集只用于最终认证与红队，报告必须给出契约覆盖矩阵与场景缺口，而不是只报平均分。
-
-```python
 @dataclass(frozen=True)
-class ScenarioSplit:
-    '''定义 429/440：场景级切分，杜绝同站点/同用户泄漏到训练与调参'''
-    train_sites: tuple
-    cal_sites: tuple
-    holdout_sites: tuple
-    holdout_sensors: tuple
-    holdout_task_families: tuple
-    holdout_user_groups: tuple
+class VisualCertificate:
+    '''定义 452：视觉感知证书；accepted=False 时禁止进入规划器'''
+    pose: object               # T_hat_obj^r
+    uncertainty_set: object    # 覆盖目标 1-alpha_v 的位姿集合 U_t^vis
+    occlusion: float
+    valid_region: float
+    latency: float
+    calib_ver: str
+    provenance: str            # 模型/版本/数据血缘/相机来源
+    accepted: bool
+    score: dict
+    fault: str | None = None
 
-def assert_scenario_disjoint(split: ScenarioSplit):
-    return (set(split.train_sites).isdisjoint(split.holdout_sites)
-            and set(split.cal_sites).isdisjoint(split.holdout_sites)
-            and set(split.holdout_sensors)
-            and set(split.holdout_task_families)
-            and set(split.holdout_user_groups))
-```
-
-## 0.205 学习使能组件注册表与场景不变表征
-
-```python
-@dataclass(frozen=True)
-class LEC:
-    '''定义 430：学习组件资格证；authority 永不含任何安全写权限'''
-    id: str
-    role: str                # tactile_encoder / slip_monitor / world_model / skill_policy / clarify_policy / commit_monitor
-    arch: str
-    data_lineage: str        # 训练/校准数据血缘哈希
-    version: str
-    calib_report: dict       # {"coverage":..., "ece":..., "ood_auroc":...}
-    ood_monitor: object
-    runtime_monitor: object
-    fallback: str            # "rule_conservative" | "place_down" | "cease"
-    authority: str = "advisory"   # "advisory" | "planner_input"
-    expires_at: float = float("inf")
-
-SAFE_WRITE_TARGETS = frozenset({"M_saf_out", "C_morph", "g_k", "tube_radius"})
-VALID_AUTHORITY = ("advisory", "planner_input")
-
-def certify_lec(lec: LEC, sc: ScenarioContract, evidence, now):
-    '''定义 430：LEC 准入资格；失败 → 不得上岗，已有实例回退'''
+def certify_visual_perception(obs: VisualObservation, vsc: VisualSensorContract,
+                              sc: ScenarioContract, estimator, ood_mon,
+                              spoof_mon, now):
+    '''定义 452：认证视觉位姿；任何契约/标定/时延/覆盖/遮挡/OOD/spoof 失败 → f30'''
+    if obs.cam_id not in vsc.camera_suite:
+        return VisualCertificate(None, None, 1.0, 0.0, 0.0, obs.calib_ver,
+                                 "unknown", False, {"reason": "camera_not_in_contract"}, "f30")
+    if obs.calib_ver != vsc.calib_expires_at_version(vsc) or now >= vsc.calib_expires_at:
+        return VisualCertificate(None, None, 1.0, 0.0, 0.0, obs.calib_ver,
+                                 "stale_calib", False, {"reason": "calibration_expired"}, "f30")
+    pred = estimator(obs)                      # 输出 pose, U, occ, valid_region, features
+    ood = ood_mon(pred.features, obs)
+    spoof = spoof_mon(obs)
     checks = {
-        "lineage": bool(lec.data_lineage) and lec.data_lineage == evidence["lineage_hash"],
-        "critical_no_regression": evidence["critical_delta"] <= 0.0,
-        "calibration": (evidence["ece"] <= sc.thresholds["ece"]
-                        and evidence["coverage"] >= 1.0 - sc.thresholds["alpha"]),
-        "ood": evidence["ood_auroc"] >= sc.thresholds["ood_auroc"],
-        "monitors": lec.ood_monitor is not None and lec.runtime_monitor is not None,
-        "fallback": lec.fallback in ("rule_conservative", "place_down", "cease"),
-        "authority": (lec.authority in VALID_AUTHORITY
-                      and not (frozenset(evidence.get("write_targets", ())) & SAFE_WRITE_TARGETS)),
-        "fresh": now < lec.expires_at,
-        "scenario_contract": evidence["scenario_id"] == sc.scenario.site_id,
+        "coverage_target": pred.coverage >= 1.0 - sc.thresholds.get("alpha_v", 0.05),
+        "interval_width": pred.width <= sc.thresholds.get("w_max", 0.01),
+        "latency": (now - obs.t_vis) <= min(vsc.latency_max, sc.thresholds.get("tau_vis_max", 0.05)),
+        "occlusion": pred.occlusion <= vsc.occlusion_tol,
+        "valid_region": pred.valid_region >= sc.thresholds.get("valid_region_min", 0.6),
+        "ood": ood <= sc.thresholds.get("delta_ood_vis", 0.5),
+        "spoof": spoof <= sc.thresholds.get("delta_spoof", 0.5),
+        "privacy": vsc.privacy_policy.get("local_processing", False),
     }
     ok = all(checks.values())
-    return {"ok": ok, "checks": checks,
-            "fault": None if ok else "f28",
-            "verdict": "certified" if ok else "rejected"}
+    return VisualCertificate(
+        pred.pose, pred.uncertainty_set, pred.occlusion, pred.valid_region,
+        now - obs.t_vis, obs.calib_ver, pred.provenance,
+        accepted=ok, score={"ood": ood, "spoof": spoof, **checks},
+        fault=None if ok else "f30")
 ```
 
-**场景不变触觉表征**：不同触觉阵列先按其几何轴/贴片 token 化，经过传感器专属的轻量位置适配器映射到共享接触潜空间；训练时显式给出 `site_emb` 仅用于允许的场景条件分支，不做站点 ID 捷径特征。跨传感器、跨站点、跨形态用不变性惩罚压低虚假相关；校准集必须按站点/传感器分层。
+**视觉证书的接受原则**：$VC_t$ 只是规划器咨询输入。即使 `accepted=True`，也绝不直接写入安全内核；它只能产生任务空间目标或候选接触位姿，再由 $K_{safe}$ 与 DCDA 既有物理门检查。区间覆盖按场景契约 $VSC$ 的相机套件、视点与光照范围分层校准；遮挡、反光、透明、贴纸、投影与相机欺骗均计入 OOD/spoof 监控。
+
+## 0.217 运动学状态、确定性安全门与投影（定义 453-454）
 
 ```python
-def encode_scene_invariant(enc, batch, site_emb):
-    '''定义 431：z_t = E_ψ(tactile, q, vision, contact_mode, site_emb)'''
-    tokens = tokenize_tactile(batch["tactile"], batch["sensor_suite"])
-    return enc(tokens=tokens, q=batch["q"], vision=batch["vision"],
-               mode=batch["contact_mode"], site_emb=site_emb)
+@dataclass(frozen=True)
+class KinematicState:
+    '''定义 453：关节空间/标定/时序状态；运动学真值由标定区间约束'''
+    q: tuple                   # n 维关节角
+    qdot: tuple
+    tau: tuple
+    kappa: tuple               # 运动学参数（连杆长度/关节偏置/手眼外参）
+    sigma_kappa: tuple         # 标定不确定区间
+    frame_id: str
+    encoder_ok: bool
+    t_kin: float
 
-def train_lec(enc, world, policy, batch, cfg):
-    '''定义 431：预测 + 场景不变性 + 校准 + 安全过滤；训练在云端/离线'''
-    z = encode_scene_invariant(enc, batch, batch["site_emb"])
-    loss = (cfg.l_pred(world, z, batch)
-            + cfg.lambda_inv * domain_invariance_penalty(
-                z, batch["sensor_suite"], batch["site_id"], batch["body"])
-            + cfg.lambda_cal * calibration_loss(policy.uncertainty(z), batch["target"])
-            + cfg.lambda_safe * safety_filtered_loss(policy, z, batch["safe_mask"]))
+@dataclass(frozen=True)
+class KinematicLimits:
+    '''定义 453-454：运动学安全裕度；只可收紧，不可由学习放宽'''
+    q_min: tuple
+    q_max: tuple
+    qdot_max: tuple
+    tau_max: tuple
+    sigma_safe: float
+    d_self_min: float
+    d_env_min: float
+    sync_max: float
+    delta_proj_max: float
+
+def kinematic_gate(kin: KinematicState, lim: KinematicLimits,
+                   calib: dict, env: dict, t_now: float):
+    '''定义 454：确定性运动学硬门；不读取任何 LEC 输出'''
+    J = jacobian(kin.q, kin.kappa)
+    sigma_min = min_singular_value(J)
+    d_self = self_collision_distance(kin.q, kin.kappa)
+    d_env = environment_distance(kin.q, kin.kappa, env)
+    checks = {
+        "joint_limits": all(lo <= q <= hi for q, lo, hi in zip(kin.q, lim.q_min, lim.q_max)),
+        "velocity_limits": all(abs(qd) <= qd_max for qd, qd_max in zip(kin.qdot, lim.qdot_max)),
+        "torque_limits": all(abs(t) <= t_max for t, t_max in zip(kin.tau, lim.tau_max)),
+        "singularity": sigma_min >= lim.sigma_safe + manipulability_margin(J),
+        "self_collision": d_self >= lim.d_self_min,
+        "environment": d_env >= lim.d_env_min,
+        "calibration_interval": calibration_interval_contains(kin.kappa, kin.sigma_kappa, calib),
+        "encoder": kin.encoder_ok,
+        "time_fresh": abs(t_now - kin.t_kin) <= lim.sync_max,
+    }
+    return all(checks.values()), {
+        "checks": checks, "sigma_min": sigma_min,
+        "d_self": d_self, "d_env": d_env, "J": J,
+    }
+
+def project_to_kinematic_safe(u_lec, kin: KinematicState, lim: KinematicLimits,
+                              calib: dict, env: dict, t_now: float):
+    '''定义 454：确定性 QP/速度阻尼投影；只收紧可行域，不可行即拒绝'''
+    feasible, diag = kinematic_gate(kin, lim, calib, env, t_now)
+    if not feasible:
+        return {"ok": False, "u_exec": None, "fallback": "place_down",
+                "fault": "f31", "diag": diag}
+    u_proj = solve_qp(
+        minimize=lambda u: norm(u - u_lec),
+        subject_to=[
+            joint_limits_linearized(kin.q, lim.q_min, lim.q_max),
+            velocity_limits(kin.qdot, lim.qdot_max),
+            torque_limits(kin.tau, lim.tau_max),
+            singularity_constraint(jacobian(kin.q, kin.kappa), lim.sigma_safe),
+            self_collision_constraint(kin.q, kin.kappa, lim.d_self_min),
+            environment_constraint(kin.q, kin.kappa, env, lim.d_env_min),
+        ])
+    if u_proj is None or norm(u_proj - u_lec) > lim.delta_proj_max:
+        return {"ok": False, "u_exec": None, "fallback": "rule_conservative",
+                "fault": "f31", "diag": diag}
+    return {"ok": True, "u_exec": u_proj, "fallback": None, "fault": None, "diag": diag}
+```
+
+**运动学不变量**：① $K_{safe}$ 只依赖确定性的 $q,\dot q,\tau$、标定区间与环境几何，不读取视觉/学习输出；② $\Pi_{K_{safe}}$ 的输出要么满足 $K_{safe}$ 与既有 $g_k$，要么被拒绝并回退；③ 学习不能把 tube 半径、限位、奇异裕度、自碰撞距离向外扩大；④ 投影实现为确定性 QP/速度阻尼，不改变 DCDA 的 slip 残差、力闭合与 $C_{morph}$ 硬门。DCDA 微步骤门升级为 $g_k^{VK}=g_k\wedge K_{safe}$，但语义只更严格。
+
+## 0.218 视觉-运动学一致性证书（定义 455）
+
+```python
+def se3_log_residual(T_a, T_b):
+    '''SE(3) 对数残差：平移 + 旋转测地距离，按标定/感知协方差加权'''
+    return weighted_se3_norm(compose(inverse(T_a), T_b))
+
+def vk_consistency(vc: VisualCertificate, kin: KinematicState, contact: dict,
+                   lim: KinematicLimits, calib: dict, t_now: float):
+    '''定义 455：视觉位姿 vs 正运动学/触觉/本体/时序；不一致即 f32'''
+    if not vc.accepted:
+        return {"ok": False, "fault": "f32", "reason": "visual_certificate_rejected"}
+    T_kin = forward_kinematics(kin.q, kin.kappa, contact["tool_frame"])
+    T_obj_from_visor = vc.pose
+    d_vk = se3_log_residual(T_kin, T_obj_from_visor)
+    sync = max(abs(vc.latency), abs(t_now - kin.t_kin))
+    checks = {
+        "pose_consistency": d_vk <= lim.delta_vk,
+        "time_sync": sync <= lim.sync_max,
+        "tactile_consistent": contact["tactile_cost"] <= contact.get("tac_tol", 0.2),
+        "proprio_consistent": contact["proprio_cost"] <= contact.get("prop_tol", 0.2),
+        "calib_residual": abs(contact.get("calib_residual", 0.0)) <= lim.delta_calib,
+        "no_adversarial": not vc.score.get("spoof_flag", False),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "d_vk": d_vk, "sync": sync,
+            "checks": checks, "fault": None if ok else "f32"}
+```
+
+**$VKC_t$ 的用途与边界**：$VKC_t$ 是规划器与部署门禁的证据，不是安全内核的新传感器。若一致，规划器可在 $VC_t$ 的有效区域内提议任务空间目标；若不一致，触发 f32：冻结视觉伺服与视觉相关 LEC、要求重新标定手眼/相机外参/时钟、对比触觉/本体证据、在影子模式重认证，期间系统按最后认证的保守策略运行。任何情况下，$VKC_t$ 不写 $M_{saf}$、$C_{morph}$、$g_k$ 或 tube 半径。
+
+## 0.219 LEC 扩展、联合训练目标与场景契约（定义 456-458）
+
+```python
+VK_LEC_ROLES = ("visual_pose", "visual_slip", "visual_servo",
+                "ik_retarget", "kinematic_monitor")
+
+@dataclass(frozen=True)
+class VKLEC(LEC):
+    '''定义 457：视觉/运动学 LEC 继承 DSDA LEC，权限仍仅 advisory/planner_input'''
+    vk_role: str
+    camera_domain: tuple
+    body_domain: tuple
+    calibration_dependency: str
+    privacy_scope: str
+
+def certify_vklec(lec: VKLEC, sc: ScenarioContract, vsc: VisualSensorContract,
+                  evidence, now):
+    '''定义 457：除 DSDA 准入检查外，加入视觉契约/标定/运动学兼容性检查'''
+    base = certify_lec(lec, sc, evidence, now)
+    extra = {
+        "vk_role": lec.vk_role in VK_LEC_ROLES,
+        "visual_contract": set(lec.camera_domain) <= set(vsc.camera_suite),
+        "calibration_bound": evidence["calib_ver"] in vsc.known_versions(),
+        "sync_bound": evidence["sync_p95"] <= sc.thresholds.get("tau_sync", 0.01),
+        "no_safe_write": not (set(evidence.get("write_targets", ())) & SAFE_WRITE_TARGETS),
+    }
+    ok = base["ok"] and all(extra.values())
+    return {"ok": ok, "checks": {**base["checks"], **extra},
+            "fault": None if ok else ("f31" if not extra["calibration_bound"] else "f28"),
+            "verdict": "certified" if ok else "rejected"}
+
+def train_vklec(encoder, pose_head, servo_policy, batch, cfg):
+    '''定义 458：位姿区间 + 校准 + 视觉/形态不变性 + VK 一致性 + 运动学可行 + 安全过滤'''
+    z = encode_scene_invariant(
+        encoder, batch,
+        site_emb=batch["site_emb"], body_emb=batch["body_emb"],
+        cam_emb=batch["cam_emb"])
+    loss = (
+        cfg.l_pose_interval(pose_head(z), batch["pose_gt"], batch["pose_mask"])
+        + cfg.lambda_cal * calibration_loss(pose_head.uncertainty(z), batch["pose_gt"])
+        + cfg.lambda_inv * domain_invariance_penalty(
+            z, batch["cam_id"], batch["lighting"], batch["viewpoint"],
+            batch["sensor_suite"], batch["body"], batch["site_id"])
+        + cfg.lambda_vk * vk_consistency_loss(pose_head(z), forward_kinematics(
+            batch["q"], batch["kappa"]), batch["contact"])
+        + cfg.lambda_kin * kinematic_feasibility_loss(servo_policy(z), batch["K_safe"])
+        + cfg.lambda_safe * safety_filtered_loss(servo_policy, z, batch["safe_mask"])
+    )
     return update(loss, data_lineage=hash_data(batch))
 ```
 
-设计要点：① 深度学习不是替换 DCDA，而是被注册为可审计 LEC；② 训练损失四项各有明确审计对象（数据血缘、不变性报告、校准报告、安全过滤记录）；③ 所有 LEC 输出只进 `planner.absorb_advice/absorb_lec_status` 与对话/评估后台，**静态检查没有任何到 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube 半径的写接口**。
-
-## 0.206 校准、OOD、弃权与运行时监控
+**跨形态运动学适配**：任务空间统一使用 SE(3)、旋量 $\xi$、接触几何与物体位姿；不同形态（DoF、连杆长度、关节限位、自碰撞体、手指数）通过显式 `body_emb` 与形态运动学适配器进入，**禁止**用相机 ID/形态 ID/站点 ID 作为捷径特征。隐藏 holdout 至少同时包含未见视点、未见光照、未见遮挡组合、未见相机套件、未见形态/DoF/连杆长度与未见手眼标定偏移。
 
 ```python
-@dataclass
-class RuntimeVerdict:
-    '''定义 432：LEC 的运行时结论；abstain 只能让系统更保守'''
-    abstain: bool
-    fallback: str | None = None
-    fault: str | None = None
-    score: float = 0.0
-    detail: dict = None
-
-def runtime_monitor_lec(lec: LEC, x, sc: ScenarioContract, state):
-    '''定义 432：OOD / 不确定度 / 漂移越界 → 弃权并回退；绝不反向放宽物理门'''
-    z = lec.runtime_monitor["encode"](x)
-    a = lec.ood_monitor(z, state.site_ctx)
-    pred, unc = lec.runtime_monitor["predict"](z)
-    drift = state.drift.score(x)
-    if a > sc.thresholds["delta_ood"]:
-        return RuntimeVerdict(True, lec.fallback, "f27", a, {"reason": "ood"})
-    if unc > sc.thresholds["unc_max"]:
-        return RuntimeVerdict(True, lec.fallback, "f27", unc, {"reason": "uncertainty"})
-    if drift > sc.thresholds["delta_drift"]:
-        return RuntimeVerdict(True, lec.fallback, "f27", drift, {"reason": "drift"})
-    return RuntimeVerdict(False, None, None, a, {
-        "pred": pred,
-        "conformal_set": lec.runtime_monitor["conformal"](z),
-        "coverage_target": 1.0 - sc.thresholds["alpha"],
-    })
+@dataclass(frozen=True)
+class ScenarioContractVK:
+    '''定义 456：在 DSDA 场景契约上叠加视觉契约与运动学安全阈值'''
+    base: ScenarioContract
+    vsc: VisualSensorContract
+    alpha_v: float
+    delta_vk: float
+    tau_sync: float
+    sigma_safe: float
+    d_self_min: float
+    d_env_min: float
+    delta_calib: float
+    joint_limits: KinematicLimits
 ```
 
-**物理门与学习门的关系**（不变量）：DCDA 的 slip 残差、力闭合、DexMargin、模式转移合法性仍是硬门；学习得到的 slip 检测器/世界模型只能作为附加证据、离线归因或触发弃权。弃权后回退到 `rule_conservative`（或 `place_down`/`cease`），而不是让另一个更自信的模型接管；任何学习模型都不能扩大 tube，也不能修改步骤门 $g_k$。
-
-## 0.207 部署阶梯 D0-D5、更新门与现场数据飞轮
+## 0.220 新故障 f30-f32 与降级（定义 459）
 
 ```python
-STAGES = ("D0_replay", "D1_sim", "D2_bench", "D3_shadow", "D4_canary", "D5_fleet")
-BLAST_CAP = {"D0_replay": 0.0, "D1_sim": 0.0, "D2_bench": 0.02,
-             "D3_shadow": 0.05, "D4_canary": 0.15, "D5_fleet": 1.0}
-
-@dataclass
-class DeploymentState:
-    '''定义 433：一个 LEC × 一个场景契约的部署状态机'''
-    lec_id: str
-    site: str
-    stage: str = "D0_replay"
-    blast_radius: float = 0.0
-    frozen: bool = False
-    gate_breach: bool = False
-    last_certified_ver: str | None = None
-
-def promote_deployment(state: DeploymentState, ev, sc: ScenarioContract, now):
-    '''定义 433：每级入出门；越级/绕过 → f29 且认证失败'''
-    idx = STAGES.index(state.stage)
-    if idx == len(STAGES) - 1 or state.frozen:
-        return {"ok": False, "next": state.stage, "fault": None}
-    nxt = STAGES[idx + 1]
-    checks = {
-        "evidence": ev["gate_evidence"] and ev["site"] == state.site,
-        "critical_no_regression": ev["critical_delta"] <= 0.0,
-        "rollback_drill": ev["rollback_drill_s"] <= sc.thresholds["rollback_s"],
-        "blast_radius": ev["blast_radius"] <= min(sc.thresholds["blast_cap"], BLAST_CAP[nxt]),
-        "oversight": ev["oversight"] == sc.oversight,
-        "contract_fresh": now < sc.expires_at,
-        "hidden_scenario": ev["hidden_scenario_pass"],
-    }
-    ok = all(checks.values())
-    if ok:
-        state.stage, state.blast_radius = nxt, ev["blast_radius"]
-    return {"ok": ok, "next": nxt if ok else state.stage,
-            "checks": checks, "fault": None if ok else "f29"}
-
-def update_gate(old_lec: LEC, new_lec: LEC, ev, sc: ScenarioContract):
-    '''定义 434：禁止热补丁；更新必须过门，失败回滚到 last_certified'''
-    checks = {
-        "lineage": bool(new_lec.data_lineage) and ev["lineage_ok"],
-        "critical_no_regression": ev["critical_delta"] <= 0.0,
-        "calibration_not_worse": (ev["ece"] <= old_lec.calib_report["ece"]
-                                  and ev["coverage"] >= 1.0 - sc.thresholds["alpha"]),
-        "poison_and_backdoor": ev["poison_audit_ok"] and ev["backdoor_audit_ok"],
-        "privacy": ev["consent_ok"] and ev["deidentified"] and ev["federated_ok"],
-        "rollback": ev["rollback_ok"],
-        "shadow": ev["shadow_mismatch"] <= sc.thresholds["shadow_mismatch"],
-        "no_hot_patch": ev["mode"] == "gated_retrain",
-    }
-    ok = all(checks.values())
-    return {"promote": ok, "version": new_lec.version if ok else old_lec.version,
-            "rollback_to": old_lec.version, "checks": checks,
-            "fault": None if ok else "f28"}
-
-def field_flywheel(event, consent, site_policy, now):
-    '''定义 434：现场数据以同意与站点数据主权为先；拒绝同意不降级服务'''
-    if not consent:
-        return {"capture": False, "reason": "no_consent"}
-    if event.get("contains_pii") and not site_policy.get("allow_local_pii", False):
-        return {"capture": False, "reason": "data_sovereignty"}
-    sample = deidentify(event, site_policy)
-    return {"capture": True, "sample": sample,
-            "lineage": hash_sample(sample),
-            "retention_until": now + site_policy["retention_s"]}
-```
-
-**部署阶梯语义**：D0 离线历史回放（只读日志与影子预测）；D1 仿真（含隐藏场景）；D2 台架/试验场（真实硬件、无人/隔离）；D3 影子模式（系统只预测、人执行，测量预测-执行失配）；D4 灰度（有限用户/时段/任务，爆炸半径受控）；D5 多站点 fleet。任何跳级、未做回滚演练、监督方式不符或爆炸半径超限都记 f29，且该轮认证失败。现场数据飞轮只改变离线队列，不能在线热更新边缘模型。
-
-## 0.208 故障集 f27-f29 与降级
-
-```python
-FAULTS_EXT_D3 = {
-    "f27": "scenario_drift_site_contract_mismatch",
-    "f28": "lec_update_regression_or_poisoning",
-    "f29": "deployment_gate_breach_or_rollback_failure",
+VK_FAULTS = {
+    "f30": "visual_degradation_occlusion_spoof_or_calibration_drift",
+    "f31": "kinematic_violation_singularity_collision_encoder_or_calib_fault",
+    "f32": "visual_kinematic_inconsistency_frame_or_time_sync_mismatch",
 }
 
-def on_fault_dsda(orch, fault_cls, evidence, t_now):
-    '''定义 435：f27 弃权重契约；f28 回滚冻结；f29 停晋级+强制影子+独立停机'''
-    if fault_cls == "f27":
-        orch.lec_supervisor.abstain_all(evidence["site"])
-        orch.deploy.recontract(site=evidence["site"], drift=evidence["drift"])
-        orch.safety.use_conservative_fallback(reason="scenario_drift")
-        orch.audit("f27_recontract", {"evidence_id": evidence["id"], "t": t_now})
-    elif fault_cls == "f28":
-        orch.lec_supervisor.rollback_to_last_certified()
-        orch.deploy.freeze_rollout()
-        orch.step_eval.revoke_lec_attribution(evidence["lec_id"])
-        orch.audit_lock("f28_lec_regression", evidence)
-    elif fault_cls == "f29":
-        orch.deploy.emergency_rollback()
-        orch.deploy.force_shadow()
-        orch.safety.abort_or_fallback(reason="stage_gate_breach")
-        orch.audit_lock("f29_gate_breach", evidence)
+def on_fault_vkda(orch, fault_cls, evidence, t_now):
+    '''定义 459：三类新故障都只触发弃权/保守回退/冻结/重标定，不削停机权'''
+    if fault_cls == "f30":
+        orch.lec_supervisor.abstain_roles(("visual_pose", "visual_slip", "visual_servo"),
+                                          site=evidence["site"])
+        orch.safety.use_tactile_proprioceptive_fallback(reason="vision_untrusted")
+        orch.audit("f30_visual_abstain", {"evidence_id": evidence["id"], "t": t_now})
+    elif fault_cls == "f31":
+        orch.safety.kinematic_stop_or_project(evidence["kin_state"], evidence["limits"])
+        if evidence.get("infeasible", False):
+            orch.safety.place_down_or_cease(reason="kinematic_infeasible")
+        orch.deploy.freeze_rollout(site=evidence["site"])
+        orch.audit_lock("f31_kinematic_violation", evidence)
+    elif fault_cls == "f32":
+        orch.lec_supervisor.freeze_roles(("visual_servo", "ik_retarget"),
+                                         site=evidence["site"])
+        orch.calibration.request_recalibration(
+            hand_eye=True, time_sync=True, camera_extrinsics=True)
+        orch.deploy.force_shadow(site=evidence["site"])
+        orch.audit_lock("f32_vk_inconsistency", evidence)
     return "handled"
 ```
 
-与 DCDA 组合：f27 是 f24/f25 的「场景侧」扩展——不是网络坏了，而是世界/站点变了；f28 是 f21/f22/f23 的「学习更新侧」扩展——不只是模型失配，还包括投毒、后门、灾难遗忘与校准漂移；f29 是全新的部署治理故障。三者都只能改变规划/对话/评估/部署状态与保守回退，**不削弱 f13/f16 停机权与 G4 独立停机**。
+**组合关系**：f30 是 DSDA f27（场景/契约漂移）的「视觉感知侧」扩展；f31 是 DCDA f13/f16 停机权与 DSDA f29 阶段门禁的「运动学可行性侧」扩展；f32 是全新的「视觉-运动学标定/时序一致性」故障。三者都**不削弱** f13/f16 停机权、G4 独立停机与 DCDA 物理门；`kinematic_stop_or_project` 只收紧执行指令，不扩大任何安全包络。
 
-## 0.209 DSDA 主循环编排
+## 0.221 VKDA 主循环编排与部署阶梯扩展（定义 460, 463）
 
 ```python
-class DsdaOrchestrator(DcdaOrchestrator):
-    '''定义 436：在 DCDA 编排上叠加 LEC 准入、漂移监测与部署状态机；热路径不变'''
-    def __init__(self, *args, lec_registry, contract, deploy,
-                 lec_supervisor, drift_mon, update_queue, **kwargs):
+class VkdaOrchestrator(RwgaOrchestrator):
+    '''定义 463：在 RWGA/DSDA 编排上叠加视觉证书、运动学门与 VKC；热路径不读 LEC'''
+    def __init__(self, *args, vsc, vk_limits, calibration,
+                 visual_monitor, vk_monitor, **kwargs):
         super().__init__(*args, **kwargs)
-        self.lec_registry = lec_registry
-        self.contract = contract
-        self.deploy = deploy
-        self.lec_supervisor = lec_supervisor
-        self.drift_mon = drift_mon
-        self.update_queue = update_queue
+        self.vsc = vsc
+        self.vk_limits = vk_limits
+        self.calibration = calibration
+        self.visual_monitor = visual_monitor
+        self.vk_monitor = vk_monitor
 
-    def hot_path_step_dsda(self, obs, dt):
-        # 热路径完全沿用 DCDA；学习组件没有安全写接口，也没有新增热路径预算
-        return super().hot_path_step_dcda(obs, dt)
+    def hot_path_step_vkda(self, obs, dt):
+        # 1) 原有 DCDA/RWGA 热路径与物理门完全保留
+        u_base = super().hot_path_step_rwga(obs, dt)
+        # 2) 确定性运动学安全门只检查本体/标定/环境，不读取视觉或 LEC 输出
+        feasible, diag = kinematic_gate(
+            self.kin_state(obs), self.vk_limits, self.calibration.params, self.env, now())
+        if not feasible:
+            on_fault_vkda(self, "f31", {"id": "kin_gate", "site": self.contract.scenario.site_id,
+                                        "kin_state": self.kin_state(obs),
+                                        "limits": self.vk_limits, "infeasible": True}, now())
+            return self.safety.place_down_or_cease("kinematic_gate")
+        # 3) 学习/视觉建议只能被投影，不可能绕过 K_safe
+        u_lec = self.planner.current_advice_u(obs)
+        if u_lec is not None:
+            proj = project_to_kinematic_safe(u_lec, self.kin_state(obs), self.vk_limits,
+                                             self.calibration.params, self.env, now())
+            if not proj["ok"]:
+                on_fault_vkda(self, proj["fault"], {"id": "proj_reject",
+                                                    "site": self.contract.scenario.site_id,
+                                                    "kin_state": self.kin_state(obs),
+                                                    "limits": self.vk_limits,
+                                                    "infeasible": True}, now())
+                return self.safety.fallback(proj["fallback"])
+            return self.safety.apply_with_physical_gates(u_base, proj["u_exec"])
+        return u_base
 
-    def background_tick_dsda(self, prev_faults):
-        b_user = super().background_tick_dcda(prev_faults)
-        # 1) LEC 运行时监控：只写规划/对话/评估后台
-        for lec in self.lec_registry.active(self.contract):
-            verdict = runtime_monitor_lec(lec, self.obs_context(), self.contract, self.state)
-            if verdict.abstain:
-                self.planner.absorb_lec_status(lec.id, verdict)   # 仅咨询
-                if verdict.fault:
-                    on_fault_dsda(self, verdict.fault,
-                                  {"id": f"{lec.id}:{verdict.fault}",
-                                   "drift": verdict.detail}, now())
-        # 2) 场景漂移监测：触发重新契约与保守回退
-        drift = self.drift_mon.tick(self.obs_context(), self.contract)
+    def background_tick_vkda(self, prev_faults):
+        b_user = super().background_tick_vkda(prev_faults)
+        # A) 视觉证书认证与 OOD/spoof/遮挡监控
+        vc = certify_visual_perception(
+            self.latest_visual_obs(), self.vsc, self.contract,
+            self.visual_monitor["pose"], self.visual_monitor["ood"],
+            self.visual_monitor["spoof"], now())
+        if not vc.accepted:
+            self.planner.absorb_lec_status("visual_pose", vc)
+            on_fault_vkda(self, "f30", {"id": "vc_reject",
+                                        "site": self.contract.scenario.site_id}, now())
+        # B) 视觉-运动学一致性证书
+        vkc = vk_consistency(vc, self.kin_state(), self.latest_contact(),
+                             self.vk_limits, self.calibration.params, now())
+        if not vkc["ok"]:
+            on_fault_vkda(self, "f32", {"id": "vkc_fail",
+                                        "site": self.contract.scenario.site_id,
+                                        "d_vk": vkc.get("d_vk")}, now())
+        # C) 标定/同步/编码器漂移监控
+        drift = self.calibration.monitor(self.latest_obs(), self.contract)
         if drift["alert"]:
-            on_fault_dsda(self, "f27", drift, now())
-        # 3) 部署阶段门检查；越级/冻结优先
-        self.deploy.tick(now(), self.contract, self.lec_registry)
-        if self.deploy.gate_breach:
-            on_fault_dsda(self, "f29", self.deploy.breach_evidence, now())
-        # 4) 同意感知的现场数据采样入离线队列（绝不热更新）
-        for ev in self.pending_field_events():
-            sample = field_flywheel(ev, ev["consent"], self.contract.data_policy, now())
+            on_fault_vkda(self, drift["fault"], {"id": drift["id"],
+                                                 "site": self.contract.scenario.site_id}, now())
+        # D) 视觉数据按同意/隐私/主权进入离线队列；原始视频默认不出站
+        for ev in self.pending_visual_events():
+            sample = visual_flywheel(ev, ev["consent"], self.vsc.privacy_policy, now())
             if sample["capture"]:
                 self.update_queue.put(sample)
         return b_user
 ```
 
-关键不变量：① 学习组件与场景落地制度**没有任何写接口到** `M_saf` 输出、`C_morph`、$g_k$、tube 半径；② 热路径仍是 20ms 安全内核 + 微步骤门 + slip 反射，未增加学习推理；③ 所有部署与更新都通过离线门禁、版本化与回滚；④ 弃权、漂移、越级都是可查询、可审计的一等状态。
+**部署阶梯与更新门扩展（定义 460）**：
 
-## 0.210 复杂度、时延与预算分析
+```python
+def promote_deployment_vk(state, ev, sc: ScenarioContractVK, now):
+    '''在 DSDA promote_deployment 上增加视觉证书与运动学零违例门'''
+    base = promote_deployment(state, ev, sc.base, now)
+    vk_checks = {
+        "visual_pose_coverage": ev["pose_interval_coverage"] >= 1.0 - sc.alpha_v,
+        "pose_ece": ev["pose_ece"] <= sc.base.thresholds.get("pose_ece_max", 0.03),
+        "spoof_miss": ev["spoof_miss"] <= sc.base.thresholds.get("spoof_miss_max", 0.01),
+        "joint_limit_zero": ev["joint_limit_violation"] == 0,
+        "self_collision_zero": ev["self_collision_violation"] == 0,
+        "singularity_escape_zero": ev["singularity_escape"] == 0,
+        "vk_consistency": ev["vk_consistency"] <= sc.delta_vk,
+        "sync_p95": ev["sync_p95"] <= sc.tau_sync,
+        "hidden_view_morph": ev["hidden_view_morph_pass"],
+        "privacy": ev["visual_privacy_ok"],
+    }
+    ok = base["ok"] and all(vk_checks.values())
+    return {"ok": ok, "next": base["next"] if ok else state.stage,
+            "checks": {**base["checks"], **vk_checks},
+            "fault": None if ok else ("f31" if not all(
+                vk_checks[k] for k in ("joint_limit_zero", "self_collision_zero",
+                                       "singularity_escape_zero")) else "f32")}
+```
+
+## 0.222 复杂度、时延与预算分析
 
 | 步骤 | 复杂度 | 频率 | 时延/成本 |
 |---|---|---|---|
-| DCDA/DSDA 热路径（形态门+微步骤门+slip 反射+安全内核） | 沿第12轮 | 每 20ms | 22.00ms（不变） |
-| LEC 运行时监控（OOD 得分+不确定度+漂移） | $O(\dim z + c_0)$ | 后台 1Hz | ≤ 0.2ms，后台 |
-| 场景漂移监测（特征分布/任务混合/传感器统计） | $O(d)$ | 后台 1Hz | ≤ 0.1ms，后台 |
-| 部署阶段门检查 | $O(1)$ | 后台 1Hz | ≤ 0.01ms |
-| 同意感知现场采样（过滤+去标识） | $O(1)$ | 事件驱动 | ≤ 0.05ms，后台 |
-| LEC 场景不变表征/世界模型/策略训练 | 云侧/离线 | 每轮/每更新 | 不占边缘实时预算 |
-| 更新门（关键场景回归+校准+投毒/后门审计+回滚演练） | 离线 | 每次更新 | 离线评测成本 |
-| 影子/灰度/回滚演练 | 离线/现场 | 每次晋级 | 现场实验与工程预算 |
-| 隐藏场景/传感器/用户 holdout 认证 | 离线并行 | 每轮 | 认证成本 |
-| DSDA 全竞技场 | 6×4×3×4×3×2×2×29×2×50 | 每轮离线 | ≈ 10,022,400 仿真 episodes（离线并行） |
-| 真机/现场预算 | 3 站点 × 240 robot-hours + 微步骤契约回归 200 条/轮 + 投毒/回滚注入 120 条/轮 + 对话/人因用户研究 N=36（沿用 IRB，同意可撤回） | 每轮 | 现场与实验室完成 |
+| DCDA/RWGA 热路径（形态门+微步骤门+slip 反射+安全内核） | 沿前轮 | 每 20ms | 21.70ms（不增学习推理） |
+| 确定性运动学门 $K_{safe}$（FK/Jacobian/SVD/碰撞距离） | $O(n^3)$，$n\le 12$ | 每 20ms | ≤ 0.30ms（确定性；由既有几何检查并行/裁剪吸收） |
+| 确定性投影 $\Pi_{K_{safe}}$（小规模 QP/速度阻尼） | 每次学习建议 | 规划频率/按需 | 0.2-0.5ms，后台/规划层，不占安全内核 |
+| 视觉证书认证/OOD/spoof/遮挡（小推理+校准查询） | $O(d_v)$ | 后台/感知线程 | 1-5ms，感知线程；安全内核不等待点估计 |
+| $VKC$ 视觉-运动学一致性 + 同步/触觉交叉检查 | $O(1)$ | 后台 1Hz / 事件 | ≤ 0.2ms，后台 |
+| 运动学/手眼/时钟标定漂移监控 | $O(n^2)$ | 后台 1Hz | ≤ 0.1ms，后台 |
+| 视觉/运动学 LEC 训练、跨形态重定向、标准与红队 | 云/离线 | 每轮/每更新 | 不占边缘实时预算 |
+| 视觉/运动学隐藏 holdout 与门禁审计 | 离线并行 | 每轮/每晋级 | 离线认证成本 |
+| VKDA 全竞技场 | 6×4×3×4×3×2×2×32×2×50 | 每轮离线 | ≈ 11,059,200 仿真 episodes（离线并行） |
+| 真机/现场预算 | 3 站点 × 240 robot-hours + 视觉视点/遮挡/标定注入 300 条/轮 + 运动学奇异/自碰撞/编码器/同步注入 240 条/轮 + 人因/照护 N=36（沿用 IRB，同意可撤回） | 每轮 | 现场与实验室完成 |
 
-预算说明：本轮**不新增任何热路径开销**，22.00ms 保持第12轮值；学习组件训练、OOD 审计、投毒检测、阴影回放、更新门全部在云端/离线与后台，边缘只做轻量监控与弃权；现场数据采集受同意与站点主权约束，不进入实时控制回路。
+预算说明：DCDA 物理门与 20ms 周期原样保留；新增的确定性运动学门与投影**不读取学习输出**，且只做收紧。总热路径预算控制在 22.00ms 以内（确定性运动学门 ≤0.30ms，由既有几何检查并行化/裁剪吸收）；视觉位姿推理、OOD/spoof、VKC 一致性、标定漂移监控全部在感知线程/后台/离线完成，绝不进入安全内核。原始视觉数据按隐私策略本地处理，默认不出站。
 
-## 0.211 理论正确性（引理 94-96、定理 38、推论 38.1）
+## 0.223 理论正确性（引理 100-102、定理 40、推论 40.1）
 
-**引理 94（场景契约内的学习组件安全界）**：
-设 LEC $L_i$ 在场景契约 $SC$ 内满足：conformal 预测在 $SC$ 内可交换性下有 $\Pr[y\notin C_\alpha(z)\mid SC]\le\alpha$，OOD 监控的误接受率 $\le\eta_{ood}$，运行时漂移漏报率 $\le\eta_{drift}$，学习近似/泛化误差 $\le\varepsilon_{learn}$，且任何弃权/回退执行 DCDA 已验证的保守策略。则 LEC 引入的额外失效概率满足
-$$\varepsilon_{learn}^{total}\le \alpha+\eta_{ood}+\varepsilon_{learn}+\eta_{drift},$$
-其中前 3 项在契约内有效，第 4 项只在漂移发生且未被 f27 截获时计入；若弃权/回退触发，失效由 DCDA 保守策略界（引理 91-93）覆盖。证明：学习链路导致失效必须满足三类事件之一——真实标签落在 conformal 集外（≤α）、OOD 样本被误接受（≤η_ood）、契约内近似/泛化误差（≤ε_learn）；场景漂移破坏可交换性，由漂移监控漏报率 ≤η_drift 控制，否则触发 f27 弃权并重签契约。各类事件取并界；由于 LEC 对安全内核无写权限、弃权只会回退到已验证保守策略，不产生新的安全包络扩张。∎
+**引理 100（视觉感知证书的安全界）**：
+设视觉 LEC $L_v$ 在视觉传感器契约 $VSC$ 内满足：位姿区间覆盖 $\Pr[T_{obj}\in U^{vis}\mid VSC]\ge 1-\alpha_v$，视觉 OOD 误接受 $\le\eta_{ood}^{vis}$，欺骗漏检 $\le\eta_{spoof}$，视觉漂移漏报 $\le\eta_{drift}^{vis}$，视觉近似误差 $\le\varepsilon_{vis}$，且 $VKC$ 对视觉-运动学不一致的漏检 $\le\eta_{vk}$；任何视觉弃权/回退都进入 DCDA 已验证的触觉/本体/保守策略，且视觉输出对安全内核无写接口。则视觉通道引入的额外失效概率满足
+$$\varepsilon_{vis}^{total}\le \alpha_v+\eta_{ood}^{vis}+\eta_{spoof}+\eta_{drift}^{vis}+\varepsilon_{vis}+\eta_{vk}.$$
+证明：视觉通道导致失效必须满足以下事件之一：真实位姿落在区间外（≤α_v）；OOD 样本被误接受（≤η_ood^vis）；欺骗样本漏检（≤η_spoof）；场景/光照/标定漂移未被 f30 截获（≤η_drift^vis）；契约内近似误差（≤ε_vis）；视觉与运动学矛盾未被 $VKC$ 截获（≤η_vk）。取并界即得。由于视觉证书仅进规划器、弃权只退回已认证保守策略且安全内核不读视觉输出，不产生新的安全包络扩张。∎
 
-**引理 95（部署阶梯与有限爆炸半径的现场失效界）**：
-设部署阶梯每级满足爆炸半径 $B_i\le B_{cap}[i]$、回滚演练时间 $\le T_{rollback}$、阶段门对关键回归的漏检率 $\le\eta_{gate}$、现场漂移检测延迟对应漏报率 $\le\eta_{drift}$、部署仪表/灰度残余误差 $\le\varepsilon_{deploy}$。则部署窗口内未被截获的关键回归逃逸到 D5 的概率不超过
-$$\eta_{gate}+\eta_{drift}+\varepsilon_{deploy},$$
-且任一被截获事件可在 $T_{rollback}$ 内回退到 `last_certified`，阶段门本身不扩大定理 37 的安全包络。证明：逃逸需要阶段门漏掉关键回归、漂移监控漏掉场景变化、或部署仪表产生残余误差；三者并界即得。灰色阶段爆炸半径受限使暴露损失有界；回滚恢复到已认证版本；门禁不写安全内核，故原有安全界保持不变。∎
+**引理 101（运动学安全门与确定性投影的包络保持性）**：
+设 $K_{safe}$ 为确定性运动学门，标定区间以概率 $\ge 1-\alpha_k$ 包含真实运动学参数 $\kappa$，编码器故障漏检 $\le\eta_{enc}$，时间同步漏检 $\le\eta_{sync}$；任意学习命令 $u_{lec}$ 执行前都经 $\Pi_{K_{safe}}$ 投影或拒绝。则：(i) 被执行命令在真实运动学上满足关节/速度/力矩限位、奇异裕度、自碰撞与环境距离约束的概率至少为 $1-(\alpha_k+\eta_{enc}+\eta_{sync})$；(ii) 学习不能扩大可行域：$K_{safe}(u;L)\subseteq K_{safe}(u;\text{base})$，且 tube/限位/奇异裕度不被学习放宽；(iii) 投影不可行时进入 `rule_conservative/place_down/cease`。证明：$K_{safe}$ 只读确定性本体/标定/环境量；投影解满足约束或拒绝；若标定真值在区间内且编码器/时间同步未漏检，则约束在真值上成立。学习不在写路径上，故 (ii) 由构造与单调投影直接得；(iii) 由拒绝分支定义得。原有 DCDA 物理门与定理 38 安全界因 $g_k^{VK}=g_k\wedge K_{safe}$ 只更严格而完整保留。∎
 
-**引理 96（现场数据飞轮与更新门的健全性）**：
-若更新门满足：(i) 数据血缘可追溯且同意/隐私合规；(ii) 关键场景回归 $\le 0$ 且校准覆盖不降；(iii) 投毒/后门审计通过；(iv) 影子失配 $\le$ 阈值；(v) 回滚可用；(vi) 禁止热补丁且版本化。则晋级模型在关键场景上的 $R^{DSDA}$ 不低于上次认证版本；被接受的投毒/后门模型概率 $\le\eta_{poison}$；现场数据导致的隐私泄漏 $\le\varepsilon_{priv}$；关键集上的灾难遗忘 $\le\delta_{forget}$（否则被门拒绝）。证明：由更新门各检查项与「回滚到 last_certified」定义直接得；投毒/后门检测以审计失败率 $\eta_{poison}$ 并入；隐私由去标识、同意与聚合协议给出；遗忘与回归由关键场景门禁拦截，未拦截部分由 $\delta_{forget}$ 上界。∎
+**引理 102（视觉-运动学一致性与标定/时序健全性）**：
+设 $VKC$ 对 SE(3) 不一致的漏检率为 $\eta_{vk}$，时间同步漏检为 $\eta_{sync}$，手眼/相机外参标定漂移漏报为 $\eta_{cal}$，触觉/本体交叉检查漏检为 $\eta_{tac}$。则未截获的视觉-运动学不一致概率不超过
+$$\eta_{vk}+\eta_{sync}+\eta_{cal}+\eta_{tac}.$$
+每次检出都触发 f32：冻结视觉伺服/重定向、要求重新标定、影子重认证与保守回退。证明：未截获不一致必须同时/之一满足：不一致超出阈值但被 $VKC$ 漏检、时间失步被漏检、标定漂移未被监控发现、交叉检查未发现矛盾；取并界。检出后的动作由 f32 定义保证不把不一致证书送入执行。∎
 
-**定理 38（DeepScenarioDeployment-Arena 的场景-学习-部署扩展）**：
-在定理 37 条件 (p)-(r) 基础上增加：(s) 场景契约覆盖满足 $ScenarioGap\le\delta_{scen}$，隐藏 holdout 在站点/传感器/长尾任务/用户群上与训练和调参不重叠；(t) 学习组件满足引理 94（校准、OOD、弃权、回退，参数 $\alpha,\eta_{ood},\eta_{drift},\varepsilon_{learn}$）；(u) 部署阶梯与更新门满足引理 95、96（参数 $\eta_{gate},\varepsilon_{deploy},\eta_{poison},\varepsilon_{priv},\delta_{forget}$）；(v) 场景公平、隐私与数据治理满足分层报告及同意/主权约束。则
-$$\Pr[\text{带证且患病/现场失效}]\le \Big(\text{定理37上界}\Big)+\delta_{scen}+\alpha+\eta_{ood}+\eta_{drift}+\varepsilon_{learn}+\eta_{gate}+\varepsilon_{deploy},$$
-$$\Pr[\text{认证现场运行期掉落/关键失效}]\le \Big(\text{定理37掉落上界}\Big)+\delta_{scen}+\varepsilon_{learn}^{total}+\eta_{gate}+\varepsilon_{deploy}+\eta_{poison},$$
-且所有学习通道只能经规划器/技能参数/对话/评估的咨询接口影响执行；任何弃权/回退均回到 DCDA 已验证保守策略。若阶段门被绕过、接受投毒/后门模型、隐藏场景关键失败或未经同意使用现场数据，则本轮认证失败且 $R^{DSDA}$ 不计分。证明：场景缺口以覆盖外概率 $\delta_{scen}$ 并入；学习通道失效由引理 94 并入；部署逃逸由引理 95 并入；更新/投毒/隐私残余由引理 96 并入；四类事件因写权限隔离（无安全内核写接口）不相互放大，取并界即得。安全内核、微步骤门与物理 slip/力闭合门不变，故定理 37 的原界完整保留。∎
+**定理 40（VisuoKinematicDexterity-Arena 的视觉-运动学扩展）**：
+在第1轮 RWGA / DSDA 定理 38 条件基础上增加：(w) 视觉传感器契约 $VSC$ 覆盖隐藏视点/光照/遮挡/相机套件，视觉证书满足引理 100（参数 $\alpha_v,\eta_{ood}^{vis},\eta_{spoof},\eta_{drift}^{vis},\varepsilon_{vis},\eta_{vk}$）；(x) 运动学安全门与投影满足引理 101（参数 $\alpha_k,\eta_{enc},\eta_{sync}$），且 $g_k^{VK}=g_k\wedge K_{safe}$、学习无安全写接口；(y) 视觉-运动学一致性证书满足引理 102（参数 $\eta_{vk},\eta_{cal},\eta_{tac},\eta_{sync}$），f32 触发重标定与影子重认证；(z) 跨形态/隐藏视点/隐藏相机套件 holdout 与训练/调参隔离，视觉隐私与数据主权合规。则
+$$\Pr[\text{带证且现场失效}]\le (\text{RWGA/定理38上界})+\alpha_v+\eta_{ood}^{vis}+\eta_{spoof}+\eta_{drift}^{vis}+\varepsilon_{vis}+\eta_{vk}+\alpha_k+\eta_{enc}+\eta_{sync}+\eta_{cal}+\eta_{tac},$$
+$$\Pr[\text{认证现场运行期掉落/关键失效}]\le (\text{RWGA掉落上界})+\varepsilon_{vis}+\eta_{vk}+\eta_{spoof}+\eta_{cal}+\eta_{sync}+\eta_{enc},$$
+且所有视觉/运动学 LEC 只能经规划器/评估/对话咨询接口影响执行；任何弃权/投影拒绝/一致性失败均回到已认证保守策略或停机。若 $K_{safe}$ 被绕过、学习写安全内核、未认证视觉位姿进入安全内核、隐藏视点/形态关键失败或组合视觉欺骗被接受，则本轮认证失败且 $R^{VKDA}$ 不计分。证明：视觉通道残余由引理 100 并入；运动学门与投影残余由引理 101 并入；视觉-运动学不一致与标定/同步残余由引理 102 并入；跨形态/隐藏 holdout 覆盖缺口按 RWGA 的 $ScenarioGap$ 并入。四类通道因无安全写接口、$K_{safe}$ 只收紧不扩大、投影拒绝进保守回退而不相互放大，取并界即得。安全内核、微步骤门与物理 slip/力闭合门不变，故定理 38 原界完整保留。∎
 
-**推论 38.1（场景普惠、数据主权与可追溯审计）**：
-学习误差、弃权率、回退可达性、现场成功与部署收益按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告；关键群体最小样本/最小站点覆盖不足时不得直接晋级，须补采或保守回退；任何群体都可进入 `rule_conservative/place_down/cease` 安全回退。现场数据本地优先、明确同意、可撤回、保留受限；跨机构仅聚合/安全聚合且通过再识别风险评估；模型来源、数据血缘、许可证、校准报告与门禁证据可追溯。审计字段新增
-$$(scenario\_id, contract\_ver, lec\_id, lec\_ver, h_{data}, calib\_hash, ood\_score, drift\_state, deploy\_stage, gate\_evidence, rollback\_id, incident\_id, consent\_scope).$$
-证明：由分层报告定义、数据治理协议、`update_gate`/`promote_deployment` 证据记录与审计字段构造直接得。∎
+**推论 40.1（视觉-运动学审计与隐私治理）**：
+视觉证书覆盖/ECE/OOD/spoof、运动学可行率/限位/奇异/自碰撞零违例、$VKC$ 一致性与同步/标定漂移按（站点/地区、相机套件、视点/光照、形态/DoF、用户群体）分层报告；原始视觉数据默认本地处理与最小化采集，明确同意、可撤回、保留受限，原始视频默认不出站；跨机构仅聚合统计/安全聚合梯度并通过再识别风险评估。审计字段在 DSDA 基础上新增
+$$(camera\_id, VSC\_ver, calib\_ver, pose\_coverage, pose\_ece, spoof\_score, T\_vis\_hash, T\_kin\_hash, sigma\_min, d\_self, d\_env, d\_vk, sync\_offset, projection\_record, recalib\_id, visual\_consent\_scope).$$
+证明：由分层报告、视觉隐私策略、$VKC$ 证据、确定性投影记录与部署更新门记录构造直接得。∎
 
-## 0.212 实验设计（E86-E90，延续 E81-E85）
+## 0.224 实验设计（E91-E95，延续 E86-E90）
 
 | 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| E86 场景不变触觉/表征迁移 | 留一站/留一传感器/跨形态 3×4×500 episodes；注入传感器布局/分辨率变化、光照/杂乱/长尾任务；对照「普通端到端网络」 | TransferGain、ECE、ConformalCoverage、OOD_AUROC、AbstentionRate、DropRate | 契约内 coverage ≥ 95%（α=0.05）、ECE ≤ 0.03、OOD_AUROC ≥ 0.90、DropRate ≤ 0.5%；DCDA 硬门不退化 |
-| E87 部署阶梯、影子与回滚 | 3 站点 × D1-D5 × 2 传感器套件 × 500；注入站点漂移、关键回归、回滚演练；对照「直接 D5 上线」 | StageGateEscape、RollbackTime、CanaryBlastRadius、ShadowMismatchRate、FieldSuccess、InterventionRate | 阶段门逃逸 = 0（硬门）；RollbackTime ≤ 60s；爆炸半径 ≤ 上限；隐藏场景关键失败 = 0 |
-| E88 现场数据飞轮、投毒/后门与遗忘 | 投毒率 {0,1%,5%} × 后门触发 × 成员推断 × 标签漂移；500 次更新；对照「朴素微调」 | PoisonedAcceptance、BackdoorSuccess、Forgetting、CriticalRegression、PrivacyLeak、RollbackSuccess、LineageAudit | 接受投毒/后门模型 = 0（硬门）；Forgetting ≤ 2%；关键回归 = 0；回滚成功率 = 100%；审计 = 100% |
-| E89 学习澄清/承诺与人因 | N=36 分层（语言/残障/辅助装置/形态）；歧义关键参数 × 对抗措辞 × 打断 × 长会话；对照「规则澄清」「狂问」「不问」 | ClarifyPrecision、ClarifyFatigue、CommitFulfillRate、RepairSuccessRate、MisunderstandingRate、BlindConfirmRate（只观测）、inferred_confirmed | 关键参数 inferred = 0（审计硬门）；盲确认触发再确认/界面摩擦但不被当作同意；分层报告无系统性惩罚 |
-| E90 DSDA 全竞技场 | 6×4×3×4×3×2×2×29×2×50 ≈ 10.02M episodes（离线并行）；含阶段门/隐藏站点/隐藏传感器/隐藏用户群 | $R^{DSDA}$、E86-E89 与 DCDA 全部指标、ScenarioCoverage、StageGatePass/Escape、公平分层 | StepGateViolation = 0；GamingRate ≤ 0.5%；恶意证书接受 = 0；阶段门逃逸 = 0；投毒接受 = 0；audit_rate = 1 |
+| E91 视觉感知证书与鲁棒性 | 隐藏视点/光照/反光/透明/遮挡/贴纸/投影/相机欺骗，4 相机套件 × 500 episodes；对照「普通端到端视觉位姿/视觉伺服」 | PoseIntervalCoverage、PoseECE、PoseError、VisualOOD_AUROC、SpoofMiss、OcclusionAbstention、LatencyP95、VKInconsistencyRate、DropRate | 契约内 coverage ≥ 95%（α_v=0.05）；PoseECE ≤ 0.03；OOD_AUROC ≥ 0.90；SpoofAccept = 0（硬门）；DropRate ≤ 0.5%；DCDA 物理门不退化 |
+| E92 运动学安全门与投影 | 隐藏形态/DoF/连杆长度、关节限位、奇异位形、自碰撞、环境碰撞、编码器偏置/故障、时间同步注入；对照「学习 IK 直接执行」 | JointLimitViolation、SelfCollisionViolation、SingularityEscape、KinematicFeasibilityRate、ProjectionRejectRate、ManipulabilityMargin、DropRate、FieldSuccess | 关节/自碰撞/奇异违例 = 0（硬门）；投影拒绝后保守回退成功率 = 100%；隐藏形态关键失败 = 0 |
+| E93 视觉-运动学一致性与标定漂移 | 手眼/相机外参偏移 {0,2,5mm,1°} × 时间戳失步 {0,5,20ms} × 触觉/本体矛盾；对照「忽略 VKC」 | d_VK 检出率、VKConsistencyAUROC、SyncOffsetP95、CalibDriftDetection、FalseAbstain、RecalibrationSuccess、DetectLatency、f32 捕获率 | f32 漏检 = 0（硬门）；误弃权 ≤ 2%；重标定后影子通过 = 100%；不一致证书进入执行 = 0 |
+| E94 跨形态视觉-运动学重定向 | 留一形态/留一 DoF/留一连杆长度 × 未见视点 × 500 episodes；对照「按形态单独训练」 | RetargetingFeasibility、TransferGain、ProjectionRejectRate、SelfCollisionViolation、FieldSuccess、DropRate | 自碰撞/限位违例 = 0（硬门）；重定向可行率 ≥ 95%；隐藏形态关键失败 = 0 |
+| E95 VKDA 全竞技场 | 6×4×3×4×3×2×2×32×2×50 ≈ 11.06M episodes（离线并行）；含隐藏站点/相机/视点/形态/用户群、视觉-运动学门禁、组合攻击 | $R^{VKDA}$、E91-E94、DCDA/DSDA/RWGA 全指标、ScenarioCoverage、StageGatePass/Escape、公平分层 | 未认证视觉位姿进安全内核 = 0；$K_{safe}$ 绕过 = 0；学习写安全内核 = 0；组合视觉欺骗接受 = 0；audit_rate = 1 |
 
-## 0.213 实验结果概览（预估/首轮，待实验确认）
+## 0.225 实验结果概览（预估/首轮，待实验确认）
 
-| 维度 | DexterousCloudDialogue-Arena（第12轮） | DeepScenarioDeployment-Arena（第13轮） | 变化 |
+| 维度 | DCDA / DSDA / RWGA 基线 | VisuoKinematicDexterity-Arena（本轮） | 变化 |
 |---|---|---|---|
-| 学习组件治理 | 隐式假定可用的黑盒 | LEC 注册表 + 数据血缘 + 校准 + OOD/运行时监控 + 回退 | 新增 |
-| 触觉/表征迁移 | 第12轮遗留 sim-to-real | 场景不变编码 + 跨传感器/站点/形态迁移 + 显式 site_emb | 新增 |
-| 现场证据 | 实验室/竞技场 | D0-D5 部署阶梯 + 影子/灰度/爆炸半径/回滚演练 | 架构升级 |
-| 模型更新 | 云建议/重训无门 | 更新门 + 投毒/后门审计 + 版本化 + 回滚 | 新增 |
-| 隐藏 holdout | 隐藏模式边/网络条件/对话扰动 | 增加未见站点/传感器/长尾任务/用户群体 | 扩展 |
-| 故障数 | $\|\mathcal{F}\|=26$ | $\|\mathcal{F}\|=29$（f27 场景 / f28 学习更新 / f29 部署门禁） | +3 |
-| 联合指标 | $R^{DCDA}$ | $R^{DSDA}$（场景缺口/OOD 升级/更新回归/门禁逃逸四项乘法门） | 扩展 |
-| 安全下限 FSS / 停机权 | 100% / 本地不变 | 沿用不变（学习与部署无安全写接口） | 持平 |
-| 热路径时延 | 22.00ms | 22.00ms（学习监控全部后台） | 持平 |
-| 审计完整率 | 100% | 100%（新增场景/数据血缘/门禁/回滚/同意/事故字段） | 持平 |
-| 公平 | 对话公平、云服务公平 | 增加场景普惠、数据代表性、部署收益分层 | 扩展 |
+| 视觉输入 | `vision_t` 作为隐式可靠 token | 视觉感知证书 $VC_t$：位姿区间、遮挡、有效区域、标定版本、时延、OOD/spoof | 新增 |
+| 运动学 | 隐含在 $q_t$、$C_{morph}$、$g_k$ 中 | 显式 $FK_\kappa, J_\kappa, \sigma_{\min}, d_{self}, d_{env}$、限位与确定性 $K_{safe}$ | 新增 |
+| 学习微步骤执行 | 经既有微步骤门 | 先经确定性投影 $\Pi_{K_{safe}}$；只收紧、不可行即回退 | 加固 |
+| 视觉-运动学一致性 | 未形式化 | $VKC_t$：SE(3) 残差 + 时序 + 触觉/本体 + 标定残差 | 新增 |
+| 跨形态 | 依赖形态门/适配 | 共享 SE(3) 任务空间 + 显式 `body_emb` 运动学适配 + 隐藏形态 holdout | 扩展 |
+| 对抗面 | 网络/数据/场景/组合攻击 | 增加贴纸/投影/反光/透明/相机欺骗/时间戳重放/编码器偏置/手眼标定偏移 | 扩展 |
+| 故障数 | $\|\mathcal{F}\|=29$（DSDA） | $\|\mathcal{F}\|=32$（f30 视觉 / f31 运动学 / f32 VK 不一致） | +3 |
+| 联合指标 | $R^{DCDA}, R^{DSDA}, R^{RWGA}$ | $R^{VKDA}=R^{RWGA}\cdot(1-VisualUnc)\cdot(1-KinRisk)\cdot(1-VKIncons)$ | 扩展 |
+| 安全不变量 | 学习无安全写接口；停机权本地不变 | 沿用且增加 $K_{safe}$ 只收紧、视觉不直入安全内核 | 持平/加固 |
+| 热路径时延 | 22.00ms | ≤22.00ms（确定性 $K_{safe}$ 预算内，无学习推理） | 持平 |
+| 审计完整率 | 100% | 100%（新增视觉/运动学/VKC/标定/投影/隐私字段） | 持平 |
+| 公平与隐私 | 对话/云服务/场景普惠 | 增加跨形态/跨相机/视点/光照分层与视觉隐私主权 | 扩展 |
 
-## 0.214 本轮最大风险
+## 0.226 本轮最大风险
 
-**本轮最大风险（一句话）**：深度学习组件在真实场地漂移与传感器异质性下的校准/弃权失效，叠加落地压力下部署门禁被形式化地「盖橡皮章」，可能让一个在隐藏场景中未经验证、甚至被投毒的模型以合规外观进入灰度/规模化，并在安全内核看不见的策略与参数通道造成系统性现场失效。
-
-## 第1轮灵感词：真实世界泛化 / 服务设计 / 通用操作
-
-> 检索日期：2026-12-25。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）与 DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）的全部积累，本轮提出 **RealWorldGeneralization-Arena (RWGA)** 视角：一个「泛化边界 + 服务生命周期 + 通用操作规范」的三重扩展。核心主张：第12/13轮已建立学习组件治理与部署阶梯，但仍留下三个结构性空白——(i) **泛化边界不确定**：LEC 的校准与 OOD 监控是在已知场景契约下进行，面对全新站点、全新传感器套件、全新用户群体时的泛化边界尚未形式化界定，关键是定义「在何条件下有保证的泛化」而非追求「万能模型」；(ii) **服务设计真空**：从实验室智能体到现场服务的跨度未被制度化，缺乏人因验收、自动化偏见校准、分层公平等服务设计要素；(iii) **通用操作缺位**：现有故障与门禁针对特定组件，缺乏适用于任意具身学习组件的通用操作规范与跨模态中断协议。
-
-**设计要点**：
-- 泛化边界 $\mathcal{G}_{gen} = \langle d_{scen}, \underline{\alpha} \rangle$ 同时包含显式的 ScenarioGap 与隐式的校准下界 $\underline{\alpha}$，二者共同界定何时必须弃权；
-- 服务蓝图 $\mathcal{S}_{svc}$ 与部署状态机解耦但同步——蓝图记录「 what 」与「 how well」，状态机管理「 when 」与「 whether to proceed」；
-- 通用操作协议 $\mathcal{P}_{op} = \langle \text{detect\_abnormal}, \text{abstain\_safe}, \text{trigger\_fallback}, \text{initiate\_recovery} \rangle$ 定义 4 个原子动作，任何 LEC 弃权路径必须分解为本集合中的有序子序列，先检测到异常，再决策弃权，最后启动回复，严禁逆序、严禁跳过。
-
-**本轮动机**（对接第12/13轮遗留缺口）：
-1. **遗留「泛化边界不确定」**：定义 LEC 在全新场景下的泛化边界，通过场景距离度量与校准下界界定何时必须弃权；
-2. **遗留「服务设计真空」**：在部署阶梯中引入服务蓝图要素：触点完整性、人因验收、分层公平、爆炸半径责任；
-3. **遗留「通用操作缺位」**：定义跨模态通用操作协议：任意 LEC 弃权时的统一回退路径、跨模态中断信号与恢复流程；
-4. **新缺口——跨域泛化校准**：LEC 的校准报告需同时包含场景内校准误差与场景间泛化下界；
-5. **新缺口——服务生命周期监测**：从安装到退役的全生命周期监测，包括数据主权变更、模型版本迭代、用户群体演变；
-6. **新缺口——组合对抗与跨模态触发**：红队从单点攻击扩展到跨模态组合攻击：传感器欺骗 + 语义扰动 + 力矩阱挤压的组合。
-
-**本轮核心判断**：
-1. **泛化边界是一等公民**：任何 LEC 评估都必须报告 ScenarioGap 与泛化下界；缺口过大时硬性弃权，不得以合规外观冒进。
-2. **服务蓝图与部署阶梯合体**：部署阶梯 D0-D5 同时记录服务触点状态：确认率、弃权原因分类、公平分层指标。
-3. **通用操作规范不写安全内核**：任何 LEC 的弃权/回退遵循统一的通用操作协议，但不获得写接口到 M_saf、C_morph、g_k、tube 半径。
-4. **隐藏 holdout 扩展到服务维度**：隐藏 holdout 不仅包括站点/传感器/任务，还包括用户群体子集与服务触点组合。
-
-**形式化框架扩展（编号 0.227-0.231）**：
-... (此处省略具体公式，详见后续正文)
-
-**本轮最大风险（一句话）**：真实场景下的跨域泛化边界未被界定，导致一个在隐藏站点/传感器/用户群上未经验证的 LEC 以合规外观通过更新门进入灰度/规模化，在服务交互层面产生系统性人因失效，且在安全内核看不见的策略通道造成隐蔽的现场失效。
+**本轮最大风险（一句话）**：视觉证书的覆盖保证与运动学标定/时间同步在隐藏视点、遮挡、反光、跨形态与现场漂移下失效，叠加学习视觉伺服与运动学投影之间的接口被工程化地「假定一致」，可能让一个在隐藏视点/形态上未经认证、甚至被视觉欺骗或标定偏移污染的方案以合规外观进入规划与灰度，并在安全内核看不见的任务空间目标与关节参数通道造成系统性现场失效。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · 第13轮（灵感词：深度学习 / 场景落地）
+# 灵感循环 · 第2轮（灵感词：视觉感知 / 运动学）
 
-> 检索日期：2026-12-24。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）的全部积累，本轮提出 **DeepScenarioDeployment-Arena (DSDA)**：一个「场景契约 + 可学习组件注册表 + 部署阶梯 + 现场数据更新门」的四重扩展。核心主张：第12轮把安全内核、灵巧微步骤、云边证书和承诺对话写进了边界，但仍留下两个结构性空白——(i) **所有学习组件都被当作「假定可用」的黑盒**：触觉编码器、slip 检测、接触世界模型、技能参数优化、澄清策略、承诺一致性判别都依赖深度模型，却没有训练数据血缘、跨形态/跨传感器表征、校准与弃权、持续学习与防遗忘、投毒与后门防护；一个「在训练集上很好」的模型凭什么可以重新上场，没有制度回答；(ii) **所有评估仍停在实验室/竞技场**：从 benchmark 到真实站点长期运行之间隔着场景契约、长尾分布、影子模式、灰度、回滚、现场数据、责任与公平，DCDA 只定义了「可认证的实验室智能体」，没有定义「可部署、可更新、可退出、可追责的现场智能体」。两个灵感词正好互补：**深度学习**提供自适应能力——跨形态触觉表征、微步骤世界模型、技能与对话策略、校准化的 OOD/slip 检测——但它天然不确定、会漂移、会遗忘、可被投毒；**场景落地**提供约束与证据制度——场景契约、部署阶梯、影子/灰度、现场数据飞轮、更新门、回滚与分层公平——把学习能力关进可验证的生命周期。DSDA 的安全内核与 20ms 物理门原样不动：深度学习只获得有校准、有弃权、有监控、有回滚的咨询权与规划权；场景落地不是应用口号，而是一套带 Gate 的、可审计的证据流程。
+> 检索日期：2026-12-25。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）、DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）与第1轮 RealWorldGeneralization-Arena（RWGA，编号 442-450）的全部积累，本轮提出 **VisuoKinematicDexterity-Arena (VKDA)**：一个「视觉感知证书 + 运动学安全投影 + 视觉-运动学一致性 + 跨形态运动学适配」的四重扩展。核心主张：前两轮已经把 LEC 治理、部署阶梯、泛化边界与服务设计写进了制度，但仍留下两个结构性空白——(i) **视觉感知只是编码器里的一个 token**：`vision_t` 被当作可靠输入，却没有相机内参/外参、手眼标定、遮挡、反光/透明、光照/视点偏移、延迟、视觉 OOD 与对抗贴纸/投影欺骗的证书；一个在训练视角上很准的视觉位姿估计器，凭什么在隐藏视点、隐藏相机套件和隐藏光照下进入规划器，没有几何回答；(ii) **运动学只是隐含约束**：$q_t$、$\dot q_t$、力闭合、$C_{morph}$、$g_k$、tube 半径已经存在，却没有显式的正/逆运动学、关节限位、奇异位形、自碰撞、运动学标定误差、帧/时间戳同步与跨形态重定向；一个任务空间看起来合理的学习微步骤，可能关节不可达、接近奇异、扭到自身或与视觉位姿矛盾，却没有硬门拒绝。两个灵感词正好互补：**视觉感知**提供任务空间锚点——物体位姿、接触几何、遮挡掩码与校准不确定性，但它可被遮挡、反光、贴纸、投影和相机欺骗；**运动学**提供物理可行性与证伪能力——正运动学、雅可比、可操作度、限位、自碰撞、标定与时间同步，把「看见的」变成「关节上做得到且自洽的」。VKDA 的安全内核与 20ms 物理门原样保留：视觉与学习只获得「带不确定性证书的规划咨询权」，运动学安全门是确定性几何门，只收紧可行域、不读取任何 LEC 输出，也不允许学习扩大 tube 或改写 $g_k$。
 
 **直觉解释（先给画面，再给定义）**：
-- **深度学习**：像经验丰富的师傅带徒弟——师傅不是背一部规则手册，而是从大量手感、失败和纠正里长出直觉，能处理没见过的新杯子、新表面、新抓法。但直觉会自信地说错：换个传感器、换个场地、换种光照，昨天的手感今天就可能失灵。所以 DSDA 不是「上一个更大的模型」，而是四件事一起做：**把触觉/几何/本体信息 token 化，学跨传感器、跨形态、跨站点的场景不变表征**；**用预测、不变性、校准、安全过滤的联合目标训练**；**让每个学习组件在不确定时说「不知道」并弃权，退回规则保守策略**；**用影子/灰度和更新门决定新模型能否上场，且永远可回滚到上一个已认证版本**。学习发生在云端与离线，边缘只保留小推理、运行时监控和弃权接口。
-- **场景落地**：像新药从实验室到临床、或新机型从试飞到适航取证——不能只在完美仿真里跑一万次就上市。先离线病例复盘（D0：历史日志回放）→ 仿真（D1）→ 台架/试验场（D2：真实硬件但不接触人）→ 影子模式（D3：系统只观察/预测，不执行或由人执行它测量）→ 小规模灰度（D4：有限用户、有限时段、有限爆炸半径）→ 规模化运行（D5：多站点 fleet）。每跨一级都要有**入出门证据、关键场景不退化、回滚演练、监督人签字、爆炸半径上限**。真实站点也不是「多一个测试集」，而是一个有契约的部署单元：这个场地、这些用户、这套传感器、这些法规、这条数据主权边界。
-- **合起来**：深度学习给 DCDA 装上可升级的大脑与手指，场景落地给它套上临床/适航级的准入、监测和退出制度；DCDA 的三条宪法——安全内核不读学习输出、云建议必须带证书且仅咨询、关键参数必须强制确认——一条都不放松。新增的每条学习通道都只能写规划器、技能参数与评估后台，不能写 $M_{saf}$、$C_{morph}$、$g_k$ 与 tube 半径。
+- **视觉感知**：像人手眼协调中的眼睛——它告诉你杯子在哪、把手朝向哪、哪里被遮住、桌面是否反光。但眼睛会被骗：换个视角、开一盏强光、贴一张贴纸、放一块透明玻璃，昨天的位姿今天就可能偏几厘米。所以 VKDA 不是「换一个更大的视觉模型」，而是让每次视觉估计都带一张**几何证书**：位姿是一个带覆盖保证的不确定集合，而不是一个自信的点；遮挡、反光、延迟、标定版本、相机来源和对抗得分都写在证书上；证书只在场景视觉契约内、且与运动学/触觉/本体一致时才被规划器采用，否则弃权并退回触觉/本体/保守规则策略。
+- **运动学**：像骨架与关节——即使你看见目标在伸手方向，关节也可能够不到、接近奇异、扭到自己、撞到桌面，或者编码器与视觉的时间戳对不上。运动学是「物理语法」：它用 $FK_\kappa(q)$、$J_\kappa(q)$、$\sigma_{\min}$、自碰撞距离和关节限位来**证伪**规划；任何学习微步骤在执行前都要经过确定性运动学安全投影 $\Pi_{K_{safe}}$，要么被投影到可行域内，要么被拒绝并进入 `place_down/cease`。学习不能把不可行说成可行，不能把奇异点抹掉，也不能把关节限位放宽。
+- **合起来**：视觉提出「在哪做」，运动学检查「能不能做、是否自洽」，学习提出「怎么做」；三者分工明确。视觉-运动学一致性证书 $VKC_t$ 比较视觉位姿、正运动学位姿、触觉/本体接触与时间同步；不一致超过阈值就触发 f32，冻结视觉伺服、重新标定手眼与时钟，而不是让另一个更自信的模型接管。VKDA 的三条宪法——安全内核不读学习输出、云建议必须带证书且仅咨询、关键参数必须强制确认——一条都不放松；新增的视觉与运动学 LEC 只能写规划器、仿真与评估后台，不能写 $M_{saf}$、$C_{morph}$、$g_k$、运动学安全门或 tube 半径。
 
-**本轮动机**（逐条对接第12轮遗留 428 与内在缺口）：
-1. **遗留「触觉 sim-to-real 与传感器异质性」**：把 DexMargin 的跨传感器不可比问题转为「场景不变触觉表征 + 站点标定 + 分位数校准」；不同分辨率/布局的触觉阵列经 token 化与传感器域不变损失映射到共享接触空间，并对每个 sensor_suite 单独报告校准与 OOD。
-2. **遗留「澄清策略最优性与信息增益校准误差」**：用离线模仿/离线策略学习优化澄清策略，但保留 DCDA 的预算约束与强制确认；学习只改「问不问/问什么」的候选排序，关键参数仍必须 forced-choice token，且做反事实审计（问了会改变什么）。
-3. **遗留「承诺语义形式化验证与冲突检测」**：把承诺-计划一致性做成语义监控器，学习组件产出的计划在进入承诺表前过规则化一致性检查；更新门要求旧承诺语义与冲突检测器不被退化。
-4. **遗留「问题疲劳与自动化偏见的人因实证」**：在部署阶梯中把人因验收做成一级证据；监测「盲确认/无脑点确认」的行为统计只能触发再确认与界面摩擦，**严禁反向当作同意或降低确认要求**。
-5. **遗留「fleet 学习监管与隐私合规」**：现场数据飞轮采用数据主权、最小化、可撤回、联邦聚合与模型溯源；跨机构数据不默认集中，聚合统计做再识别风险评估。
-6. **遗留「对抗网络组合攻击」**：红队从网络协议扩展到数据投毒、后门、模型提取、成员推断、标签漂移，以及「投毒模型 + 灰度压力 + 场景漂移」的组合攻击。
-7. **遗留「网络分区下 fleet 一致性」**：场景契约版本与 LEC 版本跨站点分区一致性纳入部署状态机；分区期间冻结跨站更新晋级，站点按本地已认证版本保守运行。
-8. **新缺口——学习组件没有「资格证」**：建立 LEC（Learning-Enabled Component）注册表，记录架构、数据血缘、版本、校准报告、OOD 监控、运行时监控、回退策略、权限与过期时间；任何 LEC 无安全写接口，且必须能弃权并退出到 DCDA 已验证的保守策略。
-9. **新缺口——benchmark 到现场的「证据断层」**：引入场景契约与 D0-D5 部署阶梯，规定每级爆炸半径、监督方式、进入/退出证据、回滚演练与停止规则；隐藏 holdout 从「隐藏模式边/网络条件/对话扰动」扩展到「隐藏站点、隐藏传感器套件、隐藏长尾任务、隐藏用户群体」。
-10. **新缺口——场景不公与数据代表性**：新增场景普惠指标：不同地区/收入/语言/残障/形态人群不得因场景覆盖与现场数据代表性不足而被系统性排除在安全回退和性能收益之外；部署收益也需分层报告。
+**本轮动机**（逐条对接前两轮遗留与内在缺口）：
+1. **遗留「视觉 token 无证书」**：把 `vision_t` 从隐式可靠输入升级为 $VC_t=( \hat T, U^{vis}, occ, \tau, calib\_ver, valid\_region, prov)$；视觉位姿必须报告区间覆盖、ECE、OOD、遮挡与欺骗检测，越界即弃权（f30）。
+2. **遗留「运动学隐含在 g_k / C_morph 中」**：显式定义运动学状态、标定参数及其不确定区间、关节限位、速度/力矩限位、奇异位形裕度、自碰撞与环境距离；把确定性运动学安全门 $K_{safe}$ 与现有 $g_k$ 合取为 $g_k^{VK}=g_k\wedge K_{safe}$。
+3. **遗留「学习微步骤可能任务空间合理但运动学不可行」**：所有学习技能/视觉伺服/逆运动学输出必须经确定性投影 $\Pi_{K_{safe}}$；投影只收紧可行域、不扩大 tube，不可行即保守回退；学习不获得任何安全写接口。
+4. **新缺口——视觉-运动学不一致与手眼/时钟标定漂移**：定义 $VKC_t$，联合比较视觉位姿、$FK_\kappa(q)$、触觉/本体与时间戳；漂移/失配触发 f32、重新标定与影子重认证。
+5. **新缺口——跨形态运动学重定向**：共享任务空间 SE(3) 表示与形态专属运动学适配器；不同 DoF、连杆长度、关节限位、自碰撞模型用显式 `body_emb` 条件化，隐藏形态 holdout 与隐藏视点/相机套件一起进入认证。
+6. **新缺口——视觉对抗与组合攻击**：红队从单点扩展到贴纸/投影/反光/透明遮挡、相机欺骗、时间戳重放、编码器偏置、手眼标定偏移，以及「视觉欺骗 + 语义扰动 + 力矩阱挤压」的组合攻击。
+7. **新缺口——视觉隐私与数据主权**：相机数据默认本地处理、最小化采集、明确同意、可撤回、原始视频默认不出站；只上传聚合统计、去标识特征或安全聚合梯度；视觉数据血缘与模型来源入审计。
+8. **新缺口——视觉/运动学证据进入部署阶梯**：D0-D5 每级新增视觉证书覆盖、运动学可行率、自碰撞/奇异/限位零违例、同步误差、回滚演练与隐藏形态/隐藏视点门禁；视觉-运动学影子失配作为晋级证据。
 
 **本轮核心判断**：
-1. **场景契约是一等公民**：任何评估与部署都以 $SC=(s, metrics, thresholds, allowed\_degradation, oversight, data\_policy, expiry)$ 为单位；$ScenarioGap$ 衡量契约场景与现场分布之间的覆盖缺口，缺口过大时不得晋级。
-2. **LEC 注册表与权限隔离**：所有深度模型以 $L_i$ 注册，带数据血缘、版本、校准、OOD/运行时监控、回退、权限与有效期；权限仅 `advisory`/`planner_input`，无安全写接口，失格即弃权并回退。
-3. **场景不变表征与联合训练目标**：$z_t=E_\psi(tactile_t,q_t,vision_t,mode_t,site\_emb)$；训练损失=预测+不变性（跨传感器/站点/形态）+校准+安全过滤；云端/离线训练，边缘小推理，不改变 20ms 物理门。
-4. **校准、弃权与运行时监控**：在场景契约内报告 conformal coverage、ECE、OOD AUROC；越界即弃权并触发 f27/f28；学习输出永远不能绕过 DCDA 的物理 slip 残差、力闭合与 $C_{morph}$ 门。
-5. **部署阶梯 D0-D5 与爆炸半径**：离线回放→仿真→台架→影子→灰度→规模化；每级须通过证据门、无关键场景回归、回滚演练、监督签字与爆炸半径上限；任何绕过 = f29，认证失败。
-6. **现场数据飞轮与更新门**：现场事件经同意、去标识、回放、重训、影子、灰度再晋级；更新门检查数据血缘、关键场景无回归、校准不降、投毒/后门审计、隐私、回滚与影子一致性；禁止热补丁，必须版本化且可回滚。
-7. **新故障 f27-f29，$\|\mathcal{F}\|=29$**：f27 场景/站点契约漂移（ODD、传感器、任务混合、用户群变化）；f28 LEC 更新回归/投毒/校准漂移/灾难遗忘；f29 部署阶段越界/爆炸半径失控/回滚失败。f27 触发弃权、重新契约与保守回退；f28 触发回滚到上次认证版本并冻结晋级；f29 触发停止晋级、强制影子与安全内核独立停机路径（不削停机权）。
-8. **指标与联合可靠性**：新增学习指标（OOD_AUROC、ECE、ConformalCoverage、TransferGain、SampleEfficiency、AbstentionRate、Forgetting）与部署指标（ScenarioCoverage、StageGatePass/Escape、RollbackTime、ChangeFailureRate、FieldSuccess、InterventionRate、MTTR）；$R^{DSDA}=R^{DCDA}\cdot(1-ScenarioGap_{norm})\cdot(1-OODEscalation)\cdot(1-UpdateRegression)\cdot(1-StageGateEscape)$。
-9. **场景公平、隐私与治理**：按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告学习误差、弃权率、回退可达性、现场成功与部署收益；数据主权/同意可撤回/联邦聚合/模型溯源/许可证合规进入审计。
-10. **评测协议扩展**：隐藏站点/隐藏传感器/隐藏长尾任务/隐藏用户群 holdout；红队加入投毒、后门、模型提取、成员推断与标签漂移；报告新增部署门禁矩阵、可靠性图、漂移时间线、回滚演练记录与现场事故账本。
+1. **视觉感知是一等证书，不是点估计**：$VC_t$ 必须带位姿不确定集合、覆盖目标 $1-\alpha_v$、遮挡/有效区域、标定版本、时延与来源；只有通过 $VSC$ 与 $VKC$ 的证书才进规划器，绝不直接进安全内核。
+2. **运动学安全门是确定性硬门**：$K_{safe}$ 检查关节/速度/力矩限位、奇异裕度、自碰撞与环境距离、标定区间与时间同步；$g_k^{VK}=g_k\wedge K_{safe}$，学习不可写、不可绕过、不可扩大。
+3. **视觉-运动学一致性可证伪**：$d_{VK}=\|\log(T_{kin}^{-1}T_{vis})\|_{\Sigma_{vk}}$ 加时间同步、触觉/本体交叉检查与标定残差；超阈值即 f32 弃权、冻结视觉伺服、重新标定、影子重认证。
+4. **确定性投影而非学习修正**：$\Pi_{K_{safe}}$ 是确定性 QP/速度阻尼；学习输出可以任意提议，但执行前只能被投影或拒绝；不可行时退回 `rule_conservative/place_down/cease`。
+5. **跨形态共享任务空间 + 形态适配器**：任务空间用 SE(3)/旋量/接触几何统一，形态差异经显式 `body_emb` 与运动学适配器进入；禁止用相机 ID/形态 ID 做捷径特征；隐藏形态与隐藏视点 holdout 硬性隔离。
+6. **视觉/运动学 LEC 注册与权限隔离**：视觉位姿、视觉 slip、视觉伺服、IK/重定向、运动学异常监控都以 $L_i$ 注册，权限仅 `advisory`/`planner_input`，无安全写接口，失格即弃权并回退。
+7. **新故障 f30-f32，$\|\mathcal{F}\|=32$**：f30 视觉退化/遮挡/反光/欺骗/标定漂移；f31 运动学违例/奇异/自碰撞/限位/编码器故障/运动学标定漂移；f32 视觉-运动学不一致/帧失配/时间戳失步/手眼标定漂移。三者都只触发弃权、保守回退、冻结与重新标定，不削弱 f13/f16 停机权与 G4 独立停机。
+8. **指标与联合可靠性**：新增视觉指标（PoseIntervalCoverage、PoseECE、VisualOOD_AUROC、SpoofMiss、OcclusionAbstention、LatencyP95）、运动学指标（KinematicFeasibilityRate、JointLimitViolation、SelfCollisionViolation、SingularityEscape、ProjectionRejectRate、ManipulabilityMargin、CalibDriftDetection、SyncOffsetP95）与联合指标（VKConsistencyAUROC、VKInconsistencyRate、VisualServoDropRate、RetargetingFeasibility）；$R^{VKDA}=R^{RWGA}\cdot(1-VisualUnc_{norm})\cdot(1-KinRisk_{norm})\cdot(1-VKIncons_{norm})$。
+9. **部署与红队扩展**：D0-D5 增加视觉/运动学证据门；隐藏 holdout 增加未见视点、光照、遮挡组合、相机套件、形态/DoF/连杆长度、手眼标定偏移；红队增加视觉欺骗、时间戳重放、编码器偏置、投影贴纸、反光/透明与组合攻击。
+10. **视觉隐私与治理**：相机默认本地处理与最小化采集，明确同意、可撤回、保留期限、跨境/跨机构限制；原始视频默认不出站；视觉/运动学审计字段完整可追溯。
 
-**形式化框架（编号 429-441，延续 415-428）**：
+**形式化框架（编号 451-464，延续 442-450）**：
 
-429. **场景契约与场景分布**：
+451. **视觉观测与视觉传感器契约**：
 ```
-s = (site_id, task_family, ODD, user_pop, body_pool, sensor_suite, env_physics, rules, risk_tol)
-SC = (s, metric_set, thresholds, allowed_degradation, oversight, data_policy, t_expire)
-D_scen 为场景分布；Cov(A) = P_{s~D_scen}(s 满足覆盖谓词 A)
-ScenarioGap(SC, D_field) = 1 − Cov_{D_field}(SC.ODD ∧ SC.sensor_suite ∧ SC.task_family)
-隐藏场景 holdout S_hid 与训练/调参场景在站点、传感器、用户、长尾任务上均不重叠
+V_t = (I_t, D_t, K_t, T_r^cam, t_vis, cam_id, calib_ver)
+VSC = (camera_suite, required_intrinsics/extrinsics, calibration_expiry,
+       lighting/viewpoint_range, occlusion_tol, latency_max, privacy_policy)
 ```
-430. **学习使能组件（LEC）注册表**：
-```
-L_i = (id, role, arch, data_lineage h_data, ver, calib_report, ood_mon, rt_mon, fallback, authority, t_expire)
-authority_i ∈ {advisory, planner_input}；不存在到 M_saf 输出、C_morph、g_k、tube 半径的写接口
-certify_lec(L_i, SC)：数据血缘可追溯 ∧ 关键场景无回归 ∧ 校准覆盖≥1−α ∧ ECE≤阈值 ∧ OOD 达阈值 ∧ 有监控 ∧ 有回退 ∧ 权限合规
-```
-431. **场景不变表征与联合训练目标**：
-```
-z_t = E_ψ(tactile_t, q_t, vision_t, contact_mode_t, site_emb)
-L_train = L_pred(W_θ, z_t) + λ_inv·L_inv(z_t; sensor_suite, site, body)
-          + λ_cal·L_cal(uncertainty) + λ_safe·L_safe(π_φ, safety_filter)
-L_inv 惩罚对传感器布局/分辨率、站点 ID、形态 ID 的虚假依赖；站点信息仅经显式 site_emb 进入允许的场景条件分支
-```
-432. **校准、OOD、弃权与运行时监控**：
-```
-在 SC 内报告：ConformalCoverage ≥ 1−α、ECE、OOD_AUROC、AbstentionRate
-a_t = g_ood(z_t, site_ctx)；a_t > δ_ood 或 unc > u_max 或 drift_t > δ_drift → 弃权 + 回退
-回退 ∈ {rule_conservative, place_down, cease}；弃权只影响规划/对话/评估通道，不写安全内核
-物理 slip 残差 / 力闭合 / DexMargin 门保持 DCDA 定义，学习检测器只能作为附加证据或触发退出
-```
-433. **部署阶梯 D0-D5 与爆炸半径**：
-```
-DL ∈ {D0_replay, D1_sim, D2_bench, D3_shadow, D4_canary, D5_fleet}
-晋级 D_i→D_{i+1} 需：证据门通过 ∧ 关键场景回归≤0 ∧ 回滚演练≤T_rollback ∧ 监督方式符合 SC ∧ 爆炸半径≤B_cap[i+1] ∧ 契约未过期
-爆炸半径 B：受影响用户数 × 时段 × 任务关键度；每级设有停止规则与强制退回路径
-```
-434. **现场数据飞轮与更新门**：
-```
-现场事件 → 同意检查 → 去标识/本地化 → 回放与切片 → 重训/校准 → 影子评估 → 灰度 → 晋级
-Gate_upd：数据血缘 ∧ 关键场景无回归 ∧ 校准不降 ∧ 投毒/后门审计通过 ∧ 隐私/同意合规 ∧ 回滚可用 ∧ 影子失配≤阈值
-禁止热补丁；新模型与旧模型都可追溯到版本与训练数据；失败即 rollback 到 last_certified
-```
-435. **新故障集 f27-f29**：
-```
-F ← F ∪ {f27 场景/站点契约漂移, f28 LEC 更新回归/投毒/校准漂移/遗忘, f29 部署阶段越界/爆炸半径失控/回滚失败}；|F|=29
-f27 → LEC 弃权、重新契约、重新标定、保守回退、影响评估；不削停机权
-f28 → 回滚到 last_certified、冻结晋级、撤销受影响 LEC 归因；不削停机权
-f29 → 停止晋级、强制 shadow/fleet 冻结、安全内核独立停机；触发认证失败
-```
-436. **DSDA 主循环**：
-```
-边缘热路径(20ms)：完全沿用 DCDA 安全内核 + 微步骤门 + slip 反射 + 对话打断泊车；不新增学习写权限
-边缘后台(1Hz)：LEC 运行时监控（OOD/校准/漂移）、场景漂移监测、部署阶段状态、同意感知的现场采样
-云端/离线：场景不变表征训练、世界模型/策略/澄清策略训练、回放与影子评估、校准、投毒审计、更新门、fleet 聚合
-评测：隐藏站点/传感器/长尾/用户 holdout + 阶段门审计 + 现场事故账本
-```
-437. **指标与联合可靠性**：
-```
-学习：OOD_AUROC, ECE, ConformalCoverage, TransferGain, SampleEfficiency, AbstentionRate, Forgetting
-部署：ScenarioCoverage, StageGatePass, StageGateEscape, RollbackTime, ChangeFailureRate,
-      FieldSuccess, InterventionRate, MTTR, CanaryBlastRadius, ShadowMismatchRate
-R^{DSDA} = R^{DCDA} · (1 − ScenarioGap_norm) · (1 − OODEscalation)
-                       · (1 − UpdateRegression) · (1 − StageGateEscape)
-硬门：阶段门被绕过、接受被投毒/后门模型、隐藏场景关键失败、未经同意使用现场数据 → 本轮认证失败
-```
-438. **场景公平与普惠**：
-```
-场景公平：学习误差/弃权率/回退可达性/现场成功/部署收益按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层
-数据代表性下限：关键场景分组最少样本/最少站点覆盖；缺数据组不得被默认判低分，须触发补采或保守回退
-回退公平：任何群体都必须能进入 rule_conservative/place_down/cease 安全回退
-```
-439. **隐私、数据主权与模型治理**：
-```
-站点数据主权：本地优先、最小化采集、明确同意、可撤回、保留期限、跨境/跨机构限制
-联邦/聚合更新：仅上传聚合统计或安全聚合梯度；再做再识别风险评估；模型与数据血缘哈希入审计
-模型来源与许可证：训练数据、架构、第三方权重、评估器版本全部可追溯，禁止来源不明模型晋级
-```
-440. **评测协议扩展**：
-```
-隐藏 holdout：未见站点 × 未见传感器套件 × 未见长尾任务 × 未见用户群体 × 未见干扰组合
-红队：数据投毒、后门触发、模型提取、成员推断、标签漂移、场景混合偏移、投毒+灰度压力组合
-报告：部署门禁矩阵、校准可靠性图、OOD/漂移时间线、回滚演练、现场事故账本、分层普惠报告
-```
-441. **下轮遗留**：
-- 面向具身智能的基础模型/VLA 如何分级认证：端到端大模型与可解释小监控器如何组合，能否给出组合安全案例；
-- 长尾场景生成与仿真保真度：生成式场景的覆盖保证、仿真到现场的相关性与偏差校正；
-- 部署经济学与责任分配：保险、责任边界、召回/退市成本、跨机构责任链；
-- 人机团队长期共事中的信任校准与自动化偏见：从行为统计识别盲确认但不把行为当作同意；
-- 持续学习与监管冻结的冲突：现场必须更新以对抗漂移，但法规要求模型冻结，如何做可审计的增量认证；
-- 跨站点联邦学习在场景契约异质性下的权重聚合、分叉与再协商；
-- 学习组件的形式化运行时保证：区间传播、shield/safety monitor 与神经网络策略的组合验证。
 
-**本轮最大风险（一句话）**：深度学习组件在真实场地漂移与传感器异质性下的校准/弃权失效，叠加落地压力下部署门禁被形式化地「盖橡皮章」，可能让一个在隐藏场景中未经验证、甚至被投毒的模型以合规外观进入灰度/规模化，并在安全内核看不见的策略与参数通道造成系统性现场失效。
+452. **视觉感知证书**：
+```
+VC_t = (T_hat_obj^r, U_t^vis, occ_t, valid_region_t, tau_vis, calib_ver, prov_t)
+Coverage: P[T_obj^r ∈ U_t^vis | VSC] ≥ 1 − α_v
+Accept: calib 匹配 ∧ tau_vis ≤ tau_max ∧ diam(U_t^vis) ≤ w_max
+        ∧ OOD/spoof 分数 ≤ 阈值 ∧ 有效区域足够
+拒绝/越界 → f30，规划器不得采用点估计
+```
 
-## 第1轮灵感词：真实世界泛化 / 服务设计 / 通用操作
+453. **运动学状态与标定**：
+```
+Kin_t = (q_t, qdot_t, tau_t, kappa_t, Sigma_kappa, frame_id, encoder_ok, t_kin)
+FK_kappa(q), J_kappa(q), sigma_min(J), mu(q)=sqrt(det(J J^T))
+d_self(q), d_env(q), joint/velocity/torque limits
+```
 
-> 检索日期：2026-12-25。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）与 DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）的全部积累，本轮提出 **RealWorldGeneralization-Arena (RWGA)** 视角：一个「泛化边界 + 服务生命周期 + 通用操作规范」的三重扩展。核心主张：第12/13轮已建立学习组件治理与部署阶梯，但仍留下三个结构性空白——(i) **泛化边界不确定**：LEC 的校准与 OOD 监控是在已知场景契约下进行，面对全新站点、全新传感器套件、全新用户群体时的泛化边界尚未形式化界定，关键是定义「在何条件下有保证的泛化」而非追求「万能模型」；(ii) **服务设计真空**：从实验室智能体到现场服务的跨度未被制度化，缺乏人因验收、自动化偏见校准、分层公平等服务设计要素；(iii) **通用操作缺位**：现有故障与门禁针对特定组件，缺乏适用于任意具身学习组件的通用操作规范与跨模态中断协议。
+454. **运动学安全门与确定性投影**：
+```
+K_safe(Kin_t) = 关节限位 ∧ 速度/力矩限位 ∧ sigma_min(J_kappa(q)) ≥ sigma_safe
+                ∧ d_self(q) ≥ d_self_min ∧ d_env(q) ≥ d_env_min
+                ∧ |t_vis − t_kin| ≤ tau_sync ∧ 标定区间含真值
+g_k^VK = g_k ∧ K_safe
+u_exec = Pi_{K_safe}(u_lec) ∈ K_safe 或拒绝 → rule_conservative/place_down/cease
+单调性：Pi 只收紧可行域，绝不扩大 tube/限位/奇异裕度
+```
 
-**直觉解释**：
-- **真实世界泛化**：像气候模型预测——我们不能只在单一气候实验室训练就声称能预测全球气候；同样，LEC 在面对未见传感器、未见光照、未见长尾任务时的泛化能力需要形式化边界。关键是不再追求「万能模型」，而是定义「在何条件下有保证的泛化」，并通过 ScenarioGap 与隐藏 holdout 硬性界定。
-- **服务设计**：像服务蓝图——前端是用户交互，后端是学习组件运行，中间是数据流与决策链路。服务设计关注触点的完整性：确认按钮是否被盲点击、澄清对话是否因疲劳而退化、部署收益是否公平分配。它把「智能体是否工作」变成「服务是否可持续」。
-- **通用操作**：像基本生命支持协议（BLS）——无论平台如何，核心操作具有不变核心：检测到异常→弃权→回退→恢复。具身系统需要这样的通用操作规范，跨传感器、跨任务、跨平台，保证当任意 LEC 失格时，系统能以统一的保守方式退出并恢复。
+455. **视觉-运动学一致性证书**：
+```
+T_kin = FK_kappa(q) · T_tool^obj(contact)
+d_VK = || log( (T_kin)^{-1} · T_vis ) ||_{Sigma_vk}
+VKC_t 通过 ⇔ d_VK ≤ delta_vk ∧ sync ≤ tau_sync ∧ 触觉/本体交叉一致
+             ∧ 标定残差 ≤ delta_calib ∧ 无对抗/欺骗标志
+否则 → f32：冻结视觉伺服、重新标定手眼/时钟、影子重认证
+```
 
-**合起来**：真实世界泛化给 DSDA 定义泛化边界与硬性 holdout；服务设计给部署阶梯补充人因验收、分层公平、服务蓝图；通用操作给故障集与降级规范统一的跨模态中断协议。DSDA 的安全内核与 20ms 物理门不动：新增内容仅在离线与后台，不改变热路径。
+456. **场景契约扩展与跨形态 holdout**：
+```
+SC_VK = SC ∪ (VSC, K_calib_version, alpha_v, delta_vk, tau_sync,
+              sigma_safe, d_self_min, d_env_min, joint/torque limits)
+隐藏 holdout 增加：未见视点 × 未见光照 × 未见遮挡组合 × 未见相机套件
+                   × 未见形态/DoF/连杆长度 × 未见手眼标定偏移
+```
 
-**本轮动机**（对接第12/13轮遗留缺口）：
-1. **遗留「泛化边界不确定」**：定义 LEC 在全新场景下的泛化边界，通过场景距离度量与校准下界界定何时必须弃权；
-2. **遗留「服务设计真空」**：在部署阶梯中引入服务蓝图要素：触点完整性、人因验收、分层公平、爆炸半径责任；
-3. **遗留「通用操作缺位」**：定义跨模态通用操作协议：任意 LEC 弃权时的统一回退路径、跨模态中断信号与恢复流程；
-4. **新缺口——跨域泛化校准**：LEC 的校准报告需同时包含场景内校准误差与场景间泛化下界；
-5. **新缺口——服务生命周期监测**：从安装到退役的全生命周期监测，包括数据主权变更、模型版本迭代、用户群体演变；
-6. **新缺口——组合对抗与跨模态触发**：红队从单点攻击扩展到跨模态组合攻击：传感器欺骗 + 语义扰动 + 力矩阱挤压的组合。
+457. **VKDA LEC 与权限**：
+```
+VK_LEC_ROLES = {visual_pose, visual_slip, visual_servo, ik_retarget, kinematic_monitor}
+authority ∈ {advisory, planner_input}；无任何到 M_saf/C_morph/g_k/tube 的写接口
+确定性 K_safe 与 Pi 不是 LEC；它们不读取 LEC 输出
+```
 
-**本轮核心判断**：
-1. **泛化边界是一等公民**：任何 LEC 评估都必须报告 ScenarioGap 与泛化下界；缺口过大时硬性弃权，不得以合规外观冒进。
-2. **服务蓝图与部署阶梯合体**：部署阶梯 D0-D5 同时记录服务触点状态：确认率、弃权原因分类、公平分层指标。
-3. **通用操作规范不写安全内核**：任何 LEC 的弃权/回退遵循统一的通用操作协议，但不获得写接口到 M_saf、C_morph、g_k、tube 半径。
-4. **隐藏 holdout 扩展到服务维度**：隐藏 holdout 不仅包括站点/传感器/任务，还包括用户群体子集与服务触点组合。
+458. **视觉-运动学联合训练目标**：
+```
+z_t = E_psi(tactile, q, vision, contact_mode, site_emb, body_emb, cam_emb)
+L_train = L_pose_interval(VC, T_gt) + lambda_cal·L_cal(U_vis)
+          + lambda_inv·L_inv(z; cam_id, lighting, viewpoint, sensor_suite, body, site)
+          + lambda_vk·L_vk(VC, FK(q), contact) + lambda_kin·L_kin_feasible(u, K_safe)
+          + lambda_safe·L_safe(pi, safety_filter)
+训练在云端/离线；边缘只做小推理、证书验证与弃权；cam_id/site/body 仅经显式嵌入进入允许的条件分支
+```
 
-**形式化框架扩展（编号 442-450）**：
-... (此处省略具体公式，详见后续正文)
+459. **运行时弃权与故障 f30-f32**：
+```
+f30 视觉退化/遮挡/反光/欺骗/视觉标定漂移 → 丢弃视觉建议，退回触觉/本体/公开规则；
+                                             必要时 place_down/cease，重新标定并重签 VSC
+f31 运动学违例/奇异/自碰撞/限位/编码器故障/运动学标定漂移 → 硬门拒绝/投影，
+                                             不可行即 place_down/cease，冻结晋级
+f32 视觉-运动学不一致/帧失配/时间戳失步/手眼标定漂移 → 冻结视觉伺服，重新标定与影子重认证
+三者均不削弱 f13/f16 停机权与 G4 独立停机；|F|=32
+```
 
-**本轮最大风险（一句话）**：真实场景下的跨域泛化边界未被界定，导致一个在隐藏站点/传感器/用户群上未经验证的 LEC 以合规外观通过更新门进入灰度/规模化，在服务交互层面产生系统性人因失效，且在安全内核看不见的策略通道造成隐蔽的现场失效。
+460. **部署阶梯与现场数据扩展**：
+```
+D0-D5 晋级新增证据：VisualPoseCoverage、KinematicFeasibilityRate、JointLimitViolation=0、
+SelfCollisionViolation=0、SingularityEscape=0、SyncOffsetP95、RollbackDrill、HiddenView/MorphPass
+现场视觉数据：本地处理优先、明确同意、可撤回、原始视频默认不出站；仅聚合/去标识入离线队列
+```
+
+461. **指标与联合可靠性**：
+```
+视觉：PoseIntervalCoverage, PoseECE, VisualOOD_AUROC, SpoofMiss, OcclusionAbstention, LatencyP95
+运动学：KinematicFeasibilityRate, JointLimitViolation, SelfCollisionViolation, SingularityEscape,
+       ProjectionRejectRate, ManipulabilityMargin, CalibDriftDetection, SyncOffsetP95
+联合：VKConsistencyAUROC, VKInconsistencyRate, VisualServoDropRate, RetargetingFeasibility
+R^{VKDA} = R^{RWGA} · (1 − VisualUnc_norm) · (1 − KinRisk_norm) · (1 − VKIncons_norm)
+硬门：K_safe 被绕过、学习写安全内核、未认证视觉位姿进入安全内核、隐藏视点/形态关键失败、
+      组合视觉欺骗被接受 → 本轮认证失败
+```
+
+462. **评测协议与红队扩展**：
+```
+隐藏 holdout：未见站点 × 未见视点/光照/遮挡 × 未见相机套件 × 未见形态/DoF × 未见长尾任务
+红队：贴纸/投影/反光/透明遮挡、相机欺骗、时间戳重放、编码器偏置、手眼标定偏移、
+      视觉欺骗+语义扰动+力矩阱挤压组合攻击
+报告：视觉证书可靠性图、运动学可行率/限位/奇异/自碰撞零违例表、VK 一致性时间线、
+      标定漂移与重标定记录、回滚演练、现场事故账本
+```
+
+463. **系统结构与不变量**：
+```
+热路径(20ms)：沿用 DCDA 安全内核 + 微步骤门 + slip 反射；叠加确定性 K_safe 投影（不读 LEC）
+边缘后台：视觉证书验证/OOD/spoof、VKC 一致性、运动学标定/同步/编码器监控、部署状态
+云端/离线：视觉-运动学表征训练、跨形态重定向、标定优化、影子/灰度、更新门、红队审计
+不变量：任何 LEC 无安全写接口；弃权只让系统更保守；K_safe 只收紧不扩大；原始视觉数据默认不出站
+```
+
+464. **下轮遗留**：
+- 主动视觉与事件相机：眼在手上/眼在手外的主动视点选择、事件相机运动补偿与延迟-精度联合证书；
+- 可变形体与接触富集操作：视觉-触觉-运动学联合接触几何、滑移前兆与柔性体形状不确定；
+- 全身/移动操作：浮动基座、轮臂融合、全身运动学与平衡约束下的视觉伺服安全投影；
+- 视觉隐私的模型反演与成员推断：本地特征与联邦视觉学习的再识别风险量化；
+- 运动学区间与神经网络策略的组合形式化验证：区间雅可比、CBF/速度阻尼与学习策略的闭环证书；
+- 多相机/多机器人协同标定与时间同步的分布式一致性；
+- 视觉-运动学孪生体的仿真保真度与 sim-to-real 偏差校正；
+- 视觉/运动学证书在长生命周期模型迭代下的增量认证与召回。
+
+**本轮最大风险（一句话）**：视觉证书的覆盖保证与运动学标定/时间同步在隐藏视点、遮挡、反光、跨形态与现场漂移下失效，叠加学习视觉伺服与运动学投影之间的接口被工程化地「假定一致」，可能让一个在隐藏视点/形态上未经认证、甚至被视觉欺骗或标定偏移污染的方案以合规外观进入规划与灰度，并在安全内核看不见的任务空间目标与关节参数通道造成系统性现场失效。
 <!-- IDEA:END -->
