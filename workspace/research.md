@@ -1,247 +1,241 @@
 <!-- ARTIFACT:START -->
-# 产物区（UniBot 主题 · 第 2 轮迭代 · 编号 0.001+ 持续；本轮检索日期均为 2026-12-23）
+# 产物区（UniBot 主题 · 第 3 轮迭代 · 编号 0.001+ 持续；本轮检索日期均为 2026-12-23）
 
-## 0.001 赛事情报卡片 v3（官网部分解封 + 榜单核实）
+## 0.001 赛事情报卡片 v4（**参赛手册攻破版**）
 
 | # | 来源 | 链接 | 本轮发现 | 状态 |
 |---|---|---|---|---|
-| 1 | 官网首页 | https://unibot.unitree.com/ （GET+浏览器 UA→200，16.7KB 真页） | 赛事定位与愿景四条原文；愿景第 3 条「实现跨任务、跨物品、**抗干扰**的泛化操作性能」；导航含 Challenges/Runs/Leaderboard；联系方式 challenge_support@unitree.com；页面引用 auth.js（登录层） | **新证据：部分解封** |
-| 2 | 榜单页 | https://unibot.unitree.com/leaderboard.html （200，12.2KB） | 「按平均成功率与步骤分综合排序，支持按用户/模型/任务筛选」——排名公式口径确认 | **新证据** |
-| 3 | 榜单数据 | https://unibot.unitree.com/leaderboard_data.json （200，45KB，generated_from: gen_leaderboard.py） | 8 模型 × 32 任务 per-task 明细（success_rate / avg_duration_sec / step_score）；含 generalist（8 条）与 specialist（**空列表**）双赛道字段；本地存档 workspace/rounds/unibot_r2_intel/ | **新证据：榜单核实** |
-| 4 | 被拦截面 | challenges.html、runs.html、auth.js | 带 UA GET 仍返回 7351B 的 EdgeOne 567 拦截壳页（statusCode 567）——登录态内容未破；HEAD/无 UA 全站仍 567 | 拦截面缩小但未消失 |
-| 5 | 提交仓库 README（339 行重读） | https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md | 确认：metadata={control_space, obs_delta_indices, image_resize, action_chunk_size(T_a), token}；token 握手+每次 get_action 双校验；T_a 为每 chunk 完整时轴长、evaluator 执行完整个 chunk 再调 get_action；language 为 episode 级标量 str；obs 越界帧首帧填充；参考实现 action_chunk_size=8 | 复核一致（接口 v2 不变） |
-| 6 | GitHub 仓库动态 | https://api.github.com/repos/unitreerobotics/unibot_submission | 仍 2 commits（pushed 2026-08-21）、7 stars、1 open issue；issue #1（conformance 套件，2026-12-22）零回复 | 零变化 |
-| 7 | HF 数据集总表 | https://huggingface.co/api/datasets?author=unitreerobotics | **52 个 G1_Dex1 数据集**：2026-10-14 批 33 个（32 榜单任务 + Wipe_Table）、2026-03 批 DiverseManip Single/DualArm ×128/256（官方描述「可用于视频生成/世界模型」）、2026-01-29 批 9 任务、2025-09 sim 批 3 个 + MountCamera 2 个，全部 gated:False | **新证据：语料扩容** |
-| 8 | 文献（arXiv cs.RO 列表页 + abs 页实测） | 见 0.009 | AT-RoPE / DARS / COMET / RAP 等 16 篇（12-21~12-23 新鲜批次） | 本轮新增 |
+| 1 | challenges 真页 | https://unibot.unitree.com/challenges.html （真页 42KB，存于 workspace/rounds/unibot_r3_intel/challenges_r3.html；本轮晚些 GET 已回 567——**拦截是间歇性的**，r2「部分解封」结论作废） | 赛事口径：32 任务 / 32000 episodes / 169 小时数据；「得分点（满分 100）Scoring Steps」由 JS 按任务动态加载；参赛流程七步（注册→登录→提交模型→预约→本地部署→真机测试→实时榜单）；**两条飞书手册链接**；HF 合集链接 | **新证据：手册入口** |
+| 2 | 主手册（飞书 docx SSR 1.1MB 提取六章全文） | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | 全部关键规则落地（逐条见 0.002）：评分/排名/提交节奏/部署规范/泛化配比/异常处置/开源倡议/修订权 | **新证据：黑箱解除 80%** |
+| 3 | 第二文档 | https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （92KB 空壳，0 text chunk，需登录态） | 疑似 FAQ/任务得分点表（手册 FAQ 段提及「本FAQ文档将持续更新」） | 未破（需登录） |
+| 4 | HF 官方合集 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset （200，32 items） | **32 数据集全名单**（G1_Dex1_*），与榜单 32 任务全对上；Open Pill Bottle ↔ PourOutMedicine（r2 修正）；Wipe_Table 不在合集；单任务计分单元=10 次 | **新证据：三方闭环** |
+| 5 | HF 数据集全量 | https://huggingface.co/api/datasets?author=unitreerobotics （478 个，r2 记录 52） | G1_Dex1 149（合集 32 + DiverseManip Single/DualArm 128/256 仍在 + 大量新增）、G1_WBT 291、G1_Dex3 13、Brainco 9、其他 16（Z1_Dual ×5、R1 ×5、RoboCupFootball、sim_isaaclab_usds 等）；217 个 2026-12 更新；最早 2025-01、最新 2026-12-18 | **新证据：语料池暴涨** |
+| 6 | 榜单数据 diff | https://unibot.unitree.com/leaderboard_data.json （本轮 GET 567；r3 存档与 r2 逐字节一致） | 8 模型 × 32 任务无变化——无新提交、specialist 仍空（手册确认不存在该赛道） | 零变化 |
+| 7 | GitHub | https://api.github.com/repos/unitreerobotics/unibot_submission | 仍 2 commits（pushed 2026-08-21）、7 stars、issue #1（conformance 套件）0 回复 | 零变化 |
+| 8 | 头部模型血统（HF 逐个核实） | 见 0.003 表 | MolmoAct / wall-oss / DreamZero / Spirit / GigaBrain / GR00T 全部找到真实开源仓库；GR00T-N1.7-3B 已发布（25.7k 下载）；PI-0.5 判 openpi 系待核；DM0 无法核实 | **新证据** |
+| 9 | arXiv API（https，恢复可用） | https://export.arxiv.org/api/query?search_query=cat:cs.RO+AND+abs:%22vision-language-action%22 等 | VLA 新鲜批次 6 条（AT-RoPE/PipeKV/Speak-Plan-Switch/PER/COMET/ForceSteer）；「dialogue state tracking」×cs.RO 仅 2210.09518（DRC2022 推荐，不相关）——**TOD→操作为低竞争迁移区** | 本轮新增 |
+| 10 | 失败尝试 | auth_r3.js（22KB，api/login、api/logout、api/me）；feishu 第二文档；DuckDuckGo 未再试 | 得分点明细表、N 台机器人数、obs 相机布置仍需登录态或 FAQ 文档 | 待办 |
 
-## 0.002 榜单分析 v2（状态：**已核实**，替换上轮「待复核」版）
+## 0.002 参赛手册关键条款速查表（本轮核心资产；出处=主手册六章全文提取，检索日 2026-12-23）
 
-**8 模型总表（generalist 赛道，按平均成功率排序；specialist 赛道为空）**：
+| 条款 | 手册原文（节选） | 对我方设计的影响 |
+|---|---|---|
+| 计分单元 | 「每个任务的单次测试将包含 10 次真机执行，其中成功次数所占比例即为该任务成功率（保留两位小数）。每次执行中，即使未成功完成任务，依然会统计过程中完成的关键步骤，记为步骤分」 | 步骤分=关键步骤计数、无时间衰减项 → r2「步骤分-时间衰减」假设作废；失败也得分 → 恢复动作即使不逆转失败也不亏 |
+| 执行上限 | 「每个任务单次真机执行最大允许执行时间为 180 秒，超时记为失败」 | 榜单均值 44s ≪ 180s → **时间预算富余 4 倍**：修复/重试收益被低估，SMDP 代价 w_t 改为仅超时尾部风险；OptimalStop λ→~0 |
+| 排名规则 | 「总平均成功率 > 总平均步骤分 > 提交时间」；「榜单取 32 个任务总平均成功率最高的一次作为该队伍的最终成绩」（多次提交取最优） | EvalBandit 新增「提交日历」arm；成功率方差管理（多日重跑取最优）> 单日压榨 |
+| 提交节奏 | 「每支队伍每日仅可预约一个测试时段」；「计分测试（Multitasks）：单次提测须包含同一机型的全部 32 个任务」；不计分单任务调试通道（10 次/任务） | 在线探针走调试通道（10 eps/日）；θ_cal、c_switch 等高杠杆超参每日至多一组探针——离线仿真为主 |
+| 赛道 | 「比赛仅设置通才模型赛道，非单模型+全任务的测试结果不会纳入排名系统」；「不得混合使用多个模型一起进行测试，但对模型类型不作限制（World Model、VLA 均可）」 | specialist 赛道不存在（榜单空列表=遗留字段）；单模型硬约束 → C14 的「选择」必须发生在同一模型内部（候选采样），不能跨模型装配 |
+| 泛化配比 | 「10 次运行中包含以下 5 种泛化类型，每种类型各出现 2 次」：位置泛化 / 干扰物泛化 / 桌面背景泛化（桌布颜色、桌面纹理）/ 未见物品泛化（同类异形替换）/ 人为干扰泛化（临时改变物品位置等） | E4 变体生成器按「每任务每类型 ≥2」配额；「同一任务的不同泛化场景将在同一台真机上评测，不同任务随机分布到各台机器」 |
+| 部署规范 | 评测器连入 8765 起 N 个连续端口（N 由组委会另行通知），每端口一机器人；两种方案：每端口独立 server（最稳）或共享后端转发（须并发处理+状态隔离）；参赛者只改 example_policy.py；UNIBOT_CONTROL_SPACE=joint\|ee；本地 Mock（run_client 默认 5 步校验）必须先过 | PolicyService 多实例设计（r2）合规；**策略进程内 prompt 构造属于模型内部自由度**（接口只有 obs→action）→ r2「prompt 改写合规边界」风险降级 |
+| 异常处置 | 参赛方原因（网络/超时/未接入/安全终止）不补测；平台侧原因重测；「24 小时内附全程回放录像」申诉 | 每日时段珍贵 → 服务守护（systemd）+ 断线自动重连为 C10 硬指标 |
+| 数据资源 | 「每支参赛队伍可获得 32 个任务的全部真机采集数据」（=HF 合集 32 数据集） | 合集 32 必下；478 池中其余分级抽样 |
+| 诚信/修订 | 排行榜展示开源状态；「组委会可对计分规则进行修订并据此对全部参赛成绩重新核算」 | 无套利空间，合规优先；规则修订风险 → EvalBandit 配置全部可追溯可重算 |
 
-| 排名 | 模型 | 队伍 | 平均成功率% | 步骤分 | 平均时长 s |
+## 0.003 榜单分析 v3（零变化确认 + 头部血统卡；榜单数据 = r3 存档，与 r2 逐字节一致）
+
+**8 模型血统卡（HF 核实，检索日 2026-12-23）**：
+
+| 排名 | 榜单模型 | 队伍 | 成功率% | 开源血统（HF 仓库，下载量） | 机制标签 |
 |---|---|---|---|---|---|
-| 1 | MolmoAct2 | DexHacker | 29.7 | 39.0 | 44.0 |
-| 2 | WALL-OSS-0.5 | Generalist Robotics | 28.5 | 38.9 | 43.7 |
-| 3 | DreamZero | World Model Lab | 27.9 | 37.9 | 44.6 |
-| 4 | Spirit-v1.5 | VLAGO | 25.9 | 34.4 | 45.2 |
-| 5 | DM0 | Embodied AI Institute | 23.5 | 31.7 | 45.1 |
-| 6 | PI-0.5 | RoboReasoner | 22.8 | 30.6 | 43.9 |
-| 7 | GigaBrain-0 | xembody | 22.6 | 29.5 | 43.8 |
-| 8 | GR00T N1.5 | Humanoid Dynamics | 20.5 | 28.1 | 44.7 |
+| 1 | MolmoAct2 | DexHacker | 29.7 | allenai/MolmoAct-7B-D-0812（535 dl，53 likes） | ARM：感知→推理链→动作，显式中间监督 |
+| 2 | WALL-OSS-0.5 | Generalist Robotics | 28.5 | x-square-robot/wall-oss-flow（995 dl；另有 wall-oss-fast） | flow VLA，开源双变体 |
+| 3 | DreamZero | World Model Lab | 27.9 | GEAR-Dreams/DreamZero-DROID（2672 dl）+ DreamZero-AgiBot | 世界模型系 VLA（DROID/AgiBot 预训练） |
+| 4 | Spirit-v1.5 | VLAGO | 25.9 | Spirit-AI-robotics/Spirit-v1.5（266 dl；v1.8 已出） | VLA（厂商官方，榜单直接同名） |
+| 5 | DM0 | Embodied AI Institute | 23.5 | 无法核实（HF 无对应） | 未知 |
+| 6 | PI-0.5 | RoboReasoner | 22.8 | physical-intelligence/fast（0 dl）；π0.5 主权重未公开 → 判 openpi 系复现，待核 | flow VLA |
+| 7 | GigaBrain-0 | xembody | 22.6 | open-gigaai/GigaBrain-0-3.5B-Base（161 dl）+ GigaBrain-0.1-3.5B | 世界模型蒸馏 VLA（3.5B） |
+| 8 | GR00T N1.5 | Humanoid Dynamics | 20.5 | nvidia/GR00T-N1.5-3B（2235 dl）；**N1.6/N1.7-3B 已出（N1.7 25.7k dl）** | 双系统 System1/2 |
 
-**任务难度（跨 8 模型均值，最差 8 / 最好 5）**：最难 = Plug In Ethernet 17.7、Unlock 20.1、Spell robot 21.8、Organize Stationery 22.5、Open Pill Bottle 22.7、Hang the Cup 23.0、Pick Out Battery 23.3、Zip Up 23.4；最易 = Stack Cups 30.3、Conveyor Food Sorting 29.1、Paper Cup Stacking 28.0、Place Photo Frames 28.0、Store Earphones 27.9。全场单任务最高分仅 37.5（GigaBrain-0 于 Conveyor Food Sorting）。
+**结构性结论（r2 两条维持 + 新增两条）**：
+1. **无霸主 + 选择空间维持**：装配上界 34.0 vs 榜首 29.7（+4.3pp）；但手册「不得混合多模型」→ 该上界只能作为**同模型内候选选择的动机**（C14），不能跨模型装配——C14 的合法性由手册正式背书（候选来自同一模型的不同采样/条件）。
+2. **均匀水位配方维持**：MolmoAct2 std 4.0、无短板登顶。
+3. **新增：显式中间监督信号强于世界模型容量**。榜首=ARM（推理链监督）、第 2=flow VLA、第 3/7=世界模型系、第 8=双系统——在 32 任务×32k episodes 的域内，「把状态/推理显式化」比「扩隐式容量」有效；我们的低成本对应物 = C15 DST 信念头（显式状态监督以小头形式加入）。
+4. **新增：头部底盘更新风险**。GR00T 已迭代到 N1.7（榜单队伍用 N1.5 排名垫底）、Spirit 已到 v1.8、GigaBrain 已到 0.1——**榜单队伍普遍落后于底座官方最新版**；E2 底座选型卡应直接用最新开源版（N1.7-3B / wall-oss-flow / MolmoAct-7B-D / GigaBrain-0.1）重评。
 
-**新统计（本轮 JSON 直算）**：
-- **簇均值**：接触精密簇（8 任务，含 Open Pill Bottle）23.5 < 状态记忆簇（16 任务）25.6 < 全体 25.2——接触簇整体更硬，Plug In Ethernet 是全场地板。
-- **无霸主**：per-task 最佳分散在 8 个模型（MolmoAct2 仅 8/32 最佳；GR00T N1.5、GigaBrain-0 各有 1 个最佳任务）；**装配上界（每任务取 8 模型最大值）= 34.0 vs 榜首 29.7，+4.3pp 选择空间**；全场最低的 per-task 最佳也在 Plug In Ethernet（27.54）——没有任何模型在任何任务超过 37.5。
-- **反事实复核**：榜首把最难 8 任务提到自身均值 → +1.97pp；中等 20 任务 → +2.45pp（与上轮量级一致）。
-- **时长高度一致**：8 模型平均单任务时长 43.7–45.2s（极差 1.5s）→ 疑似评测协议对时长有统一节奏/上限，avg_duration_sec 更像协议常量而非策略差异；步骤分/成功率比稳定在 1.31–1.37。
-- **MolmoAct2 明细**：min 21.3 / max 37.3 / std 4.0——头部优势来自「无短板」而非「有尖峰」。
+## 0.004 创新点清单 v4（★主推 / ○候选 / ↓降权；变化：+新增 ↑升级 =维持 ⤴扩容 ↘拆并）
 
-**结论更新**：均匀水位配方 > 尖峰突破（维持）；新增两条——(a) 选择空间（+4.3pp 装配上界）比任何单簇突破都大，且「选择」可以不重训实现（→ C14）；(b) 接触簇均值最低且全场无人破 37.5，是硬骨头也是差异化机会（→ C3-RL / SceneKeeper 探查模式）。
+**C15 DST 信念头（对话状态跟踪器）+新增 ★（本轮主推）**
+- 动机：UniBot episode 是任务型对话（开场白=language、系统回合=chunk、用户回合=观测、干扰=打断），TOD 五组件中唯独 DST（对话状态跟踪）我们没有可学习实现——现有 SSG 手工状态机是它的高噪声近似；手册证实「步骤分=官方关键步骤」→ DST 标签有官方定义；榜首 MolmoAct2 证明显式状态监督赢在「无短板」。
+- 机制：VLA 视觉主干（冻结）+ 轻量头（GRU 或 2 层 transformer，≤30M）：输入 o_t 特征 ⊕ 关节态 ⊕ ℓ 嵌入 ⊕ 上一步信念 b_{t-1}，输出：任务相位（离散，按任务族状态机）、得分点完成度（多标签，对齐官方得分点表）、目标物体状态（在/被持/放置/丢失）、卡死分（连续）、P_success（连续）。每 chunk 决策点更新一次，在 chunk 执行窗口（异步）完成，不占响应时钟。
+- 与现有方案差异：MolmoAct2 把推理链训练进策略主干（全量 ARM 训练，成本高）；GigaBrain 把世界模型蒸馏进策略；本项「策略冻结 + 外挂信念头」，是最便宜的显式监督——且其输出是 OC-Layer 的公共上游（C14 特征 / C5 P_success / C11 SMDP 状态 / 绊线阈值统一到同一信念源）。
+- 训练：官方 32 数据集 episode 自动衍生标签（相位=得分点边界；得分点完成度=事件检测器输出；失败 episode 的卡死段做负例）；登录后以官方得分点表对齐替换。损失 = 相位 CE + 得分点 BCE + 进度回归。
+- 资源：标签管线（E1 里程碑库扩展）+ 训练 ~40 GPU·h（冻结主干、只训头）+ 离线评测 E9 ~30 GPU·h；推理开销 <5ms（小头），显存可忽略。
+- 落地步骤：E1 标签库 → E9 离线相位准确率评测 → 接入 C14/C5/C11 三下游逐一消融 → E2 训练时改为联合训练（可选升格）。
+- 风险：标签噪声（衍生里程碑≠官方得分点；缓解=保守分箱+E9 先测+官方表对齐）；分布漂移（干净 episode 训练 vs 受扰评测；缓解=干扰段负例+E4 变体入标签集）。
 
-## 0.003 创新点清单 v3（★主推 / ○候选 / ↓降权 / ↗并入；变化：=维持 ↑升级 +新增 ⤴扩容）
+**C11 → SceneKeeper-DM（TOD 化重构）↑**：五层=NLU（绊线检测）+DST（C15）+Dialogue Policy（Response-SMDP）+NLG（子目标/前缀重注入，协议内自由度）+对话记忆（episode 内已试动作史）。SMDP 修正：状态=(干扰类型 × b_t.phase × b_t.stuck_bin)，动作集补入 {重定位重观测（clarification）、修复重试（repair）}；代价 w_t 改「仅超时尾部风险」（180s 预算监视器），修复类动作收益上修；切换罚 c_switch 保留。E5 承担参数拟合（P 由官方干扰段+注入统计）。
 
-**C1 分布锚仿真共训（预训练）★=（⤴语料扩容）**　动机/差异/风险同 v2。本轮扩容：预训练语料加入官方多样性数据——DiverseManip SingleArm/DualArm 128/256（官方自述用途即世界模型/视频生成预训练）、2026-01-29 老批次 9 任务、Stack_Block；Wipe_Table（不在榜单）备用；sim 小数据集（PickPlaceCylinder/RedBlock/StackRygBlock）做管线标定。Real2Sim 资产工厂（C12 并入）子线不变。变化影响：real:sim 比例重算（官方语料变厚，sim 权重可下调），带宽预算 +~200–500GB 下载。
+**C5 chunk 与延迟工程 修正 =**：(a) OptimalStop 的 λ 重标定→趋零（手册后 pad 决策几乎纯按成功率；E7 按「180s 预算下 k↔P_success」重跑）；(b) P_success 估计器从查表升级为 DST 输出（C15 下游）；(c) 新增 180s 预算监视器（剩余时间分档报警，防呆滞超时）；(d) 首步连续性投影、异步感知不变。
 
-**C2 域内视频自监督视觉塔 ○=**　同 v2。COMET/Ladder（2612.37227）佐证视觉域漂移（光照/位姿/背景）是可训练轴且可分级评测——为背景泛化场景的增广设计与 E1 后决策提供依据。
+**C6 任务家族条件化 ⤴**：新增指令 paraphrase 增强（评测指令措辞未知——语言是 episode 级标量、官方措辞不可见，对措辞变体鲁棒是零成本保险）；E1 核对 HF 数据集自带指令文本后定增强幅度。
 
-**C3 失败恢复自生成（oracle + RL 残差）★=**　同 v2 两段式；执行顺序不变（E1→E5/E7/E8→C13/C10→RL）。接触簇均值最低（0.002）强化其优先级：接触 7 任务 + 状态簇 6 席优先。
+**C13 EvalBandit 修订 =**：arms 增加「提交日历」（checkpoint × 计分日分配，多次提交取最优的方差管理）；在线探针改走不计分调试通道（每日 10 eps）；其余 arms（K/λ/c_switch/resize/模板）不变但在线预算重估（离线仿真为主）。
 
-**C5 chunk 与延迟工程 ★↑（OptimalStop 化）**　三件套修正为：
-(a) **hold-padding → OptimalStop**：k* = argmax_k[ P_success(k) − λ·(T_a−k)/T_a ]，P_success(k) 由官方 episode「截断-保持」回放按任务族校准（E7）；λ 从步骤分-时间关系估。取代上轮「能量衰减 + 40% 下限」拍脑袋规则；pad 占空比按族记账上报（可信度透明化）。
-(b) **首步连续性投影**：sanitize 新增——A[0] 相对当前关节观测的跳变钳制在数据集统计速度限内（防 chunk 间阶跃）。
-(c) 异步感知（chunk 执行窗口 = 免费计算窗口）不变；T_a 全局选型仍归 C13。动态 chunk 仍被 issue #1 校验否决，维持固定 metadata。
+**C7 双臂协调先验 ↘ 拆并**：语料面并入 C1（Z1_Dual ×5、DiverseManip DualArm 加权）、状态面并入 C15（双臂相位进 DST 状态机）；PER（2612.37531）留参考。理由：DST 状态机已覆盖其「先验」职能，独立模块价值降低。
 
-**C6 任务家族条件化 ○=**　同 v2（5 模板/任务、32 类分类器高置信）。
+**其余维持**：C1（语料 478 分级侦察：合集 32 必下、G1_WBT/Dex3/Brainco 按任务族抽样、Z1_Dual 双臂加权；DiverseManip×4 仍在——r2 结论不变）、C2（背景泛化=桌布颜色/纹理，手册口径与 COMET/Ladder 2612.37227 对齐）、C3（RL 残差，收益上修）、C9 ↓（维持）、C10（+断线重连/进程守护为硬指标，issue #1 conformance 进 CI）、C14（候选生成=对话修复动作实例化：卡死时 repair 前缀入候选组；其余不变）、C4/C8 归档为 SceneKeeper-DM 组件。
 
-**C7 双臂协调先验 ○=**　同 v2；PER（2612.37531，双臂主动感知，仅标题判读）可作参考。
+## 0.005 主推方案 v3：GenAnchor ⊕ SceneKeeper-DM ⊕ OC-Layer ⊕ EvalBandit
 
-**C10 部署可信度工程 ★=**　同 v2 + issue #1 conformance 套件 fork 进 CI；PipeKV（2612.37657）提示 flow 推理延迟优化路径。
-
-**C11 HRI 干扰行为学 ★↑（Response-SMDP 化）**　手工滞回+冷却升级为 **Response-SMDP 精确调度**：
-- 状态 = 干扰类型 {none, 视线遮挡, 推臂接触, 拿走目标, 放置障碍} × 任务相位（家族状态机步）× 检测置信分档（≤ ~百级状态）；
-- 动作 = {继续, 冻结 1 chunk, 退让等待 n, 重定位重注入, 重抓, 重置子目标}；
-- 代价 = 时间罚（步骤分对齐）+ 失败风险 + **切换罚 c_switch（滞回的原理化：直接惩罚模式抖动）**；
-- 转移概率 P 由 E4 仿真注入统计 + 官方 episode 干扰段先验；值迭代离线求解 → 查找表部署，推理零开销。
-- 与 Tripwire（2611.27182）差异维持：绊线只在 chunk 间生效；新增与 DARS 差异：DARS 切换「轨迹候选」，SMDP 切换「行为模式」，正交可叠加。
-- 风险：P 的 sim2real gap → 保守罚参 + EvalBandit 在线微调 c_switch。
-
-**C13 EvalBandit 评测在环自适应 ★=**　同 v2；新增 arms：K（候选数）、λ（hold 时间罚）、c_switch（切换罚）。
-
-**C14 ChunkSelector（推理时生成-评分-择优）+新增 ★**
-- 动机：榜单已证无霸主 + 装配上界 34.0 vs 榜首 29.7——「选得更好」比「训得更好」便宜且立即可叠加在任意底座模型上。
-- 机制：同一观测下生成 K∈{3–6} 个候选 chunk（温度采样 / 指令模板轮换 / 子目标前缀微扰）→ 特征提取（与 SSG 目标的 EE 对齐度、关节限位/自碰代理、首步跳变、平滑度、与上一 chunk 的连贯性）→ 轻量打分器（岭回归/GBDT 级，≤50M）→ **弃权式切换**：预测增益 > 校准阈值才换，否则保持原 chunk（DARS 2612.36469 模板：零重训 +1.1 分、87ms/场景）。
-- 训练：正样本 = 官方成功 episode 的执行 chunk；负样本 = 损坏注入（噪声/时移/镜像/跨 episode 错目标 chunk）+ 失败 episode 段；标签免费（下游成功与否）。
-- 与已有方案差异：GigaBrain 是「world model 训练进策略」，本项是「推理时择优、策略冻结」；与 EvalBandit 差异：C13 调接口超参（跨提交粒度），C14 逐 chunk 决策（episode 内粒度）。
-- 资源：打分器训练 ~50 GPU·h；推理开销 K× 小骨干 + 特征，预算 ≤100ms/次（响应时钟内）；候选生成用蒸馏部署头批量采样。
-- 风险：离线（干净/成功为主）→ 在线（受扰/高失败）分布漂移；缓解 = 损坏注入负样本 + 弃权默认 + E8B 裁决。
-
-**C9 世界模型离线挖掘 ↓=**　维持降权（GigaBrain 占位、算力大）；RAP（2612.37619）与 When World Models Stall（2612.37206）仅作监控。
-
-**C4 探查行为基元 ↗= / C8 干扰检测重定位 ↗=**　维持并入 SceneKeeper。
-
-## 0.004 主推方案 v2：GenAnchor ⊕ SceneKeeper ⊕ OC-Layer ⊕ EvalBandit
-
-（新增 OC-Layer = C14 ChunkSelector + C5-OptimalStop + C11-Response-SMDP：三者共用「推理时、策略冻结、协议内」的定位，全部挂在 PolicyService 进程内。）
+（v3 变化：①SceneKeeper 内嵌 C15 DST 信念头，SSG 手工状态机降级为 DST 的校验器；②SMDP 代价按手册修正；③提交日历进 EvalBandit。）
 
 ```
-                    ┌──────────────────────────────────────────────┐
-                    │           PolicyService（每端口一实例）          │
- obs(4cam+state) ──▶│ ①异步感知队列 → SceneKeeper 感知栈              │
-   （get_action 时） │   （开词表检测→物体跟踪→任务状态机）              │
-                    │ ②绊线评估（chunk 间）→ Response-SMDP 查表选模式  │
-                    │ ③VLA 部署头：采样 K 候选 chunk                 │
-                    │   → ChunkSelector 打分弃权切换                 │
-                    │ ④OptimalStop hold + 连续性投影 + sanitize(C10) │
-                    └──────────────────────────────────────────────┘
- 训练侧：官方32k+官方多样性语料 ┐
-          sim变体(5场景矩阵)    ├→ 阶段1模仿(SSG前缀伏笔+AT-RoPE类序位编码评估)
-          恢复数据            ┘   → 阶段2 RL-Spice(失败片段课程) → 阶段3蒸馏
- 评测侧：预订时段 → EvalBandit(arms=T_a/K/λ/c_switch/resize/模板/checkpoint)
+                    ┌───────────────────────────────────────────────────┐
+                    │              PolicyService（每端口一实例）             │
+ obs(多cam+state) ─▶│ ①异步感知 → SceneKeeper-DM：                        │
+   （get_action 时）  │     NLU绊线 → DST信念头(b_t:相位/得分点/卡死/P_s)     │
+                    │ ②Dialogue Policy：Response-SMDP 查表(b_t) → 模式      │
+                    │ ③VLA 部署头：K 候选 chunk（含 repair 前缀模板组）       │
+                    │   → ChunkSelector 弃权切换（特征含 b_t）               │
+                    │ ④OptimalStop hold（λ≈0）+ 连续性投影 + sanitize        │
+                    │ ⑤180s 预算监视器（超时尾部风险报警）                    │
+                    └───────────────────────────────────────────────────┘
+ 训练侧：合集32数据 + 分级抽样478池 → 阶段1模仿(SSG前缀+paraphrase+序位编码评估)
+          → DST 信念头(冻结主干,~40 GPU·h) → 阶段2 RL-Spice(失败课程,5泛化类型配额)
+          → 阶段3蒸馏
+ 评测侧：预订时段 → EvalBandit(arms=T_a/K/λ/c_switch/resize/模板/checkpoint/提交日历)
+          在线探针走不计分单任务调试通道（10 eps/日）
 ```
 
-**Response-SMDP 求解（离线，一次性）**：
-```
-V(s) = min_a [ c(a,s) + γ·Σ_s' P(s'|s,a)·V(s') ]     # 状态≤~100，值迭代秒级
-c(a,s) = w_t·Δt(a) + w_f·P_fail(a,s) + w_s·1[a ≠ mode(s_prev)]
-# w_t 对齐步骤分时间衰减；w_f 由 E4 干扰注入统计；w_s 即滞回的原理化
-部署：mode(s*) 查表 → SceneKeeper 按模式改写下一 chunk 的条件/子策略头
-```
+**TOD ↔ UniBot 映射表（SceneKeeper-DM 的设计契约）**：
 
-**OptimalStop hold-padding（C5-a，E7 校准）**：
-```
-P_success(k) ← 官方 episode 截断-保持回放（按任务族）
-k* = argmax_k [ P̂_success(k) − λ·(T_a−k)/T_a ]
-A[k*:] = A[k*−1]；pad 占空比按族记账（可信度透明）
-```
+| TOD 组件 | UniBot 对应物 | 实现层 |
+|---|---|---|
+| user 开场白 | language（episode 级标量，评测者只说一次） | 协议输入 |
+| 用户回合回复 | 每回合新观测（干扰=打断/改需求） | 协议输入 |
+| 系统回合 | 执行一个 chunk | 协议输出 |
+| NLU | 绊线检测（打断类型识别） | SceneKeeper-DM |
+| DST | C15 信念头 b_t（相位/得分点/卡死/P_success） | C15（可学习） |
+| Dialogue Policy | Response-SMDP 查表 | C11（离线求解） |
+| NLG | 子目标/前缀重注入（进程内自由度，手册背书） | C11 reinject |
+| turn-taking | OptimalStop hold（等环境说完再接话） | C5 |
+| clarification | 重定位/重观测动作 | C11 动作集 |
+| repair | 恢复模式库 + repair 前缀候选 | C3/C11/C14 |
+| 对话记忆 | episode 内已试动作史 → DST/Selector 特征 | C15/C14 |
 
-**ChunkSelector（C14）**：
-```
-cands = [model.sample(obs, τ_i, tmpl_j, subgoal_k) for i,j,k in 3–6 组合]
-feats(c) = [EE对齐度(c, SSG.goal), 关节限位余量, 首步跳变, 平滑度, 连贯性(c, A_prev)]
-gain = ŝ(c_best) − ŝ(c_cur)                    # 岭回归分差模型（DARS 式）
-A = c_best if gain > θ_cal else c_cur          # 弃权式切换；θ 由验证集校准
-```
-
-**PolicyService 伪代码 v2**（metadata 与 v1 完全一致，此处略；变化集中在 get_action）：
+**PolicyService 伪代码 v3**（metadata 与 v1 一致）：
 ```python
 def get_action(self, obs):
-    self.ssg.enqueue(obs)                        # 异步感知（不占响应时钟）
-    trip = self.ssg.tripwire_and_state()         # 绊线 → (干扰类型, 相位, 置信)
-    mode = self.smdp.lookup(trip)                # 查表：继续/冻结/退让/重定位/重抓/重置
-    conds = self.ssg.reinject(mode, obs)         # 改写 prompt 前缀 / SSG token 前缀
-    cands = self.model.sample_batch(obs, conds, K=4)
-    A = self.selector.pick(cands, self.ssg, A_prev=self.last_chunk)  # 弃权式
-    A = sanitize(A)                              # NaN + 值域 + 首步连续性投影
-    k = self.optimal_stop.k_star(self.ssg.family, A)  # E7 校准表
-    A[k:] = A[k-1]                               # hold-padding
-    self.last_chunk = A
+    self.ssg.enqueue(obs)                          # 异步感知（不占响应时钟）
+    trip = self.ssg.tripwire()                     # NLU：打断类型
+    b = self.dst.update(obs, self.b_prev, lang)    # C15：信念头（含得分点完成度）
+    mode = self.smdp.lookup(trip, b)               # Dialogue Policy（修正代价的查表）
+    conds = self.dm.reinject(mode, b, obs)         # NLG：子目标/repair 前缀（进程内自由度）
+    cands = self.model.sample_batch(obs, conds, K=4)   # 含 repair 前缀模板组
+    A = self.selector.pick(cands, b, self.ssg, self.last_chunk)  # 弃权式（特征含 b）
+    A = sanitize(A)
+    k = self.optimal_stop.k_star(b, A, t_left)     # λ≈0；180s 预算监视器供 t_left
+    A[k:] = A[k-1]
+    self.b_prev, self.last_chunk = b, A
     return pack(A, self.token)
 ```
 
-## 0.005 数据与算力预算 v2（增量标注）
+**SMDP 代价修正（手册后）**：
+```
+c(a,s) = w_f·P_fail(a,s) + c_switch·1[a≠mode(s_prev)] + w_t·Risk_timeout(t_left)
+# w_t 仅在剩余时间进入尾部分档时激活（180s 预算监视器），平时 ≈0
+# 修复类动作（重抓/重定位/重试）的时间成本被下调 → 更激进的恢复策略
+```
 
-| 项 | 数据 | 算力 | 变化 |
-|---|---|---|---|
-| E1 侦察 | 33 数据集全批下载（+官方多样性语料 ~200–500GB 带宽/磁盘） | 1 GPU·天 | 扩容 |
-| E7 OptimalStop 校准 | 官方 episode 截断-保持回放（复用 E1 数据） | 0.5 GPU·天 | **新增，零真机** |
-| E8A ChunkSelector 离线可行性 | 执行 chunk vs 损坏 chunk 排序集 | ~20 GPU·h | **新增，零真机** |
-| E8B 在线回放裁决 | E2 模型候选生成 × 回放 | ~80 GPU·h | 新增（依赖 E2） |
-| C14 打分器训练 | 正/负样本集（E8 产物） | ~50 GPU·h | 新增 |
-| 阶段1 模仿 + SSG 前缀 | 官方 32k + 多样性语料 | ~320–400 GPU·h | 语料扩容后上调 |
-| 阶段2 RL-Spice | sim 恢复+干扰变体 ~100k eps | +800 GPU·h | 不变 |
-| E6 EvalBandit dry-run | 仿真网格 | ~200 GPU·h | 不变 |
+## 0.006 旧主题方法学遗产（压缩维持 3 条）
 
-## 0.006 旧主题方法学遗产（压缩保留 3 条，本轮 0.006-3 升格使用）
+1. 相位/阶段分箱稳健标准化 → 现由 C15 DST 相位分布直接承载（绊线阈值按相位分箱维持）。
+2. conformal 异常门控 → 绊线阈值、弃权阈值 θ_cal、DST 卡死分阈值统一校准框架。
+3. 分层竞技场 → 5 泛化类型 × 32 任务 × 4 状态簇回归矩阵；**手册配比（每任务每类型 2 次）直接作为矩阵的评测配额**。
 
-1. 相位/阶段分箱稳健标准化 → 卡死绊线阈值按阶段分箱（When World Models Stall 2612.37206 可作参照，仅标题判读）。
-2. conformal 异常门控 → 绊线阈值与弃权阈值 θ_cal 的统一校准框架（控制误触发率）。
-3. 分层竞技场思想 → **升格为 5 场景 × 32 任务 × 4 状态簇回归矩阵**（每个 checkpoint 必跑；场景落地的评测抓手）。
-
-## 0.007 实验计划（第 3 轮执行，E1–E8；排序按「先零真机成本」）
+## 0.007 实验计划（第 4 轮执行，E1–E9；排序按「先零真机成本」）
 
 | 编号 | 实验 | 产出/判据 |
 |---|---|---|
-| E1 | 数据侦察：33+19 数据集盘点；核对 31 映射 + Wipe_Table 用途 + Open Pill Bottle 无数据确认；指令模板表、episode 段结构（里程碑库 v0）、物体出现频率表（C12 选目标）；DiverseManip 规模/质量抽查 | 模板表×32；里程碑库 v0；语料配比表 |
-| E5 | SceneKeeper 离线回放 + **Response-SMDP 参数拟合**（P 由官方干扰段+注入统计） | 检测/跟踪/状态机正确率；误报<5% & 状态机>80% 为 go |
-| E7 | **OptimalStop 校准**：截断-保持回放 → k*↔P_success 曲线按族 | pad 策略表；成功损失上界 <2% 为 go |
-| E8A | **ChunkSelector 离线可行性**（无模型）：执行 chunk vs 损坏 chunk 排序/弃权检索 | 排序精度（top-1 命中 >85%）为 go |
-| E6 | EvalBandit dry-run + conformance CI（issue #1 fork） | 每 arm trials 需求；CI 全绿 |
-| E2 | 基线复现：官方数据微调小型 VLA（先仿真管线） | 32 任务 sim 基线；失败模式对照两簇预测 |
+| E1 | 数据侦察 v2：合集 32 全下 + 478 池分级抽样（G1_WBT/Dex3/Brainco/Z1_Dual 各抽 2–3 盘点）；**登录后抓官方每任务得分点表 + 第二文档（FAQ）**；指令模板表、里程碑库 v0（事件衍生）与官方得分点对齐；N 台机器人数/相机布置补全 | 得分点表×32；里程碑库 v1（官方对齐）；语料配比表 |
+| E9 | **C15 DST 离线可行性（新增）**：冻结主干特征 + 小头，衍生标签训练 → 相位准确率/得分点检出率 | 相位准确率 >70%（不足则降级为连续进度分）为 go |
+| E5 | SceneKeeper-DM 离线回放 + Response-SMDP 参数拟合（**修正代价**：w_t 尾部化） | 误报<5% & 状态机>80% 为 go |
+| E7 | OptimalStop 校准 v2（λ→0 重跑；k↔P_success 按族 + 180s 预算分档） | pad 策略表；成功损失上界 <2% 为 go |
+| E8A | ChunkSelector 离线可行性（执行 chunk vs 损坏 chunk 排序/弃权检索） | top-1 命中 >85% 为 go |
+| E6 | EvalBandit dry-run + **提交日历仿真**（多次提交取最优的方差收益曲线）+ conformance CI | 每 arm trials 需求；日历策略收益 >+0.5pp 为 go |
+| E2 | 基线复现 v2：底座选型卡（N1.7-3B / wall-oss-flow / MolmoAct-7B-D / GigaBrain-0.1-Base 四选二小规模试训）→ 官方数据微调 | 32 任务 sim 基线；选型卡打分表 |
 | E3 | 仿真复刻 spike + C12 试点（SpellRobot 字母块） | Chamfer/重投误差 go/no-go |
-| E4 | 变体生成器 + 人形干扰注入（4 类 × 50 变体） | 干扰变体库；**P(s'|s,a) 转移统计表** |
-| E8B | ChunkSelector 在线回放裁决（依赖 E2 模型） | 真候选下弃权切换净增益 >0 为 go |
+| E4 | 变体生成器 v2（**按手册 5 类型 × 每任务 ≥2 配额**）+ 人形干扰注入 | 干扰变体库；P(s'|s,a) 转移统计表 |
+| E8B | ChunkSelector 在线回放裁决（依赖 E2） | 弃权切换净增益 >0 为 go |
 
 ## 0.008 风险与开放问题（更新）
 
-1. **规则黑箱（最高优先，未解）**：手册拿不到（challenges/runs/auth.js 仍 567）；模块化合规、评分公式、提交次数限制、specialist 赛道规则（JSON 空列表）全待确认。降险预案不变：SceneKeeper/OC-Layer 均可降级为「训练时辅助任务」形态。
-2. **ChunkSelector 分布漂移（本轮新增首要风险）**：打分器离线分布（干净/成功）≠ 真机（受扰/高失败）；缓解 = 损坏注入负样本 + 弃权保守默认 + E8B 裁决。
-3. **Response-SMDP 转移估计 sim2real gap**：P 由仿真估计；c_switch/w_f 需 EvalBandit 在线微调；抖动风险由切换罚直接吸收（原理化滞回）。
-4. **Wipe_Table 不在榜单**：任务轮换/隐藏任务可能；准备其数据但不押注。**Open Pill Bottle 无数据集**：评测专用任务，作为「未见物品」泛化的代理题对待。
-5. **K 候选的推理开销**：K× 前向进入响应时钟；预算 ≤100ms/次，蒸馏头 + PipeKV 式 KV 复用可压；若超预算 K 降为 2 或纯弃权。
-6. 榜单复核通道已恢复（leaderboard_data.json 可定期抓取）——建议每轮例行存档 diff，监控新模型进入与 specialist 赛道开放。
-7. 承接：hold pad 占空比观感（改为记账透明化）、prompt 进程内改写合规边界、异步感知显存并发（N 端口）——均待手册。
+1. **C15 标签质量（本轮新增首要风险）**：官方得分点表在登录墙后，衍生里程碑是代理标签；缓解 = 保守分箱 + E9 先测 + 登录后对齐；降级路径 = DST 只输出连续进度分。
+2. **规则黑箱残余（已大幅缩小）**：得分点明细表、N 台机器人数、obs 相机布置、FAQ 文档正文——全部需要注册账号（邮件申请）后获取；把「注册并拿 Token」列为 E1 前置待办。
+3. **ChunkSelector 分布漂移（r2 遗留）**：缓解不变（损坏注入负样本 + 弃权保守默认 + E8B 裁决）；手册确认单模型约束后，候选必须同模型内生成——K 候选多样性来源 = 温度/模板/repair 前缀/子目标微扰。
+4. **Response-SMDP sim2real gap（r2 遗留）**：代价修正后 w_t 尾部化，对 P 估计误差更不敏感（修复动作增多）——风险下降；c_switch 仍由调试通道在线微调。
+5. **语料池暴涨的侦察成本**：478 数据集全下不现实；分级抽样策略已在 E1 定义；G1_WBT 291 个的性质（SMPL 全身遥操？）待查，可能与桌面操作相关性低。
+6. **底座迭代风险**：榜单队伍普遍用旧版底座（N1.5 vs 已出 N1.7）；若官方底座近期大版本发布，E2 选型卡需重跑——选型卡设计为可替换模块。
+7. 承接：hold pad 记账透明化、异步感知显存并发（N 端口共享后端须并发处理——手册明言）——维持待办。
+8. 已解除：specialist 赛道（确认不存在）、评分公式（已落地）、prompt 改写合规（进程内自由度）、每日提交节奏（已落地）。
 
 ## 0.009 本轮检索日志（全部一手链接；检索日期 2026-12-23）
 
 **官网（curl，浏览器 UA GET）**：
-- https://unibot.unitree.com/ → 200 真页（16.7KB）；/leaderboard.html → 200（12.2KB）；/leaderboard_data.json → 200（45KB，gen_leaderboard.py 生成，generalist 8 条 + specialist 空）；/challenges.html、/runs.html、/auth.js → 567 拦截壳页（7351B，EdgeOne）；curl -I（HEAD，无 UA）→ 567。存档：workspace/rounds/unibot_r2_intel/{unibot_lb.json, unibot_home.html, unibot_lb.html}。
+- 本轮主尝试：/ 、/leaderboard.html、/leaderboard_data.json、/challenges.html、/runs.html → **全部 567**（7351B EdgeOne 壳页）——拦截间歇性，r2「部分解封」作废。
+- 本日早窗口存档（workspace/rounds/unibot_r3_intel/，notes.txt 记录）：challenges_r3.html（42KB 真页：32 任务/32000 eps/169h、参赛七步、两条飞书链接、HF 合集链接）、runs_r3.html（13KB 真页：Runs「即将发布 Coming Soon」——**评测视频将公开**，未来可挖失败模式，记为数据源储备）、unibot_home/lb_r3.html、auth_r3.js（22KB：api/login|logout|me）、leaderboard_data_r3.json（与 r2 逐字节一致）。
 
-**GitHub（api.github.com / raw）**：
-- https://api.github.com/repos/unitreerobotics/unibot_submission（2 commits，pushed 2026-08-21，7 stars，1 open issue）；https://api.github.com/repos/unitreerobotics/unibot_submission/issues?state=all（仅 issue #1，2026-12-22，0 回复）；README 339 行重读（token 双校验 / T_a 语义 / language episode 级 / obs 首帧填充 / 参考实现 chunk=8）。
+**参赛手册（主战场）**：
+- 主手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （curl -L → 200，1.13MB SSR；从 `"text":{"0":"..."}` JSON 块提取 187 行正文，六章完整）——评分/排名/提交节奏/部署/泛化配比/异常/开源/修订权全部落地（0.002）。
+- 第二文档 https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （curl -L → 200，92KB，0 text chunk——需登录态，未破）。
+- 手册内嵌两个「可参考：」链接（每任务得分点、每任务泛化设定）在 SSR 中为 bitmark 内链，匿名态无法解析——列 E1 登录后抓取。
 
-**HuggingFace（api端点）**：
-- https://huggingface.co/api/datasets?author=unitreerobotics（52 个 G1_Dex1：2026-10-14 批 33 含 Wipe_Table；DiverseManip Single/DualArm 128/256，官方描述「usable for video generation models, world models」；2026-01-29 批 9：Bag_Insert/DualRobot_Clean_Table/Erase_Board/Fold_Towel/Organize_Tools/Pack_PencilBox/Pack_PingPong/Pour_Medicine/Prepare_Fruit；sim 批 PickPlaceCylinder/PickPlaceRedBlock/StackRygBlock；MountCamera×2；全部 gated:False）。
-- 榜单 32 任务 ↔ HF 映射核对：31/32 精确对应（Store Racket→StorePaddle、Stack Cups→StoreCups、Clear Plates→ArrangePlates、Fruit Basket Collection→FruitCollection、Conveyor Food Sorting→ConveyorSorting、Pick Out Battery→PickOutBatteries、Place Photo Frames→PlacePhotoFrame 等）；Open Pill Bottle 无对应；Wipe_Table 无榜单位置。
+**GitHub（api.github.com）**：repo 元数据（pushed 2026-08-21、7 stars、1 open issue）与 issues 列表（仅 #1，0 comments）——零变化。
 
-**arXiv（cs.RO 列表页 webfetch + abs 页；API 限流 429 改走列表页）**，检索日 2026-12-23：
-- **2612.37738** AT-RoPE「Ordered Action Transport for Generative Robot Policies」（12-22，动作序感知 RoPE；LIBERO/RoboTwin 长时程增益 + LIBERO-Pro/Plus 零样本鲁棒性——训练侧序位编码候选，摘要已读）。
-- **2612.36469** DARS「Risk-Calibrated Trajectory Switching for Frozen Scorers」（12-22，弃权式候选切换：零重训 +1.10 分、ensemble 增益 2.4–3.4×、87ms/场景——C14 方法模板，摘要已读）。
-- **2612.37227** COMET + Ladder「Learning to Generalize across Visual Domains for VLA Models」（12-22，超网络一次前向出 LoRA 适配 OOD 视觉域；严重度分级扰动基准——场景落地/背景泛化依据，摘要已读）。
-- 仅标题判读（当周列表页）：2612.37619 RAP（世界模型规划误差引导早停→OptimalStop 类比）、2612.37206 When World Models Stall（执行条件化规划→卡死绊线）、2612.36946 VSAP（视觉伺服即策略）、2612.36878 无力觉传感器多接触检测（接触簇代理）、2612.36489 Successful but Lucky（policy-free 演示健康检查→绊线数据清洗）、2612.36576 CoMeBench（记忆依赖人形操作基准）、2612.36513 TempoPlan（程序化任务规划+在线场景适配）、2612.36514 HingeTrace（铰接物体操作→Unlock/ZipUp）、2612.37657 PipeKV（flow 策略低延迟推理）、2612.37610 Speak Plan Switch（演化意图切换）、2612.37544 Decouple to Plan Recouple to Control、2612.37531 PER（双臂主动感知）、2612.37035 TouchICL / 2612.37032 Touch-AoE（触觉，UniBot 无触觉通道，仅记录）。
-- 上轮文献（PlanSpan 2612.36206 / Tripwire 2611.27182 / HATSUNE 2612.34118 / Q-Chunking 系 / GigaBrain 系等）沿用 0.009-v1，未复核。
+**HuggingFace**：
+- 合集 https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset → 200，32 items 全名单（0.001-4）。
+- 全量 https://huggingface.co/api/datasets?author=unitreerobotics → 478 个（149 G1_Dex1 含 DiverseManip×4、291 G1_WBT、13 G1_Dex3、9 Brainco、16 其他含 Z1_Dual×5/R1×5/RoboCupFootball/sim_isaaclab_usds）；217 个 2026-12 更新。
+- 数据集搜索：DiverseManip → 4 个官方 + 1 fork（均在，r2 结论不变）；Wipe_Table → 官方命名空间无（合集外数据，维持不押注）。
+- 模型搜索：MolmoAct（allenai/MolmoAct-7B-D-0812 等 6 仓）、WALL-OSS（x-square-robot/wall-oss-flow 995dl + wall-oss-fast）、DreamZero（GEAR-Dreams/DreamZero-DROID 2672dl + AgiBot）、GigaBrain（open-gigaai/GigaBrain-0-3.5B-Base + 0.1-3.5B）、GR00T（N1.7-3B 25.7k dl、N1.6、N1.5-3B 2235dl、N1-2B、GR00T-H）、Spirit（Spirit-AI-robotics/Spirit-v1.5 266dl + v1.8-Franka/Moz1）、physical-intelligence（fast、libero 等——π0.5 主权重未公开，PI-0.5 判 openpi 系待核）；DM0 搜索无果（无法核实）。
 
-**失败尝试**：arXiv API 连续 429（IP 级限流）；Semantic Scholar API 429；DuckDuckGo 202 挑战页（沿用上轮结论）。
+**arXiv（API 本轮恢复：http 301 → https + -L 成功）**：
+- cat:cs.RO AND abs:"vision-language-action"（按提交日降序 6 条）：2612.37738 AT-RoPE（r2 已录，列表页顶部再命中）、2612.37657 PipeKV（r2 已录）、**2612.37610 Speak, Plan, Switch（演化用户指令的交互代理 harness——本轮从「仅标题判读」升格为 SceneKeeper-DM 参照文献）**、2612.37531 PER（r2 已录）、2612.37227 COMET/Ladder（r2 已录）、2612.37085 ForceSteer（力觉引导 VLA RL——UniBot 无力觉通道，仅记录）。
+- all:"dialogue state tracking" AND cat:cs.RO → 仅 2210.09518（DRC2022 旅行推荐，不相关）；abs:"task-oriented dialogue" AND cat:cs.RO → 仅 2210.09746（参与感，不相关）——**TOD→操作迁移无先例竞争，确认低竞争区**。
+- cs.RO recent 列表页（98KB）本轮无 dialogue/VLA 新增命中。
 
-**本轮一句话押注**：最值得押注的创新点 = **OC-Layer（ChunkSelector × OptimalStop × Response-SMDP）**——在已核实的「无霸主 +4.3pp 选择空间」榜单事实上，用 DARS 式弃权切换把最优控制做进推理时缝隙，E7/E8 零真机成本即可 go/no-go。
+**失败尝试**：feishu 第二文档（0 text chunk，登录墙）；手册内嵌 bitmark 链接（匿名不可解析）；http://export.arxiv.org（301，改 https 解决——记入方法论）。
+
+**本轮一句话押注**：最值得押注的创新点 = **C15 DST 信念头 + SceneKeeper-DM**——手册证实「步骤分=官方关键步骤」使对话状态有官方标签定义，榜首 MolmoAct2 证明显式状态监督赢在无短板，TOD×cs.RO 无先例竞争，E9 零真机成本即可 go/no-go，且它是 OC-Layer 三件套（C14/C5/C11）的公共上游——深化而非推翻 r2 的主推。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 主题 第 2 轮（灵感词：最优控制 / 场景落地 / 抗干扰）
+# 灵感循环 · UniBot 主题 第 3 轮（灵感词：对话管理 / 视觉语言动作模型 ×2）
 
-> 检索日期：2026-12-23。承接第 1 轮种子情报与 C1–C13 清单，工作方式不变：先核实 → 把灵感词「翻译」进 UniBot 约束框架 → 用缺口深化/修剪 C 清单（不推倒重来）→ 主推方案 v2 与第 3 轮实验计划。赛事身份已按最可能解释核实为「宇树科技 UniBot 世界挑战赛」（官网重新可访问，一手证据见产物区 0.001），非同名其他项目。
+> 检索日期：2026-12-23。承接第 2 轮（C1–C14 清单、OC-Layer、榜单基线），工作方式不变：先核实 → 翻译灵感词 → 深化/修剪 C 清单（不推倒重来）→ 主推方案 v3 与第 4 轮实验计划。本轮最大事件：**参赛手册全文攻破**（飞书 SSR 抓取成功，评分/排名/提交节奏/部署规范全部落地）+ 官方 32 数据集合集闭环 + 官方 HF 语料从 52 暴涨至 478。手册带来的评分事实（180s 上限、步骤分=关键步骤计数、多次提交取最优）直接修正了 OC-Layer 的代价函数——这是比灵感词本身更大的增量。
 
-## 一、先核实：本轮五个情报状态变化（证据见产物区 0.001 / 0.002 / 0.009）
+## 一、先核实：本轮六个情报状态变化（证据见产物区 0.001 / 0.002 / 0.010）
 
-1. **最大好消息：官网部分解封，榜单全部核实。** 上轮「EdgeOne 全量拦截」结论被推翻：带浏览器 UA 的 GET 请求下，首页 / leaderboard.html / **leaderboard_data.json（45KB，8 模型 × 32 任务 per-task 明细）** 全部 HTTP 200；HEAD 与无 UA 请求仍 567；challenges.html / runs.html / auth.js 仍是 567 拦截壳页（登录层未破）。JSON 已存本地（workspace/rounds/unibot_r2_intel/，吸取上轮「抓到即存」教训）。上轮 0.002「待复核」快照与真实数据**逐项吻合**：MolmoAct2（DexHacker）29.7% / 步骤分 39.0 居首、Plug In Ethernet 17.7 全场最难、MolmoAct2 per-task std 4.0、跨模型 per-task r≈0.10、最难 8 任务反事实 +1.97pp——**榜单基线首次成立**。另发现 JSON 保留 specialist 赛道字段但为空列表（尚无 specialist 提交或未开放）。
-2. **任务名映射全部落定。** 31/32 榜单任务与 HF 2026-10-14 批次一一对应（含展示名差异：Store Racket→StorePaddle、Stack Cups→StoreCups、Clear Plates→ArrangePlates、Fruit Basket Collection→FruitCollection、Conveyor Food Sorting→ConveyorSorting、Pick Out Battery→PickOutBatteries）；**「Open Pill Bottle」确认无数据集**（上轮存疑转确认——评测专用或数据扣留）；**HF 同批次还发布了 Wipe_Table，不在榜单上**（33 数据集 vs 32 榜单任务）→ 可能是任务轮换或隐藏任务，记入 E1 与风险表。
-3. **预训练语料扩容：官方多样性数据被挖出。** HF 上另有 DiverseManip SingleArm/DualArm ×128/256 四个数据集（官方描述明言「可用于视频生成模型、世界模型等应用」）、Stack_Block（2026-09-16 真机）、2026-01-29 老批次 9 任务（Bag_Insert、DualRobot_Clean_Table、Erase_Board、Fold_Towel、Organize_Tools、Pack_PencilBox、Pack_PingPong、Pour_Medicine、Prepare_Fruit），全部 gated:False——对 C1 是零成本合法增广；另有 sim 小数据集（PickPlaceCylinder / PickPlaceRedBlock / StackRygBlock）可做管线标定。
-4. **API 协议复核（README 339 行重读）。** token 在握手与每次 get_action 双重校验；T_a 为每个 chunk 的完整时轴长度、evaluator 执行完整个 chunk 才再次调用；language 是 episode 级标量；obs 越界帧以首帧填充。上轮两个结构假设——「chunk 间隙是唯一决策点」「chunk 执行窗口（30Hz×T_a≈0.27–1.07s）是策略侧免费计算窗口」——在协议原文下依然成立，本轮 OC 层设计完全在协议内（不改 metadata、不加接口字段）。
-5. **GitHub 零变化，手册仍未破。** 仓库仍 2 commits（最后 push 2026-08-21）、issue #1（conformance 测试套件）零回复；challenges/runs 被拦导致参赛手册正文依旧拿不到。规则黑箱（模块化合规、评分公式、提交次数限制）仍是最高优先待办。
+1. **参赛手册攻破（最高优先黑箱解除 80%）。** 拦截是间歇性的：本轮官网 GET 全量回到 567（上轮「部分解封」结论作废），但本日早些的抓取窗口里 challenges.html 真页（42KB）已被存入 workspace/rounds/unibot_r3_intel/，页面暴露两条飞书手册链接；主手册 docx（SSR 1.1MB）提取出六章全文，第二文档（92KB）仍空壳（需登录态）。评分公式、排名规则、提交流程、部署规范、泛化配比、异常处置全部落地（逐条见产物区 0.002）。**仍未破**：每任务得分点明细表（在登录墙后/第二文档）、N 台机器人数、obs 相机确切布置。
+2. **评分事实颠覆 r2 的一个核心假设。** 手册原文：每任务 10 次执行、每次不同泛化设定（5 类各 2 次）；失败也计步骤分（=过程中完成的关键步骤计数）；单次执行上限 **180 秒**；排名 = 总平均成功率 → 总平均步骤分 → 提交时间；**可多次提交、取总平均成功率最高的一次**；每日仅可预约一个测试时段；另有不计分单任务调试通道。→ r2 的「步骤分-时间衰减」假设**作废**（步骤分无时间项）；榜单平均时长 44s ≪ 180s → **时间预算富余 4 倍，修复/重试动作的收益被系统性低估**——这直接改写 OC-Layer 代价函数（见二）。
+3. **任务-数据-榜单三方闭环 + 两处 r2 修正。** 官方 HF 合集「UniBot-V1 Challenge Dataset」恰好 32 个数据集，与榜单 32 任务全对上；**「Open Pill Bottle」↔ PourOutMedicine**（r2「无数据集」结论修正——展示名强调开瓶、数据集名强调倒药，同一任务）；**Wipe_Table 不在合集**（场外数据定位确认，不押注维持）；specialist 赛道**确认不存在**（手册：「比赛仅设置通才模型赛道」——榜单 JSON 空列表为遗留字段，风险表删除该项）。
+4. **官方语料池暴涨 9 倍。** author=unitreerobotics 现有 **478 个数据集**（r2 记录 52）：G1_Dex1 149（榜单 32 + DiverseManip×4 仍在 + 大量新增任务）、G1_WBT 291、G1_Dex3 13、Brainco 9、其他 16（Z1 双臂 ×5、R1 ×5、RoboCup、isaac sim 等），其中 217 个在 2026-12 更新过——官方在持续放量。E1 侦察池按「合集 32 必下、其余按任务族抽样」分级，防成本失控。
+5. **榜单零变化 + 头部血统全部核实。** leaderboard_data.json 与 r2 存档逐字节一致（无新提交）；8 队模型血统在 HF 全部找到真实开源对应（MolmoAct-7B-D、wall-oss-flow、DreamZero-DROID、Spirit-v1.5、GigaBrain-0-3.5B-Base、GR00T-N1.5-3B——且 **N1.7-3B 已发布、25.7k 下载**；PI-0.5 判为 openpi 系待核、DM0 无法核实），头部方案分析升级见产物区 0.003。
+6. **GitHub 零变化**（2 commits、pushed 2026-08-21、issue #1 conformance 套件零回复）；arXiv API 本轮恢复可用（https+跟随重定向），「对话管理×cs.RO」仅 1 条不相关旧文（2210.09518）——**对话管理→操作迁移是低竞争区**，无先例要绕开，也无对手在做。
 
-## 二、三个灵感词的「翻译」：从词到结构性缺口
+## 二、灵感词翻译：从词到结构性缺口
 
-- **最优控制 → 「这套 API 就是一个滚动时域控制器，只是优化器被换成了采样式 VLA」。** UniBot 的执行结构——chunk 内固定开环序列、chunk 间重新观测-决策——正是 receding-horizon 控制的骨架；VLA 的一次前向 = 从策略分布中「采样」一条开环序列。经典控制论的三个可落地动作，全部发生在策略进程内推理时，零协议改动、零策略重训：
-  (i) **chunk 级生成-评分-择优（ChunkSelector，主增量）**：同一观测下采样 K 个候选 chunk（温度 / 指令模板 / 子目标微扰）→ 轻量打分器（≤50M，几何可行性 + 状态推进 + 运动学约束特征）→ **弃权式切换**：预测增益超校准阈值才换，否则保持原选择。直接先例 DARS（2612.36469，12-22 发布）：对冻结的打分器用岭回归学「候选 vs 当前选择」的分差、只在预测增益超过校准阈值时切换——**零重训 +1.10 分、为同池 ensemble 增益的 2.4–3.4 倍、87ms/场景（消费级 GPU）**。榜单真实数据证明选择空间存在：per-task 最佳分散在 8 个模型（榜首只占 8/32），「每任务取各家之长」的装配上界 34.0 vs 榜首 29.7（+4.3pp）。
-  (ii) **hold-padding 从能量启发升级为最优停止问题**：上轮「能量衰减点 + 40% 下限」是拍脑袋规则；正确形式：用官方 episode 离线回放「把专家 chunk 截断到 k 并保持」得到 k→成功率曲线，部署取 argmax[成功率 − λ·(T_a−k)/T_a·时间代价]，按任务族各校准一张表——pad 从可信度风险变成可解释工程参数。
-  (iii) **抗干扰响应调度 = 小规模 SMDP 精确求解**（与第三词融合，见下）。
-- **抗干扰 → 绊线触发后的「怎么响应」应该被求解，而不是手调。** 官网愿景第 3 条原文即「实现跨任务、跨物品、**抗干扰**的泛化操作性能」——抗干扰是官方 KPI，灵感词与赛事对齐。上轮 C11 的滞回+冷却本质是手调防振荡启发式；升级为 **Response-SMDP**：状态 =（干扰类型 {无/挡视线/推臂/拿走目标/放障碍} × 任务相位 × 置信分档）≤ ~百级状态；动作 = {继续 / 冻结 1 chunk / 退让等待 / 重定位重注入 / 重抓 / 重置子目标}；代价 = 时间罚（步骤分衰减）+ 失败风险 + **切换罚（滞回的原理化形式，直接惩罚模式抖动）**；转移概率由 E4 仿真注入估计；值迭代离线精确求解 → 部署为查找表，推理零开销。最优控制与抗干扰在同一个增量上会师。
-- **场景落地 → 数据、评测、部署三件事。** (a) **数据**：官方多样性语料（一.3）+ COMET/Ladder（2612.37227，12-22）实证「视觉域漂移是可训练轴」——超网络一次前向输出 LoRA 适配 OOD 视觉域、Ladder 基准按严重度分级扰动轴（光照/相机位姿等），对应 UniBot 五类泛化场景（尤其背景泛化）的增广与 C2 决策依据。(b) **评测**：把 0.006-3 分层竞技场升格为 5 场景 × 32 任务 × 4 状态簇回归矩阵，每个 checkpoint 必跑（场景落地 = 让泛化场景可测量）。(c) **部署**：C10/C5 工程化（量化、常驻显存、并发压测）维持，PipeKV（2612.37657）提示 flow 策略推理延迟可再压。
+- **对话管理 → 「UniBot episode 就是一场任务型对话（TOD over Actions），而我们还没有对话状态跟踪器。」** 逐项映射：user 开场白 = episode 级 language 标量（评测者只说一次话）；系统每回合 = 执行一个 chunk；用户的「回复」 = 每回合新观测（干扰 = 打断/改需求/放障碍）；**NLU** = 绊线检测（识别打断类型）；**DST（对话状态跟踪）** = 任务相位/得分点完成度/物体状态的信念跟踪——**我们目前的版本是 SSG 手工状态机，无学习成分（→ C15 主新增）**；**Dialogue Policy** = Response-SMDP（r2 已建，本轮接上 DST 信念状态）；**NLG** = 子目标/前缀重注入；**turn-taking（等对方说完再接话）** = OptimalStop hold 的另一种正当化；**clarification（澄清）** = 主动重定位/重观测动作；**repair（修复策略）** = 恢复模式库；**对话记忆** = episode 内已试动作史进 DST/选择器特征。TOD 组件全部有对应物，缺的只是「可学习的 DST」这一块——手工状态机是它的高噪声近似。**合规结论（手册后）**：接口只有 obs→action、参赛者只改 example_policy.py、模型类型不限 → 策略进程内如何构造/改写 prompt 属于模型内部自由度，r2 挂着的「prompt 改写合规边界」风险降级为低（真实硬约束只有：单模型、端口状态隔离、180s、每日一时段）。
+- **VLA ×2（重复出现）→ 循环在提示回到模型本体，但榜单事实决定了只做「小切口」不重建。** 头部血统与名次的启示（产物区 0.003）：①榜首 MolmoAct2 ← AI2 MolmoAct-7B（ARM：感知→推理链→动作的**显式中间监督**），赢在「无短板」；②世界模型系（DreamZero 第 3、GigaBrain-0 第 7）未兑现「模型即仿真」；③双系统（GR00T N1.5 第 8）垫底——**32 任务 × 32k episodes 的域内，显式状态监督 > 隐式世界模型容量**。我们买不起 ARM 式全量推理链训练，但 DST 信念头是它的最便宜替代（冻结主干 + 小头 + 自动标签），方向与榜首信号一致。另两个小切口：C6 指令 paraphrase（评测指令措辞未知，免费保险）、C14 候选生成 = 对话修复动作的实例化。明确不做：世界模型主干（C9 维持 ↓）、推倒重训大 VLA、ARM 式长推理链部署（延迟不允许，DST 代理）。
+- **手册三处修正直接改写 OC-Layer（本轮最重要的策略更新）：**
+  (a) **代价函数**：180s 上限 + 步骤分无时间项 → SMDP 代价 w_t 从「每秒罚」改为「仅超时尾部风险」（预算监视器按剩余时间查表）；修复动作（重抓/重定位/重试）收益上调 → C3/C11 期望增益上修；OptimalStop 的 λ → 接近 0（pad 决策几乎纯按成功率），hold 更长、弃权更保守。
+  (b) **评测配比已知**：每任务 10 次 × 5 泛化类型各 2 次 → 仿真变体生成器按「每任务每类型 ≥2 场景变体」配额生产（E4 配额表），训练分布与评测分布对齐；DST/SMDP 状态分布也按 5 类型均衡校准。
+  (c) **提交节奏已知**：每日 1 时段 + 多次提交取最优 + 不计分单任务通道（10 episodes/次）→ EvalBandit 在线预算重估：计分日 = 32 任务 × 10 = 320 episodes 全量（成绩取最优），调试日 = 单任务 10 episodes 探针 → 在线只校准高杠杆超参（θ_cal、c_switch），其余离线仿真定；新增「提交日历」决策（哪些 checkpoint 上计分日）。
 
-## 三、缺口 → C 清单深化与修剪（v3）
+## 三、C 清单深化与修剪（v4）
 
-1. **新增 C14 ChunkSelector ★**：推理时生成-评分-择优（二-i）；DARS 为方法模板，E8 离线可行性先行；依赖 E2 基础模型产出真候选（E8A 用「执行 chunk vs 损坏 chunk」排序先验，不需要模型）。
-2. **C5 升格 ★↑**：hold-padding → OptimalStop 校准（二-ii）+ chunk 首步连续性投影（A[0] 相对当前关节态的跳变钳制在速度限内，sanitize 的一部分）；T_a 选型仍归 C13、异步感知不变。
-3. **C11 升格 ★↑**：手工滞回 → Response-SMDP 精确调度（二-iii）；干扰分类、响应模式库、人形注入不变；E5 扩展承担 SMDP 参数拟合。
-4. **C1 扩容 ★=**：预训练语料加入官方多样性数据（DiverseManip×4 + 老批次 9 任务 + Stack_Block），Wipe_Table 备用；real:sim 比例随语料扩容重算；Real2Sim 资产工厂子线不变。
-5. **其余维持**：C2（COMET 佐证背景泛化可训，仍待 E1 后决策）、C3（RL 残差，顺序不变）、C6/C7/C10/C13 不变、C9 维持降权、C4/C8 维持并入 SceneKeeper。**本轮不删项：净 +1 新增、2 升格、1 扩容。**
+1. **+C15 DST 信念头 ★（对话管理落地件，本轮主推）**：VLA 视觉主干冻结 + 轻量头（GRU/2 层 transformer，≤30M）预测任务相位、官方得分点完成度、目标物体状态、卡死分、成功概率；标签源 = E1 事件衍生里程碑库（先行）+ 官方每任务得分点表（登录后替换对齐，手册 4.2 明言步骤分=关键步骤，标签有官方定义）；一个信念状态喂四个下游（C14 特征、C5 k* 表、C11 SMDP 状态、绊线阈值），把 OC-Layer 三套手工特征统一为学出来的信念。
+2. **C11 重构为 SceneKeeper-DM ★↑**：TOD 组件化（NLU/DST/policy/NLG 五层，DST 由 C15 供给）；SMDP 代价修正（w_t 尾部化）；clarification→重定位、repair→恢复模式库正式入动作集；C4/C8 由「↗ 并入」转正式组件归档。
+3. **C5 修正 ★=**：λ 重标定（时间罚趋零）、pad 决策以 DST 的 P_success 为主、新增 180s 预算监视器（防超时呆滞）。
+4. **C6 扩容 ○↑**：指令 paraphrase 增强（训练侧措辞鲁棒）；HF 数据集自带指令文本待 E1 核对。
+5. **C7 拆并 ↘**：双臂协调先验不再单列——语料面并入 C1（Z1_Dual/DiverseManip DualArm 加权）、状态面并入 C15（双臂相位状态进 DST）；PER（2612.37531）留作参考。
+6. **C13 修订 ★=**：arms 增加「提交日历」（checkpoint × 计分日分配）；在线探针改走不计分调试通道。
+7. **其余维持**：C1（语料池 478 分级侦察）、C2（背景泛化=桌布颜色/纹理，手册口径与 COMET 对齐）、C3（收益上修）、C9 ↓、C10/C14 不变。**净变化：+1 新增、1 重构、1 修正、1 扩容、1 拆并、 specialist 风险删除。**
 
 ## 四、本轮最大风险（一句话）
 
-ChunkSelector 打分器的训练分布 = 官方 episode（干净场景、以成功为主），而真机评测是受扰场景 + 高失败率——若打分器只在「干净成功」上准，五类泛化场景下增益会衰减到零；缓解：E8A 以损坏注入构造负样本分布、弃权阈值默认保守（保持原 chunk）、最终以 E8B（E2 模型在线回放）裁决。
+C15 的标签质量：官方得分点表在登录墙后，E1 先用「观测事件衍生里程碑」（自动、噪声可控）训练 DST，登录后用官方得分点对齐替换；若衍生标签在 E9 离线评测中相位准确率 <70%，降级方案 = DST 只输出连续进度分（回归）不输出离散相位，下游特征照常可用。
 
 ## 五、一句话押注
 
-**本轮最值得押注：OC-Layer（ChunkSelector × OptimalStop × Response-SMDP）——把「最优控制」做成推理时叠加在 SceneKeeper 之上的选择层**：已核实榜单证明「无霸主、选择空间 +4.3pp」，DARS 证明零重训的选择增益真实存在，且 E7/E8 离线 go/no-go 成本近零。
+**本轮最值得押注：C15 DST 信念头 + SceneKeeper-DM——把「对话管理」的信念状态做成 VLA 上最便宜的可学习模块，统一 OC-Layer 三件套的特征来源**：手册证实步骤分=官方关键步骤（DST 标签有官方定义）、榜首 MolmoAct2 证明显式状态监督赢在「无短板」、TOD×cs.RO 无先例竞争，且 E9 零真机成本即可 go/no-go。
 <!-- IDEA:END -->

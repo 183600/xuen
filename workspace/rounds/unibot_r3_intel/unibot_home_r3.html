@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home | UniBot World Challenge</title>
+  <meta name="description" content="UniBot 世界挑战赛官方主页 / UniBot World Challenge official site">
+  <link rel="icon" href="assets/favicon.svg?v=1" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="ui.css?v=10">
+  <link rel="stylesheet" href="ui-tables.css?v=5">
+  <link rel="stylesheet" href="index.css?v=12">
+  <style>
+    .wx-modal{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center}
+    .wx-modal.open{display:flex}
+    .wx-modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+    .wx-modal-card{position:relative;background:#fff;border-radius:12px;padding:18px;max-width:340px;width:86vw;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center}
+    .wx-modal-card img{width:100%;height:auto;border-radius:8px;display:block}
+    .wx-modal-cap{margin:12px 0 0;font-size:14px;color:#333}
+    .wx-modal-close{position:absolute;top:6px;right:10px;border:none;background:none;font-size:26px;line-height:1;color:#888;cursor:pointer}
+    .wx-modal-close:hover{color:#222}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand"><span class="lang-zh">UniBot 世界挑战赛</span><span class="lang-en">UniBot World Challenge</span></div>
+      <div class="topbar-controls">
+        <nav>
+          <a href="index.html" class="active">首页 / Home</a>
+          <a href="challenges.html">挑战赛 / Challenges</a>
+          <a href="runs.html">运行记录 / Runs</a>
+          <a href="leaderboard.html">排行榜 / Leaderboard</a>
+        </nav>
+        <label class="lang-switch no-i18n" for="langSelect" title="语言切换 / Language switch">
+          <select id="langSelect" aria-label="语言切换 / Language switch">
+            <option value="zh">中文 / Chinese</option>
+            <option value="en">英文 / English</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <section class="home-hero">
+      <div class="home-hero-grid"></div>
+      <div class="home-hero-scan"></div>
+      <span class="home-hero-corner tl"></span>
+      <span class="home-hero-corner tr"></span>
+      <span class="home-hero-corner bl"></span>
+      <span class="home-hero-corner br"></span>
+
+      <div class="home-hero-inner">
+        <div class="home-hero-text">
+          <span class="home-hero-kicker">Embodied AI · Manipulation · 2026</span>
+          <h1 class="home-hero-title">
+            <span class="lang-zh">UniBot <span class="hl">世界挑战赛</span></span>
+            <span class="lang-en">UniBot <span class="hl">World Challenge</span></span>
+          </h1>
+          <p class="home-hero-subtitle">
+            <span class="lang-zh">
+              <span class="hero-lead">本赛事直击具身智能大模型在真实世界泛化性不足的核心瓶颈，望汇聚全球顶尖力量，在复杂多变的桌面任务中全面检验单模型多任务的通用性能，赛事围绕抓取、放置、双手协调等任务，开展统一、规模化的真实硬件泛化评测</span>
+            </span>
+            <span class="lang-en">
+              <span class="hero-lead">This challenge targets a core bottleneck — the limited real-world generalization of embodied-AI foundation models — gathering top teams worldwide to comprehensively evaluate single-model, multi-task general performance across complex, varied tabletop tasks, centering on grasping, placement and bimanual coordination with unified, large-scale evaluation on real hardware.</span>
+            </span>
+          </p>
+          <div class="home-hero-actions">
+            <a class="ris-btn ris-btn-primary" href="challenges.html">
+              <span class="lang-zh">前往挑战赛</span><span class="lang-en">Enter Challenges</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="ris-btn ris-btn-ghost" href="leaderboard.html">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M6 17h4V9H6zM10 17h4V5h-4zM14 17h4v-6h-4z"/></svg>
+              <span class="lang-zh">查看榜单</span><span class="lang-en">View Leaderboard</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="home-hero-visual">
+          <div class="home-hero-ring"></div>
+          <div class="home-hero-ring r2"></div>
+          <div class="home-hero-logo-shell">
+            <img class="home-hero-logo" src="assets/unitree-logo.svg" alt="Unitree Robotics 官方 Logo">
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="home-section">
+      <div class="home-section-head">
+        <div>
+          <h2 class="home-section-title"><span class="lang-zh">UniBot-V1 挑战赛排行榜</span><span class="lang-en">UniBot-V1 Challenge Leaderboard</span></h2>
+          <p class="home-section-sub"><span class="lang-zh">UniBot-V1 挑战赛榜单按平均成功率与步骤分综合排序</span><span class="lang-en">The UniBot-V1 Challenge ranking, sorted by average success rate and step score</span></p>
+        </div>
+        <a class="ris-btn ris-btn-ghost" href="leaderboard.html">
+          <span class="lang-zh">完整榜单</span><span class="lang-en">Full Leaderboard</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+
+      <!-- Teaser: the real top-8 preview IS rendered into #homeLbBody below, but
+           the card carries an INLINE blur + the overlay is shown INLINE, so the
+           mask exists on the very first paint (independent of ui.css caching / JS
+           timing). Data is injected into an already-blurred card, so it can never
+           flash unmasked. -->
+      <div class="teaser-wrap" style="position:relative;overflow:hidden;border-radius:18px">
+        <div class="leaderboard-card" id="homeLbCard" style="filter:blur(3.5px);opacity:.72;pointer-events:none;user-select:none" inert>
+          <table class="table">
+            <thead>
+              <tr>
+                <th><span class="lang-zh">排名</span><span class="lang-en">Rank</span></th>
+                <th style="text-align:left"><span class="lang-zh">模型/用户</span><span class="lang-en">Model/User</span></th>
+                <th><span class="lang-zh">成功率</span><span class="lang-en">Success</span></th>
+                <th><span class="lang-zh">步骤分</span><span class="lang-en">Step Score</span></th>
+              </tr>
+            </thead>
+            <tbody id="homeLbBody"></tbody>
+          </table>
+        </div>
+        <div class="teaser-overlay" id="homeOverlay" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:6;padding:24px;background:radial-gradient(64% 62% at 50% 47%, rgba(8,11,20,.62) 0%, rgba(8,11,20,.32) 56%, rgba(8,11,20,0) 84%), linear-gradient(180deg, rgba(8,11,20,.18), rgba(8,11,20,.32))">
+          <div class="coming-soon">
+            <span class="cs-badge"><span class="lang-zh">即将发布</span><span class="lang-en">Coming Soon</span></span>
+            <span class="cs-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16"/><path d="M7 21V9H4v12"/><path d="M13.5 21V3h-3v18"/><path d="M20 21v-8h-3v8"/></svg></span>
+            <h3><span class="lang-zh">排行榜</span><span class="lang-en">Leaderboard</span></h3>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-section">
+      <div class="home-section-head">
+        <div>
+          <h2 class="home-section-title"><span class="lang-zh">赛事愿景</span><span class="lang-en">Vision</span></h2>
+          <p class="home-section-sub"><span class="lang-zh">加速推动人形机器人真实世界通用操作能力</span><span class="lang-en">Accelerating general-purpose manipulation capabilities for humanoid robots in the real world</span></p>
+        </div>
+      </div>
+
+      <div class="home-features">
+        <article class="home-feature">
+          <span class="home-feature-num">01</span>
+          <div class="home-feature-head">
+            <div class="home-feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M5 20v-6l4-3 3 2 3-4 4 4v7"/><circle cx="18" cy="6" r="2"/><path d="M16.5 7.3L15 9"/></svg>
+            </div>
+            <h3><span class="lang-zh">构建高质量真机数据与多机评测集群</span><span class="lang-en">Building high-quality real-robot data and a multi-robot evaluation fleet</span></h3>
+          </div>
+        </article>
+
+        <article class="home-feature">
+          <span class="home-feature-num">02</span>
+          <div class="home-feature-head">
+            <div class="home-feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>
+            </div>
+            <h3><span class="lang-zh">实现跨任务、跨物品、抗干扰的泛化操作性能</span><span class="lang-en">Achieving generalizable manipulation across tasks and objects, robust to disturbances</span></h3>
+          </div>
+        </article>
+
+        <article class="home-feature">
+          <span class="home-feature-num">03</span>
+          <div class="home-feature-head">
+            <div class="home-feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><path d="M12 7.2v3M6.5 13.5h11v6h-11z"/><path d="M8.5 19.5v2M15.5 19.5v2M9 13.5l-2.2-2.2M15 13.5l2.2-2.2M10 16.2h4"/></svg>
+            </div>
+            <h3><span class="lang-zh">打造人形机器人泛化操作评测体系</span><span class="lang-en">Building a generalization benchmark for humanoid manipulation</span></h3>
+          </div>
+        </article>
+
+        <article class="home-feature">
+          <span class="home-feature-num">04</span>
+          <div class="home-feature-head">
+            <div class="home-feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6S3.5 12 3.5 12z"/><circle cx="12" cy="12" r="2.5"/></svg>
+            </div>
+            <h3><span class="lang-zh">加速人形机器人通用操作能力落地</span><span class="lang-en">Accelerating the real-world deployment of general-purpose manipulation for humanoids</span></h3>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="home-cta">
+      <div>
+        <h2><span class="lang-zh">准备好接受挑战了吗？</span><span class="lang-en">Ready to take the challenge?</span></h2>
+        <p><span class="lang-zh">提交模型、运行评测、登上 UniBot-V1 挑战赛排行榜</span><span class="lang-en">Submit a model, run the benchmark, climb the UniBot-V1 Challenge leaderboard</span></p>
+      </div>
+      <div class="home-cta-actions">
+        <a class="ris-btn ris-btn-primary" href="challenges.html">
+          <span class="lang-zh">前往挑战赛</span><span class="lang-en">Go to Challenges</span>
+        </a>
+        <a class="ris-btn ris-btn-ghost" href="runs.html">
+          <span class="lang-zh">查看运行记录</span><span class="lang-en">Browse Runs</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="home-contact">
+      <h2 class="home-section-title" style="text-align:center;display:block;"><span class="lang-zh">联系方式</span><span class="lang-en">Contact</span></h2>
+      <div class="home-contact-row">
+        <a class="home-contact-link" href="mailto:challenge_support@unitree.com" title="邮箱 / Email">
+          <img src="assets/icons/email.svg" alt="Email"><span>challenge_support@unitree.com</span>
+        </a>
+        <a class="home-contact-link" href="https://github.com/unitreerobotics/unibot_submission" target="_blank" rel="noopener noreferrer" title="GitHub">
+          <img src="assets/icons/github.svg" alt="GitHub"><span>GitHub</span>
+        </a>
+        <a class="home-contact-link" href="https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset" target="_blank" rel="noopener noreferrer" title="Hugging Face">
+          <img src="assets/icons/huggingface-mono.svg" alt="Hugging Face"><span>Hugging Face</span>
+        </a>
+        <a class="home-contact-link" href="https://discord.gg/mhbdQpkf9Z" target="_blank" rel="noopener noreferrer" title="Discord">
+          <img src="assets/icons/discord.svg" alt="Discord"><span>Discord</span>
+        </a>
+        <a class="home-contact-link" href="#" id="weixinLink" title="微信 / Weixin">
+          <img src="assets/icons/weixin.svg" alt="Weixin"><span>Weixin</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <div class="wx-modal" id="weixinModal" aria-hidden="true">
+    <div class="wx-modal-backdrop"></div>
+    <div class="wx-modal-card" role="dialog" aria-modal="true" aria-label="Weixin">
+      <button class="wx-modal-close" id="weixinClose" aria-label="Close">&times;</button>
+      <img src="assets/contact/wx.png" alt="UniBot challenge contact Weixin QR">
+      <p class="wx-modal-cap"><span class="lang-zh">扫码添加 UniBot 赛事负责人微信</span><span class="lang-en">Scan to add the UniBot challenge contact on Weixin</span></p>
+    </div>
+  </div>
+
+  <footer>
+    © 2026 UniBot World Challenge · Home
+  </footer>
+
+  <script src="lang-toggle.js"></script>
+  <script src="auth.js?v=6"></script>
+  <script src="shared.js?v=1"></script>
+  <script>
+    // Real top-8 preview rendered (blurred) behind the "排行榜即将公开" overlay.
+    // The card is blurred + inert via inline style in the markup, so it is masked
+    // from the first frame — this script only fills it in, never unmasks.
+    (function () {
+      const tbody = document.getElementById("homeLbBody");
+      function rowHtml(m, rank) {
+        return "<tr>" +
+          "<td>" + rankBadgeHtml(rank) + "</td>" +
+          "<td class='no-i18n' style='text-align:left'><span class='lb-model-name'>" + escapeHtml(modelDisplayName(m.model_name)) + "</span>" +
+            "<span style='color:#6b7392;margin:0 7px'>/</span>" +
+            "<span style='color:var(--ris-muted);font-size:0.9rem;text-transform:lowercase'>" + escapeHtml(m.user_name) + "</span></td>" +
+          "<td>" + succBarHtml(m.avg_success_rate) + "</td>" +
+          "<td>" + Number(m.avg_step_score).toFixed(1) + "</td>" +
+          "</tr>";
+      }
+      fetch("leaderboard_data.json")
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          // Sort by avg success rate (desc), tie-break by step score (desc).
+          const top = (data.models || []).slice().sort(function (a, b) {
+            return (b.avg_success_rate - a.avg_success_rate) ||
+                   (b.avg_step_score - a.avg_step_score);
+          }).slice(0, 8);
+          tbody.innerHTML = top.map(function (m, i) { return rowHtml(m, i + 1); }).join("");
+        })
+        .catch(function () { /* blurred backdrop only — silent on error */ });
+    })();
+  </script>
+  <script>
+    (function(){
+      var link=document.getElementById('weixinLink');
+      var modal=document.getElementById('weixinModal');
+      var close=document.getElementById('weixinClose');
+      if(!link||!modal) return;
+      function open(e){ if(e) e.preventDefault(); modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); }
+      function hide(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); }
+      link.addEventListener('click', open);
+      close && close.addEventListener('click', hide);
+      modal.querySelector('.wx-modal-backdrop').addEventListener('click', hide);
+      document.addEventListener('keydown', function(ev){ if(ev.key==='Escape') hide(); });
+    })();
+  </script>
+</body>
+</html>
