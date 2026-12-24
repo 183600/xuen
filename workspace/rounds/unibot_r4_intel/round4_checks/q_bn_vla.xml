@@ -1,0 +1,405 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/rPLavRjDQd3DZRglJIVlh6tDS3A</id>
+  <title>arXiv Query: search_query=cat:cs.RO AND abs:"bimanual" AND abs:"vision-language-action"&amp;id_list=&amp;start=0&amp;max_results=12</title>
+  <updated>2026-12-24T07:38:14Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=cat:cs.RO+AND+(abs:%22bimanual%22+AND+abs:%22vision-language-action%22)&amp;start=0&amp;max_results=12&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>12</opensearch:itemsPerPage>
+  <opensearch:totalResults>143</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.37531v1</id>
+    <title>PER: Learning Active Perception for Bimanual Manipulation via Role and Viewpoint Prediction</title>
+    <updated>2026-12-22T17:24:20Z</updated>
+    <link href="https://arxiv.org/abs/2612.37531v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.37531v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision--language--action (VLA) policies predict robot actions from visual feedback and language instructions. On common bimanual robot platforms, task-relevant regions often occupy few pixels in the distant head-camera view. As the arms move, these regions can also become occluded or fall outside the wrist cameras' fields of view. We propose PER, a bimanual VLA framework that integrates active perception and manipulation. During single-arm manipulation, PER assigns the other arm to observation so that its wrist camera follows the manipulating gripper and provides close-up views of task-relevant regions, while both arms can manipulate together when the task requires it. A Perception Expert predicts each arm's role and five-dimensional relative viewpoint for each step of an action chunk, with the viewpoint specifying the observing camera's position and viewing direction relative to the manipulating gripper. Conditioned on these per-step role and viewpoint predictions, an Action Expert jointly generates both arms' trajectories. PER achieves the highest mean success rate in both simulation and real-world experiments. These results, together with our ablation studies, demonstrate the benefits of explicitly modeling arm roles and relative viewpoints for bimanual manipulation.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-22T17:24:20Z</published>
+    <arxiv:comment>8 pages. Project page: https://hea1or.github.io/PER/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Wenjiang Xu</name>
+    </author>
+    <author>
+      <name>Yanan Hao</name>
+    </author>
+    <author>
+      <name>Pengfei Yi</name>
+    </author>
+    <author>
+      <name>Yingjie Ma</name>
+    </author>
+    <author>
+      <name>Wanting Li</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.36361v1</id>
+    <title>Raiden: Multi-Modal Data Collection and Digital-Twin Policy Evaluation for Bimanual YAMs</title>
+    <updated>2026-12-22T06:13:15Z</updated>
+    <link href="https://arxiv.org/abs/2612.36361v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.36361v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Progress in robot learning relies on collecting demonstrations and evaluating policies, and both demand substantial engineering effort before producing results. We present Raiden, an open-source toolkit for bimanual YAM arms that lowers this cost on both sides. For data collection, it handles camera calibration, multi-modal perception, and teleoperation. For evaluation, it provides policy serving, controlled initial conditions, scoring, and statistically rigorous comparisons. We also present its counterpart, Raiden-Sim, which runs the same pipeline unchanged on a digital twin of the station, so operators can collect demonstrations without robot hardware and policies can be evaluated automatically. We release the twins already tuned to their real stations, along with a benchmark of nine bimanual tasks, each with 200 teleoperated demonstrations. We evaluate two vision-language-action models (VLAs), two world-action models (WAMs), and an agentic vision-language model (VLM) system on all nine tasks, in and out of distribution, totaling 3,150 real rollouts, each repeated in simulation from the same initial condition. Without any simulation finetuning or co-training, the twins agree strongly with real evaluation, with a mean per-task Pearson r of 0.82 for in-distribution initial conditions and 0.86 out of distribution. Pooled over all tasks, the twins also rank the five policies in the same order as the real evaluation. This suggests that Raiden-Sim can identify the most promising policies before real-robot evaluation. Beyond evaluation, the twins let slow agentic systems produce training data for fast policies. Finetuning a VLA on the agent's successful rollouts in simulation raises its real-robot success rate from 13% to 30% while running 9x faster than the agent.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-22T06:13:15Z</published>
+    <arxiv:comment>Project page: https://raiden.tri.global</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name> TRI Raiden Team</name>
+    </author>
+    <author>
+      <name>Anthony Liang</name>
+    </author>
+    <author>
+      <name>Isabella Huang</name>
+    </author>
+    <author>
+      <name>Shun Iwase</name>
+    </author>
+    <author>
+      <name>Muhammad Zubair Irshad</name>
+    </author>
+    <author>
+      <name>Arsh Tangri</name>
+    </author>
+    <author>
+      <name>Chen Xu</name>
+    </author>
+    <author>
+      <name>Ge Yan</name>
+    </author>
+    <author>
+      <name>Basile Van Hoorick</name>
+    </author>
+    <author>
+      <name>Swati Gupta</name>
+    </author>
+    <author>
+      <name>Haruki Nishimura</name>
+    </author>
+    <author>
+      <name>John Shepherd</name>
+    </author>
+    <author>
+      <name>Jonathan Yao</name>
+    </author>
+    <author>
+      <name>Patrick Tree Miller</name>
+    </author>
+    <author>
+      <name>Aijia Yang</name>
+    </author>
+    <author>
+      <name>Thomas Deng</name>
+    </author>
+    <author>
+      <name>Cameron Omid Smith</name>
+    </author>
+    <author>
+      <name>Derick Seale</name>
+    </author>
+    <author>
+      <name>Rodolfo Bravo</name>
+    </author>
+    <author>
+      <name>Emma Dixon</name>
+    </author>
+    <author>
+      <name>Thomas Nong</name>
+    </author>
+    <author>
+      <name>Nicolas Espinosa-Dice</name>
+    </author>
+    <author>
+      <name>Edwardo Martinez</name>
+    </author>
+    <author>
+      <name>Pavel Tokmakov</name>
+    </author>
+    <author>
+      <name>Vitor Campagnolo Guizilini</name>
+    </author>
+    <author>
+      <name>Masha Itkina</name>
+    </author>
+    <author>
+      <name>Krishna Murthy Jatavallabhula</name>
+    </author>
+    <author>
+      <name>Sergey Zakharov</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.34096v1</id>
+    <title>WeaveMem: Scalable Streaming Memory with Interval Dynamics</title>
+    <updated>2026-12-21T06:11:18Z</updated>
+    <link href="https://arxiv.org/abs/2612.34096v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.34096v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Memory is essential for long-horizon manipulation, where past observations help vision-language-action (VLA) models distinguish visually similar situations that require different actions. Existing designs face a trade-off between preserving temporal detail and keeping visual history efficient to access. Sparse keyframes can miss intervening events, while dense video histories accumulate redundant frames and become costly to process. We introduce WeaveMem, a streaming visual memory that organizes demonstration and execution histories into blocks, pairing visual anchors with compact tokens for subsequent changes. Given an anchor frame and its interval frames, DynEx produces these tokens and is trained with latent video reconstruction and motion supervision. New observations extend the active block until the next anchor, allowing WeaveMem to reuse cached features and key-value states along stable prefixes. The training-free DynSelect uses current views, instruction, and robot state to select blocks for action prediction while retaining the full history for later decisions. On RoboMME and MIKASA-Robo-VLA-30, WeaveMem achieves 61.17% and 30.67% success, respectively, and transfers to a physical Dual YAM bimanual robot. In a RoboMME ablation, adding interval dynamics improves mean success by 15.88 percentage points over keyframes alone, with gains in all four task categories. Jointly scaling training data and updates raises RoboMME success to 85.00%, while current-only and keyframe baselines plateau earlier. At inference, WeaveMem also improves readout efficiency: history KV reuse and selection of nine history blocks yield a $1.68\times$ speedup over full-history recomputation, with a 4.75-percentage-point drop in success.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-21T06:11:18Z</published>
+    <arxiv:comment>19 pages, including supplementary material</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Duo Xu</name>
+    </author>
+    <author>
+      <name>Ziyu Wei</name>
+    </author>
+    <author>
+      <name>Ziqin Wang</name>
+    </author>
+    <author>
+      <name>Jie Hu</name>
+    </author>
+    <author>
+      <name>Jiahao Xie</name>
+    </author>
+    <author>
+      <name>Si Liu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.32655v1</id>
+    <title>A2-VLA: Ambiguity-Awareness for Vision-Language-Action Policies</title>
+    <updated>2026-12-19T23:22:27Z</updated>
+    <link href="https://arxiv.org/abs/2612.32655v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.32655v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision-Language-Action (VLA) policies allow for robot manipulation using natural-language instructions and visual observations. However, ambiguous instructions may not provide the needed task information, making multiple objects plausible as manipulation targets. In this paper, we introduce Ambiguity-Aware Vision-Language-Action (A2-VLA), a zero-shot architecture for ambiguity-aware robot manipulation using frozen VLA policies. A2-VLA is the first architecture to jointly address ambiguity in both the natural-language instruction and visual observation. The intended manipulation task and corresponding target object are first inferred and verified using Vision-Language-Model (VLM) scene understanding and open-vocabulary object detection. Visually competing object regions are then inpainted with local background estimates to provide a target-conditioned visual observation. For ambiguous multi-object instructions, sequential object-level subtasks are separated by detecting completion of the current subtask and re-evaluating the updated scene before selecting the next target object. Unlike most existing frameworks, A2-VLA does not require task-specific VLA fine-tuning or additional user clarifications. Experiments in simulated single-arm robot and real-world bimanual robot-manipulation environments validate the higher Success Rates and Normalized Task Scores of A2-VLA compared to state-of-the-art methods. An ablation study confirms the contributions of the main A2-VLA architecture components. Our project page can be found at https://a2vla.github.io/.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-19T23:22:27Z</published>
+    <arxiv:comment>Submitted to IEEE Robotics and Automation Letters (RA-L). Project page: https://a2vla.github.io/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Matthew Lisondra</name>
+    </author>
+    <author>
+      <name>Beno Benhabib</name>
+    </author>
+    <author>
+      <name>Goldie Nejat</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.30283v1</id>
+    <title>CrossMemVLA: Anchor-Event Memory Coupling for Vision-Language-Action Models</title>
+    <updated>2026-12-18T08:22:02Z</updated>
+    <link href="https://arxiv.org/abs/2612.30283v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.30283v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>In long-horizon manipulation, task-relevant visual cues may disappear from view, while similar observations can correspond to different execution stages, requiring robots to recover historical visual evidence and infer task progress from past events. These two processes are interdependent: task progress determines which historical visual evidence is relevant, while that visual evidence, in turn, helps resolve ambiguities in progress inference. Jointly addressing visual evidence retrieval and task progress estimation under a limited memory budget therefore poses a key challenge. To address this challenge, we introduce CrossMemVLA, a sparse predictive memory framework that augments pretrained vision-language-action (VLA) models through anchor-event memory coupling. Visual anchor memory jointly learns keyframe selection and compact visual encoding, storing local candidate features paired with summaries of their source frames. Semantic event memory represents execution history as phase-status records and combines this history with current observations to construct progress-aware queries. The coupling mechanism is bidirectional: progress-aware queries guide dynamic selection of relevant local features within stored anchors, while selected visual evidence is fused with event history for current event recognition and multi-horizon future event prediction. Shared visual evidence and event prediction distributions jointly condition VLA action generation through bounded-length prefixes. Across 17 tasks in RMBench and RoboTwin-MeM, CrossMemVLA achieves mean success rates of 83.2% and 84.0%, respectively, outperforming the corresponding EventVLA configurations by 15.4 and 8.8 percentage points. On three real-robot tasks, CrossMemVLA achieves 70.7% mean success, compared with 1.3% for $π_{0.5}$ and 44.0% for EventVLA on the same bimanual platform.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-18T08:22:02Z</published>
+    <arxiv:comment>8 pages, 4 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Wei Chai</name>
+    </author>
+    <author>
+      <name>Jiahao Zhu</name>
+    </author>
+    <author>
+      <name>Hongqing Liu</name>
+    </author>
+    <author>
+      <name>Di Wu</name>
+    </author>
+    <author>
+      <name>Xuetao Xing</name>
+    </author>
+    <author>
+      <name>Huaxia Xia</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.30045v1</id>
+    <title>TacFRS: Plug-in Flow Reversal for High-Frequency Tactile Revision of VLA Models</title>
+    <updated>2026-12-18T05:00:21Z</updated>
+    <link href="https://arxiv.org/abs/2612.30045v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.30045v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision-language-action (VLA) models offer strong behavioral priors for robotic manipulation, but contact-rich tasks demand rapid feedback that infrequent visual policy updates cannot readily provide. We introduce Tactile Flow Reversal Steering (TacFRS), a lightweight framework that equips pretrained flow-based VLAs with high-frequency tactile action correction while keeping the base policy frozen. TacFRS uses finite-step flow reversal as an action encoding mechanism, mapping predicted action chunks into observation-conditioned structured noise. This representation connects a slow VLA to a fast tactile-conditioned decoder through an asymmetric encoding--decoding architecture. Using this representation, the latest tactile observations, and proprioception, the decoder revises each action between base-policy updates without requiring the VLA to learn a new latent action space. To preserve pretrained behavior while enabling contact-dependent adaptation, we introduce tactile-gated supervision that interpolates between base-policy actions and expert demonstrations according to tactile deviation from a contact-free reference, together with conditional flow matching and endpoint reconstruction objectives. Across four real-world single-arm and bimanual manipulation tasks, TacFRS improves every evaluated task for both backbones, increasing average success from 28.75% to 41.25% for SmolVLA and from 53.75% to 67.50% for $π_{0.5}$. Offline analyses further show that low tactile deviations leave base-policy actions nearly unchanged, whereas high deviations induce larger corrections that reduce ground-truth action error on average.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-18T05:00:21Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Chaoyi Liu</name>
+    </author>
+    <author>
+      <name>Kaiyue Chen</name>
+    </author>
+    <author>
+      <name>Junlai Li</name>
+    </author>
+    <author>
+      <name>Rongxuan Zhang</name>
+    </author>
+    <author>
+      <name>Tianjian Xu</name>
+    </author>
+    <author>
+      <name>Qin Huang</name>
+    </author>
+    <author>
+      <name>Hao Su</name>
+    </author>
+    <author>
+      <name>Rui Chen</name>
+    </author>
+    <author>
+      <name>Jing Xu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.29910v1</id>
+    <title>EventVLA: Where Actions Meet the World</title>
+    <updated>2026-12-18T02:35:17Z</updated>
+    <link href="https://arxiv.org/abs/2612.29910v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.29910v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Continuous vision-language-action (VLA) policies have scaled imitation learning to large manipulation datasets, yet training them solely on short-horizon action chunks spends most supervision on repetitive free-space transit rather than physical contact. In practice, a manipulation episode is organized around a small sequence of discrete spatial interactions: reaching a 3D point and closing or opening the gripper to grasp, place, insert, or fasten, while intermediate frames simply connect one endpoint to the next. We introduce EventVLA, which brings these gripper transitions directly into continuous VLA training as auxiliary spatial targets. For each arm independently, EventVLA identifies the next demonstrated gripper event and trains a lightweight head (528k parameters, 0.023% of the policy, zero added prefix tokens) to predict its world-frame 3D tool-center-point (TCP) position from the shared multimodal prefix. The flow-matching action expert is left unchanged, and the auxiliary branch is removed at inference for zero deployment overhead. Across 14 controlled configurations on 9 RoboDojo bimanual task categories (approximately 18,900 primary rollouts), EventVLA (G-next-mask) reaches 31.73 macro task score and 23.47% binary success rate (32.34 and 23.77% on an independent re-evaluation). It outperforms unmodified $π_{0.5}$ (29.44 / 22.52%) in 7 of 9 categories and fixed-offset $t+50$ TCP supervision (29.99 / 22.01%) in 7 of 9 categories, while an event-aligned dense DINOv2 baseline drops to 19.54 under the tested setup. Full-dataset analyses of the detected gripper events show why three target-selection choices matter: searching past the 50-step action horizon, masking post-interaction tails, and anchoring events at settling endpoints rather than motion onsets.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-18T02:35:17Z</published>
+    <arxiv:comment>Project page: https://augwrite.github.io/EventVLA/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Dian Zhou</name>
+    </author>
+    <author>
+      <name>Yipeng Tang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.28344v1</id>
+    <title>GrimoDex: How Far Can Robot-Use Agents Reach in Cross-Embodiment Dexterous Manipulation?</title>
+    <updated>2026-12-17T10:24:57Z</updated>
+    <link href="https://arxiv.org/abs/2612.28344v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.28344v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Recent work has shown that robot-use agents (RUA) can develop policies for gripper-based manipulation through online exploration and recursive self-improvement (RSI). Yet it remains unclear how far RUA can reach in dexterous manipulation across embodiments. A central challenge is that coordinating multiple fingers for stable manipulation requires physical knowledge of each dexterous hand, which varies across embodiments, and inference of contact states that vision alone cannot reliably reveal. To bridge this gap, we present GrimoDex, a physically grounded RUA framework for cross-embodiment dexterous manipulation that follows the code-as-policy (CaP) paradigm. Our key idea is to guide exploration across embodiments with physical knowledge while leveraging tactile feedback to refine policies. GrimoDex combines this knowledge with object-agnostic gestures and robot-agnostic primitives to discover object-centric grasps and accumulate reusable skills across tasks. At test time, the resulting policies run as standalone programs without demonstrations or language model calls. Across all 26 contact-rich bimanual tasks and 12 arm--hand configurations in Bench2Dex, GrimoDex achieves the state-of-the-art success rate of 80.3%, outperforming all the existing vision-language-action models, world action models, and RUA on the leaderboard. Our primary aim, however, is to understand what determines this performance. By tracing policy revisions across trials and conducting targeted ablations, we derive four insights into what enables and limits RUA in dexterous manipulation. At this early stage of RUA research, we hope our findings guide efforts to scale dexterous manipulation for agentic robots with fewer human demonstrations and that our programs can in turn generate demonstrations for cross-embodiment policy learning.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-17T10:24:57Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Wenhui Huang</name>
+    </author>
+    <author>
+      <name>Tianyu Li</name>
+    </author>
+    <author>
+      <name>Yuman Gao</name>
+    </author>
+    <author>
+      <name>Daoyuan Zhu</name>
+    </author>
+    <author>
+      <name>Jianfei Yang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.25986v1</id>
+    <title>EffectVLA: Grounding Action Representations through Effect Prediction</title>
+    <updated>2026-12-16T06:26:45Z</updated>
+    <link href="https://arxiv.org/abs/2612.25986v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.25986v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Recent vision-language-action (VLA) models leverage future prediction to enhance robotic manipulation. However, many existing approaches predict future observations from vision-language representations, leaving the relationship between actions and the resulting environmental changes largely implicit. We introduce EffectVLA, a framework that grounds action representations through action-conditioned effect prediction. Rather than directly predicting future observations, EffectVLA predicts action-induced changes in latent visual space from the internal representations of the action expert, explicitly connecting action generation with its observable consequences. This auxiliary objective requires no additional computation during inference. We further extend EffectVLA to high-dimensional dexterous manipulation through structured bimanual action representations and paired action refinement. Experiments on LIBERO, LIBERO-Plus, and DexJoCo demonstrate competitive performance, with improvements across multiple generalization and dexterous manipulation settings.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-16T06:26:45Z</published>
+    <arxiv:comment>13 pages, 3 figures, 9 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Menglin Zou</name>
+    </author>
+    <author>
+      <name>Zhirui Sun</name>
+    </author>
+    <author>
+      <name>Qin Wan</name>
+    </author>
+    <author>
+      <name>Xuetao Xing</name>
+    </author>
+    <author>
+      <name>Huaxia Xia</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.21809v1</id>
+    <title>Policy-Conditioned Agentic Teaching: LLMs as Teachers that Improve VLA Performance at the Competence Frontier</title>
+    <updated>2026-12-14T09:11:38Z</updated>
+    <link href="https://arxiv.org/abs/2612.21809v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.21809v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision-language-action (VLA) policies often struggle to generalize beyond their training demonstrations, whereas large language model (LLM) agents can now solve manipulation scenes in simulation through structured tool calls. However, existing data generation pipelines ignore the learner, and policy-as-a-tool frameworks assist only at execution time without improving the policy itself. We introduce Policy-Conditioned Agentic Teaching (PCAT), an iterative paradigm in which an LLM teacher adapts demonstration collection to the student policy's rollouts and evolving capabilities. We instantiate PCAT with the Frontier Teacher Agent (FTA), which converts agentic repairs into trainable demonstrations via clean re-execution and replay verification while enriching data through constrained multi-solution collection. Across three domain-randomized bimanual tasks in RoboTwin, two rounds of PCAT raise the average success rate of π0.5 from 12.7% to 29.7%. Ablations confirm that adapting teaching to the student's shifting capabilities is essential for iterative improvement. PCAT also improves an Action Chunking with Transformers (ACT) policy, providing initial evidence of cross-architecture applicability. These results show that PCAT turns general-purpose agentic problem solving into learnable demonstrations for stronger held-out generalization.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-14T09:11:38Z</published>
+    <arxiv:comment>16 pages, 7 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Shengkai Sun</name>
+    </author>
+    <author>
+      <name>Baobin Zhang</name>
+    </author>
+    <author>
+      <name>Zonghao Guo</name>
+    </author>
+    <author>
+      <name>Wanting Li</name>
+    </author>
+    <author>
+      <name>Zhengtai Xie</name>
+    </author>
+    <author>
+      <name>Ziming Wang</name>
+    </author>
+    <author>
+      <name>Wanjin Feng</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.14342v1</id>
+    <title>RayWrist: Geometry-Guided Wrist-Token Completion for Frozen Vision-Language-Action Models</title>
+    <updated>2026-12-09T05:04:43Z</updated>
+    <link href="https://arxiv.org/abs/2612.14342v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.14342v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Pretrained vision-language-action models (VLAs) heavily rely on wrist views that may be unavailable at deployment. We introduce RayWrist, a learned adapter that completes missing wrist features while keeping the pretrained visual encoder and policy frozen. Robot-camera geometry selects a tool-centered crop to expose local interaction cues and organizes its features in a tool-frame grid. A learned readout aggregates spatial evidence along wrist-camera rays to complete the policy's native wrist tokens. Deployment uses retained RGB observations, robot state, and camera calibration, without depth sensing or additional cameras. Since pretrained weights stay unchanged, the same policy can handle both full-view and missing-wrist settings by enabling adapters only as needed. With full-view conditioning alignment during adapter training, RayWrist exceeds native fine-tuning on LIBERO without wrist RGB by 7.7pp and 5.15pp for $π_{0.5}$ and GR00T N1.7, respectively. Experiments on RoboTwin 2.0 and a bimanual real robot further demonstrate effective adaptation to wrist-view loss. Beyond adaptation, jointly training RayWrist with the policy also improves head-camera-only learning on RoboCasa.</summary>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-09T05:04:43Z</published>
+    <arxiv:primary_category term="cs.AI"/>
+    <author>
+      <name>Seunghun Baek</name>
+    </author>
+    <author>
+      <name>Minjae Lee</name>
+    </author>
+    <author>
+      <name>Won Hwa Kim</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.10500v1</id>
+    <title>DiscoFlow: Disentangled Component Flow Matching with Relational Flow Alignment for Bimanual Manipulation</title>
+    <updated>2026-12-07T07:27:15Z</updated>
+    <link href="https://arxiv.org/abs/2612.10500v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.10500v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>While recent generative policies have advanced rapidly to bimanual manipulation with multiple embodiment components, they typically treat the actions of the robot's separate moving parts as a single entity, predicting them jointly as a monolithic vector. Such joint prediction can entangle component-specific behavior modes into a shared representation. To this end, we present DiscoFlow, a flow matching framework that disentangles each component's flow and aligns these flows relationally. DiscoFlow assigns each articulated component its own source-target pair so that its action remains individually recoverable rather than folded into a shared representation. It then introduces relational flow alignment, which penalizes disagreement between the component flows during transport, with no additional coordination module or extra training stage. We conduct extensive experiments on three bimanual manipulation benchmarks spanning diverse embodiments, together with a heterogeneous real-world bimanual platform. DiscoFlow achieves the highest average success rate in every setting, employing 44-122x fewer parameters than state-of-the-art vision-language-action (VLA) models.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-07T07:27:15Z</published>
+    <arxiv:comment>Project Page: https://cosdeneb.github.io/discoflow/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Chanyoung Park</name>
+    </author>
+    <author>
+      <name>Andrew Jeong</name>
+    </author>
+    <author>
+      <name>Sebin Lee</name>
+    </author>
+    <author>
+      <name>Sung-eui Yoon</name>
+    </author>
+  </entry>
+</feed>

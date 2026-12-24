@@ -1,0 +1,379 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/XhoitQJ/8sNgRUO7fojzvO2BS0o</id>
+  <title>arXiv Query: search_query=cat:cs.RO AND abs:"bimanual" AND abs:"action space"&amp;id_list=&amp;start=0&amp;max_results=12</title>
+  <updated>2026-12-24T07:38:12Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=cat:cs.RO+AND+(abs:%22bimanual%22+AND+abs:%22action+space%22)&amp;start=0&amp;max_results=12&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>12</opensearch:itemsPerPage>
+  <opensearch:totalResults>64</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.30045v1</id>
+    <title>TacFRS: Plug-in Flow Reversal for High-Frequency Tactile Revision of VLA Models</title>
+    <updated>2026-12-18T05:00:21Z</updated>
+    <link href="https://arxiv.org/abs/2612.30045v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.30045v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision-language-action (VLA) models offer strong behavioral priors for robotic manipulation, but contact-rich tasks demand rapid feedback that infrequent visual policy updates cannot readily provide. We introduce Tactile Flow Reversal Steering (TacFRS), a lightweight framework that equips pretrained flow-based VLAs with high-frequency tactile action correction while keeping the base policy frozen. TacFRS uses finite-step flow reversal as an action encoding mechanism, mapping predicted action chunks into observation-conditioned structured noise. This representation connects a slow VLA to a fast tactile-conditioned decoder through an asymmetric encoding--decoding architecture. Using this representation, the latest tactile observations, and proprioception, the decoder revises each action between base-policy updates without requiring the VLA to learn a new latent action space. To preserve pretrained behavior while enabling contact-dependent adaptation, we introduce tactile-gated supervision that interpolates between base-policy actions and expert demonstrations according to tactile deviation from a contact-free reference, together with conditional flow matching and endpoint reconstruction objectives. Across four real-world single-arm and bimanual manipulation tasks, TacFRS improves every evaluated task for both backbones, increasing average success from 28.75% to 41.25% for SmolVLA and from 53.75% to 67.50% for $π_{0.5}$. Offline analyses further show that low tactile deviations leave base-policy actions nearly unchanged, whereas high deviations induce larger corrections that reduce ground-truth action error on average.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-18T05:00:21Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Chaoyi Liu</name>
+    </author>
+    <author>
+      <name>Kaiyue Chen</name>
+    </author>
+    <author>
+      <name>Junlai Li</name>
+    </author>
+    <author>
+      <name>Rongxuan Zhang</name>
+    </author>
+    <author>
+      <name>Tianjian Xu</name>
+    </author>
+    <author>
+      <name>Qin Huang</name>
+    </author>
+    <author>
+      <name>Hao Su</name>
+    </author>
+    <author>
+      <name>Rui Chen</name>
+    </author>
+    <author>
+      <name>Jing Xu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.21253v1</id>
+    <title>Mix and Match: Amplifying Human Demonstrations with Mixed-Embodiment Data</title>
+    <updated>2026-12-14T00:02:09Z</updated>
+    <link href="https://arxiv.org/abs/2612.21253v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.21253v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Imitation learning for robot manipulation faces a fundamental data tradeoff. Human demonstrations are cheap and scalable but lack labels in the robot's action space, whereas teleoperated robot demonstrations provide exact action supervision at a much higher collection cost. Existing approaches typically collect these domains separately, leaving the correspondence between human and robot behavior to be inferred during learning. We introduce mixed-embodiment demonstrations as bridge data to enable more sample-efficient deployment-stage adaptation from human demonstrations to robot control. By coupling human and robot behavior within the same bimanual execution, mixed demonstrations provide direct cross-embodiment supervision that is absent when the two domains are collected independently. Across three real-world bimanual manipulation tasks, our Mix and Match pipeline consistently outperforms comparable combinations of independently collected human and robot demonstrations, improving task success by 35 percentage points on average. We further show that mixed data sustains strong performance with substantially less human-only data and improves adaptation from human-pretrained policies. Together, these results demonstrate that a small amount of mixed-embodiment data can effectively bridge scalable human experience and robot-specific control. Supplementary videos are available at https://mixed-embodiment.github.io</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-14T00:02:09Z</published>
+    <arxiv:comment>Project website and supplementary videos available at https://mixed-embodiment.github.io</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Hanzhang Fang</name>
+    </author>
+    <author>
+      <name>Omar Rayyan</name>
+    </author>
+    <author>
+      <name>Erdem Bıyık</name>
+    </author>
+    <author>
+      <name>Yuchen Cui</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.20951v1</id>
+    <title>AGenCode: Agents Synthesize Generalizable Low-Level Code Policies for Dexterous Manipulation and Humanoid Control</title>
+    <updated>2026-12-13T16:38:54Z</updated>
+    <link href="https://arxiv.org/abs/2612.20951v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.20951v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Learning policies for dexterous manipulation and humanoid control requires collecting representative data and tuning training procedures, both of which are challenging in high-dimensional state and action spaces. Recent advances in vision-language models (VLMs) suggest a different approach to policy learning. Can VLM-based coding agents synthesize non-neural closed-loop policies that generalize to unseen task instances? We present AGenCode, a framework for synthesizing code policies through agent-driven development. Given a task, agents generate candidate policy scripts, execute them on training instances, and revise the code based on execution feedback, with access to web search and collaboration. The resulting scripts implement closed-loop policies that map robot observations to actions. We evaluate the resulting frozen policies on held-out test instances of five tasks spanning dexterous manipulation and humanoid control: dexterous grasping, bimanual lifting, in-hand manipulation, and two humanoid control tasks (motion tracking and box carrying). The synthesized code policies achieve promising performance across all five tasks in simulation, with real-world experiments on selected tasks further demonstrating their practical effectiveness.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-13T16:38:54Z</published>
+    <arxiv:comment>9 pages, 6 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Zixuan Liu</name>
+    </author>
+    <author>
+      <name>Mingkai Jia</name>
+    </author>
+    <author>
+      <name>Ziyue Zhu</name>
+    </author>
+    <author>
+      <name>Lizhi Bi</name>
+    </author>
+    <author>
+      <name>Rui Wang</name>
+    </author>
+    <author>
+      <name>Jinlin Wang</name>
+    </author>
+    <author>
+      <name>Qixin Zeng</name>
+    </author>
+    <author>
+      <name>Lin Shao</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.41634v1</id>
+    <title>SkilledVLA: Integrating Classical Skills into Vision-Language-Action Models</title>
+    <updated>2026-11-30T17:01:33Z</updated>
+    <link href="https://arxiv.org/abs/2611.41634v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.41634v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision-language-action models (VLAs) are a powerful tool for robot control, presenting a unified architecture that can learn to solve a wide range of tasks and generalize to novel scenes and instructions without requiring human-engineered controllers. However, by embracing end-to-end learned control, VLAs discard decades of progress in classical robotics, along with the speed, reliability, and efficiency of classical solutions. In this work, we seek to combine the generalizability of VLAs with the performance of classical skills. We present SkilledVLA, a system that adds the ability to invoke classical skills directly into a VLA. SkilledVLA modifies a traditional VLA by adding two auxiliary outputs per arm: a \textit{classifier} head, which selects which skill (if any) to invoke, and a \textit{target} head to parameterize the classical skills. By directly incorporating skill use into the action-space of the VLA, we seamlessly integrate classical skills at the VLA's native inference rate. When evaluated on a real Unitree G1, SkilledVLA raises end-to-end success from 5\% to 60\% on a bimanual ballistic toss task and from 20\% to 50\% on a long-horizon toast-preparation task. Against a suite of six DexMimicGen simulation tasks across two embodiments, the same architecture outperforms a vanilla fine-tuned VLA, a hierarchical VLA, and a VLM orchestrator. Gains were most obvious in the tasks where tolerance was the tightest. For demonstration videos and more information see: https://rumilog.github.io/skilledvla/</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-30T17:01:33Z</published>
+    <arxiv:comment>8 pages, 4 figures, 3 tables. Submitted to ICRA 2027</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Rumi Loghmani</name>
+    </author>
+    <author>
+      <name>Mohamed Kari</name>
+    </author>
+    <author>
+      <name>Dong-Ki Kim</name>
+    </author>
+    <author>
+      <name>Y. Isabel Liu</name>
+    </author>
+    <author>
+      <name>Shayegan Omidshafiei</name>
+    </author>
+    <author>
+      <name>Abraham George</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.37941v1</id>
+    <title>COMPASS: Bridging Agentic Reasoning and Dexterous Policies via Compiled Task Fields</title>
+    <updated>2026-11-27T18:58:09Z</updated>
+    <link href="https://arxiv.org/abs/2611.37941v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.37941v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Everyday manipulation requires both reasoning and dexterity. A robot must interpret vague instructions, distinguish targets from similar distractors, keep track of progress, and plan spatial arrangements, while also performing precise, coordinated actions. Vision-language model (VLM) agents handle the reasoning well, but they are too slow and coarse for real-time control, whereas visuomotor policies show the opposite strengths. We present COMPASS (COMpiled Potentials for Action Selection and Steering), which bridges agentic reasoning and dexterous control through compiled task fields. Before execution, the agent reasons about the instruction and the scene, compiling its decisions into a stateful potential field over the policy's action space. At run time, the field evaluates each action chunk proposed by a frozen visuomotor policy. It keeps chunks that make progress, corrects those that deviate from the agent's decisions, and leaves the policy in full control near each target. With no agent queries in the control loop, execution remains smooth while preserving the policy's reactivity and robustness during contact-rich manipulation. On four real-world bimanual tasks, COMPASS improves the average success rate from 6.7% to 76.7%. Further experiments highlight the complementary roles of agent reasoning and policy motor skills. Project page: https://compass-field.github.io</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-27T18:58:09Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Xiaoshen Han</name>
+    </author>
+    <author>
+      <name>Jiahang Cao</name>
+    </author>
+    <author>
+      <name>Xinghang Li</name>
+    </author>
+    <author>
+      <name>Tao Kong</name>
+    </author>
+    <author>
+      <name>Hang Lai</name>
+    </author>
+    <author>
+      <name>Weinan Zhang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.37173v1</id>
+    <title>Imagination Needs the Right History: World-Action Models versus VLAs for Long-Horizon Dexterous Bimanual Manipulation</title>
+    <updated>2026-11-27T10:07:05Z</updated>
+    <link href="https://arxiv.org/abs/2611.37173v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.37173v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>World-action models (WAMs) predict future video together with actions, on the premise that a policy which imagines the future acts better. We test whether this foresight survives deployment, on a nine-stage bimanual routine with two 7-DoF arms and two 20-DoF hands, learned from 2,932 glove-teleoperated demonstrations. A flow-matching VLA and a video-diffusion WAM are trained on the same data with the same action space, served through the same interface and compared offline on held-out episodes. Deployment takes three things from the WAM. History: with the dense visual history it was trained on, the WAM is 1.9 mm more accurate than the VLA, and a control trained without video prediction attributes 0.8 mm of this to imagining the future; with the one frame per request that a robot actually sends, the lead is gone. Time: scored on the actions executed after each policy's measured latency (100 vs. 308 ms), the VLA is 4.0 mm more accurate, and the WAM stays ahead only in keeping a resting hand still. Continuity: both policies jump about 19 mm where consecutive action chunks meet, three times the natural per-frame motion. We turn these observations into four falsifiable hypotheses and a paired, operator-blind real-robot protocol.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-27T10:07:05Z</published>
+    <arxiv:comment>6 pages, 3 figures, 5 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Ji Pei</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.24925v1</id>
+    <title>Render the Robot, Generate the World: One Video World Model Across Embodiments</title>
+    <updated>2026-11-18T18:52:28Z</updated>
+    <link href="https://arxiv.org/abs/2611.24925v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.24925v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Predicting the consequences of an agent's actions requires modeling both the body's motion and the environment's response. Most video world models attempt to learn both from numerical actions, even though geometry and kinematics already specify the intended motion. We introduce Doppel, an embodiment-agnostic video world model conditioned on camera-aligned renderings of future body configurations and numerical action trajectories. By explicitly providing the intended motion, Doppel can focus on predicting object motion and interaction-driven changes in the environment. Rendered motion also provides a common visual interface across different embodiments and action spaces. To train on robot datasets without camera extrinsics, we recover camera poses and align rendered trajectories with recorded observations. We jointly train a single shared video backbone and conditioning adapter on eight datasets spanning eight robot and human embodiments, from single- and bimanual robot arms to a dexterous humanoid and human hands and bodies, using about 600 hours of video without embodiment labels. Across three robot-arm datasets, Doppel improves PSNR over action-only baselines by 1.00 dB on held-out trajectories and 1.20 dB under out-of-distribution evaluation, while predicting more consistent object motion. Training on all eight embodiments (Doppel-8) improves robot predictions over the three-robot model (Doppel-3) on four of six evaluation sets. Project page: https://doppelwm.github.io/.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-18T18:52:28Z</published>
+    <arxiv:comment>Project page: https://doppelwm.github.io/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Yash Jangir</name>
+    </author>
+    <author>
+      <name>Karan Mirakhor</name>
+    </author>
+    <author>
+      <name>Renos Zabounidis</name>
+    </author>
+    <author>
+      <name>Muhammad Zubair Irshad</name>
+    </author>
+    <author>
+      <name>Sergey Zakharov</name>
+    </author>
+    <author>
+      <name>Yonatan Bisk</name>
+    </author>
+    <author>
+      <name>Homanga Bharadhwaj</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.20557v1</id>
+    <title>AsymEEF: Bimanual Manipulation with Asymmetric End Effectors</title>
+    <updated>2026-11-16T05:36:25Z</updated>
+    <link href="https://arxiv.org/abs/2611.20557v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.20557v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Teleoperated demonstrations are costly to collect and rarely reusable across end-effectors with different kinematics and action spaces. This burden grows in bimanual manipulation, where each end-effector pair may require new data. We present AsymEEF, a framework for executable cross-end-effector demonstration generation and unified bimanual policy learning. Given a small source dataset, AsymEEF transfers demonstrations to heterogeneous combinations of two-, three-, and five-fingered end-effectors without additional teleoperation. Kinematic teacher anchors provide geometric supervision, while sparse real-world X-Calib anchors correct discrepancies in grasp execution. A shared encoder maps wrist poses and actuator states to a morphology-agnostic latent space, and a morphology-conditioned decoder reconstructs target commands. Generated trajectories undergo replay filtering for task-level executability. The representation also supports a unified bimanual visuomotor policy trained across multiple pairs. Across four simulated and six real-world tasks, AsymEEF improves replay success over adapted transfer baselines, achieves a mean replay-valid expansion gain of 16.6 times in simulation, and is evaluated through downstream policy training on real robots. Project website: https://asymeef.vercel.app/.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-16T05:36:25Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Xiaokang Sun</name>
+    </author>
+    <author>
+      <name>Ningyue Wang</name>
+    </author>
+    <author>
+      <name>Kunqi Xu</name>
+    </author>
+    <author>
+      <name>Guangqi Jiang</name>
+    </author>
+    <author>
+      <name>Jianglong Ye</name>
+    </author>
+    <author>
+      <name>Yong Wu</name>
+    </author>
+    <author>
+      <name>Xueyan Zou</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.16439v1</id>
+    <title>HALO: Human-Aligned Data Collection for WhoLe-body MObile Manipulation</title>
+    <updated>2026-11-12T07:51:31Z</updated>
+    <link href="https://arxiv.org/abs/2611.16439v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.16439v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Learning whole-body mobile manipulation requires demonstrations that coordinate bimanual actions with locomotion across extended workspaces. However, existing interfaces trade off direct robot control, perception and action alignment, and natural operator mobility, making such demonstrations difficult to collect. We introduce HALO, a human-aligned data collection system for whole-body mobile manipulation. The system aligns the operator's perception and action space with the robot while preserving direct physical feedback and natural locomotion. Operators guide the robot end-effectors through kinesthetic teaching and move a low-resistance platform without the deployed mobile base while performing bimanual manipulation. This interface enables more natural whole-body demonstrations, but the close human-robot coupling introduces discrepancies between the demonstration and deployment settings. We address these discrepancies with deployment-aligned demonstration processing, which calibrates and temporally aligns platform motion with the deployed base response and masks and inpaints demonstrator hands in recorded observations. Compared with Mobile ALOHA and VR teleoperation, HALO enables up to 2.9x faster demonstration collection while maintaining comparable or higher success rates. Policies trained with HALO perform precise manipulation tasks, including zip-tie fastening, and achieve a 73.3% success rate on a six-stage long-horizon mobile manipulation task involving repeated coordinated base and arm motion. Project page: https://robbyant-research.github.io/Lingbot-ALOHA/</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-12T07:51:31Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Shuai Yang</name>
+    </author>
+    <author>
+      <name>Fangyi Xu</name>
+    </author>
+    <author>
+      <name>Yishu Shen</name>
+    </author>
+    <author>
+      <name>Kecheng Zheng</name>
+    </author>
+    <author>
+      <name>Yinghao Xu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2610.41643v1</id>
+    <title>Direct Action-Manifold Modeling for Efficient and Robust Bimanual Manipulation</title>
+    <updated>2026-10-30T12:17:46Z</updated>
+    <link href="https://arxiv.org/abs/2610.41643v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2610.41643v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Diffusion and flow matching visuomotor policies require iterative denoising or numerical integration for multimodal action generation, introducing latency and execution mismatch. We instead consider a different formulation: conditioned on vision and proprioception, demonstrated bimanual action chunks concentrate in a structured observation-dependent region of joint-action space, making the action target more direct to model than the generative process. Based on this view, we propose the Direct Manifold Action Transformer (DMAT), which reformulates action generation as the direct modeling of clean, observation-conditioned joint-space action chunks from stochastic interpolants, thereby enabling single-step inference without relying on iterative generative inference or auxiliary trajectory-straightening procedures. Within DMAT, local 3D geometry anchors predictions to spatial structure, while State-Consistent Spectral-Time Refinement (STR) reconciles predicted chunks with proprioception and suppresses high-frequency residuals. Across 567 standard and out-of-distribution (OOD) trials per method, DMAT outperformed Improved 3D Diffusion Policy (IDP3) and DiTFlow3D in aggregate success rate, achieving relative improvements of 129.1% and 95.7%, respectively, while generating action chunks 2.06x and 1.34x faster and remaining robust under repeated 50 N interventions. These results pave the way for a novel generative paradigm for efficient and robust bimanual manipulation.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-30T12:17:46Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Hongren Wang</name>
+    </author>
+    <author>
+      <name>Mingyu You</name>
+    </author>
+    <author>
+      <name>Zihan Li</name>
+    </author>
+    <author>
+      <name>Zhipeng Wang</name>
+    </author>
+    <author>
+      <name>Shuo Jiang</name>
+    </author>
+    <author>
+      <name>Bin He</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2610.36685v1</id>
+    <title>RoboSTD: Zero-Shot Single-to-Dual Transfer via Sagittal Mirroring for Bimanual Learning</title>
+    <updated>2026-10-27T05:56:15Z</updated>
+    <link href="https://arxiv.org/abs/2610.36685v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2610.36685v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Bimanual robot manipulation plays an important role in real-world robotic applications, but the high cost of collecting bimanual demonstrations limits the scalable development of bimanual policy learning. Meanwhile, existing single-arm manipulation data are difficult to directly transfer to bimanual systems due to the Single-to-Dual gap in action spaces, coordination requirements, and arm-side spatial preference. To address this issue, we propose RoboSTD, a zero-shot Single-to-Dual data construction method for bimanual robot learning. RoboSTD first applies sagittal-plane mirroring to observations, proprioception, and actions to construct executable contralateral pseudo-demonstrations. It then uses an LLM to generate structured spatio-temporal coordination constraints that guide the reconstruction of pseudo-bimanual supervision across workspace regions and task stages. We evaluate RoboSTD on the AgileX ALOHA platform in both RoboTwin simulation and real-world settings. Experiments demonstrate the effectiveness of RoboSTD for bimanual policy learning. Without requiring additional bimanual demonstrations, RoboSTD increases the average number of collected cups to 2.11x that of the single-arm baseline in the cup collection task. Project page: https://huahungy.github.io/RoboSTD/</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-27T05:56:15Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Hongyu Wu</name>
+    </author>
+    <author>
+      <name>Chong Liu</name>
+    </author>
+    <author>
+      <name>Shaoxuan Xie</name>
+    </author>
+    <author>
+      <name>Shaqi Luo</name>
+    </author>
+    <author>
+      <name>Hanyu Feng</name>
+    </author>
+    <author>
+      <name>Shihan Wu</name>
+    </author>
+    <author>
+      <name>Guocai Yao</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2610.24285v1</id>
+    <title>ACTS: Learning Visuo-Tactile World Models from Human Physical Interaction</title>
+    <updated>2026-10-16T22:33:18Z</updated>
+    <link href="https://arxiv.org/abs/2610.24285v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2610.24285v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Abstract
+  Action-conditioned world models for contact-rich manipulation require data that captures how contact forms, slides, and releases under varying force. Such data are slow to collect through robot teleoperation, which often lacks force feedback and is constrained by gripper geometry. We ask whether these dynamics can instead be learned from human physical interaction and transferred to a robot.
+  We present ACTS, a visuo-tactile world model trained only on human interaction data. Operators manipulate handheld GelSight sensors while we record third-person and wrist video, tactile images, 6-DoF sensor motion, and tactile-derived normal force, yielding React, a 4.9-hour bimanual dataset across three objects. We represent actions at the tactile sensor as motion augmented by force change, providing a shared action space for human collection and robot execution. ACTS jointly predicts future scene, wrist, and tactile observations.
+  On held-out human data, ACTS improves scene-view prediction by 0.7-2.0 dB PSNR over the stronger of two visuo-tactile world models trained from scratch on React. Without fine-tuning, in the robot teleoperation rollouts we inspected, predicted tactile imprints still appear and disappear with recorded contact. Visual transfer is less robust: camera predictions exceed frame copying on PushT, are mixed on Rope, and fall below it on Motherboard, while wrist views can blur or hallucinate structure. These results suggest that contact dynamics transfer more reliably than visual appearance from human to robot.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-16T22:33:18Z</published>
+    <arxiv:comment>Project website: https://acts-anon.github.io/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Yuxiang Ma</name>
+    </author>
+    <author>
+      <name>Weihan Xu</name>
+    </author>
+    <author>
+      <name>Pengfei Ye</name>
+    </author>
+    <author>
+      <name>Anna Mei</name>
+    </author>
+    <author>
+      <name>Yuxin Ray Song</name>
+    </author>
+    <author>
+      <name>Tingle Li</name>
+    </author>
+    <author>
+      <name>Haonan Chen</name>
+    </author>
+    <author>
+      <name>Edward H. Adelson</name>
+    </author>
+  </entry>
+</feed>

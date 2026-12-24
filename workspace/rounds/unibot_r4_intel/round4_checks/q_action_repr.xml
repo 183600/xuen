@@ -1,0 +1,448 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/91/tcD0UISczxRqg+MiCEg4Xjeo</id>
+  <title>arXiv Query: search_query=cat:cs.RO AND abs:"action representation" AND abs:"manipulation"&amp;id_list=&amp;start=0&amp;max_results=12</title>
+  <updated>2026-12-24T07:38:13Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=cat:cs.RO+AND+(abs:%22action+representation%22+AND+abs:%22manipulation%22)&amp;start=0&amp;max_results=12&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>12</opensearch:itemsPerPage>
+  <opensearch:totalResults>169</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.39252v1</id>
+    <title>Ego2Dex: Learning Dexterous Manipulation through Shared Human-Robot Hand Latents</title>
+    <updated>2026-12-23T14:52:14Z</updated>
+    <link href="https://arxiv.org/abs/2612.39252v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.39252v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Collecting robot demonstrations for dexterous manipulation at scale is costly. Egocentric human demonstrations capture diverse hand-object interactions and provide scalable supervision for policy pretraining. However, transferring human hand-motion supervision to multiple robot hands requires an action interface that connects human poses with robot-specific control spaces. We present Ego2Dex, a framework that preserves human hand-pose supervision during pretraining while enabling adaptation to multiple dexterous robot hands through a shared hand latent space. Hand-specific Transformer encoders and decoders learn this space from human hand poses and native robot joint configurations using self-reconstruction and paired cross-hand supervision. We train a world-action model to jointly predict future visual latents and action chunks composed of relative wrist motion and hand latents. Our method achieves state-of-the-art performance across multiple dexterous manipulation benchmarks, with further validation in real-world manipulation. Ablation studies show the advantages of hand latents over the fixed-slot action representation and the benefits of a dedicated human-hand branch for cross-hand decoding.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-23T14:52:14Z</published>
+    <arxiv:comment>20 pages, 6 figures, 13 tables. Project page: https://robbyant-research.github.io/Ego2Dex/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Qingyu Fan</name>
+    </author>
+    <author>
+      <name>Yong Wang</name>
+    </author>
+    <author>
+      <name>Lei Zhou</name>
+    </author>
+    <author>
+      <name>Jinkun Hao</name>
+    </author>
+    <author>
+      <name>Tianyu Wang</name>
+    </author>
+    <author>
+      <name>Yanhong Zeng</name>
+    </author>
+    <author>
+      <name>Kecheng Zheng</name>
+    </author>
+    <author>
+      <name>Xing Zhu</name>
+    </author>
+    <author>
+      <name>Yujun Shen</name>
+    </author>
+    <author>
+      <name>Zuxuan Wu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.36781v2</id>
+    <title>Mira-Action: Canonical Visual Action Maps for Robotic World Models</title>
+    <updated>2026-12-23T05:19:24Z</updated>
+    <link href="https://arxiv.org/abs/2612.36781v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.36781v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Pretrained video diffusion models provide rich priors over motion and interaction, but low-dimensional, embodiment-specific robot commands lack direct alignment with their visual representations. We introduce Mira-Action, a visual action representation that expresses robot motion as sequences of pixel-aligned canonical coordinate maps (CCMs). Each valid robot pixel stores the normalized coordinates of its corresponding surface point in a fixed reference pose, providing consistent surface encoding across time and views independently of texture and illumination. Mira-Action serves as both a conditioning signal for action-conditioned world modeling and a prediction target for robot action prediction. This formulation supports action recovery from RGB videos and joint prediction of future videos and visual action maps. Predicted maps are converted into executable actions through either a learned neural decoder or an optimization-based solver, with the latter exploiting canonical surface correspondences without additional training. Mira-Action also provides a common visual format for cross-embodiment training, with robot-specific action decoding. Experiments on RoboTwin2.0 demonstrate improved video prediction, action recovery, and policy performance. Real-world manipulation experiments demonstrate robustness to visual distractors and changes in object position. Additional RGB-CCM pretraining experiments further suggest that Mira-Action is scalable. Project Page: https://vast-eden.ai/?p=mira-action</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-22T11:01:46Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Zeyuan He</name>
+    </author>
+    <author>
+      <name>Tianjia Liu</name>
+    </author>
+    <author>
+      <name>Yang-Tian Sun</name>
+    </author>
+    <author>
+      <name>Zehuan Huang</name>
+    </author>
+    <author>
+      <name>Rui Wang</name>
+    </author>
+    <author>
+      <name>Yan-Pei Cao</name>
+    </author>
+    <author>
+      <name>Li Jiang</name>
+    </author>
+    <author>
+      <name>Xiaojuan Qi</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.26898v1</id>
+    <title>WAIM: Scaling Cross-Embodiment Manipulation with World Action Image Models</title>
+    <updated>2026-12-16T16:26:41Z</updated>
+    <link href="https://arxiv.org/abs/2612.26898v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.26898v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Learning from experience collected across embodiments can improve manipulation capabilities and reduce the need to demonstrate every skill on each platform. Video-based World Action Models (WAMs) pursue this goal through joint observation and action prediction, with action representations shaping both cross-robot knowledge sharing and the use of pretrained video priors. We present World Action Image Models (WAIM), which render end-effector poses and gripper states as action-image sequences. A consistent rendering convention provides a common motion target across embodiments, while placing motion in the same visual domain as future observations provides a route for applying pretrained dynamics priors. WAIM jointly predicts action images and future RGB observations with a pretrained video diffusion backbone. Within a jointly trained Mixture-of-Transformers architecture, lightweight embodiment-specific decoders read shared visual features to generate numerical actions. WAIM benefits from additional cross-embodiment demonstrations with target-embodiment action-labeled data held fixed, and transfers skills to target-robot tasks demonstrated only by other robots. Trained on around 7,000 hours of cross-embodiment demonstrations, a single model achieves state-of-the-art performance on LIBERO, LIBERO-Plus, RoboTwin 2.0, and RoboColiseum without benchmark-specific post-training. Across three real-world tasks on Franka and AgiBot G2, one jointly trained WAIM model outperforms the separately trained $π_{0.5}$ by 10.84 percentage points in average success rate.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-16T16:26:41Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Xuan Lv</name>
+    </author>
+    <author>
+      <name>Yuhang Huang</name>
+    </author>
+    <author>
+      <name>Junyan Xu</name>
+    </author>
+    <author>
+      <name>Yijie Tang</name>
+    </author>
+    <author>
+      <name>Zhiyuan Yu</name>
+    </author>
+    <author>
+      <name>Zhinan Yu</name>
+    </author>
+    <author>
+      <name>Shilong Zou</name>
+    </author>
+    <author>
+      <name>Jiazhao Zhang</name>
+    </author>
+    <author>
+      <name>Xinwang Liu</name>
+    </author>
+    <author>
+      <name>Wei Chen</name>
+    </author>
+    <author>
+      <name>Renjiao Yi</name>
+    </author>
+    <author>
+      <name>Chenyang Zhu</name>
+    </author>
+    <author>
+      <name>Ruizhen Hu</name>
+    </author>
+    <author>
+      <name>Kai Xu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.25986v1</id>
+    <title>EffectVLA: Grounding Action Representations through Effect Prediction</title>
+    <updated>2026-12-16T06:26:45Z</updated>
+    <link href="https://arxiv.org/abs/2612.25986v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.25986v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Recent vision-language-action (VLA) models leverage future prediction to enhance robotic manipulation. However, many existing approaches predict future observations from vision-language representations, leaving the relationship between actions and the resulting environmental changes largely implicit. We introduce EffectVLA, a framework that grounds action representations through action-conditioned effect prediction. Rather than directly predicting future observations, EffectVLA predicts action-induced changes in latent visual space from the internal representations of the action expert, explicitly connecting action generation with its observable consequences. This auxiliary objective requires no additional computation during inference. We further extend EffectVLA to high-dimensional dexterous manipulation through structured bimanual action representations and paired action refinement. Experiments on LIBERO, LIBERO-Plus, and DexJoCo demonstrate competitive performance, with improvements across multiple generalization and dexterous manipulation settings.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-16T06:26:45Z</published>
+    <arxiv:comment>13 pages, 3 figures, 9 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Menglin Zou</name>
+    </author>
+    <author>
+      <name>Zhirui Sun</name>
+    </author>
+    <author>
+      <name>Qin Wan</name>
+    </author>
+    <author>
+      <name>Xuetao Xing</name>
+    </author>
+    <author>
+      <name>Huaxia Xia</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.24804v1</id>
+    <title>Identifying Embodiment Gaps as Context for Cross-Embodiment Robotic Policy Learning</title>
+    <updated>2026-12-15T16:23:33Z</updated>
+    <link href="https://arxiv.org/abs/2612.24804v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.24804v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Demonstrations from diverse robots offer complementary task knowledge for learning cross-embodiment manipulation policies. However, this knowledge is entangled with embodiment-dependent observation and dynamics characteristics, hindering transfer across systems even under a unified action representation. We propose INSIDE (IN-context learning with System IDentification for Embodiment adaptation), a system-identification-inspired method that infers system information from robot interactions. Leveraging measured motion as a common reference, INSIDE encodes command-response and motion-image relationships into complementary dynamics and observation contexts. These contexts condition a shared generative policy, enabling action generation to account for system-specific observation and dynamics characteristics. We construct a cross-embodiment simulation benchmark spanning five robot embodiments with varied observation and dynamics configurations. INSIDE achieves 52.0% mean success across three training seeds in the mixed-embodiment evaluation, compared with 40.0% for the strongest evaluated baseline. Across three real-world bimanual platforms, it increases mean success from 42.6% to 60.7% over pooled training using the same demonstrations. Further experiments demonstrate transfer to unseen configurations and task-embodiment combinations, together with cross-task context reuse.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-15T16:23:33Z</published>
+    <arxiv:comment>27 pages, 8 figures, including supplementary material</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Zhaolong Shen</name>
+    </author>
+    <author>
+      <name>Chenyu Su</name>
+    </author>
+    <author>
+      <name>Xiaopeng Lin</name>
+    </author>
+    <author>
+      <name>Shijie Lian</name>
+    </author>
+    <author>
+      <name>Bin Yu</name>
+    </author>
+    <author>
+      <name>Haipeng Cao</name>
+    </author>
+    <author>
+      <name>Zishen Zhuang</name>
+    </author>
+    <author>
+      <name>Cong Huang</name>
+    </author>
+    <author>
+      <name>Kai Hu</name>
+    </author>
+    <author>
+      <name>Zhirui Zhang</name>
+    </author>
+    <author>
+      <name>Kai Chen</name>
+    </author>
+    <author>
+      <name>Quan Quan</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.22936v1</id>
+    <title>PRIORA: Integrating Multimodal Reasoning and Learned Action Priors for Generalist Robot Manipulation</title>
+    <updated>2026-12-14T18:57:45Z</updated>
+    <link href="https://arxiv.org/abs/2612.22936v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.22936v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Robot-use-agents (RUAs) built on multimodal large language models (MLLMs) can reason about tasks and generate control programs. However, manipulation tasks often involve complex physical interactions that are difficult to specify explicitly in natural language or code. Action foundation models learn such behaviors from interaction data but may struggle with complex task reasoning and failure recovery. We introduce PRIORA, a RUA harness built around an MLLM. PRIORA integrates multimodal reasoning and learned action priors through a shared action interface. Motion proposals from the action foundation model serve both as executable trajectories and as a basis for the MLLM's own action reasoning and generation. Using multimodal action representations, external tools, and skills, the agent iteratively reasons over candidate motions in the context of the observed environment. It selectively retains, refines, or replaces proposed actions and dynamically adapts language instructions to guide subsequent action generation. With GPT-6.3 Astra and WALL-OSS 1.0 Lite, PRIORA-Full averages 85.28% success across RoboDojo's five capability dimensions and exceeds 80% on 34 of 42 tasks. Across the four non-Open dimensions, mean success rates are 89.31% for PRIORA-Full and 85.42% for PRIORA-RGB, a variant designed for the RoboDojo Agent Track.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-14T18:57:45Z</published>
+    <arxiv:comment>15 pages, 2 figures, 8 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Yuanzhe Ni</name>
+    </author>
+    <author>
+      <name>Zhangzheng Tu</name>
+    </author>
+    <author>
+      <name>Yao Mu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.12818v1</id>
+    <title>RoboAct-WorldVLA: Reinforcing Action Generation with a Latent Action-Understanding World Model</title>
+    <updated>2026-12-08T09:38:57Z</updated>
+    <link href="https://arxiv.org/abs/2612.12818v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.12818v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Vision-Language-Action (VLA) models have shown strong potential in robotic manipulation, but imitation-based training primarily encourages them to reproduce demonstrated actions. Such supervision does not explicitly require a model to capture the underlying action dynamics and interaction semantics. A policy may therefore lack intrinsic physical action understanding, generating motions that resemble demonstrations without assessing whether their consequences advance the task. In this regard, we propose RoboAct-WorldVLA, a framework that reinforces action generation with a latent action-understanding world model. Given candidate actions from a flow-based generator or a pretrained VLA policy, the world model predicts their future action representations in a pretrained disentangled latent space. A language-aligned action-value evaluator uses prior action representations to assess whether the predicted future changes align with the task goal, suppressing uncertain or task-inconsistent actions. The prior action representations are generated by an existing action representation encoder, RoboAct-CLIP, which disentangles action dynamics from subject/object features to encourage more generalizable action representations. RoboAct-WorldVLA is trained offline using demonstrations, failed trajectories, and counterfactual candidates, then further refined online in simulation with environment rewards that improve the action generator and calibrate the evaluator. Experiments on RLBench, ManiSkill3, and real-world manipulation show consistent improvements, with average success-rate gains of 3.6-9.0 percentage points for the evaluated VLA backbones. Ablation studies and future-feature prediction diagnostics further support the utility of the action-understanding representations and the resulting prediction-and-evaluation framework.</summary>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-08T09:38:57Z</published>
+    <arxiv:primary_category term="cs.AI"/>
+    <author>
+      <name>Zhiyuan Zhang</name>
+    </author>
+    <author>
+      <name>Jiaming Liang</name>
+    </author>
+    <author>
+      <name>Yuxin He</name>
+    </author>
+    <author>
+      <name>Junyu Shi</name>
+    </author>
+    <author>
+      <name>Zhengjie Zhang</name>
+    </author>
+    <author>
+      <name>Yong Sun</name>
+    </author>
+    <author>
+      <name>Yiqin MA</name>
+    </author>
+    <author>
+      <name>Danqi Yan</name>
+    </author>
+    <author>
+      <name>Linzhu Yue</name>
+    </author>
+    <author>
+      <name>Qiang Nie</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.08689v1</id>
+    <title>SG2Dex: Transferring Gripper VLAs to Dexterous Hands via Selective Adaptation</title>
+    <updated>2026-12-05T08:34:33Z</updated>
+    <link href="https://arxiv.org/abs/2612.08689v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.08689v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Dexterous manipulation with multi-finger robotic hands remains challenging due to the scarcity of large-scale dexterous data compared with the abundant parallel-gripper demonstrations. This data imbalance naturally motivates transferring knowledge from data-rich parallel-gripper policies to dexterous hands, yet we find that such cross-embodiment transfer is inherently asymmetric: arm motions are largely reusable across end-effectors, whereas dexterous hand control requires substantially greater embodiment-specific adaptation. Moreover, replacing the end-effector alters the policy observations through changes in robot morphology, self-occlusion, and hand-object interaction patterns, requiring adaptation to these embodiment-specific cues while preserving broadly useful knowledge acquired during pretraining. Based on this observation, we propose SG2Dex (Selective Gripper-to-Dexterous Transfer), a transfer-aware post-training framework for adapting pretrained parallel-gripper policies to dexterous manipulation. SG2Dex introduces Decoupled Action Modeling (DAM), which separates arm and hand action representations, allowing hand prediction to condition on transferable arm context while preventing newly adapted hand actions from influencing the arm. We further propose Selective Representation Distillation (SRD), which softly anchors selected multimodal representations to a frozen pretrained policy, balancing the preservation of reusable knowledge with the representation updates required for dexterous adaptation. Experiments on two real-world robot embodiments across seven manipulation tasks show that SG2Dex consistently outperforms all evaluated baselines, with particularly strong gains on tasks requiring multi-stage execution. The code, dataset, and additional information are available on our project page: https://sg2dex.caicai0052.workers.dev.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-05T08:34:33Z</published>
+    <arxiv:comment>8 pages, 3 figures, 3 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Muhe Cai</name>
+    </author>
+    <author>
+      <name>Yi Wei</name>
+    </author>
+    <author>
+      <name>Xiaoqi Li</name>
+    </author>
+    <author>
+      <name>Kefei Zhu</name>
+    </author>
+    <author>
+      <name>Yan Shen</name>
+    </author>
+    <author>
+      <name>Chenrui Zhang</name>
+    </author>
+    <author>
+      <name>Jiafeng Xu</name>
+    </author>
+    <author>
+      <name>Ran Cheng</name>
+    </author>
+    <author>
+      <name>Hao Dong</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.06391v1</id>
+    <title>DOLA: Latent Action Representation Learning from Delta Observations</title>
+    <updated>2026-12-03T18:59:00Z</updated>
+    <link href="https://arxiv.org/abs/2612.06391v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.06391v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Latent action models aim to learn action representations from video, enabling visuomotor learning beyond action-labeled demonstrations. Since actions cause state changes, their representations should reflect the visual changes they produce. We present DOLA (Delta-Observation Latent Actions), which builds this prior into a jointly learned visual encoder and inverse dynamics model: latent actions are constructed from differences between consecutive observation embeddings, with autoregressive forward prediction and action grounding shaping the representation. We then evaluate latent action models as action representation learners using two standard measures: linear probing of frozen representations, and downstream task performance of policies trained in latent action space. On simulated benchmarks, DOLA achieves the lowest linear probe error on three manipulation benchmarks, and strong downstream policy performance across all four environments, using less than 7% of the parameters of the strongest baseline. Trained on unpaired demonstrations from two robot embodiments, DOLA learns shared action structure that supports cross-embodiment transfer. On a real Franka arm, a single model trained on random task-agnostic calibration data enables zero-shot execution of generated video plans across diverse manipulation tasks, including language-conditioned object pickup in clutter. Videos are available at https://dola-ssl.github.io</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-03T18:59:00Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Zichen Jeff Cui</name>
+    </author>
+    <author>
+      <name>Gaoyue Zhou</name>
+    </author>
+    <author>
+      <name>Pierrick Rugery</name>
+    </author>
+    <author>
+      <name>Hengkai Pan</name>
+    </author>
+    <author>
+      <name>Bowen Tan</name>
+    </author>
+    <author>
+      <name>Yann LeCun</name>
+    </author>
+    <author>
+      <name>Lerrel Pinto</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.06185v1</id>
+    <title>WAX: Grounding World-Action Representation for Cross-Embodiment Robot Learning</title>
+    <updated>2026-12-03T18:10:25Z</updated>
+    <link href="https://arxiv.org/abs/2612.06185v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.06185v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Cross-embodiment learning enables robot models to benefit from a broader range of manipulation experience from humans and diverse robots. However, differences in action spaces and motion patterns make it challenging to learn shared representations across embodiments. Grounding shared world-action representations therefore requires establishing comparable motion semantics while accounting for embodiment-related differences in visual dynamics. We present WAX, a world-action model that grounds shared action representations in task-space motion and dynamics learning in visual context. For action grounding, a staged training procedure first learns shared end-effector motion from human and robot data, then introduces embodiment-specific joint supervision during adaptation while retaining task-space supervision. For dynamics grounding, a compact visual context representation conditions future video prediction on motion trends and embodiment-related motion patterns. Directed video-to-action attention further makes predicted future features available for action generation. We train WAX on about 10,000 hours of human data and only 250 hours of robot data. Evaluations on diverse benchmarks demonstrate its effectiveness across gripper and dexterous-hand manipulation. Comprehensive ablations demonstrate the benefits of grounding dynamics learning in visual context and action representations in shared task-space motion, and validate the staged training design.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-03T18:10:25Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Zhihao Sun</name>
+    </author>
+    <author>
+      <name>Xinjiang Wang</name>
+    </author>
+    <author>
+      <name>Yujian Hu</name>
+    </author>
+    <author>
+      <name>Liu Liu</name>
+    </author>
+    <author>
+      <name>Yuhan Guo</name>
+    </author>
+    <author>
+      <name>Haoyi Jiang</name>
+    </author>
+    <author>
+      <name>Xia Chen</name>
+    </author>
+    <author>
+      <name>Taojun Ding</name>
+    </author>
+    <author>
+      <name>Zhizhong Su</name>
+    </author>
+    <author>
+      <name>Yu-Gang Jiang</name>
+    </author>
+    <author>
+      <name>Zuxuan Wu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.03374v1</id>
+    <title>UA-WAM: Unified Action Representation For World Action Model</title>
+    <updated>2026-12-02T08:15:29Z</updated>
+    <link href="https://arxiv.org/abs/2612.03374v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.03374v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Learning dexterous manipulation with world action models (WAMs) is limited by the scarcity of dexterous-hand data and their fragmentation across hardware designs, which hinder joint training across embodiments. We present UA-WAM, a WAM framework with an explicit, unified action representation for heterogeneous dexterous hands. This representation accommodates diverse robotic hands, even human-hand data in a shared space, enabling cross-embodiment training. Compared with a recent state-of-the-art cross-embodiment method, UA-WAM reduces mean per-joint angular error (MPJAE) from 15.63 degrees to 0.16 degrees and mean per-joint position error (MPJPE) from 18.51 mm to 0.18 mm, corresponding to reductions of 98.98% and 99.03%, respectively. Further experiments show that incorporating data from other embodiments improves reconstruction accuracy for a target embodiment. The proposed representation also generalizes to previously unseen dexterous hands, objects and backgrounds. Real-robot manipulation experiments demonstrate that UA-WAM consistently outperforms baseline WAMs and related cross-hand-embodiment methods. These results demonstrate the potential of unified action representations for training embodied foundation models on heterogeneous hand data.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-02T08:15:29Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Dong Fang</name>
+    </author>
+    <author>
+      <name>Youjun Wu</name>
+    </author>
+    <author>
+      <name>Feixuan Huang</name>
+    </author>
+    <author>
+      <name>Yuxiang Gao</name>
+    </author>
+    <author>
+      <name>Rui Zhang</name>
+    </author>
+    <author>
+      <name>Yunlong Wang</name>
+    </author>
+    <author>
+      <name>Yuanxin Zhong</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.01333v1</id>
+    <title>Application-Oriented Evaluation of Embodied Manipulation: A Capability-Centered Review and Design Guide</title>
+    <updated>2026-12-01T09:10:08Z</updated>
+    <link href="https://arxiv.org/abs/2612.01333v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.01333v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>A reported success rate alone does not tell us whether a robot has the capabilities required for a specific application. To interpret the score, we need to know what the test varies, what counts as success, and how results are combined. We review 18 robot manipulation benchmarks, one simulation platform, and one action-representation benchmark spanning 2019--2026. We deliberately selected examples to cover representative evaluation designs, rather than to produce a census or a random sample. We first describe where the benchmarks are run and how their tasks are organized, then examine which capability judgments their designs support and where additional tests are needed. Case studies of published evaluation rules show why it matters which attempts count, when success is measured, and whether partial progress is reported separately from task completion. Reanalyses of published scores show that changing aggregation weights can reverse some rankings even when all component scores remain unchanged. We use these findings to guide when to reuse, adapt, or build an evaluation set. We provide a five-step standard operating procedure (SOP) for checking and locking an evaluation plan before the scored run. The plan specifies the test set or sampling rules, metric definitions, and acceptance or diagnostic criteria. The aim is to determine whether a robot meets the requirements of a specific application and, if it falls short, to identify which capabilities warrant further investigation or improvement.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-01T09:10:08Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Yehui Yang</name>
+    </author>
+    <author>
+      <name>Zhongpu Xia</name>
+    </author>
+    <author>
+      <name>Wenrui Hu</name>
+    </author>
+  </entry>
+</feed>

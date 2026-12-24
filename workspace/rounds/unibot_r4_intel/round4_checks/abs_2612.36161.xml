@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/em4eZi2apIqhNgBXOA2DK/G+urM</id>
+  <title>arXiv Query: search_query=&amp;id_list=2612.36161&amp;start=0&amp;max_results=10</title>
+  <updated>2026-12-24T07:36:51Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=2612.36161" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>
+  <opensearch:totalResults>1</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.36161v1</id>
+    <title>DexDual: Coordination-Aware and Contact-Guided Action Generation for High-DoF Bimanual Dexterous Manipulation</title>
+    <updated>2026-12-22T02:56:33Z</updated>
+    <link href="https://arxiv.org/abs/2612.36161v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.36161v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Existing methods typically treat both hands' multi-joint actions as a unified whole, without explicitly modeling dynamic inter-hand coordination or intra-hand finger-object contact, limiting adaptation to changing global coordination and local physical-interaction demands. To address this issue, we propose DexDual, an action-generation framework for high-DoF bimanual dexterous manipulation. First, we propose Bimanual Collaboration Pattern Embedding, which maps bimanual coordination patterns to action-token embeddings to explicitly model dynamic functional coordination between the two hands. Second, we propose a contact-guided action-dimension-adaptive generation mechanism that uses predicted future per-finger contact probabilities to dynamically adjust the Flow Matching loss weights of the corresponding finger joints. In addition, we design a contact-prediction-guided asynchronous Flow Matching mechanism that assigns local denoising clocks to different action dimensions according to per-frame, per-finger contact probabilities, thereby prioritizing the denoising of action dimensions associated with critical physical interactions. Across the five bimanual tasks in DexJoCo, DexDual achieves average success rates of 56.67% and 41.73% under object- and full-randomization settings, respectively, exceeding $π_{0.5}$ by 24.77 and 23.43 percentage points. It also achieves favorable closed-loop performance on selected bimanual tasks in DexJoCo-X and Bench2Dex and is validated on two real-robot bimanual dexterous manipulation tasks.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-22T02:56:33Z</published>
+    <arxiv:comment>7 pages, 6 figures, 4 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Di Wu</name>
+    </author>
+    <author>
+      <name>Hongqing Liu</name>
+    </author>
+    <author>
+      <name>Jiahao Zhu</name>
+    </author>
+    <author>
+      <name>Wei Chai</name>
+    </author>
+    <author>
+      <name>Xuetao Xing</name>
+    </author>
+    <author>
+      <name>Huaxia Xia</name>
+    </author>
+  </entry>
+</feed>

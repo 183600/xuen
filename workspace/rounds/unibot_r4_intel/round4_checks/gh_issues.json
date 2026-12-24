@@ -1,0 +1,80 @@
+[
+  {
+    "url": "https://api.github.com/repos/unitreerobotics/unibot_submission/issues/1",
+    "repository_url": "https://api.github.com/repos/unitreerobotics/unibot_submission",
+    "labels_url": "https://api.github.com/repos/unitreerobotics/unibot_submission/issues/1/labels{/name}",
+    "comments_url": "https://api.github.com/repos/unitreerobotics/unibot_submission/issues/1/comments",
+    "events_url": "https://api.github.com/repos/unitreerobotics/unibot_submission/issues/1/events",
+    "html_url": "https://github.com/unitreerobotics/unibot_submission/pull/1",
+    "id": 7174848685,
+    "node_id": "PR_kwDOTFk9Xs8AAAABY7N6KQ",
+    "number": 1,
+    "title": "Add policy interface conformance test suite",
+    "user": {
+      "login": "palontologist",
+      "id": 100496915,
+      "node_id": "U_kgDOBf12Ew",
+      "avatar_url": "https://avatars.githubusercontent.com/u/100496915?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/palontologist",
+      "html_url": "https://github.com/palontologist",
+      "followers_url": "https://api.github.com/users/palontologist/followers",
+      "following_url": "https://api.github.com/users/palontologist/following{/other_user}",
+      "gists_url": "https://api.github.com/users/palontologist/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/palontologist/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/palontologist/subscriptions",
+      "organizations_url": "https://api.github.com/users/palontologist/orgs",
+      "repos_url": "https://api.github.com/users/palontologist/repos",
+      "events_url": "https://api.github.com/users/palontologist/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/palontologist/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "labels": [
+
+    ],
+    "state": "open",
+    "locked": false,
+    "assignees": [
+
+    ],
+    "milestone": null,
+    "comments": 0,
+    "created_at": "2026-12-22T04:50:23Z",
+    "updated_at": "2026-12-22T04:50:30Z",
+    "closed_at": null,
+    "assignee": null,
+    "author_association": "NONE",
+    "issue_field_values": [
+
+    ],
+    "type": null,
+    "active_lock_reason": null,
+    "draft": false,
+    "pull_request": {
+      "url": "https://api.github.com/repos/unitreerobotics/unibot_submission/pulls/1",
+      "html_url": "https://github.com/unitreerobotics/unibot_submission/pull/1",
+      "diff_url": "https://github.com/unitreerobotics/unibot_submission/pull/1.diff",
+      "patch_url": "https://github.com/unitreerobotics/unibot_submission/pull/1.patch",
+      "merged_at": null
+    },
+    "body": "Adds `tests/test_conformance.py` — a dependency-free (stdlib unittest) conformance suite for the §1–§4 policy contract, motivated by integration failures seen while serving a live policy:\n\n- metadata schema: `control_space`, `obs_delta_indices` (unknown keys, positive/duplicate/non-int/unordered offsets, language must be [0], missing-newest warning), `image_resize` rules, `action_chunk_size`, token mismatch\n- observation shapes under stacking/resize\n- action schema: missing/unknown keys, wrong shape/chunk length/dtype, non-ndarray, bad token\n- an end-to-end WebSocket round-trip through `PolicyService` + `run_client.py`\n\nRun with:\n```bash\npython -m unittest discover -s tests -v\n```\n\nAll 9 tests pass against the current template. No files outside `tests/` are touched. Useful as a CI gate for participants integrating their own policy, and as executable documentation of the evaluator's checks.",
+    "closed_by": null,
+    "reactions": {
+      "url": "https://api.github.com/repos/unitreerobotics/unibot_submission/issues/1/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "timeline_url": "https://api.github.com/repos/unitreerobotics/unibot_submission/issues/1/timeline",
+    "performed_via_github_app": null,
+    "state_reason": null
+  }
+]

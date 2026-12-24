@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/fGv49dfQx08QRmXowUTvfn/xGxY</id>
+  <title>arXiv Query: search_query=&amp;id_list=2612.23404&amp;start=0&amp;max_results=10</title>
+  <updated>2026-12-24T07:36:51Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=10&amp;id_list=2612.23404" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>10</opensearch:itemsPerPage>
+  <opensearch:totalResults>1</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.23404v1</id>
+    <title>Decomposing Bimanual Manipulation Tasks via Temporal Action Cohesion</title>
+    <updated>2026-12-14T22:40:50Z</updated>
+    <link href="https://arxiv.org/abs/2612.23404v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.23404v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Learning temporal task constraints from human demonstrations is a fundamental challenge in robot programming by demonstration. They play a key role in learning temporal task structure in long-horizon tasks involving multiple partially dependent steps, and they are essential in bimanual manipulation actions where both arms must be carefully coordinated. A robot must be able to learn this hierarchy of temporal task constraints to be an efficient learner. First, it must understand that a task can be divided into such smaller steps, termed subtasks, and what precedence constraints hold between them. Second, it must learn the intricate temporal constraints within a subtask that allow it to coordinate both arms' movements on a per-subtask basis. Not accounting for this hierarchy leads the robot to having to consider potentially complex relations between each pair of actions in the task instead of learning a separate model per subtask. In this work, we address the problem of task decomposition, which we define as the problem of finding subsets of actions of a task that show high temporal cohesion from multiple demonstrations. We propose two different task decomposition methods, a graph-clustering-based and a matrix-factorization-based method, and show that both identify meaningful subtasks. Both methods are evaluated against an importance- and rule-based baseline with 5 complex tasks from two benchmark datasets.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-14T22:40:50Z</published>
+    <arxiv:comment>The first two authors contributed equally</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Patrick Dormanns</name>
+    </author>
+    <author>
+      <name>Christian Dreher</name>
+    </author>
+    <author>
+      <name>Andre Meixner</name>
+    </author>
+    <author>
+      <name>Tamim Asfour</name>
+    </author>
+  </entry>
+</feed>

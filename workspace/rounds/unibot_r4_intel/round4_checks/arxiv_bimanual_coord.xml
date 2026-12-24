@@ -1,0 +1,606 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/eyj4uEh4KcUklaX32V38Ajd54qM</id>
+  <title>arXiv Query: search_query=cat:cs.RO AND abs:"bimanual" AND abs:"coordination"&amp;id_list=&amp;start=0&amp;max_results=15</title>
+  <updated>2026-12-24T07:36:44Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=cat:cs.RO+AND+(abs:%22bimanual%22+AND+abs:%22coordination%22)&amp;start=0&amp;max_results=15&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>15</opensearch:itemsPerPage>
+  <opensearch:totalResults>201</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.38303v1</id>
+    <title>DexGauge: Benchmarking Dexterous Manipulation Beyond Task Success</title>
+    <updated>2026-12-23T04:33:31Z</updated>
+    <link href="https://arxiv.org/abs/2612.38303v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.38303v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>A robot can prevent an object from falling either by gripping it tightly from the start or by tightening its grip when tactile sensors detect slippage. Task success alone cannot distinguish between these strategies. We introduce DexGauge, a simulation benchmark for evaluating vision-tactile-language-action policies in dexterous manipulation. Seven tasks cover single-hand control, bimanual coordination, and manipulation of deformable objects. We provide 700 scripted demonstrations for two hand designs, LinkerHand L20 and O6. An independent evaluator tracks task progress and detects constraint violations through measurements of contact forces, object motion, and deformation. Across all 11 controllers on the O6 leaderboard, only cup stacking and ball grasping yielded successful trials, leaving success rates unable to distinguish controllers on the remaining five tasks. To examine how policies rely on touch, we conduct paired trials from identical initial states with tactile feedback intact or removed. In ten paired handover trials, an imitation policy never completed the transfer. With tactile feedback, the receiving hand secured the box in every trial. Without it, the two hands never supported the box together. In 20 paired slip recovery trials, removing tactile feedback increased the number of trials reaching every stage from 13 to 15. However, the number of trials with excessive initial grip force also rose from five to 20. The controller passed no trials after tactile feedback was removed, whereas a controller trained without touch passed four. These findings demonstrate how DexGauge reveals differences in manipulation strategies that task success alone cannot capture.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-23T04:33:31Z</published>
+    <arxiv:comment>42 pages, 14 figures, 28 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Langyong Shi</name>
+    </author>
+    <author>
+      <name>Pengfei Wang</name>
+    </author>
+    <author>
+      <name>Runru Zhang</name>
+    </author>
+    <author>
+      <name>Chengjin Pi</name>
+    </author>
+    <author>
+      <name>Yulong Zhao</name>
+    </author>
+    <author>
+      <name>Zhengxu Hou</name>
+    </author>
+    <author>
+      <name>Shuo Gao</name>
+    </author>
+    <author>
+      <name>Wenli Li</name>
+    </author>
+    <author>
+      <name>Lingfei Liao</name>
+    </author>
+    <author>
+      <name>Qiangang Zhu</name>
+    </author>
+    <author>
+      <name>Wei Cheng</name>
+    </author>
+    <author>
+      <name>Chaojie Dong</name>
+    </author>
+    <author>
+      <name>Xinyi Quan</name>
+    </author>
+    <author>
+      <name>Zixin Ye</name>
+    </author>
+    <author>
+      <name>Yongchao Huang</name>
+    </author>
+    <author>
+      <name>Chunle Gao</name>
+    </author>
+    <author>
+      <name>Yi He</name>
+    </author>
+    <author>
+      <name>Yuhang Li</name>
+    </author>
+    <author>
+      <name>Tongyu Wei</name>
+    </author>
+    <author>
+      <name>Zhiyu Sun</name>
+    </author>
+    <author>
+      <name>Huaxia Xia</name>
+    </author>
+    <author>
+      <name>Xiaoxiao Hu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.36161v1</id>
+    <title>DexDual: Coordination-Aware and Contact-Guided Action Generation for High-DoF Bimanual Dexterous Manipulation</title>
+    <updated>2026-12-22T02:56:33Z</updated>
+    <link href="https://arxiv.org/abs/2612.36161v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.36161v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Existing methods typically treat both hands' multi-joint actions as a unified whole, without explicitly modeling dynamic inter-hand coordination or intra-hand finger-object contact, limiting adaptation to changing global coordination and local physical-interaction demands. To address this issue, we propose DexDual, an action-generation framework for high-DoF bimanual dexterous manipulation. First, we propose Bimanual Collaboration Pattern Embedding, which maps bimanual coordination patterns to action-token embeddings to explicitly model dynamic functional coordination between the two hands. Second, we propose a contact-guided action-dimension-adaptive generation mechanism that uses predicted future per-finger contact probabilities to dynamically adjust the Flow Matching loss weights of the corresponding finger joints. In addition, we design a contact-prediction-guided asynchronous Flow Matching mechanism that assigns local denoising clocks to different action dimensions according to per-frame, per-finger contact probabilities, thereby prioritizing the denoising of action dimensions associated with critical physical interactions. Across the five bimanual tasks in DexJoCo, DexDual achieves average success rates of 56.67% and 41.73% under object- and full-randomization settings, respectively, exceeding $π_{0.5}$ by 24.77 and 23.43 percentage points. It also achieves favorable closed-loop performance on selected bimanual tasks in DexJoCo-X and Bench2Dex and is validated on two real-robot bimanual dexterous manipulation tasks.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-22T02:56:33Z</published>
+    <arxiv:comment>7 pages, 6 figures, 4 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Di Wu</name>
+    </author>
+    <author>
+      <name>Hongqing Liu</name>
+    </author>
+    <author>
+      <name>Jiahao Zhu</name>
+    </author>
+    <author>
+      <name>Wei Chai</name>
+    </author>
+    <author>
+      <name>Xuetao Xing</name>
+    </author>
+    <author>
+      <name>Huaxia Xia</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.32223v1</id>
+    <title>Act by Drawing: Robot Actions as Pixels for World Action Models</title>
+    <updated>2026-12-19T14:35:19Z</updated>
+    <link href="https://arxiv.org/abs/2612.32223v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.32223v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Existing World Action Models (WAMs) adapt pretrained video generators to robot control by attaching separate action modules or action tokens during embodied post-training. Because low-level states and actions lie outside the pixel space, these designs break modality consistency with video pretraining, introduce unpretrained parameters, and tie the policy to a specific embodiment. We formulate robot control as pure video generation and introduce the action panel, a canonical image tile inside the video canvas that renders current proprioceptive states in conditioning frames and future 6-DoF end-effector poses in predicted frames. Representing both observations and actions as pixels keeps the pretrained video generator intact without separate action modules or non-visual losses, allowing actions to be decoded analytically from generated frames. The action panel partitions the tile into 3 patch-aligned spatial bands in a canonical robot coordinate frame, surviving video autoencoder compression with millimeter-level accuracy while unifying single-arm, bimanual, and handheld embodiments under a single video objective. Through embodied post-training across 9 heterogeneous manipulation datasets on a Wan2.2-5B backbone, our panel-only model reaches 88.1% on LIBERO-Plus, 75.8% across 6 real-world Franka tasks, and 58.3% across 3 bimanual Galbot tasks, outperforming the OpenWAM baseline (+6.4, +14.2, and +28.3) as well as prior VLA and WAM methods. Notably, in a held-out-skill study on FLUX 3, the panel nearly doubles the closed-loop success of native action tokens trained on the same data.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-19T14:35:19Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Runzhong Huang</name>
+    </author>
+    <author>
+      <name>Jiayi Su</name>
+    </author>
+    <author>
+      <name>Xiaoqian Cheng</name>
+    </author>
+    <author>
+      <name>Mi Yan</name>
+    </author>
+    <author>
+      <name>Shengliang Deng</name>
+    </author>
+    <author>
+      <name>Xiaoguang Zhao</name>
+    </author>
+    <author>
+      <name>Zhizheng Zhang</name>
+    </author>
+    <author>
+      <name>He Wang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.28344v1</id>
+    <title>GrimoDex: How Far Can Robot-Use Agents Reach in Cross-Embodiment Dexterous Manipulation?</title>
+    <updated>2026-12-17T10:24:57Z</updated>
+    <link href="https://arxiv.org/abs/2612.28344v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.28344v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Recent work has shown that robot-use agents (RUA) can develop policies for gripper-based manipulation through online exploration and recursive self-improvement (RSI). Yet it remains unclear how far RUA can reach in dexterous manipulation across embodiments. A central challenge is that coordinating multiple fingers for stable manipulation requires physical knowledge of each dexterous hand, which varies across embodiments, and inference of contact states that vision alone cannot reliably reveal. To bridge this gap, we present GrimoDex, a physically grounded RUA framework for cross-embodiment dexterous manipulation that follows the code-as-policy (CaP) paradigm. Our key idea is to guide exploration across embodiments with physical knowledge while leveraging tactile feedback to refine policies. GrimoDex combines this knowledge with object-agnostic gestures and robot-agnostic primitives to discover object-centric grasps and accumulate reusable skills across tasks. At test time, the resulting policies run as standalone programs without demonstrations or language model calls. Across all 26 contact-rich bimanual tasks and 12 arm--hand configurations in Bench2Dex, GrimoDex achieves the state-of-the-art success rate of 80.3%, outperforming all the existing vision-language-action models, world action models, and RUA on the leaderboard. Our primary aim, however, is to understand what determines this performance. By tracing policy revisions across trials and conducting targeted ablations, we derive four insights into what enables and limits RUA in dexterous manipulation. At this early stage of RUA research, we hope our findings guide efforts to scale dexterous manipulation for agentic robots with fewer human demonstrations and that our programs can in turn generate demonstrations for cross-embodiment policy learning.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-17T10:24:57Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Wenhui Huang</name>
+    </author>
+    <author>
+      <name>Tianyu Li</name>
+    </author>
+    <author>
+      <name>Yuman Gao</name>
+    </author>
+    <author>
+      <name>Daoyuan Zhu</name>
+    </author>
+    <author>
+      <name>Jianfei Yang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.23404v1</id>
+    <title>Decomposing Bimanual Manipulation Tasks via Temporal Action Cohesion</title>
+    <updated>2026-12-14T22:40:50Z</updated>
+    <link href="https://arxiv.org/abs/2612.23404v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.23404v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Learning temporal task constraints from human demonstrations is a fundamental challenge in robot programming by demonstration. They play a key role in learning temporal task structure in long-horizon tasks involving multiple partially dependent steps, and they are essential in bimanual manipulation actions where both arms must be carefully coordinated. A robot must be able to learn this hierarchy of temporal task constraints to be an efficient learner. First, it must understand that a task can be divided into such smaller steps, termed subtasks, and what precedence constraints hold between them. Second, it must learn the intricate temporal constraints within a subtask that allow it to coordinate both arms' movements on a per-subtask basis. Not accounting for this hierarchy leads the robot to having to consider potentially complex relations between each pair of actions in the task instead of learning a separate model per subtask. In this work, we address the problem of task decomposition, which we define as the problem of finding subsets of actions of a task that show high temporal cohesion from multiple demonstrations. We propose two different task decomposition methods, a graph-clustering-based and a matrix-factorization-based method, and show that both identify meaningful subtasks. Both methods are evaluated against an importance- and rule-based baseline with 5 complex tasks from two benchmark datasets.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-14T22:40:50Z</published>
+    <arxiv:comment>The first two authors contributed equally</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Patrick Dormanns</name>
+    </author>
+    <author>
+      <name>Christian Dreher</name>
+    </author>
+    <author>
+      <name>Andre Meixner</name>
+    </author>
+    <author>
+      <name>Tamim Asfour</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.19531v1</id>
+    <title>Tabletop Benchmarks Hide the Gap: Evaluating Frontier LLMs on Real Humanoids and Dexterous Hands</title>
+    <updated>2026-12-12T01:07:50Z</updated>
+    <link href="https://arxiv.org/abs/2612.19531v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.19531v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Frontier LLMs can control robots directly through visual reasoning and tool use. Existing real-robot evaluations, however, largely focus on gripper-based tabletop tasks, where frontier models achieve comparable performance. Outside this setting, robots may need to move and adjust their viewpoint to see and reach objects. Humanoids must coordinate their steps and posture with reaching, while dexterous hands must establish and maintain appropriate finger contacts during manipulation. To reveal capability differences that tabletop evaluations may overlook, we introduce CurrentDojo, the first real-robot benchmark to compare frontier LLMs on whole-body humanoid control and high-DoF hand manipulation. CurrentDojo comprises 18 tasks across four robot platforms, spanning six capabilities: instruction following, active perception, loco-manipulation, terrain traversal, dexterous manipulation, and tool use. We evaluate eight frontier LLMs in over 1,000 scored trials. On the fixed-base bimanual robot, scores remain relatively close, with Gemini 4 Neon leading at 64.4% mean progress. In contrast, humanoid and dexterous-hand tasks are more discriminative, with model scores spanning 59 points on the humanoid and Astra ranking first on every task across both embodiments. Consistent with these task-level results, terrain traversal, active perception, and dexterous manipulation distinguish models more clearly than instruction following. We therefore envision CurrentDojo as a benchmark for tracking progress toward embodied general intelligence and guiding future research.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-12T01:07:50Z</published>
+    <arxiv:comment>Project website: https://current-robotics.com/currentdojo</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name> Current Robotics Research Team</name>
+    </author>
+    <author>
+      <name>Yaxuan Li</name>
+    </author>
+    <author>
+      <name>Yefei Chen</name>
+    </author>
+    <author>
+      <name>Zhongyi Zhou</name>
+    </author>
+    <author>
+      <name>Yu Chen</name>
+    </author>
+    <author>
+      <name>Chenguang Cui</name>
+    </author>
+    <author>
+      <name>Jinming Li</name>
+    </author>
+    <author>
+      <name>Junjie Wen</name>
+    </author>
+    <author>
+      <name>Yichen Zhu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.13359v2</id>
+    <title>WholeDex: Hand Pose as an Interface for Whole-Body Dexterous Interaction Generation from Human Videos</title>
+    <updated>2026-12-11T10:27:03Z</updated>
+    <link href="https://arxiv.org/abs/2612.13359v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.13359v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Monocular human videos capture diverse whole-body dexterous manipulation behaviors, yet recovering finger articulation and hand-object geometry remains challenging due to occlusion and depth ambiguity, while embodiment differences further complicate interaction retargeting. We present WholeDex, a framework that constructs whole-body dexterous manipulation references from monocular videos without reconstructing object trajectories or human finger articulation. Our key insight is to exploit grasp geometry as a bidirectional interface between robot and object motion. We formalize this relationship as Hand-Pose-as-Interface, where robot hand poses induce object motion, while object configurations and grasp constraints guide whole-body motion adaptation. By composing independently acquired motion and grasp priors in the target robot embodiment, WholeDex preserves demonstrated whole-body coordination while enabling a single demonstration to be reused across compatible objects and grasps for compositional manipulation data generation. Preliminary simulation results on Unitree G1 show that, relative to GRAIL, WholeDex reduces reference penetration by 76.8% and 97.7%, and object-position tracking errors by 96.4% and 35.8%, in single-hand and bimanual manipulation, respectively.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-08T15:24:06Z</published>
+    <arxiv:comment>5 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Hok Wai Tsui</name>
+    </author>
+    <author>
+      <name>Yinhuai Wang</name>
+    </author>
+    <author>
+      <name>Ping Tan</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.12561v1</id>
+    <title>HanToken: Compact Visuomotor Policies for Bimanual Dexterous Imitation</title>
+    <updated>2026-12-08T06:37:04Z</updated>
+    <link href="https://arxiv.org/abs/2612.12561v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.12561v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>In bimanual dexterous imitation, a policy must coordinate dozens of arm and hand joints from limited demonstrations. Pretraining offers additional experience from large real or simulated datasets. We hypothesize that joint motions recurring across fingers, hands, and time can provide shared supervision. We introduce HanToken, a compact visuomotor policy that jointly predicts arm and hand actions. After mirror alignment, one readout predicts target angles for each hand joint over short time blocks. Finger identity and kinematic depth align joints across designs. With its action decoder trained from scratch, HanToken exceeds the mean success reported for pretrained policies on DexJoCo and Bench2Dex. With demonstrations held fixed, short joint trajectories and cross-hand sharing each improve task success on DexJoCo, while encoding joint correspondence helps a single policy control different hand designs on DexJoCo-X. On a real robot, HanToken outperforms the baselines on every task, with the largest gains on bimanual tool use. Project web is https://aus.bot/research/hantoken/</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-08T06:37:04Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Yanan Zhou</name>
+    </author>
+    <author>
+      <name>Zhaoyan Qian</name>
+    </author>
+    <author>
+      <name>Zihao Li</name>
+    </author>
+    <author>
+      <name>Weiming Zhi</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.11851v1</id>
+    <title>WorldTruth: Benchmarking Failure Fidelity in Robotic World Models</title>
+    <updated>2026-12-07T09:12:11Z</updated>
+    <link href="https://arxiv.org/abs/2612.11851v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.11851v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Robotic world models simulate action consequences for planning and policy evaluation. When they simulate successful outcomes for failed robot actions, this success hallucination obscures risks and leads to overly optimistic policy assessments. To address this problem, we introduce a benchmark for evaluating whether world models faithfully simulate robot action failures. We propose a failure mode taxonomy comprising approach and localization failures, contact and grasping failures, motion and bimanual coordination failures, and placement failures. Scenarios cover object handling, bimanual manipulation, and other tabletop operations. Building on this taxonomy, an agent-driven harness constructs and reviews robot executions through iterative task-program refinement, yielding a benchmark of 506 task-specific failure-mode templates. We then establish an evaluation framework covering visual fidelity, temporal stability, action consistency, physical consistency, and failure-event consistency. We evaluate text-conditioned and action-conditioned world models on our benchmark alongside successful scenarios for comparison, and analyze the limitations of existing world models.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-07T09:12:11Z</published>
+    <arxiv:comment>Project page: https://worldtruth-benchmark.github.io/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name> WorldMind Team</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.10500v1</id>
+    <title>DiscoFlow: Disentangled Component Flow Matching with Relational Flow Alignment for Bimanual Manipulation</title>
+    <updated>2026-12-07T07:27:15Z</updated>
+    <link href="https://arxiv.org/abs/2612.10500v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.10500v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>While recent generative policies have advanced rapidly to bimanual manipulation with multiple embodiment components, they typically treat the actions of the robot's separate moving parts as a single entity, predicting them jointly as a monolithic vector. Such joint prediction can entangle component-specific behavior modes into a shared representation. To this end, we present DiscoFlow, a flow matching framework that disentangles each component's flow and aligns these flows relationally. DiscoFlow assigns each articulated component its own source-target pair so that its action remains individually recoverable rather than folded into a shared representation. It then introduces relational flow alignment, which penalizes disagreement between the component flows during transport, with no additional coordination module or extra training stage. We conduct extensive experiments on three bimanual manipulation benchmarks spanning diverse embodiments, together with a heterogeneous real-world bimanual platform. DiscoFlow achieves the highest average success rate in every setting, employing 44-122x fewer parameters than state-of-the-art vision-language-action (VLA) models.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-07T07:27:15Z</published>
+    <arxiv:comment>Project Page: https://cosdeneb.github.io/discoflow/</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Chanyoung Park</name>
+    </author>
+    <author>
+      <name>Andrew Jeong</name>
+    </author>
+    <author>
+      <name>Sebin Lee</name>
+    </author>
+    <author>
+      <name>Sung-eui Yoon</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.02910v1</id>
+    <title>EXOperation: Teaching a Dexterous Robot Hand from Within</title>
+    <updated>2026-12-01T23:59:42Z</updated>
+    <link href="https://arxiv.org/abs/2612.02910v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.02910v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Teleoperation collects demonstrations on the deployment robot but remains slow and prone to failure, while many UMI-style interfaces simplify collection at the cost of an embodiment gap. We present Exoperation, which closes this gap by making the demonstration interface and the execution hardware the same object: a fully 3D-printed 11-DoF hand, under USD 1,300 per hand, that the operator wears on a gravity-compensated arm and uses to move the robot from within. With finger-servo torque disabled, the operator physically guides the hand and arm while their built-in encoders record the 11 hand and 7 arm joint coordinates, so demonstrations are captured directly in robot joint coordinates without retargeting, and direct mechanical guidance preserves contact feedback. On an adapted POMDAR benchmark, one operator using Exoperation succeeded in 303/320 trials (94.7%), and another teleoperating the same robot succeeded in 34/340 (10.0%). Exoperation succeeded on 16 of 17 setups and skipped the scissors task. Teleoperation succeeded on seven. Across the seven setups completed by both interfaces, the unweighted mean of per-setup successful-attempt completion time is 15.7 s for Exoperation versus 41.3 s for teleoperation, approximately 62% shorter. Because demonstrations are recorded in robot joint coordinates, they are directly executable: open-loop replay reproduces three multi-stage bimanual tasks of 23-60 s, including a drawer task with a hand-to-hand handoff and a two-tier cup stack. Across three single-arm tasks, policies trained on fewer than 100 demonstrations per task achieved 70-80% success in 10 rollouts per task. Collection took 66-82 min per task, excluding rest.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-01T23:59:42Z</published>
+    <arxiv:comment>9 pages, 7 figures, 3 tables. Hughson Wong and Hongyi Fan contributed equally. Luyang Hu and Quanting Xie jointly advised this work</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Hughson Wong</name>
+    </author>
+    <author>
+      <name>Hongyi Fan</name>
+    </author>
+    <author>
+      <name>Yue Yang</name>
+    </author>
+    <author>
+      <name>Thomas Chang</name>
+    </author>
+    <author>
+      <name>Siddharth Ghodasara</name>
+    </author>
+    <author>
+      <name>Quanliang Xie</name>
+    </author>
+    <author>
+      <name>Luyang Hu</name>
+    </author>
+    <author>
+      <name>Quanting Xie</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.01893v2</id>
+    <title>KARD: A Systematic Design of Robot-Use Agents for Complex Bimanual Manipulation Tasks</title>
+    <updated>2026-12-23T08:12:26Z</updated>
+    <link href="https://arxiv.org/abs/2612.01893v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.01893v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>We present KnowinAgent-for-RoboDojo (KARD), an embodied-agent harness for bimanual manipulation built around a fixed vision-language model (VLM) without demonstrations or weight updates. A coding agent controls both arms through short Python programs with immediate outcome checks, delegating fine contact alignment to a local agent under explicit step and motion limits. During scored practice, the agent edits instructions and Python helpers through interaction; cross-run review removes scene-specific coordinates and angles before freezing the skill for testing. At test time, active wrist views and calibrated 3D tools estimate object poses from RGB images alone, while stage budgets and home-return checks bound recovery. In local evaluation across 270 RoboDojo episodes (54 task variants), the RSI version of KARD with GPT-6 Astra achieves a mean score of 87.60/100 (82.8% success rate) from a median of two practice episodes and reuses standard-layout skills unmodified on 11 of 12 randomized variants. Without demonstrations, KARD also achieves 95.0% average success across 10 RoboTwin 2.0 tasks and improves the open-weight Qwen3.8-Flash-Next on RoboDojo from 31.4 to 36.8. Physical trials demonstrate online correction under grasp slip, transparent-object depth failure, and occlusion.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-01T14:23:37Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Chunyang Zhang</name>
+    </author>
+    <author>
+      <name>Chenxu Wang</name>
+    </author>
+    <author>
+      <name>Yehang Zhang</name>
+    </author>
+    <author>
+      <name>Haojian Huang</name>
+    </author>
+    <author>
+      <name>Wenqian Li</name>
+    </author>
+    <author>
+      <name>Dan Qiao</name>
+    </author>
+    <author>
+      <name>Zhenqiu Zhou</name>
+    </author>
+    <author>
+      <name>Ruize Gao</name>
+    </author>
+    <author>
+      <name>Binghui Xie</name>
+    </author>
+    <author>
+      <name>Peiran Dong</name>
+    </author>
+    <author>
+      <name>Yingjie Xu</name>
+    </author>
+    <author>
+      <name>Leyi Wu</name>
+    </author>
+    <author>
+      <name>Bohan Zhou</name>
+    </author>
+    <author>
+      <name>Shiyuan Deng</name>
+    </author>
+    <author>
+      <name>Haozhi Wang</name>
+    </author>
+    <author>
+      <name>Han Yang</name>
+    </author>
+    <author>
+      <name>Chunchun Yang</name>
+    </author>
+    <author>
+      <name>Yangkai Wei</name>
+    </author>
+    <author>
+      <name>Tianyi Zhang</name>
+    </author>
+    <author>
+      <name>Kaiwen Zhou</name>
+    </author>
+    <author>
+      <name>Zexi Li</name>
+    </author>
+    <author>
+      <name>Yinchuan Li</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.01851v1</id>
+    <title>SAGE-LabBench: A Hierarchical Benchmark for Bimanual Manipulation in Scientific Laboratory Workflows</title>
+    <updated>2026-12-01T14:06:14Z</updated>
+    <link href="https://arxiv.org/abs/2612.01851v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.01851v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Reliable laboratory automation requires robot policies to coordinate material handling, apparatus manipulation, and dependent operations, yet their performance on extended physical workflows remains insufficiently characterized. We introduce SAGE-LabBench, a real-robot wet-lab benchmark comprising ten tasks across two embodiments, Flexiv Rizon 4 and Franka Research 3. The tasks span basic single-arm manipulation, precise bimanual operations, and long-horizon bimanual workflows, supported by 2,000 demonstrations totaling 53.67 h. To connect this benchmark with generalist policies, we develop RoboBridge, a unified infrastructure supporting vision-language-action (VLA) models and world action models (WAMs). RoboBridge provides shared data converters, training templates, deployment routines, and standardized observation-action interfaces, so that heterogeneous policy implementations can be trained and evaluated within a common workflow. We further establish a laboratory evaluation protocol that combines success rate (SR), which measures complete task execution, with compliance rate (CR), which measures the fraction of prescribed steps completed. Task-specific criteria assess material containment, object placement, and equipment states under varied initial object positions and explicit time limits. The two strongest policies, InternVLA-A1.5 and pi_0.5, reach comparable overall success rates of 67.8% and 67.5%, yet the best average success on long-horizon tasks is only 56.3%, and the evaluated WAM falls to 18.1%. Together, SAGE-LabBench provide a common foundation for developing and assessing generalist policies for physical laboratory automation.</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-01T14:06:14Z</published>
+    <arxiv:comment>25 pages, Technical report</arxiv:comment>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Hongtao Zhang</name>
+    </author>
+    <author>
+      <name>Yili Tang</name>
+    </author>
+    <author>
+      <name>Jiarui Li</name>
+    </author>
+    <author>
+      <name>Zhangrui Zhao</name>
+    </author>
+    <author>
+      <name>Qing Hu</name>
+    </author>
+    <author>
+      <name>Yuan Gao</name>
+    </author>
+    <author>
+      <name>Haoxiang Ma</name>
+    </author>
+    <author>
+      <name>Haotong Luan</name>
+    </author>
+    <author>
+      <name>Chaojian Shi</name>
+    </author>
+    <author>
+      <name>Quanli Xuan</name>
+    </author>
+    <author>
+      <name>Jiankun Ren</name>
+    </author>
+    <author>
+      <name>Xinyi Ye</name>
+    </author>
+    <author>
+      <name>Jin Dai</name>
+    </author>
+    <author>
+      <name>Yunsong Zhou</name>
+    </author>
+    <author>
+      <name>Dongzhan Zhou</name>
+    </author>
+    <author>
+      <name>Dong Wang</name>
+    </author>
+    <author>
+      <name>Zhigang Wang</name>
+    </author>
+    <author>
+      <name>Xing Gao</name>
+    </author>
+    <author>
+      <name>Kailin Li</name>
+    </author>
+    <author>
+      <name>Yang Li</name>
+    </author>
+    <author>
+      <name>Zhaoyang Lyu</name>
+    </author>
+    <author>
+      <name>Xiaoxu Xu</name>
+    </author>
+    <author>
+      <name>Xinyu Zhan</name>
+    </author>
+    <author>
+      <name>Yuxiang Zhou</name>
+    </author>
+    <author>
+      <name>Liqun He</name>
+    </author>
+    <author>
+      <name>Ziyan He</name>
+    </author>
+    <author>
+      <name>Jiaqi Liu</name>
+    </author>
+    <author>
+      <name>Weinan Zhang</name>
+    </author>
+    <author>
+      <name>Jiafei Cao</name>
+    </author>
+    <author>
+      <name>Bin Zhao</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.01138v1</id>
+    <title>BiWAM: A Lightweight Bimanual World-Action Model with Causal Interaction Modeling</title>
+    <updated>2026-12-01T07:01:30Z</updated>
+    <link href="https://arxiv.org/abs/2612.01138v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.01138v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Bimanual manipulation requires each arm to adapt to scene changes caused by the actions of both arms. World-action models anticipate scene evolution, but scene-level supervision leaves each arm's interaction implicit, while terminal forecasting lacks direct supervision of the intermediate states relevant to later movements. We therefore introduce BiWAM, a lightweight bimanual world-action model that learns arm-specific visual states and models their evolution under joint actions through causal interaction modeling. The model integrates three designs: (i) bimanual state learning, which aligns current and future states with a consistent description of each arm's interaction while preserving shared scene information; (ii) action-conditioned consequence prediction, which forecasts each arm's intermediate future state from the preceding candidate actions of both arms; and (iii) causal consequence-action interaction, which organizes joint actions and predicted consequences along a shared timeline, exposing each consequence only to subsequent action positions. Predictive states and coordinated actions are learned jointly. On RoboTwin 2.0, BiWAM (0.44B) achieves 71.18% and 49.30% success under clean and randomized conditions with clean-only training, surpassing $π_{0.5}$ at about 13% of its parameter count. BiWAM-L (0.84B) further improves success to 75.36% and 62.74% under the two conditions, respectively.</summary>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-01T07:01:30Z</published>
+    <arxiv:primary_category term="cs.CV"/>
+    <author>
+      <name>Hongming Fu</name>
+    </author>
+    <author>
+      <name>Yuqi Yang</name>
+    </author>
+    <author>
+      <name>Zhimu Zhou</name>
+    </author>
+    <author>
+      <name>Junsen Zhang</name>
+    </author>
+    <author>
+      <name>Yixin Lin</name>
+    </author>
+    <author>
+      <name>Binhua Zuo</name>
+    </author>
+    <author>
+      <name>Bo Zhao</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.37941v1</id>
+    <title>COMPASS: Bridging Agentic Reasoning and Dexterous Policies via Compiled Task Fields</title>
+    <updated>2026-11-27T18:58:09Z</updated>
+    <link href="https://arxiv.org/abs/2611.37941v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.37941v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Everyday manipulation requires both reasoning and dexterity. A robot must interpret vague instructions, distinguish targets from similar distractors, keep track of progress, and plan spatial arrangements, while also performing precise, coordinated actions. Vision-language model (VLM) agents handle the reasoning well, but they are too slow and coarse for real-time control, whereas visuomotor policies show the opposite strengths. We present COMPASS (COMpiled Potentials for Action Selection and Steering), which bridges agentic reasoning and dexterous control through compiled task fields. Before execution, the agent reasons about the instruction and the scene, compiling its decisions into a stateful potential field over the policy's action space. At run time, the field evaluates each action chunk proposed by a frozen visuomotor policy. It keeps chunks that make progress, corrects those that deviate from the agent's decisions, and leaves the policy in full control near each target. With no agent queries in the control loop, execution remains smooth while preserving the policy's reactivity and robustness during contact-rich manipulation. On four real-world bimanual tasks, COMPASS improves the average success rate from 6.7% to 76.7%. Further experiments highlight the complementary roles of agent reasoning and policy motor skills. Project page: https://compass-field.github.io</summary>
+    <category term="cs.RO" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-11-27T18:58:09Z</published>
+    <arxiv:primary_category term="cs.RO"/>
+    <author>
+      <name>Xiaoshen Han</name>
+    </author>
+    <author>
+      <name>Jiahang Cao</name>
+    </author>
+    <author>
+      <name>Xinghang Li</name>
+    </author>
+    <author>
+      <name>Tao Kong</name>
+    </author>
+    <author>
+      <name>Hang Lai</name>
+    </author>
+    <author>
+      <name>Weinan Zhang</name>
+    </author>
+  </entry>
+</feed>
