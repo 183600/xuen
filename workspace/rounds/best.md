@@ -432,30 +432,227 @@ $$(platform\_id, board\_rev, tc\_ver, lat\_cert\_hash, quant\_cfg, wcet\_method,
 
 ## 0.226 本轮最大风险
 
-**本轮最大风险（一句话）**：时延证书与量化数值契约被用「平均/标称时延」和「离线 FP32 校准」形式化地冒充最坏情形证据，叠加调度干扰、热降频与量化漂移，令安全片被时间/资源争用间接挤压或量化异常被误判为分布内，从而在不触碰安全内核写权限的前提下仍造成隐蔽的 deadline miss 与现场失效。
 
-## 第2轮灵感词：嵌入式系统 / 低延迟推理
 
-> 检索日期：2026-12-26。承接 DCDA（0.192-0.202）、DSDA（0.203-0.214）、RWGA（定义 442-450）的全部积累，本轮提出 **EmbeddedLowLatency-Arena (ELLA)**：把「时延契约 $TC$」提升为与场景契约并列的一等公民，用固定优先级 RTA、WCET/抖动/干扰上界与时间防火墙保证安全片截止期，用目标平台时延证书 + 量化数值契约（QuantGap/无 NaN/位一致/量化 OOD）约束低延迟推理，用 A/B 双分区+签名安全启动+目标机自测+原子切换+attestation+≤500ms 自动回滚约束嵌入式生命周期，并新增 f30-f32（$\|\mathcal{F}\|=32$）。历史 22.00ms 包络被显式标记为不可认证并拆分为 14.0ms 安全片 + 2.0ms 管家 + 3.5ms 建议片 + 0.5ms guardband = 20.0ms。
+## 0.227 CTO-GA 符号定义扩展（本轮新增）
 
-**形式化框架（编号 451-463，延续 429-450）**：
-- 451 嵌入式平台 $P$ 与时延契约 $TC$：可调度条件 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$、优先级/MPU/看门狗隔离；
-- 452 时延证书 $LatCert(L_i,P)$：WCET 上界+方法、p99.9、抖动、内存/能量/热；平均时延不构成证据；
-- 453 量化与数值契约 $Q(L_i)$：QuantGap≤δ_q、无溢出/NaN、位一致、分层量化校准，量化漂移为独立 OOD 源；
-- 454 时间防火墙与嵌入式安全内核：优先级/MPU/预算定时器/看门狗，LEC 无任何安全写路径；
-- 455 anytime/早退与看门狗弃权：到 $d_{adv}$ 给建议或弃权，超时强制执行 $\mathcal{P}_{op}$ 有序前缀；
-- 456 嵌入式更新与原子回滚：A/B 双分区、签名安全启动、哈希绑定注册表、目标机自测、原子切换、失败回滚 ≤$T_{rb}$；
-- 457 新故障 f30-f32，$\|\mathcal{F}\|=32$；
-- 458 ELLA 三时标主循环（20ms 硬实时 / 异步建议分区 / 1Hz 后台离线）；
-- 459 指标与 $R^{ELLA}=R^{RWGA}\cdot(1-DeadlineMiss)\cdot(1-QuantGap)\cdot(1-TimingEscalation)\cdot(1-AttestationFailure)$；
-- 460 平台公平与降级可达性；
-- 461 嵌入式审计字段与 attestation；
-- 462 评测协议扩展（target-in-the-loop WCET、故障注入、隐藏平台 holdout、A/B 回滚演练）；
-- 463 下轮遗留（混合关键级认证、神经网络 WCET 静态分析可信度、硬件容错分层、IOMMU/DMA 安全、能量采集时延-功耗三角、分布式时钟同步、受限算力 VLA 可认证分解）。
+继承上一轮全部符号，新增：
 
-**本轮核心判断**：① 时延契约与场景契约并列，不可调度即拒绝认证；② 安全片与建议分区严格时间/内存隔离，LEC 负载与超时绝不侵占安全片；③ 时延证书必须是最坏情形证据而非平均值；④ 量化/压缩必须有数值契约与独立量化 OOD，溢出/NaN 即拦截；⑤ anytime 推理超时由看门狗强制弃权并有序回退；⑥ 嵌入式更新仅能 A/B 原子切换、可回滚、可 attestation，禁止热补丁；⑦ 新故障 f30-f32，$\|\mathcal{F}\|=32$；⑧ 平台公平强制报告低端平台降级与回退可达性；⑨ 热路径仍执行 DCDA 安全内核与微步骤门，22.00ms 口径改为可认证预算；⑩ 评测新增 target-in-the-loop 时延、故障注入与隐藏平台 holdout。
+| 符号 | 解释 |
+|---|---|
+| $e_{task}$ | 任务嵌入向量：$d_{task}$维，经token化映射到共享任务空间；每个LEC持有 $e_{task}$，用于跨任务距离度量 |
+| $\phi_{obj}$ | 物体熟悉度评分：$[0,1]$，基于几何特征 $g_{geom}$、材质编码 $m_{mat}$、配置可信度 $c_{conf}$ 的加权sigmoid输出 |
+| $\Delta_{task}$ | 任务距离度量：$d_{task}(e_{task}^{new}, E_{train})$ 在任务嵌入空间中的距离，对应高斯核 $exp(-\lambda \cdot d^2)$ |
+| $C_{inst}$ | 实例化成本：$\alpha_{energy}\cdot E_{infer} + \alpha_{update}\cdot C_{retrain} + \alpha_{blast}\cdot B_{radius}$，三项权重归一化求和为1 |
+| $C_{max}$ | 成本上限：部署阶梯各级的硬性成本上限，$C_{max}[D_i]$ 随阶梯升高而松弛 |
+| $\Delta R_{min}$ | 性能收益下限：晋级所需的最小性能提升幅度，$\Delta R_{min}[D_i]$ 随阶梯升高而降低 |
+| $\mathcal{G}_{task}$ | 跨任务泛化缺口：$1 - exp(-\lambda \cdot \Delta_{task})$，标准化至 $[0,1]$ |
+| $\mathcal{G}_{obj}$ | 物体泛化缺口：$1 - \phi_{obj}$，熟悉度低即缺口大 |
+| $\gamma$ | 成本敏感系数：权衡性能收益与成本，$\gamma = \Delta R / C_{inst}$，大于阈值方可晋级 |
+| $f_{33}, f_{34}, f_{35}, f_{36}$ | 新故障类型：跨任务泛化失效、物体熟悉度不足、成本敏感门触发、任务-物体耦合漂移；$\|\mathcal{F}\|=36$ |
+| $R^{CTO-GA}$ | 本轮联合可靠性；在 $R^{ELLA}$ 上乘四项泛化-成本门 |
 
-**本轮最大风险（一句话）**：时延证书与量化数值契约被用「平均/标称时延」和「离线 FP32 校准」形式化地冒充最坏情形证据，叠加调度干扰、热降频与量化漂移，令安全片被时间/资源争用间接挤压或量化异常被误判为分布内，从而在不触碰安全内核写权限的前提下仍造成隐蔽的 deadline miss 与现场失效。
+**历史口径澄清**：本轮所有新增仅在离线评估、部署阶梯验证与后台监控层面，严格不改变ELLA的20ms硬实时边界（安全片≤14ms+管家2ms、建议片3.5ms+guardband0.5ms=20ms），不新增任何热路径学习开销，LEC仍无至 $M_{saf}$、$C_{morph}$、$g_k$、tube半径的写接口。
+
+## 0.228 跨任务泛化边界与任务嵌入
+
+```python
+z_t = E_ψ(tactile_t, q_t, vision_t, contact_mode_t, site_emb, e_task)
+L_train = L_pred(W_θ, z_t) + λ_inv·L_inv(z_t; sensor_suite, site, body)
+          + λ_task·L_task(e_task; task_embedding_set) + λ_cal·L_cal(uncertainty)
+L_task 惩罚对任务ID的虚假依赖，任务嵌入仅经显式 e_task 进入允许的任务条件分支
+certify_task_gap(L_i, t_new)：任务距离 Δ_task ≤ τ_task ⇒ 通过，否则强制弃权并回退
+```
+
+## 0.229 物体熟悉度评分与跨实例泛化
+
+```python
+φ_obj = σ(w^T · [g_geom, m_mat, c_conf])
+g_geom = f_geom(object_pointcloud, object_pose)
+m_mat = f_mat(material_spectrum, surface_property)
+c_conf = f_conf(registration_score, alignment_quality)
+φ_obj < τ_obj ⇒ 触发物体弃权路径：退回至 rule_conservative/place_down
+物体弃权不写安全内核，仅影响规划/对话/评估通道
+```
+
+## 0.230 成本敏感契约与预算门
+
+```python
+C_inst = α_energy · E_infer + α_update · C_retrain + α_blast · B_radius
+C_max[D_i] : 成本上限，D0≤D1≤D2≤D3≤D4≤D5（阈值递增）
+γ = ΔR / C_inst      # 性能收益-成本比
+晋级 D_i→D_{i+1} 需：γ ≥ γ_thresh[i] ∧ ΔR ≥ ΔR_min[i]
+成本敏感门：任何 C_inst > C_max 或 γ < γ_thresh 硬性阻止晋级，
+触发保守回退并记录成本违规证据
+```
+
+## 0.231 任务-物体耦合漂移监测
+
+```python
+Δ_{task-obj} = ω_task · Δ_task + ω_obj · (1 − φ_obj)
+若 Δ_{task-obj} > τ_{task-obj} 则触发 f36，强制弃权、重新契约与保守回退
+监测周期：1Hz后台持续监测，突发检测通过 CUSUM 统计量
+```
+
+## 0.232 学习使能组件（LEC）注册表扩展
+
+```python
+L_i = (id, role, arch, data_lineage h_data, ver, calib_report, ood_mon, rt_mon,
+     fallback, authority, t_expire, e_task, φ_obj, C_contract)
+authority_i ∈ {advisory, planner_input}；不存在到 M_saf 输出、C_morph、g_k、tube半径的写接口
+certify_lec(L_i, SC)：数据血缘可追溯 ∧ 关键场景无回归 ∧ 校准覆盖≥1−α ∧ ECE≤阈值 ∧ OOD 达阈值 ∧ 有监控 ∧ 有回退 ∧ 权限合规 ∧ e_task 有效 ∧ φ_obj ≥ τ_obj ∧ C_contract 满足成本敏感门
+```
+
+## 0.233 时延证书与量化/数值契约扩展
+
+在既有 LatencyCert 与 NumericContract 基础上增加：
+- `task_gap` 字段：LEC自报的跨任务泛化 gap，经校验后计入 R^CTO-GA
+- `obj_familiarity` 字段：LEC自报的物体熟悉度评分 φ_obj
+- `cost_contract` 字段：LEC自报的实例化成本 C_inst 与γ评估结果
+量化漂移已扩展为联合漂移：$a_{q, task-obj} = g_ood(z, task_ctx, obj_ctx)$
+
+## 0.234 新故障 f33-f36 与降级（$\|\mathcal{F}\|=36$）
+
+```python
+FAULTS_EXT_ELLA_CTO = FAULTS_EXT_ELLA ∪ {
+    "f33": "cross_task_generalization_failure",
+    "f34": "object_familiarity_insufficient",
+    "f35": "cost_sensitive_gate_triggered",
+    "f36": "task_obj_coupling_drift",
+}
+```
+
+```python
+def on_fault_ella_cto(orch, fault_cls, evidence, t_now):
+    '''定义：四故障均不写安全内核、不削 f13/f16停机权'''
+    if fault_cls == "f33":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="cross_task_generalization")
+        orch.audit("f33_cross_task_fault", evidence)
+    elif fault_cls == "f34":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="object_familiarity")
+        orch.audit("f34_object_fault", evidence)
+    elif fault_cls == "f35":
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="cost_sensitive")
+        orch.audit("f35_cost_gate", evidence)
+    elif fault_cls == "f36":
+        orch.partitions.safe_stop("ADVISORY_LEC", evidence)
+        orch.audit("f36_task_obj_drift", evidence)
+    return "handled"
+```
+
+与ELLA组合：f33-f36只能触发弃权、回退、冻结与安全停止，**不削弱停机权**。
+
+## 0.235 ELLA-CTO主循环扩展
+
+```python
+class EllaCtoOrchestrator(EllaOrchestrator):
+    '''定义：在ELLA三时标基础上，额外在1Hz后台检测泛化缺口与成本超限'''
+    def __init__(self, *args, tc: TimingContract, partitions: PartitionSupervisor,
+                 latency_profiler, attest, bank: ABBank, lec_registry, **kwargs):
+        super().__init__(*args, tc=tc, partitions=partitions,
+                        latency_profiler=latency_profiler, attest=attest,
+                        bank=bank, **kwargs)
+        self.lec_registry = lec_registry
+
+    def clock_b_advisory(self, obs):
+        lec = self.lec_registry.active_for(self.contract)
+        dec = anytime_decide(lec.cascade, obs, self.tc, self.state)
+        # 新增：泛化与成本检查
+        gap_task = lec.task_gap if hasattr(lec, "task_gap") else 1.0
+        phi_obj = lec.obj_familiarity if hasattr(lec, "obj_familiarity") else 0.0
+        C_inst = lec.cost_contract.C_inst if hasattr(lec, "cost_contract") else float("inf")
+        gamma = lec.cost_contract.gamma if hasattr(lec, "cost_contract") else 0.0
+        
+        # 跨任务泛化检查
+        if gap_task > tc.task_gap_threshold:
+            on_fault_ella_cto(self, "f33", {"lec_id": lec.id, "gap_task": gap_task}, now())
+            return {"abstain": True, "fault": "f33", "reason": "cross_task_generalization"}
+        
+        # 物体熟悉度检查
+        if phi_obj < tc.obj_familiarity_threshold:
+            on_fault_ella_cto(self, "f34", {"lec_id": lec.id, "phi_obj": phi_obj}, now())
+            return {"abstain": True, "fault": "f34", "reason": "object_familiarity_insufficient"}
+        
+        # 成本敏感门检查
+        if C_inst > tc.cost_max or gamma < tc.gamma_threshold:
+            on_fault_ella_cto(self, "f35", {"lec_id": lec.id, "C_inst": C_inst, "gamma": gamma}, now())
+            return {"abstain": True, "fault": "f35", "reason": "cost_sensitive_gate"}
+        
+        # 任务-物体耦合漂移检查
+        delta_to = ω_task * gap_task + ω_obj * (1 - phi_obj)
+        if delta_to > tc.task_obj_threshold:
+            on_fault_ella_cto(self, "f36", {"lec_id": lec.id, "delta_to": delta_to}, now())
+            return {"abstain": True, "fault": "f36", "reason": "task_obj_coupling_drift"}
+        
+        self.planner.absorb_lec_status(lec.id, dec["out"])   # 仅咨询
+        return wd
+
+    def clock_c_background(self):
+        # ELLA原有后台
+        super().clock_c_background()
+        # 新增：1Hz泛化与成本监测
+        for lec in self.lec_registry.active():
+            gap_task = lec.task_gap if hasattr(lec, "task_gap") else 1.0
+            phi_obj = lec.obj_familiarity if hasattr(lec, "obj_familiarity") else 0.0
+            C_inst = lec.cost_contract.C_inst if hasattr(lec, "cost_contract") else float("inf")
+            gamma = lec.cost_contract.gamma if hasattr(lec, "cost_contract") else 0.0
+            
+            # 记录泛化与成本状态
+            self.gap_task_log[lec.id] = gap_task
+            self.phi_obj_log[lec.id] = phi_obj
+            self.C_inst_log[lec.id] = C_inst
+            self.gamma_log[lec.id] = gamma
+            
+            # 突发检测
+            if gap_task > tc.task_gap_alert or phi_obj < tc.obj_familiarity_alert:
+                orch.audit("cto_gap_alert", {"lec_id": lec.id, "gap_task": gap_task, "phi_obj": phi_obj})
+            if C_inst > tc.cost_max_alert or gamma < tc.gamma_alert:
+                orch.audit("cto_cost_alert", {"lec_id": lec.id, "C_inst": C_inst, "gamma": gamma})
+```
+
+关键不变量：① 安全片完全不读任何学习输出，不被建议分区抢占超过 $B_{adv}$；② LEC无至 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube半径的写接口（静态检查+MPU双重）；③ 超时由硬件看门狗在 $d_{adv}$ 强制弃权并按 $\mathcal{P}_{op}$ 有序回退；④ 更新离线暂存、目标机自测、原子切换、可回滕；⑤ attestation/时延/数值/同意证据可审计；⑥ 新增：泛化缺口与成本敏感门在建议分区仅作咨询与弃权触发，不写安全内核。
+
+## 0.236 指标与联合可靠性
+
+```python
+学习：OOD_AUROC, ECE, ConformalCoverage, TransferGain, SampleEfficiency, AbstentionRate, Forgetting,
+     TaskGap, ObjFamiliarity, CostSensitivity
+部署：ScenarioCoverage, StageGatePass, StageGateEscape, RollbackTime, ChangeFailureRate,
+     FieldSuccess, InterventionRate, MTTR, CanaryBlastRadius, ShadowMismatchRate,
+     TaskGapNorm, ObjFamGap, CostSensitivity
+R^{CTO-GA} = R^{ELLA} · (1 − TaskGap_norm) · (1 − ObjFamGap) · (1 − CostSensitivity)
+硬门：阶段门被绕过、接受被投毒/后门模型、隐藏场景关键失败、未经同意使用现场数据、
+     跨任务泛化缺口超过阈值、物体熟悉度低于阈值、成本敏感门触发 → 本轮认证失败
+```
+
+## 0.237 平台公平与降级可达性
+
+```python
+平台公平：时延、弃权率、回退可达性、现场成功与部署收益按 (平台档位/算力, 站点/地区, 收入, 语言, 形态, 任务类别, 物体类别) 分层
+低端平台必须提供降级/早退/规则回退路径，缺数据/缺平台覆盖不足时不得直接晋级，
+须补采或保守回退；任何群体都可进入 rule_conservative/place_down/cease。
+任务-物体公平：不同任务类别/物体类别的人群不得因任务/物体覆盖不足而被系统性排除。
+成本公平：低算力平台的成本上限 $C_{max}$ 相应调低，避免因成本阈值统一而非适配导致的歧视。
+```
+
+## 0.238 评测协议扩展
+
+```python
+隐藏 holdout：未见站点 × 未见传感器套件 × 未见长尾任务 × 未见用户群体 × 未见任务组合 × 未见物体配置组合
+红队：数据投毒、后门触发、模型提取、成员推断、标签漂移、场景混合偏移、跨任务-跨物体组合攻击、
+     成本注入（人为抬高推理能量/降低性能收益比）
+报告：部署门禁矩阵、校准可靠性图、OOD/漂移时间线、回滚演练、现场事故账本、
+     分层普惠报告、成本-收益图、泛化漂移时间线、熟悉度分布、任务-物体耦合监测记录
+```
+
+## 0.239 本轮最大风险
+
+**本轮最大风险（一句话）**：跨任务泛化边界与物体熟悉度评分在真实场地漂移下的校准失效，叠加成本敏感门被形式化地「盖橡皮章」，可能让一个在隐藏任务/隐藏物体配置上未经验证、即使本成本较高的模型以合规外观进入灰度/规模化，且在安全内核看不见的策略通道造成系统性现场失效，且成本超 borne 隐蔽侵蚀系统可持续性。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
@@ -614,5 +811,45 @@ R^{DSDA} = R^{DCDA} · (1 − ScenarioGap_norm) · (1 − OODEscalation)
 **形式化框架扩展（编号 442-450）**：
 ... (此处省略具体公式，详见后续正文)
 
-**本轮最大风险（一句话）**：真实场景下的跨域泛化边界未被界定，导致一个在隐藏站点/传感器/用户群上未经验证的 LEC 以合规外观通过更新门进入灰度/规模化，在服务交互层面产生系统性人因失效，且在安全内核看不见的策略通道造成隐蔽的现场失效。
+
+
+# 灵感循环 · 第16轮（灵感词：跨任务泛化 / 物体泛化 / 成本控制）
+
+> 检索日期：2026-12-27。承接 EmbeddedLowLatency-Arena（ELLA，0.215-0.226，定义 451-463，引理 97-99，定理 39，推论 39.1，$\|\mathcal{F}\|=32$）的全部积累，本轮提出 **Cross-Task & Object Generalization with Cost Control Arena (CTO-GA)** 视角：一个「泛化边界精确化 + 通用对象表征 + 成本敏感决策」的三重扩展。核心主张：ELLA已建立时延-数值-嵌入式生命周期的硬件契约，但仍留下三个结构性空白——(i) **跨任务泛化边界未定义**：LEC 在面对全新任务时的泛化保证未形式化，关键是定义「在何条件下有保证的跨任务泛化」而非追求任务万能模型；(ii) **物体泛化缺位**：现有跨传感器/站点泛化未扩展到跨对象/实例层面，具身系统面对新物体（新杯子、新表面、新配置）时的泛化边界未界定，关键是定义物体熟悉度与泛化下界；（iii） **成本控制真空**：从实验室推演到现场运行的成本效益比未被制度化，缺乏推理成本、更新成本与性能收益的权衡机制，决策缺乏成本敏感性。
+
+**直觉解释（先给画面，再给定义）**：
+- **跨任务泛化**：像跨学科研究员——在机械工程基础上转向电气工程，不需要重新从头学习物理定律，而是找到共性原理的对应映射。具身学习组件亦应如此：跨任务泛化不意味着「万能技能」，而意味着「可迁移的结构原理」。当任务差距超出阈值时，系统应诚实地说「我不擅长此任务」并弃权回退至保守策略，而不是假装掌握并造成系统性失效。
+- **物体泛化**：像货架库存管理——识别已知商品易，关键是处理新商品（新尺寸、新材质、新包装）。具身系统同样：面对从未见过的物体配置时，需通过物体特征嵌入评估熟悉度，在熟悉范围内外推，在陌生范围内弃权而非盲目执行。这不仅是触觉表征问题，更是本体与任务的耦合问题。
+- **成本控制**：像成本核算在案的医疗方案——疗效再好若成本超 borne（承受范围）也无法执行。具身系统的部署亦然：推理能量预算、云端重训成本、现场更新成本，必须与性能收益权衡。成本控制不是削减能力，而是设定「性价比下限」——低于下限的方案必须弃权回退。
+
+- **合起来**：跨任务泛化给ELLA定义任务差距度量与泛化下界；物体泛化给具身系统定义对象熟悉度评分与跨实例外推边界；成本控制给部署决策引入成本敏感的最优退出条件。ELLA的20ms硬实时边界、f30-f32故障类型、A/B原子更新不动态，新增内容仅在离线评估、部署阶梯验证与后台监控层面。
+
+**本轮动机**（对接ELLA 0.215-0.226遗留缺口）：
+1. **遗留「跨任务泛化边界不确定」**：定义 LEC 在全新任务下的泛化边界，通过任务距离度量 $\Delta_{task}$ 与校准下界界定何时必须弃权；任务嵌入 $e_{task}$ 经 token 化后映射到共享任务空间，跨任务预测误差下界由 $\mathcal{G}_{gen}$ 硬性界定。
+2. **遗留「物体泛化缺位」**：定义物体熟悉度评分 $\phi_{obj}$，基于几何特征 $g_{geom}$、材质编码 $m_{mat}$、配置可信度 $c_{conf}$ 的多模态嵌入。当 $\phi_{obj}$ 落入低置信区间时，触发跨任务弃权路径，而非盲目执行。
+3. **遗留「成本效益比未制度化」**：在部署阶梯D0-D5中引入成本敏感证据门；每级晋级需不仅通过时延/数值/泛化门，同时满足成本上限 $C_{max}$ 与性能收益下限 $\Delta R_{min}$；成本超上限硬性阻止晋级，触发保守回退。
+4. **新缺口——任务-物体耦合漂移**：任务变更与物体配置变化的联合影响未被建模。红队从单点攻击扩展到跨任务-跨物体组合攻击：任务置换+物体欺骗+成本注入的组合。
+5. **新缺口——成本驱动的更新门**：现场数据飞轮的重训/校准成本必须计入更新门检查；高成本低收益的模型更新禁止晋级，触发影子/灰度有限尝试后回滚。
+
+**本轮核心判断**：
+1. **泛化边界是一等公民**：任何 LEC 评估都必须报告跨任务泛化缺口 $\mathcal{G}_{task}$ 与物体熟悉度 $\phi_{obj}$；缺口过大时硬性弃权，不得以合规外观冒进。
+2. **任务-物体耦合监控**：LEC注册表额外记录任务嵌入与物体熟悉度，anypoint_decide时需同时检查三个契约：时延契约、数值契约、泛化契约。任何一项不达标即弃权。
+3. **成本敏感门**：部署阶梯D0-D5同时记录成本指标：推理能量/时间成本、更新重训成本、爆炸半径成本。成本敏感阈值 $C_{thresh}$ 与性能收益下限 $\Delta R_{min}$ 共同决定晋级资格。低收益/高成本方案强制回退至rule_conservative。
+4. **隐藏 holdout 扩展到任务-物体维度**：隐藏 holdout 不仅包括站点/传感器/用户，还包括未见任务组合与未见物体配置组合。任务-物体 holdout 的泛化 gap 超阈值即认证失败。
+
+**形式化框架扩展（编号 464-475）**：
+- 464. **跨任务泛化边界**：$ \mathcal{G}_{task}(L_i, t^*) = 1 - \exp(-\lambda \cdot d_{task}(e_{task}, E_{train})) $，其中 $d_{task}$ 为任务嵌入距离，$E_{train}$ 为训练任务集。缺口 $\ge \tau_{task}$ 时触发弃权。
+- 465. **物体熟悉度评分**：$\phi_{obj} = \sigma(w^T \cdot [g_{geom}, m_{mat}, c_{conf}] )$，基于几何特征、材质编码、配置可信度的加权sigmoid。$\phi_{obj} < \tau_{obj}$ 时触发物体弃权路径。
+- 466. **成本敏感契约**：$C_{inst} = \alpha_{energy} \cdot E_{infer} + \alpha_{update} \cdot C_{retrain} + \alpha_{blast} \cdot B_{radius}$。当 $C_{inst} > C_{max}$ 或 $\gamma = \Delta R / C_{inst} < \gamma_{thresh}$ 时，硬性阻止晋级，触发保守回退。
+- 467. **任务-物体耦合漂移监测**：$ \Delta_{task-obj} = \omega_{task} \cdot \Delta_{task} + \omega_{obj} \cdot (1 - \phi_{obj}) $。若 $\Delta_{task-obj} > \tau_{task-obj}$ 则触发 f36，强制弃权、重新契约与保守回退。
+- 468. **CTO-GA 主循环**：在ELLA三时标主循环基础上，额外在1Hz后台检测泛化缺口与成本超限，触发相应弃权与回退协议，热路径完全不变。
+- 469. **新故障 f33-f36**：$\|\mathcal{F}\|$ 从32扩展至36；f33 跨任务泛化失效，f34 物体熟悉度不足，f35 成本敏感门触发，f36 任务-物体耦合漂移。
+- 470. **指标与联合可靠性**：新增跨任务泛化误差、物体熟悉度、成本效比；$ \mathcal{R}^{CTO-GA} = \mathcal{R}^{ELLA} \cdot (1 - \mathcal{G}_{task}^{norm}) \cdot (1 - \phi_{obj}^{gap}) \cdot (1 - C_{sensitivity}) $。
+- 471. **平台与任务公平**：按 (平台档位, 收入, 语言, 形态, 任务类别, 物体类别) 分层报告，缺数据组不得被默认判低分，须触发补采或保守回退。
+- 472. **评测协议扩展**：隐藏 holdout 扩展至任务-物体组合；红队加入跨任务-跨物体组合攻击；报告新增成本-收益图、泛化漂移时间线、熟悉度分布。
+- 473. **下轮遗留**：面向具身智能的任务-物体-成本三维认证体系；生成式任务/物体的泛化保证；成本动态调整与自适应预算分配。
+
+**本轮最大风险（一句话）**：跨任务泛化边界与物体熟悉度评分在真实场地漂移下的校准失效，叠加成本敏感门被形式化地「盖橡皮章」，可能让一个在隐藏任务/隐藏物体配置上未经验证、即使本成本较高的模型以合规外观进入灰度/规模化，且在安全内核看不见的策略通道造成系统性现场失效，且成本超 borne 隐蔽侵蚀系统可持续性。
+
+
 <!-- IDEA:END -->
