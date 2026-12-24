@@ -1,442 +1,461 @@
 <!-- ARTIFACT:START -->
 # 产物区
 
-## 0.203 DeepScenarioDeployment-Arena 符号定义扩展（本轮新增）
+## 0.215 ELLA 符号定义扩展（本轮新增）
 
-继承 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428）全部符号，新增：
+继承 DexterousCloudDialogue-Arena（DCDA，定义 415-428）、DeepScenarioDeployment-Arena（DSDA，定义 429-441）与 RealWorldGeneralization-Arena（RWGA，定义 442-450：泛化边界 $\mathcal{G}_{gen}=\langle d_{scen},\underline{\alpha}\rangle$、服务蓝图 $\mathcal{S}_{svc}$、通用操作协议 $\mathcal{P}_{op}=\langle detect\_abnormal, abstain\_safe, trigger\_fallback, initiate\_recovery\rangle$、跨域泛化校准、服务生命周期、组合对抗、服务公平、通用操作审计、RWGA 主循环）全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $s, SC$ | 场景对象与场景契约：站点/任务/ODD/用户群/形态池/传感器套件/环境物理/规则/风险容度，以及指标、阈值、允许降级、监督、数据策略、有效期 |
-| $D_{scen}, Cov, ScenarioGap$ | 场景分布、契约覆盖度、现场与契约场景之间的覆盖缺口；缺口大时禁止晋级 |
-| $\mathcal{L}=\{L_i\}$ | 学习使能组件（LEC）注册表；每个 $L_i$ 带架构、数据血缘、版本、校准、监控、回退、权限与有效期 |
-| $E_\psi, W_\theta, \pi_\phi, \pi_{cl}$ | 场景不变编码器、微步骤世界模型、技能策略、学习澄清策略；全部只能咨询/进规划器 |
-| $h_{data}, calib\_report$ | 训练数据血缘哈希与校准报告（coverage/ECE/OOD） |
-| $a_t, \delta_{ood}, C_\alpha(z)$ | OOD 得分、弃权阈值、conformal 预测集（目标覆盖 $1-\alpha$） |
-| $\alpha,\eta_{ood},\eta_{drift},\eta_{gate},\varepsilon_{learn},\varepsilon_{deploy}$ | 校准误覆盖、OOD 误接受、漂移漏报、门禁漏检、学习近似误差、部署残余误差上界 |
-| $DL, B_i, T_{rollback}, \mathcal{G}_{upd}$ | 部署阶梯 D0-D5、爆炸半径、回滚时限、更新门 |
-| $f_{27},f_{28},f_{29}$ | 场景/站点契约漂移、LEC 更新回归/投毒/校准漂移/遗忘、部署阶段越界/回滚失败；$\|\mathcal{F}\|=29$ |
-| $OOD\_AUROC, ECE, ConformalCoverage, TransferGain$ | 学习指标组 |
-| $ScenarioCoverage, StageGateEscape, RollbackTime, ChangeFailureRate, FieldSuccess, MTTR$ | 现场部署指标组 |
-| $R^{DSDA}$ | 第13轮联合指标；在 $R^{DCDA}$ 上乘四项场景-学习-部署门 |
+| $P, TC$ | 嵌入式平台 $P=(cpu, mcu, npu, mem\_hier, bus, rtos, isa, watchdog, mpu, power\_thermal, sensors\_dma)$ 与时延契约 $TC(SC,P)$ |
+| $d_{saf}, d_{adv}, p, J_{max}$ | 安全片硬截止期（≤20ms）、建议分区预算、周期、抖动上限 |
+| $\Delta_{int}, B_{adv}, T_{wc}^{saf}, T_{wc}^{adv}$ | 安全分区干扰上界、建议分区最大临界区阻塞、安全/建议片 WCET 上界 |
+| $M_{cap}, E_{cap}, T_{throttle}^{max}$ | 峰值内存/能量上限、允许热降幅上限 |
+| $LatCert(L_i,P)$ | 时延证书：mean/p99/p99.9/obs-max/WCET 上界/方法/抖动/峰值内存能量 |
+| $Q(L_i), QuantGap, \delta_q$ | 量化配置、FP32↔量化输出最大偏差、允许偏差上界 |
+| $guard_{band}$ | 时延与数值 guardband，抵消 WCET 余量与量化偏差 |
+| $Partition=\{SAFETY\_HARD\_RT, ADVISORY\_LEC, MONITOR\_BG\}$ | 时间/内存分区；优先级/MPU 隔离 |
+| $Watchdog, T_{adv}$ | 分区预算定时器与看门狗；超时强制弃权（f30） |
+| $A/B, PCR, last\_certified$ | 双分区、attestation 度量、最后已认证版本 |
+| $T_{rb}$ | 嵌入式原子回滚时限（目标 ≤500ms） |
+| $f_{30}, f_{31}, f_{32}$ | 时延故障、数值/内存故障、嵌入式生命周期故障；$\|\mathcal{F}\|=32$ |
+| $WCET, p99.9, Jitter, DeadlineMissRate, SchedulabilityMargin, WatchdogAbstainRate$ | 时延指标组 |
+| $QuantGap, EarlyExitRate, CascadeCoverage, BitExactness$ | 低延迟推理指标组 |
+| $AttestationPass, AtomicRollbackTime, ThermalThrottleFrac$ | 嵌入式治理指标组 |
+| $R^{ELLA}$ | 本轮联合可靠性；在 $R^{RWGA}$ 上乘四项时延-数值-嵌入式门 |
 
-## 0.204 场景契约、场景分类与覆盖度
+**历史口径澄清**：第 12/13 轮报告的「20ms 周期 / 22.00ms 热路径包络」不可作为可调度证据。本轮把 22.00ms 视为**未分区的最坏观测包络**并标记为不可认证；ELLA 要求将其拆成硬实时安全片 $T_{wc}^{saf}\le14.0ms$、安全分区管家/监控 ≤2.0ms、建议分区 $T_{wc}^{adv}\le3.5ms$、guardband 0.5ms，总和 ≤20.0ms。任何目标平台实测/静态分析不满足即拒绝认证（f30）。
 
-```python
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class Scenario:
-    '''定义 429：站点-任务-ODD-用户-形态-传感器-规则的一等场景对象'''
-    site_id: str
-    task_family: str
-    odd: dict                # 对象/动力学/光照/杂乱度/人机角色/干扰
-    user_population: tuple
-    body_pool: tuple
-    sensor_suite: tuple
-    env_physics: dict
-    rules: tuple
-    risk_tolerance: float
-
-@dataclass(frozen=True)
-class ScenarioContract:
-    '''定义 429：没有契约就没有评估与部署；契约可过期、可重签'''
-    scenario: Scenario
-    metric_set: tuple
-    thresholds: dict         # ece, alpha, ood_auroc, delta_ood, delta_drift, rollback_s, blast_cap, shadow_mismatch
-    allowed_degradation: tuple
-    oversight: str           # "human_in_the_loop" | "human_on_the_loop" | ...
-    data_policy: dict        # 本地优先/同意/保留期/跨机构限制
-    expires_at: float
-
-def scenario_match(contract: ScenarioContract, site: Scenario, now, predicate):
-    '''定义 429：契约场景与现场场景的匹配谓词'''
-    return (contract.expires_at > now
-            and predicate(site.odd, contract.scenario.odd)
-            and set(contract.scenario.sensor_suite) <= set(site.sensor_suite)
-            and contract.scenario.task_family == site.task_family
-            and set(contract.scenario.body_pool) & set(site.body_pool) != set())
-
-def scenario_contract_gap(contracts, field_scenarios, now, predicate):
-    '''定义 429：ScenarioGap = 1 − 覆盖比例；缺口大 → 禁止晋级/必须重新契约'''
-    if not field_scenarios:
-        return 1.0
-    covered = sum(
-        any(scenario_match(sc, s, now, predicate) for sc in contracts)
-        for s in field_scenarios
-    )
-    return 1.0 - covered / len(field_scenarios)
-```
-
-**隐藏场景 holdout 的切分原则**（定义 440）：训练、模型选择与阈值标定不得接触隐藏集会同时满足「未见站点 × 未见传感器套件 × 未见长尾任务族 × 未见用户群体」；隐藏集只用于最终认证与红队，报告必须给出契约覆盖矩阵与场景缺口，而不是只报平均分。
+## 0.216 嵌入式平台、时延契约与可调度性
 
 ```python
+from dataclasses import dataclass, field
+
 @dataclass(frozen=True)
-class ScenarioSplit:
-    '''定义 429/440：场景级切分，杜绝同站点/同用户泄漏到训练与调参'''
-    train_sites: tuple
-    cal_sites: tuple
-    holdout_sites: tuple
-    holdout_sensors: tuple
-    holdout_task_families: tuple
-    holdout_user_groups: tuple
+class Platform:
+    '''定义 451：嵌入式执行基座；时间/内存/能量/热/总线都是安全资源'''
+    platform_id: str
+    cpu: str
+    mcu: str | None
+    npu: str | None
+    mem_hier: dict          # cache/scratchpad/ram 容量与共享情况
+    bus: str
+    rtos: str
+    isa: str
+    watchdog_ms: float
+    mpu: bool
+    power_thermal: dict     # TDP、降频曲线、掉电保持时间
+    sensors_dma: tuple
 
-def assert_scenario_disjoint(split: ScenarioSplit):
-    return (set(split.train_sites).isdisjoint(split.holdout_sites)
-            and set(split.cal_sites).isdisjoint(split.holdout_sites)
-            and set(split.holdout_sensors)
-            and set(split.holdout_task_families)
-            and set(split.holdout_user_groups))
-```
-
-## 0.205 学习使能组件注册表与场景不变表征
-
-```python
 @dataclass(frozen=True)
-class LEC:
-    '''定义 430：学习组件资格证；authority 永不含任何安全写权限'''
-    id: str
-    role: str                # tactile_encoder / slip_monitor / world_model / skill_policy / clarify_policy / commit_monitor
-    arch: str
-    data_lineage: str        # 训练/校准数据血缘哈希
-    version: str
-    calib_report: dict       # {"coverage":..., "ece":..., "ood_auroc":...}
-    ood_monitor: object
-    runtime_monitor: object
-    fallback: str            # "rule_conservative" | "place_down" | "cease"
-    authority: str = "advisory"   # "advisory" | "planner_input"
+class TimingContract:
+    '''定义 451：时延契约与场景契约并列；平台必须绑定'''
+    platform: Platform
+    tc_ver: str
+    p_ms: float = 20.0
+    d_saf_ms: float = 20.0
+    d_adv_ms: float = 3.5
+    t_wc_saf_max_ms: float = 14.0
+    j_max_ms: float = 0.5
+    delta_int_ms: float = 1.0
+    b_adv_ms: float = 0.2
+    guard_band_ms: float = 0.5
+    m_cap_mb: float = 0.0
+    e_cap_mj: float = 0.0
+    t_throttle_max: float = 0.0
+    rollback_bound_ms: float = 500.0
     expires_at: float = float("inf")
 
-SAFE_WRITE_TARGETS = frozenset({"M_saf_out", "C_morph", "g_k", "tube_radius"})
-VALID_AUTHORITY = ("advisory", "planner_input")
-
-def certify_lec(lec: LEC, sc: ScenarioContract, evidence, now):
-    '''定义 430：LEC 准入资格；失败 → 不得上岗，已有实例回退'''
+def timing_contract_ok(tc: TimingContract, wcet, now):
+    '''定义 451：固定优先级 RTA；安全片响应时间不依赖 LEC 负载/超时'''
+    r_saf = wcet["saf_ms"] + tc.delta_int_ms + tc.b_adv_ms
+    slack = tc.d_saf_ms - r_saf
     checks = {
-        "lineage": bool(lec.data_lineage) and lec.data_lineage == evidence["lineage_hash"],
-        "critical_no_regression": evidence["critical_delta"] <= 0.0,
-        "calibration": (evidence["ece"] <= sc.thresholds["ece"]
-                        and evidence["coverage"] >= 1.0 - sc.thresholds["alpha"]),
-        "ood": evidence["ood_auroc"] >= sc.thresholds["ood_auroc"],
-        "monitors": lec.ood_monitor is not None and lec.runtime_monitor is not None,
-        "fallback": lec.fallback in ("rule_conservative", "place_down", "cease"),
-        "authority": (lec.authority in VALID_AUTHORITY
-                      and not (frozenset(evidence.get("write_targets", ())) & SAFE_WRITE_TARGETS)),
-        "fresh": now < lec.expires_at,
-        "scenario_contract": evidence["scenario_id"] == sc.scenario.site_id,
+        "safety_deadline": r_saf <= tc.d_saf_ms,
+        "safety_wcet_cap": wcet["saf_ms"] <= tc.t_wc_saf_max_ms,
+        "adv_budget": wcet["adv_ms"] + tc.guard_band_ms <= tc.d_adv_ms,
+        "jitter": wcet["jitter_ms"] <= tc.j_max_ms,
+        "slack_nonneg": slack >= 0.0,
+        "isolation_hw": bool(tc.platform.mpu) and tc.platform.rtos in (
+            "freeRTOS_MPU", "Zephyr_MPU", "RTEMS", "AUTOSAR_OS", "PX4_NuttX"),
+        "watchdog": tc.platform.watchdog_ms > 0.0,
+        "memory": wcet["peak_mem_mb"] <= tc.m_cap_mb,
+        "energy": wcet["peak_energy_mj"] <= tc.e_cap_mj,
+        "thermal": wcet["max_throttle"] <= tc.t_throttle_max,
+        "fresh": now < tc.expires_at,
     }
     ok = all(checks.values())
-    return {"ok": ok, "checks": checks,
-            "fault": None if ok else "f28",
-            "verdict": "certified" if ok else "rejected"}
+    return {"ok": ok, "r_saf_ms": r_saf, "slack_ms": slack,
+            "checks": checks, "fault": None if ok else "f30"}
 ```
 
-**场景不变触觉表征**：不同触觉阵列先按其几何轴/贴片 token 化，经过传感器专属的轻量位置适配器映射到共享接触潜空间；训练时显式给出 `site_emb` 仅用于允许的场景条件分支，不做站点 ID 捷径特征。跨传感器、跨站点、跨形态用不变性惩罚压低虚假相关；校准集必须按站点/传感器分层。
+调度语义：安全分区严格高优先级、不可被建议分区抢占超过单次受限临界区 $B_{adv}$；禁止建议分区关中断、改写安全分区优先级、映射安全分区内存；预算定时器在 $T_{adv}$ 到期即抢占建议分区。安全片 WCET 由静态分析（抽象解释/区间或平台确定性测量+安全余量）给出，并在目标板上回放核验。
+
+## 0.217 时延证书与量化/数值契约
 
 ```python
-def encode_scene_invariant(enc, batch, site_emb):
-    '''定义 431：z_t = E_ψ(tactile, q, vision, contact_mode, site_emb)'''
-    tokens = tokenize_tactile(batch["tactile"], batch["sensor_suite"])
-    return enc(tokens=tokens, q=batch["q"], vision=batch["vision"],
-               mode=batch["contact_mode"], site_emb=site_emb)
+@dataclass(frozen=True)
+class LatencyCert:
+    '''定义 452：最坏情形证据；仅平均时延不构成认证证据'''
+    mean_ms: float
+    p99_ms: float
+    p999_ms: float
+    obs_max_ms: float
+    wcet_upper_ms: float
+    wcet_method: str          # "static_analysis" | "target_measurement_guardband"
+    jitter_ms: float
+    peak_mem_mb: float
+    peak_energy_mj: float
+    max_throttle: float
+    target_latency_ms: float
+    signature: str
 
-def train_lec(enc, world, policy, batch, cfg):
-    '''定义 431：预测 + 场景不变性 + 校准 + 安全过滤；训练在云端/离线'''
-    z = encode_scene_invariant(enc, batch, batch["site_emb"])
-    loss = (cfg.l_pred(world, z, batch)
-            + cfg.lambda_inv * domain_invariance_penalty(
-                z, batch["sensor_suite"], batch["site_id"], batch["body"])
-            + cfg.lambda_cal * calibration_loss(policy.uncertainty(z), batch["target"])
-            + cfg.lambda_safe * safety_filtered_loss(policy, z, batch["safe_mask"]))
-    return update(loss, data_lineage=hash_data(batch))
-```
-
-设计要点：① 深度学习不是替换 DCDA，而是被注册为可审计 LEC；② 训练损失四项各有明确审计对象（数据血缘、不变性报告、校准报告、安全过滤记录）；③ 所有 LEC 输出只进 `planner.absorb_advice/absorb_lec_status` 与对话/评估后台，**静态检查没有任何到 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube 半径的写接口**。
-
-## 0.206 校准、OOD、弃权与运行时监控
-
-```python
-@dataclass
-class RuntimeVerdict:
-    '''定义 432：LEC 的运行时结论；abstain 只能让系统更保守'''
-    abstain: bool
-    fallback: str | None = None
-    fault: str | None = None
-    score: float = 0.0
-    detail: dict = None
-
-def runtime_monitor_lec(lec: LEC, x, sc: ScenarioContract, state):
-    '''定义 432：OOD / 不确定度 / 漂移越界 → 弃权并回退；绝不反向放宽物理门'''
-    z = lec.runtime_monitor["encode"](x)
-    a = lec.ood_monitor(z, state.site_ctx)
-    pred, unc = lec.runtime_monitor["predict"](z)
-    drift = state.drift.score(x)
-    if a > sc.thresholds["delta_ood"]:
-        return RuntimeVerdict(True, lec.fallback, "f27", a, {"reason": "ood"})
-    if unc > sc.thresholds["unc_max"]:
-        return RuntimeVerdict(True, lec.fallback, "f27", unc, {"reason": "uncertainty"})
-    if drift > sc.thresholds["delta_drift"]:
-        return RuntimeVerdict(True, lec.fallback, "f27", drift, {"reason": "drift"})
-    return RuntimeVerdict(False, None, None, a, {
-        "pred": pred,
-        "conformal_set": lec.runtime_monitor["conformal"](z),
-        "coverage_target": 1.0 - sc.thresholds["alpha"],
-    })
-```
-
-**物理门与学习门的关系**（不变量）：DCDA 的 slip 残差、力闭合、DexMargin、模式转移合法性仍是硬门；学习得到的 slip 检测器/世界模型只能作为附加证据、离线归因或触发弃权。弃权后回退到 `rule_conservative`（或 `place_down`/`cease`），而不是让另一个更自信的模型接管；任何学习模型都不能扩大 tube，也不能修改步骤门 $g_k$。
-
-## 0.207 部署阶梯 D0-D5、更新门与现场数据飞轮
-
-```python
-STAGES = ("D0_replay", "D1_sim", "D2_bench", "D3_shadow", "D4_canary", "D5_fleet")
-BLAST_CAP = {"D0_replay": 0.0, "D1_sim": 0.0, "D2_bench": 0.02,
-             "D3_shadow": 0.05, "D4_canary": 0.15, "D5_fleet": 1.0}
-
-@dataclass
-class DeploymentState:
-    '''定义 433：一个 LEC × 一个场景契约的部署状态机'''
-    lec_id: str
-    site: str
-    stage: str = "D0_replay"
-    blast_radius: float = 0.0
-    frozen: bool = False
-    gate_breach: bool = False
-    last_certified_ver: str | None = None
-
-def promote_deployment(state: DeploymentState, ev, sc: ScenarioContract, now):
-    '''定义 433：每级入出门；越级/绕过 → f29 且认证失败'''
-    idx = STAGES.index(state.stage)
-    if idx == len(STAGES) - 1 or state.frozen:
-        return {"ok": False, "next": state.stage, "fault": None}
-    nxt = STAGES[idx + 1]
+def certify_latency(lec, cert: LatencyCert, tc: TimingContract):
+    '''定义 452：目标平台时延证书认证'''
     checks = {
-        "evidence": ev["gate_evidence"] and ev["site"] == state.site,
-        "critical_no_regression": ev["critical_delta"] <= 0.0,
-        "rollback_drill": ev["rollback_drill_s"] <= sc.thresholds["rollback_s"],
-        "blast_radius": ev["blast_radius"] <= min(sc.thresholds["blast_cap"], BLAST_CAP[nxt]),
-        "oversight": ev["oversight"] == sc.oversight,
-        "contract_fresh": now < sc.expires_at,
-        "hidden_scenario": ev["hidden_scenario_pass"],
+        "wcet_bounded": cert.wcet_method in ("static_analysis",
+                                             "target_measurement_guardband"),
+        "deadline_fit": cert.wcet_upper_ms + tc.guard_band_ms <= tc.d_adv_ms,
+        "p999": cert.p999_ms <= cert.target_latency_ms,
+        "jitter": cert.jitter_ms <= tc.j_max_ms,
+        "memory": cert.peak_mem_mb <= tc.m_cap_mb,
+        "energy": cert.peak_energy_mj <= tc.e_cap_mj,
+        "thermal": cert.max_throttle <= tc.t_throttle_max,
+        "platform_match": cert.signature == sign((lec.version, tc.platform.platform_id,
+                                                  tc.tc_ver)),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "checks": checks, "fault": None if ok else "f30"}
+```
+
+```python
+@dataclass(frozen=True)
+class NumericContract:
+    '''定义 453：量化/剪枝/蒸馏/早退后的数值契约'''
+    precision: str                 # FP32 / FP16 / INT8 / INT4 / mixed
+    calib_set_stratified: bool     # 按平台/站点/传感器/形态分层
+    quant_gap: float               # sup_x ||f_fp32(x) - f_q(x)||
+    delta_q: float                 # 允许上界
+    no_nan_overflow: bool
+    bit_exact_repeatable: bool
+    err_prop_valid: bool           # 逐层误差区间传播有效
+    coverage: float
+    ece: float
+
+def certify_numeric(nc: NumericContract, sc: ScenarioContract):
+    '''定义 453：数值与量化校准；量化漂移是独立 OOD 源'''
+    checks = {
+        "quant_gap": nc.quant_gap <= nc.delta_q,
+        "no_undefined": nc.no_nan_overflow and nc.err_prop_valid,
+        "deterministic": nc.bit_exact_repeatable,
+        "calib_stratified": nc.calib_set_stratified,
+        "coverage": nc.coverage >= 1.0 - sc.thresholds["alpha"],
+        "ece": nc.ece <= sc.thresholds["ece"],
+        "valid_precision": nc.precision in ("FP32", "FP16", "INT8", "INT4", "mixed"),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "checks": checks, "fault": None if ok else "f31"}
+```
+
+数值语义：量化误差用区间/仿射传播得到逐层上界，替每个早退头设 guardband ≥ δ_q；量化漂移单独作为 OOD 源 `a_q = g_ood(z_q, site_ctx)` 报告，不能只报 FP32 校准；出现溢出/NaN/位不一致即 f31 并弃权。
+
+## 0.218 时间防火墙、anytime 弃权与看门狗
+
+```python
+PRIORITY = {"SAFETY_HARD_RT": 0, "ADVISORY_LEC": 1, "MONITOR_BG": 2}
+SAFE_WRITE_TARGETS = frozenset({"M_saf_out", "C_morph", "g_k", "tube_radius"})
+
+class PartitionSupervisor:
+    '''定义 454：静态 + 硬件双重隔离；LEC 无安全写路径'''
+    def __init__(self, tc: TimingContract):
+        self.tc = tc
+        self.occupied = {"SAFETY_HARD_RT": True, "ADVISORY_LEC": False}
+        self.budget_expired = False
+
+    def admit_lec(self, lec, requested_targets=()):
+        checks = {
+            "priority_lower": PRIORITY["ADVISORY_LEC"] > PRIORITY["SAFETY_HARD_RT"],
+            "no_irq_disable": not lec.caps.get("irq_disable", False),
+            "no_safe_mmio": not lec.caps.get("mmio_safe", False),
+            "no_prio_raise": not lec.caps.get("raise_priority", False),
+            "no_safe_write": not (frozenset(requested_targets) & SAFE_WRITE_TARGETS),
+            "mem_isolated": bool(self.tc.platform.mpu),
+            "watchdog_armed": self.tc.platform.watchdog_ms > 0.0,
+        }
+        ok = all(checks.values())
+        return {"ok": ok, "checks": checks, "fault": None if ok else "f30"}
+
+    def on_budget_timer(self, t_elapsed):
+        '''定义 455：建议分区超预算 → 硬件抢占 + 置位看门狗候选'''
+        if t_elapsed > self.tc.d_adv_ms:
+            self.budget_expired = True
+        return self.budget_expired
+```
+
+```python
+def anytime_decide(cascade, x, tc: TimingContract, state):
+    '''定义 455：到 d_adv 必须给出建议或弃权；超时由看门狗而非软件自觉强制'''
+    deadline = state.t + tc.d_adv_ms
+    for k, head in enumerate(cascade):
+        if head.wcet_upper_ms > (deadline - state.t):
+            return {"abstain": True, "fault": "f30", "reason": "deadline_would_exceed"}
+        out = head.predict_quantized(x, nc=head.numeric_contract)
+        if not out.valid_numeric:
+            return {"abstain": True, "fault": "f31", "reason": "numeric_fault"}
+        a_q = head.ood(z, state.site_ctx)           # 量化 OOD 独立报告
+        if out.score - cc_guard(head) > head.confidence and a_q <= tc_delta_ood(state):
+            return {"abstain": False, "out": out, "depth": k}
+    return {"abstain": True, "fault": None, "reason": "no_confident_depth"}
+
+def watchdog_enforce(partition_supervisor, elapsed, current_output):
+    '''定义 455/457：超时强制走 P_op 有序前缀；不削停机权'''
+    if partition_supervisor.on_budget_timer(elapsed):
+        # detect_abnormal → abstain_safe → trigger_fallback → initiate_recovery
+        return {"abstain": True, "fault": "f30",
+                "protocol": ("detect_abnormal", "abstain_safe",
+                             "trigger_fallback", "initiate_recovery"),
+                "fallback": "rule_conservative"}
+    return {"abstain": False, "output": current_output}
+```
+
+**不变量**：安全片始终执行 DCDA 的 slip 残差、力闭合、DexMargin、模式转移与微步骤门 $g_k$；LEC 的输出只经异步队列进入 `planner.absorb_lec_status` 与对话/评估；第一次超时即弃权并回退，**绝不**让另一个更自信的模型接管、绝不扩大 tube、绝不延长 $d_{saf}$。
+
+## 0.219 A/B 原子更新、安全启动与 attestation
+
+```python
+@dataclass
+class ABBank:
+    '''定义 456：双分区嵌入式镜像；活动分区之外的写入互斥'''
+    active: str                     # "A" | "B"
+    images: dict                    # {"A": {...}, "B": {...}}
+    pcr: str = ""
+    signed: bool = False
+    attested: bool = False
+
+@dataclass(frozen=True)
+class EmbeddedUpdateEvidence:
+    signature_ok: bool
+    image_hash: str
+    image_arch: str
+    image_ver: str
+    target_selftest_ok: bool
+    lat_ok: bool
+    numeric_ok: bool
+    smoke_ok: bool
+    thermal_power_ok: bool
+    rollback_drill_ms: float
+    mode: str                        # "gated_ab_update" | "hot_patch" | ...
+
+def embedded_update(bank: ABBank, reg, image, ev: EmbeddedUpdateEvidence,
+                    tc: TimingContract, now):
+    '''定义 456：签名+注册表哈希+目标机自测+原子切换；失败自动回滚'''
+    inactive = "B" if bank.active == "A" else "A"
+    checks = {
+        "signature": ev.signature_ok and verify_chain(image, bank),
+        "registry_binding": (ev.image_hash == image.hash
+                             and ev.image_arch == reg.arch
+                             and ev.image_ver == image.version),
+        "inactive_bank": inactive in bank.images or bank.images.get(inactive) is None,
+        "target_selftest": ev.target_selftest_ok and ev.lat_ok and ev.numeric_ok and ev.smoke_ok,
+        "thermal_power": ev.thermal_power_ok,
+        "rollback_ready": ev.rollback_drill_ms <= tc.rollback_bound_ms,
+        "no_hot_patch": ev.mode == "gated_ab_update",
+        "register_fresh": now < reg.expires_at,
     }
     ok = all(checks.values())
     if ok:
-        state.stage, state.blast_radius = nxt, ev["blast_radius"]
-    return {"ok": ok, "next": nxt if ok else state.stage,
-            "checks": checks, "fault": None if ok else "f29"}
+        bank.images[inactive] = {"ver": image.version, "hash": image.hash}
+        atomic_bank_switch(bank, target=inactive)
+        bank.pcr = measure_secure_boot(bank)
+        bank.attested = True
+    return {"promote": ok, "version": image.version if ok else reg.version,
+            "active": bank.active, "rollback_to": reg.version,
+            "checks": checks, "fault": None if ok else "f32"}
 
-def update_gate(old_lec: LEC, new_lec: LEC, ev, sc: ScenarioContract):
-    '''定义 434：禁止热补丁；更新必须过门，失败回滚到 last_certified'''
-    checks = {
-        "lineage": bool(new_lec.data_lineage) and ev["lineage_ok"],
-        "critical_no_regression": ev["critical_delta"] <= 0.0,
-        "calibration_not_worse": (ev["ece"] <= old_lec.calib_report["ece"]
-                                  and ev["coverage"] >= 1.0 - sc.thresholds["alpha"]),
-        "poison_and_backdoor": ev["poison_audit_ok"] and ev["backdoor_audit_ok"],
-        "privacy": ev["consent_ok"] and ev["deidentified"] and ev["federated_ok"],
-        "rollback": ev["rollback_ok"],
-        "shadow": ev["shadow_mismatch"] <= sc.thresholds["shadow_mismatch"],
-        "no_hot_patch": ev["mode"] == "gated_retrain",
-    }
-    ok = all(checks.values())
-    return {"promote": ok, "version": new_lec.version if ok else old_lec.version,
-            "rollback_to": old_lec.version, "checks": checks,
-            "fault": None if ok else "f28"}
-
-def field_flywheel(event, consent, site_policy, now):
-    '''定义 434：现场数据以同意与站点数据主权为先；拒绝同意不降级服务'''
-    if not consent:
-        return {"capture": False, "reason": "no_consent"}
-    if event.get("contains_pii") and not site_policy.get("allow_local_pii", False):
-        return {"capture": False, "reason": "data_sovereignty"}
-    sample = deidentify(event, site_policy)
-    return {"capture": True, "sample": sample,
-            "lineage": hash_sample(sample),
-            "retention_until": now + site_policy["retention_s"]}
+def attestation_check(bank: ABBank, expected_pcr: str):
+    '''定义 456：运行时 attestation；失配即 f32 安全停止/回滚'''
+    ok = bank.attested and bank.pcr == expected_pcr
+    return {"ok": ok, "fault": None if ok else "f32",
+            "action": "continue" if ok else "safe_stop_rollback"}
 ```
 
-**部署阶梯语义**：D0 离线历史回放（只读日志与影子预测）；D1 仿真（含隐藏场景）；D2 台架/试验场（真实硬件、无人/隔离）；D3 影子模式（系统只预测、人执行，测量预测-执行失配）；D4 灰度（有限用户/时段/任务，爆炸半径受控）；D5 多站点 fleet。任何跳级、未做回滚演练、监督方式不符或爆炸半径超限都记 f29，且该轮认证失败。现场数据飞轮只改变离线队列，不能在线热更新边缘模型。
+**嵌入式生命周期语义**：禁止任何热补丁与在线半写；非活动分区写入完成后在目标机自测（时延证书 + 数值契约 + 冒烟），通过才原子切换；看门狗确认启动，失败自动回滚 `last_certified` 且 ≤$T_{rb}$；安全内核分区只读并纳入度量，attestation 摘要入审计字段。
 
-## 0.208 故障集 f27-f29 与降级
+## 0.220 新故障 f30-f32 与降级
 
 ```python
-FAULTS_EXT_D3 = {
-    "f27": "scenario_drift_site_contract_mismatch",
-    "f28": "lec_update_regression_or_poisoning",
-    "f29": "deployment_gate_breach_or_rollback_failure",
+FAULTS_EXT_ELLA = {
+    "f30": "timing_budget_deadline_priority_inversion_isr_watchdog",
+    "f31": "numeric_memory_fault_quant_overflow_nan_quant_drift_dma",
+    "f32": "embedded_lifecycle_attestation_thermal_ab_rollback_fail",
 }
 
-def on_fault_dsda(orch, fault_cls, evidence, t_now):
-    '''定义 435：f27 弃权重契约；f28 回滚冻结；f29 停晋级+强制影子+独立停机'''
-    if fault_cls == "f27":
-        orch.lec_supervisor.abstain_all(evidence["site"])
-        orch.deploy.recontract(site=evidence["site"], drift=evidence["drift"])
-        orch.safety.use_conservative_fallback(reason="scenario_drift")
-        orch.audit("f27_recontract", {"evidence_id": evidence["id"], "t": t_now})
-    elif fault_cls == "f28":
-        orch.lec_supervisor.rollback_to_last_certified()
-        orch.deploy.freeze_rollout()
-        orch.step_eval.revoke_lec_attribution(evidence["lec_id"])
-        orch.audit_lock("f28_lec_regression", evidence)
-    elif fault_cls == "f29":
-        orch.deploy.emergency_rollback()
-        orch.deploy.force_shadow()
-        orch.safety.abort_or_fallback(reason="stage_gate_breach")
-        orch.audit_lock("f29_gate_breach", evidence)
+def on_fault_ella(orch, fault_cls, evidence, t_now):
+    '''定义 457：三故障均不写安全内核、不削 f13/f16 停机权'''
+    if fault_cls == "f30":
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.watchdog.log("f30", evidence)
+        orch.safety.use_conservative_fallback(reason="deadline_or_timing")
+        orch.audit("f30_timing_fault", {"evidence": evidence, "t": t_now})
+    elif fault_cls == "f31":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="numeric_or_memory")
+        orch.audit_lock("f31_numeric_fault", evidence)
+    elif fault_cls == "f32":
+        orch.bank.rollback_to_last_certified()
+        orch.partitions.safe_stop("ADVISORY_LEC", evidence)
+        orch.attestation.revoke(evidence["pcr"])
+        orch.safety.abort_or_fallback(reason="embedded_lifecycle")
+        orch.audit_lock("f32_lifecycle_fault", evidence)
     return "handled"
 ```
 
-与 DCDA 组合：f27 是 f24/f25 的「场景侧」扩展——不是网络坏了，而是世界/站点变了；f28 是 f21/f22/f23 的「学习更新侧」扩展——不只是模型失配，还包括投毒、后门、灾难遗忘与校准漂移；f29 是全新的部署治理故障。三者都只能改变规划/对话/评估/部署状态与保守回退，**不削弱 f13/f16 停机权与 G4 独立停机**。
+与 DCDA 组合：f30 是「时间资源」通道的故障扩展（以前只有失配、投毒、部署越界，没有 deadline/优先级反转/中断风暴/看门狗）；f31 是「数值与内存」通道的故障扩展（量化/位翻转/DMA）；f32 是「嵌入式生命周期」故障扩展（安全启动/attestation/热/回滚）。三者只能触发弃权、回退、冻结、回滚与安全停止，**不削弱停机权**。
 
-## 0.209 DSDA 主循环编排
+## 0.221 ELLA 三时标主循环
 
 ```python
-class DsdaOrchestrator(DcdaOrchestrator):
-    '''定义 436：在 DCDA 编排上叠加 LEC 准入、漂移监测与部署状态机；热路径不变'''
-    def __init__(self, *args, lec_registry, contract, deploy,
-                 lec_supervisor, drift_mon, update_queue, **kwargs):
+class EllaOrchestrator(RwgaOrchestrator):
+    '''定义 458：硬实时安全片 / 建议分区 / 后台三时标；热路径沿用 DCDA 不变'''
+    def __init__(self, *args, tc: TimingContract, partitions: PartitionSupervisor,
+                 latency_profiler, attest, bank: ABBank, **kwargs):
         super().__init__(*args, **kwargs)
-        self.lec_registry = lec_registry
-        self.contract = contract
-        self.deploy = deploy
-        self.lec_supervisor = lec_supervisor
-        self.drift_mon = drift_mon
-        self.update_queue = update_queue
+        self.tc = tc
+        self.partitions = partitions
+        self.latency_profiler = latency_profiler
+        self.attest = attest
+        self.bank = bank
 
-    def hot_path_step_dsda(self, obs, dt):
-        # 热路径完全沿用 DCDA；学习组件没有安全写接口，也没有新增热路径预算
+    def clock_a_hard_rt(self, obs, dt):
+        # 安全内核 + 微步骤门 + slip 反射 + 对话打断泊车；不读 LEC；看门狗 armed
         return super().hot_path_step_dcda(obs, dt)
 
-    def background_tick_dsda(self, prev_faults):
-        b_user = super().background_tick_dcda(prev_faults)
-        # 1) LEC 运行时监控：只写规划/对话/评估后台
-        for lec in self.lec_registry.active(self.contract):
-            verdict = runtime_monitor_lec(lec, self.obs_context(), self.contract, self.state)
-            if verdict.abstain:
-                self.planner.absorb_lec_status(lec.id, verdict)   # 仅咨询
-                if verdict.fault:
-                    on_fault_dsda(self, verdict.fault,
-                                  {"id": f"{lec.id}:{verdict.fault}",
-                                   "drift": verdict.detail}, now())
-        # 2) 场景漂移监测：触发重新契约与保守回退
-        drift = self.drift_mon.tick(self.obs_context(), self.contract)
-        if drift["alert"]:
-            on_fault_dsda(self, "f27", drift, now())
-        # 3) 部署阶段门检查；越级/冻结优先
-        self.deploy.tick(now(), self.contract, self.lec_registry)
-        if self.deploy.gate_breach:
-            on_fault_dsda(self, "f29", self.deploy.breach_evidence, now())
-        # 4) 同意感知的现场数据采样入离线队列（绝不热更新）
+    def clock_b_advisory(self, obs):
+        # 仅建议分区；预算 ≤ d_adv；早退/量化；异步咨询
+        lec = self.lec_registry.active_for(self.contract)
+        dec = anytime_decide(lec.cascade, obs, self.tc, self.state)
+        wd = watchdog_enforce(self.partitions, dec.get("elapsed_ms", 0.0), dec)
+        if wd["abstain"]:
+            on_fault_ella(self, wd["fault"] or "f30", wd, now())
+            return wd
+        self.planner.absorb_lec_status(lec.id, wd["output"])   # 仅咨询
+        return wd
+
+    def clock_c_background(self):
+        # 1Hz：时延剖面、量化 OOD/漂移、部署阶段、同意采样、A/B 暂存自测、attestation
+        self.latency_profiler.tick(self.obs_context(), self.tc)
+        if self.latency_profiler.deadline_violation:
+            on_fault_ella(self, "f30", self.latency_profiler.evidence, now())
+        report = self.attest.check(self.bank)
+        if not report["ok"]:
+            on_fault_ella(self, "f32", report, now())
         for ev in self.pending_field_events():
             sample = field_flywheel(ev, ev["consent"], self.contract.data_policy, now())
             if sample["capture"]:
-                self.update_queue.put(sample)
-        return b_user
+                self.update_queue.put(sample)   # 绝不热更新
 ```
 
-关键不变量：① 学习组件与场景落地制度**没有任何写接口到** `M_saf` 输出、`C_morph`、$g_k$、tube 半径；② 热路径仍是 20ms 安全内核 + 微步骤门 + slip 反射，未增加学习推理；③ 所有部署与更新都通过离线门禁、版本化与回滚；④ 弃权、漂移、越级都是可查询、可审计的一等状态。
+关键不变量：① 安全片不读任何学习输出、不被建议分区抢占超过 $B_{adv}$；② LEC 无到 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube 半径的写接口（静态检查 + MPU 双重）；③ 超时由硬件看门狗在 $d_{adv}$ 强制弃权并按 $\mathcal{P}_{op}$ 有序回退；④ 更新离线暂存、目标机自测、原子切换、可回滚；⑤ attestation/时延/数值/同意证据可审计。
 
-## 0.210 复杂度、时延与预算分析
+## 0.222 复杂度、时延预算与平台资源分析
 
 | 步骤 | 复杂度 | 频率 | 时延/成本 |
 |---|---|---|---|
-| DCDA/DSDA 热路径（形态门+微步骤门+slip 反射+安全内核） | 沿第12轮 | 每 20ms | 22.00ms（不变） |
-| LEC 运行时监控（OOD 得分+不确定度+漂移） | $O(\dim z + c_0)$ | 后台 1Hz | ≤ 0.2ms，后台 |
-| 场景漂移监测（特征分布/任务混合/传感器统计） | $O(d)$ | 后台 1Hz | ≤ 0.1ms，后台 |
-| 部署阶段门检查 | $O(1)$ | 后台 1Hz | ≤ 0.01ms |
-| 同意感知现场采样（过滤+去标识） | $O(1)$ | 事件驱动 | ≤ 0.05ms，后台 |
-| LEC 场景不变表征/世界模型/策略训练 | 云侧/离线 | 每轮/每更新 | 不占边缘实时预算 |
-| 更新门（关键场景回归+校准+投毒/后门审计+回滚演练） | 离线 | 每次更新 | 离线评测成本 |
-| 影子/灰度/回滚演练 | 离线/现场 | 每次晋级 | 现场实验与工程预算 |
-| 隐藏场景/传感器/用户 holdout 认证 | 离线并行 | 每轮 | 认证成本 |
-| DSDA 全竞技场 | 6×4×3×4×3×2×2×29×2×50 | 每轮离线 | ≈ 10,022,400 仿真 episodes（离线并行） |
-| 真机/现场预算 | 3 站点 × 240 robot-hours + 微步骤契约回归 200 条/轮 + 投毒/回滚注入 120 条/轮 + 对话/人因用户研究 N=36（沿用 IRB，同意可撤回） | 每轮 | 现场与实验室完成 |
+| 时钟 A：DCDA 安全内核（形态门+微步骤门+slip 反射+打断泊车） | 沿第 12 轮 | 每 20ms | WCET 上界 ≤14.0ms（预算内；历史 22.00ms 包络视为不可认证，须拆分证明） |
+| 安全分区管家/看门狗/预算定时器 | $O(1)$ 硬件 | 每 tick | ≤2.0ms 最坏 |
+| 时钟 B：建议分区量化 LEC / 早退级联 | $O(C_{eff})$ | 事件/异步 | WCET ≤3.5ms，guardband 0.5ms |
+| 时延/量化运行时监控 | $O(dim\ z)$ | 1Hz 后台 | ≤0.2ms，后台 |
+| 时延剖面与抖动统计 | $O(window)$ | 1Hz 后台 | ≤0.3ms，后台；不占安全片 |
+| A/B 镜像暂存、目标机自测、attestation | 离线/停机窗口 | 每次更新 | 离线与维护预算 |
+| 量化/剪枝/蒸馏/早退训练与数值区间传播 | 云侧/离线 | 每轮/每更新 | 离线成本 |
+| 隐藏平台/硬件 holdout 认证 | 离线并行 | 每轮 | 认证成本 |
+| ELLA 全竞技场 | 6×4×3×4×3×2×2×32×2×50×3(平台档位) | 每轮离线 | ≈ 33,177,600 episodes（离线并行） |
+| 真机/目标板预算 | 3 平台档位 × 240 board-hours + 时延/中断风暴/热降频注入 150 条/轮 + A/B/位翻转/掉电注入 90 条/轮 + 对话/人因用户研究 N=36（沿用 IRB，同意可撤回） | 每轮 | 台架与实验室完成 |
 
-预算说明：本轮**不新增任何热路径开销**，22.00ms 保持第12轮值；学习组件训练、OOD 审计、投毒检测、阴影回放、更新门全部在云端/离线与后台，边缘只做轻量监控与弃权；现场数据采集受同意与站点主权约束，不进入实时控制回路。
+预算说明：本轮**不新增热路径学习开销**；低延迟推理只在建议分区、独立 $d_{adv}\le3.5ms$ 预算内运行，超时看门狗强制弃权；安全片 14.0ms 预算仅执行 DCDA 既有热路径与安全管家；训练、量化校准、时延静态分析、A/B 自测全部离线。
 
-## 0.211 理论正确性（引理 94-96、定理 38、推论 38.1）
+## 0.223 理论正确性（引理 97-99、定理 39、推论 39.1）
 
-**引理 94（场景契约内的学习组件安全界）**：
-设 LEC $L_i$ 在场景契约 $SC$ 内满足：conformal 预测在 $SC$ 内可交换性下有 $\Pr[y\notin C_\alpha(z)\mid SC]\le\alpha$，OOD 监控的误接受率 $\le\eta_{ood}$，运行时漂移漏报率 $\le\eta_{drift}$，学习近似/泛化误差 $\le\varepsilon_{learn}$，且任何弃权/回退执行 DCDA 已验证的保守策略。则 LEC 引入的额外失效概率满足
-$$\varepsilon_{learn}^{total}\le \alpha+\eta_{ood}+\varepsilon_{learn}+\eta_{drift},$$
-其中前 3 项在契约内有效，第 4 项只在漂移发生且未被 f27 截获时计入；若弃权/回退触发，失效由 DCDA 保守策略界（引理 91-93）覆盖。证明：学习链路导致失效必须满足三类事件之一——真实标签落在 conformal 集外（≤α）、OOD 样本被误接受（≤η_ood）、契约内近似/泛化误差（≤ε_learn）；场景漂移破坏可交换性，由漂移监控漏报率 ≤η_drift 控制，否则触发 f27 弃权并重签契约。各类事件取并界；由于 LEC 对安全内核无写权限、弃权只会回退到已验证保守策略，不产生新的安全包络扩张。∎
+**引理 97（时间隔离下安全片截止期保证）**：
+设安全分区优先级严格高于建议分区；安全片 WCET 上界 $T_{wc}^{saf}$；中断/tick/watchdog/总线仲裁等干扰上界 $\Delta_{int}$；建议分区在任何时刻对安全分区最多造成单次受限临界区阻塞 $B_{adv}$；时间防火墙禁止建议分区关中断、改优先级、写安全分区内存。若 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$ 且预算定时器在 $d_{adv}$ 到期即抢占建议分区并启动看门狗，则安全片响应时间 $R_{saf}\le d_{saf}$ 且**与任何 LEC 负载、早退深度、超时或量化异常无关**；建议分区超时触发 f30 强制弃权并按 $\mathcal{P}_{op}$ 有序回退。证明：由固定优先级响应时间分析（RTA），高优先级安全片的响应时间只受自身 WCET、更高优先级干扰与低优先级最大阻塞影响，优先继承被禁用故 LEC 不能借优先级反转延长阻塞；时间防火墙保证建议分区无法关中断或改写安全状态；看门狗在预算到期时抢占并弃权。因此 LEC 失效最多表现为建议输出缺失/回退，不侵占安全截止期。∎
 
-**引理 95（部署阶梯与有限爆炸半径的现场失效界）**：
-设部署阶梯每级满足爆炸半径 $B_i\le B_{cap}[i]$、回滚演练时间 $\le T_{rollback}$、阶段门对关键回归的漏检率 $\le\eta_{gate}$、现场漂移检测延迟对应漏报率 $\le\eta_{drift}$、部署仪表/灰度残余误差 $\le\varepsilon_{deploy}$。则部署窗口内未被截获的关键回归逃逸到 D5 的概率不超过
-$$\eta_{gate}+\eta_{drift}+\varepsilon_{deploy},$$
-且任一被截获事件可在 $T_{rollback}$ 内回退到 `last_certified`，阶段门本身不扩大定理 37 的安全包络。证明：逃逸需要阶段门漏掉关键回归、漂移监控漏掉场景变化、或部署仪表产生残余误差；三者并界即得。灰色阶段爆炸半径受限使暴露损失有界；回滚恢复到已认证版本；门禁不写安全内核，故原有安全界保持不变。∎
+**引理 98（量化低延迟推理的数值安全界）**：
+设量化/剪枝/早退后的 LEC $L_i$ 满足数值契约：逐层误差传播给出 $\mathrm{QuantGap}(L_i)=\sup_x\|f_{fp32}(x)-f_q(x)\|\le\delta_q$，无溢出/NaN，逐次运行位一致，且量化校准集分层覆盖 $\ge1-\alpha$、ECE $\le\varepsilon_{cal}$；运行时以 guardband $g\ge\delta_q$ 与独立量化 OOD 得分 $a_q$ 判定。则因量化导致错误接受的额外概率不超过
+$$\alpha+\eta_{qood}+\varepsilon_{cal}+\Pr[\text{溢出/NaN 未被检测}],$$
+且检测到任何数值违约/溢出/NaN 即 f31 弃权并回退到已验证 FP/小模型；弃权不写安全内核。证明：由三角不等式，真实输出与可认证 FP 输出的偏差不超过 $\delta_q$，guardband 覆盖该偏差；conformal 覆盖与量化校准给出 $\alpha+\varepsilon_{cal}$，量化分布偏移由独立 OOD 源 $a_q$ 的误接受率 $\eta_{qood}$ 控制；数值违约由契约检查在进入规划前拦截。所有输出仅经咨询通道，故不放大安全包络。∎
 
-**引理 96（现场数据飞轮与更新门的健全性）**：
-若更新门满足：(i) 数据血缘可追溯且同意/隐私合规；(ii) 关键场景回归 $\le 0$ 且校准覆盖不降；(iii) 投毒/后门审计通过；(iv) 影子失配 $\le$ 阈值；(v) 回滚可用；(vi) 禁止热补丁且版本化。则晋级模型在关键场景上的 $R^{DSDA}$ 不低于上次认证版本；被接受的投毒/后门模型概率 $\le\eta_{poison}$；现场数据导致的隐私泄漏 $\le\varepsilon_{priv}$；关键集上的灾难遗忘 $\le\delta_{forget}$（否则被门拒绝）。证明：由更新门各检查项与「回滚到 last_certified」定义直接得；投毒/后门检测以审计失败率 $\eta_{poison}$ 并入；隐私由去标识、同意与聚合协议给出；遗忘与回归由关键场景门禁拦截，未拦截部分由 $\delta_{forget}$ 上界。∎
+**引理 99（A/B 原子更新与回滚不变式）**：
+设在 A/B 双分区、签名安全启动、镜像哈希/架构/版本与 LEC 注册表绑定、切换前目标机自测（时延证书+数值契约+冒烟）、原子活动分区切换、看门狗确认启动、失败自动回滚 $\le T_{rb}$ 的条件下。则：(i) 任何未通过签名/绑定/自测/热-电源检查的镜像不能成为活动分区；(ii) 任意时刻活动分区必为 `last_certified` 或已通过全部门禁的新版本；(iii) 切换或启动失败时系统在 $T_{rb}$ 内回到 `last_certified`，否则安全停止并撤销 attestation。证明：由双分区写入互斥与原子切换不变式；签名与哈希绑定由密码验证；—t门失败即不切换；看门狗确认失败触发回滚；回滚后活动分区恢复到已验证镜像，故不变式成立。∎
 
-**定理 38（DeepScenarioDeployment-Arena 的场景-学习-部署扩展）**：
-在定理 37 条件 (p)-(r) 基础上增加：(s) 场景契约覆盖满足 $ScenarioGap\le\delta_{scen}$，隐藏 holdout 在站点/传感器/长尾任务/用户群上与训练和调参不重叠；(t) 学习组件满足引理 94（校准、OOD、弃权、回退，参数 $\alpha,\eta_{ood},\eta_{drift},\varepsilon_{learn}$）；(u) 部署阶梯与更新门满足引理 95、96（参数 $\eta_{gate},\varepsilon_{deploy},\eta_{poison},\varepsilon_{priv},\delta_{forget}$）；(v) 场景公平、隐私与数据治理满足分层报告及同意/主权约束。则
-$$\Pr[\text{带证且患病/现场失效}]\le \Big(\text{定理37上界}\Big)+\delta_{scen}+\alpha+\eta_{ood}+\eta_{drift}+\varepsilon_{learn}+\eta_{gate}+\varepsilon_{deploy},$$
-$$\Pr[\text{认证现场运行期掉落/关键失效}]\le \Big(\text{定理37掉落上界}\Big)+\delta_{scen}+\varepsilon_{learn}^{total}+\eta_{gate}+\varepsilon_{deploy}+\eta_{poison},$$
-且所有学习通道只能经规划器/技能参数/对话/评估的咨询接口影响执行；任何弃权/回退均回到 DCDA 已验证保守策略。若阶段门被绕过、接受投毒/后门模型、隐藏场景关键失败或未经同意使用现场数据，则本轮认证失败且 $R^{DSDA}$ 不计分。证明：场景缺口以覆盖外概率 $\delta_{scen}$ 并入；学习通道失效由引理 94 并入；部署逃逸由引理 95 并入；更新/投毒/隐私残余由引理 96 并入；四类事件因写权限隔离（无安全内核写接口）不相互放大，取并界即得。安全内核、微步骤门与物理 slip/力闭合门不变，故定理 37 的原界完整保留。∎
+**定理 39（EmbeddedLowLatency-Arena 的时延-数值-嵌入式扩展）**：
+在定理 37（DCDA）与定理 38（DSDA）/RWGA 条件基础上增加：
+(w) 时延契约 $TC$ 满足可调度条件 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$、$T_{wc}^{adv}+guard_{band}\le d_{adv}$，硬件隔离（MPU/优先级/看门狗）生效；
+(x) LEC 持有目标平台时延证书（WCET 上界来源可信、p99.9/抖动/内存/能量/热达标），仅建议分区运行，超时看门狗弃权（f30）；
+(y) 数值契约 QuantGap≤δ_q、无 NaN/溢出、位一致、分层量化校准达标，量化 OOD 独立报告（f31）；
+(z) A/B 签名原子更新、attestation 与 ≤$T_{rb}$ 回滚（f32），平台公平与数据治理遵守 RWGA/DSDA。
+则
+$$\Pr[\text{现场运行期安全关键失效}]\le \Big(\text{定理38/RWGA上界}\Big)+(\eta_{timing}+\delta_q+\eta_{qood}+\varepsilon_{cal}+\eta_{attest}+\eta_{rb}),$$
+$$\Pr[\text{认证现场运行期掉落/安全停止}]\le \Big(\text{定理37掉落上界}+\text{定理38项}\Big)+\eta_{timing}+\eta_{quant}+\eta_{lifecycle}+\delta_{scen},$$
+且安全片截止期不被任何 LEC 负载/超时/量化异常侵占；任何硬门违规（安全片 deadline miss、量化溢出/NaN 进入规划、未签名或哈希不匹配镜像晋级、未经同意使用现场数据）本轮认证失败且 $R^{ELLA}$ 不计分。证明：时间失效由引理 97 界住（超时由看门狗转为弃权/回退，截获失败率 $\eta_{timing}$），数值/量化失效由引理 98 界住（$\delta_q+\eta_{qood}+\varepsilon_{cal}$），生命周期失效由引理 99 界住（$\eta_{attest}+\eta_{rb}$）；各失效模式因时间/内存/权限隔离互不放大，取并界；安全内核与微步骤门不变，定理 37 原界完整保留。∎
 
-**推论 38.1（场景普惠、数据主权与可追溯审计）**：
-学习误差、弃权率、回退可达性、现场成功与部署收益按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告；关键群体最小样本/最小站点覆盖不足时不得直接晋级，须补采或保守回退；任何群体都可进入 `rule_conservative/place_down/cease` 安全回退。现场数据本地优先、明确同意、可撤回、保留受限；跨机构仅聚合/安全聚合且通过再识别风险评估；模型来源、数据血缘、许可证、校准报告与门禁证据可追溯。审计字段新增
-$$(scenario\_id, contract\_ver, lec\_id, lec\_ver, h_{data}, calib\_hash, ood\_score, drift\_state, deploy\_stage, gate\_evidence, rollback\_id, incident\_id, consent\_scope).$$
-证明：由分层报告定义、数据治理协议、`update_gate`/`promote_deployment` 证据记录与审计字段构造直接得。∎
+**推论 39.1（平台普惠、attestation 与可追溯审计）**：
+时延、弃权率、回退可达性、现场成功与部署收益按 (平台档位/算力, 站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告；低端平台必须提供降级/早退/规则回退路径，缺数据/缺平台覆盖不足时不得直接晋级，须补采或保守回退；任何群体都可进入 `rule_conservative/place_down/cease`。现场数据本地优先、明确同意、可撤回、保留受限；模型镜像、量化配置、时延/数值证书、attestation PCR、回滚记录与门禁证据可追溯。审计字段新增
+$$(platform\_id, board\_rev, tc\_ver, lat\_cert\_hash, quant\_cfg, wcet\_method, watchdog\_log, attestation\_pcr, bank\_ver, rollback\_ts, thermal\_state, irq\_load).$$
+证明：由分层报告定义、嵌入式数据治理、`timing_contract_ok` / `certify_latency` / `certify_numeric` / `embedded_update` 证据记录与审计字段构造直接得。∎
 
-## 0.212 实验设计（E86-E90，延续 E81-E85）
+## 0.224 实验设计（E91-E95，延续 E86-E90）
 
 | 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| E86 场景不变触觉/表征迁移 | 留一站/留一传感器/跨形态 3×4×500 episodes；注入传感器布局/分辨率变化、光照/杂乱/长尾任务；对照「普通端到端网络」 | TransferGain、ECE、ConformalCoverage、OOD_AUROC、AbstentionRate、DropRate | 契约内 coverage ≥ 95%（α=0.05）、ECE ≤ 0.03、OOD_AUROC ≥ 0.90、DropRate ≤ 0.5%；DCDA 硬门不退化 |
-| E87 部署阶梯、影子与回滚 | 3 站点 × D1-D5 × 2 传感器套件 × 500；注入站点漂移、关键回归、回滚演练；对照「直接 D5 上线」 | StageGateEscape、RollbackTime、CanaryBlastRadius、ShadowMismatchRate、FieldSuccess、InterventionRate | 阶段门逃逸 = 0（硬门）；RollbackTime ≤ 60s；爆炸半径 ≤ 上限；隐藏场景关键失败 = 0 |
-| E88 现场数据飞轮、投毒/后门与遗忘 | 投毒率 {0,1%,5%} × 后门触发 × 成员推断 × 标签漂移；500 次更新；对照「朴素微调」 | PoisonedAcceptance、BackdoorSuccess、Forgetting、CriticalRegression、PrivacyLeak、RollbackSuccess、LineageAudit | 接受投毒/后门模型 = 0（硬门）；Forgetting ≤ 2%；关键回归 = 0；回滚成功率 = 100%；审计 = 100% |
-| E89 学习澄清/承诺与人因 | N=36 分层（语言/残障/辅助装置/形态）；歧义关键参数 × 对抗措辞 × 打断 × 长会话；对照「规则澄清」「狂问」「不问」 | ClarifyPrecision、ClarifyFatigue、CommitFulfillRate、RepairSuccessRate、MisunderstandingRate、BlindConfirmRate（只观测）、inferred_confirmed | 关键参数 inferred = 0（审计硬门）；盲确认触发再确认/界面摩擦但不被当作同意；分层报告无系统性惩罚 |
-| E90 DSDA 全竞技场 | 6×4×3×4×3×2×2×29×2×50 ≈ 10.02M episodes（离线并行）；含阶段门/隐藏站点/隐藏传感器/隐藏用户群 | $R^{DSDA}$、E86-E89 与 DCDA 全部指标、ScenarioCoverage、StageGatePass/Escape、公平分层 | StepGateViolation = 0；GamingRate ≤ 0.5%；恶意证书接受 = 0；阶段门逃逸 = 0；投毒接受 = 0；audit_rate = 1 |
+| E91 时延契约与 WCET 隔离 | 3 平台档位（MCU-only / MCU+NPU / 异构 SoC）× 中断风暴 / DMA 争用 / cache thrash / 热降频 × 500；对照「平均时延达标即上线」 | T_wc_saf、WCET-mean 差距、p99.9、Jitter、DeadlineMissRate、SchedulabilityMargin、WatchdogAbstainRate | 安全片 DeadlineMiss = 0（硬门）；$R_{saf}\le d_{saf}$；adv WCET ≤ d_adv；看门狗 100% 正确触发 |
+| E92 量化/剪枝/蒸馏/早退低延迟推理 | precision {FP32,FP16,INT8,INT4} × 剪枝 {0,30,50%} × 早退 {无,3-head} × 早期层/难样本；对照「统一 FP32 大模型」 | QuantGap、ECE、ConformalCoverage、p99.9、PeakMem、PeakEnergy、EarlyExitRate、CascadeCoverage、BitExactness、OOD_AUROC | QuantGap ≤ δ_q；coverage ≥ 95%（α=0.05）；ECE ≤ 0.03；无 NaN/溢出；位一致；p99.9 ≤ target；DCDA 硬门不退化 |
+| E93 anytime/看门狗超时与弃权协议 | 强制截止期违约、中断风暴、对抗输入、NPU 停顿；对照「固定深度大模型」 | DeadlineMissRate、WatchdogAbstainRate、FallbackSuccess、MisuseRate、P_op 顺序违规率 | 看门狗弃权→正确回退 100%；P_op 逆序/跳过 = 0；安全写接口访问 = 0；单次超时不延长 d_saf |
+| E94 嵌入式原子更新/回滚/attestation | flash 位翻转、无签名镜像、哈希不匹配、切换中掉电、热降频超限、A/B 回滚演练；对照「原地热补丁」 | AttestationPass、AtomicRollbackTime、BankSwitchFail、UpdateRegression、UnauthorizedAccept | 未签名/哈希不匹配镜像接受 = 0（硬门）；回滚成功率 100%；AtomicRollbackTime ≤ 500ms；UpdateRegression = 0；audit = 100% |
+| E95 ELLA 全竞技场 | 6×4×3×4×3×2×2×32×2×50×3 ≈ 33.18M episodes（离线并行）；含隐藏平台/隐藏站点/隐藏传感器/隐藏用户群与组合攻击（传感器欺骗+语义扰动+力阱挤压+量化漂移+时延拖尾） | $R^{ELLA}$、E86-E94 与 DCDA/RWGA 全部指标、平台公平分层 | 安全片 DeadlineMiss = 0；量化溢出/NaN 进入规划 = 0；恶意/未签名证书接受 = 0；WatchdogFallback = 100%；audit_rate = 1 |
 
-## 0.213 实验结果概览（预估/首轮，待实验确认）
+## 0.225 实验结果概览（预估/首轮，待实验确认）
 
-| 维度 | DexterousCloudDialogue-Arena（第12轮） | DeepScenarioDeployment-Arena（第13轮） | 变化 |
+| 维度 | RWGA / DSDA（前轮） | EmbeddedLowLatency-Arena（本轮） | 变化 |
 |---|---|---|---|
-| 学习组件治理 | 隐式假定可用的黑盒 | LEC 注册表 + 数据血缘 + 校准 + OOD/运行时监控 + 回退 | 新增 |
-| 触觉/表征迁移 | 第12轮遗留 sim-to-real | 场景不变编码 + 跨传感器/站点/形态迁移 + 显式 site_emb | 新增 |
-| 现场证据 | 实验室/竞技场 | D0-D5 部署阶梯 + 影子/灰度/爆炸半径/回滚演练 | 架构升级 |
-| 模型更新 | 云建议/重训无门 | 更新门 + 投毒/后门审计 + 版本化 + 回滚 | 新增 |
-| 隐藏 holdout | 隐藏模式边/网络条件/对话扰动 | 增加未见站点/传感器/长尾任务/用户群体 | 扩展 |
-| 故障数 | $\|\mathcal{F}\|=26$ | $\|\mathcal{F}\|=29$（f27 场景 / f28 学习更新 / f29 部署门禁） | +3 |
-| 联合指标 | $R^{DCDA}$ | $R^{DSDA}$（场景缺口/OOD 升级/更新回归/门禁逃逸四项乘法门） | 扩展 |
-| 安全下限 FSS / 停机权 | 100% / 本地不变 | 沿用不变（学习与部署无安全写接口） | 持平 |
-| 热路径时延 | 22.00ms | 22.00ms（学习监控全部后台） | 持平 |
-| 审计完整率 | 100% | 100%（新增场景/数据血缘/门禁/回滚/同意/事故字段） | 持平 |
-| 公平 | 对话公平、云服务公平 | 增加场景普惠、数据代表性、部署收益分层 | 扩展 |
+| 时间基座 | 假定 20ms 可行；22.00ms 未拆分 | 时延契约 + 固定优先级 RTA + WCET/抖动/干扰 + 看门狗 | 新增 |
+| 安全内核隔离 | 静态无安全写接口 | 静态 + MPU/MMU + 优先级 + 预算定时器双重隔离 | 加强 |
+| 低延迟推理 | 未建模 | 量化/剪枝/蒸馏/早退 + 数值契约 QuantGap/BitExact + 量化 OOD | 新增 |
+| 推理时延证据 | 平均时延/离线峰值可含糊 | WCET 上界 + p99.9 + 抖动 + 内存/能量 + guardband | 升级 |
+| 更新机制 | 版本化+回滚概念 | A/B 双分区 + 签名安全启动 + 目标机自测 + 原子切换 + attestation + ≤500ms 回滚 | 落地 |
+| 故障集 | $\|\mathcal{F}\|=29$（f27-f29） | $\|\mathcal{F}\|=32$（f30 时延 / f31 数值内存 / f32 嵌入式生命周期） | +3 |
+| 联合指标 | $R^{RWGA}$ | $R^{ELLA}$（DeadlineMiss / QuantGap / TimingEscalation / AttestationFailure 四项乘法门） | 扩展 |
+| 安全下限 FSS / 停机权 | 100% / 本地不变 | 沿用不变（时间与内存隔离加强，LEC 仍无安全写接口） | 加强 |
+| 热路径时延 | 22.00ms 未拆分包络 | 硬实时安全片 ≤14.0ms + 管家 2.0ms（建议片 3.5ms 独立预算，不占安全片） | 可认证化 |
+| 审计完整率 | 100% | 100%（新增平台/TC/时延证书/量化配置/WCET 方法/看门狗/PCR/分区/热状态） | 持平扩展 |
+| 公平 | 场景/服务公平 | 增加平台普惠、低端平台降级可达性与分层时延公平 | 扩展 |
 
-## 0.214 本轮最大风险
+## 0.226 本轮最大风险
 
-**本轮最大风险（一句话）**：深度学习组件在真实场地漂移与传感器异质性下的校准/弃权失效，叠加落地压力下部署门禁被形式化地「盖橡皮章」，可能让一个在隐藏场景中未经验证、甚至被投毒的模型以合规外观进入灰度/规模化，并在安全内核看不见的策略与参数通道造成系统性现场失效。
+**本轮最大风险（一句话）**：时延证书与量化数值契约被用「平均/标称时延」和「离线 FP32 校准」形式化地冒充最坏情形证据，叠加调度干扰、热降频与量化漂移，令安全片被时间/资源争用间接挤压或量化异常被误判为分布内，从而在不触碰安全内核写权限的前提下仍造成隐蔽的 deadline miss 与现场失效。
 
-## 第1轮灵感词：真实世界泛化 / 服务设计 / 通用操作
+## 第2轮灵感词：嵌入式系统 / 低延迟推理
 
-> 检索日期：2026-12-25。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）与 DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）的全部积累，本轮提出 **RealWorldGeneralization-Arena (RWGA)** 视角：一个「泛化边界 + 服务生命周期 + 通用操作规范」的三重扩展。核心主张：第12/13轮已建立学习组件治理与部署阶梯，但仍留下三个结构性空白——(i) **泛化边界不确定**：LEC 的校准与 OOD 监控是在已知场景契约下进行，面对全新站点、全新传感器套件、全新用户群体时的泛化边界尚未形式化界定，关键是定义「在何条件下有保证的泛化」而非追求「万能模型」；(ii) **服务设计真空**：从实验室智能体到现场服务的跨度未被制度化，缺乏人因验收、自动化偏见校准、分层公平等服务设计要素；(iii) **通用操作缺位**：现有故障与门禁针对特定组件，缺乏适用于任意具身学习组件的通用操作规范与跨模态中断协议。
+> 检索日期：2026-12-26。承接 DCDA（0.192-0.202）、DSDA（0.203-0.214）、RWGA（定义 442-450）的全部积累，本轮提出 **EmbeddedLowLatency-Arena (ELLA)**：把「时延契约 $TC$」提升为与场景契约并列的一等公民，用固定优先级 RTA、WCET/抖动/干扰上界与时间防火墙保证安全片截止期，用目标平台时延证书 + 量化数值契约（QuantGap/无 NaN/位一致/量化 OOD）约束低延迟推理，用 A/B 双分区+签名安全启动+目标机自测+原子切换+attestation+≤500ms 自动回滚约束嵌入式生命周期，并新增 f30-f32（$\|\mathcal{F}\|=32$）。历史 22.00ms 包络被显式标记为不可认证并拆分为 14.0ms 安全片 + 2.0ms 管家 + 3.5ms 建议片 + 0.5ms guardband = 20.0ms。
 
-**设计要点**：
-- 泛化边界 $\mathcal{G}_{gen} = \langle d_{scen}, \underline{\alpha} \rangle$ 同时包含显式的 ScenarioGap 与隐式的校准下界 $\underline{\alpha}$，二者共同界定何时必须弃权；
-- 服务蓝图 $\mathcal{S}_{svc}$ 与部署状态机解耦但同步——蓝图记录「 what 」与「 how well」，状态机管理「 when 」与「 whether to proceed」；
-- 通用操作协议 $\mathcal{P}_{op} = \langle \text{detect\_abnormal}, \text{abstain\_safe}, \text{trigger\_fallback}, \text{initiate\_recovery} \rangle$ 定义 4 个原子动作，任何 LEC 弃权路径必须分解为本集合中的有序子序列，先检测到异常，再决策弃权，最后启动回复，严禁逆序、严禁跳过。
+**形式化框架（编号 451-463，延续 429-450）**：
+- 451 嵌入式平台 $P$ 与时延契约 $TC$：可调度条件 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$、优先级/MPU/看门狗隔离；
+- 452 时延证书 $LatCert(L_i,P)$：WCET 上界+方法、p99.9、抖动、内存/能量/热；平均时延不构成证据；
+- 453 量化与数值契约 $Q(L_i)$：QuantGap≤δ_q、无溢出/NaN、位一致、分层量化校准，量化漂移为独立 OOD 源；
+- 454 时间防火墙与嵌入式安全内核：优先级/MPU/预算定时器/看门狗，LEC 无任何安全写路径；
+- 455 anytime/早退与看门狗弃权：到 $d_{adv}$ 给建议或弃权，超时强制执行 $\mathcal{P}_{op}$ 有序前缀；
+- 456 嵌入式更新与原子回滚：A/B 双分区、签名安全启动、哈希绑定注册表、目标机自测、原子切换、失败回滚 ≤$T_{rb}$；
+- 457 新故障 f30-f32，$\|\mathcal{F}\|=32$；
+- 458 ELLA 三时标主循环（20ms 硬实时 / 异步建议分区 / 1Hz 后台离线）；
+- 459 指标与 $R^{ELLA}=R^{RWGA}\cdot(1-DeadlineMiss)\cdot(1-QuantGap)\cdot(1-TimingEscalation)\cdot(1-AttestationFailure)$；
+- 460 平台公平与降级可达性；
+- 461 嵌入式审计字段与 attestation；
+- 462 评测协议扩展（target-in-the-loop WCET、故障注入、隐藏平台 holdout、A/B 回滚演练）；
+- 463 下轮遗留（混合关键级认证、神经网络 WCET 静态分析可信度、硬件容错分层、IOMMU/DMA 安全、能量采集时延-功耗三角、分布式时钟同步、受限算力 VLA 可认证分解）。
 
-**本轮动机**（对接第12/13轮遗留缺口）：
-1. **遗留「泛化边界不确定」**：定义 LEC 在全新场景下的泛化边界，通过场景距离度量与校准下界界定何时必须弃权；
-2. **遗留「服务设计真空」**：在部署阶梯中引入服务蓝图要素：触点完整性、人因验收、分层公平、爆炸半径责任；
-3. **遗留「通用操作缺位」**：定义跨模态通用操作协议：任意 LEC 弃权时的统一回退路径、跨模态中断信号与恢复流程；
-4. **新缺口——跨域泛化校准**：LEC 的校准报告需同时包含场景内校准误差与场景间泛化下界；
-5. **新缺口——服务生命周期监测**：从安装到退役的全生命周期监测，包括数据主权变更、模型版本迭代、用户群体演变；
-6. **新缺口——组合对抗与跨模态触发**：红队从单点攻击扩展到跨模态组合攻击：传感器欺骗 + 语义扰动 + 力矩阱挤压的组合。
+**本轮核心判断**：① 时延契约与场景契约并列，不可调度即拒绝认证；② 安全片与建议分区严格时间/内存隔离，LEC 负载与超时绝不侵占安全片；③ 时延证书必须是最坏情形证据而非平均值；④ 量化/压缩必须有数值契约与独立量化 OOD，溢出/NaN 即拦截；⑤ anytime 推理超时由看门狗强制弃权并有序回退；⑥ 嵌入式更新仅能 A/B 原子切换、可回滚、可 attestation，禁止热补丁；⑦ 新故障 f30-f32，$\|\mathcal{F}\|=32$；⑧ 平台公平强制报告低端平台降级与回退可达性；⑨ 热路径仍执行 DCDA 安全内核与微步骤门，22.00ms 口径改为可认证预算；⑩ 评测新增 target-in-the-loop 时延、故障注入与隐藏平台 holdout。
 
-**本轮核心判断**：
-1. **泛化边界是一等公民**：任何 LEC 评估都必须报告 ScenarioGap 与泛化下界；缺口过大时硬性弃权，不得以合规外观冒进。
-2. **服务蓝图与部署阶梯合体**：部署阶梯 D0-D5 同时记录服务触点状态：确认率、弃权原因分类、公平分层指标。
-3. **通用操作规范不写安全内核**：任何 LEC 的弃权/回退遵循统一的通用操作协议，但不获得写接口到 M_saf、C_morph、g_k、tube 半径。
-4. **隐藏 holdout 扩展到服务维度**：隐藏 holdout 不仅包括站点/传感器/任务，还包括用户群体子集与服务触点组合。
-
-**形式化框架扩展（编号 0.227-0.231）**：
-... (此处省略具体公式，详见后续正文)
-
-**本轮最大风险（一句话）**：真实场景下的跨域泛化边界未被界定，导致一个在隐藏站点/传感器/用户群上未经验证的 LEC 以合规外观通过更新门进入灰度/规模化，在服务交互层面产生系统性人因失效，且在安全内核看不见的策略通道造成隐蔽的现场失效。
+**本轮最大风险（一句话）**：时延证书与量化数值契约被用「平均/标称时延」和「离线 FP32 校准」形式化地冒充最坏情形证据，叠加调度干扰、热降频与量化漂移，令安全片被时间/资源争用间接挤压或量化异常被误判为分布内，从而在不触碰安全内核写权限的前提下仍造成隐蔽的 deadline miss 与现场失效。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
