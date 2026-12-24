@@ -26,6 +26,7 @@ __all__ = [
     "load_config",
     "_validate",
     "_validate_windows_command",
+    "_validate_bool_field",
 ]
 
 # ---------------------------------------------------------------------------
@@ -183,6 +184,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         tui = bool(tui_raw) if tui_raw is not None else True
 
     # color 字段：额外处理字符串 "off" → False
+    # 除非明确 "off"，否则默认 True（YAML 可能解析出 bool/other）
     color_raw = data.get("color")
     if isinstance(color_raw, bool):
         color = color_raw
@@ -296,7 +298,10 @@ def _validate_bool_fields(cfg: Config) -> None:
 
 
 def _validate_bool_field(name: str, value: object) -> None:
-    """校验布尔字段：只接受 True/False（bool）或 0/1（int）。"""
+    """校验布尔字段：只接受 True/False（bool）或 0/1（int）。
+
+    仅当整数值为 0 或 1 时接受；其它整数、字符串、列表、字典一律拒绝。
+    """
     if isinstance(value, bool):
         return
     if isinstance(value, int) and not isinstance(value, bool):
@@ -348,7 +353,11 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 
 def _validate_judge_command(command: str) -> None:
-    """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
+    """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。
+
+    judge_command 为空字符串时，守卫会回退使用 agent.command 的占位符，
+    此时 agent.command 必须自行包含有效占位符。
+    """
     if command and "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("rounds.judge_command")
 

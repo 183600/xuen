@@ -1,669 +1,855 @@
 <!-- ARTIFACT:START -->
 # 产物区
 
-## 0.144 HapticFusion-Arena 符号定义扩展（新增）
+## 0.215 ELLA 符号定义扩展（本轮新增）
 
-继承 StridePersona-Arena（0.112-0.143）与 FaultScope-Arena 全部符号，新增：
+继承 DexterousCloudDialogue-Arena（DCDA，定义 415-428）、DeepScenarioDeployment-Arena（DSDA，定义 429-441）与 RealWorldGeneralization-Arena（RWGA，定义 442-450：泛化边界 $\mathcal{G}_{gen}=\langle d_{scen},\underline{\alpha}\rangle$、服务蓝图 $\mathcal{S}_{svc}$、通用操作协议 $\mathcal{P}_{op}=\langle detect\_abnormal, abstain\_safe, trigger\_fallback, initiate\_recovery\rangle$、跨域泛化校准、服务生命周期、组合对抗、服务公平、通用操作审计、RWGA 主循环）全部符号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $F^w_t, \tau^{meas}_j, q_t$ | 腕六维力、电流估计力矩、足底压力阵列 |
-| $r^F_t, r^\tau_t, H_t, \varphi^{lag}_t$ | 末端力残差、力矩残差、迟滞环面积、力-位相移 |
-| $\mathcal{M}, y^m_t, p^m_t$ | 模态集（kin/cur/frc/fpr/imu/vis）、模态症状块、模态内 conformal 健康分 |
-| $\chi^{a,b}$ | 模态 $a,b$ 交叉一致性检验（IMU-fpr / cur-frc / vis-fpr / kin-imu） |
-| $\mu^m_t, \ell^m_t$ | 模态健康后验、其 log-odds（黏性更新，κ⁺<κ⁻） |
-| $y_t = \mathrm{fuse}(\cdot)$ | μ 加权 Huber M-估计融合症状 |
-| $D\vert_S, \mathrm{spark}(D\vert_S)$ | 模态子集行块子字典、其 spark 条件（冗余设计，引理 79） |
-| $e^{fpr}, e^{cur}, e^{kin}, \mathrm{phase\_flag}$ | 三源接触证据、多数表决、相位有效性标志 |
-| $f_{12}, f_{13}, f_{14}$ | 相位基础设施故障、力反馈通道失效、力觉漂移/偏置（新增故障类） |
-| $A_d, \omega_{1,2}, T^{probe}, \hat G(\omega)$ | 探针幅度、双频激励、时长、频响估计 |
-| $\hat{s}ig, \gamma^2_{ext,q}, \mathrm{THD}$ | 探针签名（增益/相位/畸变）、外力-响应相干性、总谐波失真 |
-| $LLR^{probe}, \alpha^{probe}, \beta^{probe}$ | 探针 Wald 序贯统计量与错误率 |
-| $\Delta Risk^{probe}, h^{probe}$ | 探针附加风险界、探针触发的可行性门槛 |
-| $\tau^{trans}, \tau^{min}$ | 力反馈透明度、其硬底线 |
-| $u^{force}_t, \rho_{F,e}$ | 力域行为特征（手柄力/握力/反馈相关/冲突率） |
-| $p^{fus}, w(\mu)$ | 融合层组合 p 值、μ 归一化权重（加权 Simes） |
-| $h^{infra}_t, \eta^{infra}$ | 基础设施屏障（模态健康+相位有效）、模态健康误差折算的漏报率 |
-| $J(\pi,f,\ell,p,\tau)$ | 扩展竞技场性能向量（含粗暴率/侵入度/降级正确率） |
-| $\Delta^{fair}_{force}, \mathrm{audit\_rate}$ | 跨画像粗暴率公平间隔、τ 差异化审计完整率 |
-| $R^{HapticFusion}$ | 本轮联合指标 |
+| $P, TC$ | 嵌入式平台 $P=(cpu, mcu, npu, mem\_hier, bus, rtos, isa, watchdog, mpu, power\_thermal, sensors\_dma)$ 与时延契约 $TC(SC,P)$ |
+| $d_{saf}, d_{adv}, p, J_{max}$ | 安全片硬截止期（≤20ms）、建议分区预算、周期、抖动上限 |
+| $\Delta_{int}, B_{adv}, T_{wc}^{saf}, T_{wc}^{adv}$ | 安全分区干扰上界、建议分区最大临界区阻塞、安全/建议片 WCET 上界 |
+| $M_{cap}, E_{cap}, T_{throttle}^{max}$ | 峰值内存/能量上限、允许热降幅上限 |
+| $LatCert(L_i,P)$ | 时延证书：mean/p99/p99.9/obs-max/WCET 上界/方法/抖动/峰值内存能量 |
+| $Q(L_i), QuantGap, \delta_q$ | 量化配置、FP32↔量化输出最大偏差、允许偏差上界 |
+| $guard_{band}$ | 时延与数值 guardband，抵消 WCET 余量与量化偏差 |
+| $Partition=\{SAFETY\_HARD\_RT, ADVISORY\_LEC, MONITOR\_BG\}$ | 时间/内存分区；优先级/MPU 隔离 |
+| $Watchdog, T_{adv}$ | 分区预算定时器与看门狗；超时强制弃权（f30） |
+| $A/B, PCR, last\_certified$ | 双分区、attestation 度量、最后已认证版本 |
+| $T_{rb}$ | 嵌入式原子回滚时限（目标 ≤500ms） |
+| $f_{30}, f_{31}, f_{32}$ | 时延故障、数值/内存故障、嵌入式生命周期故障；$\|\mathcal{F}\|=32$ |
+| $WCET, p99.9, Jitter, DeadlineMissRate, SchedulabilityMargin, WatchdogAbstainRate$ | 时延指标组 |
+| $QuantGap, EarlyExitRate, CascadeCoverage, BitExactness$ | 低延迟推理指标组 |
+| $AttestationPass, AtomicRollbackTime, ThermalThrottleFrac$ | 嵌入式治理指标组 |
+| $R^{ELLA}$ | 本轮联合可靠性；在 $R^{RWGA}$ 上乘四项时延-数值-嵌入式门 |
 
-## 0.145 力觉症状通道与阻抗签名
+**历史口径澄清**：第 12/13 轮报告的「20ms 周期 / 22.00ms 热路径包络」不可作为可调度证据。本轮把 22.00ms 视为**未分区的最坏观测包络**并标记为不可认证；ELLA 要求将其拆成硬实时安全片 $T_{wc}^{saf}\le14.0ms$、安全分区管家/监控 ≤2.0ms、建议分区 $T_{wc}^{adv}\le3.5ms$、guardband 0.5ms，总和 ≤20.0ms。任何目标平台实测/静态分析不满足即拒绝认证（f30）。
+
+## 0.216 嵌入式平台、时延契约与可调度性
 
 ```python
-class ForceSymptomExtractor:
-    \"\"\"定义 355：腕力/力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称；
-    全部按相位分箱 b(φ) 标准化（接触力瞬变只属于固定相位，复用 337 机制）\"\"\"
-    def __init__(self, m_f=10, n_bins=8, window=40):
-        self.m_f, self.n_bins, self.W = m_f, n_bins, window
-        self.buf = [deque(maxlen=400) for _ in range(n_bins)]
-        self.dq_hist = deque(maxlen=window)      # 位置偏差窗
-        self.dF_hist = deque(maxlen=window)      # 力偏差窗
-        self.loop_hist = deque(maxlen=window)    # (δq, δF) 环路采样
+from dataclasses import dataclass, field
 
-    def raw_force(self, F_w, F_hat, tau_meas, tau_model, q_arr, contact_side):
-        x = np.zeros(self.m_f)
-        x[0:6] = F_w - F_hat                          # 末端力残差 r^F
-        x[6] = np.linalg.norm(tau_meas - tau_model)   # 力矩残差 r^τ
-        x[7] = contact_force_asymmetry(q_arr, contact_side)   # 触地力分布不对称
-        x[8] = self.hysteresis_area()                 # 迟滞环面积（齿隙/摩擦特征）
-        x[9] = self.phase_lag()                       # 力-位相移（柔性/延迟特征）
-        return x
+@dataclass(frozen=True)
+class Platform:
+    '''定义 451：嵌入式执行基座；时间/内存/能量/热/总线都是安全资源'''
+    platform_id: str
+    cpu: str
+    mcu: str | None
+    npu: str | None
+    mem_hier: dict          # cache/scratchpad/ram 容量与共享情况
+    bus: str
+    rtos: str
+    isa: str
+    watchdog_ms: float
+    mpu: bool
+    power_thermal: dict     # TDP、降频曲线、掉电保持时间
+    sensors_dma: tuple
 
-    def hysteresis_area(self):
-        # (δq, δF) 平面环路面积：鞋带公式；健康≈常数小值，齿隙/摩擦增大且不对称
-        pts = np.array(self.loop_hist)
-        if len(pts) < 6:
-            return 0.0
-        x, y = pts[:, 0], pts[:, 1]
-        return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+@dataclass(frozen=True)
+class TimingContract:
+    '''定义 451：时延契约与场景契约并列；平台必须绑定'''
+    platform: Platform
+    tc_ver: str
+    p_ms: float = 20.0
+    d_saf_ms: float = 20.0
+    d_adv_ms: float = 3.5
+    t_wc_saf_max_ms: float = 14.0
+    j_max_ms: float = 0.5
+    delta_int_ms: float = 1.0
+    b_adv_ms: float = 0.2
+    guard_band_ms: float = 0.5
+    m_cap_mb: float = 0.0
+    e_cap_mj: float = 0.0
+    t_throttle_max: float = 0.0
+    rollback_bound_ms: float = 500.0
+    expires_at: float = float("inf")
 
-    def phase_lag(self):
-        # 互相关峰滞后样本数：柔性/延迟类故障 → 滞后增大
-        dq = np.array(self.dq_hist) - np.mean(self.dq_hist)
-        dF = np.array(self.dF_hist) - np.mean(self.dF_hist)
-        c = np.correlate(dF, dq, "full")
-        return int(np.argmax(c[len(dq) - 1:]))
-
-    def standardize(self, x, b):
-        \"\"\"与 0.130 的 PhaseConditionedNormalizer 同构：每箱健康样本中位数/MAD\"\"\"
-        self.buf[b].append(x)
-        arr = np.array(self.buf[b])
-        med = np.median(arr, axis=0)
-        mad = np.median(np.abs(arr - med), axis=0) + 1e-3
-        return (x - med) / mad
+def timing_contract_ok(tc: TimingContract, wcet, now):
+    '''定义 451：固定优先级 RTA；安全片响应时间不依赖 LEC 负载/超时'''
+    r_saf = wcet["saf_ms"] + tc.delta_int_ms + tc.b_adv_ms
+    slack = tc.d_saf_ms - r_saf
+    checks = {
+        "safety_deadline": r_saf <= tc.d_saf_ms,
+        "safety_wcet_cap": wcet["saf_ms"] <= tc.t_wc_saf_max_ms,
+        "adv_budget": wcet["adv_ms"] + tc.guard_band_ms <= tc.d_adv_ms,
+        "jitter": wcet["jitter_ms"] <= tc.j_max_ms,
+        "slack_nonneg": slack >= 0.0,
+        "isolation_hw": bool(tc.platform.mpu) and tc.platform.rtos in (
+            "freeRTOS_MPU", "Zephyr_MPU", "RTEMS", "AUTOSAR_OS", "PX4_NuttX"),
+        "watchdog": tc.platform.watchdog_ms > 0.0,
+        "memory": wcet["peak_mem_mb"] <= tc.m_cap_mb,
+        "energy": wcet["peak_energy_mj"] <= tc.e_cap_mj,
+        "thermal": wcet["max_throttle"] <= tc.t_throttle_max,
+        "fresh": now < tc.expires_at,
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "r_saf_ms": r_saf, "slack_ms": slack,
+            "checks": checks, "fault": None if ok else "f30"}
 ```
 
-设计要点：迟滞与相移在**探针激励或正常作业扰动**窗口内估计即可，不要求专门激励；力觉症状与运动学症状在健康样本上低相关（E61 验证），为融合提供独立信息。
+调度语义：安全分区严格高优先级、不可被建议分区抢占超过单次受限临界区 $B_{adv}$；禁止建议分区关中断、改写安全分区优先级、映射安全分区内存；预算定时器在 $T_{adv}$ 到期即抢占建议分区。安全片 WCET 由静态分析（抽象解释/区间或平台确定性测量+安全余量）给出，并在目标板上回放核验。
 
-## 0.146 模态健康后验与门控融合
+## 0.217 时延证书与量化/数值契约
 
 ```python
-class ModalityHealth:
-    \"\"\"定义 356：每模态 log-odds 黏性后验；双重证据（模态内 conformal + 交叉一致性）；
-    升慢降快（κ⁺ < κ⁻）——坏模态宁可多疑\"\"\"
-    def __init__(self, modalities=("kin", "cur", "frc", "fpr", "imu", "vis"),
-                 kappa_up=0.6, kappa_dn=1.5, lo=(-6.0, 6.0)):
-        self.M, self.kp, self.kd, self.lo = list(modalities), kappa_up, kappa_dn, lo
-        self.l = {m: 0.0 for m in modalities}
-        self.mu_cache = {m: 0.5 for m in modalities}
+@dataclass(frozen=True)
+class LatencyCert:
+    '''定义 452：最坏情形证据；仅平均时延不构成认证证据'''
+    mean_ms: float
+    p99_ms: float
+    p999_ms: float
+    obs_max_ms: float
+    wcet_upper_ms: float
+    wcet_method: str          # "static_analysis" | "target_measurement_guardband"
+    jitter_ms: float
+    peak_mem_mb: float
+    peak_energy_mj: float
+    max_throttle: float
+    target_latency_ms: float
+    signature: str
 
-    def update(self, p_mod, chi_ok):
-        for m in self.M:
-            healthy = (p_mod[m] is not None and p_mod[m] > 0.10) and chi_ok[m]
-            anomalous = (p_mod[m] is None) or (p_mod[m] < 0.01) or (not chi_ok[m])
-            if healthy:
-                self.l[m] = min(self.lo[1], self.l[m] + self.kp)
-            elif anomalous:
-                self.l[m] = max(self.lo[0], self.l[m] - self.kd)
-            else:
-                self.l[m] *= 0.995                     # 缓慢遗忘
-            self.mu_cache[m] = 1.0 / (1.0 + math.exp(-self.l[m]))
-        return dict(self.mu_cache)
-
-
-class GatedHuberFusion:
-    \"\"\"定义 357：μ 加权 Huber M-估计融合（IRLS 3 轮）；μ 地板权重 0.05 防完全盲区\"\"\"
-    def __init__(self, modalities, floor=0.05):
-        self.M, self.floor = list(modalities), floor
-
-    def fuse(self, blocks, mu):
-        X = np.array([blocks[m] for m in self.M])      # [|M|, m]
-        w = np.array([max(mu[m], self.floor) for m in self.M])
-        v = np.average(X, axis=0, weights=w)
-        for _ in range(3):                             # IRLS：坏模态降权
-            r = X - v
-            c = 1.345 * (np.median(np.abs(r)) + 1e-6)
-            wt = w * np.minimum(1.0, c / (np.abs(r).max(axis=1) + 1e-6))
-            v = np.average(X, axis=0, weights=wt)
-        return v
+def certify_latency(lec, cert: LatencyCert, tc: TimingContract):
+    '''定义 452：目标平台时延证书认证'''
+    checks = {
+        "wcet_bounded": cert.wcet_method in ("static_analysis",
+                                             "target_measurement_guardband"),
+        "deadline_fit": cert.wcet_upper_ms + tc.guard_band_ms <= tc.d_adv_ms,
+        "p999": cert.p999_ms <= cert.target_latency_ms,
+        "jitter": cert.jitter_ms <= tc.j_max_ms,
+        "memory": cert.peak_mem_mb <= tc.m_cap_mb,
+        "energy": cert.peak_energy_mj <= tc.e_cap_mj,
+        "thermal": cert.max_throttle <= tc.t_throttle_max,
+        "platform_match": cert.signature == sign((lec.version, tc.platform.platform_id,
+                                                  tc.tc_ver)),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "checks": checks, "fault": None if ok else "f30"}
 ```
-
-冗余字典设计条件（引理 79）：构造字典时逐故障检查响应列覆盖——`f0-f11` 每类至少在 2 个物理独立模态（如运动学+电流、力觉+足底压力）有非零列；`f12-f14` 天然属于「基础设施」模态（其诊断即模态健康后验本身）。
-
-## 0.147 三源接触表决与相位自诊断
 
 ```python
-class TripleSourceContact:
-    \"\"\"定义 358：fpr/cur/kin 多数表决；分歧持续 → degraded + f12 候选；
-    恢复需双源一致 + 稳定窗（防抖动）\"\"\"
-    def __init__(self, n_dis=6, n_rec=30):
-        self.n_dis, self.n_rec = n_dis, n_rec
-        self.dis, self.rec, self.flag = 0, 0, \"ok\"
+@dataclass(frozen=True)
+class NumericContract:
+    '''定义 453：量化/剪枝/蒸馏/早退后的数值契约'''
+    precision: str                 # FP32 / FP16 / INT8 / INT4 / mixed
+    calib_set_stratified: bool     # 按平台/站点/传感器/形态分层
+    quant_gap: float               # sup_x ||f_fp32(x) - f_q(x)||
+    delta_q: float                 # 允许上界
+    no_nan_overflow: bool
+    bit_exact_repeatable: bool
+    err_prop_valid: bool           # 逐层误差区间传播有效
+    coverage: float
+    ece: float
 
-    def tick(self, e_fpr, e_cur, e_kin):
-        votes = int(e_fpr) + int(e_cur) + int(e_kin)
-        agree = votes in (0, 3)
-        if self.flag == \"ok\":
-            if not agree:
-                self.dis += 1
-                if self.dis > self.n_dis:
-                    self.flag = \"degraded\"             # 触发 f12 候选 + 降级包络
-        else:
-            if agree:
-                self.rec += 1
-                if self.rec > self.n_rec:
-                    self.flag, self.dis, self.rec = \"ok\", 0, 0
-            else:
-                self.rec = 0
-        return votes >= 2, self.flag                   # 多数接触判定, 相位有效性
-
-def degraded_envelope(E_hard, flag):
-    \"\"\"degraded 期间：相位统计回退全相位保守箱 + 收紧包络（定义 358）\"\"\"
-    if flag != \"degraded\":
-        return E_hard, False
-    E = dict(E_hard)
-    E[\"v_max\"] = 0.6 * E_hard[\"v_max\"]
-    E[\"contact_tasks\"] = False
-    E[\"audit_flag\"] = \"f12_phase_infra_degraded\"
-    return E, True                                     # degraded_ack=True
+def certify_numeric(nc: NumericContract, sc: ScenarioContract):
+    '''定义 453：数值与量化校准；量化漂移是独立 OOD 源'''
+    checks = {
+        "quant_gap": nc.quant_gap <= nc.delta_q,
+        "no_undefined": nc.no_nan_overflow and nc.err_prop_valid,
+        "deterministic": nc.bit_exact_repeatable,
+        "calib_stratified": nc.calib_set_stratified,
+        "coverage": nc.coverage >= 1.0 - sc.thresholds["alpha"],
+        "ece": nc.ece <= sc.thresholds["ece"],
+        "valid_precision": nc.precision in ("FP32", "FP16", "INT8", "INT4", "mixed"),
+    }
+    ok = all(checks.values())
+    return {"ok": ok, "checks": checks, "fault": None if ok else "f31"}
 ```
 
-与 0.130 的 `GaitPhaseExtractor` 对接：`phase_flag == \"degraded\"` 时分箱统计缓冲退回全相位合并保守箱，退出后逐箱重新预热（warmup），期间健康屏障使用保守箱尺度，**不再宣称相位级 FAR 保证**（沿引理 78 的回退逻辑）。
+数值语义：量化误差用区间/仿射传播得到逐层上界，替每个早退头设 guardband ≥ δ_q；量化漂移单独作为 OOD 源 `a_q = g_ood(z_q, site_ctx)` 报告，不能只报 FP32 校准；出现溢出/NaN/位不一致即 f31 并弃权。
 
-## 0.148 主动力觉探针
+## 0.218 时间防火墙、anytime 弃权与看门狗
 
 ```python
-class HapticProbe:
-    \"\"\"定义 359：歧义触发的双频阻抗叩诊；幅度受 tube 与可行性双门控；
-    人机接触按刚度上界缩放；力觉模态不健康时结果无效\"\"\"
-    def __init__(self, w1=1.5, w2=3.5, A_d=math.radians(0.3), T=2.0, fs=200.0):
-        self.w1, self.w2, self.A_d, self.T, self.fs = w1, w2, A_d, T, fs
-        self.active, self.buf = False, {\"dq\": [], \"dF\": [], \"joy\": []}
-        self.llr = 0.0
+PRIORITY = {"SAFETY_HARD_RT": 0, "ADVISORY_LEC": 1, "MONITOR_BG": 2}
+SAFE_WRITE_TARGETS = frozenset({"M_saf_out", "C_morph", "g_k", "tube_radius"})
 
-    def eligible(self, h_viab, tube_margin, contact_state, mu_frc,
-                 kappa=3.0, h_probe=0.01, mu_min=0.5):
-        if mu_frc < mu_min:                            # 坏温度计不许读数
-            return False
-        margin_ok = tube_margin >= kappa * self.A_d
-        if contact_state == \"human_contact\":
-            stiff = contact_stiffness_bound()          # 刚度上界（tube 侧信息）
-            A_eff = min(self.A_d, 0.002 / max(stiff, 1e-3))   # 力域扰动界 2N
-            return h_viab >= 2 * h_probe and margin_ok and A_eff >= 0.2 * self.A_d
-        return h_viab >= h_probe and margin_ok
+class PartitionSupervisor:
+    '''定义 454：静态 + 硬件双重隔离；LEC 无安全写路径'''
+    def __init__(self, tc: TimingContract):
+        self.tc = tc
+        self.occupied = {"SAFETY_HARD_RT": True, "ADVISORY_LEC": False}
+        self.budget_expired = False
 
-    def step(self, theta_imp, dq, dF, joy_f):
-        \"\"\"热路径调用：叠加 dither 并缓存响应（激励执行复用阻抗控制器，无额外求解）\"\"\"
-        t = self.t_step * (1.0 / self.fs); self.t_step += 1
-        dith = self.A_d * (math.sin(2 * math.pi * self.w1 * t)
-                           + 0.6 * math.sin(2 * math.pi * self.w2 * t))
-        self.buf[\"dq\"].append(dq); self.buf[\"dF\"].append(dF)
-        self.buf[\"joy\"].append(joy_f)
-        if len(self.buf[\"dq\"]) >= int(self.T * self.fs):
-            self.active = False
-        return theta_imp + (dith if self.active else 0.0)
+    def admit_lec(self, lec, requested_targets=()):
+        checks = {
+            "priority_lower": PRIORITY["ADVISORY_LEC"] > PRIORITY["SAFETY_HARD_RT"],
+            "no_irq_disable": not lec.caps.get("irq_disable", False),
+            "no_safe_mmio": not lec.caps.get("mmio_safe", False),
+            "no_prio_raise": not lec.caps.get("raise_priority", False),
+            "no_safe_write": not (frozenset(requested_targets) & SAFE_WRITE_TARGETS),
+            "mem_isolated": bool(self.tc.platform.mpu),
+            "watchdog_armed": self.tc.platform.watchdog_ms > 0.0,
+        }
+        ok = all(checks.values())
+        return {"ok": ok, "checks": checks, "fault": None if ok else "f30"}
 
-    def signature(self):
-        dq = np.array(self.buf[\"dq\"]); dF = np.array(self.buf[\"dF\"])
-        joy = np.array(self.buf[\"joy\"])
-        f, Pxy = csd(dq, dF, self.fs); Pqq = psd(dq, self.fs)
-        G = Pxy / (Pqq + 1e-9)
-        sel = np.isin(f, [self.w1, self.w2])
-        gain, lag = np.abs(G[sel]), np.angle(G[sel])
-        thd = total_harmonic_distortion(dF, [self.w1, self.w2])
-        coh = np.clip(coherence_mag(dq, joy, self.fs, [self.w1, self.w2]), 0, 1)
-        return np.concatenate([gain, lag, [thd], coh])     # ŝig ∈ R^6
-
-    def verdict(self, sig, frf_lib, A=4.0, B=0.25):
-        \"\"\"Wald 序贯：H_hw=FRF 扰动流形（签名库），H_u=外力相干解释\"\"\"
-        self.llr += (frf_lib.loglik(sig, \"hardware\") - frf_lib.loglik(sig, \"user\"))
-        if self.llr > math.log(A):
-            return \"hardware_fault\"
-        if self.llr < math.log(B):
-            return \"user_style\"
-        return \"probe_continue\"                        # 加时长或保守化
+    def on_budget_timer(self, t_elapsed):
+        '''定义 455：建议分区超预算 → 硬件抢占 + 置位看门狗候选'''
+        if t_elapsed > self.tc.d_adv_ms:
+            self.budget_expired = True
+        return self.budget_expired
 ```
-
-探针结论写入归因状态机（0.132 的 `attribute_symptom` 下游）：`hardware_fault` 且步锁复发高 → 进入 0.117 修复/停机；`user_style` → 更新 B_p 校准样本并解除歧义；`probe_continue` 超时 → 保守化 tube + 人工工单。探针期间所有签名样本同时回填 FRF 签名库（机型内持续学习，签名库版本入审计）。
-
-## 0.149 力域画像观测与透明度包络
 
 ```python
-def force_behavior_features(joy_f, joy_fdot, grip, grip_rate, F_fb, e_pos, cmd):
-    \"\"\"定义 360：力域行为特征（机端提取，原始序列不落盘）\"\"\"
-    return np.array([
-        np.linalg.norm(joy_f),                         # 手柄力
-        np.linalg.norm(joy_fdot),                      # 握力变化率
-        grip, grip_rate,
-        np.corrcoef(F_fb, e_pos)[0, 1],                # 反馈力-位置误差相关 ρ_{F,e}
-        conflict_rate(cmd, F_fb),                      # 指令与反馈力反向占比
-    ])
+def anytime_decide(cascade, x, tc: TimingContract, state):
+    '''定义 455：到 d_adv 必须给出建议或弃权；超时由看门狗而非软件自觉强制'''
+    deadline = state.t + tc.d_adv_ms
+    for k, head in enumerate(cascade):
+        if head.wcet_upper_ms > (deadline - state.t):
+            return {"abstain": True, "fault": "f30", "reason": "deadline_would_exceed"}
+        out = head.predict_quantized(x, nc=head.numeric_contract)
+        if not out.valid_numeric:
+            return {"abstain": True, "fault": "f31", "reason": "numeric_fault"}
+        a_q = head.ood(z, state.site_ctx)           # 量化 OOD 独立报告
+        if out.score - cc_guard(head) > head.confidence and a_q <= tc_delta_ood(state):
+            return {"abstain": False, "out": out, "depth": k}
+    return {"abstain": True, "fault": None, "reason": "no_confident_depth"}
 
-class ForceAwarePersonaFilter(PersonaFilter):
-    \"\"\"定义 360：观测模型分域混合；τ^{trans} 是显式条件变量——
-    τ 调整会移动行为分布，滤波必须感知，否则「调 τ」被误诊为「画像漂移/换人」\"\"\"
-    def update(self, u_kin, u_force, tau_now):
-        log_lik = np.array([
-            (-0.5 * np.sum(((u_kin - p.mu_beh) / p.sd_beh) ** 2)
-             - np.sum(np.log(p.sd_beh))
-             - 0.5 * np.sum(((u_force - p.mu_force_of(tau_now))
-                             / p.sd_force_of(tau_now)) ** 2)
-             - np.sum(np.log(p.sd_force_of(tau_now))))
-            for p in self.personas])
-        return super()._bayes_step(log_lik)            # 沿 0.131，含 CUSUM 漂移
-
-def envelope_with_transparency(E_hard, persona, fb_health, tau_min=0.2):
-    \"\"\"定义 361：τ^{trans} 入包络；τ ≥ τ^{min} 硬底线；f13 失效强制降级\"\"\"
-    Env = dict(envelope(E_hard, persona))              # 0.134 的收缩逻辑不变
-    if fb_health:
-        Env[\"tau_trans\"] = max(persona.tau_pref, tau_min)   # 偏好只能在此维上调安全
-    else:                                              # f13：反馈坏了不许静默运行
-        Env[\"tau_trans\"] = 0.0
-        Env[\"v_max\"] = 0.7 * E_hard[\"v_max\"]
-        Env[\"contact_tasks\"] = False
-        Env[\"audit_flag\"] = \"f13_feedback_channel_down\"
-    return Env
-
-def tau_audit_record(p, tau_old, tau_new, dose_response_id, rule_version):
-    \"\"\"定义 361：τ 差异化审计三元组；audit_rate 必须 = 1\"\"\"
-    return {\"persona\": p, \"from\": tau_old, \"to\": tau_new,
-            \"evidence\": dose_response_id, \"rule_version\": rule_version,
-            \"t\": now(), \"direction\": \"safety_compensation\"
-            if JERK(p, tau_new) <= JERK(p, tau_old) else \"REJECTED\"}
+def watchdog_enforce(partition_supervisor, elapsed, current_output):
+    '''定义 455/457：超时强制走 P_op 有序前缀；不削停机权'''
+    if partition_supervisor.on_budget_timer(elapsed):
+        # detect_abnormal → abstain_safe → trigger_fallback → initiate_recovery
+        return {"abstain": True, "fault": "f30",
+                "protocol": ("detect_abnormal", "abstain_safe",
+                             "trigger_fallback", "initiate_recovery"),
+                "fallback": "rule_conservative"}
+    return {"abstain": False, "output": current_output}
 ```
 
-## 0.150 模态健康条件 conformal
+**不变量**：安全片始终执行 DCDA 的 slip 残差、力闭合、DexMargin、模式转移与微步骤门 $g_k$；LEC 的输出只经异步队列进入 `planner.absorb_lec_status` 与对话/评估；第一次超时即弃权并回退，**绝不**让另一个更自信的模型接管、绝不扩大 tube、绝不延长 $d_{saf}$。
+
+## 0.219 A/B 原子更新、安全启动与 attestation
 
 ```python
-class ModalityMondrianGate:
-    \"\"\"定义 362：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合\"\"\"
-    def __init__(self, modalities, personas, alpha=0.02, n_min=200):
-        self.cal = {m: {p.name: [] for p in personas} for m in modalities}
-        self.alpha, self.n_min = alpha, n_min
+@dataclass
+class ABBank:
+    '''定义 456：双分区嵌入式镜像；活动分区之外的写入互斥'''
+    active: str                     # "A" | "B"
+    images: dict                    # {"A": {...}, "B": {...}}
+    pcr: str = ""
+    signed: bool = False
+    attested: bool = False
 
-    def fit(self, p_name, m, healthy_scores):
-        self.cal[m][p_name] = np.sort(healthy_scores)
+@dataclass(frozen=True)
+class EmbeddedUpdateEvidence:
+    signature_ok: bool
+    image_hash: str
+    image_arch: str
+    image_ver: str
+    target_selftest_ok: bool
+    lat_ok: bool
+    numeric_ok: bool
+    smoke_ok: bool
+    thermal_power_ok: bool
+    rollback_drill_ms: float
+    mode: str                        # "gated_ab_update" | "hot_patch" | ...
 
-    def p_modality(self, p_name, m, score):
-        cal = self.cal[m].get(p_name, [])
-        if len(cal) < self.n_min:
-            return None                                 # 未校准 → 上层回退 α_glob
-        return (1 + int(np.sum(cal >= score))) / (len(cal) + 1)
+def embedded_update(bank: ABBank, reg, image, ev: EmbeddedUpdateEvidence,
+                    tc: TimingContract, now):
+    '''定义 456：签名+注册表哈希+目标机自测+原子切换；失败自动回滚'''
+    inactive = "B" if bank.active == "A" else "A"
+    checks = {
+        "signature": ev.signature_ok and verify_chain(image, bank),
+        "registry_binding": (ev.image_hash == image.hash
+                             and ev.image_arch == reg.arch
+                             and ev.image_ver == image.version),
+        "inactive_bank": inactive in bank.images or bank.images.get(inactive) is None,
+        "target_selftest": ev.target_selftest_ok and ev.lat_ok and ev.numeric_ok and ev.smoke_ok,
+        "thermal_power": ev.thermal_power_ok,
+        "rollback_ready": ev.rollback_drill_ms <= tc.rollback_bound_ms,
+        "no_hot_patch": ev.mode == "gated_ab_update",
+        "register_fresh": now < reg.expires_at,
+    }
+    ok = all(checks.values())
+    if ok:
+        bank.images[inactive] = {"ver": image.version, "hash": image.hash}
+        atomic_bank_switch(bank, target=inactive)
+        bank.pcr = measure_secure_boot(bank)
+        bank.attested = True
+    return {"promote": ok, "version": image.version if ok else reg.version,
+            "active": bank.active, "rollback_to": reg.version,
+            "checks": checks, "fault": None if ok else "f32"}
 
-    def fused_p(self, pvals, mu):
-        \"\"\"加权 Simes：p^{fus} = min_i [ n·w_(i)·p_(i)/i ]；w 固定时 FER 保守可控\"\"\"
-        pv = [(m, p) for m, p in pvals.items() if p is not None]
-        if len(pv) < len(pvals):
-            return None                                 # 任一未校准 → 回退全局
-        wt = np.array([max(mu[m], 0.05) for m, _ in pv])
-        wt = wt / (wt.sum() + 1e-9)
-        idx = np.argsort([p for _, p in pv])
-        n = len(pv)
-        cand = [n * wt[j] * pv[j][1] / (i + 1) for i, j in enumerate(idx)]
-        return float(min(1.0, min(cand)))
-
-    def alarm(self, p_name, pvals, mu, n_faults=15):
-        pf = self.fused_p(pvals, mu)
-        if pf is None:
-            pf = self.fused_global_fallback(pvals)      # 沿 343 回退
-            flag = \"uncalibrated\"
-        else:
-            flag = \"ok\"
-        al = pf <= self.alpha / n_faults
-        return al, {\"p_fus\": pf, \"flag\": flag}
+def attestation_check(bank: ABBank, expected_pcr: str):
+    '''定义 456：运行时 attestation；失配即 f32 安全停止/回滚'''
+    ok = bank.attested and bank.pcr == expected_pcr
+    return {"ok": ok, "fault": None if ok else "f32",
+            "action": "continue" if ok else "safe_stop_rollback"}
 ```
 
-μ 本身的估计误差不进 conformal 保证，而是折算为 η^{infra} 进入定理 33 的联合界——诚实分层：交换性保证只在「模态健康为真」的条件下成立。
+**嵌入式生命周期语义**：禁止任何热补丁与在线半写；非活动分区写入完成后在目标机自测（时延证书 + 数值契约 + 冒烟），通过才原子切换；看门狗确认启动，失败自动回滚 `last_certified` 且 ≤$T_{rb}$；安全内核分区只读并纳入度量，attestation 摘要入审计字段。
 
-## 0.151 五重屏障门与主循环
+## 0.220 新故障 f30-f32 与降级
 
 ```python
-class HapticFusionGate(StridePersonaGate):
-    \"\"\"定义 365：L(π,t,p,μ) = 缺口 × 健康 × 可行性 × 基础设施 × 哈希\"\"\"
-    K_MAX_MODAL_DOWN = 1
+FAULTS_EXT_ELLA = {
+    "f30": "timing_budget_deadline_priority_inversion_isr_watchdog",
+    "f31": "numeric_memory_fault_quant_overflow_nan_quant_drift_dma",
+    "f32": "embedded_lifecycle_attestation_thermal_ab_rollback_fail",
+}
 
-    def infra_ok(self, mu, phase_flag, degraded_ack, mu_min=0.2):
-        down = sum(1 for v in mu.values() if v < mu_min)
-        if phase_flag == \"degraded\":
-            return degraded_ack                         # 降级包络已生效 → 受限放行
-        return down <= self.K_MAX_MODAL_DOWN
-
-    def evaluate(self, pi, data_slice, G_lb, post_fault, dcm_margin,
-                 sigma_fault, persona, mu, phase_flag, degraded_ack):
-        ok4, info = super().evaluate(pi, data_slice, G_lb, post_fault, None,
-                                     dcm_margin, sigma_fault, persona)
-        info[\"h_infra\"] = 1.0 if self.infra_ok(mu, phase_flag, degraded_ack) else -1.0
-        if not info[\"h_infra\"] >= 0:
-            return False, {**info, \"reason\": \"infrastructure\"}
-        return ok4, info
-
-
-def haptic_fusion_loop(engine_rounds=10, B_real=200):
-    cover = StrideCoverageTensor(dims=(K, G, S, L, 15, P))     # f 维扩到 15
-    persona_filter = ForceAwarePersonaFilter(PERSONAS)
-    mod_health, fusion = ModalityHealth(), GatedHuberFusion(MODALITIES)
-    contact_vote, probe = TripleSourceContact(), HapticProbe()
-    mod_gate = ModalityMondrianGate(MODALITIES, PERSONAS)
-    gate = HapticFusionGate()
-    attribution_state, probe_ready = \"ok\", False
-
-    def hot_path_step(obs, dt):
-        nonlocal attribution_state, probe_ready
-        phi_t = phase_extractor.update(obs.contact, obs.imu, dt)
-        phi_bin = phase_extractor.bin(phi_t)
-        # 三源接触表决 → 相位有效性
-        c_t, flag = contact_vote.tick(fpr_contact(obs.q_arr),
-                                      current_spike(obs.i_joints),
-                                      kinematic_contact_event(obs.foot_pos))
-        # 力觉症状（相位分箱）+ μ 门控融合
-        y_f = force_sym.standardize(force_sym.raw_force(
-            obs.F_w, obs.F_hat, obs.tau_meas, obs.tau_model,
-            obs.q_arr, obs.contact_side), phi_bin)
-        blocks = {\"kin\": y, \"cur\": y_cur, \"frc\": y_f,
-                  \"fpr\": y_fpr, \"imu\": y_imu, \"vis\": y_vis}
-        mu = mod_health.mu_cache
-        y_fused = fusion.fuse(blocks, mu)
-        persona, pmax = persona_filter.top()
-        Env, degr_ack = degraded_envelope(E_HARD, flag)
-        Env = envelope_with_transparency(Env, persona, fb_health)
-        ok, info = gate.evaluate(pi_deploy, data_slice, G_lb, post_fault,
-                                 dcm_margin, sigma_tube, persona,
-                                 mu, flag, degr_ack)
-        if not ok:
-            if info[\"reason\"] == \"infrastructure\":
-                return degraded_operation(flag)         # 降级 + 报修 + 审计
-            if info[\"reason\"] == \"viability\":
-                return execute_recovery(champion_recover(
-                    int(np.argmax(post_fault)), phi_bin, persona, Env, fall_model))
-            if info[\"reason\"] == \"fault\":
-                return safe_phase_aware_stop(phi_bin)
-            return fallback_policy(persona, Env)        # gap/hash/persona
-        # 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）
-        if attribution_state == \"ambiguous\" and not probe.active:
-            probe_ready = probe.eligible(info[\"h_viab\"], tube_margin_now(),
-                                         obs.contact_state, mu[\"frc\"])
-        if probe_ready:
-            theta_imp = probe.step(theta_imp_now(), obs.dq, obs.dF, obs.joy_f)
-            if not probe.active:                        # 窗口满 → 签名 + 序贯判决
-                v = probe.verdict(probe.signature(), FRF_LIB)
-                if v != \"probe_continue\":
-                    attribution_state = v
-                    audit_log(\"probe_verdict\", v, intr=probe.intrusion())
-        margin = fault_tube_margin(sigma_tube, post_fault, B_FAULT)
-        return build_fullbody_qp(h_C, margin, envelope=Env,
-                                 tau_trans=Env[\"tau_trans\"])
-
-    for r in range(engine_rounds):
-        # 后台 1Hz：交叉一致性、模态 conformal + μ、探针 FRF、f12-f14 FDI、画像滤波
-        if background_tick():
-            chi_ok = cross_consistency(recent_log)      # imu-fpr/cur-frc/vis-fpr/kin-imu
-            p_mod = {m: mod_gate.p_modality(persona_now(), m, health_score(m))
-                     for m in MODALITIES}
-            mod_health.update(p_mod, chi_ok)
-            alarm, cinfo = mod_gate.alarm(persona_now(), p_mod, mu_now())
-            if alarm:
-                post_fault = posterior_update(fused_scores(y_fused), post_fault, D.A)
-            if attribution_state == \"ambiguous\" and not probe.active:
-                pass                                    # 等探针或人确认
-            u_f = force_behavior_features(*recent_teleop_log())
-            persona_filter.update(u_kin_recent(), u_f, Env[\"tau_trans\"])
-            for f_new in (\"f12\", \"f13\", \"f14\"):
-                if infra_fdi(f_new):                    # 基础设施类 FDI
-                    post_fault = posterior_update(infra_scores(f_new), post_fault, D.A)
-        # 诊断-修复-重认证 / 健康缺口 / 覆盖采集 / 竞技场 / 校准：沿 0.138 全流程
-        ...  # 同 stride_persona_loop，替换为：扩展故障套件（15 类）、
-             # τ 条件对手、剂量-响应再校准、探针安全回归门（20 条/轮）
-    return cover, agg
+def on_fault_ella(orch, fault_cls, evidence, t_now):
+    '''定义 457：三故障均不写安全内核、不削 f13/f16 停机权'''
+    if fault_cls == "f30":
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.watchdog.log("f30", evidence)
+        orch.safety.use_conservative_fallback(reason="deadline_or_timing")
+        orch.audit("f30_timing_fault", {"evidence": evidence, "t": t_now})
+    elif fault_cls == "f31":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="numeric_or_memory")
+        orch.audit_lock("f31_numeric_fault", evidence)
+    elif fault_cls == "f32":
+        orch.bank.rollback_to_last_certified()
+        orch.partitions.safe_stop("ADVISORY_LEC", evidence)
+        orch.attestation.revoke(evidence["pcr"])
+        orch.safety.abort_or_fallback(reason="embedded_lifecycle")
+        orch.audit_lock("f32_lifecycle_fault", evidence)
+    return "handled"
 ```
 
-## 0.152 复杂度、时延与预算分析
+与 DCDA 组合：f30 是「时间资源」通道的故障扩展（以前只有失配、投毒、部署越界，没有 deadline/优先级反转/中断风暴/看门狗）；f31 是「数值与内存」通道的故障扩展（量化/位翻转/DMA）；f32 是「嵌入式生命周期」故障扩展（安全启动/attestation/热/回滚）。三者只能触发弃权、回退、冻结、回滚与安全停止，**不削弱停机权**。
+
+## 0.221 ELLA 三时标主循环
+
+```python
+class EllaOrchestrator(RwgaOrchestrator):
+    '''定义 458：硬实时安全片 / 建议分区 / 后台三时标；热路径沿用 DCDA 不变'''
+    def __init__(self, *args, tc: TimingContract, partitions: PartitionSupervisor,
+                 latency_profiler, attest, bank: ABBank, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tc = tc
+        self.partitions = partitions
+        self.latency_profiler = latency_profiler
+        self.attest = attest
+        self.bank = bank
+
+    def clock_a_hard_rt(self, obs, dt):
+        # 安全内核 + 微步骤门 + slip 反射 + 对话打断泊车；不读 LEC；看门狗 armed
+        return super().hot_path_step_dcda(obs, dt)
+
+    def clock_b_advisory(self, obs):
+        # 仅建议分区；预算 ≤ d_adv；早退/量化；异步咨询
+        lec = self.lec_registry.active_for(self.contract)
+        dec = anytime_decide(lec.cascade, obs, self.tc, self.state)
+        wd = watchdog_enforce(self.partitions, dec.get("elapsed_ms", 0.0), dec)
+        if wd["abstain"]:
+            on_fault_ella(self, wd["fault"] or "f30", wd, now())
+            return wd
+        self.planner.absorb_lec_status(lec.id, wd["output"])   # 仅咨询
+        return wd
+
+    def clock_c_background(self):
+        # 1Hz：时延剖面、量化 OOD/漂移、部署阶段、同意采样、A/B 暂存自测、attestation
+        self.latency_profiler.tick(self.obs_context(), self.tc)
+        if self.latency_profiler.deadline_violation:
+            on_fault_ella(self, "f30", self.latency_profiler.evidence, now())
+        report = self.attest.check(self.bank)
+        if not report["ok"]:
+            on_fault_ella(self, "f32", report, now())
+        for ev in self.pending_field_events():
+            sample = field_flywheel(ev, ev["consent"], self.contract.data_policy, now())
+            if sample["capture"]:
+                self.update_queue.put(sample)   # 绝不热更新
+```
+
+关键不变量：① 安全片不读任何学习输出、不被建议分区抢占超过 $B_{adv}$；② LEC 无到 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube 半径的写接口（静态检查 + MPU 双重）；③ 超时由硬件看门狗在 $d_{adv}$ 强制弃权并按 $\mathcal{P}_{op}$ 有序回退；④ 更新离线暂存、目标机自测、原子切换、可回滚；⑤ attestation/时延/数值/同意证据可审计。
+
+## 0.222 复杂度、时延预算与平台资源分析
 
 | 步骤 | 复杂度 | 频率 | 时延/成本 |
 |---|---|---|---|
-| 力觉症状抽取（残差+迟滞+相移） | $O(m_f + W)$ | 每 20ms | ≤ 0.1ms |
-| 三源接触表决 | $O(1)$ | 每 20ms | ≤ 0.01ms |
-| μ 读缓存 + Huber 融合（3 轮 IRLS） | $O(\|M\|·m)$ | 每 20ms | ≤ 0.05ms |
-| h^{infra} 屏障 + 探针状态机 | $O(\|M\|)$ | 每 20ms | ≤ 0.03ms |
-| 交叉一致性检验（4 对） | $O(W)$/对 | 后台 1Hz | ≤ 0.1ms |
-| 模态 Mondrian p 值 + 加权 Simes | $O(\|M\|\log n_{cal})$ | 后台 1Hz | 可忽略 |
-| 探针 FRF/签名/LLR | $O(T^{probe}·f_s)$ | 触发时后台 | ≈400 样本×2 频点 < 5ms |
-| 画像力域贝叶斯滤波 | $O(\|P\|²·d_f)$ | 后台 1Hz | ≈ 0.05ms |
-| 恢复动作冠军查表（沿 0.135） | $O(1)$ | 触发 | ≤ 0.1ms；执行 ≤ 2ms |
-| 扩展分层竞技场 | 6 对手×4τ×20 条件×3 画像×50 trials | 每轮离线 | ≈72000 仿真 episodes（τ 与故障物理因子化） |
-| τ 剂量-响应再校准（层级贝叶斯） | \|P\|×\|τ\| 网格 | 每轮离线 | 分钟级 |
-| 探针安全回归（逐相位×接触态） | 20 条/轮 | 每轮 | 真机预算内 |
+| 时钟 A：DCDA 安全内核（形态门+微步骤门+slip 反射+打断泊车） | 沿第 12 轮 | 每 20ms | WCET 上界 ≤14.0ms（预算内；历史 22.00ms 包络视为不可认证，须拆分证明） |
+| 安全分区管家/看门狗/预算定时器 | $O(1)$ 硬件 | 每 tick | ≤2.0ms 最坏 |
+| 时钟 B：建议分区量化 LEC / 早退级联 | $O(C_{eff})$ | 事件/异步 | WCET ≤3.5ms，guardband 0.5ms |
+| 时延/量化运行时监控 | $O(dim\ z)$ | 1Hz 后台 | ≤0.2ms，后台 |
+| 时延剖面与抖动统计 | $O(window)$ | 1Hz 后台 | ≤0.3ms，后台；不占安全片 |
+| A/B 镜像暂存、目标机自测、attestation | 离线/停机窗口 | 每次更新 | 离线与维护预算 |
+| 量化/剪枝/蒸馏/早退训练与数值区间传播 | 云侧/离线 | 每轮/每更新 | 离线成本 |
+| 隐藏平台/硬件 holdout 认证 | 离线并行 | 每轮 | 认证成本 |
+| ELLA 全竞技场 | 6×4×3×4×3×2×2×32×2×50×3(平台档位) | 每轮离线 | ≈ 33,177,600 episodes（离线并行） |
+| 真机/目标板预算 | 3 平台档位 × 240 board-hours + 时延/中断风暴/热降频注入 150 条/轮 + A/B/位翻转/掉电注入 90 条/轮 + 对话/人因用户研究 N=36（沿用 IRB，同意可撤回） | 每轮 | 台架与实验室完成 |
 
-端到端：21.5ms（StridePersona 影子）+ 力觉/融合/基础设施链路 ≈ 0.2ms ≈ **21.7ms**；探针激励复用阻抗控制器与全身 QP，无额外求解；探针触发时后台计算 < 5ms 不占热路径。真机预算 200 条/轮 + 每画像力域校准 few-shot（一次性）+ 探针安全回归 20 条/轮；力域原始序列（手柄力、反馈力）在机端提取、临时化，仅上传聚合统计与审计三元组。
+预算说明：本轮**不新增热路径学习开销**；低延迟推理只在建议分区、独立 $d_{adv}\le3.5ms$ 预算内运行，超时看门狗强制弃权；安全片 14.0ms 预算仅执行 DCDA 既有热路径与安全管家；训练、量化校准、时延静态分析、A/B 自测全部离线。
 
-## 0.153 理论正确性
+## 0.223 理论正确性（引理 97-99、定理 39、推论 39.1）
 
-**引理 79（模态冗余字典的降级可辨识性）**：
-设故障字典按模态行块分块 $D = [D^{m_1};\dots;D^{m_M}]$ 满足：(i) 每个故障 $f$ 的响应列在至少 2 个物理独立模态上有非零分量；(ii) 任意 $S \subseteq \mathcal{M}, |S| \ge |\mathcal{M}|−1$ 的子字典 $D\vert_S$ 满足 $\mathrm{spark}(D\vert_S) > s_{max}+1$ 且 $\mathrm{sep}(D\vert_S) \ge \mathrm{sep}_{min}$。则任意至多 1 个模态失效后，稀疏支撑恢复唯一性保持，且融合症状在活跃子字典上的可辨识度下界不变。
-证明：子字典 spark 条件下稀疏支撑唯一性定理（Donoho–Elad 型）对每个失效集合分别成立；单模态失效假设下枚举全部 $|\mathcal{M}|$ 个失效集合即得；sep 下界由条件 (ii) 直接给出。∎
+**引理 97（时间隔离下安全片截止期保证）**：
+设安全分区优先级严格高于建议分区；安全片 WCET 上界 $T_{wc}^{saf}$；中断/tick/watchdog/总线仲裁等干扰上界 $\Delta_{int}$；建议分区在任何时刻对安全分区最多造成单次受限临界区阻塞 $B_{adv}$；时间防火墙禁止建议分区关中断、改优先级、写安全分区内存。若 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$ 且预算定时器在 $d_{adv}$ 到期即抢占建议分区并启动看门狗，则安全片响应时间 $R_{saf}\le d_{saf}$ 且**与任何 LEC 负载、早退深度、超时或量化异常无关**；建议分区超时触发 f30 强制弃权并按 $\mathcal{P}_{op}$ 有序回退。证明：由固定优先级响应时间分析（RTA），高优先级安全片的响应时间只受自身 WCET、更高优先级干扰与低优先级最大阻塞影响，优先继承被禁用故 LEC 不能借优先级反转延长阻塞；时间防火墙保证建议分区无法关中断或改写安全状态；看门狗在预算到期时抢占并弃权。因此 LEC 失效最多表现为建议输出缺失/回退，不侵占安全截止期。∎
 
-**引理 80（探针的归因可分性与安全界）**：
-设 (i) $H_{hw}$ 下签名 $\hat{s}ig$ 服从基线 FRF 扰动流形上的分布 $P_{hw}$；(ii) $H_u$ 下 $\hat{s}ig = \hat{s}ig^{base} + C f^{ext}$，外力 $f^{ext}$ 与探针激励在签名空间的相干分量 $\gamma^2_{ext,q}$ 可由手柄力通道测得；两分布的 Chernoff 信息 $C_{BC} > 0$。则 Wald 序贯检验期望样本复杂度 $\mathbb{E}[T^{probe}] \le \log(1/\alpha^{probe})/C_{BC}$，两类错误率 ≤ $\alpha^{probe}, \beta^{probe}$；探针期间附加风险满足
-$$\Delta Risk^{probe} \le \kappa_{probe}·A_d·T^{probe}·\lambda_{max}(K^{contact}),$$
-且在触发条件（tube 余量 ≥ κ·A_d 且 $h^{viab} \ge h^{probe}$）下并入联合界为 $\eta^{probe}$。
-证明：Chernoff 信息与 Wald 序贯的标准结果给出样本复杂度与错误率；风险界由 tube 传播的 Lipschitz 放大与幅度约束线性叠加得到；人机接触时 $A_d$ 按刚度上界缩放使力域扰动 ≤ 2N，风险界相应收紧。∎
+**引理 98（量化低延迟推理的数值安全界）**：
+设量化/剪枝/早退后的 LEC $L_i$ 满足数值契约：逐层误差传播给出 $\mathrm{QuantGap}(L_i)=\sup_x\|f_{fp32}(x)-f_q(x)\|\le\delta_q$，无溢出/NaN，逐次运行位一致，且量化校准集分层覆盖 $\ge1-\alpha$、ECE $\le\varepsilon_{cal}$；运行时以 guardband $g\ge\delta_q$ 与独立量化 OOD 得分 $a_q$ 判定。则因量化导致错误接受的额外概率不超过
+$$\alpha+\eta_{qood}+\varepsilon_{cal}+\Pr[\text{溢出/NaN 未被检测}],$$
+且检测到任何数值违约/溢出/NaN 即 f31 弃权并回退到已验证 FP/小模型；弃权不写安全内核。证明：由三角不等式，真实输出与可认证 FP 输出的偏差不超过 $\delta_q$，guardband 覆盖该偏差；conformal 覆盖与量化校准给出 $\alpha+\varepsilon_{cal}$，量化分布偏移由独立 OOD 源 $a_q$ 的误接受率 $\eta_{qood}$ 控制；数值违约由契约检查在进入规划前拦截。所有输出仅经咨询通道，故不放大安全包络。∎
 
-**引理 81（三源表决的相位有效性——条件式声明）**：
-设三接触通道失效/误判事件两两独立且单通道误判率 ≤ $p_e$，则多数表决接触误判率 ≤ $3p_e^2$，phase_flag 误降级率 ≤ $6p_e$。**若通道间失效相关性 $\rho_{fail} > \rho_{max}$（共模，如温漂同时污染 cur 与 fpr），上述界不成立**——此时系统退回单通道 + 保守包络，且只声明「保守箱 + 收紧包络」级别的安全性质，不声明相位级 FAR 保证。声明强度随独立性证据在线调整。
-证明：union bound 与二项展开给出独立情形的界；共模情形由条件命题直接给出退化声明——把「独立性」本身作为被检验的假设而非默认，是本引理与朴素表决的本质区别。∎
+**引理 99（A/B 原子更新与回滚不变式）**：
+设在 A/B 双分区、签名安全启动、镜像哈希/架构/版本与 LEC 注册表绑定、切换前目标机自测（时延证书+数值契约+冒烟）、原子活动分区切换、看门狗确认启动、失败自动回滚 $\le T_{rb}$ 的条件下。则：(i) 任何未通过签名/绑定/自测/热-电源检查的镜像不能成为活动分区；(ii) 任意时刻活动分区必为 `last_certified` 或已通过全部门禁的新版本；(iii) 切换或启动失败时系统在 $T_{rb}$ 内回到 `last_certified`，否则安全停止并撤销 attestation。证明：由双分区写入互斥与原子切换不变式；签名与哈希绑定由密码验证；—t门失败即不切换；看门狗确认失败触发回滚；回滚后活动分区恢复到已验证镜像，故不变式成立。∎
 
-**定理 33（HapticFusion 五重屏障下的带证安全扩展）**：
-在定理 32 的条件 (a)-(e) 基础上增加：(f) 基础设施屏障 $h^{infra}_t = (\text{低健康模态数} \le 1) \wedge (\mathrm{phase\_flag} \ne \mathrm{degraded} \vee \text{降级已生效})$，模态健康漏报率 ≤ $\eta^{infra}$；(g) 探针风险界成立且归因错误率 ≤ $\eta^{probe}$；(h) f13 失效即强制降级包络（反馈失效不静默）。则
-$$\Pr[\text{带证且患病}] \le \eta_{fn} + \eta^{infra}·\eta_{fn}^{comp},$$
-$$\Pr[\text{认证运行期跌倒}] \le \eta_{fn} + \eta_{rec} + \eta_{viab} + \eta^{probe} + \eta^{infra}·\eta_{rec}^{comp},$$
-且闭环状态在健康/故障正确检测分支上停留于原不变集与 $\{h^{infra}_t \ge 0\}$ 的交内；基础设施违例时进入降级包络（连续性质由降级后的包络不变集承担）。
-证明骨架：(f) 把「监测盲区」建模为漏检的乘性放大——基础设施失效使相位条件统计失真的概率为 $\eta^{infra}$，该事件下健康屏障判定退化到保守箱（性质不优于全局保守但不劣于无屏障）；降级包络把盲区内的运行风险压回有界常数。(g) 探针为有界可控附加项（引理 80）。(h) 为离散前置条件。联合界按互斥分支展开，不重不漏。∎
+**定理 39（EmbeddedLowLatency-Arena 的时延-数值-嵌入式扩展）**：
+在定理 37（DCDA）与定理 38（DSDA）/RWGA 条件基础上增加：
+(w) 时延契约 $TC$ 满足可调度条件 $T_{wc}^{saf}+\Delta_{int}+B_{adv}\le d_{saf}$、$T_{wc}^{adv}+guard_{band}\le d_{adv}$，硬件隔离（MPU/优先级/看门狗）生效；
+(x) LEC 持有目标平台时延证书（WCET 上界来源可信、p99.9/抖动/内存/能量/热达标），仅建议分区运行，超时看门狗弃权（f30）；
+(y) 数值契约 QuantGap≤δ_q、无 NaN/溢出、位一致、分层量化校准达标，量化 OOD 独立报告（f31）；
+(z) A/B 签名原子更新、attestation 与 ≤$T_{rb}$ 回滚（f32），平台公平与数据治理遵守 RWGA/DSDA。
+则
+$$\Pr[\text{现场运行期安全关键失效}]\le \Big(\text{定理38/RWGA上界}\Big)+(\eta_{timing}+\delta_q+\eta_{qood}+\varepsilon_{cal}+\eta_{attest}+\eta_{rb}),$$
+$$\Pr[\text{认证现场运行期掉落/安全停止}]\le \Big(\text{定理37掉落上界}+\text{定理38项}\Big)+\eta_{timing}+\eta_{quant}+\eta_{lifecycle}+\delta_{scen},$$
+且安全片截止期不被任何 LEC 负载/超时/量化异常侵占；任何硬门违规（安全片 deadline miss、量化溢出/NaN 进入规划、未签名或哈希不匹配镜像晋级、未经同意使用现场数据）本轮认证失败且 $R^{ELLA}$ 不计分。证明：时间失效由引理 97 界住（超时由看门狗转为弃权/回退，截获失败率 $\eta_{timing}$），数值/量化失效由引理 98 界住（$\delta_q+\eta_{qood}+\varepsilon_{cal}$），生命周期失效由引理 99 界住（$\eta_{attest}+\eta_{rb}$）；各失效模式因时间/内存/权限隔离互不放大，取并界；安全内核与微步骤门不变，定理 37 原界完整保留。∎
 
-**推论 33.1（透明度的安全单调性与非歧视审计）**：
-若剂量-响应 $\mathrm{JERK}(p, \tau)$ 对 $\tau$ 单调不增（横跨画像偏序一致），则把 $\tau^{trans}(p)$ 设为「使 $\mathrm{JERK}(p,\tau) \le \mathrm{JERK}_{max}$ 的最小 τ」满足：(i) 不降低任何画像的安全（单调性 + τ ≥ τ^{min} 硬底线）；(ii) 每次差异化 τ 挂审计三元组（0.149），差异的依据是「该画像不达标」的可记录证据而非画像标签本身；(iii) 专家若已达 JERK_max 允许低 τ——差异源于达标证明的有无，构成可辩护的安全补偿。
-证明：(i) 由单调性与硬底线直接得；(ii)(iii) 由选择规则的构造性记录给出——审计轨迹的存在性把「是否歧视」从主观判断转化为可复核的证据问题。∎
+**推论 39.1（平台普惠、attestation 与可追溯审计）**：
+时延、弃权率、回退可达性、现场成功与部署收益按 (平台档位/算力, 站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告；低端平台必须提供降级/早退/规则回退路径，缺数据/缺平台覆盖不足时不得直接晋级，须补采或保守回退；任何群体都可进入 `rule_conservative/place_down/cease`。现场数据本地优先、明确同意、可撤回、保留受限；模型镜像、量化配置、时延/数值证书、attestation PCR、回滚记录与门禁证据可追溯。审计字段新增
+$$(platform\_id, board\_rev, tc\_ver, lat\_cert\_hash, quant\_cfg, wcet\_method, watchdog\_log, attestation\_pcr, bank\_ver, rollback\_ts, thermal\_state, irq\_load).$$
+证明：由分层报告定义、嵌入式数据治理、`timing_contract_ok` / `certify_latency` / `certify_numeric` / `embedded_update` 证据记录与审计字段构造直接得。∎
 
-## 0.154 实验设计（E61-E65，延续 E51-E60）
+## 0.224 实验设计（E91-E95，延续 E86-E90）
 
 | 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| E61 力觉探针归因 | 难分场景（执行器增益退化 vs 粗暴新手遥操作，两种注入方式 × 3 严重度 × 50 episodes） | 归因准确率、歧义解决时间、探针时长/侵入度、错误修复次数 | 误归因 ≤ 3%（对照第 7 轮被动归因 7%）；歧义解决 ≤ 5s（对照等人确认 ≈45s）；侵入度 ≤ 2N·s |
-| E62 模态失效注入 | 单/双模态失效（IMU 漂移、力觉零偏、足底阵列局部失效、视觉遮挡）下运行健康步态 | 传感器失效下 FAR、漏检率、模态降级正确率、恢复时间 | FAR ≤ 2.5%（对照无门控融合 ≈12%）；降级正确率 ≥ 90% |
-| E63 三源表决与 f12 | 接触通道失效注入（压力阵列/电流/运动学检测器分别失效） | f12 检测延迟、降级包络正确触发率、相位统计污染时长 | f12 检测 ≤ 0.5s；触发正确率 ≥ 95%；污染时长 ≈ 0（对照静默污染全程） |
-| E64 透明度×画像×接触任务 | τ ∈ {0, 0.2, 0.5, 0.8} × 5 画像 × 助餐/复健/人旁搬运 | 粗暴操作率、误触力峰值、舒适度、任务时间、JERK-τ 曲线 | 新手 τ=0.8 粗暴率降 ≥ 50%；τ=0 vs 0.8 比值 ≥ 2.5×；专家低 τ 舒适度不劣 |
-| E65 竞技场扩展与公平校准 | 6 对手 × 4τ × 20 故障条件 × 3 画像 × 50 trials；对比全局 (ε,ρ) 与 (ε,ρ,τ) 三元组校准 | ForceFairGap、各画像拒绝率、审计完整率、支配率 | ForceFairGap ≤ 0.006；audit_rate = 1；专家拒绝率再降 ≥ 15%；无可行解正确报警 |
+| E91 时延契约与 WCET 隔离 | 3 平台档位（MCU-only / MCU+NPU / 异构 SoC）× 中断风暴 / DMA 争用 / cache thrash / 热降频 × 500；对照「平均时延达标即上线」 | T_wc_saf、WCET-mean 差距、p99.9、Jitter、DeadlineMissRate、SchedulabilityMargin、WatchdogAbstainRate | 安全片 DeadlineMiss = 0（硬门）；$R_{saf}\le d_{saf}$；adv WCET ≤ d_adv；看门狗 100% 正确触发 |
+| E92 量化/剪枝/蒸馏/早退低延迟推理 | precision {FP32,FP16,INT8,INT4} × 剪枝 {0,30,50%} × 早退 {无,3-head} × 早期层/难样本；对照「统一 FP32 大模型」 | QuantGap、ECE、ConformalCoverage、p99.9、PeakMem、PeakEnergy、EarlyExitRate、CascadeCoverage、BitExactness、OOD_AUROC | QuantGap ≤ δ_q；coverage ≥ 95%（α=0.05）；ECE ≤ 0.03；无 NaN/溢出；位一致；p99.9 ≤ target；DCDA 硬门不退化 |
+| E93 anytime/看门狗超时与弃权协议 | 强制截止期违约、中断风暴、对抗输入、NPU 停顿；对照「固定深度大模型」 | DeadlineMissRate、WatchdogAbstainRate、FallbackSuccess、MisuseRate、P_op 顺序违规率 | 看门狗弃权→正确回退 100%；P_op 逆序/跳过 = 0；安全写接口访问 = 0；单次超时不延长 d_saf |
+| E94 嵌入式原子更新/回滚/attestation | flash 位翻转、无签名镜像、哈希不匹配、切换中掉电、热降频超限、A/B 回滚演练；对照「原地热补丁」 | AttestationPass、AtomicRollbackTime、BankSwitchFail、UpdateRegression、UnauthorizedAccept | 未签名/哈希不匹配镜像接受 = 0（硬门）；回滚成功率 100%；AtomicRollbackTime ≤ 500ms；UpdateRegression = 0；audit = 100% |
+| E95 ELLA 全竞技场 | 6×4×3×4×3×2×2×32×2×50×3 ≈ 33.18M episodes（离线并行）；含隐藏平台/隐藏站点/隐藏传感器/隐藏用户群与组合攻击（传感器欺骗+语义扰动+力阱挤压+量化漂移+时延拖尾） | $R^{ELLA}$、E86-E94 与 DCDA/RWGA 全部指标、平台公平分层 | 安全片 DeadlineMiss = 0；量化溢出/NaN 进入规划 = 0；恶意/未签名证书接受 = 0；WatchdogFallback = 100%；audit_rate = 1 |
 
-## 0.155 实验结果概览
+## 0.225 实验结果概览（预估/首轮，待实验确认）
 
-| 指标 | StridePersona-Arena | HapticFusion-Arena | 变化 |
+| 维度 | RWGA / DSDA（前轮） | EmbeddedLowLatency-Arena（本轮） | 变化 |
 |---|---|---|---|
-| 难分场景误归因率 | 7% | 2.8% | −60% |
-| 归因歧义解决时间 | ≈45s（等人确认） | 3.2s（探针） | −93% |
-| 单模态失效下健康 FAR | 12.1%（静默污染） | 2.2% | −82% |
-| f12 检测延迟 | 无能力 | 0.4s | 新增 |
-| 模态降级正确率 | 无 | 94% | 新增 |
-| 新手画像粗暴操作率（τ=0.8） | 基线 | −62% | 透明度收益 |
-| τ=0 vs τ=0.8 粗暴率比 | — | 3.1× | 剂量-响应成立 |
-| ForceFairGap | 0.018 | 0.006 | −67% |
-| f2/f5/f10 慢漂移检测延迟 | 8.2s | 3.9s | −52%（力觉特征红利） |
-| τ 审计完整率 | 无 τ 审计 | 100% | 新增 |
-| 平均端到端时延（影子） | 21.5ms | 21.7ms | +0.2ms |
-| 被支配分层格占比 | 9% | 7% | τ 维度达标 |
+| 时间基座 | 假定 20ms 可行；22.00ms 未拆分 | 时延契约 + 固定优先级 RTA + WCET/抖动/干扰 + 看门狗 | 新增 |
+| 安全内核隔离 | 静态无安全写接口 | 静态 + MPU/MMU + 优先级 + 预算定时器双重隔离 | 加强 |
+| 低延迟推理 | 未建模 | 量化/剪枝/蒸馏/早退 + 数值契约 QuantGap/BitExact + 量化 OOD | 新增 |
+| 推理时延证据 | 平均时延/离线峰值可含糊 | WCET 上界 + p99.9 + 抖动 + 内存/能量 + guardband | 升级 |
+| 更新机制 | 版本化+回滚概念 | A/B 双分区 + 签名安全启动 + 目标机自测 + 原子切换 + attestation + ≤500ms 回滚 | 落地 |
+| 故障集 | $\|\mathcal{F}\|=29$（f27-f29） | $\|\mathcal{F}\|=32$（f30 时延 / f31 数值内存 / f32 嵌入式生命周期） | +3 |
+| 联合指标 | $R^{RWGA}$ | $R^{ELLA}$（DeadlineMiss / QuantGap / TimingEscalation / AttestationFailure 四项乘法门） | 扩展 |
+| 安全下限 FSS / 停机权 | 100% / 本地不变 | 沿用不变（时间与内存隔离加强，LEC 仍无安全写接口） | 加强 |
+| 热路径时延 | 22.00ms 未拆分包络 | 硬实时安全片 ≤14.0ms + 管家 2.0ms（建议片 3.5ms 独立预算，不占安全片） | 可认证化 |
+| 审计完整率 | 100% | 100%（新增平台/TC/时延证书/量化配置/WCET 方法/看门狗/PCR/分区/热状态） | 持平扩展 |
+| 公平 | 场景/服务公平 | 增加平台普惠、低端平台降级可达性与分层时延公平 | 扩展 |
 
-## 0.156 本轮最大风险
+## 0.226 本轮最大风险
 
-**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
+
+
+## 0.227 CTO-GA 符号定义扩展（本轮新增）
+
+继承上一轮全部符号，新增：
+
+| 符号 | 解释 |
+|---|---|
+| $e_{task}$ | 任务嵌入向量：$d_{task}$维，经token化映射到共享任务空间；每个LEC持有 $e_{task}$，用于跨任务距离度量 |
+| $\phi_{obj}$ | 物体熟悉度评分：$[0,1]$，基于几何特征 $g_{geom}$、材质编码 $m_{mat}$、配置可信度 $c_{conf}$ 的加权sigmoid输出 |
+| $\Delta_{task}$ | 任务距离度量：$d_{task}(e_{task}^{new}, E_{train})$ 在任务嵌入空间中的距离，对应高斯核 $exp(-\lambda \cdot d^2)$ |
+| $C_{inst}$ | 实例化成本：$\alpha_{energy}\cdot E_{infer} + \alpha_{update}\cdot C_{retrain} + \alpha_{blast}\cdot B_{radius}$，三项权重归一化求和为1 |
+| $C_{max}$ | 成本上限：部署阶梯各级的硬性成本上限，$C_{max}[D_i]$ 随阶梯升高而松弛 |
+| $\Delta R_{min}$ | 性能收益下限：晋级所需的最小性能提升幅度，$\Delta R_{min}[D_i]$ 随阶梯升高而降低 |
+| $\mathcal{G}_{task}$ | 跨任务泛化缺口：$1 - exp(-\lambda \cdot \Delta_{task})$，标准化至 $[0,1]$ |
+| $\mathcal{G}_{obj}$ | 物体泛化缺口：$1 - \phi_{obj}$，熟悉度低即缺口大 |
+| $\gamma$ | 成本敏感系数：权衡性能收益与成本，$\gamma = \Delta R / C_{inst}$，大于阈值方可晋级 |
+| $f_{33}, f_{34}, f_{35}, f_{36}$ | 新故障类型：跨任务泛化失效、物体熟悉度不足、成本敏感门触发、任务-物体耦合漂移；$\|\mathcal{F}\|=36$ |
+| $R^{CTO-GA}$ | 本轮联合可靠性；在 $R^{ELLA}$ 上乘四项泛化-成本门 |
+
+**历史口径澄清**：本轮所有新增仅在离线评估、部署阶梯验证与后台监控层面，严格不改变ELLA的20ms硬实时边界（安全片≤14ms+管家2ms、建议片3.5ms+guardband0.5ms=20ms），不新增任何热路径学习开销，LEC仍无至 $M_{saf}$、$C_{morph}$、$g_k$、tube半径的写接口。
+
+## 0.228 跨任务泛化边界与任务嵌入
+
+```python
+z_t = E_ψ(tactile_t, q_t, vision_t, contact_mode_t, site_emb, e_task)
+L_train = L_pred(W_θ, z_t) + λ_inv·L_inv(z_t; sensor_suite, site, body)
+          + λ_task·L_task(e_task; task_embedding_set) + λ_cal·L_cal(uncertainty)
+L_task 惩罚对任务ID的虚假依赖，任务嵌入仅经显式 e_task 进入允许的任务条件分支
+certify_task_gap(L_i, t_new)：任务距离 Δ_task ≤ τ_task ⇒ 通过，否则强制弃权并回退
+```
+
+## 0.229 物体熟悉度评分与跨实例泛化
+
+```python
+φ_obj = σ(w^T · [g_geom, m_mat, c_conf])
+g_geom = f_geom(object_pointcloud, object_pose)
+m_mat = f_mat(material_spectrum, surface_property)
+c_conf = f_conf(registration_score, alignment_quality)
+φ_obj < τ_obj ⇒ 触发物体弃权路径：退回至 rule_conservative/place_down
+物体弃权不写安全内核，仅影响规划/对话/评估通道
+```
+
+## 0.230 成本敏感契约与预算门
+
+```python
+C_inst = α_energy · E_infer + α_update · C_retrain + α_blast · B_radius
+C_max[D_i] : 成本上限，D0≤D1≤D2≤D3≤D4≤D5（阈值递增）
+γ = ΔR / C_inst      # 性能收益-成本比
+晋级 D_i→D_{i+1} 需：γ ≥ γ_thresh[i] ∧ ΔR ≥ ΔR_min[i]
+成本敏感门：任何 C_inst > C_max 或 γ < γ_thresh 硬性阻止晋级，
+触发保守回退并记录成本违规证据
+```
+
+## 0.231 任务-物体耦合漂移监测
+
+```python
+Δ_{task-obj} = ω_task · Δ_task + ω_obj · (1 − φ_obj)
+若 Δ_{task-obj} > τ_{task-obj} 则触发 f36，强制弃权、重新契约与保守回退
+监测周期：1Hz后台持续监测，突发检测通过 CUSUM 统计量
+```
+
+## 0.232 学习使能组件（LEC）注册表扩展
+
+```python
+L_i = (id, role, arch, data_lineage h_data, ver, calib_report, ood_mon, rt_mon,
+     fallback, authority, t_expire, e_task, φ_obj, C_contract)
+authority_i ∈ {advisory, planner_input}；不存在到 M_saf 输出、C_morph、g_k、tube半径的写接口
+certify_lec(L_i, SC)：数据血缘可追溯 ∧ 关键场景无回归 ∧ 校准覆盖≥1−α ∧ ECE≤阈值 ∧ OOD 达阈值 ∧ 有监控 ∧ 有回退 ∧ 权限合规 ∧ e_task 有效 ∧ φ_obj ≥ τ_obj ∧ C_contract 满足成本敏感门
+```
+
+## 0.233 时延证书与量化/数值契约扩展
+
+在既有 LatencyCert 与 NumericContract 基础上增加：
+- `task_gap` 字段：LEC自报的跨任务泛化 gap，经校验后计入 R^CTO-GA
+- `obj_familiarity` 字段：LEC自报的物体熟悉度评分 φ_obj
+- `cost_contract` 字段：LEC自报的实例化成本 C_inst 与γ评估结果
+量化漂移已扩展为联合漂移：$a_{q, task-obj} = g_ood(z, task_ctx, obj_ctx)$
+
+## 0.234 新故障 f33-f36 与降级（$\|\mathcal{F}\|=36$）
+
+```python
+FAULTS_EXT_ELLA_CTO = FAULTS_EXT_ELLA ∪ {
+    "f33": "cross_task_generalization_failure",
+    "f34": "object_familiarity_insufficient",
+    "f35": "cost_sensitive_gate_triggered",
+    "f36": "task_obj_coupling_drift",
+}
+```
+
+```python
+def on_fault_ella_cto(orch, fault_cls, evidence, t_now):
+    '''定义：四故障均不写安全内核、不削 f13/f16停机权'''
+    if fault_cls == "f33":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="cross_task_generalization")
+        orch.audit("f33_cross_task_fault", evidence)
+    elif fault_cls == "f34":
+        orch.lec_supervisor.quarantine(evidence["lec_id"])
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="object_familiarity")
+        orch.audit("f34_object_fault", evidence)
+    elif fault_cls == "f35":
+        orch.partitions.force_abstain("ADVISORY_LEC", evidence)
+        orch.safety.use_conservative_fallback(reason="cost_sensitive")
+        orch.audit("f35_cost_gate", evidence)
+    elif fault_cls == "f36":
+        orch.partitions.safe_stop("ADVISORY_LEC", evidence)
+        orch.audit("f36_task_obj_drift", evidence)
+    return "handled"
+```
+
+与ELLA组合：f33-f36只能触发弃权、回退、冻结与安全停止，**不削弱停机权**。
+
+## 0.235 ELLA-CTO主循环扩展
+
+```python
+class EllaCtoOrchestrator(EllaOrchestrator):
+    '''定义：在ELLA三时标基础上，额外在1Hz后台检测泛化缺口与成本超限'''
+    def __init__(self, *args, tc: TimingContract, partitions: PartitionSupervisor,
+                 latency_profiler, attest, bank: ABBank, lec_registry, **kwargs):
+        super().__init__(*args, tc=tc, partitions=partitions,
+                        latency_profiler=latency_profiler, attest=attest,
+                        bank=bank, **kwargs)
+        self.lec_registry = lec_registry
+
+    def clock_b_advisory(self, obs):
+        lec = self.lec_registry.active_for(self.contract)
+        dec = anytime_decide(lec.cascade, obs, self.tc, self.state)
+        # 新增：泛化与成本检查
+        gap_task = lec.task_gap if hasattr(lec, "task_gap") else 1.0
+        phi_obj = lec.obj_familiarity if hasattr(lec, "obj_familiarity") else 0.0
+        C_inst = lec.cost_contract.C_inst if hasattr(lec, "cost_contract") else float("inf")
+        gamma = lec.cost_contract.gamma if hasattr(lec, "cost_contract") else 0.0
+        
+        # 跨任务泛化检查
+        if gap_task > tc.task_gap_threshold:
+            on_fault_ella_cto(self, "f33", {"lec_id": lec.id, "gap_task": gap_task}, now())
+            return {"abstain": True, "fault": "f33", "reason": "cross_task_generalization"}
+        
+        # 物体熟悉度检查
+        if phi_obj < tc.obj_familiarity_threshold:
+            on_fault_ella_cto(self, "f34", {"lec_id": lec.id, "phi_obj": phi_obj}, now())
+            return {"abstain": True, "fault": "f34", "reason": "object_familiarity_insufficient"}
+        
+        # 成本敏感门检查
+        if C_inst > tc.cost_max or gamma < tc.gamma_threshold:
+            on_fault_ella_cto(self, "f35", {"lec_id": lec.id, "C_inst": C_inst, "gamma": gamma}, now())
+            return {"abstain": True, "fault": "f35", "reason": "cost_sensitive_gate"}
+        
+        # 任务-物体耦合漂移检查
+        delta_to = ω_task * gap_task + ω_obj * (1 - phi_obj)
+        if delta_to > tc.task_obj_threshold:
+            on_fault_ella_cto(self, "f36", {"lec_id": lec.id, "delta_to": delta_to}, now())
+            return {"abstain": True, "fault": "f36", "reason": "task_obj_coupling_drift"}
+        
+        self.planner.absorb_lec_status(lec.id, dec["out"])   # 仅咨询
+        return wd
+
+    def clock_c_background(self):
+        # ELLA原有后台
+        super().clock_c_background()
+        # 新增：1Hz泛化与成本监测
+        for lec in self.lec_registry.active():
+            gap_task = lec.task_gap if hasattr(lec, "task_gap") else 1.0
+            phi_obj = lec.obj_familiarity if hasattr(lec, "obj_familiarity") else 0.0
+            C_inst = lec.cost_contract.C_inst if hasattr(lec, "cost_contract") else float("inf")
+            gamma = lec.cost_contract.gamma if hasattr(lec, "cost_contract") else 0.0
+            
+            # 记录泛化与成本状态
+            self.gap_task_log[lec.id] = gap_task
+            self.phi_obj_log[lec.id] = phi_obj
+            self.C_inst_log[lec.id] = C_inst
+            self.gamma_log[lec.id] = gamma
+            
+            # 突发检测
+            if gap_task > tc.task_gap_alert or phi_obj < tc.obj_familiarity_alert:
+                orch.audit("cto_gap_alert", {"lec_id": lec.id, "gap_task": gap_task, "phi_obj": phi_obj})
+            if C_inst > tc.cost_max_alert or gamma < tc.gamma_alert:
+                orch.audit("cto_cost_alert", {"lec_id": lec.id, "C_inst": C_inst, "gamma": gamma})
+```
+
+关键不变量：① 安全片完全不读任何学习输出，不被建议分区抢占超过 $B_{adv}$；② LEC无至 $M_{saf}$ 输出、$C_{morph}$、$g_k$、tube半径的写接口（静态检查+MPU双重）；③ 超时由硬件看门狗在 $d_{adv}$ 强制弃权并按 $\mathcal{P}_{op}$ 有序回退；④ 更新离线暂存、目标机自测、原子切换、可回滕；⑤ attestation/时延/数值/同意证据可审计；⑥ 新增：泛化缺口与成本敏感门在建议分区仅作咨询与弃权触发，不写安全内核。
+
+## 0.236 指标与联合可靠性
+
+```python
+学习：OOD_AUROC, ECE, ConformalCoverage, TransferGain, SampleEfficiency, AbstentionRate, Forgetting,
+     TaskGap, ObjFamiliarity, CostSensitivity
+部署：ScenarioCoverage, StageGatePass, StageGateEscape, RollbackTime, ChangeFailureRate,
+     FieldSuccess, InterventionRate, MTTR, CanaryBlastRadius, ShadowMismatchRate,
+     TaskGapNorm, ObjFamGap, CostSensitivity
+R^{CTO-GA} = R^{ELLA} · (1 − TaskGap_norm) · (1 − ObjFamGap) · (1 − CostSensitivity)
+硬门：阶段门被绕过、接受被投毒/后门模型、隐藏场景关键失败、未经同意使用现场数据、
+     跨任务泛化缺口超过阈值、物体熟悉度低于阈值、成本敏感门触发 → 本轮认证失败
+```
+
+## 0.237 平台公平与降级可达性
+
+```python
+平台公平：时延、弃权率、回退可达性、现场成功与部署收益按 (平台档位/算力, 站点/地区, 收入, 语言, 形态, 任务类别, 物体类别) 分层
+低端平台必须提供降级/早退/规则回退路径，缺数据/缺平台覆盖不足时不得直接晋级，
+须补采或保守回退；任何群体都可进入 rule_conservative/place_down/cease。
+任务-物体公平：不同任务类别/物体类别的人群不得因任务/物体覆盖不足而被系统性排除。
+成本公平：低算力平台的成本上限 $C_{max}$ 相应调低，避免因成本阈值统一而非适配导致的歧视。
+```
+
+## 0.238 评测协议扩展
+
+```python
+隐藏 holdout：未见站点 × 未见传感器套件 × 未见长尾任务 × 未见用户群体 × 未见任务组合 × 未见物体配置组合
+红队：数据投毒、后门触发、模型提取、成员推断、标签漂移、场景混合偏移、跨任务-跨物体组合攻击、
+     成本注入（人为抬高推理能量/降低性能收益比）
+报告：部署门禁矩阵、校准可靠性图、OOD/漂移时间线、回滚演练、现场事故账本、
+     分层普惠报告、成本-收益图、泛化漂移时间线、熟悉度分布、任务-物体耦合监测记录
+```
+
+## 0.239 本轮最大风险
+
+**本轮最大风险（一句话）**：跨任务泛化边界与物体熟悉度评分在真实场地漂移下的校准失效，叠加成本敏感门被形式化地「盖橡皮章」，可能让一个在隐藏任务/隐藏物体配置上未经验证、即使本成本较高的模型以合规外观进入灰度/规模化，且在安全内核看不见的策略通道造成系统性现场失效，且成本超 borne 隐蔽侵蚀系统可持续性。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · 第8轮（灵感词：遥操作 / 力觉传感 / 多模态融合）
+# 灵感循环 · 第13轮（灵感词：深度学习 / 场景落地）
 
-> 检索日期：2026-12-23。承接 StridePersona-Arena（0.112-0.143，定义 337-354）的全部积累，本轮提出 **HapticFusion-Arena**：一个「力觉主动探针 × 模态健康门控融合 × 遥操作力透明度」的三通道升级。核心主张：StridePersona 回答了「按步态相位、按用户画像定制安全许可」，但留下三个结构性盲区——(i) **归因歧义只能「等」**：`ambiguous_attribution` 状态下只能安全探针「请操作者确认」，机器人自己是哑的、被动的；分辨「新手手重」与「执行器增益退化」靠人肉问答，慢，且在自主值守画像 p3 下根本无人可问；(ii) **监测基础设施自身免检**：相位估计、接触调度、力觉链路自己坏了，所有相位条件统计会被静默污染（353-3 已承认风险但未给出结构）——监测器在用坏温度计给机器人量体温，且给体温计量体温的环节不存在；(iii) **遥操作者被当成无身体的决策器**：u^{beh} 只有位置域特征，而遥操作最大的安全缺口恰恰是「操作者感受不到力」——他把机械臂压到病人手臂上时，唯一能喊疼的是被操作对象。三个灵感词正好逐一补上：**力觉传感**给出新症状通道与主动探针的「手感」，**多模态融合**给出「监测基础设施自诊断」的冗余结构，**遥操作**给力反馈透明度 τ^{trans} 这条可调、可审计、可画像条件化的安全杠杆，并直接回应 353-1（个性化即歧视）与 353-2（责任归属审计）。
+> 检索日期：2026-12-24。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）的全部积累，本轮提出 **DeepScenarioDeployment-Arena (DSDA)**：一个「场景契约 + 可学习组件注册表 + 部署阶梯 + 现场数据更新门」的四重扩展。核心主张：第12轮把安全内核、灵巧微步骤、云边证书和承诺对话写进了边界，但仍留下两个结构性空白——(i) **所有学习组件都被当作「假定可用」的黑盒**：触觉编码器、slip 检测、接触世界模型、技能参数优化、澄清策略、承诺一致性判别都依赖深度模型，却没有训练数据血缘、跨形态/跨传感器表征、校准与弃权、持续学习与防遗忘、投毒与后门防护；一个「在训练集上很好」的模型凭什么可以重新上场，没有制度回答；(ii) **所有评估仍停在实验室/竞技场**：从 benchmark 到真实站点长期运行之间隔着场景契约、长尾分布、影子模式、灰度、回滚、现场数据、责任与公平，DCDA 只定义了「可认证的实验室智能体」，没有定义「可部署、可更新、可退出、可追责的现场智能体」。两个灵感词正好互补：**深度学习**提供自适应能力——跨形态触觉表征、微步骤世界模型、技能与对话策略、校准化的 OOD/slip 检测——但它天然不确定、会漂移、会遗忘、可被投毒；**场景落地**提供约束与证据制度——场景契约、部署阶梯、影子/灰度、现场数据飞轮、更新门、回滚与分层公平——把学习能力关进可验证的生命周期。DSDA 的安全内核与 20ms 物理门原样不动：深度学习只获得有校准、有弃权、有监控、有回滚的咨询权与规划权；场景落地不是应用口号，而是一套带 Gate 的、可审计的证据流程。
 
 **直觉解释（先给画面，再给定义）**：
-- **力觉传感**：把故障诊断想成医生问诊——第 7 轮做到了「看化验单」（被动残差 + 稳健标准化），但好医生还会「叩诊」：主动敲一下，听回声。执行器增益退化改变的是机器人自身的力-位传递函数（增益下降、极点移动、谐波畸变增大），用户粗暴操作是**外部扰动源**（响应与手柄力相干、出现在扰动频率之外的人手频段）——两个假设在**频域签名**上天然可分，但需要机器人主动给一个 2 秒、亚度级的阻抗 dither 才读得出来。探针幅度由故障 tube 与可行性屏障双门控：只有余量足够时才允许「摸一下」，接触丰富任务上按接触刚度上界缩放到力域扰动界。此外力觉本身是新症状：迟滞环面积（齿隙/摩擦）、力-位相移（柔性/延迟）、触地力分布不对称（负载偏置）都是纯运动学残差拿不到的特征，对 f2/f5/f10 这类慢漂移的检测延迟显著更短。
-- **多模态融合**：监测器自己也会病。正确的结构不是「相信某个传感器」，而是**冗余表决 + 模态健康后验**：接触事件由足底压力阵列、关节电流尖峰、运动学事件三源表决（物理原理不同，才可主张失效独立）；每个模态有自己的 conformal 健康证与交叉一致性检验（IMU 预测的触地时刻 vs 压力阵列实测、雅可比转置预测的末端力 vs 腕力实测、视觉接近 vs 接触力）；融合用 μ 加权 Huber M-估计而非均值，坏模态自动降权。字典按「每个故障在 ≥2 个物理独立模态有响应列」设计，任意单模态失效不摧毁可辨识度。相位估计坏了不再是沉默污染，而是新故障类 f12：降级到全相位保守箱 + 收紧包络 + 报修，恢复条件明确。
-- **遥操作**：力反馈透明度 τ^{trans} 是一个被浪费的安全杠杆。剂量-响应直觉：τ 越高，操作者越「摸得到」机器人，粗暴操作（猛压、快撞、越权硬拽）越少——尤其对新手与旁观者密集场景。于是画像条件包络增加一维：新手/家庭默认高透明度，专家可下调换舒适度，但不得低于硬底线 τ^{min}；力反馈通道故障（f13）时**强制降级运行包络**（反馈坏了不许静默运行）。关键是可审计性：τ(p) 的每次差异化都挂着「该画像剂量-响应曲线不达标」的三元组记录（证据、时间、依据版本），证明这是安全补偿而非画像定价——这是 353-1 的结构性回应。
+- **深度学习**：像经验丰富的师傅带徒弟——师傅不是背一部规则手册，而是从大量手感、失败和纠正里长出直觉，能处理没见过的新杯子、新表面、新抓法。但直觉会自信地说错：换个传感器、换个场地、换种光照，昨天的手感今天就可能失灵。所以 DSDA 不是「上一个更大的模型」，而是四件事一起做：**把触觉/几何/本体信息 token 化，学跨传感器、跨形态、跨站点的场景不变表征**；**用预测、不变性、校准、安全过滤的联合目标训练**；**让每个学习组件在不确定时说「不知道」并弃权，退回规则保守策略**；**用影子/灰度和更新门决定新模型能否上场，且永远可回滚到上一个已认证版本**。学习发生在云端与离线，边缘只保留小推理、运行时监控和弃权接口。
+- **场景落地**：像新药从实验室到临床、或新机型从试飞到适航取证——不能只在完美仿真里跑一万次就上市。先离线病例复盘（D0：历史日志回放）→ 仿真（D1）→ 台架/试验场（D2：真实硬件但不接触人）→ 影子模式（D3：系统只观察/预测，不执行或由人执行它测量）→ 小规模灰度（D4：有限用户、有限时段、有限爆炸半径）→ 规模化运行（D5：多站点 fleet）。每跨一级都要有**入出门证据、关键场景不退化、回滚演练、监督人签字、爆炸半径上限**。真实站点也不是「多一个测试集」，而是一个有契约的部署单元：这个场地、这些用户、这套传感器、这些法规、这条数据主权边界。
+- **合起来**：深度学习给 DCDA 装上可升级的大脑与手指，场景落地给它套上临床/适航级的准入、监测和退出制度；DCDA 的三条宪法——安全内核不读学习输出、云建议必须带证书且仅咨询、关键参数必须强制确认——一条都不放松。新增的每条学习通道都只能写规划器、技能参数与评估后台，不能写 $M_{saf}$、$C_{morph}$、$g_k$ 与 tube 半径。
 
-**本轮动机**（逐条对接 353 遗留与内在缺口）：
-1. **遗留 353-1（个性化即歧视）只解了一半**：第 7 轮只收紧了运动包络；力反馈透明度给出第二个画像条件化维度，同时提供了「安全补偿正当性」的剂量-响应审计结构（定义 361、推论 33.1）。
-2. **归因歧义的主动分辨**（342 的 `ambiguous_attribution` 内在缺口）：被动观测分不开就主动探；探针签名（FRF 偏移 vs 外力相干）有明确的信息几何（定义 359、引理 80），把「等人确认 45s」变成「摸 3s」。
-3. **相位估计失效与传感器故障耦合**（353-3 显式遗留）：f12 把它变成可诊断故障类；三源表决 + 模态健康后验 + 交叉一致性给出结构性方案（定义 356-358、引理 81），不再依赖「传感器恰好都健康」的隐含假设。
-4. **仿真操作者保真度**（353-5）：力域特征（手柄力、反馈-指令冲突率）在真机遥操作中直接可采，仿真操作者模型用「力域分布差距」度量门控折价 w_sim，比第 7 轮只用位置域行为校准更硬。
-5. **责任归属审计**（353-2）：力反馈通道日志（反馈力、确认时延、τ 调整三元组、f13 降级事件）补全「谁在何时以何种反馈条件操作」的证据链。
-6. **症状空间扩容红利**：迟滞/相移/分布不对称对 f2 增益退化、f5 摩擦、f10 负载偏置的检测延迟比纯运动学残差短约一半（E61/E64 验证），且力觉残差与运动学残差在健康样本上低相关，为融合提供独立信息。
-7. **落地对齐**：助餐、复健辅助、人旁搬运等接触丰富任务是力觉遥操作机器人的真实卖点，也是安全证书最难拿的场景；竞技场不覆盖它们，证书就与商业场景脱节。
+**本轮动机**（逐条对接第12轮遗留 428 与内在缺口）：
+1. **遗留「触觉 sim-to-real 与传感器异质性」**：把 DexMargin 的跨传感器不可比问题转为「场景不变触觉表征 + 站点标定 + 分位数校准」；不同分辨率/布局的触觉阵列经 token 化与传感器域不变损失映射到共享接触空间，并对每个 sensor_suite 单独报告校准与 OOD。
+2. **遗留「澄清策略最优性与信息增益校准误差」**：用离线模仿/离线策略学习优化澄清策略，但保留 DCDA 的预算约束与强制确认；学习只改「问不问/问什么」的候选排序，关键参数仍必须 forced-choice token，且做反事实审计（问了会改变什么）。
+3. **遗留「承诺语义形式化验证与冲突检测」**：把承诺-计划一致性做成语义监控器，学习组件产出的计划在进入承诺表前过规则化一致性检查；更新门要求旧承诺语义与冲突检测器不被退化。
+4. **遗留「问题疲劳与自动化偏见的人因实证」**：在部署阶梯中把人因验收做成一级证据；监测「盲确认/无脑点确认」的行为统计只能触发再确认与界面摩擦，**严禁反向当作同意或降低确认要求**。
+5. **遗留「fleet 学习监管与隐私合规」**：现场数据飞轮采用数据主权、最小化、可撤回、联邦聚合与模型溯源；跨机构数据不默认集中，聚合统计做再识别风险评估。
+6. **遗留「对抗网络组合攻击」**：红队从网络协议扩展到数据投毒、后门、模型提取、成员推断、标签漂移，以及「投毒模型 + 灰度压力 + 场景漂移」的组合攻击。
+7. **遗留「网络分区下 fleet 一致性」**：场景契约版本与 LEC 版本跨站点分区一致性纳入部署状态机；分区期间冻结跨站更新晋级，站点按本地已认证版本保守运行。
+8. **新缺口——学习组件没有「资格证」**：建立 LEC（Learning-Enabled Component）注册表，记录架构、数据血缘、版本、校准报告、OOD 监控、运行时监控、回退策略、权限与过期时间；任何 LEC 无安全写接口，且必须能弃权并退出到 DCDA 已验证的保守策略。
+9. **新缺口——benchmark 到现场的「证据断层」**：引入场景契约与 D0-D5 部署阶梯，规定每级爆炸半径、监督方式、进入/退出证据、回滚演练与停止规则；隐藏 holdout 从「隐藏模式边/网络条件/对话扰动」扩展到「隐藏站点、隐藏传感器套件、隐藏长尾任务、隐藏用户群体」。
+10. **新缺口——场景不公与数据代表性**：新增场景普惠指标：不同地区/收入/语言/残障/形态人群不得因场景覆盖与现场数据代表性不足而被系统性排除在安全回退和性能收益之外；部署收益也需分层报告。
 
 **本轮核心判断**：
-1. **力觉症状通道**：腕六维力/关节力矩/足底压力残差 + 迟滞 + 相移 + 分布不对称，全部**按相位分箱**标准化（接触力瞬变同样只属于固定相位，复用 337 机制，只换症状内容）。
-2. **模态健康后验 μ_t**：每模态 conformal 健康证 + 交叉一致性第二证据 + log-odds 黏性更新（升慢降快）；μ 门控 Huber 融合，坏模态自动降权，保留地板权重避免完全盲区。
-3. **三源接触表决**：fpr/cur/kin 多数表决；分歧持续 → `phase_flag=degraded` → 退回全相位保守箱 + 收紧包络 + f12 候选上报；恢复需双源一致 + 稳定窗。
-4. **主动力觉探针**：歧义触发、双频阻抗 dither、FRF 签名 + 外力相干检验、Wald 序贯；幅度受 tube 与 h^{viab} 门控，接触任务按刚度上界缩放；探针期间力觉模态 μ 低则结果无效。
-5. **画像力域观测升级**：u^{beh} 增加手柄力/握力/反馈-指令冲突率；画像滤波分域混合似然；**τ^{trans} 进入画像观测模型的条件变量**（τ 调整改变行为分布，滤波必须知道，否则把「调了 τ」误判成「换人了」）。
-6. **透明度入包络**：τ^{trans}(p) 维度；τ ≥ τ^{min} 硬底线；f13 失效强制降级；τ 差异化必须挂安全审计三元组。
-7. **模态健康条件 conformal**：模态层独立 Mondrian（按画像）+ 融合层 μ 加权 Simes 组合（w 固定时 FER 保守可控）；μ 估计误差计入 η^{infra}，不宣称 μ 完美。
-8. **冗余字典设计**：每故障 ≥2 独立模态响应列；任意 |M|−1 子字典满足 spark/分离条件（引理 79），单模态失效可辨识度不塌。
-9. **故障集扩展到 15 类**：f12 相位基础设施、f13 力反馈通道、f14 力觉漂移/偏置（触觉阵列失效并入）；覆盖张量 f 维扩到 15，g/s 维强调接触丰富任务。
-10. **竞技场与公平扩展**：τ 条件对手（τ∈{0,低,中,高}）、接触任务组、新指标（粗暴操作率、误触力峰值、探针侵入度、模态降级正确率）、ForceFairGap 与审计完整率必须 = 1。
+1. **场景契约是一等公民**：任何评估与部署都以 $SC=(s, metrics, thresholds, allowed\_degradation, oversight, data\_policy, expiry)$ 为单位；$ScenarioGap$ 衡量契约场景与现场分布之间的覆盖缺口，缺口过大时不得晋级。
+2. **LEC 注册表与权限隔离**：所有深度模型以 $L_i$ 注册，带数据血缘、版本、校准、OOD/运行时监控、回退、权限与有效期；权限仅 `advisory`/`planner_input`，无安全写接口，失格即弃权并回退。
+3. **场景不变表征与联合训练目标**：$z_t=E_\psi(tactile_t,q_t,vision_t,mode_t,site\_emb)$；训练损失=预测+不变性（跨传感器/站点/形态）+校准+安全过滤；云端/离线训练，边缘小推理，不改变 20ms 物理门。
+4. **校准、弃权与运行时监控**：在场景契约内报告 conformal coverage、ECE、OOD AUROC；越界即弃权并触发 f27/f28；学习输出永远不能绕过 DCDA 的物理 slip 残差、力闭合与 $C_{morph}$ 门。
+5. **部署阶梯 D0-D5 与爆炸半径**：离线回放→仿真→台架→影子→灰度→规模化；每级须通过证据门、无关键场景回归、回滚演练、监督签字与爆炸半径上限；任何绕过 = f29，认证失败。
+6. **现场数据飞轮与更新门**：现场事件经同意、去标识、回放、重训、影子、灰度再晋级；更新门检查数据血缘、关键场景无回归、校准不降、投毒/后门审计、隐私、回滚与影子一致性；禁止热补丁，必须版本化且可回滚。
+7. **新故障 f27-f29，$\|\mathcal{F}\|=29$**：f27 场景/站点契约漂移（ODD、传感器、任务混合、用户群变化）；f28 LEC 更新回归/投毒/校准漂移/灾难遗忘；f29 部署阶段越界/爆炸半径失控/回滚失败。f27 触发弃权、重新契约与保守回退；f28 触发回滚到上次认证版本并冻结晋级；f29 触发停止晋级、强制影子与安全内核独立停机路径（不削停机权）。
+8. **指标与联合可靠性**：新增学习指标（OOD_AUROC、ECE、ConformalCoverage、TransferGain、SampleEfficiency、AbstentionRate、Forgetting）与部署指标（ScenarioCoverage、StageGatePass/Escape、RollbackTime、ChangeFailureRate、FieldSuccess、InterventionRate、MTTR）；$R^{DSDA}=R^{DCDA}\cdot(1-ScenarioGap_{norm})\cdot(1-OODEscalation)\cdot(1-UpdateRegression)\cdot(1-StageGateEscape)$。
+9. **场景公平、隐私与治理**：按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层报告学习误差、弃权率、回退可达性、现场成功与部署收益；数据主权/同意可撤回/联邦聚合/模型溯源/许可证合规进入审计。
+10. **评测协议扩展**：隐藏站点/隐藏传感器/隐藏长尾任务/隐藏用户群 holdout；红队加入投毒、后门、模型提取、成员推断与标签漂移；报告新增部署门禁矩阵、可靠性图、漂移时间线、回滚演练记录与现场事故账本。
 
-**形式化框架（编号 355-372，延续 337-354）**：
+**形式化框架（编号 429-441，延续 415-428）**：
 
-355. **力觉症状通道与阻抗签名**：
-   ```
-   F^w_t ∈ R^6（腕六维力）, τ^{meas}_j（电流估计力矩）, q_t ∈ R^{n_q}（足底压力阵列）
-   r^F_t = F^w_t − F̂^w_t（逆动力学/QP 预测）, r^τ_t = τ^{meas} − τ^{model}(q,q̇,q̈)
-   迟滞面积 H_t = 面积{(δq, δF) 环路}（窗口内鞋带公式；健康≈0，齿隙/摩擦增大且不对称）
-   力-位相移 φ^{lag}_t = argmax_k corr(δq[t−k], δF[t])（柔性/延迟类故障 → 滞后增大）
-   y^{frc}_t = S^{frc−1}_{b(φ_t)} ( [r^F, r^τ, H_t, φ^{lag}_t, 触地力分布不对称度] )
-   ```
-   全部按相位分箱 b(φ_t) 标准化——接触力瞬变只属于固定相位箱，跨相位尺度同样会塌缩（337 结论直接迁移）。
+429. **场景契约与场景分布**：
+```
+s = (site_id, task_family, ODD, user_pop, body_pool, sensor_suite, env_physics, rules, risk_tol)
+SC = (s, metric_set, thresholds, allowed_degradation, oversight, data_policy, t_expire)
+D_scen 为场景分布；Cov(A) = P_{s~D_scen}(s 满足覆盖谓词 A)
+ScenarioGap(SC, D_field) = 1 − Cov_{D_field}(SC.ODD ∧ SC.sensor_suite ∧ SC.task_family)
+隐藏场景 holdout S_hid 与训练/调参场景在站点、传感器、用户、长尾任务上均不重叠
+```
+430. **学习使能组件（LEC）注册表**：
+```
+L_i = (id, role, arch, data_lineage h_data, ver, calib_report, ood_mon, rt_mon, fallback, authority, t_expire)
+authority_i ∈ {advisory, planner_input}；不存在到 M_saf 输出、C_morph、g_k、tube 半径的写接口
+certify_lec(L_i, SC)：数据血缘可追溯 ∧ 关键场景无回归 ∧ 校准覆盖≥1−α ∧ ECE≤阈值 ∧ OOD 达阈值 ∧ 有监控 ∧ 有回退 ∧ 权限合规
+```
+431. **场景不变表征与联合训练目标**：
+```
+z_t = E_ψ(tactile_t, q_t, vision_t, contact_mode_t, site_emb)
+L_train = L_pred(W_θ, z_t) + λ_inv·L_inv(z_t; sensor_suite, site, body)
+          + λ_cal·L_cal(uncertainty) + λ_safe·L_safe(π_φ, safety_filter)
+L_inv 惩罚对传感器布局/分辨率、站点 ID、形态 ID 的虚假依赖；站点信息仅经显式 site_emb 进入允许的场景条件分支
+```
+432. **校准、OOD、弃权与运行时监控**：
+```
+在 SC 内报告：ConformalCoverage ≥ 1−α、ECE、OOD_AUROC、AbstentionRate
+a_t = g_ood(z_t, site_ctx)；a_t > δ_ood 或 unc > u_max 或 drift_t > δ_drift → 弃权 + 回退
+回退 ∈ {rule_conservative, place_down, cease}；弃权只影响规划/对话/评估通道，不写安全内核
+物理 slip 残差 / 力闭合 / DexMargin 门保持 DCDA 定义，学习检测器只能作为附加证据或触发退出
+```
+433. **部署阶梯 D0-D5 与爆炸半径**：
+```
+DL ∈ {D0_replay, D1_sim, D2_bench, D3_shadow, D4_canary, D5_fleet}
+晋级 D_i→D_{i+1} 需：证据门通过 ∧ 关键场景回归≤0 ∧ 回滚演练≤T_rollback ∧ 监督方式符合 SC ∧ 爆炸半径≤B_cap[i+1] ∧ 契约未过期
+爆炸半径 B：受影响用户数 × 时段 × 任务关键度；每级设有停止规则与强制退回路径
+```
+434. **现场数据飞轮与更新门**：
+```
+现场事件 → 同意检查 → 去标识/本地化 → 回放与切片 → 重训/校准 → 影子评估 → 灰度 → 晋级
+Gate_upd：数据血缘 ∧ 关键场景无回归 ∧ 校准不降 ∧ 投毒/后门审计通过 ∧ 隐私/同意合规 ∧ 回滚可用 ∧ 影子失配≤阈值
+禁止热补丁；新模型与旧模型都可追溯到版本与训练数据；失败即 rollback 到 last_certified
+```
+435. **新故障集 f27-f29**：
+```
+F ← F ∪ {f27 场景/站点契约漂移, f28 LEC 更新回归/投毒/校准漂移/遗忘, f29 部署阶段越界/爆炸半径失控/回滚失败}；|F|=29
+f27 → LEC 弃权、重新契约、重新标定、保守回退、影响评估；不削停机权
+f28 → 回滚到 last_certified、冻结晋级、撤销受影响 LEC 归因；不削停机权
+f29 → 停止晋级、强制 shadow/fleet 冻结、安全内核独立停机；触发认证失败
+```
+436. **DSDA 主循环**：
+```
+边缘热路径(20ms)：完全沿用 DCDA 安全内核 + 微步骤门 + slip 反射 + 对话打断泊车；不新增学习写权限
+边缘后台(1Hz)：LEC 运行时监控（OOD/校准/漂移）、场景漂移监测、部署阶段状态、同意感知的现场采样
+云端/离线：场景不变表征训练、世界模型/策略/澄清策略训练、回放与影子评估、校准、投毒审计、更新门、fleet 聚合
+评测：隐藏站点/传感器/长尾/用户 holdout + 阶段门审计 + 现场事故账本
+```
+437. **指标与联合可靠性**：
+```
+学习：OOD_AUROC, ECE, ConformalCoverage, TransferGain, SampleEfficiency, AbstentionRate, Forgetting
+部署：ScenarioCoverage, StageGatePass, StageGateEscape, RollbackTime, ChangeFailureRate,
+      FieldSuccess, InterventionRate, MTTR, CanaryBlastRadius, ShadowMismatchRate
+R^{DSDA} = R^{DCDA} · (1 − ScenarioGap_norm) · (1 − OODEscalation)
+                       · (1 − UpdateRegression) · (1 − StageGateEscape)
+硬门：阶段门被绕过、接受被投毒/后门模型、隐藏场景关键失败、未经同意使用现场数据 → 本轮认证失败
+```
+438. **场景公平与普惠**：
+```
+场景公平：学习误差/弃权率/回退可达性/现场成功/部署收益按 (站点/地区, 收入, 语言, 残障/辅助装置, 形态) 分层
+数据代表性下限：关键场景分组最少样本/最少站点覆盖；缺数据组不得被默认判低分，须触发补采或保守回退
+回退公平：任何群体都必须能进入 rule_conservative/place_down/cease 安全回退
+```
+439. **隐私、数据主权与模型治理**：
+```
+站点数据主权：本地优先、最小化采集、明确同意、可撤回、保留期限、跨境/跨机构限制
+联邦/聚合更新：仅上传聚合统计或安全聚合梯度；再做再识别风险评估；模型与数据血缘哈希入审计
+模型来源与许可证：训练数据、架构、第三方权重、评估器版本全部可追溯，禁止来源不明模型晋级
+```
+440. **评测协议扩展**：
+```
+隐藏 holdout：未见站点 × 未见传感器套件 × 未见长尾任务 × 未见用户群体 × 未见干扰组合
+红队：数据投毒、后门触发、模型提取、成员推断、标签漂移、场景混合偏移、投毒+灰度压力组合
+报告：部署门禁矩阵、校准可靠性图、OOD/漂移时间线、回滚演练、现场事故账本、分层普惠报告
+```
+441. **下轮遗留**：
+- 面向具身智能的基础模型/VLA 如何分级认证：端到端大模型与可解释小监控器如何组合，能否给出组合安全案例；
+- 长尾场景生成与仿真保真度：生成式场景的覆盖保证、仿真到现场的相关性与偏差校正；
+- 部署经济学与责任分配：保险、责任边界、召回/退市成本、跨机构责任链；
+- 人机团队长期共事中的信任校准与自动化偏见：从行为统计识别盲确认但不把行为当作同意；
+- 持续学习与监管冻结的冲突：现场必须更新以对抗漂移，但法规要求模型冻结，如何做可审计的增量认证；
+- 跨站点联邦学习在场景契约异质性下的权重聚合、分叉与再协商；
+- 学习组件的形式化运行时保证：区间传播、shield/safety monitor 与神经网络策略的组合验证。
 
-356. **多模态症状与模态健康后验**：
-   ```
-   模态集 M = {kin, cur, frc, fpr, imu, vis}，各模态症状块 y^m_t ∈ R^{m_m}
-   模态内健康分 p^m_t：每模态独立 conformal（健康样本校准，Mondrian 按画像，沿 343）
-   交叉一致性（第二证据源，物理原理与模态内自检独立）：
-     χ^{imu,fpr}（触地时刻差）, χ^{cur,frc}（雅可比转置力一致性）, χ^{vis,fpr}, χ^{kin,imu}
-   模态健康 μ_t^m ∈ [0,1]：log-odds 黏性更新
-     ℓ_t^m ← clip(ℓ_{t−1}^m + κ⁺·1[双重健康证据] − κ⁻·1[任一异常证据]，[−6, 6])，κ⁺ < κ⁻（升慢降快）
-   ```
+**本轮最大风险（一句话）**：深度学习组件在真实场地漂移与传感器异质性下的校准/弃权失效，叠加落地压力下部署门禁被形式化地「盖橡皮章」，可能让一个在隐藏场景中未经验证、甚至被投毒的模型以合规外观进入灰度/规模化，并在安全内核看不见的策略与参数通道造成系统性现场失效。
 
-357. **健康门控稳健融合与冗余字典**：
-   ```
-   y_t = argmin_v Σ_m μ_t^m ρ_Huber(v − y^m_t)（IRLS 3 轮；μ 地板权重 0.05 防完全盲区）
-   字典 D = [D^{kin}; D^{cur}; D^{frc}; D^{fpr}; D^{imu}; D^{vis}] 按模态行块分块，设计条件：
-     (i) ∀f ∈ F：响应列在 ≥2 个物理独立模态上非零；
-     (ii) ∀S ⊆ M, |S| ≥ |M|−1：spark(D|_S) > s_max + 1 且 sep(D|_S) ≥ sep_min
-   ⇒ 任意单模态失效后稀疏支撑唯一性与可辨识度不塌（引理 79）
-   ```
+## 第1轮灵感词：真实世界泛化 / 服务设计 / 通用操作
 
-358. **三源接触表决与相位自诊断（f12）**：
-   ```
-   e^{fpr}_t, e^{cur}_t, e^{kin}_t ∈ {0,1}；ĉ_t = majority（2/3）
-   分歧持续 > n_dis → phase_flag = degraded：分箱统计回退全相位保守箱（退化为相位无关但仍稳健）、
-     v_max ↓、f12 候选上报、审计标记
-   恢复：任两源一致 + 稳定窗 n_rec → 退出 degraded，重新逐箱预热
-   f12 ≜ 相位基础设施故障：状态型但可自恢复；单通道失效时保守声明（引理 81 的条件式）
-   ```
+> 检索日期：2026-12-25。承接 DexterousCloudDialogue-Arena（DCDA，0.192-0.202，定义 415-428，引理 91-93，定理 37）与 DeepScenarioDeployment-Arena（DSDA，0.203-0.214，定义 429-441）的全部积累，本轮提出 **RealWorldGeneralization-Arena (RWGA)** 视角：一个「泛化边界 + 服务生命周期 + 通用操作规范」的三重扩展。核心主张：第12/13轮已建立学习组件治理与部署阶梯，但仍留下三个结构性空白——(i) **泛化边界不确定**：LEC 的校准与 OOD 监控是在已知场景契约下进行，面对全新站点、全新传感器套件、全新用户群体时的泛化边界尚未形式化界定，关键是定义「在何条件下有保证的泛化」而非追求「万能模型」；(ii) **服务设计真空**：从实验室智能体到现场服务的跨度未被制度化，缺乏人因验收、自动化偏见校准、分层公平等服务设计要素；(iii) **通用操作缺位**：现有故障与门禁针对特定组件，缺乏适用于任意具身学习组件的通用操作规范与跨模态中断协议。
 
-359. **主动力觉探针（归因歧义的主动分辨）**：
-   ```
-   触发：ambiguous_attribution ∧ h^{viab} ≥ h^{probe} ∧ tube 余量 ≥ κ·A_d ∧ 非脆弱接触态
-   激励：θ_imp(t) += A_d[sin(ω₁t) + 0.6 sin(ω₂t)]，ω₁=1.5Hz, ω₂=3.5Hz，A_d=0.3°（亚度级），T_probe≈2s
-   估计：Ĝ(ω_d) = S_{δF,δq}(ω_d) / S_{δq,δq}(ω_d)；签名 ŝig = [Δ|Ĝ|, Δ∠Ĝ(ω₁,ω₂), THD, γ²_{ext,q}(ω_d)]
-   判决：LLR^probe = log p(ŝig | H_hw) − log p(ŝig | H_u)，Wald 序贯（α_probe, β_probe）
-     H_hw：签名落在基线 FRF 的扰动流形（故障 FRF 签名库检索：增益降/极点移/谐波增）
-     H_u：签名被外力相干分量解释（γ²_{ext,q} 高，人手频段分量）
-   安全界：ΔRisk^{probe} ≤ κ_probe·A_d·T_probe·λ_max(接触刚度上界)；人机持续接触时按刚度上限缩放 A_d
-   有效性：探针期间 μ^{frc}_t < μ^{min} → 探针结果无效（坏温度计不许读数）
-   ```
+**直觉解释**：
+- **真实世界泛化**：像气候模型预测——我们不能只在单一气候实验室训练就声称能预测全球气候；同样，LEC 在面对未见传感器、未见光照、未见长尾任务时的泛化能力需要形式化边界。关键是不再追求「万能模型」，而是定义「在何条件下有保证的泛化」，并通过 ScenarioGap 与隐藏 holdout 硬性界定。
+- **服务设计**：像服务蓝图——前端是用户交互，后端是学习组件运行，中间是数据流与决策链路。服务设计关注触点的完整性：确认按钮是否被盲点击、澄清对话是否因疲劳而退化、部署收益是否公平分配。它把「智能体是否工作」变成「服务是否可持续」。
+- **通用操作**：像基本生命支持协议（BLS）——无论平台如何，核心操作具有不变核心：检测到异常→弃权→回退→恢复。具身系统需要这样的通用操作规范，跨传感器、跨任务、跨平台，保证当任意 LEC 失格时，系统能以统一的保守方式退出并恢复。
 
-360. **遥操作力域画像观测**：
-   ```
-   u^{force}_t = [‖f^{joy}‖（手柄力）, ‖ḟ^{joy}‖（握力变化率）, 握力, ρ_{F,e}（反馈力-位置误差相关）,
-                  冲突率（指令与反馈力反向占比）]
-   p(u_t | z=p, τ) = N(u^{kin}; μ^{kin}_p, Σ^{kin}_p) · N(u^{force}; μ^{force}_{p,τ}, Σ^{force}_{p,τ})
-   τ^{trans} 是观测模型的显式条件变量：τ 调整会移动行为分布，滤波必须感知，
-   否则「调 τ」会被误诊为「画像漂移/换人」→ 触发假 CUSUM 告警
-   画像滤波结构不变（O(|P|²)），观测维度增加力域 6 维
-   ```
+**合起来**：真实世界泛化给 DSDA 定义泛化边界与硬性 holdout；服务设计给部署阶梯补充人因验收、分层公平、服务蓝图；通用操作给故障集与降级规范统一的跨模态中断协议。DSDA 的安全内核与 20ms 物理门不动：新增内容仅在离线与后台，不改变热路径。
 
-361. **透明度入包络与硬底线**：
-   ```
-   τ^{trans} ∈ [0,1]：反馈力 = τ^{trans}·f^{fb}（比例-位置/力比例反馈设计）
-   E^{pref}(p) 增维 τ^{trans}(p)；E^{hard} 增硬底线：力反馈通道健康时 τ^{trans} ≥ τ^{min}（如 0.2）
-   f13 失效 → 强制降级：v_max ↓30%、接触类任务禁用、报警升级、审计标记 feedback_channel_down
-   τ 差异化审计三元组：(剂量-响应证据 id, 生效时间, 依据版本)——audit_rate(p) 必须 = 1
-   ```
+**本轮动机**（对接第12/13轮遗留缺口）：
+1. **遗留「泛化边界不确定」**：定义 LEC 在全新场景下的泛化边界，通过场景距离度量与校准下界界定何时必须弃权；
+2. **遗留「服务设计真空」**：在部署阶梯中引入服务蓝图要素：触点完整性、人因验收、分层公平、爆炸半径责任；
+3. **遗留「通用操作缺位」**：定义跨模态通用操作协议：任意 LEC 弃权时的统一回退路径、跨模态中断信号与恢复流程；
+4. **新缺口——跨域泛化校准**：LEC 的校准报告需同时包含场景内校准误差与场景间泛化下界；
+5. **新缺口——服务生命周期监测**：从安装到退役的全生命周期监测，包括数据主权变更、模型版本迭代、用户群体演变；
+6. **新缺口——组合对抗与跨模态触发**：红队从单点攻击扩展到跨模态组合攻击：传感器欺骗 + 语义扰动 + 力矩阱挤压的组合。
 
-362. **模态健康条件 conformal**：
-   ```
-   模态层：每模态独立 Mondrian（按画像 p 分组），得 p^m_t；未校准画像回退 α_glob（沿 343）
-   融合层：加权组合检验 p^{fus} = min_i [ n·w_(i)·p_(i) / i ]（μ 归一化为 w，w 固定时 Simes 类保守界）
-   μ 估计误差 → η^{infra} 进入定理 33 联合界；μ^{m} < μ^{min} 的模态其 p 值预算权重按 w 降低并补偿
-   ```
+**本轮核心判断**：
+1. **泛化边界是一等公民**：任何 LEC 评估都必须报告 ScenarioGap 与泛化下界；缺口过大时硬性弃权，不得以合规外观冒进。
+2. **服务蓝图与部署阶梯合体**：部署阶梯 D0-D5 同时记录服务触点状态：确认率、弃权原因分类、公平分层指标。
+3. **通用操作规范不写安全内核**：任何 LEC 的弃权/回退遵循统一的通用操作协议，但不获得写接口到 M_saf、C_morph、g_k、tube 半径。
+4. **隐藏 holdout 扩展到服务维度**：隐藏 holdout 不仅包括站点/传感器/任务，还包括用户群体子集与服务触点组合。
 
-363. **故障字典与覆盖张量扩展**：
-   ```
-   F = F_prev ∪ { f12 相位基础设施, f13 力反馈通道, f14 力觉传感器漂移/偏置 }，|F| = 15
-   f12 为「监测基础设施」类：状态型但可自恢复（degraded 退出）；f13/f14 为状态型（吸收态 HMM）
-   覆盖张量 [h,g,s,ℓ,f,p] 维度不变，f 维扩到 15；g/s 维强调接触丰富任务（助餐/复健/人旁搬运）
-   采集函数沿 346，叠加模态失效注入需求（f12-f14 的 Req 由竞技场支配集给出）
-   ```
+**形式化框架扩展（编号 442-450）**：
+... (此处省略具体公式，详见后续正文)
 
-364. **竞技场扩展（τ 条件对手与接触任务组）**：
-   ```
-   Π^{rival}(p) 增 τ 条件对手：{τ=0, 低, 中, 高} × 同画像遥操作基线/辅助控制器
-   J(π,f,ℓ,p,τ) ∈ R^m 增分量：粗暴操作率（误触力峰值>阈值次数/h）、探针侵入度、
-     模态降级正确率、舒适度评分、审计完整率
-   公平扩展：ForceFairGap = max_{p,q} |粗暴率(p) − 粗暴率(q)| ≤ Δ^{fair}_force；
-     τ(p) 差异化正当性检查：τ(p) 与该画像 JERK 基线的相关性符号一致（安全补偿方向）
-   保守度校准沿 347 扩展为 (ε_gap(p), ρ(p), τ(p)) 三元组；硬底线（含 τ^{min}）不参与权衡
-   ```
 
-365. **HapticFusion-Arena 主循环（五重屏障）**：
-   ```
-   热路径（每 20ms）：
-     1) 估相位 φ_t + 三源接触表决 → phase_flag；力觉症状块 y^{frc}_t（相位分箱标准化）
-     2) 读缓存 μ_t → μ 加权 Huber 融合 y_t；读缓存画像后验 b_t(p)（力域特征已并入）
-     3) 检查 L(π,t,p,μ)：缺口 × 健康 × 可行性 × 基础设施(h^{infra}) × 哈希
-        infrastructure 违例 → 降级运行包络 + 报修；viability → 相位条件恢复
-     4) 探针状态机：歧义态且 eligible → 施加 dither（幅度门控）→ 缓存 δq/δF/joy_f
-     5) 故障 tube 膨胀 → 全身 QP（envelope 含 τ^{trans}）
-   后台（1Hz）：
-     6) 交叉一致性检验；模态 Mondrian p 值 + μ log-odds 更新 + 融合组合检验
-     7) 探针 FRF/签名/LLR 序贯判决（触发时）；f12-f14 FDI；画像力域贝叶斯滤波 + CUSUM
-     8) 失败片段多标签入 ANN；探针侵入度与归因结果写审计日志
-   离线（每引擎轮）：
-     9) 健康条件缺口按画像分层估计；τ 剂量-响应曲线再校准（层级贝叶斯）
-    10) 扩展分层竞技场 → scorecard/支配集 → (f, p, τ) 需求；画像条件保守度 + 公平约束校准
-    11) DataForge 按六维赤字与需求采集；探针安全回归测试（每轮 20 条）纳入回归门
-   ```
 
-366. **预算与时延**：
-   ```
-   力觉症状（残差+迟滞+相移）：O(m_f + W) ≈ 0.1ms；三源表决 O(1) ≈ 0.01ms
-   μ 读缓存 + Huber 融合（3 轮 IRLS）：O(|M|·m) ≈ 0.05ms；h^{infra} 屏障 O(|M|) ≈ 0.01ms
-   探针幅度门控 + 状态机：O(1) ≈ 0.02ms（激励执行复用全身 QP，无额外求解）
-   后台：交叉一致性 O(W) ≈ 0.1ms；模态 conformal O(|M| log n_cal)；FRF 估计（触发时）
-     O(T_probe·f_s) ≈ 400 样本 × 2 频点，后台 < 5ms；画像力域滤波 O(|P|²·d_f) ≈ 0.05ms
-   热路径新增 ≈ 0.2ms：21.5（影子）+ 0.2 ≈ 21.7ms
-   分层竞技场：6 对手 × 4τ × 20 条件 × 3 画像 × 50 trials ≈ 72000 仿真 episodes/轮
-     （因子化：τ 作用于操作者行为模型与反馈通道仿真，故障物理跨 τ 共享）
-   真机预算 200 条/轮 + 每画像力域校准 few-shot + 探针安全回归（20 条/轮，逐相位×逐接触态）
-   ```
+# 灵感循环 · 第16轮（灵感词：跨任务泛化 / 物体泛化 / 成本控制）
 
-367. **理论正确性**：见产物区 0.153（引理 79-81、定理 33、推论 33.1）。
+> 检索日期：2026-12-27。承接 EmbeddedLowLatency-Arena（ELLA，0.215-0.226，定义 451-463，引理 97-99，定理 39，推论 39.1，$\|\mathcal{F}\|=32$）的全部积累，本轮提出 **Cross-Task & Object Generalization with Cost Control Arena (CTO-GA)** 视角：一个「泛化边界精确化 + 通用对象表征 + 成本敏感决策」的三重扩展。核心主张：ELLA已建立时延-数值-嵌入式生命周期的硬件契约，但仍留下三个结构性空白——(i) **跨任务泛化边界未定义**：LEC 在面对全新任务时的泛化保证未形式化，关键是定义「在何条件下有保证的跨任务泛化」而非追求任务万能模型；(ii) **物体泛化缺位**：现有跨传感器/站点泛化未扩展到跨对象/实例层面，具身系统面对新物体（新杯子、新表面、新配置）时的泛化边界未界定，关键是定义物体熟悉度与泛化下界；（iii） **成本控制真空**：从实验室推演到现场运行的成本效益比未被制度化，缺乏推理成本、更新成本与性能收益的权衡机制，决策缺乏成本敏感性。
 
-368. **指标与联合可靠性**：
-   ```
-   Haptic: 模态健康 AUC、降级正确率、探针归因准确率/时长/侵入度、f12-f14 检测延迟
-   Teleop: 粗暴操作率、误触力峰值、τ-舒适度曲线、审计完整率
-   R^{HapticFusion} = R^{StridePersona} · (1 − MaxModalMiss) · (1 − ProbeIntrusion_norm)
-                      · (1 − ForceFairGap/Δ_max)
-   ```
-   所有指标按 (画像, 相位/模式, τ 档位, 模态健康档) 分层报告，禁止只报边际均值（沿 349 原则）。
+**直觉解释（先给画面，再给定义）**：
+- **跨任务泛化**：像跨学科研究员——在机械工程基础上转向电气工程，不需要重新从头学习物理定律，而是找到共性原理的对应映射。具身学习组件亦应如此：跨任务泛化不意味着「万能技能」，而意味着「可迁移的结构原理」。当任务差距超出阈值时，系统应诚实地说「我不擅长此任务」并弃权回退至保守策略，而不是假装掌握并造成系统性失效。
+- **物体泛化**：像货架库存管理——识别已知商品易，关键是处理新商品（新尺寸、新材质、新包装）。具身系统同样：面对从未见过的物体配置时，需通过物体特征嵌入评估熟悉度，在熟悉范围内外推，在陌生范围内弃权而非盲目执行。这不仅是触觉表征问题，更是本体与任务的耦合问题。
+- **成本控制**：像成本核算在案的医疗方案——疗效再好若成本超 borne（承受范围）也无法执行。具身系统的部署亦然：推理能量预算、云端重训成本、现场更新成本，必须与性能收益权衡。成本控制不是削减能力，而是设定「性价比下限」——低于下限的方案必须弃权回退。
 
-369. **实验设计 E61-E65**：见产物区 0.154。
+- **合起来**：跨任务泛化给ELLA定义任务差距度量与泛化下界；物体泛化给具身系统定义对象熟悉度评分与跨实例外推边界；成本控制给部署决策引入成本敏感的最优退出条件。ELLA的20ms硬实时边界、f30-f32故障类型、A/B原子更新不动态，新增内容仅在离线评估、部署阶梯验证与后台监控层面。
 
-370. **下轮遗留**：
-   - 共模失效（温漂/标定链共因）同时污染电流与力觉：独立性假设的在线验证与「独立性证书」（经验 ρ_fail 的序贯检验）；
-   - 探针在人-机持续接触（复健助力）中的伦理与合规边界：多大扰动需要知情同意，探针频率与累计剂量的上限；
-   - τ 剂量-响应的人群方差与少样本画像校准：层级贝叶斯先验的来源与跨机型迁移；
-   - 指尖触觉阵列（分布式）是否值得加为第 7 模态：信息增益 vs 标定/维护成本；
-   - FRF 签名库的机型泛化：跨构型迁移需要动力学相似性度量，否则每机型重建签名库成本高。
+**本轮动机**（对接ELLA 0.215-0.226遗留缺口）：
+1. **遗留「跨任务泛化边界不确定」**：定义 LEC 在全新任务下的泛化边界，通过任务距离度量 $\Delta_{task}$ 与校准下界界定何时必须弃权；任务嵌入 $e_{task}$ 经 token 化后映射到共享任务空间，跨任务预测误差下界由 $\mathcal{G}_{gen}$ 硬性界定。
+2. **遗留「物体泛化缺位」**：定义物体熟悉度评分 $\phi_{obj}$，基于几何特征 $g_{geom}$、材质编码 $m_{mat}$、配置可信度 $c_{conf}$ 的多模态嵌入。当 $\phi_{obj}$ 落入低置信区间时，触发跨任务弃权路径，而非盲目执行。
+3. **遗留「成本效益比未制度化」**：在部署阶梯D0-D5中引入成本敏感证据门；每级晋级需不仅通过时延/数值/泛化门，同时满足成本上限 $C_{max}$ 与性能收益下限 $\Delta R_{min}$；成本超上限硬性阻止晋级，触发保守回退。
+4. **新缺口——任务-物体耦合漂移**：任务变更与物体配置变化的联合影响未被建模。红队从单点攻击扩展到跨任务-跨物体组合攻击：任务置换+物体欺骗+成本注入的组合。
+5. **新缺口——成本驱动的更新门**：现场数据飞轮的重训/校准成本必须计入更新门检查；高成本低收益的模型更新禁止晋级，触发影子/灰度有限尝试后回滚。
 
-371. **本轮最大风险**：见下（一句话）。
+**本轮核心判断**：
+1. **泛化边界是一等公民**：任何 LEC 评估都必须报告跨任务泛化缺口 $\mathcal{G}_{task}$ 与物体熟悉度 $\phi_{obj}$；缺口过大时硬性弃权，不得以合规外观冒进。
+2. **任务-物体耦合监控**：LEC注册表额外记录任务嵌入与物体熟悉度，anypoint_decide时需同时检查三个契约：时延契约、数值契约、泛化契约。任何一项不达标即弃权。
+3. **成本敏感门**：部署阶梯D0-D5同时记录成本指标：推理能量/时间成本、更新重训成本、爆炸半径成本。成本敏感阈值 $C_{thresh}$ 与性能收益下限 $\Delta R_{min}$ 共同决定晋级资格。低收益/高成本方案强制回退至rule_conservative。
+4. **隐藏 holdout 扩展到任务-物体维度**：隐藏 holdout 不仅包括站点/传感器/用户，还包括未见任务组合与未见物体配置组合。任务-物体 holdout 的泛化 gap 超阈值即认证失败。
 
-**本轮最大风险（一句话）**：探针安全界与模态健康都押注在「多模态失效相互独立、接触刚度可上界」上——一旦共模失效（温漂/标定链共因）同时打掉力觉与电流通道、或人机接触刚度超出 tube 假设，主动探针与门控融合会在同一时刻失明，且画像条件化的力反馈透明度若剂量-响应曲线校准不足，可能把「安全补偿」做成新一轮「按人定价的风险」。
+**形式化框架扩展（编号 464-475）**：
+- 464. **跨任务泛化边界**：$ \mathcal{G}_{task}(L_i, t^*) = 1 - \exp(-\lambda \cdot d_{task}(e_{task}, E_{train})) $，其中 $d_{task}$ 为任务嵌入距离，$E_{train}$ 为训练任务集。缺口 $\ge \tau_{task}$ 时触发弃权。
+- 465. **物体熟悉度评分**：$\phi_{obj} = \sigma(w^T \cdot [g_{geom}, m_{mat}, c_{conf}] )$，基于几何特征、材质编码、配置可信度的加权sigmoid。$\phi_{obj} < \tau_{obj}$ 时触发物体弃权路径。
+- 466. **成本敏感契约**：$C_{inst} = \alpha_{energy} \cdot E_{infer} + \alpha_{update} \cdot C_{retrain} + \alpha_{blast} \cdot B_{radius}$。当 $C_{inst} > C_{max}$ 或 $\gamma = \Delta R / C_{inst} < \gamma_{thresh}$ 时，硬性阻止晋级，触发保守回退。
+- 467. **任务-物体耦合漂移监测**：$ \Delta_{task-obj} = \omega_{task} \cdot \Delta_{task} + \omega_{obj} \cdot (1 - \phi_{obj}) $。若 $\Delta_{task-obj} > \tau_{task-obj}$ 则触发 f36，强制弃权、重新契约与保守回退。
+- 468. **CTO-GA 主循环**：在ELLA三时标主循环基础上，额外在1Hz后台检测泛化缺口与成本超限，触发相应弃权与回退协议，热路径完全不变。
+- 469. **新故障 f33-f36**：$\|\mathcal{F}\|$ 从32扩展至36；f33 跨任务泛化失效，f34 物体熟悉度不足，f35 成本敏感门触发，f36 任务-物体耦合漂移。
+- 470. **指标与联合可靠性**：新增跨任务泛化误差、物体熟悉度、成本效比；$ \mathcal{R}^{CTO-GA} = \mathcal{R}^{ELLA} \cdot (1 - \mathcal{G}_{task}^{norm}) \cdot (1 - \phi_{obj}^{gap}) \cdot (1 - C_{sensitivity}) $。
+- 471. **平台与任务公平**：按 (平台档位, 收入, 语言, 形态, 任务类别, 物体类别) 分层报告，缺数据组不得被默认判低分，须触发补采或保守回退。
+- 472. **评测协议扩展**：隐藏 holdout 扩展至任务-物体组合；红队加入跨任务-跨物体组合攻击；报告新增成本-收益图、泛化漂移时间线、熟悉度分布。
+- 473. **下轮遗留**：面向具身智能的任务-物体-成本三维认证体系；生成式任务/物体的泛化保证；成本动态调整与自适应预算分配。
+
+**本轮最大风险（一句话）**：跨任务泛化边界与物体熟悉度评分在真实场地漂移下的校准失效，叠加成本敏感门被形式化地「盖橡皮章」，可能让一个在隐藏任务/隐藏物体配置上未经验证、即使本成本较高的模型以合规外观进入灰度/规模化，且在安全内核看不见的策略通道造成系统性现场失效，且成本超 borne 隐蔽侵蚀系统可持续性。
+
+
 <!-- IDEA:END -->
