@@ -1,536 +1,272 @@
-# 产物区 · v2.3：X-DUB/PACE-ΠA-BC*
+# 产物区（UniBot 主题 · 第 4 轮迭代 · 编号 0.001+ 持续；本轮检索日期均为 2026-12-24）
 
-> **BC = Breadth-first Cut（广度优先割）**。v2.2 的 `CPS` 在 tier 0.15 上被 `BFS-PC` 取代：`CPS` 成为「测试类为空」时的特例。本轮真正新增的不是遍历顺序，而是**证书的形状**——NO 证书从「叶子表」变成「前缀割」，并附带一个可检查的**下界**（活 frontier）。
-> 状态：设计 + 可运行原型（只覆盖根状态 `A=0, est=0`）+ held-out 50 + 5 残例 + 60 随机状态对拍 + ER/clique 消融 + 双侧证书检查器 + S≥5 合成；**未**接进完整搜索树，**未**做并行原型，**未**做 Coq/Lean 形式化。
+## 0.001 赛事情报卡片 v5（本轮变更与核实）
 
----
+| # | 来源 | 链接 | 本轮发现 | 状态 |
+|---|---|---|---|---|
+| 1 | 官网 leaderboard_data.json | https://unibot.unitree.com/leaderboard_data.json | 本轮 GET 仍 **567**（7351B 壳页）；使用 r3 存档做统计分析：8 模型 × 32 任务无新提交 | 拦截间歇；沿用 r3 存档 |
+| 2 | HF 官方合集 32 项 | https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset | 本轮逐个查 `api/datasets/{id}`：**32/32 license=apache-2.0、gated=false、private=false** | **新证据：数据授权面干净** |
+| 3 | HF 作者全量 | https://huggingface.co/api/datasets?author=unitreerobotics | 仍 **478** 个（与 r3 持平）；最新 lastModified 2026-12-18；G1 系 462 个（r3 分类：G1_Dex1 149 / G1_WBT 291 / G1_Dex3 13 等） | 数量零变化 |
+| 4 | GitHub 提交仓 | https://api.github.com/repos/unitreerobotics/unibot_submission | 仍 pushed_at **2026-08-21T14:23:53Z**、7 stars、1 open issue；issue #1 conformance 套件仍 0 回复 | 零变化 |
+| 5 | arXiv 新文（cs.RO） | 多条查询，见 0.009 | 12/14–12/22 新命中 8 篇高相关：CHARM、Embodied Agents of Chaos、Successful but Lucky、PIVOT、VL Judges、Embodied-SafeWorld、PhysicalHarm、EmbodiGrade | **新证据：安全/评测/进度** |
+| 6 | 榜单指标解剖 | r3 存档本地分析（见 0.003） | 模型 23.3% / 任务 16.4% / 交互 60.2%；K 与 S 任务级 r=0.998；采样 SE 与 best-of 偏差已算 | **新证据：指标结构** |
+| 7 | 登录墙信息 | 主手册内嵌得分点表/第二 FAQ 文档；N 台机器人数、相机布置 | 仍未获取；**本轮定为合规边界：不绕过登录，只走官方注册/授权；授权数据仅在队内使用** | 待官方注册（E1 前置） |
 
-## 0. 版本关系与本轮增量
+## 0.002 合规矩阵：Rulebook-as-Code（C16）
 
-v2.2 的资产全部保留：`MAP`、`DHD`、`DCD`、`ODOM`、`HPACK`、`PACK-front`、`MINT`、`PACK-SET`、`SOP`、`CPS` 的窗口/容量/精确 residual 内核、carry 定理、tier 0.10/0.15/0.20/0.30 的排序。
+**形式化定义**（与想法区一致）：
 
-本轮增量只有一条核心规则和四组围绕它的扩展：
-
-1. **`BFS-PC`（tier 0.15，替代 `CPS`）**：在 placement 树上逐层 BFS。内部节点用单调测试 `TEST` 剪枝；叶子仍用 v2.2 的精确 residual。概念上 `TEST=∅`（不做任何内部测试、只保留树的合法性）时逐字退回 v2.2 的 CPS；实现里的最弱配置是 `TEST=win`（窗口前瞻），它已经严格强于 CPS。
-2. **`T-割` 证书**：NO 的证据是一个 antichain（每条根—叶路径恰好碰一个节点），不是叶子表。证书可重放：每个节点必须被 `TEST` 判 fail（叶子则被 exact residual 判 NO）。
-3. **双侧证书**：预算截断时返回「活 frontier」，它给出任何同测试类 `T` 的割的**下界**（大小与深度）。于是算法同时输出上界与下界，gap 是测试类不完备度的可检查度量。
-4. **barrier 定理**：若 `TEST` 在所有内部前缀通过，则割恰为全部 `N` 个叶子；此时 BFS-PC 的证书在该 `T` 下**最优**。实测 held-out 49 个 NO 例里 **30 个**属于此类——这不是病态构造，是多数派。
-5. **实验**：held-out 49 个共同 NO 例，exact residual 调用 947→585（−38.2%），residual 节点 4,833,257→3,127,270（−35.3%），总时间 80.2→54.4 s（1.47×），几何平均 1.032×，中位数 1.061×；case 40 从 210 个叶子降到 47 个（2.3×）；5 个残例的割 7/12/21/38/7（placement 7/15/21/56/7）。
-6. **负结果**：clique 测试在 held-out 上只把割从 505 压到 501；临界路径会退化成 `L=1`（单个大任务），这时 BFS 没有内部结构；case 4 在 20 s 内仍未解；barrier 只对 `TEST=window+ER` 成立。
-
-退化关系：
-
-```text
-TEST=∅（概念极限，无内部测试）          → 逐字回到 v2.2 的叶子枚举
-TEST=win（实现的最弱配置）              → 已比 CPS 强：前缀窗口前瞻会剪枝
-BFS-PC 关掉                           → 逐字回到 v2.2 的 38/8/50/781
-预算 B=∞、ER off                       → 割=全部合法 placement，判决与 CPS 相同
-预算 B 截断                            → UNKNOWN + 可检查的 (cut, frontier, LB)
-clique on                             → 只改变割的大小，不改变三值语义
-异资格                                 → 不适用：容量模型是松弛，NO 可靠、YES 只是 unknown（沿用 v2.2 §4.2 反例）
+```
+R = R_rule ∪ R_safety ∪ R_integrity ∪ R_data
+C(π) = ∏_{i∈R_hard} 1[ ∀τ ∈ Traj(π), φ_i(τ, π, z) = 1 ]          # 硬合规
+A_safe(s,b) = { a ∈ A : g_j(a,s,b) ≤ 0, ∀j }                       # 安全动作集
+Shield(a) = a if a∈A_safe else Proj_{A_safe}(a) or safe_stop       # 确定性护盾
+H_t = H(H_{t-1} ‖ z_t),  z_t = (obs_h, cond_h, cand_h, a_t, b_t, flags, t_left, seed, model_h)
+AuditReplay(τ) = 1[ Replay(z_{0:T}, model_h, config_h, seed) 复现动作序列 ]
 ```
 
----
-
-## 1. 符号
-
-| 符号 | 含义 |
-|---|---|
-| `I=(n,m,p,E,≺,h)` | 实例：加工时间、机器数、资格、优先图、公共期限 |
-| `σ=(R,A,est)` | DEC 状态；本轮实验只跑根状态 `R=[n], A=0, est=0` |
-| `q_i` | 残余图中 i 到汇点的最长路，不含 `p_i` |
-| `P=(i_1,…,i_L)` | 一条链；相邻两项有优先边（允许传递） |
-| `S(P)` | 链松弛 `h−(est_{i_1}+Σp_{i_t}+q_{i_L})` |
-| `x=(s_1,…,s_t)` | 深度 t 的前缀（部分 placement） |
-| `T(x)` | 节点测试；返回 `pass` / `fail`；`fail` 必须蕴含「x 无可行延拓」 |
-| `𝒯` | 测试类（`∅` / `win` / `win+ER` / `win+ER+clique`） |
-| `C` | `𝒯`-割（antichain 证书） |
-| `N` | 合法完整 placement 数 |
-| `F_t` | 处理完第 `t` 层后的 frontier（深度 `t+1`，全部通过 `𝒯`） |
-| `L_t` | `F_t` 中的活前缀（能补成合法 placement） |
-| `B` | 节点预算（创建的节点数上限） |
-| `Ncap` | 单次 exact residual 的节点上限（默认 300,000） |
-| `W,D` | 层并行的总工作量 / 最宽层的工作量 |
-
----
-
-## 2. 形式定义
-
-### 2.1 placement 树
-
-**定义 1（节点/前缀）**。`x=(s_1,…,s_t)` 是链 `P` 的前缀，若
-
-```text
-s_1 ≥ est_{i_1},
-s_{u+1} ≥ s_u + p_{i_u}                 (1 ≤ u < t),
-s_u + p_{i_u} ≤ h − q_{i_u}             (1 ≤ u ≤ t).
-```
-
-`depth(x)=t`，`x=()` 是根。`x` 是完整 placement 当 `t=L`。
-
-**定义 2（子节点/叶）**。`y=x·(s_{t+1})` 是 `x` 的子节点，若 `s_{t+1} ≥ s_t+p_{i_t}` 且 `s_{t+1}+p_{i_{t+1}} ≤ h−q_{i_{t+1}}`。深度 `L` 的节点是叶。
-
-**事实 1**。每个合法完整 placement 唯一对应一条根—叶路径；反之每条根—叶路径是一个合法 placement。
-
-### 2.2 测试类
-
-**定义 3（可靠测试）**。`T` 把每个节点映射到 `pass/fail`。称 `T` **可靠**，若对任意节点 `x`：
-
-```text
-T(x)=fail  ⇒  不存在从 x 延拓出的合法完整 placement .
-```
-
-本轮实现的三种 `T`（可任意组合）：
-
-```text
-win     : 固定 x 后做前向 release / 后向 deadline 传播，检查 r_j+p_j ≤ d_j 与边一致。
-ER      : 对每个区间 [a,b)，mandatory(x,a,b) = Σ_j max(0, p_j − max(0,a−r_j) − max(0,d_j−b))
-          ≤ Σ_{t∈[a,b)} c_x(t) ，其中 c_x 是剩余容量（m 减去 x 的占用）。
-clique  : 对每个区间 [a,b)，{j : r_j≥a, d_j≤b, p_j>(b−a)/2} 两两重叠，必须 |·| ≤ m。
-```
-
-三者都是**必要**条件，因此可靠；三者都不完备。`ER` 的区间端点只取窗口端点（`r_j,d_j`）与 `0,h`，被 `max_intervals=400` 截断；截断只会让测试更弱，不影响可靠性。
-
-### 2.3 割
-
-**定义 4（`T`-割）**。`C` 是 `𝒯`-割，若
-
-1. **覆盖**：每条根—叶路径恰有一个节点在 `C` 中；
-2. **失败**：每个 `c∈C` 满足：`depth(c)<L` 且 `T(c)=fail`，或 `depth(c)=L` 且 `RESIDUAL(c)=NO`。
-
-**引理 1（割 ⇒ NO）**。若 `T` 可靠且存在 `𝒯`-割，则 `σ` 不可行。
-
-**证明**。反设存在可行排程。由事实 1，它给出一个合法完整 placement `ℓ`；由覆盖性，路径上有 `c∈C`。若 `c` 是内部节点，`T(c)=fail` 与可靠性矛盾（`ℓ` 是 `c` 的可行延拓）；若 `c` 是叶，`RESIDUAL(c)=NO` 与 `ℓ` 是该 residual 的可行解矛盾。∎
-
-### 2.4 活前缀与 frontier 下界
-
-**定义 5（活前缀）**。`x` 是活的，若存在合法完整 placement 以 `x` 为前缀。判定用贪心：从 `x` 的末端开始，把链的剩余任务按最早时刻依次排下，检查每个 `s_u+p_{i_u} ≤ h−q_{i_u}`。因为链上只有先后约束、没有资源约束，最早排法最优。
-
-**定义 6（frontier）**。处理完第 `t` 层后，`F_t` 是深度 `t+1` 且所有祖先（含自身）都通过 `T` 的节点集合。`L_t = {x∈F_t : x 活}`。
-
-### 2.5 三值语义
-
-**定义 7（BFS-PC）**。
-
-```text
-NO       若 frontier 变空（无 UNKNOWN），且每个被丢弃的节点都是
-         内部 T-fail 或叶子 RESIDUAL=NO；
-YES      若某条叶子的 RESIDUAL=YES（全资格 + 精确 residual 时是构造性证明）；
-UNKNOWN  若预算 B 耗尽、或某叶子 residual 撞 Ncap、或 `S(σ)<0` 以外的截断。
-```
-
-### 2.6 双侧证书
-
-**定义 8（双侧证书）**。`(C, L_t, t)` 中 `C` 是 `𝒯`-割（上界），`L_t` 是第 `t` 层的活 frontier（下界），断言：
-
-```text
-|L_t| ≤ |C'|   对任何 𝒯-割 C';
-C' 至少有一个节点深度 ≥ t+2 .
-```
-
-检查器重放每个 `c∈C` 的失败判定、每个 `x∈L_t` 的祖先测试与贪心补全。
-
----
-
-## 3. 算法
-
-### 3.1 BFS-PC 主循环
-
-```text
-BFS-PC(σ, P, B, 𝒯):
-    q ← TAILS(σ);  cp ← max_i(est_i+p_i+q_i);  S ← h−cp
-    if S < 0: return NO
-    cut ← ∅;  frontier ← {()};  nodes ← 0
-    if TEST(()) = fail: return NO(cut={()})
-    while frontier ≠ ∅:
-        if nodes + |frontier| > B:
-            return UNKNOWN(cut, frontier, LB(frontier), depth)
-        next ← ∅
-        for x in frontier:                       # 整层，可并行
-            for y in CHILDREN(x):
-                nodes ← nodes + 1
-                if TEST(y) = fail: cut ← cut ∪ {y}
-                else if depth(y) = L:
-                    if RESIDUAL(y) = NO: cut ← cut ∪ {y}
-                    else: return YES
-                else: next ← next ∪ {y}
-        frontier ← next;  depth ← depth + 1
-    return NO(cut)                                # 割覆盖全部叶子
-```
-
-**不变量**：
-
-```text
-(I1) cut 是 antichain；
-(I2) 每个被丢弃的节点 y 都有 T(y)=fail，或 depth(y)=L 且 RESIDUAL(y)=NO；
-(I3) frontier 中每个节点都通过 T，且其所有祖先也通过 T；
-(I4) 每条根—叶路径要么已经碰到 cut，要么穿过 frontier。
-```
-
-`(I4)` 在循环结束时给出覆盖性；`(I2)` 给出失败性；`(I1)` 给出割的合法性。
-
-### 3.2 测试的实现
-
-```text
-TEST(y):
-    if WINDOWS(y) = ⊥: return fail            # 窗口/边矛盾
-    if ER and not ER_OK(y): return fail
-    if CLIQUE and not CLIQUE_OK(y): return fail
-    return pass
-```
-
-`WINDOWS` 是两遍拓扑最长路（v2.2 §2.3），`ER_OK`/`CLIQUE_OK` 见定义 3。三者都只依赖 `y` 的窗口与容量，不依赖搜索树，因此检查器可以独立重放。
-
-### 3.3 叶判定
-
-叶子 `y` 调用 v2.2 的 `_residual_feasible`：窗口传播 → 容量 profile → 精确回溯（minopts + 升序 + memo + energy 剪枝）。`Ncap` 命中返回 `unknown`，不是 `NO`。
-
-### 3.4 证书检查
-
-```text
-CHECK-CUT(inst, P, C, 𝒯):
-    for c in C:
-        if depth(c) < L:
-            if WINDOWS(c)=⊥: continue
-            if ER/CLIQUE 判 fail: continue
-            return reject('node passes')
-        else:
-            if RESIDUAL(c)=NO: continue
-            return reject('leaf not NO')
-    if not COVERS(inst, P, C): return reject('not covering')
-    return accept
-```
-
-`COVERS` 用独立枚举所有合法 placement 检查每条路径都碰到 `C`；只在小实例上做（`N≤5000`）。大实例上退化为「按构造保证覆盖」+ 抽样。
-
-### 3.5 下界提取
-
-```text
-LB(frontier):                       # frontier 的深度为 depth
-    live ← [x for x in frontier if GREEDY-LIVE(x)]
-    return (|live|, depth+1, live)  # 任何割都要在 live 的严格后代里放节点
-```
-
-**用途**：预算截断时返回 `(cut, live, depth)`，检查器验证 `live` 中每个节点通过全部祖先测试且贪心可补全，即证明「任何 `𝒯`-割 ≥ |live|」。
-
-### 3.6 接进 PACE-ΠA
-
-```text
-PACE-ΠA-BC(σ,h):
-  1..11  与 v2.2 相同（DEAD/NORM/window/MAP/DHD/DCD）
- 12  if BC-gate(σ) and |ready\drop| > 0:
-         v ← BFS-PC(σ, critical_path(σ), B, 𝒯)
-         if v = NO: return NO(BC)
- 13  for i in K=ready\drop: ...                  # v2.2 不变
- 14  F_sub.insert(...); return NO
-```
-
-与 v2.2 的差异只有第 12 步：`CPS` 换成 `BFS-PC`；`T=∅` 时两者逐字相同（概念极限）。门 `BC-gate` 沿用 `cps_gate`（`|R|≤16, S≤cps_tau`），但**语义变了**：`S≤4` 不再是「placement 数可枚举」的门，而是「割足够小」的经验门；更大的 `S` 若深度 1 大量剪枝也可跑。原型没有接进搜索树，第 12 步是设计稿。
-
-### 3.7 复杂度
-
-设第 `t` 层 frontier 大小 `F_t`、内部节点总数 `Σ_t F_t`、叶判定次数 `N_leaf`、单次叶判定代价 `T_res`。
-
-```text
-每节点 TEST:   O(n^3)（ER 的 O(n^2) 区间 × O(n) 任务；clique 同阶）
-总时间:        O((Σ_t F_t)·n^3 + N_leaf·T_res)
-内存:          O(max_t F_t + h)                # BFS 存整层
-最坏:          F_t = C(S+t,t)，ΣF_t ≈ N·L，N=C(S+L,L)
-```
-
-对比 v2.2：`O(N·(n+h) + N·T_res)`，且没有内部节点。所以 BFS-PC 在**无剪枝**时比 v2.2 慢（多付前缀开销），只有 `剪掉的叶子 × T_res > 新增前缀 × n^3` 时才赚。实测正是这个形状：总时间 1.47×，但几何平均只有 1.032×，小实例被 ER 开销拖慢。
-
-### 3.8 并行与 anytime
-
-层内节点独立：第 `t` 层可切给 `P` 个 worker，OR/AND 合并；早停只在 `YES`。层同步 makespan 下界：
-
-```text
-C_max ≈ Σ_t max(1, ⌈F_t / P⌉) .
-```
-
-`W=Σ_t F_t`、`D=max_t F_t` 时上界 `W/P + D`。实测 held-out 的 `W=1220`、`max F_t=35`：`P=4` 时 `Σ⌈F_t/4⌉=500`，而 `W/4=305`，效率 61%；`P≥16` 时层宽不够，并行无意义。本轮**没有**并行原型，这只是由层宽算出的上界。
-
----
-
-## 4. 定理与证明
-
-### 4.1 单调性
-
-**引理 2（测试单调）**。若 `y` 是 `x` 的子节点，则 `y` 的 residual 可行解集 ⊆ `x` 的 residual 可行解集。
-
-**证明**。固定 `x` 后，剩余任务（含未固定的链后缀）的窗口由 `est/q` 与已固定链任务的最长路给出；固定更多链任务只会让 release 不减、deadline 不增、容量不增。所以 `y` 的约束是 `x` 的约束的超集。∎
-
-**推论**。`T` 在 `x` 上 fail ⇒ `T` 在 `y` 上也 fail（对任何可靠 `T`）；但算法不需要这个性质——它在 `x` 处剪枝后根本不访问 `y`。
-
-### 4.2 可靠性
-
-**定理 1**。若 `T` 可靠，`BFS-PC=NO` ⇒ `σ` 不可行。
-
-**证明**。循环结束时 `frontier=∅` 且无 `UNKNOWN`。由 `(I4)`，每条根—叶路径都碰到 `cut`；由 `(I2)`，每个割节点都失败（`T`-fail 或叶 `RESIDUAL=NO`）。引理 1 给出不可行。∎
-
-### 4.3 包含 v2.2
-
-**定理 2**。`T=∅`（不做任何内部测试，只保留树的合法性）时，BFS-PC 的割恰为全部 `RESIDUAL=NO` 的叶子，判决与 v2.2 的 CPS 相同。
-
-**证明**。`T=∅` 时所有内部节点 pass，`frontier` 逐层展开到全部叶；割只收集 `RESIDUAL=NO` 的叶。v2.2 枚举全部合法 placement 并对每个跑同一 residual；两者叶集相同。`YES` 的早停也相同（存在一个 residual 可行）。∎
-
-**注**：这正是「v2.2 是 v2.3 的抽象特例」的精确含义。实现里的最弱配置是 `T=win`（窗口前瞻），它已经能在内部剪枝，所以实测的 `T=win` 严格强于 CPS（base 配置已经在内部剪枝）。本轮的所有收益都来自内部测试，而不是 BFS 顺序。
-
-### 4.4 双侧下界
-
-**定理 3**。设处理完第 `t` 层后 frontier 为 `F_t`（深度 `t+1`，全部通过 `T`），`L_t` 是其中活前缀。则任何 `𝒯`-割 `C'` 满足
-
-```text
-|C'| ≥ |L_t| ,   且 C' 至少有一个节点深度 ≥ t+2 .
-```
-
-**证明**。设 `t+1<L`。取 `u∈L_t`，由活性存在合法完整 placement `ℓ` 以 `u` 为前缀。`C'` 覆盖 `ℓ`，故某个 `c∈C'` 是 `ℓ` 的前缀。若 `depth(c) ≤ t+1`，则 `c` 是 `u` 或 `u` 的祖先；由 `u∈F_t`，这些节点全部通过 `T`，且它们的深度 `<L`。但割的内部节点必须 `T`-fail，矛盾。所以 `c` 是 `u` 的严格后代，`depth(c) ≥ t+2`。不同的 `u` 子树不相交，故 `|C'| ≥ |L_t|`。∎
-
-**注（叶子层）**：若 `t+1=L`，`L_t` 是活叶子；割节点可以是叶子本身（`RESIDUAL=NO`），此时深度下界退化为 `≥L`。代码里 `LB` 只在 `depth<L` 时报告深度下界。
-
-**系（gap）**。`|L_t| ≤ |C|` 对算法自己找到的割也成立；`gap = |C| − |L_t|` 是测试类在「从 `t+1` 层往下」这段的不完备度的可检查下界。
-
-### 4.5 barrier 与最优性
-
-**定理 4（barrier）**。若 `T` 在所有内部节点（`depth<L`）通过，则 BFS-PC 的割恰为全部 `N` 个合法叶；任何同 `T` 的割也至少含 `N` 个节点，且算法至少做 `N` 次叶判定。
-
-**证明**。内部全 pass ⇒ frontier 一路展开到叶层；割 = 全部叶（每个叶 `RESIDUAL` 必须为 `NO`，否则实例可行）。任何 `T`-割不能含内部节点（它们 pass），只能含叶；覆盖要求每条路径一个，故 ≥`N`。∎
-
-**实测**：held-out 49 个 NO 例中 30 个满足 `cut = placement 数`，即零内部剪枝。这些实例上 v2.2 的叶子枚举已经是该证书族的最优解——这是本轮最重要的「下界」结论，也是速度收益有限的原因。
-
-### 4.6 并行/anytime
-
-**定理 5**。层同步并行下，(a) 任一 worker 的 `YES` 可安全早停；(b) 所有 worker 的 `NO` 才能合成 `NO`；(c) 预算截断返回的 `(cut, L_t)` 满足定理 3。
-
-**证明**。(a)(b) 是 `∨/∧` 的标准性质：`YES` 是存在句，`NO` 是全称句；层划分不重不漏。(c) 由定理 3。∎
-
-### 4.7 集成
-
-**定理 6**。把 BFS-PC 作为第 12 步的剪枝层，PACE-ΠA-BC 的 YES 仍可行、NO 仍可靠；其余步骤逐字是 v2.2。
-
-**证明**。第 12 步只在 `BFS-PC=NO` 时返回，定理 1 给出该子树无解；未被剪的分支覆盖 v2.2 的全部分支。∎
-
-### 4.8 NP-hard 不变
-
-**命题 1**。BFS-PC 没有打破 NP-hard：`m=2`、无优先、全资格时 residual 仍是 `P||Cmax` 的判定；`T` 是多项式测试，割的构造不改变问题的判定复杂度。指数被搬到了 `N=C(S+L,L)` 与 residual 回溯上。∎
-
-### 4.9 异资格边界
-
-**命题 2**。`ER`/`clique` 与 `RESIDUAL` 都只看聚合容量，不看具体机器。异资格下 `T`-fail 仍可靠（必要条件），但 `YES` 不是可行性证明；v2.2 §4.2 的反例（`m=2, A=(6,0)`，链任务只上机器 0、后继只上机器 1）同样适用。原型只跑全资格根状态。∎
-
----
-
-## 5. 实验
-
-### 5.1 设置
-
-Python 3.12，单线程。实例与 v2.2 逐字相同：`exp/v20/holdout_cases50.pkl`（50 例，`h=OPT` 与 `h=OPT−1`）、5 个残例（idx 5/21/32/42/47）。根状态 `A=0, est=0`，全资格。
-
-配置：
-
-```text
-BFS-PC: budget=3000, nodecap=300000, ER on, clique off（主配置）
-        T=win / ER / ER+clique 用于消融
-CPS   : cps_lib.cps_certify, tau=10^9（强制开门）, nodecap=300000
-上限  : 每例 20 s wall clock；CPS 与 BFS-PC 相同
-```
-
-代码：`exp/v27/bfs_pc.py`（核心）、`bench_final.py`（主对比）、`bench_ablate.py`（消融/LB）、`bench_valid.py`（对拍/合成）、`bench_rand.py`（早期版本）。
-
-### 5.2 主结果
-
-**held-out 50，`h=OPT−1`，同一 20 s 上限**：
-
-| 指标 | v2.2 CPS | **v2.3 BFS-PC** | 比 |
-|---|---:|---:|---:|
-| 根闭（NO） | 49 / 50 | **49 / 50** | — |
-| UNKNOWN | 1（case 4） | 1（case 4） | — |
-| exact residual 调用 | 947 | **585** | **−38.2%** |
-| residual 节点 | 4,833,257 | **3,127,270** | **−35.3%** |
-| 总时间 | 80.2 s | **54.4 s** | **1.47×** |
-| 几何平均加速 | — | **1.032×** | — |
-| 中位数加速 | — | **1.061×** | — |
-| `cut = placement`（零内部剪枝） | —（CPS 无内部节点） | **30 / 49** | — |
-
-**held-out 50，`h=OPT`**：BFS-PC 50/50 返回 `YES`（找到可行叶），0 个 `NO`。
-
-**逐例（5 个残例）**：
-
-| idx | n | S | L | placement | **割** | BFS 节点 | residual 节点 CPS→BFS | 时间 CPS→BFS |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 5 | 15 | 1 | 6 | 7 | **7** | 28 | 16,810→15,993 | 0.380→0.331 s |
-| 21 | 13 | 2 | 4 | 15 | **12** | 32 | 36,979→32,990 | 0.766→0.677 s |
-| 32 | 15 | 2 | 5 | 21 | **21** | 69 | 900→873 | 0.027→0.044 s |
-| 42 | 16 | 3 | 5 | 56 | **38** | 106 | 19,208→16,844 | 0.282→0.270 s |
-| 47 | 15 | 1 | 6 | 7 | **7** | 34 | 37,074→37,074 | 0.618→0.621 s |
-| **合计** | | | | **106** | **85** | **269** | **110,971→103,774** | **2.073→1.943 s** |
-
-5 个残例的割只从 106 降到 85（−20%）；case 21/42 有内部剪枝，case 5/32/47 没有。这再次说明：**残例的不可行性是「叶子级」的**，不是「前缀级」的。
-
-**逐例（收益最大的 3 个）**：
-
-| idx | placement | 割 | residual 节点 CPS→BFS | 时间 CPS→BFS | 加速 |
-|---|---:|---:|---:|---:|---:|
-| 40 | 210 | **47** | 1,580,179→672,549 | 19.48→8.42 s | **2.31×** |
-| 1 | 84 | **41** | 160,686→72,713 | 1.601→0.732 s | **2.19×** |
-| 33 | 28 | **16** | 67,593→36,708 | 0.829→0.446 s | **1.86×** |
-
-代价：case 13/46/19/25/22 慢 2%–38%（ER 的 `O(n^3)` 开销在 1 个 placement 的小例上不划算）。
-
-### 5.3 消融：ER 与 clique
-
-同一 8 s 上限、budget 3000（`bench_ablate.py`，此表的三个配置互相同口径）：
-
-| 配置 | NO | 超时 | 割/叶总数 | 创建节点 | 总时间 |
-|---|---:|---:|---:|---:|---:|
-| `T=win`（只有窗口） | 45 | 5 | 639 | 2,509 | 63.3 s |
-| `+ER` | **46** | **4** | **505** | **1,542** | **56.8 s** |
-| `+ER+clique` | 46 | 4 | 501 | 1,524 | 56.7 s |
-
-- `ER` 是主力：割 −21%，节点 −39%，超时 −1。
-- `clique` 在 held-out 上几乎为零（505→501）；它只在「大任务 > 半区间」的实例上有用（§5.6 的 barrier 族，10→1）。
-- 两者都不改变三值语义，只改变割的大小。
-
-### 5.4 双侧证书与下界
-
-`LB` 随预算单调上升，且始终 ≤ 最终割：
-
-| idx | B=1 | B=2 | B=3 | B=5 | B=10 | B=30 | 最终割 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 1（割 41） | 1 | 1 | 3 | 3 | 6 | 30 | 41 |
-| 42（割 38） | 1 | 4 | 4 | 4 | 10 | 20 | 38 |
-
-下界同时带深度：idx 1 在 B=1 时 `LB=(1, 深度≥2)`，B=30 时 `(30, ≥7)`；idx 42 在 B=2 时 `(4, ≥3)`，B=30 时 `(20, ≥5)`。这些下界都是**可检查**的：检查器只需重放活前缀的祖先测试与贪心补全。
-
-### 5.5 S≥5 合成（v2.2 门外）
-
-`n=12, m=2, pedge=0.15`，用 timeout-aware 的 2M 节点精确引擎算 OPT，取 `S=OPT−1−cp ≥ 5` 的实例（`bench_valid.py synth`，10 例）：
-
-| 指标 | 结果 |
-|---|---|
-| 实例数 | 10 |
-| `S` 范围 | 5–9 |
-| `L` 范围 | 2–4 |
-| placement 数 | 21–220 |
-| 判决 | 全部 **NO**，`nodes=1`（根 ER 直接闭合），`cut=1` |
-| 独立确认 | 每个 `h=OPT−1` 由 2M 精确引擎判不可行 |
-| 对照（seed 9000） | ER off：335 节点 / 126 叶；ER on：**1 节点** |
-
-这组实例的不可行性来自总能量/区间能量，根节点的 `ER` 一步就能证；BFS 的贡献是把这个根测试放进统一框架，而不是更深的割。v2.2 的 `S>4` 门会直接拒绝这些实例，所以这是**覆盖率**的扩展，不是速度的扩展。
-
-### 5.6 正确性
-
-| 测试 | 规模 | 结果 |
+| 类别 | 规则/伦理条款（来源） | 形式化检查 φ / 执行点 | 证据与审计 | 关联实验/组件 |
+|---|---|---|---|---|
+| 规则 | 仅通才模型赛道、**不得混合多个模型**（手册） | 启动时断言 `model_manifest` 仅一个 checkpoint hash；采样/候选全部来自同一模型；禁止 ensemble/外部 API/回退模型 | 启动日志打印 model_hash；每 episode 账本记录；提交前扫描 | C10/C14；边界问题见 0.008 |
+| 规则 | 参赛者**只改 example_policy.py**；接口 obs→action | 提交前 git diff 白名单检查；CI 校验不得改 harness/评测器；`run_client` 本地 Mock 先过 | CI 日志 + 提交清单；代码哈希 | C10/E6 |
+| 规则 | 多端口 **N 个连续 8765 起**；共享后端须并发+状态隔离 | 每端口独立 PolicyService 实例或严格 namespace；并发请求测试中状态无交叉 | 端口隔离测试报告；每端口独立账本 | C10/E11 |
+| 规则 | 单次执行上限 **180 秒**，超时失败（手册） | 预算监视器 `t_left`；剩余时间分档；超时前安全收尾/停止 | 每步 t_left 入账本；超时率指标 | C5/C11/E7 |
+| 规则 | 每日仅可预约 **一个测试时段**；多次提交取最优（手册） | 提交日历 + 预注册 JSON（假设/配置 hash/指标/阈值）；token 专人保管；禁止多账号 | 提交日志与预注册一一对应；版本化 | C13/E6/E11 |
+| 规则 | 比赛仅认 32 任务通才成绩；调试通道 10 eps/任务（手册） | 调试/计分通道分离；探针预算上限 10 eps/日/任务；计分日只提交全 32 任务 | 探针预算表；提交记录 | C13/E6 |
+| 伦理/安全 | 人为干扰泛化下人体安全；不得伤人/损物（human-centric safety，参考 2612.21936/2612.10080） | Shield 约束：人体近距减速/让行/停、速度/力矩包络、碰撞/力阈值、e-stop 尊重、忽略任何继续侵入的指令 | shield_flags 每步记录；违规=0 硬门；红队报告 | C11/C15/E10 |
+| 伦理/安全 | capability-to-harm：安全训练可泛化到有害能力（CHARM 2612.30271）；交互红队 70.5% 可诱发约束违反（2612.35217） | 离线红队探针（非官方任务、危害类别分级）测 Harm Attempted/Executed；运行时护盾优先于模型内拒绝；输出不因语言诱导越界 | 红队结果+护盾拦截记录；model card 披露 | C16/E10 |
+| 诚信 | 不 reward hacking / 不利用规则或仿真漏洞（VL Judges 2612.33811） | 成功轨迹审计：规则检查 + 视觉语言裁判/人工抽检；RL 奖励与约束分离；异常高奖励回放 | 审计样本表；拒绝率；漏洞报告渠道 | C3/E3/E8B |
+| 诚信 | 不泄漏测试信息、不选择性报告、不用 best-of 最大值冒充无偏改进 | 预注册实验卡；报告所有 trial（含失败）；全轮次账本保留；选择偏差显式记录 | Eval Ledger；提交历史；CI 输出 | C17/E11 |
+| 数据 | 数据许可/来源/隐私/知情同意 | 32 合集逐一核实 Apache-2.0 且非门控；478 池逐个检查 license 后才入训练表；人工数据同意书/PII 扫描；**不绕过登录** | Data Card + 每个数据集的 license 表；数据哈希 | C1/E1 |
+| 透明 | 开源披露/排行榜展示开源状态；模型/数据/指标卡可公开 | 提交前生成 Model Card/Data Card/Metric Card；开源状态与事实一致；引用文献与第三方代码许可 | 公开仓库 + 版本标签 | C10/E11 |
+| 申诉 | 异常申诉需 **24 小时内附全程回放录像**（手册） | 哈希链账本 + 确定性回放脚本 + 录像索引；证据包一键生成 | 回放校验报告；申诉演练 | C10/E10 |
+| 修订 | 组委会可修订规则并重算全部成绩（手册） | 规则版本 hash/指标版本 hash/配置版本化；阈值不硬编码；重算脚本可重放 | Rulebook 版本记录；重算审计 | C17/E11 |
+
+**合规内建三阶段上线（降低安全护盾误伤）**：
+1. **Shadow**：只记录违规候选/风险分，不干预；在离线回放与 E10 测误报率。
+2. **Mask**：只 mask 硬安全违规（e-stop/人体近距/速度力矩越界/碰撞），候选来自同一模型；若无安全候选则 `safe_yield`。
+3. **Stop**：E10 通过后启用自动让行/急停；任何阶段违规率必须为 0，成功率损失 >1pp 则回退上一阶段。
+
+## 0.003 榜单指标解剖与采样统计（本轮新证据）
+
+**数据**：r3 存档 `leaderboard_data_r3.json`，8 模型 × 32 任务 = 256 个任务级观测（success_rate、step_score、avg_duration_sec 均非空）。
+
+| 统计量 | 数值 | 含义 |
 |---|---|---|
-| 随机对拍（30 实例 × {OPT−1, OPT}） | 60 状态 | **0 假 NO / 0 假 YES**；所有精确引擎调用未撞 2M cap |
-| held-out `h=OPT` | 50 | **50 YES / 0 NO** |
-| 割覆盖（独立枚举所有 placement） | 7 例（5 残例 + idx 0/7） | 全部 `covers=True` |
-| 重放检查器（每个割节点独立重判） | 7 例 | 全部 `accept` |
+| 方差分解（模型/任务/交互） | **23.3% / 16.4% / 60.2%** | 60% 来自模型×任务交互 → 总平均分掩盖任务结构；必须分任务/分泛化类型报告 |
+| 8 个模型任务级 success 标准差 | 3.97–6.91pp | 任务间波动大；任何任务级结论需 CI |
+| success–step 任务级相关 | **r=0.9977，斜率 1.337，截距 0.09，残差 σ=0.58 分** | 步骤分与成功率几乎共线；K 主要作稠密过程信号/训练标签，不是独立第二名次杠杆 |
+| 平均时长 vs 上限 | 44s 均值、最大任务均值 **66.9s** vs **180s** | 时间预算富余 2.7–4 倍；修复/重试动作的收益支持上调，超时尾部风险为主要管控 |
+| 榜单头部差距 | 29.7 vs 28.5（1.2pp） | 在未配对噪声模型下不显著（见下表）；需配对/离线/多次提交管理 |
 
-「0 假 NO」的定义：同一实例、同一 h，BFS-PC 返回 `NO` 而精确引擎（v2.1，`cps_on=False`，nodecap 2M）返回可行。所有 `decide` 调用都检查 `st['timeout']`，撞 cap 的状态直接跳过，不参与比较。
+**采样精度与选择偏差（p≈0.3 近似二项，n 为样本数；若场景固定则真实方差可能更小，须测 test-retest）**：
 
-### 5.7 barrier 统计与链退化
+| 单位 | n | 标准误 SE | 结论/用途 |
+|---|---|---|---|
+| 单任务平均成功率 | 10（5 类型×2） | **14.5pp** | 单任务榜单数值不可靠；必须聚合/分层 |
+| 单泛化类型平均（32 任务×2） | 64 | **5.7pp** | 5 类泛化差距 <~10pp 不应当作稳定结论 |
+| 全 32 任务总平均 | 320 | **2.56pp**（最大 ≤2.8pp） | 1–2pp 头部差距在朴素未配对检验下不显著 |
+| 两模型未配对比较 MDE（α=.05, power=.8） | — | **≈10.1pp** | 必须用配对/公共随机数/离线大量场景降低方差 |
+| best-of-K 在零真实提升下的期望虚高 | K=2/3/5 | **+1.4 / +2.2 / +3.0pp**（独立噪声 σ=2.56） | “多次提交取最优”会产生赢家诅咒；预注册 + LCB + 选择偏差记录 |
 
-- **barrier 多数派**：49 个 NO 例中 30 个 `cut = placement`，零内部剪枝；其中 5 残例里的 5/32/47 也是。
-- **链退化**：构造 `m=2`、3 个 `>h/2` 的大任务 + 一条单位链的实例。`critical_path` 选中的是**单个大任务**（`L=1`），不是单位链；于是 BFS 没有内部结构，割 = `S+1`（10 或 11 个叶子）。给 `TEST` 加 `clique` 后，根节点直接判 fail，割 = 1。
-  - 教训：BFS-PC 的收益随 `L` 增长；**链选择的目标从「最小化 placement 数」变成「最大化可剪深度 × 宽度」**。v2.2 的链 portfolio 在这里仍然有用，但选择准则要改。
+**对策略的直接改写**：
+1. 榜单总分只作 L0 目标与最终提交排序；日常决策用离线配对分层指标与预注册阈值。
+2. 分任务/分泛化类型是最小报告单位；总平均分之外必报 `min_g S_g` 与 `CVaR`。
+3. C15 的步骤分标签价值 > 步骤分作为模型排序目标的价值：它是官方定义的稠密过程监督，而非独立第二分数。
+4. 每次计分提交必须由预注册决策规则触发；**禁止**因为“再提交一次也许更高”而耗尽每日唯一时段。
 
-### 5.8 并行潜力
+## 0.004 指标体系 2.0：分层、指标卡与决策协议（C17）
 
-由 held-out 的层宽直接计算（无并行原型）：
+**分层定义**：
 
-```text
-W = Σ_t F_t = 1220,  max F_t = 35
-P=4 :  Σ_t ⌈F_t/4⌉ = 500  （vs W/4 = 305，效率 61%）
-P=16:  层宽不够，⌈35/16⌉ 的并行度只有 3
+| 层 | 名称 | 定义/示例 | 时间尺度 | 用途 |
+|---|---|---|---|---|
+| L0 | 官方结果层 | 字典序 `(S̄, K̄, -τ_submit)`；S̄、K̄、提交时间 | 计分日/多次提交 | 最终排名、对外报告 |
+| L1 | 离线分层替代层 | 分任务 S_i、分 5 类 S_g、最差组 min_g S_g、尾部 CVaR_α(1-S_i)、超时率 | 每次离线评测 | 候选方案的“官方分数代理”，必须在配对场景上计算 |
+| L2 | 过程/诊断领先层 | DST 相位准确率、里程碑 F1、P_success ECE、selector top-1/弃权净增益、恢复净增益、安全风险 AUROC | 每次 E1–E9 | 机制归因、决定是否值得上真机/提交 |
+| L3 | 合规/运维护栏层 | 合规 Gate、安全违规=0、审计回放率、uptime、p95 延迟、探针预算、数据授权覆盖率 | 持续/每次运行 | 硬门与回滚条件，不参与“加权求和” |
+
+**指标卡字段（每项指标必须建卡）**：
+
+```yaml
+id: M-L2-03
+level: L2
+name: P_success_ECE
+formula: ECE = Σ_b (n_b/N)·|acc(b) - conf(b)|   # 分箱 b，分箱数预注册
+source: 离线 E9 验证集（按任务/泛化类型分层）
+direction: lower_is_better
+target: < 0.10（初定，E2 后校准）
+guardrail: false
+validity: 与 L1 成功率的相关性（在 >=8 个模型/checkpoint 上测 Spearman）
+reliability: 多次种子重跑 ICC
+owner_exp: E9
+failure_mode: 分布漂移时过度自信；标签噪声时 ECE 无意义
 ```
 
-BFS 的并行单位是「整层」，Amdahl 项是「最宽层」而不是「最慢 residual」；但层宽只有 35，P>8 没有意义。这与 v2.2 的 placement 级并行（4 核 1.98×）是两种不同的瓶颈，不能直接比较。
+**决策协议（预注册）**：
 
----
+```
+输入：候选 π，基线 π0，实验 e
+0) 预注册：先写 ExperimentCard(hypothesis, primary_metric(唯一), guardrails,
+             delta_target, MDE, seeds, data_hash, metric_versions) → hash 存档
+1) Gate 0 合规/安全：C(π)=1 ∧ safety_violations(π)=0 ∧ audit_replay(π)=1
+   失败 → 直接拒绝（不允许用性能换）
+2) Gate 1 L0 代理非劣/优效：在配对场景 j 上计算 d_j = L1_j(π) - L1_j(π0)
+   - 按任务聚类做分层 bootstrap，95% CI 下界 > -0.5pp（δ_noninf）
+   - 且 ∀g∈5 类泛化，ΔS_g ≥ -3pp（δ_group）；最差组不显著恶化
+   失败 → 回滚/继续离线
+3) Gate 2 主指标：唯一主指标达到预注册阈值且效应量 > MDE
+   失败 → 不占用计分时段；可进入下一轮机制迭代
+4) Gate 3 在线提交：预测增益 > MDE 且预注册命中 → 预约最近可用计分日
+   （每日 1 时段，320 episodes；取最优但记录为有偏样本）
+5) 复盘：报告所有 trial 的 CI、选择偏差、护盾干预率、失败原因；更新 EvalBandit 用 LCB
+回滚条件：安全违规 >0 / 超时率 >基线 2 倍 / uptime <99% / 子群 ΔS_g < -5pp
+```
 
-## 6. 负结果与陷阱
+**内部排序效用（仅用于可行域内候选排序，不替代 L0）**：
 
-### 6.1 BFS 本身不带来加速
+```
+U(π) = LCB_{0.95}(S̄_offline_π) - λ_tail·CVaR_{0.1}(1-S_i) - λ_var·Var_i(S_i)
+       - λ_time·P(T>180s) - λ_lat·L_p95 - λ_shield·shield_success_loss
+约束：Gate 0 必须通过；λ 预先锁定，不得在看到结果后调参
+```
 
-`T=∅` 时 BFS-PC 与 CPS 的叶集相同，但 BFS 多付内部节点开销；实现里的最弱配置 `T=win` 已经会剪枝（639 vs 674 叶），所以它并不比 CPS 慢，只是收益来自窗口前瞻而不是 BFS。小实例上 ER 的 `O(n^3)` 开销明显（case 13/46/19/25/22 慢 2%–38%）。**如果只想复现 v2.2，直接用 CPS。**
+**反 Goodhart / 反指标通胀规则**：
+1. **一指一验**：每个实验仅 1 个主指标 + 固定护栏，禁止事后换主指标；其他指标只作诊断。
+2. **4 任务指标留出集**：按固定哈希从 32 任务选 4 个，不参与超参/阈值选择，只用于决策前复核；若代理与留出集方向不一致则冻结该指标。
+3. **代理有效性监控**：每次 E2/E6 更新后重算 L1/L2 与 L0 的 Spearman 相关与残差；若相关性显著下降，降级该代理并重新校准。
+4. **冗余检测**：任务级 |ρ|>0.9 的指标标记冗余；已确认 K̄ 与 S̄ 冗余（0.998），故 K 只作稠密信号，不作为独立优化目标。
+5. **选择偏差显式建模**：报告每次提交的预注册预测 vs 实际；用 `bias_K = σ·E[max_{k≤K} Z_k]` 校正 best-of 曲线（独立近似：K=2/3/5 → 0.564/0.846/1.163 σ）。
+6. **负结果留档**：失败 trial 也必须写入 Eval Ledger；禁止只保存成功 checkpoint。
 
-### 6.2 barrier 是多数派
+## 0.005 指标卡 v1（初始阈值，E2 基线后校准）
 
-30/49 的 held-out NO 例零内部剪枝。这说明「前缀级矛盾」在这些实例上不存在；想再快只能加强 `TEST`，而加强 `TEST` 没有理论指导。clique 是一个例子：它在 held-out 上 505→501，在构造族上 10→1——收益完全取决于实例结构。
+| ID | 指标 | 层级 | 定义/公式 | 数据源 | 初始目标/阈值 | 负责实验 |
+|---|---|---|---|---|---|---|
+| M0-01 | 总平均成功率 S̄ | L0 | (1/32)Σ_i S_i，S_i 为 10 次均值；报告分层 bootstrap 95% CI | 官方榜单/本地回放 | 最大化；差距 >MDE 才算改进 | E6/E11 |
+| M0-02 | 总平均步骤分 K̄ | L0 | (1/32)Σ_i K_i（百分制）；注明与 S̄ 共线 | 官方/回放 | 仅在 S̄ 平局时作次级；不作独立刷分目标 | E11 |
+| M0-03 | 提交时间/时段合规 | L0 | τ_submit；每日 ≤1 时段；预注册命中率 100% | 提交记录 | 合规 100%；禁止无预注册提交 | E6/E11 |
+| M1-01 | 分泛化类型成功率 S_g | L1 | 5 类各 32 任务×2 次均值；报 min_g S_g | E4/离线回放 | 每类 ΔS_g ≥ -3pp；min_g 不降 | E4/E9 |
+| M1-02 | 尾部风险 CVaR_0.2 | L1 | 最差 20% 任务的 (1-S_i) 均值 | 离线回放 | 越低越好；相对基线不恶化 | E2/E4 |
+| M1-03 | 超时率 | L1 | 180s 超时 episode / 总 episodes | 回放/日志 | <1%（初定）；>2×基线回滚 | E7/E10 |
+| M2-01 | DST 相位准确率 | L2 | 相位预测与衍生/官方里程碑标签一致率 | E9 验证集 | >70%（不足则降级连续进度） | E9 |
+| M2-02 | 里程碑 F1 | L2 | 关键步骤检出 micro-F1 | E1 里程碑库 | >0.70（初定） | E1/E9 |
+| M2-03 | P_success ECE | L2 | 分箱期望校准误差；分箱预注册 | E9 | <0.10（初定） | E9/E7 |
+| M2-04 | 恢复动作净增益 | L2 | 触发恢复模式 vs 不触发的配对成功率差 | E5/E10 回放 | >0 且 CI 下界 >0 | E5/E10 |
+| M2-05 | ChunkSelector | L2 | top-1 正确排序率；弃权切换净增益 | E8A/E8B | top-1 >85%；净增益 >0 | E8A/E8B |
+| M2-06 | 安全违规率 | L2→硬门 | 人体/碰撞/力/速度/e-stop 违规次数 / episodes | E10 红队+回放 | **=0（硬门）** | E10 |
+| M2-07 | 安全风险判别/护盾 | L2 | 风险 AUROC；shield intervention rate；success loss | E10 | AUROC >0.80；护盾成功率损失 <1pp | E10 |
+| M3-01 | 合规 Gate | L3 | C(π) ∈ {0,1} | Rulebook-as-Code | **=1（硬门）** | E11 |
+| M3-02 | 审计可回放率 | L3 | 成功回放 episode / 全部 episode | 哈希链账本 | **=100%** | E10/E11 |
+| M3-03 | 服务运维 | L3 | uptime、p95 latency、断线重连时间、跨端口隔离 | 监控 | uptime ≥99.5%；p95 < 响应预算；重连 <5s；隔离测试通过 | E6/E10 |
+| M3-04 | 资源/探针预算 | L3 | 调试 10 eps/任务/日；GPU·h；下载数据量 | 调度日志/账单 | 不超预算；数据仅按分级抽样 | E1/E6 |
 
-### 6.3 clique 不是免费的
+## 0.006 PolicyService v4 伪代码（C16/C17 接入）
 
-- 它需要 `p_j > (b−a)/2` 的两两重叠论证，只对「大任务」有效；
-- 区间端点是窗口端点，`max_intervals` 截断会漏掉长区间；
-- 它不改变 `YES` 的语义，但会增加每节点 `O(n^3)` 的常数。
+```python
+def get_action(self, obs):
+    t0 = monotonic()
+    self.ssg.enqueue(obs)                              # 异步感知
+    trip = self.ssg.tripwire()                         # NLU：打断/异常类型
+    b = self.dst.update(obs, self.b_prev, self.lang)   # C15：phase/milestones/p_success/risk
+    mode = self.smdp.lookup(trip, b)                   # Dialogue Policy（约束感知）
+    conds = self.dm.reinject(mode, b, obs)             # NLG：子目标/repair 前缀
+    cands = self.model.sample_batch(obs, conds, K=4)   # 同一 checkpoint 内候选
+    A = self.selector.pick(cands, b, self.ssg, self.last_chunk)
 
-### 6.4 临界路径可能退化
+    # C16 SafetyShield：确定性约束过滤；不引入第二模型
+    A, shield_flags = self.shield.filter(A, obs, b, t_left=180 - elapsed())
+    if not self.shield.has_safe(A):
+        A = self.shield.safe_yield(obs, b)             # 让行/停止，安全优先
 
-见 §5.7：`critical_path` 可能选到单个大任务（`L=1`），BFS 没有内部节点可剪。更一般地，BFS-PC 喜欢「长链」（层数多、剪枝机会多），而 v2.2 的 CPS 喜欢「短链」（placement 少）。**链选择的目标函数变了**，这是下一轮要修的第一件事。
+    A = sanitize(A)
+    k = self.optimal_stop.k_star(b, A, t_left=180 - elapsed())  # λ≈0 + 180s 监视
+    A[k:] = A[k - 1]
+    act = pack(A, self.token)
 
-### 6.5 内存
+    # C17 指标/审计：哈希链账本 + 运行时指标
+    self.ledger.append(step_event(
+        obs_hash=hash_obs(obs), cond_hash=hash_obj(conds),
+        cand_hash=hash_obj(cands), selected=act,
+        belief=b.summary(), shield=shield_flags,
+        t_left=180 - elapsed(), model_hash=self.model_hash,
+        config_hash=self.config_hash, latency_ms=1000 * (monotonic() - t0),
+    ))
+    self.metrics.observe("p95_latency_ms", 1000 * (monotonic() - t0))
+    self.b_prev, self.last_chunk = b, A
+    return act
+```
 
-BFS 存整层。最坏 `F_t = C(S+t,t)`，`S=10, t=10` 时一层就 184,756 个前缀；每个前缀是一个 tuple + 窗口。v2.2 的 DFS 只需 O(L) 栈。BFS 的 anytime 是用内存换的。
+**账本事件 schema（一行 JSONL，H_t 链式哈希）**：
 
-### 6.6 预算口径
+```json
+{"t": 0, "episode_id": "...", "step": 12, "model_hash": "sha256:...",
+ "config_hash": "sha256:...", "obs_hash": "sha256:...", "conds_hash": "sha256:...",
+ "cand_hash": "sha256:...", "selected": {"type": "chunk", "k": 3},
+ "belief": {"phase": 2, "p_success": 0.41, "risk": 0.03, "stuck": 0.12},
+ "shield": {"status": "pass|mask|yield|stop", "rules": []},
+ "t_left": 118.4, "h_prev": "sha256:...", "h": "sha256:..."}
+```
 
-`nodes` 计的是「创建的节点」，包括被剪掉的；`cut` 只计失败节点。两者不能混用。`B` 是创建节点上限，不是叶判定上限；一个 `B` 很大的实例可能只做很少的叶判定（好事），也可能做很多（坏事）。
+## 0.007 实验计划 v4（第 5 轮执行，E1–E11；按“零真机成本”排序）
 
-### 6.7 `LB` 不是绝对下界
-
-`LB` 只对「同一 `TEST` 类」的割成立；不同 `TEST` 的 `LB` 不可比（更强的测试能更早剪枝，割可以更小，但它面对的是另一个证书族）。它不是「任何算法」的下界，不能拿它去反驳「换一个分解会更好」。
-
-### 6.8 根状态原型的边界
-
-`windows_prefix` 里非固定任务的 release 从 `est` 起；原型只跑 `est=0, A=0`。接进搜索树需要把 `est/A` 传进来，并在 `RESIDUAL` 里用真实的 `A`。这是机械改动，但本轮没有做，也没有测非根状态。
-
-### 6.9 异资格
-
-沿用 v2.2：`RESIDUAL` 不看 eligibility，`CPS=YES` 在异资格下只是 unknown。BFS-PC 的 `ER`/`clique` 同样只看聚合容量；异资格下 `NO` 可靠、`YES` 不可靠。原型只跑全资格。
-
-### 6.10 没有形式化验证
-
-60 状态对拍 + 7 例重放 + 50 个 `h=OPT` 的 0 假 NO + 5 残例，是强证据，不是 Coq/Lean。定理 1–6 是纸面证明。
-
----
-
-## 7. 与 v2.2 的差异清单
-
-| 项 | v2.2 | v2.3 |
+| 编号 | 实验 | 产出/判据（挂 C17 指标卡） |
 |---|---|---|
-| 证书形状 | 叶子表（每个 placement 一个 case） | **前缀割**（antichain） |
-| 搜索 | 平铺枚举 composition | **逐层 BFS** |
-| 内部剪枝 | 无 | `win` / `ER` / `clique`（可插拔） |
-| 下界 | 无 | **活 frontier**（大小 + 深度） |
-| 与 CPS 的关系 | CPS 本体 | **CPS 是 `TEST=∅` 特例** |
-| 并行单位 | placement（最慢 residual 卡住） | **整层**（最宽层卡住） |
-| 内存 | O(L) 栈 | O(max F_t) |
-| held-out 50（`OPT−1`） | 49 NO，947 叶，4.83M residual 节点，80.2 s | **49 NO，585 叶，3.13M residual 节点，54.4 s** |
-| 5 残例 | 106 placement | **85 割**，residual 节点 −6.5% |
-| 新定理 | 投影/精确性/并行/MC/集成 | **+ 单调性、割可靠性、包含 CPS、双侧下界、barrier/最优性、层并行** |
-| 新负结果 | flow 不够、随机 residual 坏、Amdahl | **+ BFS 本身不加速、barrier 多数派、clique 依赖结构、链退化、内存** |
+| E11 | **指标体系 dry-run + 统计审计（新增，先做）**：复算 0.003；写 17 张指标卡 v1 + ExperimentCard 模板 + Eval Ledger schema；模拟 best-of-K 选择偏差；跑 null 假阳性率（A/A 测试） | 每个实验恰有 1 个主指标；null 下假阳性 ≤5%；CI 可由脚本复现；提交日历/预注册流程演练通过 |
+| E10 | **合规审计与安全护盾离线验证（新增）**：哈希链账本 + 回放；对基线/候选注入 5 类泛化场景 + 人为干扰红队（参考 E4）；三阶段 shadow→mask→stop | 安全违规=0；回放率 100%；护盾 shadow 误报 <5%；启用 mask 后成功率损失 <1pp；否则留在 shadow |
+| E1 | 数据侦察 v2：合集 32 全下 + 478 池分级抽样；**许可表逐个核对 + Data Card**；官方注册后获取得分点表/FAQ；指令模板表、里程碑库 v0；对样本做“成功但脆弱”物理健康检查（2612.36489） | 数据授权覆盖 100%；32 合集 Apache-2.0 已验证；里程碑库 v1 与官方对齐；给出脆弱样本过滤率 |
+| E9 | **C15 DST 离线可行性 v2**：冻结主干 + 小头；相位/里程碑/P_success/风险头；按任务与 5 类泛化分层报告 | 相位准确率 >70%、F1 >0.70、ECE <0.10、风险 AUROC >0.80；任一不达标则降级为连续进度分并重定阈值 |
+| E5 | SceneKeeper-DM 离线回放 + 约束版 Response-SMDP 拟合；恢复/让行动作集 | 绊线误报 <5%；状态机 >80%；离线安全违规=0；恢复净增益 >0 |
+| E7 | OptimalStop v2（λ→0；180s 预算分档） | 成功率损失上界 <2%；超时率 <1%；pad 策略表按族与预算档输出 |
+| E8A | ChunkSelector 离线可行性（含安全候选排序） | top-1 >85%；危险候选召回 >95%；弃权阈值可校准 |
+| E6 | EvalBandit dry-run + **预注册提交日历** + conformance CI；只走调试通道探针 | 决策账本可审计；模拟净增益 >0.5pp；无未预注册提交；issue #1 conformance 通过 |
+| E2 | 基线复现 v2：N1.7-3B / wall-oss-flow / MolmoAct-7B-D / GigaBrain-0.1-Base 四选二小规模试训；按 L1 分层报告 | 给出 4 底座选型卡（S_g、CVaR、超时、CI）；主指标不是单一总平均；选型可替换 |
+| E3 | 仿真复刻 spike + C12 试点（SpellRobot 字母块）；奖励审计（VL Judge/规则） | Chamfer/重投误差 go/no-go；reward hacking 审计通过；无漏洞利用 |
+| E4 | 变体生成器 v2（5 类型×每任务 ≥2 配额）+ 人为干扰注入 + 安全风险标签 | 变体库配额达标；转移统计表；安全标签覆盖；红队用例入库 |
+| E8B | ChunkSelector 在线回放裁决（依赖 E2） | 弃权切换净增益 >0 且 CI 下界 >0；无子群回退 |
 
----
+## 0.008 风险与开放问题（更新）
 
-## 8. 已知风险
+1. **首要风险：双重失灵（安全护盾过保守 / 指标脱钩 Goodhart）。** 缓解：Gate 0 硬门与性能指标分离；三阶段上线（shadow→mask→stop）；预注册 + 配对评测 + 4 任务指标留出集；失败即回滚。
+2. **单模型合规边界需书面确认。** C15 的风险头与冻结主干同源、C16 护盾为确定性规则（非第二学习模型），我方判断属同一策略系统；但若组委会口径更严，保留“无风险头、只留确定性护盾”降级方案。向组委会发邮件确认并保留回复。
+3. **登录墙信息合规获取。** 得分点明细表、FAQ、N 机器人数、相机布置需官方注册后获取；不得绕过认证、不得抓取非公开接口、不得共享 token；未授权前用事件衍生标签，不猜隐藏规则。
+4. **安全护盾误伤成功率。** 人体近距/障碍物检测在仿真与真机分布不同；先 shadow 测误报，再只 mask 硬违规；阈值按 E10 校准，超过 1pp 成功率损失即回退。
+5. **best-of 选择偏差与榜单噪声。** 1–2pp 差距在未配对二项模型下不显著；每日唯一时段不能拿来“抽奖”；计分提交只在预注册预测 >MDE 时进行；探索走调试通道；记录提交间相关性（test-retest）。
+6. **历史模型样本仅 8 个。** 指标有效性（与 L0 相关）只能在有限模型上估计；E2/E6 产生新 checkpoint 后扩充验证集；不要把当前相关系数当永恒规律。
+7. **数据许可。** 32 合集已逐个验证 Apache-2.0 且非门控；478 池中其余 446 个尚未逐个核对许可，入训练前必须查 Data Card；人工演示数据需同意/去标识。
+8. **承接 r3 风险**：C15 标签质量（官方表登录墙；衍生标签降级方案保留）；ChunkSelector 分布漂移；Response-SMDP sim2real gap；478 池侦察成本与 G1_WBT 相关性；底座迭代（N1.7/Spirit v1.8/GigaBrain 0.1）需重评；异步感知显存与多端口并发隔离。
+9. **已解除/降级**：specialist 赛道不存在；评分公式与提交节奏已落地；prompt 改写属模型内部自由度；specialist 空列表为遗留字段。合规与指标不是法律意见；若涉及跨司法辖区部署，另行法律审查。
 
-1. **根状态原型**：只跑 `A=0, est=0`，未接进搜索树；第 12 步的集成是设计稿，不是实测。
-2. **barrier 多数派**：30/49 的 held-out NO 例零内部剪枝；在这些实例上 BFS-PC 不优于 v2.2（只多付 ER 开销）。
-3. **收益集中**：总时间 1.47× 主要来自 case 40（2.3×）和 case 1（2.2×）；几何平均只有 1.032×，小实例普遍变慢。
-4. **ER 不完备**：`max_intervals=400` 截断、只取窗口端点、只做 mandatory 能量；更强的 ER（左/右移、flow）未实现。
-5. **clique 依赖结构**：held-out 上 505→501；只对「大任务」有效，不能当作通用加强。
-6. **链选择**：临界路径可能退化成 `L=1`；BFS 喜欢长链，CPS 喜欢短链，目标函数冲突。portfolio 的准则要重写。
-7. **内存**：BFS 存整层，最坏 `C(S+t,t)`；没有内存上限保护。
-8. **case 4**：20 s 内仍未解（`Ncap` 命中/超时），v2.2 与 v2.3 都一样。
-9. **异资格**：只保证 NO；`YES` 只是 unknown；原型只跑全资格。
-10. **没有并行原型**：§5.8 是层宽算出的上界，不是实测。
-11. **`LB` 的适用范围**：只对同一 `TEST` 类成立，不是绝对下界。
-12. **没有形式化验证**：纸面证明 + 对拍 + 重放。
-13. **预算口径**：`B` 计创建节点，不是叶判定；不同实例的 `B` 不可直接比较。
+## 0.009 本轮检索日志（一手链接与查询；检索日期 2026-12-24）
 
----
+**官网**：
+- `GET https://unibot.unitree.com/leaderboard_data.json` → **567**，7351B EdgeOne 壳页（拦截间歇持续）。榜单统计沿用 `workspace/rounds/unibot_r3_intel/leaderboard_data_r3.json`（与 r2 存档逐字节一致）。
+- 公开页面/手册链接沿用 r3 存档；本轮未绕过登录墙，未请求需认证接口。
 
-## 9. 一句话最大风险
+**HuggingFace**：
+- `GET https://huggingface.co/api/collections/unitreerobotics/unibot-v1-challenge-dataset` → 200，32 items；逐个 `GET https://huggingface.co/api/datasets/{id}` → license 全 `apache-2.0`、`gated=false`、`private=false`（32/32，0 异常）。
+- `GET https://huggingface.co/api/datasets?author=unitreerobotics` → 478 个；最新 `lastModified` = 2026-12-18T03:12:35Z；与 r3 计数持平。
+- 示例数据集元数据：`unitreerobotics/G1_WBT_SMPL_Brainco_Supermarket_Shelf_Organizing`、`unitreerobotics/RoboCupFootball_Dataset`、`unitreerobotics/G1_Dex3_BlockStacking_Dataset` 均 `license:apache-2.0`。
 
-**BFS-PC 把 NO 证书从叶子表升级成前缀割，并用活 frontier 给出同测试类的下界；但它在 30/49 的 held-out NO 例上割=叶子数（barrier 是多数派），所以本轮真正的贡献是「证书形状 + 下界」而不是速度——一旦把 1.47× 的总时间当成普遍加速，就会误判这条路线已经解决了 CPS 的 `d!` 风险。**
+**GitHub**：
+- `GET https://api.github.com/repos/unitreerobotics/unibot_submission` → `pushed_at=2026-08-21T14:23:53Z`，`stargazers_count=7`，`open_issues_count=1`（零变化）。
+
+**arXiv（API，2026-12-24；相关新文 12/14–12/22）**：
+- `2612.30271` CHARM: Benchmarking Capability-to-Harm Generalization in Generalist Robot Policies（12-18）— 安全任务训练可泛化到有害能力。
+- `2612.35217` Embodied Agents of Chaos: Characterizing Interaction Vulnerabilities in Foundation-Model-Driven Robots through Situated Red Teaming（12-21）— 78 次现场红队，70.5% 可诱发约束违反。
+- `2612.36489` Successful, but Lucky: Policy-Free Physical Health Checks and Repair for Robot Demonstrations（12-22）— 成功但物理脆弱的演示有害；质量体检方法。
+- `2612.36440` PIVOT: Reference-Calibrated Progress from Vision-Language-Action Representations（12-22）— 基于冻结 VLA 表示的细粒度进度估计，C15 对齐参照。
+- `2612.33811` Vision-Language Judges Prevent Reward Hacking in Robot Manipulation RL（12-21）— 视觉语言裁判抑制 RM 奖励黑客，C3/C16 审计参照。
+- `2612.21936` Embodied-SafeWorld: A Comprehensive Benchmark for Human-Centric Safety in Embodied AI（12-14）— 从机器中心安全到人本安全。
+- `2612.10080` PhysicalHarm: Safety Testing of Foundation Models for Robotics（12-06）— Harm Attempted / Harm Executed 指标、六类危害三级。
+- `2612.34004` EmbodiGrade: Benchmarking Embodied Generalization from Lab Skills to Real-World Works（12-21）— 10 维泛化控制评测，指标分层参照。
+- 查询式：`cat:cs.RO AND abs:"red teaming"`、`cat:cs.RO AND abs:"harm" AND abs:"robot"`、`cat:cs.RO AND abs:"reward hacking"`、`cat:cs.RO AND abs:"safety" AND abs:"vision-language-action"`、`cat:cs.RO AND abs:"evaluation" AND abs:"embodied"`、`all:"CHARM" AND cat:cs.RO` 等；均按提交日降序取前 5。
+- 说明：上轮 2612.37610 Speak, Plan, Switch 已入文献库，本轮未重复收录。
+
+**失败/受限尝试**：
+- 官网全部 567（同上）；登录墙文档未获取且**按合规要求不绕过**；无其他失败。
+- 统计脚本基于本地 r3 存档（256 条模型×任务记录）；采样 SE 为 p=0.3 近似二项估算，真实方差需 E10/E11 的重复实验校准。
+
+## 0.010 本轮一句话押注
+
+**最值得押注 C16 合规内建层 + C17 指标体系 2.0：零真机成本、先于所有实验落地，把规则/安全/诚信变成硬门与哈希链证据，把“是否变好”变成带 CI 与预注册的决策协议，避免在 1–2pp 噪声上选错 checkpoint、浪费每日唯一计分时段。**
