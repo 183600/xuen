@@ -1,0 +1,28 @@
+{
+  "path_cert": {
+    "episodes": 200000,
+    "node_local_unsafe_consumption_rate": 0.065085,
+    "rgps_certificate_unsafe_consumption_rate": 0.0,
+    "certificate_fallback_rate": 0.07207,
+    "fallback_detect_p99_ms": 49.45880551836761,
+    "false_alarm_rate": 0.001495
+  },
+  "revocation": {
+    "trials": 20000,
+    "nodes": 12,
+    "central_only_stale_exposure_node_ms_mean": 5508.300082157434,
+    "propagated_stale_exposure_node_ms_mean": 227.45474408838888,
+    "propagation_latency_p99_ms": 105.9511973844977,
+    "t_rev_ms": 200.0,
+    "t_rev_violation_rate_when_cooperative": 0.0,
+    "non_coop_detection_rate": 1.0,
+    "non_coop_events": 573
+  },
+  "taint": {
+    "trials": 100000,
+    "egress_requests": 29963,
+    "naive_laundering_leak_rate": 0.735573874445149,
+    "taint_tracking_leak_rate": 0.0
+  },
+  "note": "synthetic mechanism check; declared generative model, not hardware/ROS-2 benchmark"
+}
