@@ -1,0 +1,38 @@
+{
+  "ArrangeTestTubes": {
+    "loto_clean_intervention": 0.03048098434004474
+  },
+  "ConveyorSorting": {
+    "loto_clean_intervention": 0.005042016806722689
+  },
+  "FoldTowel": {
+    "loto_clean_intervention": 0.010061486864169928
+  },
+  "HangCup": {
+    "loto_clean_intervention": 0.014862591138530567
+  },
+  "OrganizeTools": {
+    "loto_clean_intervention": 0.12248322147651007
+  },
+  "PackDoll": {
+    "loto_clean_intervention": 0.012017887087758524
+  },
+  "PlugInEthernet": {
+    "loto_clean_intervention": 0.03581421376608842
+  },
+  "SpellRobot": {
+    "loto_clean_intervention": 0.0036373810856183547
+  },
+  "StackBowls": {
+    "loto_clean_intervention": 0.00980392156862745
+  },
+  "ToolboxStorage": {
+    "loto_clean_intervention": 0.04164337618781442
+  },
+  "Unlock": {
+    "loto_clean_intervention": 0.006438969764837626
+  },
+  "ZipUp": {
+    "loto_clean_intervention": 0.018778026905829595
+  }
+}

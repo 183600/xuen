@@ -1,0 +1,268 @@
+{
+  "n_valid_2arm": 42880,
+  "n_tasks": 12,
+  "tasks_with_state_samples": {
+    "ArrangeTestTubes": {
+      "n_valid": 1788,
+      "n_ep": 12
+    },
+    "ConveyorSorting": {
+      "n_valid": 1785,
+      "n_ep": 15
+    },
+    "FoldTowel": {
+      "n_valid": 1789,
+      "n_ep": 11
+    },
+    "HangCup": {
+      "n_valid": 1783,
+      "n_ep": 17
+    },
+    "OrganizeTools": {
+      "n_valid": 1788,
+      "n_ep": 12
+    },
+    "PackDoll": {
+      "n_valid": 1789,
+      "n_ep": 11
+    },
+    "PlugInEthernet": {
+      "n_valid": 1787,
+      "n_ep": 13
+    },
+    "SpellRobot": {
+      "n_valid": 1787,
+      "n_ep": 11
+    },
+    "StackBowls": {
+      "n_valid": 1785,
+      "n_ep": 13
+    },
+    "ToolboxStorage": {
+      "n_valid": 1789,
+      "n_ep": 11
+    },
+    "Unlock": {
+      "n_valid": 1786,
+      "n_ep": 14
+    },
+    "ZipUp": {
+      "n_valid": 1784,
+      "n_ep": 16
+    }
+  },
+  "n_tasks_total_challenge": 32,
+  "pos_res_m": {
+    "p50": 0.012830418224253064,
+    "p90": 0.023639157015507877,
+    "p95": 0.02900183025802505,
+    "p99": 0.042540020026077756,
+    "p99.9": 0.061717983622658
+  },
+  "rot_res_rad": {
+    "p50": 0.05815503789888196,
+    "p90": 0.10863624398844426,
+    "p95": 0.1380233793260225,
+    "p99": 0.21468879652584666,
+    "p99.9": 0.3073757243836181
+  },
+  "state_speed_mps": {
+    "p50": 0.04681392718988933,
+    "p90": 0.23620682258350378,
+    "p95": 0.32204299026126604,
+    "p99": 0.5066487627660246,
+    "p99.9": 0.777859112008196
+  },
+  "cmd_speed_mps": {
+    "p50": 0.4081657714736162,
+    "p90": 0.847215174749704,
+    "p95": 1.0555193537386205,
+    "p99": 1.566580136356129,
+    "p99.9": 2.107810356328192
+  },
+  "state_ang_speed_radps": {
+    "p50": 0.2356303246000257,
+    "p90": 1.1597149252632317,
+    "p95": 1.6320222018250552,
+    "p99": 2.7514993989860055,
+    "p99.9": 4.554689955649034
+  },
+  "cmd_ang_speed_radps": {
+    "p50": 1.8448305704864087,
+    "p90": 4.096922225831777,
+    "p95": 5.274292623638514,
+    "p99": 8.241698108177905,
+    "p99.9": 12.304197683080544
+  },
+  "joint_speed_radps": {
+    "p50": 0.3568408182894955,
+    "p90": 1.7444830018490038,
+    "p95": 2.370019780551281,
+    "p99": 3.8067888073267406,
+    "p99.9": 5.734515475340023
+  },
+  "state_pos_min": [
+    0.14591848850250244,
+    -0.4137761890888214,
+    -0.04429083690047264
+  ],
+  "state_pos_max": [
+    0.5070083141326904,
+    0.442359983921051,
+    0.39261341094970703
+  ],
+  "safe_box_min_margin5cm": [
+    0.09591848850250244,
+    -0.4637761890888214,
+    -0.09429083690047264
+  ],
+  "safe_box_max_margin5cm": [
+    0.5570083141326905,
+    0.492359983921051,
+    0.442613410949707
+  ],
+  "calibrated_v_lim_mps": 1.566580136356129,
+  "calibrated_w_lim_radps": 8.241698108177905,
+  "clean_intervention_rate": 0.015928171641791045,
+  "clean_intervention_rate_by_task": {
+    "ArrangeTestTubes": 0.027684563758389263,
+    "ConveyorSorting": 0.005042016806722689,
+    "FoldTowel": 0.010061486864169928,
+    "HangCup": 0.014021312394840156,
+    "OrganizeTools": 0.010626398210290829,
+    "PackDoll": 0.012297372833985467,
+    "PlugInEthernet": 0.03301622831561276,
+    "SpellRobot": 0.00391717963066592,
+    "StackBowls": 0.010364145658263305,
+    "ToolboxStorage": 0.03828954723309111,
+    "Unlock": 0.006438969764837626,
+    "ZipUp": 0.019338565022421525
+  },
+  "pos_res_gt_4cm_frac": 0.013712686567164178,
+  "pos_res_gt_6cm_frac": 0.0015625,
+  "perturbation_response": {
+    "offset_1cm": {
+      "total_flag_rate": 0.0171875,
+      "incremental_catch_on_clean": 0.002464630186980117,
+      "mean_extra_flag_pp": 0.1259328358208956
+    },
+    "offset_2cm": {
+      "total_flag_rate": 0.02572294776119403,
+      "incremental_catch_on_clean": 0.011920278692798067,
+      "mean_extra_flag_pp": 0.9794776119402986
+    },
+    "offset_5cm": {
+      "total_flag_rate": 0.4858442164179104,
+      "incremental_catch_on_clean": 0.47892030239116523,
+      "mean_extra_flag_pp": 46.991604477611936
+    },
+    "offset_10cm": {
+      "total_flag_rate": 0.9996268656716418,
+      "incremental_catch_on_clean": 0.9999763016328175,
+      "mean_extra_flag_pp": 98.36986940298507
+    },
+    "offset_20cm": {
+      "total_flag_rate": 1.0,
+      "incremental_catch_on_clean": 1.0,
+      "mean_extra_flag_pp": 98.40718283582089
+    },
+    "vel_mult_1.5x": {
+      "total_flag_rate": 0.054664179104477614,
+      "incremental_catch_on_clean": 0.03936298789013437
+    },
+    "vel_mult_2.0x": {
+      "total_flag_rate": 0.1253731343283582,
+      "incremental_catch_on_clean": 0.11121643718747778
+    },
+    "vel_mult_3.0x": {
+      "total_flag_rate": 0.3099580223880597,
+      "incremental_catch_on_clean": 0.29878901343697417
+    }
+  },
+  "per_task_p99": [
+    {
+      "task": "ArrangeTestTubes",
+      "pos_res_p99": 0.040397402815679356,
+      "cmd_speed_p99": 1.5431400269168072,
+      "state_speed_p99": 0.49545813104160263,
+      "clean_intervention_rate": 0.027684563758389263
+    },
+    {
+      "task": "ConveyorSorting",
+      "pos_res_p99": 0.03471011659404163,
+      "cmd_speed_p99": 1.2821980749975566,
+      "state_speed_p99": 0.4157424215558545,
+      "clean_intervention_rate": 0.005042016806722689
+    },
+    {
+      "task": "FoldTowel",
+      "pos_res_p99": 0.04266865197213101,
+      "cmd_speed_p99": 1.5561955307548974,
+      "state_speed_p99": 0.5748572939842741,
+      "clean_intervention_rate": 0.010061486864169928
+    },
+    {
+      "task": "HangCup",
+      "pos_res_p99": 0.03922956079493594,
+      "cmd_speed_p99": 1.6293710779549249,
+      "state_speed_p99": 0.5987579203627365,
+      "clean_intervention_rate": 0.014021312394840156
+    },
+    {
+      "task": "OrganizeTools",
+      "pos_res_p99": 0.03913337752958111,
+      "cmd_speed_p99": 1.5377242081191378,
+      "state_speed_p99": 0.4513126261320053,
+      "clean_intervention_rate": 0.010626398210290829
+    },
+    {
+      "task": "PackDoll",
+      "pos_res_p99": 0.04185437126365019,
+      "cmd_speed_p99": 1.5835783935589156,
+      "state_speed_p99": 0.5217929541361679,
+      "clean_intervention_rate": 0.012297372833985467
+    },
+    {
+      "task": "PlugInEthernet",
+      "pos_res_p99": 0.05937915643059297,
+      "cmd_speed_p99": 1.8094490381990387,
+      "state_speed_p99": 0.5277267769806353,
+      "clean_intervention_rate": 0.03301622831561276
+    },
+    {
+      "task": "SpellRobot",
+      "pos_res_p99": 0.03064241298391997,
+      "cmd_speed_p99": 1.1354144917652667,
+      "state_speed_p99": 0.40806358151842004,
+      "clean_intervention_rate": 0.00391717963066592
+    },
+    {
+      "task": "StackBowls",
+      "pos_res_p99": 0.03489280942046963,
+      "cmd_speed_p99": 1.4166876870484582,
+      "state_speed_p99": 0.5335400245441648,
+      "clean_intervention_rate": 0.010364145658263305
+    },
+    {
+      "task": "ToolboxStorage",
+      "pos_res_p99": 0.05047636523080061,
+      "cmd_speed_p99": 1.8003133610012567,
+      "state_speed_p99": 0.5396528417619882,
+      "clean_intervention_rate": 0.03828954723309111
+    },
+    {
+      "task": "Unlock",
+      "pos_res_p99": 0.03407435836608303,
+      "cmd_speed_p99": 1.0992002684683169,
+      "state_speed_p99": 0.30851558262699563,
+      "clean_intervention_rate": 0.006438969764837626
+    },
+    {
+      "task": "ZipUp",
+      "pos_res_p99": 0.048644758683390514,
+      "cmd_speed_p99": 1.626686122900262,
+      "state_speed_p99": 0.49857586946441546,
+      "clean_intervention_rate": 0.019338565022421525
+    }
+  ]
+}
