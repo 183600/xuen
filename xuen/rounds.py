@@ -1091,7 +1091,7 @@ class RoundGuard:
                              stop=self.sink.should_stop)
         return runner(suite, self.repo, self.cfg.rounds.verify_timeout)
 
-    def _verify(self, round_no: int, cid: str) -> Verdict:
+def _verify(self, round_no: int, cid: str) -> Verdict:
         """Determine the verdict for a candidate in the current round.
 
         The verification mode (``self.cfg.rounds.verify``) controls the decision
@@ -1125,6 +1125,7 @@ class RoundGuard:
             return Verdict(verifier="guard", result="pending",
                            reason="用户请求停止，未验证")
 
+        # --- auto / tests：运行测试套件 ---
         if mode in ("auto", "tests"):
             suite = detect_test_suite(self.repo)
             if suite is not None:
@@ -1143,18 +1144,20 @@ class RoundGuard:
                                    reason="用户请求停止，套件未跑完")
                 if mode == "tests":
                     # 显式只要测试，但套件运行时拉不起来：无法下结论 → 挂起
-                    # 显式只要测试，但套件运行时拉不起来：无法下结论 → 挂起
                     self.sink.warn(f"测试套件无法运行（{res.reason}），"
                                    "候选挂起等待用户评分")
                     return Verdict(verifier="tests", result="pending",
                                    reason=f"套件无法运行：{res.reason}")
+                # auto 模式下无法运行测试套件 → 兜底评分者
                 self.sink.warn(f"测试套件无法运行（{res.reason}），"
                                f"转兜底评分（{self.cfg.rounds.fallback}）")
             elif mode == "tests":
+                # 显式 tests 模式但未检测到套件：挂起等待用户评分
                 return Verdict(verifier="tests", result="pending",
                                reason="未检测到可运行的测试套件，等待用户评分")
-            # auto 且（无套件 / 套件不可用）→ 兜底评分者
+            # auto 且（无套件 / 套件不可用）→ 进入兜底评分分支
 
+        # --- ai 模式：使用外部 agent 作为评审员 ---
         if mode == "ai":
             return self._ai_verdict(round_no, cid)
         if mode == "user":
@@ -1162,6 +1165,10 @@ class RoundGuard:
             # ai），若拿 fallback 顶替用户的选择，verify=user 会被静默
             # 变成 AI 评分——用户永远等不到 verdicts.txt 的兑现通道
             return self._user_verdict(cid)
+        # auto 且无可用测试套件 → fallback 指定的兜底评分者
+        if self.cfg.rounds.fallback == "ai":
+            return self._ai_verdict(round_no, cid)
+        return self._user_verdict(cid)
         # auto 且无可用测试套件 → fallback 指定的兜底评分者
         if self.cfg.rounds.fallback == "ai":
             return self._ai_verdict(round_no, cid)
@@ -1449,7 +1456,20 @@ class RoundGuard:
         采纳旧候选 = 前进式晋升（快照内容成为新最佳并写回 research.md，
         等价于回滚到它，但不改写任何历史记录）；拒绝旧候选 = 只记账。
         采纳前会重新校验快照的区块结构（见 _structure_intact），损坏
-        快照保持挂起。"""
+        快照保持挂起。
+
+        逻辑流程：
+          1. 读取 verdicts.txt 所有评分行
+          2. 通过 history.jsonl 事件确定「已决」的候选 id 集合
+             - 已有结论（adopted/rejected）的候选已决
+             - 当前最佳天然已决，不再重新采纳
+          3. 对每个候选评分：
+             - 若 id 不在已决/已应用集合中，则处理该评分
+             - 解析不出的行按「挂起」处理（永久锁死风险）
+             - 引用不存在 id 的行被静默忽略
+             - 有效评分 >= adopt_score → 前进式晋升
+             - 有效评分 < adopt_score → 记为拒绝
+        """
         verdicts = self._read_verdicts()
         if not verdicts:
             return
