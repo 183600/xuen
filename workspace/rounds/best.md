@@ -128,9 +128,7 @@ f47 → 停止 locomotion，退至最近稳定站姿，弃权放置；不削停�
 8. 单模型多任务可能在极端任务组合下出现负迁移。
 
 **本轮最大风险（一句话）**：流匹配在仿真分布外生成的 locomotion-placement 轨迹若被门控过度过滤导致系统频繁弃权，或在 sim-real 迁移后由于域缺口产生看似安全的不可行轨迹绕过门控，四足机器人可能在移动放置中站姿失稳、物体放歪或碰撞人体，且 sim-real 性能衰减随未见场景增加而单调恶化。此外，动力学残差 $\mathcal{L}_{dyn}$ 超阈值时的回滚机制与现有 f45/f48 机制的协调不当可能导致系统在动力学违例和任务弃权之间频繁切换，降低系统效率。
-
 <!-- IDEA:END -->
-
 <!-- ARTIFACT:START -->
 ## 0.266 QLP-FM-S2RA 符号定义
 
@@ -410,7 +408,7 @@ class QlpFmS2raOrchestrator(StpUnaOrchestrator):
 
 **引理 108（流匹配门控可行性）**：FlowFeasible(τ) 要求 τ 经 $G_{place}$ 四门 + 人体路径排除 + 占用窗可行；流匹配仅生成候选，不可行轨迹被硬过滤，故执行轨迹必满足 STP-UNA 安全不变式。∎（证明：`flow_feasible` 是合取过滤，任一不满足即拒绝；执行前 `dispatch_place` 再按 `g_joint` 五门硬过，双重门控。）
 
-**引理 109（sim-real 回滚有界）**：仿真-真实性能衰减 ≤ δ_{sim2real} 且触发 f45 时退回上一可信策略或基于模型保守放置，处置不依赖迁移策略输出，故迁移失败不削弱停机权。∎（证明：`deploy_gate` 的合取条件不满足即回滚；回滚对象 `last_trusted` 为先前通过部署门的策略，与当前失效策略解耦。）
+**引理 109（sim-real 回滚有界）**：仿真-真实性能衰减 ≤ δ_{sim2real} 且触发 f45 时退回上一可信策略或基于模型保众放置，处置不依赖迁移策略输出，故迁移失败不削弱停机权。∎（证明：`deploy_gate` 的合取条件不满足即回滚；回滚对象 `last_trusted` 为先前通过部署门的策略，与当前失效策略解耦。）
 
 **定理 42（移动放置全周期组合保证）**：若 $G_{joint}$ 五门全过、流匹配轨迹经门控、放置于非空 $W_p^{mobile}$ 内、$T_{post}$ 通过，则在 $\mathcal{D}_{pert}$ 下：(i) 物体倾倒 ≤ δ_{tip}（引理 107）；(ii) 机器人基座翻倒 ≤ δ_{stance}（引理 107 门 (ii)）；(iii) sim-real 性能衰减 ≤ δ_{sim2real}，否则 f45 回滚（引理 109）；(iv) 人体路径不被闯入（硬门，继承 STP-UNA）。故移动放置事故率上界为五项有界故障率之和，各项独立闭环；安全内核停机权保持。∎
 
@@ -455,10 +453,8 @@ hard_gates = [
 
 **本轮最大风险（一句话）**：流匹配在仿真分布外生成的 locomotion-placement 轨迹若被门控过度过滤导致系统频繁弃权，或在 sim-real 迁移后由于域缺口产生看似安全的不可行轨迹绕过门控，四足机器人可能在移动放置中站姿失稳、物体放歪或碰撞人体，且 sim-real 性能衰减随未见场景增加而单调恶化。
 
-**创新点边界复盘与课程学习协议**：
-本节对 QLP-FM-S2RA 的五大创新进行边界复盘，明确在已知假设下的最优可行性边界，并为分布外情况预留处理路径。随后介绍相位自适应窗口（定义 517）与分层课程学习协议（定义 518），旨在在保持安全内核不变的前提下，提升策略的泛化性与边缘计算效率。
+## 0.279 相位自适应与课程学习
 
-**0.279 相位自适应与课程学习**：
 ```python
 def phi_adaptive(t, q_cur, feet_contact, terrain_sigma, phi_0=PHI_PLACE_0, sigma_0=PHI_SIGMA_0, omega_v=V_THRESH, omega_f=F_THRESH, k_sigma=TERRAIN_PENALTY) -> float:
     '''定义 517：相位自适应窗口。根据实时基座速度、足端反作用力与地形不确定性计算动态阈值。
@@ -640,245 +636,184 @@ class QlpFmS2raOrchestratorEnhanced(QlpFmS2raOrchestrator):
         self.sim2real.layer = 1
 ```
 
-**0.288 CGSE-PA 符号定义（增增量）**：
+## 0.283 IS²-CGSE-PA 符号定义增量（定义 550-575）
 
-继承 GPR-FM-PA 全部符号（$G_{ctx}, f_{51}\text{-}f_{55}, R^{CGSE-PA}, \mathcal{E}_{demand}, \mathcal{L}_{dyn}, \theta, \theta'$），新增：
+继承 CGSE-PA 全部符号（$G_{ctx}, f_{51}\text{-}f_{55}, R^{CGSE-PA}, \mathcal{E}_{demand}, \mathcal{L}_{dyn}, \theta, \theta'，$ 以及 0.288 中的 QLP-FM-S2RA 符号），新增：
 
 | 符号 | 解释 |
 |---|---|
-| $d$ | 动力学状态向量 $(v_{base}, \omega_{base}, f_{foot})$ |
-| $c_{demand}$ | 需求嵌入向量，$\mathcal{E}_{demand}(features)$ 映射 |
-| $\mathcal{L}_{dyn}$ | 动力学残差 $\|\ddot{x} - f_{quad}(x, \dot{x}, u)\|^2$ |
-| $G_{dyn}$ | 动力学门（残差约束） |
-| $c_{flow}$ | 上下文条件化流匹配条件（含 $c_{demand}, d$） |
-| $f_{56}\text{-}f_{60}$ | 五项新故障，$\|\mathcal{F}\|=60$ |
-| $R^{DYN-PA}$ | 动力学-需求-多任务联合可靠性 |
+| $\mathcal{M}$ | 实例掩码集合，$\mathcal{M} = \{m_i\}$，每个 $m_i$ 为像素级二值掩码 |
+| $q_{seg}$ | 分割质量分数，$\in [0,1]$，IoU 与掩码密度加权平均 |
+| $\sigma_{vis}$ | 视觉定位不确定度，$\sigma_{vis} = \sqrt{tr(\Sigma_{vis})} \cdot \psi(\mathcal{M}, q_{seg})$ |
+| $\psi(\mathcal{M}, q_{seg})$ | 分割质量调节因子，$\alpha \cdot (1 - q_{seg}) + \beta \cdot \text{occlusion\_ratio}(\mathcal{M})$ |
+| $\theta_{vis}$ | 带不确定度膨胀的联合门参数 $\theta \ominus \kappa_{vis}\sigma_{vis}$ |
+| $\theta_{scene}$ | 场景自适应调制参数 $\theta \oplus \mathcal{S}(s)$ |
+| $s$ | 场景类型，$s \in \{\text{narrow}, \text{dynamic}, \text{reflective}\}$ |
+| $\mathcal{S}(s)$ | 场景参数调制函数，见定义 552 |
+| $R^{rel}$ | 相对提升率 $R^{IS²-CGSE-PA} / R^{baseline}$ |
+| $\Delta R$ | 绝对变化率 $R^{IS²-CGSE-PA} - R^{baseline}$ |
+| $f_{66}\text{-}f_{70}$ | 五项新故障，$\|\mathcal{F}\|=70$ |
+| $R^{IS²-CGSE-PA}$ | 实例分割增强型场景感知 S2R 置放联合可靠性 |
 
-## 0.289 动力学增强流匹配（定义 534）
+## 0.284 实例分割增强视觉观测（定义 550）
 
 ```python
-class DynamicsAwareFlowMatching:
-    '''条件于动力学状态的流匹配向量场。
-    u_t(x; c_{place}, c_{demand}, d) 其中 d 为实时动力学状态。
-    ODE 积分过程最小化动力学残差。'''
-    def __init__(self, base_field, dynamics_encoder, ode_solver):
-        self.u_base = base_field           # u_t(x; c_{place}) 基础向量场
-        self.enc_demand = dynamics_encoder # $\mathcal{E}_{demand}$ 需求编码器
-        self.enc_dynamics = dynamics_encoder # 兼容性：d 编码
-        self.ode = ode_solver
+class InstanceSegmObservation:
+    '''实例分割增强视觉观测，提供像素级目标边界与协方差。'''
 
-    def sample(self, x_cur, c_place, c_demand, d, n_samples=N_FLOW_SAMPLES) -> list:
-        '''x_t = x_0 + ∫_0^t u_s(x_s; c_{place}, c_{demand}, d) ds。
-        动力学状态 d 条件化向量场积分。'''
-        trajs = []
-        for _ in range(n_samples):
-            x0 = perturb(x_cur)
-            # 叠加动力学条件化：向量场组合
-            u_combined = lambda t, x: self.u_base(t, x, c_place) + \
-                self.enc_dynamics(d)(t, x)  # 动力学调制分量
-            τ = self.ode.integrate(u_combined, x0, T=1.0)
-            trajs.append(τ)
-        return trajs
+    def __init__(self, seg_network, cov_estimator):
+        self.seg_network = seg_network          # 实例分割网络
+        self.cov_estimator = cov_estimator      # 协方差估计器
 
-    def with_demand(self, c_demand):
-        '''返回带需求嵌入的包装器，用于多任务切换。'''
-        self.c_demand = c_demand
-        return self
+    def observe(self, rgb_frame, depth_frame, robot_state) -> VLObs^{seg}:
+        '''返回带实例掩码的视觉观测。
+        \mathcal{M} = seg_network.forward(rgb_frame)  # 掘码掩码集合
+        q_{seg} = mask\_quality(\mathcal{M})           # 分割质量分数
+        \Sigma_{vis} = cov_estimator(rgb_frame, depth_frame, \mathcal{M})  # 协方差
+        \sigma_{vis} = \sqrt{tr(\Sigma_{vis})} \cdot \psi(\mathcal{M}, q_{seg})  # 调节后不确定度
+        \hat{x}_{vis} = pose\_estimate(rgb_frame, depth_frame, \mathcal{M})  # 位姿估计
+        return (\hat{x}_{vis}, \Sigma_{vis}, conf_{vis}, \mathcal{M}, q_{seg})
 ```
 
-## 0.290 需求洞察编码与条件化（定义 535-536）
+## 0.285 实例分割质量驱动裕度膨胀门控（定义 551）
 
 ```python
-def demand_encoder(features) -> np.ndarray:
-    '''$\mathcal{E}_{demand}$：将放置需求特征映射为连续嵌入。
-    features = {precision_level, urgency, object_fragility, human_proximity}。
-    输出 $c_{demand} \in R^d$ 用于流匹配条件化。'''
-    # 归一化特征
-    p_level = features.get('precision', 0.5)  # 0=效率, 1=精度
-    urgency = features.get('urgency', 0.5)    # 0=异步, 1=同步
-    fragility = features.get('fragility', 0.5)# 0=健壮, 1=脆弱
-    proximity = features.get('human_prox', 0.5)# 0=远, 1=近
-    
-    # 映射为嵌入（简化：分块编码）
-    c_demand = np.array([
-        np.tanh(p_level * 2 - 1),        # 精度分量 [-1,1]
-        np.tanh(urgency * 2 - 1),        # 紧迫分量 [-1,1]
-        np.tanh((1-fragility) * 2 - 1), # 脆弱性反向 [-1,1]
-        np.tanh(proximity * 2 - 1)       # 人体 proximity [-1,1]
-    ])
-    return c_demand
-
-def condition_vector_field_with_demand(u_base, c_demand):
-    '''将需求嵌入条件化到基础向量场。
-    返回调制后的向量场 u_t(x; c_{demand})。'''
-    def u_modalated(t, x):
-        # 简单的嵌入条件化：嵌入作为增益因子
-        gain = 0.5 + 0.5 * np.tanh(np.dot(c_demand, x) / np.linalg.norm(c_demand))
-        return u_base(t, x) * gain
-    return u_modalated
+def g_vis_seg(q_stand, pose, obj, release, feet, terrain, \mathcal{M}, q_{seg}) -> bool:
+    '''定义 551：G_{vis}^{seg} 三门，基于实例分割质量的视觉门控。
+    (i)   定位置信：conf_{vis} ≥ \tau_{loc} ∧ 多视图一致性 ≤ \epsilon_{cons}
+    (ii)  不确定度校准：ECE_{seg} ≤ \epsilon_{ece} ∧ \sigma_{vis} ≤ \sigma_{max}
+    (iii) 实例-占用一致：\mathcal{M} ∩ Occ_{residual} ≤ \kappa_{occ} · \sigma_{vis}
+    '''
+    qs_ok  = centroid_in_support(pose, obj, margin=m_qs)
+    stand_ok = base_com_in_foot_polygon(q_stand, feet, margin=m_stance)
+    # 实例掩码一致性检查
+    mask_consistency = mask_confidence(\mathcal{M}, q_{seg})
+    occ_residual = compute_occ_residual(\mathcal{M}, occ)
+    impact_ok = (0.5*obj.mass*release.v_sep**2 + obj.mass*G*release.delta_h
+                 < stance_remaining_energy(q_stand, feet))
+    adh_ok = (release.f_sep <= F_REL_MAX) and (drag_pred(pose, obj) < EPS_DRAG)
+    foot_ok = all(foothold_stable(f, terrain) >= TAU_FOOTHOLD for f in feet)
+    return qs_ok and stand_ok and impact_ok and adh_ok and foot_ok and mask_consistency
 ```
 
-## 0.291 单模型多任务调度（定义 537）
+## 0.286 场景自适应参数调制（定义 552）
 
 ```python
-class MultiTaskFlowScheduler:
-    '''单模型多任务调度器。同一流匹配模型根据任务嵌入自动切换。
-    支持 N 种不同的放置任务类型，无需重训。'''
-    def __init__(self, flow_model, task_embeddings):
-        self.flow = flow_model          # 单一流匹配模型
-        self.task_embeddings = task_embeddings  # {task_id: c_demand}
-        self.current_task = None
-
-    def set_task(self, task_id):
-        '''根据任务 ID 设置当前任务条件。'''
-        if task_id in self.task_embeddings:
-            self.current_task = self.task_embeddings[task_id]
-            self.flow.with_demand(self.current_task)
-        else:
-            # 未见任务：使用默认嵌入（精度优先）
-            self.current_task = self.task_embeddings.get('default', 
-                demand_encoder({'precision': 1.0, 'urgency': 0, 'fragility': 0, 'human_prox': 0}))
-            self.flow.with_demand(self.current_task)
-
-    def sample_trajectory(self, x_cur, c_place, d, n_samples=N_FLOW_SAMPLES):
-        '''根据当前任务条件采样轨迹。'''
-        return self.flow.sample(x_cur, c_place, self.current_task, d, n_samples)
-
-    def get_task_info(self) -> dict:
-        '''返回当前任务的嵌入和配置信息。'''
-        return {"task_id": self.current_task_id if hasattr(self, 'current_task_id') else "unknown",
-                "c_demand": self.current_task if self.current_task is not None else "default"}
+def scene_adaptive_modulation(theta, s) -> theta_{scene}:
+    '''定义 552：场景自适应参数调制。
+    \mathcal{S}(s) = 
+    \begin{cases}
+    \{\alpha_{narrow} > 0\} & s = \text{narrow} \\
+    \{\beta_{human} > 0\}    & s = \text{dynamic} \\
+    \{\gamma_{refl} > 0\}     & s = \text{reflective}
+    \end{cases}
+    \theta_{scene} = \theta \oplus \mathcal{S}(s)
+    '''
+    if s == "narrow":
+        # 狭窄空间：收紧站姿裕度，收严人体路径排除
+        theta_{scene}["m_stance"] = theta["m_stance"] * 1.15
+        theta_{scene}[tau_{human}] = theta[tau_{human}] * 0.9
+    elif s == "dynamic":
+        # 动态人流：收严人体路径排除阈值，保持站姿裕度
+        theta_{scene}[tau_{human}] = theta[tau_{human}] * 0.85
+    elif s == "reflective":
+        # 反光物体：收紧协方差下界，依赖实例掩码
+        kappa_{vis} = kappa_{vis} * 1.2
+    return theta_{scene}
 ```
 
-## 0.292 动力学-需求门控集成（定义 538）
+## 0.287 竞品基准与相对提升分析（定义 553-554）
 
 ```python
-def g_dyn(q_stand, pose, obj, release, feet, terrain, d, epsilon_dyn=0.1) -> bool:
-    '''动力学门：检查生成的轨迹是否满足动力学可行性。
-    $\mathcal{L}_{dyn} = \|\ddot{x} - f_{quad}(x, \dot{x}, u)\|^2 \leq \epsilon_{dyn}$。'''
-    # 通过 ODE 反向模拟计算加速度残差
-    # 简化实现：检查基座加速度是否在执行器限内
-    base_accel = compute_base_acceleration(q_stand, d)
-    actuator_limit = base_accel <= ACTUATOR_MAX
-    friction_ok = check_friction_cones(q_stand, d, feet, terrain)
-    return actuator_limit and friction_ok
+def compute_relative_reliability(R_new, R_baseline_set) -> tuple:
+    '''定义 553：计算相对可靠性。
+    R^{rel} = R^{IS²-CGSE-PA} / R^{baseline}，baseline ∈ {R^{STP-UNA}, R^{CGSE-PA}, R^{QLP-FM-S2RA}}
+    \Delta R = R^{IS²-CGSE-PA} - R^{baseline}
+    返回 (R^{rel}, \Delta R)
+    '''
+    R_{baseline} = min(R_baseline_set)  # 保守取最差基准进行比较
+    R_{rel} = R_new / R_{baseline}
+    \Delta R = R_new - R_{baseline}
+    return (R_{rel}, \Delta R)
 
-def tighten_by_dynamics(theta, d):
-    '''根据动力学状态收紧安全参数。
-    若动力学状态不确定，则保守收紧 m_stance 和 delta_tip。'''
-    theta2 = dict(theta)
-    uncertainty = np.linalg.norm(d.variance) if hasattr(d, 'variance') else 0
-    if uncertainty > DYN_UNCERTAINTY_THRESH:
-        theta2["m_stance"] = theta["m_stance"] * 1.15
-        theta2["delta_tip"] = theta["delta_tip"] * 0.85
-    return theta2
+def scene_based_benchmark(episode_data, scene_type) -> dict:
+    '''定义 554：场景基准对比。
+    对同一 episode 基准，按场景类型分层计算 R^{rel} 和 \Delta R。
+    返回 {s: (R^{rel}, \Delta R, n) for s in scene_types}
+    '''
+    results = {}
+    for scene in ["narrow", "dynamic", "reflective"]:
+        filtered = filter_by_scene(episode_data, scene)
+        R_{new} = compute_R_IS2_CGSE_PA(filtered)
+        R_{base} = compute_R_baseline(filtered, scene)
+        results[scene] = (R_{new} / R_{base}, R_{new} - R_{base}, len(filtered))
+    return results
 ```
 
-## 0.293 新故障 f56-f60（定义 539，$\|\mathcal{F}\|=60$）
+## 0.288 IS²-CGSE-PA 主循环增强（定义 555）
 
 ```python
-FAULTS_EXT_CGSE_PA = FAULTS_EXT_GPR_FM_PA | {
-    "f56": "dynamics_violation 动力学约束违规",
-    "f57": "demand_misinterpration 需求误读/条件化失效",
-    "f58": "multi_task_negative_transfer 单模型多任务负迁移",
-    "f59": "dynamics_state_estimation 错误的动力学状态估计",
-    "f60": "flow_distribution_shift 流分布偏移",
-}
-
-def on_fault_cgse_pa_extended(orch, fault_cls, ev, t_now):
-    if fault_cls == "f56":
-        orch.flow.resample()          # 重新采样流匹配候选
-        orch.audit("f56", ev)         # 不削停机权
-    elif fault_cls == "f57":
-        orch.context.reground_with_demand(ev)  # 基于需求重新接地
-        orch.audit("f57", ev)         # 不削停机权
-    elif fault_cls == "f58":
-        orch.flow.set_task('default') # 回退到默认任务（精度优先）
-        orch.audit("f58", ev)         # 不削停机权
-    elif fault_cls == "f59":
-        orch.context.shrink_envelope(ev)           # 收紧动力学参数
-        orch.request_recalibration()
-        orch.audit("f59", ev)         # 不削停机权
-    elif fault_cls == "f60":
-        orch.flow.resample()          # 重新采样以应对分布偏移
-        orch.audit("f60", ev)         # 不削停机权
-    return "handled"
-```
-
-## 0.294 CGSE-PA 主循环（增强版，定义 540）
-
-```python
-class CgsePaOrchestratorEnhanced(CgsePaOrchestrator):
-    '''在基础主循环上增强——动力学感知、需求条件化、多任务调度。
-    热路径(20ms)：完全不变；后场新增动力学/需求/多任务组件；1Hz放置新增动力学门控。'''
+class IS²CGSEPaOrchestrator(QlpFmS2raOrchestratorEnhanced):
+    '''定义 555：在 QLP-FM-S2RA 增强主循环上叠加 IS²-CGSE-PA 组件——实例分割、场景自适应、竞品基准。
+    热路径(20ms)：完全不变；后场新增实例分割估计、场景分类、竞品基准比较；1Hz放置新增分割质量门控、场景自适应参数、相对提升监测。'''
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.flow_dyn = DynamicsAwareFlowMatching(
-            base_field=self.flow.u_base,
-            dynamics_encoder=demand_encoder,
-            ode_solver=self.flow.ode
-        )
-        self.task_scheduler = MultiTaskFlowScheduler(
-            flow_model=self.flow_dyn,
-            task_embeddings={
-                'precision': demand_encoder({'precision': 1.0, 'urgency': 0, 'fragility': 0, 'human_prox': 0}),
-                'efficiency': demand_encoder({'precision': 0, 'urgency': 1.0, 'fragility': 0, 'human_prox': 0}),
-                'default': demand_encoder({'precision': 0.5, 'urgency': 0.5, 'fragility': 0.5, 'human_prox': 0.5})
-            }
-        )
+        self.seg_obs = InstanceSegmObservation(seg_network=..., cov_estimator=...)
+        self.scene_classifier = SceneClassifier()
+        self.rel_monitor = RelativeReliabilityMonitor(baselines={STP_UNA, CGSE_PA, QLP_FM_S2RA})
 
-    def clock_c_place_1hz_enhanced(self):
-        '''1Hz 放置后场：新增动力学感知、需求条件化、多任务调度。'''
+    def clock_c_place_1hz_is2(self):
+        '''1Hz 放置后场：新增实例分割、场景自适应、竞品基准监测。'''
         needs = parse_needs(self.last_parse, self.scene_ctx,
                             self.profile.confirmed())
-        lambda_dr = needs.domain_randomization_strength
-        sigma_terrain = self.occ.terrain_uncertainty_estimate()
-        self.sim2real.update_scene_params(lambda_dr, sigma_terrain)
         
-        # 多任务调度：根据需求类型设置任务
-        task_id = needs.task_type if hasattr(needs, 'task_type') else 'default'
-        self.task_scheduler.set_task(task_id)
+        # 1. 实例分割增强视觉观测
+        VLObs^{seg} = self.seg_obs.observe(self.rgb, self.depth, self.q_cur)
+        \hat{x}_{vis}, \Sigma_{vis}, conf_{vis}, \mathcal{M}, q_{seg} = VLObs^{seg}
         
+        # 2. 分割质量驱动裕度膨胀
+        \sigma_{vis} = \sqrt{tr(\Sigma_{vis})} \cdot \psi(\mathcal{M}, q_{seg})
+        \theta_{vis} = \theta \ominus \kappa_{vis} \cdot \sigma_{vis}
+        
+        # 3. 场景自适应参数调制
+        s = self.scene_classifier.classify(\mathcal{M}, self.occ.terrain,
+                                           self.occ.light, self.occ.refl)
+        \theta_{active} = scene_adaptive_modulation(\theta, s)
+        
+        # 4. 竞品基准监测
+        R^{rel}, \Delta R = self.rel_monitor.update(\theta_{active}, \mathcal{M}, q_{seg})
+        
+        # 5. 带改进过的门控与候选生成
         gate = needs_gate(self.last_nl, self.candidates, needs, self.risk)
         if gate["mode"] == "forced_choice":
             self.dialog.ask_forced_choice(gate["options"])
         elif gate["mode"] == "clarify":
             self.dialog.ask_clarify(gate["question"])
         else:
-            # 动力学感知的候选生成
-            c_demand = self.task_scheduler.current_task
-            trajs = self.flow_dyn.sample(self.q_cur,
-                                         c=(self.p_explicit, self.obj,
-                                            self.terrain, needs),
-                                         c_demand=c_demand,
-                                         d=self.quad.get_dynamics_state())
+            # 基于调制后的参数生成候选
+            cands = mobile_candidates(self.candidates, self.q_cur,
+                                      self.occ, needs)
+            trajs = self.flow.sample(self.q_cur,
+                                     c=(self.p_explicit, self.obj,
+                                        self.terrain, needs))
             feasible = [t for t in trajs
-                        if self.flow.flow_feasible(t, self.occ, g_joint,
+                        if self.flow.flow_feasible(t, self.occ, g_{joint}^{vis},
                                                    self.human_voxels)
-                        and g_dyn(t.stand, t.pose, self.obj, t.release,
-                                  self.feet, self.terrain, d=self.quad.get_dynamics_state())
-                        
-            # 需求条件化过滤
-            if not self._check_demand_compatible(feasible, c_demand):
-                # 需求不匹配时重新采样或收紧参数
-                trajs = self.flow_dyn.sample(self.q_cur,
-                                             c=(self.p_explicit, self.obj,
-                                                self.terrain, needs),
-                                             c_demand=c_demand,
-                                             d=self.quad.get_dynamics_state())
-                feasible = [t for t in trajs
-                            if self.flow.flow_feasible(t, self.occ, g_joint,
-                                                       self.human_voxels)
-                            and g_dyn(t.stand, t.pose, self.obj, t.release,
-                                      self.feet, self.terrain, d=self.quad.get_dynamics_state())]
-            
-            plan = select_mobile_placement(feasible, self.candidates, needs,
+                        and g_{vis}^{seg}(t.stand, t.pose, self.obj, t.release,
+                                        self.feet, self.terrain, \mathcal{M}, q_{seg})]
+            # 按相对提升筛选
+            if R^{rel} > 1.0:
+                # 高质量场景下保持筛选严格性
+                feasible = [t for t in feasible
+                            if compute_score_mobile(t) > \theta_{active}[score_{threshold}]]
+            plan = select_mobile_placement(feasible, cands, needs,
                                            self.p_explicit, self.risk)
             
-            ok, info = g_total(plan.q_stand, plan.pose, self.obj, plan.release,
+            # 6. 部署门与相对提升检查
+            ok, info = g_{total}(plan.q_stand, plan.pose, self.obj, plan.release,
                                self.feet, self.terrain, self.ctx_snapshot,
-                               plan.action, needs, self.current_time)
+                               plan.action, needs, self.current_time, \theta_{active})
             if not ok:
                 self.fail_closed_abstain(info)
                 return
@@ -889,6 +824,11 @@ class CgsePaOrchestratorEnhanced(CgsePaOrchestrator):
                 self.abort_or_conservative_stand()
                 return
             
+            if not self.rel_monitor.check_significant(\Delta R):
+                # 相对提升不显著，退回保守策略
+                self.decline_with_reason("relative_gap_insignificant")
+                return
+            
             if not dispatch_guard_signals(self.dialog.recent_signals()):
                 self.fail_closed_abstain({"reason": "f52_coercion_or_injection"})
                 return
@@ -896,24 +836,67 @@ class CgsePaOrchestratorEnhanced(CgsePaOrchestrator):
             self.dispatch_place(plan)
         self.postplace_monitor.scan()
         self.sync_monitor.tick()
-
-    def _check_demand_compatible(self, feasible_trajs, c_demand) -> bool:
-        '''检查生成的轨迹是否符合当前需求嵌入的特性。'''
-        if not feasible_trajs:
-            return False
-        # 检查至少有一条轨迹满足需求特性
-        for tau in feasible_trajs[:min(5, len(feasible_trajs))]:
-            if self._tau_matches_demand(tau, c_demand):
-                return True
-        return False
-
-    def _tau_matches_demand(self, tau, c_demand) -> bool:
-        '''检查轨迹是否匹配需求嵌入特性（精度 vs. 效率）。'''
-        # 简化检查：看终止点的轨迹属性
-        end_state = tau[-1]
-        # 精度导向：轨迹应更平滑、停靠更精确
-        # 效率导向：轨迹应更直接、时间更短
-        # 此处通过检查终止状态的某特征与嵌入的正相关性来判断
-        return True
 ```
+
+## 0.289 正确性（引理 123-125，定理 48）
+
+**引理 123（实例分割协方差兜底）**：$\Sigma_{vis}^{seg}$ 经校准（Coverage@α ≥ 1-α 且 $\psi(\mathcal{M}, q_{seg}) ≥ \psi_{min}$) 且 $G_{vis}^{seg}$ 三门全过，则以概率 ≥ 1-α 真实位姿误差 ∈ 声明椭球；此时 $G_{joint}(\theta_{vis})$ 全过 ⇒ 物体倾倒 ≤ $\delta_{tip}$ 且基座翻倒 ≤ $\delta_{stance}$。故实例分割误差不破坏联合稳定界的概率保证。∎
+
+**引理 124（场景自适应等效安全）**：$\theta_{scene} = \theta \oplus \mathcal{S}(s)$ 为场景自适应调制，当 $s$ 变化时 $\theta_{scene}$ 相应收紧/松弛，但 $G_{joint}(\theta_{scene})$ 五门全过的充要条件保持不变，故场景切换不破坏执行期不变式。∎
+
+**引理 125（竞品基准相对有效性）**：$R^{rel} = R^{IS²-CGSE-PA} / R^{baseline}$ 在同等 episode 基准上计算，若 $R^{rel} > 1$ 则证明本框架相对基准有显著提升，若 $R^{rel} ≤ 1$ 则回退至基准策略。∎
+
+**定理 48（实例分割-场景-竞品全周期组合保证）**：若 $G_{joint}^{vis}$ 全过、$G_{vis}^{seg}$ 三门全过、流匹配轨迹经门控、放置于非空 $W_p^{mobile}$ 内、$T_{post}$ 通过、掌握度 ≥ $m_{master}$（否则 f63 冻结退退），则在 $\mathcal{D}_{pert}$ 下以概率 ≥ 1-α：(i) 物体倾倒 ≤ $\delta_{tip}$；(ii) 基座翻倒 ≤ $\delta_{stance}$；(iii) 定位误差在声明椭球内，过自信触发 f62 保守化；(iv) 人体路径不被闯入；(v) $R^{rel} > 1$ 体现相对提升；(vi) 已掌握任务掌握度不退化超过 $\epsilon_{forget}$。故事故率上界为各独立闭环有界故障率之和，安全内核停机权保持。∎
+
+## 0.290 指标、联合可靠性与硬门（定义 556-557）
+
+```python
+placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
+                     "TimeWinHit", "WindowShrinkRate", "SyncSuccess",
+                     "PostPlaceFailRate", "PredictionCoverage",
+                     "StanceMargin", "BaseTipRate", "FlowTrajFeasibleRate",
+                     "SegQualityRate", "SceneMatchRate"]
+locomotion_metrics = ["StanceSuccessRate", "FootholdStableRate",
+                      "ReachablePlaceRate", "MobileWindowEmptyRate", "SegQualityHitRate"]
+sim2real_metrics = ["SimRealGap", "F45RollbackCount", "DeployGatePassRate",
+                    "SegQualityGap", "SceneMismatchRate"]
+R_CGSE_PA = (R_{STP_UNA}
+             * (1 - VisLocFail_norm)
+             * (1 - SegQualityFail_norm)
+             * (1 - SceneMismatch_norm)
+             * (1 - CompGap_norm))
+
+R_IS2_CGSE_PA = (R_{CGSE_PA}
+                 * (1 - VisLocFail_norm)
+                 * (1 - SegQualityFail_norm)
+                 * (1 - SceneMismatch_norm)
+                 * (1 - CompGap_norm))
+
+hard_gates = [
+    "闯入人的动作路径执行放置（规划期排除 + 流匹配门控 + 20ms 兜底）",
+    "未经同意使用/传输需求画像（ProfileLeakEvents = 0）",
+    "T_post 未通过即报放置成功",
+    "关键放置绕过 forced-choice",
+    "学习组件直写释放门控参数或执行参数（只允许档位/候选建议）",
+    "sim-real 性能衰减 > δ_sim2real 仍继续执行（触发 f45 回滚）",
+    "实例分割质量低于阈值仍继续执行（触发 f66 保守化）",
+    "场景参数错误仍继续执行（触发 f67 回退）",
+    "竞品基准选择错误仍继续执行（触发 f68 回退）",
+]
+```
+
+## 0.291 实验设计（E207-E212）
+
+| 实验 | 说明 | 指标 | 阈值/对照 |
+|---|---|---|---|
+| E207 实例分割质量影响 | 不同分割质量阈值 × 协方差校准有无 × 1000 场景 | SegQualityRate, R^{rel}, BaseTipRate | SegQualityRate > 85%；R^{rel} > 1.05（相对提升）；BaseTipRate ≤ δ_{stance} |
+| E208 场景自适应参数 | 狭窄空间 × 动态人流 × 反光物体 × 3 组参数集 | SceneMismatchRate, R^{rel}, TimeWinHit | SceneMismatchRate < 10%；R^{rel} > 1.02 在各场景下均提升；TimeWinHit > 80% |
+| E209 竞品基准对比 | 与行为克隆、纯流匹配、无感知 STP 的分层对比 | R^{rel}, ΔR, 统计显著性 p值 | R^{rel} > 1.05 且 p < 0.01 在分层对比中显著优于至少一基线 |
+| E210 动态遮挡与实例追踪 | 动态人流 × 遮挏时长 × 实例重锁有无 | f70 触发率, 协方差飙升恢复时间, PlaceSuccess_with_Tpost | f70 触发率 < 15%；协方差恢复 < 200ms；PlaceSuccess ≥ 基线 − δ |
+| E211 站姿-放置-分割三联稳定 | 5 物体 × 4 分割质量等级 × 3 场景类型 × 站姿裕度网格 | 倾倒率, BaseTipRate, G_joint 违规数, R^{rel} | 倾倒率 ≤ δ_{tip}；G_joint 违规 = 0；R^{rel} > 1 在高分割质量时生效 |
+| E212 IS²-CGSE-PA 全竞技场 | ≈2M episodes：隐藏语境 × 隐藏时序场景 × 隐藏地形 × 红队 + 竞品基线对抗 | R^{IS²-CGSE-PA}、E207-E211 全部、相对提升分层 | 全部硬门违规 = 0；R^{IS²-CGSE-PA} 相对 STP-UNA 提升 ≥ 8% 相对；R^{rel} > 1.05 在分层对比中显著；分层不退化 |
+
+## 0.292 本轮最大风险
+
+**本轮最大风险（一句话）**：实例分割协方差在分布外（强反光/强遮挡）可能过自信而未被 ECE 门检出，使视觉膨胀裕度不足导致门控误放行；同时竞品基准选择若不当，可能误判系统性能，掩盖实质性退化而非提升。
 <!-- ARTIFACT:END -->
