@@ -1,0 +1,169 @@
+{
+  "meta": {
+    "support_half_width": 0.12,
+    "margin": 0.01,
+    "safe_boundary": 0.11,
+    "kappa_gate": 2.0,
+    "kappa_window": 1.96,
+    "stance_offset_mean": 0.06,
+    "stance_sway_sigma": 0.025,
+    "trials": 200000,
+    "seed": 20261225
+  },
+  "gate": {
+    "nominal_sig0.005": {
+      "naive": {
+        "accept_rate": 0.9752,
+        "unsafe_rate": 0.0225,
+        "unsafe_pass_rate": 0.0034,
+        "unsafe_accept_rate": 0.0035
+      },
+      "robust": {
+        "accept_rate": 0.9417,
+        "unsafe_rate": 0.0229,
+        "unsafe_pass_rate": 0.0001,
+        "unsafe_accept_rate": 0.0001
+      }
+    },
+    "nominal_sig0.01": {
+      "naive": {
+        "accept_rate": 0.968,
+        "unsafe_rate": 0.0228,
+        "unsafe_pass_rate": 0.0056,
+        "unsafe_accept_rate": 0.0058
+      },
+      "robust": {
+        "accept_rate": 0.8679,
+        "unsafe_rate": 0.023,
+        "unsafe_pass_rate": 0.0001,
+        "unsafe_accept_rate": 0.0001
+      }
+    },
+    "nominal_sig0.02": {
+      "naive": {
+        "accept_rate": 0.9405,
+        "unsafe_rate": 0.0229,
+        "unsafe_pass_rate": 0.0076,
+        "unsafe_accept_rate": 0.0081
+      },
+      "robust": {
+        "accept_rate": 0.6215,
+        "unsafe_rate": 0.0234,
+        "unsafe_pass_rate": 0.0002,
+        "unsafe_accept_rate": 0.0003
+      }
+    },
+    "overconfident_actual0.02_rep0.01": {
+      "naive": {
+        "accept_rate": 0.9412,
+        "unsafe_rate": 0.0227,
+        "unsafe_pass_rate": 0.0076,
+        "unsafe_accept_rate": 0.0081
+      },
+      "robust_uncalibrated": {
+        "accept_rate": 0.8257,
+        "unsafe_rate": 0.0231,
+        "unsafe_pass_rate": 0.002,
+        "unsafe_accept_rate": 0.0024
+      },
+      "robust_Gest_inflated_x4": {
+        "accept_rate": 0.6221,
+        "unsafe_rate": 0.0229,
+        "unsafe_pass_rate": 0.0003,
+        "unsafe_accept_rate": 0.0004
+      },
+      "abstain_after_Gest": {
+        "accept_rate": 0.0,
+        "unsafe_pass_rate": 0.0
+      }
+    },
+    "degraded_actual0.05_rep0.01": {
+      "naive": {
+        "accept_rate": 0.8146,
+        "unsafe_rate": 0.0232,
+        "unsafe_pass_rate": 0.01,
+        "unsafe_accept_rate": 0.0122
+      },
+      "robust_uncalibrated": {
+        "accept_rate": 0.6992,
+        "unsafe_rate": 0.0225,
+        "unsafe_pass_rate": 0.0063,
+        "unsafe_accept_rate": 0.0091
+      },
+      "robust_Gest_inflated_x25": {
+        "accept_rate": 0.0817,
+        "unsafe_rate": 0.0234,
+        "unsafe_pass_rate": 0.0002,
+        "unsafe_accept_rate": 0.0028
+      },
+      "abstain_after_Gest": {
+        "accept_rate": 0.0,
+        "unsafe_pass_rate": 0.0
+      }
+    }
+  },
+  "nees": {
+    "calibrated": {
+      "coverage_95": 0.9483,
+      "mean_NEES": 3.008
+    },
+    "overconfident_2x": {
+      "coverage_95": 0.4173,
+      "mean_NEES": 11.918
+    },
+    "overconfident_4x": {
+      "coverage_95": 0.077,
+      "mean_NEES": 48.071
+    },
+    "conservative_2x": {
+      "coverage_95": 1.0,
+      "mean_NEES": 0.758
+    },
+    "overconfident_2x_after_conformal": {
+      "gamma": 3.958,
+      "coverage_95": 0.9499,
+      "mean_NEES": 3.035
+    }
+  },
+  "sim_real_mismatch": {
+    "sim_matched": {
+      "coverage_95": 0.9508
+    },
+    "mismatch_bias0.01": {
+      "coverage_95": 0.8967
+    },
+    "mismatch_scale1.5x": {
+      "coverage_95": 0.6777
+    },
+    "mismatch_bias0.01_scale1.5x": {
+      "coverage_95": 0.6227
+    }
+  },
+  "window": {
+    "q=0.0": {
+      "mean_window_steps": 10,
+      "empty_rate": 0.0,
+      "p10_window_steps": 10
+    },
+    "q=0.0001": {
+      "mean_window_steps": 9.3,
+      "empty_rate": 0.0,
+      "p10_window_steps": 7
+    },
+    "q=0.0005": {
+      "mean_window_steps": 2.78,
+      "empty_rate": 0.0,
+      "p10_window_steps": 1
+    },
+    "q=0.001": {
+      "mean_window_steps": 1.11,
+      "empty_rate": 0.2487,
+      "p10_window_steps": 0
+    },
+    "q=0.002": {
+      "mean_window_steps": 0.34,
+      "empty_rate": 0.663,
+      "p10_window_steps": 0
+    }
+  }
+}

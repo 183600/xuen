@@ -1,0 +1,169 @@
+{
+  "utgate": {
+    "delta": 0.85,
+    "n": 40,
+    "alpha": 0.05,
+    "k_star": 38,
+    "fixed_pass_prob": {
+      "0.70": 0.0001,
+      "0.75": 0.00113,
+      "0.80": 0.00777,
+      "0.85": 0.0484,
+      "0.90": 0.22179,
+      "0.92": 0.3684,
+      "0.95": 0.67583
+    },
+    "peek_pass_prob_n20_then_n40": {
+      "0.70": 0.00082,
+      "0.75": 0.00376,
+      "0.80": 0.01757,
+      "0.85": 0.07079,
+      "0.90": 0.26038,
+      "0.92": 0.41022,
+      "0.95": 0.70462
+    },
+    "one_sided_lower_coverage_p0.80": 0.9716,
+    "two_sided_95_interval_coverage_p0.80": 0.9733,
+    "power_by_n_at_p0.92": {
+      "40": {
+        "required_successes": 38,
+        "power_at_p0.92": 0.3712
+      },
+      "60": {
+        "required_successes": 56,
+        "power_at_p0.92": 0.4701
+      },
+      "80": {
+        "required_successes": 74,
+        "power_at_p0.92": 0.5414
+      },
+      "100": {
+        "required_successes": 92,
+        "power_at_p0.92": 0.5926
+      },
+      "120": {
+        "required_successes": 109,
+        "power_at_p0.92": 0.7497
+      }
+    },
+    "strata_example": {
+      "n1": 36,
+      "p1": 0.92,
+      "n2": 4,
+      "p2": 0.6,
+      "overall_only_pass_prob": 0.1462,
+      "worst_stratum_n4_max_lcb_all_success": 0.4729,
+      "worst_stratum_n4_can_pass_floor_0.77": false,
+      "min_stratum_n_for_floor_0.77": 12
+    }
+  },
+  "continual": {
+    "naive": {
+      "final_mean_loss": 0.3721,
+      "final_per_task": [
+        0.5154,
+        0.283,
+        0.3175,
+        0.4653,
+        0.6008,
+        0.0508
+      ],
+      "own_best_mean": 0.0351,
+      "mean_forgetting": 0.337,
+      "worst_task_forgetting": 0.534,
+      "rollbacks": 0
+    },
+    "ewc_lambda0.3": {
+      "final_mean_loss": 0.2258,
+      "final_per_task": [
+        0.1904,
+        0.1352,
+        0.1295,
+        0.256,
+        0.3653,
+        0.2786
+      ],
+      "own_best_mean": 0.1944,
+      "mean_forgetting": 0.033,
+      "worst_task_forgetting": 0.1624,
+      "rollbacks": 0
+    },
+    "replay48": {
+      "final_mean_loss": 0.2406,
+      "final_per_task": [
+        0.3227,
+        0.1472,
+        0.1569,
+        0.2738,
+        0.368,
+        0.1752
+      ],
+      "own_best_mean": 0.1083,
+      "mean_forgetting": 0.1324,
+      "worst_task_forgetting": 0.2946,
+      "rollbacks": 0
+    },
+    "cupola_ewc0.3_replay48_gate0.15": {
+      "final_mean_loss": 0.2407,
+      "final_per_task": [
+        0.1395,
+        0.1354,
+        0.1443,
+        0.2841,
+        0.4119,
+        0.3294
+      ],
+      "own_best_mean": 0.2397,
+      "mean_forgetting": 0.0186,
+      "worst_task_forgetting": 0.1114,
+      "rollbacks": 0
+    },
+    "cupola_no_replay_high_lr_stress": {
+      "final_mean_loss": 0.475,
+      "final_per_task": [
+        0.0008,
+        0.4597,
+        0.4595,
+        0.5708,
+        0.7214,
+        0.638
+      ],
+      "own_best_mean": 0.475,
+      "mean_forgetting": 0.0,
+      "worst_task_forgetting": 0.0,
+      "rollbacks": 5
+    }
+  },
+  "poison_selfreport": [
+    {
+      "alpha": 0.0,
+      "mean": 0.6996,
+      "median": 0.6999,
+      "trim25": 0.6999
+    },
+    {
+      "alpha": 0.1,
+      "mean": 0.7296,
+      "median": 0.7165,
+      "trim25": 0.7182
+    },
+    {
+      "alpha": 0.2,
+      "mean": 0.7597,
+      "median": 0.7378,
+      "trim25": 0.7439
+    },
+    {
+      "alpha": 0.3,
+      "mean": 0.79,
+      "median": 0.7677,
+      "trim25": 0.7913
+    },
+    {
+      "alpha": 0.45,
+      "mean": 0.8349,
+      "median": 0.8589,
+      "trim25": 0.8708
+    }
+  ]
+}
