@@ -1,0 +1,33 @@
+{
+  "force_envelope": {
+    "episodes": 200000,
+    "baseline_force_ceiling_violation_rate": 0.004935,
+    "baseline_human_force_violation_rate": 0.018065,
+    "fcgpa_force_ceiling_violation_rate": 0.0,
+    "fcgpa_human_force_violation_rate": 0.0,
+    "fcgpa_required_force_abstain_rate": 0.40444,
+    "fcgpa_human_safe_abort_rate": 0.01922,
+    "fcgpa_force_tracking_error_p99_N": 0.0
+  },
+  "cross_embodiment": {
+    "target_episodes": 100000,
+    "naive_transfer_success_rate": 0.82265,
+    "naive_negative_transfer_rate": 0.17735,
+    "naive_adapter_force_violation_rate": 0.00668,
+    "certified_transfer_success_rate": 0.79272,
+    "certified_adapter_force_violation_rate": 0.0,
+    "certified_negative_transfer_rate": 0.0,
+    "certified_conservative_fallback_rate": 0.03756,
+    "certified_abstain_rate": 0.20728
+  },
+  "force_sensor_fault": {
+    "episodes": 200000,
+    "sensor_fault_rate": 0.039745,
+    "trust_sensor_violation_rate": 0.00478,
+    "health_monitor_fallback_rate": 0.04003,
+    "health_monitor_fault_detection_rate": 1.0,
+    "health_monitor_abstain_rate": 0.462985,
+    "health_monitor_violation_rate": 0.0
+  },
+  "note": "synthetic mechanism check; declared generative model, not hardware benchmark"
+}
