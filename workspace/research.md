@@ -1,500 +1,359 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第20轮（灵感词：手眼标定 / 开放词汇 / 容错控制）
+# 灵感循环 · UniBot 赛道 · 第 1 轮（灵感词：场景驱动创新 / 对比实验 / 指令泛化）
 
-> 检索日期：2026-12-25。承接 IS²-CGSE-PA（定义 550-557，引理 123-125，定理 48，$\|\mathcal{F}\|=70$）的全部积累，本轮提出 **Hand-Eye Open-Vocabulary Fault-Tolerant Placement Arena (HE-OV-FTC-PA)**：一个「在线手眼标定齐框 + 开放词汇物体属性推断 + 分级容错控制重配置」的三重扩展。核心主张：IS²-CGSE-PA 将实例分割与场景自适应引入感知，但默认（a）相机到机器人基座的外参已知且固定（缺乏在线手眼标定，视觉位姿与执行框架齐框存在系统偏差）；（b）物体类别已知且质量/摩擦/尺寸来自 CAD 库（无法处理开放词汇的未见物品）；（c）故障处理以弃权/回滚为主（缺乏细粒度的执行器/传感器容错重配置，一条腿失效或一只相机退化即全盘停机）。三个灵感词互补：**手眼标定**让视觉观测与机器人执行框架严格齐框（AX=XB 在线细化，标定残差作为门控参数）；**开放词汇**让系统从语言/视觉特征推断未见物体的质量、摩擦、易碎度，突破封闭类别库；**容错控制**在执行器/传感器故障时重新配置站姿与放置策略，分级降级（全功能→退化模式→保守站立→弃权），而非一刀切停机。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与释放档位由 STP-UNA 硬保证，不绕过安全内核。
+> 检索日期：2026-12-25。本轮起研究纲领整体切换：由前 21 轮的「四足移动放置竞技场」（IS²-CGSE-PA → AMDA-RCF-PA，编号 1-589 已封存）转向 **宇树科技 UniBot 世界挑战赛**（Unitree G1 人形机器人 · 32 项真机桌面任务 · 通才模型赛道）。想法区与产物区自本轮起整体覆盖、重新编号。
 
-**直觉解释（先给画面，再给定义）**：
+## 0. 先核实再研究：本轮检索建立的事实基线
 
-- **手眼标定（齐框）**：像给机器人戴上一副经常重新校准的眼镜——相机看到花瓶在桌面上的位置，机械臂/四足基座才能精确把手伸过去。若相机与基座外参漂移，视觉「这里」与机器人「那里」不一致，放置必然放歪。在线 AX=XB 标定持续细化外参，将标定残差 $r_{cal}$ 与协方差 $\Sigma_{cal}$ 作为门控参数，齐框后视觉位姿投影到基座框架，$x_{vis}^{base} = T_{cam\!-\!eef}^{-1} \cdot x_{vis}^{cam}$。
+| # | 事实 | 来源（检索日期均为 2026-12-25） |
+|---|---|---|
+| F1 | 赛事为宇树官方「物理 AI UniBot 世界挑战赛」，2026-07-10 官宣；统一平台 Unitree G1；只设通才模型赛道：单一模型完成全部 32 任务，禁止按任务单独调优后组合；模型类型不限（VLA / World Model 均可） | 官网 unibot.unitree.com；参赛手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ；官宣报道 https://news.qq.com/rain/a/20260710A09S2Q00 |
+| F2 | 每任务 10 次独立运行 = 5 类泛化 × 各 2 次；五类泛化为：位置变化（物体随机摆放 ⭐⭐）、干扰物存在（桌面加无关物品 ⭐⭐⭐）、桌面背景差异（不同颜色/材质 ⭐⭐⭐）、未见物品（训练集未出现 ⭐⭐⭐⭐）、人为干扰（有人推/拍/挡 ⭐⭐⭐⭐⭐） | 参赛手册 §2.1（经 r.jina.ai 代理抓取正文至 2.1 节）；五类难度表 https://post.smzdm.com/p/aom7nmp7/ |
+| F3 | 排行榜主排序 = 32 任务总平均成功率，次排序 = 总平均步骤分，再同则提交时间早者靠前；另有**不计分**的单任务测试通道（可作免费真机探针） | 参赛手册 §1.2 |
+| F4 | 数据集：32 个任务数据集（每个约 1k episodes，合计 32000 演示样本 / 169 小时；第三方口径 33,276 episodes，轻微出入）；LeRobot v3.0 格式，30fps，4 相机（头部双目左右 + 双腕）AV1 640×480；Dex1 平行夹爪（开度 5.5→0.0，开→合）；状态含 lower_body[15]（双腿+腰 yaw/roll/pitch）、waist[3]、EE 位姿等；动作含 arm[7]×2、gripper[1]×2、pivot[7]（vx,vy,angle_z,…,height）、waist_action_joint[3] | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；单卡片样例 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup ；https://unibot.unitree.com/challenges.html |
+| F5 | 提交契约：模型以「observation→action」WebSocket+msgpack 服务接入，选手自部署、平台远程调用；`metadata` 声明 `control_space`（joint/ee 互斥）、`obs_delta_indices`（**键决定传哪些观测** + 值为帧偏移时序堆叠）、`image_resize`、`action_chunk_size`；观测目录仅 4 路 RGB + 双臂关节[7] + EE 位姿[6]×2 + 夹爪[1]×2 + lower_body[15] + 语言指令（每集一条字符串，无时间轴）；共享动作含 `action.pivot[7]`（腰/底盘/高度） | GitHub 提交模板 https://github.com/unitreerobotics/unibot_submission （README §1-§3） |
+| F6 | 评测时 N 台机器人随机顺序运行，选手须开放 8765 起的 N 个连续端口：可 N 份模型拷贝，或多端口共享一个推理后端（须处理并发与**状态隔离**）；§6 明确：**每步响应延迟及其波动、动作统计规律会被记录**，并可能与成绩一同公示（可信度评估） | 同上 README §4-§6 |
+| F7 | 官方同步开源基线 UnifoLM-VLA-0（Qwen2.5-VL-7B 架构，空间语义增强 + 动力学预测）；HF 另有 UnifoLM-VLA-Base / VLA-Libero / VLM-Base(8B) | https://post.smzdm.com/p/aom7nmp7/ ；https://huggingface.co/collections/unitreerobotics/unifolm-vla-0 |
+| F8 | **官方排行榜与运行记录页截至 2026-12-25 均显示「即将发布 Coming Soon」**；首批评测结果原预计 2026Q3 公示（已逾期） | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html ；smzdm 报道 |
 
-- **开放词汇属性推断**：像一位从未见过某物品但能根据描述（「那个红色的、易碎的玻璃花瓶」）知道如何小心放置的助手——不依赖预定义 CAD 类别库。开放词汇编码器 $\mathcal{E}_{ov}$ 从自然语言描述与视觉特征推断物体质量 $m_{obj}$、摩擦系数 $\mu_{obj}$、形状类别、易碎度，并输出置信度 $conf_{ov}$；置信度不足时触发保守放置或弃权。
+**事实核查的三点诚实声明**：
+1. 用户先验「榜首成功率不到 30%」**暂无法从官方渠道验证**（榜单未公开）。本轮按工作假设处理：真机五类泛化评测远未饱和。旁证：另一套 G1 真机基准（非 UniBot）上 SOTA 的 LingBot-VA 平均 66.7%、单任务最低 50 分（https://www.sota2.com/research/sota/robot-manipulation-on-unitree-g1-real-world ）。若日后榜单公布且榜首已 >50%，本轮系统层创新的边际价值需要重估。
+2. 「DAPTO 2 任务集」的说法仅见于第三方转述（zhizaozx.cn），官方页面未确认，不采信。
+3. 参赛手册正文只抓到 §2.1（飞书页面懒加载），得分点定义、控制频率、是否允许策略服务内部挂载检测/检索子模块等细节待下轮补全（可从 GitHub 提交模板与官方 Discord 求证）。
 
-- **容错控制与分级降级**：像一位工匠在一只手受伤时改用另一只手、或坐下继续工作——当一条腿执行器失效或一只相机退化时，系统不立即全盘停机，而是检测故障、重新配置可达站姿（如三足站姿）、调整放置策略与门控参数，分级降级 $L_0\to L_1\to L_2\to L_3$（全功能→退化→保守→弃权），尽量保留放置能力而非宁缺毋滥。
+## 1. 三个灵感词到得分函数的映射
 
-**本轮动机**（对接 IS²-CGSE-PA 遗留与新缺口）：
-1. **遗留「外参固定、视觉-执行齐框缺失」**：IS²-CGSE-PA 的实例分割给出像素掩码与视觉位姿，但未建模相机到机器人基座的在线外参。手眼标定误差直接叠加到放置点，导致系统性放歪。本轮引入在线 AX=XB 标定，将 $r_{cal}$ 入门控。
-2. **遗留「封闭类别库、已知物体属性」**：放置门控需要知道物体质量、摩擦、尺寸（用于冲击能量、释放余量、支撑多边形计算），但现有框架默认来自 CAD 库，无法处理开放词汇的未见物品。本轮引入 $\mathcal{E}_{ov}$ 从语言/视觉推断属性。
-3. **新缺口——细粒度容错重配置**：现有故障 f44-f75 主要以弃权/回滚处置，缺乏执行器/传感器故障下的站姿重配置与降级执行。本轮引入容错控制层，故障检测→重配置→分级降级，避免单点故障导致全盘停机。
-4. **新缺口——标定-感知-控制闭环不确定度传递**：手眼标定残差、开放词汇属性推断不确定度、容错重配置后的站姿裕度，应共同作用于 $G_{joint}$ 的动态参数（如 $m_{stance}$ 收紧/松弛），形成不确定度感知的稳定性调节。
-5. **新故障 f71-f75，$\|\mathcal{F}\|=75$**：f71 手眼标定残差超限；f72 开放词汇属性推断失效；f73 执行器/肢体故障；f74 传感器/视觉退化；f75 容错重配置失败（无法安全降级）。
+把比赛抽象成一个得分函数：每次提交 = 32 任务 × 10 次运行，主指标是**总平均成功率**，次指标是**总平均步骤分**（每任务得分点满分 100）。三个灵感词恰好对应得分函数的三个杠杆：
 
-**本轮核心判断**：
-1. **在线手眼标定齐框**：$T_{cam\!-\!eef}$ 在线细化，标定残差 $r_{cal}$ 与 $\Sigma_{cal}$ 进入 $G_{cal}$ 三门，齐框后视觉位姿投影到基座框架，消除系统性放置偏差。
-2. **开放词汇属性推断**：$\mathcal{E}_{ov}(desc, feat) \to (m_{obj}, \mu_{obj}, shape, fragility, conf_{ov})$，单一模型处理已见与未见类别，$conf_{ov}$ 入门控 $G_{ov}$，置信度不足触发保守化。
-3. **容错控制分级降级**：故障掩码 $fd \in \{0,1\}^n$ 检测执行器/传感器故障，重新计算站姿集合 $StanceSet^{ftc}$，降级等级 $L \in \{L_0,L_1,L_2,L_3\}$，$L_3$ 弃权；放置策略随降级收紧门控参数。
-4. **不确定度传递**：$\Sigma_{cal}, conf_{ov}, L$ 共同调制 $G_{joint}$ 参数 $\theta \ominus \kappa_{cal}\Sigma_{cal} \ominus \kappa_{ov}(1-conf_{ov}) \oplus \mathcal{D}_{ftc}(L)$。
-5. **联合可靠性**：$R^{HE-OV\text{-}FTC}=R^{IS^2\text{-}CGSE\text{-}PA}\cdot(1\text{-}CalFail_{norm})\cdot(1\text{-}OVAttrFail_{norm})\cdot(1\text{-}FTCReconfigFail_{norm})$。
+- **场景驱动创新** → 评测矩阵本身就是场景驱动的：五类泛化的难度有公开排序，且每类占每次提交 20% 的运行（各 2/10）。通才 VLA 的失败**不是均匀分布的**，而是集中在尾部三类（未见物品、人为干扰，可能加上干扰物）。把「场景类型」从隐式协变量提升为**显式条件变量**——训练时按场景分层增强、推理时按场景类型路由适配——是把平均成功率往上抬的最短路径。这就是「场景驱动创新」的操作化定义。
+- **对比实验** → 双关。方法论上：真机评测预算极贵（一次完整提交 = 320 次真机运行），本地没有归因体系就是盲飞；每个创新点必须经过小规模、成对、预注册的 A/B 才准进主线。技术上：干扰物/背景不变性天然适合对比学习目标——同任务同指令在不同干扰/背景下的片段拉近、跨任务推远——正好吃掉 F4 里 169 小时无标注视频的表示红利。
+- **指令泛化** → F5 的契约里 `observation.language` 是每集一条自由文本指令（官方示例 "move the block to the target position."）。官方示例措辞规整，但评测实际措辞未公开；措辞改写是**零硬件成本的隐形泛化维度**。指令规范化器 + 改写增强是全方案里性价比最高的单点。
 
-**形式化框架（编号 558-575，延续 550-557）**：
+## 2. 核心判断：瓶颈更可能在「场景尾部 + 接口工程」，而非底座容量
 
-558. **手眼标定（AX=XB）与视觉-机器人齐框**：
-```
-T_{cam-eef} ∈ SE(3)：相机到末端执行器/基座外参（在线细化）
-r_{cal} = ||A·T_{cam-eef} - T_{cam-eef}·B||：AX=XB 标定残差
-Σ_{cal}：标定协方差
-x_{vis}^{base} = T_{cam-eef}^{-1} · x_{vis}^{cam}：齐框后视觉位姿（基座框架）
-CalOK ⟺ r_{cal} ≤ τ_{cal} ∧ Σ_{cal} ⪯ Σ_{max}
-```
+五条可检验的判断（下轮用榜单与单任务通道数据校准）：
 
-559. **开放词汇物体属性推断**：
-```
-(m_{obj}, μ_{obj}, shape, fragility, conf_{ov}) = 𝓔_{ov}(desc, feat_{vis})
-desc：自然语言需求描述（“易碎玻璃花瓶”）
-feat_{vis}：实例分割 + 深度视觉特征
-conf_{ov} ∈ [0,1]：属性推断置信度；未见类别依赖语言先验
-OVOK ⟺ conf_{ov} ≥ τ_{ov} ∧ m_{obj} ∈ [m_{min}, m_{max}] ∧ μ_{obj} ≥ μ_{min}
-```
+1. **尾部场景占 40% 运行**：未见物品（2/10）+ 人为干扰（2/10）合计每次提交 40% 的运行量。纯微调 VLA 对这两类没有机制性解法（没见过的物体外观、没见过的扰动动力学），是平均成功率最大的失分池。
+2. **人为干扰是纯 VLA 范式的结构盲区**：被推/拍/挡后的正确行为（停、稳、重新观察、重新接近）是短时序控制问题，而 action chunk 一旦下发就会整段执行（README §3：返回 T_a 步按序执行完才再次调用 `get_action`）——**chunk 越长，对干扰的反应越迟钝**。用一个本体感知触发的恢复层在 chunk 边界接管，比把干扰数据烘进模型便宜且可控。
+3. **步骤分给系统层留了生存空间**：每任务 100 分的得分点分解意味着「不完全成功也有分」。一个知道当前任务得分点清单的执行器（步骤进度估计 + 卡死检测 + 保分策略）能把「差一点」的 episode 变成分数，而这是排行榜并列时的决胜项。
+4. **接口工程被写进了可信度评估**：F6 的 §6 说明延迟稳定性与动作统计规律参与成绩可信度。多数队伍会按 README 的「方式一」部署 N 份模型拷贝——7B 级 VLA × N 份的显存与延迟波动会很糟糕。共享后端 + 连续批处理 + chunk 预取是确定性收益。
+5. **指令措辞是免费的泛化维度**：指令规范化器（检索式映射到 32 任务模板 + 步骤清单）同时服务指令泛化与步骤分意识，两周一能做完。
 
-560. **容错控制与分级降级**：
-```
-fd ∈ {0,1}^{n_{act}+n_{sen}}：执行器/传感器故障掩码
-StanceSet^{ftc} = {q : q ∈ StanceSet ∧ 足端在 fd=0 的肢体上可达}
-L ∈ {L_0(全功能), L_1(退化), L_2(保守), L_3(弃权)}
-G_{ftc} ⟺ ∃q_{stand} ∈ StanceSet^{ftc} ∧ Reachable(p, q_{stand}) ∧ L ≤ L_2
-```
+## 3. 本轮提出：SGC-Stack（Scenario-routed, Grounded, Instruction-canonicalized Competition Stack）
 
-561. **手眼标定增强门控 $G_{cal}$ 三门**：
-```
-(i)   标定残差：r_{cal} ≤ τ_{cal}
-(ii)  标定协方差：Σ_{cal} ⪯ Σ_{max}
-(iii) 齐框一致性：||x_{vis}^{base} - x_{proprio}^{base}|| ≤ ε_{calib}
-```
+一个**围绕任意基础 VLA 的比赛外壳**（不是从零造模型），五个组件自下而上：
 
-562. **开放词汇属性门控 $G_{ov}$ 三门**：
-```
-(i)   属性置信度：conf_{ov} ≥ τ_{ov}
-(ii)  质量安全：½ m_{obj} v_{rel}² ≤ E_{safe}（冲击能量上界）
-(iii) 摩擦下界：μ_{obj} ≥ μ_{min}，保证释放后不滑移
-```
+1. **底座**：UnifoLM-VLA-0（或 pi0 类流匹配 VLA）在 32k episodes 上微调，配场景分层增强数据（见产物 A8）；
+2. **IC 指令规范化器**：句子嵌入 + 改写对比训练，把自由文本指令映射到 (task_id, goal_params, scoring_steps)，低置信时 fail-open 直传原串（A5）；
+3. **STR 场景类型路由器**：reset 后若干帧判断五类场景（+干净基线），路由到轻量适配器：干扰物→开放词汇重定位与注意力掩码；背景→靠训练增强覆盖；未见物品→形状先验 + 抓取配置检索；位置变化→目标区域先验 + 腰部/高度（pivot）适配（A6）；
+4. **HIRL 人为干扰恢复层**：本体感知残差（EE 位姿预测残差、lower_body/腰部异常、夹爪打滑）触发「停→重观察→重接近/重抓」状态机，在 chunk 边界接管动作输出（A7）；
+5. **SGE 步骤分感知执行器**：维护当前任务的得分点清单与步骤进度估计，卡死时重试/重观察，尽力把部分完成转化为步骤分（并入 A6/A7 的主循环）。
 
-563. **容错重配置门控 $G_{ftc}$ 三门**：
-```
-(i)   故障下站姿可重配置：StanceSet^{ftc} ≠ ∅
-(ii)  重配置后足端支撑多边形满足：COM_{base} ∈ SupportPolygon(feet_{active})
-(iii) 降级等级不弃权：L ≤ L_2（L_3 即弃权）
-```
+与「直接微调 UnifoLM-VLA-0」的公开常规做法相比，SGC-Stack 的差异点在于：**把五类泛化从「希望数据覆盖」改为「机制性处理」**，且全部组件都包在同一个 PolicyService 内（满足 F1 的「单一模型服务」约束；是否允许服务内子模块需与组委会确认，见 §5 风险 5）。
 
-564. **HE-OV-FTC-PA 主循环增强（定义 564）**：
-热路径(20ms)：完全不变。1Hz 放置后场新增：在线手眼标定更新、开放词汇属性推断、容错故障检测与重配置、三门联合门控 $G_{cal} \land G_{ov} \land G_{ftc}$。云端新增：在线 AX=XB 标定精细化、开放词汇属性编码器训练、容错重配置策略学习。
+## 4. 归因先验（待对比实验证伪）
 
-565. **新故障 f71-f75（定义 565，$\|\mathcal{F}\|=75$）**：
-```
-f71 手眼标定残差超限（r_cal > τ_cal）→ 标定重采样或退回上一可信外参；不削停机权
-f72 开放词汇属性推断失效（conf_ov < τ_ov）→ 退保守默认属性或弃权；不削停机权
-f73 执行器/肢体故障（fd ≠ 0）→ 重配置站姿 StanceSet^{ftc}，分级降级；不削停机权
-f74 传感器/视觉退化（相机掩码丢失）→ 依赖本体感知 + 上一可信位姿，保守放置；不削停机权
-f75 容错重配置失败（StanceSet^{ftc} = ∅ 或 L=L_3）→ 弃权放置，退保守站立；不削停机权
-```
+工作假设：若榜首平均成功率 <30%，失分分布大致为——未见物品场景 ~15-20pp、人为干扰场景 ~10-15pp、干扰物/背景 ~5-10pp、其余为精度插入类任务（Plug*/Unlock/Syringe）的视觉伺服不足。验证手段：单任务测试通道（不计分、免费）按场景类型分层跑失败分类学（失败 × 场景 × 任务 × 得分点），产物 A9 的预注册 A/B 矩阵逐项检验每个组件的边际贡献。
 
-566. **HE-OV-FTC-PA 联合可靠性**：
-```
-R^{HE-OV-FTC} = R^{IS²-CGSE-PA} · (1 - CalFail_{norm}) · (1 - OVAttrFail_{norm}) · (1 - FTCReconfigFail_{norm})
-```
+## 5. 已知风险（诚实声明）
 
-567-569. **正确性（引理 126-128，定理 49）**：
-**引理 126（手眼标定齐框兜底）**：$G_{cal}$ 三门全过 ⇒ 以概率 ≥ 1-α_{cal} 真实视觉-基座外参误差在声明椭球内，齐框后放置点偏差 ≤ ε_{place}^{cal}，不引入系统性放置偏差。∎
-**引理 127（开放词汇属性安全）**：$G_{ov}$ 三门全过 ⇒ 推断的 $m_{obj}, μ_{obj}$ 与真实值偏差受 $1-conf_{ov}$ 界限，放置冲击能量与释放余量计算保守，不破坏联合稳定。∎
-**引理 128（容错重配置不削弱停机权）**：$G_{ftc}$ 三门全过且 L ≤ L_2 ⇒ 存在可达稳定站姿，处置不依赖失效执行器/传感器，故容错故障不削弱停机权；L = L_3 弃权，停机权保持。∎
-**定理 49（手眼-开放词汇-容错全周期组合保证）**：若 $G_{cal} \land G_{ov} \land G_{ftc}$ 全过、$G_{joint}^{vis}$ 全过、流匹配轨迹经门控、放置于非空 $W_p^{mobile}$ 内、$T_{post}$ 通过，则在 $\mathcal{D}_{pert}$ 下以概率 ≥ 1-α：(i) 物体倾倒 ≤ δ_{tip}；(ii) 基座翻倒 ≤ δ_{stance}；(iii) 视觉-执行齐框误差 ≤ ε_{place}^{cal}；(iv) 开放词汇属性推断不破坏稳定界；(v) 容错故障下仍有可执行站姿或安全弃权；(vi) 人体路径不被闯入。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+1. 榜单未公开，「<30%」先验与头部方案做法均为推断，可能系统性误判竞争格局；
+2. STR 若误分类场景会引入新故障源，所有路由必须 fail-open（低置信 → 默认路径）；
+3. HIRL 与 VLA chunk 输出的边界切换可能引起动作抖动，需在 chunk 边界做速度连续性约束；
+4. 本地若无真机，对比实验退化为「离线评测 + 单任务通道」，样本量小、统计功效低，结论外推风险高；
+5. 「同一模型」的规则边界未确认：若组委会只允许端到端单网络、禁止服务内挂载检测/检索模块，IC/STR/HIRL 需要改为蒸馏进底座或撤下——这是整个方案最大的规则风险，必须在正式提交前书面确认；
+6. action chunk 大小与反应性存在硬张力（chunk 期间无法干预），HIRL 的实际增益受 chunk 策略制约。
 
-**已知风险（诚实声明）**：
-1. 在线 AX=XB 标定在运动模糊/快速基座运动下残差可能暂时超限，导致频繁 f71 触发与视觉暂停；
-2. 开放词汇属性推断对完全未见的物体组合（如“易碎且超重的陶瓷”）推断偏差可能超出 $1-conf_{ov}$ 界限；
-3. 容错重配置后的三足/二足站姿支撑多边形显著缩小，放置点可达率下降，L_1/L_2 模式下成功率可能大幅降低；
-4. 标定-感知-控制不确定度传递中的 κ 系数需站点标定，跨机型/跨相机泛化性未知；
-5. f75 重配置失败即弃权，在人流密集场景下频繁弃权会影响任务吞吐。
+## 6. 本轮最大风险（一句话）
 
-**本轮最大风险（一句话）**：手眼标定残差在快速运动/分布外地形下超限导致视觉-执行齐框失效，或开放词汇属性推断对未见物体置信度虚高，使系统在标定/属性不可靠时仍放行放置，四足机器人可能因位置偏差或质量误判导致物体放歪、基座翻倒或碰撞人体，且容错重配置在多点故障下无法找到安全站姿而频繁弃权。
+**本轮最大风险（一句话）**：组委会对「单一模型」的解释若禁止策略服务内部的场景路由/指令检索/恢复子模块，SGC-Stack 的系统层创新将被迫蒸馏进底座或整体失效，而在此之前所有本地 A/B 结论都可能建立在不被规则承认的架构上。
+
+## 7. 本轮最值得押注的创新点（一句话）
+
+**人为干扰恢复层 HIRL（创新点 P2）**：它针对难度最高的五类场景（⭐⭐⭐⭐⭐）且固定占每次提交 20% 的运行量，纯 VLA 在此结构性失灵，而本体感知触发的恢复状态机与底座解耦、不依赖重训、可用不计分的单任务通道低成本验证——是当前「确定性 × 回报」乘积最大的单点。
 <!-- IDEA:END -->
 <!-- ARTIFACT:START -->
-## 0.293 HE-OV-FTC-PA 符号定义增量（定义 558-566）
+## A1. 赛事情报卡（Verified Facts · 检索 2026-12-25）
 
-继承 IS²-CGSE-PA 全部符号（$T_{cam\!-\!eef}, r_{cal}, \Sigma_{cal}, \mathcal{E}_{ov}, conf_{ov}, fd, L, StanceSet^{ftc}, G_{cal}, G_{ov}, G_{ftc}, f_{71}\text{-}f_{75}, R^{HE\text{-}OV\text{-}FTC}$），新增：
-
-| 符号 | 解释 |
-|---|---|
-| $T_{cam\!-\!eef} \in SE(3)$ | 相机到末端执行器/基座外参（在线 AX=XB 细化） |
-| $r_{cal}, \Sigma_{cal}$ | 手眼标定残差 / 标定协方差 |
-| $x_{vis}^{base}$ | 齐框后视觉位姿（基座框架） $T_{cam\!-\!eef}^{-1} \cdot x_{vis}^{cam}$ |
-| $\mathcal{E}_{ov}(desc, feat)$ | 开放词汇属性编码器 → $(m_{obj}, \mu_{obj}, shape, fragility, conf_{ov})$ |
-| $conf_{ov} \in [0,1]$ | 开放词汇属性推断置信度 |
-| $fd \in \{0,1\}^{n_{act}+n_{sen}}$ | 执行器/传感器故障掩码 |
-| $L \in \{L_0,L_1,L_2,L_3\}$ | 容错降级等级：全功能/退化/保守/弃权 |
-| $StanceSet^{ftc}$ | 故障掩码下的可达稳定站姿集合 |
-| $G_{cal}$ 三门 | 手眼标定门控（残差/协方差/齐框一致性） |
-| $G_{ov}$ 三门 | 开放词汇属性门控（置信度/质量安全/摩擦下界） |
-| $G_{ftc}$ 三门 | 容错重配置门控（站姿可重配置/支撑多边形/不弃权） |
-| $\tau_{cal}, \Sigma_{max}, \varepsilon_{calib}, \tau_{ov}, \mu_{min}$ | 新增门控阈值 |
-| $f_{71}\text{-}f_{75}$ | 五项新故障，$\|\mathcal{F}\|=75$ |
-| $R^{HE\text{-}OV\text{-}FTC}$ | 本轮联合可靠性 |
-
-## 0.294 手眼标定（AX=XB）与视觉-机器人齐框（定义 558）
-
-```python
-@dataclass(frozen=True)
-class HandEyeCalib:
-    '''定义 558：在线手眼标定，AX=XB，相机到末端执行器/基座外参 T_{cam-eef}。'''
-    T_cam_eef: SE3          # 当前外参估计
-    r_cal: float            # AX=XB 标定残差 ||A·T - T·B||
-    Sigma_cal: np.ndarray   # 标定协方差 6x6
-    tau_cal: float          # 残差阈值
-    Sigma_max: np.ndarray   # 协方差上界
-
-def calib_ok(cal: HandEyeCalib) -> bool:
-    '''CalOK ⟺ r_cal ≤ τ_cal ∧ Σ_cal ⪯ Σ_max。'''
-    return (cal.r_cal <= cal.tau_cal
-            and np.all(np.linalg.eigvals(cal.Sigma_cal) <= np.linalg.eigvals(cal.Sigma_max)))
-
-def project_vis_to_base(x_vis_cam: SE3, T_cam_eef: SE3) -> SE3:
-    '''x_vis^base = T_{cam-eef}^{-1} · x_vis^cam，齐框到基座框架。'''
-    return T_cam_eef.inverse() @ x_vis_cam
-
-def calib_residual(A: SE3, B: SE3, T: SE3) -> float:
-    '''r_cal = ||A·T - T·B||，SE(3) 测地距离近似。'''
-    return float(np.linalg.norm((A @ T - T @ B).log()))
+```text
+赛事      宇树科技 UniBot 世界挑战赛（物理 AI UniBot World Challenge）
+平台      Unitree G1 人形机器人 + Dex1 平行夹爪（开度 5.5→0.0，开→合）
+赛道      仅通才模型赛道：单一模型 × 全部 32 任务；禁止按任务单独调优后组合
+评测      每任务 10 次运行 = 5 类泛化 × 各 2 次
+          ① 位置变化（物体随机摆放，⭐⭐）
+          ② 干扰物存在（桌面加无关物品，⭐⭐⭐）
+          ③ 桌面背景差异（不同颜色/材质，⭐⭐⭐）
+          ④ 未见物品（训练集未出现，⭐⭐⭐⭐）
+          ⑤ 人为干扰（有人推/拍/挡，⭐⭐⭐⭐⭐）
+排序      总平均成功率 → 总平均步骤分 → 提交时间早者
+数据      32 数据集 × ~1k episodes ≈ 32k episodes / 169h；LeRobot v3.0；30fps；
+          4 相机（头双目左右 + 双腕）AV1 640×480
+接入      选手自部署 PolicyService（WebSocket+msgpack），平台远程调用；
+          N 台机器人 → 8765 起连续 N 端口；延迟与波动被记录并影响可信度
+基线      UnifoLM-VLA-0（Qwen2.5-VL-7B 架构）官方开源
+榜单      官方排行榜/运行记录 2026-12-25 仍显示「即将发布 Coming Soon」
 ```
 
-## 0.295 开放词汇物体属性推断（定义 559）
+来源：参赛手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ｜官网 https://unibot.unitree.com/challenges.html ｜提交模板 https://github.com/unitreerobotics/unibot_submission ｜数据集 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ｜难度表 https://post.smzdm.com/p/aom7nmp7/ ｜官宣 https://news.qq.com/rain/a/20260710A09S2Q00 ｜榜单 https://unibot.unitree.com/leaderboard.html
 
-```python
-@dataclass(frozen=True)
-class OVObjectAttr:
-    '''定义 559：开放词汇物体属性推断输出。'''
-    mass: float            # 推断质量 m_obj
-    friction: float        # 推断摩擦系数 mu_obj
-    shape: str             # 形状类别
-    fragility: float       # 易碎度 ∈ [0,1]
-    conf_ov: float         # 推断置信度 ∈ [0,1]
-    tau_ov: float          # 置信度阈值
+## A2. 32 任务清单（HF collection 逐一核对）与结构分组
 
-def ov_ok(attr: OVObjectAttr, m_min: float, m_max: float, mu_min: float) -> bool:
-    '''OVOK ⟺ conf_ov ≥ τ_ov ∧ m ∈ [m_min, m_max] ∧ μ ≥ μ_min。'''
-    return (attr.conf_ov >= attr.tau_ov
-            and m_min <= attr.mass <= m_max
-            and attr.friction >= mu_min)
-
-class OpenVocabAttrEncoder:
-    '''𝓔_{ov}(desc, feat_vis) → (mass, friction, shape, fragility, conf_ov)。
-    未见类别依赖语言先验；已见类别可回退 CAD 库。'''
-
-    def __init__(self, lang_encoder, vis_encoder, attr_head, cad_lib):
-        self.lang = lang_encoder
-        self.vis = vis_encoder
-        self.head = attr_head
-        self.cad = cad_lib
-
-    def infer(self, desc: str, feat_vis: np.ndarray, obj_name: str) -> OVObjectAttr:
-        # 先尝试 CAD 库（已见类别）
-        if obj_name in self.cad:
-            spec = self.cad[obj_name]
-            return OVObjectAttr(spec.mass, spec.friction, spec.shape,
-                                spec.fragility, 1.0, self.head.tau_ov)
-        # 开放词汇：语言+视觉推断
-        z_lang = self.lang.encode(desc)
-        z_vis = self.vis.encode(feat_vis)
-        mass, friction, fragility, conf = self.head(z_lang, z_vis)
-        shape = self.head.shape_class(z_lang, z_vis)
-        return OVObjectAttr(mass, friction, shape, fragility, conf, self.head.tau_ov)
+```text
+插拔/连接（精度插入，视觉伺服关键）  PlugCharger, PlugInEthernet, DisconnectEthernet,
+                                    Unlock, ZipUp
+排列/堆叠                          ArrangePlates, ArrangeTestTubes, ColorArrangement,
+                                    StackBowls, PaperCupStacking, SpellRobot
+收纳/悬挂                          OrganizeBookshelf, OrganizePencilCase, OrganizeStationery,
+                                    OrganizeTools, StoreCups, StoreEarphones, StorePaddle,
+                                    ToolboxStorage, HangCup
+分拣/收集                          FruitCollection, FruitSorting, ConveyorSorting,
+                                    PickOutBatteries
+打包/装箱                          PackDoll, PackBag, PackPhone
+精细/柔性体                        FoldTowel, SyringeWaterTransfer, PourOutMedicine,
+                                    RemovePinnedNote, PlacePhotoFrame
 ```
 
-## 0.296 容错控制与分级降级（定义 560）
+结构洞察：精度插入类（5 项）对腕相机闭环伺服的依赖远高于其他组；柔性体与液体转移（FoldTowel / Syringe / Pour）大概率是全局失分重灾区；Dex1 是平行夹爪，「双手协调」= 双臂协同而非灵巧指——抓取位姿检索比手指内建模更有杠杆。
 
-```python
-class FaultLevel(Enum):
-    L0 = 0   # 全功能
-    L1 = 1   # 退化模式（收紧门控）
-    L2 = 2   # 保守模式（放置点受限、速度降低）
-    L3 = 3   # 弃权（无法安全执行）
+## A3. 评测契约关键约束（来自提交模板 README，逐条可执行）
 
-@dataclass(frozen=True)
-class FaultMask:
-    '''fd ∈ {0,1}^{n_act + n_sen}，1 表示该执行器/传感器失效。'''
-    actuator: np.ndarray   # bool[n_act]
-    sensor: np.ndarray     # bool[n_sen]
-
-    def active_feet(self) -> list[int]:
-        return [i for i, ok in enumerate(self.actuator) if ok]
-
-def stance_set_ftc(q: QuadState, feet_contact: list, fd: FaultMask,
-                   margin=m_stance, allowed_phase=PHI_PLACE) -> bool:
-    '''StanceSet^{ftc}：仅在 fd=0 的肢体上站立，COM ∈ 支撑多边形，phase 允许。'''
-    active = fd.active_feet()
-    if len(active) < 3:
-        return False  # 少于三个支撑足端，拒绝
-    com = base_com(q)
-    poly = foot_support_polygon([feet_contact[i] for i in active])
-    return (point_in_polygon(com.xy, poly, margin=margin)
-            and q.phase in allowed_phase)
-
-class FaultTolerantController:
-    '''容错控制：故障检测 → 重配置站姿 → 分级降级 L0→L3。'''
-
-    def __init__(self, quad_planner):
-        self.quad = quad_planner
-        self.level = FaultLevel.L0
-
-    def detect(self, obs) -> FaultMask:
-        fd = FaultMask(actuator=obs.actuator_ok, sensor=obs.sensor_ok)
-        return fd
-
-    def reconfigure(self, fd: FaultMask, q_cur, p_place, occ) -> FaultLevel:
-        '''根据故障掩码重新计算站姿，返回降级等级。'''
-        n_active = len(fd.active_feet())
-        if n_active >= 4:
-            self.level = FaultLevel.L0
-        elif n_active == 3:
-            self.level = FaultLevel.L1
-        elif n_active == 2:
-            self.level = FaultLevel.L2
-        else:
-            self.level = FaultLevel.L3
-        return self.level
-
-    def ftc_ok(self) -> bool:
-        '''G_{ftc} ⟺ 存在可重配置站姿 ∧ L ≤ L_2。'''
-        return self.level != FaultLevel.L3
+```text
+obs 选择     obs_delta_indices 的键决定传哪些观测（不声明不传输）→ 只声明最小集；
+             值为帧偏移（≤0，严格递增）→ 廉价时序堆叠，如 wrist 相机 [-3,-2,-1,0]
+obs 目录     4 路 RGB 480×640（无深度！）+ left/right_arm[7] + ee_pose[6]×2
+             + gripper[1]×2 + lower_body[15]（双腿+腰）+ language（每集一条 str）
+动作         共享：left/right_gripper[1]、pivot[7]（vx,vy,angle_z,…,height）
+             joint 模式：left/right_arm[7]；ee 模式：left/right_ee_pose[6]；二者互斥
+chunk        action_chunk_size = T_a ≥ 1；返回的 T_a 步按序执行完才再次调用
+             → chunk 期间策略无法干预（HIRL 反应性上界 = chunk 长度）
+部署         N 端口 8765..8765+N-1；方式一 N 份模型拷贝（稳但贵）/ 方式二共享后端
+             （须并发 + 每端口状态隔离）
+可信度       §6：逐步延迟及其波动、动作统计规律被记录，可能与成绩一同公示
 ```
 
-## 0.297 手眼标定增强门控 G_cal（定义 561）
+## A4. SGC-Stack 总体架构与主循环伪代码
 
 ```python
-def g_cal(cal: HandEyeCalib, x_vis_base: SE3, x_proprio_base: SE3,
-          eps_calib: float) -> bool:
-    '''定义 561：G_{cal} 三门。
-    (i)   标定残差：r_cal ≤ τ_cal
-    (ii)  标定协方差：Σ_cal ⪯ Σ_max
-    (iii) 齐框一致性：||x_vis_base - x_proprio_base|| ≤ ε_calib'''
-    d1 = cal.r_cal <= cal.tau_cal
-    d2 = calib_ok(cal)
-    d3 = float(np.linalg.norm((x_vis_base.inverse() @ x_proprio_base).translation())) <= eps_calib
-    return d1 and d2 and d3
+class SGCStackPolicy:
+    """提交入口：实现 unibot_submission 的 metadata / reset / get_action 契约。
+    IC=指令规范化器, STR=场景类型路由器, HIRL=人为干扰恢复层, SGE=步骤分感知执行器。
+    全部子模块包在同一个 PolicyService 内，对外仍是『单一模型服务』。"""
+
+    def __init__(self):
+        self.vla = load_vla("UnifoLM-VLA-0-finetuned")   # 底座：流匹配/自回归 VLA
+        self.ic = InstructionCanonicalizer()             # A5
+        self.str = ScenarioTypeRouter()                  # A6
+        self.hirl = HumanInterferenceRecovery()          # A7
+        self.sge = StepScoreGuide(self.ic.step_checklists)
+        self.cfg = dict(control_space="joint",          # joint vs ee 由 A9 对照实验定
+                        obs_delta_indices={
+                            "observation.language": [0],
+                            "observation.images.cam_left_high":  [-2, 0],
+                            "observation.images.cam_right_high": [-2, 0],
+                            "observation.images.cam_left_wrist": [-3, -2, -1, 0],
+                            "observation.images.cam_right_wrist": [-3, -2, -1, 0],
+                            "observation.state.left_ee_pose_gripper_base": [-3, 0],
+                            "observation.state.right_ee_pose_gripper_base": [-3, 0],
+                            "observation.state.left_gripper":  [0],
+                            "observation.state.right_gripper": [0],
+                            "observation.state.lower_body":    [-3, 0]},
+                        image_resize={"observation.images.cam_left_high":  [224, 224],
+                                      "observation.images.cam_right_high": [224, 224],
+                                      "observation.images.cam_left_wrist":  [224, 224],
+                                      "observation.images.cam_right_wrist": [224, 224]},
+                        action_chunk_size=4,            # 小 chunk：给 HIRL 反应性
+                        token=os.environ["UNIBOT_SUBMISSION_TOKEN"])
+
+    def reset(self):
+        self.hirl.reset(); self.sge.reset(); self.buf.clear()
+        self.canon = self.ic.canonicalize(self.last_language)   # (task_id, goal, steps)
+        self.scene = self.str.classify(self.buf.first_k_frames)  # 5+1 类，fail-open
+
+    def get_action(self, obs):
+        if self.hirl.triggered(obs):                    # 本体感知残差触发（A7）
+            return self.hirl.recover(obs, self.cfg)     # 停→重观察→重接近，chunk 边界接管
+        chunk = self.vla.act(obs, cond=(self.canon, self.scene))
+        chunk = self.str.adapt(self.scene, chunk, obs)  # 干扰物掩码/伺服辅助/pivot 微调
+        self.sge.update(self.canon, obs, chunk)          # 步骤进度 + 卡死检测
+        if self.sge.stuck():                             # 卡死→换抓取位姿/重观察建议
+            chunk = self.sge.recovery_chunk(obs)
+        return postprocess(chunk, self.cfg)              # token、dtype、shape 校验
 ```
 
-## 0.298 开放词汇属性门控 G_ov（定义 562）
+## A5. 指令规范化器 IC（指令泛化主承载）
 
 ```python
-def g_ov(attr: OVObjectAttr, v_rel: float, E_safe: float,
-         m_min: float, m_max: float, mu_min: float) -> bool:
-    '''定义 562：G_{ov} 三门。
-    (i)   属性置信度：conf_ov ≥ τ_ov
-    (ii)  质量安全：½ m_obj v_rel² ≤ E_safe
-    (iii) 摩擦下界：μ_obj ≥ μ_min'''
-    d1 = attr.conf_ov >= attr.tau_ov
-    d2 = (0.5 * attr.mass * v_rel ** 2) <= E_safe
-    d3 = attr.friction >= mu_min
-    return d1 and d2 and d3
+class InstructionCanonicalizer:
+    """离线：LLM 为 32 个任务模板各生成 ~200 条英文改写（评测指令大概率为英文，
+    见 README 示例 'move the block to the target position.'），
+    构建 (paraphrase -> task_id, goal_params, scoring_steps) 库；
+    训练：InfoNCE 对比目标——同任务改写互为正对、跨任务为负对，
+    编码器用 Qwen2.5-VL 文本塔（与底座共享词表，免加载第二个大模型）；
+    在线：embed(obs.language) → 最近邻检索 + 阈值；
+    低置信 → fail-open：直接把原串喂给 VLA，不做任何改写。"""
+
+    def canonicalize(self, language: str) -> Canon:
+        z = self.text_tower.encode(language)
+        task_id, sim = self.index.search(z, k=1)
+        if sim < self.tau_ic:                        # 未见措辞：fail-open
+            return Canon(raw=language, task_id=None, goal=None, steps=None)
+        return Canon(raw=language, task_id=task_id,
+                     goal=self.goals[task_id],       # 目标区域/数量等参数
+                     steps=self.step_checklists[task_id])  # 100 分得分点清单
 ```
 
-## 0.299 容错重配置门控 G_ftc（定义 563）
+价值链：指令泛化（措辞鲁棒）+ 步骤分意识（SGE 的输入）+ 日志归因（按任务 ID 统计失败）。三收益一个模块，成本两周、无需真机。
+
+## A6. 场景类型路由器 STR（场景驱动创新主承载）
 
 ```python
-def g_ftc(fd: FaultMask, q_cur, p_place, occ, ftc: FaultTolerantController) -> bool:
-    '''定义 563：G_{ftc} 三门。
-    (i)   故障下站姿可重配置：StanceSet^{ftc} ≠ ∅
-    (ii)  重配置后足端支撑多边形满足
-    (iii) 降级等级不弃权：L ≤ L_2'''
-    level = ftc.reconfigure(fd, q_cur, p_place, occ)
-    stance_ok = ftc.quad.has_stable_stance(q_cur, p_place, occ, fd)
-    return stance_ok and ftc.ftc_ok()
+class ScenarioTypeRouter:
+    """reset 后 K 帧头相机图像 → {clean, pos_jitter, distractor, background,
+    unseen_object, human} 六分类；置信度 < τ_scene → 一律按 clean 处理（fail-open）。
+    适配器只做轻量修饰，不改底座权重：
+      distractor:  GroundingDINO+SAM2 找非任务物体 → 对 VLA 注意力区域打掩码
+      unseen_obj:  开放词汇检测 + 形状先验（盒/柱/片）→ 夹爪开度与抓取位姿检索
+      pos_jitter:  目标区域先验失效 → 提高腕相机伺服权重 + pivot 高度/俯仰微调
+      background:  无运行时操作（靠 A8 训练增强覆盖）
+      human:       交由 HIRL 运行时处理（此类在 reset 时无法从画面判定）"""
 ```
 
-## 0.300 三门联合门控 G_total（定义 564 辅助）
+训练该分类器无需真机标签：按 A8 的增强流水线反向生成「场景类型已知」的合成帧即可，一天出 v0。
+
+## A7. 人为干扰恢复层 HIRL（本轮押注点）
 
 ```python
-def g_total(q_stand, pose, obj, release, feet, terrain, cal: HandEyeCalib,
-            x_vis_base, x_proprio_base, attr: OVObjectAttr, v_rel, E_safe,
-            fd, ftc, eps_calib, m_min, m_max, mu_min) -> bool:
-    '''G_{total} = G_{joint}^{vis} ∧ G_{cal} ∧ G_{ov} ∧ G_{ftc}。
-    全过才可执行放置。'''
-    return (g_joint(q_stand, pose, obj, release, feet, terrain)
-            and g_cal(cal, x_vis_base, x_proprio_base, eps_calib)
-            and g_ov(attr, v_rel, E_safe,
-                     obj.mass_min if hasattr(obj, 'mass_min') else m_min,
-                     obj.mass_max if hasattr(obj, 'mass_max') else m_max, mu_min)
-            and g_ftc(fd, q_stand, pose, None, ftc))
+class HumanInterferenceRecovery:
+    """触发（任一超阈即 SUSPECT）：
+      r_ee   = ||ee_pose_obs - ee_pose_pred(chunk 内推演)||   > τ_ee
+      r_waist= ||lower_body[-1] - lower_body[-2] 预测||        > τ_waist
+      slip   = |gripper_cmd - gripper_obs| 持续 > τ_slip（夹爪打滑/被拔物）
+    状态机（全部在 chunk 边界生效，配合 action_chunk_size=4）：
+      NORMAL → SUSPECT(冻结 1 chunk，只返回维持当前位姿的 chunk)
+             → RECOVER(停 200ms → 头相机重观察 → 重新接近/重抓当前步骤)
+             → 恢复失败 ≥2 次 → CONSERVE(放慢速度保住剩余得分点，不追求满分)
+    约束：RECOVER 动作与被中断 chunk 在速度空间做连续性混合，防抖动。"""
 ```
 
-## 0.301 HE-OV-FTC-PA 主循环增强（定义 564）
+依据：每任务 10 次运行中人为干扰占 2 次（20%）；被推/拍/挡后的「停-稳-重试」是短时序控制问题，VLA 微调覆盖它的数据效率极低，而本体感知残差检测不需要看懂「谁在推」。
+
+## A8. 场景分层增强流水线（数据维度的场景驱动创新）
 
 ```python
-class HEOVFTCOrcestrator(IS2CGSEPaOrchestrator):
-    '''定义 564：在 IS²-CGSE-PA 主循环上叠加手眼标定、开放词汇属性、容错控制。
-    热路径(20ms)：完全不变；1Hz 放置后场新增在线标定、属性推断、容错重配置、
-    三门联合门控；云端新增在线 AX=XB 精细化、开放词汇编码器训练、容错策略学习。'''
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.hand_eye = HandEyeCalib(T_cam_eef=SE3.identity(), r_cal=0.0,
-                                     Sigma_cal=np.eye(6) * 1e-4,
-                                     tau_cal=TAU_CAL, Sigma_max=SIGMA_MAX)
-        self.ov_encoder = OpenVocabAttrEncoder(...)
-        self.ftc = FaultTolerantController(self.quad)
-
-    def clock_c_place_1hz_heovftc(self):
-        '''1Hz 放置后场：新增手眼标定、开放词汇属性、容错控制、三门联合门控。'''
-        needs = parse_needs(self.last_parse, self.scene_ctx,
-                            self.profile.confirmed())
-
-        # 1. 在线手眼标定更新（AX=XB，采样机器人运动 + 视觉观测）
-        cal_new = self.hand_eye_update(self.rgb, self.depth, self.q_cur)
-        self.hand_eye = cal_new
-
-        # 2. 齐框视觉位姿到基座框架
-        x_vis_cam = self.seg_obs.last_vis_pose
-        x_vis_base = project_vis_to_base(x_vis_cam, self.hand_eye.T_cam_eef)
-        x_proprio_base = self.q_cur.x_base
-
-        # 3. 开放词汇属性推断
-        attr = self.ov_encoder.infer(needs.description, self.seg_obs.last_feat,
-                                     self.obj.name)
-
-        # 4. 容错故障检测与重配置
-        fd = self.ftc.detect(self.sense())
-        level = self.ftc.reconfigure(fd, self.q_cur, self.p_explicit, self.occ)
-
-        # 5. 需求双门
-        gate = needs_gate(self.last_nl, self.candidates, needs, self.risk)
-        if gate["mode"] == "forced_choice":
-            self.dialog.ask_forced_choice(gate["options"])
-        elif gate["mode"] == "clarify":
-            self.dialog.ask_clarify(gate["question"])
-        else:
-            cands = mobile_candidates(self.candidates, self.q_cur, self.occ, needs)
-            trajs = self.flow.sample(self.q_cur,
-                                     c=(self.p_explicit, self.obj,
-                                        self.terrain, needs))
-            feasible = [t for t in trajs
-                        if self.flow.flow_feasible(t, self.occ, g_joint,
-                                                   self.human_voxels)
-                        and g_total(t.stand, t.pose, self.obj, t.release,
-                                    self.feet, self.terrain,
-                                    self.hand_eye, x_vis_base, x_proprio_base,
-                                    attr, t.release.v_sep, E_SAFE, fd, self.ftc,
-                                    EPS_CALIB, M_MIN, M_MAX, MU_MIN)]
-            plan = select_mobile_placement(feasible, cands, needs,
-                                           self.p_explicit, self.risk)
-
-            # 6. 部署门
-            if not self.sim2real.deploy_gate(self.perf_sim, self.perf_real,
-                                             plan.q_stand, plan.pose, self.obj,
-                                             plan.release, self.feet, self.terrain):
-                self.abort_or_conservative_stand()
-                return
-
-            # 7. 容错降级检查：L3 直接弃权
-            if self.ftc.level == FaultLevel.L3:
-                self.decline_with_reason("ftc_l3_abstain")
-                return
-
-            self.dispatch_place(plan)
-        self.postplace_monitor.scan()
-        self.sync_monitor.tick()
-
-    def hand_eye_update(self, rgb, depth, q_cur) -> HandEyeCalib:
-        '''在线 AX=XB 标定细化：采样 (A_i, B_i) 机器人运动 + 相机观测，最小化残差。'''
-        pairs = self.calib_sampler.sample(rgb, depth, q_cur, N=N_CAL_SAMPLES)
-        T_opt = solve_ax_xb(pairs)  # 闭式或迭代求解
-        r = max(calib_residual(A, B, T_opt) for A, B in pairs)
-        Sigma = estimate_covariance(pairs, T_opt)
-        return HandEyeCalib(T_cam_eef=T_opt, r_cal=r, Sigma_cal=Sigma,
-                            tau_cal=self.hand_eye.tau_cal,
-                            Sigma_max=self.hand_eye.Sigma_max)
-
-    def cloud_offline(self):
-        super().cloud_offline()
-        online_axxb_refine(self.hand_eye, consent_checked=True)     # 在线标定精细化
-        ov_encoder_train(self.ov_encoder, consent_checked=True)     # 开放词汇属性编码器
-        ftc_policy_train(self.ftc, consent_checked=True)            # 容错重配置策略
-        shadow_eval_heovftc(self)                                   # 影子评估
+AUG_PER_TYPE = {
+  "pos_jitter":  目标/起始位姿程序化重采样（对 6-DoF 位姿标签同步变换），
+  "distractor":  分割出桌面空区 → 合成贴放 DINOv2 特征检索的无关物体渲染图，
+  "background":  桌面分割 + 颜色/材质迁移（LaMa 修补 + 纹理重着色），
+  "unseen_obj":  目标物体分割 → 换贴 3D 资产/真实扫描物渲染（配 Dex1 可抓尺寸过滤），
+  "instruction": LLM 改写指令替换原语言字段（与 A5 共用改写库），
+  "human":       不做合成（动力学不真）→ 依赖 HIRL + 未来真机回收数据 }
+配比：原始 : 增强 = 1 : 3，按五类分层采样；每类场景在 batch 内显式标注
+（同时喂给 STR 分类器做监督）。
 ```
 
-## 0.302 新故障 f71-f75（定义 565，$\|\mathcal{F}\|=75$）
+## A9. 对比实验协议（预注册 A/B 矩阵）
 
 ```python
-FAULTS_EXT_HE_OV_FTC = FAULTS_EXT_IS2_CGSE_PA | {
-    "f71": "hand_eye_calib_excess 手眼标定残差超限",
-    "f72": "ov_attr_inference_fail 开放词汇属性推断失效",
-    "f73": "actuator_limb_fault 执行器/肢体故障",
-    "f74": "sensor_vision_degrade 传感器/视觉退化",
-    "f75": "ftc_reconfig_fail 容错重配置失败",
-}
+ABLATION_MATRIX = [          # 每次只开一个开关；主线 = 上一轮获胜配置 + 新开关
+  "B0 底座微调 only（UnifoLM-VLA-0 + 32k 原始数据）",
+  "B1 = B0 + A8 场景分层增强",
+  "B2 = B1 + IC 指令规范化",
+  "B3 = B2 + STR 场景路由",
+  "B4 = B3 + HIRL 恢复层",
+  "B5 = B4 + SGE 步骤分执行器 + chunk=4 vs 8 vs 16",
+  "B6 = B* control_space: joint vs ee（互斥，需两次部署）"]
 
-def on_fault_he_ov_ftc(orch, fault_cls, ev, t_now):
-    if fault_cls == "f71":
-        orch.hand_eye = orch.hand_eye_last_trusted   # 退回上一可信外参
-        orch.resample_calib()                         # 标定重采样
-        orch.audit("f71", ev)                         # 不削停机权
-    elif fault_cls == "f72":
-        orch.use_conservative_attr()                  # 退保守默认属性
-        orch.abstain_if_low_conf()                    # conf_ov 仍不足则弃权
-        orch.audit("f72", ev)                         # 不削停机权
-    elif fault_cls == "f73":
-        orch.ftc.reconfigure(orch.sense_fd())         # 重配置站姿
-        orch.ftc.level = max(orch.ftc.level, FaultLevel.L1)
-        orch.audit("f73", ev)                         # 不削停机权
-    elif fault_cls == "f74":
-        orch.rely_on_proprioception()                 # 依赖本体感知 + 上一可信位姿
-        orch.conservative_place()                     # 保守放置
-        orch.audit("f74", ev)                         # 不削停机权
-    elif fault_cls == "f75":
-        orch.abort_or_conservative_stand()            # 弃权放置，退保守站立
-        orch.audit("f75", ev)                         # 不削停机权
-    return "handled"
+协议：优先用不计分的【单任务测试通道】做真机探针；每配置 × 每任务 5 次
+（每泛化类型 1 次）× 4 个代表任务（PlugCharger/FoldTowel/FruitSorting/HangCup）；
+成对设计：同一场景配置下 A/B 交替运行；统计：McNemar 检验 + bootstrap 95% CI。
+通过准则：平均成功率 ≥ +2pp 且 CI 不含 0，且任何单任务下降 < 5pp；
+不达标 → 该开关只进「可选项」，不进主线。
+本地配套：LeRobot 回放 + 离线动作误差评测（A8 增强集作验证集）做零真机初筛。
 ```
 
-## 0.303 指标、联合可靠性与硬门（定义 566-567）
+## A10. 创新点清单 v0.1（第 1 轮建立；后续轮次深化/修剪）
 
-```python
-placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
-                     "TimeWinHit", "WindowShrinkRate", "SyncSuccess",
-                     "PostPlaceFailRate", "PredictionCoverage",
-                     "StanceMargin", "BaseTipRate", "FlowTrajFeasibleRate",
-                     "SegQualityRate", "SceneMatchRate",
-                     "CalibResidual", "OVAttrConf", "FTCLevel"]
-locomotion_metrics = ["StanceSuccessRate", "FootholdStableRate",
-                      "ReachablePlaceRate", "MobileWindowEmptyRate",
-                      "SegQualityHitRate", "FTCReconfigRate"]
-sim2real_metrics = ["SimRealGap", "F45RollbackCount", "DeployGatePassRate",
-                    "SegQualityGap", "SceneMismatchRate",
-                    "CalibGap", "OVAttrGap", "FTCDegradeRate"]
-R_IS2_CGSE_PA = (R_{STP_UNA}
-                 * (1 - VisLocFail_norm)
-                 * (1 - SegQualityFail_norm)
-                 * (1 - SceneMismatch_norm)
-                 * (1 - CompGap_norm))
-R_HE_OV_FTC = (R_IS2_CGSE_PA
-               * (1 - CalFail_norm)
-               * (1 - OVAttrFail_norm)
-               * (1 - FTCReconfigFail_norm))
-
-hard_gates = [
-    "闯入人的动作路径执行放置（规划期排除 + 流匹配门控 + 20ms 兜底）",
-    "未经同意使用/传输需求画像（ProfileLeakEvents = 0）",
-    "T_post 未通过即报放置成功",
-    "关键放置绕过 forced-choice",
-    "学习组件直写释放门控参数或执行参数（只允许档位/候选建议）",
-    "sim-real 性能衰减 > δ_sim2real 仍继续执行（触发 f45 回滚）",
-    "实例分割质量低于阈值仍继续执行（触发 f66 保守化）",
-    "场景参数错误仍继续执行（触发 f67 回退）",
-    "竞品基准选择错误仍继续执行（触发 f68 回退）",
-    "手眼标定残差超标仍继续执行（触发 f71 标定回滚）",
-    "开放词汇属性置信度不足仍继续执行（触发 f72 保守化/弃权）",
-    "容错重配置失败仍继续执行（触发 f75 弃权）",
-]
+```text
+P1 场景类型路由器 STR（A6）
+   动机   五类泛化占 100% 评测运行，尾部三类是主要失分池
+   差异   常规做法指望数据覆盖；本方案显式分类场景并条件化推理
+   可行性 高：分类器可用合成数据训练；适配器均为轻量模块
+   资源   1×A100（GroundingDINO+SAM2 推理）+ 合成流水线（A8）
+   步骤   合成帧训练分类器 → 离线评测 → 单任务通道验证 → 接入主线
+   风险   误分类引入新故障；必须 fail-open 且 τ_scene 偏保守
+P2 人为干扰恢复层 HIRL（A7）【本轮押注】
+   动机   ⭐⭐⭐⭐⭐ 场景固定占 20% 运行；纯 VLA 结构性失灵
+   差异   不重训模型，本体感知残差触发，chunk 边界接管
+   可行性 高：只用契约内观测（lower_body/ee/gripper）；不依赖额外传感
+   资源   几乎为零（规则引擎 + 少量真机标定阈值）
+   步骤   阈值标定（自推/自碰数据）→ 单任务通道 A/B → 全任务接入
+   风险   chunk 期间不可干预（反应性上界）；恢复动作本身可能触发新异常
+P3 指令规范化器 IC（A5）
+   动机   指令措辞是零成本隐形泛化维度；同时供 SGE 得分点清单
+   差异   检索式 + fail-open，而非指望 VLA 语言塔泛化
+   可行性 极高：纯文本侧，两周可交付
+   资源   1×GPU 推理 + LLM 改写 API 费用
+   步骤   改写库 → 对比训练 → 阈值标定 → 接入
+   风险   评测指令风格未知；fail-open 保底使其下限风险≈0
+P4 场景分层增强流水线（A8）
+   动机   32k episodes 全部为「干净」演示，尾部场景零覆盖
+   差异   按官方五类泛化显式配比，而非盲目增强
+   可行性 中高：位姿重采样/贴图/修补均为成熟技术；human 类除外
+   资源   4×A100 数天 + 3D 资产库
+   步骤   流水线 → LeRobot 格式回写 → B1 对照实验
+   风险   合成-真实差距（尤其 distractor 贴图）；需离线初筛验证有效
+P5 对比实验归因闭环（A9）
+   动机   真机预算极贵（完整提交=320 次运行），无归因即盲飞
+   差异   预注册 A/B + 成对统计 + 单任务通道当免费探针
+   可行性 高：协议本身零训练成本
+   资源   单任务通道额度（未知，需申请确认）+ 4 代表任务
+   步骤   先跑 B0 基线建失败分类学 → 逐开关加压
+   风险   样本量小统计功效低；结论外推到全 32 任务有偏差
+P6 干扰/背景不变对比预训练（对比学习读法）
+   动机   169h 视频的表示红利未被利用；尾部场景需要不变特征
+   差异   同任务同指令跨场景正对，而非通用视频对比
+   可行性 中：需要从 LeRobot 视频流构建配对，工程量中等
+   资源   8×A100 数天（或 LoRA 于底座视觉塔）
+   步骤   配对挖掘 → InfoNCE 预训练 → 底座微调对比
+   风险   与指令对比（P3）收益重叠；优先级排在 P1-P5 之后
+P7 多机共享推理服务与延迟稳定工程（README §4-§6）
+   动机   N 端口 × 7B VLA 拷贝成本高；延迟波动影响可信度评分
+   差异   共享后端 + 连续批处理 + chunk 预取 + 每端口状态隔离
+   可行性 高：纯系统工程，契约文档已给全部约束
+   资源   1-2×A100/H100 推理机 × N 端口复用
+   步骤   msgpack 服务压测 → 批处理调度 → N=3 演练 → 延迟分布达标
+   风险   并发下尾部延迟毛刺；需预留降级（端口独占拷贝）预案
 ```
 
-## 0.304 实验设计（E213-E218）
+## A11. 90 天路线图与资源预算
 
-| 实验 | 说明 | 指标 | 阈值/对照 |
-|---|---|---|---|
-| E213 手眼标定齐框精度 | 在线 AX=XB 标定 vs 固定外参 × 基座速度等级 × 1000 放置 | CalibResidual, PlaceSuccess_with_Tpost, BaseTipRate | r_cal ≤ τ_cal；齐框组放置偏差 ≤ 固定外参组 50% |
-| E214 开放词汇属性推断 | 未见物体 × 语言描述质量 × CAD 库有无 × 1000 场景 | OVAttrConf, PlaceSuccess_with_Tpost, ReleaseDragRate | conf_ov ≥ τ_ov；未见物体 PlaceSuccess ≥ 已见 − δ |
-| E215 容错分级降级 | 单肢/双肢执行器故障 × 单目/双目相机退化 × 降级等级 | FTCReconfigRate, FTCLevel, PlaceSuccess_with_Tpost | L0→L3 平滑降级；L2 仍有 ≥ 60% 放置成功；L3 弃权不削停机 |
-| E216 标定-属性-容错三联 | 标定残差等级 × 属性置信度等级 × 故障等级 × 站姿网格 | 倾倒率, BaseTipRate, G_total 违规数 | 倾倒率 ≤ δ_{tip}；G_total 违规 = 0；三联下 R 不退化 |
-| E217 动态运动下标定稳定性 | 基座高/低速运动 × 运动模糊 × 标定重采样频率 | f71 触发率, 标定恢复时间, PlaceSuccess | f71 触发率 < 20%；恢复 < 500ms；PlaceSuccess ≥ 基线 − δ |
-| E218 HE-OV-FTC-PA 全竞技场 | ≈2.5M episodes：隐藏语境 × 隐藏时序 × 隐藏地形 × 未见物体 × 红队（标定欺骗+属性伪造+肢体故障注入） | R^{HE-OV-FTC}、E213-E217 全部、画像审计 | 全部硬门违规 = 0；R 相对 IS²-CGSE-PA 提升 ≥ 5% 相对；分层不退化 |
+```text
+D1-14   复现基线 B0：UnifoLM-VLA-0 套 submission 模板跑通 run_server/run_client；
+        ACT/Diffusion-Policy 小模型对照（本地 LeRobot 训练）；确认规则边界（§风险5）
+D15-30  A8 增强流水线 v1 + IC v1 → B1/B2 对照（离线初筛 + 单任务通道）
+D31-45  HIRL v1 阈值标定与 A/B（押注点，优先真机额度）
+D46-60  STR 接入 + SGE + chunk/joint-ee 对照（B3-B6）；失败分类学 v1 报告
+D61-90  全量提交调优：P7 共享服务 N=3 演练、延迟分布达标、
+        第一次正式通才赛道提交 → 等榜单首批公示后校准全部先验
+预算    训练 8×A100×~2 周（含消融）+ 推理机 1×H100（或 2×A100）
+        + 单任务测试通道额度（免费但需预约）+ 0-1 台真机（可选）
+```
 
-## 0.305 本轮最大风险
+## A12. 本轮最大风险（一句话）
 
-**本轮最大风险（一句话）**：手眼标定残差在快速运动/分布外地形下超限导致视觉-执行齐框失效，或开放词汇属性推断对未见物体置信度虚高，使系统在标定/属性不可靠时仍放行放置，四足机器人可能因位置偏差或质量误判导致物体放歪、基座翻倒或碰撞人体，且容错重配置在多点故障下无法找到安全站姿而频繁弃权。
+**组委会对「单一模型」的规则边界未确认**——若禁止策略服务内部的场景路由/指令检索/恢复子模块，P1/P3/P5 的架构形态需要重估；此问题必须在第一次正式提交前经官方渠道书面确认，否则后续所有迭代都可能建立在不被规则承认的结构上。
+
+## A13. 来源清单（全部检索于 2026-12-25）
+
+```text
+[1] 官网首页/挑战赛/榜单/运行记录  https://unibot.unitree.com(/challenges.html,/leaderboard.html,/runs.html)
+[2] 参赛手册（飞书，正文抓取至 §2.1）  https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
+[3] 提交模板（接口/观测/动作/部署/可信度）  https://github.com/unitreerobotics/unibot_submission
+[4] 数据集合集与任务清单（32 项）  https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+[5] 单数据集卡片（LeRobot v3/Dex1/pivot 等）  https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+[6] 五类泛化难度表/UnifoLM-VLA-0/Q3 公示预期  https://post.smzdm.com/p/aom7nmp7/
+[7] 官宣报道（2026-07-10）  https://news.qq.com/rain/a/20260710A09S2Q00
+[8] 第三方 G1 真机基准（参考，非 UniBot）  https://www.sota2.com/research/sota/robot-manipulation-on-unitree-g1-real-world
+[9] UnifoLM-VLA-0 模型合集  https://huggingface.co/collections/unitreerobotics/unifolm-vla-0
+```
 <!-- ARTIFACT:END -->
