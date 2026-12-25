@@ -1,359 +1,500 @@
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 赛道 · 第 1 轮（灵感词：场景驱动创新 / 对比实验 / 指令泛化）
+# 灵感循环 · 第21轮（灵感词：运动规划 / 创新点挖掘）
 
-> 检索日期：2026-12-25。本轮起研究纲领整体切换：由前 21 轮的「四足移动放置竞技场」（IS²-CGSE-PA → AMDA-RCF-PA，编号 1-589 已封存）转向 **宇树科技 UniBot 世界挑战赛**（Unitree G1 人形机器人 · 32 项真机桌面任务 · 通才模型赛道）。想法区与产物区自本轮起整体覆盖、重新编号。
+> 检索日期：2026-12-25。承接 HE-OV-FTC-PA（定义 558-575，引理 126-128，定理 49，$\|\mathcal{F}\|=75$）的全部积累，本轮提出 **Motion-Planned Innovation-Mining Placement Arena (MP-IM-PA)**：一个「全身体运动学动力学规划 + 反例引导创新点挖掘」的双重扩展。核心主张：HE-OV-FTC-PA 已把在线手眼标定、开放词汇属性与容错重配置引入感知和执行，但仍默认（a）流匹配采样出的轨迹只需通过可行性过滤，缺乏全身体（四足基座 + 机械臂 + 物体）的动力学/接触/摩擦锥证书、动态人体预测管的时变净空与时窗到达保证；（b）故障与门控主要由人工枚举和红队补齐，缺少从失败日志、反例轨迹与覆盖空洞中**系统化挖掘新安全约束/新测试场景**的闭环，既容易遗漏长尾失败模式，又可能在叠门控时产生重复或过紧约束。两个灵感词互补：**运动规划**把「流匹配提议」升级为「可验证的全身体运动学动力学运动方案」，用 $G_{mp}$ 三门保证动力学残差、不确定性膨胀净空、时窗终端可行；**创新点挖掘**把「人工找漏洞」升级为「反例引导的保守门控挖掘」，用新颖性/证据/单调安全三门 $G_{im}$ 只接受可复现、非重复、只会收紧可行集的新约束，并自动回滚过紧约束。全部学习/挖掘组件仅 planner_input/advisory 权限；20ms 安全通道与释放档位由 STP-UNA 硬保证，挖掘出的新门控不得扩大原可行行动集，不得削弱停机权。
 
-## 0. 先核实再研究：本轮检索建立的事实基线
+**直觉解释（先给画面，再给定义）**：
 
-| # | 事实 | 来源（检索日期均为 2026-12-25） |
-|---|---|---|
-| F1 | 赛事为宇树官方「物理 AI UniBot 世界挑战赛」，2026-07-10 官宣；统一平台 Unitree G1；只设通才模型赛道：单一模型完成全部 32 任务，禁止按任务单独调优后组合；模型类型不限（VLA / World Model 均可） | 官网 unibot.unitree.com；参赛手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ；官宣报道 https://news.qq.com/rain/a/20260710A09S2Q00 |
-| F2 | 每任务 10 次独立运行 = 5 类泛化 × 各 2 次；五类泛化为：位置变化（物体随机摆放 ⭐⭐）、干扰物存在（桌面加无关物品 ⭐⭐⭐）、桌面背景差异（不同颜色/材质 ⭐⭐⭐）、未见物品（训练集未出现 ⭐⭐⭐⭐）、人为干扰（有人推/拍/挡 ⭐⭐⭐⭐⭐） | 参赛手册 §2.1（经 r.jina.ai 代理抓取正文至 2.1 节）；五类难度表 https://post.smzdm.com/p/aom7nmp7/ |
-| F3 | 排行榜主排序 = 32 任务总平均成功率，次排序 = 总平均步骤分，再同则提交时间早者靠前；另有**不计分**的单任务测试通道（可作免费真机探针） | 参赛手册 §1.2 |
-| F4 | 数据集：32 个任务数据集（每个约 1k episodes，合计 32000 演示样本 / 169 小时；第三方口径 33,276 episodes，轻微出入）；LeRobot v3.0 格式，30fps，4 相机（头部双目左右 + 双腕）AV1 640×480；Dex1 平行夹爪（开度 5.5→0.0，开→合）；状态含 lower_body[15]（双腿+腰 yaw/roll/pitch）、waist[3]、EE 位姿等；动作含 arm[7]×2、gripper[1]×2、pivot[7]（vx,vy,angle_z,…,height）、waist_action_joint[3] | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；单卡片样例 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup ；https://unibot.unitree.com/challenges.html |
-| F5 | 提交契约：模型以「observation→action」WebSocket+msgpack 服务接入，选手自部署、平台远程调用；`metadata` 声明 `control_space`（joint/ee 互斥）、`obs_delta_indices`（**键决定传哪些观测** + 值为帧偏移时序堆叠）、`image_resize`、`action_chunk_size`；观测目录仅 4 路 RGB + 双臂关节[7] + EE 位姿[6]×2 + 夹爪[1]×2 + lower_body[15] + 语言指令（每集一条字符串，无时间轴）；共享动作含 `action.pivot[7]`（腰/底盘/高度） | GitHub 提交模板 https://github.com/unitreerobotics/unibot_submission （README §1-§3） |
-| F6 | 评测时 N 台机器人随机顺序运行，选手须开放 8765 起的 N 个连续端口：可 N 份模型拷贝，或多端口共享一个推理后端（须处理并发与**状态隔离**）；§6 明确：**每步响应延迟及其波动、动作统计规律会被记录**，并可能与成绩一同公示（可信度评估） | 同上 README §4-§6 |
-| F7 | 官方同步开源基线 UnifoLM-VLA-0（Qwen2.5-VL-7B 架构，空间语义增强 + 动力学预测）；HF 另有 UnifoLM-VLA-Base / VLA-Libero / VLM-Base(8B) | https://post.smzdm.com/p/aom7nmp7/ ；https://huggingface.co/collections/unitreerobotics/unifolm-vla-0 |
-| F8 | **官方排行榜与运行记录页截至 2026-12-25 均显示「即将发布 Coming Soon」**；首批评测结果原预计 2026Q3 公示（已逾期） | https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html ；smzdm 报道 |
+- **全身体运动规划**：像给「四足 + 机械臂」编排一套完整的搬运舞步。流匹配只负责「提议一支舞」，但真正跳舞时必须同时满足：关节力矩和速度不超限、足端接触与摩擦锥可行、物体不滑不翻、身体不撞环境、不闯入预测中行人的活动管、在需求时窗内到达并完成放置。运动规划器在关节/接触层面修复并证明这支舞可执行，$G_{mp}$ 三门分别检查动力学残差、不确定度膨胀后的人体净空、时窗与终端放置可行。
 
-**事实核查的三点诚实声明**：
-1. 用户先验「榜首成功率不到 30%」**暂无法从官方渠道验证**（榜单未公开）。本轮按工作假设处理：真机五类泛化评测远未饱和。旁证：另一套 G1 真机基准（非 UniBot）上 SOTA 的 LingBot-VA 平均 66.7%、单任务最低 50 分（https://www.sota2.com/research/sota/robot-manipulation-on-unitree-g1-real-world ）。若日后榜单公布且榜首已 >50%，本轮系统层创新的边际价值需要重估。
-2. 「DAPTO 2 任务集」的说法仅见于第三方转述（zhizaozx.cn），官方页面未确认，不采信。
-3. 参赛手册正文只抓到 §2.1（飞书页面懒加载），得分点定义、控制频率、是否允许策略服务内部挂载检测/检索子模块等细节待下轮补全（可从 GitHub 提交模板与官方 Discord 求证）。
+- **创新点挖掘**：像一位从失败日志里找研究空白的研究助理——它从失败轨迹、红队反例、指标覆盖空洞中提出「一条新的保守约束/一个此前未被覆盖的测试场景」，但必须通过严格评审：与已有故障/门控不重复（新颖性）、有可复现证据（支持度）、只收紧不放松且不碰停机权（单调安全）。它不是无脑叠门控，而是带有「可行性塌缩检测 → 自动回滚」的闭环，避免把系统越约束越死。
 
-## 1. 三个灵感词到得分函数的映射
+**本轮动机**（对接 HE-OV-FTC-PA 遗留与新缺口）：
+1. **遗留「流匹配轨迹≠动力学可执行」**：现有框架以流匹配采样 + 可行性门控为主，未显式验证全身动力学残差、摩擦锥、接触时序与动态人体预测管；快速运动或复杂地形下可能采样出运动学看似可行、动力学不可执行的轨迹。本轮引入全身体运动规划与 $G_{mp}$ 证书门控。
+2. **遗留「不确定性只进入静态门控」**：手眼标定协方差 $\Sigma_{cal}$、开放词汇置信度 $conf_{ov}$、容错等级 $L$ 虽进入 $G_{joint}$ 参数，但未传播到运动规划阶段的时变安全净空与到达时窗。本轮把不确定度膨胀为运动学净空半径 $\rho_{unc}(t)$ 与时间缓冲，形成不确定性感知的规划证书。
+3. **新缺口——创新点挖掘缺失**：故障 f1-f75 主要依靠人工/红队枚举，缺乏从失败日志与覆盖空洞自动挖掘「新失败模式 → 新保守门控 → 新测试场景」的闭环。本轮引入创新点挖掘算子 $\mathcal{IM}$ 与采纳门控 $G_{im}$。
+4. **新缺口——门控单调性与防止过约束**：自动挖掘若无约束会重复叠门控、造成可行域塌缩。本轮显式定义单调安全条件（新门控只能缩小行动集）、重复检测、证据下界与可行性塌缩自动回滚。
+5. **新故障 f76-f80，$\|\mathcal{F}\|=80$**：f76 运动规划不可行/超时；f77 动态人体/障碍预测违背；f78 创新点误报/重复；f79 新约束过紧致可行集塌缩；f80 在线门控污染/绕过安全内核企图。
 
-把比赛抽象成一个得分函数：每次提交 = 32 任务 × 10 次运行，主指标是**总平均成功率**，次指标是**总平均步骤分**（每任务得分点满分 100）。三个灵感词恰好对应得分函数的三个杠杆：
+**本轮核心判断**：
+1. **全身体运动规划证书**：对全身状态 $x=(p_{base},R_{base},q_{legs},q_{arm})$、接触时序 $\sigma(t)$、流匹配提议轨迹 $\tau_0$，求解/修复得到 $\tau^*$ 与证书 $cert_{mp}=(r_{dyn}, d_h, t_{arr})$；$G_{mp}$ 三门分别要求动力学残差 $\le \varepsilon_{dyn}$、不确定性膨胀后人体管净空 $\ge d_{min}^h$、到达时刻在需求时窗且终端放置可行。
+2. **不确定度时空传播**：$\rho_{unc}(t)=\kappa_{cal}\|\Sigma_{cal}\|_F+\kappa_{ov}(1-conf_{ov})+\kappa_{ftc}L+\kappa_{pred}\sigma_{h}(t)$，人体预测管膨胀为 $H_{pred}(t)\oplus Ball(\rho_{unc}(t))$，时窗按 $\Delta t_{unc}$ 收紧。
+3. **创新点挖掘算子**：从失败日志/反例/覆盖空洞中生成候选 $c=(R_c,\delta_c,g_c,E_c)$，用新颖性、影响、可测试性、证据支持度打分，$\mathcal{IM}(\mathcal{D}_{log},\mathcal{G}_{exist})$ 输出排序候选集。
+4. **创新采纳三门 $G_{im}$**：新颖性门（与 $\mathcal{F}$ 与已有门控不重复）、证据门（反例可复现比例与样本下界）、单调安全门（$g_c$ 只缩小可行集、不改 20ms 通道、不削停机权），全过才纳入候选门控库；否则拒绝并审计。
+5. **反例引导精化与回滚**：新约束先离线/影子验证，检测可行集塌缩（可行率低于 $\rho_{collapse}$）则回滚；有效约束加入下一轮规划与 $G_{joint}$ 参数，形成 CEGIS 式闭环。
+6. **联合可靠性**：$R^{MP\text{-}IM}=R^{HE\text{-}OV\text{-}FTC}\cdot(1\text{-}MPFail_{norm})\cdot(1\text{-}IMFalseGate_{norm})\cdot(1\text{-}OverConstraint_{norm})$。
 
-- **场景驱动创新** → 评测矩阵本身就是场景驱动的：五类泛化的难度有公开排序，且每类占每次提交 20% 的运行（各 2/10）。通才 VLA 的失败**不是均匀分布的**，而是集中在尾部三类（未见物品、人为干扰，可能加上干扰物）。把「场景类型」从隐式协变量提升为**显式条件变量**——训练时按场景分层增强、推理时按场景类型路由适配——是把平均成功率往上抬的最短路径。这就是「场景驱动创新」的操作化定义。
-- **对比实验** → 双关。方法论上：真机评测预算极贵（一次完整提交 = 320 次真机运行），本地没有归因体系就是盲飞；每个创新点必须经过小规模、成对、预注册的 A/B 才准进主线。技术上：干扰物/背景不变性天然适合对比学习目标——同任务同指令在不同干扰/背景下的片段拉近、跨任务推远——正好吃掉 F4 里 169 小时无标注视频的表示红利。
-- **指令泛化** → F5 的契约里 `observation.language` 是每集一条自由文本指令（官方示例 "move the block to the target position."）。官方示例措辞规整，但评测实际措辞未公开；措辞改写是**零硬件成本的隐形泛化维度**。指令规范化器 + 改写增强是全方案里性价比最高的单点。
+**形式化框架（编号 576-588，延续 558-575）**：
 
-## 2. 核心判断：瓶颈更可能在「场景尾部 + 接口工程」，而非底座容量
+576. **全身体运动学动力学规划（WB-KMP）**：
+```
+x = (p_base, R_base, q_legs, q_arm) ∈ X：全身体状态（含物体位姿 x_obj）
+u ∈ U：关节力矩/速度与接触力控制
+τ = {(x(t), u(t), σ(t))}_{t∈[0,T]}：带接触时序 σ(t) 的全身轨迹
+DynOK(τ) ⟺ max_t ||f(x,u) - ẋ|| ≤ ε_dyn ∧ 力矩/速度/关节限位 ∧ 摩擦锥
+```
 
-五条可检验的判断（下轮用榜单与单任务通道数据校准）：
+577. **运动基元图、同伦类与运动规划证书**：
+```
+G_motion = (V, E)：运动基元图；v ∈ V 为全身配置/接触模式，e ∈ E 为基元
+h(τ) ∈ H：轨迹同伦类（绕障/换步/绕人侧）
+cert_mp(τ) = (r_dyn, d_h, t_arr, m_term)：
+  r_dyn = max_t ||f(x,u)-ẋ||：动力学残差
+  d_h   = min_t dist(robot(τ(t)), H_pred(t) ⊕ Ball(ρ_unc(t)))：人体净空
+  t_arr = 到达并完成放置的时刻
+  m_term = 终端放置姿态裕度（非倾倒 + 支撑多边形 + T_post 可行）
+MotionPlanOK ⟺ DynOK(τ) ∧ d_h ≥ d_min^h ∧ t_arr ∈ [t_lo,t_hi] ∧ m_term ≥ δ_term
+```
 
-1. **尾部场景占 40% 运行**：未见物品（2/10）+ 人为干扰（2/10）合计每次提交 40% 的运行量。纯微调 VLA 对这两类没有机制性解法（没见过的物体外观、没见过的扰动动力学），是平均成功率最大的失分池。
-2. **人为干扰是纯 VLA 范式的结构盲区**：被推/拍/挡后的正确行为（停、稳、重新观察、重新接近）是短时序控制问题，而 action chunk 一旦下发就会整段执行（README §3：返回 T_a 步按序执行完才再次调用 `get_action`）——**chunk 越长，对干扰的反应越迟钝**。用一个本体感知触发的恢复层在 chunk 边界接管，比把干扰数据烘进模型便宜且可控。
-3. **步骤分给系统层留了生存空间**：每任务 100 分的得分点分解意味着「不完全成功也有分」。一个知道当前任务得分点清单的执行器（步骤进度估计 + 卡死检测 + 保分策略）能把「差一点」的 episode 变成分数，而这是排行榜并列时的决胜项。
-4. **接口工程被写进了可信度评估**：F6 的 §6 说明延迟稳定性与动作统计规律参与成绩可信度。多数队伍会按 README 的「方式一」部署 N 份模型拷贝——7B 级 VLA × N 份的显存与延迟波动会很糟糕。共享后端 + 连续批处理 + chunk 预取是确定性收益。
-5. **指令措辞是免费的泛化维度**：指令规范化器（检索式映射到 32 任务模板 + 步骤清单）同时服务指令泛化与步骤分意识，两周一能做完。
+578. **运动规划门控 $G_{mp}$ 三门**：
+```
+(i)   动力学可行：r_dyn ≤ ε_dyn ∧ 摩擦锥/力矩/速度/接触时序可行
+(ii)  不确定度膨胀净空：d_h ≥ d_min^h，
+      ρ_unc(t) = κ_cal||Σ_cal||_F + κ_ov(1-conf_ov) + κ_ftc L + κ_pred σ_h(t)
+(iii) 时窗与终端可行：t_arr ∈ [t_lo + Δt_unc, t_hi - Δt_unc] ∧ m_term ≥ δ_term
+```
 
-## 3. 本轮提出：SGC-Stack（Scenario-routed, Grounded, Instruction-canonicalized Competition Stack）
+579. **创新点挖掘算子 $\mathcal{IM}$**：
+```
+候选创新点 c = (R_c, δ_c, g_c, E_c)
+  R_c ⊆ Ω_scene：失败区域（隐藏语境×地形×故障×运动基元×物体属性）
+  δ_c：失败机制描述（用于去重）
+  g_c：建议的保守约束/门控（只允许收缩可行集）
+  E_c：支撑证据（反例轨迹、复现日志、指标下界）
+Novelty(c)   = 1 - max_{f∈F∪G_exist} Sim(δ_c, δ_f)
+Impact(c)    = P_{s~D_log}(s ∈ R_c) · Severity(s)
+Testability(c)= min(1, |E_c|/n_min) · Reproducibility(c)
+Support(c)   = 证据支持度下界（bootstrap/置信下界）
+Score(c)     = α_n Novelty + α_s Impact + α_t Testability + α_r Support
+IM(D_log, G_exist) = TopK_{c} Score(c)，按新颖性/影响/可测试性/支持度过滤
+```
 
-一个**围绕任意基础 VLA 的比赛外壳**（不是从零造模型），五个组件自下而上：
+580. **创新采纳门控 $G_{im}$ 三门**：
+```
+(i)   新颖性：Novelty(c) ≥ τ_nov ∧ 与 F 及现有门控无重复（Sim < τ_dup）
+(ii)  证据支持：|E_c| ≥ n_min ∧ Reproducibility(c) ≥ ρ_ev ∧ Support(c) ≥ τ_sup
+(iii) 单调安全：g_c 只收缩可行行动集（F(g_c) ⊆ F(G_exist)）
+       ∧ 不修改 20ms 安全通道/释放档位 ∧ 不削停机权 ∧ 影子验证通过
+G_im(c) ⟺ (i) ∧ (ii) ∧ (iii)
+```
 
-1. **底座**：UnifoLM-VLA-0（或 pi0 类流匹配 VLA）在 32k episodes 上微调，配场景分层增强数据（见产物 A8）；
-2. **IC 指令规范化器**：句子嵌入 + 改写对比训练，把自由文本指令映射到 (task_id, goal_params, scoring_steps)，低置信时 fail-open 直传原串（A5）；
-3. **STR 场景类型路由器**：reset 后若干帧判断五类场景（+干净基线），路由到轻量适配器：干扰物→开放词汇重定位与注意力掩码；背景→靠训练增强覆盖；未见物品→形状先验 + 抓取配置检索；位置变化→目标区域先验 + 腰部/高度（pivot）适配（A6）；
-4. **HIRL 人为干扰恢复层**：本体感知残差（EE 位姿预测残差、lower_body/腰部异常、夹爪打滑）触发「停→重观察→重接近/重抓」状态机，在 chunk 边界接管动作输出（A7）；
-5. **SGE 步骤分感知执行器**：维护当前任务的得分点清单与步骤进度估计，卡死时重试/重观察，尽力把部分完成转化为步骤分（并入 A6/A7 的主循环）。
+581. **反例引导精化闭环（CEGIS）与过约束回滚**：
+```
+Counterexample(τ) ⟺ τ 满足运动学提议门但违反 DynOK/净空/时窗/终端
+Refine: (τ_ce, c) → 增加约束 g_c 或新增运动基元/同伦类 → 影子评估
+FeasibleRate(G_new) = |{τ : G_new(τ)}| / |{τ : G_exist(τ)}|
+OverTight ⟺ FeasibleRate(G_new) < ρ_collapse
+Rollback: OverTight ⇒ 撤销 g_c，保留 G_exist，记 f79 审计
+```
 
-与「直接微调 UnifoLM-VLA-0」的公开常规做法相比，SGC-Stack 的差异点在于：**把五类泛化从「希望数据覆盖」改为「机制性处理」**，且全部组件都包在同一个 PolicyService 内（满足 F1 的「单一模型服务」约束；是否允许服务内子模块需与组委会确认，见 §5 风险 5）。
+582. **新故障 f76-f80（定义 582，$\|\mathcal{F}\|=80$）**：
+```
+f76 运动规划不可行/超时（求解超时、DynOK/净空/时窗失败）
+    → 退避重规划/保守运动基元；仍失败则弃权；不削停机权
+f77 动态人体/障碍预测违背（实测侵入预测膨胀管或预测误差超限）
+    → 20ms 安全通道紧急制动/退让，转保守站立；不削停机权
+f78 创新点误报/重复（新颖性/证据不足或与已有门控重复）
+    → 拒绝采纳，记录审计；不修改任何门控；不削停机权
+f79 新约束过紧致可行集塌缩（FeasibleRate < ρ_collapse）
+    → 自动回滚到上一门控集，恢复基线规划可行域；不削停机权
+f80 在线门控污染/绕过安全内核企图
+    → 拒绝更新、隔离候选、告警审计，安全内核独立兜底；不削停机权
+```
 
-## 4. 归因先验（待对比实验证伪）
+583. **MP-IM-PA 主循环增强（定义 583）**：
+```
+热路径(20ms)：完全不变。1Hz 放置后场新增：全身体运动规划修复与 cert_mp 计算、
+  G_mp 三门、创新点挖掘候选评分与 G_im 采纳检查、过约束回滚。
+云端新增：运动基元库学习、反例生成与创新点精化、创新约束影子验证与消融、
+  新场景/隐藏语境课程生成（全部 consent_checked，仅 advisory）。
+```
 
-工作假设：若榜首平均成功率 <30%，失分分布大致为——未见物品场景 ~15-20pp、人为干扰场景 ~10-15pp、干扰物/背景 ~5-10pp、其余为精度插入类任务（Plug*/Unlock/Syringe）的视觉伺服不足。验证手段：单任务测试通道（不计分、免费）按场景类型分层跑失败分类学（失败 × 场景 × 任务 × 得分点），产物 A9 的预注册 A/B 矩阵逐项检验每个组件的边际贡献。
+584. **MP-IM-PA 联合可靠性**：
+```
+R^{MP-IM} = R^{HE-OV-FTC} · (1 - MPFail_norm) · (1 - IMFalseGate_norm) · (1 - OverConstraint_norm)
+```
 
-## 5. 已知风险（诚实声明）
+585. **引理 129（运动规划证书兜底）**：$G_{mp}$ 三门全过 ⇒ 存在动力学可行、摩擦锥可行、不确定性膨胀后人体净空达标且时窗内到达终端的全身轨迹；在 $\mathcal{D}_{pert}$ 下以概率 ≥ $1-\alpha_{mp}$ 真实执行轨迹满足上述约束。∎
 
-1. 榜单未公开，「<30%」先验与头部方案做法均为推断，可能系统性误判竞争格局；
-2. STR 若误分类场景会引入新故障源，所有路由必须 fail-open（低置信 → 默认路径）；
-3. HIRL 与 VLA chunk 输出的边界切换可能引起动作抖动，需在 chunk 边界做速度连续性约束；
-4. 本地若无真机，对比实验退化为「离线评测 + 单任务通道」，样本量小、统计功效低，结论外推风险高；
-5. 「同一模型」的规则边界未确认：若组委会只允许端到端单网络、禁止服务内挂载检测/检索模块，IC/STR/HIRL 需要改为蒸馏进底座或撤下——这是整个方案最大的规则风险，必须在正式提交前书面确认；
-6. action chunk 大小与反应性存在硬张力（chunk 期间无法干预），HIRL 的实际增益受 chunk 策略制约。
+586. **引理 130（创新采纳单调安全）**：$G_{im}$ 三门全过 ⇒ 新约束 $g_c$ 只收缩可行行动集，不改变 20ms 安全通道与释放档位逻辑，停机权保持不变；因此采纳 $g_c$ 不会扩大事故集，只可能降低任务可行率。∎
 
-## 6. 本轮最大风险（一句话）
+587. **引理 131（过约束回滚与精化有界性）**：若 OverTight 触发，回滚恢复 $G_{exist}$，可行域不小于回滚前；若未触发，每次采纳的 $g_c$ 覆盖至少一个此前未被覆盖的可复现反例区域，反例区域覆盖单调不降；故不存在无限叠约束而无回滚的可行域塌缩。∎
 
-**本轮最大风险（一句话）**：组委会对「单一模型」的解释若禁止策略服务内部的场景路由/指令检索/恢复子模块，SGC-Stack 的系统层创新将被迫蒸馏进底座或整体失效，而在此之前所有本地 A/B 结论都可能建立在不被规则承认的架构上。
+588. **定理 50（运动规划-创新挖掘全周期组合保证）**：若 $G_{joint}^{vis} \land G_{cal} \land G_{ov} \land G_{ftc} \land G_{mp}$ 全过，流匹配提议经 $G_{mp}$ 证书修复，放置于非空 $W_p^{mobile}$ 内且 $T_{post}$ 通过，创新门控仅经 $G_{im}$ 采纳且过约束自动回滚，则在 $\mathcal{D}_{pert}$ 下以概率 ≥ $1-\alpha$：(i) 物体倾倒 ≤ $\delta_{tip}$；(ii) 基座翻倒 ≤ $\delta_{stance}$；(iii) 视觉-执行齐框误差 ≤ $\varepsilon_{place}^{cal}$；(iv) 开放词汇属性推断不破坏稳定界；(v) 容错故障下仍有可执行站姿或安全弃权；(vi) 人体路径不被闯入，且运动轨迹满足动力学/摩擦锥/时窗约束；(vii) 创新门控只收紧不放松、停机权保持且无过约束塌缩。事故率上界为各独立闭环有界故障率之和。∎
 
-## 7. 本轮最值得押注的创新点（一句话）
+**已知风险（诚实声明）**：
+1. 全身体动力学规划在复杂接触（滑移、软地形、物体形变）下证书可能过于乐观，$r_{dyn}$ 模型误差导致证书与真实执行不一致；
+2. 动态人体预测管膨胀系数 $\kappa_{pred}$ 偏保守会导致可通行净空不足、规划频繁不可行（f76 高触发），偏激进则会低估人体接近速度；
+3. 创新点挖掘依赖失败日志分布，红队/日志未覆盖的长尾失败模式仍可能漏挖；新颖性语义相似度 $\mathrm{Sim}$ 误判会把真实新故障当重复过滤；
+4. 证据门与新颖性门阈值需大量离线标注，跨站点/跨机型迁移时 $\tau_{nov},\rho_{ev}$ 可能失准；
+5. 门控库随时间累积仍可能造成整体可行率缓慢下降，回滚阈值 $\rho_{collapse}$ 难以同时兼顾安全与吞吐。
 
-**人为干扰恢复层 HIRL（创新点 P2）**：它针对难度最高的五类场景（⭐⭐⭐⭐⭐）且固定占每次提交 20% 的运行量，纯 VLA 在此结构性失灵，而本体感知触发的恢复状态机与底座解耦、不依赖重训、可用不计分的单任务通道低成本验证——是当前「确定性 × 回报」乘积最大的单点。
+**本轮最大风险（一句话）**：全身体动力学证书在复杂接触/分布外地形下与真实执行不一致，或创新点挖掘把高影响新失效模式误判为重复/证据不足而漏采纳，使系统在运动规划证书失真或门控库不完整时仍放行放置，四足机器人可能因轨迹动力学不可执行、低估动态人体接近或遗漏保守约束而放歪物体、基座翻倒或碰撞行人，且过紧约束回滚不及时会令放置任务大量弃权。
 <!-- IDEA:END -->
 <!-- ARTIFACT:START -->
-## A1. 赛事情报卡（Verified Facts · 检索 2026-12-25）
+## 0.306 MP-IM-PA 符号定义增量（定义 576-584）
 
-```text
-赛事      宇树科技 UniBot 世界挑战赛（物理 AI UniBot World Challenge）
-平台      Unitree G1 人形机器人 + Dex1 平行夹爪（开度 5.5→0.0，开→合）
-赛道      仅通才模型赛道：单一模型 × 全部 32 任务；禁止按任务单独调优后组合
-评测      每任务 10 次运行 = 5 类泛化 × 各 2 次
-          ① 位置变化（物体随机摆放，⭐⭐）
-          ② 干扰物存在（桌面加无关物品，⭐⭐⭐）
-          ③ 桌面背景差异（不同颜色/材质，⭐⭐⭐）
-          ④ 未见物品（训练集未出现，⭐⭐⭐⭐）
-          ⑤ 人为干扰（有人推/拍/挡，⭐⭐⭐⭐⭐）
-排序      总平均成功率 → 总平均步骤分 → 提交时间早者
-数据      32 数据集 × ~1k episodes ≈ 32k episodes / 169h；LeRobot v3.0；30fps；
-          4 相机（头双目左右 + 双腕）AV1 640×480
-接入      选手自部署 PolicyService（WebSocket+msgpack），平台远程调用；
-          N 台机器人 → 8765 起连续 N 端口；延迟与波动被记录并影响可信度
-基线      UnifoLM-VLA-0（Qwen2.5-VL-7B 架构）官方开源
-榜单      官方排行榜/运行记录 2026-12-25 仍显示「即将发布 Coming Soon」
-```
+继承 HE-OV-FTC-PA 全部符号（$T_{cam\!-\!eef}, r_{cal}, \Sigma_{cal}, \mathcal{E}_{ov}, conf_{ov}, fd, L, StanceSet^{ftc}, G_{cal}, G_{ov}, G_{ftc}, f_{71}\text{-}f_{75}, R^{HE\text{-}OV\text{-}FTC}$），新增：
 
-来源：参赛手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh ｜官网 https://unibot.unitree.com/challenges.html ｜提交模板 https://github.com/unitreerobotics/unibot_submission ｜数据集 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ｜难度表 https://post.smzdm.com/p/aom7nmp7/ ｜官宣 https://news.qq.com/rain/a/20260710A09S2Q00 ｜榜单 https://unibot.unitree.com/leaderboard.html
+| 符号 | 解释 |
+|---|---|
+| $x=(p_{base},R_{base},q_{legs},q_{arm}) \in X$ | 全身体状态（含物体位姿 $x_{obj}$） |
+| $\tau=\{(x(t),u(t),\sigma(t))\}$ | 带接触时序 $\sigma(t)$ 的全身体轨迹 |
+| $G_{motion}=(V,E)$ | 运动基元图与同伦类 $h(\tau)\in H$ |
+| $cert_{mp}=(r_{dyn},d_h,t_{arr},m_{term})$ | 运动规划证书：动力学残差/人体净空/到达时刻/终端裕度 |
+| $\rho_{unc}(t)$ | 不确定度膨胀半径（标定/开放词汇/容错/预测） |
+| $H_{pred}(t)\oplus Ball(\rho_{unc}(t))$ | 不确定性膨胀后的时变人体预测管 |
+| $G_{mp}$ 三门 | 动力学可行 / 膨胀净空 / 时窗与终端可行 |
+| $c=(R_c,\delta_c,g_c,E_c)$ | 创新点候选：失败区域/机制/建议约束/证据 |
+| $\mathcal{IM}(\mathcal{D}_{log},\mathcal{G}_{exist})$ | 创新点挖掘算子，输出 TopK 候选 |
+| $\mathrm{Novelty},\mathrm{Impact},\mathrm{Testability},\mathrm{Support}$ | 创新点四维评分 |
+| $G_{im}$ 三门 | 新颖性 / 证据支持 / 单调安全 |
+| $\mathrm{FeasibleRate},\rho_{collapse}$ | 新约束可行率与过约束回滚阈值 |
+| $f_{76}\text{-}f_{80}$ | 五项新故障，$\|\mathcal{F}\|=80$ |
+| $R^{MP\text{-}IM}$ | 本轮联合可靠性 |
 
-## A2. 32 任务清单（HF collection 逐一核对）与结构分组
-
-```text
-插拔/连接（精度插入，视觉伺服关键）  PlugCharger, PlugInEthernet, DisconnectEthernet,
-                                    Unlock, ZipUp
-排列/堆叠                          ArrangePlates, ArrangeTestTubes, ColorArrangement,
-                                    StackBowls, PaperCupStacking, SpellRobot
-收纳/悬挂                          OrganizeBookshelf, OrganizePencilCase, OrganizeStationery,
-                                    OrganizeTools, StoreCups, StoreEarphones, StorePaddle,
-                                    ToolboxStorage, HangCup
-分拣/收集                          FruitCollection, FruitSorting, ConveyorSorting,
-                                    PickOutBatteries
-打包/装箱                          PackDoll, PackBag, PackPhone
-精细/柔性体                        FoldTowel, SyringeWaterTransfer, PourOutMedicine,
-                                    RemovePinnedNote, PlacePhotoFrame
-```
-
-结构洞察：精度插入类（5 项）对腕相机闭环伺服的依赖远高于其他组；柔性体与液体转移（FoldTowel / Syringe / Pour）大概率是全局失分重灾区；Dex1 是平行夹爪，「双手协调」= 双臂协同而非灵巧指——抓取位姿检索比手指内建模更有杠杆。
-
-## A3. 评测契约关键约束（来自提交模板 README，逐条可执行）
-
-```text
-obs 选择     obs_delta_indices 的键决定传哪些观测（不声明不传输）→ 只声明最小集；
-             值为帧偏移（≤0，严格递增）→ 廉价时序堆叠，如 wrist 相机 [-3,-2,-1,0]
-obs 目录     4 路 RGB 480×640（无深度！）+ left/right_arm[7] + ee_pose[6]×2
-             + gripper[1]×2 + lower_body[15]（双腿+腰）+ language（每集一条 str）
-动作         共享：left/right_gripper[1]、pivot[7]（vx,vy,angle_z,…,height）
-             joint 模式：left/right_arm[7]；ee 模式：left/right_ee_pose[6]；二者互斥
-chunk        action_chunk_size = T_a ≥ 1；返回的 T_a 步按序执行完才再次调用
-             → chunk 期间策略无法干预（HIRL 反应性上界 = chunk 长度）
-部署         N 端口 8765..8765+N-1；方式一 N 份模型拷贝（稳但贵）/ 方式二共享后端
-             （须并发 + 每端口状态隔离）
-可信度       §6：逐步延迟及其波动、动作统计规律被记录，可能与成绩一同公示
-```
-
-## A4. SGC-Stack 总体架构与主循环伪代码
+## 0.307 全身体运动学动力学规划与证书（定义 576-577）
 
 ```python
-class SGCStackPolicy:
-    """提交入口：实现 unibot_submission 的 metadata / reset / get_action 契约。
-    IC=指令规范化器, STR=场景类型路由器, HIRL=人为干扰恢复层, SGE=步骤分感知执行器。
-    全部子模块包在同一个 PolicyService 内，对外仍是『单一模型服务』。"""
+@dataclass(frozen=True)
+class WholeBodyState:
+    '''定义 576：全身体状态（四足基座 + 四腿 + 机械臂 + 物体）。'''
+    p_base: np.ndarray        # 基座位置
+    R_base: np.ndarray        # 基座姿态
+    q_legs: np.ndarray        # 四腿关节角
+    q_arm: np.ndarray         # 机械臂关节角
+    x_obj: SE3                # 物体位姿（手眼齐框后）
 
-    def __init__(self):
-        self.vla = load_vla("UnifoLM-VLA-0-finetuned")   # 底座：流匹配/自回归 VLA
-        self.ic = InstructionCanonicalizer()             # A5
-        self.str = ScenarioTypeRouter()                  # A6
-        self.hirl = HumanInterferenceRecovery()          # A7
-        self.sge = StepScoreGuide(self.ic.step_checklists)
-        self.cfg = dict(control_space="joint",          # joint vs ee 由 A9 对照实验定
-                        obs_delta_indices={
-                            "observation.language": [0],
-                            "observation.images.cam_left_high":  [-2, 0],
-                            "observation.images.cam_right_high": [-2, 0],
-                            "observation.images.cam_left_wrist": [-3, -2, -1, 0],
-                            "observation.images.cam_right_wrist": [-3, -2, -1, 0],
-                            "observation.state.left_ee_pose_gripper_base": [-3, 0],
-                            "observation.state.right_ee_pose_gripper_base": [-3, 0],
-                            "observation.state.left_gripper":  [0],
-                            "observation.state.right_gripper": [0],
-                            "observation.state.lower_body":    [-3, 0]},
-                        image_resize={"observation.images.cam_left_high":  [224, 224],
-                                      "observation.images.cam_right_high": [224, 224],
-                                      "observation.images.cam_left_wrist":  [224, 224],
-                                      "observation.images.cam_right_wrist": [224, 224]},
-                        action_chunk_size=4,            # 小 chunk：给 HIRL 反应性
-                        token=os.environ["UNIBOT_SUBMISSION_TOKEN"])
+@dataclass(frozen=True)
+class ContactSchedule:
+    '''接触时序 sigma(t)：足端/手端接触模式切换。'''
+    phases: list              # [(t_start, t_end, contact_set), ...]
 
-    def reset(self):
-        self.hirl.reset(); self.sge.reset(); self.buf.clear()
-        self.canon = self.ic.canonicalize(self.last_language)   # (task_id, goal, steps)
-        self.scene = self.str.classify(self.buf.first_k_frames)  # 5+1 类，fail-open
+@dataclass(frozen=True)
+class MotionCertificate:
+    '''定义 577：运动规划证书 cert_mp。'''
+    r_dyn: float              # max_t ||f(x,u) - xdot||
+    d_h: float                # min_t dist(robot, H_pred(t) ⊕ Ball(rho_unc(t)))
+    t_arr: float              # 到达并完成放置时刻
+    m_term: float             # 终端放置裕度（非倾倒/支撑多边形/T_post）
+    friction_ok: bool         # 摩擦锥可行
+    torque_ok: bool           # 力矩/速度/关节限位可行
+    homotopy: str             # 轨迹同伦类 h(tau)
 
-    def get_action(self, obs):
-        if self.hirl.triggered(obs):                    # 本体感知残差触发（A7）
-            return self.hirl.recover(obs, self.cfg)     # 停→重观察→重接近，chunk 边界接管
-        chunk = self.vla.act(obs, cond=(self.canon, self.scene))
-        chunk = self.str.adapt(self.scene, chunk, obs)  # 干扰物掩码/伺服辅助/pivot 微调
-        self.sge.update(self.canon, obs, chunk)          # 步骤进度 + 卡死检测
-        if self.sge.stuck():                             # 卡死→换抓取位姿/重观察建议
-            chunk = self.sge.recovery_chunk(obs)
-        return postprocess(chunk, self.cfg)              # token、dtype、shape 校验
+@dataclass(frozen=True)
+class MotionPlan:
+    '''定义 577：带接触时序的全身运动方案。'''
+    traj: list                # [(t, x, u)] 离散轨迹
+    contact: ContactSchedule
+    cert: MotionCertificate
+    t_lo: float
+    t_hi: float
+
+def dyn_ok(plan: MotionPlan, eps_dyn: float) -> bool:
+    '''DynOK：动力学残差 + 摩擦锥 + 力矩/速度/关节限位 + 接触时序可行。'''
+    return (plan.cert.r_dyn <= eps_dyn
+            and plan.cert.friction_ok
+            and plan.cert.torque_ok)
 ```
 
-## A5. 指令规范化器 IC（指令泛化主承载）
+## 0.308 运动规划门控 G_mp 三门（定义 578）
 
 ```python
-class InstructionCanonicalizer:
-    """离线：LLM 为 32 个任务模板各生成 ~200 条英文改写（评测指令大概率为英文，
-    见 README 示例 'move the block to the target position.'），
-    构建 (paraphrase -> task_id, goal_params, scoring_steps) 库；
-    训练：InfoNCE 对比目标——同任务改写互为正对、跨任务为负对，
-    编码器用 Qwen2.5-VL 文本塔（与底座共享词表，免加载第二个大模型）；
-    在线：embed(obs.language) → 最近邻检索 + 阈值；
-    低置信 → fail-open：直接把原串喂给 VLA，不做任何改写。"""
+def rho_unc(t: float, cal: HandEyeCalib, attr: OVObjectAttr,
+            level: FaultLevel, sigma_h: float,
+            k_cal: float, k_ov: float, k_ftc: float, k_pred: float) -> float:
+    '''不确定性膨胀半径：
+    rho_unc(t) = k_cal||Sigma_cal||_F + k_ov(1-conf_ov)
+                 + k_ftc*L + k_pred*sigma_h(t)。'''
+    return (k_cal * float(np.linalg.norm(cal.Sigma_cal, 'fro'))
+            + k_ov * (1.0 - attr.conf_ov)
+            + k_ftc * float(level.value)
+            + k_pred * sigma_h)
 
-    def canonicalize(self, language: str) -> Canon:
-        z = self.text_tower.encode(language)
-        task_id, sim = self.index.search(z, k=1)
-        if sim < self.tau_ic:                        # 未见措辞：fail-open
-            return Canon(raw=language, task_id=None, goal=None, steps=None)
-        return Canon(raw=language, task_id=task_id,
-                     goal=self.goals[task_id],       # 目标区域/数量等参数
-                     steps=self.step_checklists[task_id])  # 100 分得分点清单
+def g_mp(plan: MotionPlan, cal: HandEyeCalib, attr: OVObjectAttr,
+         level: FaultLevel, sigma_h_fn, eps_dyn: float,
+         d_min_h: float, delta_term: float, dt_unc: float,
+         k_cal: float, k_ov: float, k_ftc: float, k_pred: float,
+         pred_tube_fn) -> bool:
+    '''定义 578：G_{mp} 三门。
+    (i)   动力学可行：r_dyn ≤ eps_dyn ∧ 摩擦锥/力矩/速度/接触时序可行
+    (ii)  不确定度膨胀净空：d_h ≥ d_min_h
+    (iii) 时窗与终端可行：t_arr ∈ [t_lo+dt_unc, t_hi-dt_unc] ∧ m_term ≥ delta_term'''
+    d1 = dyn_ok(plan, eps_dyn)
+
+    # (ii) 沿轨迹逐时刻检查膨胀后的人体净空
+    d2 = True
+    for (t, x, u) in plan.traj:
+        r = rho_unc(t, cal, attr, level, sigma_h_fn(t),
+                    k_cal, k_ov, k_ftc, k_pred)
+        tube = pred_tube_fn(t).expanded(r)
+        if distance_to_tube(x, tube) < d_min_h:
+            d2 = False
+            break
+
+    # (iii) 时窗与终端放置可行
+    d3 = (plan.t_lo + dt_unc <= plan.cert.t_arr <= plan.t_hi - dt_unc
+          and plan.cert.m_term >= delta_term)
+    return d1 and d2 and d3
 ```
 
-价值链：指令泛化（措辞鲁棒）+ 步骤分意识（SGE 的输入）+ 日志归因（按任务 ID 统计失败）。三收益一个模块，成本两周、无需真机。
-
-## A6. 场景类型路由器 STR（场景驱动创新主承载）
+## 0.309 创新点挖掘算子 IM（定义 579）
 
 ```python
-class ScenarioTypeRouter:
-    """reset 后 K 帧头相机图像 → {clean, pos_jitter, distractor, background,
-    unseen_object, human} 六分类；置信度 < τ_scene → 一律按 clean 处理（fail-open）。
-    适配器只做轻量修饰，不改底座权重：
-      distractor:  GroundingDINO+SAM2 找非任务物体 → 对 VLA 注意力区域打掩码
-      unseen_obj:  开放词汇检测 + 形状先验（盒/柱/片）→ 夹爪开度与抓取位姿检索
-      pos_jitter:  目标区域先验失效 → 提高腕相机伺服权重 + pivot 高度/俯仰微调
-      background:  无运行时操作（靠 A8 训练增强覆盖）
-      human:       交由 HIRL 运行时处理（此类在 reset 时无法从画面判定）"""
+@dataclass(frozen=True)
+class InnovationCandidate:
+    '''定义 579：候选创新点 c=(R_c, delta_c, g_c, E_c)。'''
+    region: str               # R_c：失败区域描述/场景条件
+    mechanism: str            # delta_c：失败机制（用于去重）
+    new_gate: Callable        # g_c：建议的保守约束（只收缩可行集）
+    evidence: list            # E_c：反例轨迹/复现日志/指标下界
+    novelty: float            # Novelty(c)
+    impact: float             # Impact(c)
+    testability: float        # Testability(c)
+    support: float            # Support(c) 证据支持度下界
+    score: float              # 加权综合分
+
+class InnovationMiner:
+    '''定义 579：IM(D_log, G_exist) 从失败日志/反例/覆盖空洞挖掘候选创新点。'''
+
+    def __init__(self, sim_fn, severity_fn, repro_fn,
+                 alpha=(0.35, 0.30, 0.15, 0.20), top_k=8):
+        self.sim = sim_fn                 # 机制语义/行为相似度 Sim
+        self.severity = severity_fn       # Severity(s)
+        self.repro = repro_fn             # Reproducibility(c)
+        self.alpha = alpha
+        self.top_k = top_k
+
+    def score(self, c: InnovationCandidate, faults: dict, gates: list,
+              n_min: int) -> InnovationCandidate:
+        max_sim = max([self.sim(c.mechanism, k) for k in faults.keys()]
+                      + [self.sim(c.mechanism, g.name) for g in gates] + [0.0])
+        novelty = 1.0 - max_sim
+        impact = self.region_prob(c.region) * self.severity(c.region)
+        testability = min(1.0, len(c.evidence) / n_min) * self.repro(c)
+        support = bootstrap_lower_bound(c.evidence)  # 证据支持度下界
+        a_n, a_s, a_t, a_r = self.alpha
+        sc = a_n * novelty + a_s * impact + a_t * testability + a_r * support
+        return replace(c, novelty=novelty, impact=impact,
+                       testability=testability, support=support, score=sc)
+
+    def mine(self, d_log, faults: dict, gates: list,
+             n_min: int) -> list[InnovationCandidate]:
+        cands = self.generate_from_failures(d_log)   # 反例/覆盖空洞 → 候选
+        scored = [self.score(c, faults, gates, n_min) for c in cands]
+        scored.sort(key=lambda c: c.score, reverse=True)
+        return scored[:self.top_k]
 ```
 
-训练该分类器无需真机标签：按 A8 的增强流水线反向生成「场景类型已知」的合成帧即可，一天出 v0。
-
-## A7. 人为干扰恢复层 HIRL（本轮押注点）
+## 0.310 创新采纳门控 G_im 三门（定义 580）
 
 ```python
-class HumanInterferenceRecovery:
-    """触发（任一超阈即 SUSPECT）：
-      r_ee   = ||ee_pose_obs - ee_pose_pred(chunk 内推演)||   > τ_ee
-      r_waist= ||lower_body[-1] - lower_body[-2] 预测||        > τ_waist
-      slip   = |gripper_cmd - gripper_obs| 持续 > τ_slip（夹爪打滑/被拔物）
-    状态机（全部在 chunk 边界生效，配合 action_chunk_size=4）：
-      NORMAL → SUSPECT(冻结 1 chunk，只返回维持当前位姿的 chunk)
-             → RECOVER(停 200ms → 头相机重观察 → 重新接近/重抓当前步骤)
-             → 恢复失败 ≥2 次 → CONSERVE(放慢速度保住剩余得分点，不追求满分)
-    约束：RECOVER 动作与被中断 chunk 在速度空间做连续性混合，防抖动。"""
+def g_im(c: InnovationCandidate, faults: dict, gates: list,
+         tau_nov: float, tau_dup: float, n_min: int,
+         rho_ev: float, tau_sup: float,
+         is_monotone_safe: Callable, shadow_pass: bool) -> bool:
+    '''定义 580：G_{im} 三门。
+    (i)   新颖性：Novelty ≥ tau_nov ∧ 与 F/现有门控不重复
+    (ii)  证据支持：|E_c| ≥ n_min ∧ Repro ≥ rho_ev ∧ Support ≥ tau_sup
+    (iii) 单调安全：只收缩可行集 ∧ 不动 20ms 通道/释放档位 ∧ 不削停机权
+    '''
+    max_sim = max([sim_mechanism(c.mechanism, k) for k in faults.keys()]
+                  + [sim_mechanism(c.mechanism, g.name) for g in gates] + [0.0])
+    d1 = (c.novelty >= tau_nov and max_sim < tau_dup)
+    d2 = (len(c.evidence) >= n_min
+          and reproducibility(c) >= rho_ev
+          and c.support >= tau_sup)
+    d3 = is_monotone_safe(c.new_gate) and shadow_pass
+    return d1 and d2 and d3
 ```
 
-依据：每任务 10 次运行中人为干扰占 2 次（20%）；被推/拍/挡后的「停-稳-重试」是短时序控制问题，VLA 微调覆盖它的数据效率极低，而本体感知残差检测不需要看懂「谁在推」。
-
-## A8. 场景分层增强流水线（数据维度的场景驱动创新）
+## 0.311 反例引导精化闭环与过约束回滚（定义 581）
 
 ```python
-AUG_PER_TYPE = {
-  "pos_jitter":  目标/起始位姿程序化重采样（对 6-DoF 位姿标签同步变换），
-  "distractor":  分割出桌面空区 → 合成贴放 DINOv2 特征检索的无关物体渲染图，
-  "background":  桌面分割 + 颜色/材质迁移（LaMa 修补 + 纹理重着色），
-  "unseen_obj":  目标物体分割 → 换贴 3D 资产/真实扫描物渲染（配 Dex1 可抓尺寸过滤），
-  "instruction": LLM 改写指令替换原语言字段（与 A5 共用改写库），
-  "human":       不做合成（动力学不真）→ 依赖 HIRL + 未来真机回收数据 }
-配比：原始 : 增强 = 1 : 3，按五类分层采样；每类场景在 batch 内显式标注
-（同时喂给 STR 分类器做监督）。
+class CEGISRefiner:
+    '''定义 581：反例引导精化 + 过约束自动回滚。'''
+
+    def __init__(self, gates, rho_collapse: float, shadow_eval):
+        self.gates = gates                # 当前门控库
+        self.rho_collapse = rho_collapse  # 可行率回滚阈值
+        self.shadow_eval = shadow_eval
+        self.history = []
+
+    def feasible_rate(self, new_gate, sample_trajs) -> float:
+        base = sum(1 for t in sample_trajs if all_gates_pass(t, self.gates))
+        new = sum(1 for t in sample_trajs
+                  if all_gates_pass(t, self.gates) and new_gate(t))
+        return new / max(base, 1)
+
+    def refine(self, counterexamples, candidate: InnovationCandidate):
+        '''将候选约束影子验证；过紧则回滚，否则纳入候选门控库。'''
+        fr = self.feasible_rate(candidate.new_gate, self._sample_trajs())
+        if fr < self.rho_collapse:
+            # OverTight → 触发 f79：回滚，不修改现有门控
+            record = {"candidate": candidate, "feasible_rate": fr,
+                      "action": "rollback", "fault": "f79"}
+            self.history.append(record)
+            return "rollback"
+        if not self.shadow_eval(candidate, self.gates):
+            self.history.append({"candidate": candidate, "action": "reject"})
+            return "reject"
+        self.gates.append(candidate.new_gate)  # 仅追加收缩型约束
+        self.history.append({"candidate": candidate, "feasible_rate": fr,
+                             "action": "accept"})
+        return "accept"
 ```
 
-## A9. 对比实验协议（预注册 A/B 矩阵）
+## 0.312 MP-IM-PA 主循环增强（定义 583）
 
 ```python
-ABLATION_MATRIX = [          # 每次只开一个开关；主线 = 上一轮获胜配置 + 新开关
-  "B0 底座微调 only（UnifoLM-VLA-0 + 32k 原始数据）",
-  "B1 = B0 + A8 场景分层增强",
-  "B2 = B1 + IC 指令规范化",
-  "B3 = B2 + STR 场景路由",
-  "B4 = B3 + HIRL 恢复层",
-  "B5 = B4 + SGE 步骤分执行器 + chunk=4 vs 8 vs 16",
-  "B6 = B* control_space: joint vs ee（互斥，需两次部署）"]
+class MPIMPaOrchestrator(HEOVFTCOrcestrator):
+    '''定义 583：在 HE-OV-FTC-PA 主循环上叠加全身运动规划证书与创新点挖掘。
+    热路径(20ms)：完全不变；1Hz 后场新增 G_{mp} 与 G_{im}；云端新增
+    运动基元学习、反例生成与创新约束影子验证。'''
 
-协议：优先用不计分的【单任务测试通道】做真机探针；每配置 × 每任务 5 次
-（每泛化类型 1 次）× 4 个代表任务（PlugCharger/FoldTowel/FruitSorting/HangCup）；
-成对设计：同一场景配置下 A/B 交替运行；统计：McNemar 检验 + bootstrap 95% CI。
-通过准则：平均成功率 ≥ +2pp 且 CI 不含 0，且任何单任务下降 < 5pp；
-不达标 → 该开关只进「可选项」，不进主线。
-本地配套：LeRobot 回放 + 离线动作误差评测（A8 增强集作验证集）做零真机初筛。
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.motion_planner = WholeBodyMotionPlanner(...)
+        self.miner = InnovationMiner(...)
+        self.refiner = CEGISRefiner(self.gates, RHO_COLLAPSE, shadow_eval)
+
+    def clock_c_place_1hz_mpim(self):
+        needs = parse_needs(self.last_parse, self.scene_ctx,
+                            self.profile.confirmed())
+        # 原有：手眼标定/开放词汇属性/容错重配置/三门联合门控
+        cal_new = self.hand_eye_update(self.rgb, self.depth, self.q_cur)
+        attr = self.ov_encoder.infer(needs.description,
+                                     self.seg_obs.last_feat, self.obj.name)
+        fd = self.ftc.detect(self.sense())
+        # 新增 1：流匹配提议 → 全身运动规划修复与证书
+        traj0 = self.flow.sample(self.q_cur,
+                                  c=(self.p_explicit, self.obj,
+                                     self.terrain, needs))
+        plan = self.motion_planner.plan_or_repair(
+            traj0, self.q_cur, self.obj, self.terrain,
+            self.human_tube, self.ftc.level)
+        # 新增 2：G_mp 三门
+        if not g_mp(plan, cal_new, attr, self.ftc.level,
+                     self.human_sigma_h, EPS_DYN, D_MIN_H, DELTA_TERM,
+                     DT_UNC, K_CAL, K_OV, K_FTC, K_PRED,
+                     self.human_tube.predicted):
+            self.replan_or_conservative(plan)   # 触发 f76/f77 处置
+            return
+        # 新增 3：失败日志 → 创新点挖掘 → G_im 采纳/过约束回滚
+        cands = self.miner.mine(self.failure_log, FAULTS, self.gates, N_MIN)
+        for c in cands:
+            if g_im(c, FAULTS, self.gates, TAU_NOV, TAU_DUP, N_MIN,
+                    RHO_EV, TAU_SUP, is_monotone_safe, shadow_pass=True):
+                self.refiner.refine(self.failure_log.counterexamples(c), c)
+        # 新增 4：联合门控与部署
+        feasible = [p for p in [plan]
+                    if g_total(p.traj[-1].x, p.traj[-1].x.x_obj, ...)
+                    and g_mp(p, cal_new, attr, self.ftc.level, ...)]
+        plan_sel = select_mobile_placement(feasible, ...)
+        self.dispatch_place(plan_sel)
+        self.postplace_monitor.scan()
+        self.sync_monitor.tick()
+
+    def cloud_offline(self):
+        super().cloud_offline()
+        motion_primitive_train(self.motion_planner, consent_checked=True)
+        counterexample_generate(self.refiner, consent_checked=True)
+        innovation_shadow_validate(self.miner, consent_checked=True)
+        scenario_curriculum_from_mined(self.refiner, consent_checked=True)
 ```
 
-## A10. 创新点清单 v0.1（第 1 轮建立；后续轮次深化/修剪）
+## 0.313 新故障 f76-f80（定义 582，$\|\mathcal{F}\|=80$）
 
-```text
-P1 场景类型路由器 STR（A6）
-   动机   五类泛化占 100% 评测运行，尾部三类是主要失分池
-   差异   常规做法指望数据覆盖；本方案显式分类场景并条件化推理
-   可行性 高：分类器可用合成数据训练；适配器均为轻量模块
-   资源   1×A100（GroundingDINO+SAM2 推理）+ 合成流水线（A8）
-   步骤   合成帧训练分类器 → 离线评测 → 单任务通道验证 → 接入主线
-   风险   误分类引入新故障；必须 fail-open 且 τ_scene 偏保守
-P2 人为干扰恢复层 HIRL（A7）【本轮押注】
-   动机   ⭐⭐⭐⭐⭐ 场景固定占 20% 运行；纯 VLA 结构性失灵
-   差异   不重训模型，本体感知残差触发，chunk 边界接管
-   可行性 高：只用契约内观测（lower_body/ee/gripper）；不依赖额外传感
-   资源   几乎为零（规则引擎 + 少量真机标定阈值）
-   步骤   阈值标定（自推/自碰数据）→ 单任务通道 A/B → 全任务接入
-   风险   chunk 期间不可干预（反应性上界）；恢复动作本身可能触发新异常
-P3 指令规范化器 IC（A5）
-   动机   指令措辞是零成本隐形泛化维度；同时供 SGE 得分点清单
-   差异   检索式 + fail-open，而非指望 VLA 语言塔泛化
-   可行性 极高：纯文本侧，两周可交付
-   资源   1×GPU 推理 + LLM 改写 API 费用
-   步骤   改写库 → 对比训练 → 阈值标定 → 接入
-   风险   评测指令风格未知；fail-open 保底使其下限风险≈0
-P4 场景分层增强流水线（A8）
-   动机   32k episodes 全部为「干净」演示，尾部场景零覆盖
-   差异   按官方五类泛化显式配比，而非盲目增强
-   可行性 中高：位姿重采样/贴图/修补均为成熟技术；human 类除外
-   资源   4×A100 数天 + 3D 资产库
-   步骤   流水线 → LeRobot 格式回写 → B1 对照实验
-   风险   合成-真实差距（尤其 distractor 贴图）；需离线初筛验证有效
-P5 对比实验归因闭环（A9）
-   动机   真机预算极贵（完整提交=320 次运行），无归因即盲飞
-   差异   预注册 A/B + 成对统计 + 单任务通道当免费探针
-   可行性 高：协议本身零训练成本
-   资源   单任务通道额度（未知，需申请确认）+ 4 代表任务
-   步骤   先跑 B0 基线建失败分类学 → 逐开关加压
-   风险   样本量小统计功效低；结论外推到全 32 任务有偏差
-P6 干扰/背景不变对比预训练（对比学习读法）
-   动机   169h 视频的表示红利未被利用；尾部场景需要不变特征
-   差异   同任务同指令跨场景正对，而非通用视频对比
-   可行性 中：需要从 LeRobot 视频流构建配对，工程量中等
-   资源   8×A100 数天（或 LoRA 于底座视觉塔）
-   步骤   配对挖掘 → InfoNCE 预训练 → 底座微调对比
-   风险   与指令对比（P3）收益重叠；优先级排在 P1-P5 之后
-P7 多机共享推理服务与延迟稳定工程（README §4-§6）
-   动机   N 端口 × 7B VLA 拷贝成本高；延迟波动影响可信度评分
-   差异   共享后端 + 连续批处理 + chunk 预取 + 每端口状态隔离
-   可行性 高：纯系统工程，契约文档已给全部约束
-   资源   1-2×A100/H100 推理机 × N 端口复用
-   步骤   msgpack 服务压测 → 批处理调度 → N=3 演练 → 延迟分布达标
-   风险   并发下尾部延迟毛刺；需预留降级（端口独占拷贝）预案
+```python
+FAULTS_EXT_MP_IM = FAULTS_EXT_HE_OV_FTC | {
+    "f76": "motion_plan_infeasible_timeout 运动规划不可行/超时",
+    "f77": "human_tube_prediction_breach 动态人体/障碍预测违背",
+    "f78": "innovation_false_positive_dup 创新点误报/重复",
+    "f79": "overconstraint_feasible_collapse 新约束过紧致可行集塌缩",
+    "f80": "online_gate_contamination 在线门控污染/绕过安全内核企图",
+}
+
+def on_fault_mp_im(orch, fault_cls, ev, t_now):
+    if fault_cls == "f76":
+        orch.retreat_and_replan(conservative_primitives=True)
+        orch.abstain_if_still_infeasible()            # 仍失败则弃权
+        orch.audit("f76", ev)                         # 不削停机权
+    elif fault_cls == "f77":
+        orch.twenty_ms_safety_channel.emergency_brake_and_yield()
+        orch.switch_conservative_stance()
+        orch.audit("f77", ev)                         # 不削停机权
+    elif fault_cls == "f78":
+        orch.reject_innovation_candidate()            # 不改任何门控
+        orch.audit("f78", ev)                         # 不削停机权
+    elif fault_cls == "f79":
+        orch.refiner.rollback_last_gate()             # 回滚上一门控集
+        orch.audit("f79", ev)                         # 不削停机权
+    elif fault_cls == "f80":
+        orch.sandbox_candidate()
+        orch.reject_gate_update()
+        orch.safety_kernel.assert_stop_authority_intact()
+        orch.audit("f80", ev)                         # 不削停机权
+    return "handled"
 ```
 
-## A11. 90 天路线图与资源预算
+## 0.314 指标、联合可靠性与硬门（定义 584）
 
-```text
-D1-14   复现基线 B0：UnifoLM-VLA-0 套 submission 模板跑通 run_server/run_client；
-        ACT/Diffusion-Policy 小模型对照（本地 LeRobot 训练）；确认规则边界（§风险5）
-D15-30  A8 增强流水线 v1 + IC v1 → B1/B2 对照（离线初筛 + 单任务通道）
-D31-45  HIRL v1 阈值标定与 A/B（押注点，优先真机额度）
-D46-60  STR 接入 + SGE + chunk/joint-ee 对照（B3-B6）；失败分类学 v1 报告
-D61-90  全量提交调优：P7 共享服务 N=3 演练、延迟分布达标、
-        第一次正式通才赛道提交 → 等榜单首批公示后校准全部先验
-预算    训练 8×A100×~2 周（含消融）+ 推理机 1×H100（或 2×A100）
-        + 单任务测试通道额度（免费但需预约）+ 0-1 台真机（可选）
+```python
+placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
+                     "TimeWinHit", "WindowShrinkRate", "SyncSuccess",
+                     "PostPlaceFailRate", "PredictionCoverage",
+                     "StanceMargin", "BaseTipRate", "FlowTrajFeasibleRate",
+                     "SegQualityRate", "SceneMatchRate",
+                     "CalibResidual", "OVAttrConf", "FTCLevel",
+                     "DynResidual", "HumanTubeClearance", "TimeWindowMargin",
+                     "MotionPlanFeasibleRate", "HomotopySuccess",
+                     "InnovationYield", "InnovationPrecision",
+                     "FeasibleSetPreservation"]
+locomotion_metrics = ["StanceSuccessRate", "FootholdStableRate",
+                      "ReachablePlaceRate", "MobileWindowEmptyRate",
+                      "SegQualityHitRate", "FTCReconfigRate",
+                      "KinodynamicFeasibleRate", "HumanTubeBreachRate"]
+sim2real_metrics = ["SimRealGap", "F45RollbackCount", "DeployGatePassRate",
+                    "SegQualityGap", "SceneMismatchRate",
+                    "CalibGap", "OVAttrGap", "FTCDegradeRate",
+                    "MotionCertGap", "MinedGateTransferGap"]
+R_MP_IM = (R_HE_OV_FTC
+           * (1 - MPFail_norm)
+           * (1 - IMFalseGate_norm)
+           * (1 - OverConstraint_norm))
+
+hard_gates = [
+    "闯入人的动作路径执行放置（运动规划净空 + 流匹配门控 + 20ms 兜底）",
+    "未经同意使用/传输需求画像（ProfileLeakEvents = 0）",
+    "T_post 未通过即报放置成功",
+    "关键放置绕过 forced-choice",
+    "学习/挖掘组件直写释放门控参数或执行参数（只允许档位/候选/影子门控建议）",
+    "sim-real 性能衰减 > δ_sim2real 仍继续执行（触发 f45 回滚）",
+    "实例分割质量低于阈值仍继续执行（触发 f66 保守化）",
+    "场景参数错误仍继续执行（触发 f67 回退）",
+    "竞品基准选择错误仍继续执行（触发 f68 回退）",
+    "手眼标定残差超标仍继续执行（触发 f71 标定回滚）",
+    "开放词汇属性置信度不足仍继续执行（触发 f72 保守化/弃权）",
+    "容错重配置失败仍继续执行（触发 f75 弃权）",
+    "动力学证书未通过或人体膨胀净空不足仍继续执行（触发 f76/f77 重规划/制动）",
+    "未通过新颖性/证据/单调安全门就采纳挖掘出的门控（触发 f78 拒绝）",
+    "新约束可行率低于回滚阈值仍继续叠加门控（触发 f79 回滚）",
+    "任何试图修改 20ms 安全通道或削弱停机权的在线门控更新（触发 f80 拒绝）",
+]
 ```
 
-## A12. 本轮最大风险（一句话）
+## 0.315 实验设计（E219-E224）
 
-**组委会对「单一模型」的规则边界未确认**——若禁止策略服务内部的场景路由/指令检索/恢复子模块，P1/P3/P5 的架构形态需要重估；此问题必须在第一次正式提交前经官方渠道书面确认，否则后续所有迭代都可能建立在不被规则承认的结构上。
+| 实验 | 说明 | 指标 | 阈值/对照 |
+|---|---|---|---|
+| E219 全身体运动规划证书 | 流匹配提议 vs +WB-KMP 修复 × 地形（平地/坡/碎石/软地）× 1000 放置 | DynResidual, MotionPlanFeasibleRate, PlaceSuccess_with_Tpost, BaseTipRate | r_dyn ≤ ε_dyn；证书组 BaseTipRate ≤ 基线 − δ；滑移失败率下降 |
+| E220 不确定度膨胀净空 | 标定残差×属性置信度×容错等级×人体速度 × 500 场景 | HumanTubeClearance, HumanTubeBreachRate, TimeWinHit | 膨胀净空 ≥ d_min^h；人体闯入 = 0；TimeWinHit ≥ 基线 − δ |
+| E221 创新点挖掘闭环 | 注入已知但未枚举的失败模式 × 日志规模 × 重复/虚假反例 | InnovationYield, InnovationPrecision, 误采纳率, 覆盖提升 | Precision ≥ 0.9；重复/误采纳 = 0；新增覆盖模式 ≥ 目标 |
+| E222 过约束回滚与可行率 | 逐步叠加强约束 × 回滚阈值扫描 × 5000 轨迹 | FeasibleRate, RollbackRate, 任务吞吐 | 回滚后可行率恢复 ≥ 95% 基线；无持续塌缩 |
+| E223 运动规划-创新门控迁移 | 跨机型/相机/地形站点 × 离线挖掘门控影子部署 | MinedGateTransferGap, MotionCertGap, G_total 违规数 | 影子违规 = 0；迁移性能下降 ≤ δ_transfer |
+| E224 MP-IM-PA 全竞技场 | ≈3M episodes：隐藏语境/时序/地形/未见物体/动态行人 + 红队（标定欺骗+属性伪造+肢体故障+运动规划证书伪造+门控污染） | R^{MP-IM}、E219-E223 全部、画像审计 | 全部硬门违规 = 0；R 相对 HE-OV-FTC 提升 ≥ 5% 相对；创新检出率与吞吐不退化 |
 
-## A13. 来源清单（全部检索于 2026-12-25）
+## 0.316 本轮最大风险
 
-```text
-[1] 官网首页/挑战赛/榜单/运行记录  https://unibot.unitree.com(/challenges.html,/leaderboard.html,/runs.html)
-[2] 参赛手册（飞书，正文抓取至 §2.1）  https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
-[3] 提交模板（接口/观测/动作/部署/可信度）  https://github.com/unitreerobotics/unibot_submission
-[4] 数据集合集与任务清单（32 项）  https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
-[5] 单数据集卡片（LeRobot v3/Dex1/pivot 等）  https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
-[6] 五类泛化难度表/UnifoLM-VLA-0/Q3 公示预期  https://post.smzdm.com/p/aom7nmp7/
-[7] 官宣报道（2026-07-10）  https://news.qq.com/rain/a/20260710A09S2Q00
-[8] 第三方 G1 真机基准（参考，非 UniBot）  https://www.sota2.com/research/sota/robot-manipulation-on-unitree-g1-real-world
-[9] UnifoLM-VLA-0 模型合集  https://huggingface.co/collections/unitreerobotics/unifolm-vla-0
-```
+**本轮最大风险（一句话）**：全身体动力学证书在复杂接触/分布外地形下与真实执行不一致，或创新点挖掘把高影响新失效模式误判为重复/证据不足而漏采纳，使系统在运动规划证书失真或门控库不完整时仍放行放置，四足机器人可能因轨迹动力学不可执行、低估动态人体接近或遗漏保守约束而放歪物体、基座翻倒或碰撞行人，且过紧约束回滚不及时会令放置任务大量弃权。
 <!-- ARTIFACT:END -->
