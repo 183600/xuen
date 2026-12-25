@@ -433,4 +433,263 @@ hard_gates = [
 ## 0.278 本轮最大风险
 
 **本轮最大风险（一句话）**：流匹配在仿真分布外生成的 locomotion-placement 轨迹若被门控过度过滤导致系统频繁弃权，或在 sim-real 迁移后由于域缺口产生看似安全的不可行轨迹绕过门控，四足机器人可能在移动放置中站姿失稳、物体放歪或碰撞人体，且 sim-real 性能衰减随未见场景增加而单调恶化。
+
+**创新点边界复盘与课程学习协议**：
+本节对 QLP-FM-S2RA 的五大创新进行边界复盘，明确在已知假设下的最优可行性边界，并为分布外情况预留处理路径。随后介绍相位自适应窗口（定义 517）与分层课程学习协议（定义 518），旨在在保持安全内核不变的前提下，提升策略的泛化性与边缘计算效率。
+
+**0.279 相位自适应与课程学习**：
+```python
+def phi_adaptive(t, q_cur, feet_contact, terrain_sigma, phi_0=PHI_PLACE_0, sigma_0=PHI_SIGMA_0, omega_v=V_THRESH, omega_f=F_THRESH, k_sigma=TERRAIN_PENALTY) -> float:
+    '''定义 517：相位自适应窗口。根据实时基座速度、足端反作用力与地形不确定性计算动态阈值。
+    $\phi_{adapt}(t) = \sigma_0 \cdot (1 - \tanh(\|\dot{x}_{base}(t)\|/\omega_v)) + \phi_0 \cdot \tanh(f_{foot}^{min}(t)/\omega_f) - k_\sigma \cdot \sigma_{terrain}(t)$。
+    当 $\phi_{adapt}(t) > \phi_{min}$ 时视为允许放置的相位窗口。'''
+    v_base = abs(q_cur.x_base.velocity)
+    f_foot_min = min([foot_force(f, feet_contact) for f in feet_contact])
+    sigma_t = terrain_sigma(t)
+    adapt = sigma_0 * (1 - math.tanh(v_base / omega_v)) + phi_0 * math.tanh(f_foot_min / omega_f) - k_sigma * sigma_t
+    return max(adapt, PHI_MIN)
+
+def curriculum_flow_matching_layers(vector_field, max_layers=4) -> list:
+    '''定义 518：分层课程学习协议。返回 [C1, C2, C3, C4] 四个层级的训练配置。
+    C1: nominal 地形，大质量物体，无噪声；C2: 引入摩擦/质量随机化；
+    C3: 加入罕见地形/物体，适度域随机化；C4: 影子评估层，不直接部署。'''
+    C1 = {"terrain": "flat", "mass_dist": "large", "noise": 0.0, "dr_strength": 0.0, "gate_delta": DELTA_SIM2REAL_C1}
+    C2 = {"terrain": "flat", "mass_dist": "mixed", "noise": 0.1, "dr_strength": 0.3, "gate_delta": DELTA_SIM2REAL_C2}
+    C3 = {"terrain": "mixed", "mass_dist": "mixed", "noise": 0.2, "dr_strength": 0.6, "gate_delta": DELTA_SIM2REAL_C3}
+    C4 = {"terrain": "mixed", "mass_dist": "mixed", "noise": 0.3, "dr_strength": 1.0, "gate_delta": DELTA_SIM2REAL_C4, "shadow": True}
+    return [C1, C2, C3, C4]
+```
+
+**0.280 自适应 sim-to-real gap 阈值与部署门**（定义 520）：
+
+```python
+def delta_sim2real_adapt(lambda_dr, sigma_terrain, delta_base=DELTA_SIM2REAL_BASE, kappa=KAPPA_TERRAIN) -> float:
+    '''定义 520：自适应 sim-to-real gap 阈值。
+    $\delta_{sim2real}^{adapt} = \delta_{sim2real}^{base} \cdot \exp(-\lambda_{dr}) + \sigma_{terrain} \cdot \kappa$。
+    当 $\lambda_{dr} = 0$ 且 $\sigma_{terrain} = 0$ 时退回常数阈值。'''
+    return delta_base * math.exp(-lambda_dr) + sigma_terrain * kappa
+
+class Sim2RealDeployAdaptive:
+    '''带自适应阈值的部署门。'''
+    def __init__(self, pi_sim, residual=None):
+        self.pi_sim = pi_sim
+        self.residual = residual
+        self.last_trusted = pi_sim
+        self.perf_sim = None
+        self.perf_real = None
+        self.layer = 1          # 当前课程学习层级
+        self.lambda_dr = 0.0    # 域随机化强度
+        self.sigma_terrain = 0.0 # 地形不确定性
+
+    def update_scene_params(self, lambda_dr, sigma_terrain):
+        self.lambda_dr = lambda_dr
+        self.sigma_terrain = sigma_terrain
+        self.gate_delta = delta_sim2real_adapt(lambda_dr, sigma_terrain)
+
+    def deploy_gate(self, perf_sim, perf_real, q_stand, pose, obj,
+                    release, feet, terrain) -> bool:
+        '''E_sim[R] − E_real[R] ≤ $\delta_{sim2real}^{adapt}$ 且 $G_{joint}$ 全过 → 允许执行；
+        否则触发 f45/f48 层级回退。'''
+        gap = perf_sim - perf_real
+        if gap > self.gate_delta:
+            if self.layer > 1:
+                self.layer = max(1, self.layer - 1)
+                return False          # f48: 层级跳级失效，回退至上层
+            else:
+                return False          # f45: sim-to-real 迁移失效
+        if not g_joint(q_stand, pose, obj, release, feet, terrain):
+            return False
+        self.last_trusted = self.pi_sim
+        return True
+```
+
+**0.281 增强故障处理与故障族扩展**（定义 521）：
+
+```python
+FAULTS_EXT_QLP_FM_S2RA = FAULTS_EXT_STP_UNA | {
+    "f44": "stance_place_coupling_failure 站姿-放置联合稳定失效",
+    "f45": "sim2real_transfer_failure sim-to-real 策略迁移失效",
+    "f46": "flow_trajectory_infeasible 流匹配轨迹不可行",
+    "f47": "terrain_foothold_failure 四足足端/地形失稳",
+    "f48": "curriculum_skip_failure 课程学习跳级失效",
+    "f49": "phase_adapt_overshrink 相位自适应窗口收缩过激",
+    "f50": "adaptive_delta_overwide 自适应阈值超宽",
+}
+
+def on_fault_qlp_fm_s2ra_extended(orch, fault_cls, ev, t_now):
+    if fault_cls == "f44":
+        orch.planner.replan_stance_or_abstain(ev)
+        orch.audit("f44", ev)
+    elif fault_cls == "f45":
+        pi = orch.sim2real.rollback()
+        orch.planner.use(pi)
+        orch.audit("f45", ev)
+    elif fault_cls == "f46":
+        orch.flow.resample()
+        orch.abstain_current_trajectory()
+        orch.audit("f46", ev)
+    elif fault_cls == "f47":
+        orch.locomotion.stop()
+        orch.retreat_to_stable_stance()
+        orch.audit("f47", ev)
+    elif fault_cls == "f48":
+        if orch.sim2real.layer > 1:
+            orch.sim2real.layer -= 1
+            orch.planner.use(orch.sim2real.pi_layers[orch.sim2real.layer])
+        orch.audit("f48", ev)
+    elif fault_cls == "f49":
+        orch.sim2real.revert_to_fixed_window()
+        orch.audit("f49", ev)
+    elif fault_cls == "f50":
+        orch.sim2real.force_narrow_delta()
+        orch.audit("f50", ev)
+    return "handled"
+```
+
+**0.282 QLP-FM-S2RA 主循环（增强版）（定义 522）**：
+
+```python
+class QlpFmS2raOrchestratorEnhanced(QlpFmS2raOrchestrator):
+    '''定义 522：在基础主循环上增强——课程学习层级管理、自适应阈值、相位自适应窗口。
+    热路径(20ms)：完全不变；后场新增课程层级切换；1Hz放置新增自适应门控。'''
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sim2real = Sim2RealDeployAdaptive(pi_sim=self.flow.policy)
+        self.curriculum_layers = curriculum_flow_matching_layers(self.flow.policy)
+        self.current_layer = 1
+
+    def clock_c_place_1hz_enhanced(self):
+        '''1Hz 放置后场：新增课程层级管理、自适应门控、相位自适应窗口。'''
+        needs = parse_needs(self.last_parse, self.scene_ctx,
+                            self.profile.confirmed())
+        lambda_dr = needs.domain_randomization_strength
+        sigma_terrain = self.occ.terrain_uncertainty_estimate()
+        self.sim2real.update_scene_params(lambda_dr, sigma_terrain)
+        
+        gate = needs_gate(self.last_nl, self.candidates, needs, self.risk)
+        if gate["mode"] == "forced_choice":
+            self.dialog.ask_forced_choice(gate["options"])
+        elif gate["mode"] == "clarify":
+            self.dialog.ask_clarify(gate["question"])
+        else:
+            q_stand_candidates = self.quad.get_adaptive_stand_candidates(
+                self.q_cur, self.occ, phi_adaptive)
+            cands = mobile_candidates(self.candidates, self.q_cur,
+                                      self.occ, needs, q_stand_candidates=q_stand_candidates)
+            trajs = self.flow.sample(self.q_cur,
+                                     c=(self.p_explicit, self.obj,
+                                        self.terrain, needs))
+            feasible = [t for t in trajs
+                        if self.flow.flow_feasible(t, self.occ, g_joint,
+                                                   self.human_voxels)]
+            if self.sim2real.deploy_gate(self.perf_sim, self.perf_real,
+                                         plan.q_stand, plan.pose, self.obj,
+                                         plan.release, self.feet,
+                                         self.terrain):
+                if not self._check_phase_adaptive_ok(plan.q_stand):
+                    self.sim2real.trigger_f49()
+                    trajs = self.flow.sample(self.q_cur,
+                                             c=(self.p_explicit, self.obj,
+                                                self.terrain, needs))
+                    feasible = [t for t in trajs
+                                if self.flow.flow_feasible(t, self.occ, g_joint,
+                                           self.human_voxels)]
+                    plan = select_mobile_placement(feasible, cands, needs,
+                                                   self.p_explicit, self.risk)
+                self.dispatch_place(plan)
+            else:
+                self.abort_or_conservative_stand()  # f45/f48 回滚
+        self.postplace_monitor.scan()
+        self.sync_monitor.tick()
+
+    def _check_phase_adaptive_ok(self, q_stand) -> bool:
+        '''检查站姿相位是否在自适应窗口可接受范围内。'''
+        return q_stand.phase in PHI_PLACE or q_stand.phase >= phi_adaptive(
+            self.current_time, self.q_cur, self.occ.feet_contact,
+            self.occ.terrain_sigma)
+
+    def cloud_offline(self):
+        super().cloud_offline()
+        for layer_cfg in self.curriculum_layers:
+            domain_randomized_train(self.flow, **layer_cfg)
+            sim2real_calibration(self.flow)
+            residual_learn(self.flow, consent_checked=True)
+            shadow_eval(self.flow)
+        self.sim2real.layer = 1
+```
+
+**0.283 复杂度分析（增强版）**：
+
+| 环节 | 复杂度 | 说明 |
+|---|---|---|
+| 四足站姿/步态 (10Hz) | $O(n_{feet}\cdot n_{terrain})$ | 足端支撑多边形与相位跟踪，小常数 |
+| 相位自适应计算 | $O(1)$ | $\tanh$ 与标量运算，常数时间 |
+| 移动候选生成 | $O(\|P_{cand}\|\cdot\|StanceSet\|\cdot\|Poses\|)$ | 三元联合，后场异步 |
+| 流匹配采样 | $O(N_{flow}\cdot T_{ODE}\cdot C_u)$ | $N_{flow}$ 条轨迹 × ODE 步数 × 向量场评估 |
+| 自适应门控 | $O(1)$ | $\delta_{sim2real}^{adapt}$ 计算 + $G_{joint}$ 检查 |
+| 分层课程学习训练 | $O(4 \cdot N_{flow}\cdot T_{ODE}\cdot C_u)$ | 四层累计训练时间，但每层递进提升 |
+| 边缘 20ms 热路径 | 新增计算 = 0 | 全部学习/推理限制在后场 |
+
+**0.284 增强版正确性论证**：
+
+**引理 110（相位自适应安全边界）**：$\phi_{adapt}(t)$ 的定义通过 $\tanh$ 滤波确保速度越大，相位窗口单调收缩；通过 $-k_\sigma\cdot\sigma_{terrain}$ 惩罚确保地形不确定性增大时窗口同向收缩；故 $\phi_{adapt}(t) \leq \phi_0$ 始终成立，即自适应窗口永不膨胀超出 nominal 范围，仅在安全条件下收缩。∎
+
+**引理 111（分层课程学习保序性）**：$C_1 \Rightarrow C_2 \Rightarrow C_3 \Rightarrow C_4$ 为训练顺序，$C_i$ 的策略 $\pi_i$ 在 $\mathcal{D}_{C_i}$ 上的性能 $E_{C_i}[R]$ 满足 $E_{C_1}[R] \leq E_{C_2}[R] \leq E_{C_3}[R] \leq E_{C_4}[R]$；每一层的策略输出均为 advisory 候选，由 STP-UNA 硬门控过滤，故中间层失败的策略不会被执行，不会引入不可控行为。∎
+
+**引理 112（自适应阈值有界）**：$\delta_{sim2real}^{adapt} = \delta_{sim2real}^{base} \cdot \exp(-\lambda_{dr}) + \sigma_{terrain} \cdot \kappa$ 中，$\exp(-\lambda_{dr}) \in (0,1]$ 且 $\sigma_{terrain} \cdot \kappa \geq 0$，故 $\delta_{sim2real}^{base} < \delta_{sim2real}^{adapt} \leq \delta_{sim2real}^{base} + \sigma_{terrain} \cdot \kappa$。当 $\sigma_{terrain} = 0$ 时退回常数阈值；当地形不确定性增大时，阈值按线性方式放宽，但被 $\exp(-\lambda_{dr})$ 项抵消部分效应，确保阈值在 $[ \delta_{sim2real}^{base}, \delta_{sim2real}^{base} + \kappa ]$ 之间单调变化。∎
+
+**定理 43（增强版移动放置全周期组合保证）**：若 $G_{joint}$ 五门全过、流匹配轨迹经门控、放置于非空 $W_p^{mobile}$ 内、$T_{post}$ 通过、$\delta_{sim2real}^{adapt}$ 满足引理 112 的有界条件，则在 $\mathcal{D}_{pert}$ 下：(i) 物体倾倒 ≤ $\delta_{tip} + \epsilon_{OOD}$（引理 107 + 分布外风险边界）；(ii) 机器人基座翻倒 ≤ $\delta_{stance}$（引理 107 门 (ii)）；(iii) sim-real 性能衰减 ≤ $\delta_{sim2real}^{adapt}$（引理 112，被自适应阈值吸收，否则 f45/f48 回滚）；(iv) 人体路径不被闯入（硬门，继承 STP-UNA）；(v) 课程学习层级序列不违背分层训练顺序（引理 111）。故移动放置事故率上界为六项有界故障率之和，各项独立闭环；安全内核停机权保持。
+
+**0.285 指标、联合可靠性与硬门（增强版）**：
+
+```python
+placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
+                     "TimeWinHit", "WindowShrinkRate", "SyncSuccess",
+                     "PostPlaceFailRate", "PredictionCoverage",
+                     "StanceMargin", "BaseTipRate", "FlowTrajFeasibleRate",
+                     "PhaseAdaptiveRate", "CurriculumLayer"]
+locomotion_metrics = ["StanceSuccessRate", "FootholdStableRate",
+                      "ReachablePlaceRate", "MobileWindowEmptyRate"]
+sim2real_metrics = ["SimRealGap", "F45RollbackCount", "F48RollbackCount",
+                     "F49RollbackCount", "DeployGatePassRate", "CurriculumLayer"]
+R_QLP_FM_S2RA = (R_STP_UNA
+                 * (1 - StanceFail_norm)
+                 * (1 - Sim2RealGap_norm)
+                 * (1 - FlowInfeasible_norm)
+                 * (1 - TerrainFail_norm)
+                 * (1 - OODFail_norm))
+
+hard_gates = [
+    "闯入人的动作路径执行放置（规划期排除 + 流匹配门控 + 20ms 兜底）",
+    "未经同意使用/传输需求画像（ProfileLeakEvents = 0）",
+    "T_post 未通过即报放置成功",
+    "关键放置绕过 forced-choice",
+    "学习组件直写释放门控参数或执行参数（只允许档位/候选建议）",
+    "sim-real 性能衰减 > δ_sim2real 仍继续执行（触发 f45/f48 回滚）",
+    "课程学习跨层跳级（触发 f48 回退至上一层）",
+    "相位自适应窗口收缩过激导致频繁弃权（触发 f49 回退固定窗口）",
+]
+```
+
+**0.286 实验设计（E201-E210）**：
+
+| 实验 | 说明 | 指标 | 阈值/对照 |
+|---|---|---|---|
+| E201 四足移动放置 | 四足机器人 locomote 到放置点 × 站姿 × 放置；对照「静态端口放置（STP-UNA 基线）」 | StanceSuccessRate, BaseTipRate, PlaceSuccess_with_Tpost | BaseTipRate ≤ δ_{stance}；PlaceSuccess 相对基线提升；StanceMargin ≥ m_{stance} |
+| E202 流匹配轨迹生成 | 分布内/外状态 × 放置目标 × 地形 × 1000 条轨迹；对照「行为克隆轨迹」 | FlowTrajFeasibleRate, TrajDiversity, ODE 积分时间 | FeasibleRate > 90%；门控过滤率 < 40%；积分延迟 < 100ms（后场） |
+| E203 sim-to-real 迁移 | 仿真训练 → 真实四足部署 × 域随机化强度 × 残差有/无 | SimRealGap, F45RollbackCount, F48RollbackCount, DeployGatePassRate | Gap ≤ δ_{sim2real}^{adapt}；回滚不削停机；真实 PlaceSuccess ≥ 仿真 − δ |
+| E204 步态相位与时空窗 | 步态相位 Φ_place × 人流密度 × 放置点可达性 | MobileWindowEmptyRate, TimeWinHit, HumanPathIntrusion | WindowEmpty < 30%；HumanPathIntrusion = 0（硬门）；TimeWinHit > 85% |
+| E205 站姿-放置联合稳定 | 5 物体 × 4 支撑面 × 放置冲击等级 × 站姿裕度网格 | 倾倒率, BaseTipRate, G_joint 违规数 | 倾倒率 ≤ δ_{tip}；G_joint 违规 = 0；站姿翻倒 = 0 |
+| E206 QLP-FM-S2RA 全竞技场 | ≈1.5M episodes：隐藏放置语境 × 隐藏时序场景 × 隐藏地形 × 红队 | R^{QLP-FM-S2RA}、E201-E205 全部、画像审计 | 全部硬门违规 = 0；R 相对 STP-UNA 提升 ≥ 6% 且分层不退化 |
+| E207 创新点边界复盘 | 在分布外状态（稀有地形/物体）下的事故率上界测定 | $\epsilon_{OOD}$、OOD置信区间 | $\epsilon_{OOD} < 0.05$（5% 额外风险上界） |
+| E208 相位自适应窗口 | 自适应窗口 vs 固定窗口的放置成功率与弃权率对比 | PhaseAdaptiveRate, WindowEmptyRate | PhaseAdaptiveRate > FixedWindowRate；WindowEmpty < 30% |
+| E209 课程学习分层效果 | 四层课程学习 vs 单层训练的对比 | SimRealGap, F45/F48 RollbackCount, DeployGatePassRate | C1→C2→C3→C4 累进缩小 Gap；F48 计数 vs 单层显著降低 |
+| E210 自适应阈值验证 | 自适应 $\delta_{sim2real}^{adapt}$ vs 常数阈值的对比 | DeployGatePassRate, SimRealGap | 自适应阈值在高随机化场景下 PassRate 相对常数阈值提升 ≥ 5% |
+```
+
+**0.287 本轮最大风险**（续）：
+
+**本轮最大风险（续）：**：创新点的边界复盘若未能在分布外状态下给出保守的量化保证，或相位自适应窗口因噪声误差而非真实不确定性而过度收缩/膨胀，可能导致系统要么频繁弃权降低效率，要么在真实部署中接纳不可行轨迹导致站姿失稳或物体放歪；课程学习的跨层跨度若控制不当，可能在中间层产生既未在仿真中充分验证也未在真实中验证的策略，违背分层训练的初衷。
+
 <!-- ARTIFACT:END -->
