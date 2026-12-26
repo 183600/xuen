@@ -73,10 +73,10 @@ class PromptConfig:
 
 @dataclass
 class Config:
-    agent: AgentConfig
-    rounds: RoundConfig
-    words: WordsConfig
-    loop: LoopConfig
+    agent: AgentConfig = field(default_factory=lambda: AgentConfig(command=""))
+    rounds: RoundConfig = field(default_factory=RoundConfig)
+    words: WordsConfig = field(default_factory=WordsConfig)
+    loop: LoopConfig = field(default_factory=LoopConfig)
     tui: bool = True
     color: bool = True
     workspace: str = "./workspace"
@@ -116,7 +116,16 @@ def load_config(path: str) -> Config:
 
 
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
-    """从字典填充 Config dataclass（会做 YAML 类型归一化）。"""
+    """从字典填充 Config dataclass（会做 YAML 类型归一化）。
+
+    YAML 解析器会根据内容类型自动将值转换为 Python 类型：
+    - 未引用的 ``off``/``yes``/``on`` 被视为 bool
+    - 整数可能超出预期范围
+    - 字符串可能保持不变或被转换
+
+    此函数会对这些 YAML 生成的类型进行正向归一化，确保后续的
+    ``_validate`` 校验能得到一致的结果。
+    """
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
     agent = AgentConfig(
@@ -124,18 +133,17 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         timeout=float(agent_data.get("timeout", 1800.0)),
     )
 
-# --- rounds ---
+    # --- rounds ---
     rounds_data = data.get("rounds")
     if rounds_data is None:
         rounds_data = {}
     elif not isinstance(rounds_data, dict):
         raise ValueError("rounds")
-    verify = rounds_data.get("verify")  # 可能是 None（未指定）、bool（off/yes/on）或 str
-    # 默认值
-    if verify is None:
-        verify = "auto"
     # YAML 1.1 可能把未引用的 off/yes/on 解析为 bool
     # 这里正向归一化：False → "off"，True → "on"（让 _validate 来决定是否接受）
+    verify = rounds_data.get("verify")  # 可能是 None（未指定）、bool（off/yes/on）或 str
+    if verify is None:
+        verify = "auto"
     if isinstance(verify, bool):
         verify = "off" if not verify else "on"
     rounds = RoundConfig(
@@ -301,6 +309,14 @@ def _validate_bool_field(name: str, value: object) -> None:
     """校验布尔字段：只接受 True/False（bool）或 0/1（int）。
 
     仅当整数值为 0 或 1 时接受；其它整数、字符串、列表、字典一律拒绝。
+    这是为了防止 YAML 类型在程序意外间接转换为真/假值。
+
+    Args:
+        name: 字段名称，用于错误消息
+        value: 待校验的值
+
+    Raises:
+        ValueError: 当值不符合布尔字段要求时抛出
     """
     if isinstance(value, bool):
         return
@@ -311,7 +327,16 @@ def _validate_bool_field(name: str, value: object) -> None:
 
 
 def _validate_int_field(name: str, value: object, min_val: int | None) -> None:
-    """校验整数字段：必须是 int（非 bool）且非负（如有 min_val 则大于等于 min_val）。"""
+    """校验整数字段：必须是 int（非 bool）且非负（如有 min_val 则大于等于 min_val）。
+
+    Args:
+        name: 字段名称，用于错误消息
+        value: 待校验的值
+        min_val: 可选的最小值；如果提供，则值必须 >= min_val
+
+    Raises:
+        ValueError: 当值不是有效整数时抛出
+    """
     if isinstance(value, bool):
         raise ValueError(name)
     if not isinstance(value, int):

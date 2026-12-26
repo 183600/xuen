@@ -29,32 +29,34 @@ xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent
    python -m pip install -r requirements.txt
    ```
 
-2. **复制配置文件并进行必要修改**：
+2. **复制配置文件**：
 
    ```bash
    cp config.example.yaml config.yaml
    # 编辑 config.yaml，至少设置 `agent.command` 为实际使用的外部 agent 命令
    ```
 
-3. **启动 TUI（默认模式，带图形界面）**：
+3. **启动 xuen**：
 
-   ```bash
-   python main.py "设计一个新的优化器"
-   ```
+   - TUI 模式（默认，带图形界面）：
 
-   或 **纯终端模式**（无需 textual）：
+     ```bash
+     python main.py "你的研究任务"
+     ```
 
-   ```bash
-   python main.py "设计一个新的优化器" --no-tui
-   ```
+   - 纯终端模式（无需 textual）：
 
-   安装为命令行工具后即可直接使用：
+     ```bash
+     python main.py "你的研究任务" --no-tui
+     ```
+
+   安装为命令行工具后直接使用：
 
    ```bash
    python -m pip install -e .
-   xuen "设计一个新的优化器"
+   xuen "你的研究任务"
    # 或
-   python -m xuen "设计一个新的优化器"
+   python -m xuen "你的研究任务"
    ```
 
 ### 配置文件查找顺序
@@ -76,7 +78,7 @@ agent:
   command: 'opencode run "$prompt_file"'
 ```
 
-完整字段见 `config.example.yaml`。
+完整字段请参考 `config.example.yaml`。
 
 ### 提示词占位符
 
@@ -98,7 +100,7 @@ agent:
 ```yaml
 agent:
   # 推荐：提示词写入工作区临时文件，命令只接收路径
-  command: "opencode run \$prompt_file"
+  command: "opencode run $prompt_file"
   # 可选：直接传入整段提示词（受系统单参数长度限制）
   # command: 'opencode run "$prompt"'
 ```
