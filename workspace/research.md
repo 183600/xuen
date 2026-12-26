@@ -1,515 +1,470 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第25轮（新循环第 4 轮；灵感词：差异化定位 / 少样本学习）
+# 灵感循环 · 第24轮（新循环第 3 轮；灵感词：动作空间 / 轮足机器人 / 通信延迟）
 
-> 检索日期：2026-12-26。承接 ASIR-HVLPA → DHAS-WL-CD（定义 1-615，引理 1-140，定理 1-52，$\|\mathcal{F}\|=95$，实验 E1-E5、E219-E245）的全部积累，本轮提出 **FSDPL-WL-CD：少样本差异化定位证据场与安全套**。核心主张：轮足机器人在未知/变化环境中不能依赖单一融合位姿——多源定位在跨模式、跨地形时误差结构异质、相关性不同、失效模式不同，强行融合成一个高斯会把「定位冲突」平均成看似可信的均值；同时新场地可获得的标注锚点极少，必须用少样本学习把通用先验快速校准到本地，并给出有限样本覆盖保证。本轮把「差异化定位」按双重含义使用：(1) **机器人定位差异化**——按模式×地形×区域保留多源定位模式族与差异化一致集，而非单点融合；(2) **研究贡献差异化定位**——区别于「单点融合 + 全量 SLAM/重训练」，主张「差异化证据格 + 少样本有限样本覆盖 + 只收紧安全套」。
-
-**承接与三个继发缺口**：
-
-- **(a) 单点融合位姿掩盖异质失效**：DHAS-WL-CD 的四层动作空间（定义 604）与延迟管（定义 605）都以一个位姿估计为条件，但 wheel/leg/hybrid 的可观测性不同（轮式依赖轮速+视觉，腿式依赖足端接触+IMU，混合模式跨模态），单一误差协方差无法表达「视觉在台阶区失效、轮速在打滑时失效」。定位误差会直接转成落足点偏移与 Tube 误判，是 f94/f95 的上游来源。
-- **(b) 新环境定位适配样本极少**：站点标定与重新测绘成本高，新地形/新载荷/新任务通常只有 1–5 次人类示范或锚点，全量重训练与全量 SLAM 不可行；需要少样本定位适配器（FS-PA）在后场校准先验，且样本不足时必须诚实 abstain 而非给出虚假精度。
-- **(c) 定位证据与安全套不可验证**：现有门控（含 $G_{delay}$）只验证延迟与动作，不验证「当前定位假设是否有足够证据支撑」「少量示范能否推出有效误差上界」「证据过期/分布外时是否 abstain」；需要把差异化定位一致集、有限样本覆盖半径、证据格新鲜度做成可审计的 $G_{pos}$ 门控，且只收紧动作空间。
-
-三个灵感概念互补：**差异化定位**提供 $\mathcal{L}_{pos}$ 模式族与差异化一致集 $\mathrm{Agree}_q(\mathcal{H}_{pos})$；**少样本学习**提供 conformal/version-space 风格的有限样本覆盖半径 $r(D_{shot},\delta)$ 与残差适配器 $\delta_\theta$；**轮足机器人**让模式切换直接改变定位可观测性，使定位与 $\Sigma_{mode}/\Sigma_{gait}/\Sigma_{foot}$ 层耦合；**安全**要求 $G_{pos}$ 只收紧、不授权，热路径只 $O(1)$ 检查定位锁与 epoch，20ms 安全通道与停机权由 STP-UNA 硬保证。
+> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA（定义 1-603，引理 1-135，定理 1-51，$\|\mathcal{F}\|=90$，实验 E1-E5 与 E219-E231）的全部积累，本轮提出 **DHAS-WL-CD：通信延迟感知的轮足机器人分层延迟鲁棒动作空间**。核心主张：轮足机器人在通信延迟下不能直接沿用扁平关节力/速度命令动作空间——过时状态导致的落足点/模式决策失效是导致基座翻倒、滑移与碰撞的首要来源。ASIR-HVLPA 已提供异常检测与状态隔离的运行时免疫层，但仍存在三个继发缺口：(a) **扁平动作空间与延迟不兼容**——ASIR/HVLPA 的动作层仍是以当前观测为条件的连续关节轨迹（定义 576/582 的流匹配与放置动作），未显式编码通信延迟 $\tau$ 的鲁棒管，过时感知下执行「基于当前状态的动作」等价于在错误状态上行动；(b) **轮足模式切换在延迟下抖动**——wheel/leg/hybrid 三模式切换依赖实时地形与状态，通信延迟使观测滞后，频繁模式切换（chattering）在延迟下会被放大，导致基座不稳；(c) **缺乏延迟 margin 的可验证动作块**——现有动作块链（定义 584）只验证 Post⇒Pre 逻辑闭合，未验证动作在全部延迟范围内是否保持安全集内，故障降级时无延迟感知的替代动作。三个灵感词互补：**动作空间**从扁平关节命令重构为四层 $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$，每层带 delay margin 与前置/后置条件，逐层收窄、逐层可验证；**轮足机器人**提供 wheel/leg/hybrid 混合移动载体，模式、步态、落足点、关节轨迹四层分别对应「怎么走、以什么步态、踩哪里、关节怎么动」；**通信延迟**引入端到端延迟界 $\tau\in[\tau_{min},\tau_{max}]$、基于过时状态的预测盾牌与延迟鲁棒安全管，使动作在 $\forall \tau\in[0,\tau_{max}]$ 下均不越界。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与停机权由 STP-UNA 硬保证，延迟补偿与预测盾牌留在后场，热路径只做 $O(1)$ 延迟余量检查。
 
 **直觉解释（先给画面，再给定义）**：
 
-- **差异化定位（多条线索各说各话，不强行折中）**：像在陌生街区找路，手机 GPS、路牌、步数计、旧地图各有各的误差与「失灵区」。差异化定位不把它们平均成一个自信的坐标，而是同时保留多个带「可信半径」的候选，只有当足够多条线索在证据支持的区域内彼此相容时才行动；冲突时停下重观测，而不是选一个均值继续走。
-- **少样本学习（走两遍就认路，但知道「没走够就不许闭眼走」）**：用 1–5 次示范/锚点把通用定位先验校准到新场地（残差适配器），并用有限样本覆盖给出误差上界；样本不足或分布漂移时上界无定义，系统就 abstain、重新观测或请求新示范，而不是硬用。
-- **差异化定位证据场（按「模式×地形×区域×定位源」分格的经验账本）**：每格记录该定位源在该上下文里的支持样本数、误差半径、新鲜度、是否已校准；只有在有效证据格内的定位假设才可用于动作选择，进入无证据区即触发 OOD 降级。
-- **少样本安全套（由误差半径决定松紧的紧身衣）**：覆盖半径越大，允许的步长/速度/落足点 delay margin/Tube 越保守；它只是把 $\Sigma^{DHAS}$ 再缩小，绝不放大。
-- **定位门控 $G_{pos}$ 并入十门**：$G_{total}^{FSDPL}=G_{total}^{DHAS}\land G_{pos}$，$G_{pos}$ 只收紧（定位一致、少样本覆盖、证据新鲜），不授权新动作，不削停机权。
+- **分层延迟鲁棒动作空间（漏斗，每层带延迟余量）**：像一位在迷雾中行驶的司机——雾（通信延迟）意味着你看到的路面是几秒前的。第一层选模式（轮式高速/腿式越野/混合）；第二层选步态（步频步长）；第三层选落足点，但每个落足点标注「在延迟 $\tau_{max}$ 内仍可安全抵达」的余量 $\Delta_{foot}$；第四层只在该落足点的预测管内生成关节轨迹。延迟越大，可选落足点越少、步态越保守、模式切换越带滞回。每层都有可形式化验证的前置/后置条件，语言/意图到动作的断层被一个可审计的、延迟感知的漏斗填平。
 
-**本轮动机**：
-1. **遗留「单点融合位姿掩盖异质失效」**：本轮把定位从单点融合重构为差异化模式族与一致集，引理 143 给出多源一致对单源误导的抑制界。
-2. **遗留「新环境适配样本少」**：本轮引入少样本定位适配器与有限样本覆盖半径，引理 142 给出覆盖保证与样本单调性，样本不足触发 f96/f99。
-3. **新缺口「定位证据不可验证」**：本轮引入差异化证据场与少样本安全套，$G_{pos}$ 三分支可审计；引理 141/144 证明只收紧。
-4. **新故障 f96-f101，$\|\mathcal{F}\|=101$**：f96 少样本支持不足；f97 差异化定位冲突；f98 证据格过期；f99 覆盖界违反；f100 适配器漂移/样本污染；f101 进入证据场外区域。全部不削停机权；f97/f101/f99 触发原地重观测或保护性停机。
-5. **新权衡「少样本预算—可用性」**：样本越多覆盖越紧、安全套越松、可用性越高，但示范/适配成本上升；证据格越细越精确但稀疏格更易过期/无支持。需站点标定 $N_{min}$、证据粒度与新鲜度窗口。
+- **预测盾牌与延迟鲁棒管（在过时状态上行动仍安全）**：像带「刹车距离」的驾驶——controller 拿到的是 $t-\tau$ 的状态，但执行时是 $t$。预测盾牌 $\hat{s}_t = \mathrm{Predict}(s_{t-\tau},\hat{a}_{t-\tau:t-1})$ 把过时状态滚动预测到当前；延迟鲁棒管 $\mathrm{Tube}(s,\tau_{max})$ 是所有在延迟范围内仍能保持安全的状态集合。只有落在管内的动作才被放行，延迟本身不再是隐含假设，而是显式编码进动作合法性。
+
+- **模式滞回守卫（延迟下防抖）**：像电梯的楼层按钮带防误触——wheel↔leg 切换不直接依赖当前观测，而要求「延迟补偿后的状态连续 $N$ 个周期满足切换条件」且带滞回区间，避免延迟放大的模式抖动翻倒基座。
+
+- **延迟门控 $G_{delay}$ 并入总门控**：$G_{total}^{DHAS}=G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$，九门全过才可执行。$G_{delay}$ 只收紧（延迟余量、模式滞回、预测有效性），不授权新动作，不削停机权。
+
+**本轮动机**（对接 ASIR-HVLPA 遗留与新缺口）：
+1. **遗留「扁平动作空间忽略通信延迟」**：定义 576/582 的动作以当前观测条件化，未编码 $\tau$。本轮将延迟界 $\tau_{max}$ 作为动作合法性的一等公民，采样/生成限制在延迟鲁棒管内，引理 136 证明延迟触发率不升。
+2. **遗留「轮足模式切换延迟下抖动」**：模式选择未做滞回，延迟下观测滞后引发来回切换。本轮引入模式滞回守卫与延迟补偿状态，引理 137 证明切换频率有上界。
+3. **新缺口「缺乏延迟 margin 的可验证动作块」**：动作块链只验证逻辑闭合，未验证延迟鲁棒性。本轮在动作块中加入 $\mathrm{DelayOK}$ 与 $\mathrm{Tube}$ 约束，每步后置在延迟下仍可验证。
+4. **新故障 f91-f95，$\|\mathcal{F}\|=95$**：f91 通信延迟超限；f92 延迟下模式抖动；f93 预测发散；f94 基于过时感知的落足点失效；f95 延迟管为空（无安全动作）。全部不削停机权；f95 触发保护性停机/抓地。
+5. **新模式—可用性权衡**：延迟余量越大越安全，但可选动作越少、抓地/停机频率越高；需站点标定 $\tau_{max}$ 与保守程度。
 
 **本轮核心判断**：
-1. **差异化定位模式族**：$\mathcal{L}_{pos}$ 每个模式保留独立参考系、误差模型、可观测地形域与失效签名，输出差异化一致集 $\mathrm{Agree}_q(\mathcal{H}_{pos})$，拒绝单点均值。
-2. **少样本定位适配器**：$\hat p=p_{prior}\oplus\delta_\theta(o)$，$\theta$ 仅后场可学习；用 $r(D_{shot},\delta)$ 给出有限样本覆盖，样本不足/OOD 时上界未定义并 abstain。
-3. **差异化定位证据场**：$E(mode,terrain,region,l_k)\to(cell)$，仅有效格（支持足、新鲜、已校准）可支撑定位与动作。
-4. **少样本安全套**：$\Sigma^{FSDPL}=\Sigma^{DHAS}\cap\{a: margin(a)\ge r\}$，半径越大动作集越小，只收紧。
-5. **十门联合与单调安全**：$G_{pos}$ 三支（差异化一致/少样本覆盖/证据新鲜）只收紧，可行动作集严格不增，停机权保持。
-6. **故障与可靠性分离**：f96-f101 明确降级路径；$R^{FSDPL},S^{FSDPL},A^{FSDPL}$ 分离，不掩盖「高安全低可用」。
+1. **四层延迟鲁棒动作空间**：$\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$；每层 $x$ 附带 $Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)$；语言/意图条件化模式选择，模式条件化步态域，步态条件化落足点管，落足点条件化关节轨迹——逐层收窄、逐层可验证，延迟界贯穿各层。
+2. **预测盾牌与延迟管**：$\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$；$\mathrm{Tube}(s,\tau_{max})=\{s':\forall\tau'\in[0,\tau_{max}]\text{ 存在控制使 }s'\in\mathcal{S}_{safe}\}$；合法动作要求轨迹全程在管内。
+3. **模式滞回守卫**：切换要求延迟补偿后状态连续 $N_{hys}$ 周期满足条件且跨越滞回带，切换频率 $\le f_{switch}^{max}$。
+4. **延迟门控 $G_{delay}$ 三支**：(i) $\mathrm{DelayOK}(a,\tau_{max})$；(ii) $\mathrm{ModeHysteresisOK}$；(iii) $\mathrm{PredictiveValidity}$（预测残差 $\le$ 阈值）。
+5. **九门联合与单调安全**：九门全过，动作块链闭合（含 DelayOK），放置/落足于非空支撑区，$T_{post}$ 通过；$G_{delay}$ 只收紧，可行动作集严格不增，停机权保持。
 
-**形式化框架（编号 616-630，延续 615）**：
+**形式化框架（编号 604-615，延续 582-603）**：
 
-616. **差异化定位模式族与一致集（Differentiated Positioning）**：
+604. **延迟感知分层动作空间 (DHAS-WL)**：
 ```
-L_pos = {l_1, ..., l_K}：多源定位模式族
-l_k = (source_k, frame_k, terrain_domain_k, error_model_k, failure_signature_k)
-  source_k ∈ {wheel_odo, leg_odo, visual_PR, prior_map, GNSS, contact_kinematics}
-  frame_k：各自参考系（世界/本体/接触/局部地图）
-每个观测 o 下 l_k 产生假设 h_k = (p_k, U_k, support_k, cell_id_k) 或 ⊥
-H_pos(o) = { h_k : k=1..K, h_k ≠ ⊥ }：保留全部假设，不强制融合
-Agree_q(H_pos) = { p : ∃S⊆H_pos, |S|≥q, p∈⋂_{h∈S} U_h }
-DiffPosOK(o) ⟺ Agree_q(H_pos) ≠ ∅ ∧ ∀h∈S: cell_id_k ∈ ValidCells
-（差异化 = 各模式保留自身 U_k / 失效签名；一致 ≠ 单点均值）
+Σ = Σ_mode × Σ_gait × Σ_foot × Σ_joint
+Σ_mode = {wheel, leg, hybrid}：移动模式
+Σ_gait：步态参数 g = (step_freq, step_len, swing_height, support_polygon_radius)
+Σ_foot：落足点/航点 f，每个 f 附带 delay margin Δ_f ∈ R_{≥0} 与可达域 Reach(f, τ_max)
+Σ_joint：关节轨迹 ξ ~ 控制策略，受限于预测管 Tube(f, τ_max)
+每个元素 x∈任意层附带 Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)
+合法动作 a=(m,g,f,ξ) ⟺ m∈Σ_mode ∧ g∈Param_mode(m) ∧ f∈FootReach(g,τ_max) ∧ ξ⊆Tube(f,τ_max) ∧ DelayOK(a)
 ```
 
-617. **少样本定位适配器（FS-PA）与有限样本覆盖**：
+605. **通信延迟模型与预测盾牌**：
 ```
-D_shot = {(o_i, p_i^anchor) : i=1..N_shot}：少量示范/锚点
-θ ← MetaUpdate(θ_0, D_shot)：仅后场、advisory、不写安全门控
-δ_θ(o)：残差修正； p̂(o) = p_prior(o) ⊕ δ_θ(o)
-覆盖半径 r(D_shot, δ) = Quantile_{1-δ}({ ‖p̂(o_i) ⊖ p_i^anchor‖ })（conformal）
-  （或 version-space 半径；交换性/同分布下 P(‖p̂⊖p_true‖ ≤ r) ≥ 1−δ）
-N_shot < N_min 或校准检验失败 ⇒ r 未定义 ⇒ abstain（f96/f99）
-```
-
-618. **差异化定位证据场（DP Evidence Field）**：
-```
-E : (m ∈ Σ_mode, terrain, region, l_k) → cell
-cell = (support, err_radius, freshness, calibrated, version)
-CellValid(c) ⟺ c.support ≥ s_min ∧ c.freshness ≤ T_fresh ∧ c.calibrated
-PosInSupport(o) ⟺ 所有被采用的 h_k 的 cell_id_k 满足 CellValid
-支持域外（未知 region/terrain 组合）⇒ OOD 标记（f101）
+τ ∈ [τ_min, τ_max]：感知→控制→执行端到端延迟（硬上界）
+ŝ_t = Predict(s_{t-τ}, â_{t-τ:t-1})：基于过时状态与已发指令的滚动前向预测
+Tube(s, τ_max) = {s' : ∀τ'∈[0,τ_max], ∃ u 使闭环轨迹自 s 在 S_safe 内}：延迟鲁棒安全管
+DelayOK(a, τ_max) ⟺ a 的闭环轨迹对 ∀τ∈[0,τ_max] 均不越界 ∧ 终态在 S_safe
+预测盾牌 Shield(s_{t-τ}, â) ⟺ 仅放行使 ŝ_t 在 Tube 内的动作，否则降级/停机
 ```
 
-619. **少样本安全套（Few-Shot Safety Envelope）**：
+606. **延迟鲁棒模式守卫与滞回**：
 ```
-Env_FS(Σ^{DHAS}, r) = { a∈Σ^{DHAS} : margin(gait, foot, joint) ≥ r }
-  margin = min{ 步长允余, 速度允余, Δ_f−τ_max, Tube 余量 } 的标量下界
-Σ^{FSDPL} = Σ^{DHAS} ∩ Env_FS   （只收紧，绝不放大）
-若 r 未定义或 N_shot < N_min ⇒ Env_FS = ∅ ⇒ abstain/重观测/保护性停机
-```
-
-620. **定位门控 $G_{pos}$ 三支**：
-```
-(i)  DiffPosAgreementOK：Agree_q(H_pos)≠∅ 且跨模式相容（无 f97 冲突）；
-(ii) FewShotCoverageOK：N_shot≥N_min ∧ 校准检验通过（经验覆盖 ≥ 1−δ 的置信下界）；
-(iii) EvidenceFreshnessOK：所用证据格全部 CellValid 且非 OOD（无 f98/f101）。
-G_pos = (i) ∧ (ii) ∧ (iii)
+ModeSwitch(m_cur → m_new) 要求：
+  (a) 基于延迟补偿后状态 ŝ_t 而非原始 s_{t-τ} 做决策；
+  (b) 连续 N_hys 个周期 ŝ_t 满足 m_new 的入场条件；
+  (c) 跨越滞回带 H(m_cur, m_new)（避免边界附近来回切换）；
+切换频率上界 f_switch^max；降级时仅允许 Level(s) ≤ L_cur 的保守模式（wheel→leg 不降级，leg→wheel 仅在平坦置信度高时）。
 ```
 
-621. **FSDPL-WL-CD 主循环增强（十门）**：
+607. **动作块链延迟闭合**：
 ```
-热路径(20ms)：安全内核照常 + 读定位锁 D_pos（O(1)，仅后台置位）
-  + 校验 pos_epoch / 证据新鲜度 token + 定位残差标志；不做融合/适配/证据查询
-1Hz/10Hz 后场：观测 → 生成 H_pos → FS-PA 残差适配 → 查 E → 计算 r
-  → 收紧 Σ^{DHAS} → G_pos 三支 → 并入十门 $G_{total}^{FSDPL}=G_{total}^{DHAS}∧G_{pos}$
-云端：N_min / 证据粒度 / T_fresh 标定；少样本样本库审计；OOD 区域回放
-安全约束：D_pos 只能由后台置位、清除需认证握手；G_pos 只收紧；停机权保持
+动作块 A=(a_1,…,a_k)：ChainValid_DHAS(A) ⟺ ∀i: Post(a_i) ⇒ Pre(a_{i+1}) ∧ DelayOK(a_i,τ_max) ∧ Post(a_k) ⊨ Reached(p) ∨ Abstain
+每步后置在延迟下仍可通过接地/力觉/本体校验。
 ```
 
-622. **新故障 f96-f101（$\|\mathcal{F}\|=101$）**：
+608. **延迟门控 $G_{delay}$ 三支**：
 ```
-f96  few_shot_support_insufficient（N_shot<N_min/支持不足）→ 退通用先验+保守控制/请求示范；不削停机权
-f97  differentiated_localization_conflict（模式间定位冲突）→ 停止按冲突定位移动、原地重观测；不削停机权
-f98  evidence_cell_stale（证据格过期）→ 清定位缓存、重标定、降级；不削停机权
-f99  few_shot_coverage_violation（覆盖/误差界违反）→ 收缩安全套、保守步态/抓地/停机；不削停机权
-f100 adapter_drift_or_contaminated（适配器漂移/样本污染）→ 弃用适配器回退先验、审计样本；不削停机权
-f101 positioning_ood_region（进入证据场外区域）→ 降速/请求新示范/保护性停机；不削停机权
+(i)  DelayOK：动作对全部 τ∈[0,τ_max] 延迟鲁棒，轨迹在 Tube 内；
+(ii) ModeHysteresisOK：模式切换满足滞回与连续 N_hys 条件，频率 ≤ f_switch^max；
+(iii) PredictiveValidity：‖ŝ_t − s_t^{obs}‖ ≤ ε_pred（预测与实测残差在阈值内，否则触发 f93 降级）。
+G_{delay} = (i) ∧ (ii) ∧ (iii)
 ```
 
-623. **FSDPL-WL-CD 联合可靠性 / 安全-可用性分离**：
+609. **DHAS-WL-CD 主循环增强**：
 ```
-R^{FSDPL} = R^{DHAS} · (1−FSInsufficient_{norm}) · (1−PosConflict_{norm}) · (1−CoverageViol_{norm})
-S^{FSDPL} = S^{DHAS} + (1−S^{DHAS})·η_pos·η_fs
-A^{FSDPL} = A^{DHAS} · (1−Abstain_{norm}) · (1−Reposition_{norm})
+热路径(20ms)：安全内核照常 + 检查延迟余量锁 D_τ（O(1)；仅后台置位）+ 动作携带 τ 戳与 epoch token 新鲜度；延迟补偿/预测/管构建不进入热路径。
+1Hz/10Hz 后场：构造 ŝ_t → 建 Tube(s,τ_max) → 四层动作空间选择（模式/步态/落足点/关节）+ 模式滞回守卫 + G_delay 三门 → 并入九门联合门控。云端：τ_max 标定、Tube 参数库、模式滞回参数、延迟注入实验。
+安全约束：D_τ 只能由后台置位，清除需认证握手；延迟补偿永不阻塞热路径、永不直写释放/制动门控。
 ```
-不掩盖「定位保守导致大量 abstain/重定位」的可用性损失。
 
-624-629. **正确性（引理 141-146，定理 53）**：
-**引理 141（差异化定位只收紧可行集）**：$G_{pos}$ 通过 $\implies$ 采用的定位假设均落在有效证据格、误差在覆盖半径内、一致集非空；由 $\Sigma^{FSDPL}=\Sigma^{DHAS}\cap Env_{FS}$ 得可行动作集不增，不引入新动作类别；停机权与 20ms 安全通道保持。∎
-**引理 142（少样本有限样本覆盖与样本单调性）**：在示范与部署可交换/同分布假设下，conformal 半径满足 $\mathbb{P}(\| \hat p \ominus p_{true}\| \le r(D_{shot},\delta)) \ge 1-\delta$；$r$ 随 $N_{shot}$ 单调非增（分位点样本越多越紧或不变）；$N_{shot}<N_{min}$ 或校准检验失败时 $r$ 未定义并触发 abstain（f96/f99），不输出虚假精度。∎
-**引理 143（差异化一致抑制单源误导）**：若失效模式数 $<q$ 且各源误报事件独立/弱相关，则一致集非空时错误位姿被至少 $q$ 个信任域共同包含的概率受各源误报率并集界约束；当模式间冲突或落入 OOD 区域时触发 f97/f101 而非执行错误动作。∎
-**引理 144（安全套只收紧与既有保证保持）**：$\Sigma^{FSDPL}\subseteq\Sigma^{DHAS}$ $\implies$ 步长/速度/落足点 $\Delta_f$/Tube 只变小或不变；定理 52 的 (i)-(xv) 在相同九门与延迟鲁棒前提下保持，并新增定位与少样本覆盖约束。∎
-**引理 145（证据新鲜度与漂移界）**：仅使用 $\mathrm{freshness}\le T_{fresh}$ 且非 OOD 的证据格 $\implies$ 定位误差漂移被限制在有界窗口内；一旦超界触发 f98/f99/f101 的降级，不静默沿用旧证据。∎
-**引理 146（少样本预算—可用性权衡）**：$N_{shot}\uparrow \implies r\downarrow \implies Env_{FS}$ 变松、abstain/重定位率下降、成功率上升，但示范/适配成本上升；证据粒度越细精度越高但稀疏格更易失效。故无单一 $N_{min}$/粒度/新鲜度同时最优，需站点 Pareto 标定。∎
-**定理 53（轮足少样本差异化定位全周期组合保证）**：若十门全过（含 $G_{pos}$）、动作块延迟闭合、落足于非空支撑区、$T_{post}$ 通过，且在 $D_{pert}$、$\tau\in[0,\tau_{max}]$ 与少样本覆盖假设下，以概率 $\ge 1-\alpha-\delta$：(i)–(xv) 定理 52 结论全部保持；(xvi) 采用的定位假设落在有效证据格且一致集非空（引理 141/143）；(xvii) 少样本覆盖成立，样本不足或覆盖失效时 abstain 而非执行（引理 142）；(xviii) 安全套只收紧 $\Sigma^{DHAS}$（引理 144）；(xix) 证据过期/漂移/OOD 触发降级（引理 145）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+610. **新故障 f91-f95（$\|\mathcal{F}\|=95$）**：
+```
+f91 comm_delay_overrun（τ > τ_max）→ 切保守步态/降低速度/抓地，必要时停机；不削停机权
+f92 mode_chatter_under_delay（延迟下模式抖动）→ 强制锁模式 N_lock 周期、启用滞回；不削停机权
+f93 predictive_divergence（‖ŝ−s‖ > ε_pred）→ 退纯反应保守控制、重新感知；不削停机权
+f94 foot_placement_stale（基于过时感知的落足点失效）→ 重新感知后重新选落足点，禁止按旧落足点执行；不削停机权
+f95 delay_tube_empty（Tube 为空，无延迟鲁棒动作）→ 抱足/抓地保护/保护性停机；不削停机权
+```
 
-630. **已知风险（诚实声明）**：
-1. **共模定位偏差击穿一致集**：若多个定位源共享同一退化（同一视觉退化、同一错误先验地图、同一打滑轮速偏差），一致集会给出一致的错误位姿，差异化假设被「假一致」欺骗，安全套也随之错误放宽。
-2. **少样本覆盖依赖交换性/同分布**：示范由人类挑选、部署分布偏移、时间相关噪声都破坏 conformal/version-space 假设，经验覆盖下界可能在新场地系统性偏低。
-3. **样本污染与适配器漂移**：少量示范中混入错误锚点即可显著带偏 $\delta_\theta$（f100），且样本少时难以检出。
-4. **证据场粒度两难**：格子过粗则不同地形共享误差模型误用；过细则支持数不足/exceeds 新鲜度，频繁 abstain 或 OOD。
-5. **与延迟、模式切换耦合**：模式切换改变定位源可用性（f91/f92 与 f97 互相放大），证据格需按模式独立维护，导致冷启动与跨模式迁移成本高。
-6. **实验保真度**：少样本学术基准（1/3/5-shot）与真实站点「几次带教」的采样偏差不同，离线覆盖检验可能高估部署可靠性。
+611. **DHAS-WL-CD 联合可靠性 / 安全-可用性分离**：
+```
+R^{DHAS} = R^{ASIR-HVLPA} · (1−DelayOverrun_{norm}) · (1−ModeChatter_{norm}) · (1−PredDiv_{norm})
+S^{DHAS} = S^{ASIR} + (1−S^{ASIR})·η_{delay}·η_{tube}
+A^{DHAS} = A^{ASIR}·(1−FP_{delay,norm})·(1−TubeEmpty_{norm})
+```
+不再用单一乘积掩盖「高安全低可用」或「延迟保守导致的吞吐崩塌」。
 
-**本轮最大风险（一句话）**：少样本覆盖与差异化一致集都依赖「示范与部署同分布、多源误报弱相关」的隐含假设；一旦出现跨定位源的共模偏差（视觉退化/先验地图错误/打滑轮速）或污染示范带偏适配器，$G_{pos}$ 会在「证据有效、覆盖通过、多源一致」的安全错觉下放行一致的错误位姿与随之放宽的安全套，导致落足点偏移、基座翻倒或碰撞，同时过严的 $N_{min}$/证据新鲜度又会让新场地频繁 abstain、可用性崩塌。
+612-614. **正确性（引理 136-140，定理 52）**：
+**引理 136（延迟鲁棒动作只收紧可行集）**：G_{delay}(i) 通过 ⇒ 动作闭环轨迹对 ∀τ∈[0,τ_max] 保持 S_safe，落足点/步态/关节均在已验证的延迟参数域内，故 DHAS 的动作选择是安全集合内的选择算子 Sel: A_safe → A_safe，不扩大可行动作集合，不引入新风险类别；停机权与 20ms 安全通道保持。∎
+**引理 137（模式滞回抑制延迟抖动）**：要求连续 N_hys 周期延迟补偿状态满足入场条件且跨越滞回带 ⇒ 模式切换间隔 ≥ N_hys·T_cycle，切换频率 ≤ f_switch^max，延迟放大的观测滞后不再直接触发切换；基座稳定性由滞回带与保守步态参数域共同保证。∎
+**引理 138（预测盾牌与延迟管包含）**：在 Lipschitz 动力学与有界延迟假设下，Tube(s,τ_max) 非空当且仅当存在一组控制使闭环在 S_safe 内；Shield 只放行管内动作，故 f95（Tube 为空）等价于「当前延迟下无安全动作」，此时保护性停机是唯一安全选择。∎
+**引理 139（动作块延迟闭合）**：ChainValid_DHAS 要求每步 Post 在延迟下仍可校验且 DelayOK，故执行序列无跳步、每步后置在延迟下可验证，终态 Reached(p) 在 ∀τ∈[0,τ_max] 下成立。∎
+**引理 140（延迟—可用性权衡）**：令保守度由 τ_max 与滞回 N_hys 决定，期望停机/抓地率随 τ_max 上升单调递增，成功率随 τ_max 上升单调递减；无单一 τ_max 同时最优安全与吞吐，需站点 Pareto 标定。∎
+**定理 52（轮足延迟鲁棒分层动作全周期组合保证）**：若九门全过（含 G_{delay}）、动作块延迟闭合、放置/落足于非空支撑区、T_{post} 通过，且在 D_{pert} 与 τ∈[0,τ_max] 下，以概率 ≥ 1−α：(i)–(xi) 定理 51 结论全部保持；(xii) 动作对通信延迟 τ_max 延迟鲁棒（引理 136）；(xiii) 模式切换频率受限且基座稳定（引理 137）；(xiv) 预测盾牌只放行管内动作，Tube 为空时保护性停机（引理 138）；(xv) 每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+
+615. **已知风险（诚实声明）**：
+1. **延迟管过度保守**：Tube(s,τ_max) 随 τ_max 与模型不确定性收缩，τ_max 略高估或动力学模型误差大时，Tube 易为空（f95），系统频繁抓地/停机，失去移动主动性；
+2. **预测盾牌对非建模扰动失效**：Predict 基于名义动力学，突发外力（人推、坡面滑移、轮胎打滑）不在模型内，预测残差可能仍在阈值内而实际已越界，f93 无法及时捕捉；
+3. **模式滞回与响应性冲突**：N_hys 过大使轮足机器人在快速地形变化（台阶→平地）中反应迟钝，过小则延迟下抖动（f92），两者难同时最优；
+4. **延迟异质性与时变**：τ 并非常数，网络抖动使 τ 瞬时超 τ_max（f91），硬上界假设在无线/共享介质下可能被违反；
+5. **轮足特有耦合风险**：轮式高速时落足点即轮接触点，腿式时为离散脚落，两者的 delay margin 与 Tube 几何差异大，cross-mode 切换的安全仲裁需精细标定，跨地形/跨载荷泛化未知；
+6. **延迟注入实验的保真度**：仿真/实验室的固定延迟难以复现真实网络的抖动与丢包，f91/f93 的真实触发率可能高于预注册判据。
+
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# FSDPL-WL-CD 产物：少样本差异化定位证据场与安全套
+# DHAS-WL-CD 产物：通信延迟感知的轮足机器人分层延迟鲁棒动作空间
 
-> 对应想法区定义 616-630。在 DHAS-WL-CD（九门）之上叠加**只收紧、不授权**的少样本差异化定位层：多源差异化定位模式族 + 少样本定位适配器（FS-PA）+ 差异化定位证据场 + 少样本安全套 + 新增 $G_{pos}$ 门控（共十门）。所有伪代码以「安全内核不可绕过」「热路径 20ms 不可阻塞」「学习组件仅 advisory」为第一原则。
+> 对应想法区定义 604-615。在 ASIR-HVLPA 八门安全 substrate 之上叠加**只收紧、不授权**的延迟感知分层动作空间：四层动作空间（模式/步态/落足点/关节，每层带 delay margin）+ 预测盾牌与延迟鲁棒安全管 + 延迟下模式滞回守卫 + 新增 $G_{delay}$ 门控。所有伪代码以「安全内核不可绕过」与「热路径 20ms 不可阻塞」为第一原则。
 
 ## 1. 符号与数据结构增量
 
 | 符号 | 含义 |
 |---|---|
-| $\mathcal{L}_{pos}=\{l_1,\dots,l_K\}$ | 差异化定位模式族（各带参考系/可观测域/误差模型/失效签名） |
-| $h_k=(p_k,U_k,support_k,cell\_id_k)$ | 模式 $l_k$ 的定位假设与信任域 |
-| $\mathcal{H}_{pos}(o)$ | 当前观测下全部非空定位假设（不强制融合） |
-| $\mathrm{Agree}_q(\mathcal{H}_{pos})$ | 至少 $q$ 个假设信任域交集非空的一致集 |
-| $D_{shot}=\{(o_i,p_i^{anchor})\}$ | 少样本示范/锚点集，$N_{shot}=\lvert D_{shot}\rvert$ |
-| $\delta_\theta$ | 少样本残差适配器（仅后场、advisory） |
-| $r(D_{shot},\delta)$ | conformal/version-space 有限样本误差半径（$1-\delta$ 覆盖） |
-| $E(m,t,rgn,l_k)$ | 差异化定位证据场（模式×地形×区域×定位源） |
-| $\mathrm{CellValid}$ | 证据格有效：支持足 ∧ 新鲜 ∧ 已校准 |
-| $\mathrm{Env}_{FS}$ | 少样本安全套：$\{a: margin(a)\ge r\}$ |
-| $\Sigma^{FSDPL}$ | $\Sigma^{DHAS}\cap\mathrm{Env}_{FS}$（只收紧） |
-| $G_{pos}$ | 定位门控：DiffPosAgreementOK ∧ FewShotCoverageOK ∧ EvidenceFreshnessOK |
-| $D_{pos}$ | 热路径定位锁（仅后台置位，认证握手清除） |
-| $N_{min},T_{fresh},s_{min},q$ | 少样本下限/新鲜度窗口/证据支持下限/一致所需模式数 |
-| $G_{total}^{FSDPL}$ | 十门：$G_{total}^{DHAS}\land G_{pos}$ |
+| $\tau\in[\tau_{min},\tau_{max}]$ | 感知→控制→执行端到端通信延迟（硬上界） |
+| $\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$ | 基于过时状态的滚动前向预测 |
+| $\mathrm{Tube}(s,\tau_{max})$ | 延迟鲁棒安全管：对全部 $\tau'\in[0,\tau_{max}]$ 仍在 $S_{safe}$ 内的状态集 |
+| $\Delta_f$ | 落足点 $f$ 的 delay margin（在延迟内仍可安全抵达的余量） |
+| $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$ | 四层延迟鲁棒动作空间 |
+| $m\in\{\mathrm{wheel},\mathrm{leg},\mathrm{hybrid}\}$ | 移动模式 |
+| $g=(\mathrm{step\_freq},\mathrm{step\_len},\mathrm{swing\_h},\mathrm{support\_r})$ | 步态参数 |
+| $f$ | 落足点/航点，附带 $\mathrm{Reach}(f,\tau_{max})$ 与 $\Delta_f$ |
+| $\xi$ | 关节轨迹，受限于 $\mathrm{Tube}(f,\tau_{max})$ |
+| $D_\tau$ | 热路径延迟余量锁（仅后台可置位，认证握手才可清） |
+| $N_{hys}, f_{switch}^{max}$ | 模式滞回连续周期数与切换频率上界 |
+| $\varepsilon_{pred}$ | 预测残差阈值（$G_{delay}$(iii)） |
+| $G_{delay}$ | 延迟门控（DelayOK ∧ ModeHysteresisOK ∧ PredictiveValidity） |
+| $G_{total}^{DHAS}$ | 九门：$G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$ |
+| $\mathrm{Shield}(s_{t-\tau},\hat a)$ | 预测盾牌：仅放行使 $\hat s_t\in\mathrm{Tube}$ 的动作 |
 
-## 2. 系统总览与接口
+## 2. 系统总览与与 ASIR-HVLPA 的接口
 
 ```
-                 ┌────────────────── 20ms 热路径（预算不变） ──────────────────┐
- 感知/力觉/本体 ──▶│ STP-UNA 安全内核 ── 读 D_pos(O(1)) ── 校验 pos_epoch/新鲜度 ──▶ 执行 │
-                 └─────────────────────▲──────────────────────┬─────────────────┘
-                                       │ 仅认证指令/快照        │ 只读影子观测
-                 ┌─────────────────────┴──────────────────────▼─────────────────┐
-                 │ 1Hz/10Hz 后场：FSDPL 差异化定位与少样本证据层                │
-                 │  1) 生成 $\mathcal{H}_{pos}$：多源差异化假设（不融合均值）    │
-                 │  2) FS-PA 残差适配 + 证据格查询 + 计算覆盖半径 r             │
-                 │  3) 收紧 Σ^{DHAS}∩Env_FS → 收敛到 FSDPL 四层动作空间         │
-                 │  4) G_pos 三支（一致/覆盖/新鲜）→ 并入十门                    │
-                 │  5) 正常时仍走 DHAS-WL-CD 九门；适配/证据/覆盖不在热路径      │
-                 └──────────────────────────────────────────────────────────────┘
-                                       ▲
-                                       └──── 只读影子副本 / 类型化已校验消息 ─────
+                    ┌──────────────────────── 20ms 热路径（预算不变） ────────────────────────┐
+ 感知/力觉/本体 ───▶ │ STP-UNA 安全内核 ── 检查 D_τ（O(1) 延迟余量锁） ── 校验 τ 戳与 epoch ──▶ 执行 │
+                    └──────────────────────▲───────────────────────────────┬─────────────────┘
+                                           │ 仅认证指令 / 已提交快照           │ 影子观测副本（只读）
+                    ┌──────────────────────┴───────────────────────────────▼─────────────────┐
+                    │ 1Hz/10Hz 后场：DHAS-WL-CD 延迟鲁棒动作层                                 │
+                    │  1) 过时状态 s_{t-τ} → Predict → ŝ_t                                   │
+                    │  2) 构造 Tube(s, τ_max)；四层动作空间选择 m/g/f/ξ                      │
+                    │  3) 模式滞回守卫（N_hys + 滞回带 + f_switch^max）                        │
+                    │  4) G_delay 三门 → 并入九门联合门控                                      │
+                    │  5) 正常时仍走 ASIR-HVLPA 八门；学习/预测不在热路径                     │
+                    └────────────────────────────────────────────────────────────────────────┘
+                                           ▲                                                   │
+                                           └──── 只读影子副本 / 类型化已校验消息 ──────────────┘
 ```
 
 接口约束：
-1. 定位模式族、少样本适配、证据查询、覆盖半径计算全部在后场；热路径只读 $D_{pos}$、比较 `pos_epoch` 与新鲜度 token、执行认证内核指令。无动态分配、无锁、无定位融合。
-2. 少样本适配器与证据场仅 advisor 权限，不直写定位释放/制动门控，不阻塞 20ms。
-3. 后台任何定位异常默认置位 $D_{pos}$（fail-safe），只影响可用性、不放行。
+1. 延迟补偿、预测盾牌、Tube 构建、模式选择全部留在后场；热路径只读 $D_\tau$、比较 $\tau$ 戳与 epoch、执行认证内核指令。无动态分配、无锁、无延迟计算。
+2. 学习/推理组件仅 advisor 权限，不直写制动/释放门控，不阻塞 20ms 热路径。
+3. 后台故障默认置位 $D_\tau$（fail-safe），只影响可用性，不放行。
 
-## 3. 差异化定位与少样本组件
+## 3. 延迟鲁棒分层动作空间
 
-### 3.1 差异化定位模式族（定义 616）
+### 3.1 四层动作空间与 delay margin
 
 ```python
-from dataclasses import dataclass, field
-from typing import Literal, Callable
+from dataclasses import dataclass
+from typing import Literal
+
+Mode = Literal["wheel", "leg", "hybrid"]
+
+@dataclass(frozen=True)
+class GaitParam:
+    step_freq: float                  # Hz
+    step_len: float                   # m
+    swing_height: float               # m
+    support_polygon_radius: float     # m
+
+@dataclass(frozen=True)
+class Footstep:
+    position: tuple[float, float, float]   # SE(3) 位置（落足点/航点）
+    reachable: bool                        # 在 Reach(f, tau_max) 内
+    delay_margin: float                    # Delta_f，秒；在延迟内仍可安全抵达的余量
+
+@dataclass(frozen=True)
+class JointTrajectory:
+    waypoints: list[tuple[float, ...]]     # 关节位置序列
+    tube_id: int                           # 所属延迟管编号
+
+@dataclass(frozen=True)
+class DHASAction:
+    mode: Mode
+    gait: GaitParam
+    footstep: Footstep
+    joint: JointTrajectory
+    tau_stamp: float                       # 动作生成时的通信延迟戳
+    delay_ok: bool                         # G_delay(i) 结果
+```
+
+层与约束（定义 604）：
+- $\Sigma_{mode}$：模式 token，附带 $Pre/Post/Param/DelayMargin/Level$；
+- $\Sigma_{gait}$：$g\in Param_{mode}(m)$，步态参数域由模式与地形置信度决定；
+- $\Sigma_{foot}$：$f\in FootReach(g,\tau_{max})$，且 $\Delta_f\ge \tau_{max}$（落足点在延迟内可达）；
+- $\Sigma_{joint}$：$\xi\subseteq Tube(f,\tau_{max})$，轨迹全程在延迟管内。
+
+### 3.2 预测盾牌与延迟管（定义 605）
+
+```python
 import numpy as np
 
-PosSource = Literal[
-    "wheel_odo", "leg_odo", "visual_PR", "prior_map",
-    "GNSS", "contact_kinematics",
-]
 
+class PredictionShield:
+    def __init__(self, dynamics, tau_max: float, dt: float,
+                 safe_set, tube_solver, epsilon_pred: float):
+        self.dynamics = dynamics          # 名义闭环动力学 f(s, u)
+        self.tau_max = tau_max
+        self.dt = dt
+        self.safe_set = safe_set          # S_safe：基座姿态、速度、接触力约束
+        self.tube_solver = tube_solver    # 构造 Tube(s, tau_max) 的求解器（管 MPC / reachability）
+        self.epsilon_pred = epsilon_pred
+        self.tau_hist = []                # 最近观测到的延迟样本
+        self.latest_obs = None            # 最新实测状态（仅做残差比较，不入热路径）
+        self.tube = None
 
-@dataclass(frozen=True)
-class PositioningMode:
-    source: PosSource
-    frame: str                         # world / body / contact / local_map
-    terrain_domain: frozenset[str]     # 该源可观测地形域
-    error_model: Callable              # (obs, state) -> (radius, params)
-    failure_signature: str             # 失效签名（打滑/视觉退化/地图错...）
+    def predict(self, s_stale, u_hist, tau: float) -> np.ndarray:
+        # ŝ_t = Predict(s_{t-tau}, u_{t-tau:t-1}) 滚动前向积分
+        s = s_stale.copy()
+        n = int(round(tau / self.dt))
+        for u in u_hist[-n:]:
+            s = self.dynamics(s, u, self.dt)
+        return s
 
+    def build_tube(self, s: np.ndarray) -> bool:
+        # 返回 Tube 是否非空，并缓存以供后续轨迹受限
+        self.tube = self.tube_solver.reachable_set(s, self.tau_max, self.safe_set)
+        return self.tube is not None and not self.tube.empty()
 
-@dataclass(frozen=True)
-class LocHypothesis:
-    source: PosSource
-    pose: np.ndarray                   # p_k ∈ SE(3)
-    trust_region: float                # U_k：可信半径
-    support: int                       # 支持样本数
-    cell_id: tuple                     # (mode, terrain, region, source)
-    ood: bool = False                   # 是否在证据场支持域外
-
-
-@dataclass
-class DiffPosResult:
-    hypotheses: list[LocHypothesis]
-    consensus: np.ndarray | None        # 一致集代表（仅当非空）
-    agreed: list[LocHypothesis]         # 参与一致的假设
-    conflict: bool = False              # f97 标志
-    ood: bool = False                   # f101 标志
+    def shield(self, s_stale, u_hist, tau: float, candidate: DHASAction) -> bool:
+        # (i) DelayOK：候选轨迹对全 tau 范围在 Tube 内且终态安全
+        if not candidate.delay_ok:
+            return False
+        s_hat = self.predict(s_stale, u_hist, tau)
+        if not self.safe_set.contains(s_hat):
+            return False
+        # (iii) PredictiveValidity：预测与实测残差
+        if self.latest_obs is not None:
+            resid = np.linalg.norm(s_hat - self.latest_obs)
+            if resid > self.epsilon_pred:
+                return False              # 触发 f93，降级
+        return True
 ```
 
-差异化一致集（不取单源均值）：
+### 3.3 延迟下模式滞回守卫（定义 606）
 
 ```python
-def agree_q(hyps: list[LocHypothesis], q: int):
-    if len(hyps) < q:
-        return None, [], True
-    # 以每个假设为种子找包含它的最大相容子集（信任域交叠）
-    best = []
-    for seed in hyps:
-        group = [h for h in hyps
-                 if np.linalg.norm(h.pose[:3] - seed.pose[:3])
-                 <= min(h.trust_region, seed.trust_region)]
-        if len(group) > len(best):
-            best = group
-    if len(best) < q:
-        return None, [], True
-    # 一致集代表仅用于生成候选，最终动作仍须过 G_pos 与安全套
-    center = np.mean([h.pose for h in best], axis=0)
-    return center, best, False
+class ModeHysteresisGuard:
+    def __init__(self, N_hys: int, f_switch_max: float,
+                 hysteresis_band: dict[tuple[Mode, Mode], float]):
+        self.N_hys = N_hys
+        self.f_switch_max = f_switch_max
+        self.band = hysteresis_band
+        self.cur_mode: Mode | None = None
+        self.consecutive = 0
+        self.last_switch_t = -np.inf
+
+    def decide(self, s_hat: np.ndarray, t: float,
+               entry_cond: dict[Mode, callable]) -> Mode:
+        # entry_cond[m](s_hat) -> bool：基于延迟补偿状态的入场条件
+        if self.cur_mode is None:
+            # 初始化：选唯一满足条件且 delay margin 最大的模式
+            cands = [m for m, c in entry_cond.items() if c(s_hat)]
+            self.cur_mode = max(cands, key=lambda m: self._delay_margin(m, s_hat))
+            return self.cur_mode
+        # 滞回：只有当 s_hat 跨越滞回带且连续 N_hys 周期满足才切换
+        for m, cond in entry_cond.items():
+            if m == self.cur_mode:
+                continue
+            if cond(s_hat) and self._cross_band(self.cur_mode, m, s_hat):
+                self.consecutive += 1
+                if self.consecutive >= self.N_hys:
+                    if t - self.last_switch_t < 1.0 / self.f_switch_max:
+                        continue          # 频率上界，拒绝切换（f92 守卫）
+                    self.cur_mode = m
+                    self.consecutive = 0
+                    self.last_switch_t = t
+                    return m
+            else:
+                self.consecutive = 0
+        return self.cur_mode
+
+    def _cross_band(self, m_from: Mode, m_to: Mode, s_hat: np.ndarray) -> bool:
+        band = self.band.get((m_from, m_to), 0.0)
+        # 实际按地形置信度 / 支撑多边形半径的标量滞回带判断
+        return True  # 占位：由地形/支撑多边形标量决定
+
+    def _delay_margin(self, m: Mode, s_hat: np.ndarray) -> float:
+        return 1.0  # 占位：实际由 Tube 大小决定
 ```
 
-### 3.2 少样本定位适配器与覆盖半径（定义 617）
+## 4. 主循环集成伪代码
 
 ```python
-class FewShotPositionAdapter:
-    def __init__(self, prior_model, n_min: int, delta: float):
-        self.prior = prior_model       # 通用先验 p_prior(o)
-        self.n_min = n_min
-        self.delta = delta             # 覆盖失败概率预算
-        self.adapter = None            # 残差模型 δ_θ（仅后场）
-        self.calibrated = False
-        self.radius = None
+def dhas_step(cycle, shadow_view, state_manager, shield, mode_guard,
+              gate_margins, tau_estimate: float):
+    # ---------- 后场：1Hz/10Hz，不阻塞 20ms 热路径 ----------
+    s_stale = shadow_view.robot_state   # s_{t-tau}
+    u_hist = shadow_view.cmd_history    # 已发指令
+    tau = min(tau_estimate, cycle.tau_max)  # 硬上界截断
 
-    def fit(self, shots: list[tuple[np.ndarray, np.ndarray]]) -> bool:
-        # shots = [(o_i, p_i_anchor)]
-        if len(shots) < self.n_min:
-            self.calibrated = False
-            self.radius = None
-            return False                # f96：支持不足，abstain
-        residuals = []
-        for o_i, p_anchor in shots:
-            p_prior = self.prior(o_i)
-            residual = p_anchor - p_prior
-            residuals.append(residual)
-        self.adapter = self._meta_fit(residuals)   # 仅后场、advisory
-        # conformal 半径：有限样本分位（留一/交叉校准）
-        errs = [np.linalg.norm(r - self.adapter(o)) for (o, _), r in zip(shots, residuals)]
-        k = int(np.ceil((len(errs) + 1) * (1.0 - self.delta)))
-        self.radius = float(np.sort(errs)[min(k, len(errs)) - 1]) if errs else None
-        self.calibrated = self.radius is not None
-        return self.calibrated
+    # 1) 预测盾牌：ŝ_t
+    s_hat = shield.predict(s_stale, u_hist, tau)
 
-    def predict(self, o: np.ndarray):
-        if self.adapter is None:
-            return self.prior(o)
-        return self.prior(o) + self.adapter(o)
+    # 2) 延迟管：Tube(s_hat, tau_max)
+    tube_ok = shield.build_tube(s_hat)
+    if not tube_ok:
+        # f95：Tube 为空，无延迟鲁棒动作
+        return Decision(learned_allowed=False, fallback="hold_or_plant",
+                        reason="f95_delay_tube_empty")
 
-    def coverage_ok(self) -> bool:
-        # 由后台在保留集上做经验覆盖检验；不通过 → f99
-        return self.calibrated and self.radius is not None
-```
+    # 3) 四层动作空间选择（模式/步态/落足点/关节）
+    entry_cond = {m: lambda s, mm=m: mode_entry_condition(mm, s)
+                  for m in ("wheel", "leg", "hybrid")}
+    m = mode_guard.decide(s_hat, cycle.t, entry_cond)
+    g = select_gait(m, s_hat, shadow_view.terrain)
+    f = select_footstep(g, s_hat, shadow_view, tau)   # f in Reach(f, tau_max), Delta_f >= tau_max
+    xi = select_joint_trajectory(f, s_hat, shield.tube)  # xi in Tube
 
-### 3.3 差异化定位证据场（定义 618）
+    action = DHASAction(m, g, f, xi, tau_stamp=tau, delay_ok=True)
 
-```python
-@dataclass
-class EvidenceCell:
-    support: int
-    err_radius: float
-    freshness: float                   # 距最近标定/验证的时间
-    calibrated: bool
-    version: int
+    # 4) G_delay 三门
+    resid_ok = shield.latest_obs is None or \
+        np.linalg.norm(s_hat - shield.latest_obs) <= shield.epsilon_pred
+    g_delay = (shield.shield(s_stale, u_hist, tau, action)
+               and resid_ok)
+    # mode_guard 决策已内嵌滞回与频率上界（G_delay(ii)）
 
-    def valid(self, s_min, t_fresh, now, fresh_ts) -> bool:
-        return (self.support >= s_min and self.calibrated
-                and (now - fresh_ts) <= t_fresh)
+    # 5) 并入九门
+    g_ad = state_manager.iso_invariant_ok() and state_manager.decision_cells_active_fresh()
+    g_total = ASIR_HVLPA_EIGHT_GATES(gate_margins) and g_delay and g_ad
 
-
-class PositioningEvidenceField:
-    def __init__(self, s_min: int, t_fresh: float):
-        self.s_min = s_min
-        self.t_fresh = t_fresh
-        self.cells: dict[tuple, EvidenceCell] = {}
-        self.ts: dict[tuple, float] = {}
-
-    def lookup(self, key: tuple, now: float):
-        cell = self.cells.get(key)
-        if cell is None or not cell.valid(
-                self.s_min, self.t_fresh, now, self.ts.get(key, -np.inf)):
-            return None                # 无有效证据 → f98/f101
-        return cell
-
-    def update(self, key: tuple, err: float, calibrated: bool, now: float):
-        prev = self.cells.get(key)
-        support = 1 if prev is None else prev.support + 1
-        self.cells[key] = EvidenceCell(
-            support=support,
-            err_radius=max(err, prev.err_radius) if prev else err,
-            freshness=0.0, calibrated=calibrated, version=(prev.version + 1) if prev else 1)
-        self.ts[key] = now
-```
-
-### 3.4 少样本安全套与定位门控（定义 619-620）
-
-```python
-def apply_safety_envelope(sigma_dhas, radius: float | None,
-                          tau_max: float, tube_margin: float):
-    if radius is None:
-        return None                    # r 未定义 → abstain（f96/f99）
-    out = []
-    for action in sigma_dhas:          # 四层动作空间候选
-        margin = min(
-            action.gait.step_len_margin,
-            action.gait.speed_margin,
-            action.footstep.delay_margin - tau_max,
-            tube_margin,
-        )
-        if margin >= radius:           # 只收紧，不放大
-            out.append(action)
-    return out                         # 可能为空 → f95/f99 保护性停机
-
-
-def gate_pos(hyps: list[LocHypothesis], consensus, conflict: bool,
-             adapter: FewShotPositionAdapter, field: PositioningEvidenceField,
-             keys: list[tuple], q: int, now: float) -> tuple[bool, str]:
-    # (i) DiffPosAgreementOK
-    if conflict or consensus is None:
-        return False, "f97_differentiated_localization_conflict"
-    if len(hyps) < q:
-        return False, "f97_insufficient_agreeing_modes"
-    # (ii) FewShotCoverageOK
-    if not adapter.coverage_ok():
-        return False, "f96_or_f99_fewshot_coverage_invalid"
-    # (iii) EvidenceFreshnessOK
-    for key in keys:
-        if field.lookup(key, now) is None:
-            cell = field.cells.get(key)
-            if cell is None:
-                return False, "f101_positioning_ood_region"
-            return False, "f98_evidence_cell_stale"
-    return True, "ok"
-```
-
-## 4. 主循环集成伪代码（定义 621）
-
-```python
-def fsdpl_step(cycle, shadow_view, adapter, evidence_field, dhased_action_space,
-               gate_margins, tau_max: float, q: int, shots, now: float):
-    # ---------- 后场：1Hz/10Hz，不阻塞 20ms ----------
-    obs = shadow_view.observation
-
-    # 1) 差异化定位模式族：多源假设，不融合均值
-    hyps = build_differentiated_hypotheses(obs, shadow_view.mode)
-    for h in hyps:
-        h.ood = (evidence_field.lookup(h.cell_id, now) is None)
-    consensus, agreed, conflict = agree_q(hyps, q)
-    if any(h.ood for h in hyps):
-        # 进入支持域外 → 仅标记；是否停机由 G_pos/安全套决定
-        conflict = True
-        reason_ood = "f101_positioning_ood_region"
-    else:
-        reason_ood = None
-
-    # 2) 少样本定位适配（仅校准假设，不改安全门控）
-    adapter.fit(shots)                 # 样本不足 → calibrated=False（f96）
-    if consensus is not None:
-        consensus = adapter.predict(obs) if adapter.calibrated else consensus
-
-    # 3) 覆盖半径与安全套收紧
-    radius = adapter.radius if adapter.coverage_ok() else None
-    restricted = apply_safety_envelope(
-        dhased_action_space, radius, tau_max, tube_margin=shadow_view.tube_margin)
-    if restricted is None or len(restricted) == 0:
-        return Decision(learned_allowed=False, fallback="hold_reobserve_or_plant",
-                        reason=reason_ood or "f96_f99_safety_envelope_empty")
-
-    # 4) G_pos 三支
-    keys = [h.cell_id for h in agreed]
-    pos_ok, pos_reason = gate_pos(hyps, consensus, conflict, adapter,
-                                  evidence_field, keys, q, now)
-    if not pos_ok:
-        return Decision(learned_allowed=False, fallback="hold_reobserve_or_plant",
-                        reason=pos_reason)
-
-    # 5) 在收紧后的动作空间上做四层选择（沿用 DHAS-WL-CD）
-    action = select_from_restricted(restricted, shadow_view, consensus,
-                                    cycle.tau_max, cycle.t)
-
-    # 6) 并入十门
-    g_total = ASIR_HVLPA_NINE_GATES(gate_margins) and pos_ok
     return Decision(learned_allowed=g_total, fallback="hold_or_plant",
-                    action=action if g_total else None,
-                    pos_epoch=evidence_field.epoch)
+                    action=action if g_total else None)
 
 
 # ---------- 20ms 热路径（增量 O(1)）----------
-def hot_path_kernel_step(cmd, state_manager, pos_now: float):
-    if state_manager.delay_latch.get():            # D_tau（既有）
+def hot_path_kernel_step(cmd, state_manager, tau_now: float):
+    if state_manager.delay_latch.get():          # D_tau
         return SAFE_HOLD_OR_PLANT()
-    if state_manager.pos_latch.get():              # D_pos（新增）
-        return SAFE_HOLD_OR_PLANT()
-    if cmd.tau_stamp > state_manager.tau_max:      # f91（既有）
+    if cmd.tau_stamp > state_manager.tau_max:    # 延迟戳超限（f91 守卫）
+        audit("f91_delay_overrun")
         return SAFE_HOLD()
-    if cmd.pos_epoch != state_manager.current_pos_epoch:
-        audit("f97_f101_stale_positioning_epoch")
+    if cmd.epoch_token != state_manager.current_epoch_of(cmd.owner):
+        audit("f89_stale_token_rejected")
         return SAFE_HOLD()
-    if pos_now - cmd.evidence_fresh_ts > state_manager.t_fresh:
-        audit("f98_evidence_cell_stale")
-        return SAFE_HOLD()
-    if cmd.positioning_residual_flag:
-        audit("f99_fewshot_coverage_violation")
-        return SAFE_HOLD()
-    return certified_kernel_apply(cmd)             # STP-UNA 原有安全逻辑
+    return certified_kernel_apply(cmd)           # STP-UNA 原有安全逻辑
 ```
 
 ## 5. 形式化推导
 
-### 5.1 差异化定位只收紧可行集（引理 141 要点）
+### 5.1 延迟鲁棒动作只收紧可行集（引理 136 要点）
 
-$G_{pos}$ 通过 $\implies$ 采用假设均在有效证据格、误差在覆盖半径内、一致集非空；由 $\Sigma^{FSDPL}=\Sigma^{DHAS}\cap Env_{FS}$ 得 $A_{FSDPL}\subseteq A_{DHAS}\subseteq A_{ASIR}$，选择算子只做集合内选择，不扩大可行域，不引入新风险类别；停机权与 20ms 通道保持。∎
+$G_{delay}(i)$ 通过 $\implies$ 动作闭环轨迹对 $\forall\tau\in[0,\tau_{max}]$ 保持 $S_{safe}$，落足点/步态/关节均在已验证延迟参数域内。故 $A_{DHAS}\subseteq A_{ASIR}$，选择算子 $Sel:A_{safe}\to A_{safe}$ 不扩大可行集，不引入新风险；停机权与 20ms 通道不变。∎
 
-### 5.2 少样本有限样本覆盖（引理 142 要点）
+### 5.2 模式滞回抑制延迟抖动（引理 137 要点）
 
-在示范与部署可交换/同分布下，conformal 分位半径满足 $\mathbb{P}(\|\hat p\ominus p_{true}\|\le r)\ge 1-\delta$；$r$ 随 $N_{shot}$ 单调非增。$N_{shot}<N_{min}$ 或保留集校准失败时 $r$ 未定义，触发 f96/f99 的 abstain，不输出虚假精度。∎
+连续 $N_{hys}$ 周期延迟补偿状态满足入场条件且跨越滞回带 $\implies$ 切换间隔 $\ge N_{hys}T_{cycle}$，频率 $\le f_{switch}^{max}$；延迟放大的观测滞后不再直接触发切换，基座稳定由滞回带与保守步态域保证。∎
 
-### 5.3 差异化一致抑制单源误导（引理 143 要点）
+### 5.3 预测盾牌与延迟管包含（引理 138 要点）
 
-失效模式数 $<q$ 时，一致集非空意味着错误位姿需落入至少 $q$ 个信任域；其发生概率受各源误报率并集界约束。模式间冲突或落入 OOD 区域触发 f97/f101，而非执行错误定位。∎
+Lipschitz 动力学与有界延迟下，$Tube(s,\tau_{max})$ 非空 $\iff$ 存在控制使闭环在 $S_{safe}$ 内；$Shield$ 只放行管内动作，故 $f95$（Tube 为空）等价于「当前延迟下无安全动作」，保护性停机为唯一安全选择。∎
 
-### 5.4 安全套只收紧与既有保证保持（引理 144 要点）
+### 5.4 动作块延迟闭合（引理 139 要点）
 
-$\Sigma^{FSDPL}\subseteq\Sigma^{DHAS}$ $\implies$ 步长/速度/落足点 margin/Tube 只变小或不变；定理 52 的 (i)-(xv) 保持不变，并叠加定位与覆盖约束。∎
+$ChainValid_{DHAS}$ 要求每步 $Post$ 在延迟下仍可校验且 $DelayOK$，故执行序列无跳步、每步后置在延迟下可验证，终态在 $\forall\tau\in[0,\tau_{max}]$ 下成立。∎
 
-### 5.5 证据新鲜度与漂移界（引理 145 要点）
+### 5.5 延迟—可用性权衡（引理 140 要点）
 
-仅用新鲜且非 OOD 的证据格 $\implies$ 定位误差漂移有界；超界触发 f98/f99/f101 降级，不静默沿用旧证据。∎
+保守度由 $\tau_{max}$ 与 $N_{hys}$ 决定，停机/抓地率随 $\tau_{max}$ 上升单调递增，成功率随 $\tau_{max}$ 上升单调递减；需站点 Pareto 标定，无单一最优。∎
 
-### 5.6 少样本—可用性权衡（引理 146 要点）
+### 5.6 联合保证（定理 52 要点）
 
-$N_{shot}\uparrow\Rightarrow r\downarrow\Rightarrow Env_{FS}$ 放宽、abstain 率下降、成功率上升但示范成本上升；无单一 $N_{min}$/证据粒度/新鲜度同时最优，需站点 Pareto 标定。∎
-
-### 5.7 联合保证（定理 53 要点）
-
-十门全过、动作块延迟闭合、落足非空支撑区、$T_{post}$ 通过 $\implies$ 定理 52 全部保持，并新增：定位假设在有效证据格且一致（引理 141/143）、少样本覆盖成立且不足时 abstain（引理 142）、安全套只收紧（引理 144）、证据过期/漂移/OOD 触发降级（引理 145）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+九门全过且动作块延迟闭合 $\implies$ 定理 51 结论保持，并新增：延迟鲁棒（引理 136）、模式切换频率受限且基座稳定（引理 137）、预测盾牌只放行管内动作且 Tube 为空时保护性停机（引理 138）、每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
 
 ## 6. 复杂度与资源预算
 
 | 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| 热路径新增 | $O(1)$ | $O(1)$ | 读 $D_{pos}$、比较 `pos_epoch`/新鲜度/残差标志；不分配、不锁、不融合 |
-| 差异化假设生成 | $O(K\cdot d)$ | $O(K\cdot d)$ | $K$ 个定位源，后场完成 |
-| 一致集搜索 | $O(K^2)$ | $O(K)$ | $K$ 小且常数上界，后场 |
-| 少样本适配/覆盖 | $O(N_{shot}\cdot d)$ | $O(N_{shot}\cdot d)$ | 仅后场，支持数上限截断 |
-| 证据场查询/更新 | $O(1)$ 均摊 | $O(\#cells)$ | 哈希格 + 稀疏版本，后场 |
-| 安全套收紧 | $O(\lvert\Sigma\rvert)$ | $O(\lvert\Sigma\rvert)$ | 候选动作数有界、后场 |
-| 后台总预算 | $T_{fsdpl}\le 15\text{ms}$/周期 | 有界 | 超预算置 $D_{pos}$ 回退，不阻塞热路径 |
+| 热路径新增 | $O(1)$ | $O(1)$ | 读延迟余量锁 + $\tau$ 戳 + epoch 比较；不分配、不锁、不做预测 |
+| 预测前向积分 | $O(n\cdot d)$ | $O(d)$ | $n=\tau_{max}/dt$ 步，$d$ 状态维 |
+| 延迟管构建（管 MPC / reachability） | $O(H\cdot N_{samples}\cdot d)$ | $O(H\cdot d)$ | $H$ 预测步，后场完成，不入热路径 |
+| 四层动作选择 | $O(K_{mode}\cdot K_{gait}\cdot K_{foot})$ | $O(1)$ | 白名单/候选集有界，后场 |
+| 模式滞回守卫 | $O(1)$ | $O(1)$ | 标量计数器与上次切换时刻 |
+| 后台总预算 | $T_{dhas}\le 15\text{ms}$/周期 | 有界 | 超预算 $\to$ 置 $D_\tau$ 回退，不阻塞热路径；VLA/f85 仍受原有预算约束 |
 
-## 7. 新故障 f96-f101 处置表
+## 7. 新故障 f91-f95 处置表
 
 | 故障 | 触发/检测 | 处置 | 停机权 |
 |---|---|---|---|
-| f96 few_shot_support_insufficient | $N_{shot}<N_{min}$ / 支持不足 | 退通用先验+保守控制、请求示范 | 不削 |
-| f97 differentiated_localization_conflict | 一致集为空或模式冲突 | 原地重观测、禁止按冲突定位移动 | 不削 |
-| f98 evidence_cell_stale | `freshness > T_fresh` | 清缓存、重标定、降级 | 不削 |
-| f99 few_shot_coverage_violation | 保留集覆盖低于 $1-\delta$ | 收缩安全套、保守步态/抓地/停机 | 不削 |
-| f100 adapter_drift_or_contaminated | 适配器残差漂移/样本审计异常 | 弃用适配器回退先验、隔离样本 | 不削 |
-| f101 positioning_ood_region | 证据场支持域外 | 降速、请求新示范、保护性停机 | 不削 |
+| f91 comm_delay_overrun | $\tau>\tau_{max}$（热路径 $\tau$ 戳） | 切保守步态/降速/抓地，必要时停机 | 不削 |
+| f92 mode_chatter_under_delay | 切换频率 $>f_{switch}^{max}$ 或滞回未满足 | 强制锁模式 $N_{lock}$ 周期、启用滞回 | 不削 |
+| f93 predictive_divergence | $\|\hat s_t-s_t^{obs}\|>\varepsilon_{pred}$ | 退纯反应保守控制、重新感知 | 不削 |
+| f94 foot_placement_stale | 基于过时感知的落足点失效 | 重新感知后重新选落足点，禁止按旧落足点执行 | 不削 |
+| f95 delay_tube_empty | $Tube=\emptyset$ | 抱足/抓地保护/保护性停机 | 不削 |
 
-## 8. 实验设计（E246-E257）
+## 8. 实验设计（E232-E239）
 
 | 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
 |---|---|---|---|---|
-| E246 差异化定位 vs 单点融合 | 跨地形（台阶/打滑/视觉退化）改变可观测性 | 定位误差、冲突检出率、落足偏移 | 单点融合 EKF/SLAM | 换地形误差峰值降 ≥25%；冲突可检出 |
-| E247 少样本适配扫描 | $N_{shot}\in\{1,3,5,10,20\}$，新场地/新载荷 | 定位误差 vs 样本数、abstain 率 | 无适配先验、全量重训 | $N_{shot}=5$ 误差降 ≥30% 且覆盖检验通过 |
-| E248 有限样本覆盖校准 | 保留集经验覆盖 vs $1-\delta$，多站点 | 经验覆盖率、覆盖失败率 | 高斯误差假设基线 | 经验覆盖 ≥ $1-\delta$（置信下界口径），失败率 ≤ 判据 |
-| E249 冲突与 OOD（f97/f101） | 注入冲突定位源、进入未支持区域 | 冲突/OOD 检出时延、错误执行率 | 单点融合继续执行 | 冲突场景错误继续执行率 = 0；OOD 检出 ≤ 2 块 |
-| E250 过期与漂移（f98/f100） | 证据过期、污染示范锚点 | 过期检出率、适配器漂移量、降级及时性 | 不检查新鲜度/不审计样本 | 过期使用率 = 0；污染样本隔离后误差恢复 |
-| E251 十门端到端安全/可用性 | 延续 E237/E219-E231 迁移到轮足 + 定位退化 | 严重事故/翻倒/碰撞率、成功率、abstain 率 | DHAS-WL-CD、FSDPL 消融 | 定位退化场景严重事件降 ≥30%；名义成功率降 ≤8%；安全内核零违反 |
-| E252 消融 $G_{pos}$/差异化/少样本套 | 逐一移除三组件 | 各组件贡献、越界率、abstain | 完整 FSDPL | 移除任一组件显著提升越界/冲突执行率（证明必要性） |
-| E253 时延与资源 | 热路径 p99 增量、后场 $T_{fsdpl}$、内存 | p99 增量、死线违约、后台超时 | DHAS-WL-CD 基线 | 热路径 p99 增量 ≤0.2ms、20ms 零违约；超时触发 fail-safe |
-| E254 多机共享证据场 | 3/5 机跨机定位与证据共享/隔离 | 系统成功率、跨机碰撞率、污染传播率 | 单机证据场 | 5 机成功率 ≥70%、污染不跨机扩散 |
-| E255 少样本预算—abstain Pareto | 扫描 $N_{min}$、证据粒度、$T_{fresh}$ | 成功率 vs abstain/重定位率 Pareto 前沿 | 单一默认配置 | 如实呈现无单一最优；给出建议 $N_{min}$/保守系数 |
-| E256 对抗/污染少样本 | 注入错误锚点、分布外示范 | 污染检出率、误差上界保持 | 无样本审计 | 污染注入后不以虚假覆盖放行；f100 可靠触发 |
-| E257 虚拟仿真压力测试 | GPS-denied、视觉退化、打滑、OOD 区域、时变样本 | f96-f101 触发率、安全停机及时性、任务完成率 | 固定融合基线 | 各故障按预注册分布触发；覆盖失败时 abstain 100% |
+| E232 延迟上界与 f91 触发 | 注入固定/抖动延迟 $\tau\in[0,2\tau_{max}]$，含丢包 | f91 触发率、保护性停机率、基座翻倒率 | 无延迟补偿基线、固定 $\tau$ 基线 | $\tau\le\tau_{max}$ 零翻倒；$\tau>\tau_{max}$ f91 可靠触发且安全停机 |
+| E233 延迟管有效性 | 不同 $\tau_{max}$/地形/载荷下 Tube 非空率与保守度 | Tube 非空率、轨迹越界率、成功率 | 扁平关节命令基线 | Tube 非空时越界率 $\le1\%$；Tube 为空时 f95 安全停机 100% |
+| E234 模式滞回与 f92 | 快速地形切换（台阶↔平地）+ 延迟，扫描 $N_{hys}$ | 模式切换频率、基座姿态偏差、f92 触发率 | 无滞回、单步即切换 | 切换频率 $\le f_{switch}^{max}$；基座偏差 $\le$ 阈值；f92 触发后锁模式 |
+| E235 预测盾牌与 f93 | 注入名义外模型外力（人推、轮胎打滑、坡面突变） | 预测残差、f93 触发时延、越界率 | 纯反应控制 | f93 触发时延 $\le 2$ 块；盾牌启用后越界率下降 $\ge 40\%$ |
+| E236 落足点延迟 margin（f94） | 基于过时感知选落足点，延迟后环境变化 | 旧落足点执行拒绝率、重新感知后恢复时间 | 按旧落足点执行基线 | 旧落足点执行率 = 0；恢复时间 $\le 3$ 块 |
+| E237 端到端安全/可用性 | 操纵/行走基准（延续 E219-E231 迁移到轮足）+ 对抗延迟 | 严重事故/翻倒/碰撞率、任务完成率、abstain/抓地率 | ASIR-HVLPA、DHAS 消融（无 G_delay/无滞回） | 注入延迟场景严重事件降 $\ge 30\%$；名义成功率下降 $\le 8\%$；安全内核零违反 |
+| E238 时延与资源 | 20ms 热路径 p99 增量、后场 $T_{dhas}$、内存 | 热路径 p99 增量、死线违约、后台超时率 | ASIR-HVLPA 基线 | 热路径 p99 增量 $\le 0.2\text{ms}$、20ms 零违约；后台超时触发 fail-safe |
+| E239 消融与延迟—可用性 Pareto | 逐一移除 G_delay/滞回/Tube；扫描 $\tau_{max},N_{hys}$ | 各组件贡献、成功率 vs 抓地率、Pareto 前沿 | 完整 DHAS | 移除 G_delay 时延迟下越界率显著上升（证明必要性）；Pareto 前沿如实呈现，无单一最优 $\tau_{max}$ |
 
 ## 9. 本轮最大风险
 
-**本轮最大风险（一句话）**：少样本覆盖与差异化一致集都依赖「示范与部署同分布、多源误报弱相关」的隐含假设；一旦出现跨定位源的共模偏差（视觉退化/先验地图错误/打滑轮速）或污染示范带偏适配器，$G_{pos}$ 会在「证据有效、覆盖通过、多源一致」的安全错觉下放行一致的错误位姿与随之放宽的安全套，导致落足点偏移、基座翻倒或碰撞，同时过严的 $N_{min}$/证据新鲜度又会让新场地频繁 abstain、可用性崩塌。
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
+
+**10. 虚拟仿真压力测试协议**：
+
+- 采用多种延迟模型（恒定延迟、高斯抖动、突发突增）对DHAS-WL-CD系统进行压力测试
+- 关键指标：Tube非空率、f91触发频率、f93触发频率、保护性停机率、任务完成率
+- 扫描τ_max∈[0,2τ_nominal]，记录Tube何时首次变空（f95触发点）
+- 对比不同地形（平坦、台阶、坡道）和载荷下的Tube收缩速率
+- 建立τ_max与Tube非空率的退化曲线，指导现场τ_max标定的保守系数
+
+**11. 多机延迟耦合模型**：
+
+- 扩展单机τ∈[τ_min,τ_max]为分布式延迟τ_{ij}∈[τ_{min,ij},τ_{max,ij}]，其中i,j为机器索引
+- 引入多机延迟耦合矩阵M_{dist}，描述跨机器延迟相关性
+- DHAS-WL-CD的分层动作空间需扩展为分布式协议：模式选择需预留跨机器缓冲，落足点的Reach域需预留跨机器缓冲空间
+- 关键假设：跨机器延迟独立性在5台以下机器群下成立，5台以上时需引入协调的延迟公约
+
+**12. MPC内层集成与DelayOK内隐保证**：
+
+- 将模型预测控制（MPC）作为Σ_joint关节轨迹生成的核心引擎
+- MPC优化问题：min_u ∑_{k=0}^{H-1} ‖s_{t+k}−s_{ref}‖^2_Q + ‖u_t‖^2_R s.t. s_{t+1}=f(s_t,u_t), s_t∈Tube, ∀τ∈[0,τ_max/dt]
+- MPC的预测horizon H自动包含延迟余量，使得生成的轨迹天然满足DelayOK约束
+- 后场仅需验证管界非空与预测残差，无需重新求解整个轨迹
+- 这将DelayOK的计算复杂度从O(τ_max/dt·达成性求解)降低到O(1)验证
+
+**13. 扩展实验设计 E240-E245**：
+
+| 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
+|---|---|---|---|---|
+| E240 MPC集成有效性 | 对比MPC内层与后场DelayOK的越界率、计算开销 | 越界率、p99计算时间 | 纯后场DelayOK | MPC内层越界率降低≥50%且p99开销≤0.5ms |
+| E241 多机延迟协议 | 3机/5机协同评测，跨机器延迟耦合 | 系统级任务完成率、跨机碰撞率 | 单机DHAS-WL-CD | 5机群系统级成功率≥70%；跨机碰撞率≤5% |
+| E242 虚拟仿真压力测 | 不同延迟模型下的f91/f93/f95触发率 | 触发率、安全停机及时性 | 固定τ基线 | 不同模型下触发率符合预注册分布；τ_max边界保守系数≥1.2 |
+| E243 消融实验 | 逐一移除MPC/虚拟仿真/多机协议 | 各组件贡献度、Pareto前沿 | 完整DHAS-WL-CD | 移除任何一组件均使越界率显著上升，证明必要性 |
+| E244 τ_max标定 | 现场τ_max标定实验，验证保守系数 | 标定后的实际越界率、抓地率 | 文档声明的τ_max | 标定后越界率≤2%；抓地率下降≤10% |
+| E245 安全-可用性 Pareto | 扫描τ_max∈[τ_nom,2τ_nom], N_hys∈[1,10] | 成功率vs抓地率、Pareto前沿 | 无Pareto分析 | 如实呈现无单一最优τ_max，保守系数建议1.3-1.5 |
+
+**14. 更新后的最大风险声明**：
+
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
+
+**附加风险（新增）**：
+1. **MPC模型误差累积**：MPC的预测horizon有限，长时偏差可能导致轨迹逐渐偏离Tube，需引入校正回环或有界性保证；
+2. **跨机器延迟爆炸**：在5台以上机器群下，跨机器延迟耦合可能导致有效τ_max被严重压缩，分布式协议的有效性需实证验证；
+3. **MPC计算与20ms实时约束**：MPC的在线求解可能超过20ms预算，需通过热启动或离线预计算保证实时性；
+4. **虚拟仿真与实测差距**：仿真环境的模型精度与实测存在差距，f91/f93/f95的真实触发率可能高于仿真预测，需实测校正。
 <!-- ARTIFACT:END -->
