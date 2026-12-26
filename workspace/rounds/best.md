@@ -1,443 +1,448 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第21轮（灵感词：运动规划 / 创新点挖掘）
+# 灵感循环 · 第20轮（灵感词：手眼标定 / 开放词汇 / 容错控制）
 
-> 检索日期：2026-12-25。承接 HE-OV-FTC-PA（定义 558-575，引理 126-128，定理 49，$\|\mathcal{F}\|=75$）的全部积累，本轮提出 **Motion-Planned Innovation-Mining Placement Arena (MP-IM-PA)**：一个「全身体运动学动力学规划 + 反例引导创新点挖掘」的双重扩展。核心主张：HE-OV-FTC-PA 已把在线手眼标定、开放词汇属性与容错重配置引入感知和执行，但仍默认（a）流匹配采样出的轨迹只需通过可行性过滤，缺乏全身体（四足基座 + 机械臂 + 物体）的动力学/接触/摩擦锥证书、动态人体预测管的时变净空与时窗到达保证；（b）故障与门控主要由人工枚举和红队补齐，缺少从失败日志、反例轨迹与覆盖空洞中**系统化挖掘新安全约束/新测试场景**的闭环，既容易遗漏长尾失败模式，又可能在叠门控时产生重复或过紧约束。两个灵感词互补：**运动规划**把「流匹配提议」升级为「可验证的全身体运动学动力学运动方案」，用 $G_{mp}$ 三门保证动力学残差、不确定性膨胀净空、时窗终端可行；**创新点挖掘**把「人工找漏洞」升级为「反例引导的保守门控挖掘」，用新颖性/证据/单调安全三门 $G_{im}$ 只接受可复现、非重复、只会收紧可行集的新约束，并自动回滚过紧约束。全部学习/挖掘组件仅 planner_input/advisory 权限；20ms 安全通道与释放档位由 STP-UNA 硬保证，挖掘出的新门控不得扩大原可行行动集，不得削弱停机权。
+> 检索日期：2026-12-25。承接 IS²-CGSE-PA（定义 550-557，引理 123-125，定理 48，$\|\mathcal{F}\|=70$）的全部积累，本轮提出 **Hand-Eye Open-Vocabulary Fault-Tolerant Placement Arena (HE-OV-FTC-PA)**：一个「在线手眼标定齐框 + 开放词汇物体属性推断 + 分级容错控制重配置」的三重扩展。核心主张：IS²-CGSE-PA 将实例分割与场景自适应引入感知，但默认（a）相机到机器人基座的外参已知且固定（缺乏在线手眼标定，视觉位姿与执行框架齐框存在系统偏差）；（b）物体类别已知且质量/摩擦/尺寸来自 CAD 库（无法处理开放词汇的未见物品）；（c）故障处理以弃权/回滚为主（缺乏细粒度的执行器/传感器容错重配置，一条腿失效或一只相机退化即全盘停机）。三个灵感词互补：**手眼标定**让视觉观测与机器人执行框架严格齐框（AX=XB 在线细化，标定残差作为门控参数）；**开放词汇**让系统从语言/视觉特征推断未见物体的质量、摩擦、易碎度，突破封闭类别库；**容错控制**在执行器/传感器故障时重新配置站姿与放置策略，分级降级（全功能→退化模式→保守站立→弃权），而非一刀切停机。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与释放档位由 STP-UNA 硬保证，不绕过安全内核。
 
 **直觉解释（先给画面，再给定义）**：
 
-- **全身体运动规划**：像给「四足 + 机械臂」编排一套完整的搬运舞步。流匹配只负责「提议一支舞」，但真正跳舞时必须同时满足：关节力矩和速度不超限、足端接触与摩擦锥可行、物体不滑不翻、身体不撞环境、不闯入预测中行人的活动管、在需求时窗内到达并完成放置。运动规划器在关节/接触层面修复并证明这支舞可执行，$G_{mp}$ 三门分别检查动力学残差、不确定度膨胀后的人体净空、时窗与终端放置可行。
+- **手眼标定（齐框）**：像给机器人戴上一副经常重新校准的眼镜——相机看到花瓶在桌面上的位置，机械臂/四足基座才能精确把手伸过去。若相机与基座外参漂移，视觉「这里」与机器人「那里」不一致，放置必然放歪。在线 AX=XB 标定持续细化外参，将标定残差 $r_{cal}$ 与协方差 $\Sigma_{cal}$ 作为门控参数，齐框后视觉位姿投影到基座框架，$x_{vis}^{base} = T_{cam\!-\!eef}^{-1} \cdot x_{vis}^{cam}$。
 
-- **创新点挖掘**：像一位从失败日志里找研究空白的研究助理——它从失败轨迹、红队反例、指标覆盖空洞中提出「一条新的保守约束/一个此前未被覆盖的测试场景」，但必须通过严格评审：与已有故障/门控不重复（新颖性）、有可复现证据（支持度）、只收紧不放松且不碰停机权（单调安全）。它不是无脑叠门控，而是带有「可行性塌缩检测 → 自动回滚」的闭环，避免把系统越约束越死。
+- **开放词汇属性推断**：像一位从未见过某物品但能根据描述（「那个红色的、易碎的玻璃花瓶」）知道如何小心放置的助手——不依赖预定义 CAD 类别库。开放词汇编码器 $\mathcal{E}_{ov}$ 从自然语言描述与视觉特征推断物体质量 $m_{obj}$、摩擦系数 $\mu_{obj}$、形状类别、易碎度，并输出置信度 $conf_{ov}$；置信度不足时触发保守放置或弃权。
 
-**本轮动机**（对接 HE-OV-FTC-PA 遗留与新缺口）：
-1. **遗留「流匹配轨迹≠动力学可执行」**：现有框架以流匹配采样 + 可行性门控为主，未显式验证全身动力学残差、摩擦锥、接触时序与动态人体预测管；快速运动或复杂地形下可能采样出运动学看似可行、动力学不可执行的轨迹。本轮引入全身体运动规划与 $G_{mp}$ 证书门控。
-2. **遗留「不确定性只进入静态门控」**：手眼标定协方差 $\Sigma_{cal}$、开放词汇置信度 $conf_{ov}$、容错等级 $L$ 虽进入 $G_{joint}$ 参数，但未传播到运动规划阶段的时变安全净空与到达时窗。本轮把不确定度膨胀为运动学净空半径 $\rho_{unc}(t)$ 与时间缓冲，形成不确定性感知的规划证书。
-3. **新缺口——创新点挖掘缺失**：故障 f1-f75 主要依靠人工/红队枚举，缺乏从失败日志与覆盖空洞自动挖掘「新失败模式 → 新保守门控 → 新测试场景」的闭环。本轮引入创新点挖掘算子 $\mathcal{IM}$ 与采纳门控 $G_{im}$。
-4. **新缺口——门控单调性与防止过约束**：自动挖掘若无约束会重复叠门控、造成可行域塌缩。本轮显式定义单调安全条件（新门控只能缩小行动集）、重复检测、证据下界与可行性塌缩自动回滚。
-5. **新故障 f76-f80，$\|\mathcal{F}\|=80$**：f76 运动规划不可行/超时；f77 动态人体/障碍预测违背；f78 创新点误报/重复；f79 新约束过紧致可行集塌缩；f80 在线门控污染/绕过安全内核企图。
+- **容错控制与分级降级**：像一位工匠在一只手受伤时改用另一只手、或坐下继续工作——当一条腿执行器失效或一只相机退化时，系统不立即全盘停机，而是检测故障、重新配置可达站姿（如三足站姿）、调整放置策略与门控参数，分级降级 $L_0\to L_1\to L_2\to L_3$（全功能→退化→保守→弃权），尽量保留放置能力而非宁缺毋滥。
+
+**本轮动机**（对接 IS²-CGSE-PA 遗留与新缺口）：
+1. **遗留「外参固定、视觉-执行齐框缺失」**：IS²-CGSE-PA 的实例分割给出像素掩码与视觉位姿，但未建模相机到机器人基座的在线外参。手眼标定误差直接叠加到放置点，导致系统性放歪。本轮引入在线 AX=XB 标定，将 $r_{cal}$ 入门控。
+2. **遗留「封闭类别库、已知物体属性」**：放置门控需要知道物体质量、摩擦、尺寸（用于冲击能量、释放余量、支撑多边形计算），但现有框架默认来自 CAD 库，无法处理开放词汇的未见物品。本轮引入 $\mathcal{E}_{ov}$ 从语言/视觉推断属性。
+3. **新缺口——细粒度容错重配置**：现有故障 f44-f75 主要以弃权/回滚处置，缺乏执行器/传感器故障下的站姿重配置与降级执行。本轮引入容错控制层，故障检测→重配置→分级降级，避免单点故障导致全盘停机。
+4. **新缺口——标定-感知-控制闭环不确定度传递**：手眼标定残差、开放词汇属性推断不确定度、容错重配置后的站姿裕度，应共同作用于 $G_{joint}$ 的动态参数（如 $m_{stance}$ 收紧/松弛），形成不确定度感知的稳定性调节。
+5. **新故障 f71-f75，$\|\mathcal{F}\|=75$**：f71 手眼标定残差超限；f72 开放词汇属性推断失效；f73 执行器/肢体故障；f74 传感器/视觉退化；f75 容错重配置失败（无法安全降级）。
 
 **本轮核心判断**：
-1. **全身体运动规划证书**：对全身状态 $x=(p_{base},R_{base},q_{legs},q_{arm})$、接触时序 $\sigma(t)$、流匹配提议轨迹 $\tau_0$，求解/修复得到 $\tau^*$ 与证书 $cert_{mp}=(r_{dyn}, d_h, t_{arr})$；$G_{mp}$ 三门分别要求动力学残差 $\le \varepsilon_{dyn}$、不确定性膨胀后人体管净空 $\ge d_{min}^h$、到达时刻在需求时窗且终端放置可行。
-2. **不确定度时空传播**：$\rho_{unc}(t)=\kappa_{cal}\|\Sigma_{cal}\|_F+\kappa_{ov}(1-conf_{ov})+\kappa_{ftc}L+\kappa_{pred}\sigma_{h}(t)$，人体预测管膨胀为 $H_{pred}(t)\oplus Ball(\rho_{unc}(t))$，时窗按 $\Delta t_{unc}$ 收紧。
-3. **创新点挖掘算子**：从失败日志/反例/覆盖空洞中生成候选 $c=(R_c,\delta_c,g_c,E_c)$，用新颖性、影响、可测试性、证据支持度打分，$\mathcal{IM}(\mathcal{D}_{log},\mathcal{G}_{exist})$ 输出排序候选集。
-4. **创新采纳三门 $G_{im}$**：新颖性门（与 $\mathcal{F}$ 与已有门控不重复）、证据门（反例可复现比例与样本下界）、单调安全门（$g_c$ 只缩小可行集、不改 20ms 通道、不削停机权），全过才纳入候选门控库；否则拒绝并审计。
-5. **反例引导精化与回滚**：新约束先离线/影子验证，检测可行集塌缩（可行率低于 $\rho_{collapse}$）则回滚；有效约束加入下一轮规划与 $G_{joint}$ 参数，形成 CEGIS 式闭环。
-6. **联合可靠性**：$R^{MP\text{-}IM}=R^{HE\text{-}OV\text{-}FTC}\cdot(1\text{-}MPFail_{norm})\cdot(1\text{-}IMFalseGate_{norm})\cdot(1\text{-}OverConstraint_{norm})$。
+1. **在线手眼标定齐框**：$T_{cam\!-\!eef}$ 在线细化，标定残差 $r_{cal}$ 与 $\Sigma_{cal}$ 进入 $G_{cal}$ 三门，齐框后视觉位姿投影到基座框架，消除系统性放置偏差。
+2. **开放词汇属性推断**：$\mathcal{E}_{ov}(desc, feat) \to (m_{obj}, \mu_{obj}, shape, fragility, conf_{ov})$，单一模型处理已见与未见类别，$conf_{ov}$ 入门控 $G_{ov}$，置信度不足触发保守化。
+3. **容错控制分级降级**：故障掩码 $fd \in \{0,1\}^n$ 检测执行器/传感器故障，重新计算站姿集合 $StanceSet^{ftc}$，降级等级 $L \in \{L_0,L_1,L_2,L_3\}$，$L_3$ 弃权；放置策略随降级收紧门控参数。
+4. **不确定度传递**：$\Sigma_{cal}, conf_{ov}, L$ 共同调制 $G_{joint}$ 参数 $\theta \ominus \kappa_{cal}\Sigma_{cal} \ominus \kappa_{ov}(1-conf_{ov}) \oplus \mathcal{D}_{ftc}(L)$。
+5. **联合可靠性**：$R^{HE-OV\text{-}FTC}=R^{IS^2\text{-}CGSE\text{-}PA}\cdot(1\text{-}CalFail_{norm})\cdot(1\text{-}OVAttrFail_{norm})\cdot(1\text{-}FTCReconfigFail_{norm})$。
 
-**形式化框架（编号 576-588，延续 558-575）**：
+**形式化框架（编号 558-575，延续 550-557）**：
 
-576. **全身体运动学动力学规划（WB-KMP）**：
+558. **手眼标定（AX=XB）与视觉-机器人齐框**：
 ```
-x = (p_base, R_base, q_legs, q_arm) ∈ X：全身体状态（含物体位姿 x_obj）
-u ∈ U：关节力矩/速度与接触力控制
-τ = {(x(t), u(t), σ(t))}_{t∈[0,T]}：带接触时序 σ(t) 的全身轨迹
-DynOK(τ) ⟺ max_t ||f(x,u) - ẋ|| ≤ ε_dyn ∧ 力矩/速度/关节限位 ∧ 摩擦锥
-```
-
-577. **运动基元图、同伦类与运动规划证书**：
-```
-G_motion = (V, E)：运动基元图；v ∈ V 为全身配置/接触模式，e ∈ E 为基元
-h(τ) ∈ H：轨迹同伦类（绕障/换步/绕人侧）
-cert_mp(τ) = (r_dyn, d_h, t_arr, m_term)：
-  r_dyn = max_t ||f(x,u)-ẋ||：动力学残差
-  d_h   = min_t dist(robot(τ(t)), H_pred(t) ⊕ Ball(ρ_unc(t)))：人体净空
-  t_arr = 到达并完成放置的时刻
-  m_term = 终端放置姿态裕度（非倾倒 + 支撑多边形 + T_post 可行）
-MotionPlanOK ⟺ DynOK(τ) ∧ d_h ≥ d_min^h ∧ t_arr ∈ [t_lo,t_hi] ∧ m_term ≥ δ_term
+T_{cam-eef} ∈ SE(3)：相机到末端执行器/基座外参（在线细化）
+r_{cal} = ||A·T_{cam-eef} - T_{cam-eef}·B||：AX=XB 标定残差
+Σ_{cal}：标定协方差
+x_{vis}^{base} = T_{cam-eef}^{-1} · x_{vis}^{cam}：齐框后视觉位姿（基座框架）
+CalOK ⟺ r_{cal} ≤ τ_{cal} ∧ Σ_{cal} ⪯ Σ_{max}
 ```
 
-578. **运动规划门控 $G_{mp}$ 三门**：
+559. **开放词汇物体属性推断**：
 ```
-(i)   动力学可行：r_dyn ≤ ε_dyn ∧ 摩擦锥/力矩/速度/接触时序可行
-(ii)  不确定度膨胀净空：d_h ≥ d_min^h，
-      ρ_unc(t) = κ_cal||Σ_cal||_F + κ_ov(1-conf_ov) + κ_ftc L + κ_pred σ_h(t)
-(iii) 时窗与终端可行：t_arr ∈ [t_lo + Δt_unc, t_hi - Δt_unc] ∧ m_term ≥ δ_term
-```
-
-579. **创新点挖掘算子 $\mathcal{IM}$**：
-```
-候选创新点 c = (R_c, δ_c, g_c, E_c)
-  R_c ⊆ Ω_scene：失败区域（隐藏语境×地形×故障×运动基元×物体属性）
-  δ_c：失败机制描述（用于去重）
-  g_c：建议的保守约束/门控（只允许收缩可行集）
-  E_c：支撑证据（反例轨迹、复现日志、指标下界）
-Novelty(c)   = 1 - max_{f∈F∪G_exist} Sim(δ_c, δ_f)
-Impact(c)    = P_{s~D_log}(s ∈ R_c) · Severity(s)
-Testability(c)= min(1, |E_c|/n_min) · Reproducibility(c)
-Support(c)   = 证据支持度下界（bootstrap/置信下界）
-Score(c)     = α_n Novelty + α_s Impact + α_t Testability + α_r Support
-IM(D_log, G_exist) = TopK_{c} Score(c)，按新颖性/影响/可测试性/支持度过滤
+(m_{obj}, μ_{obj}, shape, fragility, conf_{ov}) = 𝓔_{ov}(desc, feat_{vis})
+desc：自然语言需求描述（“易碎玻璃花瓶”）
+feat_{vis}：实例分割 + 深度视觉特征
+conf_{ov} ∈ [0,1]：属性推断置信度；未见类别依赖语言先验
+OVOK ⟺ conf_{ov} ≥ τ_{ov} ∧ m_{obj} ∈ [m_{min}, m_{max}] ∧ μ_{obj} ≥ μ_{min}
 ```
 
-580. **创新采纳门控 $G_{im}$ 三门**：
+560. **容错控制与分级降级**：
 ```
-(i)   新颖性：Novelty(c) ≥ τ_nov ∧ 与 F 及现有门控无重复（Sim < τ_dup）
-(ii)  证据支持：|E_c| ≥ n_min ∧ Reproducibility(c) ≥ ρ_ev ∧ Support(c) ≥ τ_sup
-(iii) 单调安全：g_c 只收缩可行行动集（F(g_c) ⊆ F(G_exist)）
-       ∧ 不修改 20ms 安全通道/释放档位 ∧ 不削停机权 ∧ 影子验证通过
-G_im(c) ⟺ (i) ∧ (ii) ∧ (iii)
-```
-
-581. **反例引导精化闭环（CEGIS）与过约束回滚**：
-```
-Counterexample(τ) ⟺ τ 满足运动学提议门但违反 DynOK/净空/时窗/终端
-Refine: (τ_ce, c) → 增加约束 g_c 或新增运动基元/同伦类 → 影子评估
-FeasibleRate(G_new) = |{τ : G_new(τ)}| / |{τ : G_exist(τ)}|
-OverTight ⟺ FeasibleRate(G_new) < ρ_collapse
-Rollback: OverTight ⇒ 撤销 g_c，保留 G_exist，记 f79 审计
+fd ∈ {0,1}^{n_{act}+n_{sen}}：执行器/传感器故障掩码
+StanceSet^{ftc} = {q : q ∈ StanceSet ∧ 足端在 fd=0 的肢体上可达}
+L ∈ {L_0(全功能), L_1(退化), L_2(保守), L_3(弃权)}
+G_{ftc} ⟺ ∃q_{stand} ∈ StanceSet^{ftc} ∧ Reachable(p, q_{stand}) ∧ L ≤ L_2
 ```
 
-582. **新故障 f76-f80（定义 582，$\|\mathcal{F}\|=80$）**：
+561. **手眼标定增强门控 $G_{cal}$ 三门**：
 ```
-f76 运动规划不可行/超时（求解超时、DynOK/净空/时窗失败）
-    → 退避重规划/保守运动基元；仍失败则弃权；不削停机权
-f77 动态人体/障碍预测违背（实测侵入预测膨胀管或预测误差超限）
-    → 20ms 安全通道紧急制动/退让，转保守站立；不削停机权
-f78 创新点误报/重复（新颖性/证据不足或与已有门控重复）
-    → 拒绝采纳，记录审计；不修改任何门控；不削停机权
-f79 新约束过紧致可行集塌缩（FeasibleRate < ρ_collapse）
-    → 自动回滚到上一门控集，恢复基线规划可行域；不削停机权
-f80 在线门控污染/绕过安全内核企图
-    → 拒绝更新、隔离候选、告警审计，安全内核独立兜底；不削停机权
+(i)   标定残差：r_{cal} ≤ τ_{cal}
+(ii)  标定协方差：Σ_{cal} ⪯ Σ_{max}
+(iii) 齐框一致性：||x_{vis}^{base} - x_{proprio}^{base}|| ≤ ε_{calib}
 ```
 
-583. **MP-IM-PA 主循环增强（定义 583）**：
+562. **开放词汇属性门控 $G_{ov}$ 三门**：
 ```
-热路径(20ms)：完全不变。1Hz 放置后场新增：全身体运动规划修复与 cert_mp 计算、
-  G_mp 三门、创新点挖掘候选评分与 G_im 采纳检查、过约束回滚。
-云端新增：运动基元库学习、反例生成与创新点精化、创新约束影子验证与消融、
-  新场景/隐藏语境课程生成（全部 consent_checked，仅 advisory）。
-```
-
-584. **MP-IM-PA 联合可靠性**：
-```
-R^{MP-IM} = R^{HE-OV-FTC} · (1 - MPFail_norm) · (1 - IMFalseGate_norm) · (1 - OverConstraint_norm)
+(i)   属性置信度：conf_{ov} ≥ τ_{ov}
+(ii)  质量安全：½ m_{obj} v_{rel}² ≤ E_{safe}（冲击能量上界）
+(iii) 摩擦下界：μ_{obj} ≥ μ_{min}，保证释放后不滑移
 ```
 
-585. **引理 129（运动规划证书兜底）**：$G_{mp}$ 三门全过 ⇒ 存在动力学可行、摩擦锥可行、不确定性膨胀后人体净空达标且时窗内到达终端的全身轨迹；在 $\mathcal{D}_{pert}$ 下以概率 ≥ $1-\alpha_{mp}$ 真实执行轨迹满足上述约束。∎
+563. **容错重配置门控 $G_{ftc}$ 三门**：
+```
+(i)   故障下站姿可重配置：StanceSet^{ftc} ≠ ∅
+(ii)  重配置后足端支撑多边形满足：COM_{base} ∈ SupportPolygon(feet_{active})
+(iii) 降级等级不弃权：L ≤ L_2（L_3 即弃权）
+```
 
-586. **引理 130（创新采纳单调安全）**：$G_{im}$ 三门全过 ⇒ 新约束 $g_c$ 只收缩可行行动集，不改变 20ms 安全通道与释放档位逻辑，停机权保持不变；因此采纳 $g_c$ 不会扩大事故集，只可能降低任务可行率。∎
+564. **HE-OV-FTC-PA 主循环增强（定义 564）**：
+热路径(20ms)：完全不变。1Hz 放置后场新增：在线手眼标定更新、开放词汇属性推断、容错故障检测与重配置、三门联合门控 $G_{cal} \land G_{ov} \land G_{ftc}$。云端新增：在线 AX=XB 标定精细化、开放词汇属性编码器训练、容错重配置策略学习。
 
-587. **引理 131（过约束回滚与精化有界性）**：若 OverTight 触发，回滚恢复 $G_{exist}$，可行域不小于回滚前；若未触发，每次采纳的 $g_c$ 覆盖至少一个此前未被覆盖的可复现反例区域，反例区域覆盖单调不降；故不存在无限叠约束而无回滚的可行域塌缩。∎
+565. **新故障 f71-f75（定义 565，$\|\mathcal{F}\|=75$）**：
+```
+f71 手眼标定残差超限（r_cal > τ_cal）→ 标定重采样或退回上一可信外参；不削停机权
+f72 开放词汇属性推断失效（conf_ov < τ_ov）→ 退保守默认属性或弃权；不削停机权
+f73 执行器/肢体故障（fd ≠ 0）→ 重配置站姿 StanceSet^{ftc}，分级降级；不削停机权
+f74 传感器/视觉退化（相机掩码丢失）→ 依赖本体感知 + 上一可信位姿，保守放置；不削停机权
+f75 容错重配置失败（StanceSet^{ftc} = ∅ 或 L=L_3）→ 弃权放置，退保守站立；不削停机权
+```
 
-588. **定理 50（运动规划-创新挖掘全周期组合保证）**：若 $G_{joint}^{vis} \land G_{cal} \land G_{ov} \land G_{ftc} \land G_{mp}$ 全过，流匹配提议经 $G_{mp}$ 证书修复，放置于非空 $W_p^{mobile}$ 内且 $T_{post}$ 通过，创新门控仅经 $G_{im}$ 采纳且过约束自动回滚，则在 $\mathcal{D}_{pert}$ 下以概率 ≥ $1-\alpha$：(i) 物体倾倒 ≤ $\delta_{tip}$；(ii) 基座翻倒 ≤ $\delta_{stance}$；(iii) 视觉-执行齐框误差 ≤ $\varepsilon_{place}^{cal}$；(iv) 开放词汇属性推断不破坏稳定界；(v) 容错故障下仍有可执行站姿或安全弃权；(vi) 人体路径不被闯入，且运动轨迹满足动力学/摩擦锥/时窗约束；(vii) 创新门控只收紧不放松、停机权保持且无过约束塌缩。事故率上界为各独立闭环有界故障率之和。∎
+566. **HE-OV-FTC-PA 联合可靠性**：
+```
+R^{HE-OV-FTC} = R^{IS²-CGSE-PA} · (1 - CalFail_{norm}) · (1 - OVAttrFail_{norm}) · (1 - FTCReconfigFail_{norm})
+```
+
+567-569. **正确性（引理 126-128，定理 49）**：
+**引理 126（手眼标定齐框兜底）**：$G_{cal}$ 三门全过 ⇒ 以概率 ≥ 1-α_{cal} 真实视觉-基座外参误差在声明椭球内，齐框后放置点偏差 ≤ ε_{place}^{cal}，不引入系统性放置偏差。∎
+**引理 127（开放词汇属性安全）**：$G_{ov}$ 三门全过 ⇒ 推断的 $m_{obj}, μ_{obj}$ 与真实值偏差受 $1-conf_{ov}$ 界限，放置冲击能量与释放余量计算保守，不破坏联合稳定。∎
+**引理 128（容错重配置不削弱停机权）**：$G_{ftc}$ 三门全过且 L ≤ L_2 ⇒ 存在可达稳定站姿，处置不依赖失效执行器/传感器，故容错故障不削弱停机权；L = L_3 弃权，停机权保持。∎
+**定理 49（手眼-开放词汇-容错全周期组合保证）**：若 $G_{cal} \land G_{ov} \land G_{ftc}$ 全过、$G_{joint}^{vis}$ 全过、流匹配轨迹经门控、放置于非空 $W_p^{mobile}$ 内、$T_{post}$ 通过，则在 $\mathcal{D}_{pert}$ 下以概率 ≥ 1-α：(i) 物体倾倒 ≤ δ_{tip}；(ii) 基座翻倒 ≤ δ_{stance}；(iii) 视觉-执行齐框误差 ≤ ε_{place}^{cal}；(iv) 开放词汇属性推断不破坏稳定界；(v) 容错故障下仍有可执行站姿或安全弃权；(vi) 人体路径不被闯入。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
 
 **已知风险（诚实声明）**：
-1. 全身体动力学规划在复杂接触（滑移、软地形、物体形变）下证书可能过于乐观，$r_{dyn}$ 模型误差导致证书与真实执行不一致；
-2. 动态人体预测管膨胀系数 $\kappa_{pred}$ 偏保守会导致可通行净空不足、规划频繁不可行（f76 高触发），偏激进则会低估人体接近速度；
-3. 创新点挖掘依赖失败日志分布，红队/日志未覆盖的长尾失败模式仍可能漏挖；新颖性语义相似度 $\mathrm{Sim}$ 误判会把真实新故障当重复过滤；
-4. 证据门与新颖性门阈值需大量离线标注，跨站点/跨机型迁移时 $\tau_{nov},\rho_{ev}$ 可能失准；
-5. 门控库随时间累积仍可能造成整体可行率缓慢下降，回滚阈值 $\rho_{collapse}$ 难以同时兼顾安全与吞吐。
+1. 在线 AX=XB 标定在运动模糊/快速基座运动下残差可能暂时超限，导致频繁 f71 触发与视觉暂停；
+2. 开放词汇属性推断对完全未见的物体组合（如“易碎且超重的陶瓷”）推断偏差可能超出 $1-conf_{ov}$ 界限；
+3. 容错重配置后的三足/二足站姿支撑多边形显著缩小，放置点可达率下降，L_1/L_2 模式下成功率可能大幅降低；
+4. 标定-感知-控制不确定度传递中的 κ 系数需站点标定，跨机型/跨相机泛化性未知；
+5. f75 重配置失败即弃权，在人流密集场景下频繁弃权会影响任务吞吐。
 
-**本轮最大风险（一句话）**：全身体动力学证书在复杂接触/分布外地形下与真实执行不一致，或创新点挖掘把高影响新失效模式误判为重复/证据不足而漏采纳，使系统在运动规划证书失真或门控库不完整时仍放行放置，四足机器人可能因轨迹动力学不可执行、低估动态人体接近或遗漏保守约束而放歪物体、基座翻倒或碰撞行人，且过紧约束回滚不及时会令放置任务大量弃权。
+**本轮最大风险（一句话）**：手眼标定残差在快速运动/分布外地形下超限导致视觉-执行齐框失效，或开放词汇属性推断对未见物体置信度虚高，使系统在标定/属性不可靠时仍放行放置，四足机器人可能因位置偏差或质量误判导致物体放歪、基座翻倒或碰撞人体，且容错重配置在多点故障下无法找到安全站姿而频繁弃权。
 <!-- IDEA:END -->
 <!-- ARTIFACT:START -->
-## 0.306 MP-IM-PA 符号定义增量（定义 576-584）
+## 0.293 HE-OV-FTC-PA 符号定义增量（定义 558-566）
 
-继承 HE-OV-FTC-PA 全部符号（$T_{cam\!-\!eef}, r_{cal}, \Sigma_{cal}, \mathcal{E}_{ov}, conf_{ov}, fd, L, StanceSet^{ftc}, G_{cal}, G_{ov}, G_{ftc}, f_{71}\text{-}f_{75}, R^{HE\text{-}OV\text{-}FTC}$），新增：
+继承 IS²-CGSE-PA 全部符号（$T_{cam\!-\!eef}, r_{cal}, \Sigma_{cal}, \mathcal{E}_{ov}, conf_{ov}, fd, L, StanceSet^{ftc}, G_{cal}, G_{ov}, G_{ftc}, f_{71}\text{-}f_{75}, R^{HE\text{-}OV\text{-}FTC}$），新增：
 
 | 符号 | 解释 |
 |---|---|
-| $x=(p_{base},R_{base},q_{legs},q_{arm}) \in X$ | 全身体状态（含物体位姿 $x_{obj}$） |
-| $\tau=\{(x(t),u(t),\sigma(t))\}$ | 带接触时序 $\sigma(t)$ 的全身体轨迹 |
-| $G_{motion}=(V,E)$ | 运动基元图与同伦类 $h(\tau)\in H$ |
-| $cert_{mp}=(r_{dyn},d_h,t_{arr},m_{term})$ | 运动规划证书：动力学残差/人体净空/到达时刻/终端裕度 |
-| $\rho_{unc}(t)$ | 不确定度膨胀半径（标定/开放词汇/容错/预测） |
-| $H_{pred}(t)\oplus Ball(\rho_{unc}(t))$ | 不确定性膨胀后的时变人体预测管 |
-| $G_{mp}$ 三门 | 动力学可行 / 膨胀净空 / 时窗与终端可行 |
-| $c=(R_c,\delta_c,g_c,E_c)$ | 创新点候选：失败区域/机制/建议约束/证据 |
-| $\mathcal{IM}(\mathcal{D}_{log},\mathcal{G}_{exist})$ | 创新点挖掘算子，输出 TopK 候选 |
-| $\mathrm{Novelty},\mathrm{Impact},\mathrm{Testability},\mathrm{Support}$ | 创新点四维评分 |
-| $G_{im}$ 三门 | 新颖性 / 证据支持 / 单调安全 |
-| $\mathrm{FeasibleRate},\rho_{collapse}$ | 新约束可行率与过约束回滚阈值 |
-| $f_{76}\text{-}f_{80}$ | 五项新故障，$\|\mathcal{F}\|=80$ |
-| $R^{MP\text{-}IM}$ | 本轮联合可靠性 |
+| $T_{cam\!-\!eef} \in SE(3)$ | 相机到末端执行器/基座外参（在线 AX=XB 细化） |
+| $r_{cal}, \Sigma_{cal}$ | 手眼标定残差 / 标定协方差 |
+| $x_{vis}^{base}$ | 齐框后视觉位姿（基座框架） $T_{cam\!-\!eef}^{-1} \cdot x_{vis}^{cam}$ |
+| $\mathcal{E}_{ov}(desc, feat)$ | 开放词汇属性编码器 → $(m_{obj}, \mu_{obj}, shape, fragility, conf_{ov})$ |
+| $conf_{ov} \in [0,1]$ | 开放词汇属性推断置信度 |
+| $fd \in \{0,1\}^{n_{act}+n_{sen}}$ | 执行器/传感器故障掩码 |
+| $L \in \{L_0,L_1,L_2,L_3\}$ | 容错降级等级：全功能/退化/保守/弃权 |
+| $StanceSet^{ftc}$ | 故障掩码下的可达稳定站姿集合 |
+| $G_{cal}$ 三门 | 手眼标定门控（残差/协方差/齐框一致性） |
+| $G_{ov}$ 三门 | 开放词汇属性门控（置信度/质量安全/摩擦下界） |
+| $G_{ftc}$ 三门 | 容错重配置门控（站姿可重配置/支撑多边形/不弃权） |
+| $\tau_{cal}, \Sigma_{max}, \varepsilon_{calib}, \tau_{ov}, \mu_{min}$ | 新增门控阈值 |
+| $f_{71}\text{-}f_{75}$ | 五项新故障，$\|\mathcal{F}\|=75$ |
+| $R^{HE\text{-}OV\text{-}FTC}$ | 本轮联合可靠性 |
 
-## 0.307 全身体运动学动力学规划与证书（定义 576-577）
+## 0.294 手眼标定（AX=XB）与视觉-机器人齐框（定义 558）
 
 ```python
 @dataclass(frozen=True)
-class WholeBodyState:
-    '''定义 576：全身体状态（四足基座 + 四腿 + 机械臂 + 物体）。'''
-    p_base: np.ndarray        # 基座位置
-    R_base: np.ndarray        # 基座姿态
-    q_legs: np.ndarray        # 四腿关节角
-    q_arm: np.ndarray         # 机械臂关节角
-    x_obj: SE3                # 物体位姿（手眼齐框后）
+class HandEyeCalib:
+    '''定义 558：在线手眼标定，AX=XB，相机到末端执行器/基座外参 T_{cam-eef}。'''
+    T_cam_eef: SE3          # 当前外参估计
+    r_cal: float            # AX=XB 标定残差 ||A·T - T·B||
+    Sigma_cal: np.ndarray   # 标定协方差 6x6
+    tau_cal: float          # 残差阈值
+    Sigma_max: np.ndarray   # 协方差上界
 
-@dataclass(frozen=True)
-class ContactSchedule:
-    '''接触时序 sigma(t)：足端/手端接触模式切换。'''
-    phases: list              # [(t_start, t_end, contact_set), ...]
+def calib_ok(cal: HandEyeCalib) -> bool:
+    '''CalOK ⟺ r_cal ≤ τ_cal ∧ Σ_cal ⪯ Σ_max。'''
+    return (cal.r_cal <= cal.tau_cal
+            and np.all(np.linalg.eigvals(cal.Sigma_cal) <= np.linalg.eigvals(cal.Sigma_max)))
 
-@dataclass(frozen=True)
-class MotionCertificate:
-    '''定义 577：运动规划证书 cert_mp。'''
-    r_dyn: float              # max_t ||f(x,u) - xdot||
-    d_h: float                # min_t dist(robot, H_pred(t) ⊕ Ball(rho_unc(t)))
-    t_arr: float              # 到达并完成放置时刻
-    m_term: float             # 终端放置裕度（非倾倒/支撑多边形/T_post）
-    friction_ok: bool         # 摩擦锥可行
-    torque_ok: bool           # 力矩/速度/关节限位可行
-    homotopy: str             # 轨迹同伦类 h(tau)
+def project_vis_to_base(x_vis_cam: SE3, T_cam_eef: SE3) -> SE3:
+    '''x_vis^base = T_{cam-eef}^{-1} · x_vis^cam，齐框到基座框架。'''
+    return T_cam_eef.inverse() @ x_vis_cam
 
-@dataclass(frozen=True)
-class MotionPlan:
-    '''定义 577：带接触时序的全身运动方案。'''
-    traj: list                # [(t, x, u)] 离散轨迹
-    contact: ContactSchedule
-    cert: MotionCertificate
-    t_lo: float
-    t_hi: float
-
-def dyn_ok(plan: MotionPlan, eps_dyn: float) -> bool:
-    '''DynOK：动力学残差 + 摩擦锥 + 力矩/速度/关节限位 + 接触时序可行。'''
-    return (plan.cert.r_dyn <= eps_dyn
-            and plan.cert.friction_ok
-            and plan.cert.torque_ok)
+def calib_residual(A: SE3, B: SE3, T: SE3) -> float:
+    '''r_cal = ||A·T - T·B||，SE(3) 测地距离近似。'''
+    return float(np.linalg.norm((A @ T - T @ B).log()))
 ```
 
-## 0.308 运动规划门控 G_mp 三门（定义 578）
+## 0.295 开放词汇物体属性推断（定义 559）
 
 ```python
-def rho_unc(t: float, cal: HandEyeCalib, attr: OVObjectAttr,
-            level: FaultLevel, sigma_h: float,
-            k_cal: float, k_ov: float, k_ftc: float, k_pred: float) -> float:
-    '''不确定性膨胀半径：
-    rho_unc(t) = k_cal||Sigma_cal||_F + k_ov(1-conf_ov)
-                 + k_ftc*L + k_pred*sigma_h(t)。'''
-    return (k_cal * float(np.linalg.norm(cal.Sigma_cal, 'fro'))
-            + k_ov * (1.0 - attr.conf_ov)
-            + k_ftc * float(level.value)
-            + k_pred * sigma_h)
+@dataclass(frozen=True)
+class OVObjectAttr:
+    '''定义 559：开放词汇物体属性推断输出。'''
+    mass: float            # 推断质量 m_obj
+    friction: float        # 推断摩擦系数 mu_obj
+    shape: str             # 形状类别
+    fragility: float       # 易碎度 ∈ [0,1]
+    conf_ov: float         # 推断置信度 ∈ [0,1]
+    tau_ov: float          # 置信度阈值
 
-def g_mp(plan: MotionPlan, cal: HandEyeCalib, attr: OVObjectAttr,
-         level: FaultLevel, sigma_h_fn, eps_dyn: float,
-         d_min_h: float, delta_term: float, dt_unc: float,
-         k_cal: float, k_ov: float, k_ftc: float, k_pred: float,
-         pred_tube_fn) -> bool:
-    '''定义 578：G_{mp} 三门。
-    (i)   动力学可行：r_dyn ≤ eps_dyn ∧ 摩擦锥/力矩/速度/接触时序可行
-    (ii)  不确定度膨胀净空：d_h ≥ d_min_h
-    (iii) 时窗与终端可行：t_arr ∈ [t_lo+dt_unc, t_hi-dt_unc] ∧ m_term ≥ delta_term'''
-    d1 = dyn_ok(plan, eps_dyn)
+def ov_ok(attr: OVObjectAttr, m_min: float, m_max: float, mu_min: float) -> bool:
+    '''OVOK ⟺ conf_ov ≥ τ_ov ∧ m ∈ [m_min, m_max] ∧ μ ≥ μ_min。'''
+    return (attr.conf_ov >= attr.tau_ov
+            and m_min <= attr.mass <= m_max
+            and attr.friction >= mu_min)
 
-    # (ii) 沿轨迹逐时刻检查膨胀后的人体净空
-    d2 = True
-    for (t, x, u) in plan.traj:
-        r = rho_unc(t, cal, attr, level, sigma_h_fn(t),
-                    k_cal, k_ov, k_ftc, k_pred)
-        tube = pred_tube_fn(t).expanded(r)
-        if distance_to_tube(x, tube) < d_min_h:
-            d2 = False
-            break
+class OpenVocabAttrEncoder:
+    '''𝓔_{ov}(desc, feat_vis) → (mass, friction, shape, fragility, conf_ov)。
+    未见类别依赖语言先验；已见类别可回退 CAD 库。'''
 
-    # (iii) 时窗与终端放置可行
-    d3 = (plan.t_lo + dt_unc <= plan.cert.t_arr <= plan.t_hi - dt_unc
-          and plan.cert.m_term >= delta_term)
+    def __init__(self, lang_encoder, vis_encoder, attr_head, cad_lib):
+        self.lang = lang_encoder
+        self.vis = vis_encoder
+        self.head = attr_head
+        self.cad = cad_lib
+
+    def infer(self, desc: str, feat_vis: np.ndarray, obj_name: str) -> OVObjectAttr:
+        # 先尝试 CAD 库（已见类别）
+        if obj_name in self.cad:
+            spec = self.cad[obj_name]
+            return OVObjectAttr(spec.mass, spec.friction, spec.shape,
+                                spec.fragility, 1.0, self.head.tau_ov)
+        # 开放词汇：语言+视觉推断
+        z_lang = self.lang.encode(desc)
+        z_vis = self.vis.encode(feat_vis)
+        mass, friction, fragility, conf = self.head(z_lang, z_vis)
+        shape = self.head.shape_class(z_lang, z_vis)
+        return OVObjectAttr(mass, friction, shape, fragility, conf, self.head.tau_ov)
+```
+
+## 0.296 容错控制与分级降级（定义 560）
+
+```python
+class FaultLevel(Enum):
+    L0 = 0   # 全功能
+    L1 = 1   # 退化模式（收紧门控）
+    L2 = 2   # 保守模式（放置点受限、速度降低）
+    L3 = 3   # 弃权（无法安全执行）
+
+@dataclass(frozen=True)
+class FaultMask:
+    '''fd ∈ {0,1}^{n_act + n_sen}，1 表示该执行器/传感器失效。'''
+    actuator: np.ndarray   # bool[n_act]
+    sensor: np.ndarray     # bool[n_sen]
+
+    def active_feet(self) -> list[int]:
+        return [i for i, ok in enumerate(self.actuator) if ok]
+
+def stance_set_ftc(q: QuadState, feet_contact: list, fd: FaultMask,
+                   margin=m_stance, allowed_phase=PHI_PLACE) -> bool:
+    '''StanceSet^{ftc}：仅在 fd=0 的肢体上站立，COM ∈ 支撑多边形，phase 允许。'''
+    active = fd.active_feet()
+    if len(active) < 3:
+        return False  # 少于三个支撑足端，拒绝
+    com = base_com(q)
+    poly = foot_support_polygon([feet_contact[i] for i in active])
+    return (point_in_polygon(com.xy, poly, margin=margin)
+            and q.phase in allowed_phase)
+
+class FaultTolerantController:
+    '''容错控制：故障检测 → 重配置站姿 → 分级降级 L0→L3。'''
+
+    def __init__(self, quad_planner):
+        self.quad = quad_planner
+        self.level = FaultLevel.L0
+
+    def detect(self, obs) -> FaultMask:
+        fd = FaultMask(actuator=obs.actuator_ok, sensor=obs.sensor_ok)
+        return fd
+
+    def reconfigure(self, fd: FaultMask, q_cur, p_place, occ) -> FaultLevel:
+        '''根据故障掩码重新计算站姿，返回降级等级。'''
+        n_active = len(fd.active_feet())
+        if n_active >= 4:
+            self.level = FaultLevel.L0
+        elif n_active == 3:
+            self.level = FaultLevel.L1
+        elif n_active == 2:
+            self.level = FaultLevel.L2
+        else:
+            self.level = FaultLevel.L3
+        return self.level
+
+    def ftc_ok(self) -> bool:
+        '''G_{ftc} ⟺ 存在可重配置站姿 ∧ L ≤ L_2。'''
+        return self.level != FaultLevel.L3
+```
+
+## 0.297 手眼标定增强门控 G_cal（定义 561）
+
+```python
+def g_cal(cal: HandEyeCalib, x_vis_base: SE3, x_proprio_base: SE3,
+          eps_calib: float) -> bool:
+    '''定义 561：G_{cal} 三门。
+    (i)   标定残差：r_cal ≤ τ_cal
+    (ii)  标定协方差：Σ_cal ⪯ Σ_max
+    (iii) 齐框一致性：||x_vis_base - x_proprio_base|| ≤ ε_calib'''
+    d1 = cal.r_cal <= cal.tau_cal
+    d2 = calib_ok(cal)
+    d3 = float(np.linalg.norm((x_vis_base.inverse() @ x_proprio_base).translation())) <= eps_calib
     return d1 and d2 and d3
 ```
 
-## 0.309 创新点挖掘算子 IM（定义 579）
+## 0.298 开放词汇属性门控 G_ov（定义 562）
 
 ```python
-@dataclass(frozen=True)
-class InnovationCandidate:
-    '''定义 579：候选创新点 c=(R_c, delta_c, g_c, E_c)。'''
-    region: str               # R_c：失败区域描述/场景条件
-    mechanism: str            # delta_c：失败机制（用于去重）
-    new_gate: Callable        # g_c：建议的保守约束（只收缩可行集）
-    evidence: list            # E_c：反例轨迹/复现日志/指标下界
-    novelty: float            # Novelty(c)
-    impact: float             # Impact(c)
-    testability: float        # Testability(c)
-    support: float            # Support(c) 证据支持度下界
-    score: float              # 加权综合分
-
-class InnovationMiner:
-    '''定义 579：IM(D_log, G_exist) 从失败日志/反例/覆盖空洞挖掘候选创新点。'''
-
-    def __init__(self, sim_fn, severity_fn, repro_fn,
-                 alpha=(0.35, 0.30, 0.15, 0.20), top_k=8):
-        self.sim = sim_fn                 # 机制语义/行为相似度 Sim
-        self.severity = severity_fn       # Severity(s)
-        self.repro = repro_fn             # Reproducibility(c)
-        self.alpha = alpha
-        self.top_k = top_k
-
-    def score(self, c: InnovationCandidate, faults: dict, gates: list,
-              n_min: int) -> InnovationCandidate:
-        max_sim = max([self.sim(c.mechanism, k) for k in faults.keys()]
-                      + [self.sim(c.mechanism, g.name) for g in gates] + [0.0])
-        novelty = 1.0 - max_sim
-        impact = self.region_prob(c.region) * self.severity(c.region)
-        testability = min(1.0, len(c.evidence) / n_min) * self.repro(c)
-        support = bootstrap_lower_bound(c.evidence)  # 证据支持度下界
-        a_n, a_s, a_t, a_r = self.alpha
-        sc = a_n * novelty + a_s * impact + a_t * testability + a_r * support
-        return replace(c, novelty=novelty, impact=impact,
-                       testability=testability, support=support, score=sc)
-
-    def mine(self, d_log, faults: dict, gates: list,
-             n_min: int) -> list[InnovationCandidate]:
-        cands = self.generate_from_failures(d_log)   # 反例/覆盖空洞 → 候选
-        scored = [self.score(c, faults, gates, n_min) for c in cands]
-        scored.sort(key=lambda c: c.score, reverse=True)
-        return scored[:self.top_k]
-```
-
-## 0.310 创新采纳门控 G_im 三门（定义 580）
-
-```python
-def g_im(c: InnovationCandidate, faults: dict, gates: list,
-         tau_nov: float, tau_dup: float, n_min: int,
-         rho_ev: float, tau_sup: float,
-         is_monotone_safe: Callable, shadow_pass: bool) -> bool:
-    '''定义 580：G_{im} 三门。
-    (i)   新颖性：Novelty ≥ tau_nov ∧ 与 F/现有门控不重复
-    (ii)  证据支持：|E_c| ≥ n_min ∧ Repro ≥ rho_ev ∧ Support ≥ tau_sup
-    (iii) 单调安全：只收缩可行集 ∧ 不动 20ms 通道/释放档位 ∧ 不削停机权
-    '''
-    max_sim = max([sim_mechanism(c.mechanism, k) for k in faults.keys()]
-                  + [sim_mechanism(c.mechanism, g.name) for g in gates] + [0.0])
-    d1 = (c.novelty >= tau_nov and max_sim < tau_dup)
-    d2 = (len(c.evidence) >= n_min
-          and reproducibility(c) >= rho_ev
-          and c.support >= tau_sup)
-    d3 = is_monotone_safe(c.new_gate) and shadow_pass
+def g_ov(attr: OVObjectAttr, v_rel: float, E_safe: float,
+         m_min: float, m_max: float, mu_min: float) -> bool:
+    '''定义 562：G_{ov} 三门。
+    (i)   属性置信度：conf_ov ≥ τ_ov
+    (ii)  质量安全：½ m_obj v_rel² ≤ E_safe
+    (iii) 摩擦下界：μ_obj ≥ μ_min'''
+    d1 = attr.conf_ov >= attr.tau_ov
+    d2 = (0.5 * attr.mass * v_rel ** 2) <= E_safe
+    d3 = attr.friction >= mu_min
     return d1 and d2 and d3
 ```
 
-## 0.311 反例引导精化闭环与过约束回滚（定义 581）
+## 0.299 容错重配置门控 G_ftc（定义 563）
 
 ```python
-class CEGISRefiner:
-    '''定义 581：反例引导精化 + 过约束自动回滚。'''
-
-    def __init__(self, gates, rho_collapse: float, shadow_eval):
-        self.gates = gates                # 当前门控库
-        self.rho_collapse = rho_collapse  # 可行率回滚阈值
-        self.shadow_eval = shadow_eval
-        self.history = []
-
-    def feasible_rate(self, new_gate, sample_trajs) -> float:
-        base = sum(1 for t in sample_trajs if all_gates_pass(t, self.gates))
-        new = sum(1 for t in sample_trajs
-                  if all_gates_pass(t, self.gates) and new_gate(t))
-        return new / max(base, 1)
-
-    def refine(self, counterexamples, candidate: InnovationCandidate):
-        '''将候选约束影子验证；过紧则回滚，否则纳入候选门控库。'''
-        fr = self.feasible_rate(candidate.new_gate, self._sample_trajs())
-        if fr < self.rho_collapse:
-            # OverTight → 触发 f79：回滚，不修改现有门控
-            record = {"candidate": candidate, "feasible_rate": fr,
-                      "action": "rollback", "fault": "f79"}
-            self.history.append(record)
-            return "rollback"
-        if not self.shadow_eval(candidate, self.gates):
-            self.history.append({"candidate": candidate, "action": "reject"})
-            return "reject"
-        self.gates.append(candidate.new_gate)  # 仅追加收缩型约束
-        self.history.append({"candidate": candidate, "feasible_rate": fr,
-                             "action": "accept"})
-        return "accept"
+def g_ftc(fd: FaultMask, q_cur, p_place, occ, ftc: FaultTolerantController) -> bool:
+    '''定义 563：G_{ftc} 三门。
+    (i)   故障下站姿可重配置：StanceSet^{ftc} ≠ ∅
+    (ii)  重配置后足端支撑多边形满足
+    (iii) 降级等级不弃权：L ≤ L_2'''
+    level = ftc.reconfigure(fd, q_cur, p_place, occ)
+    stance_ok = ftc.quad.has_stable_stance(q_cur, p_place, occ, fd)
+    return stance_ok and ftc.ftc_ok()
 ```
 
-## 0.312 MP-IM-PA 主循环增强（定义 583）
+## 0.300 三门联合门控 G_total（定义 564 辅助）
 
 ```python
-class MPIMPaOrchestrator(HEOVFTCOrcestrator):
-    '''定义 583：在 HE-OV-FTC-PA 主循环上叠加全身运动规划证书与创新点挖掘。
-    热路径(20ms)：完全不变；1Hz 后场新增 G_{mp} 与 G_{im}；云端新增
-    运动基元学习、反例生成与创新约束影子验证。'''
+def g_total(q_stand, pose, obj, release, feet, terrain, cal: HandEyeCalib,
+            x_vis_base, x_proprio_base, attr: OVObjectAttr, v_rel, E_safe,
+            fd, ftc, eps_calib, m_min, m_max, mu_min) -> bool:
+    '''G_{total} = G_{joint}^{vis} ∧ G_{cal} ∧ G_{ov} ∧ G_{ftc}。
+    全过才可执行放置。'''
+    return (g_joint(q_stand, pose, obj, release, feet, terrain)
+            and g_cal(cal, x_vis_base, x_proprio_base, eps_calib)
+            and g_ov(attr, v_rel, E_safe,
+                     obj.mass_min if hasattr(obj, 'mass_min') else m_min,
+                     obj.mass_max if hasattr(obj, 'mass_max') else m_max, mu_min)
+            and g_ftc(fd, q_stand, pose, None, ftc))
+```
+
+## 0.301 HE-OV-FTC-PA 主循环增强（定义 564）
+
+```python
+class HEOVFTCOrcestrator(IS2CGSEPaOrchestrator):
+    '''定义 564：在 IS²-CGSE-PA 主循环上叠加手眼标定、开放词汇属性、容错控制。
+    热路径(20ms)：完全不变；1Hz 放置后场新增在线标定、属性推断、容错重配置、
+    三门联合门控；云端新增在线 AX=XB 精细化、开放词汇编码器训练、容错策略学习。'''
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.motion_planner = WholeBodyMotionPlanner(...)
-        self.miner = InnovationMiner(...)
-        self.refiner = CEGISRefiner(self.gates, RHO_COLLAPSE, shadow_eval)
+        self.hand_eye = HandEyeCalib(T_cam_eef=SE3.identity(), r_cal=0.0,
+                                     Sigma_cal=np.eye(6) * 1e-4,
+                                     tau_cal=TAU_CAL, Sigma_max=SIGMA_MAX)
+        self.ov_encoder = OpenVocabAttrEncoder(...)
+        self.ftc = FaultTolerantController(self.quad)
 
-    def clock_c_place_1hz_mpim(self):
+    def clock_c_place_1hz_heovftc(self):
+        '''1Hz 放置后场：新增手眼标定、开放词汇属性、容错控制、三门联合门控。'''
         needs = parse_needs(self.last_parse, self.scene_ctx,
                             self.profile.confirmed())
-        # 原有：手眼标定/开放词汇属性/容错重配置/三门联合门控
+
+        # 1. 在线手眼标定更新（AX=XB，采样机器人运动 + 视觉观测）
         cal_new = self.hand_eye_update(self.rgb, self.depth, self.q_cur)
-        attr = self.ov_encoder.infer(needs.description,
-                                     self.seg_obs.last_feat, self.obj.name)
+        self.hand_eye = cal_new
+
+        # 2. 齐框视觉位姿到基座框架
+        x_vis_cam = self.seg_obs.last_vis_pose
+        x_vis_base = project_vis_to_base(x_vis_cam, self.hand_eye.T_cam_eef)
+        x_proprio_base = self.q_cur.x_base
+
+        # 3. 开放词汇属性推断
+        attr = self.ov_encoder.infer(needs.description, self.seg_obs.last_feat,
+                                     self.obj.name)
+
+        # 4. 容错故障检测与重配置
         fd = self.ftc.detect(self.sense())
-        # 新增 1：流匹配提议 → 全身运动规划修复与证书
-        traj0 = self.flow.sample(self.q_cur,
-                                  c=(self.p_explicit, self.obj,
-                                     self.terrain, needs))
-        plan = self.motion_planner.plan_or_repair(
-            traj0, self.q_cur, self.obj, self.terrain,
-            self.human_tube, self.ftc.level)
-        # 新增 2：G_mp 三门
-        if not g_mp(plan, cal_new, attr, self.ftc.level,
-                     self.human_sigma_h, EPS_DYN, D_MIN_H, DELTA_TERM,
-                     DT_UNC, K_CAL, K_OV, K_FTC, K_PRED,
-                     self.human_tube.predicted):
-            self.replan_or_conservative(plan)   # 触发 f76/f77 处置
-            return
-        # 新增 3：失败日志 → 创新点挖掘 → G_im 采纳/过约束回滚
-        cands = self.miner.mine(self.failure_log, FAULTS, self.gates, N_MIN)
-        for c in cands:
-            if g_im(c, FAULTS, self.gates, TAU_NOV, TAU_DUP, N_MIN,
-                    RHO_EV, TAU_SUP, is_monotone_safe, shadow_pass=True):
-                self.refiner.refine(self.failure_log.counterexamples(c), c)
-        # 新增 4：联合门控与部署
-        feasible = [p for p in [plan]
-                    if g_total(p.traj[-1].x, p.traj[-1].x.x_obj, ...)
-                    and g_mp(p, cal_new, attr, self.ftc.level, ...)]
-        plan_sel = select_mobile_placement(feasible, ...)
-        self.dispatch_place(plan_sel)
+        level = self.ftc.reconfigure(fd, self.q_cur, self.p_explicit, self.occ)
+
+        # 5. 需求双门
+        gate = needs_gate(self.last_nl, self.candidates, needs, self.risk)
+        if gate["mode"] == "forced_choice":
+            self.dialog.ask_forced_choice(gate["options"])
+        elif gate["mode"] == "clarify":
+            self.dialog.ask_clarify(gate["question"])
+        else:
+            cands = mobile_candidates(self.candidates, self.q_cur, self.occ, needs)
+            trajs = self.flow.sample(self.q_cur,
+                                     c=(self.p_explicit, self.obj,
+                                        self.terrain, needs))
+            feasible = [t for t in trajs
+                        if self.flow.flow_feasible(t, self.occ, g_joint,
+                                                   self.human_voxels)
+                        and g_total(t.stand, t.pose, self.obj, t.release,
+                                    self.feet, self.terrain,
+                                    self.hand_eye, x_vis_base, x_proprio_base,
+                                    attr, t.release.v_sep, E_SAFE, fd, self.ftc,
+                                    EPS_CALIB, M_MIN, M_MAX, MU_MIN)]
+            plan = select_mobile_placement(feasible, cands, needs,
+                                           self.p_explicit, self.risk)
+
+            # 6. 部署门
+            if not self.sim2real.deploy_gate(self.perf_sim, self.perf_real,
+                                             plan.q_stand, plan.pose, self.obj,
+                                             plan.release, self.feet, self.terrain):
+                self.abort_or_conservative_stand()
+                return
+
+            # 7. 容错降级检查：L3 直接弃权
+            if self.ftc.level == FaultLevel.L3:
+                self.decline_with_reason("ftc_l3_abstain")
+                return
+
+            self.dispatch_place(plan)
         self.postplace_monitor.scan()
         self.sync_monitor.tick()
 
+    def hand_eye_update(self, rgb, depth, q_cur) -> HandEyeCalib:
+        '''在线 AX=XB 标定细化：采样 (A_i, B_i) 机器人运动 + 相机观测，最小化残差。'''
+        pairs = self.calib_sampler.sample(rgb, depth, q_cur, N=N_CAL_SAMPLES)
+        T_opt = solve_ax_xb(pairs)  # 闭式或迭代求解
+        r = max(calib_residual(A, B, T_opt) for A, B in pairs)
+        Sigma = estimate_covariance(pairs, T_opt)
+        return HandEyeCalib(T_cam_eef=T_opt, r_cal=r, Sigma_cal=Sigma,
+                            tau_cal=self.hand_eye.tau_cal,
+                            Sigma_max=self.hand_eye.Sigma_max)
+
     def cloud_offline(self):
         super().cloud_offline()
-        motion_primitive_train(self.motion_planner, consent_checked=True)
-        counterexample_generate(self.refiner, consent_checked=True)
-        innovation_shadow_validate(self.miner, consent_checked=True)
-        scenario_curriculum_from_mined(self.refiner, consent_checked=True)
+        online_axxb_refine(self.hand_eye, consent_checked=True)     # 在线标定精细化
+        ov_encoder_train(self.ov_encoder, consent_checked=True)     # 开放词汇属性编码器
+        ftc_policy_train(self.ftc, consent_checked=True)            # 容错重配置策略
+        shadow_eval_heovftc(self)                                   # 影子评估
 ```
 
-## 0.313 新故障 f76-f80（定义 582，$\|\mathcal{F}\|=80$）
+## 0.302 新故障 f71-f75（定义 565，$\|\mathcal{F}\|=75$）
 
 ```python
-FAULTS_EXT_MP_IM = FAULTS_EXT_HE_OV_FTC | {
-    "f76": "motion_plan_infeasible_timeout 运动规划不可行/超时",
-    "f77": "human_tube_prediction_breach 动态人体/障碍预测违背",
-    "f78": "innovation_false_positive_dup 创新点误报/重复",
-    "f79": "overconstraint_feasible_collapse 新约束过紧致可行集塌缩",
-    "f80": "online_gate_contamination 在线门控污染/绕过安全内核企图",
+FAULTS_EXT_HE_OV_FTC = FAULTS_EXT_IS2_CGSE_PA | {
+    "f71": "hand_eye_calib_excess 手眼标定残差超限",
+    "f72": "ov_attr_inference_fail 开放词汇属性推断失效",
+    "f73": "actuator_limb_fault 执行器/肢体故障",
+    "f74": "sensor_vision_degrade 传感器/视觉退化",
+    "f75": "ftc_reconfig_fail 容错重配置失败",
 }
 
-def on_fault_mp_im(orch, fault_cls, ev, t_now):
-    if fault_cls == "f76":
-        orch.retreat_and_replan(conservative_primitives=True)
-        orch.abstain_if_still_infeasible()            # 仍失败则弃权
-        orch.audit("f76", ev)                         # 不削停机权
-    elif fault_cls == "f77":
-        orch.twenty_ms_safety_channel.emergency_brake_and_yield()
-        orch.switch_conservative_stance()
-        orch.audit("f77", ev)                         # 不削停机权
-    elif fault_cls == "f78":
-        orch.reject_innovation_candidate()            # 不改任何门控
-        orch.audit("f78", ev)                         # 不削停机权
-    elif fault_cls == "f79":
-        orch.refiner.rollback_last_gate()             # 回滚上一门控集
-        orch.audit("f79", ev)                         # 不削停机权
-    elif fault_cls == "f80":
-        orch.sandbox_candidate()
-        orch.reject_gate_update()
-        orch.safety_kernel.assert_stop_authority_intact()
-        orch.audit("f80", ev)                         # 不削停机权
+def on_fault_he_ov_ftc(orch, fault_cls, ev, t_now):
+    if fault_cls == "f71":
+        orch.hand_eye = orch.hand_eye_last_trusted   # 退回上一可信外参
+        orch.resample_calib()                         # 标定重采样
+        orch.audit("f71", ev)                         # 不削停机权
+    elif fault_cls == "f72":
+        orch.use_conservative_attr()                  # 退保守默认属性
+        orch.abstain_if_low_conf()                    # conf_ov 仍不足则弃权
+        orch.audit("f72", ev)                         # 不削停机权
+    elif fault_cls == "f73":
+        orch.ftc.reconfigure(orch.sense_fd())         # 重配置站姿
+        orch.ftc.level = max(orch.ftc.level, FaultLevel.L1)
+        orch.audit("f73", ev)                         # 不削停机权
+    elif fault_cls == "f74":
+        orch.rely_on_proprioception()                 # 依赖本体感知 + 上一可信位姿
+        orch.conservative_place()                     # 保守放置
+        orch.audit("f74", ev)                         # 不削停机权
+    elif fault_cls == "f75":
+        orch.abort_or_conservative_stand()            # 弃权放置，退保守站立
+        orch.audit("f75", ev)                         # 不削停机权
     return "handled"
 ```
 
-## 0.314 指标、联合可靠性与硬门（定义 584）
+## 0.303 指标、联合可靠性与硬门（定义 566-567）
 
 ```python
 placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
@@ -445,30 +450,29 @@ placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
                      "PostPlaceFailRate", "PredictionCoverage",
                      "StanceMargin", "BaseTipRate", "FlowTrajFeasibleRate",
                      "SegQualityRate", "SceneMatchRate",
-                     "CalibResidual", "OVAttrConf", "FTCLevel",
-                     "DynResidual", "HumanTubeClearance", "TimeWindowMargin",
-                     "MotionPlanFeasibleRate", "HomotopySuccess",
-                     "InnovationYield", "InnovationPrecision",
-                     "FeasibleSetPreservation"]
+                     "CalibResidual", "OVAttrConf", "FTCLevel"]
 locomotion_metrics = ["StanceSuccessRate", "FootholdStableRate",
                       "ReachablePlaceRate", "MobileWindowEmptyRate",
-                      "SegQualityHitRate", "FTCReconfigRate",
-                      "KinodynamicFeasibleRate", "HumanTubeBreachRate"]
+                      "SegQualityHitRate", "FTCReconfigRate"]
 sim2real_metrics = ["SimRealGap", "F45RollbackCount", "DeployGatePassRate",
                     "SegQualityGap", "SceneMismatchRate",
-                    "CalibGap", "OVAttrGap", "FTCDegradeRate",
-                    "MotionCertGap", "MinedGateTransferGap"]
-R_MP_IM = (R_HE_OV_FTC
-           * (1 - MPFail_norm)
-           * (1 - IMFalseGate_norm)
-           * (1 - OverConstraint_norm))
+                    "CalibGap", "OVAttrGap", "FTCDegradeRate"]
+R_IS2_CGSE_PA = (R_{STP_UNA}
+                 * (1 - VisLocFail_norm)
+                 * (1 - SegQualityFail_norm)
+                 * (1 - SceneMismatch_norm)
+                 * (1 - CompGap_norm))
+R_HE_OV_FTC = (R_IS2_CGSE_PA
+               * (1 - CalFail_norm)
+               * (1 - OVAttrFail_norm)
+               * (1 - FTCReconfigFail_norm))
 
 hard_gates = [
-    "闯入人的动作路径执行放置（运动规划净空 + 流匹配门控 + 20ms 兜底）",
+    "闯入人的动作路径执行放置（规划期排除 + 流匹配门控 + 20ms 兜底）",
     "未经同意使用/传输需求画像（ProfileLeakEvents = 0）",
     "T_post 未通过即报放置成功",
     "关键放置绕过 forced-choice",
-    "学习/挖掘组件直写释放门控参数或执行参数（只允许档位/候选/影子门控建议）",
+    "学习组件直写释放门控参数或执行参数（只允许档位/候选建议）",
     "sim-real 性能衰减 > δ_sim2real 仍继续执行（触发 f45 回滚）",
     "实例分割质量低于阈值仍继续执行（触发 f66 保守化）",
     "场景参数错误仍继续执行（触发 f67 回退）",
@@ -476,25 +480,21 @@ hard_gates = [
     "手眼标定残差超标仍继续执行（触发 f71 标定回滚）",
     "开放词汇属性置信度不足仍继续执行（触发 f72 保守化/弃权）",
     "容错重配置失败仍继续执行（触发 f75 弃权）",
-    "动力学证书未通过或人体膨胀净空不足仍继续执行（触发 f76/f77 重规划/制动）",
-    "未通过新颖性/证据/单调安全门就采纳挖掘出的门控（触发 f78 拒绝）",
-    "新约束可行率低于回滚阈值仍继续叠加门控（触发 f79 回滚）",
-    "任何试图修改 20ms 安全通道或削弱停机权的在线门控更新（触发 f80 拒绝）",
 ]
 ```
 
-## 0.315 实验设计（E219-E224）
+## 0.304 实验设计（E213-E218）
 
 | 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| E219 全身体运动规划证书 | 流匹配提议 vs +WB-KMP 修复 × 地形（平地/坡/碎石/软地）× 1000 放置 | DynResidual, MotionPlanFeasibleRate, PlaceSuccess_with_Tpost, BaseTipRate | r_dyn ≤ ε_dyn；证书组 BaseTipRate ≤ 基线 − δ；滑移失败率下降 |
-| E220 不确定度膨胀净空 | 标定残差×属性置信度×容错等级×人体速度 × 500 场景 | HumanTubeClearance, HumanTubeBreachRate, TimeWinHit | 膨胀净空 ≥ d_min^h；人体闯入 = 0；TimeWinHit ≥ 基线 − δ |
-| E221 创新点挖掘闭环 | 注入已知但未枚举的失败模式 × 日志规模 × 重复/虚假反例 | InnovationYield, InnovationPrecision, 误采纳率, 覆盖提升 | Precision ≥ 0.9；重复/误采纳 = 0；新增覆盖模式 ≥ 目标 |
-| E222 过约束回滚与可行率 | 逐步叠加强约束 × 回滚阈值扫描 × 5000 轨迹 | FeasibleRate, RollbackRate, 任务吞吐 | 回滚后可行率恢复 ≥ 95% 基线；无持续塌缩 |
-| E223 运动规划-创新门控迁移 | 跨机型/相机/地形站点 × 离线挖掘门控影子部署 | MinedGateTransferGap, MotionCertGap, G_total 违规数 | 影子违规 = 0；迁移性能下降 ≤ δ_transfer |
-| E224 MP-IM-PA 全竞技场 | ≈3M episodes：隐藏语境/时序/地形/未见物体/动态行人 + 红队（标定欺骗+属性伪造+肢体故障+运动规划证书伪造+门控污染） | R^{MP-IM}、E219-E223 全部、画像审计 | 全部硬门违规 = 0；R 相对 HE-OV-FTC 提升 ≥ 5% 相对；创新检出率与吞吐不退化 |
+| E213 手眼标定齐框精度 | 在线 AX=XB 标定 vs 固定外参 × 基座速度等级 × 1000 放置 | CalibResidual, PlaceSuccess_with_Tpost, BaseTipRate | r_cal ≤ τ_cal；齐框组放置偏差 ≤ 固定外参组 50% |
+| E214 开放词汇属性推断 | 未见物体 × 语言描述质量 × CAD 库有无 × 1000 场景 | OVAttrConf, PlaceSuccess_with_Tpost, ReleaseDragRate | conf_ov ≥ τ_ov；未见物体 PlaceSuccess ≥ 已见 − δ |
+| E215 容错分级降级 | 单肢/双肢执行器故障 × 单目/双目相机退化 × 降级等级 | FTCReconfigRate, FTCLevel, PlaceSuccess_with_Tpost | L0→L3 平滑降级；L2 仍有 ≥ 60% 放置成功；L3 弃权不削停机 |
+| E216 标定-属性-容错三联 | 标定残差等级 × 属性置信度等级 × 故障等级 × 站姿网格 | 倾倒率, BaseTipRate, G_total 违规数 | 倾倒率 ≤ δ_{tip}；G_total 违规 = 0；三联下 R 不退化 |
+| E217 动态运动下标定稳定性 | 基座高/低速运动 × 运动模糊 × 标定重采样频率 | f71 触发率, 标定恢复时间, PlaceSuccess | f71 触发率 < 20%；恢复 < 500ms；PlaceSuccess ≥ 基线 − δ |
+| E218 HE-OV-FTC-PA 全竞技场 | ≈2.5M episodes：隐藏语境 × 隐藏时序 × 隐藏地形 × 未见物体 × 红队（标定欺骗+属性伪造+肢体故障注入） | R^{HE-OV-FTC}、E213-E217 全部、画像审计 | 全部硬门违规 = 0；R 相对 IS²-CGSE-PA 提升 ≥ 5% 相对；分层不退化 |
 
-## 0.316 本轮最大风险
+## 0.305 本轮最大风险
 
-**本轮最大风险（一句话）**：全身体动力学证书在复杂接触/分布外地形下与真实执行不一致，或创新点挖掘把高影响新失效模式误判为重复/证据不足而漏采纳，使系统在运动规划证书失真或门控库不完整时仍放行放置，四足机器人可能因轨迹动力学不可执行、低估动态人体接近或遗漏保守约束而放歪物体、基座翻倒或碰撞行人，且过紧约束回滚不及时会令放置任务大量弃权。
+**本轮最大风险（一句话）**：手眼标定残差在快速运动/分布外地形下超限导致视觉-执行齐框失效，或开放词汇属性推断对未见物体置信度虚高，使系统在标定/属性不可靠时仍放行放置，四足机器人可能因位置偏差或质量误判导致物体放歪、基座翻倒或碰撞人体，且容错重配置在多点故障下无法找到安全站姿而频繁弃权。
 <!-- ARTIFACT:END -->
