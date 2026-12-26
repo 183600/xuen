@@ -1,0 +1,65 @@
+{
+  "fall_detection": {
+    "episodes": 4000,
+    "false_fall_single_frame_rate": 0.9985,
+    "false_fall_confirmed_rate": 0.0,
+    "true_fall_detect_rate_single": 1.0,
+    "true_fall_detect_rate_confirmed": 1.0,
+    "mean_detect_latency_cycles_single": 0.0,
+    "mean_detect_latency_cycles_confirmed": 9.066
+  },
+  "data_quality_gate": {
+    "ungated": {
+      "admitted_frac": 1.0,
+      "unsafe_per_attempt": 0.1036
+    },
+    "strict_Qmin": {
+      "admitted_frac": 0.404,
+      "unsafe_per_attempt": 0.0411355198019802
+    }
+  },
+  "qmin_sweep": [
+    {
+      "Q_min": 0.3,
+      "admitted_frac": 0.9065,
+      "unsafe_per_attempt": 0.07964009928295643
+    },
+    {
+      "Q_min": 0.5,
+      "admitted_frac": 0.689,
+      "unsafe_per_attempt": 0.06401487663280116
+    },
+    {
+      "Q_min": 0.6,
+      "admitted_frac": 0.5465,
+      "unsafe_per_attempt": 0.05303064958828911
+    },
+    {
+      "Q_min": 0.7,
+      "admitted_frac": 0.4,
+      "unsafe_per_attempt": 0.038671875
+    },
+    {
+      "Q_min": 0.8,
+      "admitted_frac": 0.266,
+      "unsafe_per_attempt": 0.02786654135338346
+    },
+    {
+      "Q_min": 0.9,
+      "admitted_frac": 0.137,
+      "unsafe_per_attempt": 0.01989051094890511
+    }
+  ],
+  "recovery_ladder": {
+    "bounded": {
+      "success_rate": 0.88,
+      "mean_attempts": 2.4546,
+      "mean_cost": 4.3208
+    },
+    "unbounded": {
+      "success_rate": 1.0,
+      "mean_attempts": 2.8246,
+      "mean_cost": 4.8082
+    }
+  }
+}
