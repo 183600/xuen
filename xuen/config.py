@@ -28,6 +28,7 @@ __all__ = [
     "_validate_windows_command",
     "_validate_bool_field",
     "_validate_str_field",
+    "_parse_yaml_bool",
 ]
 
 # ---------------------------------------------------------------------------
@@ -117,19 +118,34 @@ def load_config(path: str) -> Config:
 
 
 def _parse_yaml_bool(value: object, default: object = None) -> object:
-    """将 YAML 解析出的值归一化为布尔意向，供后续 _validate 使用。
+    """Normalize a YAML-parsed value to a boolean-like value.
 
-    YAML 1.1 会把未引用的 ``off``/``yes``/``on`` 解析为 bool。
-    此函数做「正向归一化」：
-    - ``True`` / ``yes`` / ``on`` → Python ``True``（_validate 会依规则判定）
-    - ``False`` / ``off`` → Python ``False``
-    - ``int`` 0 / 1（非 bool）→ 保持整数（_validate 接受 0/1）
-    - ``None`` → 返回 ``default``
-    - 其他类型 -> 按 ``bool(value)`` 转换
+    YAML 1.1 parses unquoted ``off``/``yes``/``on`` as bool.
+    Returns:
+    - ``True`` / ``"yes"`` / ``"on"`` → Python ``True`` (bool)
+    - ``False`` / ``"off"`` → Python ``False`` (bool)
+    - ``int`` 0 / 1 (non-bool) → Keep as int (0/1), validator accepts them
+    - ``None`` → returns ``default``
+    - Other types → ``bool(value)`` conversion
 
-    目的是让 ``_validate`` 收到的值是 Python bool 或明确的整数 0/1，
-    而不是 YAML 隐式转换后的不可预测值。
+    The goal is to give validator consistent inputs: Python bool or explicit
+    integers 0/1, not unpredictable YAML-parsed values.
     """
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        if value in (0, 1):
+            return value
+    if isinstance(value, str):
+        if value.lower() in ("yes", "on"):
+            return True
+        if value.lower() == "off":
+            return False
+    return bool(value)
+
+
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
     """从字典填充 Config dataclass（会做 YAML 类型归一化）。
 
@@ -154,15 +170,21 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         rounds_data = {}
     elif not isinstance(rounds_data, dict):
         raise ValueError("rounds")
-    # YAML 1.1 可能把未引用的 off/yes/on 解析为 bool
-    # 这里正向归一化：False → "off"，True → "on"（让 _validate 来决定是否接受）
-    verify = rounds_data.get("verify")  # 可能是 None（未指定）、bool（off/yes/on）或 str
-    if verify is None:
-        verify = "auto"
-    if isinstance(verify, bool):
-        verify = "off" if not verify else "on"
+    # YAML 1.1 may parse unquoted off/yes/on as bool; handle verify field carefully
+    verify_raw = rounds_data.get("verify")
+    if isinstance(verify_raw, bool):
+        if verify_raw:
+            raise ValueError("rounds.verify")
+        else:
+            verify = "off"
+    else:
+        # If verify_raw is None, default to "auto"
+        if verify_raw is None:
+            verify = "auto"
+        else:
+            verify = verify_raw
     rounds = RoundConfig(
-        enabled=bool(rounds_data.get("enabled", True)),
+        enabled=_parse_yaml_bool(rounds_data.get("enabled"), True),
         dir=str(rounds_data.get("dir", "rounds")),
         verify=verify,
         fallback=str(rounds_data.get("fallback", "ai")),
@@ -175,18 +197,11 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 
     # --- words ---
     words_data = data.get("words", {}) or {}
-    reuse_raw = words_data.get("reuse")
-    if isinstance(reuse_raw, bool):
-        reuse = reuse_raw
-    elif isinstance(reuse_raw, int) and not isinstance(reuse_raw, bool):
-        reuse = reuse_raw in (0, 1)
-    else:
-        reuse = bool(reuse_raw) if reuse_raw is not None else True
     words = WordsConfig(
         count=int(words_data.get("count", 1000)),
         batch=int(words_data.get("batch", 100)),
         pick=int(words_data.get("pick", 2)),
-        reuse=reuse,
+        reuse=_parse_yaml_bool(words_data.get("reuse"), True),
     )
 
     # --- loop ---
@@ -196,27 +211,15 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     )
 
     # --- tui, color, workspace, extra_notes, prompt ---
-    # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1
-    # 其他类型（list、str、其它整数）将由 _validate 来拒绝
-    tui_raw = data.get("tui")
-    if isinstance(tui_raw, bool):
-        tui = tui_raw
-    elif isinstance(tui_raw, int) and not isinstance(tui_raw, bool):
-        tui = tui_raw in (1,)
-    else:
-        tui = bool(tui_raw) if tui_raw is not None else True
-
-    # color 字段：额外处理字符串 "off" → False
-    # 除非明确 "off"，否则默认 True（YAML 可能解析出 bool/other）
+    # Boolean fields: validator accepts Python bool (True/False) or integer 0/1
+    # Other types (list, str, other integers) will be rejected by _validate
+    tui = _parse_yaml_bool(data.get("tui"), True)
+    # color field: additionally accept string "off" → False
     color_raw = data.get("color")
-    if isinstance(color_raw, bool):
-        color = color_raw
-    elif isinstance(color_raw, str) and color_raw == "off":
+    if isinstance(color_raw, str) and color_raw == "off":
         color = False
-    elif isinstance(color_raw, int) and not isinstance(color_raw, bool):
-        color = color_raw in (0,)
     else:
-        color = bool(color_raw) if color_raw is not None else True
+        color = _parse_yaml_bool(color_raw, True)
 
     workspace = str(data.get("workspace", "./workspace"))
     extra_notes = str(data.get("extra_notes", ""))
@@ -369,7 +372,7 @@ def _validate_verify_field(verify: object) -> None:
     """
     if isinstance(verify, bool):
         if verify:
-            raise ValueError("rounds.verify")  # yes/on → error
+            raise ValueError("rounds.verify")  # yes → error
         # False → off，合法
         return
     if verify not in ("auto", "tests", "user", "ai", "off"):
