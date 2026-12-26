@@ -19948,3 +19948,4 @@
 {"event": "verdict", "id": "20261226-170140-r2", "round": 2, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-26 17:11:41"}
 {"event": "verdict", "id": "20261226-170451-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-26 17:14:51"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-26 17:28:15"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-26 18:10:56"}
