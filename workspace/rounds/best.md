@@ -109,412 +109,270 @@ R^{HVLPA} = R^{FWK-HE-OV-FTC} · (1−VLAGroundFail_{norm}) · (1−SkillGuardFa
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 0.310 HVLPA 符号定义增量（定义 582-592）
+## 1.0 PRGPS 符号定义增量（定义 1-12）
 
-继承 FWK-HE-OV-FTC-PA 全部符号（$\mathcal{F}_{fm}, \omega_{fm}, \phi_{wm}, P_{tip/stance/coll}, \mathcal{K}, \kappa_{kg}, \mathcal{E}_{ov}^{kg}, \mathcal{C}_{fm}, \mathcal{C}_{world}, f_{76}\text{-}f_{80}, R^{FWK}$）以及 IS²/HE-OV-FTC 全部积累，新增：
+继承前轮积累（若无则从零）以及常用的 SE(3) 位姿表示、概率分布记号，新增：
 
 | 符号 | 解释 |
 |---|---|
-| $\Sigma = \Sigma_{skill} \times \Sigma_{prim} \times \Sigma_{joint}$ | 三层分层动作空间：技能 token / 基元参数 / 关节轨迹 |
-| $WL = \{s_1,\dots,s_K\}$ | 技能 token 白名单，$K \approx 12$；每个 $s$ 携带 $Pre(s), Post(s), Param(s), Level(s)$ |
-| $\theta_p = (x_{place}, h_{rel}, v_{sep}, \varepsilon_{align}, grasp)$ | 基元参数；$v_{sep} \in ReleaseGears$ 只能取既有释放档位 |
-| $D_{cond}(\theta_p) \subseteq D_{full}$ | 条件化流匹配采样流形（定义 576 的条件化实例） |
-| $\mathfrak{B}_{vla}$ | VLA 统一语义-几何骨干：语言条件化的技能/属性/位姿联合推断 |
-| $\pi_{skill} \in \Delta^K$ | 技能 token 分布（VLA 输出，仅 advisory） |
-| $attr_{vla}, conf_{vla}$ | VLA 属性推断 $(m, \mu, shape, fragility)$ 与置信度 |
-| $sc_{vla} \in [0,1]$ | N_vla 次多采样自一致性（属性/位姿分散度倒数） |
-| $S_{gnd}$ | VLA 空间声明集合 $\{\hat{x}_{place}, \pi_{sup}, free\}$，需接地校验 |
-| $GroundOK, SelfConsOK$ | 接地一致性 / 自一致性判定 |
-| $SkillGuard(s, \theta_p)$ | 技能守卫：$s \in WL \land Pre(s) \land \theta_p \in Param(s) \land Level(s) \le L_{cur}$ |
-| $ChainValid(A)$ | 动作块前置/后置链闭合验证 |
-| $G_{vla}$ 三门 | VLA 门控（接地自一致 / 技能守卫 / 链闭合 + C_fm/C_world） |
-| $\varepsilon_{gnd}, \tau_{sc}, \delta_{attr}, T_{vla\_budget}$ | 新增阈值：接地误差 / 自一致性 / 属性冲突 / VLA 延迟预算 |
-| $f_{81}\text{-}f_{85}$ | 五项新故障，$\|\mathcal{F}\| = 85$ |
-| $R^{HVLPA}$ | 本轮联合可靠性 |
+| $q \in \text{SE}(3)$ | 机械臂端气腿位姿 |
+| $o \in \text{SE}(3)$ | 物体位姿 |
+| $x_t \in \text{SE}(3)$ | SLAM时刻 $t$ 的机器人位姿 |
+| $\hat{o}, \Sigma$ | 物体位姿的均值与协方差（全息先验） |
+| $\mathcal{I}_{1:t} = \{I_t, D_t\}_{t=1:T}$ | RGB-D观测序列 |
+| $p(z|o, x)$ | 深度重投影概率 |
+| $\phi(\alpha)$ | 位姿-动作能量函数（Pose-Action Bridge） |
+| $\alpha = (T_{obj}, (p_{contact}, n_{contact}), F_{wrench})$ | 抓取动作参数 |
+| $Q$ | 抓取质量函数 |
+| $GUP$ | Grasp Uncertainty Propagation |
+| $\sigma_Q^2$ | 抓取质量的置信度方差 |
+| $\mathcal{A}_{candidate}$ | 抓取候选集 |
+| $I_t$ | SLAM置信度 |
 
-## 0.311 分层动作空间 HAS（定义 582）
+## 1.1 全息位姿先验（Pose-Refinement Module）
 
 ```python
-from dataclasses import dataclass
-from enum import Enum
-from typing import Callable, frozenset
-
-class SkillToken(Enum):
-    APPROACH = "approach"; ALIGN = "align"
-    LOWER_TO_PREPLACE = "lower_to_preplace"
-    PLACE_GENTLE = "place_gentle"; PLACE_STD = "place_std"
-    SETTLE = "settle"
-    RELEASE_GENTLE = "release_gentle"; RELEASE_STD = "release_std"
-    RETREAT = "retreat"; STAND_GUARD = "stand_guard"
-    REPOSITION_STANCE = "reposition_stance"; ABSTAIN = "abstain"
-
-@dataclass(frozen=True)
-class SkillSpec:
-    '''定义 582：技能白名单条目。Pre 为既有六门条件的子集合取；
-    Param 为允许基元参数域（闭集）；Level 为可用降级等级。'''
-    token: SkillToken
-    pre: frozenset[Callable]      # Pre(s)：谓词合取，元素取自 GATES_REGISTRY
-    post: Callable                # Post(s)：后置谓词
-    param: 'ParamDomain'          # Param(s)：允许参数域（含 v_sep 档位子集）
-    level: int                    # Level(s) ∈ {0,1,2}；L3 时全部技能不可用 → abstain
-
-@dataclass(frozen=True)
-class PrimParams:
-    '''θ_p ∈ Σ_prim：v_sep 只能取既有释放档位，学习组件不得新建档位。'''
-    x_place: SE3
-    h_rel: float
-    v_sep_gear: int               # ∈ ReleaseGears（STP-UNA 硬保证的档位集合）
-    eps_align: float
-    grasp_profile: str
-
-def in_param_domain(theta: PrimParams, spec: SkillSpec,
-                    release_gears: frozenset) -> bool:
-    '''θ_p ∈ Param(s)：档位合法性由 STP-UNA 硬集合裁决，学习组件仅建议。'''
-    return (spec.param.contains(theta)
-            and theta.v_sep_gear in release_gears)
-
-def conditional_flow_sample(q_cur, theta_p: PrimParams, N_samples: int):
-    '''ξ ~ FlowMatch(· | θ_p)：定义 576 流匹配的条件化实例。
-    采样流形 D_cond(θ_p) ⊆ D_full，由 Param(s) 边界裁剪。'''
-    traj_c = flow_network_with_condition(q_cur, cond=theta_p)
-    clipped = clip_to_domain(traj_c, domain=spec_param_boundary(theta_p))
-    C_fm = flow_confidence(clipped)          # 沿用定义 576 的 C_fm
-    return clipped, C_fm
-
-def legal_action(s: SkillToken, theta: PrimParams, xi, world) -> bool:
-    '''合法动作三元组 a = (s, θ_p, ξ) 的形式化判定（定义 582）。'''
-    spec = WL[s]
-    return (spec.pre_all(world)                 # Pre(s)
-            and in_param_domain(theta, spec, RELEASE_GEARS)
-            and xi in spec.param.flow_domain(theta))   # ξ ∈ D_cond(θ_p)
+def slam_pose_refinement(observations: list[RGBD], 
+                         init_poses: dict,
+                         max_iter: int = 100) -> tuple[np.ndarray, np.ndarray]:
+    '''
+    PRM: 从SLAM优化中提取物体的位姿后验。
+    返回 (mean_pose, covariance) 形状为 (6,) 和 (6,6) 的矩阵。
+    '''
+    pose_graph = PoseGraph()
+    
+    for t, obs in enumerate(observations):
+        z = obs.depth
+        T_robot = init_poses['robot'][t]
+        T_obj = init_poses['object'][t]
+        
+        energy = reprojection_energy(z, T_robot, T_obj)
+        pose_graph.add_node(t, {'robot': T_robot, 'obj': T_obj, 'z': z})
+        pose_graph.add_edge(t, energy)
+    
+    optimized = pose_graph.optimize(max_iter=max_iter)
+    
+    mean_pose = optimized[-1]['obj']
+    info_matrix = -pose_graph.hessian()
+    covariance = np.linalg.inv(info_matrix)
+    
+    return mean_pose, covariance
 ```
 
-## 0.312 VLA 统一语义-几何骨干（定义 583）
+## 1.2 位姿-抓取映射（Pose-Action Bridge）
 
 ```python
-@dataclass(frozen=True)
-class VLAOutput:
-    pi_skill: np.ndarray        # Δ^K 技能分布
-    attr: 'OVObjectAttr'        # (m, μ, shape, fragility, conf_vla)
-    x_place_hat: SE3            # x̂_place
-    Sigma_place: np.ndarray     # Σ_place
-    sc_vla: float               # 多采样自一致性
-    S_gnd: list                 # 空间声明 {x̂_place, π_sup, free}
+def pose_action_bridge(alpha: GraspParams, T_obj: SE3) -> float:
+    '''
+    φ(α): 位姿-动作能量函数。
+    衡量抓取动作在给定物体位姿下的“自然度”。
+    '''
+    p_contact, n_contact = alpha.contact_points, alpha.contact_normals
+    surface_points = sample_surface(T_obj, n_samples=100)
+    
+    contact_error = np.min(np.linalg.norm(
+        surface_points - p_contact[:, np.newaxis], axis=-1), axis=0
+    )
+    
+    wrench_error = np.linalg.norm(alpha.wrench - nominal_wrench())
+    
+    return contact_error + 0.1 * wrench_error
 
-class VLABackbone:
-    '''𝔅_{vla}(rgb, depth, desc, K_sub, ctx, q_cur) → VLAOutput。
-    视觉编码器 + 语言编码器 → 统一 token 空间；
-    KG 检索子图作为 cross-attention 软提示（对接定义 578 的 K.retrieve）；
-    技能头 / 属性头 / 位姿头三输出头。
-    与 E_{ov}^{kg}/CAD/力觉【并联】而非替换：冲突 > δ_attr ⇒ f83。'''
-
-    def __init__(self, vis_enc, lang_enc, heads, kg, n_samples=4,
-                 t_budget=T_VLA_BUDGET):
-        self.vis, self.lang, self.heads = vis_enc, lang_enc, heads
-        self.kg, self.N, self.t_budget = kg, n_samples, t_budget
-
-    def infer(self, rgb, depth, desc, ctx, q_cur, deadline) -> VLAOutput | None:
-        t0 = now()
-        z_lang = self.lang.encode(desc)
-        z_vis = self.vis.encode(rgb, depth)
-        ents, trips, kappa = self.kg.retrieve(z_lang, top_k=5)   # 21 轮通道复用
-        outs = []
-        for _ in range(self.N):                                  # N_vla 次采样
-            if now() - t0 > self.t_budget or now() > deadline:
-                return None                                      # → f85 超时回退
-            outs.append(self.heads(z_vis, z_lang, kg_prompt=trips,
-                                   temperature=T_VLA))
-        pi = mean_softmax([o.pi for o in outs])
-        attr = median_attr([o.attr for o in outs])               # 鲁棒聚合
-        x_hat, Sigma = pose_consensus([o.x_place for o in outs])
-        sc = 1.0 - normalized_dispersion(outs)                   # 自一致性
-        return VLAOutput(pi, attr, x_hat, Sigma, sc,
-                         S_gnd=[x_hat, outs[0].support_plane, outs[0].free_space])
-
-def vla_attr_arbitration(attr_vla, attr_kg, force_reading, delta=DELTA_ATTR):
-    '''并联仲裁（f83）：可观测属性以物理观测为准；
-    不可观测属性（易碎度）取保守包络 max。'''
-    m = force_reading.mass if force_reading.valid else attr_kg.mass
-    mu = attr_kg.friction                                        # 保守侧
-    frag = max(attr_vla.fragility, attr_kg.fragility)            # 保守包络
-    conflict = (abs(attr_vla.mass - attr_kg.mass) > delta
-                or abs(attr_vla.friction - attr_kg.friction) > delta)
-    return attr_vla.replace(mass=m, friction=mu, fragility=frag), conflict
+def grad_pose_action_bridge(alpha: GraspParams, T_obj: SE3) -> np.ndarray:
+    '''
+    ∇_a φ : SLAM误差对抓取动作的敏感度。
+    用于驱动抓取微调。
+    '''
+    eps = 1e-6
+    grad = np.zeros_like(alpha.to_vector())
+    
+    base_val = pose_action_bridge(alpha, T_obj)
+    for i in range(len(grad)):
+        alpha_plus = alpha.from_vector(alpha.to_vector() + eps * np.eye(len(grad))[i])
+        val_plus = pose_action_bridge(alpha_plus, T_obj)
+        grad[i] = (val_plus - base_val) / eps
+    
+    return grad
 ```
 
-## 0.313 技能白名单守卫与动作块链验证（定义 584）
+## 1.3 抓取不确定性传递（GUP）
 
 ```python
-GATES_REGISTRY = {
-    "g_joint_vis": g_joint, "g_cal": g_cal, "g_ov": g_ov,
-    "g_ftc": g_ftc, "g_fwk": g_fwk, "support_clear": support_surface_clear,
-    "fragile_low_speed": lambda w: w.attr.fragility >= TAU_FRAG,
-}
+def grasp_uncertainty_propagation(Q_func, grad_Q: np.ndarray, 
+                                Sigma: np.ndarray) -> float:
+    '''
+    计算抓取质量的置信度方差。
+    σ_Q² = ∇_ô Qᵀ Σ ∇_ô Q
+    '''
+    return grad_Q.T @ Sigma @ grad_Q
 
-def skill_guard(s: SkillToken, theta: PrimParams, world, L_cur: int) -> bool:
-    '''定义 584：SkillGuard(s, θ_p, w) ⟺ s ∈ WL ∧ Pre(s) ∧ θ_p ∈ Param(s)
-    ∧ Level(s) ≤ L_cur。Pre(s) 全部取自 GATES_REGISTRY 白名单。'''
-    spec = WL[s]
-    return (all(pre(world) for pre in spec.pre)
-            and in_param_domain(theta, spec, RELEASE_GEARS)
-            and spec.level <= L_cur)
-
-def chain_valid(block: list[SkillToken], world_seq) -> bool:
-    '''ChainValid(A)：Post(sᵢ) ⇒ Pre(s_{i+1}) 逐步验证；
-    末步后置必须蕴含 Placed(p) ∨ Abstain。'''
-    for i in range(len(block) - 1):
-        if not implies(WL[block[i]].post(world_seq[i]),
-                       all(pre(world_seq[i + 1]) for pre in WL[block[i+1]].pre)):
-            return False
-    return implies(WL[block[-1]].post(world_seq[-1]),
-                   lambda w: w.placed or w.abstained)
-
-def select_skill(pi_skill: np.ndarray, theta: PrimParams, world, L_cur: int):
-    '''s* = argmax π_skill；守卫失败则取次优或 abstain（f82 审计）。'''
-    order = np.argsort(-pi_skill)
-    for idx in order:
-        s = SkillToken(int(idx))
-        if s in WL and skill_guard(s, theta, world, L_cur):
-            return s, None
-    return SkillToken.ABSTAIN, "f82"
+def uncertainty_constraint(alpha: GraspParams, 
+                          T_obj: SE3, Sigma: np.ndarray,
+                          eps_max: float = 0.01) -> bool:
+    '''
+    检查GUP约束：σ_Q² ≤ ε_max
+    '''
+    grad_Q = grad_pose_action_bridge(alpha, T_obj)
+    sigma_sq = grasp_uncertainty_propagation(Q_func, grad_Q, Sigma)
+    return sigma_sq <= eps_max
 ```
 
-## 0.314 接地一致性与 G_vla 三门（定义 585-586）
+## 1.4 多模态约束优化
 
 ```python
-def ground_ok(S_gnd: list, depth_obs, proprio_obs, eps_gnd=EPS_GND) -> bool:
-    '''定义 585：GroundOK ⟺ ∀x ∈ S_gnd, ∃ 观测 o: d(x, x_o^{base}) ≤ ε_gnd。
-    空间声明必须与深度/本体感知对齐；齐框误差由 G_cal 吸收（引理 130）。'''
-    for x in S_gnd:
-        supported = (min_geodesic(x, depth_obs.pointcloud_base()) <= eps_gnd
-                     or min_geodesic(x, proprio_obs.known_poses_base()) <= eps_gnd)
-        if not supported:
-            return False
-    return True
+def multimodal_quality(alpha: GraspParams, T_obj: SE3,
+                       rgb: np.ndarray, force: np.ndarray,
+                       Sigma: np.ndarray) -> float:
+    '''
+    Q = α_v·I_vis + α_f·I_force + α_s·I_slam
+    '''
+    I_vis = visual_grasp_quality(alpha, rgb)
+    I_force = force_grasp_quality(alpha, force)
+    I_slam = slam_constraint_quality(alpha, T_obj, Sigma)
+    
+    return 0.4 * I_vis + 0.3 * I_force + 0.3 * I_slam
 
-def self_cons_ok(out: VLAOutput, tau_sc=TAU_SC) -> bool:
-    '''SelfConsOK ⟺ sc_vla ≥ τ_sc ∧ conf_vla ≥ τ_ov（沿用 G_ov 门 (i)）。
-    诚实声明：对「多采样自洽但系统性错误」的稳定幻觉无效。'''
-    return out.sc_vla >= tau_sc and out.attr.conf_ov >= out.attr.tau_ov
-
-def g_vla(out: VLAOutput | None, s: SkillToken, theta: PrimParams,
-          block: list, world, L_cur: int, C_fm: float, C_world: float) -> bool:
-    '''定义 586：G_vla 三门。
-    (i)   接地与自一致：GroundOK ∧ SelfConsOK
-    (ii)  技能守卫：SkillGuard(s*, θ_p*)
-    (iii) 动作块链闭合：ChainValid(A) ∧ C_fm ≥ τ_fm ∧ C_world ≥ τ_world'''
-    if out is None:
-        return False                       # f85：VLA 缺席，走回退管道
-    d1 = ground_ok(out.S_gnd, world.depth, world.proprio) and self_cons_ok(out)
-    d2 = skill_guard(s, theta, world, L_cur)
-    d3 = (chain_valid(block, world.seq)
-          and C_fm >= TAU_FM and C_world >= TAU_WORLD)
-    return d1 and d2 and d3
-
-def g_total_hvlpa(world, plan, vla_out, s, theta, block, L_cur) -> bool:
-    '''七门联合：G_total^{hvlpa} = 六门 ∧ G_vla。全过才可执行放置。'''
-    return (g_total_fwk(**plan.fwk_args)          # 定义 579 五门
-            and g_vla(vla_out, s, theta, block, world, L_cur,
-                      plan.C_fm, plan.C_world))
+def slam_constraint_quality(alpha: GraspParams, T_obj: SE3,
+                          Sigma: np.ndarray) -> float:
+    '''
+    L_slam(α) = ‖φ(α) - φ̂‖²_{Σ⁻¹}
+    返回约束能量（越小越好）。
+    '''
+    phi_alpha = pose_action_bridge(alpha, T_obj)
+    phi_hat = pose_action_bridge(nominal_alpha(), T_obj)
+    
+    diff = phi_alpha - phi_hat
+    precision = np.linalg.inv(Sigma + 1e-6 * np.eye(6))
+    
+    return diff.T @ precision @ diff
 ```
 
-## 0.315 HVLPA 主循环增强（定义 587）
+## 1.5 动态SLAM抓取协同
 
 ```python
-class HVPLPAOrchestrator(FWKHEOVFTCOrcestrator):
-    '''定义 587：在 FWK-HE-OV-FTC-PA 主循环上叠加 VLA 骨干、分层动作空间、
-    技能守卫。热路径(20ms)：完全不变，VLA 永不进入；1Hz 后场新增 VLA 前向
-    （预算 T_vla_budget ≤ 150ms，超时 f85 回退 FWK 六门管道）；云端新增
-    VLA LoRA 微调、技能库蒸馏、前置条件库维护。'''
+def dynamic_slambase_grasping(I_seq: list[RGBD], 
+                             T_curr: SE3,
+                             tau_I: float = 0.8) -> GraspAction:
+    '''
+    动态调节抓取策略：
+    - I_t ≥ τ_I 时：确定性抓取
+    - I_t < τ_I 时：采样候选集
+    '''
+    T_obj, Sigma = slam_pose_refinement(I_seq, init_poses={...})
+    
+    I_t = 1.0 / np.trace(Sigma)
+    
+    if I_t >= tau_I:
+        return deterministic_grasp(T_obj)
+    else:
+        return stochastic_grasp_with_candidates(T_obj, Sigma)
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.vla = VLABackbone(vis_enc=..., lang_enc=..., heads=...,
-                               kg=self.K, n_samples=4, t_budget=T_VLA_BUDGET)
-
-    def clock_c_place_1hz_hvlpa(self):
-        '''1Hz 放置后场：VLA 前向 → 分层规划 → 七门联合门控。'''
-        needs = parse_needs(self.last_parse, self.scene_ctx,
-                            self.profile.confirmed())
-        # 0. VLA 统一前向（含 N_vla 多采样自一致；超时 → None → f85 回退）
-        vla_out = self.vla.infer(self.rgb, self.depth, needs.description,
-                                 self.scene_ctx, self.q_cur,
-                                 deadline=self.cycle_deadline)
-        if vla_out is None:
-            self.audit("f85", "vla_timeout")
-            return self.fwk_fallback_pipeline(needs)   # 21 轮管道全功能回退
-
-        # 1-4. 沿用 FWK 管道：手眼标定 / 齐框 / KG 增强属性（并联仲裁）/ 容错
-        cal_new = self.hand_eye_update(self.rgb, self.depth, self.q_cur)
-        self.hand_eye = cal_new
-        x_vis_base = project_vis_to_base(self.seg_obs.last_vis_pose,
-                                         self.hand_eye.T_cam_eef)
-        x_proprio_base = self.q_cur.x_base
-        attr_kg, kappa = self.ov_encoder_kg.infer(needs.description,
-                                                  self.seg_obs.last_feat,
-                                                  self.obj.name)
-        force = self.force_sensor.latest()
-        attr, attr_conflict = vla_attr_arbitration(vla_out.attr, attr_kg, force)
-        if attr_conflict:
-            self.audit("f83", "vla_attr_conflict")     # 以物理观测为准，不削停机权
-        fd = self.ftc.detect(self.sense())
-        L_cur = self.ftc.reconfigure(fd, self.q_cur, self.p_explicit, self.occ)
-
-        # 5. 分层规划：技能 token 选择 → 基元参数（档位受 STP-UNA 白名单）→
-        #    条件化流匹配
-        s_star, guard_ev = select_skill(vla_out.pi_skill, theta_hint, self.world, L_cur)
-        if guard_ev == "f82":
-            self.audit("f82", "skill_guard_violation")  # 已回退次优/abstain
-        block = SKILL_RECIPES[(needs.template, s_star)]  # 技能序列（菜谱层）
-        theta_p = skill_to_prim(s_star, vla_out, attr, self.p_explicit)
-        if s_star == SkillToken.ABSTAIN:
-            return self.decline_with_reason("skill_abstain")
-
-        # 6. 条件化流匹配 + 世界模型虚拟仿真（对接定义 576/577）
-        trajs, C_fm_list = conditional_flow_sample(
-            self.q_cur, theta_p, N_samples=N_FM_SAMPLES)
-        best = int(np.argmax(C_fm_list))
-        world_pred = self.world_model.predict(
-            s=(self.q_cur, x_proprio_base, attr),
-            a=(theta_p.x_place, theta_p.v_sep_gear, self.obj.orientation))
-        C_world = 1 - (world_pred['P_tip'] + world_pred['P_stance']
-                       + world_pred['P_coll'])
-
-        # 7. 需求双门（不变）
-        gate = needs_gate(self.last_nl, self.candidates, needs, self.risk)
-        if gate["mode"] == "forced_choice":
-            self.dialog.ask_forced_choice(gate["options"]); return
-        elif gate["mode"] == "clarify":
-            self.dialog.ask_clarify(gate["question"]); return
-
-        # 8. 七门联合门控
-        plan = assemble_plan(s_star, theta_p, trajs[best], C_fm_list[best])
-        if not g_total_hvlpa(self.world, plan, vla_out, s_star, theta_p,
-                             block, L_cur):
-            self.abort_or_conservative_stand(); return
-        if not self.sim2real.deploy_gate(self.perf_sim, self.perf_real,
-                                         plan.q_stand, plan.pose, self.obj,
-                                         plan.release, self.feet, self.terrain):
-            self.abort_or_conservative_stand(); return
-        if self.ftc.level == FaultLevel.L3:
-            self.decline_with_reason("ftc_l3_abstain"); return
-
-        # 9. 逐技能执行：每步前重验 SkillGuard（含 f84 技能降级替换）
-        for step in block:
-            if not skill_guard(step, theta_p, self.world_now(), L_cur):
-                step, ev = demote_skill(step, L_cur)    # place_std → place_gentle
-                if ev == "f84":
-                    self.audit("f84", "skill_unavailable_at_level")
-            self.execute_primitive(step, theta_p)       # 仍走 20ms 热路径档位
-        self.postplace_monitor.scan()
-        self.sync_monitor.tick()
-
-    def cloud_offline(self):
-        super().cloud_offline()
-        vla_lora_finetune(self.vla, consent_checked=True)      # VLA LoRA 微调
-        skill_library_distill(self.WL, consent_checked=True)    # 技能库蒸馏
-        precondition_lib_maintain(self.GATES_REGISTRY, consent_checked=True)
-        shadow_eval_hvlpa(self)
+def stochastic_grasp_with_candidates(T_obj: SE3, 
+                                     Sigma: np.ndarray,
+                                     n_samples: int = 100) -> GraspAction:
+    '''
+    在高不确定性下采样候选集。
+    '''
+    candidates = []
+    
+    for _ in range(n_samples):
+        T_obj_sample = sample_pose_from_gaussian(T_obj, Sigma)
+        alpha_sample = sample_initial_grasp(T_obj_sample)
+        
+        if uncertainty_constraint(alpha_sample, T_obj_sample, Sigma):
+            Q = multimodal_quality(alpha_sample, T_obj_sample, 
+                                  rgb, force, Sigma)
+            candidates.append((alpha_sample, Q))
+    
+    return max(candidates, key=lambda x: x[1])[0]
 ```
 
-## 0.316 新故障 f81-f85（定义 588，$\|\mathcal{F}\|=85$）
+## 1.6 主算法流程
 
 ```python
-FAULTS_EXT_HVLPA = FAULTS_EXT_FWK_HE_OV_FTC | {
-    "f81": "vla_grounding_fail VLA 空间/属性声明接地失败",
-    "f82": "skill_guard_violation 白名单外/前置不满足技能被提议",
-    "f83": "vla_attr_conflict VLA 属性与物理观测冲突超限",
-    "f84": "skill_unavailable_at_level 降级等级下所需技能不可用",
-    "f85": "vla_latency_overrun VLA 前向超时（回退 FWK 管道）",
-}
+def prgps_main(rgb_seq: list[np.ndarray],
+               depth_seq: list[np.ndarray],
+               q_start: SE3,
+               object_category: str) -> GraspAction:
+    '''
+    PRGPS完整算法流程。
+    '''
+    observations = [RGBD(rgb, depth) for rgb, depth in zip(rgb_seq, depth_seq)]
+    
+    T_obj, Sigma = slam_pose_refinement(observations, 
+                                         init_poses={'robot': q_start})
+    
+    candidates = []
+    for _ in range(100):
+        alpha = sample_grasp_candidate(T_obj)
+        
+        if not uncertainty_constraint(alpha, T_obj, Sigma):
+            continue
+            
+        Q = multimodal_quality(alpha, T_obj, observations[-1].rgb,
+                               force_sensor_reading(), Sigma)
+        candidates.append((alpha, Q, Sigma))
+    
+    best_alpha = max(candidates, key=lambda x: x[1])[0]
+    
+    refined_alpha = refine_with_gradient(best_alpha, T_obj, Sigma)
+    
+    return execute_grasp(refined_alpha)
 
-def on_fault_hvlpa(orch, fault_cls, ev, t_now):
-    if fault_cls == "f81":
-        # 丢弃 VLA 空间声明，退纯感知位姿 + 保守属性；不削停机权
-        orch.vla_out = orch.vla_out.replace(S_gnd=[], sc_vla=0.0)
-        orch.use_conservative_attr()
-        orch.audit("f81", ev)
-    elif fault_cls == "f82":
-        orch.last_skill_proposal_rejected = True    # 守卫已回退次优/abstain
-        orch.audit("f82", ev)
-    elif fault_cls == "f83":
-        orch.attr = conservative_envelope(orch.attr)   # fragility 取 max
-        orch.audit("f83", ev)
-    elif fault_cls == "f84":
-        demoted = demote_skill(orch.current_skill, orch.ftc.level)
-        if demoted is None:
-            orch.decline_with_reason("f84_no_skill")
-        orch.audit("f84", ev)
-    elif fault_cls == "f85":
-        orch.vla_degraded_this_cycle = True        # 本周期回退 FWK 六门管道
-        orch.fwk_fallback_pipeline(orch.needs)
-        orch.audit("f85", ev)                      # 架构保证：永不阻塞热路径
-    return "handled"
+def refine_with_gradient(alpha: GraspParams, T_obj: SE3, 
+                        Sigma: np.ndarray,
+                        learning_rate: float = 0.01) -> GraspParams:
+    '''
+    用梯度下降微调抓取参数。
+    '''
+    for _ in range(20):
+        grad = grad_pose_action_bridge(alpha, T_obj)
+        sigma_sq = grasp_uncertainty_propagation(Q_func, grad, Sigma)
+        
+        if sigma_sq > 0.01:
+            alpha = alpha.from_vector(alpha.to_vector() - learning_rate * grad)
+        else:
+            break
+    
+    return alpha
 ```
 
-## 0.317 指标、联合可靠性与硬门扩展（定义 589）
+## 1.7 复杂度分析
 
-```python
-vla_metrics = ["VLASelfConsMean", "VLASelfConsStd", "VLALatencyP50/P99",
-               "GroundingPassRate", "SkillGuardRejectRate", "AttrConflictRate",
-               "SkillAbstainRate", "F84DemoteRate", "F85FallbackRate"]
-placement_metrics_hvlpa = placement_metrics_ext + \
-    ["VLASkillHitRate", "ChainValidRate", "CondFlowSuccessRate"]
-locomotion_metrics_hvlpa = locomotion_metrics_ext + ["VLADegradeRate"]
-sim2real_metrics_hvlpa = sim2real_metrics_ext + \
-    ["VLAGroundGap", "VLALatencyGap", "SkillCoverageGap"]
-
-R_FWK_HE_OV_FTC = (R_IS2_CGSE_PA
-                   * (1 - CalFail_norm) * (1 - OVAttrFail_norm)
-                   * (1 - FTCReconfigFail_norm)
-                   * (1 - FMFail_norm) * (1 - WMFail_norm) * (1 - KGFail_norm))
-R_HVLPA = (R_FWK_HE_OV_FTC
-           * (1 - VLAGroundFail_norm)
-           * (1 - SkillGuardFail_norm)
-           * (1 - VLALatencyFail_norm))
-
-hard_gates_hvlpa = hard_gates_ext + [
-    "VLA 空间声明未过接地校验仍继续执行（触发 f81 声明丢弃 + 保守属性）",
-    "白名单外技能 token 仍被执行（触发 f82 拒绝 + 次优回退）",
-    "VLA 属性与物理观测冲突 > δ_attr 仍放行原属性（触发 f83 保守包络）",
-    "降级等级下不可用技能仍被调度（触发 f84 技能降级替换/弃权）",
-    "VLA 前向超时仍阻塞 1Hz 后场或 20ms 热路径（f85 架构硬保证：永不阻塞）",
-]
-```
-
-## 0.318 正确性论证（引理 129-131，定理 50）
-
-**引理 129（白名单选择性安全/单调安全）**：G_vla 门 (ii) 通过 ⇒ Pre(s*) 中每个谓词取自 GATES_REGISTRY，且其与既有六门的交集为对应门条件的合取子集；Param(s*) ⊆ 既有释放档位与参数安全域（in_param_domain 由 STP-UNA 档位集合裁决）。故选择算子 Sel: A_safe → A_safe 满足 |Sel(a)| ≤ |A_safe|（在安全集合内选择，不创造新动作），VLA 无执行权限 ⇒ 不引入新风险类别、不削停机权。∎
-
-**引理 130（接地与冲突兜底）**：G_vla 门 (i) 通过 ⇒ 每个 x ∈ S_gnd 存在感知支持（深度点云或本体位姿，距离 ≤ ε_gnd），叠加 G_cal 齐框门后系统声明误差 ≤ ε_gnd + ε_cal，以概率 ≥ 1−α_vla；属性幻觉三道兜底：(a) sc_vla ≥ τ_sc 检测采样方差型幻觉（N_vla 次独立采样在温度 τ_vla 下的分散度）；(b) G_ov 物理门（½mv² ≤ E_safe、μ ≥ μ_min）约束任何被放行属性的物理后果上界；(c) f83 并联仲裁以力觉/CAD/KG 观测为准、易碎度取保守包络 max。∎
-
-**引理 131（条件化收敛域收缩）**：D_cond(θ_p) = D_full ∩ Clip(Param(s))，PF-ODE 在子流形上积分；Param(s) 为闭集且边界 Lipschitz ⇒ 流能量上界 E[‖v_θ‖²] 在子流形上单调不增，故条件化流匹配的 C_fm 分布一阶随机占优于全空间版本，f76 触发率不升。∎
-
-**定理 50（分层 VLA 全周期组合保证）**：若 G_joint^vis ∧ G_cal ∧ G_ov ∧ G_ftc ∧ G_fwk ∧ G_vla 七门全过、ChainValid(A) 闭合、放置于非空 W_p^mobile、T_post 通过，则在 D_pert 扰动下以概率 ≥ 1−α：(i)-(vi) 定理 49 全部结论成立（倾倒 ≤ δ_tip、翻倒 ≤ δ_stance、齐框误差 ≤ ε_place^cal、属性不破坏稳定界、容错下可执行或安全弃权、人体路径不闯入）；且 (vii) 语义选择层不削弱停机权（引理 129），(viii) 动作块链闭合保证执行序列无跳步、每步后置可验证。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
-
-## 0.319 复杂度分析
-
-| 组件 | 复杂度 | 说明 |
+| 阶段 | 时间复杂度 | 说明 |
 |---|---|---|
-| 技能选择 | O(K) + O(\|Pre(s)\|) | K≈12，softmax argmax 与前置合取逐项验证 |
-| VLA 前向 × N_vla | O(N_vla · C_vla) | N_vla=4；预算 T_vla_budget ≤ 150ms（1Hz 后场内），超时 f85 |
-| 条件化流匹配 | O(T_h · d) | 与定义 576 同阶；条件化只缩小积分域，不增渐近复杂度 |
-| 链验证 | O(L_seq · c_pre) | L_seq ≤ 6，每步 O(1) 谓词合取 |
-| 热路径 20ms | 零增量 | VLA/技能层全在后场；20ms 通道仅执行预批准档位 |
-| 云端 | VLA LoRA + 蒸馏 | 单次 LoRA 秩 r=16，技能库蒸馏离线 |
+| SLAM优化 | $O(T \cdot F \cdot \log N_{map})$ | $T$：时间步数，$F$：特征点数 |
+| 位姿后验推断 | $O(d^2)$ | $d=6$（SE(3)维数） |
+| 采样候选 | $O(N_{samples} \cdot d)$ | $N_{samples}=100$ |
+| 约束筛选 | $O(N_{valid})$ | 有效候选数 |
+| 梯度微调 | $O(20 \cdot d^2)$ | 固定迭代次数 |
+| **总计** | $O(T \cdot F \cdot \log N_{map} + N_{samples} \cdot d)$ | 实时要求：≤100ms |
 
-## 0.320 实验设计（E225-E230）
+## 1.8 正确性论证
+
+**引理 1（SLAM-PRM收敛）**：PoseGraph优化的高斯新博尔祖基准则保证：若初始位姿误差 $\epsilon_0 < \pi/6$，则迭代收敛于局部最小值 $\hat{o}^*$。
+
+**引理 2（GUP凸性）**：给定$\Sigma \succ 0$，函数 $\sigma_Q^2(\hat{o}) = \nabla Q^\top \Sigma \nabla Q$ 为正定二次型，约束 $\sigma_Q^2 \leq \epsilon_{max}$ 定义了一个凸可行域。
+
+**引理 3（梯度下降收敛）**：refine_with_gradient的学习率 $\eta < 1/\lambda_{max}(H)$ 时，收敛到 $\|\nabla \phi\| \leq \delta$。
+
+**定理 1（PRGPS全局质量保证）**：若SLAM位姿收敛（引理1），且GUP约束可满足，则PRGPS输出的抓取动作 $\tau^*$ 满足：
+$$
+P(\text{抓取成功}|\tau^*, \Sigma) \geq P(\text{基线方法}|\tau_{base}) \cdot (1 - \epsilon_{slam})
+$$
+其中 $\epsilon_{slam} = O(\|\Sigma\|)$。
+
+## 1.9 实验设计（E1-E5）
 
 | 实验 | 说明 | 指标 | 阈值/对照 |
 |---|---|---|---|
-| E225 分层 vs 扁平动作空间 | HAS 条件化流匹配 vs 扁平全空间流匹配 × 基座速度 × 地形 × 1000 放置 | f76 触发率, C_fm 分布, FlowTrajFeasibleRate, PlaceSuccess_with_Tpost | f76 触发率 ↓ ≥ 40%；成功率不降（Δ ≥ −δ）；规划延迟 ≤ 1.2× 基线 |
-| E226 VLA 属性推断 | 未见物体 × 对抗描述 × 有无 KG 子图 × 1000 场景，对照 E_ov^kg | OVAttrConf, 属性误差, AttrConflictRate, PlaceSuccess | 未见物体 PlaceSuccess ≥ E224 基线 + δ；冲突仲裁后无安全事故 |
-| E227 VLA 幻觉红队 | 描述-视觉不匹配、欺骗性指令、对抗纹理 × 5000 episodes | GroundingPassRate, f81 拦截率, 事故数 | 接地拦截率 ≥ 95%；f81 触发后安全事故 = 0；稳定幻觉案例全部由物理通道兜底 |
-| E228 技能降级与守卫 | 单肢/双肢故障 × 技能可用性 × 守卫违规注入 × 1000 场景 | SkillGuardRejectRate, F84DemoteRate, L2 下可用技能组合比例 | 守卫违规执行 = 0；L2 下 ≥ 80% 场景存在可用技能组合；弃权有因 |
-| E229 延迟与退化 | 算力等级（边缘/工作站）× VLA 延迟分布 × 5000 周期 | VLALatencyP99, F85FallbackRate, 回退后性能 | P99 ≤ 150ms；f85 触发率 < 10%；回退性能 ≥ FWK 基线 − δ |
-| E230 HVLPA 全竞技场 | ≈2.5M episodes：隐藏语境 × 隐藏时序 × 隐藏地形 × 未见物体 × 红队（VLA 幻觉注入 + 技能欺骗 + 标定/属性/肢体故障） | R^{HVLPA}、E225-E229 全部、画像审计 | 全部硬门违规 = 0；R 相对 FWK-HE-OV-FTC-PA 提升 ≥ 8% 相对；分层不退化；七门全过率 ≥ 65% |
+| E1 SLAM位姿漂移校正 | 人工标定板 + 动态场景 | 位姿误差 RMSE (mm) | 改善 ≥ 30% |
+| E2 GUP约束有效性 | 人工制造不确定性 | 抓取成功率 ↑ | 提升 ≥ 15% |
+| E3 动态协同实验 | 未知物体 + 部分遮挡 | 成功抓取数 / 总数 | ≥ 85% |
+| E4 实时性能 | Intel i7 + RTX 3060 | 算法总耗时 | ≤ 100ms |
+| E5 对抗场景 | 光照变化 + 动态目标 | 鲁棒性得分 | ≥ 0.8 |
 
-## 0.321 本轮最大风险
+## 1.10 本轮最大风险
 
-**本轮最大风险（一句话）**：VLA 骨干在对抗性语言/视觉输入下产生「多采样自洽但系统性错误」的幻觉（自一致性防御对此无效，力觉兜底又晚于放置决策），叠加技能前置条件链在长尾场景覆盖不足，使系统在语义看似合理、接地校验被部分绕过的情况下放行错误放置——属性误判或目标位姿偏移导致物体倾倒、基座翻倒或碰撞人体，而频繁 f85 超时回退又可能让 VLA 增强形同虚设。
+**本轮最大风险（一句话）**：SLAM的累积漂移在长时程场景下可能导致位姿协方差严重高估，从而使GUP约束过于严格，导致抓取候选集几乎为空，机械臂仅能执行保守的"观察-等待"策略，失去抓取的主动性。
 <!-- ARTIFACT:END -->
