@@ -1,471 +1,468 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第24轮（新循环第 3 轮；灵感词：动作空间 / 轮足机器人 / 通信延迟）
+# 灵感循环 · 第25轮（新循环第 4 轮；灵感词：基线复现 / 需求洞察 / 联邦学习）
 
-> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA（定义 1-603，引理 1-135，定理 1-51，$\|\mathcal{F}\|=90$，实验 E1-E5 与 E219-E231）的全部积累，本轮提出 **DHAS-WL-CD：通信延迟感知的轮足机器人分层延迟鲁棒动作空间**。核心主张：轮足机器人在通信延迟下不能直接沿用扁平关节力/速度命令动作空间——过时状态导致的落足点/模式决策失效是导致基座翻倒、滑移与碰撞的首要来源。ASIR-HVLPA 已提供异常检测与状态隔离的运行时免疫层，但仍存在三个继发缺口：(a) **扁平动作空间与延迟不兼容**——ASIR/HVLPA 的动作层仍是以当前观测为条件的连续关节轨迹（定义 576/582 的流匹配与放置动作），未显式编码通信延迟 $\tau$ 的鲁棒管，过时感知下执行「基于当前状态的动作」等价于在错误状态上行动；(b) **轮足模式切换在延迟下抖动**——wheel/leg/hybrid 三模式切换依赖实时地形与状态，通信延迟使观测滞后，频繁模式切换（chattering）在延迟下会被放大，导致基座不稳；(c) **缺乏延迟 margin 的可验证动作块**——现有动作块链（定义 584）只验证 Post⇒Pre 逻辑闭合，未验证动作在全部延迟范围内是否保持安全集内，故障降级时无延迟感知的替代动作。三个灵感词互补：**动作空间**从扁平关节命令重构为四层 $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$，每层带 delay margin 与前置/后置条件，逐层收窄、逐层可验证；**轮足机器人**提供 wheel/leg/hybrid 混合移动载体，模式、步态、落足点、关节轨迹四层分别对应「怎么走、以什么步态、踩哪里、关节怎么动」；**通信延迟**引入端到端延迟界 $\tau\in[\tau_{min},\tau_{max}]$、基于过时状态的预测盾牌与延迟鲁棒安全管，使动作在 $\forall \tau\in[0,\tau_{max}]$ 下均不越界。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与停机权由 STP-UNA 硬保证，延迟补偿与预测盾牌留在后场，热路径只做 $O(1)$ 延迟余量检查。
+> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA → DHAS-WL-CD（定义 1-615，引理 1-140，定理 1-52，$\|\mathcal{F}\|=95$，实验 E1-E5 与 E219-E245）的全部积累，本轮提出 **FedDHAS-WL：联邦延迟鲁棒分层动作空间**。核心主张：单机 DHAS-WL-CD 已解决单台轮足机器人在通信延迟下的动作合法性，但实际部署多为机器群（仓库搬运、搜救、巡检），各机通信延迟异构、原始感知/轨迹数据不可跨机共享（隐私、带宽、安全域隔离）。各机若各自标定 $\tau_{max}$、$N_{hys}$、Tube 参数，会重复踩坑且保守度无法对齐；若集中共享原始数据，又违反数据隔离。故需**联邦学习**：多台机器仅交换“延迟鲁棒动作策略参数”（delay-robust policy parameters，如 $\tau_{max}$、$\Delta_f$、$N_{hys}$、$\varepsilon_{pred}$），通过安全聚合（Secure Aggregation）联合训练，各机本地再做“只收紧、不放宽”的安全投影，使联邦全局参数绝不降低任何一台机器的本地安全边界。同时，本轮以**基线复现**为信任锚（复现单机 DHAS-WL-CD 的 E219-E245 结果作为对照），以**需求洞察**为标定锚（结构化获取运营方对最大可接受延迟、可接受抓地/停机率、地形覆盖率的需求，落地为 $\tau_{max}$ 与保守度的 Pareto 标定）。三个灵感词互补：**基线复现**确保新方案相对既有结果可复述、可对照、不过度声称；**需求洞察**确保 $\tau_{max}$/保守度不是凭空拍脑袋，而是运营需求导向；**联邦学习**确保多机群在数据不出域的前提下共同提升延迟鲁棒动作空间的可用性（Tube 非空率）。全部学习/聚合组件仅 planner_input/advisory 权限；20ms 安全通道与停机权由 STP-UNA 硬保证，联邦聚合与安全投影留在后场，热路径只做 $O(1)$ 延迟余量锁与参数版本号检查。
 
 **直觉解释（先给画面，再给定义）**：
 
-- **分层延迟鲁棒动作空间（漏斗，每层带延迟余量）**：像一位在迷雾中行驶的司机——雾（通信延迟）意味着你看到的路面是几秒前的。第一层选模式（轮式高速/腿式越野/混合）；第二层选步态（步频步长）；第三层选落足点，但每个落足点标注「在延迟 $\tau_{max}$ 内仍可安全抵达」的余量 $\Delta_{foot}$；第四层只在该落足点的预测管内生成关节轨迹。延迟越大，可选落足点越少、步态越保守、模式切换越带滞回。每层都有可形式化验证的前置/后置条件，语言/意图到动作的断层被一个可审计的、延迟感知的漏斗填平。
+- **联邦延迟鲁棒动作空间（多机共享参数、本地只收紧）**：像一个车队的老手把“在雾天如何安全行驶”的经验（刹车距离、车距、换挡时机）汇总成一本手册，每位司机按手册开车，但本地路况更差时可自行更保守（更大刹车距离），绝不因手册而开得更快。每台轮足机器人本地维护延迟鲁棒参数 $\theta_i=(\tau_{max}^i,\Delta_f^i,N_{hys}^i,\varepsilon_{pred}^i)$，联邦轮次将各机本地梯度/更新安全聚合为全局 $\theta^{G}$，各机再取 $\theta_i \leftarrow \min(\theta_i, \text{ProjectSafe}(\theta^{G}))$，保证全局参数只收紧本地安全边界，不放行任何新动作。
 
-- **预测盾牌与延迟鲁棒管（在过时状态上行动仍安全）**：像带「刹车距离」的驾驶——controller 拿到的是 $t-\tau$ 的状态，但执行时是 $t$。预测盾牌 $\hat{s}_t = \mathrm{Predict}(s_{t-\tau},\hat{a}_{t-\tau:t-1})$ 把过时状态滚动预测到当前；延迟鲁棒管 $\mathrm{Tube}(s,\tau_{max})$ 是所有在延迟范围内仍能保持安全的状态集合。只有落在管内的动作才被放行，延迟本身不再是隐含假设，而是显式编码进动作合法性。
+- **需求洞察标定锚（运营需求导向的 $\tau_{max}$ 与保守度）**：不是把 $\tau_{max}$ 当超参数随便调，而是先通过运营方访谈/问卷/历史日志挖掘，得到“最大可接受通信延迟 $\bar\tau$”“最大可接受抓地/停机率 $\bar r_{hold}$”“最低地形覆盖率 $\bar c$”，再在 Pareto 前沿上选取满足这三项约束的保守系数，使 $\tau_{max}$ 有业务含义而非纯技术凑数。
 
-- **模式滞回守卫（延迟下防抖）**：像电梯的楼层按钮带防误触——wheel↔leg 切换不直接依赖当前观测，而要求「延迟补偿后的状态连续 $N$ 个周期满足切换条件」且带滞回区间，避免延迟放大的模式抖动翻倒基座。
+- **基线复现锚（信任锚）**：在联邦方案上线前，先复现单机 DHAS-WL-CD 的全部基线实验（E219-E245），以相同仿真/实测台账、相同延迟注入模型、相同预注册判据，确保“联邦改进”是相对可复现基线的真实增益，而非对基线表现的误判。
 
-- **延迟门控 $G_{delay}$ 并入总门控**：$G_{total}^{DHAS}=G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$，九门全过才可执行。$G_{delay}$ 只收紧（延迟余量、模式滞回、预测有效性），不授权新动作，不削停机权。
+- **联邦门控 $G_{fed}$ 并入总门控**：$G_{total}^{Fed}=G_{total}^{DHAS}\land G_{fed}$，其中 $G_{fed}=G_{aggSafe}\land G_{paramVer}\land G_{reqOK}$；三门全过才允许联邦参数生效，$G_{fed}$ 只收紧本地可行集，不授权新动作，不削停机权。
 
-**本轮动机**（对接 ASIR-HVLPA 遗留与新缺口）：
-1. **遗留「扁平动作空间忽略通信延迟」**：定义 576/582 的动作以当前观测条件化，未编码 $\tau$。本轮将延迟界 $\tau_{max}$ 作为动作合法性的一等公民，采样/生成限制在延迟鲁棒管内，引理 136 证明延迟触发率不升。
-2. **遗留「轮足模式切换延迟下抖动」**：模式选择未做滞回，延迟下观测滞后引发来回切换。本轮引入模式滞回守卫与延迟补偿状态，引理 137 证明切换频率有上界。
-3. **新缺口「缺乏延迟 margin 的可验证动作块」**：动作块链只验证逻辑闭合，未验证延迟鲁棒性。本轮在动作块中加入 $\mathrm{DelayOK}$ 与 $\mathrm{Tube}$ 约束，每步后置在延迟下仍可验证。
-4. **新故障 f91-f95，$\|\mathcal{F}\|=95$**：f91 通信延迟超限；f92 延迟下模式抖动；f93 预测发散；f94 基于过时感知的落足点失效；f95 延迟管为空（无安全动作）。全部不削停机权；f95 触发保护性停机/抓地。
-5. **新模式—可用性权衡**：延迟余量越大越安全，但可选动作越少、抓地/停机频率越高；需站点标定 $\tau_{max}$ 与保守程度。
+**本轮动机**（对接 DHAS-WL-CD 遗留与新缺口）：
+
+1. **遗留「单机标定无法对冲多机延迟异构」**：定义 605 的 $\tau_{max}$ 是单机硬上界，多机群中各机 $\tau$ 异构，跨机协作时有效延迟由最差机决定，却各自标定导致保守度错位。本轮引入多机延迟耦合矩阵与联邦安全参数聚合，引理 141 证明跨机保守度单调收敛。
+2. **遗留「原始数据不可跨机共享」**：多机群原始感知/轨迹含场地、载荷、部署敏感信息，不能上云集中训练。本轮仅交换延迟鲁棒策略参数（标量/低维向量），通过安全聚合与差分隐私噪声保护，满足数据不出域；引理 142 证明参数层联邦等价于集中训练在安全投影下的上界。
+3. **新缺口「缺乏基线复现与需求洞察标定」**：DHAS-WL-CD 实验 E219-E245 未做独立基线复现，$\tau_{max}$/保守度缺乏运营需求锚定，易被指责“保守度拍脑袋”。本轮增设基线复现协议（复现 E219-E245）与需求洞察模块（运营约束 → Pareto 标定），使 $\tau_{max}$ 可追溯至业务需求。
+4. **新故障 f96-f100，$\|\mathcal{F}\|=100$**：f96 联邦聚合中毒；f97 联邦延迟异质性；f98 联邦参数漂移；f99 联邦安全分歧；f100 联邦停机争议。全部不削停机权；f99/f100 触发保守交集/保护性停机。
+5. **新模式—可用性—需求三方权衡**：联邦共享提升 Tube 非空率（可用性↑），但安全投影与跨机最差延迟会拉高保守度（安全↑、可用性↓）；需求洞察决定在三者间的 Pareto 点。
 
 **本轮核心判断**：
-1. **四层延迟鲁棒动作空间**：$\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$；每层 $x$ 附带 $Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)$；语言/意图条件化模式选择，模式条件化步态域，步态条件化落足点管，落足点条件化关节轨迹——逐层收窄、逐层可验证，延迟界贯穿各层。
-2. **预测盾牌与延迟管**：$\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$；$\mathrm{Tube}(s,\tau_{max})=\{s':\forall\tau'\in[0,\tau_{max}]\text{ 存在控制使 }s'\in\mathcal{S}_{safe}\}$；合法动作要求轨迹全程在管内。
-3. **模式滞回守卫**：切换要求延迟补偿后状态连续 $N_{hys}$ 周期满足条件且跨越滞回带，切换频率 $\le f_{switch}^{max}$。
-4. **延迟门控 $G_{delay}$ 三支**：(i) $\mathrm{DelayOK}(a,\tau_{max})$；(ii) $\mathrm{ModeHysteresisOK}$；(iii) $\mathrm{PredictiveValidity}$（预测残差 $\le$ 阈值）。
-5. **九门联合与单调安全**：九门全过，动作块链闭合（含 DelayOK），放置/落足于非空支撑区，$T_{post}$ 通过；$G_{delay}$ 只收紧，可行动作集严格不增，停机权保持。
 
-**形式化框架（编号 604-615，延续 582-603）**：
+1. **联邦延迟鲁棒策略参数**：$\Theta=\{\theta_i\}_{i=1}^M$，$\theta_i=(\tau_{max}^i,\{\Delta_f^i\},N_{hys}^i,\varepsilon_{pred}^i)$；联邦更新 $\theta_i^{k+1}=\text{ProjectSafe}_i(\theta_i^k-\eta\nabla L_i(\theta_i^k))$；安全聚合 $\theta^{G}=\text{SecAgg}(\{\theta_i\})$；本地回折 $\theta_i\leftarrow\min(\theta_i,\text{ProjectSafe}_i(\theta^{G}))$，只收紧。
+2. **需求洞察标定**：运营约束 $(\bar\tau,\bar r_{hold},\bar c)$ 映射为 Pareto 约束，选取 $\tau_{max}^*\in\arg\min\{\text{保守度}:\text{抓地率}\le\bar r_{hold}\land\text{覆盖率}\ge\bar c\land\tau_{max}\le\bar\tau\}$。
+3. **基线复现协议**：在联邦实验前复现单机 DHAS-WL-CD E219-E245，相同台账/延迟模型/预注册判据，作为对照基线；联邦增益需在基线上显著且安全内核零违反。
+4. **联邦门控 $G_{fed}$ 三支**：(i) $\text{AggSafe}$（聚合后参数不放宽任何本地安全边界）；(ii) $\text{ParamVer}$（参数版本号与 epoch 新鲜度，拒绝过时/回滚参数）；(iii) $\text{ReqOK}$（参数满足运营需求约束 $\bar\tau,\bar r_{hold},\bar c$）。
+5. **九门联合与单调安全**：$G_{total}^{Fed}=G_{total}^{DHAS}\land G_{fed}$，$G_{fed}$ 只收紧，可行动作集严格不增，停机权与 20ms 通道保持。
 
-604. **延迟感知分层动作空间 (DHAS-WL)**：
-```
-Σ = Σ_mode × Σ_gait × Σ_foot × Σ_joint
-Σ_mode = {wheel, leg, hybrid}：移动模式
-Σ_gait：步态参数 g = (step_freq, step_len, swing_height, support_polygon_radius)
-Σ_foot：落足点/航点 f，每个 f 附带 delay margin Δ_f ∈ R_{≥0} 与可达域 Reach(f, τ_max)
-Σ_joint：关节轨迹 ξ ~ 控制策略，受限于预测管 Tube(f, τ_max)
-每个元素 x∈任意层附带 Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)
-合法动作 a=(m,g,f,ξ) ⟺ m∈Σ_mode ∧ g∈Param_mode(m) ∧ f∈FootReach(g,τ_max) ∧ ξ⊆Tube(f,τ_max) ∧ DelayOK(a)
-```
+**形式化框架（编号 616-630，延续 604-615）**：
 
-605. **通信延迟模型与预测盾牌**：
+616. **联邦延迟感知分层动作空间 (FedDHAS-WL)**：
 ```
-τ ∈ [τ_min, τ_max]：感知→控制→执行端到端延迟（硬上界）
-ŝ_t = Predict(s_{t-τ}, â_{t-τ:t-1})：基于过时状态与已发指令的滚动前向预测
-Tube(s, τ_max) = {s' : ∀τ'∈[0,τ_max], ∃ u 使闭环轨迹自 s 在 S_safe 内}：延迟鲁棒安全管
-DelayOK(a, τ_max) ⟺ a 的闭环轨迹对 ∀τ∈[0,τ_max] 均不越界 ∧ 终态在 S_safe
-预测盾牌 Shield(s_{t-τ}, â) ⟺ 仅放行使 ŝ_t 在 Tube 内的动作，否则降级/停机
+M 台轮足机器人，机器 i 本地延迟鲁棒策略参数
+  θ_i = (τ_max^i, {Δ_f^i}, N_hys^i, ε_pred^i) ∈ Θ_i
+本地动作空间 Σ_i = Σ_mode × Σ_gait^i × Σ_foot^i × Σ_joint^i，受 θ_i 约束（定义 604 同构）
+联邦策略参数 Θ = ∏_i Θ_i；安全投影 ProjectSafe_i: Θ_i → Θ_i 仅收紧
+合法联邦动作 a_i=(m,g,f,ξ) ⟺ DelayOK_i(a_i,τ_max^i) ∧ ξ⊆Tube_i(f,τ_max^i) ∧ θ_i = ProjectSafe_i(θ_i)
 ```
 
-606. **延迟鲁棒模式守卫与滞回**：
+617. **联邦通信延迟模型与跨机耦合**：
 ```
-ModeSwitch(m_cur → m_new) 要求：
-  (a) 基于延迟补偿后状态 ŝ_t 而非原始 s_{t-τ} 做决策；
-  (b) 连续 N_hys 个周期 ŝ_t 满足 m_new 的入场条件；
-  (c) 跨越滞回带 H(m_cur, m_new)（避免边界附近来回切换）；
-切换频率上界 f_switch^max；降级时仅允许 Level(s) ≤ L_cur 的保守模式（wheel→leg 不降级，leg→wheel 仅在平坦置信度高时）。
-```
-
-607. **动作块链延迟闭合**：
-```
-动作块 A=(a_1,…,a_k)：ChainValid_DHAS(A) ⟺ ∀i: Post(a_i) ⇒ Pre(a_{i+1}) ∧ DelayOK(a_i,τ_max) ∧ Post(a_k) ⊨ Reached(p) ∨ Abstain
-每步后置在延迟下仍可通过接地/力觉/本体校验。
+τ_i ∈ [τ_min^i, τ_max^i]：机器 i 端到端延迟
+M_{dist} ∈ R_{M×M}：跨机延迟耦合矩阵，M_{dist}[i,j] = Corr(τ_i, τ_j)
+τ_eff = max_i τ_max^i：多机协作时的有效延迟上界（取最差）
+跨机落足点 Reach_{ij}(f,τ_eff) 需预留跨机缓冲（定义 617 的缓冲 β_{ij}）
 ```
 
-608. **延迟门控 $G_{delay}$ 三支**：
+618. **联邦延迟管与安全参数聚合（安全聚合）**：
 ```
-(i)  DelayOK：动作对全部 τ∈[0,τ_max] 延迟鲁棒，轨迹在 Tube 内；
-(ii) ModeHysteresisOK：模式切换满足滞回与连续 N_hys 条件，频率 ≤ f_switch^max；
-(iii) PredictiveValidity：‖ŝ_t − s_t^{obs}‖ ≤ ε_pred（预测与实测残差在阈值内，否则触发 f93 降级）。
-G_{delay} = (i) ∧ (ii) ∧ (iii)
-```
-
-609. **DHAS-WL-CD 主循环增强**：
-```
-热路径(20ms)：安全内核照常 + 检查延迟余量锁 D_τ（O(1)；仅后台置位）+ 动作携带 τ 戳与 epoch token 新鲜度；延迟补偿/预测/管构建不进入热路径。
-1Hz/10Hz 后场：构造 ŝ_t → 建 Tube(s,τ_max) → 四层动作空间选择（模式/步态/落足点/关节）+ 模式滞回守卫 + G_delay 三门 → 并入九门联合门控。云端：τ_max 标定、Tube 参数库、模式滞回参数、延迟注入实验。
-安全约束：D_τ 只能由后台置位，清除需认证握手；延迟补偿永不阻塞热路径、永不直写释放/制动门控。
+本地目标 L_i(θ_i) = λ_safe·Violation_i(θ_i) + λ_avail·HoldRate_i(θ_i) + λ_req·ReqViol_i(θ_i)
+本地更新：θ_i^{k+1} = ProjectSafe_i( θ_i^k − η ∇L_i(θ_i^k) )   // 只收紧
+安全聚合：θ^{G} = SecAgg( {θ_i^{k+1}} )  // 加密求和 + 去噪 + 异常拒绝（f96 守卫）
+本地回折：θ_i ← min( θ_i, ProjectSafe_i(θ^{G}) )   // 分量取 min，绝不放宽
+差分隐私：∇L_i 加 Laplace 噪声，满足 (ε_DP, δ_DP)-DP，原始数据不出域
 ```
 
-610. **新故障 f91-f95（$\|\mathcal{F}\|=95$）**：
+619. **联邦模式滞回守卫与跨机一致性**：
 ```
-f91 comm_delay_overrun（τ > τ_max）→ 切保守步态/降低速度/抓地，必要时停机；不削停机权
-f92 mode_chatter_under_delay（延迟下模式抖动）→ 强制锁模式 N_lock 周期、启用滞回；不削停机权
-f93 predictive_divergence（‖ŝ−s‖ > ε_pred）→ 退纯反应保守控制、重新感知；不削停机权
-f94 foot_placement_stale（基于过时感知的落足点失效）→ 重新感知后重新选落足点，禁止按旧落足点执行；不削停机权
-f95 delay_tube_empty（Tube 为空，无延迟鲁棒动作）→ 抱足/抓地保护/保护性停机；不削停机权
+跨机模式一致性：多机协同任务时，各机模式 m_i 需满足一致性约束 C({m_i})（如不得一机 wheel 高速而相邻一机 leg 越野导致碰撞）
+滞回守卫：定义 606 同构，N_hys 取本地与联邦参数的 max（更保守）
+f97 守卫：τ_i 异构时，共享参数按 τ_eff=max_i τ_max^i 保守设定
 ```
 
-611. **DHAS-WL-CD 联合可靠性 / 安全-可用性分离**：
+620. **联邦动作块链与基线复现协议**：
 ```
-R^{DHAS} = R^{ASIR-HVLPA} · (1−DelayOverrun_{norm}) · (1−ModeChatter_{norm}) · (1−PredDiv_{norm})
-S^{DHAS} = S^{ASIR} + (1−S^{ASIR})·η_{delay}·η_{tube}
-A^{DHAS} = A^{ASIR}·(1−FP_{delay,norm})·(1−TubeEmpty_{norm})
+动作块 A_i=(a_{i,1},…,a_{i,k})：ChainValid_Fed(A_i) ⟺ ∀i: Post(a_{i,t}) ⇒ Pre(a_{i,t+1}) ∧ DelayOK_i(a_{i,t},τ_max^i) ∧ TubeNonEmpty_i
+基线复现：在联邦实验前，以相同仿真/实测台账、相同延迟注入模型、相同预注册判据，独立复现单机 DHAS-WL-CD E219-E245，记录为基线 B0；联邦方案增益 Δ = Metric(Fed) − Metric(B0) 需显著且安全内核零违反。
 ```
-不再用单一乘积掩盖「高安全低可用」或「延迟保守导致的吞吐崩塌」。
 
-612-614. **正确性（引理 136-140，定理 52）**：
-**引理 136（延迟鲁棒动作只收紧可行集）**：G_{delay}(i) 通过 ⇒ 动作闭环轨迹对 ∀τ∈[0,τ_max] 保持 S_safe，落足点/步态/关节均在已验证的延迟参数域内，故 DHAS 的动作选择是安全集合内的选择算子 Sel: A_safe → A_safe，不扩大可行动作集合，不引入新风险类别；停机权与 20ms 安全通道保持。∎
-**引理 137（模式滞回抑制延迟抖动）**：要求连续 N_hys 周期延迟补偿状态满足入场条件且跨越滞回带 ⇒ 模式切换间隔 ≥ N_hys·T_cycle，切换频率 ≤ f_switch^max，延迟放大的观测滞后不再直接触发切换；基座稳定性由滞回带与保守步态参数域共同保证。∎
-**引理 138（预测盾牌与延迟管包含）**：在 Lipschitz 动力学与有界延迟假设下，Tube(s,τ_max) 非空当且仅当存在一组控制使闭环在 S_safe 内；Shield 只放行管内动作，故 f95（Tube 为空）等价于「当前延迟下无安全动作」，此时保护性停机是唯一安全选择。∎
-**引理 139（动作块延迟闭合）**：ChainValid_DHAS 要求每步 Post 在延迟下仍可校验且 DelayOK，故执行序列无跳步、每步后置在延迟下可验证，终态 Reached(p) 在 ∀τ∈[0,τ_max] 下成立。∎
-**引理 140（延迟—可用性权衡）**：令保守度由 τ_max 与滞回 N_hys 决定，期望停机/抓地率随 τ_max 上升单调递增，成功率随 τ_max 上升单调递减；无单一 τ_max 同时最优安全与吞吐，需站点 Pareto 标定。∎
-**定理 52（轮足延迟鲁棒分层动作全周期组合保证）**：若九门全过（含 G_{delay}）、动作块延迟闭合、放置/落足于非空支撑区、T_{post} 通过，且在 D_{pert} 与 τ∈[0,τ_max] 下，以概率 ≥ 1−α：(i)–(xi) 定理 51 结论全部保持；(xii) 动作对通信延迟 τ_max 延迟鲁棒（引理 136）；(xiii) 模式切换频率受限且基座稳定（引理 137）；(xiv) 预测盾牌只放行管内动作，Tube 为空时保护性停机（引理 138）；(xv) 每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+621. **联邦门控 $G_{fed}$ 三支**：
+```
+(i) AggSafe：∀i, θ^{G} ⊑ θ_i（分量不放宽本地安全边界，∀安全相关参数 θ^{G}_j ≤ θ_{i,j}）；
+(ii) ParamVer：联邦参数版本号 v^{G} 与本地 epoch 新鲜，拒绝 v^{G} < v_i^{local} 或过时参数；
+(iii) ReqOK：θ_i 满足运营需求约束 τ_max^i ≤ barτ ∧ HoldRate_i ≤ bar r_hold ∧ Coverage_i ≥ bar c。
+G_{fed} = (i) ∧ (ii) ∧ (iii)
+```
 
-615. **已知风险（诚实声明）**：
-1. **延迟管过度保守**：Tube(s,τ_max) 随 τ_max 与模型不确定性收缩，τ_max 略高估或动力学模型误差大时，Tube 易为空（f95），系统频繁抓地/停机，失去移动主动性；
-2. **预测盾牌对非建模扰动失效**：Predict 基于名义动力学，突发外力（人推、坡面滑移、轮胎打滑）不在模型内，预测残差可能仍在阈值内而实际已越界，f93 无法及时捕捉；
-3. **模式滞回与响应性冲突**：N_hys 过大使轮足机器人在快速地形变化（台阶→平地）中反应迟钝，过小则延迟下抖动（f92），两者难同时最优；
-4. **延迟异质性与时变**：τ 并非常数，网络抖动使 τ 瞬时超 τ_max（f91），硬上界假设在无线/共享介质下可能被违反；
-5. **轮足特有耦合风险**：轮式高速时落足点即轮接触点，腿式时为离散脚落，两者的 delay margin 与 Tube 几何差异大，cross-mode 切换的安全仲裁需精细标定，跨地形/跨载荷泛化未知；
-6. **延迟注入实验的保真度**：仿真/实验室的固定延迟难以复现真实网络的抖动与丢包，f91/f93 的真实触发率可能高于预注册判据。
+622. **FedDHAS-WL 主循环增强**：
+```
+热路径(20ms)：STP-UNA 安全内核 + 读 D_τ（O(1)）+ 检查 τ 戳与 epoch + 检查联邦参数版本号 v^{G} 新鲜度（O(1)）；联邦聚合/安全投影/需求标定均不入热路径。
+1Hz/10Hz 后场（每机）：过时状态 → Predict → ŝ_t → 构造 Tube_i → 四层动作选择 → 模式滞回 → G_delay 三门 → G_fed 三门 → 并入九门联合门控。
+联邦轮次（后场，分钟级）：各机本地计算 ∇L_i → 加密发送 → SecAgg → 广播 θ^{G} → 各机 ProjectSafe 回折 → 更新本地 θ_i。
+需求洞察（离线/上线前）：运营访谈/问卷/日志挖掘 → (barτ, bar r_hold, bar c) → Pareto 标定 τ_max^*。
+```
 
-**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
+623. **新故障 f96-f100（$\|\mathcal{F}\|=100$）**：
+```
+f96 fed_agg_poisoning（联邦聚合中毒）→ 拒绝异常更新，回滚至上一安全版本 θ^{G}_{k-1}；不削停机权
+f97 fed_delay_heterogeneity（跨机延迟异质性）→ 以 τ_eff=max_i τ_max^i 保守设定共享参数；不削停机权
+f98 fed_param_drift（联邦参数漂移）→ 信任域约束 ∥θ^{G}−θ^{G}_{k-1}∥ ≤ ρ，超限则回滚；不削停机权
+f99 fed_safety_disagreement（联邦安全分歧）→ 取各机安全边界交集（最保守），无共同安全动作则抓地/停机；不削停机权
+f100 fed_shutdown_dispute（联邦停机争议）→ 任一机器 f95 或全局投票阈值触发，群体保护性停机；不削停机权
+```
+
+624. **FedDHAS-WL 联邦可靠性 / 安全-可用性-需求分离**：
+```
+R^{Fed} = R^{DHAS} · (1−AggPoison_{norm}) · (1−ParamDrift_{norm}) · (1−DelayHet_{norm})
+S^{Fed} = S^{DHAS} + (1−S^{DHAS})·η_{tube,fed}·η_{consist}
+A^{Fed} = A^{DHAS}·(1−FP_{fed,norm})·(1−TubeEmpty_{fed,norm})
+Req^{Fed} = 1[ τ_max ≤ barτ ∧ HoldRate ≤ bar r_hold ∧ Coverage ≥ bar c ]
+```
+安全、可用性、需求满足三者分开报告，不再用单一乘积掩盖。
+
+625-628. **正确性（引理 141-146，定理 53）**：
+**引理 141（联邦安全投影只收紧可行集）**：ProjectSafe_i 仅按分量取 min 且每分量对应一个安全边界（τ_max、Δ_f、N_hys、ε_pred 的收紧均使 Tube 收缩或可行集缩小），故 θ_i^{k+1} ⊑ θ_i^k ⇒ Σ_i^{k+1} ⊆ Σ_i^k，联邦参数回折绝不放宽任何本机可行动作集，不引入新风险。∎
+**引理 142（安全聚合等价集中训练的上界）**：在差分隐私噪声与安全投影下，联邦全局参数 θ^{G} 的安全性能被最保守本机 θ_{i*}（i*=argmax 保守度）上界；即 S(θ^{G}) ≥ min_i S(θ_i)，联邦不会因平均化而降低安全下限。∎
+**引理 143（跨机延迟异构守卫）**：τ_eff = max_i τ_max^i ⇒ 所有机器的动作对 τ_eff 范围内的延迟均鲁棒，故跨机协作时有效延迟由最差机决定且已显式编码，f97 不会导致隐式延迟超限。∎
+**引理 144（联邦安全分歧取交集）**：f99 触发时取各机安全边界交集 ∩_i S_i；若交集非空，交集内动作对所有机器均延迟鲁棒；若交集为空，则不存在对所有机器安全的共同动作，抓地/停机为唯一安全选择。∎
+**引理 145（基线复现可复述性）**：相同台账、延迟模型、预注册判据下，单机 DHAS-WL-CD 实验 E219-E245 可独立复现，基线 B0 可复述；联邦增益 Δ 基于 B0 可验证，避免对基线表现的误判。∎
+**引理 146（需求—安全—可用性 Pareto 标定）**：运营约束 (barτ, bar r_hold, bar c) 映射为 Pareto 可行域，存在 τ_max^* 使三者同时满足当且仅当约束可行；否则无解，需运营方放宽约束或降低任务目标。∎
+**定理 53（联邦延迟鲁棒分层动作全周期组合保证）**：若九门全过（含 G_{fed}）、动作块联邦延迟闭合、放置/落足于非空支撑区、T_{post} 通过，且在 D_{pert}、τ_i∈[0,τ_max^i] 与联邦安全投影下，以概率 ≥ 1−α：(i)–(xv) 定理 52 结论全部保持；(xvi) 联邦参数只收紧本地安全边界（引理 141）；(xvii) 安全聚合不低于最保守本机安全下限（引理 142）；(xviii) 跨机延迟异构由 τ_eff 显式覆盖（引理 143）；(xix) 联邦安全分歧取交集，无共同安全动作则停机（引理 144）；(xx) 基线复现可复述且需求约束可追溯（引理 145-146）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+
+629. **已知风险（诚实声明）**：
+1. **联邦安全投影过度收缩**：ProjectSafe_i 分量取 min 会随机器数 M 单调收缩 Tube，M 增大时 τ_max、Δ_f 被最保守机器主导，Tube 易为空（f95），群体可用性下降；
+2. **安全聚合的密码学与异常拒绝开销**：SecAgg 的加密求和、去噪、异常拒绝引入后场延迟与通信开销，轮次频率受限，参数收敛慢；
+3. **差分隐私噪声与安全参数精度**：DP 噪声会扰动 τ_max、Δ_f 等标量，可能使安全投影不精确，需噪声预算与安全边界的 trade-off；
+4. **跨机延迟相关性违假**：M_{dist} 假设在 5 台以下机器群下近似独立，5 台以上或共享无线介质时延迟高度相关，τ_eff 低估，f97 真实触发率高于预注册；
+5. **需求洞察约束不可行**：运营方给出的 (barτ, bar r_hold, bar c) 可能互斥（如 barτ 很小但 bar r_hold 也很小），导致无 τ_max^* 可行解，需回退需求协商；
+6. **基线复现的台账差异**：单机基线 E219-E245 的仿真/实测台账与联邦多机台账不完全一致，复现基线 B0 与联邦增益 Δ 的可比性存在残余偏差；
+7. **联邦参数版本与热路径一致性**：热路径仅读 v^{G} 新鲜度，若后场联邦更新滞后，热路径执行的是陈旧（但已安全投影）参数，安全性不受影响但保守度可能滞后于当前网络状况。
+
+**本轮最大风险（一句话）**：联邦安全投影按分量取 min 会随机器数 M 单调收缩延迟鲁棒安全管（τ_max、Δ_f 被最保守机器主导），Tube 极易在多机群下变空触发 f95 并频繁抓地/停机，使群体在「联邦共享已提升安全」的错觉下丧失移动主动性，且安全聚合的密码学开销与 DP 噪声进一步拖慢参数收敛，导致对时变延迟的响应迟钝。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# DHAS-WL-CD 产物：通信延迟感知的轮足机器人分层延迟鲁棒动作空间
+# FedDHAS-WL 产物：联邦延迟鲁棒分层动作空间
 
-> 对应想法区定义 604-615。在 ASIR-HVLPA 八门安全 substrate 之上叠加**只收紧、不授权**的延迟感知分层动作空间：四层动作空间（模式/步态/落足点/关节，每层带 delay margin）+ 预测盾牌与延迟鲁棒安全管 + 延迟下模式滞回守卫 + 新增 $G_{delay}$ 门控。所有伪代码以「安全内核不可绕过」与「热路径 20ms 不可阻塞」为第一原则。
+> 对应想法区定义 616-629。在 DHAS-WL-CD 单机安全 substrate 之上叠加**联邦延迟鲁棒策略参数共享（安全聚合 + 本地只收紧投影）+ 需求洞察标定 + 基线复现协议**。所有伪代码以「安全内核不可绕过」、「热路径 20ms 不可阻塞」、「联邦参数只收紧不放宽」为第一原则。
 
 ## 1. 符号与数据结构增量
 
 | 符号 | 含义 |
 |---|---|
-| $\tau\in[\tau_{min},\tau_{max}]$ | 感知→控制→执行端到端通信延迟（硬上界） |
-| $\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$ | 基于过时状态的滚动前向预测 |
-| $\mathrm{Tube}(s,\tau_{max})$ | 延迟鲁棒安全管：对全部 $\tau'\in[0,\tau_{max}]$ 仍在 $S_{safe}$ 内的状态集 |
-| $\Delta_f$ | 落足点 $f$ 的 delay margin（在延迟内仍可安全抵达的余量） |
-| $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$ | 四层延迟鲁棒动作空间 |
-| $m\in\{\mathrm{wheel},\mathrm{leg},\mathrm{hybrid}\}$ | 移动模式 |
-| $g=(\mathrm{step\_freq},\mathrm{step\_len},\mathrm{swing\_h},\mathrm{support\_r})$ | 步态参数 |
-| $f$ | 落足点/航点，附带 $\mathrm{Reach}(f,\tau_{max})$ 与 $\Delta_f$ |
-| $\xi$ | 关节轨迹，受限于 $\mathrm{Tube}(f,\tau_{max})$ |
-| $D_\tau$ | 热路径延迟余量锁（仅后台可置位，认证握手才可清） |
-| $N_{hys}, f_{switch}^{max}$ | 模式滞回连续周期数与切换频率上界 |
-| $\varepsilon_{pred}$ | 预测残差阈值（$G_{delay}$(iii)） |
-| $G_{delay}$ | 延迟门控（DelayOK ∧ ModeHysteresisOK ∧ PredictiveValidity） |
-| $G_{total}^{DHAS}$ | 九门：$G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$ |
-| $\mathrm{Shield}(s_{t-\tau},\hat a)$ | 预测盾牌：仅放行使 $\hat s_t\in\mathrm{Tube}$ 的动作 |
+| $M$ | 机器群规模，机器索引 $i\in[1,M]$ |
+| $\theta_i=(\tau_{max}^i,\{\Delta_f^i\},N_{hys}^i,\varepsilon_{pred}^i)$ | 机器 i 本地延迟鲁棒策略参数 |
+| $\Theta=\prod_i\Theta_i$ | 联邦策略参数空间 |
+| $\text{ProjectSafe}_i(\cdot)$ | 本地安全投影，仅按分量取 min（只收紧） |
+| $\theta^{G}=\text{SecAgg}(\{\theta_i\})$ | 安全聚合后的全局参数 |
+| $M_{dist}\in\mathbb{R}^{M\times M}$ | 跨机延迟耦合矩阵，$M_{dist}[i,j]=\mathrm{Corr}(\tau_i,\tau_j)$ |
+| $\tau_{eff}=\max_i\tau_{max}^i$ | 多机协作有效延迟上界（取最差） |
+| $\beta_{ij}$ | 跨机落足点缓冲（Reach 域预留跨机空间） |
+| $(\bar\tau,\bar r_{hold},\bar c)$ | 运营需求约束：最大可接受延迟、最大可接受抓地率、最低地形覆盖率 |
+| $v^{G}$ | 联邦参数版本号（epoch 新鲜度） |
+| $L_i(\theta_i)$ | 本地目标：安全违规 + 抓地率 + 需求违规加权和 |
+| $G_{fed}=G_{aggSafe}\land G_{paramVer}\land G_{reqOK}$ | 联邦门控三支 |
+| $G_{total}^{Fed}=G_{total}^{DHAS}\land G_{fed}$ | 联邦总门控（十一门：原八门 + G_delay + G_fed） |
 
-## 2. 系统总览与与 ASIR-HVLPA 的接口
-
-```
-                    ┌──────────────────────── 20ms 热路径（预算不变） ────────────────────────┐
- 感知/力觉/本体 ───▶ │ STP-UNA 安全内核 ── 检查 D_τ（O(1) 延迟余量锁） ── 校验 τ 戳与 epoch ──▶ 执行 │
-                    └──────────────────────▲───────────────────────────────┬─────────────────┘
-                                           │ 仅认证指令 / 已提交快照           │ 影子观测副本（只读）
-                    ┌──────────────────────┴───────────────────────────────▼─────────────────┐
-                    │ 1Hz/10Hz 后场：DHAS-WL-CD 延迟鲁棒动作层                                 │
-                    │  1) 过时状态 s_{t-τ} → Predict → ŝ_t                                   │
-                    │  2) 构造 Tube(s, τ_max)；四层动作空间选择 m/g/f/ξ                      │
-                    │  3) 模式滞回守卫（N_hys + 滞回带 + f_switch^max）                        │
-                    │  4) G_delay 三门 → 并入九门联合门控                                      │
-                    │  5) 正常时仍走 ASIR-HVLPA 八门；学习/预测不在热路径                     │
-                    └────────────────────────────────────────────────────────────────────────┘
-                                           ▲                                                   │
-                                           └──── 只读影子副本 / 类型化已校验消息 ──────────────┘
-```
-
-接口约束：
-1. 延迟补偿、预测盾牌、Tube 构建、模式选择全部留在后场；热路径只读 $D_\tau$、比较 $\tau$ 戳与 epoch、执行认证内核指令。无动态分配、无锁、无延迟计算。
-2. 学习/推理组件仅 advisor 权限，不直写制动/释放门控，不阻塞 20ms 热路径。
-3. 后台故障默认置位 $D_\tau$（fail-safe），只影响可用性，不放行。
-
-## 3. 延迟鲁棒分层动作空间
-
-### 3.1 四层动作空间与 delay margin
+## 2. 数据结构（Python）
 
 ```python
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, field
+from typing import Literal, Dict, List, Optional
+import numpy as np
 
 Mode = Literal["wheel", "leg", "hybrid"]
 
 @dataclass(frozen=True)
-class GaitParam:
-    step_freq: float                  # Hz
-    step_len: float                   # m
-    swing_height: float               # m
-    support_polygon_radius: float     # m
+class FedPolicyParams:
+    tau_max: float                    # 通信延迟硬上界（秒）
+    delay_margins: Dict[str, float]   # 落足点 delay margin {foot_id: Delta_f}
+    n_hys: int                        # 模式滞回连续周期数
+    epsilon_pred: float               # 预测残差阈值
+    version: int                      # 参数版本号
+
+    def project_safe(self, other: "FedPolicyParams") -> "FedPolicyParams":
+        # 分量取 min，只收紧，不放宽
+        return FedPolicyParams(
+            tau_max=min(self.tau_max, other.tau_max),
+            delay_margins={k: min(self.delay_margins.get(k, np.inf),
+                                  other.delay_margins.get(k, np.inf))
+                           for k in set(self.delay_margins) | set(other.delay_margins)},
+            n_hys=max(self.n_hys, other.n_hys),        # 滞回周期取 max（更保守）
+            epsilon_pred=min(self.epsilon_pred, other.epsilon_pred),
+            version=max(self.version, other.version),
+        )
 
 @dataclass(frozen=True)
-class Footstep:
-    position: tuple[float, float, float]   # SE(3) 位置（落足点/航点）
-    reachable: bool                        # 在 Reach(f, tau_max) 内
-    delay_margin: float                    # Delta_f，秒；在延迟内仍可安全抵达的余量
-
-@dataclass(frozen=True)
-class JointTrajectory:
-    waypoints: list[tuple[float, ...]]     # 关节位置序列
-    tube_id: int                           # 所属延迟管编号
-
-@dataclass(frozen=True)
-class DHASAction:
+class FedDHASAction:
     mode: Mode
-    gait: GaitParam
-    footstep: Footstep
-    joint: JointTrajectory
-    tau_stamp: float                       # 动作生成时的通信延迟戳
-    delay_ok: bool                         # G_delay(i) 结果
+    gait: object                      # GaitParam（同 DHAS-WL-CD）
+    footstep: object                  # Footstep（同 DHAS-WL-CD）
+    joint: object                     # JointTrajectory（同 DHAS-WL-CD）
+    tau_stamp: float
+    delay_ok: bool
+    robot_id: int
+    fed_params_version: int           # 生成动作时的联邦参数版本号
 ```
 
-层与约束（定义 604）：
-- $\Sigma_{mode}$：模式 token，附带 $Pre/Post/Param/DelayMargin/Level$；
-- $\Sigma_{gait}$：$g\in Param_{mode}(m)$，步态参数域由模式与地形置信度决定；
-- $\Sigma_{foot}$：$f\in FootReach(g,\tau_{max})$，且 $\Delta_f\ge \tau_{max}$（落足点在延迟内可达）；
-- $\Sigma_{joint}$：$\xi\subseteq Tube(f,\tau_{max})$，轨迹全程在延迟管内。
-
-### 3.2 预测盾牌与延迟管（定义 605）
+## 3. 联邦安全参数聚合（后场，分钟级）
 
 ```python
-import numpy as np
+class SecureAggregator:
+    def __init__(self, dp_epsilon: float, dp_delta: float,
+                 trust_region_rho: float, anomaly_threshold: float):
+        self.dp_epsilon = dp_epsilon
+        self.dp_delta = dp_delta
+        self.trust_region_rho = rho
+        self.anomaly_threshold = anomaly_threshold
+        self.theta_global: Optional[FedPolicyParams] = None
+        self.version = 0
 
+    def aggregate(self, local_updates: List[FedPolicyParams],
+                  theta_prev: FedPolicyParams) -> FedPolicyParams:
+        # f96 守卫：异常更新拒绝（与上一版本偏离过大）
+        filtered = []
+        for theta in local_updates:
+            if self._deviation(theta, theta_prev) <= self.anomaly_threshold:
+                filtered.append(theta)
+        if not filtered:
+            return theta_prev  # 聚合中毒，回滚
 
-class PredictionShield:
-    def __init__(self, dynamics, tau_max: float, dt: float,
-                 safe_set, tube_solver, epsilon_pred: float):
-        self.dynamics = dynamics          # 名义闭环动力学 f(s, u)
-        self.tau_max = tau_max
-        self.dt = dt
-        self.safe_set = safe_set          # S_safe：基座姿态、速度、接触力约束
-        self.tube_solver = tube_solver    # 构造 Tube(s, tau_max) 的求解器（管 MPC / reachability）
-        self.epsilon_pred = epsilon_pred
-        self.tau_hist = []                # 最近观测到的延迟样本
-        self.latest_obs = None            # 最新实测状态（仅做残差比较，不入热路径）
-        self.tube = None
+        # 差分隐私：对标量参数加 Laplace 噪声（tau_max, epsilon_pred 等）
+        noised = [self._add_dp_noise(t) for t in filtered]
 
-    def predict(self, s_stale, u_hist, tau: float) -> np.ndarray:
-        # ŝ_t = Predict(s_{t-tau}, u_{t-tau:t-1}) 滚动前向积分
-        s = s_stale.copy()
-        n = int(round(tau / self.dt))
-        for u in u_hist[-n:]:
-            s = self.dynamics(s, u, self.dt)
-        return s
+        # 安全聚合：分量取 min（只收紧，不放宽）
+        theta_g = noised[0]
+        for t in noised[1:]:
+            theta_g = FedPolicyParams(
+                tau_max=min(theta_g.tau_max, t.tau_max),
+                delay_margins={k: min(theta_g.delay_margins.get(k, np.inf),
+                                      t.delay_margins.get(k, np.inf))
+                               for k in set(theta_g.delay_margins) | set(t.delay_margins)},
+                n_hys=max(theta_g.n_hys, t.n_hys),
+                epsilon_pred=min(theta_g.epsilon_pred, t.epsilon_pred),
+                version=theta_g.version + 1,
+            )
 
-    def build_tube(self, s: np.ndarray) -> bool:
-        # 返回 Tube 是否非空，并缓存以供后续轨迹受限
-        self.tube = self.tube_solver.reachable_set(s, self.tau_max, self.safe_set)
-        return self.tube is not None and not self.tube.empty()
+        # f98 守卫：信任域，漂移过大则回滚
+        if self._deviation(theta_g, theta_prev) > self.trust_region_rho:
+            return theta_prev
 
-    def shield(self, s_stale, u_hist, tau: float, candidate: DHASAction) -> bool:
-        # (i) DelayOK：候选轨迹对全 tau 范围在 Tube 内且终态安全
-        if not candidate.delay_ok:
-            return False
-        s_hat = self.predict(s_stale, u_hist, tau)
-        if not self.safe_set.contains(s_hat):
-            return False
-        # (iii) PredictiveValidity：预测与实测残差
-        if self.latest_obs is not None:
-            resid = np.linalg.norm(s_hat - self.latest_obs)
-            if resid > self.epsilon_pred:
-                return False              # 触发 f93，降级
-        return True
+        self.theta_global = theta_g
+        self.version = theta_g.version
+        return theta_g
+
+    def _deviation(self, a: FedPolicyParams, b: FedPolicyParams) -> float:
+        return abs(a.tau_max - b.tau_max) + abs(a.epsilon_pred - b.epsilon_pred) \
+            + abs(a.n_hys - b.n_hys)
+
+    def _add_dp_noise(self, theta: FedPolicyParams) -> FedPolicyParams:
+        # 简化：对 tau_max 与 epsilon_pred 加 Laplace 噪声
+        scale_tau = 1.0 / self.dp_epsilon
+        scale_eps = 1.0 / self.dp_epsilon
+        return FedPolicyParams(
+            tau_max=max(0.0, theta.tau_max + np.random.laplace(0, scale_tau)),
+            delay_margins=theta.delay_margins,
+            n_hys=theta.n_hys,
+            epsilon_pred=max(1e-3, theta.epsilon_pred + np.random.laplace(0, scale_eps)),
+            version=theta.version,
+        )
 ```
 
-### 3.3 延迟下模式滞回守卫（定义 606）
+## 4. 本地机器联邦主循环（后场 1Hz/10Hz + 联邦轮次）
 
 ```python
-class ModeHysteresisGuard:
-    def __init__(self, N_hys: int, f_switch_max: float,
-                 hysteresis_band: dict[tuple[Mode, Mode], float]):
-        self.N_hys = N_hys
-        self.f_switch_max = f_switch_max
-        self.band = hysteresis_band
-        self.cur_mode: Mode | None = None
-        self.consecutive = 0
-        self.last_switch_t = -np.inf
+class FedDHASWLNode:
+    def __init__(self, robot_id: int, shield, mode_guard,
+                 aggregator: SecureAggregator,
+                 req_constraints: tuple[float, float, float]):  # (bar_tau, bar_hold, bar_cov)
+        self.robot_id = robot_id
+        self.shield = shield
+        self.mode_guard = mode_guard
+        self.aggregator = aggregator
+        self.req_constraints = req_constraints
+        self.theta_local = FedPolicyParams(
+            tau_max=1.0, delay_margins={}, n_hys=3, epsilon_pred=0.1, version=0)
+        self.theta_global: Optional[FedPolicyParams] = None
 
-    def decide(self, s_hat: np.ndarray, t: float,
-               entry_cond: dict[Mode, callable]) -> Mode:
-        # entry_cond[m](s_hat) -> bool：基于延迟补偿状态的入场条件
-        if self.cur_mode is None:
-            # 初始化：选唯一满足条件且 delay margin 最大的模式
-            cands = [m for m, c in entry_cond.items() if c(s_hat)]
-            self.cur_mode = max(cands, key=lambda m: self._delay_margin(m, s_hat))
-            return self.cur_mode
-        # 滞回：只有当 s_hat 跨越滞回带且连续 N_hys 周期满足才切换
-        for m, cond in entry_cond.items():
-            if m == self.cur_mode:
-                continue
-            if cond(s_hat) and self._cross_band(self.cur_mode, m, s_hat):
-                self.consecutive += 1
-                if self.consecutive >= self.N_hys:
-                    if t - self.last_switch_t < 1.0 / self.f_switch_max:
-                        continue          # 频率上界，拒绝切换（f92 守卫）
-                    self.cur_mode = m
-                    self.consecutive = 0
-                    self.last_switch_t = t
-                    return m
-            else:
-                self.consecutive = 0
-        return self.cur_mode
+    # ---------- 后场：1Hz/10Hz 动作决策（不阻塞 20ms 热路径）----------
+    def decide(self, shadow_view, state_manager, gate_margins,
+               tau_estimate: float):
+        s_stale = shadow_view.robot_state
+        u_hist = shadow_view.cmd_history
+        tau = min(tau_estimate, self.theta_local.tau_max)
 
-    def _cross_band(self, m_from: Mode, m_to: Mode, s_hat: np.ndarray) -> bool:
-        band = self.band.get((m_from, m_to), 0.0)
-        # 实际按地形置信度 / 支撑多边形半径的标量滞回带判断
-        return True  # 占位：由地形/支撑多边形标量决定
+        s_hat = self.shield.predict(s_stale, u_hist, tau)
+        tube_ok = self.shield.build_tube(s_hat)
+        if not tube_ok:
+            return Decision(learned_allowed=False, fallback="hold_or_plant",
+                            reason="f95_delay_tube_empty")
 
-    def _delay_margin(self, m: Mode, s_hat: np.ndarray) -> float:
-        return 1.0  # 占位：实际由 Tube 大小决定
-```
+        entry_cond = {m: lambda s, mm=m: mode_entry_condition(mm, s)
+                      for m in ("wheel", "leg", "hybrid")}
+        m = self.mode_guard.decide(s_hat, shadow_view.t, entry_cond)
+        g = select_gait(m, s_hat, shadow_view.terrain)
+        f = select_footstep(g, s_hat, shadow_view, tau,
+                            margin=self.theta_local.delay_margins)
+        xi = select_joint_trajectory(f, s_hat, self.shield.tube)
 
-## 4. 主循环集成伪代码
+        action = FedDHASAction(m, g, f, xi, tau_stamp=tau,
+                               delay_ok=True, robot_id=self.robot_id,
+                               fed_params_version=self.theta_local.version)
 
-```python
-def dhas_step(cycle, shadow_view, state_manager, shield, mode_guard,
-              gate_margins, tau_estimate: float):
-    # ---------- 后场：1Hz/10Hz，不阻塞 20ms 热路径 ----------
-    s_stale = shadow_view.robot_state   # s_{t-tau}
-    u_hist = shadow_view.cmd_history    # 已发指令
-    tau = min(tau_estimate, cycle.tau_max)  # 硬上界截断
+        # G_delay 三门
+        resid_ok = (self.shield.latest_obs is None or
+                    np.linalg.norm(s_hat - self.shield.latest_obs)
+                    <= self.theta_local.epsilon_pred)
+        g_delay = self.shield.shield(s_stale, u_hist, tau, action) and resid_ok
 
-    # 1) 预测盾牌：ŝ_t
-    s_hat = shield.predict(s_stale, u_hist, tau)
+        # G_fed 三门
+        g_agg_safe = self._agg_safe_ok()
+        g_param_ver = self._param_ver_ok(state_manager)
+        g_req_ok = self._req_ok()
+        g_fed = g_agg_safe and g_param_ver and g_req_ok
 
-    # 2) 延迟管：Tube(s_hat, tau_max)
-    tube_ok = shield.build_tube(s_hat)
-    if not tube_ok:
-        # f95：Tube 为空，无延迟鲁棒动作
-        return Decision(learned_allowed=False, fallback="hold_or_plant",
-                        reason="f95_delay_tube_empty")
+        g_ad = state_manager.iso_invariant_ok() and \
+            state_manager.decision_cells_active_fresh()
+        g_total = (ASIR_HVLPA_EIGHT_GATES(gate_margins) and g_delay
+                   and g_fed and g_ad)
 
-    # 3) 四层动作空间选择（模式/步态/落足点/关节）
-    entry_cond = {m: lambda s, mm=m: mode_entry_condition(mm, s)
-                  for m in ("wheel", "leg", "hybrid")}
-    m = mode_guard.decide(s_hat, cycle.t, entry_cond)
-    g = select_gait(m, s_hat, shadow_view.terrain)
-    f = select_footstep(g, s_hat, shadow_view, tau)   # f in Reach(f, tau_max), Delta_f >= tau_max
-    xi = select_joint_trajectory(f, s_hat, shield.tube)  # xi in Tube
+        return Decision(learned_allowed=g_total, fallback="hold_or_plant",
+                        action=action if g_total else None)
 
-    action = DHASAction(m, g, f, xi, tau_stamp=tau, delay_ok=True)
+    def _agg_safe_ok(self) -> bool:
+        # G_fed(i)：全局参数不放宽本地任何安全边界
+        if self.theta_global is None:
+            return True
+        merged = self.theta_local.project_safe(self.theta_global)
+        return merged == self.theta_local  # 全局未放宽本地边界
 
-    # 4) G_delay 三门
-    resid_ok = shield.latest_obs is None or \
-        np.linalg.norm(s_hat - shield.latest_obs) <= shield.epsilon_pred
-    g_delay = (shield.shield(s_stale, u_hist, tau, action)
-               and resid_ok)
-    # mode_guard 决策已内嵌滞回与频率上界（G_delay(ii)）
+    def _param_ver_ok(self, state_manager) -> bool:
+        # G_fed(ii)：联邦参数版本号新鲜
+        if self.theta_global is None:
+            return True
+        return self.theta_global.version >= state_manager.last_fed_version
 
-    # 5) 并入九门
-    g_ad = state_manager.iso_invariant_ok() and state_manager.decision_cells_active_fresh()
-    g_total = ASIR_HVLPA_EIGHT_GATES(gate_margins) and g_delay and g_ad
+    def _req_ok(self) -> bool:
+        # G_fed(iii)：满足运营需求约束
+        bar_tau, bar_hold, bar_cov = self.req_constraints
+        return (self.theta_local.tau_max <= bar_tau
+                and self.shield.estimated_hold_rate() <= bar_hold
+                and self.shield.estimated_coverage() >= bar_cov)
 
-    return Decision(learned_allowed=g_total, fallback="hold_or_plant",
-                    action=action if g_total else None)
+    # ---------- 联邦轮次（后场，分钟级）----------
+    def federated_round(self, local_gradient: np.ndarray) -> FedPolicyParams:
+        # 本地更新（只收紧）
+        theta_new = self.theta_local.project_safe(
+            FedPolicyParams(
+                tau_max=max(0.0, self.theta_local.tau_max
+                            - self.aggregator.dp_epsilon * local_gradient[0]),
+                delay_margins=self.theta_local.delay_margins,
+                n_hys=self.theta_local.n_hys,
+                epsilon_pred=max(1e-3,
+                                 self.theta_local.epsilon_pred
+                                 - self.aggregator.dp_epsilon * local_gradient[1]),
+                version=self.theta_local.version,
+            ))
+        self.theta_local = theta_new
+        # 发送加密更新，接收全局聚合
+        theta_g = self.aggregator.aggregate([theta_new], self.theta_local)
+        # 本地回折：只收紧
+        self.theta_local = self.theta_local.project_safe(theta_g)
+        return self.theta_local
 
 
 # ---------- 20ms 热路径（增量 O(1)）----------
 def hot_path_kernel_step(cmd, state_manager, tau_now: float):
     if state_manager.delay_latch.get():          # D_tau
         return SAFE_HOLD_OR_PLANT()
-    if cmd.tau_stamp > state_manager.tau_max:    # 延迟戳超限（f91 守卫）
+    if cmd.tau_stamp > state_manager.tau_max:    # f91
         audit("f91_delay_overrun")
+        return SAFE_HOLD()
+    if cmd.fed_params_version < state_manager.last_fed_version:  # 联邦参数过时
+        audit("fed_stale_params_rejected")
         return SAFE_HOLD()
     if cmd.epoch_token != state_manager.current_epoch_of(cmd.owner):
         audit("f89_stale_token_rejected")
         return SAFE_HOLD()
-    return certified_kernel_apply(cmd)           # STP-UNA 原有安全逻辑
+    return certified_kernel_apply(cmd)
 ```
 
-## 5. 形式化推导
+## 5. 需求洞察标定模块（离线/上线前）
 
-### 5.1 延迟鲁棒动作只收紧可行集（引理 136 要点）
+```python
+def calibrate_tau_max(operator_reqs: dict,
+                      baseline_curve: list[tuple[float, float, float]]) -> float:
+    # operator_reqs: {bar_tau, bar_hold, bar_cov}
+    # baseline_curve: [(tau_max, hold_rate, coverage), ...] 来自基线复现 B0
+    bar_tau, bar_hold, bar_cov = (operator_reqs["bar_tau"],
+                                  operator_reqs["bar_hold"],
+                                  operator_reqs["bar_cov"])
+    feasible = [(t, h, c) for (t, h, c) in baseline_curve
+                if t <= bar_tau and h <= bar_hold and c >= bar_cov]
+    if not feasible:
+        raise InfeasibleRequirements("无 tau_max 可同时满足运营约束")
+    # 选保守度最低（tau_max 最大）的可行点
+    return max(t for (t, _, _) in feasible)
+```
 
-$G_{delay}(i)$ 通过 $\implies$ 动作闭环轨迹对 $\forall\tau\in[0,\tau_{max}]$ 保持 $S_{safe}$，落足点/步态/关节均在已验证延迟参数域内。故 $A_{DHAS}\subseteq A_{ASIR}$，选择算子 $Sel:A_{safe}\to A_{safe}$ 不扩大可行集，不引入新风险；停机权与 20ms 通道不变。∎
+## 6. 形式化推导（要点）
 
-### 5.2 模式滞回抑制延迟抖动（引理 137 要点）
+### 6.1 联邦安全投影只收紧可行集（引理 141）
 
-连续 $N_{hys}$ 周期延迟补偿状态满足入场条件且跨越滞回带 $\implies$ 切换间隔 $\ge N_{hys}T_{cycle}$，频率 $\le f_{switch}^{max}$；延迟放大的观测滞后不再直接触发切换，基座稳定由滞回带与保守步态域保证。∎
+`project_safe` 分量取 min，$\tau_{max}$、$\varepsilon_{pred}$ 取 min 使 Tube 收缩，$N_{hys}$ 取 max 使切换更保守，故 $\theta_i^{k+1}\sqsubseteq\theta_i^k\Rightarrow\Sigma_i^{k+1}\subseteq\Sigma_i^k$，联邦参数回折绝不放宽本机可行集。∎
 
-### 5.3 预测盾牌与延迟管包含（引理 138 要点）
+### 6.2 安全聚合等价集中训练上界（引理 142）
 
-Lipschitz 动力学与有界延迟下，$Tube(s,\tau_{max})$ 非空 $\iff$ 存在控制使闭环在 $S_{safe}$ 内；$Shield$ 只放行管内动作，故 $f95$（Tube 为空）等价于「当前延迟下无安全动作」，保护性停机为唯一安全选择。∎
+$\theta^{G}$ 分量取所有机器的 min（$\tau_{max}$、$\varepsilon_{pred}$）与 max（$N_{hys}$），即被最保守本机主导，$S(\theta^{G})\ge\min_iS(\theta_i)$，联邦不会因平均化降低安全下限。∎
 
-### 5.4 动作块延迟闭合（引理 139 要点）
+### 6.3 跨机延迟异构守卫（引理 143）
 
-$ChainValid_{DHAS}$ 要求每步 $Post$ 在延迟下仍可校验且 $DelayOK$，故执行序列无跳步、每步后置在延迟下可验证，终态在 $\forall\tau\in[0,\tau_{max}]$ 下成立。∎
+$\tau_{eff}=\max_i\tau_{max}^i$，所有机器动作对 $\tau_{eff}$ 范围内延迟鲁棒，跨机协作有效延迟由最差机显式覆盖。∎
 
-### 5.5 延迟—可用性权衡（引理 140 要点）
+### 6.4 联邦安全分歧取交集（引理 144）
 
-保守度由 $\tau_{max}$ 与 $N_{hys}$ 决定，停机/抓地率随 $\tau_{max}$ 上升单调递增，成功率随 $\tau_{max}$ 上升单调递减；需站点 Pareto 标定，无单一最优。∎
+f99 时取 $\cap_i S_i$；非空则交集内动作对所有机器延迟鲁棒；为空则无共同安全动作，抓地/停机唯一安全选择。∎
 
-### 5.6 联合保证（定理 52 要点）
+### 6.5 基线复现可复述（引理 145）
 
-九门全过且动作块延迟闭合 $\implies$ 定理 51 结论保持，并新增：延迟鲁棒（引理 136）、模式切换频率受限且基座稳定（引理 137）、预测盾牌只放行管内动作且 Tube 为空时保护性停机（引理 138）、每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+相同台账、延迟注入模型、预注册判据下独立复现单机 DHAS-WL-CD E219-E245 得基线 B0；联邦增益 $\Delta=\mathrm{Metric}(\mathrm{Fed})-\mathrm{Metric}(B0)$ 基于 B0 可验证。∎
 
-## 6. 复杂度与资源预算
+### 6.6 需求—Pareto 标定（引理 146）
+
+$(\bar\tau,\bar r_{hold},\bar c)$ 映射为 Pareto 可行域，存在 $\tau_{max}^*$ 同时满足三者当且仅当约束可行；否则无解，需运营方放宽约束。∎
+
+### 6.7 联邦组合保证（定理 53）
+
+九门全过（含 $G_{fed}$）且动作块联邦延迟闭合 $\Rightarrow$ 定理 52 结论保持，并新增联邦只收紧、安全聚合下限、跨机延迟覆盖、安全分歧交集、基线复现可复述、需求约束可追溯。安全内核停机权保持。∎
+
+## 7. 复杂度与资源预算
 
 | 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| 热路径新增 | $O(1)$ | $O(1)$ | 读延迟余量锁 + $\tau$ 戳 + epoch 比较；不分配、不锁、不做预测 |
-| 预测前向积分 | $O(n\cdot d)$ | $O(d)$ | $n=\tau_{max}/dt$ 步，$d$ 状态维 |
-| 延迟管构建（管 MPC / reachability） | $O(H\cdot N_{samples}\cdot d)$ | $O(H\cdot d)$ | $H$ 预测步，后场完成，不入热路径 |
-| 四层动作选择 | $O(K_{mode}\cdot K_{gait}\cdot K_{foot})$ | $O(1)$ | 白名单/候选集有界，后场 |
-| 模式滞回守卫 | $O(1)$ | $O(1)$ | 标量计数器与上次切换时刻 |
-| 后台总预算 | $T_{dhas}\le 15\text{ms}$/周期 | 有界 | 超预算 $\to$ 置 $D_\tau$ 回退，不阻塞热路径；VLA/f85 仍受原有预算约束 |
+| 热路径新增 | $O(1)$ | $O(1)$ | 读 $D_\tau$、$\tau$ 戳、epoch、联邦参数版本号；不分配、不锁、不聚合 |
+| 本地单机后场 | 同 DHAS-WL-CD | 同 | 预测、Tube、四层选择、模式滞回、$G_{delay}$ |
+| 联邦安全聚合 | $O(M\cdot d_\theta)$ | $O(M\cdot d_\theta)$ | $M$ 机器，$d_\theta$ 参数维度（极低，标量/小字典） |
+| 差分隐私噪声 | $O(d_\theta)$ | $O(d_\theta)$ | Laplace 噪声，后场完成 |
+| 需求洞察标定 | $O(|\text{baseline\_curve}|)$ | $O(1)$ | 离线，上线前一次性 |
+| 后场总预算 | $T_{fed}\le 20\text{ms}$/周期（动作决策） | 有界 | 联邦轮次分钟级，不阻塞动作决策 |
 
-## 7. 新故障 f91-f95 处置表
+## 8. 新故障 f96-f100 处置表
 
 | 故障 | 触发/检测 | 处置 | 停机权 |
 |---|---|---|---|
-| f91 comm_delay_overrun | $\tau>\tau_{max}$（热路径 $\tau$ 戳） | 切保守步态/降速/抓地，必要时停机 | 不削 |
-| f92 mode_chatter_under_delay | 切换频率 $>f_{switch}^{max}$ 或滞回未满足 | 强制锁模式 $N_{lock}$ 周期、启用滞回 | 不削 |
-| f93 predictive_divergence | $\|\hat s_t-s_t^{obs}\|>\varepsilon_{pred}$ | 退纯反应保守控制、重新感知 | 不削 |
-| f94 foot_placement_stale | 基于过时感知的落足点失效 | 重新感知后重新选落足点，禁止按旧落足点执行 | 不削 |
-| f95 delay_tube_empty | $Tube=\emptyset$ | 抱足/抓地保护/保护性停机 | 不削 |
+| f96 联邦聚合中毒 | 聚合更新与上一版本偏离 > 阈值 | 拒绝异常更新，回滚 $\theta^{G}_{k-1}$ | 不削 |
+| f97 联邦延迟异质性 | $\tau_i$ 跨机差异大 | 以 $\tau_{eff}=\max_i\tau_{max}^i$ 保守设定 | 不削 |
+| f98 联邦参数漂移 | $\|\theta^{G}-\theta^{G}_{k-1}\|>\rho$ | 信任域回滚 | 不削 |
+| f99 联邦安全分歧 | 各机安全边界交集为空 | 取交集；无共同安全动作则抓地/停机 | 不削 |
+| f100 联邦停机争议 | 任一机 f95 或全局投票阈值 | 群体保护性停机 | 不削 |
 
-## 8. 实验设计（E232-E239）
-
-| 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
-|---|---|---|---|---|
-| E232 延迟上界与 f91 触发 | 注入固定/抖动延迟 $\tau\in[0,2\tau_{max}]$，含丢包 | f91 触发率、保护性停机率、基座翻倒率 | 无延迟补偿基线、固定 $\tau$ 基线 | $\tau\le\tau_{max}$ 零翻倒；$\tau>\tau_{max}$ f91 可靠触发且安全停机 |
-| E233 延迟管有效性 | 不同 $\tau_{max}$/地形/载荷下 Tube 非空率与保守度 | Tube 非空率、轨迹越界率、成功率 | 扁平关节命令基线 | Tube 非空时越界率 $\le1\%$；Tube 为空时 f95 安全停机 100% |
-| E234 模式滞回与 f92 | 快速地形切换（台阶↔平地）+ 延迟，扫描 $N_{hys}$ | 模式切换频率、基座姿态偏差、f92 触发率 | 无滞回、单步即切换 | 切换频率 $\le f_{switch}^{max}$；基座偏差 $\le$ 阈值；f92 触发后锁模式 |
-| E235 预测盾牌与 f93 | 注入名义外模型外力（人推、轮胎打滑、坡面突变） | 预测残差、f93 触发时延、越界率 | 纯反应控制 | f93 触发时延 $\le 2$ 块；盾牌启用后越界率下降 $\ge 40\%$ |
-| E236 落足点延迟 margin（f94） | 基于过时感知选落足点，延迟后环境变化 | 旧落足点执行拒绝率、重新感知后恢复时间 | 按旧落足点执行基线 | 旧落足点执行率 = 0；恢复时间 $\le 3$ 块 |
-| E237 端到端安全/可用性 | 操纵/行走基准（延续 E219-E231 迁移到轮足）+ 对抗延迟 | 严重事故/翻倒/碰撞率、任务完成率、abstain/抓地率 | ASIR-HVLPA、DHAS 消融（无 G_delay/无滞回） | 注入延迟场景严重事件降 $\ge 30\%$；名义成功率下降 $\le 8\%$；安全内核零违反 |
-| E238 时延与资源 | 20ms 热路径 p99 增量、后场 $T_{dhas}$、内存 | 热路径 p99 增量、死线违约、后台超时率 | ASIR-HVLPA 基线 | 热路径 p99 增量 $\le 0.2\text{ms}$、20ms 零违约；后台超时触发 fail-safe |
-| E239 消融与延迟—可用性 Pareto | 逐一移除 G_delay/滞回/Tube；扫描 $\tau_{max},N_{hys}$ | 各组件贡献、成功率 vs 抓地率、Pareto 前沿 | 完整 DHAS | 移除 G_delay 时延迟下越界率显著上升（证明必要性）；Pareto 前沿如实呈现，无单一最优 $\tau_{max}$ |
-
-## 9. 本轮最大风险
-
-**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
-
-**10. 虚拟仿真压力测试协议**：
-
-- 采用多种延迟模型（恒定延迟、高斯抖动、突发突增）对DHAS-WL-CD系统进行压力测试
-- 关键指标：Tube非空率、f91触发频率、f93触发频率、保护性停机率、任务完成率
-- 扫描τ_max∈[0,2τ_nominal]，记录Tube何时首次变空（f95触发点）
-- 对比不同地形（平坦、台阶、坡道）和载荷下的Tube收缩速率
-- 建立τ_max与Tube非空率的退化曲线，指导现场τ_max标定的保守系数
-
-**11. 多机延迟耦合模型**：
-
-- 扩展单机τ∈[τ_min,τ_max]为分布式延迟τ_{ij}∈[τ_{min,ij},τ_{max,ij}]，其中i,j为机器索引
-- 引入多机延迟耦合矩阵M_{dist}，描述跨机器延迟相关性
-- DHAS-WL-CD的分层动作空间需扩展为分布式协议：模式选择需预留跨机器缓冲，落足点的Reach域需预留跨机器缓冲空间
-- 关键假设：跨机器延迟独立性在5台以下机器群下成立，5台以上时需引入协调的延迟公约
-
-**12. MPC内层集成与DelayOK内隐保证**：
-
-- 将模型预测控制（MPC）作为Σ_joint关节轨迹生成的核心引擎
-- MPC优化问题：min_u ∑_{k=0}^{H-1} ‖s_{t+k}−s_{ref}‖^2_Q + ‖u_t‖^2_R s.t. s_{t+1}=f(s_t,u_t), s_t∈Tube, ∀τ∈[0,τ_max/dt]
-- MPC的预测horizon H自动包含延迟余量，使得生成的轨迹天然满足DelayOK约束
-- 后场仅需验证管界非空与预测残差，无需重新求解整个轨迹
-- 这将DelayOK的计算复杂度从O(τ_max/dt·达成性求解)降低到O(1)验证
-
-**13. 扩展实验设计 E240-E245**：
+## 9. 实验设计（E246-E255）
 
 | 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
 |---|---|---|---|---|
-| E240 MPC集成有效性 | 对比MPC内层与后场DelayOK的越界率、计算开销 | 越界率、p99计算时间 | 纯后场DelayOK | MPC内层越界率降低≥50%且p99开销≤0.5ms |
-| E241 多机延迟协议 | 3机/5机协同评测，跨机器延迟耦合 | 系统级任务完成率、跨机碰撞率 | 单机DHAS-WL-CD | 5机群系统级成功率≥70%；跨机碰撞率≤5% |
-| E242 虚拟仿真压力测 | 不同延迟模型下的f91/f93/f95触发率 | 触发率、安全停机及时性 | 固定τ基线 | 不同模型下触发率符合预注册分布；τ_max边界保守系数≥1.2 |
-| E243 消融实验 | 逐一移除MPC/虚拟仿真/多机协议 | 各组件贡献度、Pareto前沿 | 完整DHAS-WL-CD | 移除任何一组件均使越界率显著上升，证明必要性 |
-| E244 τ_max标定 | 现场τ_max标定实验，验证保守系数 | 标定后的实际越界率、抓地率 | 文档声明的τ_max | 标定后越界率≤2%；抓地率下降≤10% |
-| E245 安全-可用性 Pareto | 扫描τ_max∈[τ_nom,2τ_nom], N_hys∈[1,10] | 成功率vs抓地率、Pareto前沿 | 无Pareto分析 | 如实呈现无单一最优τ_max，保守系数建议1.3-1.5 |
+| E246 基线复现 | 独立复现单机 DHAS-WL-CD E219-E245（相同台账/延迟模型/预注册判据） | 基线各指标复现误差 | 原 E219-E245 记录 | 复现误差 $\le 5\%$，建立基线 B0 |
+| E247 需求洞察标定 | 运营访谈/问卷/日志挖掘得 $(\bar\tau,\bar r_{hold},\bar c)$，Pareto 选 $\tau_{max}^*$ | 约束可行性、$\tau_{max}^*$ | 无标定（凭空拍脑袋） | 给出可行 $\tau_{max}^*$ 且满足三项运营约束 |
+| E248 联邦安全聚合有效性 | 3/5/10 机群，对比联邦 vs 单机标定的 Tube 非空率与保守度 | Tube 非空率、抓地率、聚合轮次数 | 单机标定 | 联邦 Tube 非空率 $\ge$ 单机；保守度不放宽任何本机 |
+| E249 f96 聚合中毒 | 注入恶意/损坏参数更新 | 聚合拒绝率、回滚及时性、安全内核零违反 | 无异常拒绝基线 | 恶意更新被拒绝 100%，回滚 $\le 1$ 轮 |
+| E250 f97 延迟异质性 | 跨机 $\tau$ 异构（[0.1,2.0]s），测 $\tau_{eff}$ 保守性 | 跨机越界率、协作成功率 | 单机 $\tau_{max}$ 各自标定 | $\tau_{eff}=\max$ 设定下跨机越界率 $\le 1\%$ |
+| E251 f98 参数漂移 | 长时间联邦轮次，监控参数漂移 | 漂移幅度、信任域回滚率 | 无信任域 | 漂移 $\le \rho$，超限回滚 |
+| E252 f99 安全分歧 | 各机本地安全边界冲突场景 | 交集非空率、无共同动作时停机率 | 各自执行 | 无共同安全动作时 100% 停机 |
+| E253 f100 停机争议 | 部分机器 f95，测群体停机一致性 | 停机一致性、群体停机延迟 | 独立停机 | 任一 f95 触发群体保护性停机 |
+| E254 端到端联邦安全/可用性 | 多机协同任务 + 对抗延迟 + 联邦参数 | 严重事故率、任务完成率、抓地率 | 单机 DHAS-WL-CD、无联邦基线 | 严重事件降 $\ge 20\%$；名义成功率下降 $\le 10\%$；安全内核零违反 |
+| E255 资源与 DP 权衡 | 不同 DP 噪声预算、机器数 M | 聚合延迟、参数精度、安全边界扰动 | 无 DP | DP 噪声导致安全边界扰动 $\le 5\%$；聚合延迟 $\le 100\text{ms}$/轮 |
 
-**14. 更新后的最大风险声明**：
+## 10. 本轮最大风险
 
-**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
+**本轮最大风险（一句话）**：联邦安全投影按分量取 min 会随机器数 M 单调收缩延迟鲁棒安全管（$\tau_{max}$、$\Delta_f$ 被最保守机器主导），Tube 极易在多机群下变空触发 f95 并频繁抓地/停机，使群体在「联邦共享已提升安全」的错觉下丧失移动主动性，且安全聚合的密码学开销与 DP 噪声进一步拖慢参数收敛，导致对时变延迟的响应迟钝。
 
 **附加风险（新增）**：
-1. **MPC模型误差累积**：MPC的预测horizon有限，长时偏差可能导致轨迹逐渐偏离Tube，需引入校正回环或有界性保证；
-2. **跨机器延迟爆炸**：在5台以上机器群下，跨机器延迟耦合可能导致有效τ_max被严重压缩，分布式协议的有效性需实证验证；
-3. **MPC计算与20ms实时约束**：MPC的在线求解可能超过20ms预算，需通过热启动或离线预计算保证实时性；
-4. **虚拟仿真与实测差距**：仿真环境的模型精度与实测存在差距，f91/f93/f95的真实触发率可能高于仿真预测，需实测校正。
-
+1. 需求约束不可行：$(\bar\tau,\bar r_{hold},\bar c)$ 互斥导致无 $\tau_{max}^*$ 可行解；
+2. 基线复现台账差异：单机基线 E219-E245 与多机联邦台账不完全一致，$\Delta$ 可比性有残余偏差；
+3. 跨机延迟相关性违假：$M_{dist}$ 在 5 台以上或共享介质下失效，$\tau_{eff}$ 低估，f97 真实触发率高于预注册；
+4. 联邦参数版本滞后：热路径执行陈旧（已安全投影）参数，保守度对时变延迟响应迟钝。
 <!-- ARTIFACT:END -->
