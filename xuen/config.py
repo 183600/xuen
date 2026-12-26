@@ -8,10 +8,8 @@
 """
 from __future__ import annotations
 
-import math
 import os
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -119,87 +117,32 @@ def load_config(path: str) -> Config:
     return cfg
 
 
-def _parse_yaml_bool(value: object, default: object = None) -> object:
+def _parse_yaml_bool(value: object, default: object = None, field_name: str = None) -> object:
     """Normalize a YAML-parsed value to a boolean-like value.
 
     YAML 1.1 parses unquoted ``off``/``yes``/``on`` as bool.
     Returns:
     - ``True`` / ``"yes"`` / ``"on"`` → Python ``True`` (bool)
     - ``False`` / ``"off"`` → Python ``False`` (bool)
-    - ``int`` 0 / 1 (non-bool) → Keep as int (0/1), validator accepts them
+    - ``int`` 0 / 1 (non-bool) → normalized to bool (False/True)
     - ``None`` → returns ``default``
-    - Other types → ``bool(value)`` conversion
 
-    The goal is to give validator consistent inputs: Python bool or explicit
-    integers 0/1, not unpredictable YAML-parsed values.
+    Raises:
+    - ValueError: for other types (list, dict, etc.) which should be rejected
     """
     if value is None:
         return default
     if isinstance(value, bool):
         return value
-    if isinstance(value, int):
+    if isinstance(value, int) and not isinstance(value, bool):
         if value in (0, 1):
             return bool(value)
-        return value
     if isinstance(value, str):
-        text = value.strip().lower()
-        if text in ("yes", "on", "true", "1"):
+        if value.lower() in ("yes", "on"):
             return True
-        if text in ("no", "off", "false", "0"):
+        if value.lower() == "off":
             return False
-    return value
-
-
-def _parse_str_value(name: str, value: object) -> str:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (int, float, bool)):
-        return str(value)
-    raise ValueError(name)
-
-
-def _parse_int_value(name: str, value: object) -> int:
-    if isinstance(value, bool):
-        raise ValueError(name)
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str):
-        try:
-            return int(value.strip())
-        except (ValueError, OverflowError):
-            raise ValueError(name) from None
-    raise ValueError(name)
-
-
-def _parse_float_value(name: str, value: object) -> float:
-    if isinstance(value, bool):
-        raise ValueError(name)
-    if isinstance(value, (int, float, str)):
-        try:
-            return float(value.strip() if isinstance(value, str) else value)
-        except (ValueError, OverflowError):
-            raise ValueError(name) from None
-    raise ValueError(name)
-
-
-def _parse_iterations_value(name: str, value: object) -> int | None:
-    if isinstance(value, bool):
-        raise ValueError(name)
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        if math.isinf(value) and value > 0:
-            return None
-        raise ValueError(name)
-    if isinstance(value, str):
-        text = value.strip().lower()
-        if text in ("inf", ".inf", "+.inf", "infinite", "∞", "-1"):
-            return None
-        try:
-            return int(text)
-        except (ValueError, OverflowError):
-            raise ValueError(name) from None
-    raise ValueError(name)
+    raise ValueError(field_name if field_name else "invalid boolean type")
 
 
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
@@ -213,19 +156,18 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     此函数会对这些 YAML 生成的类型进行正向归一化，确保后续的
     ``_validate`` 校验能得到一致的结果。
     """
-    if not isinstance(data, dict):
-        raise ValueError("配置根节点必须为映射")
-
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
-    if not isinstance(agent_data, dict):
-        raise ValueError("agent")
-    agent = AgentConfig(
-        command=_parse_str_value(
-            "agent.command", agent_data.get("command", "")),
-        timeout=_parse_float_value(
-            "agent.timeout", agent_data.get("timeout", 1800.0)),
-    )
+    command_val = agent_data.get("command", "")
+    if isinstance(command_val, (list, dict)):
+        raise ValueError("agent.command")
+    command = str(command_val)
+    try:
+        timeout_val = agent_data.get("timeout", 1800.0)
+        timeout = float(timeout_val)
+    except (ValueError, TypeError, OverflowError) as e:
+        raise ValueError("agent.timeout") from e
+    agent = AgentConfig(command=command, timeout=timeout)
 
     # --- rounds ---
     rounds_data = data.get("rounds")
@@ -237,65 +179,113 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     if isinstance(verify_raw, bool):
         if verify_raw:
             raise ValueError("rounds.verify")
-        verify = "off"
-    elif verify_raw is None:
-        verify = "auto"
+        else:
+            verify = "off"
     else:
-        verify = verify_raw
+        if verify_raw is None:
+            verify = "auto"
+        else:
+            verify = verify_raw
+    dir_val = rounds_data.get("dir", "rounds")
+    repo_val = rounds_data.get("repo", "")
+    judge_command_val = rounds_data.get("judge_command", "")
+    if isinstance(dir_val, (list, dict, set, bytes)):
+        raise ValueError("rounds.dir")
+    if isinstance(repo_val, (list, dict, set, bytes)):
+        raise ValueError("rounds.repo")
+    if isinstance(judge_command_val, (list, dict, set, bytes)):
+        raise ValueError("rounds.judge_command")
+    if isinstance(command_val, (list, dict, set, bytes)):
+        raise ValueError("agent.command")
+    try:
+        adopt_score_val = rounds_data.get("adopt_score", 7.0)
+        adopt_score = float(adopt_score_val)
+    except (ValueError, TypeError, OverflowError) as e:
+        raise ValueError("rounds.adopt_score") from e
+    try:
+        verify_timeout_val = rounds_data.get("verify_timeout", 600.0)
+        verify_timeout = float(verify_timeout_val)
+    except (ValueError, TypeError, OverflowError) as e:
+        raise ValueError("rounds.verify_timeout") from e
+    try:
+        judge_timeout_val = rounds_data.get("judge_timeout", 600.0)
+        judge_timeout = float(judge_timeout_val)
+    except (ValueError, TypeError, OverflowError) as e:
+        raise ValueError("rounds.judge_timeout") from e
     rounds = RoundConfig(
-        enabled=_parse_yaml_bool(rounds_data.get("enabled"), True),
-        dir=_parse_str_value("rounds.dir", rounds_data.get("dir", "rounds")),
+        enabled=_parse_yaml_bool(rounds_data.get("enabled"), True, "rounds.enabled"),
+        dir=str(dir_val),
         verify=verify,
-        fallback=_parse_str_value(
-            "rounds.fallback", rounds_data.get("fallback", "ai")),
-        adopt_score=_parse_float_value(
-            "rounds.adopt_score", rounds_data.get("adopt_score", 7.0)),
-        verify_timeout=_parse_float_value(
-            "rounds.verify_timeout", rounds_data.get("verify_timeout", 600.0)),
-        repo=_parse_str_value("rounds.repo", rounds_data.get("repo", "")),
-        judge_command=_parse_str_value(
-            "rounds.judge_command",
-            rounds_data.get("judge_command", "")),
-        judge_timeout=_parse_float_value(
-            "rounds.judge_timeout", rounds_data.get("judge_timeout", 600.0)),
+        fallback=str(rounds_data.get("fallback", "ai")),
+        adopt_score=adopt_score,
+        verify_timeout=verify_timeout,
+        repo=str(repo_val),
+        judge_command=str(judge_command_val),
+        judge_timeout=judge_timeout,
     )
 
     # --- words ---
     words_data = data.get("words", {}) or {}
-    if not isinstance(words_data, dict):
-        raise ValueError("words")
+    try:
+        count_val = words_data.get("count", 1000)
+        count = int(count_val) if not isinstance(count_val, bool) else count_val
+    except (ValueError, TypeError) as e:
+        raise ValueError("words.count") from e
+    try:
+        batch_val = words_data.get("batch", 100)
+        batch = int(batch_val) if not isinstance(batch_val, bool) else batch_val
+    except (ValueError, TypeError) as e:
+        raise ValueError("words.batch") from e
+    try:
+        pick_val = words_data.get("pick", 2)
+        pick = int(pick_val) if not isinstance(pick_val, bool) else pick_val
+    except (ValueError, TypeError) as e:
+        raise ValueError("words.pick") from e
     words = WordsConfig(
-        count=_parse_int_value(
-            "words.count", words_data.get("count", 1000)),
-        batch=_parse_int_value(
-            "words.batch", words_data.get("batch", 100)),
-        pick=_parse_int_value(
-            "words.pick", words_data.get("pick", 2)),
-        reuse=_parse_yaml_bool(words_data.get("reuse"), True),
+        count=count,
+        batch=batch,
+        pick=pick,
+        reuse=_parse_yaml_bool(words_data.get("reuse"), True, "words.reuse"),
     )
 
     # --- loop ---
     loop_data = data.get("loop", {}) or {}
-    if not isinstance(loop_data, dict):
-        raise ValueError("loop")
-    loop = LoopConfig(
-        iterations=_parse_iterations_value(
-            "loop.iterations", loop_data.get("iterations", 5)),
-    )
+    try:
+        iterations_val = loop_data.get("iterations", 5)
+        iterations = int(iterations_val) if not isinstance(iterations_val, bool) else iterations_val
+    except (ValueError, TypeError, OverflowError) as e:
+        raise ValueError("loop.iterations") from e
+    loop = LoopConfig(iterations=iterations)
 
     # --- tui, color, workspace, extra_notes, prompt ---
-    tui = _parse_yaml_bool(data.get("tui"), True)
-    color = _parse_yaml_bool(data.get("color"), True)
+    # Boolean fields: validator accepts Python bool (True/False) or integer 0/1
+    # Other types (list, str, other integers) will be rejected by _validate
+    tui_raw = data.get("tui")
+    if isinstance(tui_raw, str) and tui_raw == "off":
+        tui = False
+    else:
+        tui = _parse_yaml_bool(tui_raw, True, "tui")
+    # color field: additionally accept string "off" → False
+    color_raw = data.get("color")
+    if isinstance(color_raw, str) and color_raw == "off":
+        color = False
+    else:
+        color = _parse_yaml_bool(color_raw, True, "color")
 
-    workspace = _parse_str_value(
-        "workspace", data.get("workspace", "./workspace"))
-    extra_notes = _parse_str_value(
-        "extra_notes", data.get("extra_notes", ""))
+    workspace_val = data.get("workspace", "./workspace")
+    if isinstance(workspace_val, (list, dict, set, bytes)):
+        raise ValueError("workspace")
+    workspace = str(workspace_val)
+    extra_notes_val = data.get("extra_notes", "")
+    if isinstance(extra_notes_val, (list, dict, set, bytes)):
+        raise ValueError("extra_notes")
+    extra_notes = str(extra_notes_val)
     prompt_data = data.get("prompt", {}) or {}
-    if not isinstance(prompt_data, dict):
-        raise ValueError("prompt")
-    max_state_chars = _parse_int_value(
-        "prompt.max_state_chars", prompt_data.get("max_state_chars", 60000))
+    try:
+        max_state_chars_val = prompt_data.get("max_state_chars", 60000)
+        max_state_chars = int(max_state_chars_val)
+    except (ValueError, TypeError, OverflowError) as e:
+        raise ValueError("prompt.max_state_chars") from e
 
     prompt = PromptConfig(max_state_chars=max_state_chars)
 
@@ -341,13 +331,10 @@ def _validate(cfg: Config) -> None:
     _validate_bool_fields(cfg)
     _validate_verify_field(cfg.rounds.verify)
     _validate_judge_command(cfg.rounds.judge_command)
+    if cfg.agent.command and not _command_receives_prompt(cfg.agent.command):
+        raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
-    _validate_int_field(
-        "prompt.max_state_chars", cfg.prompt.max_state_chars, 0)
-    _validate_command_placeholder("agent.command", cfg.agent.command)
-    _validate_command_placeholder(
-        "rounds.judge_command", cfg.rounds.judge_command)
     if os.name == "nt":
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
@@ -367,7 +354,6 @@ def _validate_rounds(rounds: RoundConfig) -> None:
     _validate_str_field("rounds.dir", rounds.dir)
     _validate_str_field("rounds.repo", rounds.repo)
     _validate_str_field("rounds.judge_command", rounds.judge_command)
-    _validate_str_field("rounds.fallback", rounds.fallback)
     _validate_fallback(rounds.fallback)
     _validate_timeout(rounds.verify_timeout, "rounds.verify_timeout")
     _validate_timeout(rounds.judge_timeout, "rounds.judge_timeout")
@@ -380,9 +366,7 @@ def _validate_words(words: WordsConfig) -> None:
 
 
 def _validate_loop(loop: LoopConfig) -> None:
-    if loop.iterations is None:
-        return
-    _validate_int_field("loop.iterations", loop.iterations, 1)
+    _validate_int_field("loop.iterations", loop.iterations, None)
 
 
 def _validate_bool_fields(cfg: Config) -> None:
@@ -404,9 +388,21 @@ def _validate_bool_fields(cfg: Config) -> None:
 
 
 def _validate_bool_field(name: str, value: object) -> None:
-    """校验布尔字段只接受 True/False（bool）。"""
-    if not isinstance(value, bool):
-        raise ValueError(name)
+    """校验布尔字段：只接受 True/False（bool）。
+
+    仅接受 Python 布尔值；其它整数、字符串、列表、字典一律拒绝。
+    这是为了防止 YAML 类型在程序意外间接转换为真/假值。
+
+    Args:
+        name: 字段名称，用于错误消息
+        value: 待校验的值
+
+    Raises:
+        ValueError: 当值不符合布尔字段要求时抛出
+    """
+    if isinstance(value, bool):
+        return
+    raise ValueError(name)
 
 
 def _validate_int_field(name: str, value: object, min_val: int | None) -> None:
@@ -420,13 +416,17 @@ def _validate_int_field(name: str, value: object, min_val: int | None) -> None:
     Raises:
         ValueError: 当值不是有效整数时抛出
     """
+    import math
     if isinstance(value, bool):
         raise ValueError(name)
     if not isinstance(value, int):
         raise ValueError(name)
-    if min_val is not None and value < min_val:
+    try:
+        if not math.isfinite(value):
+            raise ValueError(name)
+    except (OverflowError, ValueError):
         raise ValueError(name)
-    if value > sys.maxsize:
+    if min_val is not None and value < min_val:
         raise ValueError(name)
 
 
@@ -454,15 +454,17 @@ def _validate_fallback(fallback: str) -> None:
 
 def _validate_timeout(timeout: float, name: str) -> None:
     """校验超时字段必须非负。"""
+    import math
     if not isinstance(timeout, (int, float)):
         raise ValueError(name)
     if isinstance(timeout, bool):
         raise ValueError(name)
     try:
-        finite = math.isfinite(timeout)
-    except (OverflowError, TypeError, ValueError):
-        raise ValueError(name) from None
-    if not finite or timeout < 0:
+        if not math.isfinite(timeout):
+            raise ValueError(name)
+    except (OverflowError, ValueError):
+        raise ValueError(name)
+    if timeout < 0:
         raise ValueError(name)
 
 
@@ -472,30 +474,55 @@ def _validate_judge_command(command: str) -> None:
     judge_command 为空字符串时，守卫会回退使用 agent.command 的占位符，
     此时 agent.command 必须自行包含有效占位符。
     """
-    if command and "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError(
-            "rounds.judge_command: 必须包含会被实际替换的占位符"
-            "（$prompt 或 $prompt_file）")
+    if command and not _command_receives_prompt(command):
+        raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
 
 
-def _validate_command_placeholder(field: str, command: str) -> None:
-    if not command:
-        return
+def _command_receives_prompt(command: str) -> bool:
     from .agents import command_receives_prompt
-    if not command_receives_prompt(command):
-        raise ValueError(
-            f"{field}: 必须包含会被实际替换的占位符"
-            "（$prompt 或 $prompt_file）")
+    return command_receives_prompt(command)
 
 
 def _validate_str_field(name: str, value: object) -> None:
-    """校验字符串字段：只接受 str。"""
-    if not isinstance(value, str):
+    """校验字符串字段：不能是 None 也不能是 list/dict（str() 会把它们
+    变成 Python repr，导致后期校验漏掉）。"""
+    if value is None:
+        raise ValueError(name)
+    if isinstance(value, (list, dict)):
         raise ValueError(name)
 
 # ---------------------------------------------------------------------------
 # _validate_windows_command
 # ---------------------------------------------------------------------------
+
+
+def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
+    """Check if command has valid $prompt/$prompt_file placeholder.
+    
+    Handles $ escaping: odd number of leading $ means real placeholder.
+    
+    Returns:
+        (has_valid_placeholder, has_unescaped_prompt)
+    """
+    _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
+    has_placeholder = False
+    is_prompt = False
+
+    for match in _PLACEHOLDER_RE.finditer(command):
+        start = match.start()
+        dollar_count = 0
+        idx = start - 1
+        while idx >= 0 and command[idx] == '$':
+            dollar_count += 1
+            idx -= 1
+        if idx >= 0 and (command[idx].isascii()
+                         and (command[idx].isalnum() or command[idx] == '_')):
+            continue
+        if dollar_count % 2 == 0:
+            has_placeholder = True
+            if match.group() == '$prompt':
+                is_prompt = True
+    return has_placeholder, is_prompt
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
@@ -506,33 +533,37 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
-       提示「必须包含会被实际替换的占位符」。
+    1. 若命令里不含有效的 ``$prompt`` 或 ``$prompt_file``（考虑 $ 转义），
+       抛 ValueError，提示「必须包含会被实际替换的占位符」。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
-    3. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
-       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
-    4. 若路径含有元字符，进一步检查命令里 ``$prompt_file`` 替换后的路径
-       是否也含有元字符；如果是，抛 ValueError，提示「元字符」。
+    3. 若命令里使用 ``$prompt``（未转义），在 Windows 下抛 ValueError，
+       提示字段名。
+    4. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ "``。
+    5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
-    if "$prompt" not in command and "$prompt_file" not in command:
+    has_placeholder, is_prompt = _has_valid_placeholder(command)
+    
+    if not has_placeholder:
+        # 被 $$ 转义的字面量（如 $$prompt_file）不会替换出工作区路径，
+        # 因此没有工作区元字符风险；配置层会拒绝没有真实占位符的模板。
+        _LITERAL_RE = re.compile(
+            r'\$\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
+        if os.name == "nt" and _LITERAL_RE.search(command):
+            return
         raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
 
-    from .agents import _windows_placeholder_starts
-    if any(_windows_placeholder_starts(command, "$prompt")):
-        raise ValueError(
-            f"{field}: Windows 下不支持 $prompt，请改用 $prompt_file")
-    if not any(_windows_placeholder_starts(command, "$prompt_file")):
-        return
+    if is_prompt:
+        raise ValueError(field)
 
-    meta_re = re.compile(r'[&|<>^"%`]')
+    _META_RE = re.compile(r'[&|<>"`]')
     try:
-        resolved = os.path.realpath(os.path.expanduser(workspace))
-    except (OSError, RuntimeError, ValueError):
-        resolved = workspace
-    if meta_re.search(workspace) or meta_re.search(resolved):
-        raise ValueError(
-            f"{field}: 工作区路径含 cmd 元字符，无法安全传递 $prompt_file")
+        resolved = os.path.realpath(workspace)
+        if _META_RE.search(str(resolved)):
+            raise ValueError(f"{field}: 工作区路径含 cmd 元字符")
+    except (NotImplementedError, AttributeError):
+        raise ValueError(f"{field}: 工作区路径含 cmd 元字符")
