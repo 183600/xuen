@@ -327,13 +327,4 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         return _interrupted()
     return 0
-        # run() 预检失败（如缺少 agent 命令）会以字符串消息抛 SystemExit；
-        # 保持与 main() 其他配置错误一致退出码 2，避免与「全部轮次失败」
-        # 的退出码 1 混淆
-        if not isinstance(e.code, int):
-            print(e.code, file=sys.stderr)
-            return 2
-        return e.code
-    except KeyboardInterrupt:
-        return _interrupted()
-    return 0
+

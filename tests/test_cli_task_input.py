@@ -8,10 +8,12 @@
 - EOFError（stdin 被关闭 / 管道读完）→ 仍按「未提供任务」退出码 2。
 """
 from pathlib import Path
-
-import pytest
-
-from xuen import cli
+import sys
+import os
+repo_root = os.path.abspath(os.path.dirname(__file__).rsplit('tests', 1)[0])
+if repo_root not in sys.path:
+    sys.path.insert(0, repo_root)
+from ..xuen.xuen import main
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = str(ROOT / "config.example.yaml")
