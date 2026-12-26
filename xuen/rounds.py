@@ -1091,7 +1091,7 @@ class RoundGuard:
                              stop=self.sink.should_stop)
         return runner(suite, self.repo, self.cfg.rounds.verify_timeout)
 
-def _verify(self, round_no: int, cid: str) -> Verdict:
+    def _verify(self, round_no: int, cid: str) -> Verdict:
         """Determine the verdict for a candidate in the current round.
 
         The verification mode (``self.cfg.rounds.verify``) controls the decision
@@ -1165,10 +1165,6 @@ def _verify(self, round_no: int, cid: str) -> Verdict:
             # ai），若拿 fallback 顶替用户的选择，verify=user 会被静默
             # 变成 AI 评分——用户永远等不到 verdicts.txt 的兑现通道
             return self._user_verdict(cid)
-        # auto 且无可用测试套件 → fallback 指定的兜底评分者
-        if self.cfg.rounds.fallback == "ai":
-            return self._ai_verdict(round_no, cid)
-        return self._user_verdict(cid)
         # auto 且无可用测试套件 → fallback 指定的兜底评分者
         if self.cfg.rounds.fallback == "ai":
             return self._ai_verdict(round_no, cid)

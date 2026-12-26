@@ -73,10 +73,10 @@ class PromptConfig:
 
 @dataclass
 class Config:
-    agent: AgentConfig
-    rounds: RoundConfig
-    words: WordsConfig
-    loop: LoopConfig
+    agent: AgentConfig = field(default_factory=lambda: AgentConfig(command=""))
+    rounds: RoundConfig = field(default_factory=RoundConfig)
+    words: WordsConfig = field(default_factory=WordsConfig)
+    loop: LoopConfig = field(default_factory=LoopConfig)
     tui: bool = True
     color: bool = True
     workspace: str = "./workspace"
@@ -133,14 +133,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         timeout=float(agent_data.get("timeout", 1800.0)),
     )
 
-# --- agent ---
-    agent_data = data.get("agent", {}) or {}
-    agent = AgentConfig(
-        command=str(agent_data.get("command", "")),
-        timeout=float(agent_data.get("timeout", 1800.0)),
-    )
-
-# --- rounds ---
+    # --- rounds ---
     rounds_data = data.get("rounds")
     if rounds_data is None:
         rounds_data = {}
