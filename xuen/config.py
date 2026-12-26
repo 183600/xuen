@@ -170,13 +170,19 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         rounds_data = {}
     elif not isinstance(rounds_data, dict):
         raise ValueError("rounds")
-    # YAML 1.1 may parse unquoted off/yes/on as bool; normalize verify field
+    # YAML 1.1 may parse unquoted off/yes/on as bool; handle verify field carefully
     verify_raw = rounds_data.get("verify")
-    verify = _parse_yaml_bool(verify_raw, "auto")
-    if verify is True:
-        verify = "on"
-    elif verify is False:
-        verify = "off"
+    if isinstance(verify_raw, bool):
+        if verify_raw:
+            raise ValueError("rounds.verify")
+        else:
+            verify = "off"
+    else:
+        # If verify_raw is None, default to "auto"
+        if verify_raw is None:
+            verify = "auto"
+        else:
+            verify = verify_raw
     rounds = RoundConfig(
         enabled=_parse_yaml_bool(rounds_data.get("enabled"), True),
         dir=str(rounds_data.get("dir", "rounds")),
@@ -366,7 +372,7 @@ def _validate_verify_field(verify: object) -> None:
     """
     if isinstance(verify, bool):
         if verify:
-            raise ValueError("rounds.verify")  # yes/on → error
+            raise ValueError("rounds.verify")  # yes → error
         # False → off，合法
         return
     if verify not in ("auto", "tests", "user", "ai", "off"):
