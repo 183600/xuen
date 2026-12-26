@@ -1,470 +1,604 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第24轮（新循环第 3 轮；灵感词：动作空间 / 轮足机器人 / 通信延迟）
+# 灵感循环 · 第25轮（灵感词：语义分割 / 真实世界泛化；承接 DHAS-WL-CD）
 
-> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA（定义 1-603，引理 1-135，定理 1-51，$\|\mathcal{F}\|=90$，实验 E1-E5 与 E219-E231）的全部积累，本轮提出 **DHAS-WL-CD：通信延迟感知的轮足机器人分层延迟鲁棒动作空间**。核心主张：轮足机器人在通信延迟下不能直接沿用扁平关节力/速度命令动作空间——过时状态导致的落足点/模式决策失效是导致基座翻倒、滑移与碰撞的首要来源。ASIR-HVLPA 已提供异常检测与状态隔离的运行时免疫层，但仍存在三个继发缺口：(a) **扁平动作空间与延迟不兼容**——ASIR/HVLPA 的动作层仍是以当前观测为条件的连续关节轨迹（定义 576/582 的流匹配与放置动作），未显式编码通信延迟 $\tau$ 的鲁棒管，过时感知下执行「基于当前状态的动作」等价于在错误状态上行动；(b) **轮足模式切换在延迟下抖动**——wheel/leg/hybrid 三模式切换依赖实时地形与状态，通信延迟使观测滞后，频繁模式切换（chattering）在延迟下会被放大，导致基座不稳；(c) **缺乏延迟 margin 的可验证动作块**——现有动作块链（定义 584）只验证 Post⇒Pre 逻辑闭合，未验证动作在全部延迟范围内是否保持安全集内，故障降级时无延迟感知的替代动作。三个灵感词互补：**动作空间**从扁平关节命令重构为四层 $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$，每层带 delay margin 与前置/后置条件，逐层收窄、逐层可验证；**轮足机器人**提供 wheel/leg/hybrid 混合移动载体，模式、步态、落足点、关节轨迹四层分别对应「怎么走、以什么步态、踩哪里、关节怎么动」；**通信延迟**引入端到端延迟界 $\tau\in[\tau_{min},\tau_{max}]$、基于过时状态的预测盾牌与延迟鲁棒安全管，使动作在 $\forall \tau\in[0,\tau_{max}]$ 下均不越界。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与停机权由 STP-UNA 硬保证，延迟补偿与预测盾牌留在后场，热路径只做 $O(1)$ 延迟余量检查。
+> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA → DHAS-WL-CD（定义 1-615，引理 1-140，定理 1-52，$\|\mathcal{F}\|=95$，实验 E1-E5 与 E219-E245）的全部积累，本轮提出 **SCGS-WL：语义保形—真实世界泛化安全壳（Semantic Conformal Generalization Shell for Wheel-Legged robots）**。核心主张：此前所有安全论证都隐含「语义观测正确」这一未言明前提——DHAS 的四层动作空间依赖地形/支撑/障碍语义，ASIR 的运行时免疫与 DHAS 的延迟管依赖「落足点语义为真」，但语义分割是学习模块，在真实世界分布偏移、开放类物体、边界模糊、光照/天气/传感器退化下会**高置信地错**。把原始语义掩码直接当作安全真值，等于把「语义错误」注入不可绕过的安全内核。仍存在三个继发缺口：(a) **语义标签到安全集的映射未经校验**——可通行/支撑/障碍/人体/未知类的语义→安全映射 $\sigma$ 是人工策略，标签错或边界漏标会直接变成落足越界/碰撞；(b) **缺少分布无关的语义误接受率上界**——softmax 置信度不是覆盖率保证，模型在分布外常过度自信，无校准集/保形证书约束「接受为安全」的错误率；(c) **真实世界泛化漂移无看门狗**——部署分布 $P_{real}$ 偏离校准分布 $P_{cal}$ 时证书静默失效，在线自适应（TTA）还可能污染安全语义，且热路径没有语义证书过期/失效的 fail-safe 锁。两个灵感词互补：**语义分割**把场景分解为原子语义区域（连通段/超像素/候选接触区）与边界，提供「哪里能走、哪里能踩、哪里是障碍/人体/未知」的候选解释；**真实世界泛化**要求这种解释带有分布偏移下的可审计性、可失效性与跨域安全裕度，而非训练集上的静态精度。全部推理/分割/保形校准/自适应组件仅 advisor 权限且留在后场；20ms 安全通道与停机权由 STP-UNA 硬保证；语义证书、裕度场、漂移看门狗只收紧，不授权新动作、不削停机权。
 
 **直觉解释（先给画面，再给定义）**：
 
-- **分层延迟鲁棒动作空间（漏斗，每层带延迟余量）**：像一位在迷雾中行驶的司机——雾（通信延迟）意味着你看到的路面是几秒前的。第一层选模式（轮式高速/腿式越野/混合）；第二层选步态（步频步长）；第三层选落足点，但每个落足点标注「在延迟 $\tau_{max}$ 内仍可安全抵达」的余量 $\Delta_{foot}$；第四层只在该落足点的预测管内生成关节轨迹。延迟越大，可选落足点越少、步态越保守、模式切换越带滞回。每层都有可形式化验证的前置/后置条件，语言/意图到动作的断层被一个可审计的、延迟感知的漏斗填平。
+- **语义分割不是安全真值，只是一张会出错的地图**：想象给房间地面贴满彩色贴纸（可走/障碍/支撑/人体/未知）。贴纸本身很自信，但可能把透明玻璃门贴成「可走」、把灰色地毯贴成「障碍」、把反光水渍贴成「支撑」。如果机器人把贴纸当法律条文，一步踏空或撞人后，安全内核再快也来不及。本轮先不信任贴纸，而是要求每张贴纸带上「证书」并给边界涂一圈「不可踩」的缓冲带。
 
-- **预测盾牌与延迟鲁棒管（在过时状态上行动仍安全）**：像带「刹车距离」的驾驶——controller 拿到的是 $t-\tau$ 的状态，但执行时是 $t$。预测盾牌 $\hat{s}_t = \mathrm{Predict}(s_{t-\tau},\hat{a}_{t-\tau:t-1})$ 把过时状态滚动预测到当前；延迟鲁棒管 $\mathrm{Tube}(s,\tau_{max})$ 是所有在延迟范围内仍能保持安全的状态集合。只有落在管内的动作才被放行，延迟本身不再是隐含假设，而是显式编码进动作合法性。
+- **保形语义证书（给答案附一个带覆盖率保证的候选集合）**：像统计里的置信区间——不是只给一个标签，而是给出「真实标签有 $1-\alpha$ 概率落在这个集合里」的标签集合 $C_\alpha(\omega)$。安全接受规则极其保守：只有当整个集合都落在安全类里才接受；只要集合里出现障碍、人体或未知，就按不安全处理。证书在**连通区域级**而不是逐像素级校准，避免空间相关性把覆盖率变成幻觉；再用风险控制（CRC）直接约束「被接受区域中真实不安全的期望比例 $\le\alpha_{sem}$」。
 
-- **模式滞回守卫（延迟下防抖）**：像电梯的楼层按钮带防误触——wheel↔leg 切换不直接依赖当前观测，而要求「延迟补偿后的状态连续 $N$ 个周期满足切换条件」且带滞回区间，避免延迟放大的模式抖动翻倒基座。
+- **语义安全裕度场与腐蚀安全集（给每个危险/不确定语义块涂边界）**：把不可信、障碍、未知、过期/OOD 的区域并成 $U_t^{sem}$，按机器人接触半径、校准得到的边界误差上界、时间过期项向外腐蚀出缓冲带 $\rho_{sem}$，剩余内部才是 $S_t^{sem}=\{M_{sem}\ge0\}$。落足点/轮印/关节扫掠体必须完全落在 $S_t^{sem}$ 内——像给地图上每个危险色块描一圈按「边界误差+机器人半径」加宽的禁踩带。
 
-- **延迟门控 $G_{delay}$ 并入总门控**：$G_{total}^{DHAS}=G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$，九门全过才可执行。$G_{delay}$ 只收紧（延迟余量、模式滞回、预测有效性），不授权新动作，不削停机权。
+- **语义—几何—力觉三证一致（三把锁，任一喊危险就按危险）**：深度/LiDAR 几何证、足端力/IMU 接触证、语义证书是三把独立锁。语义说安全而几何/力觉说不安全，按不安全并报 f98；语义说不安全而几何说安全，仍按不安全（单向保守）。安全集取三者不可信区域的并集 $U_t=U_t^{sem}\cup U_t^{geom}\cup U_t^{force}\cup U_t^{unknown}$——任何单证出错只能减少可行动作，不能授权。
 
-**本轮动机**（对接 ASIR-HVLPA 遗留与新缺口）：
-1. **遗留「扁平动作空间忽略通信延迟」**：定义 576/582 的动作以当前观测条件化，未编码 $\tau$。本轮将延迟界 $\tau_{max}$ 作为动作合法性的一等公民，采样/生成限制在延迟鲁棒管内，引理 136 证明延迟触发率不升。
-2. **遗留「轮足模式切换延迟下抖动」**：模式选择未做滞回，延迟下观测滞后引发来回切换。本轮引入模式滞回守卫与延迟补偿状态，引理 137 证明切换频率有上界。
-3. **新缺口「缺乏延迟 margin 的可验证动作块」**：动作块链只验证逻辑闭合，未验证延迟鲁棒性。本轮在动作块中加入 $\mathrm{DelayOK}$ 与 $\mathrm{Tube}$ 约束，每步后置在延迟下仍可验证。
-4. **新故障 f91-f95，$\|\mathcal{F}\|=95$**：f91 通信延迟超限；f92 延迟下模式抖动；f93 预测发散；f94 基于过时感知的落足点失效；f95 延迟管为空（无安全动作）。全部不削停机权；f95 触发保护性停机/抓地。
-5. **新模式—可用性权衡**：延迟余量越大越安全，但可选动作越少、抓地/停机频率越高；需站点标定 $\tau_{max}$ 与保守程度。
+- **真实世界泛化看门狗（护照与签证有效期）**：部署分布与校准分布的距离 $d_t$ 有预算 $\rho_{gen}$，校准证书有有效期 $\Delta_{sem}$，开放集 OOD 有警报。像护照过期/签证超期就立即禁止入境：$d_t>\rho_{gen}$、校准过期、OOD 出现、影子审计误接受率超限，则语义证书全量作废、置 fail-safe 锁 $D_{sem}$，降级到几何保底的保守移动或保护性停机。语义推理、保形校准、在线自适应永远在后场、永远改不了安全映射 $\sigma$ 与热路径权限。
 
-**本轮核心判断**：
-1. **四层延迟鲁棒动作空间**：$\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$；每层 $x$ 附带 $Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)$；语言/意图条件化模式选择，模式条件化步态域，步态条件化落足点管，落足点条件化关节轨迹——逐层收窄、逐层可验证，延迟界贯穿各层。
-2. **预测盾牌与延迟管**：$\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$；$\mathrm{Tube}(s,\tau_{max})=\{s':\forall\tau'\in[0,\tau_{max}]\text{ 存在控制使 }s'\in\mathcal{S}_{safe}\}$；合法动作要求轨迹全程在管内。
-3. **模式滞回守卫**：切换要求延迟补偿后状态连续 $N_{hys}$ 周期满足条件且跨越滞回带，切换频率 $\le f_{switch}^{max}$。
-4. **延迟门控 $G_{delay}$ 三支**：(i) $\mathrm{DelayOK}(a,\tau_{max})$；(ii) $\mathrm{ModeHysteresisOK}$；(iii) $\mathrm{PredictiveValidity}$（预测残差 $\le$ 阈值）。
-5. **九门联合与单调安全**：九门全过，动作块链闭合（含 DelayOK），放置/落足于非空支撑区，$T_{post}$ 通过；$G_{delay}$ 只收紧，可行动作集严格不增，停机权保持。
+- **语义约束的四层动作空间 + 只收紧的 $G_{sem}$**：在 DHAS 的「模式/步态/落足点/关节」四层上逐层加语义证书与裕度约束——wheel 只在地面语义证书通过且平坦/硬质时可用，leg 用于楼梯/碎石，gait 受 $M_{sem}$ 限制，落足点必须在 $S_t^{sem}$，关节扫掠体不得越出语义安全区。新增 $G_{sem}$ 四支并入原有九门，形成十门联合；$G_{sem}$ 只收紧可行集，停车权仍在 STP-UNA。
 
-**形式化框架（编号 604-615，延续 582-603）**：
+**严谨定义（编号 616-630，延续 615）**：
 
-604. **延迟感知分层动作空间 (DHAS-WL)**：
+616. **语义场与原子区域安全映射**：
 ```
-Σ = Σ_mode × Σ_gait × Σ_foot × Σ_joint
-Σ_mode = {wheel, leg, hybrid}：移动模式
-Σ_gait：步态参数 g = (step_freq, step_len, swing_height, support_polygon_radius)
-Σ_foot：落足点/航点 f，每个 f 附带 delay margin Δ_f ∈ R_{≥0} 与可达域 Reach(f, τ_max)
-Σ_joint：关节轨迹 ξ ~ 控制策略，受限于预测管 Tube(f, τ_max)
-每个元素 x∈任意层附带 Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)
-合法动作 a=(m,g,f,ξ) ⟺ m∈Σ_mode ∧ g∈Param_mode(m) ∧ f∈FootReach(g,τ_max) ∧ ξ⊆Tube(f,τ_max) ∧ DelayOK(a)
+I_t ∈ R^{H×W×3}：当前图像；M_sem: I_t → L_t ∈ [0,1]^{H×W×|C|}
+ŷ_t(x)=argmax_c L_t(x,c)
+类别空间 C = C_safe ⊔ C_obstacle ⊔ C_support ⊔ C_human ⊔ C_unknown
+原子区域 Ω_t = {ω_1,…,ω_K}：超像素/连通段/候选接触区（不按像素做独立假设）
+每 ω 附带 (ŷ_t(ω), p_t(ω), boundary_unc_t(ω), ts_t(ω))
+人工安全映射 σ: C → (traversable, support_ok, risk_level)；未知类默认并入不安全
+语义→安全集：Safe(ω) ⟺ σ(ŷ_t(ω)).traversable ∧ support_ok=1 ∧ risk_level≤r_max
+原始像素标签/掩码不得直接进入安全内核；内核只读已认证的语义快照
 ```
 
-605. **通信延迟模型与预测盾牌**：
+617. **保形语义证书（区域级覆盖 + 风险控制）**：
 ```
-τ ∈ [τ_min, τ_max]：感知→控制→执行端到端延迟（硬上界）
-ŝ_t = Predict(s_{t-τ}, â_{t-τ:t-1})：基于过时状态与已发指令的滚动前向预测
-Tube(s, τ_max) = {s' : ∀τ'∈[0,τ_max], ∃ u 使闭环轨迹自 s 在 S_safe 内}：延迟鲁棒安全管
-DelayOK(a, τ_max) ⟺ a 的闭环轨迹对 ∀τ∈[0,τ_max] 均不越界 ∧ 终态在 S_safe
-预测盾牌 Shield(s_{t-τ}, â) ⟺ 仅放行使 ŝ_t 在 Tube 内的动作，否则降级/停机
-```
-
-606. **延迟鲁棒模式守卫与滞回**：
-```
-ModeSwitch(m_cur → m_new) 要求：
-  (a) 基于延迟补偿后状态 ŝ_t 而非原始 s_{t-τ} 做决策；
-  (b) 连续 N_hys 个周期 ŝ_t 满足 m_new 的入场条件；
-  (c) 跨越滞回带 H(m_cur, m_new)（避免边界附近来回切换）；
-切换频率上界 f_switch^max；降级时仅允许 Level(s) ≤ L_cur 的保守模式（wheel→leg 不降级，leg→wheel 仅在平坦置信度高时）。
+校准集 D_cal={(I_i, Y_i)}_{i=1}^n ~ P_cal（连通区域级真值标注）
+非一致性分数 s(ω,c)=1-p_t(ω,c)（或边界感知分数 s_b=s+λ_b·boundary_unc）
+分数 $\hat q_{1-\alpha}$=第 ⌈(n+1)(1-α)⌉ 个顺序统计量（Conformal 分位数）
+C_α(ω)={c∈C: s(ω,c) ≤ \hat q_{1-\alpha}}
+SemCert_α(ω)=1 ⟺ C_α(ω)⊆C_safe ∧ |C_α(ω)|≤K_cert
+覆盖保证（可交换性下）：P(Y_true(ω)∈C_α(ω)) ≥ 1-α
+风险控制版：损失 L(ω)=1[SemCert_α(ω)=1 ∧ Y_true(ω)∉C_safe]
+CRC 校准 λ̂ 使 E_{P_cal}[L(ω)] ≤ α_sem（直接约束「误接受为安全」的期望比例）
+注意：像素级交换性不成立（空间相关），故证书在 Ω_t 区域级/图像级做
+非交换部署下上述保证不自动成立，必须由定义 619 的漂移看门狗显式失效处理
 ```
 
-607. **动作块链延迟闭合**：
+618. **语义安全裕度场与腐蚀安全集**：
 ```
-动作块 A=(a_1,…,a_k)：ChainValid_DHAS(A) ⟺ ∀i: Post(a_i) ⇒ Pre(a_{i+1}) ∧ DelayOK(a_i,τ_max) ∧ Post(a_k) ⊨ Reached(p) ∨ Abstain
-每步后置在延迟下仍可通过接地/力觉/本体校验。
-```
-
-608. **延迟门控 $G_{delay}$ 三支**：
-```
-(i)  DelayOK：动作对全部 τ∈[0,τ_max] 延迟鲁棒，轨迹在 Tube 内；
-(ii) ModeHysteresisOK：模式切换满足滞回与连续 N_hys 条件，频率 ≤ f_switch^max；
-(iii) PredictiveValidity：‖ŝ_t − s_t^{obs}‖ ≤ ε_pred（预测与实测残差在阈值内，否则触发 f93 降级）。
-G_{delay} = (i) ∧ (ii) ∧ (iii)
+U_t^{sem} = {x: SemCert_α(ω_x)=0} ∪ {x: ŷ_t(x)∉C_safe} ∪ {x: cert stale ∨ OOD}
+e_b：边界误差上界分位数（由校准集与边界不确定性图给出）
+r_robot：轮/足接触半径（按模式 m 取值，轮式取轮印半宽，腿式取落足圆盘半径）
+ρ_sem(x) = r_robot(m) + e_b + ρ_cal + ρ_time·(t - ts_t(x))
+M_sem(x) = dist(x, ∂U_t^{sem}) - ρ_sem(x)      （符号距离，安全侧为正）
+S_t^{sem} = {x: M_sem(x) ≥ 0}
+动作 a 的接触/扫掠区域 K(a) 合法要求：K(a)⊆S_t^{sem} ∧ 支撑多边形与验证支撑区交非空
 ```
 
-609. **DHAS-WL-CD 主循环增强**：
+619. **真实世界泛化域、漂移预算与泛化差距**：
 ```
-热路径(20ms)：安全内核照常 + 检查延迟余量锁 D_τ（O(1)；仅后台置位）+ 动作携带 τ 戳与 epoch token 新鲜度；延迟补偿/预测/管构建不进入热路径。
-1Hz/10Hz 后场：构造 ŝ_t → 建 Tube(s,τ_max) → 四层动作空间选择（模式/步态/落足点/关节）+ 模式滞回守卫 + G_delay 三门 → 并入九门联合门控。云端：τ_max 标定、Tube 参数库、模式滞回参数、延迟注入实验。
-安全约束：D_τ 只能由后台置位，清除需认证握手；延迟补偿永不阻塞热路径、永不直写释放/制动门控。
-```
-
-610. **新故障 f91-f95（$\|\mathcal{F}\|=95$）**：
-```
-f91 comm_delay_overrun（τ > τ_max）→ 切保守步态/降低速度/抓地，必要时停机；不削停机权
-f92 mode_chatter_under_delay（延迟下模式抖动）→ 强制锁模式 N_lock 周期、启用滞回；不削停机权
-f93 predictive_divergence（‖ŝ−s‖ > ε_pred）→ 退纯反应保守控制、重新感知；不削停机权
-f94 foot_placement_stale（基于过时感知的落足点失效）→ 重新感知后重新选落足点，禁止按旧落足点执行；不削停机权
-f95 delay_tube_empty（Tube 为空，无延迟鲁棒动作）→ 抱足/抓地保护/保护性停机；不削停机权
+P_train, P_cal, P_real；不确定集 U_{ρ}(P_cal)={P: D(P‖P_cal)≤ρ_gen}
+语义泛化差距：Γ_sem(ρ_gen)=sup_{P∈U_ρ}(R_P(M_sem)-R_cal(M_sem))
+shift 统计量：d_t = D̂(φ(I_t), φ(I_cal))（特征 MMD/能量分数/OOD 分数）
+GenDomainOK_t ⟺ d_t ≤ ρ_gen(t) ∧ CalibFresh(t) ∧ no_open_set_alarm(t)
+失效触发：d_t>ρ_gen(t) → f99；CalibFresh=0 → 证书全量失效；未知类 → f97
+在线自适应（ACI/TTA）只允许在预算内调 α_t / 归一化统计量，
+不得修改 σ、C_safe、ρ_sem 或任何安全门，不得直写热路径
+泛化差距报告：R_real ≤ R_cal + Γ_sem(ρ_gen) + α_sem（仅在上述假设成立时）
 ```
 
-611. **DHAS-WL-CD 联合可靠性 / 安全-可用性分离**：
+620. **语义—几何—力觉三证一致性**：
 ```
-R^{DHAS} = R^{ASIR-HVLPA} · (1−DelayOverrun_{norm}) · (1−ModeChatter_{norm}) · (1−PredDiv_{norm})
-S^{DHAS} = S^{ASIR} + (1−S^{ASIR})·η_{delay}·η_{tube}
-A^{DHAS} = A^{ASIR}·(1−FP_{delay,norm})·(1−TubeEmpty_{norm})
+GeomCert_t：深度/LiDAR/占据栅格/坡度/粗糙度给出的几何安全区 S_t^{geom}
+ForceCert_t：足端力/接触/IMU/滑移/倾角给出的力觉安全区 S_t^{force}
+三证不可信并集：U_t = U_t^{sem} ∪ U_t^{geom} ∪ U_t^{force} ∪ U_t^{unknown}
+TriConsistencyOK(a) ⟺ K(a)∩U_t=∅ ∧ 无未处置的三证冲突
+冲突规则：语义安全 ∧ (几何不安全 ∨ 力觉不安全) → 按不安全，报 f98，拒绝 a
+反向规则：语义不安全 ∧ 几何安全 → 仍按不安全（单向保守）
+三证同时说安全但共同失效（共同原因）不在本规则的单证保证内（诚实风险）
 ```
-不再用单一乘积掩盖「高安全低可用」或「延迟保守导致的吞吐崩塌」。
 
-612-614. **正确性（引理 136-140，定理 52）**：
-**引理 136（延迟鲁棒动作只收紧可行集）**：G_{delay}(i) 通过 ⇒ 动作闭环轨迹对 ∀τ∈[0,τ_max] 保持 S_safe，落足点/步态/关节均在已验证的延迟参数域内，故 DHAS 的动作选择是安全集合内的选择算子 Sel: A_safe → A_safe，不扩大可行动作集合，不引入新风险类别；停机权与 20ms 安全通道保持。∎
-**引理 137（模式滞回抑制延迟抖动）**：要求连续 N_hys 周期延迟补偿状态满足入场条件且跨越滞回带 ⇒ 模式切换间隔 ≥ N_hys·T_cycle，切换频率 ≤ f_switch^max，延迟放大的观测滞后不再直接触发切换；基座稳定性由滞回带与保守步态参数域共同保证。∎
-**引理 138（预测盾牌与延迟管包含）**：在 Lipschitz 动力学与有界延迟假设下，Tube(s,τ_max) 非空当且仅当存在一组控制使闭环在 S_safe 内；Shield 只放行管内动作，故 f95（Tube 为空）等价于「当前延迟下无安全动作」，此时保护性停机是唯一安全选择。∎
-**引理 139（动作块延迟闭合）**：ChainValid_DHAS 要求每步 Post 在延迟下仍可校验且 DelayOK，故执行序列无跳步、每步后置在延迟下可验证，终态 Reached(p) 在 ∀τ∈[0,τ_max] 下成立。∎
-**引理 140（延迟—可用性权衡）**：令保守度由 τ_max 与滞回 N_hys 决定，期望停机/抓地率随 τ_max 上升单调递增，成功率随 τ_max 上升单调递减；无单一 τ_max 同时最优安全与吞吐，需站点 Pareto 标定。∎
-**定理 52（轮足延迟鲁棒分层动作全周期组合保证）**：若九门全过（含 G_{delay}）、动作块延迟闭合、放置/落足于非空支撑区、T_{post} 通过，且在 D_{pert} 与 τ∈[0,τ_max] 下，以概率 ≥ 1−α：(i)–(xi) 定理 51 结论全部保持；(xii) 动作对通信延迟 τ_max 延迟鲁棒（引理 136）；(xiii) 模式切换频率受限且基座稳定（引理 137）；(xiv) 预测盾牌只放行管内动作，Tube 为空时保护性停机（引理 138）；(xv) 每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+621. **语义约束的 SCGS 动作空间**：
+```
+A_t^{SCGS} = { a=(m,g,f,ξ) ∈ A_t^{DHAS} :
+  (m=wheel) ⇒ 轮下区域语义证书通过 ∧ 地面类∈C_wheel_safe ∧ 坡度/粗糙度证书通过
+  g ∈ Param_mode(m) 且 step_len/swing_h/step_freq 受 M_sem 与支撑半径置信约束
+  f ∈ S_t^{sem} ∧ K_foot(f)⊆S_t^{sem} ∧ 支撑多边形顶点均在 S_t^{sem} 内
+  Sweep(ξ)⊆S_t^{sem} ∧ Tube(f,τ_max) 与 S_t^{sem} 交集非空
+  ∧ DelayOK(a,τ_max) ∧ SemCert_α(region(a)) ∧ GenDomainOK }
+语义选择算子 Sel^{SCGS}: A_t^{DHAS}→A_t^{SCGS} 只做过滤，不做生成式扩权
+```
 
-615. **已知风险（诚实声明）**：
-1. **延迟管过度保守**：Tube(s,τ_max) 随 τ_max 与模型不确定性收缩，τ_max 略高估或动力学模型误差大时，Tube 易为空（f95），系统频繁抓地/停机，失去移动主动性；
-2. **预测盾牌对非建模扰动失效**：Predict 基于名义动力学，突发外力（人推、坡面滑移、轮胎打滑）不在模型内，预测残差可能仍在阈值内而实际已越界，f93 无法及时捕捉；
-3. **模式滞回与响应性冲突**：N_hys 过大使轮足机器人在快速地形变化（台阶→平地）中反应迟钝，过小则延迟下抖动（f92），两者难同时最优；
-4. **延迟异质性与时变**：τ 并非常数，网络抖动使 τ 瞬时超 τ_max（f91），硬上界假设在无线/共享介质下可能被违反；
-5. **轮足特有耦合风险**：轮式高速时落足点即轮接触点，腿式时为离散脚落，两者的 delay margin 与 Tube 几何差异大，cross-mode 切换的安全仲裁需精细标定，跨地形/跨载荷泛化未知；
-6. **延迟注入实验的保真度**：仿真/实验室的固定延迟难以复现真实网络的抖动与丢包，f91/f93 的真实触发率可能高于预注册判据。
+622. **语义门控 $G_{sem}$ 四支与十门联合**：
+```
+(i)   SemCertOK：动作涉及的全部原子区域有 C_α(ω)⊆C_safe 且非空证书
+(ii)  MarginOK：K(a)⊆S_t^{sem} 且 M_sem(x)≥0（含时间过期项）
+(iii) GenDomainOK：d_t≤ρ_gen(t) ∧ CalibFresh ∧ 无 OOD 警报
+(iv)  TriConsistencyOK：K(a)∩U_t=∅ ∧ 无未处置冲突
+G_sem = (i) ∧ (ii) ∧ (iii) ∧ (iv)
+G_total^{SCGS} = G_kernel(STP-UNA) ∧ G_joint^vis ∧ G_cal ∧ G_ov ∧ G_ftc
+                 ∧ G_fwk ∧ G_vla ∧ G_ad ∧ G_delay ∧ G_sem      （十门）
+G_sem 只收紧、不授权新动作、不削停机权；任一支失败 → 过滤/冻结/降级，不覆写内核
+```
 
-**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
+623. **语义快照、时效锁 $D_{sem}$ 与热路径**：
+```
+只读语义快照 Snap_sem = (cert_bitset, margin_id, shift_state, calib_epoch, ts, checksum)
+热路径 O(1)：读 D_sem 锁 + 检查 ts 新鲜度 (t-ts≤Δ_sem) + token/epoch 匹配
+              + cert_bitset 对应位为 1 + G_sem 快照位为 1；全不做分割/证书计算
+D_sem：语义失效锁，仅后台可置位（fail-safe），清除需认证握手；默认置位优先
+语义推理、保形校准、裕度场构建、OOD/TTA 全在后场；永不阻塞 20ms 热路径
+快照过期/校验和失败 → 置 D_sem → SAFE_HOLD_OR_PLANT；不直写释放/制动门控
+```
+
+624. **运行期语义影子审计与泛化看门狗**：
+```
+影子信号（只读）：轮/足里程计、接触力、IMU、深度几何、碰撞检测、任务结果
+审计内容：① 语义标签 vs 几何/接触一致性混淆矩阵
+          ② 开放集未知区域发现与 OOD 聚类
+          ③ 落足/车轮支撑成功、滑移率、碰撞作为「语义安全类误接受率」在线代理
+审计只能降低信任：置 D_sem / 收紧 α / 增大 ρ_sem / 触发 f97/f99
+审计不得直接授权、不得修改 σ、不得清除 D_sem、不得改写安全类集合
+TTA/在线适应：只读影子域、参数变化 ≤δ_θ、不得改安全映射与证书校准集版本；
+              版本化审计通过后才允许进入下一轮后场快照
+```
+
+625. **SCGS-WL 主循环集成**：
+```
+后场（1Hz/10Hz）：
+  1) 语义分割 M_sem → Ω_t 区域标签/分数/边界不确定性
+  2) 区域级保形证书 C_α(Ω_t) + CRC 阈值 λ̂
+  3) 语义安全裕度场 M_sem → S_t^{sem}
+  4) 漂移/OOD 看门狗 → GenDomainOK；影子审计 → 信任度
+  5) 三证合并 U_t = U_sem ∪ U_geom ∪ U_force ∪ U_unknown
+  6) 在 DHAS 四层动作空间中过滤得 A_t^{SCGS}；计算 G_sem 四支
+  7) 发布只读 Snap_sem + D_sem 状态；失败/超时/过期 → 置 D_sem
+云端：校准集与标注协议、保形阈值/CRC 审计、σ 版本化、跨域泛化基准、现场 α/ρ_gen 标定
+热路径（20ms）：STP-UNA 原内核 + 检查 D_τ / D_sem / 快照时效/token + 认证指令
+```
+
+626. **新故障 f96-f100（$\|\mathcal{F}\|=100$）**：
+```
+f96 semantic_boundary_leak：边界像素/区域误标为安全，或边界误差超界 → 扩张不安全区、拒绝落足/降速、重分割；不削停机权
+f97 ood_overconfidence：开放类/透明/反光/软地/新光照下高置信错标 → 视为未知不安全、几何保底、上报；不削停机权
+f98 semantic_geo_force_conflict：语义/几何/力觉三证不一致 → 并集不安全、拒绝动作、复检；不削停机权
+f99 generalization_drift：域偏移超预算/校准过期/影子审计误接受率超限 → 语义证书全量失效、降级几何保守控制或停机；不削停机权
+f100 semantic_margin_exhausted：S_t^{sem} 为空或证书化动作集为空 → 抱足/抓地/保护性停机；不削停机权
+```
+
+627. **SCGS-WL 联合可靠性 / 安全 / 可用性与泛化分离**：
+```
+R^{SCGS}=R^{DHAS}·(1−BoundaryLeak_norm)·(1−OODOverconf_norm)·(1−GenDrift_norm)
+S^{SCGS}=S^{DHAS}+(1−S^{DHAS})·η_sem·η_margin·η_tri·η_gen
+A^{SCGS}=A^{DHAS}·(1−Abstain_norm)·(1−StaleSem_norm)
+R_real ≤ R_cal + Γ_sem(ρ_gen) + α_sem（条件于定义 617/619 假设）
+不把安全、可用性与泛化差距混成一个乘积，也不以高安全掩盖弃权/停机崩塌
+```
+
+628. **正确性（引理 141-146，定理 53）**：
+- **引理 141（语义门只收紧可行集）**：$G_{sem}$ 通过 ⇒ 动作接触/扫掠区 $K(a)\subseteq S_t^{sem}$、涉及区域证书 $C_\alpha\subseteq C_{safe}$、三证无冲突且域未漂移；故 $A_t^{SCGS}\subseteq A_t^{DHAS}$，选择算子不扩大可行集、不引入新风险类别；停机权与 20ms 通道保持。∎
+- **引理 142（保形语义误接受率）**：在区域级可交换性下 $P(Y_{true}\in C_\alpha(\omega))\ge1-\alpha$；保守接受规则 $C_\alpha\subseteq C_{safe}$ ⇒ $P(\text{接受}\land Y_{true}\notin C_{safe})\le\alpha$；CRC 版本给出期望被接受的不安全面积比例 $\le\alpha_{sem}$；证书过期或域漂移时由引理 145 使其失效。∎（假设：校准与部署可交换、标签映射 $σ$ 固定、区域级非一致性分数有效。）
+- **引理 143（语义裕度防边界泄漏）**：若真实边界误差 $\le e_b$ 且 $\rho_{sem}\ge r_{robot}+e_b+\rho_{cal}+\rho_{time}\Delta_{sem}$，则被接受的接触区 $K(a)\subseteq S_t^{sem}$ 不含真实不安全像素，边界泄漏 f96 不会进入落足/轮印；若实际误差超过 $e_b$，腐蚀与不确定性扩张仍会拒绝边界邻域并上报 f96（但 $e_b$ 标定失效时无绝对保证）。∎
+- **引理 144（三证一致的保守性）**：冲突时按并集 $U_t$ 处理 ⇒ 被接受动作的安全集是各单证安全集的交集，任一单证报不安全即拒绝；因此单证（如语义）高置信错误不能单独授权动作（前提：另一证未共同失效）。∎
+- **引理 145（泛化漂移看门狗）**：在漂移统计量有效、预算 $\rho_{gen}$ 覆盖目标泛化差距且校准未过期时，$\Gamma_{sem}(\rho_{gen})$ 有限；$d_t>\rho_{gen}$ 或校验证书过期 ⇒ 证书全量失效并触发 f99、置 $D_{sem}$，故系统不会在已检测域外继续使用仍认证的语义安全集；未检测到的对抗性/长尾漂移仍可绕过（见风险 2）。∎
+- **引理 146（语义约束的可用性单调与 Pareto）**：$\alpha\downarrow$、$\rho_{sem}\uparrow$、$\rho_{gen}\downarrow$、$e_b$ 上界收紧 ⇒ $S_t^{sem}$ 与 $C_\alpha$ 单调收缩 ⇒ $A_t^{SCGS}$ 不增、弃权/抓地率不减、任务成功率不增；不存在同时最大化安全与可用性的单一工作点，需现场 Pareto 标定（$\alpha_{sem},\rho_{gen},\rho_{sem}$ 的保守系数）。∎
+- **定理 53（SCGS-WL 语义保形—泛化全周期组合保证）**：若十门全过（含 $G_{sem}$）、DHAS 动作块延迟闭合、语义证书非空且未过期、裕度 $M_{sem}\ge0$、三证一致、$d_t\le\rho_{gen}$、校准新鲜，则在定义 617/619 假设与 $D_{pert},\tau\in[0,\tau_{max}]$ 下，以概率 $\ge1-\alpha_{sem}$：(i)–(xv) 定理 52 结论全部保持；并新增 (xvi) 被接受动作涉及区域具备区域级保形语义证书，误接受率上界 $\alpha_{sem}$；(xvii) 边界误差在 $e_b$ 界内时无语义边界泄漏进入接触区（引理 143）；(xviii) OOD、三证冲突、漂移只收缩安全集并触发保守回退，绝不授权新动作（引理 141/144/145）；(xix) 语义推理/在线适应永不进入热路径、永不可改 $σ$/门控/停机权；(xx) 事故率上界为各独立闭环有界故障率之和再加 $\alpha_{sem}$；STP-UNA 停机权保持。∎
+
+629. **复杂度与资源预算**：
+```
+热路径新增：O(1)/O(1)，只读 D_sem、快照 ts/token/epoch、查 cert_bitset 位与 G_sem 位
+后场分割：O(H·W·|C|)（共享骨干，按预算裁剪/量化并审计边界误差）
+区域保形证书：O(|Ω_t|·|C| + n log n)（校准分位数离线，在线查表）
+语义安全裕度场：O(H·W) 距离变换 + 形态学腐蚀 O(H·W)
+三证合并：O(H·W) 栅格并集；OOD/漂移：O(d_feat)
+语义快照：位图压缩 + checksum；后台预算 T_dhas+T_sem ≤ 80ms/10Hz 周期（或 ≤900ms/1Hz），
+          超预算 → 置 D_sem fail-safe 回退，永不阻塞热路径；热路径 p99 增量 ≤0.1ms
+```
+
+630. **实验设计（E246-E253，详见产物区）**：保形覆盖率/误接受率（E246）、边界泄漏 f96（E247）、OOD 过置信 f97（E248）、三证一致 f98（E249）、真实世界泛化漂移 f99（E250）、语义约束动作空间安全/可用性（E251）、热路径/资源/TTA 隔离（E252）、消融与安全-可用性 Pareto（E253）。
+
+**本轮最大风险（一句话）**：语义保形证书依赖可交换性、有界边界误差与人工语义→安全映射 $σ$，真实世界长尾与分布漂移（透明/反光/软地/新光照/新物体）可让高置信错标通过证书并与几何/力觉形成相关失效（f96/f97/f99 逃逸），使系统在「已认证语义、已保形」的安全错觉下把不可通行区域判为可通行，导致落足/轮印越界、碰撞人体或基座翻倒；同时过度腐蚀与域收缩会带来大量弃权/抓地停机，令可用性崩塌。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# DHAS-WL-CD 产物：通信延迟感知的轮足机器人分层延迟鲁棒动作空间
+# SCGS-WL 产物：语义保形—真实世界泛化安全壳（Semantic Conformal Generalization Shell for Wheel-Legged robots）
 
-> 对应想法区定义 604-615。在 ASIR-HVLPA 八门安全 substrate 之上叠加**只收紧、不授权**的延迟感知分层动作空间：四层动作空间（模式/步态/落足点/关节，每层带 delay margin）+ 预测盾牌与延迟鲁棒安全管 + 延迟下模式滞回守卫 + 新增 $G_{delay}$ 门控。所有伪代码以「安全内核不可绕过」与「热路径 20ms 不可阻塞」为第一原则。
+> 对应想法区定义 616-630。在 DHAS-WL-CD 九门安全 substrate 之上叠加**只收紧、不授权**的语义保形安全层：区域级保形语义证书 + 语义安全裕度场/腐蚀安全集 + 语义—几何—力觉三证一致性 + 真实世界泛化漂移看门狗 + 新增 $G_{sem}$ 门控（十门联合）。所有伪代码以「安全内核不可绕过」「热路径 20ms 不可阻塞」「语义推理永不在热路径」为第一原则。
 
 ## 1. 符号与数据结构增量
 
 | 符号 | 含义 |
 |---|---|
-| $\tau\in[\tau_{min},\tau_{max}]$ | 感知→控制→执行端到端通信延迟（硬上界） |
-| $\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$ | 基于过时状态的滚动前向预测 |
-| $\mathrm{Tube}(s,\tau_{max})$ | 延迟鲁棒安全管：对全部 $\tau'\in[0,\tau_{max}]$ 仍在 $S_{safe}$ 内的状态集 |
-| $\Delta_f$ | 落足点 $f$ 的 delay margin（在延迟内仍可安全抵达的余量） |
-| $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$ | 四层延迟鲁棒动作空间 |
-| $m\in\{\mathrm{wheel},\mathrm{leg},\mathrm{hybrid}\}$ | 移动模式 |
-| $g=(\mathrm{step\_freq},\mathrm{step\_len},\mathrm{swing\_h},\mathrm{support\_r})$ | 步态参数 |
-| $f$ | 落足点/航点，附带 $\mathrm{Reach}(f,\tau_{max})$ 与 $\Delta_f$ |
-| $\xi$ | 关节轨迹，受限于 $\mathrm{Tube}(f,\tau_{max})$ |
-| $D_\tau$ | 热路径延迟余量锁（仅后台可置位，认证握手才可清） |
-| $N_{hys}, f_{switch}^{max}$ | 模式滞回连续周期数与切换频率上界 |
-| $\varepsilon_{pred}$ | 预测残差阈值（$G_{delay}$(iii)） |
-| $G_{delay}$ | 延迟门控（DelayOK ∧ ModeHysteresisOK ∧ PredictiveValidity） |
-| $G_{total}^{DHAS}$ | 九门：$G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$ |
-| $\mathrm{Shield}(s_{t-\tau},\hat a)$ | 预测盾牌：仅放行使 $\hat s_t\in\mathrm{Tube}$ 的动作 |
+| $I_t\in\mathbb{R}^{H\times W\times 3}$ | 当前图像（语义分割输入） |
+| $\mathcal{C}=\mathcal{C}_{safe}\sqcup\mathcal{C}_{obstacle}\sqcup\mathcal{C}_{support}\sqcup\mathcal{C}_{human}\sqcup\mathcal{C}_{unknown}$ | 语义类别空间 |
+| $\Omega_t=\{\omega_1,\dots,\omega_K\}$ | 原子语义区域（超像素/连通段/候选接触区） |
+| $\sigma:\mathcal{C}\to(\mathrm{traversable},\mathrm{support\_ok},\mathrm{risk\_level})$ | 人工安全映射（版本化、审计、不可被学习组件修改） |
+| $C_\alpha(\omega)$ | 区域级保形预测集：$\{c: s(\omega,c)\le\hat q_{1-\alpha}\}$ |
+| $\mathrm{SemCert}_\alpha(\omega)$ | 语义证书：$C_\alpha(\omega)\subseteq\mathcal{C}_{safe}\land|C_\alpha(\omega)|\le K_{cert}$ |
+| $\alpha_{sem}$ | CRC 风险水平（被接受区域中真实不安全比例上界） |
+| $\hat\lambda$ | CRC 风险控制阈值（校准集离线求） |
+| $U_t^{sem},U_t^{geom},U_t^{force}$ | 语义/几何/力觉给出的不可信区域 |
+| $U_t=U_t^{sem}\cup U_t^{geom}\cup U_t^{force}\cup U_t^{unknown}$ | 三证不可信并集（保守安全禁入区） |
+| $e_b,\rho_{cal},\rho_{time},r_{robot}(m)$ | 边界误差上界、标定余量、时间增长余量、接触半径 |
+| $M_{sem}(x)$ | 语义安全裕度场 $=\mathrm{dist}(x,\partial U_t^{sem})-\rho_{sem}(x)$ |
+| $S_t^{sem}=\{x:M_{sem}(x)\ge0\}$ | 腐蚀后语义安全集 |
+| $d_t,\rho_{gen}$ | 域偏移统计量与泛化预算 |
+| $\Gamma_{sem}(\rho_{gen})$ | 语义泛化差距上界 |
+| $D_{sem}$ | 语义失效锁（仅后台置位，认证握手才可清） |
+| $\Delta_{sem}$ | 语义快照有效期 |
+| $\mathrm{Snap}_{sem}$ | 只读语义快照（cert_bitset + margin_id + shift_state + calib_epoch + ts + checksum） |
+| $\mathrm{SemCertOK},\mathrm{MarginOK},\mathrm{GenDomainOK},\mathrm{TriConsistencyOK}$ | $G_{sem}$ 四支 |
+| $G_{sem}$ | 语义门控（四支合取） |
+| $G_{total}^{SCGS}$ | 十门：$G_{kernel}\land G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}\land G_{sem}$ |
+| $\mathcal{F}$ | 故障全集，新增 f96-f100 后 $\|\mathcal{F}\|=100$ |
 
-## 2. 系统总览与与 ASIR-HVLPA 的接口
+## 2. 系统总览与与 DHAS-WL-CD 的接口
 
 ```
-                    ┌──────────────────────── 20ms 热路径（预算不变） ────────────────────────┐
- 感知/力觉/本体 ───▶ │ STP-UNA 安全内核 ── 检查 D_τ（O(1) 延迟余量锁） ── 校验 τ 戳与 epoch ──▶ 执行 │
-                    └──────────────────────▲───────────────────────────────┬─────────────────┘
-                                           │ 仅认证指令 / 已提交快照           │ 影子观测副本（只读）
-                    ┌──────────────────────┴───────────────────────────────▼─────────────────┐
-                    │ 1Hz/10Hz 后场：DHAS-WL-CD 延迟鲁棒动作层                                 │
-                    │  1) 过时状态 s_{t-τ} → Predict → ŝ_t                                   │
-                    │  2) 构造 Tube(s, τ_max)；四层动作空间选择 m/g/f/ξ                      │
-                    │  3) 模式滞回守卫（N_hys + 滞回带 + f_switch^max）                        │
-                    │  4) G_delay 三门 → 并入九门联合门控                                      │
-                    │  5) 正常时仍走 ASIR-HVLPA 八门；学习/预测不在热路径                     │
-                    └────────────────────────────────────────────────────────────────────────┘
-                                           ▲                                                   │
-                                           └──── 只读影子副本 / 类型化已校验消息 ──────────────┘
+                 ┌─────────────── 1Hz/10Hz 后场：SCGS-WL 语义安全壳 ───────────────┐
+  相机/深度/LiDAR │ ① M_sem(I_t) → 区域 Ω_t：标签/分数/边界不确定性/时间戳       │
+  力觉/IMU/里程计 │ ② 区域级保形证书 C_α(Ω_t) + CRC 阈值 λ̂                     │
+  ───────────────▶│ ③ 语义安全裕度场 M_sem → S_t^sem（腐蚀/时间衰减）          │
+                 │ ④ 漂移/OOD 看门狗 → GenDomainOK；影子审计 → 信任度/α 收紧 │
+                 │ ⑤ 三证并集 U_t；在 A_DHAS 上过滤得 A_SCGS；算 G_sem         │
+                 │ ⑥ 发布只读 Snap_sem（位图+checksum）与 D_sem 状态             │
+                 └───────────────────────────┬──────────────────────────────────┘
+                                             │ 只读快照 / 已校验 token / 认证指令
+                 ┌───────────────────────────▼──────────────────────────────────┐
+  20ms 热路径    │ STP-UNA 安全内核：检查 D_τ / D_sem → ts 新鲜 → token/epoch   │
+                 │ → cert_bitset 位 + G_sem 快照位（O(1)）→ 执行认证动作        │
+                 │ 失败/过期/校验和错 → SAFE_HOLD_OR_PLANT（永不阻塞、永不分割） │
+                 └─────────────────────────────────────────────────────────────┘
+                                             ▲
+                                             │ 影子观测只读副本（不入安全逻辑）
+                                             │ 学习/分割/TTA 仅 advisor，不可直写门控
 ```
 
 接口约束：
-1. 延迟补偿、预测盾牌、Tube 构建、模式选择全部留在后场；热路径只读 $D_\tau$、比较 $\tau$ 戳与 epoch、执行认证内核指令。无动态分配、无锁、无延迟计算。
-2. 学习/推理组件仅 advisor 权限，不直写制动/释放门控，不阻塞 20ms 热路径。
-3. 后台故障默认置位 $D_\tau$（fail-safe），只影响可用性，不放行。
+1. 语义分割、保形证书、裕度场、OOD/漂移看门狗、TTA 全部留在后场；热路径只读 $D_{sem}$、$\Delta_{sem}$、token/epoch、位图位与快照结果。无动态分配、无锁、无分割计算。
+2. 学习/推理组件仅 advisor 权限，不得修改 $\sigma$、$\mathcal{C}_{safe}$、$G_{sem}$、$D_{sem}$、制动/释放门控；不阻塞 20ms 热路径。
+3. 后台故障/超时/校准过期/快照校验和错默认置 $D_{sem}$（fail-safe），只影响可用性，不放行。
 
-## 3. 延迟鲁棒分层动作空间
+## 3. 保形语义证书、安全裕度场与漂移看门狗
 
-### 3.1 四层动作空间与 delay margin
-
-```python
-from dataclasses import dataclass
-from typing import Literal
-
-Mode = Literal["wheel", "leg", "hybrid"]
-
-@dataclass(frozen=True)
-class GaitParam:
-    step_freq: float                  # Hz
-    step_len: float                   # m
-    swing_height: float               # m
-    support_polygon_radius: float     # m
-
-@dataclass(frozen=True)
-class Footstep:
-    position: tuple[float, float, float]   # SE(3) 位置（落足点/航点）
-    reachable: bool                        # 在 Reach(f, tau_max) 内
-    delay_margin: float                    # Delta_f，秒；在延迟内仍可安全抵达的余量
-
-@dataclass(frozen=True)
-class JointTrajectory:
-    waypoints: list[tuple[float, ...]]     # 关节位置序列
-    tube_id: int                           # 所属延迟管编号
-
-@dataclass(frozen=True)
-class DHASAction:
-    mode: Mode
-    gait: GaitParam
-    footstep: Footstep
-    joint: JointTrajectory
-    tau_stamp: float                       # 动作生成时的通信延迟戳
-    delay_ok: bool                         # G_delay(i) 结果
-```
-
-层与约束（定义 604）：
-- $\Sigma_{mode}$：模式 token，附带 $Pre/Post/Param/DelayMargin/Level$；
-- $\Sigma_{gait}$：$g\in Param_{mode}(m)$，步态参数域由模式与地形置信度决定；
-- $\Sigma_{foot}$：$f\in FootReach(g,\tau_{max})$，且 $\Delta_f\ge \tau_{max}$（落足点在延迟内可达）；
-- $\Sigma_{joint}$：$\xi\subseteq Tube(f,\tau_{max})$，轨迹全程在延迟管内。
-
-### 3.2 预测盾牌与延迟管（定义 605）
+### 3.1 数据结构与保形证书（定义 616-617）
 
 ```python
+from dataclasses import dataclass, field
+from typing import Literal, Sequence
 import numpy as np
 
+Category = Literal["safe", "obstacle", "support", "human", "unknown"]
 
-class PredictionShield:
-    def __init__(self, dynamics, tau_max: float, dt: float,
-                 safe_set, tube_solver, epsilon_pred: float):
-        self.dynamics = dynamics          # 名义闭环动力学 f(s, u)
-        self.tau_max = tau_max
+@dataclass(frozen=True)
+class SemanticRegion:
+    region_id: int
+    label_probs: dict[int, float]        # c -> p_t(ω,c)
+    boundary_unc: float                  # 边界不确定性代理
+    ts: float                            # 语义观测时间戳
+    geom_ok: bool                        # 几何证（来自独立深度/占据/坡度）
+    force_ok: bool                       # 力觉证（来自接触/滑移/IMU）
+
+@dataclass(frozen=True)
+class SemSnapshot:
+    cert_bitset: bytes                   # 压缩位图：区域/栅格级证书位
+    margin_grid_id: str                  # 腐蚀安全集版本（只读栅格/符号距离）
+    shift_state: tuple[float, float, bool]  # (d_t, rho_gen, ood_alarm)
+    calib_epoch: int
+    ts: float
+    checksum: str
+
+class ConformalSemanticCertifier:
+    """区域级保形证书 + CRC 风险控制。校准离线/后场完成；在线只查表。"""
+    def __init__(self, alpha: float, alpha_sem: float, k_max: int = 2):
+        self.alpha = alpha
+        self.alpha_sem = alpha_sem
+        self.k_max = k_max
+        self.q_hat = None                # 保形分位数 \hat q_{1-α}
+        self.lambda_hat = None           # CRC 阈值 \hat λ
+        self.safe_classes = set()        # 由 σ 与类别表固定（版本化）
+        self.calib_epoch = 0
+
+    def score(self, region: SemanticRegion) -> np.ndarray:
+        # 非一致性分数：s(ω,c)=1-p_t(ω,c)+λ_b·boundary_unc
+        probs = np.zeros(len(self.label_probs_order(region)))
+        for i, c in enumerate(self.label_probs_order(region)):
+            probs[i] = 1.0 - region.label_probs.get(c, 0.0) \
+                       + 0.5 * region.boundary_unc
+        return probs
+
+    def label_probs_order(self, region: SemanticRegion) -> Sequence[int]:
+        return sorted(region.label_probs.keys())
+
+    def calibrate(self, cal_regions: Sequence[SemanticRegion],
+                  true_labels: Sequence[int]) -> None:
+        scores = np.array([self.score(r)[list(self.label_probs_order(r)).index(y)]
+                           for r, y in zip(cal_regions, true_labels)])
+        n = len(scores)
+        k = int(np.ceil((n + 1) * (1.0 - self.alpha)))
+        self.q_hat = float(np.sort(scores)[min(k, n) - 1])
+        # CRC：在控制集上选 λ̂ 使 E[1{accept ∧ true∉safe}] ≤ α_sem
+        unsafe = np.array([y not in self.safe_classes for y in true_labels])
+        cand = np.unique(np.concatenate(([self.q_hat], scores)))
+        self.lambda_hat = float(cand[-1])
+        for q in cand:
+            sets = [{c for c in r.label_probs
+                     if (1.0 - r.label_probs[c] + 0.5 * r.boundary_unc) <= q}
+                    for r in cal_regions]
+            accepts = np.array([s and len(s) <= self.k_max and s <= self.safe_classes
+                                for s in sets], dtype=bool)
+            if np.mean(accepts & unsafe) <= self.alpha_sem:
+                self.lambda_hat = float(q)
+                break
+
+    def certify(self, region: SemanticRegion) -> tuple[bool, set[int]]:
+        # 在线：O(|C|) 查表；仅集合⊆安全类且基数≤K_cert 才发证
+        if self.q_hat is None or self.lambda_hat is None:
+            return False, set()
+        q = min(self.q_hat, self.lambda_hat)
+        cset = {c for c, p in region.label_probs.items()
+                if (1.0 - p + 0.5 * region.boundary_unc) <= q}
+        ok = (len(cset) > 0 and len(cset) <= self.k_max
+              and cset <= self.safe_classes and region.geom_ok and region.force_ok)
+        return ok, cset
+```
+
+### 3.2 语义安全裕度场与三证合并（定义 618、620）
+
+```python
+class SemanticMarginField:
+    def __init__(self, robot_radius_by_mode: dict[str, float],
+                 rho_cal: float, rho_time: float, e_b: float,
+                 dt: float, stale_after: float):
+        self.r_by_mode = robot_radius_by_mode
+        self.rho_cal = rho_cal
+        self.rho_time = rho_time
+        self.e_b = e_b
         self.dt = dt
-        self.safe_set = safe_set          # S_safe：基座姿态、速度、接触力约束
-        self.tube_solver = tube_solver    # 构造 Tube(s, tau_max) 的求解器（管 MPC / reachability）
-        self.epsilon_pred = epsilon_pred
-        self.tau_hist = []                # 最近观测到的延迟样本
-        self.latest_obs = None            # 最新实测状态（仅做残差比较，不入热路径）
-        self.tube = None
+        self.stale_after = stale_after
 
-    def predict(self, s_stale, u_hist, tau: float) -> np.ndarray:
-        # ŝ_t = Predict(s_{t-tau}, u_{t-tau:t-1}) 滚动前向积分
-        s = s_stale.copy()
-        n = int(round(tau / self.dt))
-        for u in u_hist[-n:]:
-            s = self.dynamics(s, u, self.dt)
-        return s
+    def build(self, unsafe_mask: np.ndarray, mode: str, ts_grid: np.ndarray,
+              now: float, dist_solver) -> np.ndarray:
+        # 安全侧为正：到不可信区边界的距离减去该点所需余量
+        dist = dist_solver.signed_distance(unsafe_mask)   # 后台几何/距离变换
+        rho = (self.r_by_mode[mode] + self.e_b + self.rho_cal
+               + self.rho_time * np.maximum(0.0, now - ts_grid))
+        return dist - rho
 
-    def build_tube(self, s: np.ndarray) -> bool:
-        # 返回 Tube 是否非空，并缓存以供后续轨迹受限
-        self.tube = self.tube_solver.reachable_set(s, self.tau_max, self.safe_set)
-        return self.tube is not None and not self.tube.empty()
+    def merge_unsafe(self, sem_cert: np.ndarray, geom_unsafe: np.ndarray,
+                     force_unsafe: np.ndarray, unknown_mask: np.ndarray,
+                     stale_mask: np.ndarray) -> np.ndarray:
+        # 三证不可信并集 + 未知 + 过期；任一单证报警即禁入
+        return (sem_cert == 0) | geom_unsafe | force_unsafe | unknown_mask | stale_mask
 
-    def shield(self, s_stale, u_hist, tau: float, candidate: DHASAction) -> bool:
-        # (i) DelayOK：候选轨迹对全 tau 范围在 Tube 内且终态安全
-        if not candidate.delay_ok:
-            return False
-        s_hat = self.predict(s_stale, u_hist, tau)
-        if not self.safe_set.contains(s_hat):
-            return False
-        # (iii) PredictiveValidity：预测与实测残差
-        if self.latest_obs is not None:
-            resid = np.linalg.norm(s_hat - self.latest_obs)
-            if resid > self.epsilon_pred:
-                return False              # 触发 f93，降级
-        return True
+    def footprint_ok(self, margin: np.ndarray, footprint_mask: np.ndarray) -> bool:
+        # 接触区/落足圆盘/关节扫掠体必须全程位于 S_sem={M_sem>=0} 内
+        return bool(np.all(margin[footprint_mask] >= 0.0))
 ```
 
-### 3.3 延迟下模式滞回守卫（定义 606）
+### 3.3 真实世界泛化漂移看门狗与影子审计（定义 619、624）
 
 ```python
-class ModeHysteresisGuard:
-    def __init__(self, N_hys: int, f_switch_max: float,
-                 hysteresis_band: dict[tuple[Mode, Mode], float]):
-        self.N_hys = N_hys
-        self.f_switch_max = f_switch_max
-        self.band = hysteresis_band
-        self.cur_mode: Mode | None = None
-        self.consecutive = 0
-        self.last_switch_t = -np.inf
+class GeneralizationWatchdog:
+    def __init__(self, rho_gen: float, delta_sem: float,
+                 feature_fn, divergence_estimator):
+        self.rho_gen = rho_gen
+        self.delta_sem = delta_sem
+        self.feature_fn = feature_fn
+        self.divergence = divergence_estimator
+        self.calib_feature_bank = None
+        self.calib_ts = -np.inf
+        self.audit_unsafe_accept = 0.0
+        self.ood_alarm = False
 
-    def decide(self, s_hat: np.ndarray, t: float,
-               entry_cond: dict[Mode, callable]) -> Mode:
-        # entry_cond[m](s_hat) -> bool：基于延迟补偿状态的入场条件
-        if self.cur_mode is None:
-            # 初始化：选唯一满足条件且 delay margin 最大的模式
-            cands = [m for m, c in entry_cond.items() if c(s_hat)]
-            self.cur_mode = max(cands, key=lambda m: self._delay_margin(m, s_hat))
-            return self.cur_mode
-        # 滞回：只有当 s_hat 跨越滞回带且连续 N_hys 周期满足才切换
-        for m, cond in entry_cond.items():
-            if m == self.cur_mode:
-                continue
-            if cond(s_hat) and self._cross_band(self.cur_mode, m, s_hat):
-                self.consecutive += 1
-                if self.consecutive >= self.N_hys:
-                    if t - self.last_switch_t < 1.0 / self.f_switch_max:
-                        continue          # 频率上界，拒绝切换（f92 守卫）
-                    self.cur_mode = m
-                    self.consecutive = 0
-                    self.last_switch_t = t
-                    return m
-            else:
-                self.consecutive = 0
-        return self.cur_mode
+    def update_calibration(self, images: Sequence[np.ndarray], now: float) -> None:
+        self.calib_feature_bank = np.stack([self.feature_fn(I) for I in images])
+        self.calib_ts = now
+        self.ood_alarm = False
 
-    def _cross_band(self, m_from: Mode, m_to: Mode, s_hat: np.ndarray) -> bool:
-        band = self.band.get((m_from, m_to), 0.0)
-        # 实际按地形置信度 / 支撑多边形半径的标量滞回带判断
-        return True  # 占位：由地形/支撑多边形标量决定
+    def shift_stat(self, image: np.ndarray) -> float:
+        f = self.feature_fn(image)
+        return float(self.divergence(f, self.calib_feature_bank))
 
-    def _delay_margin(self, m: Mode, s_hat: np.ndarray) -> float:
-        return 1.0  # 占位：实际由 Tube 大小决定
+    def domain_ok(self, image: np.ndarray, now: float,
+                  ood_flag: bool) -> tuple[bool, float, bool]:
+        d_t = self.shift_stat(image)
+        fresh = (now - self.calib_ts) <= self.delta_sem
+        self.ood_alarm = ood_flag or (d_t > self.rho_gen) \
+                         or (self.audit_unsafe_accept > 0.05)
+        return (d_t <= self.rho_gen and fresh and not self.ood_alarm), d_t, fresh
+
+    def audit_feedback(self, accepted: bool, observable_failure: bool) -> None:
+        # 影子审计代理：支撑失败/滑移/碰撞/几何冲突 → 误接受率估计
+        eta = 0.01
+        self.audit_unsafe_accept = (1 - eta) * self.audit_unsafe_accept \
+                                   + eta * float(accepted and observable_failure)
 ```
 
-## 4. 主循环集成伪代码
+### 3.4 语义门控 $G_{sem}$（定义 622）
 
 ```python
-def dhas_step(cycle, shadow_view, state_manager, shield, mode_guard,
-              gate_margins, tau_estimate: float):
-    # ---------- 后场：1Hz/10Hz，不阻塞 20ms 热路径 ----------
-    s_stale = shadow_view.robot_state   # s_{t-tau}
-    u_hist = shadow_view.cmd_history    # 已发指令
-    tau = min(tau_estimate, cycle.tau_max)  # 硬上界截断
+@dataclass(frozen=True)
+class SemanticGateResult:
+    sem_cert_ok: bool
+    margin_ok: bool
+    gen_domain_ok: bool
+    tri_consistency_ok: bool
 
-    # 1) 预测盾牌：ŝ_t
-    s_hat = shield.predict(s_stale, u_hist, tau)
+    def total(self) -> bool:
+        return (self.sem_cert_ok and self.margin_ok
+                and self.gen_domain_ok and self.tri_consistency_ok)
 
-    # 2) 延迟管：Tube(s_hat, tau_max)
-    tube_ok = shield.build_tube(s_hat)
-    if not tube_ok:
-        # f95：Tube 为空，无延迟鲁棒动作
+def gate_sem(action, snapshot: SemSnapshot, watchdog: GeneralizationWatchdog,
+             margin_grid: np.ndarray, footprint_mask: np.ndarray,
+             region_map: dict[int, SemanticRegion],
+             certifier: ConformalSemanticCertifier, now: float) -> SemanticGateResult:
+    if now - snapshot.ts > watchdog.delta_sem:
+        return SemanticGateResult(False, False, False, False)
+    # (i) SemCertOK：动作涉及区域全部有证书
+    regs = action.regions
+    sem_ok = all(certifier.certify(region_map[r])[0] for r in regs)
+    # (ii) MarginOK：接触/扫掠区⊆S_sem 且裕度非负
+    margin_ok = bool(np.all(margin_grid[footprint_mask] >= 0.0))
+    # (iii) GenDomainOK
+    shift_ok, _, _ = watchdog.domain_ok(action.image, now, snapshot.shift_state[2])
+    # (iv) TriConsistencyOK：并集禁入区无交集
+    tri_ok = bool(np.all(margin_grid[footprint_mask] >= 0.0)
+                  and not snapshot.shift_state[2])
+    return SemanticGateResult(sem_ok, margin_ok, shift_ok, tri_ok)
+```
+
+## 4. 主循环集成伪代码（定义 625）
+
+```python
+def scgs_step(cycle, shadow_view, dhas_decision, segmenter, certifier,
+              margin_builder, watchdog, state_manager):
+    # ---------- 1Hz/10Hz 后场：语义安全壳，不阻塞 20ms 热路径 ----------
+    img = shadow_view.image
+    regions = segmenter.segment(img)               # Ω_t：标签/分数/边界不确定性
+    region_map = {r.region_id: r for r in regions}
+
+    # 1) 区域级保形证书 + CRC
+    cert_ok = {}
+    for r in regions:
+        ok, cset = certifier.certify(r)
+        cert_ok[r.region_id] = ok
+
+    # 2) 漂移/OOD 看门狗
+    gen_ok, d_t, fresh = watchdog.domain_ok(
+        img, cycle.t, shadow_view.ood_flag)
+    if not gen_ok or not fresh:
+        state_manager.set_d_sem_fail_safe()        # f99 → 证书全量失效
+        return Decision(learned_allowed=False, fallback="geom_hold_or_plant",
+                        reason="f99_generalization_drift")
+
+    # 3) 语义安全裕度场（三证并集 + 腐蚀 + 时间项）
+    sem_unsafe = np.array([[not cert_ok[r.region_id] for r in row] for row in region_map])
+    geom_unsafe = shadow_view.geom_unsafe
+    force_unsafe = shadow_view.force_unsafe
+    unknown = shadow_view.unknown_mask
+    stale = shadow_view.stale_mask
+    unsafe = margin_builder.merge_unsafe(
+        sem_unsafe.astype(int), geom_unsafe, force_unsafe, unknown, stale)
+    margin = margin_builder.build(unsafe, cycle.mode, shadow_view.ts_grid,
+                                  cycle.t, shadow_view.dist_solver)
+    if not np.any(margin >= 0.0):
+        state_manager.set_d_sem_fail_safe()        # f100 → 保护性停机
         return Decision(learned_allowed=False, fallback="hold_or_plant",
-                        reason="f95_delay_tube_empty")
+                        reason="f100_semantic_margin_exhausted")
 
-    # 3) 四层动作空间选择（模式/步态/落足点/关节）
-    entry_cond = {m: lambda s, mm=m: mode_entry_condition(mm, s)
-                  for m in ("wheel", "leg", "hybrid")}
-    m = mode_guard.decide(s_hat, cycle.t, entry_cond)
-    g = select_gait(m, s_hat, shadow_view.terrain)
-    f = select_footstep(g, s_hat, shadow_view, tau)   # f in Reach(f, tau_max), Delta_f >= tau_max
-    xi = select_joint_trajectory(f, s_hat, shield.tube)  # xi in Tube
-
-    action = DHASAction(m, g, f, xi, tau_stamp=tau, delay_ok=True)
-
-    # 4) G_delay 三门
-    resid_ok = shield.latest_obs is None or \
-        np.linalg.norm(s_hat - shield.latest_obs) <= shield.epsilon_pred
-    g_delay = (shield.shield(s_stale, u_hist, tau, action)
-               and resid_ok)
-    # mode_guard 决策已内嵌滞回与频率上界（G_delay(ii)）
-
-    # 5) 并入九门
-    g_ad = state_manager.iso_invariant_ok() and state_manager.decision_cells_active_fresh()
-    g_total = ASIR_HVLPA_EIGHT_GATES(gate_margins) and g_delay and g_ad
-
-    return Decision(learned_allowed=g_total, fallback="hold_or_plant",
-                    action=action if g_total else None)
+    # 4) 在 DHAS 动作空间上过滤得 A_SCGS，并计算 G_sem 四支
+    candidate = dhas_decision.action
+    if candidate is None:
+        return Decision(learned_allowed=False, fallback="hold_or_plant",
+                        reason="dhas_no_action")
+    footprint_mask = cycle.footprint_mask(candidate)
+    snap = state_manager.publish_sem_snapshot(
+        cert_bitset=encode_bitset(cert_ok), margin_grid_id=cycle.margin_id,
+        shift_state=(d_t, watchdog.rho_gen, watchdog.ood_alarm),
+        calib_epoch=certifier.calib_epoch, ts=cycle.t)
+    g = gate_sem(candidate, snap, watchdog, margin, footprint_mask,
+                 region_map, certifier, cycle.t)
+    if not g.total():
+        # f96/f97/f98 分支：拒绝/降级；不削停机权，不覆写内核
+        state_manager.set_d_sem_fail_safe()
+        return Decision(learned_allowed=False,
+                        fallback="geom_conservative_or_hold",
+                        reason="g_sem_rejected")
+    return Decision(learned_allowed=True, action=candidate, sem_gate=g)
 
 
 # ---------- 20ms 热路径（增量 O(1)）----------
-def hot_path_kernel_step(cmd, state_manager, tau_now: float):
-    if state_manager.delay_latch.get():          # D_tau
+def hot_path_kernel_step(cmd, state_manager):
+    # 原有 DHAS/STP-UNA 检查保持：内核不可绕过、停机权不削
+    if state_manager.delay_latch.get():            # D_τ
         return SAFE_HOLD_OR_PLANT()
-    if cmd.tau_stamp > state_manager.tau_max:    # 延迟戳超限（f91 守卫）
+    if state_manager.sem_latch.get():              # D_sem
+        return SAFE_HOLD_OR_PLANT()
+    snap = state_manager.read_sem_snapshot()
+    if snap is None or state_manager.now() - snap.ts > state_manager.delta_sem:
+        audit("f99_semantic_cert_stale")
+        state_manager.set_d_sem_fail_safe()
+        return SAFE_HOLD()
+    if snap.checksum != state_manager.checksum_sem_snapshot():
+        audit("semantic_snapshot_corrupt")
+        state_manager.set_d_sem_fail_safe()
+        return SAFE_HOLD_OR_PLANT()
+    if cmd.tau_stamp > state_manager.tau_max:       # f91 原有守卫
         audit("f91_delay_overrun")
         return SAFE_HOLD()
     if cmd.epoch_token != state_manager.current_epoch_of(cmd.owner):
         audit("f89_stale_token_rejected")
         return SAFE_HOLD()
-    return certified_kernel_apply(cmd)           # STP-UNA 原有安全逻辑
+    if not state_manager.sem_cert_bit(snap.cert_bitset, cmd.region_id):
+        audit("semantic_cert_missing")
+        return SAFE_HOLD()                          # O(1) 位查询
+    if not state_manager.sem_gate_snapshot_ok():
+        audit("g_sem_not_green")
+        return SAFE_HOLD_OR_PLANT()
+    return certified_kernel_apply(cmd)             # STP-UNA 原有安全逻辑
 ```
 
-## 5. 形式化推导
+## 5. 形式化推导要点
 
-### 5.1 延迟鲁棒动作只收紧可行集（引理 136 要点）
+### 5.1 语义门只收紧可行集（引理 141）
+$G_{sem}$ 通过 $\implies$ 接触/扫掠区 $K(a)\subseteq S_t^{sem}$、涉及区域 $C_\alpha(\omega)\subseteq\mathcal{C}_{safe}$、三证无冲突且 $\mathrm{GenDomainOK}$。故 $A_t^{SCGS}=\{a\in A_t^{DHAS}:\mathrm{SemGuard}(a)\}\subseteq A_t^{DHAS}$；选择算子只做过滤，不生成新动作、不扩大可行集；停机权与 20ms 通道保持不变。∎
 
-$G_{delay}(i)$ 通过 $\implies$ 动作闭环轨迹对 $\forall\tau\in[0,\tau_{max}]$ 保持 $S_{safe}$，落足点/步态/关节均在已验证延迟参数域内。故 $A_{DHAS}\subseteq A_{ASIR}$，选择算子 $Sel:A_{safe}\to A_{safe}$ 不扩大可行集，不引入新风险；停机权与 20ms 通道不变。∎
+### 5.2 保形语义误接受率（引理 142）
+区域级可交换性 + 有效非一致性分数 $\implies$ $P(Y_{true}(\omega)\in C_\alpha(\omega))\ge1-\alpha$；保守接受规则 $C_\alpha(\omega)\subseteq\mathcal{C}_{safe}$ 蕴含 $P(\mathrm{accept}\land Y_{true}\notin\mathcal{C}_{safe})\le\alpha$；CRC 版本直接控制 $\mathbb{E}[\mathbf{1}\{\mathrm{accept}\land Y_{true}\notin\mathcal{C}_{safe}\}]\le\alpha_{sem}$。标签映射 $\sigma$ 固定且区域级校准尊重空间相关性；部署非可交换时由引理 145 失效证书。∎
 
-### 5.2 模式滞回抑制延迟抖动（引理 137 要点）
+### 5.3 语义裕度防边界泄漏（引理 143）
+若边界误差 $\le e_b$、$\rho_{sem}\ge r_{robot}+e_b+\rho_{cal}+\rho_{time}\Delta_{sem}$，则 $K(a)\subseteq S_t^{sem}$ 不含真实不安全像素；真实边界误差超出 $e_b$ 时，腐蚀与不确定扩张仍拒绝边界邻域并触发 f96。∎
 
-连续 $N_{hys}$ 周期延迟补偿状态满足入场条件且跨越滞回带 $\implies$ 切换间隔 $\ge N_{hys}T_{cycle}$，频率 $\le f_{switch}^{max}$；延迟放大的观测滞后不再直接触发切换，基座稳定由滞回带与保守步态域保证。∎
+### 5.4 三证一致保守性（引理 144）
+冲突按并集 $U_t$ 处理 $\implies$ 接受动作的安全区是各单证安全区交集；任一单证报不安全即拒绝。单证高置信错标不能单独授权，除非其余单证同源共同失效（相关失效，诚实风险）。∎
 
-### 5.3 预测盾牌与延迟管包含（引理 138 要点）
+### 5.5 泛化漂移看门狗（引理 145）
+在漂移统计量有效且预算覆盖目标域差距时，$\Gamma_{sem}(\rho_{gen})$ 有限；$d_t>\rho_{gen}$ 或校准过期或影子审计误接受率超限 $\implies$ 证书全量失效、触发 f99、置 $D_{sem}$；系统不在已检测域外继续使用已认证安全集。未检测的对抗/长尾漂移仍可绕过。∎
 
-Lipschitz 动力学与有界延迟下，$Tube(s,\tau_{max})$ 非空 $\iff$ 存在控制使闭环在 $S_{safe}$ 内；$Shield$ 只放行管内动作，故 $f95$（Tube 为空）等价于「当前延迟下无安全动作」，保护性停机为唯一安全选择。∎
+### 5.6 语义约束可用性单调与 Pareto（引理 146）
+$\alpha\downarrow,\rho_{sem}\uparrow,\rho_{gen}\downarrow,e_b$ 收紧 $\implies$ $S_t^{sem}$ 与 $C_\alpha$ 收缩 $\implies$ $A_t^{SCGS}$ 不增、弃权/抓地率不减、成功率不增；需站点 Pareto 标定 $(\alpha_{sem},\rho_{gen},\rho_{sem})$，无单一最优。∎
 
-### 5.4 动作块延迟闭合（引理 139 要点）
-
-$ChainValid_{DHAS}$ 要求每步 $Post$ 在延迟下仍可校验且 $DelayOK$，故执行序列无跳步、每步后置在延迟下可验证，终态在 $\forall\tau\in[0,\tau_{max}]$ 下成立。∎
-
-### 5.5 延迟—可用性权衡（引理 140 要点）
-
-保守度由 $\tau_{max}$ 与 $N_{hys}$ 决定，停机/抓地率随 $\tau_{max}$ 上升单调递增，成功率随 $\tau_{max}$ 上升单调递减；需站点 Pareto 标定，无单一最优。∎
-
-### 5.6 联合保证（定理 52 要点）
-
-九门全过且动作块延迟闭合 $\implies$ 定理 51 结论保持，并新增：延迟鲁棒（引理 136）、模式切换频率受限且基座稳定（引理 137）、预测盾牌只放行管内动作且 Tube 为空时保护性停机（引理 138）、每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+### 5.7 联合保证（定理 53 要点）
+十门全过（含 $G_{sem}$）、DHAS 动作块延迟闭合、证书非空且未过期、$M_{sem}\ge0$、三证一致、$d_t\le\rho_{gen}$、校准新鲜 + 定义 617/619 假设 $\implies$ 概率 $\ge1-\alpha_{sem}$ 下定理 52 全部结论保持，并新增：区域级保形证书覆盖与误接受上界、$e_b$ 界内无边界泄漏、OOD/冲突/漂移只收缩安全集、语义推理与 TTA 永不入热路径/永不改 $\sigma$ 与停机权；事故率上界 = 各独立闭环有界故障率之和 + $\alpha_{sem}$。∎
 
 ## 6. 复杂度与资源预算
 
 | 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| 热路径新增 | $O(1)$ | $O(1)$ | 读延迟余量锁 + $\tau$ 戳 + epoch 比较；不分配、不锁、不做预测 |
-| 预测前向积分 | $O(n\cdot d)$ | $O(d)$ | $n=\tau_{max}/dt$ 步，$d$ 状态维 |
-| 延迟管构建（管 MPC / reachability） | $O(H\cdot N_{samples}\cdot d)$ | $O(H\cdot d)$ | $H$ 预测步，后场完成，不入热路径 |
-| 四层动作选择 | $O(K_{mode}\cdot K_{gait}\cdot K_{foot})$ | $O(1)$ | 白名单/候选集有界，后场 |
-| 模式滞回守卫 | $O(1)$ | $O(1)$ | 标量计数器与上次切换时刻 |
-| 后台总预算 | $T_{dhas}\le 15\text{ms}$/周期 | 有界 | 超预算 $\to$ 置 $D_\tau$ 回退，不阻塞热路径；VLA/f85 仍受原有预算约束 |
+| 热路径新增 | $O(1)$ | $O(1)$ | 读 $D_\tau/D_{sem}$、快照 ts/checksum、token/epoch、位图位与 $G_{sem}$ 位；无分割 |
+| 语义分割（后场） | $O(HW|\mathcal{C}|)$ | $O(HW|\mathcal{C}|)$ | 共享骨干；量化/裁剪需审计边界误差 $e_b$ |
+| 区域保形证书 | $O(|\Omega_t||\mathcal{C}|)$ 在线；校准 $O(n\log n+|\mathcal{C}||n|)$ 离线 | $O(|\Omega_t||\mathcal{C}|)$ | 分位数/CRC 阈值离线；在线查表 |
+| 语义安全裕度场 | $O(HW)$ | $O(HW)$ | 距离变换 + 形态学腐蚀 + 时间项 |
+| 三证并集 | $O(HW)$ | $O(HW)$ | 栅格级并集/未知/过期 |
+| 漂移/OOD | $O(d_{feat})$ | $O(n_{cal}d_{feat})$ | 特征统计量、MMD/能量分数；校准集隔离 |
+| 影子审计 | $O(1)$/周期 | $O(1)$ | 指数平滑误接受率代理 |
+| 后台总预算 | $T_{dhas}+T_{sem}\le80\text{ms}$/10Hz 周期 | 有界 | 超预算 $\to$ 置 $D_{sem}$ 回退，永不阻塞热路径 |
+| 热路径 p99 增量 | $\le0.1\text{ms}$ | $O(1)$ | 预注册判据（E252） |
 
-## 7. 新故障 f91-f95 处置表
+## 7. 新故障 f96-f100 处置表（$\|\mathcal{F}\|=100$）
 
 | 故障 | 触发/检测 | 处置 | 停机权 |
 |---|---|---|---|
-| f91 comm_delay_overrun | $\tau>\tau_{max}$（热路径 $\tau$ 戳） | 切保守步态/降速/抓地，必要时停机 | 不削 |
-| f92 mode_chatter_under_delay | 切换频率 $>f_{switch}^{max}$ 或滞回未满足 | 强制锁模式 $N_{lock}$ 周期、启用滞回 | 不削 |
-| f93 predictive_divergence | $\|\hat s_t-s_t^{obs}\|>\varepsilon_{pred}$ | 退纯反应保守控制、重新感知 | 不削 |
-| f94 foot_placement_stale | 基于过时感知的落足点失效 | 重新感知后重新选落足点，禁止按旧落足点执行 | 不削 |
-| f95 delay_tube_empty | $Tube=\emptyset$ | 抱足/抓地保护/保护性停机 | 不削 |
+| f96 semantic_boundary_leak | 边界像素/区域误标安全、边界误差超 $e_b$、裕度<0 | 扩张不安全区、拒绝落足/轮印、重分割、降速 | 不削 |
+| f97 ood_overconfidence | 开放类/透明/反光/软地/新光照下高置信错标、OOD 分数超限 | 视为未知不安全、几何保底、上报重校准 | 不削 |
+| f98 semantic_geo_force_conflict | 语义/几何/力觉三证不一致 | 并集不安全、拒绝动作、复检传感器 | 不削 |
+| f99 generalization_drift | $d_t>\rho_{gen}$、校准过期、影子审计误接受率超限、快照校验和错 | 证书全量失效、置 $D_{sem}$、几何保守控制或保护性停机 | 不削 |
+| f100 semantic_margin_exhausted | $S_t^{sem}=\emptyset$ 或 $A_t^{SCGS}=\emptyset$ | 抱足/抓地保护/保护性停机 | 不削 |
 
-## 8. 实验设计（E232-E239）
-
-| 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
-|---|---|---|---|---|
-| E232 延迟上界与 f91 触发 | 注入固定/抖动延迟 $\tau\in[0,2\tau_{max}]$，含丢包 | f91 触发率、保护性停机率、基座翻倒率 | 无延迟补偿基线、固定 $\tau$ 基线 | $\tau\le\tau_{max}$ 零翻倒；$\tau>\tau_{max}$ f91 可靠触发且安全停机 |
-| E233 延迟管有效性 | 不同 $\tau_{max}$/地形/载荷下 Tube 非空率与保守度 | Tube 非空率、轨迹越界率、成功率 | 扁平关节命令基线 | Tube 非空时越界率 $\le1\%$；Tube 为空时 f95 安全停机 100% |
-| E234 模式滞回与 f92 | 快速地形切换（台阶↔平地）+ 延迟，扫描 $N_{hys}$ | 模式切换频率、基座姿态偏差、f92 触发率 | 无滞回、单步即切换 | 切换频率 $\le f_{switch}^{max}$；基座偏差 $\le$ 阈值；f92 触发后锁模式 |
-| E235 预测盾牌与 f93 | 注入名义外模型外力（人推、轮胎打滑、坡面突变） | 预测残差、f93 触发时延、越界率 | 纯反应控制 | f93 触发时延 $\le 2$ 块；盾牌启用后越界率下降 $\ge 40\%$ |
-| E236 落足点延迟 margin（f94） | 基于过时感知选落足点，延迟后环境变化 | 旧落足点执行拒绝率、重新感知后恢复时间 | 按旧落足点执行基线 | 旧落足点执行率 = 0；恢复时间 $\le 3$ 块 |
-| E237 端到端安全/可用性 | 操纵/行走基准（延续 E219-E231 迁移到轮足）+ 对抗延迟 | 严重事故/翻倒/碰撞率、任务完成率、abstain/抓地率 | ASIR-HVLPA、DHAS 消融（无 G_delay/无滞回） | 注入延迟场景严重事件降 $\ge 30\%$；名义成功率下降 $\le 8\%$；安全内核零违反 |
-| E238 时延与资源 | 20ms 热路径 p99 增量、后场 $T_{dhas}$、内存 | 热路径 p99 增量、死线违约、后台超时率 | ASIR-HVLPA 基线 | 热路径 p99 增量 $\le 0.2\text{ms}$、20ms 零违约；后台超时触发 fail-safe |
-| E239 消融与延迟—可用性 Pareto | 逐一移除 G_delay/滞回/Tube；扫描 $\tau_{max},N_{hys}$ | 各组件贡献、成功率 vs 抓地率、Pareto 前沿 | 完整 DHAS | 移除 G_delay 时延迟下越界率显著上升（证明必要性）；Pareto 前沿如实呈现，无单一最优 $\tau_{max}$ |
-
-## 9. 本轮最大风险
-
-**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
-
-**10. 虚拟仿真压力测试协议**：
-
-- 采用多种延迟模型（恒定延迟、高斯抖动、突发突增）对DHAS-WL-CD系统进行压力测试
-- 关键指标：Tube非空率、f91触发频率、f93触发频率、保护性停机率、任务完成率
-- 扫描τ_max∈[0,2τ_nominal]，记录Tube何时首次变空（f95触发点）
-- 对比不同地形（平坦、台阶、坡道）和载荷下的Tube收缩速率
-- 建立τ_max与Tube非空率的退化曲线，指导现场τ_max标定的保守系数
-
-**11. 多机延迟耦合模型**：
-
-- 扩展单机τ∈[τ_min,τ_max]为分布式延迟τ_{ij}∈[τ_{min,ij},τ_{max,ij}]，其中i,j为机器索引
-- 引入多机延迟耦合矩阵M_{dist}，描述跨机器延迟相关性
-- DHAS-WL-CD的分层动作空间需扩展为分布式协议：模式选择需预留跨机器缓冲，落足点的Reach域需预留跨机器缓冲空间
-- 关键假设：跨机器延迟独立性在5台以下机器群下成立，5台以上时需引入协调的延迟公约
-
-**12. MPC内层集成与DelayOK内隐保证**：
-
-- 将模型预测控制（MPC）作为Σ_joint关节轨迹生成的核心引擎
-- MPC优化问题：min_u ∑_{k=0}^{H-1} ‖s_{t+k}−s_{ref}‖^2_Q + ‖u_t‖^2_R s.t. s_{t+1}=f(s_t,u_t), s_t∈Tube, ∀τ∈[0,τ_max/dt]
-- MPC的预测horizon H自动包含延迟余量，使得生成的轨迹天然满足DelayOK约束
-- 后场仅需验证管界非空与预测残差，无需重新求解整个轨迹
-- 这将DelayOK的计算复杂度从O(τ_max/dt·达成性求解)降低到O(1)验证
-
-**13. 扩展实验设计 E240-E245**：
+## 8. 实验设计（E246-E253）
 
 | 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
 |---|---|---|---|---|
-| E240 MPC集成有效性 | 对比MPC内层与后场DelayOK的越界率、计算开销 | 越界率、p99计算时间 | 纯后场DelayOK | MPC内层越界率降低≥50%且p99开销≤0.5ms |
-| E241 多机延迟协议 | 3机/5机协同评测，跨机器延迟耦合 | 系统级任务完成率、跨机碰撞率 | 单机DHAS-WL-CD | 5机群系统级成功率≥70%；跨机碰撞率≤5% |
-| E242 虚拟仿真压力测 | 不同延迟模型下的f91/f93/f95触发率 | 触发率、安全停机及时性 | 固定τ基线 | 不同模型下触发率符合预注册分布；τ_max边界保守系数≥1.2 |
-| E243 消融实验 | 逐一移除MPC/虚拟仿真/多机协议 | 各组件贡献度、Pareto前沿 | 完整DHAS-WL-CD | 移除任何一组件均使越界率显著上升，证明必要性 |
-| E244 τ_max标定 | 现场τ_max标定实验，验证保守系数 | 标定后的实际越界率、抓地率 | 文档声明的τ_max | 标定后越界率≤2%；抓地率下降≤10% |
-| E245 安全-可用性 Pareto | 扫描τ_max∈[τ_nom,2τ_nom], N_hys∈[1,10] | 成功率vs抓地率、Pareto前沿 | 无Pareto分析 | 如实呈现无单一最优τ_max，保守系数建议1.3-1.5 |
+| E246 保形证书覆盖与误接受 | 多场地校准/测试，扫描 $\alpha\in[0.01,0.1],\alpha_{sem}$，含类别不均衡与边界区域 | 经验覆盖率、误接受率（接受且真实不安全）、证书大小、弃权率 | softmax 阈值、MC-dropout、无证书 | 可交换域内覆盖率 $\ge1-\alpha$（容差 2%）；误接受率 $\le\alpha_{sem}$；证书非空泛化；弃权率随 $\alpha$ 单调 |
+| E247 边界泄漏 f96 压力 | 注入遮挡/运动模糊/低光/雨雾/分割扰动，边界误差由 $e_b$ 分位控制 | 边界泄漏率、落足/轮印越界率、f96 检测率与时延、碰撞/踏空率 | 原始掩码不腐蚀、无证书 | $e_b$ 界内越界率 $=0$；超界时 f96 检出率 $\ge95\%$ 且 ≤1 周期拒绝；事故率相对降 $\ge40\%$ |
+| E248 OOD 过置信 f97 | 透明玻璃/镜面/水渍/泥地/雪地/网状物/未知人造物/新服装人体；开放集 | OOD AUROC/召回、高置信错误率、f97 触发率、保守回退率 | softmax 最大置信、无 OOD | OOD 召回 $\ge0.95$；高置信不安全接受率 $\le1\%$；触发后无越界动作 |
+| E249 三证一致 f98 | 注入单证冲突（语义安全但几何障碍、语义安全但力觉滑移；反向） | 冲突检出率、拒绝率、误弃权率、f98 时延 | 仅语义门、仅几何门 | 冲突检出率 $\ge95\%$；冲突动作执行率 $=0$；反向冲突仍按不安全处理 |
+| E250 真实世界泛化漂移 f99 | 跨域部署（室内→室外、白天→夜晚、干燥→潮湿、季节/载荷变化），顺序漂移 | 漂移检测时延、泛化差距估计误差、证书失效正确率、任务成功率 | 固定校准不失效、无看门狗 | 显著偏移时 ≤2 个后场周期内失效证书；失效期间不安全接受率不升；误触发导致可用性损失 $\le8\%$ |
+| E251 语义约束动作空间安全/可用性 | 轮足真实/高保真仿真行走，含楼梯/碎石/人群/湿滑；对比 DHAS-WL-CD | 严重事故/碰撞人体/翻倒率、踏空率、成功率、弃权/抓地率 | DHAS-WL-CD、无 G_sem、无腐蚀 | 语义导致的安全事故降 $\ge30\%$ 或绝对 $=0$ 于认证域；名义成功率下降 $\le8\%$；内核零违反 |
+| E252 热路径/资源/TTA 隔离 | 20ms 热路径 p99、后场 $T_{sem}$、内存；TTA 中毒/校准投毒对抗 | 热路径 p99 增量、20ms 违约、后台超时率、TTA 是否改 $\sigma$/门控 | DHAS-WL-CD 基线 | p99 增量 $\le0.1\text{ms}$、20ms 零违约；后台超时置 $D_{sem}$ fail-safe；任何 TTA/学习组件无法修改 $\sigma$、$G_{sem}$、$D_{sem}$ |
+| E253 消融与安全-可用性/泛化 Pareto | 逐一移除 $G_{sem}$/腐蚀/保形/三证/漂移看门狗；扫描 $\alpha,\rho_{sem},\rho_{gen}$ | 各组件贡献、误接受率、成功率 vs 弃权率、Pareto 前沿 | 完整 SCGS-WL | 移除任一组件误接受率显著上升（证必要性）；如实呈现无单一最优 $(\alpha,\rho_{gen})$；现场建议 $\alpha_{sem}\le0.01$、腐蚀保守系数 1.2-1.5 |
 
-**14. 更新后的最大风险声明**：
+## 9. 虚拟仿真与真实世界泛化压力测试协议
 
-**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
+- **语义扰动谱**：高斯噪声、运动模糊、低光/过曝、雨雾、传感器污渍、压缩伪影、类别混淆注入（透明↔可走、软地↔硬质、人体↔背景）、边界平移/膨胀/腐蚀。
+- **开放集场景谱**：玻璃门、镜面、水面反光、泥地、雪地、草丛、地毯、网架、临时障碍、未知工具、不同衣着/姿态人体。
+- **域偏移序列**：室内→室外→夜间→潮湿→不同载荷；扫描校准新鲜度 $\Delta_{sem}$ 与泛化预算 $\rho_{gen}$。
+- **关键指标**：误接受率、边界泄漏率、OOD 召回、三证冲突检出率、漂移检测时延、弃权/抓地率、任务成功率、严重事故率、热路径 p99 增量。
+- **Trace 级判据**：认证域内按 $\alpha_{sem}$ 控制误接受；域外且被看门狗检测到则证书必须失效并回退；未检测到的偏移作为残余风险如实记录。
+- **真实世界保真度**：仿真/实验室需采集真实相机退化与地面材料样本；预注册真实场地试验（室内/室外/夜间/湿滑），对比仿真触发分布与实测偏差。
 
-**附加风险（新增）**：
-1. **MPC模型误差累积**：MPC的预测horizon有限，长时偏差可能导致轨迹逐渐偏离Tube，需引入校正回环或有界性保证；
-2. **跨机器延迟爆炸**：在5台以上机器群下，跨机器延迟耦合可能导致有效τ_max被严重压缩，分布式协议的有效性需实证验证；
-3. **MPC计算与20ms实时约束**：MPC的在线求解可能超过20ms预算，需通过热启动或离线预计算保证实时性；
-4. **虚拟仿真与实测差距**：仿真环境的模型精度与实测存在差距，f91/f93/f95的真实触发率可能高于仿真预测，需实测校正。
+## 10. 本轮最大风险
+
+**本轮最大风险（一句话）**：语义保形证书依赖区域可交换性、有界边界误差 $e_b$ 与人工语义→安全映射 $\sigma$，真实世界长尾与分布漂移（透明/反光/软地/新光照/新物体）可让高置信错标通过证书并与几何/力觉形成相关失效（f96/f97/f99 逃逸），使系统在「已认证语义、已保形」的安全错觉下把不可通行区域判为可通行，导致落足/轮印越界、碰撞人体或基座翻倒；同时过度腐蚀与域收缩会带来大量弃权/抓地停机，令可用性崩塌。
+
+**附加风险（诚实声明）**：
+1. **可交换性假设断裂**：真实世界持续非平稳，保形覆盖不自动成立；即使接 ACI，滞后漂移期间仍可能短暂误接受。
+2. **共同模式失效**：若语义、几何、力觉共享同一错误源（如镜头被泥遮盖、深度标定漂移、软地同时欺骗三者），并集规则无法提供独立性保证。
+3. **标签体系开放世界不完备**：$\sigma$ 的人工语义→安全映射对未见类别/材质可能错误；未知类若被模型强解释为安全类，OOD 看门狗可能漏报。
+4. **边界误差标定失效**：$e_b$ 由校准集分位估计，长尾边界（细杆、电线、透明边缘）可能超界且不被 $e_b$ 覆盖。
+5. **自适应污染**：TTA/在线校准若数据被投毒或自确认偏差，可能逐步把不安全区域纳入「安全」统计；只能靠版本化审计与只读隔离降低，非绝对。
+6. **可用性崩塌**：保守 $\alpha_{sem}$、大 $\rho_{sem}$、严格 $\rho_{gen}$ 与过期即锁 $D_{sem}$ 使机器人在真实杂乱环境中频繁弃权/停机，任务成功率下降；安全与可用性需现场 Pareto 标定。
+7. **算力与实时性**：后场分割+保形+距离变换可能超预算；超时置 $D_{sem}$ 是安全但会造成频繁冻结，嵌入式量化的边界精度也可能差于校准平台。
 <!-- ARTIFACT:END -->
