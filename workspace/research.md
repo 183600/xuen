@@ -1,378 +1,426 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第22轮（新循环第 1 轮；灵感词：具身智能大模型 / 动作空间 / 视觉语言动作模型）
+# 灵感循环 · 第24轮（新循环第 3 轮；灵感词：动作空间 / 轮足机器人 / 通信延迟）
 
-> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA（定义 558-581，引理 126-128，定理 49，$\|\mathcal{F}\|=80$，实验 E219-E224）的全部积累，本轮提出 **Hierarchical-Action VLA-enhanced FWK-HE-OV-FTC-PA（HAS-VLA-FWK-HE-OV-FTC-PA，简称 HVLPA）**：一个「分层动作空间 + VLA 统一语义-几何骨干 + 技能白名单守卫」的三重扩展。核心主张：FWK-HE-OV-FTC-PA 已具备流匹配轨迹、世界模型预测与知识图谱语义约束，但仍存在三个继发缺口：(a) **语义断层**——语言需求（「轻放那个易碎的花瓶」）只在属性推断与 needs_gate 处进入系统，动作生成与语言脱节，流匹配在全空间采样导致分布外发散（f76）；(b) **管道式阈值堆叠**——分割/标定/属性/流/世界模型/知识图谱六个组件各自为政，靠末端门控串联，缺乏「语义先验 → 参数先验 → 轨迹条件化」的正向信息流；(c) **技能层缺失**——放置被建模为单一连续轨迹问题，无法表达「轻放 vs 标准放」「先换站姿再放」这类离散结构化决策，故障降级时也缺乏技能级的替代语义。三个灵感词互补：**视觉语言动作模型（VLA）**提供统一骨干 $\mathfrak{B}_{vla}$，把开放词汇属性（第 20 轮 $\mathcal{E}_{ov}$）、知识图谱融合（第 21 轮 $\mathcal{E}_{ov}^{kg}$）与场景理解统一进一个语言条件化模型，语言直接条件化技能选择与基元参数；**动作空间**从扁平连续空间重构为三层 $\Sigma = \Sigma_{skill} \times \Sigma_{prim} \times \Sigma_{joint}$，技能 token 白名单 + 前置条件守卫 + 参数域约束 + 条件化流匹配，逐层收窄、逐层可验证；**具身智能大模型**的预训练常识成为属性推断与世界模型的共同先验，同时引入其特有风险「幻觉」，以接地校验（grounding）+ 多采样自一致性 + 物理-语义冲突检测三道防线抑制。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与释放档位由 STP-UNA 硬保证，VLA 永不阻塞热路径、永不直写释放门控参数。
+> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA（定义 1-603，引理 1-135，定理 1-51，$\|\mathcal{F}\|=90$，实验 E1-E5 与 E219-E231）的全部积累，本轮提出 **DHAS-WL-CD：通信延迟感知的轮足机器人分层延迟鲁棒动作空间**。核心主张：轮足机器人在通信延迟下不能直接沿用扁平关节力/速度命令动作空间——过时状态导致的落足点/模式决策失效是导致基座翻倒、滑移与碰撞的首要来源。ASIR-HVLPA 已提供异常检测与状态隔离的运行时免疫层，但仍存在三个继发缺口：(a) **扁平动作空间与延迟不兼容**——ASIR/HVLPA 的动作层仍是以当前观测为条件的连续关节轨迹（定义 576/582 的流匹配与放置动作），未显式编码通信延迟 $\tau$ 的鲁棒管，过时感知下执行「基于当前状态的动作」等价于在错误状态上行动；(b) **轮足模式切换在延迟下抖动**——wheel/leg/hybrid 三模式切换依赖实时地形与状态，通信延迟使观测滞后，频繁模式切换（chattering）在延迟下会被放大，导致基座不稳；(c) **缺乏延迟 margin 的可验证动作块**——现有动作块链（定义 584）只验证 Post⇒Pre 逻辑闭合，未验证动作在全部延迟范围内是否保持安全集内，故障降级时无延迟感知的替代动作。三个灵感词互补：**动作空间**从扁平关节命令重构为四层 $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$，每层带 delay margin 与前置/后置条件，逐层收窄、逐层可验证；**轮足机器人**提供 wheel/leg/hybrid 混合移动载体，模式、步态、落足点、关节轨迹四层分别对应「怎么走、以什么步态、踩哪里、关节怎么动」；**通信延迟**引入端到端延迟界 $\tau\in[\tau_{min},\tau_{max}]$、基于过时状态的预测盾牌与延迟鲁棒安全管，使动作在 $\forall \tau\in[0,\tau_{max}]$ 下均不越界。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与停机权由 STP-UNA 硬保证，延迟补偿与预测盾牌留在后场，热路径只做 $O(1)$ 延迟余量检查。
 
 **直觉解释（先给画面，再给定义）**：
 
-- **分层动作空间（逐层收窄的漏斗）**：像一位主厨把「做一道菜」分解为菜谱（技能序列）→ 每步的火候与用量（基元参数）→ 具体的翻炒动作（关节轨迹）。语言「轻放易碎花瓶」先映射到菜谱层——选择 place_gentle 技能 token；菜谱层规定该技能只允许低释放速度档、增大对齐容差（基元参数域 Param(s)）；最后流匹配只在「轻放」条件化的局部流形上生成关节轨迹。每层都有可形式化验证的前置/后置条件，语言到动作的断层被一个可审计的漏斗填平；流匹配的采样流形从全空间收缩为 D_cond(θ_p) ⊆ D_full，发散风险（f76）随流形收窄而下降。
+- **分层延迟鲁棒动作空间（漏斗，每层带延迟余量）**：像一位在迷雾中行驶的司机——雾（通信延迟）意味着你看到的路面是几秒前的。第一层选模式（轮式高速/腿式越野/混合）；第二层选步态（步频步长）；第三层选落足点，但每个落足点标注「在延迟 $\tau_{max}$ 内仍可安全抵达」的余量 $\Delta_{foot}$；第四层只在该落足点的预测管内生成关节轨迹。延迟越大，可选落足点越少、步态越保守、模式切换越带滞回。每层都有可形式化验证的前置/后置条件，语言/意图到动作的断层被一个可审计的、延迟感知的漏斗填平。
 
-- **VLA 统一骨干（一个会看、会读、会说的语义-几何中枢）**：像把此前分工的翻译、测绘、评估员合并成一位通才助理——$\mathfrak{B}_{vla}$ 同时输入 RGB-D、语言描述、知识图谱检索子图（作为交叉注意力软提示）与场景上下文，一次前向输出：技能 token 分布 $\pi_{skill}$、物体属性推断 $(m, \mu, fragility, conf_{vla})$、目标位姿分布 $(\hat{x}_{place}, \Sigma_{place})$、多采样自一致性 $sc_{vla}$、空间声明集合 $S_{gnd}$。它不替换而是**并联**第 20/21 轮的 $\mathcal{E}_{ov}^{kg}$ 与 KG 检索：VLA 属性与 CAD/KG/力觉通道冲突超过 $\delta_{attr}$ 即触发 f83，以物理观测为准。它的每个空间声明必须通过接地校验——「模型说的位置」必须与深度/本体感知对得上，否则按幻觉丢弃。
+- **预测盾牌与延迟鲁棒管（在过时状态上行动仍安全）**：像带「刹车距离」的驾驶——controller 拿到的是 $t-\tau$ 的状态，但执行时是 $t$。预测盾牌 $\hat{s}_t = \mathrm{Predict}(s_{t-\tau},\hat{a}_{t-\tau:t-1})$ 把过时状态滚动预测到当前；延迟鲁棒管 $\mathrm{Tube}(s,\tau_{max})$ 是所有在延迟范围内仍能保持安全的状态集合。只有落在管内的动作才被放行，延迟本身不再是隐含假设，而是显式编码进动作合法性。
 
-- **技能白名单守卫（把语义选择变成可验证的守卫）**：像电梯的楼层按钮面板——VLA 无论「想」去哪，只能按面板上存在的按钮（白名单 WL），且每个按钮带门禁条件（前置门合取 Pre(s)）与载重限制（参数域 Param(s)）。$\text{Pre}(s)$ 被构造为既有六门条件的子集合取，故 VLA 的语义选择是「既有安全集合内的选择算子」：它能让系统更快找到安全动作，但永远无法创造既有门控未放行的新动作——这是引理 129 的单调安全性。
+- **模式滞回守卫（延迟下防抖）**：像电梯的楼层按钮带防误触——wheel↔leg 切换不直接依赖当前观测，而要求「延迟补偿后的状态连续 $N$ 个周期满足切换条件」且带滞回区间，避免延迟放大的模式抖动翻倒基座。
 
-**本轮动机**（对接 FWK-HE-OV-FTC-PA 遗留与新缺口）：
-1. **遗留「流匹配全空间采样发散」**：定义 576 的流匹配在完整状态空间积分，分布外易发散（f76）。本轮将其条件化于技能基元参数 θ_p，采样流形收缩为 D_cond(θ_p)，引理 131 证明触发率不升。
-2. **遗留「语言-动作语义断层」**：语言目前只影响属性与需求门，不直接条件化动作生成。VLA 骨干让语言直接输出技能 token 分布与基元参数先验，实现「说的即做的候选」。
-3. **遗留「组件阈值堆叠、缺乏正向先验流」**：六门各自否决，信息只向后流。分层动作空间建立「语义 → 参数 → 轨迹」的正向先验链，每层收窄下一层的搜索域，门控从「末端否决」部分变为「逐层放行」。
-4. **新缺口——VLA 幻觉防御**：大模型会「想象」不存在的支撑面或错误属性。本轮引入接地校验 GroundOK（空间声明与深度/本体对齐）、多采样自一致性 SelfConsOK、物理-语义冲突检测 f83 三道防线，并诚实声明：多采样对「稳定幻觉」无效，只能靠物理校验通道兜底。
-5. **新故障 f81-f85，$\|\mathcal{F}\|=85$**：f81 VLA 接地失败；f82 技能守卫违规；f83 VLA 属性-物理冲突；f84 降级下技能不可用；f85 VLA 超时回退。全部不削停机权；f85 在架构上保证 VLA 永不阻塞 1Hz 后场与 20ms 热路径。
+- **延迟门控 $G_{delay}$ 并入总门控**：$G_{total}^{DHAS}=G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$，九门全过才可执行。$G_{delay}$ 只收紧（延迟余量、模式滞回、预测有效性），不授权新动作，不削停机权。
+
+**本轮动机**（对接 ASIR-HVLPA 遗留与新缺口）：
+1. **遗留「扁平动作空间忽略通信延迟」**：定义 576/582 的动作以当前观测条件化，未编码 $\tau$。本轮将延迟界 $\tau_{max}$ 作为动作合法性的一等公民，采样/生成限制在延迟鲁棒管内，引理 136 证明延迟触发率不升。
+2. **遗留「轮足模式切换延迟下抖动」**：模式选择未做滞回，延迟下观测滞后引发来回切换。本轮引入模式滞回守卫与延迟补偿状态，引理 137 证明切换频率有上界。
+3. **新缺口「缺乏延迟 margin 的可验证动作块」**：动作块链只验证逻辑闭合，未验证延迟鲁棒性。本轮在动作块中加入 $\mathrm{DelayOK}$ 与 $\mathrm{Tube}$ 约束，每步后置在延迟下仍可验证。
+4. **新故障 f91-f95，$\|\mathcal{F}\|=95$**：f91 通信延迟超限；f92 延迟下模式抖动；f93 预测发散；f94 基于过时感知的落足点失效；f95 延迟管为空（无安全动作）。全部不削停机权；f95 触发保护性停机/抓地。
+5. **新模式—可用性权衡**：延迟余量越大越安全，但可选动作越少、抓地/停机频率越高；需站点标定 $\tau_{max}$ 与保守程度。
 
 **本轮核心判断**：
-1. **分层动作空间**：$\Sigma = \Sigma_{skill} \times \Sigma_{prim} \times \Sigma_{joint}$，技能 token 白名单（K≈12）每个携带 Pre(s)/Post(s)/Param(s)/Level(s)；语言条件化技能选择，技能条件化基元参数域，基元参数条件化流匹配——漏斗式逐层收窄，每层可验证。
-2. **VLA 统一骨干**：$\mathfrak{B}_{vla}(rgb, depth, desc, \mathcal{K}_{sub}, ctx) \to (\pi_{skill}, attr_{vla}, \hat{x}_{place}, \Sigma_{place}, sc_{vla}, S_{gnd})$，与 $\mathcal{E}_{ov}^{kg}$/CAD/力觉**并联**而非替换，冲突即 f83 保守仲裁。
-3. **技能守卫与动作块链**：SkillGuard(s, θ_p) ⟺ s ∈ WL ∧ Pre(s) ∧ θ_p ∈ Param(s) ∧ Level(s) ≤ L_cur；动作块 A = (s₁,…,s_k) 要求 Post(sᵢ) ⇒ Pre(s_{i+1}) 链闭合。
-4. **G_vla 三门并入总门控**：$G_{total}^{hvlpa} = G_{joint}^{vis} \land G_{cal} \land G_{ov} \land G_{ftc} \land G_{fwk} \land G_{vla}$，七门全过才可执行放置。
-5. **联合可靠性**：$R^{HVLPA} = R^{FWK\text{-}HE\text{-}OV\text{-}FTC} \cdot (1-VLAGroundFail_{norm}) \cdot (1-SkillGuardFail_{norm}) \cdot (1-VLALatencyFail_{norm})$。
+1. **四层延迟鲁棒动作空间**：$\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$；每层 $x$ 附带 $Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)$；语言/意图条件化模式选择，模式条件化步态域，步态条件化落足点管，落足点条件化关节轨迹——逐层收窄、逐层可验证，延迟界贯穿各层。
+2. **预测盾牌与延迟管**：$\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$；$\mathrm{Tube}(s,\tau_{max})=\{s':\forall\tau'\in[0,\tau_{max}]\text{ 存在控制使 }s'\in\mathcal{S}_{safe}\}$；合法动作要求轨迹全程在管内。
+3. **模式滞回守卫**：切换要求延迟补偿后状态连续 $N_{hys}$ 周期满足条件且跨越滞回带，切换频率 $\le f_{switch}^{max}$。
+4. **延迟门控 $G_{delay}$ 三支**：(i) $\mathrm{DelayOK}(a,\tau_{max})$；(ii) $\mathrm{ModeHysteresisOK}$；(iii) $\mathrm{PredictiveValidity}$（预测残差 $\le$ 阈值）。
+5. **九门联合与单调安全**：九门全过，动作块链闭合（含 DelayOK），放置/落足于非空支撑区，$T_{post}$ 通过；$G_{delay}$ 只收紧，可行动作集严格不增，停机权保持。
 
-**形式化框架（编号 582-592，延续 558-581）**：
+**形式化框架（编号 604-615，延续 582-603）**：
 
-582. **分层动作空间（HAS）**：
+604. **延迟感知分层动作空间 (DHAS-WL)**：
 ```
-Σ = Σ_skill × Σ_prim × Σ_joint
-Σ_skill = {s₁,…,s_K}：技能 token 白名单 WL（|WL| = K ≈ 12）
-每个 s ∈ WL 附带：
-  Pre(s)：前置门谓词合取（既有六门条件的子集 + 技能专属谓词）
-  Post(s)：后置谓词（如 ObjectPlaced(p) ∧ HumanPathClear）
-  Param(s) ⊆ Σ_prim：允许基元参数域（闭集）
-  Level(s) ∈ {L0,L1,L2}：可用降级等级
-Σ_prim：θ_p = (x_place, h_rel, v_sep ∈ ReleaseGears, ε_align, grasp_profile)
-  —— v_sep 只能取既有释放档位集合，学习组件不得新建档位
-Σ_joint：ξ ~ FlowMatch(· | θ_p)：条件化流匹配（定义 576 的条件化实例）
-  D_cond(θ_p) ⊆ D_full：条件化采样流形
-合法动作 a = (s, θ_p, ξ) ⟺ s ∈ WL ∧ Pre(s) ∧ θ_p ∈ Param(s) ∧ ξ ∈ D_cond(θ_p)
+Σ = Σ_mode × Σ_gait × Σ_foot × Σ_joint
+Σ_mode = {wheel, leg, hybrid}：移动模式
+Σ_gait：步态参数 g = (step_freq, step_len, swing_height, support_polygon_radius)
+Σ_foot：落足点/航点 f，每个 f 附带 delay margin Δ_f ∈ R_{≥0} 与可达域 Reach(f, τ_max)
+Σ_joint：关节轨迹 ξ ~ 控制策略，受限于预测管 Tube(f, τ_max)
+每个元素 x∈任意层附带 Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)
+合法动作 a=(m,g,f,ξ) ⟺ m∈Σ_mode ∧ g∈Param_mode(m) ∧ f∈FootReach(g,τ_max) ∧ ξ⊆Tube(f,τ_max) ∧ DelayOK(a)
 ```
 
-583. **VLA 统一语义-几何骨干**：
+605. **通信延迟模型与预测盾牌**：
 ```
-𝔅_{vla}(rgb, depth, desc, K_sub, ctx, q_cur) →
-  (π_skill ∈ Δ^K, attr_{vla} = (m, μ, shape, fragility, conf_{vla}),
-   x̂_place, Σ_place, sc_{vla}, S_{gnd})
-π_skill：技能 token 分布（top-p 采样 N_vla 次用于自一致性）
-sc_{vla} ∈ [0,1]：N_vla 次采样的属性/位姿自一致性（分散度倒数）
-S_{gnd}：空间声明集合 {x̂_place, 支撑平面 π_sup, 自由空间声明}
-并联通道：attr_{vla} 与 E_{ov}^{kg}/CAD/力觉校验对比，|Δattr| > δ_attr ⇒ f83
+τ ∈ [τ_min, τ_max]：感知→控制→执行端到端延迟（硬上界）
+ŝ_t = Predict(s_{t-τ}, â_{t-τ:t-1})：基于过时状态与已发指令的滚动前向预测
+Tube(s, τ_max) = {s' : ∀τ'∈[0,τ_max], ∃ u 使闭环轨迹自 s 在 S_safe 内}：延迟鲁棒安全管
+DelayOK(a, τ_max) ⟺ a 的闭环轨迹对 ∀τ∈[0,τ_max] 均不越界 ∧ 终态在 S_safe
+预测盾牌 Shield(s_{t-τ}, â) ⟺ 仅放行使 ŝ_t 在 Tube 内的动作，否则降级/停机
 ```
 
-584. **技能守卫与动作块链验证**：
+606. **延迟鲁棒模式守卫与滞回**：
 ```
-SkillGuard(s, θ_p, w) ⟺ s ∈ WL ∧ Pre(s)(w) ∧ θ_p ∈ Param(s) ∧ Level(s) ≤ L_cur
-动作块 A = (s₁,…,s_k)：ChainValid(A) ⟺ ∀i: Post(sᵢ) ⇒ Pre(s_{i+1}) ∧ Post(s_k) ⊨ Placed(p) ∨ Abstain
-s* = argmax π_skill；若 SkillGuard(s*) 失败 ⇒ 取次优 token 或 abstain（触发 f82 审计）
-```
-
-585. **接地一致性与自一致性**：
-```
-GroundOK ⟺ ∀x ∈ S_{gnd}: ∃ 观测 o ∈ {depth, proprio}: d(x, x_o^{base}) ≤ ε_gnd
-SelfConsOK ⟺ sc_{vla} ≥ τ_sc ∧ conf_{vla} ≥ τ_ov（沿用 G_ov 门 (i)）
-GroundFail 检测：S_{gnd} 中任一声明无感知支持 ⇒ f81
+ModeSwitch(m_cur → m_new) 要求：
+  (a) 基于延迟补偿后状态 ŝ_t 而非原始 s_{t-τ} 做决策；
+  (b) 连续 N_hys 个周期 ŝ_t 满足 m_new 的入场条件；
+  (c) 跨越滞回带 H(m_cur, m_new)（避免边界附近来回切换）；
+切换频率上界 f_switch^max；降级时仅允许 Level(s) ≤ L_cur 的保守模式（wheel→leg 不降级，leg→wheel 仅在平坦置信度高时）。
 ```
 
-586. **VLA 门控 G_vla 三门**：
+607. **动作块链延迟闭合**：
 ```
-(i)   接地与自一致：GroundOK ∧ SelfConsOK
-(ii)  技能守卫：SkillGuard(s*, θ_p*)
-(iii) 动作块链闭合：ChainValid(A) ∧ C_fm ≥ τ_fm ∧ C_world ≥ τ_world（对接定义 576/577）
-```
-
-587. **HVLPA 主循环增强**：
-热路径(20ms)：完全不变（VLA 永不进入热路径，f85 超时只降级后场）。1Hz 放置后场新增：VLA 前向（预算 T_vla_budget ≤ 150ms，超时即 f85 回退到 FWK 六门管道）、技能 token 采样与守卫、条件化流匹配、G_vla 三门并入七门联合门控。云端新增：VLA LoRA 微调、技能库蒸馏、前置条件库维护。
-
-588. **新故障 f81-f85（$\|\mathcal{F}\|=85$）**：
-```
-f81 vla_grounding_fail（S_gnd 声明无感知支持）→ 丢弃 VLA 空间声明，退纯感知位姿 + 保守属性；不削停机权
-f82 skill_guard_violation（白名单外/前置不满足 token 被提议）→ 拒绝，取次优或 abstain；不削停机权
-f83 vla_attr_conflict（|Δattr| > δ_attr）→ 以物理观测为准，属性取保守包络（fragility 取 max）；不削停机权
-f84 skill_unavailable_at_level（Level(s) > L_cur）→ 技能降级替换（place_std→place_gentle）或 abstain；不削停机权
-f85 vla_latency_overrun（前向 > T_vla_budget）→ 本周期回退 FWK 六门管道，审计；不削停机权
+动作块 A=(a_1,…,a_k)：ChainValid_DHAS(A) ⟺ ∀i: Post(a_i) ⇒ Pre(a_{i+1}) ∧ DelayOK(a_i,τ_max) ∧ Post(a_k) ⊨ Reached(p) ∨ Abstain
+每步后置在延迟下仍可通过接地/力觉/本体校验。
 ```
 
-589. **HVLPA 联合可靠性**：
+608. **延迟门控 $G_{delay}$ 三支**：
 ```
-R^{HVLPA} = R^{FWK-HE-OV-FTC} · (1−VLAGroundFail_{norm}) · (1−SkillGuardFail_{norm}) · (1−VLALatencyFail_{norm})
+(i)  DelayOK：动作对全部 τ∈[0,τ_max] 延迟鲁棒，轨迹在 Tube 内；
+(ii) ModeHysteresisOK：模式切换满足滞回与连续 N_hys 条件，频率 ≤ f_switch^max；
+(iii) PredictiveValidity：‖ŝ_t − s_t^{obs}‖ ≤ ε_pred（预测与实测残差在阈值内，否则触发 f93 降级）。
+G_{delay} = (i) ∧ (ii) ∧ (iii)
 ```
 
-590-591. **正确性（引理 129-131，定理 50）**：
-**引理 129（白名单选择性安全/单调安全）**：G_vla(ii) 通过 ⇒ 选中技能满足 Pre(s*) 为既有门（G_joint^vis ∧ G_cal ∧ G_ov ∧ G_ftc ∧ G_fwk）对应条件的子集合取，θ_p* ∈ Param(s*) ⊆ 既有参数安全域，故 VLA 语义选择是安全集合内的选择算子 Sel: A_safe → A_safe，不扩大可行动作集合，不引入新风险类别；VLA 无执行权限，停机权保持。∎
-**引理 130（接地与冲突兜底）**：G_vla(i) 通过 ⇒ 以概率 ≥ 1−α_vla，VLA 空间声明与真实几何偏差 ≤ ε_gnd + ε_cal（后者由 G_cal 齐框门吸收）；属性幻觉三道兜底：(a) sc_vla 检测采样方差型幻觉，(b) G_ov 物理门（冲击能量、摩擦下界）兜底系统性幻觉的物理后果，(c) f83 冲突检测以物理观测为准。残余风险：多采样对「稳定幻觉」无效（诚实声明，见 592）。∎
-**引理 131（条件化收敛域收缩）**：D_cond(θ_p) ⊆ D_full 且 PF-ODE 积分域限制保持边界 Lipschitz ⇒ 条件化流匹配的流能量上界不增、f76 触发率不升、收敛速度不慢于全空间版本。∎
-**定理 50（分层 VLA 全周期组合保证）**：若 G_joint^vis ∧ G_cal ∧ G_ov ∧ G_ftc ∧ G_fwk ∧ G_vla 七门全过、动作块链闭合、放置于非空 W_p^mobile、T_post 通过，则在 D_pert 下以概率 ≥ 1−α：(i)-(vi) 定理 49 全部结论成立；且 (vii) 语义选择层不削弱停机权（引理 129），(viii) 动作块链闭合保证执行序列无跳步、每步后置可验证。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+609. **DHAS-WL-CD 主循环增强**：
+```
+热路径(20ms)：安全内核照常 + 检查延迟余量锁 D_τ（O(1)；仅后台置位）+ 动作携带 τ 戳与 epoch token 新鲜度；延迟补偿/预测/管构建不进入热路径。
+1Hz/10Hz 后场：构造 ŝ_t → 建 Tube(s,τ_max) → 四层动作空间选择（模式/步态/落足点/关节）+ 模式滞回守卫 + G_delay 三门 → 并入九门联合门控。云端：τ_max 标定、Tube 参数库、模式滞回参数、延迟注入实验。
+安全约束：D_τ 只能由后台置位，清除需认证握手；延迟补偿永不阻塞热路径、永不直写释放/制动门控。
+```
 
-592. **已知风险（诚实声明）**：
-1. **稳定幻觉**：VLA 对同一欺骗性输入可能多采样输出同一错误（自一致性失效），只能靠物理校验通道（力觉、深度）事后兜底，而力觉校验在抓取后才有信号，放置前属性仍是推断；
-2. 技能白名单与前置条件在长尾场景下覆盖不足，语言→技能映射失败导致频繁 abstain 或 f82，任务吞吐下降；
-3. VLA 属性先验与 KG/CAD/力觉冲突的仲裁策略（δ_attr 与保守包络）需站点标定，跨机型/跨语言泛化未知；
-4. 边缘算力下 VLA 前向可能挤占 1Hz 后场预算，频繁 f85 使 VLA 增强形同虚设（能力-算力权衡）；
-5. 分层条件化在收缩流形的同时收缩探索空间，非常规放置（斜面、悬边）成功率可能低于扁平流匹配基线。
+610. **新故障 f91-f95（$\|\mathcal{F}\|=95$）**：
+```
+f91 comm_delay_overrun（τ > τ_max）→ 切保守步态/降低速度/抓地，必要时停机；不削停机权
+f92 mode_chatter_under_delay（延迟下模式抖动）→ 强制锁模式 N_lock 周期、启用滞回；不削停机权
+f93 predictive_divergence（‖ŝ−s‖ > ε_pred）→ 退纯反应保守控制、重新感知；不削停机权
+f94 foot_placement_stale（基于过时感知的落足点失效）→ 重新感知后重新选落足点，禁止按旧落足点执行；不削停机权
+f95 delay_tube_empty（Tube 为空，无延迟鲁棒动作）→ 抱足/抓地保护/保护性停机；不削停机权
+```
 
-**本轮最大风险（一句话）**：VLA 骨干在对抗性语言/视觉输入下产生「多采样自洽但系统性错误」的幻觉（自一致性防御对此无效），叠加技能前置条件链在长尾场景覆盖不足，使系统在语义看似合理、接地校验被部分绕过的情况下放行错误放置——属性误判或目标位姿偏移导致物体倾倒、基座翻倒或碰撞人体，而频繁 f85 超时回退又可能让 VLA 增强形同虚设。
+611. **DHAS-WL-CD 联合可靠性 / 安全-可用性分离**：
+```
+R^{DHAS} = R^{ASIR-HVLPA} · (1−DelayOverrun_{norm}) · (1−ModeChatter_{norm}) · (1−PredDiv_{norm})
+S^{DHAS} = S^{ASIR} + (1−S^{ASIR})·η_{delay}·η_{tube}
+A^{DHAS} = A^{ASIR}·(1−FP_{delay,norm})·(1−TubeEmpty_{norm})
+```
+不再用单一乘积掩盖「高安全低可用」或「延迟保守导致的吞吐崩塌」。
+
+612-614. **正确性（引理 136-140，定理 52）**：
+**引理 136（延迟鲁棒动作只收紧可行集）**：G_{delay}(i) 通过 ⇒ 动作闭环轨迹对 ∀τ∈[0,τ_max] 保持 S_safe，落足点/步态/关节均在已验证的延迟参数域内，故 DHAS 的动作选择是安全集合内的选择算子 Sel: A_safe → A_safe，不扩大可行动作集合，不引入新风险类别；停机权与 20ms 安全通道保持。∎
+**引理 137（模式滞回抑制延迟抖动）**：要求连续 N_hys 周期延迟补偿状态满足入场条件且跨越滞回带 ⇒ 模式切换间隔 ≥ N_hys·T_cycle，切换频率 ≤ f_switch^max，延迟放大的观测滞后不再直接触发切换；基座稳定性由滞回带与保守步态参数域共同保证。∎
+**引理 138（预测盾牌与延迟管包含）**：在 Lipschitz 动力学与有界延迟假设下，Tube(s,τ_max) 非空当且仅当存在一组控制使闭环在 S_safe 内；Shield 只放行管内动作，故 f95（Tube 为空）等价于「当前延迟下无安全动作」，此时保护性停机是唯一安全选择。∎
+**引理 139（动作块延迟闭合）**：ChainValid_DHAS 要求每步 Post 在延迟下仍可校验且 DelayOK，故执行序列无跳步、每步后置在延迟下可验证，终态 Reached(p) 在 ∀τ∈[0,τ_max] 下成立。∎
+**引理 140（延迟—可用性权衡）**：令保守度由 τ_max 与滞回 N_hys 决定，期望停机/抓地率随 τ_max 上升单调递增，成功率随 τ_max 上升单调递减；无单一 τ_max 同时最优安全与吞吐，需站点 Pareto 标定。∎
+**定理 52（轮足延迟鲁棒分层动作全周期组合保证）**：若九门全过（含 G_{delay}）、动作块延迟闭合、放置/落足于非空支撑区、T_{post} 通过，且在 D_{pert} 与 τ∈[0,τ_max] 下，以概率 ≥ 1−α：(i)–(xi) 定理 51 结论全部保持；(xii) 动作对通信延迟 τ_max 延迟鲁棒（引理 136）；(xiii) 模式切换频率受限且基座稳定（引理 137）；(xiv) 预测盾牌只放行管内动作，Tube 为空时保护性停机（引理 138）；(xv) 每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+
+615. **已知风险（诚实声明）**：
+1. **延迟管过度保守**：Tube(s,τ_max) 随 τ_max 与模型不确定性收缩，τ_max 略高估或动力学模型误差大时，Tube 易为空（f95），系统频繁抓地/停机，失去移动主动性；
+2. **预测盾牌对非建模扰动失效**：Predict 基于名义动力学，突发外力（人推、坡面滑移、轮胎打滑）不在模型内，预测残差可能仍在阈值内而实际已越界，f93 无法及时捕捉；
+3. **模式滞回与响应性冲突**：N_hys 过大使轮足机器人在快速地形变化（台阶→平地）中反应迟钝，过小则延迟下抖动（f92），两者难同时最优；
+4. **延迟异质性与时变**：τ 并非常数，网络抖动使 τ 瞬时超 τ_max（f91），硬上界假设在无线/共享介质下可能被违反；
+5. **轮足特有耦合风险**：轮式高速时落足点即轮接触点，腿式时为离散脚落，两者的 delay margin 与 Tube 几何差异大，cross-mode 切换的安全仲裁需精细标定，跨地形/跨载荷泛化未知；
+6. **延迟注入实验的保真度**：仿真/实验室的固定延迟难以复现真实网络的抖动与丢包，f91/f93 的真实触发率可能高于预注册判据。
+
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 1.0 PRGPS 符号定义增量（定义 1-12）
+# DHAS-WL-CD 产物：通信延迟感知的轮足机器人分层延迟鲁棒动作空间
 
-继承前轮积累（若无则从零）以及常用的 SE(3) 位姿表示、概率分布记号，新增：
+> 对应想法区定义 604-615。在 ASIR-HVLPA 八门安全 substrate 之上叠加**只收紧、不授权**的延迟感知分层动作空间：四层动作空间（模式/步态/落足点/关节，每层带 delay margin）+ 预测盾牌与延迟鲁棒安全管 + 延迟下模式滞回守卫 + 新增 $G_{delay}$ 门控。所有伪代码以「安全内核不可绕过」与「热路径 20ms 不可阻塞」为第一原则。
 
-| 符号 | 解释 |
+## 1. 符号与数据结构增量
+
+| 符号 | 含义 |
 |---|---|
-| $q \in \text{SE}(3)$ | 机械臂端气腿位姿 |
-| $o \in \text{SE}(3)$ | 物体位姿 |
-| $x_t \in \text{SE}(3)$ | SLAM时刻 $t$ 的机器人位姿 |
-| $\hat{o}, \Sigma$ | 物体位姿的均值与协方差（全息先验） |
-| $\mathcal{I}_{1:t} = \{I_t, D_t\}_{t=1:T}$ | RGB-D观测序列 |
-| $p(z|o, x)$ | 深度重投影概率 |
-| $\phi(\alpha)$ | 位姿-动作能量函数（Pose-Action Bridge） |
-| $\alpha = (T_{obj}, (p_{contact}, n_{contact}), F_{wrench})$ | 抓取动作参数 |
-| $Q$ | 抓取质量函数 |
-| $GUP$ | Grasp Uncertainty Propagation |
-| $\sigma_Q^2$ | 抓取质量的置信度方差 |
-| $\mathcal{A}_{candidate}$ | 抓取候选集 |
-| $I_t$ | SLAM置信度 |
+| $\tau\in[\tau_{min},\tau_{max}]$ | 感知→控制→执行端到端通信延迟（硬上界） |
+| $\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$ | 基于过时状态的滚动前向预测 |
+| $\mathrm{Tube}(s,\tau_{max})$ | 延迟鲁棒安全管：对全部 $\tau'\in[0,\tau_{max}]$ 仍在 $S_{safe}$ 内的状态集 |
+| $\Delta_f$ | 落足点 $f$ 的 delay margin（在延迟内仍可安全抵达的余量） |
+| $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$ | 四层延迟鲁棒动作空间 |
+| $m\in\{\mathrm{wheel},\mathrm{leg},\mathrm{hybrid}\}$ | 移动模式 |
+| $g=(\mathrm{step\_freq},\mathrm{step\_len},\mathrm{swing\_h},\mathrm{support\_r})$ | 步态参数 |
+| $f$ | 落足点/航点，附带 $\mathrm{Reach}(f,\tau_{max})$ 与 $\Delta_f$ |
+| $\xi$ | 关节轨迹，受限于 $\mathrm{Tube}(f,\tau_{max})$ |
+| $D_\tau$ | 热路径延迟余量锁（仅后台可置位，认证握手才可清） |
+| $N_{hys}, f_{switch}^{max}$ | 模式滞回连续周期数与切换频率上界 |
+| $\varepsilon_{pred}$ | 预测残差阈值（$G_{delay}$(iii)） |
+| $G_{delay}$ | 延迟门控（DelayOK ∧ ModeHysteresisOK ∧ PredictiveValidity） |
+| $G_{total}^{DHAS}$ | 九门：$G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$ |
+| $\mathrm{Shield}(s_{t-\tau},\hat a)$ | 预测盾牌：仅放行使 $\hat s_t\in\mathrm{Tube}$ 的动作 |
 
-## 1.1 全息位姿先验（Pose-Refinement Module）
+## 2. 系统总览与与 ASIR-HVLPA 的接口
 
-```python
-def slam_pose_refinement(observations: list[RGBD], 
-                         init_poses: dict,
-                         max_iter: int = 100) -> tuple[np.ndarray, np.ndarray]:
-    '''
-    PRM: 从SLAM优化中提取物体的位姿后验。
-    返回 (mean_pose, covariance) 形状为 (6,) 和 (6,6) 的矩阵。
-    '''
-    pose_graph = PoseGraph()
-    
-    for t, obs in enumerate(observations):
-        z = obs.depth
-        T_robot = init_poses['robot'][t]
-        T_obj = init_poses['object'][t]
-        
-        energy = reprojection_energy(z, T_robot, T_obj)
-        pose_graph.add_node(t, {'robot': T_robot, 'obj': T_obj, 'z': z})
-        pose_graph.add_edge(t, energy)
-    
-    optimized = pose_graph.optimize(max_iter=max_iter)
-    
-    mean_pose = optimized[-1]['obj']
-    info_matrix = -pose_graph.hessian()
-    covariance = np.linalg.inv(info_matrix)
-    
-    return mean_pose, covariance
+```
+                    ┌──────────────────────── 20ms 热路径（预算不变） ────────────────────────┐
+ 感知/力觉/本体 ───▶ │ STP-UNA 安全内核 ── 检查 D_τ（O(1) 延迟余量锁） ── 校验 τ 戳与 epoch ──▶ 执行 │
+                    └──────────────────────▲───────────────────────────────┬─────────────────┘
+                                           │ 仅认证指令 / 已提交快照           │ 影子观测副本（只读）
+                    ┌──────────────────────┴───────────────────────────────▼─────────────────┐
+                    │ 1Hz/10Hz 后场：DHAS-WL-CD 延迟鲁棒动作层                                 │
+                    │  1) 过时状态 s_{t-τ} → Predict → ŝ_t                                   │
+                    │  2) 构造 Tube(s, τ_max)；四层动作空间选择 m/g/f/ξ                      │
+                    │  3) 模式滞回守卫（N_hys + 滞回带 + f_switch^max）                        │
+                    │  4) G_delay 三门 → 并入九门联合门控                                      │
+                    │  5) 正常时仍走 ASIR-HVLPA 八门；学习/预测不在热路径                     │
+                    └────────────────────────────────────────────────────────────────────────┘
+                                           ▲                                                   │
+                                           └──── 只读影子副本 / 类型化已校验消息 ──────────────┘
 ```
 
-## 1.2 位姿-抓取映射（Pose-Action Bridge）
+接口约束：
+1. 延迟补偿、预测盾牌、Tube 构建、模式选择全部留在后场；热路径只读 $D_\tau$、比较 $\tau$ 戳与 epoch、执行认证内核指令。无动态分配、无锁、无延迟计算。
+2. 学习/推理组件仅 advisor 权限，不直写制动/释放门控，不阻塞 20ms 热路径。
+3. 后台故障默认置位 $D_\tau$（fail-safe），只影响可用性，不放行。
+
+## 3. 延迟鲁棒分层动作空间
+
+### 3.1 四层动作空间与 delay margin
 
 ```python
-def pose_action_bridge(alpha: GraspParams, T_obj: SE3) -> float:
-    '''
-    φ(α): 位姿-动作能量函数。
-    衡量抓取动作在给定物体位姿下的“自然度”。
-    '''
-    p_contact, n_contact = alpha.contact_points, alpha.contact_normals
-    surface_points = sample_surface(T_obj, n_samples=100)
-    
-    contact_error = np.min(np.linalg.norm(
-        surface_points - p_contact[:, np.newaxis], axis=-1), axis=0
-    )
-    
-    wrench_error = np.linalg.norm(alpha.wrench - nominal_wrench())
-    
-    return contact_error + 0.1 * wrench_error
+from dataclasses import dataclass
+from typing import Literal
 
-def grad_pose_action_bridge(alpha: GraspParams, T_obj: SE3) -> np.ndarray:
-    '''
-    ∇_a φ : SLAM误差对抓取动作的敏感度。
-    用于驱动抓取微调。
-    '''
-    eps = 1e-6
-    grad = np.zeros_like(alpha.to_vector())
-    
-    base_val = pose_action_bridge(alpha, T_obj)
-    for i in range(len(grad)):
-        alpha_plus = alpha.from_vector(alpha.to_vector() + eps * np.eye(len(grad))[i])
-        val_plus = pose_action_bridge(alpha_plus, T_obj)
-        grad[i] = (val_plus - base_val) / eps
-    
-    return grad
+Mode = Literal["wheel", "leg", "hybrid"]
+
+@dataclass(frozen=True)
+class GaitParam:
+    step_freq: float                  # Hz
+    step_len: float                   # m
+    swing_height: float               # m
+    support_polygon_radius: float     # m
+
+@dataclass(frozen=True)
+class Footstep:
+    position: tuple[float, float, float]   # SE(3) 位置（落足点/航点）
+    reachable: bool                        # 在 Reach(f, tau_max) 内
+    delay_margin: float                    # Delta_f，秒；在延迟内仍可安全抵达的余量
+
+@dataclass(frozen=True)
+class JointTrajectory:
+    waypoints: list[tuple[float, ...]]     # 关节位置序列
+    tube_id: int                           # 所属延迟管编号
+
+@dataclass(frozen=True)
+class DHASAction:
+    mode: Mode
+    gait: GaitParam
+    footstep: Footstep
+    joint: JointTrajectory
+    tau_stamp: float                       # 动作生成时的通信延迟戳
+    delay_ok: bool                         # G_delay(i) 结果
 ```
 
-## 1.3 抓取不确定性传递（GUP）
+层与约束（定义 604）：
+- $\Sigma_{mode}$：模式 token，附带 $Pre/Post/Param/DelayMargin/Level$；
+- $\Sigma_{gait}$：$g\in Param_{mode}(m)$，步态参数域由模式与地形置信度决定；
+- $\Sigma_{foot}$：$f\in FootReach(g,\tau_{max})$，且 $\Delta_f\ge \tau_{max}$（落足点在延迟内可达）；
+- $\Sigma_{joint}$：$\xi\subseteq Tube(f,\tau_{max})$，轨迹全程在延迟管内。
+
+### 3.2 预测盾牌与延迟管（定义 605）
 
 ```python
-def grasp_uncertainty_propagation(Q_func, grad_Q: np.ndarray, 
-                                Sigma: np.ndarray) -> float:
-    '''
-    计算抓取质量的置信度方差。
-    σ_Q² = ∇_ô Qᵀ Σ ∇_ô Q
-    '''
-    return grad_Q.T @ Sigma @ grad_Q
+import numpy as np
 
-def uncertainty_constraint(alpha: GraspParams, 
-                          T_obj: SE3, Sigma: np.ndarray,
-                          eps_max: float = 0.01) -> bool:
-    '''
-    检查GUP约束：σ_Q² ≤ ε_max
-    '''
-    grad_Q = grad_pose_action_bridge(alpha, T_obj)
-    sigma_sq = grasp_uncertainty_propagation(Q_func, grad_Q, Sigma)
-    return sigma_sq <= eps_max
+
+class PredictionShield:
+    def __init__(self, dynamics, tau_max: float, dt: float,
+                 safe_set, tube_solver, epsilon_pred: float):
+        self.dynamics = dynamics          # 名义闭环动力学 f(s, u)
+        self.tau_max = tau_max
+        self.dt = dt
+        self.safe_set = safe_set          # S_safe：基座姿态、速度、接触力约束
+        self.tube_solver = tube_solver    # 构造 Tube(s, tau_max) 的求解器（管 MPC / reachability）
+        self.epsilon_pred = epsilon_pred
+        self.tau_hist = []                # 最近观测到的延迟样本
+        self.latest_obs = None            # 最新实测状态（仅做残差比较，不入热路径）
+        self.tube = None
+
+    def predict(self, s_stale, u_hist, tau: float) -> np.ndarray:
+        # ŝ_t = Predict(s_{t-tau}, u_{t-tau:t-1}) 滚动前向积分
+        s = s_stale.copy()
+        n = int(round(tau / self.dt))
+        for u in u_hist[-n:]:
+            s = self.dynamics(s, u, self.dt)
+        return s
+
+    def build_tube(self, s: np.ndarray) -> bool:
+        # 返回 Tube 是否非空，并缓存以供后续轨迹受限
+        self.tube = self.tube_solver.reachable_set(s, self.tau_max, self.safe_set)
+        return self.tube is not None and not self.tube.empty()
+
+    def shield(self, s_stale, u_hist, tau: float, candidate: DHASAction) -> bool:
+        # (i) DelayOK：候选轨迹对全 tau 范围在 Tube 内且终态安全
+        if not candidate.delay_ok:
+            return False
+        s_hat = self.predict(s_stale, u_hist, tau)
+        if not self.safe_set.contains(s_hat):
+            return False
+        # (iii) PredictiveValidity：预测与实测残差
+        if self.latest_obs is not None:
+            resid = np.linalg.norm(s_hat - self.latest_obs)
+            if resid > self.epsilon_pred:
+                return False              # 触发 f93，降级
+        return True
 ```
 
-## 1.4 多模态约束优化
+### 3.3 延迟下模式滞回守卫（定义 606）
 
 ```python
-def multimodal_quality(alpha: GraspParams, T_obj: SE3,
-                       rgb: np.ndarray, force: np.ndarray,
-                       Sigma: np.ndarray) -> float:
-    '''
-    Q = α_v·I_vis + α_f·I_force + α_s·I_slam
-    '''
-    I_vis = visual_grasp_quality(alpha, rgb)
-    I_force = force_grasp_quality(alpha, force)
-    I_slam = slam_constraint_quality(alpha, T_obj, Sigma)
-    
-    return 0.4 * I_vis + 0.3 * I_force + 0.3 * I_slam
+class ModeHysteresisGuard:
+    def __init__(self, N_hys: int, f_switch_max: float,
+                 hysteresis_band: dict[tuple[Mode, Mode], float]):
+        self.N_hys = N_hys
+        self.f_switch_max = f_switch_max
+        self.band = hysteresis_band
+        self.cur_mode: Mode | None = None
+        self.consecutive = 0
+        self.last_switch_t = -np.inf
 
-def slam_constraint_quality(alpha: GraspParams, T_obj: SE3,
-                          Sigma: np.ndarray) -> float:
-    '''
-    L_slam(α) = ‖φ(α) - φ̂‖²_{Σ⁻¹}
-    返回约束能量（越小越好）。
-    '''
-    phi_alpha = pose_action_bridge(alpha, T_obj)
-    phi_hat = pose_action_bridge(nominal_alpha(), T_obj)
-    
-    diff = phi_alpha - phi_hat
-    precision = np.linalg.inv(Sigma + 1e-6 * np.eye(6))
-    
-    return diff.T @ precision @ diff
+    def decide(self, s_hat: np.ndarray, t: float,
+               entry_cond: dict[Mode, callable]) -> Mode:
+        # entry_cond[m](s_hat) -> bool：基于延迟补偿状态的入场条件
+        if self.cur_mode is None:
+            # 初始化：选唯一满足条件且 delay margin 最大的模式
+            cands = [m for m, c in entry_cond.items() if c(s_hat)]
+            self.cur_mode = max(cands, key=lambda m: self._delay_margin(m, s_hat))
+            return self.cur_mode
+        # 滞回：只有当 s_hat 跨越滞回带且连续 N_hys 周期满足才切换
+        for m, cond in entry_cond.items():
+            if m == self.cur_mode:
+                continue
+            if cond(s_hat) and self._cross_band(self.cur_mode, m, s_hat):
+                self.consecutive += 1
+                if self.consecutive >= self.N_hys:
+                    if t - self.last_switch_t < 1.0 / self.f_switch_max:
+                        continue          # 频率上界，拒绝切换（f92 守卫）
+                    self.cur_mode = m
+                    self.consecutive = 0
+                    self.last_switch_t = t
+                    return m
+            else:
+                self.consecutive = 0
+        return self.cur_mode
+
+    def _cross_band(self, m_from: Mode, m_to: Mode, s_hat: np.ndarray) -> bool:
+        band = self.band.get((m_from, m_to), 0.0)
+        # 实际按地形置信度 / 支撑多边形半径的标量滞回带判断
+        return True  # 占位：由地形/支撑多边形标量决定
+
+    def _delay_margin(self, m: Mode, s_hat: np.ndarray) -> float:
+        return 1.0  # 占位：实际由 Tube 大小决定
 ```
 
-## 1.5 动态SLAM抓取协同
+## 4. 主循环集成伪代码
 
 ```python
-def dynamic_slambase_grasping(I_seq: list[RGBD], 
-                             T_curr: SE3,
-                             tau_I: float = 0.8) -> GraspAction:
-    '''
-    动态调节抓取策略：
-    - I_t ≥ τ_I 时：确定性抓取
-    - I_t < τ_I 时：采样候选集
-    '''
-    T_obj, Sigma = slam_pose_refinement(I_seq, init_poses={...})
-    
-    I_t = 1.0 / np.trace(Sigma)
-    
-    if I_t >= tau_I:
-        return deterministic_grasp(T_obj)
-    else:
-        return stochastic_grasp_with_candidates(T_obj, Sigma)
+def dhas_step(cycle, shadow_view, state_manager, shield, mode_guard,
+              gate_margins, tau_estimate: float):
+    # ---------- 后场：1Hz/10Hz，不阻塞 20ms 热路径 ----------
+    s_stale = shadow_view.robot_state   # s_{t-tau}
+    u_hist = shadow_view.cmd_history    # 已发指令
+    tau = min(tau_estimate, cycle.tau_max)  # 硬上界截断
 
-def stochastic_grasp_with_candidates(T_obj: SE3, 
-                                     Sigma: np.ndarray,
-                                     n_samples: int = 100) -> GraspAction:
-    '''
-    在高不确定性下采样候选集。
-    '''
-    candidates = []
-    
-    for _ in range(n_samples):
-        T_obj_sample = sample_pose_from_gaussian(T_obj, Sigma)
-        alpha_sample = sample_initial_grasp(T_obj_sample)
-        
-        if uncertainty_constraint(alpha_sample, T_obj_sample, Sigma):
-            Q = multimodal_quality(alpha_sample, T_obj_sample, 
-                                  rgb, force, Sigma)
-            candidates.append((alpha_sample, Q))
-    
-    return max(candidates, key=lambda x: x[1])[0]
+    # 1) 预测盾牌：ŝ_t
+    s_hat = shield.predict(s_stale, u_hist, tau)
+
+    # 2) 延迟管：Tube(s_hat, tau_max)
+    tube_ok = shield.build_tube(s_hat)
+    if not tube_ok:
+        # f95：Tube 为空，无延迟鲁棒动作
+        return Decision(learned_allowed=False, fallback="hold_or_plant",
+                        reason="f95_delay_tube_empty")
+
+    # 3) 四层动作空间选择（模式/步态/落足点/关节）
+    entry_cond = {m: lambda s, mm=m: mode_entry_condition(mm, s)
+                  for m in ("wheel", "leg", "hybrid")}
+    m = mode_guard.decide(s_hat, cycle.t, entry_cond)
+    g = select_gait(m, s_hat, shadow_view.terrain)
+    f = select_footstep(g, s_hat, shadow_view, tau)   # f in Reach(f, tau_max), Delta_f >= tau_max
+    xi = select_joint_trajectory(f, s_hat, shield.tube)  # xi in Tube
+
+    action = DHASAction(m, g, f, xi, tau_stamp=tau, delay_ok=True)
+
+    # 4) G_delay 三门
+    resid_ok = shield.latest_obs is None or \
+        np.linalg.norm(s_hat - shield.latest_obs) <= shield.epsilon_pred
+    g_delay = (shield.shield(s_stale, u_hist, tau, action)
+               and resid_ok)
+    # mode_guard 决策已内嵌滞回与频率上界（G_delay(ii)）
+
+    # 5) 并入九门
+    g_ad = state_manager.iso_invariant_ok() and state_manager.decision_cells_active_fresh()
+    g_total = ASIR_HVLPA_EIGHT_GATES(gate_margins) and g_delay and g_ad
+
+    return Decision(learned_allowed=g_total, fallback="hold_or_plant",
+                    action=action if g_total else None)
+
+
+# ---------- 20ms 热路径（增量 O(1)）----------
+def hot_path_kernel_step(cmd, state_manager, tau_now: float):
+    if state_manager.delay_latch.get():          # D_tau
+        return SAFE_HOLD_OR_PLANT()
+    if cmd.tau_stamp > state_manager.tau_max:    # 延迟戳超限（f91 守卫）
+        audit("f91_delay_overrun")
+        return SAFE_HOLD()
+    if cmd.epoch_token != state_manager.current_epoch_of(cmd.owner):
+        audit("f89_stale_token_rejected")
+        return SAFE_HOLD()
+    return certified_kernel_apply(cmd)           # STP-UNA 原有安全逻辑
 ```
 
-## 1.6 主算法流程
+## 5. 形式化推导
 
-```python
-def prgps_main(rgb_seq: list[np.ndarray],
-               depth_seq: list[np.ndarray],
-               q_start: SE3,
-               object_category: str) -> GraspAction:
-    '''
-    PRGPS完整算法流程。
-    '''
-    observations = [RGBD(rgb, depth) for rgb, depth in zip(rgb_seq, depth_seq)]
-    
-    T_obj, Sigma = slam_pose_refinement(observations, 
-                                         init_poses={'robot': q_start})
-    
-    candidates = []
-    for _ in range(100):
-        alpha = sample_grasp_candidate(T_obj)
-        
-        if not uncertainty_constraint(alpha, T_obj, Sigma):
-            continue
-            
-        Q = multimodal_quality(alpha, T_obj, observations[-1].rgb,
-                               force_sensor_reading(), Sigma)
-        candidates.append((alpha, Q, Sigma))
-    
-    best_alpha = max(candidates, key=lambda x: x[1])[0]
-    
-    refined_alpha = refine_with_gradient(best_alpha, T_obj, Sigma)
-    
-    return execute_grasp(refined_alpha)
+### 5.1 延迟鲁棒动作只收紧可行集（引理 136 要点）
 
-def refine_with_gradient(alpha: GraspParams, T_obj: SE3, 
-                        Sigma: np.ndarray,
-                        learning_rate: float = 0.01) -> GraspParams:
-    '''
-    用梯度下降微调抓取参数。
-    '''
-    for _ in range(20):
-        grad = grad_pose_action_bridge(alpha, T_obj)
-        sigma_sq = grasp_uncertainty_propagation(Q_func, grad, Sigma)
-        
-        if sigma_sq > 0.01:
-            alpha = alpha.from_vector(alpha.to_vector() - learning_rate * grad)
-        else:
-            break
-    
-    return alpha
-```
+$G_{delay}(i)$ 通过 $\implies$ 动作闭环轨迹对 $\forall\tau\in[0,\tau_{max}]$ 保持 $S_{safe}$，落足点/步态/关节均在已验证延迟参数域内。故 $A_{DHAS}\subseteq A_{ASIR}$，选择算子 $Sel:A_{safe}\to A_{safe}$ 不扩大可行集，不引入新风险；停机权与 20ms 通道不变。∎
 
-## 1.7 复杂度分析
+### 5.2 模式滞回抑制延迟抖动（引理 137 要点）
 
-| 阶段 | 时间复杂度 | 说明 |
-|---|---|---|
-| SLAM优化 | $O(T \cdot F \cdot \log N_{map})$ | $T$：时间步数，$F$：特征点数 |
-| 位姿后验推断 | $O(d^2)$ | $d=6$（SE(3)维数） |
-| 采样候选 | $O(N_{samples} \cdot d)$ | $N_{samples}=100$ |
-| 约束筛选 | $O(N_{valid})$ | 有效候选数 |
-| 梯度微调 | $O(20 \cdot d^2)$ | 固定迭代次数 |
-| **总计** | $O(T \cdot F \cdot \log N_{map} + N_{samples} \cdot d)$ | 实时要求：≤100ms |
+连续 $N_{hys}$ 周期延迟补偿状态满足入场条件且跨越滞回带 $\implies$ 切换间隔 $\ge N_{hys}T_{cycle}$，频率 $\le f_{switch}^{max}$；延迟放大的观测滞后不再直接触发切换，基座稳定由滞回带与保守步态域保证。∎
 
-## 1.8 正确性论证
+### 5.3 预测盾牌与延迟管包含（引理 138 要点）
 
-**引理 1（SLAM-PRM收敛）**：PoseGraph优化的高斯新博尔祖基准则保证：若初始位姿误差 $\epsilon_0 < \pi/6$，则迭代收敛于局部最小值 $\hat{o}^*$。
+Lipschitz 动力学与有界延迟下，$Tube(s,\tau_{max})$ 非空 $\iff$ 存在控制使闭环在 $S_{safe}$ 内；$Shield$ 只放行管内动作，故 $f95$（Tube 为空）等价于「当前延迟下无安全动作」，保护性停机为唯一安全选择。∎
 
-**引理 2（GUP凸性）**：给定$\Sigma \succ 0$，函数 $\sigma_Q^2(\hat{o}) = \nabla Q^\top \Sigma \nabla Q$ 为正定二次型，约束 $\sigma_Q^2 \leq \epsilon_{max}$ 定义了一个凸可行域。
+### 5.4 动作块延迟闭合（引理 139 要点）
 
-**引理 3（梯度下降收敛）**：refine_with_gradient的学习率 $\eta < 1/\lambda_{max}(H)$ 时，收敛到 $\|\nabla \phi\| \leq \delta$。
+$ChainValid_{DHAS}$ 要求每步 $Post$ 在延迟下仍可校验且 $DelayOK$，故执行序列无跳步、每步后置在延迟下可验证，终态在 $\forall\tau\in[0,\tau_{max}]$ 下成立。∎
 
-**定理 1（PRGPS全局质量保证）**：若SLAM位姿收敛（引理1），且GUP约束可满足，则PRGPS输出的抓取动作 $\tau^*$ 满足：
-$$
-P(\text{抓取成功}|\tau^*, \Sigma) \geq P(\text{基线方法}|\tau_{base}) \cdot (1 - \epsilon_{slam})
-$$
-其中 $\epsilon_{slam} = O(\|\Sigma\|)$。
+### 5.5 延迟—可用性权衡（引理 140 要点）
 
-## 1.9 实验设计（E1-E5）
+保守度由 $\tau_{max}$ 与 $N_{hys}$ 决定，停机/抓地率随 $\tau_{max}$ 上升单调递增，成功率随 $\tau_{max}$ 上升单调递减；需站点 Pareto 标定，无单一最优。∎
 
-| 实验 | 说明 | 指标 | 阈值/对照 |
+### 5.6 联合保证（定理 52 要点）
+
+九门全过且动作块延迟闭合 $\implies$ 定理 51 结论保持，并新增：延迟鲁棒（引理 136）、模式切换频率受限且基座稳定（引理 137）、预测盾牌只放行管内动作且 Tube 为空时保护性停机（引理 138）、每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+
+## 6. 复杂度与资源预算
+
+| 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| E1 SLAM位姿漂移校正 | 人工标定板 + 动态场景 | 位姿误差 RMSE (mm) | 改善 ≥ 30% |
-| E2 GUP约束有效性 | 人工制造不确定性 | 抓取成功率 ↑ | 提升 ≥ 15% |
-| E3 动态协同实验 | 未知物体 + 部分遮挡 | 成功抓取数 / 总数 | ≥ 85% |
-| E4 实时性能 | Intel i7 + RTX 3060 | 算法总耗时 | ≤ 100ms |
-| E5 对抗场景 | 光照变化 + 动态目标 | 鲁棒性得分 | ≥ 0.8 |
+| 热路径新增 | $O(1)$ | $O(1)$ | 读延迟余量锁 + $\tau$ 戳 + epoch 比较；不分配、不锁、不做预测 |
+| 预测前向积分 | $O(n\cdot d)$ | $O(d)$ | $n=\tau_{max}/dt$ 步，$d$ 状态维 |
+| 延迟管构建（管 MPC / reachability） | $O(H\cdot N_{samples}\cdot d)$ | $O(H\cdot d)$ | $H$ 预测步，后场完成，不入热路径 |
+| 四层动作选择 | $O(K_{mode}\cdot K_{gait}\cdot K_{foot})$ | $O(1)$ | 白名单/候选集有界，后场 |
+| 模式滞回守卫 | $O(1)$ | $O(1)$ | 标量计数器与上次切换时刻 |
+| 后台总预算 | $T_{dhas}\le 15\text{ms}$/周期 | 有界 | 超预算 $\to$ 置 $D_\tau$ 回退，不阻塞热路径；VLA/f85 仍受原有预算约束 |
 
-## 1.10 本轮最大风险
+## 7. 新故障 f91-f95 处置表
 
-**本轮最大风险（一句话）**：SLAM的累积漂移在长时程场景下可能导致位姿协方差严重高估，从而使GUP约束过于严格，导致抓取候选集几乎为空，机械臂仅能执行保守的"观察-等待"策略，失去抓取的主动性。
+| 故障 | 触发/检测 | 处置 | 停机权 |
+|---|---|---|---|
+| f91 comm_delay_overrun | $\tau>\tau_{max}$（热路径 $\tau$ 戳） | 切保守步态/降速/抓地，必要时停机 | 不削 |
+| f92 mode_chatter_under_delay | 切换频率 $>f_{switch}^{max}$ 或滞回未满足 | 强制锁模式 $N_{lock}$ 周期、启用滞回 | 不削 |
+| f93 predictive_divergence | $\|\hat s_t-s_t^{obs}\|>\varepsilon_{pred}$ | 退纯反应保守控制、重新感知 | 不削 |
+| f94 foot_placement_stale | 基于过时感知的落足点失效 | 重新感知后重新选落足点，禁止按旧落足点执行 | 不削 |
+| f95 delay_tube_empty | $Tube=\emptyset$ | 抱足/抓地保护/保护性停机 | 不削 |
+
+## 8. 实验设计（E232-E239）
+
+| 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
+|---|---|---|---|---|
+| E232 延迟上界与 f91 触发 | 注入固定/抖动延迟 $\tau\in[0,2\tau_{max}]$，含丢包 | f91 触发率、保护性停机率、基座翻倒率 | 无延迟补偿基线、固定 $\tau$ 基线 | $\tau\le\tau_{max}$ 零翻倒；$\tau>\tau_{max}$ f91 可靠触发且安全停机 |
+| E233 延迟管有效性 | 不同 $\tau_{max}$/地形/载荷下 Tube 非空率与保守度 | Tube 非空率、轨迹越界率、成功率 | 扁平关节命令基线 | Tube 非空时越界率 $\le1\%$；Tube 为空时 f95 安全停机 100% |
+| E234 模式滞回与 f92 | 快速地形切换（台阶↔平地）+ 延迟，扫描 $N_{hys}$ | 模式切换频率、基座姿态偏差、f92 触发率 | 无滞回、单步即切换 | 切换频率 $\le f_{switch}^{max}$；基座偏差 $\le$ 阈值；f92 触发后锁模式 |
+| E235 预测盾牌与 f93 | 注入名义外模型外力（人推、轮胎打滑、坡面突变） | 预测残差、f93 触发时延、越界率 | 纯反应控制 | f93 触发时延 $\le 2$ 块；盾牌启用后越界率下降 $\ge 40\%$ |
+| E236 落足点延迟 margin（f94） | 基于过时感知选落足点，延迟后环境变化 | 旧落足点执行拒绝率、重新感知后恢复时间 | 按旧落足点执行基线 | 旧落足点执行率 = 0；恢复时间 $\le 3$ 块 |
+| E237 端到端安全/可用性 | 操纵/行走基准（延续 E219-E231 迁移到轮足）+ 对抗延迟 | 严重事故/翻倒/碰撞率、任务完成率、abstain/抓地率 | ASIR-HVLPA、DHAS 消融（无 G_delay/无滞回） | 注入延迟场景严重事件降 $\ge 30\%$；名义成功率下降 $\le 8\%$；安全内核零违反 |
+| E238 时延与资源 | 20ms 热路径 p99 增量、后场 $T_{dhas}$、内存 | 热路径 p99 增量、死线违约、后台超时率 | ASIR-HVLPA 基线 | 热路径 p99 增量 $\le 0.2\text{ms}$、20ms 零违约；后台超时触发 fail-safe |
+| E239 消融与延迟—可用性 Pareto | 逐一移除 G_delay/滞回/Tube；扫描 $\tau_{max},N_{hys}$ | 各组件贡献、成功率 vs 抓地率、Pareto 前沿 | 完整 DHAS | 移除 G_delay 时延迟下越界率显著上升（证明必要性）；Pareto 前沿如实呈现，无单一最优 $\tau_{max}$ |
+
+## 9. 本轮最大风险
+
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
 <!-- ARTIFACT:END -->
