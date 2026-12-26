@@ -19682,3 +19682,6 @@
 {"event": "verdict", "id": "20261226-093326-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-26 09:43:26"}
 {"event": "candidate", "id": "20261226-102614-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-26 10:26:14"}
 {"event": "verdict", "id": "20261226-102614-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-26 10:26:25"}
+{"event": "candidate", "id": "20261226-105227-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-26 10:52:27"}
+{"event": "verdict", "id": "20261226-105227-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-26 10:52:27"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261226-102614-r1", "changed": ["idea", "artifact"], "ts": "2026-12-26 10:52:27"}
