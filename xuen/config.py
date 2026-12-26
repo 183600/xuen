@@ -1,4 +1,4 @@
-"""配置管理模块：解析 YAML 配置文件、校验配置合法性、Windows 命令元字符校验。
+"""配置管理模块：解析 YAML 配置文件、校验配置合法性、Windows cmd 元字符校验。
 
 主要暴露接口：
 - Config, AgentConfig, WordsConfig, LoopConfig, RoundConfig, PromptConfig：配置数据类
@@ -27,6 +27,7 @@ __all__ = [
     "_validate",
     "_validate_windows_command",
     "_validate_bool_field",
+    "_validate_str_field",
 ]
 
 # ---------------------------------------------------------------------------
@@ -115,6 +116,20 @@ def load_config(path: str) -> Config:
     return cfg
 
 
+def _parse_yaml_bool(value: object, default: object = None) -> object:
+    """将 YAML 解析出的值归一化为布尔意向，供后续 _validate 使用。
+
+    YAML 1.1 会把未引用的 ``off``/``yes``/``on`` 解析为 bool。
+    此函数做「正向归一化」：
+    - ``True`` / ``yes`` / ``on`` → Python ``True``（_validate 会依规则判定）
+    - ``False`` / ``off`` → Python ``False``
+    - ``int`` 0 / 1（非 bool）→ 保持整数（_validate 接受 0/1）
+    - ``None`` → 返回 ``default``
+    - 其他类型 -> 按 ``bool(value)`` 转换
+
+    目的是让 ``_validate`` 收到的值是 Python bool 或明确的整数 0/1，
+    而不是 YAML 隐式转换后的不可预测值。
+    """
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
     """从字典填充 Config dataclass（会做 YAML 类型归一化）。
 
