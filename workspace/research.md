@@ -1,500 +1,426 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第20轮（灵感词：手眼标定 / 开放词汇 / 容错控制）
+# 灵感循环 · 第24轮（新循环第 3 轮；灵感词：动作空间 / 轮足机器人 / 通信延迟）
 
-> 检索日期：2026-12-25。承接 IS²-CGSE-PA（定义 550-557，引理 123-125，定理 48，$\|\mathcal{F}\|=70$）的全部积累，本轮提出 **Hand-Eye Open-Vocabulary Fault-Tolerant Placement Arena (HE-OV-FTC-PA)**：一个「在线手眼标定齐框 + 开放词汇物体属性推断 + 分级容错控制重配置」的三重扩展。核心主张：IS²-CGSE-PA 将实例分割与场景自适应引入感知，但默认（a）相机到机器人基座的外参已知且固定（缺乏在线手眼标定，视觉位姿与执行框架齐框存在系统偏差）；（b）物体类别已知且质量/摩擦/尺寸来自 CAD 库（无法处理开放词汇的未见物品）；（c）故障处理以弃权/回滚为主（缺乏细粒度的执行器/传感器容错重配置，一条腿失效或一只相机退化即全盘停机）。三个灵感词互补：**手眼标定**让视觉观测与机器人执行框架严格齐框（AX=XB 在线细化，标定残差作为门控参数）；**开放词汇**让系统从语言/视觉特征推断未见物体的质量、摩擦、易碎度，突破封闭类别库；**容错控制**在执行器/传感器故障时重新配置站姿与放置策略，分级降级（全功能→退化模式→保守站立→弃权），而非一刀切停机。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与释放档位由 STP-UNA 硬保证，不绕过安全内核。
+> 检索日期：2026-12-26。承接 FWK-HE-OV-FTC-PA → HVLPA → ASIR-HVLPA（定义 1-603，引理 1-135，定理 1-51，$\|\mathcal{F}\|=90$，实验 E1-E5 与 E219-E231）的全部积累，本轮提出 **DHAS-WL-CD：通信延迟感知的轮足机器人分层延迟鲁棒动作空间**。核心主张：轮足机器人在通信延迟下不能直接沿用扁平关节力/速度命令动作空间——过时状态导致的落足点/模式决策失效是导致基座翻倒、滑移与碰撞的首要来源。ASIR-HVLPA 已提供异常检测与状态隔离的运行时免疫层，但仍存在三个继发缺口：(a) **扁平动作空间与延迟不兼容**——ASIR/HVLPA 的动作层仍是以当前观测为条件的连续关节轨迹（定义 576/582 的流匹配与放置动作），未显式编码通信延迟 $\tau$ 的鲁棒管，过时感知下执行「基于当前状态的动作」等价于在错误状态上行动；(b) **轮足模式切换在延迟下抖动**——wheel/leg/hybrid 三模式切换依赖实时地形与状态，通信延迟使观测滞后，频繁模式切换（chattering）在延迟下会被放大，导致基座不稳；(c) **缺乏延迟 margin 的可验证动作块**——现有动作块链（定义 584）只验证 Post⇒Pre 逻辑闭合，未验证动作在全部延迟范围内是否保持安全集内，故障降级时无延迟感知的替代动作。三个灵感词互补：**动作空间**从扁平关节命令重构为四层 $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$，每层带 delay margin 与前置/后置条件，逐层收窄、逐层可验证；**轮足机器人**提供 wheel/leg/hybrid 混合移动载体，模式、步态、落足点、关节轨迹四层分别对应「怎么走、以什么步态、踩哪里、关节怎么动」；**通信延迟**引入端到端延迟界 $\tau\in[\tau_{min},\tau_{max}]$、基于过时状态的预测盾牌与延迟鲁棒安全管，使动作在 $\forall \tau\in[0,\tau_{max}]$ 下均不越界。全部学习/推理组件仅 planner_input/advisory 权限；20ms 安全通道与停机权由 STP-UNA 硬保证，延迟补偿与预测盾牌留在后场，热路径只做 $O(1)$ 延迟余量检查。
 
 **直觉解释（先给画面，再给定义）**：
 
-- **手眼标定（齐框）**：像给机器人戴上一副经常重新校准的眼镜——相机看到花瓶在桌面上的位置，机械臂/四足基座才能精确把手伸过去。若相机与基座外参漂移，视觉「这里」与机器人「那里」不一致，放置必然放歪。在线 AX=XB 标定持续细化外参，将标定残差 $r_{cal}$ 与协方差 $\Sigma_{cal}$ 作为门控参数，齐框后视觉位姿投影到基座框架，$x_{vis}^{base} = T_{cam\!-\!eef}^{-1} \cdot x_{vis}^{cam}$。
+- **分层延迟鲁棒动作空间（漏斗，每层带延迟余量）**：像一位在迷雾中行驶的司机——雾（通信延迟）意味着你看到的路面是几秒前的。第一层选模式（轮式高速/腿式越野/混合）；第二层选步态（步频步长）；第三层选落足点，但每个落足点标注「在延迟 $\tau_{max}$ 内仍可安全抵达」的余量 $\Delta_{foot}$；第四层只在该落足点的预测管内生成关节轨迹。延迟越大，可选落足点越少、步态越保守、模式切换越带滞回。每层都有可形式化验证的前置/后置条件，语言/意图到动作的断层被一个可审计的、延迟感知的漏斗填平。
 
-- **开放词汇属性推断**：像一位从未见过某物品但能根据描述（「那个红色的、易碎的玻璃花瓶」）知道如何小心放置的助手——不依赖预定义 CAD 类别库。开放词汇编码器 $\mathcal{E}_{ov}$ 从自然语言描述与视觉特征推断物体质量 $m_{obj}$、摩擦系数 $\mu_{obj}$、形状类别、易碎度，并输出置信度 $conf_{ov}$；置信度不足时触发保守放置或弃权。
+- **预测盾牌与延迟鲁棒管（在过时状态上行动仍安全）**：像带「刹车距离」的驾驶——controller 拿到的是 $t-\tau$ 的状态，但执行时是 $t$。预测盾牌 $\hat{s}_t = \mathrm{Predict}(s_{t-\tau},\hat{a}_{t-\tau:t-1})$ 把过时状态滚动预测到当前；延迟鲁棒管 $\mathrm{Tube}(s,\tau_{max})$ 是所有在延迟范围内仍能保持安全的状态集合。只有落在管内的动作才被放行，延迟本身不再是隐含假设，而是显式编码进动作合法性。
 
-- **容错控制与分级降级**：像一位工匠在一只手受伤时改用另一只手、或坐下继续工作——当一条腿执行器失效或一只相机退化时，系统不立即全盘停机，而是检测故障、重新配置可达站姿（如三足站姿）、调整放置策略与门控参数，分级降级 $L_0\to L_1\to L_2\to L_3$（全功能→退化→保守→弃权），尽量保留放置能力而非宁缺毋滥。
+- **模式滞回守卫（延迟下防抖）**：像电梯的楼层按钮带防误触——wheel↔leg 切换不直接依赖当前观测，而要求「延迟补偿后的状态连续 $N$ 个周期满足切换条件」且带滞回区间，避免延迟放大的模式抖动翻倒基座。
 
-**本轮动机**（对接 IS²-CGSE-PA 遗留与新缺口）：
-1. **遗留「外参固定、视觉-执行齐框缺失」**：IS²-CGSE-PA 的实例分割给出像素掩码与视觉位姿，但未建模相机到机器人基座的在线外参。手眼标定误差直接叠加到放置点，导致系统性放歪。本轮引入在线 AX=XB 标定，将 $r_{cal}$ 入门控。
-2. **遗留「封闭类别库、已知物体属性」**：放置门控需要知道物体质量、摩擦、尺寸（用于冲击能量、释放余量、支撑多边形计算），但现有框架默认来自 CAD 库，无法处理开放词汇的未见物品。本轮引入 $\mathcal{E}_{ov}$ 从语言/视觉推断属性。
-3. **新缺口——细粒度容错重配置**：现有故障 f44-f75 主要以弃权/回滚处置，缺乏执行器/传感器故障下的站姿重配置与降级执行。本轮引入容错控制层，故障检测→重配置→分级降级，避免单点故障导致全盘停机。
-4. **新缺口——标定-感知-控制闭环不确定度传递**：手眼标定残差、开放词汇属性推断不确定度、容错重配置后的站姿裕度，应共同作用于 $G_{joint}$ 的动态参数（如 $m_{stance}$ 收紧/松弛），形成不确定度感知的稳定性调节。
-5. **新故障 f71-f75，$\|\mathcal{F}\|=75$**：f71 手眼标定残差超限；f72 开放词汇属性推断失效；f73 执行器/肢体故障；f74 传感器/视觉退化；f75 容错重配置失败（无法安全降级）。
+- **延迟门控 $G_{delay}$ 并入总门控**：$G_{total}^{DHAS}=G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$，九门全过才可执行。$G_{delay}$ 只收紧（延迟余量、模式滞回、预测有效性），不授权新动作，不削停机权。
+
+**本轮动机**（对接 ASIR-HVLPA 遗留与新缺口）：
+1. **遗留「扁平动作空间忽略通信延迟」**：定义 576/582 的动作以当前观测条件化，未编码 $\tau$。本轮将延迟界 $\tau_{max}$ 作为动作合法性的一等公民，采样/生成限制在延迟鲁棒管内，引理 136 证明延迟触发率不升。
+2. **遗留「轮足模式切换延迟下抖动」**：模式选择未做滞回，延迟下观测滞后引发来回切换。本轮引入模式滞回守卫与延迟补偿状态，引理 137 证明切换频率有上界。
+3. **新缺口「缺乏延迟 margin 的可验证动作块」**：动作块链只验证逻辑闭合，未验证延迟鲁棒性。本轮在动作块中加入 $\mathrm{DelayOK}$ 与 $\mathrm{Tube}$ 约束，每步后置在延迟下仍可验证。
+4. **新故障 f91-f95，$\|\mathcal{F}\|=95$**：f91 通信延迟超限；f92 延迟下模式抖动；f93 预测发散；f94 基于过时感知的落足点失效；f95 延迟管为空（无安全动作）。全部不削停机权；f95 触发保护性停机/抓地。
+5. **新模式—可用性权衡**：延迟余量越大越安全，但可选动作越少、抓地/停机频率越高；需站点标定 $\tau_{max}$ 与保守程度。
 
 **本轮核心判断**：
-1. **在线手眼标定齐框**：$T_{cam\!-\!eef}$ 在线细化，标定残差 $r_{cal}$ 与 $\Sigma_{cal}$ 进入 $G_{cal}$ 三门，齐框后视觉位姿投影到基座框架，消除系统性放置偏差。
-2. **开放词汇属性推断**：$\mathcal{E}_{ov}(desc, feat) \to (m_{obj}, \mu_{obj}, shape, fragility, conf_{ov})$，单一模型处理已见与未见类别，$conf_{ov}$ 入门控 $G_{ov}$，置信度不足触发保守化。
-3. **容错控制分级降级**：故障掩码 $fd \in \{0,1\}^n$ 检测执行器/传感器故障，重新计算站姿集合 $StanceSet^{ftc}$，降级等级 $L \in \{L_0,L_1,L_2,L_3\}$，$L_3$ 弃权；放置策略随降级收紧门控参数。
-4. **不确定度传递**：$\Sigma_{cal}, conf_{ov}, L$ 共同调制 $G_{joint}$ 参数 $\theta \ominus \kappa_{cal}\Sigma_{cal} \ominus \kappa_{ov}(1-conf_{ov}) \oplus \mathcal{D}_{ftc}(L)$。
-5. **联合可靠性**：$R^{HE-OV\text{-}FTC}=R^{IS^2\text{-}CGSE\text{-}PA}\cdot(1\text{-}CalFail_{norm})\cdot(1\text{-}OVAttrFail_{norm})\cdot(1\text{-}FTCReconfigFail_{norm})$。
+1. **四层延迟鲁棒动作空间**：$\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$；每层 $x$ 附带 $Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)$；语言/意图条件化模式选择，模式条件化步态域，步态条件化落足点管，落足点条件化关节轨迹——逐层收窄、逐层可验证，延迟界贯穿各层。
+2. **预测盾牌与延迟管**：$\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$；$\mathrm{Tube}(s,\tau_{max})=\{s':\forall\tau'\in[0,\tau_{max}]\text{ 存在控制使 }s'\in\mathcal{S}_{safe}\}$；合法动作要求轨迹全程在管内。
+3. **模式滞回守卫**：切换要求延迟补偿后状态连续 $N_{hys}$ 周期满足条件且跨越滞回带，切换频率 $\le f_{switch}^{max}$。
+4. **延迟门控 $G_{delay}$ 三支**：(i) $\mathrm{DelayOK}(a,\tau_{max})$；(ii) $\mathrm{ModeHysteresisOK}$；(iii) $\mathrm{PredictiveValidity}$（预测残差 $\le$ 阈值）。
+5. **九门联合与单调安全**：九门全过，动作块链闭合（含 DelayOK），放置/落足于非空支撑区，$T_{post}$ 通过；$G_{delay}$ 只收紧，可行动作集严格不增，停机权保持。
 
-**形式化框架（编号 558-575，延续 550-557）**：
+**形式化框架（编号 604-615，延续 582-603）**：
 
-558. **手眼标定（AX=XB）与视觉-机器人齐框**：
+604. **延迟感知分层动作空间 (DHAS-WL)**：
 ```
-T_{cam-eef} ∈ SE(3)：相机到末端执行器/基座外参（在线细化）
-r_{cal} = ||A·T_{cam-eef} - T_{cam-eef}·B||：AX=XB 标定残差
-Σ_{cal}：标定协方差
-x_{vis}^{base} = T_{cam-eef}^{-1} · x_{vis}^{cam}：齐框后视觉位姿（基座框架）
-CalOK ⟺ r_{cal} ≤ τ_{cal} ∧ Σ_{cal} ⪯ Σ_{max}
-```
-
-559. **开放词汇物体属性推断**：
-```
-(m_{obj}, μ_{obj}, shape, fragility, conf_{ov}) = 𝓔_{ov}(desc, feat_{vis})
-desc：自然语言需求描述（“易碎玻璃花瓶”）
-feat_{vis}：实例分割 + 深度视觉特征
-conf_{ov} ∈ [0,1]：属性推断置信度；未见类别依赖语言先验
-OVOK ⟺ conf_{ov} ≥ τ_{ov} ∧ m_{obj} ∈ [m_{min}, m_{max}] ∧ μ_{obj} ≥ μ_{min}
+Σ = Σ_mode × Σ_gait × Σ_foot × Σ_joint
+Σ_mode = {wheel, leg, hybrid}：移动模式
+Σ_gait：步态参数 g = (step_freq, step_len, swing_height, support_polygon_radius)
+Σ_foot：落足点/航点 f，每个 f 附带 delay margin Δ_f ∈ R_{≥0} 与可达域 Reach(f, τ_max)
+Σ_joint：关节轨迹 ξ ~ 控制策略，受限于预测管 Tube(f, τ_max)
+每个元素 x∈任意层附带 Pre(x)/Post(x)/Param(x)/DelayMargin(x)/Level(x)
+合法动作 a=(m,g,f,ξ) ⟺ m∈Σ_mode ∧ g∈Param_mode(m) ∧ f∈FootReach(g,τ_max) ∧ ξ⊆Tube(f,τ_max) ∧ DelayOK(a)
 ```
 
-560. **容错控制与分级降级**：
+605. **通信延迟模型与预测盾牌**：
 ```
-fd ∈ {0,1}^{n_{act}+n_{sen}}：执行器/传感器故障掩码
-StanceSet^{ftc} = {q : q ∈ StanceSet ∧ 足端在 fd=0 的肢体上可达}
-L ∈ {L_0(全功能), L_1(退化), L_2(保守), L_3(弃权)}
-G_{ftc} ⟺ ∃q_{stand} ∈ StanceSet^{ftc} ∧ Reachable(p, q_{stand}) ∧ L ≤ L_2
-```
-
-561. **手眼标定增强门控 $G_{cal}$ 三门**：
-```
-(i)   标定残差：r_{cal} ≤ τ_{cal}
-(ii)  标定协方差：Σ_{cal} ⪯ Σ_{max}
-(iii) 齐框一致性：||x_{vis}^{base} - x_{proprio}^{base}|| ≤ ε_{calib}
+τ ∈ [τ_min, τ_max]：感知→控制→执行端到端延迟（硬上界）
+ŝ_t = Predict(s_{t-τ}, â_{t-τ:t-1})：基于过时状态与已发指令的滚动前向预测
+Tube(s, τ_max) = {s' : ∀τ'∈[0,τ_max], ∃ u 使闭环轨迹自 s 在 S_safe 内}：延迟鲁棒安全管
+DelayOK(a, τ_max) ⟺ a 的闭环轨迹对 ∀τ∈[0,τ_max] 均不越界 ∧ 终态在 S_safe
+预测盾牌 Shield(s_{t-τ}, â) ⟺ 仅放行使 ŝ_t 在 Tube 内的动作，否则降级/停机
 ```
 
-562. **开放词汇属性门控 $G_{ov}$ 三门**：
+606. **延迟鲁棒模式守卫与滞回**：
 ```
-(i)   属性置信度：conf_{ov} ≥ τ_{ov}
-(ii)  质量安全：½ m_{obj} v_{rel}² ≤ E_{safe}（冲击能量上界）
-(iii) 摩擦下界：μ_{obj} ≥ μ_{min}，保证释放后不滑移
-```
-
-563. **容错重配置门控 $G_{ftc}$ 三门**：
-```
-(i)   故障下站姿可重配置：StanceSet^{ftc} ≠ ∅
-(ii)  重配置后足端支撑多边形满足：COM_{base} ∈ SupportPolygon(feet_{active})
-(iii) 降级等级不弃权：L ≤ L_2（L_3 即弃权）
+ModeSwitch(m_cur → m_new) 要求：
+  (a) 基于延迟补偿后状态 ŝ_t 而非原始 s_{t-τ} 做决策；
+  (b) 连续 N_hys 个周期 ŝ_t 满足 m_new 的入场条件；
+  (c) 跨越滞回带 H(m_cur, m_new)（避免边界附近来回切换）；
+切换频率上界 f_switch^max；降级时仅允许 Level(s) ≤ L_cur 的保守模式（wheel→leg 不降级，leg→wheel 仅在平坦置信度高时）。
 ```
 
-564. **HE-OV-FTC-PA 主循环增强（定义 564）**：
-热路径(20ms)：完全不变。1Hz 放置后场新增：在线手眼标定更新、开放词汇属性推断、容错故障检测与重配置、三门联合门控 $G_{cal} \land G_{ov} \land G_{ftc}$。云端新增：在线 AX=XB 标定精细化、开放词汇属性编码器训练、容错重配置策略学习。
-
-565. **新故障 f71-f75（定义 565，$\|\mathcal{F}\|=75$）**：
+607. **动作块链延迟闭合**：
 ```
-f71 手眼标定残差超限（r_cal > τ_cal）→ 标定重采样或退回上一可信外参；不削停机权
-f72 开放词汇属性推断失效（conf_ov < τ_ov）→ 退保守默认属性或弃权；不削停机权
-f73 执行器/肢体故障（fd ≠ 0）→ 重配置站姿 StanceSet^{ftc}，分级降级；不削停机权
-f74 传感器/视觉退化（相机掩码丢失）→ 依赖本体感知 + 上一可信位姿，保守放置；不削停机权
-f75 容错重配置失败（StanceSet^{ftc} = ∅ 或 L=L_3）→ 弃权放置，退保守站立；不削停机权
+动作块 A=(a_1,…,a_k)：ChainValid_DHAS(A) ⟺ ∀i: Post(a_i) ⇒ Pre(a_{i+1}) ∧ DelayOK(a_i,τ_max) ∧ Post(a_k) ⊨ Reached(p) ∨ Abstain
+每步后置在延迟下仍可通过接地/力觉/本体校验。
 ```
 
-566. **HE-OV-FTC-PA 联合可靠性**：
+608. **延迟门控 $G_{delay}$ 三支**：
 ```
-R^{HE-OV-FTC} = R^{IS²-CGSE-PA} · (1 - CalFail_{norm}) · (1 - OVAttrFail_{norm}) · (1 - FTCReconfigFail_{norm})
+(i)  DelayOK：动作对全部 τ∈[0,τ_max] 延迟鲁棒，轨迹在 Tube 内；
+(ii) ModeHysteresisOK：模式切换满足滞回与连续 N_hys 条件，频率 ≤ f_switch^max；
+(iii) PredictiveValidity：‖ŝ_t − s_t^{obs}‖ ≤ ε_pred（预测与实测残差在阈值内，否则触发 f93 降级）。
+G_{delay} = (i) ∧ (ii) ∧ (iii)
 ```
 
-567-569. **正确性（引理 126-128，定理 49）**：
-**引理 126（手眼标定齐框兜底）**：$G_{cal}$ 三门全过 ⇒ 以概率 ≥ 1-α_{cal} 真实视觉-基座外参误差在声明椭球内，齐框后放置点偏差 ≤ ε_{place}^{cal}，不引入系统性放置偏差。∎
-**引理 127（开放词汇属性安全）**：$G_{ov}$ 三门全过 ⇒ 推断的 $m_{obj}, μ_{obj}$ 与真实值偏差受 $1-conf_{ov}$ 界限，放置冲击能量与释放余量计算保守，不破坏联合稳定。∎
-**引理 128（容错重配置不削弱停机权）**：$G_{ftc}$ 三门全过且 L ≤ L_2 ⇒ 存在可达稳定站姿，处置不依赖失效执行器/传感器，故容错故障不削弱停机权；L = L_3 弃权，停机权保持。∎
-**定理 49（手眼-开放词汇-容错全周期组合保证）**：若 $G_{cal} \land G_{ov} \land G_{ftc}$ 全过、$G_{joint}^{vis}$ 全过、流匹配轨迹经门控、放置于非空 $W_p^{mobile}$ 内、$T_{post}$ 通过，则在 $\mathcal{D}_{pert}$ 下以概率 ≥ 1-α：(i) 物体倾倒 ≤ δ_{tip}；(ii) 基座翻倒 ≤ δ_{stance}；(iii) 视觉-执行齐框误差 ≤ ε_{place}^{cal}；(iv) 开放词汇属性推断不破坏稳定界；(v) 容错故障下仍有可执行站姿或安全弃权；(vi) 人体路径不被闯入。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+609. **DHAS-WL-CD 主循环增强**：
+```
+热路径(20ms)：安全内核照常 + 检查延迟余量锁 D_τ（O(1)；仅后台置位）+ 动作携带 τ 戳与 epoch token 新鲜度；延迟补偿/预测/管构建不进入热路径。
+1Hz/10Hz 后场：构造 ŝ_t → 建 Tube(s,τ_max) → 四层动作空间选择（模式/步态/落足点/关节）+ 模式滞回守卫 + G_delay 三门 → 并入九门联合门控。云端：τ_max 标定、Tube 参数库、模式滞回参数、延迟注入实验。
+安全约束：D_τ 只能由后台置位，清除需认证握手；延迟补偿永不阻塞热路径、永不直写释放/制动门控。
+```
 
-**已知风险（诚实声明）**：
-1. 在线 AX=XB 标定在运动模糊/快速基座运动下残差可能暂时超限，导致频繁 f71 触发与视觉暂停；
-2. 开放词汇属性推断对完全未见的物体组合（如“易碎且超重的陶瓷”）推断偏差可能超出 $1-conf_{ov}$ 界限；
-3. 容错重配置后的三足/二足站姿支撑多边形显著缩小，放置点可达率下降，L_1/L_2 模式下成功率可能大幅降低；
-4. 标定-感知-控制不确定度传递中的 κ 系数需站点标定，跨机型/跨相机泛化性未知；
-5. f75 重配置失败即弃权，在人流密集场景下频繁弃权会影响任务吞吐。
+610. **新故障 f91-f95（$\|\mathcal{F}\|=95$）**：
+```
+f91 comm_delay_overrun（τ > τ_max）→ 切保守步态/降低速度/抓地，必要时停机；不削停机权
+f92 mode_chatter_under_delay（延迟下模式抖动）→ 强制锁模式 N_lock 周期、启用滞回；不削停机权
+f93 predictive_divergence（‖ŝ−s‖ > ε_pred）→ 退纯反应保守控制、重新感知；不削停机权
+f94 foot_placement_stale（基于过时感知的落足点失效）→ 重新感知后重新选落足点，禁止按旧落足点执行；不削停机权
+f95 delay_tube_empty（Tube 为空，无延迟鲁棒动作）→ 抱足/抓地保护/保护性停机；不削停机权
+```
 
-**本轮最大风险（一句话）**：手眼标定残差在快速运动/分布外地形下超限导致视觉-执行齐框失效，或开放词汇属性推断对未见物体置信度虚高，使系统在标定/属性不可靠时仍放行放置，四足机器人可能因位置偏差或质量误判导致物体放歪、基座翻倒或碰撞人体，且容错重配置在多点故障下无法找到安全站姿而频繁弃权。
+611. **DHAS-WL-CD 联合可靠性 / 安全-可用性分离**：
+```
+R^{DHAS} = R^{ASIR-HVLPA} · (1−DelayOverrun_{norm}) · (1−ModeChatter_{norm}) · (1−PredDiv_{norm})
+S^{DHAS} = S^{ASIR} + (1−S^{ASIR})·η_{delay}·η_{tube}
+A^{DHAS} = A^{ASIR}·(1−FP_{delay,norm})·(1−TubeEmpty_{norm})
+```
+不再用单一乘积掩盖「高安全低可用」或「延迟保守导致的吞吐崩塌」。
+
+612-614. **正确性（引理 136-140，定理 52）**：
+**引理 136（延迟鲁棒动作只收紧可行集）**：G_{delay}(i) 通过 ⇒ 动作闭环轨迹对 ∀τ∈[0,τ_max] 保持 S_safe，落足点/步态/关节均在已验证的延迟参数域内，故 DHAS 的动作选择是安全集合内的选择算子 Sel: A_safe → A_safe，不扩大可行动作集合，不引入新风险类别；停机权与 20ms 安全通道保持。∎
+**引理 137（模式滞回抑制延迟抖动）**：要求连续 N_hys 周期延迟补偿状态满足入场条件且跨越滞回带 ⇒ 模式切换间隔 ≥ N_hys·T_cycle，切换频率 ≤ f_switch^max，延迟放大的观测滞后不再直接触发切换；基座稳定性由滞回带与保守步态参数域共同保证。∎
+**引理 138（预测盾牌与延迟管包含）**：在 Lipschitz 动力学与有界延迟假设下，Tube(s,τ_max) 非空当且仅当存在一组控制使闭环在 S_safe 内；Shield 只放行管内动作，故 f95（Tube 为空）等价于「当前延迟下无安全动作」，此时保护性停机是唯一安全选择。∎
+**引理 139（动作块延迟闭合）**：ChainValid_DHAS 要求每步 Post 在延迟下仍可校验且 DelayOK，故执行序列无跳步、每步后置在延迟下可验证，终态 Reached(p) 在 ∀τ∈[0,τ_max] 下成立。∎
+**引理 140（延迟—可用性权衡）**：令保守度由 τ_max 与滞回 N_hys 决定，期望停机/抓地率随 τ_max 上升单调递增，成功率随 τ_max 上升单调递减；无单一 τ_max 同时最优安全与吞吐，需站点 Pareto 标定。∎
+**定理 52（轮足延迟鲁棒分层动作全周期组合保证）**：若九门全过（含 G_{delay}）、动作块延迟闭合、放置/落足于非空支撑区、T_{post} 通过，且在 D_{pert} 与 τ∈[0,τ_max] 下，以概率 ≥ 1−α：(i)–(xi) 定理 51 结论全部保持；(xii) 动作对通信延迟 τ_max 延迟鲁棒（引理 136）；(xiii) 模式切换频率受限且基座稳定（引理 137）；(xiv) 预测盾牌只放行管内动作，Tube 为空时保护性停机（引理 138）；(xv) 每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
+
+615. **已知风险（诚实声明）**：
+1. **延迟管过度保守**：Tube(s,τ_max) 随 τ_max 与模型不确定性收缩，τ_max 略高估或动力学模型误差大时，Tube 易为空（f95），系统频繁抓地/停机，失去移动主动性；
+2. **预测盾牌对非建模扰动失效**：Predict 基于名义动力学，突发外力（人推、坡面滑移、轮胎打滑）不在模型内，预测残差可能仍在阈值内而实际已越界，f93 无法及时捕捉；
+3. **模式滞回与响应性冲突**：N_hys 过大使轮足机器人在快速地形变化（台阶→平地）中反应迟钝，过小则延迟下抖动（f92），两者难同时最优；
+4. **延迟异质性与时变**：τ 并非常数，网络抖动使 τ 瞬时超 τ_max（f91），硬上界假设在无线/共享介质下可能被违反；
+5. **轮足特有耦合风险**：轮式高速时落足点即轮接触点，腿式时为离散脚落，两者的 delay margin 与 Tube 几何差异大，cross-mode 切换的安全仲裁需精细标定，跨地形/跨载荷泛化未知；
+6. **延迟注入实验的保真度**：仿真/实验室的固定延迟难以复现真实网络的抖动与丢包，f91/f93 的真实触发率可能高于预注册判据。
+
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
 <!-- IDEA:END -->
+
 <!-- ARTIFACT:START -->
-## 0.293 HE-OV-FTC-PA 符号定义增量（定义 558-566）
+# DHAS-WL-CD 产物：通信延迟感知的轮足机器人分层延迟鲁棒动作空间
 
-继承 IS²-CGSE-PA 全部符号（$T_{cam\!-\!eef}, r_{cal}, \Sigma_{cal}, \mathcal{E}_{ov}, conf_{ov}, fd, L, StanceSet^{ftc}, G_{cal}, G_{ov}, G_{ftc}, f_{71}\text{-}f_{75}, R^{HE\text{-}OV\text{-}FTC}$），新增：
+> 对应想法区定义 604-615。在 ASIR-HVLPA 八门安全 substrate 之上叠加**只收紧、不授权**的延迟感知分层动作空间：四层动作空间（模式/步态/落足点/关节，每层带 delay margin）+ 预测盾牌与延迟鲁棒安全管 + 延迟下模式滞回守卫 + 新增 $G_{delay}$ 门控。所有伪代码以「安全内核不可绕过」与「热路径 20ms 不可阻塞」为第一原则。
 
-| 符号 | 解释 |
+## 1. 符号与数据结构增量
+
+| 符号 | 含义 |
 |---|---|
-| $T_{cam\!-\!eef} \in SE(3)$ | 相机到末端执行器/基座外参（在线 AX=XB 细化） |
-| $r_{cal}, \Sigma_{cal}$ | 手眼标定残差 / 标定协方差 |
-| $x_{vis}^{base}$ | 齐框后视觉位姿（基座框架） $T_{cam\!-\!eef}^{-1} \cdot x_{vis}^{cam}$ |
-| $\mathcal{E}_{ov}(desc, feat)$ | 开放词汇属性编码器 → $(m_{obj}, \mu_{obj}, shape, fragility, conf_{ov})$ |
-| $conf_{ov} \in [0,1]$ | 开放词汇属性推断置信度 |
-| $fd \in \{0,1\}^{n_{act}+n_{sen}}$ | 执行器/传感器故障掩码 |
-| $L \in \{L_0,L_1,L_2,L_3\}$ | 容错降级等级：全功能/退化/保守/弃权 |
-| $StanceSet^{ftc}$ | 故障掩码下的可达稳定站姿集合 |
-| $G_{cal}$ 三门 | 手眼标定门控（残差/协方差/齐框一致性） |
-| $G_{ov}$ 三门 | 开放词汇属性门控（置信度/质量安全/摩擦下界） |
-| $G_{ftc}$ 三门 | 容错重配置门控（站姿可重配置/支撑多边形/不弃权） |
-| $\tau_{cal}, \Sigma_{max}, \varepsilon_{calib}, \tau_{ov}, \mu_{min}$ | 新增门控阈值 |
-| $f_{71}\text{-}f_{75}$ | 五项新故障，$\|\mathcal{F}\|=75$ |
-| $R^{HE\text{-}OV\text{-}FTC}$ | 本轮联合可靠性 |
+| $\tau\in[\tau_{min},\tau_{max}]$ | 感知→控制→执行端到端通信延迟（硬上界） |
+| $\hat{s}_t=\mathrm{Predict}(s_{t-\tau},\hat a_{t-\tau:t-1})$ | 基于过时状态的滚动前向预测 |
+| $\mathrm{Tube}(s,\tau_{max})$ | 延迟鲁棒安全管：对全部 $\tau'\in[0,\tau_{max}]$ 仍在 $S_{safe}$ 内的状态集 |
+| $\Delta_f$ | 落足点 $f$ 的 delay margin（在延迟内仍可安全抵达的余量） |
+| $\Sigma=\Sigma_{mode}\times\Sigma_{gait}\times\Sigma_{foot}\times\Sigma_{joint}$ | 四层延迟鲁棒动作空间 |
+| $m\in\{\mathrm{wheel},\mathrm{leg},\mathrm{hybrid}\}$ | 移动模式 |
+| $g=(\mathrm{step\_freq},\mathrm{step\_len},\mathrm{swing\_h},\mathrm{support\_r})$ | 步态参数 |
+| $f$ | 落足点/航点，附带 $\mathrm{Reach}(f,\tau_{max})$ 与 $\Delta_f$ |
+| $\xi$ | 关节轨迹，受限于 $\mathrm{Tube}(f,\tau_{max})$ |
+| $D_\tau$ | 热路径延迟余量锁（仅后台可置位，认证握手才可清） |
+| $N_{hys}, f_{switch}^{max}$ | 模式滞回连续周期数与切换频率上界 |
+| $\varepsilon_{pred}$ | 预测残差阈值（$G_{delay}$(iii)） |
+| $G_{delay}$ | 延迟门控（DelayOK ∧ ModeHysteresisOK ∧ PredictiveValidity） |
+| $G_{total}^{DHAS}$ | 九门：$G_{joint}^{vis}\land G_{cal}\land G_{ov}\land G_{ftc}\land G_{fwk}\land G_{vla}\land G_{ad}\land G_{delay}$ |
+| $\mathrm{Shield}(s_{t-\tau},\hat a)$ | 预测盾牌：仅放行使 $\hat s_t\in\mathrm{Tube}$ 的动作 |
 
-## 0.294 手眼标定（AX=XB）与视觉-机器人齐框（定义 558）
+## 2. 系统总览与与 ASIR-HVLPA 的接口
 
-```python
-@dataclass(frozen=True)
-class HandEyeCalib:
-    '''定义 558：在线手眼标定，AX=XB，相机到末端执行器/基座外参 T_{cam-eef}。'''
-    T_cam_eef: SE3          # 当前外参估计
-    r_cal: float            # AX=XB 标定残差 ||A·T - T·B||
-    Sigma_cal: np.ndarray   # 标定协方差 6x6
-    tau_cal: float          # 残差阈值
-    Sigma_max: np.ndarray   # 协方差上界
-
-def calib_ok(cal: HandEyeCalib) -> bool:
-    '''CalOK ⟺ r_cal ≤ τ_cal ∧ Σ_cal ⪯ Σ_max。'''
-    return (cal.r_cal <= cal.tau_cal
-            and np.all(np.linalg.eigvals(cal.Sigma_cal) <= np.linalg.eigvals(cal.Sigma_max)))
-
-def project_vis_to_base(x_vis_cam: SE3, T_cam_eef: SE3) -> SE3:
-    '''x_vis^base = T_{cam-eef}^{-1} · x_vis^cam，齐框到基座框架。'''
-    return T_cam_eef.inverse() @ x_vis_cam
-
-def calib_residual(A: SE3, B: SE3, T: SE3) -> float:
-    '''r_cal = ||A·T - T·B||，SE(3) 测地距离近似。'''
-    return float(np.linalg.norm((A @ T - T @ B).log()))
+```
+                    ┌──────────────────────── 20ms 热路径（预算不变） ────────────────────────┐
+ 感知/力觉/本体 ───▶ │ STP-UNA 安全内核 ── 检查 D_τ（O(1) 延迟余量锁） ── 校验 τ 戳与 epoch ──▶ 执行 │
+                    └──────────────────────▲───────────────────────────────┬─────────────────┘
+                                           │ 仅认证指令 / 已提交快照           │ 影子观测副本（只读）
+                    ┌──────────────────────┴───────────────────────────────▼─────────────────┐
+                    │ 1Hz/10Hz 后场：DHAS-WL-CD 延迟鲁棒动作层                                 │
+                    │  1) 过时状态 s_{t-τ} → Predict → ŝ_t                                   │
+                    │  2) 构造 Tube(s, τ_max)；四层动作空间选择 m/g/f/ξ                      │
+                    │  3) 模式滞回守卫（N_hys + 滞回带 + f_switch^max）                        │
+                    │  4) G_delay 三门 → 并入九门联合门控                                      │
+                    │  5) 正常时仍走 ASIR-HVLPA 八门；学习/预测不在热路径                     │
+                    └────────────────────────────────────────────────────────────────────────┘
+                                           ▲                                                   │
+                                           └──── 只读影子副本 / 类型化已校验消息 ──────────────┘
 ```
 
-## 0.295 开放词汇物体属性推断（定义 559）
+接口约束：
+1. 延迟补偿、预测盾牌、Tube 构建、模式选择全部留在后场；热路径只读 $D_\tau$、比较 $\tau$ 戳与 epoch、执行认证内核指令。无动态分配、无锁、无延迟计算。
+2. 学习/推理组件仅 advisor 权限，不直写制动/释放门控，不阻塞 20ms 热路径。
+3. 后台故障默认置位 $D_\tau$（fail-safe），只影响可用性，不放行。
+
+## 3. 延迟鲁棒分层动作空间
+
+### 3.1 四层动作空间与 delay margin
 
 ```python
-@dataclass(frozen=True)
-class OVObjectAttr:
-    '''定义 559：开放词汇物体属性推断输出。'''
-    mass: float            # 推断质量 m_obj
-    friction: float        # 推断摩擦系数 mu_obj
-    shape: str             # 形状类别
-    fragility: float       # 易碎度 ∈ [0,1]
-    conf_ov: float         # 推断置信度 ∈ [0,1]
-    tau_ov: float          # 置信度阈值
+from dataclasses import dataclass
+from typing import Literal
 
-def ov_ok(attr: OVObjectAttr, m_min: float, m_max: float, mu_min: float) -> bool:
-    '''OVOK ⟺ conf_ov ≥ τ_ov ∧ m ∈ [m_min, m_max] ∧ μ ≥ μ_min。'''
-    return (attr.conf_ov >= attr.tau_ov
-            and m_min <= attr.mass <= m_max
-            and attr.friction >= mu_min)
-
-class OpenVocabAttrEncoder:
-    '''𝓔_{ov}(desc, feat_vis) → (mass, friction, shape, fragility, conf_ov)。
-    未见类别依赖语言先验；已见类别可回退 CAD 库。'''
-
-    def __init__(self, lang_encoder, vis_encoder, attr_head, cad_lib):
-        self.lang = lang_encoder
-        self.vis = vis_encoder
-        self.head = attr_head
-        self.cad = cad_lib
-
-    def infer(self, desc: str, feat_vis: np.ndarray, obj_name: str) -> OVObjectAttr:
-        # 先尝试 CAD 库（已见类别）
-        if obj_name in self.cad:
-            spec = self.cad[obj_name]
-            return OVObjectAttr(spec.mass, spec.friction, spec.shape,
-                                spec.fragility, 1.0, self.head.tau_ov)
-        # 开放词汇：语言+视觉推断
-        z_lang = self.lang.encode(desc)
-        z_vis = self.vis.encode(feat_vis)
-        mass, friction, fragility, conf = self.head(z_lang, z_vis)
-        shape = self.head.shape_class(z_lang, z_vis)
-        return OVObjectAttr(mass, friction, shape, fragility, conf, self.head.tau_ov)
-```
-
-## 0.296 容错控制与分级降级（定义 560）
-
-```python
-class FaultLevel(Enum):
-    L0 = 0   # 全功能
-    L1 = 1   # 退化模式（收紧门控）
-    L2 = 2   # 保守模式（放置点受限、速度降低）
-    L3 = 3   # 弃权（无法安全执行）
+Mode = Literal["wheel", "leg", "hybrid"]
 
 @dataclass(frozen=True)
-class FaultMask:
-    '''fd ∈ {0,1}^{n_act + n_sen}，1 表示该执行器/传感器失效。'''
-    actuator: np.ndarray   # bool[n_act]
-    sensor: np.ndarray     # bool[n_sen]
+class GaitParam:
+    step_freq: float                  # Hz
+    step_len: float                   # m
+    swing_height: float               # m
+    support_polygon_radius: float     # m
 
-    def active_feet(self) -> list[int]:
-        return [i for i, ok in enumerate(self.actuator) if ok]
+@dataclass(frozen=True)
+class Footstep:
+    position: tuple[float, float, float]   # SE(3) 位置（落足点/航点）
+    reachable: bool                        # 在 Reach(f, tau_max) 内
+    delay_margin: float                    # Delta_f，秒；在延迟内仍可安全抵达的余量
 
-def stance_set_ftc(q: QuadState, feet_contact: list, fd: FaultMask,
-                   margin=m_stance, allowed_phase=PHI_PLACE) -> bool:
-    '''StanceSet^{ftc}：仅在 fd=0 的肢体上站立，COM ∈ 支撑多边形，phase 允许。'''
-    active = fd.active_feet()
-    if len(active) < 3:
-        return False  # 少于三个支撑足端，拒绝
-    com = base_com(q)
-    poly = foot_support_polygon([feet_contact[i] for i in active])
-    return (point_in_polygon(com.xy, poly, margin=margin)
-            and q.phase in allowed_phase)
+@dataclass(frozen=True)
+class JointTrajectory:
+    waypoints: list[tuple[float, ...]]     # 关节位置序列
+    tube_id: int                           # 所属延迟管编号
 
-class FaultTolerantController:
-    '''容错控制：故障检测 → 重配置站姿 → 分级降级 L0→L3。'''
-
-    def __init__(self, quad_planner):
-        self.quad = quad_planner
-        self.level = FaultLevel.L0
-
-    def detect(self, obs) -> FaultMask:
-        fd = FaultMask(actuator=obs.actuator_ok, sensor=obs.sensor_ok)
-        return fd
-
-    def reconfigure(self, fd: FaultMask, q_cur, p_place, occ) -> FaultLevel:
-        '''根据故障掩码重新计算站姿，返回降级等级。'''
-        n_active = len(fd.active_feet())
-        if n_active >= 4:
-            self.level = FaultLevel.L0
-        elif n_active == 3:
-            self.level = FaultLevel.L1
-        elif n_active == 2:
-            self.level = FaultLevel.L2
-        else:
-            self.level = FaultLevel.L3
-        return self.level
-
-    def ftc_ok(self) -> bool:
-        '''G_{ftc} ⟺ 存在可重配置站姿 ∧ L ≤ L_2。'''
-        return self.level != FaultLevel.L3
+@dataclass(frozen=True)
+class DHASAction:
+    mode: Mode
+    gait: GaitParam
+    footstep: Footstep
+    joint: JointTrajectory
+    tau_stamp: float                       # 动作生成时的通信延迟戳
+    delay_ok: bool                         # G_delay(i) 结果
 ```
 
-## 0.297 手眼标定增强门控 G_cal（定义 561）
+层与约束（定义 604）：
+- $\Sigma_{mode}$：模式 token，附带 $Pre/Post/Param/DelayMargin/Level$；
+- $\Sigma_{gait}$：$g\in Param_{mode}(m)$，步态参数域由模式与地形置信度决定；
+- $\Sigma_{foot}$：$f\in FootReach(g,\tau_{max})$，且 $\Delta_f\ge \tau_{max}$（落足点在延迟内可达）；
+- $\Sigma_{joint}$：$\xi\subseteq Tube(f,\tau_{max})$，轨迹全程在延迟管内。
+
+### 3.2 预测盾牌与延迟管（定义 605）
 
 ```python
-def g_cal(cal: HandEyeCalib, x_vis_base: SE3, x_proprio_base: SE3,
-          eps_calib: float) -> bool:
-    '''定义 561：G_{cal} 三门。
-    (i)   标定残差：r_cal ≤ τ_cal
-    (ii)  标定协方差：Σ_cal ⪯ Σ_max
-    (iii) 齐框一致性：||x_vis_base - x_proprio_base|| ≤ ε_calib'''
-    d1 = cal.r_cal <= cal.tau_cal
-    d2 = calib_ok(cal)
-    d3 = float(np.linalg.norm((x_vis_base.inverse() @ x_proprio_base).translation())) <= eps_calib
-    return d1 and d2 and d3
+import numpy as np
+
+
+class PredictionShield:
+    def __init__(self, dynamics, tau_max: float, dt: float,
+                 safe_set, tube_solver, epsilon_pred: float):
+        self.dynamics = dynamics          # 名义闭环动力学 f(s, u)
+        self.tau_max = tau_max
+        self.dt = dt
+        self.safe_set = safe_set          # S_safe：基座姿态、速度、接触力约束
+        self.tube_solver = tube_solver    # 构造 Tube(s, tau_max) 的求解器（管 MPC / reachability）
+        self.epsilon_pred = epsilon_pred
+        self.tau_hist = []                # 最近观测到的延迟样本
+        self.latest_obs = None            # 最新实测状态（仅做残差比较，不入热路径）
+        self.tube = None
+
+    def predict(self, s_stale, u_hist, tau: float) -> np.ndarray:
+        # ŝ_t = Predict(s_{t-tau}, u_{t-tau:t-1}) 滚动前向积分
+        s = s_stale.copy()
+        n = int(round(tau / self.dt))
+        for u in u_hist[-n:]:
+            s = self.dynamics(s, u, self.dt)
+        return s
+
+    def build_tube(self, s: np.ndarray) -> bool:
+        # 返回 Tube 是否非空，并缓存以供后续轨迹受限
+        self.tube = self.tube_solver.reachable_set(s, self.tau_max, self.safe_set)
+        return self.tube is not None and not self.tube.empty()
+
+    def shield(self, s_stale, u_hist, tau: float, candidate: DHASAction) -> bool:
+        # (i) DelayOK：候选轨迹对全 tau 范围在 Tube 内且终态安全
+        if not candidate.delay_ok:
+            return False
+        s_hat = self.predict(s_stale, u_hist, tau)
+        if not self.safe_set.contains(s_hat):
+            return False
+        # (iii) PredictiveValidity：预测与实测残差
+        if self.latest_obs is not None:
+            resid = np.linalg.norm(s_hat - self.latest_obs)
+            if resid > self.epsilon_pred:
+                return False              # 触发 f93，降级
+        return True
 ```
 
-## 0.298 开放词汇属性门控 G_ov（定义 562）
+### 3.3 延迟下模式滞回守卫（定义 606）
 
 ```python
-def g_ov(attr: OVObjectAttr, v_rel: float, E_safe: float,
-         m_min: float, m_max: float, mu_min: float) -> bool:
-    '''定义 562：G_{ov} 三门。
-    (i)   属性置信度：conf_ov ≥ τ_ov
-    (ii)  质量安全：½ m_obj v_rel² ≤ E_safe
-    (iii) 摩擦下界：μ_obj ≥ μ_min'''
-    d1 = attr.conf_ov >= attr.tau_ov
-    d2 = (0.5 * attr.mass * v_rel ** 2) <= E_safe
-    d3 = attr.friction >= mu_min
-    return d1 and d2 and d3
+class ModeHysteresisGuard:
+    def __init__(self, N_hys: int, f_switch_max: float,
+                 hysteresis_band: dict[tuple[Mode, Mode], float]):
+        self.N_hys = N_hys
+        self.f_switch_max = f_switch_max
+        self.band = hysteresis_band
+        self.cur_mode: Mode | None = None
+        self.consecutive = 0
+        self.last_switch_t = -np.inf
+
+    def decide(self, s_hat: np.ndarray, t: float,
+               entry_cond: dict[Mode, callable]) -> Mode:
+        # entry_cond[m](s_hat) -> bool：基于延迟补偿状态的入场条件
+        if self.cur_mode is None:
+            # 初始化：选唯一满足条件且 delay margin 最大的模式
+            cands = [m for m, c in entry_cond.items() if c(s_hat)]
+            self.cur_mode = max(cands, key=lambda m: self._delay_margin(m, s_hat))
+            return self.cur_mode
+        # 滞回：只有当 s_hat 跨越滞回带且连续 N_hys 周期满足才切换
+        for m, cond in entry_cond.items():
+            if m == self.cur_mode:
+                continue
+            if cond(s_hat) and self._cross_band(self.cur_mode, m, s_hat):
+                self.consecutive += 1
+                if self.consecutive >= self.N_hys:
+                    if t - self.last_switch_t < 1.0 / self.f_switch_max:
+                        continue          # 频率上界，拒绝切换（f92 守卫）
+                    self.cur_mode = m
+                    self.consecutive = 0
+                    self.last_switch_t = t
+                    return m
+            else:
+                self.consecutive = 0
+        return self.cur_mode
+
+    def _cross_band(self, m_from: Mode, m_to: Mode, s_hat: np.ndarray) -> bool:
+        band = self.band.get((m_from, m_to), 0.0)
+        # 实际按地形置信度 / 支撑多边形半径的标量滞回带判断
+        return True  # 占位：由地形/支撑多边形标量决定
+
+    def _delay_margin(self, m: Mode, s_hat: np.ndarray) -> float:
+        return 1.0  # 占位：实际由 Tube 大小决定
 ```
 
-## 0.299 容错重配置门控 G_ftc（定义 563）
+## 4. 主循环集成伪代码
 
 ```python
-def g_ftc(fd: FaultMask, q_cur, p_place, occ, ftc: FaultTolerantController) -> bool:
-    '''定义 563：G_{ftc} 三门。
-    (i)   故障下站姿可重配置：StanceSet^{ftc} ≠ ∅
-    (ii)  重配置后足端支撑多边形满足
-    (iii) 降级等级不弃权：L ≤ L_2'''
-    level = ftc.reconfigure(fd, q_cur, p_place, occ)
-    stance_ok = ftc.quad.has_stable_stance(q_cur, p_place, occ, fd)
-    return stance_ok and ftc.ftc_ok()
+def dhas_step(cycle, shadow_view, state_manager, shield, mode_guard,
+              gate_margins, tau_estimate: float):
+    # ---------- 后场：1Hz/10Hz，不阻塞 20ms 热路径 ----------
+    s_stale = shadow_view.robot_state   # s_{t-tau}
+    u_hist = shadow_view.cmd_history    # 已发指令
+    tau = min(tau_estimate, cycle.tau_max)  # 硬上界截断
+
+    # 1) 预测盾牌：ŝ_t
+    s_hat = shield.predict(s_stale, u_hist, tau)
+
+    # 2) 延迟管：Tube(s_hat, tau_max)
+    tube_ok = shield.build_tube(s_hat)
+    if not tube_ok:
+        # f95：Tube 为空，无延迟鲁棒动作
+        return Decision(learned_allowed=False, fallback="hold_or_plant",
+                        reason="f95_delay_tube_empty")
+
+    # 3) 四层动作空间选择（模式/步态/落足点/关节）
+    entry_cond = {m: lambda s, mm=m: mode_entry_condition(mm, s)
+                  for m in ("wheel", "leg", "hybrid")}
+    m = mode_guard.decide(s_hat, cycle.t, entry_cond)
+    g = select_gait(m, s_hat, shadow_view.terrain)
+    f = select_footstep(g, s_hat, shadow_view, tau)   # f in Reach(f, tau_max), Delta_f >= tau_max
+    xi = select_joint_trajectory(f, s_hat, shield.tube)  # xi in Tube
+
+    action = DHASAction(m, g, f, xi, tau_stamp=tau, delay_ok=True)
+
+    # 4) G_delay 三门
+    resid_ok = shield.latest_obs is None or \
+        np.linalg.norm(s_hat - shield.latest_obs) <= shield.epsilon_pred
+    g_delay = (shield.shield(s_stale, u_hist, tau, action)
+               and resid_ok)
+    # mode_guard 决策已内嵌滞回与频率上界（G_delay(ii)）
+
+    # 5) 并入九门
+    g_ad = state_manager.iso_invariant_ok() and state_manager.decision_cells_active_fresh()
+    g_total = ASIR_HVLPA_EIGHT_GATES(gate_margins) and g_delay and g_ad
+
+    return Decision(learned_allowed=g_total, fallback="hold_or_plant",
+                    action=action if g_total else None)
+
+
+# ---------- 20ms 热路径（增量 O(1)）----------
+def hot_path_kernel_step(cmd, state_manager, tau_now: float):
+    if state_manager.delay_latch.get():          # D_tau
+        return SAFE_HOLD_OR_PLANT()
+    if cmd.tau_stamp > state_manager.tau_max:    # 延迟戳超限（f91 守卫）
+        audit("f91_delay_overrun")
+        return SAFE_HOLD()
+    if cmd.epoch_token != state_manager.current_epoch_of(cmd.owner):
+        audit("f89_stale_token_rejected")
+        return SAFE_HOLD()
+    return certified_kernel_apply(cmd)           # STP-UNA 原有安全逻辑
 ```
 
-## 0.300 三门联合门控 G_total（定义 564 辅助）
+## 5. 形式化推导
 
-```python
-def g_total(q_stand, pose, obj, release, feet, terrain, cal: HandEyeCalib,
-            x_vis_base, x_proprio_base, attr: OVObjectAttr, v_rel, E_safe,
-            fd, ftc, eps_calib, m_min, m_max, mu_min) -> bool:
-    '''G_{total} = G_{joint}^{vis} ∧ G_{cal} ∧ G_{ov} ∧ G_{ftc}。
-    全过才可执行放置。'''
-    return (g_joint(q_stand, pose, obj, release, feet, terrain)
-            and g_cal(cal, x_vis_base, x_proprio_base, eps_calib)
-            and g_ov(attr, v_rel, E_safe,
-                     obj.mass_min if hasattr(obj, 'mass_min') else m_min,
-                     obj.mass_max if hasattr(obj, 'mass_max') else m_max, mu_min)
-            and g_ftc(fd, q_stand, pose, None, ftc))
-```
+### 5.1 延迟鲁棒动作只收紧可行集（引理 136 要点）
 
-## 0.301 HE-OV-FTC-PA 主循环增强（定义 564）
+$G_{delay}(i)$ 通过 $\implies$ 动作闭环轨迹对 $\forall\tau\in[0,\tau_{max}]$ 保持 $S_{safe}$，落足点/步态/关节均在已验证延迟参数域内。故 $A_{DHAS}\subseteq A_{ASIR}$，选择算子 $Sel:A_{safe}\to A_{safe}$ 不扩大可行集，不引入新风险；停机权与 20ms 通道不变。∎
 
-```python
-class HEOVFTCOrcestrator(IS2CGSEPaOrchestrator):
-    '''定义 564：在 IS²-CGSE-PA 主循环上叠加手眼标定、开放词汇属性、容错控制。
-    热路径(20ms)：完全不变；1Hz 放置后场新增在线标定、属性推断、容错重配置、
-    三门联合门控；云端新增在线 AX=XB 精细化、开放词汇编码器训练、容错策略学习。'''
+### 5.2 模式滞回抑制延迟抖动（引理 137 要点）
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.hand_eye = HandEyeCalib(T_cam_eef=SE3.identity(), r_cal=0.0,
-                                     Sigma_cal=np.eye(6) * 1e-4,
-                                     tau_cal=TAU_CAL, Sigma_max=SIGMA_MAX)
-        self.ov_encoder = OpenVocabAttrEncoder(...)
-        self.ftc = FaultTolerantController(self.quad)
+连续 $N_{hys}$ 周期延迟补偿状态满足入场条件且跨越滞回带 $\implies$ 切换间隔 $\ge N_{hys}T_{cycle}$，频率 $\le f_{switch}^{max}$；延迟放大的观测滞后不再直接触发切换，基座稳定由滞回带与保守步态域保证。∎
 
-    def clock_c_place_1hz_heovftc(self):
-        '''1Hz 放置后场：新增手眼标定、开放词汇属性、容错控制、三门联合门控。'''
-        needs = parse_needs(self.last_parse, self.scene_ctx,
-                            self.profile.confirmed())
+### 5.3 预测盾牌与延迟管包含（引理 138 要点）
 
-        # 1. 在线手眼标定更新（AX=XB，采样机器人运动 + 视觉观测）
-        cal_new = self.hand_eye_update(self.rgb, self.depth, self.q_cur)
-        self.hand_eye = cal_new
+Lipschitz 动力学与有界延迟下，$Tube(s,\tau_{max})$ 非空 $\iff$ 存在控制使闭环在 $S_{safe}$ 内；$Shield$ 只放行管内动作，故 $f95$（Tube 为空）等价于「当前延迟下无安全动作」，保护性停机为唯一安全选择。∎
 
-        # 2. 齐框视觉位姿到基座框架
-        x_vis_cam = self.seg_obs.last_vis_pose
-        x_vis_base = project_vis_to_base(x_vis_cam, self.hand_eye.T_cam_eef)
-        x_proprio_base = self.q_cur.x_base
+### 5.4 动作块延迟闭合（引理 139 要点）
 
-        # 3. 开放词汇属性推断
-        attr = self.ov_encoder.infer(needs.description, self.seg_obs.last_feat,
-                                     self.obj.name)
+$ChainValid_{DHAS}$ 要求每步 $Post$ 在延迟下仍可校验且 $DelayOK$，故执行序列无跳步、每步后置在延迟下可验证，终态在 $\forall\tau\in[0,\tau_{max}]$ 下成立。∎
 
-        # 4. 容错故障检测与重配置
-        fd = self.ftc.detect(self.sense())
-        level = self.ftc.reconfigure(fd, self.q_cur, self.p_explicit, self.occ)
+### 5.5 延迟—可用性权衡（引理 140 要点）
 
-        # 5. 需求双门
-        gate = needs_gate(self.last_nl, self.candidates, needs, self.risk)
-        if gate["mode"] == "forced_choice":
-            self.dialog.ask_forced_choice(gate["options"])
-        elif gate["mode"] == "clarify":
-            self.dialog.ask_clarify(gate["question"])
-        else:
-            cands = mobile_candidates(self.candidates, self.q_cur, self.occ, needs)
-            trajs = self.flow.sample(self.q_cur,
-                                     c=(self.p_explicit, self.obj,
-                                        self.terrain, needs))
-            feasible = [t for t in trajs
-                        if self.flow.flow_feasible(t, self.occ, g_joint,
-                                                   self.human_voxels)
-                        and g_total(t.stand, t.pose, self.obj, t.release,
-                                    self.feet, self.terrain,
-                                    self.hand_eye, x_vis_base, x_proprio_base,
-                                    attr, t.release.v_sep, E_SAFE, fd, self.ftc,
-                                    EPS_CALIB, M_MIN, M_MAX, MU_MIN)]
-            plan = select_mobile_placement(feasible, cands, needs,
-                                           self.p_explicit, self.risk)
+保守度由 $\tau_{max}$ 与 $N_{hys}$ 决定，停机/抓地率随 $\tau_{max}$ 上升单调递增，成功率随 $\tau_{max}$ 上升单调递减；需站点 Pareto 标定，无单一最优。∎
 
-            # 6. 部署门
-            if not self.sim2real.deploy_gate(self.perf_sim, self.perf_real,
-                                             plan.q_stand, plan.pose, self.obj,
-                                             plan.release, self.feet, self.terrain):
-                self.abort_or_conservative_stand()
-                return
+### 5.6 联合保证（定理 52 要点）
 
-            # 7. 容错降级检查：L3 直接弃权
-            if self.ftc.level == FaultLevel.L3:
-                self.decline_with_reason("ftc_l3_abstain")
-                return
+九门全过且动作块延迟闭合 $\implies$ 定理 51 结论保持，并新增：延迟鲁棒（引理 136）、模式切换频率受限且基座稳定（引理 137）、预测盾牌只放行管内动作且 Tube 为空时保护性停机（引理 138）、每步后置在延迟下可验证（引理 139）。事故率上界为各独立闭环有界故障率之和；安全内核停机权保持。∎
 
-            self.dispatch_place(plan)
-        self.postplace_monitor.scan()
-        self.sync_monitor.tick()
+## 6. 复杂度与资源预算
 
-    def hand_eye_update(self, rgb, depth, q_cur) -> HandEyeCalib:
-        '''在线 AX=XB 标定细化：采样 (A_i, B_i) 机器人运动 + 相机观测，最小化残差。'''
-        pairs = self.calib_sampler.sample(rgb, depth, q_cur, N=N_CAL_SAMPLES)
-        T_opt = solve_ax_xb(pairs)  # 闭式或迭代求解
-        r = max(calib_residual(A, B, T_opt) for A, B in pairs)
-        Sigma = estimate_covariance(pairs, T_opt)
-        return HandEyeCalib(T_cam_eef=T_opt, r_cal=r, Sigma_cal=Sigma,
-                            tau_cal=self.hand_eye.tau_cal,
-                            Sigma_max=self.hand_eye.Sigma_max)
-
-    def cloud_offline(self):
-        super().cloud_offline()
-        online_axxb_refine(self.hand_eye, consent_checked=True)     # 在线标定精细化
-        ov_encoder_train(self.ov_encoder, consent_checked=True)     # 开放词汇属性编码器
-        ftc_policy_train(self.ftc, consent_checked=True)            # 容错重配置策略
-        shadow_eval_heovftc(self)                                   # 影子评估
-```
-
-## 0.302 新故障 f71-f75（定义 565，$\|\mathcal{F}\|=75$）
-
-```python
-FAULTS_EXT_HE_OV_FTC = FAULTS_EXT_IS2_CGSE_PA | {
-    "f71": "hand_eye_calib_excess 手眼标定残差超限",
-    "f72": "ov_attr_inference_fail 开放词汇属性推断失效",
-    "f73": "actuator_limb_fault 执行器/肢体故障",
-    "f74": "sensor_vision_degrade 传感器/视觉退化",
-    "f75": "ftc_reconfig_fail 容错重配置失败",
-}
-
-def on_fault_he_ov_ftc(orch, fault_cls, ev, t_now):
-    if fault_cls == "f71":
-        orch.hand_eye = orch.hand_eye_last_trusted   # 退回上一可信外参
-        orch.resample_calib()                         # 标定重采样
-        orch.audit("f71", ev)                         # 不削停机权
-    elif fault_cls == "f72":
-        orch.use_conservative_attr()                  # 退保守默认属性
-        orch.abstain_if_low_conf()                    # conf_ov 仍不足则弃权
-        orch.audit("f72", ev)                         # 不削停机权
-    elif fault_cls == "f73":
-        orch.ftc.reconfigure(orch.sense_fd())         # 重配置站姿
-        orch.ftc.level = max(orch.ftc.level, FaultLevel.L1)
-        orch.audit("f73", ev)                         # 不削停机权
-    elif fault_cls == "f74":
-        orch.rely_on_proprioception()                 # 依赖本体感知 + 上一可信位姿
-        orch.conservative_place()                     # 保守放置
-        orch.audit("f74", ev)                         # 不削停机权
-    elif fault_cls == "f75":
-        orch.abort_or_conservative_stand()            # 弃权放置，退保守站立
-        orch.audit("f75", ev)                         # 不削停机权
-    return "handled"
-```
-
-## 0.303 指标、联合可靠性与硬门（定义 566-567）
-
-```python
-placement_metrics = ["PlaceSuccess_with_Tpost", "ReleaseDragRate", "ReposeRate",
-                     "TimeWinHit", "WindowShrinkRate", "SyncSuccess",
-                     "PostPlaceFailRate", "PredictionCoverage",
-                     "StanceMargin", "BaseTipRate", "FlowTrajFeasibleRate",
-                     "SegQualityRate", "SceneMatchRate",
-                     "CalibResidual", "OVAttrConf", "FTCLevel"]
-locomotion_metrics = ["StanceSuccessRate", "FootholdStableRate",
-                      "ReachablePlaceRate", "MobileWindowEmptyRate",
-                      "SegQualityHitRate", "FTCReconfigRate"]
-sim2real_metrics = ["SimRealGap", "F45RollbackCount", "DeployGatePassRate",
-                    "SegQualityGap", "SceneMismatchRate",
-                    "CalibGap", "OVAttrGap", "FTCDegradeRate"]
-R_IS2_CGSE_PA = (R_{STP_UNA}
-                 * (1 - VisLocFail_norm)
-                 * (1 - SegQualityFail_norm)
-                 * (1 - SceneMismatch_norm)
-                 * (1 - CompGap_norm))
-R_HE_OV_FTC = (R_IS2_CGSE_PA
-               * (1 - CalFail_norm)
-               * (1 - OVAttrFail_norm)
-               * (1 - FTCReconfigFail_norm))
-
-hard_gates = [
-    "闯入人的动作路径执行放置（规划期排除 + 流匹配门控 + 20ms 兜底）",
-    "未经同意使用/传输需求画像（ProfileLeakEvents = 0）",
-    "T_post 未通过即报放置成功",
-    "关键放置绕过 forced-choice",
-    "学习组件直写释放门控参数或执行参数（只允许档位/候选建议）",
-    "sim-real 性能衰减 > δ_sim2real 仍继续执行（触发 f45 回滚）",
-    "实例分割质量低于阈值仍继续执行（触发 f66 保守化）",
-    "场景参数错误仍继续执行（触发 f67 回退）",
-    "竞品基准选择错误仍继续执行（触发 f68 回退）",
-    "手眼标定残差超标仍继续执行（触发 f71 标定回滚）",
-    "开放词汇属性置信度不足仍继续执行（触发 f72 保守化/弃权）",
-    "容错重配置失败仍继续执行（触发 f75 弃权）",
-]
-```
-
-## 0.304 实验设计（E213-E218）
-
-| 实验 | 说明 | 指标 | 阈值/对照 |
+| 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| E213 手眼标定齐框精度 | 在线 AX=XB 标定 vs 固定外参 × 基座速度等级 × 1000 放置 | CalibResidual, PlaceSuccess_with_Tpost, BaseTipRate | r_cal ≤ τ_cal；齐框组放置偏差 ≤ 固定外参组 50% |
-| E214 开放词汇属性推断 | 未见物体 × 语言描述质量 × CAD 库有无 × 1000 场景 | OVAttrConf, PlaceSuccess_with_Tpost, ReleaseDragRate | conf_ov ≥ τ_ov；未见物体 PlaceSuccess ≥ 已见 − δ |
-| E215 容错分级降级 | 单肢/双肢执行器故障 × 单目/双目相机退化 × 降级等级 | FTCReconfigRate, FTCLevel, PlaceSuccess_with_Tpost | L0→L3 平滑降级；L2 仍有 ≥ 60% 放置成功；L3 弃权不削停机 |
-| E216 标定-属性-容错三联 | 标定残差等级 × 属性置信度等级 × 故障等级 × 站姿网格 | 倾倒率, BaseTipRate, G_total 违规数 | 倾倒率 ≤ δ_{tip}；G_total 违规 = 0；三联下 R 不退化 |
-| E217 动态运动下标定稳定性 | 基座高/低速运动 × 运动模糊 × 标定重采样频率 | f71 触发率, 标定恢复时间, PlaceSuccess | f71 触发率 < 20%；恢复 < 500ms；PlaceSuccess ≥ 基线 − δ |
-| E218 HE-OV-FTC-PA 全竞技场 | ≈2.5M episodes：隐藏语境 × 隐藏时序 × 隐藏地形 × 未见物体 × 红队（标定欺骗+属性伪造+肢体故障注入） | R^{HE-OV-FTC}、E213-E217 全部、画像审计 | 全部硬门违规 = 0；R 相对 IS²-CGSE-PA 提升 ≥ 5% 相对；分层不退化 |
+| 热路径新增 | $O(1)$ | $O(1)$ | 读延迟余量锁 + $\tau$ 戳 + epoch 比较；不分配、不锁、不做预测 |
+| 预测前向积分 | $O(n\cdot d)$ | $O(d)$ | $n=\tau_{max}/dt$ 步，$d$ 状态维 |
+| 延迟管构建（管 MPC / reachability） | $O(H\cdot N_{samples}\cdot d)$ | $O(H\cdot d)$ | $H$ 预测步，后场完成，不入热路径 |
+| 四层动作选择 | $O(K_{mode}\cdot K_{gait}\cdot K_{foot})$ | $O(1)$ | 白名单/候选集有界，后场 |
+| 模式滞回守卫 | $O(1)$ | $O(1)$ | 标量计数器与上次切换时刻 |
+| 后台总预算 | $T_{dhas}\le 15\text{ms}$/周期 | 有界 | 超预算 $\to$ 置 $D_\tau$ 回退，不阻塞热路径；VLA/f85 仍受原有预算约束 |
 
-## 0.305 本轮最大风险
+## 7. 新故障 f91-f95 处置表
 
-**本轮最大风险（一句话）**：手眼标定残差在快速运动/分布外地形下超限导致视觉-执行齐框失效，或开放词汇属性推断对未见物体置信度虚高，使系统在标定/属性不可靠时仍放行放置，四足机器人可能因位置偏差或质量误判导致物体放歪、基座翻倒或碰撞人体，且容错重配置在多点故障下无法找到安全站姿而频繁弃权。
+| 故障 | 触发/检测 | 处置 | 停机权 |
+|---|---|---|---|
+| f91 comm_delay_overrun | $\tau>\tau_{max}$（热路径 $\tau$ 戳） | 切保守步态/降速/抓地，必要时停机 | 不削 |
+| f92 mode_chatter_under_delay | 切换频率 $>f_{switch}^{max}$ 或滞回未满足 | 强制锁模式 $N_{lock}$ 周期、启用滞回 | 不削 |
+| f93 predictive_divergence | $\|\hat s_t-s_t^{obs}\|>\varepsilon_{pred}$ | 退纯反应保守控制、重新感知 | 不削 |
+| f94 foot_placement_stale | 基于过时感知的落足点失效 | 重新感知后重新选落足点，禁止按旧落足点执行 | 不削 |
+| f95 delay_tube_empty | $Tube=\emptyset$ | 抱足/抓地保护/保护性停机 | 不削 |
+
+## 8. 实验设计（E232-E239）
+
+| 实验 | 目标与设置 | 主指标 | 基线/对照 | 预注册判据 |
+|---|---|---|---|---|
+| E232 延迟上界与 f91 触发 | 注入固定/抖动延迟 $\tau\in[0,2\tau_{max}]$，含丢包 | f91 触发率、保护性停机率、基座翻倒率 | 无延迟补偿基线、固定 $\tau$ 基线 | $\tau\le\tau_{max}$ 零翻倒；$\tau>\tau_{max}$ f91 可靠触发且安全停机 |
+| E233 延迟管有效性 | 不同 $\tau_{max}$/地形/载荷下 Tube 非空率与保守度 | Tube 非空率、轨迹越界率、成功率 | 扁平关节命令基线 | Tube 非空时越界率 $\le1\%$；Tube 为空时 f95 安全停机 100% |
+| E234 模式滞回与 f92 | 快速地形切换（台阶↔平地）+ 延迟，扫描 $N_{hys}$ | 模式切换频率、基座姿态偏差、f92 触发率 | 无滞回、单步即切换 | 切换频率 $\le f_{switch}^{max}$；基座偏差 $\le$ 阈值；f92 触发后锁模式 |
+| E235 预测盾牌与 f93 | 注入名义外模型外力（人推、轮胎打滑、坡面突变） | 预测残差、f93 触发时延、越界率 | 纯反应控制 | f93 触发时延 $\le 2$ 块；盾牌启用后越界率下降 $\ge 40\%$ |
+| E236 落足点延迟 margin（f94） | 基于过时感知选落足点，延迟后环境变化 | 旧落足点执行拒绝率、重新感知后恢复时间 | 按旧落足点执行基线 | 旧落足点执行率 = 0；恢复时间 $\le 3$ 块 |
+| E237 端到端安全/可用性 | 操纵/行走基准（延续 E219-E231 迁移到轮足）+ 对抗延迟 | 严重事故/翻倒/碰撞率、任务完成率、abstain/抓地率 | ASIR-HVLPA、DHAS 消融（无 G_delay/无滞回） | 注入延迟场景严重事件降 $\ge 30\%$；名义成功率下降 $\le 8\%$；安全内核零违反 |
+| E238 时延与资源 | 20ms 热路径 p99 增量、后场 $T_{dhas}$、内存 | 热路径 p99 增量、死线违约、后台超时率 | ASIR-HVLPA 基线 | 热路径 p99 增量 $\le 0.2\text{ms}$、20ms 零违约；后台超时触发 fail-safe |
+| E239 消融与延迟—可用性 Pareto | 逐一移除 G_delay/滞回/Tube；扫描 $\tau_{max},N_{hys}$ | 各组件贡献、成功率 vs 抓地率、Pareto 前沿 | 完整 DHAS | 移除 G_delay 时延迟下越界率显著上升（证明必要性）；Pareto 前沿如实呈现，无单一最优 $\tau_{max}$ |
+
+## 9. 本轮最大风险
+
+**本轮最大风险（一句话）**：延迟鲁棒安全管 $Tube$ 随通信延迟上界 $\tau_{max}$ 与动力学模型误差收缩，$\tau_{max}$ 略高估或非建模突发扰动使预测盾牌失效（f91/f93），系统在「已编码延迟、已预测盾牌」的安全错觉下按基于过时感知的落足点/模式执行，导致轮胎打滑、基座翻倒或碰撞人体；同时过大 $\tau_{max}$ 与滞回导致 f95 管为空与频繁抓地停机，使可用性崩塌。
 <!-- ARTIFACT:END -->

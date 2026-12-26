@@ -1,0 +1,58 @@
+{
+  "torque_toy": {
+    "no_filter": {
+      "peak_force_N": 12.713,
+      "impulse_Ns": 4.4432,
+      "force_sat_steps": 0,
+      "vel_sat_steps": 0
+    },
+    "force_only_1N": {
+      "peak_force_N": 3.197,
+      "impulse_Ns": 0.6063,
+      "force_sat_steps": 500,
+      "vel_sat_steps": 0
+    },
+    "force_1N_plus_speed_0.01": {
+      "peak_force_N": 1.464,
+      "impulse_Ns": 0.4917,
+      "force_sat_steps": 500,
+      "vel_sat_steps": 32
+    },
+    "gentle_1N_speed_0.005": {
+      "peak_force_N": 1.291,
+      "impulse_Ns": 0.4905,
+      "force_sat_steps": 500,
+      "vel_sat_steps": 35
+    },
+    "fragile_0.5N_speed_0.005": {
+      "peak_force_N": 1.246,
+      "impulse_Ns": 0.233,
+      "force_sat_steps": 500,
+      "vel_sat_steps": 99
+    },
+    "standard_5N_speed_0.02": {
+      "peak_force_N": 5.622,
+      "impulse_Ns": 2.1761,
+      "force_sat_steps": 500,
+      "vel_sat_steps": 71
+    }
+  },
+  "voice_gate": {
+    "strict_tau0.80_delta0.35": {
+      "no_gate_false_actuation": 0.2155,
+      "gate_false_actuation": 0.0272,
+      "gate_accept_rate": 0.1371,
+      "gate_clarify_or_hold_rate": 0.8629
+    },
+    "relaxed_tau0.65_delta0.50": {
+      "no_gate_false_actuation": 0.2189,
+      "gate_false_actuation": 0.0759,
+      "gate_accept_rate": 0.3482,
+      "gate_clarify_or_hold_rate": 0.6519
+    },
+    "no_gate_reference": {
+      "p_correct": 0.78,
+      "false_actuation": 0.22
+    }
+  }
+}
