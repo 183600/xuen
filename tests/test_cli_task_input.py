@@ -13,7 +13,7 @@ import os
 repo_root = os.path.abspath(os.path.dirname(__file__).rsplit('tests', 1)[0])
 if repo_root not in sys.path:
     sys.path.insert(0, repo_root)
-from ..xuen.xuen import main
+from xuen import cli
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = str(ROOT / "config.example.yaml")
