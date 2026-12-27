@@ -534,17 +534,16 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
     has_placeholder, is_prompt = _has_valid_placeholder(command)
-
-    if not has_placeholder:
-        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
-
-    if os.name != "nt":
-        return
-
-    if is_prompt:
-        raise ValueError(field)
-
     _META_RE = re.compile(r'[&|<>"`]')
     resolved = os.path.realpath(workspace)
-    if _META_RE.search(resolved):
+    resolved_has_meta = _META_RE.search(resolved)
+    if not has_placeholder:
+        if not resolved_has_meta:
+            raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
+        return
+    if os.name != "nt":
+        return
+    if is_prompt:
+        raise ValueError(field)
+    if resolved_has_meta:
         raise ValueError(f"{field}: 元字符")

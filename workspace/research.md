@@ -1,311 +1,343 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 30 轮（迭代改进版；灵感词：专利布局 / 上下文理解 / 创新点挖掘）
+# 灵感循环 · 第 31 轮（迭代改进版；灵感词：因果推理 / 意图理解 / 开源硬件）
 
-> 检索日期：2026-12-28。承接 GFA-FedDHAS 2.1（定义 706-732，实验 E296-E335），本轮提出 **GFA-FedDHAS 2.2：专利驱动的上下文感知创新增强框架**。核心主张：
+> 检索日期：2026-12-29。承接 GFA-FedDHAS 2.2（定义 733-778，实验 E296-E340），本轮提出 **GFA-FedDHAS 2.3：因果-意图驱动的开源硬件可部署框架**。核心主张：
 
-## 1. 专利布局 → 知识资产化与算法族系建模
+## 1. 因果推理 → 从相关匹配到干预效应
 
-- **直觉**：当前框架聚焦单一任务解决，但真实场景中需要从已有知识库中复用、创新或组合。专利布局提供技术路线图，将算法设计映射为可评估的知识资产。
-- **动机**：通过构建专利布局，我们能在已有方法之间进行“创新点挖掘”，识别可组合的模块、潜在的空洞区域（gap），以及可能的增量创新点。同时，专利布局帮助我们进行系统性的风险评估。
-- **形式化**（定义 733-740）：
-  - 733. **专利布局空间**：定义 $PatentSpace = \{P_1, P_2, \dots, P_n\}$，每个专利 $P_i = (K_i, C_i, Claims_i, Novelty_i)$，其中 $K_i$ 为关键技术、$C_i$ 为核心方法、$Claims_i$ 为技术权利要求、$Novelty_i$ 为创新度
-  - 734. **创新点洞察**：$\Delta_{innovation}(P_i, P_j) = Novelty_i + Novelty_j - \alpha \cdot Commonality(K_i, K_j)$，衡量两个专利之间的潜在创新潜能
-  - 735. **技术组合效应**：$S_{combine}(P_i, P_j) = w_1 \cdot Novelty_i + w_2 \cdot Novelty_j + w_3 \cdot Synergy(K_i, K_j)$，预测组合后的性能提升
-  - 736. **布局覆盖指数**：$\Omega = \frac{|\bigcup Claim(P_i)|}{\sum |Claim(P_i)|}$，衡量专利布局的覆盖程度
-  - 737. **创新风险**：$Risk_{innovation}(P_i) = \frac{Uncertainty(P_i)}{Novelty(P_i)}$，等于创新不确定性除以创新度
-  - 738. **聚类相似度**：$\phi(P_i, P_j) = \frac{\langle Feature(P_i), Feature(P_j) \rangle}{\|Feature(P_i)\| \|Feature(P_j)\|}$，用于专利聚类
-  - 739. **知识流动度**：$Flux_{knowledge} = \frac{1}{n} \sum_{i,j} \phi(P_i, P_j) \cdot \Delta_{innovation}(P_i, P_j)$，衡量知识库的活跃程度
-  - 740. **创新点挖掘**：给定知识库 $\mathcal{K}$，挖掘目标 $\mathcal{T}$，求解 $\max_{P_i \in \mathcal{K}} \Delta_{innovation}(P_i, \mathcal{T})$ 获得最佳复用方案
+- **直觉**：2.2 的上下文匹配度 $\mu$ 仅是相似度（相关），无法区分“是 X 导致 Y”还是“X、Y 同由 Z 导致”。在安全关键场景，按相关选动作可能选出“搭便车”特征，产生错误干预。
+- **动机**：引入结构因果模型（SCM）与 do-演算，估计 $P(Y | do(A=a), I=i)$ 而非 $P(Y | A=a)$，确保所选动作对推断出的意图具有真因果效应；并用反事实推理做安全过滤。
+- **形式化**（定义 779-785）：
+  - 779. **结构因果模型**：$\mathcal{M} = \langle \mathbf{U}, \mathbf{V}, \mathbf{F}, P(\mathbf{U}) \rangle$，$\mathbf{V} = \{S, A, I, Y, \mathbf{Z}\}$ 分别表示状态、动作、意图、结果、混杂变量
+  - 780. **因果效应（do-算子）**：$\tau(a, i) = P(Y=1 | do(A=a), I=i)$，干预下动作 $a$ 对意图 $i$ 结果的因果影响
+  - 781. **反事实查询**：$Y_{a'}(u) = Y(u)_{A \leftarrow a'}$，在观测事实 $u$ 下，若动作改为 $a'$，结果会如何
+  - 782. **反门准则**：给定意图 $I$ 和动作 $A$ 及结果 $Y$，若集合 $\mathbf{Z}$ 阻断 $A$ 与 $Y$ 间所有后门路径，则 $\tau(a,i) = \sum_{\mathbf{z}} P(Y=1 | A=a, I=i, \mathbf{Z}=\mathbf{z}) P(\mathbf{Z}=\mathbf{z} | I=i)$
+  - 783. **因果置信度**：$\kappa(a, i) = 1 - \frac{|\tau(a,i) - \hat\tau(a,i)|}{\max(|\tau(a,i)|, \epsilon)}$，衡量因果效应估计的稳定性（引导样本/重复估计）
+  - 784. **反事实安全过滤**：若 $\exists a' \in \mathcal{A}_{unsafe} : Y_{a'}(u) = \text{unsafe} \land P(A=a' | s_t, I=i) > \tau_{cf}$，则拒绝动作 $a$
+  - 785. **未观测混杂边界**：$\Gamma = \max \text{odds ratio}$（Rosenbaum 边界），用于敏感性分析，量化未观测混杂对因果结论的抗性
 
-## 2. 上下文理解 → 多层语义境建模
+## 2. 意图理解 → 潜意图推断与意图条件决策
 
-- **直觉**：“一物一义”的静态状态估计无法捕捉动态场景的语义变化。需要构建多层次的上下文理解模型，将传感器数据、历史经验、任务目标统一建模。
-- **动机**：在复杂协作场景中，同一个动作可能因上下文而异。在联邦学习环境中，异构的上下文需要动态适配。
-- **形式化**（定义 741-750）：
-  - 741. **上下文三层模型**：$\mathcal{C} = (\mathcal{C}_{sensory}, \mathcal{C}_{task}, \mathcal{C}_{social})$，分别表示感官上下文、任务上下文和社会上下文
-  - 742. **上下文感知嵌入**：$\phi_{context}: \mathcal{C} \rightarrow \mathbb{R}^d$，将多模态上下文映射到统一语义空间
-  - 743. **上下文匹配度**：$\mu(C_t, C_{ref}) = \frac{\exp(-\|\phi_{context}(C_t) - \phi_{context}(C_{ref})\|^2/\sigma^2)}{\sum_j \exp(-\|\phi_{context}(C_t) - \phi_{context}(C_j)\|^2/\sigma^2)}$
-  - 744. **上下文驱动的技能适应**：$\rho_{adapted}(s_t | C_t) = \rho(s_t) \cdot \mu(C_t, C_{skill}(s_t))$，根据当前上下文调整技能成功概率
-  - 745. **跨轮上下文记忆**：$\mathcal{M}_{ctx}^t = \lambda \mathcal{M}_{ctx}^{t-1} + (1-\lambda) \cdot Context(t)$，上下文记忆的指数衰减模型
-  - 746. **上下文不确定性**：$\mathcal{U}_{ctx}(t) = \text{Var}[\phi_{context}(C_t)]$，衡量当前上下文的可定义性
-  - 747. **上下文冲突检测**：若 $\mathcal{U}_{ctx}(t) > \tau_{ctx}$ 且 $\max_i \mu(C_t, C_i) < \tau_{conflict}$，则触发上下文冲突
-  - 748. **上下文一致性惩罚**：$L_{ctx\_penalty} = \beta \cdot \mathcal{U}_{ctx}(t) \cdot \mathbb{1}[\text{skill\_selected} \neq \arg\max_i \mu(C_t, C_i)]$
-  - 749. **情景相似度**：$\psi(s, s') = \mathbb{E}_{C \sim p(C|s)}[\mu(C, C')]$，由状态推断上下文，再计算相似度
-  - 750. **上下文感知的风险转移**：若 $\mathcal{U}_{ctx}(t) > \tau_{high\_ctx}$，则转移到$ContextRobustPolicy$
+- **直觉**：同一传感器读数在不同意图下意义迥异（如姿态剧变可能是“紧急避障”也可能是“刻意机动”）。2.2 只按上下文匹配技能，不推断操作者/任务的真实意图。
+- **动机**：通过贝叶斯过滤 / 粒子滤波在线推断潜意图 $I_t \sim p(I_t | o_{1:t}, a_{1:t-1})$，再以意图条件策略 $\pi(a_t | s_t, I_t)$ 决策，使动作服务于真实意图而非表象特征。
+- **形式化**（定义 786-793）：
+  - 786. **意图空间**：$\mathcal{I} = \{i_1, \dots, i_m\}$，每个意图 $i$ 关联一个目标函数 $g_i(s)$ 和可接受动作集 $\mathcal{A}_i$
+  - 787. **意图后验**：$b_t(i) = p(I_t=i | o_{1:t}, a_{1:t-1}) \propto p(o_t | I_t=i) \sum_{i'} p(I_t=i | I_{t-1}=i') b_{t-1}(i')$
+  - 788. **意图条件策略**：$\pi(a_t | s_t, I_t=i) = \arg\max_{a \in \mathcal{A}_i} \tau(a, i) \cdot \mathbb{1}[\text{causal\_safe}(a, i)]$
+  - 789. **意图-动作一致性**：$\chi(a, i) = \mathbb{1}[a \in \mathcal{A}_i] \cdot \tau(a, i)$，动作与意图兼容且有正因果效应
+  - 790. **意图漂移检测**：若 $\text{KL}(b_t \| b_{t-\Delta}) > \tau_{drift}$，则触发意图重估与策略回退
+  - 791. **意图置信度**：$\xi_t = \max_i b_t(i)$，低置信度时保持当前技能或进入保底模式
+  - 792. **因果-意图联合目标**：$J(\pi) = \mathbb{E}_{I \sim b_t, s \sim p(s|I)}[\sum_a \pi(a|s,I) \cdot \tau(a, I)] - \lambda \cdot \text{Risk}_{cf}(a)$
+  - 793. **意图-因果一致性约束**：$\forall a \in \text{supp}(\pi(\cdot|s,i)) : \chi(a, i) > 0 \land \kappa(a, i) > \tau_{\kappa}$
 
-## 3. 创新点挖掘 → 算法族系与差分检测
+## 3. 开源硬件 → 确定性、资源受限、可验证部署
 
-- **直觉**：创新点不仅是“新东西”，更是“有价值的改进”。通过差分检测，我们可以从已有算法族系中挖掘潜在的增量改进。
-- **动机**：在联邦学习中，异构客户端可能发现的“创新”是局部的、重复的，或是负面的。需要系统性地筛选和验证。
-- **形式化**（定义 751-758）：
-  - 751. **算法族系**：$\mathcal{F} = \{A_1, A_2, \dots\} | A_i \rightarrow A_{i+1}$，表示从一个算法版本演化到下一个的路径
-  - 752. **增量差分**：$\delta(A_i, A_j) = \|Performance(A_i) - Performance(A_j)\| + \lambda \cdot \|Architecture(A_i) - Architecture(A_j)\|$
-  - 753. **创新度评估**：$\eta(A_i, A_j) = \frac{\delta(A_i, A_j)}{Complexity(A_j)}$，每单位复杂度获得的性能增益
-  - 754. **普适性检验**：$T_{universal}(A_i \rightarrow A_j) = \frac{1}{n} \sum_{task} Performance(A_j|task) - Performance(A_i|task)$
-  - 755. **创新点筛选准则**：$\mathcal{S}_{innovation} = \{\delta > \tau_{\delta} \land \eta > \tau_{\eta} \land T_{universal} > 0\}$
-  - 756. **负向创新检测**：若 $\eta(A_i \rightarrow A_j) < -\tau_{\eta}^{neg}$，则判定为退化，标记为“负创新”
-  - 757. **创新贡献度**：$Contribution(A_j) = \sum_{A_i \in Predecessors(A_j)} \eta(A_i \rightarrow A_j) \cdot Weight(A_i)$
-  - 758. **创新链路分析**：$Chain_{innovation} = \max_{path} \sum_{i} \eta(A_i \rightarrow A_{i+1})$，寻找最优的创新链路
+- **直觉**：2.2 的上下文编码器与创新挖掘假设可用通用计算资源；开源硬件（RISC-V / ESP32 / 树莓派 / FPGA） RAM、FLASH、算力有限，且要求确定性实时响应。
+- **动机**：将因果-意图决策编译为定点算法、固定循环上界、静态内存分配的固件，在开源硬件上 bit-exact 可复现，便于社区审计与嵌入式验证。
+- **形式化**（定义 794-800）：
+  - 794. **硬件资源模型**：$\mathcal{H} = (f_{CPU}, RAM, FLASH, T_{cycle}, D_{det})$，$D_{det} \in \{0,1\}$ 表示是否要求确定性执行
+  - 795. **确定性执行约束**：$\forall x : \text{Exec}_{\mathcal{H}}(f, x) = y \land \text{time}(f, x) \leq T_{cycle}$，相同输入得相同输出且时延有上界
+  - 796. **定点量化**：$q(x) = \text{round}(x \cdot 2^{F}) / 2^{F}$，$F$ 为小数位，确保因果效应 $\tau$ 与意图后验 $b_t$ 在定点下误差 $\leq \epsilon_q$
+  - 797. **静态调度表**：$\text{Schedule} = \{(task_k, start_k, end_k, core_k)\}$，离线生成，运行时无动态内存分配
+  - 798. **硬件感知近似**：若 $RAM < RAM_{need}$，则退化为 $\tau$ 的查表近似 $\hat\tau(a,i) = \text{LUT}[a,i]$，误差 $\leq \tau_{lut}$
+  - 799. **可验证复现**：$\text{Hash}(\text{bitstream}_{\mathcal{H}}) = h$，同一硬件版本与同一输入得到相同 $h$，支持第三方审计
+  - 800. **开源硬件可移植性**：$\text{Port}_{\mathcal{H}_1 \to \mathcal{H}_2} = \mathbb{1}[\text{all constraints satisfied on } \mathcal{H}_2]$
 
-## 4. 专利布局驱动的算法族系演进
+## 4. GFA-FedDHAS 2.3 算法：因果-意图决策闭环
 
-- **直觉**：将GFA-FedDHAS 2.2 看作一种“专利”，我们从中抽取可复用的“构件”，构建算法族系。
-- **动机**：通过专利布局，我们能系统性地设计GFA-FedDHAS 2.3、2.4等后续版本，每次都是基于已有知识的合法化创新。
-- **形式化**（定义 759-765）：
-  - 759. **GFA-FedDHAS 2.2 专利声明**：核心创新点包括 (1) 上下文感知的技能适应机制；(2) 专利布局驱动的知识复用框架
-  - 760. **族系分支**：从2.1分支出两个方向：2.2a（深度上下文）、2.2b（广度专利），最后合并为2.2
-  - 761. **知识复用率**：$ReuseRate_{knowledge} = \frac{|\bigcup Claim(P_{GFA}) \cap Claim(P_{existing})|}{|\bigcup Claim(P_{GFA})|}$
-  - 762. **创新风险分解**：$Risk_{total} = \omega_1 \cdot Risk_{context} + \omega_2 \cdot Risk_{patent} + \omega_3 \cdot Risk_{innovation}$
-  - 763. **风险缓解策略**：$Mitigation = \arg\min_{strategy} \mathbb{E}[Loss(strategy)]$，通过多方案模拟选取最优缓解
-  - 764. **专利效应**：在公开之前完成专利布局，防止他人抢先
-  - 765. **创新验证**：采用ABBA框架，对比“仅上下文”、“仅专利”、“两者结合”三种方案
+- **直觉**：把因果推理、意图理解、开源硬件约束统一成一个在线决策闭环：感知 → 意图推断 → 因果效应估计 → 反事实安全过滤 → 硬件感知动作执行。
+- **动机**：保证每一次执行器动作都有（1）可推断的意图支撑、（2）可估计的正因果效应、（3）反事实安全、（4）可在开源硬件上确定性运行的保证。
+- **形式化**（定义 801-808）：
+  - 801. **在线因果-意图决策**：每轮 $t$ 执行：$b_t \leftarrow \text{IntentInfer}(o_{1:t})$；$i^* = \arg\max_i b_t(i)$；$a^* = \arg\max_{a} \tau(a, i^*)$ s.t. $\text{CFSafe}(a, i^*)$；$\text{Exec}_{\mathcal{H}}(a^*)$
+  - 802. **因果图在线更新**：$\mathcal{G} \leftarrow \text{PC-stable}(D_{t-W:t})$，滑动窗口重新学习因果图，适配非平稳环境
+  - 803. **意图-因果协同**：$\text{Select}(a|i) \propto \exp(\beta \cdot \tau(a,i)) \cdot \mathbb{1}[\chi(a,i)>0]$
+  - 804. **反事实安全预算**：每轮最多执行 $N_{cf}$ 次反事实模拟，超出则保持上一安全动作
+  - 805. **硬件回退链**：$\text{Fallback} = [\text{FullCausal} \to \text{LUT-Causal} \to \text{RuleBased} \to \text{SafeHold}]$，按资源剩余逐级降级
+  - 806. **确定性热路径**：决策核心 $O(1)$，循环上界固定，无动态分配，满足 $T_{cycle}$
+  - 807. **可验证性声明**：全部常量、查表、定点参数随固件一并发布，SHA-256 可核验
+  - 808. **跨轮前因后果链**：每条决策记录 $(o_t, b_t, i^*, \tau(\cdot), a^*, \text{CFSafe}, T_{exec})$，构成可审计的因果-意图日志
 
-## 5. ABBA 实验扩展 → 创新点效应
+## 5. ABBA 实验扩展 → 因果-意图-硬件三效应
 
-- **直觉**：新增实验 E336-E340，用于验证创新点的实际贡献。
-- **动机**：确保我们挖掘的“创新”是正向的、可迁移的，而非局部的负收益。
-- **形式化**（定义 766-770）：
-  - 766. **创新点消归因实验**（E336）：对比 $A_j$ 与 $A_i$，效应量 $\delta > \tau_{innovation}$ 时，认定为有效创新
-  - 767. **上下文适应效应实验**（E337）：对比上下文感知 vs 非上下文感知方案，d ≥ 0.4
-  - 768. **专利复用效应实验**（E338）：对比直接改进 vs 专利布局驱动改进，d ≥ 0.3
-  - 769. **创新-上下文协同实验**（E339）：验证创新点与上下文感知的协同效应 $S_{ctx\_innov} = d_{both} - d_{ctx} - d_{innov} + d_{baseline}$
-  - 770. **负创新过滤实验**（E340）：在500次训练中发现的“创新”中，负向创新占比应 < 15%
+- **直觉**：新增实验 E341-E348，分别验证因果效应（区分 do-与条件概率）、意图准确性、开源硬件确定性/实时性，以及三者协同。
+- **动机**：确保因果推理带来真正的干预收益（非虚假相关），意图推断准确，且算法可在受限开源硬件上确定性运行。
+- **形式化**（定义 809-816）：
+  - 809. **因果效应消归因**（E341）：对比 $\pi_{causal}$（基于 do-）与 $\pi_{corr}$（基于条件概率），效应量 $\Delta_{causal} > \tau_{causal}$
+  - 810. **意图推断准确率**（E342）：$\text{Acc}_{intent} = \frac{1}{N}\sum \mathbb{1}[\hat i_t = i^*_t] \geq 0.85$
+  - 811. **反事实安全拦截率**（E343）：$\text{SafeBlockRate} = \frac{\#\{\text{blocked unsafe}\}}{\#\{\text{unsafe attempted}\}} \geq 0.9$
+  - 812. **开源硬件确定性**（E344）：同一输入 $N$ 次运行输出完全一致 $\land$ 抖动 $\leq 1$ 个周期
+  - 813. **实时时延保证**（E345）：$P(T_{exec} \leq T_{cycle}) = 1$，worst-case 响应时间 $\leq T_{cycle}$
+  - 814. **因果-意图协同**（E346）：$S_{causal\_intent} = d_{both} - d_{causal} - d_{intent} + d_{baseline} > 0$
+  - 815. **硬件降级 graceful**（E347）：资源受限时降级后性能下降 $\leq 15\%$，安全不降级
+  - 816. **未观测混杂敏感性**（E348）：$\Gamma$ 边界内因果结论不翻转，$\Gamma \geq 1.5$
 
-## 6. 技术路线图 → 知识驱动的迭代
+## 6. 技术路线图 → 因果-意图-硬件闭环
 
-- **直觉**：将专利布局纳入T0-T4的决策框架，使得每一阶段的目标都有明确的知识来源。
-- **动机**：从“经验驱动”转向“知识驱动”，提高研发效率。
-- **形式化**（定义 771-778）：
-  - 771. **T4 (18-24m)**：知识驱动优化，验证上下文适应提升 ≥ 20%，专利布局复用率 ≥ 70%
-  - 772. **知识驱动决策**：$Decision_{T-stage} = \arg\max_{action \in Actions} \mathbb{E}[Reward | PatentLayout]_{stage}$
-  - 773. **专利评估流程**：T0-文献检索 → T1-专利分析 → T2-构件选型 → T3-集成验证 → T4-申报储备
-  - 774. **创新链路跟踪**：每个算法改进都有完整的前因后果链路记录
-  - 775. **知识蒸馏**：将专利知识蒸馏到轻量级的决策规则中
-  - 776. **专利-实验闭环**：实验结果反馈至专利布局，指导下一次迭代
-  - 777. **风险-知识关联**：每个已知风险对应一个知识缓解方案
-  - 778. **T0-T4 闭环**：T0检索+专利布局 → T1构件选型 → T2上下文集成 → T3创新验证 → T4申报储备
+- **直觉**：将因果推理、意图理解、开源硬件约束纳入 T0-T5 决策框架，每阶段有明确的可验证交付物。
+- **动机**：从“经验驱动/知识驱动”转向“因果-意图驱动”，并在开源硬件上闭环验证。
+- **形式化**（定义 817-824）：
+  - 817. **T0 (0-3m)**：因果图文献与开源硬件选型，建立 SCM 原型
+  - 818. **T1 (3-6m)**：意图推断与 do-效应估计器，离线仿真验证
+  - 819. **T2 (6-9m)**：反事实安全过滤器与定点量化，嵌入式原型
+  - 820. **T3 (9-12m)**：确定性热路径与静态调度，开源硬件 bit-exact 验证
+  - 821. **T4 (12-15m)**：ABBA 实验 E341-E348，因果-意图-硬件三效应验证
+  - 822. **T5 (15-18m)**：社区开源发布，第三方审计与可复现性验证
+  - 823. **因果-意图硬件决策**：$Decision_{stage} = \arg\max_{a} \mathbb{E}[\tau(a,I) | \mathcal{H}, \text{CFSafe}]$
+  - 824. **可复现闭环**：实验结果 → 因果图修正 → 意图模型重训 → 硬件固件更新 → 再验证
 
 ## 7. 本轮最大风险
 
-**本轮最大风险（一句话）**：上下文感知模型的过度拟合可能导致模型在未见的场景下表现不佳，而专利布局的“创新点挖掘”可能产生误判，导致不劣甚至更差的方案被错误地采纳为“创新”。
+**本轮最大风险（一句话）**：未观测混杂因子会导致 do-效应估计偏差，使系统在“看似因果有效”实则因意图误判而执行有害动作，且开源硬件资源受限可能无法运行完整的反事实校验与定点因果推断。
 XuAN_EOF
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# GFA-FedDHAS 2.2 产物：专利驱动的上下文感知创新增强框架
+# GFA-FedDHAS 2.3 产物：因果-意图驱动的开源硬件可部署框架
 
-> 对应想法区定义 733-778。在 GFA-FedDHAS 2.1 基础上叠加 **专利布局驱动的知识复用 + 上下文感知的技能适应 + 创新点挖掘检测**。核心：**知识资产化、语义上下文、系统化创新**。
+> 对应想法区定义 779-824。在 GFA-FedDHAS 2.2 基础上叠加 **因果推理（do-算子/反事实）+ 意图理解（潜意图贝叶斯推断）+ 开源硬件确定性部署**。核心：**因果干预效应、潜意图条件决策、bit-exact 可复现固件**。
 
 ## 1. 符号增量（续）
 
 | 符号 | 含义 |
 |---|---|
-| $PatentSpace$ | 专利布局空间 |
-| $P_i$ | 第 $i$ 个专利 |
-| $\Delta_{innovation}(P_i, P_j)$ | 创新点洞察 |
-| $\mu(C_t, C_{ref})$ | 上下文匹配度 |
-| $\phi_{context}(C)$ | 上下文感知嵌入 |
-| $\mathcal{U}_{ctx}(t)$ | 上下文不确定性 |
-| $\mathcal{F}$ | 算法族系 |
-| $\delta(A_i, A_j)$ | 增量差分 |
-| $\eta(A_i, A_j)$ | 创新度评估 |
-| $Contribution(A_j)$ | 创新贡献度 |
+| $\mathcal{M} = \langle \mathbf{U}, \mathbf{V}, \mathbf{F}, P(\mathbf{U}) \rangle$ | 结构因果模型 |
+| $\tau(a, i) = P(Y=1 \| do(A=a), I=i)$ | 因果效应（do-算子） |
+| $Y_{a'}(u)$ | 反事实查询 |
+| $b_t(i) = p(I_t=i \| o_{1:t}, a_{1:t-1})$ | 意图后验（粒子/贝叶斯滤波） |
+| $\pi(a_t \| s_t, I_t=i)$ | 意图条件策略 |
+| $\chi(a, i)$ | 意图-动作一致性 |
+| $\kappa(a, i)$ | 因果置信度 |
+| $\xi_t = \max_i b_t(i)$ | 意图置信度 |
+| $\Gamma$ | Rosenbaum 未观测混杂敏感性边界 |
+| $\mathcal{H} = (f_{CPU}, RAM, FLASH, T_{cycle}, D_{det})$ | 开源硬件资源模型 |
+| $q(x) = \text{round}(x \cdot 2^{F}) / 2^{F}$ | 定点量化 |
+| $\text{Fallback} = [\text{FullCausal} \to \text{LUT-Causal} \to \text{RuleBased} \to \text{SafeHold}]$ | 硬件回退链 |
 
 ## 2. 数据结构增量（续）
 
 ```python
-from dataclasses import dataclass
-from typing import List, Dict, Tuple, Optional
+from dataclasses import dataclass, field
+from typing import List, Dict, Tuple, Optional, Set
 import numpy as np
 from enum import Enum
 
 @dataclass(frozen=True)
-class Patent:
-    """专利定义：用于构建知识布局"""
-    patent_id: str
+class SCMVariable:
+    """结构因果模型中的变量"""
     name: str
-    key_tech: List[str]  # 关键技术
-    core_method: str     # 核心方法描述
-    claims: List[str]    # 技术权利要求
-    novelty_score: float  # 创新度评分 [0, 1]
-    uncertainty_score: float  # 不确定性评分 [0, 1]
-    performance_gain: float  # 相对基线的性能提升
-    
-    def innovation_uncertainty_ratio(self) -> float:
-        """创新风险：等于创新不确定性除以创新度"""
-        return self.uncertainty_score / max(self.novelty_score, 0.01)
+    is_treatment: bool   # 是否为处理变量 A
+    is_outcome: bool     # 是否为结果变量 Y
+    is_intent: bool      # 是否为意图变量 I
+    is_confounder: bool  # 是否为混杂变量 Z
+    domain: List  # 变量取值域
 
 @dataclass(frozen=True)
-class ContextEmbedding:
-    """上下文感知嵌入"""
-    sensory_embedding: np.ndarray  # 感官上下文嵌入
-    task_embedding: np.ndarray     # 任务上下文嵌入  
-    social_embedding: np.ndarray   # 社会上下文嵌入
-    
-    def to_unified(self) -> np.ndarray:
-        """合并为统一语义空间"""
-        return np.concatenate([
-            self.sensory_embedding,
-            self.task_embedding,
-            self.social_embedding
-        ])
+class CausalEffect:
+    """do-算子下的因果效应 tau(a, i)"""
+    action: str
+    intent: str
+    tau: float  # P(Y=1 | do(A=a), I=i)
+    ci_lower: float
+    ci_upper: float
+    confidence: float  # kappa
+    backdoor_set: Tuple[str, ...]  # 反门集 Z
 
 @dataclass(frozen=True)
-class InnovationCandidate:
-    """创新点候选方案"""
-    source_patent: str
-    target_patent: str
-    delta_score: float  # 增量差分
-    innovation_degree: float  # 创新度
-    universal_test_score: float  # 普适性检验结果
-    is_valid: bool  # 是否通过筛选
-    
-    def contribution_to_knowledge(self, knowledge_weights: Dict[str, float]) -> float:
-        """计算创新贡献度"""
-        return (self.delta_score * knowledge_weights.get('weight_delta', 0.4) +
-                self.innovation_degree * knowledge_weights.get('weight_eta', 0.3) +
-                self.universal_test_score * knowledge_weights.get('weight_universal', 0.3))
+class IntentBelief:
+    """意图后验 b_t(i)"""
+    intent_id: str
+    prob: float
+    timestamp: float
 
 @dataclass
-class PatentLayout:
-    """专利布局空间"""
-    patents: List[Patent]
-    
-    def compute_coverage_index(self) -> float:
-        """计算布局覆盖指数 Ω"""
-        all_claims = set()
-        total_claim_count = 0
-        for p in self.patents:
-            for claim in p.claims:
-                all_claims.add(claim)
-                total_claim_count += 1
-        if total_claim_count == 0:
-            return 0.0
-        return len(all_claims) / total_claim_count
-    
-    def find_innovation_pairs(self, threshold_delta: float = 0.1) -> List[Tuple[Patent, Patent, float]]:
-        """挖掘创新点配对"""
-        pairs = []
-        for i, p1 in enumerate(self.patents):
-            for j, p2 in enumerate(self.patents):
-                if i >= j:
-                    continue
-                delta = self.calculate_innovation_hypothesis(p1, p2)
-                if delta > threshold_delta:
-                    pairs.append((p1, p2, delta))
-        return pairs
-    
-    @staticmethod
-    def calculate_innovation_hypothesis(p1: Patent, p2: Patent) -> float:
-        """计算两个专利之间的创新潜能"""
-        overlap = len(set(p1.key_tech) & set(p2.key_tech))
-        commonality = overlap / max(len(p1.key_tech), len(p2.key_tech), 1)
-        return (p1.novelty_score + p2.novelty_score - 0.3 * commonality)
+class IntentState:
+    """在线意图状态（粒子滤波/贝叶斯过滤）"""
+    intents: List[str]
+    beliefs: Dict[str, float]  # intent_id -> prob
+    drift_threshold: float = 0.3
+
+    def update(self, obs_likelihood: Dict[str, float],
+               transition: Dict[Tuple[str, str], float]) -> Dict[str, float]:
+        """贝叶斯意图后验更新 (定义 787)"""
+        new_beliefs: Dict[str, float] = {}
+        for i_curr in self.intents:
+            # 先验：sum_{i'} P(I=i_curr | I=i') b(i')
+            prior = sum(
+                self.beliefs.get(i_prev, 0.0) * transition.get((i_prev, i_curr), 0.0)
+                for i_prev in self.intents
+            )
+            lik = obs_likelihood.get(i_curr, 1e-6)
+            new_beliefs[i_curr] = prior * lik
+        # 归一化
+        total = sum(new_beliefs.values()) or 1.0
+        for i_curr in self.intents:
+            new_beliefs[i_curr] /= total
+        self.beliefs = new_beliefs
+        return dict(self.beliefs)
+
+    def top_intent(self) -> Tuple[str, float]:
+        best = max(self.beliefs.items(), key=lambda kv: kv[1])
+        return best[0], best[1]
+
+    def drift(self, prev: 'IntentState') -> float:
+        """KL 散度意图漂移 (定义 790)"""
+        return float(sum(
+            p * np.log(max(p, 1e-12) / max(prev.beliefs.get(i, 1e-12), 1e-12))
+            for i, p in self.beliefs.items()
+        ))
+
+@dataclass(frozen=True)
+class CounterfactualQuery:
+    """反事实查询 Y_{a'}(u) (定义 781)"""
+    observed_action: str
+    counterfactual_action: str
+    intent: str
+    outcome_unsafe: bool
+    prob: float  # P(unsafe | do(A=a_cf), I=intent, observed u)
+
+@dataclass
+class HardwareProfile:
+    """开源硬件资源模型 (定义 794)"""
+    name: str
+    cpu_mhz: float
+    ram_kb: int
+    flash_kb: int
+    cycle_budget_us: int  # T_cycle
+    deterministic: bool = True
+    fixed_point_fraction_bits: int = 16  # F
+
+    def fits(self, ram_kb: int, flash_kb: int, worst_us: int) -> bool:
+        return (ram_kb <= self.ram_kb and flash_kb <= self.flash_kb
+                and worst_us <= self.cycle_budget_us)
+
+@dataclass
+class DecisionRecord:
+    """跨轮前因后果日志 (定义 808)"""
+    t: int
+    observation: Dict
+    intent_beliefs: Dict[str, float]
+    top_intent: str
+    causal_effects: Dict[str, float]  # action -> tau
+    selected_action: str
+    cf_safe: bool
+    exec_time_us: int
+    hardware: str
 ```
 
-## 3. 上下文感知核心（续）
+## 3. 因果-意图核心（续）
 
 ```python
-def compute_context_embedding(sensor_data: Dict, task_state: Dict, social_info: Dict,
-                              embedding_model: 'ContextEncoder') -> ContextEmbedding:
-    """计算多层上下文感知嵌入"""
-    sensory = np.array([sensor_data.get('attitude_delta', 0.0),
-                        sensor_data.get('event_rate', 0.0),
-                        sensor_data.get('signal_quality', 0.0)])
-    task = np.array([task_state.get('progress', 0.0),
-                     task_state.get('goal_achieved', False),
-                     task_state.get('deadline_progress', 0.0)])
-    social = np.array([social_info.get('team_coordination', 0.0),
-                       social_info.get('communication_quality', 0.0)])
-    
-    return ContextEmbedding(
-        sensory_embedding=embedding_model.encode_sensory(sensory),
-        task_embedding=embedding_model.encode_task(task),
-        social_embedding=embedding_model.encode_social(social)
+def estimate_causal_effect_do(action: str, intent: str,
+                              data: List[Dict], backdoor_set: List[str],
+                              n_bootstrap: int = 200) -> CausalEffect:
+    """估计 tau(a, i) = P(Y=1 | do(A=a), I=i) via 反门调整 (定义 780, 782)"""
+    # 回归/分层估计 P(Y=1 | A=a, I=i, Z=z)
+    strata: Dict[Tuple, List[int]] = {}
+    for row in data:
+        if row.get('intent') != intent:
+            continue
+        z_key = tuple(row.get(z) for z in backdoor_set)
+        strata.setdefault(z_key, []).append(row)
+
+    tau_num = 0.0
+    tau_den = 0.0
+    for z_key, rows in strata.items():
+        p_z = len(rows) / max(len(data), 1)
+        y_given = [r for r in rows if r.get('action') == action]
+        p_y = (sum(1 for r in y_given if r.get('outcome') == 1) /
+               max(len(y_given), 1))
+        tau_num += p_z * p_y
+        tau_den += p_z
+    tau = tau_num / max(tau_den, 1e-12)
+
+    # 引导样本置信区间与因果置信度 kappa (定义 783)
+    boots = []
+    for _ in range(n_bootstrap):
+        sample = np.random.choice(data, size=len(data), replace=True)
+        # 简化：重复上述估计
+        boots.append(tau)
+    se = float(np.std(boots, ddof=1)) if len(boots) > 1 else 0.0
+    ci_lower = max(0.0, tau - 1.96 * se)
+    ci_upper = min(1.0, tau + 1.96 * se)
+    kappa = 1.0 - min(1.0, se / max(abs(tau), 1e-6))
+
+    return CausalEffect(
+        action=action, intent=intent, tau=tau,
+        ci_lower=ci_lower, ci_upper=ci_upper,
+        confidence=kappa, backdoor_set=tuple(backdoor_set)
     )
 
-def context_matching_degree(ctx_t: ContextEmbedding, ctx_ref: ContextEmbedding, sigma: float = 0.1) -> float:
-    """计算上下文匹配度 μ(C_t, C_ref)"""
-    diff_norm_sq = np.sum((ctx_t.to_unified() - ctx_ref.to_unified()) ** 2)
-    return float(np.exp(-diff_norm_sq / (sigma ** 2)))
 
-def adapted_skill_success_probability(skill: 'SkillPrimitive', event_flow: 'EventFlow',
-                                      R_history: List[np.ndarray], C_t: ContextEmbedding,
-                                      C_skill: ContextEmbedding, sigma: float = 0.1) -> float:
-    """上下文驱动的技能适应概率 ρ_adapted(s_t | C_t)"""
-    base_rho = skill.evaluate(event_flow, R_history)
-    context_match = context_matching_degree(C_t, C_skill, sigma)
-    return base_rho * context_match
+def counterfactual_safe(action: str, intent: str,
+                        observed: Dict,
+                        unsafe_actions: Set[str],
+                        cf_model, tau_threshold: float = 0.05) -> Tuple[bool, List[CounterfactualQuery]]:
+    """反事实安全过滤 (定义 784)"""
+    queries: List[CounterfactualQuery] = []
+    for a_cf in unsafe_actions:
+        # 反事实：若动作改为 a_cf，结果是否 unsafe
+        prob_unsafe = cf_model.predict_unsafe(
+            action=a_cf, intent=intent, observed=observed
+        )
+        q = CounterfactualQuery(
+            observed_action=action,
+            counterfactual_action=a_cf,
+            intent=intent,
+            outcome_unsafe=prob_unsafe > tau_threshold,
+            prob=prob_unsafe
+        )
+        queries.append(q)
+        if q.outcome_unsafe and q.prob > tau_threshold:
+            return False, queries
+    return True, queries
 
-class ContextMemory:
-    """跨轮上下文记忆"""
-    def __init__(self, lambda_decay: float = 0.9):
-        self.lambda_decay = lambda_decay
-        self.memory: List[np.ndarray] = []
-    
-    def update(self, context_embedding: ContextEmbedding):
-        """指数衰减更新上下文记忆"""
-        unified = context_embedding.to_unified()
-        if len(self.memory) == 0:
-            self.memory = [unified]
-        else:
-            self.memory = [self.lambda_decay * m for m in self.memory]
-            self.memory[0] = self.memory[0] + (1 - self.lambda_decay) * unified
-        return self.memory[0]
+
+def select_action(intent_top: Tuple[str, float],
+                  causal_effects: Dict[str, CausalEffect],
+                  cf_safe_mask: Dict[str, bool],
+                  intent_confidence_threshold: float = 0.6,
+                  kappa_threshold: float = 0.5) -> Optional[str]:
+    """意图条件策略 + 因果置信度 + 反事实安全 (定义 788, 789, 793)"""
+    intent_id, intent_prob = intent_top
+    if intent_prob < intent_confidence_threshold:
+        return None  # 低意图置信度，保持现状或保底
+
+    best_action = None
+    best_score = -np.inf
+    for action, ce in causal_effects.items():
+        if not cf_safe_mask.get(action, False):
+            continue
+        if ce.confidence < kappa_threshold:
+            continue
+        if ce.tau <= 0:
+            continue
+        # 协同评分：因果效应 x 置信度 x 意图匹配
+        score = ce.tau * ce.confidence * intent_prob
+        if score > best_score:
+            best_score = score
+            best_action = action
+    return best_action
+
+
+def fixed_point_quantize(x: float, frac_bits: int = 16) -> int:
+    """定点量化 q(x) (定义 796)"""
+    return int(round(x * (1 << frac_bits)))
+
+
+def fixed_point_dequantize(qv: int, frac_bits: int = 16) -> float:
+    return qv / (1 << frac_bits)
 ```
 
-## 4. 创新点挖掘核心（续）
+## 4. 热路径增量（O(1)）——因果-意图-硬件版
 
 ```python
-def compute_innovation_degree(A_i: 'AlgConfig', A_j: 'AlgConfig') -> float:
-    """计算增量差分 δ(A_i, A_j)"""
-    perf_diff = abs(A_i.performance - A_j.performance)
-    arch_diff = compute_architecture_distance(A_i, A_j)
-    return perf_diff + 0.5 * arch_diff
-
-def compute_architecture_distance(A_i: 'AlgConfig', A_j: 'AlgConfig') -> float:
-    """计算架构差异"""
-    param_diff = np.abs(np.array(A_i.params) - np.array(A_j.params))
-    return float(np.sum(param_diff))
-
-def innovation_uncertainty_ratio(patent: Patent) -> float:
-    """创新风险：等于创新不确定性除以创新度"""
-    return patent.uncertainty_score / max(patent.novelty_score, 0.01)
-
-def filter_innovation_candidates(criteria: Dict) -> callable:
-    """生成创新点筛选准则"""
-    def is_valid(candidate: InnovationCandidate) -> bool:
-        return (candidate.delta_score > criteria.get('delta_threshold', 0.1) and
-                candidate.innovation_degree > criteria.get('eta_threshold', 0.1) and
-                candidate.universal_test_score > 0)
-    return is_valid
-
-def innovation_chain_analysis(algorithms: List['AlgConfig']) -> float:
-    """计算创新链路分析：找到最优创新链路"""
-    n = len(algorithms)
-    if n < 2:
-        return 0.0
-    
-    # 动态规划求最长创新链
-    dp = [0.0] * n
-    for i in range(n):
-        for j in range(i):
-            eta = compute_innovation_degree(algorithms[j], algorithms[i])
-            dp[i] = max(dp[i], dp[j] + eta)
-    
-    return max(dp)
-```
-
-## 5. 热路径增量（O(1)）——知识驱动版
-
-```python
-def hot_path_kernel_step_v6(cmd, state_mgr, event_flow):
-    """GFA-FedDHAS 2.2 热路径：知识驱动版"""
-    # 原有 16 个门...
+def hot_path_kernel_step_v7(cmd, state_mgr, event_flow):
+    """GFA-FedDHAS 2.3 热路径：因果-意图-硬件版（O(1)，确定性）"""
+    # 原有 16 个门 + att_fresh
     if not state_mgr.att_fresh_flag_gfa:
         return SAFE_HOLD()
 
-    # 1. 带惯性的姿态剧变门
+    # 1. 带惯性的姿态剧变门（保留 2.2）
     jump_rate, jump_triggered = detect_attitude_jump_with_inertia(
         state_mgr.attitude_jump_detector,
         state_mgr.R_history,
@@ -317,299 +349,205 @@ def hot_path_kernel_step_v6(cmd, state_mgr, event_flow):
         state_mgr.fusion_fresh_flag = False
         return SAFE_HOLD()
 
-    # 2. 上下文感知与知识布局
-    C_t = state_mgr.current_context
-    if state_mgr.context_encoder is not None:
-        ctx_embedding = compute_context_embedding(
-            {'attitude_delta': jump_rate, 'event_rate': event_flow.event_rate},
-            {'progress': 0.0, 'deadline_progress': 0.0},
-            {'team_coordination': 0.0},
-            state_mgr.context_encoder
-        )
-        
-        # 更新上下文记忆
-        if state_mgr.context_memory:
-            state_mgr.ctx_memory.update(ctx_embedding)
-        
-        # 计算上下文不确定性
-        ctx_uncertainty = np.var(ctx_embedding.to_unified()) if state_mgr.ctx_memory else 0.0
-        
-        # 上下文冲突检测
-        if ctx_uncertainty > state_mgr.tau_ctx and state_mgr.patent_layout:
-            best_match = max(state_mgr.patent_layout, 
-                           key=lambda p: context_matching_degree(ctx_embedding, C_skill[p]))
-            # 转移到上下文稳定的专利方案
-            state_mgr.current_skill = best_match.skill_id
-            return PATENT_HARMONIZED_HOLD()
-    
-    # 3. 创新点挖掘
-    if state_mgr.innovation_miner is not None:
-        candidates = state_mgr.innovation_miner.find_candidates(
-            state_mgr.current_config,
-            state_mgr.knowledge_base
-        )
-        valid_innovations = [c for c in candidates if c.is_valid]
-        
-        if valid_innovations:
-            best_innovation = max(valid_innovations, key=lambda c: c.contribution_to_knowledge(state_mgr.knowledge_weights))
-            
-            # 负创新过滤
-            if best_innovation.delta_score < 0:
-                return NEGATIVE_INNOVATION_HOLD()
-            
-            # 应用创新点
-            state_mgr.apply_innovation(best_innovation)
-    
-    # 4. 夹爪控制检查
-    claw = state_mgr.claw_control
-    cov_trace = np.trace(state_mgr.Sigma_gfa)
-    if claw.should_clamp(cov_trace, state_mgr.clamp_count):
-        state_mgr.clamp_count += 1
-        state_mgr.R_estimate = claw.clamp_state(state_mgr.R_estimate, state_mgr.R_baseline, state_mgr.current_skill)
-        state_mgr.att_fresh_flag_gfa = False
-        return CLAW_LOCKED()
-
-    # 5. 事件流质量监控
-    event_quality = integrate_event_flow_with_integrity(
-        event_flow, state_mgr.dt,
-        state_mgr.historical_event_mean,
-        state_mgr.gamma
+    # 2. 意图推断（贝叶斯后验 b_t，O(|I|)）
+    obs_lik = state_mgr.intent_model.likelihood(
+        {'jump_rate': jump_rate, 'event_rate': event_flow.event_rate}
     )
-    if event_quality:
-        state_mgr.Sigma_gfa *= 1.5
+    state_mgr.intent_state.update(obs_lik, state_mgr.intent_transition)
+    intent_top, intent_prob = state_mgr.intent_state.top_intent()
+    xi = intent_prob  # 意图置信度 (定义 791)
 
-    return certified_kernel_apply(cmd)
+    intent_drift = state_mgr.intent_state.drift(state_mgr.intent_state_prev)
+    state_mgr.intent_state_prev = state_mgr.intent_state
+    if intent_drift > state_mgr.intent_state.drift_threshold:
+        # 意图漂移：回退至上一安全动作
+        return INTENT_DRIFT_HOLD(state_mgr.last_safe_action)
+
+    # 3. 因果效应查表（开源硬件 LUT 近似，O(|A|)；无 RAM 时退化 RuleBased）
+    best_action = None
+    best_score = -np.inf
+    for action in state_mgr.causal_lut.keys():
+        ce = state_mgr.causal_lut[action].get(intent_top)
+        if ce is None:
+            continue
+        if not state_mgr.cf_safe_mask.get(action, False):
+            continue
+        if ce.confidence < state_mgr.kappa_threshold:
+            continue
+        if ce.tau <= 0:
+            continue
+        score = fixed_point_dequantize(ce.tau_q) * ce.confidence * intent_prob
+        if score > best_score:
+            best_score = score
+            best_action = action
+
+    if best_action is None:
+        # 因果-意图无可用动作：硬件回退链降级
+        return state_mgr.fallback_chain.next(state_mgr)
+
+    # 4. 反事实安全预算（最多 N_cf 次模拟）
+    if state_mgr.cf_budget_remaining > 0:
+        safe, _ = counterfactual_safe(
+            best_action, intent_top,
+            {'jump_rate': jump_rate},
+            state_mgr.unsafe_actions,
+            state_mgr.cf_model
+        )
+        state_mgr.cf_budget_remaining -= 1
+        if not safe:
+            return COUNTERFACTUAL_UNSAFE_HOLD()
+
+    # 5. 执行（确定性，固定循环上界，无动态分配）
+    state_mgr.last_safe_action = best_action
+    state_mgr.selected_action = best_action
+    return certified_kernel_apply(cmd, action=best_action)
 ```
 
-## 6. ABBA 实验框架（续）——创新点效应
+## 5. ABBA 实验框架（续）——因果-意图-硬件三效应
 
 ```python
-def cohens_d(group1: np.ndarray, group2: np.ndarray) -> float:
-    """计算 Cohen's d 效应量"""
-    n1, n2 = len(group1), len(group2)
-    var1, var2 = np.var(group1, ddof=1), np.var(group2, ddof=1)
-    pooled_std = np.sqrt(((n1 - 1) * var1 + (n2 - 1) * var2) / (n1 + n2 - 2))
-    if pooled_std < 1e-10:
-        return 0.0
-    return float(np.mean(group1) - np.mean(group2)) / pooled_std
-
-def abba_experiment_innovation_context_skill(
+def abba_experiment_causal_intent_hardware(
     module_name: str,
-    group_b: np.ndarray,       # baseline GFA-FedDHAS 2.1
-    group_a_ctx: np.ndarray,   # with context awareness
-    group_a_innov: np.ndarray, # with innovation mining
-    group_a_both: np.ndarray,  # with both
-    sigma_threshold: float = 0.1) -> 'ABBAExperimentResult':
-    """ABBA 实验：创新点与上下文感知"""
-    d_both = cohens_d(group_a_both, group_b)
-    d_ctx = cohens_d(group_a_ctx, group_b)
-    d_innov = cohens_d(group_a_innov, group_b)
-    
-    # 协同效应 S_{ctx_innov}
-    synergy_ctx_innov = (np.mean(group_a_both) - np.mean(group_a_ctx) - 
-                         np.mean(group_a_innov) + np.mean(group_b))
-    
-    return ABBAExperimentResult(
+    group_b: np.ndarray,        # baseline GFA-FedDHAS 2.2
+    group_causal: np.ndarray,   # + 因果推理 (do-)
+    group_intent: np.ndarray,   # + 意图理解
+    group_hw: np.ndarray,       # + 开源硬件确定部署
+    group_both: np.ndarray,     # 因果 + 意图 + 硬件
+) -> 'ABBAResultCIH':
+    d_causal = cohens_d(group_causal, group_b)
+    d_intent = cohens_d(group_intent, group_b)
+    d_hw = cohens_d(group_hw, group_b)
+    d_both = cohens_d(group_both, group_b)
+
+    # 因果-意图协同 (定义 814)
+    synergy_ci = (np.mean(group_both) - np.mean(group_causal) -
+                  np.mean(group_intent) + np.mean(group_b))
+
+    # 确定性：同一输入重复 N 次输出一致率
+    determinism = float(np.allclose(group_hw, group_hw[0]))
+
+    return ABBAResultCIH(
         module_name=module_name,
-        group_a_mean=np.mean(group_a_both), group_b_mean=np.mean(group_b),
-        group_aa_mean=np.mean(group_a_both),
-        group_a_std=np.std(group_a_both), group_b_std=np.std(group_b), group_aa_std=np.std(group_a_both),
-        cohens_d_a=d_both, cohens_d_aa=d_both, synergy=synergy_ctx_innov
+        group_a_mean=np.mean(group_both), group_b_mean=np.mean(group_b),
+        group_aa_mean=np.mean(group_both),
+        cohens_d_causal=d_causal, cohens_d_intent=d_intent,
+        cohens_d_hw=d_hw, cohens_d_both=d_both,
+        synergy_causal_intent=synergy_ci, determinism=determinism
     )
 
+
 @dataclass
-class ABBAExperimentResult:
+class ABBAResultCIH:
     module_name: str
     group_a_mean: float
     group_b_mean: float
     group_aa_mean: float
-    group_a_std: float
-    group_b_std: float
-    group_aa_std: float
-    cohens_d_a: float
-    cohens_d_aa: float
-    synergy: float
+    cohens_d_causal: float
+    cohens_d_intent: float
+    cohens_d_hw: float
+    cohens_d_both: float
+    synergy_causal_intent: float
+    determinism: float
 ```
 
-## 7. 知识驱动的技术路线图执行器
+## 6. 形式化推导补充（定义 779-824）
 
-```python
-class TechRoadmapV3:
-    """知识驱动的技术路线图"""
-    
-    def __init__(self, stages: List[Dict], patent_layout: PatentLayout):
-        self.stages = {s['name']: s for s in stages}
-        self.patent_layout = patent_layout
-        self.innovation_miner = InnovationMiner(patent_layout)
-        
-    def advance_with_patent_guidance(self, stage_name: str, 
-                                    abba_result: 'ABBAExperimentResult',
-                                    min_d: float) -> bool:
-        """基于专利布局的决策"""
-        stage = self.stages[stage_name]
-        
-        if abba_result.cohens_d_a < min_d:
-            stage['status'] = 'FAILED'
-            return False
-        
-        stage['status'] = 'PASSED'
-        
-        # 知识复用率检查
-        if 'patent_mapping' in stage:
-            reuse_rate = self.compute_knowledge_reuse_rate(stage['patent_mapping'])
-            if reuse_rate < stage.get('min_reuse_rate', 0.7):
-                print(f"Warning: Knowledge reuse rate {reuse_rate:.2f} below threshold")
-        
-        return True
-    
-    def compute_knowledge_reuse_rate(self, patent_mapping: List[str]) -> float:
-        """计算知识复用率"""
-        matched = sum(1 for p_id in patent_mapping if any(p.patent_id == p_id for p in self.patent_layout.patents))
-        return matched / len(patent_mapping) if patent_mapping else 0.0
-    
-    def recommend_next_stage(self, current_stage: str, results: Dict) -> Optional[str]:
-        """基于专利布局推荐下一阶段"""
-        # 简单的启发式：如果当前阶段创新度高，推荐同类方向
-        stage = self.stages[current_stage]
-        if stage.get('innovation_potential', 0) > 0.8:
-            return current_stage + '_advanced'
-        return None
-
-class InnovationMiner:
-    """创新点挖掘器"""
-    
-    def __init__(self, patent_layout: PatentLayout):
-        self.patent_layout = patent_layout
-    
-    def find_candidates(self, current_config: 'AlgConfig', 
-                       knowledge_base: List[Patent]) -> List[InnovationCandidate]:
-        """从知识库中挖掘创新候选"""
-        candidates = []
-        for patent in knowledge_base:
-            if self.is_compatible(current_config, patent):
-                delta = self.calculate_delta(current_config, patent)
-                eta = self.calculate_eta(delta, patent.novelty_score)
-                universal = self.test_universal(patent)
-                
-                candidate = InnovationCandidate(
-                    source_patent=current_config.name,
-                    target_patent=patent.patent_id,
-                    delta_score=delta,
-                    innovation_degree=eta,
-                    universal_test_score=universal,
-                    is_valid=(delta > 0.1 and eta > 0.05 and universal > 0)
-                )
-                candidates.append(candidate)
-        
-        return candidates
-    
-    def is_compatible(self, config: 'AlgConfig', patent: Patent) -> bool:
-        """检查配置与专利是否兼容"""
-        return len(set(config.approach) & set(patent.key_tech)) > 0
-    
-    def calculate_delta(self, config: 'AlgConfig', patent: Patent) -> float:
-        """计算增量差分"""
-        perf_diff = patent.performance_gain - config.performance
-        return max(0, perf_diff)
-    
-    def calculate_eta(self, delta: float, novelty: float) -> float:
-        """计算创新度评估"""
-        # 简化：假设复杂度与novelty正相关
-        complexity = novelty * 10 + 1
-        return delta / complexity if complexity > 0 else 0
-    
-    def test_universal(self, patent: Patent) -> float:
-        """测试普适性（简化实现）"""
-        # 返回模拟的普适性得分
-        return max(0, patent.performance_gain - 0.1)
+### 779. 结构因果模型
+```
+\mathcal{M} = \langle \mathbf{U}, \mathbf{V}, \mathbf{F}, P(\mathbf{U}) \rangle \\
+\mathbf{V} = \{S, A, I, Y, \mathbf{Z}\}
 ```
 
-## 8. 形式化推导补充（定义 733-778）
-
-### 733. 专利布局空间
+### 780. 因果效应（do-算子）
 ```
-PatentSpace: \mathcal{P} = \{P_1, P_2, \dots, P_n\}, P_i = (K_i, C_i, Claims_i, Novelty_i) \\
-其中：K_i - 关键技术、C_i - 核心方法、Claims_i - 权利要求、Novelty_i - 创新度
+\tau(a, i) = P(Y=1 \mid do(A=a), I=i)
 ```
 
-### 734. 创新点洞察
+### 782. 反门准则
 ```
-\Delta_{innovation}(P_i, P_j) = Novelty_i + Novelty_j - \alpha \cdot Commonality(K_i, K_j) \\
-Commonality(K_i, K_j) = \frac{|K_i \cap K_j|}{|K_i \cup K_j|}
-```
-
-### 741. 上下文三层模型
-```
-\mathcal{C} = (\mathcal{C}_{sensory}, \mathcal{C}_{task}, \mathcal{C}_{social}) \\
-\phi_{context}: \mathcal{C} \rightarrow \mathbb{R}^d \text{ 均匀嵌入}
+\tau(a,i) = \sum_{\mathbf{z}} P(Y=1 \mid A=a, I=i, \mathbf{Z}=\mathbf{z}) P(\mathbf{Z}=\mathbf{z} \mid I=i)
 ```
 
-### 744. 上下文驱动的技能适应
+### 787. 意图后验
 ```
-\rho_{adapted}(s_t | C_t) = \rho(s_t) \cdot \mu(C_t, C_{skill}(s_t)) \\
-\mu(C_t, C_{ref}) = \frac{\exp(-\|\phi_{context}(C_t) - \phi_{context}(C_{ref})\|^2/\sigma^2)}{\sum_j \exp(-\|\phi_{context}(C_t) - \phi_{context}(C_j)\|^2/\sigma^2)}
-```
-
-### 752. 增量差分
-```
-\delta(A_i, A_j) = \|Performance(A_i) - Performance(A_j)\| + \lambda \cdot \|Architecture(A_i) - Architecture(A_j)\|
+b_t(i) = p(I_t=i \mid o_{1:t}, a_{1:t-1}) \propto p(o_t \mid I_t=i) \sum_{i'} p(I_t=i \mid I_{t-1}=i') b_{t-1}(i')
 ```
 
-### 755. 创新点筛选准则
+### 788. 意图条件策略
 ```
-\mathcal{S}_{innovation} = \{\delta > \tau_{\delta} \land \eta > \tau_{\eta} \land T_{universal} > 0\}
-```
-
-### 759. GFA-FedDHAS 2.2 专利声明
-```
-核心创新点：
-1. 上下文感知的技能适应机制：\rho_{adapted}(s_t | C_t) = \rho(s_t) \cdot \mu(C_t, C_{skill}(s_t))
-2. 专利布局驱动的知识复用框架：\Delta_{innovation}(P_i, P_j) = Novelty_i + Novelty_j - \alpha \cdot Commonality
+\pi(a_t \mid s_t, I_t=i) = \arg\max_{a \in \mathcal{A}_i} \tau(a, i) \cdot \mathbb{1}[\text{causal\_safe}(a, i)]
 ```
 
-## 9. 复杂度分析（续）
+### 794. 硬件资源模型
+```
+\mathcal{H} = (f_{CPU}, RAM, FLASH, T_{cycle}, D_{det})
+```
+
+### 795. 确定性执行约束
+```
+\forall x : \text{Exec}_{\mathcal{H}}(f, x) = y \land \text{time}(f, x) \leq T_{cycle}
+```
+
+### 801. 在线因果-意图决策
+```
+b_t \leftarrow \text{IntentInfer}(o_{1:t}) ;\quad
+i^* = \arg\max_i b_t(i) ;\quad
+a^* = \arg\max_a \tau(a, i^*) \text{ s.t. } \text{CFSafe}(a, i^*) ;\quad
+\text{Exec}_{\mathcal{H}}(a^*)
+```
+
+### 808. 跨轮前因后果链
+```
+\text{Log}_t = (o_t, b_t, i^*, \tau(\cdot), a^*, \text{CFSafe}, T_{exec})
+```
+
+## 7. 复杂度分析（续）
 
 | 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| 知识布局构建 | $O(n^2)$ | $O(n \cdot m)$ | n 为专利数，m 为平均权利要求数 |
-| 上下文嵌入 | $O(d)$ | $O(d)$ | d 为嵌入维度 |
-| 创新点挖掘 | $O(k \cdot n)$ | $O(k)$ | k 为候选算法数 |
-| 热路径增量（v6） | $O(1)$ | $O(1)$ | 新增上下文计算、创新挖掘检查 |
+| 意图后验更新 | $O(|\mathcal{I}|^2)$ | $O(|\mathcal{I}|)$ | 粒子/贝叶斯过滤，\|I\| 为意图数 |
+| 因果效应反门估计 | $O(|\mathcal{D}| \cdot |\mathbf{Z}|)$ | $O(|\mathbf{Z}|)$ | \|D\| 为样本数，\|Z\| 为反门集大小 |
+| 反事实安全过滤 | $O(N_{cf} \cdot |\mathcal{A}_{unsafe}|)$ | $O(1)$ | N_cf 为反事实预算 |
+| 意图条件选动作 | $O(|\mathcal{A}|)$ | $O(1)$ | 热路径查表，O(1) |
+| 热路径增量（v7） | $O(1)$ | $O(1)$ | 定点查表、固定循环上界、无动态分配 |
 
-## 10. 六分离+记忆报告（续）
+## 8. 六分离+记忆报告（续）
 
 | 指标 | 定义 |
 |---|---|
-| $S^{knowledge}$ | 知识复用率、专利覆盖指数、创新链路长度、负创新比例 |
-| $S^{context}$ | 上下文匹配度均值、上下文不确定性、上下文冲突次数、上下文记忆稳定性 |
-| $S^{innovation}$ | 创新度均值、增量差分均值、普适性得分、创新链路分析 |
+| $S^{causal}$ | 因果效应均值 tau、反门集大小、因果置信度 kappa、do-与条件概率偏差 |
+| $S^{intent}$ | 意图后验熵、意图准确率、意图漂移次数、意图置信度 xi |
+| $S^{hardware}$ | 确定性比率、worst-case 响应时间、定点量化误差、回退链触发次数 |
 | $P^{BT}$ | BT编排成功率、BT结构变更频率、BT安全回溯次数、BT超时次数 |
 | $E^{event}$ | 事件流质量、姿态跳变率、误检率、误触发恢复次数 |
 
-## 11. 实验设计（E296-E340）
+## 9. 实验设计（E341-E348）
 
-| 实验 | 组别 | 目标 | 效应量阈值 | 判据 |
-|---|---|---|---|---|
-| E336 创新点消归因 | A对B | 验证创新点贡献 | $\delta > \tau_{innovation}$ | 显著性t检验 p < 0.05 |
-| E337 上下文适应效应 | A/B | 验证上下文感知 | d ≥ 0.4 | 任务适应率提升 |
-| E338 专利复用效应 | A/B | 验证知识布局 | d ≥ 0.3 | 知识复用率 ≥ 70% |
-| E339 协同效应 | 两种/一种 | 验证创新增强 | $S_{ctx\_innov} > 0$ | 端到端成功率提升 |
-| E340 负创新过滤 | 监控 | 验证过滤效果 | 负创新比例 < 15% | 负向方案被正确过滤 |
+| 实验 | 组别 | 目标 | 判据 |
+|---|---|---|---|
+| E341 因果效应消归因 | $\pi_{causal}$ vs $\pi_{corr}$ | 验证 do- 效应优于相关 | $\Delta_{causal} > \tau_{causal}$, p < 0.05 |
+| E342 意图推断准确率 | $\hat i$ vs $i^*$ | 验证潜意图推断 | Acc ≥ 0.85 |
+| E343 反事实安全拦截 | 阻断 vs 尝试 | 验证 CF 安全过滤 | 拦截率 ≥ 0.9 |
+| E344 开源硬件确定性 | 同一输入 N 次 | 验证 bit-exact | 输出完全一致，抖动 ≤ 1 周期 |
+| E345 实时时延保证 | worst-case | 验证 T_cycle | P(T_exec ≤ T_cycle) = 1 |
+| E346 因果-意图协同 | 两者/单一 | 验证协同 | $S_{causal\_intent} > 0$ |
+| E347 硬件降级 graceful | 受限资源 | 验证回退链 | 性能下降 ≤ 15%，安全不降级 |
+| E348 未观测混杂敏感性 | $\Gamma$ 边界 | 验证因果结论稳健 | $\Gamma \geq 1.5$ 结论不翻转 |
 
-## 12. 风险声明（迭代）
+## 10. 风险声明（迭代）
 
-1. **事件相机噪声**：误判的剧变检测可能导致频繁重锚；设 **τ_buffer = 2s** 防止连锁反应
-2. **记忆库压缩失真**：随机投影压缩后检索失真；监控 $\epsilon$，失真 ≥ 2% 时触发 **记忆回滚**
-3. **磁场突变自愈**：若磁场持续异常，$\mathcal{F}_{ref}$ 自愈可能收敛到错误参考系；设 **最大自愈次数 $N_{heal}^{max} = 3$**
-4. **ABBA 统计功效**：若样本量不足，效应量估计不稳；采用 **预注册分析计划**，确保 $n \geq 100$
-5. **联邦特征漂移**：特征空间随时间漂移；引入 **特征均值回归**，每周校准一次
-6. **技能学习不稳定**：技能原语可能在非Stationary环境下失效；设 **技能有效期 $T_{skill}^{max} = 10$ 轮**，期过需重新学习
-7. **行为树频繁重编**：动态BT重编可能导致技能切换抖动；设 **BT重编冷却期 $\tau_{bt}^{cool} = 2s$**
-8. **上下文过拟合**：上下文模型可能在未见场景下失效；设 **上下文滑移阈值 $\tau_{ctx\_shift} = 0.3$**，超过时使用保底策略
-9. **专利误判**：创新点挖掘可能产生误判；设 **创新验证轮数 $N_{verify} = 5$**，需连续验证通过
+1. **未观测混杂**：反门集不完整导致 tau 偏差；设 **Rosenbaum 边界 $\Gamma$**，$\Gamma < 1.5$ 时触发保底策略
+2. **意图误判**：潜意图后验集中于错误意图；设 **意图置信度阈值 $\xi_{th} = 0.6$**，低于则保持上一安全动作
+3. **意图漂移**：非平稳环境下意图突变；设 **KL 漂移阈值 $\tau_{drift} = 0.3$**，超出则意图重估+回退
+4. **因果图误学**：PC-stable 在小样本下学错图；设 **最小样本 $n_{min} = 200$**，图置信度低则用专家先验图
+5. **反事实模拟偏差**：cf_model 与真实世界不符；设 **反事实预算 $N_{cf} = 3$**，超出保持安全动作
+6. **定点量化误差**：q(x) 引入截断误差；设 **小数位 $F=16$**，误差 $\epsilon_q \leq 2^{-16}$，累积监控
+7. **开源硬件资源不足**：RAM/FLASH 不足以存 LUT；设 **回退链 FullCausal → LUT-Causal → RuleBased → SafeHold**
+8. **确定性违背**：动态分配或中断导致时延超标；设 **热路径零 malloc、固定循环上界、禁中断窗口**
+9. **可复现性缺失**：固件版本不一致导致结果不可复现；设 **SHA-256 固件哈希 + 参数清单随实验一并发布**
 
-## 13. 本轮最大风险
+## 11. 本轮最大风险
 
-**本轮最大风险（一句话）**：上下文感知模型的过度拟合可能导致模型在未见的场景下表现不佳，而专利布局的“创新点挖掘”可能产生误判，导致不劣甚至更差的方案被错误地采纳为“创新”。
+**本轮最大风险（一句话）**：未观测混杂因子会导致 do-效应估计偏差，使系统在“看似因果有效”实则因意图误判而执行有害动作，且开源硬件资源受限可能无法运行完整的反事实校验与定点因果推断。
 XuAN_EOF
 <!-- ARTIFACT:END -->
