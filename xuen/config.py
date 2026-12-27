@@ -73,10 +73,10 @@ class PromptConfig:
 
 @dataclass
 class Config:
-    agent: AgentConfig
-    rounds: RoundConfig
-    words: WordsConfig
-    loop: LoopConfig
+    agent: AgentConfig = field(default_factory=lambda: AgentConfig(command=""))
+    rounds: RoundConfig = field(default_factory=RoundConfig)
+    words: WordsConfig = field(default_factory=WordsConfig)
+    loop: LoopConfig = field(default_factory=LoopConfig)
     tui: bool = True
     color: bool = True
     workspace: str = "./workspace"
@@ -188,6 +188,7 @@ def _load_config_from_dict(data: dict[str, _Any]) -> Config:
     # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1。
     # 其他类型（list、str、其它整数）将由 _validate 来拒绝。
     # 使用 _parse_bool_field 统一布尔字段的 YAML 类型归一化逻辑。
+    tui_raw = data.get("tui")
     tui = _parse_bool_field("tui", tui_raw, True)
     color_raw = data.get("color")
     color = _parse_color_field(color_raw)
