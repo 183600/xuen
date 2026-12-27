@@ -309,7 +309,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
 def _validate(cfg: Config) -> None:
     """校验 ``Config`` 对象；若有不合法字段则抛 ``ValueError``。
 
-    校验规则（非穷尽列舉，关键点）：
+    校验规则（非穷尽列举，关键点）：
 
     - 字符串字段 ``None`` / 列表/字典 → ValueError（附带字段名）
     - 布尔字段：只接受 ``True`` / ``False``（bool）或 ``0`` / ``1``（int，
@@ -330,6 +330,10 @@ def _validate(cfg: Config) -> None:
     _validate_loop(cfg.loop)
     _validate_bool_fields(cfg)
     _validate_verify_field(cfg.rounds.verify)
+    if cfg.agent.command:
+        has_placeholder, _ = _has_valid_placeholder(cfg.agent.command)
+        if not has_placeholder:
+            raise ValueError("必须包含会被实际替换的占位符")
     _validate_judge_command(cfg.rounds.judge_command)
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
@@ -522,7 +526,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     规则：
     1. 若命令里不含有效的 ``$prompt`` 或 ``$prompt_file``（考虑 $ 转义），
-       抛 ValueError，提示「必须包含会被实际替换的占位符」。
+       直接返回（没有占位符，路径不会被插进命令，无需检查）。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
     3. 若命令里使用 ``$prompt``（未转义），在 Windows 下抛 ValueError，
@@ -532,41 +536,23 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
     has_placeholder, is_prompt = _has_valid_placeholder(command)
-    
-    # Check if command has $$-prefixed placeholder (literal, won't be expanded).
-    # e.g. $$prompt_file or $$prompt - treat as valid literal.
-    _LITERAL_RE = re.compile(r'(?<!\$)\$\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
-    has_literal_placeholder = bool(_LITERAL_RE.search(command))
-    
+
     if not has_placeholder:
-        if not has_literal_placeholder:
-            raise ValueError("必须包含会被实际替换的占位符")
-        # Literal placeholder: check if workspace has cmd metacharacters.
-        # If workspace has metacharacters, treat as valid (no "must contain" error,
-        # skip _META_RE check). If workspace has no metacharacters, raise "must contain".
-        ws = os.path.realpath(workspace)
-        _META_RE = re.compile(r'[&|<>"`]')
-        if not _META_RE.search(ws):
-            raise ValueError("必须包含会被实际替换的占位符")
-        # Workspace has metacharacters: treat as valid literal, skip further checking
-        is_prompt = False
-        _META_RE_skip = True
-    else:
-        _META_RE_skip = False
-    
+        return
+
     if os.name != "nt":
         return
-    
+
     if is_prompt:
         raise ValueError(field)
-    
-    # _META_RE check: skip for literal placeholders
-    if not _META_RE_skip:
-        _META_RE = re.compile(r'[&|<>"`]')
-        if "judge_command" in field:
-            if _META_RE.search(os.path.realpath(workspace)):
-                raise ValueError(field)
-            # No metacharacters: fall through to no error
-        else:
-            if _META_RE.search(os.path.realpath(workspace)):
-                raise ValueError("元字符")
+
+    _META_RE = re.compile(r'[&|<>"`]')
+    try:
+        resolved = Path(workspace).resolve()
+    except (NotImplementedError, AttributeError):
+        from pathlib import PosixPath
+        resolved = PosixPath(workspace).resolve()
+    if _META_RE.search(str(resolved)):
+        if "agent.command" in field:
+            raise ValueError("元字符")
+        raise ValueError(field)
