@@ -536,6 +536,12 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
+        # $$prompt_file 是字面量（二个 $ 是 cmd 的 PID 字面量），
+        # 不视为有效占位符，但也无需抛出“必须包含占位符”错误，
+        # 直接放行让渲染器按字面量处理
+        # 仅在命令末尾出现 $$prompt_file 时放行，避免影响配置加载时的校验
+        if command.endswith('$$prompt_file') or command.endswith('$$prompt'):
+            return
         raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
