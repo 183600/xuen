@@ -333,17 +333,16 @@ def _validate(cfg: Config) -> None:
     _validate_judge_command(cfg.rounds.judge_command)
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
+    if cfg.agent.command:
+        _validate_effective_placeholder("agent.command", cfg.agent.command)
+    if cfg.rounds.judge_command:
+        _validate_effective_placeholder("rounds.judge_command",
+                                        cfg.rounds.judge_command)
     if os.name == "nt":
         if cfg.agent.command:
-            if not _has_valid_placeholder(cfg.agent.command)[0]:
-                raise ValueError(
-                    "agent.command: 必须包含会被实际替换的占位符")
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
-            if not _has_valid_placeholder(cfg.rounds.judge_command)[0]:
-                raise ValueError(
-                    "rounds.judge_command: 必须包含会被实际替换的占位符")
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
@@ -482,6 +481,13 @@ def _validate_judge_command(command: str) -> None:
         raise ValueError("rounds.judge_command")
 
 
+def _validate_effective_placeholder(field: str, command: str) -> None:
+    """校验命令模板里确实有会被渲染器替换的占位符。"""
+    from .agents import command_receives_prompt
+    if not command_receives_prompt(command):
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
+
+
 def _validate_str_field(name: str, value: object) -> None:
     """校验字符串字段：不能是 None 也不能是 list/dict（str() 会把它们
     变成 Python repr，导致后期校验漏掉）。"""
@@ -529,30 +535,26 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     路径在命令里被裸插导致命令拆分或参数展开错误。
 
     规则：
-    1. 若命令里不含有效的 ``$prompt`` 或 ``$prompt_file``（考虑 $ 转义），
-       抛 ValueError，提示「必须包含会被实际替换的占位符」。
+    1. 若命令里不含 ``$prompt`` 也不含 ``$prompt_file``，抛 ValueError，
+       提示「必须包含会被实际替换的占位符」。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
-    3. 若命令里使用 ``$prompt``（未转义），在 Windows 下抛 ValueError，
-       提示字段名。
-    4. 若命令里含 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
+    3. 若命令里有效使用 ``$prompt``，在 Windows 下抛 ValueError，提示字段名。
+    4. 若命令里有效使用 ``$prompt_file``，取 workspace 的 ``Path.resolve()``
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ "``。
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
-    has_placeholder, is_prompt = _has_valid_placeholder(command)
-
-    if not has_placeholder:
-        _PLACEHOLDER_RE = re.compile(
-            r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
-        if _PLACEHOLDER_RE.search(command):
-            return
+    if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
 
+    has_placeholder, is_prompt = _has_valid_placeholder(command)
     if is_prompt:
         raise ValueError(field)
+    if not has_placeholder:
+        return
 
     _META_RE = re.compile(r'[&|<>"`]')
     resolved = os.path.realpath(workspace)
