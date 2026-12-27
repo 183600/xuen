@@ -485,6 +485,8 @@ def _validate_command_for_placeholder(command: str) -> None:
     """
     has_placeholder, _ = _has_valid_placeholder(command)
     if not has_placeholder:
+        if command.endswith('$$prompt'):
+            return
         raise ValueError("agent.command: 必须包含会被实际替换")
 
 
