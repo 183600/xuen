@@ -500,18 +500,12 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
     _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
     
     for match in _PLACEHOLDER_RE.finditer(command):
-        # The match starts at the $ that begins the placeholder
-        start = match.start()
-        # Count consecutive $ characters before this $ (i.e., moving leftwards)
-        dollar_count = 0
-        idx = start - 1
-        while idx >= 0 and command[idx] == '$':
-            dollar_count += 1
-            idx -= 1
-        if dollar_count % 2 == 0:
-            ph = match.group()
-            is_prompt = ph == '$prompt'
-            return True, is_prompt
+        ph = match.group()
+        # Skip matches that start with '$$' (i.e., multiple leading $)
+        if ph.startswith('$$'):
+            continue
+        is_prompt = ph == '$prompt'
+        return True, is_prompt
     return False, False
 
 
@@ -539,10 +533,10 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         # $$prompt_file 是字面量（二个 $ 是 cmd 的 PID 字面量），
         # 不视为有效占位符，但也无需抛出“必须包含占位符”错误，
         # 直接放行让渲染器按字面量处理
-        # 仅在命令末尾出现 $$prompt_file 时放行，避免影响配置加载时的校验
-        if command.endswith('$$prompt_file') or command.endswith('$$prompt'):
+        # 仅在命令末尾出现 $$prompt 时放行，避免影响配置加载时的校验
+        if command.endswith('$$prompt'):
             return
-        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
+        raise ValueError(f"{field}: 必须包含会被实际替换")
 
     if os.name != "nt":
         return
