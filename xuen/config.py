@@ -506,7 +506,7 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
         while idx >= 0 and command[idx] == '$':
             dollar_count += 1
             idx -= 1
-        if dollar_count % 2 == 0:
+        if dollar_count % 2 == 1:
             ph = match.group()
             is_prompt = ph == '$prompt'
             return True, is_prompt
