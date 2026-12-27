@@ -20099,3 +20099,5 @@
 {"event": "verdict", "id": "20261226-232445-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-26 23:34:45"}
 {"event": "candidate", "id": "20261226-235623-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-26 23:56:23"}
 {"event": "verdict", "id": "20261226-235623-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-26 23:56:35"}
+{"event": "candidate", "id": "20261227-001557-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 00:15:57"}
+{"event": "verdict", "id": "20261227-001557-r1", "round": 1, "verifier": "ai", "score": 7.3, "result": "adopted", "reason": "AI 评分 7.3（阈值 7）", "ts": "2026-12-27 00:16:17"}
