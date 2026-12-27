@@ -334,6 +334,8 @@ def _validate(cfg: Config) -> None:
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
     if os.name == "nt":
+        if cfg.agent.command and not _has_valid_placeholder(cfg.agent.command)[0]:
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
@@ -346,13 +348,6 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
-    # Windows 下 agent.command 必须包含会被实际替换的 $prompt/$prompt_file
-    # 占位符（考虑 $ 转义），否则配置会静默接受一个不会兑现的模板。
-    if os.name == "nt" and agent.command:
-        has_placeholder, _ = _has_valid_placeholder(agent.command)
-        if not has_placeholder:
-            raise ValueError(
-                "agent.command: 必须包含会被实际替换的占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -543,9 +538,9 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
-        # 没有会被实际替换的占位符（如 $$prompt_file 这种被 $ 转义的字面量），
-        # 不会把工作区路径裸插进命令，无须做元字符拦截。
-        return
+        if "$prompt_file" in command or "$prompt" in command:
+            return
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return

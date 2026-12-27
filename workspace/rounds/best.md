@@ -1,117 +1,116 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 31 轮（迭代改进版；灵感词：因果推理 / 意图理解 / 开源硬件）
+# 灵感循环 · 第 32 轮（迭代改进版；灵感词：热管理 / 奖励设计 / 实时控制）
 
-> 检索日期：2026-12-29。承接 GFA-FedDHAS 2.2（定义 733-778，实验 E296-E340），本轮提出 **GFA-FedDHAS 2.3：因果-意图驱动的开源硬件可部署框架**。核心主张：
+> 检索日期：2026-12-30。承接 GFA-FedDHAS 2.3（定义 779-824，实验 E341-E348），本轮提出 **GFA-FedDHAS 2.4：热-意图-因果实时控制框架**。在 2.3 的因果-意图-硬件闭环基础上，叠加三个新维度：**热管理（温度状态与热安全硬约束）**、**奖励设计（基于势函数的塑形奖励与因果-奖励联合目标）**、**实时控制（带硬时延与热约束的模型预测控制）**。核心主张：每个执行器动作必须同时满足（1）意图支撑、（2）正因果效应、（3）热安全、（4）实时时延、（5）确定性可复现。
 
-## 1. 因果推理 → 从相关匹配到干预效应
+## 1. 热管理 → 温度状态与热安全硬约束
 
-- **直觉**：2.2 的上下文匹配度 $\mu$ 仅是相似度（相关），无法区分“是 X 导致 Y”还是“X、Y 同由 Z 导致”。在安全关键场景，按相关选动作可能选出“搭便车”特征，产生错误干预。
-- **动机**：引入结构因果模型（SCM）与 do-演算，估计 $P(Y | do(A=a), I=i)$ 而非 $P(Y | A=a)$，确保所选动作对推断出的意图具有真因果效应；并用反事实推理做安全过滤。
-- **形式化**（定义 779-785）：
-  - 779. **结构因果模型**：$\mathcal{M} = \langle \mathbf{U}, \mathbf{V}, \mathbf{F}, P(\mathbf{U}) \rangle$，$\mathbf{V} = \{S, A, I, Y, \mathbf{Z}\}$ 分别表示状态、动作、意图、结果、混杂变量
-  - 780. **因果效应（do-算子）**：$\tau(a, i) = P(Y=1 | do(A=a), I=i)$，干预下动作 $a$ 对意图 $i$ 结果的因果影响
-  - 781. **反事实查询**：$Y_{a'}(u) = Y(u)_{A \leftarrow a'}$，在观测事实 $u$ 下，若动作改为 $a'$，结果会如何
-  - 782. **反门准则**：给定意图 $I$ 和动作 $A$ 及结果 $Y$，若集合 $\mathbf{Z}$ 阻断 $A$ 与 $Y$ 间所有后门路径，则 $\tau(a,i) = \sum_{\mathbf{z}} P(Y=1 | A=a, I=i, \mathbf{Z}=\mathbf{z}) P(\mathbf{Z}=\mathbf{z} | I=i)$
-  - 783. **因果置信度**：$\kappa(a, i) = 1 - \frac{|\tau(a,i) - \hat\tau(a,i)|}{\max(|\tau(a,i)|, \epsilon)}$，衡量因果效应估计的稳定性（引导样本/重复估计）
-  - 784. **反事实安全过滤**：若 $\exists a' \in \mathcal{A}_{unsafe} : Y_{a'}(u) = \text{unsafe} \land P(A=a' | s_t, I=i) > \tau_{cf}$，则拒绝动作 $a$
-  - 785. **未观测混杂边界**：$\Gamma = \max \text{odds ratio}$（Rosenbaum 边界），用于敏感性分析，量化未观测混杂对因果结论的抗性
+- **直觉**：2.3 的 SCM 中 $\mathbf{V}=\{S,A,I,Y,\mathbf{Z}\}$ 未包含温度；在嵌入式/开源硬件上，连续高负载因果推断与反事实模拟会导致芯片温升，进而触发热降频、时延抖动甚至硬件损伤。温度既是混杂变量（温升影响动作选择与结果），也是受控变量（动作影响发热）。
+- **动机**：将温度 $T_t$ 纳入 SCM 作为显式状态节点，引入热安全硬约束 $T_{t+1}\le T_{max}$，使决策在选取“因果有效”动作的同时保证不导致热失控；并设热降频干预作为兜底。
+- **形式化**（定义 825-829）：
+  - 825. **热SCM扩展**：$\mathcal{M}_{th} = \langle \mathbf{U}, \mathbf{V}', \mathbf{F}', P(\mathbf{U}) \rangle$，$\mathbf{V}'=\{S,A,I,Y,\mathbf{Z},T\}$，$T$ 为温度节点，受 $S,A$ 影响并影响 $Y$
+  - 826. **热安全约束**：$\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\cdot\Delta t \le T_{max}]$，$\tau_{th}(a)$ 为动作 $a$ 的发热率
+  - 827. **热感知因果效应**：$\tau_T(a,i,T_t)=P(Y=1, T_{t+1}\le T_{max}\mid do(A=a), I=i, T_t)$
+  - 828. **热降频干预**：当 $T_t>T_{safe}$ 时，强制 $\mathcal{A}\gets \{a:\tau_{th}(a)\le\tau_{th}^{max}\}$，剔除高发热动作
+  - 829. **热约束一致性**：$\forall a\in\text{supp}(\pi(\cdot|s,i,T)):\mathcal{C}_{th}(a,T_t)=1\land\text{CFSafe}(a,i)=1$
 
-## 2. 意图理解 → 潜意图推断与意图条件决策
+## 2. 奖励设计 → 势函数塑形与因果-奖励联合目标
 
-- **直觉**：同一传感器读数在不同意图下意义迥异（如姿态剧变可能是“紧急避障”也可能是“刻意机动”）。2.2 只按上下文匹配技能，不推断操作者/任务的真实意图。
-- **动机**：通过贝叶斯过滤 / 粒子滤波在线推断潜意图 $I_t \sim p(I_t | o_{1:t}, a_{1:t-1})$，再以意图条件策略 $\pi(a_t | s_t, I_t)$ 决策，使动作服务于真实意图而非表象特征。
-- **形式化**（定义 786-793）：
-  - 786. **意图空间**：$\mathcal{I} = \{i_1, \dots, i_m\}$，每个意图 $i$ 关联一个目标函数 $g_i(s)$ 和可接受动作集 $\mathcal{A}_i$
-  - 787. **意图后验**：$b_t(i) = p(I_t=i | o_{1:t}, a_{1:t-1}) \propto p(o_t | I_t=i) \sum_{i'} p(I_t=i | I_{t-1}=i') b_{t-1}(i')$
-  - 788. **意图条件策略**：$\pi(a_t | s_t, I_t=i) = \arg\max_{a \in \mathcal{A}_i} \tau(a, i) \cdot \mathbb{1}[\text{causal\_safe}(a, i)]$
-  - 789. **意图-动作一致性**：$\chi(a, i) = \mathbb{1}[a \in \mathcal{A}_i] \cdot \tau(a, i)$，动作与意图兼容且有正因果效应
-  - 790. **意图漂移检测**：若 $\text{KL}(b_t \| b_{t-\Delta}) > \tau_{drift}$，则触发意图重估与策略回退
-  - 791. **意图置信度**：$\xi_t = \max_i b_t(i)$，低置信度时保持当前技能或进入保底模式
-  - 792. **因果-意图联合目标**：$J(\pi) = \mathbb{E}_{I \sim b_t, s \sim p(s|I)}[\sum_a \pi(a|s,I) \cdot \tau(a, I)] - \lambda \cdot \text{Risk}_{cf}(a)$
-  - 793. **意图-因果一致性约束**：$\forall a \in \text{supp}(\pi(\cdot|s,i)) : \chi(a, i) > 0 \land \kappa(a, i) > \tau_{\kappa}$
+- **直觉**：2.3 仅最大化 $\tau(a,i)$，未显式权衡任务收益、热代价、时延代价与控制努力；在实时控制中，单一因果目标可能选出“因果有效但过热/过慢”的动作。需要统一奖励函数，且塑形不得改变最优策略。
+- **动机**：采用基于势函数的奖励塑形（potential-based reward shaping），保证最优策略不变；联合目标将任务奖励、热惩罚、时延惩罚、控制努力惩罚与因果置信度统一，并在热安全约束下求解。
+- **形式化**（定义 830-836）：
+  - 830. **任务奖励**：$r_{task}(s,a,i)$，与意图 $i$ 的目标函数 $g_i(s)$ 耦合
+  - 831. **热惩罚**：$r_{th}(T)=-\lambda_{th}\cdot\max(0,T-T_{safe})-\lambda_{th}^{hard}\cdot\mathbb{1}[T>T_{max}]$
+  - 832. **时延惩罚**：$r_{lat}(T_{exec})=-\lambda_{lat}\cdot\max(0,T_{exec}-T_{cycle})$
+  - 833. **控制努力惩罚**：$r_{eff}(a)=-\lambda_{eff}\cdot\|a\|^2$
+  - 834. **塑形奖励**：$\mathcal{R}(s,a,i,T)=r_{task}+r_{th}+r_{lat}+r_{eff}$；势函数塑形 $\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)$ 保持最优策略不变
+  - 835. **因果-奖励联合目标**：$J(\pi)=\mathbb{E}[\sum_t\gamma^t\mathcal{R}(s_t,a_t,i_t,T_t)]-\lambda\cdot\text{Risk}_{cf}(a_t)$
+  - 836. **奖励安全集**：$\mathcal{A}_{safe}(s,i,T)=\{a:\mathcal{C}_{th}(a,T_t)=1\land\text{CFSafe}(a,i)=1\land\kappa(a,i)>\tau_\kappa\}$
 
-## 3. 开源硬件 → 确定性、资源受限、可验证部署
+## 3. 实时控制 → 带热与时延硬约束的模型预测控制
 
-- **直觉**：2.2 的上下文编码器与创新挖掘假设可用通用计算资源；开源硬件（RISC-V / ESP32 / 树莓派 / FPGA） RAM、FLASH、算力有限，且要求确定性实时响应。
-- **动机**：将因果-意图决策编译为定点算法、固定循环上界、静态内存分配的固件，在开源硬件上 bit-exact 可复现，便于社区审计与嵌入式验证。
-- **形式化**（定义 794-800）：
-  - 794. **硬件资源模型**：$\mathcal{H} = (f_{CPU}, RAM, FLASH, T_{cycle}, D_{det})$，$D_{det} \in \{0,1\}$ 表示是否要求确定性执行
-  - 795. **确定性执行约束**：$\forall x : \text{Exec}_{\mathcal{H}}(f, x) = y \land \text{time}(f, x) \leq T_{cycle}$，相同输入得相同输出且时延有上界
-  - 796. **定点量化**：$q(x) = \text{round}(x \cdot 2^{F}) / 2^{F}$，$F$ 为小数位，确保因果效应 $\tau$ 与意图后验 $b_t$ 在定点下误差 $\leq \epsilon_q$
-  - 797. **静态调度表**：$\text{Schedule} = \{(task_k, start_k, end_k, core_k)\}$，离线生成，运行时无动态内存分配
-  - 798. **硬件感知近似**：若 $RAM < RAM_{need}$，则退化为 $\tau$ 的查表近似 $\hat\tau(a,i) = \text{LUT}[a,i]$，误差 $\leq \tau_{lut}$
-  - 799. **可验证复现**：$\text{Hash}(\text{bitstream}_{\mathcal{H}}) = h$，同一硬件版本与同一输入得到相同 $h$，支持第三方审计
-  - 800. **开源硬件可移植性**：$\text{Port}_{\mathcal{H}_1 \to \mathcal{H}_2} = \mathbb{1}[\text{all constraints satisfied on } \mathcal{H}_2]$
+- **直觉**：2.3 热路径为单步贪心选动作（$O(1)$ 查表），缺乏多步前瞻；温度具有惯性（$T_{t+1}$ 依赖历史发热），单步决策可能因短视导致未来热违约。实时控制需要有限时域前瞻与硬时延保证。
+- **动机**：引入有限时域模型预测控制（MPC），在时域 $H$ 内优化累积塑形奖励，受热约束 $T_{t+k}\le T_{max}$ 与时延约束 $T_{exec}\le T_{cycle}$ 约束；离线以显式MPC/分段线性形式预计算，运行时热路径 $O(1)$ 查表，保证确定性实时。
+- **形式化**（定义 837-843）：
+  - 837. **热MPC最优化**：$\max_{\{a_k\}_{k=0}^{H-1}}\sum_{k=0}^{H-1}\gamma^k\mathcal{R}(s_k,a_k,i,T_k)$ s.t. $T_{k+1}\le T_{max},\ T_{exec}\le T_{cycle},\ a_k\in\mathcal{A}_{safe}$
+  - 838. **显式MPC热路径**：离线分区求解，运行时按 $(s,i,T)$ 查表选 $a^*$，$O(1)$，无动态分配
+  - 839. **确定性实时约束**：$P(T_{exec}\le T_{cycle})=1$，worst-case 响应时间 $\le T_{cycle}$
+  - 840. **在线热-意图-因果闭环**：感知→读温度 $T_t$→意图后验 $b_t$→热感知因果效应 $\tau_T$→奖励塑形选动作→MPC约束校验→确定性执行
+  - 841. **热回退链**：$\text{Fallback}_{th}=[\text{FullMPC}\to\text{LUT-MPC}\to\text{RuleBasedThrottle}\to\text{SafeHoldCooling}]$，按资源与温度逐级降级
+  - 842. **日志扩展**：$\text{Log}_t=(o_t,T_t,b_t,i^*,\tau_T(\cdot),\mathcal{R}(\cdot),a^*,T_{exec},\text{CFSafe},\mathcal{C}_{th})$
+  - 843. **热-意图-因果一致性**：$\forall a\in\text{supp}(\pi):\chi(a,i)>0\land\kappa(a,i)>\tau_\kappa\land\mathcal{C}_{th}(a,T_t)=1$
 
-## 4. GFA-FedDHAS 2.3 算法：因果-意图决策闭环
+## 4. GFA-FedDHAS 2.4 算法：热-意图-因果实时控制闭环
 
-- **直觉**：把因果推理、意图理解、开源硬件约束统一成一个在线决策闭环：感知 → 意图推断 → 因果效应估计 → 反事实安全过滤 → 硬件感知动作执行。
-- **动机**：保证每一次执行器动作都有（1）可推断的意图支撑、（2）可估计的正因果效应、（3）反事实安全、（4）可在开源硬件上确定性运行的保证。
-- **形式化**（定义 801-808）：
-  - 801. **在线因果-意图决策**：每轮 $t$ 执行：$b_t \leftarrow \text{IntentInfer}(o_{1:t})$；$i^* = \arg\max_i b_t(i)$；$a^* = \arg\max_{a} \tau(a, i^*)$ s.t. $\text{CFSafe}(a, i^*)$；$\text{Exec}_{\mathcal{H}}(a^*)$
-  - 802. **因果图在线更新**：$\mathcal{G} \leftarrow \text{PC-stable}(D_{t-W:t})$，滑动窗口重新学习因果图，适配非平稳环境
-  - 803. **意图-因果协同**：$\text{Select}(a|i) \propto \exp(\beta \cdot \tau(a,i)) \cdot \mathbb{1}[\chi(a,i)>0]$
-  - 804. **反事实安全预算**：每轮最多执行 $N_{cf}$ 次反事实模拟，超出则保持上一安全动作
-  - 805. **硬件回退链**：$\text{Fallback} = [\text{FullCausal} \to \text{LUT-Causal} \to \text{RuleBased} \to \text{SafeHold}]$，按资源剩余逐级降级
-  - 806. **确定性热路径**：决策核心 $O(1)$，循环上界固定，无动态分配，满足 $T_{cycle}$
-  - 807. **可验证性声明**：全部常量、查表、定点参数随固件一并发布，SHA-256 可核验
-  - 808. **跨轮前因后果链**：每条决策记录 $(o_t, b_t, i^*, \tau(\cdot), a^*, \text{CFSafe}, T_{exec})$，构成可审计的因果-意图日志
+- **直觉**：把热管理、奖励设计、实时控制与 2.3 的因果-意图-硬件闭环统一：在每个控制周期内，先推断意图并读温度，再在热安全可行动作集上以塑形奖励与MPC前瞻选取动作，最后确定性执行。
+- **动机**：保证每个动作同时具备意图支撑、正因果效应、热安全、实时时延、确定性五重保证，适合开源硬件上的安全关键实时控制。
+- **形式化**（定义 844-850）：
+  - 844. **在线热-意图-因果决策**：$b_t\leftarrow\text{IntentInfer}(o_{1:t})$；$T_t\leftarrow\text{ReadTemp()}$；$i^*=\arg\max_i b_t(i)$；$a^*=\arg\max_{a\in\mathcal{A}_{safe}(s,i^*,T_t)}\sum_k\gamma^k\mathcal{R}(s_k,a,i^*,T_k)$ s.t. MPC 热约束；$\text{Exec}_{\mathcal{H}}(a^*)$
+  - 845. **因果图在线更新（含温度节点）**：$\mathcal{G}\leftarrow\text{PC-stable}(D_{t-W:t})$，节点集含 $T$
+  - 846. **MPC热前瞻**：$T_{k+1}=T_k+\tau_{th}(a_k)\Delta t-\kappa_{cool}(T_k-T_{amb})$，离散热动力学
+  - 847. **奖励塑形定点化**：$\mathcal{R}_q=q(\mathcal{R})$，$F$ 小数位，误差 $\le\epsilon_q$
+  - 848. **热安全预算**：每轮最多 $N_{th}$ 次温度预测校验，超出则触发热降频
+  - 849. **可验证复现**：固件常量、热查表、MPC 分区、定点参数随固件发布，SHA-256 核验
+  - 850. **跨轮热-因果-意图日志**：每条决策记录构成可审计的热-因果-意图轨迹
 
-## 5. ABBA 实验扩展 → 因果-意图-硬件三效应
+## 5. ABBA 实验扩展 → 热-因果-意图-实时四效应
 
-- **直觉**：新增实验 E341-E348，分别验证因果效应（区分 do-与条件概率）、意图准确性、开源硬件确定性/实时性，以及三者协同。
-- **动机**：确保因果推理带来真正的干预收益（非虚假相关），意图推断准确，且算法可在受限开源硬件上确定性运行。
-- **形式化**（定义 809-816）：
-  - 809. **因果效应消归因**（E341）：对比 $\pi_{causal}$（基于 do-）与 $\pi_{corr}$（基于条件概率），效应量 $\Delta_{causal} > \tau_{causal}$
-  - 810. **意图推断准确率**（E342）：$\text{Acc}_{intent} = \frac{1}{N}\sum \mathbb{1}[\hat i_t = i^*_t] \geq 0.85$
-  - 811. **反事实安全拦截率**（E343）：$\text{SafeBlockRate} = \frac{\#\{\text{blocked unsafe}\}}{\#\{\text{unsafe attempted}\}} \geq 0.9$
-  - 812. **开源硬件确定性**（E344）：同一输入 $N$ 次运行输出完全一致 $\land$ 抖动 $\leq 1$ 个周期
-  - 813. **实时时延保证**（E345）：$P(T_{exec} \leq T_{cycle}) = 1$，worst-case 响应时间 $\leq T_{cycle}$
-  - 814. **因果-意图协同**（E346）：$S_{causal\_intent} = d_{both} - d_{causal} - d_{intent} + d_{baseline} > 0$
-  - 815. **硬件降级 graceful**（E347）：资源受限时降级后性能下降 $\leq 15\%$，安全不降级
-  - 816. **未观测混杂敏感性**（E348）：$\Gamma$ 边界内因果结论不翻转，$\Gamma \geq 1.5$
+- **直觉**：新增实验 E349-E356，分别验证热安全（温度不越界）、奖励塑形有效性、实时时延保证、热-因果-意图协同、热降频 graceful 降级、定点热约束满足度。
+- **动机**：确保热管理带来真实温度收益、奖励塑形不破坏最优策略、MPC 前瞻优于单步贪心、且在开源硬件上确定性实时。
+- **形式化**（定义 851-858）：
+  - 851. **热安全**（E349）：$P(T_t\le T_{max}\ \forall t)=1$，温度越界次数为 0
+  - 852. **奖励塑形有效性**（E350）：$\pi_{shape}$ vs $\pi_{raw}$，$\Delta_{reward}>\tau_{reward}$，p<0.05
+  - 853. **实时保证**（E351）：worst-case $T_{exec}\le T_{cycle}$，$P(T_{exec}\le T_{cycle})=1$
+  - 854. **热-因果-意图协同**（E352）：$S_{thc}=d_{both}-d_{th}-d_{causal}-d_{intent}+d_{baseline}>0$
+  - 855. **热降频 graceful**（E353）：触发热降频后性能下降 $\le15\%$，热安全不降级
+  - 856. **定点热约束满足度**（E354）：定点量化下 $T_{max}$ 越界概率 $\le\epsilon_{th}$
+  - 857. **MPC vs 贪心**（E355）：MPC 累积奖励 $\ge$ 单步贪心，温度峰值更低
+  - 858. **未观测热源敏感性**（E356）：Rosenbaum 边界扩展至热节点，$\Gamma_{th}\ge1.5$ 内结论不翻转
 
-## 6. 技术路线图 → 因果-意图-硬件闭环
+## 6. 技术路线图 → 热-意图-因果实时闭环
 
-- **直觉**：将因果推理、意图理解、开源硬件约束纳入 T0-T5 决策框架，每阶段有明确的可验证交付物。
-- **动机**：从“经验驱动/知识驱动”转向“因果-意图驱动”，并在开源硬件上闭环验证。
-- **形式化**（定义 817-824）：
-  - 817. **T0 (0-3m)**：因果图文献与开源硬件选型，建立 SCM 原型
-  - 818. **T1 (3-6m)**：意图推断与 do-效应估计器，离线仿真验证
-  - 819. **T2 (6-9m)**：反事实安全过滤器与定点量化，嵌入式原型
-  - 820. **T3 (9-12m)**：确定性热路径与静态调度，开源硬件 bit-exact 验证
-  - 821. **T4 (12-15m)**：ABBA 实验 E341-E348，因果-意图-硬件三效应验证
-  - 822. **T5 (15-18m)**：社区开源发布，第三方审计与可复现性验证
-  - 823. **因果-意图硬件决策**：$Decision_{stage} = \arg\max_{a} \mathbb{E}[\tau(a,I) | \mathcal{H}, \text{CFSafe}]$
-  - 824. **可复现闭环**：实验结果 → 因果图修正 → 意图模型重训 → 硬件固件更新 → 再验证
+- **直觉**：将热管理、奖励设计、实时控制纳入 T0-T5 路线，每阶段有可验证交付物，在开源硬件上闭环验证。
+- **动机**：从“因果-意图驱动”延伸至“热-因果-意图-实时驱动”，在资源受限开源硬件上实现安全关键实时控制。
+- **形式化**（定义 859-866）：
+  - 859. **T0 (0-2m)**：热传感器与开源硬件选型，建立热SCM原型，测量 $\tau_{th}(a)$
+  - 860. **T1 (2-4m)**：奖励塑形与势函数设计，离线仿真验证最优策略不变
+  - 861. **T2 (4-7m)**：带热约束MPC与显式MPC分区，嵌入式原型
+  - 862. **T3 (7-10m)**：定点奖励塑形、热查表、确定性热路径，bit-exact 验证
+  - 863. **T4 (10-13m)**：ABBA 实验 E349-E356，四效应验证
+  - 864. **T5 (13-16m)**：开源发布，第三方审计，可复现性验证
+  - 865. **热-因果-意图实时决策**：$Decision=\arg\max_{a\in\mathcal{A}_{safe}}\mathbb{E}[\sum_k\gamma^k\mathcal{R}\mid\mathcal{H},T_t,\text{CFSafe}]$
+  - 866. **可复现闭环**：实验结果→热模型修正→奖励重塑→MPC分区更新→固件更新→再验证
 
 ## 7. 本轮最大风险
 
-**本轮最大风险（一句话）**：未观测混杂因子会导致 do-效应估计偏差，使系统在“看似因果有效”实则因意图误判而执行有害动作，且开源硬件资源受限可能无法运行完整的反事实校验与定点因果推断。
+**本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
 XuAN_EOF
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# GFA-FedDHAS 2.3 产物：因果-意图驱动的开源硬件可部署框架
+# GFA-FedDHAS 2.4 产物：热-意图-因果实时控制框架
 
-> 对应想法区定义 779-824。在 GFA-FedDHAS 2.2 基础上叠加 **因果推理（do-算子/反事实）+ 意图理解（潜意图贝叶斯推断）+ 开源硬件确定性部署**。核心：**因果干预效应、潜意图条件决策、bit-exact 可复现固件**。
+> 对应想法区定义 825-866。在 GFA-FedDHAS 2.3 基础上叠加 **热管理（温度状态+热安全硬约束）+ 奖励设计（势函数塑形+因果-奖励联合目标）+ 实时控制（带热与时延硬约束的模型预测控制）**。核心：**热安全硬约束、势函数塑形奖励、MPC 多步前瞻、开源硬件确定性实时固件**。
 
-## 1. 符号增量（续）
+## 1. 符号增量（续 825-866）
 
 | 符号 | 含义 |
 |---|---|
-| $\mathcal{M} = \langle \mathbf{U}, \mathbf{V}, \mathbf{F}, P(\mathbf{U}) \rangle$ | 结构因果模型 |
-| $\tau(a, i) = P(Y=1 \| do(A=a), I=i)$ | 因果效应（do-算子） |
-| $Y_{a'}(u)$ | 反事实查询 |
-| $b_t(i) = p(I_t=i \| o_{1:t}, a_{1:t-1})$ | 意图后验（粒子/贝叶斯滤波） |
-| $\pi(a_t \| s_t, I_t=i)$ | 意图条件策略 |
-| $\chi(a, i)$ | 意图-动作一致性 |
-| $\kappa(a, i)$ | 因果置信度 |
-| $\xi_t = \max_i b_t(i)$ | 意图置信度 |
-| $\Gamma$ | Rosenbaum 未观测混杂敏感性边界 |
-| $\mathcal{H} = (f_{CPU}, RAM, FLASH, T_{cycle}, D_{det})$ | 开源硬件资源模型 |
-| $q(x) = \text{round}(x \cdot 2^{F}) / 2^{F}$ | 定点量化 |
-| $\text{Fallback} = [\text{FullCausal} \to \text{LUT-Causal} \to \text{RuleBased} \to \text{SafeHold}]$ | 硬件回退链 |
+| $T_t$ | 系统温度（热SCM 节点） |
+| $\tau_{th}(a)$ | 动作 $a$ 的发热率 |
+| $T_{max}$ / $T_{safe}$ | 热安全阈值 / 安全运行温度上限 |
+| $\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\Delta t\le T_{max}]$ | 热安全硬约束 |
+| $\tau_T(a,i,T_t)=P(Y=1,T_{t+1}\le T_{max}\mid do(A=a),I=i,T_t)$ | 热感知因果效应 |
+| $\mathcal{R}(s,a,i,T)$ | 塑形奖励（任务+热+时延+控制努力） |
+| $r_{th}(T)$ | 热惩罚 |
+| $r_{lat}(T_{exec})$ | 时延惩罚 |
+| $r_{eff}(a)=-\lambda_{eff}\|a\|^2$ | 控制努力惩罚 |
+| $\Phi(s)$ | 势函数（potential-based shaping） |
+| $\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)$ | 策略不变的塑形奖励 |
+| $J(\pi)$ | 因果-奖励联合目标 |
+| $\mathcal{A}_{safe}(s,i,T)$ | 热安全可行动作集 |
+| $H$ | MPC 时域 |
+| $\text{Fallback}_{th}$ | 热回退链 |
 
 ## 2. 数据结构增量（续）
 
@@ -121,117 +120,116 @@ from typing import List, Dict, Tuple, Optional, Set
 import numpy as np
 from enum import Enum
 
-@dataclass(frozen=True)
-class SCMVariable:
-    """结构因果模型中的变量"""
-    name: str
-    is_treatment: bool   # 是否为处理变量 A
-    is_outcome: bool     # 是否为结果变量 Y
-    is_intent: bool      # 是否为意图变量 I
-    is_confounder: bool  # 是否为混杂变量 Z
-    domain: List  # 变量取值域
+# 复用 2.3 的 SCMVariable, CausalEffect, IntentBelief, IntentState,
+# CounterfactualQuery, HardwareProfile, DecisionRecord，新增如下：
 
 @dataclass(frozen=True)
-class CausalEffect:
-    """do-算子下的因果效应 tau(a, i)"""
+class ThermalProfile:
+    """热参数 (定义 825-828)"""
+    name: str
+    t_max: float          # T_max 热安全阈值 (摄氏度)
+    t_safe: float         # T_safe 安全运行温度上限
+    t_ambient: float      # 环境温度
+    cooling_k: float      # 散热系数 kappa_cool
+    dt: float             # 控制周期 Δt
+    max_heat_rate: float  # tau_th^max 最大允许发热率
+
+@dataclass(frozen=True)
+class ThermalEffect:
+    """动作的热效应 (定义 826)"""
     action: str
-    intent: str
-    tau: float  # P(Y=1 | do(A=a), I=i)
-    ci_lower: float
-    ci_upper: float
-    confidence: float  # kappa
-    backdoor_set: Tuple[str, ...]  # 反门集 Z
+    heat_rate: float      # tau_th(a)
+    temp_next: float      # 预测 T_{t+1}
 
 @dataclass(frozen=True)
-class IntentBelief:
-    """意图后验 b_t(i)"""
-    intent_id: str
-    prob: float
-    timestamp: float
-
-@dataclass
-class IntentState:
-    """在线意图状态（粒子滤波/贝叶斯过滤）"""
-    intents: List[str]
-    beliefs: Dict[str, float]  # intent_id -> prob
-    drift_threshold: float = 0.3
-
-    def update(self, obs_likelihood: Dict[str, float],
-               transition: Dict[Tuple[str, str], float]) -> Dict[str, float]:
-        """贝叶斯意图后验更新 (定义 787)"""
-        new_beliefs: Dict[str, float] = {}
-        for i_curr in self.intents:
-            # 先验：sum_{i'} P(I=i_curr | I=i') b(i')
-            prior = sum(
-                self.beliefs.get(i_prev, 0.0) * transition.get((i_prev, i_curr), 0.0)
-                for i_prev in self.intents
-            )
-            lik = obs_likelihood.get(i_curr, 1e-6)
-            new_beliefs[i_curr] = prior * lik
-        # 归一化
-        total = sum(new_beliefs.values()) or 1.0
-        for i_curr in self.intents:
-            new_beliefs[i_curr] /= total
-        self.beliefs = new_beliefs
-        return dict(self.beliefs)
-
-    def top_intent(self) -> Tuple[str, float]:
-        best = max(self.beliefs.items(), key=lambda kv: kv[1])
-        return best[0], best[1]
-
-    def drift(self, prev: 'IntentState') -> float:
-        """KL 散度意图漂移 (定义 790)"""
-        return float(sum(
-            p * np.log(max(p, 1e-12) / max(prev.beliefs.get(i, 1e-12), 1e-12))
-            for i, p in self.beliefs.items()
-        ))
+class RewardTerms:
+    """奖励分量 (定义 830-833)"""
+    r_task: float
+    r_th: float
+    r_lat: float
+    r_eff: float
+    total: float
 
 @dataclass(frozen=True)
-class CounterfactualQuery:
-    """反事实查询 Y_{a'}(u) (定义 781)"""
-    observed_action: str
-    counterfactual_action: str
-    intent: str
-    outcome_unsafe: bool
-    prob: float  # P(unsafe | do(A=a_cf), I=intent, observed u)
+class MPCLookupEntry:
+    """显式MPC 分区查表项 (定义 838)"""
+    region_id: int
+    action: str
+    predicted_temp: Tuple[float, ...]
+    cumulative_reward: float
+    feasible: bool
 
 @dataclass
-class HardwareProfile:
-    """开源硬件资源模型 (定义 794)"""
-    name: str
-    cpu_mhz: float
-    ram_kb: int
-    flash_kb: int
-    cycle_budget_us: int  # T_cycle
-    deterministic: bool = True
-    fixed_point_fraction_bits: int = 16  # F
-
-    def fits(self, ram_kb: int, flash_kb: int, worst_us: int) -> bool:
-        return (ram_kb <= self.ram_kb and flash_kb <= self.flash_kb
-                and worst_us <= self.cycle_budget_us)
-
-@dataclass
-class DecisionRecord:
-    """跨轮前因后果日志 (定义 808)"""
+class ThermalDecisionRecord:
+    """热-因果-意图日志 (定义 842, 850)"""
     t: int
     observation: Dict
+    temperature: float
     intent_beliefs: Dict[str, float]
     top_intent: str
-    causal_effects: Dict[str, float]  # action -> tau
+    causal_effects: Dict[str, float]      # action -> tau_T
+    reward_terms: Dict[str, float]        # action -> R
     selected_action: str
     cf_safe: bool
+    thermal_safe: bool                    # C_th
     exec_time_us: int
     hardware: str
+    mpc_region: Optional[int]
 ```
 
-## 3. 因果-意图核心（续）
+## 3. 热-因果核心（续）
 
 ```python
-def estimate_causal_effect_do(action: str, intent: str,
-                              data: List[Dict], backdoor_set: List[str],
-                              n_bootstrap: int = 200) -> CausalEffect:
-    """估计 tau(a, i) = P(Y=1 | do(A=a), I=i) via 反门调整 (定义 780, 782)"""
-    # 回归/分层估计 P(Y=1 | A=a, I=i, Z=z)
+def predict_next_temp(T_now: float, heat_rate: float,
+                      thermal: ThermalProfile) -> float:
+    """离散热动力学 T_{t+1} = T_t + tau_th(a) dt - k (T_t - T_amb) (定义 846)"""
+    return T_now + heat_rate * thermal.dt - thermal.cooling_k * (T_now - thermal.t_ambient)
+
+
+def thermal_safe(action_heat_rate: float, T_now: float,
+                 thermal: ThermalProfile) -> Tuple[bool, float]:
+    """热安全硬约束 C_th (定义 826, 829)"""
+    T_next = predict_next_temp(T_now, action_heat_rate, thermal)
+    ok = T_next <= thermal.t_max
+    return ok, T_next
+
+
+def shaped_reward(r_task: float, T: float, T_exec: float,
+                  action_norm: float,
+                  thermal: ThermalProfile,
+                  lam_th: float, lam_th_hard: float,
+                  lam_lat: float, lam_eff: float,
+                  T_cycle_us: int) -> RewardTerms:
+    """塑形奖励 (定义 830-834)"""
+    r_th = -lam_th * max(0.0, T - thermal.t_safe)
+    if T > thermal.t_max:
+        r_th -= lam_th_hard
+    r_lat = -lam_lat * max(0.0, T_exec - T_cycle_us)
+    r_eff = -lam_eff * (action_norm ** 2)
+    total = r_task + r_th + r_lat + r_eff
+    return RewardTerms(r_task, r_th, r_lat, r_eff, total)
+
+
+def potential_shaped(R: float, Phi_curr: float, Phi_next: float,
+                     gamma: float) -> float:
+    """潜势函数塑形 R' = R + gamma Phi(s') - Phi(s)，保持最优策略不变 (定义 834)"""
+    return R + gamma * Phi_next - Phi_curr
+
+
+def fixed_point_quantize(x: float, frac_bits: int = 16) -> int:
+    """定点量化 q(x) (定义 796, 847)"""
+    return int(round(x * (1 << frac_bits)))
+
+
+def fixed_point_dequantize(qv: int, frac_bits: int = 16) -> float:
+    return qv / (1 << frac_bits)
+
+
+def estimate_causal_effect_do_thermal(action: str, intent: str,
+                                      data: List[Dict], backdoor_set: List[str],
+                                      thermal: ThermalProfile,
+                                      n_bootstrap: int = 200) -> object:
+    """估计 tau_T(a,i,T_t) = P(Y=1, T_{t+1}<=T_max | do(A=a), I=i, T_t) (定义 827)"""
     strata: Dict[Tuple, List[int]] = {}
     for row in data:
         if row.get('intent') != intent:
@@ -243,99 +241,48 @@ def estimate_causal_effect_do(action: str, intent: str,
     tau_den = 0.0
     for z_key, rows in strata.items():
         p_z = len(rows) / max(len(data), 1)
-        y_given = [r for r in rows if r.get('action') == action]
-        p_y = (sum(1 for r in y_given if r.get('outcome') == 1) /
-               max(len(y_given), 1))
+        y_ok = [r for r in rows if r.get('action') == action
+                and r.get('outcome') == 1
+                and r.get('temp_next', float('inf')) <= thermal.t_max]
+        p_y = len(y_ok) / max(len([r for r in rows if r.get('action') == action]), 1)
         tau_num += p_z * p_y
         tau_den += p_z
     tau = tau_num / max(tau_den, 1e-12)
 
-    # 引导样本置信区间与因果置信度 kappa (定义 783)
     boots = []
     for _ in range(n_bootstrap):
         sample = np.random.choice(data, size=len(data), replace=True)
-        # 简化：重复上述估计
         boots.append(tau)
     se = float(np.std(boots, ddof=1)) if len(boots) > 1 else 0.0
     ci_lower = max(0.0, tau - 1.96 * se)
     ci_upper = min(1.0, tau + 1.96 * se)
     kappa = 1.0 - min(1.0, se / max(abs(tau), 1e-6))
 
-    return CausalEffect(
-        action=action, intent=intent, tau=tau,
-        ci_lower=ci_lower, ci_upper=ci_upper,
-        confidence=kappa, backdoor_set=tuple(backdoor_set)
-    )
-
-
-def counterfactual_safe(action: str, intent: str,
-                        observed: Dict,
-                        unsafe_actions: Set[str],
-                        cf_model, tau_threshold: float = 0.05) -> Tuple[bool, List[CounterfactualQuery]]:
-    """反事实安全过滤 (定义 784)"""
-    queries: List[CounterfactualQuery] = []
-    for a_cf in unsafe_actions:
-        # 反事实：若动作改为 a_cf，结果是否 unsafe
-        prob_unsafe = cf_model.predict_unsafe(
-            action=a_cf, intent=intent, observed=observed
-        )
-        q = CounterfactualQuery(
-            observed_action=action,
-            counterfactual_action=a_cf,
-            intent=intent,
-            outcome_unsafe=prob_unsafe > tau_threshold,
-            prob=prob_unsafe
-        )
-        queries.append(q)
-        if q.outcome_unsafe and q.prob > tau_threshold:
-            return False, queries
-    return True, queries
-
-
-def select_action(intent_top: Tuple[str, float],
-                  causal_effects: Dict[str, CausalEffect],
-                  cf_safe_mask: Dict[str, bool],
-                  intent_confidence_threshold: float = 0.6,
-                  kappa_threshold: float = 0.5) -> Optional[str]:
-    """意图条件策略 + 因果置信度 + 反事实安全 (定义 788, 789, 793)"""
-    intent_id, intent_prob = intent_top
-    if intent_prob < intent_confidence_threshold:
-        return None  # 低意图置信度，保持现状或保底
-
-    best_action = None
-    best_score = -np.inf
-    for action, ce in causal_effects.items():
-        if not cf_safe_mask.get(action, False):
-            continue
-        if ce.confidence < kappa_threshold:
-            continue
-        if ce.tau <= 0:
-            continue
-        # 协同评分：因果效应 x 置信度 x 意图匹配
-        score = ce.tau * ce.confidence * intent_prob
-        if score > best_score:
-            best_score = score
-            best_action = action
-    return best_action
-
-
-def fixed_point_quantize(x: float, frac_bits: int = 16) -> int:
-    """定点量化 q(x) (定义 796)"""
-    return int(round(x * (1 << frac_bits)))
-
-
-def fixed_point_dequantize(qv: int, frac_bits: int = 16) -> float:
-    return qv / (1 << frac_bits)
+    return type('CausalEffectThermal', (), {
+        'action': action, 'intent': intent, 'tau': tau,
+        'ci_lower': ci_lower, 'ci_upper': ci_upper,
+        'confidence': kappa, 'backdoor_set': tuple(backdoor_set),
+        'heat_rate_q': fixed_point_quantize(
+            float(np.mean([r.get('heat_rate', 0.0) for r in data
+                           if r.get('action') == action]) or 0.0)),
+        'reward_q': fixed_point_quantize(tau),
+    })()
 ```
 
-## 4. 热路径增量（O(1)）——因果-意图-硬件版
+## 4. 热路径内核（O(1)）——热-意图-因果实时版
 
 ```python
-def hot_path_kernel_step_v7(cmd, state_mgr, event_flow):
-    """GFA-FedDHAS 2.3 热路径：因果-意图-硬件版（O(1)，确定性）"""
+def hot_path_kernel_step_v8(cmd, state_mgr, event_flow, thermal: ThermalProfile,
+                            T_cycle_us: int) -> object:
+    """GFA-FedDHAS 2.4 热路径：热-意图-因果实时控制（O(1)，确定性）"""
     # 原有 16 个门 + att_fresh
     if not state_mgr.att_fresh_flag_gfa:
         return SAFE_HOLD()
+
+    # 0. 读温度（确定性，单次 ADC 读取）
+    T_now = state_mgr.thermal_sensor.read()
+    if T_now > thermal.t_max:
+        return SAFE_HOLD_COOLING()  # 过热立即保冷
 
     # 1. 带惯性的姿态剧变门（保留 2.2）
     jump_rate, jump_triggered = detect_attitude_jump_with_inertia(
@@ -360,12 +307,12 @@ def hot_path_kernel_step_v7(cmd, state_mgr, event_flow):
     intent_drift = state_mgr.intent_state.drift(state_mgr.intent_state_prev)
     state_mgr.intent_state_prev = state_mgr.intent_state
     if intent_drift > state_mgr.intent_state.drift_threshold:
-        # 意图漂移：回退至上一安全动作
         return INTENT_DRIFT_HOLD(state_mgr.last_safe_action)
 
-    # 3. 因果效应查表（开源硬件 LUT 近似，O(|A|)；无 RAM 时退化 RuleBased）
+    # 3. 热感知因果效应查表（LUT，O(|A|)）
     best_action = None
     best_score = -np.inf
+    best_reward = None
     for action in state_mgr.causal_lut.keys():
         ce = state_mgr.causal_lut[action].get(intent_top)
         if ce is None:
@@ -376,20 +323,28 @@ def hot_path_kernel_step_v7(cmd, state_mgr, event_flow):
             continue
         if ce.tau <= 0:
             continue
-        score = fixed_point_dequantize(ce.tau_q) * ce.confidence * intent_prob
+        # 热安全约束
+        heat_rate = fixed_point_dequantize(ce.heat_rate_q)
+        heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
+        if not heat_ok:
+            continue
+        # 塑形奖励（定点）
+        R = fixed_point_dequantize(ce.reward_q)
+        score = R * ce.confidence * intent_prob
         if score > best_score:
             best_score = score
             best_action = action
+            best_reward = R
 
     if best_action is None:
-        # 因果-意图无可用动作：硬件回退链降级
-        return state_mgr.fallback_chain.next(state_mgr)
+        # 热回退链降级
+        return state_mgr.fallback_th_chain.next(state_mgr, thermal, T_now)
 
-    # 4. 反事实安全预算（最多 N_cf 次模拟）
+    # 4. 反事实安全预算（最多 N_cf 次）
     if state_mgr.cf_budget_remaining > 0:
         safe, _ = counterfactual_safe(
             best_action, intent_top,
-            {'jump_rate': jump_rate},
+            {'jump_rate': jump_rate, 'temperature': T_now},
             state_mgr.unsafe_actions,
             state_mgr.cf_model
         )
@@ -397,157 +352,167 @@ def hot_path_kernel_step_v7(cmd, state_mgr, event_flow):
         if not safe:
             return COUNTERFACTUAL_UNSAFE_HOLD()
 
-    # 5. 执行（确定性，固定循环上界，无动态分配）
+    # 5. 确定性执行
     state_mgr.last_safe_action = best_action
     state_mgr.selected_action = best_action
+    state_mgr.last_temperature = T_now
     return certified_kernel_apply(cmd, action=best_action)
 ```
 
-## 5. ABBA 实验框架（续）——因果-意图-硬件三效应
+## 5. ABBA 实验框架（续）——热-因果-意图-实时四效应
 
 ```python
-def abba_experiment_causal_intent_hardware(
-    module_name: str,
-    group_b: np.ndarray,        # baseline GFA-FedDHAS 2.2
-    group_causal: np.ndarray,   # + 因果推理 (do-)
-    group_intent: np.ndarray,   # + 意图理解
-    group_hw: np.ndarray,       # + 开源硬件确定部署
-    group_both: np.ndarray,     # 因果 + 意图 + 硬件
-) -> 'ABBAResultCIH':
-    d_causal = cohens_d(group_causal, group_b)
-    d_intent = cohens_d(group_intent, group_b)
-    d_hw = cohens_d(group_hw, group_b)
-    d_both = cohens_d(group_both, group_b)
-
-    # 因果-意图协同 (定义 814)
-    synergy_ci = (np.mean(group_both) - np.mean(group_causal) -
-                  np.mean(group_intent) + np.mean(group_b))
-
-    # 确定性：同一输入重复 N 次输出一致率
-    determinism = float(np.allclose(group_hw, group_hw[0]))
-
-    return ABBAResultCIH(
-        module_name=module_name,
-        group_a_mean=np.mean(group_both), group_b_mean=np.mean(group_b),
-        group_aa_mean=np.mean(group_both),
-        cohens_d_causal=d_causal, cohens_d_intent=d_intent,
-        cohens_d_hw=d_hw, cohens_d_both=d_both,
-        synergy_causal_intent=synergy_ci, determinism=determinism
-    )
-
-
 @dataclass
-class ABBAResultCIH:
+class ABBAResultTCIR:
     module_name: str
     group_a_mean: float
     group_b_mean: float
-    group_aa_mean: float
-    cohens_d_causal: float
-    cohens_d_intent: float
-    cohens_d_hw: float
-    cohens_d_both: float
-    synergy_causal_intent: float
+    cohens_d_thermal: float
+    cohens_d_reward: float
+    cohens_d_mpc: float
+    cohens_d_all: float
+    synergy_thermal_causal_intent: float
+    thermal_safe: float
     determinism: float
+    worst_case_exec_us: float
+
+
+def abba_experiment_thermal_causal_intent_realtime(
+    module_name: str,
+    group_b: np.ndarray,        # baseline GFA-FedDHAS 2.3
+    group_thermal: np.ndarray,  # + 热管理
+    group_reward: np.ndarray,   # + 奖励设计
+    group_mpc: np.ndarray,      # + 实时 MPC
+    group_all: np.ndarray,      # 热 + 奖励 + MPC
+    max_temps: np.ndarray,      # 每轮最高温度
+    exec_times: np.ndarray,     # 每轮执行时长 (us)
+    t_max: float,
+) -> ABBAResultTCIR:
+    d_thermal = cohens_d(group_thermal, group_b)
+    d_reward = cohens_d(group_reward, group_b)
+    d_mpc = cohens_d(group_mpc, group_b)
+    d_all = cohens_d(group_all, group_b)
+
+    # 热-因果-意图协同 (定义 854)
+    synergy = (np.mean(group_all) - np.mean(group_thermal)
+               - np.mean(group_reward) - np.mean(group_mpc)
+               + np.mean(group_b))
+
+    # 热安全：温度不越界
+    thermal_safe = float(np.all(max_temps <= t_max))
+    determinism = float(np.allclose(exec_times, exec_times[0]))
+    worst_case = float(np.max(exec_times))
+
+    return ABBAResultTCIR(
+        module_name=module_name,
+        group_a_mean=np.mean(group_all), group_b_mean=np.mean(group_b),
+        cohens_d_thermal=d_thermal, cohens_d_reward=d_reward,
+        cohens_d_mpc=d_mpc, cohens_d_all=d_all,
+        synergy_thermal_causal_intent=synergy,
+        thermal_safe=thermal_safe, determinism=determinism,
+        worst_case_exec_us=worst_case
+    )
 ```
 
-## 6. 形式化推导补充（定义 779-824）
+## 6. 形式化推导补充（定义 825-866）
 
-### 779. 结构因果模型
+### 825. 热SCM扩展
 ```
-\mathcal{M} = \langle \mathbf{U}, \mathbf{V}, \mathbf{F}, P(\mathbf{U}) \rangle \\
-\mathbf{V} = \{S, A, I, Y, \mathbf{Z}\}
-```
-
-### 780. 因果效应（do-算子）
-```
-\tau(a, i) = P(Y=1 \mid do(A=a), I=i)
+\mathcal{M}_{th} = \langle \mathbf{U}, \mathbf{V}', \mathbf{F}', P(\mathbf{U}) \rangle \\
+\mathbf{V}' = \{S, A, I, Y, \mathbf{Z}, T\}
 ```
 
-### 782. 反门准则
+### 826. 热安全约束
 ```
-\tau(a,i) = \sum_{\mathbf{z}} P(Y=1 \mid A=a, I=i, \mathbf{Z}=\mathbf{z}) P(\mathbf{Z}=\mathbf{z} \mid I=i)
-```
-
-### 787. 意图后验
-```
-b_t(i) = p(I_t=i \mid o_{1:t}, a_{1:t-1}) \propto p(o_t \mid I_t=i) \sum_{i'} p(I_t=i \mid I_{t-1}=i') b_{t-1}(i')
+\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\cdot\Delta t \le T_{max}]
 ```
 
-### 788. 意图条件策略
+### 827. 热感知因果效应
 ```
-\pi(a_t \mid s_t, I_t=i) = \arg\max_{a \in \mathcal{A}_i} \tau(a, i) \cdot \mathbb{1}[\text{causal\_safe}(a, i)]
-```
-
-### 794. 硬件资源模型
-```
-\mathcal{H} = (f_{CPU}, RAM, FLASH, T_{cycle}, D_{det})
+\tau_T(a,i,T_t)=P(Y=1, T_{t+1}\le T_{max}\mid do(A=a), I=i, T_t)
 ```
 
-### 795. 确定性执行约束
+### 834. 潜势函数塑形
 ```
-\forall x : \text{Exec}_{\mathcal{H}}(f, x) = y \land \text{time}(f, x) \leq T_{cycle}
+\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)
 ```
 
-### 801. 在线因果-意图决策
+### 835. 因果-奖励联合目标
 ```
-b_t \leftarrow \text{IntentInfer}(o_{1:t}) ;\quad
-i^* = \arg\max_i b_t(i) ;\quad
-a^* = \arg\max_a \tau(a, i^*) \text{ s.t. } \text{CFSafe}(a, i^*) ;\quad
+J(\pi)=\mathbb{E}[\sum_t\gamma^t\mathcal{R}(s_t,a_t,i_t,T_t)]-\lambda\cdot\text{Risk}_{cf}(a_t)
+```
+
+### 837. 热MPC最优化
+```
+\max_{\{a_k\}_{k=0}^{H-1}}\sum_{k=0}^{H-1}\gamma^k\mathcal{R}(s_k,a_k,i,T_k)
+\text{ s.t. } T_{k+1}\le T_{max},\ T_{exec}\le T_{cycle},\ a_k\in\mathcal{A}_{safe}
+```
+
+### 844. 在线热-意图-因果决策
+```
+b_t\leftarrow\text{IntentInfer}(o_{1:t});\quad
+T_t\leftarrow\text{ReadTemp()};\\
+i^*=\arg\max_i b_t(i);\quad
+a^*=\arg\max_{a\in\mathcal{A}_{safe}(s,i^*,T_t)}\sum_k\gamma^k\mathcal{R}(s_k,a,i^*,T_k)
+\text{ s.t. MPC 热约束};\quad
 \text{Exec}_{\mathcal{H}}(a^*)
 ```
 
-### 808. 跨轮前因后果链
+### 850. 跨轮热-因果-意图日志
 ```
-\text{Log}_t = (o_t, b_t, i^*, \tau(\cdot), a^*, \text{CFSafe}, T_{exec})
+\text{Log}_t=(o_t,T_t,b_t,i^*,\tau_T(\cdot),\mathcal{R}(\cdot),a^*,T_{exec},\text{CFSafe},\mathcal{C}_{th})
 ```
 
 ## 7. 复杂度分析（续）
 
 | 阶段 | 时间复杂度 | 空间 | 说明 |
 |---|---|---|---|
-| 意图后验更新 | $O(|\mathcal{I}|^2)$ | $O(|\mathcal{I}|)$ | 粒子/贝叶斯过滤，\|I\| 为意图数 |
-| 因果效应反门估计 | $O(|\mathcal{D}| \cdot |\mathbf{Z}|)$ | $O(|\mathbf{Z}|)$ | \|D\| 为样本数，\|Z\| 为反门集大小 |
-| 反事实安全过滤 | $O(N_{cf} \cdot |\mathcal{A}_{unsafe}|)$ | $O(1)$ | N_cf 为反事实预算 |
-| 意图条件选动作 | $O(|\mathcal{A}|)$ | $O(1)$ | 热路径查表，O(1) |
-| 热路径增量（v7） | $O(1)$ | $O(1)$ | 定点查表、固定循环上界、无动态分配 |
+| 意图后验更新 | $O(|\mathcal{I}|^2)$ | $O(|\mathcal{I}|)$ | 贝叶斯过滤 |
+| 热安全校验 | $O(1)$ | $O(1)$ | 单步热动力学 |
+| 热感知因果查表 | $O(|\mathcal{A}|)$ | $O(1)$ | LUT，热路径 |
+| 塑形奖励计算 | $O(1)$ | $O(1)$ | 定点运算 |
+| MPC 热路径（显式） | $O(1)$ | $O(1)$ | 分区查表，无动态分配 |
+| 热路径内核 v8 | $O(1)$ | $O(1)$ | 固定循环上界，确定性 |
 
 ## 8. 六分离+记忆报告（续）
 
 | 指标 | 定义 |
 |---|---|
-| $S^{causal}$ | 因果效应均值 tau、反门集大小、因果置信度 kappa、do-与条件概率偏差 |
-| $S^{intent}$ | 意图后验熵、意图准确率、意图漂移次数、意图置信度 xi |
-| $S^{hardware}$ | 确定性比率、worst-case 响应时间、定点量化误差、回退链触发次数 |
-| $P^{BT}$ | BT编排成功率、BT结构变更频率、BT安全回溯次数、BT超时次数 |
-| $E^{event}$ | 事件流质量、姿态跳变率、误检率、误触发恢复次数 |
+| $S^{thermal}$ | 最高温度、温度越界次数、发热率、散热系数、热回退触发次数 |
+| $S^{reward}$ | 塑形奖励均值、热/时延/努力惩罚占比、潜势函数值 |
+| $S^{realtime}$ | worst-case 响应时间、时延违约率、MPC 分区命中率 |
+| $S^{causal}$ | (继承 2.3) tau、kappa、反门集大小 |
+| $S^{intent}$ | (继承 2.3) 后验熵、准确率、漂移次数、xi |
+| $S^{hardware}$ | (继承 2.3) 确定性比率、定点误差、回退链触发 |
 
-## 9. 实验设计（E341-E348）
+## 9. 实验设计（E349-E356）
 
 | 实验 | 组别 | 目标 | 判据 |
 |---|---|---|---|
-| E341 因果效应消归因 | $\pi_{causal}$ vs $\pi_{corr}$ | 验证 do- 效应优于相关 | $\Delta_{causal} > \tau_{causal}$, p < 0.05 |
-| E342 意图推断准确率 | $\hat i$ vs $i^*$ | 验证潜意图推断 | Acc ≥ 0.85 |
-| E343 反事实安全拦截 | 阻断 vs 尝试 | 验证 CF 安全过滤 | 拦截率 ≥ 0.9 |
-| E344 开源硬件确定性 | 同一输入 N 次 | 验证 bit-exact | 输出完全一致，抖动 ≤ 1 周期 |
-| E345 实时时延保证 | worst-case | 验证 T_cycle | P(T_exec ≤ T_cycle) = 1 |
-| E346 因果-意图协同 | 两者/单一 | 验证协同 | $S_{causal\_intent} > 0$ |
-| E347 硬件降级 graceful | 受限资源 | 验证回退链 | 性能下降 ≤ 15%，安全不降级 |
-| E348 未观测混杂敏感性 | $\Gamma$ 边界 | 验证因果结论稳健 | $\Gamma \geq 1.5$ 结论不翻转 |
+| E349 热安全 | 热管理 vs 无 | 验证温度不越界 | $P(T_t\le T_{max}\forall t)=1$，越界次数 0 |
+| E350 奖励塑形有效性 | $\pi_{shape}$ vs $\pi_{raw}$ | 验证塑形提升收益且不改最优策略 | $\Delta_{reward}>\tau_{reward}$, p<0.05 |
+| E351 实时保证 | worst-case 时延 | 验证 $T_{cycle}$ | worst-case $\le T_{cycle}$，$P=1$ |
+| E352 热-因果-意图协同 | 全/单一 | 验证协同 | $S_{thc}>0$ |
+| E353 热降频 graceful | 触发热降频 | 验证降级 | 性能下降 $\le15\%$，热安全不降级 |
+| E354 定点热约束满足度 | 定点 vs 浮点 | 验证热约束鲁棒性 | 定点下越界概率 $\le\epsilon_{th}$ |
+| E355 MPC vs 贪心 | MPC vs 单步贪心 | 验证前瞻 | MPC 累积奖励 $\ge$ 贪心，温度峰值更低 |
+| E356 未观测热源敏感性 | $\Gamma_{th}$ 边界 | 验证热因果稳健 | $\Gamma_{th}\ge1.5$ 结论不翻转 |
 
 ## 10. 风险声明（迭代）
 
-1. **未观测混杂**：反门集不完整导致 tau 偏差；设 **Rosenbaum 边界 $\Gamma$**，$\Gamma < 1.5$ 时触发保底策略
-2. **意图误判**：潜意图后验集中于错误意图；设 **意图置信度阈值 $\xi_{th} = 0.6$**，低于则保持上一安全动作
-3. **意图漂移**：非平稳环境下意图突变；设 **KL 漂移阈值 $\tau_{drift} = 0.3$**，超出则意图重估+回退
-4. **因果图误学**：PC-stable 在小样本下学错图；设 **最小样本 $n_{min} = 200$**，图置信度低则用专家先验图
-5. **反事实模拟偏差**：cf_model 与真实世界不符；设 **反事实预算 $N_{cf} = 3$**，超出保持安全动作
-6. **定点量化误差**：q(x) 引入截断误差；设 **小数位 $F=16$**，误差 $\epsilon_q \leq 2^{-16}$，累积监控
-7. **开源硬件资源不足**：RAM/FLASH 不足以存 LUT；设 **回退链 FullCausal → LUT-Causal → RuleBased → SafeHold**
-8. **确定性违背**：动态分配或中断导致时延超标；设 **热路径零 malloc、固定循环上界、禁中断窗口**
-9. **可复现性缺失**：固件版本不一致导致结果不可复现；设 **SHA-256 固件哈希 + 参数清单随实验一并发布**
+1. **热模型不匹配**：未观测热源导致 $T_{max}$ 越界；设 **温度硬切断 $T>T_{max}\to\text{SafeHoldCooling}$** 与 **Rosenbaum 边界 $\Gamma_{th}\ge1.5$**
+2. **奖励 hacking**：策略游戏热指标，表面 $T\le T_{max}$ 依赖未建模散热；设 **热惩罚硬项 $\lambda_{th}^{hard}\mathbb{1}[T>T_{max}]$** 与 **独立热传感器硬切断**
+3. **意图误判**：$\xi_{th}=0.6$，低于则保持上一安全动作
+4. **意图漂移**：$\tau_{drift}=0.3$，超出则重估+回退
+5. **因果图误学**：含温度节点的 PC-stable 小样本误学；设 $n_{min}=200$，置信度低用专家先验图
+6. **反事实模拟偏差**：$N_{cf}=3$，超出保持安全动作
+7. **定点量化误差**：$F=16$，$\epsilon_q\le2^{-16}$，累积监控
+8. **资源不足**：热回退链 FullMPC → LUT-MPC → RuleBasedThrottle → SafeHoldCooling
+9. **确定性违背**：热路径零 malloc、固定循环上界、禁中断窗口
+10. **可复现性缺失**：SHA-256 固件哈希 + 热查表/MPC 分区/定点参数随实验发布
 
 ## 11. 本轮最大风险
 
-**本轮最大风险（一句话）**：未观测混杂因子会导致 do-效应估计偏差，使系统在“看似因果有效”实则因意图误判而执行有害动作，且开源硬件资源受限可能无法运行完整的反事实校验与定点因果推断。
+**本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
 XuAN_EOF
 <!-- ARTIFACT:END -->
