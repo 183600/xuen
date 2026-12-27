@@ -20103,8 +20103,7 @@
 {"event": "verdict", "id": "20261227-010621-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-27 01:08:19"}
 {"event": "candidate", "id": "20261227-013551-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 01:35:51"}
 {"event": "verdict", "id": "20261227-013551-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-27 01:35:57"}
-{"event": "candidate", "id": "20261227-025919-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 02:59:19"}
-{"event": "verdict", "id": "20261227-025919-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-27 02:59:29"}
-{"event": "candidate", "id": "20261227-032440-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 03:24:40"}
-{"event": "verdict", "id": "20261227-032440-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-27 03:24:40"}
-{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261227-025919-r1", "changed": ["idea", "artifact"], "ts": "2026-12-27 03:24:40"}
+{"event": "candidate", "id": "20261227-025806-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 02:58:06"}
+{"event": "verdict", "id": "20261227-025806-r1", "round": 1, "verifier": "ai", "score": 7.0, "result": "adopted", "reason": "AI 评分 7（阈值 7）", "ts": "2026-12-27 02:58:43"}
+{"event": "candidate", "id": "20261227-033916-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 03:39:16"}
+{"event": "verdict", "id": "20261227-033916-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-27 03:39:26"}
