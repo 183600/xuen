@@ -495,18 +495,20 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
     Handles $ escaping: odd number of leading $ means real placeholder.
     
     Returns:
-        (has_valid_placeholder, has_unescaped_prompt)
+        (has_valid_placeholder, is_prompt)
     """
     _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
     
     for match in _PLACEHOLDER_RE.finditer(command):
+        # The match starts at the $ that begins the placeholder
         start = match.start()
+        # Count consecutive $ characters before this $ (i.e., moving leftwards)
         dollar_count = 0
         idx = start - 1
         while idx >= 0 and command[idx] == '$':
             dollar_count += 1
             idx -= 1
-        if dollar_count % 2 == 1:
+        if dollar_count % 2 == 0:
             ph = match.group()
             is_prompt = ph == '$prompt'
             return True, is_prompt
