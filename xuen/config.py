@@ -346,10 +346,13 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
-    if agent.command:
+    # Windows 下 agent.command 必须包含会被实际替换的 $prompt/$prompt_file
+    # 占位符（考虑 $ 转义），否则配置会静默接受一个不会兑现的模板。
+    if os.name == "nt" and agent.command:
         has_placeholder, _ = _has_valid_placeholder(agent.command)
         if not has_placeholder:
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
+            raise ValueError(
+                "agent.command: 必须包含会被实际替换的占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -476,10 +479,8 @@ def _validate_judge_command(command: str) -> None:
     judge_command 为空字符串时，守卫会回退使用 agent.command 的占位符，
     此时 agent.command 必须自行包含有效占位符。
     """
-    if command:
-        has_placeholder, _ = _has_valid_placeholder(command)
-        if not has_placeholder:
-            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -530,7 +531,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     规则：
     1. 若命令里不含有效的 ``$prompt`` 或 ``$prompt_file``（考虑 $ 转义），
-       直接返回（占位符校验由调用方负责）。
+       抛 ValueError，提示「必须包含会被实际替换的占位符」。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
     3. 若命令里使用 ``$prompt``（未转义），在 Windows 下抛 ValueError，
@@ -542,6 +543,8 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
+        # 没有会被实际替换的占位符（如 $$prompt_file 这种被 $ 转义的字面量），
+        # 不会把工作区路径裸插进命令，无须做元字符拦截。
         return
 
     if os.name != "nt":
