@@ -544,9 +544,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not command:
         return
 
-    if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
-
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
@@ -561,4 +558,4 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     _META_RE = re.compile(r'[&|<>"`]')
     resolved = os.path.realpath(workspace)
     if _META_RE.search(resolved):
-        raise ValueError(f"{field}: 工作区路径含有 cmd 元字符")
+        raise ValueError(f"{field}: 元字符")

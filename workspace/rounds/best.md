@@ -1,597 +1,621 @@
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 第 1 轮（灵感词：深度学习 / 基线复现 / 故障诊断）
+# 灵感循环 · 第 1 轮（迭代改进版；灵感词：仿真训练 / 演示方案 / 技术融合）
 
-> 检索日期：2026-12-27（UTC）。来源见文末「来源账本」。
-> 核实结论：用户所指为宇树科技「UniBot 世界挑战赛」（unibot.unitree.com），不是同名聊天机器人框架 UniBot。
-> 迭代说明：上一轮 GFA-FedDHAS 2.1 的对象是姿态估计/联邦滤波，与 UniBot 真机桌面操作评测不在同一问题空间。本轮**修剪掉其全部技术对象**，只保留「形式化—消融—风险登记」的方法；UniBot 创新清单从本轮 U1–U5 起持续迭代，后续轮次优先加深与修剪，不推倒重来。
+> 检索日期：2026-12-27。对象：**Unitree UniBot World Challenge**（G1 人形、32 项桌面操作任务）。来源编号 S1–S25 见产物区 §14（均已注明链接与检索日期）。
 
-## 0. 先看事实（避免凭记忆立论）
+## 0. 本轮核心结论
 
-- **赛事形态**：Unitree G1 + Dex1 夹爪；32 项真实桌面任务；5 类泛化轴（位置变化 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰）；**单个模型覆盖全部 32 项**；按「平均成功率 + 步骤分」排名；选手自行部署 policy API，评测器远程接入真机。
-- **榜单快照**（2026-12-27）：1) MolmoAct/DexHacker **29.7% / 39.0**；2) WALLOSS/Generalist Robotics 28.5% / 38.9；3) DreamZero/World Model Lab 27.9% / 37.9；4) spirit/VLAGO 25.9% / 34.4；5) DM 23.5% / 31.7；6) PI/RoboReasoner 22.8% / 30.6；7) GigaBrain/xembody 22.6% / 29.5；8) gr00t/Humanoid Dynamics 20.5% / 28.1。**榜首成功率 <30%**。
-- **可信度提醒**：榜单方法论文、代码、评测视频尚未见公开；详情页视频为占位（「即将发布」），run 记录也只有少量数字。模型名只能当作「底座家族」的弱信号，**不能**当作已核实做法；本报告对「头部做法」的表述均为假设。
-- **一个关键结构信号**：榜首步骤分 39.0 比成功率 29.7% 高约 9.3 分（8 名也有约 7.6 分级差）。步骤分是部分完成度（例如 T06 ColorArrangement 社区记录为红 30 / 绿 30 / 黄 40），说明**大量轨迹不是做不动，而是收不了尾**；失败集中在接触段/末段/长程收尾。
-- **接口事实**：policy 只需 `metadata` / `get_action(obs)` / `reset()`；token 在 metadata 和每步 `meta.token` 双处校验；评测在 N 台机器人上以随机顺序进行，必须开放 N 个连续端口 8765..；`control_space` 为 `joint` 或 `ee` 二选一；动作数组 `float32`、形状 `(T_a, ...)`，`T_a` 在 metadata 中固定；评测记录每步时延、时延波动和动作统计规律性。
-- **观测/动作目录**：4 路 640×480 RGB（左右高位 + 左右腕部）；左右臂关节 7+7、末端位姿 6+6、夹爪开度 1+1、`lower_body` 15、`language` 字符串；动作含左右夹爪、`pivot[7]`，joint 模式加左右臂 7+7，ee 模式加左右末端位姿 6+6。**评测端没有**数据集中的 torso/d435/waist/左右腿独立状态等字段。
-- **数据集事实**：32 个 HuggingFace 仓库（LeRobot v3.0，AV1，30fps，480×640，head stereo rectified + 左右腕部，内含相机内参与双目 R/T）；官方页写 ~32,000 episodes / 169h；按 meta 汇总约 33,276 episodes / 18.28M frames / 169h，约 811GB，Apache-2.0。每任务约 970–1,530 episodes。
-- **官方可复现基座**：UnifoLM-WLA-1.0（6B；约 2,500h 真机数据；64 任务；ER-1/ER-Flow + MMDiT action expert；默认冻结 VLM 只训 action expert，24GB 单卡可微调，支持 LoRA；action horizon 30、4 步去噪、30fps）。**注意**：WLA 的 Dex1 配置用 EE 位姿控制（左/右 EE + 夹爪 + waist + base + 左右腿），并不直接输出评测 API 的 `action.pivot`；必须做语义映射。
-- **数据里的可检验细节**（HangCup 的 stats）：Dex1 夹爪命令范围约 0–4.5（张开≈4.45、闭合≈0.01），状态宽度约 0–4.8；`action.pivot` 的 3–5 维在该任务里是常数 [0, 0.15, 0]，`height` 0.65–0.74；关节/末端位姿为米与弧度；头双目基线约 58mm。说明**阈值/归一化必须按真实物理尺度做，不能假设 0–1**。
-- **社区证据（非官方，仅作故障模式参考）**：`palontologist/unibot-muscle-memory` 的 32 任务审计发现：10 个任务抓取监督器因阈值尺度错误从未触发（`close_cmd_max=0.5` 对应真实命令范围不符）；9 个任务阶段标签来自轨迹 percentile split，与接触事件错位；13 个任务仍靠盲计时。官方模板也收到 PR #1 提议补 conformance 测试，理由是实盘接入失败。说明**语义/阶段/工程错误比模型容量更容易被忽视**。
+- **不把未经证实的「榜首 <30%」当事实**：截至 2026-12-27 官方排行榜 [S3] 仍为「即将发布」，没有可核验榜单。公开最强证据是 **TabTabTab 自报 31.6% 成功率 / 52.1 进度分**（2026-10-23 评测、2026-12-18 博客），19/32 任务至少成功一次，**13/32 零成功** [S5]；Unitree 公开的 UnifoLM-WLA-1.0 在第三方 RoboColosseum 的 5 个 G1 任务上为 12% 成功率 / 44% 进度分 [S11]。若官方实际榜首确实 <30%，下文的提升空间只会更大。
+- **最大可攻击空隙是「收尾鸿沟」而非再从零训练一个更大的 VLA**：31.6% 成功率与 52.1 进度分相差约 20 个百分点；TabTabTab 也明确写到「高 progress、低 success 意味着走到最后一步却没做完」[S5]。公开头部已经证明 WAM + Qwen3.5-9B orchestrator 的路线可行，但子任务被打断/未完成、夹爪半开故障靠人工盯屏才发现、未见物体与人为干扰是整轴风险 [S5]。
+- **三个灵感词对应三条真实杠杆**：
+  1. **演示方案**：33k 条演示不只是行为克隆数据，更是**带时间轴的评分阶段标注、分阶段轨迹先验、仿真回放校准与系统辨识素材** [S5][S6][S7]。
+  2. **仿真训练**：只做**窄域、校准、回放先过真机校验的恢复/鲁棒性训练场**，不重复公开方案已证明「仿真内涨到约 80%、真机不迁移」的大规模仿真 BC/RL [S5][S18]。
+  3. **技术融合**：把 **ER 开放词表 2D/3D 锚点 + WAM 动作块 + 几何视觉伺服 + 本体残差反射** 放进同一提交服务，以「慢判定—中动作—快反射」三率闭环融合；公开头部已是 WAM 加 9B orchestrator 的多组件服务，说明工程上可行，但需先核对官方规则是否允许额外 verifier/多模型 [S4][S5]。
+- **一句话押注**：把官方评分细则变成在线闭环控制信号——以 **RAP-V（Rubric-Anchored Progress Verifier）** 判定阶段与完成度，驱动 WAM 子任务切换、**ER-LCS** 最后厘米伺服和 **PRR** 本体残差反射兜底，先吃下进度与成功率之间约 20 个百分点的收尾鸿沟。
 
-## 1. 头部方案：能推断什么、不能推断什么
+## 1. 事实基础与关键矛盾
 
-**可作的弱推断**
-1. 头部底座集中在通用 VLA / 世界模型路线（MolmoAct、WALLOSS、DreamZero、π 系、GR00T 系等名称）；共同形态是多任务行为克隆 + 动作 chunk；单模型覆盖 32 项。
-2. 公开材料里没有证据显示头部方案把「接触事件阶段监督」「在线故障诊断与恢复」做成显式模块；这是结构性机会（待证伪）。
-3. 头部也是「部分完成多、完整成功少」：机会不只在更强的表征，还在**收尾成功率、接触段纠错与部分进度保留**。
+### 1.1 已核验的硬事实
 
-**不能推断的**
-- 具体微调配方、动作空间选择、相机/叠帧、chunk 长度、是否集成、测试时增强等；视频占位，不能从行为反推。因此本轮**不以复现某头部模型为目标**，而以官方 WLA 作为可复现基线，把头部数字当作参考上限。
+- **任务与评分**：32 个真实桌面任务；约 32,000 条遥操演示 / 169 小时（数据集汇总口径为 33,276 episodes、约 811GB，4 相机 640×480@30fps、LeRobot v3、5 条语言改写）；每任务 10 次 ×180 秒，覆盖 5 类泛化轴（物体位置、干扰物、背景、未见物体、人为干扰）；8 台 G1 并行；先按平均成功率、再按步骤分排名；**单个策略模型需覆盖全部 32 任务** [S1][S2][S5][S6][S7]。
+- **接口**：提交服务暴露 `metadata` / `get_action` / `reset` 类接口，包含 4 路 RGB、本体状态、语言指令与动作块；8 个服务端口（8765 起）、token 鉴权；官方记录延迟与动作规律性 [S4]。多组件（policy + orchestrator）在当前公开头部方案中已被实际使用 [S5]，但是否允许额外 verifier、变长 chunk、异步缓存需以官方规则确认。
+- **公开最强自报**：TabTabTab，31.6% 成功率 / 52.1 进度分；19/32 任务至少成功一次，13 项零成功 [S5]。
+- **官方团队公开模型**：UnifoLM-WLA-1.0，6B 参数，ER-1（Qwen3-VL-4B）作具身推理，ER-Flow 动态区域预测 + RVQ 离散动作 + MMDiT 动作专家；5M+ ER 样本、约 2500 小时真机、64 任务；Apache 2.0，LoRA 单卡 24GB 可微调；**未公布 UniBot 官方成功率** [S8][S9][S10]。RoboColosseum 5 个 G1 任务、125 trials 上为 12%/44%，同榜其他 VLA 完整成功率为 0%（截至检索）[S11]。
+- **WAM 公开证据**：FLUX 3 Action 为 7B world action model，约 32 步动作块，冻结视频 VAE + Qwen3-VL-4B 指令编码，RoboLab-120 上 42.92% vs π0.5 28.0%、GR00T N1.6 7.2% [S12][S13]；DreamZero 验证 14B WAM 闭环路线 [S14]。TabTabTab 实测 FLUX 32 步约 1 秒动作，是其参赛主力模型 [S5]。
+- **任务评分细则可直接解析**：例如 T06 `color_arrangement` 为 红→最右 30 分、绿→中间 30 分、黄→最左 40 分；T01 `hang_the_cup` 为 抓杯把 50 + 挂杯 50；T12 `unlock` 为 抓锁 30 + 拧钥匙 30 + 拨动铁环 40；T32 `syring_water` 为 从大杯吸水 50 + 注入小杯 50 [S22][S23][S24][S25]。官方任务页脚本支持解析 `info.json` 的 `scoring_points` / `score_steps` 为评分步骤；已核对 4 个任务（T01/T06/T12/T32），其余 28 个需下一轮补抓 [S2][S22-S25]。
+- **公开方案的已暴露瓶颈**：最终 orchestrator 选对步骤 93.7%，但「判断步骤已完成并切换」从前版 17% 提到最终 90%；FLUX 32 步约 1 秒动作，通过只下发 16 步、每 0.5 秒让机器人重新请求、FLUX 隔次调用并用缓存计划来降低滞后；一次 policy 调用端到端约 1 秒；8 机器人用了 24 张 H20（每台 2 张 policy + 1 张 orchestrator）[S5]。
+- **其它关键实测**：相机 FOV/机位不一致时策略几乎不可用，仿真与真实帧的视觉嵌入差距约一半来自相机位置；0.69 rad 关节偏移 bug 曾让策略 0%；策略动作方向反转率 61–69% vs 遥操 <1%，真机因 Unitree 遥操代码的平滑而更顺；混入仿真把仿真内成功率抬到约 80%，但真机收益未兑现，最终只训练真实数据；现场右夹爪被反复命令闭合却保持半开/不动，靠人工看直播才发现并让主办方修复重跑 [S5]。
+- **方法证据**：ICI-VLA 用检索示范做 in-context VLA，在 LIBERO 97.7%、RoboTwin 2.0 60.4%、4 个真机任务 83.2% [S15]；但「Similar Is Not Useful」指出相似度检索不一定优于随机，**utility curation 可带来约 +10.8 点** [S16]；RL-Co 纯仿真 RL 让 OpenVLA/π0.5 真机成功率分别 +24/+20 点 [S17]；Data Utilization Law 指向约 8 个仿真样本 ≈ 1 个遥操样本，且仿真可能损害 in-domain 表现 [S18]；生成式 3D 世界 RL 预印本 21.7%→75% [S19]；RoboTwin 2.0 提供 3.6× few-shot、2.2× zero-shot 证据 [S20]；公开提交 `unibot-muscle-memory` 用 800,513 参数、无视觉的本体+语言方案起步，后期加视觉门控与闭环 color servo，单任务 T06 报告 60/100（4/7 runs）[S21]。
 
-## 2. 瓶颈假设（每条可证伪）
+### 1.2 尚未确认、但会改变方案的前置事实
 
-- **H1 接触段失败**：抓取/插入/释放的接触时机与力/宽信号不对齐；阶段边界混在同一个 BC 头里，chunk 跨阶段。
-- **H2 开环 chunk 无恢复**：一个错 chunk 后没有诊断与恢复，误差滚动；步骤分在末段丢失。
-- **H3 五轴泛化**：位置/干扰物/背景/未见物体/人为干扰；32k 演示（~1k/任务）容易记住布局与背景，只靠更大 VLA 不足以解决空间/物体泛化。
-- **H4 接口语义暗坑**：数据集 ↔ 评测 API 的相机命名、状态子集、`pivot` 语义、动作归一化、30fps 时间对齐、chunk 边界；模板只查格式不查语义；静默错位能把强模型拉到很低。
-- **H5 可信度与时延约束**：重模型或集成导致时延抖动/动作离群，可能被记录并影响成绩可信度；时延本身是设计约束。
+1. 官方排行榜（S3）仍空，真实竞争水位与「榜首 <30%」均未独立核实。
+2. 官方规则细则（多模型、verifier、变长动作块、最大调用频率、端到端延迟是否计入 180s、是否允许控制侧安全层）需向主办方确认；[S4] 的接口说明需联调逐项验证。
+3. 观测具体可用性：4 相机分别是什么机位、是否有深度/相机内参、是否有夹爪宽度与电流/力矩等反馈；PRR 与 ER-LCS 的可行边界取决于这些。
+4. 训练/推理算力配额、是否可持续获得真机测试时段、是否重复用评测次数。
+5. FLUX 3 Action 的许可证含商用收入门槛，比赛/后续转化前需核对；UnifoLM-WLA 为 Apache 2.0 [S8][S12][S13]。
 
-## 3. 三个灵感词如何变成动作
+## 2. 从灵感词到可证伪假设
 
-- **深度学习**：不从零训 7B；用官方 WLA 做冻结 VLM + LoRA/action-expert 微调；把创新放在**阶段条件化、几何锚定、小型验证器**上，用轻量模型做诊断，避免推高时延。
-- **基线复现**：把「复现」做成基础设施：语义映射测试、离线回放、负对照、随机种子/配置哈希、时延基线；先证明不静默错位，再谈涨点。
-- **故障诊断**：既诊断离线数据（接触/阶段事件、相机同步、动作异常、标签错位），也诊断在线执行（抓空、滑脱、卡滞、放偏、动作越界、观测陈旧），并接入**恢复/早停**闭环。
+| 编号 | 灵感词 | 洞察 | 对应创新 | 可证伪假设（本轮目标） |
+|---|---|---|---|---|
+| H1 | 演示方案 | 33k 演示自带阶段时间轴，评分细则给出阶段权重；公开头部「完成检测 17%→90%」证明这是独立瓶颈 | I1 RAP-V | 在「进度≥0.8 但 success=0」的 almost-success 子集上，转换率相对提升 ≥30%；整体成功率 +5 点 |
+| H2 | 技术融合 | 夹爪半开故障、滑移、人为干扰都会在「指令-观测残差」中留下信号；接口无触觉也能构造虚拟触觉 | I2 PRR | 注入故障/滑移/人手的检测 recall ≥90%，误触发 ≤5% chunk，恢复成功 ≥30%，恢复时间降 ≥30% |
+| H3 | 技术融合 | 语义锚点（ER）和毫米级几何伺服是两种能力；最后 1–5cm 交给几何闭环更合适 | I3 ER-LCS | 5 个精操作任务上，到达末阶段后的完成率相对 +15%，且安全限幅内无碰撞 |
+| H4 | 演示方案 | 分阶段、按效用筛选的示范记忆，比「把 33k 条全压进权重」更可解释；纯相似度检索有反例 | I4 UCDM | OOD/人为干扰任务 +3 点；utility 排序比 similarity-only 至少 +2 点 |
+| H5 | 仿真训练 | 窄域校准仿真可补恢复/干扰稀有状态，但必须先通过真机回放保真门 | I5 CNS-G | 回放保真门通过后，目标 3–4 个任务的恢复/干扰真机成功率 +5 点；否则 2 周内止损 |
+| H6 | 技术融合 | 不同阶段需要不同动作块长度；所有阶段固定 16 步是公开方案在当前延迟下的折中，不是最优 | I6 LAC | 减少精操作阶段无谓等待；不增加端到端 p95 延迟；动作反转率不恶化 |
 
-## 4. 创新点清单（U1–U5，本轮建立）
+## 3. 初选、剪枝与优先级
 
-> 每点按「动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险」记录。优先级 P0（保底）→ P3（可剪）。
+**初选 12 个方向 → 合并/降级/剔除后保留 9 项（P0 三项、P1 三项、P2 三项）**：
 
-### U1 · ReproForge：UniBot 语义契约复现与离线回放台（P0，保底基础设施）
-- **动机**：H4 是最便宜的失败来源；官方模板只验证 shape/dtype/token，PR#1 的 conformance 也只覆盖格式；社区审计证明阈值/阶段/标签的语义错位会让模块静默失效。
-- **差异**：在格式测试上增加「数据集→评测器」的**语义契约**：相机名映射、状态 60 维/valid mask、`pivot` 语义、动作归一化、30fps 时间对齐、chunk 边界、temporal offset 检验；黄金轨迹回放；负对照（错相机/错语言/错偏移必须显著变差）；时延/抖动/并发端口隔离基线；一页式 Repro Card。
-- **可行性**：高；纯离线，无真机；WLA 微调文档齐全（冻结 VLM、LoRA、24GB 单卡）；HF 数据可直接下。当前已有明确线索：`action.pivot` 3–5 维在 HangCup 是常数、夹爪命令 0–4.5、WLA 输出 EE+base+waist+legs 而非 pivot。
-- **资源**：1 张 24GB GPU + CPU；先 2 个锚点任务（约几十 GB），后扩 6 个（约 160GB）；无需真机 token。
-- **落地步骤**：① 读 `meta/info.json`/`stats.json` 与任务指令，建 key/语义映射表；② LeRobot loader + AV1 解码；③ 跑通 WLA-Base 本地单 episode 评测与开源微调 smoke；④ 建离线动作指标与负对照；⑤ 写 conformance 门禁与 Repro Card；⑥ 扩到 6 个锚点任务并形成团队基线。
-- **风险**：`cam_left_high/right_high` 与 `head_stereo_left/right` 的对应只能先假设；WLA 需要的 state 槽位（waist/legs）在评测端要从 `lower_body` 切片，是否等价需验证；只测少数任务会漏任务特异性问题。
+| 编号 | 创新点 | 优先级 | 灵感词 | 主攻瓶颈 | 最早 kill 线 |
+|---|---|---|---|---|---|
+| I1 | **RAP-V**：评分细则锚定的进度/完成验证器 | P0 | 演示方案 | 阶段切换不完成、完成误判、进度与成功脱节 | 离线阶段 AUROC<0.95 或在线不优于现有 orchestrator |
+| I2 | **PRR**：本体-视觉反射与恢复层 | P0 | 技术融合 | 夹爪故障/滑移/人为干扰无自动反应 | 注入事件 recall<80% 或误触发 >8% chunk |
+| I3 | **ER-LCS**：ER 锚定最后厘米伺服 | P0 | 技术融合 | 已到末阶段但插/挂/放最后几厘米失败 | 5 个精任务相对提升 <15% 或接口无法支撑闭环 |
+| I4 | **UCDM**：效用筛选的分阶段演示记忆 | P1 | 演示方案 | 未见物体/干扰下的轨迹先验不足；纯检索可能有害 | 不优于随机检索或 OOD 提升 <3 点 |
+| I5 | **CNS-G**：校准窄域仿真训练场 | P1 | 仿真训练 | 稀有恢复/干扰状态无数据；大仿真不迁移 | 回放保真门失败或真机恢复提升 <5 点 |
+| I6 | **LAC**：阶段自适应动作块与延迟预算 | P1 | 技术融合 | 固定 16 步在精操作阶段浪费动作/时间 | 无 wall-clock 收益或延迟 SLI 恶化 |
+| I7 | **X-Aug**：反事实演示编辑（含人手注入） | P2 | 演示方案 | 5 泛化轴（尤其人手/背景/未见物体）覆盖不足 | in-domain 掉 >1 点或 OOD 提升 <2 点 |
+| I8 | **VIEW-CANON**：桌面基准化/相机鲁棒视觉 | P2 | 技术融合 | 相机 FOV/机位差异使策略几乎不可用 | 特征差距不降或官方机位固定导致无收益 |
+| I9 | **TTCS**：WAM 想象未来 + RAP-V 测试时选块 | P2 | 技术融合/仿真训练 | 单次前向无法对末阶段多候选做权衡 | p95 延迟超预算或 100 trials 无增益 |
 
-### U2 · DiagWrap：故障诊断驱动的阶段闭环监督与恢复层（P1，本轮主押注）
-- **动机**：H1+H2；成功率 <30%、步骤分约 39，说明大量轨迹「做了一半」；开环 chunk 一旦抓空/滑脱/卡滞，后续全错。模型无关的监督层能把「失败后继续瞎做」变成「诊断→恢复/早停」。
-- **差异**：不把恢复全交给端到端数据；也不像社区 found34 那样逐任务手调阈值。用 32 任务数据挖掘接触/阶段事件，学轻量阶段识别器 + 可解释故障签名，阈值用 conformal 校准控制误报；只依赖评测 API 已有观测；插拔式包在任一底座外；含预算、冷却、动作清洗与影子模式。
-- **可行性**：中高；推理开销目标 <10ms/次（只在 chunk 边界）；不需要新传感器；官方允许**不计分单任务调试**，可先做影子模式→门控模式，再做多任务计分。
-- **资源**：1 张 GPU 训小型时序分类器（TCN/GRU）；HF 32 任务数据（先只用状态+腕部关键帧）；若干单任务调试槽位；最终计分槽位需组委会排期。
-- **落地步骤**：① 从 32 任务挖掘 close/contact/lift/release 事件；② 训阶段后验（proprio + 腕部光流 + 命令-状态差）；③ 定义 F0–F6 故障签名并校准阈值；④ 写恢复原语库（微重试/重抓/退回/重查询/安全早停）；⑤ 离线回放 + 注入故障验证；⑥ 单任务 debug 影子→门控；⑦ 3 任务 A/B。
-- **风险**：**误报打断成功轨迹（最大风险）**；恢复动作更糟；阈值跨任务迁移；干预造成动作不规律/时延抖动；恢复原语需任务族适配。缓解：conformal α、连续 k chunk 确认、影子模式、全局/单故障预算、冷却、动作平滑、只在 chunk 边界干预、全程日志。
-- **明确不做**：不在 `get_action` 内偷偷改 `metadata`；不改变 `T_a`；不返回非规范 key/dtype。
+**本轮明确剔除或降级的方向（防止堆砌热点）**：
 
-### U3 · ContactPhase：接触事件阶段标注 + 阶段条件动作专家（P1，与 U2 协同）
-- **动机**：H1；社区审计显示 percentile 阶段标签会错位；BC 把接近/抓取/搬运/放置混在一个头里，接触时机学不准，chunk 跨阶段。
-- **差异**：用多模态变点（夹爪命令-开度差、末端速度、腕部光流、EE 高度）自动分割阶段，替代按轨迹分位数切分；阶段嵌入用 FiLM 注入共享 action head（可加 LoRA），不做按 task id 选专家（保持单模型）；推理时用阶段后验触发 U2 诊断，并在**固定 `T_a` 允许的范围内**选择更短 chunk（无法逐调用改 `T_a`，只能整体选小 `T_a` 或做 chunk 内动作调度）。
-- **可行性**：高；纯离线可验证；可搭 WLA action expert 或小 ACT；1 卡可跑。
-- **资源**：HF 数据（视频+状态）；1–2 GPU；6 任务×20 episodes 人工抽查。
-- **落地步骤**：① 事件挖掘与聚类；② 人工 QA（事件 F1 ≥0.85，边界误差 ≤2 帧）；③ 训阶段识别器；④ 阶段条件化微调 + chunk 边界处理；⑤ 消融：无阶段 / percentile / 接触事件；⑥ 与 U2 联调。
-- **风险**：自动标签噪声；32 任务阶段语义不统一（折叠/倒水/插线/整理）；强底座已隐式学到阶段，增益可能小；任务族硬编码过拟合。缓解：弱监督 + 跨任务共享 + 严格消融 + 小模型可解释。
+- **剔除「从零端到端训练 32 任务大模型」**：公开已有 WLA-1.0/FLUX 可微调，TabTabTab 也需约 21 天 ×8 GPU 才到 128k 步；从零训练没有差异化且算力不现实 [S5][S8][S12]。
+- **剔除「在线 LLM agent 长链推理」**：TabTabTab 实测 agentic LLM 思考时间超过 3 分钟，超 180 秒限制；只保留离线生成/分析用途 [S5]。
+- **剔除「大规模仿真 BC/RL 混训」**：公开方案与 Data Utilization Law 都提示真机迁移风险；只允许选中的 CNS-G 以回放保真为门控做恢复训练 [S5][S18]。
+- **剔除「朴素最近邻示范检索」**：相似度不等于有用，必须引入效用一个维度 [S16]。
+- **剔除「每机器人全量模型集成」**：公开方案已用 24 张 H20 服务 8 台 G1（每台 3 张），再加每台多模型会令算力与时延失控；只保留共享验证器/服务或 P2 单点 TTCS [S5]。
+- **合并**：「更细的 prompt 工程」并入 I1 的 rubric 阶段输出；「动作平滑/改 chunk 长度」并入 I6 + I2；「按数据量/得分重采样」视为工程基线调参，不作为本轮创新点，直到有独立消融收益。
 
-### U4 · GeoAnchor：双目几何与 3D 子目标锚定（P2，泛化研究）
-- **动机**：H3；五类泛化轴里四类与空间/视觉相关；数据集提供 rectified head stereo 及内外参，只用 2D 像素等于丢掉免费几何；头部已有 MolmoAct 这类深度感知/空间推理路线。
-- **差异**：双目深度 + 任务无关分割（物体/桌面/目标区）产生 3D 抓取点/放置点 token，与相对 EE 动作联合；加投影/可达性/工作空间一致性检查；用背景替换与 3D 位置重投影做增强。
-- **可行性**：中；需确认评测端 `cam_left_high/right_high` 就是数据集双目对且标定可迁移；透明/反光（玻璃杯、注射器、电池）深度会坏，需置信度门控与单目回退。
-- **资源**：1–4 GPU；6 任务子集；分割/深度模型（许可证需核对）；无需新真机数据。
-- **落地步骤**：① 验证双目几何与标定；② 深度/分割/关键点管线；③ 几何 token 注入 action expert；④ 合成 OOD 压力测试（换背景、移位、加干扰物）；⑤ 与基线比较位置/背景轴退化斜率。
-- **风险**：相机对应/标定假设错；评测端无标定参数；深度失败；增强物理不真实；收益被强 VLA 吸收。缓解：先单目 fallback；只在深度高置信区使用；离线先证。
+## 4. 推荐架构：慢-中-快三率闭环（技术融合不是拼模型，而是分时间尺度）
 
-### U5 · RecallVLA：演示检索先验与动作验证器（P3，可裁剪）
-- **动机**：32k 演示覆盖大量局部几何；检索近邻可作未见布局的先验或候选 chunk 验证器，成本低于再训更大模型。
-- **差异**：按阶段 + 视觉嵌入检索关键帧，输出「近邻动作先验」给 action head 做残差，或给候选 chunk 打分；不是简单最近邻执行。
-- **可行性**：中；18M 帧全量索引太大，需按事件 + 等间隔抽关键帧（目标 1–2M 帧）；FAISS + 1 卡；时延必须进预算。
-- **资源**：嵌入索引（几 GB）；1 GPU；数据同 U1。
-- **落地步骤**：① 关键帧抽取；② 嵌入与索引；③ 检索融合/验证；④ 离线增益与 p95 时延实测；⑤ 不达标即剪。
-- **风险**：检索错配；评测相机域差；内存/时延；被强底座覆盖。**本轮决定：仅备选，不进主线。**
+```
+[0.5s 一次观测/请求]
+      │
+      ▼
+慢层 (~0.5–1Hz)：RAP-V（阶段概率 p_k、进度 g、完成置信、停滞/异常）
+                  + ER-1 锚点（任务阶段目标点/抓取点/放置点）
+                  + 评分细则时间/权重管理
+      │  输出：阶段 prompt、锚点、是否进入收尾、是否触发恢复
+      ▼
+中层 (~2Hz 请求)：WAM/VLA 生成 32 步计划；按阶段只下发 4–16 步；
+                  I4 检索的先例/轨迹先验；必要时改用 I3 伺服微步
+      │  动作块
+      ▼
+快层 (30Hz 本地执行)：机器人控制器轨迹插值/限幅/平滑
+                  + I2 PRR 监测器（指令-观测残差、夹爪伺服、视觉滑移/人手）
+      │  观测事件/状态回传
+      └──────────────► 回到慢层/中层（chunk 边界或允许的安全抢占）
+```
 
-### 本轮修剪结果
-- **删除**：从零训练大模型（算力/收益不确定）；真机端到端 RL（样本效率与安全不允许）；纯视频生成世界模型（DreamZero 已在头部，重且无法核实做法）；多模型集成（时延/可信度/成本不划算）；纯仿真 RL 迁移（G1 Dex1 真机接触难覆盖）。
-- **保留加深**：U1（P0）→ U2（P1 主押注）→ U3（P1 协同）→ U4（P2 研究）→ U5（P3 备选，可剪）。
-- **下一轮优先**：U2 的离线实验协议与阈值校准；单任务 debug 影子模式；同时闭合 U1 的相机/状态/`pivot` 语义开放问题。
+- 公开头部的端到端 policy 调用约 1 秒、orchestrator 每 16 ticks 约 0.5 秒、FLUX 每两次请求才真正生成一次（16 步下发 + 缓存）[S5]。因此 **RAP-V 不能作为串行新增的 1 秒大模型调用**：首选把它做成 orchestrator 共享 VLM 主干上的多头适配器（额外线性头近零延迟）；否则退化为异步冻结特征 + 时序小头。
+- **快层边界要诚实**：当前服务端节奏约 2Hz/chunk，PRR 的决策主要在 chunk 边界；30Hz 只在机器人本地做限幅/平滑（若接口允许安全保持）。若官方允许服务端下发更短 chunk 或客户端安全抢占，再提升闭环频率。
+- ER-LCS 需要闭环视觉反馈：若服务端只能在约 2Hz 被调用，则只做静态精操作的小步伺服（每次 1–2mm/限速）；若需要连续 20–30Hz，必须确认接口允许，否则不把它用于动态插入类任务。
 
-## 5. 锚点任务与验证口径（详见产物区）
+## 5. 本轮最值得押注
 
-- **六个锚点**：ColorArrangement（排序；榜单 run 32.8%）、OrganizeBookshelf（长程整理；33.0%）、HangCup（挂杯；精度/双手）、FoldTowel（可变形）、PlugInEthernet（接触密集插入）、PickOutBatteries（小物体；榜单 run 16.2%）。覆盖排序/长程/精度/可变形/插入/小物体，含相对容易与相对困难。
-- **口径**：先离线（动作 MAE、阶段事件 F1、误报率、恢复率、负对照），再不计分单任务（影子→门控），最后计分多任务；预注册、固定种子、3 seeds、记录 p50/p95 时延与动作平滑性。
+**RAP-V 驱动的评分闭环（Rubric-in-the-Loop）**：让官方评分细则成为在线阶段判定与完成验证信号，统一调度 WAM 子任务切换、ER-LCS 最后厘米伺服和 PRR 反射恢复，直接缩小 52.1 进度与 31.6 成功率之间约 20 个百分点的收尾鸿沟。
 
 ## 6. 本轮最大风险（一句话）
 
-**DiagWrap 的误报会在成功轨迹上触发不必要干预，恢复动作反而把本来能成的任务做坏；必须用影子模式 + conformal 阈值 + 干预预算严格约束。**
-
-## 7. 当前最值得押注的创新点（一句话）
-
-**先以 U1 ReproForge 锁死语义契约与时延基线，主押 U2 DiagWrap：用几乎零额外算力的故障诊断闭环监督与恢复，把 <30% 成功率的开环 WLA 变成可诊断、可恢复、可早停的策略。**
-
-## 8. 来源账本（检索日期均为 2026-12-27 UTC）
-
-- 官方赛事/任务/榜单/运行记录：https://unibot.unitree.com/ ；https://unibot.unitree.com/challenges.html ；https://unibot.unitree.com/leaderboard.html ；https://unibot.unitree.com/runs.html ；https://unibot.unitree.com/profile.html （32 任务 / 32,000 demos / 169h；五类泛化；榜单 8 条；计分与不计分单任务调试模式）
-- 官方提交协议：https://github.com/unitreerobotics/unibot_submission （README.md、README.zh.md、example/example_policy.py、example/example_env.py、policy/web_policy.py；N 端口、token、观测/动作目录、JPEG 传输、时延/动作统计可信度）
-- 官方 PR：https://github.com/unitreerobotics/unibot_submission/pull/1 （2026-12-22，conformance 测试；集成失败背景）
-- 官方数据集合集：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 个 G1_Dex1 数据集）
-- 数据样例元信息：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/raw/main/meta/info.json 与 `meta/stats.json`、README.md（features、相机内参/双目、夹爪/ pivot 统计、AV1、1,043 episodes / 194,564 frames）
-- 数据规模第三方核对：https://kineticblocks.com/open-data/unitree-unibot-v1-challenge （33,276 episodes、18,282,246 frames、~811GB、Apache-2.0）；https://discuss.pytorch.kr/t/unifolm-wla-1-0-unitree-6b/11929 （169h）
-- 官方基座：https://github.com/unitreerobotics/unifolm-wla ；https://unigen-x.github.io/unifolm-wla.github.io/ ；https://raw.githubusercontent.com/unitreerobotics/unifolm-wla/main/docs/train_action_expert_en.md ；`unifolm_wla/dataloader/multi_source_dataset/configs/unitree.yaml`；`model_server/unifolm_wla_action_adapter.py`（6B、~2500h、64 任务、MMDiT、冻结 VLM/LoRA、30-step/4 denoise、24GB、EE+waist+base 动作槽位）
-- 官方世界模型：https://github.com/unitreerobotics/unifolm-world-model-action （WMA-0）
-- 新闻（DAPTO 2 / 五类泛化）：https://tech.ifeng.com/c/8ueO0H1KMK7 ；https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html
-- 社区证据（低置信、非官方）：https://github.com/palontologist/unibot-muscle-memory （PROGRESS.md / MODEL.md；32 任务审计、ColorArrangement 单任务实盘 100/60/30）；https://huggingface.co/datasets/palontologist/found34-unibot-live-flights
-- 备注：榜单方法名与视频均为平台展示信息，视频占位；未找到公开方法论文/代码；相关「头部做法」只作假设。
+**本轮最大风险是把未经官方榜单证实的公开自报水位当真实竞争基线，并忽略官方对多组件、调用频率和动作接口的限制，导致围绕「收尾鸿沟」的整套闭环在评测约束下无法落地。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · UniBot 第 1 轮（事实底稿 / 方案细化 / 实验与工程）
+# UniBot 世界挑战赛产物：RAP-V 驱动的评分闭环（Rubric-in-the-Loop）v0.1
 
-> 检索日期：2026-12-27（UTC）。与「想法区」同一套来源；本区记录可复核数字、映射假设、正式定义、伪代码、实验矩阵与风险。
-> 阅读顺序：A 事实 → B 创新地图 → C 基线复现详解 → D 故障诊断主方案详解 → E/F/G 其余创新点 → H 路线图 → I 实验矩阵 → J 部署清单 → K 风险 → L 修剪/开放问题。
+> 对应想法区第 1 轮；检索日期：2026-12-27。来源编号 S1–S25 见 §14，全部带链接与检索日期。**本产物是研究设计与可执行实验计划，尚无自跑真机结果**；所有外部数字均标注来源，未公开/未确认项单列，避免把公开自报当作官方榜单。
 
-## A. 事实底稿（只写可核对内容）
+## 1. 执行摘要
 
-### A.1 赛事与榜单快照（2026-12-27）
-- 赛事：UniBot World Challenge（宇树科技）；GS1 真机；32 项任务、5 类泛化轴；单模型全覆盖；按平均成功率 + 步骤分排名；官方声明将提供 DAPTO 2 等仿真/工具（新闻）；具体细则飞书文档当前不可公开访问。
-- 榜单（success % / step score）：
+- **押注**：把官方评分细则变成在线控制信号，用 **RAP-V** 验证阶段/完成度并驱动 **WAM 子任务切换 + ER-LCS 最后厘米伺服 + PRR 本体残差反射**，主攻 52.1 进度与 31.6 成功率之间约 20 个百分点的收尾鸿沟。
+- **为什么不是继续堆大模型**：公开头部已经用 WAM + orchestrator 走到 31.6%；剩余瓶颈明确暴露为「步骤已完成检测」（17%→90%）、最后一步收尾、夹爪半开故障靠人工监控、未见物体/人手干扰整轴风险；继续从头训练 32 任务大模型成本高且无差异化 [S5]。
+- **灵感词落地**：演示→RAP-V 阶段标签 + UCDM 效用记忆 + CNS-G 回放校准；仿真→CNS-G 窄域恢复训练场（回放保真为硬门）；融合→ER 锚点 + 几何 IBVS + 本体残差 + 三率架构。
+- **本轮先验事实**：官方排行榜截至 2026-12-27 仍为「即将发布」[S3]；公开最强自报为 TabTabTab 31.6%/52.1% [S5]；Unitree 开源模型 UnifoLM-WLA-1.0 在第三方 RoboColosseum 5 个 G1 任务为 12%/44% [S8][S11]。用户前提「榜首 <30%」不能由官方榜单核实，本设计以公开可核验数据为基线。
 
-| 名次 | 展示名 | 队伍 | 成功率 | 步骤分 |
-|---|---|---|---|---|
-| 1 | MolmoAct | DexHacker | 29.7% | 39.0 |
-| 2 | WALLOSS | Generalist Robotics | 28.5% | 38.9 |
-| 3 | DreamZero | World Model Lab | 27.9% | 37.9 |
-| 4 | spirit | VLAGO | 25.9% | 34.4 |
-| 5 | DM | Embodied AI Institute | 23.5% | 31.7 |
-| 6 | PI | RoboReasoner | 22.8% | 30.6 |
-| 7 | GigaBrain | xembody | 22.6% | 29.5 |
-| 8 | gr00t | Humanoid Dynamics | 20.5% | 28.1 |
+## 2. 证据基线
 
-- 单任务运行数字（仅展示样本，不代表上限）：ColorArrangement 32.8/44.5（DreamZero）；OrganizeBookshelf 33.0/43.4（MolmoAct）；FruitSorting 25.9/35.4（WALLOSS）；PackPhone 21.2/28.6（DM）；OpenPillBottle 28.6/37.5（MolmoAct）；DisconnectEthernet 23.9/32.1（PI）；PickOutBattery 16.2/21.8（DM）；HangCup/UnplugCharger 暂无公开 run 数字。
-- 步骤分线索：社区仓库记录 T06 ColorArrangement 满分 100 = 红 30 / 绿 30 / 黄 40，并提到评测含顺序要求；据此推测步骤分为部分完成度序列得分。**公式与单任务满分未在官方公开页核实**，需向组委会确认。
-- 头部方案细节：视频占位（「即将发布」）、方法说明未公开；只能把 MolmoAct/WALLOSS/DreamZero/spirit/π/GR00T 等名称当作公开模型家族名。
+### 2.1 赛事、数据与接口（已核验）
 
-### A.2 提交 API 与评测端事实（official repo）
-- 入口：`from policy.policy import Policy`（或示例 `example.example_policy.Policy`）；暴露 `metadata`（类或实例属性）、`get_action(obs)`、`reset()`。
-- 关键 metadata：`control_space`（"joint" | "ee"，严格互斥）、`obs_delta_indices`、`image_resize`、`action_chunk_size`、`token`。
-- `get_action` 返回：`action` 字典 + `meta.token`（每步均校验；与 metadata.token 一致）。
-- 动作：`float32`，每键形状 `(T_a, dim)`；`T_a` 由 metadata 固定，握手后不能动态改。
-  - joint 模式：`action.left_arm/right_arm` (7)、`action.left_gripper/right_gripper` (1)、`action.pivot` (7)；
-  - ee 模式：`action.left_ee_pose_gripper_base/right_...` (6 xyzrpy)、左右夹爪 (1)、`action.pivot` (7)。
-- 观测键（example_env）：
-  - 图像：(480,640,3) uint8，键为 `observation.images.cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`；
-  - 状态：`observation.state.left_arm/right_arm` (7)、`left_ee_pose_gripper_base/right_...` (6)、`left_gripper/right_gripper` (1)、`lower_body` (15)；
-  - 语言：`observation.language`。
-- 评测编排：N 台机器人随机分配到选手的 N 个连续端口 8765..；必须在每个端口起一个进程；收到 token 且异常时快速失败；评测记录每步时延/抖动/动作统计规律性。
-- 传输：websocket + msgpack；图像 JPEG 压缩后传输（有损，不能假设无损）；解码/序列化耗时计入延迟。
-- 官方模板与 PR #1：PR 提议加入 conformance 测试（格式/协议级）；社区反馈集成时出现握手/接口失败。**格式测试 ≠ 语义映射测试**。
+| 项目 | 已核验信息 | 来源 |
+|---|---|---|
+| 任务规模 | 32 个真实桌面操作任务；每任务 10 次 ×180 秒；覆盖 5 类泛化轴：物体位置、干扰物、背景、未见物体、人为干扰；8 台 G1 并行；先比平均成功率、再比步骤分；一个策略模型覆盖全部任务 | S1, S2, S5 |
+| 演示数据 | 官方口径约 32,000 episodes / 169 小时；HF 数据集合计 33,276 episodes / 32 repos / 约 811GB；LeRobot v3、AV1、4 相机 640×480@30fps、5 条语言改写 | S5, S6, S7 |
+| 接口 | 提交策略类暴露 metadata / get_action / reset；服务含 4 路 RGB、本体状态、语言指令、动作块；8 端口（8765 起）、token；官方记录延迟与动作规律性 [S4] 需再联调核对 | S4, S5 |
+| 规则/榜单 | 官方排行榜页面显示 Coming Soon；可访问的规则细度不足以确认多模型/变长 chunk/调用频率等细节 | S3, S4 |
+| 任务细则 | `tasks_v2/<slug>/info.json?v=2026-07` 含 `scoring_points` / `score_steps`；已核对 T01/T06/T12/T32（见 2.3） | S2, S22-S25 |
 
-### A.3 数据集事实（LeRobot v3.0）
-- 32 个 repo（`G1_Dex1_*`），Apache-2.0；官方页 ~32,000 episodes / 169h；meta 汇总 33,276 episodes / 18,282,246 frames / 约 811GB / 169h；每任务约 970–1,530 episodes（HangCup=1,043 episodes / 194,564 frames ≈ 105.8 min）。
-- 视频：4 路，AV1 yuv420p，30fps，480×640；`head_stereo_left/right` 已 rectified，`wrist_left/right` 为腕部彩色；每路有 `info.json` 中的视频元信息。
-- 相机参数：`head_stereo_*` 的 K 为 3×3；R/T 为 `head_stereo_left → right` 的 3×3/1×3；样本 T≈[-58.25, -0.17, 0.58]（约 58mm 基线，按数据集单位应为 mm）；`wrist_*` 含 color/intrinsic + depth 参数；图像尺寸 640×480。
-- 观测键：左右臂 7+7（肩 3+肘 1+腕 3）；左右夹爪位置 1+1；左右 EE base pose 6+6；左右 EE torso pose 6+6；`state_torso` 6；`state_d435` 6；`lower_body` 15；`left_leg/right_leg` 6+6；`waist_state_joint` 3；`recomputed_ee_valid` 1；`language`。
-- 动作键：左右臂 7+7；左右夹爪命令 1+1；左右 EE base/torso 目标 6+6；`lower_body` 15；`left_leg/right_leg` 6+6；`waist_action_joint` 3；`action_torso` 6；`action_d435` 6；`base_command` 4（vx,vy,angle_z,height）；`pivot` 7（vx,vy,angle_z,pivot_3,pivot_4,pivot_5,height）；`gripper_controls` 4（左 trigger/squeeze、右 trigger/squeeze）。
-- 夹爪约定（README）：Dex1，范围 5.5–0.0（open → close），1 通道；**实际 HangCup 统计**：`action.left_gripper` min 0.0096 / max 4.5 / mean 4.462；`action.right_gripper` min 0 / max 4.5 / mean 2.335；`observation.state.left_gripper` 4.44≈张开，`state.right_gripper` 双峰（q50=3.01）。结论：物理/命令尺度约 0–4.5（状态到约 4.8），**不是 0–1 归一化**。
-- `action.pivot` 与 `base_command` 的数值关系（HangCup stats，逐位核对）：
-  - `pivot[0,1,2,6]` 的 min/max 与 `base_command[0,1,2,3]` 完全一致：min [-2.2818e-5, -2.2060e-5, -0.8000, 0.6541]，max [0.003276, 8.3596e-5, 0.8000, 0.7400]；mean/std 也一致（vx/vy 极小，angle_z std≈0.00717，height mean≈0.7384）。
-  - `pivot[3,4,5]` 在 HangCup 全程恒为 **[0, 0.15, 0]**（std ≤ 0.00028，q01/q99 几乎相同）。
-  - `action.waist_action_joint` 均值 [-0.0059, -0.0092, 0.1619]，std [0.0146, 0.0074, 0.0179]，**并非常数**，不等于 pivot 中间维。
-  - 推论：`pivot` = `base_command` 的 4 维插入固定中间 3 维（顺序 `[base 0..2, c3, c4, c5, base 3]`）。`c3..c5` 很可能是腰部/姿态固定目标；不同任务可能不同，必须逐任务从 stats/轨迹取中位数并验证，不能直接把 `waist_action_joint` 塞进去。
-- 状态统计（HangCup）：EE base 位置约 x 0.10–0.50m、y -0.47–0.01m、z 0.04–0.38m；RPY 弧度范围约 ±1.5；左右腿关节 ~±0.8 rad；`waist_state_joint` 均值 [-0.006,-0.009,0.162]。说明动作/状态为物理单位而非归一化。
-- `lower_body` (15) 顺序（README）：双腿（hip×3, knee, ankle×2）×2 + waist（yaw, roll, pitch）；与 `left_leg`(6)+`right_leg`(6)+`waist_state_joint`(3) 对应关系需用数据逐帧核对。
-- 每任务包内含 `meta/tasks.parquet`（任务指令与 task_index 映射；当前环境无 pandas，仍需解析确认语言字符串）、`meta/stats.json`（各键 min/max/mean/std/q01/q10/q50/q90/q99/count，79KB 量级）、`meta/info.json`（chunks、features、fps 等）。
-- 评测端不提供相机内参/外参、`state_torso`、`state_d435`、独立左右腿/腰状态；观测只有上述 API 字段。数据集里多出来的键只能用于离线训练/验证，不能假设在线可得。
+### 2.2 公开模型与方案（非官方榜单，谨慎比较）
 
-### A.4 官方基座 UnifoLM-WLA-1.0（可复现起点）
-- 规模：6B；约 2,500h 真机数据；64 任务；ER-1/ER-Flow + MMDiT action expert；默认冻结 VLM 只训 action expert（可 LoRA）；24GB 单卡；4 步去噪；30fps。
-- Dex1 `unitree.yaml` 要点：`target_fps: 30`、`chunk_size: 30`、`image_size: [336,448]`；动作键为左右 EE base pose 6+6、左右夹爪 1+1、`action.waist_action_joint` 3、`action.base_command` 4、`action.left_leg/right_leg` 6+6；状态键含左右 EE base pose、gripper、waist、legs 等；图像取 `head_left` + 左右腕（`unitree_img_wo_stereo`，Dex1 配置不使用 head right）；归一化使用 `minmax_q` / `zscore` 组合。
-- **差异与缺口**：WLA 不输出 `action.pivot`；没有独立 `action.left_arm/right_arm`（走 EE 空间）；WLA 的 `waist_action_joint` 和 `left/right_leg` 在评测动作目录里没有一一对应键（评测只有 `pivot` 7 维）。因此接到评测必须做 C.2 的语义映射。
-- 本地训练/推理文档：`docs/train_action_expert_en.md`（冻结 VLM/LoRA、单卡/多卡）；`model_server/unifolm_wla_action_adapter.py` 处理请求与归一化；数据集配置在 `unifolm_wla/dataloader/multi_source_dataset/configs/unitree.yaml`。
-
-### A.5 社区审计（低置信、仅当故障模式假说来源）
-- 仓库 `palontologist/unibot-muscle-memory`（PROGRESS.md / MODEL.md）声称：
-  - 32 任务审计发现 10 个任务抓取监督器因 `close_cmd_max=0.5` 从未触发，而策略实际夹爪命令约 1.15–4.75；9 个任务阶段标签来自 percentile split，与触觉/接触事件错位；13 个任务退化为盲计时。
-  - 单任务 ColorArrangement 实盘：其本地 agent 27/30 成功、单次最优 100 分，而某公开 VLA 单 episode 出现 60/30 分位；提示「能开始、收不了尾」与阶段/收尾监督问题。
-- 这些数字未经官方复现，不能当基准；取其**故障类别**用于 U2 设计。
-- 官方 PR #1（2026-12-22）：提议添加 conformance 测试，作者称 easyctx 集成交付时遇到接口/格式问题；说明工程契约风险真实存在。
-
-### A.6 对头部方案的可检验假设（不是事实）
-- 头部方法可能做了：官方 WLA 类模型微调、更好的动作 token/动作专家、空间/深度先验、世界模型、测试时集成/重采样等；但**没有任何公开消融可核实**。
-- 若头部主要靠模型容量与数据，我们的差异化应在：显式阶段/接触监督、在线诊断与恢复、几何泛化、可靠语义映射。若头部已内置这些，我们的价值仍在「可复现、可诊断、可解释的增益模块」，需要在单任务 debug 槽位实测。
-
-### A.7 本轮仍未知（必须在下一轮闭合）
-1. `cam_left_high/right_high` ↔ 数据集 `head_stereo_left/right` 的对应；评测相机是否同款/同标定。
-2. `pivot[3:6]` 的物理语义、评测器是否使用它们；`waist_action_joint` 在评测侧是否完全不可控。
-3. 步骤分精确公式、任务时长/超时、动作执行频率/是否重复 action 直到新 chunk。
-4. 评测是否接受每 chunk 不同长度/不同 key（metadata 固定 `T_a`，但执行器实现未完全读透）。
-5. `obs_delta_indices` 如何构造历史帧；是否影响 action 对齐。
-6. 飞书规则文档（中文/英文链接目前只返回广告/空内容）。
-7. 头部方案视频与细节（当前占位）。
-
-## B. 创新地图（主线、辅线、备选与基线）
-
-```
-                 ┌─────────────────────────────┐
-                 │ U1 ReproForge (P0, 保底层)    │
-                 │ 语义契约 / 回放台 / 负对照/时延 │
-                 └───────────────┬─────────────┘
-                                 │ 事件、统计、基线、调试槽位
-                 ┌───────────────▼─────────────┐
-                 │ U2 DiagWrap (P1, 主押注)      │
-                 │ 阶段监督 + 故障诊断 + 恢复/早停 │
-                 └───────┬─────────────┬───────┘
-                         │ 阶段后验      │ 干预后 chunk
-        ┌────────────────▼───┐   ┌─────▼────────────────┐
-        │ U3 ContactPhase P1 │   │ U4 GeoAnchor P2       │
-        │ 事件阶段条件化动作   │   │ 双目几何/3D 锚点       │
-        └────────────────────┘   └──────────────────────┘
-        ┌──────────────────────────────────────────────┐
-        │ U5 RecallVLA P3（可剪：检索先验/动作验证器）     │
-        └──────────────────────────────────────────────┘
-```
-
-- **主线**：U1 → U2 →（U3 协同）→ 计分多任务；U4 为泛化研究线，U5 只在预算富余时试。
-- **不押注**：从零训大模型、端到端 RL、视频生成世界模型、集成、纯仿真 RL。理由：算力/样本/时延/不可核实，且头部已在同质化赛道。
-
-## C. U1 ReproForge 详解（P0）
-
-### C.1 目标与交付物
-1. **一份语义契约**（表格）：观测/动作每个键的数据集定义 → 评测 API 定义 → 变换公式 → 校验方法 → 风险标记。
-2. **可重复的离线回放台**：LeRobot 加载（AV1 解码）、按 episode 重放观测/动作、WLA 推理、计算离线指标、导出诊断卡片。
-3. **conformance 门禁**：格式 + 语义 + 负对照 + 时延；每次提交前自动跑。
-4. **Repro Card**：checkpoint/config/scaler/数据清单哈希、训练种子、GPU/版本、离线指标、已知假设与未验证项。
-5. **基线数字**：WLA-Base 在 2 个锚点任务（先 ColorArrangement + HangCup；预算允许加 PickOutBatteries）上的离线动作误差、夹爪相关、pivot 重建误差、推理时延与显存。
-
-### C.2 语义映射表（当前最佳证据与处理）
-| 数据集/模型侧 | 评测侧 | 变换 | 证据/风险 |
+| 方案 | 关键事实 | 可借鉴/风险 | 来源 |
 |---|---|---|---|
-| `head_stereo_left` | `cam_left_high`（假设） | 重命名 + resize | **未核实**；需做相机 A/B（E2） |
-| `head_stereo_right` | `cam_right_high`（假设） | 重命名 + resize | WLA Dex1 不用右头；U4 需要它 |
-| `wrist_left/right` | `cam_left_wrist/right_wrist` | 重命名 | 腕部相机标识较确定，但方向/镜像需核对 |
-| `left_arm/right_arm` (7) | `observation.state.left_arm/right_arm` | 直传（仅 joint 模式/备用） | 评测端有；WLA ee 模式不输入臂关节 |
-| `left_gripper/right_gripper` | 同名 state | 直传物理单位（0–4.8） | **不是 0–1**；WLA 内归一化后需反归一化 |
-| `left/right_ee_pose_gripper_base` (6) | 同名 state/action | 直传（base 系 xyzrpy） | 注意 WLA 是否用 base 系（配置名含 base）；torso 系不同不可混 |
-| `lower_body` (15) | 无此字段 | 拆为 left_leg 6 / right_leg 6 / waist 3 喂 WLA | 顺序按 README；用逐帧相关性验证 |
-| `waist_state_joint` (3) | 无（可从 lower_body 拆） | 同上 | 评测端无显式 waist 键 |
-| `action.left/right_ee_pose_gripper_base` (6) | ee 模式同名动作 | 反归一化到物理单位 | WLA 动作帧是否与观测帧对齐需验证 |
-| `action.left/right_gripper` (1) | 同名动作 | 反归一化；clip [0, 4.5]（或按任务 stats 上下界） | 张开≈4.4–4.5、闭合≈0–0.1；阈值必须按尺度 |
-| `action.base_command` (4) | `action.pivot[0,1,2,6]` | `[vx,vy,wz]`→[0:3]；`height`→[6] | **数值已核对**（HangCup min/max 逐位一致） |
-| `action.pivot[3:6]` | 无独立键 | 逐任务取中位数/常数；HangCup=[0,0.15,0] | 不要用 `waist_action_joint` 直接替代（非常数） |
-| `action.waist_action_joint` (3) | 无对应动作键 | 离线保留辅助头；在线不能直接发 | 是否映射进 pivot[3:6] 需 organizer 确认/调试槽位 A/B |
-| `action.left_leg/right_leg` (6+6) | 无对应动作键 | 离线辅助头；在线丢弃 | 评测平衡/行走由 pivot 控制 |
-| `image_resize` / `norm_type` | metadata / scaler | WLA 输入 336×448；按官方预处理 | 不要按评测端默认 resize 覆盖模型输入 |
-| `language` | `observation.language` | 直传，不改写 | 评测语言与数据集指令存在改写风险；负对照检查 |
-| token | `metadata.token` + 每步 `meta.token` | 双处写入；不落日志 | 泄露会违规/失效 |
+| TabTabTab（自报） | 31.6% 成功率 / 52.1 进度分；19/32 至少成功一次、13 项零成功；2026-10-23 评测、2026-12-18 博客 | 当前最强公开工作证据；但官方榜未发布，需自报谨慎 | S5 |
+| UnifoLM-WLA-1.0 | 6B；ER-1（Qwen3-VL-4B）+ ER-Flow 动态区域 + RVQ 离散动作 + MMDiT 动作专家；5M+ ER 样本、约 2500h 真机、64 任务；Apache 2.0、LoRA 单卡 24GB；未公布官方成功率 | 开源可复现基线、ER 可复用；许可证友好 | S8, S9, S10 |
+| RoboColosseum | 5 个 G1 任务、125 trials 上 UnifoLM-WLA 12% success / 44% progress；同榜其他 VLA 完整成功率 0%（截至检索） | 给出公开基线量级，与 UniBot 任务集不可直接横比 | S11 |
+| FLUX 3 Action | 7B WAM；约 32 步动作块；冻结视频 VAE + Qwen3-VL-4B；RoboLab-120 42.92% vs π0.5 28.0%、π0 5.0%、GR00T N1.6 7.2%；商用收入门槛需核对 | 公开头部主力；许可证/训练算力是风险 | S5, S12, S13 |
+| DreamZero | 14B WAM、闭环 7Hz 路线 | WAM 可行性的旁证 | S14 |
+| ICI-VLA / Similar Is Not Useful | ICI-VLA 检索示范：LIBERO 97.7%、RoboTwin 2.0 60.4%、4 真机任务 83.2%；"Similar Is Not Useful"：相似度检索可能不如随机，utility curation 可 +10.8 点 | 示范检索要做效用筛选，不能只做 kNN | S15, S16 |
+| 仿真/RL 证据 | RL-Co：纯仿真 RL 使 OpenVLA/π0.5 真机成功率 +24/+20 点；Data Utilization Law：约 8 个仿真样本 ≈ 1 个遥操样本，且可能损害 in-domain；RoboTwin 2.0：3.6× few-shot / 2.2× zero-shot；生成式 3D 世界 RL 预印本 21.7%→75% | 支持「窄域、校准、恢复专用」仿真，不支持大杂烩仿真 BC | S17, S18, S19, S20 |
+| 公开提交 unibot-muscle-memory | 初版 800,513 参数、仅本体+语言、无视觉；后期视觉 phase engrams + 32 任务 router + 闭环 color servo；T06 单任务 60/100（4/7 runs） | 说明本体状态/几何伺服/分阶段逻辑可拿步骤分，但不能直接证明泛化到 32 任务 | S21 |
 
-### C.3 映射的数学写法
-- 设评测动作字典为 $\mathcal A^{\mathrm{eval}}$，WLA 原始输出为 $\hat y_t = (\hat e^L_t,\hat e^R_t,\hat g^L_t,\hat g^R_t,\hat w_t,\hat b_t,\hat l^L_t,\hat l^R_t)$（EE 6+6、夹爪 1+1、waist 3、base 4、legs 6+6）。反归一化 $y_t=\mathcal N^{-1}(\hat y_t)$。
-- pivot 构造（HangCup 证据下）：
-  $$\hat p_t = [\,\hat b_t[0],\hat b_t[1],\hat b_t[2],\, c_3(\tau),c_4(\tau),c_5(\tau),\,\hat b_t[3]\,],\qquad c_{3:6}(\tau)=\operatorname{median}_{t\in\mathcal D_\tau}(p_t[3:6]).$$
-- 对任务 $\tau$，先验常数 $c_{3:6}(\tau)$ 从该任务全部数据的 `pivot` 统计计算；若某任务该维非平稳/非常数，则用每帧预测或标记为开放问题。**评估时不允许用测试集统计**——用训练集/演示统计（评测任务训练数据均为公开数据集，但需在规则允许范围使用）。
-- 动作合法性：$a\in\mathbb R^{T_a\times d}$，逐维有限；夹爪 $[0,4.5]$（样本内）或按任务 q01/q99 少量余量；EE 位置变化每步不超过人类演示 p99 变化率×1.5；pivot 速度/高度在任务统计范围内。
+### 2.3 任务评分细则样例（直接来自官方 `info.json`）
 
-### C.4 conformance checklist（自动测试逐项断言）
-1. metadata 可 JSON 序列化；`control_space` 只取 `"ee"`（WLA）或 `"joint"`；`action_chunk_size` 为正整数；`token` 非空。
-2. 返回顶层键为 `action` 与 `meta`；`meta.token` 与 metadata 一致；不输出未声明键。
-3. 所有动作键存在且只出现所选动作空间允许的键；无 joint/ee 混用。
-4. 每个动作数组 dtype=float32、C 连续、shape `(T_a, dim)`、无 NaN/Inf、无越界。
-5. `reset()` 清空内部历史、阶段状态、干预调度器、计数器；不跨 episode 泄漏；调用前后确定性可复验。
-6. 端口：N 个进程分别绑定 8765..8765+N-1；并发请求不串行阻塞；进程异常可被评测器感知（快速失败，不静默卡死）。
-7. 图像：JPEG 解码后尺寸/通道/uint8 正确；4 路键完整；图像与状态的时间戳/顺序对齐；`image_resize` 只作用于模型输入。
-8. `obs_delta_indices`：按 JSON 给出的索引取历史帧；离线回放与在线一致。
-9. 腕部/高位相机映射：用 E2 负对照验证；若评分/指标对交换相机不敏感，视为未通过。
-10. 语言：空串/未知任务不崩；不做硬编码任务名分支；记录实际收到的字符串摘要（不含 token）。
-11. 归一化：保存 scaler 参数哈希；`minmax_q`/`zscore` 与训练配置一致；低方差维（pivot 3–5）避免 zscore 放大噪声（HangCup std 近 0）。
-12. 夹爪/EE/腿的量纲与顺序：与 Arrival/README 一致；阈值全部由统计推导（脚本记录分位数），不写魔法数 0.5。
-13. 30fps 时间对齐：chunk 边界、动作执行顺序与训练帧 delta 一致；`obs_delta_indices` 不引入未来帧。
-14. 时延基准：≥1000 次推理，报告 p50/p95/p99、动作生成时间、序列化时间、内存；抖动/GC 尖峰。
-15. 负对照：错相机交换、错语言、时间偏移 +5 帧/−5 帧、夹爪单位错（×0.2 或 /4.5）、禁用 pivot 中间维、动作整体延迟 1 chunk；每个必须显著劣化离线代理指标或明确记录无效。
-16. 包环境：锁文件、CUDA/驱动、PyTorch 版本、checkpoint hash、config hash、数据 manifest hash；干净环境可复跑。
-17. 日志脱敏：不得输出/落盘 token；错误日志不含敏感路径/凭证。
-
-### C.5 WLA 复现步骤（最小闭环）
-1. 克隆 `unifolm-wla`，安装环境；下载 `G1_Dex1_ColorArrangement`/`HangCup` 元信息与少量 episode；确认 AV1 解码（PyAV/decord）。
-2. 读取 `unitree.yaml` 与 `action_mapping.py`（若有）；生成数据 sample：对齐 4 路视频、state、action；核对 `language`、`pivot` 与 `base_command` 数值关系（本报告 A.3 公式在全部任务上重跑）。
-3. 用官方推理/评测脚本加载 WLA-Base（6B），在本地合成 `(48,3,336,448)` / 状态张量上跑通 `get_action`，检查输出键与归一化。
-4. 构建适配层：数据集 episode → 评测 API 格式 → 适配层 → 模型 → 动作回写；离线比较预测动作与真实动作（MAE 按物理单位/归一化分开报，夹爪单独报）。
-5. 训练 smoke：冻结 VLM、LoRA/action expert 在 2 任务上跑通 100–500 step，确认 24GB 显存、loss 下降、checkpoint 保存/加载一致、随机种子复现。
-6. 跑负对照 E1/E2；生成 Repro Card；锁定基线提交到内部 registry（含 git hash）。
-7. 扩到 6 锚点任务：数据量与训练成本上升；先离线评估，决定是否进入真机 debug 槽位。
-
-### C.6 Repro Card 模板（摘要）
-```
-model: unifolm-wla-1.0 / +LoRA(rank=...) / action-expert-only
-data: task list + episode counts + manifest hash; camera mapping version
-normalization: per-key scaler stats hash; pivot constants per task
-seeds: [0,1,2]; env: torch/cuda/driver; inference: 4 denoise, chunk=30, fps=30
-offline metrics: EE MAE (m/rad), gripper MAE (units)/corr, action loss, pivot recon err (should be 0 on replay)
-negative controls: {swap_cam: delta, time_shift: delta, unit_scale: delta}
-latency: p50/p95/p99 ms; vram; package size
-known gaps: camera mapping unverified; pivot[3:6] semantics; eval T_a vs reactive query
-```
-
-## D. U2 DiagWrap 详解（P1，主押注）
-
-### D.1 一句话与模块图
-一句话：**在任意底座策略外挂一个只看评测端已有观测的「事件阶段 + 故障诊断 + 干预」闭环；默认影子模式，经统计校准与单任务 A/B 验证后才允许干预。**
-
-```
-obs_t (4 images + state + language)
-      │
-      ├─► base policy π_θ ──► action chunk A_t (T_a × d)
-      │                         │
-      ▼                         ▼
-feature builder ψ_t ──► phase model p(z_t^L,z_t^R | hist) ──► fault scores s_f(t)
-      │                         │                                  │
-      │                         ▼                                  ▼
-      │                   phase gates                     conformal thresholds τ_f
-      │                         └────────────┬─────────────────────┘
-      ▼                                      ▼
-sanitize(A_t) ◄──── intervention policy (budget/cooldown/priority) ────► logs
-      │
-      ▼
-{action: A'_t, meta: {token}}  （仅 chunk 边界调用）
-```
-
-### D.2 形式化定义
-- **轨迹/观测**：$o_t = (I^{LH}_t,I^{RH}_t,I^{LW}_t,I^{RW}_t, s_t, \ell)$；$s_t$ 为 `left/right_arm`、EE base pose、夹爪、`lower_body` 的拼接；语言 $\ell$。
-- **底座策略**：$\pi_\theta: o_{\le t}\mapsto A_t\in\mathbb R^{T_a\times d}$，输出已反归一化到物理单位，且应在所有行满足 API 契约。
-- **手臂阶段**（每臂独立，$z^a_t\in\mathcal Z$）：$\mathcal Z=\{\text{reach},\text{align},\text{close},\text{lift},\text{carry},\text{release},\text{retract}\}$；实际可合并为 5–6 类（见 D.4）。
-- **阶段后验**：$p_\phi(z^a_t\mid \xi_t)$，其中 $\xi_t$ 是最近 $W$ 帧的特征窗口。
-- **故障**：$f\in\mathcal F=\{F_0,F_1,F_2,F_3,F_4,F_5,F_6\}$；故障分数 $s_f(t)=\sigma(g_f(\xi_t))\in[0,1]$（确定性故障 $F_0/F_1$ 用规则布尔，不进学习模型）。
-- **校准阈值**：对每个 $f$ 在成功演示/成功轨迹块上收集分数，取分割 conformal 分位数 $\hat\tau_f$（见 D.6）。
-- **诊断**：$d_t=\arg\max_{f: \text{phase gate}\land s_f>\hat\tau_f} \mathrm{prio}(f)$；同时要求连续 $k_f$ 个 chunk 超阈（persistence）。
-- **干预**：$A'_t=\rho_{d_t}(A_t,o_t,z_t)$，并施加预算 $B$（整 episode 最多干预次数）与单模式预算 $b_f$、冷却 $\Delta_f$。
-- **目标**：在满足 $\mathrm{FPR}\le\alpha$、p95 时延增量 $\le 15$ms、动作合法率=100%、不破坏成功轨迹的前提下，最大化
-  $$\mathbb E[\mathbb 1_{\text{success}}+\lambda\,\mathrm{StepScore}]-\mu\,\mathbb E[I_{\text{harm}}].$$
-- **建模边界**：不预测未来视频、不需要额外真机传感器；仅用 API 观测与已发动作历史；不改变 policy 接口和 metadata。
-
-### D.3 事件与阶段挖掘（离线，替代 percentile 切分）
-信号（全部可按任务批量计算）：
-- 夹爪命令（上一条已发动作）$u^g_{L/R}$ 与开度 $g_{L/R}$；Dex1 开度大=张开（≈4.4），闭合≈0；空隙 $e_g=g-u^g$。
-- EE base 位置/姿态 $(x,y,z,r,p,y)$；速度/加速度/高度 $z$；与命令的跟踪误差。
-- 腕部图像：降采样到 160×120 的稠密光流幅值/方向、接触区亮度/梯度变化、帧差能量。
-- 任务/时间：chunk 索引、阶段驻留时间、`lower_body` 稳定性（总站姿）。
-- 注意阈值来自数据：`close_cmd < q_{\text{cmd}}$` 与开度斜率/轮廓，而非固定 0.5。
-
-伪代码（离线，可并行）：
-```python
-def mine_events(ep, cfg):
-    # 输入: 30fps 序列, 长度 N; 夹爪命令 gcmd (N,2), 开度 g (N,2), EE xyz/rpy, wrist frames
-    ev = {}
-    for a in [L, R]:
-        close_cmd = gcmd[:, a] < cfg.close_lo          # 由训练集开度分布/双峰确定
-        open_cmd  = gcmd[:, a] > cfg.open_hi
-        # 闭合起点: 张开命令 -> 闭合命令, 且此前 0.5s 以张开为主
-        t_close = first t where close_cmd[t] and close_cmd[t-15:t].mean() < 0.2
-        # 接触: 闭合后, 开度进入平台 (斜率小) 且与命令出现持续偏离/阻力
-        dg = abs(diff(g[:, a])) * FPS
-        gap = g[:, a] - gcmd[:, a]
-        t_contact = first t > t_close where dg[t-5:t].mean() < cfg.slope_lo and gap[t] > cfg.gap_lo
-        # 抬起: 接触后 EE z 上升超过阈值/保持
-        z = ee_xyz[:, 2]
-        t_lift = first t > t_contact where z[t] - z[t_contact] > cfg.lift_dz
-        # 释放: 闭合后首次持续张开命令
-        t_release = first t > t_contact where open_cmd[t] and open_cmd[t:t+5].mean() > 0.6
-        # 阶段标签: 在事件边界叠加平滑; 未检出保持洞
-        ev[a] = dict(close=t_close, contact=t_contact, lift=t_lift, release=t_release)
-    return ev
-```
-- 标注质量：6 个锚点任务 × 20 episodes 人工抽查（每任务 2 次标注者重叠）：事件 precision/recall/F1；边界误差 ≤2 帧（≤67ms）。**F1 <0.85 不进入下游训练**，先改事件检测器或换任务子集。
-- 任务族差异：折叠（无夹爪抬起但有边缘抓取）、倒水/插拔（接触长、变形）、挂杯（双臂协同）需单独定义事件；若某任务事件不可定义，则 U2 在该任务只用阶段无关的 F0/F1/F4/F6（安全型故障），不做抓取/滑脱判断。
-
-### D.4 阶段与故障签名
-**阶段（每臂）**：0 Reach（接近）、1 Align/Pre-grasp（对准）、2 Close/Contact（闭合接触）、3 Lift/Carry（抬起/搬运）、4 Release/Place（释放/放置）、5 Retract/Done（退开/完成）。任务级另设 Init/Manipulate/Finish 三值，用于 F6 进度判断。
-
-| ID | 故障 | 适用阶段 | 观测签名（$\xi_t$） | 恢复原语（$\rho$） | 优先级 |
-|---|---|---|---|---|---|
-| F0 | 动作非法/OOD | 任意 | NaN/Inf、维度/键错、夹爪越界、EE 跳变>p99、pivot 越界、token 缺 | 清洗/裁剪/用上一步安全动作替换；若无法清洗→安全保持 | P0（规则） |
-| F1 | 观测陈旧/失步/通信异常 | 任意 | 连续帧近零差异、图像全黑/冻结、时延尖峰、状态与上一步完全重复、语言缺失 | 安全保持（重复上一条合法保持动作），等待新观测；不重试危险动作 | P0（规则） |
-| F2 | 抓空/闭合失败 | Close/Contact | 闭合命令下开度降到「空夹」阈值（接近 0）且腕部无接触变化/EE 未抬升；$e_g$ 持续大 | ① 张开；② 小幅重对准（低差异序列偏移 ±5–10mm/±2°）；③ 再闭合（≤2 次）；再退回预抓取点 | P1（学习+规则） |
-| F3 | 滑脱/掉物 | Lift/Carry | 开度回升、$e_g$ 突变、腕部光流尖峰、物体离开 ROI、EE 高度掉 | 重新闭合；若仍滑→退回预抓取重抓；降低搬运速度（限制 chunk 速度） | P1（学习） |
-| F4 | 卡滞/碰撞/跟踪失败 | 任意 | 连续 k chunk EE 位移≪命令位移、关节/EE 跟踪误差↑、腕部光流近零、动作饱和 | 反向退让 1–2cm/数度，保持 0.2s，再重查询；必要时抬起再靠近 | P1（学习） |
-| F5 | 放偏/释放失败 | Release/Place | 释放后目标区无变化/物体仍在腕部 ROI、释放前位置误差超阈、任务进度不增 | 重新抓取（若物体在手）或微调放置点重试（≤1 次）；无法确认目标则不干预 | P2（需目标视觉） |
-| F6 | 进度停滞/阶段混乱 | 任意（任务级） | 阶段后验熵高、N 个 chunk 内阶段/进度无推进、反复重试失败、连续 F2–F5 触发 | 重查询底座（清空 chunk 惯性/使用不同动作历史）；超时则安全早停保留步骤分 | P2（学习+规则） |
-
-- **确定性检查优先**：F0/F1 不进学习器，不依赖阶段，永远最先运行；它们成本低、误报可控。
-- **学习模型**：窗口 W=24–32 帧（0.8–1.07s，与 chunk=30 对齐）；输入 $\psi_t$（约 60–120 维手写特征 + 可选小 CNN 对腕部 ROI 的 64 维嵌入）；模型 TCN（3 层，dilation 1/2/4，32 通道）或 1 层 GRU（hidden 64）；输出：各臂阶段后验 + 故障多头（只在有阶段门的头上校准）。参数量约 3–10 万，CPU 也可跑；INT8/ONNX 可选。
-- **训练标签**：成功轨迹用 D.3 事件自动标注；失败轨迹（本地回放注入 + debug 槽位收集）用规则阈值/人工复核打故障标签；类不平衡用 focal loss / 样本权重；按任务留一验证（leave-one-task-out）检测过拟合。
-
-### D.5 恢复原语库（全部复用 API 动作，不改形状）
-| 原语 | 动作构造 | 时长/次数 | 触发 | 注意 |
-|---|---|---|---|---|
-| `SANITIZE` | 逐维 clip 到任务统计范围；限速；平滑首尾 | 每 chunk | F0 | 不改变动作键；夹爪 [0,4.5]；EE 每步增量≤演示 p99×1.5 |
-| `HOLD` | 保持当前关节/EE 目标（或 q50 站姿），夹爪维持 | ≤0.3s | F0/F1/F4 | 避免大动作；等待新观测 |
-| `REOPEN` | 夹爪命令置张开值（该任务 q90 张开命令，HangCup≈4.4） | 0.2–0.3s | F2/F3 | 抬离桌面/退出物体后再开，避免刮碰 |
-| `MICRO_RETRY` | 张开 → 预抓取点 + 低差异偏移（±5–10mm、±2°）→ 闭合 | ≤2 次 | F2 | 偏移序列固定种子，防随机抖动；两次失败即退回 |
-| `REGRASP` | 回到记录的关键帧（预抓取/抓取点）→ 重闭合 | ≤1 次 | F3 | 需要成功演示或在线缓存的关键帧；无缓存则退化为 HOLD+REQUERY |
-| `BACKOFF` | 将 EE 目标反向移动 1–2cm/数度并保持 | 0.2–0.4s | F4 | 避免持续顶撞；随后重查询 |
-| `REQUERY` | 不重置 episode；下一边界让底座基于新状态重出 chunk（可用短历史） | 1 次 | F4/F6 | 若底座状态依赖历史，记录历史清空/保留版本；避免频繁调用导致时延尖峰 |
-| `PLACE_REPAIR` | 在释放前按视觉目标微调 EE（近目标时）；或重新抓取后重放 | ≤1 次 | F5 | 目标未确认则不触发；优先保守 |
-| `SAFE_ABORT` | 停止大动作，回到 q50/中性站姿，保持夹爪 | ≤1 次 | F6 超时 | 保留已得步骤分；不能触发提前结束（除非接口允许） |
-
-- **动作波形与预算**：干预只替换 chunk 中必要的步数，其余保持底座动作并做 2–3 步平滑过渡；必须保持 `(T_a,d)` 形状与 float32。整 episode 干预预算建议 $B=4$（初始 2，验证后调至 4–6），同一故障冷却 ≥3 chunks；成功轨迹上目标误干预率 ≤2%。
-- **底座 chunk 固定问题**：`T_a=30`（1s）下，0.3s 重开+偏移+闭合可能跨 2 个 chunk → 用调度器状态跨 `get_action` 保持；若必须重新查询，需接受一次额外推理。**不要**在 metadata 中伪造可变长度。短 T_a（10/15/20）是否更利于恢复但损失长程一致性，作为 U1/E3 的对比项；若执行器支持不等长 chunk（待确认），按确认结果简化。
-
-### D.6 校准与统计保证
-- **分数**：$s_f(t)$ 为故障头 sigmoid 或规则 margin；取一块轨迹（chunk 边界对齐）中的聚合（如窗口最大/均值）作为校准分数。
-- **分割 conformal**：在成功轨迹块集合 $\mathcal C_f$ 上定义非一致性分数 $v_i=s_f(\text{block}_i)$；取
-  $$\hat q_f=\text{Quantile}_{\lceil (n+1)(1-\alpha_f)\rceil/n}\{v_i\},$$
-  令 $\tau_f=\hat q_f$；若块间独立同分布，可给边际误报保证；**但轨迹时间相关且任务异质**，因此按任务分层 + 每任务最小块数（≥50 个成功 chunk），并在验证集检查经验 FPR。此保证只作近似，不宣称严格覆盖率。
-- **目标 FPR**：影子阶段 $\alpha_f=0.05$，正式干预 $\alpha_f=0.01$；首版只启用 F0/F1（无需学习阈值），第二阶段启用 F2/F3，F4/F5/F6 依次。
-- **验证集**：留出任务/留出 episode（按 episode 分组，禁止同 episode 泄漏）；报告逐任务 FPR/召回/延迟（从故障真实起点到诊断的 chunk 数）。
-- **兜底**：若某任务在验证集 FPR >5% 或召回 <30%，该故障在该任务禁用（写进按任务白名单），只保留确定性 F0/F1。
-
-### D.7 在线控制伪代码
-```python
-class DiagWrapPolicy:
-    def __init__(self, base, token, cfg):
-        self.base = base
-        self.token = token
-        self.cfg = cfg
-        self.reset()
-
-    def reset(self):
-        self.t = 0
-        self.hist = collections.deque(maxlen=self.cfg.W)
-        self.sched = InterventionScheduler(self.cfg)  # budget/cooldown/pending
-        self.keys = self.cfg.action_keys
-
-    def get_action(self, obs):
-        # 1) 底座（可能返回 chunk）
-        A = self.base.get_action(obs)
-        A = self._as_chunk_matrix(A)              # shape (Ta, d), float32
-        # 2) 清洗（确定性 F0）
-        A, bad = sanitize_and_limit(A, obs, self.cfg)
-        # 3) 特征 + 规则故障 + 学习故障（仅在需要时）
-        phi = extract_features(self.hist, obs, A, self.cfg)
-        alerts = rule_faults(obs, A, self.hist, self.cfg)   # F0/F1
-        if self.cfg.use_learned:
-            z_phase, scores = self.diag.infer(phi)          # ONNX/TCN
-            alerts += gated_learned_alerts(scores, z_phase, self.cfg)
-        # 4) 调度：优先级 + 预算 + 冷却；影子模式仅记录
-        decision = self.sched.decide(self.t, alerts, z_phase)
-        self.log(self.t, phi, alerts, decision, A)          # 脱敏日志
-        if decision.mode == "apply":
-            A = apply_recovery(A, decision, obs, self.hist, self.cfg)
-            A = smooth_boundary(A, self.hist, self.cfg)
-        # 5) 更新历史与返回（保持 token）
-        self.hist.append((obs, A, decision))
-        self.t += 1
-        return {"action": A, "meta": {"token": self.token}}
-```
-- **时钟**：`obs` 时间戳/`t` 以 30fps 对齐；若在线收到帧率/抖动变化，按真实时间换算 0.3s/1s 窗口。
-- **日志**：每 chunk 记录 `t`、阶段后验摘要、故障分数/阈值、干预原语/结果、动作统计（均值/方差/范数/极值）、时延；**不记录 token**；日志异步写，避免阻塞 `get_action`。
-
-### D.8 时延与工程约束
-- 评测记录时延/抖动/动作统计；目标：wrapper 增量 p95 ≤15ms（最好 ≤5ms）、p99 ≤25ms；不改变底座动作分布到离谱（干预比例低）。
-- 实现：特征提取用固定大小 numpy/预分配缓冲；腕部流用 96×96/128×96 灰度帧 + 稀疏特征（均值/方差/梯度/帧差）替代稠密光流；学习模型 ONNX Runtime 单线程或 torch eager 小模型（先基准）；避免每次 `get_action` 分配大数组、重复 resize、磁盘 IO、JSON 大对象；日志异步批量；warmup 50 次；GC 尖峰测试。
-- 冗余：学习模型推理失败/超时 → 只保留 F0/F1 规则并 HOLD；绝不让 wrapper 异常冒泡导致评测中断。
-- 遥测：本地离线跑 1000 次假 obs 压测；真机 shadow 记录 p50/p95/p99。
-
-### D.9 失败注入（离线 + 真机 debug）
-- 离线回放（无物理）：基于成功轨迹，人工改动作/观测模拟：夹爪闭合命令延后 0.5s（F2 近似）、闭合命令不闭合（F2/F3）、搬运段 EE 加小幅反向偏移（F3/F4）、重复上一帧观测（F1）、注入 NaN/越界（F0）、动作置零/重复（F4/F6）。记录检测延迟、误报、恢复后离线代理（动作与成功演示的偏差/阶段推进）。
-- 真机 debug 槽位：记录真实失败与恢复后的轨迹（不改底座，先只观测）；用于补充标签和验证物理可行性。**离线注入不能替代真机验证**。
-- 恢复原语的离线校验：恢复动作必须通过 C.4 全部合法性断言；不得超出任务统计范围；不得触发夹爪撞桌等明显危险模式（例如在未抬起时重开夹爪需检查 EE 高度）。可在仿真器（若官方提供 DAPTO 2）做初步安全检查；不把仿真结果当真实成绩。
-
-### D.10 关键消融
-- w/o U2（纯 WLA）vs 影子（只诊断不干预）vs 仅规则 F0/F1 vs 规则+学习 F2/F3 vs 全量；
-- 阶段模型：无阶段（直接分类）vs percentile 标签 vs 事件标签；
-- 阈值：固定阈值 vs 任务分位数 vs conformal；
-- 资金约束：干预预算 0/2/4/6、冷却 1/3/5 chunks；
-- 动作空间/底座：WLA-Base vs WLA-LoRA（若时间允许）；
-- 统计口径：episode 级配对、3 seeds、置信区间（Wilson/bootstrap）；预注册主指标与停止条件。
-
-## E. U3 ContactPhase 详解（P1，与 U2 共享事件标签）
-- **问题**：BC 同一头吸收混合阶段；chunk 跨阶段造成动作模糊/接触时机漂移；percentile 阶段标注与真实接触错位（社区审计 9/32 任务）。
-- **方案**：阶段识别器 $p_\phi(z_t^L,z_t^R\mid \xi_t)$（D.4 特征）+ 阶段条件化动作专家：用 FiLM 调制 action expert 的中间层（或把阶段嵌入拼到 action token 的条件里）；训练时用事件标签 + 阶段边界加权 loss；推理时阶段后验作为条件。共享底座权重，不按 task id 选专家。
-- **与 U2 关系**：U2 用阶段门降低误报；U3 用阶段条件化降低故障本身。U3 若失败，U2 仍可独立成立（只依赖事件挖掘与规则/分类器）。
-- **离线验证**：4 个锚点任务（ColorArrangement/HangCup/FoldTowel/PlugInEthernet）上固定参数预算对比：无阶段 vs percentile 阶段 vs 事件阶段；指标：动作 MAE（尤其接触段）、阶段 F1、chunk 内阶段一致性、离线成功代理（阶段完成率）。
-- **风险**：强 VLA 已隐式编码阶段；阶段标签噪声；任务族差异大。若离线动作损失改善 <2% 且接触 F1 无提升，暂停 U3，不加到主提交。
-
-## F. U4 GeoAnchor 详解（P2，研究）
-- **输入**：head stereo rectified 图像 + 内参/双目 R/T（数据集有；评测端是否同标定未知）；目标：相对 EE 的 3D 子目标（抓取点/放置区中心）+ 置信度。
-- **做法**：立体匹配/深度估计（或低成本单目深度 fallback）+ 任务无关分割/关键点（可蒸馏自大模型离线伪标签，在线用小模型）；投影到 base 系；与 EE 当前位姿拼成几何 token 注入 action expert/跨注意力；加入可达性/工作空间掩码；深度低置信区回退到 2D/腕部。训练增强：背景替换、随机干扰物、3D 平移/旋转重渲染（若能用 D435/深度）；保留原始数据不篡改标签。
-- **可证伪指标**：标定一致性（重投影误差 ≤5px/3D 误差 ≤5mm）、未见位置/背景子集上的动作误差与成功率斜率、对深度缺失/反光物体的退化；若评测相机非同一立体对或无法确认标定，直接终止 U4（不要赌）。
-- **为什么不是主线**：评测端缺失相机内外参与部分状态；透明/反光/小物体深度噪声；开发成本高、时延长；且头部已有 MolmoAct 类空间推理路线。
-- **资源**：1–4 GPU；6 任务子集；分割/深度模型许可核对。
-
-## G. U5 RecallVLA 详解（P3，可剪）
-- 关键帧抽取：每个 episode 按阶段事件 + 每 1s 抽帧，目标 1–2M 帧；图像/状态/阶段嵌入（冻结小模型）；FAISS HNSW 索引。
-- 推理：在阶段识别后检索 top-k（k=3–5）同任务/同阶段近邻，把近邻动作片段（对齐到当前 EE/物体相对坐标）作为先验拼接或残差注入 action expert；或作为候选 chunk 打分器（验证）。
-- 预算：索引与检索必须在 +20ms p95 内完成；否则只保留离线候选重排。
-- **剪枝条件**：离线动作误差无改善、或 p95 增量 >20ms、或实现复杂度挤占 U2 调试槽位 → 直接砍掉。本轮不分配主线资源。
-
-## H. 12 周路线图与门禁
-
-| 周 | 主线（U1/U2） | 辅线 | 门禁/交付 |
+| 任务 | 评分步骤（权重） | 泛化备注（同文件） | 来源 |
 |---|---|---|---|
-| 1–2 | 数据加载/AV1 解码；语义映射表；WLA-Base 离线回放；conformance 测试 v0 | U2 事件挖掘代码 | G0：conformance 全通过；负对照有效；p95 时延记录 |
-| 3–4 | WLA LoRA smoke（2 任务×3 seeds）；6 锚点 replay；Repro Card | 阶段模型训练；故障标签 | G1：事件 F1≥0.85；阶段 macro-F1≥0.8；训练可复现 |
-| 5–6 | 单任务 debug 影子模式（≥2 任务，各 ≥30 ep）；日志分析 | U3 离线阶段条件化原型 | G2：影子 FPR≤2%、p95 wrapper≤15ms、无非法动作 |
-| 7–8 | 门控单任务 A/B（3 任务）；迭代阈值/恢复原语 | U4 标定验证（go/kill） | G3：至少 2/3 任务 ΔStep≥+5 或 ΔSuccess≥+5pp，且无负作用 |
-| 9–10 | 扩展任务/鲁棒性；计分提交彩排；U3 若有效则合入 | U4 小规模离线；U5 仅探索 | G4：提交包冻结、端到端彩排、无 token 泄漏 |
-| 11 | 多任务计分尝试（若规则/槽位允许）；收集日志 | 失败复盘 | 记录真实成绩与失败分布 |
-| 12 | 下一轮灵感循环：更新 U 清单、修剪、发现新瓶颈 | — | 更新本两区；输出新假设与计划 |
+| T01 `hang_the_cup` | 抓杯把 50 + 挂到杯架标记位 50 | 未见物体包含缺红杯/塑料架；人会把杯子后移/右移 | S23 |
+| T06 `color_arrangement` | 红块放最右 30 + 绿块放中间 30 + 黄块放最左 40 | 人移动绿色（向右）/红色（向前）等干扰；未见物体含塑料块等变体 | S22 |
+| T12 `unlock` | 抓锁 30 + 拧钥匙 30 + 拨动金属环 40 | 未见物体包含缺绿色锁；人会把锁往左移或中途移走 | S24 |
+| T32 `syring_water` | 从大杯吸水 50 + 注入小杯 50 | 本次已确认评分；泛化备注字段待重抓 `info.json` 核对 | S25 |
 
-> 门禁不通过的处理：G0 不通过禁止训练/提交；G1 事件不达标则 U2 缩到仅安全型 F0/F1/F4/F6；G2 误报超标降低启用故障集或提高阈值/延长确认；G3 无收益则停止 U2 干预，保留诊断与 U1 作为贡献；G4 不稳定则只交 U1 基线 + 诊断报告，绝不带病上计分。
+**推论**：这些细则天然是分阶段的加权二值目标，可作为 RAP-V 的输出结构、训练标签与得分感知调度依据；不能假设 32 个任务都只有固定 2–3 步，必须自动解析全部 `info.json` 后再固定张量维度。
 
-## I. 实验矩阵（预注册草案）
+### 2.4 公开头部方案暴露的瓶颈（TabTabTab 博客 [S5]）
 
-| 编号 | 目的 | 数据/环境 | 对照 | 主指标 | 门槛/决策 |
-|---|---|---|---|---|---|
-| E1 | U1 语义回放/负对照 | 2 锚点 replay | 正确映射 vs 错相机/错语言/时间偏移/单位错 | 动作 MAE、夹爪 corr、负对照劣化幅度 | 正确映射显著优于错映射；否则查对齐 bug |
-| E2 | 相机对应验证 | HangCup/ColorArrangement 图像+动作 | LH↔RH 交换；只用头 vs 只用腕 | 离线动作误差/模型 loss | 正确映射更优；否则更新 C.2 |
-| E3 | WLA 微调 smoke | 2 任务×3 seeds | WLA-Base vs +LoRA | 离线 loss、显存、时延 | 24GB 可跑；可复现；loss 下降 |
-| E4 | 事件挖掘 QA | 6 任务×20 ep，双人标注 | 算法事件 vs 人工 | F1、边界误差 | F1≥0.85、≤2 帧；否则改算法/缩任务 |
-| E5 | 阶段识别器 | 6 任务 leave-one-task-out | 无阶段/percentile/事件标签 | macro-F1、ECE | F1≥0.8、ECE≤0.05；否则不进 U3 |
-| E6 | 故障分类离线 | 回放注入故障 | 规则 vs 学习 vs 联合 | recall@FPR=1%、AUC | 各家族 recall≥0.7；否则只留规则故障 |
-| E7 | 恢复原语离线 | 注入失败的成功轨迹 | 无恢复 vs 各原语 | 阶段推进/动作偏差代理、合法率 | 正向且合法率 100%；否则剔除原语 |
-| E8 | 影子单任务 | debug 槽位，3 任务×30 ep | 仅日志不干预 | FPR、检测延迟、p95 增量 | FPR≤2%、p95≤+15ms；进 G3 |
-| E9 | 门控 A/B | debug 槽位，3 任务，每臂≥30 ep（能更多则更多） | 纯 WLA vs DiagWrap | ΔSuccess、ΔStep、FPR、非法动作 | 2/3 任务 ΔStep≥+5 或 ΔSuccess≥+5pp；否则停 |
-| E10 | U3 阶段条件化 | 4 任务离线 | 无阶段/percentile/事件阶段 | 动作 MAE、接触段误差 | 改善≥2% 或接触误差改善；否则暂停 U3 |
-| E11 | U4 立体几何 | 6 任务 | 无几何 vs 几何；正确/交换相机 | 重投影、3D 误差、OOD 位置误差 | 标定一致且能降误差；否则 kill |
-| E12 | U5 检索 | 离线 2 任务 | 无检索 vs top-k 残差/验证 | 动作误差、p95 时延 | 有增益且 <+20ms；否则剪 |
+1. **阶段完成判定**：最终 orchestrator 选对下一步骤 93.7%，但前版只会在 17% 的情况下从已完成步骤切走，常把已完成姿势保持超 1 分钟；最终版提升到 90%，仍非 100%。**动机**：RAP-V 把阶段完成概率显式化并校准，而不是只做步骤分类。
+2. **收尾精操作与延迟**：FLUX 32 步约 1 秒动作，必须让服务器只发 16 步、机器人每 0.5 秒再请求，FLUX 隔次调用并缓存；一次 policy 调用约 1 秒；8 机器人需 24 张 H20（每台 2 policy + 1 orchestrator）[S5]。**动机**：任何新增模块不能简单串行再加 1 秒；必须以共享主干/异步/阶段触发方式接入。
+3. **夹爪故障与人为干扰**：SyringeWaterTransfer 现场右夹爪被命令闭合却保持半开，后来不动的故障，靠伦敦人工看直播才发现并让 Unitree 修复重跑 [S5]。**动机**：PRR 自动检测「指令-观测」异常并触发恢复/上报。
+4. **视觉与相机**：自购 G1 相机 FOV 与遥操数据不同导致策略几乎不可用；真实-仿真回放嵌入差距约一半来自相机位置；仿真混训把仿真内成功率抬到约 80% 但真机收益未兑现；最终只用真实数据 [S5]。**动机**：CNS-G 先校准再决定是否训练；VIEW-CANON 作为低优先鲁棒性保险。
+5. **动作规律性**：策略动作方向反转率 61–69%，遥操 <1%；真机因 Unitree 遥操代码平滑而更顺；仿真里反而抖动 [S5]。**动机**：PRR/LAC 必须验证官方控制端平滑，避免重复滤波引入滞后。
+6. **数据泛化**：公开方案在 ColorArrangement 上做颜色互换/初始位姿平移的多样性增强获益很大 [S5]；**动机**：X-Aug 做确定性增强 + 针对 5 个泛化轴的反事实编辑，但需防生成模型伪影。
 
-- 统计：E9 样本量按最小可检测 5pp 估算可能需 100+ episodes/臂；debug 槽位不足时，E9 作为**有偏的早期信号**，主证据依赖多任务离线 + 配对种子，不夸大显著性；报告 Wilson CI 与 bootstrap 差值 CI。所有主指标预注册，禁止事后换指标。
+### 2.5 必须首周确认的未知项
 
-## J. 部署与提交工程清单
-- [ ] Git 仓库锁定版本；`requirements.lock`/Docker 镜像；模型权重 SHA256。
-- [ ] 干净机器冷启动：安装 → 加载 → 健康检查；无公网依赖（除允许的下载）。
-- [ ] 推理服务：`run_server.py` 风格；N 端口（由评测告知 N）绑定 8765..；进程监控/重启策略；异常快速报错。
-- [ ] 延迟预算：模型加载预热；首 chunk 延迟与稳态分开测；p95/p99、GC、网络序列化。
-- [ ] 接口：`metadata`/`get_action`/`reset` 与 C.4 断言；`action` dtype/shape/键；token 双写；无多余键。
-- [ ] 资源：显存峰值、CPU、共享内存/worker；并发多端口时显存隔离或单进程多路复用（按规则选择；**每端口独立进程**更符合模板，但需确认显存容量）。
-- [ ] 日志：脱敏、轮转、异步；保留足够的诊断字段（时间、阶段、分数、原语、时延）供复盘；禁止 token。
-- [ ] 回放工具：给定保存的观测轨迹可离线重跑策略，用于回归。
-- [ ] 回归测试：C.4 + E1 负对照纳入 CI；每次改 checkpoint/阈值跑一遍。
-- [ ] 提交包：README（如何启动、端口、依赖、耗时）；Repro Card；已知限制；不夸大未验证结论。
+| 未知项 | 为什么影响方案 | 验证方式/负责门 |
+|---|---|---|
+| 官方规则是否允许多模型、额外 verifier、共享缓存、变长 chunk、服务端决策频率 | 决定 RAP-V/ER-LCS/LAC 是否合规 | 官方规则/主办方邮件；阅读 S4 仓库与联调文档 |
+| policy 调用频率、最大/最小动作块、动作类型（关节/EE）、是否支持相对动作 | PRR 的 chunk 级反射和 ER-LCS 闭环频率上限 | 联调日志；先跑 no-op/固定动作探测 |
+| 4 路相机具体布局、是否有深度/内参、夹爪是否有宽度/电流反馈 | ER-LCS 3D 锚点、PRR 夹爪故障检测的可行边界 | 检查 [S4] 接口文档；实机回读状态 |
+| 官方评测是否允许重跑/故障申报、是否计时含网络延迟 | 夹爪故障处理与时间预算 | 向主办方确认；在实验设计里做最坏假设 |
+| 训练/推理 GPU 配额与真机测试时段 | 决定 P0 能否做闭环、CNS-G/TTCS 能否做 | 赛方资源申请与内部算力核算 |
+| 官方榜单何时发布、是否有线上/线下多阶段 | 校准投入与基线上限 | 持续监控 S3；先按「未公开基线」做门控实验 |
 
-## K. 风险登记（影响/概率/缓解/触发器）
+## 3. 优化目标、约束与度量
 
-| ID | 风险 | 影响 | 概率 | 缓解 | 触发/停止条件 |
-|---|---|---|---|---|---|
-| R1 | 误报打断成功轨迹 | 高 | 中高 | 影子模式、conformal α、连续 k chunk、预算/冷却、阶段门；先 F0/F1 | 影子 FPR>2% 或 A/B 有任务退步>3pp → 回滚到更小启用集 |
-| R2 | 相机映射/同步错 | 高 | 中 | E2 负对照；腕部/头部多配置；debug 槽位画面核对 | 正确映射不优于交换 → 停用对应相机 |
-| R3 | pivot/waist 语义未知 | 中高 | 高 | A.3 统计核对；per-task 常数；向组委会确认；debug A/B 扰动中间维 | 中间维非平稳/影响大 → 逐任务回归预测或只用 base 4 维+固定中值 |
-| R4 | WLA 复现/微调不稳 | 中高 | 中 | 24GB LoRA/action expert；2 任务 smoke；固定种子；fallback 小模型（如 ACT/DP，仅作对照） | 2 周内 smoke 不收敛/显存超 → 缩模型/换小底座，U1 仍成立 |
-| R5 | 时延/抖动超限 | 中高 | 中 | 轻量特征、ONNX、异步日志、预算；离线 1000 次压测；分级降载（先砍学习模型→只规则→只 SANITIZE） | p95 增量>15ms 且优化无效 → 禁用干预，仅离线诊断 |
-| R6 | 事件/故障标签噪声 | 中 | 中 | 人工 QA、双标注、跨任务留一、仅高置信任务启用 | 事件 F1<0.85 或某任务 FPR 超阈 → 该任务停用 |
-| R7 | 过拟合 6 锚点/公开数据 | 高 | 中 | 保留 26 任务为 held-out；leave-one-task-out；不按任务名硬编码；简单可迁移特征 | 锚点涨、held-out 不涨 → 视为过拟合，回退 |
-| R8 | debug 槽位稀缺/排队 | 中 | 中高 | 离线先筛选；每槽位预注册；影子与门控合并设计；日志最大复用 | 无槽位 → 只交 U1/离线证据，不用离线冒充真机 |
-| R9 | 评测域差异（光照/干扰/相机参数） | 高 | 高 | 只做物理合理增强；不依赖标定；腕部/几何置信度门控；稳健裁剪/归一化 | OOD 子集退化明显 → 关闭依赖深度的分支 |
-| R10 | 动作不规律/可信度扣分 | 中 | 中 | 限速、平滑、批量规范输出；监测动作范数/极值；干预比例上限 | 动作统计偏离演示/常量基线过大 → 收紧恢复幅度/禁用原语 |
-| R11 | 规则/合规（token、数据使用、外部模型许可） | 高 | 低中 | 读飞书/问官方；不泄露 token；模型/LICENSE 清单核对；不碰评测端 | 不确定即默认不使用/上报，不冒险 |
-| R12 | 恢复原语物理危险（撞桌/夹手） | 高 | 低 | 只在安全高度重开；小幅偏移；真机 debug 先观察；保守早停 | 任何异常物理行为 → 立即禁用该原语 |
+- **官方排序**：先平均成功率、再步骤分 [S5]。因此主目标是成功，进度分是次级目标与开发信号。
+- 用近似量表达核心矛盾：设任务 $i$ 的阶段权重 $\sum_k w_k=1$，则
+  $$G_i(t)=\sum_k w_k \hat p_{i,k}(t),\qquad \text{Success}_i=\mathbb{1}[\text{all stages done and held}],\qquad \Delta_{\text{gap}}=\bar G-\overline{\text{Success}}.$$
+  公开口径下 $\Delta_{\text{gap}}\approx 52.1-31.6=20.5$ 个百分点 [S5]；这是开发重点和进度指标，不代表官方每任务均如此。
+- **硬约束**：每任务 180s；8 机器人并行；一次 policy 调用约 1s 的公开参考 [S5]；不能引入无法被 24 H20 规模消化的新增串行延迟（需先实测我方配额）。
+- **软约束**：one model 规则的精神是单一提交服务覆盖 32 任务；RAP-V、PRR、ER-LCS、UCDM 都在同一服务内运行，不新增外部控制模型；但仍需官方确认。
 
-## L. 修剪日志与开放问题
+## 4. 总体架构与延迟预算
 
-### L.1 修剪日志（本轮）
-- **移除对象**：GFA-FedDHAS 2.1 的全部技术内容（姿态估计、联邦滤波/校准、相关公式与实验结论），不再作为活跃条目；仅保留其方法论：正式定义、可证伪假设、消融矩阵、风险登记、预注册口径。
-- **移除候选（UniBot 内）**：从零大模型训练、端到端真机 RL、视频生成世界模型、多模型集成、纯仿真 RL、把 U5 当主线。
-- **保留并加强**：U1、U2、U3；U4 作为可证伪研究；U5 可剪。
-- **下一步修剪触发**：U3 离线增益<2%（暂停合入）；U4 标定不确定（终止）；U5 时延/收益不达标（砍）；U2 影子误报/时延不达标（降级）。
-- **迭代原则**：本两区为跨轮状态；下一轮灵感词到来时，优先在现有 U1–U5 上加深/替换，除非出现更强假设，不重写无关旧对象。
+```
+观测(4xRGB + 本体状态 + 语言/阶段)
+        │
+        ▼  慢层：~0.5–1 Hz（随现有 orchestrator 周期）
+┌──────────────────────────────────────────────────────┐
+│ RAP-V: p_k, g_hat, success_conf, stage/停滞/异常      │
+│ ER-1: 目标物体/把手/锁孔/槽位 的 2D/3D 锚点           │
+│ 规则: rubric 权重 & 剩余时间/成功概率 -> 重规划/保持   │
+└──────────────────────────────────────────────────────┘
+        │ 阶段 prompt + 锚点 + 是否切末尾伺服/恢复
+        ▼  中层：~2 Hz 请求（16 步下发，缓存 32 步计划）
+┌──────────────────────────────────────────────────────┐
+│ WAM/VLA 生成动作块；阶段自适应截断（I6）              │
+│ UCDM 检索阶段先例（I4）  │ ER-LCS 末尾小步伺服（I3）    │
+└──────────────────────────────────────────────────────┘
+        │ 动作块（chunk）
+        ▼  快层：~30 Hz 本地执行
+┌──────────────────────────────────────────────────────┐
+│ 官方/机器人控制器平滑、限幅、插值                      │
+│ PRR 监视器：夹爪伺服残差、关节/EE 跟踪残差、运动反转、 │
+│ 视觉滑移/非机器人运动；chunk 边界触发 HOLD/REGRASP/   │
+│ REPLAN/REPORT（若接口支持则升级为安全抢占）             │
+└──────────────────────────────────────────────────────┘
+        └──────── 观测/事件回传，进入下一轮慢层 ────────◇
+```
 
-### L.2 开放问题（带下一步动作）
-| 编号 | 问题 | 当前处理 | 下一步 |
+**延迟预算（目标，不是既成事实）**：
+
+| 模块 | 公开基线 | 本轮目标 | 超预算降级 |
 |---|---|---|---|
-| Q1 | `cam_left_high/right_high` 与 `head_stereo_left/right` 对应及标定 | 假设对应；E2 负对照 | 用图像/动作对齐 A/B；问组委会；核对评测帧尺寸/视角 |
-| Q2 | `pivot[3:6]` 语义与评测是否使用 | HangCup 恒 [0,0.15,0]；不映射 waist | 逐任务 stats 核对；debug 槽位扰动测试；问组委会 |
-| Q3 | 步骤分公式/超时/动作频率 | 仅知 ColorArrangement 示例与部分完成度推测 | 向组委会确认；查飞书；看官方答疑 |
-| Q4 | 执行器是否严格按 metadata `T_a`；能否不等长 chunk | 保守按固定 `T_a` 设计 | 读 `example_env.py` 全部实现；本地 mock 测试 |
-| Q5 | `obs_delta_indices` 语义/历史帧构造 | 按 JSON 透明实现 | 读模板/文档；本地对比历史拼接 |
-| Q6 | 评测 N 台/端口数/并发；单端口多路复用是否允许 | 按每端口进程 | 向组委会确认并发数量与硬件 |
-| Q7 | 数据集 `tasks.parquet` 的任务指令原文 | 需解析 parquet | 装 pyarrow/pandas 或读 HF 预览，对齐 32 个 eval 任务名/指令 |
-| Q8 | WLA 的具体 state/action 切片与 `action_mapping.py` | 仅读配置与适配器前段 | 读全 `action_mapping.py`/训练代码，跑 1 个 batch 打印键与 shape |
-| Q9 | `lower_body` 15 维顺序与 `left_leg/right_leg/waist` 对应 | 按 README 假设 | 逐帧相关性/差值核对；写单测 |
-| Q10 | 头部方案公开视频/论文/AI 报道 | 目前占位 | 持续跟踪 leaderboard/news；只记录可核实细节 |
+| Policy get_action | 端到端约 1s/次；16 步下发、FLUX 隔次调用缓存 [S5] | 不加串行调用 | 只做缓存/阶段触发 |
+| Orchestrator | Qwen3.5-9B LoRA，每 16 ticks ≈0.5s [S5] | RAP-V 共享主干多头：新增 <100ms | 改异步冻结特征时序头；每 2 次请求更新 |
+| PRR | 无 | CPU <1ms/事件 | 只做 chunk 边界规则/记录，不抢占 |
+| ER-LCS | 无 | 仅末阶段触发；每次 ≤150–300ms（共享/批处理） | 降级为 chunk 级目标点校正或关闭 |
+| 仿真/离线（CNS-G/X-Aug/UCDM 索引） | 无 | 不进入在线关键路径 | 全部离线 |
 
-## M. 来源账本（与想法区一致的核对入口）
-- 赛事官网：https://unibot.unitree.com/ （首页、challenges.html、leaderboard.html、runs.html、profile.html）
-- 提交协议：https://github.com/unitreerobotics/unibot_submission （README、README.zh、example/、policy/web_policy.py、PR #1）
-- 官方数据集：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；样例 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup （README.md、meta/info.json、meta/stats.json；HangCup=1,043 episodes / 194,564 frames）
-- 数据规模核对：https://kineticblocks.com/open-data/unitree-unibot-v1-challenge ；https://discuss.pytorch.kr/t/unifolm-wla-1-0-unitree-6b/11929
-- 官方基座：https://github.com/unitreerobotics/unifolm-wla （docs/train_action_expert_en.md；`unifolm_wla/dataloader/multi_source_dataset/configs/unitree.yaml`、`action_mapping.py`；`model_server/unifolm_wla_action_adapter.py`）；https://unigen-x.github.io/unifolm-wla.github.io/
-- 官方世界模型：https://github.com/unitreerobotics/unifolm-world-model-action
-- 新闻：https://tech.ifeng.com/c/8ueO0H1KMK7 ；https://zhizaozx.cn/articles/2qv-unitree-unibot-physical-ai-world-challenge.html
-- 社区（低置信）：https://github.com/palontologist/unibot-muscle-memory ；https://huggingface.co/datasets/palontologist/found34-unibot-live-flights
-- 检索日期：2026-12-27（UTC）；所有榜单数字与 stats 均为该日快照；后续变化以新日期重新记录。
+**边界说明**：若服务端只按约 2Hz 被调用，ER-LCS 的闭环频率就是约 2Hz（不是 30Hz）；PRR 的决策在 chunk 边界，30Hz 只是本地控制器执行/限幅。这个边界必须在联调前确认，不能把「快层」画成真 30Hz 服务端推理。
+
+## 5. 工程基线（不计入创新点，但必须成立）
+
+1. **基座选择**：优先用 **UnifoLM-WLA-1.0**（Apache 2.0、ER-1 可复用、LoRA 24GB、开源代码/数据接口清晰）做可复现 32 任务基线；若算力与许可证允许，再并行评估 **FLUX 3 Action WAM**（公开头部主力，但需核对收入门槛许可证）[S5][S8][S12][S13]。不能只按论文分数选择，需在相同接口/延迟/数据下实测。
+2. **子任务 prompt**：公开方案在 Pi0.5 ColorArrangement 仿真上，32 任务时 whole-task prompt 为 0.19 progress / 0/100 成功，subtask prompt 为 0.76 progress / 31/100 成功；32 任务 FLUX 最终在 ColorArrangement 达到 1.00 [S5]。基线必须用跨任务共享的子任务短语（pick / hang / insert / turn / pour 等），RAP-V 的输出就是阶段切换信号。
+3. **真实数据为主**：公开方案最终仅用真实演示训练；仿真只用于受门控实验 [S5][S18]。基线训练先用真实演示 + 子任务 prompt + 按数据量平方根采样；参考公开方案 128,000 步/约 21 天 ×8 GPU，实际以公开预训练权重微调/LoRA 降低预算。
+4. **服务与日志**：先实现/复用 16 步下发 + 缓存计划；每条 episode 记录每次请求的观测、动作块、阶段、RAP-V 概率、PRR 事件、端到端延迟、GPU 占用、视频回放；没有日志就无法训练 RAP-V/PRR 或做严谨 A/B。
+5. **不可绕过的探索性事实**：公开方案的 FOV/机位/动作平滑/归一化/动作空间细节都可能致命（0.69 rad bug、相机 FOV 不匹配、动作方向反转 61–69%）[S5]；首周先做「接口与数字孪生复现」而不是直接上新模型。
+
+## 6. 创新点总表
+
+| 编号 | 名称 | 优先级 | 灵感词 | 主攻瓶颈 | 核心机制（一句） | 主要依赖/成本 |
+|---|---|---|---|---|---|---|
+| I1 | RAP-V 评分锚定进度/完成验证器 | P0 | 演示方案 | 阶段切换/完成判定、收尾鸿沟 | 解析 rubric 权重，基于共享 VLM 输出阶段完成概率、进度与完成置信 | 32 个 `info.json`、33k 演示、orchestrator 主干/GPU |
+| I2 | PRR 本体-视觉反射与恢复层 | P0 | 技术融合 | 夹爪故障、滑移、人手干扰 | 用指令-观测残差/夹爪伺服残差/视觉滑移做无触觉异常检测 + 状态机恢复 | 本体/夹爪反馈、动作日志、真机阈值标定 |
+| I3 | ER-LCS ER 锚定最后厘米伺服 | P0 | 技术融合 | 末阶段插/挂/放/拧的毫米级误差 | ER-1 输出开放词表 2D/3D 锚点，腕部相机 IBVS 闭环，仅末阶段与 policy 融合 | ER 模型、相机标定/深度、动作接口与频率 |
+| I4 | UCDM 效用筛选的分阶段演示记忆 | P1 | 演示方案 | 未见物体/干扰下缺先例 | 阶段级检索示范，效用排序而非纯相似度，作为条件/轨迹先验 | 阶段标签、特征索引、训练 GPU |
+| I5 | CNS-G 校准窄域仿真训练场 | P1 | 仿真训练 | 稀有恢复/干扰状态无数据 | 真实演示回放校准数字孪生，只训练恢复/反射，先过保真门 | 3D 资产、Isaac/MuJoCo、GPU、真机验证 |
+| I6 | LAC 阶段自适应动作块与延迟预算 | P1 | 技术融合 | 固定 16 步在精操作阶段浪费动作/时间 | 按阶段/不确定性/剩余时间选择下发前缀，预取缓存，协调 RAP-V/PRR | 服务端协议、延迟遥测、无新训练 |
+| I7 | X-Aug 反事实演示编辑（含人手） | P2 | 演示方案 | 5 泛化轴覆盖不足 | 对标 5 轴可控生成背景/干扰物/未见物体/人手，严格过滤与比例上限 | 分割/视频编辑模型、GPU、人工质检 |
+| I8 | VIEW-CANON 桌面基准化/相机鲁棒视觉 | P2 | 技术融合 | FOV/机位差异使策略失效 | 桌面单应/深度基准化 + 相机随机化训练/特征一致性 | 相机内外参、标定、少量训练 |
+| I9 | TTCS WAM 想象未来 + RAP-V 测试时选块 | P2 | 技术融合/仿真训练 | 末阶段单次前向的决策风险 | 采样 k 个候选动作块，用 WAM 预测未来片段并由 RAP-V 评分选择 | 需访问 WAM 未来帧、额外 GPU/延迟门 |
+
+## 7. P0 深化与可执行设计
+
+### 7.1 I1 RAP-V：评分细则锚定的进度与完成验证器
+
+**六要素**
+
+- **动机**：公开头部 52.1 进度 / 31.6 成功率说明「做得到中段、收不了尾」的样本大量存在；orchestrator 即使 93.7% 选对步骤，完成切换早版只有 17%，最终 90%；官方评分细则本身给出分步权重 [S5][S22-S25]。需要一个显式、校准、可解释的在线 rubric 状态机，而不是让 9B 模型仅凭文本猜「这一步完了没」。
+- **与现有方案差异**：不是通用的 VLM 问答/描述器，也不是只做二分类成功检测；输出**每个 rubric 阶段完成概率 + 加权进度 + 完成置信**，以共享 orchestrator 主干/冻结特征头低延迟运行；用校准阈值、滞回和本体稳定确认驱动切换、重试、恢复和时间管理。
+- **技术可行性**：高。32 个 `info.json` 可自动解析权重；33k 演示提供阶段时间轴；阶段边界可由夹爪开合/末端轨迹/VLM 初标 + 人工小样本锚定得到；共享 VLM 多头→新增延迟接近 0；独立 2B–4B 模型→可批处理。
+- **所需资源（数据/算力/接口）**：数据：33k 演示、32 份 rubric、32 任务约 2–5 阶段/任务（共约 64–160 个阶段定义，需逐任务解析确认），每任务 3–5 条种子演示人工确认边界，另抽 10% 复核；负样本来自演示前缀、自我 rollout 失败与仿真/扰动的伪失败状态。算力：优先复用 orchestrator（Qwen3.5-9B/ER-1 类）共享主干 + 小头；若独立，2B–4B VLM LoRA 8×A100/H20 约 1–2 天级别（量级估计，需实测），冻结特征缓存后时序头 CPU/单卡小时级。接口：需要每次请求能获取 4 相机/本体状态并回传阶段结果；需确认能否在服务端共享主干与多模型。
+- **实施步骤**：(1) 解析全部 32 个 `info.json`，建立 `R_i={(阶段名,权重,完成谓词)}` 字典；(2) 取每任务 3–5 条演示，用夹爪事件/末端轨迹/VLM 生成候选边界并人工确认，训练初标器；(3) 对其余演示自动传播阶段标签，抽 10% 核对；(4) 冻结 VLM 特征缓存 → 训练时序/阶段 query 头并做温度校准；(5) 离线评估 AUROC/ECE/切换延迟；(6) 接入 orchestrator：输出阶段概率替代纯文本状态，增加滞回与完成保持； (7) 在线 A/B 与失败案例分析； (8) 达标后再加「时间感知保持」策略（仅在成功置信低且剩余时间不足时保住已完成步骤，默认关闭，必须证明不损成功率）。
+- **风险与 kill**：时间泄漏（模型用帧号/时间猜进度）→训练禁用绝对时间、做时序打乱/变速增广；阶段定义错误→用 rubric 原文对齐人工；长尾未见物体→按泛化轴分层 holdout；延迟/显存→共享主干或异步。**Kill/降级**：离线阶段完成 AUROC<0.95、ECE>0.08，或相对现有 orchestrator 在线成功率提升 <2 点且切换后浪费显著增加 → 降级为事件记录器，不参与控制。
+
+**形式化**
+
+任务 $i$ 的 rubric 为 $R_i=\{(g_{i,k}, w_{i,k})\}_{k=1}^{K_i}$，$\sum_k w_{i,k}=1$。验证器输入按时间排序的观测窗口 $I_{t-L:t}$、阶段 prompt $q_t$、本体状态 $s_t$：
+
+$$
+(\{p_{i,k}(t)\}_{k=1}^{K_i},\ \hat g_t,\ \hat s_t)=f_\theta(I_{t-L:t},q_t,s_t),
+$$
+
+其中 $p_{i,k}(t)=\Pr(g_{i,k}\text{ 已完成}\mid\text{观测})$，$\hat g_t=\sum_k w_{i,k}p_{i,k}(t)$，$\hat s_t=\Pr(\text{最终成功}\mid\text{观测})$。
+
+演示中阶段 $k$ 的完成边界为 $b_k$（标定所得），监督 $y_k(t)=\mathbb{1}[t\ge b_k]$。训练目标（含单调与进度正则）：
+
+$$
+\mathcal L=\sum_{t,k}\mathrm{BCE}(p_k(t),y_k(t))
++\lambda_g\sum_t\mathrm{Huber}(\hat g_t-g_t^{*})
++\lambda_m\sum_t\sum_k\max(0,p_k(t)-p_k(t+1))
++\lambda_{\mathrm{cal}}\sum_t(\hat s_t-s_t^{*})^2 .
+$$
+
+$g_t^{*}$ 用已完成阶段权重累加作为离散进度标签（阶段内单调性由 $p_k$ 的监督与单调正则提供）；$\hat s_t$ 的监督来自轨迹最终是否达标的弱标签，并用失败 rollout 扩充。部署前按任务做温度缩放 + 验证集分位数阈值/保形校准。
+
+**运行期解码与伪代码**
+
+```
+def rapv_gate(obs_hist, task_rubric, state, model, cfg):
+    # model: shared orchestrator VLM trunk + stage query head(s)
+    p, g_hat, s_hat = model(obs_hist[-cfg.frames:], task_rubric, state)
+    # 1) 阶段推进：滞回 + 连续确认，阶段只根据场景突变回退
+    k = state.stage
+    if k < K and p[k] > cfg.tau_hi and state.stable_hi >= cfg.m_hi:
+        k += 1
+    elif k > 0 and p[k] < cfg.tau_lo and scene_changed(obs_hist) and state.stable_lo >= cfg.m_lo:
+        k -= 1
+    # 2) 完成确认：最终阶段概率 + 夹爪/末端稳定保持
+    done = (p[-1] > cfg.tau_done and hold_stable(obs_hist, cfg.hold_frames))
+    # 3) 停滞：进度不再增加且未完成 -> 交给 PRR/ER-LCS 诊断
+    stalled = (time_since_progress_gain > cfg.T_stall) and not done
+    # 4) 评分感知保持（可选，默认关闭，需 A/B 证明不损 success）
+    hold_score = (s_hat < cfg.tau_success and remaining_time(obs_hist) < cfg.T_end
+                  and g_hat > cfg.g_floor)
+    return Gate(k, p, g_hat, s_hat, done, stalled, hold_score)
+```
+
+**离线/在线实验**
+
+- 离线：按 episode 和泛化变体分层 holdout；指标：每阶段 AUROC/AUPRC、ECE/Brier、进度 MAE/Spearman、切换延迟（从真实边界到确认）、完成判定 recall（最终成功率）。消融：单帧 vs 时序窗口、冻结特征+头 vs LoRA 全量、无单调正则 vs 有、按任务独立 vs 跨任务共享阶段 query。设置「只用时间/帧号」的作弊基线检测时间泄漏。
+- 在线：基线与「orchestrator+RAP-V 门控」同数据/同服务 A/B；主指标成功率、进度分、收尾转换率（`进度≥0.8 且失败` 子集中转为成功的比例）、切换准确率/误切、停滞等待时长、超时率、端到端 p95 延迟。公开方案 100-episode benchmark 在该团队测得约 12 点最小可信差 [S5]，故先以 100 episodes 找大效应，若预期差 <10 点需扩到 ≥400 episodes 或改用机理指标（阶段转换/完成召回/时间节省）做门控。
+- 判据：离线 AUROC≥0.95、ECE≤0.05；在线成功率/收尾转换率达到目标且 p95 新增延迟在预算内；若只提升进度分不提升成功率，则定位为诊断工具而非控制信号。
+
+### 7.2 I2 PRR：本体-视觉反射与恢复层
+
+**六要素**
+
+- **动机**：现场夹爪半开故障靠人工发现 [S5]；官方泛化轴明确包含「人为干扰」；接口没有触觉/力传感器信息（需确认，但当前公开材料未见），只能用本体/夹爪/视觉做**虚拟触觉**。此外，收尾失败常先表现为跟踪残差、滑移或进展停滞，若提前 2–5 秒发现，可避免 180 秒内的连续无效动作。
+- **与现有方案差异**：不训练另一个端到端策略；用低成本物理/统计监测 + 离散恢复原语，解耦于慢层语义验证（RAP-V）和精操作几何控制（ER-LCS）。只对异常触发，不改变正常轨迹；同时覆盖夹爪故障、抓空、滑移、卡住、人手入侵/物体被移走。
+- **技术可行性**：中高。正常残差分布可从 33k 成功演示按任务/阶段统计得到；夹爪指令-实测偏差直接可读（若接口暴露夹爪状态）；视觉滑移/人手检测可用轻量光流/分割或 RAP-V 异步确认；CPU 延迟可忽略。难点是阈值在真机上的安全标定与接口是否允许中途取消 chunk。
+- **所需资源（数据/算力/接口）**：数据：33k 条演示的指令-状态-视频日志用于拟合正常残差分布；无需大量新训练数据；可加少量真机注入实验（空载夹爪、遮挡、人为移动物体）；算力：CPU 规则监测 + 可选小分类器（单卡即可）；接口：chunk 边界观测、可提前截断/替换下一 chunk、观测夹爪/关节/EE 状态；若只能 2Hz 调用，需接受 chunk 级恢复而非即时中断。
+- **实施步骤**：(1) 先在基线服务记录 `q_cmd, g_cmd, x_cmd` 与实际 `q_obs, g_obs, x_obs` 时序，统计正常残差分位数；(2) 实现监测器（夹爪伺服偏差、关节/EE 跟踪残差、命令反转率、视觉滑移/非机器人运动、进展停滞来自 RAP-V）；(3) 状态机 + 原语：HOLD / REGRASP / REORIENT / REPLAN / HOLD_SUCCESS / REPORT；(4) 离线回放注入与真机安全测试调阈值；(5) 接入服务，记录每次触发及后续效果； (6) 与 RAP-V/ER-LCS 联动：PRR 触发后向慢层发事件，避免同时抢动作；(7) 在线 A/B：人为干扰、夹爪故障、滑移场景，测检测与恢复，而非只看总成功率。
+- **风险与 kill**：误触发拖慢正常任务（尤其反转率高的策略）；载荷/姿态变化导致残差阈值漂移；没有触觉/力矩，难以区分「抓住重物」与「卡死」；官方控制端已有平滑，重复滤波可能引入滞后；夹爪故障可能是硬件损坏，策略无法硬修（只能换手/上报/重跑）。**Kill/降级**：注入事件 recall<80% 或误触发>8% chunk 或 A/B 无恢复增益 → 降级为只记录+告警或仅在最终阶段启用；任何安全限幅/控制逻辑须先在真机低速验证。
+
+**监测信号（初值，全部待标定）**
+
+| 信号 | 定义/直觉 | 初始触发示例 | 对应原语 |
+|---|---|---|---|
+| 夹爪伺服残差 | $e_g(t)=\lvert g_{\mathrm{obs}}-g_{\mathrm{cmd}}\rvert$；命令闭合却不动/半开 | 持续 >20% 行程且 >0.25s；多次开合无响应 → 故障；抓取阶段提前滑开 → 抓空/滑移 | REPORT / REGRASP |
+| 关节/EE 跟踪残差 | 指令与实际位移差相对演示分布的标准分 | 触觉代理：$z_t>3$ 持续 >2 chunks；运动被挡住或卡住 | HOLD_CONTACT / 后退重试 |
+| 动作反转率 | chunk 内相邻步方向翻转频率；公开方案策略 61–69% vs 遥操 <1% [S5] | 先确认官方控制端是否已平滑；过高时限制 jerk/低通 | 轨迹限幅/平滑（不盲目加滤波） |
+| 视觉滑移/抓空 | 夹爪/物体区域光流与 EE 运动不一致；物体没有随夹爪移动 | 抓取后物体相对位移 > 阈值 / 连续丢失 | REGRASP |
+| 人手/场景干预 | 运动补偿后非机器人运动区域，或物体位姿突变 + RAP-V 阶段置信下降 | 手进入工作区 / 物体被移动 | HOLD → REPLAN |
+| 进展停滞 | RAP-V 的 $\hat g_t$ 在窗口内增量 <2% 且未完成 | 4–8s 无进展且剩余时间足够 | DIAGNOSE → ER-LCS/REPLAN |
+
+**状态机**
+
+```
+NORMAL --异常分数连续超阈--> SUSPECT --确认/看到现象--> HOLD
+HOLD --夹爪故障(多轮无响应)--> REPORT（尝试换手/等待重跑）
+HOLD --抓空/滑移--> REGRASP: 开爪 → 后退3–5cm → ER锚点重新对齐 → 闭爪 → 夹爪/视觉确认
+HOLD --物体被人移动--> REPLAN: 作废旧chunk → 新观测 → RAP-V更新阶段 → 新计划
+HOLD --只是接触阻塞--> BACKOFF: 沿反方向小退 → 重试或交回policy
+HOLD --完成置信高--> HOLD_SUCCESS（保持姿势，等待评分）
+成功/失败/超时 --> 写日志，复位
+```
+
+**伪代码**
+
+```
+def prr_event(obs, cmd_hist, demo_stats, rapv_state, cfg):
+    # 所有阈值来自演示正常分布 + 真机标定，不是拍脑袋常量
+    z_g = gripper_residual(obs, cmd_hist) / demo_stats.grip_sigma
+    z_q = joint_tracking_residual(obs, cmd_hist) / demo_stats.joint_sigma
+    z_x = ee_tracking_residual(obs, cmd_hist) / demo_stats.ee_sigma
+    slip = visual_slip_score(obs)            # 仅在有腕部视野/物体跟踪时启用
+    hand = nonrobot_motion_score(obs)        # 头部/固定视角运动补偿后
+    if z_g > cfg.tau_g_hi for cfg.t_g_sec:
+        if repeated_no_response(obs, cmd_hist):
+            return PRIMITIVE.REPORT
+        return PRIMITIVE.REGRASP
+    if hand > cfg.tau_hand or object_displaced(obs):
+        return PRIMITIVE.HOLD_REPLAN
+    if slip > cfg.tau_slip or z_x > cfg.tau_x or z_q > cfg.tau_q:
+        return PRIMITIVE.HOLD_CONTACT_OR_REGRASP
+    if rapv_state.stalled and remaining_time(obs) > cfg.min_time_to_retry:
+        return PRIMITIVE.DIAGNOSE
+    if rapv_state.done:
+        return PRIMITIVE.HOLD_SUCCESS
+    return PRIMITIVE.NONE
+```
+
+**实验设计**
+
+- 离线：用 33k 演示生成正常残差分布（按任务/阶段归一化）；通过留存 rollout / 仿真扰动构造抓空、滑移、夹爪卡死、人手遮挡、物体移动样本；测逐类 recall/precision、首次检出延迟、误触发/100 chunk。必须做阈值敏感性曲线，选保守工作点；不能只报总 AUROC。
+- 真机/仿真：空载夹爪开合与堵转测试、遮挡/移物、人为干扰轴（在安全规则下）；测恢复原语成功率、恢复耗时、任务成功/进度、是否引入碰撞/超限；与「无 PRR」基线 A/B。
+- 判据：注入事件 recall≥90%、误触发≤5% chunk、恢复成功≥30% 且恢复后成功率显著提高；若抓空/滑移无法区分则降级为只做夹爪故障报告，避免拖累正常轨迹。
+
+### 7.3 I3 ER-LCS：ER 锚定最后厘米伺服
+
+**六要素**
+
+- **动机**：高分/低成功集中在最后一步（挂杯、拧钥匙、插针管、放块到精确位置）；公开头部用 WAM/VLA 动作块在 1 秒级块长下执行，缺乏毫米级视觉反馈；公开提交的简单闭环 color servo 在 T06 已达 60/100 [S21]，说明几何伺服可以直接拿步骤分；UnifoLM-WLA 已公开 ER-1 类具身推理/定位模型可供开放词表锚点 [S8][S9]。
+- **与现有方案差异**：不让端到端模型重学「最后一厘米」；由 ER-1 语义定位任务目标（杯把、锁孔、钥匙、针管、槽位）给出 2D/3D 锚点，腕部相机 IBVS/6D 位姿误差闭环做几何收敛；只在 RAP-V 判定进入末阶段/停滞时接管，平时不干扰 policy；与 policy 用接近度加权融合而非硬切换。
+- **技术可行性**：中。ER 定位与几何伺服分别在公开证据中可行，但依赖相机标定、手眼、深度/3D 信息和动作接口；接口闭环频率可能只有约 2Hz（见 §4），所以只适合静态/准静态精操作，不适合快动态任务；无触觉时需做运动/残差停障。建议先在 T01、T12、T06/T32 中选 2–3 个验证。
+- **所需资源（数据/算力/接口）**：数据：33k 演示用于手眼/相机投影自检和锚点标注验证；每目标 10–20 条演示相位验证；无需大规模新采集。算力：复用 ER-1 或独立 4B grounding 模型（批处理/共享 GPU；仅触发阶段调用）；CPU 几何更新 <1ms。接口：EE 位姿/关节状态、动作模式（EE/关节）、腕部+头部 RGB、可用深度/相机内参（待确认）、可控小步 long chunk 或短 chunk。
+- **实施步骤**：(1) 验证相机内外参与手眼；用演示投影检查误差；(2) 解析任务目标，为 8–10 个精操作任务建立锚点词表（handle / key / keyhole / slot / syringe tip / vial 等）；(3) 离线在演示最后一帧上评估 ER 锚点定位误差；(4) 在本地 G1 或仿真做带初始偏移的 IBVS 收敛测试（安全限速）；(5) 实现「policy→ER-LCS」接近度加权/阶段门控与失败回退；(6) 在精操作任务上做条件成功率 A/B（仅到达末阶段的样本）；(7) 若 2Hz 闭环不够，降级为 chunk 级关键点校正或关闭。
+- **风险与 kill**：单目深度/遮挡/反光导致锚点误差；无内参/无深度；手眼标定漂移；关节/EE 动作符号或平滑与真机不一致（公开方案已有反转/0.69 rad 教训 [S5]）；融合突变造成不安全动作；夹爪/插入需要柔顺，无触觉/力矩时可能硬顶。**Kill/降级**：5 个精任务上条件成功率相对提升 <15%，或安全检查/频率接口无法满足 → 仅在 1–2 个静态任务保留，或交回 policy；任何位姿增量必须限幅/限速并在低速真机先验。
+
+**形式化与融合**
+
+- 手眼关系：腕部相机坐标点 $X_c$ 到基座 $X_b=T_{bc}X_c$；ER-1 给出目标锚点 $(u^{*},v^{*})$ 及可选深度/3D 点 $X^{*}$。图像误差 $e_s=s-s^{*}$（可用点、关键点、图像矩或 6D 位姿误差），交互矩阵 $L_s$，IBVS 速度 $v_c=-\lambda L_s^{+}e_s$，再转成 EE/关节小步动作 $a^{\mathrm{servo}}$。
+- 仅在满足门控时融合：
+  $$a_t=(1-\alpha_t)a_t^{\pi}+\alpha_t a_t^{\mathrm{servo}},\qquad \alpha_t=\mathrm{clip}\!\left(\frac{\delta_{\mathrm{coarse}}-\|e_t\|}{\delta_{\mathrm{coarse}}-\delta_{\mathrm{fine}}},0,1\right)\cdot\mathbb{1}[\text{RAP-V 末阶段}]$$
+  当误差高于粗阈值直接用 policy；进入粗门（如数厘米/十度级，需标定）渐入伺服；速度/加速度/关节限位严格限幅；若输出动作接口是关节角，则通过 IK 转换并在零空间保持当前姿态偏好。
+- 无触觉的插入/卡滞处理：当跟踪残差持续高且指令在推进时判定接触/卡住，停止推进，小退/微调姿态后重试；不进行暴力插拔。
+
+**伪代码**
+
+```
+def er_lcs_chunk(obs, task_info, policy_chunk, rapv, er_model, cfg):
+    if not (rapv.final_stage and rapv.p_final > cfg.tau_pre):
+        return policy_chunk
+    anchors = er_model.ground(obs.head, obs.wrist,
+                              task_info.target_prompts)  # 2D/3D, open vocab
+    if not anchors.visible or anchors.conf < cfg.tau_conf:
+        return policy_chunk
+    e = pose_or_image_error(obs, anchors)       # 3D 优先，退化到 2D IBVS
+    if norm(e) > cfg.delta_coarse:
+        return policy_chunk
+    if is_stalled(obs, cfg) and cfg.allow_backoff:
+        return small_backoff_chunk(obs, e)
+    v = -cfg.lam * pinv(interaction_matrix(e)) @ e
+    v = clip_velocity(v, cfg.v_max, cfg.accel_max)
+    servo_chunk = to_action_chunk(v, obs.ee_pose, h=cfg.chunk_len,
+                                  mode=cfg.action_mode)
+    alpha = ramp_alpha(norm(e), cfg.delta_coarse, cfg.delta_fine)
+    return blend(policy_chunk, servo_chunk, alpha)
+```
+
+**实验设计**
+
+- 任务：T01 hang_the_cup、T12 unlock、T06 color_arrangement、T32 syring_water、plug_charger/plug_in_ethernet（5 个精操作/插入类）；先做 T01/T12 两个最易隔离的任务。
+- 条件指标（关键）：只在「policy 到达末阶段」的 episode 上比较末阶段完成率、从最后粗对齐到成功的步数/时间、锚点像素/3D 误差、整体成功率/进度、动作限幅违规数、是否发生碰撞/卡死；不要用整体平均稀释小任务收益。可做初始位置偏移扰动（安全范围内）检查闭环收敛。
+- Kill：条件成功率不够或安全/频率不满足即降级；若只在一个任务有效，按规则保留为专项模块不扩全局。
+
+## 8. P1 创新点
+
+### 8.1 I4 UCDM：效用筛选的分阶段演示记忆
+
+- **动机**：33k 演示含大量阶段重复与稀有变体；ICI-VLA 证明检索示范有用 [S15]，但 "Similar Is Not Useful" 警示纯相似度可能不比随机好，utility curation 才带来 +10.8 [S16]。公开方案用纯 BC 吸收全部数据，面对未见物体/干扰时没有显式先例查询。
+- **与现有方案差异**：检索单位从「整条 episode」变为「rubric 阶段 + 任务/子任务」；排序分数=相似度 + 效用 + 多样性，而非最近邻；先做条件化（参考关键帧/阶段文本/轨迹先验）并严格对照随机检索与相似度检索；初始仅同任务阶段检索，跨任务只共享抓/放等原子技能模板。
+- **技术可行性**：中。特征索引与推理延迟低（<50ms）；难点在条件注入 policy 的接口：若不能改模型输入，优先把检索到的阶段关键帧/描述拼入指令/视觉 prompt 做 LoRA 微调（低成本）；若改 cross-attention 则风险高，列为可选。轨迹变形候选需与 ER 锚点对齐并过安全门。
+- **所需资源（数据/算力/接口）**：数据：复用 RAP-V 阶段标签、33k 演示关键帧/轨迹；索引约数 GB 级视觉/状态特征；效用标签先用演示质量（贴合度、动作平滑、无反转）+ 小规模验证 rollout 的成功增益；算力：特征编码一次性 GPU 小时级，LoRA 微调 1–2 天/若干卡；接口：服务端内实现，不新增外部调用；需保持 p95 延迟预算。
+- **实施步骤**：(1) 按阶段切分全部演示；(2) 用 ER/DINO 类视觉特征 + 本体阶段状态编码，建立分任务/分阶段索引；(3) 小规模离线验证每种检索策略（随机 / 最近邻 / 效用加权）的条件成功率；(4) 用 top-k 阶段参考图/文本微调 WLA/FLUX（或给 orchestrator 增加参考信息）；(5) 测 OOD 与人为干扰子集、延迟、显存； (6) 若收益集中在特定阶段，收缩为阶段级小工具。
+- **风险与 kill**：检索到外观相似但动作不合适的样本，反而破坏泛化；生成特征漂移/跨任务负迁移；额外上下文拉长 VLM 序列增加延迟。**Kill**：OOD/干扰提升 <3 点，或 utility 排序相对相似度不提升 ≥2 点，或延迟超预算 → 删除在线检索，仅保留离线分析。
+
+**检索打分（概念式）**：
+
+$$
+\mathrm{score}(q,i)=\mathrm{sim}(z_q,z_i)+\beta U_i-\gamma\,\mathrm{red}(i,\mathcal{S}_{\text{已选}})+\eta\,\mathbb{1}[\text{同任务阶段}],
+$$
+
+其中 $z=[\phi_{\text{vision}}(I), \phi_{\text{state}}(s), \text{stage}]$，$U_i$ 为效用（离线验证增益/质量），$\mathrm{red}$ 惩罚冗余。
+
+### 8.2 I5 CNS-G：校准的窄域仿真训练场
+
+- **动机**：真实演示只覆盖成功轨迹，缺少抓空/滑移/人手干扰后的恢复状态；但公开头部已显示大仿真 BC 不迁移、约 80% 仿真成功率在真机未兑现，且 Data Utilization Law 提示约 8 sim≈1 teleop 并可能伤害 in-domain [S5][S18]。所以只做**窄、校准、恢复专用**的仿真。
+- **与现有方案差异**：不是全任务数字孪生，也不是仿真混入主策略；用真实 33k 演示回放做参数辨识（FOV、机位、关节偏移、动作平滑/延迟、夹爪/摩擦），只有回放保真和真机闭环相关性通过门控才用于训练恢复/反射；失败时只保留为压力测试/合成数据工具。
+- **技术可行性**：中低。选 3–4 个资产可控任务（优先 T06 积木、T01 杯+架、T12 锁+钥匙，再加 1 个插接任务）；T32 流体暂不碰。公开方案曾用 Isaac Sim/复刻道具，说明可行但需工程投入；难点在 3D 资产/场景与物理接触校准。
+- **所需资源（数据/算力/接口）**：数据：33k 演示（回放校准子集：每任务先 50 条，门控后扩到 300 条）；引擎 Isaac Sim/MuJoCo/SAPIEN 之一，自制/扫描 3D 资产；算力：GPU 回放/RL 集群（公开参考：L4 集群一夜生成 872 条、299 条通过严格回放检查 [S5]），先封顶预算；真机：必须有本地 G1 或官方测试时段做校准/验证；人力：仿真工程 + 控制。
+- **实施步骤**：(1) 选 3–4 任务与资产；(2) 复现真实演示回放管线（读关节命令/物体初始位姿）；(3) 用可微/黑盒优化校准相机 FOV/外参、关节偏移/符号、动作延迟/平滑、夹爪/摩擦，损失含轨迹误差 + 冻结视觉特征距离；(4) 回放保真门；(5) 通过后仅生成扰动/恢复数据或训练小 residual/recovery policy（RL 或脚本演示混合）；(6) 真机小样本 A/B；(7) 达标才扩第二个任务。
+- **风险与 kill**：仿真物理/视觉与真机不一致、部分资产无法还原（公开方案也因逐任务建场景太慢放弃全量仿真 [S5]）；RL 训练不稳定；仿真数据污染主策略。**Kill**：§10 门控表中任一不通过（尤其是回放保真或真机恢复提升 <5 点）→ 立即停止仿真训练投入，只保留评估/合成工具；预算硬上限，不蚕食 P0 真机验证。
+
+**校准与门控公式（草案）**
+
+$$
+\theta^{*}=\arg\min_\theta\ \lambda_1\sum_t\|\mathrm{proj}_\theta(x_t^{\mathrm{sim}})-x_t^{\mathrm{real}}\|^2
++\lambda_2\sum_t\|\phi_{\mathrm{frozen}}(I_t^{\mathrm{sim}})-\phi_{\mathrm{frozen}}(I_t^{\mathrm{real}})\|^2
++\lambda_3\mathcal L_{\mathrm{grip/delay}},
+$$
+
+$\theta$ 含相机 FOV/外参、关节偏移/符号、动作缩放与延迟、夹爪响应、摩擦等。门控指标：重投影误差、EE 轨迹 RMSE、视觉特征距离（不应大于真实-真实同任务距离的高分位）、严格回放成功率、仿真-真机跨 checkpoint 排名相关性，以及最终真机恢复/干扰提升。
+
+### 8.3 I6 LAC：阶段自适应动作块与延迟预算
+
+- **动机**：公开头部把 FLUX 32 步计划截成 16 步下发、每 0.5 秒请求，避免 1 秒动作块太长来不及检测阶段完成；但固定 16 步并非对所有阶段最优：搬运可更长，精操作/收尾应更短，停滞恢复应更快；8 台机器人只用 24 张 H20，需要精细调度 [S5]。
+- **与现有方案差异**：不改 base 模型/训练，在服务端做阶段条件前缀选择、计划预取和异步评估调度：RAP-V 频率低但只在需要时缩短 chunk；PRR 触发时丢弃缓存进入短 chunk；ER-LCS 仅在末阶段用短步；控制总调用次数与 GPU 排队。公开方案已有「16 步 + 缓存」基线（不是新概念），本项增量是**阶段/不确定性/剩余时间的动态调度与量化验证**。
+- **技术可行性**：高，但强依赖接口：是否允许每次请求返回不同长度 chunk、是否允许缓存计划、最大长度/最小长度、机器人请求节奏。无需新数据训练；主要改服务端调度与日志。
+- **所需资源（数据/算力/接口）**：数据：无新数据，依赖延迟/动作日志；算力：同一 GPU 池，可能通过减少无谓重算降低负载；接口：S4 协议及联调；需要与官方记录的动作规律性兼容。
+- **实施步骤**：(1) 压测每次 get_action 延迟、网络 RTT、chunk 执行时间、缓存命中；(2) 定义模式：transport（16 步）/ precision（4–8 步）/ recovery（1–4 步）/ hold（零速保持），先做固定映射再自适应；(3) 与 RAP-V/PRR 事件对接，监控 GPU 队列；(4) 若机器人控制端已平滑，避免重复滤波；(5) 真机测动作 regularity、p95 延迟、wall-clock 完成时间与成功率； (6) A/B 后保留有效模式。
+- **风险与 kill**：短 chunk 增加调用次数/排队，可能反而更慢；短动作块更易抖动；公开端已有平滑可能叠加延迟；动作规律性指标受官方监控。**Kill**：无 wall-clock 节省或导致成功率/规律性变差 → 回退固定 16 步；最多保留静态的阶段映射。
+
+**自适应前缀（概念式）**：
+
+$$
+h_t=\mathrm{clip}\!\left(\mathrm{round}\big(h_{\text{base}}\cdot f(\text{stage}_t,\ \mathrm{entropy}_t,\ \mathrm{RTT}_t,\ T_{\text{remain}})\big),\ h_{\min},\ h_{\max}\right),
+$$
+
+阶段越接近完成/不确定性越高/剩余时间越少，$h_t$ 越小；否则保持长块以减少请求次数。需要与步频和延迟一起实测，不能只依据公式。
+
+## 9. P2 创新点（探索，必须过门控才投入）
+
+### 9.1 I7 X-Aug：反事实演示编辑（含人手注入）
+
+- **动机**：官方 5 个泛化轴中背景、未见物体、人为干扰在真实演示中覆盖有限；公开方案验证了颜色互换和初始位置平移这类廉价增强很有效 [S5]，但未覆盖人手和未见物体。生成式编辑可低成本扩样。
+- **与现有方案差异**：不把生成式编辑当主数据；先用确定性可逆增强（颜色/位置/背景合成/干扰物粘贴），再对 5 轴做**反事实编辑**（分段后替换物体外观/背景、插入物理合理的人手；保持机器人动作和运动学不变），训练 RAP-V/PRR 鲁棒性，少量混入 policy LoRA 微调。
+- **技术可行性**：中低。图像/视频扩散模型可能引入伪影、破坏接触物理；分割/手部渲染/控制信号保持是关键；需要人工/自动质检过滤。优先只改视觉背景/干扰物和人手插入，避免改变机器人手臂/夹爪和任务语义。
+- **所需资源（数据/算力/接口）**：数据：33k 演示抽帧/片段；分割掩码；视频编辑模型（开源/租用 GPU）；人工 10% 抽检；算力：生成几千条短片段需 GPU 集群，先小规模验证；接口：仅离线训练；policy 训练时注意与真实数据配比。
+- **实施步骤**：(1) 建机器人/物体/桌面掩码与轨迹一致性检查；(2) 确定性增强基线；(3) 按 5 轴生成反事实片段（重点：人手入侵、背景替换、干扰物、未见物体外观）；(4) 过滤（光流/几何一致性、VLM/人工复核，丢弃破坏接触的动作段）；(5) 小比例混入 LoRA/或只用于 RAP-V/PRR 训练；(6) 在真实留出 OOD/人手干扰片段上做 A/B；(7) 失败即停。
+- **风险与 kill**：生成伪影造成 shortcut/错误物理监督；in-domain 性能下降（与仿真混训类似）；成本失控。**Kill**：真实 in-domain 掉 >1 点，或留出 OOD 增益 <2 点，或生成质检通过率过低 → 只保留确定性增强。
+
+### 9.2 I8 VIEW-CANON：桌面基准化/相机鲁棒视觉
+
+- **动机**：公开方案自购 G1 因 FOV 不同导致策略几乎不可用；真实-仿真嵌入差距约一半来自机位 [S5]。即使官方评测相机固定，开发/办公环境与仿真训练也需相机鲁棒性。
+- **与现有方案差异**：不是再做一次大规模相机数据采集，而是用桌面平面单应/深度做图像基准化（canonical tabletop/wrist view）+ 相机参数/视角条件化训练；保留原图双流，避免投影遮挡失真；针对训练-部署机位差做测试时校准而非改策略。
+- **技术可行性**：中。需要相机内参/外参或可从图像估计桌面四角；头部相机与腕部相机分别处理；投影到桌面平面会丢高度/遮挡，必须作为辅助通道而非替换全部输入；对官方固定机位收益未知。
+- **所需资源（数据/算力/接口）**：数据：演示 + 少量目标机位/自有 G1 标定帧；相机标定板/桌面角点；算力：轻量训练/推理；接口：需确认是否能取得相机内参/关节位姿用于变换；依赖 CNS-G 的相机校准。
+- **实施步骤**：(1) 标定自有/目标/仿真相机并验证单应/投影；(2) 计算真实-仿真/办公-官方特征距离基线；(3) 实现双流基准化或 randomized camera/FOV 增广；(4) 离线/小真机相机扰动实验；(5) 只在官方机位固定导致无收益时关闭，保留作为开发/仿真工具。
+- **风险与 kill**：平面投影扭曲遮挡/反光；无内参时估计误差；收益可能只存在于开发环境。**Kill**：特征距离不下降或真实评测无提升；不占用 P0 资源，作为 CNS-G 子模块即可。
+
+### 9.3 I9 TTCS：WAM 想象未来 + RAP-V 测试时选块
+
+- **动机**：WAM/世界模型能预测未来视觉与动作 [S12][S13][S14]；若在末阶段/高不确定性点采样多个候选动作块，用预测未来帧经 RAP-V 打分，可把测试时算力转成成功率。公开头部只做单计划缓存，未利用多候选比较 [S5]。
+- **与现有方案差异**：不是训练更大模型，而是**只在少数决策点**（末阶段、低置信、停滞）做 k 候选 rollout + 验证器重排；与 PRR/ER-LCS 联动；以 p95 延迟与每任务 wall-clock 为硬约束，默认关闭。属于高风险研究性下注。
+- **技术可行性**：低中。取决于 FLUX/DreamZero 类权重是否允许低成本采样未来帧、是否支持批量 k 候选，以及 8 机器人并发下的 GPU 预算；WAM 的想象可能失真；RAP-V 在想象帧上的校准需要额外验证（可能成为 reward hacking 或过拟合）。
+- **所需资源（数据/算力/接口）**：数据：33k 演示做离线候选选择回测；RAP-V 已有；算力：额外 WAM 推理（k=2 起）与视频/潜空间解码；可能需要额外 GPU 或只在单机研究；接口：仅在离线或非关键路径先验证，不阻塞基线；真机测试需要时间预算。
+- **实施步骤**：(1) 离线在演示关键帧/阶段点上探测 WAM 未来预测质量；(2) 实现 k 候选采样与 RAP-V 打分协议（只对预测的关键帧/末帧验证，避免全视频解码开销）；(3) 中间指标：选块后悔率、与真实执行结果相关性、延迟；(4) 单任务/小规模真机低速试验；(5) 只在高不确定/末阶段启用，设置超时回退单计划；(6) 若延迟/收益不达标永久搁置。
+- **风险与 kill**：k× 生成延迟直接违反 180s/8 机器人预算；想象帧漂移导致错误选择；验证器在生成帧上失真；挤占基线资源。**Kill**：额外 p95 延迟超预算或 100 trials 无显著增益，或只能离线有效 → 保留为离线分析/蒸馏到小模型的研究项。
+
+## 10. 实验协议、门控与评测
+
+### 10.1 分阶段路线（相对顺序，不绑定未知截止日）
+
+| 阶段 | 目标 | 主要交付 | 进入下一阶段的门 |
+|---|---|---|---|
+| G0 接口与基线复现 | 确认接口/规则/时延；建立日志与回放；选基座 | 可运行 WLA/FLUX 基线服务 + 全量日志；相机/夹爪/动作模式清单 | API 字段/频率/延迟与规则核实；基线可在本地/仿真跑通；动作空间与平滑验证 |
+| G1 数据与离线验证 | 解析全部 rubric；标定阶段；训练 RAP-V；拟合 PRR 正常分布；ER 锚点离线评估 | 32 任务阶段字典；RAP-V 离线指标；PRR 阈值/状态机；ER 投影误差 | RAP-V AUROC≥0.95 & ECE≤0.05；PRR 注入 recall≥80%；ER 锚点误差在可用范围 |
+| G2 P0 闭环 A/B | RAP-V+PRR 接入服务；必要时 ER-LCS 试 2 个任务 | 100/400-episode 本地或仿真对照；官方测试段日志 | 相对基线成功率/收尾转换目标达标；延迟预算不破；无安全事件 |
+| G3 P0 扩展与 LAC | 5 个精操作任务验证 ER-LCS；LAC 调 chunk；稳定化 | 任务级条件成功率、延迟/动作规律性报告 | ER-LCS 条件提升≥15%；LAC 有 wall-clock 收益；整体稳定 |
+| G4 P1/P2 受控试点 | UCDM/CNS-G/X-Aug/VIEW/TTCS 逐个门控 | 各点离线/小规模真机结果；更新清单与 kill 决策 | 单点达到预设门槛且不蚕食 P0；否则停止/降级 |
+
+### 10.2 指标
+
+- **主指标**：32 任务平均成功率（首要）、平均进度分（次要）、`成功率/进度分/Δgap`、完成保持正确率、超时率。
+- **机制指标**：RAP-V 阶段 AUROC/AUPRC/ECE、完成切换 recall/precision、切换延迟、停滞时长；PRR 逐类检测 recall/precision、误触发率/100 chunk、检出延迟、恢复成功率/时间；ER-LCS 锚点误差、末阶段条件成功率、融合代价、限幅/安全事件；UCDM OOD 增益、检索延迟；CNS-G 回放保真/相关性/真实增益；LAC p95 延迟、调用次数、晚点率、动作反转率；TTCS 候选选择正确率/额外延迟。
+- **统计功效**：公开团队测得 per-scene flip rate 17%；100 episodes 时需约 12 点差才可信，400 episodes 才能看 6 点差 [S5]。官方每任务仅 10 次=单任务成功率以 10% 为分辨率，不能用单任务小差异下结论；用 32 任务聚合、任务级配对 bootstrap/分层分析、预注册停止规则和机制指标辅助，不把噪声当创新有效。
+
+### 10.3 日志与可复现
+
+- 每次请求存：时间戳、任务/阶段、4 相机帧（或哈希/帧 ID）、本体/夹爪状态、prompt、动作块、RAP-V 概率、PRR 事件、ER 锚点、延迟、GPU 进程/队列状态。
+- 以 episode 为单位版本化保存回放；基准固定代码/权重/环境版本；离线可重放正常/注入事件；A/B 用同任务、同初始位姿配对，必要时随机化顺序；数据划分按 episode 与泛化变体分层，防止阶段/时间泄漏。
+
+### 10.4 总 kill 规则（防沉没成本）
+
+- P0 是唯一必须最先验证的主线；任何 G1 门失败不进入真机消耗，先修离线。
+- 若 G2 后 RAP-V/PRR 整体成功率提升 <3 点且不改善收尾转换/干扰任务，则停止扩展，回到基线+日志/诊断。
+- CNS-G、X-Aug、TTCS 任一试点占用超过预设 GPU/真机预算即停；不为「看起来先进」保留无收益模块。
+- 任何安全限幅/反射逻辑在真机低速验证前不得接管实际动作；夹爪故障检测优先上报/尝试换手，不冒险硬拉。
+
+## 11. 资源预算与前置条件
+
+| 类别 | 需求/参考 | 备注 |
+|---|---|---|
+| 数据 | 33k 演示/169h；32 份 rubric；阶段边界标注（每任务 3–5 条种子 + 10% 复核）；自我 rollout 失败日志；可选仿真回放子集 | 公开数据为 API/下载形式，需确认许可/存储；总计约 811GB 量级 [S6][S7] |
+| 基础训练算力 | 参考：FLUX 32 任务 128k 步约 21 天 ×8 GPU，提交 81k 步 checkpoint [S5]；WLA-1.0 LoRA 单卡 24GB [S8][S10] | 公开方案用多集群；我方必须核定额度并优先 LoRA/预训练权重 |
+| 在线服务算力 | 参考：8 机器人 = 2 张 policy + 1 张 orchestrator/机器人 = 24 张 H20；policy 调用约 1s [S5] | RAP-V 共享主干优先；独立 verifier 需共享批处理；TTCS 另加预算，默认不启用 |
+| 真机/测试 | 自有 G1 或官方测试时段；相机/夹爪/动作模式联调 | 无真机则只能离线验证，PRR/ER-LCS 阈值无法定标；公开方案也是自购 G1+官方时段 |
+| 仿真（CNS-G） | 3–4 任务数字孪生、资产、GPU 回放；参考 L4 集群一夜 872 条/299 通过严格回放 [S5] | 先封顶预算，G 门失败即停；T32 流体后置 |
+| 工程人力 | 基线服务/接口（1）+ 数据处理/RAP-V（1）+ 控制/PRR/ER-LCS（1，可兼真机）+ 可选仿真/生成（1） | 至少 2–3 人并行；所有创新都要能落进服务端和日志 |
+
+**算力不足时降级顺序**：只保留 P0 的 RAP-V（共享 orchestrator 头）+ PRR（CPU）+ 基础基线；ER-LCS 仅在 T01/T12 手工规则试验；删除 I4–I9 的在线部分。若连基线 24 H20 规模都没有，则不宣称可做完整 8 机评测，只能做离线/单机验证。
+
+## 12. 迭代记录与下一轮清单
+
+### 12.1 本轮（UniBot 第 1 轮）迭代结论
+
+| 动作 | 项目 | 原因 |
+|---|---|---|
+| 新增 | I1–I9 | 首轮从「演示方案/仿真训练/技术融合」展开；所有外部证据在 §2/§14 |
+| 合并 | 更细 prompt 工程 → I1；动作平滑/变 chunk → I2/I6；按得分重采样 → 工程基线 | 避免把超参/工程技巧包装成创新；等有独立消融再升级 |
+| 降级 | I4/I5/I6 为 P1；I7/I8/I9 为 P2 | 依赖 P0 的接口/日志/标注；模拟/生成/测试时算力风险高 |
+| 剔除 | 从零大模型、在线 LLM 长推理、大规模仿真混训、朴素 kNN 检索、每机器人全量集成 | 分别因算力无差异化、3 分钟超时、真机不迁移、相似度反例、24 H20 已满 [S5][S16][S18] |
+
+### 12.2 下一轮（第 2 轮）优先问题
+
+1. 拿到/核实官方完整规则与接口文档：多模型、调用频率、chunk 范围、延迟是否计时、故障重跑政策；补抓全部 32 个 `info.json` 并检查阶段权重/谓词结构。
+2. 确认相机列表/内参/深度、夹爪与关节反馈、动作空间类型（关节/EE/相对）与符号约定；测量真实 per-call 延迟与 8 机并发预算。
+3. 决定基座：WLA-1.0 LoRA vs FLUX 3 Action（许可/GPU/延迟/本地数据实测），先建立可回放的日志基线。
+4. 完成 RAP-V 的 32 任务阶段字典与 3–5 条/任务种子标注；检查时间泄漏（只用帧号/时间作弊基线）。
+5. 启动 PRR 日志采集与阈值拟合；验证夹爪伺服残差是否真能区分「抓住物体」与「堵转/故障」。
+6. 验证 ER-1 grounding 可用性与相机投影误差；若 set 可行，优先 T01/T12 两个任务做低速真机小试。
+7. 第 2 轮据实更新清单：保留通过 G1 门控的项，淘汰无证据项，并把本轮「公开自报基线」替换为可核验的官方/我方可复现基线。
+
+## 13. 附录：32 个任务 slug（来自官方 `challenges.html` [S2]）
+
+```
+hang_the_cup, fruit_basket_collection, pack_the_doll, sort_fruit,
+disconnect_ethernet, color_arrangement, place_photo_frames, organize_bookshelf,
+toolbox_storage, plug_charger, pick_out_battery, unlock, organize_test_cube,
+open_pill_bottle, organize_tools, fold_towel, organize_stationery, pack_bag,
+zip_up, paper_cup_stacking, clear_plates, spell_robot, store_racket,
+sort_food_conveyor, stack_cups, plug_in_ethernet, stack_bowls_three,
+store_earphones, pack_iphone, remove_pinned_note, pencil_case, syring_water
+```
+
+- 已核对 `info.json` 的任务：T01、T06、T12、T32（§2.3）；其余任务建议下一轮用 `https://unibot.unitree.com/tasks_v2/<slug>/info.json?v=2026-07` 逐个拉取（来源 S2/S22-S25 同 schema）。本次直接 curl/python 批量抓取被站点拦截/超时，webfetch 可访问，需用合规方式获取。
+
+## 14. 来源索引（检索日期均为 2026-12-27）
+
+| 编号 | 来源 | 链接 | 本轮用途 |
+|---|---|---|---|
+| S1 | UniBot 官方主页 | https://unibot.unitree.com/ | 赛事入口与基本信息 |
+| S2 | UniBot Challenges 页面 | https://unibot.unitree.com/challenges.html | 32 任务 slug、`tasks_v2` 路径、`info.json` 解析 |
+| S3 | UniBot Leaderboard | https://unibot.unitree.com/leaderboard.html | 截至检索显示 Coming Soon，无官方榜单数据 |
+| S4 | unibot_submission 官方仓库 | https://github.com/unitreerobotics/unibot_submission | 提交接口、观测/动作/服务约定（需联调确认） |
+| S5 | TabTabTab: The Unibot Challenge（2026-12-18） | https://tabtabtab.ai/blog/unibot-challenge | 31.6%/52.1%、19/32、13 零成功；orchestrator/延迟/缓存/夹爪故障/仿真/相机/动作反转等一手经验 |
+| S6 | UniBot V1 Challenge Dataset（HF） | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 repos/33,276 episodes/169h/LeRobot v3/相机/5 改写 |
+| S7 | Kinetic Blocks UniBot 数据页 | https://kineticblocks.com/open-data/unitree-unibot-v1-challenge | 数据集规模/约 811GB 等汇总 |
+| S8 | UnifoLM-WLA 代码库 | https://github.com/unitreerobotics/unifolm-wla | WLA-1.0 架构、Apache 2.0、LoRA 单卡 24GB |
+| S9 | UnifoLM-WLA 项目页 | https://unigen-x.github.io/unifolm-wla.github.io/ | 模型/数据规模、ER 体系 |
+| S10 | UnifoLM-WLA HF 集合 | https://huggingface.co/collections/unitreerobotics/unifolm-wla-10 | 权重/模型集合 |
+| S11 | RoboColosseum G1 fine-tuning 榜 | https://robocolosseum.ai/leaderboard?robot=g1&track=fine-tuning | WLA-1.0 12%/44%，其他 VLA 完整成功率 0%（截至检索） |
+| S12 | FLUX 3 Action 模型页 | https://bfl.ai/models/flux-3-action | 7B WAM、动作块、许可证信息 |
+| S13 | FLUX 3 Action HF 博客（2026-09-22） | https://huggingface.co/blog/black-forest-labs/flux-3-action | 模型细节、RoboLab-120 42.92% vs π0.5 28.0% 等 |
+| S14 | DreamZero 项目页 | https://dreamzero0.github.io/ | 14B WAM/7Hz 闭环路线 |
+| S15 | ICI-VLA | https://arxiv.org/html/2609.07581 | 检索示范 in-context VLA 及 LIBERO/RoboTwin/真机结果 |
+| S16 | Similar Is Not Useful | https://arxiv.org/html/2611.22295v1 | 相似度检索反例、utility curation +10.8 |
+| S17 | RL-Co | https://arxiv.org/html/2602.12628 | 纯仿真 RL 真机 +24/+20 点 |
+| S18 | Data Utilization Law（CVPR 2026） | https://openaccess.thecvf.com/content/CVPR2026F/papers/Shi_Teleoperation_Simulation_or_Human_Video_Data_Utilization_Law_for_Robot_CVPRF_2026_paper.pdf | 约 8 sim≈1 teleop，仿真可能伤害 in-domain |
+| S19 | 生成式 3D 世界 RL（预印本） | https://arxiv.org/html/2603.18532 | 21.7%→75% 的探索性证据 |
+| S20 | RoboTwin 2.0 | https://proceedings.mlr.press/v306/chen26j.html | 3.6× few-shot / 2.2× zero-shot |
+| S21 | palontologist/unibot-muscle-memory | https://github.com/palontologist/unibot-muscle-memory/blob/main/MODEL.md | 公开提交：本体+语言 800,513 参数、视觉门控、T06 color servo 60/100（4/7 runs） |
+| S22 | T06 color_arrangement info.json | https://unibot.unitree.com/tasks_v2/color_arrangement/info.json?v=2026-07 | 30/30/40 评分与泛化备注 |
+| S23 | T01 hang_the_cup info.json | https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json?v=2026-07 | 50/50 评分与泛化备注 |
+| S24 | T12 unlock info.json | https://unibot.unitree.com/tasks_v2/unlock/info.json?v=2026-07 | 30/30/40 评分与泛化备注 |
+| S25 | T32 syring_water info.json | https://unibot.unitree.com/tasks_v2/syring_water/info.json?v=2026-07 | 50/50 评分与泛化备注 |
+
+> 注：S3 官方榜单未发布；S5 为团队博客自报；S11 为第三方榜；S15–S21 多为论文/预印本/公开仓库，数字来自各自报告，不是 UniBot 官方评测，比较时仅作方法证据。
+
+## 15. 本轮最大风险与最值得押注
+
+**本轮最大风险（一句话）**：把未经官方榜单证实的公开自报水位当作真实竞争基线，并忽略官方对多组件、调用频率和动作接口的限制，导致围绕「收尾鸿沟」的整套闭环在评测约束下无法落地。
+
+**本轮最值得押注**：RAP-V 驱动的评分闭环（Rubric-in-the-Loop）——让官方评分细则成为在线阶段判定与完成验证信号，统一调度 WAM 子任务切换、ER-LCS 最后厘米伺服和 PRR 反射恢复，直接缩小 52.1 进度与 31.6 成功率之间约 20 个百分点的收尾鸿沟。
 <!-- ARTIFACT:END -->
