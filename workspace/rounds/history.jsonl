@@ -20103,5 +20103,5 @@
 {"event": "verdict", "id": "20261227-010621-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-27 01:08:19"}
 {"event": "candidate", "id": "20261227-013551-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 01:35:51"}
 {"event": "verdict", "id": "20261227-013551-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-27 01:35:57"}
-{"event": "candidate", "id": "20261227-023410-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 02:34:10"}
-{"event": "verdict", "id": "20261227-023410-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-27 02:34:22"}
+{"event": "candidate", "id": "20261227-025919-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 02:59:19"}
+{"event": "verdict", "id": "20261227-025919-r1", "round": 1, "verifier": "ai", "score": 9.0, "result": "adopted", "reason": "AI 评分 9（阈值 7）", "ts": "2026-12-27 02:59:29"}

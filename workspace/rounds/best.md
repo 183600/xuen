@@ -1,651 +1,314 @@
 <!-- IDEA:START -->
-# UniBot 世界挑战赛 · 第 1 轮（灵感词：边缘计算 / 上下文理解 / 末端位姿）
+# 灵感循环 · UniBot 第 1 轮（灵感词：嵌入式系统 / 通用操作 / 抓取规划）
 
-> 检索日期：2026-12-27。**赛道校正**：原文件是 GFA-FedDHAS 的惯性/磁场控制研究，与用户所指的 UniBot 挑战赛不匹配；检索确认用户指的是宇树科技 UniBot 世界挑战赛（Unitree G1 真机桌面操作）。本轮按最可能的 UniBot 展开，作为 UniBot 第 1 轮基线；只保留旧文件中可迁移的“风险登记、消融门槛、路线图”方法，不沿用其定义编号与结论。
->
-> **本轮主张**：在 UniBot-V1 上，把“相对 SE(3) 末端位姿锚定的短动作块 + 边缘双频快慢执行 + 情节级上下文记忆”合并为 **PACE-VLA**（Pose-Anchored Context-aware Edge refiner）。先用关节空间提交、位姿做辅助锚定与一致性门；上下文/慢规划器异步刷新，快头在每个动作块边界闭环精修。
+> 检索日期：2026-12-27。对象：Unitree **UniBot-V1** 世界挑战赛（G1 人形机器人，32 项真机桌面操作任务）。
+> **结论先行**：本轮最值得押注的是 **抓取事件驱动的通用操作运行时（Grasp-Event-Centric Runtime, GEC-R）**——用演示自动派生跨任务的抓取事件语法与事件监督，在慢速 WAM/VLA 动作计划旁增加一条 CPU 毫秒级的抓取验证-恢复快通路；用**小固定动作块 + 长计划缓存**获得细粒度接触检查，并在夹爪闭合失败/滑移时触发局部重抓与子任务重试。
 
-## 1. 检索发现：排行榜、数据与公开基础模型暴露了什么
+## 1. 本轮核实：赛事、接口与头部方案
 
-### 1.1 排行榜（来源：[S1]）
+### 1.1 官方状态与硬约束（检索 2026-12-27）
 
-| 排名 | 模型/用户 | 成功率 | 步骤分 |
-|---:|---|---:|---:|
-| 1 | MolmoAct / DexHacker | 29.7% | 39.0 |
-| 2 | WALLOSS / Generalist Robotics | 28.5% | 38.9 |
-| 3 | DreamZero / World Model Lab | 27.9% | 37.9 |
-| 4 | spirit / VLAGO | 25.9% | 34.4 |
-| 5 | DM / Embodied AI Institute | 23.5% | 31.7 |
-| 6 | PI / RoboReasoner | 22.8% | 30.6 |
-| 7 | GigaBrain / xembody | 22.6% | 29.5 |
-| 8 | gr00t / Humanoid Dynamics | 20.5% | 28.1 |
+- 官方页面 `https://unibot.unitree.com/` 与 `https://unibot.unitree.com/challenges.html` 仍在线；赛事以 G1 为统一平台，32 项真实桌面任务，官方统计 32,000 个演示、169 小时；核心目标是检验**单模型多任务**的真实硬件泛化 [S1,S2]。
+- 官方排行榜 `https://unibot.unitree.com/leaderboard.html` 与运行记录 `https://unibot.unitree.com/runs.html` 均显示「即将发布 / Coming Soon」；不过 `leaderboard_data.json` 中确实存在一组榜首记录（MolmoAct2 / DexHacker，平均成功率 29.7、平均步骤分 39.0），与用户前提「榜首不到 30%」一致。该 JSON 带 `generated_from: gen_leaderboard.py`，且模型名如 MolmoAct2、WALL-OSS-0.5、DreamZero、PI-0.5、GR00T N1.5 与队名如 DexHacker、Generalist Robotics、World Model Lab 的组合高度像模板/生成占位；页面仍标 Coming Soon，不能确认它是官方真实排名 [S3]。**截止检索日没有可核验的官方榜单**；29.7 只能作为线索，不能当作事实基线，也不能忽略 TabTabTab 自报 31.6 与它的冲突。
+- 规则手册链接为飞书文档 [S5,S6]，直接抓取仅得到无关像素页；可交叉确认的规则要点来自二手报道和公开参赛博客：单一策略完成全部 32 项，禁止逐任务单独调优后组合；平均成功率优先、平均步骤分其次；每任务 10 次、每次 180 秒，覆盖位置、干扰物、背景、未见物体、人为干扰五类泛化 [S12,S17,S18]。
+- 提交方式（challenges 页面 + 官方模板 README）：邮件申请账号 → 登记模型 → 预约评测时段 → 参赛者本地把 `PolicyService` 部署为 `observation→action` WebSocket 服务 → 评测系统远程连接真机采样 → 自动计分排名 [S2,S7,S8]。
+- 提交接口已核实：策略类只需 `metadata`、`get_action(obs)`、`reset()` 三个成员；`control_space` 二选一 `joint`/`ee`；**`action_chunk_size=T_a` 在握手中声明且固定，官方示例校验器要求每次返回动作形状严格等于 `(T_a, ...)`**（不能在单次调用中临时缩短动作块）；**`obs_delta_indices` 同时决定发送哪些观测键及其时间堆叠**；观测含 4 路 RGB（左右高位、左右腕部，480×640）、左右臂 7 维、左右末端 `xyz+rpy` 6 维、左右夹爪 1 维、下肢 15 维、语言指令；动作含双臂（7×2 或 EE 6×2）、双夹爪（各 1 维）、`pivot` 7 维；token 必须同时放在 `metadata.token` 和每次返回的 `meta.token` [S8]。
+- 部署约束：评测器会按机器人数量 `N`（官方另行公布）从 `8765` 起连接 `N` 个连续端口；不同端口可能并发调用，必须做**状态隔离**（每个端口的 `reset`、历史、动作缓存不能串），共享重模型时必须处理并发与排队。官方明确记录逐步响应时延及其波动、动作统计规律，并用于结果可信度评估，因此不能靠异常抖动或投机式不规则输出 [S8]。
+- 数据集/格式：官方 HF 集合 [S9]；以 `G1_Dex1_HangCup` 为例为 LeRobot v3.0、30fps、4 路 AV1 视频、1,043 episodes，观测/动作字段与官方接口基本对应，夹爪开度为 1 维（卡面说明 Dex1 约 `5.5` 全开 → `0.0` 全闭；下载统计中开度上限约 `4.5~4.8`，抓取检测应按实际范围归一化）[S10]；独立索引页面给出约 33,276 episodes、811 GB [S11]。官方 API **只给 RGB/本体状态，不直接给深度或相机内外参** [S8]。
+- 评分点的结构对抓取事件非常友好：抽样任务页显示 ColorArrangement 为「红积木到位 30 / 绿到位 30 / 黄到位 40」，Unlock 为「抓锁 30 / 拧钥匙 30 / 拨铁环 40」，OrganizeTools 为 4×25，PlugInEthernet 为「抓网线 30 / 抓网口 30 / 插入 40」[S13-S16]。也就是说，**抓取/接触事件失败会让后续多个评分点一起丢失**。
 
-- 检索确认目标为宇树 UniBot 世界挑战赛（Unitree G1 真机桌面操作）[S1][S2][S14]。排行榜最高成功率不到 30%，最高步骤分 39.0；步骤分约为成功率的 1.3–1.4 倍 [S1]，说明大家能拿到大量中间步骤分，却难以完成长程的最后几步。瓶颈是“稳定做完”，不是“不会动”。
-- 前三名只用 1.8 个百分点（29.7→27.9）覆盖了三种非常不同的范式（动作推理 VLA、流匹配 VLA、世界动作模型）[S1]。继续只换基座模型的边际收益可能小于改善闭环执行、记忆和位姿精度。
-- 任务级运行也印证长尾：同一类任务中，Organize Stationery 有 9.1%（DM）到 26.3%（spirit）的实例，Plug Charger 18.5%，Paper Cup Stacking 23.6%，而 Remove Pinned Note 可达 40.3% [S3]；瓶颈集中在精细插入、长程多步整理和接触过程。
+### 1.2 公开最强方案：TabTabTab 的做法与自报结果（2026-12-18）
 
-### 1.2 数据与评分结构
+- 公开博客 [S12] 自报：13 周内从零机器人到 8 台 G1 并行评测；**平均任务进度 52.1、平均成功率 31.6%，19/32 项任务至少成功一次**。这是目前检索到的最强公开自报结果，但**不是官方榜单核实结果**；也说明「榜首 <30%」的说法至少与这项公开自报不一致。
+- 方案：以 **FLUX 3 Action** 世界动作模型（WAM，7B，2026-09 开放权重）为主力，32 项任务用真实演示训练（每任务约 2–11 小时，约 33k 条演示）；尝试过 UniFoLM-VLA、GR00T N1.7、π0.5 做前期实验 [S12].
+- 关键系统技巧：FLUX 一次规划 32 步（约 1 秒），团队只让服务端返回 16 步（约半秒），机器人每半秒重新请求；FLUX 每两次请求才真正跑一次，其余请求由缓存动作计划返回。这同时降低推理成本、提高上层检查频率 [S12].
+- 关键任务分解技巧：用**子任务提示词**描述跨任务共享步骤（拿起积木/杯子/电池共享“reach-grasp-lift”语义），再由一个 **orchestrator** 看摄像头决定下一子任务。子任务提示词在任务数从 10 增至 32 时作用变大：32 任务全任务提示下 ColorArrangement 从未完成，子任务提示完成约 1/3；orchestrator 选对子任务约 93.7%，但“何时判定一步完成”从早期 17% 提升到最终 90% 仍是主要难点 [S12].
+- 数据与泛化的硬教训：只训练真实数据；曾做 Isaac 仿真回放（299 条严格通过校验），但混合仿真数据未按预期迁移到真机；办公室相机视场/机位变化曾使策略几乎不可用；这说明**相机配置鲁棒性**和**真实世界闭环验证**比堆仿真更重要 [S12].
+- 暴露的瓶颈：
+  - 远程推理 + 动作块执行存在时延与“动作块内开环”问题；
+  - 评测现场监测到 SyringeWaterTransfer 任务中右夹爪被反复命令闭合但观测位置不变/半开，后来确认是**夹爪硬件故障**，官方修复后重跑。这个例子不能直接当作“策略抓取失败率”的证据，但说明现系统缺少**对指令-实际状态的一致性监控**，也说明运行时必须区分“硬件故障”和“可恢复的抓取失败” [S12]；
+  - 纯 LLM agent 方案“思考时间太长”，在 180 秒真机时限内不实用 [S12]；
+  - 作者反思模拟基准不惩罚策略时延，而 UniBot 用真实 wall-clock 时间，推理/通信时延是核心变量 [S12]。
+- 其他公开尝试：`palontologist/unibot-muscle-memory` 的 MODEL.md 明确写明**没有视觉分支**、自评成功率接近零，只能回放轨迹拿步骤分，不能视作头部基线 [S19]。
 
-- 官方页写 32 个任务、32,000 episodes、169 小时；HF 实际汇总约 33,276 episodes、18,282,246 帧（30 fps）、约 169.3 小时，四路相机（头双 stereo + 左右腕）640×480、AV1；状态/动作同时含 7 维双臂关节、夹爪、基座系末端位姿（xyz+rpy）以及 pivot 等字段 [S2][S4][S6]。
-- 32 个任务按官方难度是 12 容易 / 12 中等 / 8 困难；任务 rubric 合计 **94 个可评分子步骤**，其中 7 个任务有 4–5 个步骤（如 Fold Towel 5 步、Organize Stationery 5 步、Toolbox Storage 4 步）[S4]。任务语言指令只是任务级的一小句，缺少“当前做到哪一步”的显式输入 [S4][S6]。
-- 五类泛化来自赛事发布报道（二手交叉核对）与任务 `generalization` 字段：位置变化、干扰物、桌面背景、未见物品、人为干扰；字段中明确列出 unseen_object 与 human 扰动变体 [S4][S14]。
-- **启示**：语言本身并不复杂，真正的“上下文”是执行历史（哪些物体已移动、哪一步已完成、动作是否停滞）；原始末端位姿已在 obs 里，真正的机会在动作参数化、跨块一致性和双手相对关系，而不是再造一个位姿传感器。
+## 2. 问题重述：真正的共享瓶颈是“接触事件”
 
-### 1.3 公开基础模型的具体短板
+32 项任务看似多样，实际大量重复「到达 → 闭合 → 承重识别 → 搬运 → 放置/插入 → 打开」的**抓取事件循环**。当前强基线把大部分建模预算放在“长动作块 + 语言子任务 + 高层编排”上，但：
 
-- **MolmoAct 2**：自述计划 10–30 步的一批动作并**整批执行**，中途不能根据障碍/意外重新推理；批次边界不做平滑，会抖动；且原生面向 SO-100 / YAM / Franka，人形需要额外微调。其 YAM 微调报告约 2,304 H100 GPU 小时（30 步 chunk，绝对关节动作），说明大模型全参微调成本很高 [S7]。
-- **WALL-OSS-0.5**：4B、26 维相对动作（relative 3D + 6D rotation + gripper 等）、**32 步 chunk**、10 步 flow；作者明确把“**单帧图像输入**导致长程任务时间记忆不足”列为限制 [S8]。
-- **DreamZero**：14B 世界动作模型，把 48 步@30Hz chunk 压到约 150 ms/块、7 Hz；但需要 2×GB200 级算力与重型系统优化，作者自己说 WAM 若要成为轻量边缘 System 1 还需要更小视频骨干 [S9]。
-- **UnifoLM-WLA-1.0**：宇树开源 6B 通用人形基座，公开权重/微调代码与 UniBot-V1 数据，明确按 EE 位姿/关节/下肢三部分建模；公开前八榜单未见其名次、也未见其官方 UniBot 成功率，是强候选初始化但不能当成已验证强基线 [S1][S12]。
-- **RTC** 能在推理延迟下通过跨 chunk 重叠/软掩码保持连续，但本接口的评测器执行完整个 `action_chunk_size` 后才再次调用策略，无法在块内重查询；因此不能把 RTC 的“块内异步重叠”当作现成解法 [S5][S10]。我们的边界是**块边界闭环**。
+1. 评测接口只要求返回动作块；块内接触是否发生、夹爪是否真正闭合、物体是否随臂移动，**没有显式状态变量**；
+2. 任务得分是步骤化的，抓取失败会级联毁掉后面所有步骤分；先修“最后 5 厘米”比只提高长程语义规划更划算；
+3. 官方 API 没有力/触觉，也没有深度，不能照搬依赖力传感器或 RGB-D 点云的重抓方案；
+4. 远程服务延时、8 机器人并发、180 秒真实计时和 4 路图像带宽，决定了“每步都调大模型”不可行，必须在服务端做轻量快通路；
+5. 这里的「嵌入式系统」落点是**可嵌入参赛服务容器的 CPU 级快通路（毫秒级、低内存、状态隔离）**，而不是修改 G1 固件或加装传感器——后者不在评测 API 能力范围内。
 
-## 2. 把三个灵感词翻译成可检验的问题
+因此，本轮把研究命题定义为：**如何把跨任务共享的抓取事件变成模型可预测、运行时可测量、失败时可恢复的第一类状态，同时不违反单模型约束且适配远程 API 时延？**
 
-### 2.1 边缘计算 → 不是“部署噱头”，而是“更短的闭环周期”
-
-- 接口把策略放在参赛者机器上、通过 `PolicyService` 调 `get_action(obs)`；`action_chunk_size` 在 metadata 中静态声明 [S5]。若执行端按数据 30 fps 消费，T_a=8 时每约 0.27 s 才能看到一次新观测；T_a=32 则约 1.07 s 盲走（数据 fps 来自 [S6]；评测真实节拍待手册确认）。
-- 6B/14B 模型每块都重算很贵，也无法保证边缘 GPU 的 p95 延迟。**假设 H-edge**：把块长压到 8 或 16 步，用“慢规划器异步低频 + 快精修器每次调用必算”的两级结构，在保留慢规划能力的同时，相较 30–32 步块把块边界反应间隔缩短约 2–4 倍（相对于 MolmoAct2/Wall-OSS 的公开设置 [S7][S8]）。核心指标是 p95 延迟、块边界修正收益与成功率，而不是“用了多少 TOPS”。
-- 约束：块内无法再闭环；因此两级只能在上层规划/下层每块重规划之间分工，不能承诺块内纠错。快头必须能在慢规划未就绪时用缓存计划或 plan-dropout 独立工作。
-
-### 2.2 上下文理解 → 情节记忆 + 进度停滞检测
-
-- 任务持续多步，评分按 94 个 rubric 子步骤给部分分；只看单帧无法知道“这个物体已经搬过一次”或“这一步重复失败”。**假设 H-memory**：维护 4–8 个关键帧/特征的 episode memory，并在块边界预测一个自监督进度标量；进度在若干块内不上升或视觉/动作变化与计划脱节时，触发慢规划器重规划，而不是盲目继续当前计划。
-- 数据卡没有逐帧里程碑标签，也未见逐条成功标签 [S6]，所以不假设能直接监督 94 步。先用**同轨迹内时间排序**训练进度（后帧应比前帧进度高），仅在确认成功演示后加首帧 0/末帧 1 锚点；条件于任务语言/初始帧，再多任务共享。若 8 个困难任务拿到少量人工/VLM 校验的阶段边界，再升级为分步阶段头；否则不把 94 步硬标签作为第一步前提。
-- 关键帧仅在第 k 个 chunk 边界插入（夹爪开合变化、末端停顿后重新运动、视觉变化大时），避免把 30 Hz 全量历史塞进上下文。
-
-### 2.3 末端位姿 → 作为锚与校验，而非额外输入
-
-- 观测和动作本来就有末端位姿，单说“用末端位姿”不构成创新 [S5][S6]。**假设 H-pose**：把未来 K 步表示成相对**当前**观测末端的 SE(3) 块（两臂各自；相对同一个当前末端，避免逐步累积），用 6D 旋转避免 RPY/四元数不连续；同时用关节流作为主输出（单一人形平台、强生成式模型下关节控制更稳），用 FK 把关节块映射回 EE 位姿，和相对位姿辅助头做一致性门 [S13]。只有不一致超过验证集分位数阈值时才缩步/重规划，而不是无条件相信位姿头。
-- 双手任务再加一层相对关系 \(C_i=(T_i^L)^{-1}T_i^R\)：当双手共同持物/对齐时，相对位姿应平稳；它是双手协调的额外约束，也用于识别单臂漂移。
-- 对照 GEAR-VLA/WALL-OSS 已有相对末端动作，我们的差异不在“首次使用相对位姿”，而在**关节主输出 + 位姿辅助锚 + FK 校验门 + 双手相对约束**的组合，以及它与短块/记忆的耦合；同时把纯 `ee` 控制空间作为单独提交变量，不与同一策略混用（接口规定控制空间互斥 [S5]）。
-
-## 3. PACE-VLA 核心方案（本轮优先押注）
+## 3. 核心方案：GEC-R（抓取事件驱动的通用操作运行时）
 
 ```
-obs(当前四路图+本体+Pose)
-        │
-        ├─ 快编码器(轻量, 每次块边界) ──┐
-        │                               ├→ 快精修头 → 短关节 chunk(K=8) + 相对 EE 辅助块
-关键帧记忆(4–8 帧) ── 进度/停滞检测 ───┤        │
-        │                               │        └→ FK 位姿一致性门/clamp → 返回
-        └─ 慢规划器(目标: 4–6B, 异步 0.5–1 Hz) ─→ 计划 token/粗子目标/阶段(缓存, 可降级)
-                                                （快头有 plan-dropout 兜底）
+慢通路（GPU，每 M 次请求刷新一次，长计划 H 步）
+  语言 + 4 路图像/本体状态 → 多任务 WAM/VLA 底座
+       ├── 长动作计划 A_{t:t+H}（按端口缓存/切片）
+       └── 辅助预测：抓取相位 / 闭合宽度 / 下一接触事件 / 抓取位姿计划
+
+快通路（CPU，毫秒级，每个 API 请求都运行，包裹在 PolicyService 内）
+  最新状态 + 腕部图像 → 抓取事件/前向残差模型
+       ├── 相位 p(z_t)、抓取可信度 r_t、硬件故障标志
+       ├── 固定小动作块 T_a（4~16，握手时选定）与计划缓存对齐
+       ├── 抓取位姿残差修正 / 长计划切片
+       └── 触发局部重抓或子任务重试（有预算、可审计）
 ```
 
-- 主输出选择 **joint**：直接给 `action.left_arm/right_arm` 等目标，匹配数据中最直接的监督，减少评测端 IK 语义风险；末端位姿只做辅助和校验。`action.pivot` 在数据卡中有 7 维定义（vx,vy,angle_z,pivot_3..5,height）[S6]，但提交 README 未说明其控制语义，必须先从数据/参考实现确认后纳入输出监督，不能默认置零。
-- 数据 mapping 风险：提交 key `cam_left_high/right_high` 与数据集 `head_stereo_left/right`、`cam_left_wrist/right_wrist` 与 `wrist_left/right` 的对应需要逐帧核对；RPY 旋转顺序也要与数据转换代码核对。
-- 观测声明最小化：快头用当前腕图 + 状态（含 EE pose）；慢头用头 stereo + 腕图的小分辨率版本；`obs_delta_indices` 只声明用到的 key。初始只传当前帧，历史由服务端记忆保存；若实测证明跨帧显式堆叠更稳，再对个别 key A/B `[-8,0]`，避免默认传输全量历史。
+核心设计原则：**底座无关、全任务共享、单模型合规、只在 API 内闭环、遵守固定 `action_chunk_size` 契约、一切恢复动作可解释可回滚**。
 
-## 4. 候选创新点清单与修剪
+### 创新点 I1：自动抓取事件语法与事件监督（GEG）
 
-| 编号 | 创新点 | 与现有方案的差异 | 优先级 | 最大风险 |
-|---|---|---|---|---|
-| H1 | **相对 SE(3) 锚定 + FK 一致性门**（joint 主输出） | 不止改动作空间；以位姿为每块锚/验证器，支持双手相对关系 | P0 核心 | FK/旋转约定错误导致误杀；需做学习型 FK 兜底 |
-| H2 | **边缘双频：异步慢规划 + 块边界快精修**（固定短块 K=8/16） | 受接口限制的块边界层级控制；不伪称 RTC 块内重叠；慢规划带缓存/降级 | P0 核心 | 真实调用频率/超时未知；同一 GPU 上并发拖慢 p95 |
-| H3 | **关键帧情节记忆 + 自监督进度停滞门** | 将“上下文”落到可执行历史与重规划触发，而非更长语言 prompt；利用 94 步部分分结构但先不强依赖标签 | P1 高 | 进度标量跨任务泛化差；误触发重规划 |
-| H4 | **双手相对位姿约束**（contact-aware） | 把左右臂相对变换作为辅助监督/一致性检查；针对挂杯、拉链、装包等双手任务 | P1 中 | 单手阶段权重不当会干扰；需要抓握/接触阶段判定 |
-| H5 | **面向五类泛化的反事实增广** | 背景/干扰物/光照/遮挡增广与位姿/末端目标保持几何一致；位置变化由相对动作吸收 | P2 中 | 无相机内外参时不能做几何一致的平移；只做外观增广收益有限 |
-| H6 | **失败检测→回滚/复位技能** | 参考 FLARE/CycleVLA 的失败恢复方向，但示教数据未见失败/复位标签，不能直接照搬 [S6][S11] | P3 暂缓 | 缺少失败数据，误回滚可能把成功变失败；恢复动作可能不直接增加步骤分且消耗评测时长 |
+- **动机**：32 项任务的评分点和操作过程都围绕“抓住/放稳/插入”展开，但现有训练只用最终任务标签或人工子任务文本；需要一种**不需要额外标注、跨任务共享**的接触中间表示，让模型在 32 个任务上共享抓取语义。
+- **与已有方案差异**：TabTabTab 的 orchestrator 使用自然语言子任务提示词和视觉检查 [S12]；LaDA/HANCE 等从人类视频或动作空间分解原语，不针对 UniBot 的真机夹爪状态与步骤分。本方案从 32k 条真实演示的**夹爪开合指令、实际开度、EEF 轨迹**自动抽取事件边界，再把事件预测作为多任务模型的辅助监督；不需要人工写 32×阶段模板，也不依赖任务 ID（推理时只用语言和观测）。
+- **可行性与资源**：事件边界提取只读状态/动作字段，不需要先解码全部视频；单 CPU 节点可完成 32 个任务的标签生成（视频特征可异步、采样做）。事件辅助头很小（几 M–十几 M 参数），底座可复用 π0.5/GR00T 或 FLUX；若从头训练 7B WAM 需 8×H100 级别资源数天，若做 LoRA/只训事件头则 1–4 张 24–80GB GPU 即可起步。资源估算见产物区。
+- **实施步骤**：① 定义统一事件集（reach/approach、closing、grasp_hold、transport、release、insert）；② 用夹爪命令变化点 + 实际开度稳定段 + EEF 位移做标签，人工抽检约 96 个抓取周期；③ 在底座隐藏层上加共享事件头/事件 token，联合优化动作损失与事件/闭合宽度损失；④ 用留任务/留物体评估和官方评测验证；⑤ 与仅用子任务 prompt 的底座做消融。
+- **风险**：演示大多成功，开度只能间接反映接触，不能把“夹爪停在中位”当作抓取成功真值；多物体长任务事件密度不均；语言/事件弱对齐。缓解：将事件当**辅助监督与运行时先验**而非硬标签；对把握不准的 contact 只使用高置信子集；检查单模型合规，所有事件头跨任务共享，不建任务专项模型。
 
-**本轮修剪规则**：H1/H2 是主实验；H3 先做轻量自监督版本；H4 作为 H1 的附加项而不是独立路线；H5 只做低成本增广；H6 在没有失败数据与合作规则前不投入。不要同时把 4 个模块都堆到一个不可消融的大系统里。
+### 创新点 I2：边缘侧抓取验证-恢复运行时（GVR）
 
-## 5. 为什么这比“换更大的 VLA”更值得先做
+- **动机**：官方接口的 `action_chunk_size=T_a` 在握手中固定（示例校验器严格要求形状 `(T_a, ...)`），因此无法在请求间临时缩短动作块；但可以**在握手时选择小固定块**并用长计划缓存供应动作，让每个请求都看到新观测。WAM 每步都重算不现实，而固定 16 步块在接触处又太粗；把“抓取事件预测 + 状态前向残差”做成轻量快通路，可在不增加传感器的情况下提高接触检查频率并触发局部恢复。
+- **与已有方案差异**：自适应时域工作（PACE、DEHP、IGAC、AnyH 等）主要优化“执行多少步再重规划”，IGAC 也使用夹爪反馈和腕部视图，但通常依赖可变的模型执行时域，且关注时域而非**抓取失败恢复** [R1-R4]；FoRe 依赖力反馈并需单独训练重试策略 [R5]；VLA-Corrector 用学到的验证器 + VLM 生成恢复提示 [R6]。本方案只用 UniBot API 已给的本体/腕部输入，以**抓取事件与闭合宽度前向预测残差**作为验证信号，恢复动作是有限、局部、可审计的“开爪-退回-重抓/重试子任务”，且在固定 `T_a` 的接口约束下通过“长 WAM 计划缓存 + 小固定块请求”取得检查频率；底座无需改动即可先跑 v0。TabTabTab 已用 16 步缓存返回取得半秒检查频率，本方案在**更细粒度抓取事件、检测-恢复状态机**上做增量（必须明确不是首创缓存执行）。
+- **可行性与资源**：v0 不需重训底座：先在录制的演示/仿真回放上拟合阈值，再加 1 个轻量侧车模型（≤5M 参数，CPU <10ms/次）；需要一台可跑底座的 GPU 机器、官方测试时段或本地 G1 复现环境；实现集中在 `PolicyService` 端点、请求队列和每端口状态对象。建议用 `T_a ∈ {4, 8, 16}` 的小规模延迟/成功率试验选型：`T_a=4` 约 30fps 下 133ms 一观测，`T_a=8` 约 267ms，二者都比 16 步（约 0.5s）更早发现接触异常，但请求频率更高。
+- **实施步骤**：① 离线拟合闭合/转运阶段的夹爪宽度前向预测器与残差分布，设定按任务阶段归一化的阈值；② 包裹任意底座：保留底座控制空间，在握手 metadata 中固定较小的 `T_a`，让 WAM 一次规划长 H 步（例如 16–32 步）并按端口缓存、按需刷新；每次 `get_action` 都返回形状严格为 `(T_a, ...)` 的动作块（来自缓存切片或恢复原语）；只对声明的 obs key 做最小带宽请求；③ 失败恢复原语可跨多个固定块执行：开爪 → 小退避 → 从最近稳定抓取位姿/预测抓取位姿重启局部重抓或重试子任务；记录恢复预算 `B≤2`；④ 先离线回放/仿真验证，再小规模真机 A/B，最后官方评测；⑤ 区分“指令-观测长期不一致”的硬件故障与“可恢复的抓取失败”，前者不盲目重试。
+- **风险**：误报浪费 180 秒；接触瞬间可用观测少，只靠开度不够；小固定 `T_a` 令请求次数成倍增加，评测器时延统计和网络抖动可能放大开销；恢复时被抓物体已移位/损坏；硬件故障不可修复。缓解：按官方延迟实测和成功率试验选 `T_a`，必要时回退 16；限制重试次数与先验置信度；用风险分数延迟确认而非立即动作；动作平滑/幅度裁剪；测量 p50/p95 时延与动作统计并设回退到原底座的开关。
 
-- 数据显示顶部不是输在语义识别，而是输在长程完成率（成功率 20.5–29.7，步骤分 28.1–39.0）[S1]。
-- 公开顶级模型中：MolmoAct2 的“整批开环执行”问题已被作者点名 [S7]；WALL-OSS-0.5 的单帧时间记忆限制已被作者点名 [S8]；DreamZero 的 7 Hz 需要重型算力 [S9]。三者的共同空档正好是**短块 + 状态记忆 + 位姿稳定的边缘层**。
-- 本方案不改变评测语义、不依赖块内反馈、不需要额外真机演示即可实现训练和离线消融；先提交合规的 joint 版本，再用官方评测/排行榜判断是否值得加更难模块。
+### 创新点 I3：抓取位姿规划头与局部重抓适配器（GPA）
 
-## 6. 本轮最大风险
+- **动机**：未见物体、位置扰动和人为移动会让原始动作块在接触点累积误差；若模型能显式预测“应在何处、以何姿态、张多大闭合”的抓取位姿，运行时就能在接触前做几何残差修正，在失败后用抓取候选搜索重试。这把灵感词“抓取规划”落到可训练的规划头，而非只做事后检测。
+- **与已有方案差异**：GraSLA 等方法用外部 6-DoF 抓取检测器 + 点云作为几何先验 [R7]；UniBot API 不直接提供深度/标定，且多模型组合会增加时延与合规风险。本方案从真实演示的闭合时刻自动提取共享抓取位姿/宽度目标，训练底座内部的轻量共享规划头；只在抓取事件附近作为动作块残差或重抓候选先验使用，不引入外部逐任务模型。
+- **可行性与资源**：只需演示状态/动作标签；规划头为共享小网络，用位置平滑 L1 + 旋转测地损失训练。优先在 `ee` 控制空间验证（可直接吸收位姿残差）；若底座是 `joint` 空间，则需要 IK/雅可比适配，作为后续分支。需要离线评估底座动作块在闭合点的位姿误差，确认有可修正空间再上线；资源主要是 GPU 时间和小规模真机试验。
+- **实施步骤**：① 从演示中提取闭合事件时刻的 EEF 位姿、夹爪开度作为抓取计划目标；② 测量底座预测动作块隐含的闭合位姿与目标误差，判断是否值得修正；③ 训练共享位姿/开度规划头（事件条件 + 多视图特征）；④ 失败时在计划头附近采样小幅位置/姿态扰动，用 GVR 的前向模型打分，选最高分候选作为一次重抓；⑤ 仅在与底座差异超过阈值且风险高时启用，做有/无规划头消融。
+- **风险**：成功演示没有负样本，规划头可能只学会平均抓取位姿；`rpy` 奇点/旋转回归不稳定；闭爪位姿不等价于稳定抓取；底座若用 joint 空间，IK 误差可能抵消收益；新增网络可能被质疑违反“单模型”规则（应对：与底座联合训练/共享参数，不按任务分支，不再额外调用独立抓取大模型）。若离线误差无显著可修正空间，应果断把 I3 降为后续工作，先交付 I1+I2。
 
-**本轮最大风险（一句话）**：若评测器的真实调用节拍/超时与我们的假设不符，或短块快头的 p95 延迟反而让评测端出现停顿、而长块大模型足够稳，则边缘双频层可能只增加工程复杂度而无成功率收益——必须先用参考实现测得真实时延预算，再决定 K 和是否保留异步慢头。
+## 4. 路线取舍（为什么不是其他方向）
 
-## 7. 下一步验证顺序
+- **只换更大 WAM/继续堆数据**：TabTabTab 已用 FLUX 7B + 32k 真机演示达到 31.6% 自报成功率；继续单纯堆算力不直接解决远程时延、接触闭环和步骤分级联失败，且算力门槛高 [S12]。
+- **纯动作块时域优化**：PACE、DEHP、IGAC、AnyH、AutoHorizon 等已高度拥挤 [R1-R4]；本方案把时域自适应当组件，核心差异放在**抓取事件监督 + 可执行恢复与几何规划头**，避免只做“更好的 chunk 长度策略”。
+- **VLM/LLM 在线监督或纯 agentic 方案**：TabTabTab 明确报告 LLM 思考时间在 180 秒真机时限下太长 [S12]；VLA-Corrector/FAVOR 类方案也增加重模型调用 [R6]。本方案把重推理留给底座，把接触级验证放在 CPU 快通路。
+- **需要力传感器或 RGB-D 的重抓方案**：FoRe 依赖力反馈 [R5]，GraSLA 需要点云/外部抓取检测 [R7]，与 UniBot API 不匹配（官方只给 RGB + 本体状态）；我们把力/深度保留为可选扩展而非前提。
+- **由 TabTabTab 的经验得到的边界**：其“真实数据优先、子任务提示、缓存计划、检查步骤完成”均已证明有效，本方案是互补的细粒度接触层；若实现后效果不如单纯增加子任务提示/时域策略，应回退到更低风险的增量改进。
 
-1. 读取完整提交 README/参考实现 [S5]，本地用 `example_env` 验证 joint/ee 两种 action 的形状、token、`pivot` 语义、观测 key mapping 与一次调用的实际频率；确认是否允许外部基座模型及评测次数限制。
-2. 用 32 个任务的 `meta/info.json` [S6] 和 episode 回放做离线 FK/位姿一致性基线：比较 RPY→旋转矩阵的约定，训练轻量 FK 代理，确定 H1 阈值。
-3. 先训练/适配一个 joint chunk 基线（候选：UnifoLM-WLA-1.0 动作头或 MolmoAct 2/WALL-OSS-0.5 的特征+新头 [S7][S8][S12]），在离线指标后尽快提交第一个合规版本；依据结果决定是否进入 H2/H3 全量实现。
+## 5. 首个验证闭环与成功判据（详见产物区）
 
-## 8. 来源与检索日期
+- **P0（先做）**：I1 事件标签 + I2 轻量验证/恢复 wrapper（含 `T_a` 选型）；**P1（后做）**：I3 规划头。目标是先在离线与已录制真机日志上证明“抓取事件可预测、失败可检测、恢复能挽回步骤分”，再申请官方测试。
+- **最低成功线**：事件边界抽检 F1 ≥ 0.90；验证模型能在留出任务上校准（而不是靠阈值碰运气）；加入恢复运行时后，相对同底座固定 `T_a=16` 基线，32 任务平均成功率 ≥ +3 个百分点或平均步骤分 ≥ +5 分（本地/仿真大规模验证；官方 10 次/任务方差很大，不能只报一次官方分数）。更保守的可用性指标：可恢复的抓取失败中至少 30% 被救回，误触发率 ≤ 10%，恢复额外耗时不超过单任务 180 秒预算的 15%。
+- **统计功效提醒**：TabTabTab 公开的 ColorArrangement 基准分析（17% 单场景翻转率、5% 假阳性/80% 功效）表明约 100 个 episode 才能分辨约 12 个百分点的差异 [S12]。官方每任务只有 10 次，因此必须把 32 任务聚合的 320 次运行、步骤分变化和恢复事件作为主要证据，并如实报告中低置信度；若只有一次官方槽位，应先做本地/仿真或自有 G1 的重复实验。
+- **终止/降级条件**：事件边界 F1 低于 0.8，或恢复触发造成 >15% 误报/明显拖慢且没有步骤分收益，则应停用在线恢复，只保留事件监督用于训练；I3 若离线闭合位姿误差没有可修正余量，则不作为主贡献。
 
-以下来源均在 **2026-12-27** 检索：
+## 6. 一句话押注
 
-- **S1** UniBot 首页与排行榜：https://unibot.unitree.com/
-- **S2** Challenges 任务集页：https://unibot.unitree.com/challenges.html
-- **S3** Runs 运行记录：https://unibot.unitree.com/runs.html
-- **S4** 32 个任务 JSON（例）：https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json （全部 32 个已汇总到本地 `/tmp/unibot_tasks.json`）
-- **S5** 提交模板 README：https://github.com/unitreerobotics/unibot_submission；示例：https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py
-- **S6** 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset；示例数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup；示例 meta：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/info.json
-- **S7** MolmoAct 2：https://allenai.org/blog/molmoact2 ；https://arxiv.org/abs/2605.02881
-- **S8** Wall-OSS-0.5：https://arxiv.org/html/2605.30877 ；https://huggingface.co/docs/lerobot/wall_oss_05
-- **S9** DreamZero：https://dreamzero0.github.io/ ；https://arxiv.org/abs/2602.15922
-- **S10** Real-Time Chunking：https://arxiv.org/abs/2506.07339
-- **S11** 失败恢复：https://proceedings.mlr.press/v306/yan26r.html ；https://openaccess.thecvf.com/content/CVPR2026/papers/Zhao_FLARE_A_Failure-Aware_Framework_for_Autonomous_Correction_and_Recovery_in_CVPR_2026_paper.pdf ；https://arxiv.org/abs/2601.02295
-- **S12** UnifoLM-WLA-1.0：https://github.com/unitreerobotics/unifolm-wla ；https://unigen-x.github.io/unifolm-wla.github.io/
-- **S13** 相对动作与空间选择：https://arxiv.org/html/2606.08530v2 ；https://arxiv.org/abs/2602.23408
-- **S14** 凤凰网赛事发布（五类泛化交叉核对）：https://tech.ifeng.com/c/8ueO0H1KMK7
+**当前最值得押注的是：以自动提取的跨任务抓取事件作为共享中间表示，给 32 任务 WAM/VLA 增加抓取事件头与 CPU 级验证-恢复运行时（GEC-R），用小固定动作块加长计划缓存在每次请求检查抓取状态，并用局部重抓挽回级联丢失的步骤分。**
 
-> **当前最值得押注的一句话**：先做“关节空间主输出 + 相对 SE(3) 位姿锚定/FK 一致性门”的短块策略，并将快慢双频与情节记忆作为可逐项消融的二三级增强，而不是先追求更大的基座模型。
+## 7. 来源（以下链接均检索于 2026-12-27）
+
+- [S1] 官方首页：https://unibot.unitree.com/
+- [S2] 官方挑战赛/任务页：https://unibot.unitree.com/challenges.html
+- [S3] 官方排行榜页面：https://unibot.unitree.com/leaderboard.html
+- [S3b] 排行榜数据 JSON（页面标 Coming Soon，仅作待核实线索）：https://unibot.unitree.com/leaderboard_data.json
+- [S4] 官方运行记录：https://unibot.unitree.com/runs.html
+- [S5] 中文规则手册（飞书，直接抓取受限）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
+- [S6] 英文规则手册（飞书，直接抓取受限）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+- [S7] 官方提交模板仓库：https://github.com/unitreerobotics/unibot_submission
+- [S8] 提交接口 README：https://github.com/unitreerobotics/unibot_submission/blob/main/README.md
+- [S9] 官方 HF 数据集集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+- [S10] G1_Dex1_HangCup 数据集卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+- [S10b] HangCup 元数据与统计：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/info.json；https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/stats.json
+- [S11] Kinetic Blocks 数据集索引：https://kineticblocks.com/open-data/unitree-unibot-v1-challenge
+- [S12] TabTabTab 参赛复盘（2026-12-18）：https://tabtabtab.ai/blog/unibot-challenge
+- [S13] ColorArrangement 任务页：https://unibot.unitree.com/tasks_v2/color_arrangement/info.json
+- [S14] Unlock 任务页：https://unibot.unitree.com/tasks_v2/unlock/info.json
+- [S15] OrganizeTools 任务页：https://unibot.unitree.com/tasks_v2/organize_tools/info.json
+- [S16] PlugInEthernet 任务页：https://unibot.unitree.com/tasks_v2/plug_in_ethernet/info.json
+- [S17] 什么值得买二手报道（2026-07-13）：https://post.smzdm.com/p/aom7nmp7
+- [S18] 凤凰网赛事报道（2026-07-10）：https://tech.ifeng.com/c/8ueO0H1KMK7
+- [S19] 公开无视觉实验仓库：https://github.com/palontologist/unibot-muscle-memory/blob/main/MODEL.md
+- [R1] PACE（2026）：https://arxiv.org/abs/2606.00537
+- [R2] DEHP（2026）：https://arxiv.org/html/2606.11408
+- [R3] AnyH（2026）：https://arxiv.org/html/2612.04360v1
+- [R4] IGAC（2026）：https://arxiv.org/abs/2612.16123
+- [R5] FoRe（2026）：https://arxiv.org/html/2611.27011v1
+- [R6] VLA-Corrector（2026）：https://arxiv.org/html/2609.06508v1
+- [R7] GraSLA（2026）：https://arxiv.org/pdf/2611.15659
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# PACE-VLA 产物：面向 UniBot-V1 的位姿锚定、上下文感知边缘精修
+# UniBot 第 1 轮产物区 · GEC-R 设计与验证（检索日期：2026-12-27）
 
-> 对应想法区第 1 轮；所有外部资料检索日期：**2026-12-27**，编号见 §0。本文档覆盖提交约束、事实底稿、机制推导、可运行伪代码、实验与资源计划。它是待验证的研究产物，不把尚未取得的规则写成既定事实。
+> 配套 IDEA 区。所有外部链接的来源编号见 IDEA 区第 7 节，均检索于 2026-12-27。
 
-## 0. 来源与检索日期
+## A. 已验证实现约束清单
 
-| 编号 | 来源 | 检索日期 | 用途 |
-|---|---|---|---|
-| S1 | [UniBot 首页与排行榜](https://unibot.unitree.com/) | 2026-12-27 | 任务平台、排行榜前八、平均成功率/步骤分 |
-| S2 | [Challenges 任务集页](https://unibot.unitree.com/challenges.html) | 2026-12-27 | 32 任务、官方 32000 episodes、169 小时 |
-| S3 | [Runs 运行记录](https://unibot.unitree.com/runs.html) | 2026-12-27 | 任务级成功率/步骤分案例 |
-| S4 | 任务 JSON，例：[HangCup info](https://unibot.unitree.com/tasks_v2/hang_the_cup/info.json)（已汇总 32 个任务至本地 `/tmp/unibot_tasks.json`） | 2026-12-27 | 难度、评分步骤、泛化说明、示例视频 |
-| S5 | [unibot_submission README](https://github.com/unitreerobotics/unibot_submission) 与 [example_policy.py](https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/example/example_policy.py) | 2026-12-27 | 接口、观测/动作格式、token、服务方式 |
-| S6 | [UniBot-V1 Challenge Dataset 集合](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset)、[HangCup 数据卡](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup)、[meta/info.json](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup/blob/main/meta/info.json)、[Kinetic Blocks 数据统计](https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge) | 2026-12-27 | 四路相机/状态/动作、帧数、时长、约 811 GB |
-| S7 | [MolmoAct 2 博客](https://allenai.org/blog/molmoact2)、[arXiv 论文](https://arxiv.org/abs/2605.02881) | 2026-12-27 | 批量 10–30 步不中途推理、人形需额外微调、YAM 微调算力 |
-| S8 | [Wall-OSS-0.5 技术报告](https://arxiv.org/html/2605.30877)、[LeRobot 文档](https://huggingface.co/docs/lerobot/wall_oss_05) | 2026-12-27 | 4B、26D 相对动作、32 步 chunk、单帧限制 |
-| S9 | [DreamZero 项目页](https://dreamzero0.github.io/)、[arXiv 论文](https://arxiv.org/abs/2602.15922) | 2026-12-27 | 14B、7Hz/150ms、48 步@30Hz、算力需求 |
-| S10 | [RTC 论文](https://arxiv.org/abs/2506.07339) | 2026-12-27 | 推理延迟、跨 chunk 重叠与实时执行背景 |
-| S11 | [VLA-FixBench](https://proceedings.mlr.press/v306/yan26r.html)、[FLARE](https://openaccess.thecvf.com/content/CVPR2026/papers/Zhao_FLARE_A_Failure-Aware_Framework_for_Autonomous_Correction_and_Recovery_in_CVPR_2026_paper.pdf)、[CycleVLA](https://arxiv.org/abs/2601.02295) | 2026-12-27 | 失败诊断/恢复方向与数据需求 |
-| S12 | [UnifoLM-WLA-1.0 GitHub](https://github.com/unitreerobotics/unifolm-wla)、[项目页](https://unigen-x.github.io/unifolm-wla.github.io/) | 2026-12-27 | 6B、2,500 小时数据、三类动作、单卡微调宣称 |
-| S13 | [GEAR-VLA](https://arxiv.org/html/2606.08530v2)、[动作空间设计研究](https://arxiv.org/abs/2602.23408) | 2026-12-27 | 相对末端动作、关节/任务空间与 delta/absolute 的权衡 |
-| S14 | [凤凰网赛事发布报道](https://tech.ifeng.com/c/8ueO0H1KMK7) | 2026-12-27 | 五类泛化场景与计分项的二手交叉核对 |
-
-## 1. 事实底稿
-
-### 1.1 赛事规模与得分形态
-
-- 官方任务页：32 个真实桌面任务、32,000 episodes、169 小时；HF 集合及第三方按 32 个 `meta/info.json` 汇总约 **33,276 episodes、18,282,246 帧@30fps、约 169.3 小时、约 811 GB** [S2][S6]。单 episode 平均约 18.3 秒；实际技能链可从数秒到数十秒。
-- 32 任务官方难度：容易 12、中等 12、困难 8；32 个任务的评分步骤合计 **94 个**，7 个任务有 4–5 个步骤（FoldTowel 5、OrganizeStationery 5、ToolboxStorage 4 等）[S4]。评分步骤按 100 分分配，因此“步骤分”天然是密集的部分完成信号 [S4]。
-- 前八名成功率 20.5–29.7%，步骤分 28.1–39.0；榜首 MolmoAct/DexHacker 为 29.7%/39.0 [S1]。步骤分约为成功率的 1.3–1.4 倍，说明部分完成远多于完整完成。
-- 任务级可见 run 暴露偏差：Organize Stationery 9.1%（DM）与 26.3%（spirit）、Plug Charger 18.5%（DM）、Paper Cup Stacking 23.6%（WALLOSS）、Open Pill Bottle 28.1%（DreamZero）偏低；Remove Pinned Note 40.3%/55.0（WALLOSS）、Conveyor Food Sorting 32.3–35.4 较高 [S3]。这是不同模型的案例对比，不能当作同一模型的任务排名，但能定位“精细接触/长链完成”是主要缺口。
-
-### 1.2 接口硬约束（必须逐条遵守）
-
-参考 [S5] 的 README：
-
-- 提交只有一个 Policy 类，暴露 `metadata`（property）、`get_action(obs)`、`reset()`；策略由 `PolicyService` 托管，评测器经网络作为 client 调用；`reset()` 在每个 episode 开始调用一次。
-- `metadata` 字段：`control_space`（`"joint"` 或 `"ee"`，**互斥**）、`obs_delta_indices`（key 决定发送哪些 obs；值为相对当前步的帧偏移列表，≤0、严格递增）、`image_resize`（key → `[height, width]`，key 必须已出现在 `obs_delta_indices` 中）、`action_chunk_size`（整数 ≥1）、`token`（握手校验）。
-- 观测 key（单帧形状）：`observation.images.cam_left_high` / `cam_right_high` / `cam_left_wrist` / `cam_right_wrist`（`[480,640,3]` uint8）；`observation.state.left_arm` / `right_arm`（`[7]`）；`left_ee_pose_gripper_base` / `right_ee_pose_gripper_base`（`[6]`，xyz+roll/pitch/yaw）；`left_gripper` / `right_gripper`（`[1]`）；`lower_body`（`[15]`）；`observation.language`（标量 str，偏移必须 `[0]`）。
-- 动作 key：共用 `action.left_gripper`、`action.right_gripper`（各 `[1]`）、`action.pivot`（`[7]`），以及 `joint` 模式的 `action.left_arm`、`action.right_arm`（各 `[7]`）或 `ee` 模式的 `action.left_ee_pose_gripper_base`、`action.right_ee_pose_gripper_base`（各 `[6]`）。每个动作数组的形状为 `(T_a, ·)`，`T_a = action_chunk_size`；`meta.token` 为标量字符串，不带时间轴。
-- `obs_delta_indices` 只发送被声明的 key；应按需声明最小集合。`image_resize` 由评测端在发送前 `cv2.resize`（注意其参数是 `(width,height)`，返回形状 `[height,width,3]`）。
-- 数据集卡把 `pivot` 定义为 7 维 `vx, vy, angle_z, pivot_3, pivot_4, pivot_5, height` [S6]；但提交 README 没有说明这些量与评测端控制语义的对应，也没有给出具体调用墙钟约束、超时、实时倍率 [S5]。**这些必须在本地回放/手册中确认。**
-
-**数据-提交映射待核对清单**
-
-| 项目 | 数据/参考实现 | 提交侧 | 风险 |
-|---|---|---|---|
-| 头部左右相机 | `observation.images.head_stereo_left/right` | `cam_left_high/right_high` | 左右/高低命名是否同源需逐帧对齐 |
-| 腕部相机 | `wrist_left/right` | `cam_left_wrist/right_wrist` | 左右腕绑定正确性 |
-| 动作空间 | `action.left_arm/right_arm`, `left_gripper/right_gripper`, `lower_body`, `left_ee_pose_gripper_base/...`, `pivot` 等 | `joint` 输出需含双夹爪+pivot+双臂；`ee` 输出需含双夹爪+pivot+双 EE pose | `pivot` 在数据卡有 7 维定义 [S6]，但提交端控制语义未在 README 解释；不可擅自置零 |
-| 旋转 | 状态/动作的 `roll,pitch,yaw` | 同名字段 | RPY 顺序/外旋内旋约定；使用前必须用样本重投影到 SE(3) 核对 |
-| 频率/延迟 | 数据 30fps [S6] | README 未写实时约束 [S5] | 不能直接假设评测器在 30Hz 下按块调用 |
-
-### 1.3 公开基础模型的瓶颈与可利用点
-
-| 模型 | 已核实事实 | 对本方案的含义 |
+| 项 | 已核实内容 | 对 GEC-R 的影响 |
 |---|---|---|
-| MolmoAct 2 | 10–30 步一批、整批执行，期间不能重新推理；批间不平滑；原生非人形，需要目标机器人数据微调；YAM 微调约 2,304 H100 GPU 小时（30 步@30Hz）[S7] | 纯模仿基座+整批动作的“中途不反应/批边界抖动”正是短块快精修要补的缺口；全参微调昂贵，优先冻结+适配 |
-| Wall-OSS-0.5 | 4B；26D 相对动作（relative xyz + 6D rotation + gripper 等）；32 步 chunk；10 步 flow；单帧图输入被作者列为长程时间记忆短板的来源 [S8] | 相对末端动作是有效先验；单帧限制给“关键帧记忆+进度门”留下直接空间；静态 32 步块比 8 步块盲走更久 |
-| DreamZero | 14B WAM；48 步@30Hz chunk；经系统/模型优化约 150ms/chunk、7Hz；依赖 2×GB200 级别硬件；作者指出若要作为轻量边缘 System 1 需要更小骨干 [S9] | 验证了“块延迟/算力”是真实部署约束，不应把 14B 作为唯一快路径；快头应轻量、异步解耦 |
-| UnifoLM-WLA-1.0 | 6B；约 2,500 小时真机数据、64 任务；EE 位姿/EE 关节/下肢三类动作；Apache 2.0；公开微调代码/模型（部分步骤分批开放）；公开前八榜单未见其名次、也未见其官方 UniBot 成功率 [S1][S12] | 最适合作为“宇树硬件先验”的候选基座；其“官方基座但无榜单证据”是待验证风险，不是保证 |
-| RTC | 通过延迟估计、重叠区间与软掩码保持跨 chunk 连续，能在 +100/+200ms 注入延迟下维持执行 [S10] | 思想可借鉴到**块边界**连续性/缓存，但本提交接口不允许在执行 chunk 中途重查询，不能直接宣称实现 RTC 的块内重叠 |
+| 策略契约 | `metadata` 属性 + `get_action(obs)` + `reset()`；`get_action` 返回 dict [S8] | 运行时作为 `Policy` 包装器实现，不改评测器 |
+| 控制空间 | `joint` 或 `ee` 二选一；返回双臂 7×2 或 6×2 + 双夹爪 1×2 + `pivot` 7 [S8] | 先保持底座原控制空间；I3 优先在 `ee` 下验证 |
+| 动作块 | **`action_chunk_size=T_a` 在握手中固定**；参考校验器要求每个动作数组形状严格为 `(T_a, ...)`、`float32` [S8] | **不能按请求动态改变块长**；用固定小 `T_a`（4/8/16）+ 长计划缓存实现细粒度检查 |
+| 观测 | 4 路 RGB（480×640，左右高位/左右腕部）；双臂 7×2；EEF `xyz+rpy` 6×2；夹爪开度 1×2；下肢 15；语言 [S8] | 只用声明的键；腕部图像可 resize；不需要新增传感器 |
+| 时间堆叠/带宽 | `obs_delta_indices` 的键决定发送内容，值为相对当前帧的偏移列表；只有声明键会被发送；图像可 resize，跨网络 JPEG 压缩 [S8] | 分别声明底座需要的键和快通路需要的短历史；避免发全分辨率 4 路图 |
+| 多机并发 | 每个机器人一个连续端口（从 8765 起，数量 N 由官方另行公布）；所有端口可能并发；需独立状态与 `reset()` [S8] | 每个端口独立 `EpisodeContext`；共享 GPU 底座时用请求路由/批处理，不能共享历史 |
+| Token | `metadata.token` + 每次返回 `meta.token`；缺省或错误会被拒绝 [S8] | 包装器所有路径必须原样透传 token |
+| 可信度/时延 | 官方记录每步响应时延与波动、动作统计规律，并作为结果可信度依据 [S8] | E6 必测 p50/p95/p99、超时、动作异常率；避免突发重试/抖动 |
+| 数据集 | 官方集合 32 任务；HangCup 1,043 episodes、30fps、4 路 AV1；夹爪开度 1 维（卡面约 5.5 全开→0 全闭；实际统计约 4.5–4.8 上限）[S9,S10,S10b] | 抓取事件从状态/动作字段派生；图像仅作可选视觉特征 |
+| 数据规模 | 官方页 32,000 episodes、169h；独立索引约 33,276 episodes、811GB [S2,S11] | 离线事件编译以状态/动作表为主，视频按需解码；不假设全量视频可一次入内存 |
+| 榜单 | 页面 Coming Soon；`leaderboard_data.json` 有 MolmoAct2/DexHacker 29.7 占位线索，但不能确认真实 [S3,S3b]；TabTabTab 自报 31.6/52.1 [S12] | 不把 29.7 或 31.6 当作官方已核实头名；实验只做同底座配对 A/B |
 
-## 2. 方案：PACE-VLA
+## B. 形式化草案
 
-### 2.1 设计选择
+### B1. 状态、动作与自动抓取事件
 
-1. **主提交用 `control_space="joint"`**。理由：单一固定人形平台；数据直接提供关节动作；动作空间研究显示大容量生成模型在 joint 空间可获得控制稳定性，而 task space 的优势主要在跨 embodiment 泛化 [S13]；同时关节输出避免把 IK 细节交给未知评测端。将 `ee` 作为单独对照提交（不能用同一 metadata 同时混用）。
-2. **末端位姿不是额外传感器，而是几何锚和验算器**。训练时用相对未来 EE 位姿做辅助监督；推理时对预测关节 chunk 做 FK，检查几何一致性，异常才限幅/重规划。
-3. **固定短 chunk（先 K=8，后续扫 K=4/8/16/32）**。接口的 `action_chunk_size` 是静态 metadata，不能在线改变；短块换来块边界的更高反应频率，代价是更多调用和更高时延压力。K 的选择必须靠实测的 p95 延迟-收益前沿决定。
-4. **慢规划器异步、快精修头同步**。`get_action` 不阻塞等待慢模型；慢模型后台更新计划缓存，快头配 plan-dropout 兜底。**所有修正发生在块边界**，不承诺块内反馈。
-5. **上下文=情节关键帧记忆+自监督进度**。不从大语言指令理解切入（指令本身短且固定），而从“已执行到哪、是否停滞”切入。
+对每个单臂 `a ∈ {L,R}`，在采样时刻 `t`（30fps 或协议步）：
 
-### 2.2 元数据与观测（初始建议，待本地验证）
+- `q_t^a`：7 维关节状态；`x_t^a = (p_t^a, R_t^a) ∈ R^3 × SO(3)`：夹爪基座 EEF 位姿；
+- `g_t^a ∈ [0,1]`：归一化实际夹爪开度（1=全开，0=全闭）；`u_t^a ∈ [0,1]`：夹爪目标指令（由动作块或恢复原语给出）；
+- `o_t = (I_t^{LH}, I_t^{RH}, I_t^{LW}, I_t^{RW}, q_t, x_t, g_t, l)`：接口观测，`l` 为任务语言（无任务 ID）。
 
-```python
-# 仅示意字段；action_chunk_size 将通过 K 扫描确定
-METADATA = {
-    "control_space": "joint",
-    "obs_delta_indices": {
-        "observation.language": [0],
-        "observation.images.cam_left_high": [0],
-        "observation.images.cam_right_high": [0],
-        "observation.images.cam_left_wrist": [0],
-        "observation.images.cam_right_wrist": [0],
-        "observation.state.left_arm": [0],
-        "observation.state.right_arm": [0],
-        "observation.state.left_ee_pose_gripper_base": [0],
-        "observation.state.right_ee_pose_gripper_base": [0],
-        "observation.state.left_gripper": [0],
-        "observation.state.right_gripper": [0],
-        "observation.state.lower_body": [0],
-    },
-    "image_resize": {
-        "observation.images.cam_left_high": [240, 320],
-        "observation.images.cam_right_high": [240, 320],
-        "observation.images.cam_left_wrist": [160, 160],
-        "observation.images.cam_right_wrist": [160, 160],
-    },
-    "action_chunk_size": 8,
-    "token": "<from env>",
-}
-```
+**弱监督事件标签**（从成功演示的夹爪命令/开度与 EEF 轨迹自动提取，不声称等于真实接触力）：
 
-上表只声明**当前帧**的 key；时间上下文由服务端每次 `get_action` 后写入内部记忆，避免每调用重复传输历史图像。若延迟/带宽测量显示跨帧传输比服务端记忆更稳，再将个别 key 扩展为 `[-8,0]` 做 A/B；这会增加流量与实现复杂度，不作为初始方案。
+- 闭合起始：`t_c = min{t : u_t ≤ 0.5 or (u_{t-1} - u_t) ≥ δ_cmd}`（阈值先用归一化轨迹的稳健分位点）；
+- 闭合稳定/疑似接触：`t_s = min{t ∈ [t_c, t_c+W] : std(g_t^{t+k}) ≤ ε_g`，且窗口内开度稳定；`w_t = g_t` 作为闭合宽度弱标签。`g_t > ε_close` 只说明两指之间有东西，不保证抓稳；
+- 抬起/承重：`t_l = min{t > t_s : ||p_t - p_{t_s}|| ≥ δ_lift}` 且夹爪宽度仍稳定；若任务为水平搬运则用平面位移；
+- 释放：`t_r = min{t > t_l : u_t ≥ 0.5 or g_t ≥ 1 - ε_open}`；下一次闭合开始新周期；
+- 双臂机器人按左右臂分别生成事件；需要协作的阶段（一手扶、一手操作）通过共享时间窗口保留双标签。
 
-### 2.3 时序图（目标，不是已测事实）
+定义事件向量 `e_t ∈ {0,1}^{C}`，`C={reach, closing, hold, transport, release, insert}`；每个时刻只保留当前相位及前后过渡（允许多标签）。事件置信度 `κ_t ∈ {0,0.5,1}`：机械阈值稳定且人工抽检一致的窗口为 1，边界/证据不足为 0 或降权。
+
+### B2. 多任务策略与事件辅助目标
+
+底座为任意输出动作块的多任务 WAM/VLA：`π_θ(A_t^{1:H} | o_t, l)`。在共享隐藏表示上加事件侧头（不是按任务分支）：
 
 ```
-时间 →   t0              t0+K/30s             t1             ...
-执行端:  [ 执行 chunk 0 ][ 执行 chunk 1 ][ 执行 chunk 2 ]
-策略端:  快头→chunk0     快头→chunk1       快头→chunk2
-              \                \                \
-              慢头异步(计划v0)  慢头异步(计划v1)   慢头异步(计划v2)
-              (不阻塞快头；快头可在无计划/旧计划时运行)
+L = L_action(A_t, A_t^*) + λ_e · BCE(z_t, e_t; κ_t)
+    + λ_w · SmoothL1(ŵ_t, w_t)
+    + λ_p · [SmoothL1(p̂_t, p_t) + λ_R · geodesic(R̂_t, R_t)]
 ```
 
-- 若执行节拍按数据 30Hz 估计，K=8 时两次 `get_action` 之间约 0.27s；K=32 约 1.07s（S6 仅给数据 fps，实际评测节拍待 S5 手册确认）。
-- 目标（待压测）：快头 `get_action` 端到端 p95 < 100ms（给网络/预处理留余量；若实际预算更紧则提高 K 或量化优化）；慢头后台单次目标 <1s，但允许跨多个 chunk 完成，绝不阻塞快头。若快头无法在 100ms 内完成，说明 H2 的核心前提不成立；提高 K 只减少调用频率/停顿次数而不降低单次延迟，必须改为更强/更小快模型、量化，或同步单模型并重新比较长块。
-- 同一 GPU 并发风险：慢头占用显存/算力可能拉高快头 p95。缓解：慢头低优先级/独立线程、低分辨率、限制并发数 1；必要时分离 GPU；先测有无慢头并发两种情况的 p95。
+- `z_t` 为抓取事件 logits；`A_t^*` 为演示动作；`κ_t` 只对高置信标签加权；
+- `(p̂_t,R̂_t,ŵ_t)` 是 I3 的可选抓取计划头输出，初始 `λ_p=0`（先验证 I1/I2）；
+- 推理时不需要任务 ID；语言 `+` 图像/状态就是全部条件。
 
-### 2.4 机制 1：相对 SE(3) 位姿锚定与 FK 一致性门
+**闭合宽度前向模型（GVR v0 侧车）**：在请求时刻 `t`，用当前腕部图像特征 `h_t^w`、短历史本体状态 `s_{t-K:t}` 和候选夹爪指令 `u_{t:t+T_a}`，预测未来开度与臂位移：
 
-对每条臂 \(e\in\{L,R\}\)，记当前观测的基座系末端位姿为 \(T_t^e\in SE(3)\)，未来第 \(i\) 个动作步的真实目标位姿为 \(T_{t+i}^e\)。使用相对于**同一个当前位姿**的未来相对变换：
-
-\[
-\Delta T_{t+i}^e = (T_t^e)^{-1} T_{t+i}^e,\qquad i=1,\dots,K.
-\]
-
-- 与逐帧 delta 相比，同一锚点 \(T_t^e\) 避免 chunk 内误差逐步累积；与绝对基座系动作相比，减少对工作台绝对坐标的依赖 [S13]。
-- 姿态用 6D 旋转表示（连续、无 RPY 周期跳变）；训练时用数据中的未来 EE 动作（`action.left/right_ee_pose_gripper_base`）转换；推理时仅由辅助头预测相对旋转/平移。
-- **主损失**：关节 chunk 的流匹配/回归损失 \(\mathcal{L}_{joint}\)（含双夹爪；pivot 语义确认后单独处理）。
-- **位姿辅助损失**：
-
-\[
-\mathcal{L}_{pose} = \sum_{e,i} w_i
-\left(
-\|\Delta \hat p_i^e - \Delta p_i^e\|_1
-+ \|\Delta \hat r_i^e - \Delta r_i^e\|_1
-\right),
-\]
-
-其中 \(\Delta p\in\mathbb{R}^3\) 为相对平移，\(\Delta r\in\mathbb{R}^6\) 为相对旋转的 6D 编码，\(w_i\) 可随预测步长衰减。
-
-- **FK 一致性残差**：令 \(\mathrm{FK}_e(\hat q_{t+i}^e)\) 为由预测关节目标经 G1 运动学（优先官方 URDF；若无法取得则用数据拟合的 FK 代理网络）得到的基座系末端位姿，定义
-
-\[
-r_{pose}^{e,i} = \left\| \log_{SE(3)}\!\left(
-\left(T_t^e \Delta\hat T_{t+i}^e\right)^{-1}
-\mathrm{FK}_e(\hat q_{t+i}^e)
-\right)\right\|.
-\]
-
-训练时可把 \(\mathcal{L}_{cons}=\sum_{e,i} r_{pose}^{e,i}\) 以较小权重加入，迫使关节流与几何流自洽；**推理时**对每个 chunk 计算 \(r_{pose}^{e,i}\)，用验证集上“预测位姿与 FK 的残差分位数”校准阈值 \(\tau_{pose}\)（初始可用 95 分位，必须随闭环效果调整）。触发时不要直接丢弃整块，而是用安全降级：
-
-```python
-def pose_gate(q_chunk, rel_pose_chunk, q_now, fk, tau_pose, max_delta):
-    # q_chunk: (K, 7) absolute joint targets for one arm
-    # rel_pose_chunk: predicted relative SE(3) poses anchored at current EE
-    residual = []
-    for i in range(K):
-        pose_pred = compose(fk(q_now), rel_pose_chunk[i])
-        pose_fk = fk(q_chunk[i])
-        residual.append(geodesic_error(pose_pred, pose_fk))
-    if max(residual) > tau_pose:
-        # 缩放关节位移而不是冻结：保持一定推进，避免完全停住
-        alpha = tau_pose / max(residual)
-        q_chunk = q_now[None, :] + alpha * (q_chunk - q_now[None, :])
-    # 数据集统计的逐帧最大关节增量/加速度限制（标量示例，实际按关节校准）
-    return rate_limit(q_chunk, q_now, max_delta)
+```
+[ĝ_{t+1:t+K}, Δp̂_{t+1:t+K}] = f_φ(h_t^w, s_{t-K:t}, u_{t:t+T_a})
+L_fwd = ||g_{t+1:t+K} - ĝ||_1/σ_g + ||Δp - Δp̂||_1/σ_p   (只在成功演示上训练)
 ```
 
-**注意**：FK 代理/官方 URDF 的 `left/right arm` 零点、夹爪偏移与数据中的 `ee_pose_gripper_base` 必须一致；先离线验证 FK 误差（mm/deg）再启用该门，否则它会成为误杀源。若无法把 FK 校准到可接受误差，降级为只用 `L_pose` 正则而不做推理门。
+在留出成功窗口上取残差分布 `q99` 作为初始阈值；任务/阶段做归一化，避免“紧夹小物体”被误判。若日志中出现真实失败，可再收集少量负样本校准；不把模拟合成负样本当真实真值。
 
-### 2.5 机制 2：关键帧情节记忆 + 自监督进度
+### B3. 验证分数、恢复状态机与固定块契约
 
-对第 \(k\) 次块边界，快编码器给出当前视觉/本体表示 \(z_k\)。维护最多 \(M=8\) 个关键帧的集合
+对每个请求块 `b`（步长 `T_a`），由侧车输出风险分数：
 
-\[
-\mathcal{M}_k=\{(z_j,\tau_j,p_j,\text{event}_j)\}_{j\le k},\quad |\mathcal{M}_k|\le M,
-\]
-
-仅当发生以下事件时插入：夹爪开/合切换；EE 短暂停顿后重新运动；腕部画面变化超过阈值；慢头触发重规划。这样一集只保留少量有信息量的历史，避免 30Hz 全量 token 膨胀。
-
-- **进度标量** \(p_k = g_\phi(z_k, \mathrm{Attn}(z_k,\mathcal{M}_k), \ell)\in[0,1]\)，以任务语言 \(\ell\) 为条件。
-- **自监督标签**来自同一示教轨迹内的时间序：对同轨迹内 \(t_1<t_2\)，应 \(p_{t_2}>p_{t_1}\)。只有抽检/规则确认该轨迹确为成功演示时，才加首帧 0、末帧 1 锚点；数据卡没有逐条成功标签 [S6]，所以未确认前只保留排序对，避免把失败/中断轨迹的末帧硬当成功。采用 pairwise ranking：
-\[
-\mathcal{L}_{prog}
-= \sum_{(t_1<t_2)\in\text{same ep}}
--\log \sigma(p_{t_2}-p_{t_1})
-+ \lambda_0 (p_{first}-0)^2
-+ \lambda_1 (p_{last}-1)^2.
-\]
-（锚点项只在确认该轨迹为成功演示时启用。）
-不输入时间索引/帧号，只输入观测/状态/记忆，防止模型直接学“越晚越大”的时间泄漏。进度仅用于**相对趋势/触发重规划**，不作为任务成功判据。
-- **停滞门**：若 \(p_k-p_{k-W}<\epsilon\) 或观测预测误差/视觉新颖性高，且慢头未在运行，则后台排入一次重规划请求；连续错判时提高冷却窗口，避免每次块边界都换计划。阈值用验证集/少量试跑校准，初始 \(W=3\) 块、\(\epsilon\) 为任务条件分布的低分位，仅作为待调参数，不写成定理。
-- 可选升级：在 8 个困难任务上对 10–20 条轨迹人工+VLM 标注阶段边界，训练 rubric 阶段头替代标量；未完成标注前不把它作为主依赖。先抽检若干轨迹的末帧是否达到任务描述，确认数据是否全部为成功演示。
-
-### 2.6 机制 3：慢规划器 / 快精修器与计划缓存
-
-- **慢规划器** \(f_{slow}\)：4–6B 级 VLM/VLA（候选 MolmoAct2、Wall-OSS-0.5、UnifoLM-WLA-1.0 的公开权重/动作专家适配；先做小规模筛选，不在本轮假定某一个一定最强）。输入任务语言、压缩画面、记忆摘要；输出计划 token \(s\)、粗粒度阶段/子目标（可选）和粗动作参考。**后台异步**，不阻塞快头；同一时间最多一个后台任务。
-- **快精修器** \(f_{fast}\)：轻量视觉-本体编码器 + 小动作头（目标 50–200M 参数），输入当前块观测、记忆摘要、最新可用计划 \(s_{j^*}\)，输出 K 步关节 chunk、夹爪开关、辅助相对位姿 chunk。训练时对 \(s\) 使用 **plan dropout**（一定概率替换为可学习空 token），使无慢计划时也能生成可用动作；初始 ep 第一块没有慢计划时直接走空 token 快头。
-- **计划缓存**：每个计划带 `version` 和 `created_step`；后台完成后原子替换 `latest_plan`。若最新计划年龄超过 TTL（初值 4 个 chunk）或停滞门触发，则异步刷新；若慢头连续两次超时/异常，设置冷却并继续使用旧计划/空 token，**禁止让 `get_action` 等待后台锁**。
-- **边界连续性**：接口会执行完整个 chunk，没有块内 overlap 观测；因此用首步速率限制、跨块缓慢混合计划（若新计划与旧计划余弦差异大，则下一块首步朝当前关节状态约束）来降低“切换计划造成抖动”。这与 RTC 的块内真实重叠不同，不能混淆 [S10]。
-
-### 2.7 机制 4：双手相对位姿约束
-
-对每一步 \(i\)，定义左右末端相对变换 \(C_i=(T_i^L)^{-1}T_i^R\)，用 FK 计算预测关节 chunk 对应的 \(\hat C_i\) 与预测 EE 头对应的 \(\tilde C_i\)。只在双手都处于闭合/共同操作阶段且两腕距离小于阈值时给较高权重（阈值按数据标定）：
-
-\[
-\mathcal{L}_{bi} = \sum_i v_i
-\left(\|\Delta \hat C_i - \Delta C_i\|_1\right),
-\quad v_i = \mathbb{1}[\text{双闭合/接近门}]\cdot w_{bi}.
-\]
-
-推理端把 \(|r_{pose}^L-r_{pose}^R|\) 与 \(C\) 残差作为告警信号：若残留显著增大，优先限制较大残差一侧的 chunk 位移并请求重规划，而不是同时修改双臂。对独立单手阶段自动降权/关闭，避免过度约束。无触觉/力传感，不能宣称接触力感知；该机制只是几何先验。
-
-### 2.8 机制 5：面向五类泛化的增广（次要）
-
-只在 P0/P1 验证后启用，且逐类 A/B：
-
-- **背景差异**：用分割模型提取机械臂/物体前景，替换背景纹理/颜色/光照；不改几何目标。
-- **干扰物**：在前景/背景合成额外静态物体；若相机内外参/深度可靠，尽量用单应/重投影保持遮挡顺序，否则仅做低风险贴图并加人工抽检。
-- **未见物品**：用公开资产库/纹理库做物体外观替换，或仅靠基座先验+官方正式评测；没有几何-物理一致的生成能力时不贸然合成。
-- **位置变化**：数据本身含随机位置；相对动作+相对位姿锚定提供归纳偏置；没有标定相机时不强行做“图像平移=目标平移”的伪标签。
-- **人为干扰**：优先把已有鲁棒性/恢复触发（进度停滞、位姿一致性告警）用于评测，而不是合成假人手视频当作真实干预；规则允许时再用遮挡/短暂消失增广。
-
-## 3. 候选创新点卡片（完整版）
-
-### P1（H1，P0）相对末端位姿锚定 + FK 一致性门
-
-- **动机**：步骤分远高于成功率、精细接触任务偏低；末端位姿已在观测/动作中；相对基准可降低绝对坐标/块内累积误差 [S4][S6][S13]。
-- **与现有差异**：WALL-OSS-0.5 已用相对 EE 动作但以单帧、32 步块为主 [S8]；GEAR-VLA 也使用相对自当前 EE 的动作 [S13]。本点不主张“首次用相对位姿”，而是把相对位姿做**辅助锚 + FK 验算门**，主输出保持 joint，并扩展为双手相对约束；以消融证明其相对纯 joint 基线的增益。
-- **技术可行性**：高。数据提供关节与 EE 位姿；有官方 URDF 就直接 FK，没有则以数据训练 FK 代理并验证精度。风险集中在坐标/旋转约定与 FK 零点。
-- **所需资源**：1×24GB 级 GPU 可做离线验证/小头训练；数据 33k episodes（约 811GB，按需流式读取）；URDF/Unitree SDK；验证集上重投影/FK 误差报告。
-- **落地步骤**：①核对 RPY→SE(3) 约定与相机/EE 变换；②训练 FK 代理或接入 URDF，验证 mm/deg 误差；③加 \(\mathcal{L}_{pose}\) 与 FK 代理；④在离线块上校准 \(\tau_{pose}\)；⑤官方/本地闭环做“纯 joint vs +pose”消融。
-- **风险与降级**：若 FK 误差大或门误触发，只保留辅助损失、不用硬门；若 joint 主输出反倒不如 `ee` 主输出，按预先定义的对照提交 `ee` 版本。
-
-### P2（H2，P0）边缘双频快慢执行
-
-- **动机**：公开的相关基座模型使用大 chunk 或高算力：MolmoAct2 10–30 步、Wall-OSS-0.5 32 步、DreamZero 48 步@30Hz 且 7Hz 需 2×GB200 [S7][S8][S9]；短块可提高块边界反应频率但要求低时延。
-- **与现有差异**：不是把模型量化后原样部署；是**请求路径上的两级解耦**：慢规划异步、快头每个 `get_action` 必算、计划缓存/空计划兜底；遵守接口整块执行约束，不宣称块内 RTC 重叠。
-- **技术可行性**：中高。快头可用冻结特征 + 小 transformer/MLP/flow head；慢头可 LoRA/仅训练动作专家；需实测并发与 p95。
-- **所需资源**：慢头候选权重 4B/6B；快头 50–200M；边缘/本地 24GB GPU（若慢头与快头共卡需压测，否则 2 卡）；缓存后的快头训练特征；av1 解码预处理。
-- **落地步骤**：①测基线（单慢头 K=8/16/32）延迟；②冻结/缓存慢头特征训练快头；③实现单线程计划缓存+单后台 worker；④扫 K={4,8,16,32} 找延迟-收益帕累托点；⑤压测 p50/p95、并发、超时/异常恢复；⑥决定是否上线。
-- **风险与降级**：评测时延/调用方式未知、GPU 争用、线程竞态。若 K=8 p95 不达标，降级 K=16/32 或同步单模型；若异步收益不显著，删掉复杂调度保留快头。
-
-### P3（H3，P1）关键帧情节记忆 + 自监督进度停滞门
-
-- **动机**：Wall-OSS-0.5 自述单帧输入制约长程时间记忆 [S8]；长任务和 94 个评分步骤需要知道已做什么；步骤分奖励中间进度 [S4]。
-- **与现有差异**：不是简单把更多帧叠进 obs（增加流量和 token），而是事件触发关键帧记忆 + 自监督进度 ranking + 仅触发重规划的门控；也不需要先有逐帧人工里程碑标签。
-- **技术可行性**：中高。数据为示教轨迹（是否全部成功需抽检），夹爪开关与 EE 轨迹可构造排序对和事件；进度头很小；主要不确定性是跨任务可比性与误触发。
-- **所需资源**：轨迹回放与特征提取（1 GPU 可起步）；记忆模块与小门控网络；可选在 8 个困难任务上人工/VLM 验证阶段边界（少量标签，非全量 33k）。
-- **落地步骤**：①按夹爪切换/EE 停顿生成事件，统计关键帧数量；②训练进度头（pairwise ranking+首尾锚）；③只把 `p` 当趋势，不直接当成功；④在长任务/停顿样本上调试；⑤与 P2 结合或单独消融；⑥若跨任务噪声大，改为每任务条件阈值或删去。
-- **风险与降级**：进度头可能主要反映时间/视觉变化而非任务进展；误触发重规划会破坏稳定执行。设冷却窗口、只在慢头空闲时触发；不显著改善就删，不硬保留。
-
-### P4（H4，P1）双手相对位姿约束
-
-- **动机**：任务集明确包含双手协调 [S1][S2]；双手相对关系是额外的物理/几何先验，可用于检测单臂漂移。
-- **与现有差异**：在每臂动作之外学习/检查左右 EE 的相对变换，并在共同持物阶段加权；不是让两只手各自独立预测。
-- **技术可行性**：中高。只需已有双肩/双腕数据；无触觉，接触阶段只能由夹爪开合+距离启发式近似。
-- **所需资源**：双倍 EE 与夹爪数据（已有）；少量训练开销；需先用数据统计确认共同闭合窗口的覆盖率。
-- **落地步骤**：①统计双手同时闭合/接近的轨迹片段；②加相对变换辅助损失；③只在双手阶段启用的推理检查；④在 4–6 个双手任务上与 P1 比较；⑤无增益则作为 P1 的子项保留为纯损失。
-- **风险与降级**：错误接触判定可能惩罚合理单手调整；无触觉时不能宣称“接触力控制”。若任务级收益不足，关闭推理门，仅保留低权重辅助损失。
-
-### P5（H5，P2）面向五类泛化的反事实增广
-
-- **动机**：赛事发布报道列出位置、干扰物、背景、未见物品、人为干扰五类泛化（二手交叉核对）[S14]；任务 JSON 的 `generalization` 明确列出 unseen/human 变体 [S4]。
-- **与现有差异**：逐类设计、逐类评估；不把普通 random crop/color jitter 当作“泛化”；仅在几何可控时做空间增广，否则降级为外观增广。
-- **技术可行性**：中。分割/深度/生成式资产需要额外模型与抽检；没有相机内外参时不能可靠做位置平移；外部预训练模型/数据使用受比赛规则与许可影响。
-- **所需资源**：离线特征/图片存储（数据约 811GB）；SAM/Depth/图像编辑模型（推理）；GPU 预处理；规则核验。
-- **落地步骤**：①先构造五类本地诊断子集（若不能构造，则只依赖官方评测）；②仅启用背景/干扰物两个最可控增广；③按轴分别 A/B；④负收益立即移除；⑤不在验证前堆叠全部增广。
-- **风险与降级**：合成伪影/域漂移、无独立泛化验证集、规则不允许外部数据、算力成本。若无法证明单轴收益，全部降级为不影响主线的离线鲁棒性测试。
-
-### P6（H6，P3，暂缓）失败检测→回滚/复位技能
-
-- **动机**：VLA-FixBench/FLARE/CycleVLA 表明故障诊断、回滚、复位/重试可提升鲁棒性 [S11]。
-- **与现有差异**：现有工作通常需要失败/扰动数据、在线 VLM 监控或复位技能库；本挑战提供的是 32 个任务的示教轨迹，数据卡未见失败/复位标签 [S6]（是否全为成功仍待抽检），因此不能直接照搬。
-- **技术可行性**：低（在本数据条件下）。需要额外生成失败、人工采集复位技能或仿真器；在线 VLM 监控还会引入显著延迟、与具体分布强耦合 [S11]。
-- **所需资源**：失败/恢复数据（当前无）、仿真或真机采集、额外推理算力、评测次数。
-- **落地步骤**：本轮只做 P3 的“停滞→重规划”，**不做学习型回滚/复位**；若 P1–P3 成功且仍有余力，再获取少量失败/复位数据做可行性探索。
-- **风险与降级**：错误回滚可能把成功轨迹变成失败；没有失败数据时强行学恢复大概率过拟合/误触发。默认不纳入主提交。
-
-## 4. 实现伪代码
-
-```python
-import os
-import threading
-import time
-from concurrent.futures import ThreadPoolExecutor
-
-import numpy as np
-
-
-class EpisodeMemory:
-    def __init__(self, cap=8):
-        self.cap = cap
-        self.items = []
-
-    def clear(self):
-        self.items.clear()
-
-    def maybe_add(self, z, event):
-        if event or len(self.items) < self.cap:
-            self.items.append((z, event, time.monotonic()))
-            if len(self.items) > self.cap:
-                self.items.pop(0)
-
-    def summary(self):
-        return self.items[-self.cap:]
-
-
-class PlanCache:
-    def __init__(self, ttl_chunks=4):
-        self.ttl = ttl_chunks
-        self.plan = None
-        self.version = -1
-        self.created_chunk = -1
-        self.lock = threading.Lock()
-
-    def get(self, chunk):
-        with self.lock:
-            if self.plan is None:
-                return None, self.version
-            stale = (chunk - self.created_chunk) > self.ttl
-            return self.plan, (self.version if not stale else None)
-
-    def put(self, plan, version, chunk):
-        with self.lock:
-            if version >= self.version:
-                self.plan = plan
-                self.version = version
-                self.created_chunk = chunk
-
-    def clear(self):
-        with self.lock:
-            self.plan = None
-            self.version = -1
-            self.created_chunk = -1
-
-
-class PACEVLA:
-    def __init__(self, encoder, fast_head, slow_planner, fk, token):
-        self.encoder = encoder
-        self.fast_head = fast_head
-        self.slow_planner = slow_planner
-        self.fk = fk
-        self.token = token
-        self.memory = EpisodeMemory(cap=8)
-        self.plans = PlanCache(ttl_chunks=4)
-        self.pool = ThreadPoolExecutor(max_workers=1)
-        self.worker_busy = False
-        self.worker_lock = threading.Lock()
-        self.chunk = 0
-        self.generation = 0
-        self.prev_p = None
-        self.progress_hist = []
-
-    @property
-    def metadata(self):
-        return {
-            "control_space": "joint",
-            "obs_delta_indices": {
-                "observation.language": [0],
-                "observation.images.cam_left_high": [0],
-                "observation.images.cam_right_high": [0],
-                "observation.images.cam_left_wrist": [0],
-                "observation.images.cam_right_wrist": [0],
-                "observation.state.left_arm": [0],
-                "observation.state.right_arm": [0],
-                "observation.state.left_ee_pose_gripper_base": [0],
-                "observation.state.right_ee_pose_gripper_base": [0],
-                "observation.state.left_gripper": [0],
-                "observation.state.right_gripper": [0],
-                "observation.state.lower_body": [0],
-            },
-            "image_resize": {
-                "observation.images.cam_left_high": [240, 320],
-                "observation.images.cam_right_high": [240, 320],
-                "observation.images.cam_left_wrist": [160, 160],
-                "observation.images.cam_right_wrist": [160, 160],
-            },
-            "action_chunk_size": 8,
-            "token": self.token,
-        }
-
-    def reset(self):
-        self.generation += 1
-        self.chunk = 0
-        self.memory.clear()
-        self.plans.clear()
-        self.progress_hist.clear()
-        self.prev_p = None
-        return {"ok": True}
-
-    def _maybe_start_slow(self, snapshot, chunk, generation):
-        with self.worker_lock:
-            if self.worker_busy:
-                return
-            self.worker_busy = True
-
-        def run():
-            try:
-                plan = self.slow_planner(snapshot)  # 只读快照，绝不阻塞 get_action
-                if generation == self.generation:
-                    self.plans.put(plan, generation, chunk)
-            except Exception:
-                pass  # 保持旧计划/空计划，保证主路径可用
-            finally:
-                with self.worker_lock:
-                    self.worker_busy = False
-
-        self.pool.submit(run)
-
-    def get_action(self, obs):
-        self.chunk += 1
-        # 1) 快路径编码与事件记忆
-        z = self.encoder(obs)  # 当前帧图像/本体特征
-        event = detect_event(obs)  # 夹爪切换/停顿后重启/大视觉变化
-        self.memory.maybe_add(z, event)
-        mem = self.memory.summary()
-
-        # 2) 自监督进度标量（只用于趋势/触发，不作成功判据）
-        progress = self.fast_head.progress(z, mem, obs["observation.language"])
-        self.progress_hist.append(progress)
-        stagnant = len(self.progress_hist) >= 3 and (
-            progress - self.progress_hist[-3] < 0.01  # 阈值待校准
-        )
-
-        # 3) 计划缓存：绝不等待后台慢头
-        plan, age_ok = self.plans.get(self.chunk)
-        need_plan = (plan is None) or (age_ok is None) or stagnant
-        if need_plan and self.worker_busy is False:
-            snapshot = make_slow_snapshot(obs, mem)
-            self._maybe_start_slow(snapshot, self.chunk, self.generation)
-
-        # 4) 快头在块边界输出短 chunk；无计划时用空计划兜底（训练时有 plan dropout）
-        q_chunk, grippers, pivot, rel_pose = self.fast_head(
-            z, mem, plan, obs
-        )
-
-        # 5) FK 位姿一致性门 + 关节速率限制；触发时不阻塞、不丢整个任务
-        q_chunk = self.pose_gate_all_arms(
-            q_chunk, rel_pose, obs, self.fk
-        )
-        q_chunk = rate_limit(q_chunk, obs)
-
-        # 6) 严格按提交契约返回（所有动作 (K, dim)，meta.token 是标量 str）
-        act = {
-            "meta.token": self.token,
-            "action.left_arm": q_chunk[:, 0, :].astype(np.float32),
-            "action.right_arm": q_chunk[:, 1, :].astype(np.float32),
-            "action.left_gripper": grippers[:, 0:1].astype(np.float32),
-            "action.right_gripper": grippers[:, 1:2].astype(np.float32),
-            "action.pivot": pivot.astype(np.float32),
-        }
-        return act
+```
+r_b = mean_{j=1..K} ( |g_{t+j} - ĝ_{t+j}| / σ_g )  （在 close/hold/transport 阶段加权）
+a_b = 1[ r_b > q99_success 连续两请求块，且 相位 ∈ {closing, hold, transport} ]
 ```
 
-说明：`pose_gate_all_arms`、`rate_limit`、`detect_event`、`fast_head.progress` 均为待实现的接口级钩子；`action.pivot` 的 7 维数据定义见 S6，但评测控制语义与参考数值必须先从数据/RULES 确认，不能照抄示例中的全零。`reset()` 用 generation 拒绝旧 worker 的结果；正式实现还需在 episode 结束后安全回收/复用 worker。上述骨架故意把慢头放在独立 worker 中，任何慢头异常都回退到缓存/空计划。
+策略：
 
-## 5. 实验设计
+- 正常请求：从每端口的长计划缓存消费 `T_a` 步返回，形状永远为 `(T_a, ...)`；
+- 触发恢复：进入 `RECOVER` 状态机（跨多个请求块完成，每块仍恰好 `T_a` 步）：
+  1. `OPEN`：开爪并清除当前计划缓存；
+  2. `RETREAT`：沿最近接近方向的逆向小退避（位置阈值可配置，不超出安全包络）；
+  3. `REGRASP`：用当前观测重启子任务/调用底座得到新的抓取动作，或用 I3 候选 `g*` 替换；
+  4. `VERIFY`：重新计算开度/位移残差，成功则累计 `retry` 并回到任务计划，失败则 `B` 用尽后退出；
+- 恢复预算：`B ≤ 2`，总恢复时间 `T_rec ≤ 0.15 × 180s`（先按 27 秒上限实现，实际可按任务调整）；超过预算返回保守/原计划切片，避免死循环；
+- **硬件故障分支**：若连续两个块出现 `|Δu_g|` 明显但 `|Δg|` 与 EEF 均无响应，且任务无进展，标记 `HW_FAULT`；不重复重抓（无法修复硬件），只尝试对侧手可行任务或优雅结束，并记录证据；
+- 计划刷新：WAM 长计划 `H` 步（例如 16/32）每 `M=H/T_a` 次正常请求刷新一次；若检测到相位切换、复位、恢复结束或语言子任务切换，则强制刷新。所有缓存按端口隔离，`policy_reset` 清空状态机、残差累计器和计划。
 
-| 编号 | 问题 / 组别 | 主要指标 | 判定 / 降级 |
-|---|---|---|---|
-| E1 | 接口合规与观测映射：本地 `example_env`、回放若干 episode；验证 token、shape、key mapping、`action.pivot`、RPY 约定 | 校验错误数=0；逐帧映射误差 | 任一项不通过不得提交；先修正再训练 |
-| E2 | 基线：候选基座（UnifoLM-WLA-1.0 / MolmoAct2 / Wall-OSS-0.5 的小规模筛选）+ joint chunk，K=8 | 离线动作误差、官方成功率/步骤分（若评测次数允许） | 选出单一最强基座与合理 K，不并行堆所有基座 |
-| E3 | P1：基线 + \(\mathcal{L}_{pose}\) + FK 辅助；随后 + 推理门 | FK 残差中位数/p95；成功率、步骤分 | 若离线残差改善但闭环无增益，保留辅助损失、不放硬门 |
-| E4 | 块长前沿：K=4/8/16/32（离线动作 fit + 延迟；有机会时官方） | p50/p95 延迟、成功率、步骤分、关节平滑度 | 选延迟-收益帕累托点；预计过短 K 反而受推理延迟拖累 |
-| E5 | P3：加关键帧记忆 + 进度停滞门（与 P2 分开消融） | 长任务步骤分；重规划次数；误触发/任务时长；成功/失败 | 若只增加调用但不提高步骤分/完成率，删减记忆或只做诊断 |
-| E6 | P2：同步单模型基线 vs 异步慢头 + 快头缓存；测有/无慢头并发 | 端到端 p95/p99、deadline miss、成功率/步骤分 | p95 超预算则降级到更长 K/单模型；异步收益不显著则砍掉 |
-| E7 | P4：仅双手任务加相对位姿约束/门 | 双手任务成功率/步骤分；单臂任务回归 | 单臂回归或双手收益不显著则关闭推理门 |
-| E8 | P5：五类增广逐轴 A/B（至少背景/干扰物；其余视可控性） | 各自轴的官方/本地指标；训练稳定性 | 逐轴保留正收益，负收益立即移除；不在主线上堆无证据增广 |
-| E9 | 诊断性失败分析：保存成功/失败片段（遵循规则），聚类失败阶段 | 失败阶段分布、停滞/位姿残差相关性 | 为下一轮提供依据；不把事后分析当因果证据 |
+### B4. 抓取位姿规划头（I3，可选）
 
-**统计与可复现**：固定训练/评测种子（若评测器支持）；同一配置用配对 episode 或重复运行；报告成功率时给 Wilson 区间、步骤分给 bootstrap CI；不同评测次数有限时明确“探索性结果”，不宣称显著。官方排行榜是唯一严格的真机泛化证据，离线只能验证拟合、几何一致性和时延 [S1]。
+从演示闭合事件 `t_s` 提取目标 `g^*_t=(p_t, R_t, w_t)`。侧头预测 `ĝ_t=(p̂_t,R̂_t,ŵ_t)` 与置信度 `c_t`：
 
-## 6. 资源与路线图
+```
+L_pose = SmoothL1(p̂, p) + λ_R·arccos((tr(R̂ᵀR)-1)/2)
+```
 
-### 6.1 资源估算（粗略，待实际环境校准）
+运行时仅在 `a_b` 触发或侧头与底座隐含闭合位姿差 `> δ_pose` 时使用：
 
-- **数据**：32 任务、约 33,276 episodes、18.3M 帧、四路 AV1、约 811GB [S6]。预处理先抽关键帧/分块缓存；不要把 18.3M 帧全部解码进内存。先在全 32 任务上做人/夹爪事件统计，再训练。
-- **慢头**：优先使用公开权重加 LoRA/新动作专家而非全参微调；参考 MolmoAct2 bimanual YAM 微调约 2,304 H100 小时 [S7]，说明全参预算不可轻视。UnifoLM-WLA 宣称提供单卡 24GB 微调路径 [S12]，但仍需自行验证其 UniBot 表现（无榜单名次）。
-- **快头**：50–200M 级别、冻结视觉特征缓存训练，预计 1–2 张 24GB GPU 数天可完成原型；若需频繁在线编码四路图，再决定是否蒸馏小视觉编码器。
-- **推理/边缘**：1×24GB GPU 或 2×24GB（快/慢分离）；目标是 K=8 时快路径 p95 <100ms（待测，不是承诺）；慢路径后台目标 <1s 且可跨越多个 chunk 完成。若目标硬件更弱，必须提高 K 或量化/降参。
-- **人工/评测**：网络带宽下四路 240×320/160×160 图像每块传输；官方提交次数/token/评测排队规则需从手册确认（目前尚未读到手册正文）。
+```
+g* = argmax_{g ∈ N(ĝ) ∪ 缓存抓取候选} S_fwd(g)
+```
 
-### 6.2 路线图与阶段门
+`S_fwd` 由 B2 前向模型的残差（越小越好）加可达性/平滑惩罚构成；`N(ĝ)` 为平移（约 0.5–2cm）与姿态的小扰动候选。首版不做真实点云抓取，不调用外部抓取检测大模型；若底座是 `joint` 空间，先跑通 `ee` 分支或实现 IK 适配再上线。
 
-| 阶段 | 时间（建议） | 工作 | 通过门（建议） | 失败时降级 |
+## C. 实现蓝图（建议目录/对象）
+
+1. **Event Compiler（离线）**：读 LeRobot parquet 的状态/动作/元信息；按 B1 生成 `events/{task}/{episode}.parquet`（事件时间、左右臂、宽度、置信度、EEF 闭合位姿）；抽样解码腕部/高位视频用于视觉侧车；输出可复核统计。
+2. **Base Adapter**：加载底座（π0.5 / GR00T / FLUX 等）；声明控制空间、`T_a`、`obs_delta_indices`、`image_resize`；每次推理返回 `H` 步计划 + 事件 logits/宽度预测（若底座不支持事件头，先接外部共享侧头）。
+3. **GEC Runtime（CPU 快通路）**：每端口 `EpisodeContext` 保存短历史、计划缓存、残差、恢复状态机、重试计数；共享只读的侧车权重；所有数组 CPU float32；目标单次新增开销 ≤10ms。
+4. **Port Gateway / 共享底座**：按官方 `N` 暴露 `8765..8765+N-1`；每端口独立会话与 token 校验；如共享 WAM，设置中心批处理队列（每端口单独请求、结果不交叉），并监控队列时延；`policy_reset` 只清理对应端口。
+5. **Recovery Controller**：实现 B3 状态机；输出严格为 `(T_a,...)`；恢复块期间禁用原计划；记录“触发原因/动作/结果/耗时”；有总时间与重试上限。
+6. **Optional GPA Head**：B4 模型；默认关闭，离线验证有收益再打开；与底座共享参数或作为同文件内共享模块，不建任务特化子模型。
+
+核心伪代码（单端口请求，固定 `T_a`）：
+
+```
+get_action(obs):
+    ctx = contexts[port_id]
+    ctx.update_history(obs)
+    ev = event_head(obs)                 # 相位 logits, 闭合宽度预测
+    risk = gfm_risk(ctx, ev)             # B2/B3 残差 + 连续块阈值
+    if ctx.state == RECOVER:
+        chunk = ctx.recovery.next_chunk(obs, ev, T_a)
+        return pack(chunk, metadata_token, T_a)
+    if risk.hw_fault:
+        ctx.record_hw_fault(); chunk = ctx.plan_buf.pop_or_safe(T_a)
+        return pack(chunk, metadata_token, T_a)
+    if risk.grasp_failure and ctx.retries < B:
+        ctx.start_recovery(obs, ev, risk)
+        return pack(ctx.recovery.next_chunk(obs, ev, T_a), metadata_token, T_a)
+    if ctx.plan_buf.empty() or risk.force_replan or ctx.subtask_changed:
+        ctx.plan_buf = base_policy.plan_long(obs, task_prompt=obs["observation.language"])
+    chunk = ctx.plan_buf.consume(T_a)     # 可叠加 I3 residual；形状固定
+    return pack(clip_safe(chunk), metadata_token, T_a)
+```
+
+## D. 实验矩阵与判据
+
+| 编号 | 问题 | 数据/设置 | 主指标 | 初步通过/终止线 |
 |---|---|---|---|---|
-| P0 合规与基线 | 1–2 周 | 读全 README/手册；本地回放 E1；确认 action.pivot、相机映射、RPY；训练/适配 joint 基线；测延迟 | 接口 0 错误；有一个可复现 baseline 指标 | 先解决契约问题，不进入花哨模块 |
-| P1 位姿锚定 | 2–4 周 | FK 代理/URDF 校准；P1 训练；E3/E4；首轮官方或本地闭环 | 位姿残差可解释且闭环不劣于基线；有正收益迹象 | 去掉硬门，保留辅助损失或换 ee 对照 |
-| P2 边缘双频 | 4–8 周 | 快头+计划缓存+异步慢头；E6；延迟压测 | K 选择满足时延边界；整体成功率/步骤分不下降且长任务有增益 | 回退同步单模型/较长 K |
-| P3 记忆与取舍 | 8–12 周 | P3 关键帧进度门；P4 双手约束；P5 单轴增广；E5/E7/E8 | 至少一个增强在长任务/困难任务上稳定正收益 | 砍掉不达标模块，保留 P1/P0 |
-| 暂缓 | 本轮不做 | P6 学习型回滚/复位 | 先有失败/复位数据与额外评测预算 | 只保留停滞触发重规划 |
+| E1 事件编译器审计 | 规则能否从 32 个成功演示稳定提取共享抓取事件？ | 32 任务各随机 3 个抓取周期（96 周期）人工标注；另看每任务事件覆盖率 | 边界 F1@±3 帧；相位 Cohen's κ；宽度误差 | F1 ≥0.90 才进入 I1 主训练；<0.80 停用事件监督主贡献 |
+| E2 事件/前向侧车离线 | 事件头和 GFM 是否跨任务可校准？ | 留出 episodes + leave-one-task-out；成功窗口校准阈值；仿真/受控扰动构造负例仅作诊断 | 事件 macro-F1；开度/位移 MAE；异常 AUROC/AUPRC（负例来自仿真需单列）；阈值留出覆盖率 | 成功窗口误报 ≤1%（先用保守阈值）；事件头在留出任务不坍塌 |
+| E3 恢复回放/仿真 | 误触发/真实抓取失败能否被状态机救回？ | 回放受控失败（漏夹、打滑、物体移位）和本地 G1/Isaac 子集；基线固定 T=16 | 检测延迟（请求数）；恢复成功率；误触发率；步骤分变化；恢复耗时 | 可恢复失败救回 ≥30%；误触发 ≤10%；否则降级为仅监控 |
+| E4 抓取规划头 | 闭合位姿残差是否值得学？ | 离线测底座预测闭合位姿 vs 演示闭合位姿；联合训练/残差注入 | 位置/旋转误差；加入后离线/仿真收益 | 无显著可修正空间则取消 I3 主贡献 |
+| E5 在线配对 A/B | 整体是否提升 UniBot 的 SR 与步骤分？ | 同底座：T=16 固定、T=8 固定、T=4 固定、GEC-R(T=8/4)、仅子任务/事件提示；32 任务聚合；能重复则多槽位 | 平均成功率、平均步骤分、每任务配对差值、恢复事件数、p95 时延 | 相对 T=16：ΔSR ≥ +3pp 或 ΔStep ≥ +5（本地/仿真）；官方 10 次/任务只作低置信汇总 |
+| E6 系统与并发 | 8 端口共享底座是否稳定、隔离、合规？ | 本地模拟 N=8 连接；并发 `reset`/`get_action`；注入网络抖动 | p50/p95/p99 时延；队列等待；端口串扰数；动作异常/超时率；存储占用 | 零串扰；p95 额外开销 ≤20% 或 ≤50ms（以本地基线校准）；无异常动作 |
 
-## 7. 风险登记与触发器
+**总基线对照**：`Base(T=16, 原提示)`、`Base(T=8)`、`Base(T=16)+subtask`、`Base+事件监督（无恢复）`、`Base+事件监督+GVR`、`GVR+GPA`。核心消融要能回答：提升来自**事件监督**、**验证/恢复**还是**单纯减少 T 带来的重规划**。
 
-| 编号 | 风险 | 严重度 | 触发信号 | 缓解/降级 |
-|---|---|---|---|---|
-| R1 | 接口/数据映射错误：`pivot` 语义、RPY 约定、相机左右/高低、token | 高 | E1 校验失败；回放 EE 位置/视频错位 | 先做逐帧对齐和本地 `example_env`；未确认前不提交；准备 `ee` 对照 |
-| R2 | 评测调用频率/超时/实时约束与假设不符 | 高 | 正式/本地 p95 超过块时长；请求被拒/超时 | 查手册、实测；提高 K、同步化、量化；记录降级配置 |
-| R3 | 异步慢头并发导致快头 p95 抖动或竞态 | 高 | 有慢头 p95 明显高于无慢头；chunk 重复/陈旧计划 | 单 worker+版本号+锁外推理；优先级/隔离 GPU；TTL 和超时；默认缓存兜底 |
-| R4 | FK/旋转/零点误差导致位姿门误杀 | 中高 | 离线 FK 残差异常；门触发率过高且动作停滞 | 先验证 FK；校准阈值；改用辅助损失；门仅缩步不冻结；记录触发率 |
-| R5 | 进度头学成时间/外观捷径，跨任务失灵 | 中 | 失败片段进度仍单调涨；重规划误触发多 | 不输入时间/帧号；任务条件化；只用趋势；人工抽检；无收益删掉 |
-| R6 | 规则/许可/数据合规：允许的外部基座、外部数据、token 与提交次数 | 中高 | 手册条款与计划冲突；没有 token/评测预算 | 先读手册并邮件确认；只用明确允许资源；保留纯 UniBot 数据/公开权重最小方案 |
-| R7 | 相对位姿对当前状态过度敏感/块间漂移 | 中 | 接触任务位置误差/反馈振荡；相对块残差随块增大 | 验证相对锚与绝对/关节混合；限制每块位移；块边界重新锚；检查数据速度分布 |
-| R8 | 增广/世界模型生成伪影导致域漂移 | 中 | 增广轴上验证反而下降；合成物体物理不合理 | 逐轴 A/B，负收益移除；无几何标定时只做外观增广；优先官方评测 |
-| R9 | 缺少失败/接触力数据，恢复能力被高估 | 中高 | 失败后反复停滞/错误回滚；无失败数据验证 | 本轮只做重规划与保守限幅；不宣称接触力控制；P6 暂缓 |
+**统计与报告**：按任务报告配对 `ΔSR/ΔStep` 与 bootstrap 95% CI；记录检测/恢复事件为过程指标（比最终成功率更敏感）；明确官方 10 runs/task 的方差限制，避免用单次总分宣称显著。TabTabTab 的基准分析（17% 翻转率、5% 假阳性、80% 功效）表明 100 episodes 才能分辨约 12pp 差异 [S12]，因此官方分数只能作为多任务聚合证据之一。
 
-## 8. 迭代钩子（下一轮需要回填的结论）
+**风险登记与降级**：
+- 事件弱标签噪声大 → 只对高置信标签做监督，事件头作为辅助而非唯一奖励；E1 失败就退回纯 GVR 规则阈值；
+- 误触发/延迟导致 180s 预算耗尽 → 限 B、限总恢复时间、先回放校准；E3 不过线就关闭在线恢复；
+- 小 `T_a` 造成网络/时延抖动 → E6 测量并回退到 16；用户配置选型；
+- 硬件损坏被误判为可恢复失败 → `HW_FAULT` 分支与日志证据；不浪费重试；
+- 单模型规则/合规 → 所有头共享、无任务特化、无外部按任务模型；若规则更严格，只保留底座内部共享事件头/规划头；
+- 相机/光照变化 → 事件侧车以本体信号为主、腕部视觉降权；用多机位/背景扰动测试；不把仿真混合训练作为默认。
 
-1. 实测 `action.pivot`、RPY、相机映射和评测调用节拍，并写清来源/实测日志。
-2. 用 E1/E2 决定：是否继续 K=8、joint 是否优于 ee、哪个公开基座值得适配。
-3. 用 E3/E4 的结果决定 P1 的保留形式（辅助损失/硬门/放弃）与 K。
-4. 用 E6 的 p95 与 success/step 曲线决定 P2 是否留下；只有 P2 快路径能稳定压进预算才保留异步慢头。
-5. 用 E5/E7/E8 逐项淘汰；把经验证的模块并入下一版，未验证的保持待办，不把设想写成结论。
+## E. 资源、排期与里程碑（估算，非官方要求）
 
-> **当前一句话押注**：先把“joint 主输出 + 相对 SE(3) 末端位姿辅助锚定/FK 一致性门 + 短块”做到可提交、可消融；上下文关键帧记忆与边缘双频是第二、第三层增强，失败回滚本轮不做。
+- **数据与存储**：约 811GB 原始数据集；事件索引仅状态/动作，约 <1GB；按需抽取的视觉特征缓存预留约 50–100GB；不把全部视频一次性解码进内存。
+- **算力**：底座微调若用 π0.5/GR00T 类 3–5B 模型，按 4–8×A100/H100 40–80GB、1–3 天量级估算；7B WAM 全长训练按 8×H100 数天估算；事件/前向侧车 ≤5M 参数，单张 24GB GPU 数小时可完成首版；最终以实际底座和框架为准。
+- **评测资源**：本地仿真/回放 CPU+单 GPU；真机需要自有 G1 或官方评测槽位；官方 `N` 个端口与每任务 10 次设置需要在部署前做 8 端口模拟。
+- **排期（按 8–10 周）**：
+  - W0–2：E1 事件编译器 + 数据审计 + 复现基线接口/延迟；
+  - W2–4：E2 事件头/GFM 离线训练与校准；E6 基本端口 wrapper；
+  - W4–6：E3 恢复状态机与回放/仿真实验；确定 `T_a`；
+  - W6–8：E4 规划头小试验（可选）；E5 小规模真机/官方槽位配对试验；
+  - W8–10：全 32 消融、失败分析、最终提交包与报告。
+- **里程碑门**：M1 E1≥0.90；M2 E2 留出校准且无跨任务坍塌；M3 E3 救回≥30% 且误报≤10%；M4 E5 达到步骤分/成功率门槛；未过门则缩小贡献范围而不是硬上线。
+
+## F. 待补核实项
+
+1. 通过官方渠道或可访问镜像补齐飞书规则全文（是否对多模型/辅助规划器有更严格“单模型”定义，当前只能从公开参赛方案推断多组件被接受）。
+2. 确认官方评测的 `N`、实际每步频率/动作块执行时序、网络时延基线；这决定 `T_a` 默认值。
+3. 在 32 任务全量数据上统计事件分布、双臂/特殊任务（FoldTowel、ZipUp、SyringeWaterTransfer、Unlock）的事件覆盖率；决定事件集是否需要 `insert`/`handoff` 子类。
+4. 获取或构造真实失败日志（当前只有公开的夹爪硬件故障案例，不等于抓取失败数据）；在没有负样本前不报告“真实 AUROC”。
 <!-- ARTIFACT:END -->
