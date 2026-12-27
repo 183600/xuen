@@ -335,9 +335,11 @@ def _validate(cfg: Config) -> None:
     _validate_str_field("extra_notes", cfg.extra_notes)
     if os.name == "nt":
         if cfg.agent.command:
+            _validate_command_placeholders("agent.command", cfg.agent.command)
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
+            _validate_command_placeholders("rounds.judge_command", cfg.rounds.judge_command)
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
@@ -524,7 +526,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     规则：
     1. 若命令里不含有效的 ``$prompt`` 或 ``$prompt_file``（考虑 $ 转义），
-       抛 ValueError，提示「必须包含会被实际替换的占位符」。
+       直接返回（占位符校验交给 _validate_command_placeholders）。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
     3. 若命令里使用 ``$prompt``（未转义），在 Windows 下抛 ValueError，
@@ -534,16 +536,28 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
     has_placeholder, is_prompt = _has_valid_placeholder(command)
-    _META_RE = re.compile(r'[&|<>"`]')
-    resolved = os.path.realpath(workspace)
-    resolved_has_meta = _META_RE.search(resolved)
+
     if not has_placeholder:
-        if not resolved_has_meta:
-            raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
         return
+
     if os.name != "nt":
         return
+
     if is_prompt:
         raise ValueError(field)
-    if resolved_has_meta:
+
+    _META_RE = re.compile(r'[&|<>"`]')
+    resolved = os.path.realpath(workspace)
+    if _META_RE.search(resolved):
         raise ValueError(f"{field}: 元字符")
+
+
+def _validate_command_placeholders(field: str, command: str) -> None:
+    """Validate that command has a valid $prompt/$prompt_file placeholder.
+    
+    This is called on Windows to reject commands that don't have a valid
+    placeholder that will be replaced with the prompt file path.
+    """
+    has_placeholder, _ = _has_valid_placeholder(command)
+    if not has_placeholder:
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
