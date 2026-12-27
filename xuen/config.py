@@ -1,4 +1,4 @@
-"""配置管理模块：解析 YAML 配置文件、校验配置合法性、Windows 命令元字符校验。
+"""配置管理模块：解析 YAML 配置文件、校验配置合法性、Windows cmd 元字符校验。
 
 主要暴露接口：
 - Config, AgentConfig, WordsConfig, LoopConfig, RoundConfig, PromptConfig：配置数据类
@@ -73,10 +73,10 @@ class PromptConfig:
 
 @dataclass
 class Config:
-    agent: AgentConfig
-    rounds: RoundConfig
-    words: WordsConfig
-    loop: LoopConfig
+    agent: AgentConfig = field(default_factory=lambda: AgentConfig(command=""))
+    rounds: RoundConfig = field(default_factory=RoundConfig)
+    words: WordsConfig = field(default_factory=WordsConfig)
+    loop: LoopConfig = field(default_factory=LoopConfig)
     tui: bool = True
     color: bool = True
     workspace: str = "./workspace"
@@ -185,27 +185,15 @@ def _load_config_from_dict(data: dict[str, _Any]) -> Config:
     )
 
     # --- tui, color, workspace, extra_notes, prompt ---
-    # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1
-    # 其他类型（list、str、其它整数）将由 _validate 来拒绝
+    # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1。
+    # 其他类型（list、str、其它整数）将由 _validate 来拒绝。
+    # 使用 _parse_bool_field 统一布尔字段的 YAML 类型归一化逻辑。
     tui_raw = data.get("tui")
-    if isinstance(tui_raw, bool):
-        tui = tui_raw
-    elif isinstance(tui_raw, int) and not isinstance(tui_raw, bool):
-        tui = tui_raw in (1,)
-    else:
-        tui = bool(tui_raw) if tui_raw is not None else True
-
-    # color 字段：额外处理字符串 "off" → False
+    tui = _parse_bool_field("tui", tui_raw, True)
     color_raw = data.get("color")
-    if isinstance(color_raw, bool):
-        color = color_raw
-    elif isinstance(color_raw, str) and color_raw == "off":
-        color = False
-    elif isinstance(color_raw, int) and not isinstance(color_raw, bool):
-        color = color_raw in (0,)
-    else:
-        color = bool(color_raw) if color_raw is not None else True
+    color = _parse_color_field(color_raw)
 
+    # workspace 与 extra_notes：直接按原样转字符串
     workspace = str(data.get("workspace", "./workspace"))
     extra_notes = str(data.get("extra_notes", ""))
     prompt_data = data.get("prompt", {}) or {}
@@ -228,6 +216,27 @@ def _load_config_from_dict(data: dict[str, _Any]) -> Config:
 # ---------------------------------------------------------------------------
 # _validate
 # ---------------------------------------------------------------------------
+
+
+def _parse_bool_field(name: str, raw: object, default: bool) -> bool:
+    """校验并归一化布尔字段：只接受 Python bool（True/False）或整数 0/1。"""
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        if raw in (0, 1):
+            return raw == 1
+    return default
+
+
+def _parse_color_field(raw: object) -> bool:
+    """校验并归一化 color 字段：接受 bool、'off' 字符串，或整数 0/1。"""
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw == "off":
+        return False
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return raw == 0
+    return True
 
 
 def _validate(cfg: Config) -> None:
