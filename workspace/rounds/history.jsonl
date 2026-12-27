@@ -20138,3 +20138,6 @@
 {"event": "candidate", "id": "20261227-125718-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 12:57:18"}
 {"event": "verdict", "id": "20261227-125718-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-27 12:57:18"}
 {"event": "restored", "round": 1, "why": "候选待评分", "best": "20261227-124316-r1", "changed": ["idea", "artifact"], "ts": "2026-12-27 12:57:18"}
+{"event": "candidate", "id": "20261227-131430-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-27 13:14:30"}
+{"event": "verdict", "id": "20261227-131430-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-27 13:14:30"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261227-124316-r1", "changed": ["idea", "artifact"], "ts": "2026-12-27 13:14:30"}
