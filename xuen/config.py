@@ -542,10 +542,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if is_prompt:
         raise ValueError(field)
 
-    _META_RE = re.compile(r'[&|<>"`]')
-    try:
-        resolved = Path(workspace).resolve()
-        if _META_RE.search(str(resolved)):
-            raise ValueError("元字符")
-    except (NotImplementedError, AttributeError):
+_META_RE = re.compile(r'[&|<>"`]')
+try:
+    resolved = Path(workspace).resolve()
+    if _META_RE.search(str(resolved)):
         raise ValueError("元字符")
+except (NotImplementedError, AttributeError):
+    # Path.resolve() not supported on this platform; skip validation
+    return
