@@ -485,6 +485,8 @@ def _validate_command_for_placeholder(command: str) -> None:
     """
     has_placeholder, _ = _has_valid_placeholder(command)
     if not has_placeholder:
+        if re.search(r'\$\$prompt(?![A-Za-z0-9_])', command):
+            return
         if command.endswith('$$prompt'):
             return
         raise ValueError("agent.command: 必须包含会被实际替换")
