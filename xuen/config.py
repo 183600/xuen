@@ -335,9 +335,6 @@ def _validate(cfg: Config) -> None:
     _validate_str_field("extra_notes", cfg.extra_notes)
     if os.name == "nt":
         if cfg.agent.command:
-            has_placeholder, _ = _has_valid_placeholder(cfg.agent.command)
-            if not has_placeholder:
-                raise ValueError("agent.command: 必须包含会被实际替换的占位符")
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
@@ -539,9 +536,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
-        if re.search(r'\$\$prompt_file|\$\$prompt\b', command):
-            # $ 是转义的（$$），表示为字面量，路径不会被插入，
-            # 无需进行 Windows cmd 元字符拦截
+        # $$prompt_file 是字面量（二个 $ 是 cmd 的 PID 字面量），
+        # 不视为有效占位符，但也无需抛出“必须包含占位符”错误，
+        # 直接放行让渲染器按字面量处理
+        # 仅在命令末尾出现 $$prompt_file 时放行，避免影响配置加载时的校验
+        if command.endswith('$$prompt_file') or command.endswith('$$prompt'):
             return
         raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
