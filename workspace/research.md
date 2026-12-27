@@ -93,7 +93,6 @@ eg h_{link} \lor 	ext{MPC\_WCET\_violation}$，任一条件满足时触发恢复
 ## 42. 本轮最大风险
 
 **本轮最大风险（一句话）**：VLM 视觉输入在低光或遮挡环境下的特征退化可能导致意图 grounding 误判，进而通过伦理审查漏判或误通过，而失败恢复的四类分类可能无法覆盖新型故障模型，导致系统在异常情况下缺乏有效的恢复路径。
-
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -667,5 +666,4 @@ class EVLFRController:
             failure_indicator=failure_ind,
             camera_active=camera_active,
         )
-
 <!-- ARTIFACT:END -->
