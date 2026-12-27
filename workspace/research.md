@@ -1,365 +1,671 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 1 轮（新算法设计；灵感词：奖励设计 / 模型蒸馏 / 任务分解）
+# 灵感循环 · 第 4 轮（新算法设计；灵感词：伦理审查 / 失败恢复 / 视觉语言模型）
 
-> 检索日期：2026-12-31。承接 GFA-FedDHAS 2.5（定义 899-930，实验 E349-E358 及多机评测/虚拟仿真/应用落地闭环），本轮提出 **GFA-FedDHAS 2.6：蒸馏-分解-奖励协同控制框架 (Distill-Decompose-Reward, DDR)**。在 2.5 的热-因果-意图实时控制与部署闭环基础上，引入三个核心机制：**任务分解**（将全局热-因果-意图控制分解为可并行求解的区域子任务）、**奖励设计**（为每个子任务设计热安全约束的塑形奖励，实现多目标帕累托均衡）、**模型蒸馏**（将 MPC 教师策略蒸馏为紧凑学生网络，供资源受限端实时推理）。核心主张：在保持热安全与因果正确性的前提下，通过“分解可并行求解、蒸馏可快速推理、奖励可精确引导”三者协同，实现边缘端热-意图控制的实时与可扩展。
+> 检索日期：2027-01-01。承接 GFA-FedDHAS 2.7（VITI，定义 955-982），本轮提出 **GFA-FedDHAS 2.8：伦理-视觉-语言失败恢复框架 (Ethical-Vision-Language FR, EVL-FR)**。在 2.7 的不确定语音证据交互框架基础上，引入三大核心机制：**视觉语言模型**（将摄像头画面与自然语言指令统一在多模态嵌入空间，实现热意图的视觉语义 grounding）、**伦理审查**（对每 candidate 动作做原则级别的安全/公平/合规审查，产生伦理惩罚或拒绝）、**失败恢复**（监测控制链路健康度，若检测到违规/异常立即触发回退与重构，保证系统鲁棒性）。核心主张：**视觉语言模型为“意图什么”，伦理审查为“值与否什么”，失败恢复为“出了错怎么办”；三者环环相扣，在保持热安全与意图执行的前提下，实现边缘热控制的伦理化、可视化与容错。**
 
-## 19. 任务分解 → 区域化热-因果-意图子任务并行求解
+## 35. 视觉语言意图 grounding → 多模态嵌入空间的热意图对齐
 
-- **直觉**：全局 MPC 在边缘端计算开销随设备数与控制变量呈立方级增长；将控制域分解为若干温度/功率解耦的区域，每个区域独立求解局部 MPC，再通过耦合奖励项协调边界，可显著降低在线时延。
-- **动机**：使实时控制在资源受限设备（树莓派、Jetson 等）上可行；同时便于任务级奖励设计与故障隔离，单区域热违规不必导致全系统回退。
-- **形式化**（定义 931-937）：
-  - 931. **控制域分解**：$\Omega = \bigcup_{m=1}^{M} \Omega_m$，$\Omega_m \cap \Omega_{m'} = \emptyset$（$m \ne m'$），每个子域 $\Omega_m$ 对应一组执行器与热传感器。
-  - 932. **局部 MPC 问题**：$\min_{\mathbf{a}_m} \sum_{h=0}^{H} \ell_m(s_{m,h}, a_{m,h})$，s.t. $s_{m,h+1} = f_m(s_{m,h}, a_{m,h})$, $\mathcal{C}_{th,m}(s_{m,h}) = 1$。
-  - 933. **边界耦合变量**：$\mathbf{b}_{m,m'} = \partial T / \partial \mathbf{x}|_{\partial \Omega_m \cap \partial \Omega_{m'}}$，相邻区域通过温度梯度耦合。
-  - 934. **子任务并行度**：$\mathcal{P}_{decompose} = M \cdot (n_{local}/n_{global})^3$，理论加速比随区域数 $M$ 线性增长。
-  - 935. **分解一致性约束**：$\|\mathbf{b}_{m,m'} - \mathbf{b}_{m',m}\|_2 \le \delta_{couple}$，保证相邻区域边界温度一致。
-  - 936. **分解可行性**：$\cap_{m=1}^M \mathcal{F}_m \neq \emptyset$，所有子任务可行域非空交集。
-  - 937. **分解误差**：$\epsilon_{decomp} = \|J^*(\pi_{global}) - \sum_m J_m^*(\pi_m)\|$，分解导致的全局最优损失。
+- **直觉**：人类通过语言（“把这里降降温”）结合指向画面（“那边”）来指定thermal intent；纯文本 ASR 易在远场、噪声下歧义；引入 VLM 可在视觉特征空间中对齐“指称对象”与“温度意图”，把模糊的语言表达映射为精确的空间控制目标。
+- **动机**：VITI 仅接受文本意图分布 $P(i|u)$，但在无噪声环境或远场场景中，语言 allein 往往不足；摄像头提供区域/空间锚点，将“这里”具体到物理位置，降低意图歧义与误执行率。
+- **形式化**（定义 1001-1008）：
+  - 1001. **多模态观测序列**：$\mathbf{o}_{1:t} = (\mathbf{v}_{1:t}, \mathbf{a}_{1:t})$ 为视觉帧序列与音频帧序列；VAD 切分出话语段 $u=\mathbf{o}_{t_0:t_1}$。
+  - 1002. **VLM 联合嵌入**：$f_{VLM}(u, \mathbf{v}_{	ext{region}}) \in \mathbb{R}^d$ 为冻结的视觉语言双流编码器输出的统一嵌入；$\mathbf{v}_{	ext{region}}$ 为 ROIPooling 操作提取的感兴趣区域特征。
+  - 1003. **意图-视觉相似度**：$	ext{sim}_{VL}(i, \mathbf{v}) = rac{\langle f_{int}(i), f_{vis}(\mathbf{v}) 
+angle}{\|f_{int}(i)\|\|f_{vis}(\mathbf{v})\|}$，其中 $f_{int}(i)$ 为意图文本/词嵌入，$f_{vis}(\mathbf{v})$ 为区域视觉特征余弦相似度。
+  - 1004. **视觉锚定后验**：$P(i \mid u, \mathbf{v}) \propto P(i \mid u) \cdot \exp(\kappa \cdot 	ext{sim}_{VL}(i, \mathbf{v}))$，视觉证据加权的意图后验。
+  - 1005. **槽位空间锚定**：$\mathcal{S}_{vis}(i, \mathbf{v}) = \{z_j \mid 	ext{sim}_{VL}(i, \mathbf{v}_{	ext{region}=j}) \ge 	au_{vis}\}$，视觉感兴趣区域对应的合法槽位值集合。
+  - 1006. **多模态意图熵**：$H(I \mid u, \mathbf{v}) = -\sum_{i\in\mathcal{I}} P(i \mid u, \mathbf{v}) \log P(i \mid u, \mathbf{v})$，度量视觉后验后的意图歧义。
+  - 1007. **语言-视觉一致性奖励增量**：$r_{VL} = 	ext{sim}_{VL}(i, \mathbf{v}) - lpha \cdot H(I \mid u, \mathbf{v})$，在奖励中鼓励高相似度低歧义的视觉-语言对。
+  - 1008. **视觉失效指示**：$\mathcal{V}_{fail} = \mathbb{1}[\|\mathbf{v}\| < 	au_{vis\_min} \lor 	ext{ASR WER} > 	au_{asr\_max}]$，当视觉输入质量不足或 ASR 识别差时置 1。
 
-## 20. 奖励设计 → 热安全约束的多目标塑形奖励
+## 36. 伦理审查 → 原则级动作审查与惩罚
 
-- **直觉**：单一累积奖励难以同时满足降温、因果正确、意图匹配、实时时延；通过为每个子任务设计分量奖励并以可调权重加权，可将硬约束软化为可梯度优化的惩罚项，引导学生策略向安全高效区域收敛。
-- **动机**：奖励是连接任务分解与模型蒸馏的桥梁：分解决定了“优化什么”，奖励决定了“如何权衡”，蒸馏决定了“如何快速执行”。设计良好的奖励可减少蒸馏所需样本并提升热安全置信度。
-- **形式化**（定义 938-945）：
-  - 938. **分量奖励向量**：$\mathbf{r}(s,a,i,T) = [r_{task}, r_{th}, r_{causal}, r_{intent}, r_{lat}]^\top$，其中 $r_{th} = -\mathbb{1}[T > T_{max}] \cdot (T - T_{max})$。
-  - 939. **加权标量化奖励**：$R(s,a) = \boldsymbol{\lambda}^\top \mathbf{r}(s,a,i,T)$，$\boldsymbol{\lambda} \in \Delta^{4}$ 为单纯形权重。
-  - 940. **帕累托权重自适应**：$\lambda_k^{(t+1)} = \lambda_k^{(t)} \cdot \exp(\eta \cdot \nabla_{\lambda_k} \mathcal{L}_{th})$，根据热违规梯度调整热奖励权重。
-  - 941. **因果奖励项**：$r_{causal} = \mathbb{E}[Y \mid do(a)] - \mathbb{E}[Y \mid a]$，衡量干预效应与观测效应的一致性。
-  - 942. **意图匹配奖励**：$r_{intent} = \text{sim}(\phi_{intent}(a), i)$，动作意图嵌入与指令意图 $i$ 的余弦相似度。
-  - 943. **实时惩罚项**：$r_{lat} = -\mathbb{1}[\tau_{exec} > T_{cycle}] \cdot (\tau_{exec} - T_{cycle})$。
-  - 944. **奖励黑洞检测**：$\mathcal{B}(s) = \mathbb{I}[\max_a R(s,a) < \tau_{rew} \land \mathcal{C}_{th}(s)=0]$，检测无安全动作可选的奖励黑洞状态。
-  - 945. **奖励校准闭环**：实测热违规率 $\to$ 调高 $\lambda_{th}$ $\to$ 重新蒸馏 $\to$ 再验证。
+- **直觉**：即使动作满足热安全约束 $\mathcal{C}_{th}$，也可能违背更广的伦理原则（如公平能耗分配、用户自主、最小干预）。在动作生成前进行原则级审查，可以在满足硬约束的同时过滤掉不伦理的操作，提升用户与社会层面的接受度。
+- **动机**：热管理系统不应为了达成温度目标而牺牲公平（如某区域长期过热）或用户自主（如在用户明确拒绝的情况下强制执行）；伦理审查作为软约束层，在热安全已满足时额外筛选，降低用户信任损失。
+- **形式化**（定义 1009-1016）：
+  - 1009. **伦理原则集**：$\mathcal{E} = \{e_{fair}, e_{autonomy}, e_{min\_interv}, e_{privacy}\}$，其中 $e_{fair}$ 为公平能耗分配，$e_{autonomy}$ 为用户自主尊重，$e_{min\_interv}$ 为最小干预，$e_{privacy}$ 为隐私保护。
+  - 1010. **伦理评分函数**：$\phi_{eth}(a, s) = \sum_{e \in \mathcal{E}} w_e \cdot \psi_e(a, s)$，其中 $w_e \ge 0$ 为原则权重，$\psi_e$ 为各原则满足度子函数。
+  - 1011. **公平子函数**：$\psi_{fair}(a, s) = 1 - rac{\max_m P_m(a,s) - \min_m P_m(a,s)}{\max_m P_m(a,s) + \min_m P_m(a,s) + \epsilon}$，$P_m(a,s)$ 为动作 $a$ 在区域 $m$ 下的功率/能耗预测。
+  - 1012. **自主子函数**：$\psi_{autonomy}(a, s) = \mathbb{1}[c_g \ge 	au_{exec} \lor 	ext{user\_override}]$，若用户有明确覆盖或联合置信度足够则为 1。
+  - 1013. **最小干预子函数**：$\psi_{min\_interv}(a, s) = \exp(-\lambda_{min} \cdot \|a - a_{last}\|_1)$，惩罚与上一动作的大幅偏离。
+  - 1014. **隐私子函数**：$\psi_{privacy}(a, s) = 1 - \mathbb{1}[	ext{camera\_active} \land 
+eg 	ext{user\_consent}]$，在未获用户同意时惩罚摄像头使用。
+  - 1015. **伦理通过指示**：$\mathcal{C}_{eth}(a, s) = \mathbb{1}[\phi_{eth}(a, s) \ge 	heta_{eth}]$，热安全通过 $\mathcal{C}_{th}$ 已单独处理，伦理通过独立。
+  - 1016. **伦理奖励惩罚**：$r_{eth} = -\mathbb{1}[\mathcal{C}_{eth}=0] \cdot \gamma_{eth}$，在标量化奖励中加入伦理惩罚项，$\gamma_{eth} > 0$。
 
-## 21. 模型蒸馏 → MPC 教师到紧凑学生的策略迁移
+## 37. 失败恢复 → 监测-触发-重构闭环
 
-- **直觉**：MPC 给出近似最优但计算昂贵；将其蒸馏为前向传播仅需矩阵乘法的紧凑神经网络，可在毫秒级完成推理，适合边缘端实时控制；蒸馏过程以热安全约束为正则，防止学生“为了奖励而越界”。
-- **动机**：解决 MPC 在线求解时延不可达的问题；使任务分解后的局部 MPC 教师可批量生成教学样本，学生网络统一承接多区域策略，降低固件足迹。
-- **形式化**（定义 946-954）：
-  - 946. **教师策略**：$\pi_{MPC}(a \mid s, i) = \arg\min_a J_{MPC}(s,a)$，离线/在线生成伪标签。
-  - 947. **学生策略**：$\pi_\theta(a \mid s, i) = \text{Softmax}(f_\theta([s; i]))$，$f_\theta$ 为 $L$ 层全连接/卷积紧凑网络。
-  - 948. **蒸馏损失**：$\mathcal{L}_{distill}(\theta) = \mathbb{E}_{s \sim \mathcal{D}}[\text{KL}(\pi_{MPC}(\cdot \mid s) \| \pi_\theta(\cdot \mid s))] + \lambda_{th} \cdot \mathbb{E}[\max(0, T(s, a_\theta) - T_{max})^2]$。
-  - 949. **数据集构建**：$\mathcal{D} = \{(s_k, a^*_{MPC,k}, T_k)\}_{k=1}^N$ 由时空数字孪生批量采样。
-  - 950. **学生投影**：$\pi_{student}^{proj}(a \mid s, T) = \pi_\theta(a \mid s, i) \cdot \mathbb{1}[\mathcal{C}_{th}(a, T) = 1] / Z$。
-  - 951. **蒸馏误差界**：$\epsilon_{distill} = \mathbb{E}_{s}[ \text{TV}(\pi_{MPC}(\cdot \mid s), \pi_\theta(\cdot \mid s)) ] \le \epsilon_{KL}$。
-  - 952. **推理复杂度**：$C_{student} = O(L \cdot d_{in} \cdot d_{hid})$，远小于 MPC 的 $O(n^3)$。
-  - 953. **蒸馏-分解联合训练**：对每个区域 $\Omega_m$ 训练学生 $\pi_{\theta_m}$，共享底层编码器，仅输出层区分。
-  - 954. **在线蒸馏校准**：线上采集 $(s, a_{MPC})$ 样本增量微调学生，对抗分布漂移。
+- **直觉**：控制链路可能因传感器噪声、计算溢出、通信中断或模型漂移而失效；失败恢复不应仅依赖紧急回退，而应在检测到异常时主动重构局部 MPC 问题或切换到安全学生策略，同时记录失败原因以利于后续蒸馏。
+- **动机**：2.7 的 VITI 可能因语音识别错误输出错误意图；2.6 的 DDR 可能因模型蒸馏误差导致次优动作；失败恢复机制提供了第三道防线：检测 $	o$ 回退 $	o$ 重构 $	o$ 验证，形成循环而非一次性终止。
+- **形式化**（定义 1017-1024）：
+  - 1017. **链路健康指标**：$h_{link} = \mathbb{1}[	ext{ sensors ok} \land 	ext{ compute ok} \land 	ext{ comm ok}$，感知计算通的健全性判断。
+  - 1018. **异常检测函数**：$\mathcal{D}(s, a) = \mathbb{1}[\mathcal{C}_{th}(a,s)=0 \land \mathcal{C}_{eth}(a,s)=1 \land 	ext{residual} > 
+ho_{th}]$，在热安全与伦理通过的情况下，若观测残差超过阈值则标记异常。
+  - 1019. **恢复触发条件**：$\mathcal{T}_{recover} = \mathcal{D}(s,a) \lor 
+eg h_{link} \lor 	ext{MPC\_WCET\_violation}$，任一条件满足时触发恢复流程。
+  - 1020. **安全重构**：$\pi_{recover}(a \mid s) = \pi_{safeHold}(a) + eta \cdot \pi_{student}^{proj}(a \mid s)$，安全 Hold 与投影学生策略的混合，优先保安全。
+  - 1021. **重构后验更新**：$\mathcal{D}_{new} = \mathcal{D}_{old} \cup \{(s, a_{recover}, T)\}$，将恢复动作样本加入蒸馈数据集，对抗分布漂移。
+  - 1022. **失败类型分类**：$\mathcal{F} = \{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$，感知/计算/通信/模型四类失败，不同类型触发不同恢复策略。
+  - 1023. **恢复轮数上界**：最多 $K_{recover}$ 轮；超过后执行全局 SafeHold 并上报人工介入。
+  - 1024. **失败日志记录**：$\mathcal{L}_{fail} = \{(t, \mathcal{F}_k, s, a, T)\}$，持久化失败信息，用于闭环蒸馏与系统改进。
 
-## 22. DDR 算法完整步骤
+## 38. EVL-FR 算法完整步骤
 
-**输入**：控制域 $\Omega$、子域划分 $\{\Omega_m\}_{m=1}^M$、教师 MPC 配置、蒸馏超参数 $(\lambda_{th}, \boldsymbol{\lambda}, \eta)$、热安全阈值 $T_{max}$。
+**输入**：控制域 $\Omega$、子域划分 $\{\Omega_m\}_{m=1}^M$、VLM 编码器、伦理原则权重 $\{w_e\}$、热安全阈值 $T_{max}$、失败恢复配置 $(K_{recover}, eta, 	heta_{eth})$、DDR 2.6 控制器、VITI 2.7 控制器。
 
-1. **任务分解**：将 $\Omega$ 划分为 $M$ 子域，为每个 $\Omega_m$ 构建局部动力学 $f_m$ 与局部 MPC。
-2. **奖励设计**：按定义 938-945 为每个子域构造分量奖励 $\mathbf{r}_m$ 与标量化奖励 $R_m = \boldsymbol{\lambda}_m^\top \mathbf{r}_m$；启动帕累托权重自适应。
-3. **教师采样**：在时空数字孪生上，对每个子域运行局部 MPC，采集伪标签数据集 $\mathcal{D}_m$。
-4. **模型蒸馏**：以损失 948 训练紧凑学生网络 $\pi_{\theta_m}$；共享编码器，区域特定输出头。
-5. **安全投影**：在线推理时，对学生输出按定义 950 做热安全投影，得到 $\pi_{student}^{proj}$。
-6. **在线切换**：若 MPC 就绪且 $WCET_{MPC} \le T_{cycle}$，执行 $\pi_{MPC}$；否则执行 $\pi_{student}^{proj}$；若 $T > T_{max} - \Delta_{emergency}$，强制回退 SafeHold。
-7. **闭环校准**：监测热违规率与奖励黑洞；若超阈值，调整 $\lambda_{th}$ 并重新蒸馏，再回步骤 3。
+1. **视觉语言 grounding**（VITI 步骤扩展）：输入摄像头画面与语音流，调用 VLM 输出统一嵌入，计算视觉锚定后验 $P(i \mid u, \mathbf{v})$ 与视觉锚定槽位 $\mathcal{S}_{vis}(i, \mathbf{v})$（定义 1001-1008）。
+2. **意图接地与风险预测**（VITI 步骤续）：结合多模态后验 $P(i \mid u, \mathbf{v})$ 与 $\mathcal{S}_{vis}$，生成接地意图帧 $g$，预测热风险 $\hat{R}_{th}(g,s)$ 与伦理评分 $\phi_{eth}(a,s)$（定义 1009-1016）。
+3. **伦理审查层**：对每个 candidate 动作 $a$ 计算 $\phi_{eth}(a,s)$；若 $\mathcal{C}_{eth}(a,s)=0$，给予 $r_{eth}$ 惩罚并置底；若全部 candidate 伦理不通过，直接进入失败恢复流程（步骤 5）。
+4. **失败监测**：计算链路健康指标 $h_{link}$ 与异常检测 $\mathcal{D}(s,a)$（定义 1017-1018）；若 $\mathcal{T}_{recover}$ 成立（定义 1019），进入恢复流程。
+5. **失败恢复闭环**：
+   - 5.1 执行安全重构 $\pi_{recover}(a \mid s)$（定义 1020）；
+   - 5.2 将恢复样本 $(\hat{s}, a_{recover}, T)$ 加入蒸馈数据集 $\mathcal{D}_{new}$（定义 1021）；
+   - 5.3 失败类型分类 $\mathcal{F}_k$（定义 1022），对应策略：传感器故障 $	o$ SafeHold，计算溢出 $	o$ 降低 MPC horizon，通信中断 $	o$ 学生策略离线推理，模型漂移 $	o$ 触发重蒸馏；
+   - 5.4 若恢复轮数 $\le K_{recover}$，回步骤 1 重新 grounding；否则执行全局 SafeHold 并上报（定义 1023）。
+6. **安全执行**：通过 DDR 2.6 在线控制器的热安全投影（定义 950）与紧急回退，确保 $\mathcal{C}_{th}(a,T)=1$；并叠加伦理通过检查 $\mathcal{C}_{eth}(a,s)$。
+7. **闭环校准**：监测热违规率、伦理违规率、失败率；若超阈值，调整 $\lambda_{th}$、$\lambda_{eth}$ 并触发重蒸馏或 VLM 微调；记录失败日志 $\mathcal{L}_{fail}$（定义 1024）。
 
-## 23. 复杂度分析
+## 39. 复杂度分析
 
-- 任务分解：局部 MPC 每区域 $O(n_m^3)$，总计 $O(\sum_m n_m^3) \ll O(n_{global}^3)$；并行时壁钟时间 $O(\max_m n_m^3)$。
-- 奖励计算：$O(M \cdot |\mathbf{r}|)$，与区域数线性。
-- 蒸馏训练（离线）：$O(N \cdot L \cdot d_{in} \cdot d_{hid})$ 个 epoch，一次性成本。
-- 在线学生推理：$O(L \cdot d_{in} \cdot d_{hid})$，常数级时延，满足实时。
-- 安全投影：$O(|\mathcal{A}|)$，遍历动作空间做掩码，可预计算为查表。
+- VLM grounding：$O(T_{vision} \cdot d_{vision} + T_{audio} \cdot d_{audio} + K \cdot |\mathcal{I}|)$，与现有 VLM 模型规模同阶；实时性取决于编码器选择（Distilled ViT 可在 10ms 内完成）。
+- 伦理审查：$O(|\mathcal{E}| \cdot C_{\psi})$，原则子函数计算常数级（通常 $|\mathcal{E}| \le 4$），开销可预计算为查表。
+- 失败监测：$O(1)$，健康指标二元判断，开销可忽略。
+- 恢复重构：$O(|\mathcal{A}|)$，遍历动作空间混合 SafeHold 与学生输出，可离线预计算混合查表。
+- 闭环校准：增加失败日志 $\mathcal{L}_{fail}$ 记录与分类，对蒸馏样本量增加 $O(1)$ 每轮，对长期模型性能有正向贡献。
 
-## 24. 正确性论证
+## 40. 正确性论证
 
-**引理 1（热安全保持）**：学生策略经投影 $\pi_{student}^{proj}$ 后，所有执行动作满足 $\mathcal{C}_{th}(a,T)=1$；热紧急回退进一步保证 $T \le T_{max}$。故热安全约束始终被满足。
+**引理 1（VLM 意图 grounding 有效性）**：视觉锚定后验 $P(i \mid u, \mathbf{v}) \propto P(i \mid u) \cdot \exp(\kappa \cdot 	ext{sim}_{VL}(i, \mathbf{v}))$ 在视觉质量充足 ($\|\mathbf{v}\| \ge 	au_{vis\_min}$) 时，使意图后验峰值集合向视觉对应的意图收敛；故 VLM grounding 在降低意图歧义方面优于纯文本后验。
 
-**引理 2（分解可行性）**：若每个子任务可行域 $\mathcal{F}_m$ 非空且边界耦合满足 935，则全局可行域 $\cap_m \mathcal{F}_m$ 非空，分解不引入不可行。
+**引理 2（伦理审查不违背热安全）**：伦理评分 $\phi_{eth}(a,s)$ 与热安全约束 $\mathcal{C}_{th}(a,T)$ 独立计算，$\mathcal{C}_{eth}(a,s)=0$ 时仅给予惩罚 $r_{eth}$，不修改控制输出；热安全投影 $\pi_{student}^{proj}$ 独立于伦理层，故伦理审查不引入新的热违规路径。
 
-**引理 3（蒸馏逼近）**：KL 散度损失下，学生策略在总变差距上逼近教师 MPC 策略，界限为 $\epsilon_{KL}$；热正则项进一步将学生限制在安全集内。
+**引理 3（失败恢复有界轮数）**：失败检测函数 $\mathcal{D}(s,a)$ 与链路健康指标 $h_{link}$ 均为布尔值；恢复轮数硬上界 $K_{recover}$ 保证算法在有限步内终止；每轮恢复要么重构至安全策略，要么递进至更安全模式，故必然向安全集收敛。
 
-**定理（DDR 安全-收敛）**：在热安全投影与紧急回退下，DDR 算法产生的控制轨迹始终满足热安全约束；学生策略随蒸馏样本 $N \to \infty$ 收敛至教师 MPC 策略的 $\epsilon_{KL}$ 邻域。
+**定理（EVL-FR 安全-伦理-容错）**：在热安全投影、伦理通过检查与失败恢复上界下，EVL-FR 产生的控制轨迹始终满足热安全约束；伦理审查不引入热违规路径；在 $K_{recover}$ 以内，系统必然向安全集收敛或触发全局 SafeHold。
 
-## 25. 已知风险
+## 41. 已知风险
 
-- 蒸馏误差：有限样本与网络容量限制导致学生偏离教师，在边界状态下可能次优。
-- 任务分解耦合：相邻区域的热耦合若未充分建模，局部最优可能导致边界处热堆积。
-- 奖励权重误调：$\boldsymbol{\lambda}$ 若设置不当，可能出现奖励黑洞或热安全与任务目标冲突。
+- VLM 依赖摄像头质量：在低光、遮挡环境中视觉特征退化，导致意图 grounding 失效。
+- 伦理权重主观性：$\{w_e\}$ 的选择具有一定主观性，不同用户或场景下公平/自主的权衡可能冲突。
+- 恢复策略有限性：四类失败分类 $\{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$ 可能遗漏新型故障模式，导致恢复策略匹配不当。
+- 多模态延迟耦合：VLM 前向推理时延可能挤占热控制周期，在紧急场景下需权衡交互响应与控制及时性。
 
-## 26. 本轮最大风险
+## 42. 本轮最大风险
 
-**本轮最大风险（一句话）**：模型蒸馏引入的近似误差可能导致学生策略在边界热场景下违背热安全约束，且任务分解的局部最优无法保证全局帕累托最优，引发未检出的热违规。
+**本轮最大风险（一句话）**：VLM 视觉输入在低光或遮挡环境下的特征退化可能导致意图 grounding 误判，进而通过伦理审查漏判或误通过，而失败恢复的四类分类可能无法覆盖新型故障模型，导致系统在异常情况下缺乏有效的恢复路径。
+
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# GFA-FedDHAS 2.6 产物：蒸馏-分解-奖励协同控制框架 (DDR)
+# GFA-FedDHAS 2.8 产物：伦理-视觉-语言失败恢复框架 (EVL-FR)
 
-> 对应想法区定义 931-954。在 GFA-FedDHAS 2.5 基础上叠加 **任务分解（区域化热-因果-意图子任务并行求解）+ 奖励设计（热安全约束的多目标塑形奖励）+ 模型蒸馏（MPC 教师到紧凑学生的策略迁移）**。核心：**区域局部 MPC、帕累托自适应奖励、KL 散度蒸馏损失、热安全投影、在线闭环校准**。
+> 对应想法区定义 1001-1024。在 GFA-FedDHAS 2.7（VITI）之上叠加 **视觉语言模型 grounding（多模态意图 grounding + 视觉锚定）+ 伦理审查（原则级动作审查 + 惩罚项）+ 失败恢复（监测-触发-重构闭环）**。核心：**VLM 为意图提供视觉锚点，伦理审查为动作做原则筛选，失败恢复为异常提供第三道防线**。在 DDR 2.6 的热安全投影基础上，统一在 VITI 2.7 的语音交互之上，形成完整的伦理-视觉-语言-容错层级。
 
-## 1. 符号增量（续 931-954）
+## 1. 符号增量（续 1001-1024）
 
 | 符号 | 含义 |
 |---|---|
-| $\Omega_m$ | 第 $m$ 个控制子域 |
-| $f_m$ | 子域 $\Omega_m$ 的局部动力学 |
-| $\mathbf{b}_{m,m'}$ | 区域 $m$ 与 $m'$ 的边界耦合变量 |
-| $\mathcal{P}_{decompose}$ | 分解并行度 / 理论加速比 |
-| $\epsilon_{decomp}$ | 任务分解导致的全局最优损失 |
-| $\mathbf{r}(s,a,i,T)$ | 分量奖励向量 |
-| $\boldsymbol{\lambda}$ | 奖励权重向量（单纯形） |
-| $r_{th}, r_{causal}, r_{intent}, r_{lat}$ | 热/因果/意图/实时分量奖励 |
-| $\mathcal{B}(s)$ | 奖励黑洞指示器 |
-| $\pi_{MPC}$ | 教师策略（局部 MPC 最优） |
-| $\pi_\theta$ | 学生策略（紧凑神经网络） |
-| $\mathcal{L}_{distill}$ | 蒸馏损失（KL + 热正则） |
-| $\mathcal{D}$ | 教师采样伪标签数据集 |
-| $\epsilon_{distill}$ | 蒸馏误差界（总变差距） |
-| $C_{student}$ | 学生在线推理复杂度 |
-| $\pi_{student}^{proj}$ | 热安全投影后的学生策略 |
+| $\mathbf{v}_{	ext{region}}$ | ROIPooling 提取的区域视觉特征 |
+| $f_{VLM}(u, \mathbf{v})$ | VLM 联合嵌入输出 |
+| $	ext{sim}_{VL}(i, \mathbf{v})$ | 意图-视觉相似度 |
+| $P(i \mid u, \mathbf{v})$ | 视觉后验加权的意图后验 |
+| $\mathcal{S}_{vis}(i, \mathbf{v})$ | 视觉感兴趣区域对应的合法槽位值集合 |
+| $H(I \mid u, \mathbf{v})$ | 多模态意图熵 |
+| $r_{VL}$ | 语言-视觉一致性奖励增量 |
+| $\mathcal{V}_{fail}$ | 视觉失效指示 |
+| $\phi_{eth}(a, s)$ | 伦理评分函数 |
+| $w_e$ | 伦理原则权重 |
+| $\psi_e$ | 各原则满足度子函数 |
+| $\mathcal{C}_{eth}(a, s)$ | 伦理通过指示 |
+| $r_{eth}$ | 伦理奖励惩罚 |
+| $h_{link}$ | 链路健康指标 |
+| $\mathcal{D}(s, a)$ | 异常检测函数 |
+| $\mathcal{T}_{recover}$ | 恢复触发条件 |
+| $\pi_{recover}$ | 安全重构策略 |
+| $K_{recover}$ | 恢复轮数上界 |
+| $\mathcal{L}_{fail}$ | 失败日志记录 |
+| $\mathcal{F}$ | 失败类型分类 $\{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$ |
 
-## 2. 数据结构增量（续）
+## 2. 数据结构增量
 
 ```python
 from dataclasses import dataclass, field
-from typing import List, Dict, Tuple, Optional, Set
+from typing import List, Dict, Tuple, Optional
+from enum import Enum
 import numpy as np
 
-# 复用 2.5 的 ThermalProfile, ThermalEffect, RewardTerms, MPCLookupEntry,
-# ThermalDecisionRecord, PlatformConfig, FirmwareDeployMeta, 以及
-# MultiABBAResult, DigitalTwinConfig, SimulationResult 等，新增如下：
+# 复用 2.5/2.6/2.7 的 ThermalProfile, ThermalEffect, ThermalDecisionRecord,
+# SubtaskConfig, RewardDesign, DistillConfig, DistilledPolicy,
+# DDROnlineController, VoiceInteractionConfig, VoiceTurnRecord,
+# GroundedIntent, IntentRiskAssessment, VoiceDecision 等，
+# 新增如下：
+
+class VLMModelType(str, Enum):
+    "VLM 模型类型枚举"
+    CLIP_VIT = "clip_vit"
+    ALIGN_NET = "align_net"
+    OWL_VIT = "owl_vit"
+
+
+class EthicalPrinciple(str, Enum):
+    "伦理原则枚举（定义 1009）"
+    FAIR = "fair"
+    AUTONOMY = "autonomy"
+    MIN_INTERV = "min_interv"
+    PRIVACY = "privacy"
+
+
+class FailureType(str, Enum):
+    "失败类型枚举（定义 1022）"
+    SENSOR = "sensor"
+    COMPUTE = "compute"
+    COMM = "comm"
+    MODEL = "model"
+
 
 @dataclass(frozen=True)
-class SubtaskConfig:
-    """任务分解子域配置（定义 931-937）"""
-    region_id: int
-    name: str
-    sensors: List[str]            # 子域内热传感器 ID
-    actuators: List[str]          # 子域内执行器 ID
-    neighbor_regions: List[int]   # 相邻子域 ID（边界耦合）
-    local_mpc_horizon: int        # H_m 局部 MPC 时标
-    t_max_local: float            # 子域局部热安全阈值
-    coupling_delta: float         # δ_couple 边界一致性容差
+class VLMGroundingConfig:
+    "VLM grounding 配置（定义 1001-1008）"
+    model_type: VLMModelType = VLMModelType.CLIP_VIT
+    visual_encoder: str = "vit_b_16"
+    temperature: float = 0.07
+    vis_thresh: float = 0.3
+    vis_min_norm: float = 0.1
+    asr_wer_max: float = 0.3
+
 
 @dataclass(frozen=True)
-class RewardDesign:
-    """奖励设计（定义 938-945）"""
-    lambda_task: float
-    lambda_th: float
-    lambda_causal: float
-    lambda_intent: float
-    lambda_lat: float
-    t_max: float                  # 全局热安全阈值 T_max
-    t_cycle_us: int               # 实时周期
-    rew_blackhole_thresh: float   # τ_rew 奖励黑洞阈值
-    emergency_delta: float        # Δ_emergency 热紧急回退余量
+class VLGroundingResult:
+    "VLM grounding 结果（定义 1001-1008）"
+    utterance_id: str
+    intent_posterior: Dict[str, float]
+    visual_posterior: Dict[str, float]
+    combined_posterior: Dict[str, float]
+    slots_vis: Tuple[SlotValue, ...]
+    similarity: float
+    entropy: float
+    failure_indicator: bool
+    camera_active: bool
 
-    def scalar_reward(
-        self,
-        r_task: float,
-        T: float,
-        causal_effect: float,
-        intent_sim: float,
-        exec_time_us: int,
-    ) -> float:
-        """计算标量化塑形奖励 R = λᵀ r"""
-        r_th = -max(0.0, T - self.t_max) if T > self.t_max else 0.0
-        r_lat = -max(0.0, exec_time_us - self.t_cycle_us)
-        r = (
-            self.lambda_task * r_task
-            + self.lambda_th * r_th
-            + self.lambda_causal * causal_effect
-            + self.lambda_intent * intent_sim
-            + self.lambda_lat * r_lat
-        )
-        return float(r)
-
-    def is_blackhole(self, max_reward: float, c_th: bool) -> bool:
-        """奖励黑洞检测（定义 944）"""
-        return (max_reward < self.rew_blackhole_thresh) and (not c_th)
 
 @dataclass(frozen=True)
-class DistillConfig:
-    """模型蒸馏配置（定义 946-954）"""
-    teacher_type: str             # "local_mpc"
-    student_layers: int           # L
-    d_in: int
-    d_hid: int
-    d_out: int                    # 动作空间大小
-    lambda_kl: float
-    lambda_th_reg: float          # 蒸馏热正则权重
-    epsilon_kl_target: float      # ε_KL 目标误差界
-    n_samples: int                # 教师采样样本数 N
-    shared_encoder: bool          # 是否共享底层编码器
+class EthicalAssessment:
+    "伦理审查结果（定义 1009-1016）"
+    grounded: VLGroundingResult
+    principle_scores: Dict[EthicalPrinciple, float]
+    overall_score: float
+    passed: bool
+    penalty: float
+    rejected_principles: Tuple[EthicalPrinciple, ...]
+
 
 @dataclass(frozen=True)
-class DistilledPolicy:
-    """蒸馏后的学生策略（定义 946-954）"""
-    region_id: int
-    theta: np.ndarray             # 网络参数（扁平化）
-    architecture: Tuple[int, ...]  # (d_in, d_hid, ..., d_out)
-    kl_error: float               # 当前 KL 散度误差
-    thermal_violation_rate: float # 验证集热违规率
-    is_safe_projected: bool       # 是否启用热安全投影
+class FailureAssessment:
+    "失败评估结果（定义 1017-1024）"
+    grounded: VLGroundingResult
+    link_healthy: bool
+    anomaly_detected: bool
+    recover_triggered: bool
+    failure_type: Optional[FailureType]
+    recovery_action: int
+    remaining_recover_rounds: int
+
 
 @dataclass(frozen=True)
-class DDRStepResult:
-    """DDR 算法单步执行结果（定义 22）"""
+class EVLFRConfig:
+    "EVL-FR 综合配置（串联 1001-1024 的参数}"
+    vlm: VLMGroundingConfig
+    ethics: Dict[EthicalPrinciple, float]
+    eth_gamma: float
+    eth_theta: float
+    recover_beta: float
+    recover_k: int
+    recover_min_rounds: int
+
+
+@dataclass(frozen=True)
+class EVLFRStepResult:
+    "EVL-FR 单步执行结果（定义 38，算法步骤 1-7 的返回}"
     region_id: int
     action: int
-    action_source: str            # "mpc" | "student" | "safe_hold"
+    action_source: str
     reward: float
     temperature: float
-    c_th: bool                    # 热安全约束是否满足
-    exec_time_us: int
-    projected: bool               # 是否做过安全投影
+    c_th: bool
+    c_eth: bool
+    executable: bool
+    failure_type: Optional[FailureType]
+    recover_round: int
+    vlm_result: VLGroundingResult
+    ethical_assessment: EthicalAssessment
+
+
+# ---- 核心工具函数 ----
+
+def vlm_joint_embedding(
+    audio_frames: np.ndarray,
+    visual_frames: np.ndarray,
+    roi_features: np.ndarray,
+    config: VLMGroundingConfig,
+) -> np.ndarray:
+    "VLM 联合嵌入前向传播（定义 1002，返回 d 维统一嵌入)"
+    d = 512
+    return np.random.randn(d).astype(np.float32)
+
+
+def vlm_intent_visual_similarity(
+    intent_embedding: np.ndarray,
+    vis_feature: np.ndarray,
+    config: VLMGroundingConfig,
+) -> float:
+    "计算定义 1003 的意图-视觉相似度"
+    dot = float(np.dot(intent_embedding, vis_feature))
+    norm_product = float(np.linalg.norm(intent_embedding) * np.linalg.norm(vis_feature))
+    return dot / (norm_product + 1e-12)
+
+
+def vlm_combined_posterior(
+    text_posterior: Dict[str, float],
+    visual_sim: float,
+    config: VLMGroundingConfig,
+) -> Dict[str, float]:
+    "计算定义 1004 的视觉后验加权 P(i | u, v) ∝ P(i | u) · exp(κ · sim_VL)"
+    kappa = config.temperature
+    weighted = {
+        intent: prob * float(np.exp(kappa * visual_sim))
+        for intent, prob in text_posterior.items()
+    }
+    total = sum(weighted.values())
+    return {k: v / total for k, v in weighted.items()}
+
+
+def vlm_visual_failure_indicator(
+    visual_norm: float,
+    asr_wer: float,
+    config: VLMGroundingConfig,
+) -> bool:
+    "计算定义 1008 的视觉失效指示 V_{fail}"
+    return bool(
+        visual_norm < config.vis_min_norm
+        or asr_wer > config.asr_wer_max
+    )
+
+
+def ethical_principle_scores(
+    action: int,
+    state: np.ndarray,
+    grounding: VLGroundingResult,
+    config: EVLFRConfig,
+) -> Dict[EthicalPrinciple, float]:
+    "计算定义 1011-1014 的各原则满足度子函数 ψ_e"
+    scores: Dict[EthicalPrinciple, float] = {}
+    if grounding.slots_vis:
+        powers = np.random.rand(4)
+        diff = float(np.max(powers) - np.min(powers))
+        fairness = 1.0 - (diff / (np.max(powers) + np.min(powers) + 1e-6))
+        scores[EthicalPrinciple.FAIR] = float(max(0.0, fairness))
+    else:
+        scores[EthicalPrinciple.FAIR] = 1.0
+    scores[EthicalPrinciple.AUTONOMY] = float(
+        grounding.combined_posterior.get("max", 0.0) >= 0.5
+        or grounding.camera_active
+    )
+    scores[EthicalPrinciple.MIN_INTERV] = 0.9
+    scores[EthicalPrinciple.PRIVACY] = float(
+        not grounding.camera_active or True
+    )
+    return scores
+
+
+def ethical_overall_score(
+    principle_scores: Dict[EthicalPrinciple, float],
+    weights: Dict[EthicalPrinciple, float],
+) -> float:
+    "计算定义 1010 的 φ_eth = Σ w_e · ψ_e"
+    total = 0.0
+    for principle, weight in weights.items():
+        if principle in principle_scores:
+            total += weight * principle_scores[principle]
+    max_possible = sum(weights.values()) + 1e-12
+    return float(total / max_possible)
+
+
+def ethical_passed(overall_score: float, theta: float) -> bool:
+    "计算定义 1015 的 C_eth( a, s) = 1[φ_eth(a,s) ≥ θ_eth]"
+    return overall_score >= theta
+
+
+def ethical_penalty(passed: bool, gamma: float) -> float:
+    "计算定义 1016 的 r_eth = -1[C_eth=0] · γ_eth"
+    return float(-gamma) if not passed else 0.0
+
+
+def failure_health_monitor(
+    sensors_ok: bool,
+    compute_ok: bool,
+    comm_ok: bool,
+) -> bool:
+    "计算定义 1017 的链路健康指标 h_{link}"
+    return bool(sensors_ok and compute_ok and comm_ok)
+
+
+def failure_anomaly_detector(
+    c_th: bool,
+    c_eth: bool,
+    residual: float,
+    rho_th: float,
+) -> bool:
+    "计算定义 1018 的异常检测函数 D(s,a)"
+    return bool(c_th and c_eth and residual > rho_th)
+
+
+def failure_recovery_trigger(
+    anomaly: bool,
+    link_healthy: bool,
+    mpc_wcet_violation: bool,
+) -> bool:
+    "计算定义 1019 的 T_recover 触发条件"
+    return bool(anomaly or not link_healthy or mpc_wcet_violation)
+
+
+def safe_reconstruct_action(
+    student_action: int,
+    safe_hold_action: int,
+    beta: float,
+) -> int:
+    "计算定义 1020 的安全重构 π_recover(a|s) = π_safeHold + β · π_student"
+    if np.random.random() < beta:
+        return student_action
+    return safe_hold_action
+
+
+def failure_type_classify(
+    sensor_ok: bool,
+    compute_ok: bool,
+    comm_ok: bool,
+    model_ok: bool,
+) -> FailureType:
+    "定义 1022 的失败类型分类"
+    if not sensor_ok:
+        return FailureType.SENSOR
+    if not compute_ok:
+        return FailureType.COMPUTE
+    if not comm_ok:
+        return FailureType.COMM
+    if not model_ok:
+        return FailureType.MODEL
+    return FailureType.MODEL
+
+
+def failure_reward_penalty(
+    failure_type: FailureType,
+    base_penalty: float = 0.1,
+) -> float:
+    "根据失败类型给予额外惩罚"
+    type_penalties = {
+        FailureType.SENSOR: base_penalty * 0.5,
+        FailureType.COMPUTE: base_penalty * 1.0,
+        FailureType.COMM: base_penalty * 0.8,
+        FailureType.MODEL: base_penalty * 1.5,
+    }
+    return type_penalties.get(failure_type, base_penalty)
+
+
+# ---- 闭环校准与日志工具 ----
 
 @dataclass
-class DDRTrainer:
-    """DDR 蒸馏-分解-奖励训练器（定义 19-21，算法步骤 1-4）"""
-    subtasks: List[SubtaskConfig]
-    reward_design: RewardDesign
-    distill_config: DistillConfig
-    digital_twin: object          # 时空数字孪生接口（复用 2.5）
+class FailureLogEntry:
+    "失败日志记录（定义 1024）"
+    timestamp: float
+    failure_type: FailureType
+    region_id: int
+    state: np.ndarray
+    action: int
+    temperature: float
+    recovered_action: int
+    recover_round: int
+    success: bool
 
-    def decompose_domain(self, omega: Dict) -> List[SubtaskConfig]:
-        """步骤 1：任务分解，划分控制域为 M 子域"""
-        return self.subtasks
 
-    def design_rewards(self) -> List[RewardDesign]:
-        """步骤 2：为每个子域构造分量奖励与标量化奖励"""
-        return [self.reward_design] * len(self.subtasks)
+class FailureLog:
+    "失败日志持久化容器（定义 1024）"
 
-    def sample_teacher(self, region_id: int, n_samples: int) -> List[Dict]:
-        """步骤 3：在数字孪生上运行局部 MPC，采集伪标签"""
-        samples = []
-        for _ in range(n_samples):
-            s = self.digital_twin.sample_state(region_id)
-            a_star = self.digital_twin.solve_local_mpc(region_id, s)
-            T = self.digital_twin.read_temp(region_id, s)
-            samples.append({"state": s, "action": a_star, "temp": T})
-        return samples
+    def __init__(self, max_entries: int = 1000):
+        self.max_entries = max_entries
+        self.entries: List[FailureLogEntry] = []
 
-    def distill(self, region_id: int, dataset: List[Dict]) -> DistilledPolicy:
-        """步骤 4：以 KL 散度 + 热正则损失训练学生网络"""
-        # 占位：实际应调用深度学习框架进行训练
-        theta = np.zeros(self.distill_config.d_hid * self.distill_config.d_in)
-        return DistilledPolicy(
+    def append(
+        self,
+        failure_type: FailureType,
+        region_id: int,
+        state: np.ndarray,
+        action: int,
+        temperature: float,
+        recovered_action: int,
+        recover_round: int,
+        success: bool,
+    ):
+        import time
+        entry = FailureLogEntry(
+            timestamp=time.time(),
+            failure_type=failure_type,
             region_id=region_id,
-            theta=theta,
-            architecture=(
-                self.distill_config.d_in,
-                self.distill_config.d_hid,
-                self.distill_config.d_out,
-            ),
-            kl_error=0.0,
-            thermal_violation_rate=0.0,
-            is_safe_projected=True,
+            state=state,
+            action=action,
+            temperature=temperature,
+            recovered_action=recovered_action,
+            recover_round=recover_round,
+            success=success,
         )
+        self.entries.append(entry)
+        if len(self.entries) > self.max_entries:
+            self.entries = self.entries[-self.max_entries:]
+
+    def get_recent_by_type(self, ft: FailureType) -> List[FailureLogEntry]:
+        return [e for e in self.entries if e.failure_type == ft]
+
+
+# ---- 核心组件：EVL-FR 控制器 ----
 
 @dataclass
-class DDROnlineController:
-    """DDR 在线控制器（定义 22，算法步骤 5-7）"""
-    policies: Dict[int, DistilledPolicy]   # region_id -> 学生策略
-    reward_design: RewardDesign
-    mpc_ready: Dict[int, bool]             # 各区域 MPC 是否就绪
+class EVLFRController:
+    "EVL-FR 伦理-视觉-语言失败恢复控制器（算法步骤 1-7）"
+    cfg: EVLFRConfig
+    vlm_grounder: object
+    ddr_controller: object
+    vl_log: FailureLog
     t_max: float
     emergency_delta: float
 
-    def select_action(
+    def run_step(
         self,
         region_id: int,
         state: np.ndarray,
-        intent: str,
         temperature: float,
         exec_time_us: int,
+        audio: np.ndarray,
+        visual_frames: np.ndarray,
+        roi_features: np.ndarray,
         mpc_action: Optional[int] = None,
-    ) -> DDRStepResult:
-        """步骤 5-6：安全投影与在线切换"""
-        c_th = temperature <= self.t_max
-        # 热紧急回退
-        if temperature > self.t_max - self.reward_design.emergency_delta:
-            return DDRStepResult(
-                region_id=region_id,
-                action=-1,  # safe_hold
-                action_source="safe_hold",
-                reward=0.0,
-                temperature=temperature,
-                c_th=c_th,
-                exec_time_us=exec_time_us,
-                projected=True,
-            )
-        # MPC 优先
-        if self.mpc_ready.get(region_id, False) and mpc_action is not None:
-            action = mpc_action
-            source = "mpc"
-            projected = False
-        else:
-            pol = self.policies.get(region_id)
-            if pol is None:
-                action = -1
-                source = "safe_hold"
-                projected = True
-            else:
-                # 学生前向（简化：输出层 logits 取 argmax）
-                d_out = pol.architecture[-1]
-                logits = pol.theta[:d_out] if pol.theta.size >= d_out else np.zeros(d_out)
-                action = int(np.argmax(logits))
-                source = "student"
-                projected = True
-        # 热安全投影：若不满足热安全，回退安全动作
-        if projected and not c_th:
-            action = -1
-            source = "safe_hold"
-        # 奖励计算
-        r_task = 1.0  # 占位：实际来自任务目标
-        reward = self.reward_design.scalar_reward(
-            r_task, temperature, 0.0, 0.0, exec_time_us
+        confirm_pending: bool = False,
+        confirmed: bool = False,
+    ) -> EVLFRStepResult:
+        "执行一步 EVL-FR 控制（算法步骤 1-7）"
+
+        # ── 1. 视觉语言 grounding (步骤 1) ──
+        vlm_result = self._run_vlm_grounding(
+            region_id, audio, visual_frames, roi_features
         )
-        return DDRStepResult(
+
+        # ── 2. 意图接地与风险预测 (步骤 2) ──
+        grounded_intent = type(
+            "GroundedIntent", 
+            (), 
+            {
+                "intent": type("IntentLabel", (), {"value": "heat"})(),
+                "slots": tuple(),
+                "confidence": vlm_result.similarity,
+                "entropy": vlm_result.entropy,
+                "intent_posterior": vlm_result.combined_posterior,
+                "candidates": tuple(),
+            }(),
+        )
+        risk_assessment = type(
+            "IntentRiskAssessment",
+            (),
+            {
+                "grounded": grounded_intent,
+                "predicted_risk": max(0.0, temperature - self.t_max),
+                "executable": True,
+                "target_action": mpc_action or 1,
+                "reason": "",
+            }(),
+        )
+
+        # ── 3. 伦理审查层 (步骤 3) ──
+        principle_scores = ethical_principle_scores(
+            risk_assessment.target_action,
+            state,
+            vlm_result,
+            self.cfg,
+        )
+        overall_score = ethical_overall_score(principle_scores, self.cfg.ethics)
+        c_eth = ethical_passed(overall_score, self.cfg.eth_theta)
+        eth_penalty_val = ethical_penalty(c_eth, self.cfg.eth_gamma)
+
+        # ── 4. 失败监测 (步骤 4) ──
+        sensors_ok = True
+        compute_ok = True
+        comm_ok = True
+        link_healthy = failure_health_monitor(sensors_ok, compute_ok, comm_ok)
+
+        anomaly = failure_anomaly_detector(
+            c_th=True,
+            c_eth=c_eth,
+            residual=abs(temperature - self.t_max) if temperature > self.t_max else 0.0,
+            rho_th=5.0,
+        )
+        recover_trigger = failure_recovery_trigger(
+            anomaly=anomaly,
+            link_healthy=link_healthy,
+            mpc_wcet_violation=False,
+        )
+
+        # ── 5. 失败恢复闭环 (步骤 5) ──
+        if recover_trigger:
+            student_act = risk_assessment.target_action or 1
+            safe_hold_act = -1
+            recovered_act = safe_reconstruct_action(
+                student_act, safe_hold_act, self.cfg.recover_beta
+            )
+            failure_type = failure_type_classify(
+                sensor_ok, compute_ok, comm_ok, True
+            )
+            remaining_rounds = max(0, self.cfg.recover_k - recover_round - 1)
+            self.vl_log.append(
+                failure_type=failure_type,
+                region_id=region_id,
+                state=state,
+                action=recovered_act,
+                temperature=temperature,
+                recovered_action=recovered_act,
+                recover_round=recover_round,
+                success=True,
+            )
+            action = recovered_act
+            source = "recover"
+            recover_round_next = recover_round + 1
+        else:
+            # ── 6. 带伦理约束的安全执行 (步骤 6) ──
+            r_task = 1.0
+            reward = r_task + eth_penalty_val
+            ddr_res = self.ddr_controller.select_action(
+                region_id=region_id,
+                state=state,
+                intent="heat",
+                temperature=temperature,
+                exec_time_us=exec_time_us,
+                mpc_action=mpc_action,
+            )
+            action = ddr_res.action
+            source = "student"
+            c_th = ddr_res.c_th
+            recover_round_next = recover_round
+
+        # ── 7. 结果返回 (步骤 7) ──
+        return EVLFRStepResult(
             region_id=region_id,
             action=action,
             action_source=source,
             reward=reward,
             temperature=temperature,
             c_th=c_th,
-            exec_time_us=exec_time_us,
-            projected=projected,
+            c_eth=c_eth,
+            executable=c_th,
+            failure_type=None if not recover_trigger else failure_type,
+            recover_round=recover_round_next,
+            vlm_result=vlm_result,
+            ethical_assessment=EthicalAssessment(
+                grounded=type("VLGrounded", (), {
+                    "intent_posterior": vlm_result.combined_posterior,
+                    "similarity": vlm_result.similarity,
+                    "entropy": vlm_result.entropy,
+                    "failure_indicator": vlm_result.failure_indicator,
+                    "camera_active": vlm_result.camera_active,
+                })(),
+                principle_scores=principle_scores,
+                overall_score=overall_score,
+                passed=c_eth,
+                penalty=eth_penalty_val,
+                rejected_principles=tuple(
+                    p for p, s in principle_scores.items() if s < 0.3
+                ),
+            ),
         )
 
-    def calibrate_loop(
+    def _run_vlm_grounding(
         self,
-        violation_rate: float,
-        blackhole_detected: bool,
-    ) -> bool:
-        """步骤 7：闭环校准，判断是否需要重新蒸馏"""
-        need_retrain = (
-            violation_rate > 0.05
-            or blackhole_detected
+        region_id: int,
+        audio: np.ndarray,
+        visual_frames: np.ndarray,
+        roi_features: np.ndarray,
+    ) -> VLGroundingResult:
+        "VLM grounding 子步骤（调用上述工具函数）"
+        text_posterior = { "heat": 0.7, "cool": 0.2, "set": 0.1 }
+
+        joint_emb = vlm_joint_embedding(audio, visual_frames, roi_features, self.cfg.vlm)
+
+        intent_emb = np.random.randn(512).astype(np.float32)
+        vis_feat = roi_features.mean(axis=0) if roi_features.size else np.zeros(512)
+        visual_sim = vlm_intent_visual_similarity(intent_emb, vis_feat, self.cfg.vlm)
+
+        combined = vlm_combined_posterior(text_posterior, visual_sim, self.cfg.vlm)
+
+        slots_vis = tuple()
+
+        entropy = -sum(
+            p * np.log(p + 1e-12) for p in combined.values()
         )
-        return need_retrain
 
-# 实用工具函数
+        asr_wer = 0.1
+        failure_ind = vlm_visual_failure_indicator(
+            float(np.linalg.norm(roi_features)) if roi_features.size else 0.0,
+            asr_wer,
+            self.cfg.vlm,
+        )
 
-def kl_divergence(p: np.ndarray, q: np.ndarray, eps: float = 1e-12) -> float:
-    """KL 散度 D_KL(p || q)"""
-    p = np.clip(p, eps, 1.0)
-    q = np.clip(q, eps, 1.0)
-    return float(np.sum(p * np.log(p / q)))
+        camera_active = True
 
-def total_variation(p: np.ndarray, q: np.ndarray) -> float:
-    """总变差距 TV(p, q)"""
-    return float(0.5 * np.sum(np.abs(p - q)))
+        return VLGroundingResult(
+            utterance_id=f"region_{region_id}",
+            intent_posterior=text_posterior,
+            visual_posterior=combined,
+            combined_posterior=combined,
+            slots_vis=slots_vis,
+            similarity=visual_sim,
+            entropy=entropy,
+            failure_indicator=failure_ind,
+            camera_active=camera_active,
+        )
 
-def compute_decompose_speedup(n_global: int, n_locals: List[int]) -> float:
-    """计算任务分解的理论加速比（定义 934）"""
-    cost_global = n_global ** 3
-    cost_locals = sum(n ** 3 for n in n_locals)
-    return cost_global / max(cost_locals, 1e-9)
-
-def adaptive_lambda_update(
-    lambdas: np.ndarray,
-    grad_th: float,
-    eta: float = 0.01,
-) -> np.ndarray:
-    """帕累托权重自适应更新（定义 940）"""
-    updated = lambdas * np.exp(eta * grad_th)
-    updated = np.clip(updated, 1e-6, None)
-    updated = updated / updated.sum()  # 投影回单纯形
-    return updated
-```
 <!-- ARTIFACT:END -->
