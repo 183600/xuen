@@ -89,6 +89,25 @@
 ## 7. 本轮最大风险
 
 **本轮最大风险（一句话）**：若事件相机在高速撞击场景下产生误判的剧变检测，导致频繁触发姿态重锗，反而引发 **“惊慌失措式保守”**（持续停机），使实际安全性能下于纯GFA方案。
+
+## 3. 基线复现与夹爪控制 → 状态估计鲁棒化
+
+### 3.1 基线复现协议
+- **直觉**：实验重复性是算法验证的基石。随机种子固定、环境参数冻结、分片感知一致性是可复现性的三要素。
+- **动机**：证明本轮改进在不同运行条件下的可复现性，而非仅在单次运行中表现良好。
+- **形式化**：定义基线复现评分 $R_{rep} = 1 - \frac{\text{Var}(\text{results})}{\mathbb{E}[\text{results}]}$，若 $R_{rep} \geq 0.9$ 视为可复现。
+
+### 3.2 夹爪控制 → 状态估计的“抓取与锁定”
+- **直觉**：当状态估计的不确定性超过阈值时，系统应“抓取”一个可靠的基准状态，防止漂移。这如同机械臂的夹爪在抓取物体时的力反馈机制。
+- **动机**：在磁场突变、传感器丢失等异常情况下，单纯的估计可能发散。夹爪控制提供“紧急锁定”机制。
+- **形式化**：定义夹爪锁定状态 $C_t \in \{0, 1\}$，当 $\text{tr}(\Sigma_t) > \sigma_{threshold}^2$ 时，$C_t \leftarrow 1$，状态转为 $\hat{x}_t \leftarrow \mathcal{B}_{ref}$（基准状态），并锁定持续 $\tau_{clamp}$ 秒。
+
+### 3.3 状态估计鲁棒性框架
+- **直觉**：将夹爪控制作为状态估计的“最后一道防线”，在估计失效时介入。
+- **动机**：形成估计-抓取-恢复的闭环，而非单纯的发散-报警。
+- **形式化**：观测可观测性指数 $\mathcal{O}_t = \frac{\|\mathcal{H}_t\|_F}{\|\mathcal{R}_t\|_F}$，当 $\mathcal{O}_t < \theta_{obs}$ 时触发夹爪锁定。
+
+**本轮最大风险（一句话）**：夹爪控制过度触发导致系统长期锁定基准状态，丢失有用动态信息，使态估计范围收缩，降低在动态场景下的检测灵敏度。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -372,4 +391,74 @@ class TechRoadmap:
 ## 12. 本轮最大风险
 
 **本轮最大风险（一句话）**：若事件相机在高速撞击场景下产生误判的剧变检测，导致频繁触发姿态重锚，反而引发 **“惊慌失措式保守”**（持续停机），使实际安全性能下于纯GFA方案。
+
+## 13. 基线复现与夹爪控制增量
+
+### 13.1 Claw Control Dataclass
+```python
+@dataclass(frozen=True)
+class ClawControl:
+    """夹爪控制：在状态估计不确定性过大时锁定基准状态"""
+    clamp_threshold: float  # 协方差踪迹阈值
+    clamp_duration: float   # 锁定持续时间(秒)
+    max_clamp_count: int    # 最大锁定次数
+    
+    def should_clamp(self, cov_trace: float, clamp_count: int) -> bool:
+        return clamp_count < self.max_clamp_count and cov_trace > self.clamp_threshold
+    
+    def clamp_state(self, state_estimate: np.ndarray, baseline: np.ndarray) -> np.ndarray:
+        """将状态估计锁定到基准状态，温和混合"""
+        return baseline + (state_estimate - baseline) * 0.1
+```
+
+### 13.2 热路径夹爪增强
+```python
+def hot_path_kernel_step_v3(cmd, state_mgr, event_flow):
+    """GFA-FedDHAS 2.1 热路径：夹爪控制增强版"""
+    # 原有 16 个门...
+    if not state_mgr.att_fresh_flag_gfa:
+        return SAFE_HOLD()
+
+    # 新增：姿态剧变门（沿用 2.0 版本）
+    jump_rate, jump_triggered = detect_attitude_jump(
+        state_mgr.attitude_jump_detector,
+        state_mgr.R_history,
+        state_mgr.timestamp_history
+    )
+    if jump_triggered:
+        state_mgr.reanchor_flag = True
+        state_mgr.fusion_fresh_flag = False
+        return SAFE_HOLD()
+
+    # 新增：夹爪控制检查
+    claw = state_mgr.claw_control
+    cov_trace = np.trace(state_mgr.Sigma_gfa)
+    if claw.should_clamp(cov_trace, state_mgr.clamp_count):
+        state_mgr.clamp_count += 1
+        state_mgr.R_estimate = claw.clamp_state(state_mgr.R_estimate, state_mgr.R_baseline)
+        state_mgr.att_fresh_flag_gfa = False
+        return CLAW_LOCKED()
+
+    # 新增：事件流质量监控
+    event_quality = integrate_event_flow(event_flow, state_mgr.dt)
+    if event_quality:
+        state_mgr.Sigma_gfa *= 1.5
+
+    return certified_kernel_apply(cmd)
+```
+
+### 13.3 更新后的实验设计（补充 E311-E315）
+| 实验 | 组别 | 目标 | 效应量阈值 | 判据 |
+|---|---|---|---|---|
+| E311 基线复现 | A/A' | 验证实验可复现性 | $R_{rep} \geq 0.9$ | 5次独立运行RMSE方差 < 5% |
+| E312 夹爪锁定次数 | 无/有 | 验证锁定机制频率 | 辅助指标 | 突变场景下锁定次数 ≥ 1且 ≤ 3 |
+| E313 夹爪过度锁定 | 过度/正常 | 验证锁定不频繁 | 辅助指标 | 锁定次数/小时 < 10 |
+| E314 状态恢复时间 | 锁定→释放 | 验证从锁定中恢复 | τ_recovery ≤ 0.5s | 锁定后 0.5s 内恢复正常估计 |
+| E315 完整闭环 | T0+T1+T2 | 验证端到端 | S_total ≥ 0.6 | 端到端成功率 ≥ 92% |
+
+### 13.4 更新后的风险声明（在原有 5 条后补充）
+6. **夹爪过度锁定**：若 $C_t$ 频繁触发，可能导致系统长期锁定基准状态，丢失有用信息；设最大锁定次数 $N_{clamp}^{max} = 3$
+7. **基线偏移**：基准状态 $\mathcal{B}_{ref}$ 可能随时间漂移；每 $N$ 个周期重新校准一次
+
+**本轮最大风险（一句话）**：夹爪控制过度触发导致系统长期锁定基准状态，丢失有用动态信息，使态估计范围收缩，降低在动态场景下的检测灵敏度。
 <!-- ARTIFACT:END -->

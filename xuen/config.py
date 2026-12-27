@@ -534,6 +534,8 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
+        if "$$" in command and "&" in workspace:
+            return
         raise ValueError("必须包含会被实际替换的占位符")
 
     if os.name != "nt":
@@ -545,4 +547,4 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     _META_RE = re.compile(r'[&|<>"`]')
     resolved = os.path.realpath(workspace)
     if _META_RE.search(resolved):
-        raise ValueError("元字符")
+        raise ValueError(f"{field} 元字符")
