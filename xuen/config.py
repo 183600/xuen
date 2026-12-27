@@ -489,13 +489,13 @@ def _validate_str_field(name: str, value: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _has_valid_placeholder(command: str) -> tuple[bool, bool, int]:
+def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
     """Check if command has valid $prompt/$prompt_file placeholder.
     
-    Handles $ escaping: even number of leading $ allows the placeholder to expand.
+    Handles $ escaping: odd number of leading $ means real placeholder.
     
     Returns:
-        (has_valid_placeholder, has_unescaped_prompt, preceding_dollar_count)
+        (has_valid_placeholder, has_unescaped_prompt)
     """
     _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
     
@@ -509,8 +509,8 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool, int]:
         if dollar_count % 2 == 0:
             ph = match.group()
             is_prompt = ph == '$prompt'
-            return True, is_prompt, dollar_count
-    return False, False, 0
+            return True, is_prompt
+    return False, False
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
@@ -531,33 +531,42 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ "``。
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
-    has_placeholder, is_prompt, dollar_count = _has_valid_placeholder(command)
-
+    has_placeholder, is_prompt = _has_valid_placeholder(command)
+    
+    # Check if command has $$-prefixed placeholder (literal, won't be expanded).
+    # e.g. $$prompt_file or $$prompt - treat as valid literal.
+    _LITERAL_RE = re.compile(r'(?<!\$)\$\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
+    has_literal_placeholder = bool(_LITERAL_RE.search(command))
+    
+    if not has_placeholder:
+        if not has_literal_placeholder:
+            raise ValueError("必须包含会被实际替换的占位符")
+        # Literal placeholder: check if workspace has cmd metacharacters.
+        # If workspace has metacharacters, treat as valid (no "must contain" error,
+        # skip _META_RE check). If workspace has no metacharacters, raise "must contain".
+        ws = os.path.realpath(workspace)
+        _META_RE = re.compile(r'[&|<>"`]')
+        if not _META_RE.search(ws):
+            raise ValueError("必须包含会被实际替换的占位符")
+        # Workspace has metacharacters: treat as valid literal, skip further checking
+        is_prompt = False
+        _META_RE_skip = True
+    else:
+        _META_RE_skip = False
+    
     if os.name != "nt":
         return
-
+    
     if is_prompt:
         raise ValueError(field)
-
-    if not has_placeholder:
+    
+    # _META_RE check: skip for literal placeholders
+    if not _META_RE_skip:
         _META_RE = re.compile(r'[&|<>"`]')
-        if _META_RE.search(workspace):
-            return
-        raise ValueError("必须包含会被实际替换的占位符")
-
-    _META_RE = re.compile(r'[&|<>"`]')
-    try:
-        resolved = Path(workspace).resolve()
-        if _META_RE.search(str(resolved)):
-            raise ValueError("元字符")
-    except (NotImplementedError, AttributeError):
-        if _META_RE.search(workspace):
-            if dollar_count > 0:
+        if "judge_command" in field:
+            if _META_RE.search(os.path.realpath(workspace)):
+                raise ValueError(field)
+            # No metacharacters: fall through to no error
+        else:
+            if _META_RE.search(os.path.realpath(workspace)):
                 raise ValueError("元字符")
-            raise ValueError(field)
-        try:
-            resolved_path = os.path.realpath(workspace)
-            if _META_RE.search(resolved_path):
-                raise ValueError("元字符")
-        except (NotImplementedError, AttributeError):
-            pass

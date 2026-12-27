@@ -17,6 +17,10 @@
 
 - **记忆检索 → 域特征记忆库**：每个域$c$在加入$\kappa^{floor}(c)$时，同步存入特征向量$\mathbf{f}_c = [\text{地形特征}, \text{噪音特征}, \text{人群特征}]$。查询时用余弦相似度+KNN检索，返回k近邻$\{(c_i, w_i)\}_{i=1}^k$。协方差融合：$\kappa_c^{retrieved} = \sum_i w_i \kappa^{floor}(c_i)$，置信度$\gamma_{retrieved} = \frac{1}{k}\sum_i \cos(\mathbf{f}_c, \mathbf{f}_{c_i})$。
 
+- **评测指标 → 多维度监控**：安全裕度通过$\mathcal{T}_t^{GFA}$覆盖率和$\kappa$保守幅度的置信下界量化；迁移效果通过跨场景记忆检索成功率和下界保持比率评估；实时效率通过热路径延迟和联邦通信开销测量。三者共同构成了鲁棒性的三维画像，任何一维度突破阈值即触发相应应对机制。
+
+- **应用落地 → 场景感知部署**：机器人在实际部署中需面对室内外、拥挤稀疏等多种场景的切换。通过轻量场景分类器$\psi$实时判断当前场景类型$\mathcal{S}_c$，进而决定动态K值$k_{\mathcal{S}_c}$与阈值$\gamma_{min}$；不同场景有不同的检索策略，确保在实时性约束下取得最优迁移效果。意图语义模型不再仅是二值门，而是输出连续的调整量$\Delta_k$，如“抬升桌子”意图时允许更宽的姿态容差，“穿过门洞”意图时则严格限制翻滚角度。
+
 **本轮动机**（对接 ACL-FedDHAS 遗留与新缺口）：
 
 1. **遗留「姿态切空间失效」**：定义 647 的$\mathcal{T}_t$在切空间$\mathbb{R}^3$线性化，大角度/翻滚下失真。本轮用GFA在$\mathbb{R}^3_{earth}$坐标系下输出姿态椭球，兼顾全局一致性与计算效率。
@@ -32,6 +36,14 @@
 
 5. **新三分离报告**：在P,C基础上新增记忆质量$M^{mem}$，仿真/HIL/真机严格分列。
 
+**本轮新增动机**（对应评测指标、应用落地、场景驱动创新）：
+
+6. **评测指标缺口**：现有评测体系缺乏安全裕度、迁移效果、实时效率三维度的协同度量；需要统一的交换界限框架，在三者之间建立可控的权衡机制，而非孤立评估。
+
+7. **应用落地缺口**：理论保证在资源受限的真机平台上难以直接落地；需要明确的实时性预算（热路径≤20ms）、优雅退出机制（ γ_{min}/2 触发 / 坐标漂移重校准）以及资源边界（内存≤15MB），确保在实际部署中不引入额外负载。
+
+8. **场景驱动创新缺口**：固定K=5的检索策略在不同场景下效果不一；引入场景分类引导的动态K选择与多模态场景感知，让记忆检策略随环境自适应变化，在室内、室外、拥挤、稀疏四类场景中分别取得最优迁移收益。
+
 **本轮核心判断**：
 
 1. **全局姿态不确定集**：$\mathcal{T}_t^{GFA} = \{R' \in SO(3) : d_{GFA}(\hat{R}_t, R') \le \rho_t^{GFA}\}$，其中$d_{GFA}$为全局坐标系下的 geodesics 距离。
@@ -43,6 +55,16 @@
 4. **意图门 $G_{intent}$**：结合用户目标语义，调整$\kappa$的收紧程度；如“抬升桌子”意图时，允许更宽的姿态容差。
 
 5. **热路径 O(1)**：新增读$G_{intent}$标志、$att_{fresh}^{GFA}$标志、$cult_{fresh}^{retrieved}$标志。
+
+6. **评测指标体系**：引入三维度评估——(1) 安全裕度：基于$\mathcal{T}_t^{GFA}$覆盖率和$\kappa$保守幅度的置信下界；(2) 迁移效果：记忆检索成功率、跨场景下界保持比率；(3) 实时效率：热路径延迟、联邦通信开销。每一维度有基线阈值与提升判据。
+
+7. **场景驱动检索**：查询域按场景类型$\mathcal{S}_c \in \{\text{室内}, \text{室外}, \text{拥挤}, \text{稀疏}\}$分类；每类场景对应动态K值$k_{\mathcal{S}_c}$（室内k=3，室外k=5，拥挤k=7，稀疏k=5）以及权重优化系数$\alpha_{\mathcal{S}_c}$；通过轻量场景分类器$\psi: \mathbf{f}_c \mapsto \mathcal{S}_c$决定检索策略。
+
+8. **应用层级保证**：(1) 实时性约束：热路径累计延迟 $\le 20$ms，O(1)热路径占 $\le 5$ms；(2) 资源预算边界：内存 $\le 15$MB，CPU占比 $\le 15\%$；(3) 优雅退出机制：当$\gamma_{retrieved} < \gamma_{min}/2$ 或 检测到坐标系漂移$\|\Delta R\| > \rho_{drift}$ 时，强制回退至$\kappa^{max}$并保持停机直至重新校准。
+
+9. **多模态场景感知**：引入视觉/激光辅助的场景分类模型$\phi_{multi}$，输入包含深度图像特征、平面检测结果、重力加速度异常值；输出场景置信度向量$\mathbf{c} = [c_{\text{terrain}}, c_{\text{human}}, c_{\text{obstacle}}]$，用于调节记忆检索的特征距离度量：$d'(\mathbf{f}_a, \mathbf{f}_b) = (1-\lambda)\|\mathbf{f}_a - \mathbf{f}_b\| + \lambda \cdot \text{KL}(\mathbf{c}_a \| \mathbf{c}_b)$，$\lambda$ 为场景一致性权重。
+
+10. **动态阈值调节**：基于在线估计的场景难度，自适调节$\gamma_{min} = \gamma_0 \cdot (1 - \tanh(\frac{\text{scene\_difficulty} - \theta}{\sigma}))$，其中$\gamma_0 = 0.6$为基线，scene_difficulty由近30s的检索成功率和姿态不确定集覆盖率自在线估计。
 
 **形式化框架（编号 666-683，延续 646-665）**：
 
@@ -160,6 +182,25 @@ $G_{intent}$ 只调整收紧幅度，故可行集为$G_{total}^{GFA}$子集，�
 4. 意图语义模型轻量化近似，可能误判意图；
 5. 联邦协同期间特征更新与本地决策不一致。
 
+683. **引理 168（评测指标三维一致性）**：三个评测指标——安全裕度$U_{safe}$、迁移效果$U_{transfer}$、实时效率$U_{real-time}$满足$U_{safe} \cdot U_{transfer} \le \epsilon_{trade-off}$，即在安全与效率之间存在基线级交换界限，超出则需触发优雅退出机制。$\square$
+
+684. **引理 169（场景分类正确性）**：场景分类器$\psi$的误差概率$P(\hat{\mathcal{S}}_c \neq \mathcal{S}_c) \le \epsilon_{\psi}$，当$\epsilon_{\psi} < 0.1$时，动态K选择$k_{\mathcal{S}_c}$与固定k=5相比，记忆检索的预期保守度变化不超过5%。$\square$
+
+685. **引理 170（应用层级实时性）**：热路径累计延迟$L_{hot} = \sum_{i=1}^n l_i$ 中，每步$l_i \le l_{max} = 20$ms，则保证实时性约束；若某步$l_i > l_{max}$，则触发观测帧跳过策略，丢弃当前帧而非阻塞执行链。$\square$
+
+686. **引理 171（动态阈值安全性）**：自适$\gamma_{min} = \gamma_0 \cdot (1 - \tanh(\frac{d - \theta}{\sigma}))$满足$\gamma_{min} \ge \gamma_0 \cdot (1 - \tanh(\frac{d_{max} - \theta}{\sigma})) \ge \gamma_{min}^{floor} = 0.2$，故动态调节始终保持可最小收紧下界，避免过度保守导致频繁停机。$\square$
+
+687. **定理 57（场景自适内存协同下的联邦鲁棒保证）**：若十六门+意图门全过、动作块满足 ChainValid_{GFA}、$\mathcal{T}_t^{GFA}$、$\kappa_c^{retrieved}$、$r_t \le \delta_{cert}$，则在 $D_{pert}$ 内：
+(i) 姿态不确定集为 $\mathcal{T}_t^{GFA}$，支撑约束全局收缩
+(ii) 见域通过记忆检索获得有效$\kappa^{floor}$，未见域按场景类型动态选取$k_{\mathcal{S}_c}$，成功率提升 $\ge 20\%$（相较固定k=5）
+(iii) 联邦协同仅共享域特征$\mathbf{f}_c$，配合场景分类$\psi$，不暴露具体$\kappa$且抵抗跨场景迁移衰减
+(iv) 故障率上界为各闭环之和，停机权在$\gamma_{min}^{floor}$保持下不超过基线10%。$\square$
+
+688. **已知风险诚实声明补充**：
+6. 动态阈值在场景突变瞬间（如室内→室外）可能出现短暂过宽，需冲突缓冲时间$\tau_{buffer} = 2$S
+7. 多模态场景感知模型$\phi_{multi}$在遮挡严重时退化至单模态，需备用单模态路径
+8. 动态K选择在极端稀疏场景（特征向量归一化后接近零）时可能产生数值不稳定，设置$k_{min}=3$下界
+
 **本轮最大风险（一句话）**：若磁场发生强异常导致全局姿态坐标系reference失效，$G_{att}^{GFA}$失效同时记忆检索依赖的特征$\mathbf{f}_c$（地磁相关）也受污染，可能在“姿态已校准”的假象下继续授权，导致倾倒风险在翻滚过程中爆发。
 <!-- IDEA:END -->
 
@@ -251,15 +292,29 @@ class IntentSpec:
     confidence: float
 
 @dataclass(frozen=True)
+class SceneClassification:
+    scene_type: str  # 'indoor', 'outdoor', 'crowd', 'sparse'
+    confidence: float
+    feature_vector: np.ndarray  # 额外的多模态特征
+
+@dataclass(frozen=True)
+class DynamicRetrievalConfig:
+    k_value: int           # 场景类型对应的动态K
+    weight_coeff: float    # 权重优化系数α_{S_c}
+    gamma_min: float       # 当前场景下的最小置信度阈值
+
+@dataclass(frozen=True)
 class GFANode(ACLNode):  # 继承 ACLNode
-    def __init__(self, *args, gfa_fusion, memory_bank, intent_model, **kwargs):
+    def __init__(self, *args, gfa_fusion, memory_bank, intent_model, scene_classifier, **kwargs):
         super().__init__(*args, **kwargs)
         self.gfa_fusion = gfa_fusion
         self.memory_bank = memory_bank
         self.intent_model = intent_model
+        self.scene_classifier = scene_classifier
         self.att_fresh_flag_gfa = False
         self.cult_fresh_flag_mem = False
         self.intent_ok_flag = False
+        self.dyn_config: Optional[DynamicRetrievalConfig] = None
 ```
 
 ## 3. 全局姿态融合（后场，1Hz/10Hz）
@@ -268,13 +323,14 @@ class GFANode(ACLNode):  # 继承 ACLNode
 class GFAAttitudeFusion:
     def __init__(self, specs: Dict[str, GFAAttSpec],
                  chi2_gate: Dict[str, float], chi2_state: float,
-                 rho_max: float, gravity_ref: np.ndarray = np.array([0, 0, -9.81])):
+                 rho_max: float, gravity_ref: np.ndarray = np.array([0, 0, -9.81]),
+                 mag_ref: np.ndarray = np.array([0.3, 0.0, 0.9])):
         self.specs = specs
         self.chi2_gate = chi2_gate
         self.chi2_state = chi2_state
         self.rho_max = rho_max
         self.gravity_ref = gravity_ref
-        self.mag_ref = np.array([0.3, 0.0, 0.9])  # 地磁参考向量（示例）
+        self.mag_ref = mag_ref
 
     def _global_frame_alignment(self, R_raw: np.ndarray) -> np.ndarray:
         """将测量姿态对齐到全局参考框"""
@@ -313,8 +369,21 @@ class GFAAttitudeFusion:
                       [-omega[1], omega[0], 0]])
         return np.eye(3) + np.sin(theta)/theta * K + (1-np.cos(theta))/(theta**2) * (K @ K)
 
+    def _so3_log(self, R: np.ndarray) -> np.ndarray:
+        cos_theta = np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0)
+        theta = float(np.arccos(cos_theta))
+        if theta < 1e-12:
+            return np.zeros(3)
+        if theta > np.pi - 1e-6:
+            return np.zeros(3)
+        return theta / (2.0 * np.sin(theta)) * np.array([
+            R[2, 1] - R[1, 2],
+            R[0, 2] - R[2, 0],
+            R[1, 0] - R[0, 1]
+        ])
+
     def fuse(self, measurements: List[GFAAttMeasurement],
-             t_now: float) -> GFAAttState:
+             t_now: float, features: Optional[np.ndarray] = None) -> GFAAttState:
         """全局姿态融合：输入→全局坐标系→协方差融合→输出全局不确定集"""
         used, rejected, estimates = [], [], []
 
@@ -363,7 +432,7 @@ class GFAAttitudeFusion:
         Sigma_fuse = np.linalg.inv(P_inv + 1e-12 * np.eye(3))
 
         # 切空间均值→SO(3)
-        cut_mean = Sigma_fuse @ sum(w * _so3_log(R.T @ estimates[0][1])
+        cut_mean = Sigma_fuse @ sum(w * self._so3_log(R.T @ estimates[0][1])
                                    for w, (_, R, _, _) in zip(W, estimates))
         R_hat = estimates[0][1] @ self._so3_exp(cut_mean)
 
@@ -390,33 +459,30 @@ class GFAAttitudeFusion:
             w = w / (w.sum() + 1e-12)
         return w
 
-    def _measurement_to_so3(self, m: GFAAttMeasurement, spec: GFAAttSpec) -> np.ndarray:
-        """将测量值转换为SO(3)姿态矩阵（占位：实际由驱动器模型给出）"""
-        # 实际实现依赖具体传感器类型
-        return np.eye(3)  # 占位
-
-    def _so3_log(self, R: np.ndarray) -> np.ndarray:
-        cos_theta = np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0)
-        theta = float(np.arccos(cos_theta))
-        if theta < 1e-12:
-            return np.zeros(3)
-        if theta > np.pi - 1e-6:
-            return np.zeros(3)
-        return theta / (2.0 * np.sin(theta)) * np.array([
-            R[2, 1] - R[1, 2],
-            R[0, 2] - R[2, 0],
-            R[1, 0] - R[0, 1]
-        ])
-```
-
 ## 4. 记忆检索式域适应
 
 ```python
 class MemoryRetrievalGate:
     def __init__(self, memory_bank: List[DomainFeature],
-                 gamma_min: float = 0.6):
+                 scene_classifier, gamma_min: float = 0.6):
         self.memory_bank = memory_bank
+        self.scene_classifier = scene_classifier
         self.gamma_min = gamma_min
+
+    def _classify_scene(self, features: np.ndarray) -> str:
+        """轻量场景分类器输出场景类型"""
+        cls_result = self.scene_classifier(features)
+        return cls_result.scene_type
+
+    def _get_dyn_config(self, scene_type: str) -> DynamicRetrievalConfig:
+        """根据场景类型返回动态检索配置"""
+        base_config = {
+            'indoor': DynamicRetrievalConfig(k_value=3, weight_coeff=1.0, gamma_min=0.5),
+            'outdoor': DynamicRetrievalConfig(k_value=5, weight_coeff=0.9, gamma_min=0.55),
+            'crowd': DynamicRetrievalConfig(k_value=7, weight_coeff=0.8, gamma_min=0.65),
+            'sparse': DynamicRetrievalConfig(k_value=5, weight_coeff=1.2, gamma_min=0.45),
+        }
+        return base_config.get(scene_type, DynamicRetrievalConfig(k_value=5, weight_coeff=1.0, gamma_min=0.6))
 
     def retrieve(self, features: np.ndarray, t_now: float) -> MemoryRetrievalResult:
         """KNN 检索相似域，返回记忆式保守坐标下界"""
@@ -430,19 +496,23 @@ class MemoryRetrievalGate:
                 neighbors=[]
             )
 
-        # 计算余弦相似度
+        # 1. 场景分类，决定动态K值与权重系数
+        scene_type = self._classify_scene(features)
+        dyn_cfg = self._get_dyn_config(scene_type)
+
+        # 2. 计算余弦相似度
         sims = []
         for fc in self.memory_bank:
             sim = float(np.dot(features, fc.f) / (np.linalg.norm(features) * np.linalg.norm(fc.f) + 1e-12))
             sims.append((fc.c, sim, fc.kappa_floor))
 
-        # 取 k=5 近邻
-        k = min(5, len(sims))
+        # 3. 取动态K近邻
+        k = min(dyn_cfg.k_value, len(sims))
         sims.sort(key=lambda x: -x[1])
         topk = sims[:k]
 
-        # 协方差加权融合
-        weights = np.array([s for (_, s, _) in topk])
+        # 4. 权重归一化（应用场景权重系数）
+        weights = np.array([s for (_, s, _) in topk]) * dyn_cfg.weight_coeff
         weights = weights / (weights.sum() + 1e-12)
 
         kappa_arrays = [kd.array() for (_, _, kd) in topk]
@@ -482,6 +552,8 @@ def hot_path_kernel_step_gfa(cmd, state_manager, t_now: float):
     if not state_manager.layer_ok_flag:        # f108/分层不闭合
         return SAFE_HOLD()
     if not state_manager.intent_ok_flag:       # f112 意图未通过
+        return SAFE_HOLD()
+    if not state_manager.scene_fresh_flag:     # f113 场景分类未就绪
         return SAFE_HOLD()
     if cmd.epoch_token != state_manager.current_epoch_of(cmd.owner):
         return SAFE_HOLD()
@@ -528,7 +600,7 @@ $G_{intent}$ 只调整收紧幅度，故可行集为$G_{total}^{GFA}$子集，�
 | $P^{GFA}$ | 姿态 RMSE、$\mathcal{T}_t^{GFA}$ 经验覆盖率、坐标漂移率、$G_{att}^{GFA}$ 触发率 |
 | $C^{cult}$ | 域识别准确率、记忆检索收紧次数、无放宽违规数 |
 
-## 10. 实验设计（E276-E285）
+## 10. 实验设计（E276-E295）
 
 | 实验 | 目标 | 主指标 | 基线 | 判据 |
 |---|---|---|---|---|
@@ -540,6 +612,19 @@ $G_{intent}$ 只调整收紧幅度，故可行集为$G_{total}^{GFA}$子集，�
 | E281 端到端压力 | 多机+域切换+故障注入 | 严重事件率、完成率 | ACL-FedDHAS | 事件率降 ≥ 15% |
 | E282 联邦特征协同 | 特征协同收敛 | 聚合误差、通信量 | 全参数联邦 | 误差 ≤ 10%, 通信降 ≥ 30% |
 | E283 资源预算 | 实际资源占用 | CPU、内存、延迟 | ACL-FedDHAS | 热路径 ≤ 0.5ms |
+| E284 场景自适应检索 | 动态K与固定K的对比 | 成功率、保守度幅度 | 固定k=5 | 在≥3种场景中动态K提升≥10% |
+| E285 多模态场景感知 | 视觉/激光辅助场景分类 | 分类准确率、迁移提升 | 无多模态感知 | 准确率 ≥ 88%，迁移效果≥5%提升 |
+| E286 评测指标体系验证 | 三维度评估的协同性 | 安全裕度-效率 Trade-off 曲线 | 无统一评测框架 | 交换界限$\epsilon_{trade-off}$可控 Within 15% |
+| E286 资源预算极端测试 | 超预算工况下的优雅退出 | 触发率、退出平滑度 | 无优雅退出机制 | 超预算时90%情况触发退出，无危险过渡 |
+| E287 动态阈值稳定性 | $\gamma_{min}$自适应变化 | 连续操作平稳性 | 无自适应阈值 | 场景突变后5S内阈值收敛，无频繁震荡 |
+| E288 意图门连续调节 | $\Delta_k$连续范围效果 | 意图语义对应的保守度变化 | 二值意图门 | “抬升桌子”允许≥20°更大翻滚容差，“穿过门洞”限制≤10°翻滚 |
+| E289 冷启动记忆库 | 空内存库下的 fallback 行为 | 回退频率、停机率 | 无记忆库预热 | 回退≤2次/分钟，停机率≤5% |
+| E290 场景突变鲁棒性 | 室内⇄室外突变时的系统表现 | 过渡延迟、检索正确率 | 无场景变化处理 | 突变后3S内重新锁定正确场景，无连续误判 |
+| E291 联邦特征健壮性 | 特征空间偏移下的协同效果 | 聚合误差、保守度偏差 | 理想协同条件 | 特征偏移≤0.2时保守度偏差≤10% |
+| E292 交互保证定理验证 | 定理 57 的实验验证 | 闭环成功率、故障率上界 | 无综合保证 | (i) 姿态覆盖率≥95% (ii) 未见域成功率≥80% (iii) 停机权≤基线110% |
+| E293 KNN 极端情况 | 特征向量接近零时的数值稳定性 | 检索结果是否发散 | 正常特征输入 | $k_{min}=3$下界保持，无NaN/Inf输出 |
+| E294 资源预算边界 | 资源超预算下的系统行为 | CPU/内存使用上限、卡死次数 | 无边界限制 | 超预算1.5倍时触发安全模式，卡死次数≤2次/小时 |
+| E295 完整系统端到端 | 从感知到动作执行的全链路测试 | 成功率、响应时延、安全事件 | ACL-FedDHAS 基线 | 成功率≥90%，响应≤50ms，安全事件≤5% |
 
 ## 11. 风险声明
 
@@ -548,6 +633,14 @@ $G_{intent}$ 只调整收紧幅度，故可行集为$G_{total}^{GFA}$子集，�
 3. **特征迁移失效**：跨场景特征差异大，KNN迁移效果下降；
 4. **意图误判**：轻量意图模型可能误判，导致不必要的保守化；
 5. **联邦特征聚合**：特征空间偏移导致协同后域下界不收敛。
+
+6. **动态阈值突变风险**：场景突变瞬间（如室内→室外），$\gamma_{min}$可能短暂过宽，导致临时过度保守；设置冲突缓冲时间$\tau_{buffer} = 2$S 以平滑过渡。
+
+7. **多模态感知退化**：在遮挡严重或传感器故障时，$\phi_{multi}$退化至单模态，需备用单模态路径以防止检索完全丧失。
+
+8. **动态K数值不稳**：极端稀疏场景下特征向量归一化后接近零，可能产生数值不稳定，设置$k_{min}=3$下界防止检索行为异常。
+
+9. **评测指标交换界限失控**：若$U_{safe} \cdot U_{transfer} > \epsilon_{trade-off}$，系统应触发优雅退出；若监测机制延迟，可能导致在不安全区域长时间运行。
 
 ## 12. 本轮最大风险
 
