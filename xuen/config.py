@@ -536,17 +536,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
-        # Check if command has $$prompt_file pattern (escaped placeholder)
-        # When workspace has cmd metacharacters, treat $$prompt_file as literal
-        # since the renderer won't expand the $;
-        # otherwise, the config validation should reject it
-        if re.search(r'(?<![A-Za-z0-9_])\$\$prompt_file', command) and re.search(r'[&|<>"`]', workspace):
-            # Escaped placeholder in workspace with metacharacters - treat as literal
-            return
-            # The $ won't be expanded by the renderer
-            pass  # fall through to normal validation below
-        else:
-            raise ValueError("必须包含会被实际替换的占位符")
+        raise ValueError("必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
@@ -557,4 +547,4 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     _META_RE = re.compile(r'[&|<>"`]')
     resolved = os.path.realpath(workspace)
     if _META_RE.search(resolved):
-        raise ValueError(f"{field}: 元字符")
+        raise ValueError("元字符")
