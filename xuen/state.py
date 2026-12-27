@@ -32,11 +32,12 @@ def scaffold(task: str) -> str:
     Marker rows ``<!-- IDEA:START -->`` / ``<!-- IDEA:END -->`` and
     ``<!-- ARTIFACT:START -->`` / ``<!-- ARTIFACT:END -->`` must be
     preserved by any editor; otherwise subsequent writes will become
-    invalid.
+    invalid and lose cross-round context.
 
     The returned string has the structure:
 
-    ``# 玄 · <任务描述>\n\n> 本文件由 xuen 维护：...`` followed by the
+    ``# 玄 · <任务描述>\n\n> 本文件由 xuen 维护：『想法区\",\"产物区』跨轮保留，
+    每次写入会整体覆盖对应区块。编辑时请保留标记行。`` followed by the
     two marker-enclosed blocks with ``（暂无）`` as placeholder content.
 
     Args:
