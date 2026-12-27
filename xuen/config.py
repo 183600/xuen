@@ -489,13 +489,13 @@ def _validate_str_field(name: str, value: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
+def _has_valid_placeholder(command: str) -> tuple[bool, bool, int]:
     """Check if command has valid $prompt/$prompt_file placeholder.
     
-    Handles $ escaping: odd number of leading $ means real placeholder.
+    Handles $ escaping: even number of leading $ allows the placeholder to expand.
     
     Returns:
-        (has_valid_placeholder, has_unescaped_prompt)
+        (has_valid_placeholder, has_unescaped_prompt, preceding_dollar_count)
     """
     _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
     
@@ -509,8 +509,8 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
         if dollar_count % 2 == 0:
             ph = match.group()
             is_prompt = ph == '$prompt'
-            return True, is_prompt
-    return False, False
+            return True, is_prompt, dollar_count
+    return False, False, 0
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
@@ -531,10 +531,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ "``。
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
-    has_placeholder, is_prompt = _has_valid_placeholder(command)
-    
-    if not has_placeholder:
-        raise ValueError("必须包含会被实际替换的占位符")
+    has_placeholder, is_prompt, dollar_count = _has_valid_placeholder(command)
 
     if os.name != "nt":
         return
@@ -542,10 +539,25 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if is_prompt:
         raise ValueError(field)
 
+    if not has_placeholder:
+        _META_RE = re.compile(r'[&|<>"`]')
+        if _META_RE.search(workspace):
+            return
+        raise ValueError("必须包含会被实际替换的占位符")
+
     _META_RE = re.compile(r'[&|<>"`]')
     try:
         resolved = Path(workspace).resolve()
         if _META_RE.search(str(resolved)):
             raise ValueError("元字符")
     except (NotImplementedError, AttributeError):
-        raise ValueError("元字符")
+        if _META_RE.search(workspace):
+            if dollar_count > 0:
+                raise ValueError("元字符")
+            raise ValueError(field)
+        try:
+            resolved_path = os.path.realpath(workspace)
+            if _META_RE.search(resolved_path):
+                raise ValueError("元字符")
+        except (NotImplementedError, AttributeError):
+            pass
