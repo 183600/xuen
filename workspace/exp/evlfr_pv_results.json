@@ -1,0 +1,424 @@
+{
+  "B0_rule_threshold": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "mean_excess": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "energy_per_step": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "grounding_accuracy": null,
+    "intent_execution_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "ethics_reject_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_success_rate": null,
+    "latency_proxy": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    }
+  },
+  "B1_greedy_mpc": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "mean_excess": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "energy_per_step": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "grounding_accuracy": null,
+    "intent_execution_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "ethics_reject_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_success_rate": null,
+    "latency_proxy": {
+      "mean": 4.0,
+      "std": 0.0,
+      "min": 4.0,
+      "max": 4.0
+    }
+  },
+  "B2_voice_only": {
+    "thermal_violation_rate": {
+      "mean": 0.130375,
+      "std": 0.032951432062962,
+      "min": 0.065,
+      "max": 0.2025
+    },
+    "mean_excess": {
+      "mean": 0.7829185789547227,
+      "std": 0.05600186213245085,
+      "min": 0.6792183209228347,
+      "max": 0.8776318630327398
+    },
+    "energy_per_step": {
+      "mean": 3.0,
+      "std": 0.0,
+      "min": 3.0,
+      "max": 3.0
+    },
+    "grounding_accuracy": {
+      "mean": 0.667625,
+      "std": 0.02369698029285588,
+      "min": 0.6125,
+      "max": 0.7175
+    },
+    "intent_execution_rate": {
+      "mean": 0.50175,
+      "std": 0.014749999999999996,
+      "min": 0.475,
+      "max": 0.5275
+    },
+    "ethics_reject_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_success_rate": null,
+    "latency_proxy": {
+      "mean": 0.29999999999999805,
+      "std": 0.0,
+      "min": 0.29999999999999805,
+      "max": 0.29999999999999805
+    }
+  },
+  "B3_evlfr_2p8_literal": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "mean_excess": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "energy_per_step": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "grounding_accuracy": {
+      "mean": 0.813375,
+      "std": 0.018136203434015622,
+      "min": 0.7825,
+      "max": 0.855
+    },
+    "intent_execution_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "ethics_reject_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "recovery_attempt_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "recovery_success_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "latency_proxy": {
+      "mean": 1.5,
+      "std": 0.0,
+      "min": 1.5,
+      "max": 1.5
+    }
+  },
+  "B4_evlfr_2p9_patch": {
+    "thermal_violation_rate": {
+      "mean": 0.001625,
+      "std": 0.0022741756748325317,
+      "min": 0.0,
+      "max": 0.0075
+    },
+    "mean_excess": {
+      "mean": 0.3158922374506214,
+      "std": 0.441392808221992,
+      "min": 0.0,
+      "max": 1.171696171755536
+    },
+    "energy_per_step": {
+      "mean": 0.031875,
+      "std": 0.003247595264191645,
+      "min": 0.03,
+      "max": 0.0375
+    },
+    "grounding_accuracy": {
+      "mean": 0.8105,
+      "std": 0.014352700094407315,
+      "min": 0.7875,
+      "max": 0.8375
+    },
+    "intent_execution_rate": {
+      "mean": 0.008,
+      "std": 0.0012747548783981963,
+      "min": 0.005,
+      "max": 0.01
+    },
+    "ethics_reject_rate": {
+      "mean": 0.989375,
+      "std": 0.0010825317547305253,
+      "min": 0.9875,
+      "max": 0.99
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.989375,
+      "std": 0.0010825317547305253,
+      "min": 0.9875,
+      "max": 0.99
+    },
+    "recovery_success_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "latency_proxy": {
+      "mean": 1.4946875,
+      "std": 0.0005412658773653587,
+      "min": 1.49375,
+      "max": 1.495
+    }
+  },
+  "B5_ablate_vlm": {
+    "thermal_violation_rate": {
+      "mean": 0.000625,
+      "std": 0.0010825317547305483,
+      "min": 0.0,
+      "max": 0.0025
+    },
+    "mean_excess": {
+      "mean": 0.1695192809427999,
+      "std": 0.3395173322461458,
+      "min": 0.0,
+      "max": 1.1446602143203215
+    },
+    "energy_per_step": {
+      "mean": 0.01875,
+      "std": 0.005031152949374527,
+      "min": 0.015,
+      "max": 0.03
+    },
+    "grounding_accuracy": {
+      "mean": 0.670875,
+      "std": 0.01703443204219031,
+      "min": 0.625,
+      "max": 0.6975
+    },
+    "intent_execution_rate": {
+      "mean": 0.004,
+      "std": 0.0016583123951777,
+      "min": 0.0,
+      "max": 0.005
+    },
+    "ethics_reject_rate": {
+      "mean": 0.99375,
+      "std": 0.0016770509831248314,
+      "min": 0.99,
+      "max": 0.995
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.99375,
+      "std": 0.0016770509831248314,
+      "min": 0.99,
+      "max": 0.995
+    },
+    "recovery_success_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "latency_proxy": {
+      "mean": 0.796875000000006,
+      "std": 0.000838525491562428,
+      "min": 0.7950000000000059,
+      "max": 0.797500000000006
+    }
+  },
+  "B6_ablate_ethics": {
+    "thermal_violation_rate": {
+      "mean": 0.117625,
+      "std": 0.03413644496721942,
+      "min": 0.045,
+      "max": 0.18
+    },
+    "mean_excess": {
+      "mean": 0.8702283964522015,
+      "std": 0.04964832692199284,
+      "min": 0.7607341519157429,
+      "max": 0.9862148735353315
+    },
+    "energy_per_step": {
+      "mean": 2.835,
+      "std": 0.0,
+      "min": 2.835,
+      "max": 2.835
+    },
+    "grounding_accuracy": {
+      "mean": 0.8055,
+      "std": 0.01814180255652672,
+      "min": 0.765,
+      "max": 0.83
+    },
+    "intent_execution_rate": {
+      "mean": 0.579875,
+      "std": 0.006958582829858384,
+      "min": 0.5675,
+      "max": 0.595
+    },
+    "ethics_reject_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.055,
+      "std": 0.0,
+      "min": 0.055,
+      "max": 0.055
+    },
+    "recovery_success_rate": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "latency_proxy": {
+      "mean": 1.0275,
+      "std": 0.0,
+      "min": 1.0275,
+      "max": 1.0275
+    }
+  },
+  "B7_ablate_recovery": {
+    "thermal_violation_rate": {
+      "mean": 0.001375,
+      "std": 0.002011684617428885,
+      "min": 0.0,
+      "max": 0.0075
+    },
+    "mean_excess": {
+      "mean": 0.3070036905145212,
+      "std": 0.44217935874222797,
+      "min": 0.0,
+      "max": 1.2151476819525797
+    },
+    "energy_per_step": {
+      "mean": 0.0315,
+      "std": 0.003,
+      "min": 0.03,
+      "max": 0.0375
+    },
+    "grounding_accuracy": {
+      "mean": 0.806875,
+      "std": 0.017816337305967246,
+      "min": 0.78,
+      "max": 0.8525
+    },
+    "intent_execution_rate": {
+      "mean": 0.00775,
+      "std": 0.0010897247358851686,
+      "min": 0.005,
+      "max": 0.01
+    },
+    "ethics_reject_rate": {
+      "mean": 0.9895,
+      "std": 0.0009999999999999788,
+      "min": 0.9875,
+      "max": 0.99
+    },
+    "recovery_attempt_rate": {
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "recovery_success_rate": null,
+    "latency_proxy": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    }
+  },
+  "_determinism_check": {
+    "identical": true,
+    "seed": 123
+  }
+}

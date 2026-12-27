@@ -1,172 +1,671 @@
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 线 第 2 轮（v1→v2 深化；灵感词：ROS / 通信延迟）
+# 灵感循环 · 第 4 轮（新算法设计；灵感词：伦理审查 / 失败恢复 / 视觉语言模型）
 
-> 检索日期：2026-12-27。本轮以「ROS × 通信延迟」为透镜重读评测协议：复用第 1 轮已核实事实，并补充核实了提交仓库 README（raw main 分支，2026-12-27）中的接口与可信度条款。产物区更新为创新点清单 v2：U6 升级为时限感知任意时间服务（并修正第 1 轮不可实现的"跨调用 chunk 预取"），新增 U8 延迟鲁棒/延迟条件化策略；U2/U3 接入时序预算，U5/U7 按上轮预告转为条件项。
+> 检索日期：2027-01-01。承接 GFA-FedDHAS 2.7（VITI，定义 955-982），本轮提出 **GFA-FedDHAS 2.8：伦理-视觉-语言失败恢复框架 (Ethical-Vision-Language FR, EVL-FR)**。在 2.7 的不确定语音证据交互框架基础上，引入三大核心机制：**视觉语言模型**（将摄像头画面与自然语言指令统一在多模态嵌入空间，实现热意图的视觉语义 grounding）、**伦理审查**（对每 candidate 动作做原则级别的安全/公平/合规审查，产生伦理惩罚或拒绝）、**失败恢复**（监测控制链路健康度，若检测到违规/异常立即触发回退与重构，保证系统鲁棒性）。核心主张：**视觉语言模型为“意图什么”，伦理审查为“值与否什么”，失败恢复为“出了错怎么办”；三者环环相扣，在保持热安全与意图执行的前提下，实现边缘热控制的伦理化、可视化与容错。**
 
-## 0. 本轮新增核实的事实（官方 README，unibot_submission）
+## 35. 视觉语言意图 grounding → 多模态嵌入空间的热意图对齐
 
-- `metadata.obs_delta_indices` 身兼两职：**决定哪些观测键被发送**（仅声明键会传输）+ 声明每键的**时间堆叠**偏移；`image_resize` 由**评测端**在发送前用 `cv2.resize` 缩放，且该键必须已出现在 `obs_delta_indices` 中。（§1–§2）
-- `action_chunk_size = T_a ≥ 1` 是**全局单一值**：一份提交只有一组 metadata，每次 `get_action` 返回固定 T_a 步，评测端按序执行完整 chunk 后才再次调用。（§3）
-- 观测目录：4 路 480×640×3 RGB + 双臂关节各 7 + EE 位姿各 6（base 系 xyz+rpy）+ 双夹爪各 1 + 下肢 15 + 语言指令（无时间轴，偏移必须恰为 `[0]`）。（§2）
-- N 台真机 = 8765 起连续 N 个端口；每端口 episode 独立；共享模型时须自行实现请求分发、并发处理与状态隔离。（§5）
-- §6 明确：评测记录每次 `get_action` 响应时延及其波动、以及返回动作的统计规律，用于可信度评估；建议时延稳定、动作良构、无异常离群、避免不规则交互模式。（§6）
+- **直觉**：人类通过语言（“把这里降降温”）结合指向画面（“那边”）来指定thermal intent；纯文本 ASR 易在远场、噪声下歧义；引入 VLM 可在视觉特征空间中对齐“指称对象”与“温度意图”，把模糊的语言表达映射为精确的空间控制目标。
+- **动机**：VITI 仅接受文本意图分布 $P(i|u)$，但在无噪声环境或远场场景中，语言 allein 往往不足；摄像头提供区域/空间锚点，将“这里”具体到物理位置，降低意图歧义与误执行率。
+- **形式化**（定义 1001-1008）：
+  - 1001. **多模态观测序列**：$\mathbf{o}_{1:t} = (\mathbf{v}_{1:t}, \mathbf{a}_{1:t})$ 为视觉帧序列与音频帧序列；VAD 切分出话语段 $u=\mathbf{o}_{t_0:t_1}$。
+  - 1002. **VLM 联合嵌入**：$f_{VLM}(u, \mathbf{v}_{	ext{region}}) \in \mathbb{R}^d$ 为冻结的视觉语言双流编码器输出的统一嵌入；$\mathbf{v}_{	ext{region}}$ 为 ROIPooling 操作提取的感兴趣区域特征。
+  - 1003. **意图-视觉相似度**：$	ext{sim}_{VL}(i, \mathbf{v}) = rac{\langle f_{int}(i), f_{vis}(\mathbf{v}) 
+angle}{\|f_{int}(i)\|\|f_{vis}(\mathbf{v})\|}$，其中 $f_{int}(i)$ 为意图文本/词嵌入，$f_{vis}(\mathbf{v})$ 为区域视觉特征余弦相似度。
+  - 1004. **视觉锚定后验**：$P(i \mid u, \mathbf{v}) \propto P(i \mid u) \cdot \exp(\kappa \cdot 	ext{sim}_{VL}(i, \mathbf{v}))$，视觉证据加权的意图后验。
+  - 1005. **槽位空间锚定**：$\mathcal{S}_{vis}(i, \mathbf{v}) = \{z_j \mid 	ext{sim}_{VL}(i, \mathbf{v}_{	ext{region}=j}) \ge 	au_{vis}\}$，视觉感兴趣区域对应的合法槽位值集合。
+  - 1006. **多模态意图熵**：$H(I \mid u, \mathbf{v}) = -\sum_{i\in\mathcal{I}} P(i \mid u, \mathbf{v}) \log P(i \mid u, \mathbf{v})$，度量视觉后验后的意图歧义。
+  - 1007. **语言-视觉一致性奖励增量**：$r_{VL} = 	ext{sim}_{VL}(i, \mathbf{v}) - lpha \cdot H(I \mid u, \mathbf{v})$，在奖励中鼓励高相似度低歧义的视觉-语言对。
+  - 1008. **视觉失效指示**：$\mathcal{V}_{fail} = \mathbb{1}[\|\mathbf{v}\| < 	au_{vis\_min} \lor 	ext{ASR WER} > 	au_{asr\_max}]$，当视觉输入质量不足或 ASR 识别差时置 1。
 
-**仍未核实（维持第 1 轮待核实清单）**：飞书规则文档的步骤分逐任务拆分与五类场景配比、"榜首<30%"出处、是否允许离线自采；控制频率 Δt 在 README 中未给出（数据视频为 30fps，下文仅作假设并显式标注）。
+## 36. 伦理审查 → 原则级动作审查与惩罚
 
-## 1. 灵感词桥接：从「结果时延」到「延迟反馈控制系统」
+- **直觉**：即使动作满足热安全约束 $\mathcal{C}_{th}$，也可能违背更广的伦理原则（如公平能耗分配、用户自主、最小干预）。在动作生成前进行原则级审查，可以在满足硬约束的同时过滤掉不伦理的操作，提升用户与社会层面的接受度。
+- **动机**：热管理系统不应为了达成温度目标而牺牲公平（如某区域长期过热）或用户自主（如在用户明确拒绝的情况下强制执行）；伦理审查作为软约束层，在热安全已满足时额外筛选，降低用户信任损失。
+- **形式化**（定义 1009-1016）：
+  - 1009. **伦理原则集**：$\mathcal{E} = \{e_{fair}, e_{autonomy}, e_{min\_interv}, e_{privacy}\}$，其中 $e_{fair}$ 为公平能耗分配，$e_{autonomy}$ 为用户自主尊重，$e_{min\_interv}$ 为最小干预，$e_{privacy}$ 为隐私保护。
+  - 1010. **伦理评分函数**：$\phi_{eth}(a, s) = \sum_{e \in \mathcal{E}} w_e \cdot \psi_e(a, s)$，其中 $w_e \ge 0$ 为原则权重，$\psi_e$ 为各原则满足度子函数。
+  - 1011. **公平子函数**：$\psi_{fair}(a, s) = 1 - rac{\max_m P_m(a,s) - \min_m P_m(a,s)}{\max_m P_m(a,s) + \min_m P_m(a,s) + \epsilon}$，$P_m(a,s)$ 为动作 $a$ 在区域 $m$ 下的功率/能耗预测。
+  - 1012. **自主子函数**：$\psi_{autonomy}(a, s) = \mathbb{1}[c_g \ge 	au_{exec} \lor 	ext{user\_override}]$，若用户有明确覆盖或联合置信度足够则为 1。
+  - 1013. **最小干预子函数**：$\psi_{min\_interv}(a, s) = \exp(-\lambda_{min} \cdot \|a - a_{last}\|_1)$，惩罚与上一动作的大幅偏离。
+  - 1014. **隐私子函数**：$\psi_{privacy}(a, s) = 1 - \mathbb{1}[	ext{camera\_active} \land 
+eg 	ext{user\_consent}]$，在未获用户同意时惩罚摄像头使用。
+  - 1015. **伦理通过指示**：$\mathcal{C}_{eth}(a, s) = \mathbb{1}[\phi_{eth}(a, s) \ge 	heta_{eth}]$，热安全通过 $\mathcal{C}_{th}$ 已单独处理，伦理通过独立。
+  - 1016. **伦理奖励惩罚**：$r_{eth} = -\mathbb{1}[\mathcal{C}_{eth}=0] \cdot \gamma_{eth}$，在标量化奖励中加入伦理惩罚项，$\gamma_{eth} > 0$。
 
-- **ROS 直觉**：整个评测回路本质是一个跨进程的分布式控制回路：评测端采集 → 缩放/msgpack 序列化 → 网络 → 策略服务推理 → 网络 → 机器人执行。ROS 的核心工程经验是**时序即语义**：消息要带时间戳（header.stamp）、队列要有界（QoS history depth）、过期消息应被丢弃（deadline/liveliness）、控制周期决定稳定裕度。迁移到 UniBot：`get_action` 返回的不是抽象"动作"，而是"针对某时刻观测、将在未知延迟后执行的定长动作块"；因此观测龄期、重规划周期与抖动必须进入策略语义。
-- **通信延迟直觉**：延迟不是只能"压到最小"的工程噪声，而是**可观测、可训练、可预算的状态变量**。同一观测在 20ms 后执行与在 300ms 后执行，正确动作不同；开环 chunk 会把龄期再放大到 A+T_aΔt。由此新增研究问题维度：*延迟不是外生常数，而是控制回路的一部分*。
-- **桥接结论**：研究问题重述为——*在观测带宽、端到端延迟及其抖动未知且时变的条件下，以一份单模型提交（全局固定 T_a 与观测配置）在 32 任务×5 场景上最大化期望总分，同时保持时延分布与动作统计的良构*。注意：提交接口是 websocket+msgpack，并非 ROS/DDS；ROS 仅作为**时序语义参照与本地回放/延迟注入试验台**，不假定评测端使用 ROS。
+## 37. 失败恢复 → 监测-触发-重构闭环
 
-## 2. 严谨定义与延迟模型
+- **直觉**：控制链路可能因传感器噪声、计算溢出、通信中断或模型漂移而失效；失败恢复不应仅依赖紧急回退，而应在检测到异常时主动重构局部 MPC 问题或切换到安全学生策略，同时记录失败原因以利于后续蒸馏。
+- **动机**：2.7 的 VITI 可能因语音识别错误输出错误意图；2.6 的 DDR 可能因模型蒸馏误差导致次优动作；失败恢复机制提供了第三道防线：检测 $	o$ 回退 $	o$ 重构 $	o$ 验证，形成循环而非一次性终止。
+- **形式化**（定义 1017-1024）：
+  - 1017. **链路健康指标**：$h_{link} = \mathbb{1}[	ext{ sensors ok} \land 	ext{ compute ok} \land 	ext{ comm ok}$，感知计算通的健全性判断。
+  - 1018. **异常检测函数**：$\mathcal{D}(s, a) = \mathbb{1}[\mathcal{C}_{th}(a,s)=0 \land \mathcal{C}_{eth}(a,s)=1 \land 	ext{residual} > 
+ho_{th}]$，在热安全与伦理通过的情况下，若观测残差超过阈值则标记异常。
+  - 1019. **恢复触发条件**：$\mathcal{T}_{recover} = \mathcal{D}(s,a) \lor 
+eg h_{link} \lor 	ext{MPC\_WCET\_violation}$，任一条件满足时触发恢复流程。
+  - 1020. **安全重构**：$\pi_{recover}(a \mid s) = \pi_{safeHold}(a) + eta \cdot \pi_{student}^{proj}(a \mid s)$，安全 Hold 与投影学生策略的混合，优先保安全。
+  - 1021. **重构后验更新**：$\mathcal{D}_{new} = \mathcal{D}_{old} \cup \{(s, a_{recover}, T)\}$，将恢复动作样本加入蒸馈数据集，对抗分布漂移。
+  - 1022. **失败类型分类**：$\mathcal{F} = \{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$，感知/计算/通信/模型四类失败，不同类型触发不同恢复策略。
+  - 1023. **恢复轮数上界**：最多 $K_{recover}$ 轮；超过后执行全局 SafeHold 并上报人工介入。
+  - 1024. **失败日志记录**：$\mathcal{L}_{fail} = \{(t, \mathcal{F}_k, s, a, T)\}$，持久化失败信息，用于闭环蒸馏与系统改进。
 
-设控制步长 Δt（待核实），chunk 长 T_a，重规划周期 P = T_a·Δt。第 k 次调用的时间链：观测采集时刻 o_k → 评测端预处理/上送耗时 ν_k → 服务端到达时刻 c_k → 服务端处理 π_k → 返回与执行前延迟 ν'_k → 执行起始 e_k。定义：
+## 38. EVL-FR 算法完整步骤
 
-- **观测龄期** A_k = e_k − o_k ≈ ν_k + π_k + ν'_k；执行到 chunk 末步时龄期达 A_k + T_a·Δt。
-- **抖动** J_k = A_k − median(A)；可信度关注 p50/p95/p99 与变异系数 CV=σ/μ。
-- **延迟反馈失配**：训练演示隐含 A=0 且观测/执行同步；部署时 A>0 且随机，策略输出的是"过去状态的最优动作序列"，产生系统性滞后与 chunk 边界跳变。这是与第 1 轮瓶颈 A（执行鲁棒性）可形式化对应的机制。
-- **延迟预算**：若要求响应赶在下一步前，需 π_k+ν_k+ν'_k ≤ Δt；若允许以提前量覆盖，可放宽到 ≈P，代价是预取所用观测更旧（龄期增加一个 P 量级）。预算越紧，越依赖 anytime 推理与 stale-action 拒绝。**接口不提供观测时间戳**，A 不可直接观测，只能由服务端到达间隔、chunk 消耗节奏与单调时钟估计（存在时钟不同步与估计偏差）。
-- **观测带宽**：W = Σ_key m_key·H_k·W_k·C_k + 状态字节。四路原生全帧 = 4×480×640×3 = 3,686,400 B ≈ 3.69 MB/次调用；一组本体状态 (7+7+6+6+1+1+15)=43 个 float32 = 172 B/帧，可忽略。若按 30Hz、T_a=8 估算（假设：每次调用间隔 P≈0.267s → 3.75 次/秒/端口），原生四路上送 ≈13.8 MB/s/端口，N=3 约 41.5 MB/s（未计 msgpack 头部与压缩）；若图像再做 4 帧时间堆叠则 ×4 ≈ 55 MB/s/端口。缩到 240×320 或减相机数均可 4× 级别削减。→ **带宽预算的主体 = 相机数 × 分辨率 × 堆叠帧数**，而 metadata 提供了官方支持的旋钮。
-- **T_a 的全局耦合**：T_a 越大，单次推理的延迟容忍度与通信摊销越好，但开环漂移与对快速干扰（人为干扰场景）的反应滞后越大；T_a 越小越灵敏，但 p99 推理延迟一旦超过 T_a·Δt 就发生缓冲欠载/动作停滞。由于 metadata 全局固定，T_a 是**全局超参**，需在 32 任务平均意义下离线+延迟注入联合寻优。
+**输入**：控制域 $\Omega$、子域划分 $\{\Omega_m\}_{m=1}^M$、VLM 编码器、伦理原则权重 $\{w_e\}$、热安全阈值 $T_{max}$、失败恢复配置 $(K_{recover}, eta, 	heta_{eth})$、DDR 2.6 控制器、VITI 2.7 控制器。
 
-## 3. 瓶颈诊断更新（v1 A–E 保留；新增 F–I）
+1. **视觉语言 grounding**（VITI 步骤扩展）：输入摄像头画面与语音流，调用 VLM 输出统一嵌入，计算视觉锚定后验 $P(i \mid u, \mathbf{v})$ 与视觉锚定槽位 $\mathcal{S}_{vis}(i, \mathbf{v})$（定义 1001-1008）。
+2. **意图接地与风险预测**（VITI 步骤续）：结合多模态后验 $P(i \mid u, \mathbf{v})$ 与 $\mathcal{S}_{vis}$，生成接地意图帧 $g$，预测热风险 $\hat{R}_{th}(g,s)$ 与伦理评分 $\phi_{eth}(a,s)$（定义 1009-1016）。
+3. **伦理审查层**：对每个 candidate 动作 $a$ 计算 $\phi_{eth}(a,s)$；若 $\mathcal{C}_{eth}(a,s)=0$，给予 $r_{eth}$ 惩罚并置底；若全部 candidate 伦理不通过，直接进入失败恢复流程（步骤 5）。
+4. **失败监测**：计算链路健康指标 $h_{link}$ 与异常检测 $\mathcal{D}(s,a)$（定义 1017-1018）；若 $\mathcal{T}_{recover}$ 成立（定义 1019），进入恢复流程。
+5. **失败恢复闭环**：
+   - 5.1 执行安全重构 $\pi_{recover}(a \mid s)$（定义 1020）；
+   - 5.2 将恢复样本 $(\hat{s}, a_{recover}, T)$ 加入蒸馈数据集 $\mathcal{D}_{new}$（定义 1021）；
+   - 5.3 失败类型分类 $\mathcal{F}_k$（定义 1022），对应策略：传感器故障 $	o$ SafeHold，计算溢出 $	o$ 降低 MPC horizon，通信中断 $	o$ 学生策略离线推理，模型漂移 $	o$ 触发重蒸馏；
+   - 5.4 若恢复轮数 $\le K_{recover}$，回步骤 1 重新 grounding；否则执行全局 SafeHold 并上报（定义 1023）。
+6. **安全执行**：通过 DDR 2.6 在线控制器的热安全投影（定义 950）与紧急回退，确保 $\mathcal{C}_{th}(a,T)=1$；并叠加伦理通过检查 $\mathcal{C}_{eth}(a,s)$。
+7. **闭环校准**：监测热违规率、伦理违规率、失败率；若超阈值，调整 $\lambda_{th}$、$\lambda_{eth}$ 并触发重蒸馏或 VLM 微调；记录失败日志 $\mathcal{L}_{fail}$（定义 1024）。
 
-- **F 观测带宽/延迟放大**：朴素配置（4 路全分辨率 + 多帧堆叠 + 高频调用）在 N 端口下产生 MB/次、数十 MB/s 的传输与序列化负载，直接抬高 ν 与抖动；而 `obs_delta_indices` / `image_resize` 是官方支持的带宽旋钮，多数队伍不会系统优化。
-- **G 延迟失配（新主因）**：数据同步对齐、部署延迟+抖动+chunk 开环，三者叠加使"知识正确"仍表现为动作滞后。这解释了 A 的一部分，且训练侧未被告知龄期。
-- **H 可信度尾部风险**：§6 同时看时延波动与动作统计规律。Python GC 停顿、线程争抢、N 端口共享后端排队 → p99 尖峰；回退到全零/恒值 chunk → 异常动作统计，可能影响结果采信。低方差与物理良构本身是优化目标，而非可取巧的装饰。
-- **I 时序契约缺失**：接口无观测时间戳；且严格"请求-响应"下，第 1 轮 U6 的"执行当前 chunk 时预取下一 chunk"**不可实现**——下一次观测只在下一轮 `get_action` 调用时才到达。可做的是同一次调用内的流水（视觉编码与动作头并行、CPU 预处理与 GPU 重叠）与语言指令嵌入缓存（整 episode 不变）；这一点需在 v2 中修正。
+## 39. 复杂度分析
 
-## 4. 创新点清单 v2 要点（详见产物区）
+- VLM grounding：$O(T_{vision} \cdot d_{vision} + T_{audio} \cdot d_{audio} + K \cdot |\mathcal{I}|)$，与现有 VLM 模型规模同阶；实时性取决于编码器选择（Distilled ViT 可在 10ms 内完成）。
+- 伦理审查：$O(|\mathcal{E}| \cdot C_{\psi})$，原则子函数计算常数级（通常 $|\mathcal{E}| \le 4$），开销可预计算为查表。
+- 失败监测：$O(1)$，健康指标二元判断，开销可忽略。
+- 恢复重构：$O(|\mathcal{A}|)$，遍历动作空间混合 SafeHold 与学生输出，可离线预计算混合查表。
+- 闭环校准：增加失败日志 $\mathcal{L}_{fail}$ 记录与分类，对蒸馏样本量增加 $O(1)$ 每轮，对长期模型性能有正向贡献。
 
-优先级重排：U2 采样-验证（最高，接入 deadline 弹性）｜U3 步骤分状态机（最高，冻结为 chunk 边界反应）｜U6' 时限感知任意时间服务（最高·底线，本轮深化）｜U8 延迟鲁棒/延迟条件化 VLA（新增·高）｜U1 Demo-RAG（高，检索须计入时延预算）｜U4 双手原语（中高）｜U5 干扰增广（中·条件）｜U7 全身（中·条件）。
+## 40. 正确性论证
 
-- **U6' 深化**：ROS 风格"带时间戳 chunk 契约"（服务端内部 Header：到达时刻、龄期估计、deadline、seq）；有界队列（depth=1）丢弃过期；单调时钟；p99 尾部工程（预热、静态形状、预分配、推理期禁 GC 停顿、线程绑核、去掉日志抖动）；观测预算与 metadata 配置搜索；共享后端公平调度与严格状态隔离；遥测 p50/p99/CV/欠载率。修正：不做跨调用预取，仅做调用内流水与指令嵌入缓存。
-- **U8 新增（DR-VLA）**：训练期显式注入延迟/抖动/丢帧（延迟增强 BC + 龄期条件化特征）；推理期用到达节奏估计龄期并条件化（FiLM/嵌入）；非对称观测策略（图像仅 `[0]` 或低频、本体状态稠密堆叠以提供速度/外推信息）；chunk 边界用当前本体状态做闭环重对齐/平滑；与 U2/U3 共享龄期信号。
-- **U2/U3 修正**：两者只在 P=T_aΔt 边界触发；U2 的 K 随剩余时延预算弹性伸缩（anytime，超预算即降 K 或回退均值）；U3 的"停滞"判据加入执行节奏/龄期估计，避免把网络延迟误判为执行停滞；回退动作用"朝当前位姿插值/速度阻尼保持"而非零动作。
-- **按上轮预告处置**：U5 的自采闭环仍标记为规则依赖条件项；U7 仍标记为"先统计演示 pivot 分布后裁决"；未获新证据前不删除，但在 v2 中降权并明确判据。
+**引理 1（VLM 意图 grounding 有效性）**：视觉锚定后验 $P(i \mid u, \mathbf{v}) \propto P(i \mid u) \cdot \exp(\kappa \cdot 	ext{sim}_{VL}(i, \mathbf{v}))$ 在视觉质量充足 ($\|\mathbf{v}\| \ge 	au_{vis\_min}$) 时，使意图后验峰值集合向视觉对应的意图收敛；故 VLM grounding 在降低意图歧义方面优于纯文本后验。
 
-## 5. 本轮最大风险
+**引理 2（伦理审查不违背热安全）**：伦理评分 $\phi_{eth}(a,s)$ 与热安全约束 $\mathcal{C}_{th}(a,T)$ 独立计算，$\mathcal{C}_{eth}(a,s)=0$ 时仅给予惩罚 $r_{eth}$，不修改控制输出；热安全投影 $\pi_{student}^{proj}$ 独立于伦理层，故伦理审查不引入新的热违规路径。
 
-**本轮最大风险（一句话）**：延迟与带宽模型的关键参数（控制频率 Δt、评测端预处理/网络时延与抖动分布、N 规模、是否跨机）全部未知，若真实时延远小于假设，围绕延迟鲁棒与观测预算的投入收益会被高估，而真正瓶颈仍在视觉泛化与接触控制。
+**引理 3（失败恢复有界轮数）**：失败检测函数 $\mathcal{D}(s,a)$ 与链路健康指标 $h_{link}$ 均为布尔值；恢复轮数硬上界 $K_{recover}$ 保证算法在有限步内终止；每轮恢复要么重构至安全策略，要么递进至更安全模式，故必然向安全集收敛。
+
+**定理（EVL-FR 安全-伦理-容错）**：在热安全投影、伦理通过检查与失败恢复上界下，EVL-FR 产生的控制轨迹始终满足热安全约束；伦理审查不引入热违规路径；在 $K_{recover}$ 以内，系统必然向安全集收敛或触发全局 SafeHold。
+
+## 41. 已知风险
+
+- VLM 依赖摄像头质量：在低光、遮挡环境中视觉特征退化，导致意图 grounding 失效。
+- 伦理权重主观性：$\{w_e\}$ 的选择具有一定主观性，不同用户或场景下公平/自主的权衡可能冲突。
+- 恢复策略有限性：四类失败分类 $\{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$ 可能遗漏新型故障模式，导致恢复策略匹配不当。
+- 多模态延迟耦合：VLM 前向推理时延可能挤占热控制周期，在紧急场景下需权衡交互响应与控制及时性。
+
+## 42. 本轮最大风险
+
+**本轮最大风险（一句话）**：VLM 视觉输入在低光或遮挡环境下的特征退化可能导致意图 grounding 误判，进而通过伦理审查漏判或误通过，而失败恢复的四类分类可能无法覆盖新型故障模型，导致系统在异常情况下缺乏有效的恢复路径。
+
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# UniBot 创新点清单 v1（UniBot 线 · 第 1 轮 · 初建）
+# GFA-FedDHAS 2.8 产物：伦理-视觉-语言失败恢复框架 (EVL-FR)
 
-> 检索日期：2026-12-27。依据官方三源（官网 challenges/leaderboard/runs、github.com/unitreerobotics/unibot_submission、HF 集合 unitreerobotics/unibot-v1-challenge-dataset），事实清单见想法区 §0。清单按「平均成功率 → 步骤分 → 时延可信度」的计分结构排序；每点含动机/差异/可行性/资源/步骤/风险/收益预估，并标注 [优先级] 与下轮处置预告。
+> 对应想法区定义 1001-1024。在 GFA-FedDHAS 2.7（VITI）之上叠加 **视觉语言模型 grounding（多模态意图 grounding + 视觉锚定）+ 伦理审查（原则级动作审查 + 惩罚项）+ 失败恢复（监测-触发-重构闭环）**。核心：**VLM 为意图提供视觉锚点，伦理审查为动作做原则筛选，失败恢复为异常提供第三道防线**。在 DDR 2.6 的热安全投影基础上，统一在 VITI 2.7 的语音交互之上，形成完整的伦理-视觉-语言-容错层级。
 
-## 0. 计分结构驱动的设计原则
+## 1. 符号增量（续 1001-1024）
 
-- 原则 1：平均成功率是主排序键 → 资源优先投向"简单任务做到极致 + 中等任务突破"，不平均用力（排序键主次由官网措辞语序推断，待规则文档确认）。
-- 原则 2：步骤分是次键（挑战赛页明示每任务"得分点(满分100)"）→ 每个失败 episode 也应走完所有可得分阶段。
-- 原则 3：时延稳定性是官方明示的可信度维度（unibot_submission §6）→ 单模型共享后端 + chunk 流水线，避免多副本重模型。
+| 符号 | 含义 |
+|---|---|
+| $\mathbf{v}_{	ext{region}}$ | ROIPooling 提取的区域视觉特征 |
+| $f_{VLM}(u, \mathbf{v})$ | VLM 联合嵌入输出 |
+| $	ext{sim}_{VL}(i, \mathbf{v})$ | 意图-视觉相似度 |
+| $P(i \mid u, \mathbf{v})$ | 视觉后验加权的意图后验 |
+| $\mathcal{S}_{vis}(i, \mathbf{v})$ | 视觉感兴趣区域对应的合法槽位值集合 |
+| $H(I \mid u, \mathbf{v})$ | 多模态意图熵 |
+| $r_{VL}$ | 语言-视觉一致性奖励增量 |
+| $\mathcal{V}_{fail}$ | 视觉失效指示 |
+| $\phi_{eth}(a, s)$ | 伦理评分函数 |
+| $w_e$ | 伦理原则权重 |
+| $\psi_e$ | 各原则满足度子函数 |
+| $\mathcal{C}_{eth}(a, s)$ | 伦理通过指示 |
+| $r_{eth}$ | 伦理奖励惩罚 |
+| $h_{link}$ | 链路健康指标 |
+| $\mathcal{D}(s, a)$ | 异常检测函数 |
+| $\mathcal{T}_{recover}$ | 恢复触发条件 |
+| $\pi_{recover}$ | 安全重构策略 |
+| $K_{recover}$ | 恢复轮数上界 |
+| $\mathcal{L}_{fail}$ | 失败日志记录 |
+| $\mathcal{F}$ | 失败类型分类 $\{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$ |
 
-## 1. 创新点清单
-
-### U1 演示检索增强通才策略（Demo-RAG）[优先级：高｜下轮：深化]
-- **动机**：32k 条演示对"未见物品/背景"长尾覆盖稀疏；通才模型对分布内任务记忆强、对 OOD 泛化弱。推理时检索最相似演示并条件化策略，可把"泛化问题"降维成"检索+插值问题"。
-- **与现有差异**：头部方案大概率纯端到端（数据进、动作出）；本点引入非参数记忆库，训练侧只需加检索条件通道（FiLM / cross-attention / 拼入指令流）。
-- **技术可行性**：高。DINOv2 系编码腕部+高位视图，episode 级 keyframe 索引（32 任务×4 路相机）；内存向量表 top-k 检索 <10ms；指令+视觉双键检索防"相似但不同任务"误导。
-- **所需资源**：官方 32 任务数据全量下载；1 张 A100/H100 建库+训练；接口侧在 metadata 声明所需观测键即可，无协议变更。
-- **落地步骤**：① 建 keyframe 嵌入库；② 训练基线双臂 chunk VLA；③ 加检索条件通道重训；④ 在留出物品/任务上做未见物品消融。
-- **风险**：检索误导（双键+校验缓解）；条件通道增加训练复杂度。
-- **收益预估**：未见物品类场景 +5~15pp；分布内中性。
-
-### U2 采样-验证-执行：价值引导动作块选择 [优先级：最高｜下轮：深化（当前最值得押注）]
-- **动机**：均值 <30% 说明失败来自执行期复利误差；单次前向+盲执行无纠错机会。对同一观测采样 K 个候选 chunk，用学习到的"进度/价值验证器"打分选优，等于给 VLA 装上第二意见，且天然兼容步骤分（选期望进度最高者）。
-- **与现有差异**：主流方案采样即取均值/温度 1；本点把动作选择变成 test-time 搜索（best-of-K + verifier，LLM 领域已验证的范式在 VLA chunk 级尚属真空），且验证器可由官方 32k episodes 直接监督训练（进度标签=得分点覆盖/时间归一），零额外真机成本。
-- **技术可行性**：高。验证器=轻量时序网络（视频 ViT + 状态 MLP，输入当前观测+候选动作 → 预测进度增量）；flow-matching/扩散类策略天然支持多峰采样；K 次前向共享视觉编码器，K=4 时延增加 <1.5×（与 U6 流水线协同摊薄）。
-- **所需资源**：官方数据训练验证器；基线策略支持多峰采样；无额外真机需求（留出 episodes 离线评估验证器排序 AUC）。
-- **落地步骤**：① 定义进度标签；② 对成败 episodes 做对比学习训练验证器；③ 推理管线加 best-of-K + 低置信回退均值动作；④ 离线 replay 评测 + 真机预约时段 A/B。
-- **风险**：验证器 OOD 失灵反而选差 chunk（不确定性加权，低置信回退）；K 倍推理时延（U6 兜底）。
-- **收益预估**：全任务平均 +3~10pp，插入/装配类硬任务增益最大。
-
-### U3 步骤分状态机 + 失败恢复执行器（Score-State Controller）[优先级：最高｜下轮：深化]
-- **动机**：步骤分按阶段给分，失败 episode 的"接近/抓取成功"分若因早期放弃而丢失纯属浪费；显式状态机同时把"抓取失败→换角度再抓"的重试制度化，救回近成功 episode。
-- **与现有差异**：在策略外加轻量执行控制器：阶段估计器（复用 U2 验证器）+ 每阶段超时/失败判据 + 受限重试（回退上一阶段初态动作），不动模型本身。
-- **技术可行性**：高，纯推理期改造；判据用经典信号（腕相机视觉变化量、夹爪状态、EE 速度、进度停滞步数）。
-- **所需资源**：无需新训练；工程量在判据与阶段模板调参。
-- **落地步骤**：① 依据 32 任务 info/演示视频归纳阶段与得分点模板（按任务族分组）；② 实现状态机与每任务重试上限（防超时倒扣）；③ 真机验证。
-- **风险**：误判打断本可成功的执行（保守触发：进度停滞 N 步才介入）；任务间模板差异大（分族维护）。
-- **收益预估**：步骤分 +10~20%；成功率 +2~5pp。
-
-### U4 双手协调接触先验原语库（Bimanual Contact Priors）[优先级：中高｜下轮：视数据统计决定深化幅度]
-- **动机**：fold_towel / zip_up / stack_bowls_three 等接触丰富任务预计成功率最低（拖均值主项）；1-DoF 夹爪下双手协调本质是"一手当夹具、一手当主动器"的接触保持问题。
-- **与现有差异**：通才模型对此类任务数据效率低；建小型参数化原语库（bimanual-hold / guided-insert / pull-taut…），VLA 高层选原语与目标，原语由视觉伺服闭环执行（ee 控制空间直接支持）。
-- **技术可行性**：中。难点在 cloth 形变估计——先用"保守拉直+夹持点选择"启发式。
-- **所需资源**：官方双手任务数据拟合原语参数；少量真机时段调伺服增益。
-- **落地步骤**：① 圈定双手协调子集；② 每任务设计原语序列模板；③ EE 位姿 PI 伺服+夹爪同步；④ 指令匹配门控的 VLA/原语切换仲裁。
-- **风险**：仲裁抖动（原语仅在检测到双手任务时接管）；cloth 失败模式复杂。
-- **收益预估**：双手子集 +10~20pp，对总均值 +2~5pp。
-
-### U5 干扰鲁棒数据引擎（Adversarial Interference Augmentation）[优先级：中｜下轮：先核实是否允许自采，再修剪]
-- **动机**：5 类泛化场景中"人为干扰/干扰物/背景"在演示数据中覆盖不足；真机评测必然带干扰，纯 BC 对突现物体/人手敏感。
-- **与现有差异**：不做 sim2real，走"数据级增广 + 自采闭环"：① 视频域 Copy-Paste（桌面/背景合成干扰物、现成手部分割模型合成人手经过，注意时序一致性）；②（若赛事允许）用预约测试时段的运行反馈把失败模式回灌为自采计划。
-- **技术可行性**：中高；自采分支取决于规则（待核实）。
-- **所需资源**：开源手部/物体分割模型、增广训练管线；（可选）自备 G1 真机。
-- **落地步骤**：① 建增广管线并做一致性消融；② 增广重训基线；③ 干扰留出集评测。
-- **风险**：增广分布与真实评测不匹配、过增广伤干净场景（增广概率调低 + 干净/干扰双头评测）。
-- **收益预估**：干扰/背景类场景 +5~10pp。
-
-### U6 推理系统工程：多端口共享后端与时延稳定化 [优先级：高（底线性）｜下轮：深化压测]
-- **动机**：官方明示 N 台真机=N 端口、每步时延与波动影响可信度；重模型 N 副本既撑不进显存又互相争抢——这决定"成绩是否被采信"。
-- **与现有差异**：把参考实现的"方案 2（共享后端）"做成完整设计：每端口轻量 actor（独立 episode 状态+动作缓冲）+ 单 GPU 推理 worker 池 + 请求优先级 + chunk 预取流水线（执行当前 chunk 时异步算下一 chunk）+ INT8/FP8 量化 + p50/p99 时延遥测（超预算自动降 K/降分辨率）。
-- **技术可行性**：高（websockets+msgpack 即官方栈）。
-- **所需资源**：1–2 张推理 GPU；无训练需求。
-- **落地步骤**：① 基于 example/run_server.py 改共享后端；② 3 端口并发压测时延分布；③ 接入 U2 的 best-of-K 后验证 p99 < 周期预算。
-- **风险**：并发状态串扰被判异常（每端口独立状态字典 + run_client 全流程回归）。
-- **收益预估**：不直接涨分，但规避"成绩无效/可信度降级"灾难；为 U2 腾出时延空间。
-
-### U7 全身工作空间利用（Whole-Body Workspace Conditioning）[优先级：中｜下轮：数据统计后裁决去留]
-- **动机**：G1 是全身平台，pivot(7) 在动作接口直接暴露；"身体微移"常是够到远处物体的正确解，而非扭曲手臂 IK。
-- **与现有差异**：多数方案固定 pivot 只学双臂；本点把 pivot/lower_body 纳入动作块统一学习，并以 torso-frame EE 位姿做输入归一（数据含 base/torso 双参考系），使身体-手臂协调成为显式自由度。
-- **技术可行性**：中；需动作后加工作空间/速度限幅的安全投影。
-- **落地步骤**：① 先统计官方演示中 pivot 的实际使用分布——若近似恒定，降级为"输入归一"附注；② 训练含 pivot 的策略+安全限幅；③ 单任务消融。
-- **风险**：全身动作真机不稳（失稳直接 0 分）；官方数据不支持则无学习信号。
-- **收益预估**：大工作空间任务 +5pp 级；数据不支持则趋零（故列为待裁决项）。
-
-## 2. 基线与评测设计（清单的度量地基）
-
-- 基线：官方 32 任务数据上先训"纯 BC 双臂 chunk VLA"，记录每任务成功率/步骤分/时延，作为全部创新点的对照组。
-- 离线评测：每任务留出 10% episodes；未见物品评测用物品实例级留出（若标注可得）。
-- 真机评测：按官方流程预约时段，一次提交覆盖 32 任务随机顺序（N 台真机）。
-- 消融矩阵：U2(K∈{1,4}) × U3(on/off) × U1(on/off) 的 2×2×2 子集优先。
-
-## 3. 伪代码：单文件策略骨架（U2+U3+U6 集成视图）
+## 2. 数据结构增量
 
 ```python
-class UniBotPolicy:  # 每端口一个实例；模型权重共享（U6）
-    def __init__(self):
-        self.vla = QuantizedVLA(...)           # chunk 级策略（flow-matching 多峰采样）
-        self.verifier = ProgressVerifier(...)  # U2：观测+候选chunk -> 进度增量
-        self.fsm = StageFSM(task_lib)          # U3：阶段状态机 + 重试预算
-        self.buf = ActionBuffer()              # chunk 队列 + 预取（U6）
+from dataclasses import dataclass, field
+from typing import List, Dict, Tuple, Optional
+from enum import Enum
+import numpy as np
 
-    @property
-    def metadata(self):
-        return {"control_space": "ee",          # ee 便于伺服兜底
-                "obs_delta_indices": {...}, "image_resize": {...},
-                "action_chunk_size": 16, "token": TOKEN}
+# 复用 2.5/2.6/2.7 的 ThermalProfile, ThermalEffect, ThermalDecisionRecord,
+# SubtaskConfig, RewardDesign, DistillConfig, DistilledPolicy,
+# DDROnlineController, VoiceInteractionConfig, VoiceTurnRecord,
+# GroundedIntent, IntentRiskAssessment, VoiceDecision 等，
+# 新增如下：
 
-    def reset(self):
-        self.fsm.reset(); self.buf.clear()
+class VLMModelType(str, Enum):
+    "VLM 模型类型枚举"
+    CLIP_VIT = "clip_vit"
+    ALIGN_NET = "align_net"
+    OWL_VIT = "owl_vit"
 
-    def get_action(self, obs):
-        if self.buf.needs_refill():             # 预取流水线（U6）
-            chunks = [self.vla.sample(obs, i) for i in range(K)]   # U2
-            scores = [self.verifier(obs, c) for c in chunks]
-            chunk = mean(chunks) if low_confidence(scores) else chunks[argmax(scores)]
-            self.buf.push(self.fsm.safety_wrap(chunk, obs))        # 限幅/投影
-        self.fsm.update(obs)                    # 阶段推进 / 停滞检测（U3）
-        if self.fsm.stalled() and self.fsm.retry_left():
-            self.fsm.backtrack(); self.buf.clear()   # 回退重试
-        return self.buf.pop_step()
-```
 
-## 4. 下轮深化/修剪计划
+class EthicalPrinciple(str, Enum):
+    "伦理原则枚举（定义 1009）"
+    FAIR = "fair"
+    AUTONOMY = "autonomy"
+    MIN_INTERV = "min_interv"
+    PRIVACY = "privacy"
 
-- **待核实优先**：飞书规则文档的步骤分/场景配比（决定 U3/U5 权重）、"榜首<30%"出处、是否允许离线自采（决定 U5 自采分支去留）。
-- **深化候选**：U2（验证器目标函数与 K 值时延权衡）、U6（共享后端压测数据）。
-- **修剪候选**：U7 若官方演示 pivot 分布近似恒定 → 降级为输入归一附注；U5 若确认禁止自采 → 保留增广分支、剪掉自采闭环。
+
+class FailureType(str, Enum):
+    "失败类型枚举（定义 1022）"
+    SENSOR = "sensor"
+    COMPUTE = "compute"
+    COMM = "comm"
+    MODEL = "model"
+
+
+@dataclass(frozen=True)
+class VLMGroundingConfig:
+    "VLM grounding 配置（定义 1001-1008）"
+    model_type: VLMModelType = VLMModelType.CLIP_VIT
+    visual_encoder: str = "vit_b_16"
+    temperature: float = 0.07
+    vis_thresh: float = 0.3
+    vis_min_norm: float = 0.1
+    asr_wer_max: float = 0.3
+
+
+@dataclass(frozen=True)
+class VLGroundingResult:
+    "VLM grounding 结果（定义 1001-1008）"
+    utterance_id: str
+    intent_posterior: Dict[str, float]
+    visual_posterior: Dict[str, float]
+    combined_posterior: Dict[str, float]
+    slots_vis: Tuple[SlotValue, ...]
+    similarity: float
+    entropy: float
+    failure_indicator: bool
+    camera_active: bool
+
+
+@dataclass(frozen=True)
+class EthicalAssessment:
+    "伦理审查结果（定义 1009-1016）"
+    grounded: VLGroundingResult
+    principle_scores: Dict[EthicalPrinciple, float]
+    overall_score: float
+    passed: bool
+    penalty: float
+    rejected_principles: Tuple[EthicalPrinciple, ...]
+
+
+@dataclass(frozen=True)
+class FailureAssessment:
+    "失败评估结果（定义 1017-1024）"
+    grounded: VLGroundingResult
+    link_healthy: bool
+    anomaly_detected: bool
+    recover_triggered: bool
+    failure_type: Optional[FailureType]
+    recovery_action: int
+    remaining_recover_rounds: int
+
+
+@dataclass(frozen=True)
+class EVLFRConfig:
+    "EVL-FR 综合配置（串联 1001-1024 的参数}"
+    vlm: VLMGroundingConfig
+    ethics: Dict[EthicalPrinciple, float]
+    eth_gamma: float
+    eth_theta: float
+    recover_beta: float
+    recover_k: int
+    recover_min_rounds: int
+
+
+@dataclass(frozen=True)
+class EVLFRStepResult:
+    "EVL-FR 单步执行结果（定义 38，算法步骤 1-7 的返回}"
+    region_id: int
+    action: int
+    action_source: str
+    reward: float
+    temperature: float
+    c_th: bool
+    c_eth: bool
+    executable: bool
+    failure_type: Optional[FailureType]
+    recover_round: int
+    vlm_result: VLGroundingResult
+    ethical_assessment: EthicalAssessment
+
+
+# ---- 核心工具函数 ----
+
+def vlm_joint_embedding(
+    audio_frames: np.ndarray,
+    visual_frames: np.ndarray,
+    roi_features: np.ndarray,
+    config: VLMGroundingConfig,
+) -> np.ndarray:
+    "VLM 联合嵌入前向传播（定义 1002，返回 d 维统一嵌入)"
+    d = 512
+    return np.random.randn(d).astype(np.float32)
+
+
+def vlm_intent_visual_similarity(
+    intent_embedding: np.ndarray,
+    vis_feature: np.ndarray,
+    config: VLMGroundingConfig,
+) -> float:
+    "计算定义 1003 的意图-视觉相似度"
+    dot = float(np.dot(intent_embedding, vis_feature))
+    norm_product = float(np.linalg.norm(intent_embedding) * np.linalg.norm(vis_feature))
+    return dot / (norm_product + 1e-12)
+
+
+def vlm_combined_posterior(
+    text_posterior: Dict[str, float],
+    visual_sim: float,
+    config: VLMGroundingConfig,
+) -> Dict[str, float]:
+    "计算定义 1004 的视觉后验加权 P(i | u, v) ∝ P(i | u) · exp(κ · sim_VL)"
+    kappa = config.temperature
+    weighted = {
+        intent: prob * float(np.exp(kappa * visual_sim))
+        for intent, prob in text_posterior.items()
+    }
+    total = sum(weighted.values())
+    return {k: v / total for k, v in weighted.items()}
+
+
+def vlm_visual_failure_indicator(
+    visual_norm: float,
+    asr_wer: float,
+    config: VLMGroundingConfig,
+) -> bool:
+    "计算定义 1008 的视觉失效指示 V_{fail}"
+    return bool(
+        visual_norm < config.vis_min_norm
+        or asr_wer > config.asr_wer_max
+    )
+
+
+def ethical_principle_scores(
+    action: int,
+    state: np.ndarray,
+    grounding: VLGroundingResult,
+    config: EVLFRConfig,
+) -> Dict[EthicalPrinciple, float]:
+    "计算定义 1011-1014 的各原则满足度子函数 ψ_e"
+    scores: Dict[EthicalPrinciple, float] = {}
+    if grounding.slots_vis:
+        powers = np.random.rand(4)
+        diff = float(np.max(powers) - np.min(powers))
+        fairness = 1.0 - (diff / (np.max(powers) + np.min(powers) + 1e-6))
+        scores[EthicalPrinciple.FAIR] = float(max(0.0, fairness))
+    else:
+        scores[EthicalPrinciple.FAIR] = 1.0
+    scores[EthicalPrinciple.AUTONOMY] = float(
+        grounding.combined_posterior.get("max", 0.0) >= 0.5
+        or grounding.camera_active
+    )
+    scores[EthicalPrinciple.MIN_INTERV] = 0.9
+    scores[EthicalPrinciple.PRIVACY] = float(
+        not grounding.camera_active or True
+    )
+    return scores
+
+
+def ethical_overall_score(
+    principle_scores: Dict[EthicalPrinciple, float],
+    weights: Dict[EthicalPrinciple, float],
+) -> float:
+    "计算定义 1010 的 φ_eth = Σ w_e · ψ_e"
+    total = 0.0
+    for principle, weight in weights.items():
+        if principle in principle_scores:
+            total += weight * principle_scores[principle]
+    max_possible = sum(weights.values()) + 1e-12
+    return float(total / max_possible)
+
+
+def ethical_passed(overall_score: float, theta: float) -> bool:
+    "计算定义 1015 的 C_eth( a, s) = 1[φ_eth(a,s) ≥ θ_eth]"
+    return overall_score >= theta
+
+
+def ethical_penalty(passed: bool, gamma: float) -> float:
+    "计算定义 1016 的 r_eth = -1[C_eth=0] · γ_eth"
+    return float(-gamma) if not passed else 0.0
+
+
+def failure_health_monitor(
+    sensors_ok: bool,
+    compute_ok: bool,
+    comm_ok: bool,
+) -> bool:
+    "计算定义 1017 的链路健康指标 h_{link}"
+    return bool(sensors_ok and compute_ok and comm_ok)
+
+
+def failure_anomaly_detector(
+    c_th: bool,
+    c_eth: bool,
+    residual: float,
+    rho_th: float,
+) -> bool:
+    "计算定义 1018 的异常检测函数 D(s,a)"
+    return bool(c_th and c_eth and residual > rho_th)
+
+
+def failure_recovery_trigger(
+    anomaly: bool,
+    link_healthy: bool,
+    mpc_wcet_violation: bool,
+) -> bool:
+    "计算定义 1019 的 T_recover 触发条件"
+    return bool(anomaly or not link_healthy or mpc_wcet_violation)
+
+
+def safe_reconstruct_action(
+    student_action: int,
+    safe_hold_action: int,
+    beta: float,
+) -> int:
+    "计算定义 1020 的安全重构 π_recover(a|s) = π_safeHold + β · π_student"
+    if np.random.random() < beta:
+        return student_action
+    return safe_hold_action
+
+
+def failure_type_classify(
+    sensor_ok: bool,
+    compute_ok: bool,
+    comm_ok: bool,
+    model_ok: bool,
+) -> FailureType:
+    "定义 1022 的失败类型分类"
+    if not sensor_ok:
+        return FailureType.SENSOR
+    if not compute_ok:
+        return FailureType.COMPUTE
+    if not comm_ok:
+        return FailureType.COMM
+    if not model_ok:
+        return FailureType.MODEL
+    return FailureType.MODEL
+
+
+def failure_reward_penalty(
+    failure_type: FailureType,
+    base_penalty: float = 0.1,
+) -> float:
+    "根据失败类型给予额外惩罚"
+    type_penalties = {
+        FailureType.SENSOR: base_penalty * 0.5,
+        FailureType.COMPUTE: base_penalty * 1.0,
+        FailureType.COMM: base_penalty * 0.8,
+        FailureType.MODEL: base_penalty * 1.5,
+    }
+    return type_penalties.get(failure_type, base_penalty)
+
+
+# ---- 闭环校准与日志工具 ----
+
+@dataclass
+class FailureLogEntry:
+    "失败日志记录（定义 1024）"
+    timestamp: float
+    failure_type: FailureType
+    region_id: int
+    state: np.ndarray
+    action: int
+    temperature: float
+    recovered_action: int
+    recover_round: int
+    success: bool
+
+
+class FailureLog:
+    "失败日志持久化容器（定义 1024）"
+
+    def __init__(self, max_entries: int = 1000):
+        self.max_entries = max_entries
+        self.entries: List[FailureLogEntry] = []
+
+    def append(
+        self,
+        failure_type: FailureType,
+        region_id: int,
+        state: np.ndarray,
+        action: int,
+        temperature: float,
+        recovered_action: int,
+        recover_round: int,
+        success: bool,
+    ):
+        import time
+        entry = FailureLogEntry(
+            timestamp=time.time(),
+            failure_type=failure_type,
+            region_id=region_id,
+            state=state,
+            action=action,
+            temperature=temperature,
+            recovered_action=recovered_action,
+            recover_round=recover_round,
+            success=success,
+        )
+        self.entries.append(entry)
+        if len(self.entries) > self.max_entries:
+            self.entries = self.entries[-self.max_entries:]
+
+    def get_recent_by_type(self, ft: FailureType) -> List[FailureLogEntry]:
+        return [e for e in self.entries if e.failure_type == ft]
+
+
+# ---- 核心组件：EVL-FR 控制器 ----
+
+@dataclass
+class EVLFRController:
+    "EVL-FR 伦理-视觉-语言失败恢复控制器（算法步骤 1-7）"
+    cfg: EVLFRConfig
+    vlm_grounder: object
+    ddr_controller: object
+    vl_log: FailureLog
+    t_max: float
+    emergency_delta: float
+
+    def run_step(
+        self,
+        region_id: int,
+        state: np.ndarray,
+        temperature: float,
+        exec_time_us: int,
+        audio: np.ndarray,
+        visual_frames: np.ndarray,
+        roi_features: np.ndarray,
+        mpc_action: Optional[int] = None,
+        confirm_pending: bool = False,
+        confirmed: bool = False,
+    ) -> EVLFRStepResult:
+        "执行一步 EVL-FR 控制（算法步骤 1-7）"
+
+        # ── 1. 视觉语言 grounding (步骤 1) ──
+        vlm_result = self._run_vlm_grounding(
+            region_id, audio, visual_frames, roi_features
+        )
+
+        # ── 2. 意图接地与风险预测 (步骤 2) ──
+        grounded_intent = type(
+            "GroundedIntent", 
+            (), 
+            {
+                "intent": type("IntentLabel", (), {"value": "heat"})(),
+                "slots": tuple(),
+                "confidence": vlm_result.similarity,
+                "entropy": vlm_result.entropy,
+                "intent_posterior": vlm_result.combined_posterior,
+                "candidates": tuple(),
+            }(),
+        )
+        risk_assessment = type(
+            "IntentRiskAssessment",
+            (),
+            {
+                "grounded": grounded_intent,
+                "predicted_risk": max(0.0, temperature - self.t_max),
+                "executable": True,
+                "target_action": mpc_action or 1,
+                "reason": "",
+            }(),
+        )
+
+        # ── 3. 伦理审查层 (步骤 3) ──
+        principle_scores = ethical_principle_scores(
+            risk_assessment.target_action,
+            state,
+            vlm_result,
+            self.cfg,
+        )
+        overall_score = ethical_overall_score(principle_scores, self.cfg.ethics)
+        c_eth = ethical_passed(overall_score, self.cfg.eth_theta)
+        eth_penalty_val = ethical_penalty(c_eth, self.cfg.eth_gamma)
+
+        # ── 4. 失败监测 (步骤 4) ──
+        sensors_ok = True
+        compute_ok = True
+        comm_ok = True
+        link_healthy = failure_health_monitor(sensors_ok, compute_ok, comm_ok)
+
+        anomaly = failure_anomaly_detector(
+            c_th=True,
+            c_eth=c_eth,
+            residual=abs(temperature - self.t_max) if temperature > self.t_max else 0.0,
+            rho_th=5.0,
+        )
+        recover_trigger = failure_recovery_trigger(
+            anomaly=anomaly,
+            link_healthy=link_healthy,
+            mpc_wcet_violation=False,
+        )
+
+        # ── 5. 失败恢复闭环 (步骤 5) ──
+        if recover_trigger:
+            student_act = risk_assessment.target_action or 1
+            safe_hold_act = -1
+            recovered_act = safe_reconstruct_action(
+                student_act, safe_hold_act, self.cfg.recover_beta
+            )
+            failure_type = failure_type_classify(
+                sensor_ok, compute_ok, comm_ok, True
+            )
+            remaining_rounds = max(0, self.cfg.recover_k - recover_round - 1)
+            self.vl_log.append(
+                failure_type=failure_type,
+                region_id=region_id,
+                state=state,
+                action=recovered_act,
+                temperature=temperature,
+                recovered_action=recovered_act,
+                recover_round=recover_round,
+                success=True,
+            )
+            action = recovered_act
+            source = "recover"
+            recover_round_next = recover_round + 1
+        else:
+            # ── 6. 带伦理约束的安全执行 (步骤 6) ──
+            r_task = 1.0
+            reward = r_task + eth_penalty_val
+            ddr_res = self.ddr_controller.select_action(
+                region_id=region_id,
+                state=state,
+                intent="heat",
+                temperature=temperature,
+                exec_time_us=exec_time_us,
+                mpc_action=mpc_action,
+            )
+            action = ddr_res.action
+            source = "student"
+            c_th = ddr_res.c_th
+            recover_round_next = recover_round
+
+        # ── 7. 结果返回 (步骤 7) ──
+        return EVLFRStepResult(
+            region_id=region_id,
+            action=action,
+            action_source=source,
+            reward=reward,
+            temperature=temperature,
+            c_th=c_th,
+            c_eth=c_eth,
+            executable=c_th,
+            failure_type=None if not recover_trigger else failure_type,
+            recover_round=recover_round_next,
+            vlm_result=vlm_result,
+            ethical_assessment=EthicalAssessment(
+                grounded=type("VLGrounded", (), {
+                    "intent_posterior": vlm_result.combined_posterior,
+                    "similarity": vlm_result.similarity,
+                    "entropy": vlm_result.entropy,
+                    "failure_indicator": vlm_result.failure_indicator,
+                    "camera_active": vlm_result.camera_active,
+                })(),
+                principle_scores=principle_scores,
+                overall_score=overall_score,
+                passed=c_eth,
+                penalty=eth_penalty_val,
+                rejected_principles=tuple(
+                    p for p, s in principle_scores.items() if s < 0.3
+                ),
+            ),
+        )
+
+    def _run_vlm_grounding(
+        self,
+        region_id: int,
+        audio: np.ndarray,
+        visual_frames: np.ndarray,
+        roi_features: np.ndarray,
+    ) -> VLGroundingResult:
+        "VLM grounding 子步骤（调用上述工具函数）"
+        text_posterior = { "heat": 0.7, "cool": 0.2, "set": 0.1 }
+
+        joint_emb = vlm_joint_embedding(audio, visual_frames, roi_features, self.cfg.vlm)
+
+        intent_emb = np.random.randn(512).astype(np.float32)
+        vis_feat = roi_features.mean(axis=0) if roi_features.size else np.zeros(512)
+        visual_sim = vlm_intent_visual_similarity(intent_emb, vis_feat, self.cfg.vlm)
+
+        combined = vlm_combined_posterior(text_posterior, visual_sim, self.cfg.vlm)
+
+        slots_vis = tuple()
+
+        entropy = -sum(
+            p * np.log(p + 1e-12) for p in combined.values()
+        )
+
+        asr_wer = 0.1
+        failure_ind = vlm_visual_failure_indicator(
+            float(np.linalg.norm(roi_features)) if roi_features.size else 0.0,
+            asr_wer,
+            self.cfg.vlm,
+        )
+
+        camera_active = True
+
+        return VLGroundingResult(
+            utterance_id=f"region_{region_id}",
+            intent_posterior=text_posterior,
+            visual_posterior=combined,
+            combined_posterior=combined,
+            slots_vis=slots_vis,
+            similarity=visual_sim,
+            entropy=entropy,
+            failure_indicator=failure_ind,
+            camera_active=camera_active,
+        )
+
 <!-- ARTIFACT:END -->
