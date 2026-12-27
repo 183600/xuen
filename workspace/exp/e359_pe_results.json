@@ -1,0 +1,55 @@
+{
+  "oracle": {
+    "agreement": 1.0,
+    "mean_cost": 0.08515386760801621,
+    "violation_rate": 0.014166666666666666,
+    "worst_profile_violation": 0.02195121951219512
+  },
+  "methods": [
+    {
+      "method": "DDR (no profile, no expl)",
+      "agreement": 0.6458333333333334,
+      "mean_cost": 0.10185031843143699,
+      "violation_rate": 0.014166666666666666,
+      "worst_profile_violation": 0.02195121951219512,
+      "per_profile_violation": [
+        0.014598540145985401,
+        0.005277044854881266,
+        0.02195121951219512
+      ],
+      "expl_cosine": -0.007602854342257053,
+      "projection_rate": 0.05416666666666667,
+      "n_params": 25
+    },
+    {
+      "method": "+Profile",
+      "agreement": 0.9308333333333333,
+      "mean_cost": 0.09332565176477031,
+      "violation_rate": 0.014166666666666666,
+      "worst_profile_violation": 0.02195121951219512,
+      "per_profile_violation": [
+        0.014598540145985401,
+        0.005277044854881266,
+        0.02195121951219512
+      ],
+      "expl_cosine": 0.06940215333193872,
+      "projection_rate": 0.07083333333333333,
+      "n_params": 35
+    },
+    {
+      "method": "+Profile+Explain (PE)",
+      "agreement": 0.9275,
+      "mean_cost": 0.09373265176477032,
+      "violation_rate": 0.014166666666666666,
+      "worst_profile_violation": 0.02195121951219512,
+      "per_profile_violation": [
+        0.014598540145985401,
+        0.005277044854881266,
+        0.02195121951219512
+      ],
+      "expl_cosine": 0.20636860860903708,
+      "projection_rate": 0.07416666666666667,
+      "n_params": 35
+    }
+  ]
+}

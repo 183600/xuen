@@ -1,571 +1,366 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 1 轮（UniBot 世界挑战赛；灵感词：抓取 / 论文发表 / 力矩控制）
+# 灵感循环 · 第 1 轮（新算法设计；灵感词：奖励设计 / 模型蒸馏 / 任务分解）
 
-> 检索日期：2026-12-27（来源链接见产物区 §8）。  
-> 对象确认：按「宇树科技 UniBot 世界挑战赛 / UniBot-V1 Challenge」展开；公开信息与题述一致（Unitree G1、32 项桌面任务、5 类泛化、单模型通才赛道、标准化 API 远程接入）。  
-> 榜单口径校正：截至检索日，官方 Leaderboard / Runs 页面均显示“Coming Soon”；公开可核的最高自述成绩是 TabTabTab 2026-10-23 真机评测的 **31.6% 成功率 / 52.1 步骤分**（32 项中 19 项至少成功一次）。这与题述“榜首不到 30%”同量级；差异可能来自榜单未公开、评测快照或统计口径不同。后续以官方榜单为准。
+> 检索日期：2026-12-31。承接 GFA-FedDHAS 2.5（定义 899-930，实验 E349-E358 及多机评测/虚拟仿真/应用落地闭环），本轮提出 **GFA-FedDHAS 2.6：蒸馏-分解-奖励协同控制框架 (Distill-Decompose-Reward, DDR)**。在 2.5 的热-因果-意图实时控制与部署闭环基础上，引入三个核心机制：**任务分解**（将全局热-因果-意图控制分解为可并行求解的区域子任务）、**奖励设计**（为每个子任务设计热安全约束的塑形奖励，实现多目标帕累托均衡）、**模型蒸馏**（将 MPC 教师策略蒸馏为紧凑学生网络，供资源受限端实时推理）。核心主张：在保持热安全与因果正确性的前提下，通过“分解可并行求解、蒸馏可快速推理、奖励可精确引导”三者协同，实现边缘端热-意图控制的实时与可扩展。
 
-## 0. 本轮思考路径（先核实，再收敛）
+## 19. 任务分解 → 区域化热-因果-意图子任务并行求解
 
-1. **核实赛事**：官网确认 32 任务、32,000 演示、169 小时、5 类泛化（位置 / 干扰物 / 背景 / 未见物品 / 人为干扰）、平均成功率 + 步骤分；手册确认**单模型硬约束**、每任务 10 次（5 类泛化各 2 次）、单次 180 秒、榜单先按总平均成功率再按步骤分、另有不计分的单任务测试通道。
-2. **核实接口**：提交的是自部署 WebSocket 策略服务（`metadata` / `get_action` / `reset`），观测含 4 路相机（头双 + 双腕）、双臂关节 / 末端位姿、夹爪开度、下肢、语言；动作只支持 joint 或 ee 位置目标 + 夹爪位置 + pivot；支持 action chunk；需暴露 N 个连续端口；时延与动作统计会被记录。**关键缺口：没有力矩 / 力 / 触觉观测，也没有力矩指令通道。**
-3. **核实数据**：HF 上 32 个任务 repo，LeRobot v3，约 33,276 episodes / 169 小时，4 摄像头，30fps，Dex1 夹爪开度 5.5→0.0（open→close）；每任务约 1k episodes、2–11 小时不等（TabTabTab）。
-4. **解剖头部方案**：TabTabTab 公开了最完整的真机参赛复盘（2026-12-18）：先试 UnifoLM-VLA / GR00T-N1.7 / Pi0.5，后以 **FLUX（世界动作模型 WAM）** 为主力；32 任务单策略训练 128k steps、8×H100 约 21 天、sqrt 数据采样、取 81k checkpoint；用 **Qwen3.5-9B LoRA 编排器**每 16 个控制 tick 指定下一个子任务；**子任务提示**在 32 任务下把 ColorArrangement 从 0/100 提升到 31/100；真机 8 台并行、每台 2×H20 跑策略 + 1×H20 跑编排器、单次策略调用约 1 秒；最终 31.6% / 52.1。
-5. **提炼瓶颈**：
-   - **抓取 / 接触执行**：精细任务（Unlock、PlugInEthernet、SyringeWaterTransfer、ZipUp…）高度依赖接触成功；夹爪只有位置指令，空抓、滑移、卡阻无法直接感知；真机现场出现过“指令闭合但观测不闭”的夹爪故障。
-   - **长程组合**：32 任务共享大量 reach-grasp-lift；子任务命名与“何时进入下一步”是独立瓶颈（TabTabTab 编排器“完成即切换”从 17% 改进到 90%）。
-   - **泛化**：相机视场变化几乎让策略失效；sim-to-real 外观差距明显；背景 / 干扰物 / 未见物品 / 人为干扰覆盖不足。
-   - **接口 / 时延**：真实墙钟只跑 180 秒；action chunk 与重规划频率冲突（FLUX 预测 32 步但对外只报 16 步，以约 0.5 秒重看一次）；真机策略抖动被 4 拍滑动平均滤波（0.4/0.3/0.2/0.1）。
-   - **评测噪声**：同策略同场景重跑翻转率约 17%，100 episodes 才能分辨约 12 个百分点的差异；而官方每任务只有 10 次，方差极大。
-6. **把灵感词翻译成问题**：
-   - **抓取**：不是“多抓一次”，而是把抓取变成**可观测、可验证、可恢复**的原子事件；越早发现抓取失败，对成功率和步骤分越有利。
-   - **力矩控制**：接口不给力矩，但力信息藏在“指令—实际”残差、夹爪闭合缺口、腕部相对运动与刚体动力学里；用位置目标序列去**模拟限力 / 合规控制**，是接口约束下的原创空间。
-   - **论文发表**：优先做**可证伪、可消融、可复现**的方法点（接触 / 力代理 + 合规解码 + 抓取闭环），并配套一篇 UniBot-V1 实证 / 评测论文；不把纯工程 trick 包装成论文。
-7. **生成并修剪**：得到 10 个候选（完整字段见产物区 §2），按“成功率提升潜力 / 可行性 / 论文性 / 规则与时延安全”加权排序；本轮把 **I1+I2 合并为 CAGL 主线**，**PACT（I4）** 为第二主线，**UniBot-V1 Probe（I8）** 为论文保底；I6 高风险的 WAM 校验暂缓，I10 合并进 CAGL 恢复分支候选。
+- **直觉**：全局 MPC 在边缘端计算开销随设备数与控制变量呈立方级增长；将控制域分解为若干温度/功率解耦的区域，每个区域独立求解局部 MPC，再通过耦合奖励项协调边界，可显著降低在线时延。
+- **动机**：使实时控制在资源受限设备（树莓派、Jetson 等）上可行；同时便于任务级奖励设计与故障隔离，单区域热违规不必导致全系统回退。
+- **形式化**（定义 931-937）：
+  - 931. **控制域分解**：$\Omega = \bigcup_{m=1}^{M} \Omega_m$，$\Omega_m \cap \Omega_{m'} = \emptyset$（$m \ne m'$），每个子域 $\Omega_m$ 对应一组执行器与热传感器。
+  - 932. **局部 MPC 问题**：$\min_{\mathbf{a}_m} \sum_{h=0}^{H} \ell_m(s_{m,h}, a_{m,h})$，s.t. $s_{m,h+1} = f_m(s_{m,h}, a_{m,h})$, $\mathcal{C}_{th,m}(s_{m,h}) = 1$。
+  - 933. **边界耦合变量**：$\mathbf{b}_{m,m'} = \partial T / \partial \mathbf{x}|_{\partial \Omega_m \cap \partial \Omega_{m'}}$，相邻区域通过温度梯度耦合。
+  - 934. **子任务并行度**：$\mathcal{P}_{decompose} = M \cdot (n_{local}/n_{global})^3$，理论加速比随区域数 $M$ 线性增长。
+  - 935. **分解一致性约束**：$\|\mathbf{b}_{m,m'} - \mathbf{b}_{m',m}\|_2 \le \delta_{couple}$，保证相邻区域边界温度一致。
+  - 936. **分解可行性**：$\cap_{m=1}^M \mathcal{F}_m \neq \emptyset$，所有子任务可行域非空交集。
+  - 937. **分解误差**：$\epsilon_{decomp} = \|J^*(\pi_{global}) - \sum_m J_m^*(\pi_m)\|$，分解导致的全局最优损失。
 
-## 1. 核心判断（本轮结论）
+## 20. 奖励设计 → 热安全约束的多目标塑形奖励
 
-- **最稀缺的不是模型容量，而是“接触状态的可观测性”与“可恢复性”。** 头部方案已把子任务编排做出很大收益；下一层收益更可能来自抓取 / 接触闭环，因为 32 任务中大量失败本质是物理接触失败，而当前接口没有力 / 触觉反馈。
-- **“力矩控制”在本赛事中应实现为“基于位置接口的接触力代理 + 合规动作解码”。** 直接宣称 torque control 不可行；但用 URDF 逆动力学、指令—实际残差、夹爪闭合缺口和腕部光流构造力 / 接触代理，再把策略输出经安全 QP 改写为限力、限 jerk 的目标序列，是可行且可发表的。
-- **论文布局**：P1 方法论文（CAGL + CILA）；P2 评测 / 基准论文（UniBot-V1 Probe：32 任务数据审计 + 方差 / 功效分析 + 失败分类 + 开源工具）。P2 算力低、可与比赛并行，并能为方法点提供可复现实验基座。
+- **直觉**：单一累积奖励难以同时满足降温、因果正确、意图匹配、实时时延；通过为每个子任务设计分量奖励并以可调权重加权，可将硬约束软化为可梯度优化的惩罚项，引导学生策略向安全高效区域收敛。
+- **动机**：奖励是连接任务分解与模型蒸馏的桥梁：分解决定了“优化什么”，奖励决定了“如何权衡”，蒸馏决定了“如何快速执行”。设计良好的奖励可减少蒸馏所需样本并提升热安全置信度。
+- **形式化**（定义 938-945）：
+  - 938. **分量奖励向量**：$\mathbf{r}(s,a,i,T) = [r_{task}, r_{th}, r_{causal}, r_{intent}, r_{lat}]^\top$，其中 $r_{th} = -\mathbb{1}[T > T_{max}] \cdot (T - T_{max})$。
+  - 939. **加权标量化奖励**：$R(s,a) = \boldsymbol{\lambda}^\top \mathbf{r}(s,a,i,T)$，$\boldsymbol{\lambda} \in \Delta^{4}$ 为单纯形权重。
+  - 940. **帕累托权重自适应**：$\lambda_k^{(t+1)} = \lambda_k^{(t)} \cdot \exp(\eta \cdot \nabla_{\lambda_k} \mathcal{L}_{th})$，根据热违规梯度调整热奖励权重。
+  - 941. **因果奖励项**：$r_{causal} = \mathbb{E}[Y \mid do(a)] - \mathbb{E}[Y \mid a]$，衡量干预效应与观测效应的一致性。
+  - 942. **意图匹配奖励**：$r_{intent} = \text{sim}(\phi_{intent}(a), i)$，动作意图嵌入与指令意图 $i$ 的余弦相似度。
+  - 943. **实时惩罚项**：$r_{lat} = -\mathbb{1}[\tau_{exec} > T_{cycle}] \cdot (\tau_{exec} - T_{cycle})$。
+  - 944. **奖励黑洞检测**：$\mathcal{B}(s) = \mathbb{I}[\max_a R(s,a) < \tau_{rew} \land \mathcal{C}_{th}(s)=0]$，检测无安全动作可选的奖励黑洞状态。
+  - 945. **奖励校准闭环**：实测热违规率 $\to$ 调高 $\lambda_{th}$ $\to$ 重新蒸馏 $\to$ 再验证。
 
-## 2. 本轮创新点清单（摘要；完整字段见产物区 §2）
+## 21. 模型蒸馏 → MPC 教师到紧凑学生的策略迁移
 
-| ID | 创新点 | 一句话 | 优先级 |
-|---|---|---|---|
-| I1 | **PCFP** 本体感知接触 / 力代理 | 用 URDF 动力学 + 指令残差 + 夹爪闭合缺口 + 腕部光流估计接触、滑移、夹持状态 | P0 |
-| I2 | **GraspGate** 抓取自验证 + 有界重抓 | 腕部视觉 + 本体状态判定抓取成败并执行有限次恢复 | P0 |
-| I3 | **CILA** 控制器在环合规解码 | 用估计的 PD / 滤波 / 动力学模型把位置策略改写为限力、限 jerk 目标 | P1 |
-| I4 | **PACT** 阶段 / 技能均衡训练 | 自动阶段标签 + 技能均衡采样 + 阶段条件动作块 | P0 |
-| I5 | **SOM** 单模型内生编排 | 把子任务规划、进度 critic 与动作放进一个模型，降低对第二个 LLM 的依赖 | P1 |
-| I6 | **WAM-Verify** 世界模型校验重排 | 对候选动作块做世界模型前瞻排序 | P2（暂缓） |
-| I7 | **GAE** 泛化轴数据引擎 | 真实帧背景 / 干扰物 / 物体替换增广 + 辅助自监督 | P1 |
-| I8 | **UniBot-V1 Probe** 评测科学 | 数据审计、方差 / 功效分析、失败分类、开源工具与论文 | P1（论文） |
-| I9 | **LASE** 时延感知服务与安全壳 | 动态 chunk、投机缓存、并发隔离、动作异常守卫 | P1（工程） |
-| I10 | **HIR** 人为干扰检测与恢复 | 检测人手 / 物体突变，安全暂停与重规划 | P2（可并入 I2） |
+- **直觉**：MPC 给出近似最优但计算昂贵；将其蒸馏为前向传播仅需矩阵乘法的紧凑神经网络，可在毫秒级完成推理，适合边缘端实时控制；蒸馏过程以热安全约束为正则，防止学生“为了奖励而越界”。
+- **动机**：解决 MPC 在线求解时延不可达的问题；使任务分解后的局部 MPC 教师可批量生成教学样本，学生网络统一承接多区域策略，降低固件足迹。
+- **形式化**（定义 946-954）：
+  - 946. **教师策略**：$\pi_{MPC}(a \mid s, i) = \arg\min_a J_{MPC}(s,a)$，离线/在线生成伪标签。
+  - 947. **学生策略**：$\pi_\theta(a \mid s, i) = \text{Softmax}(f_\theta([s; i]))$，$f_\theta$ 为 $L$ 层全连接/卷积紧凑网络。
+  - 948. **蒸馏损失**：$\mathcal{L}_{distill}(\theta) = \mathbb{E}_{s \sim \mathcal{D}}[\text{KL}(\pi_{MPC}(\cdot \mid s) \| \pi_\theta(\cdot \mid s))] + \lambda_{th} \cdot \mathbb{E}[\max(0, T(s, a_\theta) - T_{max})^2]$。
+  - 949. **数据集构建**：$\mathcal{D} = \{(s_k, a^*_{MPC,k}, T_k)\}_{k=1}^N$ 由时空数字孪生批量采样。
+  - 950. **学生投影**：$\pi_{student}^{proj}(a \mid s, T) = \pi_\theta(a \mid s, i) \cdot \mathbb{1}[\mathcal{C}_{th}(a, T) = 1] / Z$。
+  - 951. **蒸馏误差界**：$\epsilon_{distill} = \mathbb{E}_{s}[ \text{TV}(\pi_{MPC}(\cdot \mid s), \pi_\theta(\cdot \mid s)) ] \le \epsilon_{KL}$。
+  - 952. **推理复杂度**：$C_{student} = O(L \cdot d_{in} \cdot d_{hid})$，远小于 MPC 的 $O(n^3)$。
+  - 953. **蒸馏-分解联合训练**：对每个区域 $\Omega_m$ 训练学生 $\pi_{\theta_m}$，共享底层编码器，仅输出层区分。
+  - 954. **在线蒸馏校准**：线上采集 $(s, a_{MPC})$ 样本增量微调学生，对抗分布漂移。
 
-**押注顺序（program 级）**：**CAGL（I1+I2）> PACT（I4）> Probe（I8）+ CILA（I3）**；I9 必须有人做但不作为论文卖点；I6 / I10 进观察池，下一轮用证据决定去留。
+## 22. DDR 算法完整步骤
 
-## 3. 下一轮优先动作
+**输入**：控制域 $\Omega$、子域划分 $\{\Omega_m\}_{m=1}^M$、教师 MPC 配置、蒸馏超参数 $(\lambda_{th}, \boldsymbol{\lambda}, \eta)$、热安全阈值 $T_{max}$。
 
-- 申请 / 确认官方榜单与任务说明表权限，补齐每任务步骤分细则与下一轮评测窗口。
-- 先在 4 个代表性任务（Unlock、PlugInEthernet、SyringeWaterTransfer、HangCup）上跑通阶段 / 抓取事件自动标注与离线统计。
-- 用 33k 演示拟合简化版低层控制器模型（滤波 + ARX / 动力学残差），验证“力代理”与真实接触事件的相关性。
-- 书面确认“单模型”规则对确定性状态机、辅助头、外部编排器的边界。
+1. **任务分解**：将 $\Omega$ 划分为 $M$ 子域，为每个 $\Omega_m$ 构建局部动力学 $f_m$ 与局部 MPC。
+2. **奖励设计**：按定义 938-945 为每个子域构造分量奖励 $\mathbf{r}_m$ 与标量化奖励 $R_m = \boldsymbol{\lambda}_m^\top \mathbf{r}_m$；启动帕累托权重自适应。
+3. **教师采样**：在时空数字孪生上，对每个子域运行局部 MPC，采集伪标签数据集 $\mathcal{D}_m$。
+4. **模型蒸馏**：以损失 948 训练紧凑学生网络 $\pi_{\theta_m}$；共享编码器，区域特定输出头。
+5. **安全投影**：在线推理时，对学生输出按定义 950 做热安全投影，得到 $\pi_{student}^{proj}$。
+6. **在线切换**：若 MPC 就绪且 $WCET_{MPC} \le T_{cycle}$，执行 $\pi_{MPC}$；否则执行 $\pi_{student}^{proj}$；若 $T > T_{max} - \Delta_{emergency}$，强制回退 SafeHold。
+7. **闭环校准**：监测热违规率与奖励黑洞；若超阈值，调整 $\lambda_{th}$ 并重新蒸馏，再回步骤 3。
+
+## 23. 复杂度分析
+
+- 任务分解：局部 MPC 每区域 $O(n_m^3)$，总计 $O(\sum_m n_m^3) \ll O(n_{global}^3)$；并行时壁钟时间 $O(\max_m n_m^3)$。
+- 奖励计算：$O(M \cdot |\mathbf{r}|)$，与区域数线性。
+- 蒸馏训练（离线）：$O(N \cdot L \cdot d_{in} \cdot d_{hid})$ 个 epoch，一次性成本。
+- 在线学生推理：$O(L \cdot d_{in} \cdot d_{hid})$，常数级时延，满足实时。
+- 安全投影：$O(|\mathcal{A}|)$，遍历动作空间做掩码，可预计算为查表。
+
+## 24. 正确性论证
+
+**引理 1（热安全保持）**：学生策略经投影 $\pi_{student}^{proj}$ 后，所有执行动作满足 $\mathcal{C}_{th}(a,T)=1$；热紧急回退进一步保证 $T \le T_{max}$。故热安全约束始终被满足。
+
+**引理 2（分解可行性）**：若每个子任务可行域 $\mathcal{F}_m$ 非空且边界耦合满足 935，则全局可行域 $\cap_m \mathcal{F}_m$ 非空，分解不引入不可行。
+
+**引理 3（蒸馏逼近）**：KL 散度损失下，学生策略在总变差距上逼近教师 MPC 策略，界限为 $\epsilon_{KL}$；热正则项进一步将学生限制在安全集内。
+
+**定理（DDR 安全-收敛）**：在热安全投影与紧急回退下，DDR 算法产生的控制轨迹始终满足热安全约束；学生策略随蒸馏样本 $N \to \infty$ 收敛至教师 MPC 策略的 $\epsilon_{KL}$ 邻域。
+
+## 25. 已知风险
+
+- 蒸馏误差：有限样本与网络容量限制导致学生偏离教师，在边界状态下可能次优。
+- 任务分解耦合：相邻区域的热耦合若未充分建模，局部最优可能导致边界处热堆积。
+- 奖励权重误调：$\boldsymbol{\lambda}$ 若设置不当，可能出现奖励黑洞或热安全与任务目标冲突。
+
+## 26. 本轮最大风险
+
+**本轮最大风险（一句话）**：模型蒸馏引入的近似误差可能导致学生策略在边界热场景下违背热安全约束，且任务分解的局部最优无法保证全局帕累托最优，引发未检出的热违规。
+
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 1 轮（UniBot 世界挑战赛）
+# GFA-FedDHAS 2.6 产物：蒸馏-分解-奖励协同控制框架 (DDR)
 
-> 检索日期：2026-12-27。外部事实均给出来源（§8）；标注“自述”的信息未经官方确认。  
-> 本轮产物：事实底稿 + 10 个创新点完整卡片 + 3 个深潜 + 评分与路线图 + 风险 / 合规 / 开放问题。
+> 对应想法区定义 931-954。在 GFA-FedDHAS 2.5 基础上叠加 **任务分解（区域化热-因果-意图子任务并行求解）+ 奖励设计（热安全约束的多目标塑形奖励）+ 模型蒸馏（MPC 教师到紧凑学生的策略迁移）**。核心：**区域局部 MPC、帕累托自适应奖励、KL 散度蒸馏损失、热安全投影、在线闭环校准**。
 
----
+## 1. 符号增量（续 931-954）
 
-## 1. 事实底稿（已核实，含不确定性）
+| 符号 | 含义 |
+|---|---|
+| $\Omega_m$ | 第 $m$ 个控制子域 |
+| $f_m$ | 子域 $\Omega_m$ 的局部动力学 |
+| $\mathbf{b}_{m,m'}$ | 区域 $m$ 与 $m'$ 的边界耦合变量 |
+| $\mathcal{P}_{decompose}$ | 分解并行度 / 理论加速比 |
+| $\epsilon_{decomp}$ | 任务分解导致的全局最优损失 |
+| $\mathbf{r}(s,a,i,T)$ | 分量奖励向量 |
+| $\boldsymbol{\lambda}$ | 奖励权重向量（单纯形） |
+| $r_{th}, r_{causal}, r_{intent}, r_{lat}$ | 热/因果/意图/实时分量奖励 |
+| $\mathcal{B}(s)$ | 奖励黑洞指示器 |
+| $\pi_{MPC}$ | 教师策略（局部 MPC 最优） |
+| $\pi_\theta$ | 学生策略（紧凑神经网络） |
+| $\mathcal{L}_{distill}$ | 蒸馏损失（KL + 热正则） |
+| $\mathcal{D}$ | 教师采样伪标签数据集 |
+| $\epsilon_{distill}$ | 蒸馏误差界（总变差距） |
+| $C_{student}$ | 学生在线推理复杂度 |
+| $\pi_{student}^{proj}$ | 热安全投影后的学生策略 |
 
-| 维度 | 已核实事实 | 来源 | 备注 / 不确定性 |
-|---|---|---|---|
-| 赛事定位 | 宇树科技 UniBot World Challenge / UniBot-V1 Challenge；官网首页与挑战页均指向 G1 桌面操作通才模型赛道；五类泛化场景；32 项任务 | S1/S2/S4 | 官网部分页面为 JS 壳，正文以手册与可读页面为准 |
-| 任务与数据 | 32 项桌面操作任务（抓取 / 放置 / 双手协调）；官方 32,000 episodes / 169 小时；HF collection 共 32 个任务 repo；第三方统计约 33,276 episodes | S2/S7 | 32 个 repo 名称见 S7；每任务约 1k episodes、2–11 小时（S8 自述） |
-| 泛化与评测 | 每任务 10 次独立运行 = 5 类泛化（位置 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰）各 2 次；单次真机执行上限 180 秒 | S2/S4 | 规则手册通过 r.jina.ai 读取有截断；建议赛前复核原文档 |
-| 评分 | 按 32 任务总平均成功率排序；相同则按总平均步骤分；再相同按提交日期较早者优先；另设不计分的单任务测试通道 | S4 | 任务说明表返回 “No permission to view this sheet”（S5），逐任务步骤分细则不可得 |
-| 单模型约束 | 只允许单个模型完成全部 32 任务，禁止按任务混用多个模型；模型类型不限（World Model / VLA 均可）；选手自行部署推理服务 | S4/S8 | “单模型”对确定性状态机 / 辅助头 / 外部编排器的边界需书面确认 |
-| 提交接口 | 一个 policy 类暴露 `metadata`、`get_action`、`reset`；评测端作为 **WebSocket 客户端**连入；服务需从 8765 起暴露 N 个连续端口（N=机器人数量，与委员会通知一致）；token 在 metadata 与 `meta.token` 双重校验 | S6 | N 数量、端口部署方式由组委会另行通知；方式一每端口独立进程最稳，方式二多端口共享后端需并发隔离 |
-| 观测格式 | 4 路相机：`observation.images.cam_left_high` / `cam_right_high` / `cam_left_wrist` / `cam_right_wrist`，原生 `[480,640,3]` uint8 RGB；双臂关节 `[7]`×2；末端位姿 `left_ee_pose_gripper_base` / `right_ee_pose_gripper_base`（xyz+rpy，`[6]`×2）；夹爪开度 `[1]`×2；下身 `lower_body` `[15]`；`observation.language` 为 str | S6 | 只有声明的 `obs_delta_indices` key 才会传输；支持时序叠帧；`image_resize` 在评测端调用 `cv2.resize` |
-| 动作格式 | 共用 key：`meta.token`、`action.left_gripper`、`action.right_gripper`（各 `[1]`）、`action.pivot`（`[7]`）；`control_space="joint"` 时返回 `action.left_arm` / `action.right_arm`（`[7]`）；`"ee"` 时返回 `action.left_ee_pose_gripper_base` / `action.right_ee_pose_gripper_base`（`[6]`）；数组前置 `action_chunk_size` 维 | S6 | **没有力矩 / 力 / 触觉 / 电流观测，也没有力矩指令通道**；夹爪与 pivot 仅位置目标 |
-| 交互可信度 | 每次 `get_action` 的时延及波动、返回动作统计规律性会被记录，并可能与成绩一同展示；要求时延稳定、动作格式规范、避免异常离群值和不规律交互 | S6 §6 | 对拒绝动作 / 频繁重试 / 突兀暂停的包装逻辑有约束 |
-| 数据集格式 | LeRobot v3.0，Apache-2.0，30fps，`[640,480,3]`，AV1 视频；每任务一个 repo；相机键与在线 API 不同：`head_stereo_left/right`、`wrist_left/right`；状态键包含左右臂、夹爪、下身、双腿、EE pose（gripper_base 与 torso 两套）、waist、recomputed_ee_valid 等；动作键含双臂、夹爪、下身、双腿、EE pose、base_command、pivot、左右夹爪 controls 等；夹爪范围约 5.5（open）→ 0.0（close） | S7 | 在线评测只暴露子集观测（无腿 / 腰等），训练需做键映射与缺失处理；夹爪范围 / 符号须与评测端复核 |
-| 硬件 | Unitree G1 + Dex1-1 夹爪；Dex1-1 规格：行程 90mm、夹持力 5–120N 可调、速度 50–375mm/s、指尖位置分辨率 0.1mm、RS-485 1000Hz | S11 | 硬件支持调力，但挑战 API 只暴露夹爪位置目标；夹持力接口未开放（驱动文档称部分接口力固定 / 只读）→ 力控只能间接做 |
-| 公开头部方案 | TabTabTab（2026-12-18 博客，自述）：31.6% 总成功率 / 52.1 步骤分；19/32 任务至少成功一次；评测日 2026-10-23 在杭州控制 8 台 G1；每机器人 3×H20 24GB（2 张 policy + 1 张 orchestrator）、2 个 policy 端口；每次 policy 调用约 1 秒；约 4 小时完成；单策略 32 任务，FLUX 8× 蒸馏版为旗舰，训练 8×H100 21 天、128k steps、batch 256、sqrt 数据采样、81k checkpoint；编排器 Qwen3.5-9B LoRA 每 16 control ticks 指定子任务；子任务 prompt 使 Pi0.5 ColorArrangement 离线域从 0.19 / 0% 提升到 0.76 / 31%；完成步转移正确率从 17% 提升到 90%+；最终评测日编排器 93.7% 正确下一步 | S8 | 自述、非官方榜单；具体指标口径（是否 10 次平均、成功判定）未公开；官方 Leaderboard / Runs 均显示 Coming Soon |
-| 公开榜单 | 检索日 `leaderboard.html` 与 `runs.html` 仍显示 “即将发布 / Coming Soon”，无公开排名或分数 | S3 | 题述“榜首成功率不到 30%”无法从公开页面直接核实；与 TabTabTab 31.6% 同量级 |
-| 社区小模型 | `unibot-muscle-memory`：800,513 参数、仅本体 + 语言、无视觉、CPU 3.32–4.64ms；作者自述预期成功率接近零（占位 / 接口测试）；另有 live flights 记录 | S12 | 非官方、非竞赛基线；仅作接口 / 时延 sanity check |
-| 参考模型 | UnifoLM-VLA-0：Qwen2.5-VL-7B 主干 + 扩散动作头，单模型多任务；UnifoLM-WLA-1.0 / ER-Flow（6B，Qwen3-VL-4B 演进，动态区域 token、RVQ 离散动作、MMDiT 流匹配，64 任务） | S9/S10 | 作为 backbone / 世界模型底座候选；不直接解决接触反馈和接口约束 |
-
-### 1.1 关键接口缺口（本轮研究的出发点）
-
-1. **无力矩 / 力观测、无力矩指令**：动作只有位置目标（关节或 EE）+ 夹爪位置 + pivot；但任务包含大量插拔、旋转、按压、抓持（Unlock、PlugInEthernet、SyringeWaterTransfer、HangCup、ZipUp、PickOutBatteries 等）。
-2. **夹爪力不可直控**：硬件 Dex1-1 支持 5–120N 可调夹持力，但 API 只给位置目标；抓取是否夹住、是否滑移只能靠本体 / 视觉间接推断。
-3. **数据与部署观测不对齐**：HF 数据集有双腿 / 腰 / 更多 EE 基准等键、图像键名不同（`head_stereo_*`/`wrist_*` vs `cam_*_high`/`cam_*_wrist`），在线评测只发送声明的子集；训练时的归一化、相机映射、缺失键处理需专门适配。
-4. **反馈是分块的、低频的**：`get_action` 返回 action chunk；真机 180 秒墙钟与约 1 秒调用延迟冲突；策略抖动依赖底层 4 拍滑动平均（S8 自述 `0.4/0.3/0.2/0.1` @30Hz）与较低真机增益（80/40，而 sim 300/400）。
-5. **单模型规则**：不能按任务混用模型；若用独立编排器 / 验证器 / 世界模型，存在规则风险；最安全是同一 checkpoint 多头 / 共享主干 + 确定性包装。
-
-### 1.2 头部方案解剖与瓶颈树
-
-**TabTabTab 方案要点（S8 自述）**：
-
-- **Orchestrator + Policy 双层**：Qwen3.5-9B LoRA 编排器持有任务名 + 子任务清单 + 相机图像，每 16 个 control ticks（约 0.5s）输出下一个子任务名；策略（最终 FLUX）接收子任务名作为 prompt，条件生成动作。
-- **子任务 prompt 的贡献**：离线域（v1 数据分布互换）ColorArrangement 上，整任务 prompt = 0.19 progress / 0% success，子任务 prompt = 0.76 / 31%；真实 32 任务中验证子目标 + 规则拆分后完成步转移从 17% → 90%+。
-- **FLUX 世界动作模型**：8× 蒸馏，预测 32 步但部署只返回前 16 步（0.5s），同时后台缓存完整计划供备用端口，以稳定每次调用延迟；sqrt 数据采样。
-- **真机适配**：4 拍加权滑动平均滤波（`0.4/0.3/0.2/0.1` @30Hz）；真机臂增益 80/40；相机 FOV 变化几乎使策略失效；sim 预训练 / 混合数据不如 real-only；17% 场景重跑会翻转成功状态，需约 100 episodes 才能检测约 12 分差异。
-- **失败与意外**：编排器 / 策略服务偶发握手问题、夹爪故障（指令闭合但观测不闭）、子任务切换时机错误、人为干扰下策略无恢复。
-
-**瓶颈树（按 32 任务共性排序）**：
-
-1. **接触丰富抓取 / 插入 / 旋转**：空抓、滑移、卡阻、对位误差；无力 / 触觉反馈；夹爪力不可控；物体多样性差。
-2. **长程任务分解与完成判定**：子任务边界、完成检测、失败后继续或重试；当前依赖外部 LLM + 手写规则，带来延迟、误差传播和单模型合规风险。
-3. **泛化五轴**：位置（相对易）、干扰物、背景、未见物品、人为干扰（最难）；真实帧增广和相机鲁棒性很重要；sim 数据迁移有限。
-4. **数据不均衡与归一化**：每任务 2–11 小时不等；接触阶段占比小；HF 键与部署键不对齐；不同夹爪 / EE 坐标约定。
-5. **时延 / 服务 / 评测科学**：180 秒墙钟、1 秒调用、8 机并发、端口数 N 约束；10 次 / 任务方差大；官方榜单不公开导致外部校准困难。
-
----
-
-## 2. 创新点清单（每个点含：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险）
-
-> 优先级标注：P0 = 立即推进；P1 = 次优先 / 可与主线并行；P2 = 观察池。  
-> 完整评分见 §3。
-
-### I1 · PCFP：本体感知接触 / 力代理（Proprioceptive Contact & Force Proxy）
-
-- **动机**：32 任务失败高度集中在抓取与接触；API 不提供力 / 力矩 / 触觉 / 电流；Dex1-1 夹持力 5–120N 可调但 API 只给夹爪位置目标；TabTabTab 实测出现夹爪不跟随指令、插拔与精细装配失败。需要从已有信号中恢复“接触状态”的可观测性。
-- **与现有方案差异**：头部方案端到端输出位置 chunk，没有显式的接触 / 抓取 / 滑移状态监督；UnifoLM-WLA / ER-Flow 关注未来动态区域与动作生成，不是传感器less接触估计；本工作把 **URDF 逆动力学 + 控制器残差 + 夹爪闭合缺口 + 腕部光流** 融合为辅助头，并与动作解码耦合。
-- **技术可行性**：高。已有信号：每步观测双臂关节、EE 位姿、夹爪开度、4 路图像；公开 G1 URDF / teleop 代码；仿真侧已知存在指令时延 / 转子惯量 / 摩擦 / 偏置力矩 / 重力缩放误差（S11）；可拟合简化动力学与控制器残差。限制：反馈只在 chunk 边界（约 0.5–1s 一次），力估计是**低频 / 序数代理**而非牛顿力。
-- **所需资源**：数据：32 repo 中选 4–8 个接触任务（约 100–200GB）；算力：1–2 张 A100/H100 或 4090 足够做标签与辅助头；接口：不改；评测：单任务通道（不计分）做闭环验证。
-- **落地步骤**：(1) 下载 4 个代表任务，统一下载脚本与键映射；(2) 生成伪标签：夹爪闭合事件、闭合缺口、EE/关节跟踪残差、腕部抓取 ROI 相对运动；(3) 用公开 URDF / 拟合模型估计外力矩代理与 EE 力代理，人工抽检 200 段；(4) 冻结策略 backbone 训练 `contact / held / slip` 辅助头，离线报告 AUC / PR-AUC / 校准；(5) 接入单任务真实机器人 A/B，验证抓取失败检测提前量与误报率。
-- **风险**：伪标签噪声；URDF / 质量参数误差；评测端底层控制器未知；力代理不具备物理单位、不能直接宣称 torque control；动作规律性检测可能把辅助头导致的突变判为异常。**缓解**：只用序数阈值和保守增益，在线自适应拟合，保留 fallback 到原始策略。
-
-### I2 · GraspGate：抓取自验证与有界重抓（Grasp Verification + Bounded Recovery）
-
-- **动机**：一次空抓或滑移会拖垮整条 episode；步骤分按任务进度给分，因此“早发现、早重抓；重抓无望则继续下一子目标”可同时提升成功率和步骤分；头部方案有子任务完成判定，但未见显式抓取级验证与恢复。
-- **与现有方案差异**：不是让策略“再试一次”（默认训练分布中不存在恢复轨迹），而是外加一个与单模型兼容的状态机：`APPROACH → CLOSE → VERIFY → LIFT → TRANSPORT → RELEASE`，用接触 / 闭合缺口 / 腕部视觉确认抓取，在时间预算内做有界重抓；与 I1 共享辅助头。
-- **技术可行性**：中高。所需信号全部可得；重抓动作可由简单 Cartesian 偏移 + 重新张合夹爪生成，也可用脚本化恢复 chunk；需要少量失败数据做校验。挑战：腕部相机中的物体跟踪与遮挡，细长物体闭合缺口小，误判成本。
-- **所需资源**：数据：失败与恢复片段（单任务通道采集 + 对成功演示注入扰动）；标注：约 500 episodes 人工审计（1–2 人日）；算力：小型 verifier / 复用 I1 头；接口：确定性包装逻辑；评测：4 个精细任务单任务通道。
-- **落地步骤**：(1) 定义状态机与失败类型（miss / slip / wrong object / blocked / dropped）；(2) 从演示和失败片段提取成功 / 失败标签，训练或规则化 verifier；(3) 定义每类失败的重抓原语与最大重试次数 / 时间预算（如 ≤2 次、≤15% episode 时间）；(4) 单任务通道 A/B：检查早期检测延迟、重抓成功率、步骤分变化；(5) 与 I1 合并成 CAGL，接入全任务评测。
-- **风险**：误报导致多余动作和 180 秒超时；漏报导致无效继续；重抓导致动作统计异常 / 不规律；单模型规则若把独立 verifier 视为第二个模型；腕部视觉对透明 / 反光物体不可靠。**缓解**：高置信度才重抓，低置信度继续执行并广播辅助信号；与组委会确认包装逻辑合规；重试上限 + 时间感知降级。
-
-### I3 · CILA：控制器在环的合规动作解码（Controller-in-the-Loop Compliance Decoding）
-
-- **动机**：直接呼应“力矩控制”灵感词。策略输出的是位置目标，但底层存在 30Hz 滤波、PD 控制、指令时延、摩擦 / 重力 / 惯量误差；策略在真机上出现 61–69% 方向反转抖动（teleop <1%，S8 自述）；插拔 / 抓持需要柔顺、限力、限冲击；而评测端会看动作统计规律性。
-- **与现有方案差异**：常见做法只做动作平滑 / 截断或依赖训练数据隐式学习柔顺；CILA 显式拟合“策略目标 → 实际关节 / EE 响应”的低层模型，估计外力矩 / 接触力代理，并在每个 chunk 解一个带力矩 / jerk / 速度约束的小 QP，把任意位置策略的输出改写为合规目标序列。属于模型无关的推理时插件，不改 backbone，也不引入第二模型。
-- **技术可行性**：中。S8 披露 4 拍滤波与真机增益；S11 仿真含系统辨识参数；G1 URDF 与轨迹数据可用于拟合 ARX / 逆动力学；chunk 只有 8–16 步、14 维关节，QP 规模极小（CPU <10ms）。限制：无法直接读取关节力矩，估计依赖模型；评测端控制器闭源；外力的可观测性有限；不当 QP 可能降低策略跟踪。
-- **所需资源**：数据：32 repo 的 `(q_t, q_{t+1}, action)` 序列 + 部分真实 / 仿真辨识实验；算力：CPU + 1 张 GPU 做拟合；接口：无需改动（仍输出位置目标）；评测：单任务通道做安全 A/B；可选真实 Dex1 力计标定夹爪位置—力关系。
-- **落地步骤**：(1) 拟合每关节 ARX / 线性化动力学 + 4 拍滤波模型，报告一步与多步预测误差；(2) 用逆动力学 + URDF 构造接触力矩 / EE 力代理，在线验证事件相关性（如抬重物、按压、插拔）；(3) 实现 8 步 QP 解码器：目标跟踪 + 力 / jerk 软约束 + 速度硬约束 + 无接触回退；(4) 离线回放与仿真验证稳定性；(5) 在 `Unlock` / `PlugInEthernet` / `SyringeWaterTransfer` 等接触任务做单任务 A/B；(6) 与 CAGL 联调：抓持时启用低增益 compliance，空闲运动保持原策略。
-- **风险**：系统辨识偏差导致振荡或跟踪变差；模型误判接触导致错误退让；任务空间 EE 模式与关节模式的控制器差异；时延导致 QP 用旧状态；动作平滑可能被评测看作“不规律”？需保持统计平滑。**缓解**：保守约束、在线残差监控、QP 不可行 / 预测误差大时退回原始策略；只在检测到接触或高抖动时介入。
-
-### I4 · PACT：阶段 / 技能均衡训练（Phase-Aware Curriculum & Skill-Balanced Training）
-
-- **动机**：32 任务共享大量原子技能（reach / grasp / lift / insert / rotate / press / pour / fold / release），但每任务数据 2–11 小时不等、接触片段占比低；TabTabTab 发现子任务提示对离线成功率影响巨大（ColorArrangement 0% → 31%），但依赖外部 LLM + 手写规则；若把这些监督内化到训练中，可同时改善数据效率与单模型合规。
-- **与现有方案差异**：头部方案用 sqrt 数据采样 + 外部 LLM 生成子任务名；PACT 从 33k 演示自动切分阶段 / 技能标签，按技能覆盖而非仅按任务数据量采样，并在同一策略中加入阶段 token / 相位条件；无需推理时第二个 LLM（可蒸馏外部编排器日志作为上限）。
-- **技术可行性**：中高。夹爪开合 + EE 轨迹 + 动作统计可自动检测抓取 / 放置 / 旋转 / 按压等事件；少量人工命名；现代 VLA 微调管线（Pi0.5 / UnifoLM-VLA / FLUX 类）支持额外条件 token。挑战：自动切分误差、技能词表设计、训练成本与评测方差。
-- **所需资源**：数据：32 repo 全量或子集（811GB / 169h，建议先 8–12 任务）；标注：自动 + 1–2 人日审计；算力：全量训练参考 S8 的 8×H100 数周，先做 4–8 任务 1–2 天级消融；接口：不改；评测：单任务通道 + 离线 held-out 任务。
-- **落地步骤**：(1) 写自动阶段切分器（夹爪事件、EE 轨迹转折、速度 / 方向反转、接触代理）；(2) 人工命名 10–15 个技能并抽检；(3) 统计 32 任务技能分布与稀有技能；(4) 在 Pi0.5 / UnifoLM-VLA 上做三组消融：整任务指令 vs 自动子任务 token vs 技能均衡采样 + 阶段条件；(5) 选增益最大的配置扩到全 32 任务；(6) 与 I1/I2 辅助损失联合训练。
-- **风险**：阶段标签噪声；技能词表在未见物品 / 人为干扰下 OOD；算力开销大；与外部 LLM 编排器相比可能欠拟合长程依赖；评测 10 次 / 任务的噪声淹没增益。**缓解**：离线多 seed + 单任务通道高重复数预筛，只把大效应推进全量；保留显式阶段头与可解释中间量。
-
-### I5 · SOM：单模型内生编排（Single-Model Internal Orchestration）
-
-- **动机**：外部 LLM 编排器有效（17% → 90%+ 完成切换），但引入第二模型、额外延迟（每台机器人多 1 张 H20）、误差传播、子任务切换抖动，并触碰“单模型”规则灰色地带；TabTabTab 也明确把“orchestrator 与 policy 联合训练”列为未来工作。
-- **与现有方案差异**：在同一 backbone 上增加子任务 token / plan head / progress critic：输入当前图像 + 语言，先预测当前阶段与下一子目标嵌入，再生成动作 chunk；用 I4 的自动阶段标签与外部编排器日志做弱监督；推理仍为单次前向（或少量自回归 token），无需外部 LLM。
-- **技术可行性**：中。需要子任务标签和较强 backbone（6–9B）；可 LoRA 微调；推理延迟可控制在约 1s 内；可与 I4 共享标签与训练框架。风险是与动作损失的梯度冲突、长程规划能力弱于 9B LLM。
-- **所需资源**：数据：32 repo + 外部编排器日志（若可获取 / 可复现）；标注：复用的阶段标签；算力：8×H100 数周（全量），先 4–8 任务验证；接口：不改；评测：单任务通道对比外部编排器 vs 内生。
-- **落地步骤**：(1) 先用 I4 标签训练 progress / phase 头并评估完成检测准确率；(2) 加入 plan token，联合训练动作 + 阶段预测 + 完成判定；(3) 推理时用阶段嵌入条件化动作 chunk，并比较“显式 head 决策”与“隐式 prompt 条件”；(4) 与外部 Qwen 编排器做 A/B（准确率、延迟、切换抖动、总成功率）；(5) 若增益稳定，接入 CAGL 的恢复决策。
-- **风险**：容量不足导致编排退化；训练不稳定；子任务切换错误仍存在；外部编排器规则允许而内生不一定更强；训练成本高。**缓解**：小规模先验证；保留规则化 fallback；可将外部编排器仅作为离线教师，不进入在线评测。
-
-### I6 · WAM-Verify：世界模型前瞻校验 / 重排（World-Action-Model Verification）
-
-- **动机**：动作块在接触阶段容易偏离（对位 / 插拔 / 抓取）；世界模型可预测未来图像 / 动态区域，为“执行前校验”提供信号；UnifoLM-WLA / ER-Flow 与 FLUX 已展示世界动作模型的潜力。
-- **与现有方案差异**：不把世界模型当主力策略，而是作为测试时 verifier：对策略生成的 K 个候选 chunk（或候选子目标）预测短时未来，按任务进度 / 接触成功率重排；可只在高风险阶段触发。若并入同一 backbone 的未来预测头，可规避第二模型规则风险。
-- **技术可行性**：低–中。需要候选采样（K 次前向）、世界模型推理、额外显存 / 时延；在 180 秒与 1 秒调用预算下昂贵；世界模型预测误差在接触时最大；训练成本高。更适合作为离线分析 / 数据筛选工具先验证价值。
-- **所需资源**：算力：大（训练 / 推理至少 8×H100 级）；数据：32 repo；评测：需要离线候选重排 benchmark；接口：不改但需满足延迟与单模型规则。
-- **落地步骤**：(1) 离线构造接触任务候选 chunk 数据集，评估世界模型预测与真实结果的排序相关性；(2) 用现成 UnifoLM-WLA / ER-Flow 或小型视频预测模型做零训练验证；(3) 若离线 AUC 显著，再尝试把它作为同一模型的辅助未来预测头；(4) 仅在 `Unlock` / `PlugInEthernet` 单任务通道测试，严格监控延迟。
-- **风险**：世界模型幻觉、延迟超标、算力不可承受、规则风险、相比简单物理 verifier 性价比低。**本轮结论：暂缓，除非离线验证显示强排序信号。**
-
-### I7 · GAE：面向五类泛化的真实帧数据引擎（Generalization-Axis Engine）
-
-- **动机**：五类泛化覆盖位置、干扰物、背景、未见物品、人为干扰；S8 发现相机 FOV 变化几乎让策略失效，ColorArrangement 上更多变体显著改善泛化，而 sim 数据迁移不佳；数据集每任务 2–11 小时，未见物品覆盖有限。
-- **与现有方案差异**：不做朴素 sim 混合，而是在真实演示帧上做几何 / 动作一致的增广（背景替换、桌面纹理、干扰物贴入、目标物体换色 / 换形，保持夹爪—物体接触与动作不变），并加入辅助自监督（可抓取区域、未来交互区域）与 leave-one-object-out 评测协议。
-- **技术可行性**：中高。背景 / 颜色 / 光照增广风险低；分割 + 修补 / 生成模型做物体替换风险较高；可用已有 VLM / SAM / 视频生成工具；真实帧增广需要人工审核避免伪影。评测需用单任务通道的真实未见物品验证，不能只看离线。
-- **所需资源**：数据：32 repo 图像帧；算力：离线增广 100–500 GPU 小时（视生成模型）；人工审核；接口：不改；评测：单任务通道真实泛化轴。
-- **落地步骤**：(1) 从 4 个任务抽取失败 / 成功片段，构建位置、背景、干扰物三类低风险增广；(2) 用 I4 的均衡采样与阶段权重训练；离线在留出视角 / 背景下评估；(3) 物体替换采用掩码 + 检索真实物体贴图，优先保证接触几何一致；(4) 真实机器人上做逐轴消融（一次只加一类增广）；(5) 只保留真实提升的增广策略。
-- **风险**：生成伪影导致策略学到捷径；动作—视觉几何不一致；物体替换分布外；评测方差大；算力成本。**缓解**：小规模真实 A/B、人工审计样本、仅保留保证 3D 几何一致的增广。
-
-### I8 · UniBot-V1 Probe：评测科学与开源基准工具（Benchmark & Evaluation Science）
-
-- **动机**：官方榜单未公开、任务说明表权限受限、公开文献缺少对 33k 演示与 32 任务评测协议的独立实证分析；评测噪声极大（17% 翻转率、需 ~100 episodes 分辨 12 分）；社区需要可复现工具；这是低算力、高论文价值的空白。
-- **与现有方案差异**：不是又一个 VLA；提供：32 任务技能 / 阶段 / 失败分类标签；数据审计（分布、时长、夹爪事件、噪声）；评测统计（置信区间、功效分析、分层方差、最小可检测效应）；单任务通道协议；开源标注与可视化工具；对头部方案关键结论的独立复现（如子任务提示增益、真机增益 / 滤波敏感性）。
-- **技术可行性**：高。只需公开数据与少量在线单任务试验；论文风险主要是组织方 scoop / 发布许可 / 数据使用条款；需申请任务表与榜单权限。
-- **所需资源**：数据：公开 32 repo（可按任务子集流式下载）；算力：1–2 GPU、CPU 离线分析；评测：单任务通道少量真实运行（如需失败视频则需许可）；人力：标注审计 + 写作 4–8 周。
-- **落地步骤**：(1) 写数据审计脚本并统计 32 任务 episode / 时长 / 指令 / 夹爪事件 / 状态异常；(2) 开源自动阶段 / 抓取事件标注器（与 I1 / I4 共用）；(3) 评测方差分析：用 TabTabTab 的 17% 翻转与 10 runs/task 估算最小可检测效应；(4) 在单任务通道跑 3–5 个开源小 / 中策略基线并公开失败分类；(5) 写论文（目标 CoRL / NeurIPS D&B / ICLR benchmark 或 ICRA / IROS），同步发布 arXiv 与代码；(6) 与组委会沟通授权与联合署名可能，降低 scoop 风险。
-- **风险**：赛事期间不能公开榜单 / 评测细节；数据许可或组委会发布限制；官方自己发布 benchmark 论文；真实运行样本少。**缓解**：先做纯离线数据论文 + 工具；尽早联系组委会确认可发布范围；把方法论文（P1）作为主线，Probe 作为并行保底。
-
-### I9 · LASE：时延感知服务编排与安全壳（Latency-Aware Serving Envelope）
-
-- **动机**：评测按墙钟 180 秒计时；每台机器人 1 秒调用、8 台并行；多端口并发与状态隔离要求明确；时延波动和动作异常会被记录；S8 也遇到握手与夹爪故障；这是不可跳过的基础设施，也会直接影响步骤分与可信度。
-- **与现有方案差异**：参考模板只提供 PolicyService 骨架；LASE 加入：多端口共享后端 / 每端口独立进程可切换；请求跨步缓存与延迟分位数监控；phase 感知 chunk 长度切换（在接口固定 chunk 下通过内容与调用节奏优化）；动作统计守卫（离群、NaN、超限、突变自动回退上一安全动作）；预热与故障转移到备用端口。
-- **技术可行性**：高；均为工程实现。注意动作守卫“回退 / 暂停”不能制造不规律交互；需记录所有回退原因并限频。
-- **所需资源**：云 GPU（如中国区低延迟节点）与网络；2–4 周工程；无需额外数据；需实测 N 端口并发。
-- **落地步骤**：(1) 搭建可切换部署：N 独立进程 + 共享权重选项，实现每端口状态隔离；(2) 加入延迟 / 成功率遥测与告警；(3) 动作合法性检查 + 统计漂移监控；(4) 压测 N 端口并发（目标 p95 稳定）与断网 / 超时恢复；(5) 在单任务通道跑完整 episode 验证 wall-clock 与 180 秒安全停止。
-- **风险**：共享后端争用导致时延抖动；端口数量配置不符；动作守卫被可信度检查视为异常模式；网络 / 云端故障。**缓解**：优先每端口独立进程或预留副本；保守 guards；演练故障转移。
-
-### I10 · HIR：人为干扰检测与安全恢复（Human Interference Recovery）
-
-- **动机**：人为干扰是五类泛化中最难的一轴（每任务 10 次中有 2 次），演示数据基本都是无干扰单机执行；突然的人手入镜、物体被拿走 / 挪动会使策略继续对空操作，浪费 180 秒。
-- **与现有方案差异**：显式检测“场景意外变化 / 人手侵入”，安全暂停并重新观测，再重新定位物体或跳过已完成子目标；可与 I2 状态机合并。不是简单加数据增广（但可结合 I7）。
-- **技术可行性**：中。头 / 腕相机帧差 + 人手检测 / 分割 + 本体运动补偿；在 chunk 边界（约 0.5–1 秒）才有新观测，反应延迟受限；误检正常物体移动（例如由机器人自己造成）需区分；恢复策略需要重新识别物体。
-- **所需资源**：小检测模型 / 辅助头；少量带干扰的真实测试；单任务通道做脚本化干扰；可与 I2 共享基础设施。
-- **落地步骤**：(1) 定义干扰事件与安全动作（保持 / 松开 / 收回 / 等待）；(2) 用本体运动补偿帧差 + 人手分割做检测；(3) 在模拟中合成干扰，真实单任务通道人工测试；(4) 与 I2 状态机合并，评估恢复成功率与误报代价。
-- **风险**：误检导致停顿；反应慢于 180 秒预算；无法在单模型内完成复杂重规划；安全暂停可能被记录为异常交互。**缓解**：只处理高置信度侵入；利用阶段信息（如非抓持阶段才暂停）；此点放观察池，优先看数据增广能否覆盖。
-
----
-
-## 3. 评分、排序与路线图
-
-### 3.1 评分口径
-
-- **impact（成功率 / 步骤分潜力）** 权重 0.40；**feasibility（4 周内可落地性 & 算力门槛）** 0.30；**paper（可证伪 / 消融 / 可发表性）** 0.15；**safety（规则 / 时延 / 可信度 / 单模型风险）** 0.15。
-- 每项 1–5 分，允许 0.5；总分 = 0.40·impact + 0.30·feas + 0.15·paper + 0.15·safety。
-
-| ID | impact | feasibility | paper | safety | 加权总分 | 备注 |
-|---|---|---|---|---|---|---|
-| I4 PACT | 4.5 | 4.5 | 4.0 | 4.5 | **4.425** | 单点最高；与 I1/I2 互补 |
-| I1 PCFP | 5.0 | 4.0 | 4.0 | 4.0 | **4.400** | CAGL 基础 |
-| I2 GraspGate | 5.0 | 4.5 | 3.0 | 4.0 | **4.400** | CAGL 执行；强依赖 I1 |
-| I7 GAE | 4.0 | 4.0 | 4.0 | 4.5 | **4.075** | 中期数据杠杆 |
-| I8 Probe | 2.5 | 5.0 | 5.0 | 5.0 | **4.000** | 论文保底，低算力 |
-| I3 CILA | 4.0 | 3.0 | 5.0 | 3.5 | **3.775** | 论文亮点，落地中等 |
-| I9 LASE | 3.5 | 4.5 | 2.0 | 4.5 | **3.725** | 必做工程，不作卖点 |
-| I5 SOM | 4.0 | 3.0 | 4.5 | 3.5 | **3.700** | 高潜但成本高 |
-| I10 HIR | 3.0 | 4.0 | 3.0 | 4.0 | **3.450** | 可并入 I2，观察池 |
-| I6 WAM-Verify | 3.5 | 2.0 | 4.5 | 2.5 | **3.050** | 暂缓，先离线验证 |
-
-> 单点分数不等于 program 优先级：I1 + I2 共享信号、联合后 synergies 明显（接触代理 → 验证 → 重抓 → 合规动作），因此作为 **CAGL 主线**；I4 作为第二主线，二者可合并训练（阶段标签同时服务辅助头与动作条件）。
-
-### 3.2 推荐路线图（4 周循环）
-
-| 阶段 | 时间 | 必做 | 可并行 | 退出条件 / Kill 标准 |
-|---|---|---|---|---|
-| 0·基线搭建 | 第 1 周 | 数据审计与键映射（I8 起步）；单任务通道跑通 1 个开源 / 自训策略；LASE 最小服务（单端口） | 申请榜单 / 任务表权限；确认单模型规则（书面） | 能在真实单任务通道完成 10 次运行并记录时延 / 成功率 / 失败类别 |
-| 1·现象验证 | 第 2 周 | I1 事件标签 + 接触代理离线评估；I4 自动阶段标注 4 任务；I3 拟合低层模型 | I9 多端口压测；I2 verifier 离线训练 | 接触 / 抓取检测 AUC ≥ 0.80（高置信阈值误报 ≤ 5%）；低层模型一步预测误差低于阈值；否则先修标签 / 模型，不带病上机器人 |
-| 2·闭环 A/B | 第 3 周 | CAGL 在 `Unlock` / `PlugInEthernet` / `SyringeWaterTransfer` / `HangCup` 单任务 A/B（同场景配对、足够重复次数）；PACT 在 4–8 任务离线 / 仿真 / 单任务消融 | CILA 与 CAGL 联调；I7 低风险增广消融 | 至少 2 个任务成功率提升 ≥ 10 个百分点且无回归（考虑方差，预注册阈值），否则缩小范围 / 回到离线 |
-| 3·冲刺与论文 | 第 4 周 | 选出 1 个主线（CAGL 或 PACT）扩到更多任务；Probe 数据审计 + 工具初稿；LASE 全端口演练 | 准备下一轮正式评测；刷新创新点清单 | 单任务通道稳定复现增益；离线论文图表初版；决定是否保留 I5/I7/I10 |
-
-**资源估算**：
-
-- 数据：全量 811GB / 169h；先下载 8–12 任务（约 200–300GB），配合流式读取。
-- 训练：小规模消融 2–4×A100/4090 数天；全 32 任务 VLA 微调参考 8×H100 数周（S8 自述）；CAGL 辅助头 / verifier 训练 1–2 张 GPU 即可。
-- 推理：每端口约 1 张 H20 24GB 级（S8：2 张跑策略 / 1 张跑编排）；若不使用内部编排器，可省去编排器显存，但服务需满足 N 端口并发与延迟。
-- 真机：依托单任务通道与正式评测窗口；无法本地使用 G1 时，用离线 / 仿真 + 官方通道做验证。
-
----
-
-## 4. 深潜 A：CAGL — 接触感知抓取闭环（Contact-Aware Grasp Loop）
-
-> 目标：面向位置接口的“无力矩传感抓取闭环”。所有模块共享同一 checkpoint（backbone + 多头），推理包装为确定性状态机，避免第二模型与规则风险。
-
-### 4.1 问题形式化
-
-每个 `get_action` 调用时刻 $t_k$ 收到观测 $o_k$：
-
-- 图像 $I_k = \{I^{LH}_k, I^{RH}_k, I^{LW}_k, I^{RW}_k\}$；
-- 本体 $q_k \in \mathbb{R}^{14}$（双臂关节）、$x^{ee}_k \in SE(3)^2$（base 系 EE 位姿）、$o^g_k \in \mathbb{R}^2$（夹爪开度）、$q^{low}_k \in \mathbb{R}^{15}$、语言 $\ell$；
-- 上一次执行的指令 chunk 末帧 $a^{cmd}_{k-1,H}$（含关节 / EE 目标与夹爪目标）。
-
-策略网络输出动作 chunk $a^{\pi}_{k,1:H}$ 与辅助头：
-
-$$
-\big(\hat a^{\pi}_{k,1:H},\ \hat p^{contact}_k,\ \hat p^{held}_k,\ \hat p^{slip}_k,\ \hat p^{phase}_k\big) = f_\theta(o_k, \text{memory})
-$$
-
-**训练的显式辅助损失**：
-
-$$
-\mathcal{L} = \mathcal{L}_{BC}(a^{\pi}, a^{demo}) + \lambda_1 \mathcal{L}_{contact} + \lambda_2 \mathcal{L}_{held} + \lambda_3 \mathcal{L}_{slip} + \lambda_4 \mathcal{L}_{phase} + \lambda_5 \mathcal{L}_{future}
-$$
-
-其中辅助标签由规则化事件检测 + 人工抽检获得（见 4.2）。
-
-### 4.2 弱监督标签与代理信号（不依赖力矩传感器）
-
-1. **夹爪闭合缺口（gripper closure deficit）**：令闭合度 $c_t = o^{open}_{max} - o^{obs}_t$（数据集中 $o_{max}=5.5$；在线 API 需先确认符号与范围）。指令闭合度 $c^{cmd}_t = o_{max} - g^{cmd}_t$。定义
-   $$d_t = c^{cmd}_t - c_t.$$
-   $d_t > 0$ 表示夹爪被物体阻挡（真实闭合度小于指令闭合度）→ 接触 / 夹持证据；$d_t \approx 0$ 且指令闭合 → 空抓；$d_t$ 在抬升后骤降 → 滑移 / 掉落。
-2. **本体跟踪残差**：$r^x_t = x^{cmd}_{t^-} - x^{obs}_t \in \mathbb{R}^6$（位置 + 姿态 log 差）、$r^q_t = q^{cmd}_{t^-} - q^{obs}_t \in \mathbb{R}^{14}$。无接触自由运动残差小；卡阻 / 接触 / 重物时残差增大。注意区分“正常 PD 滞后”与“外接触”：用无接触段拟合基线阈值或在线自适应。
-3. **腕部视觉滑移 / 抓持证据**：腕相机固定在夹爪上，稳定夹持时物体在腕部图像 ROI 中近似静止；滑移 / 掉落时 ROI 内物体或手指出帧、相对位移增大。用分割 / 点跟踪（如 SAM + CoTracker / 光流）在夹爪指间 ROI 计算物体相对位移 $S_t$。在已知“已夹持”阶段（由闭合缺口初筛）用自监督学习滑移分数，减少对人工标注依赖。
-4. **URDF 逆动力学外力矩代理（可选增强）**：用公开 G1 URDF 与有限差分速度 / 加速度估计重力、科氏力、惯性项，结合估计的底层 PD 增益计算
-   $$\hat\tau^{ext}_t \approx \hat\tau^{cmd}_t - \big(M(q)\ddot q + C(q,\dot q)\dot q + g(q)\big)$$
-   再通过雅可比伪逆得到 EE 力代理 $\hat F^{ext} = (J J^\top + \varepsilon I)^{-1} J \hat\tau^{ext}$。**限制**：chunk 边界 30Hz 级别采样、差分噪声大、模型误差大，只作为**低频序数信号**，不作为精确牛顿力；需要低通滤波与在线偏差校准。这也作为 CILA 的输入。
-5. **抓取状态弱标签**：闭合事件后若 $d_t > \delta_c$ 或腕部 ROI 内物体稳定存在于指间 → `held=1`；随后 EE 上升 > 5cm 且物体仍在 ROI → `lifted=1`；EE 上升后物体离开 ROI 或 $d_t$ 骤降 → `slip=1`；张开夹爪且物体留在支撑面上 → `released`。人工抽检 200 段估计伪标签精度。
-
-### 4.3 接触感知动作整形（无需力矩指令）
-
-- **接近 / 自由运动**：保持策略 $a^{\pi}$，但由 I3 的 CILA 解码器限制速度 / jerk，降低冲击。
-- **闭合夹爪**：不直接输出全闭指令，而是分步闭合：
-  1. 快速闭合到接近当前观测开度（或略小）；
-  2. 以小步长 $\Delta c$ 递增目标，直到 $d_t > \delta_{contact}$ 或夹爪达到最小开度；
-  3. 检测到接触后，目标停在略超当前开度的一小段（$\epsilon$ 预紧），避免过夹导致物体变形 / 滑脱 / 冲击；若始终无接触（$d_t \approx 0$）→ 判空抓，触发重抓。
-  - 这是**位置—力代理闭环**：用位置目标增量与闭合缺口间接限力，而非直接力矩控制。
-- **抬起 / 搬运**：先做小幅抬起（如 3–5cm）验证 `held`；若 `slip` 分数高或 $d_t$ 下降，立即停止上升并重新夹紧 / 降到操作面重抓；若 `held` 稳定再继续原策略。
-- **插入 / 旋转 / 按压**：检测到异常跟踪残差（预期外接触）时降低增益 / 速度，允许小幅回退搜索；与 CILA 的合规约束一致。
-- **有界重抓协议**：每抓取事件最多 $R=2$ 次重抓；每次重抓前重开夹爪、回退 5–10cm、重新观测物体位置；若剩余时间低于阈值（如 <25s）或进度估计显示重抓不划算 → 跳到下一子目标，保步骤分。
-- **chunk 尾部稳定**：在 chunk 最后若干步减速 / 保持当前目标，使下一次调用时观测稳定、利于残差估计；避免 chunk 边界处的跳变。
-
-### 4.4 伪代码（推理包装）
+## 2. 数据结构增量（续）
 
 ```python
-import time, numpy as np
+from dataclasses import dataclass, field
+from typing import List, Dict, Tuple, Optional, Set
+import numpy as np
 
-class CAGLPolicy:
-    def __init__(self, backbone, action_head, aux_heads, cila_qp, token, max_retries=2):
-        self.backbone, self.action_head, self.aux_heads = backbone, action_head, aux_heads
-        self.cila_qp = cila_qp
-        self.token = token
-        self.max_retries = max_retries
+# 复用 2.5 的 ThermalProfile, ThermalEffect, RewardTerms, MPCLookupEntry,
+# ThermalDecisionRecord, PlatformConfig, FirmwareDeployMeta, 以及
+# MultiABBAResult, DigitalTwinConfig, SimulationResult 等，新增如下：
 
-    @property
-    def metadata(self):
-        return {
-            "control_space": "joint",  # 或 "ee"
-            "obs_delta_indices": {
-                "observation.language": [0],
-                "observation.images.cam_left_high": [0],
-                "observation.images.cam_right_high": [0],
-                "observation.images.cam_left_wrist": [-2, 0],
-                "observation.images.cam_right_wrist": [-2, 0],
-                "observation.state.left_arm": [-2, -1, 0],
-                "observation.state.right_arm": [-2, -1, 0],
-                "observation.state.left_ee_pose_gripper_base": [-2, -1, 0],
-                "observation.state.right_ee_pose_gripper_base": [-2, -1, 0],
-                "observation.state.left_gripper": [-2, -1, 0],
-                "observation.state.right_gripper": [-2, -1, 0],
-                "observation.state.lower_body": [0],
-            },
-            "image_resize": {"observation.images.cam_left_high": [240, 320],
-                             "observation.images.cam_right_high": [240, 320],
-                             "observation.images.cam_left_wrist": [240, 320],
-                             "observation.images.cam_right_wrist": [240, 320]},
-            "action_chunk_size": 8,
-            "token": self.token,
-        }
+@dataclass(frozen=True)
+class SubtaskConfig:
+    """任务分解子域配置（定义 931-937）"""
+    region_id: int
+    name: str
+    sensors: List[str]            # 子域内热传感器 ID
+    actuators: List[str]          # 子域内执行器 ID
+    neighbor_regions: List[int]   # 相邻子域 ID（边界耦合）
+    local_mpc_horizon: int        # H_m 局部 MPC 时标
+    t_max_local: float            # 子域局部热安全阈值
+    coupling_delta: float         # δ_couple 边界一致性容差
 
-    def reset(self):
-        self.phase = "FREE"
-        self.retries = 0
-        self.t0 = time.monotonic()
-        self.last_cmd = None
-        self.held_ema = 0.0
+@dataclass(frozen=True)
+class RewardDesign:
+    """奖励设计（定义 938-945）"""
+    lambda_task: float
+    lambda_th: float
+    lambda_causal: float
+    lambda_intent: float
+    lambda_lat: float
+    t_max: float                  # 全局热安全阈值 T_max
+    t_cycle_us: int               # 实时周期
+    rew_blackhole_thresh: float   # τ_rew 奖励黑洞阈值
+    emergency_delta: float        # Δ_emergency 热紧急回退余量
 
-    def time_left(self):
-        return 180.0 - (time.monotonic() - self.t0)
+    def scalar_reward(
+        self,
+        r_task: float,
+        T: float,
+        causal_effect: float,
+        intent_sim: float,
+        exec_time_us: int,
+    ) -> float:
+        """计算标量化塑形奖励 R = λᵀ r"""
+        r_th = -max(0.0, T - self.t_max) if T > self.t_max else 0.0
+        r_lat = -max(0.0, exec_time_us - self.t_cycle_us)
+        r = (
+            self.lambda_task * r_task
+            + self.lambda_th * r_th
+            + self.lambda_causal * causal_effect
+            + self.lambda_intent * intent_sim
+            + self.lambda_lat * r_lat
+        )
+        return float(r)
 
-    def get_action(self, obs):
-        feat = self.backbone(obs)
-        raw = self.action_head(feat)                  # (H, A)
-        aux = self.aux_heads(feat)                    # contact / held / slip / phase logits
-        residual = estimate_residuals(obs, self.last_cmd)  # closure deficit, EE/joint tracking, wrist flow
+    def is_blackhole(self, max_reward: float, c_th: bool) -> bool:
+        """奖励黑洞检测（定义 944）"""
+        return (max_reward < self.rew_blackhole_thresh) and (not c_th)
 
-        contact = aux["contact"] > 0.6
-        held = aux["held"] > 0.6
-        slip = aux["slip"] > 0.6
-        # 状态机（仅示意，实际实现按左右臂分别跟踪）
-        if self.phase == "FREE" and contact:
-            self.phase = "GRASPING"
-        elif self.phase in ("GRASPING", "LIFTING") and slip and not held:
-            if self.retries < self.max_retries and self.time_left() > 25.0:
-                raw = recovery_chunk(obs, "regrasp")   # 张开 → 回退 → 重新接近
-                self.retries += 1
-                self.phase = "REGRASP"
+@dataclass(frozen=True)
+class DistillConfig:
+    """模型蒸馏配置（定义 946-954）"""
+    teacher_type: str             # "local_mpc"
+    student_layers: int           # L
+    d_in: int
+    d_hid: int
+    d_out: int                    # 动作空间大小
+    lambda_kl: float
+    lambda_th_reg: float          # 蒸馏热正则权重
+    epsilon_kl_target: float      # ε_KL 目标误差界
+    n_samples: int                # 教师采样样本数 N
+    shared_encoder: bool          # 是否共享底层编码器
+
+@dataclass(frozen=True)
+class DistilledPolicy:
+    """蒸馏后的学生策略（定义 946-954）"""
+    region_id: int
+    theta: np.ndarray             # 网络参数（扁平化）
+    architecture: Tuple[int, ...]  # (d_in, d_hid, ..., d_out)
+    kl_error: float               # 当前 KL 散度误差
+    thermal_violation_rate: float # 验证集热违规率
+    is_safe_projected: bool       # 是否启用热安全投影
+
+@dataclass(frozen=True)
+class DDRStepResult:
+    """DDR 算法单步执行结果（定义 22）"""
+    region_id: int
+    action: int
+    action_source: str            # "mpc" | "student" | "safe_hold"
+    reward: float
+    temperature: float
+    c_th: bool                    # 热安全约束是否满足
+    exec_time_us: int
+    projected: bool               # 是否做过安全投影
+
+@dataclass
+class DDRTrainer:
+    """DDR 蒸馏-分解-奖励训练器（定义 19-21，算法步骤 1-4）"""
+    subtasks: List[SubtaskConfig]
+    reward_design: RewardDesign
+    distill_config: DistillConfig
+    digital_twin: object          # 时空数字孪生接口（复用 2.5）
+
+    def decompose_domain(self, omega: Dict) -> List[SubtaskConfig]:
+        """步骤 1：任务分解，划分控制域为 M 子域"""
+        return self.subtasks
+
+    def design_rewards(self) -> List[RewardDesign]:
+        """步骤 2：为每个子域构造分量奖励与标量化奖励"""
+        return [self.reward_design] * len(self.subtasks)
+
+    def sample_teacher(self, region_id: int, n_samples: int) -> List[Dict]:
+        """步骤 3：在数字孪生上运行局部 MPC，采集伪标签"""
+        samples = []
+        for _ in range(n_samples):
+            s = self.digital_twin.sample_state(region_id)
+            a_star = self.digital_twin.solve_local_mpc(region_id, s)
+            T = self.digital_twin.read_temp(region_id, s)
+            samples.append({"state": s, "action": a_star, "temp": T})
+        return samples
+
+    def distill(self, region_id: int, dataset: List[Dict]) -> DistilledPolicy:
+        """步骤 4：以 KL 散度 + 热正则损失训练学生网络"""
+        # 占位：实际应调用深度学习框架进行训练
+        theta = np.zeros(self.distill_config.d_hid * self.distill_config.d_in)
+        return DistilledPolicy(
+            region_id=region_id,
+            theta=theta,
+            architecture=(
+                self.distill_config.d_in,
+                self.distill_config.d_hid,
+                self.distill_config.d_out,
+            ),
+            kl_error=0.0,
+            thermal_violation_rate=0.0,
+            is_safe_projected=True,
+        )
+
+@dataclass
+class DDROnlineController:
+    """DDR 在线控制器（定义 22，算法步骤 5-7）"""
+    policies: Dict[int, DistilledPolicy]   # region_id -> 学生策略
+    reward_design: RewardDesign
+    mpc_ready: Dict[int, bool]             # 各区域 MPC 是否就绪
+    t_max: float
+    emergency_delta: float
+
+    def select_action(
+        self,
+        region_id: int,
+        state: np.ndarray,
+        intent: str,
+        temperature: float,
+        exec_time_us: int,
+        mpc_action: Optional[int] = None,
+    ) -> DDRStepResult:
+        """步骤 5-6：安全投影与在线切换"""
+        c_th = temperature <= self.t_max
+        # 热紧急回退
+        if temperature > self.t_max - self.reward_design.emergency_delta:
+            return DDRStepResult(
+                region_id=region_id,
+                action=-1,  # safe_hold
+                action_source="safe_hold",
+                reward=0.0,
+                temperature=temperature,
+                c_th=c_th,
+                exec_time_us=exec_time_us,
+                projected=True,
+            )
+        # MPC 优先
+        if self.mpc_ready.get(region_id, False) and mpc_action is not None:
+            action = mpc_action
+            source = "mpc"
+            projected = False
+        else:
+            pol = self.policies.get(region_id)
+            if pol is None:
+                action = -1
+                source = "safe_hold"
+                projected = True
             else:
-                raw = next_subgoal_chunk(obs)          # 放弃当前抓取，保步骤分
-                self.phase = "CONTINUE"
-        elif self.phase in ("GRASPING", "REGRASP") and held:
-            self.phase = "LIFTING"
-        elif held:
-            self.phase = "CARRY"
+                # 学生前向（简化：输出层 logits 取 argmax）
+                d_out = pol.architecture[-1]
+                logits = pol.theta[:d_out] if pol.theta.size >= d_out else np.zeros(d_out)
+                action = int(np.argmax(logits))
+                source = "student"
+                projected = True
+        # 热安全投影：若不满足热安全，回退安全动作
+        if projected and not c_th:
+            action = -1
+            source = "safe_hold"
+        # 奖励计算
+        r_task = 1.0  # 占位：实际来自任务目标
+        reward = self.reward_design.scalar_reward(
+            r_task, temperature, 0.0, 0.0, exec_time_us
+        )
+        return DDRStepResult(
+            region_id=region_id,
+            action=action,
+            action_source=source,
+            reward=reward,
+            temperature=temperature,
+            c_th=c_th,
+            exec_time_us=exec_time_us,
+            projected=projected,
+        )
 
-        raw = shape_gripper(raw, obs, contact)          # 增量闭合 + 接触后预紧，避免过夹
-        raw = self.cila_qp.decode(raw, obs, contact)    # 限速 / 限 jerk / 接触合规
-        raw = stabilize_tail(raw)                       # chunk 尾部减速 / 保持
-        self.last_cmd = raw[-1].copy()
-        out = {"meta.token": self.token}
-        out.update(to_joint_or_ee_dict(raw))            # 仍需包含 action.left/right_gripper & pivot
-        return out
+    def calibrate_loop(
+        self,
+        violation_rate: float,
+        blackhole_detected: bool,
+    ) -> bool:
+        """步骤 7：闭环校准，判断是否需要重新蒸馏"""
+        need_retrain = (
+            violation_rate > 0.05
+            or blackhole_detected
+        )
+        return need_retrain
+
+# 实用工具函数
+
+def kl_divergence(p: np.ndarray, q: np.ndarray, eps: float = 1e-12) -> float:
+    """KL 散度 D_KL(p || q)"""
+    p = np.clip(p, eps, 1.0)
+    q = np.clip(q, eps, 1.0)
+    return float(np.sum(p * np.log(p / q)))
+
+def total_variation(p: np.ndarray, q: np.ndarray) -> float:
+    """总变差距 TV(p, q)"""
+    return float(0.5 * np.sum(np.abs(p - q)))
+
+def compute_decompose_speedup(n_global: int, n_locals: List[int]) -> float:
+    """计算任务分解的理论加速比（定义 934）"""
+    cost_global = n_global ** 3
+    cost_locals = sum(n ** 3 for n in n_locals)
+    return cost_global / max(cost_locals, 1e-9)
+
+def adaptive_lambda_update(
+    lambdas: np.ndarray,
+    grad_th: float,
+    eta: float = 0.01,
+) -> np.ndarray:
+    """帕累托权重自适应更新（定义 940）"""
+    updated = lambdas * np.exp(eta * grad_th)
+    updated = np.clip(updated, 1e-6, None)
+    updated = updated / updated.sum()  # 投影回单纯形
+    return updated
 ```
-
-> 说明：上面状态机仅用于说明接口内可实现的逻辑；实际动作必须满足 §3 的完整 key / 形状；token 每步必带。
-
-### 4.5 实验设计与判定标准
-
-- **离线**：在 4 个接触任务上做 held / slip / contact 事件检测的 PR-AUC、F1、校准误差与提前量（检测失败比实际滑移早多少步）；与纯视觉 / 纯本体基线对比；用按任务 / 物体划分避免泄漏。
-- **闭环**：单任务通道，同场景配对（相同物体位置 / 扰动 / 背景），每条件 ≥ 20–30 次（以降低 S8 所述 17% 翻转噪声），对比：原始策略 vs + 夹爪整形 vs + 验证 / 重抓 vs 完整 CAGL。报告成功率、步骤分、平均尝试次数、空抓误报率、超时率、动作平滑指标、每次调用时延。
-- **预注册 kill 标准**：verifier 在高置信阈值下误报 > 5% 或检测提前量为 0；单任务成功率无 ≥10 个百分点提升；重试平均耗时 > 15% episode 仍无收益；动作统计出现异常离群 → 停止 / 回退。
-- **泛化**：在位置 / 干扰物 / 未见物品 / 人为干扰轴上分别看 CAGL 是否有额外收益（预期在未见物品与干扰物收益最大，因为抓取失败更常见）。
-
----
-
-## 5. 深潜 B：CILA — 位置接口上的合规 / 准力矩控制
-
-> 灵感词“力矩控制”的落地形态：**不直接控制力矩，而是通过显式低层模型 + 约束解码，使位置目标在接触时表现得像限力 / 柔顺控制，并抑制抖动与冲击。**
-
-### 5.1 低层模型
-
-数据集与 S8 信息表明：
-
-- 真机遥操作堆栈对目标序列做 4 拍加权滑动平均：$\tilde u_t = \sum_{i=0}^{3} w_i u_{t-i}$，$w=(0.4, 0.3, 0.2, 0.1)$，30Hz；
-- 关节 PD：$\tau_t = K_p(\tilde u_t - q_t) - K_d \dot q_t$（模型为线性近似；真机增益可能为 80/40 等，仿真 300/400，需辨识）；
-- 动力学：$M(q)\ddot q + C(q,\dot q)\dot q + g(q) + \tau^{ext} = \tau_t$；仿真系统辨识含指令时延、转子惯量、摩擦、偏置力矩、重力缩放误差（S11）；
-- 没有关节力矩传感器；我们只有离散 $q_t$、EE 位姿与 30Hz 视频。
-
-**辨识步骤**：
-
-1. 对每个关节拟合 ARX（含输入滤波）：
-   $$q_{t+1} = A q_t + B \tilde u_t + c + \epsilon_t$$
-   或分臂 / 降秩以提高数据效率；同时拟合一步与多步 rollout 误差，分离模型误差与噪声。
-2. 用 URDF 计算 $M, C, g$，结合估计的 $K_p, K_d$ 构造外力矩代理：
-   $$\hat\tau^{ext}_t = \hat K_p(\tilde u_t - \hat q_t) - \hat K_d \dot{\hat q}_t - \big(M(q_t)\ddot q_t + C(q_t,\dot q_t)\dot q_t + g(q_t)\big)$$
-   并映射到 EE 力代理 $\hat F = (J J^\top + \varepsilon I)^{-1} J \hat\tau^{ext}$。
-3. 在线自适应：用最近若干步的残差更新偏置 / 缩放（递归最小二乘或简单 EMA），抵消不同机器人 / 负载的差异；记录置信度，低置信度时不介入。
-
-### 5.2 合规 QP 解码器
-
-给定策略输出 $u^{\pi}_{1:H}$（位置目标，$H\in\{8,16\}$），在每步解小规模凸 QP：
-
-$$
-\min_{u_{1:H}} \ \sum_{t=1}^{H} \|u_t - u^{\pi}_t\|_Q^2 + \lambda_\tau \sum_t \phi_\tau(\hat\tau_t) + \lambda_j \sum_t \|\Delta^2 q_t\|^2
-$$
-s.t.
-$$
-\begin{aligned}
-q_{t+1} &= \hat f(q_t, \tilde u_t), \\
-\tilde u_t &= \sum_{i=0}^3 w_i u_{t-i}, \\
-|\tau_t| &\le \tau_{hard}, \quad \|\Delta \hat F_t\| \le F_{step}, \quad \|u_t - u_{t-1}\| \le \Delta u_{max}, \\
-\hat F_t &= \widehat{J^{-T}\tau}_t, \quad \text{当 } \hat p^{contact}_t > 0.5 \text{ 时启用额外柔顺项。}
-\end{aligned}
-$$
-
-- $\phi_\tau$ 为软限幅（如超出软阈值 $\tau_{soft}$ 的平方惩罚）；QP 规模约 $H\times 14$ 变量（或 EE 6 维），可以用 OSQP 在 CPU <10ms 解出；若预测误差 / 求解失败则退回原始 $u^\pi$ 或简单限速。
-- **接触模式**：若 I1 估计接触 / 抓持，降低有效位置增益（向当前实测位置回拉，或对 EE 施加虚拟阻抗）；
-  $$u_t = u^{\pi}_t - \alpha \widehat{F}^{ext}_t \quad \text{（EE 力反馈退让）}$$
-  并限制最大推进速度，实现限力接触 / 插入；非接触时 $\alpha=0$ 保持原策略。
-- **夹爪力代理**：位置—力映射离线可标定（Dex1-1 支持 5–120N，但软件接口力固定 / 只读，需实测位置—力曲线）。无标定时用增量闭合 + 接触后小预紧；有标定时可按目标力阈值决定预紧量。
-
-### 5.3 伪代码（解码器示意，CVXPY 风格）
-
-```python
-def compliance_decode(u_pi, q_hist, v_hist, model, limits, contact=False):
-    H, A = u_pi.shape
-    U = cp.Variable((H, A))
-    U_prev = u_pi  # 用上一 chunk 末值 / 历史初始化
-    sim = linear_rollout(model, q_hist, U, U_prev)   # 线性 ARX / 滤波近似
-    q_pred, tau_pred, f_pred = sim["q"], sim["tau"], sim["ee_force"]
-
-    cost = cp.sum_squares(U - u_pi)
-    cost += limits.lam_tau * cp.sum_squares(cp.pos(cp.abs(tau_pred) - limits.tau_soft))
-    cost += limits.lam_jerk * cp.sum_squares(cp.diff(U, k=2, axis=0, prepend=...))
-    if contact:
-        cost += limits.lam_f * cp.sum_squares(cp.pos(cp.norm(f_pred, axis=1) - limits.f_soft))
-    cons = [
-        cp.abs(cp.diff(U, axis=0)) <= limits.du_max,
-        cp.max(cp.abs(tau_pred)) <= limits.tau_hard,
-    ]
-    prob = cp.Problem(cp.Minimize(cost), cons)
-    prob.solve(solver="OSQP", warm_start=True)
-    if prob.status not in ("optimal", "optimal_inaccurate") or prob.value is None:
-        return fallback_smooth(u_pi)        # 求解失败：退回保守平滑 / 原始策略
-    return np.asarray(U.value, dtype=np.float32)
-```
-
-### 5.4 实验与风险控制
-
-- **离线**：一步 / 多步 rollout 误差 vs 纯恒等 / 简单 AR；$\hat\tau^{ext}$ 与已知事件（抬升不同负载、按压桌面、插拔阻挡）的秩相关 / AUC；QP 后动作的 jerk、方向反转率、与 demos 的差异；不要只看平滑度，还要看任务跟踪是否变差。
-- **在线**：单任务 A/B：原始策略 vs 仅限速 / 平滑 vs CILA 无接触模式 vs CILA 接触模式；在接触任务（Unlock、PlugInEthernet、SyringeWaterTransfer）测成功率、滑移、卡阻、动作规律性、延迟。
-- **风险**：辨识误差可能导致振荡；QP 在闭环里与未知评测控制器耦合；模型预测的力可能不可靠；动作被过度平滑会降低精细操作。**缓解**：只在残差 / 接触信号高置信时启用；设置最大修正幅度；保持原始策略 fallback；把 force 项权重设低起步；用动作统计守卫监控离群。
-- **论文贡献定位**：不是“新 VLA”，而是**模型无关的推理时控制器感知解码器**，把黑盒位置策略变为可约束的合规控制器；可独立于 CAGL 发表，也是与“力矩控制”灵感词最直接的呼应。
-
----
-
-## 6. 深潜 C：UniBot-V1 Probe — 低算力论文保底
-
-> 目的：在不等 8×H100 大训练的前提下，产出一篇有独立价值的实证 / 基准论文，同时反哺比赛（数据审计、标注、评测功效）。
-
-### 6.1 研究问题
-
-1. **数据审计**：32 任务 / 约 33k episodes 在时长、技能覆盖、夹爪事件频率、动作平滑度、物体多样性上有何系统差异？哪些任务数据最少、接触最密集、泛化轴最难？
-2. **评测科学**：每任务 10 次（每泛化轴 2 次）的官方协议，在 S8 自述 17% 翻转率下能可靠分辨多大幅度的改进？给出置信区间与功效分析，提出单任务通道预筛协议。
-3. **失败分类**：公开可见的失败（S8 自述 + 单任务通道）中，抓取 / 滑移 / 对位 / 编排 / 泛化 / 接口各占多少？对社区最有价值的下一个改进点是什么？
-4. **可复现性**：HF 数据集字段与在线观测字段的差异清单；开源键映射、阶段 / 抓取事件标注器、可视化与评测统计工具。
-
-### 6.2 方法（全部可公开、低算力）
-
-- 自动标注器：夹爪开合事件 + EE 轨迹转折 + 动作方向反转 + 速度零段 → 阶段 / 技能标签；发布标签与置信度。
-- 统计模型：分层 bootstrap / 配对场景设计；计算不同真实成功率差下的检测概率；给出 10 runs/task 下最小可检测效应。
-- 失败分类：若官方视频 / 单任务通道许可，人工编码失败类型；否则用社区公开结果与自述做二级数据元分析（注明来源与偏差）。
-- 基线复现：在 1–2 张 GPU 上跑开源中小模型 / 简单特征基线，报告离线动作误差与少量在线结果，建立可复用的 baseline 表。
-
-### 6.3 论文计划与风险
-
-- **目标**：CoRL / NeurIPS Datasets & Benchmarks / ICLR 或 ICRA / IROS benchmark / workshop；先 arXiv 占位（确认组委会发布政策后）。
-- **贡献**：(1) 首个 UniBot-V1 公开数据与评测协议实证研究；(2) 阶段 / 抓取事件标注器与工具包；(3) 方差 / 功效分析及评测建议；(4) 失败分类与改进优先级。
-- **风险**：组委会可能自己发 benchmark 论文或限制数据披露；榜单未公开导致在线数据少；论文新颖性被质疑“只是数据集分析”。**缓解**：尽早联系组委会确认可发布范围与联合可能性；加入方法贡献（CAGL/CILA 的离线分析）使其不是纯审计；论文价值与比赛准备工作高度重合，不会浪费算力。
-
----
-
-## 7. 风险、合规与开放问题
-
-### 7.1 规则与可信度合规红线
-
-| 风险 | 规则依据 | 缓解 |
-|---|---|---|
-| 多模型混用 | 手册明确单模型完成全部 32 任务；禁止按任务混用模型 | CAGL / CILA / SOM 全部整合进同一 checkpoint（共享 backbone 多头），恢复逻辑为确定性包装；外部编排器仅作离线教师；书面问询组委会 |
-| 动作不规律 / 离群 | README §6 会记录时延波动与动作统计规律性，可能随成绩展示 | 保留动作统计守卫；重抓 / 暂停频率上限；避免突兀零动作；监控方向反转率、jerk、速度分布如演示 |
-| 时延波动 | 同上 | 独立进程 / 预留容量、预热、缓存、时延分位数监控；不把重计算放进 `get_action` 关键路径 |
-| 端口数不符 | 必须暴露 N 个连续端口且每端口独立状态 | 配置检查 + 启动自检；每端口状态隔离；演练 N 端口并发 |
-| 任务说明表 / 规则未完整读取 | S5 无权限；S4 文档截断 | 赛前获取完整手册与任务说明，逐条复核评分细则、提交频率、评测窗口 |
-| 数据 / 发布许可 | HF repo 为 Apache-2.0，但赛事官网 / 视频 / 任务表另有条款 | 联系组委会确认论文中可用的数据、视频、榜单截图与联合发布方式 |
-
-### 7.2 技术风险（Top 5）
-
-1. **接触 / 力代理不可靠**（模型误差、反馈频率低）→ 先离线验证，设定高置信阈值；只做序数判断；保留原始策略 fallback。
-2. **评测方差淹没增益**（10 runs/task；17% 翻转）→ 单任务通道配对重复 + 预注册阈值；只在强效应任务扩全量；不追逐小差异。
-3. **夹爪 API 语义不明**（范围 / 符号 / 力是否固定）→ 用 `example_env.py`、文档与组委会确认；无标定时采用相对增量与保守预紧。
-4. **数据—部署不匹配**（相机键、坐标、缺失腿 / 腰）→ 建统一 adapter 与归一化；离线验证键映射与图像反转 / 颜色；真实通道复核。
-5. **算力 / 工程超支**（全量 VLA 训练与 N 端口服务）→ 先小任务消融；用 H20 / 4090 级推理；LASE 提前搭建压测。
-
-### 7.3 需要下一轮确认的开放问题
-
-1. 官方 Leaderboard / Runs 何时公开？当前是否可登录查看？用户口径“榜首 <30%”的具体口径与截图来源？
-2. Feishu 任务说明表权限如何申请？32 任务各自的步骤分 rubric、成功判定、物体清单是什么？
-3. `action.left_gripper` 的目标范围 / 符号 / 是否对应 Dex1 位置模式？评估端是否对夹爪力有固定配置？能否在 `example_env.py` / 真实 G1 上实测位置—力关系？
-4. 评测端底层控制器细节：是否同样应用 4 拍滤波？joint / ee 模式各自如何处理？增益是否与遥操作一致？
-5. “单模型”是否允许同一 checkpoint 多头、确定性状态机、基于规则的恢复动作？是否允许离线蒸馏外部编排器（在线不再使用）？
-6. N（机器人数）是多少？评测窗口 / 单任务通道预约方式 / 每提交最多几次？模型服务网络位置与延迟要求？
-7. 数据集 811GB 的下载与镜像是否可用？HF repo 中不同任务的字段差异（缺失键、夹爪范围、视角）清单？
-8. 官方是否计划发布 benchmark 论文或已有评测榜单论文？论文 / 视频 / 失败案例披露许可范围？
-
----
-
-## 8. 来源清单（检索日期均为 2026-12-27）
-
-| 编号 | 来源 | URL | 说明 / 状态 |
-|---|---|---|---|
-| S1 | UniBot World Challenge 官网首页 | https://unibot.unitree.com/ | 已访问；部分内容由 JS 渲染 |
-| S2 | Challenges 页面 | https://unibot.unitree.com/challenges.html | 32 任务、5 类泛化、赛事定位 |
-| S3 | Leaderboard / Runs | https://unibot.unitree.com/leaderboard.html ; https://unibot.unitree.com/runs.html | 均为 “即将发布 / Coming Soon”，无公开数据 |
-| S4 | 官方参赛手册（EN） | https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh | 通过 r.jina.ai 读取有截断；赛前需复核原文 |
-| S5 | 官方参赛手册（CN） | https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh | 同上；中文版可能更新 / 更完整 |
-| S6 | 任务介绍表 | https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg | 返回 “No permission to view this sheet” |
-| S7 | 提交模板仓库 | https://github.com/unitreerobotics/unibot_submission | README.md / README.zh.md 已读取（2026-12-27）；接口、观测 / 动作 catalog、§6 可信度规则、PolicyService 为 WebSocket |
-| S8 | HF 数据集 collection | https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset | 32 个 repo 列表；HF API 已核对；示例数据集卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_ColorArrangement |
-| S9 | Kinetic Blocks 数据统计 | https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge | 约 33,276 episodes / 169h（第三方整理） |
-| S10 | TabTabTab 参赛博客（公开发布 2026-12-18） | https://tabtabtab.ai/blog/unibot-challenge | 自述成绩 31.6% / 52.1；技术细节全文经 r.jina.ai 获取；非官方 |
-| S11 | UnifoLM-VLA 项目 / 代码 | https://unigen-x.github.io/unifolm-vla.github.io/ ; https://github.com/unitreerobotics/unifolm-vla | Qwen2.5-VL-7B + 扩散动作头；参考 backbone |
-| S12 | UnifoLM-WLA / ER-Flow | https://github.com/unitreerobotics/unifolm-wla ; https://huggingface.co/unitreerobotics/UnifoLM-ER-Flow | 6B 世界动作模型 / 动态区域 token / RVQ / MMDiT |
-| S13 | Dex1-1 产品规格 | http://www.unitree.com/Dex1-1 | 行程 90mm、夹持力 5–120N、速度 50–375mm/s 等 |
-| S14 | 遥操作 / 数据处理参考 | https://github.com/unitreerobotics/xr_teleoperate ; https://github.com/unitreerobotics/unitree_IL_lerobot | 4 拍平滑滤波来源（亦见 S10）；数据处理管线参考 |
-| S15 | 仿真系统辨识参考 | https://github.com/unitreerobotics/unitree_sim_isaaclab/blob/main/action_provider/action_provider_g1d_dds.py | 指令时延 / 转子惯量 / 摩擦 / 偏置力矩 / 重力缩放误差 |
-| S16 | 社区接口测试提交 | https://github.com/palontologist/unibot-muscle-memory/blob/main/MODEL.md ; https://huggingface.co/datasets/palontologist/found34-unibot-live-flights | 800k 参数无视觉基线；自述成功率接近零；非官方 |
-| S17 | G1 硬件 / URDF 参考 | https://github.com/unitreerobotics/unitree_ros ; https://github.com/unitreerobotics/unitree_ros2 | 用于 URDF 逆动力学 / 关节限位（未逐文件核对版本） |
-
-> 声明：标为“自述”的数据（尤其是 TabTabTab 的全部成绩与技术细节）来自参赛团队公开博客，未经官方榜单验证；本文件把它们作为**公开最强方案的参考上限**，不作为赛事官方事实。排行榜数据以官方未来公布为准。
-
----
-
-## 9. 本轮产物校验清单
-
-- [x] 灵感三词均有明确映射：抓取（I1/I2/CAGL）、论文发表（P1 方法 + P2 Probe + 论文目标）、力矩控制（I3 CILA + I1 力代理；明确“非直接力矩指令”的边界）。
-- [x] 每个创新点包含动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。
-- [x] 至少 3 个深潜方向：CAGL、CILA、UniBot-V1 Probe。
-- [x] 所有外部事实带来源链接与检索日期；不确定 / 未核实信息已显式标注。
-- [x] 开源工具 / 公开数据 / 算力门槛在资源字段中区分；隐私与合规风险单列。
-- [x] 排名与路线图给出退出 / kill 标准，考虑评测方差。
-
-**本轮最值得押注的一句话**：**CAGL（接触感知抓取闭环）**——用 URDF 动力学 + 指令残差 + 夹爪闭合缺口 + 腕部视觉构造接触 / 力代理，在位置接口上实现“抓取—验证—限力合规动作—有界重抓”闭环，并全部封装进单模型；它同时命中 32 任务最高频失败点、赛事“无力矩反馈 / 仅位置指令”的接口缺口，以及可发表的方法论文点。
 <!-- ARTIFACT:END -->
