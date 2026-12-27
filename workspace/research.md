@@ -1,1026 +1,571 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 32 轮（迭代改进版；灵感词：热管理 / 奖励设计 / 实时控制）
+# 灵感驱动研究 · 第 1 轮：物理AI UniBot 世界挑战赛
 
-> 检索日期：2026-12-30。承接 GFA-FedDHAS 2.3（定义 779-824，实验 E341-E348），本轮提出 **GFA-FedDHAS 2.4：热-意图-因果实时控制框架**。在 2.3 的因果-意图-硬件闭环基础上，叠加三个新维度：**热管理（温度状态与热安全硬约束）**、**奖励设计（基于势函数的塑形奖励与因果-奖励联合目标）**、**实时控制（带硬时延与热约束的模型预测控制）**。核心主张：每个执行器动作必须同时满足（1）意图支撑、（2）正因果效应、（3）热安全、（4）实时时延、（5）确定性可复现。
+> 检索日期：2026-12-27（所有网络来源均在该日核验/抓取）
+> 本轮灵感词：**迭代验证、传感器融合、原型验证**
+> 轮次切换说明：工作区原内容为前序 32 轮的「GFA-FedDHAS 2.4」（热管理/奖励设计/实时因果意图控制，原定义 825-882 行），与 UniBot 无关。本轮按要求整体覆盖想法区与产物区，切换到 **UniBot-V1 世界挑战赛**；只保留“迭代验证”的方法论，不复用 GFA 的结论。
 
-## 1. 热管理 → 温度状态与热安全硬约束
+## 0. 最值得押注的一句话
 
-- **直觉**：2.3 的 SCM 中 $\mathbf{V}=\{S,A,I,Y,\mathbf{Z}\}$ 未包含温度；在嵌入式/开源硬件上，连续高负载因果推断与反事实模拟会导致芯片温升，进而触发热降频、时延抖动甚至硬件损伤。温度既是混杂变量（温升影响动作选择与结果），也是受控变量（动作影响发热）。
-- **动机**：将温度 $T_t$ 纳入 SCM 作为显式状态节点，引入热安全硬约束 $T_{t+1}\le T_{max}$，使决策在选取“因果有效”动作的同时保证不导致热失控；并设热降频干预作为兜底。
-- **形式化**（定义 825-829）：
-  - 825. **热SCM扩展**：$\mathcal{M}_{th} = \langle \mathbf{U}, \mathbf{V}', \mathbf{F}', P(\mathbf{U}) \rangle$，$\mathbf{V}'=\{S,A,I,Y,\mathbf{Z},T\}$，$T$ 为温度节点，受 $S,A$ 影响并影响 $Y$
-  - 826. **热安全约束**：$\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\cdot\Delta t \le T_{max}]$，$\tau_{th}(a)$ 为动作 $a$ 的发热率
-  - 827. **热感知因果效应**：$\tau_T(a,i,T_t)=P(Y=1, T_{t+1}\le T_{max}\mid do(A=a), I=i, T_t)$
-  - 828. **热降频干预**：当 $T_t>T_{safe}$ 时，强制 $\mathcal{A}\gets \{a:\tau_{th}(a)\le\tau_{th}^{max}\}$，剔除高发热动作
-  - 829. **热约束一致性**：$\forall a\in\text{supp}(\pi(\cdot|s,i,T)):\mathcal{C}_{th}(a,T_t)=1\land\text{CFSafe}(a,i)=1$
+> **最值得押注：I1「接触门控的双臂阶段状态机」**——把官方接口里已有的夹爪实测开口、双臂关节/末端位姿，与立体/腕部视觉融成显式的接触与抓-抬-放阶段信号，用来门控任意 VLA 基座的动作块；它省钱、可消融、直接命中失分最集中的接触阶段，并同时服务成功率与步骤分。
 
-## 2. 奖励设计 → 势函数塑形与因果-奖励联合目标
+## 1. 事实基线（2026-12-27 核验）
 
-- **直觉**：2.3 仅最大化 $\tau(a,i)$，未显式权衡任务收益、热代价、时延代价与控制努力；在实时控制中，单一因果目标可能选出“因果有效但过热/过慢”的动作。需要统一奖励函数，且塑形不得改变最优策略。
-- **动机**：采用基于势函数的奖励塑形（potential-based reward shaping），保证最优策略不变；联合目标将任务奖励、热惩罚、时延惩罚、控制努力惩罚与因果置信度统一，并在热安全约束下求解。
-- **形式化**（定义 830-836）：
-  - 830. **任务奖励**：$r_{task}(s,a,i)$，与意图 $i$ 的目标函数 $g_i(s)$ 耦合
-  - 831. **热惩罚**：$r_{th}(T)=-\lambda_{th}\cdot\max(0,T-T_{safe})-\lambda_{th}^{hard}\cdot\mathbb{1}[T>T_{max}]$
-  - 832. **时延惩罚**：$r_{lat}(T_{exec})=-\lambda_{lat}\cdot\max(0,T_{exec}-T_{cycle})$
-  - 833. **控制努力惩罚**：$r_{eff}(a)=-\lambda_{eff}\cdot\|a\|^2$
-  - 834. **塑形奖励**：$\mathcal{R}(s,a,i,T)=r_{task}+r_{th}+r_{lat}+r_{eff}$；势函数塑形 $\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)$ 保持最优策略不变
-  - 835. **因果-奖励联合目标**：$J(\pi)=\mathbb{E}[\sum_t\gamma^t\mathcal{R}(s_t,a_t,i_t,T_t)]-\lambda\cdot\text{Risk}_{cf}(a_t)$
-  - 836. **奖励安全集**：$\mathcal{A}_{safe}(s,i,T)=\{a:\mathcal{C}_{th}(a,T_t)=1\land\text{CFSafe}(a,i)=1\land\kappa(a,i)>\tau_\kappa\}$
+### 1.1 赛事、规则与评测方式
 
-## 3. 实时控制 → 带热与时延硬约束的模型预测控制
+- 统一平台为 Unitree G1 人形机器人；官网任务页写明 32 项真实桌面操作任务（抓取、放置、双手协调），**32,000 个演示样本、169 小时**；评分维度为 **平均成功率 + 平均步骤分**；五类泛化场景 = **位置变化、干扰物存在、桌面背景差异、未见物品、人为干扰**。[S1][S3][S15]
+- 官网任务页目前没有逐任务明细（动态区未渲染）；HF 集合逐 repo 给出完整 32 项任务：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine。[S3][S6]
+- 第三方 Kinetic Blocks 索引写 33,276 episodes，官网写 32,000；两者口径略有差异，以官方手册/平台为准，不影响本轮方法设计。[S3][S16]
+- 平台 `profile.html` 提供两种评测模式：①**计分多任务**（全部 32 任务、计排行榜）；②**不计分单任务调试**（只测 1 个任务、仅供摸能力）；均需预约时段。[S4]
+- 官网要求通过邮件 `challenge_support@unitree.com` 申请注册；提交 token 由组委会发放，握手时校验一次、每一步动作再校验。[S3][S5]
+- 榜单与单任务运行记录见 [S1][S2]；详情页的视频目前是占位（“测试视频占位，后续可替换为真实视频文件”），所以暂时无法从官网公开视频挖掘失败案例。[S17]
 
-- **直觉**：2.3 热路径为单步贪心选动作（$O(1)$ 查表），缺乏多步前瞻；温度具有惯性（$T_{t+1}$ 依赖历史发热），单步决策可能因短视导致未来热违约。实时控制需要有限时域前瞻与硬时延保证。
-- **动机**：引入有限时域模型预测控制（MPC），在时域 $H$ 内优化累积塑形奖励，受热约束 $T_{t+k}\le T_{max}$ 与时延约束 $T_{exec}\le T_{cycle}$ 约束；离线以显式MPC/分段线性形式预计算，运行时热路径 $O(1)$ 查表，保证确定性实时。
-- **形式化**（定义 837-843）：
-  - 837. **热MPC最优化**：$\max_{\{a_k\}_{k=0}^{H-1}}\sum_{k=0}^{H-1}\gamma^k\mathcal{R}(s_k,a_k,i,T_k)$ s.t. $T_{k+1}\le T_{max},\ T_{exec}\le T_{cycle},\ a_k\in\mathcal{A}_{safe}$
-  - 838. **显式MPC热路径**：离线分区求解，运行时按 $(s,i,T)$ 查表选 $a^*$，$O(1)$，无动态分配
-  - 839. **确定性实时约束**：$P(T_{exec}\le T_{cycle})=1$，worst-case 响应时间 $\le T_{cycle}$
-  - 840. **在线热-意图-因果闭环**：感知→读温度 $T_t$→意图后验 $b_t$→热感知因果效应 $\tau_T$→奖励塑形选动作→MPC约束校验→确定性执行
-  - 841. **热回退链**：$\text{Fallback}_{th}=[\text{FullMPC}\to\text{LUT-MPC}\to\text{RuleBasedThrottle}\to\text{SafeHoldCooling}]$，按资源与温度逐级降级
-  - 842. **日志扩展**：$\text{Log}_t=(o_t,T_t,b_t,i^*,\tau_T(\cdot),\mathcal{R}(\cdot),a^*,T_{exec},\text{CFSafe},\mathcal{C}_{th})$
-  - 843. **热-意图-因果一致性**：$\forall a\in\text{supp}(\pi):\chi(a,i)>0\land\kappa(a,i)>\tau_\kappa\land\mathcal{C}_{th}(a,T_t)=1$
+### 1.2 榜单与单任务运行（摘录）
 
-## 4. GFA-FedDHAS 2.4 算法：热-意图-因果实时控制闭环
+| 排名 | 模型/用户 | 平均成功率 | 步骤分 |
+|---|---|---|---|
+| 1 | MolmoAct / DexHacker | 29.7% | 39.0 |
+| 2 | WALLOSS / Generalist Robotics | 28.5% | 38.9 |
+| 3 | DreamZero / World Model Lab | 27.9% | 37.9 |
+| 4 | spirit / VLAGO | 25.9% | 34.4 |
+| 5 | DM / Embodied AI Institute | 23.5% | 31.7 |
+| 6 | PI / RoboReasoner | 22.8% | 30.6 |
+| 7 | GigaBrain / xembody | 22.6% | 29.5 |
+| 8 | gr00t / Humanoid Dynamics | 20.5% | 28.1 |
 
-- **直觉**：把热管理、奖励设计、实时控制与 2.3 的因果-意图-硬件闭环统一：在每个控制周期内，先推断意图并读温度，再在热安全可行动作集上以塑形奖励与MPC前瞻选取动作，最后确定性执行。
-- **动机**：保证每个动作同时具备意图支撑、正因果效应、热安全、实时时延、确定性五重保证，适合开源硬件上的安全关键实时控制。
-- **形式化**（定义 844-850）：
-  - 844. **在线热-意图-因果决策**：$b_t\leftarrow\text{IntentInfer}(o_{1:t})$；$T_t\leftarrow\text{ReadTemp()}$；$i^*=\arg\max_i b_t(i)$；$a^*=\arg\max_{a\in\mathcal{A}_{safe}(s,i^*,T_t)}\sum_k\gamma^k\mathcal{R}(s_k,a,i^*,T_k)$ s.t. MPC 热约束；$\text{Exec}_{\mathcal{H}}(a^*)$
-  - 845. **因果图在线更新（含温度节点）**：$\mathcal{G}\leftarrow\text{PC-stable}(D_{t-W:t})$，节点集含 $T$
-  - 846. **MPC热前瞻**：$T_{k+1}=T_k+\tau_{th}(a_k)\Delta t-\kappa_{cool}(T_k-T_{amb})$，离散热动力学
-  - 847. **奖励塑形定点化**：$\mathcal{R}_q=q(\mathcal{R})$，$F$ 小数位，误差 $\le\epsilon_q$
-  - 848. **热安全预算**：每轮最多 $N_{th}$ 次温度预测校验，超出则触发热降频
-  - 849. **可验证复现**：固件常量、热查表、MPC 分区、定点参数随固件发布，SHA-256 核验
-  - 850. **跨轮热-因果-意图日志**：每条决策记录构成可审计的热-因果-意图轨迹
+[S1]
 
-## 5. ABBA 实验扩展 → 热-因果-意图-实时四效应
+| 模型/用户 | 任务 | 成功率 | 步骤分 |
+|---|---|---|---|
+| GigaBrain / xembody | Stack Cups | 32.4% | 42.3 |
+| DreamZero / World Model Lab | Clear Plates | 23.5% | 32.0 |
+| MolmoAct / DexHacker | Arrange Test Tubes | 28.9% | 38.0 |
+| MolmoAct / DexHacker | Toolbox Storage | 30.7% | 40.3 |
+| GigaBrain / xembody | Remove Pinned Note | 18.9% | 24.6 |
+| GigaBrain / xembody | Spell robot | 17.0% | 22.2 |
+| spirit / VLAGO | Pack Phone | 22.3% | 29.6 |
+| DM / Embodied AI Institute | Plug Charger | 18.5% | 25.0 |
 
-- **直觉**：新增实验 E349-E356，分别验证热安全（温度不越界）、奖励塑形有效性、实时时延保证、热-因果-意图协同、热降频 graceful 降级、定点热约束满足度。
-- **动机**：确保热管理带来真实温度收益、奖励塑形不破坏最优策略、MPC 前瞻优于单步贪心、且在开源硬件上确定性实时。
-- **形式化**（定义 851-858）：
-  - 851. **热安全**（E349）：$P(T_t\le T_{max}\ \forall t)=1$，温度越界次数为 0
-  - 852. **奖励塑形有效性**（E350）：$\pi_{shape}$ vs $\pi_{raw}$，$\Delta_{reward}>\tau_{reward}$，p<0.05
-  - 853. **实时保证**（E351）：worst-case $T_{exec}\le T_{cycle}$，$P(T_{exec}\le T_{cycle})=1$
-  - 854. **热-因果-意图协同**（E352）：$S_{thc}=d_{both}-d_{th}-d_{causal}-d_{intent}+d_{baseline}>0$
-  - 855. **热降频 graceful**（E353）：触发热降频后性能下降 $\le15\%$，热安全不降级
-  - 856. **定点热约束满足度**（E354）：定点量化下 $T_{max}$ 越界概率 $\le\epsilon_{th}$
-  - 857. **MPC vs 贪心**（E355）：MPC 累积奖励 $\ge$ 单步贪心，温度峰值更低
-  - 858. **未观测热源敏感性**（E356）：Rosenbaum 边界扩展至热节点，$\Gamma_{th}\ge1.5$ 内结论不翻转
+[S2]
 
-## 6. 技术路线图 → 热-意图-因果实时闭环
+**从数字能读出的三件事：**
 
-- **直觉**：将热管理、奖励设计、实时控制纳入 T0-T5 路线，每阶段有可验证交付物，在开源硬件上闭环验证。
-- **动机**：从“因果-意图驱动”延伸至“热-因果-意图-实时驱动”，在资源受限开源硬件上实现安全关键实时控制。
-- **形式化**（定义 859-866）：
-  - 859. **T0 (0-2m)**：热传感器与开源硬件选型，建立热SCM原型，测量 $\tau_{th}(a)$
-  - 860. **T1 (2-4m)**：奖励塑形与势函数设计，离线仿真验证最优策略不变
-  - 861. **T2 (4-7m)**：带热约束MPC与显式MPC分区，嵌入式原型
-  - 862. **T3 (7-10m)**：定点奖励塑形、热查表、确定性热路径，bit-exact 验证
-  - 863. **T4 (10-13m)**：ABBA 实验 E349-E356，四效应验证
-  - 864. **T5 (13-16m)**：开源发布，第三方审计，可复现性验证
-  - 865. **热-因果-意图实时决策**：$Decision=\arg\max_{a\in\mathcal{A}_{safe}}\mathbb{E}[\sum_k\gamma^k\mathcal{R}\mid\mathcal{H},T_t,\text{CFSafe}]$
-  - 866. **可复现闭环**：实验结果→热模型修正→奖励重塑→MPC分区更新→固件更新→再验证
+1. **成功率上限仍低（29.7%）**，但步骤分（39.0）系统性高于成功率，前八名的步骤分/成功率约 1.31–1.42；说明“部分完成/阶段推进”确实被单独计量，任务中段失败并非零分。官方步骤分公式未公开，不能据此反推精确 rubric。
+2. 前八名全部是通用/大规模具身模型或基于其改造的方案（MolmoAct、WALLOSS、DreamZero、VLAGO、Gr00t 等）；公开材料只显示名字，**不披露它们是否用了接触门控、几何融合、步骤分优化或时延稳定设计**。因此“换一个更大的基座”不构成可防守的创新点，收益必须靠消融和官方调试槽验证。
+3. 单任务成绩（如 Stack Cups 32.4%、Toolbox Storage 30.7%）与总榜差距不大，任务难度与接触密集度差异明显；**接触密集、需要双手配合的任务（Arrange Test Tubes、Toolbox Storage、Plug Charger 等）是首选验证场景**。
 
-## 7. 本轮最大风险
+### 1.3 数据集与评测接口（关键约束）
 
-**本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
+- **数据集**：[S6][S7] HF 集合 `unitreerobotics/unibot-v1-challenge-dataset` 共 32 个 repo，LeRobot v3.0；ColorArrangement 单 repo 有 1533 episodes / 625,771 frames / 30 fps；4 路 640×480 视频为 AV1（yuv420p）；视角为 `head_stereo_left`、`head_stereo_right`、`wrist_left`、`wrist_right`。[S6][S7]
+- **标定信息**：ColorArrangement 的 `meta/info.json` 含 `camera_params`：head_stereo 为已校正（`rectified: true`）的立体对，|T_x|≈56.48 mm，含左右 K、R/T；两腕相机含 color 内参与畸变；**未直接给出腕相机→EE 的外参**（需离线标定/估计）。标定信息是否在 32 个 repo 中完全一致，需抽样核验。[S7]
+- **评测端观测目录**（官方提交模板）只有 12 个 key：`observation.images.cam_left_high`、`cam_right_high`、`cam_left_wrist`、`cam_right_wrist`；`left_arm`(7)、`right_arm`(7)、`left_ee_pose_gripper_base`(6)、`right_ee_pose_gripper_base`(6)、`left_gripper`(1)、`right_gripper`(1)、`lower_body`(15)；`observation.language`(str)。[S5]
+- **评测端动作**：`metadata.control_space` 只能固定为 `"joint"` 或 `"ee"`（互斥）；两种模式都必须返回 `action.left_gripper`、`action.right_gripper`、`action.pivot`(7)、`meta.token`；joint 另返回 `action.left_arm`、`action.right_arm`(7)，ee 另返回 `action.left_ee_pose_gripper_base`、`action.right_ee_pose_gripper_base`(6)。`action_chunk_size=T_a≥1`，所有动作数组前置时间维 `(T_a, …)`，`numpy.float32`。[S5]
+- **观测时序叠帧**：`obs_delta_indices` 同时决定“发送哪些观测”（只传声明的 key）和每个 key 的过去帧偏移列表：≤0 的 int、严格递增；0=当前；缺历史时用第一帧补齐；`observation.language` 必须恰为 `[0]`；`image_resize` 可指定每个图像 key 的 `[高, 宽]`，仅能对出现在 `obs_delta_indices` 的图像 key 设置。[S5]
+- **调用与可信度**：评测端逐步调用 `get_action`，记录每次响应时延与内容；可能结合每步时延、时延波动与返回动作的统计规律判断成绩可信度；建议保持每步推理时延稳定、动作格式规范、避免离群/不规律行为。[S5]
+- **服务与端口**：`PolicyService`/`RemotePolicy` 以 WebSocket + msgpack 通信，图像另做 JPEG 压缩（本地 clone 的 `policy/web_policy.py` 默认 `quality=95`、`subsampling=0`）；评测覆盖 **N 台机器人**（随机顺序），必须暴露从 `8765` 开始的**连续 N 个端口**，端口数必须等于 N，各端口状态相互隔离；N 由组委会另行通知。[S5]
+- **训练/评测 schema 不一致（重要）**：
+  - 数据集相机 key（`head_stereo_left/right`、`wrist_left/right`）与评测端 key（`cam_left_high/right_high`、`cam_left_wrist/right_wrist`）不同；自然映射是 head↔high、wrist↔wrist，但**必须首次调试确认**。[S5][S7]
+  - 评测端观测是数据集特征的真子集：数据集还含 `left_leg/right_leg`(6+6)、`state_d435`、`state_torso`、`waist_state_joint`、`ee_pose_gripper_torso`、`recomputed_ee_valid` 等；**模型只能依赖评测可见 key**，否则训练/推理 skew。[S5][S7]
+  - 数据集动作也多于评测动作：`action.left/right_gripper`、`action.pivot`(7)、`action.lower_body`(15)、`action.left/right_leg`(6)、`action.gripper_controls`(4)、双空间臂动作等；评测只消费 joint 或 ee 之一 + 夹爪 + pivot。动作语义/单位需要 schema 校验，不能直接照搬全部字段。[S5][S7]
+- **ColorArrangement 数值统计（仅该任务）**：[S8]
+  - 夹爪实测 `left_gripper` 范围约 -0.03–4.79、`right_gripper` -0.05–4.78；动作 `action.left_gripper` 0–4.5；实测与控制目标并非同一个量，存在偏置/噪声，且“0 与 4.5 哪端是闭合”需由数据核验（本文件不假设方向）。
+  - `action.pivot`：dim4≈0.15 恒定，dim6（height）0.692–0.740、均值 0.7378，dim0–3/5≈0；因此**示例里的全零 pivot（height=0）不是安全默认**，要用数据统计得到的安全先验并核验 pivot 的实际语义。
+- **未获取的官方规则**：飞书参赛手册链接本轮只返回 JS 壳/空内容，未获得官方**步骤分公式、控制频率、调用调度细节、完整任务语言模板**；这些在产物区列为假设/阻断项。[S3][S5]
 
-## 8. 行为克隆与安全策略迁移（新增）
+### 1.4 社区线索与公开模型
 
-- **直觉**：在开源硬件上，完整的因果-意图推理计算成本过高，行为 cloning 可以提供近似最优策略的快速备选；关键在于在克隆的同时保持安全约束不被违背。
-- **动机**：引入带安全投影的行为克隆（PILCO-style），利用现有的热-因果-意图轨迹作为示例，同时通过热安全硬约束投影确保克隆动作满足 $\mathcal{C}_{th}(a,T_t)=1$；当 MPC 可达时回归至最优优化， otherwise 使用克隆策略作为 warm-start。
-- **形式化**（定义 867-873）：
-  - 867. **行为克隆热安全投影**：$\pi_{cloned}(a|s,i,T) = \pi_{BC}(a|s,i) \cdot \mathbb{1}[\mathcal{C}_{th}(a,T)=1] / Z$，其中 $Z$ 为归一化常数确保概率之和为 1
-  - 868. **克隆-MPC 融合权重**：$w_{cl} = \sigma(\alpha \cdot \text{confidence}_{cf} - \beta \cdot \text{risk}_{thermal})$，$\sigma$ 为 sigmoid，$\alpha,\beta>0$ 调节参数
-  - 869. **安全克隆目标**：$J_{safe}(\pi_{cl}) = \mathbb{E}_{(s,i,T)\sim\mathcal{D}}[\mathcal{R}(s,a,i,T)] - \lambda \cdot \Pr_{a\sim\pi_{cl}}[\mathcal{C}_{th}(a,T)=0]$
-  - 870. **意图迁移误差**：$\epsilon_{transfer} = \|\pi_{cloned} - \pi_{optimal}\|_1 \le \mathcal{O}(1/\sqrt{N_{trajectories}})$，给定足够轨迹可任意逼近
-  - 871. **热行为克隆一致性**：$\forall a\sim\pi_{cl}:\mathcal{C}_{th}(a,T_t)=1 \implies \text{supp}(\pi_{cl}) \subseteq \mathcal{A}_{safe}(s,i,T)$
-  - 872. **跨轮克隆迁移**：轮 $k$ 的克隆策略 $\pi_{cl}^{(k)}$ 可在轮 $k+1$ 中作为 MPC 的 warm-start 初始策略，加速收敛
-  - 873. **克隆安全保证**：若 $\pi_{BC}$ 在离线数据上满足 $\Pr[\mathcal{C}_{th}(a,T)=1] \ge 1-\delta$，则 $\pi_{cloned}$ 继承同一保证，并在在线热传感器验证后执行
+- **社区 found34**：[S9] `github.com/palontologist/unibot-muscle-memory` 报告 “muscle-memory-17t”：loop-transformer 多任务 BC，覆盖 17/32 任务，用本体感知+语言，含接触验证抓取；HF 有模型 `palontologist/found34-muscle-memory` 和现场 flight 数据集 `found34-unibot-live-flights`（~31 episodes、~3.5k 步、128×128 前视、每步 phase/sign 含 `PRE_CONTACT`/`CONTACT_VERIFIED`/`PLACE_AND_RELEASE`、夹爪**指令+实测开口**、16 维 joint 目标动作块、MCAP；2026-12-22 在 T06 ColorArrangement 的现场评测，出现 30/30/40 的子目标拆分）。这是**社区材料，不是官方规则**；它验证了“夹爪指令-实测差 + 阶段标签”这条路在 UniBot 现场是可观测、可用的。
+- **公开基座**：
+  - MolmoAct（7B VLA）；MolmoAct2 系列（MolmoAct2 / MolmoAct2-Think / MolmoAct2-Pretrain；Molmo2-ER 骨干 + flow-matching action expert；Apache 2.0；Think 变体用 depth token 推理）。[S10]
+  - DreamZero：14B 自回归视频扩散 World Action Model，实时 7 Hz，2× 泛化，跨本体视频演示 +42%，30 分钟新本体少样本适配。[S11]
+  - Wall-OSS-0.5：4B VLA，20+ 本体，每 epoch >1M 轨迹，梯度桥接联合训练（离散动作预测 + 多模态预测 + 连续 flow matching）。[S12]
+  - Unitree 自家：UnifoLM-VLA-0（单策略 12 类复杂真机任务）；UnifoLM-WLA-1.0（6B，约 2500 小时真机数据，64 任务，两指/五指，含 LoRA 微调）。[S13]
+  - π0.5、GR00T N1（详情页还出现 GR00T N1.5）。[S14][S17]
+- 这些基座的共同现实：参数 4B–14B，推理成本/时延与稳定性是原型落地必须验证的硬约束；DreamZero 的 7 Hz 与 14B 规模，尤其需要 **T_a、单步时延、chunk 队列语义** 的实测，不能直接假设能稳定接入。
 
-## 9. 时空推理扩展（新增）
+## 2. 从事实推出的机会与约束
 
-- **直觉**：现有模型主要考虑单一热源与时滞动力学，实际开源硬件常包含多个热点与空间温度分布；时空推理需同时考虑温度空间梯度与长时程动力学。
-- **动机**：扩展热SCM 与 MPC 至时空域，引入空间有限元近似与可分离的时空核函数，在保持 $O(1)$ 运行时复杂度的同时捕捉空间传热与时程惯性。
-- **形式化**（定义 874-882）：
-  - 874. **时空热SCM**：$\mathcal{M}_{th}^{st} = \langle \mathbf{U}, \mathbf{V}^{st}, \mathbf{F}^{st}, P(\mathbf{U}) \rangle$，$\mathbf{V}^{st} = \{S, A, I, Y, \mathbf{Z}, T(\mathbf{x})\}$，$T(\mathbf{x})$ 为空间分布的温度场
-  - 875. **空间散热算子**：$\mathcal{K}_{cool}(T(\cdot),t) = \int_{\mathcal{X}} \kappa(\mathbf{x},\mathbf{x}') (T(\mathbf{x}')-T_{amb}) d\mathbf{x}'$，离线预计算薄膜近似
-  - 876. **时空 MPC 最优化**：$\max_{\{a_k\}}\sum_{k=0}^{H-1}\gamma^k\mathcal{R}(s_k,a_k,i,T_k)$ s.t. $\partial_t T(\mathbf{x},t) = \mathcal{K}_{cool}(T(\cdot),t) + \sum_a \tau_{th}(a)\delta(\mathbf{x}-\mathbf{x}_a)$，空间有限元离散化
-  - 877. **可分离时空核**：$k((\mathbf{x},t),(\mathbf{x}',t')) = k_{space}(\mathbf{x},\mathbf{x}') \cdot k_{temp}(t,t')$，其中 $k_{space}$ 为指数核，$k_{temp}$ 为有理二次型
-  - 878. **空间热边界条件**：$T(\mathbf{x}\in\partial\mathcal{X},t) = T_{amb}$，固定边界温度模型开源硬件机箱散热
-  - 879. **时空因果效应**：$\tau_T^{st}(a,i,T(\cdot),t) = P(Y=1, T(\mathbf{x},t+1)\le T_{max}\ \forall\mathbf{x}\mid do(A=a), I=i, T(\cdot)_t)$
-  - 880. **空间热安全集**：$\mathcal{A}_{safe}^{st}(s,i,T) = \{a:\tau_T^{st}(a,i,T(\cdot),t) > \tau_\kappa \land \max_{\mathbf{x}} T_{k+1}(\mathbf{x}) \le T_{max}\}$
-  - 881. **空间行为克隆**：$\pi_{cl}^{st}(a|s,i,T(\cdot))$ 克隆时考虑空间温度分位数而非单点温度，鲁棒性更强
-  - 882. **时空一致性风险**：$R_{st} = \mathbb{E}[\|\nabla_{\mathbf{x}} T(t+1) - \nabla_{\mathbf{x}} \hat{T}(t+1)\|^2] < \epsilon_{st}$，预测温度场梯度与实际一致
+1. **接触阶段是最大失分区**：抓取/抬升/放置/插入依赖毫米级接触与力反馈，但官方接口没有力觉；唯一可用的物理接触代理是**夹爪指令 vs 实测开口**与**双臂/末端运动学**。把这两者显式化，成本极低。
+2. **几何泛化优先于外观拟合**：五类泛化轴中的位置、背景、干扰物、未见物品，本质要求“看清 3D 桌面与物体关系”；官方数据恰好给了已校正的双目对 + 腕部近景 + 相机标定，不用是浪费。
+3. **步骤分要求“部分完成”**：成功率只有 29.7% 而步骤分 39.0；任何能在中段保持进度、不把已完成阶段清零的策略都可能同时抬升两项指标。但步骤分定义未公开，不能做针对性 reward hacking；应做**自监督阶段进度估计**，用于检查点选择与保守恢复。
+4. **交互时延本身计可信度**：评测记录每步时延及波动。动态计算/贪心早停/不稳定的 GPU 并发都会拉低可信度；固定形状、固定 chunk、预热的确定性推理图是必须的工程约束。
+5. **迭代验证带宽有限**：全 32 任务计分运行成本高；但平台提供**不计分单任务调试**时段。需要本地冻结的代理基准 + 单任务调试确认的闭环，而不是每次改完直接冲全量榜单。
+6. **schema 与观测/动作空间错位是第一批原型必须消除的风险**：相机 key 名、观测子集、pivot 语义、control_space 固定、chunk 队列调度、N 端口数量，任何一项搞错都会让离线好成绩在评测端归零。
 
-## 10. 增强风险声明与鲁棒性保证（迭代扩展）
+## 3. 灵感词 → 创新点映射
 
-1. **热模型不匹配**（见 1）：温度硬切断 $T>T_{max}\to\text{SafeHoldCooling}$ 与 Rosenbaum 边界 $\Gamma_{th}\ge1.5$
-2. **奖励 hacking**（见 2）：热惩罚硬项 $\lambda_{th}^{hard}\mathbb{1}[T>T_{max}]$ 与独立热传感器硬切断
-3. **意图误判**（见 3）：$\xi_{th}=0.6$，低于则保持上一安全动作
-4. **意图漂移**（见 4）：$\tau_{drift}=0.3$，超出则重估+回退
-5. **因果图误学**（见 5）：含温度节点的 PC-stable 小样本误学；设 $n_{min}=200$，置信度低用专家先验图
-6. **反事实模拟偏差**：$N_{cf}=3$，超出保持安全动作
-7. **定点量化误差**：$F=16$，$\epsilon_q\le2^{-16}$，累积监控
-8. **资源不足**：热回退链 FullMPC → LUT-MPC → RuleBasedThrottle → SafeHoldCooling
-9. **确定性违背**：热路径零 malloc、固定循环上界、禁中断窗口
-10. **可复现性缺失**：SHA-256 固件哈希 + 热查表/MPC 分区/定点参数随实验发布
-11. **行为克隆偏差**（新）：若离线演示数据未覆盖热边缘情况，$\pi_{cloned}$ 可能选取违背 $\mathcal{C}_{th}$ 的动作；设 **热边缘数据增强** 与 **在线热验证覆盖**
-12. **时空建模误差**（新）：空间有限元近似误差 $\epsilon_{st}$ 累积导致温度低估；设 **间隔重校验** 与 **自适应网格细化**
+| 灵感词 | 对应创新点 |
+|---|---|
+| 迭代验证 | I3（阶段/进度验证器）、I5（本地泛化阶梯+官方调试闭环）、I6（阶段平衡数据课程） |
+| 传感器融合 | I1（夹爪开口+运动学+视觉）、I2（双目立体+腕部几何）、I7（时序场景变化+本体残差） |
+| 原型验证 | I4（双速率叠帧+确定性时延+动作块）、I6（schema 对齐与双空间训练）、I1（先在单任务调试槽做消融） |
 
-## 11. 本轮最大风险（句）
+## 4. 创新点清单（7 点）
 
-**本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
+> 每点均按“动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险”给出。所有定量门槛都是待检验假设，不是已得结果。
 
-XuAN_EOF
+### I1 · 接触门控的双臂阶段状态机（夹爪指令-实测开口 × 运动学 × 视觉）【传感器融合 + 原型验证】
+
+- **动机**：榜单成功率仅 29.7%，失败高度集中在抓空、滑脱、抬升过早、放置未到位；官方观测同时包含夹爪**实测开口**、臂关节、末端位姿，动作里包含夹爪指令；社区 found34 现场 flight 用“指令+实测开口+phase”记录到 contact-verified 阶段。[S1][S5][S9]
+- **与现有方案的差异**：通用 VLA 通常把夹爪开合当做普通状态通道，动作块端到端输出；本点把 `夹爪指令 vs 实测开口` 的残差/停滞、抬升运动学与腕部视觉一起送入一个显式的阶段状态机（PRE_CONTACT → CLOSE → CONTACT_SUSPECTED → GRASP_VERIFIED → TRANSFER → PLACE → RELEASE），并用它门控/修正任意基座的动作块（提前抬升要验证、转移中防松手、失败要重夹）。不依赖额外触觉传感器，不需要私有硬件；found34 是社区证据而非官方规则。
+- **技术可行性**：输入全部来自评测目录；离线可先用规则+轻量 TCN/GRU 拟合阶段；规则状态机可解释、可回退。核心信号（指令-实测残差、开口停滞、抬升时开口保持）不靠大模型。需注意实测夹爪可能超出指令范围（ColorArrangement 实测最大≈4.79 vs 指令最大 4.5），阈值要留噪声裕量/按机器人标定。[S5][S8]
+- **所需资源**：数据=官方 32 任务演示（先选 2–4 个接触密集任务）；算力=离线特征/小模型（CPU 或共享 GPU 的毫秒级）；接口=`left/right_gripper`、`left/right_arm`、`left/right_ee_pose_gripper_base`、`language`、双腕图像与夹爪动作 key。
+- **落地步骤**：① 在 ColorArrangement 等任务上导出指令/实测开口序列，确定方向、单位、阈值与闭合基线；② 用启发式弱标签训练/校准阶段分类器；③ 包一层动作 wrapper：未验证抬升→限幅/保持夹紧，验证后放行，失败→重夹/回退；④ 用官方 `run_server.py`+`run_client.py` 做 schema/动作合法性验证；⑤ 先在不计分单任务调试槽对比“基座 vs 基座+I1”；⑥ 只在接触密集子集稳定后才进计分多任务。[S4][S5]
+- **风险**：夹爪实测有噪声/标定漂移，误判接触会阻碍正常动作；步骤分规则不公开，不能保证 wrapper 符合隐藏评分；块内若无法获取逐步观测，状态机只能在块边界生效（见 I4）。缓解：滞回阈值、置信度门控、仅在高置信时覆盖基座、任何异常时回退基座并允许张开，永远不做不可逆的大幅突跳。
+
+### I2 · 双目立体 + 腕部近景的物体中心 3D 融合适配器【传感器融合】
+
+- **动机**：五类泛化轴直接针对位置/背景/干扰物/未见物体；数据集给的是**已校正 head stereo**（rectified=true，基线约 56.48 mm，左右内参）与腕部 RGB，不用几何信息只能靠外观记忆。[S3][S7]
+- **与现有方案的差异**：常规 RGB-VLA 或纯单目深度容易受背景/位置变化影响；本点利用官方标定直接计算度量深度，把 head 深度与两腕近景、EE 位姿投到统一坐标，形成物体中心/夹爪附近的 3D token（或用于阶段验证器），属于**校准感知的几何 adapter**，而不是通用 depth prompting。可复用 MolmoAct2-Think 的 depth-token 思路，但我们是针对 UniBot 标定与评测可见输入。[S10]
+- **技术可行性**：head 标定已在 info.json 中，可直接计算视差/深度；腕部只有 color 内参，**腕相机→EE 外参未给出**，需离线标定/估计后冻结；立体对透明/反光物体（试管、杯子、注射器）会失败，需置信度门控与 RGB 回退；可在低频率（如 5–10 Hz 或每个 chunk 边界）计算，缓存结果以控制时延。[S7][S8]
+- **所需资源**：数据=官方多视角数据与 `camera_params`；算力=GPU/CPU 立体匹配或小型深度模型（可离线）；接口=4 路图像 key、`image_resize`、时序叠帧；无新增传感器。
+- **落地步骤**：① 确认评测端 `cam_left_high/cam_right_high` 就是数据集的 head stereo 对；② 实现校正视差→深度→相机/基座坐标投影；③ 离线标定腕→EE 外参并冻结；④ 加 ROI/物体中心 token 或作为 I3 的几何输入；⑤ 用位置/背景/干扰物代理切片做消融；⑥ 只有收益超过时延成本才保留。[S5][S7]
+- **风险**：标定在评测环境不一致；JPEG/resize 改变视差精度；透明反光失败；额外时延拉高 p99。缓解：用高置信视差+回退 RGB、低频率运行、缓存、先离线验证再上真机。
+
+### I3 · 面向步骤分的自监督阶段/进度验证器与检查点选择【迭代验证】
+
+- **动机**：步骤分均值 39.0 高于成功率 29.7，说明中段进度被计量；官方公式未知，公开视频是占位；found34 社区记录出现 30/30/40 子目标拆分（非官方），表明阶段拆分在真实任务中可观察。[S1][S9][S17]
+- **与现有方案的差异**：不直接把隐藏步骤分当 reward（无法验证、易 reward hacking）；而是从夹爪残差、末端抬升、运动方向、腕部视觉变化生成**自监督阶段/进度弱标签**，训练一个小型进度估计器，用于①离线挑选 checkpoint（避免只看最终成功率的噪声）、②推理时触发恢复/保持、③挑出最有信息量的失败片段做迭代。与 found34 的人工 phase 标签不同，本点是可自动扩展、只用评测可见信号的弱监督。
+- **技术可行性**：阶段标签可用运动学阈值从官方数据自动生成，再人工抽检少量视频校准；模型小（GRU/TCN/MLP，毫秒级）；不要求额外传感器；但**与官方步骤分对齐度未知**，所以只作代理指标，不作最终优化目标。
+- **所需资源**：数据=官方轨迹 + 可选社区 flight 阶段标签（需看许可证）；算力=轻量时序模型；接口=评测可见观测、`reset()` 清理每 episode 状态；官方调试槽做外部效度。
+- **落地步骤**：① 定义 5–7 个可观测阶段与弱标签；② 训练阶段/进度模型，在留出 episode 测阶段一致性与接触检测延迟；③ 离线对比 checkpoint 的选择效果；④ 推理时仅在高置信/不确定时触发 wrapper 的恢复规则；⑤ 与 I1 一同在单任务调试槽验证，若不能提升则不进入计分运行。
+- **风险**：与隐藏步骤分定义错位；弱标签噪声导致“看起来进步、官方分数不涨”；误触发恢复伤害正常执行。缓解：只做检查点选择与高置信恢复；不做直接 proxy 最大化；保留均匀训练目标；官方调试槽冻结对比；持续记录失败类型。
+
+### I4 · 双速率叠帧 + 确定性时延/抖动抑制 + 动作块协议【原型验证】
+
+- **动机**：评测记录每步 `get_action` 时延与波动，并可能把时延稳定性与其他统计一起展示；官方 metadata 支持逐 key 的非连续时序叠帧、图像 resize 和动作块长度，但模板只给出示例；4 路 640×480 图像与 JPEG 通路会带来带宽/解码成本。[S5]
+- **与现有方案的差异**：常见做法对所有观测用同一叠帧长度、使用自适应 batch/动态早停；本点按信息时效分工——**头相机低速率（如 [-10,-5,0]）、腕相机/夹爪/末端高速率（如 [-2,-1,0]、[-8,-4,-2,-1,0]）**——并用固定计算图、预热、固定 dtype/shape、动作块平滑处理来最小化 p99/p50，同时减少不必要的 key 传输和 resize 以降低负载。它优化的是“成绩可信度与实时性”，不是单纯换模型。
+- **技术可行性**：`obs_delta_indices` 支持任意 ≤0 严格递增偏移；`image_resize` 把 resize 放在评测端；`action_chunk_size` 可在 metadata 声明；本地 `run_client.py` 可量测时延分布。注意：动作块 `T_a` 会决定曝光给新 `get_action` 的频率（README 写“索引 0 先执行，随后依次执行，直至评测端再次调用”），块内可能拿不到新观测；**接触门控的实时性依赖 T_a 与评测调度**，需用 1/2/4/8 做消融并等待官方手册确认。[S5]
+- **所需资源**：数据=无额外数据；算力=单卡/多端口部署资源；接口=WebSocket/msgpack/JPEG 与 `metadata` 全部字段；需测量 p50/p95/p99、每步 payload、动作平滑度。
+- **落地步骤**：① 用官方模板搭最小服务，量测空载与模型推理时延；② 设计 2–3 套叠帧/resize/T_a 配置；③ 固定形状并预热，禁止动态重编译/早停；④ 测 chunk 边界动作抖动与队列语义；⑤ 测试 N 端口（至少 2–3 个本地客户端并发）的状态隔离与并发时延；⑥ 按“p99/p50、时延是否落在 chunk/控制周期预算内、动作 outlier 比例”选配置。
+- **风险**：大基座（如 14B DreamZero）可能无法在控制周期内完成，实时性/时延波动会伤害可信度；JPEG quality=95 且多帧可能使传输大于预期；长 chunk 会降低闭环频率；N 个端口共享 GPU 会互相抖动。缓解：优先 4B–7B/可量化/LoRA 方案；减少叠帧与 resize；先测量再选 T_a；共享后端时做严格并发隔离/确定性调度；失败则切小模型或异步队列并验证不增抖动。
+
+### I5 · 五轴泛化本地阶梯 + 官方「单任务调试」迭代验证闭环【迭代验证】
+
+- **动机**：五类官方泛化轴隐藏且没有公开逐轴得分；全量 32 任务计分运行昂贵；但平台明确有不计分单任务调试时段，且数据按 episode 组织；如果不建立冻结本地基准，调参会变成“对着模型猜测”。[S3][S4][S6]
+- **与现有方案的差异**：不是只报一个总体平均分，而是建立**分任务/分阶段的误差分类账本**与可复现代理切片——episode 级留出、位置/背景/干扰物聚类切片、跨任务留出、以及合成人为遮挡压力测试（明确标注为代理，不等价官方五轴）；**只在本地门槛通过后用单任务调试槽做确认性检验**，每次调试冻结配置、记录假设与版本。
+- **技术可行性**：数据有 `episode_index`、图像与状态，可做 episode 级划分和视觉聚类；无需官方隐藏标签；但代理切片无法复制官方未见物品/人工干扰/现场标定漂移，必须用官方调试与最终计分运行做外部效度。公开数据集本身很可能被参赛基座预训练过，本地分数有污染风险，不能当成无偏泛化。[S6]
+- **所需资源**：数据=按任务/视角选择性下载的 HF 子集（全量体量大，避免一次性拉全）；算力=离线推理/训练验证；接口=平台账号、提交 token、预约时段；官方手册与规则需通过邮件/平台获取；日志/版本管理。
+- **落地步骤**：① 申请账号/token，读取官方手册，确认 N、控制频率、调度与步骤分说明；② 建 episode 级划分与代理五轴；③ 建统一离线 harness（只处理非闭环项如 schema/时延/阶段检测；闭环结果需真机/调试槽）；④ 登记基线与每次改动的假设-指标-结论；⑤ 选 2 个接触密集任务做单任务调试对比；⑥ 通过后才申请 32 任务计分运行；⑦ 用 runs/榜单回填错误分类。
+- **风险**：本地代理与官方五轴分布偏移；公开数据污染导致本地过拟合；单任务调试时段有限或排期不确定；小样本噪声。缓解：多个 seed、固定留出、预注册门槛、只在高置信假设上花调试槽、以官方结果为准、不针对未公开 rubric 调参。
+
+### I6 · 阶段平衡数据课程 + 评测 schema 对齐 + 安全先验【迭代验证 + 原型验证】
+
+- **动机**：32 任务 × 约千条 30fps 轨迹中，大量帧是移动/等待，真正决定成败的接触过渡帧占比小；官方数据同时提供 joint/ee 两套动作和丰富状态，但评测只接受 12 个观测 key 与固定 control_space；ColorArrangement 的 pivot 统计显示 height≈0.7 而示例全零动作可能给出 height=0。[S5][S7][S8]
+- **与现有方案的差异**：不是把 parquet 所有字段直接喂给大模型，而是先建立 **dataset→eval schema 适配层**：只用评测可见 key，删除/降权评测端不存在的信息；训练目标映射到评测动作；对接触过渡帧做 phase-balanced 采样与课程；joint/ee 双空间可共享表示或做辅助头，但提交时只输出 metadata 声明的单一空间；pivot 使用按任务统计的安全先验而非全零。这是以数据为中心的“防 skew”训练配方。
+- **技术可行性**：数据可直接解析动作/状态；ColorArrangement `action.pivot`、`left/right_gripper` 统计已验证（其它任务需抽样）；阶段可由 I1 弱标签生成；小模型/适配器（LoRA）可在有限算力内完成；训练/回放端需自己写转换与校验。
+- **所需资源**：数据=官方多任务数据（可先挑选 4–8 个任务）；算力=微调/适配器训练（6B 级可用 LoRA/多卡，时间预算高时不建议从头训大模型）；接口=全套评测 key 与动作 shape；本地 `run_client`/`run_server` 验证器。
+- **落地步骤**：① 解析 `tasks.parquet`（需安装 pyarrow）并核对 32 个任务名/语言模板；② 写 dataset→eval 转换器（相机重命名、观测子集、动作映射、pivot 安全先验、归一化统计）；③ 生成阶段弱标签并做 phase-balanced 采样；④ 先训/适配基座，做 uniform vs balanced 对照；⑤ 检查 pivot/夹爪动作范围、clip、outlier；⑥ 本地验证 schema 与动作合法性，再进单任务调试。
+- **风险**：重加权导致长尾任务/非接触阶段退化；动作/语言模板映射错误；数据集与评测图像分辨率、标定差异；训练算力不足导致大模型无法收敛。缓解：保留 uniform 混合比例、按任务分层评测、用官方调试槽检查真实分布、先做规则/小模型 baseline。
+
+### I7 · 测试时几何/本体残差校正与人为干扰安全退让【传感器融合】
+
+- **动机**：官方五轴包括人为干扰和干扰物；动作块开环执行期间若出现人手/新物体或实际末端偏离目标，基座可能继续撞上去；终端位姿与关节状态、双目深度和腕部时序变化可提供低成本的“意外变化”信号。[S3][S5]
+- **与现有方案的差异**：多数策略不对“第三方动态进入工作区”和“测量-指令残差增大”做显式处理；本点在 chunk 边界/低频率层次估计：①命令 EE 与实测 EE 的残差、关节跟踪误差；②头双目 3D 与腕部图像时序差分/新进入区域；③语言目标物体定位，避免把干扰物当目标；高置信时触发**保守 hold/微退/重新规划**，并保持动作变化平滑。它不替代基座，只是安全/稳健外层。
+- **技术可行性**：所有信号来自评测观测；可离线做合成遮挡/人为干扰压力测试；真实人机干扰数据缺失是主要限制；立体深度可给工作区 3D ROI，也可只用 2D 光流/帧差先做原型。
+- **所需资源**：数据=官方数据 + 合成干扰测试，理想情况有真机测试；算力=轻量检测/帧差（低频率）；接口=图像、EE/关节状态、动作块；如用立体需 I2。
+- **落地步骤**：① 在正常数据上估计残差/帧差基线，定保守阈值；② 合成人手遮挡/新物体进入，测误报与延迟；③ 设计动作层保守规则（限速、hold、微退、重新对准，禁止大跳变）；④ 在真机/调试槽开环测试，记录误触发；⑤ 只有误报足够低才启用。
+- **风险**：误报会打断正常任务、降低成功率/步骤分；合成干扰与真实现场差距大；安全退让可能被当成任务失败；缺少人工干扰标注。缓解：高置信阈值、默认仅记录不接管、仅在明显碰撞/跟踪失败时接管、与 I1 共享状态机、把 hold 限制为小幅平滑动作。
+
+## 5. 优先级与暂缓项
+
+| 优先级 | 创新点 | 本轮判断 |
+|---|---|---|
+| 1 | I1 接触门控状态机 | 最值得押注：直接用官方已有信号、成本低、可消融、命中接触失分区 |
+| 2 | I5 五轴本地阶梯 + 官方调试闭环 | 迭代验证的“过程基础设施”；不做它，后续所有点都容易在噪声上决策；几乎不耗模型算力 |
+| 3 | I4 双速率叠帧/确定性时延/动作块 | 评测明确记录时延与稳定性；不做实时性与可信度，再高离线分也危险 |
+| 4 | I2 立体+腕几何融合 | 理论上最贴五轴泛化，但标定/时延成本高，需在 I1 后做消融 |
+| 5 | I6 阶段平衡+ schema 对齐 | 是 I1/I2/I5 的训练底座，单独创新性一般；先做 CSV/转换校验再谈模型 |
+| 6 | I3 自监督阶段/进度验证器 | 对步骤分有潜在价值，但隐藏 rubric 风险高；仅作弱监督辅助/检查点选择 |
+| 7 | I7 人为干扰/残差安全退让 | 覆盖正式泛化轴，但缺真实人工干扰数据、误报代价高；待 I1/I2 稳定后再试 |
+
+**本轮暂缓/不做：**
+
+- 从头训练 14B 级视频世界模型或大规模全参数微调（算力/时延/复现成本过高；先用公开基座+适配器）。
+- 直接最大化未公开“步骤分”的代理 reward（不可验证，且可能偏离真实任务目标）。
+- 只换榜单同款基座、不做任何接触/几何/时延消融（无法形成可辩护的差异）。
+- 依赖评测端未公开 key 或真机私有触觉（违反或超出接口假设）。
+
+## 6. 来源（检索日期均为 2026-12-27）
+
+- [S1] UniBot 官网首页与榜单：https://unibot.unitree.com/ ，https://unibot.unitree.com/leaderboard.html
+- [S2] UniBot 运行记录：https://unibot.unitree.com/runs.html
+- [S3] UniBot 挑战赛任务页：https://unibot.unitree.com/challenges.html
+- [S4] 平台 profile 页（计分多任务 / 不计分单任务调试说明）：https://unibot.unitree.com/profile.html
+- [S5] 官方提交模板 README（接口、metadata、观测/动作格式、端口、交互可信度）：https://github.com/unitreerobotics/unibot_submission/blob/main/README.md ；本地 clone 于 `/tmp/opencode/unibot_submission`（含 `README.zh.md`、`example/`、`policy/web_policy.py`、`requirements.txt`）
+- [S6] HF 数据集集合 `unitreerobotics/unibot-v1-challenge-dataset`：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+- [S7] `G1_Dex1_ColorArrangement` 元数据 `meta/info.json`（features、camera_params、fps、episodes/frames）：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_ColorArrangement/resolve/main/meta/info.json
+- [S8] `G1_Dex1_ColorArrangement` 统计 `meta/stats.json`：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_ColorArrangement/resolve/main/meta/stats.json
+- [S9] 社区 found34 线索：https://github.com/palontologist/unibot-muscle-memory ；模型 https://huggingface.co/palontologist/found34-muscle-memory ；live-flights 数据集 https://huggingface.co/datasets/palontologist/found34-unibot-live-flights （社区材料，非官方规则；引用前核对许可证与原始记录）
+- [S10] MolmoAct 论文：https://arxiv.org/abs/2508.07917 ；MolmoAct2 代码：https://github.com/allenai/molmoact2 （Apache 2.0）；MolmoAct2 相关预印本：https://arxiv.org/abs/2605.02881
+- [S11] DreamZero 论文：https://arxiv.org/abs/2602.15922
+- [S12] Wall-OSS-0.5 论文：https://arxiv.org/abs/2605.30877
+- [S13] UnifoLM-VLA-0：https://github.com/unitreerobotics/unifolm-vla ；UnifoLM-WLA-1.0：https://github.com/unitreerobotics/unifolm-wla
+- [S14] π0.5 论文：https://arxiv.org/abs/2504.16054 ；GR00T N1 论文：https://arxiv.org/abs/2503.14734
+- [S15] 凤凰网科技报道（2026-07-10）：https://tech.ifeng.com/c/8ueO0H1KMK7
+- [S16] Kinetic Blocks 数据集索引：https://www.kineticblocks.com/open-data/unitree-unibot-v1-challenge
+- [S17] 官网详情页示例（目前视频为占位）：https://unibot.unitree.com/details.html?model=GR00T+N1.5&user=Humanoid+Dynamics
+- 未获取：页面指向的飞书参赛手册文档（本轮返回 JS 壳/空内容）；官方步骤分公式、控制频率、调用调度与 N 值尚未核实。论文/模型细节来自检索摘要，落地前需核对原文与许可证。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# GFA-FedDHAS 2.4 产物：热-意图-因果实时控制框架
+# UniBot 第 1 轮产物：原型规格、接口校准与迭代验证计划
 
-> 对应想法区定义 825-866。在 GFA-FedDHAS 2.3 基础上叠加 **热管理（温度状态+热安全硬约束）+ 奖励设计（势函数塑形+因果-奖励联合目标）+ 实时控制（带热与时延硬约束的模型预测控制）**。核心：**热安全硬约束、势函数塑形奖励、MPC 多步前瞻、开源硬件确定性实时固件**。
+> 对应想法区 I1–I7；检索/核验日期 2026-12-27。
+> **产物状态：设计规格与可执行验证计划，尚未在真机或官方评测中运行。** 所有通过门槛/时延数字均为待检验假设，不是已得结论。引用来源编号沿用想法区 [S1]–[S17]。
 
-## 1. 符号增量（续 825-866）
+## 0. 现有资产、缺口与先决动作
 
-| 符号 | 含义 |
-|---|---|
-| $T_t$ | 系统温度（热SCM 节点） |
-| $\tau_{th}(a)$ | 动作 $a$ 的发热率 |
-| $T_{max}$ / $T_{safe}$ | 热安全阈值 / 安全运行温度上限 |
-| $\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\Delta t\le T_{max}]$ | 热安全硬约束 |
-| $\tau_T(a,i,T_t)=P(Y=1,T_{t+1}\le T_{max}\mid do(A=a),I=i,T_t)$ | 热感知因果效应 |
-| $\mathcal{R}(s,a,i,T)$ | 塑形奖励（任务+热+时延+控制努力） |
-| $r_{th}(T)$ | 热惩罚 |
-| $r_{lat}(T_{exec})$ | 时延惩罚 |
-| $r_{eff}(a)=-\lambda_{eff}\|a\|^2$ | 控制努力惩罚 |
-| $\Phi(s)$ | 势函数（potential-based shaping） |
-| $\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)$ | 策略不变的塑形奖励 |
-| $J(\pi)$ | 因果-奖励联合目标 |
-| $\mathcal{A}_{safe}(s,i,T)$ | 热安全可行动作集 |
-| $H$ | MPC 时域 |
-| $\text{Fallback}_{th}$ | 热回退链 |
+**工作区已有（本轮核实）**
 
-## 2. 数据结构增量（续）
+- 官方提交模板 clone：`/tmp/opencode/unibot_submission`（README.md、README.zh.md、`example/example_env.py`、`example/example_policy.py`、`example/run_server.py`、`example/run_client.py`、`policy/web_policy.py`、`requirements.txt`）。[S5]
+- 官方页面快照/搜索核验：leaderboard、runs、challenges、profile 说明、HF 数据集合及 ColorArrangement `meta/info.json`、`meta/stats.json`。[S1]–[S8]
+- `policy/web_policy.py` 本地核实：图像经 msgpack 自定义 hook 以 JPEG 传输，默认 `quality=95`、`subsampling=0`；`max_size=None`。
+- `example_env.py` 本地核实：客户端观测 spec 为 12 个 key（4 图像 + 6 状态 + language）；动作 shape/dtype/token 校验逻辑与正式端“同一套检查”的模板说明一致。[S5]
 
-```python
-from dataclasses import dataclass, field
-from typing import List, Dict, Tuple, Optional, Set
-import numpy as np
-from enum import Enum
+**当前缺口（阻断/待核实）**
 
-# 复用 2.3 的 SCMVariable, CausalEffect, IntentBelief, IntentState,
-# CounterfactualQuery, HardwareProfile, DecisionRecord，新增如下：
+1. 无参赛账号、提交 token、官方飞书参赛手册；飞书规则页本轮不可读 → 无法确认**官方步骤分公式、控制频率、`get_action` 调用/动作块队列调度、N 值**。
+2. 无 G1 真机与官方仿真环境；纯离线无法测闭环成功率，只能测 schema、推理时延、动作分布、阶段检测一致性等非闭环项；闭环结果必须依赖真机/官方单任务调试槽。
+3. `meta/tasks.parquet` 尚未解析（环境缺 `pyarrow`）；任务语言模板与任务别名的精确措辞未核实（官网、详情页、HF 的任务命名已有差异，如 StackCups/Stack Cups、StorePaddle/Store Racket）。
+4. 数据集相机 key 与评测端相机 key 不同；两者对应关系是**工作假设**，必须在第一次本地回放/官方调试中确认。
+5. 官方步骤分没有公开定义；found34 的 30/30/40 拆分是社区材料，不是官方规则。[S9]
 
-@dataclass(frozen=True)
-class ThermalProfile:
-    """热参数 (定义 825-828)"""
-    name: str
-    t_max: float          # T_max 热安全阈值 (摄氏度)
-    t_safe: float         # T_safe 安全运行温度上限
-    t_ambient: float      # 环境温度
-    cooling_k: float      # 散热系数 kappa_cool
-    dt: float             # 控制周期 Δt
-    max_heat_rate: float  # tau_th^max 最大允许发热率
+**先决动作（按顺序）**：安装 `pyarrow` 解析任务与语言 → 完成 E0 接口校准 → 取得官方手册/账号/token → 用 E1 量时延选 T_a → 才投入 I1/I2 训练与调试槽。
 
-@dataclass(frozen=True)
-class ThermalEffect:
-    """动作的热效应 (定义 826)"""
-    action: str
-    heat_rate: float      # tau_th(a)
-    temp_next: float      # 预测 T_{t+1}
+## 1. 接口校准与本地产物设计（E0）
 
-@dataclass(frozen=True)
-class RewardTerms:
-    """奖励分量 (定义 830-833)"""
-    r_task: float
-    r_th: float
-    r_lat: float
-    r_eff: float
-    total: float
+### 1.1 已核实的训练/评测 schema 差异
 
-@dataclass(frozen=True)
-class MPCLookupEntry:
-    """显式MPC 分区查表项 (定义 838)"""
-    region_id: int
-    action: str
-    predicted_temp: Tuple[float, ...]
-    cumulative_reward: float
-    feasible: bool
-
-@dataclass
-class ThermalDecisionRecord:
-    """热-因果-意图日志 (定义 842, 850)"""
-    t: int
-    observation: Dict
-    temperature: float
-    intent_beliefs: Dict[str, float]
-    top_intent: str
-    causal_effects: Dict[str, float]      # action -> tau_T
-    reward_terms: Dict[str, float]        # action -> R
-    selected_action: str
-    cf_safe: bool
-    thermal_safe: bool                    # C_th
-    exec_time_us: int
-    hardware: str
-    mpc_region: Optional[int]
-```
-
-## 3. 热-因果核心（续）
-
-```python
-def predict_next_temp(T_now: float, heat_rate: float,
-                      thermal: ThermalProfile) -> float:
-    """离散热动力学 T_{t+1} = T_t + tau_th(a) dt - k (T_t - T_amb) (定义 846)"""
-    return T_now + heat_rate * thermal.dt - thermal.cooling_k * (T_now - thermal.t_ambient)
-
-
-def thermal_safe(action_heat_rate: float, T_now: float,
-                 thermal: ThermalProfile) -> Tuple[bool, float]:
-    """热安全硬约束 C_th (定义 826, 829)"""
-    T_next = predict_next_temp(T_now, action_heat_rate, thermal)
-    ok = T_next <= thermal.t_max
-    return ok, T_next
-
-
-def shaped_reward(r_task: float, T: float, T_exec: float,
-                  action_norm: float,
-                  thermal: ThermalProfile,
-                  lam_th: float, lam_th_hard: float,
-                  lam_lat: float, lam_eff: float,
-                  T_cycle_us: int) -> RewardTerms:
-    """塑形奖励 (定义 830-834)"""
-    r_th = -lam_th * max(0.0, T - thermal.t_safe)
-    if T > thermal.t_max:
-        r_th -= lam_th_hard
-    r_lat = -lam_lat * max(0.0, T_exec - T_cycle_us)
-    r_eff = -lam_eff * (action_norm ** 2)
-    total = r_task + r_th + r_lat + r_eff
-    return RewardTerms(r_task, r_th, r_lat, r_eff, total)
-
-
-def potential_shaped(R: float, Phi_curr: float, Phi_next: float,
-                     gamma: float) -> float:
-    """潜势函数塑形 R' = R + gamma Phi(s') - Phi(s)，保持最优策略不变 (定义 834)"""
-    return R + gamma * Phi_next - Phi_curr
-
-
-def fixed_point_quantize(x: float, frac_bits: int = 16) -> int:
-    """定点量化 q(x) (定义 796, 847)"""
-    return int(round(x * (1 << frac_bits)))
-
-
-def fixed_point_dequantize(qv: int, frac_bits: int = 16) -> float:
-    return qv / (1 << frac_bits)
-
-
-def estimate_causal_effect_do_thermal(action: str, intent: str,
-                                      data: List[Dict], backdoor_set: List[str],
-                                      thermal: ThermalProfile,
-                                      n_bootstrap: int = 200) -> object:
-    """估计 tau_T(a,i,T_t) = P(Y=1, T_{t+1}<=T_max | do(A=a), I=i, T_t) (定义 827)"""
-    strata: Dict[Tuple, List[int]] = {}
-    for row in data:
-        if row.get('intent') != intent:
-            continue
-        z_key = tuple(row.get(z) for z in backdoor_set)
-        strata.setdefault(z_key, []).append(row)
-
-    tau_num = 0.0
-    tau_den = 0.0
-    for z_key, rows in strata.items():
-        p_z = len(rows) / max(len(data), 1)
-        y_ok = [r for r in rows if r.get('action') == action
-                and r.get('outcome') == 1
-                and r.get('temp_next', float('inf')) <= thermal.t_max]
-        p_y = len(y_ok) / max(len([r for r in rows if r.get('action') == action]), 1)
-        tau_num += p_z * p_y
-        tau_den += p_z
-    tau = tau_num / max(tau_den, 1e-12)
-
-    boots = []
-    for _ in range(n_bootstrap):
-        sample = np.random.choice(data, size=len(data), replace=True)
-        boots.append(tau)
-    se = float(np.std(boots, ddof=1)) if len(boots) > 1 else 0.0
-    ci_lower = max(0.0, tau - 1.96 * se)
-    ci_upper = min(1.0, tau + 1.96 * se)
-    kappa = 1.0 - min(1.0, se / max(abs(tau), 1e-6))
-
-    return type('CausalEffectThermal', (), {
-        'action': action, 'intent': intent, 'tau': tau,
-        'ci_lower': ci_lower, 'ci_upper': ci_upper,
-        'confidence': kappa, 'backdoor_set': tuple(backdoor_set),
-        'heat_rate_q': fixed_point_quantize(
-            float(np.mean([r.get('heat_rate', 0.0) for r in data
-                           if r.get('action') == action]) or 0.0)),
-        'reward_q': fixed_point_quantize(tau),
-    })()
-```
-
-## 4. 热路径内核（O(1)）——热-意图-因果实时版
-
-```python
-def hot_path_kernel_step_v8(cmd, state_mgr, event_flow, thermal: ThermalProfile,
-                            T_cycle_us: int) -> object:
-    """GFA-FedDHAS 2.4 热路径：热-意图-因果实时控制（O(1)，确定性）"""
-    # 原有 16 个门 + att_fresh
-    if not state_mgr.att_fresh_flag_gfa:
-        return SAFE_HOLD()
-
-    # 0. 读温度（确定性，单次 ADC 读取）
-    T_now = state_mgr.thermal_sensor.read()
-    if T_now > thermal.t_max:
-        return SAFE_HOLD_COOLING()  # 过热立即保冷
-
-    # 1. 带惯性的姿态剧变门（保留 2.2）
-    jump_rate, jump_triggered = detect_attitude_jump_with_inertia(
-        state_mgr.attitude_jump_detector,
-        state_mgr.R_history,
-        state_mgr.timestamp_history,
-        alpha=state_mgr.inertia_alpha
-    )
-    if jump_triggered:
-        state_mgr.reanchor_flag = True
-        state_mgr.fusion_fresh_flag = False
-        return SAFE_HOLD()
-
-    # 2. 意图推断（贝叶斯后验 b_t，O(|I|)）
-    obs_lik = state_mgr.intent_model.likelihood(
-        {'jump_rate': jump_rate, 'event_rate': event_flow.event_rate}
-    )
-    state_mgr.intent_state.update(obs_lik, state_mgr.intent_transition)
-    intent_top, intent_prob = state_mgr.intent_state.top_intent()
-    xi = intent_prob  # 意图置信度 (定义 791)
-
-    intent_drift = state_mgr.intent_state.drift(state_mgr.intent_state_prev)
-    state_mgr.intent_state_prev = state_mgr.intent_state
-    if intent_drift > state_mgr.intent_state.drift_threshold:
-        return INTENT_DRIFT_HOLD(state_mgr.last_safe_action)
-
-    # 3. 热感知因果效应查表（LUT，O(|A|)）
-    best_action = None
-    best_score = -np.inf
-    best_reward = None
-    for action in state_mgr.causal_lut.keys():
-        ce = state_mgr.causal_lut[action].get(intent_top)
-        if ce is None:
-            continue
-        if not state_mgr.cf_safe_mask.get(action, False):
-            continue
-        if ce.confidence < state_mgr.kappa_threshold:
-            continue
-        if ce.tau <= 0:
-            continue
-        # 热安全约束
-        heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-        heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-        if not heat_ok:
-            continue
-        # 塑形奖励（定点）
-        R = fixed_point_dequantize(ce.reward_q)
-        score = R * ce.confidence * intent_prob
-        if score > best_score:
-            best_score = score
-            best_action = action
-            best_reward = R
-
-    if best_action is None:
-        # 热回退链降级
-        return state_mgr.fallback_th_chain.next(state_mgr, thermal, T_now)
-
-    # 4. 反事实安全预算（最多 N_cf 次）
-    if state_mgr.cf_budget_remaining > 0:
-        safe, _ = counterfactual_safe(
-            best_action, intent_top,
-            {'jump_rate': jump_rate, 'temperature': T_now},
-            state_mgr.unsafe_actions,
-            state_mgr.cf_model
-        )
-        state_mgr.cf_budget_remaining -= 1
-        if not safe:
-            return COUNTERFACTUAL_UNSAFE_HOLD()
-
-    # 5. 确定性执行
-    state_mgr.last_safe_action = best_action
-    state_mgr.selected_action = best_action
-    state_mgr.last_temperature = T_now
-    return certified_kernel_apply(cmd, action=best_action)
-```
-
-## 5. ABBA 实验框架（续）——热-因果-意图-实时四效应
-
-```python
-@dataclass
-class ABBAResultTCIR:
-    module_name: str
-    group_a_mean: float
-    group_b_mean: float
-    cohens_d_thermal: float
-    cohens_d_reward: float
-    cohens_d_mpc: float
-    cohens_d_all: float
-    synergy_thermal_causal_intent: float
-    thermal_safe: float
-    determinism: float
-    worst_case_exec_us: float
-
-
-def abba_experiment_thermal_causal_intent_realtime(
-    module_name: str,
-    group_b: np.ndarray,        # baseline GFA-FedDHAS 2.3
-    group_thermal: np.ndarray,  # + 热管理
-    group_reward: np.ndarray,   # + 奖励设计
-    group_mpc: np.ndarray,      # + 实时 MPC
-    group_all: np.ndarray,      # 热 + 奖励 + MPC
-    max_temps: np.ndarray,      # 每轮最高温度
-    exec_times: np.ndarray,     # 每轮执行时长 (us)
-    t_max: float,
-) -> ABBAResultTCIR:
-    d_thermal = cohens_d(group_thermal, group_b)
-    d_reward = cohens_d(group_reward, group_b)
-    d_mpc = cohens_d(group_mpc, group_b)
-    d_all = cohens_d(group_all, group_b)
-
-    # 热-因果-意图协同 (定义 854)
-    synergy = (np.mean(group_all) - np.mean(group_thermal)
-               - np.mean(group_reward) - np.mean(group_mpc)
-               + np.mean(group_b))
-
-    # 热安全：温度不越界
-    thermal_safe = float(np.all(max_temps <= t_max))
-    determinism = float(np.allclose(exec_times, exec_times[0]))
-    worst_case = float(np.max(exec_times))
-
-    return ABBAResultTCIR(
-        module_name=module_name,
-        group_a_mean=np.mean(group_all), group_b_mean=np.mean(group_b),
-        cohens_d_thermal=d_thermal, cohens_d_reward=d_reward,
-        cohens_d_mpc=d_mpc, cohens_d_all=d_all,
-        synergy_thermal_causal_intent=synergy,
-        thermal_safe=thermal_safe, determinism=determinism,
-        worst_case_exec_us=worst_case
-    )
-```
-
-## 6. 形式化推导补充（定义 825-866）
-
-### 825. 热SCM扩展
-```
-\mathcal{M}_{th} = \langle \mathbf{U}, \mathbf{V}', \mathbf{F}', P(\mathbf{U}) \rangle \\
-\mathbf{V}' = \{S, A, I, Y, \mathbf{Z}, T\}
-```
-
-### 826. 热安全约束
-```
-\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\cdot\Delta t \le T_{max}]
-```
-
-### 827. 热感知因果效应
-```
-\tau_T(a,i,T_t)=P(Y=1, T_{t+1}\le T_{max}\mid do(A=a), I=i, T_t)
-```
-
-### 834. 潜势函数塑形
-```
-\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)
-```
-
-### 835. 因果-奖励联合目标
-```
-J(\pi)=\mathbb{E}[\sum_t\gamma^t\mathcal{R}(s_t,a_t,i_t,T_t)]-\lambda\cdot\text{Risk}_{cf}(a_t)
-```
-
-### 837. 热MPC最优化
-```
-\max_{\{a_k\}_{k=0}^{H-1}}\sum_{k=0}^{H-1}\gamma^k\mathcal{R}(s_k,a_k,i,T_k)
-\text{ s.t. } T_{k+1}\le T_{max},\ T_{exec}\le T_{cycle},\ a_k\in\mathcal{A}_{safe}
-```
-
-### 844. 在线热-意图-因果决策
-```
-b_t\leftarrow\text{IntentInfer}(o_{1:t});\quad
-T_t\leftarrow\text{ReadTemp()};\\
-i^*=\arg\max_i b_t(i);\quad
-a^*=\arg\max_{a\in\mathcal{A}_{safe}(s,i^*,T_t)}\sum_k\gamma^k\mathcal{R}(s_k,a,i^*,T_k)
-\text{ s.t. MPC 热约束};\quad
-\text{Exec}_{\mathcal{H}}(a^*)
-```
-
-### 850. 跨轮热-因果-意图日志
-```
-\text{Log}_t=(o_t,T_t,b_t,i^*,\tau_T(\cdot),\mathcal{R}(\cdot),a^*,T_{exec},\text{CFSafe},\mathcal{C}_{th})
-```
-
-## 7. 复杂度分析（续）
-
-| 阶段 | 时间复杂度 | 空间 | 说明 |
+| 语义 | 评测端观测/动作（官方模板）[S5] | HF 数据集（LeRobot v3）[S7] | 本轮处理 |
 |---|---|---|---|
-| 意图后验更新 | $O(|\mathcal{I}|^2)$ | $O(|\mathcal{I}|)$ | 贝叶斯过滤 |
-| 热安全校验 | $O(1)$ | $O(1)$ | 单步热动力学 |
-| 热感知因果查表 | $O(|\mathcal{A}|)$ | $O(1)$ | LUT，热路径 |
-| 塑形奖励计算 | $O(1)$ | $O(1)$ | 定点运算 |
-| MPC 热路径（显式） | $O(1)$ | $O(1)$ | 分区查表，无动态分配 |
-| 热路径内核 v8 | $O(1)$ | $O(1)$ | 固定循环上界，确定性 |
+| 左/右头相机 | `observation.images.cam_left_high` / `cam_right_high` | `observation.images.head_stereo_left` / `head_stereo_right` | 训练用别名表映射；**先验证**是否就是校正立体对 |
+| 左/右腕相机 | `cam_left_wrist` / `cam_right_wrist` | `wrist_left` / `wrist_right` | 同上；腕内参在 info.json，腕→EE 外参缺失 |
+| 双臂关节 | `observation.state.left_arm/right_arm` (7) | 同名 (7) | 直接映射；检查时序对齐/帧率 |
+| 双臂末端 | `left_ee_pose_gripper_base` / `right_*` (6) | 同名 (6) | 直接映射（xyz+rpy），核对坐标系/顺序 |
+| 夹爪状态 | `left_gripper/right_gripper` (1) | 同名 (1) | 直接映射；采样范围/闭合方向必须核验 |
+| 下身 | `lower_body` (15) | 同名 (15) | 评测可见；只作为可选输入 |
+| 额外状态 | **不发送** | `left_leg/right_leg`(6+6)、`state_d435`、`state_torso`、`waist_state_joint`、`ee_pose_gripper_torso`、`recomputed_ee_valid` 等 | 推理**不可依赖**；只用于离线标定/辅助标签 |
+| 臂动作 joint 模式 | `action.left_arm/right_arm` (7) | 同名 (7) | control_space=joint 时使用 |
+| 臂动作 ee 模式 | `action.left/right_ee_pose_gripper_base` (6) | 同名 (6) | control_space=ee 时使用 |
+| 夹爪动作 | `action.left_gripper/right_gripper` (1) | 同名 (1) | 直接映射；`action.gripper_controls`(4) 不在评测接口 |
+| 下身动作 | `action.pivot` (7) | `action.pivot`(7)、`action.lower_body`(15)、`action.base_command`(4)、`action.*_leg`(6) | 不假设映射；先用本地端/调试确认；不得输出未核验全零 pivot |
+| 任务指令 | `observation.language` (str，必须 `[0]`) | 训练时的任务指令（待解析 tasks.parquet） | 归一化/同义增强；评测措辞以官方为准 |
 
-## 8. 六分离+记忆报告（续）
+### 1.2 ColorArrangement 的具体数值校验（仅此任务，[S8]）
 
-| 指标 | 定义 |
-|---|---|
-| $S^{thermal}$ | 最高温度、温度越界次数、发热率、散热系数、热回退触发次数 |
-| $S^{reward}$ | 塑形奖励均值、热/时延/努力惩罚占比、潜势函数值 |
-| $S^{realtime}$ | worst-case 响应时间、时延违约率、MPC 分区命中率 |
-| $S^{causal}$ | (继承 2.3) tau、kappa、反门集大小 |
-| $S^{intent}$ | (继承 2.3) 后验熵、准确率、漂移次数、xi |
-| $S^{hardware}$ | (继承 2.3) 确定性比率、定点误差、回退链触发 |
+- 实测夹爪：`left_gripper` ∈ [-0.0302, 4.7867]，`right_gripper` ∈ [-0.0476, 4.7798]；动作夹爪：`action.left_gripper` ∈ [0, 4.5]。**实测与指令不是同一量**（有偏置、噪声，实测甚至超过动作上限），说明接触检测必须用相对残差/停滞 + 滞回，不可用单点硬阈值；闭合方向（0=开还是闭）需从数据核验。
+- `action.pivot`：dim4 恒为 0.15；dim6（height）∈ [0.6921, 0.7400]，均值 0.7378；dim0–3、5 除 `angle_z` 最大 0.8（均值≈5e-5）外基本≈0。**模板示例的全零动作意味着 height=0，不能当安全起点**。先按任务/全局训练集统计求出安全 pivot 先验（如 ColorArrangement 的 dim4≈0.15、height≈0.738），再在调试槽核验语义。
+- 上述只核验了一个任务的一个 repo；动工前对全部 32 repo 抽样/批量核验 `camera_params`、动作范围、pivot 取值、episode 数。
 
-## 9. 实验设计（E349-E356）
+### 1.3 原型 metadata 候选（可过本地校验，非最终配置）
 
-| 实验 | 组别 | 目标 | 判据 |
-|---|---|---|---|
-| E349 热安全 | 热管理 vs 无 | 验证温度不越界 | $P(T_t\le T_{max}\forall t)=1$，越界次数 0 |
-| E350 奖励塑形有效性 | $\pi_{shape}$ vs $\pi_{raw}$ | 验证塑形提升收益且不改最优策略 | $\Delta_{reward}>\tau_{reward}$, p<0.05 |
-| E351 实时保证 | worst-case 时延 | 验证 $T_{cycle}$ | worst-case $\le T_{cycle}$，$P=1$ |
-| E352 热-因果-意图协同 | 全/单一 | 验证协同 | $S_{thc}>0$ |
-| E353 热降频 graceful | 触发热降频 | 验证降级 | 性能下降 $\le15\%$，热安全不降级 |
-| E354 定点热约束满足度 | 定点 vs 浮点 | 验证热约束鲁棒性 | 定点下越界概率 $\le\epsilon_{th}$ |
-| E355 MPC vs 贪心 | MPC vs 单步贪心 | 验证前瞻 | MPC 累积奖励 $\ge$ 贪心，温度峰值更低 |
-| E356 未观测热源敏感性 | $\Gamma_{th}$ 边界 | 验证热因果稳健 | $\Gamma_{th}\ge1.5$ 结论不翻转 |
-
-## 10. 风险声明（迭代）
-
-1. **热模型不匹配**：未观测热源导致 $T_{max}$ 越界；设 **温度硬切断 $T>T_{max}\to\text{SafeHoldCooling}$** 与 **Rosenbaum 边界 $\Gamma_{th}\ge1.5$**
-2. **奖励 hacking**：策略游戏热指标，表面 $T\le T_{max}$ 依赖未建模散热；设 **热惩罚硬项 $\lambda_{th}^{hard}\mathbb{1}[T>T_{max}]$** 与 **独立热传感器硬切断**
-3. **意图误判**：$\xi_{th}=0.6$，低于则保持上一安全动作
-4. **意图漂移**：$\tau_{drift}=0.3$，超出则重估+回退
-5. **因果图误学**：含温度节点的 PC-stable 小样本误学；设 $n_{min}=200$，置信度低用专家先验图
-6. **反事实模拟偏差**：$N_{cf}=3$，超出保持安全动作
-7. **定点量化误差**：$F=16$，$\epsilon_q\le2^{-16}$，累积监控
-8. **资源不足**：热回退链 FullMPC → LUT-MPC → RuleBasedThrottle → SafeHoldCooling
-9. **确定性违背**：热路径零 malloc、固定循环上界、禁中断窗口
-10. **可复现性缺失**：SHA-256 固件哈希 + 热查表/MPC 分区/定点参数随实验发布
-
-## 11. 本轮最大风险
-
-**本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
-
-## 12. 行为克隆集成（产物扩展）
+官方约束：`obs_delta_indices` 偏移均为 ≤0 的 int 且严格递增，0=当前；`language` 必须 `[0]`；`image_resize` 的 key 必须已在 `obs_delta_indices` 中；`action_chunk_size ≥ 1`。[S5]
 
 ```python
-@dataclass
-class BehaviorClonePolicy:
-    """带热安全投影的行为克隆策略 (定义 867)"""
-    name: str
-    bc_model: nn.Module        # 离线训练的 BC 模型
-    kappa_threshold: float     # 热安全置信度阈值
-    alpha: float               # MPC-克隆融合调节参数
-    beta: float                # 热风险调节参数
-    
-    def select_action(self, state: Dict, 
-                      intent: str, 
-                      T_now: float,
-                      thermal: ThermalProfile,
-                      mpc_action: Optional[str] = None,
-                      mpc_confidence: float = 0.0) -> Tuple[str, float]:
-        """选择动作：克隆 -> 投影 -> 融合 MPC"""
-        # 1. 行为克隆预测
-        bc_action, bc_logits = self.bc_model.predict(state, intent)
-        
-        # 2. 热安全投影
-        if bc_action in thermal.causal_lut:
-            ce = thermal.causal_lut[bc_action].get(intent)
-            if ce is not None:
-                heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-                heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-                if not heat_ok:
-                    # 投影至可安全动作集
-                    safe_actions = [a for a in thermal.causal_lut.keys()
-                                   if thermal_safe(fixed_point_dequantize(
-                                       thermal.causal_lut[a][intent].heat_rate_q), 
-                                       T_now, thermal)[0]]
-                    if safe_actions:
-                        bc_action = np.random.choice(safe_actions)
-                    else:
-                        bc_action = "SAFE_HOLD"
-        
-        # 3. 融合 MPC 动作
-        if mpc_action is not None and mpc_confidence > self.kappa_threshold:
-            w_cl = 1.0 / (1.0 + np.exp(-self.alpha * mpc_confidence + self.beta))
-            if np.random.random() < w_cl:
-                return bc_action, w_cl  # 返回克隆动作
-            else:
-                return mpc_action, 1.0 - w_cl  # 返回 MPC 动作
-        return bc_action, 1.0
-```
-
-```python
-def thermal_projection(a_candidate: str, T_now: float,
-                       thermal: ThermalProfile) -> Tuple[str, bool]:
-    """热安全投影：若候选动作违背热约束，投影至最近可安全动作"""
-    heat_rate_q = None
-    for action, ce_data in thermal.causal_lut.items():
-        if intent_top in ce_data:
-            ce = ce_data[intent_top]
-            heat_rate_q = ce.heat_rate_q
-            break
-    if heat_rate_q is None:
-        return a_candidate, True
-    heat_rate = fixed_point_dequantize(heat_rate_q)
-    ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-    return (a_candidate, ok) if ok else ("SAFE_HOLD", False)
-```
-
-## 13. 时空 MPC 扩展（产物扩展）
-
-```python
-def spatio_temporal_mpc_optimize(
-    state: Dict, 
-    intent: str, 
-    thermal: ThermalProfile,
-    spatial_grid: np.ndarray,  # 空间温度场网格
-    H: int = 5,                 # 时域horizon
-    gamma: float = 0.95         # 折扣因子
-) -> Tuple[str, float, np.ndarray]:
-    """时空 MPC：在空间网格上预测温度分布并优化动作序列
-    
-    返回：最优动作、累积奖励、空间温度预测场
-    """
-    from scipy.sparse import diags
-    from scipy.linalg import solve
-    
-    # 1. 离线预计算空间散热算子有限元矩阵
-    K_cool = thermal.cooling_k * np.eye(spatial_grid.size)  # 简化：对角散热
-    
-    # 2. 时空前向模拟
-    action_sequence = []
-    reward_sequence = []
-    temp_predictions = [spatial_grid.copy()]
-    
-    T_cur = spatial_grid.copy()
-    for k in range(H):
-        # 为每个候选动作评分
-        best_action = None
-        best_reward = -np.inf
-        best_temp_next = None
-        
-        for action in thermal.causal_lut.keys():
-            ce = thermal.causal_lut[action].get(intent)
-            if ce is None:
-                continue
-            
-            heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-            
-            # 时空温度预测：T_{t+1} = T_t + tau_th(a)dt - K_cool * (T_t - T_amb) * dt
-            T_next = T_cur + heat_rate * thermal.dt - K_cool * (T_cur - thermal.t_ambient) * thermal.dt
-            T_next = np.clip(T_next, 0, thermal.t_max + 10)  # 边界限制
-            
-            # 热安全检查
-            if np.max(T_next) > thermal.t_max:
-                continue
-            
-            # 塑形奖励计算
-            R = fixed_point_dequantize(ce.reward_q)
-            score = R * ce.confidence * np.random.random()  # 简化的意图置信度权重
-            
-            if score > best_reward:
-                best_reward = score
-                best_action = action
-                best_temp_next = T_next
-        
-        if best_action is None:
-            break  # 无可行动作，提前终止
-        
-        action_sequence.append(best_action)
-        reward_sequence.append(best_reward)
-        temp_predictions.append(best_temp_next)
-        T_cur = best_temp_next  # 更新状态用于下时刻
-    
-    # 3. 累积奖励
-    cumulative_reward = sum(gamma**k * r for k, r in enumerate(reward_sequence))
-    
-    # 4. 返回最优第一步动作和温度预测
-    return best_action if action_sequence else "SAFE_HOLD", cumulative_reward, \
-           np.array(temp_predictions)
-```
-
-## 14. 增强版 ABBA 实验框架（产物扩展）
-
-```python
-@dataclass
-class ABBAResultTCIRExtended:
-    """增强版 TCIR ABBA 实验结果"""
-    module_name: str
-    group_a_mean: float
-    group_b_mean: float
-    cohens_d_thermal: float
-    cohens_d_reward: float
-    cohens_d_mpc: float
-    cohens_d_all: float
-    cohens_d_bc: float           # 新增：行为克隆效应
-    synergy_thermal_causal_intent: float
-    synergy_spatial_thermal: float  # 新增：时空协同效应
-    thermal_safe: float
-    determinism: float
-    worst_case_exec_us: float
-    bc_improvement: float        # BC vs baseline 的改进幅度
-    spatial_grid_hit_rate: float  # 空间网格命中率
-
-
-def abba_experiment_tcir_extended(
-    module_name: str,
-    group_b: np.ndarray,           # baseline GFA-FedDHAS 2.3
-    group_thermal: np.ndarray,     # + 热管理
-    group_reward: np.ndarray,      # + 奖励设计
-    group_mpc: np.ndarray,         # + 实时 MPC
-    group_all: np.ndarray,         # 热 + 奖励 + MPC
-    group_bc: np.ndarray,          # + 行为克隆
-    max_temps: np.ndarray,         # 每轮最高温度
-    exec_times: np.ndarray,        # 每轮执行时长 (us)
-    t_max: float,
-    spatial_grid_dims: Tuple[int, int] = (10, 10),
-) -> ABBAResultTCIRExtended:
-    d_thermal = cohens_d(group_thermal, group_b)
-    d_reward = cohens_d(group_reward, group_b)
-    d_mpc = cohens_d(group_mpc, group_b)
-    d_all = cohens_d(group_all, group_b)
-    d_bc = cohens_d(group_bc, group_b)  # 新增
-    
-    # 热-因果-意图协同 (定义 854)
-    synergy = (np.mean(group_all) - np.mean(group_thermal)
-               - np.mean(group_reward) - np.mean(group_mpc)
-               + np.mean(group_b))
-    
-    # 时空协同效应 (新增)
-    # 计算空间温度场预测误差的降低
-    spatial_errors_baseline = np.mean(np.max(max_temps_baseline - t_max, 0))
-    spatial_errors_all = np.mean(np.max(max_temps_all - t_max, 0))
-    synergy_spatial = spatial_errors_baseline - spatial_errors_all
-    
-    # 热安全：温度不越界
-    thermal_safe = float(np.all(max_temps <= t_max))
-    determinism = float(np.allclose(exec_times, exec_times[0]))
-    worst_case = float(np.max(exec_times))
-    bc_improvement = float(np.mean(group_bc) - np.mean(group_b))
-    
-    # 空间网格命中率（简化版：预测温度超限网格占比）
-    spatial_hit_rate = float(np.mean([np.max(T_pred) > t_max/2 
-                                        for T_pred in spatial_grid_predictions]) / 
-                              len(spatial_grid_predictions))
-    
-    return ABBAResultTCIRExtended(
-        module_name=module_name,
-        group_a_mean=np.mean(group_all), group_b_mean=np.mean(group_b),
-        cohens_d_thermal=d_thermal, cohens_d_reward=d_reward,
-        cohens_d_mpc=d_mpc, cohens_d_all=d_all,
-        cohens_d_bc=d_bc,  # 新增
-        synergy_thermal_causal_intent=synergy,
-        synergy_spatial_thermal=synergy_spatial,  # 新增
-        thermal_safe=thermal_safe, determinism=determinism,
-        worst_case_exec_us=worst_case,
-        bc_improvement=bc_improvement,
-        spatial_grid_hit_rate=spatial_hit_rate
-    )
-```
-
-## 15. 定点热约束验证工具（产物扩展）
-
-```python
-def verify_fixed_point_thermal_constraint(
-    actions: List[str],
-    intents: List[str],
-    data: List[Dict],
-    thermal: ThermalProfile,
-    epsilon_th: float = 0.05,
-    frac_bits: int = 16,
-) -> Dict[str, any]:
-    """验证定点量化下的热约束满足度 (对应定义 854 E354)
-    
-    检查：在定点精度下，热安全约束是否以概率 1-epsilon_th 满足
-    """
-    results = {
-        'total_actions': len(actions),
-        'constrained_actions': 0,
-        'violation_probability': 1.0,
-        'per_action': {},
-    }
-    
-    for action, intent in zip(actions, intents):
-        # 估计因果效应
-        ce = estimate_causal_effect_do_thermal(
-            action, intent, data, 
-            backdoor_set=['Z'],  # 后门集
-            thermal=thermal,
-            n_bootstrap=50,
-        )
-        
-        # 定点量化热率
-        heat_rate_q = ce.heat_rate_q
-        heat_rate = fixed_point_dequantize(heat_rate_q, frac_bits)
-        
-        # 预测温度下一时刻
-        T_next = predict_next_temp(
-            thermal.t_safe,  # 使用安全温度作为初始
-            heat_rate,
-            thermal,
-        )
-        
-        # 检查约束满足
-        constrained = T_next <= thermal.t_max
-        
-        per_entry = {
-            'heat_rate_q': heat_rate_q,
-            'heat_rate_fp': heat_rate,
-            'T_next_pred': T_next,
-            't_max': thermal.t_max,
-            'constrained': constrained,
-        }
-        results['per_action'][f"{action}_{intent}"] = per_entry
-        
-        if constrained:
-            results['constrained_actions'] += 1
-    
-    # 计算违背概率 (蒙特卡洛采样)
-    violation_counts = 0
-    for _ in range(200):  # Monte Carlo 采样
-        sampled_data = np.random.choice(data, size=len(data), replace=True)
-        for action, intent in zip(actions, intents):
-            heat_rate_q = fixed_point_quantize(
-                float(np.mean([r.get('heat_rate', 0.0) for r in sampled_data
-                               if r.get('action') == action]) or 0.0))
-            heat_rate = fixed_point_dequantize(heat_rate_q, frac_bits)
-            T_next = predict_next_temp(thermal.t_safe, heat_rate, thermal)
-            if T_next > thermal.t_max:
-                violation_counts += 1
-    
-    results['violation_probability'] = violation_counts / 200
-    results['within_tolerance'] = results['violation_probability'] <= epsilon_th
-    
-    return results
-```
-
-## 16. 热-因果-意图-行为克隆闭环验证（产物扩展）
-
-```python
-def verify_hci_bc_closed_loop(
-    test_duration_s: float = 300.0,
-    dt: float = 0.01,
-    t_max: float = 80.0,
-    t_safe: float = 75.0,
-    scenario: str = "mixed",  # "light", "moderate", "heavy"
-) -> Dict[str, any]:
-    """验证热-因果-意图-行为克隆闭环系统
-    
-    运行指定时长的闭环测试，验证所有安全保证
-    """
-    from datetime import datetime
-    import hashlib
-    
-    # 1. 初始化系统组件
-    thermal = ThermalProfile(
-        name="test_hci_bc",
-        t_max=t_max,
-        t_safe=t_safe,
-        t_ambient=25.0,
-        cooling_k=0.1,
-        dt=dt,
-        max_heat_rate=5.0,
-    )
-    
-    # 2. 轨迹记录
-    log_records = []
-    temperatures = []
-    actions_taken = []
-    intents_inferred = []
-    safety_violations = 0
-    fallback_triggers = 0
-    
-    # 3. 主循环
-    num_steps = int(test_duration_s / dt)
-    T_now = thermal.t_ambient  # 从环境温度开始
-    
-    for step in range(num_steps):
-        # 模拟观测
-        obs = {'jump_rate': np.random.exponential(0.1),
-               'event_rate': np.random.poisson(1)}
-        
-        # 意图推断
-        intent_top, intent_prob = infer_intent(obs)  # 简化
-        
-        # 读取温度
-        # T_now = read_temperature_sensor()  # 硬件读取
-        
-        # 热感知因果效应查表
-        best_action = None
-        best_score = -np.inf
-        for action in thermal.causal_lut.keys():
-            ce = thermal.causal_lut[action].get(intent_top)
-            if ce is None:
-                continue
-            if ce.confidence < 0.5:
-                continue
-            heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-            heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-            if not heat_ok:
-                continue
-            R = fixed_point_dequantize(ce.reward_q)
-            score = R * ce.confidence * intent_prob
-            if score > best_score:
-                best_score = score
-                best_action = action
-        
-        if best_action is None:
-            best_action = "SAFE_HOLD"
-            fallback_triggers += 1
-        
-        # 执行动作（模拟）
-        # executed, T_now = execute_action_hardware(best_action)
-        
-        # 简化模型：更新温度
-        heat_rate = 3.0  # 简化假设
-        T_now = T_now + heat_rate * dt - thermal.cooling_k * (T_now - thermal.t_ambient) * dt
-        T_now = max(T_now, thermal.t_ambient)
-        
-        # 记录
-        temperatures.append(T_now)
-        actions_taken.append(best_action)
-        intents_inferred.append(intent_top)
-        
-        # 安全检查
-        if T_now > t_max:
-            safety_violations += 1
-            break
-        
-        # 记录日志
-        record = {
-            't': step,
-            'temperature': T_now,
-            'intent': intent_top,
-            'action': best_action,
-            'thermal_safe': T_now <= t_max,
-        }
-        log_records.append(record)
-    
-    # 4. 汇总结果
-    result = {
-        'test_duration_s': test_duration_s,
-        'total_steps': num_steps,
-        'steps_executed': step + 1,
-        'max_temperature': max(temperatures),
-        'temperature_violations': safety_violations,
-        'fallback_triggers': fallback_triggers,
-        'success': safety_violations == 0,
-        'temperature_traj': np.array(temperatures),
-        'action_traj': actions_taken,
-        'intent_traj': intents_inferred,
-        'log_records': log_records,
-        'sha256_firmware': hashlib.sha256(
-            f"hci_bc_{test_duration_s}_{dt}_{t_max}".encode()
-        ).hexdigest()[:8],
-    }
-    
-    return result
-```
-
-## 17. 跨轮固件可验证性元数据（产物扩展）
-
-```json
-{
-  "firmware_version": "GFA-FedDHAS-2.4.0",
-  "sha256_hardware_hash": "a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
-  "thermal_model_version": "v8.2.1",
-  "mpc_partition_hash": "d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a0",
-  "reward_shaping_fp_bits": 16,
-  "reward_shaping_quantization_error": 2^{-16},
-  "causal_lut_last_updated": "2026-12-27T10:30:00Z",
-  "intent_model_hash": "b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6b7c8d9e0f1a2b3c4d5e6",
-  "bc_model_hash": "c7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f",
-  "spatial_grid_resolution": [10, 10],
-  "kernel_fixed_point_format": "Q15.16",
-  "determinism_guarantee": {
-    "zero_malloc": true,
-    "fixed_loop_bound": 128,
-    "interrupt_free_window": 1000,  // us
-    "worst_case_exec_us": 850,
-  },
-  "fallback_chain": [
-    "FullMPC",
-    "LUT-MPC",
-    "RuleBasedThrottle",
-    "SafeHoldCooling"
-  ],
-  "risk_assurances": {
-    "rosenbaum_gamma_th": 1.5,
-    "epsilon_th": 0.05,
-    "xi_threshold": 0.6,
-    "kappa_threshold": 0.7,
-  },
-  "reproducibility": {
-    "experiment_log": "logs/tcir_exp_20261227.md",
-    "data_partition": "data/partition_20261227/",
-    "results_output": "results/tcir_20261227/",
-    "deposition": "zenodo/10.5281/zenodo.14738902",
-  }
+OBS_DELTA_INDICES = {
+    "observation.language": [0],
+    "observation.images.cam_left_high": [-10, -5, 0],
+    "observation.images.cam_right_high": [-10, -5, 0],
+    "observation.images.cam_left_wrist": [-2, -1, 0],
+    "observation.images.cam_right_wrist": [-2, -1, 0],
+    "observation.state.left_arm": [-4, -2, 0],
+    "observation.state.right_arm": [-4, -2, 0],
+    "observation.state.left_ee_pose_gripper_base": [-4, -2, 0],
+    "observation.state.right_ee_pose_gripper_base": [-4, -2, 0],
+    "observation.state.left_gripper": [-8, -4, -2, -1, 0],
+    "observation.state.right_gripper": [-8, -4, -2, -1, 0],
+    "observation.state.lower_body": [-4, -2, 0],
 }
+IMAGE_RESIZE = {
+    "observation.images.cam_left_high": [240, 320],
+    "observation.images.cam_right_high": [240, 320],
+    "observation.images.cam_left_wrist": [160, 160],
+    "observation.images.cam_right_wrist": [160, 160],
+}
+ACTION_CHUNK_SIZE = 4
 ```
 
-XuAN_EOF
+说明：这是 **E1 消融的起点**（双速率叠帧，共 12 帧图像/次调用），不是定稿。`T_a` 在 1/2/4/8 间实测选择；若模型时延允许，优先更小 `T_a` 以缩短接触门控的块间盲区，或把块内动作设计成保守慢速。是否叠 3 帧头图/4 帧夹爪等，全由 E1/E3 的收益/时延/带宽数据决定。每次返回动作必须为 `(T_a, dim)` 的 `numpy.float32`，并携带 `meta.token`。
+
+### 1.4 本地验证流程（必须先于模型接入）
+
+```bash
+pip install -r /tmp/opencode/unibot_submission/requirements.txt
+# 终端 A（2026-12-27 模板示例，替换为实际端口时按 N 递增）
+UNIBOT_SUBMISSION_TOKEN=dev-token UNIBOT_CONTROL_SPACE=joint \
+  python /tmp/opencode/unibot_submission/example/run_server.py 8765
+# 终端 B
+UNIBOT_SUBMISSION_TOKEN=dev-token \
+  python /tmp/opencode/unibot_submission/example/run_client.py
+```
+
+扩展到 2–3 个端口时，同时跑多个 `policy` 进程/客户端，验证各端口 `reset()` 互不污染；`ExampleEnv` 的 ActionError 必须为零。测试的 `control_space` 分别取 `joint` 与 `ee`，并对动作形状、dtype、token、NaN/Inf、pivot 先验、时间维连续性做自定义校验（在模板校验之上）。
+
+## 2. 原型总架构（v0，对应 I1/I3/I4/I6）
+
+```text
+评测 obs（12 个可见 key，双速率叠帧）
+   │
+   ├─ schema adapter（相机别名、尺寸、时序检查、pivot/夹爪归一化）
+   │
+   ├─ 基座策略（I6：VLA/适配器；control_space 固定为 joint 或 ee）
+   │       └─ 输出 T_a 步动作块
+   │
+   ├─ I1 接触/阶段头（夹爪指令 vs 实测开口、双臂关节/末端差分、腕部视觉）
+   │       └─ 阶段：APPROACH→CLOSE→CONTACT_SUSPECTED→GRASP_VERIFIED→TRANSFER→PLACE→RELEASE
+   │
+   ├─ I2（可选，门控开关）双目深度 + 腕部近景几何 token → 阶段/基座/残差特征
+   │
+   ├─ I3 进度验证器（弱监督，仅检查点选择/高置信恢复；不直接当 reward）
+   │
+   ├─ I7（可选，默认只记录）残差/场景突变检测 → 高置信 hold/微退
+   │
+   ▼
+动作 wrapper：安全 pivot 先验 → 接触门控 → 动作限幅/块边界平滑 → 干扰守卫
+   │
+   ▼
+返回合法动作 dict（含 meta.token、夹爪、pivot、臂 joint 或 ee pose）
+   │
+   ▼
+PolicyService（每端口独立状态，WebSocket+msgpack+JPEG）
+```
+
+**原型模块清单（建议代码目录，尚未创建）**
+
+```text
+unibot_proto/
+  adapters/schema.py          # eval↔dataset key/动作映射、校验
+  adapters/stereo.py          # camera_params 读取、深度/投影（I2）
+  contact/signals.py          # 夹爪/末端特征与弱标签生成
+  contact/state_machine.py    # I1 状态机与动作门控
+  policies/unibot_policy.py   # metadata/get_action/reset，包装基座
+  eval/replay.py              # HF 数据→评测格式，离线非闭环测试
+  eval/latency.py             # get_action 时延、payload、平滑度统计
+  serving/ports.py            # 多端口/N 端口，状态隔离
+  experiments/log.md          # 版本化实验账本（I5）
+```
+
+## 3. I1 接触门控双臂状态机（核心原型）
+
+### 3.1 可用信号与特征（只用评测端可见 key）
+
+在每个 `get_action` 调用（块边界 k）可从 obs 历史计算：
+
+- 夹爪：`gL_meas, gR_meas`（`observation.state.left/right_gripper`）；上一动作块中对应执行时刻的指令 `g*_cmd`（需按执行步索引跟踪；若块尚未执行完，使用对应步的指令）；一阶/二阶差分 `dg_meas`、指令-实测残差 `r = g_meas - g*_cmd`（方向待数据核验）、残差变化、停滞计数（连续 |dg| 小）。
+- 双臂/末端：`qL, qR`、`pL, pR = (xyz, rpy)`；`Δp`、竖直位移、速度、夹爪间距变化、关节跟踪误差。
+- 视觉：双腕 `cam_left/right_wrist` 的帧差/光流/接触区变化（及可选 I2 深度）；头相机用于场景/目标定位。
+- 语言：当前任务指令（供目标/阶段先验，非关键）。
+- 外部：若用 I2，则夹爪附近的立体深度/目标物体 ROI 置信度。
+
+### 3.2 阶段与动作门控规则（设计稿）
+
+| 阶段 | 进入条件（弱监督，最终以 E2 校准） | 对动作块的限制/修正 |
+|---|---|---|
+| APPROACH | 空闲/夹爪打开，EE 朝目标移动 | 放行基座；末端速度超训练分位数时限幅 |
+| CLOSE/PRE_CONTACT | 基座给出闭合指令，夹爪开始闭合，尚未出现接触停滞 | 放行闭合；抑制大幅抬升/横移（按任务允许的接近速度） |
+| CONTACT_SUSPECTED | 闭合过程中实测开口停滞、`g_meas - g_cmd` 偏离、腕部视觉变化 | 保持闭合目标；禁止大于阈值的抬升/旋转 |
+| GRASP_VERIFIED | CONTACT_SUSPECTED 后抬升/移动时实测开口仍保持（未塌回闭合基线）+ 双腕视觉保持夹持 | 允许基座转移动作；持续夹紧门控，禁止提前张开 |
+| TRANSFER/PLACE | 阶段分类器置信度高，EE 接近目标位姿 | 放行；限制异常大幅加速 |
+| RELEASE | 到位信号（深度/视觉/基座输出一致）+ 稳定 | 允许张开；若置信度低则保持并等待下一块 |
+| MISS/RETRY | 抬升时开口塌回空夹基线或夹持丢失 | 停止抬升、重开/微退/重试（或交回基座）；禁止输出全零动作 |
+| HOLD/RETREAT | I7 高置信干扰/跟踪残差超阈 | 限速保持/小幅回退，保持已取得进度；动作连续平滑 |
+
+阶段分类器：先用规则（滞回 + 连续 N 帧确认）做 v0，再训练轻量 GRU/TCN 输出阶段概率（输入窗口≈1–2 秒；可用 5 帧夹爪/4 帧运动学）；与规则做一致性检查。阈值需在数据中按任务/夹爪校准：每只夹爪标定“空载闭合基线”与“夹持不同物体宽度范围的分布”；噪声下要求高置信才门控，否则默认放行基座（fail-open），防止误阻断。
+
+### 3.3 伪代码（策略 wrapper 逻辑）
+
+```python
+class UniBotPolicy:
+    def reset(self):
+        self.contact = ContactStateMachine()
+        self.progress = ProgressVerifier()
+        self.interference = InterferenceGuard(enabled=False)
+        self.last_action = None
+        self.last_chunk_cmd_grippers = None
+
+    def get_action(self, obs):
+        self.validate_obs(obs)
+        feats = contact_features(obs, self.last_chunk_cmd_grippers)
+        contact = self.contact.update(feats, obs)
+        kinematics = kinematics_features(obs)
+        block = self.base_policy.predict(obs)        # 形状 (T_a, dim)
+        block = apply_safe_pivot_and_gripper_prior(block)
+        block = self.contact_gate(block, contact, kinematics)
+        block = self.progress_guard(block, obs, contact, self.progress)
+        block = self.interference.guard(block, obs) if self.interference.enabled else block
+        block = smooth_block_boundary(block, self.last_action)
+        block = clip_to_training_ranges_and_finite(block)
+        self.last_action = block[-1]
+        self.last_chunk_cmd_grippers = extract_gripper_commands(block)
+        return wrap_with_token(block)
+```
+
+说明：`self.base_policy` 只依赖评测可见 key；`apply_safe_pivot_and_gripper_prior` 绝不能输出未核验的全零 pivot；`smooth_block_boundary` 主要限制块首相对上次末步的跳变，而不是把动作平均到失去接触力。块内（T_a>1 且无逐步观测）的修正在块边界做**下一块**的门控，当前块内只通过保守轨迹（慢速接近、闭合后才小幅抬升在下一块执行）间接实现；这是 T_a 取 1–4 的主要理由。
+
+### 3.4 映射到官方接口与复盘点
+
+- 输入 key 全部合法；夹爪动作 key 为 `action.left_gripper`、`action.right_gripper`；若 `control_space=joint`，修改 `action.left_arm/right_arm` 的块；若 `ee`，修改对应 `*_ee_pose_gripper_base`；`action.pivot` 写入安全先验；每步返回 `meta.token`。
+- `reset()` 必须清空状态机、进度缓存、视觉帧差缓存、last_action，确保 N 端口互不污染。[S5]
+- 复盘日志：每 episode 记录阶段序列、门控触发次数、suppress 抬升/张开次数、误触发、最终动作与观测的残差、是否出现 NaN/越界。
+
+## 4. I4 时延、抖动、动作块与端口服务设计
+
+### 4.1 约束与测量项
+
+- 接口逐次调用并记录响应时延与内容；组委会可能同时看时延波动/动作统计。[S5]
+- 实际**控制频率未公开**。数据为 30 fps（单步 33.3 ms）；在 30 Hz 假设下，`T_a=8` 对应 8 帧≈267 ms，`T_a=4`≈133 ms。若评测端每步都调用 `get_action`，单次预算仅≈33 ms。**必须以官方手册/首次调试实测确认调度**，不能把 30 Hz 当已核实规则。[S7][S5]
+- 本地测量项：每次 `get_action` 的 wall-clock p50/p95/p99、p99/p50、max、payload bytes、msgpack/JPEG 解码耗时、推理耗时、动作块相邻事件抖动、跨 chunk 首步跳变、NaN/Inf/离群比例。
+- 暂定选择条件（待基线后校准）：①在确认的调用预算内 `p99 ≤ 0.8 × 预算`；②`p99/p50 ≤ 1.3`；③无超时/断连；④动作跨块跳变不超过训练动作分位数阈值；⑤多条端口并发时每端口 `reset` 隔离且无互相阻塞。
+- 如果使用重型基座（如 14B DreamZero 7Hz 的公开设定[S11]）超出预算：先降到 4B–7B/量化/LoRA 可承受方案，或缩小输入叠帧/resize，而不是用动态早停/可变 batch 制造抖动。
+
+### 4.2 减小抖动与带宽的具体做法
+
+- 固定输入形状、固定计算图（TorchScript/ONNX/TensorRT/编译后模型），启动时预热充分；禁止按观测动态改变 batch、动态选择分支、运行时重新编译；模型/权重/token 在服务启动时加载。
+- 用 `obs_delta_indices` 选择最小 key，及时分组：头相机低频叠帧（如 3 帧）、腕相机/夹爪高频（3–5 帧）；`image_resize` 减少解码/计算/传输（头 240×320、腕 160×160 起步，消融 128–224）。
+- `action_chunk_size`：小 `T_a` 缩短闭环盲区但增加请求频率；候选 1/2/4/8 逐一测。若控制调度是“队列执行块，随后调用”，增大 T_a 可摊薄推理成本；若评测端仍频繁轮询，则需压单次推理时延。两种情形均以实测为准。
+- 动作块边界：只做保守限幅/线性过渡，禁止对关节/夹爪做重度平滑导致抓取延迟；检查动作向量各维度的量纲/范围，防止异常值污染动作统计。
+- 多端口：原型先用**每端口独立进程**（最稳、但占 N 份显存）；若显存不够，共享推理后端时必须：独立每端口连接/状态对象、每端口 `reset` 隔离、公平并发队列、预热后不做动态 batch 或 batch 仅做确定性小集合；压测 N=2/3 并发并看 p99 是否暴涨。端口数按官方最终给出的 N 配置（`8765..8765+N-1`），不能在 N 未明时少开/多开。
+
+### 4.3 本地时延基准协议（E1）
+
+1. 先用模板 `ExamplePolicy` + `run_client.py` 建立网络/编解码基线（JPEG 解码、msgpack）。
+2. 接入真实基座（无动作执行/随机离线 obs），用本地回放循环喂固定 obs 形状与帧栈，测 200+ 次调用（含冷启动前 10 次单列）。
+3. 扫描 `T_a ∈ {1,2,4,8}` 与两套叠帧/resize；记录 payload、p50/p95/p99、p99/p50、首步/稳态差。
+4. 2–3 端口并发重复；报告各端口隔离性；选配置进入 E3/E7。
+5. 真机/官方调试时复测并回填（GPU/网络/负载会变）。
+
+## 5. I2 立体 + 腕部几何融合规格（可开关、后置投入）
+
+### 5.1 标定与坐标
+
+- ColorArrangement `info.json` 提供 `head_stereo`：`rectified: true`、左右 `camera_matrix_*`、`dist_coeffs_*`、`R`、`T`（T≈[-56.48, 1.42, -1.41] mm → 基线≈56.48 mm）。这不是“任意两个 RGB 相机”，而是已校正双目对；[S7]
+- 评测观测 `cam_left_high/cam_right_high` 是否就是这对图像，必须先用样本比对/首次调试确认。
+- 深度：按 info.json 的 K/R/T 做校正/视差（推荐用 `cv2.stereoRectify`/`reprojectImageTo3D` 或等价方法，用置信度掩码过滤）；透明/反光/低纹理物体（注射器、杯子、耳塞等）会失效，输出深度置信度，低置信回退 RGB/单目特征。
+- 腕部：info.json 有 color 内参与畸变，但**没有腕相机→EE 的外参**；需离线手眼标定或从数据 `state_d435`/EE/torso 状态估计（这些状态在评测端不发送，只用于离线）；标定完成后冻结，不在线自更新。
+- 头相机→基座外参也不在评测观测中；需离线标定冻结。评测端只给状态（臂/EE/lower_body），不要依赖 `state_d435`。
+
+### 5.2 融合产物与落点
+
+- 方案 A（低风险）：深度+置信度图缩到低分辨率，与腕部近景在夹爪 ROI 生成 3D 点/物体中心/接触高度特征，送入 I1 阶段头或 I3 进度头，不改变基座输入格式。
+- 方案 B（中风险）：把 3D token/深度 token 作为基座额外输入（可复用 MolmoAct2-Think 的 depth-token 推理思路[S10]），需训练/适配、改动视觉编码器。
+- 先做 A 并做 E4 消融，只有 A 有收益/成本可控才考虑 B。
+- 频率：每 chunk 边界或每 2–3 步更新一次，缓存；避免每步对 4 路图像都跑深度。
+- 评估：位置/背景/干扰物代理切片上的阶段检测与成功代理（无真机时只作非闭环验证），并记录时延增量。
+
+## 6. I3 弱监督进度验证器规格
+
+- 目标输出：阶段概率（6–8 类）+ 粗粒度进度（0–1，或已完成阶段比例），输入只用评测可见 key（夹爪/臂/EE/lower_body/腕部低维特征，可选 I2 几何）。
+- 弱标签构造：从演示轨迹的夹爪指令-实测差、EE 垂直位移、腕部帧差/光流、任务阶段规则生成阶段标签；小样本人工抽检/视频校对；found34 社区 phase 标签仅作外部定性对照（先确认许可证/时效），不作为官方真值。[S9]
+- 训练：小 GRU/TCN/MLP（≤1–5M 参数），episode 级划分；输出校准后的置信度。
+- 使用边界：
+  - **允许**：离线选择 checkpoint、选出信息量大的失败片段、在推理中触发高置信的“等待/重夹/不要提前松开”规则、验证器用于 E7 调试切片。
+  - **禁止/避免**：把进度 proxy 直接当训练 reward 去最大化；按隐藏步骤分猜测调参；让验证器单独覆盖基座。
+- 评估：留出 episode 阶段一致率/接触检测延迟/误报、与动作分布检查；只有 E7 确认对官方成功/步骤分至少不伤害、且有增益才保留。
+
+## 7. I6 训练配方与数据管线
+
+### 7.1 基座候选与算力分层
+
+- 第一候选（若资源允许）：Unitree 自家 G1 相关开源基座 UnifoLM-VLA-0 / UnifoLM-WLA-1.0 + LoRA/适配器，先验证 G1/Dex1 接口与本任务数据。[S13]
+- 第二候选：MolmoAct2（Apache 2.0；公开代码/权重需核对版本与显存）；其部署形态/图像输入与双腕+头四路相机的适配需改造。[S10]
+- 第三候选：Wall-OSS-0.5（4B 级）、π0.5、GR00T N1 系列作为对照或备选；DreamZero（14B、7Hz 公开数字）暂不作为第一原型，除非 E1 实测时延/显存/稳定性均过关。[S11][S12][S14]
+- 算力未知：先跑通小规模 LoRA/适配器与 schema，再决定是否全参微调；没有算力时不从零训练大模型；记录每个基座的权重许可证与版本。
+
+### 7.2 训练数据与动作映射
+
+- 读取 HF 32 任务 LeRobot v3（先下 4–8 个代表性任务：2 个接触密集 + 1 个放置/堆叠 + 1 个插拔/精细；按任务/视角下载，勿盲拉全量）。
+- 只用评测可见观测 key 作为策略输入（相机别名重命名后）；额外 key 只作离线标定/弱标签。
+- 标签：
+  - `control_space=joint`：目标为 `action.left_arm/right_arm`(7+7)、`action.left/right_gripper`、`action.pivot`（安全先验/验证后目标）；
+  - `control_space=ee`：目标为 `action.left/right_ee_pose_gripper_base`(6+6)、夹爪、pivot；
+  - 不直接使用 `action.gripper_controls`、`action.lower_body` 作为评测动作，除非确认与评测 pivot/gripper 的映射；
+  - 夹爪动作范围/方向先统计核验；pivot 每任务统计（例：ColorArrangement dim4≈0.15、height≈0.738）作为安全先验与越界裁剪参考。
+- 数据课程（I6）：以 I1 弱标签或规则分段；对接触过渡/闭合/抬升/释放帧重采样（phase-balanced），同时保留至少 30–50% 均匀采样与长时任务片段，防分布偏移；任务级上采样稀有/低分任务（如 PlugCharger、SyringeWaterTransfer、RemovePinnedNote），每任务最大权重封顶防过拟合。
+- 语言：安装 pyarrow 解析 tasks.parquet；收集同义指令模板（名称变体已知：StackCups/Stack Cups、StorePaddle/Store Racket 等）；训练时做同义替换/扰动，避免只记固定字符串；评测指令措辞未知，以鲁棒为目标。
+- 归一化/裁剪：统计量只在训练集算（逐任务或全局），推理端保存；动作 clip 至训练分位数（如 1%–99%），pivot 用统计安全值；输出严格 float32、有限值。
+- 划分：按 episode 做整体留出（episode 级，禁止帧级泄漏）；多 seed；若基座可能见过公开挑战数据，明确本地分数有污染，不当官方泛化证据。[S6]
+
+### 7.3 第一阶段原型基线（建议）
+
+- B0：直接回放/基座零样本（只做 schema 映射与动作校验，不执行真机）。
+- B1：B0 + 安全 pivot 先验/夹爪限幅/动作合理性检查。
+- B2：B1 + I1 规则状态机 wrapper（零训练，先验证接口）。
+- B3：B2 + 轻量阶段分类器（I1）与小规模 LoRA（I6）。
+- 每级只改一个变量，用 E3/E7 对比；若接口/时延不允许，回退到简单版本。
+
+## 8. I5 迭代验证协议与实验矩阵
+
+### 8.1 评测层次与门槛
+
+| 层 | 测什么 | 前置 | 通过/停止条件（暂定） |
+|---|---|---|---|
+| L0 本地 schema | 观测/动作/key/token/shape/dtype/端口隔离 | 无 | 两个 control_space 均零 ActionError；reset 无串状态 |
+| L1 时延/传输 | p50/p95/p99、p99/p50、payload、并发 | L0 | 落入确认的控制预算；p99/p50≤1.3；无超时；否则换配置/降模型 |
+| L2 离线非闭环 | 阶段检测/动作分布/检查点/几何消融/动作平滑 | L0+L1 | 至少 2 个非闭环指标有稳定收益且不退化；不宣称闭环成功 |
+| L3 官方单任务调试 | 不计分单任务闭环成功/步骤分/失败视频 | L0–L2 + 账号/token/时段 | 2 个代表性任务上相对基线稳定增益或至少无损；冻结配置复现 |
+| L4 计分多任务 | 32 任务排行榜成功率+步骤分 | L3 + 官方排期 | 只在 L3 通过后申请；结果回填并驱动下一轮假设 |
+
+### 8.2 实验表
+
+| ID | 假设 | 对照/变量 | 环境与数据 | 指标 | 通过条件（暂定） | 失败后动作 |
+|---|---|---|---|---|---|---|
+| E0 | 评测 schema 可被完整映射与校验 | 模板空策略→回放策略；joint/ee | 本地 `run_server`/`run_client` + 数据 obs 适配器 | ActionError 数、shape/dtype、key 集合、reset 隔离 | 零拒绝；动作/观测完全符合模板；相机映射经首批样本确认 | 修适配器；不训练 |
+| E1 | 小 `T_a` 与双速率叠帧能在预算内稳定时延 | T_a∈{1,2,4,8}；叠帧/分辨率；统一 vs 双速率 | 本地服务，真实/回放 obs | p50/p95/p99、p99/p50、payload、动作块跳变、显存/端口数 | 满足预算样例与 p99/p50≤1.3；确定 1 个默认配置 | 降规模/换基座/减小 resize/降低 T_a 频率 |
+| E2 | 接触阶段可从可见信号估计 | 规则阈值 vs 轻量 TCN/GRU；参数消融 | 4–8 任务数据 + 社区标签定性对照 | 阶段一致率、接触检测延迟、误报率、每任务方差 | 留出 episode 上阶段/接触指标稳定且误报可控；阈值校准 | 保持规则/仅用于离线检查点 |
+| E3 | I1 门控能减少接触失败、提升任务进度 | 基座 vs +I1 规则 vs +I1 学习头；多 seed | 真机/官方单任务调试（首选） | 成功率/步骤分、抓空/滑脱/提前抬升计数、视频复核 | 在 2 个接触密集任务上相对基座有方向一致增益（统计上非偶然） | 关闭学习头/退规则；只保留离线 |
+| E4 | 立体+腕几何在位置/背景/干扰物上优于 RGB | RGB vs RGB+深度特征 vs 不同频率 | 离线代理切片 + 可选调试 | 阶段/定位误差、切片差异、时延增量、深度置信度分布 | 在至少 1 个泛化代理轴上稳定增益且时延可承受 | 放弃 I2 或仅保留低置信辅助 |
+| E5 | 阶段平衡课程/schema 对齐优于均匀训练 | uniform vs phase-balanced；pivot 先验；LoRA 规模 | 留出 episodes；先非闭环动作/阶段 | 动作误差、接触阶段指标、无退化检查 | 不伤害均匀/长时任务，有增益 | 调回均匀采样比例；先修 schema |
+| E6 | 干扰检测可降碰撞且低误报 | 无检测 vs 合成遮挡/目标准入 | 合成干扰 + 正常数据 | 误报率、检测延迟、伪 hold 比例 | 正常数据误报近零、干扰可检出 | 默认仅记录不接管（I7 暂缓） |
+| E7 | I1/I3 在官方调试槽上有效 | 冻结的基座 vs 候选（同任务、同 seed/设置） | 平台不计分单任务调试（2 个任务） | 官方成功率、步骤分、失败类型、交互时延 | 至少不降且 1 项有增益/失败类型显著减少；接口零错误 | 回到离线分析；不冲 32 任务 |
+
+### 8.3 官方调试槽使用纪律（I5）
+
+1. 通过 `challenge_support@unitree.com` 完成注册、获取 token 与参赛手册；确认 N、频率、调度与步骤分/失败判定（当前不可达）。[S3][S5]
+2. 官方**不计分单任务调试**时段仅用于“冻结配置 + 明确假设”的确认性实验；不用于随机搜索；不在未过 E0/E1 时浪费时段。[S4]
+3. 每次槽位前后记录：任务、模型/配置 hash、代码版本、输入叠帧、T_a、种子、时长、成功率/步骤分、失败视频要点（若可见）、交互时延；调试结果进入实验账本。
+4. 选 2 个接触密集/代表任务（如 ArrangeTestTubes、ToolboxStorage/PlugCharger；以平台可预约任务为准）；先基座后候选，避免同槽互相污染。
+5. 只有 E7 通过后再预约 32 任务计分；不得把未复核的本地代理提升当作官方提升。
+
+### 8.4 五轴代理切片（明确定位为近似）
+
+官方五轴无公开逐 episode 标签；只能做代理，**不得声称等价于官方评测**：
+
+- 位置变化：从立体深度/EE 轨迹估计物体/末端工作空间位置，按分位数分层留出（需 I2 标定或可用图像检测近似）。
+- 桌面背景差异：对头相机首帧做颜色/纹理/嵌入聚类，留出整簇；评估背景鲁棒性。
+- 干扰物存在：选择/合成更高物体密度画面（复制粘贴/遮挡增强）做鲁棒性探针；注意合成分布偏移。
+- 未见物品：跨任务留出（如留出某些杯子/瓶类任务），只能部分代表“未见物品”。
+- 人为干扰：合成手部/新物体进入工作区（时序遮挡）；只测 I7 检测/安全，不代表真实人机交互。
+- 数据来源注意：公开数据很可能被参赛基座训练过；本地分数用于工程健全性与相对消融，不作为官方泛化结论。[S6]
+
+## 9. 风险登记与缓解
+
+| 风险 | 证据/触发 | 影响 | 缓解/回退 |
+|---|---|---|---|
+| 评测相机 key 与训练 key 映射错误 | 模板 key 名 vs HF key 名不同[S5][S7] | 模型输出垃圾/直接失败 | E0 样本比对与首次调试确认；别名适配层；图像检查 |
+| 观测/动作 schema 错位 | 数据集多出 state/action key；pivot 语义未公开 | train-serve skew、动作格式拒收 | 只用 12 个可见 obs key；转换层；本地 ExampleEnv 校验；动作范围统计 |
+| pivot 全零/错误先验 | ColorArrangement pivot height≈0.7；示例零动作[S5][S8] | 下肢/姿态异常、失败/安全 | 每任务统计 safe prior；永不输出未核验全零；调试确认 |
+| 控制频率/调用调度未知 | README 未写频率；本地 client 与生产调度可能不同[S5] | chunk 长度/T_a 选错、门控延迟 | 手册/调试实测；E1 扫 T_a；块内保守轨迹；可随时改 T_a |
+| 步骤分规则不公开 | 官网只给平均步骤分；飞书不可达 | 优化错目标、误报提升 | 不把代理当官方；只做阶段/检查点/安全；E7 官方确认 |
+| 夹爪接触误判/噪声 | 实测范围超指令、噪声、不同物体宽度[S8] | 误阻断/提前松手 | 滞回+多帧确认+高置信才门控；默认放行回退；重夹策略；每夹爪标定 |
+| 块内无观测导致闭环延迟 | T_a>1 时评测端执行完整块后再调用[S5] | 接触响应滞后一步或多步 | T_a 取小（1–4）优先；测队列；块内动作保守；避免大抬升 |
+| 立体透明/反光/低纹理失败 | 任务含杯子/试管/注射器/透明物 | 深度错→错误位姿 | 置信度掩码、RGB 回退、只用高置信 ROI；先 E4 消融；必要时不用 I2 |
+| 腕/头外参缺失或漂移 | info.json 无腕→EE 外参；评测端无标定 key[S7] | 3D 投影错 | 离线手眼标定并冻结；只用腕部 2D+近似深度；不依赖在线标定 |
+| 时延抖动/显存不足/N 端口 | 评测记录时延波动；N 未知；重模型 | 可信度受损/超时 | 固定图/预热/固定 shape；测 p99/p50；每端口独立进程或确定性共享后端；先小模型/LoRA |
+| 公开基座/数据污染与许可证 | HF 数据集公开；模型许可证各异[S6][S10][S13] | 本地分数虚高/合规风险 | 只用公开合法权重；记录版本；本地视为工程验证；最终以隐藏评测为准 |
+| 重加权/阶段课程过拟合 | 接触帧重采样改变分布 | 非接触/长任务退化 | 保留均匀混合比例；任务级上限；留出 episode + 多 seed；E7 复核 |
+| 官方视频/调试时段不可用 | 详情页视频占位；槽位时段有限[S4][S17] | 错误挖掘/验证缓慢 | 本地先做 L0–L2；提前预约；一次槽位只验证一个假设；冻结配置 |
+| 人为干扰数据缺失 | 官方五轴含人为干扰但无公开标注 | I7 无法充分验证 | 默认不接管/只记录；合成压力测试；等 I1/I2 稳定后再投入 |
+
+## 10. 首轮落地顺序（建议 72 小时工作流）
+
+1. **第 0 步（接口/资产）**：安装 `pyarrow`，解析 tasks.parquet；抽样核验 32 repo 的 `camera_params`/动作范围/pivot 统计；写 `adapters/schema.py`；本地跑通 ExampleEnv/run_client（joint、ee）；确认端口配置可参数化 N。
+2. **第 1 步（本地时延/传输）**：实现 `eval/latency.py`；用空策略+一版真实基座测 E1；扫描叠帧/resize/T_a；选定默认配置并记录 payload/p99。
+3. **第 2 步（I1 v0）**：导出夹爪指令-实测/EE 轨迹；写规则状态机+安全 pivot 先验；做 E2 弱标签与离线阶段检查；在有真机/仿真时做 E3 粗测（否则准备官方调试）。
+4. **第 3 步（官方闭环）**：注册/取 token/读手册/预约；在不计分单任务调试槽做 E7（2 个任务、冻结配置）；依据结果决定是否投入 I2/I6 LoRA 训练。
+5. **第 4 步（可选增强）**：仅当 E3/E7 通过且时延有余量，再投入 I2 立体/腕几何、I3 进度头、I6 阶段平衡训练；I7 最后，先默认关闭。
+
+## 11. 本轮产物结论
+
+本轮把研究从无关的 GFA-FedDHAS 线切换到 UniBot 真实评测约束：官方接口、数据标定与易错位空间（观测子集/相机 key/pivot/夹爪实测与指令）已明确，方案收敛为「**以 I1 接触门控状态机为核心，先过 E0 接口校准与 E1 时延门槛，再用 I5 本地阶梯与官方单任务调试槽做迭代验证**」。在官方步骤分公式、控制频率与真实闭环结果取得前，所有增益均只是待验证假设。
 <!-- ARTIFACT:END -->
