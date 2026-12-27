@@ -482,6 +482,9 @@ def _validate_command_for_placeholder(command: str) -> None:
     """校验命令包含有效的 $prompt/$prompt_file 占位符。
 
     用于当 judge_command 为空时，检查 agent.command 是否有有效占位符。
+
+    `$$prompt` / `$$prompt_file`（以及其它偶数个 $ 的形式）在两侧渲染器
+    里都是字面量、不会被替换，因此不能算有效占位符，必须拒绝。
     """
     has_placeholder, _ = _has_valid_placeholder(command)
     if not has_placeholder:
