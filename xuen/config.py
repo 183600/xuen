@@ -334,9 +334,10 @@ def _validate(cfg: Config) -> None:
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
     if cfg.agent.command:
-        has_prompt, has_file = _effective_placeholders(cfg.agent.command)
-        if not (has_prompt or has_file):
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
+        _validate_command_receives_prompt("agent.command", cfg.agent.command)
+    if cfg.rounds.judge_command:
+        _validate_command_receives_prompt("rounds.judge_command",
+                                          cfg.rounds.judge_command)
     if os.name == "nt":
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
@@ -345,6 +346,12 @@ def _validate(cfg: Config) -> None:
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
+
+
+def _validate_command_receives_prompt(field: str, command: str) -> None:
+    from .agents import command_receives_prompt
+    if not command_receives_prompt(command):
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
 
 def _validate_agent(agent: AgentConfig) -> None:
@@ -476,10 +483,8 @@ def _validate_judge_command(command: str) -> None:
     judge_command 为空字符串时，守卫会回退使用 agent.command 的占位符，
     此时 agent.command 必须自行包含有效占位符。
     """
-    if command:
-        has_prompt, has_file = _effective_placeholders(command)
-        if not (has_prompt or has_file):
-            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -495,46 +500,29 @@ def _validate_str_field(name: str, value: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _make_probe_token(base: str, command: str) -> str:
-    token = base
-    while token in command:
-        token += "Z"
-    return token
-
-
-def _effective_placeholders(command: str) -> tuple[bool, bool]:
-    """探测命令渲染时实际会被替换的占位符。
-
-    直接复用渲染器的 dry_run 语义（不落盘 $prompt_file），因此 $ 转义/
-    配对、引号语境、注释与 heredoc 等判定与运行时完全一致。
-
-    Returns:
-        (uses_prompt, uses_prompt_file)
-    """
-    from .agents import ShellAgent, _PROBE_WORKSPACE
-
-    prompt_tok = _make_probe_token("XUENCONFIGPROMPTTOKENA", command)
-    file_tok = _make_probe_token("XUENCONFIGFILETOKENB", command)
-    while file_tok in prompt_tok or prompt_tok in file_tok:
-        file_tok += "Z"
-    agent = ShellAgent(command, _PROBE_WORKSPACE, timeout=1.0)
-    try:
-        rendered = agent.render_command(prompt_tok, dry_run=True, probe=file_tok)
-    except ValueError:
-        return False, False
-    return prompt_tok in rendered, file_tok in rendered
-
-
 def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
     """Check if command has valid $prompt/$prompt_file placeholder.
-
+    
     Handles $ escaping: odd number of leading $ means real placeholder.
-
+    
     Returns:
         (has_valid_placeholder, has_unescaped_prompt)
     """
-    has_prompt, has_file = _effective_placeholders(command)
-    return (has_prompt or has_file), has_prompt
+    _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
+    has_placeholder = False
+    has_prompt = False
+    for match in _PLACEHOLDER_RE.finditer(command):
+        start = match.start()
+        dollar_count = 0
+        idx = start - 1
+        while idx >= 0 and command[idx] == '$':
+            dollar_count += 1
+            idx -= 1
+        if dollar_count % 2 == 0:
+            has_placeholder = True
+            if match.group() == '$prompt':
+                has_prompt = True
+    return has_placeholder, has_prompt
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
@@ -555,24 +543,21 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ "``。
     5. 若路径含有元字符，抛 ValueError，提示「元字符」。
     """
-    if "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("必须包含会被实际替换的占位符")
+    has_placeholder, is_prompt = _has_valid_placeholder(command)
 
-    has_prompt, has_file = _effective_placeholders(command)
+    if not has_placeholder:
+        token_re = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
+        if token_re.search(command):
+            return
+        raise ValueError("必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
 
-    if has_prompt:
+    if is_prompt:
         raise ValueError(field)
 
-    if not has_file:
-        return
-
-    _META_RE = re.compile(r'[&|<>^"`]')
-    try:
-        resolved = os.path.realpath(workspace)
-    except (NotImplementedError, AttributeError, OSError, TypeError, ValueError):
-        raise ValueError(f"{field}: 元字符") from None
+    _META_RE = re.compile(r'[&|<>"`^]')
+    resolved = os.path.realpath(workspace)
     if _META_RE.search(resolved):
-        raise ValueError(f"{field}: 元字符")
+        raise ValueError(f"{field}: 工作区路径含 cmd 元字符")
