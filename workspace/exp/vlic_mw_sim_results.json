@@ -1,0 +1,182 @@
+{
+  "ddr_2_6": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "intent_success_rate": {
+      "mean": 0.0378,
+      "ci95": 0.002
+    },
+    "wrong_priority_rate": {
+      "mean": 0.3969,
+      "ci95": 0.0067
+    },
+    "energy_waste_ratio": {
+      "mean": 0.4343,
+      "ci95": 0.0034
+    },
+    "deadline_miss_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "contract_reject_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "target_tail_temp": {
+      "mean": 38.0667,
+      "ci95": 0.0462
+    }
+  },
+  "vlm_direct": {
+    "thermal_violation_rate": {
+      "mean": 0.0007,
+      "ci95": 0.0008
+    },
+    "intent_success_rate": {
+      "mean": 0.4602,
+      "ci95": 0.0641
+    },
+    "wrong_priority_rate": {
+      "mean": 0.2658,
+      "ci95": 0.0519
+    },
+    "energy_waste_ratio": {
+      "mean": 0.3882,
+      "ci95": 0.0143
+    },
+    "deadline_miss_rate": {
+      "mean": 1.0,
+      "ci95": 0.0
+    },
+    "contract_reject_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "target_tail_temp": {
+      "mean": 36.7198,
+      "ci95": 0.3092
+    }
+  },
+  "vlm_gated_sync": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "intent_success_rate": {
+      "mean": 0.7573,
+      "ci95": 0.0456
+    },
+    "wrong_priority_rate": {
+      "mean": 0.0518,
+      "ci95": 0.0247
+    },
+    "energy_waste_ratio": {
+      "mean": 0.3272,
+      "ci95": 0.0078
+    },
+    "deadline_miss_rate": {
+      "mean": 1.0,
+      "ci95": 0.0
+    },
+    "contract_reject_rate": {
+      "mean": 0.2513,
+      "ci95": 0.0548
+    },
+    "target_tail_temp": {
+      "mean": 35.3149,
+      "ci95": 0.089
+    }
+  },
+  "vlic_mw": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "intent_success_rate": {
+      "mean": 0.7059,
+      "ci95": 0.0477
+    },
+    "wrong_priority_rate": {
+      "mean": 0.1199,
+      "ci95": 0.043
+    },
+    "energy_waste_ratio": {
+      "mean": 0.3456,
+      "ci95": 0.0116
+    },
+    "deadline_miss_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "contract_reject_rate": {
+      "mean": 0.2125,
+      "ci95": 0.0583
+    },
+    "target_tail_temp": {
+      "mean": 35.4197,
+      "ci95": 0.1672
+    }
+  },
+  "vlic_no_gate": {
+    "thermal_violation_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "intent_success_rate": {
+      "mean": 0.5761,
+      "ci95": 0.0628
+    },
+    "wrong_priority_rate": {
+      "mean": 0.2414,
+      "ci95": 0.0565
+    },
+    "energy_waste_ratio": {
+      "mean": 0.3757,
+      "ci95": 0.014
+    },
+    "deadline_miss_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "contract_reject_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "target_tail_temp": {
+      "mean": 36.2826,
+      "ci95": 0.338
+    }
+  },
+  "vlic_no_safety": {
+    "thermal_violation_rate": {
+      "mean": 0.0006,
+      "ci95": 0.0011
+    },
+    "intent_success_rate": {
+      "mean": 0.7035,
+      "ci95": 0.0485
+    },
+    "wrong_priority_rate": {
+      "mean": 0.1199,
+      "ci95": 0.043
+    },
+    "energy_waste_ratio": {
+      "mean": 0.3469,
+      "ci95": 0.0123
+    },
+    "deadline_miss_rate": {
+      "mean": 0.0,
+      "ci95": 0.0
+    },
+    "contract_reject_rate": {
+      "mean": 0.2125,
+      "ci95": 0.0583
+    },
+    "target_tail_temp": {
+      "mean": 35.447,
+      "ci95": 0.1899
+    }
+  }
+}
