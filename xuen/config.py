@@ -333,16 +333,17 @@ def _validate(cfg: Config) -> None:
     _validate_judge_command(cfg.rounds.judge_command)
     _validate_str_field("workspace", cfg.workspace)
     _validate_str_field("extra_notes", cfg.extra_notes)
-    if cfg.agent.command:
-        _validate_command_placeholder("agent.command", cfg.agent.command)
-    if cfg.rounds.judge_command:
-        _validate_command_placeholder("rounds.judge_command",
-                                      cfg.rounds.judge_command)
     if os.name == "nt":
         if cfg.agent.command:
+            if not _has_valid_placeholder(cfg.agent.command)[0]:
+                raise ValueError(
+                    "agent.command: 必须包含会被实际替换的占位符")
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
+            if not _has_valid_placeholder(cfg.rounds.judge_command)[0]:
+                raise ValueError(
+                    "rounds.judge_command: 必须包含会被实际替换的占位符")
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
@@ -494,13 +495,6 @@ def _validate_str_field(name: str, value: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _validate_command_placeholder(field: str, command: str) -> None:
-    from .agents import command_receives_prompt
-
-    if not command_receives_prompt(command):
-        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
-
-
 def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
     """Check if command has valid $prompt/$prompt_file placeholder.
     
@@ -510,8 +504,7 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
         (has_valid_placeholder, is_prompt)
     """
     _PLACEHOLDER_RE = re.compile(r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
-    has_placeholder = False
-    is_prompt = False
+    
     for match in _PLACEHOLDER_RE.finditer(command):
         # The match starts at the $ that begins the placeholder
         start = match.start()
@@ -522,10 +515,10 @@ def _has_valid_placeholder(command: str) -> tuple[bool, bool]:
             dollar_count += 1
             idx -= 1
         if dollar_count % 2 == 0:
-            has_placeholder = True
-            if match.group() == '$prompt':
-                is_prompt = True
-    return has_placeholder, is_prompt
+            ph = match.group()
+            is_prompt = ph == '$prompt'
+            return True, is_prompt
+    return False, False
 
 
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
@@ -537,7 +530,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     规则：
     1. 若命令里不含有效的 ``$prompt`` 或 ``$prompt_file``（考虑 $ 转义），
-       不做 Windows 元字符校验（占位符存在性由 _validate 校验）。
+       抛 ValueError，提示「必须包含会被实际替换的占位符」。
     2. 若操作系统非 Windows（os.name != "nt"），直接返回（此函数在
        Windows 环境下按调用）。
     3. 若命令里使用 ``$prompt``（未转义），在 Windows 下抛 ValueError，
@@ -549,7 +542,11 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
-        return
+        _PLACEHOLDER_RE = re.compile(
+            r'\$(?:prompt_file|prompt)(?![A-Za-z0-9_])')
+        if _PLACEHOLDER_RE.search(command):
+            return
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
