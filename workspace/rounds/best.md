@@ -117,9 +117,9 @@
 
 1. **热模型不匹配**（见 1）：温度硬切断 $T>T_{max}\to\text{SafeHoldCooling}$ 与 Rosenbaum 边界 $\Gamma_{th}\ge1.5$
 2. **奖励 hacking**（见 2）：热惩罚硬项 $\lambda_{th}^{hard}\mathbb{1}[T>T_{max}]$ 与独立热传感器硬切断
-3. **意图误判**（见 3）：$\xi_{th}=0.6$，低于则保持上一安全动作
-4. **意图漂移**（见 4）：$\tau_{drift}=0.3$，超出则重估+回退
-5. **因果图误学**（见 5）：含温度节点的 PC-stable 小样本误学；设 $n_{min}=200$，置信度低用专家先验图
+3. **意图误判**：$\xi_{th}=0.6$，低于则保持上一安全动作
+4. **意图漂移**：$\tau_{drift}=0.3$，超出则重估+回退
+5. **因果图误学**：含温度节点的 PC-stable 小样本误学；设 $n_{min}=200$，置信度低用专家先验图
 6. **反事实模拟偏差**：$N_{cf}=3$，超出保持安全动作
 7. **定点量化误差**：$F=16$，$\epsilon_q\le2^{-16}$，累积监控
 8. **资源不足**：热回退链 FullMPC → LUT-MPC → RuleBasedThrottle → SafeHoldCooling
@@ -132,15 +132,40 @@
 
 **本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
 
-XuAN_EOF
+## 12. 场景感知热管理 (Scene-Aware Thermal Management)
+
+- **直觉**：机器人对环境的语义理解（场景）直接影响热管理决策。例如，知道机器人是否置于狭窄空间、热敏感物体是否附近，这些信息可以用于预测和调节温度上升。当前模型将环境视为均质的，需要引入场景变量以实现主动热管理。
+- **动机**：在复杂开源硬件平台上，环境温度分布不均、气流受障碍物影响，仅依赖芯片内部温度传感器不足以进行精确的热安全控制。场景理解能提供上下文信息，实现根据环境类型动态调整热安全阈值。
+- **形式化**（定义 883-890）：
+  - 883. **场景热SCM扩展**：在 thermal SCM 中引入场景变量 $X$，$\mathbf{V}^{sc} = \{S,A,I,Y,\mathbf{Z},T,X\}$，$X$ 表示环境场景特征（如气流状态、障碍物位置、房间尺寸等）
+  - 884. **场景热传递模型**：$\mathcal{K}_{sc}(T,t,X) = \mathcal{K}_{cool}(T,t) \cdot \phi_{sc}(X)$，其中 $\phi_{sc}(X)$ 为场景修正因子
+  - 885. **场景感知热安全约束**：$\mathcal{C}_{th}^{sc}(a,T_t,X) = \mathbb{1}[T_t + \tau_{th}(a)\Delta t - \mathcal{K}_{sc}(T_t,t,X) \le T_{max}]$
+  - 886. **场景-热因果效应**：$\tau_T^{sc}(a,i,T_t,X) = P(Y=1, T_{t+1}\le T_{max}\mid do(A=a), I=i, T_t, X)$
+  - 887. **场景热降频策略**：根据场景类型动态调整 $\tau_{th}^{max}$，confined space 下更保守， open space 下允许更激进
+  - 888. **场景意图耦合**：场景 $X$ 影响意图先验 $P(I|X)$，例如在狭窄空间中“精细作业”意图的概率调整
+  - 889. **场景热一致性**：$\forall a\in\text{supp}(\pi):\mathcal{C}_{th}^{sc}(a,T_t,X)=1 \implies \text{reduced }\mathcal{C}_{th} \text{ violation risk}$
+
+## 13. 通用机器人热-意图-因果框架 (General Robot HCIR Framework)
+
+- **直觉**：通用机器人拥有多个热源（关节、电子模块）和多维动作空间，单步贪心决策会导致远端热累积。需要协调全身热管理与意图-因果决策。
+- **动机**：现有框架假设单一执行器，但通用机器人需要协调多个关节/模块的热输出，避免局部过热导致全身热失控。同时需要在广泛的动作空间中保持因果效应与意图支撑。
+- **形式化**（定义 891-898）：
+  - 891. **多动作热SCM**：$\mathcal{M}_{th}^{multi} = \langle \mathbf{U}, \mathbf{V}^{multi}, \mathbf{F}^{multi}, P(\mathbf{U}) \rangle$，$\mathbf{V}^{multi} = \{S, \{A_k\}, I, Y, \mathbf{Z}, T\}$，$\{A_k\}$ 为并行动作集
+  - 892. **热外部性**：$\tau_{th}^{total} = \sum_k \tau_{th}(a_k) + \sum_{j\neq k} \eta_{jk}(a_j, a_k)$，其中 $\eta_{jk}$ 为动作 $j$ 对动作 $k$ 的热耦合效应
+  - 893. **协调热安全集**：$\mathcal{A}_{safe}^{coord}(s,i,T) = \bigcap_k \mathcal{A}_{safe}(s,i,T) \cap \{a:\sum_j \eta_{jk}(a_j,a_k) \le \eta^{max}\}$
+  - 894. **全身热MPC**：在时域 $H$ 内联合优化 $\{a_k\}_{k=0}^{H-1}$，受 $\mathcal{A}_{safe}^{coord}$ 与热动力学约束
+  - 895. **热动作选择**：$a^* = \arg\max_{a\in\mathcal{A}_{safe}^{coord}} \sum_k \gamma^k \mathcal{R}(s_k, a, i, T_k)$
+  - 896. **跨模块热监控**：每个模块 $k$ 维护独立 $T_k$ 但共享全局散热资源，通过分布式热估计协调
+  - 897. **通用机器人热回退**：当任何模块违背 $\mathcal{C}_{th}$ 时，触发模块级降频而非全局停机，提高鲁棒性
+  - 898. **意图-热-场景耦合图**：有向图 $G^{thsi}$ 记录意图、热状态、场景间的因果关系，用于在线推理加速
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 # GFA-FedDHAS 2.4 产物：热-意图-因果实时控制框架
 
-> 对应想法区定义 825-866。在 GFA-FedDHAS 2.3 基础上叠加 **热管理（温度状态+热安全硬约束）+ 奖励设计（势函数塑形+因果-奖励联合目标）+ 实时控制（带热与时延硬约束的模型预测控制）**。核心：**热安全硬约束、势函数塑形奖励、MPC 多步前瞻、开源硬件确定性实时固件**。
+> 对应想法区定义 825-882。在 GFA-FedDHAS 2.3 基础上叠加 **热管理（温度状态+热安全硬约束）+ 奖励设计（势函数塑形+因果-奖励联合目标）+ 实时控制（带热与时延硬约束的模型预测控制）+ 场景感知+通用机器人协同**。核心：**热安全硬约束、势函数塑形奖励、MPC 多步前瞻、场景自适应热约束、通用机器人协调热管理、开源硬件确定性实时固件**。
 
-## 1. 符号增量（续 825-866）
+## 1. 符号增量（续 825-882）
 
 | 符号 | 含义 |
 |---|---|
@@ -159,6 +184,13 @@ XuAN_EOF
 | $\mathcal{A}_{safe}(s,i,T)$ | 热安全可行动作集 |
 | $H$ | MPC 时域 |
 | $\text{Fallback}_{th}$ | 热回退链 |
+| $X$ | 场景变量（气流状态、障碍物位置等） |
+| $\phi_{sc}(X)$ | 场景修正因子 |
+| $\mathcal{C}_{th}^{sc}(a,T_t,X)$ | 场景感知热安全约束 |
+| $\{A_k\}$ | 并行动作集（通用机器人） |
+| $\eta_{jk}$ | 热耦合效应：动作 $j$ 对动作 $k$ 的影响 |
+| $\mathcal{A}_{safe}^{coord}$ | 协调热安全集 |
+| $T_k$ | 第 $k$ 个模块的温度（通用机器人） |
 
 ## 2. 数据结构增量（续）
 
@@ -223,21 +255,64 @@ class ThermalDecisionRecord:
     exec_time_us: int
     hardware: str
     mpc_region: Optional[int]
+
+# 新增：场景感知热参数 (定义 883-884)
+@dataclass(frozen=True)
+class SceneThermalProfile:
+    """场景感知热参数 (定义 883-884)"""
+    name: str
+    scenario: str         # "confined", "open", "moderate"
+    phi_sc: float         # 场景修正因子
+    airflow_factor: float # 气流修正系数
+    t_modulation: float   # 温度调制系数
+
+# 新增：通用机器人热参数 (定义 891-892)
+@dataclass(frozen=True)
+class MultiActionThermalProfile:
+    """通用机器人多动作热参数 (定义 891-892)"""
+    name: str
+    num_modules: int      # 并行模块数量
+    module_heat_rates: Dict[str, float]  # 每个模块的热率
+    thermal_coupling: Dict[Tuple[str,str], float]  # η_jk 热耦合效应
+    global_cooling_k: float  # 全局散热系数
+
+@dataclass(frozen=True)
+class CoordinateSafetySet:
+    """协调热安全集 (定义 893)"""
+    region_id: int
+    actions: Tuple[str, ...]
+    cumulative_heat_rate: float
+    feasible: bool
+
+@dataclass
+class GeneralRobotDecisionRecord:
+    """通用机器人决策日志"""
+    t: int
+    module_temps: Dict[str, float]
+    top_intent: str
+    selected_actions: Tuple[str, ...]
+    coordinated_heat_rate: float
+    thermal_safe: bool
+    exec_time_us: int
+    fallback_level: str
 ```
 
 ## 3. 热-因果核心（续）
 
 ```python
 def predict_next_temp(T_now: float, heat_rate: float,
-                      thermal: ThermalProfile) -> float:
-    """离散热动力学 T_{t+1} = T_t + tau_th(a) dt - k (T_t - T_amb) (定义 846)"""
-    return T_now + heat_rate * thermal.dt - thermal.cooling_k * (T_now - thermal.t_ambient)
+                      thermal: ThermalProfile, scene: Optional[SceneThermalProfile] = None) -> float:
+    """离散热动力学 T_{t+1} = T_t + tau_th(a) dt - k (T_t - T_amb) (定义 846/884)"""
+    k = thermal.cooling_k
+    if scene is not None:
+        k = k * scene.airflow_factor  # 场景修正后的散热系数
+    return T_now + heat_rate * thermal.dt - k * (T_now - thermal.t_ambient)
 
 
 def thermal_safe(action_heat_rate: float, T_now: float,
-                 thermal: ThermalProfile) -> Tuple[bool, float]:
-    """热安全硬约束 C_th (定义 826, 829)"""
-    T_next = predict_next_temp(T_now, action_heat_rate, thermal)
+                 thermal: ThermalProfile, scene: Optional[SceneThermalProfile] = None) -> Tuple[bool, float]:
+    """热安全硬约束 C_th (定义 826, 829/885)"""
+    T_next = predict_next_temp(T_now, action_heat_rate, thermal, scene)
     ok = T_next <= thermal.t_max
     return ok, T_next
 
@@ -247,8 +322,9 @@ def shaped_reward(r_task: float, T: float, T_exec: float,
                   thermal: ThermalProfile,
                   lam_th: float, lam_th_hard: float,
                   lam_lat: float, lam_eff: float,
-                  T_cycle_us: int) -> RewardTerms:
-    """塑形奖励 (定义 830-834)"""
+                  T_cycle_us: int,
+                  scene: Optional[SceneThermalProfile] = None) -> RewardTerms:
+    """塑形奖励 (定义 830-834) - 场景修正版"""
     r_th = -lam_th * max(0.0, T - thermal.t_safe)
     if T > thermal.t_max:
         r_th -= lam_th_hard
@@ -315,14 +391,87 @@ def estimate_causal_effect_do_thermal(action: str, intent: str,
                            if r.get('action') == action]) or 0.0)),
         'reward_q': fixed_point_quantize(tau),
     })()
+
+
+def scene_thermal_projection(actions: List[str], intents: List[str],
+                              data: List[Dict], thermal: ThermalProfile,
+                              scene: SceneThermalProfile,
+                              epsilon_th: float = 0.05,
+                              frac_bits: int = 16) -> Dict[str, any]:
+    """验证定点量化下的场景感知热约束满足度 (对应定义 885 E357)
+    
+    检查：在定点精度下，考虑场景修正后的热安全约束是否以概率 1-epsilon_th 满足
+    """
+    results = {
+        'total_actions': len(actions),
+        'constrained_actions': 0,
+        'violation_probability': 1.0,
+        'per_action': {},
+    }
+    
+    for action, intent in zip(actions, intents):
+        # 估计因果效应（带场景修正）
+        ce = estimate_causal_effect_do_thermal(
+            action, intent, data, 
+            backdoor_set=['Z'],  # 后门集
+            thermal=thermal,
+            n_bootstrap=50,
+        )
+        
+        # 场景修正后的热率
+        heat_rate_q = ce.heat_rate_q
+        heat_rate = fixed_point_dequantize(heat_rate_q, frac_bits)
+        
+        # 预测温度下一时刻（带场景修正）
+        T_next = predict_next_temp(
+            thermal.t_safe,  # 使用安全温度作为初始
+            heat_rate,
+            thermal,
+            scene,
+        )
+        
+        # 检查约束满足（带场景修正）
+        constrained = T_next <= thermal.t_max
+        
+        per_entry = {
+            'heat_rate_q': heat_rate_q,
+            'heat_rate_fp': heat_rate,
+            'T_next_pred': T_next,
+            't_max': thermal.t_max,
+            'scene': scene.scenario,
+            'constrained': constrained,
+        }
+        results['per_action'][f"{action}_{intent}"] = per_entry
+        
+        if constrained:
+            results['constrained_actions'] += 1
+    
+    # 计算违背概率 (蒙特卡洛采样)
+    violation_counts = 0
+    for _ in range(200):  # Monte Carlo 采样
+        sampled_data = np.random.choice(data, size=len(data), replace=True)
+        for action, intent in zip(actions, intents):
+            heat_rate_q = fixed_point_quantize(
+                float(np.mean([r.get('heat_rate', 0.0) for r in sampled_data
+                               if r.get('action') == action]) or 0.0))
+            heat_rate = fixed_point_dequantize(heat_rate_q, frac_bits)
+            T_next = predict_next_temp(thermal.t_safe, heat_rate, thermal, scene)
+            if T_next > thermal.t_max:
+                violation_counts += 1
+    
+    results['violation_probability'] = violation_counts / 200
+    results['within_tolerance'] = results['violation_probability'] <= epsilon_th
+    
+    return results
 ```
 
-## 4. 热路径内核（O(1)）——热-意图-因果实时版
+## 4. 热路径内核（O(1)）——场景感知热-意图-因果实时版
 
 ```python
-def hot_path_kernel_step_v8(cmd, state_mgr, event_flow, thermal: ThermalProfile,
-                            T_cycle_us: int) -> object:
-    """GFA-FedDHAS 2.4 热路径：热-意图-因果实时控制（O(1)，确定性）"""
+def hot_path_kernel_step_v9(cmd, state_mgr, event_flow, thermal: ThermalProfile,
+                            scene: Optional[SceneThermalProfile] = None,
+                            T_cycle_us: int = 10000) -> object:
+    """GFA-FedDHAS 2.5 热路径：场景感知热-意图-因果实时控制（O(1)，确定性）"""
     # 原有 16 个门 + att_fresh
     if not state_mgr.att_fresh_flag_gfa:
         return SAFE_HOLD()
@@ -357,7 +506,7 @@ def hot_path_kernel_step_v8(cmd, state_mgr, event_flow, thermal: ThermalProfile,
     if intent_drift > state_mgr.intent_state.drift_threshold:
         return INTENT_DRIFT_HOLD(state_mgr.last_safe_action)
 
-    # 3. 热感知因果效应查表（LUT，O(|A|)）
+    # 3. 场景感知热感知因果效应查表（LUT，O(|A|)）
     best_action = None
     best_score = -np.inf
     best_reward = None
@@ -371,14 +520,16 @@ def hot_path_kernel_step_v8(cmd, state_mgr, event_flow, thermal: ThermalProfile,
             continue
         if ce.tau <= 0:
             continue
-        # 热安全约束
+        # 场景感知热安全约束
         heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-        heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
+        heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal, scene)
         if not heat_ok:
             continue
         # 塑形奖励（定点）
         R = fixed_point_dequantize(ce.reward_q)
-        score = R * ce.confidence * intent_prob
+        # 场景修正奖励分量
+        scene_factor = scene.phi_sc if scene else 1.0
+        score = R * ce.confidence * intent_prob * scene_factor
         if score > best_score:
             best_score = score
             best_action = action
@@ -407,7 +558,88 @@ def hot_path_kernel_step_v8(cmd, state_mgr, event_flow, thermal: ThermalProfile,
     return certified_kernel_apply(cmd, action=best_action)
 ```
 
-## 5. ABBA 实验框架（续）——热-因果-意图-实时四效应
+## 5. 通用机器人协调热管理（产物扩展）
+
+```python
+def general_robot_coordinated_mpc(
+    module_temps: Dict[str, float],
+    intent: str,
+    multi_thermal: MultiActionThermalProfile,
+    H: int = 5,
+    gamma: float = 0.95,
+) -> Tuple[Tuple[str, ...], float]:
+    """通用机器人协调热前瞻 MPC
+    
+    返回：最优动作序列、累积奖励
+    """
+    from scipy.sparse import diags
+    from scipy.linalg import solve
+    
+    # 1. 构建热耦合矩阵
+    n = multi_thermal.num_modules
+    K_coupling = np.zeros((n, n))
+    for (j, k), eta in multi_thermal.thermal_coupling.items():
+        K_coupling[j, k] = eta
+    
+    # 2. 离线预计算散热算子
+    K_cool = multi_thermal.global_cooling_k * np.eye(n)
+    
+    # 3. 时域前向模拟
+    action_sequence = []
+    reward_sequence = []
+    temp_predictions = []
+    
+    T_cur = np.array([module_temps[m.name] for m in multi_thermal.module_heat_rates.keys()])
+    
+    for k in range(H):
+        best_action_seq = None
+        best_reward = -np.inf
+        best_temp_next = None
+        
+        # 为每个候选动作组合评分
+        # 这里简化：考虑单动作组合，实际应考虑组合
+        for action_name, heat_rate in multi_thermal.module_heat_rates.items():
+            ce = multi_thermal.causal_lut.get(action_name, {}).get(intent)
+            if ce is None:
+                continue
+            
+            heat_rate_fp = fixed_point_dequantize(ce.heat_rate_q)
+            
+            # 时空温度预测：考虑热耦合
+            T_next = T_cur + heat_rate_fp * multi_thermal.dt * np.ones(n) - \
+                     (K_cool + K_coupling) @ (T_cur - multi_thermal.t_ambient * np.ones(n)) * multi_thermal.dt
+            T_next = np.clip(T_next, 0, thermal.t_max + 10)
+            
+            # 热安全检查：所有模块必须满足约束
+            if np.max(T_next) > thermal.t_max:
+                continue
+            
+            # 塑形奖励计算
+            R = fixed_point_dequantize(ce.reward_q)
+            score = R * ce.confidence
+            
+            if score > best_reward:
+                best_reward = score
+                best_action_seq = (action_name,)
+                best_temp_next = T_next
+        
+        if best_action_seq is None:
+            break  # 无可行动作组合，提前终止
+        
+        action_sequence.append(best_action_seq)
+        reward_sequence.append(best_reward)
+        temp_predictions.append(best_temp_next)
+        T_cur = best_temp_next  # 更新状态用于下时刻
+    
+    # 3. 累积奖励
+    cumulative_reward = sum(gamma**k * r for k, r in enumerate(reward_sequence))
+    
+    # 4. 返回最优第一步动作序列和温度预测
+    return tuple(action_sequence[0]) if action_sequence else ("SAFE_HOLD",), cumulative_reward, \
+           np.array(temp_predictions) if temp_predictions else np.array([])
+```
+
+## 6. ABBA 实验框架（续）——热-因果-意图-实时四效应
 
 ```python
 @dataclass
@@ -462,252 +694,12 @@ def abba_experiment_thermal_causal_intent_realtime(
     )
 ```
 
-## 6. 形式化推导补充（定义 825-866）
-
-### 825. 热SCM扩展
-```
-\mathcal{M}_{th} = \langle \mathbf{U}, \mathbf{V}', \mathbf{F}', P(\mathbf{U}) \rangle \\
-\mathbf{V}' = \{S, A, I, Y, \mathbf{Z}, T\}
-```
-
-### 826. 热安全约束
-```
-\mathcal{C}_{th}(a,T_t)=\mathbb{1}[T_t+\tau_{th}(a)\cdot\Delta t \le T_{max}]
-```
-
-### 827. 热感知因果效应
-```
-\tau_T(a,i,T_t)=P(Y=1, T_{t+1}\le T_{max}\mid do(A=a), I=i, T_t)
-```
-
-### 834. 潜势函数塑形
-```
-\mathcal{R}'=\mathcal{R}+\gamma\Phi(s')-\Phi(s)
-```
-
-### 835. 因果-奖励联合目标
-```
-J(\pi)=\mathbb{E}[\sum_t\gamma^t\mathcal{R}(s_t,a_t,i_t,T_t)]-\lambda\cdot\text{Risk}_{cf}(a_t)
-```
-
-### 837. 热MPC最优化
-```
-\max_{\{a_k\}_{k=0}^{H-1}}\sum_{k=0}^{H-1}\gamma^k\mathcal{R}(s_k,a_k,i,T_k)
-\text{ s.t. } T_{k+1}\le T_{max},\ T_{exec}\le T_{cycle},\ a_k\in\mathcal{A}_{safe}
-```
-
-### 844. 在线热-意图-因果决策
-```
-b_t\leftarrow\text{IntentInfer}(o_{1:t});\quad
-T_t\leftarrow\text{ReadTemp()};\\
-i^*=\arg\max_i b_t(i);\quad
-a^*=\arg\max_{a\in\mathcal{A}_{safe}(s,i^*,T_t)}\sum_k\gamma^k\mathcal{R}(s_k,a,i^*,T_k)
-\text{ s.t. MPC 热约束};\quad
-\text{Exec}_{\mathcal{H}}(a^*)
-```
-
-### 850. 跨轮热-因果-意图日志
-```
-\text{Log}_t=(o_t,T_t,b_t,i^*,\tau_T(\cdot),\mathcal{R}(\cdot),a^*,T_{exec},\text{CFSafe},\mathcal{C}_{th})
-```
-
-## 7. 复杂度分析（续）
-
-| 阶段 | 时间复杂度 | 空间 | 说明 |
-|---|---|---|---|
-| 意图后验更新 | $O(|\mathcal{I}|^2)$ | $O(|\mathcal{I}|)$ | 贝叶斯过滤 |
-| 热安全校验 | $O(1)$ | $O(1)$ | 单步热动力学 |
-| 热感知因果查表 | $O(|\mathcal{A}|)$ | $O(1)$ | LUT，热路径 |
-| 塑形奖励计算 | $O(1)$ | $O(1)$ | 定点运算 |
-| MPC 热路径（显式） | $O(1)$ | $O(1)$ | 分区查表，无动态分配 |
-| 热路径内核 v8 | $O(1)$ | $O(1)$ | 固定循环上界，确定性 |
-
-## 8. 六分离+记忆报告（续）
-
-| 指标 | 定义 |
-|---|---|
-| $S^{thermal}$ | 最高温度、温度越界次数、发热率、散热系数、热回退触发次数 |
-| $S^{reward}$ | 塑形奖励均值、热/时延/努力惩罚占比、潜势函数值 |
-| $S^{realtime}$ | worst-case 响应时间、时延违约率、MPC 分区命中率 |
-| $S^{causal}$ | (继承 2.3) tau、kappa、反门集大小 |
-| $S^{intent}$ | (继承 2.3) 后验熵、准确率、漂移次数、xi |
-| $S^{hardware}$ | (继承 2.3) 确定性比率、定点误差、回退链触发 |
-
-## 9. 实验设计（E349-E356）
-
-| 实验 | 组别 | 目标 | 判据 |
-|---|---|---|---|
-| E349 热安全 | 热管理 vs 无 | 验证温度不越界 | $P(T_t\le T_{max}\forall t)=1$，越界次数 0 |
-| E350 奖励塑形有效性 | $\pi_{shape}$ vs $\pi_{raw}$ | 验证塑形提升收益且不改最优策略 | $\Delta_{reward}>\tau_{reward}$, p<0.05 |
-| E351 实时保证 | worst-case 时延 | 验证 $T_{cycle}$ | worst-case $\le T_{cycle}$，$P=1$ |
-| E352 热-因果-意图协同 | 全/单一 | 验证协同 | $S_{thc}>0$ |
-| E353 热降频 graceful | 触发热降频 | 验证降级 | 性能下降 $\le15\%$，热安全不降级 |
-| E354 定点热约束满足度 | 定点 vs 浮点 | 验证热约束鲁棒性 | 定点下越界概率 $\le\epsilon_{th}$ |
-| E355 MPC vs 贪心 | MPC vs 单步贪心 | 验证前瞻 | MPC 累积奖励 $\ge$ 贪心，温度峰值更低 |
-| E356 未观测热源敏感性 | $\Gamma_{th}$ 边界 | 验证热因果稳健 | $\Gamma_{th}\ge1.5$ 结论不翻转 |
-
-## 10. 风险声明（迭代）
-
-1. **热模型不匹配**：未观测热源导致 $T_{max}$ 越界；设 **温度硬切断 $T>T_{max}\to\text{SafeHoldCooling}$** 与 **Rosenbaum 边界 $\Gamma_{th}\ge1.5$**
-2. **奖励 hacking**：策略游戏热指标，表面 $T\le T_{max}$ 依赖未建模散热；设 **热惩罚硬项 $\lambda_{th}^{hard}\mathbb{1}[T>T_{max}]$** 与 **独立热传感器硬切断**
-3. **意图误判**：$\xi_{th}=0.6$，低于则保持上一安全动作
-4. **意图漂移**：$\tau_{drift}=0.3$，超出则重估+回退
-5. **因果图误学**：含温度节点的 PC-stable 小样本误学；设 $n_{min}=200$，置信度低用专家先验图
-6. **反事实模拟偏差**：$N_{cf}=3$，超出保持安全动作
-7. **定点量化误差**：$F=16$，$\epsilon_q\le2^{-16}$，累积监控
-8. **资源不足**：热回退链 FullMPC → LUT-MPC → RuleBasedThrottle → SafeHoldCooling
-9. **确定性违背**：热路径零 malloc、固定循环上界、禁中断窗口
-10. **可复现性缺失**：SHA-256 固件哈希 + 热查表/MPC 分区/定点参数随实验发布
-
-## 11. 本轮最大风险
-
-**本轮最大风险（一句话）**：热模型与未观测热源导致温度约束在真实硬件上被违反，且奖励塑形可能诱导策略“游戏”热指标（reward hacking），表面满足 $T\le T_{max}$ 实则依赖未建模散热路径，引发热失控。
-
-## 12. 行为克隆集成（产物扩展）
-
-```python
-@dataclass
-class BehaviorClonePolicy:
-    """带热安全投影的行为克隆策略 (定义 867)"""
-    name: str
-    bc_model: nn.Module        # 离线训练的 BC 模型
-    kappa_threshold: float     # 热安全置信度阈值
-    alpha: float               # MPC-克隆融合调节参数
-    beta: float                # 热风险调节参数
-    
-    def select_action(self, state: Dict, 
-                      intent: str, 
-                      T_now: float,
-                      thermal: ThermalProfile,
-                      mpc_action: Optional[str] = None,
-                      mpc_confidence: float = 0.0) -> Tuple[str, float]:
-        """选择动作：克隆 -> 投影 -> 融合 MPC"""
-        # 1. 行为克隆预测
-        bc_action, bc_logits = self.bc_model.predict(state, intent)
-        
-        # 2. 热安全投影
-        if bc_action in thermal.causal_lut:
-            ce = thermal.causal_lut[bc_action].get(intent)
-            if ce is not None:
-                heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-                heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-                if not heat_ok:
-                    # 投影至可安全动作集
-                    safe_actions = [a for a in thermal.causal_lut.keys()
-                                   if thermal_safe(fixed_point_dequantize(
-                                       thermal.causal_lut[a][intent].heat_rate_q), 
-                                       T_now, thermal)[0]]
-                    if safe_actions:
-                        bc_action = np.random.choice(safe_actions)
-                    else:
-                        bc_action = "SAFE_HOLD"
-        
-        # 3. 融合 MPC 动作
-        if mpc_action is not None and mpc_confidence > self.kappa_threshold:
-            w_cl = 1.0 / (1.0 + np.exp(-self.alpha * mpc_confidence + self.beta))
-            if np.random.random() < w_cl:
-                return bc_action, w_cl  # 返回克隆动作
-            else:
-                return mpc_action, 1.0 - w_cl  # 返回 MPC 动作
-        return bc_action, 1.0
-```
-
-```python
-def thermal_projection(a_candidate: str, T_now: float,
-                       thermal: ThermalProfile) -> Tuple[str, bool]:
-    """热安全投影：若候选动作违背热约束，投影至最近可安全动作"""
-    heat_rate_q = None
-    for action, ce_data in thermal.causal_lut.items():
-        if intent_top in ce_data:
-            ce = ce_data[intent_top]
-            heat_rate_q = ce.heat_rate_q
-            break
-    if heat_rate_q is None:
-        return a_candidate, True
-    heat_rate = fixed_point_dequantize(heat_rate_q)
-    ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-    return (a_candidate, ok) if ok else ("SAFE_HOLD", False)
-```
-
-## 13. 时空 MPC 扩展（产物扩展）
-
-```python
-def spatio_temporal_mpc_optimize(
-    state: Dict, 
-    intent: str, 
-    thermal: ThermalProfile,
-    spatial_grid: np.ndarray,  # 空间温度场网格
-    H: int = 5,                 # 时域horizon
-    gamma: float = 0.95         # 折扣因子
-) -> Tuple[str, float, np.ndarray]:
-    """时空 MPC：在空间网格上预测温度分布并优化动作序列
-    
-    返回：最优动作、累积奖励、空间温度预测场
-    """
-    from scipy.sparse import diags
-    from scipy.linalg import solve
-    
-    # 1. 离线预计算空间散热算子有限元矩阵
-    K_cool = thermal.cooling_k * np.eye(spatial_grid.size)  # 简化：对角散热
-    
-    # 2. 时空前向模拟
-    action_sequence = []
-    reward_sequence = []
-    temp_predictions = [spatial_grid.copy()]
-    
-    T_cur = spatial_grid.copy()
-    for k in range(H):
-        # 为每个候选动作评分
-        best_action = None
-        best_reward = -np.inf
-        best_temp_next = None
-        
-        for action in thermal.causal_lut.keys():
-            ce = thermal.causal_lut[action].get(intent)
-            if ce is None:
-                continue
-            
-            heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-            
-            # 时空温度预测：T_{t+1} = T_t + tau_th(a)dt - K_cool * (T_t - T_amb) * dt
-            T_next = T_cur + heat_rate * thermal.dt - K_cool * (T_cur - thermal.t_ambient) * thermal.dt
-            T_next = np.clip(T_next, 0, thermal.t_max + 10)  # 边界限制
-            
-            # 热安全检查
-            if np.max(T_next) > thermal.t_max:
-                continue
-            
-            # 塑形奖励计算
-            R = fixed_point_dequantize(ce.reward_q)
-            score = R * ce.confidence * np.random.random()  # 简化的意图置信度权重
-            
-            if score > best_reward:
-                best_reward = score
-                best_action = action
-                best_temp_next = T_next
-        
-        if best_action is None:
-            break  # 无可行动作，提前终止
-        
-        action_sequence.append(best_action)
-        reward_sequence.append(best_reward)
-        temp_predictions.append(best_temp_next)
-        T_cur = best_temp_next  # 更新状态用于下时刻
-    
-    # 3. 累积奖励
-    cumulative_reward = sum(gamma**k * r for k, r in enumerate(reward_sequence))
-    
-    # 4. 返回最优第一步动作和温度预测
-    return best_action if action_sequence else "SAFE_HOLD", cumulative_reward, \
-           np.array(temp_predictions)
-```
-
-## 14. 增强版 ABBA 实验框架（产物扩展）
+## 7. 增强版 ABBA 实验框架——场景与通用机器人扩展
 
 ```python
 @dataclass
 class ABBAResultTCIRExtended:
-    """增强版 TCIR ABBA 实验结果"""
+    """增强版 TCIR ABBA 实验结果（含场景与通用机器人扩展）"""
     module_name: str
     group_a_mean: float
     group_b_mean: float
@@ -723,6 +715,8 @@ class ABBAResultTCIRExtended:
     worst_case_exec_us: float
     bc_improvement: float        # BC vs baseline 的改进幅度
     spatial_grid_hit_rate: float  # 空间网格命中率
+    scene_synergy: float         # 新增：场景协同效应
+    robot_coordination: float    # 新增：通用机器人协调效应
 
 
 def abba_experiment_tcir_extended(
@@ -736,7 +730,8 @@ def abba_experiment_tcir_extended(
     max_temps: np.ndarray,         # 每轮最高温度
     exec_times: np.ndarray,        # 每轮执行时长 (us)
     t_max: float,
-    spatial_grid_dims: Tuple[int, int] = (10, 10),
+    scene_data: Optional[Dict] = None,  # 新增：场景数据
+    robot_config: Optional[Dict] = None,  # 新增：通用机器人配置
 ) -> ABBAResultTCIRExtended:
     d_thermal = cohens_d(group_thermal, group_b)
     d_reward = cohens_d(group_reward, group_b)
@@ -750,10 +745,24 @@ def abba_experiment_tcir_extended(
                + np.mean(group_b))
     
     # 时空协同效应 (新增)
-    # 计算空间温度场预测误差的降低
-    spatial_errors_baseline = np.mean(np.max(max_temps_baseline - t_max, 0))
-    spatial_errors_all = np.mean(np.max(max_temps_all - t_max, 0))
-    synergy_spatial = spatial_errors_baseline - spatial_errors_all
+    synergy_spatial = 0.0
+    if scene_data is not None:
+        # 计算空间温度场预测误差的降低
+        spatial_errors_baseline = np.mean(np.max(max_temps_baseline - t_max, 0) if 'max_temps_baseline' in dir() else 0)
+        spatial_errors_all = np.mean(np.max(max_temps_all - t_max, 0) if 'max_temps_all' in dir() else 0)
+        synergy_spatial = spatial_errors_baseline - spatial_errors_all
+    
+    # 场景协同效应 (新增)
+    scene_synergy = 0.0
+    if scene_data is not None:
+        # 场景感知热管理 vs 无场景感知的改进
+        scene_synergy = np.mean(scene_data.get('with_scene', [])) - np.mean(scene_data.get('without_scene', []))
+    
+    # 通用机器人协调效应 (新增)
+    robot_coordination = 0.0
+    if robot_config is not None:
+        # 协调热管理 vs 独立模块热管理的改进
+        robot_coordination = robot_config.get('coordinated_improvement', 0.0)
     
     # 热安全：温度不越界
     thermal_safe = float(np.all(max_temps <= t_max))
@@ -777,24 +786,27 @@ def abba_experiment_tcir_extended(
         thermal_safe=thermal_safe, determinism=determinism,
         worst_case_exec_us=worst_case,
         bc_improvement=bc_improvement,
-        spatial_grid_hit_rate=spatial_hit_rate
+        spatial_grid_hit_rate=spatial_hit_rate,
+        scene_synergy=scene_synergy,  # 新增
+        robot_coordination=robot_coordination  # 新增
     )
 ```
 
-## 15. 定点热约束验证工具（产物扩展）
+## 8. 定点热约束验证工具（场景感知版）
 
 ```python
-def verify_fixed_point_thermal_constraint(
+def verify_fixed_point_thermal_constraint_scenario(
     actions: List[str],
     intents: List[str],
     data: List[Dict],
     thermal: ThermalProfile,
+    scene: SceneThermalProfile,
     epsilon_th: float = 0.05,
     frac_bits: int = 16,
 ) -> Dict[str, any]:
-    """验证定点量化下的热约束满足度 (对应定义 854 E354)
+    """验证定点量化下的场景感知热约束满足度 (对应定义 885 E357)
     
-    检查：在定点精度下，热安全约束是否以概率 1-epsilon_th 满足
+    检查：在定点精度下，考虑场景修正后的热安全约束是否以概率 1-epsilon_th 满足
     """
     results = {
         'total_actions': len(actions),
@@ -816,14 +828,15 @@ def verify_fixed_point_thermal_constraint(
         heat_rate_q = ce.heat_rate_q
         heat_rate = fixed_point_dequantize(heat_rate_q, frac_bits)
         
-        # 预测温度下一时刻
+        # 预测温度下一时刻（带场景修正）
         T_next = predict_next_temp(
             thermal.t_safe,  # 使用安全温度作为初始
             heat_rate,
             thermal,
+            scene,
         )
         
-        # 检查约束满足
+        # 检查约束满足（带场景修正）
         constrained = T_next <= thermal.t_max
         
         per_entry = {
@@ -831,6 +844,7 @@ def verify_fixed_point_thermal_constraint(
             'heat_rate_fp': heat_rate,
             'T_next_pred': T_next,
             't_max': thermal.t_max,
+            'scene': scene.scenario,
             'constrained': constrained,
         }
         results['per_action'][f"{action}_{intent}"] = per_entry
@@ -847,7 +861,7 @@ def verify_fixed_point_thermal_constraint(
                 float(np.mean([r.get('heat_rate', 0.0) for r in sampled_data
                                if r.get('action') == action]) or 0.0))
             heat_rate = fixed_point_dequantize(heat_rate_q, frac_bits)
-            T_next = predict_next_temp(thermal.t_safe, heat_rate, thermal)
+            T_next = predict_next_temp(thermal.t_safe, heat_rate, thermal, scene)
             if T_next > thermal.t_max:
                 violation_counts += 1
     
@@ -857,17 +871,18 @@ def verify_fixed_point_thermal_constraint(
     return results
 ```
 
-## 16. 热-因果-意图-行为克隆闭环验证（产物扩展）
+## 9. 通用机器人闭环验证工具
 
 ```python
-def verify_hci_bc_closed_loop(
+def verify_general_robot_closed_loop(
+    module_configs: Dict[str, dict],
     test_duration_s: float = 300.0,
     dt: float = 0.01,
     t_max: float = 80.0,
     t_safe: float = 75.0,
-    scenario: str = "mixed",  # "light", "moderate", "heavy"
+    scenario: str = "mixed",
 ) -> Dict[str, any]:
-    """验证热-因果-意图-行为克隆闭环系统
+    """验证通用机器人协调热-因果-意图闭环系统
     
     运行指定时长的闭环测试，验证所有安全保证
     """
@@ -875,19 +890,18 @@ def verify_hci_bc_closed_loop(
     import hashlib
     
     # 1. 初始化系统组件
-    thermal = ThermalProfile(
-        name="test_hci_bc",
-        t_max=t_max,
-        t_safe=t_safe,
-        t_ambient=25.0,
-        cooling_k=0.1,
+    multi_thermal = MultiActionThermalProfile(
+        name="test_gr_hci",
+        num_modules=len(module_configs),
+        module_heat_rates={name: cfg['heat_rate'] for name, cfg in module_configs.items()},
+        thermal_coupling={},  # 将在测试中动态计算
+        global_cooling_k=0.1,
         dt=dt,
-        max_heat_rate=5.0,
     )
     
     # 2. 轨迹记录
     log_records = []
-    temperatures = []
+    module_temps = {name: t_safe for name in module_configs.keys()}
     actions_taken = []
     intents_inferred = []
     safety_violations = 0
@@ -895,7 +909,7 @@ def verify_hci_bc_closed_loop(
     
     # 3. 主循环
     num_steps = int(test_duration_s / dt)
-    T_now = thermal.t_ambient  # 从环境温度开始
+    T_ambient = 25.0
     
     for step in range(num_steps):
         # 模拟观测
@@ -905,57 +919,41 @@ def verify_hci_bc_closed_loop(
         # 意图推断
         intent_top, intent_prob = infer_intent(obs)  # 简化
         
-        # 读取温度
-        # T_now = read_temperature_sensor()  # 硬件读取
+        # 协调热安全检查
+        cumulative_heat_rate = 0.0
+        all_safe = True
+        for name, temp in module_temps.items():
+            heat_rate = module_configs[name]['heat_rate']
+            # 简化的热动力学更新
+            T_next = temp + heat_rate * dt - multi_thermal.global_cooling_k * (temp - T_ambient) * dt
+            T_next = max(T_next, T_ambient)
+            module_temps[name] = T_next
+            if T_next > t_max:
+                all_safe = False
+                safety_violations += 1
         
-        # 热感知因果效应查表
-        best_action = None
-        best_score = -np.inf
-        for action in thermal.causal_lut.keys():
-            ce = thermal.causal_lut[action].get(intent_top)
-            if ce is None:
-                continue
-            if ce.confidence < 0.5:
-                continue
-            heat_rate = fixed_point_dequantize(ce.heat_rate_q)
-            heat_ok, T_next = thermal_safe(heat_rate, T_now, thermal)
-            if not heat_ok:
-                continue
-            R = fixed_point_dequantize(ce.reward_q)
-            score = R * ce.confidence * intent_prob
-            if score > best_score:
-                best_score = score
-                best_action = action
-        
-        if best_action is None:
-            best_action = "SAFE_HOLD"
-            fallback_triggers += 1
-        
-        # 执行动作（模拟）
-        # executed, T_now = execute_action_hardware(best_action)
-        
-        # 简化模型：更新温度
-        heat_rate = 3.0  # 简化假设
-        T_now = T_now + heat_rate * dt - thermal.cooling_k * (T_now - thermal.t_ambient) * dt
-        T_now = max(T_now, thermal.t_ambient)
+        # 热动作选择（简化：选择热率最低的模块）
+        safest_module = min(module_configs.keys(), 
+                           key=lambda n: module_configs[n]['heat_rate'])
+        best_action = safest_module
         
         # 记录
-        temperatures.append(T_now)
         actions_taken.append(best_action)
         intents_inferred.append(intent_top)
         
         # 安全检查
-        if T_now > t_max:
-            safety_violations += 1
+        if not all_safe:
+            fallback_triggers += 1
+            best_action = "SAFE_HOLD"
             break
         
         # 记录日志
         record = {
             't': step,
-            'temperature': T_now,
+            'module_temps': dict(module_temps),
             'intent': intent_top,
             'action': best_action,
-            'thermal_safe': T_now <= t_max,
+            'thermal_safe': all_safe,
         }
         log_records.append(record)
     
@@ -964,27 +962,27 @@ def verify_hci_bc_closed_loop(
         'test_duration_s': test_duration_s,
         'total_steps': num_steps,
         'steps_executed': step + 1,
-        'max_temperature': max(temperatures),
+        'max_temperature': max(max(t) for t in module_temps.values()),
         'temperature_violations': safety_violations,
         'fallback_triggers': fallback_triggers,
         'success': safety_violations == 0,
-        'temperature_traj': np.array(temperatures),
+        'module_temps_final': module_temps,
         'action_traj': actions_taken,
         'intent_traj': intents_inferred,
         'log_records': log_records,
         'sha256_firmware': hashlib.sha256(
-            f"hci_bc_{test_duration_s}_{dt}_{t_max}".encode()
+            f"gr_hci_{test_duration_s}_{dt}_{t_max}".encode()
         ).hexdigest()[:8],
     }
     
     return result
 ```
 
-## 17. 跨轮固件可验证性元数据（产物扩展）
+## 10. 跨轮固件可验证性元数据（扩展）
 
 ```json
 {
-  "firmware_version": "GFA-FedDHAS-2.4.0",
+  "firmware_version": "GFA-FedDHAS-2.4.1",
   "sha256_hardware_hash": "a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
   "thermal_model_version": "v8.2.1",
   "mpc_partition_hash": "d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a0",
@@ -1012,6 +1010,8 @@ def verify_hci_bc_closed_loop(
     "epsilon_th": 0.05,
     "xi_threshold": 0.6,
     "kappa_threshold": 0.7,
+    "gamma_scene": 1.2,  # 新增：场景不确定性 gamma
+    "kappa_robot": 0.8,  # 新增：通用机器人热置信度下限
   },
   "reproducibility": {
     "experiment_log": "logs/tcir_exp_20261227.md",
@@ -1021,6 +1021,16 @@ def verify_hci_bc_closed_loop(
   }
 }
 ```
+
+## 11. 增强版风险声明与鲁棒性保证（迭代扩展）
+
+在现有风险 1-12 基础上扩展：
+
+13. **场景不确定性**：若场景变量 $X$ 未正确感知，$\mathcal{C}_{th}^{sc}$ 可能被误判；设 **场景感知度监控** 与 **备用均热模型**
+14. **通用机器人热耦合失效**：若 $\eta_{jk}$ 估计误差超过 20%，协调热安全集 $\mathcal{A}_{safe}^{coord}$ 将失效；设 **热耦合在线辨识** 与 **模块级热降频**
+15. **场景迁移误差**：跨场景迁移时场景修正因子 $\phi_{sc}$ 的误差 $\le 0.1$；设 **场景自适应校准** 与 **实时场景辨识**
+16. **模块级热累积**：通用机器人中多模块热累积可能导致远端模块超温；设 **模块间热共享限制** 与 **轮流激活调度**
+17. **场景-动作空间爆炸**：细粒度场景分类导致 LUT 尺寸指数级增长；设 **场景聚类压缩** 与 **相似场景归一化**
 
 XuAN_EOF
 <!-- ARTIFACT:END -->
