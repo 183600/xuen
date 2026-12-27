@@ -346,10 +346,6 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
-    if agent.command:
-        has_placeholder, _ = _has_valid_placeholder(agent.command)
-        if not has_placeholder:
-            raise ValueError("必须包含会被实际替换的占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -540,9 +536,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_placeholder, is_prompt = _has_valid_placeholder(command)
 
     if not has_placeholder:
-        if "$prompt" in command or "$prompt_file" in command:
-            return
-        raise ValueError("必须包含会被实际替换的占位符")
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
     if os.name != "nt":
         return
@@ -551,8 +545,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         raise ValueError(field)
 
     _META_RE = re.compile(r'[&|<>"`]')
-    if _META_RE.search(workspace):
-        raise ValueError(f"{field}：工作区路径含元字符")
     resolved = os.path.realpath(workspace)
     if _META_RE.search(resolved):
-        raise ValueError("元字符")
+        raise ValueError(f"{field}: 元字符")
