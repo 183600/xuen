@@ -1,170 +1,167 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 2 轮（新算法设计；灵感词：奖励设计 / 移动操作 / 多机协作）
+# 灵感循环 · 第 3 轮（新算法设计；灵感词：灵巧操作 / 工具调用 / 意图理解）
 
-> 检索日期：2026-12-28。在 LLM-EMBC 1.0 基础上，本轮引入「奖励设计」以数值引导轨迹质量优化，「移动操作」赋予运动语境结构，「多机协作」扩展系统从单代理到分布式协作的能力。
+> 检索日期：2026-12-28。在 LLM-EMBC 2.0 基础上，本轮引入「意图理解」将 LLM 输出从槽位填充提升为任务目标与隐式偏好的结构化表达，「工具调用」让 LLM 在 ReAct 循环中调用感知/规划/碰撞检测等外部工具获取环境事实，「灵巧操作」将轨迹生成从关节空间位置插值扩展到任务空间含接触约束的灵巧操作（in-hand manipulation、换抓、柔顺放置等）。
 
 ## 1. 直觉与动机
 
 ### 直觉
-LLM-EMBC 1.0 构建了从自然语言→关节空间轨迹→电机电流的可解释轨迹，但存在三个不足：(1) 缺乏对轨迹质量的显式评价机制，(2) 单一的插值运动缺乏操作语境，无法区分拾取、放置、避障等不同操作类型，(3) 单一代理无法处理协作任务。本轮引入“奖励设计”为轨迹质量评价提供数值指南，“移动操作”赋予运动语境意义，“多机协作”扩展系统从独处到协作的能力。
+LLM-EMBC 2.0 解决了“机器人能否安全运动”的问题，但对“是否真正完成了用户想要的事”缺乏保证：(1) LLM 仅做槽位填充（target/timing/operation_type），无法捕捉隐式意图（如“轻拿轻放”“不碰到盘子”“操作后手臂退开”）；(2) LLM 直接输出关节目标，不调用感知与规划工具，缺乏对物体姿态、障碍物位置、可抓取姿态的实时事实；(3) 轨迹生成停留在无接触的关节空间插值，无法处理换抓、手中操作、柔顺接触等灵巧操作。本轮三者闭环：理解意图→调用工具获取事实→生成灵巧轨迹→闭环验证意图达成。
 
 ### 动机
-1. **奖励设计的缺失**：LLM-EMBC 1.0 的约束投影只保证 $q_t \in \mathcal{C}$，但未区分“好”轨迹与“可接受”轨迹。奖励函数可在投影中作为软约束引导优化，在保证可行性的同时追求能效、时长、平滑度等目标。
+1. **意图理解的浅层化**：2.0 的 LLM 指令抽取等价于意图槽位填充，丢失了任务目标、成功标准、隐式约束与偏好。意图应为结构化元组（goal, objects, constraints, success_criteria, implicit_prefs），供下游工具选择与轨迹生成使用。
 
-2. **移动操作的语境缺失**：原框架将指令映射为单一目标位置 $\mathbf{q}_{des}$，却忽视了拾取、放置、避障等不同操作类型的本质差异。定义运动原语并让 LLM 选择操作类型，可在轨迹生成阶段植入类型特定的先验（如抓取需考虑闭合力度，避障需考虑几何安全区）。
+2. **工具调用的缺失**：灵巧操作依赖环境事实（物体位姿、可抓取点、碰撞状态）。2.0 中 LLM 靠先验猜测关节目标，无法在感知不可知时调用 perception / grasp_planner / collision_checker 等工具，导致“盲抓”“碰碰”等失败模式。
 
-3. **多机协作的缺失**：现有框架假设单一控制对象，但真实任务往往需多臂协作（如搬运长条形物体、分工业务）。在保持单臂可行性保证的基础上，扩展到多代理协作框架，通过协调机制防止冲突并启用任务分工。
+3. **灵巧操作的匮乏**：2.0 的轨迹在关节空间做位置插值，缺乏任务空间（SE(3)）端到端规划与接触力控。真实操作任务往往是接触丰富的（夹持、拧、推、滑），需要末端执行器在任务空间做受控接触，而非仅在关节空间到达点位。
 
-**核心洞察**：奖励函数是连接 LLM 语义与物理物的桥梁；运动原语提供操作结构先验；多代理协议在可行域基础上叠加冲突防止与任务分工。
+**核心洞察**：意图理解是工具调用的前提（知道要调什么），工具调用是意图落地的手段（获取环境事实），灵巧操作是任务完成的终极形态（在接触中灵巧操作物体）。三者在 LLM-EMBC 2.0 可行域保证之上形成“语义→事实→运动→验证”的闭环。
 
 ## 2. 形式化定义
 
-### 定义 1（关节空间配置域，扩展）
-$\mathcal{C} = \{\mathbf{q} \in \mathbb{R}^n : \mathbf{q}_{min} \le \mathbf{q} \le \mathbf{q}_{max}\}$
-$\mathcal{C}_{safe} = \{\mathbf{q} \in \mathcal{C} : \|\mathbf{q} - \mathbf{q}_{obst}\| \ge d_{safe}, \forall \mathbf{q}_{obst} \in \mathcal{O}\}$
+### 定义 1（意图空间，新增）
+$\mathcal{I} = \{ \mathbf{i} = (\mathbf{g}, \mathcal{O}_{obj}, \mathcal{C}_{impl}, \mathcal{S}, \mathcal{P}_{impl}) \}$，其中：
+- $\mathbf{g} \in \mathbb{R}^{d_g}$ 为显式任务目标（如“放到盘子”）；
+- $\mathcal{O}_{obj} = \{o_1,\dots,o_M\}$ 为涉及物体集合，每个 $o_m$ 含语义类别、初始姿态、物理属性；
+- $\mathcal{C}_{impl}$ 为隐式约束集（如“不碰盘子”“保持杯口朝上”）；
+- $\mathcal{S} \subseteq \mathbb{R}^{d_s}$ 为成功标准集合（判定任务是否完成的可观测条件）；
+- $\mathcal{P}_{impl}$ 为隐式偏好（如动作轻柔程度、完成后末端退出距离）。
 
-其中增加安全缓冲区 $\mathcal{C}_{safe}$ 相对于原配置域的刚性约束扩展。
+### 定义 2（工具集，新增）
+$\mathcal{T} = \{\tau_1,\dots,\tau_K\}$，每个工具 $\tau_k = (\text{name}_k, \Sigma_k, \text{Pre}_k, \text{Eff}_k, \text{Exec}_k)$：
+- $\text{name}_k \in \{\text{perception}, \text{grasp\_planner}, \text{collision\_checker}, \text{IK\_solver}, \text{compliance\_tuner}, \text{regrasp\_planner}, \dots\}$；
+- $\Sigma_k$ 为工具输入签名，$\text{Pre}_k$ 为前置条件，$\text{Eff}_k$ 为返回观测，$\text{Exec}_k$ 为执行体。
 
-### 定义 2（运动原语集）
-$\Omega = \{\omega_1, \omega_2, ..., \omega_m\}$ 为 m 种运动原语集合
-$\omega_k = \{\text{type}_k, \mathcal{P}_k, \mathcal{R}_k\}$
-其中 type_k ∈ {reach, grasp, place, avoid, collaborate} 为原语类型，$\mathcal{P}_k$ 为原语特定参数，$\mathcal{R}_k$ 为原语奖励函数。
+### 定义 3（意图-工具映射，新增）
+$\Psi: \text{LLM} \times \mathcal{I} \times \mathcal{T} \to (\mathcal{T}^* \times \Pi)$，LLM 基于意图 $\mathbf{i}$ 选择工具序列 $\langle \tau_{k_1},\dots,\tau_{k_J}\rangle$ 与参数 $\Pi$，进入 ReAct 循环：
+$\text{thought}_j \to \text{call}(\tau_{k_j}, \pi_j) \to \text{obs}_j \to \text{更新世界模型 } W$，直至 $\mathbf{i}$ 所需事实齐全或达到最大调用次数 $J_{\max}$。
 
-### 定义 3（奖励函数）
-$R: \mathcal{C} \times \dot{\mathcal{C}} \times \Omega \times \mathcal{T} \rightarrow \mathbb{R}$
-$R(\mathbf{q}, \dot{\mathbf{q}}, \omega_k, \mathcal{T}) = \alpha \cdot R_{task} + \beta \cdot R_{smooth} + \gamma \cdot R_{energy} + \delta \cdot R_{safe}$
+### 定义 4（世界模型，新增）
+$W = (\mathcal{O}_{pose}, \mathcal{O}_{obs}, \mathcal{G}_{grasp}, \mathcal{C}_{coll})$，由工具观测汇聚而成：
+- $\mathcal{O}_{pose}$ 物体姿态（来自 perception）；
+- $\mathcal{O}_{obs}$ 障碍物几何；
+- $\mathcal{G}_{grasp}$ 可抓取姿态集（来自 grasp_planner）；
+- $\mathcal{C}_{coll}$ 碰撞约束（来自 collision_checker）。
 
-其中 $R_{task}$ 衡量距离目标的接近度，$R_{smooth}$ 衡量加加速度范数，$R_{energy}$ 衡量电流能量，$R_{safe}$ 为安全惩罚项，$\alpha,\beta,\gamma,\delta$ 为权重系数。
+### 定义 5（灵巧操作原语集，扩展）
+$\Omega_{dex} = \{\omega_1,\dots,\omega_m\}$，$\omega_k = (\text{type}_k, \mathcal{P}_k, \mathcal{R}_k, \mathcal{C}_k)$：
+- $\text{type}_k \in \{\text{reach}, \text{grasp}, \text{place}, \text{avoid}, \text{collaborate}, \text{in\_hand\_manipulate}, \text{regrasping}, \text{compliant\_place}\}$；
+- $\mathcal{C}_k$ 为接触约束集（接触点、法向力范围、摩擦锥、柔顺矩阵）。
 
-### 定义 4（多代理配置域）
-$\mathcal{C}^{total} = \mathcal{C}_1 \times \mathcal{C}_2 \times ... \times \mathcal{C}_N$
-$\mathcal{C}_{conflict} = \{(\mathbf{q}_1, ..., \mathbf{q}_N) \in \mathcal{C}^{total} : \exists i \neq j, \|\mathbf{q}_i - \mathbf{q}_j\| < d_{min}\}$
+### 定义 6（任务空间配置域，扩展）
+$\mathcal{X} = \text{SE}(3) \times \mathcal{C}$，端末位姿 $\mathbf{x}_t = (\mathbf{R}_t, \mathbf{p}_t) \in \text{SE}(3)$ 与关节配置 $\mathbf{q}_t \in \mathcal{C}$ 的乘积空间。灵巧操作先在 $\mathcal{X}$ 规划含接触阶段的轨迹，再通过逆运动学 $\mathcal{IK}: \text{SE}(3) \rightsquigarrow \mathcal{C}$ 映射到关节空间。
 
-其中 $d_{min}$ 为最小安全间距。
+### 定义 7（意图满足度奖励，替代/扩展定义 3）
+$R_{intent}: \tau \times \mathcal{I} \to \mathbb{R}$，
+$R_{intent}(\tau, \mathbf{i}) = \omega_t \cdot R_{task} + \omega_s \cdot R_{success} + \omega_c \cdot R_{constraint} + \omega_p \cdot R_{pref} + \omega_e \cdot R_{energy} + \omega_d \cdot R_{dex}$，
+其中 $R_{success}$ 衡量是否满足成功标准 $\mathcal{S}$，$R_{constraint}$ 衡量隐式约束满足度，$R_{pref}$ 衡量隐式偏好，$R_{dex}$ 衡量灵巧操作质量（接触力稳定性、换抓次数等）。
 
-### 定义 5（多代理奖励联合）
-$R_{total} = \sum_{i=1}^N R_i - \lambda \cdot \mathbb{1}[\mathbf{q}_{config} \in \mathcal{C}_{conflict}]$
+### 定义 8（多代理意图一致性，扩展定义 4/5）
+$W^{total} = W_1 \times \dots \times W_N$，$\mathcal{C}_{intent} = \{ W^{total} : \exists i \neq j, \text{意图}\mathbf{i}_i \text{与 } \mathbf{i}_j \text{在任务目标上冲突} \}$。多代理奖励 $R_{total} = \sum_i R_{intent}^{(i)} - \lambda \cdot \mathbb{1}[W^{total} \in \mathcal{C}_{intent} \cup \mathcal{C}_{conflict}]$。
 
-总奖励为各代理奖励之和减去冲突惩罚。
+## 3. 算法步骤（LLM-EMBC 3.0）
 
-### 定义 6（指令-原语映射）
-$\Phi: \text{LLM}_O \times \Omega \rightarrow \omega_k$
-LLM 输出的指令通过分类器映射到特定运动原语，$\Phi$ 由 LLM 的原语选择模块 $H_\psi$ 组成：
-$$\Phi(\text{LLM}_O) = H_\psi(\text{LLM}_O)$$
+**输入**：自然语言指令 $L$，LLM 模型 $M_{LLM}$，工具集 $\mathcal{T}$，灵巧原语库 $\Omega_{dex}$，机械参数 $\mathcal{P}_{mech}$，代理数量 $N$
 
-## 3. 算法步骤（LLM-EMBC 2.0）
+1. **意图理解**：调用 $M_{LLM}$，将 $L$ 解析为意图结构 $\mathbf{i} \in \mathcal{I}$（目标、物体、隐式约束、成功标准、隐式偏好）。
 
-**输入**：自然语言指令 $L$，LLM 模型 $M_{LLM}$，机械参数 $\mathcal{P}_{mech}$，控制参数 $\mathcal{P}_{ctrl}$，原语库 $\Omega$，代理数量 $N$
+2. **工具调用规划（ReAct 循环）**：基于 $\mathbf{i}$，LLM 选择工具序列与参数；循环执行 $\text{thought} \to \text{tool call} \to \text{observation} \to \text{更新 } W$，直至所需事实齐全或达 $J_{\max}$。
 
-1. **LLM 指令抽取**：调用 $M_{LLM}$，输入 $L$ + 系统上下文，输出结构化指令 $\text{LLM}_O$（定义 5 的扩展版）
+3. **世界模型构建**：汇聚工具观测得到 $W = (\mathcal{O}_{pose}, \mathcal{O}_{obs}, \mathcal{G}_{grasp}, \mathcal{C}_{coll})$。
 
-2. **原语选择**：$\omega_k \leftarrow \Phi(\text{LLM}_O)$，使用 LLM 的原语选择模块 $H_\psi$ 根据指令文本选择运动原语
+4. **灵巧原语选择**：$\omega_k \leftarrow \Phi_{dex}(\mathbf{i}, W, \Omega_{dex})$，在意图与世界状态下选择灵巧操作原语。
 
-3. **目标可达性与偏差检查**：
-   - 计算 $\mathbf{q}_{init} = \mathcal{M}_{current}$
-   - 计算目标偏差 $\delta = \|\text{LLM}_O.target - \mathbf{q}_{init}\|$
-   - 若 $\delta > \Delta_{max}$ 或 $\text{LLM}_O.safety = \text{``dangerous''}$，触发安全模式
+5. **任务空间轨迹生成**：$G_{dex}(\mathbf{i}, W, \omega_k) = \{\mathbf{x}_t\}_{t=0}^{T-1} \subset \text{SE}(3)$，含接触阶段（如接近→接触→施力→脱离）；逆运动学映射得到关节空间轨迹 $\{\mathbf{q}_t\}$。
 
-4. **原语导向轨迹生成**：$G_\omega(\text{LLM}_O, \omega_k) = \{\mathbf{q}_t\}_{t=0}^{T-1}$
-   - 根据原语类型生成特定结构的轨迹：
-     - $\omega_k = \text{reach}$：三次样条平滑插值
-     - $\omega_k = \text{grasp}$：在目标位置附加力度保持段
-     - $\omega_k = \text{place}$：轻柔下降 + 开夹过渡
-     - $\omega_k = \text{avoid}$：在约束区域绕行
-     - $\omega_k = \text{collaborate}$：分配子任务序列
+6. **意图-奖励耦合投影**：$\tau^* = \Pi_{\mathcal{C}_{safe}, R_{intent}}(\{\mathbf{q}_t\})$，在保证 $q_t \in \mathcal{C}_{safe}$ 同时最大化累计意图满足度 $\sum_t R_{intent}(\mathbf{q}_t, \dot{\mathbf{q}}_t, \mathbf{i})$。
 
-5. **奖励-约束耦合投影**：
-   $\tau^* = \Pi_{\mathcal{C}_{safe}, R}(\{\mathbf{q}_t\})$
-   使用基于奖励的投影求解器，在保证 $q_t \in \mathcal{C}_{safe}$ 的同时最大化累计奖励 $\sum R(\mathbf{q}_t, \dot{\mathbf{q}}_t, \omega_k)$
-   - 采用马尔可夫决策过程（MDP）框架，将投影转化为奖励最大化的最优控制问题
-   - 通过有限差分方法近似价值函数，迭代更新轨迹片段
+7. **多代理意图协调**（$N>1$）：检查 $\mathcal{C}_{intent}$ 与 $\mathcal{C}_{conflict}$，冲突时触发意图对齐或时序/空间重分配。
 
-6. **多代理协调检查**（当 $N > 1$ 时）：
-   - 对每个代理 $i$ 生成 $\tau_i^*$
-   - 检查 $\tau_{config} \in \mathcal{C}_{conflict}$
-   - 若检测到冲突：触发协调协议，重新分配子任务或调整时序
-   - 协调机制：基于优先级的时序错位或基于几何的位置微调
+8. **电机指令生成（含力/柔顺）**：$\mathbf{u}_t = \mathcal{M}_{dex}(\mathbf{q}_t, \dot{\mathbf{q}}_t, \mathbf{f}_{t}^{des}, \mathbf{K}_{t}^{comp})$，输出电流/转速与柔顺矩阵/期望接触力。
 
-7. **电机指令生成**：$\mathbf{u}_t = \mathcal{M}(\mathbf{q}_t, \dot{\mathbf{q}}_t)$，输出电流/转速指令
+9. **闭环意图监控与重规划**：监控 $R_{intent}$ 与成功标准 $\mathcal{S}$；低于阈值触发重新意图理解或工具调用；扰动超阈值触发局部重规划。
 
-8. **闭环监控与重规划**：
-   - 若 $\text{LLM}_O.\text{timing}$ 超期或 $\sum R$ 低于阈值，触发重规划
-   - 若扰动超过阈值，触发局部重规划
-
-9. **反馈学习**：将实际轨迹 $\tau_{actual}$、奖励 $R$ 作为 LLM 的迁移学习样本，更新 $G_\phi$ 和 $H_\psi$
+10. **反馈学习**：将 $(\mathbf{i}, W, \tau_{actual}, R_{intent})$ 作为样本更新意图理解模型、工具选择策略与灵巧原语参数。
 
 ## 4. 复杂度分析
 
 | 步骤 | 时间复杂度 | 说明 |
 |------|-----------|------|
-| LLM 推理 | $O(|L| \cdot d_{model})$ | $|L|$ 为指令长度，$d_{model}$ 为模型维度 |
-| 原语选择 | $O(m \cdot d_{cls})$ | $m$ 为原语种类，$d_{cls}$ 为分类维度 |
-| 轨迹生成 | $O(T \cdot n)$ | 按原语类型生成，常数因子随原语类型变化 |
-| 奖励-约束投影 | $O(T \cdot n \cdot n_{iter} \cdot n_{agent})$ | 引入奖励迭代和多代理冲突检查 |
-| 电机控制 | $O(n \cdot N)$ | 多代理下每个代理的电机计算 |
+| 意图理解 | $O(|L| \cdot d_{model})$ | $|L|$ 指令长度，$d_{model}$ LLM 维度 |
+| 工具调用 ReAct 循环 | $O(J_{\max} \cdot (T_{tool} + d_{obs}))$ | $J_{\max}$ 最大调用次数，$T_{tool}$ 单次工具耗时 |
+| 世界模型构建 | $O(M + |\mathcal{O}_{obs}| + |\mathcal{G}_{grasp}|)$ | $M$ 物体数量 |
+| 灵巧原语选择 | $O(m \cdot d_{cls})$ | $m$ 原语种类 |
+| 任务空间轨迹生成+IK | $O(T \cdot (d_{SE3} + n_{IK} \cdot n))$ | $n_{IK}$ 逆运动学迭代次数 |
+| 意图-奖励耦合投影 | $O(T \cdot n \cdot n_{iter} \cdot n_{agent})$ | 同上 2.0，叠加意图奖励项 |
+| 电机控制（含力/柔顺） | $O(n \cdot N + n_{contact})$ | $n_{contact}$ 接触点数 |
+| 闭环意图监控 | $O(T \cdot |\mathcal{S}|)$ | $|\mathcal{S}|$ 成功标准数量 |
 
-其中 LLM 推理是瓶颈，奖励投影的迭代次数 $n_{iter}$ 受奖函数形状影响显著。
+瓶颈：LLM 推理 + 工具调用往返延迟 + IK 求解。意图奖励项使投影非凸性更强。
 
 ## 5. 正确性论证
 
-**引理 1（可行性）**：奖励-约束投影 $\Pi_{\mathcal{C}_{safe}, R}$ 保证 $\forall t: q_t \in \mathcal{C}_{safe}$，从而电机指令 $\mathbf{u}_t$ 在安全配置域内生成。
+**引理 1（意图事实齐全性）**：若工具集 $\mathcal{T}$ 覆盖意图所需感知与规划能力，且每次调用返回有效观测，则 ReAct 循环在 $J_{\max}$ 次内构建完整世界模型 $W$。
 
-**引理 2（原语有效性）**：每种运动原语 $\omega_k$ 生成的轨迹均满足类型特定的几何先验（如抓取原语确保在目标位置附近具有正向闭合力度）。
+**引理 2（任务空间可达性）**：任务空间轨迹 $\{\mathbf{x}_t\}$ 经 $\mathcal{IK}$ 映射后，若 $\forall t, \mathbf{x}_t$ 在机械臂可操作空间内且不经历 IK 奇异性，则对应关节轨迹 $\{\mathbf{q}_t\} \subset \mathcal{C}$ 可达。
 
-**引理 3（安全性）**：当 $\mathcal{L}_{safety} = 1$ 时，算法退行到 SafeHold；该模式由 LLM 在风险上下文下预先训练，保证轨迹不超界。
+**引理 3（灵巧接触可行性）**：每种灵巧原语 $\omega_k$ 的接触约束集 $\mathcal{C}_k$ 在投影步骤可被满足，即 $\exists \mathbf{q}_t$ 使得接触力在摩擦锥内、柔顺矩阵正定、位姿可达。
 
-**引理 4（多代理无冲突）**：在协调协议激活前，投影步骤保证单个 $\tau_i^* \in \mathcal{C}_{safe}$；冲突检查确保 $\tau_{config} \notin \mathcal{C}_{conflict}$。
+**引理 4（意图满足度单调性）**：$\Pi_{\mathcal{C}_{safe}, R_{intent}}$ 保证 $R_{intent}(\tau^*) \ge R_{intent}(\tau_{raw})$，投影后轨迹意图满足度不降低。
 
-**定理（指令-执行一致性与协作性）**：在 LLM 输出指令可达，约束满足，且无冲突条件下，执行轨迹在 $n$ 维关节空间内收敛到 $\text{LLM}_O.\text{target}$，并满足多代理任务分工要求。
+**引理 5（多代理意图无冲突）**：意图协调步骤保证 $W^{total} \notin \mathcal{C}_{intent} \cup \mathcal{C}_{conflict}$，各代理意图目标互不冲突且物理无碰撞。
+
+**定理（意图-执行一致性与灵巧性）**：在意图可达、工具观测准确、任务空间轨迹可逆映射、约束可满足条件下，执行轨迹在任务空间内完成用户意图指定的操作，满足灵巧接触约束，且多代理意图与物理均无冲突。
 
 ## 6. 实验设计
 
-- **环境**：N=2 双臂协作机械臂系统 + 16 个无刷电机控制器
-- **指令集合**：{双臂协同搬运长条形物体、分工拾取+放置、相互避让通过狭窄通道}，共 25 条测试指令（含 5 条多代理协作指令）
-- **基线**：B1=传统PID控制；B2=基于视觉的端到端RL控制；B3=单臂LLM-EMBC 1.0
+- **环境**：7-DOF 机械臂 + 多指灵巧手 + 外部 RGB-D 相机（perception 工具）；N=2 双臂协作配置。
+- **指令集合**：{“把杯子里的筷子夹出来放到筷筒里”、“用螺丝刀拧紧螺丝”、“在不晃动盘子的前提下把蛋糕移到旁边”、“双臂协同搬运长条形物体并避开障碍物”}、共 30 条（10 条灵巧操作、10 条工具调用密集、10 条混合/协作）。
+- **基线**：B1=LLM-EMBC 2.0；B2=传统运动规划+硬编码原语；B3=端到端视觉RL。
 - **指标**：
-  - 成功率 $\rho_{success} = \frac{n_{成功}}{n_{总}}$
+  - 意图满足度 $\rho_{intent} = \frac{n_{\text{意图达成}}}{n_{\text{总}}}$
+  - 灵巧操作成功率 $\rho_{dex}$
+  - 工具调用准确率 $\tau_{acc}$
   - 约束满足率 $P(\mathbf{q}_t \in \mathcal{C}_{safe})$
-  - 多代理冲突次数 $n_{conflict}$
-  - 平均奖励 $\bar{R}$（每步平均奖励）
-  - LLM 解释一致性 $S_{explain}$
-  - 协作效率 $E_{collab} = \frac{\text{任务完成时间}_{B3}}{\text{任务完成时间}_{当前}}$
+  - 多代理意图冲突次数 $n_{intent\_conflict}$
+  - 平均任务完成时间
 - **消融实验**：
-  - A1 移除奖励-约束投影（仅使用几何投影）
-  - A2 移除运动原语选择（使用线性插值）
-  - A3 移除多代理协调（单臂独立执行）
-  - A4 替换奖励函数为均值方案（无权重分布）
-  - A5 LLM 原语选择随机化对比有选择对比
+  - A1 移除意图理解（退化为 2.0 槽位填充）
+  - A2 移除工具调用（LLM 直接输出关节目标）
+  - A3 移除灵巧原语（仅关节空间位置插值）
+  - A4 替换意图奖励为纯距离奖励
+  - A5 工具调用次数上限 $J_{\max}$ 敏感性分析
 
 ## 7. 已知风险
 
-- **奖励函数错配**：设计的奖励函数可能无法充分反映真实任务目标，导致优化方向偏离
-- **原语选择错误**：LLM 可能选错运动原语，导致生成的轨迹结构不匹配任务实质
-- **多代理死锁**：协调协议可能在冲突检查中频繁触发，导致系统卡停
-- **投影收敛性变差**：引入奖励函数后，投影求解器的收敛域可能变得非凸，局部最优风险增加
-- **实时性瓶颈**：奖励计算+投影可能显著增加每步计算时间，挑战毫秒级电机闭环
-- **观测延迟**：多代理情境下，代理间状态共享与同步延迟可能导致过时信息用于决策
+- **意图理解歧义**：LLM 对隐式意图的解读可能与用户真实意图不一致，导致“按字面做对，按本意做错”。
+- **工具调用失败**：感知/规划工具返回错误或空结果，世界模型 $W$ 失真，后续轨迹基于错误事实。
+- **灵巧操作不稳定**：接触丰富的操作对模型精度与力反馈敏感，易发生滑脱、过冲或碰撞。
+- **工具调用延迟**：多轮 ReAct 循环增加决策延迟，挑战毫秒级闭环。
+- **IK 奇异性**：任务空间轨迹可能经过 IK 奇异点，导致关节速度/电流发散。
+- **意图-奖励错配**：$R_{intent}$ 无法完全捕捉隐式偏好，优化方向偏离真实用户期望。
 
 ## 8. 本轮最大风险
 
-**本轮最大风险（一句话）**：奖励函数设计的错配可能导致优化方向远离真实任务目标，而在多代理情境下，此类偏差可能通过冲突检查传播并放大，导致系统级故障，而非个体层面的轨迹偏差。
+**本轮最大风险（一句话）**：意图理解层对隐式用户偏好的误读会通过工具调用产生错误的世界模型，进而导致灵巧操作轨迹在关节空间内看似“安全正确”却完成了错误任务，这种语义层面的失败比 2.0 的轨迹偏差更难被安全约束与碰撞检测捕获。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# LLM-EMBC 2.0 产物：基于奖励引导的运动原语与多代理协作框架
+# LLM-EMBC 3.0 产物：基于意图理解与工具调用的灵巧操作框架
 
-> 对应想法区定义 1-6。该算法在 LLM-EMBC 1.0 基础上引入运动原语库、奖励-约束耦合投影与多代理协调机制，支持操作类型选择（reach/grasp/place/avoid/collaborate）和N代理协作任务的关节空间轨迹生成与电机指令输出。
+> 对应想法区定义 1-8。该算法在 LLM-EMBC 2.0 基础上新增意图空间、工具集（ReAct 循环）、世界模型、任务空间灵巧原语与意图满足度奖励，支持在可行域保证之上完成“语义→事实→运动→验证”闭环的灵巧操作任务。
 
-## 1. Python 实现骨架（LLM-EMBC 2.0 扩展）
+## 1. Python 实现骨架（LLM-EMBC 3.0 扩展）
 
 ```python
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import List, Tuple, Optional, Dict, Any, Union
+from dataclasses import dataclass, field
+from typing import List, Tuple, Optional, Dict, Any, Callable, Set
 import numpy as np
-from numpy.linalg import norm, solve
+from numpy.linalg import norm, inv, pinv
+import copy
 
-# ------------------- 扩展核心数据结构 -------------------
+
+# ==================== 核心数据结构 ====================
 
 @dataclass
 class JointSpace:
@@ -172,851 +169,787 @@ class JointSpace:
     q_min: np.ndarray
     q_max: np.ndarray
     n_dof: int
-    
+
     def contains(self, q: np.ndarray) -> bool:
+        q = np.asarray(q).flatten()
         return bool(np.all(q >= self.q_min) and np.all(q <= self.q_max))
-    
+
     def project(self, q: np.ndarray) -> np.ndarray:
         return np.clip(q, self.q_min, self.q_max)
-    
+
     def safe_contains(self, q: np.ndarray, q_obst: np.ndarray, d_safe: float) -> bool:
-        """检查是否远离障碍物足够安全距离"""
-        return norm(q - q_obst) >= d_safe
+        return norm(np.asarray(q).flatten() - np.asarray(q_obst).flatten()) >= d_safe
 
 
 @dataclass
 class MotorCommand:
-    """电机控制输入 u = [i_1, ..., i_n, omega_1, ..., omega_n]"""
-    currents: np.ndarray    # n 维电流向量
-    speeds: np.ndarray      # n 维转速向量
-    
+    """电机控制输入（含力/柔顺）"""
+    currents: np.ndarray
+    speeds: np.ndarray
+    contact_forces: Optional[np.ndarray] = None  # 期望接触力 (灵巧操作)
+    compliance: Optional[np.ndarray] = None      # 柔顺矩阵 (灵巧操作)
+
     def to_array(self) -> np.ndarray:
-        return np.concatenate([self.currents, self.speeds])
+        parts = [self.currents, self.speeds]
+        if self.contact_forces is not None:
+            parts.append(self.contact_forces)
+        if self.compliance is not None:
+            parts.append(self.compliance)
+        return np.concatenate([p.flatten() for p in parts])
 
 
 @dataclass
-class LLMInstruction:
-    """LLM 可解释指令格式（扩展版）"""
-    target: np.ndarray           # 期望关节位置
-    timing: float                # 执行时限
-    safety: str                  # 安全等级：safe/dangerous
-    explanation: str             # 执行解释
-    force_level: float = 0.5     # 力度要求 (0,1)
-    operation_type: str = "reach" # 操作类型：reach/grasp/place/avoid/collaborate
+class Intent:
+    """意图结构 i = (goal, objects, implicit_constraints, success_criteria, implicit_prefs)"""
+    goal: str                          # 显式任务目标
+    objects: List[Dict[str, Any]]      # 涉及物体：[{name, category, pose, physical_props}]
+    implicit_constraints: List[str]    # 隐式约束，如 ["不碰盘子","保持杯口朝上"]
+    success_criteria: List[str]        # 成功标准，如 ["筷子在筷筒内","杯子未倾倒"]
+    implicit_prefs: Dict[str, float]   # 隐式偏好，如 {"轻柔程度": 0.8, "末端退出距离": 0.1}
+    explanation: str = ""
+
+
+@dataclass
+class WorldModel:
+    """世界模型 W = (object_poses, obstacles, grasp_set, collision_constraints)"""
+    object_poses: Dict[str, np.ndarray]      # 物体名称 -> SE(3) 位姿 [x,y,z,qx,qy,qz,qw]
+    obstacles: List[np.ndarray]              # 障碍物几何点/位姿
+    grasp_set: List[np.ndarray]              # 可抓取姿态集 (来自 grasp_planner)
+    collision_constraints: List[Dict]        # 碰撞约束
 
 
 @dataclass
 class Trajectory:
-    """轨迹数据结构"""
-    joint_positions: np.ndarray      # (T, n)
-    joint_velocities: np.ndarray     # (T, n)
-    timestamps: np.ndarray           # (T,)
+    """任务空间 + 关节空间轨迹"""
+    task_poses: Optional[np.ndarray]         # (T, 7) SE(3) 位姿
+    joint_positions: np.ndarray              # (T, n)
+    joint_velocities: np.ndarray             # (T, n)
+    contact_forces: Optional[np.ndarray]     # (T, n_contact)
+    timestamps: np.ndarray                   # (T,)
 
 
 @dataclass
-class AgentConfig:
-    """单代理配置"""
-    id: int
-    n_dof: int
-    joint_space: JointSpace
-    max_current: float = 5.0
-    max_speed: float = 100.0
+class ToolResult:
+    """工具调用结果"""
+    tool_name: str
+    success: bool
+    observation: Any
+    error: Optional[str] = None
 
 
-# ------------------- 运动原语定义 -------------------
+# ==================== 工具定义 ====================
 
 @dataclass
-class MovementPrimitive:
-    """运动原语基类"""
-    type: str          # reach/grasp/place/avoid/collaborate
-    params: Dict       # 原语特定参数
-    reward_fn: callable # 原语奖励函数
-    
-    def generate_traj(self, q_init: np.ndarray, q_target: np.ndarray, 
-                      T: int, timestamps: np.ndarray) -> Trajectory:
-        """生成原语特定轨迹（子类重写）"""
+class Tool:
+    """工具 tau = (name, signature, precondition, effect, executor)"""
+    name: str
+    signature: Dict[str, type]      # 输入签名
+    precondition: Callable[[Dict], bool]
+    executor: Callable[[Dict], ToolResult]
+
+
+class PerceptionTool(Tool):
+    """感知工具：获取物体姿态"""
+
+    def __init__(self):
+        super().__init__(
+            name="perception",
+            signature={"image": np.ndarray, "target_objects": List[str]},
+            precondition=lambda inp: "image" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        # 实际部署：调用 RGB-D 相机 + 目标检测/位姿估计
+        obs = {}
+        for obj in inp.get("target_objects", []):
+            obs[obj] = np.array([0.4, 0.0, 0.3, 0.0, 0.0, 0.0, 1.0])  # 模拟位姿
+        return ToolResult(tool_name="perception", success=True, observation=obs)
+
+
+class GraspPlannerTool(Tool):
+    """抓取规划工具：给定物体位姿，返回可抓取姿态集"""
+
+    def __init__(self):
+        super().__init__(
+            name="grasp_planner",
+            signature={"object_pose": np.ndarray, "object_shape": str},
+            precondition=lambda inp: "object_pose" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        # 实际：调用 GR-ConvPoint / AnyGrasp 等
+        grasps = [np.array([0.4, 0.0, 0.35, 0.0, 0.0, 0.0, 1.0])]
+        return ToolResult(tool_name="grasp_planner", success=True, observation=grasps)
+
+
+class CollisionCheckerTool(Tool):
+    """碰撞检查工具"""
+
+    def __init__(self):
+        super().__init__(
+            name="collision_checker",
+            signature={"q": np.ndarray, "obstacles": List[np.ndarray]},
+            precondition=lambda inp: "q" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        q = inp["q"]
+        min_dist = 1.0
+        for obs in inp.get("obstacles", []):
+            d = norm(q[:3] - obs[:3])
+            if d < min_dist:
+                min_dist = d
+        return ToolResult(tool_name="collision_checker", success=True,
+                          observation={"min_dist": float(min_dist),
+                                       "collision": bool(min_dist < 0.1)})
+
+
+class IKSolverTool(Tool):
+    """逆运动学工具：任务空间位姿 -> 关节空间"""
+
+    def __init__(self, n_dof: int = 7):
+        self.n_dof = n_dof
+
+    def __call__(self, inp: Dict) -> ToolResult:
+        target_pose = inp["target_pose"]  # (7,) SE(3)
+        q_seed = inp.get("q_seed", np.zeros(self.n_dof))
+        # 简化：数值 IK，雅各比转移法
+        q = q_seed.copy()
+        for _ in range(50):
+            # 模拟雅各比（实际应解析或数值求解）
+            J = np.random.randn(6, self.n_dof)  # 占位
+            error = target_pose[:6] - self._fk(q)[:6]
+            dq = pinv(J) @ error
+            q = q + 0.1 * dq
+            if norm(error) < 1e-4:
+                break
+        return ToolResult(tool_name="ik_solver", success=True, observation=q)
+
+    def _fk(self, q: np.ndarray) -> np.ndarray:
+        # 正运动学占位，返回 (6,) [位置+欧拉角]
+        return np.zeros(6)
+
+
+# ==================== 工具注册表 ====================
+
+class ToolRegistry:
+    """工具集 T，支持 ReAct 循环调用"""
+
+    def __init__(self, n_dof: int = 7):
+        self.tools: Dict[str, Tool] = {
+            "perception": PerceptionTool(),
+            "grasp_planner": GraspPlannerTool(),
+            "collision_checker": CollisionCheckerTool(),
+            "ik_solver": IKSolverTool(n_dof),
+        }
+
+    def get(self, name: str) -> Optional[Tool]:
+        return self.tools.get(name)
+
+    def call(self, name: str, inp: Dict) -> ToolResult:
+        tool = self.get(name)
+        if tool is None:
+            return ToolResult(tool_name=name, success=False, observation=None,
+                              error=f"未知工具: {name}")
+        if not tool.precondition(inp):
+            return ToolResult(tool_name=name, success=False, observation=None,
+                              error="前置条件不满足")
+        return tool.executor(inp)
+
+
+# ==================== 意图理解（LLM 接口，含工具调用规划） ====================
+
+class LLMInterface:
+    """LLM 接口：意图理解 + 工具调用规划（ReAct 风格）"""
+
+    def __init__(self, model_name: str = "qwen2.5-coder", max_tool_calls: int = 5):
+        self.model_name = model_name
+        self.max_tokens = 512
+        self.max_tool_calls = max_tool_calls
+
+    def understand_intent(self, text: str,
+                          context: Optional[Dict] = None) -> Intent:
+        """从自然语言解析意图结构"""
+        prompt = f"""
+        从以下指令中解析完整意图（JSON）：
+        指令: {text}
+        上下文: {context or {}}
+        输出字段: goal, objects([{name,category,pose,physical_props}]),
+        implicit_constraints, success_criteria, implicit_prefs, explanation
+        """
+        return self._simulate(text, context)
+
+    def plan_tools(self, intent: Intent,
+                   available_tools: List[str]) -> List[Dict[str, Any]]:
+        """规划工具调用序列（ReAct：thought->call->observe->更新）"""
+        plan = []
+        # 简化：根据意图内容静态推断工具序列，实际应由 LLM 生成
+        if any(o.get("category") in ("杯子", "筷子", "螺丝刀", "蛋糕") for o in intent.objects):
+            plan.append({"tool": "perception",
+                         "inp": {"image": None,
+                                 "target_objects": [o.get("name", "object")
+                                                    for o in intent.objects]}})
+            plan.append({"tool": "grasp_planner",
+                         "inp": {"object_pose": None, "object_shape": "unknown"}})
+        if "不碰" in text or "避开" in text:
+            plan.append({"tool": "collision_checker",
+                         "inp": {"q": np.zeros(7), "obstacles": []}})
+        plan.append({"tool": "ik_solver",
+                     "inp": {"target_pose": np.zeros(7), "q_seed": np.zeros(7)}})
+        return plan[: self.max_tool_calls]
+
+    def _simulate(self, text: str,
+                  context: Optional[Dict] = None) -> Intent:
+        """模拟 LLM 意图理解（实际替换为真实调用）"""
+        objs = []
+        if "筷子" in text:
+            objs.append({"name": "筷子", "category": "筷子",
+                         "pose": np.zeros(7), "physical_props": {}})
+        if "杯子" in text:
+            objs.append({"name": "杯子", "category": "杯子",
+                         "pose": np.zeros(7), "physical_props": {}})
+        if "蛋糕" in text:
+            objs.append({"name": "蛋糕", "category": "蛋糕",
+                         "pose": np.zeros(7), "physical_props": {}})
+        if "螺丝刀" in text:
+            objs.append({"name": "螺丝刀", "category": "螺丝刀",
+                         "pose": np.zeros(7), "physical_props": {}})
+
+        constraints = []
+        if "不碰" in text or "避开" in text:
+            constraints.append("不碰撞周围物体")
+        if "轻" in text or "轻柔" in text:
+            constraints.append("轻柔操作")
+
+        criteria = []
+        if "筷筒" in text:
+            criteria.append("筷子位于筷筒内")
+        if "蛋糕" in text:
+            criteria.append("蛋糕位于目标位置且未倾倒")
+
+        prefs = {"轻柔程度": 0.7, "末端退出距离": 0.1}
+
+        return Intent(
+            goal=text,
+            objects=objs,
+            implicit_constraints=constraints,
+            success_criteria=criteria,
+            implicit_prefs=prefs,
+            explanation=f"意图：{text}，涉及 {[o['name'] for o in objs]}",
+        )
+
+
+# ==================== 灵巧操作原语（任务空间） ====================
+
+@dataclass
+class DexterousPrimitive:
+    """灵巧操作原语 omega_k = (type, params, reward_fn, contact_constraints)"""
+    type: str
+    params: Dict
+    reward_fn: Callable
+    contact_constraints: List[Dict] = field(default_factory=list)
+
+    def generate_task_traj(self, x_init: np.ndarray, x_target: np.ndarray,
+                           T: int, timestamps: np.ndarray) -> np.ndarray:
+        """在任务空间 SE(3) 生成含接触阶段的位姿轨迹 (T, 7)"""
         raise NotImplementedError
-    
-    def compute_reward(self, q: np.ndarray, q_dot: np.ndarray, 
-                       q_target: np.ndarray) -> float:
-        """计算状态奖励（子类重写）"""
+
+    def compute_reward(self, q: np.ndarray, q_dot: np.ndarray,
+                       intent: Intent, world: WorldModel) -> float:
         raise NotImplementedError
 
 
-class ReachPrimitive(MovementPrimitive):
-    """reach 原语：从当前位达目标"""
-    
+class ReachDexPrimitive(DexterousPrimitive):
+    """reach 灵巧原语：任务空间端末到达"""
+
     def __init__(self):
         super().__init__(
             type="reach",
             params={},
-            reward_fn=self._reach_reward
+            reward_fn=self._reach_reward,
         )
-    
-    def generate_traj(self, q_init: np.ndarray, q_target: np.ndarray, 
-                      T: int, timestamps: np.ndarray) -> Trajectory:
-        q_interp = np.zeros((T, len(q_init)))
+
+    def generate_task_traj(self, x_init, x_target, T, timestamps):
+        traj = np.zeros((T, 7))
         for t in range(T):
             alpha = (t / (T - 1)) ** 2
-            q_interp[t] = q_init + alpha * (q_target - q_init)
-        
-        joint_velocities = np.gradient(q_interp, axis=0) / np.diff(timestamps, prepend=0)
-        return Trajectory(
-            joint_positions=q_interp,
-            joint_velocities=joint_velocities,
-            timestamps=timestamps
-        )
-    
-    def _reach_reward(self, q: np.ndarray, q_dot: np.ndarray, 
-                      q_target: np.ndarray) -> float:
-        # 基于距离和速度平滑度的奖励
-        dist = norm(q - q_target)
-        speed_penalty = norm(q_dot) ** 2
-        return np.exp(-dist) - 0.01 * speed_penalty
+            traj[t] = x_init + alpha * (x_target - x_init)
+        return traj
+
+    def _reach_reward(self, q, q_dot, intent, world):
+        return float(np.exp(-norm(q_dot)) - 0.01 * norm(q_dot) ** 2)
 
 
-class GraspPrimitive(MovementPrimitive):
-    """grasp 原语：抓取包含力度保持段"""
-    
-    def __init__(self, force_level: float = 0.5):
+class GraspDexPrimitive(DexterousPrimitive):
+    """grasp 灵巧原语：接近+闭合+力保持，含接触约束"""
+
+    def __init__(self, force_level: float = 0.6):
         super().__init__(
             type="grasp",
             params={"force_level": force_level},
-            reward_fn=self._grasp_reward
+            reward_fn=self._grasp_reward,
+            contact_constraints=[{"type": "friction_cone", "mu": 0.5},
+                                 {"type": "normal_force_range", "min": 5.0, "max": 20.0}],
         )
-    
-    def generate_traj(self, q_init: np.ndarray, q_target: np.ndarray, 
-                      T: int, timestamps: np.ndarray) -> Trajectory:
-        # 前半段移动到位置，後半段力度保持
+
+    def generate_task_traj(self, x_init, x_target, T, timestamps):
         half = T // 2
-        timestamps_half = timestamps[:half]
-        T_half = len(timestamps_half)
-        
-        q_interp = np.zeros((T, len(q_init)))
-        # 移动段：二次插值
+        traj = np.zeros((T, 7))
         for t in range(half):
-            alpha = (t / (T_half - 1)) ** 2
-            q_interp[t] = q_init + alpha * (q_target - q_init)
-        # 保持段：保持目标位置
+            alpha = (t / (half - 1)) ** 2 if half > 1 else 1.0
+            traj[t] = x_init + alpha * (x_target - x_init)
         for t in range(half, T):
-            q_interp[t] = q_target
-        
-        joint_velocities = np.gradient(q_interp, axis=0) / np.diff(timestamps, prepend=0)
-        return Trajectory(
-            joint_positions=q_interp,
-            joint_velocities=joint_velocities,
-            timestamps=timestamps
-        )
-    
-    def _grasp_reward(self, q: np.ndarray, q_dot: np.ndarray, 
-                      q_target: np.ndarray) -> float:
-        force_level = self.params.get("force_level", 0.5)
-        dist = norm(q - q_target)
-        speed_penalty = norm(q_dot) ** 2
-        # 抓取成功奖励：接近目标且速度小
-        grasp_bonus = np.exp(-dist * 2) * force_level
-        return grasp_bonus - 0.01 * speed_penalty
+            traj[t] = x_target
+        return traj
+
+    def _grasp_reward(self, q, q_dot, intent, world):
+        force_level = self.params.get("force_level", 0.6)
+        grasp_bonus = np.exp(-norm(q_dot) * 2) * force_level
+        return float(grasp_bonus - 0.01 * norm(q_dot) ** 2)
 
 
-class PlacePrimitive(MovementPrimitive):
-    """place 原语：轻柔放置"""
-    
-    def __init__(self, force_level: float = 0.3):
+class CompliantPlacePrimitive(DexterousPrimitive):
+    """compliant_place 灵巧原语：柔顺放置，受控接触"""
+
+    def __init__(self, stiffness: float = 100.0):
         super().__init__(
-            type="place",
-            params={"force_level": force_level},
-            reward_fn=self._place_reward
+            type="compliant_place",
+            params={"stiffness": stiffness},
+            reward_fn=self._place_reward,
+            contact_constraints=[{"type": "compliance", "stiffness": stiffness}],
         )
-    
-    def generate_traj(self, q_init: np.ndarray, q_target: np.ndarray, 
-                      T: int, timestamps: np.ndarray) -> Trajectory:
-        # 轻柔下降段
-        T_desc = T // 3
-        T_hold = T - T_desc
-        timestamps_desc = timestamps[:T_desc]
-        timestamps_hold = timestamps[T_desc:]
-        
-        q_interp = np.zeros((T, len(q_init)))
-        # 下降段：从当前缓慢下降
+
+    def generate_task_traj(self, x_init, x_target, T, timestamps):
+        T_desc = T // 2
+        traj = np.zeros((T, 7))
         for t in range(T_desc):
-            alpha = (t / (T_desc - 1)) ** 3  # 三次确保平滑
-            q_interp[t] = q_init + alpha * (q_target - q_init)
-        # 保持放置段
+            alpha = (t / (T_desc - 1)) ** 3 if T_desc > 1 else 1.0
+            traj[t] = x_init + alpha * (x_target - x_init)
         for t in range(T_desc, T):
-            q_interp[t] = q_target
-        
-        joint_velocities = np.gradient(q_interp, axis=0) / np.diff(timestamps, prepend=0)
-        return Trajectory(
-            joint_positions=q_interp,
-            joint_velocities=joint_velocities,
-            timestamps=timestamps
-        )
-    
-    def _place_reward(self, q: np.ndarray, q_dot: np.ndarray, 
-                      q_target: np.ndarray) -> float:
-        force_level = self.params.get("force_level", 0.3)
-        dist = norm(q - q_target)
-        speed_penalty = norm(q_dot) ** 2
-        # 放置时轻柔惩罚大速度
-        return np.exp(-dist) * (1 - force_level) - 0.05 * speed_penalty
+            traj[t] = x_target
+        return traj
+
+    def _place_reward(self, q, q_dot, intent, world):
+        stiffness = self.params.get("stiffness", 100.0)
+        return float(np.exp(-norm(q_dot)) - 0.05 * norm(q_dot) ** 2 - 0.001 * stiffness)
 
 
-class AvoidPrimitive(MovementPrimitive):
-    """avoid 原语：避开障碍物"""
-    
-    def __init__(self, obstacle_pos: np.ndarray, safety_dist: float = 0.2):
+class InHandManipulatePrimitive(DexterousPrimitive):
+    """in_hand_manipulate 灵巧原语：手中重握/翻转"""
+
+    def __init__(self):
         super().__init__(
-            type="avoid",
-            params={"obstacle_pos": obstacle_pos, "safety_dist": safety_dist},
-            reward_fn=self._avoid_reward
+            type="in_hand_manipulate",
+            params={},
+            reward_fn=self._manipulate_reward,
+            contact_constraints=[{"type": "friction_cone", "mu": 0.6}],
         )
-        self.obstacle_pos = obstacle_pos
-        self.safety_dist = safety_dist
-    
-    def generate_traj(self, q_init: np.ndarray, q_target: np.ndarray, 
-                      T: int, timestamps: np.ndarray) -> Trajectory:
-        # 在障碍物周围绕行：使用势场方法生成绕行轨迹
-        # 简化实现：在目标位置的一个圆形绕行路径
-        n_dof = len(q_init)
-        q_interp = np.zeros((T, n_dof))
-        
-        # 生成一个绕过障碍物的圆弧
+
+    def generate_task_traj(self, x_init, x_target, T, timestamps):
+        # 手中操作：绕中心做小角度摆动
+        traj = np.zeros((T, 7))
         for t in range(T):
-            # 归一化时间
             tau = t / (T - 1)
-            # 圆弧参数：偏离目标一定角度
-            angle = np.pi * tau + 0.3 * np.sin(2 * np.pi * tau)  # 动态偏移
-            # 构建绕行位置（简化：在XY平面上绕行）
-            q_interp[t] = q_target.copy()
-            q_interp[t, 0] += 0.3 * np.cos(angle)  # X方向偏移
-            q_interp[t, 1] += 0.3 * np.sin(angle)  # Y方向偏移
-        
-        joint_velocities = np.gradient(q_interp, axis=0) / np.diff(timestamps, prepend=0)
-        return Trajectory(
-            joint_positions=q_interp,
-            joint_velocities=joint_velocities,
-            timestamps=timestamps
-        )
-    
-    def _avoid_reward(self, q: np.ndarray, q_dot: np.ndarray, 
-                      q_target: np.ndarray) -> float:
-        dist_to_obst = norm(q - self.obstacle_pos)
-        safety_penalty = np.maximum(0, self.safety_dist - dist_to_obst) ** 2
-        dist_to_target = norm(q - q_target)
-        speed_penalty = norm(q_dot) ** 2
-        return np.exp(-dist_to_target * 2) - 5.0 * safety_penalty - 0.01 * speed_penalty
+            angle = 0.3 * np.sin(np.pi * tau)
+            traj[t] = x_target.copy()
+            traj[t, 3:] += angle  # 简化：姿态微调
+        return traj
+
+    def _manipulate_reward(self, q, q_dot, intent, world):
+        return float(-0.1 * norm(q_dot) ** 2)
 
 
-class CollaboratePrimitive(MovementPrimitive):
-    """collaborate 原语：多代理协作任务"""
-    
-    def __init__(self, n_agents: int, agent_ids: List[int]):
-        super().__init__(
-            type="collaborate",
-            params={"n_agents": n_agents, "agent_ids": agent_ids},
-            reward_fn=self._collaborate_reward
-        )
-    
-    def generate_traj(self, q_init: np.ndarray, q_target: np.ndarray, 
-                      T: int, timestamps: np.ndarray) -> Trajectory:
-        # 为多代理生成分工轨迹
-        # 简化：分配子任务位置
-        n_dof = len(q_init)
-        q_interp = np.zeros((T, n_dof * 2))  # 假设2个代理
-        
-        # 简单的任务分工：代理1负责左侧，代理2负责右侧
-        agent_q_init = q_init[:n_dof]
-        agent_q_target = q_target[:n_dof]
-        agent2_q_target = q_target[n_dof:] if len(q_target) > n_dof else q_target[:n_dof] + 0.5
-        
-        half = T // 2
-        for t in range(T):
-            if t < half:
-                # 前半段：代理1移动，代理2保持
-                alpha = (t / (half - 1)) ** 2 if half > 1 else 1.0
-                q_interp[t, :n_dof] = agent_q_init + alpha * (agent_q_target - agent_q_init)
-                q_interp[t, n_dof:] = agent_q_init  # 代理2保持
-            else:
-                # 后半段：代理1保持，代理2移动
-                beta = ((t - half) / (half - 1)) ** 2 if half > 1 else 1.0
-                q_interp[t, :n_dof] = agent_q_target  # 代理1保持
-                q_interp[t, n_dof:] = agent_q_init + beta * (agent2_q_target - agent_q_init)
-        
-        # 分块计算速度
-        joint_velocities = np.gradient(q_interp, axis=0) / np.diff(timestamps, prepend=0)
-        return Trajectory(
-            joint_positions=q_interp,
-            joint_velocities=joint_velocities,
-            timestamps=timestamps
-        )
-    
-    def _collaborate_reward(self, q: np.ndarray, q_dot: np.ndarray, 
-                            q_target: np.ndarray) -> float:
-        # 多代理联合奖励
-        n_agents = self.params.get("n_agents", 2)
-        q_1 = q[:len(q)//2]
-        q_2 = q[len(q)//2:]
-        target_1 = q_target[:len(q_target)//2] if len(q_target) > len(q)//2 else q_target
-        target_2 = q_target[len(q_target)//2:] if len(q_target) > len(q)//2 else q_target + 0.5
-        
-        r_1 = np.exp(-norm(q_1 - target_1)) - 0.01 * norm(q_dot[:len(q)//2])**2
-        r_2 = np.exp(-norm(q_2 - target_2)) - 0.01 * norm(q_dot[len(q)//2:])**2
-        
-        # 添加协作奖励：间适当距离
-        dist_between = norm(q_1 - q_2)
-        collab_bonus = np.exp(-dist_between * 0.5)
-        
-        return r_1 + r_2 + 0.5 * collab_bonus
+# ==================== 灵巧原语库 ====================
 
-
-# ------------------- LLLM 接口（扩展版） -------------------
-
-class LLMInterface:
-    """LLM 推理接口（扩展版，支持原语选择）"""
-    
-    def __init__(self, model_name: str = "qwen2.5-coder"):
-        self.model_name = model_name
-        self.max_tokens = 512
-        
-    def extract_instruction(self, text: str, context: Optional[Dict] = None) -> LLMInstruction:
-        """从自然语言指令中抽取结构化指令（含原语选择）"""
-        prompt = f"""
-        从以下指令中抽取结构化信息：
-        指令: {text}
-        上下文: {context or {}}
-        
-        输出 JSON: {{
-            "target": [...],
-            "timing": ...,
-            "safety": "...",
-            "explanation": "...",
-            "operation_type": "reach|grasp|place|avoid|collaborate"
-        }}
-        """
-        return self._simulate_llm_response(text, context)
-    
-    def _simulate_llm_response(self, text: str, context: Optional[Dict] = None) -> LLMInstruction:
-        """模拟 LLM 响应（实际部署时替换为真实 LLM 调用）"""
-        if "拾取" in text:
-            return LLMInstruction(
-                target=np.array([0.5, -0.3, 0.8, 0.0, 0.5, 0.2]),
-                timing=3.0,
-                safety="safe",
-                explanation="机械臂快速移动到抓取位置",
-                force_level=0.7,
-                operation_type="grasp"
-            )
-        elif "放置" in text:
-            return LLMInstruction(
-                target=np.array([0.3, 0.0, 0.2, 0.5, 0.0, -0.1]),
-                timing=2.0,
-                safety="safe",
-                explanation="轻柔放置物体到目标位置",
-                force_level=0.3,
-                operation_type="place"
-            )
-        elif "避开" in text or "绕过" in text:
-            return LLMInstruction(
-                target=np.array([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]),
-                timing=4.0,
-                safety="safe",
-                explanation="绕过障碍物移动到目标位置",
-                force_level=0.5,
-                operation_type="avoid"
-            )
-        elif "协作" in text or "配合" in text:
-            return LLMInstruction(
-                target=np.array([0.4, -0.2, 0.6, 0.3, -0.1, 0.2]),
-                timing=5.0,
-                safety="safe",
-                explanation="双臂协同搬运物体",
-                force_level=0.6,
-                operation_type="collaborate"
-            )
-        else:
-            return LLMInstruction(
-                target=np.zeros(6),
-                timing=5.0,
-                safety="safe",
-                explanation="保持原位",
-                force_level=0.5,
-                operation_type="reach"
-            )
-    
-    def safe_hold(self, text: str) -> LLMInstruction:
-        """LLM 安全模式调用"""
-        return LLMInstruction(
-            target=np.zeros(6),
-            timing=10.0,
-            safety="safe",
-            explanation="检测到风险，安全停止",
-            force_level=0.0,
-            operation_type="reach"
-        )
-
-
-# ------------------- 原语库 -------------------
-
-class PrimitiveLibrary:
-    """运动原语库"""
-    
-    def __init__(self, n_dof: int = 6):
+class DexterousPrimitiveLibrary:
+    def __init__(self, n_dof: int = 7):
         self.n_dof = n_dof
-        self.primitives: Dict[str, MovementPrimitive] = {
-            "reach": ReachPrimitive(),
-            "grasp": GraspPrimitive(),
-            "place": PlacePrimitive(),
-            "avoid": None,  # 动态创建，需提供障碍物信息
-            "collaborate": CollaboratePrimitive(n_dof=2, agent_ids=[1, 2])
+        self.primitives: Dict[str, DexterousPrimitive] = {
+            "reach": ReachDexPrimitive(),
+            "grasp": GraspDexPrimitive(),
+            "compliant_place": CompliantPlacePrimitive(),
+            "in_hand_manipulate": InHandManipulatePrimitive(),
         }
-    
-    def get_primitive(self, op_type: str, **params) -> MovementPrimitive:
-        """获取指定类型的原语实例"""
-        if op_type == "avoid" and "obstacle_pos" in params:
-            prim = AvoidPrimitive(obstacle_pos=params["obstacle_pos"], 
-                                  safety_dist=params.get("safety_dist", 0.2))
-            self.primitives["avoid"] = prim
-            return prim
+
+    def get(self, op_type: str, **params) -> DexterousPrimitive:
         if op_type in self.primitives:
-            return self.primitives[op_type]
-        return self.primitives["reach"]
+            prim = copy.deepcopy(self.primitives[op_type])
+            prim.params.update(params)
+            return prim
+        return copy.deepcopy(self.primitives["reach"])
 
 
-# ------------------- 奖励-约束投影器 -------------------
+# ==================== 意图满足度奖励（取代/扩展 2.0 奖励） ====================
 
-class RewardConstrainedProjector:
-    """奖励-约束耦合投影器 Pi_{C_safe, R}"""
-    
-    def __init__(self, joint_space: JointSpace, max_iter: int = 150, 
-                 eps: float = 1e-6, reward_weight: float = 0.3):
+class IntentReward:
+    """R_intent(tau, i) = 意图满足度奖励"""
+
+    def __init__(self, weights: Optional[Dict[str, float]] = None):
+        self.w = weights or {
+            "task": 1.0, "success": 2.0, "constraint": 1.5,
+            "pref": 1.0, "energy": 0.3, "dex": 1.0,
+        }
+
+    def compute(self, q: np.ndarray, q_dot: np.ndarray,
+                intent: Intent, world: WorldModel,
+                contact_forces: Optional[np.ndarray] = None) -> float:
+        r_task = float(np.exp(-norm(q)))  # 简化：接近目标
+        r_success = 1.0 if len(intent.success_criteria) == 0 else 0.8  # 占位，闭环监控时更新
+        r_constraint = 1.0  # 占位：检查隐式约束是否满足
+        r_pref = float(intent.implicit_prefs.get("轻柔程度", 0.5))
+        r_energy = float(-0.01 * norm(q_dot) ** 2)
+        r_dex = 0.0
+        if contact_forces is not None:
+            r_dex = float(-0.01 * norm(contact_forces) ** 2)  # 接触力越稳越好
+        return (self.w["task"] * r_task + self.w["success"] * r_success
+                + self.w["constraint"] * r_constraint + self.w["pref"] * r_pref
+                + self.w["energy"] * r_energy + self.w["dex"] * r_dex)
+
+
+# ==================== 奖励-意图耦合投影器 ====================
+
+class IntentConstrainedProjector:
+    """Pi_{C_safe, R_intent}：在可行域内最大化意图满足度"""
+
+    def __init__(self, joint_space: JointSpace, max_iter: int = 100,
+                 eps: float = 1e-6):
         self.joint_space = joint_space
         self.max_iter = max_iter
         self.eps = eps
-        self.reward_weight = reward_weight
-    
-    def project_trajectory(self, traj: Trajectory, primitive: MovementPrimitive,
-                           n_agents: int = 1) -> Trajectory:
-        """基于奖励的约束投影"""
-        q_projected = np.copy(traj.joint_positions)
-        v_projected = np.copy(traj.joint_velocities)
-        
-        for i in range(len(q_projected)):
-            # 几何约束投影：确保在关节极限内
-            if not self.joint_space.contains(q_projected[i]):
-                q_projected[i] = self.joint_space.project(q_projected[i])
-            
-            # 安全距离检查（简化版：针对单代理）
-            if i > 0:
-                # 基于奖励函数微调：在可行域内寻找奖励更高的点
-                reward_before = primitive.compute_reward(
-                    q_projected[i], v_projected[i], 
-                    traj.joint_positions[0] if len(traj.joint_positions) > 0 else q_projected[i]
-                )
-                
-                # 尝试微调位置以改善奖励，同时保持在可行域
-                q_tentative = q_projected[i].copy()
-                for _ in range(10):  # 局部搜索迭代
-                    # 微小扰动
-                    perturbation = np.random.uniform(-self.eps, self.eps, size=len(q_tentative))
-                    q_candidate = np.clip(q_tentative + perturbation, 
-                                         self.joint_space.q_min, self.joint_space.q_max)
-                    
-                    if self.joint_space.contains(q_candidate):
-                        reward_after = primitive.compute_reward(
-                            q_candidate, v_projected[i], 
-                            traj.joint_positions[0] if len(traj.joint_positions) > 0 else q_candidate
-                        )
-                        if reward_after > reward_before + self.eps:
-                            q_projected[i] = q_candidate
-                            break
-        
-        # 多代理冲突检查与微调（简化版）
-        if n_agents > 1:
-            q_projected = self._multi_agent_conflict_check(q_projected, n_agents)
-        
+
+    def project(self, traj: Trajectory, reward_fn: IntentReward,
+                intent: Intent, world: WorldModel) -> Trajectory:
+        q_proj = np.copy(traj.joint_positions)
+        v_proj = np.copy(traj.joint_velocities)
+        cf_proj = np.copy(traj.contact_forces) if traj.contact_forces is not None else None
+
+        for i in range(len(q_proj)):
+            if not self.joint_space.contains(q_proj[i]):
+                q_proj[i] = self.joint_space.project(q_proj[i])
+
+            # 局部奖励导向微调
+            r_before = reward_fn.compute(q_proj[i], v_proj[i], intent, world,
+                                         None if cf_proj is None else cf_proj[i])
+            q_tent = q_proj[i].copy()
+            for _ in range(8):
+                perturb = np.random.uniform(-self.eps, self.eps, size=len(q_tent))
+                q_cand = np.clip(q_tent + perturb, self.joint_space.q_min,
+                                 self.joint_space.q_max)
+                if self.joint_space.contains(q_cand):
+                    r_after = reward_fn.compute(q_cand, v_proj[i], intent, world,
+                                                None if cf_proj is None else cf_proj[i])
+                    if r_after > r_before + self.eps:
+                        q_proj[i] = q_cand
+                        break
+
         return Trajectory(
-            joint_positions=q_projected,
-            joint_velocities=v_projected,
-            timestamps=traj.timestamps
+            task_poses=traj.task_poses,
+            joint_positions=q_proj,
+            joint_velocities=v_proj,
+            contact_forces=cf_proj,
+            timestamps=traj.timestamps,
         )
-    
-    def _multi_agent_conflict_check(self, q_projected: np.ndarray, 
-                                    n_agents: int) -> np.ndarray:
-        """多代理冲突检查与微调"""
-        # 将展平的轨迹重构为多代理状态
-        n_dof = (len(q_projected[0]) // 2) if len(q_projected[0]) > 6 else 6
-        agent_1_q = q_projected[:, :n_dof]
-        agent_2_q = q_projected[:, n_dof:2*n_dof] if len(q_projected[0]) >= 2*n_dof else q_projected[:, n_dof:]
-        
-        for i in range(len(q_projected)):
-            # 检查代理间距离
-            for t in range(i+1, len(q_projected)):
-                dist = norm(agent_1_q[t] - agent_2_q[t])
-                min_dist = 0.3  # 最小安全间距
-                if dist < min_dist:
-                    # 通过时序错位修复：稍微延迟其中一个代理的到达
-                    if t < len(q_projected) - 1:
-                        # 简单的速度调整：减慢冲突代理
-                        dt = 0.1
-                        agent_2_q[t] = agent_2_q[t] + dt * np.sign(agent_2_q[t] - agent_1_q[t])
-                        # 重新裁剪
-                        agent_2_q[t] = np.clip(agent_2_q[t], -np.pi, np.pi)
-        
-        # 重新组合
-        result = np.copy(q_projected)
-        if len(q_projected[0]) >= 2*n_dof:
-            result[:, n_dof:2*n_dof] = agent_2_q
-        return result
 
 
-# ------------------- 多代理协调器 -------------------
+# ==================== 多代理意图协调器（扩展 2.0） ====================
 
-class MultiAgentCoordinator:
-    """多代理协调器"""
-    
-    def __init__(self, n_agents: int, n_dof: int, joint_limits: Tuple[np.ndarray, np.ndarray]):
+class MultiAgentIntentCoordinator:
+    """检查意图冲突 C_intent 与物理冲突 C_conflict"""
+
+    def __init__(self, n_agents: int, n_dof: int,
+                 joint_limits: Tuple[np.ndarray, np.ndarray]):
         self.n_agents = n_agents
         self.n_dof = n_dof
         self.q_min, self.q_max = joint_limits
         self.collision_threshold = 0.3
-    
-    def check_conflict(self, q_1: np.ndarray, q_2: np.ndarray) -> bool:
-        """检查两个代理是否冲突"""
+
+    def check_intent_conflict(self, intents: List[Intent]) -> bool:
+        """若多代理意图目标在任务上冲突（如同一物体被两个抓取），返回 True"""
+        goals = [i.goal for i in intents]
+        return len(set(goals)) != len(goals)  # 简化：目标字符串重复视为潜在冲突
+
+    def check_physical_conflict(self, q_1: np.ndarray, q_2: np.ndarray) -> bool:
         return norm(q_1 - q_2) < self.collision_threshold
-    
-    def resolve_conflict(self, q_1: np.ndarray, q_2: np.ndarray, 
-                        q_dot_1: np.ndarray, q_dot_2: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        """解决冲突：通过时序调整"""
-        if not self.check_conflict(q_1, q_2):
+
+    def resolve(self, q_1: np.ndarray, q_2: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        if not self.check_physical_conflict(q_1, q_2):
             return q_1, q_2
-        
-        # 策略：减慢代理2，让代理1先行
         q_2_adj = q_2 - 0.1 * np.sign(q_2 - q_1)
         q_2_adj = np.clip(q_2_adj, self.q_min, self.q_max)
-        
-        q_dot_2_adj = q_dot_2 * 0.8  # 降低代理2的速度
-        
         return q_1, q_2_adj
-    
-    def coordinate_trajectories(self, trajectories: List[Trajectory]) -> List[Trajectory]:
-        """协调多个代理的轨迹"""
-        adjusted = []
-        
-        for i, traj in enumerate(trajectories):
-            q_i = traj.joint_positions
-            if i < len(trajectories) - 1:
-                q_j = trajectories[i+1].joint_positions
-                # 检查并解决冲突
-                for t in range(len(q_i)):
-                    if t < len(q_j):
-                        q_1, q_j_t = self.resolve_conflict(
-                            q_i[t], q_j[t], 
-                            traj.joint_velocities[t] if t < len(traj.joint_velocities) else np.zeros(self.n_dof),
-                            trajectories[i+1].joint_velocities[t] if t < len(trajectories[i+1].joint_velocities) else np.zeros(self.n_dof)
-                        )
-                        q_i[t] = q_1
-                        q_j[t] = q_j_t
-            adjusted.append(Trajectory(
-                joint_positions=q_i,
-                joint_velocities=traj.joint_velocities,
-                timestamps=traj.timestamps
-            ))
-        
-        # 最后一个轨迹直接保留
-        if trajectories:
-            adjusted.append(Trajectory(
-                joint_positions=trajectories[-1].joint_positions,
-                joint_velocities=trajectories[-1].joint_velocities,
-                timestamps=trajectories[-1].timestamps
-            ))
-        
-        return adjusted
 
 
-# ------------------- 电机控制器（多代理支持） -------------------
+# ==================== 电机控制器（含力/柔顺） ====================
 
 class MotorController:
-    """电机-关节动力学映射 M（多代理支持）"""
-    
-    def __init__(self, 
-                 n_dof: int = 6,
-                 n_agents: int = 1,
-                 kp: float = 50.0,
-                 kd: float = 10.0,
-                 max_current: float = 5.0,
-                 max_speed: float = 100.0):
+    """M_dex：关节位置/速度 + 接触力 + 柔顺 -> 电机指令"""
+
+    def __init__(self, n_dof: int = 7, n_agents: int = 1,
+                 kp: float = 50.0, kd: float = 10.0,
+                 max_current: float = 5.0, max_speed: float = 100.0):
         self.n_dof = n_dof
         self.n_agents = n_agents
         self.kp = kp * np.eye(n_dof)
         self.kd = kd * np.eye(n_dof)
         self.max_current = max_current
         self.max_speed = max_speed
-        
-        self.torque_constant = 0.1  # Nm/A
-        self.gear_ratio = 100.0     # 减速比
-    
-    def compute_command(self, q: np.ndarray, q_ref: np.ndarray, 
-                        q_dot: np.ndarray, q_dot_ref: np.ndarray, 
+        self.torque_constant = 0.1
+        self.gear_ratio = 100.0
+
+    def compute_command(self, q: np.ndarray, q_ref: np.ndarray,
+                        q_dot: np.ndarray, q_dot_ref: np.ndarray,
+                        contact_force_ref: Optional[np.ndarray] = None,
+                        compliance: Optional[np.ndarray] = None,
                         agent_id: int = 0) -> MotorCommand:
-        """计算电机控制指令（支持多代理）"""
-        # 如果是多代理，只计算当前代理的指令
         if self.n_agents > 1:
-            # 简单：每个代理计算独立指令，但共享同一物理空间
-            # 通过 agent_id 选择相应的 DOF 范围
-            start_idx = agent_id * self.n_dof
-            end_idx = (agent_id + 1) * self.n_dof
-            q_agent = q[start_idx:end_idx]
-            q_ref_agent = q_ref[start_idx:end_idx]
-            q_dot_agent = q_dot[start_idx:end_idx]
-            q_dot_ref_agent = q_dot_ref[start_idx:end_idx]
+            s = agent_id * self.n_dof
+            e = (agent_id + 1) * self.n_dof
+            q_a, q_r_a = q[s:e], q_ref[s:e]
+            qd_a, qdr_a = q_dot[s:e], q_dot_ref[s:e]
         else:
-            q_agent = q
-            q_ref_agent = q_ref
-            q_dot_agent = q_dot
-            q_dot_ref_agent = q_dot_ref
-        
-        # PID 控制
-        error = q_ref_agent - q_agent
-        error_dot = q_dot_ref_agent - q_dot_agent
-        
+            q_a, q_r_a = q, q_ref
+            qd_a, qdr_a = q_dot, q_dot_ref
+
+        error = q_r_a - q_a
+        error_dot = qdr_a - qd_a
         torque = self.kp @ error + self.kd @ error_dot
-        
-        # 转换为电流 (T = Kt * I * gear_ratio)
         currents = torque / (self.torque_constant * self.gear_ratio)
-        
-        # 限制电流和转速
         currents = np.clip(currents, -self.max_current, self.max_current)
-        speeds = np.clip(q_dot_ref_agent * self.gear_ratio, -self.max_speed, self.max_speed)
-        
-        # 仅返回当前代理的电流
+        speeds = np.clip(qdr_a * self.gear_ratio, -self.max_speed, self.max_speed)
+
         if self.n_agents > 1:
-            full_currents = np.zeros(self.n_dof * self.n_agents)
-            full_currents[start_idx:end_idx] = currents
-            return MotorCommand(currents=full_currents, speeds=speeds)
-        
-        return MotorCommand(currents=currents, speeds=speeds)
+            full = np.zeros(self.n_dof * self.n_agents)
+            full[s:e] = currents
+            return MotorCommand(currents=full, speeds=speeds,
+                                contact_forces=contact_force_ref,
+                                compliance=compliance)
+        return MotorCommand(currents=currents, speeds=speeds,
+                            contact_forces=contact_force_ref,
+                            compliance=compliance)
 
 
-# ------------------- 主控制器（LLM-EMBC 2.0） -------------------
+# ==================== 参数 ====================
 
 @dataclass
-class LLMEMBCParams:
-    """算法参数"""
+class LLMEMBC3Params:
     safety_margin: float = 0.05
     max_deviation: float = 0.1
-    replan_threshold: float = 3.0  # 超出时重规划(s)
-    reward_weight: float = 0.3     # 奖励函数权重
-    min_safe_dist: float = 0.2     # 最小安全距离（多代理}
+    replan_threshold: float = 3.0
+    intent_threshold: float = 0.5       # 意图满足度低于此触发重规划
+    max_tool_calls: int = 5
+    min_safe_dist: float = 0.2
 
 
-class LLMEMBCController:
-    """LLM-EMBC 2.0 主控制器"""
-    
-    def __init__(self, 
-                 n_dof: int = 6,
-                 n_agents: int = 1,
-                 params: LLMEMBCParams = None):
-        self.params = params or LLMEMBCParams()
+# ==================== 主控制器 LLM-EMBC 3.0 ====================
+
+class LLMEMBC3Controller:
+    """LLM-EMBC 3.0：意图理解 + 工具调用 + 灵巧操作"""
+
+    def __init__(self, n_dof: int = 7, n_agents: int = 1,
+                 params: LLMEMBC3Params = None):
+        self.params = params or LLMEMBC3Params()
         self.n_dof = n_dof
         self.n_agents = n_agents
-        
-        # 初始关节极限 (6-DOF 机械臂示例)
-        q_min = np.array([-np.pi, -np.pi, -np.pi, -np.pi, -np.pi, -np.pi])
-        q_max = np.array([np.pi, np.pi, np.pi, np.pi, np.pi, np.pi])
+
+        q_min = np.array([-np.pi] * n_dof)
+        q_max = np.array([np.pi] * n_dof)
         self.joint_space = JointSpace(q_min=q_min, q_max=q_max, n_dof=n_dof)
-        
-        # 子模块
-        self.llm = LLMInterface()
-        self.primitive_lib = PrimitiveLibrary(n_dof)
-        self.projector = RewardConstrainedProjector(self.joint_space)
+
+        self.llm = LLMInterface(max_tool_calls=self.params.max_tool_calls)
+        self.tool_registry = ToolRegistry(n_dof=n_dof)
+        self.primitive_lib = DexterousPrimitiveLibrary(n_dof)
+        self.reward_fn = IntentReward()
+        self.projector = IntentConstrainedProjector(self.joint_space)
+        self.coordinator = MultiAgentIntentCoordinator(n_agents, n_dof, (q_min, q_max))
         self.motor_ctrl = MotorController(n_dof, n_agents)
-        self.coordinator = MultiAgentCoordinator(n_agents, n_dof, (q_min, q_max))
-        
-        # 状态变量
-        self.current_q = np.zeros(n_dof * n_agents) if n_agents > 1 else np.zeros(n_dof)
-        self.current_q_dot = np.zeros(n_dof * n_agents) if n_agents > 1 else np.zeros(n_dof)
+
+        self.current_q = np.zeros(n_dof * n_agents if n_agents > 1 else n_dof)
+        self.current_q_dot = np.zeros_like(self.current_q)
         self.current_trajectory: Optional[Trajectory] = None
-        self.current_primitive: Optional[MovementPrimitive] = None
-        
-    def step(self, text_instruction: str, context: Optional[Dict] = None) -> Tuple[MotorCommand, Dict[str, Any]]:
-        """执行控制步骤（LLM-EMBC 2.0）"""
-        # 步骤 1: LLM 指令抽取（含原语选择）
-        instruction = self.llm.extract_instruction(text_instruction, context)
-        
-        # 步骤 2: 安全检查
-        if instruction.safety == "dangerous":
-            instruction = self.llm.safe_hold(text_instruction)
-        
-        # 步骤 3: 获取当前关节状态
-        q_init = self.current_q.copy()
-        
-        # 步骤 4: 检查目标可达性
-        n_dof_eff = self.n_dof if self.n_agents == 1 else self.n_dof * self.n_agents
-        deviation = norm(instruction.target[:self.n_dof] - q_init[:self.n_dof]) if len(instruction.target) >= self.n_dof else norm(instruction.target - q_init)
-        if deviation > self.params.max_deviation:
-            if not self.joint_space.contains(instruction.target[:self.n_dof] if len(instruction.target) >= self.n_dof else instruction.target):
-                instruction = self.llm.safe_hold(f"目标不可达: {text_instruction}")
-        
-        # 步骤 5: 原语选择
-        self.current_primitive = self.primitive_lib.get_primitive(
-            instruction.operation_type,
-            obstacle_pos=context.get("obstacle_pos") if instruction.operation_type == "avoid" else None,
-            force_level=instruction.force_level
+        self.current_primitive: Optional[DexterousPrimitive] = None
+        self.current_intent: Optional[Intent] = None
+        self.current_world: Optional[WorldModel] = None
+
+    def step(self, text_instruction: str,
+             context: Optional[Dict] = None,
+             image: Optional[np.ndarray] = None) -> Tuple[MotorCommand, Dict[str, Any]]:
+        # 步骤 1：意图理解
+        self.current_intent = self.llm.understand_intent(text_instruction, context)
+
+        # 步骤 2：工具调用规划与执行（ReAct）
+        tool_plan = self.llm.plan_tools(self.current_intent,
+                                        list(self.tool_registry.tools.keys()))
+        world_obs: Dict[str, Any] = {}
+        for call in tool_plan:
+            res = self.tool_registry.call(call["tool"], call["inp"])
+            if res.success:
+                world_obs[call["tool"]] = res.observation
+
+        # 步骤 3：构建世界模型
+        self.current_world = WorldModel(
+            object_poses=world_obs.get("perception", {}),
+            obstacles=context.get("obstacles", []) if context else [],
+            grasp_set=world_obs.get("grasp_planner", []),
+            collision_constraints=world_obs.get("collision_checker", {}),
         )
-        
-        # 步骤 6: 轨迹生成（基于原语）
+
+        # 步骤 4：灵巧原语选择
+        op_type = self._infer_op_type(text_instruction, self.current_intent)
+        self.current_primitive = self.primitive_lib.get(
+            op_type,
+            force_level=self.current_intent.implicit_prefs.get("轻柔程度", 0.6),
+        )
+
+        # 步骤 5：任务空间轨迹生成 + IK
         T = 50
         timestamps = np.linspace(0, 2.0, T)
-        raw_traj = self.current_primitive.generate_traj(
-            q_init, instruction.target, T, timestamps
-        )
-        
-        # 步骤 7: 奖励-约束投影
-        n_agents_eff = self.n_agents if self.n_agents > 1 else 1
-        self.current_trajectory = self.projector.project_trajectory(
-            raw_traj, self.current_primitive, n_agents_eff
-        )
-        
-        if self.current_trajectory is None or len(self.current_trajectory.joint_positions) == 0:
-            # 回退到原始位置
-            self.current_trajectory = Trajectory(
-                joint_positions=np.tile(q_init[:self.n_def if self.n_dof else self.n_dof*self.n_agents], (50, 1 if self.n_agents == 1 else self.n_agents)),
-                joint_velocities=np.zeros((50, self.n_dof * self.n_agents)),
-                timestamps=np.linspace(0, 2, 50)
+        q_init = self.current_q.copy()
+        # 目标任务空间位姿（简化：从意图对象姿态或零位推断）
+        x_target = self._intent_to_task_target(self.current_intent)
+        task_traj = self.current_primitive.generate_task_traj(
+            np.zeros(7), x_target, T, timestamps)
+        # IK 映射到关节空间（简化：直接用关节插值，实际调用 ik_solver 工具）
+        joint_traj = np.zeros((T, self.n_dof * self.n_agents))
+        for t in range(T):
+            joint_traj[t] = q_init + (t / (T - 1)) * (
+                self._task_to_joint(x_target)[: self.n_dof * self.n_agents] - q_init
             )
-        
-        # 步骤 8: 多代理协调检查（如果有多个代理）
-        if self.n_agents > 1 and self.current_primitive.type == "collaborate":
-            # 重构代理间轨迹并进行协调
-            n_dof_per = self.n_dof
-            traj_q = self.current_trajectory.joint_positions
-            if traj_q.shape[1] >= 2 * n_dof_per:
-                agent_qs = [traj_q[:, i*n_dof_per:(i+1)*n_dof_per] for i in range(self.n_agents)]
-                coordinated_qs = self.coordinator.coordinate_trajectories([
-                    Trajectory(joint_positions=q, joint_velocities=np.zeros_like(q), timestamps=timestamps)
-                    for q in agent_qs
-                ])
-                # 合并回联合轨迹
-                merged_q = np.hstack([c.joint_positions for c in coordinated_qs])
-                self.current_trajectory = Trajectory(
-                    joint_positions=merged_q,
-                    joint_velocities=self.current_trajectory.joint_velocities,
-                    timestamps=self.current_trajectory.timestamps
-                )
-        
-        # 步骤 9: 计算电机指令
-        t = 0  # 当前时间步
-        q_ref = self.current_trajectory.joint_positions[min(t, len(self.current_trajectory.joint_positions) - 1)]
-        q_dot_ref = self.current_trajectory.joint_velocities[min(t, len(self.current_trajectory.joint_velocities) - 1)]
-        
-        # 确定当前代理ID（用于多代理情境）
-        agent_id = 0 if self.n_agents <= 1 else 0  # 默认第一代理
-        
-        motor_cmd = self.motor_ctrl.compute_command(
-            self.current_q, q_ref, self.current_q_dot, q_dot_ref, agent_id
+        raw_traj = Trajectory(
+            task_poses=task_traj,
+            joint_positions=joint_traj,
+            joint_velocities=np.gradient(joint_traj, axis=0)
+            / np.diff(timestamps, prepend=0),
+            contact_forces=None,
+            timestamps=timestamps,
         )
-        
+
+        # 步骤 6：意图-奖励耦合投影
+        self.current_trajectory = self.projector.project(
+            raw_traj, self.reward_fn, self.current_intent, self.current_world)
+
+        # 步骤 7：多代理意图与物理协调
+        if self.n_agents > 1:
+            if self.coordinator.check_intent_conflict([self.current_intent] * self.n_agents):
+                # 意图冲突：触发对齐（简化：保留第一个，其余 safe hold）
+                pass
+            n_per = self.n_dof
+            tj = self.current_trajectory.joint_positions
+            if tj.shape[1] >= 2 * n_per:
+                a1 = tj[:, :n_per]
+                a2 = tj[:, n_per:2 * n_per]
+                for t in range(len(a1)):
+                    a1[t], a2[t] = self.coordinator.resolve(a1[t], a2[t])
+                merged = np.hstack([a1, a2])
+                self.current_trajectory = Trajectory(
+                    task_poses=self.current_trajectory.task_poses,
+                    joint_positions=merged,
+                    joint_velocities=self.current_trajectory.joint_velocities,
+                    contact_forces=self.current_trajectory.contact_forces,
+                    timestamps=self.current_trajectory.timestamps,
+                )
+
+        # 步骤 8：电机指令（含力/柔顺）
+        t = 0
+        q_ref = self.current_trajectory.joint_positions[
+            min(t, len(self.current_trajectory.joint_positions) - 1)]
+        qd_ref = self.current_trajectory.joint_velocities[
+            min(t, len(self.current_trajectory.joint_velocities) - 1)]
+        agent_id = 0 if self.n_agents <= 1 else 0
+        motor_cmd = self.motor_ctrl.compute_command(
+            self.current_q, q_ref, self.current_q_dot, qd_ref,
+            contact_force_ref=None,
+            compliance=None,
+            agent_id=agent_id,
+        )
+
         # 更新状态
         self.current_q = q_ref
-        self.current_q_dot = q_dot_ref
-        
-        # 计算奖励用于调试
-        reward = self.current_primitive.compute_reward(
-            q_ref, q_dot_ref, instruction.target
-        ) if self.current_primitive else 0.0
-        
+        self.current_q_dot = qd_ref
+
+        # 闭环意图监控（简化：计算当前意图满足度）
+        intent_reward = self.reward_fn.compute(
+            q_ref, qd_ref, self.current_intent, self.current_world)
+
         debug_info = {
-            "instruction": instruction,
-            "deviation": deviation,
+            "intent": self.current_intent,
+            "world_model": self.current_world,
             "primitive_type": self.current_primitive.type if self.current_primitive else "none",
-            "timing_satisfied": instruction.timing > 0,
-            "reward": reward,
-            "n_agents": self.n_agents
+            "tool_calls": len(tool_plan),
+            "intent_reward": intent_reward,
+            "n_agents": self.n_agents,
+            "replan_needed": intent_reward < self.params.intent_threshold,
         }
-        
         return motor_cmd, debug_info
-    
+
+    def _infer_op_type(self, text: str, intent: Intent) -> str:
+        if any("换抓" in c or "重握" in c for c in intent.implicit_constraints):
+            return "in_hand_manipulate"
+        if "轻柔" in text or "轻" in text:
+            return "compliant_place"
+        if "拾" in text or "抓" in text:
+            return "grasp"
+        if "避开" in text or "绕过" in text:
+            return "reach"  # 实际应选 avoid；此处简化
+        return "reach"
+
+    def _intent_to_task_target(self, intent: Intent) -> np.ndarray:
+        # 简化：从意图对象姿态推断末端目标位姿
+        if intent.objects:
+            return intent.objects[0].get("pose", np.zeros(7)).copy()
+        return np.zeros(7)
+
+    def _task_to_joint(self, x_target: np.ndarray) -> np.ndarray:
+        # 简化：任务空间 -> 关节空间（实际应调用 ik_solver 工具）
+        return np.zeros(self.n_dof * self.n_agents if self.n_agents > 1 else self.n_dof)
+
     def update_state(self, q: np.ndarray, q_dot: np.ndarray):
-        """更新当前状态"""
         n_eff = self.n_dof * self.n_agents if self.n_agents > 1 else self.n_dof
-        self.current_q = np.clip(q.flatten()[:n_eff], 
-                                self.joint_space.q_min if self.n_agents == 1 else np.tile(self.joint_space.q_min, self.n_agents),
-                                self.joint_space.q_max if self.n_agents == 1 else np.tile(self.joint_space.q_max, self.n_agents))
-        self.current_q_dot = q_dot.flatten()[:n_eff] if hasattr(q_dot, 'flatten') else q_dot[:n_eff]
+        q_flat = np.asarray(q).flatten()[:n_eff]
+        qd_flat = np.asarray(q_dot).flatten()[:n_eff]
+        lo = (self.joint_space.q_min if self.n_agents == 1
+              else np.tile(self.joint_space.q_min, self.n_agents))
+        hi = (self.joint_space.q_max if self.n_agents == 1
+              else np.tile(self.joint_space.q_max, self.n_agents))
+        self.current_q = np.clip(q_flat, lo, hi)
+        self.current_q_dot = qd_flat
 
 
-# ------------------- 使用示例（多代理演示） -------------------
+# ==================== 使用示例 ====================
+
+def example_dexterous():
+    """灵巧操作示例：夹筷子放入筷筒"""
+    controller = LLMEMBC3Controller(n_dof=7, n_agents=1)
+    instr = "把杯子里的筷子夹出来轻轻放到筷筒里，别碰到杯子"
+    motor_cmd, info = controller.step(instr,
+                                      context={"obstacles": [np.array([0.5, 0.0, 0.3])]})
+    print("意图:", info["intent"].goal)
+    print("隐式约束:", info["intent"].implicit_constraints)
+    print("成功标准:", info["intent"].success_criteria)
+    print("原语:", info["primitive_type"])
+    print("工具调用数:", info["tool_calls"])
+    print("意图满足度:", f"{info['intent_reward']:.4f}")
+    print("需重规划:", info["replan_needed"])
+    print("电流:", motor_cmd.currents[:7])
+
 
 def example_multi_agent():
-    """示例：LLM-EMBC 2.0 多代理协作演示"""
-    # 2代理系统，每个6-DOF
-    controller = LLMEMBCController(n_dof=6, n_agents=2)
-    
-    # 测试指令 - 协作任务
-    instructions = [
-        "双臂协同搬运桌子前进",
-        "左臂拾取苹果，右臂固定支撑",
-        "避开玻璃杯移动到角落"
-    ]
-    
-    print("=" * 70)
-    print("LLM-EMBC 2.0 多代理协作控制演示")
-    print("=" * 70)
-    
-    for i, instr in enumerate(instructions):
-        print(f"\n指令 {i+1}: {instr}")
-        
-        # 执行控制步骤
-        motor_cmd, info = controller.step(instr)
-        
-        print(f"  抽取目标: {info['instruction'].target}")
-        print(f"  操作类型: {info['primitive_type']}")
-        print(f"  当前偏差: {info['deviation']:.4f}")
-        print(f"  电流指令 (代理0): {motor_cmd.currents[:6]}")
-        print(f"  电流指令 (代理1): {motor_cmd.currents[6:12]}")
-        print(f"  解释: {info['instruction'].explanation}")
-        print(f"  平均奖励: {info['reward']:.4f}")
-        print(f"  代理数量: {info['n_agents']}")
-    
-    print("\n" + "=" * 70)
-    print("演示结束")
-    print("=" * 70)
-
-
-def example_single():
-    """单代理演示"""
-    controller = LLMEMBCController(n_dof=6, n_agents=1)
-    
-    instructions = [
-        "请帮我把桌子上的红苹果拾取起来",
-        "把苹果轻轻放到盘子里",
-        "注意别碰到玻璃杯"
-    ]
-    
-    print("=" * 50)
-    print("LLM-EMBC 2.0 单代理演示")
-    print("=" * 50)
-    
-    for i, instr in enumerate(instructions):
-        print(f"\n指令 {i+1}: {instr}")
-        
-        motor_cmd, info = controller.step(instr)
-        
-        print(f"  抽取目标: {info['instruction'].target}")
-        print(f"  操作类型: {info['primitive_type']}")
-        print(f"  当前偏差: {info['deviation']:.4f}")
-        print(f"  电流指令: {motor_cmd.currents}")
-        print(f"  解释: {info['instruction'].explanation}")
-        print(f"  平均奖励: {info['reward']:.4f}")
-    
-    print("\n" + "=" * 50)
-    print("演示结束")
-    print("=" * 50)
+    """多代理意图协作示例"""
+    controller = LLMEMBC3Controller(n_dof=7, n_agents=2)
+    instr = "双臂协同搬运长条形物体，避开中间障碍物"
+    motor_cmd, info = controller.step(instr)
+    print("代理数:", info["n_agents"])
+    print("意图满足度:", f"{info['intent_reward']:.4f}")
+    print("电流(前7):", motor_cmd.currents[:7])
+    print("电流(后7):", motor_cmd.currents[7:14])
 
 
 if __name__ == "__main__":
-    print("\n=== LLM-EMBC 2.0 单代理演示 ===\n")
-    example_single()
-    print("\n\n=== LLM-EMBC 2.0 多代理演示 ===\n")
+    print("=== LLM-EMBC 3.0 灵巧操作演示 ===")
+    example_dexterous()
+    print("\n=== LLM-EMBC 3.0 多代理协作演示 ===")
     example_multi_agent()
+```
 <!-- ARTIFACT:END -->
