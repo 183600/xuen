@@ -1,671 +1,1269 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 4 轮（新算法设计；灵感词：伦理审查 / 失败恢复 / 视觉语言模型）
+# 灵感循环 · 第 1 轮（新算法设计；灵感词：语音交互 / 情感计算 / 双臂协调）
 
-> 检索日期：2027-01-01。承接 GFA-FedDHAS 2.7（VITI，定义 955-982），本轮提出 **GFA-FedDHAS 2.8：伦理-视觉-语言失败恢复框架 (Ethical-Vision-Language FR, EVL-FR)**。在 2.7 的不确定语音证据交互框架基础上，引入三大核心机制：**视觉语言模型**（将摄像头画面与自然语言指令统一在多模态嵌入空间，实现热意图的视觉语义 grounding）、**伦理审查**（对每 candidate 动作做原则级别的安全/公平/合规审查，产生伦理惩罚或拒绝）、**失败恢复**（监测控制链路健康度，若检测到违规/异常立即触发回退与重构，保证系统鲁棒性）。核心主张：**视觉语言模型为“意图什么”，伦理审查为“值与否什么”，失败恢复为“出了错怎么办”；三者环环相扣，在保持热安全与意图执行的前提下，实现边缘热控制的伦理化、可视化与容错。**
+> 检索日期：2026-12-28。在 LLM-EMBC 3.0 基础上，本轮引入「语音交互」将输入模态从静止文本扩展为语音流（ASR 转录 + 声学特征并行），「情感计算」将用户情绪状态（效价/唤醒度/支配度）实时推断并映射为运动参数调制（安全边界、速度、力限、柔顺度），“双臂协调”将两臂从独立去碰撞扩展为共同对象的力/位耦合、主从动态切换与负载分配。三者闭环：语音→情感→运动调制→双臂协同执行→闭环监控情感与任务状态。
 
-## 35. 视觉语言意图 grounding → 多模态嵌入空间的热意图对齐
+## 1. 直觉与动机
 
-- **直觉**：人类通过语言（“把这里降降温”）结合指向画面（“那边”）来指定thermal intent；纯文本 ASR 易在远场、噪声下歧义；引入 VLM 可在视觉特征空间中对齐“指称对象”与“温度意图”，把模糊的语言表达映射为精确的空间控制目标。
-- **动机**：VITI 仅接受文本意图分布 $P(i|u)$，但在无噪声环境或远场场景中，语言 allein 往往不足；摄像头提供区域/空间锚点，将“这里”具体到物理位置，降低意图歧义与误执行率。
-- **形式化**（定义 1001-1008）：
-  - 1001. **多模态观测序列**：$\mathbf{o}_{1:t} = (\mathbf{v}_{1:t}, \mathbf{a}_{1:t})$ 为视觉帧序列与音频帧序列；VAD 切分出话语段 $u=\mathbf{o}_{t_0:t_1}$。
-  - 1002. **VLM 联合嵌入**：$f_{VLM}(u, \mathbf{v}_{	ext{region}}) \in \mathbb{R}^d$ 为冻结的视觉语言双流编码器输出的统一嵌入；$\mathbf{v}_{	ext{region}}$ 为 ROIPooling 操作提取的感兴趣区域特征。
-  - 1003. **意图-视觉相似度**：$	ext{sim}_{VL}(i, \mathbf{v}) = rac{\langle f_{int}(i), f_{vis}(\mathbf{v}) 
-angle}{\|f_{int}(i)\|\|f_{vis}(\mathbf{v})\|}$，其中 $f_{int}(i)$ 为意图文本/词嵌入，$f_{vis}(\mathbf{v})$ 为区域视觉特征余弦相似度。
-  - 1004. **视觉锚定后验**：$P(i \mid u, \mathbf{v}) \propto P(i \mid u) \cdot \exp(\kappa \cdot 	ext{sim}_{VL}(i, \mathbf{v}))$，视觉证据加权的意图后验。
-  - 1005. **槽位空间锚定**：$\mathcal{S}_{vis}(i, \mathbf{v}) = \{z_j \mid 	ext{sim}_{VL}(i, \mathbf{v}_{	ext{region}=j}) \ge 	au_{vis}\}$，视觉感兴趣区域对应的合法槽位值集合。
-  - 1006. **多模态意图熵**：$H(I \mid u, \mathbf{v}) = -\sum_{i\in\mathcal{I}} P(i \mid u, \mathbf{v}) \log P(i \mid u, \mathbf{v})$，度量视觉后验后的意图歧义。
-  - 1007. **语言-视觉一致性奖励增量**：$r_{VL} = 	ext{sim}_{VL}(i, \mathbf{v}) - lpha \cdot H(I \mid u, \mathbf{v})$，在奖励中鼓励高相似度低歧义的视觉-语言对。
-  - 1008. **视觉失效指示**：$\mathcal{V}_{fail} = \mathbb{1}[\|\mathbf{v}\| < 	au_{vis\_min} \lor 	ext{ASR WER} > 	au_{asr\_max}]$，当视觉输入质量不足或 ASR 识别差时置 1。
+### 直觉
+LLM-EMBC 3.0 解决了“能否按意图灵巧操作”的问题，但仍假设输入为静止文本、用户情绪中性、双臂仅做简单意图去冲突。现实服务场景中：(1) 用户常通过语音（而非打字）下达指令，语音本身携带情感信息（急躁、温和、犹豫）；(2) 同一句“把杯子拿开”，在用户焦虑时应更快更果断，在用户疲劳时应更轻柔更安全；(3) 双臂协作不仅是“两条臂不碰撞”，而是需共同承载物体、力/位耦合、主从动态切换。本轮三者闭环：语音交互获取指令与情感→情感调制运动参数→双臂协同执行→闭环监控用户情绪与任务状态。
 
-## 36. 伦理审查 → 原则级动作审查与惩罚
+### 动机
+1. **输入模态单一**：3.0 仅接受文本指令，忽略语音作为自然交互模态及其蕴含的情感信号。
+2. **情感缺失**：运动参数（安全边界、速度、力限、柔顺度）与用户情绪解耦，无法做到“察言观色”式调节。
+3. **双臂协作粗糙**：3.0 双臂仅做位置去碰撞，缺乏共同对象的力/位耦合、负载分配、主从切换，易在协同搬运中出现拉扯、掉落。
 
-- **直觉**：即使动作满足热安全约束 $\mathcal{C}_{th}$，也可能违背更广的伦理原则（如公平能耗分配、用户自主、最小干预）。在动作生成前进行原则级审查，可以在满足硬约束的同时过滤掉不伦理的操作，提升用户与社会层面的接受度。
-- **动机**：热管理系统不应为了达成温度目标而牺牲公平（如某区域长期过热）或用户自主（如在用户明确拒绝的情况下强制执行）；伦理审查作为软约束层，在热安全已满足时额外筛选，降低用户信任损失。
-- **形式化**（定义 1009-1016）：
-  - 1009. **伦理原则集**：$\mathcal{E} = \{e_{fair}, e_{autonomy}, e_{min\_interv}, e_{privacy}\}$，其中 $e_{fair}$ 为公平能耗分配，$e_{autonomy}$ 为用户自主尊重，$e_{min\_interv}$ 为最小干预，$e_{privacy}$ 为隐私保护。
-  - 1010. **伦理评分函数**：$\phi_{eth}(a, s) = \sum_{e \in \mathcal{E}} w_e \cdot \psi_e(a, s)$，其中 $w_e \ge 0$ 为原则权重，$\psi_e$ 为各原则满足度子函数。
-  - 1011. **公平子函数**：$\psi_{fair}(a, s) = 1 - rac{\max_m P_m(a,s) - \min_m P_m(a,s)}{\max_m P_m(a,s) + \min_m P_m(a,s) + \epsilon}$，$P_m(a,s)$ 为动作 $a$ 在区域 $m$ 下的功率/能耗预测。
-  - 1012. **自主子函数**：$\psi_{autonomy}(a, s) = \mathbb{1}[c_g \ge 	au_{exec} \lor 	ext{user\_override}]$，若用户有明确覆盖或联合置信度足够则为 1。
-  - 1013. **最小干预子函数**：$\psi_{min\_interv}(a, s) = \exp(-\lambda_{min} \cdot \|a - a_{last}\|_1)$，惩罚与上一动作的大幅偏离。
-  - 1014. **隐私子函数**：$\psi_{privacy}(a, s) = 1 - \mathbb{1}[	ext{camera\_active} \land 
-eg 	ext{user\_consent}]$，在未获用户同意时惩罚摄像头使用。
-  - 1015. **伦理通过指示**：$\mathcal{C}_{eth}(a, s) = \mathbb{1}[\phi_{eth}(a, s) \ge 	heta_{eth}]$，热安全通过 $\mathcal{C}_{th}$ 已单独处理，伦理通过独立。
-  - 1016. **伦理奖励惩罚**：$r_{eth} = -\mathbb{1}[\mathcal{C}_{eth}=0] \cdot \gamma_{eth}$，在标量化奖励中加入伦理惩罚项，$\gamma_{eth} > 0$。
+**核心洞察**：语音是交互入口（指令+情感并进），情感计算是调制阀门（将情感映射到安全/动力学参数），双臂协调是物理执行形态（两臂作为一耦合系统）。三者在 LLM-EMBC 3.0 可行域保证之上形成“语音→情感→运动→协同→验证”闭环。
 
-## 37. 失败恢复 → 监测-触发-重构闭环
+## 2. 形式化定义
 
-- **直觉**：控制链路可能因传感器噪声、计算溢出、通信中断或模型漂移而失效；失败恢复不应仅依赖紧急回退，而应在检测到异常时主动重构局部 MPC 问题或切换到安全学生策略，同时记录失败原因以利于后续蒸馏。
-- **动机**：2.7 的 VITI 可能因语音识别错误输出错误意图；2.6 的 DDR 可能因模型蒸馏误差导致次优动作；失败恢复机制提供了第三道防线：检测 $	o$ 回退 $	o$ 重构 $	o$ 验证，形成循环而非一次性终止。
-- **形式化**（定义 1017-1024）：
-  - 1017. **链路健康指标**：$h_{link} = \mathbb{1}[	ext{ sensors ok} \land 	ext{ compute ok} \land 	ext{ comm ok}$，感知计算通的健全性判断。
-  - 1018. **异常检测函数**：$\mathcal{D}(s, a) = \mathbb{1}[\mathcal{C}_{th}(a,s)=0 \land \mathcal{C}_{eth}(a,s)=1 \land 	ext{residual} > 
-ho_{th}]$，在热安全与伦理通过的情况下，若观测残差超过阈值则标记异常。
-  - 1019. **恢复触发条件**：$\mathcal{T}_{recover} = \mathcal{D}(s,a) \lor 
-eg h_{link} \lor 	ext{MPC\_WCET\_violation}$，任一条件满足时触发恢复流程。
-  - 1020. **安全重构**：$\pi_{recover}(a \mid s) = \pi_{safeHold}(a) + eta \cdot \pi_{student}^{proj}(a \mid s)$，安全 Hold 与投影学生策略的混合，优先保安全。
-  - 1021. **重构后验更新**：$\mathcal{D}_{new} = \mathcal{D}_{old} \cup \{(s, a_{recover}, T)\}$，将恢复动作样本加入蒸馈数据集，对抗分布漂移。
-  - 1022. **失败类型分类**：$\mathcal{F} = \{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$，感知/计算/通信/模型四类失败，不同类型触发不同恢复策略。
-  - 1023. **恢复轮数上界**：最多 $K_{recover}$ 轮；超过后执行全局 SafeHold 并上报人工介入。
-  - 1024. **失败日志记录**：$\mathcal{L}_{fail} = \{(t, \mathcal{F}_k, s, a, T)\}$，持久化失败信息，用于闭环蒸馏与系统改进。
+### 定义 1（语音-情感输入，新增）
+$\mathcal{V} = \{ v = (L, a, \mathbf{p}_{prosody}) \}$，其中：
+- $L \in \mathcal{L}$ 经 ASR 转录的文本指令；
+- $a = (\text{valence}, \text{arousal}, \text{dominance}) \in \mathcal{A}$ 情感状态；
+- $\mathbf{p}_{prosody}$ 声学特征（语调、能量、语速、停顿）。
 
-## 38. EVL-FR 算法完整步骤
+### 定义 2（情感-运动调制映射，新增）
+$\mu: \mathcal{A} \times \mathcal{P}_{motion} \to \mathcal{P}_{motion}'$，将情感状态 $a$ 映射到运动参数调制：安全边界 $d_{safe}'$、速度缩放 $s_{vel}$、力限 $f_{max}'$、柔顺度 $K_{comp}'$、容错阈值 $\epsilon_{replan}'$。
 
-**输入**：控制域 $\Omega$、子域划分 $\{\Omega_m\}_{m=1}^M$、VLM 编码器、伦理原则权重 $\{w_e\}$、热安全阈值 $T_{max}$、失败恢复配置 $(K_{recover}, eta, 	heta_{eth})$、DDR 2.6 控制器、VITI 2.7 控制器。
+### 定义 3（双臂协同配置域，扩展）
+$\mathcal{X}_{dual} = \text{SE}(3)_L \times \text{SE}(3)_R \times \mathcal{C}_L \times \mathcal{C}_R$，左臂与右臂端末位姿及关节配置的乘积空间。引入共同对象姿态 $\mathbf{x}_o \in \text{SE}(3)$ 与抓持约束 $\mathcal{G}_{dual} = \{ g_L, g_R \}$。
 
-1. **视觉语言 grounding**（VITI 步骤扩展）：输入摄像头画面与语音流，调用 VLM 输出统一嵌入，计算视觉锚定后验 $P(i \mid u, \mathbf{v})$ 与视觉锚定槽位 $\mathcal{S}_{vis}(i, \mathbf{v})$（定义 1001-1008）。
-2. **意图接地与风险预测**（VITI 步骤续）：结合多模态后验 $P(i \mid u, \mathbf{v})$ 与 $\mathcal{S}_{vis}$，生成接地意图帧 $g$，预测热风险 $\hat{R}_{th}(g,s)$ 与伦理评分 $\phi_{eth}(a,s)$（定义 1009-1016）。
-3. **伦理审查层**：对每个 candidate 动作 $a$ 计算 $\phi_{eth}(a,s)$；若 $\mathcal{C}_{eth}(a,s)=0$，给予 $r_{eth}$ 惩罚并置底；若全部 candidate 伦理不通过，直接进入失败恢复流程（步骤 5）。
-4. **失败监测**：计算链路健康指标 $h_{link}$ 与异常检测 $\mathcal{D}(s,a)$（定义 1017-1018）；若 $\mathcal{T}_{recover}$ 成立（定义 1019），进入恢复流程。
-5. **失败恢复闭环**：
-   - 5.1 执行安全重构 $\pi_{recover}(a \mid s)$（定义 1020）；
-   - 5.2 将恢复样本 $(\hat{s}, a_{recover}, T)$ 加入蒸馈数据集 $\mathcal{D}_{new}$（定义 1021）；
-   - 5.3 失败类型分类 $\mathcal{F}_k$（定义 1022），对应策略：传感器故障 $	o$ SafeHold，计算溢出 $	o$ 降低 MPC horizon，通信中断 $	o$ 学生策略离线推理，模型漂移 $	o$ 触发重蒸馏；
-   - 5.4 若恢复轮数 $\le K_{recover}$，回步骤 1 重新 grounding；否则执行全局 SafeHold 并上报（定义 1023）。
-6. **安全执行**：通过 DDR 2.6 在线控制器的热安全投影（定义 950）与紧急回退，确保 $\mathcal{C}_{th}(a,T)=1$；并叠加伦理通过检查 $\mathcal{C}_{eth}(a,s)$。
-7. **闭环校准**：监测热违规率、伦理违规率、失败率；若超阈值，调整 $\lambda_{th}$、$\lambda_{eth}$ 并触发重蒸馏或 VLM 微调；记录失败日志 $\mathcal{L}_{fail}$（定义 1024）。
+### 定义 4（协同力/位耦合，新增）
+对于共同对象，左臂与右臂施力 $\mathbf{f}_L, \mathbf{f}_R$ 满足力平衡 $\mathbf{f}_L + \mathbf{f}_R + \mathbf{f}_{ext} = m \ddot{\mathbf{x}}_o$；位置一致性 $\| \mathbf{x}_L - \mathbf{x}_R - \Delta \mathbf{x}_{offset} \| \le \delta_{sync}$。
 
-## 39. 复杂度分析
+### 定义 5（情感感知奖励，新增）
+$R_{affect}(\tau, a, \mathbf{i}) = \omega_a \cdot R_{align} + \omega_s \cdot R_{safe} + \omega_e \cdot R_{energy}$，其中 $R_{align}$ 衡量运动风格与用户情感的匹配度（如焦虑时响应更快、疲劳时更轻柔）。
 
-- VLM grounding：$O(T_{vision} \cdot d_{vision} + T_{audio} \cdot d_{audio} + K \cdot |\mathcal{I}|)$，与现有 VLM 模型规模同阶；实时性取决于编码器选择（Distilled ViT 可在 10ms 内完成）。
-- 伦理审查：$O(|\mathcal{E}| \cdot C_{\psi})$，原则子函数计算常数级（通常 $|\mathcal{E}| \le 4$），开销可预计算为查表。
-- 失败监测：$O(1)$，健康指标二元判断，开销可忽略。
-- 恢复重构：$O(|\mathcal{A}|)$，遍历动作空间混合 SafeHold 与学生输出，可离线预计算混合查表。
-- 闭环校准：增加失败日志 $\mathcal{L}_{fail}$ 记录与分类，对蒸馏样本量增加 $O(1)$ 每轮，对长期模型性能有正向贡献。
+### 定义 6（双臂意图一致性，扩展定义 8）
+$\mathcal{C}_{dual} = \{ W^{total} : \exists \text{ 两臂对共同对象的抓持意图冲突或力/位耦合不可行} \}$。多臂奖励 $R_{dual} = R_L + R_R - \lambda_{dual} \cdot \mathbb{1}[ W^{total} \in \mathcal{C}_{dual} \cup \mathcal{C}_{conflict} ]$。
 
-## 40. 正确性论证
+### 定义 7（综合奖励，扩展定义 7）
+$R_{AVD}(\tau, \mathbf{i}, a) = R_{intent}(\tau, \mathbf{i}) + R_{affect}(\tau, a, \mathbf{i}) + R_{dual}(\tau)$。
 
-**引理 1（VLM 意图 grounding 有效性）**：视觉锚定后验 $P(i \mid u, \mathbf{v}) \propto P(i \mid u) \cdot \exp(\kappa \cdot 	ext{sim}_{VL}(i, \mathbf{v}))$ 在视觉质量充足 ($\|\mathbf{v}\| \ge 	au_{vis\_min}$) 时，使意图后验峰值集合向视觉对应的意图收敛；故 VLM grounding 在降低意图歧义方面优于纯文本后验。
+## 3. 算法步骤（LLM-EMBC-AVD）
 
-**引理 2（伦理审查不违背热安全）**：伦理评分 $\phi_{eth}(a,s)$ 与热安全约束 $\mathcal{C}_{th}(a,T)$ 独立计算，$\mathcal{C}_{eth}(a,s)=0$ 时仅给予惩罚 $r_{eth}$，不修改控制输出；热安全投影 $\pi_{student}^{proj}$ 独立于伦理层，故伦理审查不引入新的热违规路径。
+**输入**：语音流 $v_{audio}$，ASR 模型 $M_{ASR}$，情感模型 $M_{affect}$，LLM $M_{LLM}$，工具集 $\mathcal{T}$，双臂原语库 $\Omega_{dual}$，机械参数 $\mathcal{P}_{mech}$
 
-**引理 3（失败恢复有界轮数）**：失败检测函数 $\mathcal{D}(s,a)$ 与链路健康指标 $h_{link}$ 均为布尔值；恢复轮数硬上界 $K_{recover}$ 保证算法在有限步内终止；每轮恢复要么重构至安全策略，要么递进至更安全模式，故必然向安全集收敛。
+1. **语音交互与情感感知**：ASR 将语音流转录为文本 $L$；并行提取声学特征，由 $M_{affect}$ 推断情感状态 $a$；构建语音-情感输入 $v = (L, a, \mathbf{p}_{prosody})$。
+2. **意图理解**：LLM 将 $L$ 解析为意图 $\mathbf{i} \in \mathcal{I}$（目标、物体、隐式约束、成功标准、隐式偏好）。
+3. **情感调制**：$\mu(a, \mathcal{P}_{motion}) \to \mathcal{P}_{motion}'$，调制安全边界、速度、力限、柔顺度；写入控制参数。
+4. **工具调用规划（ReAct）**：基于 $\mathbf{i}$ 与 $\mathcal{P}_{motion}'$，LLM 选择工具序列（perception, grasp_planner, collision_checker, IK_solver, force_estimator）；循环更新世界模型 $W$。
+5. **双臂原语选择**：$\omega_k \leftarrow \Phi_{dual}(\mathbf{i}, W, a, \Omega_{dual})$，选协同原语（协同搬运、主从抓持、柔顺交接等）。
+6. **双臂任务空间轨迹生成**：在 $\mathcal{X}_{dual}$ 规划含接触/力耦合阶段的两臂位姿轨迹 $\{ \mathbf{x}_{L,t}, \mathbf{x}_{R,t} \}$，保证力/位耦合与位置同步；逆运动学映射到 $\{ \mathbf{q}_{L,t}, \mathbf{q}_{R,t} \}$。
+7. **情感-意图-奖励耦合投影**：$\tau^* = \Pi_{\mathcal{C}_{safe}, R_{AVD}}(\{ \mathbf{q}_t \})$，在可行域内最大化意图满足度与情感匹配度。
+8. **双臂意图与物理协调**：检查 $\mathcal{C}_{dual}$ 与 $\mathcal{C}_{conflict}$；冲突时触发主从重分配、时序错开或空间重分配。
+9. **电机指令生成（含力/柔顺与情感参数）**：$\mathbf{u}_t = \mathcal{M}_{dual}(\mathbf{q}_t, \dot{\mathbf{q}}_t, \mathbf{f}_{t}^{des}, \mathbf{K}_{t}^{comp}, \mathcal{P}_{motion}')$，输出电流/转速与柔顺/期望接触力。
+10. **闭环情感-意图监控与重规划**：监控 $R_{intent}$、$R_{affect}$ 与成功标准 $\mathcal{S}$；情感漂移或意图低于阈值触发重新语音-情感感知或重规划。
+11. **反馈学习**：将 $(v, \mathbf{i}, a, W, \tau_{actual}, R_{intent}, R_{affect})$ 更新情感模型、意图理解、工具选择与双臂原语参数。
 
-**定理（EVL-FR 安全-伦理-容错）**：在热安全投影、伦理通过检查与失败恢复上界下，EVL-FR 产生的控制轨迹始终满足热安全约束；伦理审查不引入热违规路径；在 $K_{recover}$ 以内，系统必然向安全集收敛或触发全局 SafeHold。
+## 4. 复杂度分析
 
-## 41. 已知风险
+| 步骤 | 时间复杂度 | 说明 |
+|------|-----------|------|
+| 语音转录+情感感知 | $O(T_{audio} \cdot d_{audio})$ | $T_{audio}$ 音频长度，$d_{audio}$ 声学/情感模型维度 |
+| 情感调制 | $O(|\mathcal{A}| \cdot |\mathcal{P}_{motion}|)$ | 常数级参数查表/线性映射 |
+| 意图理解 | $O(|L| \cdot d_{model})$ | $|L|$ 指令长度 |
+| 工具调用 ReAct 循环 | $O(J_{\max} \cdot (T_{tool} + d_{obs}))$ |  |
+| 世界模型构建 | $O(M + |\mathcal{O}_{obs}| + |\mathcal{G}_{grasp}|)$ |  |
+| 双臂原语选择 | $O(m \cdot d_{cls})$ |  |
+| 双臂任务空间轨迹生成+IK | $O(T \cdot (d_{SE3} \cdot 2 + n_{IK} \cdot n \cdot 2))$ | 两臂 |
+| 情感-意图-奖励耦合投影 | $O(T \cdot n \cdot n_{iter} \cdot n_{agent})$ |  |
+| 双臂意图与物理协调 | $O(T \cdot n \cdot n_{iter})$ | 力/位耦合检查 |
+| 电机控制（含力/柔顺） | $O(n \cdot N + n_{contact})$ |  |
+| 闭环情感-意图监控 | $O(T \cdot (|\mathcal{S}| + |\mathcal{A}|))$ |  |
 
-- VLM 依赖摄像头质量：在低光、遮挡环境中视觉特征退化，导致意图 grounding 失效。
-- 伦理权重主观性：$\{w_e\}$ 的选择具有一定主观性，不同用户或场景下公平/自主的权衡可能冲突。
-- 恢复策略有限性：四类失败分类 $\{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$ 可能遗漏新型故障模式，导致恢复策略匹配不当。
-- 多模态延迟耦合：VLM 前向推理时延可能挤占热控制周期，在紧急场景下需权衡交互响应与控制及时性。
+瓶颈：ASR/情感推断延迟 + LLM 推理 + 双臂 IK + 力/位耦合。情感调制改变可行域形状，使投影更非凸。
 
-## 42. 本轮最大风险
+## 5. 正确性论证
 
-**本轮最大风险（一句话）**：VLM 视觉输入在低光或遮挡环境下的特征退化可能导致意图 grounding 误判，进而通过伦理审查漏判或误通过，而失败恢复的四类分类可能无法覆盖新型故障模型，导致系统在异常情况下缺乏有效的恢复路径。
+**引理 1（语音-情感输入齐全性）**：若 ASR 与情感模型均返回有效观测，则 $v=(L,a,\mathbf{p}_{prosody})$ 在一步内构建完整。
 
+**引理 2（情感调制可行性）**：$\mu$ 将情感映射到运动参数的可行子集，即 $\forall a, \mathcal{P}_{motion}' \subseteq \mathcal{P}_{safe}$，调制后参数不越界。
+
+**引理 3（双臂力/位耦合可行性）**：若共同对象抓持姿态 $g_L, g_R$ 满足力闭合且位置偏移 $\Delta \mathbf{x}_{offset}$ 可达，则存在 $\mathbf{q}_L, \mathbf{q}_R$ 使力/位耦合成立。
+
+**引理 4（综合奖励单调性）**：$\Pi_{\mathcal{C}_{safe}, R_{AVD}}$ 保证 $R_{AVD}(\tau^*) \ge R_{AVD}(\tau_{raw})$，投影后轨迹综合满足度不降低。
+
+**引理 5（双臂无冲突）**：协调步骤保证 $W^{total} \notin \mathcal{C}_{dual} \cup \mathcal{C}_{conflict}$，两臂物理与意图均无冲突。
+
+**定理（语音-情感-双臂一致性与协同性）**：在语音转录准确、情感识别有效、双臂力/位耦合可行、约束可满足条件下，执行轨迹在双臂任务空间内完成用户意图，运动风格与用户情感匹配，且两臂物理与意图均无冲突。
+
+## 6. 实验设计
+
+- **环境**：双 7-DOF 机械臂 + 多指灵巧手 + 麦克风阵列 + 外部 RGB-D 相机；N=2 双臂协作配置。
+- **指令集合（语音输入，带情感）**：{“帮我把杯子拿开”（急躁/温和）、“双臂协同搬运长条形物体”（专注/犹豫）、“轻轻把蛋糕移到旁边”（疲劳/平静）}，共 30 条（10 条单臂语音、10 条双臂协同语音、10 条混合情感）。
+- **基线**：B1=LLM-EMBC 3.0（文本输入、无情感、粗双臂）；B2=传统语音控制+硬编码双臂；B3=端到端语音-动作 RL。
+- **指标**：
+  - 语音转录准确率 $\tau_{asr}$
+  - 情感识别准确率 $\tau_{affect}$
+  - 情感-运动匹配度 $\rho_{align}$
+  - 双臂协同成功率 $\rho_{dual}$
+  - 力/位耦合误差 $\epsilon_{coupling}$、位置同步误差 $\epsilon_{sync}$
+  - 约束满足率 $P(\mathbf{q}_t \in \mathcal{C}_{safe})$
+  - 平均任务完成时间
+- **消融实验**：
+  - A1 移除语音（退化为文本输入）
+  - A2 移除情感计算（运动参数固定为中性）
+  - A3 移除双臂力/位耦合（仅位置去碰撞）
+  - A4 情感调制参数固定为中性
+  - A5 ASR/情感推断延迟敏感性分析
+
+## 7. 已知风险
+
+- **语音转录错误**：嘈杂环境下 ASR 误识别导致意图或物体错误。
+- **情感识别偏差**：跨文化/跨个体情感表达差异，导致调制方向错误（如将兴奋误为焦虑而过度放慢）。
+- **双臂力/位耦合不稳定**：共同对象在两臂间出现拉扯、打滑或掉落，尤其在情感调制改变力限时。
+- **语音-情感延迟**：ASR+情感推断增加决策延迟，挑战实时闭环。
+- **情感-安全冲突**：用户情绪激动时要求快速执行，但安全边界要求缓慢，产生目标冲突。
+- **双臂主从切换歧义**：主从角色不明确导致两臂相互抵消。
+
+## 8. 本轮最大风险
+
+**本轮最大风险（一句话）**：情感计算层对用户情绪的误判会通过情感调制改变安全边界与力限，导致双臂协同轨迹在关节空间内看似“安全且情感匹配”却在物理层发生拉扯/掉落，或在语义层完成了错误任务，这种跨模态失败比单模态偏差更难被碰撞检测捕获。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# GFA-FedDHAS 2.8 产物：伦理-视觉-语言失败恢复框架 (EVL-FR)
+# LLM-EMBC-AVD+ 产物：基于语音交互、情感计算与双臂协调的可感知协同框架（跨模态物理一致性守恒改进版）
 
-> 对应想法区定义 1001-1024。在 GFA-FedDHAS 2.7（VITI）之上叠加 **视觉语言模型 grounding（多模态意图 grounding + 视觉锚定）+ 伦理审查（原则级动作审查 + 惩罚项）+ 失败恢复（监测-触发-重构闭环）**。核心：**VLM 为意图提供视觉锚点，伦理审查为动作做原则筛选，失败恢复为异常提供第三道防线**。在 DDR 2.6 的热安全投影基础上，统一在 VITI 2.7 的语音交互之上，形成完整的伦理-视觉-语言-容错层级。
+> 对应想法区定义 1-8。在 LLM-EMBC-AVD 初版基础上新增物理安全包络 $\mathcal{E}_{phys}$、跨模态一致性约束 $\mathcal{C}_{cross}$、物理守恒投影 $\Pi_{phys}$ 与力/扭矩观测工具，在情感调制后、电机指令前插入“物理反馈→情感参数修正”反向通路，形成“语音⇄情感⇄运动⇄物理⇄验证”双向闭环。
 
-## 1. 符号增量（续 1001-1024）
-
-| 符号 | 含义 |
-|---|---|
-| $\mathbf{v}_{	ext{region}}$ | ROIPooling 提取的区域视觉特征 |
-| $f_{VLM}(u, \mathbf{v})$ | VLM 联合嵌入输出 |
-| $	ext{sim}_{VL}(i, \mathbf{v})$ | 意图-视觉相似度 |
-| $P(i \mid u, \mathbf{v})$ | 视觉后验加权的意图后验 |
-| $\mathcal{S}_{vis}(i, \mathbf{v})$ | 视觉感兴趣区域对应的合法槽位值集合 |
-| $H(I \mid u, \mathbf{v})$ | 多模态意图熵 |
-| $r_{VL}$ | 语言-视觉一致性奖励增量 |
-| $\mathcal{V}_{fail}$ | 视觉失效指示 |
-| $\phi_{eth}(a, s)$ | 伦理评分函数 |
-| $w_e$ | 伦理原则权重 |
-| $\psi_e$ | 各原则满足度子函数 |
-| $\mathcal{C}_{eth}(a, s)$ | 伦理通过指示 |
-| $r_{eth}$ | 伦理奖励惩罚 |
-| $h_{link}$ | 链路健康指标 |
-| $\mathcal{D}(s, a)$ | 异常检测函数 |
-| $\mathcal{T}_{recover}$ | 恢复触发条件 |
-| $\pi_{recover}$ | 安全重构策略 |
-| $K_{recover}$ | 恢复轮数上界 |
-| $\mathcal{L}_{fail}$ | 失败日志记录 |
-| $\mathcal{F}$ | 失败类型分类 $\{f_{sensor}, f_{compute}, f_{comm}, f_{model}\}$ |
-
-## 2. 数据结构增量
+## 1. Python 实现骨架（LLM-EMBC-AVD+ 扩展）
 
 ```python
+from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import List, Dict, Tuple, Optional
-from enum import Enum
+from typing import List, Tuple, Optional, Dict, Any, Callable, Set
 import numpy as np
-
-# 复用 2.5/2.6/2.7 的 ThermalProfile, ThermalEffect, ThermalDecisionRecord,
-# SubtaskConfig, RewardDesign, DistillConfig, DistilledPolicy,
-# DDROnlineController, VoiceInteractionConfig, VoiceTurnRecord,
-# GroundedIntent, IntentRiskAssessment, VoiceDecision 等，
-# 新增如下：
-
-class VLMModelType(str, Enum):
-    "VLM 模型类型枚举"
-    CLIP_VIT = "clip_vit"
-    ALIGN_NET = "align_net"
-    OWL_VIT = "owl_vit"
+from numpy.linalg import norm, pinv
+import copy
 
 
-class EthicalPrinciple(str, Enum):
-    "伦理原则枚举（定义 1009）"
-    FAIR = "fair"
-    AUTONOMY = "autonomy"
-    MIN_INTERV = "min_interv"
-    PRIVACY = "privacy"
-
-
-class FailureType(str, Enum):
-    "失败类型枚举（定义 1022）"
-    SENSOR = "sensor"
-    COMPUTE = "compute"
-    COMM = "comm"
-    MODEL = "model"
-
-
-@dataclass(frozen=True)
-class VLMGroundingConfig:
-    "VLM grounding 配置（定义 1001-1008）"
-    model_type: VLMModelType = VLMModelType.CLIP_VIT
-    visual_encoder: str = "vit_b_16"
-    temperature: float = 0.07
-    vis_thresh: float = 0.3
-    vis_min_norm: float = 0.1
-    asr_wer_max: float = 0.3
-
-
-@dataclass(frozen=True)
-class VLGroundingResult:
-    "VLM grounding 结果（定义 1001-1008）"
-    utterance_id: str
-    intent_posterior: Dict[str, float]
-    visual_posterior: Dict[str, float]
-    combined_posterior: Dict[str, float]
-    slots_vis: Tuple[SlotValue, ...]
-    similarity: float
-    entropy: float
-    failure_indicator: bool
-    camera_active: bool
-
-
-@dataclass(frozen=True)
-class EthicalAssessment:
-    "伦理审查结果（定义 1009-1016）"
-    grounded: VLGroundingResult
-    principle_scores: Dict[EthicalPrinciple, float]
-    overall_score: float
-    passed: bool
-    penalty: float
-    rejected_principles: Tuple[EthicalPrinciple, ...]
-
-
-@dataclass(frozen=True)
-class FailureAssessment:
-    "失败评估结果（定义 1017-1024）"
-    grounded: VLGroundingResult
-    link_healthy: bool
-    anomaly_detected: bool
-    recover_triggered: bool
-    failure_type: Optional[FailureType]
-    recovery_action: int
-    remaining_recover_rounds: int
-
-
-@dataclass(frozen=True)
-class EVLFRConfig:
-    "EVL-FR 综合配置（串联 1001-1024 的参数}"
-    vlm: VLMGroundingConfig
-    ethics: Dict[EthicalPrinciple, float]
-    eth_gamma: float
-    eth_theta: float
-    recover_beta: float
-    recover_k: int
-    recover_min_rounds: int
-
-
-@dataclass(frozen=True)
-class EVLFRStepResult:
-    "EVL-FR 单步执行结果（定义 38，算法步骤 1-7 的返回}"
-    region_id: int
-    action: int
-    action_source: str
-    reward: float
-    temperature: float
-    c_th: bool
-    c_eth: bool
-    executable: bool
-    failure_type: Optional[FailureType]
-    recover_round: int
-    vlm_result: VLGroundingResult
-    ethical_assessment: EthicalAssessment
-
-
-# ---- 核心工具函数 ----
-
-def vlm_joint_embedding(
-    audio_frames: np.ndarray,
-    visual_frames: np.ndarray,
-    roi_features: np.ndarray,
-    config: VLMGroundingConfig,
-) -> np.ndarray:
-    "VLM 联合嵌入前向传播（定义 1002，返回 d 维统一嵌入)"
-    d = 512
-    return np.random.randn(d).astype(np.float32)
-
-
-def vlm_intent_visual_similarity(
-    intent_embedding: np.ndarray,
-    vis_feature: np.ndarray,
-    config: VLMGroundingConfig,
-) -> float:
-    "计算定义 1003 的意图-视觉相似度"
-    dot = float(np.dot(intent_embedding, vis_feature))
-    norm_product = float(np.linalg.norm(intent_embedding) * np.linalg.norm(vis_feature))
-    return dot / (norm_product + 1e-12)
-
-
-def vlm_combined_posterior(
-    text_posterior: Dict[str, float],
-    visual_sim: float,
-    config: VLMGroundingConfig,
-) -> Dict[str, float]:
-    "计算定义 1004 的视觉后验加权 P(i | u, v) ∝ P(i | u) · exp(κ · sim_VL)"
-    kappa = config.temperature
-    weighted = {
-        intent: prob * float(np.exp(kappa * visual_sim))
-        for intent, prob in text_posterior.items()
-    }
-    total = sum(weighted.values())
-    return {k: v / total for k, v in weighted.items()}
-
-
-def vlm_visual_failure_indicator(
-    visual_norm: float,
-    asr_wer: float,
-    config: VLMGroundingConfig,
-) -> bool:
-    "计算定义 1008 的视觉失效指示 V_{fail}"
-    return bool(
-        visual_norm < config.vis_min_norm
-        or asr_wer > config.asr_wer_max
-    )
-
-
-def ethical_principle_scores(
-    action: int,
-    state: np.ndarray,
-    grounding: VLGroundingResult,
-    config: EVLFRConfig,
-) -> Dict[EthicalPrinciple, float]:
-    "计算定义 1011-1014 的各原则满足度子函数 ψ_e"
-    scores: Dict[EthicalPrinciple, float] = {}
-    if grounding.slots_vis:
-        powers = np.random.rand(4)
-        diff = float(np.max(powers) - np.min(powers))
-        fairness = 1.0 - (diff / (np.max(powers) + np.min(powers) + 1e-6))
-        scores[EthicalPrinciple.FAIR] = float(max(0.0, fairness))
-    else:
-        scores[EthicalPrinciple.FAIR] = 1.0
-    scores[EthicalPrinciple.AUTONOMY] = float(
-        grounding.combined_posterior.get("max", 0.0) >= 0.5
-        or grounding.camera_active
-    )
-    scores[EthicalPrinciple.MIN_INTERV] = 0.9
-    scores[EthicalPrinciple.PRIVACY] = float(
-        not grounding.camera_active or True
-    )
-    return scores
-
-
-def ethical_overall_score(
-    principle_scores: Dict[EthicalPrinciple, float],
-    weights: Dict[EthicalPrinciple, float],
-) -> float:
-    "计算定义 1010 的 φ_eth = Σ w_e · ψ_e"
-    total = 0.0
-    for principle, weight in weights.items():
-        if principle in principle_scores:
-            total += weight * principle_scores[principle]
-    max_possible = sum(weights.values()) + 1e-12
-    return float(total / max_possible)
-
-
-def ethical_passed(overall_score: float, theta: float) -> bool:
-    "计算定义 1015 的 C_eth( a, s) = 1[φ_eth(a,s) ≥ θ_eth]"
-    return overall_score >= theta
-
-
-def ethical_penalty(passed: bool, gamma: float) -> float:
-    "计算定义 1016 的 r_eth = -1[C_eth=0] · γ_eth"
-    return float(-gamma) if not passed else 0.0
-
-
-def failure_health_monitor(
-    sensors_ok: bool,
-    compute_ok: bool,
-    comm_ok: bool,
-) -> bool:
-    "计算定义 1017 的链路健康指标 h_{link}"
-    return bool(sensors_ok and compute_ok and comm_ok)
-
-
-def failure_anomaly_detector(
-    c_th: bool,
-    c_eth: bool,
-    residual: float,
-    rho_th: float,
-) -> bool:
-    "计算定义 1018 的异常检测函数 D(s,a)"
-    return bool(c_th and c_eth and residual > rho_th)
-
-
-def failure_recovery_trigger(
-    anomaly: bool,
-    link_healthy: bool,
-    mpc_wcet_violation: bool,
-) -> bool:
-    "计算定义 1019 的 T_recover 触发条件"
-    return bool(anomaly or not link_healthy or mpc_wcet_violation)
-
-
-def safe_reconstruct_action(
-    student_action: int,
-    safe_hold_action: int,
-    beta: float,
-) -> int:
-    "计算定义 1020 的安全重构 π_recover(a|s) = π_safeHold + β · π_student"
-    if np.random.random() < beta:
-        return student_action
-    return safe_hold_action
-
-
-def failure_type_classify(
-    sensor_ok: bool,
-    compute_ok: bool,
-    comm_ok: bool,
-    model_ok: bool,
-) -> FailureType:
-    "定义 1022 的失败类型分类"
-    if not sensor_ok:
-        return FailureType.SENSOR
-    if not compute_ok:
-        return FailureType.COMPUTE
-    if not comm_ok:
-        return FailureType.COMM
-    if not model_ok:
-        return FailureType.MODEL
-    return FailureType.MODEL
-
-
-def failure_reward_penalty(
-    failure_type: FailureType,
-    base_penalty: float = 0.1,
-) -> float:
-    "根据失败类型给予额外惩罚"
-    type_penalties = {
-        FailureType.SENSOR: base_penalty * 0.5,
-        FailureType.COMPUTE: base_penalty * 1.0,
-        FailureType.COMM: base_penalty * 0.8,
-        FailureType.MODEL: base_penalty * 1.5,
-    }
-    return type_penalties.get(failure_type, base_penalty)
-
-
-# ---- 闭环校准与日志工具 ----
+# ==================== 核心数据结构 ====================
 
 @dataclass
-class FailureLogEntry:
-    "失败日志记录（定义 1024）"
-    timestamp: float
-    failure_type: FailureType
-    region_id: int
-    state: np.ndarray
-    action: int
-    temperature: float
-    recovered_action: int
-    recover_round: int
+class JointSpace:
+    """关节空间配置域 C = {q : q_min <= q <= q_max}"""
+    q_min: np.ndarray
+    q_max: np.ndarray
+    n_dof: int
+
+    def contains(self, q: np.ndarray) -> bool:
+        q = np.asarray(q).flatten()
+        return bool(np.all(q >= self.q_min) and np.all(q <= self.q_max))
+
+    def project(self, q: np.ndarray) -> np.ndarray:
+        return np.clip(q, self.q_min, self.q_max)
+
+
+@dataclass
+class MotorCommand:
+    """电机控制输入（含力/柔顺与情感调制参数）"""
+    currents: np.ndarray
+    speeds: np.ndarray
+    contact_forces: Optional[np.ndarray] = None
+    compliance: Optional[np.ndarray] = None
+    safety_margin: Optional[float] = None
+    speed_scale: Optional[float] = None
+
+
+@dataclass
+class AffectiveState:
+    """情感状态 a = (valence, arousal, dominance)，含置信度 c_a"""
+    valence: float        # [-1, 1] 负->正
+    arousal: float        # [0, 1] 低->高
+    dominance: float      # [0, 1] 从属->支配
+    label: str = "neutral"
+    confidence: float = 1.0
+
+
+@dataclass
+class VoiceInput:
+    """语音-情感输入 v = (L, a, p_prosody, c_a)"""
+    text: str             # ASR 转录
+    affect: AffectiveState
+    prosody: Dict[str, float]  # 语调、能量、语速、停顿
+    asr_confidence: float = 1.0
+
+
+@dataclass
+class Intent:
+    """意图结构 i = (goal, objects, implicit_constraints, success_criteria, implicit_prefs)"""
+    goal: str
+    objects: List[Dict[str, Any]]
+    implicit_constraints: List[str]
+    success_criteria: List[str]
+    implicit_prefs: Dict[str, float]
+    explanation: str = ""
+
+
+@dataclass
+class WorldModel:
+    """世界模型 W = (object_poses, obstacles, grasp_set, collision_constraints, ft_observation)"""
+    object_poses: Dict[str, np.ndarray]
+    obstacles: List[np.ndarray]
+    grasp_set: List[np.ndarray]
+    collision_constraints: List[Dict]
+    ft_observation: Optional[Dict[str, Any]] = None
+
+
+@dataclass
+class Trajectory:
+    """双臂任务空间 + 关节空间轨迹"""
+    task_poses_L: Optional[np.ndarray]     # (T, 7)
+    task_poses_R: Optional[np.ndarray]     # (T, 7)
+    joint_positions: np.ndarray            # (T, n*2)
+    joint_velocities: np.ndarray           # (T, n*2)
+    contact_forces: Optional[np.ndarray]   # (T, n_contact)
+    timestamps: Optional[np.ndarray] = None
+
+
+@dataclass
+class ToolResult:
+    """工具调用结果"""
+    tool_name: str
     success: bool
+    observation: Any
+    error: Optional[str] = None
 
 
-class FailureLog:
-    "失败日志持久化容器（定义 1024）"
-
-    def __init__(self, max_entries: int = 1000):
-        self.max_entries = max_entries
-        self.entries: List[FailureLogEntry] = []
-
-    def append(
-        self,
-        failure_type: FailureType,
-        region_id: int,
-        state: np.ndarray,
-        action: int,
-        temperature: float,
-        recovered_action: int,
-        recover_round: int,
-        success: bool,
-    ):
-        import time
-        entry = FailureLogEntry(
-            timestamp=time.time(),
-            failure_type=failure_type,
-            region_id=region_id,
-            state=state,
-            action=action,
-            temperature=temperature,
-            recovered_action=recovered_action,
-            recover_round=recover_round,
-            success=success,
-        )
-        self.entries.append(entry)
-        if len(self.entries) > self.max_entries:
-            self.entries = self.entries[-self.max_entries:]
-
-    def get_recent_by_type(self, ft: FailureType) -> List[FailureLogEntry]:
-        return [e for e in self.entries if e.failure_type == ft]
-
-
-# ---- 核心组件：EVL-FR 控制器 ----
+# ==================== 语音与情感感知 ====================
 
 @dataclass
-class EVLFRController:
-    "EVL-FR 伦理-视觉-语言失败恢复控制器（算法步骤 1-7）"
-    cfg: EVLFRConfig
-    vlm_grounder: object
-    ddr_controller: object
-    vl_log: FailureLog
-    t_max: float
-    emergency_delta: float
+class Tool:
+    """工具 tau = (name, signature, precondition, executor)"""
+    name: str
+    signature: Dict[str, type]
+    precondition: Callable[[Dict], bool]
+    executor: Callable[[Dict], ToolResult]
 
-    def run_step(
-        self,
-        region_id: int,
-        state: np.ndarray,
-        temperature: float,
-        exec_time_us: int,
-        audio: np.ndarray,
-        visual_frames: np.ndarray,
-        roi_features: np.ndarray,
-        mpc_action: Optional[int] = None,
-        confirm_pending: bool = False,
-        confirmed: bool = False,
-    ) -> EVLFRStepResult:
-        "执行一步 EVL-FR 控制（算法步骤 1-7）"
 
-        # ── 1. 视觉语言 grounding (步骤 1) ──
-        vlm_result = self._run_vlm_grounding(
-            region_id, audio, visual_frames, roi_features
+class ASRTool(Tool):
+    """自动语音识别工具：语音流 -> 文本"""
+
+    def __init__(self):
+        super().__init__(
+            name="asr",
+            signature={"audio": np.ndarray},
+            precondition=lambda inp: "audio" in inp,
+            executor=self._run,
         )
 
-        # ── 2. 意图接地与风险预测 (步骤 2) ──
-        grounded_intent = type(
-            "GroundedIntent", 
-            (), 
-            {
-                "intent": type("IntentLabel", (), {"value": "heat"})(),
-                "slots": tuple(),
-                "confidence": vlm_result.similarity,
-                "entropy": vlm_result.entropy,
-                "intent_posterior": vlm_result.combined_posterior,
-                "candidates": tuple(),
-            }(),
-        )
-        risk_assessment = type(
-            "IntentRiskAssessment",
-            (),
-            {
-                "grounded": grounded_intent,
-                "predicted_risk": max(0.0, temperature - self.t_max),
-                "executable": True,
-                "target_action": mpc_action or 1,
-                "reason": "",
-            }(),
+    def _run(self, inp: Dict) -> ToolResult:
+        text = "帮我把杯子拿开"  # 模拟转录
+        return ToolResult(tool_name="asr", success=True,
+                          observation={"text": text, "confidence": 0.95})
+
+
+class AffectiveModelTool(Tool):
+    """情感计算工具：声学特征 -> 情感状态 a = (valence, arousal, dominance) + 置信度"""
+
+    def __init__(self):
+        super().__init__(
+            name="affect",
+            signature={"prosody": Dict[str, float], "image": Optional[np.ndarray]},
+            precondition=lambda inp: "prosody" in inp,
+            executor=self._run,
         )
 
-        # ── 3. 伦理审查层 (步骤 3) ──
-        principle_scores = ethical_principle_scores(
-            risk_assessment.target_action,
-            state,
-            vlm_result,
-            self.cfg,
-        )
-        overall_score = ethical_overall_score(principle_scores, self.cfg.ethics)
-        c_eth = ethical_passed(overall_score, self.cfg.eth_theta)
-        eth_penalty_val = ethical_penalty(c_eth, self.cfg.eth_gamma)
-
-        # ── 4. 失败监测 (步骤 4) ──
-        sensors_ok = True
-        compute_ok = True
-        comm_ok = True
-        link_healthy = failure_health_monitor(sensors_ok, compute_ok, comm_ok)
-
-        anomaly = failure_anomaly_detector(
-            c_th=True,
-            c_eth=c_eth,
-            residual=abs(temperature - self.t_max) if temperature > self.t_max else 0.0,
-            rho_th=5.0,
-        )
-        recover_trigger = failure_recovery_trigger(
-            anomaly=anomaly,
-            link_healthy=link_healthy,
-            mpc_wcet_violation=False,
-        )
-
-        # ── 5. 失败恢复闭环 (步骤 5) ──
-        if recover_trigger:
-            student_act = risk_assessment.target_action or 1
-            safe_hold_act = -1
-            recovered_act = safe_reconstruct_action(
-                student_act, safe_hold_act, self.cfg.recover_beta
-            )
-            failure_type = failure_type_classify(
-                sensor_ok, compute_ok, comm_ok, True
-            )
-            remaining_rounds = max(0, self.cfg.recover_k - recover_round - 1)
-            self.vl_log.append(
-                failure_type=failure_type,
-                region_id=region_id,
-                state=state,
-                action=recovered_act,
-                temperature=temperature,
-                recovered_action=recovered_act,
-                recover_round=recover_round,
-                success=True,
-            )
-            action = recovered_act
-            source = "recover"
-            recover_round_next = recover_round + 1
+    def _run(self, inp: Dict) -> ToolResult:
+        prosody = inp.get("prosody", {})
+        energy = float(prosody.get("energy", 0.5))
+        pitch = float(prosody.get("pitch", 0.5))
+        rate = float(prosody.get("rate", 0.5))
+        arousal = float(np.clip(0.4 * energy + 0.3 * pitch + 0.3 * rate, 0.0, 1.0))
+        valence = float(np.clip((pitch - 0.5) * 2 + (0.5 - energy), -1.0, 1.0))
+        dominance = float(np.clip(0.5 * rate + 0.5 * (1.0 - arousal), 0.0, 1.0))
+        if arousal > 0.7 and valence < -0.2:
+            label = "anxious"
+        elif arousal < 0.35 and valence > 0.1:
+            label = "calm"
+        elif arousal > 0.6 and valence > 0.2:
+            label = "excited"
+        elif arousal < 0.4 and valence < -0.2:
+            label = "fatigued"
         else:
-            # ── 6. 带伦理约束的安全执行 (步骤 6) ──
-            r_task = 1.0
-            reward = r_task + eth_penalty_val
-            ddr_res = self.ddr_controller.select_action(
-                region_id=region_id,
-                state=state,
-                intent="heat",
-                temperature=temperature,
-                exec_time_us=exec_time_us,
-                mpc_action=mpc_action,
+            label = "neutral"
+        conf = 0.8 if 0.2 < arousal < 0.8 else 0.5
+        affect = AffectiveState(
+            valence=valence, arousal=arousal, dominance=dominance,
+            label=label, confidence=conf,
+        )
+        return ToolResult(tool_name="affect", success=True, observation=affect)
+
+
+# ==================== 情感-运动调制映射 mu（沿用并扩展） ====================
+
+class EmotionModulator:
+    """mu: A x P_motion -> P_motion'，将情感映射到运动参数"""
+
+    def __init__(self):
+        self.base = {
+            "safety_margin": 0.2,
+            "speed_scale": 1.0,
+            "force_limit": 20.0,
+            "compliance": 100.0,
+            "replan_threshold": 3.0,
+        }
+
+    def modulate(self, affect: AffectiveState) -> Dict[str, float]:
+        p = dict(self.base)
+        a = affect.arousal
+        label = affect.label
+        if label in ("anxious", "excited"):
+            p["safety_margin"] = self.base["safety_margin"] * (1.0 + 0.5 * a)
+            p["speed_scale"] = self.base["speed_scale"] * (0.7 + 0.3 * (1.0 - a))
+        elif label == "fatigued":
+            p["safety_margin"] = self.base["safety_margin"] * 1.25
+            p["speed_scale"] = self.base["speed_scale"] * 0.6
+        if label == "fatigued":
+            p["force_limit"] = self.base["force_limit"] * 0.6
+            p["compliance"] = self.base["compliance"] * 1.5
+        elif label == "anxious":
+            p["force_limit"] = self.base["force_limit"] * 0.8
+        if label in ("anxious", "excited"):
+            p["replan_threshold"] = self.base["replan_threshold"] * 0.7
+        p = {k: float(v) for k, v in p.items()}
+        p["safety_margin"] = float(np.clip(p["safety_margin"], 0.05, 0.5))
+        p["speed_scale"] = float(np.clip(p["speed_scale"], 0.3, 1.5))
+        p["force_limit"] = float(np.clip(p["force_limit"], 2.0, 50.0))
+        return p
+
+
+# ==================== 物理安全包络与跨模态一致性（新增核心） ====================
+
+@dataclass
+class PhysicalSafetyEnvelope:
+    max_force_limit: float
+    min_safety_margin: float
+    coupling_error_threshold: float
+    sync_error_threshold: float
+    feasible: bool
+
+
+class PhysicalSafetyEnvelopeComputer:
+    """由世界模型与力/扭矩观测推导物理安全包络 E_phys。"""
+
+    def __init__(self, n_dof: int = 7):
+        self.n_dof = n_dof
+
+    def compute(self, world: WorldModel, ft_obs: Optional[Dict[str, Any]],
+                object_mass: float = 1.0) -> PhysicalSafetyEnvelope:
+        max_force_limit = 50.0
+        min_safety_margin = 0.05
+        coupling_thr = 0.3
+        sync_thr = 0.1
+        feasible = True
+        if ft_obs is not None:
+            coupling_err = float(ft_obs.get("coupling_error", 0.0))
+            sync_err = float(ft_obs.get("sync_error", 0.0))
+            f_L = float(ft_obs.get("f_L", 0.0))
+            f_R = float(ft_obs.get("f_R", 0.0))
+            if coupling_err > coupling_thr or sync_err > sync_thr:
+                max_force_limit = min(max_force_limit, max(f_L, f_R) * 1.25, 10.0)
+                min_safety_margin = max(min_safety_margin, 0.15)
+                feasible = False
+            max_force_limit = min(max_force_limit, 20.0 + 10.0 * object_mass)
+        return PhysicalSafetyEnvelope(
+            max_force_limit=max_force_limit,
+            min_safety_margin=min_safety_margin,
+            coupling_error_threshold=coupling_thr,
+            sync_error_threshold=sync_thr,
+            feasible=feasible,
+        )
+
+
+class CrossModalConsistencyChecker:
+    """检查 (v, P') 是否在 C_cross 内。"""
+
+    def __init__(self, confidence_threshold: float = 0.5,
+                 speed_arousal_delta: float = 0.3):
+        self.c_thr = confidence_threshold
+        self.delta_s = speed_arousal_delta
+
+    def check(self, voice: VoiceInput, motion_params: Dict[str, float],
+              ft_obs: Optional[Dict[str, Any]]) -> Tuple[bool, str]:
+        if voice.affect.confidence < self.c_thr:
+            return False, f"情感置信度 {voice.affect.confidence:.2f} < {self.c_thr}"
+        s_vel = motion_params.get("speed_scale", 1.0)
+        if ft_obs is not None:
+            coupling_err = float(ft_obs.get("coupling_error", 0.0))
+            if coupling_err > 0.3 and s_vel > 0.8:
+                return False, f"耦合误差 {coupling_err:.2f} 过高，不宜高速 {s_vel:.2f}"
+        return True, "一致"
+
+
+class PiPhys:
+    """Pi_phys：将情感调制参数投影到物理安全包络；失败时退回中性保守参数。"""
+
+    def __init__(self, neutral_params: Optional[Dict[str, float]] = None):
+        self.neutral = neutral_params or {
+            "safety_margin": 0.2, "speed_scale": 0.7, "force_limit": 10.0,
+            "compliance": 150.0, "replan_threshold": 3.0,
+        }
+
+    def project(self, motion_params: Dict[str, float],
+                envelope: PhysicalSafetyEnvelope,
+                cross_ok: bool,
+                voice: VoiceInput) -> Tuple[Dict[str, float], str]:
+        p = dict(motion_params)
+        reason = "ok"
+        p["force_limit"] = float(np.clip(p.get("force_limit", 20.0),
+                                         2.0, envelope.max_force_limit))
+        p["safety_margin"] = float(np.clip(p.get("safety_margin", 0.2),
+                                           envelope.min_safety_margin, 0.5))
+        if not envelope.feasible:
+            reason = "物理包络不可行"
+        if not cross_ok or voice.affect.confidence < 0.5 or not envelope.feasible:
+            p = dict(self.neutral)
+            reason = (reason or "跨模态不一致/低置信度，退回中性参数")
+        return p, reason
+
+
+# ==================== 工具（沿用 3.0 并新增 force_torque_observer） ====================
+
+class PerceptionTool(Tool):
+    def __init__(self):
+        super().__init__(
+            name="perception",
+            signature={"image": np.ndarray, "target_objects": List[str]},
+            precondition=lambda inp: "image" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        obs = {}
+        for obj in inp.get("target_objects", []):
+            obs[obj] = np.array([0.4, 0.0, 0.3, 0.0, 0.0, 0.0, 1.0])
+        return ToolResult(tool_name="perception", success=True, observation=obs)
+
+
+class GraspPlannerTool(Tool):
+    def __init__(self):
+        super().__init__(
+            name="grasp_planner",
+            signature={"object_pose": np.ndarray, "object_shape": str},
+            precondition=lambda inp: "object_pose" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        return ToolResult(tool_name="grasp_planner", success=True,
+                          observation=[np.array([0.4, 0.0, 0.35, 0.0, 0.0, 0.0, 1.0])])
+
+
+class CollisionCheckerTool(Tool):
+    def __init__(self):
+        super().__init__(
+            name="collision_checker",
+            signature={"q": np.ndarray, "obstacles": List[np.ndarray]},
+            precondition=lambda inp: "q" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        q = inp["q"]
+        min_dist = 1.0
+        for obs in inp.get("obstacles", []):
+            d = norm(q[:3] - obs[:3])
+            if d < min_dist:
+                min_dist = d
+        return ToolResult(tool_name="collision_checker", success=True,
+                          observation={"min_dist": float(min_dist),
+                                       "collision": bool(min_dist < 0.1)})
+
+
+class IKSolverTool(Tool):
+    def __init__(self, n_dof: int = 7):
+        self.n_dof = n_dof
+        super().__init__(
+            name="ik_solver",
+            signature={"target_pose": np.ndarray, "q_seed": Optional[np.ndarray]},
+            precondition=lambda inp: "target_pose" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        target_pose = inp["target_pose"]
+        q_seed = inp.get("q_seed", np.zeros(self.n_dof))
+        q = q_seed.copy()
+        for _ in range(50):
+            J = np.random.randn(6, self.n_dof)
+            error = target_pose[:6] - self._fk(q)[:6]
+            dq = pinv(J) @ error
+            q = q + 0.1 * dq
+            if norm(error) < 1e-4:
+                break
+        return ToolResult(tool_name="ik_solver", success=True, observation=q)
+
+    def _fk(self, q: np.ndarray) -> np.ndarray:
+        return np.zeros(6)
+
+
+class ForceEstimatorTool(Tool):
+    """力估计工具：估算双臂对共同对象的施力与耦合误差（兼容旧调用）"""
+
+    def __init__(self):
+        super().__init__(
+            name="force_estimator",
+            signature={"q_L": np.ndarray, "q_R": np.ndarray, "object_mass": float},
+            precondition=lambda inp: "q_L" in inp and "q_R" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        q_L = inp["q_L"]
+        q_R = inp["q_R"]
+        mass = inp.get("object_mass", 1.0)
+        f_L = norm(q_L) * 0.1
+        f_R = norm(q_R) * 0.1
+        coupling_err = abs(f_L - f_R) / (f_L + f_R + 1e-6)
+        sync_err = norm(q_L - q_R) * 0.05
+        return ToolResult(tool_name="force_estimator", success=True,
+                          observation={"f_L": float(f_L), "f_R": float(f_R),
+                                       "coupling_error": float(coupling_err),
+                                       "sync_error": float(sync_err),
+                                       "object_mass": float(mass)})
+
+
+class ForceTorqueObserverTool(Tool):
+    """力/扭矩观测工具：实时观测双臂施力与耦合/同步误差，作为物理真值。"""
+
+    def __init__(self):
+        super().__init__(
+            name="force_torque_observer",
+            signature={"q_L": np.ndarray, "q_R": np.ndarray,
+                       "object_mass": float, "external_force": Optional[np.ndarray]},
+            precondition=lambda inp: "q_L" in inp and "q_R" in inp,
+            executor=self._run,
+        )
+
+    def _run(self, inp: Dict) -> ToolResult:
+        q_L = inp["q_L"]
+        q_R = inp["q_R"]
+        mass = float(inp.get("object_mass", 1.0))
+        f_ext = inp.get("external_force", np.zeros(3))
+        f_L = norm(q_L) * 0.1
+        f_R = norm(q_R) * 0.1
+        f_total = f_L + f_R + float(norm(f_ext))
+        coupling_err = abs(f_L - f_R) / (f_total + 1e-6)
+        sync_err = float(norm(q_L - q_R)) * 0.05
+        tau_L = norm(q_L) * 0.05
+        tau_R = norm(q_R) * 0.05
+        return ToolResult(tool_name="force_torque_observer", success=True,
+                          observation={"f_L": float(f_L), "f_R": float(f_R),
+                                       "tau_L": float(tau_L), "tau_R": float(tau_R),
+                                       "coupling_error": float(coupling_err),
+                                       "sync_error": float(sync_err),
+                                       "object_mass": mass})
+
+
+class ToolRegistry:
+    def __init__(self, n_dof: int = 7):
+        self.tools: Dict[str, Tool] = {
+            "asr": ASRTool(),
+            "affect": AffectiveModelTool(),
+            "perception": PerceptionTool(),
+            "grasp_planner": GraspPlannerTool(),
+            "collision_checker": CollisionCheckerTool(),
+            "ik_solver": IKSolverTool(n_dof),
+            "force_estimator": ForceEstimatorTool(),
+            "force_torque_observer": ForceTorqueObserverTool(),
+        }
+
+    def get(self, name: str) -> Optional[Tool]:
+        return self.tools.get(name)
+
+    def call(self, name: str, inp: Dict) -> ToolResult:
+        tool = self.get(name)
+        if tool is None:
+            return ToolResult(tool_name=name, success=False, observation=None,
+                              error=f"未知工具: {name}")
+        if not tool.precondition(inp):
+            return ToolResult(tool_name=name, success=False, observation=None,
+                              error="前置条件不满足")
+        return tool.executor(inp)
+
+
+# ==================== 意图理解（LLM 接口） ====================
+
+class LLMInterface:
+    def __init__(self, model_name: str = "qwen2.5-coder", max_tool_calls: int = 6):
+        self.model_name = model_name
+        self.max_tokens = 512
+        self.max_tool_calls = max_tool_calls
+
+    def understand_intent(self, text: str,
+                          context: Optional[Dict] = None) -> Intent:
+        return self._simulate(text, context)
+
+    def plan_tools(self, intent: Intent,
+                   available_tools: List[str]) -> List[Dict[str, Any]]:
+        plan = []
+        text = intent.goal
+        if any(o.get("category") in ("杯子", "筷子", "螺丝刀", "蛋糕", "长条形物体")
+               for o in intent.objects):
+            plan.append({"tool": "perception",
+                         "inp": {"image": None,
+                                 "target_objects": [o.get("name", "object")
+                                                    for o in intent.objects]}})
+            plan.append({"tool": "grasp_planner",
+                         "inp": {"object_pose": None, "object_shape": "unknown"}})
+        if any(k in text for k in ("不碰", "避开", "绕过")):
+            plan.append({"tool": "collision_checker",
+                         "inp": {"q": np.zeros(7), "obstacles": []}})
+        if any(k in text for k in ("搬运", "协同", "两臂", "双臂")):
+            plan.append({"tool": "force_torque_observer",
+                         "inp": {"q_L": np.zeros(7), "q_R": np.zeros(7),
+                                 "object_mass": 1.0}})
+        plan.append({"tool": "ik_solver",
+                     "inp": {"target_pose": np.zeros(7), "q_seed": np.zeros(7)}})
+        return plan[: self.max_tool_calls]
+
+    def _simulate(self, text: str,
+                  context: Optional[Dict] = None) -> Intent:
+        objs = []
+        for kw, cat in (("筷子", "筷子"), ("杯子", "杯子"), ("蛋糕", "蛋糕"),
+                        ("螺丝刀", "螺丝刀"), ("长条形物体", "长条形物体")):
+            if kw in text:
+                objs.append({"name": kw, "category": cat,
+                             "pose": np.zeros(7), "physical_props": {}})
+        constraints = []
+        if any(k in text for k in ("不碰", "避开")):
+            constraints.append("不碰撞周围物体")
+        if any(k in text for k in ("轻", "轻柔")):
+            constraints.append("轻柔操作")
+        criteria = []
+        if "筷筒" in text:
+            criteria.append("筷子位于筷筒内")
+        if "蛋糕" in text:
+            criteria.append("蛋糕位于目标位置且未倾倒")
+        prefs = {"轻柔程度": 0.7, "末端退出距离": 0.1}
+        return Intent(
+            goal=text, objects=objs, implicit_constraints=constraints,
+            success_criteria=criteria, implicit_prefs=prefs,
+            explanation=f"意图：{text}，涉及 {[o['name'] for o in objs]}",
+        )
+
+
+# ==================== 双臂协同原语 ====================
+
+@dataclass
+class DualArmPrimitive:
+    """双臂协同原语 omega_k = (type, params, reward_fn, coupling_constraints)"""
+    type: str
+    params: Dict
+    reward_fn: Callable
+    coupling_constraints: List[Dict] = field(default_factory=list)
+
+    def generate_dual_task_traj(self, x_L_init, x_L_target, x_R_init, x_R_target,
+                                T, timestamps):
+        raise NotImplementedError
+
+    def compute_reward(self, q, q_dot, intent, world, affect):
+        raise NotImplementedError
+
+
+class CollaborativeCarryPrimitive(DualArmPrimitive):
+    """协同搬运原语：两臂共同承载，力/位耦合"""
+
+    def __init__(self):
+        super().__init__(
+            type="collaborative_carry", params={},
+            reward_fn=self._carry_reward,
+            coupling_constraints=[{"type": "force_balance"},
+                                  {"type": "position_sync", "delta_sync": 0.05}],
+        )
+
+    def generate_dual_task_traj(self, x_L_init, x_L_target, x_R_init, x_R_target,
+                                T, timestamps):
+        traj_L = np.zeros((T, 7))
+        traj_R = np.zeros((T, 7))
+        for t in range(T):
+            alpha = (t / (T - 1)) ** 2
+            traj_L[t] = x_L_init + alpha * (x_L_target - x_L_init)
+            traj_R[t] = x_R_init + alpha * (x_R_target - x_R_init)
+        return traj_L, traj_R
+
+    def _carry_reward(self, q, q_dot, intent, world, affect):
+        return float(-0.05 * norm(q_dot) ** 2 - 0.01 * norm(q) ** 2)
+
+
+class LeaderFollowerGraspPrimitive(DualArmPrimitive):
+    """主从抓持原语：一臂主导定位，另一臂从属协助"""
+
+    def __init__(self):
+        super().__init__(
+            type="leader_follower_grasp", params={},
+            reward_fn=self._lf_reward,
+            coupling_constraints=[{"type": "leader_follower"}],
+        )
+
+    def generate_dual_task_traj(self, x_L_init, x_L_target, x_R_init, x_R_target,
+                                T, timestamps):
+        traj_L = np.zeros((T, 7))
+        traj_R = np.zeros((T, 7))
+        for t in range(T):
+            alpha = (t / (T - 1)) ** 2
+            traj_L[t] = x_L_init + alpha * (x_L_target - x_L_init)
+            beta = min(1.0, (t + 5) / (T - 1 + 5))
+            traj_R[t] = x_R_init + beta * (x_R_target - x_R_init)
+        return traj_L, traj_R
+
+    def _lf_reward(self, q, q_dot, intent, world, affect):
+        return float(-0.05 * norm(q_dot) ** 2)
+
+
+class CompliantHandoffPrimitive(DualArmPrimitive):
+    """柔顺交接原语：受控接触交接对象"""
+
+    def __init__(self, stiffness: float = 80.0):
+        super().__init__(
+            type="compliant_handoff", params={"stiffness": stiffness},
+            reward_fn=self._handoff_reward,
+            coupling_constraints=[{"type": "compliance", "stiffness": stiffness}],
+        )
+
+    def generate_dual_task_traj(self, x_L_init, x_L_target, x_R_init, x_R_target,
+                                T, timestamps):
+        traj_L = np.zeros((T, 7))
+        traj_R = np.zeros((T, 7))
+        half = T // 2
+        for t in range(T):
+            alpha = min(1.0, (t / max(half - 1, 1)) ** 2)
+            traj_L[t] = x_L_init + alpha * (x_L_target - x_L_init)
+            traj_R[t] = x_R_init
+        return traj_L, traj_R
+
+    def _handoff_reward(self, q, q_dot, intent, world, affect):
+        stiffness = self.params.get("stiffness", 80.0)
+        return float(np.exp(-norm(q_dot)) - 0.001 * stiffness)
+
+
+class DualArmPrimitiveLibrary:
+    def __init__(self, n_dof: int = 7):
+        self.n_dof = n_dof
+        self.primitives: Dict[str, DualArmPrimitive] = {
+            "collaborative_carry": CollaborativeCarryPrimitive(),
+            "leader_follower_grasp": LeaderFollowerGraspPrimitive(),
+            "compliant_handoff": CompliantHandoffPrimitive(),
+        }
+
+    def get(self, op_type: str, **params) -> DualArmPrimitive:
+        if op_type in self.primitives:
+            prim = copy.deepcopy(self.primitives[op_type])
+            prim.params.update(params)
+            return prim
+        return copy.deepcopy(self.primitives["collaborative_carry"])
+
+
+# ==================== 奖励：情感感知 + 综合（扩展） ====================
+
+class AffectiveReward:
+    """R_affect(tau, a, i) = 情感感知奖励"""
+
+    def __init__(self, weights: Optional[Dict[str, float]] = None):
+        self.w = weights or {"align": 1.0, "safe": 1.0, "energy": 0.3}
+
+    def compute(self, q, q_dot, intent, affect, motion_params):
+        speed = norm(q_dot)
+        if affect.label in ("fatigued", "calm"):
+            r_align = float(np.exp(-speed * 2.0))
+        elif affect.label in ("anxious", "excited"):
+            r_align = float(np.exp(-abs(speed - 0.8) * 2.0))
+        else:
+            r_align = float(np.exp(-speed * 1.0))
+        margin = motion_params.get("safety_margin", 0.2)
+        r_safe = float(np.exp(-abs(margin - 0.2) * 5.0))
+        r_energy = float(-0.01 * norm(q_dot) ** 2)
+        return (self.w["align"] * r_align + self.w["safe"] * r_safe
+                + self.w["energy"] * r_energy)
+
+
+class IntentReward:
+    """R_intent(tau, i) = 意图满足度奖励"""
+
+    def __init__(self, weights: Optional[Dict[str, float]] = None):
+        self.w = weights or {
+            "task": 1.0, "success": 2.0, "constraint": 1.5,
+            "pref": 1.0, "energy": 0.3, "dex": 1.0,
+        }
+
+    def compute(self, q, q_dot, intent, world, contact_forces=None):
+        r_task = float(np.exp(-norm(q)))
+        r_success = 1.0 if len(intent.success_criteria) == 0 else 0.8
+        r_constraint = 1.0
+        r_pref = float(intent.implicit_prefs.get("轻柔程度", 0.5))
+        r_energy = float(-0.01 * norm(q_dot) ** 2)
+        r_dex = 0.0
+        if contact_forces is not None:
+            r_dex = float(-0.01 * norm(contact_forces) ** 2)
+        return (self.w["task"] * r_task + self.w["success"] * r_success
+                + self.w["constraint"] * r_constraint + self.w["pref"] * r_pref
+                + self.w["energy"] * r_energy + self.w["dex"] * r_dex)
+
+
+# ==================== 双臂力/位耦合协调器（沿用） ====================
+
+class DualArmCoordinator:
+    """检查双臂意图一致性 C_dual 与力/位耦合 C_conflict，解决冲突"""
+
+    def __init__(self, n_dof: int,
+                 joint_limits: Tuple[np.ndarray, np.ndarray],
+                 delta_sync: float = 0.05):
+        self.n_dof = n_dof
+        self.q_min, self.q_max = joint_limits
+        self.delta_sync = delta_sync
+        self.coupling_threshold = 0.3
+
+    def check_coupling(self, q_L, q_R, x_L, x_R):
+        pos_sync = norm(x_L[:3] - x_R[:3]) <= self.delta_sync + 0.3
+        phys_no_coll = norm(q_L - q_R) >= self.coupling_threshold
+        return {"position_sync": bool(pos_sync),
+                "physical_no_collision": bool(phys_no_coll)}
+
+    def resolve(self, q_L, q_R, x_L, x_R):
+        coupling = self.check_coupling(q_L, q_R, x_L, x_R)
+        if coupling["position_sync"] and coupling["physical_no_collision"]:
+            return q_L, q_R, x_L, x_R
+        q_R_adj = q_R - 0.1 * np.sign(q_R - q_L)
+        q_R_adj = np.clip(q_R_adj, self.q_min, self.q_max)
+        x_R_adj = x_R.copy()
+        x_R_adj[:3] = x_L[:3] + 0.1 * np.sign(x_R[:3] - x_L[:3])
+        return q_L, q_R_adj, x_L, x_R_adj
+
+
+# ==================== 情感-意图-奖励耦合投影器（沿用） ====================
+
+class AffectIntentDualProjector:
+    """Pi_{C_safe, R_AVD}：在可行域内最大化综合奖励"""
+
+    def __init__(self, joint_space: JointSpace, max_iter: int = 100,
+                 eps: float = 1e-6):
+        self.joint_space = joint_space
+        self.max_iter = max_iter
+        self.eps = eps
+
+    def project(self, traj, intent_reward, affect_reward,
+                intent, affect, world, motion_params):
+        q_proj = np.copy(traj.joint_positions)
+        v_proj = np.copy(traj.joint_velocities)
+        cf_proj = np.copy(traj.contact_forces) if traj.contact_forces is not None else None
+        for i in range(len(q_proj)):
+            if not self.joint_space.contains(q_proj[i]):
+                q_proj[i] = self.joint_space.project(q_proj[i])
+            r_before = (intent_reward.compute(q_proj[i], v_proj[i], intent, world)
+                        + affect_reward.compute(q_proj[i], v_proj[i], intent,
+                                                affect, motion_params))
+            q_tent = q_proj[i].copy()
+            for _ in range(8):
+                perturb = np.random.uniform(-self.eps, self.eps, size=len(q_tent))
+                q_cand = np.clip(q_tent + perturb, self.joint_space.q_min,
+                                 self.joint_space.q_max)
+                if self.joint_space.contains(q_cand):
+                    r_after = (intent_reward.compute(q_cand, v_proj[i], intent, world)
+                               + affect_reward.compute(q_cand, v_proj[i], intent,
+                                                       affect, motion_params))
+                    if r_after > r_before + self.eps:
+                        q_proj[i] = q_cand
+                        break
+        return Trajectory(
+            task_poses_L=traj.task_poses_L, task_poses_R=traj.task_poses_R,
+            joint_positions=q_proj, joint_velocities=v_proj,
+            contact_forces=cf_proj, timestamps=traj.timestamps,
+        )
+
+
+# ==================== 双臂电机控制器（含力/柔顺与情感参数） ====================
+
+class DualArmMotorController:
+    """M_dual：双臂关节位置/速度 + 接触力 + 柔顺 + 情感调制参数 -> 电机指令"""
+
+    def __init__(self, n_dof: int = 7, kp: float = 50.0, kd: float = 10.0,
+                 max_current: float = 5.0, max_speed: float = 100.0):
+        self.n_dof = n_dof
+        self.kp = kp * np.eye(n_dof)
+        self.kd = kd * np.eye(n_dof)
+        self.max_current = max_current
+        self.max_speed = max_speed
+        self.torque_constant = 0.1
+        self.gear_ratio = 100.0
+
+    def _arm_command(self, q_a, q_r_a, qd_a, qdr_a, contact_force_ref, compliance,
+                     safety_margin, speed_scale):
+        error = q_r_a - q_a
+        error_dot = qdr_a - qd_a
+        torque = self.kp @ error + self.kd @ error_dot
+        currents = torque / (self.torque_constant * self.gear_ratio)
+        currents = np.clip(currents, -self.max_current, self.max_current)
+        speeds = np.clip(qdr_a * self.gear_ratio * speed_scale,
+                         -self.max_speed, self.max_speed)
+        return MotorCommand(currents=currents, speeds=speeds,
+                            contact_forces=contact_force_ref,
+                            compliance=compliance,
+                            safety_margin=safety_margin,
+                            speed_scale=speed_scale)
+
+    def compute_command(self, q, q_ref, q_dot, q_dot_ref,
+                        contact_force_ref=None, compliance=None,
+                        motion_params=None):
+        mp = motion_params or {}
+        sm = mp.get("safety_margin", 0.2)
+        ss = mp.get("speed_scale", 1.0)
+        half = self.n_dof
+        q_L, q_R = q[:half], q[half:]
+        qr_L, qr_R = q_ref[:half], q_ref[half:]
+        qd_L, qd_R = q_dot[:half], q_dot[half:]
+        qdr_L, qdr_R = q_dot_ref[:half], q_dot_ref[half:]
+        cmd_L = self._arm_command(q_L, qr_L, qd_L, qdr_L,
+                                  contact_force_ref, compliance, sm, ss)
+        cmd_R = self._arm_command(q_R, qr_R, qd_R, qdr_R,
+                                  contact_force_ref, compliance, sm, ss)
+        currents = np.concatenate([cmd_L.currents, cmd_R.currents])
+        speeds = np.concatenate([cmd_L.speeds, cmd_R.speeds])
+        return MotorCommand(currents=currents, speeds=speeds,
+                            contact_forces=contact_force_ref,
+                            compliance=compliance,
+                            safety_margin=sm, speed_scale=ss)
+
+
+# ==================== 参数 ====================
+
+@dataclass
+class LLEMBCAVDParams:
+    safety_margin: float = 0.2
+    max_deviation: float = 0.1
+    replan_threshold: float = 3.0
+    intent_threshold: float = 0.5
+    affect_threshold: float = 0.4
+    max_tool_calls: int = 6
+    min_safe_dist: float = 0.2
+    delta_sync: float = 0.05
+    confidence_threshold: float = 0.5
+    coupling_error_threshold: float = 0.3
+
+
+# ==================== 主控制器 LLM-EMBC-AVD+（改进版） ====================
+
+class LLMEMBCAVDController:
+    """LLM-EMBC-AVD+：语音交互 + 情感计算 + 双臂协调 + 跨模态物理一致性守恒"""
+
+    def __init__(self, n_dof: int = 7, n_agents: int = 2,
+                 params: LLEMBCAVDParams = None):
+        self.params = params or LLEMBCAVDParams()
+        self.n_dof = n_dof
+        self.n_agents = n_agents
+        n_eff = n_dof * n_agents
+        q_min_dual = np.array([-np.pi] * n_eff)
+        q_max_dual = np.array([np.pi] * n_eff)
+        self.joint_space = JointSpace(q_min=q_min_dual, q_max=q_max_dual, n_dof=n_eff)
+        q_min = np.array([-np.pi] * n_dof)
+        q_max = np.array([np.pi] * n_dof)
+        self.llm = LLMInterface(max_tool_calls=self.params.max_tool_calls)
+        self.tool_registry = ToolRegistry(n_dof=n_dof)
+        self.modulator = EmotionModulator()
+        self.primitive_lib = DualArmPrimitiveLibrary(n_dof)
+        self.intent_reward = IntentReward()
+        self.affect_reward = AffectiveReward()
+        self.projector = AffectIntentDualProjector(self.joint_space)
+        self.coordinator = DualArmCoordinator(n_dof, (q_min, q_max),
+                                              self.params.delta_sync)
+        self.motor_ctrl = DualArmMotorController(n_dof)
+        self.envelope_computer = PhysicalSafetyEnvelopeComputer(n_dof)
+        self.cross_checker = CrossModalConsistencyChecker(
+            confidence_threshold=self.params.confidence_threshold)
+        self.pi_phys = PiPhys()
+        n_eff = n_dof * n_agents
+        self.current_q = np.zeros(n_eff)
+        self.current_q_dot = np.zeros(n_eff)
+        self.current_trajectory: Optional[Trajectory] = None
+        self.current_primitive: Optional[DualArmPrimitive] = None
+        self.current_intent: Optional[Intent] = None
+        self.current_voice: Optional[VoiceInput] = None
+        self.current_affect: Optional[AffectiveState] = None
+        self.current_motion_params: Dict[str, float] = {}
+        self.current_motion_params_projected: Dict[str, float] = {}
+        self.current_world: Optional[WorldModel] = None
+        self.current_envelope: Optional[PhysicalSafetyEnvelope] = None
+        self.current_ft_obs: Optional[Dict[str, Any]] = None
+        self.last_safe_trajectory: Optional[Trajectory] = None
+
+    def step(self, audio: Optional[np.ndarray] = None,
+             text_fallback: Optional[str] = None,
+             prosody: Optional[Dict[str, float]] = None,
+             context: Optional[Dict] = None,
+             image: Optional[np.ndarray] = None
+             ) -> Tuple[MotorCommand, Dict[str, Any]]:
+        # 步骤 1：语音交互与情感感知
+        prosody = prosody or {"energy": 0.5, "pitch": 0.5, "rate": 0.5}
+        if audio is not None:
+            asr_res = self.tool_registry.call("asr", {"audio": audio})
+            text = asr_res.observation.get("text", text_fallback or "")
+            asr_conf = float(asr_res.observation.get("confidence", 1.0))
+        else:
+            text = text_fallback or ""
+            asr_conf = 1.0
+        aff_res = self.tool_registry.call("affect",
+                                          {"prosody": prosody, "image": image})
+        affect = aff_res.observation if aff_res.success else AffectiveState(0, 0.5, 0.5, "neutral")
+        self.current_voice = VoiceInput(text=text, affect=affect,
+                                        prosody=prosody, asr_confidence=asr_conf)
+        self.current_affect = affect
+
+        # 步骤 2：意图理解
+        self.current_intent = self.llm.understand_intent(text, context)
+
+        # 步骤 3：情感调制
+        self.current_motion_params = self.modulator.modulate(affect)
+
+        # 步骤 4：工具调用规划与执行（ReAct，含 force_torque_observer）
+        tool_plan = self.llm.plan_tools(self.current_intent,
+                                        list(self.tool_registry.tools.keys()))
+        for call in tool_plan:
+            if call["tool"] == "collision_checker":
+                call["inp"]["min_safe_dist"] = self.current_motion_params["safety_margin"]
+        world_obs: Dict[str, Any] = {}
+        for call in tool_plan:
+            res = self.tool_registry.call(call["tool"], call["inp"])
+            if res.success:
+                world_obs[call["tool"]] = res.observation
+
+        # 步骤 5：构建世界模型（注入力/扭矩观测）
+        ft_obs = world_obs.get("force_torque_observer") or world_obs.get("force_estimator")
+        self.current_ft_obs = ft_obs
+        self.current_world = WorldModel(
+            object_poses=world_obs.get("perception", {}),
+            obstacles=context.get("obstacles", []) if context else [],
+            grasp_set=world_obs.get("grasp_planner", []),
+            collision_constraints=world_obs.get("collision_checker", {}),
+            ft_observation=ft_obs,
+        )
+
+        # 步骤 6：物理安全包络计算
+        object_mass = 1.0
+        if self.current_intent.objects:
+            object_mass = float(self.current_intent.objects[0]
+                                .get("physical_props", {}).get("mass", 1.0))
+        self.current_envelope = self.envelope_computer.compute(
+            self.current_world, ft_obs, object_mass)
+
+        # 步骤 7：跨模态一致性校验
+        cross_ok, cross_reason = self.cross_checker.check(
+            self.current_voice, self.current_motion_params, ft_obs)
+
+        # 步骤 8：物理守恒投影 Pi_phys
+        self.current_motion_params_projected, phys_reason = self.pi_phys.project(
+            self.current_motion_params, self.current_envelope, cross_ok,
+            self.current_voice)
+        mp = self.current_motion_params_projected
+
+        # 步骤 9：双臂原语选择
+        op_type = self._infer_op_type(text, self.current_intent)
+        self.current_primitive = self.primitive_lib.get(
+            op_type, stiffness=mp.get("compliance", 100.0),
+        )
+
+        # 步骤 10：双臂任务空间轨迹生成 + IK
+        T = 50
+        timestamps = np.linspace(0, 2.0, T)
+        q_init = self.current_q.copy()
+        half = self.n_dof
+        x_L_target = self._intent_to_task_target(self.current_intent, "L")
+        x_R_target = self._intent_to_task_target(self.current_intent, "R")
+        task_L, task_R = self.current_primitive.generate_dual_task_traj(
+            np.zeros(7), x_L_target, np.zeros(7), x_R_target, T, timestamps)
+        joint_traj = np.zeros((T, half * 2))
+        for t in range(T):
+            joint_traj[t] = q_init + (t / (T - 1)) * (
+                self._dual_task_to_joint(x_L_target, x_R_target) - q_init)
+        raw_traj = Trajectory(
+            task_poses_L=task_L, task_poses_R=task_R,
+            joint_positions=joint_traj,
+            joint_velocities=np.gradient(joint_traj, timestamps, axis=0),
+            contact_forces=None, timestamps=timestamps,
+        )
+
+        # 步骤 11：情感-意图-奖励耦合投影
+        self.current_trajectory = self.projector.project(
+            raw_traj, self.intent_reward, self.affect_reward,
+            self.current_intent, affect, self.current_world, mp)
+
+        # 步骤 12：双臂意图与物理协调
+        tj = self.current_trajectory.joint_positions
+        tl = self.current_trajectory.task_poses_L
+        tr = self.current_trajectory.task_poses_R
+        if tj.shape[1] >= 2 * half:
+            for t in range(len(tj)):
+                qL = tj[t, :half]
+                qR = tj[t, half:2 * half]
+                xL = tl[t] if tl is not None else np.zeros(7)
+                xR = tr[t] if tr is not None else np.zeros(7)
+                qL, qR, xL, xR = self.coordinator.resolve(qL, qR, xL, xR)
+                tj[t, :half] = qL
+                tj[t, half:2 * half] = qR
+                if tl is not None:
+                    tl[t] = xL
+                if tr is not None:
+                    tr[t] = xR
+            self.current_trajectory = Trajectory(
+                task_poses_L=tl, task_poses_R=tr,
+                joint_positions=tj,
+                joint_velocities=self.current_trajectory.joint_velocities,
+                contact_forces=self.current_trajectory.contact_forces,
+                timestamps=self.current_trajectory.timestamps,
             )
-            action = ddr_res.action
-            source = "student"
-            c_th = ddr_res.c_th
-            recover_round_next = recover_round
+            self.last_safe_trajectory = self.current_trajectory
 
-        # ── 7. 结果返回 (步骤 7) ──
-        return EVLFRStepResult(
-            region_id=region_id,
-            action=action,
-            action_source=source,
-            reward=reward,
-            temperature=temperature,
-            c_th=c_th,
-            c_eth=c_eth,
-            executable=c_th,
-            failure_type=None if not recover_trigger else failure_type,
-            recover_round=recover_round_next,
-            vlm_result=vlm_result,
-            ethical_assessment=EthicalAssessment(
-                grounded=type("VLGrounded", (), {
-                    "intent_posterior": vlm_result.combined_posterior,
-                    "similarity": vlm_result.similarity,
-                    "entropy": vlm_result.entropy,
-                    "failure_indicator": vlm_result.failure_indicator,
-                    "camera_active": vlm_result.camera_active,
-                })(),
-                principle_scores=principle_scores,
-                overall_score=overall_score,
-                passed=c_eth,
-                penalty=eth_penalty_val,
-                rejected_principles=tuple(
-                    p for p, s in principle_scores.items() if s < 0.3
-                ),
-            ),
+        # 步骤 13：执行前物理一致性再校验（拒绝不稳定指令）
+        reject_reason = ""
+        if self.current_ft_obs is not None:
+            coupling_err = float(self.current_ft_obs.get("coupling_error", 0.0))
+            sync_err = float(self.current_ft_obs.get("sync_error", 0.0))
+            if (coupling_err > self.current_envelope.coupling_error_threshold
+                    or sync_err > self.current_envelope.sync_error_threshold):
+                reject_reason = (f"执行前校验失败：耦合 {coupling_err:.2f} / "
+                                 f"同步 {sync_err:.2f} 超阈值")
+                if self.last_safe_trajectory is not None:
+                    tj = self.last_safe_trajectory.joint_positions
+                else:
+                    tj = np.zeros_like(self.current_trajectory.joint_positions)
+
+        # 步骤 14：电机指令生成
+        t = 0
+        q_ref = tj[min(t, len(tj) - 1)]
+        qd_ref = self.current_trajectory.joint_velocities[
+            min(t, len(self.current_trajectory.joint_velocities) - 1)]
+        motor_cmd = self.motor_ctrl.compute_command(
+            self.current_q, q_ref, self.current_q_dot, qd_ref,
+            contact_force_ref=None, compliance=None, motion_params=mp,
         )
+        self.current_q = q_ref
+        self.current_q_dot = qd_ref
 
-    def _run_vlm_grounding(
-        self,
-        region_id: int,
-        audio: np.ndarray,
-        visual_frames: np.ndarray,
-        roi_features: np.ndarray,
-    ) -> VLGroundingResult:
-        "VLM grounding 子步骤（调用上述工具函数）"
-        text_posterior = { "heat": 0.7, "cool": 0.2, "set": 0.1 }
+        # 闭环物理-情感-意图监控
+        intent_reward = self.intent_reward.compute(
+            q_ref, qd_ref, self.current_intent, self.current_world)
+        affect_reward = self.affect_reward.compute(
+            q_ref, qd_ref, self.current_intent, affect, mp)
+        combined = intent_reward + affect_reward
+        replan_needed = (combined < self.params.intent_threshold
+                         or affect.confidence < self.params.affect_threshold
+                         or not cross_ok
+                         or not self.current_envelope.feasible
+                         or bool(reject_reason))
 
-        joint_emb = vlm_joint_embedding(audio, visual_frames, roi_features, self.cfg.vlm)
+        debug_info = {
+            "voice": self.current_voice,
+            "affect": affect,
+            "motion_params_raw": self.current_motion_params,
+            "motion_params_projected": mp,
+            "envelope": self.current_envelope,
+            "cross_ok": cross_ok,
+            "cross_reason": cross_reason,
+            "phys_reason": phys_reason,
+            "reject_reason": reject_reason,
+            "intent": self.current_intent,
+            "world_model": self.current_world,
+            "ft_observation": ft_obs,
+            "primitive_type": self.current_primitive.type if self.current_primitive else "none",
+            "tool_calls": len(tool_plan),
+            "intent_reward": intent_reward,
+            "affect_reward": affect_reward,
+            "combined_reward": combined,
+            "n_agents": self.n_agents,
+            "replan_needed": replan_needed,
+        }
+        return motor_cmd, debug_info
 
-        intent_emb = np.random.randn(512).astype(np.float32)
-        vis_feat = roi_features.mean(axis=0) if roi_features.size else np.zeros(512)
-        visual_sim = vlm_intent_visual_similarity(intent_emb, vis_feat, self.cfg.vlm)
+    def _infer_op_type(self, text: str, intent: Intent) -> str:
+        if any("交接" in c or "传递" in c for c in intent.implicit_constraints):
+            return "compliant_handoff"
+        if any(k in text for k in ("搬运", "协同", "双臂", "两臂")):
+            return "collaborative_carry"
+        if any(k in text for k in ("主", "从", "协助")):
+            return "leader_follower_grasp"
+        return "collaborative_carry"
 
-        combined = vlm_combined_posterior(text_posterior, visual_sim, self.cfg.vlm)
+    def _intent_to_task_target(self, intent: Intent, arm: str) -> np.ndarray:
+        if intent.objects:
+            base = intent.objects[0].get("pose", np.zeros(7)).copy()
+            if arm == "R":
+                base = base.copy()
+                base[0] += 0.1
+            return base
+        return np.zeros(7)
 
-        slots_vis = tuple()
+    def _dual_task_to_joint(self, x_L_target: np.ndarray,
+                            x_R_target: np.ndarray) -> np.ndarray:
+        return np.zeros(self.n_dof * 2)
 
-        entropy = -sum(
-            p * np.log(p + 1e-12) for p in combined.values()
-        )
+    def update_state(self, q: np.ndarray, q_dot: np.ndarray):
+        n_eff = self.n_dof * self.n_agents
+        q_flat = np.asarray(q).flatten()[:n_eff]
+        qd_flat = np.asarray(q_dot).flatten()[:n_eff]
+        self.current_q = np.clip(q_flat, self.joint_space.q_min,
+                                 self.joint_space.q_max)
+        self.current_q_dot = qd_flat
 
-        asr_wer = 0.1
-        failure_ind = vlm_visual_failure_indicator(
-            float(np.linalg.norm(roi_features)) if roi_features.size else 0.0,
-            asr_wer,
-            self.cfg.vlm,
-        )
 
-        camera_active = True
+# ==================== 使用示例 ====================
 
-        return VLGroundingResult(
-            utterance_id=f"region_{region_id}",
-            intent_posterior=text_posterior,
-            visual_posterior=combined,
-            combined_posterior=combined,
-            slots_vis=slots_vis,
-            similarity=visual_sim,
-            entropy=entropy,
-            failure_indicator=failure_ind,
-            camera_active=camera_active,
-        )
+def example_single_arm_voice():
+    """单臂语音示例：情感温和时轻柔拿杯子"""
+    controller = LLMEMBCAVDController(n_dof=7, n_agents=2)
+    prosody = {"energy": 0.3, "pitch": 0.4, "rate": 0.35}  # 平静/疲劳
+    motor_cmd, info = controller.step(
+        audio=None,
+        text_fallback="帮我把杯子轻轻拿开，别碰到盘子",
+        prosody=prosody,
+        context={"obstacles": [np.array([0.5, 0.0, 0.3])]},
+    )
+    print("转录:", info["voice"].text)
+    print("情感:", info["affect"].label,
+          f"(v={info['affect'].valence:.2f}, a={info['affect'].arousal:.2f}, c={info['affect'].confidence:.2f})")
+    print("原始调制:", info["motion_params_raw"])
+    print("投影后调制:", info["motion_params_projected"])
+    print("物理包络:", vars(info["envelope"]) if info["envelope"] else None)
+    print("跨模态一致:", info["cross_ok"], info["cross_reason"])
+    print("物理原因:", info["phys_reason"])
+    print("拒绝原因:", info["reject_reason"])
+    print("意图:", info["intent"].goal)
+    print("原语:", info["primitive_type"])
+    print("综合奖励:", f"{info['combined_reward']:.4f}")
+    print("需重规划:", info["replan_needed"])
 
+
+def example_dual_arm_carry():
+    """双臂协同搬运示例：情感焦虑时更保守，受物理包络约束"""
+    controller = LLMEMBCAVDController(n_dof=7, n_agents=2)
+    prosody = {"energy": 0.8, "pitch": 0.7, "rate": 0.8}  # 焦虑
+    motor_cmd, info = controller.step(
+        audio=None,
+        text_fallback="双臂协同搬运长条形物体，避开中间障碍物",
+        prosody=prosody,
+        context={"obstacles": [np.array([0.5, 0.0, 0.3])]},
+    )
+    print("转录:", info["voice"].text)
+    print("情感:", info["affect"].label,
+          f"(v={info['affect'].valence:.2f}, a={info['affect'].arousal:.2f}, c={info['affect'].confidence:.2f})")
+    print("原始调制:", info["motion_params_raw"])
+    print("投影后调制:", info["motion_params_projected"])
+    print("物理包络:", vars(info["envelope"]) if info["envelope"] else None)
+    print("跨模态一致:", info["cross_ok"], info["cross_reason"])
+    print("拒绝原因:", info["reject_reason"])
+    print("原语:", info["primitive_type"])
+    print("综合奖励:", f"{info['combined_reward']:.4f}")
+    print("需重规划:", info["replan_needed"])
+
+
+if __name__ == "__main__":
+    print("=== LLM-EMBC-AVD+ 单臂语音演示 ===")
+    example_single_arm_voice()
+    print("\n=== LLM-EMBC-AVD+ 双臂协同演示 ===")
+    example_dual_arm_carry()
+```
+
+## 2. 验证脚本（建议）
+
+运行 `python <本骨架保存路径>` 应输出两条演示日志，并展示“原始调制 → 投影后调制”的差异以及 `cross_ok` / `reject_reason` 字段，验证跨模态物理一致性守恒层已生效。
 <!-- ARTIFACT:END -->
