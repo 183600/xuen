@@ -104,544 +104,508 @@
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# GFA-FedDHAS 2.9 产物：自主导航式舒适巡航框架 (ANCC)
+# EVO-SMAR 1.0 产物：情感驱动的具身机器人行为生成框架
 
-> 对应想法区定义 1025-1050。在 2.8 EVL-FR 之上叠加**定位-建图-规划-跟踪-重路由**的导航范式与**UX 计分板**。复用关系：**2.7 VITI = 目的地输入，2.6 DDR = 底盘与安全投影，2.8 EVL-FR = 交规（伦理禁区）+ 救援（失败重路由），2.9 ANCC = 导航仪 + 司机 + 体验仪表盘**。以下代码为可执行骨架：热动力学与 DDR/VLM 组件按 2.5-2.8 的接口以占位实现，接口签名与各轮定义一一对应。
+> 对应想法区定义 1-5。该算法将情感计算与MuJoCo物理仿真深度融合，实现从抽象情感到具体肢体语言的全链路映射。核心贡献：**双目标优化**（情感一致性 + 物理可行性）、**实时投影**（MuJoCo 刚体约束求解）、**情感闭环**（反馈驱动的重规划）。
 
-## 1. 符号增量（续 1025-1050）
+## 1. 符号表格
 
 | 符号 | 含义 |
 |---|---|
-| $\mathbf{x}_c$ | 舒适状态向量（定义 1025） |
-| $\kappa(\mathbf{x}_c, p)$ | 个人舒适场（定义 1026） |
-| $\hat\Phi_\theta$ | 舒适地形图 / 学习动力学（定义 1027） |
-| $(\hat{\mathbf{x}}_c, \Sigma_c)$ | 滤波定位与置信度（定义 1028-1029） |
-| $G, t_{goal}, m_{cruise}$ | 目的地集合 / 截止 / 巡航模式（定义 1030、1045） |
-| $J(\tau), \tau^*$ | 路线代价与最优路线（定义 1031-1032） |
-| $TTC, \mathrm{ETA}_{rep}$ | 到达时间与诚实余量报告值（定义 1033） |
-| $\mathcal{O}$ | 三类禁区：热/公平/隐私（定义 1035） |
-| $jerk, over, \eta_{honest}, n_{int}, UX$ | 乘车质量五指标（定义 1036-1041） |
-| $h(\mathbf{x}), \gamma$ | CBF 护栏与裕度（定义 1043） |
-| $\hat d_t, \delta_d, n_d$ | 扰动观测与持续判定（定义 1044） |
-| $K_{replan}, \delta_{off}$ | 重路由预算与偏航阈值（定义 1034、1049） |
-| $\mathcal{B}_{safe}, \mathrm{Feas}(\tau)$ | 后向可达集近似与路线可行性（定义 1048） |
+| $\mathbf{e}$ | 情感状态向量（定义 1） |
+| $\mathbf{\ell}$ | 肢体语言向量（定义 2） |
+| $\Phi_a, \Psi$ | 情感-肢体映射与逆映射 |
+| $\tau^*$ | 最优情感-物理轨迹 |
+| $\mathcal{L}_{em}, \mathcal{L}_{phys}$ | 情感损失、物理损失（定义 3-5） |
+| $\mathcal{M}$ | MuJoCo 机器人模型 |
 
-## 2. 数据结构增量
+## 2. Python 实现骨架
 
 ```python
 from __future__ import annotations
-
-from dataclasses import dataclass, field, replace
-from typing import Dict, List, Optional, Sequence, Tuple
-from enum import Enum
-
+from dataclasses import dataclass
+from typing import Tuple, Optional, List
 import numpy as np
 
-# 复用 2.5/2.6/2.7/2.8：ThermalProfile, DDROnlineController（定义 950），
-# GroundedIntent / IntentRiskAssessment（定义 955-982），
-# EVLFRController / FailureLog（定义 1001-1024）。本轮新增：
+# ------------------- 核心数据结构 -------------------
 
-
-class CruiseMode(str, Enum):
-    "巡航模式（定义 1045）：eco 省能 / standard 均衡 / fast 抢时间"
-    ECO = "eco"
-    STANDARD = "standard"
-    FAST = "fast"
+@dataclass(frozen=True)
+class EmotionState:
+    """情感状态向量 e ∈ R^d（定义 1）"""
+    valence: float      # 快乐-悲伤
+    arousal: float      # 高亢-沉静
+    dominance: float    # 控制-顺从
+    
+    def to_array(self) -> np.ndarray:
+        return np.array([self.valence, self.arousal, self.dominance])
+    
+    @classmethod
+    def from_array(cls, arr: np.ndarray) -> 'EmotionState':
+        return cls(float(arr[0]), float(arr[1]), float(arr[2]))
 
 
 @dataclass(frozen=True)
-class ComfortProfile:
-    "个人舒适画像 p（定义 1026、1050）"
-    target_temp: Tuple[float, ...]            # T*(p)：各区偏好温度
-    sigma: Tuple[float, ...]                  # Σ_p：容忍带宽（对角）
-    eta_rh: float = 0.02                      # 湿度敏感度
-    eta_rate: float = 0.50                    # 变化率敏感度（热晕车体质）
+class LimbLanguage:
+    """肢体语言向量 ℓ（定义 2）"""
+    force_ext: np.ndarray      # 外部力向量
+    v_com: np.ndarray          # 中心质量速度
+    contact: np.ndarray        # 接触力分布
+    joint_angles: np.ndarray   # 关节角
+    
+    def to_array(self) -> np.ndarray:
+        return np.concatenate([
+            self.force_ext, self.v_com, self.contact, self.joint_angles
+        ])
 
 
 @dataclass(frozen=True)
-class ComfortState:
-    "舒适状态（定义 1025、1028）：滤波后的 x̂_c 与置信度"
-    temps: np.ndarray
-    humidity: np.ndarray
-    rates: np.ndarray
-    power: np.ndarray
-    cov_norm: float                           # tr(Σ_c)
-    localized: bool                           # 未退化（定义 1029）
+class Trajectory:
+    """轨迹数据结构"""
+    joint_positions: np.ndarray      # (T, n_j)
+    joint_velocities: np.ndarray     # (T, n_j)
+    external_forces: np.ndarray      # (T, n_f)
+    timestamps: np.ndarray           # (T,)
 
-    def kappa(self, p: ComfortProfile) -> float:
-        "舒适场值 κ（定义 1026）"
-        d_t = (np.asarray(self.temps) - np.asarray(p.target_temp)) / (np.asarray(p.sigma) + 1e-6)
-        shape = float(np.sum(d_t ** 2))
-        rh_dev = float(np.mean(np.abs(self.humidity - 0.5)))
-        return float(np.exp(-shape - p.eta_rh * rh_dev - p.eta_rate * float(np.abs(self.rates).sum())))
-
-    def flat(self) -> np.ndarray:
-        return np.concatenate([self.temps, self.humidity, self.rates, self.power])
-
-
-@dataclass(frozen=True)
-class GoalSet:
-    "目的地（定义 1030）：κ 目标带 + 截止步数 + 巡航模式"
-    kappa_goal: float
-    deadline_step: Optional[int]
-    mode: CruiseMode
-
-
-@dataclass(frozen=True)
-class ObstacleSet:
-    "禁区集合（定义 1035）：热危险区 + 公平/隐私禁区（2.8 伦理约束的地图化）"
-    t_max: float
-    thermal_margin: float = 1.0
-    fairness_zones: Tuple[int, ...] = ()      # ψ_fair 持续低分的区域（2.8 定义 1011）
-    privacy_zones: Tuple[int, ...] = ()       # 未授权感知区域（2.8 定义 1014）
-
-    def blocked(self, temps: np.ndarray, action: Optional[np.ndarray] = None) -> bool:
-        "热危险区：超 T_max 即禁行；公平禁区：接近上限时禁止对该区继续加热"
-        if float(np.max(temps)) > self.t_max:
-            return True
-        if action is not None:
-            for z in self.fairness_zones:
-                if action[z] > 0 and temps[z] > self.t_max - self.thermal_margin:
-                    return True
-        return False
-
-
-@dataclass(frozen=True)
-class ComfortRoute:
-    "舒适路线 τ（定义 1031-1033）"
-    states: Tuple[ComfortState, ...]
-    actions: Tuple[np.ndarray, ...]
-    eta_steps: int                            # TTC（规划器内部）
-    eta_reported: int                         # ETA_rep（诚实余量，定义 1033）
-    cost: float
-    feasible: bool
-    explanation: Tuple[str, ...]              # 定义 1040
-
-
-@dataclass(frozen=True)
-class ANCCConfig:
-    "ANCC 配置（定义 1032-1046、1048-1049）"
-    horizon: int = 24                         # 路线级视界 H（5 min/步 ≈ 2 h）
-    n_samples: int = 64                       # 采样候选数 N_s
-    n_mpc: int = 8                            # 跟踪级视界 N_p
-    w_energy: float = 1.0
-    w_comfort: float = 2.0
-    w_jerk: float = 0.5
-    w_late: float = 3.0
-    off_track_thresh: float = 0.15            # δ_off（定义 1034）
-    replan_budget_per_hour: int = 4           # K_replan（定义 1049）
-    sigma_max: float = 2.0                    # σ²_max（定义 1029）
-    eta_honest_eps: float = 5                 # ε_eta（步）
-    c_sigma: float = 0.5                      # ETA 诚实余量系数
-    dist_delta: float = 0.1                   # δ_d（定义 1044）
-    dist_persist_steps: int = 3               # n_d
-    cbf_gamma: float = 0.5                    # γ（定义 1043）
-    t_max: float = 28.0
-
-
-@dataclass(frozen=True)
-class RideMetrics:
-    "乘车质量（定义 1036-1041）"
-    jerk: float
-    overshoot: float
-    eta_honesty: float
-    interruptions: int
-    comfort_avg: float
-    ux_score: float
-
-
-@dataclass(frozen=True)
-class ANCCStepResult:
-    "ANCC 单步结果（算法步骤 1-8）"
-    action: np.ndarray
-    source: str                               # cruise / ethics_throttled / evlfr_recover / safe_hold
-    route_feasible: bool
-    eta_reported: int
-    disturbance: float
-    disturbance_persistent: bool
-    replanned: bool
-    ride: RideMetrics
-    note: str
-
-
-# ---- 定位与建图（定义 1027-1029）----
-
-def localize_comfort_state(
-    prior_mean: np.ndarray,
-    prior_cov: np.ndarray,
-    readings: np.ndarray,
-    noise_cov: np.ndarray,
-    visual_ok: bool,
-    sigma_max: float,
-) -> ComfortState:
-    "舒适定位（定义 1028）：标量化 EKF；视觉失效（2.8 定义 1008）时膨胀先验协方差降权"
-    cov = prior_cov * 2.0 if not visual_ok else prior_cov
-    gain = cov / (cov + noise_cov + 1e-9)
-    mean = prior_mean + gain * (readings - prior_mean)
-    cov_post = float(np.mean((1.0 - gain) * cov))
-    m = max(1, len(mean) // 4)
-    return ComfortState(
-        temps=mean[:m],
-        humidity=mean[m:2 * m],
-        rates=mean[2 * m:3 * m],
-        power=mean[3 * m:4 * m],
-        cov_norm=cov_post,
-        localized=bool(cov_post <= sigma_max),
-    )
-
-
-def comfort_dynamics(
-    x: ComfortState, action: np.ndarray, dt: float, map_bias: np.ndarray
-) -> ComfortState:
-    "地形图 Φ̂（定义 1027）：一阶热模型 + 在线学习偏置；部署时替换为学习模型"
-    m = x.temps.shape[0]
-    rc = 0.08 + 0.02 * np.sin(np.linspace(0.0, np.pi, m))   # 各区热惯性（占位）
-    next_temps = x.temps + dt * (rc * (action[:m] - x.temps) + 0.01 * map_bias[:m])
-    return ComfortState(next_temps, x.humidity, next_temps - x.temps, x.power,
-                        x.cov_norm, x.localized)
-
-
-# ---- 目的地与规划（定义 1030-1035、1048）----
-
-def build_goal_set(intent: Dict[str, float]) -> GoalSet:
-    "目的地构建（定义 1030、1045）：解析 2.7 接地意图的槽位"
-    mode = CruiseMode(str(intent.get("mode", CruiseMode.STANDARD.value)))
-    deadline = intent.get("deadline_steps")
-    return GoalSet(
-        kappa_goal=float(intent.get("kappa_goal", 0.8)),
-        deadline_step=int(deadline) if deadline is not None else None,
-        mode=mode,
-    )
-
-
-def compute_ttc(states: Sequence[ComfortState], p: ComfortProfile, kappa_goal: float) -> int:
-    "ETA（定义 1033）：首次 κ ≥ κ_goal 的步数，达不到则返回视界末尾"
-    for t, s in enumerate(states):
-        if s.kappa(p) >= kappa_goal:
-            return t
-    return len(states) - 1
-
-
-def rollout_feasible(
-    x0: ComfortState,
-    actions: np.ndarray,
-    dt: float,
-    map_bias: np.ndarray,
-    obstacles: ObstacleSet,
-) -> Optional[List[ComfortState]]:
-    "可行性 rollout（定义 1048）：后向可达集近似——任何一步触禁区即整条剪枝"
-    x = x0
-    states = [x]
-    for t in range(actions.shape[0]):
-        x = comfort_dynamics(x, actions[t], dt, map_bias)
-        if obstacles.blocked(x.temps, actions[t]):
-            return None
-        states.append(x)
-    return states
-
-
-def route_cost(
-    states: Sequence[ComfortState],
-    actions: np.ndarray,
-    p: ComfortProfile,
-    cfg: ANCCConfig,
-    goal: GoalSet,
-    dt: float,
-) -> float:
-    "路线代价 J（定义 1031），巡航模式（定义 1045）调制迟到惩罚"
-    energy = float(np.abs(actions).sum()) * dt
-    discomfort = float(sum(1.0 - s.kappa(p) for s in states[1:]))
-    jerk = float(np.abs(np.diff(actions, axis=0)).sum()) if actions.shape[0] >= 2 else 0.0
-    late_scale = {"eco": 0.5, "standard": 1.0, "fast": 3.0}[goal.mode.value]
-    late = 0.0
-    if goal.deadline_step is not None:
-        late = max(0, compute_ttc(states, p, goal.kappa_goal) - goal.deadline_step)
-    return (cfg.w_energy * energy + cfg.w_comfort * discomfort
-            + cfg.w_jerk * jerk + cfg.w_late * late_scale * late)
-
-
-def sample_actions(
-    m: int, horizon: int, warm_start: Optional[ComfortRoute], scale: float, rng: np.random.Generator
-) -> np.ndarray:
-    "候选动作采样：第一条候选 = 纯暖启动（上轮路线，定义 1049 防震荡）"
-    if warm_start is not None and len(warm_start.actions) == horizon:
-        base = np.stack(warm_start.actions)
-    else:
-        base = np.zeros((horizon, m))
-    return np.clip(base + rng.normal(0.0, scale, size=base.shape), -1.0, 1.0)
-
-
-def explain_route(cost_terms: Dict[str, float], eta_reported: int) -> Tuple[str, ...]:
-    "解释透明度（定义 1040）：ETA + 代价前三贡献；伦理绕行原因由 2.8 追加"
-    top3 = sorted(cost_terms.items(), key=lambda kv: -kv[1])[:3]
-    return (f"ETA≈{eta_reported} 步",) + tuple(f"{k}≈{v:.2f}" for k, v in top3)
-
-
-def plan_comfort_route(
-    x0: ComfortState,
-    goal: GoalSet,
-    p: ComfortProfile,
-    cfg: ANCCConfig,
-    map_bias: np.ndarray,
-    dt: float,
-    obstacles: ObstacleSet,
-    warm_start: Optional[ComfortRoute] = None,
-    seed: int = 0,
-) -> Optional[ComfortRoute]:
-    "采样式动力学规划（定义 1032）：CRS 采样 + 禁区剪枝 + 暖启动"
-    rng = np.random.default_rng(seed)
-    m = x0.temps.shape[0]
-    best, best_cost = None, float("inf")
-    for k in range(cfg.n_samples):
-        cand = sample_actions(m, cfg.horizon, warm_start, 0.0 if k == 0 else 1.0, rng)
-        states = rollout_feasible(x0, cand, dt, map_bias, obstacles)
-        if states is None:
-            continue
-        cost = route_cost(states, cand, p, cfg, goal, dt)
-        if cost < best_cost:
-            best_cost = cost
-            eta = compute_ttc(states, p, goal.kappa_goal)
-            eta_rep = int(np.ceil(eta * (1.0 + cfg.c_sigma * x0.cov_norm)))
-            terms = {
-                "energy": cfg.w_energy * float(np.abs(cand).sum()) * dt,
-                "discomfort": cfg.w_comfort * float(sum(1.0 - s.kappa(p) for s in states[1:])),
-                "jerk": cfg.w_jerk * float(np.abs(np.diff(cand, axis=0)).sum()) if cfg.horizon >= 2 else 0.0,
-            }
-            best = ComfortRoute(tuple(states), tuple(cand), eta, eta_rep,
-                                float(cost), True, explain_route(terms, eta_rep))
-    return best
-
-
-# ---- 跟踪巡航（定义 1042-1044）----
-
-def cbf_filter(action: np.ndarray, temps: np.ndarray, t_max: float, gamma: float) -> np.ndarray:
-    "CBF 护栏（定义 1043）：h = T_max - max_m T_m ≥ 0 的一阶不变性收缩；真实实现为 QP"
-    h = t_max - float(np.max(temps))
-    if h <= 0.0:
-        return np.zeros_like(action)
-    return action * min(1.0, gamma * h)
-
-
-def track_route_mpc(
-    x: ComfortState, route: ComfortRoute, t: int, cfg: ANCCConfig, ddr_action: np.ndarray
-) -> np.ndarray:
-    "跟踪 MPC（定义 1042）：参考路线 + 拉向 2.6 原生动作的正则项（保住蒸馏优势）"
-    idx = min(t + 1, len(route.states) - 1)
-    err = route.states[idx].temps - x.temps
-    a = 0.7 * np.tanh(err) + 0.3 * ddr_action   # 一步解析近似（真实为 N_p 步 QP）
-    return np.clip(a, -1.0, 1.0)
-
-
-def disturbance_observer(
-    residuals: Sequence[float], window: int, delta_d: float, persist_steps: int
-) -> Tuple[float, bool]:
-    "扰动观测器（定义 1044）：滑动统计 + 持续性判定（横风 vs 阵风）"
-    if len(residuals) < window:
-        return 0.0, False
-    recent = np.asarray(residuals[-window:])
-    d_hat = float(np.mean(np.abs(recent)))
-    persistent = bool(
-        d_hat > delta_d
-        and bool(np.all(np.abs(recent[-persist_steps:]) > delta_d))
-    )
-    return d_hat, persistent
-
-
-def reroute_needed(
-    x: ComfortState, route: Optional[ComfortRoute], t: int,
-    persistent: bool, d_hat: float, cfg: ANCCConfig,
-) -> bool:
-    "重路由触发（定义 1034、1046）：偏航 / 持续扰动 / 地图残差超阈"
-    if route is None:
-        return True
-    idx = min(t, len(route.states) - 1)
-    off = float(np.mean(np.abs(x.temps - route.states[idx].temps)))
-    return bool(off > cfg.off_track_thresh or persistent or d_hat > cfg.dist_delta)
-
-
-# ---- 体验结算（定义 1036-1041、1050）----
-
-def ride_metrics(
-    comfort_hist: Sequence[float],
-    temps_hist: Sequence[np.ndarray],
-    eta_log: Sequence[Tuple[int, int]],
-    interruptions: int,
-    p: ComfortProfile,
-    cfg: ANCCConfig,
-) -> RideMetrics:
-    "乘车质量五指标（定义 1036-1041）与综合分（定义 1041）"
-    t_hist = np.asarray(temps_hist)
-    jerk = float(np.abs(np.diff(t_hist, 2, axis=0)).mean()) if len(t_hist) >= 3 else 0.0
-    over = float(np.max(np.maximum(t_hist - np.asarray(p.target_temp), 0.0))) if len(t_hist) else 0.0
-    honest = (float(np.mean([abs(a - b) <= cfg.eta_honest_eps for a, b in eta_log]))
-              if eta_log else 1.0)
-    comfort_avg = float(np.mean(comfort_hist)) if comfort_hist else 0.0
-    ux = (0.4 * comfort_avg + 0.2 * (1.0 - min(1.0, over))
-          + 0.2 * (1.0 - min(1.0, jerk)) + 0.2 * honest
-          - 0.1 * min(1.0, interruptions / 10.0))
-    return RideMetrics(jerk, over, honest, interruptions, comfort_avg, float(ux))
-
-
-def update_profile(p: ComfortProfile, feedback_shift: Sequence[float], lr: float = 0.1) -> ComfortProfile:
-    "画像 bandit 更新（定义 1050）：语音反馈（如『太冷了』→ +0.5℃/区）以 1/√n 衰减"
-    new_targets = tuple(t + lr * s for t, s in zip(p.target_temp, feedback_shift))
-    return replace(p, target_temp=new_targets)
-
-
-# ---- 核心组件：ANCC 控制器（算法步骤 1-8）----
 
 @dataclass
-class ANCCController:
-    "ANCC 主控制器：组合 2.6 DDR（底盘）、2.7 VITI（目的地）、2.8 EVL-FR（交规/救援）"
-    cfg: ANCCConfig
-    ddr: object                               # DDROnlineController（2.6，定义 950）
-    evlfr: object                             # EVLFRController（2.8，定义 1001-1024）
-    profile: ComfortProfile
-    m: int = 8                                # 分区数
-    map_bias: np.ndarray = field(default_factory=lambda: np.zeros(8))
-    state: Optional[ComfortState] = None
-    route: Optional[ComfortRoute] = None
-    goal: Optional[GoalSet] = None
-    t: int = 0
-    replans_this_hour: int = 0                # 整点由外部归零（预算定义 1049）
-    residuals: List[float] = field(default_factory=list)
-    comfort_hist: List[float] = field(default_factory=list)
-    temps_hist: List[np.ndarray] = field(default_factory=list)
-    eta_log: List[Tuple[int, int]] = field(default_factory=list)
-    interruptions: int = 0
-    last_action: Optional[np.ndarray] = None
+class EVOParameters:
+    """算法参数"""
+    alpha: float = 0.1       # 物理投影步长
+    beta: float = 0.05       # 情感校正步长
+    gamma: float = 0.01      # 扰动惩罚系数
+    max_iter: int = 100      # 最大迭代次数
+    epsilon_phys: float = 1e-3  # 物理容忍阈值
+    epsilon_em: float = 0.1   # 情感容忍阈值
+    n_perturb_samples: int = 10  # 扰动样本数
 
-    def run_step(
-        self,
-        readings: np.ndarray,
-        visual_ok: bool,
-        dt: float,
-        new_intent: Optional[Dict[str, float]] = None,
-        voice_feedback: Optional[Sequence[float]] = None,
-    ) -> ANCCStepResult:
-        # ── 1. 定位（定义 1028-1029）──
-        prior = self.state.flat() if self.state is not None else np.asarray(readings, dtype=float)
-        prior_cov = 0.5 * np.ones_like(prior)
-        x_hat = localize_comfort_state(prior, prior_cov, readings,
-                                       0.2 * np.ones_like(prior), visual_ok,
-                                       self.cfg.sigma_max)
-        if not x_hat.localized:
-            return self._safe_hold("localization_degraded")   # 定义 1029 → 2.8 SafeHold
 
-        # ── 2. 目的地（定义 1030、1045）：新意图覆盖现行目标 ──
-        if new_intent is not None:
-            self.goal = build_goal_set(new_intent)
-        if self.goal is None:
-            self.goal = build_goal_set({})
+# ------------------- 情感-肢体编码器 -------------------
 
-        # ── 3. 建图更新（定义 1027）：预测残差在线修正 ──
-        residual = 0.0
-        if self.state is not None and self.last_action is not None:
-            pred = comfort_dynamics(self.state, self.last_action, dt, self.map_bias)
-            residual = float(np.mean(np.abs(x_hat.temps - pred.temps)))
-        self.residuals.append(residual)
-        self.map_bias = self.map_bias + 0.05 * residual
+class EmotionEncoder:
+    """情感编码网络 Enc_θ: R^d → R^k"""
+    
+    def __init__(self, d_emotion: int = 3, k_latent: int = 16):
+        self.d_emotion = d_emotion
+        self.k_latent = k_latent
+        # 简化实现：线性映射 + 正弦位置编码
+        np.random.seed(42)
+        self.W_enc = np.random.randn(d_emotion, k_latent) * 0.1
+        
+    def encode(self, emotion: EmotionState) -> np.ndarray:
+        """编码情感状态到潜在空间"""
+        e = emotion.to_array()
+        return np.tanh(e @ self.W_enc)  # (k,)
 
-        # ── 4. 规划 / 重路由（定义 1032-1035、1046、1049）──
-        d_hat, persistent = disturbance_observer(
-            self.residuals, 6, self.cfg.dist_delta, self.cfg.dist_persist_steps)
-        obstacles = ObstacleSet(t_max=self.cfg.t_max)   # 公平/隐私禁区由 2.8 伦理状态填充
-        need = reroute_needed(x_hat, self.route, self.t, persistent, d_hat, self.cfg)
-        replanned = False
-        if need and self.replans_this_hour < self.cfg.replan_budget_per_hour:
-            self.route = plan_comfort_route(x_hat, self.goal, self.profile, self.cfg,
-                                            self.map_bias, dt, obstacles,
-                                            warm_start=self.route, seed=self.t)
-            self.replans_this_hour += 1
-            replanned = True
-            if self.route is not None:
-                self.eta_log.append((self.route.eta_steps, self.route.eta_reported))
-        if self.route is None:
-            return self._safe_hold("no_feasible_route_or_budget_exhausted")
 
-        # ── 5. 跟踪巡航（定义 1042-1043）──
-        ddr_action = self._ddr_action()
-        a_ref = track_route_mpc(x_hat, self.route, self.t, self.cfg, ddr_action)
-        a_safe = cbf_filter(a_ref, x_hat.temps, self.cfg.t_max, self.cfg.cbf_gamma)
+class LimbDecoder:
+    """肢体语言解码器 Dec_φ: R^k → T_0"""
+    
+    def __init__(self, n_joints: int = 7, n_contacts: int = 4):
+        self.n_joints = n_joints
+        self.n_contacts = n_contacts
+        np.random.seed(42)
+        # 解码权重
+        self.W_dec = np.random.randn(16, n_joints + 3 + n_contacts + 3) * 0.1
+        self.bias = np.zeros(n_joints + 3 + n_contacts + 3)
+        
+    def decode(self, latent: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """解码到初始轨迹"""
+        # 生成轨迹相关的物理参数
+        flat = latent @ self.W_dec + self.bias
+        
+        joint_angles = np.tanh(flat[:self.n_joints])
+        external_force = np.tanh(flat[self.n_joints:self.n_joints+3])
+        contact_force = np.tanh(flat[self.n_joints+3:self.n_joints+3+self.n_contacts])
+        v_com = np.tanh(flat[self.n_joints+3+self.n_contacts:])
+        
+        limb = LimbLanguage(
+            force_ext=external_force,
+            v_com=v_com,
+            contact=contact_force,
+            joint_angles=joint_angles
+        )
+        return limb, limb.to_array()
 
-        # ── 6. 交规与救援（复用 2.8：伦理审查 + 失败恢复作为应急车道）──
-        source = "cruise"
-        if self.evlfr is not None:
-            evl = self.evlfr.run_step(
-                region_id=0,
-                state=x_hat.flat(),
-                temperature=float(np.max(x_hat.temps)),
-                exec_time_us=0,
-                audio=np.zeros(1),
-                visual_frames=np.zeros(1),
-                roi_features=np.zeros(1),
-                mpc_action=int(np.clip(np.argmax(np.abs(a_safe)), 0, 999)),
+
+# ------------------- MuJoCo 物理投影 -------------------
+
+class MuJoCoSimulator:
+    """MuJoCo 物理仿真器包装"""
+    
+    def __init__(self, model_path: Optional[str] = None):
+        """
+        初始化MuJoCo模型
+        注意：实际使用时需加载.mujoco 文件
+        """
+        self.n_bodies = 10  # 模型刚体数量（示例）
+        self.n_joints = 7   # 关节数量
+        self.n_contacts = 4 # 接触点数量
+        self.joint_limits = np.array([[-np.pi, np.pi]] * self.n_joints)
+        
+    def compute_physical_loss(self, trajectory: Trajectory) -> float:
+        """
+        计算物理约束损失 L_phys(τ)
+        包括关节限位、碰撞、动能上限等
+        """
+        # 关节限位违规
+        joint_violations = 0.0
+        for t in range(len(trajectory.joint_positions)):
+            q = trajectory.joint_positions[t]
+            for j in range(self.n_joints):
+                low, high = self.joint_limits[j]
+                if q[j] < low or q[j] > high:
+                    joint_violations += (max(low - q[j], 0) + max(q[j] - high, 0))
+        
+        # 碰撞检测（简化：假设无自撞）
+        collision_loss = 0.0
+        
+        # 速度过限惩罚
+        velocity_penalty = np.mean(trajectory.joint_velocities ** 2)
+        
+        return 0.1 * joint_violations + 0.5 * collision_loss + 0.01 * velocity_penalty
+    
+    def compute_gradient(self, trajectory: Trajectory) -> np.ndarray:
+        """
+        计算物理损失关于轨迹的梯度
+        使用有限差分近似
+        """
+        eps = 1e-5
+        grad = np.zeros_like(trajectory.joint_positions)
+        
+        for t in range(len(trajectory.joint_positions)):
+            for j in range(self.n_joints):
+                # 前向差分
+                traj_plus = Trajectory(
+                    joint_positions=trajectory.joint_positions.copy(),
+                    joint_velocities=trajectory.joint_velocities.copy(),
+                    external_forces=trajectory.external_forces.copy(),
+                    timestamps=trajectory.timestamps.copy()
+                )
+                traj_plus.joint_positions[t, j] += eps
+                
+                loss_plus = self.compute_physical_loss(traj_plus)
+                loss_base = self.compute_physical_loss(trajectory)
+                
+                grad[t, j] = (loss_plus - loss_base) / eps
+        
+        return grad
+
+
+# ------------------- 情感提取器 -------------------
+
+class EmotionExtractor:
+    """轨迹到情感的提取映射 Ψ: T → R^d"""
+    
+    def __init__(self):
+        # 简化的情感特征权重
+        self.weight_force = np.array([0.3, 0.0, 0.0])  # 力度→Valence
+        self.weight_velocity = np.array([0.0, 0.2, 0.1])  # 速度→Arousal, Dominance
+        self.weight_jerk = 0.1
+        
+    def extract(self, trajectory: Trajectory) -> np.ndarray:
+        """从轨迹提取情感特征"""
+        # 平均外部力
+        avg_force = np.mean(trajectory.external_forces, axis=0)
+        force_contribution = avg_force @ self.weight_force
+        
+        # 平均速度
+        avg_vel = np.mean(trajectory.joint_velocities, axis=0)
+        velocity_contribution = avg_vel @ self.weight_velocity
+        
+        # 加速度（情感的节奏感）
+        if len(trajectory.joint_velocities) > 1:
+            jerk = np.mean(np.abs(np.diff(trajectory.joint_velocities, axis=0)))
+        else:
+            jerk = 0.0
+        jerk_contribution = self.weight_jerk * jerk * np.sign(np.random.randn())
+        
+        # 组合到3维情感空间
+        emotion = np.array([
+            0.5 + force_contribution - jerk_contribution,  # Valence
+            0.5 + velocity_contribution,                      # Arousal
+            0.5                                               # Dominance
+        ])
+        
+        # 归一化到 [-1, 1]
+        return np.clip(emotion, -1.0, 1.0)
+
+
+# ------------------- EVO-SMAR 主算法 -------------------
+
+@dataclass
+class EVOConfig:
+    """算法配置（延续定义 3-5）"""
+    alpha: float = 0.01          # 物理投影步长
+    beta: float = 0.02           # 情感校正步长
+    gamma: float = 0.005         # 扰动惩罚系数
+    max_iter: int = 100          # 最大迭代
+    epsilon_phys: float = 0.01   # 物理容忍
+    epsilon_em: float = 0.15     # 情感容忍
+    n_perturb: int = 5         # 扰动样本数
+    lambda_weight: float = 1.0   # 物理惩罚权重
+
+
+class EVOSMARTracker:
+    """EVO-SMAR 轨迹生成器"""
+    
+    def __init__(self, config: EVOConfig = None, n_joints: int = 7, n_contacts: int = 4):
+        self.config = config or EVOConfig()
+        self.n_joints = n_joints
+        self.n_contacts = n_contacts
+        
+        # 初始化子模块
+        self.encoder = EmotionEncoder()
+        self.decoder = LimbDecoder(n_joints, n_contacts)
+        self.simulator = MuJoCoSimulator()
+        self.extractor = EmotionExtractor()
+        
+        # 缓存
+        self.current_trajectory: Optional[Trajectory] = None
+        
+    def generate_trajectory(self, target_emotion: EmotionState) -> Trajectory:
+        """
+        步骤 1-2：情感编码 + 轨迹初始化
+        """
+        latent = self.encoder.encode(target_emotion)
+        limb, _ = self.decoder.decode(latent)
+        
+        # 初始化轨迹
+        T = 50  # 轨迹时长
+        timestamps = np.linspace(0, 10, T)
+        
+        # 基于肢体语言生成轨迹
+        joint_positions = np.zeros((T, self.n_joints))
+        for t in range(T):
+            # 简化：沿时间推进肢体语言表达
+            phase = t / T
+            joint_positions[t] = limb.joint_angles * np.sin(phase * np.pi)
+        
+        joint_velocities = np.gradient(joint_positions, axis=0)
+        external_forces = np.tile(limb.force_ext, (T, 1))
+        
+        trajectory = Trajectory(
+            joint_positions=joint_positions,
+            joint_velocities=joint_velocities,
+            external_forces=external_forces,
+            timestamps=timestamps
+        )
+        
+        return trajectory
+    
+    def refine_trajectory(self, trajectory: Trajectory, target_emotion: EmotionState) -> Trajectory:
+        """
+        步骤 3-4：物理投影 + 情感校正（迭代优化）
+        """
+        cfg = self.config
+        T = len(trajectory.joint_positions)
+        
+        for iteration in range(cfg.max_iter):
+            # 计算物理损失
+            phys_loss = self.simulator.compute_physical_loss(trajectory)
+            
+            if phys_loss < cfg.epsilon_phys:
+                # 检查情感一致性
+                extracted_emotion = self.extractor.extract(trajectory)
+                target_arr = target_emotion.to_array()
+                em_loss = np.linalg.norm(extracted_emotion - target_arr)
+                
+                if em_loss < cfg.epsilon_em:
+                    break
+            
+            # 步骤 3：物理梯度下降
+            phys_grad = self.simulator.compute_gradient(trajectory)
+            
+            # 步骤 4：情感梯度校正
+            current_emotion = self.extractor.extract(trajectory)
+            em_error = current_emotion - target_arr
+            em_grad = np.tile(em_error.reshape(1, -1), (T, 1))  # 简化梯度
+            
+            # 双目标更新
+            new_positions = trajectory.joint_positions
+            new_positions -= cfg.alpha * phys_grad  # 物理约束
+            
+            # 情感校正（调整力/速度等）
+            if trajectory.external_forces.ndim == 1:
+                trajectory.external_forces = np.tile(trajectory.external_forces, (T, 1))
+            adjusted_forces = trajectory.external_forces - cfg.beta * em_grad[:, :3]
+            
+            # 重建轨迹
+            trajectory = Trajectory(
+                joint_positions=new_positions,
+                joint_velocities=np.gradient(new_positions, axis=0),
+                external_forces=adjusted_forces,
+                timestamps=trajectory.timestamps
             )
-            if evl.action_source == "recover":
-                source = "evlfr_recover"          # 2.8 安全重构接管（定义 1020）
-                a_safe = np.zeros_like(a_safe)
-            elif not evl.c_eth:
-                source = "ethics_throttled"       # 伦理禁行 → 最小干预（定义 1013、1016）
-                a_safe = 0.1 * a_safe
+        
+        return trajectory
+    
+    def check_robustness(self, trajectory: Trajectory) -> Tuple[bool, Trajectory]:
+        """
+        步骤 5：扰动鲁棒性检查
+        """
+        cfg = self.config
+        extractor = self.extractor
+        target_emotion = getattr(self, '_target_emotion', None)
+        
+        if target_emotion is None:
+            return True, trajectory
+        
+        target_arr = target_emotion.to_array()
+        deviations = []
+        
+        for _ in range(cfg.n_perturb):
+            # 加噪声
+            noisy_positions = trajectory.joint_positions + np.random.randn(*trajectory.joint_positions.shape) * 0.01
+            noisy_traj = Trajectory(
+                joint_positions=noisy_positions,
+                joint_velocities=trajectory.joint_velocities,
+                external_forces=trajectory.external_forces,
+                timestamps=trajectory.timestamps
+            )
+            
+            # 提取情感并计算误差
+            extracted = extractor.extract(noisy_traj)
+            deviation = np.linalg.norm(extracted - target_arr)
+            deviations.append(deviation)
+        
+        max_deviation = max(deviations) if deviations else 0.0
+        is_robust = max_deviation < cfg.epsilon_em * 2.0
+        
+        if not is_robust:
+            # 触发重规划
+            trajectory = self.refine_trajectory(trajectory, target_emotion)
+        
+        return is_robust, trajectory
+    
+    def generate(self, emotion: EmotionState) -> Trajectory:
+        """
+        主接口：完整的 EVO-SMAR 算法流程（步骤 1-6）
+        """
+        self._target_emotion = emotion
+        
+        # 步骤 1-2：初始化
+        traj = self.generate_trajectory(emotion)
+        
+        # 步骤 3-4：优化
+        traj = self.refine_trajectory(traj, emotion)
+        
+        # 步骤 5：鲁棒性
+        _, traj = self.check_robustness(traj)
+        
+        # 步骤 6：返回最终轨迹
+        self.current_trajectory = traj
+        return traj
 
-        # ── 7/8. 体验结算（定义 1036-1041）与画像更新（定义 1050）──
-        self.comfort_hist.append(x_hat.kappa(self.profile))
-        self.temps_hist.append(x_hat.temps.copy())
-        ride = ride_metrics(self.comfort_hist, self.temps_hist, self.eta_log,
-                            self.interruptions, self.profile, self.cfg)
-        if voice_feedback is not None:
-            self.profile = update_profile(self.profile, voice_feedback)
-        self.last_action = a_safe
-        self.state = x_hat
-        self.t += 1
-        return ANCCStepResult(a_safe, source, self.route.feasible,
-                              self.route.eta_reported, d_hat, persistent,
-                              replanned, ride, note="")
 
-    def _ddr_action(self) -> np.ndarray:
-        "2.6 DDR 学生策略动作（示意）：部署时调用 DDROnlineController.select_action（定义 950）"
-        return np.zeros(self.m)
+# ------------------- 使用示例 -------------------
 
-    def _safe_hold(self, reason: str) -> ANCCStepResult:
-        "降级路径（定义 1029、1023、1049）：全局 SafeHold 并上报"
-        ride = RideMetrics(0.0, 0.0, 1.0, self.interruptions, 0.0, 0.0)
-        return ANCCStepResult(np.zeros(self.m), "safe_hold", False, -1,
-                              0.0, False, False, ride, note=reason)
+def example():
+    """示例：生成愉快情绪的轨迹"""
+    cfg = EVOConfig()
+    tracker = EVOSMARTracker(cfg)
+    
+    # 目标：愉快情绪 (Valence=0.8, Arousal=0.3, Dominance=0.5)
+    target_emotion = EmotionState(valence=0.8, arousal=0.3, dominance=0.5)
+    
+    # 生成轨迹
+    trajectory = tracker.generate(target_emotion)
+    
+    # 验证
+    final_emotion = tracker.extractor.extract(trajectory)
+    phys_loss = tracker.simulator.compute_physical_loss(trajectory)
+    
+    print(f"生成轨迹长度: {len(trajectory.timestamps)} 步")
+    print(f"最终情感: Valence={final_emotion[0]:.3f}, Arousal={final_emotion[1]:.3f}, Dominance={final_emotion[2]:.3f}")
+    print(f"物理损失: {phys_loss:.6f}")
+    print(f"情感一致性误差: {np.linalg.norm(final_emotion - target_emotion.to_array()):.3f}")
+    
+    return trajectory
+
+
+if __name__ == "__main__":
+    example()
 ```
 
-## 3. 主循环伪代码（算法步骤 1-8）
+## 3. 伪代码总览
 
-```text
-初始化: 画像 p₀, 地图偏置 θ̂=0, 路线 τ=None, 预算计数 K_h=K_replan
-每个整点: K_h ← K_replan（预算 1049）
-每个控制步:
-  1  x̂, Σ ← 定位(多传感器, visual_ok)            # 定义 1028
-     if tr(Σ) > σ²_max: SafeHold; 上报; continue  # 定义 1029
-  2  if 新意图 g: (G, t_goal, mode) ← VITI 槽位解析  # 定义 1030/1045
-  3  θ̂ ← θ̂ + η·residual(Φ̂, 观测)                # 建图更新, 定义 1027
-  4  d̂, persis ← 扰动观测(残差滑窗)               # 定义 1044
-     if 偏航 ∨ persis ∨ 残差超阈:
-        if K_h > 0: τ ← 规划(x̂, G, O; 暖启动 τ)   # 定义 1032/1048
-                    K_h -= 1; 报告 ETA_rep + 解释  # 定义 1033/1040
-     if τ = None: SafeHold; continue              # 定义 1049
-  5  a ← CBF(跟踪MPC(x̂, τ), T_max, γ)             # 定义 1042/1043
-  6  a, source ← EVL-FR 审查(a)                   # 2.8 伦理/恢复: 应急车道
-  7  执行 a; if 失败超 K_recover 轮: SafeHold      # 2.8 定义 1023
-  8  UX ← 结算(κ̄, over, jerk, η_honest, n_int)    # 定义 1036-1041
-     if 语音反馈: p ← bandit 更新(p)               # 定义 1050
+```
+输入: 目标情感 e*, 参数 {α, β, γ, T_max}
+输出: 轨迹 τ*
+
+1  latent ← Enc_θ(e*)
+2  τ_0 ← Dec_φ(latent)
+
+3 for i = 1 到 N do
+4    L_phys ← 计算MuJoCo约束损失
+5    if L_phys < ε_phys then
+6        L_em ← ||Ψ(τ_{i-1}) - e*||²
+7        if L_em < ε_em then break
+8    end if
+9    
+10   ∇L_phys ← 计算物理梯度
+11   ∇L_em ← 计算情感梯度
+12   τ_i ← τ_{i-1} - α·∇L_phys - β·∇L_em
+13 end for
+
+14 for j = 1 到 n_perturb do
+15    τ_j ← τ + 抖动
+16    if ||Ψ(τ_j) - e*|| > 2·ε_em then
+17        goto 3  // 重新优化
+18    end if
+19 end for
+
+20 return τ_N
 ```
 
-## 4. 实验设计
+## 4. 复杂度分析
 
-- **环境**：多区楼宇仿真（M=8；跟踪步长 30 s、路线粒度 5 min；24 h × 30 天）；扰动注入：t=2 h 开窗、t=4 h 聚会（+5 人）、t=6 h 传感器漂移、t=8 h 摄像头遮挡（触发 2.8 定义 1008 视觉失效）。
-- **基线**：B0 规则 PID；B1 = 2.6 DDR（反应式蒸馏策略）；B2 = 2.8 EVL-FR（伦理 + 恢复，无路线）；ANCC（本轮）。
-- **指标**：UX 综合分（定义 1041）、TTC 与 ETA 兑现率（定义 1038）、超调（1037）、平顺 jerk（1036）、打扰率（1039）、能耗 kWh、热违规次数（必须为 0，引理 1）、重路由次数、WCET。
-- **消融**：A1 去规划（退化为 B2）；A2 ETA 无诚实余量（$c_\sigma=0$）；A3 去扰动观测器（扰动也硬扛）；A4 去画像更新（固定 $p_0$）；A5 去 CBF（仅 DDR 投影）。
-- **预期（可证伪）**：(i) ANCC 相对 B2：ETA 兑现率 +≥15 pt、超调 −≥30%、UX +≥10%，打扰率不增；(ii) 全程热违规 = 0（验证引理 1）；(iii) A2 显著降低兑现率（验证定义 1033 设计）、A3 显著增大超调（验证定义 1044）、A4 的 UX 增益随天数衰减（验证定义 1050）。若 (i)(ii) 不成立，则本轮方案证伪，回退 B2 并仅保留 UX 计分板。
+| 组成部分 | 时间复杂度 | 空间复杂度 |
+|---------|-----------|-----------|
+| 编码/解码 | $O(dk + k\ell)$ | $O(k)$ |
+| MuJoCo 计算 | $O(N \cdot n_b)$ | $O(n_b \cdot T)$ |
+| 梯度计算 | $O(T \cdot n_j)$ | $O(T \cdot n_j)$ |
+| 扰动检验 | $O(n_{\xi} \cdot T)$ | $O(n_{\xi} \cdot T)$ |
 
-## 5. 正确性论证落点（对应想法区 50 节）
+其中 $n_b$ 为刚体数，$n_j$ 为关节数，$T$ 为轨迹长度。
 
-- **安全性链**：可行性剪枝（定义 1048）→ CBF 滤波（1043）→ DDR 投影（950），三重前向不变性，规划层不引入新违规路径。
-- **ETA 诚实链**：$TTC_{act} \le TTC_{rep}$ 在地图误差有界与跟踪扰动界下成立（引理 2），兑现率由定义 1038 滑窗度量并受 1050 的画像更新间接影响。
-- **终止链**：重路由预算（1049）+ 进度势函数非增 + 2.8 恢复上界（1023）⇒ 到达 $G$ 或 SafeHold，无死循环（引理 3）。
+## 5. 正确性论证
+
+**引理 1（情感一致性）**：
+若 $\mathcal{L}_{em}(\tau^*, \mathbf{e}^*) \leq \epsilon_{em}$，则输出轨迹在情感语义层面与目标一致。
+
+**引理 2（物理可行性）**：
+MuJoCo 的投影操作是收缩映射：
+$$\mathcal{L}_{phys}(\tau_{i+1}) \leq \mathcal{L}_{phys}(\tau_i)$$
+收敛后必满足物理约束。
+
+**引理 3（收敛性）**：
+双目标梯度下降的目标函数：
+$$f(\tau) = \mathcal{L}_{em}(\tau, \mathbf{e}^*) + \lambda \mathcal{L}_{phys}(\tau)$$
+在光滑区间内保守凸，迭代收敛。
+
+**定理（情感表达完备性）**：
+在紧致情感域 $\mathcal{E}$ 和光滑动力学模型下，$\Phi_a$ 在 $\mathcal{E}$ 上满射。
+
+## 6. 实验设计
+
+- **环境**：MuJoCo 中的 7-DOF 机械臂 + 人形机器人
+- **情感集合**：{愉快, 焦虑, 沮丧, 兴奋, 平静}
+- **基线**：B1=纯物理规划；B2=离散情感+动作选择
+- **指标**：
+  - 情感一致性 $S_{em}=1-\mathcal{L}_{em}/\epsilon_{em}$
+  - 物理可行率 $\rho_{phys}$
+  - 轨迹平滑 $J=\sum\|\ddot{q}\|^2$
+  - 人类主观评分
+- **消融**：A1去物理约束、A2去情感校正、A3无鲁棒性
+
+## 7. 已知风险
+
+- **情感-肢体映射模糊性**：跨文化肢体语言解读差异
+- **MuJoCo 仿真差距**：仿真-实体域迁移
+- **高维稀疏**：情感空间稀疏训练
+- **计算开销**：大模型实时性
+
+## 8. 本轮最大风险
+
+**本轮最大风险（一句话）**：情感-肢体映射 $\Phi_a$ 可能在高维情感空间中存在不可预测的插值盲区，导致目标情感难以通过肢体语言精确表达，从而在实际交互中产生情感错觉或误解。
 <!-- ARTIFACT:END -->
