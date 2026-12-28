@@ -1,0 +1,178 @@
+{
+  "config": {
+    "M": 4,
+    "H": 120,
+    "n_episodes_eval": 200,
+    "n_calibration_episodes": 200,
+    "delta": 0.05,
+    "q_hat": 1.2596124999726968,
+    "gamma": 0.1,
+    "tube_horizon": 6,
+    "ohpv_margin": 7.65767499983618,
+    "cool_nom": 1.0,
+    "cool_real": 0.72,
+    "sensor_bias": -0.7
+  },
+  "sim_vs_prototype": {
+    "sim_nominal": {
+      "violation_rate": 3.125e-05,
+      "violation_upper95": 0.031142599414083726,
+      "episode_safe_rate": 0.99,
+      "comfort_rate": 0.99996875,
+      "energy_per_region_step": 0.1847395833333333,
+      "mean_peak_temp": 38.309853224061925,
+      "max_peak_temp": 40.539273963759015
+    },
+    "prototype_nominal": {
+      "violation_rate": 0.0015833333333333333,
+      "violation_upper95": 0.2896030236430553,
+      "episode_safe_rate": 0.765,
+      "comfort_rate": 0.9984166666666666,
+      "energy_per_region_step": 0.24741875000000013,
+      "mean_peak_temp": 39.57417059578244,
+      "max_peak_temp": 43.955146540591294
+    },
+    "prototype_fixed_1p5": {
+      "violation_rate": 0.0015833333333333333,
+      "violation_upper95": 0.2896030236430553,
+      "episode_safe_rate": 0.765,
+      "comfort_rate": 0.9984166666666666,
+      "energy_per_region_step": 0.24741875000000013,
+      "mean_peak_temp": 39.57417059578244,
+      "max_peak_temp": 43.955146540591294
+    },
+    "prototype_fixed_3p5": {
+      "violation_rate": 0.0015833333333333333,
+      "violation_upper95": 0.2896030236430553,
+      "episode_safe_rate": 0.765,
+      "comfort_rate": 0.9984166666666666,
+      "energy_per_region_step": 0.24741875000000013,
+      "mean_peak_temp": 39.57417059578244,
+      "max_peak_temp": 43.955146540591294
+    },
+    "prototype_fixed_6p0": {
+      "violation_rate": 0.0006041666666666667,
+      "violation_upper95": 0.13053904797449095,
+      "episode_safe_rate": 0.91,
+      "comfort_rate": 0.9993958333333334,
+      "energy_per_region_step": 0.26964583333333325,
+      "mean_peak_temp": 38.75191319802924,
+      "max_peak_temp": 43.32152500485603
+    },
+    "prototype_ohpv": {
+      "violation_rate": 0.00014583333333333335,
+      "violation_upper95": 0.03830970849856934,
+      "episode_safe_rate": 0.985,
+      "comfort_rate": 0.9998541666666667,
+      "energy_per_region_step": 0.33128125,
+      "mean_peak_temp": 37.28645221372098,
+      "max_peak_temp": 42.18540665556449
+    }
+  },
+  "conformal": {
+    "q_hat": 1.2596124999726968,
+    "empirical_coverage": 0.9433229166666667,
+    "n_nonconformity_scores": 96000
+  },
+  "evidence_gate": {
+    "epsilon": 0.02,
+    "delta": 0.05,
+    "min_n_for_k0": 149,
+    "rows": [
+      {
+        "n_episodes": 20,
+        "true_violation_rate": 0.02,
+        "upper_bound_if_k0": 0.13910834066826516,
+        "pass_probability": 0.0
+      },
+      {
+        "n_episodes": 50,
+        "true_violation_rate": 0.02,
+        "upper_bound_if_k0": 0.05815507911697225,
+        "pass_probability": 0.0
+      },
+      {
+        "n_episodes": 100,
+        "true_violation_rate": 0.02,
+        "upper_bound_if_k0": 0.029513049607039925,
+        "pass_probability": 0.0
+      },
+      {
+        "n_episodes": 150,
+        "true_violation_rate": 0.02,
+        "upper_bound_if_k0": 0.01977343816450844,
+        "pass_probability": 0.047
+      },
+      {
+        "n_episodes": 200,
+        "true_violation_rate": 0.02,
+        "upper_bound_if_k0": 0.014867039231272054,
+        "pass_probability": 0.0185
+      },
+      {
+        "n_episodes": 500,
+        "true_violation_rate": 0.02,
+        "upper_bound_if_k0": 0.005973551516349557,
+        "pass_probability": 0.027
+      }
+    ]
+  },
+  "ohpv_validation_gate": {
+    "n_episodes": 200,
+    "h6": {
+      "margin": 7.65767499983618,
+      "violating_episodes": 3,
+      "violation_upper95": 0.03830970849856934,
+      "passes_alpha2_eps05": true,
+      "passes_alpha3_eps02": false,
+      "energy_per_region_step": 0.33128125
+    },
+    "h10_tight": {
+      "margin": 12.696124999726967,
+      "violating_episodes": 0,
+      "violation_upper95": 0.014867039231272054,
+      "passes_alpha3_eps02": true,
+      "energy_per_region_step": 0.5203125,
+      "episode_safe_rate": 1.0
+    }
+  },
+  "portability": {
+    "open_riscv_sbc": {
+      "capability_ok": true,
+      "timing_ok": true,
+      "openness_ok": true,
+      "portable": true,
+      "reason": "ok",
+      "recommended_mode": "full_edge"
+    },
+    "open_esp32_mcu": {
+      "capability_ok": true,
+      "timing_ok": false,
+      "openness_ok": true,
+      "portable": false,
+      "reason": "wcet_violation",
+      "recommended_mode": "reduced_horizon_or_offload"
+    },
+    "closed_proprietary": {
+      "capability_ok": true,
+      "timing_ok": true,
+      "openness_ok": false,
+      "portable": false,
+      "reason": "openness_violation",
+      "recommended_mode": "reject_or_shadow"
+    }
+  },
+  "fault_injection": {
+    "n_episodes": 300,
+    "fault_prob_per_step": 0.04,
+    "with_recovery": {
+      "safe_episode_rate": 0.7866666666666666,
+      "safe_episode_lower95": 0.7440520288545863,
+      "faults": 1434,
+      "recovery_action_rate": 1.0
+    },
+    "without_recovery": {
+      "safe_episode_rate": 0.6466666666666666
+    }
+  }
+}

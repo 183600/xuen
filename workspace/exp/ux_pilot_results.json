@@ -1,0 +1,113 @@
+{
+  "meta": {
+    "note": "Synthetic 2-D simulation, not real UniBot competition data.",
+    "w_true": [
+      0.35,
+      0.15,
+      0.35,
+      0.15
+    ],
+    "ux_eps": [
+      0.62,
+      0.72,
+      0.765,
+      0.9
+    ],
+    "n_total": 30,
+    "warmup": 10
+  },
+  "preference_model": {
+    "theta_raw": [
+      2.6025201457969436,
+      1.3938391591497432,
+      1.2884935009737033,
+      0.11366378318646281
+    ],
+    "theta_norm": [
+      0.4820806054477699,
+      0.2581892888802044,
+      0.23867547310559195,
+      0.02105463256624847
+    ],
+    "pearson_with_true": 0.6765400965984986,
+    "heldout_pair_accuracy": 0.97625,
+    "n_pairs": 1200
+  },
+  "results": {
+    "teleop": {
+      "n": 20,
+      "success_rate": 1.0,
+      "mean_steps": 219.3,
+      "collision_rate": 0.0,
+      "min_clearance": 0.03679311464902546,
+      "safe": 0.6376034260345669,
+      "load": 0.4815342256162921,
+      "pred": 0.8367988987229534,
+      "resp": 0.9803921568627418,
+      "composite_ux": 0.735329771036987,
+      "task_score": 1.2114473684210525,
+      "mean_alpha": 0.0,
+      "floor_satisfaction_rate": 0.0
+    },
+    "autonomous": {
+      "n": 20,
+      "success_rate": 1.0,
+      "mean_steps": 118.55,
+      "collision_rate": 0.0,
+      "min_clearance": 0.06241448493584634,
+      "safe": 0.6072926454088956,
+      "load": 0.9218765044706133,
+      "pred": 0.762249838407346,
+      "resp": 0.9615384615384632,
+      "composite_ux": 0.761852114237046,
+      "task_score": 1.344013157894737,
+      "mean_alpha": 1.0,
+      "floor_satisfaction_rate": 0.0
+    },
+    "fixed_shared": {
+      "n": 20,
+      "success_rate": 1.0,
+      "mean_steps": 141.55,
+      "collision_rate": 0.0,
+      "min_clearance": 0.05104256747815816,
+      "safe": 0.6548122631825739,
+      "load": 0.7088083223121432,
+      "pred": 0.8012965504429526,
+      "resp": 0.9523809523809504,
+      "composite_ux": 0.7588164759728983,
+      "task_score": 1.31375,
+      "mean_alpha": 0.5,
+      "floor_satisfaction_rate": 0.0
+    },
+    "ux_pilot": {
+      "n": 20,
+      "success_rate": 1.0,
+      "mean_steps": 136.55,
+      "collision_rate": 0.0,
+      "min_clearance": 0.030515165243641063,
+      "safe": 0.658698061093429,
+      "load": 0.8705170480166201,
+      "pred": 0.7902008752763442,
+      "resp": 0.9345794392523346,
+      "composite_ux": 0.7778791008197639,
+      "task_score": 1.3203289473684212,
+      "mean_alpha": 0.6639254366637617,
+      "floor_satisfaction_rate": 1.0
+    },
+    "ux_pilot_nocbf": {
+      "n": 20,
+      "success_rate": 1.0,
+      "mean_steps": 77.3,
+      "collision_rate": 1.0,
+      "min_clearance": -0.41704347370187456,
+      "safe": 0.6202970000141789,
+      "load": 0.7595777508259305,
+      "pred": 0.7912874256813395,
+      "resp": 0.934579439252337,
+      "composite_ux": 0.7481781275051714,
+      "task_score": 1.3982894736842106,
+      "mean_alpha": 0.6412180332908829,
+      "floor_satisfaction_rate": 0.15
+    }
+  }
+}
