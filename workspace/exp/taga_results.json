@@ -1,0 +1,330 @@
+{
+  "config": {
+    "M": 4,
+    "H": 120,
+    "seeds": [
+      11,
+      23,
+      37,
+      51,
+      73
+    ],
+    "n_episodes_per_seed": 60,
+    "temperature_safe": 28.7,
+    "source_domain": {
+      "eta": 1.0,
+      "tamb": 25.0,
+      "load_mean": 0.34,
+      "load_sd": 0.1,
+      "bias": 0.0,
+      "sensor_sd": 0.1,
+      "t_init": [
+        26.0,
+        27.5
+      ]
+    },
+    "target_domain": {
+      "eta": 0.8,
+      "tamb": 28.0,
+      "load_mean": 0.42,
+      "load_sd": 0.15,
+      "bias": -3.2,
+      "sensor_sd": 0.2,
+      "t_init": [
+        27.5,
+        29.0
+      ]
+    },
+    "budget_fraction_default": 0.1,
+    "max_delay_default": 4,
+    "dropout": 0.15,
+    "lr": 0.6,
+    "trust_radius": 4.5
+  },
+  "main": {
+    "source": {
+      "mean": {
+        "violation_rate": 0.09938888888888889,
+        "comfort_rate": 0.9006111111111113,
+        "energy_per_zone_step": 2.0759930555555557,
+        "teleop_exec_rate": 0.0,
+        "teleop_request_rate": 0.0
+      },
+      "std": {
+        "violation_rate": 0.0013536501864072899,
+        "comfort_rate": 0.0013536501864072935,
+        "energy_per_zone_step": 0.002640405266078666,
+        "teleop_exec_rate": 0.0,
+        "teleop_request_rate": 0.0
+      }
+    },
+    "teleop_raw": {
+      "mean": {
+        "violation_rate": 0.021451388888888888,
+        "comfort_rate": 0.978548611111111,
+        "energy_per_zone_step": 2.196083333333333,
+        "teleop_exec_rate": 0.6063055555555555,
+        "teleop_request_rate": 1.0
+      },
+      "std": {
+        "violation_rate": 0.0008506306665434753,
+        "comfort_rate": 0.0008506306665434888,
+        "energy_per_zone_step": 0.0026883522191709394,
+        "teleop_exec_rate": 0.0026997370699595184,
+        "teleop_request_rate": 0.0
+      }
+    },
+    "teleop_resid": {
+      "mean": {
+        "violation_rate": 0.03743055555555556,
+        "comfort_rate": 0.9625694444444445,
+        "energy_per_zone_step": 2.1359930555555557,
+        "teleop_exec_rate": 0.6063055555555555,
+        "teleop_request_rate": 1.0
+      },
+      "std": {
+        "violation_rate": 0.0011026150873556014,
+        "comfort_rate": 0.0011026150873555927,
+        "energy_per_zone_step": 0.002032908273725716,
+        "teleop_exec_rate": 0.0026997370699595184,
+        "teleop_request_rate": 0.0
+      }
+    },
+    "taga_noadapt": {
+      "mean": {
+        "violation_rate": 0.09314583333333333,
+        "comfort_rate": 0.9068541666666666,
+        "energy_per_zone_step": 2.0794583333333336,
+        "teleop_exec_rate": 0.08413888888888889,
+        "teleop_request_rate": 0.0995
+      },
+      "std": {
+        "violation_rate": 0.001897066652154336,
+        "comfort_rate": 0.0018970666521543245,
+        "energy_per_zone_step": 0.0038997615865715837,
+        "teleop_exec_rate": 0.0012278908947389079,
+        "teleop_request_rate": 0.00022566773346211212
+      }
+    },
+    "taga": {
+      "mean": {
+        "violation_rate": 0.021625,
+        "comfort_rate": 0.9783750000000001,
+        "energy_per_zone_step": 2.181611111111111,
+        "teleop_exec_rate": 0.08533333333333333,
+        "teleop_request_rate": 0.09933333333333333
+      },
+      "std": {
+        "violation_rate": 0.0016956962589063926,
+        "comfort_rate": 0.0016956962589064106,
+        "energy_per_zone_step": 0.004111240144371331,
+        "teleop_exec_rate": 0.0009726189666673102,
+        "teleop_request_rate": 0.0002389534796400729
+      }
+    }
+  },
+  "budget_sweep": {
+    "0.00": {
+      "mean": {
+        "violation_rate": 0.09938888888888889,
+        "comfort_rate": 0.9006111111111113,
+        "energy_per_zone_step": 2.0759930555555557,
+        "teleop_exec_rate": 0.0,
+        "teleop_request_rate": 0.0
+      },
+      "std": {
+        "violation_rate": 0.0013536501864072899,
+        "comfort_rate": 0.0013536501864072935,
+        "energy_per_zone_step": 0.002640405266078666,
+        "teleop_exec_rate": 0.0,
+        "teleop_request_rate": 0.0
+      }
+    },
+    "0.05": {
+      "mean": {
+        "violation_rate": 0.029090277777777777,
+        "comfort_rate": 0.9709097222222223,
+        "energy_per_zone_step": 2.137361111111111,
+        "teleop_exec_rate": 0.043277777777777776,
+        "teleop_request_rate": 0.05
+      },
+      "std": {
+        "violation_rate": 0.002756638312138648,
+        "comfort_rate": 0.002756638312138657,
+        "energy_per_zone_step": 0.005451455236680464,
+        "teleop_exec_rate": 0.0005166965343816201,
+        "teleop_request_rate": 0.0
+      }
+    },
+    "0.10": {
+      "mean": {
+        "violation_rate": 0.021625,
+        "comfort_rate": 0.9783750000000001,
+        "energy_per_zone_step": 2.181611111111111,
+        "teleop_exec_rate": 0.08533333333333333,
+        "teleop_request_rate": 0.09933333333333333
+      },
+      "std": {
+        "violation_rate": 0.0016956962589063926,
+        "comfort_rate": 0.0016956962589064106,
+        "energy_per_zone_step": 0.004111240144371331,
+        "teleop_exec_rate": 0.0009726189666673102,
+        "teleop_request_rate": 0.0002389534796400729
+      }
+    },
+    "0.20": {
+      "mean": {
+        "violation_rate": 0.02147222222222222,
+        "comfort_rate": 0.9785277777777777,
+        "energy_per_zone_step": 2.2220555555555555,
+        "teleop_exec_rate": 0.1376388888888889,
+        "teleop_request_rate": 0.16319444444444445
+      },
+      "std": {
+        "violation_rate": 0.0016545566990497401,
+        "comfort_rate": 0.001654556699049734,
+        "energy_per_zone_step": 0.005528161628213762,
+        "teleop_exec_rate": 0.0013379549531991393,
+        "teleop_request_rate": 0.0017280367794439738
+      }
+    }
+  },
+  "delay_sweep": {
+    "1": {
+      "taga": {
+        "mean": {
+          "violation_rate": 0.01590277777777778,
+          "comfort_rate": 0.9840972222222222,
+          "energy_per_zone_step": 2.2140000000000004,
+          "teleop_exec_rate": 0.08349999999999999,
+          "teleop_request_rate": 0.09966666666666667
+        },
+        "std": {
+          "violation_rate": 0.0010854235533299692,
+          "comfort_rate": 0.00108542355332999,
+          "energy_per_zone_step": 0.006042400977086971,
+          "teleop_exec_rate": 0.00137605178627787,
+          "teleop_request_rate": 0.00020786985482077624
+        }
+      },
+      "teleop_raw": {
+        "mean": {
+          "violation_rate": 0.0028194444444444447,
+          "comfort_rate": 0.9971805555555555,
+          "energy_per_zone_step": 2.562638888888889,
+          "teleop_exec_rate": 0.84325,
+          "teleop_request_rate": 1.0
+        },
+        "std": {
+          "violation_rate": 0.00029331544558254,
+          "comfort_rate": 0.00029331544558255213,
+          "energy_per_zone_step": 0.001595862948182797,
+          "teleop_exec_rate": 0.0007586944602081978,
+          "teleop_request_rate": 0.0
+        }
+      }
+    },
+    "2": {
+      "taga": {
+        "mean": {
+          "violation_rate": 0.01813888888888889,
+          "comfort_rate": 0.9818611111111111,
+          "energy_per_zone_step": 2.1994097222222218,
+          "teleop_exec_rate": 0.08463888888888889,
+          "teleop_request_rate": 0.09975
+        },
+        "std": {
+          "violation_rate": 0.0011170846370887719,
+          "comfort_rate": 0.0011170846370887973,
+          "energy_per_zone_step": 0.0038078738883243588,
+          "teleop_exec_rate": 0.0007737993487324506,
+          "teleop_request_rate": 0.00030932024237944716
+        }
+      },
+      "teleop_raw": {
+        "mean": {
+          "violation_rate": 0.012416666666666668,
+          "comfort_rate": 0.9875833333333335,
+          "energy_per_zone_step": 2.2335972222222225,
+          "teleop_exec_rate": 0.6618055555555555,
+          "teleop_request_rate": 1.0
+        },
+        "std": {
+          "violation_rate": 0.0005952000649226699,
+          "comfort_rate": 0.0005952000649226765,
+          "energy_per_zone_step": 0.0036237492520834495,
+          "teleop_exec_rate": 0.0024938195208292677,
+          "teleop_request_rate": 0.0
+        }
+      }
+    },
+    "4": {
+      "taga": {
+        "mean": {
+          "violation_rate": 0.021625,
+          "comfort_rate": 0.9783750000000001,
+          "energy_per_zone_step": 2.181611111111111,
+          "teleop_exec_rate": 0.08533333333333333,
+          "teleop_request_rate": 0.09933333333333333
+        },
+        "std": {
+          "violation_rate": 0.0016956962589063926,
+          "comfort_rate": 0.0016956962589064106,
+          "energy_per_zone_step": 0.004111240144371331,
+          "teleop_exec_rate": 0.0009726189666673102,
+          "teleop_request_rate": 0.0002389534796400729
+        }
+      },
+      "teleop_raw": {
+        "mean": {
+          "violation_rate": 0.021451388888888888,
+          "comfort_rate": 0.978548611111111,
+          "energy_per_zone_step": 2.196083333333333,
+          "teleop_exec_rate": 0.6063055555555555,
+          "teleop_request_rate": 1.0
+        },
+        "std": {
+          "violation_rate": 0.0008506306665434753,
+          "comfort_rate": 0.0008506306665434888,
+          "energy_per_zone_step": 0.0026883522191709394,
+          "teleop_exec_rate": 0.0026997370699595184,
+          "teleop_request_rate": 0.0
+        }
+      }
+    },
+    "6": {
+      "taga": {
+        "mean": {
+          "violation_rate": 0.023944444444444442,
+          "comfort_rate": 0.9760555555555556,
+          "energy_per_zone_step": 2.1720208333333333,
+          "teleop_exec_rate": 0.08308333333333333,
+          "teleop_request_rate": 0.09822222222222222
+        },
+        "std": {
+          "violation_rate": 0.001582602170360458,
+          "comfort_rate": 0.001582602170360468,
+          "energy_per_zone_step": 0.0026213231156313175,
+          "teleop_exec_rate": 0.0014390926496654019,
+          "teleop_request_rate": 0.0006297657804863687
+        }
+      },
+      "teleop_raw": {
+        "mean": {
+          "violation_rate": 0.024590277777777777,
+          "comfort_rate": 0.9754097222222222,
+          "energy_per_zone_step": 2.186284722222222,
+          "teleop_exec_rate": 0.5815833333333333,
+          "teleop_request_rate": 1.0
+        },
+        "std": {
+          "violation_rate": 0.0011396931442116175,
+          "comfort_rate": 0.001139693144211605,
+          "energy_per_zone_step": 0.005823197212151124,
+          "teleop_exec_rate": 0.0063783729880988,
+          "teleop_request_rate": 0.0
+        }
+      }
+    }
+  }
+}
