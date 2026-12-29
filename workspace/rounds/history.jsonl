@@ -21765,3 +21765,15 @@
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-29 21:43:55"}
 {"event": "restored", "round": 1, "why": "轮次失败（超时）", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 21:43:55"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-29 22:40:46"}
+{"event": "candidate", "id": "20261229-230042-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:00:42"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:00:43"}
+{"event": "candidate", "id": "20261229-230943-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:09:43"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:09:44"}
+{"event": "candidate", "id": "20261229-231707-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:17:07"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:17:08"}
+{"event": "verdict", "id": "20261229-230943-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-29 23:19:43"}
+{"event": "candidate", "id": "20261229-232644-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:26:44"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:26:45"}
+{"event": "candidate", "id": "20261229-233255-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:32:55"}
+{"event": "verdict", "id": "20261229-233255-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-29 23:32:55"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:32:55"}
