@@ -21776,3 +21776,4 @@
 {"event": "verdict", "id": "20261229-211804-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-29 21:28:04"}
 {"event": "verdict", "id": "20261229-212146-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-29 21:31:46"}
 {"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-29 21:39:02"}
+{"event": "skipped", "round": 1, "reason": "超时", "ts": "2026-12-29 22:36:18"}
