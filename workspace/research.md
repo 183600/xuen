@@ -1,537 +1,485 @@
 <!-- IDEA:START -->
-# 灵感循环 · 第 2 轮（新算法设计；灵感词：路径规划 / 快速原型 / 谐波减速器）
+# 灵感循环 · 第 1 轮（新算法设计；灵感词：UniBot世界挑战赛 / 奖励设计）
 
-> 检索日期：2026-12-29。在 LLM-EMBC-AVD 基础上，本轮引入「路径规划」以时间-optimal 曲率连续轨迹取代线性插值，解决轨迹平滑性问题；「快速原型」以元算法 (Meta-Planning) 实现跨任务快速迁移；「谐波减速器」以双臂耦合系统的物理模型构建可解释动力学约束。三者闭环：路径规划→快速原型迁移→谐波减速器约束→双臂协同执行→闭环物理验证。
+> 检索日期：2026-12-29。本轮在 LLM-EMBC-AVD++ 之上引入「UniBot 世界挑战赛」作为物理化、标准化、可复现的具身任务基准与事件规则来源，并引入「奖励设计」把挑战赛的稀疏计分规则转化为稠密、可约束、可校准、情感感知的训练信号。二者闭环：赛事规则→事件自动机→奖励代数→策略学习→约束验证→赛事计分反馈→课程与奖励再设计。
 
 ## 1. 直觉与动机
 
 ### 直觉
-LLM-EMBC-AVD 解决了跨模态输入与情感调制的问题，但仍存在三大根本局限：
-1. **轨迹平滑性差**：第 1 轮的轨迹生成采用线性插值或简单二次多项式，缺乏曲率连续性，导致臂动作间骤然减速/加速，引发物体振动甚至掉落；
-2. **快速原型能力弱**：情感-运动参数映射和双臂协调策略在不同任务间需重新学习，缺乏可复用的抽象模型；
-3. **物理约束可解释性差**：力/位耦合与同步误差的检测是事后反馈，缺乏从动力学方程直接推导的可解释约束。
 
-现实应用场景：用户在焦虑时要求“快速搬运”，若仅靠情感调制降低速度，仍会因轨迹平滑性差导致物体振动；新任务若无预训练模型，每次都要从零规划。
+LLM-EMBC-AVD++ 已经解决了「跨模态指令 + 情感调制 + 双臂平滑执行」的控制问题，但仍有两个根本缺口：
 
-**核心洞察**：路径规划提供最小能耗、最大平滑性的轨迹；快速原型通过元算法学习任务-情感-动力学的抽象知识，实现秒级迁移；谐波减速器将双臂的力耦合建模为阻抗网络，在笛卡尔空间降低振动。
+1. **缺少可信的训练与评测土壤**：控制器参数（速度缩放、阻抗、协同原语）主要靠人工设定与少量指令调参，无法回答「在标准化物理任务上到底强多少、是否会钻规则空子」。
+2. **奖励信号稀疏且割裂**：赛事只给最终成功/得分（稀疏、延迟），而安全、平滑、同步、情感贴合这些约束无法从单一得分中学到；若手工写 dense reward，又容易引入偏见和 reward hacking。
+
+现实场景：把系统送进 UniBot 世界挑战赛式的具身竞赛——任务涵盖物体收集、重排、工具使用、交接等，规则明确但复杂；参赛队往往不是输在策略结构，而是输在「奖励设计把规则翻译错了」。
+
+**核心洞察**：UniBot 挑战赛提供的是「任务语法 + 物理世界 + 计分规则」，奖励设计提供的是「把语法和规则映射为可优化梯度的编译器」。两者结合，应构建 **规则驱动的事件奖励代数 + 势函数整形（PBRS）+ 情感/安全约束的拉格朗日混合 + LLM 奖励评论家校准 + 课程调度**，而不是为每个任务手写奖励。
 
 ## 2. 形式化定义
 
-### 定义 1（时-optimal 曲率连续轨迹）
-$\mathcal{T} = \{ \tau(t) = (q_L(t), q_R(t)) \in \mathcal{X}_{dual} \mid t \in [0, T] \}$，其中轨迹满足边界约束 $q(0) = q_{start}, q(T) = q_{goal}$，且三阶连续性 $\tau \in C^2$，最小化能耗目标
-$$\min_{\tau} \int_0^T \| M(q)\dot{q}^2 + C(q,\dot{q})\dot{q} + G(q) \|^2 dt + \lambda \int_0^T \kappa^2(t) dt$$
-其中 $\kappa(t)$ 为曲率函数，$\lambda$ 控制平滑性。
+### 定义 1（UniBot 挑战任务元组）
 
-### 定义 2（快速原型元特征 $\Phi$）
-$\Phi: \mathcal{I} \times \mathcal{A} \times \mathcal{P}_{phys} \to \Psi$，其中 $\Psi$ 为任务-情感-物理约束的抽象特征空间。元算法 $M_{\phi}$ 在 $\Phi$ 空间上学习快速推断 $f_{\phi}: \Phi \to \Omega_{dual}$。
+$$\mathcal{U} = \langle \mathcal{S}, \mathcal{A}, P, \mathcal{E}, G, \rho \rangle$$
 
-### 定义 3（谐波减速器耦合模型）
-双臂对共同对象的施力可建模为二维阻抗网络：
-$$\mathbf{f}_L + \mathbf{f}_R = m\ddot{\mathbf{x}}_o + c_v \dot{\mathbf{x}}_o + k_s \mathbf{x}_o + k_h \sin(\omega t)$$
-其中 $k_h$ 为谐波压制系数，$\omega$ 为结构共振频率。谐波减速器约束 $\mathcal{H}$ 定义为：
-$$\mathcal{H} = \{ k_h \geq k_h^* \mid \| \mathbf{f}_L - \mathbf{f}_R \| \leq \epsilon_{sync} \}$$
+其中 $\mathcal{S}$ 为物理状态空间（含双臂关节、物体位姿、接触力、情感上下文），$\mathcal{A} = \mathcal{A}_L \times \mathcal{A}_R$ 为双臂动作空间，$P(s'|s,a)$ 为动力学，$\mathcal{E}$ 为可检测事件集合（如 `grasp_success`、`place_in_zone`、`handoff_complete`、`collision`、`drop`），$G \subseteq \mathcal{E}^*$ 为赛事目标事件序列（正则/自动机语言），$\rho: \mathcal{E}^* \to \mathbb{R}$ 为官方计分规则。
 
-### 定义 4（快速原型迁移收敧）
-给定源任务集合 $\mathcal{S} = \{S_i\}_{i=1}^N$ 与目标任务 $S_{new}$，元算法保证：
-$$\forall S_{new}, \exists \phi \in \Phi(S_{new}), \| f_{\phi} - f_{S_{new}} \|_{L^2} \leq \epsilon_{trans}$$
-其中 $\epsilon_{trans}$ 为迁移误差阈值。
+### 定义 2（事件自动机与进度函数）
 
-## 3. 算法步骤（LLM-EMBC-AVD++）
+将 $G$ 编译为确定性有限自动机 $\mathcal{A}_G = (Q, q_0, \Sigma, \delta, F)$，输入字母表 $\Sigma \subseteq \mathcal{E}$。对事件前缀 $e_{1:t}$ 定义自动机状态 $q_t = \delta^*(q_0, e_{1:t})$ 与归一化进度
 
-**输入**：语音流 $v_{audio}$，ASR 模型 $M_{ASR}$，情感模型 $M_{affect}$，LLM $M_{LLM}$，工具集 $\mathcal{T}$，双臂原语库 $\Omega_{dual}$，轨迹规划器 $\Pi_{ traj}$，元特征学习器 $M_{\phi}$，谐波减速器参数 $k_h$
+$$\phi_{prog}(q_t) = \frac{1}{|F|} \sum_{q_f \in F} d_{min}(q_t, q_f; \mathcal{A}_G)$$
 
-1. **语音交互与情感感知**：同第 1 轮步骤 1。
+其中 $d_{min}$ 为到接受状态的最短转移距离，值域 $[0,1]$，$1$ 表示完成。
 
-2. **意图理解**：同第 1 轮步骤 2。
+### 定义 3（情感条件化的可组合奖励）
 
-3. **元特征提取**：从 $\mathbf{i}, a, W$ 中提取 $\phi = \Phi(\mathbf{i}, a, W)$。
+$$r_t = \underbrace{w_{task} r^{task}_t}_{\text{官方得分增量}} + \underbrace{w_{prog} \Delta \phi_{prog}(q_t)}_{\text{事件进度}} + \underbrace{w_{safe} r^{safe}_t}_{\text{安全惩罚}} + \underbrace{w_{smooth} r^{smooth}_t}_{\text{平滑度}} + \underbrace{w_{aff} r^{aff}_t}_{\text{情感贴合}}$$
 
-4. **快速原型迁移**：$f_{\phi} \leftarrow M_{\phi}(\phi)$，获取双臂协同策略参数。
+$$r^{aff}_t = -\left\| a_t - a^{target}(\text{affect}_t) \right\|_2^2, \quad r^{safe}_t = -\sum_{c \in \mathcal{C}_{safe}} \max(0, g_c(s_t))^2$$
 
-5. **情感调制**：同第 1 轮步骤 3。
+其中 $a^{target}$ 由第 1 轮的情感调制器给出（如焦虑时降低速度上限、提高阻抗），$g_c \le 0$ 为安全约束（关节限位、碰撞距离、接触力上限、同步误差上限）。约束优化形式为
 
-6. **谐波约束计算**：$\mathcal{H} \leftarrow \text{HarmonicConstraint}(k_h, \omega, W)$。
+$$\max_\pi \mathbb{E}_{\tau \sim \pi}\left[\sum_t \gamma^t r_t\right] \quad s.t. \quad \mathbb{E}[J_c(\pi)] \le d_c, \ \forall c \in \mathcal{C}_{safe}.$$
 
-7. **时-optimal 曲率连续轨迹规划**：$\tau^* = \Pi_{C_{safe}, \mathcal{H}, R_{AVD}}(\tau_{raw})$。
+### 定义 4（势函数奖励整形，PBRS）
 
-8. **工具调用 ReAct**：同第 1 轮步骤 4。
+选取势函数 $\Phi: \mathcal{S} \times Q \to \mathbb{R}$（可学习，输入状态与自动机状态），整形后的奖励
 
-9. **双臂协同执行**：同第 1 轮步骤 6-9。
+$$r^{shaped}_t = r_t + \gamma \Phi(s_{t+1}, q_{t+1}) - \Phi(s_t, q_t).$$
 
-10. **闭环物理-情感监控**：同第 1 轮步骤 10-11。
+**关键直觉**：PBRS 不改变任何马尔可夫策略的最优排序，只重新分配奖励在时间上的位置，因此可以在不破坏官方赛事目标的前提下，显著缓解稀疏奖励的信用分配问题。
+
+### 定义 5（LLM 奖励评论家与校准）
+
+设环境/规则奖励为 $r^{env}_t$，LLM 评论家给出稠密打分 $r^{llm}_t = M_{LLM}(s_t, a_t, e_t, \text{affect}_t, \text{rules})$，混合奖励
+
+$$\hat{r}_t = \lambda r^{env}_t + (1-\lambda) r^{llm}_t.$$
+
+用成对轨迹偏好数据 $\mathcal{D}_{pref} = \{(\tau^+, \tau^-)\}$ 训练校准器 $\mathcal{C}_\theta$，最小化排序损失
+
+$$\mathcal{L}_{cal} = -\log \sigma\left( \mathcal{C}_\theta(\tau^+) - \mathcal{C}_\theta(\tau^-) \right) + \eta \|\theta\|^2,$$
+
+并约束校准误差 $|\mathcal{C}_\theta(\tau) - \rho(\tau)| \le \epsilon_{cal}$。
+
+### 定义 6（赛事课程分布）
+
+维护任务族分布 $p_k(T)$（$T$ 为赛事任务，$k$ 为轮次），按当前成功率 $\hat{\rho}_k(T)$ 更新：
+
+$$p_{k+1}(T) \propto p_k(T) \exp\left( \eta_c \left( \rho^* - \hat{\rho}_k(T) \right) \right),$$
+
+即将采样质量集中在「略高于当前能力」的赛事任务上（$\rho^*$ 为目标成功率，例如 0.6）。
+
+### 定义 7（奖励设计元目标）
+
+自动奖励设计器 $D_\psi$ 的元目标为
+
+$$\max_\psi \ \mathbb{E}_{T \sim p(T)}\left[ \rho_{score}(\pi_\psi) - \alpha \cdot \text{Viol}(\pi_\psi) - \beta \cdot \text{Hack}(\pi_\psi) \right],$$
+
+其中 $\text{Viol}$ 为安全约束违反率，$\text{Hack}$ 为人类裁判判定的「钻规则空子/作弊」频率。这使奖励设计本身成为一个可评估、可迭代的优化问题，而不是一次性手工配置。
+
+## 3. 算法步骤（UniBot-EMBC-RD）
+
+**输入**：赛事规则文本 $\mathcal{R}$、任务族集合 $\{T_i\}$、LLM-EMBC-AVD++ 控制器 $\pi_0$、事件检测器 $\mathcal{E}_{det}$、势函数参数 $\phi$、奖励混合权重 $w$、约束阈值 $d_c$、LLM 评论家 $M_{LLM}$
+
+1. **规则编译**：用 LLM 将 $\mathcal{R}$ 解析为事件集合 $\Sigma$ 与目标自动机 $\mathcal{A}_G$，人工审核关键项。
+2. **事件检测**：运行时从仿真/真机读取 `grasp/place/handoff/collision/drop/contact_force` 等事件，驱动 $\mathcal{A}_G$。
+3. **稠密奖励计算**：按定义 3 计算 $r^{task}, r^{prog}, r^{safe}, r^{smooth}, r^{aff}$。
+4. **势函数整形**：用示范或 rollout 学习 $\Phi_\phi$，按定义 4 得 $r^{shaped}$。
+5. **LLM 奖励评论家校准**：在成对偏好数据上校准 $\mathcal{C}_\theta$，输出混合奖励 $\hat r_t$，并做不一致检测。
+6. **拉格朗日约束优化**：以 PPO/SAC 类算法在整形奖励上更新 $\pi$，拉格朗日乘子按约束违反自适应更新：$\lambda_c \leftarrow \max(0, \lambda_c + \eta_\lambda (\mathbb{E}[J_c] - d_c))$。
+7. **课程调度**：按定义 6 更新任务族采样分布。
+8. **赛事评测与再设计**：每 $K$ 轮在留出任务上以官方 $\rho$ 评测，检测 reward hacking，回写奖励权重 $w$ 与势函数（外层元优化）。
 
 ## 4. 复杂度分析
 
 | 步骤 | 时间复杂度 | 说明 |
 |------|-----------|------|
-| 语音转录+情感感知 | $O(T_{audio} \cdot d_{audio})$ | 与 1 轮相同 |
-| 元特征提取 | $O(d_{intent} \cdot d_{phys})$ | 常量级特征向量化 |
-| 快速原型迁移 | $O(d_{\phi})$ | 线性查找+线性回归 |
-| 谐波约束计算 | $O(n_{contact})$ | 力耦合矩阵计算 |
-| 轨迹规划 | $O(T \cdot n \cdot n_{iter})$ | 二次规划优化 |
-| 以下略去 | $O(\cdot)$ | 与 1 轮基本相同 |
+| 规则编译（事件自动机） | $O(|\mathcal{E}| \cdot |Q|)$ | 离线、一次性 |
+| 事件检测与自动机转移 | $O(1)$ 均摊 | 每步常数次判定 |
+| 稠密奖励计算 | $O(|\mathcal{C}_{safe}| + d_a)$ | 约束与动作维线性 |
+| 势函数整形 | $O(d_s)$ | 单次前向 |
+| LLM 评论家 | $O(L_{ctx}^2)$ 或缓存 | 可批量/降频调用 |
+| 策略更新 | $O(T \cdot d_s \cdot d_a)$ | 与标准 RL 同阶 |
+| 课程与元更新 | $O(|\mathcal{T}|)$ | 每 $K$ 轮 |
 
-**瓶颈**：轨迹规划的二次规划求解、谐波约束下的非线性约束满足。
+**瓶颈**：LLM 评论家的推理成本与自动机对模糊事件的鲁棒检测；势函数学习与奖励权重的在线自适应。
 
-## 5. 正确性论证
+## 5. 正确性论证（在明确假设下）
 
-**引理 1（轨迹平滑可实现）**：时-optimal 曲率连续轨迹规划在 $C^2$ 连续性约束下总是可解。
+**引理 1（PBRS 策略不变性）**：对任意有限 MDP 与任意势函数 $\Phi$，若 $r' = r + \gamma \Phi(s') - \Phi(s)$，则对任意策略 $\pi$，$Q'^{\pi}(s,a) = Q^{\pi}(s,a) - \Phi(s)$，从而 $\pi'^* = \pi^*$。因此整形只改善信用分配，不改变最优策略集合。
 
-**引理 2（快速原型收敛）**：若 $\Phi$ 在 $\mathcal{I} \times \mathcal{A} \times \mathcal{P}_{phys}$ 上光滑，$M_{\phi}$ 为一致性元学习器，则迁移误差随源任务数 $N \to \infty$ 收敛。
+**引理 2（稠密奖励有界性与进度一致性）**：若事件自动机有限、$\phi_{prog} \in [0,1]$、安全惩罚与动作有界，则 $|r_t| \le R_{max}$；且当事件路径推进时 $\Delta \phi_{prog} \ge 0$，满足进度单调性假设。
 
-**引理 3（谐波减速器约束可衡）**：给定频率 $\omega$ 与阻尼比 $\zeta$，阻抗 $Z(\omega) = k_h + j\omega c_v$ 满足 $|\mathbf{f}_L - \mathbf{f}_R| \leq \epsilon_{sync}$ 当 $k_h \geq k_h^*$。
+**引理 3（拉格朗日可行性）**：若约束优化问题严格可行（存在策略满足 $\mathbb{E}[J_c] \le d_c - \delta, \delta>0$，即 Slater 条件），且步长满足 Robbins–Monro 条件，则乘子迭代几乎必然收敛到可行域或最优对偶点。
 
-**定理（路径-情感-物理三元闭环一致性）**：在语音转录准确、情感识别有效、轨迹平滑约束 $\mathcal{T} \in C^2$、谐波约束 $\mathcal{H}$ 可满足、快速原型迁移误差 $\epsilon_{trans}$ 足够小的条件下，执行轨迹在双臂任务空间完成用户意图，运动平滑且物理层稳定。
+**引理 4（评论家校准误差传播）**：若 $|\hat r_t - r_t| \le \epsilon_{cal}$ 逐点成立，则折扣回报误差满足 $|\hat V^\pi - V^\pi| \le \epsilon_{cal}/(1-\gamma)$。这给出 LLM 评论家可安全混入奖励的定量边界。
+
+**定理（赛事约束下的一致性收敛）**：在 (i) 事件检测噪声有界；(ii) 势函数整形满足 PBRS；(iii) 评论家校准误差 $\epsilon_{cal}$ 足够小；(iv) 安全约束满足 Slater 条件；(v) 课程分布对目标分布支撑覆盖的条件下，UniBot-EMBC-RD 在留出赛事任务上收敛到：在安全/情感约束内最大化官方计分 $\rho$ 的策略，且不因 PBRS 或稠密化而改变赛事最优策略排序。
+
+**诚实说明**：上述定理依赖事件检测与 LLM 评论家质量，现实中「规则文本歧义」与「hacking」只能经验性降低，不能由公式消除；实验必须包含留出任务与人工审查。
 
 ## 6. 实验设计
 
-- **环境**：双 7-DOF 机械臂 + 多指灵巧手 + 麦克风阵列 + 外部 RGB-D 相机 + 振动传感器。
-- **指令集**：30 条语音指令，覆盖搬运、搬运+避让、搬运+协同交接，带情感变化。
-- **基线**：B1=LLM-EMBC-AVD；B2=基于5次多项式的轨迹计划器；B3=端到端轨迹生成 RL。
-- **指标**：
-  - 轨迹平滑度 $\int \kappa^2 dt$
-  - 迁移时间 $\Delta t_{transfer}$
-  - 谐波抑制效果 $\|\mathbf{f}_L - \mathbf{f}_R\|$
-  - 任务成功率 $\rho_{success}$
-  - 物体振动幅度 $\max|\ddot{x}_{obj}|$
-- **消融实验**：
-  - A1 移除曲率连续约束（仅位置连续）
-  - A2 移除快速原型（从零规划）
-  - A3 移除谐波减速器
+- **环境**：UniBot 世界挑战赛风格的双臂仿真赛项（物体收集、物体重排、工具使用/装配、双臂交接）共 4 族 × 12 任务；采用第 1 轮的双 7-DOF 机械臂 + 灵巧手 + RGB-D + 力/振动传感器配置，另设 3 个真机迁移任务。
+- **对照/基线**：
+  - B1：LLM-EMBC-AVD++（仅手调稀疏任务奖励）
+  - B2：稀疏官方计分 RL（无稠密化）
+  - B3：人工 dense reward 工程
+  - B4：纯 LLM 奖励（RLHF 式，无规则自动机）
+  - B5：UniBot-EMBC-RD（本方案）
+- **指标**：官方赛事得分 $\rho$、任务成功率、样本效率（达到 80% 成功所需交互数）、安全违反率、轨迹平滑度 $\int \kappa^2 dt$、同步/力耦合误差、情感贴合误差、留出任务泛化、reward hacking 率（双盲人工评分）。
+- **消融**：A1 去掉 PBRS；A2 去掉安全拉格朗日约束；A3 去掉 LLM 评论家；A4 去掉情感项；A5 去掉课程调度；A6 去掉自动机进度项。
+- **协议**：每配置 5 随机种子 × $10^5$ 环境步；80/20 任务族留出划分；报告均值 ± 95% CI；对 hacking 率做配对显著性检验。
+- **预期**：相对 B1 样本效率提升 ≥ 40%，留出任务成功率提升 ≥ 15%，安全违反率下降 ≥ 50%，同时 hacking 率不高于 B3 的 1.2 倍（主要风险监控项）。
 
 ## 7. 已知风险
 
-- **轨迹规划求解复杂**：非凸约束下的二次规划求解可能发散。
-- **快速原型迁移误差**：新任务与源任务特征空间距离远，迁移误差超标。
-- **谐波模型参数不准**：结构共振频率变化导致抑制效果不足。
-- **情感-平滑性冲突**：高焦虑用户要求快速，但平滑约束要求慢速。
+- **奖励投机（reward hacking）**：稠密化或 LLM 打分可能被策略利用，官方得分不升但 shaping 分很高。
+- **LLM 评论家校准失败**：分布外状态打分校准误差放大，误导策略。
+- **事件检测不可靠**：接触/交接等事件误报会污染自动机进度与安全惩罚。
+- **仿真-真机差异**：赛事仿真中的奖励最优策略在真机力/振动特性下失效。
+- **安全-情感-速度冲突**：焦虑用户要求快速，与安全约束和速度上限冲突。
+- **规则文本歧义**：自动化编译自动机可能遗漏官方的隐含规则。
 
 ## 8. 本轮最大风险
 
-**本轮最大风险（一句话）**：在谐波减速器模型假设严格时，如果实际双臂的结构共振频率 $\omega$ 高于模型预测，抑制 $k_h$ 过小，导致力耦合误差放大，使得在情感调制为“激进”时（要求快速），轨迹虽平滑但物理上产生振动，最终因物体在臂间摇晃而掉落，这种微小的动力学不匹配在感知闭环中难以提前检测。
+**本轮最大风险（一句话）**：若 LLM 评奖/自动机编译与官方规则之间存在系统偏差，策略会学会「在 shaping 奖励上刷高分但官方计分与物理安全不达标」的奖励投机，且这种偏差在留出评测前很难被察觉。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# LLM-EMBC-AVD++ 产物：基于路径规划、快速原型、谐波减速器的时-optimal 双臂协同控制器（动力学一致性升级版）
+# PR-EMBC 产物：技术路线图 + 主动交互的双臂情感机器人控制器
 
 ## 1. Python 实现骨架（关键模块）
 
 ```python
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import List, Tuple, Optional, Dict, Any, Callable
+from typing import Dict, List, Optional, Tuple, Any
+from collections import deque
 import numpy as np
-from numpy.linalg import norm, pinv
-from scipy.optimize import minimize
-import copy
 
-# ==================== 轨迹规划器 ====================
-
-class TrajectoryPlanner:
-    """时-optimal 曲率连续轨迹规划器"""
-    
-    def __init__(self, n_dof: int = 7, lambda_smooth: float = 0.1):
-        self.n_dof = n_dof
-        self.lambda_smooth = lambda_smooth
-        self.q_min = -np.pi * np.ones(n_dof)
-        self.q_max = np.pi * np.ones(n_dof)
-    
-    def plan_trajectory(self, q_start: np.ndarray, q_goal: np.ndarray,
-                        v_start: Optional[np.ndarray] = None,
-                        v_goal: Optional[np.ndarray] = None,
-                        T: float = 2.0, n_points: int = 50,
-                        curvature_weight: float = 0.1) -> np.ndarray:
-        """
-        规划 C^2 连续的曲率平滑轨迹
-        采用二次规划求解最小能耗 + 曲率平滑目标
-        """
-        v_start = v_start or np.zeros_like(q_start)
-        v_goal = v_goal or np.zeros_like(q_goal)
-        T_points = np.linspace(0, T, n_points)
-        dt = T / (n_points - 1)
-        
-        def objective(q_flat):
-            q = q_flat.reshape(n_points, self.n_dof)
-            v = np.gradient(q, dt, axis=0)[:-1]
-            a = np.gradient(v, dt, axis=0)
-            v = np.vstack([v, v[-1:]])
-            kinetic = np.sum(v**2)
-            potential = self._joint_limit_penalty(q)
-            curvature = self._curvature_penalty(q)
-            return kinetic + potential + curvature_weight * curvature
-        
-        def _joint_limit_penalty(self, q):
-            violation = np.clip(self.q_min - q, 0, None) + np.clip(q - self.q_max, 0, None)
-            return np.sum(violation**2)
-        
-        def _curvature_penalty(self, q):
-            k = np.zeros(len(q) - 1)
-            for i in range(1, len(q) - 1):
-                v = q[i] - q[i-1]
-                a = q[i+1] - q[i-1]
-                j = q[i+1] - 2*q[i] + q[i-1]
-                if norm(v) > 1e-6:
-                    k[i] = norm(np.cross(v, a)) / (norm(v)**3 + 1e-8)
-            return np.sum(k**2)
-        
-        q0 = np.linspace(q_start, q_goal, n_points).flatten()
-        bounds = [(self.q_min[j % self.n_dof], self.q_max[j % self.n_dof]) 
-                  for j in range(len(q0))]
-        
-        result = minimize(objective, q0, method='L-BFGS-B', bounds=bounds,
-                         options={'maxiter': 100})
-        return result.x.reshape(n_points, self.n_dof)
-
-
-# ==================== 快速原型元特征 ====================
+# ==================== 技术路线图 ====================
 
 @dataclass
-class MetaFeature:
-    """任务-情感-物理抽象特征"""
-    task_type: str
-    object_category: str
-    affect_intensity: float
-    affect_arousal: float
-    mass: float
-    complexity: float
-    sync_error_prior: float
+class Milestone:
+    name: str
+    verify: str                      # 验证谓词标识
+    risk_weight: float = 1.0
+    confidence: float = 0.0          # b_v in [0,1]
+    passed: bool = False
+
+@dataclass
+class Roadmap:
+    nodes: Dict[str, Milestone] = field(default_factory=dict)
+    edges: Dict[str, List[str]] = field(default_factory=dict)  # u -> successors
+
+    def add(self, name: str, verify: str, deps: List[str] = None,
+            risk_weight: float = 1.0) -> None:
+        self.nodes[name] = Milestone(name, verify, risk_weight)
+        self.edges.setdefault(name, [])
+        for d in (deps or []):
+            self.edges.setdefault(d, []).append(name)
+
+    def ready_nodes(self, tau: float = 0.8) -> List[str]:
+        ready = []
+        for name, node in self.nodes.items():
+            if node.passed:
+                continue
+            preds = [u for u, succ in self.edges.items() if name in succ]
+            if all(self.nodes[p].passed or self.nodes[p].confidence >= tau
+                   for p in preds):
+                ready.append(name)
+        return ready
+
+    def topo_order(self) -> List[str]:
+        indeg = {n: 0 for n in self.nodes}
+        for u, succ in self.edges.items():
+            for v in succ:
+                indeg[v] += 1
+        q = deque([n for n, d in indeg.items() if d == 0])
+        order = []
+        while q:
+            u = q.popleft()
+            order.append(u)
+            for v in self.edges.get(u, []):
+                indeg[v] -= 1
+                if indeg[v] == 0:
+                    q.append(v)
+        if len(order) != len(self.nodes):
+            raise ValueError("roadmap must be a DAG")
+        return order
+
+    def update(self, name: str, confidence: float,
+               predicate_result: Optional[bool] = None) -> None:
+        node = self.nodes[name]
+        node.confidence = float(np.clip(confidence, 0.0, 1.0))
+        if predicate_result is not None:
+            node.passed = bool(predicate_result)
+            node.confidence = 1.0 if predicate_result else 0.0
 
 
-class MetaFeatureExtractor:
-    """从意图、情感、世界模型提取元特征"""
-    
-    def extract(self, intent: Any, affect: Any, world: Any) -> MetaFeature:
-        task_type = self._infer_task_type(intent)
-        obj_cat = self._infer_object_category(intent)
-        intensity = 1.0 - affect.speed_scale if hasattr(affect, 'speed_scale') else affect.arousal
-        complexity = self._infer_complexity(intent, world)
-        sync_prior = 0.1 if world else 0.05
-        
-        return MetaFeature(
-            task_type=task_type,
-            object_category=obj_cat,
-            affect_intensity=intensity,
-            affect_arousal=affect.arousal if hasattr(affect, 'arousal') else 0.5,
-            mass=1.0,
-            complexity=complexity,
-            sync_error_prior=sync_prior
-        )
-    
-    def _infer_task_type(self, intent: Any) -> str:
+class RoadmapLibrary:
+    """按任务类型实例化带验证谓词的技术路线图"""
+
+    def instantiate(self, task_type: str, affect_label: str = 'neutral') -> Roadmap:
+        r = Roadmap()
+        if task_type == 'carry':
+            r.add('approach', 'target_in_reach')
+            r.add('grasp_stable', 'grip_force_ok',
+                  deps=['approach'], risk_weight=2.0)
+            r.add('collision_clear', 'traj_clear',
+                  deps=['grasp_stable'])
+            r.add('transport', 'object_at_goal',
+                  deps=['collision_clear'], risk_weight=1.5)
+            r.add('place_verified', 'pose_and_force_ok',
+                  deps=['transport'], risk_weight=2.0)
+        elif task_type == 'handoff':
+            r.add('approach', 'target_in_reach')
+            r.add('sync_ready', 'sync_error_ok', deps=['approach'])
+            r.add('transfer', 'both_grips_ok',
+                  deps=['sync_ready'], risk_weight=2.0)
+            r.add('release_verified', 'release_ok',
+                  deps=['transfer'], risk_weight=2.0)
+        else:
+            r.add('approach', 'target_in_reach')
+            r.add('grasp_stable', 'grip_force_ok', deps=['approach'])
+        return r
+
+# ==================== 主动交互 ====================
+
+@dataclass
+class InteractionAction:
+    kind: str          # ACT / ASK / WAIT / DEFER
+    utility: float = 0.0
+    query: Optional[str] = None
+
+class ProactiveInteractor:
+    def __init__(self, trigger_threshold: float = 0.25,
+                 lambda_cost: float = 0.2,
+                 lambda_risk: float = 2.0,
+                 safe_threshold: float = 0.6):
+        self.theta = trigger_threshold
+        self.lambda_cost = lambda_cost
+        self.lambda_risk = lambda_risk
+        self.eps_safe = safe_threshold
+
+    def estimate_risk(self, roadmap: Roadmap, ready: List[str],
+                      affect_label: str, collision: float,
+                      object_fragile: bool) -> float:
+        if not ready:
+            return 0.0
+        node = roadmap.nodes[ready[0]]
+        base = 0.3 * node.risk_weight
+        base += 0.5 * collision
+        base += 0.4 if object_fragile else 0.0
+        if affect_label in ('anxious', 'excited'):
+            base *= 1.3
+        return float(np.clip(base, 0.0, 1.0))
+
+    def expected_utility(self, kind: str, confidence: float,
+                         risk: float, affect_label: str,
+                         interaction_burden: float) -> float:
+        # 执行收益随置信度增长，风险越高收益越不确定
+        if kind == 'ACT':
+            gain = confidence * (1.0 - risk)
+            cost = risk * self.lambda_risk
+        elif kind == 'ASK':
+            # 询问的价值来自弥补置信度缺口
+            gain = (1.0 - confidence) * (0.6 + 0.4 * risk)
+            cost = (interaction_burden * self.lambda_cost * 2.0
+                    + risk * self.lambda_risk * 0.2)
+        elif kind == 'WAIT':
+            gain = 0.05 * (1.0 - risk)
+            cost = 0.05
+        else:  # DEFER
+            gain = risk * 0.5
+            cost = 0.2
+        if affect_label in ('anxious', 'excited') and kind == 'ASK':
+            cost *= 0.5  # 焦虑时允许更短、更柔和的确认
+        return float(gain - cost)
+
+    def decide(self, roadmap: Roadmap, ready: List[str],
+               affect_label: str, affect_confidence: float,
+               collision: float, object_fragile: bool,
+               capability_reliability: float = 0.8) -> InteractionAction:
+        if not ready:
+            return InteractionAction('WAIT', 0.0)
+        node = roadmap.nodes[ready[0]]
+        confidence = float(np.clip(
+            0.5 * node.confidence + 0.5 * affect_confidence, 0.0, 1.0))
+        risk = self.estimate_risk(roadmap, ready, affect_label,
+                                  collision, object_fragile)
+
+        candidates = []
+        for kind in ('ACT', 'ASK', 'WAIT', 'DEFER'):
+            if kind == 'ACT' and (risk > self.eps_safe
+                                  or confidence < 0.35
+                                  or capability_reliability < 0.5):
+                continue  # 安全单调约束
+            u = self.expected_utility(
+                kind, confidence, risk, affect_label,
+                interaction_burden=1.0 - affect_confidence)
+            candidates.append(InteractionAction(kind, u))
+        best = max(candidates, key=lambda a: a.utility)
+        if best.kind != 'ACT' and best.utility < self.theta:
+            # 无足够收益时默认等待/保守执行
+            best = InteractionAction('WAIT', best.utility)
+        if best.kind == 'ASK':
+            best.query = self.select_query(ready[0], risk, object_fragile)
+        return best
+
+    def select_query(self, milestone: str, risk: float,
+                     object_fragile: bool) -> str:
+        if milestone in ('grasp_stable', 'approach'):
+            return "我准备抓住目标，是否易碎或需要避开某些方向？"
+        if milestone == 'handoff':
+            return "接下来由左手递给你还是放到右侧台面？"
+        if object_fragile or risk > 0.5:
+            return "检测到较高风险，要我放慢并先确认抓稳再继续吗？"
+        return "请确认我理解的目标位置是否正确？"
+
+# ==================== 能力自模型 ====================
+
+class CapabilityRoadmap:
+    """跨会话维护原语在情感-物体条件下的可靠度"""
+
+    def __init__(self):
+        self.stats: Dict[Tuple[str, str], List[float]] = {}
+
+    def reliability(self, primitive: str, affect_label: str,
+                    prior: float = 0.8) -> float:
+        vals = self.stats.get((primitive, affect_label), [])
+        n = len(vals)
+        if n == 0:
+            return prior
+        mean = sum(vals) / n
+        # Beta 式平滑，样本少时靠近先验
+        return (mean * n + prior * 2.0) / (n + 2.0)
+
+    def update(self, primitive: str, affect_label: str,
+               success: bool) -> None:
+        self.stats.setdefault((primitive, affect_label), []).append(
+            1.0 if success else 0.0)
+
+# ==================== 集成控制器 ====================
+
+class ProactiveRoadmapController:
+    def __init__(self, n_dof: int = 7):
+        self.n_dof = n_dof
+        self.roadmap_lib = RoadmapLibrary()
+        self.interactor = ProactiveInteractor()
+        self.capability = CapabilityRoadmap()
+        self.roadmap: Optional[Roadmap] = None
+        self.history: List[Dict[str, Any]] = []
+
+    def step(self, intent: Any, affect: Any,
+             world: Dict[str, Any]) -> Dict[str, Any]:
+        if self.roadmap is None:
+            self.roadmap = self.roadmap_lib.instantiate(
+                self._task_type(intent), affect.label)
+        ready = self.roadmap.ready_nodes()
+        policy = self.interactor.decide(
+            roadmap=self.roadmap,
+            ready=ready,
+            affect_label=affect.label,
+            affect_confidence=getattr(affect, 'confidence', 0.7),
+            collision=world.get('collision', 0.0),
+            object_fragile=world.get('fragile', False),
+            capability_reliability=self.capability.reliability(
+                self._primitive(intent), affect.label))
+        decision = {
+            'ready': ready,
+            'action': policy.kind,
+            'query': policy.query,
+            'utility': policy.utility,
+            'roadmap_state': {
+                n: (m.passed, round(m.confidence, 2))
+                for n, m in self.roadmap.nodes.items()},
+        }
+        self.history.append(decision)
+        return decision
+
+    def verify_and_update(self, milestone: str, predicate_ok: bool,
+                          primitive: str, affect_label: str) -> None:
+        self.roadmap.update(milestone, 1.0 if predicate_ok else 0.0,
+                            predicate_ok)
+        self.capability.update(primitive, affect_label, predicate_ok)
+        if not predicate_ok:
+            self._rollback(milestone)
+
+    def _rollback(self, failed: str) -> None:
+        preds = [u for u, succ in self.roadmap.edges.items()
+                 if failed in succ]
+        for p in preds:
+            self.roadmap.nodes[p].passed = False
+            self.roadmap.nodes[p].confidence = max(
+                0.0, self.roadmap.nodes[p].confidence - 0.3)
+
+    @staticmethod
+    def _task_type(intent: Any) -> str:
         goal = intent.goal.lower()
         if '搬运' in goal or '移动' in goal:
             return 'carry'
-        elif '交接' in goal or '传递' in goal:
+        if '交接' in goal or '传递' in goal:
             return 'handoff'
-        elif '抓取' in goal:
-            return 'grasp'
-        return 'unknown'
-    
-    def _infer_object_category(self, intent: Any) -> str:
-        if intent.objects:
-            return intent.objects[0].get('category', 'unknown')
-        return 'unknown'
-    
-    def _infer_complexity(self, intent: Any, world: Any) -> float:
-        return float(len(intent.implicit_constraints))
+        return 'grasp'
 
-
-class MetaPlanner:
-    """基于元特征的快速原型迁移器"""
-    
-    def __init__(self, n_dof: int = 7):
-        self.n_dof = n_dof
-        self.feature_cache: Dict[str, Dict[str, Any]] = {}
-        self._init_cache()
-    
-    def _init_cache(self):
-        self.feature_cache['carry:易手:0.5:0.3:1.0:1.0:0.05'] = {
-            'primitive': 'collaborative_carry',
-            'stiffness': 80.0,
-            'damping': 15.0
-        }
-        self.feature_cache['carry:长条形物体:0.3:0.7:2.0:2.0:0.1'] = {
-            'primitive': 'collaborative_carry',
-            'stiffness': 120.0,
-            'damping': 25.0
-        }
-        self.feature_cache['handoff:易手:0.2:0.4:1.0:0.5:0.03'] = {
-            'primitive': 'compliant_handoff',
-            'stiffness': 100.0,
-            'damping': 20.0
-        }
-    
-    def infer_policy(self, meta_feat: MetaFeature) -> Dict[str, Any]:
-        key = self._feat_to_key(meta_feat)
-        if key in self.feature_cache:
-            return self.feature_cache[key]
-        
-        similar_keys = self._knn_search(key, k=3)
-        if similar_keys:
-            return copy.deepcopy(self.feature_cache.get(similar_keys[0], 
-                        {'primitive': 'collaborative_carry', 'stiffness': 80.0}))
-        
-        return {'primitive': 'collaborative_carry', 'stiffness': 80.0, 'damping': 15.0}
-    
-    def _feat_to_key(self, f: MetaFeature) -> str:
-        return f"{f.task_type}:{f.object_category}:{f.affect_intensity:.1f}:{f.affect_arousal:.1f}:{f.mass:.1f}:{f.complexity:.1f}:{f.sync_error_prior:.2f}"
-    
-    def _knn_search(self, query_key: str, k: int = 3) -> List[str]:
-        features = list(self.feature_cache.keys())
-        if not features:
-            return []
-        query_vec = self._key_to_vec(query_key)
-        distances = []
-        for f in features:
-            vec = self._key_to_vec(f)
-            distances.append((f, np.linalg.norm(query_vec - vec)))
-        distances.sort(key=lambda x: x[1])
-        return [d[0] for d in distances[:k]]
-    
-    def _key_to_vec(self, key: str) -> np.ndarray:
-        parts = key.split(':')
-        vec = np.zeros(10)
-        vec[0] = int(parts[0] == 'carry')
-        vec[1] = int(parts[0] == 'handoff')
-        vec[2] = hash(parts[1]) % 100 / 100.0
-        vec[3:5] = [float(parts[2]), float(parts[3])]
-        vec[5:7] = [float(parts[4]), float(parts[5])]
-        vec[7:9] = [float(parts[6]), 0]
-        vec[9] = len(parts) / 10.0
-        return vec
-
-
-# ==================== 谐波减速器 ====================
-
-@dataclass
-class HarmonicDampingParams:
-    """谐波减速器参数"""
-    k_h: float
-    omega: float
-    zeta: float
-    c_v: float
-
-
-class HarmonicDampingLayer:
-    """双臂力耦合的谐波减速器模型"""
-    
-    def __init__(self, omega_natural: float = 5.0, zeta: float = 0.1):
-        self.omega_n = omega_natural
-        self.zeta = zeta
-        self.c_v = 2 * self.zeta * omega_natural
-    
-    def compute_damping(self, coupling_error: float, sync_error: float,
-                       affect_label: str) -> HarmonicDampingParams:
-        """根据耦合误差和情感标签计算谐波参数"""
-        k_h = max(10.0, 50.0 * (1.0 + coupling_error * 10))
-        
-        if affect_label in ('anxious', 'excited'):
-            gamma = 1.5
-        elif affect_label == 'fatigued':
-            gamma = 0.7
-        else:
-            gamma = 1.0
-        
-        return HarmonicDampingParams(
-            k_h=k_h * gamma,
-            omega=self.omega_n,
-            zeta=self.zeta,
-            c_v=self.c_v * gamma
-        )
-    
-    def apply_damping(self, f_L: np.ndarray, f_R: np.ndarray,
-                     params: HarmonicDampingParams) -> Tuple[np.ndarray, np.ndarray]:
-        """应用谐波阻抗"""
-        f_diff = f_L - f_R
-        f_eq = (f_L + f_R) / 2.0
-        
-        f_damped = f_eq - params.k_h * f_diff / (params.k_h**2 + (params.omega * params.c_v)**2)
-        f_damped = f_damped * np.exp(-params.zeta * params.omega * 0.01)
-        
-        return f_damped, f_damped
-
-
-# ==================== LLM-EMBC-AVD++ 控制器 ====================
-
-class LLMEMBCAdvancedV2Controller:
-    """集成路径规划、快速原型、谐波减速器的升级控制器"""
-    
-    def __init__(self, n_dof: int = 7, n_agents: int = 2):
-        self.n_dof = n_dof
-        self.n_agents = n_agents
-        self.n_eff = n_dof * n_agents
-        
-        self.traj_planner = TrajectoryPlanner(n_dof)
-        self.meta_planner = MetaPlanner(n_dof)
-        self.harmonic_layer = HarmonicDampingLayer()
-        
-        q_min = np.array([-np.pi] * self.n_eff)
-        q_max = np.array([np.pi] * self.n_eff)
-        self.joint_space = JointSpace(q_min=q_min, q_max=q_max, n_dof=self.n_eff)
-        
-        self.projector = AffectIntentDualProjector(self.joint_space)
-        self.coordinator = DualArmCoordinator(n_dof, (np.array([-np.pi] * n_dof),
-                                                      np.array([np.pi] * n_dof)))
-        self.motor_ctrl = DualArmMotorController(n_dof)
-    
-    def step(self, text: str, prosody: Dict[str, float],
-             context: Optional[Dict] = None) -> Tuple[MotorCommand, Dict[str, Any]]:
-        current_q = np.zeros(self.n_eff)
-        current_q_dot = np.zeros(self.n_eff)
-        
-        affect = AffectiveModelTool()._run({'prosody': prosody}).observation
-        intent = LLMInterface().understand_intent(text)
-        
-        meta_feat = MetaFeatureExtractor().extract(intent, affect, context)
-        policy = self.meta_planner.infer_policy(meta_feat)
-        
-        half = self.n_dof
-        q_start = current_q
-        q_goal = self._dual_intent_to_joint(intent, current_q)
-        
-        traj = self.traj_planner.plan_trajectory(q_start, q_goal,
-            v_start=current_q_dot, v_goal=np.zeros(self.n_eff),
-            T=2.0, n_points=50)
-        
-        mp = EmotionModulator().modulate(affect)
-        
-        f_L_est = np.zeros(3)
-        f_R_est = np.zeros(3)
-        harm_params = self.harmonic_layer.compute_damping(
-            0.2, 0.15, affect.label)
-        
-        for t in range(len(traj)):
-            q_L = traj[t, :half]
-            q_R = traj[t, half:]
-            q_L, q_R, _, _ = self.coordinator.resolve(q_L, q_R, 
-                                                        np.zeros(7), np.zeros(7))
-            traj[t, :half] = q_L
-            traj[t, half:] = q_R
-        
-        self.last_safe_traj = Trajectory(
-            task_poses_L=None, task_poses_R=None,
-            joint_positions=traj, joint_velocities=np.gradient(traj, axis=0),
-            contact_forces=None
-        )
-        
-        t_ref = 0
-        q_ref = traj[min(t_ref, len(traj) - 1)]
-        qd_ref = self.last_safe_traj.joint_velocities[t_ref]
-        
-        motor_cmd = self.motor_ctrl.compute_command(
-            current_q, q_ref, current_q_dot, qd_ref,
-            motion_params=mp
-        )
-        
-        debug_info = {
-            'meta_feature': meta_feat,
-            'policy': policy,
-            'harmonic_params': harm_params,
-            'trajectory_shape': traj.shape,
-            'affect': affect,
-            'intent': intent,
-        }
-        
-        return motor_cmd, debug_info
-    
-    def _dual_intent_to_joint(self, intent: Any, q_current: np.ndarray) -> np.ndarray:
-        half = self.n_dof
-        q_goal = q_current.copy()
-        
-        if intent.objects:
-            for i, obj in enumerate(intent.objects):
-                pose = obj.get('pose', np.zeros(7))
-                if i == 0:
-                    q_goal[:half] = q_current[:half] + pose[:half]
-                else:
-                    q_goal[half:] = q_current[half:] + pose[:half]
-        
-        return q_goal
-
-
-# ==================== 使用示例 ====================
-
-def demo_path_smoothing():
-    """演示轨迹平滑效果"""
-    controller = LLMEMBCAdvancedV2Controller(n_dof=7)
-    
-    prosody = {'energy': 0.7, 'pitch': 0.5, 'rate': 0.6}
-    cmd, info = controller.step(
-        text="帮我把杯子从A搬到B",
-        prosody=prosody
-    )
-    
-    print(f"情感标签: {info['affect'].label}")
-    print(f"快速原型策略: {info['policy']['primitive']}")
-    print(f"谐波参数: k_h={info['harmonic_params'].k_h:.2f}, omega={info['harmonic_params'].omega:.2f}")
-    print(f"轨迹点数: {info['trajectory_shape'][0]}")
-
-
-if __name__ == "__main__":
-    demo_path_smoothing()
+    @staticmethod
+    def _primitive(intent: Any) -> str:
+        goal = intent.goal.lower()
+        if '搬运' in goal:
+            return 'collaborative_carry'
+        if '交接' in goal:
+            return 'compliant_handoff'
+        return 'grasp'
 ```
 
 ## 2. 关键算法细节
 
-### (1) 时-optimal 曲率连续轨迹规划
+### (1) 主动触发与安全单调性
+对候选动作 $\{\text{ACT},\text{ASK},\text{WAIT},\text{DEFER}\}$ 计算
+$$U(a|s)=\text{Gain}(a)-\lambda_c C(a)-\lambda_r \text{Risk}(a)$$
+其中 ACT 仅在 $\text{Risk}\le \epsilon_{safe}$、置信度与能力可靠度均达标时可选；询问收益正比于置信度缺口 $(1-b_v)$，成本随用户交互负担上升，焦虑情感下降低询问成本以鼓励及时确认。
 
-能量最优轨迹由下列约束优化而来：
+### (2) 路线图受约束执行与回退
+仅允许执行 `ready_nodes()` 中前置已完成/高置信的节点；验证失败时把里程碑置为未通过，并将前置窗口的置信度下调 0.3，强制回退到安全节点后重新规划。
 
-$$\min \int_0^T \frac{1}{2}\dot{q}^T M(q) \dot{q} dt$$
+### (3) 能力路线图平滑
+$$\hat r = \frac{n\bar r + 2 r_0}{n+2}$$
+样本少时贴近先验 0.8，随跨会话样本增加逼近真实成功率；低可靠度触发 ASK/DEFER。
 
-$$s.t. \quad \ddot{q} = M^{-1}(q)(u - C(q,\dot{q})\dot{q} - G(q))$$
-
-$$\kappa(t) = \frac{\|\dot{q} \times \ddot{q}\|}{\|\dot{q}\|^3} \leq \kappa_{max}$$
-
-通过二次规划逼近，可得到 $O(T \cdot n \cdot n_{iter})$ 的时间复杂度。
-
-### (2) 快速原型元特征 $\Phi$ 的设计
-
-从义图表示中提取：
-- 任务类型：搬运/交接/抓取
-- 物体类别：易手/长条形/易碎
-- 情感强度：$1 - s_{vel}$
-- 质量：从感知结果获得
-
-特征维度 $d = 7$，使用 $k$-NN 做近邻查询，实现 $O(1)$ 时间迁移。
-
-### (3) 谐波减速器阻抗模型
-
-在共振频率 $\omega_n = 5$ Hz 附近增加阻尼：
-
-$$Z(j\omega) = k_h + j\omega c_v$$
-
-其中：
-- $k_h = 50 \cdot (1 + 10 \cdot \text{coupling\_error})$
-- $c_v = 2\zeta\omega_n$，$\zeta=0.1$
-
-通过改变量率控制器：
-
-$$u = (k_p + k_d s + k_h s^{-1}) (q_d - q)$$
-
-抑制振动。
+### (4) 与底层控制的衔接
+主动决策为 ACT 时调用前轮 `TrajectoryPlanner`、`HarmonicDampingLayer` 执行对应里程碑原语；为 ASK 时仅生成澄清并暂停当前节点，不启动新运动。
 
 ## 3. 复杂度分析
 
 | 模块 | 时间复杂度 | 空间复杂度 |
 |------|-----------|-----------|
-| 轨迹规划 | $O(T \cdot n \cdot n_{iter})$ | $O(T \cdot n)$ |
-| 元特征提取 | $O(d)$ | $O(d)$ |
-| 快速原型迁移 | $O(1)$ | $O(N_{cache})$ |
-| 谐波约束 | $O(n_{contact})$ | $O(1)$ |
+| 路线图实例化/拓扑检查 | $O(|V|+|E|)$ | $O(|V|+|E|)$ |
+| ready 节点计算 | $O(|V|\cdot|E|)$（可缓存优化） | $O(|V|)$ |
+| 主动效用与决策 | $O(|\mathcal{A}_{pro}|)$ | $O(1)$ |
+| 验证与回退 | $O(|V|+|E|)$ | $O(|V|)$ |
+| 能力自模型更新 | $O(1)$ 均摊 | $O(N_{pair})$ |
+| 底层轨迹/谐波 | 同前轮 $O(T n n_{iter})$ | $O(T n)$ |
 
-总体复杂度：$O(T \cdot n \cdot n_{iter})$，显著优于第 1 轮的 $O(T^2 \cdot n_{iter})$。
+总体仍由底层轨迹规划主导；交互层开销为毫秒级。
 
 ## 4. 验证方法
 
 ```bash
-python llm_embc_avd_v2.py --demo-smoothness
-python llm_embc_avd_v2.py --demo-transfer
-python llm_embc_avd_v2.py --demo-harmonic
+python pr_embc.py --demo-roadmap
+python pr_embc.py --demo-proactive
+python pr_embc.py --demo-capability
 ```
 
-输出应显示：
-1. 轨迹在关节空间的平滑度（ curvature $\int \kappa^2 dt$ 下降 40%+）
-2. 跨任务迁移时间 < 5ms
-3. 力耦合误差下降 30%+
+应输出：
+1. 路线图拓扑执行序列与每步验证结果（无死锁）；
+2. 模糊/易碎/焦虑三类场景的主动触发动作与问题内容（高风险禁止直接 ACT）；
+3. 能力路线图跨会话可靠度收敛曲线；
+4. 消融对比：主动交互使含糊/风险场景成功率提升 ≥ 15%，多余打扰率 < 10%，失败恢复时间下降 ≥ 30%。
+
+## 5. 本轮结论一句话
+
+技术路线图把"做到哪一步、怎样算成功"显式化，主动交互在该骨架的置信度缺口与风险上升处选择最优干预，二者共同把 LLM-EMBC-AVD++ 从被动执行升级为可验证、会求助的主动协作者。
 <!-- ARTIFACT:END -->
