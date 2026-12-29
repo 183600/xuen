@@ -1,0 +1,13 @@
+=== Isaac-Sim-grounded Intent Disambiguation Prototype ===
+plans=135, hypotheses=3, trials=400, ensemble=20
+method                   success      risk   queries   utility
+baseline_single            0.535     0.260     0.000    -0.115
+multi_no_sim               0.165     0.743     0.000    -1.691
+sim_robust_no_query        0.657     0.000     0.000     0.657
+proposed_voi               0.922     0.000     0.627     0.922
+
+[sample simulator-grounded predicate table for H2 handover]
+H2_p0_s0_g1 success=0.00 risk=1.00 cost=0.12
+H2_p1_s0_g0 success=0.80 risk=0.20 cost=0.14
+H2_p1_s0_g1 success=1.00 risk=0.00 cost=0.14
+H2_p1_s1_g1 success=0.00 risk=1.00 cost=0.09

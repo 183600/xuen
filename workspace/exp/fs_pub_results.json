@@ -1,0 +1,179 @@
+{
+  "main": {
+    "k=1": {
+      "B1_immediate": {
+        "accept_rate": 1.0,
+        "good_skill_rate": 0.015277777777777777,
+        "fdr_false_pub_rate": 0.9847222222222223,
+        "unsafe_pub_rate": 0.20416666666666666,
+        "mean_q_published": 0.32597422711804774,
+        "mean_probes": 0.0,
+        "mean_demos": 1.0
+      },
+      "B2_support": {
+        "accept_rate": 0.5625,
+        "good_skill_rate": 0.0125,
+        "fdr_false_pub_rate": 0.9777777777777777,
+        "unsafe_pub_rate": 0.14444444444444443,
+        "mean_q_published": 0.35562586318734957,
+        "mean_probes": 0.0,
+        "mean_demos": 1.0
+      },
+      "B3_holdout": {
+        "accept_rate": 0.022222222222222223,
+        "good_skill_rate": 0.013888888888888888,
+        "fdr_false_pub_rate": 0.375,
+        "unsafe_pub_rate": 0.25,
+        "mean_q_published": 0.9106833839936188,
+        "mean_probes": 50.0,
+        "mean_demos": 1.0
+      },
+      "B4_conformal_safety": {
+        "accept_rate": 0.005555555555555556,
+        "good_skill_rate": 0.005555555555555556,
+        "fdr_false_pub_rate": 0.0,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9666885104517011,
+        "mean_probes": 50.0,
+        "mean_demos": 1.0
+      },
+      "B5_PAGE_FS": {
+        "accept_rate": 0.26458333333333334,
+        "good_skill_rate": 0.26319444444444445,
+        "fdr_false_pub_rate": 0.005249343832020997,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.981271788440577,
+        "mean_probes": 146.52777777777777,
+        "mean_demos": 4.856944444444444
+      },
+      "B6_PAGE_FS_BH": {
+        "accept_rate": 0.28402777777777777,
+        "good_skill_rate": 0.28194444444444444,
+        "fdr_false_pub_rate": 0.007334963325183374,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9749200297800182,
+        "mean_probes": 142.32638888888889,
+        "mean_demos": 4.676388888888889
+      }
+    },
+    "k=3": {
+      "B1_immediate": {
+        "accept_rate": 1.0,
+        "good_skill_rate": 0.06388888888888888,
+        "fdr_false_pub_rate": 0.9361111111111111,
+        "unsafe_pub_rate": 0.46458333333333335,
+        "mean_q_published": 0.4830432557542058,
+        "mean_probes": 0.0,
+        "mean_demos": 3.0
+      },
+      "B2_support": {
+        "accept_rate": 0.35555555555555557,
+        "good_skill_rate": 0.05625,
+        "fdr_false_pub_rate": 0.841796875,
+        "unsafe_pub_rate": 0.42578125,
+        "mean_q_published": 0.6188123555492192,
+        "mean_probes": 0.0,
+        "mean_demos": 3.0
+      },
+      "B3_holdout": {
+        "accept_rate": 0.1361111111111111,
+        "good_skill_rate": 0.06875,
+        "fdr_false_pub_rate": 0.49489795918367346,
+        "unsafe_pub_rate": 0.413265306122449,
+        "mean_q_published": 0.9294679750713201,
+        "mean_probes": 50.0,
+        "mean_demos": 3.0
+      },
+      "B4_conformal_safety": {
+        "accept_rate": 0.04027777777777778,
+        "good_skill_rate": 0.03958333333333333,
+        "fdr_false_pub_rate": 0.017241379310344827,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.976541822546031,
+        "mean_probes": 50.0,
+        "mean_demos": 3.0
+      },
+      "B5_PAGE_FS": {
+        "accept_rate": 0.5395833333333333,
+        "good_skill_rate": 0.5340277777777778,
+        "fdr_false_pub_rate": 0.010296010296010296,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9807159898659563,
+        "mean_probes": 133.36805555555554,
+        "mean_demos": 6.276388888888889
+      },
+      "B6_PAGE_FS_BH": {
+        "accept_rate": 0.48680555555555555,
+        "good_skill_rate": 0.48125,
+        "fdr_false_pub_rate": 0.011412268188302425,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9754304554214863,
+        "mean_probes": 122.77777777777777,
+        "mean_demos": 5.777777777777778
+      }
+    },
+    "k=5": {
+      "B1_immediate": {
+        "accept_rate": 1.0,
+        "good_skill_rate": 0.15416666666666667,
+        "fdr_false_pub_rate": 0.8458333333333333,
+        "unsafe_pub_rate": 0.5395833333333333,
+        "mean_q_published": 0.6788778298146968,
+        "mean_probes": 0.0,
+        "mean_demos": 5.0
+      },
+      "B2_support": {
+        "accept_rate": 0.4701388888888889,
+        "good_skill_rate": 0.1361111111111111,
+        "fdr_false_pub_rate": 0.7104874446085672,
+        "unsafe_pub_rate": 0.5125553914327917,
+        "mean_q_published": 0.825182293938958,
+        "mean_probes": 0.0,
+        "mean_demos": 5.0
+      },
+      "B3_holdout": {
+        "accept_rate": 0.44375,
+        "good_skill_rate": 0.18541666666666667,
+        "fdr_false_pub_rate": 0.5821596244131455,
+        "unsafe_pub_rate": 0.5367762128325508,
+        "mean_q_published": 0.9462921778287424,
+        "mean_probes": 50.0,
+        "mean_demos": 5.0
+      },
+      "B4_conformal_safety": {
+        "accept_rate": 0.1451388888888889,
+        "good_skill_rate": 0.1423611111111111,
+        "fdr_false_pub_rate": 0.019138755980861243,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9753377428443105,
+        "mean_probes": 50.0,
+        "mean_demos": 5.0
+      },
+      "B5_PAGE_FS": {
+        "accept_rate": 0.7888888888888889,
+        "good_skill_rate": 0.7777777777777778,
+        "fdr_false_pub_rate": 0.014084507042253521,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9756849892405878,
+        "mean_probes": 113.09027777777777,
+        "mean_demos": 7.190277777777778
+      },
+      "B6_PAGE_FS_BH": {
+        "accept_rate": 0.63125,
+        "good_skill_rate": 0.6208333333333333,
+        "fdr_false_pub_rate": 0.0165016501650165,
+        "unsafe_pub_rate": 0.0,
+        "mean_q_published": 0.9761727990519973,
+        "mean_probes": 104.23611111111111,
+        "mean_demos": 6.670833333333333
+      }
+    }
+  },
+  "retraction": {
+    "cusum_mean_delay": 8.31,
+    "cusum_mean_exposure": 3.716666666666667,
+    "no_monitor_mean_exposure": 54.29333333333334,
+    "cusum_false_alarm_rate_h0": 0.05333333333333334,
+    "threshold_h": 6.0
+  }
+}

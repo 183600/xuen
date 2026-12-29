@@ -1,0 +1,114 @@
+{
+  "results": {
+    "P1_fixed|fixed_only": {
+      "success_rate": 0.075,
+      "avg_travel": 0.0,
+      "avg_margin": 0.1695165903734012,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 54,
+      "n_tasks": 80
+    },
+    "P1_fixed|nav_then_manip": {
+      "success_rate": 0.075,
+      "avg_travel": 0.0,
+      "avg_margin": 0.2050493400150002,
+      "stability_violations": 21,
+      "collisions": 31,
+      "reach_failures": 68,
+      "n_tasks": 80
+    },
+    "P1_fixed|mgm": {
+      "success_rate": 0.075,
+      "avg_travel": 0.0,
+      "avg_margin": 0.1695165903734012,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 54,
+      "n_tasks": 80
+    },
+    "P1_fixed|mgm_no_stability": {
+      "success_rate": 0.075,
+      "avg_travel": 0.0,
+      "avg_margin": 0.1695165903734012,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 54,
+      "n_tasks": 80
+    },
+    "P2_wheeled|fixed_only": {
+      "success_rate": 0.0,
+      "avg_travel": 0.0,
+      "avg_margin": 0.0,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 73,
+      "n_tasks": 80
+    },
+    "P2_wheeled|nav_then_manip": {
+      "success_rate": 0.05,
+      "avg_travel": 1.0309932006417548,
+      "avg_margin": 0.09302960266888233,
+      "stability_violations": 74,
+      "collisions": 38,
+      "reach_failures": 13,
+      "n_tasks": 80
+    },
+    "P2_wheeled|mgm": {
+      "success_rate": 0.825,
+      "avg_travel": 1.282619892003321,
+      "avg_margin": 0.11916651917893036,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 0,
+      "n_tasks": 80
+    },
+    "P2_wheeled|mgm_no_stability": {
+      "success_rate": 0.825,
+      "avg_travel": 1.282619892003321,
+      "avg_margin": 0.11916651917893036,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 0,
+      "n_tasks": 80
+    },
+    "P3_torso|fixed_only": {
+      "success_rate": 0.0,
+      "avg_travel": 0.0,
+      "avg_margin": 0.0,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 59,
+      "n_tasks": 80
+    },
+    "P3_torso|nav_then_manip": {
+      "success_rate": 0.0,
+      "avg_travel": 0.0,
+      "avg_margin": 0.0,
+      "stability_violations": 80,
+      "collisions": 37,
+      "reach_failures": 0,
+      "n_tasks": 80
+    },
+    "P3_torso|mgm": {
+      "success_rate": 0.9375,
+      "avg_travel": 1.4453403350713534,
+      "avg_margin": 0.08359455388555803,
+      "stability_violations": 0,
+      "collisions": 0,
+      "reach_failures": 0,
+      "n_tasks": 80
+    },
+    "P3_torso|mgm_no_stability": {
+      "success_rate": 0.9125,
+      "avg_travel": 1.4374619796030144,
+      "avg_margin": 0.08341906221118976,
+      "stability_violations": 6,
+      "collisions": 0,
+      "reach_failures": 0,
+      "n_tasks": 80
+    }
+  },
+  "seed": 0,
+  "n_tasks": 80
+}

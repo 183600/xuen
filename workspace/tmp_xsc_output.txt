@@ -1,0 +1,35 @@
+========================================================================
+[自检 1] 单块解释证书与精确 Shapley 归因
+  chosen={'material': 'soft_gripper', 'horizon': 'adaptive', 'interaction': 'ASK', 'joint': 'emotional'}
+  expected_score=0.8351 achieved=0.8351 binding=deadline
+  attribution={'material': 0.0, 'horizon': 0.0389, 'interaction': 0.0113, 'joint': 0.0036} sum=0.0538
+  counterfactual={'material': 0.0072, 'horizon': 0.0389, 'interaction': 0.0113, 'joint': 0.0036}
+  rejected={'material': 0.0072, 'horizon': 0.0389, 'interaction': 0.0113, 'joint': 0.0036}
+  verifier={'efficiency': True, 'binding_min': True, 'range': True, 'score_match': True, 'completeness': True, 'counterfactual': True}
+========================================================================
+[自检 2] 精确 Shapley vs 蒙特卡洛近似（6 块决策，含成对交互）与耗时
+  K=256   max_abs_err=0.0026 time=2.680ms (exact 0.629ms)
+  K=1024  max_abs_err=0.0022 time=10.534ms (exact 0.629ms)
+  K=4096  max_abs_err=0.0009 time=42.158ms (exact 0.629ms)
+  efficiency_gap=0.00e+00
+========================================================================
+[自检 3] EVSI（步骤分单位）ASK 区域
+  低不确定: LAN net=0.0000->ACT; Congested net=0.0000->ACT; deadline_infeasible=0.00->infeasible_deadline
+  中不确定: LAN net=0.0708->ASK; Congested net=0.0608->ASK; deadline_infeasible=0.00->infeasible_deadline
+  高不确定: LAN net=0.0804->ASK; Congested net=0.0704->ASK; deadline_infeasible=0.00->infeasible_deadline
+========================================================================
+[自检 4] 校准 ECE（测试集，5 bins）
+  ECE before=0.0804 after=0.0199
+========================================================================
+[自检 5] 最小回滚 vs 全量回滚（保留步骤分）
+  {'prefix_credit': 2.55, 'minimal_final': 5.05, 'full_restart_final': 2.5, 'preserved_credit': 2.55}
+========================================================================
+[自检 6] B1-B4 合成对照实验（200 episodes, seed=7）
+  B1 旧基线（无步骤分/无可解释性）: avg_score=3.9127 score100=65.82 sound=0.000 complete=0.000 cf=0.000 harmful_ask=0.000 hack=0.000 verified=0.845 task_success=0.370 extra_steps=1118
+  B2 仅步骤分（无证书/无EVSI门控）: avg_score=4.1108 score100=69.15 sound=0.000 complete=0.000 cf=0.000 harmful_ask=0.000 hack=0.258 verified=0.732 task_success=0.200 extra_steps=319
+  B3 仅可解释性（无步骤分优化/无最小回滚）: avg_score=4.3027 score100=72.37 sound=1.000 complete=1.000 cf=1.000 harmful_ask=0.000 hack=0.000 verified=0.845 task_success=0.370 extra_steps=1118
+  B4 完整 XSC-EMBC: avg_score=4.5178 score100=75.99 sound=1.000 complete=1.000 cf=1.000 harmful_ask=0.000 hack=0.000 verified=0.858 task_success=0.410 extra_steps=169
+========================================================================
+[自检 7] 删除检验：移除最大归因因子 vs 随机因子的步骤分下降
+  attribution={'material': 0.0, 'horizon': 0.0389, 'interaction': 0.0113, 'joint': 0.0036}
+  top_factor=horizon drop_top=0.0389 mean_other_drop=0.0050 ratio=7.81x
