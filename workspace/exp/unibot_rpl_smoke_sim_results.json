@@ -1,0 +1,219 @@
+{
+  "part_a": {
+    "modes": [
+      "port_bind",
+      "schema",
+      "nan",
+      "timeout",
+      "camera_drop",
+      "reset_leak",
+      "dependency",
+      "watchdog"
+    ],
+    "p_naive": {
+      "port_bind": 0.01,
+      "schema": 0.01,
+      "nan": 0.01,
+      "timeout": 0.01,
+      "camera_drop": 0.005,
+      "reset_leak": 0.005,
+      "dependency": 0.005,
+      "watchdog": 0.005
+    },
+    "p_hardened": {
+      "port_bind": 0.001,
+      "schema": 0.0005,
+      "nan": 0.0005,
+      "timeout": 0.001,
+      "camera_drop": 0.0005,
+      "reset_leak": 0.0005,
+      "dependency": 0.0002,
+      "watchdog": 0.0005
+    },
+    "P_valid_naive": 0.9415276995038675,
+    "P_valid_hardened": 0.9953093895570598,
+    "zero_prob_naive": 0.0584723004961325,
+    "zero_prob_hardened": 0.0046906104429401685,
+    "effective_score_naive": 0.23538192487596687,
+    "effective_score_hardened": 0.24882734738926496,
+    "relative_gain_pp": 1.3445422513298082,
+    "relative_gain_pct": 5.712172895341505,
+    "base_score": 0.25
+  },
+  "part_b": {
+    "assumptions": {
+      "sd": 0.35,
+      "K_full": 512,
+      "z_full": 1.6448536269514715,
+      "z_smoke": 0.5
+    },
+    "rows": {
+      "16": {
+        "eps": {
+          "null": {
+            "smoke_pass": 0.3085375387259869,
+            "full_pass": 0.050000000000000155,
+            "overall_accept": 0.015426876936299391,
+            "false_reject": null,
+            "expected_episodes": 173.97121982770528
+          },
+          "small_pos": {
+            "smoke_pass": 0.4375661310122362,
+            "full_pass": 0.6158652656327773,
+            "overall_accept": 0.2694817815077575,
+            "false_reject": 0.7305182184922425,
+            "expected_episodes": 240.03385907826492
+          },
+          "medium_pos": {
+            "smoke_pass": 0.5284716645164785,
+            "full_pass": 0.9438154957026075,
+            "overall_accept": 0.49877974601040226,
+            "false_reject": 0.5012202539895978,
+            "expected_episodes": 286.577492232437
+          },
+          "large_pos": {
+            "smoke_pass": 0.7398415997463167,
+            "full_pass": 0.9999992826500841,
+            "overall_accept": 0.7398410690210073,
+            "false_reject": 0.2601589309789927,
+            "expected_episodes": 394.79889907011415
+          },
+          "neg": {
+            "smoke_pass": 0.199654172441874,
+            "full_pass": 0.00016896160672397187,
+            "overall_accept": 3.3733889764923974e-05,
+            "false_reject": null,
+            "expected_episodes": 118.22293629023949
+          }
+        },
+        "mix_expected_episodes": 207.75310154912478,
+        "speedup_vs_always_full": 2.4644638091187954
+      },
+      "32": {
+        "eps": {
+          "null": {
+            "smoke_pass": 0.3085375387259869,
+            "full_pass": 0.050000000000000155,
+            "overall_accept": 0.015426876936299391,
+            "false_reject": null,
+            "expected_episodes": 189.97121982770528
+          },
+          "small_pos": {
+            "smoke_pass": 0.49396551857954074,
+            "full_pass": 0.6158652656327773,
+            "overall_accept": 0.3042162053134215,
+            "false_reject": 0.6957837946865786,
+            "expected_episodes": 284.91034551272486
+          },
+          "medium_pos": {
+            "smoke_pass": 0.6210052628099737,
+            "full_pass": 0.9438154957026075,
+            "overall_accept": 0.5861143899529233,
+            "false_reject": 0.4138856100470767,
+            "expected_episodes": 349.95469455870654
+          },
+          "large_pos": {
+            "smoke_pass": 0.8678411627258114,
+            "full_pass": 0.9999992826500841,
+            "overall_accept": 0.8678405401800262,
+            "false_reject": 0.1321594598199738,
+            "expected_episodes": 476.3346753156154
+          },
+          "neg": {
+            "smoke_pass": 0.16234317425540312,
+            "full_pass": 0.00016896160672397187,
+            "overall_accept": 2.7429763562862658e-05,
+            "false_reject": null,
+            "expected_episodes": 115.1197052187664
+          }
+        },
+        "mix_expected_episodes": 237.96626224700566,
+        "speedup_vs_always_full": 2.1515654999386054
+      },
+      "64": {
+        "eps": {
+          "null": {
+            "smoke_pass": 0.3085375387259869,
+            "full_pass": 0.050000000000000155,
+            "overall_accept": 0.015426876936299391,
+            "false_reject": null,
+            "expected_episodes": 221.97121982770528
+          },
+          "small_pos": {
+            "smoke_pass": 0.5736655875832672,
+            "full_pass": 0.6158652656327773,
+            "overall_accept": 0.35330070948135217,
+            "false_reject": 0.6466992905186478,
+            "expected_episodes": 357.71678084263283
+          },
+          "medium_pos": {
+            "smoke_pass": 0.7398415997463167,
+            "full_pass": 0.9438154957026075,
+            "overall_accept": 0.69827396620598,
+            "false_reject": 0.30172603379401997,
+            "expected_episodes": 442.79889907011415
+          },
+          "large_pos": {
+            "smoke_pass": 0.9629272344442965,
+            "full_pass": 0.9999992826500841,
+            "overall_accept": 0.9629265436885258,
+            "false_reject": 0.037073456311474184,
+            "expected_episodes": 557.0187440354798
+          },
+          "neg": {
+            "smoke_pass": 0.11786757548842475,
+            "full_pass": 0.00016896160672397187,
+            "overall_accept": 1.991509493518329e-05,
+            "false_reject": null,
+            "expected_episodes": 124.34819865007347
+          }
+        },
+        "mix_expected_episodes": 288.2195236004279,
+        "speedup_vs_always_full": 1.7764237259298552
+      },
+      "128": {
+        "eps": {
+          "null": {
+            "smoke_pass": 0.3085375387259869,
+            "full_pass": 0.050000000000000155,
+            "overall_accept": 0.015426876936299391,
+            "false_reject": null,
+            "expected_episodes": 285.9712198277053
+          },
+          "small_pos": {
+            "smoke_pass": 0.6807319087571737,
+            "full_pass": 0.6158652656327773,
+            "overall_accept": 0.41923913781144434,
+            "false_reject": 0.5807608621885556,
+            "expected_episodes": 476.53473728367294
+          },
+          "medium_pos": {
+            "smoke_pass": 0.8678411627258114,
+            "full_pass": 0.9438154957026075,
+            "overall_accept": 0.8190819371891889,
+            "false_reject": 0.18091806281081113,
+            "expected_episodes": 572.3346753156154
+          },
+          "large_pos": {
+            "smoke_pass": 0.9968571032994789,
+            "full_pass": 0.9999992826500841,
+            "overall_accept": 0.9968563882041196,
+            "false_reject": 0.0031436117958804077,
+            "expected_episodes": 638.3908368893332
+          },
+          "neg": {
+            "smoke_pass": 0.07081521961973691,
+            "full_pass": 0.00016896160672397187,
+            "overall_accept": 1.1965053287461684e-05,
+            "false_reject": null,
+            "expected_episodes": 164.2573924453053
+          }
+        },
+        "mix_expected_episodes": 371.8802564740783,
+        "speedup_vs_always_full": 1.3767872617235561
+      }
+    },
+    "always_full_episodes": 512
+  },
+  "note": "synthetic parameters; paired episode-level score difference sd=0.35"
+}
