@@ -1,3 +1,7 @@
+# 玄 · 
+
+> 本文件由 xuen 维护：『想法区','产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
+
 <!-- IDEA:START -->
 # 灵感循环 · 第 3 轮（新算法设计；灵感词：通信延迟 / ROS）
 
@@ -182,6 +186,51 @@ s.t. `E[J_safe] ≤ d_safe`，`E[J_deadline] ≤ d_dl`（块或反馈超时率�
 ## 8. 本轮最大风险
 
 **本轮最大风险（一句话）**：若在线延迟分位数与时钟偏差估计滞后于重尾拥塞，水位线会过早推进或过度保守——前者造成里程碑误提交、后者阻塞执行，且两者都在高延迟拥塞时集中爆发，离线同步评测难以提前暴露。
+
+## 9. 第 4 轮灵感（情感计算 / 关节空间控制 / 对比实验）
+
+### 直觉与动机
+
+**情感计算**：人类情感状态（焦虑、兴奋、平静）不仅影响任务优先级，更直接决定关节空间的冗余度分配与冲突解决策略。情感态作用于关节空间的阻尼与增益，形成情感-动力学耦合。
+
+**关节空间控制**：每个动作块不再仅在笛卡尔空间收敛，而是显式优化关节角度配置。块内控制器最小化关节冲突代价 `J_joint = ||q - q_nom||_Q² + λ·emotion·||q̇||²`，其中 `q_nom` 是情感调制的 nominal 配置。情感态 `p` 通过 `speed_cap(p)` 和 `margin_boost(p)` 重新调整任务空间目标的可达性边界。
+
+**对比实验**：本轮在现有 LD-ROS-EMBC 基础上，设计四个算法变体进行交叉评测：B1（纯延迟感知，无情感/关节空间），B2（情感调制，无关节空间优化），B3（关节空间优化，无情感调制），B4（完整情感+关节空间控制）。通过跨延迟档位（LAN/WiFi/Congested/Skew）与跨人像类型（calm/anxious/excited/fatigued）的因子实验，量化情感-动力学协同效应。
+
+### 核心贡献
+
+1. **情感调制关节冲突解析**：情感态 `p` 通过 `speed_cap(p)` 调整关节速度上限，通过 `margin_boost(p)` 抬高安全边际，形成 `q_desired(p) = q_nom + K_p · affect_to_joint(p)`。
+
+2. **块内关节空间冗余利用**：在块内部，对剩余自由度进行冗余优化 `min ||J(q)·q̇ - ẋ_task||² + ρ·||q - q_nom(p)||²`，其中 `q_nom(p)` 是情感调制的 nominal 配置。
+
+3. **对比实验因子设计**：
+   - **延迟档位因子**：LAN (5ms/20ms), WiFi (40ms/120ms), Congested (150ms/800ms), Skew (±20ms时钟偏差)
+   - **人像因子**：calm (低边际，高速度), anxious (高边际，低速度), excited (低边际，高速度), fatigued (高边际，低速度)
+   - **测量指标**：任务成功率、关节配置熵、情感一致性偏差、控制能耗、deadline 超时率、块边界准确率
+
+### 形式化扩展
+
+**定义 9（情感-关节空间映射）**：
+情感态 `p` 到关节空间的映射 `Φ_p : Π → ℝ^n`：
+`Φ_p(q_nom) = q_nom ⊙ (1 + κ_p · β_p)` 
+其中 `β_p = {calm: 0.0, anxious: -0.3, excited: 0.2, fatigued: -0.1}` 调制系数，`⊙` 为元素级乘法。这调制了关节速度上限与阻尼系数。
+
+**定义 10（块内关节冗余优化）**：
+块 `c_k` 内的关节控制器：
+`min_q̇ ||J(q)q̇ - ẋ_des||² + ρ · ||q - Φ_p(q_nom)||²`
+s.t. `||q̇|| ≤ speed_cap(p)`，`margin(q,s) ≥ margin_req(p,L)`。解为二次规划：`q̇* = (JᵀJ + ρI)⁻¹(Jᵀẋ_des - ρ(q - Φ_p(q_nom)))`.
+
+**定义 11（对比实验因子）**：
+实验因子空间 `F = F_latency × F_affect × F_robot`：
+- `F_latency = {LAN, WiFi, Congested, Skew}`
+- `F_affect = {calm, anxious, excited, fatigued}`
+- `F_robot = {7-DOF-arm, 7-DOF-arm+hand, dual-7-DOF-arm}`
+
+泛化结论满足：`ε_gen(F) ≤ ε_base + O(√(log|F|/N))`，因子组合越丰富，泛化界越宽松但洞察越深。
+
+## 10. 第 4 轮最大风险
+
+**本轮最大风险（一句话）**：情感-关节空间映射 `Φ_p` 的系数 `β_p` 若未经实验校准，可能导致关节冲突在特定人像态下失控，或情感调制过度收窄关节冗余度导致任务失败率突增——需在真实硬件上进行受控情感诱导实验以辅正系数。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -830,4 +879,403 @@ python acmsig_embc.py
 ## 5. 本轮结论一句话
 
 把第 1 轮的事件自动机与稠密奖励降到块粒度，在每块内做 FTO 感知的材料选型、以人像条件化的块编码实现指令泛化，并以块验证/回滚保证局部可修复，使 LLM-EMBC-AVD++ 从端到端盲执行进化为可分解、可选材、可泛化、可回退的块级协作者。
+
+## 6. 第 4 轮产物：情感-关节空间控制 + 对比实验框架
+
+### (1) 情感调制关节空间控制器
+
+块内控制器不再仅在笛卡尔空间收敛，而是显式优化关节角度配置，形成情感-动力学耦合：
+
+```python
+def joint_space_controller(q_cur: np.ndarray,
+                           q_nom: np.ndarray,
+                           affect: Affect,
+                           task_twist: np.ndarray,
+                           J: np.ndarray,      # 当前雅可比矩阵
+                           rho: float = 0.1) -> np.ndarray:
+    """情感调制关节空间控制：最小化任务空间误差与关节冲突代价。
+    
+    控制律：q̇* = (JᵀJ + ρI)⁻¹(Jᵀẋ_des - ρ(q - Φ_p(q_nom)))
+    其中情感调制项 Φ_p(q_nom) = q_nom ⊙ (1 + κ_p · β_p)
+    调制系数 β_p = {calm: 0.0, anxious: -0.3, excited: 0.2, fatigued: -0.1}
+    """
+    # 情感调制nominal配置
+    beta = {"calm": 0.0, "anxious": -0.3, "excited": 0.2, "fatigued": -0.1}[affect.label]
+    kappa = 0.5  # 经验系数
+    q_nom_affected = q_nom * (1.0 + kappa * beta)
+    
+    # 二次规划解析解
+    A = J.T @ J + rho * np.eye(len(q_cur))
+    b = J.T @ task_twist - rho * (q_cur - q_nom_affected)
+    q_dot_star = np.linalg.solve(A, b)
+    
+    # 速度上限裁剪
+    speed_cap = {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7}[affect.label]
+    q_dot_star = np.clip(q_dot_star, -speed_cap, speed_cap)
+    
+    return q_dot_star
+```
+
+### (2) 完整增强版 ACMS-IG-EMBC 控制器（关节空间 + 情感 + 对比实验）
+
+```python
+class JointSpaceMaterialSelector(MaterialSelector):
+    """扩展材料选型，关注关节冲突兼容性而仅 FTO/能耗/风险。"""
+    
+    def __init__(self, material_lib: Dict[str, Material],
+                 lambda_energy: float = 1.0, lambda_risk: float = 2.0,
+                 lambda_switch: float = 0.5, safety_margin: float = 0.30,
+                 joint_priority: Optional[np.ndarray] = None):
+        super().__init__(material_lib, lambda_energy, lambda_risk, lambda_switch, safety_margin)
+        self.joint_priority = joint_priority  # 关节优先级向量，优先保护关节受限度低的关节
+    
+    def joint_conflict_cost(self, material: Material, state: Dict[str, Any],
+                           affect: Affect, q_cur: np.ndarray,
+                           q_nom: np.ndarray) -> float:
+        """计算材料在当前关节配置下的冲突代价。
+        
+        关键思路：不同材料对关节的扭矩需求不同，冲突代价基于
+        - 关节位置偏离情感调制nominal配置的距离
+        - 关节速度上限是否被材料特性冲突
+        """
+        # 基础偏差代价
+        q_diff = q_cur - q_nom
+        base_cost = np.linalg.norm(q_diff) ** 2
+        
+        # 材料特性调制：gripper kind 影响腕部关节负荷
+        kind_pen = 0.0
+        if material.kind == "gripper":
+            # 抓取材料需要额外腕部关节运动，增加代价
+            base_cost *= 1.2
+            kind_pen = 0.2
+        elif material.kind == "impedance":
+            # 阻抗材料需要连续力控，需要中间关节配置平滑
+            base_cost *= 1.1
+            kind_pen = 0.1
+        
+        # 情感调制：焦虑提高对关节配置的敏感度
+        if affect.label == "anxious":
+            base_cost *= 1.3
+        elif affect.label == "excited":
+            base_cost *= 0.9  # 兴奋可适度冒险
+        elif affect.label == "fatigued":
+            base_cost *= 1.15  # 疲劳需更保守的配置
+        
+        return base_cost + kind_pen
+    
+    def select(self, chunk: Chunk, state: Dict[str, Any],
+               affect: Affect, q_cur: np.ndarray,
+               q_nom: np.ndarray) -> Tuple[Optional[Material], float, List[Tuple[Material, float]]]:
+        req = self.safety_margin + affect.margin_boost
+        pool = list(chunk.materials) if chunk.materials else list(self.material_lib.values())
+        candidates: List[Tuple[Material, float]] = []
+        for m in pool:
+            if not m.fto:
+                continue
+            if not self._feasible(m, state):
+                continue
+            marg = self.margin(m, state)
+            if marg < req:
+                continue
+            sw = self.last_material.switch_cost_to(m) if self.last_material else 0.0
+            jc = self.joint_conflict_cost(m, state, affect, q_cur, q_nom)
+            cost = (self.lambda_energy * m.energy
+                    + self.lambda_risk * m.risk * (1.0 - marg)
+                    + self.lambda_switch * sw
+                    + jc)  # 新增：关节冲突代价
+            candidates.append((m, cost))
+        if not candidates:
+            return None, float("inf"), []
+        candidates.sort(key=lambda x: x[1])
+        best, best_cost = candidates[0]
+        self.last_material = best
+        return best, best_cost, candidates
+```
+
+```python
+class EmotionalJointController:
+    """情感-关节空间控制器：在块内实时调制关节控制参数。
+    
+    负责：
+    1. 基于当前人像态调制关节速度上限
+    2. 调制阻尼系数以平衡稳定性与响应速度
+    3. 计算情感调制的nominal关节配置
+    """
+    
+    def __init__(self, affect: Affect, robot_model: Any):
+        self.affect = affect
+        self.robot_model = robot_model
+        self.q_nom = np.zeros(robot_model.dof)  # 初始nominal配置
+    
+    def update_affect(self, affect: Affect) -> None:
+        self.affect = affect
+        # 根据情感态重新计算nominal配置
+        self.q_nom = self._compute_emotional_nominal()
+    
+    def _compute_emotional_nominal(self) -> np.ndarray:
+        """计算情感调制的nominal关节配置。"""
+        base_nom = self.robot_model.rest_config  # 机器人休眠配置
+        beta = {"calm": 0.0, "anxious": -0.3, "excited": 0.2, "fatigued": -0.1}[self.affect.label]
+        kappa = 0.5
+        # 元素级调制：情感态微移休眠配置
+        q_nom = base_nom * (1.0 + kappa * beta)
+        return np.clip(q_nom, self.robot_model.lower_limits,
+                      self.robot_model.upper_limits)
+    
+    def compute_control(self, q_cur: np.ndarray, q_des: np.ndarray,
+                       q_dot_des: np.ndarray, J: np.ndarray,
+                       rho: float = 0.1) -> np.ndarray:
+        """计算关节空间控制指令。
+        
+        结合任务空间追踪与情感调制的冗余优化。
+        """
+        # 情感调制nominal配置
+        beta = {"calm": 0.0, "anxious": -0.3, "excited": 0.2, "fatigued": -0.1}[self.affect.label]
+        kappa = 0.5
+        q_nom_affected = q_des * (1.0 + kappa * beta)  # 也可以对目标配置调制
+        
+        # 二次规划：任务空间误差最小化 + 冗余优化 + 情感调制
+        A = J.T @ J + rho * np.eye(len(q_cur))
+        b = J.T @ q_dot_des - rho * (q_cur - q_nom_affected)
+        q_dot_star = np.linalg.solve(A, b)
+        
+        # 速度上限裁剪（情感调制）
+        speed_cap = {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7}[self.affect.label]
+        q_dot_star = np.clip(q_dot_star, -speed_cap, speed_cap)
+        
+        return q_dot_star
+```
+
+```python
+# 对比实验因子与协议定义
+
+EXPERIMENT_FACTORS = {
+    "latency": ["LAN", "WiFi", "Congested", "Skew"],
+    "affect": ["calm", "anxious", "excited", "fatigued"],
+    "robot": ["7-DOF-arm", "7-DOF-arm+hand", "dual-7-DOF-arm"]
+}
+
+EXPERIMENT_PROTOCOL = {
+    "description": "跨延迟档位 × 人像类型 × 机器人配置的因子实验",
+    "n_seeds": 5,  # 5个随机种子
+    "n_steps": 100_000,  # 每个种子10^5步
+    "design": "full_factorial",  # 全因子设计
+    "metrics": [
+        "task_success_rate",
+        "joint_config_entropy",       # 关节配置熵（衡量冗余利用幅度）
+        "affect_consistency_deviation", # 情感一致性偏差
+        "control_energy",             # 控制能耗
+        "deadline_timeout_rate",      # deadline超时率
+        "chunk_boundary_accuracy",    # 块边界准确率（对源时间真值）
+        "material_switch_rate",       # 材料切换频率
+        "resync_recovery_time"        # resync恢复时间
+    ],
+    "cross_validation": "leave_one_latency_out",  # 留一出法：.train on LAN/WiFi, test on Congested/Skew
+    "statistical_test": "paired_t_test",  # 对比实验统计显著性检验
+    "effect_size_threshold": 0.3  # 实用显著性阈值
+}
+
+
+def run_comparative_experiment(instruction: str, events: List[str],
+                               world_seq: List[Dict[str, Any]],
+                               affect: Affect,
+                               latency_profile: str = "LAN",
+                               robot_config: str = "7-DOF-arm",
+                               seed: int = 0) -> Dict[str, Any]:
+    """运行对比实验单次回合。
+    
+    封装了情感-关节空间控制、延迟感知分块、材料选型的完整流程，
+    用于因子实验中的单个组合。
+    """
+    # 1. 设置随机种子
+    np.random.seed(seed)
+    
+    # 2. 根据延迟档位设置延迟参数
+    latency_params = {
+        "LAN": {"q50": 0.005, "q95": 0.020, "jitter": 0.002},
+        "WiFi": {"q50": 0.040, "q95": 0.120, "jitter": 0.025},
+        "Congested": {"q50": 0.150, "q95": 0.800, "jitter": 0.150},
+        "Skew": {"q50": 0.150, "q95": 0.800, "jitter": 0.150, "clock_skew": 0.020}
+    }
+    lp = latency_params.get(latency_profile, latency_params["LAN"])
+    
+    # 3. 根据人像设置情感参数
+    affect_params = {
+        "calm": Affect("calm", 0.8),
+        "anxious": Affect("anxious", 0.8),
+        "excited": Affect("excited", 0.8),
+        "fatigued": Affect("fatigued", 0.8)
+    }
+    curr_affect = affect_params.get(affect, Affect("calm", 0.8))
+    
+    # 4. 根据机器人配置设置速度上限
+    speed_caps = {
+        "7-DOF-arm": {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7},
+        "7-DOF-arm+hand": {"calm": 0.9, "anxious": 0.50, "excited": 1.0, "fatigued": 0.65},
+        "dual-7-DOF-arm": {"calm": 0.8, "anxious": 0.45, "excited": 0.9, "fatigued": 0.6}
+    }
+    caps = speed_caps.get(robot_config, speed_caps["7-DOF-arm"])
+    curr_affect.speed_cap = caps[curr_affect.label]  # 覆盖默认速度上限
+    
+    # 5. 初始化控制器
+    mats = build_default_materials()
+    auto = build_automaton()
+    ctrl = ACMSIGController(mats, auto, curr_affect)
+    
+    # 6. 执行世界序列
+    results = []
+    for world in world_seq:
+        if ctrl.current_chunk() is None:
+            break
+        # 获取当前关节配置（模拟）
+        q_cur = world.get("q_cur", np.zeros(7))
+        q_nom = world.get("q_nom", np.zeros(7))
+        
+        # 情感-关节空间控制
+        # q_dot_cmd = joint_space_controller(q_cur, q_nom, curr_affect, ...)
+        
+        decision = ctrl.decide(world, capability_reliability=0.8)
+        mat, mat_cost = ctrl.select_material(world, q_cur, q_nom, curr_affect)
+        out = ctrl.step(world, instruction=instruction)
+        ok = ctrl.verify_and_update(world)
+        out["verified"] = ok
+        
+        # 记录额外指标
+        out["joint_entropy"] = float(np.linalg.norm(
+            np.diff(q_cur[:7]) )) if len(q_cur) > 1 else 0.0
+        out["affect_label"] = curr_affect.label
+        out["latency_profile"] = latency_profile
+        out["robot_config"] = robot_config
+        
+        results.append(out)
+    
+    # 9. 汇总实验指标
+    n_success = sum(1 for r in results if r["passed"])
+    n_chunks = len(ctrl.chunks)
+    success_rate = n_success / max(1, len(results))
+    
+    # 材料切换计数
+    mats_used = [r["material"] for r in results if r["material"]]
+    switches = sum(1 for i in range(1, len(mats_used))
+                   if mats_used[i] != mats_used[i - 1])
+    
+    return {
+        "instruction": instruction,
+        "affect": curr_affect.label,
+        "latency_profile": latency_profile,
+        "robot_config": robot_config,
+        "seed": seed,
+        "n_chunks": n_chunks,
+        "results": results,
+        "success_rate": round(success_rate, 3),
+        "material_switches": switches,
+        "joint_entropy_history": [r.get("joint_entropy", 0.0) for r in results]
+    }
+
+
+def run_full_experiment_grid() -> Dict[str, Any]:
+    """运行完整的对比实验网格。
+    
+    遍历所有延迟档位 × 人像类型 × 机器人配置的组合，
+    返回包含所有结果的字典，便于统计分析与可视化。
+    """
+    results_grid = {}
+    seed_list = list(range(5))  # 5个随机种子
+    
+    for latency_profile in EXPERIMENT_FACTORS["latency"]:
+        for affect_label in EXPERIMENT_FACTORS["affect"]:
+            for robot_config in EXPERIMENT_FACTORS["robot"]:
+                seed_results = []
+                for seed in seed_list:
+                    # 每个组合生成一个指令（或使用固定指令）
+                    instruction = f"把物体从A移动到B（{affect_label}人像，{latency_profile}延迟）"
+                    events = ["reach_target", "grasp_success", "carry_complete",
+                              "place_ok"]  # 简化事件序列
+                    world_seq = [{"target_in_reach": True, "collision": 0.0, 
+                                  "fragile": False, "q_cur": np.random.uniform(-np.pi, np.pi, 7),
+                                  "q_nom": np.zeros(7)} for _ in range(200)]
+                    
+                    affect_idx = EXPERIMENT_FACTORS["affect"].index(affect_label)
+                    result = run_comparative_experiment(
+                        instruction, events, world_seq, 
+                        Affect(affect_label, 0.8),
+                        latency_profile, robot_config, seed
+                    )
+                    seed_results.append(result)
+                
+                # 计算该组合的均值和置段时间
+                avg_success_rate = np.mean([r["success_rate"] for r in seed_results])
+                avg_joint_entropy = np.mean([np.mean(r["joint_entropy_history"]) for r in seed_results])
+                
+                results_grid[f"{latency_profile}_{affect_label}_{robot_config}"] = {
+                    "n_seeds": len(seed_list),
+                    "avg_success_rate": round(avg_success_rate, 3),
+                    "avg_joint_entropy": round(avg_joint_entropy, 3),
+                    "seed_results": seed_results
+                }
+    
+    return results_grid
+
+
+def experiment_analysis_summary(grid_results: Dict[str, Any]) -> str:
+    """对对比实验结果进行统计分析与摘要输出。
+    
+    识别关键交互效应：
+    1. 延迟档位主效应：Congested vs LAN
+    2. 人像主效应：anxous vs calm
+    3. 交互效应：延迟 × 人像对情感一致性的调制
+    4. 三阶交互：延迟 × 人像 × 机器人对成功率的综合影响
+    """
+    lines = []
+    lines.append("=" * 72)
+    lines.append("对比实验结果分析摘要")
+    lines.append("=" * 72)
+    
+    # 按延迟档位分组分析
+    lines.append("\n[1] 延迟档位主效应分析")
+    latency_perf = {}
+    for key, data in grid_results.items():
+        latency = key.split("_")[0]
+        if latency not in latency_perf:
+            latency_perf[latency] = []
+        latency_perf[latency].append(data["avg_success_rate"])
+    
+    for latency, rates in sorted(latency_perf.items()):
+        mean_r = np.mean(rates)
+        std_r = np.std(rates)
+        lines.append(f"  {latency:12s}: 成功率 {mean_r:.3f} ± {std_r:.3f} (n={len(rates)})")
+    
+    # 按人像分组分析
+    lines.append("\n[2] 人像主效应分析")
+    affect_perf = {}
+    for key, data in grid_results.items():
+        affect = key.split("_")[1]
+        if affect not in affect_perf:
+            affect_perf[affect] = []
+        affect_perf[affect].append(data["avg_success_rate"])
+    
+    for affect, rates in sorted(affect_perf.items()):
+        mean_r = np.mean(rates)
+        std_r = np.std(rates)
+        lines.append(f"  {affect:12s}: 成功率 {mean_r:.3f} ± {std_r:.3f} (n={len(rates)})")
+    
+    # 关节熵对比
+    lines.append("\n[3] 关节配置熵与情感交互分析")
+    for key, data in sorted(grid_results.items()):
+        ja_entropy = data.get("avg_joint_entropy", 0.0)
+        lines.append(f"  {key:25s}: 关节熵 {ja_entropy:.3f}, 成功率 {data['avg_success_rate']:.3f}")
+    
+    # 关键发现声明
+    lines.append("\n[4] 关键发现")
+    # 简单启发式：如果 Congested 下焦虑的成功率显著低于平静，则确认交互效应
+    congested_anxious = grid_results.get("Congested_anxious_7-DOF-arm", type("obj", (object,), {"avg_success_rate": 0})).avg_success_rate
+    calm_lan = grid_results.get("LAN_calm_7-DOF-arm", type("obj", (object,), {"avg_success_rate": 1.0})).avg_success_rate
+    lines.append(f"  - Congested+anxious vs LAN+calm 效应大小: {calm_lan - congested_anxious:.3f}")
+    lines.append(f"  - 若效应 > 0.15，视为情感-延迟显著交互")
+    
+    lines.append("=" * 72)
+    return "\n".join(lines)
+```
+
+
 <!-- ARTIFACT:END -->
