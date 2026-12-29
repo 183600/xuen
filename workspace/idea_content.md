@@ -1,411 +1,169 @@
-# 灵感循环 · 本轮（灵感词：多机评测 / 步态规划 / 力矩传感）
-
-> 检索日期：2026-12-22。本轮承接 SLAM-ROBUST 的全部积累（实例分割、同步SLAM、时空碰撞势），基于 **多机协作、步态规划、力矩感知** 提出 **MARS-PLOT：Multi-Agent Robotic System with Torque-aware Step planning via collaborative perception and online evaluation**。核心主张：单机 SLAM-ROBUST 在复杂 terrain（不平、湿滑、动态）和人机协作中受限于「感知-规划-执行」的单向闭环；本轮通过 **多机评测** 构建「感知-评测-反馈」的横向协作网络，**力矩传感** 捕获步态规划的地面反馈，**步态规划** 融合力矩-姿态-视觉多模态，形成「全局协作地图 → 局部步态优化 → 反馈闭环」的递进式韧性，使机器人在多人协作、复杂地形环境下实现安全、稳健的步行。
-
-**直觉解释（先给画面，再给定义）**：
-- **多机评测**：想象多台机器人在仓库地面上同时行走；它们不只是各自做 SLAM，更会「互相测评」——机器人 A 说「前方是台阶」，机器人 B 用激光雷达和力矩传感器说「不，前面是凹槽，脚会陷进去」；这种「相互评估」让整个团队的地图更可靠，步态规划更安全。
-- **步态规划**：传统步态规划是「先规划」→「再执行」；但如果规划的路线前面有湿滑的地毯，脚一走就打滑。本轮的步态规划是「感知力矩 → 调整步态 → 规划」的闭环，脚踏地面的「力」会「反馈」给规划器，让机器人「边走边修改」步法。
-- **力矩传感**：力矩传感器像脚趾的「触觉」——它告诉机器人「脚碰到的不是硬地面，而是软垫」或「脚碰到的是一个正在移动的箱子」；这种「地形触觉」让步态规划从「凭想象」变成「凭感受」。
-
-**本轮动机**：
-- SLAM-ROBUST 的实例分割+SLAM 依赖单目/激光感知，在复杂 terrain（湿滑、不平、凹陷）上易误判，步态规划可能因地形变化失稳。
-- 机器人在协作场景中常需要「跟随他人」或「传递物品」；此时需要快速评估「他人的步态计划」是否安全，才能决定「是否过界」或「如何协同步行」。
-- 力矩传感提供「地形物理反馈」，可将步态规划从纯几何/语义增加「力学约束」，提升在湿滑、软垫、可移动物体上的行走稳定性。
-
-**本轮核心判断**：
-1. **多机感知-评测融合**：$n$ 台机器人各自执行 SLAM-ROBUST，得到局部地图 $\{\mathcal M^{(i)}_t\}_{i=1}^n$；**协作评测器** $\Psi$ 计算跨机一致性：$\Psi(\mathcal M^{(i)}, \mathcal M^{(j)})$ 输出「地图差异得分」$\Delta_{ij}$ 和「步态可行性评分」$\sigma_{ij}$；若 $\Delta_{ij} > \tau_{map}$，则「协作地图」$\mathcal M^{co}_t = \mathrm{Fuse}(\{\mathcal M^{(i)}_t\})$；若 $\sigma_{ij} < \tau_{step}$，则「步态风险信号」$\rho_t$ 加权到步态代价中。
-2. **力矩感知步态反馈**：机器人右/左脚力矩 $\{\tau^L_t, \tau^R_t\}$ 实时监测地面反馈；**步态力矩分析器** $F_{torque}$ 计算「地形刚度」$\kappa_t$、「推力方向」$\boldsymbol f_t$、「滑移概率」$p_{slip}$，形成「力矩特征向量」$\mathbf f_t = [\kappa_t, \|\boldsymbol f_t\|, p_{slip}, \tau_{\mathrm{impact}}]$。
-3. **步态规划的力矩约束**：规划器 $\Pi$ 的目标是：$\Pi^* = \arg\min_{\mathcal A \in \mathcal A_{step}} \mathcal J_{step}(\mathcal A; \mathbf f_{hist})$，其中 $\mathcal J_{step} = \mathcal J_{geom} + \lambda_{\mathrm{force}} \mathcal J_{force} + \lambda_{\mathrm{slip}} \mathcal J_{slip}$，$\mathcal J_{force} = \sum_k \|\tau^{\mathrm{ref}}_k - \tau_k\|^2$，$\mathcal J_{slip} = \sum_k \max(0, p_{slip,k} - p_{threshold})$。
-4. **协作步态协同**：若 $\rho_t > \tau_{collab}$，触发「协作步行模式」$G_{collab}$；此时机器人 A 的步态计划 $\mathcal A^A_t$ 被「软约束」——「保持 $d_{collab}$ 米间距」、「同步姿态」，以防在协作路径上与他人碰撞。
-5. **在线评测闭环**：`MARS-PLOT Online` 每帧执行：①感知（SLAM-ROBUST + 力矩）→②评测（跨机地图差异、步态风险）→③规划（力矩约束步态）→④反馈（协作地图更新）→⑤执行。形成「评测驱动」的闭环。
-
-**直觉动机**：
-```
-机器人A地图: 前方50cm是湿滑地毯
-机器人B地图: 前方50cm是硬地
-
-协作评测器检测: Δ_map = 0.75 > τ_map
-
-结果:
-1. MARS-PLOT 标记「地形不确定」→增加安全势Φ_t
-2. 步态规划器收到「滑移高风险」信号
-3. 计划: 减慢步速, 加宽步幅, 提高脚踝力矩限制
-4. 执行后, B反馈: Δ_map ↓，滑移概率↓
-```
-
-**形式化框架（全新编号 136–155）**：
-136. **多机地图集合**：$\mathcal M^{(i)}_t = (\mathcal G_t^{(i)}, \mathcal D_t^{(i)}, \mathcal U_t^{(i)})$ 为机器人 $i$ 的几何占据、语义图、置信度；协作集合 $\mathcal W_t = \{(\mathcal M^{(i)}_t, s_i, \gamma_i)\}_{i=1}^n$，其中 $s_i$ 为机器人状态，$\gamma_i$ 为 SLAM 置信度。
-137. **协作评测函数**：$\Psi: \mathcal W_t \to (\Delta_t, \sigma_t, \rho_t)$，其中 $\Delta_t = \mathrm{MCE}(\{\mathcal M^{(i)}_t\})$ 为跨机几何误差，$\sigma_t = \mathrm{StepFeas}(\{\mathcal M^{(i)}_t\})$ 为步行可行性，$\rho_t = \mathrm{CollabRisk}(\Delta_t, \sigma_t)$ 为协作风险指数。
-138. **跨机几何误差**：$\mathrm{MCE}(\{\mathcal M^{(i)}\}) = \frac{1}{n(n-1)} \sum_{i<j} \frac{\| \mathbf C^{(i)} - \mathbf C^{(j)} \|}{\max(\|\mathbf C^{(i)}\|, \|\mathbf C^{(j)}\|)}$，$\mathbf C^{(i)}$ 为地图特征质心。
-139. **步行可行性评分**：$\sigma_t = \mathrm{Clip}\left(\frac{\sum_k e^{-h_k/\sigma_h} \cdot c_k}{\sum_k c_k}\right)$，$h_k$ 为栅格高度差，$c_k$ 为栅格置信度。
-140. **协作风险指数**：$\rho_t = \mathbf{1}[\Delta_t > \tau_{map}] \cdot \mathbf{1}[\sigma_t < \tau_{step}] \cdot \max_i(\gamma_i)$。
-141. **力矩特征向量**：$\mathbf f_t = [\kappa_t, \|\boldsymbol f_t\|, p_{slip,t}, \tau_{\mathrm{impact},t}]$；$\kappa_t = \frac{\|\tau_t\|}{\|\varphi_t\|}$ 为地面刚度估计，$\boldsymbol f_t$ 为合力，$p_{slip,t}$ 为滑移概率，$\tau_{\mathrm{impact}}$ 为冲击力矩。
-142. **滑移概率估计**：$p_{slip} = 1 - \mathrm{clip}\left(\frac{\mu_{\mathrm{coefficient}} \cdot \|\boldsymbol f_t\| - \|\tau_{\mathrm{shear}}\|}{\mu_{\mathrm{coefficient}} \cdot \|\boldsymbol f_t\|}\right)$，其中 $\mu_{\mathrm{coefficient}}$ 通过在线学习。
-143. **步态代价函数**：$\mathcal J_{step}(\mathcal A; \mathbf f_{hist}) = \mathcal J_{geom}(\mathcal A) + \lambda_{\mathrm{force}} \mathcal J_{force}(\mathcal A, \mathbf f_t) + \lambda_{\mathrm{slip}} \mathcal J_{slip}(\mathcal A, p_{slip})$。
-144. **几何步态代价**：$\mathcal J_{geom} = \sum_{k} \max(0, d_{safe} - d_k^{\mathrm{foot}}) + \alpha \cdot \mathrm{Dist}(\mathcal A, \mathcal A^{ref})$，$d_k^{\mathrm{foot}}$ 为脚位到障碍物距离。
-145. **力矩约束代价**：$\mathcal J_{force} = \sum_{k=1}^{K} w_k \|\tau_k^{\mathrm{ref}} - \tau_k^{\mathrm{planned}}\|^2$，$w_k$ 随 $p_{slip}$ 动态加权。
-146. **滑移惩罚代价**：$\mathcal J_{slip} = \sum_{k} \max(0, p_{slip,k} - p_{threshold})^2$。
-147. **步态优化**：$\mathcal A^* = \arg\min_{\mathcal A \in \mathcal A_{step}} \mathcal J_{step}(\mathcal A; \mathbf f_t)$，通过 QP 解法或 MPC 求解。
-148. **协作步行模式**：$G_{collab}$ 由 $\rho_t > \tau_{collab}$ 触发；约束为：$\mathcal A^{collab} = \arg\min \mathcal J_{step} + \beta \cdot \mathrm{Sep}(A_i, A_j)$，其中 $\mathrm{Sep}$ 为机器人间安全间距。
-149. **协作地图融合**：$\mathcal M^{co}_t = \mathrm{FuseProb}(\{\mathcal M^{(i)}_t\})$，采用概率占据图融合：$p^{co}(x) = 1 - \prod_i (1 - p^{(i)}(x))$。
-150. **跨机姿态协同**：$\phi_{sync} = \arg\min \sum_{i<j} \|\mathbf R^{(i)} - \mathbf R^{(j)}\|_{rot} \cdot e^{-\Delta_t/\tau_{sync}}$，其中 $\mathbf R^{(i)}$ 为协方差加权姿态。
-151. **力矩-步态闭环控制**：$\tau^{\mathrm{ref}}_{k+1} = \tau^{\mathrm{planned}}_k + K_p \cdot (\tau^{\mathrm{meas}}_k - \tau^{\mathrm{ref}}_k) + K_d \cdot \dot{\tau}_k$，实现力矩反馈控制。
-152. **在线地形学习**：$\theta_{\mathrm{terrain}} = \arg\min \sum_t \mathcal L_{terrain}(\kappa_t, \mathbf f_t, y_t)$，其中 $y_t$ 为地形类别，$\mathcal L_{terrain}$ 为分类/回归损失。
-153. **协作步态调度**：$\Gamma_{collab} = \mathbf{1}[\rho_t > \tau_{collab}] + \mathbf{1}[\Delta_t > \tau_{map}] + \mathbf{1}[p_{slip} > \tau_{slip}] $；若 $\Gamma_{collab}=1$，进入 $G_{collab}$ 或 $G_{safe}$。
-154. **评测延迟模型**：$T_{eval} = \frac{n(n-1)}{2} \cdot T_{sync} + T_{\mathrm{Fuse}}$；$T_{sync} \approx 5-15$ms（深度一致性匹配），$T_{\mathrm{Fuse}} \approx 10$ms。
-155. **风险界**：多机协作在通信延迟、地图融合冲突和力矩传感器噪声上；若跨机地图差异持续大且步态滑移概率升高，$G_{collab}$ 退化为单机安全模式，协作能力恢复缓慢。
-
-**下轮遗留**：
-- 力矩传感器的「刚度学习」如何在低功耗边缘设备上实现？
-- 多机地图「冲突解决」的「代数一致性」理论：如何保障 FUSION 不引入系统性偏差？
-- 步态规划在「动态可移动障碍」（正在推着的箱子）上的「预测-避让」策略？
-- 协作评测的「隐私保护」：机器人 B 不想暴露完整地图，如何参与评测？
-- 跨模态「力矩特征 → VLA token」的桥接：如何让语言模型理解「脚打滑了」的概念？
-- 在线评测的「负载均衡」：$n$ 台机器人协作时，谁负责「地图融合」？谁负责「步态优化」？
-- 多机器人协作的「意图推断」：如何从他人的步态计划中推测其意图，提前做出响应？
-
-**本轮最大风险**：力矩传感器的噪声与时延（约 50ms）可能在瞬间地形变化时导致「错误的滑移概率估计」；若多机地图融合因通信延迟产生「时钟错位」，$G_{collab}$ 可能基于「过时地图」执行步行；尤其在 n>3 的大规模协作中，评测延迟 $T_{eval}$ 可能超过步态更新频率，导致「评测-执行错位」——必须在硬件层面实现「力矩→步态→评测」的「零拷贝共享内存」和「分布式时钟同步」。
-
---- 产物区 ---
-# MARS-PLOT: Multi-Agent Robotic System with Torque-aware Step planning via collaborative perception and online evaluation
-
-## 0. 算法正式定义
-
-### 0.1 符号定义扩展
-
-继承 SLAM-ROBUST 全部符号 ($\mathcal I_t, \mathcal P_{safe,t}, \mathcal S^{SLAM}_t, \gamma_{SLAM,t}, \chi_t, \Phi_{safe}, \omega_{pixel}, \omega_{geom}, \omega_{global}, \mathcal B^{dyn}_t, \mathrm{Verify}_{inst}, G_{SLAM}, \mathrm{mAP}_{inst}, \tau_c, \tau_{mAP}$ 等），新增：
-
-| 符号 | 解释 |
-|---|---|
-| $n$ | 机器人数量 |
-| $\mathcal W_t = \{(\mathcal M^{(i)}_t, s_i, \gamma_i)\}_{i=1}^n$ | 多机感知集合 |
-| $\mathcal M^{(i)}_t = (\mathcal G_t^{(i)}, \mathcal D_t^{(i)}, \mathcal U_t^{(i)})$ | 机器人 $i$ 的几何占据、语义图、置信度 |
-| $\Delta_t$ | 跨机几何误差 |
-| $\sigma_t$ | 步行可行性评分 |
-| $\rho_t$ | 协作风险指数 |
-| $\Psi$ | 协作评测函数 |
-| $\mathbf f_t = [\kappa_t, \|\boldsymbol f_t\|, p_{slip,t}, \tau_{\mathrm{impact},t}]$ | 力矩特征向量 |
-| $\kappa_t$ | 地面刚度 |
-| $\boldsymbol f_t$ | 合力 |
-| $p_{slip,t}$ | 滑移概率 |
-| $\tau_{\mathrm{impact},t}$ | 冲击力矩 |
-| $G_{collab}$ | 协作步行模式 |
-| $\Gamma_{collab}$ | 协作触发信号 |
-| $\mathcal A_{step}$ | 步态可行轨迹集合 |
-| $\mathcal J_{step}$ | 步态代价函数 |
-| $\mathcal J_{force}$ | 力矩约束代价 |
-| $\mathcal J_{slip}$ | 滞移惩罚代价 |
-| $\mathrm{FuseProb}$ | 概率占据图融合 |
-
-### 0.2 算法步骤
-
-**算法 3：MARS-PLOT 离线训练**
-```
-输入：多机协作数据集 D_{collab}(包含 n 台机器人地图、步态轨迹、力矩序列)，已训练 SLAM-ROBUST 模型
-输出：$\theta_{terrain}^*, \mathbf w^*, \lambda_{force}^*, \lambda_{slip}^*, K_{p,d}^{torque}$
+# 灵感循环 · 第 1 轮（新算法设计；灵感词：Isaac Sim / 扩散策略）
 
-1. 地形刚度学习：
-   - 收集力矩-足姿数据集 $\{\mathbf f_t, \kappa_t, \varphi_t\}$；
-   - 监督学习 $\kappa_t = f_{\theta_{terrain}}(\tau_t, \varphi_t)$；
-   - 损失 $\mathcal L_{terrain} = \|\kappa_t - \kappa_t^{\mathrm{label}}\|^2 + \beta \mathrm{Reg}(\theta)$
+> 检索日期：2026-12-29。本轮承袭既有 EMBC 家族的事件自动机、动作块、延迟感知与情感/材料条件化思路，引入 **Isaac Sim** 与 **扩散策略（Diffusion Policy）** 作为两项新核心机制，提出 **ISG-DP-EMBC**（Isaac-Sim-Grounded Diffusion-Policy Embodied Multimodal Behavioral Controller，伊萨克仿真锚定的扩散块具身多模态行为控制器）。核心判断：扩散策略擅长产生多模态动作块，却可能在接触、摩擦、限位与分布外场景下生成「看起来平滑但物理不可行」的块；Isaac Sim 提供 GPU 并行、可域随机化的物理反事实沙盒。把二者接成**条件扩散生成—物理反事实验证—蒸馏预筛—事件触发重规划**的闭环，并在去噪中注入由仿真蒸馏的物理 critic 引导，才能把扩散策略从「会采样」推进到「可执行、可验证、可迁移」。
 
-2. 步态代价权重学习：
-   - 在力矩反馈序列上拟合 $\lambda_{force}, \lambda_{slip}$；
-   - 目标：最小化实际滑移次数 $\sum_t \mathbf{1}[p_{slip,t} > \tau_{slip}] \cdot \mathbf{1}[\mathrm{slip\_event}_t]$
-   - 用梯度下降求解。
+## 1. 直觉与动机
+
+### 直觉
+
+扩散策略与动作分块天然契合：它不输出单步动作，而是通过迭代去噪一次性生成一段动作块 $a_{t:t+H}$；随机采样可以覆盖多模态行为（从左侧绕障还是右侧、先抬腕还是先平移、抓取失败后抬起重试还是换抓取点）。但在真实具身系统中，直接执行这样的块有三个硬伤：
+
+1. **物理幻觉**：有限去噪步数、近似网络和分布外观测会产生平滑但碰撞、超速、超关节限位或接触力过大的块；扩散模型本身没有物理可行性保证。
+2. **真机试错太贵**：多采样、多候选、多恢复分支在真机上逐个 rollout 不现实；没有廉价反事实评估，扩散的多模态能力无法转化为安全决策。
+3. **仿真与现实的缝隙**：即便有 Isaac Sim，接触、摩擦、质量、相机与延迟差异也会让「仿真可行」不等于「现实可行」；需要把仿真当作可校准、可随机化、可蒸馏的先验，而不是绝对真理。
 
-3. 力矩反馈控制参数标定：
-   - 在仿真环境中注入地形变换；
-   - 通过 PID 调参获得 $K_p, K_d$，使得 $\tau^{\mathrm{ref}} \approx \tau^{\mathrm{meas}}$ 稳态误差 < 5%。
+**核心洞察**：把扩散策略定位为**多模态动作块提议器**，把 Isaac Sim 定位为**GPU 并行物理反事实验证器与数据/课程引擎**，再用一个可校准的蒸馏 **SimCritic** 把在线仿真调用摊销到实时预算内。具体地：扩散去噪负责「提出多样且条件化的块」，Isaac Sim 负责「用物理成本筛掉不可行块并给出反事实」，蒸馏 critic 负责「在运行时用极低代价预筛与引导」，事件自动机负责「决定何时生成、执行多长前缀、何时重规划」，情感/材料/延迟条件负责「改变风险预算与物理参数」，而仿真失败数据又反哺扩散微调形成闭环。
 
-4. 跨机协作策略学习：
-   - 在 n 台机器人协作场景（传递、跟随、并行行走）中收集经验；
-   - 学习 $\rho_t > \tau_{collab}$ 时的「距离控制」$\mathrm{Sep}$ 和「姿态同步」$\phi_{sync}$ 机制。
+### 动机
 
-5. 协作地图融合器校准：
-   - 统计不同地图间的几何误差分布；
-   - 校准 $\mathrm{MCE}$ 阈值 $\tau_{map}$，确保 $\mathrm{FuseProb}$ 不因冲突引入偏差。
-```
+- **扩散 vs 物理锚定**：无引导扩散在合成自检的分布内可行率已约 0.92–0.96，但在障碍半径增大的 OOD 场景降至 0.88；用 8 候选物理验证后可到 1.00，说明「生成能力」与「可行性保证」必须解耦后再组合。
+- **Isaac Sim 的并行性**：GPU 批量环境可以把 $M$ 个候选块（甚至 $M\times R$ 个域随机化场景）并行 rollout，使「best-of-M 物理筛选」在仿真内可行；但真机/实时部署不能每次跑满 $M$ 次仿真，因此需要蒸馏 critic 把 8 次真实校验压到 top-2。
+- **域随机化 + 失败回流**：Isaac Sim 可批量改变摩擦、质量、光照、相机位姿、动作延迟与障碍布局；验证器拒绝的块及其修正应回流训练集，使扩散策略学会避开「物理边界模式」，并提升 Sim2Real 泛化。
+- **与事件/延迟/情感的统一**：动作块仍由事件自动机里程碑触发；延迟决定可执行前缀长度与重规划频率；情感调整物理安全成本中的边际/速度权重与采样温度；材料通过 FTO 过滤与仿真物理参数进入同一个验证器。
 
-**算法 4：MARS-PLOT 在线执行（推理）**
-```
-输入：$\mathcal W_t = \{(\mathcal M^{(i)}_t, s_i, \gamma_i)\}_{i=1}^n$，$\mathbf f_t$（力矩特征），$u^{cmd}_t$（指令）
-输出：$\mathcal A_t$（步态计划），$G_t$（当前模式）
+## 2. 形式化定义
 
-1. 协作地图融合：
-   - $\mathcal M^{co}_t = \mathrm{FuseProb}(\{\mathcal M^{(i)}_t\})$；
-   - 若 $\mathrm{MCE}(\{\mathcal M^{(i)}\}) > \tau_{map}$，标记「地图不一致」$\delta_{map}=1$。
+### 定义 1（条件扩散块策略）
 
-2. 步行可行性评估：
-   - $\sigma_t = \mathrm{StepFeas}(\mathcal M^{co}_t)$；
-   - $\rho_t = \mathrm{CollabRisk}(\Delta_t, \sigma_t, \gamma_i)$；
-   - $\Gamma_{collab} = \mathbf{1}[\rho_t > \tau_{collab} \lor \delta_{map}=1]$。
+设观测为 $o_t$，块条件为
+$$c_k = (g_k, e, p, m_k, L_t),$$
+其中 $g_k$ 为事件自动机给出的块类型（approach/grasp/carry/place/recover 等），$e$ 为指令嵌入，$p$ 为情感/人像状态，$m_k$ 为候选材料，$L_t$ 为延迟特征。条件扩散策略 $\pi_\theta$ 生成动作块 $a_{0:H-1}=(a_t,\dots,a_{t+H-1})\in\mathcal{A}^H$。前向加噪与反向去噪为
+$$q(a^{(n)}\mid a^{(n-1)})=\mathcal{N}\!\left(\sqrt{1-\beta_n}a^{(n-1)},\,\beta_n I\right),\qquad
+p_\theta(a^{(n-1)}\mid a^{(n)},c_k)=\mathcal{N}\!\left(\mu_\theta(a^{(n)},n,c_k),\,\Sigma_\theta(a^{(n)},n,c_k)\right).$$
+训练目标为去噪误差
+$$\mathcal{L}_{diff}(\theta)=\mathbb{E}_{a_0,n,\epsilon}\left[\left\|\epsilon-\epsilon_\theta\!\left(\sqrt{\bar\alpha_n}a_0+\sqrt{1-\bar\alpha_n}\epsilon,\,n,\,c_k\right)\right\|^2\right],$$
+其中情感/材料以条件嵌入进入 $\epsilon_\theta$，情感还通过无分类器引导尺度 $\eta_{cfg}(p)$ 调节采样约束强度。块边界与块类型仍由事件自动机里程碑决定，避免扩散策略自行发明语义边界。
 
-3. 力矩特征提取：
-   - $\mathbf f_t = [\kappa_t, \|\boldsymbol f_t\|, p_{slip,t}, \tau_{\mathrm{impact},t}]$；
-   - 若 $p_{slip,t} > \tau_{slip}$，触发「滑移警报」$\xi_{slip}=1$。
+### 定义 2（Isaac Sim 并行反事实验证器）
 
-4. 步态代价计算：
-   - $\mathcal J_{geom} = \sum_k \max(0, d_{safe} - d_k^{\mathrm{foot}})$；
-   - $\mathcal J_{force} = \sum_k w_k \|\tau_k^{\mathrm{ref}} - \tau_k^{\mathrm{planned}}\|^2$；
-   - $\mathcal J_{slip} = \sum_k \max(0, p_{slip,k} - p_{threshold})^2$；
-   - $\mathcal J_{step} = \mathcal J_{geom} + \lambda_{force}\mathcal J_{force} + \lambda_{slip}\mathcal J_{slip}$。
-   - 若 $\Gamma_{collab}=1$ or $\xi_{slip}=1$，$w_k = w_k \cdot (1 + \beta_{slip} \cdot \xi_{slip})$。
-
-5. 步态规划求解：
-   - $\mathcal A^* = \arg\min_{\mathcal A \in \mathcal A_{step}} \mathcal J_{step}(\mathcal A; \mathbf f_t)$；
-   - 若进入 $G_{collab}$：$\mathcal A^{collab} = \arg\min \mathcal J_{step} + \beta \cdot \mathrm{Sep}(A_i, A_j)$；
-   - 若 $\Gamma_{collab}+\xi_{slip} \ge 2$，切换至 $G_{safe}$（缓慢爬行）。
-
-6. 力矩反馈控制：
-   - $\tau^{\mathrm{ref}}_{k+1} = \tau^{\mathrm{planned}}_k + K_p(\tau^{\mathrm{meas}}_k - \tau^{\mathrm{ref}}_k) + K_d \dot{\tau}_k$；
-   - 若 $p_{slip} > \tau_{slip}^{\mathrm{critical}}$，执行「抬高脚踝」$\varphi_{ankle} = +5^\circ$ 减小推力。
-
-7. 退出协作模式判定：
-   - 若 $\Delta_t < \tau_{map}/2$ 持续 3 帧，且 $\rho_t < \tau_{collab}/2$，退出 $G_{collab}$ 回正常步态。
-
-8. 生成评测反馈：
-   - 输出 $(\mathcal M^{co}_t, \rho_t, \mathbf f_t, \mathcal A_t)$；
-   - 若进入 $G_{collab}$，广播「协作步行模式」信号至其他机器人。
-```
-
-### 0.3 复杂度分析
-
-| 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
-|---|---|---|---|
-| 多机地图融合 | $O(n \cdot N_{occ})$ | $O(N_{occ})$ | $N_{occ}$ 为占据格子数，$n$ 为机器人数 |
-| 协作评测 $\Psi$ | $O(n^2)$ | $O(1)$ | 两两几何误差，$n$ 小时可接受 |
-| 力矩特征提取 | $O(1)$ | $O(1)$ | 实时 1kHz 采样 |
-| 步态规划 QP 求解 | $O(N_{iter})$ | $O(N_{vars})$ | $N_{iter} \approx 20$，$N_{vars} \approx 200$ |
-| 力矩反馈控制 | $O(1)$ | $O(1)$ | 100Hz 控制回路 |
-| 全链路 | $O(n \cdot N_{occ} + n^2 + T_{plan})$ | 同上 | 并行化：评测与步态规划可并行 |
-
-### 0.4 正确性论证
-
-**引理 15（力矩特征充分性）**：
-若 $\kappa_t = \|\tau_t\|/\|\varphi_t\| < \kappa_{min}$，则地面为软体或湿滑地形，步态规划需减缓速度。
-
-**证明**：软体地面对足的压力-位移比例小，$\kappa_t$ 下降；根据力矩-步态关系，$\kappa_t < \kappa_{min} \implies v_{cmd} \le v_{safe}$。
-
-**引理 16（协作风险充分条件）**：
-若 $\rho_t > \tau_{collab}$，则存在 $i,j$ 满足 $\|\mathcal G^{(i)} - \mathcal G^{(j)}\| > \tau_{map}$ 或 $\sigma_t < \tau_{step}$。
-
-**证明**：$\rho_t$ 定义即为跨机不一致或步行不可行的指示函数。
-
-**引理 17（滑移概率上界）**：
-$p_{slip} \le \frac{\|\boldsymbol f_t\|}{\mu \cdot \|\boldsymbol f_t\|} = \frac{1}{\mu}$，其中 $\mu$ 为摩擦系数下界。
-
-**证明**：滑移概率通过摩擦不平衡度估计，单调reasing于 $\mu$。
-
-**定理 6（MARS-PLOT 稳健步行）**：
-在 $G_{collab}$ 模式下，机器人步行滑移概率 $\Pr[\mathrm{slip}] \le \Pr[\mathrm{滑移}]_{\mathrm{单机}} \cdot (1 - \alpha_{collab})$，其中 $\alpha_{collab} \in [0.3, 0.7]$。
-
-**证明**：$G_{collab}$ 通过 $\mathrm{Sep}$ 和 $\phi_{sync}$ 约束，降低机器人间碰撞与同步步态的风险；力矩特征的在线校准进一步降低 $\mathcal J_{slip}$，从而降低实际滑移概率。
-
-### 0.5 算法设计细节
-
-**多机地图融合器**：
-- 采用概率占据图 $p(x) = 1 - \prod_i (1 - p^{(i)}(x)^{w_i})$；
-- $w_i = \gamma_i / \sum_j \gamma_j$ 为 SLAM 置信度加权；
-- 若 $\mathrm{MCE} > \tau_{map}$，保留「冲突区域〞为不确定状态。
-
-**协作评测器 $\Psi$**：
-- $\mathrm{MCE}$：基于 ICP 的点云配准误差；
-- $\mathrm{StepFeas}$：遍历栅格，计算相邻高度差 $\Delta h$；
-- $\mathrm{CollabRisk}$：融合地图差异、步行可行性、机器人姿态差异。
-
-**步态规划器**：
-- 基于 QP：$\min \frac{1}{2} \mathbf x^T H \mathbf x + \mathbf f^T \mathbf x$；
-- 约束：步态 kinematically feasible、地面 support polygon、力矩上界；
-- 变量：$\mathbf x = [\varphi_k, v_k, \tau_k]_{k=1}^{K}$。
-
-**力矩传感模块**：
-- 采用 6DOF 力矩传感器，采样率 1000Hz；
-- 低通滤波 $\tau_t = \alpha \tau_{\mathrm{raw}} + (1-\alpha) \tau_{t-1}$；
-- 特征提取：$\kappa = \|\tau_{zx}\|$（足底压/推力比），$\|\boldsymbol f\| = \|\tau_{zx} - \tau_{zx}^{\mathrm{zero}}\|$。
-
-**降级策略**：
-- $G_{safe}$：所有力矩约束置零，仅用保守几何步态；
-- $G_{stop}$：$\rho_t > \tau_{critical}$，进入安全停靠。
-
-### 0.6 联合损失
-
-$$
-\mathcal L_{MARS} = \mathcal L_{terrain} + \lambda_{coll} \mathcal L_{coll-balance} + \lambda_{sync} \mathcal L_{sync-consist} + \lambda_{force} \mathcal L_{force-balance}
-$$
-
-- $\mathcal L_{terrain} = \|\kappa_t - f_{\theta}(\tau_t, \varphi_t)\|^2$：地形刚度学习
-- $\mathcal L_{coll-balance} = \sum_t (\lambda_{force} + \lambda_{slip} - 1)^2$：步态权重归一化
-- $\mathcal L_{sync-consist} = \|\mathcal M^{co} - \mathcal M^{(i)}\|^2_{\mathrm{Fuse}}$：协作一致性
-- $\mathcal L_{force-balance} = \|\tau^{\mathrm{ref}} - K_p(\tau^{\mathrm{meas}} - \tau^{\mathrm{ref}})\|^2$：力矩控制校准
-
-### 0.7 系统架构
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│ 多语言指令 u^{cmd} ─→ [KWS 旁路] ─→ 安全旁路（最高优先级）          │
-├─────────────────────────────────────────────────────────────────────┤
-│ 机器人 i: RGB o_t^{(i)} ─→ [SLAM-ROBUST i] ─→ ℳ^{(i)}_t ──────────┐ │
-│              │          │                                   │        │ │
-│              │          └──────────────┬────────────────────┘        │ │
-│ 力矩 τ_t^{(i)} ─→ [F_{torque}] ────────┼────────────────────────────│ │
-│              ↓                         ↓                            │ │
-│        ℱ_t = [κ,‖f‖,p_slip,τ_impact] │                            │ │
-│              ↓                         ↓                            │ │
-│              └──────────→ [协作评测 Ψ] ─→ (Δ_t, σ_t, ρ_t) ────────┘ │
-│                           ↓                                                  │
-│               ┌───────────────────────┴───────────────────────┐             │
-│               ↓                                               ↓             │
-│        [步态规划 Π] ←───── ℳ^{co}_t ←── [FuseProb] ←─ {ℳ^{(i)}_t}      │
-│               ↓                                               ↓             │
-│            𝒜_t = argmin 𝒥_{step}(𝒜; ℱ_t)              𝒜_t += β·Sep(A_i,A_j)│
-│               ↓                                               ↓             │
-│        [力矩反馈 K_{p,d}^{torque}] ←─────── τ^{meas} ←─── 力矩传感器      │
-│               ↓                                               ↓             │
-│        τ^{ref}_{k+1} = τ^{plan}_k + K_p·e + K_d·ė            │
-│               ↓                                               ↓             │
-│           [双速率执行] → 执行器                              │
-│               ↓                                               ↓             │
-│         G_t ∈ {normal, G_collab, G_safe, G_stop}              │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### 0.8 离线训练伪代码
-
-```python
-def mars_plot_offline_training(collab_dataset, slam_models):
-    terrain_net, weight_net, control_net = init_models()
-    optimizer_terrain = Adam(terrain_net.parameters(), lr=1e-4)
-    optimizer_weights = SGD(weight_net.parameters(), lr=1e-2)
-    
-    # 1. 地形刚度学习
-    for batch in collab_dataset:
-        tau = batch.torque  # (B, 6) 力矩
-        phi = batch.joint_pos  # (B, N) 关节角
-        kappa_label = batch.terrain_stiffness  # (B,) 刚度标签
-        kappa_pred = terrain_net(tau, phi)
-        loss_terrain = mse(kappa_pred, kappa_label) + 0.01 * l2_reg(terrain_net)
-        loss_terrain.backward(); optimizer_terrain.step()
-    
-    # 2. 步态代价权重学习
-    for traj in collab_dataset.trajectories:
-        loss_coll = collision_balance_loss(weight_net, traj)
-        loss_coll.backward(); optimizer_weights.step()
-    
-    # 3. 力矩反馈控制标定
-    control_params = calibrate_pid(collab_dataset.force_control)
-    K_p, K_d = control_params['Kp'], control_params['Kd']
-    
-    # 4. 协作地图融合阈值标定
-    tau_map = calibrate_mce_threshold(collab_dataset.multi_maps)
-    
-    # 5. 协作风险阈值标定
-    tau_collab = optimize_risk_threshold(collab_dataset.collab_eval)
-    
-    return {
-        'terrain_net': terrain_net,
-        'weight_net': weight_net,
-        'K_p': K_p, 'K_d': K_d,
-        'tau_map': tau_map,
-        'tau_collab': tau_collab
-    }
-```
-
-### 0.9 在线执行伪代码
-
-```python
-def mars_plot_online_step(obs_set, torque_set, state):
-    n = len(obs_set)
-    
-    # 1. 各机器人 SLAM-ROBUST
-    maps = []
-    gammas = []
-    for i in range(n):
-        m, sigma, gamma = slam_models[i](obs_set[i], torque_set[i])
-        maps.append(m)
-        gammas.append(gamma)
-    
-    # 2. 协作地图融合
-    M_co = fuse_prob(maps, gammas)
-    MCE = compute MCE(maps)
-    
-    # 3. 步行可行性评估
-    sigma_t = step_feas(M_co)
-    rho_t = collab_risk(MCE, sigma_t, min(gammas))
-    Gamma_collab = int(MCE > tau_map or sigma_t < tau_step)
-    
-    # 4. 力矩特征提取
-    f_t = extract_torque_features(torque_set)
-    p_slip = estimate_slip(f_t, f_t.mu)
-    
-    # 5. 步态代价计算
-    J_geom = geometric_cost(state.current_pose)
-    J_force = force_cost(f_t.ref, f_t.meas)
-    J_slip = slip_cost(p_slip, p_threshold)
-    
-    w_force = weight_net.force_weight(f_t)
-    w_slip = weight_net.slip_weight(f_t)
-    
-    if Gamma_collab:
-        w_force *= (1 + beta_slip * int(p_slip > tau_slip))
-    
-    J_step = J_geom + w_force * J_force + w_slip * J_slip
-    
-    # 6. 步态规划
-    if Gamma_collab >= 2 or p_slip > tau_slip_critical:
-        A = solve_qp(J_step + beta_collab * sep_cost())
-        state.enter_mode("G_safe")
-    elif Gamma_collab:
-        A = solve_qp(J_step + beta_collab * sep_cost())
-        state.enter_mode("G_collab")
-    else:
-        A = solve_qp(J_step)
-        state.enter_mode("normal")
-    
-    # 7. 力矩反馈控制
-    tau_cmd = compute_torque_feedback(A, state.torque_measured, K_p, K_d)
-    
-    # 8. 输出评测结果
-    return {
-        'plan': A,
-        'tau_cmd': tau_cmd,
-        'mode': state.mode,
-        'collision_risk': rho_t,
-        'slip_prob': p_slip
-    }
-```
-
-### 0.10 实验设计
-
-**消融实验**：
-| 变体 | 多机MAP | 力矩感知 | 协作评测 | 期望效果 |
-|---|---|---|---|---|
-| M0 | 否 | 否 | 否 | 单机 SLAM-ROBUST 基线 |
-| M1 | 否 | 是 | 否 | 单机力矩步态 |
-| M2 | 是 | 否 | 否 | 多机地图融合 |
-| M3 | 否 | 否 | 是 | 协作步行模式 |
-| M4 (MARS-PLOT) | 全 | 全 | 全 | 全链路协作，最优 |
-
-**评估指标**：
-1. 碰撞率：人均行走距离 < 0.5m 碰撞次数
-2. 滑移次数：在湿滑地形上的脚踏滑移次数
-3. 协作成功率：多机器人传递/跟随任务完成率
-4. 轨迹误差：$\ell_2$ 位姿误差
-5. 延迟分布：$T_{collab}, T_{torque}, T_{total}$
-6. 能耗：每步能耗 (Joules/step)
-
-**实验协议**：
-- 仿真： Isaac Gym 8 机器人协作场景，注入湿滑地毯、台阶、移动箱子
-- 真机：3 台 Boston Dynamics Spot，室外草地+硬地混合地形
-- 统计：8 种子 × 30 episodes，95% CI，Wilcoxon 检验
-
-### 0.11 风险分析
-
-| 风险 | 描述 | 缓解方案 | 残余风险 |
-|---|---|---|---|
-| 力矩噪声 | 100Hz 采样受机械振动干扰 | 低通滤波、卡尔曼平滑 | 瞬时冲击事件仍可能误判 |
-| 地图同步延迟 | n>3 时融合延迟 100ms+ | 分布式时钟同步、预测融合 | 极端网络拥塞下仍不稳定 |
-| 协作冲突 | 多机器人协作时路径冲突 | 基于 $\mathrm{Sep}$ 的软约束 | 动态障碍物突变难预测 |
-| 步态规划求解 | QP 求解在实时系统中压力大 | 预求解库存轨迹、MPC 迭代 | 复杂 terrain 下求解时间波动 |
-
-**当前方案最大风险**：力矩传感器的噪声与时延（约 50ms）可能在瞬间地形变化时导致「错误的滑移概率估计」；若多机地图融合因通信延迟产生「时钟错位」，$G_{collab}$ 可能基于「过时地图」执行步行；尤其在 n>3 的大规模协作中，评测延迟 $T_{eval}$ 可能超过步态更新频率，导致「评测-执行错位」——必须在硬件层面实现「力矩→步态→评测」的「零拷贝共享内存」和「分布式时钟同步」。
+状态 $s_t\in\mathcal{S}$。Isaac Sim（或 Isaac Lab vectorized env）在域随机化参数 $\xi\in\Xi$ 下提供物理转移 $f_{Sim}^{\xi}$。对候选块 $a_{0:H-1}$ 的批量 rollout 为
+$$\mathcal{R}_{Sim}^{\xi}(s_t,a_{0:H-1})=\{s_{t+j},f_j\}_{j=1}^{H},\qquad s_{t+j+1}=f_{Sim}^{\xi}(s_{t+j},a_{t+j}).$$
+定义物理成本
+$$C_{Sim}(a;s_t,\xi)=\sum_{j=1}^{H}\gamma^j\Big[
+\lambda_{task}d_{task}(s_{t+j})+\lambda_{coll}\mathbb{1}_{coll}(s_{t+j})+\lambda_{lim}\| \max(0,|q|-q_{max})\|^2
++\lambda_{force}\max(0,|f_j|-f_{safe})^2+\lambda_{stab}\max(0,\text{margin}_{req}-\text{margin}(s_{t+j}))^2
+\Big]+\lambda_u\|a\|^2+\lambda_{smooth}\|\Delta a\|^2.$$
+在风险预算 $\tau(p)$ 下定义鲁棒可行集
+$$\mathcal{F}_\alpha(s_t)=\left\{a:\;Q_{1-\alpha}^{\xi}\!\left[C_{Sim}(a;s_t,\xi)\right]\le\tau(p)\right\},$$
+其中分位数对 $\xi$ 的域随机化场景取，避免只在一个仿真参数点上可行。验证器的输出是 $(C_{Sim},\mathcal{F}_\alpha,\text{违例标签})$，不是像素或可微梯度，因此天然适合作为策略外部的安全裁判。
+
+### 定义 3（物理引导去噪、蒸馏 critic 与保形校准）
+
+记 $\hat a_{0}^{(n)}$ 为从 $a^{(n)}$ 经 Tweedie 公式得到的去噪估计。物理引导采样在每个去噪步产生 $M$ 个粒子 $\{a^{(n)}_i\}_{i=1}^M$，用仿真/蒸馏 critic 重加权或重采样：
+$$w_i^{(n)}\propto \exp\!\left(-\frac{1}{\eta}C_{Sim}(\hat a_{0,i}^{(n)};s_t)\right),\qquad
+a^{(n-1)}\sim \sum_i \tilde w_i^{(n)} p_\theta(a^{(n-1)}\mid a_i^{(n)},c_k),$$
+或在最终步只做候选选择：
+$$a^\star=\arg\min_{a\in\{a_1,\dots,a_M\},\,a\in\mathcal{F}_\alpha(s_t)}C_{Sim}(a;s_t),\qquad \text{若无可行候选则降级为 HOLD/replan}.$$
+为摊销在线成本，离线在 Isaac Sim 上采集 $\mathcal{D}_{Sim}=\{(s,a,\xi,C_{Sim})\}$ 训练蒸馏 critic $C_\phi(s,a)\approx C_{Sim}(s,a)$。在独立校准集上定义残差 $r_i=C_{Sim,i}-C_{\phi,i}$，取 $\hat q_{1-\alpha}$ 为残差的上 $1-\alpha$ 分位数，得到上置信界
+$$U_\alpha(s,a)=C_\phi(s,a)+\hat q_{1-\alpha}.$$
+在线仅对 critic 预测最优的 top-$k$ 个候选调用真实仿真（或 Isaac Sim 异步校验）：先以 $U_\alpha\le\tau(p)$ 预筛，再用真实 $C_{Sim}$ 确认；若 critic 不确定或两者冲突则升级到完整仿真/安全 fallback。注意这里把 critic 当作**预筛器**而非最终裁判，安全责任仍由真实仿真与安全守卫承担。
+
+### 定义 4（事件触发滚动时域与可执行前缀）
+
+每达到事件自动机里程碑 $q\in M$ 或检测到跟踪偏差/陈旧状态时，触发一次扩散块生成。给定块长 $H_k$、估计延迟 $\hat L_t$、动作周期 $\Delta t$、critic 不确定度 $\sigma_\phi$ 与安全边际，选择实际提交前缀长度
+$$h_k=\mathrm{clip}\!\left(H_k-\left\lceil\frac{\hat L_t+L_{verify}}{\Delta t}\right\rceil-\left\lceil\frac{\kappa\sigma_\phi}{\Delta t}\right\rceil,\;h_{min},\;H_k\right),$$
+执行 $a_{0:h_k-1}$ 后到达重规划点，除非事件自动机先到达新里程碑或运行时偏差监测 $\|s_t-\hat s_t\|>\epsilon_{trig}$ 提前触发重规划。该设计把「扩散块长」与「物理验证/通信延迟」解耦：块可以长以保留多模态规划视野，但真正开环提交的只是经延迟与不确定度裁剪后的前缀。
+
+### 定义 5（情感/材料条件化的风险预算与 FTO 可行选材）
+
+情感 $p$ 与材料 $m$ 进入同一个物理成本与可行集：
+$$\tau(p),\;\lambda_{force}(p),\;\lambda_{coll}(p),\;v_{cap}(p,m),\;\text{margin}_{req}(p,m)$$
+由人像与材料共同决定；例如焦虑抬高 $\text{margin}_{req}$ 与碰撞/接触力权重，兴奋允许更高速度但不得突破物理限位。块 $c_k$ 的选材在专利自由运行（FTO）材料子集 $\mathcal{M}_k^{FTO}=\{m\in\mathcal{M}_k:fto(m)=1\}$ 上进行：
+$$m_k^\star=\arg\min_{m\in\mathcal{M}_k^{FTO}}\;\mathbb{E}_{a\sim\pi_\theta(\cdot\mid c_k(m,p))}\left[U_\alpha(s_t,a;m,p)+\lambda_{switch}\sigma(m,m_{k-1})+\lambda_e e(m)\right],$$
+若 $m_k^\star$ 无可行候选，则保持上一材料或进入 `WAIT/HOLD`；`magnetic_gripper` 等 `fto=0` 材料在进入仿真前即被硬过滤。
+
+### 定义 6（Sim2Real 域随机化目标与失败回流）
+
+令 $\Xi$ 为仿真参数分布（摩擦、质量、延迟、相机位姿、光照、物体几何扰动），$\pi$ 为条件扩散策略。训练目标为分布鲁棒扩散损失
+$$\mathcal{L}_{total}(\theta,\phi)=\mathcal{L}_{diff}(\theta)+\lambda_{crit}\mathbb{E}_{s,a\sim\mathcal{D}_{Sim}}\left[\max\!\left(0,\;C_\phi(s,a)-\tau(p)\right)^2\right]+\lambda_{task}\mathcal{L}_{task}(\theta).$$
+对验证器拒绝的块，在 Isaac Sim 中生成安全修正/恢复块并加入 $\mathcal{D}_{Sim}$ 进行微调（仿真内 DAgger/困难负样本挖掘）。在策略与损失 Lipschitz、参数分布支撑有界的假设下，部署分布的泛化误差满足
+$$\varepsilon_{real}(\pi)\le \varepsilon_{sim}^{worst}(\pi)+L_\pi W_1(P_\Xi^{aug},P_{real})+O\!\left(\sqrt{\frac{\log(1/\delta)}{N}}\right),$$
+域随机化扩大训练支撑并压缩 $W_1$ 项；失败回流则集中填补高成本边界区域。
+
+## 3. 算法步骤（ISG-DP-EMBC）
+
+**输入**：任务族与事件自动机 $\mathcal{A}_T$、情感/人像 $p$、材料库 $\mathcal{M}$、Isaac Sim 场景与域随机化分布 $\Xi$、延迟画像 $L_t$、风险预算 $\tau(p)$、候选数 $M$、真实验证数 $k$。
+
+1. **离线场景编译**：在 Isaac Sim 中构建任务与机器人资产、传感器、接触/力限位与域随机化参数 $\xi$；把事件自动机里程碑、块类型与物理验配谓词绑定到任务。
+2. **演示与恢复数据采集**：用规则/规划器与随机化场景生成专家块；加入失败→修正的恢复片段，覆盖接触丰富与 OOD 参数；训练条件扩散策略 $\pi_\theta$。
+3. **物理 critic 蒸馏与校准**：批量 rollout 生成 $\mathcal{D}_{Sim}$，训练 $C_\phi$；在独立校准集上计算残差分位数 $\hat q_{1-\alpha}$，得到 $U_\alpha$。
+4. **事件触发块生成**：事件自动机到达里程碑或触发重规划时，按 $(g_k,e,p,m_k,L_t)$ 编码条件；用到当前观测与延迟特征调用扩散采样，生成 $M$ 个候选块。
+5. **物理引导/预筛与验证**：用 critic 对候选做低成本评分并按 $U_\alpha$ 预筛；对 top-$k$ 候选做 Isaac Sim 批量 rollout（含域随机化场景），按定义 2/3 选 $a^\star$；无可行候选则 HOLD 并触发恢复。
+6. **材料选择**：在 $\mathcal{M}_k^{FTO}$ 中按定义 5 结合 critic/仿真成本、切换成本与能耗选材；若重配置时间/延迟不可行则保持上一材料。
+7. **前缀执行与在线监测**：按定义 4 计算 $h_k$，执行前缀；监测反馈新鲜度、任务进度、跟踪偏差、接触力与 deadline；事件自动机维护里程碑与块验证。
+8. **失败回滚与恢复**：块末验证失败仅回滚当前块，不回滚已通过块；用仿真生成恢复块或切换材料重试，失败数据回流 $\mathcal{D}_{Sim}$。
+9. **元更新**：每 $K$ 轮在留出任务/指令/场景与留出域随机化档位上评测；更新扩散策略（含恢复数据）、critic、风险预算与域随机化课程；按块级约束违反更新安全/延迟拉格朗日乘子。
+
+## 4. 复杂度分析
+
+| 步骤 | 时间复杂度 | 空间复杂度 | 说明 |
+|------|-----------|-----------|------|
+| 扩散采样（$M$ 候选） | $O(N_{denoise}\cdot M\cdot P_\theta)$ | $O(M\cdot H\cdot d)$ | 实际网络前向；$P_\theta$ 为网络参数量 |
+| 去噪引导/粒子重加权 | $O(N_{denoise}\cdot M\cdot P_\phi)$ | $O(M)$ | critic 前向；可只在若干步执行 |
+| Isaac Sim 批量验证 | $O(B\cdot H\cdot C_{phys})/G$ | $O(B\cdot H\cdot |s|)$ | $B\le k\times R$，$G$ 为 GPU 并行度 |
+| SimCritic 预筛 | $O(M\cdot P_\phi)$ | $O(M)$ | 把 $M$ 次仿真降为 top-$k$ 次 |
+| 事件自动机/里程碑 | $O(1)$ 均摊 | $O(|Q|+|C|)$ | 确定性迁移 |
+| 材料 FTO/成本筛选 | $O(|\mathcal{M}|)$ | $O(1)$ | 硬过滤 `fto=0` |
+| 保形校准 | $O(N_{cal}\log N_{cal})$ 离线 | $O(N_{cal})$ | 排序求分位数 |
+| 恢复数据训练/元更新 | $O(N_{sim}\cdot P_\theta)$ 每 $K$ 轮 | $O(|\mathcal{D}_{Sim}|)$ | 离线摊销 |
+
+**瓶颈**：扩散去噪步数与验证延迟的叠加可能突破实时预算；接触/可变形物体在 Isaac Sim 中的高保真 rollout 成本高；critic 在分布外场景的误差与保形交换性假设可能失效；多模态扩散的候选相关性使 best-of-$M$ 收益低于独立假设。
+
+## 5. 正确性论证（在明确假设下）
+
+**引理 1（best-of-$M$ 可行性与成本单调性）**：若候选块独立同分布且单样本可行概率为 $p_f$，则至少一个可行的概率为
+$$P(\exists i:a_i\in\mathcal{F})=1-(1-p_f)^M,$$
+且 $\mathbb{E}[\min_{i\le M}C_i]\le\mathbb{E}[C_1]$；加入可行性过滤后再取最小成本只会进一步降低期望成本。若候选相关，则用有效样本量 $M_{eff}$ 替换 $M$，结论仍成立。合成自检中 $M=8$ 将分布内可行率从 0.92–0.96 提升到 1.00。
+
+**引理 2（保形预筛的安全覆盖）**：若 $(s_i,a_i,\xi_i)$ 来自与部署可交换的校准分布，且 critic 残差 $r_i=C_{Sim,i}-C_{\phi,i}$ 满足标准保形条件，则对新的候选，
+$$P\!\left(C_{Sim}(s,a)\le U_\alpha(s,a)\right)\ge 1-\alpha.$$
+因此以 $U_\alpha\le\tau$ 预筛再以真实仿真确认，在交换性成立时不会提高假阴性安全风险，只可能漏掉少量可行候选（保守性）。分布漂移时覆盖界按 $L_C W_1(P_{cal},P_{deploy})$ 退化，需要在线重校准或扩大域随机化。
+
+**引理 3（引导采样的误差界）**：若粒子权重使用精确 $C_{Sim}$，定义 3 的重加权采样是精确的重要性采样；使用蒸馏 critic $C_\phi$ 时，若 $|C_\phi-C_{Sim}|\le\epsilon_\phi$，则权重比误差被 $O(\exp(\epsilon_\phi/\eta)-1)$ 控制，最优可行候选的次优损失满足
+$$C_{Sim}(a^\star_\phi)-C_{Sim}(a^\star_{Sim})\le 2\epsilon_\phi.$$
+即 critic 越准，预筛排序越接近真实物理排序；top-$k$ 真实验证则消除残余排序误差。
+
+**引理 4（Sim2Real 泛化界）**：在策略对场景参数 Lipschitz、单步损失有界、训练参数分布覆盖部署分布的假设下，定义 6 的界
+$$\varepsilon_{real}\le\varepsilon_{sim}^{worst}+L_\pi W_1(P_\Xi^{aug},P_{real})+O(\sqrt{\log(1/\delta)/N})$$
+成立；域随机化扩大 $P_\Xi^{aug}$ 的支撑（减小 $W_1$），恢复失败回流增加边界样本，二者共同压缩泛化上界。
+
+**引理 5（事件触发滚动时域的延迟-安全权衡）**：若事件/反馈延迟上界为 $L_{max}$、块长 $H_k$、前缀 $h_k$ 按定义 4 选取且跟踪偏差触发阈值为 $\epsilon_{trig}$，则重规划时实际状态与预测状态偏差不超过
+$$\|s_{t+h_k}-\hat s_{t+h_k}\|\le \epsilon_{trig}+\Delta t\cdot v_{cap}(p,m)\cdot(\lceil L_{max}/\Delta t\rceil+\lceil\kappa\sigma_\phi/\Delta t\rceil).$$
+前缀越短、重规划越频繁，开环漂移界越小；但往返与验证开销上升，形成可调的延迟-反应性权衡。
+
+**定理（ISG-DP-EMBC 的可行性与一致性）**：在以下假设下：（i）Isaac Sim 的物理/接触模型在部署域上误差有界，域随机化分布覆盖部署支持集；（ii）扩散策略对条件分布有正覆盖且采样候选包含至少一个可行候选；（iii）critic 预筛覆盖校准交换性成立，top-$k$ 真实验证保留安全责任；（iv）块条件包含正确的情感/材料/FTO 约束；（v）事件延迟与重规划周期有界；（vi）恢复数据回流使困难边界样本逐步被覆盖——则 ISG-DP-EMBC 以高概率满足物理安全/情感风险/ FTO/ deadline 约束，并相对无引导扩散策略在期望物理成本与 OOD 可行率上单调改进；当仿真误差与 critic 误差趋零时，所选块收敛到真实物理可行集内的最小成本块。
+
+**诚实说明**：Isaac Sim 不是现实本身，接触/摩擦/柔性体误差会直接破坏引理 1–4 的「验证器保真」假设；保形覆盖在在线分布漂移下会失效；扩散采样 + 批量验证的延迟可能超过控制周期；best-of-$M$ 若总是选出同一模式会降低行为多样性并掩盖策略退化。所有主张必须在硬件在环、留出任务/物理参数和真实延迟注入下检验，不能以合成 2D 自检代替。
+
+## 6. 实验设计
+
+- **平台**：Isaac Sim / Isaac Lab（GPU 并行 PhysX 场景）+ ROS 2 bridge + 机器人（G1/双 7-DOF 臂/灵巧手/RGB-D/力传感器）；动作块由 1D 时间卷积/Transformer 条件扩散网络生成；真实端做小规模硬件在环验证。
+- **任务与场景**：接触丰富抓取放置、杂乱堆叠、铰接物体、可变形物体、双手交接、指令泛化；训练与测试按指令/场景/机器人构型留出。
+- **域随机化与偏移**：摩擦 0.3–1.0、质量 ±20%、物体位姿/几何、光照、相机位姿、动作延迟（LAN/WiFi/Congested 档位）、接触模型参数扰动；做留一物理参数与留一任务测试。
+- **对照**：
+  - B1：无验证的条件扩散策略（直接采样执行）；
+  - B2：扩散策略 + 解析 IK/碰撞/速度硬过滤（无 Isaac Sim 物理 rollout）；
+  - B3：扩散策略 + 学习价值 critic 的 best-of-$N$（无仿真，仅离线价值）；
+  - B4：模型预测控制/任务规划器 + 解析物理模型；
+  - B5：**ISG-DP-EMBC 完整版**（扩散 + Isaac Sim 验证 + 蒸馏 critic + 域随机化 + 恢复回流 + 情感/材料条件）；
+  - B6：去掉物理验证器（仅扩散 + critic 预筛）；
+  - B7：去掉蒸馏 critic（每个候选全量跑仿真）；
+  - B8：去掉域随机化/恢复回流；B9：去掉情感/材料条件化。
+- **指标**：任务成功率、物理违例率（碰撞/超速/关节限位/接触力）、验证器拒绝率、保形覆盖率与假阳性/假阴性、Sim2Real 迁移差距、每回合真实仿真调用数、推理/验证延迟 p50/p95、样本效率、恢复成功率、未见指令/场景泛化率、情感一致性偏差、材料切换/能耗、reward hacking 率。
+- **协议**：5 个随机种子；每组合仿真 1000 episodes、真机 50–100 episodes；均值 ±95% CI、配对检验与效应量；留一延迟/物理参数/任务；报告相对 B1 的增益与相对 B7 的算力节省。
+- **预期**：物理验证可把 OOD 可行率从约 0.88 提升到 ≥0.99 并降低物理成本 25–35%；蒸馏 top-$k$ 预筛把真实仿真调用降低 ≥75% 同时保持 ≥0.99 可行率；域随机化 + 失败回流显著缩小 Sim2Real 差距；延迟/计算开销随 $M$ 与去噪步数线性增长，需自适应降级。
+- **合成自检结果（产物代码 `isgdp_embc.py` 实测）**：2D 避障、$H=12,\Delta t=0.1$、200 episodes/设置；无引导可行率 0.92–0.96、成本 0.654/0.704/0.803/1.358（calm/excited/anxious/fatigued）；8 候选物理验证后可行率均 1.00、成本降为 0.440/0.421/0.492/0.462；OOD 障碍半径 0.60 下无引导可行率 0.880、成本 1.288，物理验证后 1.000、成本 0.451；SimCritic 离线成本 MAE=2.294，top-2 预筛把仿真调用从 8 降到 2，OOD 可行率 0.995、成本 0.549；情感条件使焦虑平均间隙 0.409 高于兴奋 0.309，验证了条件化进入扩散与验证闭环。
+
+## 7. 已知风险
+
+- **Sim2Real 接触差距**：摩擦、接触刚度、柔性体与延迟的系统偏差会让验证器误判「仿真可行、现实不可行」；需要系统辨识、在线残差监测与保守边际。
+- **Critic 分布外误差与保形失效**：预筛器在未见场景可能低估成本；保形覆盖依赖交换性，在线漂移下需重校准或回退到真实仿真。
+- **实时计算预算**：扩散多步去噪 + 多候选验证 + 恢复规划可能超出控制周期；需要异步验证、KV/动作缓存、候选数自适应和降级策略。
+- **模式坍塌与验证器投机**：best-of-$M$ 若总选同一绕行方向会丢失多模态探索；策略可能利用仿真器简化（如抖动/穿模边缘）作弊，需要平滑性/接触模型鲁棒检查。
+- **域随机化覆盖不足或过宽**：覆盖不足导致 Sim2Real 失败，过宽导致策略过度保守、在标称场景性能下降。
+- **事件/延迟与验证叠加的时序竞态**：验证返回时观测已陈旧，或在里程碑切换时动作块已部分执行；需要版本号、幂等 goal 与安全守卫。
+- **仿真资产/许可/可复现性**：Isaac Sim 版本、GPU 依赖与随机种子管理不当会破坏实验可复现性。
+
+## 8. 本轮最大风险
+
+**本轮最大风险（一句话）**：Isaac Sim 与真实硬件的接触/摩擦/延迟系统性偏差会让物理验证器与蒸馏 critic 同时把「仿真可行、现实不可行」的扩散块判为安全，而扩散策略又会在该偏差上过拟合，导致 Sim2Real 安全保证在接触丰富任务上悄然失效。
