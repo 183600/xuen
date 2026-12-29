@@ -1,224 +1,171 @@
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 赛道 · 第 4 轮（新循环第 1 轮；灵感词：多模态融合 / 微调）
+# 灵感循环 · UniBot 赛道 · 第 4 轮（新循环第 1 轮；灵感词：遥操作 / 模仿学习 / 双臂协作）
 
-> 检索日期：2026-12-29。状态延续第 3 轮：DHJ-VLA 已在 v3 完成多视角几何（I3+）、意图几何（I4）、149 任务池预训练（I1）、UniBench-X（I11）与隐私工程（I14）。本轮不推倒重来；两个灵感词分别补「架构入口」与「迁移纪律」。本轮未新增外部检索，赛事实况与 F1–F17 沿用产物区 §0.1。
+> 检索日期：2026-12-29。本轮基线沿用第 3 轮产物 I1–I14（本清单以外的并行改写不采信）。三个灵感词的交点：**遥操作数据里最贵的信号不是成功演示本身，而是近失败之后的修正段；双臂不是 14 维联合动作，而是两个带角色与相位的耦合智能体；模仿学习要学的不是固定动作块，而是相位条件化、可重定时、对延迟鲁棒的技能。** 由此给出第 4 轮三点：I15（遥操作纠错段挖掘与恢复课程，主押注 P0）、I16（双臂角色-相位因子化，吸收 I13，P1）、I17（动作块相位条件化与重定时增广，P1）。外部数字（榜单/32 任务）来自搜索索引快照，官网实况仍为 Coming Soon，**全部标为待下轮复核**。
 
-## 0. 本轮的事实约束（决定哪些事不能做）
+## 0. 本轮检索与赛事快照（2026-12-29）
 
-- 部署接口仍只有 4 路 RGB + 本体 + 英文指令，**无深度/IR/state_torso/d435 键**（F6 [17]）。
-- 数据侧确有腕部 IR 立体对、`state_d435`、`state_torso`（F16 [24]）；SMPL 人类运动在 WBT 数据里（F15 [23]）。
-- 因而「多模态融合」必须区分**部署态模态**与**训练期特权模态**：前者可进推理，后者只能做离线教师/监督，绝不能成为测试期依赖。
-- 149 个同构 Dex1 任务（F12 [22]）是预训练红利，但「微调」若做不好，红利会以灾难性遗忘、负迁移或模态捷径的形式吐回去。
+### 0.1 榜单快照（搜索索引快照，非官方实况；官网 leaderboard.html 仍「即将发布 Coming Soon」，curl 被 EdgeOne 拦截）
 
-## 1. 直觉与动机
+| 排名 | 模型 / 用户 | 成功率 | 步骤分 | 步骤分−成功率 |
+|---|---|---|---|---|
+| 1 | MolmoAct / DexHacker | 29.7% | 39.0 | +9.3 |
+| 2 | WALLOSS / Generalist Robotics | 28.5% | 38.9 | +10.4 |
+| 3 | DreamZero / World Model Lab | 27.9% | 37.9 | +10.0 |
+| 4 | spirit / VLAGO | 25.9% | 34.4 | +8.5 |
+| 5 | DM / Embodied AI Institute | 23.5% | 31.7 | +8.2 |
+| 6 | PI / RoboReasoner | 22.8% | 30.6 | +7.8 |
+| 7 | GigaBrain / xembody | 22.6% | 29.5 | +6.9 |
+| 8 | gr00t / Humanoid Dynamics | 20.5% | 28.1 | +7.6 |
 
-### 直觉 1（多模态融合）：融合不是把张量拼大，而是学会「何时相信哪一路证据」
+- **步骤分−成功率均值 8.6（6.9–10.4）**：胜负不在「能不能开始做」，而在「能不能收尾」——近完成损失占主导。
+- **前 3 名分属三种架构家族**（action-reasoning VLA / 统一自回归 VLA / 视频 world-action model），彼此仅差 1.8 分 → 主矛盾在数据覆盖与学习目标，不在 backbone。
+- **runs 抽样**（8 条）：Place Photo Frames 34.2/45.5、Fruit Sorting 32.2/42.8、Hang the Cup 27.3/35.8、Toolbox Storage 25.1/33.9 高；Fold Towel 18.9/25.9、Organize Tools 20.9/28.6、Plug In Ethernet 22.9/31.3、Pack Bag 24.2/32.1 低 → 可变形物体、接触密集、双手协调是步骤分低谷。
+- **口径警告**：详情页 model=MolmoAct2 与榜单 MolmoAct 不一致，且视频为占位；实况页只有 Loading/Coming Soon → 以上只用作假设生成器，不写进训练目标。
 
-本赛道的模态是异质的，且可靠性随时间变化：
+### 0.2 32 任务与数据侧核实
 
-| 模态 | 提供什么 | 何时不可靠 |
-|------|----------|------------|
-| 头立体对（HL/HR） | 中远距几何、场景结构、干扰物 | 遮挡、反光、AV1 伪影、超近距接触区 |
-| 双腕 RGB（WL/WR） | 接触区 0.05–0.2 m 细节、夹爪附近物体 | 运动模糊、被手/物体遮挡 |
-| 本体（臂/夹爪/下肢） | 短期动作平滑、自身状态 | 无外部语义、不能替代视觉接地 |
-| 英文指令（L） | 任务语义、物品/目标指代 | 措辞变化、未见物品名、语言捷径 |
-| 历史堆叠（T） | 运动趋势、位移检测 | 陈旧、遮挡后失配 |
-| 训练期特权：IR 立体 / d435 / torso / SMPL | 近距深度真值、相机位姿、人体运动真值 | **评测接口不送**，只能离线蒸馏 |
+- 快照给出 32 任务全名单：Hang the Cup、Fruit Basket Collection、Pack the Doll、Fruit Sorting、Disconnect Ethernet、Color Arrangement、Place Photo Frames、Organize Bookshelf、Toolbox Storage、Plug Charger、Pick Out Battery、Unlock、Arrange Test Tubes、Open Pill Bottle、Organize Tools、Fold Towel、Organize Stationery、Pack Bag、Zip Up、Paper Cup Stacking、Clear Plates、Spell robot、Store Racket、Conveyor Food Sorting、Stack Cups、Plug In Ethernet、Stack Bowls、Store Earphones、Pack Phone、Remove Pinned Note、Organize Pencil Case、Syringe Water Transfer [29]。HF collection API 确认 32 个 `G1_Dex1_*` 仓库 [31]；3 处仓名映射待核（Store Racket↔StorePaddle、Stack Cups↔StoreCups、Open Pill Bottle↔PourOutMedicine）。
+- GitHub 复检：仓库 `pushed_at=2026-08-21`，接口无新提交；但 2026-12-22 新开 issue #1「Add policy interface conformance test suite」，提交 `tests/test_conformance.py`（stdlib unittest 9 测试，覆盖 metadata/obs/action/token/WebSocket 往返）[30][38] → 可直接作 CI 门，接口本身不变。
+- HF `G1_Dex1_FoldTowel` 数据卡 [32]：动作是绝对目标；数据侧存在遥操作残留 `pivot`(7)、`gripper_controls`(4)、`base_command`(4)、`state_d435`/`action_d435`；评测 obs 无这些键 → **只能离线做标注器，不能做推理输入**；演示全部成功，无 success/phase/角色/纠错标签 [32][17]。
+- 传感/接口约束不变（F1–F17）：obs 仅头立体 + 双腕 RGB + 本体，无深度键、无 IR、无点云；动作块 ≥1、N 端口、延迟被记录 [17][3]。
 
-朴素 concat/早期融合有三类结构性风险：① **模态支配**（语言或本体极容易成为捷径，视觉被忽略）；② **训练-测试模态缺口**（训练时吃到 IR/d435/torso，部署时没有，融合头直接失配）；③ **损坏模态污染**（某一路运动模糊或遮挡时仍被赋予高权重）。因此融合层的核心不是更大的 MLP，而是**可用性掩码 + 可靠性校准 + 特权信息蒸馏**：测试时只信任部署态模态，训练时把只有数据侧才有的模态当老师。
+### 0.3 头部方法与监督约束（外部事实，非官方披露）
 
-### 直觉 2（微调）：微调不是「多训几天」，而是在小数据上做受控干预
+- **MolmoAct2**（arXiv:2605.02881）[33]：Molmo2-ER、3.3M 样本、720h BimanualYAM 遥操作、FAST tokenizer、KV 条件 flow 专家、MolmoThink；双臂较 π0-FAST +22.7%。
+- **WALL-OSS-1.0** [34]：native VLA 预训练、X-Tokenizer、MoT flow 专家；零样本 312 任务 55.1%（bimanual 57.7%，自评口径）。
+- **DreamZero**（arXiv:2602.15922）[35]：14B 视频扩散 WAM，联合预测视频与动作，7Hz 闭环，48 步/1.6s@30Hz。
+- **UnifoLM-WLA-1.0** [36]：6B、约 2,500h、54 桌面 + 10 全身任务、ER-Flow≈4.45B、动态区域掩码 VQ-VAE、RVQ 动作 token；BitRobot HIW-500 525 episodes。
+- **HanToken**（arXiv:2612.12561）[37]：双臂灵巧 107/160 vs GR00T N1.7 56/160。
+- **共同事实**：头部方案都吃遥操作数据 + 模仿学习；公开资料均**未**显式挖掘轨迹内纠错段，也**未**在动作头显式建模双臂角色/相位与动作块相位/延迟鲁棒性 → 第 4 轮三个点均非跟随性复刻。
 
-149 任务池预训练（I1）只是上半场；32 任务微调是下半场，也是更容易翻车的一半：
+### 0.4 本轮约束
 
-- 全量微调会**灾难性遗忘**任务池的通用技能，尤其在 32 任务演示量远小于任务池时；
-- 32 任务逐个微调会**过拟合演示偏差**（固定位置、固定措辞、固定背景），在五类泛化轴上反而更脆；
-- 若把「训练期特权模态」的捷径带进微调，模型会在 UniBench-X 上看起来很好、在官方接口上直接失效；
-- 阶段之间没有门控，调参变成盲调。
+1. 榜单快照不可复核：所有「步骤分缺口 8.6 / 任务高低」只作动机，需下轮实况复核。
+2. 演示全成功且无标签：纠错段、角色、相位都只能自动标注 + 抽检，精度门先于训练收益。
+3. 遥操作残留字段（pivot/gripper_controls/d435）只可在离线标注与数据加载器中使用，推理路径断言禁止。
+4. 不做在线 DAgger（评测只读 API、无真机）、不复刻 14B/4B+ 新 backbone。
 
-因此需要一套**分阶段、参数高效、带回放与 KL 锚、每阶段过回归门**的微调协议：S0 任务池预训练 → S1 特权蒸馏/可靠性校准 → S2 32 任务 PEFT SFT（含指令增广与回放）→ S3 五轴增广共训 → S4 保守 RLPD 精修。每个阶段都是一次可证伪的干预：E0/E10/E11/E12/E13 通过才晋级，否则回滚到上一版。
+## 1. 三个直觉与问题定义
 
-### 直觉 3（合流）：融合决定「测试时能用什么证据」，微调决定「如何把通用先验安全迁移」
+- **直觉 1（遥操作）**：33k 演示是成功遥操作，但轨迹内天然含滑移、重抓、回退、停顿、换手。这些「近失败→纠正」段正是步骤分最贵、且现有训练当成同质专家轨迹丢掉的数据。把它挖出来做恢复监督，等于零新采集拿到 on-policy 失败的近似专家纠错——这是本轮主押注 I15。
+- **直觉 2（双臂协作）**：双手任务的困难不在「两个夹爪都动」，而在角色不对称与相位耦合（一手 hold、一手 move/grasp、换手）。把 14 维联合输出分解成角色-相位 token 慢层 + per-arm 头 + 相对位姿不变量 + hold 稳定器，是架构无关的修正——I16（吸收 I13 的慢层思想）。
+- **直觉 3（模仿学习）**：固定动作块、固定起点、固定时长的模仿学习在评测延迟（F7 有记录）和干扰下必然相位漂移。训练侧做相位条件化 + 随机起点 + 重定时增广，并用 chunk size × 延迟矩阵验收——I17。
 
-两者是乘数关系：I15（可靠性感知融合）是所有视觉/语言/本体/历史证据进入策略的入口；I16（受控微调）是 I1 红利的执行协议。没有 I15，149 任务池训出的多模态塔会在部署态模态缺失/损坏时失稳；没有 I16，I1 的预训练会在一轮全量微调里被遗忘或被捷径吞噬。两者都复用 I11 的回归门与失败热图，且都可独立回退到 v3。
+## 2. 定义 14–17
 
-### 动机（清单状态判断）
+**定义 14（纠错段与恢复样本对）**：设演示轨迹 $\tau$ 的运动学特征序列 $x_t$（夹爪开合、EE 速度/角速度、相对历史目标的回退、停滞、重定向、换手事件），事件检测器 $\mathcal{E}$ 在任务条件白/黑名单下输出纠错区间 $[t_a,t_b]$ 与起点状态 $s_{t_a}$、纠正目标 $g_{t_b}$；构造恢复样本 $(s_{t_a}, g_{t_b}, a_{t_a:t_b})$。$D_{rec}=\{(\text{纠错段},\text{任务条件})\}$；精度验收以人工抽检 200 段的段级精确率 ≥0.8 为门。
 
-榜单仍未公开，第 3 轮 P0 的接口/几何/评测台红利不变；本轮新增的 I15/I16 不新增任何接口需求、不新增外部数据，全部在既有算力与已有模态内实施，属于「把已有红利真正交付」的乘数型投资。
+**定义 15（恢复加权目标与 last-mile 优先）**：总损失
+$$\mathcal{L}_{v4}=\mathcal{L}_{BC}+\lambda_{rec}\sum_{(s,g,a)\in D_{rec}}\rho(s)\,w(s,g)\,\ell(a,\hat a)+L_{role}+L_{\Delta T}+L_{phase}$$
+其中 $\rho(s)=\exp(-\beta\cdot \text{剩余进度})$ 为 last-mile 权重（越接近完成、越靠近收尾步权重越高），$w(s,g)$ 为纠错段内按时间递增的恢复权重；$D_{rec}$ 样本以比例 $\alpha_{rec}\in[0.1,0.3]$ 混入且与同任务干净演示同批采样。
 
-## 2. 形式化定义（第 4 轮新增/修订）
+**定义 16（双臂角色-相位标注与相对位姿不变量）**：每帧 $t$ 用离线运动学标注每臂角色 $z^{role}_{t,i}\in\{\text{move},\text{grasp},\text{hold},\text{release},\text{idle}\}$ 与全局相位 $z^{phase}_t\in\{\text{approach},\text{engage},\text{manipulate},\text{transfer},\text{place},\text{retreat}\}$，换手事件 $e_t$。建模为慢层离散 token $z_t=(z^{role}_t,z^{phase}_t)$（吸收 I13 的 plan token，词表换成角色/相位）驱动 per-arm flow 头；辅助损失含相对位姿不变量 $\Delta T_t = T^{-1}_{ee,L(t)}\,T_{ee,R(t)}$ 的预测项 $L_{\Delta T}=\|\log(\hat{\Delta T}_t^{-1}\Delta T_t)\|$、换手同步惩罚 $L_{hand}$、以及对 hold 臂的锚点稳定器 $\hat a_{arm}\leftarrow \hat a_{arm}+\mu(a^{hold}_{t-1}-\hat a_{arm})$。
 
-**沿用定义 1–18（紧凑重述，自包含）**：① 立体深度自供 $\mathcal{D}_t=\Phi_{st}(I^{HL},I^{HR})$，点云 $P^C_t$ 投影到桌面 canonical 系；② 3D 接地表征 $z^{3d}_t=\mathrm{Enc}_{3d}(P^C_t)$ + 腕部单目深度蒸馏头；③ 人类状态 $h_t$（脸/视线/表情/手）与干扰风险 $r_t$、指代 $c_t$；④ 干扰调制算子 $\Xi\in\{\textsf{continue},\textsf{slow},\textsf{freeze},\textsf{withdraw}\}$；⑤ 双空间动作头 $a^q,a^x$ + SE(3) 一致性损失 + 置信门控；⑥ 里程碑步骤分 $R_{step}=\sum_m\lambda_m\mathbb{1}[S_m\text{ 达成且保持}]$；⑦ 总目标 $\max_\theta \mathbb{E}[R_{step}+\beta\mathbb{1}[\textsf{succ}]-\gamma\mathrm{Var}(\textsf{latency})]$；⑧ UniBench-X 五轴扰动族 $\mathcal{P}=\{P_{pos},P_{distr},P_{bg},P_{novel},P_{human}\}$ 与 bootstrap 回归门；⑨ 失败归因向量：首个不可达里程碑 $m^*$ 与（任务×扰动轴×里程碑）失败热图；⑩ 自运动补偿的帧间配准 $T_{base\to cam}(t)=\mathrm{FK}(q^{waist},q^{arm})$ 与桌面残差监控；⑪ 高度图差分 $\Delta_t$ 与 trimmed ICP 重定位；⑫ 指令改写/槽位增广分布 $\mathcal{T}_{aug}$ 与对比正则；⑬ 两级生成 $p^{plan}_\theta(z^{plan})\cdot p^{motor}_\theta(a\mid z^{plan})$；⑭ 手眼标定 $AX=XB$（E6）；⑮ 腕上运动立体：相邻腕帧 + FK 相对位姿构成 1.5–6 cm 时间基线（引理 7）；⑯ 跨视角一致性 $\mathcal{L}_{mv}$ 与深度不信任降级 $\kappa_t$；⑰ 多视角 3D 意图雷达（头立体 + 腕 RGB + Kalman → TTI）；⑱ 无脸身份不变特征 $\phi(\cdot)$ + 身份对抗梯度反转。
+**定义 17（动作块相位随机化与重定时增广）**：对长度 $H$ 的专家块 $a_{0:H}$，采样相位偏移 $\delta\sim U\{0,\dots,H-1\}$、重定时因子 $\eta\in[0,1]$（时长乘 $(1\pm\eta)$）、以及执行起点随机化，得到 $\tilde a_{k}=\text{Retime}(a_{\delta:H},1+\epsilon)$（关节线性、SE(3) SLERP），并以相位嵌入 $\psi(k;H,\delta)$ 作为训练条件。测试时同一模型需在 chunk $\{8,16,32,48\}$ × 延迟 $\{0,50,100,200\}$ms × 干扰下保持步骤分不塌。
 
-### 定义 19（可用性感知的可靠性融合算子 RA-MF）
+## 3. 算法 v4（I15 + I16 + I17 的训练/推理改动）
 
-令部署态模态集合 $\mathcal{M}=\{H, WL, WR, P, L, T\}$，分别表示头立体、左腕 RGB、右腕 RGB、本体、英文指令、历史堆叠。第 $t$ 步可用集合 $A_t\subseteq\mathcal{M}$（由接口实际返回的键决定，且必须属于输入白名单 $\mathcal{W}_{dep}$）。
+1. **D0 离线事件与角色标注**：对 33k 演示跑运动学检测器：① 纠错段（回退/重抓/滑移修复/停顿后重定向，任务条件白黑名单，多抓任务单列）；② 角色/相位/换手；③ 输出 $D_{rec}$ 与 $z_t$。200 段人工审计为先导，段级精度 ≥0.8 与角色逐帧准确率 >90%、换手 F1>0.8 为门；所有使用残留字段处做推理禁入断言。
+2. **训练**（接 I7 四阶段）：阶段 1 在 BC 上加 $L_{role}$ 与 $L_{\Delta T}$（I16）；阶段 2 在增广共训上加 $D_{rec}$ 恢复损失 $\lambda_{rec}$、last-mile 权重 $\rho$（I15）与相位/重定时增广与相位嵌入（I17），原分布权重 ≥70%；阶段 3 RLPD 种子池加入 $D_{rec}$ 代表状态。
+3. **推理**：角色/相位慢层 → per-arm 头 → 双空间一致投影（I5）→ 输出接口动作；hold 臂走锚点稳定器（看门狗 $\tau_{hold}$ 超时释放）；换手做同步；双臂碰撞屏障；角色/相位低置信时走 I10 保守回退；相位条件化使任意 chunk 长度/起始偏移可用；块重叠与延迟缓冲由 I9 处理。
+4. **验收**：E10（纠错标注与恢复收益）、E11（双臂角色 A/B）、E12（chunk×延迟×重定时矩阵）、E13（跨 backbone）、E14（接口 conformance + N 端口 + 故障注入）；失败即按各项止损退化为轻量子集。
 
-每个模态编码器 $E_m$ 输出 token 矩阵 $X_m\in\mathbb{R}^{n_m\times d}$ 与原生不确定性 $u_m$（立体光度残差、腕部运动模糊/遮挡分数、语言歧义度、历史陈旧度）。可靠性 logit 与校准后权重为
-$$
-g_m=h_m\!\left([\mathrm{Pool}(X_m);\,u_m;\,\mathrm{stale}_m;\,e_{task}]\right),\qquad
-\hat{s}_m=\sigma\!\left(g_m/T_m\right),
-$$
-$$
-w_m=\frac{\hat{s}_m\,\mathbb{1}[m\in A_t]}{\sum_{j\in A_t}\hat{s}_j+\hat{s}_\varnothing},\qquad
-w_\varnothing=\frac{\hat{s}_\varnothing}{\sum_{j\in A_t}\hat{s}_j+\hat{s}_\varnothing},
-$$
-其中 $\hat{s}_\varnothing$ 为可学习的「空模态/不可信」门控，缺失模态以可学习 token $e_\varnothing$ 占位。融合层为掩码交叉注意力 + 可靠性偏置：
-$$
-y_m=\mathrm{CrossAttn}\!\left(Q_t,\;P_mX_m+b_m+e_\varnothing(1-\mathbb{1}[m\in A_t]),\;\mathrm{mask}=\mathbb{1}[m\in A_t]+\log\hat{s}_m\right),
-$$
-$$
-z_t=\mathrm{LayerNorm}\!\left(z_{t-1}+\mathrm{MLP}\!\left(\sum_{m\in A_t}w_m y_m+w_\varnothing e_\varnothing\right)\right).
-$$
-训练时对 $A_t'\subseteq\mathcal{W}_{dep}$ 做 modality dropout（$p_{drop}\approx0.1\text{–}0.3$），并加可用性一致性损失
-$$
-\mathcal{L}_{avail}=\mathbb{E}_{A'\subseteq\mathcal{W}_{dep}}\left[\mathrm{KL}\!\left(\pi_\theta(a\mid s,A')\,\|\,\mathrm{sg}\!\left(\pi_\theta(a\mid s,\mathcal{W}_{dep})\right)\right)\right],
-$$
-使模型在任一子集缺失时仍保持动作分布稳定；推理时只允许 $A_t\subseteq\mathcal{W}_{dep}$。
+## 4. 复杂度与资源
 
-### 定义 20（可靠性校准与捷径诊断）
+- D0：18.3M 帧运动学扫描约 1 CPU-day；VLM 抽检 1k 段约数 GPU-hour；人工审计 200 段约 1 人日。
+- I15 训练：3B 级 LoRA 1×A6000 先导；全量 8×A100×3–5 天；无在线成本。
+- I16：辅助头 <2M 参数；在线增量 <2% FLOPs、hold 稳定器 <0.2 ms；短微调 8×A100×1 周。
+- I17：离线增广 CPU；推理仅相位嵌入、零额外延迟；E12 扫描小规模 GPU。
+- 总增量预算控制在主训练 1.2× 以内，不新增 backbone。
 
-对每个模态 $m$ 与扰动族 $P_i\in\mathcal{P}$，在留出校准集上以温度 $T_m$ 与门控偏置拟合可靠性，使期望校准误差
-$$
-\mathrm{ECE}_m=\sum_{b=1}^{B}\frac{|B_b|}{N}\left|\mathrm{acc}(B_b)-\mathrm{conf}(B_b)\right|
-$$
-不超过阈值 $\varepsilon_{cal}$，且最差扰动子集 $\max_i \mathrm{ECE}_{m,i}\le \varepsilon_{cal}^{worst}$。若 $ \max_m \hat{s}_m < \tau_{trust}$，融合输出置为「低可信」，触发 I10 的保守动作（减速/小步/停顿）而非继续使用不可靠证据。另定义捷径分数
-$$
-S_{short}=\mathbb{E}_{s\sim\mathcal{D}}\left[\mathrm{KL}\!\left(\pi(a\mid s)\;\|\;\pi_{without\,L\,or\,P}(a\mid s)\right)\right]
-$$
-用于检测语言/本体支配：$S_{short}$ 过高说明模型在绕过视觉，需提高对应模态 dropout/辅助损失权重。
+## 5. 正确性与引理 7/8/定理 3
 
-### 定义 21（特权模态蒸馏与部署态输入契约）
+- **引理 7（纠错段可辨识性）**：在任务条件白/黑名单与运动学事件定义 14 下，若一段内存在「回退-重定向-成功」三事件且不触发合理多抓黑名单，则它被 $\mathcal{E}$ 以概率 ≥p 检出；误检主要来自合理多抓，故用白/黑名单与抽检把段级精确率压到 ≥0.8。
+- **引理 8（角色-相位分解不损失表达力）**：联合动作分布 $p(a_t|o_{\le t})$ 可分解为 $p(z_t|o_{\le t})\prod_i p(a_{t,i}|o_{\le t},z_t)$；引入离散瓶颈只改变参数化与样本效率，不缩小可达策略类（在 $z$ 足够细时等号成立），故 E11 若能过门，收益应来自结构化归纳偏置而非容量。
+- **定理 3（恢复课程对步骤分的下界改进条件）**：设评测步骤分 = 成功率 × 里程碑完成度，近完成失败占失败比例 q、$D_{rec}$ 精确率 p、恢复样本覆盖该失败模式比例 c，则当 $\lambda_{rec}$ 与 $\rho$ 使近完成失败率相对下降 $\Delta q$ 且不伤正常执行率（回归门），步骤分期望提升 $\ge q\cdot p\cdot c\cdot \Delta q - \epsilon_{reg}$；当 p<0.8 或 $\epsilon_{reg}$ 过大时收益被抵消 → 这是把人工审计与回归门设为前置的理论依据。
 
-离线数据侧特权集合
-$$
-Z^{priv}_t=\{\mathcal{D}^{IR}_t,\;q^{torso}_t,\;T^{d435}_t,\;h^{SMPL}_t\}
-$$
-只可出现在教师 $T_\psi$ 与离线损失中；部署态集合
-$$
-Z^{dep}_t=\{I^{HL}_t,I^{HR}_t,I^{WL}_t,I^{WR}_t,q^{proprio}_t,\ell\}
-$$
-是学生 $S_\theta$ 的唯一输入。蒸馏目标：
-$$
-\mathcal{L}_{priv}=\sum_{l\in\mathcal{L}}\lambda_l\,\mathrm{KL}\!\left(T_\psi^{(l)}(\cdot\mid Z^{priv})\;\|\;S_\theta^{(l)}(\cdot\mid Z^{dep})\right)
-+\lambda_{depth}\|\hat{D}_\theta-D^{IR}\|_2^2
-+\lambda_{torso}\|\hat{T}_\theta-T^{d435}\|_2^2.
-$$
-输入契约以代码断言强制：$K_{obs}\subseteq\mathcal{W}_{dep}$，任何训练期特权键不得出现在前向图、推理服务与提交包中。
+## 6. 实验 E10–E14
 
-### 定义 22（受控微调目标、PEFT 与阶段门）
+- **E10（纠错标注与恢复收益）**：抽检 200 段报段级精确率/召回；对比 BC vs +$D_{rec}$ vs +last-mile 权重 vs 两者，指标为成功率、步骤分、近完成失败率；前置门精确率 ≥0.8，回归门原分布不掉点。
+- **E11（双臂角色-相位 A/B）**：在双手子集（约 9–14 任务）对比联合头、per-arm、+相对位姿损失、+hold 稳定器、+换手同步、+碰撞屏障；报角色准确率/换手 F1/步骤分/失败类型；止损门角色准确率 <90% 或换手 F1<0.8 则只保留相对位姿损失与 hold 稳定器。
+- **E12（动作块相位/延迟/重定时矩阵）**：chunk {8,16,32,48} × 延迟 {0,50,100,200}ms × η {0,0.1,0.2,0.3} × 有无相位嵌入；报步骤分均值/最坏/方差与重规划次数。
+- **E13（跨 backbone 与池化）**：在至少 2 个骨干（小/中）复验 I15/I16/I17 增益是否可迁移；E0 审计通过时加入 149 池预训练对照。
+- **E14（接口与系统工程）**：`tests/test_conformance.py` 入 CI；N 端口隔离、metadata 越界、历史堆叠、resize、token、故障注入、进程崩溃恢复；延迟抖动下稳态延迟与动作统计合规。
 
-令 $\theta_{pre}$ 为 149 任务池预训练权重；微调参数化为
-$$
-\theta=\theta_{pre}+\Delta,\qquad
-\Delta=\{(A_l,B_l)\}_{l\in\mathcal{L}_{adapt}}\cup\theta_{head},
-$$
-即在选定注意力/FFN 层加低秩适配器 $\Delta W_l=B_lA_l$（秩 $r$），动作/计划头全量训练。微调目标：
-$$
-\mathcal{L}_{ft}(\Delta)=\mathcal{L}_{BC}
-+\lambda_{kl}\,\mathrm{KL}\!\left(\pi_\theta(\cdot\mid s)\;\|\;\pi_{\theta_{pre}}(\cdot\mid s)\right)
-+\lambda_{rep}\,\mathbb{E}_{x\sim\mathcal{D}_{replay}}[\mathcal{L}_{BC}(x)]
-+\lambda_{mv}\mathcal{L}_{mv}
-+\lambda_{inst}\mathcal{L}_{inst}
-+\lambda_{cal}\mathcal{L}_{cal}
-+\lambda_{wd}\|\Delta\|_2^2.
-$$
-优化：主干差分学习率 $\eta_{backbone}=0.1\eta_0$、头 $\eta_{head}=10\eta_0$、逐层衰减 $\eta_l=\eta_0\gamma^{L-l}$、短 warmup + cosine、EMA；每阶段结束后在 UniBench-X 定义 8 回归门与任务族最差子集双门验收，通过则更新 $\theta_{pre}\leftarrow\mathrm{EMA/soup}(\theta)$，否则回滚。阶段序列：
-$$
-S0\ \text{任务池预训练}\to S1\ \text{特权蒸馏+可靠性校准}\to S2\ 32\text{任务PEFT SFT}\to S3\ \text{五轴增广共训}\to S4\ \text{保守RLPD}.
-$$
+## 7. 风险与止损
 
-## 3. 算法步骤（DHJ-VLA v4 = v3 + 可靠性融合入口 + 受控微调协议）
-
-v1–v3 骨架（reset 预热 → 立体感知 → 3D 接地 → 干扰门控 → 双空间动作生成 → 一致性投影 → 块重叠执行 → 闭环校验 → 干扰恢复 → 训练）不变，本轮 diff：
-
-- **步骤 0（UniBench-X 扩展，I11）**：在五轴扰动外新增「缺失/损坏模态」评估轴——按实验 E10/E12 注入头相机模糊/遮挡、腕相机运动模糊、历史缺帧、语言改写，度量成功率/步骤分、门控校准 ECE、捷径分数 $S_{short}$ 与保守动作率。所有新项合入前先过该门。
-- **步骤 1′（输入契约与模态 token 化，I15）**：解析 obs 时只接受白名单 $\mathcal{W}_{dep}$；将头立体对编码为几何 token（复用 I3+ 深度/点 token），双腕 RGB 编码为近场 token（事件触发时叠加 I3+ 腕上时序立体 token），本体与指令分别投影为 token，历史按 `obs_delta_indices` 取稀疏帧并带陈旧度嵌入；训练期额外读取 IR/d435/torso/SMPL 的教师支路不进入推理图。
-- **步骤 2′（RA-MF 融合，I15）**：按定义 19 计算每路可靠性 $\hat{s}_m$ 与门控权重 $w_m$，做掩码交叉注意力得到共享表征 $z_t$；训练时按概率 $p_{drop}$ 随机置空子集并施加 $\mathcal{L}_{avail}$；若所有可用模态可信度低于 $\tau_{trust}$，将 $\kappa_t$ 置低并转 I10 保守模式。
-- **步骤 3′–9′（沿用 v3，接入融合）**：3D 接地、动态几何差分/ICP 恢复、意图雷达、双空间动作头、跨视角一致性、块重叠执行、闭环校验均消费 $z_t$ 与几何/意图辅助 token；腕 IR/d435 只作训练期监督与蒸馏，不阻塞主前向。
-- **步骤 10′（受控微调，I16）**：执行定义 22 的 S0–S4——① S0 在 149 任务池上只用部署模态预训练，辅以深度/技能/指令辅助任务与 modality dropout；② S1 用特权教师蒸接头立体深度、d435 位姿与人本状态，并完成可靠性校准；③ S2 在 32 任务上做 PEFT SFT：LoRA/Adapter + 差分 LR + re-warmup + 10–20% 任务池回放 + KL 锚 + I12 指令增广 + $\mathcal{L}_{mv}$；④ S3 接 I2 五轴增广共训，继续回放与 KL 锚；⑤ S4 接 I7 保守 RLPD（Q-ensemble + 对 S2/S3 策略的 KL 约束），EMA/模型汤，每阶段过 UniBench-X 回归门。
-- **回退机制**：若 I15 的 E10/E12 或 I16 的 E11/E13 任一不达标，禁用对应适配器并回退 v3 策略；不把未经验证的融合/微调升级带上官方提交。
-
-## 4. 复杂度分析（增量部分；v3 稳态预算不变）
-
-| 支路 | 频率 | 增量成本 | 说明 |
-|------|------|----------|------|
-| 模态 token 化 + RA-MF 融合 | 每步 | 目标 <15 ms（与主前向合并） | token 压到 ~64–128；不新增带宽，复用现有 obs |
-| 可靠性门控/校准 | 每步轻量 + 离线一次性 | 门控 <1 ms；校准离线 | 校准在 UniBench-X 留出种子完成 |
-| 特权教师蒸馏 | 仅训练期离线 | 无推理成本 | IR/d435/torso/SMPL 仅离线；推理白名单硬断言 |
-| PEFT 适配器 | 训练 + 推理 | 训练显存/可训参数量显著下降；推理可合并回主干 | r=16–64；合并后几乎零额外延迟 |
-| 回放 + KL 锚 | 仅训练 | 数据 +10–20%，额外 KL 前向/缓存 | 防遗忘；不改变推理图 |
-| 模型汤/EMA | 仅训练末尾 | 一次性权重平均/评估 | 与回归门一起使用 |
-
-带宽核算：仍只消费 F6 既有 4 路 RGB + 本体 + 指令；历史堆叠与 v3 相同（`obs_delta_indices` 稀疏采样 + 评测端 `image_resize`），**不请求任何新键**。
-
-## 5. 正确性论证（增量；引理 1–7 与定理 1–2 沿用 v1–v3）
-
-- **引理 8（缺失模态良定义与有界偏差）**：定义 19 的掩码使 $y_m$ 在 $m\notin A_t$ 时仅依赖空 token 与门控 $w_\varnothing$，故融合输出对缺失模态无函数依赖；在 modality dropout 覆盖下，$\mathcal{L}_{avail}$ 将任意可用子集与全模态的预测 KL 约束在 $O(\varepsilon_{avail})$ 内。极端情形 $A_t=\varnothing$ 退化为仅空 token/任务先验，不会崩溃。
-- **引理 9（特权蒸馏无测试期泄漏）**：教师 $T_\psi$ 与学生 $S_\theta$ 共享的只有蒸馏梯度；学生前向图只接收 $Z^{dep}$，且部署输入白名单 $\mathcal{W}_{dep}$ 在服务入口硬断言。故任何来自 $Z^{priv}$ 的收益必须经学生部署模态表征表达，其泛化增益上界由蒸馏误差 $\varepsilon_{priv}$ 与域差距决定；若特权信息在测试分布无预测力，则 E10/E13 回归门会拒绝该支路。
-- **引理 10（微调防遗忘界）**：设回放集覆盖预训练任务分布的 $\rho$ 比例，KL 锚系数为 $\lambda_{kl}$。由标准重要性加权/KL 正则分析，旧任务期望损失增量被 $O((1-\rho)\cdot \mathrm{KL}(\pi_\theta\|\pi_{\theta_{pre}})+\lambda_{wd}\|\Delta\|^2)$ 控制；$\rho$ 越大、$\lambda_{kl}$ 越强，遗忘越小，但目标适应速度越慢——该权衡由 E11 的 $\lambda_{kl}$/$r$/回放比例扫描确定，不是拍脑袋常数。
-- **引理 11（模型汤与阶段门不降）**：若每阶段只接受定义 8 回归门（bootstrap 95% 下界不低于上一版）且任务族最差子集不退化超过 $\delta$，则被接受版本在 UniBench-X 上的期望步骤分单调不降；被拒绝版本回滚，故最坏情况保持在上一稳定版。
-- **定理 3（v4 相对 v3 的增量不降与条件增益）**：在（i）可靠性校准 $\mathrm{ECE}\le\varepsilon_{cal}$、（ii）特权蒸馏误差 $\varepsilon_{priv}$ 有界、（iii）阶段门与回归门按定义 22 执行、（iv）UniBench-X 扰动分布与官方部署分布偏移有界的前提下，v4 的期望 $R_{step}$ 不低于 v3；在「模态损坏/缺失」与「干扰后物体移动/拿走」子场景严格更高（引理 8、9 与 v3 引理 4–5）；若条件（iv）不成立，则回归门与回退机制保证最坏情况退回 v3，而不会把失败的融合/微调升级带上提交。
-
-## 6. 实验设计（第 4 轮）
-
-- **E10 多模态融合消融**：五组——① 朴素 concat；② 掩码交叉注意力（无可靠性）；③ RA-MF（无 modality dropout）；④ RA-MF 完整；⑤ RA-MF + 特权蒸馏。测（a）五轴扰动成功率/步骤分；（b）缺失/损坏模态子集（头模糊、腕运动模糊、历史缺帧、语言改写）；（c）门控校准 ECE 与捷径分数 $S_{short}$；（d）延迟。关键对照：⑤ 相对 ④ 若只在有 IR/d435 的离线集提升、部署模态无提升，则判蒸馏无效并回退。
-- **E11 受控微调协议**：149→32 上比较全量微调 / LoRA / LoRA+差分 LR / +回放 10–20% / +KL 锚 / EMA-模型汤；报告目标 32 任务成功率、留出任务池任务保持率（遗忘 gap）、种子方差与训练时延；扫描 $r\in\{16,32,64\}$、$\lambda_{kl}\in\{0.01,0.1,1\}$、回放比例 $\rho$。原 32 任务指令与无增广回归为硬门。
-- **E12 可靠性门控压力测试**：人为损坏模态（运动模糊、遮挡、黑帧、AV1 伪影、历史错位），检查门控权重是否按预期下降、保守动作率、漏检「可信但错误」的假安全率；同时做负控：无损坏时门控不得无故触发保守。
-- **E13 全量回归与失败热图**：v4 对比 v3 走定义 8 回归门，输出（任务×扰动轴×里程碑）失败热图，定位融合层/微调阶段引入的新失败模式；任一硬门不过即回滚。
-- **E14 资源与超参可行性**：E10/E11 原型在 1×A6000/4090 级完成门控/校准/小规模 PEFT 扫描；全量 S0 预训练 8×A100×1–2 周（E0 通过后），S2/S3 8×A100×数天，S4 视 RLPD 预算另计。
-
-## 7. 已知风险（增量）
-
-- **E0 任务池审计仍是前置**：149 任务池同构不等于同质；若任务池与官方 32 任务分布偏差大，预训练+微调的迁移增益会缩小甚至负迁移，必须先做 E0 抽样审计与留出任务验证。
-- **模态支配/捷径**：语言或本体可能压过视觉；$S_{short}$ 高时需加大 dropout、辅助视觉任务或做反事实数据增广（语言错配负样本）。
-- **可靠性校准对 UniBench-X 过拟合**：若校准集扰动分布与官方不同，门控可能“在测试台很准、真机很保守/很激进”；需保留独立种子与留出扰动，并在迭代日志维护假设-事实差异清单。
-- **特权泄漏**：任何 IR/d435/torso 键进入前向图都会造成训练-部署缺口；白名单断言、提交包静态扫描与 E10 部署模态测试三重防线。
-- **PEFT 欠拟合/过拟合**：秩太小欠拟合、太大接近全量微调而遗忘；KL 锚过强阻碍适应；E11 扫描与阶段回滚是硬约束。
-- **融合延迟与 token 预算**：RA-MF 必须在 I9 稳态预算内（目标 <15 ms/步）；token 数超预算时优先裁历史 token，不裁头相机几何 token。
-- **阶段过多带来的工程复杂度**：S0–S4 任一阶段门失败都可能阻塞交付；因此每阶段都要有「保持 v3 可提交」的回滚开关，且 E0/E10/E11 可并行推进。
+| 风险 | 触发信号 | 止损 / 缓解 |
+|---|---|---|
+| 榜单快照不可复核 | 下轮实况无此榜或数字不同 | 只当假设生成器；不写进训练；先做 E10/E11 内部收益再谈名次 |
+| 纠错段误标（合理多抓/换手被判偏差） | 200 段审计精确率 <0.8 | 任务条件白黑名单 + 仅用审计通过子集；I15 退化为 last-mile 加权 |
+| 角色标签错误导致错误 hold | 角色准确率 <90% / 换手 F1<0.8 | 低置信回退 + $\tau_{hold}$ 看门狗；I16 缩为相对位姿损失 + hold 稳定器 |
+| 过拟合 32 任务 / 灾难性遗忘 | 原分布回归门失败、E13 跨骨干不迁移 | 共享主干 + LoRA + KL 回放；原分布权重 ≥70% |
+| 重定时失真 / 相位嵌入泄露 | 重定时块失真、原分布掉点 | 截断对照 + 原分布硬门；η 上限 0.3 |
+| 残留字段越界入推理 | 推理路径访问 pivot/d435 | 数据加载器断言隔离 + E14 接口测试 |
+| 延迟抖动使稳态延迟超标 | 稳态延迟抬升、步骤分下降 | I9 事件触发支路不侵入稳态预算；I17 重规划兜底 |
+| 标签共享误差（I15/I16 共线） | 同一抽检集两者同时变差 | 共用 D0 抽检集与失败归因；统一审计口径 |
 
 ## 8. 本轮最大风险（一句话）
 
-本轮最大风险是把「多模态融合 + 微调」做成两个相互叠加的过拟合放大器——若 149 任务池与官方 32 任务分布不一致，且 UniBench-X 的缺失模态/扰动分布只是猜测，那么可靠性门控与特权蒸馏可能在测试台上漂亮、在官方真机反而把视觉证据压给语言/本体捷径；因此第一优先级仍是 E0 任务池审计 + 部署态输入白名单（禁止 IR/d435/torso 进推理）+ 缺失模态留出测试，任一不过就不启用融合/微调升级并回退 v3。
+若榜单快照只是预览数据、且自动标注把任务自身的合理多抓与换手误判为「偏差」，I15/I16 会放大错误监督；因此第一优先级是下轮实况复核 + 先建 200 段人工审计的标签精度下限（≥0.8）再谈训练收益。
 
-## 来源（本轮无新增外部检索，沿用第 3 轮）
+## 9. 本轮来源（新增 [29]–[38]；F1–F28 见产物区）
 
-本轮新增论证依赖既有已核实事实：[7] 五类泛化场景、[12] WBT 数据卡、[16] 腕部 IR 立体对、[17] 评测接口 README（无深度/IR/d435/torso 键）、[22] HF 478 数据集全量枚举（149 个 G1_Dex1_ 任务）、[23] SMPL 数据结构、[24] Dex1 任务数据卡（`state_d435`/IR）；其余来源 [1]–[28] 见产物区与上一轮记录。
+[29] 搜索引擎索引快照（2026-12-29 检索 unibot.unitree.com 首页/leaderboard.html/runs.html/details.html）：8 行榜单、8 条 runs、32 任务 details（model=MolmoAct2&user=DexHacker）；实况仍 Coming Soon，待复核
+[30] GitHub API issue #1（2026-12-22，open）：Add policy interface conformance test suite；`tests/test_conformance.py` 9 测试、stdlib unittest、WebSocket 往返
+[31] HF collections API `unitreerobotics/unibot-v1-challenge-dataset`（2026-12-29：32 个 `G1_Dex1_*` 仓库）
+[32] HF 数据卡 `unitreerobotics/G1_Dex1_FoldTowel` README（2026-12-29：绝对目标动作、pivot/gripper_controls/base_command/state_d435/action_d435、30fps、无成功/角色标签）
+[33] MolmoAct arXiv:2508.07917（ICRA 2026）；MolmoAct2 arXiv:2605.02881（2026-05-04）
+[34] WALL-OSS-1.0 博客 https://x2robot.com/blogs/wall-oss-1-en/（2026-11-23）；WALL-OSS arXiv:2509.11766；`x-square-robot/wall-oss-0.5` 模型卡
+[35] DreamZero arXiv:2602.15922（2026-02-17）与 https://dreamzero0.github.io
+[36] Embodied AI 101 文字实录《UnifoLM: Predict the Interaction, Not the Whole World》（2026-09-12，transistor.fm）
+[37] HanToken arXiv:2612.12561（2026-12-08）
+[38] GitHub API repo metadata（2026-12-29：pushed_at=2026-08-21，open_issues=1）
+
+## 本轮押注（一句话）
+
+本轮最值得押注的是 **I15「遥操作纠错段挖掘与恢复课程」**：零新采集、零推理成本，把 33k 遥操作演示里的近失败—纠正段变成恢复监督，直击步骤分−成功率约 8.6 分的近完成损失，并对任意 backbone 可加；以 E10 精度门（≥0.8）与下轮实况复核为前置，I16/I17 作为同一数据底座上的双手与时序乘数。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 # UniBot-V1 参赛创新点清单（持续迭代产物 · 第 4 轮 / 新循环第 1 轮）
 
-> 维护规则：跨轮保留，每轮优先「深化/修剪」（改状态、补证据、调优先级），不推倒重来。检索日期：第 1 轮 2026-12-28，第 2 轮 2026-12-29，第 3 轮 2026-12-29（官网解封 + HF 任务池扩容），第 4 轮 2026-12-29（新循环第 1 轮；灵感词：多模态融合 / 微调；本轮无新增外部检索）。★=本轮深化，＋=本轮新增，〔修〕=本轮修订。
+> 维护规则：跨轮保留，每轮优先「深化/修剪」（改状态、补证据、调优先级），不推倒重来。检索日期：第 1 轮 2026-12-28，第 2 轮 2026-12-29，第 3 轮 2026-12-29，第 4 轮 2026-12-29（榜单/32 任务快照首次出现；灵感词：遥操作 / 模仿学习 / 双臂协作）。★=本轮深化，＋=本轮新增，〔修〕=本轮修订。
 
 ## 0. 赛事核实摘要
 
-### 0.1 已核实事实表（F1–F17；第 4 轮无新增外部检索，沿用第 3 轮核验结果）
+### 0.1 已核实事实表（F1–F21；F2/F10/F14/F16 修订，F18–F21 新增）
 
 | # | 事实 | 数值/细节 | 来源 |
 |---|------|-----------|------|
 | F1 | 赛事定位与平台 | 宇树「物理AI UniBot 世界挑战赛」，Unitree G1 + Dex1，通才模型赛道（单模型、32 任务） | [1][7][19] |
-| F2 | 任务集 | 32 项真实桌面任务（抓取/放置/双手协调），代号 DAPTO 2；挑战赛页复检（32 Tasks / 32,000 Episodes / 169 Hours） | [1][7][19][27] |
-| F3 | 数据规模 | 官网口径 32,000 演示 / 169 h；挑战赛 32 任务子集逐仓汇总 33,276 episodes / 1,828 万帧 / 约 811 GB | [1][4][6] |
+| F2 | 任务集 | 32 项真实桌面任务（抓取/放置/双手协调），代号 DAPTO 2；官网 32 / 32,000 / 169h；**第 4 轮快照首次给出 32 任务全名单与 32 HF 仓对应（3 处名称映射待核，见 F19）** | [1][7][19][29][31] |
+| F3 | 数据规模 | 官网口径 32,000 演示 / 169 h；32 任务子集逐仓汇总 33,276 episodes / 1,828 万帧 / 约 811 GB | [1][4][6] |
 | F4 | 数据格式 | LeRobot v3.0，AV1 480×640@30fps，Apache-2.0，2026-10-15 开源 | [5][6][8][24] |
-| F5 | 传感器构成 | 头部左右校正立体对（raw+rec）+ 双腕 RGB + **双腕各 2 路 IR（F16）**；7-DOF 双臂、Dex1（5.5→0.0）、下肢 15 维（含腰 yaw/roll/pitch）、EE 位姿（base/torso）、state_torso、state_d435 | [5][24] |
-| F6 | 评测接口 | joint/ee 互斥；obs 仅 4 路 RGB + 本体（7+7 臂、6+6 EE base、1+1 夹爪、15 下肢）+ 英文指令（**无深度键、无 IR 流、无 state_torso/state_d435/无底盘位姿键**）；obs_delta_indices 历史堆叠（「只声明最小子集」）、image_resize 评测端执行、动作块 ≥1；N 连续端口 8765 起 | [17][26] |
+| F5 | 传感器构成 | 头部左右校正立体对（raw+rec）+ 双腕 RGB + 双腕各 2 路 IR；7-DOF 双臂、Dex1（5.5→0.0）、下肢 15 维（含腰 yaw/roll/pitch）、EE 位姿（base/torso）、state_torso、state_d435；数据卡确认 head stereo rectified + wrist color 30fps [32] | [5][24][32] |
+| F6 | 评测接口 | joint/ee 互斥；obs 仅 4 路 RGB + 本体（7+7 臂、6+6 EE base、1+1 夹爪、15 下肢）+ 英文指令（**无深度键、无 IR 流、无 state_torso/state_d435/无底盘位姿键**）；obs_delta_indices 历史堆叠、image_resize 评测端执行、动作块 ≥1；N 连续端口 8765 起 | [17][26][38] |
 | F7 | 信用条款 | 逐步响应延迟与动作统计被记录，可能随成绩公示 | [3] §6 |
 | F8 | 评分 | 平均成功率 + 平均步骤分；每任务「得分点（满分 100）」 | [1][2][7][19] |
 | F9 | 五类泛化场景 | 位置变化 / 干扰物存在 / 桌面背景差异 / 未见物品 / 人为干扰 | [7][27] |
-| F10 | 官网/榜单状态 | 第 3 轮复检：官网 4 页可抓取；**排行榜与运行记录仍「即将发布 Coming Soon」**；提交流程：邮件注册→提交模型→预约时段→本地部署 API→自动连真机评测→实时上榜；资源：飞书参赛手册、Discord、challenge_support@unitree.com；「榜首 <30%」维持先验 | [18][19][20][21][25] |
-| F11 | 第二赛道形态 | 232 个 `G1_WBT_SMPL_*` 数据集：`action.frame_axis`(24,3)=SMPL 24 节点轴角人类运动 + `robot_wrist_ref`(6) + 手指指令；obs=root(7)+29 关节 → 第二赛道=**人类动捕→人形全身模仿** | [12][23][22] |
-| F12 | HF 任务池全集 | 全量枚举 478 数据集：**G1_Dex1_ 149**（桌面 Dex1）、G1_WBT_ 291（含 SMPL 232）、G1_Dex3_ 13、G1_Brainco_ 9、其他 16；11-12~11-20 新增 43 个非 SMPL Dex1 精细操作任务；官方 32 任务 ⊂ 149 任务池 | [22] |
+| F10 | 官网/榜单状态 | **第 4 轮修订**：实况页仍「即将发布 Coming Soon」（webfetch 可读、curl 被 EdgeOne 拦）；**搜索索引快照首次出现 8 行榜单 + 8 条 runs + 32 任务 details**；榜首 29.7% 与用户「<30%」先验吻合；但快照与实况不一致（details 实况仅 Loading、视频占位），**待实况复核**；官网资源维持飞书手册/Discord/邮箱 | [18][19][21][25][29] |
+| F11 | 第二赛道形态 | 232 个 `G1_WBT_SMPL_*`：`action.frame_axis`(24,3)=SMPL 24 节点轴角人类运动 + `robot_wrist_ref`(6) + 手指指令；obs=root(7)+29 关节 → 人类动捕→人形全身模仿（行走底盘+第三方灵巧手） | [12][23][22] |
+| F12 | HF 任务池全集 | 全量枚举 478 数据集：**G1_Dex1_ 149**、G1_WBT_ 291（含 SMPL 232）、G1_Dex3_ 13、G1_Brainco_ 9、其他 16；11-12~11-20 新增 43 个精细操作任务 + Make_Sandwich/Fold_Clothes/Assemble_Stool；12-03 `unitree_sim_isaaclab_usds`（README 空，待查）；官方 32 任务 ⊂ 149 池 | [22] |
 | F13 | G1 物理传感器 | 标配深度相机 + Livox Mid-360 雷达（360°/−7°~52°/70 m）；接口与数据集均无点云键 → 「物理有、接口不送」 | [15][16][17][5] |
-| F14 | 接口版本 | unibot_submission 最后提交 2026-08-21（atom feed 复检不变） | [13][26][17] |
-| F15 | WBT_SMPL 数据结构 | `action.frame_axis`(24,3) SMPL 轴角 + `action.robot_wrist_ref`(6) + hand_state（Inspire 12/手、Dex1 2 维双手、BrainCo 12/手，0.0–1.0 开→合）；obs `robot_q_current`(36)=root(xyz+quat)+29 关节 | [23] |
-| F16 | 腕部 IR 立体对 | Dex1 任务数据卡：`wrist_{left,right}_ir1/ir2` 每腕 2 路 IR + `observation.infrared_valid`；`state_d435`/`action_d435`（D435 位姿 6 维，**数据侧可控**）；`pivot`(7)/`gripper_controls`(4)（VR 遥操作残留）；**评测接口不送 IR/d435** → 近距深度真值「数据有、接口无」 | [24][17] |
-| F17 | 第三手型与仿真仓 | 13 个 `G1_Dex3_*`（Unitree Dex3 三指手）；`unitree_sim_isaaclab_usds`（Isaac Lab 仿真，数据卡空缺，内容待查） | [22][28] |
+| F14 | 接口版本 | **第 4 轮修订**：无新提交（repo `pushed_at=2026-08-21`、open issues=1）；但 2026-12-22 新增 issue #1：`tests/test_conformance.py`（stdlib unittest 9 测试，覆盖 metadata/obs/action/token/WebSocket 往返，因 live policy 集成失败而写）→ 可直接作 CI 门，接口本身不变 | [13][26][30][38] |
+| F15 | WBT_SMPL 数据结构 | `action.frame_axis`(24,3) + `action.robot_wrist_ref`(6) + hand_state（Inspire 12/手、Dex1 2 维、BrainCo 12/手，0.0–1.0 开→合）；obs `robot_q_current`(36)=root+29 关节 | [23] |
+| F16 | 腕部 IR 与遥操作残留 | 双腕各 2 路 IR + `infrared_valid`；`state_d435`/`action_d435`(6+6)、`pivot`(7)、`gripper_controls`(4)、`base_command`(4)（FoldTowel 数据卡复核）；**均为数据侧、评测 obs 不含** → 近距深度真值 + 离线意图/相位标注可用，推理输入禁用 | [24][32][17] |
+| F17 | 第三手型与仿真仓 | 13 个 `G1_Dex3_*`（Unitree Dex3 三指手）→ 跨手映射源；`unitree_sim_isaaclab_usds`（Isaac Lab 仿真，数据卡空缺，内容待查） | [22][28] |
+| F18 | 榜单快照（2026-12-29，待实况复核） | 8 行：MolmoAct/DexHacker 29.7/39.0；WALLOSS/Generalist Robotics 28.5/38.9；DreamZero/World Model Lab 27.9/37.9；spirit/VLAGO 25.9/34.4；DM/Embodied AI Institute 23.5/31.7；PI/RoboReasoner 22.8/30.6；GigaBrain/xembody 22.6/29.5；gr00t/Humanoid Dynamics 20.5/28.1；**步骤分−成功率均值 8.6（6.9–10.4）；前 3 分属三种架构家族、差 1.8 分**；runs 抽样：Place Photo Frames 34.2/45.5、Fruit Sorting 32.2/42.8、Hang the Cup 27.3/35.8、Toolbox Storage 25.1/33.9、Pack Bag 24.2/32.1、Plug In Ethernet 22.9/31.3、Organize Tools 20.9/28.6、Fold Towel 18.9/25.9 | [29] |
+| F19 | 32 任务全名单（快照） | Hang the Cup、Fruit Basket Collection、Pack the Doll、Fruit Sorting、Disconnect Ethernet、Color Arrangement、Place Photo Frames、Organize Bookshelf、Toolbox Storage、Plug Charger、Pick Out Battery、Unlock、Arrange Test Tubes、Open Pill Bottle、Organize Tools、Fold Towel、Organize Stationery、Pack Bag、Zip Up、Paper Cup Stacking、Clear Plates、Spell robot、Store Racket、Conveyor Food Sorting、Stack Cups、Plug In Ethernet、Stack Bowls、Store Earphones、Pack Phone、Remove Pinned Note、Organize Pencil Case、Syringe Water Transfer；3 处仓名映射待核（Store Racket↔StorePaddle、Stack Cups↔StoreCups、Open Pill Bottle↔PourOutMedicine） | [29][31] |
+| F20 | 头部方法外部事实（同名开源系列，非官方披露） | MolmoAct2：action reasoning、Molmo2-ER 3.3M 样本、720h BimanualYAM 遥操作、FAST tokenizer、KV 条件 flow 专家、MolmoThink；WALL-OSS-1.0：native VLA 预训练、X-Tokenizer、MoT flow 专家、零样本 312 任务 55.1%（bimanual 57.7%，自评口径）；DreamZero：14B 视频扩散 WAM、7Hz、48 步/1.6s@30Hz、异步、视频-only 10–20min +42%；UnifoLM-WLA-1.0：6B、约 2,500h、54 桌面+10 全身、ER-Flow≈4.45B、动态区域掩码 VQ-VAE、RVQ 动作 token + MMDiT；HanToken：DINOv3 冻结 + 紧凑双臂 54 关节 32 步预测、107/160 vs GR00T N1.7 56/160；遥操作数据规模：BimanualYAM 720h、HIW-500 525 ep/30Hz/16 维 | [33][34][35][36][37] |
+| F21 | 数据监督约束 | 32 仓演示均为**成功遥操作**；无成功/阶段/角色/纠错标签；`pivot`/`gripper_controls`/`state_d435`/`action_d435` 只在数据侧存在（推理不可用）→ 纠错段与角色标签必须自动标注 + 抽检 | [32][17] |
+
+**本轮补充约束（非外部事实）**：榜单快照数字（F18）仅作结构性信号，不写进训练目标；所有依赖步骤分缺口的先验都标注「待实况复核」；I15/I16 的标签只来自离线成功演示，不宣称覆盖灾难性失败。
 
 **来源**：
-[1] 官网首页/挑战赛页 https://unibot.unitree.com
-[2] 官网排行榜/运行记录页
+[1] 官网首页/挑战赛页 https://unibot.unitree.com（第 1–3 轮口径；第 4 轮快照 [29]）
+[2] 官网排行榜/运行记录页（实况 Coming Soon；快照 [29]）
 [3] GitHub 提交模板 https://github.com/unitreerobotics/unibot_submission（README §1–§6）
 [4] HF 集合 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
 [5] HF 数据卡 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
@@ -226,25 +173,35 @@ v1–v3 骨架（reset 预热 → 立体感知 → 3D 接地 → 干扰门控 �
 [7] 腾讯新闻（2026-07-10）https://news.qq.com/rain/a/20260710A09S2Q00
 [8] Superdata RobotAI https://superdata-robotai.com/datasets/unibot-v1-challenge/
 [9] 微博 @新浪科技 https://www.weibo.com/1642634100/R83W119ij
-[10] 用户简报先验「榜首成功率 <30%」（榜单未公开，按先验采信）
+[10] 用户简报先验「榜首成功率 <30%」（第 4 轮快照 29.7% 吻合，待实况复核）
 [11] HF API（第 2 轮口径，已被 [22] 修订）
-[12] HF 数据卡 G1_WBT_Brainco/Inspire/Dex1 系
-[13] GitHub atom feed
-[14] Tencent Cloud EdgeOne 拦截页（第 2 轮实测；第 3 轮解封 [18]）
+[12] HF 数据卡 G1_WBT_Brainco/Inspire/Dex1 系（第 2 轮）
+[13] GitHub atom feed（第 2–3 轮；第 4 轮 [38] 复检）
+[14] Tencent Cloud EdgeOne 拦截页（第 2 轮实测；第 3 轮解封 [18]；第 4 轮 curl 再现）
 [15] Stokes Robotics https://stokesrobotics.com/accessories/g1-mid-360-lidar/
 [16] Global Drone HQ https://globaldronehq.com/products/unitree-g1-mid360-lidar
-[17] GitHub README raw https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md
-[18] 官网 leaderboard.html 抓取（2026-12-29，Coming Soon 实证）
-[19] 官网 challenges.html 抓取（2026-12-29：32/32000/169h、飞书手册、提交流程 7 步）
-[20] 官网 index.html 抓取（2026-12-29：Discord、联系邮箱、微信二维码）
-[21] 官网 runs.html 抓取（2026-12-29，Coming Soon）
-[22] HF API limit=1000 全量枚举（2026-12-29：478 数据集与前缀计数）
+[17] GitHub README raw https://raw.githubusercontent.com/unitreerobotics/unibot_submission/main/README.md（第 1–4 轮复检；接口不变）
+[18] 官网 leaderboard.html 实况抓取（2026-12-29：Coming Soon）
+[19] 官网 challenges.html 抓取（2026-12-29：32/32000/169h、飞书手册、提交流程）
+[20] 官网 index.html 抓取（2026-12-29：Discord、邮箱、微信二维码）
+[21] 官网 runs.html 实况抓取（2026-12-29：Coming Soon）
+[22] HF API limit=1000 全量枚举（2026-12-29：478 数据集与前缀计数、11–12 月新增）
 [23] HF 数据卡 G1_WBT_SMPL_Inspire_Wipe_Mirror_With_Pink_Towel（2026-12-29）
 [24] HF 数据卡 G1_Dex1_Assemble_Mouse（2026-12-29）
-[25] 飞书参赛手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（本环境仅空壳）
+[25] 飞书参赛手册 https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（本环境仅空壳，待浏览器复核）
 [26] GitHub atom feed 复检（2026-12-29：最后提交 2026-08-21 不变）
-[27] DDG 检索（2026-12-29：五场景名；bilibili 官方演示 BV1EjNH6zELp）
+[27] DDG 检索（2026-12-29：五场景名、官方演示、无榜单新闻）
 [28] HF unitree_sim_isaaclab_usds（2026-12-29：README 仅 license）
+[29] 搜索引擎索引快照（2026-12-29 检索 unibot.unitree.com 首页/leaderboard.html/runs.html/details.html）：8 行榜单、8 条 runs、32 任务 details（model=MolmoAct2&user=DexHacker）；实况仍 Coming Soon → **待复核**
+[30] GitHub API issue #1（2026-12-22，open）：Add policy interface conformance test suite；`tests/test_conformance.py` 9 测试、stdlib unittest、WebSocket 往返
+[31] HF collections API `unitreerobotics/unibot-v1-challenge-dataset`（2026-12-29：32 个 G1_Dex1_* 仓库）
+[32] HF 数据卡 `unitreerobotics/G1_Dex1_FoldTowel` README（2026-12-29：绝对目标动作、pivot/gripper_controls/base_command/state_d435/action_d435、30fps、无成功/角色标签）
+[33] MolmoAct arXiv:2508.07917（ICRA 2026）；MolmoAct2 arXiv:2605.02881（2026-05-04）
+[34] WALL-OSS-1.0 博客 https://x2robot.com/blogs/wall-oss-1-en/（2026-11-23）；WALL-OSS arXiv:2509.11766；`x-square-robot/wall-oss-0.5` 模型卡
+[35] DreamZero arXiv:2602.15922（2026-02-17）与 https://dreamzero0.github.io
+[36] Embodied AI 101 文字实录《UnifoLM: Predict the Interaction, Not the Whole World》（2026-09-12，transistor.fm）
+[37] HanToken arXiv:2612.12561（2026-12-08）
+[38] GitHub API repo metadata（2026-12-29：pushed_at=2026-08-21，open_issues=1）
 
 ### 0.2 修剪记录（累计）
 
@@ -257,207 +214,176 @@ v1–v3 骨架（reset 预热 → 立体感知 → 3D 接地 → 干扰门控 �
 | 第 2 轮 | 激光雷达 | 不追物理雷达；降维为方法论移植（并入 I3/I4） | obs/数据集均无点云键 |
 | 第 2 轮 | 用户测试 | 新增为 I11 基础设施 | 全部创新点的验证前置 |
 | 第 3 轮 | I6 潜空间世界模型 | 修剪，并入 I10（可选项） | 多视角冗余 + 占用差分 + 腕 IR/时序立体已覆盖其职能且便宜一个量级 |
-| 第 3 轮 | 情感计算（重复词） | 修剪为「意图几何」 | 远距小脸表情信号弱且跨人不稳；接近意图几何更可预测、可 3D 化 |
-| 第 3 轮 | I2 的真人第三人称视频注入 | 修订为 SMPL 驱动合成人 | 官方 232 个 WBT_SMPL 提供真实运动真值；规避隐私与许可 |
-| 第 3 轮 | 「33 vs 32 任务收录差异」待办 | 作废 | F12：官方 32 任务 ⊂ HF 149 任务池 |
-| 第 4 轮 | 多模态融合 / 微调 | 不新增外部模态、不恢复已剪除项；落为 I15 / I16，并回接 I1/I3+/I5/I7/I11 | 两词均可在既有部署接口与数据内兑现；避免为追灵感词重开无键通道 |
+| 第 3 轮 | 情感计算（重复词） | 修剪为「意图几何」：效价/唤醒/表情识别正式出局 | 远距小脸表情信号弱且跨人不稳；接近意图几何更可 3D 化 |
+| 第 3 轮 | I2 的真人第三人称视频注入 | 修订为 SMPL 驱动合成人 | 官方 232 个 WBT_SMPL 提供真实人类运动真值；隐私+许可双规避 |
+| 第 3 轮 | 「33 vs 32 任务收录差异」待办 | 作废 | F12 修订：官方 32 任务 ⊂ HF 149 任务池 |
+| 第 4 轮 | **复刻 DreamZero/WALL-OSS 级新 backbone** | **不立项** | 前 3 名分属三种架构而分差仅 1.8 分（快照）；重训 14B/4B+ 成本高、收益未证；改投 I15/I16/I17 学习侧修正 |
+| 第 4 轮 | **在线 DAgger / 真机遥操作纠错** | **不立项** | 评测只给只读 API、无真机；用 I15 离线挖掘遥操作纠错段替代 |
+| 第 4 轮 | **I13 独立 plan-token 项** | **并入 I16**（角色-相位 token 作慢层） | 通用技能 token 与双臂角色/相位高度重叠；合并减少一个达标门，统一走 E11 |
+| 第 4 轮 | **I14 动作水印红队** | 移出；I14 收缩为 I4/I11 合规子清单（≤0.5 人周） | 无可检场景、无直接计分；保留无脸特征/日志卫生/人物素材最小化 |
+| 第 4 轮 | **I3+ 腕上时序立体** | 降为 E7 备选；范围收缩为「头立体 + 腕 IR 蒸馏 + 高度图差分」；P0→P1 | 榜首同族以 RGB 预测深度即居首（快照待核）；优先用数据侧 IR 真值（零新增推理传感器） |
 
-## 1. 创新点清单（I1–I16）
+### 0.3 榜单快照结构解读（非官方披露；检索日期 2026-12-29）
+
+| 排名 | 模型/用户（快照标签） | 成功率 | 步骤分 | 步骤分−成功率 |
+|---|---|---|---|---|
+| 1 | MolmoAct / DexHacker | 29.7% | 39.0 | +9.3 |
+| 2 | WALLOSS / Generalist Robotics | 28.5% | 38.9 | +10.4 |
+| 3 | DreamZero / World Model Lab | 27.9% | 37.9 | +10.0 |
+| 4 | spirit / VLAGO | 25.9% | 34.4 | +8.5 |
+| 5 | DM / Embodied AI Institute | 23.5% | 31.7 | +8.2 |
+| 6 | PI / RoboReasoner | 22.8% | 30.6 | +7.8 |
+| 7 | GigaBrain / xembody | 22.6% | 29.5 | +6.9 |
+| 8 | gr00t / Humanoid Dynamics | 20.5% | 28.1 | +7.6 |
+
+- **头部方案做法**：MolmoAct 系 = action reasoning（深度 token + 2D 末端 trace + 动作 token；MolmoAct2 加 Molmo2-ER、FAST、KV 条件 flow 专家、变化区域重算深度）[33]；WALLOSS 系 = 统一自回归 VLA（native VLA 预训练 + X-Tokenizer 动作 token + MoT flow 专家）[34]；DreamZero 系 = world-action model（14B 视频扩散，联合预测视频与动作，7Hz 闭环）[35]。三条路线都吃遥操作数据 + 模仿学习，且公开资料均**未**显式挖掘纠错段/双臂角色 token。
+- **共性瓶颈**：① 步骤分−成功率 ≈8.6 → 近完成损失主导；② 任务分化（抽样：Fold Towel 18.9/25.9、Plug In Ethernet 22.9/31.3 vs Place Photo Frames 34.2/45.5、Fruit Sorting 32.2/42.8）→ 可变形/接触密集/双手协调难；③ 长动作块 + 评测延迟记录（F7）→ 相位/延迟鲁棒性未被头部方案显式处理；④ 架构家族分差 1.8 → 主矛盾在数据覆盖与学习目标，不在 backbone。
+- **快照/实况差异说明**：实况首页/榜单仍是 Coming Soon、details 仅 Loading；快照 model 标签（MolmoAct2）与榜单（MolmoAct）不一致，视频为占位 → 以上仅作假设生成器，下轮必须实况复核。
+
+## 1. 创新点清单（I1–I17；I13 已并入 I16）
 
 每项含：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险 / 优先级（P0>P1>P2）。
 
 ### A. 数据维度
 
-**★I1 · 任务池预训练 + 跨任务技能共享 + 里程碑课程（双臂重点）** — **P0（本轮深化：接入 I16 微调协议与输入白名单）**
-- 动机：F12 证实 HF 有 **149 个同构 G1_Dex1_ 桌面任务**（同平台/同手型/同相机/同 LeRobot v3.0），其中 11-12~11-20 新增 43 个偏精细操作任务（Jigsaw/Beading/Watch band/Sort pills/Insert components）——恰是步骤分瓶颈区。预训练素材量级约 4.5× 于 32 任务子集（33k episodes → 待 E0 抽核）。
-- 本轮深化：① 预训练输入严格限定部署态键 $\mathcal{W}_{dep}$（F6），IR/d435/torso/SMPL 只作离线辅助监督/教师，经 I15 蒸馏，绝不成为预训练主干输入；② 预训练后必须按 I16 的 S1–S4 受控微调协议迁移到 32 任务；③ E0 审计门新增「任务分布相似度 + 键同构性 + 质量分层」三项，并预留 10% 任务池任务做迁移保持率评估。
-- 差异：常规只在官方 32 任务上训练；本项「149 任务池预训练（部署模态）→ 32 任务 PEFT 微调 → 技能聚类课程」三段式，任务池零 retargeting 成本。
-- 可行性：高（同构数据）；资源：8×A100×1–2 周预训练（E0 通过后）+ CPU 标注管道。
-- 风险：任务池用途官方未说明（§8 最大风险）；任务池质量/分布偏差；灾难性遗忘由 I16 回放+KL 锚+回归门防。
-- 来源：[22][4][24][1][17]
+**★I1 · 任务池预训练 + 跨任务技能共享 + 里程碑课程（双臂重点）** — **P0（维持）**
+- 动机：F12 的 **149 个同构 G1_Dex1_ 任务**（其中 43 个精细操作任务）是零 retargeting 成本的确定性语料红利；榜单快照三架构分差小进一步说明数据/训练目标比 backbone 更关键。
+- 差异：常规只在 32 任务上训练；本项「149 池预训练 → 32 微调 → 技能聚类课程」三段式；149 池中的精细操作/双手子集同时为 I16 提供切片。
+- 可行性：高（同构数据）。资源：8×A100×1–2 周预训练 + CPU 标注管道；E0 抽样审计（10/149 仓）为前置门。
+- 步骤：① E0 审计（键同构、episodes 规模、质量分层）；② 池预训练；③ 32k 子集微调；④ 技能聚类 + 双臂过采样课程（I16 角色标签可复用）；⑤ 少样本新任务验证。
+- 风险：任务池用途官方未说明；灾难性遗忘由微调+KL+回归门防；episodes 规模未逐仓核实。
+- 来源：[22][4][24][1][29]
 
-**I2 · 五泛化轴数据增广（SMPL 驱动修订）** — P1（维持）
-- 动机：五类泛化即评测扰动轴 [7][27]；演示分布固定，增广是最低成本泛化杠杆。
-- 维持第 3 轮：人类手臂注入由官方 WBT_SMPL 人类运动重定向 + 渲染合成人驱动（规避隐私与许可）；背景/干扰物/位置/未见物品增广维持。
-- 本轮衔接：S3 增广共训使用 I16 的 KL 锚与回放，防增广把原分布能力冲掉；人类增广素材只作数据侧，不增加推理模态。
-- 风险：过度增广→幻影物体误抓；SMPL 重定向保真度（E8 校准）。
-- 来源：[7][22][23]
+**★I2 · 五泛化轴数据增广（SMPL 驱动 + 真实近失败回流）** — P1（维持；增两类素材）
+- 动机：五类泛化即评测扰动轴 [7]；演示分布固定，增广是最低成本泛化杠杆。
+- 本轮修订：① SMPL/合成人注入维持；② 新增由 I15 的 $D_{rec}$ 回流的**真实近失败片段**作扰动种子（真实而非合成）；③ 新增**左右臂镜像增广**（交换左右臂 + 镜像 workspace/相机视角），仅对左右对称任务启用，E11 校验，防止破坏角色语义。
+- 可行性：中高。资源：单机 2D 合成 + SMPL 重定向 ~1 人周。
+- 步骤：① 素材库（SMPL + $D_{rec}$）；② 增广管道（兼容 LeRobot v3）；③ 强度扫描（防本体-视觉对齐破坏）；④ 镜像增广先做任务对称性清单。
+- 风险：过度增广→幻影物体误抓；SMPL 重定向保真度；镜像对非对称任务有害（需清单门控）。
+- 来源：[7][22][23][32]
 
 **I12 · 指令改写与槽位增广（灵感词：语音合成，第 2 轮）** — P1（维持）
-- 维持：LLM 改写 + 物品名槽位替换，混训 α≈0.3 + 表示对齐正则；E3 原指令回归硬门；零推理成本。未见物品对象名可取自 149 任务池物品名（与 I1 协同）；在 I16 的 S2 阶段执行。
+- 维持第 2 轮：LLM 改写 + 物品名槽位替换，混训 α≈0.3 + 表示对齐正则；E3 原指令回归硬门；零推理成本。未见物品名可取自 149 池。
 - 来源：[17][7][22]
 
-**★I8 · 跨具身共训（Dex3/Brainco/Inspire/WBT_SMPL 全家桶）** — P2（维持；无新增）
-- 维持第 3 轮：按重定向成本升序做 Dex1↔Dex3、Dex1↔BrainCo/Inspire、WBT_SMPL 手臂子集抽取，外部数据集最后；本轮不改变其优先级，仅提醒共训数据仍须遵守 I16 回放与回归门。
+**I8 · 跨具身共训（Dex3/Brainco/Inspire/WBT_SMPL 全家桶）** — P2（维持）
+- 维持第 3 轮：映射源按重定向成本升序：WBT-Dex1 → Dex3 → BrainCo/Inspire → SMPL 手臂抽取 → 外部。
+- 风险：负面迁移；SMPL 动作语义是「模仿人类」而非任务成功。
 - 来源：[6][11][12][22][23][24]
+
+**＋I15 · 遥操作纠错段挖掘与恢复课程（灵感词：遥操作 / 模仿学习，第 4 轮新增）** — **P0（本轮主押注；E10 精度门前置）**
+- **动机**：① 榜单快照步骤分−成功率均值 8.6（F18）指向「近完成未收尾」，现有训练把 33k 遥操作演示当同质专家轨迹，丢掉了最贵的「近失败→纠正」信息；② 评测只给只读 API、无真机，无法在线要专家纠错；③ 数据卡显示演示均为成功遥操作，但轨迹内天然含滑移/重抓/回退/停顿/换手（F21）→ 这是唯一零新采集、零推理成本的 on-policy 近似纠错数据。
+- **与现有方案的差异**：I4 恢复针对**外部**干扰（人碰/物体被移，评测时发生）；I15 针对**策略内部**偏差（训练数据内发生）；I2 用合成扰动；I15 用真实遥操作轨迹中的修正段。公开头部方案（MolmoAct2/WALL-OSS/DreamZero）未显式挖掘纠错段；本轮把遥操作残留字段 `pivot`/`gripper_controls`/`state_d435` 当**离线标注器**而非输入（F16/F21）。
+- **技术可行性**：高——运动学事件检测（定义 14）+ 任务条件规则 + VLM/人工抽检；纠错段提取可并发跑；不改变推理接口；与 I11 的恢复压力轴、I7 的阶段训练直接衔接。难点是多抓任务的合理松手（Clear Plates、Pack Bag、Syringe Water Transfer 等）会假阳，必须任务条件 + 抽检。
+- **所需资源**：D0 离线管道（18.3M 帧运动学 ~1 CPU-day；VLM 抽检 1k 段 ~数 GPU-hour；200 段人工审计 ~1 人日）；训练 LoRA 3B 级 1×A6000 先导，全量 8×A100×3–5 天；无在线成本。
+- **落地步骤**：① 定义 14 事件检测器 + 32 任务条件白/黑名单（多抓任务单列）；② 全量标注 + 抽检，精度 ≥0.8 才建 $D_{rec}$；③ 构建恢复样本 + last-mile 权重（定义 15）；④ 阶段 1/2 加 $\lambda_{rec}$、$\rho$ 与课程（E10 扫描）；⑤ UniBench-X 恢复压力轴 + 全量回归；⑥ E10 过门后进 I7 RLPD 种子池。止损：精度<0.8 或回归失败 → 仅用人工审计子集 / 退化为 last-mile 加权。
+- **风险**：合理多抓被误标（最大风险）；成功演示内纠错≠灾难性失败恢复；过度加权伤害正常执行；与 I16 标签共享误差传播（用同一抽检集验收）；残留字段越界（数据加载器断言隔离）。
+- **来源**：[29][30][32][33][36][17]
 
 ### B. 模型架构维度
 
-**★I3+ · 多视角几何：自供深度 + 3D 接地 + 腕上时序立体（灵感词：多视角视觉，第 3 轮主升级）** — P0（本轮修订：输出接入 I15；IR 真值限定离线）
-- 维持第 3 轮：腕上运动立体（时间基线 1.5–6 cm）、腕 IR 立体真值蒸馏、跨视角一致性 $\mathcal{L}_{mv}$、视角丢弃训练、3D 表示消融。
-- 本轮修订：① 明确 IR 立体对、`state_d435`、`state_torso` 只在离线做深度/位姿真值（F16），不进入评测推理图；② 几何 token/深度置信/一致性 $\kappa_t$ 作为 I15 的一路证据输入，由可靠性门控决定权重；③ 推理仍只消费 F6 的 4 路 RGB + 本体 + 指令。
-- 风险：AV1 伪影；腕部运动模糊；IR 流部分无效；接口确认无 IR/d435。
-- 来源：[17][24][5][15][22]
+**〔修〕I3+ · 多视角几何（收缩版：头立体深度 + 腕 IR 蒸馏 + 高度图差分）** — P1（第 4 轮由 P0 收缩）
+- 维持第 3 轮核心：头立体自供深度 + 数据侧双腕 IR 立体真值蒸馏 + 跨视角一致性门控（定义 16）+ 高度图差分（定义 11）+ 视角丢弃训练。
+- 本轮修剪：① **腕上时序运动立体降为 E7 备选**（接触任务运动模糊+AR 风险，主范围收缩）；② 感知优先级降低（快照榜首同族以 RGB 预测深度即居首；待实况复核）；③ 若 E7 收益显著再恢复 P0。
+- 资源：1×消费级 GPU 离线蒸馏 + IR 数据管道；风险：AV1 伪影、IR 部分无效（infrared_valid）、接口无 IR/d435。
+- 来源：[17][24][5][32][29]
 
-**★I4 · 人为干扰预判与恢复（灵感词：情感计算〔重复词〕，第 3 轮深化为「意图几何」）** — P1（维持；接入 I15 可靠性输入）
-- 维持：多视角 3D 意图雷达（定义 17）、SMPL 行为库（≥8 演员 × 5 行为脚本）、身份不变特征（定义 18）、v2 的差分+trimmed ICP 恢复原语；情感计算（表情/效价/唤醒）已出局。
-- 本轮衔接：意图雷达与腕/头视觉共享 I15 的可靠性门控与空模态机制；若头/腕模态被遮挡或低可信，意图特征降权而非继续硬融合。
-- 风险：域差距导致误冻结；干扰者出画；SMPL 重定向保真度；腰 yaw FK 误差。
+**★I4 · 人为干扰预判与恢复（意图几何）** — P1（维持；与 I15 互补）
+- 维持第 3 轮：多视角 3D 意图雷达（定义 17）、表情/效价出局、SMPL 多演员行为库、身份不变特征（定义 18，与 I14 共有）、位移检测 + trimmed ICP 重定位恢复（定义 11）。
+- 本轮衔接：I4 = 外部扰动恢复，I15 = 策略内部近失败恢复；两者共享 I11 回放器与失败归因（定义 9），但数据源、触发条件不同；不要互相替代。
+- 风险：误冻结；干扰者出画；SMPL 重定向保真度；腰 yaw FK 误差。
 - 来源：[7][10][17][22][23]
 
 **★I5 · 双空间（joint/ee）动作头** — P0（维持）
-- 维持第 2/3 轮：接口强制二选一；单模型双头 + SE(3) 一致性损失 + 置信门控；接触密集族→joint，搬运放置族→ee；对外预期 joint。本轮明确双头共享 I15 的融合表征 $z_t$，动作头参数在 I16 微调中全量训练（不受低秩适配器限制）。
+- 维持第 2–3 轮：接口强制二选一 [17]；单模型双头 + SE(3) 一致性损失 + 置信门控；接触密集族（PlugCharger/PlugInEthernet/ZipUp…）→ joint，搬运放置族（PackBag/StackBowls/HangCup…）→ ee；对外预期 joint。
+- 本轮衔接：I16 的 per-arm 输出经本项一致性投影转接口动作；I15 不改变动作空间。
 - 来源：[17][5][11][22]
 
-**【修】I10 · 测试时一致性自校验（吸收原 I6）** — P2（修订：并入 I15 的可靠性出口）
-- 本轮修订：① 双空间分歧度（原 I10）；② 跨视角一致性 $\kappa_t$；③ （可选）轻量潜空间前向一致性检查；④ **新增输入源**：I15 的可靠性门控输出 $\max_m \hat{s}_m<\tau_{trust}$。四者共用「不确定 → 保守动作（减速/小步/停顿）」出口，与 I9 的保守降级同一机制。
+**〔修〕I10 · 测试时一致性自校验（吸收原 I6）** — P2（维持）
+- 维持：① 双空间分歧度；② 跨视角一致性 $\kappa_t$；③（可选待定）轻量潜空间前向预测-校正；共用「不确定 → 保守动作（减速/小步/停顿）」出口，与 I9 降级、I17 重规划共用机制。
+- 本轮衔接：I16 的角色低置信回退、hold 超时释放也走本项出口。
 - 风险：过度保守拉低步骤分（净收益验证前置）。
 - 来源：[17]
 
-**I13 · 两级「计划 token → 运动」生成（灵感词：语音合成，第 2 轮）** — P2（维持，带达标门）
-- 维持：VQ 技能词表（I1 标注前置）+ plan 头 + $L_{plan}$；E4 离线达标门（下一 token 准确率 >85%、切换点 IoU >0.6）前置；不达标即放弃。
-- 来源：[17][6]
+**＋I16 · 双臂角色-相位因子化（吸收 I13；灵感词：双臂协作，第 4 轮新增）** — **P1（E11 过门→P0）**
+- **动机**：① 双手任务占 32 任务约半（§0.2 F19 初判），且快照抽样中 Fold Towel 18.9/25.9、Pack Bag 24.2/32.1、Plug In Ethernet 22.9/31.3 明显低于单臂放置（Place Photo Frames 34.2/45.5）→ 双手协调/接触是步骤分低谷；② 现有顶层输出把 14 维双臂 + 2 夹爪当联合向量，未显式表示「一手 hold、一手 move/grasp、换手」的角色不对称；③ 角色/换手可从遥操作状态自动标注（零新数据）。
+- **与现有方案的差异**：头部方案（MolmoAct2/WALL-OSS-1.0/DreamZero）均为单 VLM/视频主干 + 联合动作块（公开资料未见角色-相位 token 或相对位姿耦合）；本项在共享主干上插入**角色-相位 token 慢层**（吸收 I13 的两级生成，弃用通用 skill-token）、**相对位姿不变量 $\Delta T$ 辅助损失**、**hold 锚点稳定器**、**换手同步惩罚**与**置信门控回退**；架构无关，可挂任意 flow/动作头。
+- **技术可行性**：高——角色标签运动学自动标注（定义 16）+ 300 段抽检；辅助头 <2M 参数；hold 稳定器/碰撞屏障 <0.2ms；不改变接口/端口；风险在分类学覆盖（双 move/空中换手用软标签 + 低置信回退）。
+- **所需资源**：角色标签 CPU（可复用 I15 的 D0 管道）；头 <2M 参数；LoRA/短微调 8×A100×1 周；在线增量 <2% FLOPs、<0.2ms。
+- **落地步骤**：① 复用 D0 自动标注 $z^{role}_t$、换手事件、$\Delta T_t$，人工抽检 300 段；② 角色头 + per-arm flow 头 + 相对位姿辅助头（定义 16 损失）；③ 换手事件过采样 + 里程碑课程（I1）；④ 推理：hold 稳定器（$\tau_{hold}$ 看门狗）+ 换手同步 + 双臂碰撞屏障 + 低置信回退；⑤ E11 A/B（联合头 vs per-arm vs +rel vs +hold vs +屏障）与定性失败分析；⑥ 止损：角色准确率<90% 或换手 F1<0.8 或回归门失败 → 只保留「相对位姿损失 + hold 稳定器」两件小工具，或完全回退。
+- **风险**：分类学不全（双 move/交接边界）；角色误判导致错误 hold（门控/超时兜底）；额外头过拟合 32 任务（共享主干 + E13 跨 backbone）；数据标签噪声与 I15 共线（统一抽检）；E11 成本（双手子集 9–14 任务）。
+- **来源**：[29][31][32][33][34][35][37]
 
-**＋I15 · 可靠性感知多模态融合与特权模态蒸馏（RA-MF）** — **P0（本轮新增）**
-- 动机：评测态只有 4 RGB + 本体 + 指令，而数据侧另有 IR 立体/d435/torso/SMPL（F6/F15/F16）。朴素拼接/早期融合会带来三类失效：**模态支配**（语言/本体捷径，视觉被绕过）、**训练-测试模态缺口**（训练吃特权键、部署无此键）、**损坏模态污染**（模糊/遮挡/伪影仍占高权重）。需要一个把「可用性、可靠性、特权信息」显式建模的统一融合入口。
-- 方案（定义 19–21）：① 部署模态 token 化（头立体几何 token、双腕近场 token、本体 token、指令 token、稀疏历史 token，预算 ~64–128 token）；② 掩码交叉注意力 + 可靠性门控（原生不确定性 + 校准温度 + 捷径诊断）；③ modality dropout + 可用性一致性损失 $\mathcal{L}_{avail}$；④ 训练期特权教师（IR 深度 / d435 位姿 / torso / SMPL 人本状态）→ 学生部署模态蒸馏；⑤ 推理期输入白名单 $\mathcal{W}_{dep}$ 代码断言，任何特权键不得进入前向图。
-- 与现有差异：不是 concat、不是单纯的「多视角几何」，而是**逐路证据的信任度校准 + 缺失模态鲁棒 + 特权-only 教师**；公开方案未系统处理「数据有、接口无」的模态缺口与语言/本体捷径。
-- 技术可行性：中高；融合层增 <15 ms/步（目标），教师只在离线；token 预算与 I9 稳态延迟适配。
-- 所需资源：1×A6000/4090 做门控/校准/蒸馏原型；全量训练并入 I1/I16 预算。
-- 落地步骤：① token 化 + 输入白名单与断言；② RA-MF + modality dropout 在任务池预训练中联合训练；③ 可靠性校准（E10/E12）；④ 特权蒸馏（S1 阶段）；⑤ 与 I3+/I4/I5/I10 对接；⑥ E13 集成回归门。
-- 风险：语言/本体捷径（用 $S_{short}$ 监控）；门控对 UniBench-X 扰动过拟合；特权泄漏；融合延迟/ token 预算超支。
-- 来源：[17][24][23][22][5][7]
+**I13 · 两级「计划 token → 运动」生成** — **已并入 I16（第 4 轮）**
+- 原方案（VQ 技能词表 + plan 头 + $L_{plan}$ + E4 达标门）保留其思想：慢层离散 token + 快层连续块；慢层词表改为双臂角色-相位 token，达标门合并进 E11（角色逐帧准确率 >90%、换手 F1 >0.8），不再单独占用 E4/独立预算。
+- 来源：[17][6][29]
 
 ### C. 训练策略维度
 
-**★I7 · 五阶段训练（S0 任务池预训练 → S1 特权蒸馏/校准 → S2 32任务 PEFT → S3 增广共训 → S4 里程碑 RLPD）** — P1（修订：与 I16 绑定）
-- 本轮修订：第 3 轮四阶段结构在 S0 与 S2 之间加入 **S1 特权蒸馏+可靠性校准**，并把原 BC 阶段改为 **S2 PEFT 微调**（LoRA/Adapter + 差分 LR + 回放 + KL 锚 + I12 指令增广 + $\mathcal{L}_{mv}$）；S3 接 I2 五轴增广共训；S4 接里程碑 RLPD 精修（Q-ensemble + 对 S2/S3 策略 KL 约束）。
-- 每阶段验收：E0（S0 前）、E11（S2/S3）、定义 8 回归门（全程）、E13（最终）；失败即回滚到上一稳定版。
-- 风险：灾难性遗忘（回放 + KL 锚 + 回归门三重防线）；S0→S2 迁移质量依赖 E0 审计；阶段门依赖 UniBench-X 与官方分布对齐。
-- 来源：[1][7][22][17][24]
+**★I7 · 四阶段训练（任务池预训练 → BC → 增广共训 → 里程碑 RLPD）** — P1（维持；接入 I15/I16/I17）
+- 阶段 0：149 池预训练（E0 门）→ 阶段 1：32 任务 BC（+I12 指令增广 + 多视角一致性损失 + 身份对抗正则 + **I16 角色/相对位姿辅助损失**）→ 阶段 2：五轴增广共训（I2，含 SMPL 干扰 + 镜像 + **I15 $D_{rec}$ 恢复损失 + last-mile 加权 + I17 相位/重定时**）→ 阶段 3：里程碑 RLPD 精修（种子池加 $D_{rec}$ 代表状态）。
+- 本轮纪律：原分布样本权重 ≥70%；E10/E11/E12 分别设门，门未过不向阶段 3 扩散；版本合入走 UniBench-X 回归门（定义 8）。
+- 风险：灾难性遗忘（KL+回放+回归门）；I15 采样偏差/标签噪声；I16 额外头过拟合；I17 重定时失真。
+- 来源：[1][7][22][29]
 
-**＋I16 · 受控微调协议（PEFT + 回放 + KL 锚 + 模型汤）** — **P1（本轮新增；I1 的执行协议）**
-- 动机：149 任务池预训练只有经过 32 任务微调才交付；全量微调易灾难性遗忘/负迁移，小数据易过拟合演示偏差与模态捷径。微调必须做成**可证伪的干预**，每阶段过回归门。
-- 方案（定义 22）：① 参数化 $\theta=\theta_{pre}+\Delta$，$\Delta$ 为选定注意力/FFN 层的低秩适配器（$r\in\{16,32,64\}$）+ 全量动作/计划头；② 主干差分学习率 0.1×、头 10×、逐层衰减、短 warmup + cosine、EMA；③ 目标含 BC + KL 锚（对 $\theta_{pre}$）+ 10–20% 任务池回放 + $\mathcal{L}_{mv}$ + 指令增广 + 校准损失 + 权重衰减；④ 阶段 S0–S4（见 I7）；⑤ 模型汤/EMA 只在通过定义 8 回归门且任务族最差子集不退化超过 $\delta$ 时合入，否则回滚。
-- 与现有差异：不是「预训练后直接全量微调」；把适配器位置、回放比例、KL 锚系数、差分 LR、阶段门与回滚做成明确协议，并承担 I15 的特权蒸馏与可靠性校准。
-- 所需资源：E11 超参扫描 1×A6000/4090 级；S0 8×A100×1–2 周（E0 通过后）；S2/S3 8×A100×数天。
-- 落地步骤：① 定义参数白名单与适配器位置；② E11 扫描 $r$/$\rho$/$\lambda_{kl}$/差分 LR；③ 阶段门与回滚开关；④ 模型汤/EMA；⑤ 与 I1/I7/I12/I15 联动。
-- 风险：PEFT 欠拟合（秩过小）或过拟合（秩过大）；KL 锚过强阻碍适应；回放覆盖不足；阶段门依赖 UniBench-X 与官方对齐；阶段过多带来工程复杂度（每阶段保留 v3 回滚提交）。
-- 来源：[22][17][24][1][7]
+**＋I17 · 动作块相位条件化、重定时增广与延迟鲁棒模仿学习（灵感词：模仿学习，第 4 轮新增）** — **P1（低成本；E12 过门）**
+- **动机**：① 动作块长度是唯一自由 meta 参数，头部方案用长块（DreamZero 48 步=1.6s@30Hz）；② 评测记录每步延迟及波动（F7），且人为干扰/未见物会让长块过期；③ 标准训练固定 chunk 起点/时长，测试时相位、延迟、块大小漂移无鲁棒性；④ 与 I9 的块重叠执行互补（训练侧 vs 系统侧）。
+- **与现有方案的差异**：不换 backbone；在既有 flow/BC 训练中加入相位嵌入 + 随机起点 + ±10–30% 重定时增广（关节线性、SE(3) SLERP），并以 chunk size × 延迟抖动矩阵验收；公开头部方案未报告该鲁棒性。
+- **技术可行性**：高——离线预处理 + 一个嵌入；不改接口；风险是重定时改变接触动力学与相位泄露任务长度（用截断对照 + 原分布回归门控制）。
+- **所需资源**：CPU 预处理；小幅微调（LoRA/短训，1×A6000 可先导）；推理零额外成本（仅相位嵌入）。
+- **落地步骤**：① 生成相位/重定时变体（η∈{0,0.1,0.2,0.3}，原分布权重 ≥70%）；② 加相位嵌入 $\psi(k)$（定义 17）并入阶段 2；③ E12：chunk {8,16,32,48} × 延迟 {0,50,100,200}ms × η 扫描，报步骤分均值/最坏/variance；④ 与 I9 重叠执行联调；⑤ 原指令/原分布回归硬门，失败即回退标准训练。
+- **风险**：插值命令不是物理重放；相位嵌入泄露轨迹长度/任务身份；与 I9 块重叠耦合的调参；E12 成本。
+- **来源**：[17][3][29][35]
 
 ### D. 接口工程维度
 
-**★I9 · 部署与延迟工程** — P0（维持；本轮增加融合延迟预算）
-- 维持第 2 轮：N 端口共享推理后端、块重叠执行、image_resize 降带宽、CUDA 图预热、格式白名单、看门狗、故障注入。
-- 本轮衔接：RA-MF（I15）必须满足 <15 ms/步目标，token 预算超限时优先裁历史 token、不裁头相机几何 token；腕时序立体与意图雷达保持事件触发/异步；$\kappa_t$ 与可靠性门控共用 I10 保守出口；PEFT 适配器在提交前合并回主干以省推理开销。
-- 来源：[17][3]
+**★I9 · 部署与延迟工程** — P0（维持；接 issue #1 CI 门）
+- 维持第 2–3 轮：N 端口共享推理后端、块重叠执行、image_resize 降带宽、CUDA 图预热、格式白名单、看门狗、故障注入；事件触发支路不侵入稳态延迟预算。
+- 本轮深化：① 把 2026-12-22 的 `tests/test_conformance.py`（9 测试）[30] 挂 CI 门，再加 fuzz（metadata 越界/历史 padding/resize/token/N 端口隔离）；② 增加延迟抖动（$\Delta\tau$ 0–200ms）与 chunk size 扫描基准（与 I17 共用）；③ 角色/相对位姿头 <2% FLOPs、hold 稳定器 <0.2ms，异常/超时回退 base 动作。
+- 来源：[17][3][30][38]
 
 ### E. 基础设施维度
 
-**★I11 · UniBench-X 对抗评测台与失败归因（灵感词：用户测试，第 2 轮）** — P0（维持；本轮增加缺失/损坏模态轴）
-- 维持：五轴单变量注入、bootstrap CI、回归门、失败热图、E1 负控/正控；P_human 由 SMPL 真实运动驱动（多演员采样）+「演员变化」子轴；扰动参数表外置并对齐飞书手册/Discord。
-- 本轮新增：**缺失/损坏模态评估轴**——头相机模糊/遮挡、腕相机运动模糊、历史缺帧、语言改写；新增指标：门控校准 ECE、捷径分数 $S_{short}$、保守动作率/假安全率；同时作为 I15/I16 的 E10–E13 验收底座。
-- 风险：UniBench-X 仍是对官方泛化场景的猜测性重构；需持续维护「测试台假设 vs 官方事实」差异清单。
-- 来源：[3][17][7][22][23]
+**★I11 · UniBench-X 对抗评测台与失败归因（灵感词：用户测试，第 2 轮）** — P0（维持；加内部压力轴 + CI）
+- 维持第 2–3 轮：五轴单变量注入、bootstrap CI、回归门、失败热图（定义 9）、E1 负控/正控；P_human 由 SMPL 多演员驱动 + 演员变化子轴；扰动参数表外置待飞书/Discord 对齐。
+- 本轮升级：① 新增三个**内部压力轴**：恢复（物体被移/抓走/策略偏差注入，供 I15 与 I4）、双手（F19 双手子集）、延迟（chunk size×$\Delta\tau$，供 I17）——仅作开发归因，**不冒充官方五轴**；② 失败热图按「任务×轴×里程碑×角色相位」四维聚合；③ CI 挂 conformance 测试 [30]。
+- 来源：[3][17][7][22][23][29][30]
 
-**I14 · 隐私工程与身份剥离（灵感词：隐私保护，第 3 轮）** — P2（维持）
-- 维持第 3 轮：日志卫生（不留存原始帧；人脸模糊 + 30 天删除；CI 审计断言）、无脸人本特征 $\phi$（定义 18）、身份对抗训练与 E8 留出演员验收、查询异常监测 + 动作水印可检性红队（E9）、人类素材一律 SMPL/合成人。
-- 本轮无变更；注意 I15 的蒸馏教师若用 SMPL 人本状态，学生侧只保留身份无关几何/意图特征，与 I14 一致。
-- 来源：[3][7][17][22][23]
+**〔修〕I14 · 隐私与身份最小化（收缩为合规子清单）** — P2（成本上限 0.5 人周）
+- 第 4 轮修剪：动作水印红队与查询异常红队移出清单（无可检场景/无直接计分）；保留：① 日志卫生（不留存原始帧；调试快照人脸模糊 + 30 天删除；CI 断言）；② 人本特征最小化（无脸 embedding，与 I4 共有，定义 18）；③ 人类素材一律 SMPL/合成人（I2）；④ 遥操作残留字段只离线用、推理层断言隔离（I15/I16 共用）。
+- 风险：隐私项无直接计分回报（成本上限 0.5 人周）；身份对抗可能损失判别力（E8 净收益验证）。
+- 来源：[3][7][17][22][23][32]
 
 ## 2. 优先级与预算（第 4 轮更新）
 
 | 优先级 | 项 | 理由 | 预期步骤分影响面 |
 |--------|----|------|------------------|
-| P0 | **I11 评测台**、**I1 任务池预训练**、**I15 可靠性融合**、I3+ 多视角几何、I5 双空间、I9 接口 | I11 是验证前置；I1 是确定性检索红利；I15 是所有模态证据的统一入口（补上「数据有/接口无」缺口）；I3+/I5/I9 为接口/物理红利 | 五场景中 4 类 + 全任务稳定性 + 接触精度 + 模态缺失鲁棒 + 迭代速度 |
-| P1 | **I16 受控微调协议**、I2 增广、I4 意图雷达、I7 五阶段、I12 指令增广 | I16 是 I1 的执行协议（不过 E11 不上线）；I2/I12 是数据/语言杠杆；I4 不确定性最高、E8 最早证伪 | 迁移不遗忘 + 人为干扰/未见物品/未见演员 + 全任务 |
-| P2 | I8 跨具身、I10 自校验、I13 两级生成、I14 隐私工程 | 成本高/收益不确定/保险性质；I13 止损线 E4；I14 成本上限 1 人周 | 边际改进 + 合规 |
+| P0 | **I11 评测台**、**I15 遥操作纠错挖掘（新，主押注）**、**I1 任务池预训练**、I5 双空间、I9 接口 | I11 是验证前置；I15 用零新采集数据直击步骤分缺口 8.6；I1 为确定性语料红利；I5/I9 为接口必选项 | 近失败恢复 + 全任务稳定性 + 接触精度 + 迭代速度 |
+| P1 | **I16 双臂角色-相位（新，E11→P0）**、**I17 动作块相位/重定时（新）**、I3+ 多视角几何（收缩）、I4 意图雷达、I2 增广、I7 四阶段、I12 指令增广 | I16 直击双手/接触低谷，I17 低成本补时序鲁棒性；I3+ 因感知非主矛盾降权；I4 不确定性最高；I2/I7/I12 为乘数 | 双手任务 + 延迟/相位鲁棒 + 四类泛化 + 全任务 |
+| P2 | I8 跨具身、I10 自校验、I14 隐私（收缩） | 成本高/收益不确定/合规；I13 已并入 I16 | 边际改进 + 合规 |
 
-算力基线：E0 审计 + I11 扩展 + E10/E11/E12 原型在 1×A6000/4090 级；任务池预训练 ~8×A100×1–2 周（E0 通过后）；32 任务 PEFT 微调 / 增广共训约 8×A100×数天；RLPD 视预算另计。本轮 I15/I16 不新增超大算力项，主要增加工程纪律与评测工作量。
+算力基线：任务池预训练 ~8×A100×1–2 周（E0 通过后）；3B 级全量微调 8×A100×1–2 周；I15 D0 全离线（1 CPU-day + 数 GPU-hour VLM + 1 人日审计）；I16 辅助头 <2M、在线 <2% FLOPs；I17 离线增广 + 小改主干；E10–E12 先导在 1×A6000/4090；I11/I14 低算力。
 
 ## 3. 集成路线图（第 4 轮更新）
 
-- **M1（第 1–2 周）**：**E0 任务池审计**（I1 证据门）+ **I11 扩展**（缺失/损坏模态轴 + 校准指标）+ **I15 token 化/输入白名单与断言** + **I16 阶段/超参协议** + BC 基线（joint）+ UniBench-X 基线（E1）。
-- **M2（第 3–5 周）**：**I15 RA-MF + modality dropout + 可靠性校准 + 特权蒸馏** + I3+ 腕 IR 真值/腕时序立体接入 + I16 S2 PEFT（LoRA/回放/KL 锚）+ E10/E11；若 E0 通过，任务池预训练并行启动（仅部署模态）。
-- **M3（第 6–8 周）**：I4 意图雷达（接 I15 门控，E8 留出演员证伪）+ 恢复管线（差分 + trimmed ICP，E2）+ I2 五轴增广共训（S3）+ I7 保守 RLPD（S4）+ E12 压力测试。
-- **M4（第 9–10 周）**：I9 部署工程（融合延迟/token 预算基准）+ I14 合规清单（E9）+ 阶段门/回滚演练 + E13 全量回归 → 首次官方测试。
-- **持续**：飞书参赛手册（浏览器）与 Discord 信息对齐 → 更新「测试台假设 vs 官方事实」差异清单；同时把 RB 文档中的部署输入白名单同步到提交包 README/静态检查。
+- **M1（第 1–2 周）**：**实况复核榜单/榜单快照** + E0 任务池审计 + **I11 骨架 + 三个内部压力轴** + **I15 D0 原型**（FoldTowel/PackBag/PlugInEthernet 三条任务先跑事件检测）+ `tests/test_conformance.py` 挂 CI + BC/flow 基线与 chunk-phase 基线。
+- **M2（第 3–5 周）**：I15 全量标注 + 200 段审计（精度门 0.8）+ **E10**；I17 相位/重定时 + **E12**；I3+ 收缩版（头立体 + 腕 IR 蒸馏 + 高度图差分）；I5 双空间 + I12；E0 过则并行启动 149 池预训练。
+- **M3（第 6–8 周）**：I16 角色标签 + per-arm 头 + 相对位姿损失 + hold 稳定器 + **E11**（止损门）；I4 意图雷达 + 恢复管线（E2，与 I15 共用回放器）；I7 集成 I15/I16/I17 + 阶段 3 RLPD；I2 SMPL + 镜像增广。
+- **M4（第 9–10 周）**：I9 延迟抖动/多端口/CI 全绿 + I14 合规最小检查 + **E13（跨 backbone）/E14（接口）** + 全量回归门 → 首次官方提交演练。
+- **持续**：实况榜单与飞书/Discord 对齐；维护「测试台假设 vs 官方事实」差异清单（含 F18 快照复核、任务名映射、双手/纠错标签定义）。
 
-## 4. 关键伪代码与验收门（本轮产物）
-
-### 4.1 RA-MF 前向（部署态）
-
-```
-DEPLOYMENT_WHITELIST = {head_L, head_R, wrist_L, wrist_R, proprio, language, history}
-# 训练期教师可用：wrist_IR, state_d435, state_torso, SMPL —— 只在 teacher 分支
-
-def forward(obs, lang, history):
-    assert keys(obs) subset DEPLOYMENT_WHITELIST
-    tokens = {}
-    for m in [head_L, head_R, wrist_L, wrist_R, proprio]:
-        x_m, u_m = encode_m(obs[m])
-        tokens[m] = (x_m, u_m, staleness=0)
-    tokens[language] = (text_encoder(lang), ambiguity(lang), 0)
-    tokens[history] = (history_encoder(select(history, obs_delta_indices)), 0, staleness(history))
-
-    A = available(tokens)  # 实际返回的子集
-    for m in tokens:
-        s_hat[m] = calibrate(gate(tokens[m], task_embed), temp[m]) if m in A else 0
-    w = gates(s_hat, A)  # 含 w_null
-    z = init_latent()
-    for layer in fusion_layers:
-        z = masked_cross_attn(z, tokens, mask=A, bias=log(s_hat))
-        z = z + mlp(z)
-    if max(s_hat) < tau_trust:
-        kappa = low; trigger_conservative(I10)
-    return z, s_hat, kappa
-```
-
-### 4.2 受控微调循环
-
-```
-stages = [S0_pretrain_149, S1_privileged_distill_calibrate,
-          S2_peft_sft_32, S3_augment_co_train, S4_conservative_RLPD]
-for stage in stages:
-    for batch in loader(stage):
-        loss = BC + λ_kl * KL(π_θ || π_pre)
-             + λ_rep * replay_loss(batch)
-             + λ_aux * (L_mv + L_inst + L_cal)
-             + λ_wd * ||Δ||²
-        update(Δ, lr_layer)
-    cand = ema_or_soup(θ)
-    if not passes_regression_gate(cand, baseline, definition8):
-        rollback(θ); break
-    if not passes_stage_gate(stage, cand, E11/E10/E12):
-        rollback(θ); break
-    θ_pre = cand
-```
-
-### 4.3 验收门清单
-
-- **G0（E0）**：149 任务池抽样审计通过（键同构、质量分层、10% 留出迁移保持率预期为正）才启动 S0。
-- **G1（E10）**：RA-MF 在缺失/损坏模态子集上优于 concat/无门控；ECE ≤ ε_cal；$S_{short}$ 不高于基线；延迟 <15 ms/步。
-- **G2（E11）**：PEFT 微调在 32 任务上优于全量微调或持平且遗忘 gap 显著更低；原指令/无增广回归硬门通过。
-- **G3（E12）**：损坏模态时门控权重按预期下降，假安全率低于阈值；无损坏时保守动作率不异常上升。
-- **G4（E13）**：v4 相对 v3 过定义 8 回归门 + 任务族最差子集不退化 >δ；失败热图无新增系统性热点。
-- **回退线**：G1 或 G2 任一不过 → 关闭对应 I15/I16 升级，回退 v3 可提交版本。
-
-## 5. 迭代日志
+## 4. 迭代日志
 
 - **第 1 轮（2026-12-28）**：重建清单为 UniBot 赛道基线版，共 10 项（I1–I10）；修剪 LLM-EMBC-AVD+ 三条线索。
 - **第 2 轮（2026-12-29）**：灵感词「用户测试/激光雷达/语音合成」。新增 I11/I12/I13；I3→I3+；I4 恢复原语落地；I8 修订；I6 降权待裁。
-- **第 3 轮（2026-12-29，灵感词「多视角视觉/情感计算〔重复〕/隐私保护」）**：官网解封（榜单仍 Coming Soon）；HF 任务池 478 数据集（Dex1 149 / WBT 291〔SMPL 232〕/ Dex3 13 / BrainCo 9）；腕部 IR 立体对（F16）、SMPL 人类动捕结构（F15）、飞书手册与 Discord 资源（F10）。清单变化：I1 升 P0；I3+ 升级为多视角几何；I4 深化为意图几何；I2 人类注入改 SMPL；I7 三阶段→四阶段；I6 修剪并入 I10；新增 I14；I8 映射源扩为全家桶。
-- **第 4 轮（2026-12-29，新循环第 1 轮，灵感词「多模态融合/微调」；无新增外部检索，F1–F17 沿用）**：新增 **I15（可靠性感知融合 RA-MF + 特权模态蒸馏）**，P0；新增 **I16（受控微调协议：PEFT + 回放 + KL 锚 + 模型汤）**，P1（I1 执行协议）。I1 增补部署态输入白名单与 E0 三项审计；I3+ 明确 IR/d435/torso 仅离线真值并接入 I15；I4/I5/I10 接入统一可靠性门控；I7 四阶段→五阶段（新增 S1 特权蒸馏/校准）；I11 增补缺失/损坏模态评估轴与校准/捷径指标；I9 增加融合延迟与 token 预算约束。**待办更新**：① E0 审计先于任何预训练；② E10/E11/E12/E13 为本轮新增证据缺口；③ 榜单仍 Coming Soon → 头部方案分析阻塞；④ 飞书参赛手册需浏览器复核；⑤ Discord 信息对齐；⑥ `unitree_sim_isaaclab_usds` 内容待查；⑦ 特权键白名单需同步到提交包静态检查。
+- **第 3 轮（2026-12-29，灵感词「多视角视觉/情感计算〔重复〕/隐私保护」）**：检索重大新事实——官网解封（排行榜仍 Coming Soon）、HF 任务池 478 数据集（Dex1 149 / WBT 291〔SMPL 232〕/ Dex3 13 / BrainCo 9）、腕部 IR 立体对（F16）、SMPL 人类动捕结构（F15）、飞书手册与 Discord 资源（F10）。清单变化：I1 升 P0（149 任务池预训练 + E0 审计门）；I3+ 升级为多视角几何；I4 深化为意图几何；I2 人类注入改 SMPL；I7 四阶段；I6 并入 I10；新增 I14；I8 扩为全家桶。
+- **第 4 轮（2026-12-29，新循环第 1 轮，灵感词「遥操作 / 模仿学习 / 双臂协作」）**：**检索新事实**——搜索索引快照首次出现 8 行榜单（榜首 29.7%）、8 条 runs、32 任务全名单（F18/F19；实况仍 Coming Soon，待复核）；GitHub issue #1（2026-12-22）conformance test suite（F14/F20）；FoldTowel 数据卡确认遥操作残留字段与无标签成功演示（F16/F21）；头部方法外部事实（MolmoAct2/WALL-OSS-1.0/DreamZero/UnifoLM-WLA-1.0/HanToken，F20）。**清单变化**：新增 **I15（遥操作纠错段挖掘，P0）**、**I16（双臂角色-相位因子化，P1；吸收 I13）**、**I17（动作块相位/重定时，P1）**；I3+ 收缩为 P1（头立体+腕IR+高度图，腕时序立体降为备选）；I14 收缩为合规子清单（≤0.5 人周）；I1/I2/I7 挂接 I15/I16/I17；修剪记录新增 5 条（不复刻大 backbone、不做在线 DAgger、I13 合并、I14 水印移出、I3+ 收缩）。**待办更新**：① 下轮必须实况复核榜单快照（当前快照/实况不一致）；② 飞书手册浏览器复核（规则/扰动口径/得分点）；③ E0 任务池审计先于预训练；④ unitree_sim_isaaclab_usds 内容待查；⑤ Discord 信息对齐；⑥ **新增 E10/E11/E12/E13/E14**（纠错标注精度、双臂角色门、块相位/延迟、跨 backbone、接口 conformance）；⑦ 3 处任务名映射待核；⑧ 残留字段推理禁用断言。
 
-## 6. 本轮押注（一句话）
+## 5. 本轮押注（一句话）
 
-本轮押注 **I15 的可靠性感知多模态融合 + I16 的受控微调协议**：这是把 149 任务池红利安全搬进 32 任务的唯一入口——若没有部署态输入白名单、缺失模态校准与阶段回归门，I1 的确定性红利会被模态捷径和灾难性遗忘吃掉。
+本轮最值得押注的是 **I15「遥操作纠错段挖掘与恢复课程」**：它用零新采集、零推理成本的方式把 33k 遥操作演示里的近失败—纠正段变成恢复监督，直接对准步骤分−成功率约 8.6 分的近完成损失，并对任意 backbone 可加；只需以 E10 的 200 段人工审计精度门（≥0.8）与下轮榜单实况复核为前置，I16/I17 作为同一数据底座上的双手与时序乘数。
 
-## 7. 本轮最大风险（一句话）
+## 6. 本轮最大风险（一句话）
 
-本轮最大风险是把「多模态融合 + 微调」做成两个相互叠加的过拟合放大器——若 149 任务池与官方 32 任务分布不一致，且 UniBench-X 的缺失模态/扰动分布只是猜测，那么可靠性门控与特权蒸馏可能在测试台上漂亮、在官方真机反而把视觉证据压给语言/本体捷径；因此第一优先级仍是 E0 任务池审计 + 部署态输入白名单（禁止 IR/d435/torso 进推理）+ 缺失模态留出测试，任一不过就不启用融合/微调升级并回退 v3。
-
-## 来源
-
-沿用第 3 轮来源 [1]–[28]；本轮无新增外部检索。本轮新增论证主要引用 [7]（五类泛化）、[12][23]（SMPL/WBT 数据）、[16][24]（腕 IR/d435）、[17]（评测接口与 README）、[22]（149 个 Dex1 任务池）；其余见 §0.1 来源列表。
+若榜单快照只是预览数据、且纠错/角色自动标注把任务自身的合理多抓与换手误标为「偏差」，I15/I16 会放大错误监督——所以第一优先级是下轮实况复核 + 先建 200 段人工审计的标签精度下限（≥0.8）再谈训练收益。
 <!-- ARTIFACT:END -->
