@@ -1,0 +1,33 @@
+{
+  "exp_a_depth_uncertainty": {
+    "head_sigma_mm": {
+      "0.4": 3.0,
+      "0.6": 6.75,
+      "0.8": 12.0,
+      "1.0": 18.75
+    },
+    "wrist_motion_sigma_mm": {
+      "0.1": 0.42,
+      "0.2": 1.17,
+      "0.3": 1.69
+    },
+    "fusion_sigma_mm_at_0.8m": {
+      "1": 12.0,
+      "2": 8.49,
+      "4": 6.0,
+      "8": 4.24
+    }
+  },
+  "exp_b_active_view": {
+    "trials": 2000,
+    "threshold_mm": 5.0,
+    "fixed_front_success": 0.1975,
+    "active_success": 0.3935,
+    "mean_probes": 1.098
+  },
+  "exp_c_whole_body_reach": {
+    "fixed_torso_reachable_frac": 0.574,
+    "waist_only_best_frac": 0.785,
+    "waist_plus_crouch_best_frac": 0.882
+  }
+}
