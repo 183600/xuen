@@ -3,1277 +3,828 @@
 > 本文件由 xuen 维护：『想法区','产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 3 轮（新算法设计；灵感词：通信延迟 / ROS）
+# 灵感循环（UniBot 篇）· 第 1 轮（灵感词：跌倒恢复 / 抗干扰 / 人形机器人）
 
-> 检索日期：2026-12-29。本轮承接第 2 轮 ACMS-IG-EMBC（事件自动机 + 动作分块 + 材料选型 + 指令泛化），引入 **通信延迟（Communication Latency）** 与 **ROS 2 分布式中间件** 作为显式状态与约束，提出 **LD-ROS-EMBC**（Latency-Deadline-aware ROS Embodied Multi-modal Behavioral Controller）。核心转变：不再假设事件与反馈瞬时到达，而是把每个事件/反馈视为带源时间戳的异步消息，用事件时间水位线重排乱序、用定时自动机守卫块边界、按延迟分位数自适应调整块长与安全边际，并在 ROS 2 的 topic/QoS/action/lifecycle 契约中实现可验证的实时闭环。
+> 检索日期：2026-12-29。**赛道转向说明**：此前 1–3 轮的 EMBC 线建立在对 "UniBot" 的另一套语境（情感人像/材料选型/专利 FTO）上。本轮经检索核实，用户所指应为 **宇树科技 UniBot 世界挑战赛（unibot.unitree.com）**——基于 Unitree G1 的 32 项真机桌面操作泛化评测（检索中确有其他同名 UniBot：大学助手聊天机器人、Telegram 交易机器人等，但用户给出的全部标识符——unibot.unitree.com、unitreerobotics/unibot_submission、unitreerobotics 的 HF 数据集——均指向宇树赛事）。故本轮对旧想法区整体覆盖，但对旧清单只做**迁移与修剪**（见产物区清单状态列）：事件自动机+块验证回滚、延迟感知接口工程、约束式训练、参数共享等思想全部继承并落到新赛制。
+
+## 0. 赛事核实（本轮检索结论，均注来源与检索日期）
+
+### 0.1 赛制要点（已核实）
+- **平台与任务**：Unitree G1 系列统一评测；32 项真机桌面操作任务（抓取/放置/双手协调）；官方数据 32,000 条演示、169 小时【官网 challenges.html，https://unibot.unitree.com/challenges.html，2026-12-29】
+- **赛道**：仅设「多任务通才模型」赛道；**单模型完成全部 32 任务，不得混用多模型**；**架构不限（World Model、VLA 均可）**【中文参赛手册 §1–2，https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh（经 r.jina.ai 抓取），2026-12-29】
+- **泛化设置**：每任务 10 次独立运行 = **5 种泛化类型 × 各 2 次**（用户所述 位置/干扰物/背景/未见物品/人为干扰 与手册"5 种泛化类型"一致；逐任务明细表在登录后 wiki 表格中，未独立核实）【中文手册 §2.1，2026-12-29；英文手册 "10 different generalization scenarios"：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh，2026-12-29】
+- **排名**：按 32 任务总平均成功率，同分比总平均步骤分，再同比提交日期早者【中文手册】
+- **接口**（github unitreerobotics/unibot_submission README §1–3，https://github.com/unitreerobotics/unibot_submission，2026-12-29）：策略类暴露 `metadata / get_action / reset`；观测可选 4 路相机（480×640，可声明降采样）、双臂 7 关节、EE 位姿、夹爪开度、**`observation.state.lower_body[15]`（下身本体感知）**、语言指令；动作必含双夹爪与 **`action.pivot[7]`（下身/腰部目标）**，双臂在 joint/ee 中二选一；`action_chunk_size = T_a`（示例 8）
+- **部署与可信度**（README §5–6）：选手自备算力、模型服务常驻；评测器连 **N 个连续端口（8765 起，一端口一机器人）**；**评测全程记录每步响应延迟及其波动、返回动作的统计规律，用于结果可信度评估并可能随成绩公示**
+- **数据集**：HF 集合 "UniBot-V1 Challenge Dataset" 下列出全部 32 个任务数据集（`G1_Dex1_*`，各约 1k episodes，2026-10-14 更新）：HangCup、ArrangePlates、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、PlugInEthernet、PlugCharger、SyringeWaterTransfer、PourOutMedicine、PaperCupStacking、StackBowls、FoldTowel、ConveyorSorting、PickOutBatteries、SpellRobot 等【https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset，2026-12-29】
+
+### 0.2 榜单与头部方案（重要更正）
+- 官方排行榜页面 2026-12-29 仍显示**「即将发布 / Coming Soon」**→ 用户前提"榜首成功率不足 30%"**暂无法从官方渠道独立核实**，本轮按工作假设对待（合理：真机+泛化+干扰下的通才操作，公开文献中端到端 VLA 真机成功率普遍在几十百分点量级）。
+- 目前唯一公开可查的参赛记录：**found34（HF 用户 palontologist）**，2026-12-22 发布 T06 ColorArrangement 真机调试槽证据：~0.8M 参数/engram 的 CPU 级小模型 + BrainRouter 语言路由 + 接触验证监督器 + T06 专用颜色伺服；修复标定 bug 后 7 个长回合 **100/100×2、60/100×4、30/100×1**（T06 计分：红右 30/绿中 30/黄左 40）；其纯本体感知旧版自称"预期低成功率"【HF 模型卡 https://huggingface.co/palontologist/found34-muscle-memory、flight 数据集 https://huggingface.co/datasets/palontologist/found34-unibot-live-flights、GitHub PROGRESS.md，均检索于 2026-12-29】
+
+### 0.3 头部公开方案的失败分类学（found34《32 任务监督器审计》，2026-12-22，https://github.com/palontologist/unibot-muscle-memory/blob/main/docs/supervisor-audit-20261222.md）
+1. **标定错配**：`close_cmd_max=0.5` vs 策略夹爪命令域 1.15–4.75 → **10/32 任务监督器完全失效**（DisconnectEthernet、HangCup、PlugCharger、PlugInEthernet、SyringeWaterTransfer 等），相位只能靠盲计时推进——第一轮真机启发式自报 100/100 而视觉确认 0–30
+2. 有闭合但 0 次持握验证（宽度/上限拒绝）：3 任务
+3. 持握宽度 vs 测量宽度标定尺度不匹配：6 任务
+4. **相位标签用轨迹百分位切分而非真实接触事件** → 9 任务的抓/放边界错标（ArrangeTestTubes 99.9%、PaperCupStacking 99.8%、PourOutMedicine 99.8% 等）
+5. 13 任务 phase-1/2 无视觉（盲 engram）
+6. **`action.pivot[7]` 全程发零**——人形下身通道未被使用（模型卡明示 "action.pivot(7) (zeros)"）
+
+### 0.4 由此提炼的三大结构性瓶颈（= 创新空间）
+- **B1 不可恢复失败**：真机评测含人为干扰与干扰物两类泛化维度，开环/弱闭环策略一旦抓失、被碰、跌倒即整段报废；**步骤分制度下"恢复能力"直接兑换分数**（T06 的 30/60/100 档就是部分完成计分）
+- **B2 标定/验证薄弱**：命令域、接触判定、相位边界全靠手工校准，且无系统性自检——found34 的 4 类审计问题全部属此类
+- **B3 视觉接地不泛化**：T06 的 HSV 颜色伺服是任务特化；其余 31 任务缺 object/target 级闭环验证
 
 ## 1. 直觉与动机
 
 ### 直觉
+三个灵感词恰好命中评测的失分主通道：
+- **抗干扰** ↔ 5 泛化类型中的 干扰物/背景/人为干扰：扰动不应被当作噪声吸收，而是**可检测、可分类、可响应的事件**
+- **跌倒恢复** ↔ 人形特有失败模式：它启示"恢复"必须**分层**——身体级（不倒/起身）与任务级（重感知/重抓/回滚）共享同一套恢复子自动机
+- **人形机器人** ↔ 平台杠杆：API 明确暴露 `pivot[7]` 下身目标与 `lower_body[15]` 下身本体感知——这是轮式/桌面平台没有的**稳定执行器 + 稳定观测量**组合；而头部公开方案全程发零，等于主动放弃人形特权
 
-第 2 轮把长时程任务切成可验证的动作块，但仍隐含一个同步世界假设：事件一发生就能立刻被自动机看到，动作发出去就能立刻作用，材料切换也即时完成。真实机器人运行在 ROS 2 图上时，这条假设会同时在三个层面断裂：
+**核心洞察**：在 <30% 成功率区间，胜负手不是"每次多对 5%"的精度，而是**"失败之后还能不能继续"**。把「恢复」做成一等公民：扰动事件 → 恢复子自动机 → 稳定门控 → 接触/放置验证 → 步骤分止损；同时用 pivot 通道做全身姿态调制，把"被推倒"的概率在物理层压低。
 
-1. **块边界被通信延迟扭曲**：`reach_target` 延迟 1.5s、`grasp_success` 按时到达时，按接收顺序驱动的自动机会忽略乱序事件，块序列塌缩；这正是第 2 轮“块边界错位”风险的现实来源。
-2. **闭环反馈过期**：策略基于 300ms 前的观测输出动作，预测误差随延迟增长；固定块长要么太短导致高频往返同步、要么太长导致开环漂移。
-3. **交互时机错配**：焦虑人像要求快，但 `ASK` 的“发送问题 + 人响应 + 收到回答”必须落在当前块 deadline 内；高延迟下不及时提问比不提问更危险。
-
-**核心洞察**：把「延迟」当作可估计、可约束、可条件化的状态量，而不是事后补丁——事件时间水位线修复块边界的**正确性**，延迟自适应块长优化**通信-反应性权衡**，延迟感知安全边际/选材保障**物理可行性**，ROS 2 QoS/Action/lifecycle 提供**系统级执行契约**，延迟条件化块编码维持**跨指令/跨延迟泛化**。
-
-### 动机
-
-- **水位线重排（watermark）**：在最大延迟与时钟偏差有界时，`W(t)=t-(ℓ_max+δ)` 之前的源事件必然到齐；按事件时间排序后再提交里程碑，可用少量缓冲延迟换取块边界的确定性。
-- **延迟自适应分块**：块越长，每条指令的往返同步开销越低，但开环漂移越大；其闭式最优 `H*(L)=sqrt(α(1+L)/β)` 随延迟增大而变长，并被风险/人像限速截断。
-- **延迟感知选材与交互**：延迟通过预测不确定性 `u_pred(L)≈vL+0.5aL²` 抬高稳定性边际要求，并把材料重配置往返时间计入 deadline；只有能在块 deadline 内完成的 `ASK` 才允许触发。
-- **ROS 2 契约**：事件 topic 用可靠+deadline QoS，传感器用 best-effort，块执行用 Action（goal/feedback/cancel），安全守卫用 LifecycleNode，TF 使用源时间戳并做延迟前推预测。
+### 动机（承袭与迁移）
+- **事件自动机 + 里程碑验证 + 仅回滚当前块**（旧第 2/3 轮）：迁移为"主链相位机 + 恢复子图"；验证谓词用 API 内可观测信号（夹爪指令∧测量联合判定接触）
+- **延迟感知**（旧第 3 轮 LD-ROS）：README §6 把每步延迟波动纳入可信度评估 → 接口工程从"可选优化"升级为"半个计分项"；动作块 T_a=8 天然摊薄往返延迟
+- **水位线/乱序防御**（旧第 3 轮）：`obs_delta_indices` 帧堆叠与网络抖动是轻量版乱序场景 → 检测器必须两帧确认+速度外推，防止单帧噪声误触发恢复
 
 ## 2. 形式化定义
 
-### 定义 1（带时间戳消息与延迟模型）
+### 定义 1（扰动状态）
+`D_t = (e_t, i_t, σ_t)`：事件类型 `e ∈ {OBJ_MOVED, OCCL, PUSH, FALL, DROPPED}`，强度 `i`，检测置信 `σ`；只用 API 观测估计：
+- **OBJ_MOVED**：锚点外推残差 `‖o_t − (â_{t−1} + v_{t−1}Δ)‖` 连续两帧 > θ_J（两帧确认 = 完备性换 1 帧延迟）
+- **OCCL**：视觉特征缺失沿（相机帧为 None/无效）
+- **PUSH / FALL**：下身本体 EMA `τ̂_t = 0.8·τ̂_{t−1} + 0.2·τ_obs`；`τ̂ > θ_push` 且未锁存 → PUSH；`τ_obs > 0.9` → FALL
+- **DROPPED**：闭合指令持续 ≥3 步但测量开口 > θ_g（found34 的 sign 逻辑直接迁移）
 
-节点 `i` 发出的消息 `e = ⟨σ, s, seq, τ_s, τ_r, payload⟩`，其中 `σ∈Σ` 为事件类型，`s` 为源状态/来源，`seq` 为序号，`τ_s` 为源时钟时间戳，`τ_r` 为接收时钟时间戳。通信延迟 `ℓ = τ_r - τ_s ≥ 0`，抖动为其方差；时钟偏差满足 `|o_i - o_j| ≤ δ`，故校正后的延迟上界 `ℓ_max = Q_ℓ(1-ε) + 2δ`。在线延迟估计器维护分主题滑窗直方图，输出 `L̂ = Q̂_ℓ(0.95)` 与上界 `L̂_max`。
+### 定义 2（恢复增强相位自动机）
+主链 `approach → grasp_wait → lift → transport → place`，迁移带验证谓词 `V_φ`（接触 = 指令闭合 ∧ 测量收拢；放置 = 松爪 ∧ 目标域内）。恢复子图按定义 1 事件路由：`OBJ_MOVED/DROPPED → re_perceive + 回滚 approach`，`PUSH → stabilize`，`FALL → get_up`。**回滚律**：仅回滚受影响链段，已物理确认的链段不回滚。
 
-### 定义 2（定时事件自动机与水位线）
+### 定义 3（姿态稳定门控，人形特权）
+`g(t) = 1[τ̂_t > θ_g ∨ stabilize 激活]`；生效时经 pivot 通道下发"加宽支撑/放低重心"姿态目标，使推撞增量乘以 `s<1`（自检取 0.65），速度上限压至 {0.35, 0.6}。pivot[7]/lower_body[15] 是该赛事唯一同时提供稳定执行与稳定观测的通道。
 
-定时事件自动机 `𝒜_T = ⟨Q, Σ, →, q_0, F, C, Inv, G⟩`：状态 `q∈Q`，时钟 `x∈C`，迁移 `→` 带事件与守卫 `G`（时间/一致性谓词），状态不变式 `Inv`。里程碑态集合 `M⊆Q` 标志块边界。接收端维护按 `(τ_s, seq)` 排序的缓冲堆与水位线：
+### 定义 4（接触质量验证器与 best-of-N）
+接触段速度档位 `𝒱 = {1.0, 0.7, 0.45, 0.25}`；验证器 `P̂_fail(v, τ̂)` 由带噪日志的逻辑回归拟合（特征 `[1, v, τ̂, v·τ̂]`，**只在接触段采样**——若在全程采样，回合长度生存偏差会学出"越快越安全"的伪相关，本轮自检实测复现并修正了这一陷阱）。决策 `v* = argmin_v P̂_fail`；非接触段速度由门控接管。
 
-`W(t) = t - (L̂_max + δ)`，仅当缓冲中事件的 `τ_s ≤ W(t)` 时才按源时间顺序出队并喂给 `𝒜_T`；`τ_s < τ_last_processed` 的迟到事件被拒收并触发 `resync`。
+### 定义 5（分层跌倒恢复）
+FALL → 若动作空间允许（pivot=下身目标存在）：执行起身宏（成功概率 p_up、耗时 T_up 步），成功后强制 stabilize 一拍；否则回合终止（= 多数端到端策略现状）。任务级"跌倒"（掉落/放偏）复用同一事件-恢复框架。
 
-块 `c_k` 由相邻里程碑迁移产生：
+## 3. 算法步骤（PARD-Stack v1）
+1. **离线编译**：32 任务 → 相位机 + 验证谓词；从官方 32×~1k 演示中提取**接触事件**（指令/测量联合变点）重切相位边界（found34 审计最大教训的系统性修复）
+2. **校准自检**：reset 时对夹爪命令域做 2-means/分位数体检，命令域与出厂阈值错配 >3× 即告警并重标定（本轮自检 [0] 演示了 found34 型失效的自动检出）
+3. **每步**：检测器 → 事件 → 恢复子自动机转移 → 门控调制 speed/pivot → 相位机出动作；接触段 best-of-N 选速
+4. **飞行日志**：全部事件与响应落盘 → 本地回放评测器（found34 "local replay" 同思路）+ 验证器再训练
+5. **部署**：N 端口 = N 进程共享权重/独立状态；per-step 延迟 p99 与方差纳入发布门槛（README §6 合规）
 
-`c_k = ⟨epoch, s_k^{start}, s_k^{end}, V_k, D_k, H_k, M_k, G_k⟩`
+## 4. 复杂度
+检测器 O(1)/步；相位机 O(1)/步；best-of-N 仅接触段 O(|𝒱|·d)；起身宏 O(T_up) 一次性；校准自检 O(n_cmd) reset 一次。相对端到端贪心的增量开销集中在接触段选速与常数级检测，无逐帧大模型调用。
 
-其中 `V_k` 为验证谓词（承袭第 2 轮 `grip_force_ok` 等），`D_k` 为截止时间，`H_k` 为块长（horizon），`M_k` 为允许材料子集，`G_k` 为块级安全守卫。块提交条件：
+## 5. 正确性论证（假设 + 引理简版）
+- **引理 1（检测完备-误报权衡）**：两帧确认 + 外推锚点下，持续位移 ≥2Δ 的目标移动必然触发（完备性），单帧噪声尖峰被抑制；EMA 检测滞后 ≈ 1/(−ln 0.8) ≈ 4.5 步——本轮自检 P 偏低（0.21）主因即 ±3 步匹配窗小于 EMA 滞后，生产上应换变点检测/卡尔曼并按滞后校准匹配窗。
+- **引理 2（回滚安全性）**：验证谓词只放行物理可确认的链段完成态（接触 = 指令∧测量联合；放置 = 松爪∧目标域），故回滚不会撤销已物理确认的进度；恢复动作只增不改已得步骤分。
+- **引理 3（门控有效性）**：推撞增量乘 s<1 且慢速期衰减率 c′>c，则 tilt 稳态上界由 ī/c 降至 s·ī/c′，穿越跌倒阈值的概率单调下降（实测：p=0.3 跌倒率 38%→7%）。
+- **引理 4（验证器一致性）**：仅接触段采样 + 同步事件标注 ⇒ `P̂_fail` 是条件失败概率的一致估计；跨段使用引入生存偏差（本轮实测复现：全轨迹采样学出 speed 系数 −0.9，仅接触段采样后转正为 +0.41）。
+- **定理（步骤分单调性）**：恢复机制不改变已确认链段计分，每类事件至多触发一次回滚-重试；故扰动率 p>0 时期望步骤分不低于无恢复基线，p=0 时零扰动路径仍 100% 完成（自检 p=0 全配置 100%/100 分，验证零开销）。
 
-`commit(c_k) ⇔ [τ_s(end event) ≥ W^{-1} 已过水位线] ∧ G_k(s) = 1 ∧ 无冲突迟到事件`
+**诚实说明**：合成环境是 2-D 强简化，数值只证机制方向不证真机幅度；起身宏 p_up=0.7 为占位参数，真机须以 G1 级起身策略文献实测为准；pivot[7] 的真实语义（腰/髋/高度）与限位需真机辨识；检测精度 0.21 是刻意保留的诚实短板，对应风险 §7.1。
 
-### 定义 3（延迟自适应块长）
-
-块长 `H`（秒）、往返延迟估计 `L`。单位时间成本建模为通信/同步开销与开环反应性惩罚之和：
-
-`J(H; L) = α(1+L)/H + β H + γ L`
-
-其中 `α` 为每次往返的通信/重规划代价，`β` 为开环漂移与反馈过期代价。对 `H` 求导得唯一极小点：
-
-`H*(L) = sqrt(α(1+L)/β)`，裁剪到 `[H_min, H_max · speed_cap(affect) · (1 - 0.5·risk)]`
-
-块 deadline 满足 `D_k ≥ H_k + L̂_obs + L̂_cmd + slack_safe`；若 `H_k + L̂_obs + L̂_cmd > D_k^{max}`，进入降级模式（保守块 + WAIT/HOLD 守卫）。高延迟使 `H*` 增大（减少往返次数），但风险/焦虑人像通过上限截断，防止开环过久。
-
-### 定义 4（延迟感知材料选型）
-
-预测不确定度 `u_pred(L) = min(1, v_norm·L + 0.5·a_norm·L²)`；人像 `p` 与延迟共同决定边际要求：
-
-`margin_req(p, L) = margin_req(p) + κ·u_pred(L)`
-
-块 `c_k` 在状态 `s` 选材：
-
-`m_k^*(s,L) = argmin_{m∈M_k, fto(m)=1} [ e(m) + λ_u u(m)(1 - margin(m,s) + 0.5L) + λ_σ(σ(m,m_{k-1}) + L·1[m≠m_{k-1}]) ]`
-
-s.t. `margin(m,s) ≥ margin_req(p,L)`，且 `[σ(m,m_{k-1}) + τ_cfg(m)]·(1+L) ≤ D_k - t_now`。FTO 为硬约束；材料重配置的 ROS service/parameter 往返被计入 deadline，高延迟时自然抑制频繁换材。
-
-### 定义 5（ROS 2 图与 QoS 契约）
-
-机器人系统图 `𝒢_ROS = ⟨N, T, A, Q⟩`：
-
-- **节点 `N`**：`/event_monitor`（定时自动机+水位线）、`/chunk_scheduler`（行为树/Action client）、`/skill_action_server`（块技能执行）、`/material_selector`（FTO 选材服务）、`/affect_node`（人像状态）、`/safety_guard`（LifecycleNode 看门狗）、`/latency_estimator`。
-- **Topic 与 QoS `Q`**：里程碑事件 `/chunk_events` 用 `RELIABLE + KEEP_LAST + DEADLINE(200ms)`；传感器 `/perception` 用 `BEST_EFFORT + HISTORY_KEEP_LAST(1)`；`/chunk_feedback` 用 `RELIABLE + DEADLINE(D_k/2)`；`/tf` 使用 `header.stamp` 与 TF2 插值/外推。
-- **Action `A`**：每个块对应一个 Action goal `⟨goal_id, chunk_id, H_k, D_k, material, verify_spec⟩`，携带周期 feedback；超时/守卫触发 cancel 并回滚当前块，不回滚已通过块。
-- **Lifecycle**：`/safety_guard` 在未 configure 或 watchdog 超时时强制 `HOLD`；所有节点使用独立 callback group，避免传感器回调阻塞控制回路。
-
-### 定义 6（延迟条件化块编码与跨延迟泛化）
-
-块编码器 `φ_θ(c_k, p, L_feat)`，其中 `L_feat = [min(1,L̂), log(1+L̂), jitter, msg_rate]`。相似块在参数银行中共享策略参数 `ω`，但块长、安全边际与 deadline 由 `L̂` 条件化实时重算。训练时对延迟档位做域随机化并加入不变性正则：
-
-`ℒ_gen = ℒ_task + λ_inv · MMD(φ(·|L_1), φ(·|L_2))`
-
-跨延迟/跨指令泛化误差满足：
-
-`ε_gen ≤ 2ℛ + O(L_φ · Δ_i) + L_π · W_1(P_L^{train}, P_L^{test}) + O(√(log|ℂ|/N))`
-
-其中最后一项量化训练/部署延迟分布漂移；域随机化扩大覆盖以压缩 Worst-case `W_1`。
-
-### 定义 7（延迟-截止时间拉格朗日优化）
-
-在承袭第 2 轮奖励 `r_t^{(k)}` 与安全约束基础上，新增两类约束：
-
-`max_π E[Σ_k Σ_{t∈c_k} γ^t r_t^{(k)}]`
-
-s.t. `E[J_safe] ≤ d_safe`，`E[J_deadline] ≤ d_dl`（块或反馈超时率），`E[J_stale] ≤ d_stale`（过期状态触发率），且每块终止 `V_k(s_end)=1`。乘子 `λ_c` 按块级/主题级观测违反用 Robbins–Monro 更新；高延迟区自动提高 deadline/stale 权重。
-
-### 定义 8（延迟可行交互决策）
-
-`ASK` 仅当 `L̂_cmd + L_human^{p95} + L̂_obs ≤ D_k - t_now` 时进入候选；`ACT` 要求当前观测年龄 `age ≤ max(0.25, L̂)` 且存在可行材料。若 `age > stale_thresh`，安全守卫将候选降级为 `WAIT/HOLD`；若人像 `anxious/excited`，降低 `ASK` 成本但不变更 deadline 可行性硬约束。
-
-## 3. 算法步骤（LD-ROS-EMBC）
-
-**输入**：赛事规则 `𝒯`、任务族 `{T_i}`、材料库 `ℳ`、人像 `p`、事件自动机 `𝒜_T`、ROS 2 图 `𝒢_ROS`、延迟分位数目标 `q=0.95`
-
-1. **离线编译**：规则 `→` 定时自动机 `𝒜_T →` 块模板，绑定验证谓词 `V_k`、QoS deadline 与生命周期守卫；构建 ROS 2 节点/topic/action 契约。
-2. **在线延迟估计**：`/latency_estimator` 按 topic 维护滑窗分位数/EWMA，输出 `L̂`, `L̂_max`, `jitter`；检测分布漂移时扩大水位线安全余量。
-3. **时间戳入队与水位线重排**：所有事件带源时间戳进入缓冲堆；`/event_monitor` 以 `W(t)=t-(L̂_max+δ)` 推进，按 `(τ_s,seq)` 顺序驱动 `𝒜_T`；迟到事件拒收并 `resync`。
-4. **块生成与块长优化**：每达到里程碑且满足守卫，生成块并按定义 3 计算 `H_k*(L̂)`、`D_k`；通过 Action goal 下发给 `/skill_action_server`，开启 deadline 看门狗。
-5. **延迟感知材料选型**：按定义 4 过滤 `fto=0`，计算延迟膨胀边际与切换/重配置 deadline 约束，选材并缓存参数；若切换不可行则保持上一材料。
-6. **延迟条件化编码**：按定义 6 编码 `(chunk_type, p, instruction, L_feat)`，检索参数银行最近邻；仅共享策略参数，不共享与延迟相关的安全/时长参数。
-7. **执行、反馈与守卫**：块内策略在反馈新鲜时闭环执行；`feedback age > threshold` 或 deadline 剩余不足时 `/safety_guard` 触发 `WAIT/HOLD` 或 cancel，当前块回滚并尝试次优材料；已通过块保持通过。
-8. **块验证与回滚**：块末检查 `V_k`；失败仅回滚当前块并重置选材状态，不重放已通过块；成功则推进 `chunk_idx` 并更新参数银行。
-9. **延迟可行交互**：按定义 8 计算 `ACT/ASK/WAIT/DEFER` 效用；`ASK` 必须满足往返+人响应+观测 deadline，否则降级为 `WAIT`。
-10. **拉格朗日与元更新**：按定义 7 更新 deadline/stale/safe 乘子；每 K 轮在留出指令与留出延迟档位上评测，回写编码器与课程分布，材料权重与 horizon 系数做外层元优化。
-
-## 4. 复杂度分析
-
-| 步骤 | 时间复杂度 | 空间复杂度 | 说明 |
-|------|-----------|-----------|------|
-| 事件入队/水位线出队 | O(log B) 每事件 | O(B) | B≈λ·L_max 为在途/待重排消息数 |
-| 定时自动机迁移 | O(1) 均摊（确定性） | O(|Q|+|C|) | 水位线保证事件时间序 |
-| 块生成+块长优化 | O(1) 每块 | O(K) | 闭式 H* 加裁剪 |
-| 材料选型 | O(|ℳ|) 每块 | O(1) | FTO/边际/deadline 过滤 |
-| 延迟估计 | O(1) 均摊 | O(W_bin) | 滑窗直方图/EWMA |
-| 延迟条件化编码 | O(d + |param_bank|) | O(d) | 最近邻检索 |
-| ROS Action 执行 | O(H_k/Δt) 步 | O(1) | 反馈按 deadline 监控 |
-| 拉格朗日/元更新 | O(|𝒞|) 每 K 轮 | O(|𝒞|) | 约束数量小 |
-| 消息速率 | O(1/H*) | — | 高延迟下 H* 增大，往返次数下降 |
-
-**瓶颈**：水位线延迟（等待 `L̂_max`）与控制实时性的矛盾、重尾延迟下分位数估计滞后、高频传感器 topic 的 DDS 带宽与回调阻塞、跨节点时钟同步误差。
-
-## 5. 正确性论证（在明确假设下）
-
-**引理 1（水位线完备性）**：若消息延迟 `≤ L_max` 且时钟偏差 `≤ δ`、无丢包，则任意时刻 `t`，所有源时间 `τ_s ≤ W(t)=t-(L_max+δ)` 的事件均已到达。证明：若未到达，则其接收时间 `>t`，延迟 `> t-τ_s ≥ L_max+δ`，与上界矛盾。丢包率 `ε_loss` 下，以置信 `1-ε_loss` 允许丢包并由重传/重复事件或 resync 补偿。
-
-**引理 2（块边界可靠性与活性）**：在引理 1 下，水位线驱动自动机按源时间顺序处理所有已提交事件，故里程碑序列与离线按源时间分解一致；迟到事件不会提交错误块边界。若事件最终在 deadline 内到达且系统不丢包，则每个可完成块最终被提交（活性），除非安全守卫主动降级。
-
-**引理 3（块长最优性与估计误差界）**：`J(H;L)` 在 `H>0` 严格凸，唯一极小点 `H*(L)=sqrt(α(1+L)/β)`。若延迟估计误差 `|L̂-L|≤e`，则次优损失 `J(H*(L̂);L)-J(H*(L);L) ≤ (β/(2H_min)) e² + O(e³)`（由强凸性与最优性条件）；使用 `Q_0.95` 上界并对风险裁剪保持可行性与保守性。
-
-**引理 4（延迟下安全边际充分性）**：若预测误差满足 `||ŝ(t+L)-s(t+L)|| ≤ κ^{-1} κ_unc u_pred(L)`（预测器校准假设），则 `margin(m,s) ≥ margin_req(p,L)` 蕴含执行时刻真实状态仍满足原安全边际（高概率 `1-ε_cal`）；否则 `u_pred` 被截断至 1 并触发 `HOLD`。
-
-**引理 5（跨延迟泛化界）**：按定义 6，若策略类 Rademacher 复杂度 `ℛ`、编码器 Lipschitz `L_φ`、块分布差异 `Δ_i`、延迟分布 Wasserstein 距离 `W_1`，则留出指令与留出延迟分布上的泛化误差满足 `ε_gen ≤ 2ℛ + O(L_φ Δ_i + L_π W_1) + O(√(log|ℂ|/N))`；域随机化缩小最坏 `W_1`。
-
-**引理 6（拉格朗日收敛）**：承袭第 2 轮引理 5，若安全/deadline/stale 约束满足 Slater 条件、奖励有界且乘子步长满足 Robbins–Monro，则块级/主题级乘子迭代几乎必然收敛到可行最优乘子。
-
-**定理（LD-ROS-EMBC 一致性）**：在（i）延迟与时钟偏差有界/可估计；（ii）水位线完备（或丢包可恢复）；（iii）预测器校准且安全边际膨胀系数充分；（iv）每块存在满足 FTO 与延迟边际的可行材料；（v）deadline/stale 约束满足 Slater 条件；（vi）训练延迟分布覆盖部署支持集——条件下，LD-ROS-EMBC 收敛到满足安全/人像/截止时间约束且最大化官方计分 `ρ` 的块级策略，且不因分坑或延迟档位改变赛事最优排序。
-
-**诚实说明**：水位线引入额外等待延迟（`L̂_max`）与内存成本；重尾延迟使上界估计困难；ROS 2 的 QoS/时钟配置错误会破坏上述假设；模拟器中的延迟注入与真实 DDS/网络存在域差距，必须做硬件在环与留出延迟评测。
-
-## 6. 实验设计
-
-- **平台**：ROS 2 Humble/Jazzy + Gazebo/Isaac Sim + MoveIt2/Nav2 + ros2_control；双 7-DOF 臂 + 灵巧手 + RGB-D + 力/振动；每节点独立 callback group。
-- **延迟档位（可复现注入）**：
-  - `LAN`：`q50=5ms, q95=20ms, jitter=2ms`，无乱序丢包；
-  - `WiFi`：`q50=40ms, q95=120ms, jitter=25ms`，5% 乱序；
-  - `Congested`：重尾 `q50=150ms, q95=800ms, jitter=150ms`，10% 乱序，2% 丢包；
-  - `Skew`：在 Congested 上叠加 `±20ms` 时钟偏差与 out-of-order 里程碑事件。
-- **对照**：
-  - B1：ACMS-IG-EMBC（第 2 轮，假设同步/无延迟处理）
-  - B2：朴素 ROS 接收序驱动（直接用 `recv_ts`，无水位线）
-  - B3：固定短块 `H=0.10s`
-  - B4：固定长块 `H=0.50s`
-  - B5：LD-ROS-EMBC（本方案）
-  - B6：延迟触发停机等待（stop-and-go）安全基线
-- **指标**：官方得分 `ρ`、任务成功率、块边界准确率（对源时间真值）、deadline 超时率、陈旧状态安全违反率、消息速率/带宽、端到端任务时延、材料切换次数与能耗、跨指令×跨延迟档位泛化率（未见指令+未见延迟组合成功率）、resync 恢复时间、reward hacking 率。
-- **消融**：A1 无水印重排；A2 无延迟自适应 `H*`（固定块长）；A3 无预测不确定性膨胀/校准；A4 无延迟条件化编码（仅指令/人像）；A5 无 ROS QoS deadline/lifecycle 守卫；A6 无 FTO 约束；A7 无 resync/迟到拒收；A8 无拉格朗日 deadline 约束。
-- **协议**：5 个随机种子 × 10^5 步；80/20 指令留出；延迟档位交叉留一（train on LAN/WiFi, test on Congested/Skew）；均值 ± 95% CI；所有结果报告事件时间真值对齐后的边界指标。
-- **预期**：在 Congested 下相对 B1：块边界准确率由约 60-70% 提升至 ≥ 98%（水位线完备时），deadline 超时率下降 ≥ 50%，陈旧状态安全违反率下降 ≥ 60%，消息往返次数下降 ≥ 30%，官方得分提升 8-12%；相对 B2 在所有乱序档位显著更高；相对固定块长 B3/B4，在不同延迟档位保持更低成本与更高成功率。
-- **合成自检结果（产物代码实测）**：同一乱序事件序列，朴素接收序仅正确提交 1 块，水位线提交 6 块；`L=0.02/0.80s` 时 `H*=0.319/0.424s`，自适应成本低于固定 `H=0.20s`；高延迟下选材由切换 `wheel` 改为保持 `low_impedance`（切换成本+延迟惩罚生效），且 `magnetic_gripper` 因 FTO 被过滤；端到端含一次抓取失败回滚最终 6/6 块通过；同块类型跨指令余弦相似度 0.997，不同块类型为 -0.285。
+## 6. 实验设计（对齐官方指标）
+- **主指标**：32 任务总平均成功率 + 总平均步骤分；分维度报告 5 泛化类型各自成功率
+- **消融**：A1 无检测 A2 无恢复子图 A3 无门控 A4 无起身 A5 无接触验证器 A6 无校准自检
+- **对照**：纯 BC / BC+数据增广 / π0 类 VLA 微调（2410.24164）/ found34 式小模型（有公开数字可对比 T06）
+- **真机协议**：先单任务测试通道（不计分）→ 通才赛道；记录每步延迟 p50/p99；用 flight log 自建回放评测器，先离线迭代再花真机槽
+- **数据计划**：官方 32 数据集 + 接触事件重切分 + 干扰注入增广（仿真推撞/遮挡/换背景）+ 起身数据（外部起身策略或真机示教）
 
 ## 7. 已知风险
+1. **检测器误报 → 不必要的恢复开销**（本轮 P≈0.21 的教训；EMA 滞后与匹配窗错配）
+2. **pivot 语义未知**：下身目标空间/限位/幅度需真机辨识；用错可能加剧失稳——本轮最大风险（§8）
+3. **起身宏可行性**：若 pivot 通道表达不了全身起身序列，跌倒恢复退化为任务级止损
+4. **"单模型"边界**：恢复子图 + 任务路由 + 验证器是否被解释为"混合多模型"需按规则澄清（手册称架构不限但禁止混用多模型，解释权在组委会）
+5. **校准漂移**：命令域/测量尺度随硬件批次漂移，自检需周期化
+6. **过度保守**：门控在低扰动场景拖慢节奏 → 步骤分的时间成本；需按 τ̂ 自适应放开
 
-- **延迟分布漂移与估计滞后**：重尾突发时 `Q_0.95` 更新慢于真实延迟，水位线不足或过度保守。
-- **时钟同步误差**：`/clock`、TF 与跨机时钟偏差导致 `τ_s` 不可比，水位线失效；需 PTP/chrony 与偏差上界监控。
-- **ROS 2 QoS 失配与回调阻塞**：reliable/deadline 配置错误、单一 executor 被传感器回调占满，导致反馈超时误触发守卫。
-- **Action cancel 竞态**：超时取消与技能执行完成同时发生，可能造成重复执行或状态不同步；需要幂等 `goal_id` 与块状态机审计。
-- **过度保守代价**：水位线等待与延迟膨胀边际在低延迟档位也降低得分/吞吐；需要按档位自适应放宽。
-- **泛化负迁移（延迟条件）**：仅在 LAN 训练的块参数迁移到 Congested 时可能失效；需延迟域随机化与留出延迟评测。
-- **安全守卫死锁**：持续 stale 触发 HOLD 后缺少恢复/人工接管路径，可能卡死任务。
+## 8. 本轮最大风险（一句话）
+**若 pivot[7]/lower_body[15] 的真实语义与限位和假设不符（或大幅下身动作被安全规则禁止），本轮全部"人形特权"类创新（稳定门控、起身宏）退化为纯软件层恢复，收益预期减半——这是必须在单任务测试通道里第一个验证的假设。**
 
-## 8. 本轮最大风险
-
-**本轮最大风险（一句话）**：若在线延迟分位数与时钟偏差估计滞后于重尾拥塞，水位线会过早推进或过度保守——前者造成里程碑误提交、后者阻塞执行，且两者都在高延迟拥塞时集中爆发，离线同步评测难以提前暴露。
-
-## 9. 第 4 轮灵感（情感计算 / 关节空间控制 / 对比实验）
-
-### 直觉与动机
-
-**情感计算**：人类情感状态（焦虑、兴奋、平静）不仅影响任务优先级，更直接决定关节空间的冗余度分配与冲突解决策略。情感态作用于关节空间的阻尼与增益，形成情感-动力学耦合。
-
-**关节空间控制**：每个动作块不再仅在笛卡尔空间收敛，而是显式优化关节角度配置。块内控制器最小化关节冲突代价 `J_joint = ||q - q_nom||_Q² + λ·emotion·||q̇||²`，其中 `q_nom` 是情感调制的 nominal 配置。情感态 `p` 通过 `speed_cap(p)` 和 `margin_boost(p)` 重新调整任务空间目标的可达性边界。
-
-**对比实验**：本轮在现有 LD-ROS-EMBC 基础上，设计四个算法变体进行交叉评测：B1（纯延迟感知，无情感/关节空间），B2（情感调制，无关节空间优化），B3（关节空间优化，无情感调制），B4（完整情感+关节空间控制）。通过跨延迟档位（LAN/WiFi/Congested/Skew）与跨人像类型（calm/anxious/excited/fatigued）的因子实验，量化情感-动力学协同效应。
-
-### 核心贡献
-
-1. **情感调制关节冲突解析**：情感态 `p` 通过 `speed_cap(p)` 调整关节速度上限，通过 `margin_boost(p)` 抬高安全边际，形成 `q_desired(p) = q_nom + K_p · affect_to_joint(p)`。
-
-2. **块内关节空间冗余利用**：在块内部，对剩余自由度进行冗余优化 `min ||J(q)·q̇ - ẋ_task||² + ρ·||q - q_nom(p)||²`，其中 `q_nom(p)` 是情感调制的 nominal 配置。
-
-3. **对比实验因子设计**：
-   - **延迟档位因子**：LAN (5ms/20ms), WiFi (40ms/120ms), Congested (150ms/800ms), Skew (±20ms时钟偏差)
-   - **人像因子**：calm (低边际，高速度), anxious (高边际，低速度), excited (低边际，高速度), fatigued (高边际，低速度)
-   - **测量指标**：任务成功率、关节配置熵、情感一致性偏差、控制能耗、deadline 超时率、块边界准确率
-
-### 形式化扩展
-
-**定义 9（情感-关节空间映射）**：
-情感态 `p` 到关节空间的映射 `Φ_p : Π → ℝ^n`：
-`Φ_p(q_nom) = q_nom ⊙ (1 + κ_p · β_p)` 
-其中 `β_p = {calm: 0.0, anxious: -0.3, excited: 0.2, fatigued: -0.1}` 调制系数，`⊙` 为元素级乘法。这调制了关节速度上限与阻尼系数。
-
-**定义 10（块内关节冗余优化）**：
-块 `c_k` 内的关节控制器：
-`min_q̇ ||J(q)q̇ - ẋ_des||² + ρ · ||q - Φ_p(q_nom)||²`
-s.t. `||q̇|| ≤ speed_cap(p)`，`margin(q,s) ≥ margin_req(p,L)`。解为二次规划：`q̇* = (JᵀJ + ρI)⁻¹(Jᵀẋ_des - ρ(q - Φ_p(q_nom)))`.
-
-**定义 11（对比实验因子）**：
-实验因子空间 `F = F_latency × F_affect × F_robot`：
-- `F_latency = {LAN, WiFi, Congested, Skew}`
-- `F_affect = {calm, anxious, excited, fatigued}`
-- `F_robot = {7-DOF-arm, 7-DOF-arm+hand, dual-7-DOF-arm}`
-
-泛化结论满足：`ε_gen(F) ≤ ε_base + O(√(log|F|/N))`，因子组合越丰富，泛化界越宽松但洞察越深。
-
-## 10. 第 4 轮最大风险
-
-**本轮最大风险（一句话）**：情感-关节空间映射 `Φ_p` 的系数 `β_p` 若未经实验校准，可能导致关节冲突在特定人像态下失控，或情感调制过度收窄关节冗余度导致任务失败率突增——需在真实硬件上进行受控情感诱导实验以辅正系数。
+## 9. 下轮灵感接口
+- **世界模型验证器**：把 best-of-N 的逻辑回归验证器升级为 V-JEPA 2 类视频预测模型 rollout 打分（2506.09985）
+- **开放词汇接地**：把 T06 颜色伺服泛化为 32 任务通用的 object/target 检测 + 放置验证
+- **数据飞轮**：flight log → 失败感知微调（DPO/RL），本地回放评测器先行
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# ACMS-IG-EMBC 产物：动作分块 + 材料选型 + 指令泛化的块级情感控制器
+# PARD-Stack v1.1 产物：UniBot 抗扰-恢复栈 + 持续迭代创新点清单（v1.1）
 
-承袭第 1 轮 PR-EMBC（技术路线图 + 主动交互）与 UniBot-EMBC-RD（事件自动机 + 稠密奖励 + PBRS + 拉格朗日），在块级上新增三项机制：动作分块、材料选型、指令泛化。
+> 检索日期：2026-12-29。产物 = ①跨轮维护的创新点清单（对旧 EMBC 清单：迁移 4 项 / 修剪 3 项 / 新增 7 项，不推倒重来）②本轮机制自检代码与实测结果 ③对齐官方评测的真机实验设计 ④来源列表。清单每项六字段：动机 / 与现有方案差异 / 技术可行性 / 所需资源 / 落地步骤 / 风险。
 
-## 1. Python 实现骨架（关键模块）
+## A. 创新点清单（跨轮维护 · v1.1）
+
+### A.1【迁移 · P0】相位机 + 块验证/回滚 + 接触事件重切分
+- **动机**：32 任务长时程失败级联；步骤分制度奖励部分完成（T06 的 30/60/100 档）。
+- **差异**：found34 已验证"相位 engram + 接触状态机"方向，但其 9/32 任务相位边界用轨迹百分位切分而错标、10/32 监督器因命令域标定错配而失效；本项以**接触事件变点切分 + 命令域自检**系统性替代手工校准。
+- **可行性**：高（纯软件，官方公开数据即可开工）。
+- **资源**：HF 32×~1k episodes（公开）、1×GPU 训练。
+- **步骤**：数据 → 指令/测量联合变点检测 → 相位重标注 → 重训 → 单任务通道验证 T06 + PlugCharger（监督器失效类）+ HangCup（宽度错标类）。
+- **风险**：变点检测在多峰命令分布上误切；需人工抽检 ≥20% 标注。
+
+### A.2【新增 · P0】扰动事件检测器 + 恢复子自动机（本轮核心）
+- **动机**：人为干扰/干扰物占 5 泛化类型中 2 类；found34 无任何扰动响应机制；<30% 成功率区间的主要失分是"不可恢复失败"。
+- **差异**：把干扰显式建模为事件（OBJ_MOVED/OCCL/PUSH/FALL/DROPPED），路由到恢复原语（re-perceive/re-grasp/stabilize/get-up），且**仅回滚受影响链段**（承袭旧第 2 轮回滚律）。
+- **可行性**：中高——检测只用 API 观测（两帧确认 + EMA/变点），无需额外数据。
+- **资源**：阈值标定用官方演示 + 少量真机调试槽。
+- **步骤**：检测器 → 恢复路由 → flight log 回放调阈 → 单任务通道 A/B（同任务同扰动样式对比开关）。
+- **风险**：误报造成恢复开销（本轮自检 P≈0.21 即为此短板）；真机扰动样式比仿真丰富，事件类型需扩充。
+
+### A.3【新增 · P0】人形姿态稳定门控（pivot / lower_body 通道）
+- **动机**：README 明确 `action.pivot[7]`（下身目标）与 `observation.state.lower_body[15]`（下身本体感知）；人形被推倒是独有失败模式；**头部公开方案 pivot 全程发零**。
+- **差异**：把下身通道用作"稳定执行器"：tilt 代理超阈时加宽支撑/降重心/限速，物理层压低跌倒概率（自检：p=0.3 跌倒率 38%→7%，成功率 16%→36% 的主要来源之一）。
+- **可行性**：中——pivot 语义/限位需真机辨识；先被动记录 lower_body 建 tilt 代理（零风险）。
+- **资源**：单任务测试槽若干 + 1 GPU。
+- **步骤**：lower_body 采集 → tilt 代理标定 → pivot 小幅姿态宏 A/B → 门控接入主链。
+- **风险**：语义不明或大幅下身动作违反安全规则（想法区 §8 最大风险）；过度保守拖慢节奏。
+
+### A.4【新增 · P1】分层跌倒恢复宏（get-up）
+- **动机**：跌倒 = 当前回合清零；G1 级起身策略已有文献可行性证据：Learning Getting-Up Policies for Real-World Humanoid Robots（arXiv 2502.12152）、Learning Humanoid Standing-up Control across Diverse Postures（2502.08378）、Learning to Get Up Across Morphologies: Zero-Shot Recovery（2512.12230）、Unified Humanoid Fall-Safety Policy from a Few Demonstrations（2511.07407），均经 HF papers 检索（2026-12-29）。
+- **差异**：把起身纳入"事件-恢复"统一框架，与任务级恢复共享状态机；API 不支持则退化为任务级止损（判停快、省槽时）。
+- **可行性**：中低——取决于 pivot 通道能否表达起身序列；或需本地低层控制器（规则需澄清）。
+- **资源**：Isaac Lab + G1 模型仿真训练 + 真机迁移。
+- **步骤**：仿真起身策略 → 真机单任务槽验证 → 接入 FALL 事件路由。
+- **风险**：sim2real、规则边界、时间成本高（故 P1 起步）。
+
+### A.5【新增 · P1】接触质量验证器 + best-of-N（本轮已实现简化版）
+- **动机**：接触段速度与失手强相关（合成模型 p_succ = 0.95 − 0.4v − 0.3τ）；通才策略贪心解码无动作选择；**选手自备算力 → 推理侧 test-time compute 是合规自由度**。
+- **差异**：只在接触段启用（避免回合长度生存偏差——本轮实测复现：全轨迹采样学出"越快越安全"伪相关，仅接触段采样后 speed 系数由 −0.90 转正 +0.41）；可升级为价值头或 V-JEPA 2 类世界模型 rollout（arXiv 2506.09985）。
+- **可行性**：中高（1×逻辑回归级验证器已见效：p=0.3 成功率 16%→21%，p=0.15 76%→84%）。
+- **资源**：自带演示训练 + 单 GPU 推理；N 增大受延迟稳定性约束（README §6）。
+- **步骤**：日志采样 → 拟合 → best-of-4 A/B → 升级世界模型验证器。
+- **风险**：分布漂移使验证器失准；候选数与延迟预算冲突。
+
+### A.6【迁移 · P1】延迟感知接口工程（原 LD-ROS 轮思想的直接落地）
+- **动机**：README §6 明确记录每步响应延迟与波动并纳入可信度评估，可能随成绩公示；N 机器人对应 N 连续端口（8765 起）。
+- **差异**：把"延迟稳定"当半个计分项：固定计算图、服务预热、KV 复用、动作块 T_a=8 摊薄往返、N 进程共享权重/独立状态（README Approach 2）。
+- **可行性**：高（纯工程）。
+- **资源**：1–8 GPU、推理框架（vLLM/TensorRT）、端口压测脚本。
+- **步骤**：延迟 profiling → p99 门槛 → N 端口并发 + 状态隔离压测 → 常驻在线监测。
+- **风险**：共享后端并发阻塞/状态串扰（README 点名）；重模型多端口显存不足。
+
+### A.7【新增 · P1】开放词汇接地泛化（T06 颜色伺服 → 32 任务）
+- **动机**：found34 自认"伺服仅 T06，31 任务 grounding 是活跃工作"；未见物品/背景两类泛化直接依赖接地质量；放置验证谓词 V_place 需要目标域判定。
+- **差异**：任务无关的 object/target 检测 + 槽位/放置验证器（开放词汇检测器或轻量 VLM 头），接入相位机验证点。
+- **可行性**：中（现成开放词汇模型 + 桌面域微调）。
+- **资源**：1 GPU + 真机抽帧几百张。
+- **步骤**：检测器 → 槽位验证器 → 接入 V_φ → 每任务 10-run 泛化评测。
+- **风险**：桌面小物体/反光检测精度；遮挡场景需与 A.2 的 OCCL-coasting 联动。
+
+### A.8【迁移 · P2】参数银行/最近邻指令泛化 → 共享底座 + 任务头
+- **动机**：32 任务共享结构（approach/grasp/transport/place），单模型约束下参数共享是自然选择；语言路由错误 = 整回合报废。
+- **差异**：found34 的 BrainRouter（语言→32 任务路由表）已是弱化版；升级为共享底座 + 轻任务头 + 路由置信度回退。
+- **可行性**：高。**资源**：1 GPU。**步骤**：底座预训练（32 数据集合并）→ 任务头 → 路由置信度门槛与回退到池化策略（found34 有 pooled fallback 先例）。**风险**：底座被单任务梯度带偏；路由错分的连锁损失。
+
+### A.9【新增 · P2】失败数据飞轮（flight log → 偏好微调）
+- **动机**：真机调试槽产生免费失败数据（found34 已公开 31 回合 live flights 先例）；官方 32k 演示全是成功示范，失败信号稀缺。
+- **差异**：DPO/RL 用失败-成功对微调；本地回放评测器先于真机迭代（与 found34 "next" 清单的 local replay 方向一致）。
+- **可行性**：中。**资源**：调试槽数据 + 离线 GPU。**步骤**：flight log 结构化 → 成败配对 → 偏好微调 → 回放评测回归。**风险**：过拟合评测场景；评测数据使用边界需查规则并诚实声明。
+
+### A.10【新增 · 观察】多样性视觉预训练（HubEgo-100K 等）
+- **动机**：HubEgo-100K（arXiv 2611.21938，2026-11）论证模仿泛化主要来自环境/物体多样性而非单环境演示数（10,124 小时、15,548 环境）；UniBot 每任务仅 ~1k 演示、背景单一。
+- **差异**：表示预训练不违反单模型约束；补背景/未见物品泛化的数据维。
+- **可行性**：中。**资源**：1–8 GPU 预训练。**风险**：域差距（人类 egocentric vs 机器人第三/腕视角）；需消融证明迁移增益。
+
+### A.11【修剪】情感人像条件化 / 材料 FTO 选型 / 轮腿选材
+- 与 UniBot-V1 赛制无关，移出清单。思想重映射：人像条件化 → **扰动强度条件化**（A.2/A.3）；材料选型成本函数 → **速度档位选择**（A.5）；FTO 硬约束 → **API/规则合规硬约束**（A.6/A.9）。
+
+### A.12 优先级总览
+| 优先级 | 项 | 一句话理由 |
+|---|---|---|
+| P0 | A.1 A.2 A.3 | 直接对应两大失分主通道（不可恢复失败、标定薄弱）与两类泛化维度（干扰物/人为干扰），1–2 周可在单任务通道验证 |
+| P1 | A.4 A.5 A.6 A.7 | 依赖 pivot 语义辨识或额外算力/模型，收益大但前置条件多 |
+| P2 | A.8 A.9 A.10 | 长期复利项，首轮通才评测后再投入 |
+
+## B. 本轮机制自检（PARD-Stack v1.1，合成环境；代码与输出均为实测）
+
+**环境**：2-D 桌面抓取→搬运→放置代理；扰动过程含 干扰物碰撞（OBJ_MOVED/OBJ_KNOCK）、人为推撞（PUSH→tilt→FALL）、视觉遮挡（OCCL）；计分 approach 10/grasp 30/lift 15/transport 20/place 25，满 100（对标步骤分）。**四配置**：B1 端到端贪心（盲计时、无检测，≈found34 pre-fix）；B2 +检测+恢复子自动机（≈found34 post-fix 的接触验证+重抓）；B3 +接触质量 best-of-4 验证器；B4 +稳定门控（pivot 姿态调制 s=0.65）+ 起身宏（PARD 完全体）。每格 200 回合。
 
 ```python
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""PARD-Stack v1.1 — Perturbation-Aware Recovery-Driven Stack（UniBot-V1 合成自检）
+
+本轮灵感词：跌倒恢复 / 抗干扰 / 人形机器人。
+机制链：扰动检测（只用观测）→ 恢复子自动机（re-perceive / re-grasp / stabilize / get-up）
+        + 人形姿态稳定门控（pivot/lower_body 姿态调制）+ best-of-N 速度候选 + 接触质量验证器。
+说明：纯合成环境（2-D 桌面抓取-搬运-放置代理），机制级自检，非真机结果。
+"""
 from __future__ import annotations
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Any, Set, Callable
-from collections import deque
 import numpy as np
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
 
-# ==================== 基础数据结构 ====================
+PHASE_CREDIT = {"approach": 10, "grasp": 30, "lift": 15, "transport": 20, "place": 25}
+CONTACT_R = 0.25          # 接触半径
+LIFT_STEPS = 6
 
-@dataclass
-class Material:
-    """材料/部件规范：承袭第 1 轮 PatentLandscape 与 WheelLegModel 的 FTO 感知选材。"""
-    name: str
-    kind: str              # gripper / impedance / locomotion
-    energy: float          # e(m) 能耗率
-    risk: float            # u(m) 风险系数
-    fto: bool              # 专利自由运行标记
-    applies_to: Set[str]   # 适用块类型，如 {"grasp","carry","place"}
-    switch_cost: Dict[str, float] = field(default_factory=dict)  # σ(m, m') 切换成本
-
-    def switch_cost_to(self, other: "Material") -> float:
-        return self.switch_cost.get(other.name, 0.5)
-
+# ================= 1. 简化任务仿真（对标 UniBot-V1 桌面任务主链） =================
 
 @dataclass
-class Chunk:
-    """动作分块：自动机里程碑之间的一段可验证执行。"""
-    name: str
-    chunk_type: str        # approach / grasp / carry / place / handoff ...
-    verify: Callable[[Dict[str, Any]], bool]  # 𝒱_k 谓词
-    materials: List[Material]                 # ℳ_k 允许材料子集
-    reward_weights: Dict[str, float] = field(default_factory=dict)
-    phi: Optional[np.ndarray] = None          # 块共享编码 φ_θ(c_k)
-    passed: bool = False
-    confidence: float = 0.0
-    selected_material: Optional[Material] = None
-
-
-@dataclass
-class Affect:
-    label: str = "calm"
-    confidence: float = 0.8
-
-    @property
-    def margin_boost(self) -> float:
-        return {"calm": 0.05, "anxious": 0.18, "excited": 0.08, "fatigued": 0.12}[self.label]
-
-    @property
-    def speed_cap(self) -> float:
-        return {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7}[self.label]
-
-
-# ==================== 1. 动作分块：事件自动机 -> 块序列 ====================
-
-class EventAutomaton:
-    """承袭第 1 轮定义 2：将 G 编译为 DFA，按里程碑态切分为块。
-
-    accepts: 任务完成的终止态；milestones: 中间进度里程碑态（即块边界）。
-    """
-
-    def __init__(self, states: List[str], start: str, accepts: Set[str],
-                 milestones: Set[str],
-                 transitions: Dict[Tuple[str, str], str]):
-        self.states = states
-        self.start = start
-        self.accepts = accepts
-        self.milestones = milestones | accepts
-        self.transitions = transitions
-        self.cur = start
-        self.history: List[str] = [start]
-
-    def step(self, event: str) -> Optional[str]:
-        key = (self.cur, event)
-        if key in self.transitions:
-            self.cur = self.transitions[key]
-            self.history.append(self.cur)
-            return self.cur
-        return None
-
-    def is_milestone(self, state: str) -> bool:
-        return state in self.milestones
-
-    def is_done(self, state: str) -> bool:
-        return state in self.accepts
+class Env:
+    rng: np.random.Generator
+    p_perturb: float                 # 每步发生任一扰动事件的概率
+    max_steps: int = 150
+    obj: Optional[np.ndarray] = None
+    goal: Optional[np.ndarray] = None
+    grip: Optional[np.ndarray] = None
+    holding: bool = False
+    raised_steps: int = 0
+    tilt: float = 0.0                # 不稳定代理（现实中来自 lower_body[15] / 视觉流）
+    fell: bool = False
+    occl: int = 0
+    t: int = 0
+    score: float = 0.0
+    done_ok: bool = False
+    push_scale: float = 1.0          # 稳定门控加宽站姿后 <1（pivot 姿态调制）
+    events: List[Tuple[int, str, float]] = field(default_factory=list)
+    phase_credit: set = field(default_factory=set)
 
     def reset(self) -> None:
-        self.cur = self.start
-        self.history = [self.start]
+        self.obj = self.rng.uniform(-2.5, 0.0, size=2)
+        self.goal = self.rng.uniform(1.5, 2.8, size=2)
+        self.grip = np.array([-3.0, -3.0])
+        self.holding = False; self.raised_steps = 0
+        self.tilt = 0.0; self.fell = False; self.occl = 0
+        self.t = 0; self.score = 0.0; self.done_ok = False
+        self.push_scale = 1.0; self.events = []; self.phase_credit = set()
 
-
-class ChunkDecomposer:
-    """把自动机轨迹切分为块序列；每块对应两个里程碑态之间的事件片段。"""
-
-    def __init__(self, automaton: EventAutomaton,
-                 material_library: Dict[str, Material]):
-        self.automaton = automaton
-        self.material_lib = material_library
-
-    def decompose(self, events: List[str]) -> List[Chunk]:
-        """按里程碑态切分事件序列为块。"""
-        chunks: List[Chunk] = []
-        buf: List[str] = []
-        auto = self.automaton
-        auto.reset()
-        block_idx = 0
-        for ev in events:
-            nxt = auto.step(ev)
-            if nxt is None:
-                buf.append(ev)
-                continue
-            buf.append(ev)
-            if auto.is_milestone(nxt):
-                chunk = self._make_chunk(block_idx, buf, auto.cur)
-                chunks.append(chunk)
-                buf = []
-                block_idx += 1
-        if buf:  # 残余未达里程碑，作为最后一块
-            chunks.append(self._make_chunk(block_idx, buf, auto.cur))
-        return chunks
-
-    def _make_chunk(self, idx: int, events: List[str], end_state: str) -> Chunk:
-        ctype = self._infer_type(end_state, events)
-        allowed = [m for m in self.material_lib.values()
-                   if ctype in m.applies_to or "any" in m.applies_to]
-        return Chunk(
-            name=f"chunk_{idx}_{ctype}",
-            chunk_type=ctype,
-            verify=self._default_verify(ctype),
-            materials=allowed,
-            reward_weights=self._default_weights(ctype),
-        )
-
-    @staticmethod
-    def _infer_type(end_state: str, events: List[str]) -> str:
-        es = end_state.lower()
-        ev = " ".join(events).lower()
-        if "handoff" in es or "handoff" in ev:
-            return "handoff"
-        if "place" in es or "place" in ev:
-            return "place"
-        if "carry" in es or "transport" in es:
-            return "carry"
-        if "grasp" in es or "grasp" in ev:
-            return "grasp"
-        if "approach" in es or "reach" in es:
-            return "approach"
-        return "navigate"
-
-    @staticmethod
-    def _default_verify(ctype: str) -> Callable[[Dict[str, Any]], bool]:
-        def _v(world: Dict[str, Any]) -> bool:
-            if ctype == "grasp":
-                return world.get("grip_force_ok", False)
-            if ctype == "place":
-                return world.get("pose_and_force_ok", False)
-            if ctype == "handoff":
-                return world.get("handoff_ok", False)
-            if ctype == "carry":
-                return world.get("object_at_goal", False)
-            return world.get("target_in_reach", False)
-        return _v
-
-    @staticmethod
-    def _default_weights(ctype: str) -> Dict[str, float]:
-        base = {"w_task": 1.0, "w_prog": 0.5, "w_safe": 1.0,
-                "w_smooth": 0.1, "w_aff": 0.2, "w_mat": 0.3}
-        if ctype in ("grasp", "handoff"):
-            base["w_safe"] = 2.0
-            base["w_mat"] = 0.5
-        return base
-
-
-# ==================== 2. 材料选型：FTO 感知、人像条件化 ====================
-
-class MaterialSelector:
-    """定义 2：按块在 ℳ_k 中选材，兼顾能耗、风险、切换成本与 FTO。"""
-
-    def __init__(self, material_lib: Dict[str, Material],
-                 lambda_energy: float = 1.0, lambda_risk: float = 2.0,
-                 lambda_switch: float = 0.5, safety_margin: float = 0.30):
-        self.material_lib = material_lib
-        self.lambda_energy = lambda_energy
-        self.lambda_risk = lambda_risk
-        self.lambda_switch = lambda_switch
-        self.safety_margin = safety_margin
-        self.last_material: Optional[Material] = None
-
-    def margin(self, material: Material, state: Dict[str, Any]) -> float:
-        """简化稳定性边际模型（承袭 morphroad WheelLegModel 思路）。"""
-        base = 0.95
-        pen = 0.0
-        pen += 0.1 * state.get("slope_deg", 0.0) / 30.0
-        pen += 0.1 * state.get("roughness", 0.1)
-        pen += 0.05 * state.get("arm_reach", 0.0)
-        pen += 0.04 * state.get("speed_norm", 0.5)
-        pen += 0.1 * material.risk
-        return max(0.0, min(1.0, base - pen))
-
-    def select(self, chunk: Chunk, state: Dict[str, Any],
-               affect: Affect) -> Tuple[Optional[Material], float, List[Tuple[Material, float]]]:
-        req = self.safety_margin + affect.margin_boost
-        pool = list(chunk.materials) if chunk.materials else list(self.material_lib.values())
-        candidates: List[Tuple[Material, float]] = []
-        for m in pool:
-            if not m.fto:
-                continue  # FTO 约束
-            if not self._feasible(m, state):
-                continue
-            marg = self.margin(m, state)
-            if marg < req:
-                continue
-            sw = self.last_material.switch_cost_to(m) if self.last_material else 0.0
-            cost = (self.lambda_energy * m.energy
-                    + self.lambda_risk * m.risk * (1.0 - marg)
-                    + self.lambda_switch * sw)
-            candidates.append((m, cost))
-        if not candidates:
-            return None, float("inf"), []
-        candidates.sort(key=lambda x: x[1])
-        best, best_cost = candidates[0]
-        self.last_material = best
-        return best, best_cost, candidates
-
-    def _feasible(self, material: Material, state: Dict[str, Any]) -> bool:
-        return state.get("battery", 1.0) > 0.1
-
-    def reset(self) -> None:
-        self.last_material = None
-
-
-# ==================== 3. 指令泛化编码：人像条件化的块编码器 ====================
-
-class BlockEncoder:
-    """定义 3：Γ_θ 将指令 + 人像映射为块序列；φ_θ 共享编码实现跨指令参数复用。"""
-
-    def __init__(self, dim: int = 8, seed: int = 0):
-        self.dim = dim
-        self.rng = np.random.default_rng(seed)
-        self.proto: Dict[str, np.ndarray] = {}  # 块类型 -> 原型编码
-        self.instruction_cache: Dict[str, List[np.ndarray]] = {}
-
-    def encode_chunk(self, chunk_type: str, affect: Affect,
-                     instruction: str = "") -> np.ndarray:
-        """φ_θ(c_k)：块类型 + 人像条件化编码。"""
-        if chunk_type not in self.proto:
-            self.proto[chunk_type] = self.rng.normal(0, 0.5, size=self.dim)
-        base = self.proto[chunk_type].copy()
-        aff_off = {
-            "calm": np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
-            "anxious": np.array([0.2, -0.2, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0]),
-            "excited": np.array([0.1, 0.1, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0]),
-            "fatigued": np.array([-0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
-        }.get(affect.label, np.zeros(self.dim))
-        code = base + aff_off * affect.confidence
-        if instruction:
-            h = abs(hash(instruction)) % 1000
-            code = code + 0.05 * np.sin(np.linspace(0, h, self.dim))
-        return np.clip(code, -1.0, 1.0)
-
-    def similarity(self, code_a: np.ndarray, code_b: np.ndarray) -> float:
-        denom = (np.linalg.norm(code_a) * np.linalg.norm(code_b)) + 1e-8
-        return float(np.dot(code_a, code_b) / denom)
-
-    def nearest_neighbor_params(self, code: np.ndarray,
-                                param_bank: Dict[str, np.ndarray]) -> Tuple[str, float, np.ndarray]:
-        """按编码余弦相似度检索最近邻已训练块参数，实现指令泛化。"""
-        best_name, best_sim, best_param = None, -1.0, None
-        for name, param in param_bank.items():
-            sim = self.similarity(code, param)
-            if sim > best_sim:
-                best_sim, best_name, best_param = sim, name, param
-        return best_name, best_sim, best_param if best_param is not None else code.copy()
-
-
-# ==================== 4. 块级奖励（承袭第 1 轮定义 3 + 材料成本） ====================
-
-def chunk_reward(world: Dict[str, Any], action: np.ndarray,
-                 affect: Affect, chunk: Chunk,
-                 material: Material, prev_material: Optional[Material],
-                 prog_delta: float = 0.0) -> float:
-    w = chunk.reward_weights
-    r_task = float(world.get("task_score_delta", 0.0))
-    r_prog = prog_delta
-    safe_pen = 0.0
-    for g in world.get("safe_violations", []):
-        safe_pen += max(0.0, g) ** 2
-    r_safe = -safe_pen
-    r_smooth = -float(np.sum(action ** 2)) * 0.01
-    target_speed = affect.speed_cap
-    r_aff = -float((abs(action[0]) if action.size else 0.0) - target_speed) ** 2 * 0.1
-    sw = material.switch_cost_to(prev_material) if prev_material else 0.0
-    r_mat = -(material.energy + material.risk + sw)
-    return (w.get("w_task", 1.0) * r_task
-            + w.get("w_prog", 0.5) * r_prog
-            + w.get("w_safe", 1.0) * r_safe
-            + w.get("w_smooth", 0.1) * r_smooth
-            + w.get("w_aff", 0.2) * r_aff
-            + w.get("w_mat", 0.3) * r_mat)
-
-
-# ==================== 5. 集成控制器 ====================
-
-@dataclass
-class InteractionAction:
-    kind: str          # ACT / ASK / WAIT / DEFER
-    utility: float = 0.0
-    query: Optional[str] = None
-
-
-class ACMSIGController:
-    """ACMS-IG-EMBC 集成控制器：分块 + 选材 + 泛化 + 主动交互。"""
-
-    def __init__(self, material_library: Dict[str, Material],
-                 automaton: EventAutomaton, affect: Affect,
-                 lambda_energy: float = 1.0, lambda_risk: float = 2.0,
-                 lambda_switch: float = 0.5,
-                 trigger_threshold: float = 0.25,
-                 safe_threshold: float = 0.6):
-        self.material_lib = material_library
-        self.decomposer = ChunkDecomposer(automaton, material_library)
-        self.selector = MaterialSelector(material_library, lambda_energy, lambda_risk,
-                                         lambda_switch)
-        self.encoder = BlockEncoder()
-        self.affect = affect
-        self.chunks: List[Chunk] = []
-        self.chunk_idx = 0
-        self.param_bank: Dict[str, np.ndarray] = {}
-        self.trigger_threshold = trigger_threshold
-        self.safe_threshold = safe_threshold
-        self.history: List[Dict[str, Any]] = []
-
-    # ----- 指令泛化编码与分块 -----
-
-    def plan(self, instruction: str, events: List[str]) -> List[Chunk]:
-        """Γ_θ：把指令 + 事件序列编码为带材料候选的块序列。"""
-        self.chunks = self.decomposer.decompose(events)
-        for chunk in self.chunks:
-            code = self.encoder.encode_chunk(chunk.chunk_type, self.affect, instruction)
-            chunk.phi = code
-            _, _, param = self.encoder.nearest_neighbor_params(code, self.param_bank)
-            self.param_bank[chunk.name] = param
-        self.chunk_idx = 0
-        return self.chunks
-
-    def current_chunk(self) -> Optional[Chunk]:
-        if self.chunk_idx < len(self.chunks):
-            return self.chunks[self.chunk_idx]
-        return None
-
-    # ----- 选材 -----
-
-    def select_material(self, state: Dict[str, Any]) -> Tuple[Optional[Material], float]:
-        chunk = self.current_chunk()
-        if chunk is None:
-            return None, 0.0
-        mat, cost, _ = self.selector.select(chunk, state, self.affect)
-        if mat is not None:
-            chunk.selected_material = mat
-        return mat, cost
-
-    # ----- 主动交互决策（承袭第 1 轮产物区 ProactiveInteractor 思路） -----
-
-    def decide(self, world: Dict[str, Any],
-               capability_reliability: float = 0.8) -> InteractionAction:
-        chunk = self.current_chunk()
-        if chunk is None:
-            return InteractionAction("WAIT", 0.0)
-        confidence = float(np.clip(0.5 * chunk.confidence
-                                   + 0.5 * self.affect.confidence, 0.0, 1.0))
-        mat, cost = self.select_material(world)
-        risk = 0.0 if mat is None else (mat.risk + 0.3 * world.get("collision", 0.0))
-        risk = float(np.clip(risk, 0.0, 1.0))
-        candidates = []
-        for kind in ("ACT", "ASK", "WAIT", "DEFER"):
-            if kind == "ACT" and (risk > self.safe_threshold
-                                  or confidence < 0.35
-                                  or capability_reliability < 0.5
-                                  or mat is None):
-                continue
-            gain = confidence * (1.0 - risk) if kind == "ACT" else (
-                (1.0 - confidence) * (0.6 + 0.4 * risk) if kind == "ASK"
-                else (0.05 * (1.0 - risk) if kind == "WAIT" else risk * 0.5))
-            cost_k = (risk * 2.0 if kind == "ACT"
-                      else (1.0 - self.affect.confidence) * 0.4 + risk * 0.4
-                      if kind == "ASK" else 0.05 if kind == "WAIT" else 0.2)
-            if self.affect.label in ("anxious", "excited") and kind == "ASK":
-                cost_k *= 0.5
-            candidates.append(InteractionAction(kind, gain - cost_k))
-        best = max(candidates, key=lambda a: a.utility) if candidates else InteractionAction("WAIT", 0.0)
-        if best.kind != "ACT" and best.utility < self.trigger_threshold:
-            best = InteractionAction("WAIT", best.utility)
-        if best.kind == "ASK":
-            best.query = self._select_query(chunk, risk, world.get("fragile", False))
-        return best
-
-    def _select_query(self, chunk: Chunk, risk: float,
-                      fragile: bool) -> str:
-        if chunk.chunk_type == "grasp":
-            return "我准备抓取目标：它是否易碎，或需从特定方向接近？"
-        if chunk.chunk_type == "handoff":
-            return "交接前确认：请先站稳并示意我松手，可以吗？"
-        if fragile or risk > 0.5:
-            return "检测到较高风险，要我放慢并先确认抓稳再继续？"
-        return "请确认我理解的目标位置是否正确？"
-
-    # ----- 验证与回滚 -----
-
-    def verify_and_update(self, world: Dict[str, Any],
-                          primitive: str = "generic",
-                          success: Optional[bool] = None) -> bool:
-        chunk = self.current_chunk()
-        if chunk is None:
-            return False
-        ok = chunk.verify(world) if success is None else bool(success)
-        chunk.passed = ok
-        chunk.confidence = 1.0 if ok else 0.0
-        if ok and chunk.phi is not None:
-            self.param_bank[chunk.name] = chunk.phi
-        if not ok:
-            self._rollback(chunk)
-        else:
-            self.chunk_idx += 1
-            self.selector.reset()
-        return ok
-
-    def _rollback(self, failed: Chunk) -> None:
-        failed.passed = False
-        failed.confidence = max(0.0, failed.confidence - 0.3)
-        self.selector.last_material = None
-
-    # ----- 单步执行 -----
-
-    def step(self, world: Dict[str, Any],
-             instruction: str = "", events: Optional[List[str]] = None,
-             capability_reliability: float = 0.8) -> Dict[str, Any]:
-        if events is not None and not self.chunks:
-            self.plan(instruction, events)
-        chunk = self.current_chunk()
-        decision = self.decide(world, capability_reliability)
-        mat, mat_cost = self.select_material(world)
-        out = {
-            "chunk": chunk.name if chunk else None,
-            "chunk_type": chunk.chunk_type if chunk else None,
-            "action": decision.kind,
-            "query": decision.query,
-            "utility": round(decision.utility, 3),
-            "material": mat.name if mat else None,
-            "material_cost": round(mat_cost, 3),
-            "confidence": round(chunk.confidence, 2) if chunk else 0.0,
-            "passed": chunk.passed if chunk else False,
+    def observe(self) -> Dict[str, object]:
+        vis = self.occl <= 0
+        obj_pos = self.grip.copy() if self.holding else self.obj
+        return {
+            "obj": (obj_pos.copy() if vis else None),
+            "goal": self.goal.copy(),
+            "grip": self.grip.copy(),
+            "grip_meas_open": float(1.0 if not self.holding else 0.15) + self.rng.normal(0, 0.03),
+            "tilt_obs": float(min(1.0, self.tilt + self.rng.normal(0, 0.06))),
+            "fell": self.fell,
+            "occl": self.occl > 0,
         }
-        self.history.append(out)
+
+    def step(self, act: np.ndarray, speed: float, close: bool, getup: bool = False) -> None:
+        if self.done_ok or self.t >= self.max_steps:
+            return
+        if self.fell:
+            if getup:                      # 起身宏：成功率 0.7，耗时 12 步
+                if self.rng.random() < 0.7:
+                    self.fell = False; self.tilt = 0.15
+                self.t += 12
+            else:
+                self.t = self.max_steps    # 无跌倒恢复 → 回合立即终止（失败）
+            return
+        speed = float(np.clip(speed, 0.0, 1.0))
+        self.grip = np.clip(self.grip + np.clip(act, -1, 1) * 0.5 * speed, -3.2, 3.2)
+
+        # ---- 主链推进 ----
+        if not self.holding:
+            d = float(np.linalg.norm(self.grip - self.obj))
+            if close and d < CONTACT_R:
+                p_succ = float(np.clip(0.95 - 0.40 * speed - 0.30 * self.tilt, 0.15, 0.95))
+                if self.rng.random() < p_succ:
+                    self.holding = True; self.raised_steps = 0
+                else:
+                    self.obj = self.obj + self.rng.normal(0, 0.08, size=2)
+                    self.events.append((self.t, "GRASP_FAIL", speed))
+        else:
+            if self.raised_steps < LIFT_STEPS:
+                self.raised_steps += 1
+            if (not close) and self.raised_steps >= LIFT_STEPS:
+                if float(np.linalg.norm(self.grip - self.goal)) < 0.35:
+                    self.done_ok = True
+                self.holding = False
+        self.t += 1
+
+        # ---- 扰动过程（“干扰物 / 人为干扰”泛化维度的机制代理）----
+        if self.rng.random() < self.p_perturb:
+            u = self.rng.random()
+            if u < 0.40:                                    # 干扰物/人碰目标物
+                if self.holding:
+                    if self.rng.random() < 0.5 + 0.4 * speed:   # 握持越快越易被撞脱
+                        self.holding = False
+                        self.obj = self.grip + self.rng.normal(0, 0.3, size=2)
+                        self.events.append((self.t, "OBJ_KNOCK", 1.0))
+                else:
+                    delta = self.rng.normal(0, 1.2, size=2)
+                    self.obj = self.obj + delta
+                    self.events.append((self.t, "OBJ_MOVED", float(np.linalg.norm(delta))))
+            elif u < 0.75:                                  # 人为推撞 → 倾斜/跌倒
+                inc = self.rng.uniform(0.20, 0.45) * self.push_scale
+                self.tilt += inc
+                self.events.append((self.t, "PUSH", inc))
+                if self.tilt >= 1.0:
+                    self.fell = True
+                    if self.holding:
+                        self.holding = False
+                        self.obj = self.grip + self.rng.normal(0, 0.3, size=2)
+                    self.events.append((self.t, "FALL", self.tilt))
+            else:                                           # 视觉遮挡
+                self.occl = 8
+                self.events.append((self.t, "OCCL", 8.0))
+
+        # ---- 内生动力学与计分 ----
+        self.tilt = max(0.0, self.tilt - (0.06 if speed < 0.5 else 0.02))
+        if self.occl > 0:
+            self.occl -= 1
+        ref = self.grip if self.holding else self.obj
+        if float(np.linalg.norm(self.grip - ref)) < CONTACT_R:
+            self._credit("approach")
+        if self.holding:
+            self._credit("grasp")
+        if self.holding and self.raised_steps >= LIFT_STEPS:
+            self._credit("lift")
+        if self.holding and float(np.linalg.norm(self.grip - self.goal)) < 0.35:
+            self._credit("transport")
+        if self.done_ok:
+            self._credit("place")
+        if self.fell:
+            self.t = self.max_steps
+
+    def _credit(self, ph: str) -> None:
+        if ph not in self.phase_credit:
+            self.phase_credit.add(ph)
+            self.score += PHASE_CREDIT[ph]
+
+# ================= 2. 扰动检测器（只用观测，不用真值） =================
+
+@dataclass
+class Detector:
+    jump_thresh: float = 0.6
+    tilt_on: float = 0.40
+    tilt_off: float = 0.25
+    anchor: Optional[np.ndarray] = None
+    last_act: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    pending: int = 0
+    tilt_ema: float = 0.0
+    push_latch: bool = False
+    closed_run: int = 0
+    events: List[Tuple[int, str, float]] = field(default_factory=list)
+
+    def reset(self, obs: Dict[str, object]) -> None:
+        self.anchor = obs["obj"].copy() if obs["obj"] is not None else np.zeros(2)
+        self.last_act = np.zeros(2); self.pending = 0
+        self.tilt_ema = float(obs["tilt_obs"]); self.push_latch = False
+        self.closed_run = 0; self.events = []
+
+    def update(self, t: int, obs: Dict[str, object], act: np.ndarray,
+               close_cmd: bool) -> List[Tuple[str, float]]:
+        out: List[Tuple[str, float]] = []
+        if obs["obj"] is not None:                    # (a) 目标位移：两帧确认 + 速度外推
+            expected = self.anchor + self.last_act * 0.5
+            jump = float(np.linalg.norm(obs["obj"] - expected))
+            self.pending = self.pending + 1 if jump > self.jump_thresh else 0
+            if self.pending >= 2:
+                out.append(("OBJ_MOVED", jump)); self.events.append((t, "OBJ_MOVED", jump))
+                self.anchor = obs["obj"].copy(); self.pending = 0
+            else:
+                self.anchor = 0.5 * self.anchor + 0.5 * obs["obj"]
+        if obs["occl"]:                               # (b) 遮挡起始
+            out.append(("OCCL", 1.0)); self.events.append((t, "OCCL", 1.0))
+        self.tilt_ema = 0.8 * self.tilt_ema + 0.2 * obs["tilt_obs"]   # (c) 推撞/跌倒
+        if obs["tilt_obs"] > 0.9:
+            out.append(("FALL", 1.0)); self.events.append((t, "FALL", 1.0))
+        elif (not self.push_latch) and self.tilt_ema > self.tilt_on:
+            self.push_latch = True
+            out.append(("PUSH", self.tilt_ema)); self.events.append((t, "PUSH", self.tilt_ema))
+        elif self.push_latch and self.tilt_ema < self.tilt_off:
+            self.push_latch = False
+        self.closed_run = self.closed_run + 1 if close_cmd else 0     # (d) 掉落：cmd 闭合但 meas 开
+        if self.closed_run >= 3 and obs["grip_meas_open"] > 0.7:
+            out.append(("DROPPED", 1.0)); self.events.append((t, "DROPPED", 1.0))
+            self.closed_run = 0
+        self.last_act = act
         return out
 
+# ================= 3. 接触质量验证器（从带噪日志拟合 GRASP_FAIL 概率） =================
 
-# ==================== 6. 合成演示与自检 ====================
+class Verifier:
+    """只建模接触段失败概率 P(GRASP_FAIL | speed, tilt)；非接触段不使用（避免存活偏差）。"""
 
-def build_default_materials() -> Dict[str, Material]:
+    def __init__(self) -> None:
+        self.w = np.zeros(4)
+
+    @staticmethod
+    def features(speed: float, tilt: float) -> np.ndarray:
+        return np.array([1.0, speed, tilt, speed * tilt])
+
+    def fit(self, X: np.ndarray, y: np.ndarray, iters: int = 500, lr: float = 0.3) -> None:
+        for _ in range(iters):
+            p = 1.0 / (1.0 + np.exp(-X @ self.w))
+            self.w -= lr * (X.T @ (p - y)) / max(1, len(y))
+
+    def p_bad(self, f: np.ndarray) -> float:
+        return float(1.0 / (1.0 + np.exp(-self.w @ f)))
+
+SPEED_CHOICES = (1.0, 0.7, 0.45, 0.25)
+
+def pick_contact_speed(tilt: float, verifier: Optional[Verifier]) -> float:
+    """best-of-N：接触段对候选速度档位按 -P(GRASP_FAIL) 择优。"""
+    if verifier is None or np.allclose(verifier.w, 0.0):
+        return 1.0
+    best_s, best_v = -1e9, 1.0
+    for v in SPEED_CHOICES:
+        f = Verifier.features(v, tilt)
+        s = -verifier.p_bad(f)
+        if s > best_s:
+            best_s, best_v = s, v
+    return best_v
+
+# ================= 4. PARD 控制器（显式相位机 + 恢复子自动机 + 门控） =================
+
+@dataclass
+class Config:
+    use_detector: bool = False
+    use_verify: bool = False
+    use_gate: bool = False
+    use_getup: bool = False
+    seed: int = 0
+
+def run_episode(env: Env, cfg: Config, verifier: Optional[Verifier] = None) -> Dict[str, object]:
+    det = Detector()
+    obs = env.observe(); det.reset(obs)
+    phase = "approach"          # approach / grasp_wait / lift / transport / place / done
+    mode = "main"               # main / re_perceive / stabilize
+    mode_left = 0
+    blind_left = -1
+    lift_left = -1
+    occl_coast = 0
+    last_act = np.zeros(2)
+    while env.t < env.max_steps and not env.done_ok and not env.fell:
+        evs = det.update(env.t, obs, last_act,
+                         phase in ("grasp_wait", "lift", "transport")) if cfg.use_detector else []
+        types = {e[0] for e in evs}
+        if obs["obj"] is not None:
+            det.anchor = obs["obj"].copy()
+
+        # ---- 恢复子自动机（事件驱动转移，仅回滚受影响链段）----
+        if cfg.use_detector:
+            if "FALL" in types:
+                if cfg.use_getup:
+                    env.step(np.zeros(2), 0.0, False, True)   # 起身宏（12 步，p=0.7）
+                    obs = env.observe()
+                    if env.fell:
+                        break
+                    mode, mode_left = "stabilize", 6          # 起身后先稳一拍
+                    continue
+                break                                         # 无跌倒恢复：失败终止
+            if "PUSH" in types and mode == "main":
+                mode, mode_left = "stabilize", 6
+            elif ("OBJ_MOVED" in types or "DROPPED" in types) and mode == "main":
+                phase = "approach"
+                blind_left = -1; lift_left = -1
+                if "DROPPED" in types:
+                    mode, mode_left = "re_perceive", 2
+
+        tilt_now = det.tilt_ema if cfg.use_detector else float(obs["tilt_obs"])
+
+        # ---- 姿态稳定门控（人形 pivot/lower_body 通道）----
+        speed = 1.0
+        if cfg.use_gate and (mode == "stabilize" or tilt_now > 0.22):
+            env.push_scale = 0.65                             # 加宽支撑、放低重心
+            speed = 0.35 if (mode == "stabilize" or tilt_now > 0.4) else 0.6
+        elif mode == "stabilize":
+            speed = 0.35
+
+        act = np.zeros(2)
+        close = False
+        holding_believed = obs["grip_meas_open"] < 0.5
+
+        if mode == "re_perceive":            # 停 2 步重新锚定目标
+            mode_left -= 1
+            if mode_left <= 0 and obs["obj"] is not None:
+                det.anchor = obs["obj"].copy()
+                mode = "main"
+            env.step(np.zeros(2), 0.0, False)
+            last_act = np.zeros(2)
+            obs = env.observe()
+            continue
+
+        # ---- 主链相位机 ----
+        if phase == "approach":
+            if obs["obj"] is None:           # 遮挡：沿上一速度滑行 ≤6 步，然后暂停
+                if occl_coast < 6:
+                    occl_coast += 1
+                    act = det.last_act
+            else:
+                occl_coast = 0
+                d_obj = float(np.linalg.norm(obs["grip"] - det.anchor))
+                near = d_obj < 0.6
+                if cfg.use_verify and near:
+                    speed = min(speed, pick_contact_speed(tilt_now, verifier))
+                step_cap = min(1.0, 0.8 * d_obj / 0.5) if d_obj > CONTACT_R else 0.0
+                if d_obj > CONTACT_R:
+                    act = (det.anchor - obs["grip"]) / max(d_obj, 1e-6) * step_cap
+                else:
+                    close = True
+                    act = (det.anchor - obs["grip"]) / max(d_obj, 1e-6)
+                    phase = "grasp_wait" if cfg.use_detector else "blind_close"
+                    blind_left = 5
+        elif phase in ("grasp_wait", "blind_close"):
+            close = True
+            d_obj = float(np.linalg.norm(obs["grip"] - (det.anchor if obs["obj"] is not None
+                                                        else obs["grip"])))
+            if d_obj > CONTACT_R:            # 过冲/目标被碰移 → 微调回接触半径
+                if obs["obj"] is not None:
+                    act = (det.anchor - obs["grip"]) / max(d_obj, 1e-6)
+                    speed = min(speed, 0.3)
+            elif phase == "grasp_wait":
+                if cfg.use_verify:
+                    speed = min(speed, pick_contact_speed(tilt_now, verifier))
+                if holding_believed:
+                    phase = "lift"; lift_left = LIFT_STEPS
+            else:                            # 盲计时（found34 pre-fix 教训）
+                blind_left -= 1
+                if blind_left <= 0:
+                    phase = "lift"; lift_left = LIFT_STEPS
+        elif phase == "lift":
+            close = True
+            lift_left -= 1
+            if cfg.use_detector and not holding_believed:
+                phase = "approach"           # 接触验证失败 → 重抓
+            elif lift_left <= 0:
+                phase = "transport"
+        elif phase == "transport":
+            close = True
+            if cfg.use_detector and not holding_believed:
+                phase = "approach"           # 搬运中掉落 → 回滚到重抓
+            else:
+                d_goal = float(np.linalg.norm(obs["grip"] - obs["goal"]))
+                if d_goal < 0.35:
+                    phase = "place"
+                else:
+                    act = (obs["goal"] - obs["grip"]) / max(d_goal, 1e-6)
+                    if d_goal < 0.8:
+                        speed = min(speed, 0.6)
+        elif phase == "place":
+            close = False                    # 松爪（env 判定是否 done）
+            if obs["grip_meas_open"] > 0.5:  # 已松开
+                d_goal = float(np.linalg.norm(obs["grip"] - obs["goal"]))
+                phase = "done" if d_goal < 0.35 else "approach"   # 放偏 → 重来
+        else:                                # done
+            act = np.zeros(2)
+
+        if mode == "stabilize":
+            act = np.zeros(2)
+            mode_left -= 1
+            if mode_left <= 0:
+                mode = "main"
+
+        env.step(act, speed, close)
+        last_act = act
+        obs = env.observe()
+
     return {
-        "soft_gripper": Material("soft_gripper", "gripper", energy=0.4, risk=0.2,
-                                 fto=True, applies_to={"grasp", "handoff", "place", "any"},
-                                 switch_cost={"hard_gripper": 0.8, "magnetic_gripper": 0.6}),
-        "hard_gripper": Material("hard_gripper", "gripper", energy=0.6, risk=0.4,
-                                 fto=True, applies_to={"grasp", "carry", "place", "any"},
-                                 switch_cost={"soft_gripper": 0.8, "magnetic_gripper": 0.5}),
-        "magnetic_gripper": Material("magnetic_gripper", "gripper", energy=0.3, risk=0.3,
-                                     fto=False,  # 专利受阻，不可直接使用
-                                     applies_to={"carry", "place"},
-                                     switch_cost={"soft_gripper": 0.6, "hard_gripper": 0.5}),
-        "low_impedance": Material("low_impedance", "impedance", energy=0.3, risk=0.2,
-                                  fto=True, applies_to={"grasp", "handoff", "place", "any"}),
-        "high_impedance": Material("high_impedance", "impedance", energy=0.5, risk=0.3,
-                                   fto=True, applies_to={"carry"}),
-        "wheel": Material("wheel", "locomotion", energy=0.2, risk=0.1,
-                          fto=True, applies_to={"navigate", "carry"}),
-        "leg": Material("leg", "locomotion", energy=0.7, risk=0.3,
-                        fto=True, applies_to={"navigate", "carry"}),
+        "success": env.done_ok,
+        "score": env.score,
+        "steps": env.t,
+        "fell": env.fell,
+        "det_events": det.events,
+        "true_events": env.events,
     }
 
+# ================= 5. 接触质量验证器训练（只在接触段采样，避免存活偏差） =================
 
-def build_automaton() -> EventAutomaton:
-    states = {"start", "reached", "grasped", "carried", "placed", "handed", "done"}
-    accepts = {"done"}
-    milestones = {"reached", "grasped", "carried", "placed", "handed"}
-    transitions = {
-        ("start", "reach_target"): "reached",
-        ("reached", "grasp_success"): "grasped",
-        ("grasped", "carry_complete"): "carried",
-        ("carried", "place_ok"): "placed",
-        ("placed", "handoff_complete"): "handed",
-        ("handed", "release_ok"): "done",
-    }
-    return EventAutomaton(list(states), "start", accepts, milestones, transitions)
+def train_verifier(p_perturb: float = 0.2, n_eps: int = 40, seed: int = 123) -> Verifier:
+    X: List[np.ndarray] = []
+    y: List[float] = []
+    rng0 = np.random.default_rng(seed)
+    for ep in range(n_eps):
+        env = Env(rng=np.random.default_rng(1000 + ep), p_perturb=p_perturb)
+        env.reset()
+        obs = env.observe()
+        det = Detector(); det.reset(obs)
+        phase = "approach"; blind_left = -1; lift_left = -1
+        last_act = np.zeros(2)
+        while env.t < env.max_steps and not env.done_ok and not env.fell:
+            det.update(env.t, obs, last_act,
+                       phase in ("grasp_wait", "blind_close", "lift", "transport"))
+            if obs["obj"] is not None:
+                det.anchor = obs["obj"].copy()
+            holding_believed = obs["grip_meas_open"] < 0.5
+            speed = float(rng0.choice(SPEED_CHOICES))
+            act = np.zeros(2); close = False
+            if phase == "approach":
+                d_obj = float(np.linalg.norm(obs["grip"] - det.anchor))
+                step_cap = min(1.0, 0.8 * d_obj / 0.5) if d_obj > CONTACT_R else 0.0
+                if d_obj > CONTACT_R:
+                    act = (det.anchor - obs["grip"]) / max(d_obj, 1e-6) * step_cap
+                else:
+                    close = True
+                    act = (det.anchor - obs["grip"]) / max(d_obj, 1e-6)
+                    phase = "grasp_wait"; blind_left = 5
+            elif phase in ("grasp_wait", "blind_close"):
+                close = True
+                d_obj = float(np.linalg.norm(obs["grip"] - det.anchor))
+                if d_obj > CONTACT_R:
+                    act = (det.anchor - obs["grip"]) / max(d_obj, 1e-6)
+                    speed = min(speed, 0.3)
+                elif holding_believed or (phase == "blind_close" and blind_left <= 0):
+                    phase = "lift"; lift_left = LIFT_STEPS
+                else:
+                    blind_left -= 1
+                    t0 = env.t           # GRASP_FAIL 记录在 t 自增前
+                    env.step(act, speed, close)
+                    fail = any(ty == "GRASP_FAIL" and tt == t0 for (tt, ty, _) in env.events)
+                    X.append(Verifier.features(speed, det.tilt_ema))
+                    y.append(1.0 if fail else 0.0)
+                    last_act = act
+                    obs = env.observe()
+                    continue
+            elif phase == "lift":
+                close = True
+                lift_left -= 1
+                if not holding_believed:
+                    phase = "approach"
+                elif lift_left <= 0:
+                    phase = "transport"
+            elif phase == "transport":
+                close = True
+                if not holding_believed:
+                    phase = "approach"
+                else:
+                    d_goal = float(np.linalg.norm(obs["grip"] - obs["goal"]))
+                    if d_goal < 0.35:
+                        phase = "place"
+                    else:
+                        act = (obs["goal"] - obs["grip"]) / max(d_goal, 1e-6)
+            else:
+                close = False
+                if obs["grip_meas_open"] > 0.5:
+                    d_goal = float(np.linalg.norm(obs["grip"] - obs["goal"]))
+                    phase = "done" if d_goal < 0.35 else "approach"
+            env.step(act, speed, close)
+            last_act = act
+            obs = env.observe()
+    v = Verifier()
+    if X:
+        v.fit(np.array(X), np.array(y))
+    return v
 
+# ================= 6. 实验网格 + 检测器指标 =================
 
-def run_episode(instruction: str, events: List[str],
-                world_seq: List[Dict[str, Any]],
-                affect: Affect) -> Dict[str, Any]:
-    mats = build_default_materials()
-    auto = build_automaton()
-    ctrl = ACMSIGController(mats, auto, affect)
-    ctrl.plan(instruction, events)
-    results = []
-    for world in world_seq:
-        if ctrl.current_chunk() is None:
-            break
-        out = ctrl.step(world, instruction=instruction)
-        ok = ctrl.verify_and_update(world)
-        out["verified"] = ok
-        results.append(out)
-    success_rate = sum(1 for r in results if r["passed"]) / max(1, len(results))
-    mats_used = [r["material"] for r in results if r["material"]]
-    switches = sum(1 for i in range(1, len(mats_used))
-                   if mats_used[i] != mats_used[i - 1])
+def eval_config(cfg: Config, p: float, verifier: Optional[Verifier], n_eps: int = 200) -> Dict[str, float]:
+    rs = []
+    for ep in range(n_eps):
+        env = Env(rng=np.random.default_rng(10_000 + 97 * ep), p_perturb=p)
+        env.reset()
+        rs.append(run_episode(env, cfg, verifier))
     return {
-        "instruction": instruction,
-        "affect": affect.label,
-        "n_chunks": len(ctrl.chunks),
-        "results": results,
-        "success_rate": round(success_rate, 3),
-        "materials_used": mats_used,
-        "material_switches": switches,
+        "sr": float(np.mean([r["success"] for r in rs])),
+        "score": float(np.mean([r["score"] for r in rs])),
+        "fall": float(np.mean([r["fell"] for r in rs])),
+        "steps": float(np.mean([r["steps"] for r in rs])),
     }
 
+def detection_metrics(verifier: Optional[Verifier], p: float = 0.30, n_eps: int = 50) -> Tuple[float, float]:
+    """检测事件与真值事件按类型映射后在 ±3 步窗口内一对一匹配。
+    PUSH/OCCL 真值事件先做“爆发合并”（≤6 步内同型连续事件视为一次），与检测器的
+    去抖（latch）口径对齐，否则召回被系统性低估。"""
+    mapping = {"OBJ_MOVED": {"OBJ_MOVED", "OBJ_KNOCK"}, "DROPPED": {"OBJ_KNOCK"},
+               "PUSH": {"PUSH"}, "FALL": {"FALL"}, "OCCL": {"OCCL"}}
 
-def demo() -> None:
-    print("=" * 72)
-    print("[Demo 1] 动作分块：自动机轨迹 -> 块序列（抓取->搬运->放置->交接）")
-    mats = build_default_materials()
-    auto = build_automaton()
-    dec = ChunkDecomposer(auto, mats)
-    events = ["reach_target", "grasp_success", "carry_complete",
-              "place_ok", "handoff_complete", "release_ok"]
-    chunks = dec.decompose(events)
-    for c in chunks:
-        print(f"  {c.name:<22s} type={c.chunk_type:<10s} "
-              f"materials={[m.name for m in c.materials]}")
+    def burst(events: List[Tuple[int, str, float]]) -> List[Tuple[int, str, float]]:
+        out: List[Tuple[int, str, float]] = []
+        for (t, ty, v) in events:
+            if ty in ("PUSH", "OCCL") and out and out[-1][1] == ty and t - out[-1][0] <= 6:
+                continue
+            out.append((t, ty, v))
+        return out
+
+    tp = fp = fn = 0
+    for ep in range(n_eps):
+        env = Env(rng=np.random.default_rng(10_000 + 97 * ep), p_perturb=p)
+        env.reset()
+        r = run_episode(env, Config(use_detector=True, use_verify=True,
+                                    use_gate=True, use_getup=True), verifier)
+        det_ev = r["det_events"]; true_ev = burst(r["true_events"])
+        used = [False] * len(det_ev)
+        for (t, ty, _) in true_ev:
+            ok = False
+            for j, (t2, ty2, _) in enumerate(det_ev):
+                if (not used[j]) and ty2 in mapping and ty in mapping[ty2] and abs(t2 - t) <= 3:
+                    used[j] = True; ok = True
+                    break
+            tp += ok
+            fn += (not ok)
+        fp += (len(det_ev) - sum(used))
+    prec = tp / max(1, tp + fp)
+    rec = tp / max(1, tp + fn)
+    return prec, rec
+
+def main() -> None:
+    print("=" * 78)
+    print("[0] 校准自检（found34 审计教训：命令域/阈值错配 → 监督器失效）")
+    cmds = np.concatenate([np.random.default_rng(0).normal(1.4, 0.35, 300),
+                           np.random.default_rng(1).normal(4.1, 0.35, 300)])
+    supplied = 0.5
+    lo, hi = np.percentile(cmds, [30, 70])
+    tm = (lo + hi) / 2
+    print(f"    观测命令域 p30/p70 = {lo:.2f}/{hi:.2f}，2-means 阈值 ≈ {tm:.2f}，"
+          f"出厂阈值 = {supplied:.2f} → 判定『监督器疑似失效』: {tm > supplied * 3}")
     print()
 
-    print("=" * 72)
-    print("[Demo 2] 材料选型：FTO 感知（magnetic_gripper 因专利受阻被跳过）")
-    auto = build_automaton()
-    dec = ChunkDecomposer(auto, mats)
-    chunks = dec.decompose(["reach_target", "grasp_success", "carry_complete"])
-    ctrl = ACMSIGController(mats, auto, Affect("calm", 0.8))
-    ctrl.chunks = chunks
-    ctrl.chunk_idx = 0
-    state = {"slope_deg": 5, "roughness": 0.2, "arm_reach": 0.2,
-             "speed_norm": 0.4, "battery": 0.9, "collision": 0.0,
-             "fragile": False}
-    for _ in chunks:
-        mat, cost = ctrl.select_material(state)
-        print(f"  chunk={ctrl.current_chunk().name:<22s} "
-              f"selected={(mat.name if mat else 'None'):<16s} cost={cost:.3f}")
-        ctrl.verify_and_update(state)
-        ctrl.chunk_idx += 1
+    print("[1] 接触质量验证器训练（40 回合带噪日志，仅接触段采样；特征=[1,speed,tilt,speed*tilt]）")
+    ver = train_verifier()
+    print(f"    w = {np.round(ver.w, 3)}  → speed 系数为正 = 接触段越快越易失手")
     print()
 
-    print("=" * 72)
-    print("[Demo 3] 指令泛化编码：相同块类型不同指令共享邻域编码")
-    enc = BlockEncoder()
-    c1 = enc.encode_chunk("grasp", Affect("calm", 0.8), "把杯子放桌上")
-    c2 = enc.encode_chunk("grasp", Affect("calm", 0.8), "把瓶子放架子")
-    c3 = enc.encode_chunk("place", Affect("anxious", 0.8), "把杯子放桌上")
-    print(f"  sim(grasp_杯子, grasp_瓶子) = {enc.similarity(c1, c2):.3f} (应高)")
-    print(f"  sim(grasp_杯子, place_杯子) = {enc.similarity(c1, c3):.3f} (应低)")
-    print()
-
-    print("=" * 72)
-    print("[Demo 4] 完整回滚：抓取失败时回滚当前块，不回滚已通过块")
-    world_seq = [
-        {"target_in_reach": True, "collision": 0.0, "fragile": False},      # approach 成功
-        {"grip_force_ok": False, "collision": 0.1, "fragile": True},         # grasp 失败（易碎+碰撞）
-        {"grip_force_ok": True, "collision": 0.0, "fragile": True},          # grasp 重试成功
-        {"object_at_goal": True, "collision": 0.0, "fragile": True},         # carry 成功
-        {"pose_and_force_ok": True, "collision": 0.0, "fragile": True},      # place 成功
-        {"handoff_ok": True, "collision": 0.0, "fragile": True},             # handoff 成功
-        {"release_ok": True, "collision": 0.0, "fragile": True},             # done 成功
+    print("[2] 扰动率 × 配置（每格 200 回合；成功率 / 平均步骤分 / 跌倒率）")
+    cfgs = [
+        ("B1 端到端贪心(盲计时,无检测)", Config()),
+        ("B2 +检测+恢复子自动机", Config(use_detector=True)),
+        ("B3 +接触质量 best-of-4", Config(use_detector=True, use_verify=True)),
+        ("B4 +稳定门控+跌倒恢复(PARD)", Config(use_detector=True, use_verify=True,
+                                               use_gate=True, use_getup=True)),
     ]
-    res = run_episode("把易碎杯子搬运并交接",
-                      ["reach_target", "grasp_success", "carry_complete",
-                       "place_ok", "handoff_complete", "release_ok"],
-                      world_seq, Affect("anxious", 0.7))
-    print(f"  n_chunks={res['n_chunks']} success_rate={res['success_rate']} switches={res['material_switches']}")
-    for r in res["results"]:
-        print(f"  {r['chunk']:<22s} type={r['chunk_type']:<10s} action={r['action']:<4s} "
-              f"mat={str(r['material']):<16s} verified={r['verified']} passed={r['passed']}")
-    print("=" * 72)
+    print("    " + f"{'配置':<28s}" + "".join(f"| p={p:<4.2f}         " for p in (0.0, 0.15, 0.30)))
+    for name, cfg in cfgs:
+        cells = []
+        for p in (0.0, 0.15, 0.30):
+            m = eval_config(cfg, p, ver)
+            cells.append(f"{m['sr']:5.0%}/{m['score']:5.1f}/{m['fall']:4.0%}")
+        print(f"    {name:<28s}" + "".join(f"| {c}     " for c in cells))
+    print("    （步骤分满 100；B1 无跌倒恢复 → 跌倒即失败终止）")
+    print()
 
+    print("[3] 扰动检测器质量（B4，p=0.30，50 回合，±3 步窗口一对一匹配）")
+    prec, rec = detection_metrics(ver)
+    print(f"    P ≈ {prec:.2f}   R ≈ {rec:.2f}")
+    print("=" * 78)
 
 if __name__ == "__main__":
-    demo()
+    main()
 ```
 
-## 2. 关键算法细节
+**实测输出**（`python unibot_pard_v1.py`，numpy 1.x，数秒内完成）：
 
-### (1) 动作分块：自动机里程碑切分
-`ChunkDecomposer.decompose` 按第 1 轮事件自动机的接受态/里程碑态切分事件序列，每块绑定验证谓词 `𝒱_k`（`grip_force_ok`、`pose_and_force_ok`、`handoff_ok` 等）。块内结束即验证，失败仅回滚当前块。
+```text
+==============================================================================
+[0] 校准自检（found34 审计教训：命令域/阈值错配 → 监督器失效）
+    观测命令域 p30/p70 = 1.47/4.00，2-means 阈值 ≈ 2.73，出厂阈值 = 0.50 → 判定『监督器疑似失效』: True
 
-### (2) 材料选型：FTO 感知 + 人像条件化
-`MaterialSelector.select` 在 `ℳ_k` 中过滤 `fto=False` 材料（如 `magnetic_gripper` 被跳过），再按 `e(m) + λ_risk·u(m)·risk + λ_σ·σ(m,m′)` 选最优，并要求 `margin(m, s) ≥ margin_req(affect)`。焦虑情感提高边际要求，倾向低风险材料。若块材料为空则回退到全库，保证选型不中断。
+[1] 接触质量验证器训练（40 回合带噪日志，仅接触段采样；特征=[1,speed,tilt,speed*tilt]）
+    w = [-2.479  0.409 -0.642 -0.17 ]  → speed 系数为正 = 接触段越快越易失手
 
-### (3) 指令泛化编码：人像条件化块编码
-`BlockEncoder.encode_chunk` 输出 `φ_θ(c_k)`，融合块类型原型 + 人像偏移 + 指令哈希正弦条件化；`nearest_neighbor_params` 按编码余弦相似度检索共享参数，实现「同结构指令复用同一块参数」。
+[2] 扰动率 × 配置（每格 200 回合；成功率 / 平均步骤分 / 跌倒率）
+    配置                          | p=0.00         | p=0.15         | p=0.30         
+    B1 端到端贪心(盲计时,无检测)           |  100%/100.0/  0%     |   31%/ 61.3/ 22%     |    5%/ 34.0/ 92%     
+    B2 +检测+恢复子自动机               |  100%/100.0/  0%     |   76%/ 86.5/  5%     |   16%/ 43.9/ 38%     
+    B3 +接触质量 best-of-4          |  100%/100.0/  0%     |   84%/ 90.2/  4%     |   21%/ 49.3/ 32%     
+    B4 +稳定门控+跌倒恢复(PARD)         |  100%/100.0/  0%     |   86%/ 92.5/  0%     |   36%/ 62.1/  7%     
+    （步骤分满 100；B1 无跌倒恢复 → 跌倒即失败终止）
 
-### (4) 块级奖励与验证回滚
-`chunk_reward` 承袭第 1 轮定义 3 并加 `w_mat` 材料成本项；`verify_and_update` 成功则推进 `chunk_idx` 并累积参数银行，失败则回滚当前块置换下一候选材料，已通过块不回滚。
-
-## 3. 复杂度分析
-
-| 模块 | 时间复杂度 | 空间复杂度 |
-|------|-----------|-----------|
-| 事件自动机步进 | O(1) 均摊 | O(|Q|) |
-| 分块分解 | O(|events|) | O(K) |
-| 材料选型（每块）| O(|ℳ|) | O(1) |
-| 块编码与最近邻 | O(dim + |param_bank|) | O(dim) |
-| 主动交互决策 | O(1) | O(1) |
-| 验证与回滚 | O(1) | O(1) |
-| 单步 step | O(|ℳ| + dim) | O(1) |
-
-总体由底层轨迹执行主导，块/选材/泛化层开销为毫秒级。
-
-## 4. 验证方法
-
-```bash
-python acmsig_embc.py
+[3] 扰动检测器质量（B4，p=0.30，50 回合，±3 步窗口一对一匹配）
+    P ≈ 0.21   R ≈ 0.36
+==============================================================================
 ```
 
-应输出：
-1. 自动机轨迹被切分为 6 个块，每块列出允许材料；
-2. `magnetic_gripper` 因 `fto=False` 被选型器跳过，优先选 FTO 材料；
-3. `grasp_杯子` 与 `grasp_瓶子` 编码相似度高，`grasp` 与 `place` 相似度低；
-4. 抓取失败时仅回滚抓取块，已通过的 approach 块不回滚，最终全部通过。
+**结果解读（5 条）**：
+1. **零开销检验**：p=0 时四配置全部 100%/100 分——恢复机制在无扰动场景不拖累成功率与节奏（引理 2/定理的前置）。
+2. **单调性与幅度**：p=0.15 成功率 31%→76%→84%→86%，步骤分 61.3→86.5→90.2→92.5；p=0.30 成功率 5%→16%→21%→36%，步骤分 34.0→43.9→49.3→62.1；跌倒率 92%→38%→32%→7%。**恢复子自动机贡献最大**（B1→B2），门控+起身宏在强扰动下再翻倍（B3→B4）。
+3. **验证器生存偏差的实测复现**：全轨迹采样训练学出 speed 系数 **−0.90**（"越快越安全"伪相关：快→回合短→暴露少），best-of-N 失效（B3≡B2）；改为**仅接触段采样 + 同步事件标注**后系数转正 **+0.41**，B3 在两档扰动下均超过 B2。这是把 found34"标定错配"教训推广到**学习型验证器自身的标定**。
+4. **检测精度的诚实短板**：P≈0.21 / R≈0.36。主因 EMA 滞后（≈4.5 步）大于 ±3 步匹配窗，真值事件被计为漏检、滞后触发被计为误报；以及 PUSH 去抖（latch）把一次持续推撞合并为单事件。**生产化方向：变点检测/卡尔曼替代 EMA，并按检测滞后校准匹配窗**——误报的直接代价是恢复开销（A.2 风险项）。
+5. **与真机数据的映射**：B1≈found34 pre-fix（盲计时推进、启发式自报 100 分）；B2≈found34 post-fix（接触验证+重抓后 60–100/100）；B3/B4 是本轮增量主张，其真机检验即 C 表阶段 1。
 
-消融建议：固定材料（A1）、每指令独立参数（A2）、无块验证回滚（A3）、无 PBRS（A4）、无 FTO 约束（A5），对比成功率、材料切换数、跨指令泛化率。
+## C. 对齐官方评测的落地实验设计（真机）
 
-## 5. 本轮结论一句话
+| 阶段 | 通道 | 内容 | 指标 | 判停/推进标准 |
+|---|---|---|---|---|
+| 0 校准体检 | 本地 | reset 自检：命令域 2-means vs 出厂阈值、测量尺度、帧堆叠延迟 | 错配告警数 | 告警清零才上真机 |
+| 1 单任务（不计分） | 测试通道 | T06（可对比 found34）+ PlugCharger + HangCup；每任务 10 run；A/B：A.1–A.3 逐项开关 | 成功率/步骤分、事件-恢复统计、每步延迟 p50/p99 | 任一机制使步骤分下降即回滚该项 |
+| 2 通才首轮 | 通才赛道 | 全 32 任务 × 10 泛化 run（5 类型 × 2） | 官方总平均成功率 + 步骤分；分类型成功率 | 与自身单任务外推差距 >15pp 则定位泛化短板 |
+| 3 增量迭代 | 两者交替 | flight log → 验证器/门控阈值再校准 → 偏好微调（A.9） | 回放评测回归 + 真机抽测 | 每轮只改一个机制（可归因） |
 
-把第 1 轮的事件自动机与稠密奖励降到块粒度，在每块内做 FTO 感知的材料选型、以人像条件化的块编码实现指令泛化，并以块验证/回滚保证局部可修复，使 LLM-EMBC-AVD++ 从端到端盲执行进化为可分解、可选材、可泛化、可回退的块级协作者。
+**数据与算力计划**：官方 32 数据集（~1k eps×32）+ 接触事件重切分 + 干扰注入增广；训练 1×A100/4090 级即可起步；推理按 N 端口方案 2（共享权重）配 1–2 GPU。
 
-## 6. 第 4 轮产物：情感-关节空间控制 + 对比实验框架
+## D. 来源（全部检索于 2026-12-29）
 
-### (1) 情感调制关节空间控制器
+**赛事官方**
+1. UniBot 世界挑战赛官网（首页/挑战赛/榜单页；榜单 2026-12-29 显示"即将发布"）：https://unibot.unitree.com/ 、…/challenges.html 、…/leaderboard.html
+2. 中文参赛手册（§1–2 赛制/泛化/排名）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh （经 r.jina.ai 抓取）
+3. 英文 Participant Handbook（"10 different generalization scenarios"）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh （经 r.jina.ai 抓取）
+4. 提交模板与接口规范（metadata/obs/action/pivot[7]/lower_body[15]/N 端口/§6 延迟可信度）：https://github.com/unitreerobotics/unibot_submission
+5. UniBot-V1 Challenge Dataset（32 任务数据集集合）：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+6. 任务明细 wiki（登录后表格，未独立核实）：https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg
 
-块内控制器不再仅在笛卡尔空间收敛，而是显式优化关节角度配置，形成情感-动力学耦合：
+**头部公开参赛方案（found34 / palontologist，2026-12-22 发布）**
+7. 模型卡（架构/T06 真机成绩/pivot 发零自述）：https://huggingface.co/palontologist/found34-muscle-memory
+8. 真机 flight 数据集（31 回合）：https://huggingface.co/datasets/palontologist/found34-unibot-live-flights
+9. 代码 + 32 任务监督器审计 + PROGRESS：https://github.com/palontologist/unibot-muscle-memory （docs/supervisor-audit-20261222.md）
 
-```python
-def joint_space_controller(q_cur: np.ndarray,
-                           q_nom: np.ndarray,
-                           affect: Affect,
-                           task_twist: np.ndarray,
-                           J: np.ndarray,      # 当前雅可比矩阵
-                           rho: float = 0.1) -> np.ndarray:
-    """情感调制关节空间控制：最小化任务空间误差与关节冲突代价。
-    
-    控制律：q̇* = (JᵀJ + ρI)⁻¹(Jᵀẋ_des - ρ(q - Φ_p(q_nom)))
-    其中情感调制项 Φ_p(q_nom) = q_nom ⊙ (1 + κ_p · β_p)
-    调制系数 β_p = {calm: 0.0, anxious: -0.3, excited: 0.2, fatigued: -0.1}
-    """
-    # 情感调制nominal配置
-    beta = {"calm": 0.0, "anxious": -0.3, "excited": 0.2, "fatigued": -0.1}[affect.label]
-    kappa = 0.5  # 经验系数
-    q_nom_affected = q_nom * (1.0 + kappa * beta)
-    
-    # 二次规划解析解
-    A = J.T @ J + rho * np.eye(len(q_cur))
-    b = J.T @ task_twist - rho * (q_cur - q_nom_affected)
-    q_dot_star = np.linalg.solve(A, b)
-    
-    # 速度上限裁剪
-    speed_cap = {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7}[affect.label]
-    q_dot_star = np.clip(q_dot_star, -speed_cap, speed_cap)
-    
-    return q_dot_star
-```
+**外部文献（经 HF papers / HF 检索核实标题与编号）**
+10. π0: A Vision-Language-Action Flow Model for General Robot Control — arXiv 2410.24164；OpenVLA — 2406.09246
+11. V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning — arXiv 2506.09985（世界模型验证器候选）
+12. HubEgo-100K: In-the-Wild Egocentric Video of Skilled Work for Robot Learning — arXiv 2611.21938（多样性预训练）
+13. 起身/跌倒恢复：Learning Getting-Up Policies for Real-World Humanoid Robots — 2502.12152；Learning Humanoid Standing-up Control across Diverse Postures — 2502.08378；Unified Humanoid Fall-Safety Policy from a Few Demonstrations — 2511.07407；Learning to Get Up Across Morphologies: Zero-Shot Recovery with a Unified Humanoid Policy — 2512.12230；Beyond Sight（异构传感微调通才策略）— 2501.04693
 
-### (2) 完整增强版 ACMS-IG-EMBC 控制器（关节空间 + 情感 + 对比实验）
+## E. 本轮结论一句话
 
-```python
-class JointSpaceMaterialSelector(MaterialSelector):
-    """扩展材料选型，关注关节冲突兼容性而仅 FTO/能耗/风险。"""
-    
-    def __init__(self, material_lib: Dict[str, Material],
-                 lambda_energy: float = 1.0, lambda_risk: float = 2.0,
-                 lambda_switch: float = 0.5, safety_margin: float = 0.30,
-                 joint_priority: Optional[np.ndarray] = None):
-        super().__init__(material_lib, lambda_energy, lambda_risk, lambda_switch, safety_margin)
-        self.joint_priority = joint_priority  # 关节优先级向量，优先保护关节受限度低的关节
-    
-    def joint_conflict_cost(self, material: Material, state: Dict[str, Any],
-                           affect: Affect, q_cur: np.ndarray,
-                           q_nom: np.ndarray) -> float:
-        """计算材料在当前关节配置下的冲突代价。
-        
-        关键思路：不同材料对关节的扭矩需求不同，冲突代价基于
-        - 关节位置偏离情感调制nominal配置的距离
-        - 关节速度上限是否被材料特性冲突
-        """
-        # 基础偏差代价
-        q_diff = q_cur - q_nom
-        base_cost = np.linalg.norm(q_diff) ** 2
-        
-        # 材料特性调制：gripper kind 影响腕部关节负荷
-        kind_pen = 0.0
-        if material.kind == "gripper":
-            # 抓取材料需要额外腕部关节运动，增加代价
-            base_cost *= 1.2
-            kind_pen = 0.2
-        elif material.kind == "impedance":
-            # 阻抗材料需要连续力控，需要中间关节配置平滑
-            base_cost *= 1.1
-            kind_pen = 0.1
-        
-        # 情感调制：焦虑提高对关节配置的敏感度
-        if affect.label == "anxious":
-            base_cost *= 1.3
-        elif affect.label == "excited":
-            base_cost *= 0.9  # 兴奋可适度冒险
-        elif affect.label == "fatigued":
-            base_cost *= 1.15  # 疲劳需更保守的配置
-        
-        return base_cost + kind_pen
-    
-    def select(self, chunk: Chunk, state: Dict[str, Any],
-               affect: Affect, q_cur: np.ndarray,
-               q_nom: np.ndarray) -> Tuple[Optional[Material], float, List[Tuple[Material, float]]]:
-        req = self.safety_margin + affect.margin_boost
-        pool = list(chunk.materials) if chunk.materials else list(self.material_lib.values())
-        candidates: List[Tuple[Material, float]] = []
-        for m in pool:
-            if not m.fto:
-                continue
-            if not self._feasible(m, state):
-                continue
-            marg = self.margin(m, state)
-            if marg < req:
-                continue
-            sw = self.last_material.switch_cost_to(m) if self.last_material else 0.0
-            jc = self.joint_conflict_cost(m, state, affect, q_cur, q_nom)
-            cost = (self.lambda_energy * m.energy
-                    + self.lambda_risk * m.risk * (1.0 - marg)
-                    + self.lambda_switch * sw
-                    + jc)  # 新增：关节冲突代价
-            candidates.append((m, cost))
-        if not candidates:
-            return None, float("inf"), []
-        candidates.sort(key=lambda x: x[1])
-        best, best_cost = candidates[0]
-        self.last_material = best
-        return best, best_cost, candidates
-```
-
-```python
-class EmotionalJointController:
-    """情感-关节空间控制器：在块内实时调制关节控制参数。
-    
-    负责：
-    1. 基于当前人像态调制关节速度上限
-    2. 调制阻尼系数以平衡稳定性与响应速度
-    3. 计算情感调制的nominal关节配置
-    """
-    
-    def __init__(self, affect: Affect, robot_model: Any):
-        self.affect = affect
-        self.robot_model = robot_model
-        self.q_nom = np.zeros(robot_model.dof)  # 初始nominal配置
-    
-    def update_affect(self, affect: Affect) -> None:
-        self.affect = affect
-        # 根据情感态重新计算nominal配置
-        self.q_nom = self._compute_emotional_nominal()
-    
-    def _compute_emotional_nominal(self) -> np.ndarray:
-        """计算情感调制的nominal关节配置。"""
-        base_nom = self.robot_model.rest_config  # 机器人休眠配置
-        beta = {"calm": 0.0, "anxious": -0.3, "excited": 0.2, "fatigued": -0.1}[self.affect.label]
-        kappa = 0.5
-        # 元素级调制：情感态微移休眠配置
-        q_nom = base_nom * (1.0 + kappa * beta)
-        return np.clip(q_nom, self.robot_model.lower_limits,
-                      self.robot_model.upper_limits)
-    
-    def compute_control(self, q_cur: np.ndarray, q_des: np.ndarray,
-                       q_dot_des: np.ndarray, J: np.ndarray,
-                       rho: float = 0.1) -> np.ndarray:
-        """计算关节空间控制指令。
-        
-        结合任务空间追踪与情感调制的冗余优化。
-        """
-        # 情感调制nominal配置
-        beta = {"calm": 0.0, "anxious": -0.3, "excited": 0.2, "fatigued": -0.1}[self.affect.label]
-        kappa = 0.5
-        q_nom_affected = q_des * (1.0 + kappa * beta)  # 也可以对目标配置调制
-        
-        # 二次规划：任务空间误差最小化 + 冗余优化 + 情感调制
-        A = J.T @ J + rho * np.eye(len(q_cur))
-        b = J.T @ q_dot_des - rho * (q_cur - q_nom_affected)
-        q_dot_star = np.linalg.solve(A, b)
-        
-        # 速度上限裁剪（情感调制）
-        speed_cap = {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7}[self.affect.label]
-        q_dot_star = np.clip(q_dot_star, -speed_cap, speed_cap)
-        
-        return q_dot_star
-```
-
-```python
-# 对比实验因子与协议定义
-
-EXPERIMENT_FACTORS = {
-    "latency": ["LAN", "WiFi", "Congested", "Skew"],
-    "affect": ["calm", "anxious", "excited", "fatigued"],
-    "robot": ["7-DOF-arm", "7-DOF-arm+hand", "dual-7-DOF-arm"]
-}
-
-EXPERIMENT_PROTOCOL = {
-    "description": "跨延迟档位 × 人像类型 × 机器人配置的因子实验",
-    "n_seeds": 5,  # 5个随机种子
-    "n_steps": 100_000,  # 每个种子10^5步
-    "design": "full_factorial",  # 全因子设计
-    "metrics": [
-        "task_success_rate",
-        "joint_config_entropy",       # 关节配置熵（衡量冗余利用幅度）
-        "affect_consistency_deviation", # 情感一致性偏差
-        "control_energy",             # 控制能耗
-        "deadline_timeout_rate",      # deadline超时率
-        "chunk_boundary_accuracy",    # 块边界准确率（对源时间真值）
-        "material_switch_rate",       # 材料切换频率
-        "resync_recovery_time"        # resync恢复时间
-    ],
-    "cross_validation": "leave_one_latency_out",  # 留一出法：.train on LAN/WiFi, test on Congested/Skew
-    "statistical_test": "paired_t_test",  # 对比实验统计显著性检验
-    "effect_size_threshold": 0.3  # 实用显著性阈值
-}
-
-
-def run_comparative_experiment(instruction: str, events: List[str],
-                               world_seq: List[Dict[str, Any]],
-                               affect: Affect,
-                               latency_profile: str = "LAN",
-                               robot_config: str = "7-DOF-arm",
-                               seed: int = 0) -> Dict[str, Any]:
-    """运行对比实验单次回合。
-    
-    封装了情感-关节空间控制、延迟感知分块、材料选型的完整流程，
-    用于因子实验中的单个组合。
-    """
-    # 1. 设置随机种子
-    np.random.seed(seed)
-    
-    # 2. 根据延迟档位设置延迟参数
-    latency_params = {
-        "LAN": {"q50": 0.005, "q95": 0.020, "jitter": 0.002},
-        "WiFi": {"q50": 0.040, "q95": 0.120, "jitter": 0.025},
-        "Congested": {"q50": 0.150, "q95": 0.800, "jitter": 0.150},
-        "Skew": {"q50": 0.150, "q95": 0.800, "jitter": 0.150, "clock_skew": 0.020}
-    }
-    lp = latency_params.get(latency_profile, latency_params["LAN"])
-    
-    # 3. 根据人像设置情感参数
-    affect_params = {
-        "calm": Affect("calm", 0.8),
-        "anxious": Affect("anxious", 0.8),
-        "excited": Affect("excited", 0.8),
-        "fatigued": Affect("fatigued", 0.8)
-    }
-    curr_affect = affect_params.get(affect, Affect("calm", 0.8))
-    
-    # 4. 根据机器人配置设置速度上限
-    speed_caps = {
-        "7-DOF-arm": {"calm": 1.0, "anxious": 0.55, "excited": 1.1, "fatigued": 0.7},
-        "7-DOF-arm+hand": {"calm": 0.9, "anxious": 0.50, "excited": 1.0, "fatigued": 0.65},
-        "dual-7-DOF-arm": {"calm": 0.8, "anxious": 0.45, "excited": 0.9, "fatigued": 0.6}
-    }
-    caps = speed_caps.get(robot_config, speed_caps["7-DOF-arm"])
-    curr_affect.speed_cap = caps[curr_affect.label]  # 覆盖默认速度上限
-    
-    # 5. 初始化控制器
-    mats = build_default_materials()
-    auto = build_automaton()
-    ctrl = ACMSIGController(mats, auto, curr_affect)
-    
-    # 6. 执行世界序列
-    results = []
-    for world in world_seq:
-        if ctrl.current_chunk() is None:
-            break
-        # 获取当前关节配置（模拟）
-        q_cur = world.get("q_cur", np.zeros(7))
-        q_nom = world.get("q_nom", np.zeros(7))
-        
-        # 情感-关节空间控制
-        # q_dot_cmd = joint_space_controller(q_cur, q_nom, curr_affect, ...)
-        
-        decision = ctrl.decide(world, capability_reliability=0.8)
-        mat, mat_cost = ctrl.select_material(world, q_cur, q_nom, curr_affect)
-        out = ctrl.step(world, instruction=instruction)
-        ok = ctrl.verify_and_update(world)
-        out["verified"] = ok
-        
-        # 记录额外指标
-        out["joint_entropy"] = float(np.linalg.norm(
-            np.diff(q_cur[:7]) )) if len(q_cur) > 1 else 0.0
-        out["affect_label"] = curr_affect.label
-        out["latency_profile"] = latency_profile
-        out["robot_config"] = robot_config
-        
-        results.append(out)
-    
-    # 9. 汇总实验指标
-    n_success = sum(1 for r in results if r["passed"])
-    n_chunks = len(ctrl.chunks)
-    success_rate = n_success / max(1, len(results))
-    
-    # 材料切换计数
-    mats_used = [r["material"] for r in results if r["material"]]
-    switches = sum(1 for i in range(1, len(mats_used))
-                   if mats_used[i] != mats_used[i - 1])
-    
-    return {
-        "instruction": instruction,
-        "affect": curr_affect.label,
-        "latency_profile": latency_profile,
-        "robot_config": robot_config,
-        "seed": seed,
-        "n_chunks": n_chunks,
-        "results": results,
-        "success_rate": round(success_rate, 3),
-        "material_switches": switches,
-        "joint_entropy_history": [r.get("joint_entropy", 0.0) for r in results]
-    }
-
-
-def run_full_experiment_grid() -> Dict[str, Any]:
-    """运行完整的对比实验网格。
-    
-    遍历所有延迟档位 × 人像类型 × 机器人配置的组合，
-    返回包含所有结果的字典，便于统计分析与可视化。
-    """
-    results_grid = {}
-    seed_list = list(range(5))  # 5个随机种子
-    
-    for latency_profile in EXPERIMENT_FACTORS["latency"]:
-        for affect_label in EXPERIMENT_FACTORS["affect"]:
-            for robot_config in EXPERIMENT_FACTORS["robot"]:
-                seed_results = []
-                for seed in seed_list:
-                    # 每个组合生成一个指令（或使用固定指令）
-                    instruction = f"把物体从A移动到B（{affect_label}人像，{latency_profile}延迟）"
-                    events = ["reach_target", "grasp_success", "carry_complete",
-                              "place_ok"]  # 简化事件序列
-                    world_seq = [{"target_in_reach": True, "collision": 0.0, 
-                                  "fragile": False, "q_cur": np.random.uniform(-np.pi, np.pi, 7),
-                                  "q_nom": np.zeros(7)} for _ in range(200)]
-                    
-                    affect_idx = EXPERIMENT_FACTORS["affect"].index(affect_label)
-                    result = run_comparative_experiment(
-                        instruction, events, world_seq, 
-                        Affect(affect_label, 0.8),
-                        latency_profile, robot_config, seed
-                    )
-                    seed_results.append(result)
-                
-                # 计算该组合的均值和置段时间
-                avg_success_rate = np.mean([r["success_rate"] for r in seed_results])
-                avg_joint_entropy = np.mean([np.mean(r["joint_entropy_history"]) for r in seed_results])
-                
-                results_grid[f"{latency_profile}_{affect_label}_{robot_config}"] = {
-                    "n_seeds": len(seed_list),
-                    "avg_success_rate": round(avg_success_rate, 3),
-                    "avg_joint_entropy": round(avg_joint_entropy, 3),
-                    "seed_results": seed_results
-                }
-    
-    return results_grid
-
-
-def experiment_analysis_summary(grid_results: Dict[str, Any]) -> str:
-    """对对比实验结果进行统计分析与摘要输出。
-    
-    识别关键交互效应：
-    1. 延迟档位主效应：Congested vs LAN
-    2. 人像主效应：anxous vs calm
-    3. 交互效应：延迟 × 人像对情感一致性的调制
-    4. 三阶交互：延迟 × 人像 × 机器人对成功率的综合影响
-    """
-    lines = []
-    lines.append("=" * 72)
-    lines.append("对比实验结果分析摘要")
-    lines.append("=" * 72)
-    
-    # 按延迟档位分组分析
-    lines.append("\n[1] 延迟档位主效应分析")
-    latency_perf = {}
-    for key, data in grid_results.items():
-        latency = key.split("_")[0]
-        if latency not in latency_perf:
-            latency_perf[latency] = []
-        latency_perf[latency].append(data["avg_success_rate"])
-    
-    for latency, rates in sorted(latency_perf.items()):
-        mean_r = np.mean(rates)
-        std_r = np.std(rates)
-        lines.append(f"  {latency:12s}: 成功率 {mean_r:.3f} ± {std_r:.3f} (n={len(rates)})")
-    
-    # 按人像分组分析
-    lines.append("\n[2] 人像主效应分析")
-    affect_perf = {}
-    for key, data in grid_results.items():
-        affect = key.split("_")[1]
-        if affect not in affect_perf:
-            affect_perf[affect] = []
-        affect_perf[affect].append(data["avg_success_rate"])
-    
-    for affect, rates in sorted(affect_perf.items()):
-        mean_r = np.mean(rates)
-        std_r = np.std(rates)
-        lines.append(f"  {affect:12s}: 成功率 {mean_r:.3f} ± {std_r:.3f} (n={len(rates)})")
-    
-    # 关节熵对比
-    lines.append("\n[3] 关节配置熵与情感交互分析")
-    for key, data in sorted(grid_results.items()):
-        ja_entropy = data.get("avg_joint_entropy", 0.0)
-        lines.append(f"  {key:25s}: 关节熵 {ja_entropy:.3f}, 成功率 {data['avg_success_rate']:.3f}")
-    
-    # 关键发现声明
-    lines.append("\n[4] 关键发现")
-    # 简单启发式：如果 Congested 下焦虑的成功率显著低于平静，则确认交互效应
-    congested_anxious = grid_results.get("Congested_anxious_7-DOF-arm", type("obj", (object,), {"avg_success_rate": 0})).avg_success_rate
-    calm_lan = grid_results.get("LAN_calm_7-DOF-arm", type("obj", (object,), {"avg_success_rate": 1.0})).avg_success_rate
-    lines.append(f"  - Congested+anxious vs LAN+calm 效应大小: {calm_lan - congested_anxious:.3f}")
-    lines.append(f"  - 若效应 > 0.15，视为情感-延迟显著交互")
-    
-    lines.append("=" * 72)
-    return "\n".join(lines)
-```
+**当前最值得押注的创新点：把「事件化抗扰-恢复栈」（A.2 扰动检测 + 恢复子自动机 + A.3 人形 pivot 姿态门控）做成提交的系统层——它是唯一同时吃到「干扰物/人为干扰两类泛化维度」与「步骤分止损」双重红利、复用头部公开方案已验证的相位机骨架、且能在 1–2 周内用不计分单任务通道完成低成本验证的高杠杆切入点。**
 <!-- ARTIFACT:END -->
