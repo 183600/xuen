@@ -1,0 +1,11 @@
+=== THERM-ERIM 仿真（3 节点 × 10 种子 × 40 任务）===
+mode              完成     失败     超时     热违例     重试      能耗J      姿态误差     记忆命中     隔离率     峰值T
+b1_scgam       28.20  11.80  11.80    2.10  21.30   4711.0    0.0107    0.970   1.205    93.0
+b2_throttle    19.50  20.50  20.50    0.00  13.60   3106.0    0.0108    0.991   1.328    73.5
+b3_therm       29.60  10.40  10.40    0.00  20.80   4556.1    0.0110    0.967   0.755    77.1
+
+THERM 水平线/隔离/乘子观测（末态）:
+  N0: R_est=0.346 T=61.8C R_eff=0.190 lam=0.000 isolated=True mem=4 peakT=61.8C
+  N1: R_est=0.449 T=69.8C R_eff=0.220 lam=0.000 isolated=True mem=6 peakT=69.8C
+  N2: R_est=0.815 T=63.8C R_eff=0.435 lam=0.000 isolated=False mem=8 peakT=63.8C
+  tau=0.259 target=0.85
