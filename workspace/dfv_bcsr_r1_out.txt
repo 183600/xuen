@@ -1,0 +1,69 @@
+# BCSR-DFV synthetic eval | seed=20261230 N=1200 reps=200
+# benchmark score = 0.70*weighted + 0.30*tail
+
+# [1] stratified success-rate estimation (DFV-R true success by stratum)
+stratum | weight | true_p | wilson95_lo | wilson95_hi
+easy_static | 0.20 | 0.900 | 0.880 | 0.917
+easy_dynamic | 0.15 | 0.800 | 0.775 | 0.825
+nominal_static | 0.20 | 0.840 | 0.822 | 0.867
+nominal_dynamic | 0.15 | 0.720 | 0.718 | 0.772
+hard_static | 0.12 | 0.680 | 0.631 | 0.690
+hard_dynamic | 0.08 | 0.560 | 0.518 | 0.580
+tail_semantic | 0.06 | 0.500 | 0.500 | 0.562
+cross_embodiment | 0.04 | 0.460 | 0.433 | 0.495
+
+# allocation strategy | mean_abs_err | mean_ci_width | coverage95
+uniform | 0.0103 | 0.0505 | 0.975
+proportional | 0.0120 | 0.0638 | 0.960
+neyman | 0.0105 | 0.0540 | 0.975
+active | 0.0097 | 0.0490 | 0.975
+
+# analytic samples for SE(bench)=0.02: uniform=501 proportional=805 neyman=471
+
+# [2] success-head calibration (cal=4000, test=20000)
+metric | before | after
+ECE | 0.0456 | 0.0127
+Brier | 0.1806 | 0.1788
+reliability_bin | mean_conf | empirical_success | count
+03 | 0.392 | 0.500 | 2
+04 | 0.471 | 0.510 | 100
+05 | 0.561 | 0.542 | 965
+06 | 0.656 | 0.599 | 2843
+07 | 0.755 | 0.727 | 5678
+08 | 0.848 | 0.808 | 6983
+09 | 0.943 | 0.859 | 3429
+
+# [3] success-gated flow candidate selection (K sweep, sigma_head=0.08)
+K | single | random | greedy_success_head | oracle | greedy_gain
+1 | 0.730 | 0.730 | 0.730 | 0.730 | +0.000
+2 | 0.728 | 0.727 | 0.827 | 0.835 | +0.099
+4 | 0.729 | 0.730 | 0.893 | 0.908 | +0.164
+8 | 0.730 | 0.728 | 0.933 | 0.951 | +0.203
+
+# head-noise sweep (K=4): sigma_head | greedy | oracle | regret
+0.00 | 0.908 | 0.908 | 0.000
+0.04 | 0.904 | 0.908 | 0.004
+0.08 | 0.893 | 0.908 | 0.014
+0.16 | 0.864 | 0.908 | 0.043
+0.30 | 0.823 | 0.908 | 0.085
+
+# [4] benchmark-driven curriculum (budget=800 practice trials)
+strategy | weighted_success | tail_success | bench_score | allocation
+uniform | 0.890 | 0.688 | 0.829 | 100/100/100/100/100/100/100/100
+benchmark_greedy | 0.872 | 0.781 | 0.845 | 36/54/53/73/46/182/186/170
+success_band | 0.880 | 0.627 | 0.804 | 15/67/70/143/198/307/0/0
+
+# [5] failure taxonomy decomposition (DFV-R)
+category | true_share | naive_est | stratified_est
+perception | 0.331 | 0.258 | 0.314
+flow_semantic | 0.370 | 0.388 | 0.358
+control_id | 0.157 | 0.154 | 0.167
+morph_usability | 0.142 | 0.200 | 0.161
+L1_error_naive=0.1524 L1_error_stratified=0.0579
+
+# [6] policy comparison on the frozen benchmark (analytic true rates)
+policy | weighted_success | tail_success | bench_score
+Geo-Flex-GNN (R7) | 0.454 | 0.227 | 0.386
+DFV w/o Flow | 0.527 | 0.310 | 0.462
+DFV-R (R8 ext) | 0.751 | 0.507 | 0.678
+

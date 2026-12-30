@@ -1,0 +1,63 @@
+== DFV-M^2 Round-2 deterministic synthetic benchmark ==
+Seed=20261230, paired episodes=1200, control budget=33.3ms @30Hz
+H-MIS: 6 dimensions, 12 leaf metrics, weighted geometric mean, CVaR alpha=0.9
+
+[A] Hierarchical metric index (H-MIS) on paired mobile-manipulation eval
+variant | SR | SPL | Stability | Collision | Jerk | CoT | Latency | Usability | Q | CVaR_0.1
+--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---
+Geo-Flex-GNN (R7) | 0.421±0.004 | 0.360±0.004 | 0.110±0.002 | 0.179±0.001 | 12.392±0.071 | 2.600±0.015 | 8.189±0.054 | 0.401±0.004 | 0.305±0.002 | 0.253
+DFV (R8) | 0.628±0.004 | 0.551±0.004 | 0.189±0.002 | 0.099±0.001 | 2.899±0.019 | 1.801±0.010 | 14.082±0.084 | 0.537±0.004 | 0.504±0.002 | 0.448
+DFV-R (R1, fixed-base) | 0.761±0.004 | 0.680±0.004 | 0.269±0.002 | 0.060±0.001 | 1.892±0.014 | 1.446±0.009 | 14.521±0.086 | 0.780±0.004 | 0.638±0.002 | 0.581
+DFV-M2 w/o Reach | 0.768±0.004 | 0.649±0.004 | 0.311±0.002 | 0.055±0.001 | 1.735±0.014 | 1.400±0.008 | 16.374±0.097 | 0.791±0.004 | 0.656±0.002 | 0.601
+DFV-M2 w/o CoupledFlow | 0.829±0.004 | 0.738±0.004 | 0.380±0.002 | 0.045±0.001 | 2.343±0.017 | 1.319±0.008 | 15.790±0.094 | 0.809±0.004 | 0.700±0.002 | 0.649
+DFV-M2 w/o MetricWeights | 0.848±0.004 | 0.759±0.004 | 0.441±0.002 | 0.039±0.001 | 1.547±0.013 | 1.250±0.008 | 16.911±0.100 | 0.719±0.004 | 0.730±0.002 | 0.677
+DFV-M2 w/o TailRisk | 0.880±0.004 | 0.790±0.004 | 0.490±0.002 | 0.030±0.001 | 1.421±0.013 | 1.189±0.007 | 17.196±0.101 | 0.829±0.004 | 0.768±0.002 | 0.715
+DFV-M2 Full | 0.899±0.004 | 0.810±0.004 | 0.540±0.002 | 0.022±0.001 | 1.308±0.013 | 1.140±0.007 | 17.479±0.102 | 0.869±0.004 | 0.798±0.002 | 0.746
+
+[B] Dimension scores and aggregate index
+variant | task | motion | safety | energy | usability | transfer | Q | Pareto
+--- | --- | --- | --- | --- | --- | --- | --- | ---
+Geo-Flex-GNN (R7) | 0.398 | 0.128 | 0.284 | 0.269 | 0.338 | 0.484 | 0.305 | yes
+DFV (R8) | 0.600 | 0.477 | 0.411 | 0.477 | 0.492 | 0.586 | 0.504 | no
+DFV-R (R1, fixed-base) | 0.731 | 0.615 | 0.497 | 0.620 | 0.689 | 0.726 | 0.638 | no
+DFV-M2 w/o Reach | 0.724 | 0.634 | 0.544 | 0.623 | 0.710 | 0.736 | 0.656 | no
+DFV-M2 w/o CoupledFlow | 0.796 | 0.572 | 0.627 | 0.683 | 0.744 | 0.758 | 0.700 | no
+DFV-M2 w/o MetricWeights | 0.816 | 0.667 | 0.682 | 0.715 | 0.704 | 0.769 | 0.730 | no
+DFV-M2 w/o TailRisk | 0.847 | 0.700 | 0.720 | 0.749 | 0.781 | 0.780 | 0.768 | no
+DFV-M2 Full | 0.866 | 0.732 | 0.758 | 0.775 | 0.829 | 0.801 | 0.798 | no
+
+[C] Metric-system diagnostics
+AHP lambda_max=6.000 | CR=0.0000 (consistent if CR<0.10)
+Weight perturbation +-30%: Kendall_tau=1.000 | Full-top rate=1.000 | worst_tau=1.000
+Leaf/dim noise 5%: pairwise inversion rate=0.015 | mean |dQ|=0.011
+Arithmetic vs geometric aggregation (min-dim penalty):
+  DFV-R (R1, fixed-base): arithmetic=0.645 | geometric=0.639 | min_dim=0.497
+  DFV-M2 w/o TailRisk: arithmetic=0.770 | geometric=0.769 | min_dim=0.700
+  DFV-M2 Full: arithmetic=0.801 | geometric=0.799 | min_dim=0.732
+
+[D] Reachability-aware base-pose gating probe (1000 candidate poses)
+latent feasible=0.592 | accepted=0.602 | false_accept=0.065 | coverage=0.934
+
+[E] Metric-driven adaptive weight dual ascent (safety floor=0.55)
+iter | w_safety | safety_dim | task_dim
+   0 | 0.220 | 0.498 | 0.930
+   1 | 0.244 | 0.520 | 0.923
+   2 | 0.259 | 0.533 | 0.918
+   3 | 0.268 | 0.541 | 0.916
+   4 | 0.273 | 0.546 | 0.914
+   5 | 0.275 | 0.548 | 0.913
+   6 | 0.277 | 0.549 | 0.913
+   7 | 0.277 | 0.549 | 0.913
+converged in 7 iterations, final w_safety=0.277
+
+[F] Composite Q ablation deltas vs Full
+Geo-Flex-GNN (R7): Q=0.305 | dQ=-0.493 | CVaR=0.253
+DFV (R8): Q=0.504 | dQ=-0.295 | CVaR=0.448
+DFV-R (R1, fixed-base): Q=0.638 | dQ=-0.161 | CVaR=0.581
+DFV-M2 w/o Reach: Q=0.656 | dQ=-0.143 | CVaR=0.601
+DFV-M2 w/o CoupledFlow: Q=0.700 | dQ=-0.099 | CVaR=0.649
+DFV-M2 w/o MetricWeights: Q=0.730 | dQ=-0.068 | CVaR=0.677
+DFV-M2 w/o TailRisk: Q=0.768 | dQ=-0.031 | CVaR=0.715
+DFV-M2 Full: Q=0.798 | dQ=+0.000 | CVaR=0.746
+
+Key conclusion: mobility-aware reachability conditioning + factorized coupled base-arm flow, evaluated under a non-compensatory hierarchical metric index with tail risk and adaptive floors, lifts mobile-manipulation success and composite utility while containing collision/stability tail risk inside the 30Hz budget.

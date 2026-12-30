@@ -1,0 +1,47 @@
+== PV-DFV Round-1 deterministic synthetic benchmark ==
+Seed=20261230, control period=33.3ms @30Hz
+
+[A] LoRA low-rank approximation (power-law spectrum alpha=1.0, d=4096)
+rank | trainable% | rel_Fro_err | energy_captured
+-----|------------|-------------|----------------
+   1 |    0.049%  |     0.6250  |     0.6094
+   2 |    0.098%  |     0.4881  |     0.7617
+   4 |    0.195%  |     0.3640  |     0.8675
+   8 |    0.391%  |     0.2631  |     0.9308
+  16 |    0.781%  |     0.1859  |     0.9655
+  32 |    1.562%  |     0.1280  |     0.9836
+  64 |    3.125%  |     0.0841  |     0.9929
+
+[B] Dual-frequency latency accounting (control period=33.3ms @30Hz)
+pipeline | fast_lat_ms | amortized_ms | fast_Hz | VLA_Hz | staleness_avg_ms | meets_30Hz
+---------|-------------|--------------|---------|--------|------------------|-----------
+DFV-R (no VLA)            |       14.50 |        14.50 |    69.0 |    0.0 |              0.0 |      True
+LoRA-VLA only             |       48.50 |        48.50 |    20.6 |   30.0 |              0.0 |     False
+Full-FT VLA+Flow          |       56.50 |        56.50 |    17.7 |   30.0 |              0.0 |     False
+PV-DFV Full (async 10Hz)  |       15.20 |        29.37 |    65.8 |   10.0 |             50.0 |      True
+
+[C] Continual adaptation forgetting simulation (6 tasks, d=256, rank=8, trials=60)
+method | retention | forgetting | backward_transfer
+-------|-----------|------------|------------------
+Full-FT          | 0.579±0.013 | 0.421      | -0.421
+Shared LoRA      | 0.612±0.037 | 0.388      | -0.388
+LoRA+Fisher      | 0.720±0.025 | 0.280      | -0.280
+Routed MoE-LoRA  | 0.988±0.001 | 0.012      | -0.012
+
+[D] Morphology-conditioned MoE-LoRA routing (5 embodiments, trials=400)
+router_acc=0.820  shared_expert_match=0.268  routed_expert_match=0.910  gain=+0.642
+
+[E] End-to-end paired evaluation (episodes=400, seed=20261230)
+config | zero | cross | dyn | jerk | sem | retention | lat_ms | trainable%
+-------|------|-------|-----|------|-----|-----------|--------|-----------
+Geo-Flex-GNN (R7)      | 0.420±0.003 | 0.380±0.003 | 0.548±0.003 | 12.40±0.01 | 0.308±0.003 | 0.621±0.003 |  8.2 | 100.0
+DFV (R8)               | 0.632±0.003 | 0.520±0.003 | 0.682±0.003 | 2.90±0.00 | 0.510±0.003 | 0.661±0.003 | 14.1 | 100.0
+DFV-R (prev)           | 0.761±0.002 | 0.709±0.003 | 0.830±0.002 | 1.90±0.00 | 0.709±0.003 | 0.711±0.003 | 14.5 | 100.0
+Full-FT VLA+Flow       | 0.789±0.002 | 0.662±0.003 | 0.838±0.002 | 1.80±0.00 | 0.822±0.002 | 0.470±0.003 | 57.2 | 100.0
+LoRA-VLA only          | 0.739±0.002 | 0.668±0.003 | 0.750±0.002 | 8.50±0.00 | 0.801±0.002 | 0.878±0.002 | 54.5 |   0.6
+PV-DFV w/o Prefix      | 0.797±0.002 | 0.772±0.002 | 0.869±0.002 | 1.80±0.00 | 0.800±0.002 | 0.880±0.002 | 15.4 |   0.3
+PV-DFV w/o Router      | 0.808±0.002 | 0.722±0.003 | 0.869±0.002 | 1.80±0.00 | 0.800±0.002 | 0.881±0.002 | 15.2 |   0.4
+PV-DFV w/o AntiForget  | 0.831±0.002 | 0.797±0.002 | 0.881±0.002 | 1.75±0.00 | 0.820±0.002 | 0.641±0.003 | 15.4 |   0.6
+PV-DFV Full            | 0.851±0.002 | 0.819±0.002 | 0.900±0.002 | 1.70±0.00 | 0.840±0.002 | 0.930±0.002 | 15.6 |   0.6
+
+Key conclusion: a frozen VLA trunk with rank-r LoRA/prefix adapters, morphology-routed MoE adapters, Fisher-regularized continual updates, and an asynchronous 10Hz-VLA / 30Hz-flow dual-frequency loop keeps the fast path real-time while improving zero-shot, cross-embodiment and retention over DFV-R and full-FT VLA.

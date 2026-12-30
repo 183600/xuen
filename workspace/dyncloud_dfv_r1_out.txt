@@ -1,0 +1,38 @@
+== DC-DFV Round-1 deterministic synthetic benchmark ==
+Seed=20261230, control budget=33.3ms @30Hz
+
+[A] Structured dynamics identification vs kinematic/residual baselines
+(20 episodes, dt=20ms, varying m in [0.6,1.8], b in [0.05,1.0])
+method        | track_rmse | param_rel_err | torque_sat% | success
+--------------|------------|---------------|-------------|--------
+kinematic     |     0.0257 |        0.5576 |        0.0% |  0.600
+unstructured  |     0.0292 |        0.3894 |        0.0% |  0.450
+structured    |     0.0191 |        0.0093 |        0.2% |  1.000
+
+[B] Event-triggered cloud-edge semantic protocol (100s @30Hz, 6KB payload)
+policy          | rate_Hz | bandwidth_mbps | mean_stale_err | p95_stale_err | stale_ms
+----------------|---------|----------------|----------------|---------------|---------
+always_cloud    |   30.00 |          1.440 |         0.0000 |        0.0000 |      0.0
+periodic_10Hz   |   10.00 |          0.480 |         0.0136 |        0.0398 |     33.3
+periodic_3Hz    |    3.00 |          0.144 |         0.0375 |        0.0859 |    150.0
+event_thresh    |    1.59 |          0.076 |         0.0276 |        0.0668 |    371.5
+
+[C] Latency partition (control budget=33.3ms @30Hz, target 60Hz optional)
+config             | edge_lat_ms | cloud_rt_ms | edge_Hz | meets_30Hz | edge_util%
+-------------------|-------------|-------------|---------|------------|------------
+All-on-edge (DFV-R) |       39.40 |        0.00 |    25.4 |      False |     118.2%
+Cloud-grounded only |       25.00 |       45.00 |    40.0 |       True |      75.0%
+DC-DFV Full         |       13.90 |       55.00 |    71.9 |       True |      41.7%
+
+[D] End-to-end paired evaluation (1200 episodes, CRN, seed=20261230)
+variant              | zero_shot     | cross_emb     | dyn_avoid     | jerk  | dyn_rmse | torque_ok | sem_innov | lat_ms | bw_mbps | success
+---------------------|---------------|---------------|---------------|-------|----------|-----------|-----------|--------|---------|--------
+Geo-Flex-GNN (R7)    | 0.432±0.028 | 0.409±0.028 | 0.548±0.028 | 12.47 |    0.320 |    0.554 |    0.318 |    8.2 |   0.000 | 0.459±0.028
+DFV (R8)             | 0.608±0.028 | 0.515±0.028 | 0.652±0.027 |  2.92 |    0.280 |    0.684 |    0.518 |   14.1 |   0.000 | 0.627±0.027
+DFV-R (prev)         | 0.723±0.025 | 0.680±0.026 | 0.792±0.023 |  1.91 |    0.200 |    0.784 |    0.718 |   14.5 |   0.000 | 0.766±0.024
+DC-DFV w/o Dynamics  | 0.780±0.023 | 0.728±0.025 | 0.833±0.021 |  1.76 |    0.210 |    0.744 |    0.788 |   13.8 |   0.076 | 0.810±0.022
+DC-DFV w/o Cloud     | 0.757±0.024 | 0.710±0.026 | 0.823±0.022 |  1.81 |    0.070 |    0.914 |    0.788 |   39.4 |   0.000 | 0.821±0.022
+DC-DFV w/o Staleness | 0.757±0.024 | 0.710±0.026 | 0.810±0.022 |  1.81 |    0.070 |    0.894 |    0.778 |   14.2 |   1.440 | 0.814±0.022
+DC-DFV Full          | 0.823±0.022 | 0.768±0.024 | 0.890±0.018 |  1.56 |    0.045 |    0.954 |    0.848 |   13.9 |   0.076 | 0.877±0.019
+
+Key conclusion: structured port-Hamiltonian residual identification plus event-triggered cloud-edge semantic offloading with staleness gating raises dynamics feasibility and zero-shot/cross-embodiment success while keeping the edge control loop within the 30Hz budget at ~0.08 Mbps (~80 kbps).

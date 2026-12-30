@@ -1,0 +1,42 @@
+== NF-DFV Round-2 deterministic synthetic benchmark ==
+Seed=20261230, control budget=33.3ms @30Hz, needs K=6, sensors=6
+
+[A] User-need posterior + QFD personalization (100 users, 16 candidate plans, pairwise feedback)
+feedback_N | uniform_sat | scalar_sat | qfd_bayes_sat | qfd_regret
+-----------+-------------+------------+---------------+-----------
+         0 |      0.7545 |     0.7473 |        0.7545 |     0.1655
+        10 |      0.7545 |     0.7473 |        0.8470 |     0.0993
+        50 |      0.7545 |     0.7473 |        0.8908 |     0.0701
+       100 |      0.7545 |     0.7473 |        0.8937 |     0.0679
+       200 |      0.7545 |     0.7473 |        0.8984 |     0.0654
+
+[B] Multi-sensor fusion under transparency / occlusion / dropout (2D pose, 120 trials x 120 steps)
+variant          | rmse_all | rmse_transp | contact_F1 | transp_F1
+-----------------+----------+-------------+------------+----------
+depth_only       |   0.0546 |      0.1228 |     0.5599 |    0.3349
+equal_fusion     |   0.0526 |      0.0736 |     0.9463 |    0.9525
+nominal_wls      |   0.0404 |      0.0760 |     0.9640 |    0.9660
+uncertainty_fg   |   0.0231 |      0.0346 |     0.9959 |    0.9970
+
+[C] Demand-driven active sensor scheduling (600 steps, 5 policies)
+policy          | active_cost | bandwidth_Mbps | info_capture | critical_miss
+----------------+-------------+----------------+--------------+--------------
+all_on          |       1.000 |          1.440 |        1.000 |         0.000
+periodic_3Hz    |       0.187 |          0.269 |        0.307 |         0.500
+uniform_poll    |       0.194 |          0.279 |        0.263 |         0.467
+uncert_trigger  |       0.153 |          0.221 |        0.260 |         0.592
+need_greedy     |       0.656 |          0.945 |        0.711 |         0.000
+
+[D] End-to-end paired evaluation (1200 episodes, CRN, seed=20261230)
+variant                 | zero_shot    | cross_emb    | dyn_avoid    | contact/transp | need_sat | safety_viol | jerk | lat_ms | success
+------------------------+--------------+--------------+--------------+----------------+----------+-------------+------+--------+------------
+Geo-Flex-GNN (R7)       | 0.419±0.028  | 0.367±0.027  | 0.514±0.028  | 0.310          | 0.416    | 0.132       | 12.44 |    8.3 | 0.415±0.028 
+DFV (R8)                | 0.627±0.027  | 0.569±0.028  | 0.672±0.027  | 0.423          | 0.486    | 0.132       | 2.94 |   14.2 | 0.642±0.027 
+DFV-R (R1)              | 0.728±0.025  | 0.738±0.025  | 0.719±0.025  | 0.483          | 0.631    | 0.088       | 1.94 |   14.6 | 0.790±0.023 
+DFV-NF w/o Needs        | 0.763±0.024  | 0.803±0.022  | 0.876±0.019  | 0.820          | 0.688    | 0.027       | 1.70 |   16.5 | 0.895±0.017 
+DFV-NF w/o Fusion       | 0.756±0.024  | 0.754±0.024  | 0.732±0.025  | 0.522          | 0.728    | 0.060       | 2.46 |   15.4 | 0.820±0.022 
+DFV-NF w/o Uncertainty  | 0.778±0.024  | 0.805±0.022  | 0.833±0.021  | 0.767          | 0.798    | 0.028       | 1.80 |   16.2 | 0.887±0.018 
+DFV-NF w/o Active       | 0.801±0.023  | 0.809±0.022  | 0.868±0.019  | 0.848          | 0.858    | 0.021       | 1.70 |   17.5 | 0.907±0.016 
+DFV-NF Full             | 0.801±0.023  | 0.818±0.022  | 0.878±0.019  | 0.853          | 0.876    | 0.015       | 1.59 |   16.9 | 0.918±0.016 
+
+Key conclusion: a QFD need posterior with pairwise preference updates, uncertainty-aware factor-graph fusion (depth/RGB/tactile/F-T/IMU) with innovation reliability, and demand-driven active sensor scheduling raise need satisfaction, transparent/contact success and safety while keeping the 30Hz budget, at lower sensing bandwidth than always-on fusion.
