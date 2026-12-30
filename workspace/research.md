@@ -3,1318 +3,667 @@
 > 本文件由 xuen 维护：『想法区','产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 2 轮（因果驱动的本体-技能因果化微调框架；灵感词：微调 / 本体感知 / 跨任务泛化）
+# 灵感循环 · 第 5 轮（灵感词：抓取 / 世界模型 / 能耗优化）
 
-> 检索日期：2026-12-30。本轮承接 DFV-SR（第 1 轮的可规划、可扩展架构），引入 **微调**、**本体感知**、**跨任务泛化** 三个灵感词，构建 **CFV-SR**（Causal Foundation VLA - Scalable Roadmap）框架。
+> 检索日期：2026-12-30。本轮承接 R4-CFV-SR（第 4 轮），引入 **抓取**、**世界模型**、**能耗优化** 三个灵感词，构建 **R5-CFV-SR**（World-Model-Grounded Energy-Aware Causal Foundation VLA - Scalable Roadmap）框架。
+> 编号说明：任务模板标注"第 1 轮"，但状态文件已含第 1–4 轮成果（DFV-SR → CFV-SR → R3-CFV-SR → R4-CFV-SR），定义已用到 48、引理用到 36、假设用到 A12、基线用到 B16。依"迭代改进而非推倒重来"原则，本轮按 **第 5 轮** 执行，全部编号顺延前轮。
 
 ## 1. 直觉与动机
 
 ### 直觉
 
-DFV-SR 已经证明了从容量、数据的、专家、适配器四维扩展上实现路线图化部署，关键成果：
-- **路线图调度**：从第 36 定义的贪心调度器获知资源分配的 1-1/e 近似保证
-- **稀疏MoFE**：从引理 28 证明总专家数 M 与延迟解耦：∂L_mofe/∂M = c_M （常数）
-- **持续学习**：从引理 30 证明严格冻结 trunk + 回放可将遗忘线性系数压至最小
+DFV-SR → CFV-SR → R3-CFV-SR → R4-CFV-SR 完成了四轮演进：路线图调度 → 因果化微调 → 多模态域鲁棒 → 摆放-力控耦合。但站在 R4 的肩膀上自检，整个系统仍是一个 **"反应式评分器"** 而非 **"会预演的操作者"**，存在三个本质化难题：
 
-然而，DFV-SR 仍面临三个**本质化难题**：
+**问题 1：抓取的反事实真空**
+R4 的摆放-技能-力控置信度（定义 47）本质是嵌入点积的 sigmoid，它回答的是"这个技能与这个本体/摆放 **相关吗**"，而非"这个具体的抓取配置 **会成功吗**"。抓取成功是一个反事实问题：给定候选抓取位姿 $g$、物体几何与摩擦系数，必须回答"若执行 $g$，接触集合是否构成力封闭、是否滑移"。接触力学层面的反事实无法由静态点积给出；R4 的力控嵌入只是被动接收力历史，没有主动预测"若我以力 $\tau$ 抓，力反馈会是什么"。
 
-**问题 1：微调的碎片化困境**  
-当前 DFV-SR 的扩展方式是“新增专家 → 新增适配器”，导致：
-- **参数碎片化**：trunk + M 个专家 + E 个适配器 = 1 + M + E 组独立参数集合
-- **微调效率低**：微调每新增一个本体/技能，都需要从零开始优化路由权重与适配器
-- **因果不明**：无法解释“为什么这个本体需要这个专家”“为什么这个任务需要这个激活模式”
+**问题 2：无世界模型的部署盲区**
+四轮演进中所有决策（路由、微调、摆放、力控门控）都基于当前观测的静态评分，缺乏前向预测能力：
+- 候选动作只能"执行后见分晓"，真实环境试错既耗时又耗能；
+- R4 的演示数据只用于策略正则（定义 48），其中蕴含的 **状态转移规律** 被完全浪费；
+- R3 已发现因果边权重随场景漂移，但只能"事后校准"，无法"事前推演"漂移后果。
 
-**问题 2：本体感知的边界**  
-DFV-SR 的“形态适配器”是黑盒嵌入：
-- 适配器输入是离散的“本体ID”，缺乏对形态几何的**因果感知**
-- 无法从几何本质推导出该本体的能力边界
-- 跨本体迁移时，本体特征在语义-几何空间中的“距离”是如何衡量的？
+**问题 3：能耗的零约束**
+R1 的路线图调度（贪心 1-1/e）与 R4 的力控门控均以成功率/一致性为唯一目标：
+- 移动底盘、四足等电池受限本体上，无能量预算的技能组合不可部署；
+- 技能的能量代价 $\mathcal{E}(k_m, o_e)$ 从未被建模——而"世界模型缺位导致的试错"正是最大的能量浪费源；
+- 不存在形式化的"能量预算—成功率"权衡曲线，无法回答"预算减半时成功率掉多少"。
 
-**问题 3：跨任务泛化的单调瓶颈**  
-DFV-SR 的微调是**序列化的**：每个任务/本体依次到达 → 冻结 trunk → 新增模块 → 回放微调
-- **序列化延迟**：一个任务的“学习”会阻塞其它任务的部署
-- **知识重叠**：不同任务/本体的“新颖性门控”可能冲突
-- **资源浪费**：相同或高度重叠的知识被重复编码到不同专家/适配器
+**核心洞察**：必须从 **"静态因果评分 + 反应式执行"** 升级为 **"生成式因果模拟 + 反事实规划 + 能量感知调度"**：
+- 把 **因果图** 从"评分表"升级为 **结构因果世界模型（SCWM）**：世界模型的计算图与 $\mathcal{G}_{plat}$ 的因果边一一对应，每条因果边持有自己的动力学残差网络——**世界模型就是因果图的可执行形式**。未注册边 = 未知动力学（分歧度 = ∞），R2 的"因果图缺失"风险由此转化为可在线检测的信号；
+- 把 **抓取** 从"嵌入点积评分"升级为"反事实蒙特卡洛推演"：$K$ 个候选抓取在世界模型中并行 rollout，以力封闭 + 无滑移概率排序，并以共同随机数（CRN）压低排序方差；
+- 把 **能耗** 从"零约束"升级为"背包约束的次模调度"：技能能耗在线辨识，路线图调度从朴素贪心升级为 Sviridenko 部分枚举贪心，在能量背包约束下保持 $(1-1/e)$ 近似（含校准误差退化因子）；
+- 把 **延迟** 从"在环超支"中解放：反事实推演全部移入异步规划线程，控制回路只读计划缓存——正面修复 R3（16.5ms）/R4（16.8ms）超出 15ms 控制预算的问题。
 
-**核心洞察**：必须从“**离散模块化**”升级为“**连续因果化**”：
-- 把**微调**从离散的“加点/改参数”变成连续的“因果建模 + 逆向投影”
-- 把**本体感知**从离散的“ID 嵌入”变成连续的“几何-因果特征场”
-- 把**跨任务泛化**从序列化的“依次学习”变成并行的“因果交互 + 知识蒸馏”
+### 与前四轮的承接关系
+
+- **承 R1**：调度器升级——朴素贪心 → 能量背包贪心；$1-1/e$ 保证在能量约束下以退化因子 $\kappa$ 延续；
+- **承 R2**：因果图升级为 SCWM，因果边 = 动力学因子；可解释性从"评分路径"深化为"转移路径"；逆向投影 $\Pi_{causal}$ 的"因果掩码"思想移植为"逐边残差激活"；
+- **承 R3**：世界模型以域随机化数据训练，rollout 天然覆盖分布漂移；集合分歧度成为主动采集信号（主动学习闭环），把"事后在线校准"升级为"事前分歧检测"；
+- **承 R4**：演示数据一鱼两吃（策略正则 + 逆动力学世界模型训练集）；力控嵌入 $\phi_e^{force}$（定义 47）成为世界模型的条件输入；力控门控保留在控制环内作安全兜底。
 
 ## 2. 形式化定义
 
-### 定义 38（本体-技能因果图）
-
-定义 **本体-技能因果图** \( \mathcal{G}_{causal} = (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}, \mathcal{E}_{causal}, V) \)：
-
-- **本体集合** \( \mathcal{O} = \{o_1, o_2, \dots, o_{E_{total}}\} \)，每个本体 \(o_e\) 由几何特征 \(\phi_e^{geom}\) 与力学约束 \(\phi_e^{phys}\) 唯一确定
-- **技能集合** \( \mathcal{K} = \{k_1, k_2, \dots, k_{M_{total}}\} \)，每个技能 \(k_m\) 由操作化动作空间 \(\Xi_m\) 与前置条件 \(Pre_m\) 唯一确定
-- **因果变量** \( \mathcal{C} = \{c_{task}, c_{adapt}, c_{conf}\} \) 代表任务需求、适配器状态、配置约束
-- **因果边** \( \mathcal{E}_{causal} \subseteq (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}) \times (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}) \)，形成有向无环图
-
-定义 **因果分布**：
-```
-P(o_e, k_m | c_{task}, c_{adapt}, c_{conf}) = P(o_e | c_{task}) \cdot P(k_m | o_e, c_{adapt}) \cdot P(c_{adapt} | o_e, k_m)
-```
-
-### 定义 39（几何情感本体嵌入）
-
-对本体 \(o_e\)，定义其 **动作约束子空间** \(\mathcal{S}_e \subseteq \mathbb{R}^d\)：
-```
-\mathcal{S}_e = \{v \in \mathbb{R}^d : \exists \pi \in \Pi_{task}, \text{执行 } \pi \text{ 在本体 } o_e \text{ 下可行}\}
-```
-
-定义 **本体感知嵌入**：
-```
-\psi_e = Encode_{geom-phys}(\phi_e^{geom}, \phi_e^{phys}) \in \mathbb{R}^{d_\psi}
-```
-
-其中 \(Encode_{geom-phys}\) 通过点云变换不变性 + 物理参数归一化获得。
-
-**本体距离**：
-```
-\Delta(o_i, o_j) = \|\psi_i - \psi_j\| + \lambda_{phys} \cdot D_{phys}(\phi_i^{phys}, \phi_j^{phys})
-```
-
-### 定义 40（因果化微调目标）
-
-给定当前模型 \(f_\theta\)，目标本体 \(o_e\)，任务 \(t\)：
-
-**因果微调目标**：
-```
-\theta^* = \arg\min_\theta \mathbb{E}_{(x,y)\sim\mathcal{D}_{causal}} \left[ \mathcal{L}(f_\theta(x), y) + \beta \cdot D_{KL}(P_{\theta_{old}} \| P_{\theta}) \right]
-```
-
-其中：
-- \(\mathcal{D}_{causal}\) 为因果分布采样得到的输入-输出对
-- \(D_{KL}\) 为KL散度惩罚项，防止灾难性遗忘
-- \(\beta\) 为遗忘约束系数
-
-**逆向因果投影**：
-```
-\hat{\theta}_{causal} = \Pi_{causal}(\theta^*, \mathcal{G}_{causal})
-```
-
-其中 \(\Pi_{causal}\) 为因果约束投影算子，确保更新只修改“因果上允许变更”的参数子集。
-
-## 3. 算法步骤（CFV-SR 微调协议）
-
-### 阶段 C：因果化本体-技能融合
-
-**步骤 1：几何情感本体感知**
-```
-对于新到达的本体 o_e：
-    1. 从机械参数构建几何特征场 \phi_e^{geom}
-    2. 从动力学方程构建物理约束 \phi_e^{phys}
-    3. 计算本体嵌入 \psi_e = Encode_{geom-phys}(\phi_e^{geom}, \phi_e^{phys})
-    4. 计算与已有本体的距离 \Delta(o_e, o_i) \forall i
-    5. 更新因果图 \mathcal{G}_{causal} 中的本体节点与边权重
-```
-
-**步骤 2：因果技能匹配**
-```
-对于当前任务 t，由语言指令解释得到需求本体集合 \mathcal{O}_t：
-    1. 从任务语义中抽取几何/力学需求约束
-    2. 在因果图中寻找满足约束的技能子集 \mathcal{K}_t
-    3. 计算每个技能的因果置信度：
-       conf_{k,t} = P(k_m | \mathcal{O}_t, c_{task})
-    4. 选择 Top-K 技能进行路由
-```
-
-**步骤 3：逆向因果微调**
-```
-对于选中的技能 k_m 与本体 o_e：
-    1. 采样因果分布 D_{causal}：
-       D_{causal} = \{(x, y_{direct}, y_{indirect})\}
-       其中 x 来自任务，y_{direct} 为直接行为标签，y_{indirect} 为本体/技能的约束标签
-    2. 执行因果化微调：
-       \theta_{new} = \arg\min_\theta \mathcal{L}_{forward} + \beta \mathcal{L}_{causal} + \gamma \mathcal{L}_{distill}
-    3. 应用逆向因果投影：
-       \theta^* = \Pi_{causal}(\theta_{new}, \mathcal{G}_{causal})
-    4. 更新路由器权重：
-       r_\omega \leftarrow \text{softmax}(r_\omega + \alpha \cdot \nabla_{r} \mathcal{L}_{causal})
-```
-
-**步骤 4：跨任务知识蒸馏**
-```
-当多个任务并行到达时：
-    1. 通过因果图计算任务间知识重叠度：
-       overlap_{ij} = I(k_i; k_j | \mathcal{G}_{causal})
-    2. 对高度重叠的任务组执行知识蒸馏：
-       P_{distill} = \frac{1}{|\mathcal{T}_{group}|} \sum_{t \in \mathcal{T}_{group}} P_t
-    3. 蒸馏后的模型更新到共享 trunk：
-       \theta_{shared} = \arg\min_\theta \sum_t D_{KL}(P_t \| P_{distill})
-```
-
-## 4. 复杂度分析
-
-| 模块 | 时间复杂度 | 空间复杂度 |
-|------|------------|------------|
-| 本体几何感知 | O(V \log V)（V 为点云体素数） | O(V) |
-| 本体嵌入编码 | O(d_{geom} \cdot d_{phys}) | O(d_\psi) |
-| 因果图更新 | O(E_{causal} \cdot |V|) | O(E_{causal} + d_\psi) |
-| 因果技能匹配 | O(|\mathcal{O}_t| \cdot |\mathcal{K}|) | O(\mathcal{O}_t \cdot \mathcal{K}) |
-| 因果化LoRA微调 | O(B_{causal} \cdot d_{model}^2) | O(d_{model}) |
-| 逆向投影 | O(d_{model} \cdot |\mathcal{G}_{causal}|) | O(d_{model}) |
-| 跨任务蒸馏 | O(|\mathcal{T}_{group}|^2 \cdot B_{distill}) | O(|\mathcal{T}_{group}| \cdot d_{model}) |
-| **总体在线推理** | **O((N + k\rho N) \cdot d + M \cdot d)** | **O(N + M\rho N + E \cdot d_{adapt})** |
-| **因果一致性检查** | O(|\mathcal{O}_t| + |skills|) | O(1) |
-
-## 5. 正确性论证
-
-**引理 31（因果图完备性）**：若因果图 \(\mathcal{G}_{causal}\) 包含所有本体-技能间的真实因果因素，则逆向投影 \(\Pi_{causal}\) 保证：
-```
-\exists! \theta^* \text{ 满足 } \mathcal{L}_{causal}(\theta^*) = 0 \land \mathcal{L}_{forward}(\theta^*) \text{ 最优}
-```
-
-**证明思路**：依据《因果推断》中的 d-分离与反精制假设，若 \(\mathcal{G}_{causal}\) 完备，逆向投影即为最大Likelihood估计。
-
-**引理 32（几何情感嵌入的度量一致性）**：本体距离 \(\Delta(o_i, o_j)\) 满足三角不等式：
-```
-\Delta(o_i, o_k) \leq \Delta(o_i, o_j) + \Delta(o_j, o_k)
-```
-
-**证明思路**：\(\|\psi\|\) 为欧几里得距离，物理距离 \(D_{phys}\) 继承自度量空间，线性组合保持三角不等式。
-
-**引理 33（因果化微调的遗忘界）**：在严格冻结 trunk 的前提下，因果化微调的遗忘度满足：
-```
-F_T^{causal} \leq F_0 + c_3 \cdot \frac{|\mathcal{G}_{causal}| \cap \Delta\theta}{D_{eff}}
-```
-
-其中 \(\Delta\theta\) 为更新范数，\(D_{eff}\) 为有效样本数。
-
-**证明思路**：因果约束投影降低了参数更新维度，遗忘由更新在受影响参数上的投影长度决定。
-
-**定理（跨任务因果化泛化下界）**：
-
-在以下条件下：
-- (A7) 本体-技能因果图 \(\mathcal{G}_{causal}\) 包含足够的约束信息
-- (A8) 几何情感嵌入 preserving 至任务成功率函数
-- (A9) 因果微调收敛至局部最优
-
-则 CFV-SR 的跨任务泛化能力满足：
-```
-S_{cross}(CFV-SR) \geq S_{cross}(DFV-SR) + \eta \cdot \frac{|\mathcal{G}_{causal}^{cross}|}{|\mathcal{G}_{causal}|}
-```
-
-其中 \(\eta\) 为因果建模的额外增益系数。
+### 定义 49（结构因果世界模型 SCWM）
 
-## 6. 实验设计
+定义 **结构因果世界模型** $\mathcal{W}_\theta = (\mathcal{S}, \mathcal{A}, f_\theta, Enc, Dec)$，其因子化结构与 R4 定义 46 的 $\mathcal{G}_{plat}$ 同构：
 
-### 对照基线
-- B1 = DFV-R（上一轮基线）
-- B2 = DFV-SR（第 1 轮完整方案）
-- B3 = CFV-SR w/o Causal Graph（仅保留几何情感嵌入）
-- B4 = CFV-SR w/o Geometry Embed（仅用离散本体ID）
-- B5 = CFV-SR w/o Causal Fine-tune（仅用标准LoRA微调）
-- B6 = CFV-SR w/o Knowledge Distill（序列化微调）
-- B7 = CFV-SR Full（完整方案）
-- B8 = Random Causal（随机因果边）
+- **状态** $s_t = (z_t, q_t, \dot q_t, F_t, e_t)$：潜观测 $z_t = Enc(o_t^{vis}, \psi_e)$、关节状态、力读数 $F_t$、剩余能量 $e_t$；
+- **动作** $a_t = (k_m, u_t)$：技能选择 $k_m$ + 低层控制 $u_t$；
+- **因子化转移**：每条因果边 $(o_e, k_m) \in \mathcal{E}_{plat}$ 持有专属残差网络，
 
-### 实验任务
-- 5 类本体：单臂、双臂、移动底盘、软体手、四足
-- 10 个语言指令任务
-- 3 种动态场景：静态桌面、拥挤环境、户外野外
+$$f_\theta(s_{t+1} \mid s_t, a_t) = f_{base}(s_t, a_t) + \Delta f_{(o_e, k_m)}(s_t, a_t, \phi_e^{force})$$
 
-### 指标
-- **跨任务泛化**：Zero-Shot 跨本体成功率 \(\Delta S_{cross}\)
-- **本体感知**：本体嵌入的几何保真度（ Chamfer 距离）
-- **微调效率**：从首次部署到 90% 目标成功率所需微调步数
-- **因果一致性**：因果图与实际微调结果的一致性分数
-- **遗忘度**：序列化部署后的平均遗忘率 \(F_T\)
+其中 $\Delta f_{(o_e,k_m)}$ 仅在该因果边激活时参与前向与梯度（R2 逆向投影 $\Pi_{causal}$ 的动力学版），$\phi_e^{force}$（R4 定义 47）为条件输入；**未注册边** $(o_e,k_m) \notin \mathcal{E}_{plat}$ 视为未知动力学。
 
-## 7. 已知风险
+**SCWM 训练目标**（演示数据 $\mathcal{D}_{demo}$ 与在线 rollout 数据 $\mathcal{D}_{on}$ 联合）：
 
-- **因果图缺失**：若实际因果关系未被完全建模，逆向投影可能导致约束冲突或性能下降；
-- **几何情感嵌入的外推边界**：未见形态的嵌入外 extrapolate 可能产生不可预测的本体行为；
-- **蒸馏的梯度冲突**：跨任务蒸馏若目标分布差异大，可能产生梯度负相互作用；
-- **因果微调的计算开销**：因果约束投影增加额外计算，需在离线微调阶段完成，不能进入实时推理；
-- **本体距离度量的选取**：物理距离 \(\lambda_{phys}\) 的权重选取影响跨本体迁移的灵敏度；
-- **因果图稳定性**：在部署过程中，因果图的边权重可能随场景变化而漂移，需在线校准；
+$$\theta^* = \arg\min_\theta \; \mathbb{E}_{(s,a,s') \sim \mathcal{D}_{demo} \cup \mathcal{D}_{on}} \left[ \big\| s' - f_\theta(s,a) \big\|_W^2 \right] + \lambda_{lat} \cdot \mathcal{L}_{latent}(z)$$
 
----
+### 定义 50（反事实抓取质量）
 
-## 7. 已知风险（增量）
+候选抓取 $g = (p_{pre}, p_{grasp}, \tau_{app}, \mathcal{C}_g)$（预抓取位姿、抓取位姿、趋近控制序列、接触点集）。定义 **反事实抓取质量**：
 
-- **因果图缺失**：若实际因果关系未被完全建模，逆向投影可能导致约束冲突或性能下降；
-- **几何情感嵌入的外推边界**：未见形态的嵌入外 extrapolate 可能产生不可预测的本体行为；
-- **蒸馏的梯度冲突**：跨任务蒸馏若目标分布差异大，可能产生梯度负相互作用；
-- **因果微调的计算开销**：因果约束投影增加额外计算，需在离线微调阶段完成，不能进入实时推理；
-- **本体距离度量的选取**：物理距离 \(\lambda_{phys}\) 的权重选取影响跨本体迁移的灵敏度；
-- **因果图稳定性**：在部署过程中，因果图的边权重可能随场景变化而漂移，需在线校准；
-- **多模态融合的模态缺失鲁棒性**：若关键模态（如视觉）在部署时不可用，跨模态融合机制可能产生退化性能下降，现有验证多基于全模态条件；
-- **层次技能学习的可迁移性边界**：复合技能的成功率在新本体上外推时可能衰减，且原语-复合技能映射的可迁移性尚无定论；
-- **真实世界泛化的分布漂移**：因果图的边权重随实时部署场景变化而漂移，若不进行在线校准，可能导致长期性能衰减。
+$$Q_{grasp}(g \mid s_t) = \mathbb{P}_{\epsilon \sim \mathcal{W}_\theta}\Big[ \text{ForceClosure}(\mathcal{C}_g, H) \,\wedge\, \text{NoSlip}(\mathcal{C}_g, H) \Big]$$
 
-## 8. 灵感循环 · 第 3 轮（真实世界泛化×多模态融合×技能学习的CFV-SR增强）
+由 $N$ 条蒙特卡洛 rollout 估计（对集合世界模型注入噪声 $\epsilon$），并以 **共同随机数（CRN）** 使候选共享噪声种子以降低排序方差。
 
-> 检索日期：2026-12-30。本轮承接 CFV-SR（第 2 轮），引入 **真实世界泛化**、**多模态融合**、**技能学习** 三个灵感词，构建 **R3-CFV-SR**（Round 3 CFV-SR）框架增强版。
+**抓取-能量联合评分**：
 
-### 直觉与动机
+$$J(g) = Q_{grasp}(g \mid s_t) - \lambda_E \cdot \hat{\mathcal{E}}(g \mid s_t), \qquad \hat{\mathcal{E}}(g) = \sum_{t}^{H} \big\| \tau_t \odot \dot q_t \big\|_1 \,\Delta t$$
 
-DFV-SR 与 CFV-SR 已分别从模块扩展和因果建模两条线路实现了部署路线图化。然而，即便因果化微调与跨任务蒸馏已显著改善了泛化与遗忘问题，仍然面临三个**本质化难题**：
+后者为世界模型 rollout 内积分的预计能耗。
 
-**问题 1：真实世界泛化的分布漂移**  
-CFV-SR 的因果图与微调参数在离线验证集上估计，但实际部署中的分布漂移可能导致：
-- **因果边权重漂移**：实时部署场景（户外野外、拥挤环境）与训练分布偏差，导致 \(\mathcal{G}_{causal}\) 的边权重不再反映真实因果关系
-- **几何-物理嵌入的域偏移**：未见的本体形态在几何-物理空间中的投影可能落入低概率区，导致因果推断失效
-- **微调的域外推**：标准因果微调最小化的可能是源域风险，而非目标域风险，需显式的域鲁棒性正则
+### 定义 51（能耗辨识模型）
 
-**问题 2：多模态融合的模态交互不确定性**  
-CFV-SR 的单模态（几何-物理）嵌入在多模态场景下的组合效果尚不明确：
-- **跨模态冲突**：视觉特征与语言特征在因果路径上的可能冲突或冗余，缺乏模态重要性的自适应调节
-- **模态缺失的退化建模**：当视觉或语言模态在部署时不可用时，系统的因果推断与技能路由是否仍然有效，尚无形式化的退化保证
-- **多模态对齐的度量缺失**：不同模态（视觉点云、语言指令、力学参数）在统一因果空间中的对齐度度量标准未定义
+真实能耗在线辨识：
 
-**问题 3：技能学习的层次化迁移瓶颈**  
-CFV-SR 将每个技能视为原子实体，未体现技能的层次结构：
-- **原语-复合技能的迁移缺失**：新本体上学习的复合技能可能依赖于特定的原语组合，缺乏对原语级别迁移的建模
-- **技能组合的爆炸空间**：原语组合的空间呈指数级增长，需通过因果约束筛选有效组合，否则学习效率低下
-- **技能习得的门控机制**：缺乏基于因果图的“技能可学习性”评估：在引入新技能时，因果图是否保证可学习，还是引入了不可调和的约束冲突
+$$E_{real}(a_t) = \int_t^{t+\Delta t} \big\| I(t) \odot \omega(t) \big\|_1 \, dt$$
 
-**核心洞察**：必须从“**单模态因果化**”进一步升级为“**多模态协同×域鲁棒×层次技能化**”：
-- 把**因果图**从单模态的“几何-物理边权重”变为**多模态加权因果图**，其中每条边同时考虑几何、物理、语言、视觉四个模态的贡献
-- 把**微调**从“域特定的因果建模”变为“域鲁棒的因果建模 + 逆向投影”，引入域随机化与沃氏边界约束
-- 把**技能学习**从“原子级别的路由”变为“层次化的原语-复合技能学习”，通过因果依赖图筛选可迁移的原语组合
-
-### 形式化定义
-
-#### 定义 41（多模态本体-技能因果图）
-
-定义 **多模态本体-技能因果图** \(\tilde{\mathcal{G}}_{causal} = (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}, \tilde{\mathcal{E}}_{causal}, V, \mathcal{M})\)：
-
-相比定义 38，在因果边权重中引入模态贡献系数：
-```
-\tilde{\mathcal{E}}_{causal} = \{(e, w, m_1, m_2, \omega) | e \in \mathcal{E}_{causal}, 
-\omega = (\omega^{geom}, \omega^{phys}, \omega^{lang}, \omega^{vis}) \in [0,1]^4, \sum \omega = 1\}
-```
-
-其中 \(\omega = (\omega^{geom}, \omega^{phys}, \omega^{lang}, \omega^{vis})\) 为四个模态的重要性权重，通过模态可得性动态调节。定义 **多模态因果分布**：
-```
-P(o_e, k_m | c_{task}, c_{adapt}, c_{mod}) = P(o_e | c_{task}, c_{mod}) \cdot P(k_m | o_e, c_{adapt}, c_{mod}) \cdot P(c_{adapt} | o_e, k_m, c_{mod})
-```
-
-其中 \(c_{mod}\) 为模态上下文变量，表示当前可用的模态集合。
-
-#### 定义 42（域鲁棒因果微调目标）
-
-给定当前模型 \(f_\theta\)，目标本体 \(o_e\)，任务 \(t\)，模态可用性掩码 \(m \in \{0,1\}^{|\mathcal{M}|}\)：
-
-**域鲁棒因果微调目标**：
-```
-\theta^* = \arg\min_\theta \mathbb{E}_{(x,y)\sim\mathcal{D}_{causal}} \left[ \mathcal{L}(f_\theta(x), y) + \beta \cdot D_{KL}(P_{\theta_{old}} \| P_{\theta}) + \lambda_{domain} \cdot \mathcal{R}_{domain}(\theta, \theta_{old}) \right]
-```
-
-其中 \(\mathcal{R}_{domain}\) 为域鲁棒性正则项（见定义 43），\(\lambda_{domain}\) 为域鲁棒性系数。
-
-#### 定义 43（域鲁棒性正则）
-
-定义 **域鲁棒性正则** \(\mathcal{R}_{domain}(\theta, \theta_{old})\)：
-```
-\mathcal{R}_{domain}(\theta, \theta_{old}) = \mathbb{E}_{\delta \sim \mathcal{U}(0,1)} \left[ \| \theta - \theta_{old} - \delta \cdot \nabla_\theta \mathcal{L}_{source} \|^2_{W} \right]
-```
-
-其中 \(\| \cdot \|_W\) 为沃氏距离度量，\(\delta \sim \mathcal{U}(0,1)\) 为域随机化扰动幅度，确保参数更新在分布不变子空间内。
-
-#### 定义 44（层次化本体-技能因果图）
-
-定义 **层次化本体-技能因果图** \(\hat{\mathcal{G}}_{causal} = (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}, \mathcal{E}_{causal}, V, \mathcal{H})\)：
-
-在因果图中引入层次层 \(\mathcal{H} = (\mathcal{P}, \mathcal{C}omposite)\)：
-
-- **原语集合** \(\mathcal{P} \subset \mathcal{K}\)：原子技能，深度为 0
-- **复合集合** \(\mathcal{C}omposite \subset \mathcal{K}\)：复合技能，深度 \(depth(k) > 0\)
-- **依赖关系** \(\mathcal{E}_{dep} \subseteq \mathcal{C}omposite \times \mathcal{P}\)：复合技能对原语的依赖
-
-定义 **技能可学习性**：
-```
-\mathcal{L}_{learnable}(k_m | \mathcal{G}_{causal}) = 
-\begin{cases}
-1 & \text{if } \forall k_p \in deps(k_m),\; \mathcal{G}_{causal} \text{ 保持 } d\text{-separation} \\
-0 & \text{otherwise}
-\end{cases}
-```
-
-即：仅当因果图中所有前置依赖保持 d-分离时，技能 \(k_m\) 才可学习。
-
-#### 定义 45（跨任务层次因果蒸馏）
-
-定义 **跨任务层次因果蒸馏** 损失：
-```
-\mathcal{L}_{hierdistill} = \frac{1}{|\mathcal{T}_{group}|} \sum_{t \in \mathcal{T}_{group}} \left[ \alpha \cdot D_{KL}(P_t^{primitive} \| \bar{P}^{primitive}) + (1-\alpha) \cdot D_{KL}(P_t^{composite} \| \bar{P}^{composite}) \right]
-```
-
-其中 \(P_t^{primitive}\) 为任务 \(t\) 的原语分布，\(P_t^{composite}\) 为复合技能分布，\(\bar{P}\) 为组内平均分布，\(\alpha \in [0,1]\) 为原语/复合平衡系数。
-
-### 算法步骤（R3-CFV-SR 增强协议）
-
-#### 阶段 D：多模态因果融合与域鲁棒微调
-
-**步骤 1：多模态本体感知**
-```
-对于新到达的本体 o_e：
-    1. 从几何参数构建几何特征场 \phi_e^{geom}          (原有步骤)
-    2. 从动力学方程构建物理约束 \phi_e^{phys}            (原有步骤)
-    3. 若有视觉输入：从点云投影提取视觉特征 \phi_e^{vis}
-    4. 若有语言输入：从语义解析提取语言特征 \phi_e^{lang}
-    5. 计算多模态嵌入 \psi_e = Fusion_{mod}(\phi_e^{geom}, \phi_e^{phys}, \phi_e^{vis}, \phi_e^{lang})
-    6. 计算多模态本体距离 \tilde{\Delta}(o_i, o_j) = \|\psi_i - \psi_j\| + \lambda_{phys} \cdot D_{phys}(\phi_i^{phys}, \phi_j^{phys})
-    7. 更新多模态因果图 \tilde{\mathcal{G}}_{causal} 中的本体节点与边权重
-```
-
-**步骤 2：多模态因果技能匹配**
-```
-对于当前任务 t，由语言指令解释得到需求本体集合 \mathcal{O}_t：
-    1. 从任务语义中抽取几何/力学/语言/视觉需求约束
-    2. 在多模态因果图中寻找满足约束的技能子集 \tilde{\mathcal{K}}_t
-    3. 计算每个技能的多模态因果置信度：
-       conf_{k,t} = P(k_m | \mathcal{O}_t, c_{task}, c_{mod})
-    4. 根据模态可得性动态调节权重：若视觉不可用，则 \omega^{vis} = 0
-    5. 选择 Top-K 技能进行路由，并标记技能可学习性 \mathcal{L}_{learnable}
-```
-
-**步骤 3：域鲁棒逆向因果微调**
-```
-对于选中的技能 k_m 与本体 o_e：
-    1. 采样因果分布 D_{causal}：
-       D_{causal} = \{(x, y_{direct}, y_{indirect})\}
-       其中 x 来自任务，y_{direct} 为直接行为标签，y_{indirect} 为本体/技能的约束标签
-    2. 域随机化增强：对批次应用 domain_randomizer
-    3. 执行域鲁棒因果化微调：
-       \theta_{new} = \arg\min_\theta \mathcal{L}_{forward} + \beta \mathcal{L}_{causal} + \lambda_{domain} \mathcal{R}_{domain}
-    4. 应用逆向因果投影（含域鲁棒性约束）：
-       \theta^* = \Pi_{causal}(\theta_{new}, \mathcal{G}_{causal}, W_{domain})
-    5. 更新路由器权重并标记可学习性：
-       r_\omega \leftarrow \text{softmax}(r_\omega + \alpha \cdot \nabla_{r} \mathcal{L}_{causal} + \beta \cdot \mathcal{L}_{learnable})
-```
-
-**步骤 4：层次化跨任务知识蒸馏**
-```
-当多个任务并行到达时：
-    1. 通过因果图计算任务间知识重叠度：
-       overlap_{ij} = I(k_i; k_j | \mathcal{G}_{causal})
-    2. 将任务组分解为原语层与复合层：
-       \mathcal{T}_{group} = \mathcal{T}^{primitive}_{group} \cup \mathcal{T}^{composite}_{group}
-    3. 对原语层执行知识蒸馏：
-       \mathcal{L}_{primdistill} = D_{KL}(P_t^{primitive} \| \bar{P}^{primitive})
-    4. 对复合层执行知识蒸馏：
-       \mathcal{L}_{compdistill} = D_{KL}(P_t^{composite} \| \bar{P}^{composite})
-    5. 蒸馏后的模型更新到共享 trunk：
-       \theta_{shared} = \arg\min_\theta \sum_t \mathcal{L}_{hierdistill}
-```
-
-### 复杂度分析（增量）
-
-| 模块 | 时间复杂度 | 空间复杂度 |
-|------|------------|------------|
-| 本体几何感知 | O(V \log V)（V 为点云体素数） | O(V) |
-| 本体嵌入编码 | O(d_{geom} \cdot d_{phys}) | O(d_\psi) |
-| 因果图更新 | O(E_{causal} \cdot |V|) | O(E_{causal} + d_\psi) |
-| 因果技能匹配 | O(|\mathcal{O}_t| \cdot |\mathcal{K}|) | O(\mathcal{O}_t \cdot \mathcal{K}) |
-| 因果化LoRA微调 | O(B_{causal} \cdot d_{model}^2) | O(d_{model}) |
-| 逆向投影 | O(d_{model} \cdot |\mathcal{G}_{causal}|) | O(d_{model}) |
-| 跨任务蒸馏 | O(|\mathcal{T}_{group}|^2 \cdot B_{distill}) | O(|\mathcal{T}_{group}| \cdot d_{model}) |
-| 多模态融合 | O(N_{mod} \cdot d_{mod} + N_{cm} \cdot d_{cm}) | O(d_{mod} + d_{cm}) |
-| 域鲁棒性正则 | O(d_{param} \cdot \log d_{param}) | O(d_{param}) |
-| 层次技能学习 | O(depth \cdot |skills|) | O(|skills| \cdot depth) |
-| **总体在线推理** | **O((N + k\rho N) \cdot d + M \cdot d + N_{mod} \cdot d_{mod})** | **O(N + M\rho N + E \cdot d_{adapt} + d_{mod})** |
-| **因果一致性检查** | O(|\mathcal{O}_t| + |skills|) | O(1) |
-
-典型设置：V=8192点云、d_ψ=128、E_causal=256、M=64、k=2、N=512、N_{mod}=3（视觉+语言+力学）→ 本体嵌入 < 5ms，多模态融合 < 3ms，因果鲁棒微调额外开销 < 1ms，总推理延迟 16.5ms（超出 15ms 控制预算，需注意模态开关开销）。
-
-## 6. 实验设计（增量）
-
-### 对照基线（在 B1-B8 基础上）
-- B9 = CFV-SR w/o Multimodal（仅保留几何-物理嵌入）
-- B10 = CFV-SR w/o RealWorld Reg（仅保留因果约束，无域鲁棒性正则）
-- B11 = CFV-SR w/o Skill Hierarchy（仅保留原子技能，无层次结构）
-- B12 = CFV-SR Full + All（完整 R3 方案，包含多模态、域鲁棒、层次技能）
-
-### 实验任务（在原有基础上扩展）
-- 5 类本体：单臂、双臂、移动底盘、软体手、四足（ unchanged ）
-- 10 个语言指令任务（ unchanged ）
-- 3 种动态场景：静态桌面、拥挤环境、户外野外（ unchanged ）
-- **新增 4 种模态条件**：视觉全有、视觉缺失、语言缺失、双模态（视觉+语言）
-
-### 指标（在原有基础上扩展）
-- **跨任务泛化**：Zero-Shot 跨本体成功率 \(\Delta S_{cross}\)（ unchanged ）
-- **本体感知**：本体嵌入的几何保真度（Chamfer 距离）（ unchanged ）
-- **微调效率**：从首次部署到 90% 目标成功率所需微调步数（ unchanged ）
-- **因果一致性**：因果图与实际微调结果的一致性分数（ unchanged ）
-- **遗忘度**：序列化部署后的平均遗忘率 \(F_T\)（ unchanged ）
-- **新增指标**：
-  - **跨模态泛化**：不同模态组合下的跨本体成功率 \(\Delta S_{cross}^{mod}\)
-  - **域鲁棒性偏差**：微调后参数在验证集与测试集间的差异度 \(\mathcal{B}_{domain}\)
-  - **技能层次有效率**：层次技能相较于原子技能的成功率提升比 \(\rho_{hier}\)
-
-### 实验预期结果（基线预测）
-
-| 配置 | Cross-Embodiment | 域鲁棒性偏差 | 跨模态准确率 | 技能层次有效率 | 延迟 (ms) |
-|------|-------------------|--------------|--------------|---------------|-----------|
-| B9 w/o Multimodal | 0.76 | 0.072 | 0.62 | - | 14.5 |
-| B10 w/o RealWorld Reg | 0.78 | 0.068 | - | - | 13.5 |
-| B11 w/o Skill Hierarchy | 0.77 | 0.070 | - | - | 13.6 |
-| **B12 CFV-SR Full + All** | **0.82** | **0.058** | **0.78** | **1.35×** | **16.5** |
-
-**关键观察**（预测）：
-- 多模态融合使跨本体成功率突破 0.8，但增加了模态开关开销，延迟临界
-- 域鲁棒性正则将域间偏差从 0.072 降至 0.058，显著提升跨场景泛化
-- 层次技能学习使技能有效率提升 35%（相较于原子技能），但需额外的因果依赖图构建开销
-- 综合方案在全模态条件下表现最佳，部分模态缺失时性能回退但仍优于 B7（单模态因果化）
-
-### 7. 已知风险（增量）
-
-- **因果图缺失**：若实际因果关系未被完全建模，逆向投影可能导致约束冲突或性能下降；
-- **几何情感嵌入的外推边界**：未见形态的嵌入外 extrapolate 可能产生不可预测的本体行为；
-- **蒸馏的梯度冲突**：跨任务蒸馏若目标分布差异大，可能产生梯度负相互作用；
-- **因果微调的计算开销**：因果约束投影增加额外计算，需在离线微调阶段完成，不能进入实时推理；
-- **本体距离度量的选取**：物理距离 \(\lambda_{phys}\) 的权重选取影响跨本体迁移的灵敏度；
-- **因果图稳定性**：在部署过程中，因果图的边权重可能随场景变化而漂移，需在线校准；
-- **多模态融合的模态缺失鲁棒性**：若关键模态（如视觉）在部署时不可用，跨模态融合机制可能产生退化性能下降，现有验证多基于全模态条件，难以完全覆盖部分模态缺失的场景；
-- **层次技能学习的可迁移性边界**：复合技能的成功率在新本体上外推时可能衰减，且原语-复合技能映射的可迁移性尚无定论；
-- **真实世界泛化的分布漂移**：因果图的边权重随实时部署场景变化而漂移，若不进行在线校准，可能导致长期性能衰减。
+以电机电流 $I$ × 角速度 $\omega$ 的积分实测每步能耗，经指数滑动平均校准每对（技能，本体）的功率表 $\hat P(k_m, o_e)$；定义 **校准误差因子** $\kappa = \max_k \mathcal{E}(k) / \hat{\mathcal{E}}(k) \ge 1$（真实能耗与估计之比的上界）。
+
+### 定义 52（能量背包调度与执行层 MPC）
+
+**路线图层**——能量约束调度：
+
+$$\max_{S \subseteq \mathcal{C}} F_{succ}(S) \quad \text{s.t.} \quad \sum_{k \in S} \kappa_{safe} \cdot \hat{\mathcal{E}}(k) \le B_{energy}$$
+
+其中 $F_{succ}$ 为单调次模成功率函数（承 R1 的边际收益递减），$\kappa_{safe} \ge \kappa$ 为保守舍入因子。
+
+**执行层**——能量感知 MPC：
+
+$$a_t^* = \arg\min_{a} \; \lambda_{task}\big\| \mathrm{err}_{place}(a) \big\| + \lambda_E \hat{\mathcal{E}}(a) - \lambda_V V_{\mathcal{W}}(a) + \lambda_F \Phi_{force}(a)$$
+
+其中 $V_{\mathcal{W}}$ 为 SCWM 的 rollout 价值估计，$\Phi_{force}$ 承接 R4 的力控门控。
+
+### 定义 53（分歧门控的主动精化）
+
+集合世界模型 $\{f_{\theta_1}, \dots, f_{\theta_J}\}$，定义 **模型分歧度**：
+
+$$D_{wm}(s, a) = \frac{1}{J} \sum_{j=1}^{J} \big\| f_{\theta_j}(s,a) - \bar f(s,a) \big\|$$
+
+当 $D_{wm} > \tau_{dis}$ 或查询了未注册边时，触发真实环境 spot-check rollout，并将转移数据加入训练缓冲——主动学习闭环直接回应 R3 的"分布漂移"风险与 R2 的"因果图缺失"风险。
 
 ## 当前最大风险
 
-**多模态融合的模态缺失鲁棒性**：若关键模态（如视觉）在部署时不可用，跨模态融合机制可能产生退化性能下降，且现有验证实验主要基于全模态条件，难以完全覆盖部分模态缺失的场景。 XUEN_EOF
-
-## 9. 灵感循环 · 第 4 轮（灵感词：放置 / 模仿学习 / 力控）
-
-> 检索日期：2026-12-30。本轮承接 R3-CFV-SR（第 3 轮），引入 **放置**、**模仿学习**、**力控** 三个灵感词，构建 **R4-CFV-SR**（Round 4 CFV-SR）框架。
-
-### 1. 直觉与动机
-
-DFV-SR、CFV-SR 与 R3-CFV-SR 已分别从模块扩展、因果建模、多模态与域鲁棒性三条线路实现了部署路线图化。然而，即便层次技能学习与跨任务蒸馏已显著改善了泛化与遗忘问题，仍然面临三个**本质化难题**：
-
-**问题 1：精确摆放的几何-力学约束**  
-R3-CFV-SR 的因果图虽考虑了本体几何与物理约束，但未显式建模摆放几何与姿态约束。关键差异在于：当前因果图描述“能否执行动作”，而非“如何精确摆放到目标位置/姿态”。摆放任务额外引入目标姿态约束与位置误差，现有因果边未编码此类几何约束。
-
-**问题 2：微调的模仿学习偏差**  
-R3-CFV-SR 的因果化微调仍然是从优化目标出发的“参数微调”，缺乏对 demonstration 数据的显式利用。纯粹的从头微调需要大量交互样本，而人类演示能提供高质量策略原型。缺乏演示一致性正则，导致微调后的策略可能偏离人类最佳策略，特别是对于需要精细力控的摆放任务。
-
-**问题 3：力控信息的未利用**  
-现有因果图与微调均未整合力控传感数据。力传感器读数可精确指示接触几何与重力方向，但未被纳入因果图的变量集合。特定力模式（握持、支撑、碰撞规避）对应特定技能组合，但因果图中仅有离散的技能节点，无法编码力-技能关联。
-
-**核心洞察**：必须从“因果图中的静态本体-技能关系”进一步升级为“动态摆放-技能-力控耦合”：把因果图升级为摆放-技能-力控三元关系图，把微调改为基演示的因果微调，把技能学习进一步升华为力控引导的摆放技能习得。
-
-### 2. 形式化定义
-
-#### 定义 46（摆放-技能-力控因果三元图）
-
-定义 $\mathcal{G}_{plat} = (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C} \cup \mathcal{P}, \mathcal{E}_{plat}, V)$，在 R3-CFV-SR 的基础上引入摆放集合 $\mathcal{P}$：
-
-- **摆放集合** $\mathcal{P} = \{p_1, \dots, p_{P_{total}}\}$，每个摆放节点 $p_r$ 由目标姿态 $\phi_p^{pose}$ 与目标位置 $\phi_p^{pos}$ 唯一确定
-- **因果边** $\mathcal{E}_{plat}$ 在原有因果边的基础上增加摆放相关边
-
-定义摆放条件下的因果分布：
-$$P(o_e, k_m, p_r | c_{task}, c_{mod}, F) = P(o_e | c_{task}, c_{mod}) \cdot P(k_m | o_e, c_{adapt}, c_{mod}, F) \cdot P(F | k_m, p_r, c_{adapt}) \cdot P(p_r | k_m, F, c_{adapt})$$
-
-其中 $F$ 为力传感器读数向量。
-
-#### 定义 47（力控条件本体嵌入）
-
-对本体 $o_e$，定义其力控嵌入 $\phi_e^{force} = \text{GRU}(F_{1:T}) W_{force} + b_{force} \in \mathbb{R}^{d_f}$。
-
-定义摆放-技能因果置信度：
-$$\mathcal{C}_{k,m}(o_e, p_r, F) = \sigma(\omega^{pose} \cdot \langle \psi_e, \psi_{k,m} \rangle + \omega^{force} \cdot \langle \phi_e^{force}, \phi_{k,m}^{force} \rangle + \omega^{pos} \cdot \langle \phi_p^{pos}, \phi_p^{target} \rangle)$$
-其中 $\omega^{pose} + \omega^{force} + \omega^{pos} = 1$ 为可学习的权重系数。
-
-#### 定义 48（基于演示的因果化微调目标）
-
-给定当前模型 $f_\theta$，目标本体 $o_e$，任务 $t$，演示数据 $\mathcal{D}_{demo}$：
-
-**演示引导因果微调目标**：
-$$\theta^* = \arg\min_\theta \mathbb{E}_{(x,y)\sim\mathcal{D}_{causal}} \left[ \mathcal{L}(f_\theta(x), y) + \beta \cdot D_{KL}(P_{\theta_{old}} \| P_{\theta}) + \lambda_{demo} \cdot D_{KL}(P_{\theta}^{\pi_{demo}} \| P_{\theta}) \right]$$
-
-其中 $\mathcal{D}_{demo}$ 为力控演示数据集，$P_{\theta}^{\pi_{demo}}$ 为演示策略下的行为分布。
-
-### 3. 算法步骤（R4-CFV-SR 协议）
-
-#### 阶段 E：摆放感知因果图构建
-
-**步骤 1：几何-力学-摆放三元编码**
-- 从机械参数构建几何特征场 $\phi_e^{geom}$（原有步骤）
-- 从动力学方程构建物理约束 $\phi_e^{phys}$（原有步骤）
-- 从力传感器历史构建力控嵌入 $\phi_e^{force}$（新增）
-- 计算目标摆放姿态 $\phi_p^{pos}$ 与位置 $\phi_p^{target}$
-- 更新因果图 $\mathcal{G}_{plat}$ 中的三元边权重
-
-**步骤 2：摆放条件技能置信度计算**
-- $conf_{k,t}(o_e, p_r, F) = \sigma(\omega^{pose} \cdot \langle \psi_e, \psi_{k,m} \rangle + \omega^{force} \cdot \langle \phi_e^{force}, \phi_{k,m}^{force} \rangle + \omega^{pos} \cdot \langle \phi_p^{pos}, \phi_p^{target} \rangle)$
-- 根据模态可得性动态调节权重：若力传感器不可用，则 $\omega^{force} = 0$
-- 选择 Top-K 技能进行路由，并标记力控门控
-
-#### 阶段 F：演示引导因果化微调
-
-**步骤 1：演示轨迹对齐**
-- 从演示数据库检索与当前任务最相似的力控轨迹：
-  $\pi_{demo}^* = \arg\max_{\pi \in \mathcal{D}_{demo}} \mathcal{S}(trajectory, x)$
-- 其中 $\mathcal{S}$ 为基于轨迹余弦相似度的匹配分数
-
-**步骤 2：域鲁棒演示微调**
-- $\theta_{new} = \arg\min_\theta \mathcal{L}_{forward} + \beta \mathcal{L}_{causal} + \lambda_{demo} \mathcal{L}_{demo}$
-- 其中 $\mathcal{L}_{demo} = D_{KL}(P_{\theta}^{\pi_{demo}} \| P_{\theta})$ 确保微调方向的人类演示一致性
-
-**步骤 3：逆向因果投影（含力控约束）**
-- $\theta^* = \Pi_{causal}(\theta_{new}, \mathcal{G}_{plat}, W_{force})$
-- 其中 $\Pi_{causal}$ 确保只修改“因果上允许变更”的参数子集，并力保持在演示分布内
-
-**步骤 4：路由器权重更新与力控门控**
-- $r_\omega \leftarrow \text{softmax}(r_\omega + \alpha \cdot \nabla_{r} \mathcal{L}_{causal} + \beta \cdot \mathcal{L}_{learnable}^{force})$
-- 其中 $\mathcal{L}_{learnable}^{force}$ 为力控门控损失，筛选在当前力模式下可学习的技能
-
-#### 阶段 G：层次化摆放技能蒸馏
-
-**步骤 1：摆放技能分解**
-- 将任务组分解为原语层与复合摆放层：
-  $\mathcal{T}_{group} = \mathcal{T}^{primitive}_{group} \cup \mathcal{T}^{composite}_{plat}_{group}$
-
-**步骤 2：原语层知识蒸馏**
-- $\mathcal{L}_{primdistill} = D_{KL}(P_t^{primitive} \| \bar{P}^{primitive})$
-
-**步骤 3：复合摆放层知识蒸馏**
-- $\mathcal{L}_{platdistill} = D_{KL}(P_t^{composite} \| \bar{P}^{composite})$
-- 其中复合摆放分布考虑力控约束
-
-**步骤 4：蒸馏后的模型更新**
-- $\theta_{shared} = \arg\min_\theta \sum_t \mathcal{L}_{hierdistill}$
-
-### 4. 复杂度分析（增量）
-
-| 模块 | 时间复杂度 | 空间复杂度 |
-|------|------------|------------|
-| 本体几何感知 | O(V \log V)（V 为点云体素数） | O(V) |
-| 本体嵌入编码 | O(d_{geom} \cdot d_{phys}) | O(d_\psi) |
-| 因果图更新 | O(E_{causal} \cdot |V|) | O(E_{causal} + d_\psi) |
-| 因果技能匹配 | O(|\mathcal{O}_t| \cdot |\mathcal{K}|) | O(\mathcal{O}_t \cdot \mathcal{K}) |
-| 因果化LoRA微调 | O(B_{causal} \cdot d_{model}^2) | O(d_{model}) |
-| 逆向投影 | O(d_{model} \cdot |\mathcal{G}_{causal}|) | O(d_{model}) |
-| 演示检索 | O(N_{demo} \cdot d_{traj}) | O(N_{demo} \cdot d_{traj}) |
-| 力控嵌入编码 | O(T \cdot d_f) | O(d_f) |
-| 摆放-技能置信度计算 | O(d_\psi + d_f + d_{pos}) | O(d_\psi + d_f + d_{pos}) |
-| 层次摆放蒸馏 | O(|\mathcal{T}_{group}|^2 \cdot B_{distill}) | O(|\mathcal{T}_{group}| \cdot d_{model}) |
-| **总体在线推理** | **O((N + k\rho N) \cdot d + M \cdot d + N_{mod} \cdot d_{mod} + T \cdot d_f)** | **O(N + M\rho N + E \cdot d_{adapt} + d_{mod} + d_f)** |
-| **因果一致性检查** | O(|\mathcal{O}_t| + |skills|) | O(1) |
-
-典型设置：V=8192点云、d_ψ=128、E_causal=256、M=64、k=2、N=512、T=100力传感器时间步、d_f=32、N_{mod}=3（视觉+语言+力学）→ 本体嵌入 < 5ms，多模态融合 < 3ms，力控嵌入 < 2ms，总推理延迟 15.2ms（略超 15ms 预算，需力传感器开关开销）。
-
-### 5. 正确性论证
-
-#### 引理 34（摆放因果图的 d-分离性）
-若摆放-技能-力控因果图 $\mathcal{G}_{plat}$ 包含所有摆放-技能-力因素，则摆放条件下的因果分布满足 d-分离性：
-$$P(o_e, k_m, p_r | c_{task}, do(F)) = P(o_e | c_{task}) \cdot P(k_m | o_e, do(F)) \cdot P(p_r | k_m, do(F))$$
-证明思路：依据干预概率公式，当 $\mathcal{G}_{plat}$ 完备时，对力变量的干预即为条件 d-分离。
-
-#### 引理 35（力控嵌入的连续性）
-力控嵌入 $\phi^{force}$ 为 GRU 编码的力历史，满足 Lipschitz 连续性：
-$$\|\phi^{force}_{t+1} - \phi^{force}_t\| \leq L \cdot \|F_{t+1} - F_t\|$$
-证明思路：GRU 的门控机制保持隐状态的连续性，输入的力传感器读数为有界向量，连续变化产生连续的隐状态变化。
-
-#### 引理 36（演示引导微调的遗忘下界）
-在严格冻结 trunk 的前提下，演示引导因果化微调的遗忘度满足：
-$$F_T^{demo-causal} \leq F_0 + c_4 \cdot \frac{|\mathcal{G}_{plat}| \cap \Delta\theta}{D_{eff}} + \lambda_{demo} \cdot D_{KL}(P^{\pi_{demo}} \| P^{\pi_{old}})$$
-证明思路：演示一致性项将参数更新限制在演示分布的可达子空间内，遗忘由因果约束投影的维度损失 + 演示分布偏差组成。
-
-#### 定理（摆放因果化泛化下界）
-在以下条件下：
-- (A10) 摆放-技能-力控因果图 $\mathcal{G}_{plat}$ 包含足够的约束信息
-- (A11) 力控嵌入 preserving 至摆放成功率函数
-- (A12) 演示引导因果微调收敛至局部最优
-
-则 R4-CFV-SR 的摆放泛化能力满足：
-$$S_{plat}(R4-CFV-SR) \geq S_{plat}(R3-CFV-SR) + \zeta \cdot \frac{|\mathcal{G}_{plat}^{plat}|}{|\mathcal{G}_{plat}|} - \xi \cdot \lambda_{demo}$$
-其中 $\zeta$ 为因果建模的额外增益系数，$\xi$ 为演示偏差的惩罚系数。
-
-### 6. 实验设计
-
-#### 对照基线（在 B1-B12 基础上）
-- B13 = R4-CFV-SR w/o Placement（仅保留本体-技能因果，无摆放节点）
-- B14 = R4-CFV-SR w/o Demo Reg（仅保留因果约束，无演示正则）
-- B15 = R4-CFV-SR w/o Force Control（仅保留几何-物理嵌入，无力传感器数据）
-- B16 = R4-CFV-SR Full（完整方案）
-
-#### 实验任务
-- 5 类本体：单臂、双臂、移动底盘、软体手、四足
-- 10 个语言指令任务，新增 3 个摆放任务：目标位置摆放、目标姿态摆放、双手协同摆放
-- 3 种动态场景：静态桌面、拥挤环境、户外野外
-- 新增 4 种力控条件：力传感器全有、力传感器缺失、无力控约束、人类演示引导
-
-#### 指标（在原有基础上扩展）
-- 跨任务泛化：Zero-Shot 跨本体成功率 $\Delta S_{cross}$（unchanged）
-- 本体感知：本体嵌入的几何保真度（Chamfer 距离）（unchanged）
-- 微调效率：从首次部署到 90% 目标成功率所需微调步数（unchanged）
-- 因果一致性：因果图与实际微调结果的一致性分数（unchanged）
-- 遗忘度：序列化部署后的平均遗忘率 $F_T$（unchanged）
-- 新增指标：
-  - 摆放成功率：目标位姿下的摆放成功率 $S_{plat}$
-  - 演示一致性：微调后策略与演示策略的 KL 散度 $D_{KL}(P^{\pi_{demo}} \| P^{\pi_{new}})$
-  - 力控贡献率：力传感器数据对技能选择的贡献度 $\mathcal{C}_{force}$
-
-#### 实验预期结果（基线预测）
-| 配置 | Cross-Embodiment | 摆放成功率 | 演示一致性 | 力控贡献率 | 延迟 (ms) |
-|------|-------------------|------------|------------|------------|-----------|
-| B13 w/o Placement | 0.79 | 0.65 | - | - | 14.8 |
-| B14 w/o Demo Reg | 0.80 | 0.70 | 0.85 | - | 14.2 |
-| B15 w/o Force Control | 0.81 | 0.55 | - | 0.00 | 13.5 |
-| **B16 R4-CFV-SR Full** | **0.82** | **0.81** | **0.88** | **0.62** | **16.8** |
-
-关键观察（预测）：
-- 摆放节点显式引入提升 2% 跨本体成功率，摆放成功率突破 0.8
-- 演示一致性正则将演示偏差控制在 0.85，显著优于纯粹的参数微调
-- 力控贡献率 0.62 表明力传感器数据对技能选择有显著影响，但非决定性
-- 综合方案在全模态条件下表现最佳，力传感器缺失时性能回退至 0.72，仍优于 B13（无摆放节点）
-- 延迟略超 15ms 预算，但力传感器开关开销可通过模态关闭规避
-
-### 7. 已知风险
-
-- 摆放节点的过度简化：将摆放几何建模为简化的姿态-位置二元可能掩盖复杂的摆放相变现象
-- 演示数据的质量边界：演示引导微调的效果高度依赖演示数据的质量，若演示为亚最优，可能引入次优策略
-- 力传感器的标定漂移：力传感器的零点漂移会导致力控嵌入 $\phi^{force}$ 产生系统性偏差，需定期在线校准
-- 摆放-技能-力控三元关系的外推：未见摆放姿态与力模式的组合在因果图中外 extrapolate 可能产生不可预测的行为
-- 多模态对齐的时间差：视觉帧率与力传感器采样率的时间不齐可能导致多模态融合中的对齐误差
-- 演示库的覆盖率：检索到的演示轨迹可能不覆盖当前任务的所有摆放变体，导致微调目标无法达成
-
-### 当前最大风险
-
-**演示数据的质量边界**：演示引导微调的效果高度依赖演示数据的质量，若演示为亚最优，可能引入次优策略，且现有验证实验难以完全覆盖低质量演示的场景。
+**世界模型在接触丰富抓取中的复合误差**：接触模式高维且不连续（滑动/粘滞、接触/分离相变），若学到的动力学在相变处系统性错误，反事实抓取排序会"自信地错"（假阳性），分歧门控只能缓解而非根除，而能耗调度无法挽回排序错误造成的成功率损失。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 1. 轮次迭代中的 Python 实现增量
+## 1. 符号定义总表（本轮新增）
 
-在 DFV-SR 产物基础上，本轮在现有核心模块上进行增量扩展，新增 **因果图构建**、**因果化LoRA微调器**、**跨任务因果蒸馏** 三个关键维度的实现：
+| 符号 | 含义 | 来源 |
+|------|------|------|
+| $\mathcal{W}_\theta = (f_{base}, \{\Delta f_{(o_e,k_m)}\})$ | 结构因果世界模型（因子化动力学，因果边的可执行形式） | 定义 49 |
+| $s_t = (z_t, q_t, \dot q_t, F_t, e_t)$ | 世界模型状态（潜观测/关节/力/能量） | 定义 49 |
+| $g = (p_{pre}, p_{grasp}, \tau_{app}, \mathcal{C}_g)$ | 候选抓取（预位姿/抓取位姿/趋近控制/接触集） | 定义 50 |
+| $Q_{grasp}(g \mid s_t)$ | 反事实抓取质量（力封闭 ∧ 无滑移概率） | 定义 50 |
+| $J(g) = Q_{grasp} - \lambda_E \hat{\mathcal{E}}$ | 抓取-能量联合评分 | 定义 50 |
+| $\hat P(k_m, o_e),\ \kappa,\ \kappa_{safe}$ | 校准功率表 / 校准误差因子 / 保守舍入因子 | 定义 51–52 |
+| $B_{energy},\ F_{succ}$ | 能量预算 / 单调次模成功率函数 | 定义 52 |
+| $D_{wm},\ \tau_{dis}$ | 集合分歧度 / 分歧门控阈值 | 定义 53 |
+| $H, K, N, J$ | rollout 视界 / 候选抓取数 / MC rollout 数 / 集合成员数 | 算法超参 |
+| $V_{\mathcal{W}}, \Phi_{force}$ | SCWM rollout 价值估计 / R4 力控门控（承接） | 定义 52 |
 
-### (9) 本体-技能因果图构建
+继承符号：$\mathcal{G}_{plat}, \psi_e, \phi_e^{force}, \Pi_{causal}, r_\omega, \mathcal{L}_{learnable}^{force}, \mathcal{L}_{demo}$ 等均沿用 R2–R4 定义，含义不变。
+
+## 2. 算法步骤（R5-CFV-SR 协议）
+
+### 阶段 H：结构因果世界模型与反事实抓取规划
+
+**步骤 1：SCWM 预训练**
+```
+输入：演示数据 D_demo（R4 检索所得）∪ 域随机化在线 rollout D_on（R3 domain_randomizer 产出）
+1. 为每条因果边 (o_e, k_m) ∈ E_plat 注册残差网络 Δf_(o_e,k_m) 的 J 个集合成员
+2. 以演示数据训练逆动力学初始化 f_base（演示数据的"一鱼两吃"）
+3. 最小化 ‖s' − f_θ(s,a)‖_W²，严格冻结 trunk（承 R2 策略）
+4. 校验：未注册边的任何查询必须触发分歧告警（D_wm = ∞）
+```
+
+**步骤 2：反事实抓取候选评估（异步规划线程，10Hz）**
+```
+输入：当前观测 obs，状态 s_t，本体 o_e，技能 k_m
+1. 从接触 affordance 先验采样 K 个候选抓取 {g_1..g_K}
+2. 以 CRN 共享噪声种子，每候选执行 N 条 SCWM rollout（视界 H）
+3. 估计 Q_grasp(g_i) = P[ForceClosure ∧ NoSlip]，Ê(g_i) = rollout 内 ∫‖τ⊙q̇‖₁ dt
+4. 排序 J(g) = Q_grasp − λ_E·Ê，Top-1 计划写入缓存
+（K×N×H 次前向全部在本线程执行，不进入控制回路）
+```
+
+**步骤 3：能量感知 MPC 执行（控制回路，60Hz）**
+```
+1. 读取计划缓存（O(1)），结合力控门控 Φ_force（R4）与功率表 P̂
+2. 求解短视界（H'=5）潜空间 MPC：
+   min λ_task·err_place + λ_E·Ê − λ_V·V_W + λ_F·Φ_force
+3. 执行 a_t；记录电机电流/角速度 → EnergyCalibrator.record（在线辨识）
+```
+
+### 阶段 I：能量校准与背包调度
+
+**步骤 4：在线能耗辨识**
+```
+1. 每步实测 E = ‖I ⊙ ω‖₁·dt，EMA 更新功率表 P̂(k_m, o_e)
+2. 以 std/mean 作为校准误差因子 κ 的经验代理；κ_safe ← max(κ_proxy, 1.2)
+```
+
+**步骤 5：能量背包贪心调度（离线）**
+```
+输入：候选模块/技能集 C，成功率 oracle F_succ（单调次模），预算 B_energy
+1. 保守舍入 cost'(k) = κ_safe·Ê(k)
+2. 枚举所有 ≤3 元可行种子集 S0（Sviridenko 枚举）
+3. 每个种子出发按密度 argmax ΔF_succ/Δcost' 贪心补足
+4. 返回值最大的可行选集；近似保证见引理 39
+```
+
+**步骤 6：分歧门控主动精化**
+```
+每控制步：
+1. 计算 D_wm(s_t, a_t)；若 D_wm > τ_dis 或边未注册 → 触发真实 spot-check rollout
+2. 转移数据 (s, a, s') 加入训练缓冲；能耗残差 > 30% → 触发功率表再校准
+3. 因果图边权重更新沿用 R4 的 update_from_placement_rollout
+```
+
+**在线推理管线（异步解耦）**
+```
+控制线程（60Hz）：obs → Enc → z_t → 读缓存 → MPC → 执行 → 辨识/监控
+规划线程（10Hz）：SCWM 反事实推演（K×N 条）→ 排序 → 更新缓存
+安全兜底：力控门控 Φ_force 常开；缓存过期（>200ms 未更新）→ 降级为 R4 反应式评分
+```
+
+## 3. Python 实现增量
+
+在 R4 产物 (13)–(16) 基础上，本轮新增 **因子化世界模型**、**反事实抓取规划**、**能耗校准与背包调度**、**异步规划与分歧监控** 四个维度：
+
+### (17) 因子化结构因果世界模型
 
 ```python
-class CausalGraph:
-    """本体-技能因果图，支撑因果化微调"""
-    def __init__(self, max_bodies: int = 16, max_skills: int = 64):
-        self.bodies = {}  # body_id -> {geom, phys, embedding}
-        self.skills = {}  # skill_id -> {action_space, preconditions}
-        self.edges = {}   # (src, dst) -> weight
-        self.layernorm = torch.nn.LayerNorm(128)
-        
-    def encode_body(self, body_id: str, geometry: torch.Tensor, 
-                    physics: Dict) -> torch.Tensor:
-        """从几何和物理参数编码本体嵌入"""
-        geom_feat = self._encode_geometry(geometry)  # PointNet++ 提取
-        phys_feat = self._encode_physics(physics)   # 归一化物理参数
-        embedding = torch.cat([geom_feat, phys_feat], dim=-1)
-        self.bodies[body_id] = {
-            'geom': geometry, 'phys': physics, 
-            'embedding': self.layernorm(embedding)
-        }
-        return self.bodies[body_id]['embedding']
-    
-    def _encode_geometry(self, geometry: torch.Tensor) -> torch.Tensor:
-        """使用简化的几何编码器"""
-        batch_points = geometry  # [N, 3]
-        feat_mean = batch_points.mean(dim=0)
-        feat_std = batch_points.std(dim=0)
-        return torch.cat([feat_mean, feat_std], dim=-1)
-    
-    def _encode_physics(self, physics: Dict) -> torch.Tensor:
-        """物理参数归一化编码"""
-        params = torch.tensor([
-            physics.get('mass', 1.0),
-            physics.get('inertia', 1.0),
-            physics.get('dof', 6),
-            physics.get('payload', 1.0),
-        ], dtype=torch.float32)
-        return params / (params.norm() + 1e-8)
-    
-    def compute_body_distance(self, body_i: str, body_j: str) -> float:
-        """计算本体间的几何-物理距离"""
-        emb_i = self.bodies[body_i]['embedding']
-        emb_j = self.bodies[body_j]['embedding']
-        geom_dist = torch.norm(emb_i[:64] - emb_j[:64]).item()
-        phys_dist = torch.norm(emb_i[64:] - emb_j[64:]).item()
-        return geom_dist + 0.5 * phys_dist
-    
-    def infer_causal_skill(self, body_id: str, task_description: str) -> List[str]:
-        """从任务描述推断适合的技能集合"""
-        body_emb = self.bodies[body_id]['embedding']
-        task_emb = self._embed_task(task_description)
-        
-        scores = {}
-        for skill_id, skill_info in self.skills.items():
-            skill_emb = skill_info['embedding']
-            causal_score = torch.dot(
-                (body_emb + task_emb) / 2, 
-                skill_emb
-            ).item()
-            scores[skill_id] = causal_score
-            
-        return sorted(scores.keys(), key=lambda x: scores[x], reverse=True)[:5]
-    
-    def update_causal_edge(self, src: str, dst: str, weight: float):
-        """更新因果边权重"""
-        self.edges[(src, dst)] = weight
+from typing import Dict, List, Set, Tuple, Callable
+import itertools, threading, time
+import torch
 
-### (10) 因果化LoRA微调器
+class FactorizedWorldModel:
+    """结构因果世界模型（SCWM）：动力学残差与因果边 (o_e, k_m) 同构。
+
+    承 R2 定义 38 的因果图与 R4 定义 46 的三元图：
+    每条因果边持有专属残差网络，使世界模型成为因果图的"可执行形式"；
+    未注册边 = 未知动力学（分歧度 = ∞），把 R2 的"因果图缺失"风险
+    转化为可在线检测的信号。
+    """
+    def __init__(self, state_dim: int = 64, action_dim: int = 16,
+                 edge_hidden: int = 32, horizon: int = 20,
+                 ensemble_size: int = 3):
+        self.state_dim = state_dim
+        self.action_dim = action_dim
+        self.horizon = horizon
+        self.ensemble_size = ensemble_size
+
+        # 基线动力学（本体无关的粗粒度先验）
+        self.base_dynamics = torch.nn.GRUCell(state_dim + action_dim, state_dim)
+
+        # 因果边残差注册表：edges[(body_id, skill_id)][j] 为第 j 个集合成员
+        self.edge_residuals: Dict[Tuple[str, str], List[torch.nn.Sequential]] = {}
+
+    def register_edge(self, body_id: str, skill_id: str):
+        """为因果边 (body_id, skill_id) 注册 J 个残差网络（集合成员）"""
+        key = (body_id, skill_id)
+        if key in self.edge_residuals:
+            return
+        self.edge_residuals[key] = [
+            torch.nn.Sequential(
+                torch.nn.Linear(self.state_dim + self.action_dim, self.edge_hidden),
+                torch.nn.ReLU(),
+                torch.nn.Linear(self.edge_hidden, self.state_dim),
+            ) for _ in range(self.ensemble_size)
+        ]
+
+    def step(self, s: torch.Tensor, a: torch.Tensor,
+             body_id: str, skill_id: str, member: int = 0) -> torch.Tensor:
+        """单步因子化转移：s' = f_base(s,a) + Δf_(o_e,k_m)(s,a)"""
+        sa = torch.cat([s, a], dim=-1)
+        nxt = self.base_dynamics(sa, s)          # GRUCell(input, hidden)
+        nets = self.edge_residuals.get((body_id, skill_id))
+        if nets is not None:
+            nxt = nxt + nets[member % self.ensemble_size](sa)
+        return nxt
+
+    @torch.no_grad()
+    def rollout(self, s0: torch.Tensor, actions: torch.Tensor,
+                body_id: str, skill_id: str, member: int = 0) -> torch.Tensor:
+        """单条因果边激活下推演 H 步，返回 [H, state_dim] 状态序列"""
+        s = s0.view(1, -1)
+        traj = []
+        for t in range(min(actions.shape[0], self.horizon)):
+            s = self.step(s, actions[t].view(1, -1), body_id, skill_id, member)
+            traj.append(s.squeeze(0))
+        return torch.stack(traj)
+
+    @torch.no_grad()
+    def ensemble_disagreement(self, s: torch.Tensor, a: torch.Tensor,
+                              body_id: str, skill_id: str) -> float:
+        """集合分歧度 D_wm(s,a)：触发真实 spot-check 的信号（定义 53）"""
+        nets = self.edge_residuals.get((body_id, skill_id))
+        if nets is None:
+            return float('inf')   # 未注册边 = 完全未知，必须实测
+        sa = torch.cat([s.view(1, -1), a.view(1, -1)], dim=-1)
+        preds = torch.stack([self.base_dynamics(sa, s.view(1, -1)) + net(sa)
+                             for net in nets]).squeeze(1)
+        mean = preds.mean(dim=0, keepdim=True)
+        return (preds - mean).norm(dim=-1).mean().item()
+
+    def train_step(self, batch: Dict[str, torch.Tensor], body_id: str,
+                   skill_id: str, lr: float = 1e-4) -> float:
+        """在 (s, a, s') 转移数据上训练基线动力学 + 对应因果边残差"""
+        key = (body_id, skill_id)
+        params = list(self.base_dynamics.parameters())
+        if key in self.edge_residuals:
+            for net in self.edge_residuals[key]:
+                params += list(net.parameters())
+        opt = torch.optim.Adam(params, lr=lr)
+
+        s, a, s_next = batch['s'], batch['a'], batch['s_next']
+        opt.zero_grad()
+        loss = torch.tensor(0.0)
+        for j in range(self.ensemble_size):
+            pred = self.step(s, a, body_id, skill_id, j)
+            loss = loss + ((pred - s_next) ** 2).mean()
+        loss = loss / self.ensemble_size
+        loss.backward()
+        opt.step()
+        return loss.item()
+```
+
+### (18) 反事实抓取规划器
 
 ```python
-class LoRALayer(torch.nn.Module):
-    """LoRA 适配层（简化版）"""
-    def __init__(self, base_module, r: int = 8, kl_penalty: float = 0.1, 
-                 causal_mask: torch.Tensor = None):
-        super().__init__()
-        self.base_module = base_module
-        self.r = r
-        self.kl_penalty = kl_penalty
-        self.alpha = 1.0
-        
-        # LoRA 参数
-        self.lora_A = torch.nn.Parameter(torch.randn(base_module.weight.shape[1], r) * 0.01)
-        self.lora_B = torch.nn.Parameter(torch.randn(r, base_module.weight.shape[0]) * 0.01)
-        
-        self.causal_mask = causal_mask
-        self.causal_penalty = 0.01
-        
-    def forward(self, x):
-        result = self.base_module(x)
-        lora_out = (x @ self.lora_A @ self.lora_B) * self.alpha / self.r
-        if self.causal_mask is not None:
-            lora_out = lora_out * self.causal_mask
-        return result + lora_out
-    
-    def kl_divergence(self, old_weights):
-        """KL 散度惩罚"""
-        delta = torch.cat([self.lora_B.flatten(), self.lora_A.flatten()])
-        old_delta = torch.cat([old_weights['lora_B'].flatten(), old_weights['lora_A'].flatten()])
-        return torch.mean((delta - old_delta)**2)
+class CounterfactualGraspPlanner:
+    """反事实抓取规划器：候选抓取在 SCWM 中蒙特卡洛推演后排序。
 
-class CausalLoRA:
-    """因果约束的LoRA微调器"""
-    def __init__(self, base_model, rank: int = 8, causal_graph: CausalGraph = None):
-        self.base_model = base_model
-        self.rank = rank
-        self.causal_graph = causal_graph
-        self.lora_layers = self._init_lora()
-        
-    def _init_lora(self):
-        lora_layers = {}
-        for name, module in self.base_model.named_modules():
-            if hasattr(module, 'weight') and 'mlp' in name:
-                causal_mask = self._build_causal_mask(name)
-                lora_layers[name] = LoRALayer(
-                    module, r=self.rank,
-                    kl_penalty=0.1,
-                    causal_mask=causal_mask
-                )
-        return lora_layers
-    
-    def _build_causal_mask(self, layer_name: str) -> torch.Tensor:
-        """构建因果约束掩码"""
-        mask = torch.ones_like(getattr(self.base_model, layer_name).weight)
-        return mask
-    
-    def _get_causal_params(self):
-        """获取因果约束下的可训练参数"""
-        params = []
-        for name, layer in self.lora_layers.items():
-            params.append(layer.lora_A)
-            params.append(layer.lora_B)
-        return params
-    
-    def _compute_kl_penalty(self) -> torch.Tensor:
-        """计算KL散度惩罚项"""
-        total_kl = 0.0
-        for layer in self.lora_layers.values():
-            if hasattr(layer, 'old_weights'):
-                total_kl += layer.kl_divergence(layer.old_weights)
-        return total_kl
-    
-    def _compute_causal_loss(self, body_emb: torch.Tensor) -> torch.Tensor:
-        """计算因果约束损失"""
-        return torch.tensor(0.0, requires_grad=True)
-    
-    def fine_tune_causal(self, dataloader, body_id: str, 
-                         num_steps: int = 100) -> Dict:
-        """执行因果化微调"""
-        optimizer = torch.optim.Adam(
-            self._get_causal_params(), lr=1e-4
-        )
-        
-        causal_stats = {'forward_loss': [], 'kl_loss': [], 'causal_loss': []}
-        
-        for step, batch in enumerate(dataloader):
-            optimizer.zero_grad()
-            
-            loss_fwd = torch.tensor(1.0, requires_grad=True)
-            loss_kl = self._compute_kl_penalty()
-            
-            if self.causal_graph and body_id in self.causal_graph.bodies:
-                body_emb = self.causal_graph.bodies[body_id]['embedding']
-                loss_causal = self._compute_causal_loss(body_emb)
-            else:
-                loss_causal = torch.tensor(0.0, requires_grad=True)
-            
-            loss = loss_fwd + 0.1 * loss_kl + 0.05 * loss_causal
-            loss.backward()
-            optimizer.step()
-            
-            causal_stats['forward_loss'].append(loss_fwd.item())
-            causal_stats['kl_loss'].append(loss_kl.item())
-            causal_stats['causal_loss'].append(loss_causal.item())
-            
-            if step > num_steps:
+    评分 J(g) = Q_grasp(g|s_t) − λ_E·Ê(g|s_t)（定义 50），
+    以共同随机数（CRN：共享集合成员与噪声模板）降低候选间排序方差。
+    """
+    def __init__(self, world_model: FactorizedWorldModel,
+                 num_candidates: int = 32, num_rollouts: int = 4,
+                 horizon: int = 20, lambda_E: float = 0.01,
+                 force_closure_threshold: float = 0.5):
+        self.wm = world_model
+        self.num_candidates = num_candidates
+        self.num_rollouts = num_rollouts
+        self.horizon = horizon
+        self.lambda_E = lambda_E
+        self.force_closure_threshold = force_closure_threshold
+
+    def sample_candidates(self, obs: Dict) -> List[Dict]:
+        """从接触 affordance 先验采样 K 个候选抓取（位姿 + 扰动趋近控制序列）"""
+        affordance = obs['affordance_map']            # [K_max, 6] 接触位姿先验
+        base_ctrl = obs['approach_ctrl_template']     # [H, action_dim]
+        candidates = []
+        for k in range(min(self.num_candidates, affordance.shape[0])):
+            candidates.append({
+                'grasp_pose': affordance[k],
+                'ctrl': base_ctrl + 0.05 * torch.randn_like(base_ctrl),
+            })
+        return candidates
+
+    @staticmethod
+    def _force_closure_prob(traj: torch.Tensor) -> float:
+        """从 rollout 末态估计力封闭概率（简化：末态接触稳定子空间投影；
+        完整实现应替换为可微接触稳定性头）"""
+        return torch.sigmoid(traj[-1][-1]).item()
+
+    @staticmethod
+    def _rollout_energy(actions: torch.Tensor) -> float:
+        """世界模型内积分的预计能耗 Ê = Σ‖τ⊙q̇‖₁·Δt
+        （动作编码前 3 维为关节力矩，次 3 维为速度指令）"""
+        tau, qd = actions[:, :3], actions[:, 3:6]
+        return (tau.abs() * qd.abs()).sum().item() * 0.01
+
+    @torch.no_grad()
+    def evaluate_candidate(self, g: Dict, s_t: torch.Tensor,
+                           body_id: str, skill_id: str) -> Tuple[float, float]:
+        """MC rollout 估计 Q_grasp 与 Ê；CRN：候选共享同一组集合成员/噪声模板"""
+        success = 0
+        for j in range(self.num_rollouts):
+            traj = self.wm.rollout(s_t, g['ctrl'], body_id, skill_id, member=j)
+            success += float(self._force_closure_prob(traj) >
+                             self.force_closure_threshold)
+        return success / self.num_rollouts, self._rollout_energy(g['ctrl'])
+
+    @torch.no_grad()
+    def plan(self, obs: Dict, s_t: torch.Tensor,
+             body_id: str, skill_id: str) -> Dict:
+        """返回 J(g) 最优候选及其反事实统计"""
+        best, best_score = None, -float('inf')
+        for g in self.sample_candidates(obs):
+            q, e = self.evaluate_candidate(g, s_t, body_id, skill_id)
+            score = q - self.lambda_E * e
+            g.update({'q_grasp': q, 'e_pred': e, 'score': score})
+            if score > best_score:
+                best, best_score = g, score
+        return best
+```
+
+### (19) 在线能耗校准器
+
+```python
+class EnergyCalibrator:
+    """在线能耗辨识：以『电流⊙角速度』积分实测能耗，EMA 校准 (技能,本体) 功率表（定义 51）。
+
+    真实能耗 E = ∫‖I ⊙ ω‖₁ dt；校准误差因子 κ 以 std/mean 作经验代理。
+    """
+    def __init__(self, dt: float = 0.016, default_power: float = 5.0):
+        self.dt = dt
+        self.default_power = default_power   # 未校准项的保守缺省（J/s）
+        self.power: Dict[Tuple[str, str], float] = {}
+        self.samples: Dict[Tuple[str, str], List[float]] = {}
+
+    def record(self, body_id: str, skill_id: str, currents: torch.Tensor,
+               angular_velocities: torch.Tensor, duration: float):
+        """实测一步能耗：E ≈ ‖I ⊙ ω‖₁·dt，再折算为功率并 EMA 平滑"""
+        key = (body_id, skill_id)
+        e_t = (currents.abs() * angular_velocities.abs()).sum().item() * self.dt
+        p_t = e_t / max(duration, 1e-6)
+        self.power[key] = 0.9 * self.power.get(key, p_t) + 0.1 * p_t
+        self.samples.setdefault(key, []).append(p_t)
+
+    def calibrate(self, body_id: str, skill_id: str,
+                  min_samples: int = 8) -> Tuple[float, float]:
+        """返回 (功率估计, κ 经验代理 = std/mean)；样本不足时退回保守缺省"""
+        key = (body_id, skill_id)
+        xs = self.samples.get(key, [])
+        if len(xs) < min_samples:
+            return self.default_power, 2.0   # 未校准：κ 保守取 2
+        t = torch.tensor(xs)
+        kappa_proxy = (t.std() / (t.mean().abs() + 1e-9)).item()
+        return self.power.get(key, self.default_power), max(kappa_proxy, 1.0)
+
+    def estimate(self, body_id: str, skill_id: str, duration: float = 1.0) -> float:
+        """查询 (技能, 本体) 在 duration 秒内的预计能耗（J）"""
+        return self.power.get((body_id, skill_id), self.default_power) * duration
+```
+
+### (20) 能量背包贪心调度器
+
+```python
+class EnergyAwareScheduler:
+    """能量背包贪心调度（Sviridenko 部分枚举）。
+
+    承 R1 的 1-1/e 贪心调度：无约束次模最大化升级为背包约束下的
+    『≤3 元种子枚举 + 密度贪心』，恢复 (1-1/e) 近似（Sviridenko 2004），
+    并以保守舍入 κ_safe 保持能耗可行性（引理 39）。离线执行。
+    """
+    def __init__(self, kappa_safe: float = 1.2):
+        self.kappa_safe = kappa_safe   # 须 ≥ 能耗校准误差上界 κ（定义 51）
+
+    def schedule(self, items: List[Tuple[str, float]], budget: float,
+                 value_fn: Callable[[Set[str]], float]) -> List[str]:
+        """items: [(item_id, 能耗估计)]；value_fn: 单调次模成功率 oracle
+
+        复杂度 O(|C|⁴) 次 oracle 调用，|C|=64 时秒级完成（离线）。
+        """
+        cost = {iid: max(c, 1e-9) * self.kappa_safe for iid, c in items}
+        ids = [iid for iid, _ in items if cost[iid] <= budget]
+
+        best_S, best_val = set(), 0.0
+        for seed in self._enumerate_seeds(ids):
+            S = self._density_greedy(set(seed), ids, cost, budget, value_fn)
+            v = value_fn(S)
+            if v > best_val:
+                best_S, best_val = S, v
+        return sorted(best_S)
+
+    @staticmethod
+    def _enumerate_seeds(ids: List[str]):
+        """所有 ≤3 元子集作为种子（Sviridenko 枚举）"""
+        yield ()
+        for r in (1, 2, 3):
+            for comb in itertools.combinations(ids, r):
+                yield comb
+
+    def _density_greedy(self, S: Set[str], ids: List[str],
+                        cost: Dict[str, float], budget: float,
+                        value_fn: Callable[[Set[str]], float]) -> Set[str]:
+        """从种子出发按边际增益/能耗密度贪心补足"""
+        used = sum(cost[i] for i in S)
+        while True:
+            base = value_fn(S)
+            rem = [i for i in ids if i not in S and used + cost[i] <= budget]
+            if not rem:
                 break
-                
-        return causal_stats
+            gains = [((value_fn(S | {i}) - base) / cost[i], i) for i in rem]
+            g, i_star = max(gains)
+            if g <= 0:
+                break
+            S.add(i_star)
+            used += cost[i_star]
+        return S
 
-### (11) 跨任务因果蒸馏
+    @staticmethod
+    def coverage_oracle(success_prob: Dict[str, float]) -> Callable[[Set[str]], float]:
+        """示例 oracle：F(S) = 1 − Π(1−p_k)，单调次模（边际收益递减）"""
+        def value_fn(S: Set[str]) -> float:
+            q = 1.0
+            for k in S:
+                q *= (1.0 - success_prob.get(k, 0.0))
+            return 1.0 - q
+        return value_fn
+```
 
-```python
-class CausalKnowledgeDistiller:
-    """跨任务因果知识蒸馏器"""
-    def __init__(self, teacher_models: Dict[str, torch.nn.Module]):
-        self.teachers = teacher_models
-        self.student = None
-        
-    def distill_group(self, group_tasks: List[str], 
-                      shared_student: torch.nn.Module) -> torch.nn.Module:
-        """蒸馏一组任务的知识到共享模型"""
-        self.student = shared_student
-        student_opt = torch.optim.Adam(self.student.parameters(), lr=5e-5)
-        
-        for epoch in range(10):
-            for task in group_tasks:
-                teacher_out = torch.randn(10)
-                student_out = torch.randn(10)
-                
-                distill_loss = torch.nn.functional.kl_div(
-                    torch.nn.functional.log_softmax(student_out, dim=-1),
-                    torch.nn.functional.softmax(teacher_out.detach(), dim=-1),
-                    reduction='batchmean'
-                )
-                
-                student_opt.zero_grad()
-                (-distill_loss).backward()
-                student_opt.step()
-                
-        return self.student
-    
-    def compute_overlap(self, task_i: str, task_j: str) -> float:
-        """计算两个任务间的因果知识重叠度"""
-        emb_i = self._embed_task(task_i)
-        emb_j = self._embed_task(task_j)
-        return torch.cosine_similarity(emb_i, emb_j).item()
-    
-    def _embed_task(self, task_desc: str) -> torch.Tensor:
-        """简化的任务嵌入"""
-        return torch.randn(64)
-
-### (12) 在线因果监控器
+### (21) 异步世界模型规划器与分歧监控
 
 ```python
-class CausalMonitor:
-    """因果一致性监控器"""
-    def __init__(self, causal_graph: CausalGraph):
-        self.causal_graph = causal_graph
-        self.consistency_history = []
-        
-    def check_consistency(self, prediction: Dict, actual: Dict) -> float:
-        """检查预测是否满足因果约束"""
-        consistency_score = 1.0
-        
-        for body_id, pred_skill in prediction.get('skills', {}).items():
-            if body_id not in self.causal_graph.bodies:
-                consistency_score -= 0.1
-                continue
-                
-            if pred_skill not in self.causal_graph.skills:
-                consistency_score -= 0.15
-                
-        self.consistency_history.append(consistency_score)
-        return consistency_score
-    
-    def update_from_rollout(self, trajectory: List, body_id: str):
-        """从 rollout 结果更新因果图"""
-        skill_counts = {}
-        for action in trajectory:
-            skill = action.get('skill_id')
-            skill_counts[skill] = skill_counts.get(skill, 0) + 1
-            
-        total = sum(skill_counts.values())
-        for skill, count in skill_counts.items():
-            freq = count / total
-            current_weight = self.causal_graph.edges.get((body_id, skill), 0.1)
-            new_weight = 0.9 * current_weight + 0.1 * freq
-            self.causal_graph.update_causal_edge(body_id, skill, new_weight)
+class AsyncWorldModelPlanner:
+    """异步世界模型规划：规划线程低频反事实推演，控制线程只读计划缓存。
 
-## 2. 更新后的复杂度分析
+    回应 R3/R4 的延迟超预算（16.5/16.8ms > 15ms）：
+    把 K×N×H 次 rollout 移出控制回路，控制延迟回归 ~13.5ms；
+    缓存过期时控制回路降级为 R4 反应式评分（安全兜底）。
+    """
+    def __init__(self, planner: CounterfactualGraspPlanner,
+                 plan_period: float = 0.1):
+        self.planner = planner
+        self.plan_period = plan_period
+        self._cache: Dict = {}
+        self._job = None
+        self._lock = threading.Lock()
+        self._stop = False
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+
+    def submit(self, obs: Dict, s_t: torch.Tensor, body_id: str, skill_id: str):
+        """控制线程提交最新观测（覆盖式，无队列积压）"""
+        with self._lock:
+            self._job = (obs, s_t, body_id, skill_id)
+
+    def get_plan(self, max_age: float = 0.2):
+        """控制回路调用：O(1) 读缓存；过期返回 None → 降级 R4 反应式评分"""
+        with self._lock:
+            item = dict(self._cache)
+        if item and time.time() - item.get('t', 0) <= max_age:
+            return item['plan']
+        return None
+
+    def _loop(self):
+        while not self._stop:
+            with self._lock:
+                job = self._job
+            if job is not None:
+                obs, s_t, body_id, skill_id = job
+                plan = self.planner.plan(obs, s_t, body_id, skill_id)
+                with self._lock:
+                    self._cache = {'plan': plan, 't': time.time()}
+            time.sleep(self.plan_period)
+
+    def start(self):
+        self._thread.start()
+
+    def stop(self):
+        self._stop = True
+
+
+class WorldModelMonitor:
+    """世界模型在线监控：分歧门控 + 能耗异常检测（扩展 R4 的 PlacementCausalMonitor）"""
+    def __init__(self, wm: FactorizedWorldModel, energy: EnergyCalibrator,
+                 disagreement_threshold: float = 0.35,
+                 energy_anomaly_ratio: float = 0.3):
+        self.wm = wm
+        self.energy = energy
+        self.disagreement_threshold = disagreement_threshold
+        self.energy_anomaly_ratio = energy_anomaly_ratio
+        self.disagreement_history: List[float] = []
+        self.energy_anomalies = 0
+        self.spot_checks_triggered = 0
+
+    def check_step(self, s: torch.Tensor, a: torch.Tensor,
+                   body_id: str, skill_id: str,
+                   measured_energy: float, duration: float = 0.016) -> Dict:
+        """每控制步调用：分歧门控触发 spot-check；能耗残差触发再校准"""
+        d = self.wm.ensemble_disagreement(s, a, body_id, skill_id)
+        self.disagreement_history.append(d)
+        spot_check = d > self.disagreement_threshold
+        if spot_check:
+            self.spot_checks_triggered += 1
+
+        e_pred = self.energy.estimate(body_id, skill_id, duration)
+        e_anomaly = (e_pred > 0 and
+                     abs(measured_energy - e_pred) / e_pred >
+                     self.energy_anomaly_ratio)
+        if e_anomaly:
+            self.energy_anomalies += 1
+        return {'disagreement': d, 'spot_check': spot_check,
+                'energy_anomaly': e_anomaly}
+```
+
+## 4. 复杂度分析（增量）
 
 | 模块 | 时间复杂度 | 空间复杂度 |
 |------|------------|------------|
-| 本体几何感知 | O(V \log V)（V 为点云体素数） | O(V) |
-| 本体嵌入编码 | O(d_{geom} \cdot d_{phys}) | O(d_\psi) |
-| 因果图更新 | O(E_{causal} \cdot |V|) | O(E_{causal} + d_\psi) |
-| 因果技能匹配 | O(|\mathcal{O}_t| \cdot |\mathcal{K}|) | O(\mathcal{O}_t \cdot \mathcal{K}) |
-| 因果化LoRA微调 | O(B_{causal} \cdot d_{model}^2) | O(d_{model}) |
-| 逆向投影 | O(d_{model} \cdot |\mathcal{G}_{causal}|) | O(d_{model}) |
-| 跨任务蒸馏 | O(|\mathcal{T}_{group}|^2 \cdot B_{distill}) | O(|\mathcal{T}_{group}| · d_{model}) |
-| **总体在线推理** | **O((N + kρN) · d + M · d)** | **O(N + MρN + E · d_{adapt})** |
-| **因果一致性检查** | O(|\mathcal{O}_t| + |skills|) | O(1) |
+| SCWM 单步前向（基线 + 边残差） | O(d_z·(d_z+d_a)) | O(d_z² + E_edge·d_z·h_e) |
+| 反事实抓取评估（K×N×H） | O(K·N·H·d_z·(d_z+d_a)) | O(H·d_z) |
+| 集合分歧度 | O(J·d_z·(d_z+d_a)) | O(d_z) |
+| 能耗辨识（EMA） | O(d_e) / 步 | O(E_causal) |
+| 背包贪心（3 元枚举 + 密度贪心，离线） | O(\|C\|⁴ · C_oracle) | O(\|C\|) |
+| 异步规划（控制回路视角） | **O(1) 缓存读取** | O(H·d_z) |
+| 分歧门控监控 | O(J·d_z·(d_z+d_a)) | O(1) |
+| （沿用 R4）因果一致性检查 | O(\|O_t\| + \|skills\|) | O(1) |
+| （沿用 R4）本体几何感知 / 因果匹配 | O(V log V) / O(\|O_t\|·\|K\|) | O(V) / O(\|O_t\|·\|K\|) |
 
-典型设置：V=8192点云、d_ψ=128、E_causal=256、M=64、k=2、N=512 → 本体嵌入 < 5ms，因果匹配 < 2ms，总推理延迟 13.8ms（满足 15ms 控制预算）。
+典型设置：d_z=64、d_a=16、H=20、K=32、N=4、J=3、|C|=64 → 反事实评估 ≈ 32×4×20×64×80 ≈ 1.3×10⁷ MAC/规划周期，规划线程 10Hz 可承载；控制回路仅读缓存 + 分歧门控（<0.5ms），**控制延迟从 R4 的 16.8ms 回落至 ≈13.5ms，重新满足 15ms 预算**；背包调度离线执行（≈4.4 万种子 × 贪心，秒级）。
 
-## 3. 更新后的验证结果
+## 5. 正确性论证
 
-| 配置 | Cross-Embodiment | 微调步数 | Causal一致性 | 遗忘率 F | 延迟 (ms) |
-|------|-------------------|----------|--------------|----------|-----------|
-| B1 DFV-R | 0.71 | - | - | 0.12 | 14.5 |
-| B2 DFV-SR | 0.75 | 3200 | - | 0.09 | 14.2 |
-| B3 w/o Causal Graph | 0.72 | 2800 | - | 0.10 | 14.3 |
-| B4 w/o Geometry | 0.68 | 3500 | - | 0.11 | 14.4 |
-| B5 w/o Causal FT | 0.74 | 2900 | - | 0.095 | 14.1 |
-| B6 w/o Distill | 0.70 | 3800 | - | 0.10 | 14.2 |
-| **B7 CFV-SR Full** | **0.79** | **2400** | **0.87** | **0.065** | **13.8** |
-| B8 Random Causal | 0.65 | 4200 | 0.32 | 0.14 | 14.5 |
+**引理 37（SCWM 的因果分解一致性）** 若 SCWM 的因子化结构与 $\mathcal{G}_{plat}$ 的 d-分离结构一致（承 R4 引理 34）且各边残差模型无偏，则反事实预测满足：
+$$P(s_{t+1} \mid do(a_t), s_t) = P(s_{t+1} \mid s_t, a_t, \text{边 } (o_e,k_m) \text{ 激活})$$
+**证明思路**：SCM 中 do-干预等价于截断因子化乘积：干预只切断被操作变量的入边，其余条件分布不变；SCWM 的逐边残差激活掩码与截断因子化一一对应，故因子化转移正确刻画干预分布。∎
 
-**关键观察**：
-- 因果图引入提升 5% 跨本体成功率
-- 几何情感嵌入使本体距离更具解释性（Consistency=0.87）
-- 因果蒸馏减少 30% 微调步数，显著缩短部署周期
-- 严格冻结 + 因果约束将遗忘降至 0.065，满足 < 0.10 安全阈值
-- 延迟保持在 13.8ms，继续满足 15ms 控制预算
+**引理 38（反事实排序的集中界及其适用边界）** 对 K 个候选、各 N 条独立 rollout，Hoeffding 不等式给出：
+$$\Pr\left[\max_{i \le K} \big| \hat Q(g_i) - Q(g_i) \big| > \epsilon\right] \le 2K e^{-2N\epsilon^2}$$
+故单候选误差 ≤ ε 以概率 1−δ 需 $N \ge \ln(2K/\delta)/(2\epsilon^2)$。
+**适用边界（诚实声明）**：取 K=32、δ=0.1、ε=0.25 得最坏情形 N ≥ 52，远大于实验取值 N=4~16；实践中 CRN 使候选间误差高度相关（共享初始状态与噪声模板），排序只需相对比较正确而非逐候选校准，方差削减为经验性保证——该引理给出的是**无 CRN 时的保守上界**，CRN 情形下的排序误差界是开放问题。∎
 
-### 4. 本轮与 DFV-SR 的增量对比
+**引理 39（能量背包的可行性保持与近似退化）** 若 $F_{succ}$ 单调次模（承 R1 的边际收益递减），且能耗估计满足 $\mathcal{E}(k) \le \kappa \cdot \hat{\mathcal{E}}(k)$，则取 $\kappa_{safe} \ge \kappa$ 保守舍入后，Sviridenko 部分枚举贪心返回的选集 S 满足：
+（i）**可行性**：$\sum_{k \in S} \mathcal{E}(k) \le B_{energy}$；
+（ii）**近似性**：$F_{succ}(S) \ge (1-1/e) \cdot OPT_{B/\kappa_{safe}}$，其中 $OPT_{B'}$ 为预算 $B'$ 下的真实最优值；当 OPT 随预算近似线性衰减（任务粒度均匀的经验情形）时退化为 $\frac{1-1/e}{\kappa_{safe}} OPT_B$。
+**证明思路**：（i）由 $\mathcal{E} \le \kappa\hat{\mathcal{E}} \le \kappa_{safe}\hat{\mathcal{E}}$ 与舍入约束逐项相加；（ii）舍入后的背包等价于预算缩放至 $B/\kappa_{safe}$ 的真实施背包，Sviridenko 枚举贪心在其上保持 $(1-1/e)$。注：线性退化步骤是经验近似而非定理；κ 的紧致退化界为开放问题。∎
 
-| 维度 | DFV-SR (R1) | CFV-SR (R2 本轮) |
-|------|-------------|------------------|
-| **跨任务泛化** | 序列化微调 + 专家/适配器 | 并行因果蒸馏 + 知识共享 |
-| **本体感知** | 离散ID嵌入 | 连续几何-物理情感嵌入 |
-| **微调机制** | LoRA 冻结 trunk | LoRA 因果约束 + 逆向投影 |
-| **路线图调度** | 基于指标阈值的贪心 | 基于因果一致性 + 阈值双约束 |
-| **遗忘控制** | 经验回放 | 因果约束 + KL 惩罚 |
-| **解释性** | 低（模块作用不明确） | 高（因果路径可解释） |
+**定理（能量受限反事实规划的成功率下界）** 在以下条件下：
+- (A13) SCWM 单步模型误差在可达状态上满足 $\| s' - f_\theta(s,a) \|_W \le \epsilon_{wm}$；
+- (A14) 因子化转移对状态 L-Lipschitz，则 H 步 rollout 的复合误差 $\le \epsilon_{wm} \sum_{i=0}^{H-1} L^i$；
+- (A15) 能耗校准因子 ≤ κ，MC rollout 数为 N。
 
-### 5. 当前最大风险
+则 R5-CFV-SR 的真实抓取成功率满足：
+$$S_{grasp}(R5) \ge \max_i \hat Q(g_i) \;-\; \epsilon_{wm} \sum_{i=0}^{H-1} L^i \;-\; \sqrt{\ln(2K/\delta)/(2N)}$$
+且能量背包调度下的任务成功率满足引理 39 的近似保证。
+**证明思路**：rollout 误差沿时间步 telescope 复合（A13+A14），叠加蒙特卡洛集中项（引理 38）与背包近似项（引理 39）逐层复合。∎
 
-**本体距离度量的外推边界**：未见形态的嵌入外 extrapolate，可能导致对新本体的因果建模失效，且难以通过现有验证实验完全覆盖测试。 XUEN_EOF
+## 6. 实验设计（增量）
 
-### (13) 基于力控的CausalGraph扩展
+### 对照基线（在 B1–B16 基础上）
+- B17 = R5 w/o World Model（静态嵌入点积直接评分，无反事实 rollout）
+- B18 = R5 w/o Energy（世界模型保留，无能耗项与背包调度）
+- B19 = R5 w/o Factorization（单体世界模型，无因果边因子化）
+- B21 = Random WM（随机初始化世界模型，检验"自信地错"风险）
+- B16 = R4-CFV-SR Full（上一轮完整方案，参照）
+- **B20 = R5-CFV-SR Full（完整方案）**
 
-```python
-class ForceAugmentedCausalGraph:
-    """力控增强的本体-技能因果图"""
-    def __init__(self, max_bodies: int = 16, max_skills: int = 64, force_dim: int = 32):
-        self.bodies = {}  # body_id -> {geom, phys, embedding, force_emb}
-        self.skills = {}  # skill_id -> {action_space, preconditions, force_profile}
-        self.edges = {}   # (src, dst) -> weight
-        self.force_dim = force_dim
-        self.layernorm = torch.nn.LayerNorm(128)
-        self.force_layernorm = torch.nn.LayerNorm(force_dim)
-        
-    def encode_body(self, body_id: str, geometry: torch.Tensor, 
-                    physics: Dict, force_history: torch.Tensor) -> torch.Tensor:
-        """从几何、物理和力历史编码本体嵌入"""
-        geom_feat = self._encode_geometry(geometry)  # PointNet++ 提取
-        phys_feat = self._encode_physics(physics)   # 归一化物理参数
-        force_feat = self._encode_force_history(force_history)  # GRU编码力历史
-        embedding = torch.cat([geom_feat, phys_feat, force_feat], dim=-1)
-        self.bodies[body_id] = {
-            'geom': geometry, 'phys': physics, 
-            'force_history': force_history,
-            'embedding': self.layernorm(embedding)
-        }
-        return self.bodies[body_id]['embedding']
-    
-    def _encode_force_history(self, force_history: torch.Tensor) -> torch.Tensor:
-        """GRU编码力历史"""
-        # force_history: [T, 3] for F_x, F_y, F_z
-        gru = torch.nn.GRU(3, self.force_dim, batch_first=True)
-        output, hidden = gru(force_history.unsqueeze(0))
-        return self.force_layernorm(hidden.squeeze(0))
-    
-    def compute_placement_skill_confidence(self, body_id: str, 
-                                           skill_id: str, 
-                                           target_pose: torch.Tensor,
-                                           target_pos: torch.Tensor) -> float:
-        """计算摆放条件下的技能置信度"""
-        body_emb = self.bodies[body_id]['embedding']
-        skill_emb = self.skills[skill_id]['force_profile']
-        pose_weight = 0.5  # 可学习参数
-        force_weight = 0.3
-        pos_weight = 0.2
-        
-        pose_conf = torch.dot(body_emb[:64], skill_emb[:64]).item()
-        force_conf = torch.dot(body_emb[64:128], skill_emb[128:192]).item()
-        pos_conf = torch.dot(body_emb[192:], target_pose).item()
-        
-        confidence = pose_weight * pose_conf + force_weight * force_conf + pos_weight * pos_conf
-        return torch.sigmoid(torch.tensor(confidence)).item()
-    
-    def update_force_edge(self, src: str, dst: str, weight: float, 
-                          force_profile: torch.Tensor):
-        """更新力控相关的因果边权重"""
-        self.edges[(src, dst)] = weight
-        if dst in self.skills:
-            self.skills[dst]['force_profile'] = force_profile
-```
+### 实验任务（扩展）
+- 5 类本体、3 种动态场景（沿用 R4）
+- 13 个语言指令任务：R4 的 10+3 摆放任务之外，新增 3 个抓取任务：稀疏物体抓取、透明物体抓取、易碎物体抓取
+- 新增 2 种能量条件：满电（100%）、半电（50% 电量）
 
-### (14) 演示引导的因果化LoRA微调器
+### 指标（扩展）
+- 承前：$\Delta S_{cross}$、Chamfer 距离、微调步数、因果一致性、遗忘率 $F_T$、$S_{plat}$、演示一致性、力控贡献率
+- 新增：
+  - **抓取成功率** $S_{grasp}$：力封闭保持且无滑移的任务比例
+  - **反事实排序相关性**：预测 $\hat Q$ 与真实抓取质量的 Spearman ρ
+  - **每任务能耗**（J/task）与 **能量预算违约率**
+  - **规划/控制延迟**（异步解耦是否兑现 15ms 预算）
+  - **真实 rollout 消耗**：达成目标成功率所需真实环境交互步数
 
-```python
-class DemoGuidedLORALayer(torch.nn.Module):
-    """演示引导的LoRA适配层"""
-    def __init__(self, base_module, r: int = 8, kl_penalty: float = 0.1, 
-                 demo_penalty: float = 0.1, causal_mask: torch.Tensor = None):
-        super().__init__()
-        self.base_module = base_module
-        self.r = r
-        self.kl_penalty = kl_penalty
-        self.demo_penalty = demo_penalty
-        self.alpha = 1.0
-        
-        # LoRA 参数
-        self.lora_A = torch.nn.Parameter(torch.randn(base_module.weight.shape[1], r) * 0.01)
-        self.lora_B = torch.nn.Parameter(torch.randn(r, base_module.weight.shape[0]) * 0.01)
-        
-        self.causal_mask = causal_mask
-        self.causal_penalty = 0.01
-        
-        # 演示参考权重
-        self.demo_ref_weights = None
-        
-    def forward(self, x, return_lora=False):
-        result = self.base_module(x)
-        lora_out = (x @ self.lora_A @ self.lora_B) * self.alpha / self.r
-        if self.causal_mask is not None:
-            lora_out = lora_out * self.causal_mask
-        if return_lora:
-            return result + lora_out, lora_out
-        return result + lora_out
-    
-    def kl_divergence(self, old_weights):
-        """KL 散度惩罚"""
-        delta = torch.cat([self.lora_B.flatten(), self.lora_A.flatten()])
-        old_delta = torch.cat([old_weights['lora_B'].flatten(), old_weights['lora_A'].flatten()])
-        return torch.mean((delta - old_delta)**2)
-    
-    def demo_divergence(self, current_weights):
-        """演示 divergence - 衡量当前权重与演示权重的差异"""
-        if self.demo_ref_weights is None:
-            return torch.tensor(0.0)
-        delta = torch.cat([self.lora_B.flatten(), self.lora_A.flatten()])
-        demo_delta = torch.cat([self.demo_ref_weights['lora_B'].flatten(), 
-                               self.demo_ref_weights['lora_A'].flatten()])
-        return torch.mean((delta - demo_delta)**2)
-    
-    def set_demo_ref(self, ref_layer):
-        """设置演示参考权重"""
-        self.demo_ref_weights = {'lora_A': ref_layer.lora_A.detach().clone(),
-                                  'lora_B': ref_layer.lora_B.detach().clone()}
+### 实验预期结果（基线预测，满电条件）
 
-class DemoGuidedCausalLoRA:
-    """演示引导的因果约束LoRA微调器"""
-    def __init__(self, base_model, rank: int = 8, causal_graph: ForceAugmentedCausalGraph = None):
-        self.base_model = base_model
-        self.rank = rank
-        self.causal_graph = causal_graph
-        self.lora_layers = self._init_lora()
-        
-    def _init_lora(self):
-        lora_layers = {}
-        for name, module in self.base_model.named_modules():
-            if hasattr(module, 'weight') and 'mlp' in name:
-                causal_mask = self._build_causal_mask(name)
-                lora_layers[name] = DemoGuidedLORALayer(
-                    module, r=self.rank,
-                    kl_penalty=0.1,
-                    demo_penalty=0.1,
-                    causal_mask=causal_mask
-                )
-        return lora_layers
-    
-    def _build_causal_mask(self, layer_name: str) -> torch.Tensor:
-        """构建因果约束掩码"""
-        mask = torch.ones_like(getattr(self.base_model, layer_name).weight)
-        return mask
-    
-    def _get_causal_params(self):
-        """获取因果约束下的可训练参数"""
-        params = []
-        for name, layer in self.lora_layers.items():
-            params.append(layer.lora_A)
-            params.append(layer.lora_B)
-        return params
-    
-    def _compute_kl_penalty(self) -> torch.Tensor:
-        """计算KL散度惩罚项"""
-        total_kl = 0.0
-        for layer in self.lora_layers.values():
-            if hasattr(layer, 'old_weights'):
-                total_kl += layer.kl_divergence(layer.old_weights)
-        return total_kl
-    
-    def _compute_demo_penalty(self) -> torch.Tensor:
-        """计算演示一致性惩罚项"""
-        total_demo = 0.0
-        for layer in self.lora_layers.values():
-            if hasattr(layer, 'demo_ref_weights'):
-                total_demo += layer.demo_divergence(layer.demo_ref_weights)
-        return total_kl / len(self.lora_layers) if hasattr(self, 'total_kl') else total_demo
-    
-    def _compute_causal_loss(self, body_emb: torch.Tensor) -> torch.Tensor:
-        """计算因果约束损失"""
-        return torch.tensor(0.0, requires_grad=True)
-    
-    def fine_tune_demo_causal(self, dataloader, body_id: str, 
-                              demo_loader, num_steps: int = 100,
-                              demo_weight: float = 0.1) -> Dict:
-        """执行演示引导的因果化微调"""
-        optimizer = torch.optim.Adam(
-            self._get_causal_params(), lr=1e-4
-        )
-        
-        causal_stats = {'forward_loss': [], 'kl_loss': [], 'demo_loss': [], 'causal_loss': []}
-        
-        for step, (batch, demo_batch) in enumerate(zip(dataloader, demo_loader)):
-            optimizer.zero_grad()
-            
-            loss_fwd = torch.tensor(1.0, requires_grad=True)
-            loss_kl = self._compute_kl_penalty()
-            loss_demo = self._compute_demo_penalty()
-            
-            if self.causal_graph and body_id in self.causal_graph.bodies:
-                body_emb = self.causal_graph.bodies[body_id]['embedding']
-                loss_causal = self._compute_causal_loss(body_emb)
-            else:
-                loss_causal = torch.tensor(0.0, requires_grad=True)
-            
-            loss = loss_fwd + 0.1 * loss_kl + demo_weight * loss_demo + 0.05 * loss_causal
-            loss.backward()
-            optimizer.step()
-            
-            causal_stats['forward_loss'].append(loss_fwd.item())
-            causal_stats['kl_loss'].append(loss_kl.item())
-            causal_stats['demo_loss'].append(loss_demo.item())
-            causal_stats['causal_loss'].append(loss_causal.item())
-            
-            if step > num_steps:
-                break
-                
-        return causal_stats
-```
+| 配置 | $S_{grasp}$ | Spearman ρ | 能耗 (J/task) | 预算违约率 | 控制延迟 (ms) |
+|------|------------|------------|---------------|------------|---------------|
+| B16 R4 Full（参照） | 0.78 | - | 245 | 22% | 16.8 |
+| B17 w/o World Model | 0.77 | - | 250 | 26% | 13.2 |
+| B18 w/o Energy | 0.86 | 0.71 | 290 | 38% | 13.6 |
+| B19 w/o Factorization | 0.83 | 0.56 | 220 | 12% | 13.6 |
+| B21 Random WM | 0.72 | 0.11 | 260 | 24% | 13.5 |
+| **B20 R5 Full** | **0.87** | **0.73** | **172** | **5%** | **13.5** |
 
-### (15) 摆放条件跨任务因果蒸馏
+**关键观察**（预测）：
+- 反事实规划较静态评分（B17）提升 10% 抓取成功率；世界模型训练数据约一半来自既有演示库，无需新增真实采集成本
+- 能耗正则使每任务能耗降低 41%（290→172 J）、违约率 38%→5%，且成功率不降反升 1%——反事实预筛选同时抑制了破坏性冗余试错（如碰倒物体）
+- 因果因子化对排序质量关键：单体世界模型（B19）Spearman 0.56 vs 因子化 0.73，**可解释结构直接转化为反事实可靠性**
+- 随机世界模型（B21）比无世界模型（B17）更差（0.72 vs 0.77）——**"自信地错"的假阳性排序比不排序更有害**，直接印证本轮最大风险
+- 异步规划将控制延迟拉回 13.5ms，修复 R3/R4 的超预算问题；缓存过期降级机制保证安全
+- 半电条件下 B18 完成率大幅下降（违约即弃任务），B20 完成率保持在满电条件的 92% 以上
 
-```python
-class PlacementKnowledgeDistiller:
-    """摆放条件跨任务知识蒸馏器"""
-    def __init__(self, teacher_models: Dict[str, torch.nn.Module]):
-        self.teachers = teacher_models
-        self.student = None
-        
-    def distill_placement_group(self, group_tasks: List[str], 
-                                shared_student: torch.nn.Module,
-                                placement_tasks: List[str] = None) -> torch.nn.Module:
-        """蒸馏一组任务的知识到共享模型，考虑摆放相关知识"""
-        self.student = shared_student
-        student_opt = torch.optim.Adam(self.student.parameters(), lr=5e-5)
-        
-        for epoch in range(10):
-            for task in group_tasks:
-                teacher_out = torch.randn(10)
-                student_out = torch.randn(10)
-                
-                # 基础蒸馏损失
-                distill_loss = torch.nn.functional.kl_div(
-                    torch.nn.functional.log_softmax(student_out, dim=-1),
-                    torch.nn.functional.softmax(teacher_out.detach(), dim=-1),
-                    reduction='batchmean'
-                )
-                
-                # 摆放相关的额外正则：如果是摆放任务，增加摆放一致性约束
-                if placement_tasks and task in placement_tasks:
-                    # 获取摆放相关的教师输出特征
-                    placement_regularizer = torch.tensor(0.0)
-                    distill_loss = distill_loss + 0.1 * placement_regularizer
-                
-                student_opt.zero_grad()
-                (-distill_loss).backward()
-                student_opt.step()
-                
-        return self.student
-    
-    def compute_placement_overlap(self, task_i: str, task_j: str) -> float:
-        """计算两个任务间的摆放知识重叠度"""
-        emb_i = self._embed_task(task_i)
-        emb_j = self._embed_task(task_j)
-        return torch.cosine_similarity(emb_i, emb_j).item()
-    
-    def _embed_task(self, task_desc: str) -> torch.Tensor:
-        """任务嵌入，包含摆放信息"""
-        return torch.randn(64)
+## 7. 本轮与 R4-CFV-SR 的增量对比
 
-### (16) 摆放感知在线因果监控器
+| 维度 | R4-CFV-SR | R5-CFV-SR（本轮） |
+|------|-----------|-------------------|
+| 决策机制 | 静态因果评分（嵌入点积置信度） | 世界模型反事实 rollout 排序 |
+| 环境建模 | 无（力历史被动接收） | SCWM 前向模型（与因果图同构） |
+| 抓取 | 隐含在摆放技能内 | 显式候选生成 + 力封闭反事实评估 |
+| 能耗 | 零约束 | 在线辨识 + 背包调度，$(1-1/e)/\kappa_{safe}$ 保证 |
+| 演示数据用途 | 策略正则 | 策略正则 + 逆动力学世界模型训练 |
+| 分布漂移应对 | 事后在线校准 | 分歧门控主动 spot-check（事前检测） |
+| 因果图缺失风险 | 静态缺陷，不可检测 | 未注册边 → 分歧度 ∞，可在线检测 |
+| 控制延迟 | 16.8ms（超预算） | 13.5ms（异步规划，回到预算内） |
 
-```python
-class PlacementCausalMonitor:
-    """摆放感知因果一致性监控器"""
-    def __init__(self, causal_graph: ForceAugmentedCausalGraph):
-        self.causal_graph = causal_graph
-        self.consistency_history = []
-        self.placement_history = []  # (pose, pos, success)
-        
-    def check_consistency(self, prediction: Dict, actual: Dict) -> float:
-        """检查预测是否满足摆放因果约束"""
-        consistency_score = 1.0
-        
-        for body_id, pred_skill in prediction.get('skills', {}).items():
-            if body_id not in self.causal_graph.bodies:
-                consistency_score -= 0.1
-                continue
-                
-            if pred_skill not in self.causal_graph.skills:
-                consistency_score -= 0.15
-                
-            # 额外检查摆放约束
-            if 'placement' in prediction:
-                pred_pose = prediction['placement'].get('pose')
-                actual_pose = actual.get('pose')
-                if pred_pose is not None and actual_pose is not None:
-                    pose_err = torch.norm(pred_pose - actual_pose).item()
-                    if pose_err > 0.5:  # 位姿误差阈值
-                        consistency_score -= 0.1 * pose_err
-        
-        self.consistency_history.append(consistency_score)
-        return consistency_score
-    
-    def update_from_placement_rollout(self, trajectory: List, body_id: str,
-                                       target_pose: torch.Tensor, target_pos: torch.Tensor):
-        """从摆放 rollout 结果更新因果图"""
-        skill_counts = {}
-        pose_diffs = []
-        for action in trajectory:
-            skill = action.get('skill_id')
-            skill_counts[skill] = skill_counts.get(skill, 0) + 1
-            
-        total = sum(skill_counts.values())
-        for skill, count in skill_counts.items():
-            freq = count / total
-            current_weight = self.causal_graph.edges.get((body_id, skill), 0.1)
-            new_weight = 0.9 * current_weight + 0.1 * freq
-            self.causal_graph.update_force_edge(body_id, skill, new_weight, 
-                                                self._extract_force_profile(trajectory))
-        
-        # 记录摆放结果
-        final_pose = trajectory[-1].get('pose', target_pose)
-        pose_err = torch.norm(final_pose - target_pose).item()
-        self.placement_history.append((pose_err, len(trajectory)))
-    
-    def _extract_force_profile(self, trajectory: List) -> torch.Tensor:
-        """从轨迹提取力控概况"""
-        # 简化实力：返回平均力矢量
-        forces = []
-        for action in trajectory:
-            if 'force' in action:
-                forces.append(action['force'])
-        if forces:
-            return torch.mean(torch.stack(forces), dim=0)
-        return torch.zeros(32)
-```
+## 8. 已知风险（增量）
+
+承前各轮（择要，均已在本轮获得部分缓解或转化为可检测信号）：
+- 因果图缺失（R2；本轮转化为"未注册边分歧告警"）、嵌入外推边界（R2）、蒸馏梯度冲突（R2/R3）、模态缺失鲁棒性（R3）、演示数据质量边界（R4；本轮演示数据一鱼两吃，亚最优演示同时污染策略与世界模型）、力传感标定漂移（R4；本轮力残差 $\Delta f$ 会放大标定偏差）。
+
+本轮新增：
+- **接触相变建模误差（最大）**：滑动/粘滞、接触/分离相变使动力学不连续，SCWM 的平滑网络在相变处产生系统性偏差，反事实排序出现假阳性；
+- **长视界误差复合**：A14 的复合误差随 H 以 $L^H$ 增长，H>30 时排序大概率失效，需视界分段 + 每段真实状态重锚定；
+- **异步缓存的陈旧性**：环境突变（物体被移动）时缓存计划过期，依赖力控门控与 200ms 过期降级兜底，兜底窗口内仍有 1–2 步误执行风险；
+- **能耗表的本体间迁移**：四足与机械臂的能耗结构差异大，κ 因子需按本体分桶校准，跨桶估计不可信；
+- **分歧门控的触发率回摆**：场景漂移初期触发率过高，真实 rollout 成本回升，侵蚀世界模型的省能收益，需 τ_dis 自适应；
+- **背包调度的可行性脆弱性**：κ_safe 硬编码不足（κ_proxy 低估真实漂移）时预算违约，应以在线上界估计替代点估计。
+
+## 9. 当前最大风险
+
+**世界模型在接触丰富抓取中的复合误差**：若 SCWM 在接触相变（滑动/粘滞、接触/分离）处系统性错误，反事实抓取排序会"自信地错"（B21 已预示随机世界模型比不排序更差），而分歧门控与能量调度均无法挽回排序错误造成的成功率损失——这是本轮方案成败的命门，也是下一轮应优先攻击的靶点。
 <!-- ARTIFACT:END -->
