@@ -1,0 +1,57 @@
+==============================================================================
+DiaComp-GNN Simulation (Dialogue Management + Competitive Analysis)
+==============================================================================
+
+[1] 竞品能力档案 (capability vectors: meanU, worstU, safety, efficiency)
+policy                   meanU  worstU  safety     eff  Pareto
+own_rigid(s=0.0)         0.582   0.550   0.900   0.650     yes
+own_hybrid(s=0.3)        0.646   0.620   0.880   0.620     yes
+own_soft(s=1.0)          0.632   0.580   0.860   0.580       -
+rival_conservative       0.716   0.660   0.936   0.450     yes
+rival_aggressive         0.646   0.570   0.726   0.700     yes
+rival_specA              0.694   0.600   0.876   0.586     yes
+rival_specB              0.690   0.620   0.872   0.586     yes
+rival_learned_mix        0.690   0.670   0.850   0.564     yes
+rival_heuristic          0.712   0.640   0.856   0.620     yes
+rival_specC              0.692   0.620   0.852   0.578       -
+Pareto frontier: ['own_rigid(s=0.0)', 'own_hybrid(s=0.3)', 'rival_conservative', 'rival_aggressive', 'rival_specA', 'rival_specB', 'rival_learned_mix', 'rival_heuristic']
+
+[2] 竞争排名与差距 (gap vs 全策略 oracle)
+rival_conservative     meanU=0.716 worstU=0.660 gap_mean=0.180 gap_max=0.200
+rival_heuristic        meanU=0.712 worstU=0.640 gap_mean=0.184 gap_max=0.280
+rival_specA            meanU=0.694 worstU=0.600 gap_mean=0.202 gap_max=0.280
+rival_specC            meanU=0.692 worstU=0.620 gap_mean=0.204 gap_max=0.300
+rival_specB            meanU=0.690 worstU=0.620 gap_mean=0.206 gap_max=0.300
+rival_learned_mix      meanU=0.690 worstU=0.670 gap_mean=0.206 gap_max=0.250
+own_hybrid(s=0.3)      meanU=0.646 worstU=0.620 gap_mean=0.250 gap_max=0.300
+rival_aggressive       meanU=0.646 worstU=0.570 gap_mean=0.250 gap_max=0.350
+own_soft(s=1.0)        meanU=0.632 worstU=0.580 gap_mean=0.264 gap_max=0.320
+own_rigid(s=0.0)       meanU=0.582 worstU=0.550 gap_mean=0.314 gap_max=0.370
+
+[3] 对话管理超参数
+K=5, passive_obs=2 acc=0.55, dialogue_acc=0.85, max_turns=5, cost/q=0.01, tau_q=0.002, N=3000
+
+[4] 主实验（每策略 N=3000 episodes）
+method                       Succ          95%CI IntAcc Turns  Ask% H_before H_after   Comm   ExpU Regret
+---------------------------------------------------------------------------------------------------------
+B1 Geo-Flex-GNN (R7)        0.648  [0.631,0.665]  0.545 0.000   0.0    1.082   1.082  0.000  0.652  0.244
+B2 +CA only                 0.785  [0.770,0.800]  0.553 0.000   0.0    1.073   1.073  0.000  0.786  0.110
+B3 +DM only                 0.652  [0.635,0.669]  0.625 0.257  25.7    1.075   1.006  0.003  0.652  0.242
+B4e +CA+MaxEnt-Q            0.825  [0.811,0.839]  0.747 0.944  64.8    1.079   0.826  0.009  0.824  0.063
+B4 DiaComp-GNN (DM+CA)      0.837  [0.824,0.851]  0.755 1.163  64.3    1.075   0.787  0.012  0.824  0.060
+B5 Oracle (knows intent)    0.894  [0.883,0.905]  1.000 0.000   0.0    0.000   0.000  0.000  0.896  0.000
+
+[5] 对话效率与竞争差距闭合
+B4 entropy drop = 0.288 nats, turns = 1.163, entropy_drop_per_turn = 0.248
+B1 gap-to-oracle = 0.244; B4 gap-to-oracle = 0.060; closure = 75.4%
+
+[6] 配对 bootstrap 比较（5000 次，success 差值）
+B4 - B1: delta_success=+0.190, 95%CI=[+0.169,+0.210]
+B4 - B2: delta_success=+0.053, 95%CI=[+0.033,+0.072]
+
+[7] 对话成本 lambda_c 扫描（CVoI 自适应退避）
+cost=0.00  turns=1.789  ask%= 65.0  succ=0.847  ExpU=0.852  H_after=0.642
+cost=0.01  turns=1.163  ask%= 64.3  succ=0.837  ExpU=0.824  H_after=0.787
+cost=0.02  turns=0.665  ask%= 64.3  succ=0.804  ExpU=0.812  H_after=0.903
+cost=0.04  turns=0.597  ask%= 59.7  succ=0.821  ExpU=0.799  H_after=0.925
+cost=0.08  turns=0.000  ask%=  0.0  succ=0.792  ExpU=0.787  H_after=1.078

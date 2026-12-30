@@ -1,0 +1,23 @@
+==============================================================================
+VLD-DCG: Visual-Localization-Driven Dataset Construction (Round 1)
+==============================================================================
+
+[1] 视觉定位与协方差标定 (500 trials, chi2_2 95% = 5.991)
+RMSE=0.0044  mean_err=0.0035  95%ellipse_coverage=0.948  median_mahal=1.38
+mean_std=0.00426  mean_trace_cov=1.81e-05  mean_visible_landmarks=5.12
+
+[2] 概率几何图安全裕度 (4000 edges, infeasible=c_true<0)
+method              accept  collision  false_reject  unsafe_acc
+no-margin            0.808      0.046         0.104         149
+fixed(0.18)          0.320      0.002         0.628           2
+cov(1.645*sigma)     0.495      0.006         0.427          11
+cov(2.0*sigma)       0.425      0.002         0.508           4
+
+[3] 数据集构建对比 (5 seeds, budget=100, pool=1200)
+method           coverage rare_cov  purity test_acc macro_acc    n  reloc
+random              0.856    0.801   0.840    0.770     0.724  100    0.0
+uncertainty         0.272    0.991   0.590    0.144     0.243  100    0.0
+kcenter             0.893    0.895   0.830    0.753     0.701  100    0.0
+vld_no_reloc        0.807    0.318   0.922    0.650     0.494  100    0.0
+vld_dcg             0.870    0.817   0.938    0.762     0.702  100   26.0
+==============================================================================

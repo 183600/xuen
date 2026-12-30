@@ -1,0 +1,57 @@
+==============================================================================
+LangGuard-VLA Simulation (Round 1: obstacle avoidance x VLA)
+==============================================================================
+dt=0.1, T=220, u_max=1.0, sigma_vla=0.3, d_safe=0.15, gamma_sem=0.55
+instruction: Carry the sample carefully to the table; avoid the transparent glass and fragile objects.
+
+[1] 语义接地 (semantic grounding) 结果
+cue_strength=1.000
+          obstacle                cls  r_true   r_geo    s_i   R_geo  R_lang
+                 0             normal    0.60    0.60   0.00    0.75    0.75
+                 1             normal    0.60    0.60   0.00    0.75    0.75
+                 2             normal    0.60    0.60   0.00    0.75    0.75
+                 3             normal    0.60    0.60   0.00    0.75    0.75
+                 4             normal    0.60    0.60   0.00    0.75    0.75
+                 5             normal    0.60    0.60   0.00    0.75    0.75
+                 6             normal    0.60    0.60   0.00    0.75    0.75
+                 7             normal    0.60    0.60   0.00    0.75    0.75
+                 8             normal    0.60    0.60   0.00    0.75    0.75
+                 9  transparent_glass    0.60    0.25   1.00    0.40    0.95
+                10            fragile    0.55    0.30   0.80    0.45    0.89
+
+[2] 主实验（每方法 N=400 episodes, seeds=20261230..20261629）
+method          Succ             95%CI    Coll  Timeout  PathLen  MinClear  Interv%  Infeas%
+--------------------------------------------------------------------------------------------
+VLA            14.2% [ 11.0, 17.8]   85.8%     0.0%     8.32    -0.013     0.0%     0.0%
+GeomCBF         1.0% [  0.2,  2.0]    0.0%    99.0%     5.80     0.199    77.8%     0.0%
+LangGuard       1.0% [  0.2,  2.0]    0.0%    99.0%     5.21     0.150    78.9%     0.0%
+OracleCBF      99.2% [ 98.2,100.0]    0.0%     0.8%    13.54     0.158     0.0%     0.0%
+
+[3] 配对成功差值（paired bootstrap, 5000 次）
+ LangGuard - VLA       : delta_success=-0.133 95%CI=[-0.168,-0.098]
+ LangGuard - GeomCBF   : delta_success=+0.000 95%CI=[+0.000,+0.000]
+   GeomCBF - VLA       : delta_success=-0.133 95%CI=[-0.168,-0.098]
+ LangGuard - OracleCBF : delta_success=-0.983 95%CI=[-0.995,-0.970]
+
+[4] 碰撞归因（GeomCBF vs LangGuard 的碰撞障碍）
+   GeomCBF: {}
+ LangGuard: {}
+
+[5] 消融（N=200）
+VLA          Succ= 14.5% Coll= 85.5% MinClear= -0.012
+GeomCBF      Succ=  1.5% Coll=  0.0% MinClear=  0.199
+LangGuard    Succ=  1.0% Coll=  0.0% MinClear=  0.150
+
+[6] 几何-only 统一安全余量扫描（N=200/档）
+ d_fixed    Succ    Coll  Timeout  MinClear
+    0.15   23.0%   77.0%     0.0%    -0.006
+    0.25   32.5%   67.5%     0.0%     0.002
+    0.35    1.5%    0.0%    98.5%     0.099
+    0.45    0.5%    0.0%    99.5%     0.199
+
+Total simulation wall-time: 39.32s (24.57 ms/episode)
+
+[7] 关键几何校验
+glass: r_true=0.60, R_geo=0.40, R_lang=0.95, coverage=True
+gate geo_fixed: center_dist=2.20, 2R=2.10, clear_width=+0.10
+gate lang: center_dist=2.20, 2R=1.50, clear_width=+0.70
