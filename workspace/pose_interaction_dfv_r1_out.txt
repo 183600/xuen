@@ -1,0 +1,102 @@
+================================================================================================
+Pose-Grounded Interaction-Aware DFV (DFV-PI, Round 1) — deterministic proxy simulation
+================================================================================================
+seed=20261230 | episodes=4000 | latency deadline=15.0ms
+NOTE: simulated proxy environment; not real-robot or human-subject measurements.
+
+[1] Pose estimation quality by occlusion level (DFV-PI Full)
+ Occlusion bin  Trans(mm)  Rot(deg)   PoseOK  TaskSucc
+--------------------------------------------------------
+         0-20 %       3.56      1.06    0.972     0.932
+        20-40 %       6.01      1.76    0.927     0.903
+        40-60 %       8.41      2.44    0.868     0.880
+        60-80 %      10.04      2.90    0.821     0.878
+
+[2] Pose error propagation across methods
+Method                           t(mm)  r(deg)  PoseOK    Unc
+--------------------------------------------------------------
+DFV-SR (prev baseline)           20.41    5.12   0.516  0.374
+Pose-only (w/o Interaction)       6.84    1.99   0.903  0.067
+Interaction-only (w/o Pose)      20.41    5.12   0.516  0.374
+DFV-PI Full (ours)                6.84    1.99   0.903  0.067
+
+[3] Interaction-design metrics across methods
+Method                          Legib   Pred  Trust   Intr   Harm  Turn(ms)
+------------------------------------------------------------------------------
+DFV-SR (prev baseline)          0.568  0.545  0.544  0.444  0.176     395.1
+Pose-only (w/o Interaction)     0.560  0.540  0.565  0.383  0.165     413.2
+Interaction-only (w/o Pose)     0.910  0.902  0.763  0.136  0.011     234.6
+DFV-PI Full (ours)              0.910  0.902  0.794  0.106  0.005     230.6
+
+[4] Task success / safety / risk by scenario
+Method                            Tabletop     Clutter     Dynamic Collaborate  Overall   Viol   Safe
+-------------------------------------------------------------------------------------------------------
+DFV-SR (prev baseline)               0.766       0.666       0.656       0.652    0.692  0.037  0.963
+Pose-only (w/o Interaction)          0.829       0.797       0.758       0.759    0.790  0.009  0.992
+Interaction-only (w/o Pose)          0.833       0.761       0.721       0.773    0.776  0.012  0.988
+DFV-PI Full (ours)                   0.921       0.874       0.894       0.892    0.897  0.001  0.999
+
+[5] Ablation study (overall interactive success, safety, pose/interaction)
+Variant                           Succ  PoseOK  Legib  Interv   Harm   Viol
+------------------------------------------------------------------------------
+DFV-SR (prev baseline)           0.692   0.516  0.568   0.444  0.176  0.037
+Pose-only (w/o Interaction)      0.790   0.903  0.560   0.383  0.165  0.009
+Interaction-only (w/o Pose)      0.776   0.516  0.910   0.136  0.011  0.012
+DFV-PI Full (ours)               0.897   0.903  0.910   0.106  0.005  0.001
+DFV-PI w/o Active View           0.830   0.637  0.910   0.120  0.006  0.006
+DFV-PI w/o Pose Fusion           0.875   0.840  0.910   0.112  0.006  0.005
+DFV-PI w/o Legibility            0.883   0.903  0.635   0.169  0.009  0.002
+DFV-PI w/o Feedback              0.885   0.903  0.835   0.137  0.007  0.001
+DFV-PI w/o Trust Calib           0.895   0.903  0.910   0.116  0.006  0.002
+DFV-PI w/o Shared Autonomy       0.885   0.903  0.910   0.150  0.050  0.002
+DFV-PI w/o Risk Gate             0.879   0.903  0.910   0.106  0.005  0.006
+
+[6] Interaction load sweep (human presence 0.0 -> 1.0)
+ Human  BaseSucc  FullSucc  BaseIntr  FullIntr  FullViol
+------------------------------------------------------------
+  0.00     0.703     0.896     0.444     0.114     0.002
+  0.25     0.689     0.896     0.444     0.108     0.002
+  0.50     0.671     0.894     0.444     0.102     0.002
+  0.75     0.644     0.893     0.444     0.096     0.002
+  1.00     0.624     0.892     0.444     0.091     0.003
+
+[7] Roadmap allocation with pose/interaction resources
+Allocation                 Reached    Cost   Zero  Cross    Dyn   Usab Pose(mm)  Legib  Trust  Lat(ms)
+--------------------------------------------------------------------------------------------------------------
+DFV-PI Roadmap                   4   285.1  0.841  0.827  0.891  0.868    11.38  0.864  0.807    13.48
+Uniform round-robin              0    57.9  0.801  0.761  0.856  0.827    29.92  0.614  0.588    10.16
+Metric-blind (zero only)         0    53.3  0.802  0.771  0.862  0.833    35.87  0.537  0.528     9.93
+Random allocation (20x)       0.35   107.2                                                          (mean over seeds)
+  Roadmap final state: N=492, D=648, M=28, E=20, V=17.1, I=28.9, cost=285.1
+  Milestone costs: S0 Simulation=33.2 | S1 Tabletop=86.8 | S2 Clutter=162.4 | S3 Open-world=285.1
+
+[8] Scaling-law fit for pose/interaction channels (noisy probes)
+Law                   MAE         R2
+------------------------------------
+pose_t             0.2917mm     0.9971
+legibility         0.0031       0.9981
+trust              0.0033       0.9969
+
+[9] Capacity sweeps at roadmap final state (V active-view, I interaction)
+   V  Pose(mm)  Legib  Lat(ms) |    I  Legib  Trust  Lat(ms)
+--------------------------------------------------------------------
+   1     33.83  0.864    13.26 |    1  0.547  0.536    12.88
+   2     23.83  0.864    13.30 |    2  0.692  0.651    12.97
+   4     17.68  0.864    13.35 |    4  0.775  0.722    13.08
+   8     13.89  0.864    13.41 |    8  0.823  0.766    13.21
+  16     11.56  0.864    13.47 |   16  0.850  0.792    13.35
+  32     10.12  0.864    13.54 |   32  0.866  0.809    13.50
+
+[10] Continual adaptation from interaction corrections (8 sequential tasks)
+Mode                      Pose(mm)  FinalPose  CorrRate  FinalSucc  Forgetting
+------------------------------------------------------------------------------
+Feedback + replay            14.73      12.49     0.119      0.841      0.0244
+Feedback w/o replay          20.82      28.57     0.200      0.790      0.1200
+No feedback                  23.41      25.73     0.258      0.698      0.0480
+
+[Key takeaways]
+  - Pose error drops 20.4mm -> 6.8mm (PoseOK 0.516 -> 0.903) with active view + fusion
+  - Interaction: legibility 0.568 -> 0.910, trust 0.544 -> 0.794, intervention 0.444 -> 0.106, harmful 0.176 -> 0.005
+  - Interactive task success 0.692 -> 0.897; safety violations 0.037 -> 0.001
+  - Roadmap reaches 4/4 at cost 285.1; uniform 0/4 @ 57.9; zero-only 0/4 @ 53.3; random mean 0.35/4 @ 107.2
+  - Final latency 13.48ms < 15.0ms; pose scaling fit MAE=0.292mm R2=0.997

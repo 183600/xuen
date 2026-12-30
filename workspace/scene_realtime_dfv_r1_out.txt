@@ -1,0 +1,68 @@
+========================================================================================================
+Scene-Understanding & Real-time Unified DFV (DFV-SRU, Round 1)
+========================================================================================================
+seed=20261230 | deadline=15.0ms | overhead=2.2ms | preview=0.35ms | episodes=600
+
+[1] Main comparison (600 episodes, 4 task types, complexity beta-distributed)
+Policy                            Success  RawSucc     SID   RelF1    Temp DeadlineHit   AvgLat   P95Lat   P99Lat  RiskRate
+---------------------------------------------------------------------------------------------------------------------------
+DFV-SR (prev fixed full)            0.043    0.840   0.829   0.802   0.830        5.2%   16.69ms   18.38ms   18.80ms      0.0%
+Fixed-budget equal split            0.603    0.611   0.778   0.758   0.954       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+Uniform complexity-adaptive         0.579    0.586   0.759   0.730   0.756       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+DFV-SRU w/o preview                 0.607    0.615   0.782   0.789   0.872       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+DFV-SRU w/o safety margin           0.336    0.691   0.800   0.806   0.872       48.3%   15.01ms   15.15ms   15.60ms      0.0%
+DFV-SRU w/o scene graph             0.555    0.563   0.738   0.000   0.914       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+DFV-SRU w/o temporal fusion         0.556    0.563   0.654   0.840   0.000       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+DFV-SRU proposed                    0.617    0.625   0.782   0.785   0.858       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+Oracle (true complexity)            0.618    0.626   0.782   0.786   0.858       98.7%   14.46ms   14.60ms   15.05ms      0.0%
+
+[2] Ablation deltas vs proposed
+  DFV-SR (prev fixed full)         dSuccess=-0.574 dSID=+0.047 dHit=-93.5pp dP95=+3.78ms
+  Fixed-budget equal split         dSuccess=-0.014 dSID=-0.004 dHit=+0.0pp dP95=-0.00ms
+  Uniform complexity-adaptive      dSuccess=-0.038 dSID=-0.022 dHit=+0.0pp dP95=-0.00ms
+  DFV-SRU w/o preview              dSuccess=-0.010 dSID=+0.000 dHit=+0.0pp dP95=-0.00ms
+  DFV-SRU w/o safety margin        dSuccess=-0.281 dSID=+0.018 dHit=-50.3pp dP95=+0.55ms
+  DFV-SRU w/o scene graph          dSuccess=-0.062 dSID=-0.044 dHit=+0.0pp dP95=+0.00ms
+  DFV-SRU w/o temporal fusion      dSuccess=-0.061 dSID=-0.128 dHit=+0.0pp dP95=+0.00ms
+  Oracle (true complexity)         dSuccess=+0.001 dSID=+0.000 dHit=+0.0pp dP95=+0.00ms
+
+[3] Success and deadline-hit by scene complexity bin (proposed vs fixed_budget vs fixed_full)
+Bin      Range         PropSucc  FixSucc  FullSucc  PropHit  FixHit  FullHit  PropSID  FixSID
+----------------------------------------------------------------------------------------------------
+Low      [0.00,0.35)     0.791    0.778     0.470   100.0%  100.0%    56.0%    0.829   0.828
+Mid      [0.35,0.55)     0.664    0.647     0.008    99.4%   99.4%     0.9%    0.793   0.788
+High     [0.55,0.72)     0.513    0.501     0.000    97.5%   97.5%     0.0%    0.756   0.752
+Extreme  [0.72,1.01)     0.397    0.424     0.000    93.3%   93.3%     0.0%    0.725   0.725
+
+[4] Success by task type (proposed / fixed_budget / no_scene_graph / no_temporal)
+Task          Proposed  FixedBud   NoGraph    NoTemp
+------------------------------------------------------
+clutter          0.574     0.530     0.408     0.570
+dynamic          0.648     0.695     0.699     0.408
+occluded         0.613     0.586     0.566     0.616
+open_vocab       0.633     0.600     0.547     0.630
+
+[5] Deadline sweep: success@deadline for proposed vs fixed_budget vs fixed_full
+ Deadline  PropSucc  PropHit  PropP95  FixSucc  FixHit  FullSucc  FullHit
+--------------------------------------------------------------------------------
+    10.0ms     0.026    98.7%    9.60ms    0.031   98.7%     0.000     0.0%
+    12.0ms     0.160    98.7%   11.60ms    0.169   98.7%     0.000     0.0%
+    15.0ms     0.617    98.7%   14.60ms    0.603   98.7%     0.043     5.2%
+    18.0ms     0.858    98.7%   17.60ms    0.841   98.7%     0.750    89.3%
+    20.0ms     0.917    98.7%   19.60ms    0.905   98.7%     0.840   100.0%
+
+[6] Average allocated time per module (proposed vs fixed_budget vs fixed_full)
+Module      Proposed  FixedBud  FixedFull   ReqMid
+----------------------------------------------------
+depth          2.53ms     2.45ms      3.12ms    2.10ms
+semantic       2.72ms     2.45ms      3.78ms    2.55ms
+relation       2.65ms     2.45ms      2.78ms    1.87ms
+temporal       1.64ms     2.45ms      1.49ms    1.04ms
+flow           2.36ms     2.45ms      3.31ms    2.28ms
+
+[Key takeaways]
+  - Proposed success=0.617, SID=0.782, deadline hit=98.7%, P95=14.60ms
+  - vs fixed_budget: dSuccess=+0.014, dSID=+0.004
+  - vs fixed_full: fixed_full deadline hit=5.2% and success drops to 0.043
+  - Scene graph matters: no_scene_graph success=0.555 (delta -0.062)
+  - Temporal fusion matters: no_temporal success=0.556 (delta -0.061)
