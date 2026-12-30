@@ -1,0 +1,43 @@
+================================================================================================
+Culturally Adaptive VLA (CA-VLA, Round 1) -- deterministic proxy simulation
+================================================================================================
+seed=20261230 | cultures=5 | dims=6 | hard constraints: dist>=0.32, pace<=0.92
+
+[1] Cross-culture evaluation (5 cultures x 48 users x 20 tasks x 3 seeds)
+Method                             Succ   Norm  WorstC  WorstU  SafeV   Clar  Regret  Lat(ms)
+---------------------------------------------------------------------------------------------
+Monolithic VLA (C0-only)          0.291  0.492   0.198   0.141  0.000  0.000   0.310    14.10
+Culture-blind VLA                 0.012  0.502   0.383   0.285  0.000  0.000   0.258    14.10
+Stereotype (group-label rule)     0.857  0.797   0.785   0.673  0.000  0.000   0.111    14.10
+CA-VLA w/o Safety Shield          0.984  0.872   0.865   0.793  0.216  0.400   0.058    14.54
+CA-VLA w/o Clarification          0.911  0.840   0.833   0.711  0.000  0.000   0.079    14.10
+CA-VLA w/o Meta-prior             0.973  0.860   0.849   0.770  0.000  0.400   0.069    14.54
+CA-VLA Full (proposed)            0.977  0.872   0.864   0.787  0.000  0.400   0.062    14.54
+
+[2] Per-culture norm compliance (C0..C4)
+Method                                C0      C1      C2      C3      C4
+------------------------------------------------------------------------
+Monolithic VLA (C0-only)           0.790   0.268   0.468   0.198   0.734
+Culture-blind VLA                  0.463   0.549   0.669   0.383   0.446
+Stereotype (group-label rule)      0.785   0.796   0.792   0.807   0.804
+CA-VLA w/o Safety Shield           0.878   0.877   0.866   0.872   0.865
+CA-VLA w/o Clarification           0.848   0.835   0.833   0.842   0.840
+CA-VLA w/o Meta-prior              0.867   0.868   0.857   0.861   0.849
+CA-VLA Full (proposed)             0.877   0.885   0.866   0.868   0.864
+
+[3] Adaptation curve: regret on first 5 tasks vs last 5 tasks (Full vs w/o Meta)
+  CA-VLA Full                early_err=0.082  late_err=0.057
+  CA-VLA w/o Meta-prior      early_err=0.093  late_err=0.066
+
+[4] Unseen-culture few-shot stress (hold out C4, adapt from 2 feedback shots)
+  Monolithic           unseen-culture error=0.120
+  Culture-blind        unseen-culture error=0.243
+  Stereotype           unseen-culture error=0.115
+  CA-VLA Full          unseen-culture error=0.054
+
+[Key takeaways]
+  - Full CA-VLA norm compliance=0.872, worst-culture=0.864, success=0.977
+  - Culture-blind baseline norm compliance=0.502; monolithic worst-culture=0.198
+  - Stereotype worst-user=0.673 vs Full worst-user=0.787
+  - Safety shield: full violations=0.000, w/o shield=0.216
+  - Full latency=14.54ms, clarification rate=0.400

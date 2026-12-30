@@ -1,0 +1,63 @@
+============================================================================================
+LSF-DFV (Round 1): Language-Instruction-Grounded Active Semantic SLAM-Flow DFV
+============================================================================================
+seed=20261230 | landmarks=24 | keyframes=8 | deadline=15.0ms | anchors=max 4
+
+[1] Paired instruction benchmark (200 episodes, L~Uniform{1..4}, ambiguity=1.0)
+Variant                         Succ%  Grnd%  AllG%   Rel%   Cov%   ATE m  SigIcm  Coll%   Latms
+------------------------------------------------------------------------------------------------
+DFV-SR (prev baseline)           32.0   67.8   39.5   91.5   77.6   0.346    43.5    9.5    8.80
+Classical SLAM + DFV             47.0   74.8   52.0   96.5   78.1   0.144    22.0    4.5   10.00
+LSF-DFV w/o active NBV           50.5   76.9   53.5   96.7   78.1   0.109    19.5    1.0   10.33
+LSF-DFV w/o semantic LC          76.5   90.7   82.0   98.6  100.0   0.144    16.2    0.5   10.20
+LSF-DFV w/o language rel.        37.5   69.1   42.0   97.0   68.2   0.116    22.1    1.0   10.45
+LSF-DFV w/o safety shield        77.0   91.4   84.0   98.8  100.0   0.109    13.2    2.5   10.37
+LSF-DFV Full                     79.0   91.4   84.0   98.8  100.0   0.109    13.2    0.5   10.45
+
+[2] Instruction complexity sweep (anchors L = 1..4)
+ L DFV-SR (prev baselin Classical SLAM + DFV         LSF-DFV Full
+------------------------------------------------------------------
+ 1  58.0% g= 74.0% s= 42.1  71.0% g= 80.0% s= 19.9  92.0% g= 95.0% s= 12.5
+ 2  39.0% g= 74.5% s= 42.2  54.0% g= 76.5% s= 22.0  92.0% g= 96.0% s= 12.7
+ 3  20.0% g= 68.7% s= 43.6  36.0% g= 75.3% s= 21.7  79.0% g= 94.7% s= 12.9
+ 4   7.0% g= 62.0% s= 44.5  25.0% g= 72.2% s= 22.9  69.0% g= 93.0% s= 12.5
+
+[3] Semantic ambiguity sweep (distractor density)
+  Amb DFV-SR (prev baselin Classical SLAM + DFV         LSF-DFV Full
+---------------------------------------------------------------------
+ 0.25       39.0% g= 79.3%       50.0% g= 78.1%       94.0% g= 98.6%
+ 0.50       37.0% g= 76.7%       48.0% g= 77.1%       93.0% g= 98.3%
+ 1.00       37.0% g= 76.4%       47.0% g= 75.6%       90.0% g= 97.4%
+ 1.50       35.0% g= 74.8%       46.0% g= 74.8%       87.0% g= 96.0%
+ 2.00       34.0% g= 72.5%       46.0% g= 74.8%       85.0% g= 94.7%
+
+[4] Active keyframe budget sweep (LSF-DFV Full)
+Steps   Cov%  SigI cm   ATE m  Succ%
+--------------------------------------
+    1   78.6     19.8   0.112   50.7
+    2  100.0     14.4   0.122   82.0
+    4  100.0     13.6   0.113   82.0
+    6  100.0     13.3   0.109   82.0
+    8  100.0     13.1   0.106   82.0
+   12  100.0     13.0   0.105   82.7
+
+[5] Semantic vs geometric loop closure (paired episodes)
+Method                        LCtrue  LCfalse   ATE m  SigIcm  Succ%
+--------------------------------------------------------------------
+LSF-DFV Full                    2.06     0.01   0.104    12.9   75.5
+LSF-DFV w/o semantic LC         0.83     0.07   0.147    16.0   72.0
+
+[6] Latency budget (amortized control step, deadline 15ms)
+  local depth + flow + language tying       8.80 ms
+  incremental SLAM keyframe (4.8/4)         1.20 ms
+  semantic loop-closure check (2.0/8)       0.25 ms
+  active NBV scoring (1.2/10)               0.12 ms
+  uncertainty shield check                  0.08 ms
+  total full                               10.45 ms <= 15.0ms
+
+[Key takeaways]
+  - Instruction success: full 79.0% vs DFV-SR 32.0%, classical SLAM 47.0%
+  - Grounding accuracy: full 91.4% vs DFV-SR 67.8%
+  - Relevant uncertainty: full 13.2cm vs DFV-SR 43.5cm
+  - Collision: full 0.5% vs w/o shield 2.5%
+  - Latency: 10.45ms <= 15.0ms

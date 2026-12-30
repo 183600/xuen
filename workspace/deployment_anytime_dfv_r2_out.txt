@@ -1,0 +1,41 @@
+================================================================================================
+DFV-DA (Round 2): Deployment-calibrated Anytime DFV
+================================================================================================
+seed=20261230 | deadline=15.0ms | slo_eps=0.01 | max_H=10
+
+[1] Latency-quality under drift + heavy-tail contention (3000 cycles)
+Method                                                 Succ    P50    P99   Miss%  Fall%  Safe/1k   AvgH
+--------------------------------------------------------------------------------------------------------
+DFV-SR fixed H=10 (no anytime)                        0.489  14.0  27.7   36.27   0.00    51.33  10.00
+Mean-latency budget (no tail guard)                   0.659  13.9  15.4   12.60   0.53    13.00   9.22
+Anytime + stale offline calibration                   0.734  14.0  15.4    2.10   1.00     3.67   8.95
+Anytime + recalib, no safe fallback                   0.724  12.8  14.8    0.77   0.00     3.67   8.11
+DFV-DA full (anytime+tail+fallback+recalib)           0.725  12.8  14.8    0.77   0.97     2.00   8.11
+Oracle (knows per-cycle slowdown)                     0.745  13.9  15.0    0.70   0.00     0.00   0.00
+
+[2] Multi-seed robustness (10 seeds, mean +/- std)
+  DFV-SR fixed H=10 (no anytime)                   succ=0.496±0.006 miss=35.98±0.70% p99=29.0±0.9ms safe/1k=52.70±3.12
+  Mean-latency budget (no tail guard)              succ=0.658±0.010 miss=13.40±0.56% p99=15.6±0.1ms safe/1k=19.03±3.73
+  Anytime + stale offline calibration              succ=0.733±0.014 miss=2.20±2.27% p99=15.2±0.2ms safe/1k=3.83±3.32
+  Anytime + recalib, no safe fallback              succ=0.728±0.010 miss=0.83±0.17% p99=14.9±0.1ms safe/1k=2.93±0.94
+  DFV-DA full (anytime+tail+fallback+recalib)      succ=0.729±0.010 miss=0.83±0.17% p99=14.9±0.1ms safe/1k=1.90±0.76
+
+[3] Deployment landing protocol (12-week drift, 60 tasks/week)
+Protocol                                 FieldSucc    P99  Safe/1k  Rollbk  LandWk  Landed
+------------------------------------------------------------------------------------------
+Direct full deploy (no gates)                0.755   15.7     7.92     0.0       -      0%
+Staged gates, no rollback                    0.744   15.5     8.60     0.0     3.1    100%
+DFV-DA full (gates+rollback+recalib)         0.869   12.2     1.65     0.1     4.0    100%
+
+[4] Ablation summary at final drift (week 12) single seed
+  - Fixed H=10: highest nominal quality but deadline misses under tail spikes
+  - Mean budget: under-reserves for p99, safety incidents rise with drift
+  - Stale calibration: early-stop uses outdated quantile, more misses late
+  - No fallback: when budget infeasible, low-H action raises safety hazard
+  - Full DFV-DA: keeps miss% near SLO while retaining most of oracle quality
+
+[Key takeaways]
+  - Full DFV-DA success=0.725, p99=14.82ms, deadline miss=0.77% (SLO 1.0%)
+  - Fixed H=10 miss=36.27%, p99=27.74ms, safety/1k=51.33 vs full 2.00
+  - Oracle upper bound success=0.745; full captures 97.3% of oracle quality
+  - Deployment: gates+rollback+recalibration needs 0.1 rollbacks on average but keeps field success high under shocks/drift

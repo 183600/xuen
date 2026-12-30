@@ -1,0 +1,53 @@
+==================================================================================================
+XAV-DFV (Round 1): eXplainable Avoidance-verified Velocity-flow DFV
+==================================================================================================
+seed=20261230 | episodes=60 | horizon=220 | deadline=15.0ms | latency=0.15s | top-k_explain=5
+
+[1] Closed-loop safety & task metrics (60 paired episodes)
+Variant                                     Coll%  Succ%  MinClr  ClrP05   Path Smooth  CBFinf
+----------------------------------------------------------------------------------------------
+DFV task-flow only (no avoidance)           100.0    0.0  -0.039  -0.089   6.98  0.033       0
+DFV-SR potential avoidance (no CBF)          63.3   36.7   0.002  -0.049   6.41  0.119       0
+XAV-DFV w/o robust latency margin             1.7   96.7   0.273   0.147  12.45  0.154       4
+XAV-DFV Full (CBF + Shapley)                  0.0   98.3   0.313   0.174  12.72  0.144       3
+XAV-DFV w/o attribution (control only)        0.0   98.3   0.313   0.174  12.72  0.144       3
+
+[2] Explanation certificates collected at checkpoints: 543
+  efficiency |sum(phi)-(F(O)-F(empty))| mean = 1.84e-17
+  top-1 faithfulness (removal drop / F)       = 0.965
+  deletion AUC  Shapley / distance / random   = 0.384 / 0.429 / 0.478
+  top-2 attribution mass (sparsity)           = 1.000
+  top-2 Jaccard stability (sigma=0.03 noise)  = 0.998
+  counterfactual removal-set size mean        = 1.053
+  counterfactual residual F after removal     = 0.017
+  attributed obstacles per cert: mean K=1.85, nonzero phi mean=1.18
+
+[3] Execution-time budget (100 Hz control loop, deadline 15ms)
+  exact Shapley subsets = 2^5 = 32; T_explain = 0.696 ms per refresh
+  amortized over 6 control steps = 0.116 ms/step
+  control base 9.66 ms + explain 0.116 ms = 9.78 ms <= 15.0 ms: True
+
+[4] Example explanation certificate (multi-obstacle interaction)
+  F(O)=4.653 m/s | K=3 | top-2 labels/phi=[('wall', 2.386), ('wall', 2.268)]
+  counterfactual min-removal set (local ids)=[4] -> residual F=0.727 | top1_drop=0.844
+  NL-type certificate: 'avoiding wall (attr=2.39 m/s) and wall (attr=2.27 m/s); removing 1 blocker(s) drops correction to 0.73 m/s'
+
+[5] Scalability & explanation audit gate (latency vs obstacle count K)
+Obs K  K_c  Subsets  ExplainMs  AmortMs  TotalMs  BudgetOK
+----------------------------------------------------------
+    2    2        4      0.192    0.032     9.69      True
+    4    4       16      0.408    0.068     9.73      True
+    8    5       32      0.696    0.116     9.78      True
+   16    5       32      0.696    0.116     9.78      True
+   32    5       32      0.696    0.116     9.78      True
+
+[6] Attribution faithfulness ablation (deletion AUC, lower=better)
+  Shapley exact       = 0.384
+  Proximity heuristic = 0.429
+  Random ordering     = 0.478
+
+[Key takeaways]
+  - CBF-QP cuts collision from 63.3% (potential) / 100.0% (task-only) to 0.0% while success reaches 98.3%.
+  - Robust latency margin reduces collisions from 1.7% to 0.0% on moving-obstacle episodes.
+  - Exact Shapley attribution is faithful: deletion AUC 0.384 vs proximity 0.429 and random 0.478; efficiency error <= 4.44e-16.
+  - Explanation certificate (top-2 mass 1.00, stability 1.00) fits the budget: 9.78ms <= 15.0ms.
