@@ -1,0 +1,45 @@
+=== World model identification ===
+||A_hat-A_true||_F = 0.017755705176616392
+||B_hat-B_true||_F = 0.0048107670633405104
+
+=== Estimation benchmark (50 episodes, common streams, T=60) ===
+scenario method               RMSE  Intent   Gated
+nominal  proprio            2.9092   0.220    3.26
+nominal  naive              0.3733   0.987    0.00
+nominal  latency_equal      0.3651   0.987    0.00
+nominal  wor_fuse_nogate    0.3638   0.987    0.00
+nominal  wor_fuse_filter    0.3641   0.987    2.42
+         corrupt_events/ep = 0.00
+dropout  proprio            2.9536   0.220    4.26
+dropout  naive              0.4138   0.984    0.00
+dropout  latency_equal      0.4071   0.984    0.00
+dropout  wor_fuse_nogate    0.4061   0.984    0.00
+dropout  wor_fuse_filter    0.4070   0.984    2.70
+         corrupt_events/ep = 0.00
+corrupt  proprio            2.8592   0.220   10.84
+corrupt  naive              0.4237   0.981    0.00
+corrupt  latency_equal      0.4299   0.981    0.00
+corrupt  wor_fuse_nogate    0.4591   0.981    0.00
+corrupt  wor_fuse_filter    0.4195   0.979   27.34
+         corrupt_events/ep = 25.22
+
+=== Control benchmark (48 episodes/scenario, T=70) ===
+scenario method               RMSE    Succ    Coll  MinClr
+nominal  proprio            3.2686   0.000   0.000   1.853
+nominal  naive              0.5058   0.833   0.083   1.313
+nominal  latency_equal      0.5274   0.833   0.083   1.342
+nominal  wor_fuse_nogate    0.5284   0.833   0.083   1.348
+nominal  wor_fuse_filter    0.5283   0.833   0.083   1.348
+nominal  wor_fuse_full      0.4819   0.875   0.021   1.521
+dropout  proprio            3.1413   0.000   0.000   1.838
+dropout  naive              0.5882   0.771   0.146   1.265
+dropout  latency_equal      0.6037   0.792   0.125   1.283
+dropout  wor_fuse_nogate    0.5973   0.771   0.125   1.293
+dropout  wor_fuse_filter    0.5971   0.771   0.125   1.294
+dropout  wor_fuse_full      0.5435   0.812   0.042   1.441
+corrupt  proprio            3.0651   0.000   0.000   1.786
+corrupt  naive              0.5611   0.729   0.104   1.239
+corrupt  latency_equal      0.5572   0.729   0.083   1.245
+corrupt  wor_fuse_nogate    0.5895   0.750   0.125   1.257
+corrupt  wor_fuse_filter    0.5866   0.792   0.083   1.266
+corrupt  wor_fuse_full      0.5330   0.792   0.042   1.434
