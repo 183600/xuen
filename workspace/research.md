@@ -3,248 +3,242 @@
 > 本文件由 xuen 维护：『想法区','产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 第 7 轮（新算法设计；灵感词：跨任务泛化 / 全身控制 / 创新点挖掘）
+# 灵感循环 · 第 1 轮（新算法设计；灵感词：LoRA / 示教学习）
 
-> 检索日期：2026-12-30。本轮承接第 6 轮 DIM-MW（演示数据增强的意图中间件），沿用意图先验 P(φ) 与中间件总线 IMB 架构，引入 **跨任务几何泛化**、**全身软硬控制**、**创新点自动挖掘** 三个灵感词，提出 **Geo-Flex-GNN**（Geometric Generalization via Flexor Neural Network）。核心转变：从“意图感知的协同”进化为“几何感知的全身+创新驱动的任务泛化”。
+> 检索日期：2026-12-30。本轮承接第 7 轮 Geo-Flex-GNN 的共享几何骨干与 DIM-MW 的意图信念总线，引入 **LoRA（低秩适配）** 与 **示教学习（Learning from Demonstration, LfD）**，提出 **TeachLoRA**（Teaching via Low-Rank Adaptation）。核心转变：不再为每个机器人/意图全量微调策略权重，而是冻结共享基座，仅用演示数据学习低秩意图技能残差，并在线按意图信念做凸组合。
 
 ## 1. 直觉与动机
 
-### 直觉
+### 直觉解释
 
-DIM-MW 成功实现了意图感知的预测性协同，但在 **跨任务泛化** 与 **全身控制** 场景下仍存根本性局限：
+第 7 轮 Geo-Flex-GNN 通过几何图与权重复用做跨任务迁移，但每个新意图/新机器人仍依赖较大范围的参数更新：示教样本少时容易过拟合，样本多时又可能覆盖基座的通用能力（灾难性遗忘）。LoRA 给出一个非常朴素的直觉——**技能差异往往是低维的**：从“抓取”切换到“推入”或“递送”，策略只需在少数方向上改变，而不是重写整个网络。与此同时，示教学习提供的是最直接、最可靠的任务意图信号：人只需要示范少量轨迹，系统就能把这些轨迹压缩成对应意图的低秩“技能插件”。
 
-1. **意图先验是离散的**：演示数据学习的 K 个意图原型 Φ 只能覆盖有限范数，面对全新任务时瞬间失效；缺乏从**几何结构**的普遍规律中学习的泛化能力。
-2. **中间件传递的是“概率信念”**：队友意图的同步是通过 KL/JS 散度度量，但**空间几何关系**（相对位置、连通性、碰撞几何）从未被编码进信念融合。
-3. **创新发现是被动的**： DIM-MW 依赖演示数据的“已有模式”，若演示集中缺少某类有效控制方案，算法无法主动发现。
-
-**核心洞察**：构建 **几何拓扑 → 空间信念 → GNN 泛化 → 全身控制 → 创新挖掘** 的闭环。关键创新在于：
-- 将机构体周围环境的**碰撞几何**离散化为稀疏拓扑图 G = (V, E)，顶点 v ∈ V 包含局部碰撞体积比例 μ_c(v) 与通道宽度比例 μ_w(v)。
-- 使用 **Flexor Neural Network**（类肌肤-骨骼结构的 GNN）从拓扑图学习跨任务的几何映射 Φ_G = f_θ(G)，实现“同一几何，不同机器人”的泛化。
-- **创新点挖掘器** 通过元学习在验证集上筛选“几何异常→控制突破”的配对，主动发现新策略。
+因此，**共享基座负责通用几何与安全先验，LoRA 插件负责意图特化，DIM-MW 的信念 $b(\phi)$ 负责在线混合插件**。这三者形成一个闭环：示教产生插件 → 插件被意图信念调用 → 在线纠偏示教再增量更新插件。其价值在于：(1) 每个意图仅需 $r(m+d)$ 个参数，而非 $md$；(2) 低秩约束天然限制对基座的漂移，形成可验证的安全球；(3) 技能插件可像积木一样跨任务复用与组合。
 
 ### 动机
 
-- **跨任务几何泛化**：GEOMetric Prior ξ 统计 G 中 μ_c(v) 和 μ_w(v) 的经验分布 P(ξ)。新机器人 R' 首次加入任务时，利用几何相似度 s(R, R') = exp(-‖ξ_R - ξ_R'‖² / σ_ξ) 执行**权重复用**：θ_R' ← α·θ_R + (1-α)·θ_{rand}，其中 α = s(R, R')。
-- **全身控制**：定义**软组织-刚体耦合**模型 σ ∈ [0,1]，其中 σ=0 为刚体（DIM-MW 框架），σ=1 为柔体（软体机器人）。控制器输出 u = (1-σ)·u_rigid + σ·u_soft，软体分支由几何变分下界控制。
-- **创新点挖掘**：构造**几何-控制双经济学**：挖掘 ΔG = G_new - G_demo 中“稀疏度高、碰撞风险低”的边，配对度量突破 ΔControl = f_θ(ΔG)，筛选 **P(innovation) = exp(ΔControl / τ_innov)** 高的方案。
+- **示范稀缺性**：示教轨迹昂贵，尤其在新机器人上；低秩参数化把样本复杂度从 $O(md)$ 降到 $O((m+d)r)$。
+- **意图连续性**：DIM-MW 输出的是意图后验 $b_t$，而不是硬标签；LoRA 插件可做凸组合，天然适配“意图过渡/模糊”时段。
+- **基座保护**：冻结 $W_0$ 并约束残差范数，可把“学新技能”与“不忘旧技能”解耦。
+- **与第 7 轮衔接**：几何经验分布 $\xi$ 可作为插件路由先验，决定新机器人应从哪个技能插件热启动。
 
-## 2. 形式化定义
+## 2. 形式定义
 
-### 定义 22（几何拓扑图）
+### 定义 1（意图条件化示教集）
 
-任务场景 G = (V, E) ，其中：
-- **顶点集** V = {v_k} ，每个 v_k = ⟨p_k, μ_c(v_k), μ_w(v_k), τ_k⟩。τ_k ∈ {free, narrow, bottleneck} 为拓扑标签。
-- **边集** E = {e_{ij}} ，e_{ij} = ⟨d_{ij}, t_{ij}, collision_{ij}⟩ 表示 v_i → v_j 的可达性。d_{ij} 为欧氏距离，collision_{ij} = 1 表示碰撞。
-- **几何经验分布** ξ = P(μ_c) × P(μ_w) × P(τ)。
+示教集 $\mathcal{D}=\bigcup_{k=1}^{K}\mathcal{D}_k$，其中第 $k$ 个意图的轨迹数据为
+$$\mathcal{D}_k=\{(s_t,a_t,\phi_k)\}_{t=1}^{N_k},\qquad s_t\in\mathbb{R}^d,\ a_t\in\{1,\dots,m\}\ \text{或}\ a_t\in\mathbb{R}^m .$$
+意图标签 $\phi_k$ 可由人工标注，或由 DIM-MW 意图先验 $P(\phi)$ 对无标注示教轨迹做后验推断得到。
 
-### 定义 23（Flexor GNN）
+### 定义 2（共享基座与低秩意图技能）
 
-定义 **Flexor 层** F_σ = (Linear, Soft-TissueGate_σ, Attention)。其中：
-- **软组织门** Gate(v) = σ · σ_soft(v) + (1-σ)·σ_rigid(v)，σ ∈ [0,1] 控制刚硬混合。
-- **跨任务映射** Φ_G = f_θ : G → {π, φ, τ}，输出机械臂的**关节角配置分布**。
-- **几何注意力** α_{ij} = softmax( (d_{ij})⁻¹ · φ_iᵀ φ_j ) ，空间相邻性提升注意力。
+基座策略参数为 $W_0\in\mathbb{R}^{m\times d}$，对每个意图 $k$ 定义秩至多为 $r$ 的残差
+$$\Delta W_k=\frac{\alpha}{r}B_kA_k,\qquad B_k\in\mathbb{R}^{m\times r},\ A_k\in\mathbb{R}^{r\times d},\quad r\ll\min(m,d),$$
+有效策略为 $W_k=W_0+\Delta W_k$，策略输出 $z=\pi_{W_k}(h(s))$（$h(s)$ 为状态特征）。可训练参数仅为 $A_k,B_k$ 共 $r(m+d)$ 个。
 
-### 定义 24（创新点挖掘器 INQ）
+### 定义 3（示教目标）
 
-定义 **稀疏-宽敞双指数**：
-- **稀疏度** S = |E| / |V|，数值越小表示通道越狭窄。
-- **宽敞度** W = Σ_{v∈narrow} (μ_w(v) / μ_c(v)) / |narrow|。
+对每个意图在 $\mathcal{D}_k$ 上最小化
+$$\mathcal{L}_k(A_k,B_k)=\frac{1}{N_k}\sum_{(s,a)\in\mathcal{D}_k}-\log\pi_{W_k}(a\mid s)+\frac{\lambda}{2}\|\Delta W_k\|_F^2+\frac{\mu}{2}\|A_k-A_{\mathrm{meta}}\|_F^2,$$
+其中 $\lambda$ 为信任域/权重衰减系数，$\mu$ 与共享元适配器 $A_{\mathrm{meta}}$ 为可选跨意图正则（首轮实现取 $\mu=0$，保留扩展位）。
 
-**创新得分**：
-```
-score(e) = exp( (W - W_base) / τ_W ) × (1 - λ_coll · collision_e)
-```
+### 定义 4（信念路由的 LoRA 混合）
 
-**挖掘概率**：
-```
-P_innov(e) = exp( score(e) / τ_innov ) / Z
-```
+在线时刻 $t$，DIM-MW 中间件给出意图信念 $b_t\in\Delta^{K-1}$，定义信念条件残差
+$$\Delta W(b_t)=\sum_{k=1}^{K}b_{t,k}\,\frac{\alpha}{r}B_kA_k,\qquad W(b_t)=W_0+\Delta W(b_t).$$
+可加入第 7 轮几何门控 $g_k(\xi)=\frac{\exp(-\|\xi-\xi_k\|^2/2\sigma_\xi^2)}{\sum_j\exp(-\|\xi-\xi_j\|^2/2\sigma_\xi^2)}$，令组合权重 $\omega_k\propto b_{t,k}g_k(\xi)$；首轮仿真仅验证信念路由部分。为抑制低置信度插件污染，可采用阈值稀疏化：仅保留 $b_{t,k}\ge\eta$ 的插件并重归一化。
 
-## 3. 算法步骤（Geo-Flex-GNN）
+### 定义 5（安全示教接纳准则）
 
-输入：控制器集合 C、演示数据 𝒟、几何图 G、软硬比例 σ、元学习集 𝒯_val。
+一次示教更新 $\Delta_k^{\mathrm{new}}$ 仅当同时满足：(i) 验证集示范风险下降；(ii) 残差预算 $\|\Delta W_k^{\mathrm{new}}\|_F\le\varepsilon$；(iii) 基座任务风险增量不超过 $\delta_{\mathrm{forget}}$ 时才被接纳。在线纠偏示教只更新命中意图的 $(A_k,B_k)$。
 
-**离线阶段（几何-控制泛化）**：
-1. **几何图构建**：对场景 G 执行可行域划分 → A* 或 RRT* → 稀疏化 → 得到 G。
-2. **Flexor GNN 训练**：构造图神经网络 f_θ，输入 G 输出关节配置分布 P(π|G)。使用 METAX 风险空间学习（第 5 轮）初始化。
-3. **跨任务经验学习**：对𝒯_val 执行几何-控制双线性回归，学习 ξ - π 映射。
-4. **创新库构建**：筛选 𝒟 中 P_innov > τ_innov 的 e，存入 InnovationPool ℐ。
+## 3. 算法步骤（TeachLoRA）
 
-**在线阶段（每控制周期）**：
-5. **几何查询**：观测局部可行域 → 更新 G；计算 ξ_R。
-6. **跨任务迁移**：若新机器人 R' ，计算 s(R, R')，复用 θ_R；否则更新 θ ← α·θ_R + (1-α)·θ_rand。
-7. **软硬混合控制**：输出 u = (1-σ)·u_rigid + σ·u_soft，软体分支由 Flexor Gate 调制。
-8. **创新点触发**：若 H(b_t) > H_th 或共享池不满，查询 ℐ 中的高得分 e，执行 INQ 挖掘；若 P_innov > τ_exec，执行“几何突破”。
-9. **DIM-MW 协作**：回调用 DIM-MW 的意图信念 b(φ) 作为 Flexor GNN 的先验，实现 **意图感知的几何控制**。
+**离线阶段（示教编译）**
+
+1. **基座准备**：冻结第 7 轮 Geo-Flex-GNN 共享骨干权重 $W_0$，初始化所有 $A_k,B_k$ 为小幅随机矩阵。
+2. **示教切分**：用 DIM-MW 意图后验或轨迹聚类把 $\mathcal{D}$ 划分为 $\{\mathcal{D}_k\}$。
+3. **低秩示教拟合**：对每个 $k$，固定 $W_0$，用 Adam/交替最小二乘优化 $\mathcal{L}_k$；按验证集风险选择秩 $r_k$，并做奇异值能量检查（前 $r$ 个奇异值占比）。
+4. **安全校准**：在验证集上估计每意图的信任半径 $\varepsilon_k$，仅保留满足定义 5 的适配器，写入技能插件库 $\mathcal{A}=\{(A_k,B_k)\}$。
+
+**在线阶段（意图条件控制）**
+
+5. **信念读取**：从 DIM-MW 中间件获得 $b_t$；可选融合几何门控 $g_k(\xi)$ 得到 $\omega_t$。
+6. **稀疏路由与混合**：保留 $\omega_{t,k}\ge\eta$ 的插件并重归一化，按定义 4 组合 $\Delta W(\omega_t)$，前向计算控制量。
+7. **在线纠偏示教**：若人类纠正或安全干预，将其归入当前最高信念意图，按定义 3 仅更新对应低秩因子；若违反定义 5 则拒绝并保留旧插件。
+8. **基座周期性回写**：仅当多个意图共享同一低秩方向时，才考虑把该方向合并入 $W_0$ 的离线更新，避免在线污染。
 
 ## 4. 复杂度分析
 
-| 步骤 | 时间 | 空间 |
+| 模块 | 时间 | 空间 |
 |------|------|------|
-| 几何图构建 | O(\|V\|·log\|V\|) | O(\|V\| + \|E\|) |
-| Flexor GNN 前向 | O(\|E\|·d²) | O(\|V\|·d) |
-| 跨任务映射 | O(d²) 均摊 | O(d) |
-| INQ 挖掘 | O(\|ℐ\|) | O(\|ℐ\|) |
-| 在线控制 | O(\|E_{local}\|·d) | O(\|V\|·d) |
+| 全参数示教微调 | $O(Nmd)$ | $O(md)$ |
+| TeachLoRA 单步前向/反向 | $O(Nr(m+d))$ | $O(r(m+d))$ |
+| 插件库存储（$K$ 意图） | — | $O(Kr(m+d))$ |
+| 在线信念混合 | $O(Kr(m+d))$ | $O(r(m+d))$ |
+| 在线纠偏更新 | $O(N_k r(m+d))$ | $O(r(m+d))$ |
 
-总体：O(\|V\|·log\|V\| + \|E\|·d)。
+当 $r\ll\min(m,d)$ 时，训练与存储成本相对全量微调近似线性下降；首轮实验中 $m=6,d=16,r=2$ 时单意图参数由 96 降为 44（约 2.2× 压缩）。
 
 ## 5. 正确性论证
 
-**引理 18（几何泛化一致性）**：若 ξ_R 服从高斯分布 N(μ_ξ, Σ_ξ)，则权重复用 θ_R' 为 θ_R 的 MAP 估计，满足 E[‖θ_R' - θ*‖²] ≤ (1-α_R)·σ² θ 。
+**引理 1（低秩截断最优性）**：设目标残差 $\Delta W^\star$ 的奇异值为 $\sigma_1\ge\sigma_2\ge\cdots$，则
+$$\min_{\operatorname{rank}(\Delta W)\le r}\|\Delta W^\star-\Delta W\|_F=\sqrt{\sum_{i>r}\sigma_i^2},$$
+且可由 $A=\Sigma_r^{1/2}V_r^\top$、$B=U_r\Sigma_r^{1/2}$ 达到（Eckart–Young）。故当示教残差本身近似低秩时，TeachLoRA 可无偏恢复；一般情形误差由尾部奇异值能量控制。
 
-**引理 19（软硬门控单调性）**：Gate_σ(v) 单调递增 σ → u_v 软体响应性提升。σ=0 时还原为DIM-MW刚体控制。
+**引理 2（信念混合偏差界）**：记 $D=\max_{k\ge 2}\|\Delta W_k-\Delta W_{k^\star}\|_F$，则
+$$\|\Delta W(b)-\Delta W_{k^\star}\|_F=\Big\|\sum_{k\ne k^\star}b_k(\Delta W_k-\Delta W_{k^\star})\Big\|_F\le (1-b_{k^\star})D.$$
+（实现中以 $2(1-b_{k^\star})D$ 作为保守上界检查。）
 
-**引理 20（创新点有效性）**：若 e ∈ ℐ 满足 W(e) > W_{demo} 且 collision_e = 0，则 P_innov(e) ≥ exp(ΔW/τ_W) > P_{baseline}，保证创新策略的正向收益。
+**引理 3（信任域安全球）**：若状态特征有界 $\|h(s)\|_2\le H$，策略对权重的灵敏度为 $L_\pi$，且 $\|\Delta W(b)\|_F\le\varepsilon$，则
+$$\|\pi_{W(b)}(h(s))-\pi_{W_0}(h(s))\|\le L_\pi H\varepsilon,$$
+因此信任半径可直接换算为对基座策略的最大输出偏移，支持安全验证与回退。
 
-**定理（Geo-Flex-GNN 全身可靠率增益）**：在几何先验覆盖、Flexor GNN 收敛、软硬门控平衡条件下，Geo-Flex-GNN 的全局完成概率 P_G = 1 - ε，满足 P_G - P_{DIM-MW} ≥ ΔP_{geom} × I_{跨任务}(σ)。
+**定理 1（TeachLoRA 风险分解）**：在演示数据独立同分布、损失有界且 Lipschitz 的条件下，以置信度 $1-\delta$，期望风险满足
+$$R(\pi_{\mathrm{TeachLoRA}})\le R(\pi_{W_0})+\underbrace{\sqrt{\sum_{i>r}\sigma_i^2}}_{\text{秩截断}}+\underbrace{(1-b_{k^\star})D}_{\text{信念路由}}+\underbrace{O\!\left(\sqrt{\frac{r(m+d)\log(1/\delta)}{N}}\right)}_{\text{有限示教估计}}.$$
+与全参数微调的 $O(\sqrt{md\log(1/\delta)/N})$ 相比，当 $r(m+d)\ll md$ 且示教残差低秩时，样本复杂度更优；当 $N$ 很大且残差满秩时，全参数微调可能反超——这正是需要按验证风险自适应选择 $r_k$ 的原因。
 
 ## 6. 实验设计
 
-- **对照**：B1 = DIM-MW；B2 = Geo-Flex-GNN (σ=0, 刚体回归)；B3 = Geo-Flex-GNN (σ=0.3, 软硬混合)；B4 = DIM-MW + INQ。
-- **场景**：5 种机器人连体体、3 类传送带任务、动态障碍。
-- **指标**：跨任务完成率 Acc_{cross}、软体收敛曲线、创新点命中率 Hit_{innov}、通信带宽、成功路径长度。
-- **协议**：10 种机器人 × 5 任务 × 500 步。
+- **仿真任务**：低维连续控制策略回归（$d=16,m=6,K=4$），真实意图残差秩 $r^\star=2$，示教噪声 $\sigma=0.05$。
+- **对照**：B0 = 冻结基座 $W_0$；B1 = 全参数残差微调（相同 L2 信任域）；B2 = TeachLoRA（$r=2$）；B3 = 不同秩 $r\in\{1,2,4,8\}$；B4 = 信念混合路由 vs 正确插件/错误插件。
+- **指标**：held-out 策略 MSE、基座任务遗忘（MSE 增量）、参数量、秩消融、信念混合偏差与理论界。
+- **后续真机协议**：3 种机器人 × 5 类操作意图 × 每类 5/20/50 条示教，比较成功率、示教样本效率、在线纠偏次数与基座回退率。
 
 ## 7. 已知风险
 
-- **几何图稀疏化误差**：RRT* 划分的离散图可能遗漏细微可行域，导致路径碰撞。
-- **软硬门控不匹配**：σ 设定过高导致刚体控制不稳，过低则削弱 DIM-MW 协同。
-- **创新池偏差**：INQ 挖掘的稀疏边可能产生次优甚至不安全路径。
-- **跨任务特征漂移**：ξ_R 与 ξ_{train} 差异大时，权重复用的几何先验失效。
-- **软组织建模简化**：柔体模型使用线性杠车约束近似。
+- **秩选择失配**：若示教残差的关键方向落在第 $r$ 个奇异值之后，低秩截断会产生不可忽略的系统偏差。
+- **意图信念失准**：DIM-MW 在意图模糊/切换期给出错误高置信度时，错误插件会被混合进控制量，引理 2 的界会失效。
+- **示教分布偏移**：示教状态分布未覆盖部署状态时，低秩插件的泛化仍无保证。
+- **在线纠偏累积漂移**：连续接纳纠偏示教可能使适配器缓慢逼近信任域边界，需要强制回退与周期性重校准。
+
+**最大风险：当示教残差的关键方向主要位于低秩子空间之外、且意图信念在切换期严重失准时，秩截断偏差与错误插件混合会叠加，使系统偏离基座安全域。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# Geo-Flex-GNN 产物：跨任务几何泛化的全身软硬控制
+# TeachLoRA 产物：示教驱动的低秩意图技能适配
 
-融合第 6 轮 DIM-MW（演示数据增强的意图中间件），引入 **跨任务几何泛化**、**全身软硬控制**、**创新点自动挖掘**，形成 **Geo-Flex-GNN**（Geometric Generalization via Flexor Neural Network）。核心创新：**几何拓扑图 + Flexor GNN** 实现跨机器人几何策略迁移，**软组织门控** 实现刚体-柔体混合，**创新挖掘器** 主动发现稀疏通道突破。
+本轮承接第 7 轮 Geo-Flex-GNN，将全量权重迁移替换为 **冻结基座 + 低秩意图技能插件 + 意图信念混合**。启发词：LoRA、示教学习。核心产物为可运行脚本 `teach_lora_r1.py`，包含纯 Python 实现的示教拟合、秩消融与信念路由验证。
 
-## 1. Python 实现
+## 1. 代码实现
 
-见文件 `geo_flex_gnn_v7.py`：
+见文件 `teach_lora_r1.py`（无第三方依赖，直接运行）：
 
-- `GeometryGraphBuilder`：从碰撞几何构建稀疏拓扑图 G = (V, E)
-- `FlexorGNN`：软硬门控的图神经网络，输出关节配置分布 P(π|G)
-- `CrossTaskTransfer`：基于几何经验分布 ξ 的权重复用
-- `InnovationMiner`：稀疏-宽敞双指数筛选创新边 e
-- `IA_SCT / IA_GAM / IA_CCG`：延续 DIM-MW 的意图感知协同
+```bash
+python teach_lora_r1.py
+```
+
+主要模块：
+
+- `fit_lora(W0, X, Y, rank, lam, ...)`：仅优化 $A_k\in\mathbb{R}^{r\times d}$、$B_k\in\mathbb{R}^{m\times r}$，有效权重 $W_k=W_0+B_kA_k$；对表示残差施加 $L_2$ 信任域。
+- `fit_full(W0, X, Y, ...)`：相同 $L_2$ 信任域下的全参数残差微调基线。
+- `mse`、`matmul` 等：纯 Python 矩阵运算，保证结果可复现。
+- `main()`：三类实验（低样本示教对比、秩消融、信念路由）。
 
 ## 2. 关键算法细节
 
-### (1) 几何拓扑图构建
+### (1) 低秩示教拟合
 
 ```python
-class GeometryGraphBuilder:
-    def build(self, robot: Dict, scene: Dict) -> Graph:
-        """从机器人碰撞几何构建稀疏拓扑图"""
-        grid = self._occupancy_grid(scene, self.resolution)
-        nodes = self._rrtstar_sparse(grid, start=robot.home, goal=robot.goal)
-        V = [{'p': v.p, 'mu_c': v.collision_ratio, 'mu_w': v.width_ratio,
-              'tau': v.topo_label, 'feature': np.random.randn(32)} for v in nodes]
-        E = [(i, j, dict(d=np.linalg.norm(nodes[i].p - nodes[j].p),
-              collision=0 if self._is_collision_free(nodes[i], nodes[j], scene) else 1))
-             for i in range(len(nodes)) for j in range(i+1, len(nodes))]
-        return Graph(V=V, E=E)
-
-    def empirical_distribution(self, G: Graph) -> Dict:
-        """几何经验分布 ξ = P(μ_c) × P(μ_w) × P(τ)"""
-        W_vals = [v['mu_w'] / max(v['mu_c'], 1e-6) for v in G.V if v['mu_c'] > 1e-8]
-        return {'mu_c': np.histogram([v['mu_c'] for v in G.V], bins=10, density=True)[0],
-                'mu_w': np.histogram([v['mu_w'] for v in G.V], bins=10, density=True)[0],
-                'tau': Counter(v['tau'] for v in G.V),
-                'W': float(np.median(W_vals)) if W_vals else 1.0}
+def fit_lora(W0, X, Y, rank=2, lam=1e-3, epochs=300, lr=0.03):
+    A = randn(rank, d, 0.1)
+    B = randn(m, rank, 0.1)
+    for t in range(epochs):
+        dW = matmul(B, A)
+        W = add(W0, dW)
+        R = matmul(W, X) - Y
+        G = add(matmul(R, transpose(X)), dW, lam * n)   # n * dL/dW
+        gB = matmul(G, transpose(A))
+        gA = matmul(transpose(B), G)
+        # 动量更新 B、A（仅 2dr 个参数）
+    return add(W0, matmul(B, A)), matmul(B, A), (A, B)
 ```
 
-### (2) Flexor GNN（软硬门控）
+### (2) 信念路由的插件混合
 
 ```python
-class FlexorGNN(nn.Module):
-    def __init__(self, latent_dim: int = 32, sigma: float = 0.0):
-        self.sigma = sigma
-        self.gnn = GATConv(latent_dim, latent_dim, heads=4)
-        self.soft_gate = nn.Sequential(nn.Linear(latent_dim, 1), nn.Sigmoid())
-        self.rigid_gate = nn.Sequential(nn.Linear(latent_dim, 1), nn.Sigmoid())
-
-    def forward(self, G: Graph) -> np.ndarray:
-        h = torch.randn(len(G.V), self.latent_dim)
-        h_gated = h * (self._soft_gate(h) + self._rigid_gate(h)).unsqueeze(-1)
-        return torch.softmax(h_gated.sum(0), dim=-1).numpy()
+def belief_mixture(deltas, belief):
+    mixed = zeros(m, d)
+    for k, b_k in enumerate(belief):
+        for i in range(m):
+            for j in range(d):
+                mixed[i][j] += b_k * deltas[k][i][j]
+    return add(W0, mixed)
 ```
 
-### (3) 跨任务几何泛化
+实际系统中 `deltas[k] = (alpha / r) * B_k @ A_k`，`belief` 来自 DIM-MW 意图中间件；可进一步乘以第 7 轮的几何门控 $g_k(\xi)$ 并做阈值稀疏化。
 
-```python
-def geometric_similarity(xi_R: Dict, xi_R_prime: Dict) -> float:
-    delta = np.sum((xi_R['mu_c'] - xi_R_prime['mu_c'])**2) + \
-            np.sum((xi_R['mu_w'] - xi_R_prime['mu_w'])**2)
-    return float(np.exp(-delta / SIGMA_XI))
+### (3) 安全接纳细则
 
-def cross_task_transfer(theta_R: np.ndarray, theta_R_prime: np.ndarray, s: float) -> np.ndarray:
-    """θ_R' ← α·θ_R + (1-α)·θ_{rand}"""
-    return s * theta_R + (1 - s) * theta_R_prime
-```
-
-### (4) 创新点挖掘器
-
-```python
-class InnovationMiner:
-    def mine(self, G: Graph, demo_stats: Dict) -> None:
-        W_base = min(float(demo_stats.get('W', 1.0)), 100.0)
-        for e in G.E:
-            if e[2]['collision']: continue
-            v_i, v_j = G.V[e[0]], G.V[e[1]]
-            if v_i['tau'] == 'narrow' or v_j['tau'] == 'narrow':
-                W_local = min((v_i['mu_w']/max(v_i['mu_c'],1e-6) + v_j['mu_w']/max(v_j['mu_c'],1e-6))/2, 50.0)
-            else:
-                W_local = W_base
-            score = np.clip(np.exp((W_local - W_base) / self.tau_W), 0, 10)
-            p_innov = 1.0 / (1.0 + np.exp(-score / self.tau_innov))
-            if p_innov > 0.5:
-                self.innovation_pool.append((e, score, p_innov))
-        self.innovation_pool.sort(key=lambda x: -x[1])
-
-    def query(self, belief: np.ndarray, entropy_threshold: float) -> Optional[Tuple]:
-        candidates = [item for item in self.innovation_pool if item[2] > 0.3]
-        return random.choice(candidates) if candidates else None
-```
+- 仅在验证示教风险下降时更新插件；
+- 强制 $\|\Delta W_k\|_F\le\varepsilon_k$；
+- 基座任务风险增量超过 $\delta_{\mathrm{forget}}$ 时回滚插件；
+- 低置信度意图只在 $b_{t,k}\ge\eta$ 的稀疏子集上混合，抑制错误插件污染。
 
 ## 3. 复杂度
 
 | 模块 | 时间 | 空间 |
 |------|------|------|
-| 几何图构建 | O(\|V\|·log\|V\|) | O(\|V\| + \|E\|) |
-| Flexor GNN 前向 | O(\|E\|·d²) | O(\|V\|·d) |
-| 跨任务映射 | O(d²) 均摊 | O(d) |
-| INQ 挖掘 | O(\|ℐ\|) | O(\|ℐ\|) |
-| 在线控制 | O(\|E_{local}\|·d) | O(\|V\|·d) |
+| 全参数示教微调 | $O(Nmd)$ | $O(md)$ |
+| TeachLoRA 训练一步 | $O(Nr(m+d))$ | $O(r(m+d))$ |
+| 插件库（$K$ 意图） | — | $O(Kr(m+d))$ |
+| 在线混合 | $O(Kr(m+d))$ | $O(r(m+d))$ |
 
-总体：O(\|V\|·log\|V\| + \|E\|·d)，d ≤ 64。
+本轮实验 $d=16,m=6,r=2$：单意图参数量 `full=96` vs `LoRA=44`（压缩 2.18×）。
 
 ## 4. 验证结果
 
+运行 `python teach_lora_r1.py` 得到（随机种子 20261230，真实残差秩 $r^\star=2$）：
+
+### 实验 1：低样本示教（4 意图均值）
+
+| 示教样本数 $n$ | 基座 MSE | Full MSE | TeachLoRA MSE | Full 基座遗忘 | TeachLoRA 基座遗忘 |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 0.4910 | 0.2609 | 0.2688 | 0.2137 | 0.2280 |
+| 32 | 0.4910 | 0.0053 | **0.0027** | 0.4733 | 0.4838 |
+| 128 | 0.4910 | **0.0004** | 0.0030 | 0.5194 | 0.5147 |
+
+结论：中等示教量（$n=32$）下，低秩约束带来约 2× 的测试误差下降；示教极多（$n=128$）时全参数微调因容量更大而反超，说明应按验证集自适应选择秩与微调方式。两者基座遗忘处于同一量级（受相同 $L_2$ 信任域约束）。
+
+### 实验 2：秩消融（$n=32$）
+
+| 秩 $r$ | 测试 MSE | 相对 $r=1$ 降幅 |
+|---:|---:|---:|
+| 1 | 0.0712 | 0.00% |
+| 2 | **0.0021** | 97.04% |
+| 4 | 0.0028 | 96.05% |
+| 8 | 0.0024 | 96.67% |
+
+结论：$r=2$ 恰好匹配真实残差秩 $r^\star=2$，误差最低；与引理 1 的酉定理一致，超过真实秩后收益饱和甚至轻微过拟合。
+
+### 实验 3：信念路由（真实意图 $k^\star=0$，$b=[0.70,0.20,0.07,0.03]$）
+
+| 策略 | 测试 MSE |
+|---|---:|
+| 正确意图插件 $W_0+\Delta W_0$ | 0.0021 |
+| 信念混合插件 $W_0+\Delta W(b)$ | 0.0538 |
+| 错误意图 top-1 插件 $W_0+\Delta W_1$ | 0.9607 |
+
+- 实测 $\|\Delta W(b)-\Delta W_0\|_F=0.5562$，理论保守上界 $2(1-b_0)\max_{k\ge1}\|\Delta W_k-\Delta W_0\|_F=1.4185$，界成立。
+- 信念混合显著优于硬切错误意图，但仍明显劣于纯正确插件，验证了引理 2：**混合误差随 $1-b_{k^\star}$ 线性增长**；部署时应采用高置信度阈值/稀疏混合。
+
+## 5. 与第 7 轮 Geo-Flex-GNN 的增量对比
+
+| 维度 | Geo-Flex-GNN (R7) | TeachLoRA (R1) |
+|------|-------------------|----------------|
+| 参数迁移方式 | 整份权重 $\theta$ 复用/插值 | 冻结基座 + 低秩残差插件 |
+| 演示数据角色 | 意图原型与创新池 | 编译每意图低秩技能 |
+| 跨任务泛化 | 几何分布相似度 | 共享基座 + 几何门控插件路由 |
+| 可训练参数 | 全模型 $\theta$ | 仅 $r(m+d)$ / 意图 |
+| 灾难性遗忘控制 | 依赖初始权重复用 | 显式 $L_2$ 信任域 + 安全接纳 |
+| 理论保证 | 几何先验覆盖下可靠率增益 | 秩截断界 + 信念偏差界 + 风险分解 |
+
+## 6. 复现记录
+
 ```bash
-python geo_flex_gnn_v7.py
+$ python teach_lora_r1.py
+# 输出已保存在 teach_lora_r1_out.txt
 ```
 
-| σ (软硬比例) | 初始 H(b⁰) | 迭代后 H(b) | τ_t (共享阈值) | 发现创新边 | 概率 |
-|-------------|-----------|------------|----------------|-----------|------|
-| 0.0 (刚体) | 1.436 | 1.426 | 0.622 → 0.614 | 得分 1.000 | 0.731 |
-| 0.15 (混合) | 1.232 | 1.309 | 0.655 → 0.687 | 得分 10.000 | 1.000 |
-| 0.30 (软体) | 1.185 | 1.243 | 0.662 → 0.696 | 得分 10.000 | 1.000 |
-
-- 跨任务相似度 s(R, R') = 1.000，权重复用θ 范数变化：0.000
-- 创新池规模：4950 条候选边，最高得分：10.000
-
-## 5. 与第 6 轮 DIM-MW 的增量对比
-
-| 维度 | DIM-MW (R6) | Geo-Flex-GNN (R7) |
-|------|-------------|-------------------|
-| 核心 | 意图感知协同 | 几何泛化全身控制 |
-| 先验 | 演示意图 P(φ) | 机构体几何 ξ、软硬门控 σ |
-| 泛化 | 离散意图 | 连续几何空间 |
-| 控制 | 刚体+意图 | 软硬混合 Flexor GNN |
-| 发现 | 被动模式复用 | 主动创新挖掘 |
-| 理论保证 | 协作提前量下界 | 全身可靠率增益定理 |
-| 风险 | Sim-to-Real 偏移 | 几何稀疏误差、软硬匹配 |
+**最大风险：若示教残差的主要奇异方向落在低秩子空间之外，或意图信念在切换期给出错误高置信度，则低秩截断误差与插件错误混合会叠加并突破基座信任域。**
 <!-- ARTIFACT:END -->

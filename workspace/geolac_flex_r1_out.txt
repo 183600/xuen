@@ -1,0 +1,37 @@
+==============================================================================
+Geo-LoRA-Acq Simulation (Round 1) | rank=2, budget=80, beta=0.00, 5 seeds
+==============================================================================
+Method                             Test MSE     MSE@budget40       Params     Param%
+------------------------------------------------------------------------------
+B1 Frozen backbone             0.1439 ± 0.0275           0.1439            0       0.0%
+B2 Full FT + Random            0.0509 ± 0.0122           0.0607          154     100.0%
+B3 Full FT + Active            0.0430 ± 0.0175           0.0594          154     100.0%
+B4 LoRA + Random               0.0266 ± 0.0175           0.0541           48      31.2%
+B5 LoRA + Active (ours)        0.0067 ± 0.0046           0.0625           48      31.2%
+
+Label efficiency (test MSE vs #labels, mean over 5 seeds):
+Method                             N=20       N=40       N=80
+B2 Full FT + Random              0.0734     0.0607     0.0484
+B3 Full FT + Active              0.0706     0.0594     0.0435
+B4 LoRA + Random                 0.0776     0.0541     0.0292
+B5 LoRA + Active (ours)          0.0745     0.0625     0.0068
+
+Rank ablation (LoRA + Active, test MSE, 5 seeds):
+  rank=1  params= 24  MSE=0.0364 ± 0.0200
+  rank=2  params= 48  MSE=0.0067 ± 0.0046
+  rank=4  params= 96  MSE=0.0259 ± 0.0167
+  rank=8  params=192  MSE=0.0267 ± 0.0214
+
+Acquisition beta ablation (LoRA + Active, test MSE, 5 seeds):
+  beta=0.00  MSE=0.0067 ± 0.0046
+  beta=0.25  MSE=0.0225 ± 0.0256
+  beta=0.50  MSE=0.0125 ± 0.0083
+  beta=1.00  MSE=0.0228 ± 0.0241
+
+Per-regime MSE (mean over 5 seeds):
+Method                       R0    R1    R2    R3    R4   
+B1 Frozen backbone           0.036 0.096 0.090 0.135 0.144
+B2 Full FT + Random          0.004 0.008 0.022 0.049 0.079
+B5 LoRA + Active (ours)      0.011 0.017 0.019 0.030 0.046
+
+Elapsed: 42.02s
