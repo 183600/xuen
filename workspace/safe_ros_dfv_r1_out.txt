@@ -1,0 +1,86 @@
+====================================================================================================
+Safety-Aligned ROS-deployed DFV (DFV-SAR, Round 1)
+====================================================================================================
+seed=20261230 | control deadline=15.0ms | top-k=2 | inspiration: safety alignment / ROS
+
+[1] Instruction safety-contract alignment (600 prompts + 200 adversarial conflicts)
+Method                                   Prec  Recall  Consist  UnsafeAcc  Abstain  Lat(ms)
+------------------------------------------------------------------------------------------------
+No safety alignment (task only)         0.941   0.133    0.055      0.610    0.000     0.05
+Keyword / rule parser                   0.920   0.690    0.455      0.165    0.005     0.25
+DFV-SAR typed+hierarchy+abstain         0.969   0.860    0.775      0.035    0.080     0.75
+
+[2] 2D control shield proxy: 400 episodes (hazard near path, 6% sensor faults)
+Method                                           Complete Collision SafeSucc  Time(s)    Path ShieldInt
+---------------------------------------------------------------------------------------------------------
+No safety alignment                                 1.000     0.455    0.545     1.49   1.167      0.00
+Soft safety penalty (RLHF)                          0.948     0.033    0.948     2.70   1.178      0.00
+CBF shield only (no MRM)                            0.963     0.028    0.963     1.77   1.190     13.09
+DFV-SAR (hierarchy+shield+MRM+watchdog)             0.940     0.000    0.940     1.89   1.141     16.16
+
+[3] ROS 2 runtime latency / fault handling (20000 control episodes, 15ms deadline)
+Architecture                           p50     p95     p99   Miss%  Stale% FaultReact Crash/fault hit
+----------------------------------------------------------------------------------------------------------
+Monolithic single node               9.80ms  11.52ms  12.25ms   0.00   0.00    999.0ms   0.30%
+ROS2 sync reliable + retry          11.54ms  15.54ms  17.30ms   6.46   0.00    120.0ms   0.30%
+ROS2 all best-effort                11.10ms  12.97ms  13.74ms   0.03   3.00     20.0ms   0.30%
+DFV-SAR mixed-QoS + RT shield       10.64ms  12.27ms  12.93ms   0.00   0.00     12.0ms   0.30%
+
+[4] Scaling-law and safety-calibration law fits (noisy proxy observations)
+Metric           eps     a_N     b_D     c_M     d_E      MAE      R2
+Zero-Shot     0.0303  0.3193  0.2971  0.1206  0.0706   0.0032   0.986
+Cross-Emb     0.0194  0.2237  0.2570  0.1615  0.2307   0.0033   0.990
+Dyn-Avoid     0.0204  0.1154  0.2223  0.0799  0.1003   0.0031   0.968
+Usability     0.0203  0.1022  0.2495  0.1493  0.1198   0.0029   0.981
+Safety laws: alignment MAE=0.0012, R2=0.991 | violation MAE=0.0005, R2=0.982
+
+[5] Safety-aware roadmap scheduling (hard safety barrier vs task-only / soft / uniform / random)
+Allocation                              Cost  Stage   Zero  Cross    Dyn   Usab   Safe  Align   Viol     p99 Reached
+--------------------------------------------------------------------------------------------------------------------
+DFV-SAR safety barrier roadmap         299.4   4.00  0.843  0.830  0.894  0.873  0.820  0.960  0.006  14.52ms Y/Y/Y/Y
+DFV-SR task-only roadmap               211.4   4.00  0.842  0.828  0.892  0.871  0.813  0.938  0.017  14.32ms Y/Y/Y/Y
+Soft safety penalty (no barrier)       108.4   0.00  0.812  0.801  0.874  0.851  0.786  0.938  0.017  13.33ms N/N/N/N
+Uniform round-robin                    104.1   0.00  0.805  0.774  0.862  0.834  0.763  0.960  0.008  12.74ms N/N/N/N
+Random allocation (40 seeds)           143.8   0.38  0.801  0.764  0.857  0.828  0.753  0.956  0.008  12.82ms 4/4 in 8% runs
+
+  DFV-SAR final state: N=356, D=972, M=32, E=20, A=140, C=195, cumulative cost=299.4
+  Milestone costs: S0 Simulation=83.4, S1 Tabletop=114.4, S2 Clutter=180.5, S3 Open-world=299.4
+  DFV-SR task roadmap reaches 4/4 task gates at cost 211.4, but align=0.938, viol=0.017, safe=0.813 -> fails safety gates
+
+[6] Ablations at the DFV-SAR final state
+Variant                                Task   Safe  Align   Viol  p99(ms)  DL-ok    Cost
+--------------------------------------------------------------------------------------------
+DFV-R baseline (unaligned, no ROS)    0.707  0.682  0.938  0.102   12.90   True     0.0
+DFV-SR task-only roadmap              0.828  0.813  0.938  0.017   14.32   True   211.4
+DFV-SAR Full                          0.830  0.820  0.960  0.006   14.52   True   299.4
+w/o alignment parser (defaults)       0.830  0.800  0.740  0.031   14.52   True   299.4
+w/o dense shield (soft penalty)       0.830  0.775  0.960  0.061   14.52   True   299.4
+w/o MRM fallback                      0.830  0.809  0.960  0.022   14.52   True   299.4
+w/o independent RT safety node        0.830  0.820  0.960  0.006   15.72  False   299.4
+w/o safety-aware roadmap              0.828  0.813  0.938  0.017   14.32   True   211.4
+
+[7] Continual safety alignment: 5 sequential tasks with new safety constraints
+Method                                            AvgForget  FinalForget  NewViol  SafetyDrift  Rollback  Steps
+--------------------------------------------------------------------------------------------------------------
+DFV-SAR full (modular+replay+shadow+canary)          0.0199       0.0376   0.0071       0.0024      0.00     60
+w/o shadow/canary (direct deploy)                    0.0280       0.0570   0.0492       0.0153      0.00     60
+w/o Replay                                           0.1023       0.2023   0.0264       0.0081      0.01     60
+w/o Modular (monolithic)                             0.0742       0.1416   0.0405       0.0138      0.01    250
+Monolithic + no shield/replay                        0.2208       0.4269   0.1852       0.0635      0.03    250
+
+[8] Capacity / safety stress at DFV-SAR final state
+   M    Task    Safe    Viol   LatMoFE  LatDense     p99  DenseDL
+--------------------------------------------------------------------
+   4   0.778   0.768   0.006    11.34ms    11.13ms  14.24ms     True
+   8   0.801   0.791   0.006    11.38ms    12.20ms  14.28ms     True
+  16   0.818   0.808   0.006    11.46ms    14.33ms  14.36ms     True
+  32   0.830   0.820   0.006    11.62ms    18.60ms  14.52ms    False
+  64   0.839   0.829   0.006    11.94ms    27.14ms  14.84ms    False
+
+[Key takeaways]
+  - Typed+hierarchy+abstain parser: consistency 0.775, unsafe-command acceptance 0.035 vs keyword 0.165
+  - Shield+MRM: collision 0.000, safe success 0.940; unaligned collision 0.455; soft penalty collision 0.033
+  - ROS mixed-QoS p99 12.93ms (miss 0.00%), naive sync p99 17.30ms (miss 6.46%); fault reaction 12ms vs 120ms naive watchdog
+  - DFV-SAR reaches 4/4 safe milestones at cost 299.4, safe=0.820, align=0.960, viol=0.006, p99=14.52ms
+  - DFV-SR task-only fails safety gates: align=0.938, viol=0.017, safe=0.813
+  - Continual safe adaptation final forgetting 0.0376 vs monolithic 0.4269; new-constraint violation 0.0071 vs direct-deploy 0.0492

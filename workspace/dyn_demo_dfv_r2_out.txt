@@ -1,0 +1,81 @@
+====================================================================================================
+Dynamics-Consistent Demonstration-driven DFV (DCD-DFV, Round 2)
+====================================================================================================
+seed=20261230 | deadline=15.0ms | top-k=2 | exponents={'alpha': 0.34, 'beta': 0.28, 'gamma': 0.45, 'delta': 0.52, 'zeta': 0.36} | rho_max=0.08
+
+[1] Demonstration curation (K=48, 160 dynamics-signature cells, 900 candidates)
+Method                          RawCov  WtdCov  RareCov   MeanQ    Cost   IDerr
+--------------------------------------------------------------------------------
+Random demos                     0.252   0.229    0.302   0.779   120.8   0.263
+Quality-only top-K               0.250   0.273    0.292   0.990   119.5   0.240
+Greedy weighted coverage         0.300   0.421    0.400   0.929   128.0   0.171
+DCD active (coverage/cost)       0.300   0.410    0.383   0.934   122.9   0.175
+  Random demos weighted coverage (40 seeds): 0.229 +/- 0.016
+  Demos needed to reach weighted coverage 0.30: Random demos=68.0, Quality-only top-K=61.0, Greedy weighted coverage=33.0, DCD active (coverage/cost)=34.0
+
+[2] Dynamics-consistent generation (160 proxy episodes, tau_max=8, H=min-jerk)
+Variant                               Success  ViolRate  Residual Efficiency
+------------------------------------------------------------------------------
+Kinematic-only flow (no dynamics)       0.037     0.963    0.6083      1.000
+Demo-conditioned kinematic only         0.531     0.425    0.0844      0.789
+DCRF w/o curated demos (random)         0.613     0.194    0.0497      0.790
+DCRF (quality-only demos)               0.894     0.000    0.0412      0.788
+DCRF (greedy demos)                     1.000     0.000    0.0292      0.784
+DCRF Full (active demos)                1.000     0.000    0.0124      0.768
+DCRF Oracle dynamics                    1.000     0.000    0.0000      0.755
+
+[3] Demo-augmented scaling-law fit (360 noisy points/metric, sigma=0.004)
+Metric           eps     a_N     b_D     c_M     d_E  e_demo   f_rho     MAE      R2
+Zero-Shot     0.0291  0.3228  0.2957  0.1195  0.0711  0.0503  0.0725  0.0030  0.9882
+Cross-Emb     0.0190  0.2254  0.2619  0.1590  0.2302  0.0800  0.0813  0.0031  0.9910
+Dyn-Avoid     0.0174  0.1202  0.2242  0.0784  0.1035  0.1220  0.1353  0.0032  0.9852
+Usability     0.0186  0.1037  0.2475  0.1533  0.1198  0.0597  0.0764  0.0031  0.9844
+  Misspecified w/o demo channel: mean MAE=0.0123, max MAE=0.0193 (vs full max MAE=0.0032)
+
+[4] Dynamics-aware roadmap scheduling
+Allocation                              Cost  Stage   Zero  Cross    Dyn   Usab     Lat    Rho Reached
+------------------------------------------------------------------------------------------------------
+DCD-DFV Roadmap (proposed)             356.8   4.00  0.840  0.822  0.873  0.866  12.54ms  0.016 Y/Y/Y/Y
+DFV-SR Roadmap (no demo action)        355.1   1.00  0.818  0.787  0.813  0.840  12.78ms  0.130 Y/N/N/N
+DCD metric-blind (zero only)           399.5   4.00  0.847  0.820  0.874  0.867  12.85ms  0.016 Y/Y/Y/Y
+DCD uniform round-robin                436.5   4.00  0.849  0.821  0.875  0.867  14.07ms  0.016 Y/Y/Y/Y
+DCD random allocation                  619.5   3.52  0.844  0.814  0.870  0.862  13.40ms  0.028 80% full
+
+  DCD final state: N=498.8, D=972.0, M=40.0, E=22.0, Ddemo=82.0, cost=356.8, rho=0.016
+  Milestone costs: S0 Simulation=82.8, S1 Tabletop=138.8, S2 Clutter=218.7, S3 Open-world=356.8
+
+[5] Ablations at DCD roadmap final state
+Variant                                  Zero  Cross    Dyn   Usab    Rho  Lat(ms)  DL-ok
+------------------------------------------------------------------------------------------
+DFV-SR baseline state (Ddemo=4)         0.719  0.647  0.734  0.743  0.130     8.80   True
+DCD Full                                0.840  0.822  0.873  0.866  0.016    12.54   True
+w/o Demo Curation (Ddemo_eff=16)        0.827  0.803  0.843  0.851  0.086    12.54   True
+w/o Dynamics Projection (rho=0.20)      0.827  0.807  0.848  0.852  0.200    12.54   True
+w/o Dynamics Constraint (rho=0.0)       0.842  0.823  0.875  0.867  0.000    12.54   True
+
+[6] Demo-count sweep at DCD roadmap final state
+ Ddemo    Rho   Zero  Cross    Dyn   Usab    Gate
+----------------------------------------------------
+     4  0.130  0.812  0.780  0.808  0.834   False
+     8  0.113  0.820  0.792  0.827  0.843   False
+    16  0.086  0.827  0.803  0.843  0.851   False
+    24  0.066  0.831  0.808  0.852  0.856    True
+    32  0.051  0.834  0.812  0.858  0.859    True
+    48  0.032  0.837  0.817  0.865  0.862    True
+    64  0.022  0.839  0.820  0.869  0.865    True
+
+[7] Continual learning with demo-balanced replay (5 sequential tasks)
+Method                                  AvgForget  FinalForget FinalRetain  Steps
+----------------------------------------------------------------------------------
+DCD Full (modular + demo replay)           0.0151       0.0300      0.9700     60
+w/o Demo Replay (modular only)             0.1035       0.2016      0.7984     60
+Uniform Replay (monolithic)                0.0644       0.1271      0.8729    250
+No Replay (monolithic)                     0.2191       0.4292      0.5708    250
+
+[Key takeaways]
+  - DCD active curation reaches weighted coverage 0.410 vs random 0.229 at K=48; ID error 0.175 vs 0.263
+  - DCRF full success 1.000, violation 0.000, efficiency 0.768; kinematic-only success 0.037
+  - Demo scaling law fit max MAE 0.0032, min R2 0.9844; misspecified MAE 0.0123
+  - DCD roadmap reaches 4/4 at cost 356.8 (rho=0.016); DFV-SR reaches 1/4 at cost 355.1; uniform 4/4 at cost 436.5; random mean cost 619.5 (80% full)
+  - DCD final metrics zero=0.840/cross=0.822/dynamic=0.873/usability=0.866, latency=12.54ms
+  - Demo replay final forgetting 0.0300 vs monolithic no-replay 0.4292

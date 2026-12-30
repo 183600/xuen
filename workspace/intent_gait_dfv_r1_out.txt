@@ -1,0 +1,33 @@
+================================================================================================
+Intent-Grounded Gait-planning DFV (DFV-IG, Round 1)
+================================================================================================
+seed=20261231 | episodes=400 | horizons: 5 embodiments x 5 terrains x 5 goals x 3 intent modes
+
+[1] Main comparison
+Variant                            IntentAcc  Clarify  GaitFeas  Stable  Success  Lat(ms) ShiftRec
+--------------------------------------------------------------------------------------------------
+DFV-IG Full                            0.873    0.860     0.935   0.863    0.685    13.75    0.867
+DFV-SR baseline (no intent/gait)       0.320    0.000     0.845   0.818    0.240     8.80    0.000
+w/o Intent Belief                      0.360    0.000     0.915   0.870    0.297    11.60    0.865
+w/o Clarification Gate                 0.360    0.000     0.915   0.870    0.297    12.00    0.865
+w/o Gait Planner                       0.873    0.860     0.858   0.853    0.613    10.95    0.867
+w/o Intent-Gait Coupling               0.873    0.860     0.932   0.860    0.682    13.75    0.867
+w/o Shift Detector                     0.765    0.860     0.935   0.863    0.603    13.75    0.000
+
+[Key takeaways]
+  - Full DFV-IG intent_acc=0.873, success=0.685, latency=13.75ms, clarify_rate=0.860
+  - vs DFV-SR baseline success=0.240 -> delta=+0.445
+  - w/o Gait Planner success=0.613, stability=0.853
+  - w/o Intent Belief success=0.297, intent_acc=0.360
+  - w/o Clarification Gate intent_acc=0.360, success=0.297
+  - w/o Coupling success=0.682, stability=0.860
+  - w/o Shift Detector shift_rec=0.000, success=0.603
+
+[2] Terrain difficulty stress (Full vs no-gait-planner)
+Terrain     FullSucc  FullStab  NoGaitSucc  NoGaitStab
+--------------------------------------------------------
+td=0.00        0.367     0.964       0.321       0.946
+td=0.25        0.333     0.910       0.297       0.897
+td=0.50        0.280     0.835       0.234       0.819
+td=0.75        0.242     0.786       0.197       0.757
+td=1.00        0.215     0.753       0.155       0.679
