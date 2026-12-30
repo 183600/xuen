@@ -21777,3 +21777,15 @@
 {"event": "candidate", "id": "20261229-233255-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:32:55"}
 {"event": "verdict", "id": "20261229-233255-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-29 23:32:55"}
 {"event": "restored", "round": 1, "why": "候选待评分", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:32:55"}
+{"event": "candidate", "id": "20261229-234736-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:47:36"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:47:37"}
+{"event": "candidate", "id": "20261229-235228-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:52:28"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:52:29"}
+{"event": "verdict", "id": "20261229-234736-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-29 23:57:36"}
+{"event": "candidate", "id": "20261229-235912-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-29 23:59:12"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-29 23:59:13"}
+{"event": "candidate", "id": "20261230-000241-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 00:02:41"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 00:02:42"}
+{"event": "verdict", "id": "20261229-235912-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-30 00:09:12"}
+{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261229-204517-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 00:09:12"}
+{"event": "heartbeat", "round": 1, "ts": "2026-12-30 00:11:47"}
