@@ -22606,3 +22606,29 @@
 {"event": "skipped", "round": 2, "reason": "超时", "ts": "2026-12-30 20:56:38"}
 {"event": "restored", "round": 2, "why": "轮次失败（超时）", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 20:56:38"}
 {"event": "heartbeat", "round": 1, "ts": "2026-12-30 20:56:39"}
+{"event": "candidate", "id": "20261230-210214-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:02:14"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:02:15"}
+{"event": "candidate", "id": "20261230-210505-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:05:05"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:05:06"}
+{"event": "candidate", "id": "20261230-211008-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:10:08"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:10:09"}
+{"event": "verdict", "id": "20261230-210214-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-30 21:12:14"}
+{"event": "candidate", "id": "20261230-211631-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:16:31"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:16:33"}
+{"event": "candidate", "id": "20261230-211800-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:18:00"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:18:02"}
+{"event": "candidate", "id": "20261230-211940-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:19:40"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:19:41"}
+{"event": "verdict", "id": "20261230-211008-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-30 21:20:08"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea"], "ts": "2026-12-30 21:23:28"}
+{"event": "candidate", "id": "20261230-212517-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:25:17"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:25:18"}
+{"event": "candidate", "id": "20261230-212655-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:26:55"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:26:57"}
+{"event": "candidate", "id": "20261230-212930-r2", "round": 2, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:29:30"}
+{"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261230-195516-r1", "changed": ["idea", "artifact"], "ts": "2026-12-30 21:29:31"}
+{"event": "verdict", "id": "20261230-211940-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-30 21:29:40"}
+{"event": "verdict", "id": "20261230-212655-r1", "round": 1, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-30 21:36:55"}
+{"event": "verdict", "id": "20261230-212930-r2", "round": 2, "verifier": "tests", "score": null, "result": "rejected", "reason": "测试失败｜测试超时（>600s）", "ts": "2026-12-30 21:39:30"}
+{"event": "candidate", "id": "20261230-214847-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-30 21:48:47"}
+{"event": "verdict", "id": "20261230-214847-r1", "round": 1, "verifier": "ai", "score": 8.5, "result": "adopted", "reason": "AI 评分 8.5（阈值 7）", "ts": "2026-12-30 21:51:06"}
