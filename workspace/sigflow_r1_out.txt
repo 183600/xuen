@@ -1,0 +1,26 @@
+== SIG-Flow (R1) deterministic benchmark ==
+seed=20261230, episodes=200, per_kind=40, kinds=attr_only/relational/compositional/constrained/ambiguous
+
+## Aggregate
+| Policy | GroundAcc | TaskSuccess | ConstraintViol | Clarify/Task | Latency(ms) | Jerk |
+|--------|-----------|-------------|----------------|--------------|-------------|------|
+| DFV (text-only, no scene graph) | 0.79 | 0.58 | 0.20 | 0.00 | 9.2 | 0.000 |
+| SIG w/o Relations (attrs only) | 0.78 | 0.56 | 0.20 | 0.00 | 12.4 | 0.000 |
+| SIG w/o Clarification (argmax) | 0.88 | 0.85 | 0.00 | 0.00 | 15.8 | 0.009 |
+| SIG-Flow Full | 0.99 | 0.95 | 0.00 | 0.29 | 16.1 | 0.009 |
+
+## Task success by instruction type
+| Kind | DFV text-only | SIG w/o Rel | SIG w/o Clar | SIG-Flow Full |
+|------|---------------|-------------|--------------|---------------|
+| attr_only | 1.00 | 1.00 | 1.00 | 0.93 |
+| relational | 0.53 | 0.45 | 0.97 | 0.95 |
+| compositional | 0.85 | 0.85 | 0.85 | 1.00 |
+| constrained | 0.00 | 0.00 | 0.93 | 0.95 |
+| ambiguous | 0.53 | 0.53 | 0.53 | 0.93 |
+
+## Key deltas (full vs baselines)
+- GroundAcc: text 0.79 -> attr 0.78 -> full 0.99
+- TaskSuccess: text 0.58 -> attr 0.56 -> no_clar 0.85 -> full 0.95
+- Ambiguity handling: full clarification+perception actions=58 (0.29/task)
+- Constraint violation: text 0.20 -> attr 0.20 -> full 0.00
+- Jerk: full 0.009
