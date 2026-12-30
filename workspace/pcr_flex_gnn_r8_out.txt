@@ -1,0 +1,33 @@
+==============================================================================
+PCR-Flex-GNN v8 | point-cloud registration + data-scale benchmark
+==============================================================================
+
+[A] Registration error vs. data scale N (overlap=0.5, noise=0.05)
+    N    naive_t   trimmed_t  coreset_t | rot_trim  rot_core | succ_trim succ_core | trim_ms core_ms
+   64     0.115      0.018     0.018 |   0.0021    0.0022 |    1.00      1.00  |    6.99    6.95
+  128     0.061      0.017     0.018 |   0.0022    0.0023 |    1.00      1.00  |   14.96   11.46
+  256     0.087      0.023     0.024 |   0.0021    0.0022 |    1.00      1.00  |   31.06   15.48
+  512     0.053      0.024     0.034 |   0.0023    0.0055 |    1.00      1.00  |   53.09   18.63
+
+[B] Robustness vs. overlap ratio (N=256, noise=0.05)
+  overlap  naive_t  trim_t  core_t | succ_naive succ_trim succ_core
+    0.35    0.119   0.021   0.046 |    0.94       1.00      1.00
+    0.50    0.087   0.023   0.024 |    1.00       1.00      1.00
+    0.65    0.061   0.022   0.035 |    1.00       1.00      1.00
+    0.80    0.030   0.019   0.026 |    1.00       1.00      1.00
+
+[C] SE(2)-invariant descriptor similarity (same scene, rigidly moved)
+  invariant: same-scene sim=1.0000, diff-scene sim=0.5676  (gap=+0.4324)
+  raw v7:   same-scene sim=0.7584, diff-scene sim=0.8453  (gap=-0.0869)
+
+[D] Data-scale law: geometric prior estimation error vs demo budget N
+    N_demo   random_MAE  coreset_MAE  speedup_equiv
+      16       0.0974       0.0452      2.16x lower err
+      32       0.0653       0.0313      2.08x lower err
+      64       0.0483       0.0238      2.03x lower err
+     128       0.0335       0.0168      1.99x lower err
+     256       0.0245       0.0120      2.04x lower err
+  random  MAE ~ N^-0.494  (theory -0.500 for i.i.d.)
+  coreset MAE ~ N^-0.472  (streaming stratified < random)
+
+[DONE]

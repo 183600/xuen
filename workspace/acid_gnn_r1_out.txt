@@ -1,0 +1,56 @@
+==========================================================================
+ACID-GNN v1 | active data collection + deep ensemble (Round 1)
+==========================================================================
+Main sweep done in 39.5s
+
+[A] Test MSE vs. collected data budget (3-seed mean)
+  N       random        unc        nov       acid
+  16     3.1353     3.1353     3.1353     3.1353
+  24     2.5964     2.3184     2.1332     2.1609
+  32     2.0800     2.1448     1.8434     1.7965
+  40     1.8852     2.2704     1.7420     1.4335
+  48     1.4433     2.1052     1.6452     1.4557
+  56     1.4129     2.0349     1.5658     1.3351
+  64     1.3286     1.5328     1.3499     1.2311
+  72     1.2861     1.5273     1.1943     1.0887
+  80     1.2370     1.2654     1.1752     1.1244
+  88     1.2581     1.2637     1.1419     0.9749
+  96     1.0480     1.1489     1.1137     0.9479
+ 104     0.9259     1.1116     1.1300     0.8866
+ 112     0.8900     0.9715     0.8960     0.8460
+ 120     0.9111     0.9735     0.8960     0.8296
+ 128     0.8570     0.9693     0.9553     0.7784
+ 136     0.8359     0.9119     0.8152     0.7155
+ 144     0.8227     0.9144     0.8434     0.7801
+ 152     0.7696     0.8672     0.8020     0.7375
+ 160     0.7514     0.8746     0.7887     0.7004
+
+[B] Final metrics at N=160 (3-seed mean)
+  method   test_MSE   test_MAE   cal_corr   coverage_dist   clusters
+  random     0.7514     0.6482     0.1749          1.4742       5.00/5
+  unc        0.8746     0.7225     0.1183          1.6251       5.00/5
+  nov        0.7887     0.6832     0.0958          1.6971       5.00/5
+  acid       0.7004     0.6392     0.1516          1.5571       5.00/5
+
+[C] Sample efficiency to reach test_MSE <= 0.8641
+  random: N =  117.3
+  unc   : N =  141.3
+  nov   : N =  122.7
+  acid  : N =  114.7
+
+[D] Mean test MSE over budget trajectory (AUC, lower is better)
+  random: 1.3408
+  unc   : 1.4916
+  nov   : 1.3246
+  acid  : 1.2083
+
+[E] ACID ablations (3-seed mean final MSE / trajectory AUC)
+  full       : final_MSE=0.7004   AUC=1.2083
+  no_rep     : final_MSE=0.6869   AUC=1.1824
+  no_nov     : final_MSE=0.7062   AUC=1.2051
+  no_unc     : final_MSE=0.7476   AUC=1.2035
+  no_cost    : final_MSE=0.7221   AUC=1.3146
+  no_explore : final_MSE=0.6999   AUC=1.2229
+
+Total wall time: 108.3s
+[DONE]
