@@ -1,0 +1,30 @@
+==============================================================================
+FCC-GUARD: Force-Collision Coupled Graph-Admittance Control (R1)
+==============================================================================
+
+[1] 动态障碍导航 (40 seeds, sigma=0.3, F_limit=8.0)
+method                    succ%  contact%  Fviol%    maxF    p95F  minClr    path
+GeoFlex_no_shield         100.0     100.0   100.0   28.71   41.21  -0.138   15.72
+CollisionOnly_shield      100.0      47.5    27.5    3.71   10.30   0.024   12.77
+ForceOnly_admittance      100.0     100.0   100.0   29.82   36.22  -0.141   13.87
+FCC_GUARD_full            100.0      85.0     0.0    2.25    5.19  -0.004   12.72
+
+[2] 软硬比例 sigma 扫描 (FCC_GUARD_full, 40 seeds)
+ sigma  succ%  contact%  Fviol%    maxF    path
+  0.00  100.0      97.5     2.5    2.65   12.71
+  0.30  100.0      85.0     0.0    2.25   12.72
+  0.60  100.0      97.5     0.0    2.57   12.72
+  1.00  100.0      90.0     2.5    2.58   12.70
+
+[3] 传感器故障降级测试 (FCC_GUARD_full, 40 seeds)
+fault             succ%  contact%  Fviol%    maxF    path
+None              100.0      85.0     0.0    2.25   12.72
+force_dropout     100.0      87.5     2.5    2.42   12.69
+geom_dropout      100.0     100.0   100.0   29.65   13.94
+
+[4] 接触丰富任务：弹簧板力跟踪 (40 seeds, F_des=3.0, F_limit=4.0)
+method              reach%  Fviol%    maxF mean|f-fd| contactSteps
+Position_only        100.0   100.0   11.13      5.068        168.0
+FCC_GUARD_admittance   100.0     0.0    3.08      0.018        145.0
+==============================================================================
+Simulation Complete

@@ -1,0 +1,13 @@
+Generating demonstrations ...
+  1980 demonstration chunks (8-dim action chunks)
+Evaluating closed-loop ...
+  gaussian   success=0.042 reach=0.458 wall=1.62 pair=0.00 jerk=0.721 steps=214.0 conflicts=0.0
+  flat_cfm   success=0.083 reach=0.458 wall=1.54 pair=0.00 jerk=0.731 steps=217.3 conflicts=0.0
+  hifm       success=0.792 reach=1.000 wall=0.21 pair=0.00 jerk=0.702 steps=183.7 conflicts=0.0
+  hifm_mw    success=0.875 reach=1.000 wall=0.17 pair=0.00 jerk=0.697 steps=193.0 conflicts=9.1
+
+Euler step ablation (hifm_mw):
+  N=1: endpoint_spread=0.1398
+  N=2: endpoint_spread=0.0535
+  N=4: endpoint_spread=0.0624
+  N=8: endpoint_spread=0.0775

@@ -1,0 +1,20 @@
+==============================================================================
+DAG-MW: Depth-Affordance Generalized Middleware — simulation
+==============================================================================
+variant                                         succ novSucc  ADD-S  mode   hit   tau share  cost
+B1 SC-GAM-CCG (object-ID, no depth-unc, no sym)  0.20    0.00   0.30  0.62  0.50 0.602  0.61  1.35
+B2 DAG-MW (full)                                0.72    0.71   0.93  0.92  0.99 0.574  0.76  1.16
+B3 DAG-MW w/o cross-object descriptor           0.38    0.00   0.44  0.61  0.49 0.458  0.86  1.31
+B4 DAG-MW w/o depth-uncertainty tau             0.59    0.57   0.93  0.92  0.99 0.746  0.53  1.17
+B5 DAG-MW w/o symmetry-aware memory             0.31    0.28   0.29  0.93  0.99 0.577  0.56  1.21
+
+Key deltas (full vs ablations):
+  novel-object success: full 0.71 vs no-desc 0.00 vs B1 0.00
+  overall success:      full 0.72 vs no-depth-unc 0.59 vs no-sym 0.31
+  pose error:           full 0.141 vs no-depth-unc 0.139 vs no-sym 0.337 vs B1 0.456
+  cost J:               full 1.16 vs no-desc 1.31 vs B1 1.35
+
+Single episode trace (seed 1000):
+  ep0: succ=1 ADD-S=1 mode_acc=1 hit=1 pose_err=0.168 H=0.23 tau=0.579 share=0.67 cost=1.11
+  ep1: succ=0 ADD-S=1 mode_acc=1 hit=1 pose_err=0.162 H=0.26 tau=0.443 share=0.33 cost=1.17
+  ep2: succ=1 ADD-S=1 mode_acc=1 hit=1 pose_err=0.129 H=0.01 tau=0.786 share=1.00 cost=1.06

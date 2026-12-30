@@ -1,0 +1,41 @@
+== Source domain (no shift) ==
+DIM-MW (R6 baseline)     acc=1.000 H=0.000 conv= 0.01 succ=1.000 cost=0.000
+LAVA-MW (full)           acc=1.000 H=0.018 conv= 0.00 succ=1.000 cost=1.500
+
+== Target domain: vision-dominant shift + occlusion ==
+DIM-MW (R6 baseline)     acc=0.600 H=0.000 conv= 5.24 succ=0.600 cost=0.000
+LAVA-MW (full)           acc=1.000 H=0.164 conv= 0.20 succ=1.000 cost=1.500
+LAVA-MW no shift-adapt   acc=1.000 H=0.227 conv= 0.89 succ=0.975 cost=1.500
+LAVA-MW no TTA           acc=1.000 H=0.150 conv= 0.15 succ=1.000 cost=1.500
+LAVA-MW no vis-aug       acc=1.000 H=0.233 conv= 0.55 succ=1.000 cost=1.500
+LAVA-MW no lang-aug      acc=1.000 H=0.133 conv= 0.11 succ=1.000 cost=1.500
+LAVA-MW no act-aug       acc=1.000 H=0.181 conv= 0.23 succ=1.000 cost=1.500
+LAVA-MW no aug           acc=1.000 H=0.206 conv= 0.28 succ=1.000 cost=1.500
+
+== Robustness: packet loss 20% ==
+LAVA-MW drop=0.2         acc=1.000 H=0.164 conv= 0.29 succ=1.000 cost=1.502
+
+== Shift sweep: vision bias magnitude (episodes=40) ==
+-- vision bias sigma = 0.0
+  DIM-MW                 acc=1.000 H=0.000 conv= 0.07 succ=1.000 cost=0.000
+  LAVA-MW                acc=1.000 H=0.023 conv= 0.00 succ=1.000 cost=1.500
+-- vision bias sigma = 0.4
+  DIM-MW                 acc=1.000 H=0.000 conv= 0.15 succ=1.000 cost=0.000
+  LAVA-MW                acc=1.000 H=0.046 conv= 0.00 succ=1.000 cost=1.500
+-- vision bias sigma = 0.8
+  DIM-MW                 acc=0.750 H=0.078 conv= 4.35 succ=0.675 cost=0.000
+  LAVA-MW                acc=1.000 H=0.086 conv= 0.03 succ=1.000 cost=1.500
+-- vision bias sigma = 1.2
+  DIM-MW                 acc=0.600 H=0.000 conv= 5.20 succ=0.600 cost=0.000
+  LAVA-MW                acc=1.000 H=0.110 conv= 0.07 succ=1.000 cost=1.500
+-- vision bias sigma = 1.6
+  DIM-MW                 acc=0.600 H=0.000 conv= 5.20 succ=0.600 cost=0.000
+  LAVA-MW                acc=1.000 H=0.123 conv= 0.07 succ=1.000 cost=1.500
+
+== Shift-detection trace (single episode, target) ==
+t=0 H=0.135 tau=0.833 shift(vis=0.74,lang=0.54,act=0.07) argmax=2
+t=1 H=0.048 tau=0.846 shift(vis=0.81,lang=0.29,act=0.24) argmax=2
+t=2 H=0.210 tau=0.837 shift(vis=0.74,lang=0.65,act=0.13) argmax=2
+t=3 H=0.042 tau=0.879 shift(vis=0.79,lang=0.49,act=0.33) argmax=2
+t=4 H=0.049 tau=0.866 shift(vis=0.77,lang=0.54,act=0.19) argmax=2
+t=5 H=0.051 tau=0.883 shift(vis=0.78,lang=0.60,act=0.27) argmax=2

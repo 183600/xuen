@@ -1,0 +1,36 @@
+====================================================================
+DynaWrist-GNN (v8) Simulation
+====================================================================
+[1] 神经拉格朗日辨识 (ridge, 含摩擦/噪声演示):
+    a1: true=0.2721  hat=0.2520  rel_err=7.40%
+    a2: true=0.0395  hat=0.0365  rel_err=7.70%
+    a3: true=0.0630  hat=0.0593  rel_err=5.90%
+    a4: true=5.7389  hat=5.2290  rel_err=8.88%
+    a5: true=1.3734  hat=1.2910  rel_err=6.00%
+    mean rel err = 7.18%
+
+[2] 腕部相机-动力学融合实验 (8 seeds x 8 episodes):
+method        success  est_mean  est_med  track(mm)   clip%   |tau|
+geoflex          1.6%     57.60    53.28      59.57    3.6%    5.52
+wrist_only      25.0%     16.45    11.68      25.06   25.9%    6.90
+dwg             62.5%     22.00     2.94      24.17    3.4%    5.58
+
+    DWG vs Geo-Flex: success +60.9pp, median est_RMSE -94.5%
+    DWG vs Wrist-only: success +37.5pp, median est_RMSE -74.8%
+    备注: DWG 有效跟踪中位误差 2.94 mm (失败样本拉高均值)
+
+[3] 动力学可行创新过滤:
+    R7 创新池: n=192, 安全可行率=38.0%, max_score=10.00
+    DWG 创新池: n=120, 安全可行率=61.7%, max_score=9.98
+    安全率提升: +23.6pp
+
+[4] 模糊自适应增益验证 (单轴):
+    |qd|=0.0 rad/s -> sigma_vis=4.00 mm, K=0.862
+    |qd|=1.0 rad/s -> sigma_vis=6.00 mm, K=0.735
+    |qd|=2.0 rad/s -> sigma_vis=9.80 mm, K=0.510
+    |qd|=3.5 rad/s -> sigma_vis=16.16 mm, K=0.277
+    |qd|=5.0 rad/s -> sigma_vis=22.72 mm, K=0.162
+
+====================================================================
+Simulation Complete
+====================================================================

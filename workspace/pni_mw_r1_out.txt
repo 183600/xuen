@@ -1,0 +1,21 @@
+======================================================================
+PNI-MW: Pose-informed Needs Insight Middleware — simulation
+======================================================================
+B2 PNI-MW (sym + active)                   acc=0.87 H=0.216 conv_step=8.7 refine_calls=24.4 tau=0.787
+B3 PNI-MW-no-active                        acc=0.83 H=0.173 conv_step=15.0 refine_calls=0.0 tau=0.797
+B4 PNI-MW-no-symmetry                      acc=0.23 H=0.079 conv_step=0.6 refine_calls=5.0 tau=0.776
+B5 PNI-MW-dense-refine                     acc=1.00 H=0.000 conv_step=1.0 refine_calls=128.0 tau=0.616
+B1 DIM-MW baseline (no sym,no active)      acc=0.10 H=0.021 conv_step=1.0 refine_calls=0.0 tau=0.769
+
+Single episode trace (seed 1000, true need = 3 )
+  step  0: H=1.166 need_hat=3 belief=[0.28, 0.02, 0.34, 0.36]
+  step  4: H=0.527 need_hat=3 belief=[0.03, 0.00, 0.14, 0.83]
+  step  8: H=0.520 need_hat=3 belief=[0.00, 0.00, 0.21, 0.79]
+  step 12: H=0.290 need_hat=3 belief=[0.00, 0.00, 0.08, 0.92]
+  step 16: H=0.201 need_hat=3 belief=[0.00, 0.00, 0.05, 0.95]
+  step 20: H=0.278 need_hat=3 belief=[0.00, 0.00, 0.08, 0.92]
+  step 24: H=0.379 need_hat=3 belief=[0.00, 0.00, 0.13, 0.87]
+  step 28: H=0.134 need_hat=3 belief=[0.00, 0.00, 0.03, 0.97]
+  step 31: H=0.086 need_hat=3 belief=[0.00, 0.00, 0.02, 0.98]
+
+PNI-MW final metrics: accuracy=0.87, mean entropy=0.216, convergence step=8.7, avg active refinements=24.4, tau=0.787

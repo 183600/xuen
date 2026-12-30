@@ -1,0 +1,57 @@
+==============================================================================
+[Demo 1] 自然语言指令 -> 类型化 TaskIR（组合解析 + 歧义检测）
+  instr: 请把易碎的杯子搬到桌上，然后交接给右边的人，途中不要碰花瓶
+    goals=['approach', 'grasp', 'carry', 'place', 'handoff'] obj=cup target=person_right
+    constraints=['avoid_obstacle', 'fragile_guard'] ambiguity=0.0 missing=[]
+  instr: Pick the bottle and place it on the tray, then hand it over to the person
+    goals=['approach', 'grasp', 'carry', 'place', 'handoff'] obj=bottle target=person
+    constraints=['fragile_guard'] ambiguity=0.0 missing=[]
+  instr: 把它放到那边
+    goals=['approach', 'grasp', 'carry', 'place'] obj=pronoun target=unspecified_region
+    constraints=[] ambiguity=0.74 missing=['object', 'deictic_target']
+  instr: 把积木放到架子上
+    goals=['approach', 'grasp', 'carry', 'place'] obj=block target=shelf
+    constraints=[] ambiguity=0.0 missing=[]
+==============================================================================
+[Demo 2] TaskIR -> 可验证块序列（组合编译）
+  chunk_0_approach     verify=target_in_reach      pre=('target_known', 'battery_ok') mat=soft_or_low_impedance
+  chunk_1_grasp        verify=grip_force_ok        pre=('target_in_reach', 'material_ok') mat=soft_or_low_impedance
+  chunk_2_carry        verify=object_at_goal       pre=('grasped',) mat=soft_or_low_impedance
+  chunk_3_place        verify=pose_and_force_ok    pre=('object_at_goal', 'material_ok') mat=soft_or_low_impedance
+  chunk_4_handoff      verify=handoff_ok           pre=('object_at_goal', 'material_ok') mat=soft_or_low_impedance
+  compile_errors=[]
+==============================================================================
+[Demo 3] 跨域技能迁移门控（正迁移接受 / 负迁移拒绝）
+  skill=grasp    mode=transfer:7dof_arm_tabletop   est={'distance': 0.1732, 'ucb_err': 0.2568, 'scratch_err': 0.42, 'gain': 0.1632}
+  skill=place    mode=transfer:7dof_arm_tabletop   est={'distance': 0.1732, 'ucb_err': 0.2768, 'scratch_err': 0.42, 'gain': 0.1432}
+  skill=handoff  mode=transfer:7dof_arm_tabletop   est={'distance': 0.1414, 'ucb_err': 0.2654, 'scratch_err': 0.42, 'gain': 0.1546}
+  skill=navigate mode=negative_transfer_reject     est={'distance': 1.5033, 'ucb_err': 1.5259, 'scratch_err': 0.42, 'gain': -1.1059}
+  transfer_stats={'accepted': 3, 'rejected_negative': 1, 'fallback': 0}
+  few-shot target error (n=0,2,5,10): [0.267, 0.138, 0.055, 0.02] | scratch: [0.42, 0.344, 0.255, 0.155]
+==============================================================================
+[Demo 4] 完整回合：解析 -> 澄清门控 -> 编译 -> 迁移 -> 执行 -> 语义核对
+  ambiguous status=ASK_CLARIFY question=你指的是哪个物体？请指出目标与可接受属性（如易碎/重）。
+  planned status=PLANNED chunks=['chunk_0_approach', 'chunk_1_grasp', 'chunk_2_carry', 'chunk_3_place', 'chunk_4_handoff']
+    chunk_0_approach     mode=transfer:7dof_arm_tabletop   source=7dof_arm_tabletop
+    chunk_1_grasp        mode=transfer:7dof_arm_tabletop   source=7dof_arm_tabletop
+    chunk_2_carry        mode=transfer:7dof_arm_tabletop   source=7dof_arm_tabletop
+    chunk_3_place        mode=transfer:7dof_arm_tabletop   source=7dof_arm_tabletop
+    chunk_4_handoff      mode=transfer:7dof_arm_tabletop   source=7dof_arm_tabletop
+    step=0 chunk=chunk_0_approach verified=True progress=1/5
+    step=1 chunk=chunk_1_grasp verified=False progress=1/5
+    step=2 chunk=chunk_1_grasp verified=True progress=2/5
+    step=3 chunk=chunk_2_carry verified=True progress=3/5
+    step=4 chunk=chunk_3_place verified=True progress=4/5
+    step=5 chunk=chunk_4_handoff verified=True progress=5/5
+  semantic_check= {'satisfied': True, 'expected': ['approach', 'grasp', 'carry', 'place', 'handoff'], 'achieved': ['approach', 'grasp', 'carry', 'place', 'handoff'], 'missing': [], 'constraints': ['avoid_obstacle', 'fragile_guard']}
+==============================================================================
+[Demo 5] 指令-块编码的释义不变性与技能区分度
+  same chunk, paraphrase cosine = 1.000
+  different chunk cosine          = 0.392
+==============================================================================
+[Demo 6] 合成留出组合评测（解析层 + 迁移门控层）
+  parse success seen=5/5 heldout=3/3
+  paraphrase semantic-key match=2/2
+  transfer accepted=8 rejected_negative=1 fallback=0
+  unseen composition chunks=['approach', 'grasp', 'carry', 'place', 'handoff'] errors=[]
+==============================================================================

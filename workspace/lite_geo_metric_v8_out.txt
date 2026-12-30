@@ -1,0 +1,33 @@
+==============================================================================
+LiteGeo-Metric v8: 轻量化 Geo-Flex-GNN + 评测指标体系
+==============================================================================
+Model                   Acc           95% CI     F1    ECE   Params     FLOPs
+------------------------------------------------------------------------------
+Teacher               0.780    [0.720,0.835]  0.642  0.045      453     16194
+Small-scratch         0.675    [0.610,0.735]  0.578  0.058      197      4054
+LiteGeo(distill)      0.640    [0.575,0.705]  0.462  0.110      197      4054
+LiteGeo+EarlyExit     0.685    [0.620,0.745]  0.497  0.054       96      1382
+------------------------------------------------------------------------------
+Teacher 基准成本 FLOPs=16194, Params=453
+  Small-scratch        压缩比(Params)=2.30x  压缩比(FLOPs)=4.00x  精度保留=86.5%
+  LiteGeo(distill)     压缩比(Params)=2.30x  压缩比(FLOPs)=4.00x  精度保留=82.1%
+  LiteGeo+EarlyExit    压缩比(Params)=4.74x  压缩比(FLOPs)=11.72x  精度保留=87.8%
+
+EarlyExit 校准: tau=0.450, 快分支占比=0.842, 验证精度保留=1.110, 验证平均FLOPs=1586
+
+[跨任务偏移] (特征分布漂移 + 邻接 k 1/2):
+  Teacher              Acc=0.735, ECE=0.092, 掉点=+0.045
+  Small-scratch        Acc=0.615, ECE=0.174, 掉点=+0.060
+  LiteGeo(distill)     Acc=0.565, ECE=0.259, 掉点=+0.075
+
+[鲁棒性] (20% 边随机缺失):
+  Teacher              Acc=0.690, ECE=0.082, 掉点=+0.090
+  Small-scratch        Acc=0.635, ECE=0.078, 掉点=+0.040
+  LiteGeo(distill)     Acc=0.565, ECE=0.187, 掉点=+0.075
+
+[统计检验] LiteGeo(distill) vs Small-scratch: ΔAcc=-0.035, paired-bootstrap p=0.2220
+[Pareto] 归一化 (cost, error) 超体积 HV=0.0503
+  Teacher              cost=1.000, error=0.220
+  Small-scratch        cost=0.250, error=0.325
+  LiteGeo(distill)     cost=0.250, error=0.360
+  LiteGeo+EarlyExit    cost=0.085, error=0.315
