@@ -1,0 +1,21 @@
+==============================================================================
+CHIM-MW: Cloud-edge Heterogeneous Intent Middleware (multi-port) — sim
+==============================================================================
+B1 DIM-MW (R6 baseline)            acc= 0.93 cold= 0.67 warm= 1.00 acc_part= 0.89 acc_fail= 0.62 H=0.00 conv= 6.3 lat= 23.0ms up=  0.0B/step fo=  0 cloud_v=  0
+B2 CHIM-MW-no-cloud                acc= 0.97 cold= 0.87 warm= 1.00 acc_part= 0.98 acc_fail= 0.86 H=0.00 conv= 2.6 lat= 23.7ms up=  0.0B/step fo=168 cloud_v=  0
+B3 CHIM-MW-no-failover             acc= 0.96 cold= 0.79 warm= 1.00 acc_part= 0.93 acc_fail= 0.76 H=0.00 conv= 5.0 lat= 23.7ms up=  1.4B/step fo=  0 cloud_v= 86
+B4 CHIM-MW-no-staleness            acc= 0.98 cold= 0.90 warm= 1.00 acc_part= 0.99 acc_fail= 0.89 H=0.00 conv= 2.8 lat= 23.6ms up=  1.4B/step fo=168 cloud_v= 83
+B5 CHIM-MW (full)                  acc= 0.98 cold= 0.90 warm= 1.00 acc_part= 0.99 acc_fail= 0.88 H=0.00 conv= 2.3 lat= 23.6ms up=  1.4B/step fo=168 cloud_v= 83
+------------------------------------------------------------------------------
+Incremental effect (B5 vs B1):
+  cold-start accuracy 0.67 -> 0.90 (+0.23)
+  all-step accuracy   0.93 -> 0.98 (+0.05)
+  cloud-partition acc 0.89 -> 0.99 (avg cloud sync age 8.0 steps)
+  local-failure acc   0.62 -> 0.88 (failover ops 168)
+  mean latency        23.0ms -> 23.6ms
+  uplink bandwidth    1.4B/step
+  cloud prior learned  0.15 0.03 0.09 0.23 0.50
+------------------------------------------------------------------------------
+Single-episode trace (B5, seed 7):
+  accuracy=0.98 cold=0.91 H_final=0.00 conv_step=3.0
+==============================================================================

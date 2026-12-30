@@ -1,0 +1,29 @@
+==============================================================================
+ETHOS-Flex: Compliance-aware Motion Control (Round 1, new loop)
+==============================================================================
+
+[1] 运动控制合规仿真 (60 seeds × 最多180步, sigma=0.3)
+mode                  succ%  violH  violZ   minD   path  fallb  cert audit active
+GeoFlex_no_ethics     100.0   4.18   6.48  0.364  10.85   0.00  0.00  1.00   0.00
+soft_penalty          100.0   3.23   5.82  0.540  10.94   0.00  0.00  1.00   0.00
+CBF_human_only        100.0   1.33   6.68  0.879  11.95   3.97  0.00  1.00   0.49
+ETHOS_full            100.0   0.00   0.00  1.323  11.76   0.25  1.00  1.00   0.64
+
+[2] 软硬耦合 sigma 扫描 (ETHOS_full, 60 seeds)
+sigma     d_safe   succ%    violH    minD    path
+0.00        0.75   100.0     0.00   1.305   11.67
+0.30        0.89   100.0     0.00   1.323   11.76
+0.60        1.02   100.0     0.13   1.345   11.89
+1.00        1.20   100.0     0.52   1.389   12.11
+
+[3] 合规创新挖掘: R7 INQ vs CIM (400 候选边)
+admissible=34 | R7: sel=357 prec=0.095 recall=1.000 | CIM: sel=70 prec=0.486 recall=1.000
+
+[4] 审计与归因 (ETHOS_full, 60 seeds)
+certificate_coverage=1.00 audit_intact=1.00 tamper_detected=1.00 mean_active_rules=0.64 fallbacks_per_episode=0.25
+
+[5] 分层回退触发测试 (规则冲突: human vs zone, 20 seeds)
+success=100.0% fallbacks=0.00 mean_active=0.63 violH=0.00 violZ=0.00 audit=1.00
+==============================================================================
+Simulation Complete
+==============================================================================
