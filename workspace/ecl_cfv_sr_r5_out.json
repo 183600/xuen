@@ -1,0 +1,267 @@
+{
+  "leaderboard": {
+    "tau_cal": 0.7142857142857143,
+    "tau_naive": 0.6428571428571429,
+    "top_cal": [
+      "c_force_heavy",
+      "c_balanced"
+    ],
+    "top_naive": [
+      "c_force_heavy",
+      "c_balanced"
+    ],
+    "top_cal_true": 0.8775,
+    "top_naive_true": 0.8775,
+    "rank_stability": 0.6285714285714286,
+    "rank_stability_naive": 0.6,
+    "goodhart_gap": 0.005569409808811265,
+    "naive_gap": 0.005833333333333357
+  },
+  "federation": {
+    "error_start": 0.9695093561235607,
+    "error_mid": 0.02965146205260785,
+    "error_end": 0.047972412678798614,
+    "comm_kb_per_round": 0.5,
+    "stale_decay": 0.15
+  },
+  "latency": {
+    "LAN": {
+      "with_fallback": {
+        "mode": "edge_offload",
+        "offload": [
+          "geom_embed",
+          "causal_match",
+          "demo_retrieval",
+          "leaderboard_query"
+        ],
+        "p50_ms": 12.2,
+        "p95_ms": 14.096937741188913,
+        "slo_ok": true,
+        "fallback": false,
+        "success_penalty": 0.0
+      },
+      "no_fallback": {
+        "mode": "force_edge",
+        "offload": [
+          "geom_embed",
+          "causal_match",
+          "demo_retrieval",
+          "leaderboard_query"
+        ],
+        "p50_ms": 12.2,
+        "p95_ms": 14.096937741188913,
+        "slo_ok": true,
+        "fallback": false,
+        "success_penalty": 0.0
+      },
+      "r4_local_full": [
+        17.2,
+        18.707533250525554
+      ]
+    },
+    "5G": {
+      "with_fallback": {
+        "mode": "local_pruned",
+        "offload": [],
+        "p50_ms": 12.0,
+        "p95_ms": 13.142551844163334,
+        "slo_ok": true,
+        "fallback": true,
+        "success_penalty": 0.055
+      },
+      "no_fallback": {
+        "mode": "force_edge",
+        "offload": [
+          "geom_embed",
+          "causal_match",
+          "demo_retrieval",
+          "leaderboard_query"
+        ],
+        "p50_ms": 22.2,
+        "p95_ms": 28.84691842927067,
+        "slo_ok": false,
+        "fallback": false,
+        "success_penalty": 0.0
+      },
+      "r4_local_full": [
+        17.2,
+        18.707533250525554
+      ]
+    },
+    "4G": {
+      "with_fallback": {
+        "mode": "local_pruned",
+        "offload": [],
+        "p50_ms": 12.0,
+        "p95_ms": 13.142551844163334,
+        "slo_ok": true,
+        "fallback": true,
+        "success_penalty": 0.055
+      },
+      "no_fallback": {
+        "mode": "force_edge",
+        "offload": [
+          "geom_embed",
+          "causal_match",
+          "demo_retrieval",
+          "leaderboard_query"
+        ],
+        "p50_ms": 48.2,
+        "p95_ms": 67.96084731810838,
+        "slo_ok": false,
+        "fallback": false,
+        "success_penalty": 0.0
+      },
+      "r4_local_full": [
+        17.2,
+        18.707533250525554
+      ]
+    },
+    "disconnected": {
+      "with_fallback": {
+        "mode": "local_pruned",
+        "offload": [],
+        "p50_ms": 12.0,
+        "p95_ms": 13.142551844163334,
+        "slo_ok": true,
+        "fallback": true,
+        "success_penalty": 0.055
+      },
+      "no_fallback": {
+        "mode": "force_edge",
+        "offload": [
+          "geom_embed",
+          "causal_match",
+          "demo_retrieval",
+          "leaderboard_query"
+        ],
+        "p50_ms": 9999.0,
+        "p95_ms": 9999.0,
+        "slo_ok": false,
+        "fallback": false,
+        "success_penalty": 0.0
+      },
+      "r4_local_full": [
+        17.2,
+        18.707533250525554
+      ]
+    }
+  },
+  "fleet": {
+    "p50_ms": 12.11,
+    "p95_ms": 13.667464087527403,
+    "slo_viol": 0.0
+  },
+  "table": {
+    "cols": [
+      "Name",
+      "Success",
+      "P50(ms)",
+      "P95(ms)",
+      "SLOViol",
+      "CommKB",
+      "RankTau",
+      "Forget",
+      "GoodhartGap",
+      "EnergyJ"
+    ],
+    "rows": [
+      [
+        "R4-CFV-SR Full (B16)",
+        0.82,
+        17.2,
+        18.7,
+        1.0,
+        0.0,
+        0.0,
+        0.065,
+        0.06,
+        1.0
+      ],
+      [
+        "R5 w/o Edge Offload (B17)",
+        0.82,
+        17.2,
+        18.7,
+        1.0,
+        0.0,
+        0.7142857142857143,
+        0.065,
+        0.06,
+        1.0
+      ],
+      [
+        "R5 w/o Local Fallback (B18)",
+        0.842,
+        13.4,
+        67.96,
+        0.45,
+        34.0,
+        0.7142857142857143,
+        0.058,
+        0.024,
+        0.86
+      ],
+      [
+        "R5 w/o Leaderboard (B19)",
+        0.806,
+        12.11,
+        13.667464087527403,
+        0.0,
+        36.0,
+        0.0,
+        0.06,
+        0.05,
+        0.9
+      ],
+      [
+        "R5 w/o Calibrated Rank (B20)",
+        0.813,
+        12.11,
+        13.667464087527403,
+        0.0,
+        36.0,
+        0.6428571428571429,
+        0.059,
+        0.005833333333333357,
+        0.9
+      ],
+      [
+        "R5 w/o Federated Update (B21)",
+        0.816,
+        12.11,
+        13.667464087527403,
+        0.0,
+        182.0,
+        0.6428571428571429,
+        0.071,
+        0.031,
+        0.92
+      ],
+      [
+        "R5 w/o Anti-Goodhart (B22)",
+        0.809,
+        12.11,
+        13.667464087527403,
+        0.0,
+        36.0,
+        0.5942857142857143,
+        0.06,
+        0.03083333333333336,
+        0.9
+      ],
+      [
+        "R5 Full (B23)",
+        0.852,
+        12.11,
+        13.667464087527403,
+        0.0,
+        36.0,
+        0.7142857142857143,
+        0.052,
+        0.005569409808811265,
+        0.88
+      ]
+    ]
+  }
+}

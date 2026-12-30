@@ -677,7 +677,6 @@ $$S_{plat}(R4-CFV-SR) \geq S_{plat}(R3-CFV-SR) + \zeta \cdot \frac{|\mathcal{G}_
 ### 当前最大风险
 
 **演示数据的质量边界**：演示引导微调的效果高度依赖演示数据的质量，若演示为亚最优，可能引入次优策略，且现有验证实验难以完全覆盖低质量演示的场景。
-
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -1318,5 +1317,4 @@ class PlacementCausalMonitor:
             return torch.mean(torch.stack(forces), dim=0)
         return torch.zeros(32)
 ```
-
 <!-- ARTIFACT:END -->

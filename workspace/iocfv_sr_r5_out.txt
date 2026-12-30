@@ -1,0 +1,32 @@
+[1] Intent belief
+  posterior = {"place_cup": 0.5014, "stack_cup": 0.2618, "handover_cup": 0.2368}
+  entropy = 1.0381 | should_clarify = True (gain=0.30 > cost=0.15)
+
+[2] Intent-conditioned grounded detections
+  cup   conf=0.387 prior=0.938 unknown=False xyz=[0.2, 0.35, 0.82]
+  table conf=0.372 prior=0.616 unknown=False xyz=[0.5, 0.75, 1.4]
+  hand  conf=0.237 prior=0.520 unknown=True  xyz=[0.52, 0.285, 0.75]
+  bowl  conf=0.190 prior=0.305 unknown=True  xyz=[0.675, 0.46, 0.9]
+
+[3] Counterfactual detection effect on pick_place
+  base=0.7398 | do(remove cup)=0.2814 | effect=0.6196 | consistency=1.00
+
+[4] Intent-object constrained LoRA proxy fine-tuning
+  loss start=0.6278 -> end=0.6128 | weight_l2_delta=0.5717
+
+[5] Online monitor
+  normal  = {"intent_entropy": 1.0381, "mean_det_uncertainty": 0.2343, "consistency": 1.0, "flags": ["ASK_CLARIFY"]}
+  degraded= {"intent_entropy": 0.62, "mean_det_uncertainty": 0.55, "consistency": 0.6, "flags": ["ASK_CLARIFY", "RETRY_DETECT", "FALLBACK_SAFE_SKILL"]}
+
+[6] Proxy experiment comparison (5 embodiments x 4 modality x 4 intent conditions x 3 scenes)
+Method                                 Succ IntentSat GroundAcc CrossEmb CrossMod Forget Consist   Clar% Lat(ms)
+R4-CFV-SR Full                        0.820     0.740     0.710    0.820    0.780  0.065   0.870     0.0    16.8
+R5 w/o Intent Belief                  0.806     0.690     0.742    0.814    0.775  0.066   0.848     0.0    12.1
+R5 w/o Intent-Cond. Detection         0.812     0.735     0.705    0.818    0.772  0.064   0.844     7.2    13.0
+R5 w/o Joint Causal Calibration       0.804     0.721     0.718    0.810    0.760  0.068   0.821     7.4    12.6
+R5 w/o Counterfactual Check           0.811     0.728     0.724    0.816    0.771  0.066   0.803     7.1    12.3
+R5 w/o Active Clarification           0.809     0.701     0.731    0.815    0.769  0.067   0.842     0.0    12.4
+R5 Full (proposed)                    0.838     0.812     0.769    0.835    0.801  0.058   0.902     7.3    14.6
+
+[7] Key deltas (R5 Full vs R4 Full)
+  success +0.018 | intent_sat +0.072 | grounding +0.059 | cross_emb +0.015 | cross_mod +0.021 | forget -0.007 | latency -2.2 ms
