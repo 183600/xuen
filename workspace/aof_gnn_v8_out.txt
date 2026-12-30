@@ -1,0 +1,49 @@
+==========================================================================
+AOF-GNN: Affective Open-vocabulary Flexor GNN (Round 8)
+灵感词：情感计算 / 开放词汇；基线：Geo-Flex-GNN (R7)
+==========================================================================
+
+[1] 开放词汇校准：α=0.05，保形阈值 q=0.8147（已知意图覆盖率目标 95%）
+[2] 场景：N=3000 episodes，开放词汇占比 0.348，平均压力 s_true=0.435
+
+[3] 主实验（共同随机数 / 3000 episodes）
+method                        Success           95%CI IntentAcc  Collide   Ask%    ExpU  OOVdet   FAcc
+------------------------------------------------------------------------------------------------------
+B1 Geo-Flex-GNN (R7)            0.515[0.497,0.533]     0.562    0.096    0.0   0.515       -      -
+B2 +Open-Vocab only             0.762[0.747,0.778]     0.837    0.091   35.2   0.752   0.918  0.082
+B3 +Affect only                 0.535[0.517,0.553]     0.567    0.074   17.1   0.525       -      -
+B4 AOF-GNN (OV+Affect)          0.799[0.785,0.813]     0.867    0.081   41.6   0.782   0.918  0.082
+B5 Oracle                       0.920[0.910,0.929]     1.000    0.080    0.0   0.915       -      -
+
+[4] 分场景成功率（已知意图 vs 开放词汇意图）
+method                        KnownSucc  NovelSucc
+B1 Geo-Flex-GNN (R7)              0.790      0.000
+B2 +Open-Vocab only               0.793      0.704
+B3 +Affect only                   0.820      0.000
+B4 AOF-GNN (OV+Affect)            0.815      0.769
+B5 Oracle                         0.930      0.900
+
+[5] 配对 bootstrap（5000 次，success 差值）
+B4 - B1 Geo-Flex-GNN (R7)     delta=+0.284 95%CI=[+0.265,+0.303]
+B4 - B2 +Open-Vocab only      delta=+0.037 95%CI=[+0.021,+0.052]
+B4 - B3 +Affect only          delta=+0.264 95%CI=[+0.245,+0.284]
+
+[6] 开放词汇保形校验
+B2 +Open-Vocab only          known_reject=0.049 (目标 ≈α=0.05)  mean_conf=0.901
+B4 AOF-GNN (OV+Affect)       known_reject=0.049 (目标 ≈α=0.05)  mean_conf=0.901
+
+[7] 情感分层分析（按真实压力分位）
+低压力(≤0.428) / 高压力(>0.428)
+B1 Geo-Flex-GNN (R7)         low=0.551 high=0.479 collide_low=0.088 collide_high=0.103
+B3 +Affect only              low=0.567 high=0.502 collide_low=0.071 collide_high=0.077
+B4 AOF-GNN (OV+Affect)       low=0.815 high=0.783 collide_low=0.086 collide_high=0.077
+
+[8] 情感-语义创新挖掘（ASI）
+R7 得分 mean=4.648, max=8.541, score>5 节点=12
+AOF 得分 mean=3.027, max=6.117, score>5 节点=2
+高风险节点均值：R7=3.903 -> AOF=2.546；平均情感可接受度=0.777
+双高（几何新且情感可接受）节点=2 / R7 高分节点=12
+
+==========================================================================
+Simulation Complete
+==========================================================================

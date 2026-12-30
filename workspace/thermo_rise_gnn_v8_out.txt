@@ -1,0 +1,35 @@
+================================================================================================
+ThermoRise-GNN 仿真（100 seeds × 600 steps; 物理含 RC 热模型 + 跌倒/恢复）
+================================================================================================
+policy                      完成率     跌倒      恢复率     热违例率      峰值T       能耗J     恢复时长     二次跌倒
+B1_GeoFlex                0.160     84    0.000    0.000    58.85    3131.2     0.00        0
+B2_ThermalUnaware         0.200     93    0.140    0.670    74.69    3658.4     1.00        0
+B3_LowPower               0.590    129    0.682    0.000    62.68    4955.4     2.00        0
+B5_NoProactiveCool        0.600    132    0.697    0.000    62.04    5014.7     2.64        0
+B4_ThermoRise             0.650    136    0.743    0.000    54.44    3734.9     1.99        0
+
+[ThermoRise 热门控注意力]
+  节点温度 = [45.0, 49.0, 53.0, 57.0, 45.0, 49.0, 53.0, 57.0]
+  平均注意力熵 = 1.933 (越低越局域化)
+  最强耦合边 top-3 = (4,5):0.217, (5,6):0.188, (0,1):0.178
+
+[规划样例: 冷却态 T=35.0C]
+  dynamic_rise       p_hat=0.803 T_peak=64.9 feasible=True
+  compliant_crouch   p_hat=0.792 T_peak=43.2 feasible=True
+  quasi_static       p_hat=0.679 T_peak=36.6 feasible=True
+  wait_cool_rise     p_hat=0.745 T_peak=40.3 feasible=True
+  -> 选择: dynamic_rise
+
+[规划样例: 温热态 T=58.0C]
+  dynamic_rise       p_hat=0.263 T_peak=83.5 feasible=False
+  compliant_crouch   p_hat=0.737 T_peak=59.7 feasible=True
+  quasi_static       p_hat=0.635 T_peak=58.0 feasible=True
+  wait_cool_rise     p_hat=0.707 T_peak=58.0 feasible=True
+  -> 选择: compliant_crouch
+
+[规划样例: 高热态 T=70.0C]
+  dynamic_rise       p_hat=0.255 T_peak=93.2 feasible=False
+  compliant_crouch   p_hat=0.536 T_peak=70.0 feasible=False
+  quasi_static       p_hat=0.462 T_peak=70.0 feasible=False
+  wait_cool_rise     p_hat=0.518 T_peak=70.0 feasible=False
+  -> 选择: wait_cool_rise
