@@ -1,0 +1,98 @@
+{
+  "DFV-R (fp32 + static calib)": {
+    "success": 0.18416666666666667,
+    "mean_err": 4.054539017600702,
+    "p95_ep_err": 9.720012101410202,
+    "mean_lat_ms": 14.6,
+    "p95_lat_ms": 14.6,
+    "cal_rmse": 4.049628067286657,
+    "avg_bits": 32.0,
+    "bump_succ": 0.031078610603290677,
+    "bump_episodes": 547,
+    "episodes": 1200
+  },
+  "Static calib + int8 PTQ": {
+    "success": 0.18666666666666668,
+    "mean_err": 4.005425268024881,
+    "p95_ep_err": 9.7025619825167,
+    "mean_lat_ms": 4.6,
+    "p95_lat_ms": 4.6,
+    "cal_rmse": 3.9638739964659324,
+    "avg_bits": 8.0,
+    "bump_succ": 0.041742286751361164,
+    "bump_episodes": 551,
+    "episodes": 1200
+  },
+  "Online UHEC + fp32": {
+    "success": 0.8183333333333334,
+    "mean_err": 0.8539724395846353,
+    "p95_ep_err": 1.4355916771725856,
+    "mean_lat_ms": 14.737881944444444,
+    "p95_lat_ms": 14.85,
+    "cal_rmse": 0.8326912921516715,
+    "avg_bits": 32.0,
+    "bump_succ": 0.720226843100189,
+    "bump_episodes": 529,
+    "episodes": 1200
+  },
+  "Online UHEC + int8 uniform": {
+    "success": 0.7866666666666666,
+    "mean_err": 0.9907679130759294,
+    "p95_ep_err": 1.6049400034397576,
+    "mean_lat_ms": 4.737604166666666,
+    "p95_lat_ms": 4.85,
+    "cal_rmse": 0.8390129572317764,
+    "avg_bits": 8.0,
+    "bump_succ": 0.6761565836298933,
+    "bump_episodes": 562,
+    "episodes": 1200
+  },
+  "CQ w/o UHEC (adaptive quant, static)": {
+    "success": 0.1925,
+    "mean_err": 3.9329703405269463,
+    "p95_ep_err": 9.406586353669645,
+    "mean_lat_ms": 4.6,
+    "p95_lat_ms": 4.6,
+    "cal_rmse": 3.9039992787101,
+    "avg_bits": 8.0,
+    "bump_succ": 0.03636363636363636,
+    "bump_episodes": 550,
+    "episodes": 1200
+  },
+  "CQ w/o active refresh": {
+    "success": 0.7866666666666666,
+    "mean_err": 0.9571324425328926,
+    "p95_ep_err": 1.6128852478459128,
+    "mean_lat_ms": 4.8840763888888885,
+    "p95_lat_ms": 4.85,
+    "cal_rmse": 0.8446394238821269,
+    "avg_bits": 8.357,
+    "bump_succ": 0.6959706959706959,
+    "bump_episodes": 546,
+    "episodes": 1200
+  },
+  "CQ w/o Calib-QAT": {
+    "success": 0.8466666666666667,
+    "mean_err": 0.8664260937527024,
+    "p95_ep_err": 1.1262315277897263,
+    "mean_lat_ms": 4.967708333333333,
+    "p95_lat_ms": 6.1,
+    "cal_rmse": 0.7145970285995643,
+    "avg_bits": 8.519333333333334,
+    "bump_succ": 0.8138686131386861,
+    "bump_episodes": 548,
+    "episodes": 1200
+  },
+  "CQ-DFV Full": {
+    "success": 0.8608333333333333,
+    "mean_err": 0.8304368475010542,
+    "p95_ep_err": 1.1167661431842881,
+    "mean_lat_ms": 4.958902777777777,
+    "p95_lat_ms": 6.1,
+    "cal_rmse": 0.7227120981906893,
+    "avg_bits": 8.499,
+    "bump_succ": 0.8407407407407408,
+    "bump_episodes": 540,
+    "episodes": 1200
+  }
+}

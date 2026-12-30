@@ -1,0 +1,20 @@
+== UCD-DFV Round-2 deterministic synthetic benchmark ==
+Seed=20261230, feature dim=6, features=['smooth', 'natural', 'align', 'efficient', 'safe', 'predict']
+
+[A] Active hierarchical user testing (120 paired queries, 12 raters, 6 tasks)
+  active_hier    corr=0.914 selectU=0.705 DFVR_U=0.673 oracle=0.726 win_vs_DFVR=0.765 retain=0.972
+  random_hier    corr=0.587 selectU=0.611 DFVR_U=0.669 oracle=0.722 win_vs_DFVR=0.239 retain=0.846
+  active_flat    corr=0.848 selectU=0.692 DFVR_U=0.673 oracle=0.726 win_vs_DFVR=0.657 retain=0.953
+  ICC(2,1) on 20 trajectories x 12 raters = 0.803
+  Improvement active_hier vs random_hier: corr +0.327, selectU +0.095
+
+[B] UniBot-challenge-style public/private evaluation (5 embodiments x 8 families)
+  dfv_r            pub=0.693 priv=0.542 gap=0.151 hard_priv=0.473 viol_priv=0.185
+  user_only        pub=0.725 priv=0.589 gap=0.136 hard_priv=0.509 viol_priv=0.143
+  challenge_only   pub=0.736 priv=0.625 gap=0.111 hard_priv=0.554 viol_priv=0.119
+  full             pub=0.768 priv=0.649 gap=0.119 hard_priv=0.562 viol_priv=0.107
+
+[C] Conformal risk-controlled deployment gate (target alpha=0.08)
+  tau=0.873 cal_cov=0.607 test_cov=0.630 test_viol=0.059 unfiltered_viol=0.104 target=0.080
+
+Key conclusion: active hierarchical user testing improves utility alignment and decision quality; challenge feedback improves hidden-test and hard-task success; the conformal gate bounds violation rate at a controlled coverage cost.

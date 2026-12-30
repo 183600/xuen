@@ -1,0 +1,35 @@
+==============================================================================
+Swarm-Shared Flow (SSF) Simulation  |  4 seeds x 30 episodes, 4 agents
+==============================================================================
+Method                        Complete  Collision  Violat  Interv   Jerk   Usab  Lat(ms)  BW(kb)
+------------------------------------------------------------------------------------------------
+B1 DFV-R (single-agent)          0.233      0.654   0.200   0.000  0.011  0.998     8.88    2.40
+B2 SSF w/o Swarm                 0.398      0.510   0.160   0.042  0.017  0.994     9.33    2.70
+B3 SSF w/o Shared                0.623      0.227   0.188   0.000  0.033  0.997    13.56  337.40
+B4 SSF w/o Field                 0.390      0.517   0.163   0.037  0.014  0.994    13.41    2.70
+B5 SSF w/o PSO                   0.540      0.354   0.146   0.054  0.024  0.993     9.93  325.81
+B6 SSF Full (ours)               0.673      0.183   0.160   0.031  0.036  0.996    14.01  343.89
+
+Ablation deltas vs Full (success / collision):
+  B1 DFV-R (single-agent)      dComplete=+0.440 dCollision=-0.471 dViolation=-0.040
+  B2 SSF w/o Swarm             dComplete=+0.275 dCollision=-0.327 dViolation=+0.000
+  B3 SSF w/o Shared            dComplete=+0.050 dCollision=-0.044 dViolation=-0.027
+  B4 SSF w/o Field             dComplete=+0.283 dCollision=-0.333 dViolation=-0.002
+  B5 SSF w/o PSO               dComplete=+0.133 dCollision=-0.171 dViolation=+0.015
+
+Swarm scalability (Full, 3 seeds x 24 episodes):
+N_agents  Complete  Collision  Lat(ms)
+       1     0.347      0.444     3.50
+       2     0.639      0.194     7.00
+       4     0.743      0.174    14.01
+       8     0.691      0.165    28.02
+
+Shared-control arbitration statistics (Full, 2 seeds x 30 ep):
+  alpha_mean=0.319, intervention_rate=0.017
+
+Human reliability robustness (Full vs w/o Shared, 2 seeds x 24 ep):
+  human_noise=0.2: full=0.812  w/o Shared=0.667
+  human_noise=0.5: full=0.729  w/o Shared=0.646
+  human_noise=0.9: full=0.802  w/o Shared=0.510
+
+Elapsed: 57.13s
