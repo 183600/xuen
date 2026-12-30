@@ -1,0 +1,17 @@
+== Part A [biased]: privacy-utility (synthetic, n=2000/2000) ==
+raw            task_acc_ID=0.857 task_acc_bg_shift=0.157 sensitive_adv_bal_acc=1.000
+blur           task_acc_ID=0.853 task_acc_bg_shift=0.181 sensitive_adv_bal_acc=0.996
+twin_abstract  task_acc_ID=0.698 task_acc_bg_shift=0.682 sensitive_adv_bal_acc=0.643
+
+== Part A [debiased]: privacy-utility (synthetic, n=2000/2000) ==
+raw            task_acc_ID=0.678 task_acc_bg_shift=0.665 sensitive_adv_bal_acc=1.000
+blur           task_acc_ID=0.682 task_acc_bg_shift=0.670 sensitive_adv_bal_acc=0.997
+twin_abstract  task_acc_ID=0.684 task_acc_bg_shift=0.666 sensitive_adv_bal_acc=0.469
+
+== Part B: twin decision fidelity rho vs verifier-gated policy (n=4000) ==
+no_verifier      step_score=0.921 success=0.793
+verifier rho=0.55 step_score=0.712 success=0.456 d_score=-0.209 d_success=-0.338
+verifier rho=0.65 step_score=0.835 success=0.646 d_score=-0.085 d_success=-0.147
+verifier rho=0.75 step_score=0.912 success=0.799 d_score=-0.009 d_success=+0.006
+verifier rho=0.85 step_score=0.957 success=0.896 d_score=+0.036 d_success=+0.103
+verifier rho=0.93 step_score=0.977 success=0.944 d_score=+0.057 d_success=+0.150
