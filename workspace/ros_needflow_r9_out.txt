@@ -1,0 +1,29 @@
+==============================================================================
+ROS-NeedFlow (RNF, Round 9): Need-Insight x ROS Event-Triggered Flow
+==============================================================================
+Episodes: 80 | Profiles: ('SAFE', 'FAST', 'PRECISE') | Horizon: 8.0s @100Hz
+
+Variant                           NeedSat  TaskSucc  Clarify  Latency   Miss%     KB/s
+------------------------------------------------------------------------------
+Known-need oracle                   1.000     1.000        -        -       -        -
+B1 DFV-R8 naive ROS                 0.000     1.000     0.00    16.51   10.47   191.56
+B2 ROS-only (no need)               0.000     1.000     0.00    10.53    0.00    30.72
+B3 NIE periodic (no clarify)        0.550     1.000     0.00    20.67   29.90   191.56
+B4 RNF w/o clarify                  0.550     1.000     0.00    10.10    0.00    30.41
+B5 RNF w/o anytime                  0.912     1.000     1.41    16.25   10.62    30.41
+B6 RNF full                         0.912     1.000     1.41    10.77    0.00    30.41
+
+Per-profile satisfaction             SAFE     FAST  PRECISE
+------------------------------------------------------------
+Known-need oracle                   1.000    1.000    1.000
+B1 DFV-R8 naive ROS                 0.000    0.000    0.000
+B2 ROS-only (no need)               0.000    0.000    0.000
+B3 NIE periodic (no clarify)        0.786    0.345    0.522
+B4 RNF w/o clarify                  0.786    0.345    0.522
+B5 RNF w/o anytime                  0.964    0.862    0.913
+B6 RNF full                         0.964    0.862    0.913
+
+[Flow solver diagnostics]
+  RK4(H=10) vs Euler1 endpoint max|diff| = 5.55e-17
+  target style (posterior [0.6  0.25 0.15]) = [0.713 0.203 0.569]
+  model latency: RK4(H=10)=12ms, 1-step fallback=2.2ms (transport 1.5ms)

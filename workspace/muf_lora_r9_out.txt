@@ -1,0 +1,35 @@
+==============================================================================
+MUF-LoRA (Round 9): Multi-sensor Fusion + LoRA on Depth-Flow-Vocab
+==============================================================================
+
+[Part A] 多传感器证据融合 vs 深度单向感知（16x16 网格, 120 场景）
+Condition                 Success  Collision  AvgSteps  BlindHit
+----------------------------------------------------------------
+B1 DFV (depth only)         0.475      0.525      18.4     0.525
+B2 Naive sensor concat      0.492      0.508      18.5     0.450
+B3 Evidential fusion        0.967      0.033      26.0     0.033
+
+[Part B] 持续适配：全参数微调 vs 朴素 LoRA vs 正交子空间 LoRA
+Method                OldTaskMSE  NewTaskMSE    Params   Param%
+---------------------------------------------------------------
+Full fine-tune           0.06018     0.00547      4096   100.0%
+Naive shared LoRA        0.32146     0.00396      1024    25.0%
+Orthogonal LoRA          0.03801     0.01256      1024    25.0%
+Base W0 new-task MSE (no adapt): 0.65952
+
+[Part C] 流匹配步数-延迟-精度权衡与一致性 LoRA 蒸馏
+Variant                    EndpointMSE  Latency(ms)  NetEvals
+-------------------------------------------------------------
+DFV base RK4 H=10              4.41791        12.70        40
+DFV base RK4 H=5               4.41790         7.10        20
+DFV base RK4 H=2               4.41778         3.74         8
+DFV base Euler H=1             6.98608         1.78         1
+LoRA-adapted RK4 H=10          0.01076        13.05        40
+LoRA-adapted Euler H=1         3.00212         2.13         1
+Consistency-LoRA 1-step        0.01115         2.13         1
+
+[Summary]
+  Blind-spot success: depth_only -> evidential 已由 Part A 给出
+  Old-task MSE: full=0.06018, naive_lora=0.32146, ortho_lora=0.03801
+  Flow endpoint MSE: base(H=10)=4.41791 -> consistency(H=1)=0.01115, latency 12.70 -> 2.13 ms
+  Parameter ratio: LoRA 25.0% of full FT

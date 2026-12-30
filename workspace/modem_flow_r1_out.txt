@@ -1,0 +1,46 @@
+==============================================================================
+MoDem-Flow (Round 1): MuJoCo-guided Demonstration Flow
+==============================================================================
+真值物理参数: Theta(m=1.250, b=0.550, mu=0.150, kc=20.00)
+名义初值    : Theta(m=1.000, b=0.200, mu=0.000, kc=8.00)
+
+[Part A] 物理孪生系统辨识 (逆动力学最小二乘, 16 条含接触激励示教)
+  校准参数(含接触): Theta(m=1.250, b=0.550, mu=0.150, kc=19.97)
+  校准参数(忽略接触): Theta(m=1.255, b=0.688, mu=0.101, kc=0.00)
+  Nominal      | ID residual=  0.5887 | 10-step rollout RMSE=  0.0546
+  Calibrated   | ID residual=  0.0008 | 10-step rollout RMSE=  0.0000
+  NoContact    | ID residual=  0.5169 | 10-step rollout RMSE=  0.0039
+
+[Part B] 物理增强示教 + 物理残差流策略 (3 条人类示教)
+
+  -- 测试物理: Nominal Physics (m=1.25, b=0.55, mu=0.15, kc=20.0)
+  Method             |  Success | ViolRate |   MaxPen | FinalDist |    Jerk
+  B1 BC-Human        |    0.633 |    0.000 |   0.0021 |    0.0566 |   0.998
+  B2 BC-NoisyAug     |    0.733 |    0.000 |   0.0020 |    0.0447 |   1.165
+  B3 Flow-PhysAug    |    0.733 |    0.000 |   0.0028 |    0.0450 |   1.193
+  B4 ResidualFlow    |    0.833 |    0.000 |   0.0020 |    0.0350 |   1.131
+  B5 ResFlow+Proj    |    0.800 |    0.000 |   0.0006 |    0.0386 |   1.179
+
+  -- 测试物理: Shifted Physics (m=1.55, b=0.45, mu=0.1, kc=18.0)
+  Method             |  Success | ViolRate |   MaxPen | FinalDist |    Jerk
+  B1 BC-Human        |    0.433 |    0.000 |   0.0039 |    0.0789 |   1.015
+  B2 BC-NoisyAug     |    0.600 |    0.000 |   0.0041 |    0.0619 |   1.178
+  B3 Flow-PhysAug    |    0.700 |    0.000 |   0.0045 |    0.0585 |   1.205
+  B4 ResidualFlow    |    0.833 |    0.033 |   0.0031 |    0.0418 |   1.140
+  B5 ResFlow+Proj    |    0.833 |    0.000 |   0.0007 |    0.0467 |   1.179
+
+[Part C] 主动示教采集：随机 vs 不确定性 vs 物理敏感度 (从 2 条示教起)
+  Random         | demos->success: 2:0.26  4:0.67  6:0.81  8:0.81  10:0.89  12:0.93
+  Uncertainty    | demos->success: 2:0.26  4:0.78  6:0.82  8:0.97  10:1.00  12:1.00
+  Physics-aware  | demos->success: 2:0.26  4:0.81  6:0.90  8:0.99  10:1.00  12:1.00
+
+[Part D] 推理期安全投影 (接触密集 + 物理失配场景)
+  Nominal  Raw       | success=0.917 viol=0.083 maxPen=0.0091
+  Nominal  Projected | success=1.000 viol=0.000 maxPen=0.0010
+  Shifted  Raw       | success=0.625 viol=0.167 maxPen=0.0131
+  Shifted  Projected | success=0.792 viol=0.000 maxPen=0.0022
+
+[Summary]
+  - 物理孪生逆动力学辨识恢复真实质量/阻尼/摩擦/接触刚度；含接触项建模显著降低残差
+  - 物理域随机化 + 残差流策略在域内与失配物理下均优于纯示教/噪声增广
+  - 物理敏感度主动采集以更少示教达到同等成功率；安全投影降低接触违规

@@ -1,0 +1,31 @@
+[calibration] draft_actual/pred p95 = 0.968 (ALPHA=0.5)
+[calibration] rk4_1  p99 err = 0.02358 (certified bound = 0.02400)
+[calibration] rk4_2  p99 err = 0.00153 (certified bound = 0.00150)
+[calibration] rk4_4  p99 err = 0.00012 (certified bound = 0.00010)
+================================================================================================================
+Roadmap-Anytime Speculative Flow (RASF, Round 9)
+================================================================================================================
+Episodes: 120 x 40 ticks @100Hz | deadline=10.0ms | overhead=1.5ms | NFE=0.32ms
+Phase tolerances: {'transit': 0.4, 'pre_contact': 0.04, 'contact': 0.002} | ratios: {'transit': 0.8, 'pre_contact': 0.1, 'contact': 0.1}
+
+Variant                                 TickSucc  TaskSucc   DL-ok  LatMean   LatP99    NFE  ErrMean
+----------------------------------------------------------------------------------------------------
+B1 DFV-R8 fixed RK4(H=10)                  1.000     0.000   0.000   14.30ms   14.30ms   40.0   0.0000
+B2 distilled 1-NFE                         0.731     0.000   1.000    1.82ms    1.82ms    1.0   0.2348
+B3 fixed RK4(H=1)                          0.900     0.000   1.000    2.78ms    2.78ms    4.0   0.0109
+B4 speculative fixed threshold             0.828     0.000   1.000    2.49ms    3.42ms    3.1   0.1352
+B5 roadmap w/o speculation                 1.000     1.000   1.000    2.91ms    4.06ms    4.4   0.0099
+B6 RASF full                               1.000     1.000   1.000    2.68ms    4.06ms    3.7   0.1092
+
+[Macro deployment roadmap certification: task success under stage tolerance/deadline]
+Stage                      tol  dl_ms | B1 DFV-R8 f | B2 distille | B3 fixed RK | B4 speculat | B5 roadmap  | B6 RASF ful
+----------------------------------------------------------------------------------------------------------------------
+S0 simulation            0.200   20.0 |       1.000 |       0.000 |       0.583 |       0.000 |       1.000 |       1.000
+S1 tabletop static       0.080   15.0 |       1.000 |       0.000 |       0.042 |       0.000 |       1.000 |       1.000
+S2 dynamic clutter       0.030   10.0 |       0.000 |       0.000 |       0.000 |       0.000 |       0.992 |       0.992
+S3 open-world            0.005   10.0 |       0.000 |       0.000 |       0.000 |       0.000 |       1.000 |       1.000
+
+[Key takeaways]
+  - Deadline adherence @100Hz: fixed RK4(H=10) DL-ok=0.00 (lat 14.3ms); RASF DL-ok=1.00 (p99 4.06ms, mean 2.68ms)
+  - Task success: RASF 1.000 vs distilled 0.000, fixed RK4-1 0.000, fixed-threshold spec 0.000
+  - Compute saving vs fixed RK4(H=10): 90.8% NFE
