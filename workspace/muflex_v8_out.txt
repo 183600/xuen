@@ -1,0 +1,21 @@
+============================================================================
+MUFLEX (Round 8) - Multimodal LLM + User Testing on Geo-Flex-GNN
+============================================================================
+Condition               Acc    NLL  Unsafe  Shield  Corr/100  Faith    SUS  Query
+---------------------------------------------------------------------------------
+B1_geo                0.630  1.033   0.120   0.540      37.0  0.000   44.6      0
+B2_vlm_fixed          0.737  0.965   0.020   0.767      26.3  0.770   65.7      0
+B3_random_global      0.807  0.728   0.030   0.697      19.3  0.797   72.0     60
+B4_active_binned      0.840  0.672   0.027   0.737      16.0  0.783   73.5     60
+
+[B4 熵分箱信任度 rho_bin] bin0=0.750  bin1=0.348  bin2=0.205
+
+[VLM 可靠性与熵分箱诊断]
+  bin0: n=  54  VLM_acc=0.889  mean_maxp=0.895
+  bin1: n= 264  VLM_acc=0.777  mean_maxp=0.697
+  bin2: n= 682  VLM_acc=0.478  mean_maxp=0.445
+
+[软硬门控 sigma 消融：shield 阈值与 VLM 先验强度随 sigma 变化]
+  sigma=0.00  Acc=0.706  Shield=0.678  UnsafeExec=0.026
+  sigma=0.15  Acc=0.718  Shield=0.708  UnsafeExec=0.026
+  sigma=0.30  Acc=0.720  Shield=0.734  UnsafeExec=0.026

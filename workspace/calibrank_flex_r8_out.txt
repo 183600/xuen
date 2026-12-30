@@ -1,0 +1,23 @@
+========================================================================
+CaliRank-Flex (Round 8) Simulation
+========================================================================
+seeds=16, robots=12, tasks=8, policies=6
+mean calibration error=0.0379 m, mean trace(Sigma)=0.0018
+------------------------------------------------------------------------
+Condition                  Success   Collision      Pick(policy)
+------------------------------------------------------------------------
+B1_geo_flex                0.817±0.075     0.114±0.055   aggressive
+B2_calib_safe              0.719±0.025     0.133±0.034   innovation
+B3_leaderboard_only        0.817±0.075     0.114±0.055   aggressive
+B4_calirank_flex           0.738±0.053     0.202±0.045   aggressive
+B5_oracle                  0.777±0.031     0.181±0.037   aggressive
+------------------------------------------------------------------------
+
+[消融: 标定观测次数对 B4 的影响]
+  n_cal= 0: Success=0.071, Collision=0.935
+  n_cal= 2: Success=0.640, Collision=0.292
+  n_cal= 4: Success=0.690, Collision=0.264
+  n_cal= 8: Success=0.739, Collision=0.189
+  n_cal=16: Success=0.784, Collision=0.154
+
+[排行榜后验 top-1 概率]
