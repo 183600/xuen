@@ -1,0 +1,16 @@
+== SJP^2 toy mechanism checks (synthetic, NOT UniBot data) ==
+[A] mask-based phase verification (24 episodes, tol=+/-0.5s @10Hz)
+  boundary agreement: mask=93.75% vs percentile=14.58%
+  step-score sim (400 eps): fixed_schedule=56.0 verifier_gated=70.7
+  full-success sim: fixed=29.2% verifier=66.0%
+[B] joint-space shaping (4-tap+rate-limit+dir-hysteresis) of noisy chunks
+  reversal rate: raw=65.1% -> shaped=25.5%
+  RMS 2nd-diff jerk: raw=0.1279 -> shaped=0.0305 (0.24x)
+  joint-limit violations/ep: raw=0.0 -> shaped=0.0
+  mean max per-tick step (rad): raw=0.511 -> shaped=0.083
+[C] 2-link planar arm: small singular value & 1cm EE-step joint amplification
+  extension r=0.50/2.00: sigma_min=0.479, ||dq||~2.1x||dx||
+  extension r=1.00/2.00: sigma_min=0.707, ||dq||~1.4x||dx||
+  extension r=1.50/2.00: sigma_min=0.581, ||dq||~1.7x||dx||
+  extension r=1.80/2.00: sigma_min=0.388, ||dq||~2.6x||dx||
+  extension r=1.95/2.00: sigma_min=0.199, ||dq||~5.0x||dx||
