@@ -1,0 +1,82 @@
+====================================================================================================
+Calibrated Metrology DFV (DFV-CM, Round 2)
+====================================================================================================
+seed=20261230 | calibration components=6 | Z_95=1.645
+Nominal DFV-SR final state: N=356, D=972, M=32, E=18
+Nominal metrics: Zero-Shot=0.842 | Cross-Emb=0.828 | Dyn-Avoid=0.892 | Usability=0.871
+
+[1] Calibration uncertainty propagation: GUM LPU vs Monte-Carlo (200 configs x 4000 MC)
+Metric           LPU_u    MC_std   LPU/MC  90%CI_cov
+------------------------------------------------------
+Zero-Shot      0.00287   0.00281    1.022      0.865
+Cross-Emb      0.00363   0.00355    1.022      0.910
+Dyn-Avoid      0.00464   0.00454    1.023      0.895
+Usability      0.00311   0.00307    1.014      0.845
+
+[2] Metric system: validity / reliability / composite / gaming resistance
+  Validity (r with latent):  no-cal=0.939 -> cal-corrected=0.985
+  Test-retest ICC:           no-cal=0.987 -> cal-corrected=0.984
+  Equal-weight index   r(target)=0.985  nRMSE=0.230  G-share= 57.3%  w-amp=1.002  rank-stab=0.998
+  Construct-balanced   r(target)=0.993  nRMSE=0.161  G-share= 47.5%  w-amp=1.003  rank-stab=0.997
+  Gaming test (oracle true score=0.869):
+  Guard                                lam_eff  selected      gap
+  -----------------------------------------------------------------
+  No guard                              0.0400     0.832    0.037
+  Hidden test 20%                       0.0120     0.853    0.016
+  Hidden test 40%                      -0.0160     0.868    0.001
+  Hidden 20% + shortcut audit           0.0030     0.860    0.009
+  Hidden 20% + audit + CI penalty       0.0012     0.861    0.008
+
+[3] Calibration drift & recalibration policy (horizon=600, S2 targets, 12 seeds)
+Policy                         Recal  FailRate  TotalCost   MeanQ
+------------------------------------------------------------------
+Never recalibrate                0.0     0.486     1458.3   0.480
+Fixed every 100                  5.0     0.040      170.4   0.269
+Fixed every 50                  11.0     0.005      123.8   0.231
+Fixed every 25                  23.0     0.007      250.4   0.218
+Fixed every 10                  59.0     0.003      600.4   0.200
+Adaptive (buffer 0.006)          8.4     0.000       84.2   0.220
+Adaptive (buffer 0.010)         23.8     0.000      238.8   0.181
+  Drift sweep (adaptive buffer=0.006 vs fixed interval 50):
+  sigma_drift   AdCost   AdFail  AdRecal   FxCost   FxFail  FxRecal
+  ------------------------------------------------------------------
+        0.004     10.8    0.000      1.1    110.0    0.000     11.0
+        0.008     26.7    0.000      2.7    111.7    0.001     11.0
+        0.012     74.2    0.000      7.4    135.8    0.009     11.0
+        0.016    167.5    0.000     16.8    200.8    0.030     11.0
+
+[4] Confidence gate: false-pass rate when true metric is BELOW threshold
+  metric=Dyn-Avoid tau=0.870 | u_stat=0.0105 u_cal=0.0066 u_drift=0.0080
+delta_below    Naive  StatLCB  NoDrift  FullLCB
+----------------------------------------------
+      0.000    0.484    0.048    0.028    0.013
+      0.005    0.323    0.021    0.009    0.003
+      0.010    0.179    0.008    0.002    0.001
+      0.015    0.078    0.000    0.000    0.000
+      0.020    0.028    0.000    0.000    0.000
+      0.030    0.004    0.000    0.000    0.000
+  Gate power (true metric ABOVE threshold, full LCB):
+  +0.000->0.01 +0.010->0.08 +0.020->0.32 +0.030->0.72 +0.040->0.94
+
+[5] Cross-site comparability (anchor-task transfer, equivalence margin=0.015)
+  Raw mean |site gap|=0.0129, TOST/equiv pass rate=28.3%
+  Anchor-corrected gap=0.0050, TOST/equiv pass rate=65.9%
+
+[6] Roadmap under uncertainty margin (gate requires S >= tau + z*u)
+ u_metric   margin  Stage BudgStg     Cost  Lat(ms)   Zero  Cross    Dyn   Usab State N/D/M/E
+------------------------------------------------------------------------------------------------------------
+    0.000   0.0000      4       4    211.4    11.42  0.842  0.828  0.893  0.871 356/972/32/18
+    0.003   0.0049      4       0    259.4    12.30  0.849  0.835  0.897  0.876 499/972/36/20
+    0.006   0.0099      4       0    328.1    12.54  0.855  0.843  0.902  0.882 499/1458/40/22
+    0.009   0.0148      4       0    390.1    13.69  0.861  0.849  0.905  0.886 699/1458/44/24
+    0.012   0.0197      4       0    500.7    14.13  0.867  0.858  0.910  0.892 699/2187/48/28
+
+[Key takeaways]
+  - LPU matches MC (max |ratio-1|=0.023); 90% CI empirical coverage max deviation=0.055
+  - Calibration-corrected indicator validity 0.939->0.985, reliability 0.987->0.984
+  - Composite nRMSE: equal 0.230 vs balanced 0.161; G-share 57.3% -> 47.5%
+  - Gaming: no-guard selected true 0.832 (gap 0.037); best guard gap 0.001
+  - Best calibration policy cost=84.2 (fail=0.000, recal=8.4); adaptive dominates fixed schedules at equal/better fail rate
+  - Naive gate false-pass 17.9% at delta=0.010; full LCB 0.1%; drift-blind LCB 0.2%
+  - Anchor transfer cuts cross-site gap 0.0129->0.0050 and raises equivalence pass 28.3%->65.9%
+  - Roadmap minimal cost: u=0 -> 211.4 (budget-feasible 4/4); u=0.012 (margin=0.020) -> 500.7 (budget-feasible 0/4)

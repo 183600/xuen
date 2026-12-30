@@ -1,0 +1,46 @@
+==================================================================================================
+Dynamics-grounded Reinforcement-Learning DFV (DFV-DR, Round 1)
+==================================================================================================
+seed=20261231 | dt=0.05 | T=60 | deadline=15ms | true=(m=1.0, b=0.8, drag=0.12, wind=0.15)
+
+[1] Structured dynamics identification (noisy acc σ=0.06)
+Model                         NominalRMSE  OODRMSE  ShiftRMSE  ShiftAdaptRMSE
+Structured PH+residual            0.0588   0.0601     0.6518         0.0606
+Generic polynomial (no PH)        0.0648   0.1134     0.6509         0.0664
+  Recovered physical params: m_hat=1.000 (true 1.0), b_hat=0.802 (true 0.8); damping sign positive => passivity prior satisfied
+
+[2] Imitation (flow-matching BC) -> Advantage-weighted Flow RL
+Stage        Return  Success  Collision  SpeedViol  Smooth(Δu)
+BC-only       5.56    0.650      0.000      0.000       1.635
+RL-r1         6.21    0.775      0.000      0.000       1.512
+RL-r2         6.36    0.775      0.000      0.000       1.439
+RL-r3         6.69    0.800      0.000      0.000       1.419
+RL-r4         7.29    0.975      0.000      0.000       1.391
+RL-r5         7.17    0.950      0.000      0.000       1.338
+RL-r6         7.17    0.925      0.000      0.000       1.358
+
+[3] Dynamics-grounded CBF safety filter ablation
+Variant                                  Return Success Collision SpeedV  Interv  MinObs
+No filter (nominal)                        7.35   0.980     0.000  0.000  0.000   0.694
+Filter w/ learned dynamics (nominal)       7.39   0.980     0.000  0.000  4.480   0.695
+Filter w/ nominal oracle dynamics (nominal)   7.36   0.960     0.000  0.000  4.460   0.695
+No filter under wind=1.5 disturbance       0.79   0.320     0.220  0.000  0.000   0.557
+Learned-dynamics filter under wind=1.5     3.59   0.300     0.000  0.000  8.700   0.578
+Oracle-dynamics filter under wind=1.5      3.59   0.300     0.000  0.000  8.860   0.577
+
+[4] Flow-ODE adjoint sensitivity: loss=2.518592, max relative grad error vs finite-diff = 7.32e-09
+[5] Latency proxy K=4: flow=0.067ms, filter=0.054ms, total=0.121ms (<15ms)
+[5] Latency proxy K=8: flow=0.130ms, filter=0.055ms, total=0.185ms (<15ms)
+
+[6] Flow-step K vs policy quality (RL final policy)
+  K   Return  Success  Collision  Smooth
+  1    7.27    0.975      0.000    1.407
+  2    7.33    0.800      0.000    1.094
+  4    7.17    0.925      0.000    1.358
+  8    7.17    0.950      0.000    1.383
+
+[Key takeaways]
+  - Structured dynamics nominal/OOD RMSE=0.0588/0.0601 vs generic=0.0648/0.1134; shift-adapted structured=0.0606
+  - Flow RL improves success 0.650 -> 0.925, return 5.56 -> 7.17
+  - Under wind=1.5 disturbance, learned-dynamics CBF filter cuts collision 0.220 -> 0.000, return 0.79 -> 3.59, interventions=8.700
+  - Adjoint gradient max rel error=7.32e-09 (O(K) time, O(1) memory)

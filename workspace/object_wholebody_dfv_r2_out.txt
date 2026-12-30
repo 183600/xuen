@@ -1,0 +1,39 @@
+================================================================================================
+DFV-OW (Round 2): Object-Generalized Whole-Body Depth-Flow-Vocab
+================================================================================================
+seed=20261230 | splits=('seen', 'newcat', 'newgeom', 'newphys') | balance_margin=0.07m | full_payload=5.0kg | arm_payload=2.0kg
+
+[1] Object generalization by factor split (ridge baselines vs object-centric full)
+Model                               seen            newcat           newgeom           newphys
+----------------------------------------------------------------------------------------------
+label_global           0.056/ 0.90   0.536/ 0.00   0.676/ 0.00   1.168/ 0.00  
+global_phys            0.031/ 0.96   0.452/ 0.00   0.660/ 0.00   1.050/ 0.00  
+part_nophys            0.047/ 0.92   0.562/ 0.00   0.787/ 0.00   1.170/ 0.00  
+full                   0.020/ 1.00   0.028/ 1.00   0.036/ 1.00   0.103/ 0.68  
+  format: normalized target MAE / success rate (L2 err < 0.12)
+
+[2] Whole-body control ablation (bimodal payload tasks)
+Model               Success  HandErr(m)  FootErr(m)   CoMx(m)  Balance  Payload
+-------------------------------------------------------------------------------
+arm_only               0.15      0.0402      0.0000    0.0549     0.63     0.33
+no_com                 0.13      0.0171      0.0166    0.2503     0.13     1.00
+no_obj_cond            0.67      0.0150      0.0060    0.0447     0.73     1.00
+full                   0.85      0.0233      0.0068    0.0015     1.00     1.00
+
+[3] Coupled success: object interaction AND whole-body task
+Pipeline                   Seen  NewCat  NewGeom  NewPhys    Avg  OODavg
+------------------------------------------------------------------------
+DFV-SR baseline            0.75    0.00     0.00     0.00   0.19    0.00
+w/o Object-Centric         0.90    0.00     0.00     0.00   0.23    0.00
+w/o Physics ID             0.90    0.00     0.00     0.00   0.23    0.00
+w/o Whole-Body             0.85    0.00     0.40     0.00   0.31    0.13
+w/o CoM Control            0.05    0.05     0.00     0.00   0.03    0.02
+w/o Obj Conditioning       0.95    0.80     0.75     0.40   0.72    0.65
+DFV-OW Full                0.95    0.95     0.80     0.50   0.80    0.75
+
+[Key takeaways]
+  - Object-centric analytic model holds across unseen categories and OOD geometry/physics;
+    label/global baselines collapse on at least one object-generalization factor.
+  - Whole-body QP reaches far/low targets while keeping CoM inside support margin;
+    arm-only fails payload/reach, no-CoM violates balance, no-object-conditioning fails heavy loads.
+  - Coupling object physics into whole-body control yields highest overall success.
