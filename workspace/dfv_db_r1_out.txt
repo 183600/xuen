@@ -1,0 +1,51 @@
+# DFV-DB synthetic eval | episodes=2000 seed=20261230 budget=600
+# tax: weighted success / tail success / coverage entropy per acquisition strategy
+strategy | weighted_succ | tail_succ | coverage_entropy | samples_to_0.80
+random | 0.817 | 0.363 | 0.998 | 475
+uncertainty | 0.742 | 0.535 | 0.519 | 1864
+business_only | 0.747 | 0.280 | 0.000 | 2000
+coverage | 0.818 | 0.365 | 1.000 | 459
+dual | 0.812 | 0.401 | 0.981 | 484
+
+# unit economics: success | subscription_net | per_task_net | outcome_raas_net | hybrid_net | payback_days(outcome)
+0.42 | 2.56 | 3.56 | 1.76 | 3.58 | 14.2
+0.63 | 3.19 | 4.19 | 4.49 | 5.47 | 5.6
+0.76 | 3.58 | 4.58 | 6.18 | 6.64 | 4.0
+0.86 | 3.88 | 4.88 | 7.48 | 7.54 | 3.3
+
+# data flywheel (dual acquisition, 60 samples/round), outcome-based RaaS:
+round | samples | succ | tail_succ | margin_per_task
+0 | 0 | 0.714 | 0.280 | 5.59
+1 | 60 | 0.733 | 0.294 | 5.83
+2 | 120 | 0.747 | 0.306 | 6.02
+3 | 180 | 0.759 | 0.317 | 6.17
+4 | 240 | 0.769 | 0.329 | 6.30
+5 | 300 | 0.778 | 0.342 | 6.41
+6 | 360 | 0.785 | 0.354 | 6.51
+
+# budget sweep: budget | succ | outcome_margin | net_value_vs_no_data
+0 | 0.714 | 5.59 | 0.0
+60 | 0.733 | 5.83 | 420.3
+120 | 0.747 | 6.02 | 744.8
+240 | 0.769 | 6.30 | 1187.9
+480 | 0.800 | 6.70 | 1744.9
+960 | 0.842 | 7.25 | 2368.1
+1920 | 0.896 | 7.94 | 2796.5
+3840 | 0.948 | 8.62 | 2226.7
+7680 | 0.970 | 8.91 | -1030.2
+
+# lambda_cov sweep: lambda_cov | weighted_succ | tail_succ | coverage_entropy
+0 | 0.831 | 0.285 | 0.875
+4 | 0.821 | 0.369 | 0.994
+10 | 0.812 | 0.401 | 0.981
+25 | 0.798 | 0.428 | 0.944
+60 | 0.784 | 0.444 | 0.905
+
+# marginal breakeven: sample cost | succ@budget | margin | net
+0.2 | 0.812 | 6.86 | 2428.1
+0.5 | 0.812 | 6.86 | 2248.1
+1.0 | 0.812 | 6.86 | 1948.1
+2.0 | 0.812 | 6.86 | 1348.1
+4.0 | 0.812 | 6.86 | 148.1
+8.0 | 0.812 | 6.86 | -2251.9
+16.0 | 0.812 | 6.86 | -7051.9
