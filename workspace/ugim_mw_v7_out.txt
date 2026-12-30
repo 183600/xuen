@@ -1,0 +1,11 @@
+=== Normal (no Byzantine) ===
+B1 DIM-MW           intent= 35.0%  referent= 17.5%  joint=  8.8%  success=  8.8%  unibot= 0.0%  bytes/step=   10  T_conv=11.1
+B2 UGIM (full)      intent= 99.7%  referent=100.0%  joint= 99.7%  success= 99.7%  unibot=22.9%  bytes/step=   24  T_conv= 1.6
+B3 UGIM-no-UniBot   intent= 49.1%  referent= 94.7%  joint= 46.9%  success= 46.2%  unibot= 0.0%  bytes/step=   24  T_conv= 8.3
+B4 UGIM-no-Trust    intent=100.0%  referent=100.0%  joint=100.0%  success=100.0%  unibot=24.7%  bytes/step=   24  T_conv= 1.4
+
+=== Byzantine (1 of 4 agents spoofs intent+referent) ===
+B1 DIM-MW           intent=  0.0%  referent= 17.5%  joint=  0.0%  success=  0.0%  unibot= 0.0%  bytes/step=   10  T_conv=12.0
+B2 UGIM (full)      intent= 96.7%  referent=100.0%  joint= 96.7%  success= 96.7%  unibot=26.4%  bytes/step=   24  T_conv= 2.2
+B3 UGIM-no-UniBot   intent= 40.8%  referent= 91.2%  joint= 39.6%  success= 38.3%  unibot= 0.0%  bytes/step=   24  T_conv= 9.7
+B4 UGIM-no-Trust    intent=  0.0%  referent= 99.6%  joint=  0.0%  success=  0.0%  unibot=67.9%  bytes/step=   24  T_conv=12.0

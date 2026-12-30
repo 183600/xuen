@@ -1,0 +1,26 @@
+=== STAR-MW: Safety-Thermal Aware Reasoning Middleware (R7) ===
+seeds=20, agents=3, horizon=60, tasks/step=3, packet_loss=0.2
+
+[Nominal ambient 25C]
+method          complete  thermalV  safetyV   peakT  finalT  energy intentAcc
+-----------------------------------------------------------------------------
+DIM-MW             0.646     0.408    0.098    76.0    75.3    1.10     0.994
+STAR-noTherm       0.662     0.333    0.050    81.6    75.3    1.10     0.994
+STAR-noSafety      0.875     0.000    0.081    65.2    64.6    0.91     0.994
+STAR-MW            0.789     0.000    0.012    67.8    65.3    0.92     0.994
+
+[Stress: ambient +8C heatwave, packet loss 35%, 20 seeds]
+method          complete  thermalV  safetyV   peakT  finalT  energy intentAcc
+-----------------------------------------------------------------------------
+DIM-MW             0.526     0.731    0.098    84.0    83.2    1.10     0.994
+STAR-noTherm       0.526     0.716    0.050    90.8    83.3    1.10     0.994
+STAR-noSafety      0.848     0.000    0.069    66.7    65.0    0.77     0.994
+STAR-MW            0.806     0.000    0.008    68.7    65.0    0.78     0.994
+
+[Key nominal deltas: STAR-MW vs DIM-MW]
+thermal violation reduction: 0.408 -> 0.000
+safety violation reduction:  0.098 -> 0.012
+peak motor temp:             76.0C -> 67.8C
+completion:                  0.646 -> 0.789
+mean energy load:            1.100 -> 0.924
+intent accuracy:             0.994 -> 0.994
