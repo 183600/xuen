@@ -1,0 +1,7 @@
+B1_NSI_Flow          succ=0.613 comp=0.914 fid=0.291 cf=0.129 rec=0.313 lat=14.90
+B2_w/o_Norm_Guard    succ=0.465 comp=0.531 fid=0.805 cf=0.589 rec=0.701 lat=14.99
+B3_w/o_Explanation   succ=0.801 comp=0.915 fid=0.213 cf=0.065 rec=0.689 lat=15.08
+B4_w/o_BT_Recovery   succ=0.623 comp=0.917 fid=0.854 cf=0.670 rec=0.000 lat=15.01
+B5_w/o_Counterfact   succ=0.780 comp=0.915 fid=0.816 cf=0.000 rec=0.625 lat=14.96
+B6_XBT_Full          succ=0.828 comp=0.912 fid=0.877 cf=0.747 rec=0.795 lat=14.97
+B7_Random_BT         succ=0.520 comp=0.665 fid=0.345 cf=0.109 rec=0.358 lat=14.92

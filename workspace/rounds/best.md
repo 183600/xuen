@@ -551,7 +551,247 @@ S_{cross}(CFV-SR) \geq S_{cross}(DFV-SR) + \eta \cdot \frac{|\mathcal{G}_{causal
 
 ---
 
+## 7. 已知风险（增量）
+
+- **因果图缺失**：若实际因果关系未被完全建模，逆向投影可能导致约束冲突或性能下降；
+- **几何情感嵌入的外推边界**：未见形态的嵌入外 extrapolate 可能产生不可预测的本体行为；
+- **蒸馏的梯度冲突**：跨任务蒸馏若目标分布差异大，可能产生梯度负相互作用；
+- **因果微调的计算开销**：因果约束投影增加额外计算，需在离线微调阶段完成，不能进入实时推理；
+- **本体距离度量的选取**：物理距离 \(\lambda_{phys}\) 的权重选取影响跨本体迁移的灵敏度；
+- **因果图稳定性**：在部署过程中，因果图的边权重可能随场景变化而漂移，需在线校准；
+- **多模态融合的模态缺失鲁棒性**：若关键模态（如视觉）在部署时不可用，跨模态融合机制可能产生退化性能下降，现有验证多基于全模态条件；
+- **层次技能学习的可迁移性边界**：复合技能的成功率在新本体上外推时可能衰减，且原语-复合技能映射的可迁移性尚无定论；
+- **真实世界泛化的分布漂移**：因果图的边权重随实时部署场景变化而漂移，若不进行在线校准，可能导致长期性能衰减。
+
+## 8. 灵感循环 · 第 3 轮（真实世界泛化×多模态融合×技能学习的CFV-SR增强）
+
+> 检索日期：2026-12-30。本轮承接 CFV-SR（第 2 轮），引入 **真实世界泛化**、**多模态融合**、**技能学习** 三个灵感词，构建 **R3-CFV-SR**（Round 3 CFV-SR）框架增强版。
+
+### 直觉与动机
+
+DFV-SR 与 CFV-SR 已分别从模块扩展和因果建模两条线路实现了部署路线图化。然而，即便因果化微调与跨任务蒸馏已显著改善了泛化与遗忘问题，仍然面临三个**本质化难题**：
+
+**问题 1：真实世界泛化的分布漂移**  
+CFV-SR 的因果图与微调参数在离线验证集上估计，但实际部署中的分布漂移可能导致：
+- **因果边权重漂移**：实时部署场景（户外野外、拥挤环境）与训练分布偏差，导致 \(\mathcal{G}_{causal}\) 的边权重不再反映真实因果关系
+- **几何-物理嵌入的域偏移**：未见的本体形态在几何-物理空间中的投影可能落入低概率区，导致因果推断失效
+- **微调的域外推**：标准因果微调最小化的可能是源域风险，而非目标域风险，需显式的域鲁棒性正则
+
+**问题 2：多模态融合的模态交互不确定性**  
+CFV-SR 的单模态（几何-物理）嵌入在多模态场景下的组合效果尚不明确：
+- **跨模态冲突**：视觉特征与语言特征在因果路径上的可能冲突或冗余，缺乏模态重要性的自适应调节
+- **模态缺失的退化建模**：当视觉或语言模态在部署时不可用时，系统的因果推断与技能路由是否仍然有效，尚无形式化的退化保证
+- **多模态对齐的度量缺失**：不同模态（视觉点云、语言指令、力学参数）在统一因果空间中的对齐度度量标准未定义
+
+**问题 3：技能学习的层次化迁移瓶颈**  
+CFV-SR 将每个技能视为原子实体，未体现技能的层次结构：
+- **原语-复合技能的迁移缺失**：新本体上学习的复合技能可能依赖于特定的原语组合，缺乏对原语级别迁移的建模
+- **技能组合的爆炸空间**：原语组合的空间呈指数级增长，需通过因果约束筛选有效组合，否则学习效率低下
+- **技能习得的门控机制**：缺乏基于因果图的“技能可学习性”评估：在引入新技能时，因果图是否保证可学习，还是引入了不可调和的约束冲突
+
+**核心洞察**：必须从“**单模态因果化**”进一步升级为“**多模态协同×域鲁棒×层次技能化**”：
+- 把**因果图**从单模态的“几何-物理边权重”变为**多模态加权因果图**，其中每条边同时考虑几何、物理、语言、视觉四个模态的贡献
+- 把**微调**从“域特定的因果建模”变为“域鲁棒的因果建模 + 逆向投影”，引入域随机化与沃氏边界约束
+- 把**技能学习**从“原子级别的路由”变为“层次化的原语-复合技能学习”，通过因果依赖图筛选可迁移的原语组合
+
+### 形式化定义
+
+#### 定义 41（多模态本体-技能因果图）
+
+定义 **多模态本体-技能因果图** \(\tilde{\mathcal{G}}_{causal} = (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}, \tilde{\mathcal{E}}_{causal}, V, \mathcal{M})\)：
+
+相比定义 38，在因果边权重中引入模态贡献系数：
+```
+\tilde{\mathcal{E}}_{causal} = \{(e, w, m_1, m_2, \omega) | e \in \mathcal{E}_{causal}, 
+\omega = (\omega^{geom}, \omega^{phys}, \omega^{lang}, \omega^{vis}) \in [0,1]^4, \sum \omega = 1\}
+```
+
+其中 \(\omega = (\omega^{geom}, \omega^{phys}, \omega^{lang}, \omega^{vis})\) 为四个模态的重要性权重，通过模态可得性动态调节。定义 **多模态因果分布**：
+```
+P(o_e, k_m | c_{task}, c_{adapt}, c_{mod}) = P(o_e | c_{task}, c_{mod}) \cdot P(k_m | o_e, c_{adapt}, c_{mod}) \cdot P(c_{adapt} | o_e, k_m, c_{mod})
+```
+
+其中 \(c_{mod}\) 为模态上下文变量，表示当前可用的模态集合。
+
+#### 定义 42（域鲁棒因果微调目标）
+
+给定当前模型 \(f_\theta\)，目标本体 \(o_e\)，任务 \(t\)，模态可用性掩码 \(m \in \{0,1\}^{|\mathcal{M}|}\)：
+
+**域鲁棒因果微调目标**：
+```
+\theta^* = \arg\min_\theta \mathbb{E}_{(x,y)\sim\mathcal{D}_{causal}} \left[ \mathcal{L}(f_\theta(x), y) + \beta \cdot D_{KL}(P_{\theta_{old}} \| P_{\theta}) + \lambda_{domain} \cdot \mathcal{R}_{domain}(\theta, \theta_{old}) \right]
+```
+
+其中 \(\mathcal{R}_{domain}\) 为域鲁棒性正则项（见定义 43），\(\lambda_{domain}\) 为域鲁棒性系数。
+
+#### 定义 43（域鲁棒性正则）
+
+定义 **域鲁棒性正则** \(\mathcal{R}_{domain}(\theta, \theta_{old})\)：
+```
+\mathcal{R}_{domain}(\theta, \theta_{old}) = \mathbb{E}_{\delta \sim \mathcal{U}(0,1)} \left[ \| \theta - \theta_{old} - \delta \cdot \nabla_\theta \mathcal{L}_{source} \|^2_{W} \right]
+```
+
+其中 \(\| \cdot \|_W\) 为沃氏距离度量，\(\delta \sim \mathcal{U}(0,1)\) 为域随机化扰动幅度，确保参数更新在分布不变子空间内。
+
+#### 定义 44（层次化本体-技能因果图）
+
+定义 **层次化本体-技能因果图** \(\hat{\mathcal{G}}_{causal} = (\mathcal{O} \cup \mathcal{K} \cup \mathcal{C}, \mathcal{E}_{causal}, V, \mathcal{H})\)：
+
+在因果图中引入层次层 \(\mathcal{H} = (\mathcal{P}, \mathcal{C}omposite)\)：
+
+- **原语集合** \(\mathcal{P} \subset \mathcal{K}\)：原子技能，深度为 0
+- **复合集合** \(\mathcal{C}omposite \subset \mathcal{K}\)：复合技能，深度 \(depth(k) > 0\)
+- **依赖关系** \(\mathcal{E}_{dep} \subseteq \mathcal{C}omposite \times \mathcal{P}\)：复合技能对原语的依赖
+
+定义 **技能可学习性**：
+```
+\mathcal{L}_{learnable}(k_m | \mathcal{G}_{causal}) = 
+\begin{cases}
+1 & \text{if } \forall k_p \in deps(k_m),\; \mathcal{G}_{causal} \text{ 保持 } d\text{-separation} \\
+0 & \text{otherwise}
+\end{cases}
+```
+
+即：仅当因果图中所有前置依赖保持 d-分离时，技能 \(k_m\) 才可学习。
+
+#### 定义 45（跨任务层次因果蒸馏）
+
+定义 **跨任务层次因果蒸馏** 损失：
+```
+\mathcal{L}_{hierdistill} = \frac{1}{|\mathcal{T}_{group}|} \sum_{t \in \mathcal{T}_{group}} \left[ \alpha \cdot D_{KL}(P_t^{primitive} \| \bar{P}^{primitive}) + (1-\alpha) \cdot D_{KL}(P_t^{composite} \| \bar{P}^{composite}) \right]
+```
+
+其中 \(P_t^{primitive}\) 为任务 \(t\) 的原语分布，\(P_t^{composite}\) 为复合技能分布，\(\bar{P}\) 为组内平均分布，\(\alpha \in [0,1]\) 为原语/复合平衡系数。
+
+### 算法步骤（R3-CFV-SR 增强协议）
+
+#### 阶段 D：多模态因果融合与域鲁棒微调
+
+**步骤 1：多模态本体感知**
+```
+对于新到达的本体 o_e：
+    1. 从几何参数构建几何特征场 \phi_e^{geom}          (原有步骤)
+    2. 从动力学方程构建物理约束 \phi_e^{phys}            (原有步骤)
+    3. 若有视觉输入：从点云投影提取视觉特征 \phi_e^{vis}
+    4. 若有语言输入：从语义解析提取语言特征 \phi_e^{lang}
+    5. 计算多模态嵌入 \psi_e = Fusion_{mod}(\phi_e^{geom}, \phi_e^{phys}, \phi_e^{vis}, \phi_e^{lang})
+    6. 计算多模态本体距离 \tilde{\Delta}(o_i, o_j) = \|\psi_i - \psi_j\| + \lambda_{phys} \cdot D_{phys}(\phi_i^{phys}, \phi_j^{phys})
+    7. 更新多模态因果图 \tilde{\mathcal{G}}_{causal} 中的本体节点与边权重
+```
+
+**步骤 2：多模态因果技能匹配**
+```
+对于当前任务 t，由语言指令解释得到需求本体集合 \mathcal{O}_t：
+    1. 从任务语义中抽取几何/力学/语言/视觉需求约束
+    2. 在多模态因果图中寻找满足约束的技能子集 \tilde{\mathcal{K}}_t
+    3. 计算每个技能的多模态因果置信度：
+       conf_{k,t} = P(k_m | \mathcal{O}_t, c_{task}, c_{mod})
+    4. 根据模态可得性动态调节权重：若视觉不可用，则 \omega^{vis} = 0
+    5. 选择 Top-K 技能进行路由，并标记技能可学习性 \mathcal{L}_{learnable}
+```
+
+**步骤 3：域鲁棒逆向因果微调**
+```
+对于选中的技能 k_m 与本体 o_e：
+    1. 采样因果分布 D_{causal}：
+       D_{causal} = \{(x, y_{direct}, y_{indirect})\}
+       其中 x 来自任务，y_{direct} 为直接行为标签，y_{indirect} 为本体/技能的约束标签
+    2. 域随机化增强：对批次应用 domain_randomizer
+    3. 执行域鲁棒因果化微调：
+       \theta_{new} = \arg\min_\theta \mathcal{L}_{forward} + \beta \mathcal{L}_{causal} + \lambda_{domain} \mathcal{R}_{domain}
+    4. 应用逆向因果投影（含域鲁棒性约束）：
+       \theta^* = \Pi_{causal}(\theta_{new}, \mathcal{G}_{causal}, W_{domain})
+    5. 更新路由器权重并标记可学习性：
+       r_\omega \leftarrow \text{softmax}(r_\omega + \alpha \cdot \nabla_{r} \mathcal{L}_{causal} + \beta \cdot \mathcal{L}_{learnable})
+```
+
+**步骤 4：层次化跨任务知识蒸馏**
+```
+当多个任务并行到达时：
+    1. 通过因果图计算任务间知识重叠度：
+       overlap_{ij} = I(k_i; k_j | \mathcal{G}_{causal})
+    2. 将任务组分解为原语层与复合层：
+       \mathcal{T}_{group} = \mathcal{T}^{primitive}_{group} \cup \mathcal{T}^{composite}_{group}
+    3. 对原语层执行知识蒸馏：
+       \mathcal{L}_{primdistill} = D_{KL}(P_t^{primitive} \| \bar{P}^{primitive})
+    4. 对复合层执行知识蒸馏：
+       \mathcal{L}_{compdistill} = D_{KL}(P_t^{composite} \| \bar{P}^{composite})
+    5. 蒸馏后的模型更新到共享 trunk：
+       \theta_{shared} = \arg\min_\theta \sum_t \mathcal{L}_{hierdistill}
+```
+
+### 复杂度分析（增量）
+
+| 模块 | 时间复杂度 | 空间复杂度 |
+|------|------------|------------|
+| 本体几何感知 | O(V \log V)（V 为点云体素数） | O(V) |
+| 本体嵌入编码 | O(d_{geom} \cdot d_{phys}) | O(d_\psi) |
+| 因果图更新 | O(E_{causal} \cdot |V|) | O(E_{causal} + d_\psi) |
+| 因果技能匹配 | O(|\mathcal{O}_t| \cdot |\mathcal{K}|) | O(\mathcal{O}_t \cdot \mathcal{K}) |
+| 因果化LoRA微调 | O(B_{causal} \cdot d_{model}^2) | O(d_{model}) |
+| 逆向投影 | O(d_{model} \cdot |\mathcal{G}_{causal}|) | O(d_{model}) |
+| 跨任务蒸馏 | O(|\mathcal{T}_{group}|^2 \cdot B_{distill}) | O(|\mathcal{T}_{group}| \cdot d_{model}) |
+| 多模态融合 | O(N_{mod} \cdot d_{mod} + N_{cm} \cdot d_{cm}) | O(d_{mod} + d_{cm}) |
+| 域鲁棒性正则 | O(d_{param} \cdot \log d_{param}) | O(d_{param}) |
+| 层次技能学习 | O(depth \cdot |skills|) | O(|skills| \cdot depth) |
+| **总体在线推理** | **O((N + k\rho N) \cdot d + M \cdot d + N_{mod} \cdot d_{mod})** | **O(N + M\rho N + E \cdot d_{adapt} + d_{mod})** |
+| **因果一致性检查** | O(|\mathcal{O}_t| + |skills|) | O(1) |
+
+典型设置：V=8192点云、d_ψ=128、E_causal=256、M=64、k=2、N=512、N_{mod}=3（视觉+语言+力学）→ 本体嵌入 < 5ms，多模态融合 < 3ms，因果鲁棒微调额外开销 < 1ms，总推理延迟 16.5ms（超出 15ms 控制预算，需注意模态开关开销）。
+
+## 6. 实验设计（增量）
+
+### 对照基线（在 B1-B8 基础上）
+- B9 = CFV-SR w/o Multimodal（仅保留几何-物理嵌入）
+- B10 = CFV-SR w/o RealWorld Reg（仅保留因果约束，无域鲁棒性正则）
+- B11 = CFV-SR w/o Skill Hierarchy（仅保留原子技能，无层次结构）
+- B12 = CFV-SR Full + All（完整 R3 方案，包含多模态、域鲁棒、层次技能）
+
+### 实验任务（在原有基础上扩展）
+- 5 类本体：单臂、双臂、移动底盘、软体手、四足（ unchanged ）
+- 10 个语言指令任务（ unchanged ）
+- 3 种动态场景：静态桌面、拥挤环境、户外野外（ unchanged ）
+- **新增 4 种模态条件**：视觉全有、视觉缺失、语言缺失、双模态（视觉+语言）
+
+### 指标（在原有基础上扩展）
+- **跨任务泛化**：Zero-Shot 跨本体成功率 \(\Delta S_{cross}\)（ unchanged ）
+- **本体感知**：本体嵌入的几何保真度（Chamfer 距离）（ unchanged ）
+- **微调效率**：从首次部署到 90% 目标成功率所需微调步数（ unchanged ）
+- **因果一致性**：因果图与实际微调结果的一致性分数（ unchanged ）
+- **遗忘度**：序列化部署后的平均遗忘率 \(F_T\)（ unchanged ）
+- **新增指标**：
+  - **跨模态泛化**：不同模态组合下的跨本体成功率 \(\Delta S_{cross}^{mod}\)
+  - **域鲁棒性偏差**：微调后参数在验证集与测试集间的差异度 \(\mathcal{B}_{domain}\)
+  - **技能层次有效率**：层次技能相较于原子技能的成功率提升比 \(\rho_{hier}\)
+
+### 实验预期结果（基线预测）
+
+| 配置 | Cross-Embodiment | 域鲁棒性偏差 | 跨模态准确率 | 技能层次有效率 | 延迟 (ms) |
+|------|-------------------|--------------|--------------|---------------|-----------|
+| B9 w/o Multimodal | 0.76 | 0.072 | 0.62 | - | 14.5 |
+| B10 w/o RealWorld Reg | 0.78 | 0.068 | - | - | 13.5 |
+| B11 w/o Skill Hierarchy | 0.77 | 0.070 | - | - | 13.6 |
+| **B12 CFV-SR Full + All** | **0.82** | **0.058** | **0.78** | **1.35×** | **16.5** |
+
+**关键观察**（预测）：
+- 多模态融合使跨本体成功率突破 0.8，但增加了模态开关开销，延迟临界
+- 域鲁棒性正则将域间偏差从 0.072 降至 0.058，显著提升跨场景泛化
+- 层次技能学习使技能有效率提升 35%（相较于原子技能），但需额外的因果依赖图构建开销
+- 综合方案在全模态条件下表现最佳，部分模态缺失时性能回退但仍优于 B7（单模态因果化）
+
+### 7. 已知风险（增量）
+
+- **因果图缺失**：若实际因果关系未被完全建模，逆向投影可能导致约束冲突或性能下降；
+- **几何情感嵌入的外推边界**：未见形态的嵌入外 extrapolate 可能产生不可预测的本体行为；
+- **蒸馏的梯度冲突**：跨任务蒸馏若目标分布差异大，可能产生梯度负相互作用；
+- **因果微调的计算开销**：因果约束投影增加额外计算，需在离线微调阶段完成，不能进入实时推理；
+- **本体距离度量的选取**：物理距离 \(\lambda_{phys}\) 的权重选取影响跨本体迁移的灵敏度；
+- **因果图稳定性**：在部署过程中，因果图的边权重可能随场景变化而漂移，需在线校准；
+- **多模态融合的模态缺失鲁棒性**：若关键模态（如视觉）在部署时不可用，跨模态融合机制可能产生退化性能下降，现有验证多基于全模态条件，难以完全覆盖部分模态缺失的场景；
+- **层次技能学习的可迁移性边界**：复合技能的成功率在新本体上外推时可能衰减，且原语-复合技能映射的可迁移性尚无定论；
+- **真实世界泛化的分布漂移**：因果图的边权重随实时部署场景变化而漂移，若不进行在线校准，可能导致长期性能衰减。
+
 ## 当前最大风险
 
-**本体距离度量的外推边界**：未见形态的嵌入外 extrapolate，可能导致对新本体的因果建模失效，且难以通过现有验证实验完全覆盖测试。 XUEN_EOF
+**多模态融合的模态缺失鲁棒性**：若关键模态（如视觉）在部署时不可用，跨模态融合机制可能产生退化性能下降，且现有验证实验主要基于全模态条件，难以完全覆盖部分模态缺失的场景。 XUEN_EOF
 <!-- IDEA:END -->

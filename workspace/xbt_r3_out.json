@@ -1,0 +1,72 @@
+{
+  "B1_NSI_Flow": {
+    "success": 0.6127333333333332,
+    "compliance": 0.9141999999999999,
+    "fid": 0.2914617578870529,
+    "cf": 0.12945083870599358,
+    "recovery": 0.313162334570618,
+    "latency": 14.9,
+    "episodes": 3000,
+    "anomaly_events": 1287.4
+  },
+  "B2_w/o_Norm_Guard": {
+    "success": 0.4652,
+    "compliance": 0.5313333333333333,
+    "fid": 0.8054116903066229,
+    "cf": 0.5893581925810432,
+    "recovery": 0.7011509371585525,
+    "latency": 14.99,
+    "episodes": 3000,
+    "anomaly_events": 712.0
+  },
+  "B3_w/o_Explanation": {
+    "success": 0.8009333333333334,
+    "compliance": 0.915,
+    "fid": 0.2130399266267954,
+    "cf": 0.06453178403630036,
+    "recovery": 0.6892290586320613,
+    "latency": 15.080000000000002,
+    "episodes": 3000,
+    "anomaly_events": 952.6
+  },
+  "B4_w/o_BT_Recovery": {
+    "success": 0.6226,
+    "compliance": 0.9174,
+    "fid": 0.854025659067269,
+    "cf": 0.6701718611231238,
+    "recovery": 0.0,
+    "latency": 15.01,
+    "episodes": 3000,
+    "anomaly_events": 858.4
+  },
+  "B5_w/o_Counterfact": {
+    "success": 0.7798,
+    "compliance": 0.9146000000000001,
+    "fid": 0.8156656385668212,
+    "cf": 0.0,
+    "recovery": 0.6251732233163164,
+    "latency": 14.960000000000003,
+    "episodes": 3000,
+    "anomaly_events": 951.0
+  },
+  "B6_XBT_Full": {
+    "success": 0.8282,
+    "compliance": 0.9120000000000001,
+    "fid": 0.8774328332990999,
+    "cf": 0.746720320753891,
+    "recovery": 0.7948126490654908,
+    "latency": 14.970000000000002,
+    "episodes": 3000,
+    "anomaly_events": 972.8
+  },
+  "B7_Random_BT": {
+    "success": 0.5195333333333333,
+    "compliance": 0.6654,
+    "fid": 0.3449031482670897,
+    "cf": 0.108823952417846,
+    "recovery": 0.35753756269805603,
+    "latency": 14.919999999999998,
+    "episodes": 3000,
+    "anomaly_events": 747.6
+  }
+}

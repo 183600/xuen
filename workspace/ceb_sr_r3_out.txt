@@ -1,0 +1,20 @@
+=== CEB-SR Round 3 Simulation ===
+[Paired benchmark] n_pairs=64
+paired_var=4.395654e-05, unpaired_var=4.977833e-04, variance_reduction=91.2%
+[Coverage greedy] k=8 coverage=1.000, random=0.784, gain=1.28x
+[Data construction] N=4000
+  estimate naive=0.771, weighted=0.704, true_balanced=0.700
+  bias_naive=0.071, bias_weighted=0.004
+  ESS weighted=2360, entropy 1.37->1.61
+
+[Benchmark results] 95% bootstrap CI, MDE:
+  B1 DFV-R               0.604  CI=[0.574,0.637]  MDE=0.043
+  B2 DFV-SR              0.638  CI=[0.610,0.666]  MDE=0.042
+  B3 w/o CausalGraph     0.612  CI=[0.579,0.639]  MDE=0.045
+  B4 w/o Geometry        0.578  CI=[0.546,0.605]  MDE=0.040
+  B5 w/o CausalFT        0.630  CI=[0.599,0.661]  MDE=0.046
+  B6 w/o Distill         0.595  CI=[0.564,0.625]  MDE=0.043
+  B7 CFV-SR Full         0.673  CI=[0.640,0.703]  MDE=0.047
+  B8 Random Causal       0.551  CI=[0.517,0.578]  MDE=0.041
+  B9 CEB-SR Full         0.689  CI=[0.652,0.723]  MDE=0.049
+[Predictive validity] Kendall tau(benchmark, deployment)=1.000
