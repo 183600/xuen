@@ -1,0 +1,14 @@
+Toy service-capacity prototype (synthetic parameters; replace with P1/P4 measurements)
+assumptions: N=8, episode=180s, chunk=16@30Hz (interval=0.533s), service~LogN(mean=1.0s, cv=0.3), phase_rate=0.044/s/robot
+latency target = 1.5s; percentiles over 40 independent episodes per row
+------------------------------------------------------------------------------------------------------------------------------------------------------
+H32,W8,no-phase              | fresh_frac= 0.50 | util= 0.94 | fresh_p50= 1.18s | fresh_p95=    1.96s | fresh_max=    3.88s | >1.5s= 23.9%
+H32,W8,phase=8/ep            | fresh_frac= 0.51 | util= 0.95 | fresh_p50= 1.13s | fresh_p95=    1.83s | fresh_max=    3.70s | >1.5s= 17.3%
+H48,W8,no-phase              | fresh_frac= 0.33 | util= 0.63 | fresh_p50= 0.97s | fresh_p95=    1.57s | fresh_max=    3.34s | >1.5s=  6.9%
+H48,W8,phase=8/ep            | fresh_frac= 0.34 | util= 0.64 | fresh_p50= 0.96s | fresh_p95=    1.57s | fresh_max=    3.34s | >1.5s=  6.7%
+H48,W4,phase=8/ep            | fresh_frac= 0.34 | util= 1.29 | fresh_p50=26.78s | fresh_p95=   49.87s | fresh_max=   62.70s | >1.5s= 99.2%
+H32,W12,phase=8/ep           | fresh_frac= 0.51 | util= 0.63 | fresh_p50= 0.96s | fresh_p95=    1.56s | fresh_max=    3.48s | >1.5s=  6.4%
+H48,W8,phase=20/ep           | fresh_frac= 0.35 | util= 0.67 | fresh_p50= 0.97s | fresh_p95=    1.57s | fresh_max=    3.34s | >1.5s=  6.7%
+------------------------------------------------------------------------------------------------------------------------------------------------------
+Interpretation: H=plan horizon; W=worker (GPU) slots. Caching raises the effective plan horizon without extra training. Fresh replanning on every phase can invalidate the capacity saving.
+Note: this ignores batching, async prefetch, network jitter, and controller starvation; add them in P1 before drawing quantitative conclusions.
