@@ -1,0 +1,30 @@
+==============================================================================
+ArenaMix-Flex Simulation (Round 1)  |  sigma=0.3, 5 seeds
+==============================================================================
+Method                              Test MSE        Hard MSE  Matches
+------------------------------------------------------------------------------
+B1 Demo-only                  0.2011 ± 0.0630   0.2055 ± 0.0527       0.0
+B2 Uniform (static)           0.0897 ± 0.0095   0.0919 ± 0.0113       0.0
+B3 Uniform + Comp             0.0850 ± 0.0074   0.0867 ± 0.0076     110.0
+B4 ArenaMix w/o Comp          0.0874 ± 0.0107   0.0889 ± 0.0127       0.0
+B5 ArenaMix-Flex (ours)       0.0819 ± 0.0089   0.0829 ± 0.0121     110.0
+
+==============================================================================
+ArenaMix-Flex learned data mixture pi (mean over seeds):
+  B4 ArenaMix w/o Comp         demo=0.149  arena=0.284  fail=0.275  geo=0.291
+  B5 ArenaMix-Flex (ours)      demo=0.164  arena=0.340  fail=0.268  geo=0.229
+
+Pool growth after competition (seed 0, final):
+  arena=6000, fail=3820, matches=110, final Elo std=20.5
+
+Sigma ablation (test MSE mean over 5 seeds, adaptive_comp):
+  sigma=0.0: 0.0816 ± 0.0096
+  sigma=0.3: 0.0819 ± 0.0089
+  sigma=0.6: 0.0810 ± 0.0073
+
+Per-regime MSE (seed 0):
+  regime      : R0  R1  R2  R3  R4 
+  Demo-only   : 0.010 0.046 0.086 0.120 0.288
+  ArenaMix    : 0.026 0.038 0.044 0.075 0.093
+
+Elapsed: 1.83s

@@ -1,0 +1,21 @@
+================================================================================
+LiteGeo-VLM Simulation (Round 2)  |  5 seeds, VLM teacher + tiny student
+================================================================================
+Method                         Test MSE (mean±std)        OOD MSE (mean±std)
+--------------------------------------------------------------------------------
+B1 Geo-only                     0.4629 ± 0.2564         0.5749 ± 0.3216
+B2 Teacher-online               0.0246 ± 0.0039         0.0460 ± 0.0098
+B3 Student-noDistill            0.1017 ± 0.0188         0.1590 ± 0.0308
+B4 LiteGeo-VLM                  0.0463 ± 0.0116         0.0699 ± 0.0150
+B5 LiteGeo w/o cascade          0.0514 ± 0.0134         0.0754 ± 0.0186
+--------------------------------------------------------------------------------
+Teacher params : 6721
+Student params : 145  (46.4x smaller)
+Student INT8 bytes ≈ 250 B  (float32 teacher ≈ 26884 B)
+Cascade escalation rate  test=8.8%  OOD=10.0%  (budget=10%)
+Semantic token pruning ablation (visual dims kept k -> Test MSE):
+  k=1: 0.0826
+  k=2: 0.0827
+  k=4: 0.0817
+  k=8: 0.0681
+Elapsed: 5.33s

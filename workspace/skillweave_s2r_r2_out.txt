@@ -1,0 +1,27 @@
+==================================================================================
+SkillWeave-S2R (Round 2) | 5 robots x 80 tasks (with slow sim-to-real drift)
+==================================================================================
+Method                         Real SR     Violation     Abort     Steps
+----------------------------------------------------------------------------------
+B1 Mono-Sim               4.8 ± 9.5       0.0 ± 0.0     0.0%    90.0
+B2 Naive-Comp             0.0 ± 0.0      97.8 ± 4.5     0.0%    97.7
+B3 DR-Robust              2.2 ± 3.9      32.8 ± 28.9   70.8%   107.4
+B4 Contract-Only          0.0 ± 0.0      20.0 ± 31.3   81.2%    99.3
+B5 ID-NoContract         95.5 ± 2.2       1.0 ± 0.9     0.0%    77.0
+B6 SkillWeave-S2R        96.5 ± 1.7       0.0 ± 0.0     0.0%    77.0
+
+Nominal simulator feasibility (ideal dynamics): 100.0%
+
+Online adaptation curve (B6 success rate per 20-task block):
+  block          T 0-20  T20-40  T40-60  T60-80
+  B6 online        98.0%    99.0%    92.0%    97.0%
+  B6 frozen        92.0%    88.0%    81.0%    63.0%
+  overall online 96.5% vs frozen 81.0%
+
+Calibrated effect certificates gamma0 (90% conformal):
+  move    : 0.0301
+  push    : 0.0164
+  insert  : 0.0255
+  rotate  : 0.0038
+
+Elapsed: 5.64s

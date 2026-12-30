@@ -1,0 +1,28 @@
+========================================================================
+ProVSM Prototype Validation (Round 1) — State Machine x Prototype
+========================================================================
+[1] Abstract FSM model checking
+    ProVSM  : reachable=['COLLAB', 'GEO', 'INNOV', 'SAFE', 'VALIDATE'] no_direct_innov=True innov_only_after_validate=True safe_not_to_innov=True
+    No-PV  : no_direct_innov=False innov_only_after_validate=False
+
+[2] Episode-level comparison (400 episodes each, same seed)
+------------------------------------------------------------------------
+B1 GeoFlex(R7)   | success=0.625 collision=0.375 steps=14.79 val/ep=0.00 inn_acc=0.82 switch/ep=5.66
+B2 SM-Guard      | success=0.642 collision=0.357 steps=15.53 val/ep=0.00 inn_acc=0.83 switch/ep=5.74
+B3 ProVSM        | success=0.850 collision=0.150 steps=19.30 val/ep=2.59 inn_acc=0.25 switch/ep=6.84
+B4 ProVSM-Strict | success=0.953 collision=0.048 steps=21.16 val/ep=2.90 inn_acc=0.04 switch/ep=7.30
+------------------------------------------------------------------------
+
+[3] Prototype validator diagnostics
+    ProVSM        : calls=1037 accept=0.295 unsafe_accepts=31 ep_unsafe_accept=31
+    ProVSM-Strict : calls=1160 accept=0.048 unsafe_accepts=3 ep_unsafe_accept=3
+
+[4] Cost-safety trade-off sweep (N_proto in {10,30,80})
+------------------------------------------------------------------------
+    N= 10, eps=0.30 | success=0.803 collision=0.197 val/ep=2.39 cost_units/ep=23.9
+    N= 30, eps=0.18 | success=0.857 collision=0.143 val/ep=2.57 cost_units/ep=77.2
+    N= 80, eps=0.10 | success=0.960 collision=0.040 val/ep=2.87 cost_units/ep=229.9
+
+========================================================================
+Prototype Complete
+========================================================================
