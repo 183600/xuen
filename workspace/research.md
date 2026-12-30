@@ -3,351 +3,423 @@
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 
 <!-- IDEA:START -->
-# 灵感循环 · 迭代 E（UniBot-V1 参赛策略研究；灵感词：多语言支持 / 参数高效微调）
+# 灵感循环 · 迭代 E（UniBot-V1 参赛策略研究；灵感词：双臂协调 / 基准测试 / 最小可行产品）
 
-> 检索日期：2026-12-30。迭代 D 的官方接口/数据事实（README §3 chunk 开环执行语义、LeRobot v3.0、32 任务/32,000 演示/169 h、found34 MCAP 先例、排行榜 Coming Soon）全部沿用，不重述；本轮新增的是方法学经典锚点（LoRA/QLoRA/DoRA/PEFT、多语言编码与改写一致性、适配器合并），未宣称新的 2026 官方事实。**I1–I16 全部保留**；本轮按新灵感词新增 **I17（多语言指令规范化与改写一致性，探针前置）** 与 **I18（PEFT-First 适配栈：适配器库+组合路由+合并部署，本轮押注）**，并修剪「每个候选/底座全参微调」「分语言独立模型副本」「热路径运行时翻译或 LLM 规范化」。
+> 检索日期：2026-12-30。迭代 A–D 确立的「证据 → 假设 → 创新清单 → 押注」格式与 I1/I3/I5/I10/I11/I12/I13/I14/I15/I16 全部**保留并深化**；本轮按新灵感词新增 **I17「双臂角色-接触协调层（BRCC）」**与 **I18「72 小时 MVP 垂直切片 + 分数阶梯」**；正式删除 I4（双臂双流专家，原观察池），双臂方向升级为 I17；按 TabTabTab 实测统计功效**重订 I16 冻结基准的样本量与门禁**（正式修剪「20 eps 下成功率的 2 pt 回归门禁」），并按实测机器人平滑滤波**收窄 I12 的微抖动投入**。前序删除项维持删除。
 
-## 1. 证据与事实复核（增量 E）
+## 1. 赛事情报核实（截至 2026-12-30）
 
-### 1.1 沿用的一手事实（迭代 D 直读/API 核验，本轮未变）
+### 1.1 官方与接口复核（直读/API 核验）
 
-- 接口：`get_action` 返回的整个 chunk 由评测器按 index 0 起开环执行，直到下一次调用；`action_chunk_size` 是我方 metadata 旋钮（反应下界↔占空比权衡，待 E0-6a 源码定论）。
-- 数据：官方 32 任务为 LeRobot v3.0（parquet+AV1 30 fps、4 相机 480×640、Dex1 夹爪量程 5.5→0.0、EE 双参考系），LeRobot 工具链可零适配加载。
-- 评测：真机评测在官方侧、机器人不可触、排行榜仍 Coming Soon；found34 证明官方 flight 数据可以 MCAP 合法留存并离线挖掘。
-- 开放项（不做断言）：飞书规则手册仍未直读；README 未写明 chunk 执行与下一次推理是否流水线重叠；**官方评测指令的语言形态、是否含改写/多语言、数据集中的 language/task 字段结构本轮均未核实**。
+- **挑战页**（[challenges.html](https://unibot.unitree.com/challenges.html)，webfetch 直读）仍为 **32 任务 / 32,000 演示 / 169 小时**，明确三类能力：抓取、放置、**双手协调**。参赛流程不变：注册 → 提交模型 → 预约测试 → 本地部署 observation→action API → 官方侧真机自动连接评测 → 成功率与步骤分实时上榜。
+- **排行榜与 Runs**（[leaderboard.html](https://unibot.unitree.com/leaderboard.html)、[runs.html](https://unibot.unitree.com/runs.html)，webfetch 直读）：仍为 **Coming Soon**，无官方名次数据；榜单结论继续只引用公开博客/第三方快照，不当作官方榜单。
+- **提交接口仓库**（[unibot_submission](https://github.com/unitreerobotics/unibot_submission)，GitHub API + raw 直读）：仓库仍只有 2 个 commit（2026-06-26 first commit；2026-08-21 v2：观测偏移堆叠 + 图像缩放 + 序列化调整）。**新变化**：2026-12-22 出现外部 PR #1「Add policy interface conformance test suite」（`palontologist`，状态 **open，未合并**），新增 `tests/test_conformance.py` 208 行、9 条 stdlib unittest：metadata 字段、`obs_delta_indices` 偏移/语言键、image_resize、动作键/形状/dtype/token、WebSocket 端到端往返——动机明确写着「serving a live policy 时遇到集成失败」。可作为我方 CI 的**可执行契约文档**（需 vendor，不假设官方合入）。
+- **官方本地验证工具已存在**：`example/example_env.py`（按 metadata 生成规范形状的零值观测，并按与生产评测同款规则校验 token/metadata/action）；`example/run_client.py` 默认只跑 **5 步** get_action→step 往返并打印每步与汇总延迟。它**不回答**官方评测器是否在 chunk 执行中/后重询、是否流水线重叠——E0-6a 仍列为开放项，但 TabTabTab 给出了现场级旁证（§1.2）。
+- **HF 合集**（[collection](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) API 直读）：32 个 G1_Dex1 数据集，合集更新 Sep 11、各数据集 Modified Oct 14，与迭代 C/D 一致；另有 `G1_Dex1_DiverseManip_DualArm_128x128` 等历史双臂数据可作辅助分析素材（非本赛训练集）。
+- **规则手册**（飞书短链 `Uz7...`/`ZNH...`）：webfetch 仍无法读出正文，继续列为开放项；所有规则数字均以挑战页与公开报道为准，不臆测。
 
-### 1.2 本轮新增文献锚点（经典方法学，全部为已知公开工作）
+### 1.2 公开方案新证据（本轮最重要的三份材料）
 
-- **PEFT 族**：LoRA（低秩增量 $\Delta W=BA$，[arXiv:2106.09685](https://arxiv.org/abs/2106.09685)）；QLoRA（4-bit 量化底座+LoRA，[arXiv:2305.14314](https://arxiv.org/abs/2305.14314)）；DoRA（权重分解式适配，[arXiv:2402.09353](https://arxiv.org/abs/2402.09353)）；AdaLoRA（自适应秩分配，[arXiv:2303.10512](https://arxiv.org/abs/2303.10512)）；PEFT 官方库（Apache-2.0，[huggingface/peft](https://github.com/huggingface/peft)）。
-- **PEFT 的边界证据**：「LoRA Learns Less and Forgets Less」（[arXiv:2405.09673](https://arxiv.org/abs/2405.09673)）指出低秩适配在高难度域内拟合上可能弱于全参微调——这是本轮 H16 必须设「PEFT 与全参差距 >5 pt 即允许终版全参兜底」的直接理由。
-- **适配器组合/合并**：Task Arithmetic（[arXiv:2212.04089](https://arxiv.org/abs/2212.04089)）；TIES-Merging（[arXiv:2306.01708](https://arxiv.org/abs/2306.01708)）——适配器库的可组合性与干扰矩阵有现成算子。
-- **VLA 与语言条件**：OpenVLA 用 LoRA 微调 7B VLA（[arXiv:2406.09246](https://arxiv.org/abs/2406.09246)）；Octo 为多任务通用策略（[arXiv:2405.12213](https://arxiv.org/abs/2405.12213)）；RT-2 为语言条件动作模型（[arXiv:2307.15818](https://arxiv.org/abs/2307.15818)）；CLIPort 为语言条件操作的代表（[arXiv:2109.12098](https://arxiv.org/abs/2109.12098)）。
-- **多语言表征与等价性**：mT5（[arXiv:2010.11934](https://arxiv.org/abs/2010.11934)）、XLM-R（[arXiv:1911.02116](https://arxiv.org/abs/1911.02116)）、LaBSE 跨语言句向量（[arXiv:2007.01852](https://arxiv.org/abs/2007.01852)）、回译做改写增广（[arXiv:1511.06709](https://arxiv.org/abs/1511.06709)）。
+1. **TabTabTab 复盘全文**（[blog](https://tabtabtab.ai/blog/unibot-challenge)，2026-12-18，经 r.jina.ai 直读）：最终 **成功率 31.6%、平均进度分 52.1**，32 任务中有 19 个至少成功一次；8 台 G1 并行 4 小时，24 张 H20（每机器人 2 张 policy + 1 张 orchestrator），一次 policy 调用约 1 s。关键教训：
+   - **整任务 prompt 在 32 任务下塌缩，子任务 prompt 极大缓解**：Pi0.5 在 32 任务下，整任务 prompt 的 ColorArrangement 进度 0.19、成功率 0/100；子任务 prompt 进度 **0.76**、成功率 **31/100**（10 任务时反过来是整任务更好）。最终 32 任务 FLUX 模型用子任务 prompt 在 ColorArrangement 达到 1.00。
+   - **难的不是选对子任务（93.7%），而是知道子任务何时结束**：早期 orchestrator 对已完成步骤只有 17% 会切换，最终版提到 90%。Qwen3.5-9B LoRA orchestrator 每 16 个控制 tick（约 0.5 s）看一次相机；FLUX 一次规划 32 步（约 1 s），但**对机器人声明只服务 16 步**：机器人每 0.5 s 再问一次，orchestrator 每 16 tick 有新鲜观测，FLUX 每两次请求才真正推理一次，其余用缓存计划。这是 I5/I11 的现场验证。
+   - **统计功效是硬约束**：同一 checkpoint 在同一场景重跑，约 **17%** 的场景会在成功/失败间翻转；按 5% 假阳性、80% 功效，20 eps 只能可信地分辨 **25.8 pt** 差异，50 eps→16.3 pt，100 eps→11.5 pt，400 eps→5.8 pt。进度分比成功更平滑、更早动，因此他们日更看进度、里程碑看成功。
+   - **真实机器人已自带平滑滤波**：策略指令方向反转率 61–69%，人类遥测 <1%；但 Unitree 的 IK/WeightedMovingFilter（0.4/0.3/0.2/0.1，30 Hz）保留 97% 的 chunk 净位移、滤掉 7–15 Hz 抖动，动作臂实际仍平滑。微抖动不是首要矛盾，**chunk 边界/粗粒度运动与接触相位**才是。
+   - **其它**：sim replay 混训在 sim 内涨到 ~80% 但真机不迁移，故最终只训真数据并放弃 RL 计划；绝对/相对动作差异小，joint vs EE 取决于底座预训练（UniFoLM-VLA 偏 EE、Pi0.5 偏 joint）；归一化统计属于模型的一部分，错配会静默失败；官方现场出现过右夹爪「反复下发闭合但观测不动」的硬件故障，靠实时监控发现并让官方修复重跑。
+2. **found34 进展与审计**（[PROGRESS.md](https://github.com/palontologist/unibot-muscle-memory/blob/main/PROGRESS.md)、[supervisor audit](https://github.com/palontologist/unibot-muscle-memory/blob/main/docs/supervisor-audit-20261222.md)，2026-12-22 直读）：32 任务 Brain Router + 阶段 engram + 夹爪接触监督 + ColorArrangement 视觉伺服，T06 现场 7 个长 episode 中 2 次 100/100、4 次 60/100。审计暴露系统性问题：**10 个任务监督器从未见到闭合命令**（如 DisconnectEthernet、HangCup、PaperCupStacking、PlugCharger、PlugInEthernet、PourOutMedicine、StoreEarphones、SyringeWaterTransfer），**3 个任务有闭合但 0 次验证抓持**，**6 个任务夹爪宽度尺度失配**（ConveyorSorting、DisconnectEthernet、HangCup、PickOutBatteries、PlugInEthernet、SyringeWaterTransfer），**9 个任务的阶段标签是按轨迹百分位硬切**（ArrangeTestTubes 99.9%、PaperCupStacking 99.8%、PourOutMedicine 99.8%、SpellRobot 95.8%）。这既证明「阶段标签+接触闭环」路线有效，也证明**夹爪/阶段标定错误是普遍且可系统修复的**。
+3. **LingBot-VLA 2.0 出现公开 UniBot 基线**：基础模型（[arXiv 2607.06403](https://arxiv.org/abs/2607.06403)，60k 小时、20 种构型、G1 30 Hz；4090D 10 步去噪约 130 ms）已有社区全量 UniBot LoRA（[ezhoureal/lingbot-vla-v2-unibot-lora](https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora) 直读数据卡）：32 任务 33,276 episodes，rank 64、65M 可训参数 / 6.3B 总量，10K steps，单张 RTX 4090，val/loss 0.085；ArrangePlates 开环 MSE 0.229 / MAE 0.176，约 0.35 s / 50 步 chunk。含义：**微调底座本身已接近「commodity」**，差异化转向数据审计、双臂/接触控制、阶段编排、标尺与工程。E0-9 底座横评应加入 LingBot-VLA 2.0（成本最低）。另：第三方 RoboColosseum G1 榜（[leaderboard](https://robocolosseum.ai/leaderboard?robot=g1&track=fine-tuning)，检索 2026-12-30）显示 6 个 checkpoint、750 次试验中最佳 full success 仅 12%、中位进度 21%——再次印证「进度分远高于成功率、接触型任务极难」。
 
-### 1.3 诚实记录（本轮）
+### 1.3 「双臂协调」的量化审计（本轮原创分析，探索性）
 
-- 未做新的官方页面直读；上一轮 D 的「Coming Soon/仅有 2 个 commit」等结论以 D 的日期为准。
-- 本轮把「多语言」严格收窄为**指令语义的不变性/规范化问题**，不预设官方一定使用多语言提示；若 E0-13 探针显示指令被视觉策略忽略，I17 按预设修剪为纯诊断项。
-- 本轮所有新假设均为可证伪设计，不引用未核验的 2026 数字来支撑结论。
+用 found34 公开的 32 个 `manifest.json`（[tasks/](https://github.com/palontologist/unibot-muscle-memory/tree/main/artifacts/unibot/brain/tasks)）对每任务手部使用启发式聚合（2026-12-30 抓取计算，脚本结果见产物区）：
 
-## 2. 头部瓶颈拆解（E 版：D 的十条保留 + 一条细化）
+- 32 任务共 21,962 次闭合事件，其中标记为「both」的近似同时双手闭合仅 **285 次（1.3%）**；仅 **10/32** 个任务出现过 any-both（PlugInEthernet 154、ZipUp 38、ToolboxStorage 35、FoldTowel 33、其余 ≤9）。
+- 单手主导极强：**15 个任务右手主导、7 个左手主导、10 个任务未检出闭合事件**（后者与 found34 审计的监督器失效/数据接触标签缺失任务高度重合）。极端偏置：PackBag 右手 1053/1067、PackPhone 左手 1000/1016、HangCup 右手 648/651、FruitCollection 右手 981/1050。
+- **解释边界（诚实记录）**：该计数是启发式「闭合命令聚类 + 左右手计数」，`both` 只统计双手同时闭合，**会低估**「一手扶稳、一手操作」「一手持物、一手旋拧/插拔」等不闭合支撑型双臂协调；`none` 也包含检测器漏检（如 PaperCupStacking、PourOutMedicine），不等于双臂任务不存在。但它足以说明：**公开数据存在强单手偏置与极稀有的显式双手同时闭合样本**，HuGEM 的「60.6% 右手起始、策略学到手别捷径、终态成功掩盖错误手/漏 handover」在 UniBot 同样高度可疑。需 E0-13 用状态轨迹（速度共激活、handover、角色）做更完整的双臂画像。
 
-1–10 保留（同迭代 D，不重述）：①多任务提示/长程阶段塌缩 ②训练/评测分布错配 ③180 s 墙钟+远程 API+8 机并发 ④相机/外观域偏移 ⑤执行器标定与接触精度 ⑥数据标注粒度粗+质量不均 ⑦干扰恢复缺失 ⑧chunk 边界与输出运动学病理 ⑨0.5–1 s 响应窗口没有响应动作 ⑩评测标尺问题（排行榜未开放、slot 稀缺、回放/官方口径未对齐）。
+### 1.4 双臂协调与基准/编排文献（arXiv API 核验，摘要级）
 
-11. **（本轮细化，不另立新瓶颈）指令接口与适配成本**：32 任务 × 多阶段策略的底座适配，如果依赖每个候选/底座做全参微调，则在 1–2 卡预算下无法支撑 E0-9 横评与 I16 的版本级门禁；同时若策略对任务指令的措辞/语言敏感，则同一视觉场景下会出现「无视觉分布偏移却掉成功」的隐性失败。两条都指向同一个工程-统计问题：**用最小的可训练参数获得可控、可复用、可归因的任务适配**。
+- **Co-VLA**（[2606.20285](https://arxiv.org/abs/2606.20285)）：显式结构先验的双臂 VLA，把单体动作头换成 Structured Action Expert；共享 latent 表协调意图、残差 latent 表各臂调整；部署时 Latent-Aware Controller 在关节指令层调节同步强度/不对称/平滑/安全。紧协调任务 +27% 成功率，OOD 真机 13%→27%，耗时最多 −25%。
+- **Duo**（[2611.32108](https://arxiv.org/abs/2611.32108)）：双臂各一个动作 token/时间步，在 flow matching 中做跨臂 attention；RoboTwin 2.0 上给 FLOWER +12.55 pt、π0.5 +9.02 pt；真实任务优于 π0.5；消融表明跨臂 attention 是增益来源。
+- **DexDual**（[2612.36161](https://arxiv.org/abs/2612.36161)）：双臂协作模式 embedding + 接触引导的自适应维度 flow matching；DexJoCo 五个双臂任务 object/full randomization 平均 56.67%/41.73%，比 π0.5 高 24.77/23.43 pt。
+- **SkilledVLA**（[2611.41634](https://arxiv.org/abs/2611.41634)）：把经典技能作为 VLA 的额外分类/参数头直接调用；G1 双臂 pick–handoff–toss 从 5%→60%，toast preparation 20%→50%，优于分层 VLA 与 VLM orchestrator。
+- **HS-MoDP**（[2610.26169](https://arxiv.org/abs/2610.26169)）：独立训练各臂技能再并发组合，会互相干扰；双臂提篮（共享负载）明显弱于单臂技能——**双臂不是两条单臂策略的并集**。
+- **HANDOFF**（[2606.06493](https://arxiv.org/abs/2606.06493)）：G1 双臂 handover 77.6%，而 bilateral pick–place 100%——handover 是独立难点。
+- **HuGEM**（[2612.05026](https://arxiv.org/abs/2612.05026)）：33,365 条 G1 真机演示、13,667 条含 handover、60.6% 右手起始；终态成功率 95.8% 时执行细节遵循仅 62.5%，高预算混训甚至 100% 成功但仅 50% 遵循——**只评估终态会掩盖手别/交接错误**。
+- **基准生态**：BiGym 2.0（[2610.07594](https://arxiv.org/abs/2610.07594)）20 个 G1 任务、60 条 VR 示教、100 个隐藏种子；VLA 九任务均值 75%、IL 68%、编码 agent 61/65%，并把「左手/右手/双手到达」拆开，说明手别选择与双臂协调应分开评；CoMeBench（[2612.36576](https://arxiv.org/abs/2612.36576)）强调记忆依赖与契约式分阶段评；RoboColosseum 第三方 G1 榜（见上）。这些为 I16 提供「过程指标 + 分层任务 + 基线阶梯」的方法学参照。
 
-## 3. 灵感词落点与严谨定义
+### 1.5 勘误与诚实记录
 
-### 3.1 直觉解释（先给直觉）
+- 用户前提「榜首成功率不到 30%」已略过时：公开博客（非官方榜单）TabTabTab 报 **31.6%** 成功率 / 52.1 进度（2026-12-18）；官方 leaderboard 仍 Coming Soon。以「公开天花板约 30% 上下、进度分 50 左右」为准。
+- 上述手别统计来自 found34 启发式 manifest，不是官方标注，也不等于真实 episode 中双臂活动率；只作为「需 E0-13 复核」的线索。
+- TabTabTab 的 17% 翻转率是 ColorArrangement/sim 设置下的实测，不能直接外推到全部 32 任务真机；但足以否定「20 eps 测 2 pt 成功差」这类门禁。
+- 飞书规则手册仍未直读；PR #1 未合并；官方评测器是否流水线重叠仍未定论（E0-6a）。
 
-- **多语言支持**：不是「在 30 Hz 热路径里塞一个翻译器」，而是**语义对齐**——把中文、英文、同义改写都映射到同一个规范任务模式（任务、阶段、目标物体、空间关系），训练期把多语言/改写当免费增广，并用一致性正则约束动作分布；部署期只喂一个规范提示。它同时是一个**诊断工具**：如果换种说法动作就崩，说明策略存在语言捷径而非真正理解任务。
-- **参数高效微调**：不是「穷所以只能微调一点」，而是**把大模型适配变成模块化实验设施**——冻结底座，用低秩适配器承接任务/技能/域/语言/恢复等可复用知识；因为单个适配器便宜，E0-9 四底座横评、I16 的相邻变体选择、I13 的恢复专家才能在有限算力下变成可跑的对照实验；部署时合并适配器得到零推理开销。
+## 2. 头部瓶颈拆解（E 版：前 10 条保留 + 第 11–14 条新增）
 
-### 3.2 严谨定义（再给定义）
+1–10 保留（不重述）：多任务/长程阶段塌缩、训练/评测分布错配、180 s 墙钟+远程 API+并发、相机/外观域偏移、执行器标定与接触精度、数据标注粗+质量不均、干扰恢复缺失、chunk 边界与运动学病理、0.5–1 s 响应窗口无响应动作、评测标尺问题。
 
-- **指令语义等价**：设规范化函数 $C$ 把指令 $l$ 映射为结构化模式 $C(l)=(\text{task},\text{subtask},\text{objects},\text{spatial},\text{constraints})$。称 $l\sim l'$ 当且仅当 $C(l)=C(l')$（同一语言内改写与跨语言翻译都按此判定，避免把「左/右」「红/蓝」等目标语义误当可互换）。
-- **改写一致性差异**：对策略 $\pi(a\mid x,l)$ 与等价对 $(l,l')$，定义
-  $$D_\pi(l,l')=\mathbb{E}_{x\sim p_{\text{obs}}}\,d\!\big(\pi(\cdot\mid x,l),\,\pi(\cdot\mid x,l')\big),$$
-  其中 $d$ 取动作分布/下一 chunk 动作向量的对称度量；评测集分成训练期见过的改写与**留出改写**两层。
-- **PEFT 策略族**：冻结底座参数 $\theta_0$，可训练参数 $\phi$ 生成低秩增量 $\Delta_\phi$；$\pi_\phi(a\mid x,l)=\pi_{\theta_0+\Delta_\phi}(a\mid x,l)$。定义可训练比例 $\rho=|\phi|/|\theta_0|$。适配器库 $\{\Delta_k\}_{k=1}^K$ 经路由 $g_\pi(x,l)$ 组合：$\Delta_{\text{eff}}=\sum_k g_k\Delta_k$；部署合并算子 $M(\{\Delta_k\})$ 产出一个等效权重，使推理图与底座完全相同。
-- **适配器干扰矩阵**：$I_{jk}=\text{Perf}(\theta_0+\Delta_j+\Delta_k)-\tfrac12[\text{Perf}(\theta_0+\Delta_j)+\text{Perf}(\theta_0+\Delta_k)]$，用于判定任务/技能适配器能否合并共存。
+11. **（新增）子任务语义与完成判定**：32 任务下整任务 prompt 会塌缩（0.19 进度、0/100 成功），子任务 prompt 恢复到 0.76/31/100（TabTabTab）；但「知道当前是哪步」易，「知道这步已经完成」难（早期 17% 才切换）。同时 found34 显示 9/32 任务阶段标签是百分位硬切（4 个 >95%）。**阶段标签错误 + 完成判定缺失会把子任务编排变成开环表演**。
+12. **（新增）双臂角色与接触协调**：官方明确把「双手协调」列为三大能力；但公开数据显式双手同时闭合只占 1.3%、手别偏置强（15 右/7 左主导），策略容易学成单手捷径；Hs-MoDP 证明独立单臂技能并跑会互相干扰，HANDOFF 证明 handover 远难于双侧独立 pick-place，HuGEM 证明终态评估会掩盖手别/handover 错误。现有公开方案（found34 的 supervisor 是**单夹爪**接触状态机，TabTabTab 是单模型+子任务 orchestrator）均未把「左右手角色分配 + 交叉接触验证 + handover 门控」作为一等对象。
+13. **（新增）评测统计功效与噪声**：同一策略同场景重跑 17% 翻转；20 eps 的最小可信差 ~26 pt（TabTabTab 表）。这使「小样本成功率差值」成为噪声放大器，也让许多团队的 A/B 结论不可复现；**进度分/阶段分 + 配对同种子**比纯成功率更有信息量。
+14. **（新增）契约与工程冷启动**：TabTabTab 早期全 0% 来自 prompt/相机/归一化/超时/0.69 rad 偏置等一串工程 bug；PR #1 的动机也是「live serving 集成失败」。**能跑通一个契约正确、可观测、可回放的端到端提交本身就是筛选器**，而多数队伍直到模型训完才暴露这些问题。
 
-### 3.3 本轮可证伪假设（H1–H14 保留；新增 H15/H16）
+## 3. 灵感词落点与本轮假设
 
-- **H15（I17，多语言/改写一致性）**：E0-13 探针在 ≥2 个底座上可测出指令敏感性（即 $D_\pi>0$ 且指令消融改变动作）；在规范化+多语言/改写增广+适配器一致性正则后，留出改写/跨语言条件下的成功率相对规范提示下降 ≤2 pt，且训练开销增加 ≤15%。**若探针显示底座对改写不敏感（$D_\pi$ 近零或指令消融无影响），I17 立即降为诊断项并停止投入**。
-- **H16（I18，PEFT 适配栈）**：在 I16 冻结套件上，LoRA（rank ≤16、全线性层）或 QLoRA 4-bit 达到全参微调成功率的 ≥95%，可训练参数 ≤2%、单卡 24 GB 内可训；合并后推理延迟相对底座 ≤+5%（目标 0 开销）；4–8 个技能适配器 + 路由在留出组合任务上相对单一多任务 LoRA ≥+3 pt，预测路由回收 oracle 路由增益的 ≥80%；跨适配器合并平均干扰 ≤2 pt。若最佳 PEFT 与全参差距 >5 pt，允许**仅终版模型**转全参微调并记录差距来源。
+- **双臂协调** → **I17 双臂角色-接触协调层（BRCC）**，取代原 I4：先做数据审计与运行时可插拔协调层（E0-13/E0-14），再视 E0-9 底座决定是否升级为协调感知动作头（Duo/Co-VLA/DexDual 式）。关键机制：左手/右手/双手角色先验、per-arm 接触 FSM + 交叉门控（支撑臂未验证抓持前不放开操作臂；release 前验证另一臂/目标已承接；handover 专用状态）、夹爪「下发闭合但宽度不变」故障/空抓检测与重试、双手过程指标。
+- **基准测试** → **I16 v2 统计修正版**：按翻转率/功效表把里程碑样本量提到 **100 eps/任务**（或配对同种子设计），日常 CI 只对**确定性/契约/进度型指标**设硬门禁，**正式删除「20 eps 成功率 −2 pt 回归」门禁**；加入双臂过程指标（双手参与、handover 成功率、支撑臂验证率）与记忆/长程分层；用公开 G1 基准（BiGym 2.0/CoMeBench/RoboColosseum）做外部口径校准；E0-9 底座横评增加 LingBot-VLA 2.0（公开 LoRA，成本最低）。
+- **最小可行产品** → **I18 72 小时 MVP 垂直切片 + 分数阶梯**：把「合法提交 + 可测分数 + 可回放遥测」当作最小有价值产品，而不是玩具。S0 契约验证（官方 example_env/run_client + vendor PR #1 的 9 条测试 + 真实观测回放）；S1 四级分数阶梯 **L0 零动作/保持 → L1 状态最近邻轨迹回放（无学习、CPU、可拿非零进度）→ L2 公开 LingBot-VLA 2.0 UniBot LoRA → L3 我方 I1+I17**；首个真机 slot 只用于测时序/延迟/观测语义（E0-6a），不用于追分。72 小时内拿到基线分数与真机时序备忘录，之后再押模型。
+
+**可证伪假设（H1–H12、H14 保留；H13 修订；H15/H16 新增）：**
+- **H13'**（I16 v2，修订）：冻结套件对 ≥3 个底座的进度分有 ≥10 pt 区分度（30 eps 初筛、100 eps 对前二确认）；100 eps 下对 ≥12 pt 成功率差有 ≥80% 功效（配对同种子设计作为方差缩减对照）；对外部 G1 基准可比处秩相关 Spearman ≥0.5；CI 对契约/确定性不变量回归检出 100%，成功率/进度门禁带置信区间、不再使用 2 pt 硬门限。
+- **H15**（I17 双臂）：E0-13 在 ≥5 个任务上发现 ≥15% episode 具双臂共激活/交接事件（状态轨迹口径）；运行时协调层在回放中拦截 ≥50% 的「闭合无宽度变化/提前释放/支撑未稳即操作/漏 handover」失败且误干预 ≤5%；双臂子集步骤分代理相对底座 +≥5 pt；双臂过程指标与步骤分代理 Spearman ≥0.5。
+- **H16**（I18 MVP）：72 小时内 9/9 契约测试 + 官方 run_client 5/5 通过，延迟 p95 <900 ms，零 NaN/形状错误，reset 可复现；L1 无学习回放在 ≥1 个任务上产生 >0 步骤分；L2 公开 LoRA 在 1 GPU 日内可服务；首次真机 slot 产出 E0-6a 时序定论。
+- **H11/H12/H14 保留**（MCAP、slot 纪律、推测执行）；H1–H10 沿用迭代 B/C 门禁。
 
 ## 4. 本轮创新清单（E 版）
 
 | ID | 创新点 | 灵感词/维度 | 优先级 | 本轮变化 |
 |---|---|---|---|---|
-| **I18** | **PEFT-First Adapter Stack**（LoRA/QLoRA 适配器库+技能/阶段路由+合并部署） | 参数高效微调 | **P1（新，本轮押注）** | 新增；制定「PEFT-First」纪律，E0-12 量化配方，直接支撑 E0-9/I16/I1/I13 |
-| **I17** | **Multilingual Instruction Canonicalization & Paraphrase-Consistency Adapter** | 多语言支持 | **P2（新，探针前置）** | 新增；离线规范化+多语言改写增广+一致性正则；E0-13 不成立则修剪为诊断 |
-| I1 | Phase+Intervention Policy | 结构+协作 | **P0 主押注** | 深化：实现形态定为「冻结底座+共享 LoRA+阶段/技能适配器+干预头」 |
-| I16 | Frozen Benchmark & Substrate Sweep | 基准测试 | **P1（保留，本轮押注延续）** | 深化：四指标外加诊断项「改写一致性」；底座横评改为统一 PEFT 配方（E0-9/E0-12） |
-| I10 | Rapid Prototyping Loop | 快速原型 | **P0** | 保留；吸收 PEFT 快速变体（单卡小时级）与多语言改写增广 |
-| I3 | 夹爪量纲校准+接触状态机 | 标定+接口 | **P0 必做兜底** | 保留；Dex1 量程 5.5→0.0 锚不变 |
-| I12 | Planner-in-the-Loop Trajectory Layer | 运动规划 | P1 | 保留，不受本轮影响 |
-| I5 | 自适应分块+观测预测推测执行 | 结构+接口 | P1 | 保留；H14 不变 |
-| I11 | Tool-Routed Control Plane | 工具调用 | P1 | 保留；路由成为 I18 适配器路由的复用基座 |
-| I9 | Data Quality Flywheel | 数据质量 | P1 | 深化：多语言/改写增广数据的语义一致性质检（回译+LaBSE+人工抽检） |
-| I8 | Mid-task Intervention Reflex | 人机协作 | P1 | 保留 |
-| I15 | Real-Robot Slot Discipline | 真机评测 | P1 | 深化：pre-flight 增加提示/语言指纹；仅在 E0-13 证实语言可变时预注册语言切片 |
-| I13 | RL Recovery Specialist | 强化学习训练 | P2 | 深化：恢复专家优先用 LoRA-RL 适配器而非全参 RL，降低算力与遗忘 |
-| I14 | MCAP 遥测设施（外围） | ROS | P2 | 保留；在 `/router` 增加 adapter_id/rank/merge 版本留痕 |
-| I2 | Calib-Canvas | 标定 | P2 | 保留；可作为一个域适配器候选（相机规范化 LoRA） |
-| I7 | 深度/3D 验证（工具化） | 标定+结构 | P2 | 保留（I11 注册表内） |
-| I6 | 辅助预训练 | 预训练 | P2 | 保留；若 H15 成立，将多语言指令增广接入预训练/课程 |
-| I4 | 双流双臂专家 | 结构 | **观察池** | 维持 D 的僵化条件不变 |
+| **I18** | **72h MVP Vertical Slice + Score Ladder**（契约测试+真实观测回放+L0/L1/L2/L3 阶梯+首 slot 测时序） | 最小可行产品+接口工程 | **P0（新）** | 新增；把「合法可测提交」当最小有价值产品，72h 出基线 |
+| **I17** | **Bimanual Role-Contact Coordinator（BRCC）**（状态审计+双臂角色先验+per-arm 接触 FSM+交叉门控+handover 原语；可选协调感知头） | 双臂协调+结构/接口 | **P1（新，本轮押注）** | 新增；取代并删除 I4 |
+| **I16** | **Frozen Benchmark v2**（100 eps/配对同种子+进度优先+双臂过程指标+外部校准） | 基准测试 | **P1** | **修订**：删除 20 eps −2 pt 成功门禁；进度分主指标；加双臂指标与统计功效 |
+| I1 | **Subtask Orchestrator + Phase/Intervention Policy** | 结构+编排+协作 | **P0 主押注** | **深化**：子任务 prompt（32 任务下 0.19→0.76 证据）+完成判定（17%→90% 的难点）+慢编排 2 Hz |
+| I3 | 夹爪量纲校准+接触状态机 | 标定+接口 | **P0 必做兜底** | 深化：吸收「闭合无宽度变化」故障检测（TabTabTab 现场案例 + found34 审计） |
+| I10 | Rapid Prototyping Loop | 快速原型 | **P0** | 深化：MockFarm 校准用进度分/配对种子；直接服务 I18 L1 回放 |
+| I5 | 固定声明+内部自适应分块 | 接口+结构 | P1 | **深化**：TabTabTab「FLUX 32 步计划/声明服务 16 步/缓存复用」现场验证→two-clock plan cache |
+| I11 | Tool-Routed Control Plane | 工具调用 | P1 | 深化：慢编排器（~2 Hz）与技能工具注册表；与 I17 原语/门控解耦 |
+| I15 | Real-Robot Slot Discipline | 真机评测 | P1 | 保留；新增「首个 slot 优先测时序/E0-6a」；pre-flight 加双臂夹爪一致性 |
+| I12 | Planner-in-the-Loop Trajectory Layer | 运动规划 | P1（预算减半） | **收窄**：实测机器人已有移动平均滤波，微抖动降级；聚焦 chunk 边界/粗粒度连续性与接触段 |
+| I9 | Data Quality Flywheel | 数据质量 | P1 | 深化：hand-bias/阶段标签审计纳入质量维度；CI-MSE 保留 |
+| I8 | Mid-task Intervention Reflex | 人机协作 | P1 | 保留；触发窗口与 I5 联动；干扰场景加「手别切换」剧本 |
+| I14 | MCAP/rosbag2 遥测（外围，热路径零 ROS） | 遥测/回放 | P2 | 保留；I18 先用 JSONL→MCAP 增量，首 slot 前不铺全栈 |
+| I13 | RL Recovery Specialist | 强化学习 | P2（加严门禁） | TabTabTab 实测 sim 增益不迁移真机并放弃 RL→仅当 E0-8 sim-real 通过才投算力 |
+| I2 | Calib-Canvas | 标定 | P2 | 保留 |
+| I7 | 深度/3D 验证（工具化） | 标定 | P2 | 保留（I11 注册表内） |
+| I6 | 辅助预训练 | 预训练 | P2 | 保留；公开基线已强→优先级不变 |
+| ~~I4~~ | ~~双流双臂专家~~ | — | **删除** | 已由 I17 覆盖（不是双流网络，而是角色-接触协调）；冻结预算释放 |
 
-**组合**：`I3+I10+I16 冻结套件（W1）→ E0-12 PEFT 配方 + E0-6a（W1）→ E0-13 指令探针 + E0-9 底座横评（统一 PEFT 配方，W2）→ I18 适配器库+I1 训练+I11 重构（W2–3）→ I12(a)+E0-7（W2）→ I15 pre-flight（首个 slot 前）→ I17（H15 成立且 E0-13 显示敏感才投入，W3）→ I12(b)(c)+I8（W3–4）→ I5 推测执行（W3 起）→ I13 LoRA-RL（W2–6 后台）→ I14 贯穿 → I4 观察池`。
+**组合**：`I18 72h MVP+L1 回放+契约测试（D1–D3）→ E0-6a/首 slot 测时序 → E0-13 双臂状态审计 + I17 v0（首周）→ I3+I10+I16 v2 套件（W1）→ I12(a)+E0-14+E0-9（含 LingBot）→ I1 子任务编排+I11（W2–3）→ I15 pre-flight→I17 运行层（W3）→ I5 plan cache（接口定版后）→ I17 v1 动作头（仅当 v0 证据足够）→ I9/I13/I6/I2 后台`。
 
 ## 5. 修剪记录（本轮增量）
 
-- **修剪「每个候选/每个底座全参微调」**：建立 PEFT-First 纪律——E0-12 先验证 PEFT 配方；全参仅当 PEFT 与全参差距 >5 pt 时用于终版，且必须记录差距原因（容量/域差异/数据量）。依据：LoRA 可把 7B 级 VLA 适配压到单卡（OpenVLA 实践），而「LoRA 学得少但也忘得少」提示需要量化差距而非盲信。
-- **修剪「按语言分别维护模型副本 / 运行时翻译器」**：多语言支持收敛为离线规范化 $C(l)$ + 适配器正则/增广；**热路径不引入任何翻译或 LLM 调用**（与迭代 C「LLM 不进回路」、迭代 D「热路径无 ROS」并列为架构原则）。
-- **修剪「32 任务 32 个独立完整 checkpoint」**：改为共享底座 + 一个共享 LoRA + 少量技能/阶段适配器 + 阶段头；只在 E0-14 证明独立任务适配器有显著必要性时按需扩展，且必须通过干扰矩阵检查。
-- **修剪「默认大 rank / 全模块 DoRA 网格搜索」**：E0-12 只在 1–2 个任务上做小网格（rank 8/16/32、q/v 对全线性、LoRA vs QLoRA vs DoRA），不通过则停止扩大搜索，避免算力被超参消耗。
-- 保留迭代 B/C/D 全部修剪：ROS 2 进热路径、自建真机评测台、LLM 实时路由、全任务端到端 sim RL、从零 14B WAM、9B LLM 进 30 Hz 主循环、纯 sim 混训主提升、固定 32 步开环、现场标定板依赖、外部视频混训动作。
+- **删除 I4「双流双臂专家」**：连续多轮无独立证据，双臂方向已由 I17 以更可验证的形式（数据审计→运行时协调→可选架构头）覆盖；释放 ID 与预算。
+- **删除「20 eps 套件上的成功率 −2 pt 回归门禁」**：17% 翻转率下 20 eps 最小可信差 25.8 pt，该门禁只有噪声；改为进度/确定性指标门禁 + 100 eps（或配对种子）里程碑成功判定。
+- **收窄 I12 的微抖动治理**：真实 G1 的 IK/moving-average 已滤掉 7–15 Hz 抖动（方向反转 61–69% 仍保持 97% chunk 净位移），不再把「反转率<10%」当高优先目标；保留 chunk 边界与粗粒度轨迹整形，预算减半。
+- **压低 sim-mix/RL 预期**：TabTabTab 实测 sim replay 混训真机不迁移并放弃 RL 计划 → I13 改为门禁制（E0-8 不过不投），I6/I13 不占主线程。
+- **收敛 LLM 在环**：不把 LLM 放进 30 Hz 回路；但采纳 TabTabTab 验证过的**2 Hz 慢编排（子任务选择+完成判定）**作为 I1/I11 的组成部分（与既往修剪一致：慢编排≠实时 LLM 路由）。
+- 维持迭代 B/C/D 全部修剪：ROS 2 热路径、自建真机评测台、固定 32 步开环、外部视频混训动作、纯 sim 主提升、现场标定板依赖等。
 
 ## 6. 下轮迭代入口（留给下一灵感词）
 
-1. E0-12 结果：PEFT 配方（rank/模块/量化/DoRA）与单卡显存/耗时曲线 → E0-9 统一配方定版。
-2. E0-13 结果：各底座指令敏感性 $D_\pi$ 与指令消融 → H15 去留（I17 升格/降诊断）。
-3. E0-14 结果：适配器库规模、路由方式与合并干扰矩阵 → I18 架构定版（适配器数量与粒度）。
-4. 承接 D 的开放项：E0-6a chunk 时序源码确认、R2S-Eval 式校准 v0、leaderboard 上线后的头部反转率/干扰崩溃率统计。
+1. I18 结果：契约 9/9、L1 回放分数、L2 公开 LoRA 延迟/显存/许可、首个 slot 的 E0-6a 时序结论（是否流水线、chunk 后重询延迟、hold 行为）。
+2. E0-13 双臂画像：32 任务的状态级共激活/handover 表 → I17 的 bimanual 子集与角色先验；E0-14 replay 拦截率。
+3. I16 v2：配对同种子 vs 独立种子的方差对比；30/100 eps 两阶段套件跑通；进度分与官方步骤分的相关校准。
+4. I1 子任务完成判定 v0：从状态/接触事件训练轻量完成分类器，回放评估「步骤切换准确率/过早切换率」；对齐 TabTabTab 17%→90% 的教训。
 
-## 7. 来源汇总
+## 7. 来源汇总（检索日期均为 2026-12-30）
 
-**沿用（迭代 D 已入库，未在本轮重复核验）**
-- 官方/接口/数据：挑战页 https://unibot.unitree.com/challenges.html ；排行榜 https://unibot.unitree.com/leaderboard.html ；提交仓库 https://github.com/unitreerobotics/unibot_submission ；HF 合集 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset ；LeRobot 数据卡 https://huggingface.co/datasets/unitreerobotics/G1_Dex1_ColorArrangement ；found34 仓库与 flights 数据集；unitree_sim_isaaclab；规则手册（飞书，仍未直读）。
-- 方法学（迭代 D）：AutoEval/RoboArena/R2S-Eval/CI-MSE/Active Factor Eval/ArmnetBench/RoboDojo/ATOM-Bench/UMI-Bench/MolmoB0T/ROS 2 实时性四篇；以及迭代 A–C 的 TabTabTab/HubEgo-100K/InterventionBench/Science Robotics/组合泛化/Unitree 平滑滤波/cuRoboV2/ReKep/Humanoid World/RL×VLA 八篇/底座清单与 VLA-GAUGE。
+**官方/接口/数据（直读或 API 核验）**
+- 挑战页 https://unibot.unitree.com/challenges.html ；排行榜 https://unibot.unitree.com/leaderboard.html ；Runs https://unibot.unitree.com/runs.html （均 webfetch 直读，榜单/Runs Coming Soon）
+- 提交接口仓库 https://github.com/unitreerobotics/unibot_submission （2 commits：2026-06-26 / 2026-08-21；PR #1 conformance tests 2026-12-22 open 未合并：https://github.com/unitreerobotics/unibot_submission/pull/1 ；example/example_env.py、example/run_client.py 直读）
+- HF 合集 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset （32 数据集；API 直读）
+- found34 进展与审计：https://github.com/palontologist/unibot-muscle-memory/blob/main/PROGRESS.md ；https://github.com/palontologist/unibot-muscle-memory/blob/main/docs/supervisor-audit-20261222.md ；32 任务 manifest https://github.com/palontologist/unibot-muscle-memory/tree/main/artifacts/unibot/brain/tasks ；live flights MCAP https://huggingface.co/datasets/palontologist/found34-unibot-live-flights
+- TabTabTab 复盘 https://tabtabtab.ai/blog/unibot-challenge （2026-12-18，经 https://r.jina.ai/https://tabtabtab.ai/blog/unibot-challenge 直读）
+- 公开基线 LingBot-VLA 2.0 UniBot LoRA https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora ；LingBot-VLA 2.0 技术报告 https://arxiv.org/abs/2607.06403 ；官方博客 https://www.robbyant.com/blog/3509baf7756346d5b95482b30fdfd8d9
+- 第三方 G1 榜 RoboColosseum https://robocolosseum.ai/leaderboard?robot=g1&track=fine-tuning （检索可见最佳 full success 12%、中位进度 21%、750 trials）
+- 规则手册（飞书，仍未能读正文）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
 
-**本轮新增（经典方法学锚点）**
-- PEFT：LoRA https://arxiv.org/abs/2106.09685 ；QLoRA https://arxiv.org/abs/2305.14314 ；DoRA https://arxiv.org/abs/2402.09353 ；AdaLoRA https://arxiv.org/abs/2303.10512 ；PEFT 库 https://github.com/huggingface/peft ；LoRA 边界证据 https://arxiv.org/abs/2405.09673
-- 合并/组合：Task Arithmetic https://arxiv.org/abs/2212.04089 ；TIES-Merging https://arxiv.org/abs/2306.01708
-- 语言条件与 VLA：OpenVLA https://arxiv.org/abs/2406.09246 ；Octo https://arxiv.org/abs/2405.12213 ；RT-2 https://arxiv.org/abs/2307.15818 ；CLIPort https://arxiv.org/abs/2109.12098
-- 多语言与等价性：mT5 https://arxiv.org/abs/2010.11934 ；XLM-R https://arxiv.org/abs/1911.02116 ；LaBSE https://arxiv.org/abs/2007.01852 ；回译增广 https://arxiv.org/abs/1511.06709
-
-**本轮最大风险（一句话）**：多语言与 PEFT 都是效率/鲁棒性杠杆而非直接得分杠杆，若 E0-13 探针显示指令不影响策略且 E0-12 显示 PEFT 容量不足，则本轮新增投入可能只提升迭代速度而换不来榜单提升。
+**本轮新增文献（arXiv API/HTML 摘要级核验）**
+- 双臂协调：Co-VLA https://arxiv.org/abs/2606.20285 ；Duo https://arxiv.org/abs/2611.32108 ；DexDual https://arxiv.org/abs/2612.36161 ；SkilledVLA https://arxiv.org/abs/2611.41634 ；HS-MoDP https://arxiv.org/abs/2610.26169 ；HANDOFF https://arxiv.org/abs/2606.06493
+- 数据/基准：HuGEM https://arxiv.org/abs/2612.05026 ；BiGym 2.0 https://arxiv.org/abs/2610.07594 ；CoMeBench https://arxiv.org/abs/2612.36576
+- 沿用（迭代 A–D 已入库）：MolmoB0T、HubEgo-100K、AutoEval、RoboArena、R2S-Eval、CI-MSE、Active Factor Eval、InterventionBench、组合泛化、RL×VLA 八篇、VLA-GAUGE、底座 UnifoLM-VLA-0 / MolmoAct(2) / WALL-OSS-1.0 / DreamZero / FLUX 3 Action 等（见前轮 §7）。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
 # 产物区 · 迭代 E（UniBot World Challenge 策略产物）
 
-> 与想法区（迭代 E）配套；D 的官方事实与文献沿用，新增方法学经典锚点见想法区 §1.2/§7（检索日期：2026-12-30；本轮未做新一手页面核验）。
-> 结论先行：**保留 I3+I10+I16 与 I1 主押注；本轮单点押注 I18「PEFT-First 适配栈」——把冻结底座 + LoRA/QLoRA 适配器库（共享适配器 + 技能/阶段适配器 + 合并部署）设为统一适配层，使 E0-9 四底座横评、I16 版本门禁、I1 训练与 I13 恢复专家都能在单卡 24 GB 下以小时级实验完成；同时新增 I17「多语言指令规范化 + 改写一致性」（探针前置，E0-13 不成立即修剪为诊断项）。修剪「候选/底座全参微调」「分语言模型副本」「热路径运行时翻译」。**
+> 与想法区（迭代 E）配套；来源与检索日期见想法区 §1/§7（2026-12-30 直读或 arXiv API 核验）。
+> 结论先行：**保留 I1/I3/I10 主骨架，新增 I18「72h MVP 垂直切片 + 分数阶梯」作为 0–3 天第一动作（官方契约测试 + 真实观测回放 + L0/L1/L2/L3 阶梯，首个 slot 先测时序不追分），本轮单点押注 I17「双臂角色-接触协调层 BRCC」——用状态审计证实/修正公开数据的单手偏置（1.3% 双手同时闭合、15 右/7 左主导、10 任务未检出闭合），以 per-arm 接触 FSM + 交叉门控 + handover 原语先做零重训运行时层，再视底座决定是否上协调感知动作头；同时按 TabTabTab 实测 17% 翻转率重订 I16：删除 20 eps 下的 2 pt 成功率门禁，改为进度分主指标、100 eps/配对种子里程碑与双臂过程指标。正式删除 I4，收窄 I12 微抖动投入，压低 sim-mix/RL 预期。**
 
-## 1. 基线事实卡（增量 E；未列出的沿用迭代 D）
+## 1. 基线事实卡（增量 E；未列出的沿用迭代 B/C/D）
 
-| 项目 | 公开事实/方法学锚点 | 口径与注意点 |
+| 项目 | 公开数字/事实 | 口径与注意点 |
 |---|---|---|
-| 官方事实（沿用 D） | 32 任务/32,000 演示/169 h；chunk 整段开环执行后重询；LeRobot v3.0（Dex1 5.5→0.0、4 相机 480×640）；排行榜 Coming Soon | 本轮未新核验；官方指令是否多语言/改写**未知** |
-| 官方指令字段（待核实） | 数据集卡未确认 task/language 字段及措辞变体 | **E0-13 第一动作**：读 parquet schema 与 task 列；不要在未核实前假设「评测含多语言」 |
-| PEFT 族 | LoRA 2106.09685；QLoRA 2305.14314；DoRA 2402.09353；AdaLoRA 2303.10512；PEFT 库 Apache-2.0 | 低秩可训练比例 ρ≤2%；LoRA 可能欠拟合高难度新域（2405.09673）→ 必须与全参对照 |
-| PEFT 与 VLA 先例 | OpenVLA 7B 用 LoRA 微调（2406.09246）；Octo 多任务策略（2405.12213） | 证明路线可行；不代表本赛 32 任务上 PEFT 一定无损，H16 负责证伪 |
-| 适配器组合 | Task Arithmetic 2212.04089；TIES-Merging 2306.01708 | 用于 I18 合并与干扰矩阵；合并后等效权重=底座推理图 |
-| 多语言/等价性 | mT5 2010.11934；XLM-R 1911.02116；LaBSE 2007.01852；回译增广 1511.06709 | 仅作离线规范化/改写质检；部署热路径零语言模型调用 |
-| 语言条件操作 | RT-2 2307.15818；CLIPort 2109.12098 | 说明指令可影响动作；指令是否被本赛策略实际使用需消融验证 |
+| 公开天花板（新） | TabTabTab 2026-12-18 复盘：成功率 **31.6%**、平均进度 **52.1**、19/32 任务至少成功一次；8 机器人并行 4 h；24 张 H20（每机器人 2 policy + 1 orchestrator）；单次 policy 调用 ~1 s | 非官方榜单（官方 leaderboard/Runs 仍 Coming Soon）；用户「<30%」约略过时，按「~30% 上限、进度 ~50」校准目标 |
+| 子任务 prompt（新） | Pi0.5 32 任务：整任务 prompt 进度 0.19、成功 0/100；子任务 prompt 进度 0.76、成功 31/100；10 任务反而整任务好。FLUX 32 任务+子任务在 ColorArrangement 达 1.00 | 子任务标签必须干净（found34 审计 9 任务百分位硬切，4 个 >95%）；「选对步骤」93.7%，「判定步骤完成」早期仅 17%、最终 90% |
+| chunk/编排时序（新） | FLUX 规划 32 步（~1 s），对机器人只声明服务 16 步（~0.5 s）；每两请求推理一次，其余回缓存；orchestrator 每 16 tick 看一次相机 | 现场验证「长计划+短声明+缓存复用」；与 I5 推测执行/缓存同向；官方评测器是否流水线仍未定（E0-6a） |
+| 评测统计功效（新） | 同 checkpoint 同场景重跑 17% 翻转；最小可信差：20 eps 25.8 pt、30 eps 21.1、50 eps 16.3、100 eps 11.5、400 eps 5.8（5% 假阳性/80% 功效） | 20 eps 下的「2 pt 回归门禁」无意义，已删；进度分更平滑，用于日更；成功用 100 eps/配对种子做里程碑 |
+| 真机滤波（新） | 策略方向反转 61–69%（人遥测 <1%），但 Unitree IK/WeightedMovingFilter（0.4/0.3/0.2/0.1）保留 97% chunk 净位移、滤掉 7–15 Hz dither | 微抖动治理降级；I12 聚焦 chunk 边界/粗粒度轨迹/接触相位 |
+| found34 审计（新） | 32 任务 Brain Router；T06 7 个长 episode：2×100、4×60、1×30；**10 任务监督器从未见闭合命令**、3 任务有闭合 0 抓持、6 任务宽度尺度失配、9 任务阶段按百分位切 | 单夹爪监督器而非交叉双臂；是 I3/I17 的直接失败样本库；"close 没生效"也出现在 TabTabTab 真机（右夹爪硬件故障） |
+| 手别统计算术（新，探索性） | 32 manifest 共 21,962 次闭合，`both` 285 次=**1.3%**；10/32 任务出现 any-both；15 右主导、7 左主导、10 未检出；PackBag 右 1053/1067、PackPhone 左 1000/1016 | 启发式计数会低估「扶稳不闭合」型双臂与漏检；作为 E0-13 状态级审计的线索，不作官方结论 |
+| 公开基线（新） | LingBot-VLA 2.0 UniBot LoRA：32 任务 33,276 eps，rank 64/65M 可训（总 6.3B），10K steps 单 4090，val/loss 0.085，~0.35 s/50 步 chunk；基础模型 60k h/20 构型/4090D 130 ms | 微调底座趋于 commodity；E0-9 增列且优先级最高（成本最低）；许可 Apache-2.0（HF 卡） |
+| 第三方 G1 榜（新） | RoboColosseum G1 fine-tune：6 checkpoints、750 trials，最佳 full success 12%、中位进度 21% | 外部校准：接触型任务绝对成功率极低、进度远高于成功；与 TabTabTab 31.6%/52.1 不矛盾（任务集不同） |
+| 接口契约（新） | 官方 PR #1（open，未合并）9 条 conformance tests；example_env 校验 token/metadata/obs 堆叠/resize/动作键形状 dtype；run_client 默认 5 步往返并报延迟 | vendor 到本地 CI；I18 的 S0 即建立在此；PR 未合并不影响作为契约参考 |
+| 双臂文献（新） | Co-VLA 2606.20285（共享+残差 latent，紧协调 +27%、OOD 13→27%）；Duo 2611.32108（双臂 token 跨臂 attention，FLOWER +12.55/π0.5 +9.02 pt）；DexDual 2612.36161（协作模式+接触引导，56.67%/41.73%）；SkilledVLA 2611.41634（G1 双臂 handoff 5→60%）；HS-MoDP 2610.26169（独立技能并发互相干扰）；HANDOFF 2606.06493（handover 77.6% vs 双侧 pick-place 100%） | 摘要级核验；作为 I17 的架构备选与失败机理证据，不照搬数字 |
+| 数据/基准文献（新） | HuGEM 2612.05026（终态 95.8% vs 执行细节 62.5%；60.6% 右手起始；13,667/33,365 含 handover）；BiGym 2.0 2610.07594（20 任务 G1；VLA 75/IL 68/agent 61–65；dual reaching 单列）；CoMeBench 2612.36576（20 任务、记忆/长程、13 策略） | 支撑 I16 的过程指标、记忆/长程分层、基线阶梯；HuGEM 是「终态评估掩盖手别错误」的直接证据 |
 
 ## 2. 创新清单与评分（迭代 E）
 
 | ID | 创新点 | 灵感词 | 优先级 | 预估收益 | 成本/周期 | 主要风险 | 结论 |
 |---|---|---|---|---|---|---|---|
-| **I18** | PEFT-First 适配栈（适配器库+路由+合并） | 参数高效微调 | **P1（新，本轮押注）** | E0-9/I16 实验吞吐 ×3–5；单卡 24 GB 可训 7B 级 VLA；合并后推理 0 额外开销 | 配方扫 1–2 GPU 日；适配器库 2–3 GPU 日 | 容量不足/路由错/合并干扰 | **本轮单点押注**；E0-12/E0-14 |
-| **I17** | 多语言指令规范化+改写一致性 | 多语言支持 | **P2（新，探针前置）** | 改写/跨语言成功率下降 ≤2 pt；免费增广；早期发现语言捷径 | 探针 0.5–1 GPU 日；若正 2–3 天 | 指令被忽略/翻译漂移 | E0-13 决定升格或修剪 |
-| I1 | Phase+Intervention Policy | 结构+协作 | **P0 主押注** | 成功率 +5–10 pt | 1–2 卡 2–3 周 | 阶段标签噪声 | 实现为底座+共享 LoRA+阶段/技能适配器 |
-| I16 | 冻结基准与底座横评 | 基准测试 | **P1** | 迭代速度×3–5；回归拦截 100% | 套件 2 天+管道 2 天+横评 | 套件代表性/口径脱节 | 保留；底座横评统一 PEFT 配方；新增改写一致性诊断 |
-| I10 | Rapid Prototyping Loop | 快速原型 | **P0** | 迭代×3–5 | 1–1.5 周 | 秩相关不足 | 保留；PEFT 变体小时级 |
-| I3 | 夹爪量纲校准+接触状态机 | 标定+接口 | **P0** | 空抓 −50%；步骤分 +3–8 | 3–5 天零 GPU | 跨任务漂移 | 保留；Dex1 5.5→0.0 锚不变 |
-| I12 | Planner-in-the-Loop Trajectory Layer | 运动规划 | P1 | 反转率 61–69%→<10% | (a) 3–5 天 | 过平滑伤接触 | 不变 |
-| I5 | 自适应分块+推测执行 | 结构+接口 | P1 | 等效延迟 650→<50 ms | 1 周 | 陈旧动作 | 不变（H14） |
-| I11 | Tool-Routed Control Plane | 工具调用 | P1 | 架构复利 | 3–5 天 | 预算失真 | 路由基座同时服务 I18 适配器路由 |
-| I9 | Data Quality Flywheel | 数据质量 | P1 | held-out +≥3 pt | 1 周 CPU+1 卡 | 质量代理脱节 | 增广数据做语义等价质检 |
-| I8 | Mid-task Intervention Reflex | 人机协作 | P1 | 干扰场景 ≥25% | 3–5 天 | 误报 | 不变 |
-| I15 | Real-Robot Slot Discipline | 真机评测 | P1 | slot 利用率×3 | 协议 1 周 | 漏检/功效不足 | pre-flight 增提示指纹；语言切片按 E0-13 条件预注册 |
-| I13 | RL Recovery Specialist | 强化学习训练 | P2 | 恢复 0%→≥50% | LoRA-RL 降本 | sim-real 差距 | 改为适配器级 RL |
-| I14 | MCAP 遥测（外围） | ROS | P2 | 可归因 | 写库 2 天 | 写入抖动 | 增 adapter_id/merge 版本 |
-| I2/I7/I6 | 相机规范化/3D 工具/辅助预训练 | 标定/结构/预训练 | P2 | — | 按需 | — | 保留 |
-| I4 | 双流双臂专家 | 结构 | **观察池** | — | 冻结 | — | 维持 D 条件 |
+| **I18** | 72h MVP 垂直切片+分数阶梯 | 最小可行产品 | **P0（新）** | 72h 拿到可测基线；消除 0% 工程冷启动；E0-6a 时序早定论 | 3 天，0–1 GPU 日 | L1 回放分数太低/参考价值有限 | 立刻做；D1 契约、D2 L1、D3 L2+首 slot 预约 |
+| **I17** | 双臂角色-接触协调层（审计+运行时门控+可选动作头） | 双臂协调 | **P1（新，本轮押注）** | 双臂任务步骤分 +5–10；拦截闭合失效/提前释放/漏 handover | 审计 2 天 CPU；v0 3–5 天；v1 需重训 | 审计低估扶稳型双臂；门控自身误打断 | v0 先上；v1 由 E0-13/E0-14 与底座决定 |
+| **I16** | 冻结基准 v2（100 eps/配对种子+进度主指标+双臂过程指标） | 基准测试 | P1（修订） | 结论可信度↑；避免 26 pt 噪声误判；跨底座可比 | 套件 2 天+管道 2 天；100 eps 运行按 sim 成本 | 100 eps 成本高→两阶段（30 筛+100 确认） | 修订门禁；E0-9 两阶段执行 |
+| I1 | 子任务编排+阶段/干预策略 | 结构+编排+协作 | **P0 主押注** | 32 任务进度 0.19→0.76 的公开杠杆；完成判定决定实机不卡死 | 阶段标签 3 天；编排 3–5 天；1–2 卡 | 阶段标签噪声/完成误判 | 深化：子任务 prompt+2 Hz 慢编排+完成分类器 |
+| I3 | 夹爪量纲校准+接触状态机 | 标定+接口 | **P0 必做** | 闭合无变化/空抓/宽度失配系统修复 | 3–5 天零 GPU | 跨任务阈值漂移 | 立即；并入 I17 的 per-arm FSM |
+| I10 | 快速原型回路 | 快速原型 | **P0** | 迭代×3–5；产出 I18 L1 与回放评测器 | 1–1.5 周，1 GPU | 回放分与官方秩相关不足 | 立即；以进度分/配对种子为主 |
+| I5 | 固定声明+内部自适应分块+two-clock 缓存 | 接口+结构 | P1（深化） | 等效延迟↓；chunk 内时间参数化+缓存复用 | 1 周（接口定版后） | 缓存计划过期返回旧动作 | 采纳「长计划/短声明/缓存」；偏差门硬约束 |
+| I11 | 工具路由控制面+2 Hz 慢编排 | 工具调用 | P1（深化） | 架构复利；子任务/技能路由<10 ms | 3–5 天 | 编排与策略不同步 | W2–3 与 I1 同步；LLM 不进 30 Hz |
+| I15 | 真机 slot 纪律 | 真机评测 | P1 | slot 利用率×3；首 slot 用于时序定论 | 电池 v0 3 天+协议 1 周 | 漏检/官方临时改规则 | 首 slot 前一周落地；加双臂夹爪一致性检查 |
+| I12 | 轨迹层（收窄版） | 运动规划 | P1（预算减半） | chunk 边界连续性/接触段改善 | (a) 2–3 天零训练 | 过平滑伤接触 | 只保留边界/粗轨迹；微抖动降级 |
+| I9 | 数据质量飞轮 | 数据质量 | P1 | held-out +≥3 pt；手别/阶段审计入质量维度 | 1 周 CPU+1 卡 | 质量代理脱节 | 保留；CI-MSE 为学术锚 |
+| I8 | 任务中干预反射 | 人机协作 | P1 | 干扰场景 <10%→≥25% | 客户端版 3–5 天 | 误报打断 | 保留；与 I5/I17 门控统一事件总线 |
+| I14 | MCAP 遥测（外围） | 遥测/回放 | P2 | 全链路可归因 | 写库 1–2 天 + 互转 1–2 天 | 写入抖动 | 首 slot 前只做 JSONL→MCAP 最小版 |
+| I13 | RL 恢复专家 | RL | P2（加严） | 干扰恢复（仅 sim 过门禁后） | sim 2–4 周+训练 | sim-real 不迁移（TabTabTab 负证据） | E0-8 不过不投算力 |
+| I2 | Calib-Canvas | 标定 | P2 | 扰动降幅<20% | 1 卡 2 周 | 标定不可观 | 保留观察 |
+| I7 | 深度/3D 验证工具化 | 标定 | P2 | 完成确认/干扰物分辨 | 按需 | 透明物体 | I11 注册表内 |
+| I6 | 辅助预训练 | 预训练 | P2 | 表征/物理一致性 | 多卡多周 | 周期不匹配；公开基线已强 | 保留但降投入 |
+| ~~I4~~ | ~~双流双臂专家~~ | — | **删除** | — | — | — | 由 I17 取代；释放预算 |
 
-**组合**：`I3+I10+I16 套件（W1）→ E0-12 + E0-6a（W1）→ E0-13 + E0-9（统一 PEFT 配方，W2）→ I18 库+I1+I11（W2–3）→ I12(a)+E0-7（W2）→ I15 pre-flight（首 slot 前）→ I17（若 H15 成立，W3）→ I12(b)(c)+I8（W3–4）→ I5（W3 起）→ I13 LoRA-RL（W2–6 后台）→ I14 贯穿 → I4 观察池`。
+**组合**：`I18（D1–D3：契约→L1→L2/首 slot）→ E0-13 状态审计 + I17 v0（W1）→ I3+I10+I16 v2（W1）→ E0-14 + E0-6a 定版 + E0-9 两阶段横评（W1–2，含 LingBot）→ I1 子任务编排+I11（W2–3）→ I15 pre-flight（首 slot 前）→ I5 缓存/推测（接口定版后）→ I12(a) 边界整形 → I17 v1（仅当证据）→ I9/I13/I6/I2 后台 → I14 最小遥测贯穿`。
 
-## 3. 新增创新点详述
+## 3. 新增/修订创新点详述
 
-### 3.1 I18 PEFT-First Adapter Stack（参数高效适配栈，P1，本轮押注）
+### 3.1 I17 Bimanual Role-Contact Coordinator（双臂角色-接触协调层，P1，本轮押注）
 
-**直觉**：把大 VLA 的适配拆成「冻结底座 + 少量可插拔低秩模块」；这样一台 24 GB 卡就能批量做对照，而不是每个想法都要一张 A100 跑全参。适配器按**任务技能/阶段/域**分工，路由复用 I11，部署时合并回底座权重，推理图不变、延迟不涨。
+**动机**：官方把「双手协调」列为三大能力；公开数据却是强单手偏置（1.3% 同时双手闭合、15 右/7 左主导），策略极易学成单手捷径；HuGEM 证明终态成功会掩盖手别/handover 错误；HS-MoDP 证明两条独立单臂技能并发会互相干扰；found34 的 10/32 任务监督器失明、6 任务宽度失配、3 任务 0 抓持又说明**接触验证缺失是当前公开系统最具体的失败面**。而公开方案里没有任何一个把「左右手角色 + 交叉接触验证 + handover 门控」作为一等对象。
 
 **与现有做法的差异**：
-- vs 迭代 D 的「统一 LoRA 配方仅用于 E0-9 横评」：I18 把 LoRA 从一次性横评工具升级为**贯穿 I1/I13/I16 的运行时适配层**，并引入适配器库、组合路由、合并与干扰矩阵。
-- vs 直接全参微调：单次实验成本从多卡天级降到单卡小时级；支持增量回归与回滚；避免多个候选互相覆盖。
-- vs 单纯「每任务一个 LoRA」：共享适配器承载跨任务共性，技能适配器承载可组合技能，避免 32 个适配器在数据少时各自过拟合、也避免组合任务无适配器可用。
+- vs found34：其 supervisor 是**单夹爪**宽度/接触状态机；BRCC 增加**跨臂关系状态**（idle/support/manipulate/handover）、支撑臂先验证再允许操作臂动作、换手状态、释放前对侧承接验证；并被设计为任何底座皆可插拔的运行时层。
+- vs TabTabTab：其 orchestrator 管「任务子步骤」，不显式管左右臂角色与接触；BRCC 在子步骤内部提供 arm-role 条件与安全门控，可与 I1 的子任务 prompt 串联。
+- vs 学术双臂头（Co-VLA/Duo/DexDual）：那些需重训/改动作头；BRCC v0 不改架构、先拿回放证据，v1 才按 E0-9 选型（Duo 式跨臂 token / Co-VLA 共享+残差 latent / DexDual 式接触模式 embedding 三选一）。
+- vs SkilledVLA：其用经典技能头直接嵌入 VLA；BRCC 先不引入重技能库，只引入接触/交接原语与门控，成本低且不排斥后续技能头。
 
-**设计（五层）**：
-1. **底座与配方（E0-12 定版）**：在 UnifoLM-VLA-0 / MolmoAct(2) / WALL-OSS-1.0 / DreamZero 上选 1–2 个代表底座做小网格：LoRA rank {8,16,32} × 目标模块 {q/v vs 全线性} × {bf16 LoRA, 4-bit QLoRA} × {LoRA, DoRA}；含同数据全参对照。记录显存、训练时长、成功率、推理延迟，选默认配方写入 E0-9。
-2. **适配器库（taxonomy）**：
-   - `Δ_shared`：32 任务多任务共享 LoRA（主要容量）；
-   - `Δ_skill[{pick,place,open,close,pour,wipe,...}]`：技能适配器，供组合任务路由；
-   - `Δ_phase`：阶段（reach/grasp/transport/insert/release）可由阶段头直接路由或并入技能；
-   - `Δ_domain`：相机/外观域适配器（与 I2 联动，仅在域偏移证据出现时训练）；
-   - `Δ_lang`：多语言指令适配器（仅 H15 成立时训练，I17）；
-   - `Δ_recovery`：I13 的恢复专家适配器（LoRA-RL）。
-   初始上限 K=8 个适配器；扩展必须通过 E0-14 的干扰矩阵门禁。
-3. **路由与组合**：每个 chunk 起始由 I1 阶段头/I11 路由选出 top-1 或 top-2 适配器（按 chunk 路由，不做逐 step 切换，避免抖动）；低置信时退回 `Δ_shared`。训练期可用 oracle 路由做上界、用预测路由做落地验证。
-4. **训练**：多任务 SFT 先训 `Δ_shared`；技能适配器用技能分段数据微调（带 `Δ_shared` 冻结做基线或联合微调）；每个适配器保存独立 checkpoint 与元数据（数据切片、配方、hash），写入 I14 遥测版本。
-5. **合并与部署**：部署前用 Task Arithmetic/TIES 将激活的适配器合并进底座副本；离线验证合并前后逐任务成功率和动作分布差异；合并后推理延迟必须与底座相同（无额外 LoRA 分支）。多适配器未合并只在调试/研究模式允许。
+**设计（三层）**：
+1. **数据审计 E0-13（CPU 1–2 天，只用 parquet 状态）**：对 32 任务每 episode 计算：双臂运动共激活率、双夹爪同时闭合率、handover 事件（一侧 close→open 与另一侧 close 的重叠窗）、支撑型双臂（一侧静止/持物另一侧操作）、左右使用偏置、chunk 间手别切换；输出每任务 `coordination_profile` 与 bimanual 子集（目标 6–10 任务）。**注意补足 manifest 的「扶稳不闭合」盲区**。
+2. **运行时 v0（3–5 天零重训）**：`BimanualCoordinator` 包在任意 policy 外层：
+   - per-arm FSM：`IDLE → APPROACH → CLOSE → VERIFY → HOLD → CARRY → RELEASE`（+`FAULT`）；VERIFY 要求「命令闭合后宽度变化/接触确认持续 k 帧」，否则记为 close-no-effect 并升级重试/换臂/请求重规划；
+   - 跨臂门控：角色来自 `coordination_profile` 的先验 + I1 子任务文本（如「right hand holds, left hand inserts」）；支撑臂未到 VERIFY/HOLD 前冻结操作臂关键动作；RELEASE 需目标已承接或另一臂 HOLD；handover 专用两段状态（giver hold→receiver close→giver open 验证）；
+   - 故障检测：`close command vs observed width` 偏离持续 → 标 FAULT（对应 TabTabTab 右夹爪故障与 found34 宽度失配）；输出事件进 I14 遥测与 I15 归因。
+   - 输出修正以「保持 chunk 时序/幅度最小」为原则（与 I12 边界整形共享实现）。
+3. **模型/动作头 v1（仅在 v0 证据与 E0-9 允许时）**：在选定底座上比较三种轻量改法：Duo 式双臂 token+跨臂 attention；Co-VLA 式 shared/residual latent + 协调损失；DexDual 式协作模式 embedding + 接触加权 loss。训练数据加角色/子任务条件；镜像/手别平衡仅在任务语义允许时使用（注意工具/手性任务不可盲翻）。评估走 I16 双臂过程指标。
 
-**落地步骤**：① E0-12 小网格（W1，1–2 GPU 日）；② E0-9 统一配方横评（W2）；③ 共享适配器训练（W2，I1 配套）；④ 技能适配器+路由+干扰矩阵（W2–3，E0-14）；⑤ 合并脚本与 CI 回归（W3，E0-15）。
-**门禁（H16）**：PEFT ≥95% 全参成功率、ρ≤2%、单卡 24 GB；合并推理开销 ≤5%；技能库组合留出 ≥+3 pt（oracle）、预测路由回收 ≥80% oracle 增益；合并干扰 ≤2 pt。
-**风险**：LoRA 在新域欠拟合（2405.09673）→ 与全参对照并保留终版兜底；技能路由错→置信回退共享适配器；合并干扰→干扰矩阵+逐适配器回归。
+**落地步骤**：① E0-13 审计（D4–D5）；② 在 found34 审计任务与回放轨迹上标定 close/hold 阈值（复用 I3）；③ v0 实现 + E0-14 回放（W1）；④ 接入 I15 pre-flight 与首 slot 观察；⑤ v1 设计评审（W2 末，视 E0-9）。
+**门禁（H15）**：见想法区 §3。
+
+### 3.2 I18 72h MVP Vertical Slice + Score Ladder（最小可行提交与分数阶梯，P0，新）
+
+**动机**：TabTabTab 130 周复盘里最贵的教训是开头被一串工程 bug 钉在 0%（prompt/相机布局/归一化/超时/0.69 rad 偏置）；官方 PR #1 的动机也是 live serving 集成失败；而且 I1/I17/I16 的所有判断都需要一个「能真的跑起来并留痕」的最小闭环。MVP 不是 demo，而是 **contract-complete（契约完整）+ score-bearing（可测分）+ replayable（可回放）** 的最小产品。
+
+**与现有做法的差异**：
+- vs 直接训练大模型：先证明接口/时序/观测语义正确，再花 GPU；避免训完才发现 0% 是格式/归一化问题。
+- vs found34 的 17t 初始提交（proprio-only BC）：L1 是无学习状态最近邻回放（更便宜、无过拟合、能当所有后续模型的 floor/回归基线），且 L2 直接用公开 LingBot-VLA 2.0 UniBot LoRA，跳过「从零训练」。
+- vs 只做 mock：S0 使用官方 `example_env` 同款校验 + vendor PR #1 的 9 条测试 + 真实数据集观测回放（非零值 stub），三合一。
+
+**设计**：
+- **S0 契约三件套（D1）**：① 官方 `example_env` + `run_client` 5 步往返；② vendor `tests/test_conformance.py`（9 条，vendor 而非依赖未合并 PR）；③ 真实观测回放 mock（从 HF LeRobot 取一 episode，按 metadata 的 `obs_delta_indices`/`image_resize` 生成观测序列；另加 5 类泛化扰动开关）；通过判定：**9/9 + 5/5 + 零 NaN/形状错误 + reset 幂等**。
+- **S1 分数阶梯（D2–D3）**：
+  - **L0 零动作/保持**：只证明契约，不期望分；
+  - **L1 状态最近邻轨迹回放**：按 `observation.language` 选任务（提示词匹配/路由表），在当前 episode 内用归一化本体状态（双臂关节+夹爪+EE）在训练集中检索最近帧，回放其后 T 步动作 chunk（重叠窗口/相位对齐可选）；无学习、CPU、毫秒级；目标是拿**非零步骤分**并暴露阶段对齐/夹爪量纲问题；
+  - **L2 公开 LoRA 基线**：部署 LingBot-VLA 2.0 UniBot LoRA（需按卡面转换动作空间/norm_stats，核验控制空间 joint 与动作定义；1 GPU 日预算）；
+  - **L3 我方 I1+I17+I5**：后续。
+  - 每次运行写最小 JSONL 遥测（obs 关键统计、action chunk、每步延迟、事件），首 slot 后转 MCAP（I14）。
+- **首 slot 纪律（D3 预约，见 I15）**：pre-flight 通过后，首个 slot 只跑「时序探针」：固定 5–10 个 episode/任务，记录 get_action 触发相对 chunk 执行的时间线、实际延迟、是否重叠、夹爪/相机反馈延迟；用最少的 slot 回答 E0-6a，不以分数为目标。
+- **验收（H16）**：72 h 内出 tag `mvp-v0` + 基线分数表 + 延迟分布 + 时序备忘；若 L1 得 0 分，也要定位到「契约/相位/动作语义」哪一层并修复。
+
+### 3.3 I16 v2 统计修正版（冻结基准与底座横评，P1）
+
+**为什么必须改**：D 版的「8 任务 × 20 eps；成功降 >2 pt 拒绝合并」在 17% 翻转率下是噪声门禁（20 eps 最小可信差 25.8 pt）；且 TabTabTab 与我们自己的数据都显示进度分更平滑、更早动、更适合日更。
+
+**修订设计**：
+1. **指标分层**：主指标 **progress/步骤分代理**（阶段得分点 + 夹爪接触/释放验证 + 子目标完成，连续值）；成功率为里程碑指标；辅助指标：双臂参与/手别一致性/handover 成功率、close-no-effect 率、chunk 边界 jerk、每步延迟 p50/p95。
+2. **样本量与设计**：三层——① **冒烟/日更**：8 任务 × 10–20 eps + 固定种子，只看确定性不变量与进度趋势（带 CI，不设成功硬门禁）；② **决策**：30 eps 初筛（进度差 + 成功 CI），**100 eps 或配对同种子** 对前二候选确认（成功率差 ≥12 pt 才判有效）；③ **核心子集**：4 任务 × 200 eps 作为最终回归集（可接受 8–10 pt 差）。每次比较记录版本哈希、模拟器 commit、种子集、样本量。
+3. **配对同种子（CRN）**：base/cand 用同一 episode 种子与初始状态；报告成对差异的 bootstrap CI 与 McNemar p 值；用实测翻转率估计所需 n，不达标只积累不判读。
+4. **任务分层**：单臂抓放（易）/精细接触（PlugCharger、PlugInEthernet、Unlock）/双臂与共享负载（FoldTowel、ZipUp、HangCup、ArrangeTestTubes）/长程与记忆（OrganizeTools、ToolboxStorage、SpellRobot）/干扰（5 类泛化）——保证套件有区分度且不偏科；每两周轮换 2 任务防过拟合套件。
+5. **外部口径校准**：① 用官方 flight/视频复刻 2 个场景（R2S-Eval 式），验证「回放进度 vs 官方步骤分」秩相关 ≥0.5；② 对照第三方 G1 榜（RoboColosseum 12%/21%）与 TabTabTab（31.6%/52.1）检查我们的绝对分数是否离谱；③ 用公开 LingBot LoRA 作锚点模型。
+6. **门禁**：确定性不变量（契约 9/9、形状/dtype、NaN、reset 幂等、延迟 p95 <900 ms）100% 硬门禁；进度分回归按成对 CI 判；成功率只在满足功效的 n≥100 时判；注入回归样本测试门禁本身（注入大退化 ≥15 pt 应 100% 检出；注入 5 pt 不应声称可检）。
+
+### 3.4 I1/I5 深化：子任务编排 + two-clock 计划缓存
+
+- **I1 Subask Orchestrator**：阶段标签从「接触事件/夹爪 FSM」生成（不用百分位硬切）；把 32 任务统一映射到可跨任务共享的子任务短语（reach/grasp/lift/move/insert/rotate/place/release/hold-stabilize/…，动作对象由任务模板补全）；用轻量 VLM/分类器做 2 Hz 慢编排；**单独训练「完成判定」头**（输入当前相机+本体+当前子任务+进度历史，输出 done/not-done；用 found34 的接触事件与人工阶段边界监督）；主策略接收子任务短语；干预/异常（I8/I17）触发重规划或暂停。对齐 TabTabTab：选对步骤 93.7% 已够，真正要攻的是完成判定（17%→90%）。
+- **I5 two-clock plan cache**：内部规划 `T_plan`（如 32 步，~1 s），metadata 声明 `action_chunk_size = T_serve`（如 16 步，~0.5 s）；每两次请求复用缓存（模型推理一次，缓存服务一次）；若新观测与预测偏差超阈（SSIM/本体/夹爪宽度），丢弃缓存并重推理；绝不返回基于过期观测的关键接触动作。E0-6a 只需确认「chunk 执行后重询」与「机器人 hold 语义」；TabTabTab 已给出 16-of-32 的现场可行性。
+- **I12 收窄**：微抖动交给官方 IK 滤波；我方只处理 chunk 边界、跨 chunk 速度连续、接触相位速度上限与 gross reversal；避免过平滑造成插入/旋拧滞后。
+
+## 4. 关键伪代码
+
+### 4.1 I17 双臂状态审计（E0-13，只读 parquet）
 
 ```python
-# 4.1 E0-12 配方小网格（只跑代表性任务，避免算力被超参吞噬）
-GRID = dict(rank=[8,16,32], targets=["qv","all_linear"],
-            quant=["bf16","4bit"], variant=["lora","dora"])
+def bimanual_profile(ep):
+    L, R = ep["left_arm"], ep["right_arm"]          # (T,7) joint states, 30 Hz
+    gl, gr = ep["left_gripper"][:,0], ep["right_gripper"][:,0]  # open≈5.5, close≈0
+    mL, mR = speed(L) > V_EPS, speed(R) > V_EPS
+    cL, cR = gl < CLOSE_THR, gr < CLOSE_THR
+    handover, give_t, take_t = detect_takeover(cL, cR, mL, mR)  # L holds→opens as R closes (or reverse)
+    support = classify_support(ep)   # one arm quasi-static/held while other manipulates
+    return dict(
+        co_move=float((mL & mR).mean()),
+        dual_hold=float((cL & cR).mean()),
+        handover=handover,
+        support_ratio=support.ratio,
+        bias=float(mR.mean() - mL.mean()),
+        roles=support.roles,  # e.g. ("support_L","manipulate_R")
+    )
 
-def peft_recipe(base, data, cfg):
-    if cfg.quant == "4bit":                      # QLoRA: 4-bit 冻结底座
-        model = load_4bit(base, compute_dtype=bf16)
-    else:
-        model = load_bf16(base)
-    for p in model.parameters(): p.requires_grad_(False)
-    adapter = LoraConfig(r=cfg.rank, target_modules=targets(cfg.targets),
-                         use_dora=(cfg.variant == "dora"))
-    model = get_peft_model(model, adapter)
-    assert trainable_ratio(model) <= 0.02          # ρ 门禁
-    train(model, data)
-    return model                                    # 单卡 24 GB 内完成
-
-# 4.2 适配器库路由（按 chunk，不逐 step）+ 合并
-def route_adapter(obs, instr, router, bank):
-    p = router(obs, instr)                          # I1 阶段头/I11 路由
-    if p.max() < CONF_TH: return bank["shared"]     # 低置信回退
-    return [bank[k] for k in topk(p, 2)]            # 最多 top-2
-
-def deploy_merge(base, active, method="ties"):
-    merged = merge_adapter_weights(base, active, method)  # 离线一次性
-    assert latency(merged) <= 1.05 * latency(base)  # E0-15 门禁
-    assert action_divergence(merged, base)["eval"] <= 0.02  # 合并差异检查
-    return merged
+def bimanual_subset(profiles, tasks):
+    return [t for t in tasks if profiles[t].co_move > 0.15
+            or profiles[t].handover or profiles[t].support_ratio > 0.15]
 ```
 
-### 3.2 I17 Multilingual Instruction Canonicalization & Paraphrase-Consistency Adapter（多语言规范化，P2，探针前置）
-
-**直觉**：如果官方评测用英文、数据里却有中文或不同措辞，或任务描述在阶段间变化，策略可能因「措辞」而非「视觉」失败。先做一个**探针**测策略是否真的在用指令；若在用，则离线规范化到统一模式，训练时用中英/改写对做增广和一致性约束；若根本不用，就停止投入，省下算力。
-
-**严谨定义**：规范化 $C(l)=(\text{task},\text{subtask},\text{objects},\text{spatial},\text{constraints})$；等价对 $(l,l')$ 满足 $C(l)=C(l')$；一致性差异 $D_\pi(l,l')=\mathbb E_x\,d(\pi(\cdot\mid x,l),\pi(\cdot\mid x,l'))$。留出改写（未参与训练）单独评估。
-
-**设计（四步，月/周级）**：
-1. **E0-13 探针（先做，不做模型训练）**：读官方数据/README 的指令字段与示例（确认是否多语言/是否有改写）；对每个底座测：指令消融（空指令/随机指令）、同一指令 8 组改写（同语言）× 中英互译的 $D_\pi$ 与成功率差；输出「指令使用度」报告。若指令消融成功率和 $D_\pi$ 都不显著，**I17 降为诊断项**。
-2. **离线规范化**：基于任务模板和受控词表（颜色/形状/左右/对象名）实现确定性 $C$；LLM/翻译只用于训练期生成候选改写与翻译，产出经回译+LaBSE+人工抽检三方核验；**不进入提交服务热路径**。
-3. **训练期增广与一致性正则**：对等价对 $(l,l')$，在冻结底座上训练 `Δ_lang` 或并入 `Δ_shared`，损失
-   $$\mathcal L=\mathcal L_{\text{action}}(\pi_\phi(x,l),a)+\mathcal L_{\text{action}}(\pi_\phi(x,l'),a)+\lambda\,\mathcal L_{\text{cons}}\big(\pi_\phi(x,l),\pi_\phi(x,l')\big),$$
-   其中 $\mathcal L_{\text{cons}}$ 只施加在**语义等价**对上（避免把目标物/左右关系洗掉）；改写集合按 task 分层拆分 train/held-out。
-4. **部署**：推理只使用规范化后的单一规范提示（语言由底座最强语言决定，E0-13 实测），无翻译、无语言检测分支；多语言能力体现为训练期鲁棒性与评测期对官方措辞变体的不变性。
-
-**落地步骤**：探针 0.5–1 天（W1 与 E0-12 并行）；若 H15 有信号，则规范化器+增广+`Δ_lang` 训练 2–3 天（W3）；否则只保留规范化器与探针报告。
-**门禁（H15）**：留出改写/跨语言成功率下降 ≤2 pt（相对规范提示）；训练开销增加 ≤15%；若探针显示指令不敏感则直接修剪。
-**风险**：翻译/改写改变空间语义 → 受控词表+回译+LaBSE+人工抽检，只对确证等价的对施加一致性损失；策略忽略指令 → 探针先验、失败即停。
+### 4.2 I17 运行时协调层（per-arm FSM + 跨臂门控）
 
 ```python
-# 4.3 规范化 + 语义等价对生成（全部离线）
-CANON = {"red":"red", "红色":"red", "左":"left", "left":"left", ...}  # 受控词表
-def canonicalize(l):
-    s = parse_instruction(l)                    # 任务/阶段/对象/空间关系
-    return (s.task, s.subtask, [CANON[o] for o in s.objects], CANON[s.spatial], s.constraints)
+class ArmFSM:
+    IDLE, APPROACH, CLOSE, VERIFY, HOLD, CARRY, RELEASE, FAULT = range(8)
 
-def build_paraphrase_pairs(instructions, heldout_tasks):
-    pairs = []
-    for l in instructions:
-        for l2 in paraphrase_zh_en(l):           # 同义改写+中英互译
-            if C := canonicalize(l) == canonicalize(l2):  # C(l)==C(l2)
-                if labse(l, l2) >= 0.90 and backtrans_eq(l, l2):
-                    pairs.append((l, l2, canonicalize(l)))
-    return split_by_task(pairs, heldout_tasks)   # 留出改写不进训练
+    def update(self, arm, obs, cmd_chunk, calib):
+        grp_state = obs[f"{arm}_gripper"][0]
+        close_cmd = cmd_chunk[f"{arm}_gripper"][0, 0] < calib[arm]["close_thr"]
+        if self.s == self.CLOSE and close_cmd and abs(grp_state - self.prev_w) < EPS_W:
+            self.stall += 1
+            if self.stall >= calib[arm]["stall_k"]:
+                self.s = self.FAULT                  # close-no-effect: 空抓/卡阻/硬件故障
+        elif self.s == self.VERIFY and grp_state <= calib[arm]["held_w"]:
+            self.holds += 1
+            self.s = self.HOLD if self.holds >= calib[arm]["verify_k"] else self.s
+        return self.s
 
-# 4.4 一致性正则（只训适配器，不训底座）
-def consistency_loss(policy, x, l, l2, a, lam=0.1):
-    p1 = policy.logits(x, l);  p2 = policy.logits(x, l2)
-    return ce(p1, a) + ce(p2, a) + lam * sym_kl(p1.detach(), p2)
+class BimanualCoordinator:
+    """Base on any policy; modifies chunk minimally; zero retrain for v0."""
+    def __init__(self, policy, profile, i1_subtask):
+        self.policy, self.profile, self.subtask = policy, profile, i1_subtask
+        self.fsm = {"L": ArmFSM(), "R": ArmFSM()}
+
+    def act(self, obs):
+        chunk = self.policy.get_action(obs)          # (T, ...) raw chunk
+        roles = resolve_roles(self.profile, self.subtask, obs)  # e.g. support="L", manipulate="R"
+        for arm in ("L", "R"):
+            self.fsm[arm].update(arm, obs, chunk, self.profile.calib[arm])
+        ev = []
+        # 支撑臂未验证抓持 → 冻结操作臂的接触/搬运关键段（保留接近与手臂稳定）
+        s = roles.support
+        if s and self.fsm[s].s not in (ArmFSM.HOLD, ArmFSM.CARRY):
+            chunk = freeze_manip_arm(chunk, roles.manipulate); ev.append("support_not_held")
+        # handover：giver 保持 HOLD，直到 receiver VERIFY/HOLD 才允许放开
+        if roles.handover:
+            if self.fsm[roles.giver].s == ArmFSM.HOLD and self.fsm[roles.receiver].s != ArmFSM.HOLD:
+                chunk = hold_arm(chunk, roles.giver); ev.append("handover_wait")
+        # FLT：close 无宽度变化 → 重试闭合/抬升或切换角色（不返回陈旧力命令）
+        for arm in ("L", "R"):
+            if self.fsm[arm].s == ArmFSM.FAULT:
+                chunk = recover_close(chunk, arm, attempt=self.retry[arm]); ev.append(f"fault_{arm}")
+        # release 前验证：目标承接（另一臂 HOLD 或接触到终态区域）
+        if roles.release_arm and not target_secured(obs, roles):
+            chunk = hold_arm(chunk, roles.release_arm); ev.append("release_blocked")
+        return clip_chunk_to_limits(chunk), ev
 ```
 
-## 4. 关键伪代码：与既有系统的接线
-
-### 4.1 I16 基准增加 PEFT 维度与改写诊断
+### 4.3 I18 72h MVP 契约与分数阶梯
 
 ```python
-def run_suite_with_peft(policy_factory, suite=FREEZE):
-    recs = []
-    for t in suite.tasks:
-        for ep in range(suite.n_eps):
-            obs = mockfarm.reset(task=t, ep=ep, seed=hash2(suite.seed, t, ep))
-            p = policy_factory(t)                      # 已载入合并后的适配器
-            traj = rollout(mockfarm, p, deadline_s=180)
-            recs.append(dict(task=t, ep=ep,
-                success=traj.success, step_proxy=step_score(traj),
-                rev_rate=fingerprint.rev(traj.actions),
-                jerk=fingerprint.jerk(traj.actions),
-                lat_p95=traj.latency_p95,
-                # 新增诊断项（不设硬门禁直到 H15 成立）
-                prompt_consistency=prompt_probe(p, t, heldout_paraphrases)))
-    return report(recs)
+MVP_ACCEPT = dict(conformance="9/9", roundtrip="5/5", nan=0, shape_errors=0,
+                  reset_deterministic=True, latency_p95_ms=900)
 
-def ci_gate_e(cur, prev, gates=GATES):
-    fails = [k for k, v in gates.items() if violated(cur, prev, k, v)]
-    if cur["adapter_merge_diff"] > 0.02: fails.append("merge_diff")
-    if cur["trainable_ratio"] > 0.02:   fails.append("peft_ratio")
-    benchlog.append(version=GIT_SHA, adapter_cfg=CUR_ADAPTER, report=cur, fails=fails)
-    return not fails
+def run_mvp_gates(policy_factory, repo_root):
+    run(f"{repo_root}/tests/test_conformance.py")           # vendor PR#1 (unmerged): stdlib 9 tests
+    run(f"{repo_root}/example/run_client.py", n_steps=5)    # official stub + latency report
+    ok = replay_case = run_replay(
+        policy_factory, dataset="unitreerobotics/G1_Dex1_ColorArrangement",
+        obs_mode="real_frames", perturb=["position", "distractor", "background"],
+        max_steps=50)
+    return report(MVP_ACCEPT, ok, replay_case)
+
+# Score ladder — L1: non-learned nearest-state phase replay (CPU, ms/chunk)
+class StateNNReplay:
+    def __init__(self, task_demos, norm_stats, chunk=8):
+        self.index = build_episode_index(task_demos)        # per task, all frames (state only)
+        self.norm, self.chunk = norm_stats, chunk
+
+    def reset(self):
+        self.task = None; self.cursor = 0
+
+    def get_action(self, obs):
+        if self.task is None:
+            self.task = route_by_language(obs["observation.language"])   # 32-task phrase router
+        q = normalize(extract_state(obs), self.norm)
+        ep, j = self.index[self.task].nearest(q)             # state-space NN; add visual hash if available
+        T = min(self.chunk, len(ep.actions) - j)
+        a = ep.actions[j:j + T]                              # recorded joint/ee actions, Dex1 cmd range
+        return pad_chunk(a, self.chunk, last=ep.actions[j + T - 1])
 ```
 
-### 4.2 E0-9 底座横评（复用 D 的四底座，统一 PEFT 配方）
+### 4.4 I16 v2 统计门禁（按实测功效）
 
 ```python
-SUBSTRATES = ["UnifoLM-VLA-0", "MolmoAct", "WALL-OSS-1.0", "DreamZero"]
-def substrate_sweep(suite=FREEZE, recipe=E0_12_BEST):
-    out = {}
-    for base in SUBSTRATES:
-        check_license(base)                      # E0-9 逐项 license 核验
-        p = peft_recipe(base, OFFICIAL_SUBSET, recipe)
-        out[base] = dict(
-            four_metrics=run_suite_with_peft(p, suite),
-            instruct_probe=e0_13_probe(p),       # 语言/改写敏感性 + 指令消融
-            vram_peak_gb=p.vram_peak, lat_p95=p.lat_p95)
-    return rank_by(out, veto=["license_ok"])     # I1 底座决策
+POWER_TABLE = {20: 25.8, 30: 21.1, 50: 16.3, 100: 11.5, 200: 8.2}  # pt, 5% alpha / 80% power
+def gate_ci(cur, prev, metric, n_eps, paired=False):
+    if metric in DETERMINISTIC:                     # conformance, schema, nan, reset, latency p95
+        return cur[metric] <= thresh[metric]       # 100% hard gate
+    if metric == "progress":                       # continuous, bootstrap paired CI
+        d, lo, hi = paired_delta(cur, prev, n_eps, paired=paired)
+        return not (hi < 0 and abs(d) > 0.03)      # 只拦有 CI 支持的退化
+    if metric == "success":
+        if n_eps < 100 and not paired:             # 20 eps cannot see <25.8 pt
+            return True                            # 只记录不判读
+        return not (paired_mcnemar(cur, prev) and effect_pt(cur, prev) >= POWER_TABLE.get(n_eps, 12))
 ```
 
 ## 5. 实验设计与门禁（增量 E）
 
-### 5.1 阶段 0 增补（第 1–2 周）
+### 5.1 0–3 天（MVP）与第 1 周
 
 | 编号 | 内容 | 产出 | 通过标准 |
 |---|---|---|---|
-| E0-12（新） | PEFT 配方小网格（1–2 代表底座、2 任务、rank/模块/量化/DoRA + 全参对照） | 配方表+显存/耗时曲线 | PEFT ≥95% 全参或差距 ≤5 pt；ρ≤2%；单卡 24 GB |
-| E0-13（新） | 指令探针：数据/README 指令字段核实；空/随机指令消融；8 改写×中英互译的 $D_\pi$ 与成功率 | 指令敏感性报告 | 测出是否指令敏感；给出 I17 去留结论 |
-| E0-14（新） | 适配器库：共享 vs 技能×4–8、oracle vs 预测路由、Task Arithmetic/TIES 合并干扰矩阵（8 任务冻结套件） | 干扰矩阵+路由增益报告 | 组合留出 ≥+3 pt（oracle）；预测回收 ≥80%；干扰 ≤2 pt |
-| E0-15（新） | 合并部署延迟/动作差异回归 | 合并回归报告 | 延迟开销 ≤5%；动作分布差异 ≤阈值 |
-| E0-6a/E0-9/E0-10/E0-11 | 沿用迭代 D（chunk 时序、底座横评、pre-flight 注入、LeRobot↔MCAP） | 同 D | E0-9 统一改为 PEFT 配方 |
+| E0-12 / I18（D1–D3） | 契约三件套（example_env+run_client+vendored 9 tests）+ L1 状态最近邻回放 + L2 公开 LoRA 部署 + 首 slot 预约 | `mvp-v0` 标签、基线分数表、延迟报告 | H16：9/9、5/5、零 NaN、p95<900 ms、L1 ≥1 任务非零分、L2 1 GPU 日内可服务 |
+| E0-13（D4–D5） | 32 任务状态级双臂画像（co_move/dual_hold/handover/support/bias） | `coordination_profile.json` + bimanual 子集 + 图谱 | 覆盖 32/32；≥5 任务达双臂阈值；抽样人工核验 ≥80% |
+| E0-14（W1） | I17 运行时层回放测试（found34 审计任务 + 32 任务飞行/演示回放） | 回放拦截报告 | 拦截 ≥50% 目标失败；误干预 ≤5% |
+| E0-6a（首 slot） | 时序探针：chunk 执行 vs 重询时间线、实际延迟、hold 语义 | 时序备忘录 + I5/I12 参数 | 语义定论；含是否流水线的现场证据 |
+| I16 v2（W1） | 套件重建（30 eps 初筛 + 100 eps 确认 + 4×200 核心）+ 配对种子 + 进度代理 | 套件 v2 + CI 管道 | 注入 ≥15 pt 退化 100% 检出；5 pt 不误报；进度 CI 稳定 |
 
-### 5.2 阶段 1 门禁（第 2–4 周）
+### 5.2 阶段 1 门禁（第 2–4 周，回放/mock 口径）
 
-- **H15（I17）**：见想法区 §3.3；不成立→修剪为诊断项，不进入 I1 主干。
-- **H16（I18）**：见想法区 §3.3；任一失败→回退全参仅用于终版并记录容量缺口。
-- H1–H14 门禁全部维持（迭代 B/C/D §5）。
+- **H15（I17）**：数据审计阈值达标；拦截 ≥50%/误干预 ≤5%；双臂子集步骤分代理 +≥5 pt；过程指标与步骤分代理 Spearman ≥0.5。
+- **H16（I18）**：见上；若首 slot 前未完成则冻结其他真机试验。
+- **H13'（I16）**：≥3 底座进度区分度 ≥10 pt（30 eps 初筛/100 eps 确认）；可比处 Spearman ≥0.5；确定性门禁 100%。
+- **H14（I5）**：two-clock 缓存命中率 ≥70%、命中延迟 <50 ms、偏差超阈必重算、零过期关键接触动作。
+- H11/H12 与 H1–H10 沿用（H12 pre-flight 加入「双臂夹爪命令-观测一致性」检查项）。
 
 ### 5.3 阶段 2 真机（第 4–8 周）
 
-- 适配器库与合并版本进入 I15 pre-flight：pre-flight 除 D 的五项外，增加**提示/语言指纹**（记录官方评测看到的指令措辞与语言；若官方提示形态与预期不符，触发预注册检查而非临时改模型）。
-- 若 E0-13 证实指令存在语言/措辞变化，则首个 slot 预注册一个「规范提示 vs 原始提示」小切片；若否，不在 slot 浪费语言实验。
-- I12/I8/I13 真机判读继续遵循 D 的配对交错与预注册功效协议。
+- 首 slot = 时序探针；其后所有 slot 走 I15：pre-flight → 预注册 A/B（配对交错、按实测翻转率功效定 n：双臂/接触类优先用进度分数与 100 eps 口径）→ 干扰/手别切换剧本 → 全量留存 → 归因。
+- 关键对比：I1 子任务编排 on/off；I17 运行层 on/off；I5 缓存 on/off；I12 边界整形 on/off；I17 v1 动作头（若做）vs v0。
+- 官方 Runs/Leaderboard 上线后：立刻补齐头部反转率、双手任务分项、干扰崩溃率与延迟分布。
 
 ## 6. 资源、许可与时间表（增量 E）
 
 | 项目 | 需求 | 说明 |
 |---|---|---|
-| 计算 | E0-12：1–2 GPU 日；E0-13：0.5–1 GPU 日；E0-14：2–3 GPU 日；E0-9 由全参多卡降为单卡 PEFT 横评 | 相比 D 显著降本；全部在单卡 24 GB 预算内设计 |
-| 数据 | 官方 32 任务 LeRobot v3.0 子集；E0-13 指令改写集（离线生成+人工抽检 10%）；冻结套件自产 | 不依赖外网服务；翻译/改写生成须用本地模型或人工并记录来源 |
-| 许可 | PEFT Apache-2.0；bitsandbytes MIT（若用 QLoRA）；LoRA/DoRA 论文方法可复现；四底座 license 逐个核验；LeRobot Apache-2.0 | 提交镜像依赖清单在 D 基础上只增加必要项，需与 §规则核验 |
-| 时间 | W1：E0-12+E0-6a+I16 套件；W2：E0-13+E0-9(PEFT)+I12(a)；W2–3：I18 库+I1+I11；W3：E0-14/E0-15（若 I17 成立同步）；slot 前一周：I15；W3 起：I5；W2–6：I13 LoRA-RL | 每阶段门禁见 §5 |
+| 数据 | 32 任务 parquet 状态列（E0-13，只读，签名/哈希留证）；TabTabTab/found34 公开报告；数据集许可 Apache-2.0 | E0-13 不需下载视频即可跑；E0-14 需小型飞行/演示回放 |
+| 计算 | I18：L0/L1 纯 CPU；L2 1 GPU 日；E0-9 两阶段：初筛 30 eps（4 底座 × 8 任务）+ 确认 100 eps 前二（约 3–6 GPU 日，视 sim 吞吐）；I17 v0 CPU；v1 训练 1–2 卡 2–3 周 | 公开 LoRA 显著降低底座试错成本；不再为 20 eps 噪声跑大工程 |
+| 许可 | 官方模板/PR #1 测试无额外许可（vendor 保留出处）；LingBot-VLA 2.0/Apache-2.0（HF 卡）；found34 仓库数据仅作分析参考，不混训；mcap Apache-2.0；Isaac Sim EULA 沿用 | L2 部署前逐项核验 base model 与 LoRA 许可 |
+| 时间 | D1 契约、D2 L1、D3 L2+首 slot 预约；D4–D5 E0-13；W1 E0-14+I16 v2；W2 E0-6a 定稿+E0-9 初筛+I1 阶段标签；W2–3 I1/I11；首 slot 前 I15；W3 I17 v0 上真机观察；W4 I17 v1 决策；并行 I9/I14 最小版 | 每步门禁见 §5 |
 
 ## 7. 风险登记（增量 E）
 
 | 风险 | 影响 | 应对 |
 |---|---|---|
-| PEFT 容量不足（LoRA 学得少） | 成功率低于全参 | E0-12 设全参对照；差距 >5 pt 时仅终版全参兜底并记录原因；先试 DoRA/全线性/更高 rank |
-| 技能/阶段路由错误 | 用错适配器导致灾难性动作 | 按 chunk 路由、低置信回退 `Δ_shared`；oracle vs 预测路由门禁；slot 预注册对比 |
-| 适配器合并相互干扰 | 合并后某任务退化 | E0-14 干扰矩阵 ≤2 pt；TIES/任务算术；逐适配器回归；保留未合并调试模式 |
-| 合并/未合并推理开销 | 延迟 p95 恶化触碰 §6 可信度 | 部署一律合并；E0-15 延迟门禁 ≤5%；未合并只用于离线 |
-| 指令探针无信号（策略忽略语言） | I17 投入浪费 | E0-13 先做；$D_\pi$ 近零或消融无差异即修剪为诊断项 |
-| 翻译/改写改变空间语义 | 训练噪声、错误一致性约束 | 受控词表+回译+LaBSE 0.90+人工抽检；只对确证等价对施加一致性损失；留出改写评测 |
-| 热路径偷渡翻译/LLM | 违反架构原则、延迟爆炸 | 规范化纯离线；CI 检查提交镜像依赖与运行时调用 |
-| QLoRA 4-bit 精度下降 | 成功率掉点 | E0-12 与 bf16 LoRA 对照；差距 >2 pt 则不用量化训练 |
-| 适配器库过拟合/泄漏 | 基准虚高 | 冻结套件+留出改写+按任务留出组合；套件轮换（沿用 I16） |
+| manifest「both」低估扶稳型双臂 | 误判双臂任务范围 | E0-13 用关节速度共激活/support 状态补足；抽样人工核验；以子任务语义补角色先验 |
+| I17 门控误打断正常策略 | 分数反降 | 回放先验证误干预≤5%；门控只作用于关键接触段且最小改动；一键 bypass；先只对双臂子集启用 |
+| 手别/角色先验过拟合数据偏置 | 换手/未见物品泛化更差 | 角色条件允许多候选（L/R/either）；只在任务语义允许时做镜像；评估加手别切换剧本 |
+| 100 eps 套件成本过高 | 迭代变慢 | 两阶段（30 筛+100 确认）+ 配对同种子降方差；日更只用进度与确定性指标 |
+| 配对同种子仍被仿真非确定性污染 | 功效高估 | 实测翻转率并回写功效表；记录模拟器 commit；必要时提高 n 或改看进度 |
+| L1 状态最近邻回放得 0 分 | 基线价值受质疑 | 先按语言路由到单任务+相位对齐；灰度到 2–3 个易任务；把它当「契约/量纲诊断器」而非性能方案 |
+| L2 公开 LoRA 动作空间/许可不匹配 | 部署失败或不能用于提交 | 先核对 joint/EE 控制空间、norm_stats、动作定义与许可；不匹配则只作离线参考 |
+| TabTabTab 的 sim-mix 不迁移 / RL 无增益 | I13/I6 浪费算力 | 门禁制：E0-8 sim-real 通过前不投 RL；I6 维持 P2 |
+| 2 Hz 慢编排成为新延迟瓶颈 | 步骤切换慢/卡死 | 完成判定轻量化（小分类器/规则兜底）；orchestrator 与 I5 缓存解耦；超时默认继续当前子任务 |
+| 只模仿结果分布导致手别错误被终态成功掩盖 | 泛化场景掉分 | I16 加双臂过程指标；I15 剧本加「强制手别/位置翻侧」；HuGEM 式对照评估 |
 
-## 8. 本轮押注（一句话）与最大风险
+## 8. 本轮押注（一句话）
 
-**本轮最值得押注的创新点：I18「PEFT-First 适配栈」——用冻结底座 + 低秩适配器库（共享+技能/阶段+合并部署）把 E0-9 四底座横评、I16 版本门禁、I1 主押注与 I13 恢复专家统一到单卡小时级可证伪实验；I17「多语言指令规范化+改写一致性」作为探针前置的条件项，成立才投入、不成立即修剪。**
-
-**本轮最大风险（一句话）**：多语言与 PEFT 都是效率/鲁棒性杠杆而非直接得分杠杆，若 E0-13 探针显示指令不影响策略且 E0-12 显示 PEFT 容量不足，则本轮新增投入可能只提升迭代速度而换不来榜单提升。
+**本轮最值得押注的创新点：I17「双臂角色-接触协调层（BRCC）」——用状态级审计证实公开数据的单手偏置（1.3% 同时双手闭合、15 右/7 左主导、10 任务无闭合检出），以零重训的 per-arm 接触 FSM + 跨臂门控 + handover 原语先拿到回放拦截证据（H15），再用 I18 的 72h MVP 契约/分数阶梯与 I16 v2 的统计修正（100 eps/配对种子/进度主指标）把它变成可测、可复现、可真机验证的独立增益；I1 的子任务编排与 I5 的 two-clock 缓存仍是最快的通用分数杠杆。**
 <!-- ARTIFACT:END -->
