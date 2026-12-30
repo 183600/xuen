@@ -1,0 +1,69 @@
+==============================================================================
+FUSE-Flex-GNN (Round 1 / after Geo-Flex-GNN R7)
+==============================================================================
+source envs: ['S0_nominal', 'S1_lidar_degrade', 'S2_depth_degrade', 'S3_prior_stale']
+target envs: ['T0_multi_bias', 'T1_stale_prior', 'T2_dropout_clutter', 'T3_new_robot', 'T4_missing_two', 'T5_missing_noisy', 'T6_lidar_dropout', 'T7_missing_stale']
+reliability logit model weights: [4.661 4.319 3.797 7.5  ]
+static source reliability: [0.901 0.963 0.766 0.776]
+
+[1] Unlabeled target reliability prediction (mean rho over 20 scenes)
+  S0_nominal           true=[1.   1.   1.   0.76] pred=[0.99 0.98 0.99 0.77] MAE=0.013
+  S1_lidar_degrade     true=[0.59 1.   1.   0.76] pred=[0.74 0.98 0.98 0.77] MAE=0.050
+  S2_depth_degrade     true=[1.   0.87 1.   0.76] pred=[0.98 0.93 0.98 0.74] MAE=0.030
+  S3_prior_stale       true=[1.   0.99 0.07 0.75] pred=[0.94 0.94 0.16 0.64] MAE=0.080
+  T0_multi_bias        true=[0.49 0.85 1.   0.47] pred=[0.65 0.89 0.96 0.32] MAE=0.100
+  T1_stale_prior       true=[1.   0.99 0.05 0.75] pred=[0.94 0.94 0.11 0.65] MAE=0.067
+  T2_dropout_clutter   true=[0.62 0.64 0.15 0.55] pred=[0.54 0.57 0.33 0.24] MAE=0.159
+  T3_new_robot         true=[1.   1.   1.   0.76] pred=[0.99 0.98 0.99 0.77] MAE=0.013
+  T4_missing_two       true=[1.   0.06 0.06 0.76] pred=[0.98 0.05 0.05 0.82] MAE=0.022
+  T5_missing_noisy     true=[0.99 0.06 0.06 0.74] pred=[0.97 0.05 0.05 0.75] MAE=0.009
+  T6_lidar_dropout     true=[0.06 1.   1.   0.76] pred=[0.05 0.98 0.98 0.79] MAE=0.015
+  T7_missing_stale     true=[0.07 0.99 0.09 0.75] pred=[0.05 0.83 0.52 0.47] MAE=0.222
+
+[2] Edge-level generalization (threshold calibrated on source val to FPR<=5%)
+policy                        AUROC    FPR    TPR     F1  pathSucc
+------------------------------------------------------------------
+B0 LiDAR-only                 0.890  0.020  0.615  0.656     0.285
+B1 mean fusion                0.958  0.013  0.543  0.645     0.230
+B2 static weighted            0.950  0.012  0.513  0.611     0.195
+B3 static DS+temper           0.973  0.015  0.629  0.733     0.260
+FUSE-Flex (full)              0.970  0.031  0.796  0.831     0.435
+FUSE-Flex (no gate)           0.971  0.032  0.800  0.835     0.440
+Abl. no conflict temper       0.971  0.030  0.797  0.831     0.425
+Oracle fusion                 0.984  0.039  0.869  0.897     0.510
+
+[3] Per-target detail (FUSE-Flex full, kappa=0.80)
+env                   AUROC    FPR    TPR     F1  found   succ nFeas
+T0_multi_bias         0.989  0.035  0.883  0.924  0.440  0.360    25
+T1_stale_prior        0.991  0.059  0.950  0.944  0.720  0.360    25
+T2_dropout_clutter    0.836  0.000  0.093  0.170  0.000  0.000    25
+T3_new_robot          0.997  0.006  0.886  0.925  0.640  0.600    25
+T4_missing_two        0.994  0.034  0.947  0.957  0.720  0.600    25
+T5_missing_noisy      0.991  0.054  0.940  0.952  0.800  0.720    25
+T6_lidar_dropout      0.994  0.050  0.958  0.952  0.680  0.440    25
+T7_missing_stale      0.968  0.010  0.710  0.825  0.440  0.400    25
+
+[4] Per-target AUROC / TPR comparison
+env                     B0 LiDAR-only   B3 static DS+t   FUSE-Flex (ful    Oracle fusion
+T0_multi_bias              0.97/0.76       0.99/0.90       0.99/0.88       0.99/0.91
+T1_stale_prior             0.99/0.92       0.99/0.90       0.99/0.95       0.99/0.95
+T2_dropout_clutter         0.93/0.45       0.94/0.38       0.84/0.09       0.92/0.38
+T3_new_robot               1.00/0.88       1.00/0.86       1.00/0.89       1.00/0.88
+T4_missing_two             0.99/0.95       0.94/0.25       0.99/0.95       0.99/0.96
+T5_missing_noisy           0.99/0.97       0.96/0.38       0.99/0.94       0.99/0.96
+T6_lidar_dropout           0.61/0.00       0.99/0.79       0.99/0.96       0.99/0.95
+T7_missing_stale           0.64/0.00       0.98/0.57       0.97/0.71       1.00/0.96
+
+[5] Ablation: uncertainty gate kappa (FUSE-Flex, target macro average)
+  kappa= 0.0 AUROC=0.971 FPR=0.032 TPR=0.800 pathSucc=0.440
+  kappa= 0.8 AUROC=0.970 FPR=0.031 TPR=0.796 pathSucc=0.435
+  kappa= 1.6 AUROC=0.969 FPR=0.031 TPR=0.792 pathSucc=0.425
+  kappa= 3.2 AUROC=0.968 FPR=0.030 TPR=0.787 pathSucc=0.425
+  kappa= 4.8 AUROC=0.966 FPR=0.028 TPR=0.778 pathSucc=0.405
+
+[6] Fusion occupancy Brier error on target envs
+  LiDAR-only           MAE=0.1883
+  mean                 MAE=0.2106
+  static weighted      MAE=0.2070
+  FUSE-Flex            MAE=0.0542
+  oracle               MAE=0.0409

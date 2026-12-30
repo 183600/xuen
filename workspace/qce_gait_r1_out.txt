@@ -1,0 +1,27 @@
+=== 1. 配对 CRN vs 独立 A/B 的优势方差 (m=6, 200 trials) ===
+Var_paired=0.01617  Var_indep=0.08173  reduction=80.2%
+
+=== 2. 主对比实验 (300 地形上下文, robot=unit-quadruped) ===
+policy                                acc   regret  rollouts
+B0 PriorGreedy (0 rollout)          0.810   0.0121      0.00
+B1 Naive A/B (indep, B=24)          0.747   0.0190     24.00
+B2 Paired fixed (B=24)              0.910   0.0072     24.00
+B3 Prior+Paired fixed (B=24)        0.907   0.0070     24.00
+B4 Q-CEG full                       0.930   0.0056     14.88
+B5 Q-CEG no-prior                   0.883   0.0075     20.08
+B6 Q-CEG no-racing                  0.940   0.0050     17.52
+B7 Q-CEG no-pairing                 0.853   0.0103     14.79
+
+=== 3. 配对差异检验 Regret(B2)-Regret(Q-CEG) ===
+mean_diff=0.0029 sd=0.0186 t=2.69 n=300
+
+=== 4. 噪声共享比例 rho 消融 (accuracy) ===
+rho=0.00  naive=0.713  paired=0.753  qceg=0.850
+rho=0.40  naive=0.733  paired=0.800  qceg=0.867
+rho=0.80  naive=0.747  paired=0.910  qceg=0.930
+rho=0.95  naive=0.760  paired=0.983  qceg=0.990
+
+=== 5. 四足形态迁移 (Q-CEG accuracy / regret) ===
+short-leg  leg=0.80 com=0.30 acc=0.923 regret=0.0059 cost=14.94
+unit       leg=1.00 com=0.35 acc=0.930 regret=0.0056 cost=14.88
+long-leg   leg=1.25 com=0.40 acc=0.927 regret=0.0055 cost=14.75
