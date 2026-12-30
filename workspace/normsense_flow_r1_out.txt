@@ -1,0 +1,38 @@
+======================================================================================================================
+NormSense-Flow (NSF, Round 1) prototype benchmark | social norms + commonsense reasoning
+======================================================================================================================
+paired deterministic episodes=700 | tasks=7 | traj_steps=16 | seed=20261230
+[calibration] CS rule precision=0.340 recall=1.000 | norm precedence: safety>consent>politeness>efficiency
+
+Variant                        Comp  Accept  Social     CS  Safe/1k  Clar%  PathX   Jerk     ms
+----------------------------------------------------------------------------------------------------
+B1 DFV (R8)                   0.879   0.317   0.577  0.691    74.29    0.0   1.84   4.94   14.3
+B2 NSF w/o Commonsense        0.940   0.664   0.966  0.691    50.00   23.0   1.74   1.25   16.4
+B3 NSF w/o SocialNorm         0.989   0.553   0.574  0.974    44.29   14.3   1.85   4.97   15.1
+B4 NSF w/o FlowGuidance       0.989   0.610   0.636  0.974    45.71   23.0   1.84   4.95   15.8
+B5 NSF w/o Clarification      0.840   0.794   0.883  0.974    10.00    0.0   1.59   1.12   17.2
+B6 NSF Full                   0.989   0.929   0.963  0.974    10.00   23.0   1.75   1.26   17.2
+
+NSF Full vs DFV(R8): Accept 0.317 -> 0.929 (+0.611) | Social 0.577 -> 0.963 | CS 0.691 -> 0.974 | Safe/1k 74.29 -> 10.00
+  clarification rate 23.0% | path overhead 1.75x | latency 17.2ms (30Hz budget 33.3ms)
+
+Per-task acceptable success (Full vs DFV) and norm/CS compliance (Full):
+Task                DFV Acc  NSF Acc  NSF Soc  NSF CS
+serve_food            0.520    0.960    0.960   1.000
+handover              0.180    0.930    0.970   0.960
+use_owned             0.280    0.890    0.950   0.930
+clear_table           0.470    0.930    0.930   1.000
+open_container        0.340    0.900    0.960   0.930
+shared_space          0.000    1.000    1.000   1.000
+ambiguous_goal        0.430    0.890    0.970   1.000
+
+Clarification gate sweep (tau proxy: higher tau -> fewer proactive queries):
+   tau   Accept  Norm&CS   Clar%
+  0.30    0.929    0.940    23.0
+  0.50    0.891    0.921    17.6
+  0.70    0.866    0.901    13.0
+  0.90    0.840    0.897     9.3
+  1.01    0.823    0.887     6.4
+
+wall-clock: 4.60s | seed=20261230
+note: all variants share identical scenes and sampling noise (paired comparison).

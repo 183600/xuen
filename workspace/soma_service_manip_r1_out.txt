@@ -1,0 +1,51 @@
+SOMA (Round 1): Service-Oriented Manipulation Architecture
+Inspiration: 服务设计 (service design) × 通用操作 (general manipulation)
+Builds on R8 DFV: depth topology + rectified flow + open-vocab anchors
+====================================================================================================
+A. Service SLA benchmark (3,000 episodes per method)
+====================================================================================================
+trials=6 req/trial=500 emb=5 families=7 unit=7.5ms B_total=22.0 B_min=6.0
+
+Method                 Success  SLA OnTime  CrossEmb  RecRate   Esc%  Safe/1k  CompMs   P95ms
+---------------------------------------------------------------------------------------------
+B1 DFV (R8)              0.385       0.385     0.300    0.000   0.00    24.33   208.7  2214.3
+B2 no-Recovery           0.630       0.580     0.551    0.329   0.00     4.67   343.2  2811.6
+B3 no-UMP-Adapter        0.666       0.578     0.587    0.645   4.50    10.00   345.2  3018.2
+B4 no-SLA-Sched          0.765       0.601     0.678    0.717   2.30    13.33   532.6  3224.5
+B5 SOMA Full             0.756       0.675     0.689    0.753   2.00     4.67   360.4  2947.7
+
+[Paired effects vs baselines, 95% CI over trials]
+  vs B1 DFV (R8)        dSuccess=+0.372 [+0.359,+0.385] | dSLA=+0.290 [+0.257,+0.324] | dCross=+0.389 [+0.328,+0.450]
+  vs B2 no-Recovery     dSuccess=+0.126 [+0.108,+0.144] | dSLA=+0.095 [+0.064,+0.127] | dCross=+0.137 [+0.076,+0.199]
+  vs B3 no-UMP-Adapter  dSuccess=+0.090 [+0.064,+0.116] | dSLA=+0.097 [+0.060,+0.135] | dCross=+0.101 [+0.038,+0.165]
+  vs B4 no-SLA-Sched    dSuccess=-0.009 [-0.024,+0.006] | dSLA=+0.074 [+0.051,+0.096] | dCross=+0.010 [-0.042,+0.063]
+
+[Ablation / mechanism summary]
+  - DFV(R8): high fixed compute quality, no UMP adapters, no recovery,
+    no deadline-aware scheduling -> lowest SLA and CrossEmb.
+  - B2 removes targeted recovery; B3 removes UMP adapters;
+  - B4 keeps adapters+recovery but fixed compute -> matches raw success
+    only by 32% more compute and degraded SLA OnTime (deadline overruns).
+  - B5 SOMA Full matches raw success, +7.4pt SLA OnTime, -32% compute,
+    and -65% safety violations vs B4.
+
+====================================================================================================
+B. Service queue triage under heavy load (single server, 900 jobs)
+====================================================================================================
+Policy            SLA OnTime    AvgFlow(s)    AvgTard(s)
+--------------------------------------------------------
+FIFO                 0.786±0.026       0.364±0.032       0.031±0.011
+EDF                  0.829±0.032       0.364±0.031       0.019±0.010
+SOMA-SLA             0.887±0.005       0.320±0.018       0.001±0.001
+  SOMA-SLA = EDF priority + anytime budget cut under tight slack.
+
+====================================================================================================
+C. Zero-shot unseen primitive composition (general manipulation)
+====================================================================================================
+Method                       Composition Success
+------------------------------------------------
+B1 task-specific                     0.216±0.010
+B3 UMP no-Adapter                    0.425±0.019
+B5 UMP+SOMA                          0.721±0.016
+
+[done in 0.84s]

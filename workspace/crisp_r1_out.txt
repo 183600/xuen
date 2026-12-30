@@ -1,0 +1,8 @@
+CRISP Round 1 — Character-consistent Real-time Interruptible flow Policy
+Characters=3 Embodiments=2 seeds/cell=60 control=100Hz deadline=10.0ms
+
+B1 DFV (R8)                    succ= 93.3 char= 43.4 temp= 54.3 xemb= 87.8 safe= 93.3 miss=100.0% NFE=14572.2 p99= 18.8ms jerk=   5.9
+B2 CRISP w/o Character         succ= 95.3 char= 58.3 temp= 59.0 xemb= 91.9 safe= 95.8 miss=  0.0% NFE=678.2 p99=  6.3ms jerk=   6.9
+B3 CRISP w/o Anytime           succ= 93.3 char= 84.2 temp= 54.9 xemb= 99.3 safe= 98.3 miss= 21.2% NFE=3383.8 p99= 19.0ms jerk=   9.1
+B4 CRISP w/o EventTrig         succ= 93.3 char= 84.3 temp= 55.2 xemb= 99.4 safe= 98.3 miss=  0.0% NFE=3179.7 p99=  6.5ms jerk=   8.0
+B5 CRISP Full                  succ= 93.3 char= 84.3 temp= 55.3 xemb= 99.3 safe= 98.3 miss=  0.0% NFE=677.3 p99=  6.3ms jerk=   8.2

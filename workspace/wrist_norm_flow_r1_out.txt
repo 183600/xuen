@@ -1,0 +1,15 @@
+WNF synthetic stress test: 480 episodes / config, seed=20261230
+config                             Succ   Safe   Norm  Interv PrivLeak  Discom  Lat(ms)   T(s)
+------------------------------------------------------------------------------------------------
+B1 DFV (R8)                       0.762  0.710  0.206   0.465    0.004   0.505     14.3   1.00
+B2 DFV + Wrist                    0.887  0.710  0.206   0.465    0.135   0.505     16.4   1.00
+B3 DFV + Norm (no shield)         0.762  0.992  0.810   0.073    0.004   0.065     14.3   1.00
+B4 WNF w/o ActiveView+Clarify     0.906  1.000  0.908   0.035    0.015   0.033     16.4   1.07
+B5 WNF Full                       0.929  1.000  0.929   0.027    0.015   0.042     19.8   1.15
+
+[WNF Full] clarify_rate=0.227, active_view_rate=0.440
+[WNF Full] elapsed mean=1.15s (budget=1.45s), latency=19.8ms
+
+Norm-mode posterior calibration (seed+7):
+  B3 DFV + Norm (no shield)        argmax_acc=0.479 ECE=0.046
+  B5 WNF Full                      argmax_acc=0.769 ECE=0.054
