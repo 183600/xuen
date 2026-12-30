@@ -1,0 +1,39 @@
+[data] train=1200 test_seen=300 test_unseen=300 ood=150
+{
+  "flat_seen": 1.0,
+  "flat_unseen": 0.16,
+  "attr_only_seen": 0.44,
+  "attr_only_unseen": 0.41333333333333333,
+  "exig_seen": 1.0,
+  "exig_unseen": 1.0
+}
+[weights attr] [4.77  4.978 4.698 4.338 4.776 4.874 4.204 4.234]
+[weights rel ] [5.034 5.098 5.259 5.256]
+{
+  "ExIG-FEC": {
+    "suff": 1.0,
+    "comp": 0.5744026278314489,
+    "size": 1.2533333333333334
+  },
+  "Full": {
+    "suff": 1.0,
+    "comp": 0.8126707631899174,
+    "size": 5.566666666666666
+  },
+  "Attn-Top1": {
+    "suff": 0.4666666666666667,
+    "comp": 0.5174365846324684,
+    "size": 1.0
+  },
+  "Random": {
+    "suff": 0.26666666666666666,
+    "comp": 0.21018028431477967,
+    "size": 1.2533333333333334
+  }
+}
+{
+  "auroc": 1.0,
+  "precision": 1.0,
+  "recall": 1.0
+}
+selective known accuracy: 1.0

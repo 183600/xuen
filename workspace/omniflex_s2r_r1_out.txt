@@ -1,0 +1,47 @@
+==============================================================================
+OmniFlex-S2R (Round 1) | single-model multi-task + sim-to-real
+==============================================================================
+sim policy train MSE: single=1.01e-04 (params=26), per-task params=104
+
+conformal q: hier=1.86, pooled=1.48
+
+------------------------------------------------------------------------------
+Main results (n_adapt=8 transitions per condition, 240 episodes)
+------------------------------------------------------------------------------
+B0 Oracle affine inverse           | succ= 88.8% | dist=0.051 | sat= 29.7% | unstable= 0.0%
+B1 Single policy, sim-only         | succ= 77.5% | dist=0.086 | sat=  0.0% | unstable= 0.0%
+B2 Single policy + domain rand     | succ= 77.1% | dist=0.084 | sat=  0.0% | unstable= 0.0%
+B1b Per-task sim policies          | succ= 77.1% | dist=0.086 | sat=  0.0% | unstable= 0.0%
+B3 Per-task residual adapter       | succ= 87.9% | dist=0.056 | sat= 24.9% | unstable= 0.0%
+B4 Pooled residual adapter         | succ= 86.7% | dist=0.059 | sat= 27.1% | unstable= 0.0%
+B5 OmniFlex-S2R (hier)             | succ= 88.3% | dist=0.055 | sat= 26.7% | unstable= 0.0%
+B6 OmniFlex-S2R (hier+gate)        | succ= 87.5% | dist=0.059 | sat= 19.2% | unstable= 0.0%
+
+Conformal coverage (target 90%): mean=98.8% min=97.2% max=99.8%
+
+------------------------------------------------------------------------------
+Sample efficiency: success rate vs n_adapt per condition
+------------------------------------------------------------------------------
+  n= 2 per-task                    | succ= 34.2% | dist=0.407 | sat= 12.7% | unstable= 0.0%
+  n= 2 pooled                      | succ= 85.8% | dist=0.062 | sat= 20.8% | unstable= 0.0%
+  n= 2 hier(gate)                  | succ= 87.5% | dist=0.062 | sat= 12.0% | unstable= 0.0%
+    -> hier gain vs per-task: +53.3 pp
+  n= 4 per-task                    | succ= 88.8% | dist=0.055 | sat= 26.3% | unstable= 0.0%
+  n= 4 pooled                      | succ= 86.2% | dist=0.061 | sat= 26.0% | unstable= 0.0%
+  n= 4 hier(gate)                  | succ= 87.5% | dist=0.060 | sat= 17.6% | unstable= 0.0%
+    -> hier gain vs per-task: -1.2 pp
+  n= 8 per-task                    | succ= 87.9% | dist=0.056 | sat= 24.9% | unstable= 0.0%
+  n= 8 pooled                      | succ= 86.7% | dist=0.059 | sat= 27.1% | unstable= 0.0%
+  n= 8 hier(gate)                  | succ= 87.5% | dist=0.059 | sat= 19.2% | unstable= 0.0%
+    -> hier gain vs per-task: -0.4 pp
+  n=12 per-task                    | succ= 87.9% | dist=0.055 | sat= 25.7% | unstable= 0.0%
+  n=12 pooled                      | succ= 87.1% | dist=0.058 | sat= 27.4% | unstable= 0.0%
+  n=12 hier(gate)                  | succ= 87.5% | dist=0.058 | sat= 19.4% | unstable= 0.0%
+    -> hier gain vs per-task: -0.4 pp
+
+------------------------------------------------------------------------------
+Model compactness:
+  single shared policy params: 26
+  per-task policy total params: 104
+  hier adapter params: 90 (shared part 18, task residual part 72 mostly shrunk)
+  elapsed: 6.45s

@@ -1,0 +1,19 @@
+==================================================================
+DiagFlex-GNN Round 8 | Fault-Injection Real-Eval Dry Run
+==================================================================
+[1] 离线诊断分类器: accuracy=1.000, macro-F1=1.000
+    噪声鲁棒性: σ=0.02->acc=1.000, σ=0.05->acc=0.929, σ=0.10->acc=0.675
+
+[2] 仿真故障注入台架（40 trials/条件）
+fault          base_succ diag_succ base_rmse diag_rmse   lat   dacc
+normal             1.000     1.000     0.176     0.176  -1.0  0.000
+sensor_bias        0.000     1.000     0.579     0.170   2.0  1.000
+actuator_loss      0.000     1.000     0.269     0.166   2.0  1.000
+soft_drift         0.000     1.000     0.292     0.221   2.0  1.000
+comm_delay         0.000     1.000     0.496     0.183   2.0  1.000
+normal 误报率: 0.000
+平均完成率: baseline=0.200, diagflex=1.000
+平均安全率: baseline=1.000, diagflex=1.000
+
+[3] Sim-to-Real 校准 ECE (baseline, 5 条件) = 0.066
+DiagFlex 相对 baseline 完成率增益 Δ=0.800 [95% CI: 0.745, 0.855]

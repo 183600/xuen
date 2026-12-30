@@ -1,0 +1,33 @@
+==========================================================================
+NOVA-GF: 创新点归因 + 创新点提炼实验 (全局第 8 轮 / 灵感循环第 2 轮)
+==========================================================================
+
+[A] 机制级 Shapley 归因（4 模块精确枚举，24 个排列）
+  [train] Geo-Flex raw : G=+0.150  F=+0.128  C=+0.090  Q=+0.093
+  [train] NOVA-GF ref  : G=+0.150  F=+0.128  C=+0.090  Q=+0.093
+  [test ] Geo-Flex raw : G=+0.124  F=+0.107  C=+0.055  Q=-0.051
+  [test ] NOVA-GF ref  : G=+0.124  F=+0.107  C=+0.064  Q=+0.060
+  -> 原始 Q(INQ) 测试集 Shapley = -0.051（伪创新点，负迁移）
+  -> 提炼后 Q(NOVA) 测试集 Shapley = +0.060（转为正贡献）
+
+[B] 候选创新边提炼（池 N=1200，选 K=20，20 seeds）
+  Method           Precision   Recall   TestGain   Safety  NetUtility
+  Random           0.040±0.06 0.013  -0.0173  0.221   -0.0828±0.025
+  Raw-INQ          0.050±0.06 0.017  -0.0941  0.625   -0.2574±0.024
+  Ablation-only    0.000±0.00 0.000  -0.1178  0.644   -0.2860±0.010
+  Transfer-only    0.698±0.08 0.243  +0.0650  0.228   -0.0010±0.020
+  NOVA-GF          0.927±0.06 0.324  +0.0732  0.020   +0.0618±0.006
+
+  单 seed 提炼选中类型分布: {'TI': 19, 'SP': 1}
+  证书分数-真实测试效应相关系数: 全池 r = 0.376，获证子集 r = 0.508
+  证书门控: CERTIFIED=88，PRUNED=1112，被剔除类型分布={'NE': 549, 'SP': 264, 'SH': 126, 'RK': 171, 'TI': 2}
+
+[C] 提炼后的创新点卡片（Innovation Cards）
+  Card#1: type=TI, edge=1001, precondition=(narrow, collision_flag=1), N=0.084, S=0.100, T=0.067, V=0.00, score=0.203, true_test_effect=+0.102, status=CERTIFIED
+  Card#2: type=TI, edge=985, precondition=(narrow, collision_flag=0), N=0.084, S=0.080, T=0.049, V=0.00, score=0.193, true_test_effect=+0.056, status=CERTIFIED
+  Card#3: type=TI, edge=259, precondition=(narrow, collision_flag=0), N=0.080, S=0.081, T=0.056, V=0.00, score=0.191, true_test_effect=+0.096, status=CERTIFIED
+
+[D] 提炼结论
+  NOVA-GF vs Raw-INQ: Precision 0.050 -> 0.927，TestGain -0.0941 -> +0.0732，Safety 0.625 -> 0.020
+  提炼操作：PRUNE 剔除负迁移/高风险边；SCOPE 将创新点限定在可迁移前提；CERTIFY 写入 N/S/T/V 证书；PROMOTE 进入创新库。
+==========================================================================
