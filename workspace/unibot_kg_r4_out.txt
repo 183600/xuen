@@ -1,0 +1,67 @@
+================================================================================================
+UKG-CFV-SR (Round 4): UniBot Unified Embodiment Schema x Typed Knowledge Graph
+deterministic proxy simulation | seed=20261230 | 5 embodiments x 10 tasks x 4 modalities x 20 seeds
+================================================================================================
+
+[1] Retrieval quality on typed knowledge graph (mean over 50 queries)
+Method                                 F1     Prec      Rec  Infeas%
+R3-CFV-SR (flat graph)              0.527    0.437    0.950    0.678
+UKG-SR w/o Schema (UniBot)          0.871    1.000    0.739    0.000
+UKG-SR w/o Typed Metapath           0.683    0.645    0.844    0.489
+UKG-SR w/o Incremental Update       0.896    0.852    0.922    0.199
+No-KG Discrete-ID R2                0.777    1.000    0.550    0.000
+Random KG Edges                     0.065    0.070    0.111    0.950
+UKG-SR Full (proposed)              0.987    0.983    0.983    0.017
+
+[2] Main comparison (mean over 20 seeds; gap=0.22)
+Method                               Succ       sd CrossEmb CrossMod   Forget   Causal    Steps  Lat(ms)
+--------------------------------------------------------------------------------------------------------
+R3-CFV-SR (flat graph)              0.636    0.028    0.707    0.634    0.062    0.850     2551     16.5
+UKG-SR w/o Schema (UniBot)          0.826    0.023    0.867    0.837    0.055    0.899     1789     14.6
+UKG-SR w/o Typed Metapath           0.738    0.030    0.803    0.751    0.051    0.882     1809     14.2
+UKG-SR w/o KG-constrained LoRA      0.859    0.028    0.916    0.867    0.072    0.910     1555     13.2
+UKG-SR w/o Incremental Update       0.830    0.022    0.898    0.842    0.061    0.836     1603     13.9
+No-KG Discrete-ID R2                0.653    0.024    0.717    0.676    0.115    0.629     3637     14.8
+No-KG Geometry-only R2              0.549    0.029    0.607    0.544    0.090    0.579     3015     14.9
+Random KG Edges                     0.348    0.022    0.411    0.358    0.100    0.503     3383     15.8
+UKG-SR Full (proposed)              0.882    0.031    0.935    0.906    0.048    0.906     1457     13.4
+
+[3] Per-embodiment success (UKG-SR Full vs R3-CFV-SR vs No-KG)
+Embodiment              R3-CFV-SR  UKG-SR Full   No-KG Disc
+SingleArm                   0.642        0.906        0.665
+DualArm                     0.623        0.879        0.645
+MobileBase                  0.604        0.852        0.626
+SoftHand                    0.585        0.826        0.606
+Quadruped                   0.598        0.843        0.619
+
+[4] Modality robustness (mean success; gap=0.22)
+Method                     Full   NoVision     NoLang SymbolicOnly
+R3-CFV-SR                 0.646      0.591      0.591        0.576
+UKG w/o Metapath          0.751      0.696      0.696        0.681
+UKG-SR Full               0.893      0.868      0.871        0.863
+
+[5] Sim-to-real gap sweep (mean success)
+Method                 gap=0.10   gap=0.22   gap=0.38
+R3-CFV-SR                 0.724      0.650      0.551
+UKG w/o Incr. Upd.        0.901      0.831      0.738
+UKG-SR Full               0.937      0.887      0.819
+
+[6] Incremental graph update under 20 edits
+  Provenance-versioned incremental update: consistency=1.000 +/- 0.000, dropped-edges=0.0
+  Naive overwrite update:                  consistency=0.504 +/- 0.023, dropped-edges=20.0
+
+[7] Efficiency summary (UKG-SR Full vs R3-CFV-SR Full)
+  Success:       0.636 -> 0.882 (+0.245)
+  Cross-emb:     0.707 -> 0.935 (+0.228)
+  Cross-mod:     0.634 -> 0.906 (+0.272)
+  Forgetting:    0.062 -> 0.048 (-0.014)
+  Causal cons.:  0.850 -> 0.906 (+0.056)
+  Steps to 90%: 2551 -> 1457 (1.75x faster)
+  Latency:       16.5 -> 13.4 ms
+  Params:        482M -> 168M (2.87x smaller)
+
+[Key takeaways]
+  - Typed KG metapath + UniBot canonical schema lifts retrieval F1 and cuts infeasible skill picks.
+  - Symbolic KG paths keep NoVision/NoLang degradation small (~2-3 pts vs ~5-7 pts for flat graphs).
+  - KG-constrained LoRA + incremental provenance update lower forgetting and raise consistency.
+  - Graph retrieval is cheap (<2ms) and reduces fine-tune steps to 90% target by >40%.
