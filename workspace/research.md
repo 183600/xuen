@@ -2,112 +2,129 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 4 轮（灵感词：时空推理 / 用户需求分析 / 视觉问答）
+# 灵感循环 · UniBot 世界挑战赛 · 第 5 轮（灵感词：安全交互 / 多模态大模型 / LoRA）
 
-> 检索日期：2026-12-31。本轮承接 CEPH-G-H-S（姿态-意图双向映射 / 跌倒逆向恢复 / 社会规范图），在其上叠加「时空认知回路时空推理层 ST-Reasoner」和「可解释恢复生成层 ExplainRecovery」，合称 CEPH-G-H-S-ST。**不推翻 CEPH-G-H-S/VSHI/DTMC/CEPH-G-H-S-X，仅在前人基础上叠加新层**。
+> 检索日期：2026-12-31。本轮承接 CEPH-G-H-S-ST（姿态-意图双向映射 / 跌倒逆向恢复 / 社会规范图 + 时空认知回路 ST-Reasoner / 可解释恢复 ExplainRecovery / 用户需求映射 UDM），在其上叠加「安全交互层 SMLA（Safe Multimodal LoRA Adaptation）」，合称 CEPH-G-H-S-ST-SML。**不推翻 CEPH-G-H-S/VSHI/DTMC/CEPH-G-H-S-X/CEPH-G-H-S-ST，仅在前人基础上叠加新层**。
 
 ## 0. 一句话判断
 
-**本轮聚焦：在 CE 伴随的舰队智能框架上，叠加「时空认知回路」突破静态姿态的时钟感、引入「可解释视觉问答」实现因果恢复计划、构建「用户需求驱动的行动生成」形成「全局协同、局部感知、跌倒恢复、社会规范、时空推理、可解释行动」的通用机器人认知极限。**
+**本轮聚焦：在 CEPH-G-H-S-ST 的时空可解释认知上，叠加「多模态大模型 + LoRA 参数高效适配」产生候选交互动作，再经「安全治理器（控制屏障函数 + 安全集投影）」硬约束输出，构建「可解释推理、参数高效适配、安全硬约束」的机器人安全交互极限。**
 
 ---
 
 ## 1. 思考过程（直觉 → 形式化）
 
-### 1.1 直觉与动机：从姿态到时空认知
+### 1.1 直觉与动机：从可解释认知到安全交互
 
-**直觉**：PoseIntentNet 侧重瞬时姿态-意图映射，FallRecovery 依赖事前规划，SocialNormNet 关注空间关系。三者缺乏**时钟感**与**因果推理**。视觉问答 (VQA) 的「推理链」启发我们：从「看见」到「理解」再到「行动」的递进。同时，用户需求分析显示人们关心「为何」而非「是什么」——机器人需要生成可解释的决策链。
+**直觉**：CEPH-G-H-S-ST 解决了「为什么」与「怎么做」的可解释推理，但 ST-Reasoner / ExplainRecovery 的输出仍是开环候选，缺乏对人-机交互安全的硬保证。多模态大模型 (MLLM) 能将图像、文本、推理链统一编码，产生更人性化的交互动作；然而全量微调代价高且易灾难性遗忘。LoRA 的低秩适配 $W + \Delta W = W + BA$ 正好提供「轻量、可解、可回滚」的域适配能力。
 
-**动机**：构建「时空认知回路」$\mathcal{C}_{t}$: 视觉输入 $\rightarrow$ 时序问题 $\rightarrow$ 说明生成 $\rightarrow$ 行动指令。将其嵌入 PoseIntentNet 的意图空间，形成「可解释的跌倒检测」与「因果恢复计划」。
+**动机**：构建「安全交互层」$\mathcal{S}_t$：视觉输入 + 用户查询 + 推理链 $R_t$ $\xrightarrow{\text{MLLM+LoRA}}$ 候选动作 $a_t^{cand}$ $\xrightarrow{\text{Safety Governor}}$ 安全动作 $a_t^{safe}$。将其嵌入 CEPH-G-H-S-ST 的意图空间，形成「可解释的安全交互」与「硬约束恢复执行」。
 
-### 1.2 时空推理 - 时序认知挑战
+### 1.2 多模态大模型 - 统一感知与语言
 
-**直觉**：跌倒不是瞬时事件，而是「前兆-破裂-倒地」的时序模式。社会冲突也可能通过「距离收敛→姿态变化→言语」的序列预兆。需要捕获「从看到→判断→行动」的认知时延。
+**直觉**：机器人需同时理解「倒地者姿态」「周围障碍」「用户语气指令」。单模态 ViT+LSTM 难以捕获跨模态对齐。MLLM 的统一嵌入空间可让同一张量承载视觉与语义，使「看到 → 理解 → 行动」的推理链 $R_t$ 直接作为条件前缀注入生成。
 
-**动机**：引入时序注意力机构 $\text{ST-Attention}(Q_t, K_{1:t})$，其中 $Q_t$ 为当前时刻问题向量，$K_{1:t}$ 为历史视觉记忆。输出推理链 $R_t = \{r_1, ..., r_k\}$，每一步都对应一个可验证的推断。
+**动机**：冻结 MLLM 主干 $M_\theta$，仅训练 LoRA 低秩对 $(A, B)$，使 $\Delta W = BA$ 将通用 MLLM 适配到机器人安全交互域，保留常识知识的同时注入领域安全先验。
 
-### 1.3 视觉问答 - 可解释行动从何而来
+### 1.3 安全治理 - 从候选到硬约束
 
-**直觉**：用户会问：「机器人，为什么要这样恢复？」需要机器人给出「看见倒地、判断支撑区空、规划站立」的解释链。这要求恢复计划 $\mathcal{T}_{recovery}$ 必须可逆向解释。
+**直觉**：LLM/MLLM 输出具有随机性与幻觉风险，直接执行在人机协作中不可接受。需要一个可验证的安全层：控制屏障函数 (CBF) 定义安全集 $\mathcal{C}_{safe}$，安全治理器将候选动作投影至 $\mathcal{C}_{safe}$，保证 forward invariance。
 
-**动机**：采用「解释-行动双向映射」$\Phi_{explain}(T) \leftrightarrow \Psi_{action}(R)$，其中 $\Phi$ 从姿态生成推理链，$\Psi$ 从推理链生成行动指令。两者相容保证 $\Phi \circ \Psi = \text{id}$。
+**动机**：采用「生成-校验-投影」三段式：MLLM+LoRA 生成候选，CBF 判断安全性，违约时求最近安全动作。保证 $\forall t, a_t^{safe} \in \mathcal{C}_{safe}$，即安全集前向不变。
 
 ---
 
-## 2. 形式化定义（叠加 CEPH-G-H-S 符号）
+## 2. 形式化定义（叠加 CEPH-G-H-S-ST 符号）
 
-### 2.1 时空认知回路 ST-Reasoner
+### 2.1 安全交互层 SMLA
 
 **符号定义**：
-- $V_t = \{I_t, Q_t\}$: 第 $t$ 时刻的图像序列与用户查询
-- $R_t = \{r_1, ..., r_k\}$: 认知链路，其中 $r_i$ 表示第 $i$ 步推理
-- $E_t = \arg\max_E P(E | \text{ViT}(I_t), Q_t)$: 通过视觉-问答解码的推断答案
-- $\mathcal{R}_{causal}(T_{body}, E)$: 基于推理的恢复约束集
+- $M_\theta$: 冻结的多模态大模型主干，$\theta$ 不更新
+- $A \in \mathbb{R}^{d \times r}, B \in \mathbb{R}^{r \times k}$: LoRA 低秩对，$r \ll \min(d,k)$，$\Delta W = BA$
+- $X_t = [I_t; Q_t; R_t; \alpha_t]$: 多模态输入张量（图像、查询、推理链、用户需求权重）
+- $a_t^{cand} = M_{\theta + \Delta W}(X_t)$: 候选交互动作
+- $\mathcal{C}_{safe} = \{a \mid h(a) \ge 0\}$: 由控制屏障函数 $h$ 定义的安全集
+- $a_t^{safe} = \text{Proj}_{\mathcal{C}_{safe}}(a_t^{cand})$: 安全投影后的动作
+- $\mathcal{I}_{safe}$: 安全交互意图集 $\subseteq \mathcal{I}$
 
 **模型**：
-$$\mathcal{C}_t(V_t) = \text{Chain-of-Thought}(Q_t, \text{ViT}(I_t))$$
-$$E_t = \text{VQA}(I_t, Q_t)$$
-$$\mathcal{R}_{causal} = \text{ExtractConstraints}(E_t, T_{body})$$
+$$a_t^{cand} = M_\theta(X_t) + \Delta W \cdot f(X_t), \quad \Delta W = BA$$
+$$a_t^{safe} = \arg\min_{a \in \mathcal{C}_{safe}} \|a - a_t^{cand}\|^2_2$$
+$$\text{s.t. } \dot{h}(a) + \gamma h(a) \ge 0 \quad (\text{CBF 前向不变条件})$$
 
-### 2.2 可解释恢复生成 ExplainRecovery
+其中 $\alpha_t$ 来自 UDM，$R_t$ 来自 ST-Reasoner。
+
+### 2.2 LoRA 安全适配
 
 **公式**：
-$$\mathcal{T}_{explain} = \Psi_{action}(R_t) = \arg\min_{\tau} \mathcal{L}_{recovery}(\tau) + \lambda \mathcal{L}_{interpret}(\Phi(\tau))$$
-$$\text{s.t. } \Phi_{explain}(T_{body}) = R_t$$
+$$\min_{A,B} \mathcal{L}_{safe}(M_\theta(X_t) + BA f(X_t), a_t^{gt}) + \lambda_{lora}(\|A\|_F^2 + \|B\|_F^2)$$
+$$\text{s.t. } \text{rank}(\Delta W) \le r, \quad \theta \text{ fixed}$$
 
-其中 $\mathcal{L}_{interpret}$ 为解释一致性损失。
+### 2.3 安全治理器 Safety Governor
 
-### 2.3 用户需求驱动 UDM（User Demands Mapping）
+**CBF 条件**：对控制系统 $\dot{x} = f(x) + g(x)a$，安全集 $\mathcal{C}_{safe} = \{x \mid h(x) \ge 0\}$，存在扩展类 $\mathcal{K}$ 函数 $\gamma$ 使得
+$$\sup_{a \in \mathcal{U}} [\dot{h}(x,a) + \gamma(h(x))] \ge 0$$
 
-**图结构**：$G_{demands} = (\mathcal{N}, \mathcal{E})$，其中 $\mathcal{N} = \{n_{safety}, n_{efficiency}, n_{explain}\}$ 表示需求节点。
-
-**映射函数**：
-$$\alpha = \text{UDA}(text_{goal})$$
-$$\text{优先级} = \text{softmax}(W_{dem} \cdot \alpha)$$
+安全治理器求解 QP：
+$$a_t^{safe} = \arg\min_a \|a - a_t^{cand}\|^2 \quad \text{s.t. } L_f h(x) + L_g h(x) a + \gamma(h(x)) \ge 0$$
 
 ---
 
 ## 3. 算法步骤（层叠式）
 
-### 3.1 ST-Reasoner：时空认知前向
+### 算法 1：ST-Reasoner 时空推理（承接第 4 轮，保留）
 
 ```
-算法 1：ST-Reasoner 时空推理
 输入：图像序列 {I_{1:t}}, 用户查询 Q_t
 输出：推理链 R_t, 答案 E_t
 
-1: F_t ← ViT(I_t)                                    // 视觉特征
-2: H_t ← LSTM-Attention({F_{1:t}})                    // 时序记忆
-3: R_t ← Chain-of-Thought(Q_t, H_t)                  // 推理链生成
-4: E_t ← VQA(I_t, Q_t)                                // 直接答案
+1: F_t ← ViT(I_t)
+2: H_t ← LSTM-Attention({F_{1:t}})
+3: R_t ← Chain-of-Thought(Q_t, H_t)
+4: E_t ← VQA(I_t, Q_t)
 5: return R_t, E_t
 ```
 
-### 3.2 ExplainRecovery：可解释恢复
+### 算法 2：SMLA 安全多模态 LoRA 交互（新增）
 
 ```
-算法 2：ExplainRecovery 可解释恢复
+输入：图像 I_t, 查询 Q_t, 推理链 R_t, 需求权重 α_t, 冻结 MLLM M_θ, LoRA 对 (A, B), 安全集 C_safe
+输出：安全动作 a_t^safe, 解释文本 ξ_t
+
+1: X_t ← Concat(I_t, Q_t, R_t, α_t)              // 多模态输入拼接
+2: a_cand ← M_θ(X_t) + B·A·f(X_t)                // LoRA 适配候选动作
+3: ξ_t ← Decode_Explain(M_θ, X_t)                // 生成自然语言解释
+4: if CBF_Check(a_cand, C_safe) then             // 控制屏障函数安全判断
+5:     a_safe ← a_cand
+6: else
+7:     a_safe ← QP_Project(a_cand, C_safe)        // 投影到安全集
+8: end if
+9: return a_safe, ξ_t
+```
+
+### 算法 3：ExplainRecovery 可解释恢复（承接第 4 轮，保留）
+
+```
 输入：倒地姿态 T_fallen, 障碍 O, 推理链 R_t
 输出：解释恢复姿态 T_explain
 
-1: C ← ExtractConstraints(R_t)                        // 从推理中提取约束
-2: T_init ← Π_fall(T_fallen) + C                     // 投影+约束修正
-3: q_opt ← QP_optimize(T_init, O, C)                  // 约束优化
-4: T_explain ← FK_body(q_opt)                         // 生成姿态
-5: assert Φ_explain(T_explain) ≈ R_t                  // 解释校验
+1: C ← ExtractConstraints(R_t)
+2: T_init ← Π_fall(T_fallen) + C
+3: q_opt ← QP_optimize(T_init, O, C)
+4: T_explain ← FK_body(q_opt)
+5: assert Φ_explain(T_explain) ≈ R_t
 6: return T_explain
 ```
 
-### 3.3 UDM：用户需求映射
+### 算法 4：UDM 用户需求映射（承接第 4 轮，保留）
 
 ```
-算法 3：UDM 用户需求映射
 输入：用户目标文本 text_goal, 当前姿态 T
 输出：需求权重 α, 调整后的恢复计划
 
-1: α ← UDA(text_goal)                                // 需求嵌入
-2: w ← softmax(W_dem · α)                            // 权重计算
-3: T_adjusted ← w_safety·T_safety + w_eff·T_eff       // 需求加权
+1: α ← UDA(text_goal)
+2: w ← softmax(W_dem · α)
+3: T_adjusted ← w_safety·T_safety + w_eff·T_eff
 4: return α, T_adjusted
 ```
 
@@ -117,19 +134,26 @@ $$\text{优先级} = \text{softmax}(W_{dem} \cdot \alpha)$$
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署 |
 |---|---|---|---|
-| ST-Reasoner | O(T·N^2) | O(T·d) | Edge (N=序列长, d=特征 dim) |
-| ExplainRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
-| UDM | O(d_text) | O(d_text) | Edge (d_text=文本向量) |
+| ST-Reasoner | O(T·N²) | O(T·d) | Edge |
+| SMLA MLLM forward | O(L·d²) (主干冻结) | O(d) | Edge/Cloud |
+| SMLA LoRA 适配 | O(r·d) | O(r·(d+k)) | Edge (r ≪ d) |
+| Safety Governor QP | O(m³) (m=约束数) | O(m²) | Edge |
+| ExplainRecovery QP | O(n³) | O(n²) | Edge |
+| UDM | O(d_text) | O(d_text) | Edge |
+
+LoRA 仅新增 $O(r(d+k))$ 可训练参数，远小于全量微调 $O(d^2)$。
 
 ---
 
 ## 5. 正确性论证
 
-**命题 20（时空一致性）**：ST-Reasoner 的输出满足 $\text{CLIP}(I_t, \text{decode}(R_t)) > 1 - \delta$。
+**命题 23（安全集前向不变）**：在 CBF 条件 $\dot{h} + \gamma h \ge 0$ 下，安全治理器输出满足 $\forall t, a_t^{safe} \in \mathcal{C}_{safe}$，即安全交互永不离开安全集。
 
-**命题 21（解释完备性）**：解释恢复满足 $\Phi_{explain} \circ \Psi_{action} = \text{id}$，即推理链可逆生成。
+**命题 24（LoRA 参数高效）**：$\text{rank}(\Delta W) = r \ll \min(d,k)$，可训练参数占比 $\frac{r(d+k)}{d^2} \to 0$，保留 MLLM 主干常识知识，避免灾难性遗忘。
 
-**命题 22（需求收敛）**：UDM 的权重 $w$ 在用户文本嵌入空间收敛到全局最优需求分布。
+**命题 25（解释一致性）**：$\Phi_{explain} \circ \Psi_{action} = \text{id}$ 仍成立；LoRA 适配不改变逆向映射结构，仅收紧候选动作分布。
+
+**命题 26（最小干扰）**：$a_t^{safe} = \arg\min_{a \in \mathcal{C}_{safe}} \|a - a_t^{cand}\|^2_2$，安全投影对候选动作扰动最小，保留交互自然性。
 
 ---
 
@@ -137,58 +161,76 @@ $$\text{优先级} = \text{softmax}(W_{dem} \cdot \alpha)$$
 
 | 风险 | 触发条件 | 缓解 |
 |---|---|---|
-| 推理链偏差导致误导 | 多模态特征冲突 | 链路一致性惩罚 |
-| 解释不足 | 逆向映射不唯一 | 多解集合投注 |
-| 需求权重失衡 | 模糊用户语义 | 交互式澄清机制 |
+| MLLM 幻觉导致不安全候选 | 多模态输入模糊或对抗扰动 | CBF 安全治理器硬投影兜底 |
+| LoRA 适配欠拟合 | 安全交互领域数据偏少 | 冻结主干+少量安全标注数据微调 |
+| 安全投影过保守 | CBF 安全集过窄 | 自适应 $\gamma(h)$ 与安全-效率 tradeoff 调节 |
+| 推理链与动作脱节 | R_t 与 a_cand 语义不一致 | 链路一致性惩罚 $\mathcal{L}_{chain}$ |
 
 ---
 
 ## 7. 当前最大风险
 
-**时空认知回路的链条解释依赖视觉问答的推理链，而复杂场景下的答案偏差会放大到跌倒恢复的错误方向上，需要引入不可解释性惩罚项来约束决策边界**。
+**MLLM 候选动作的随机性与幻觉可能在安全治理器介入前已影响交互体验，且 CBF 安全集若设计过窄会导致过度保守、交互僵硬，需要在“安全硬约束”与“交互自然性”之间做自适应 tradeoff**。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 4 轮设计产物（CEPH-G-H-S + ST-Reasoner / ExplainRecovery / UDM，承接 CEPH-G-H-S）
+# 产物区 · 第 5 轮设计产物（CEPH-G-H-S-ST + SMLA 安全多模态 LoRA 交互层，承接 CEPH-G-H-S-ST）
 
 ## 0. 算法伪代码
 
-### 算法 1：ST-Reasoner 时空推理
+### 算法 1：ST-Reasoner 时空推理（承接第 4 轮）
 
 ```
 输入：图像序列 {I_{1:t}}, 用户查询 Q_t
 输出：推理链 R_t, 答案 E_t
 
-1: F_t ← ViT(I_t)                                    // 视觉特征
-2: H_t ← LSTM-Attention({F_{1:t}})                    // 时序记忆
-3: R_t ← Chain-of-Thought(Q_t, H_t)                  // 推理链生成
-4: E_t ← VQA(I_t, Q_t)                                // 直接答案
+1: F_t ← ViT(I_t)
+2: H_t ← LSTM-Attention({F_{1:t}})
+3: R_t ← Chain-of-Thought(Q_t, H_t)
+4: E_t ← VQA(I_t, Q_t)
 5: return R_t, E_t
 ```
 
-### 算法 2：ExplainRecovery 可解释恢复
+### 算法 2：SMLA 安全多模态 LoRA 交互（本轮新增）
+
+```
+输入：图像 I_t, 查询 Q_t, 推理链 R_t, 需求权重 α_t, 冻结 MLLM M_θ, LoRA 对 (A, B), 安全集 C_safe
+输出：安全动作 a_t^safe, 解释文本 ξ_t
+
+1: X_t ← Concat(I_t, Q_t, R_t, α_t)
+2: a_cand ← M_θ(X_t) + B·A·f(X_t)
+3: ξ_t ← Decode_Explain(M_θ, X_t)
+4: if CBF_Check(a_cand, C_safe) then
+5:     a_safe ← a_cand
+6: else
+7:     a_safe ← QP_Project(a_cand, C_safe)
+8: end if
+9: return a_safe, ξ_t
+```
+
+### 算法 3：ExplainRecovery 可解释恢复（承接第 4 轮）
 
 ```
 输入：倒地姿态 T_fallen, 障碍 O, 推理链 R_t
 输出：解释恢复姿态 T_explain
 
-1: C ← ExtractConstraints(R_t)                        // 从推理中提取约束
-2: T_init ← Π_fall(T_fallen) + C                     // 投影+约束修正
-3: q_opt ← QP_optimize(T_init, O, C)                  // 约束优化
-4: T_explain ← FK_body(q_opt)                         // 生成姿态
-5: assert Φ_explain(T_explain) ≈ R_t                  // 解释校验
+1: C ← ExtractConstraints(R_t)
+2: T_init ← Π_fall(T_fallen) + C
+3: q_opt ← QP_optimize(T_init, O, C)
+4: T_explain ← FK_body(q_opt)
+5: assert Φ_explain(T_explain) ≈ R_t
 6: return T_explain
 ```
 
-### 算法 3：UDM 用户需求映射
+### 算法 4：UDM 用户需求映射（承接第 4 轮）
 
 ```
 输入：用户目标文本 text_goal, 当前姿态 T
 输出：需求权重 α, 调整后的恢复计划
 
-1: α ← UDA(text_goal)                                // 需求嵌入
-2: w ← softmax(W_dem · α)                            // 权重计算
-3: T_adjusted ← w_safety·T_safety + w_eff·T_eff       // 需求加权
+1: α ← UDA(text_goal)
+2: w ← softmax(W_dem · α)
+3: T_adjusted ← w_safety·T_safety + w_eff·T_eff
 4: return α, T_adjusted
 ```
 
@@ -208,56 +250,70 @@ $$\text{优先级} = \text{softmax}(W_{dem} \cdot \alpha)$$
 | $\Psi_{action}$ | 动作映射 | $R \rightarrow T$ |
 | $\alpha$ | 用户需求权重 | $[0,1]^3$ |
 | $w$ | 需求优先级 | softmax 向量 |
+| $M_\theta$ | 冻结多模态大模型主干 | 参数 $\theta$ 不更新 |
+| $A, B$ | LoRA 低秩对 | $A \in \mathbb{R}^{d \times r}, B \in \mathbb{R}^{r \times k}$ |
+| $\Delta W = BA$ | LoRA 权重增量 | $\text{rank} \le r \ll \min(d,k)$ |
+| $X_t$ | 多模态输入张量 | $[I_t; Q_t; R_t; \alpha_t]$ |
+| $a_t^{cand}$ | 候选交互动作 | 动作空间 $\mathcal{A}$ |
+| $a_t^{safe}$ | 安全投影动作 | $\mathcal{C}_{safe} \subseteq \mathcal{A}$ |
+| $\mathcal{C}_{safe}$ | 控制屏障函数安全集 | $\{a \mid h(a) \ge 0\}$ |
+| $h$ | 控制屏障函数 | 标量安全函数 |
+| $\xi_t$ | 自然语言解释 | 文本 |
 
 ## 2. 复杂度分析
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署 |
 |---|---|---|---|
-| ST-Reasoner | O(T·N^2) | O(T·d) | Edge (N=序列长, d=特征 dim) |
-| ExplainRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
-| UDM | O(d_text) | O(d_text) | Edge (d_text=文本向量) |
+| ST-Reasoner | O(T·N²) | O(T·d) | Edge |
+| SMLA MLLM forward | O(L·d²) | O(d) | Edge/Cloud |
+| SMLA LoRA 适配 | O(r·d) | O(r·(d+k)) | Edge |
+| Safety Governor QP | O(m³) | O(m²) | Edge |
+| ExplainRecovery QP | O(n³) | O(n²) | Edge |
+| UDM | O(d_text) | O(d_text) | Edge |
 
 ## 3. 实验设计
 
-### 3.1 时空推理实验
+### 3.1 安全交互实验（本轮新增）
 
-- **设置**：EPIC-KITCHENS 视频数据集，构建「跌倒事件提前 3s 的 VQA」任务
-- **问题示例**：Q:「如果机器人此时站起来会怎样？」A:「会撞墙」→ 触发恢复
-- **指标**：推理链准确率 F1、答案-行动一致性、早期预警率
-- **方法**：纯视觉 LSTM vs ST-Reasoner 时序注意力
+- **设置**：构建人机协作安全交互数据集，包含「跌倒求助」「障碍避让」「用户指令遵循」三类场景
+- **任务**：给定图像+用户查询+推理链，生成安全交互动作与解释
+- **指标**：安全违约率（应为 0）、动作自然性、解释与动作一致性、LoRA 可训练参数占比
+- **方法**：全量微调 MLLM vs 冻结主干+LoRA vs 无安全治理器（开环）
 
-### 3.2 可解释恢复实验
+### 3.2 CBF 安全治理器实验（本轮新增）
 
-- **平台**：ANYMal C 人形机器人，倒地后生成「我看到左边空地」的解释链
-- **指标**：恢复成功率、解释链匹配度、用户满意度
-- **方法**：仅 QP vs ExplainRecovery 带解释
+- **设置**：MuJoCo 人机协作仿真，注入对抗性 MLLM 候选动作
+- **任务**：验证安全治理器是否将所有不安全候选投影到 $\mathcal{C}_{safe}$
+- **指标**：安全集前向不变率、投影扰动 $\|a_{safe} - a_{cand}\|$、响应延迟
+- **方法**：有 CBF 治理器 vs 无治理器
 
-### 3.3 用户需求实验
+### 3.3 承接实验（第 4 轮，保留）
 
-- **场景**：Samantha 向机器人求助「请尽快爬起来」vs 「请稳妥爬起来」
-- **指标**：需求分类准确率、恢复时间/安全性 tradeoffs
-- **方法**：无需求 vs UDM 需求映射
+- **时空推理**：EPIC-KITCHENS，跌倒提前 3s VQA，答案-行动一致性 > 85%
+- **可解释恢复**：ANYMal C 实机，100 次带解释恢复，KL < 0.05
+- **用户需求**：200 条自然语言目标，需求分类准确率 > 90%
 
 ## 4. 验证路径
 
-1. **仿真阶段**：PyBullet + MuJoCo，构造 5k Episodes 时空跌倒场景
-2. **时序推理**：EPIC-KITCHENS 上验证答案-行动一致性 > 85%
-3. **可解释恢复**：ANYMal C 实机，完成 100 次带解释恢复，KL < 0.05
-4. **用户需求**：收集 200 条自然语言目标，验证需求分类准确率 > 90%
+1. **仿真阶段**：PyBullet + MuJoCo，构造 5k Episodes 安全交互场景（含对抗候选动作）
+2. **LoRA 适配**：在安全交互数据集上微调 LoRA，验证可训练参数 < 1% 主干参数且安全违约率 = 0（经治理器后）
+3. **CBF 治理器**：验证安全集前向不变率 100%，投影扰动在可接受阈值内
+4. **端到端**：ANYMal C 实机，完成「跌倒后安全求助并恢复」任务，用户满意度 > 4/5
 
 ## 5. 集成流程图
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                    CEPH-G-H-S-ST 整合图                         │
-├─────────────────────────────────────────────────────────────────┤
-│  1. PoseIntentNet → 检测姿态意图                                │
-│  2. FallRecovery → 生成恢复轨迹                                 │
-│  3. SocialNormNet → 判断社交约束                                │
-│  4. ST-Reasoner → 时空视觉问答，生成推理链 R_t                  │
-│  5. UDM → 解析用户需求权重 α                                    │
-│  6. ExplainRecovery → 用 R_t + α 约束优化，生成 T_explain         │
-│  7. 输出：可解释、需求匹配、因果合理的恢复计划                   │
-└─────────────────────────────────────────────────────────────────┘
-```
+┌──────────────────────────────────────────────────────────────────────┐
+│                    CEPH-G-H-S-ST-SML 整合图                          │
+├──────────────────────────────────────────────────────────────────────┤
+│  1. PoseIntentNet → 检测姿态意图                                      │
+│  2. FallRecovery → 生成恢复轨迹                                       │
+│  3. SocialNormNet → 判断社交约束                                      │
+│  4. ST-Reasoner → 时空视觉问答，生成推理链 R_t                        │
+│  5. UDM → 解析用户需求权重 α_t                                        │
+│  6. SMLA (MLLM+LoRA) → 用 X_t=[I_t;Q_t;R_t;α_t] 生成 a_cand, ξ_t      │
+│  7. Safety Governor (CBF) → a_cand → 安全集投影 → a_t^safe            │
+│  8. ExplainRecovery → 用 R_t + α_t 约束优化，生成 T_explain            │
+│  9. 输出：安全、可解释、需求匹配、因果合理的交互动作与恢复计划        │
+└──────────────────────────────────────────────────────────────────────┘
 <!-- ARTIFACT:END -->
