@@ -1,344 +1,372 @@
-# SLAM-ROBUST: Spatial-Linguistic-Adaptive Multi-modal Mapping with Instance-aware Collision Avoidance for Online Robust Locomotion
+# 产物区 · 第 3 轮设计产物（CEPH，承接 VSHI + DTMC）
 
-## 0. 算法正式定义
+## 0. 整体架构（四层叠加：DTMC → VSHI → CEPH）
 
-### 0.1 符号定义扩展
+```
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│  CLOUD（舰队智能中枢）                                                                │
+│  1. Foundation Backbone Pool: DINOv2-XL / Skill-LLM / World Model (持续预训练)          │
+│  2. Distillation Teacher → Edge-Student (DINOv2-S/INT8 + LoRA) + 量化感知训练           │
+│  3. Hard Sample Mining: 高 Σ_s / 失败 Episode / 分布偏移 → 舰队难例池 → 驱动 Backbone 微调  │
+│  4. Federated Adapter Aggregation: FedAvg/FedProx 聚合 Δθ_edge → Δθ_global → 热更新下发   │
+│  5. Fleet-Bench Controller: 基准版本 v、评测任务下发、充分统计量聚合、统计检验、榜单发布      │
+│  6. PHM-Cloud: L3 任务成功率预测 (GNN/SCM)、舰队健康史聚合、预后模型训练、维护窗口优化      │
+│  7. Model Registry + Artifact Store: 版本化模型/适配器/基准/报告，支持回滚与 A/B            │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+                                    │ gRPC/QUIC 双向流 (B < 10Mbps, L ~ 10-1000ms)
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│  EDGE × N（单机 VSHI+DTMC + CEPH 边缘组件）                                            │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  CE-Inference (边缘推理层)                                                        │ │
+│  │  • Quantized Backbone: DINOv2-S/INT8, Skill-Tiny/INT8 (<10ms 推理)                │ │
+│  │  • LoRA Adapter Bank: 任务/场景级热插拔 (rank=8~16)，在线 SGD 适配 (<50ms)           │ │
+│  │  • Uncertainty Gate: λ_max(Σ_s) > τ_uncertain → 云端查询 (上传关键帧+上下文)        │ │
+│  │  • Distillation Loss Online: L_distill 同步计算，统计量上传云端监控蒸馏质量           │ │
+│  └─────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  Fleet-Bench Runner (联邦评测执行器)                                              │ │
+│  │  • 拉取基准版本 v → 本地跑 Episode (复用 DT-Exec/VSHI) → 计算充分统计量 ξ_r 上传     │ │
+│  │  • 不上传原始轨迹，仅上传 (n, ∑x, ∑x², ∑I_succ, 失败嵌入向量)                      │ │
+│  └─────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  PHM-Edge (实时健康推理)                                                          │ │
+│  │  • L1 Joint Health: TCN-INT8 多模态融合 (电流/温度/振动/编码器) → H_joint, RUL 分布 │ │
+│  │  • L2 Skill Feasibility: 滑窗统计 + KL 散度 + Σ_s + λ_hci → H_skill ∈ [0,1]        │ │
+│  │  • 决策接口: H_skill 阈值分级触发 降级/迁移/禁用；H_joint 映射阻抗上界                │ │
+│  └─────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  VSHI + DTMC (原有单机栈，保持不变，仅接收 CEPH 注入)                             │ │
+│  │  VP-Estimator ← Φ_edge^vis, 云端修正 ŝ*_cloud                                    │ │
+│  │  DT-Skill ← Φ_edge^skill, LoRA Bank Δo/Δψ, 联邦 Δθ_global                        │ │
+│  │  DT-Motion ← K_p^max = K_p^nom · H_joint, F_max^max = F_max^nom · H_joint        │ │
+│  │  DT-Exec ← H_skill 触发技能降级/迁移/禁用；H_task 调整时间预算                     │ │
+│  │  FrameGuard ← |H_joint^pred - H_joint^meas| > τ_health 触发重标定                   │ │
+│  │  HCI-Guide ← H_skill < τ_hci 自动升级 w_human；长尾失败簇主动请求演示               │ │
+│  └─────────────────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+```
 
-继承 QUASAR-ROL 全部符号 ($\mathcal M^{sem}_t, R_\omega, T_t, \gamma_{reg}, \epsilon_{reg}, \mathbf q^{map}_t, \omega_m, \tau_{reg}, \tau_{map}, \Delta_{sim2real}, F_\Theta, \mathbf c^{vla,map}_t, \mathcal L_{QUASAR}, A_t, \epsilon_\psi, W, \Phi_{safe}, \lambda_g, K_d, \epsilon_{\psi'}^{1st}, A^{safe}_t, d_{safe}, \delta, \tau_{xl}, d_{kws}, \pi_t, \mathcal Q_{\theta,\pi_t}, \eta_t, \hat\epsilon_{quant}, \omega_{plan}$ 等不变），新增：
+---
 
-| 符号 | 解释 |
+## 1. 符号定义（新增舰队级；承接 VSHI+DTMC 表）
+
+| 符号 | 定义 | 备注 |
+|---|---|---|
+| ℛ = {r₁,...,r_N} | 舰队机器人集合 | 每机器人异构硬件 h_r ∈ ℋ |
+| 𝒞 | 云端计算集群 | GPU集群、对象存储、模型注册表、编排器 |
+| Φ_cloud^vis, Φ_cloud^skill, Φ_cloud^wm | 云端骨干模型 | DINOv2-XL, Skill-LLM, World Model |
+| Φ_edge^vis = Quantize(Distill(Φ_cloud^vis)) + LoRA_vis(Δθ_vis) | 边缘视觉学生模型 | DINOv2-S/INT8 + LoRA rank=16 |
+| Φ_edge^skill | 边缘技能学生模型 | Skill-Tiny/INT8 + LoRA |
+| g_uncertain(Σ_s) = 1[λ_max(Σ_s) > τ_uncertain] | 不确定性门控 | 触发云端大模型查询 |
+| 𝒟_hard = {(I, Σ_s, q, â)} | 硬样本三元组 | 边缘上传云端挖掘 |
+| Δθ_global = FedAvg({Δθ_r}) | 联邦 LoRA 聚合结果 | 云端下发热更新 |
+| v = (𝒯, 𝒮, ℳ, ℋ) | 基准版本 | 任务集、种子、指标族、硬件清单 |
+| ξ_r = (n_r, ∑x_r, ∑x²_r, ∑I_succ_r, {z_fail_r}) | 边缘上传充分统计量 | 不含原始轨迹 |
+| ℐ = {SuccDist, TransferGap, FailureClusters, HRI, SampleEffCurve} | 舰队指标族 | 统计分布而非点估计 |
+| H_joint^j(r,t) ∈ [0,1] | 关节 j 健康度 | 多模态融合 TCN-INT8 输出 |
+| RUL^j(r,t) ~ Weibull(k,λ) | 剩余寿命分布 | 形状/尺度参数 |
+| H_skill^s(r,t) = σ(wᵀ φ_skill) | 技能 s 可行度 | φ_skill = [p̂_succ, D_KL, tr(Σ_s), λ_hci] |
+| H_task(r,t; T) = P(Succ_{t:t+T} | ·) | 任务成功率预测 | L3 GNN/SCM 输出分布 |
+| 𝒜_pm = {继续, 降级, 迁移, 重训练, 维护, 冗余切换, 人工接管} | 预测性维护动作空间 | 接入 DT-Exec/调度器 |
+
+---
+
+## 2. 关键算法步骤
+
+### 2.1 CE-Inference：云边协同推理（云边协同）
+
+#### 2.1.1 云端：持续预训练与蒸馏管线（离线/周期性，非实时）
+
+**输入**：舰队聚合数据 𝒟_fleet = 𝒟_demo ∪ 𝒟_hard ∪ 𝒟_selfsup，当前 Backbone Φ_cloud。
+
+**输出**：更新后的 Φ_cloud，新一代 Edge-Student Φ_edge^new，蒸馏软标签缓存 𝒞_distill。
+
+**步骤**：
+
+1. **持续预训练**（每日/每周触发）：
+   - 视觉骨干：DINOv2-XL 在 𝒟_fleet^vis (图像+3D标签+自监督掩码) 上继续预训练，目标：领域自适应（新光照/背景/物体）+ 灾难性遗忘缓解（EWC/Replay）。
+   - 技能骨干：Skill-LLM 在 𝒟_fleet^skill (多任务轨迹+语言指令) 上指令微调，冻结底层、仅训练 LoRA/Adapter。
+   - 世界模型：在 𝒟_fleet^wm (状态-动作-下一状态) 上训练，用于 PHM-L3 与仿真数据增强。
+
+2. **蒸馏教师→学生**（每 6h 触发）：
+   - 学生架构固定：DINOv2-S (22M) + LoRA rank=16；Skill-Tiny (DistilBERT, 66M) + LoRA rank=8。
+   - 损失：L_distill = α L_feature + β L_logit + γ L_attention（特征/Logit/注意力图蒸馏）。
+   - 量化感知训练 (QAT)：INT8 对称量化，校准集取舰队近期高频场景。
+   - 输出：Φ_edge^vis_new, Φ_edge^skill_new；生成软标签缓存 𝒞_distill = {(I, f_teacher(I))} 供边缘在线蒸馏损失计算。
+
+3. **硬样本挖掘与 Backbone 微调**：
+   - 收集边缘上传 𝒟_hard = {(I, Σ_s, q, â) | g_uncertain(Σ_s)=1} ∪ {失败 Episode 关键帧}。
+   - 训练「难例分类器」预测样本价值；高价值样本入池，驱动 Backbone 微调（小 LR、少 Epoch）。
+
+4. **联邦 LoRA 聚合**（每 1h/事件驱动）：
+   - 边缘上传：Δθ_r (LoRA 增量) + 统计量 (样本数、损失、梯度范数)。
+   - 云端：FedAvg (加权平均) 或 FedProx (近端项防客户端漂移) → Δθ_global。
+   - 下发：热更新边缘 LoRA Bank（无需重启推理线程，原子切换指针）。
+
+#### 2.1.2 边缘：实时推理与在线适配（1kHz 控制环嵌入，30Hz 视觉环）
+
+**输入**：4路图像 I^c、本体 q, q̇、当前任务 τ_task、云端下发 Φ_edge^vis, Φ_edge^skill, LoRA Bank, 𝒞_distill。
+
+**输出**：视觉特征 s, Σ_s（供 VS-Loop）、技能动作分布 π(a|o)（供 DT-Skill）、不确定性门控 g_uncertain、蒸馏损失统计量。
+
+**步骤**：
+
+1. **量化骨干推理**（VP-Estimator 内复用，30Hz）：
+   - Φ_edge^vis(I^c) → 稠密特征图 F^c（INT8 推理，< 10ms）。
+   - 检测头（姿态/关键点/特征线/接触分割）→ 原始检测 → EKF 滤波 → Ŝ_t = (T̂_obj, k̂, l̂, M̂_contact, Σ_s)。
+   - 编码 s = Encode(k̂, l̂, M̂_contact) → 送 VS-Loop。
+
+2. **LoRA Adapter 热插拔与在线适配**（任务切换时 + 每任务前 5-10 帧）：
+   - 任务 τ_task 对应 LoRA_vis^τ, LoRA_skill^τ（从 Bank 加载，指针切换 < 1ms）。
+   - 在线适配：冻结骨干，仅更新 LoRA 参数 Δθ_vis, Δθ_skill（SGD, LR=1e-4, 5-10 步，< 50ms）。
+   - 适配目标：VP-Estimator 重投影误差最小化 / DT-Skill 行为克隆损失最小化。
+
+3. **不确定性门控与云端查询**（事件驱动，异步非阻塞）：
+   - 计算 g_uncertain = 1[λ_max(Σ_s) > τ_uncertain]。
+   - 若触发：打包关键帧 {I^c, Σ_s, q, â} → 上传云端 𝒟_hard（优先级队列，带宽限流）。
+   - 云端大模型 Φ_cloud^vis 推理 → 回传修正特征 ŝ*_cloud（或伪标签 T̂_obj^cloud）。
+   - 融合：s* ← (1-ω) s* + ω ŝ*_cloud，ω = min(1, τ_uncertain / λ_max(Σ_s))。
+
+4. **在线蒸馏损失监控**（同步计算，周期上传）：
+   - 若 𝒞_distill 中有当前帧软标签：L_distill = ||Φ_edge^vis(I) - f_teacher(I)||²。
+   - 累积统计量：∑L_distill, ∑∇L_distill（仅 LoRA 梯度）→ 定期上传云端监控蒸馏质量漂移。
+
+### 2.2 Fleet-Bench：多机评测基准（联邦执行，云端聚合）
+
+#### 2.2.1 云端：基准版本管理与统计聚合
+
+**输入**：新算法提交 / 硬件变更 / 任务变更 / 定期回归触发。
+
+**输出**：基准版本 v、评测任务分发、聚合报告（置信区间、方差分解、显著性判定）。
+
+**步骤**：
+
+1. **基准版本构建**：v = (𝒯_tasks, 𝒮_seeds, ℳ_metrics, ℋ_hw_manifest)。
+   - 𝒯_tasks：核心任务 (全跑) + 长尾任务 (分层采样)。
+   - 𝒮_seeds：每任务 K 个随机种子（环境初始化/物体位姿/噪声种子）。
+   - ℳ_metrics：指标族定义（见符号表 ℐ）。
+   - ℋ_hw_manifest：参评硬件配置列表（臂型/夹爪/相机/算力卡 hash）。
+
+2. **评测任务分发**：
+   - 向满足 ℋ_hw_manifest 的机器人 r ∈ ℛ 下发 (v, 任务分配表)。
+   - 机器人本地拉取对应算法版本/模型权重（模型注册表按版本寻址）。
+
+3. **充分统计量聚合**（仅接收 ξ_r，不收原始轨迹）：
+   - 成功率分布：Beta(α=1+∑I_succ, β=1+n-∑I_succ) → 95% CI。
+   - 方差分解：ANOVA 模型 Succ ~ 1 + Robot + Task + Robot×Task → σ²_robot, σ²_task, σ²_residual。
+   - 迁移 Gap：对每目标任务 T，计算 Succ(T|S) - Succ(T|∅) 及 Bootstrap CI。
+   - 失败聚类：收集 {z_fail_r} → HDBSCAN (min_cluster_size=5, min_samples=3) → 簇占比、典型触发条件（规则提取）。
+   - HRI：同算法跨硬件成功率方差 / 总方差；> τ_HRI 标记需硬件专用适配器。
+
+4. **序贯统计检验与基准更新**：
+   - 新算法 vs. 基线：置换检验 (10k permutations) / Bootstrap CI 差值。
+   - 判定：显著提升 (p<0.05 且效应量>δ_min) / 退步 / 无差异。
+   - 更新基准版本 v ← v+1，归档旧版本，发布榜单。
+
+#### 2.2.2 边缘：Bench Runner（本地执行，计算充分统计量）
+
+**输入**：基准版本 v，任务分配表，当前算法/模型版本。
+
+**输出**：ξ_r = (n_r, ∑x_r, ∑x²_r, ∑I_succ_r, {z_fail_r}) 上传云端。
+
+**步骤**：
+
+1. 对分配的每任务 τ，每种子 s ∈ 𝒮_τ：
+   - 初始化环境（按种子设定物体位姿/光照/噪声）。
+   - 运行完整管线 (DTMC→VSHI→CEPH边缘) 至成功/失败/超时。
+   - 记录：成功指标 I_succ ∈ {0,1}、关键标量 x（步骤分、接触力峰值、收敛时间、HCI干预次数）、失败时嵌入向量 z_fail = Embed(轨迹片段)。
+
+2. 本地聚合充分统计量：
+   - n_r = ∑_τ ∑_s 1，∑x_r = ∑ x，∑x²_r = ∑ x²，∑I_succ_r = ∑ I_succ。
+   - {z_fail_r} = 失败 Episode 的嵌入向量集合（限制上传数量，如 Top-K 最具代表性）。
+
+3. 上传 ξ_r（gRPC 流，断点续传）。
+
+### 2.3 PHM-Health：预测性维护健康层（三层预后，云边协同）
+
+#### 2.3.1 L1 关节健康度（边缘实时，TCN-INT8，< 5ms/步）
+
+**输入**：多模态传感窗口 W = 2s（电流 1kHz、温度 10Hz、振动 可选、编码器噪声 1kHz）。
+
+**输出**：H_joint^j ∈ [0,1]，RUL^j ~ Weibull(k,λ)。
+
+**步骤**：
+
+1. **多模态特征提取**（滑窗内）：
+   - 电流：STFT → 谱熵 H_spec、谱质心 C_spec、谱通量 F_spec、基波/谐波幅值比。
+   - 温度：线性趋势斜率 β_temp、过零率 ZCR_temp。
+   - 振动：希尔伯特包络谱 → 峰值因子 CF_env、谐波能量比。
+   - 编码器：位置差分高频分量 RMS_noise、周期性抖动频率。
+
+2. **TCN-INT8 推理**：
+   - 网络：4 层残差 TCN，膨胀率 1,2,4,8，通道数 32，INT8 量化，输入拼接多模态特征 (T×D) → 输出两头：
+     - 健康度头：Sigmoid → H_joint^j ∈ [0,1]。
+     - RUL 头：输出 Weibull 形状 k > 0、尺度 λ > 0（Softplus 激活）。
+
+3. **阈值分级与上传**：
+   - H_joint > 0.8：正常；0.5~0.8：关注（上传云端趋势）；< 0.5：报警（触发 L2/L3 决策）。
+   - 统计量上传：H_joint 时间序列、RUL 分布参数、原始特征摘要（云端重标定用）。
+
+#### 2.3.2 L2 技能可行度（边缘实时，滑窗统计，< 1ms）
+
+**输入**：近 W_skill = 20 Episodes 统计、VP-Estimator Σ_s、HCI 干预记录。
+
+**输出**：H_skill^s ∈ [0,1]，降级/迁移/禁用决策。
+
+**步骤**：
+
+1. **特征构造**：
+   - p̂_succ = (1 + ∑I_succ) / (2 + W_skill) （Laplace 平滑）。
+   - D_KL = KL(τ_force,pos || τ_ref) （力/位置轨迹与标准库高斯拟合 KL 散度）。
+   - ū_Σ = mean(tr(Σ_s)) （VP-Estimator 平均不确定性）。
+   - λ_hci = HCI 干预次数 / W_skill。
+
+2. **可行度映射**：
+   - φ_skill = [p̂_succ, -D_KL, -ū_Σ, -λ_hci]（归一化后）。
+   - H_skill = σ(wᵀ φ_skill + b) （权重 w 离线学习/云端下发，在线可微调）。
+   - 阈值分级：
+     - H_skill > 0.8：正常执行。
+     - 0.5 < H_skill ≤ 0.8：降级——增大阻抗柔顺 (K_p ← 0.5 K_p)、缩小工作空间、自动请求 HCI (w_human ↑)。
+     - H_skill ≤ 0.5：禁用——触发技能迁移 (DT-Skill 选择器重选) 或标记需重训练。
+
+3. **决策注入 DT-Exec/VSHI**：
+   - DT-Exec 技能选择器接收 H_skill 向量，评分函数乘以 H_skill 权重。
+   - VS-Loop：H_skill 低时增大 τ_Σ（更保守触发视觉伺服）、降低 λ（更慢收敛）。
+   - HCI-Guide：H_skill < τ_hci 自动升级 w_human = min(1, w_human + Δw)。
+
+#### 2.3.3 L3 任务成功率预测（云端重模型，小时/天级更新，边缘缓存推理）
+
+**输入**：全舰队健康史 {H_joint^j(r,t), H_skill^s(r,t)}、环境上下文 ctx (任务类型、物体属性、光照)、生产计划。
+
+**输出**：H_task(r,t; T) = P(Succ_{t:t+T} | ·) 分布、VaR_α(失败成本)、调度/维护/冗余决策。
+
+**步骤**：
+
+1. **因果图构建**（云端离线/周期更新）：
+   - 节点：关节健康 H_joint^j、技能可行度 H_skill^s、任务成功 Succ_task、环境上下文 ctx。
+   - 边：关节→技能 (结构方程 H_skill^s = f_s({H_joint^j}_{j∈s}) + ε_s)、技能→任务 (Succ_task = f_task({H_skill^s}_{s∈task}) + ε_task)、ctx 调节边权重。
+   - 学习：结构因果模型 (SCM) / 图神经网络 (GNN) 在舰队历史数据上拟合，反事实增强。
+
+2. **预测推理**（云端批量，边缘缓存查表/轻量推理）：
+   - 输入当前健康向量 H_joint(r,t), H_skill(r,t), ctx → 前向传播 GNN/SCM。
+   - 输出：未来 T 步任务成功率分布（Monte Carlo 采样 1000 次）→ 经验分布 P(Succ)。
+   - 风险量化：VaR_α = F⁻¹(α) (失败成本分布)，CVaR_α 条件期望。
+
+3. **决策接口输出**：
+   - **动态调度器**（舰队编排器输入）：任务分配权重 w_r ∝ H_task(r,t; T_horizon)；高风险任务分给高健康度机器人。
+   - **维护窗口规划器**：联合优化 min ∑_r ∫ RUL_joint^j(r,t)⁻¹ dt + 生产损失约束 → 最优维护时刻集合 {t_maint}。
+   - **冗余重配**：若 ∃j: H_joint^j(r,t) < τ_critical 且任务不可延迟 → 触发：切换冗余机器人 r' / 备用技能 s' / 人工接管模式。
+
+4. **模型回流**：
+   - 云端每日/每周重训 GNN/SCM → 下发边缘轻量化版本 (知识蒸馏到 MLP/小 GNN) + 阈值参数 τ_critical, τ_hci。
+
+---
+
+## 3. 复杂度分析
+
+| 模块 | 部署位置 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|---|
+| CE-Inference 云端预训练 | Cloud | O(|𝒟| · L · d²) | O(d²) | DINOv2-XL 1B 参数，分布式训练，非实时 |
+| CE-Inference 蒸馏教师→学生 | Cloud | O(N_distill · d_teacher · d_student) | O(d_student) | 每 6h，N_distill ~ 100k，GPU 集群 |
+| CE-Inference 联邦 LoRA 聚合 | Cloud | O(N · r · d) | O(r · d) | r=rank=16, d=隐藏维度，秒级 |
+| CE-Inference 边缘骨干推理 | Edge | O(C·H·W) (INT8) | O(C·H·W) | DINOv2-S INT8 ~ 20M 参数，< 10ms/帧 |
+| CE-Inference LoRA 在线适配 | Edge | O(r · d · steps) | O(r · d) | steps=5-10，< 50ms，任务切换时 |
+| CE-Inference 云端查询 | Edge→Cloud | 网络延迟主导 | O(1) | 事件驱动，带宽限流 < 1Mbps/机 |
+| Fleet-Bench 边缘执行 | Edge | O(Episodes · T_ep) | O(1) 统计量 | 复用 VSHI 管线，不增额外推理 |
+| Fleet-Bench 云端聚合 | Cloud | O(N · K) | O(N) | 充分统计量聚合，ANOVA O(N) |
+| PHM-L1 TCN-INT8 推理 | Edge | O(T · D · C) | O(C) | T=200步(2s@100Hz), C=32通道，< 5ms |
+| PHM-L2 技能可行度 | Edge | O(1) | O(1) | 滑窗统计，< 1ms |
+| PHM-L3 GNN/SCM 推理 | Cloud | O(|V| + |E|) | O(|V|) | 舰队级图，小时级批量，边缘缓存 MLP |
+| **关键路径实时延迟** | **Edge** | **< 15ms 增量** | - | VP-Estimator 10ms + PHM-L1 5ms，不阻塞 1kHz 控制环 |
+
+**关键工程点**：
+- CEPH 边缘组件全部 INT8 量化，LoRA 适配仅更新低秩矩阵，推理开销可控。
+- 云边通信异步非阻塞：控制环 1kHz 仅读取本地共享内存最新值；上传/下载经后台线程/进程。
+- Fleet-Bench 评测与生产解耦：评测 Episode 标记 is_benchmark=true，不影响生产数据飞轮。
+- PHM 三层频率分离：L1 100Hz/5ms、L2 事件驱动/1ms、L3 小时级/云端，互不干扰。
+
+---
+
+## 4. 正确性论证
+
+**命题 1（云边模型一致性收敛）**：设云端骨干 Φ_cloud 在分布 𝒟 上风险 R(Φ_cloud) ≤ ε，蒸馏损失 L_distill = 𝔼[||Φ_edge - Φ_cloud||²] ≤ δ，量化误差 ε_quant。则边缘学生风险满足 R(Φ_edge) ≤ ε + c₁δ + c₂ε_quant（三角不等式 + Lipschitz 假设）。联邦 LoRA 聚合满足标准 FedAvg 收敛界：𝔼[||Δθ_global - Δθ*||²] ≤ O(1/√T) + ζ²（异质性方差），下发热更新后边缘模型风险单调不增（经验验证）。
+
+**命题 2（不确定性门控安全性）**：门控 g_uncertain = 1[λ_max(Σ_s) > τ_uncertain] 保证：若触发云端查询，则 VP-Estimator 自身不确定性超阈值，融合权重 ω = min(1, τ_uncertain/λ_max(Σ_s)) ∈ (0,1] 单调随不确定性增大；云端大模型 Φ_cloud^vis 在训练分布内风险更低，回传修正 ŝ*_cloud 期望改善特征质量。最坏情况：云端查询超时/失败 → ω→0，退化为纯边缘模式（VSHI 原有保证不变）。
+
+**命题 3（Fleet-Bench 统计有效性）**：充分统计量 ξ_r = (n, ∑x, ∑x², ∑I_succ, {z_fail}) 为指数族分布的充分统计量。云端仅用 ξ_r 计算 Beta 分布参数、ANOVA 方差分解、Bootstrap CI，统计效率等价于拥有完整数据。隐私保护：原始轨迹不出厂，仅上传嵌入向量 z_fail（不可逆）。
+
+**命题 4（PHM-L1 健康度校准）**：TCN-INT8 在加速寿命实验数据 𝒟_acc 上训练，满足校准性：P(H_joint ≤ h | 真实 RUL ≤ t) ≈ h（等概率分箱校验）。迁移到新电机型号时，用域适配层 (DANN/少样本微调) 保证目标域校准误差 < 0.05。
+
+**命题 5（PHM-L2 技能可行度单调性）**：H_skill = σ(wᵀ φ_skill) 中 w > 0（离线约束/投影梯度），φ_skill 各分量单调：p̂_succ↑ → H_skill↑，D_KL↑ → H_skill↓，ū_Σ↑ → H_skill↓，λ_hci↑ → H_skill↓。因此技能退化（成功率降、轨迹偏移、视觉不确定、人工干预增）必然导致 H_skill 单调下降，触发降级/禁用逻辑无振荡。
+
+**命题 6（PHM-L3 因果预测一致性）**：SCM/GNN 在舰队观测数据上拟合结构方程，满足因果马尔可夫条件与忠实性。反事实增强（干预 do(H_joint) 生成反事实样本）消除混杂偏差。预测分布 P(Succ_{t:T} | H_joint, H_skill, ctx) 在分布内校准良好；分布外 (OOD) 检测器 (Mahalanobis 距离) 触发时回退保守策略（均值预测 + 宽 CI）。
+
+**命题 7（跨层融合安全性）**：
+- VP-Estimator 注入：s* 融合凸组合，保证目标特征在凸包内，VS-Loop 稳定性不破坏（命题 4 仍持有）。
+- DT-Motion 注入：K_p^max = K_p^nom · H_joint 单调非增，阻抗控制被动性保持（K_p, K_d ≥ 0）。
+- DT-Exec 注入：技能评分乘以 H_skill ∈ [0,1]，选择器单调性不变；时间预算调整仅增不减。
+- FrameGuard 注入：健康一致性监控仅触发重标定/云端诊断，不直接输出力矩。
+- HCI-Guide 注入：w_human 自动升级受安全门控约束（命题 6 VSHI 仍持有）。
+
+---
+
+## 5. 已知风险
+
+| 风险 | 触发条件 | 缓解措施 |
+|---|---|---|
+| 云边模型版本偏斜 | 云端蒸馏滞后/边缘未及时热更新 → Φ_edge 与 Φ_cloud 差异大 | 版本向量强制对齐；边缘启动时校验版本哈希；不匹配拒绝执行关键任务 |
+| 不确定性门控误触发/漏触发 | Σ_s 估计偏差/τ_uncertain 设定不当 → 过度查询云端(带宽拥塞)或漏查(错误特征) | 在线校准 τ_uncertain (目标触发率 5%)；云端查询带宽令牌桶；双重门控 (Σ_s + 预测熵) |
+| 联邦 LoRA 聚合负迁移 | 异构硬件/任务导致 Δθ_r 方向冲突 → Δθ_global 损害部分机器人 | FedProx 近端项；聚类联邦 (按硬件/任务分组聚合)；个性化 LoRA (全局+局部) |
+| Fleet-Bench 评测干扰生产 | 评测 Episode 占用机器人/算力 → 生产任务延误 | 评测专用时隙/机器人池；is_benchmark 标记隔离数据飞轮；优先级抢占 |
+| PHM-L1 域迁移失效 | 新电机型号/工况分布偏移 → H_joint 严重失准 | 持续收集维护记录对齐标签；少样本适配层 (LoRA on TCN)；OOD 检测回退专家规则 |
+| PHM-L2/L3 阈值脆弱 | τ_hci, τ_critical 固定 → 环境变化导致过度/不足降级 | 云端在线贝叶斯优化阈值 (Thompson Sampling)；边缘上下文感知自适应阈值 |
+| 云边通信中断/高延迟 | 网络故障/拥塞 → 模型下发/查询/聚合失败 | 本地降级模式：冻结 LoRA、禁用云端查询、使用缓存蒸馏标签、PHM-L3 回退边缘 MLP |
+| 舰队规模扩展性 | N > 1000 时云端聚合/训练/调度成为瓶颈 | 分层聚合 (边缘网关预聚合)；弹性 GPU 集群；调度器分片 (按任务/区域) |
+| 预测性维护决策风险 | H_task 预测过乐观 → 推迟维护导致关节卡死/任务连续失败 | 风险厌恶目标 (CVaR 最小化)；硬约束：H_joint < 0.3 强制维护；人工复核高风险决策 |
+
+---
+
+## 6. 与旧轮的复用（承接而非推翻）
+
+| 旧轮组件 | 本轮复用/扩展方式 |
 |---|---|
-| $\mathcal I_t = \{(\tilde p_{t,k}, m_{t,k}, c_{t,k})\}_{k=1}^{K_t}$ | 实例分割：像素坐标、掩码、类别 |
-| $\mathcal T^{inst}$ | 实例类别到 VLA token 空间的映射函数 |
-| $\mathcal P_{safe,t} = \{ (p_j, d^{inst}_j, m_j) \}_{j\in\mathcal I}$ | 像素-3D 投影后的安全点云 |
-| $\mathcal S^{SLAM}_t=(\mu_t, \Sigma_t)$ | 同步SLAM卡尔曼状态与协方差 |
-| $\gamma_{SLAM,t}$ | SLAM置信度 |
-| $\chi_t = \mathbf{1}\big[\|\mu_t - \hat\mu_{map,t}\| > \tau_{SLAM} \lor \mathrm{tr}(\Sigma_t) > \tau_\Sigma\big]$ | 全局一致性检验指示位 |
-| $\Phi_{pixel}$ | 像素级碰撞势 |
-| $\Phi_{geom}$ | 几何碰撞势 |
-| $\Phi_{global}$ | 全局一致碰撞势 |
-| $\omega_{pixel}(t), \omega_{geom}(t), \omega_{global}(t)$ | 三层碰撞势权重 |
-| $\mathcal B^{dyn}_t = \{ (b_k, v_k, \tau_k) \}$ | 动态障碍物集合 |
-| $\mathrm{Verify}_{inst}(A)$ | 实例冲突验证器 |
-| $G_{SLAM}$ | SLAM 降级模式 |
-| $\mathrm{mAP}_{inst}$ | 实例分割均场平均精度 |
-| $\tau_c, \tau_{mAP}$ | 实例置信度阈值、mAP阈值 |
-| $\mathcal L_{slam}, \mathcal L_{inst}, \mathcal L_{sync-consist}$ | SLAM损失、实例分割损失、同步一致性损失 |
+| DTMC (第 1 轮) | 核心控制回路 (DT-Motion/DT-Exec/DT-Skill/FrameGuard) 保持不变；CEPH 仅在参数上界/技能评分/时间预算/监控阈值上注入健康感知修正 |
+| VSHI (第 2 轮) | VP-Estimator 骨干替换为 Φ_edge^vis (INT8+LoRA)；VS-Loop/HCI-Guide/FrameGuard 保持不变，接收 H_skill/H_joint 调制的阈值与权重 |
+| MVG-Sitdown (第 0 轮) | 3D 语义锚点 F_o 仍作为 VP-Estimator 初始化先验；云端 World Model 可辅助锚点重建 |
+| ENDURE 进度 critic | 进度判定 p_t 复用；Deadline Scheduler 接收 H_task 动态调整时间预算 |
+| LEDT 契约测试 | 新增：云边模型版本一致性契约、Fleet-Bench 统计指标契约、PHM 健康度校准契约、CEPH 注入接口契约 |
+| Unitree IK / xr_teleoperate | 正向运动学、雅可比、遥操栈复用；HCI-Guide 遥操复用 xr_teleoperate；PHM 遥测复用本体状态 |
 
-### 0.2 算法步骤
+---
 
-**算法 1：SLAM-ROBUST 离线训练**
-```
-输入：已训练 QUASAR-ROL 快系统、实例分割模型 M_{inst}, SLAM 特征提取网络 F_{slam},
-      同步数据集 D_{sync}(包含 RGB、LiDAR、里程计、全局 poses), 延迟/内存预算
-输出：$\theta_{inst}^*, F_{slam}^*, \mathcal T^{inst}, \lambda_{pixel}, \lambda_{geom}, \lambda_{global}, G_{slam}$
+## 7. 下轮计划
 
-1. 实例分割-语义桥接训练：
-   - 在公共语义实例数据集 COCO-LVIS 上训练 M_{inst}；
-   - 同步学习 $\mathcal T^{inst}: Y_{inst}\to T_{VLA}$，使实例类别可通过 VLA token 被查询。
+1. **CE-Inference 离线原型**：在 33k 演示 + 仿真域随机化上训练 DINOv2-XL/S 与 Skill-LLM/Tiny；蒸馏管线端到端跑通；量化 INT8 精度损失 < 1% 成功率；联邦 LoRA 聚合在 10 机异构舰队验证收敛。
+2. **Fleet-Bench 基准 v1.0 发布**：定义核心 10 任务 + 长尾 22 任务分层采样；3 种硬件配置 × 5 机器人 × 20 种子 = 3000 Episodes 基线；统计聚合管线自动化；CI/CD 集成「提交即评测」。
+3. **PHM-L1/L2 真机标定**：在 5 机器人上部署 TCN-INT8，收集 2000h 运行数据 + 人工维护记录；校准健康度曲线；L2 技能可行度权重 w 离线学习；接入 DT-Exec 降级/迁移逻辑 A/B 测试。
+4. **CEPH 端到端集成压测**：模拟 50 机器人舰队（仿真+实机混合），注入网络抖动/丢包/模型版本偏斜/硬件故障；跑 100k Episodes 验证：成功率不降、云边带宽 < 10Mbps/机、实时延迟增量 < 15ms、降级安全性零违规。
+5. **数据飞轮二期**：HCI 纠偏演示 + Fleet-Bench 失败簇 + PHM 健康退化轨迹 → 训练「统一异常预测器」(预测未来 100 步内的失败模式/健康事件/人工干预需求) → 闭环触发主动适配/预防性维护/主动请求演示。
 
-2. 同步SLAM特征对齐：
-   - 冻结 M_{inst}$ 与 VLA 骨干；
-   - 训练 $F_{slam}$ 将里程计轨迹 $\xi_{odo}$ 与 SLAM 位姿 $\mu_{slam}$ 在全局 pose 上对齐；
-   - 损失 $\mathcal L_{sync} = \|\mu_{slam} - \hat\mu_{global}\|^2 + \beta Var(\mu)$。
+【本轮要做的事】
+1. 把你的思考过程直接输出（用户在屏幕前看）；
+2. 用新的研究想法【整体覆盖】想法区；
+3. 用本轮的具体产物【整体覆盖】产物区（方案 / 伪代码 / 推导 / 实验设计 / 实验结果等）。
 
-3. 三层碰撞势权重学习：
-   - 收集轨迹数据，在每个时间步标记 $\Phi_{pixel}, \Phi_{geom}, \Phi_{global}$；
-   - 通过梯度下降学习 $\lambda_p, \lambda_g, \lambda_s$ 使得 $\Phi_{safe}$ 在人类演示的碰撞回避轨迹上尽量小。
+【覆盖区块的方式】（推荐：用 shell 执行，内容经 stdin 传入）：
+注意：下面的命令与结束标记都必须【顶格】（行首不能有空格）。
+结束标记 XUEN_EOF 必须独占一行，否则 shell 会吞进后续内容。
 
-4. 降级策略校准：
-   - 在 OOD 场景仿真中注入实例漂移、SLAM 抖动；
-   - 收集 $\chi_t=1$ 时的正确降级决策，学习 $G_{slam}$ 模式（仅传感器距离 + 低速缓行）。
+cat <<'XUEN_EOF' | python /home/runner/work/xuen/xuen/workspace/write_section.py idea
+这里是新的想法区内容……
+XUEN_EOF
 
-5. 实例-同步共形校准：
-   - 构造 $s_i^{(\pi,inst)} = \ell_{task} + \kappa\epsilon_{quant} + \beta(1-\mathrm{mAP})$；
-   - 计算阈值 $\hat q_{1-\delta}^{(\pi,inst)}$ 保证像素级碰撞检测覆盖。
-```
+cat <<'XUEN_EOF' | python /home/runner/work/xuen/xuen/workspace/write_section.py artifact
+这里是新的产物区内容……
+XUEN_EOF
 
-**算法 2：SLAM-ROBUST 在线执行（推理）**
-```
-输入：$(o_t, E_t, p_t, PC_t, \mathcal I_t, \mu_t, \Sigma_t, \mathcal M^{sem}_{t-1}, A_{t-1}, A^{safe}_t, u^{cmd}_t, goal_t)$
-1. 实例分割与像素碰撞：
-   - $\mathcal I_t = M_{inst}(o_t)$ → 像素/类别/掩码；
-   - $\mathcal P_{safe,t} = \mathrm{Project}(\mathcal I_t, PC_t, \mathcal M^{sem}_{t-1})$；
-   - $\mathrm{collision}_{pixel} = \mathrm{any}(d^{inst}_j < d_{safe} \land m_j=1)$；
-   - 若 $\mathrm{collision}_{pixel}$，局部避让 $\to \text{执行 } A_{avoid} = \text{rotate}_{yaw}(\pm 30^\circ) + \text{forward}(0.2m)$。
+也可以先写入临时文件再 `python /home/runner/work/xuen/xuen/workspace/write_section.py idea < tmp.md`，
+或用你自己的文件编辑能力直接修改 /home/runner/work/xuen/xuen/workspace/research.md——
+但必须完整保留 IDEA / ARTIFACT 的 START / END 标记行。
 
-2. 同步SLAM 一致性检验：
-   - $\gamma_{SLAM,t} = 1 - \mathrm{tr}(\Sigma_t)/\mathrm{tr}(\Sigma_0)$；
-   - $\chi_t = \mathbf{1}[\|\mu_t - \hat\mu_{map,t}\| > \tau_{SLAM} \lor \mathrm{tr}(\Sigma_t) > \tau_\Sigma]$；
-   - 若 $\chi_t=1$，进入 $G_{SLAM}$；$\gamma_{SLAM,t}$ 进入 $q_t$。
-
-3. 实例-语义联合写图：
-   - 若 $c_{inst}>\tau_c$ 且 $d^{inst}<d_{safe}$：
-     - 写入 $\mathcal B^{dyn}_t$；
-     - $\mathcal M^{sem}_t$ 标记体素为「动态」；
-   - SLAM 置信度低时暂停写入。
-
-4. 质量向量统一：
-   - $\omega_{pixel}(t) = \min(\gamma_{SLAM,t}, \gamma_{reg}, 1-\hat\epsilon_{quant})$；
-   - $\omega_{geom}(t) = \gamma_{reg}\bar c_{map}$；
-   - $\omega_{global}(t) = \gamma_{SLAM,t}$；
-   - $\Phi_{safe} = \lambda_p \omega_{pixel}\Phi_{pixel} + \lambda_g \omega_{geom}\Phi_{geom} + \lambda_s \omega_{global}\Phi_{global}$。
-
-5. 事件触发判断（继承 QUASAR-ROL）：
-   - $\Gamma = \mathbf{1}[\chi_t=1] + \mathbf{1}[\mathrm{mAP}_{inst}<\tau_{mAP}] + \mathbf{1}[|\gamma_{SLAM}-\gamma_{prev}|>\Delta_\gamma]$；
-   - 若 $\Gamma=1$，切换至 $\pi^+$ 或 $G_{SLAM}$。
-
-6. 实例冲突验证（级联延伸）：
-   - $Verify_{inst}(A_t^lo)$ 检查计划是否与 $\mathcal P_{safe,t}$ 交叉；
-   - 若交叉且 $\omega_{pixel}>\tau_{pixel}$，返回「升级」或「拒绝」。
-
-7. 降级执行：
-   - 若 $G_{SLAM}$ 或 $G_{2}$：仅依赖传感器距离 $d_j$；
-   - 执行 $A = \arg\min_A \Phi_{safe}$（局部寻优）。
-
-8. 规划-执行闭环：
-   - 继承 QUASAR-ROL 的扩散条件 $\mathbf c^{vla,map,plan}_t = F_\Theta(V_t, q_t^{map}, c_t^{plan})$；
-   - $\Phi_{safe}$ 注入 $\lambda_p \Phi_{pixel}$ 项；
-   - 采样 $A_t$，终端验证，若 $\mathrm{mAP}_{inst}$ 持续下降，切换至 $G_{SLAM}$。
-```
-
-### 0.3 复杂度分析
-
-| 步骤 | 时间复杂度 | 空间复杂度 | 备注 |
-|---|---|---|---|
-| 实例分割 M_{inst} | $O(HW)$ | $O(HWK)$ | YOLOv8 s: ~30ms@640×640 |
-| 像素-3D 投影 | $O(N_{pix})$ | $O(N_{pix})$ | $N_{pix}\approx K_t \cdot \mathrm{avg\_mask\_area}$ |
-| SLAM 状态更新 | $O(N_{feat}^2)$ | $O(N_{feat}^2)$ | ORB-SLAM3，$N_{feat}\approx 1000$ |
-| 全局一致检验 | $O(1)$ | $O(1)$ | 仅协方差矩阵迹计算 |
-| 三层碰撞势 | $O(K_{plan} \cdot N_{collision})$ | $O(N_{collision})$ | $N_{collision}$ 为障碍体素数 |
-| 全链路 | $O(T_{inst} + T_{SLAM} + T_{QUASAR})$ | 同 QUASAR-ROL | 并行架构：实例+SLAM 可提前计算 |
-
-### 0.4 正确性论证
-
-**引理 12（像素碰撞充分性）**：
-若 $\mathrm{collision}_{pixel}=1$，则存在像素 $(\tilde p, m=1)$ 满足 $\|\pi_{depth}^{-1}(\tilde p) - \text{robot}\| < d_{safe}$，其中 $\pi_{depth}^{-1}$ 为深度反投影。
-
-**证明**：像素碰撞定义即为存在掩码像素在其深度估计下落在安全距离内；反投影给出该点 3D 坐标；距离机器人原点即为碰撞判定。
-
-**引理 13（SLAM 一致性保护）**：
-若 $\chi_t=0$，则 $\|\mu_t - \hat\mu_{map,t}\| \le \tau_{SLAM}$ 与 $\mathrm{tr}(\Sigma_t) \le \tau_\Sigma$ 同时成立；从而 SLAM 位姿在全局地图上「可信」。
-
-**证明**：$\chi_t$ 为否定形式，直接由定义得到。
-
-**引理 14（时空碰撞势上界）**：
-设所有子势 $\Phi_{\cdot}\in[0,1]$，则 $\Phi_{safe} \le \lambda_p + \lambda_g + \lambda_s$。
-
-**证明**：线性组合的上界由系数与单位范围变换得到。
-
-**定理 5（SLAM-ROBUST 安全降级）**：
-在 $G_{SLAM}$ 模式下，执行不安全动作概率 $\Pr[\text{unsafe}] \le \Pr[\text{传感器漏测}]$。
-
-**证明**：$G_{SLAM}$ 禁用全局 SLAM/语义图约束，仅保留局部传感器距离 $d_j$；若传感器漏测，理论上无法检测到碰撞；但 $G_{SLAM}$ 启动后速度下降 $\to$ 碰撞惩罚增大，从而 $\Pr[\text{unsafe}]$ 被局部传感器覆盖概率上界控制。
-
-### 0.5 算法设计细节
-
-**实例分割模块**：
-- 采用 YOLOv8-s 或 MobileNetV3- segmentation，FP16/INT8 量化；
-- 输出 RLE 掩码 → 像素坐标 $\tilde p_{t,k}$ → 投影到 3D；
-- 实例类别通过 $\mathcal T^{inst}$ 映射到 VLA token，实现「实例语义桥接」。
-
-**同步SLAM模块**：
-- 选用 ORB-SLAM3 或 RTAB-Map，输出 $\mu_t, \Sigma_t$；
-- 与 QUASAR-ROL 的点云配准 $T_t$ 进行一致性对齐；
-- $\gamma_{SLAM,t}$ 作为「全局置信度」输入 $q_t$。
-
-**三层碰撞检测**：
-- $\Phi_{pixel}$：响应最快（30-50ms），权重随 $\min(\gamma_{SLAM}, \gamma_{reg})$ 动态调节；
-- $\Phi_{geom}$：继承 SENSE-ROL，依赖点云与语义图，延迟 ~100ms；
-- $\Phi_{global}$：最慢（SLAM 10Hz），仅在 $\gamma_{SLAM}$ 较高时发挥主导。
-
-**降级策略**：
-- $G_{SLAM}$：SLAM 置信度低 $\lor$ 全局不一致；
-- 仅保留 $d_{safe}$ 缓冲 + 低速缓行；
-- 缓解器：平滑目标速度 $v_{cmd} = \alpha v_{target} + (1-\alpha) v_{safe}$。
-
-### 0.6 联合损失
-
-$$
-\mathcal L_{SLAM-ROBUST} = \mathcal L_{QUASAR} + \lambda_{slam}\mathcal L_{slam} + \lambda_{inst}\mathcal L_{inst} + \lambda_{sync}\mathcal L_{sync-consist} + \lambda_{coll}\mathcal L_{coll-balance}
-$$
-
-- $\mathcal L_{QUASAR}$：QUASAR-ROL 全部损失
-- $\mathcal L_{slam} = \|\mu_t - \hat\mu_{global}\|^2 + \beta Var(\mu)$：SLAM 位姿对齐
-- $\mathcal L_{inst}$：实例分割与 VLA token 对齐的跨模态对齐损失
-- $\mathcal L_{sync-consist}$：同步一致性，约束 SLAM 位姿与配准位姿协方差
-- $\mathcal L_{coll-balance} = \sum_t (\lambda_p+\lambda_g+\lambda_s - 1)^2$：归一化约束
-
-### 0.7 系统架构
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│ 多语言语音/指令 u^{cmd} ─→ [KWS 旁路] ─→ 安全旁路（最高优先级）      │
-├─────────────────────────────────────────────────────────────────────┤
-│ RGB 图像 o_t ─→ [实例分割 M_inst] ─→ ℐ_t ─→ 投影 ℙ_safe,t ─→ 碰撞Φ_pixel│
-│    │                      │           │        │                       │
-│    │                      ↓          │        ↓                       │
-│    │            ┌───── [SLAM F_slam] ── μ_t,Σ_t ── γ_SLAM,t       │
-│    │   LiDAR PC_t│                      │                             │
-│    └─→ [配准 R_ω] ─→ T_t,γ_reg,ε_reg ───┴───────────────────────────┘
-│                       │                                             │
-│                       ↓ → [语义图更新 ℳ_sem,t] → [地图查询 q_t_map] │
-│ 事件 E_t / 帧 o_t / 本体 p_t ─→ [快系统 VLA+LoRA] ←───────────────┘
-│                            │
-│          ┌─────────────────┼─────────────────┐
-│          │                 ↓                 │
-│          │      [慢系统触发调度 Γ] ←─────────┘
-│          │                 │
-│          ↓                 ↓
-│   [量化 MLLM Q_θ,π_t] ─→ ℳ_t^plan 结构化计划
-│          │                 │
-│          ↓                 ↓
-│   [Verify + h_ξ] ─→ 接受/升级/拒绝 ──→ ℳ_t^plan ✓
-│          │
-│          ↓
-│   [实例冲突 Verify_inst] ─→ 拒绝则回退
-│          │
-│          ↓
-│   ω_pixel, ω_geom, ω_global → Φ_safe = λ_p·ω_p·Φ_pixel + λ_g·ω_g·Φ_geom + λ_s·ω_s·Φ_global
-│          │
-│          ↓
-│   [扩散去噪 + 共形验证] ─→ A_t → [双速率执行] → 执行器
-│          │
-│          ↓
-│   G_SLAM/G2/G4/安全旁路 ─→ 降级执行
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### 0.8 离线训练伪代码
-
-```python
-def slam_robust_offline_training(quasar_models, inst_model, slam_feature,
-                                 sync_dataset, calib_sets,
-                                 lambda_bounds=(0.3, 0.5, 0.3)):
-    reg_net, vlm, lora, err_head, plan_encoder, verifier = quasar_models
-    semantic_head = init_open_vocab_semantic_head()
-
-    # 1. 实例分割-VLA 语义桥接
-    inst_model = train_instance_model(inst_model, D_coco_lvis)
-    token_map = learn_token_bridge(inst_model, vlm.token_vocab)
-
-    # 2. SLAM 同步一致性
-    gamma_slam_history = []
-    for batch in sync_dataset:
-        mu_slam, Sigma_slam = slam_feature(batch.odometry, batch.lidar)
-        mu_global = batch.global_pose
-        loss_sl = torch.norm(mu_slam - mu_global)**2 + beta * torch.trace(Sigma_slam)
-        loss_sl.backward(); optimizer_sl.step()
-        gamma_slam_history.append(1 - torch.trace(Sigma_slam))
-    
-    # 3. 碰撞势权重学习
-    for epoch in range(50):
-        for traj, labels in collision_dataset:
-            phi_pixel = compute_phi_pixel(traj.instances, traj.depth)
-            phi_geom = compute_phi_geom(traj.pc_map)
-            phi_global = compute_phi_global(traj.slam_state, traj.map)
-            loss_coll = collision_loss(lambda_bounds, phi_pixel, phi_geom, phi_global)
-            loss_coll.backward(); optimizer_lambda.step()
-
-    # 4. 降级策略 G_SLAM 训练
-    G_slam = train_degradation_policy(verifier, slam_model, collision_dataset)
-    
-    # 5. 实例-同步共形校准
-    tau_q_inst = {}
-    for delta in [0.01, 0.05]:
-        scores = [compute_task_loss(inst_model(x), y) + kappa_err * err_head(x)
-                  for (x, y) in calib_sets['instance']]
-        tau_q_inst[delta] = conformal_quantile(scores, delta)
-
-    return (inst_model, token_map, slam_feature, verifier, G_slam,
-            lambda_bounds, tau_q_inst, semantic_head)
-```
-
-### 0.9 在线执行伪代码
-
-```python
-def slam_robust_online_step(obs, pc, u_cmd, goal, state):
-    # 1. KWS 安全旁路
-    if fuzzy_kws_match(u_cmd, KWS[conservative_lang(ell_hat, conf_lid)]):
-        return safety_bypass()
-    
-    # 2. 实例分割
-    instances = inst_model(obs.rgb)
-    p_safe = project_instances_to_3d(instances, pc, state.M_sem)
-    collision_pixel = any(d < d_safe and m == 1 for (_, d, m) in p_safe)
-    if collision_pixel:
-        return local_avoidance_action(p_safe)
-    
-    # 3. SLAM 一致性
-    mu_slam, Sigma_slam = slam_feature(obs.odometry, pc)
-    gamma_slam = 1 - tr(Sigma_slam) / tr(Sigma_slam_init)
-    chi = (norm(mu_slam - estimate_map_pose(state.M_sem)) > tau_SLAM 
-           or tr(Sigma_slam) > tau_Sigma)
-    if chi:
-        state.degrade("G_SLAM")
-    state.gamma_slam = gamma_slam
-    
-    # 4. 动态写图
-    if instances.confidence > tau_c:
-        for inst in instances:
-            if inst.depth < d_safe:
-                state.M_sem = update_dynamic_voxel(state.M_sem, inst)
-    
-    # 5. 质量向量
-    omega_pixel = min(gamma_slam, state.gamma_reg, 1 - state.eps_quant)
-    omega_geom = state.gamma_reg * state.M_sem.avg_confidence()
-    omega_global = gamma_slam
-    phi_safe = (lam_p * omega_pixel * phi_pixel(p_safe) +
-                lam_g * omega_geom * phi_geom(pc, state.M_sem) +
-                lam_s * omega_global * phi_global(mu_slam, Sigma_slam))
-    
-    # 6. 触发判断
-    mAP = compute_mAP(instances)
-    Gamma = int(chi) + int(mAP < tau_mAP) + int(abs(gamma_slam - state.gamma_slam) > Delta_gamma)
-    if Gamma:
-        state.request_precision_escalate()
-        if state.consecutive_rejects >= K_ESCALATE:
-            state.degrade("G_SLAM")
-    
-    # 7. 继承 QUASAR-ROL
-    q_vec = (state.sensor_quality, state.gamma_reg, state.M_sem.confidence,
-             1 - state.eps_quant, state.gamma_slam, omega_pixel)
-    q_bar = min(q_vec)
-    
-    if state.g == "G_SLAM":
-        return safe_motion_primitive()  # 缓慢前进 + 保持距离
-    
-    # 8. 完整 QUASAR-ROL 流程
-    return quasar_rol_full_step(obs, pc, u_cmd, goal, state, phi_safe=phi_safe)
-```
-
-### 0.10 实验设计
-
-**消融实验**：
-| 变体 | 实例分割 | SLAM | 语义图 | QUASAR-ROL | 预期效果 |
-|---|---|---|---|---|---|
-| S0 | 否 | 否 | 是 | 否 | 仅 QUASAR-ROL 基线 |
-| S1 | 是 | 否 | 是 | 否 | 像素碰撞提升动态场景安全 |
-| S2 | 否 | 是 | 是 | 否 | SLAM 全局一致性提升 |
-| S3 (SLAM-ROBUST) | 全 | 全 | 全 | 全 | 三层合力，仿真/真实最优 |
-
-**评估指标**：
-1. 碰撞率：人均行走距离 < 0.5m 碰撞次数
-2. 实例mAP：COCO style 评估
-3. SLAM 位姿 RMSE：与 Ground Truth 位姿误差
-4. 任务成功率：在人员密集/动态物体环境下的指令完成率
-5. 延迟分布：$T_{pixel}, T_{SLAM}, T_{total}$
-6. 真实部署能耗：Joules/step
-
-**实验协议**：
-- 仿真： Isaac Gym + Habitat-Matterport3D 动态场景，注入 5-20 人行走
-- 真机：两台 Boston Dynamics Spot，室内办公场所，行人自然活动
-- 统计：10 种子 × 50 episodes，95% CI，Wilcoxon 检验
-
-### 0.11 风险分析
-
-| 风险 | 描述 | 缓解方案 | 残余风险 |
-|---|---|---|---|
-| 实例-帧错位 | 实例分割 30fps，SLAM 10fps，导致过时障碍 | 同步缓冲队列，时延补偿 | 极端场景下仍会漂移 |
-| SLAM 假阴性 | 动态物体被 SLAM 当成地面/墙壁 | 动态目标剔除、RANSAC 过滤 | 纹理稀缺场景 |
-| 量化误差放大 | 像素深度估计误差 → 误判 | 双目/立体深度校准、保守 d_safe | 单目+深度图噪声 |
-| 三层权重不收敛 | 训练不收敛导致 Φ 失衡 | 权重正则化、在线自适应调节 | 部署环境与训练不符 |
-
-**当前方案最大风险**：实例分割与同步SLAM的时序错位（比如实例分割是30fps、SLAM是10fps），可能导致「全局认为安全、局部危险」的误判；若此时量化误差又高，QUASAR-ROL 的精度升级也可能因延迟被迫使用保守的 G4 基元，长此以往削弱任务完成能力；必需在硬件上实现「实例→SLAM→地图」的「零拷贝同步通道」，确保时序一致。
+完成后，用一两句话总结本轮的结论。

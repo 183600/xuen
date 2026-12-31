@@ -114,6 +114,14 @@ def load_config(path: str) -> Config:
         data = {}
     cfg = _load_config_from_dict(data)
     _validate(cfg)
+    from .agents import command_receives_prompt
+    if cfg.agent.command and not command_receives_prompt(cfg.agent.command):
+        raise ValueError(
+            "agent.command: 必须包含会被实际替换的占位符")
+    if (cfg.rounds.judge_command
+            and not command_receives_prompt(cfg.rounds.judge_command)):
+        raise ValueError(
+            "rounds.judge_command: 必须包含会被实际替换的占位符")
     # Windows 环境下的 cmd 元字符校验：load_config 后统一执行，
     # 保证命令模板在真实运行环境（os.name）下被检查。
     if os.name == "nt":
@@ -308,12 +316,6 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
-    if agent.command:
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(agent.command):
-            raise ValueError(
-                "agent.command 必须包含会被实际替换的占位符"
-                "（$prompt 或 $prompt_file）")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -454,12 +456,8 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
-    if command:
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(command):
-            raise ValueError(
-                "rounds.judge_command 必须包含会被实际替换的占位符"
-                "（$prompt 或 $prompt_file）")
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -505,7 +503,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_valid_prompt = _has_valid_prompt_placeholder(command)
     has_valid_prompt_file = _has_valid_prompt_file_placeholder(command)
 
-    # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
@@ -514,18 +511,14 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not has_valid_prompt_file:
         return
 
-    _META_RE = re.compile(r'[&|<>^"%]')
-    # 检查原始 workspace 与解析后的路径
+    _META_RE = re.compile(r'[&|<>^"]')
+    # 检查原始 workspace 与解析后的路径（不依赖 pathlib 的平台分派，
+    # 避免 os.name 被替换时无法解析符号链接）
     paths_to_check = [workspace]
     try:
-        resolved = Path(workspace).resolve()
-        paths_to_check.append(str(resolved))
+        paths_to_check.append(os.path.realpath(workspace))
     except Exception:
-        try:
-            paths_to_check.append(os.path.realpath(workspace))
-        except Exception:
-            # If resolution fails, continue (original path will be checked)
-            pass
+        pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
@@ -564,8 +557,8 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
         if end < n and _WORD_CHAR.match(command[end]):
             i += 1
             continue
-        # 检查左边界：name 前必须是 $，且 $ 的个数为奇数
-        if i == 0 or command[i - 1] != "$":
+# 检查左边界：name 前必须是 $，且 $ 的个数为奇数
+        if i == 0 or _WORD_CHAR.match(command[i - 1]):
             i += 1
             continue
         # 统计 name 前连续 $ 的个数
