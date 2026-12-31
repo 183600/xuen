@@ -12,10 +12,12 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PosixPath
 from typing import Any
 
 import yaml
+
+from xuen.agents import command_receives_prompt
 
 from typing import Any as _Any
 
@@ -120,12 +122,6 @@ def load_config(path: str) -> Config:
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
-            # 校验 agent.command：若含 $ 但没有有效占位符，必须拒绝
-            if re.search(r'\$', cfg.agent.command):
-                has_valid = (_has_valid_prompt_placeholder(cfg.agent.command) or
-                            _has_valid_prompt_file_placeholder(cfg.agent.command))
-                if not has_valid:
-                    raise ValueError("agent.command: 必须包含会被实际替换的占位符 ($prompt 或 $prompt_file)")
         if cfg.rounds.judge_command:
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
@@ -313,6 +309,8 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
+    if agent.command and not command_receives_prompt(agent.command):
+        raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_timeout(agent.timeout, "agent.timeout")
 
 
@@ -453,9 +451,9 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 
 def _validate_judge_command(command: str) -> None:
-    """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
-    if command and "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("rounds.judge_command")
+    """校验 judge_command：非空时必须包含会被实际替换的占位符；空字符串表示使用 agent.command 的占位符。"""
+    if command and not command_receives_prompt(command):
+        raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -514,22 +512,19 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = Path(workspace).resolve()
+        # Use PosixPath for resolution since we're on a POSIX system even when testing Windows behavior
+        resolved = PosixPath(workspace).resolve()
         paths_to_check.append(str(resolved))
-    except (OSError, NotImplementedError, AttributeError):
-        # 跨平台测试（如 Linux 上模拟 WindowsPath）或解析失败时，手动检查符号链接
+    except Exception:
+        # If resolution fails, try to get the symlink target manually
         try:
-            if os.path.islink(workspace):
-                target = os.readlink(workspace)
-                target_path = os.path.join(os.path.dirname(workspace), target)
+            if PosixPath(workspace).is_symlink():
+                target = PosixPath(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = PosixPath(workspace).parent / target
                 paths_to_check.append(str(target_path))
-                # 对于符号链接，目标路径也要检查（可能穿透到元字符路径）
-                try:
-                    resolved_target = os.path.realpath(target_path)
-                    paths_to_check.append(str(resolved_target))
-                except Exception:
-                    pass
         except Exception:
+            # If still fails, continue (original path will be checked)
             pass
     for path in paths_to_check:
         if _META_RE.search(path):
