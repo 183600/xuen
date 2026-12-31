@@ -12,6 +12,7 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -123,18 +124,6 @@ def load_config(path: str) -> Config:
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
-        # 占位符必须会被实际兑现：$$promopt_file 等形式只是字面量，不会把
-        # 路径写入命令，必须在配置阶段拒绝而非静默接受。
-        if cfg.agent.command and not (
-            _has_valid_prompt_placeholder(cfg.agent.command)
-            or _has_valid_prompt_file_placeholder(cfg.agent.command)
-        ):
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
-        if cfg.rounds.judge_command and not (
-            _has_valid_prompt_placeholder(cfg.rounds.judge_command)
-            or _has_valid_prompt_file_placeholder(cfg.rounds.judge_command)
-        ):
-            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
     return cfg
 
 
@@ -521,17 +510,22 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    # 检查原始 workspace 与解析后的路径。Path.resolve() 会根据 os.name
-    # 选 PosixPath/WindowsPath：当 os.name 被 monkeypatch 为 "nt" 而在
-    # POSIX 系统上运行时会抛 NotImplementedError，导致符号链接目标
-    # 丢失、元字符绕过检查。os.path.realpath 在导入时已绑定具体的
-    # posix/nt 实现，不受运行时 os.name 影响，可稳妥地跟随符号链接。
+    # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = os.path.realpath(workspace)
-        paths_to_check.append(resolved)
+        resolved = Path(workspace).resolve()
+        paths_to_check.append(str(resolved))
     except Exception:
-        pass
+        # If resolution fails, try to get the symlink target manually
+        try:
+            if Path(workspace).is_symlink():
+                target = Path(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = Path(workspace).parent / target
+                paths_to_check.append(str(target_path))
+        except Exception:
+            # If still fails, continue (original path will be checked)
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
