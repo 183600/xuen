@@ -12,9 +12,12 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import yaml
+
+from .agents import command_receives_prompt
 
 from typing import Any as _Any
 
@@ -306,8 +309,9 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
+    if agent.command and not command_receives_prompt(agent.command):
+        raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_timeout(agent.timeout, "agent.timeout")
-    _validate_command_placeholder("agent.command", agent.command)
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -448,16 +452,8 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含会被实际替换的占位符；空字符串表示使用 agent.command 的占位符。"""
-    _validate_command_placeholder("rounds.judge_command", command)
-
-
-def _validate_command_placeholder(field: str, command: str) -> None:
-    """非空命令模板必须包含会被渲染器实际替换的占位符。"""
-    if not command:
-        return
-    from .agents import command_receives_prompt
-    if not command_receives_prompt(command):
-        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
+    if command and not command_receives_prompt(command):
+        raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -488,7 +484,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     1. 若操作系统非 Windows（os.name != "nt"），直接返回。
     2. 若命令里含有效 $prompt（无 $prompt_file），抛 ValueError，提示
        「cmd.exe 无法安全接收 $prompt，请改用 $prompt_file」。
-    3. 若命令里含有效 $prompt_file，取 workspace 的 ``os.path.realpath()``
+    3. 若命令里含有效 $prompt_file，取 workspace 的 ``Path.resolve()``
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
        同时也检查解析后的路径（符号链接目标）。
     4. 若路径含有元字符，抛 ValueError，提示「元字符」。
@@ -518,14 +514,24 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    # 检查原始 workspace 与解析后的路径（不依赖 os.name 选择 Path 实现：
-    # 测试与真实 Windows 路径解析都按当前文件系统语义解析）
+    # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
         resolved = os.path.realpath(os.path.expanduser(workspace))
         paths_to_check.append(resolved)
     except Exception:
-        pass
+        # If resolution fails, try to get the symlink target manually
+        try:
+            expanded = os.path.expanduser(workspace)
+            if os.path.islink(expanded):
+                target = os.readlink(expanded)
+                # Resolve the target relative to the parent directory
+                parent = os.path.dirname(expanded)
+                target_path = os.path.join(parent, target)
+                paths_to_check.append(target_path)
+        except Exception:
+            # If still fails, continue (original path will be checked)
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
