@@ -1,0 +1,7 @@
+CFV-SR (body-only)       cross_obj_success=0.390
+Random causal edge       cross_obj_success=0.353
+Nearest-object copy      cross_obj_success=0.472
+CRV-SR w/o ROS fusion    cross_obj_success=0.460
+CRV-SR Full              cross_obj_success=0.560
+ros=False: p50_ms=12.61, p95_ms=18.72, p99_ms=22.96, deadline_miss_%=24.05
+ros=True: p50_ms=10.51, p95_ms=14.37, p99_ms=16.34, deadline_miss_%=2.70

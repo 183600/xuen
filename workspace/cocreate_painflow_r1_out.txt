@@ -1,0 +1,33 @@
+====================================================================================================================
+CoCreate-PainFlow (CPF) prototype benchmark | 用户共创 + 痛点分析
+====================================================================================================================
+Variant                    Succ   Pain  Align PrefAcc SafeViol  Burden WorstPain WorstRisk Lat(ms)
+--------------------------------------------------------------------------------------------------------------------
+DFV (R8)                  0.601  0.386  0.723   0.333    0.086   0.175     0.538     0.691    12.5
+CPF w/o Attribution       0.862  0.267  0.835   0.754    0.077   0.418     0.381     0.518    15.0
+CPF w/o ActiveQuery       0.952  0.241  0.817   0.777    0.024   0.521     0.361     0.392    14.6
+CPF w/o CoCreation        0.931  0.242  0.788   0.783    0.026   0.031     0.379     0.402    13.9
+CPF w/o Fairness          0.826  0.234  0.843   0.751    0.160   0.494     0.351     1.170    15.4
+CPF Full                  0.962  0.235  0.833   0.761    0.024   0.488     0.353     0.376    15.9
+
+分画像真实痛点 (越低越好):
+Variant                    balanced     expert     safety    comfort     novice
+-------------------------------------------------------------------------------
+DFV (R8)                      0.376      0.538      0.264      0.278      0.396
+CPF w/o Attribution           0.295      0.381      0.147      0.168      0.203
+CPF w/o ActiveQuery           0.264      0.361      0.126      0.158      0.158
+CPF w/o CoCreation            0.265      0.379      0.111      0.139      0.168
+CPF w/o Fairness              0.258      0.351      0.113      0.138      0.176
+CPF Full                      0.258      0.353      0.117      0.138      0.182
+
+CPF Full vs DFV(R8): success 0.601 -> 0.962 (+0.361), pain 0.386 -> 0.235, worst-group pain 0.538 -> 0.353, align 0.723 -> 0.833
+User burden (queries+interventions)/episode: DFV 0.175 -> CPF Full 0.488; latency proxy 12.5 -> 15.9 ms
+
+交互统计 (per episode):
+  DFV (R8)                 queries=0.000 interventions=0.175 burden=0.175
+  CPF w/o Attribution      queries=0.393 interventions=0.025 burden=0.418
+  CPF w/o ActiveQuery      queries=0.506 interventions=0.015 burden=0.521
+  CPF w/o CoCreation       queries=0.000 interventions=0.031 burden=0.031
+  CPF w/o Fairness         queries=0.482 interventions=0.012 burden=0.494
+  CPF Full                 queries=0.482 interventions=0.006 burden=0.488
+wall-clock: 39.82s | users=60 episodes=14 seed=20261230

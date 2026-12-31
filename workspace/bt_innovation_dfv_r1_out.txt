@@ -1,0 +1,67 @@
+====================================================================================================
+DFV-BTi: Innovation-Distilled Behavior-Tree DFV (Round 2)
+====================================================================================================
+seed=20261231 | deadline=15.0ms | z_crit=1.6 | candidates=160 | true_frac=0.22
+
+[1] Innovation distillation filter benchmark (25 seeds)
+Filter                Prec  Recall      F1  Accepted     TP     FP
+------------------------------------------------------------------
+raw_novelty          0.230   0.493   0.314      74.8   17.2   57.6
+no_validation        0.855   0.887   0.870      36.4   31.0    5.4
+full                 0.974   0.869   0.917      31.2   30.4    0.8
+
+[2] Behavior-tree static structure at final distilled registry
+  sample tree=clutter_clear depth=2 nodes=22 leaves=14; distilled_true=31, spurious=4, merged_subtrees=18, desc_len=58.0
+  worst-case per-step latency(full, depth=6, registry=24) = 11.98ms
+
+[3] Ablations (proxy manipulation tasks, n=12 task families)
+Variant                     Succ  Hazard  RecovR  GuardF  SpurAcc  WorstLat   DLok
+----------------------------------------------------------------------------------
+DFV-SR flat (prev)         0.895   0.049   0.000   1.000        0    15.80ms  False
+BT raw (no distill)        0.915   0.027   0.200   0.550        0    12.22ms   True
+BT-ID full                 0.973   0.022   0.370   0.416        4    11.98ms   True
+BT raw novelty             0.777   0.047   0.344   0.518       57    12.22ms   True
+BT no held-out val         0.966   0.022   0.370   0.416        6    12.22ms   True
+BT no guards               0.973   0.051   0.370   1.000        4    12.22ms   True
+BT no recovery             0.965   0.022   0.000   0.416        4    12.22ms   True
+BT no flow leaves          0.914   0.022   0.370   0.416        4    12.22ms   True
+
+[4] Failure injection sweep (disturbance rate f; success rate)
+    f    Flat  BT-noRetry  BT-raw   BT-ID  GapFull-Flat
+----------------------------------------------------------
+  0.0   0.895       0.965   0.915   0.973         0.078
+  0.1   0.517       0.557   0.570   0.649         0.132
+  0.2   0.283       0.304   0.343   0.422         0.139
+  0.3   0.144       0.155   0.197   0.265         0.121
+
+[5] Compositional generalization to unseen task combinations
+Task            Novelty    Flat  BT-raw   BT-ID
+-------------------------------------------------
+unseen_a           0.55   0.816   0.911   0.966
+unseen_b           0.70   0.769   0.887   0.970
+unseen_c           0.85   0.740   0.879   0.963
+unseen_d           0.95   0.699   0.852   0.951
+MEAN                      0.756   0.882   0.963
+
+[6] Task-scale registry growth and worst-case latency
+ Tasks  RawReg  MDLReg   Reuse   LatRaw   LatMDL  MDL-DLok
+------------------------------------------------------------
+     5      15      16    0.94   11.80ms   11.82ms      True
+    10      30      20    1.50   12.10ms   11.90ms      True
+    20      60      26    2.31   12.70ms   12.02ms      True
+    40     120      35    3.43   13.90ms   12.20ms      True
+    80     240      49    4.90   16.30ms   12.48ms      True
+
+[7] Roadmap deployment gates
+  - 掌控成功率 >= 0.90: flat=0.895, bt_raw=0.915, bt_full=0.973
+  - 安全违规率 <= 0.025: flat=0.049, bt_raw=0.027, bt_full=0.022
+  - 最坏延迟 <= 15ms: flat=P99~15.8, bt_full=11.98
+  - 创新提炼精度 >= 0.85: no_val=0.855, full=0.974
+  - 创新提炼召回 >= 0.70: full=0.869
+
+[Key takeaways]
+  - Distillation precision/recall: full=0.974/0.869 vs raw-novelty=0.230/0.493
+  - Task success: flat=0.895 -> BT raw=0.915 -> BT-ID=0.973; hazard 0.049 -> 0.022
+  - Spurious accepted: full=4 vs no-validation=6
+  - Compositional mean: flat=0.756, BT-ID=0.963
+  - Worst-case latency stays <= 15.0ms via bounded BT depth + MDL registry pruning

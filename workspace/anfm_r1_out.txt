@@ -1,0 +1,22 @@
+== ANFM (Autonomous Navigation Flow Matching) Round-1 benchmark ==
+Seed=20261230
+
+[A] Multimodal fork: waypoint mode selection (600 trials, obstacle r=0.32)
+    flow-matching policy : success=0.983 collision=0.017 mode_pos=0.47 mode_min=0.47
+    Gaussian BC (marginal): success=0.508 collision=0.492
+    MSE regression (mean) : success=0.000
+
+[B] Dynamic obstacle corridor (300 trials, conformal alpha=0.10, q=0.032)
+    strategy                 succ   coll   time(s)  dv/step
+    unguarded               0.583  0.417    9.83   0.122
+    fixed_inflation         1.000  0.000    7.69   0.178
+    conformal_adaptive      1.000  0.000    6.97   0.132
+    anfm_full               1.000  0.000    6.97   0.132
+    conformal q = 0.032
+
+[C] Long-horizon staircase corridor (300 trials/level, pos_noise=0.055, lookahead=1.2m)
+    turns   open_loop_succ   replan_succ
+        1   0.807            1.000
+        2   0.433            0.997
+        3   0.250            0.993
+        4   0.107            0.993

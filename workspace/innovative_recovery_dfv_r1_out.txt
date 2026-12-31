@@ -1,0 +1,36 @@
+====================================================================================================
+DFV-ICR (Round 1): Innovation-Certified + Failure-Recoverable DFV
+====================================================================================================
+seed=20261230 | control deadline=30ms recovery budget | failure modes=('perception', 'semantic', 'dynamics', 'embodiment', 'routing')
+
+[1] Deployment with transient failures (8000 tasks, base success 0.84)
+Method                    TaskSucc  FailEvt  RecRate   MeanLat   DLViol  SafeAbort
+------------------------------------------------------------------------------------
+no_recovery                  0.675     1326    0.000     0.00ms   0.0000     0.0000
+blind_retry                  0.766     1361    0.564     6.68ms   0.0000     0.4364
+blind_retry_noguard          0.830     1363    0.965    11.62ms   0.0565     0.0000
+diagnosis_guard              0.840     1314    0.946     7.19ms   0.0000     0.0540
+diagnosis_noguard            0.831     1320    0.973     7.43ms   0.0061     0.0000
+
+[2] Innovation-certificate gate comparison (2000 candidates)
+Gate           Acc  AccRate  Precision  FalseInn  UnsafeShr  TrueRec    Gain  Novelty
+----------------------------------------------------------------------------------------
+naive         1835    0.917      0.440     0.560      0.255    1.000  0.0600    0.397
+gain_lcb      1151    0.576      0.651     0.349      0.280    0.927  0.0751    0.489
+gain_feas      826    0.413      0.907     0.093      0.000    0.927  0.0774    0.511
+full           750    0.375      0.999     0.001      0.000    0.927  0.0814    0.549
+
+[3] Joint innovation-failure-rollback loop (16 epochs x 250 tasks)
+Variant                             Mod  True  Unsafe  RollBk  TaskSucc  RecRate  IncEp  Drift  DLViol
+--------------------------------------------------------------------------------------------------------
+DFV-SR (naive + no recovery)         16     6       5       0     0.553    0.000      6  0.250  0.0000
++ blind retry                        16     6       5       0     0.644    0.570      8  0.250  0.0000
++ certified innovation               15    15       0       0     0.614    0.000      6  0.250  0.0000
++ diagnosis recovery                 16     6       5       0     0.732    0.940      6  0.250  0.0000
+DFV-ICR w/o rollback                 15    15       0       0     0.755    0.933     10  0.250  0.0000
+DFV-ICR Full                          6     6       0       9     0.816    0.946      0  0.134  0.0000
+
+[Key takeaways]
+  - 诊断+预算护栏恢复率 0.946 (盲重试 0.564), 延迟违约率 0.0000, 任务成功率 0.840
+  - 三重认证门控假创新率 0.001 (朴素门控 0.560), 危险模块占比 0.000 (朴素 0.255)
+  - 联合闭环 Full 任务成功率 0.816 vs DFV-SR 0.553; 危险事件回合 0 vs w/o rollback 10

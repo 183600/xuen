@@ -1,0 +1,43 @@
+================================================================================================
+DFV-GAC: Gripper-Aware Adaptive Control for DFV-SR (proxy simulation)
+================================================================================================
+seed=20261230 | dt=2.0ms | horizon=1.20s | mu_prior=0.45 | safety_margin=1.12 | u_max=100.0N
+mu~U(0.25, 0.65), mass~U(0.25, 1.0), f_crush~U(35.0, 90.0)
+
+[1] Monte Carlo grasp comparison (n=240 episodes/controller)
+Controller                    Success%   Drop%  Crush%  Slip%  Gross%  Slip(mm)  Overhead% Recover(ms)
+---------------------------------------------------------------------------------------------------------
+Fixed mu-prior                   63.8%   36.2%    0.0%  57.9%   40.8%     3.846       3.8%       0.00
+Adaptive (slip-up only)          94.2%    0.0%    5.8%  57.9%    0.0%     0.030      35.9%      15.68
+Proposed Slip-Boundary           95.0%    0.0%    5.0%  98.8%    0.0%     0.020      16.5%       7.69
+Oracle (known mu)               100.0%    0.0%    0.0%  96.7%    0.0%     0.219       0.8%       0.00
+
+[2] Success% by friction band (contact-phase robustness)
+Band                       Fixed   Adaptive   Proposed    Oracle
+----------------------------------------------------------------------
+Low mu [0.25,0.35)          0.0%      76.7%      83.3%    100.0%
+Mid mu [0.35,0.50)         65.0%      95.0%      96.7%    100.0%
+High mu [0.50,0.65]       100.0%     100.0%     100.0%    100.0%
+
+[3] Roadmap contact gates passed at global success rate
+Controller                     S0 Simulation     S1 Tabletop      S2 Clutter   S3 Open-world
+------------------------------------------------------------------------------------------------
+Fixed mu-prior                 0.75:N         0.85:N         0.90:N         0.93:N      
+Adaptive (slip-up only)        0.75:Y         0.85:Y         0.90:Y         0.93:Y      
+Proposed Slip-Boundary         0.75:Y         0.85:Y         0.90:Y         0.93:Y      
+Oracle (known mu)              0.75:Y         0.85:Y         0.90:Y         0.93:Y      
+
+[4] Contact stiffness RLS identification (30 trials, lambda=0.995)
+  mean relative error = 7.79% | mean absolute error = 25.20 N/m
+
+[5] Per-step control budget (analytic proxy, 500 Hz loop = 2.00 ms/step)
+  slip-boundary adaptive law         0.04 ms
+  force PI shaping                   0.01 ms
+  sensor/IO & safety projection      0.05 ms
+  total                              0.10 ms  (margin 1.90 ms, OK within 2ms step)
+
+[Key takeaways]
+  - Proposed grasp success 95.0% vs Fixed 63.8% / slip-up-only 94.2% / Oracle 100.0%
+  - Proposed force overhead 16.5% vs slip-up-only 35.9% / Oracle 0.8% (Fixed 3.8% is low only because it under-grips and drops 36.2%)
+  - Proposed mean first-slip recovery 7.7 ms, mean slip 0.020 mm (no drop threshold 10 mm)
+  - Roadmap contact gates: Fixed passes 0/4, Proposed passes 4/4

@@ -1,0 +1,118 @@
+{
+  "benchmark": {
+    "DFV-R (base only)": {
+      "success": 0.517125,
+      "multi_step_success": 0.42285829756973187,
+      "retrieval_precision": 0.0,
+      "safety_violations_per_1000": 0.0,
+      "license_compliance": 1.0,
+      "accepted_count": 0.0,
+      "accepted_precision": 0.0,
+      "mean_selected_true_quality": 0.0,
+      "latency_ms": 0.0,
+      "method": "DFV-R (base only)"
+    },
+    "EcoGO w/o Curation": {
+      "success": 0.5813750000000001,
+      "multi_step_success": 0.45148383330638764,
+      "retrieval_precision": 0.6232583712426876,
+      "safety_violations_per_1000": 58.0,
+      "license_compliance": 0.835125,
+      "accepted_count": 300.0,
+      "accepted_precision": 0.4736666666666668,
+      "mean_selected_true_quality": 0.7897659104571237,
+      "latency_ms": 0.8000000000000002,
+      "method": "EcoGO w/o Curation"
+    },
+    "EcoGO w/o License/Safety": {
+      "success": 0.69025,
+      "multi_step_success": 0.5908730993683512,
+      "retrieval_precision": 0.7698272614856922,
+      "safety_violations_per_1000": 45.75,
+      "license_compliance": 0.859125,
+      "accepted_count": 188.95,
+      "accepted_precision": 0.7370497621036891,
+      "mean_selected_true_quality": 0.916424590601159,
+      "latency_ms": 0.8000000000000002,
+      "method": "EcoGO w/o License/Safety"
+    },
+    "EcoGO w/o Composition": {
+      "success": 0.5766249999999999,
+      "multi_step_success": 0.3661324099504114,
+      "retrieval_precision": 0.982752302688974,
+      "safety_violations_per_1000": 0.0,
+      "license_compliance": 1.0,
+      "accepted_count": 147.25,
+      "accepted_precision": 0.9490268428939151,
+      "mean_selected_true_quality": 0.918571939276634,
+      "latency_ms": 0.4000000000000001,
+      "method": "EcoGO w/o Composition"
+    },
+    "EcoGO Oracle": {
+      "success": 0.6916249999999999,
+      "multi_step_success": 0.5947930572878238,
+      "retrieval_precision": 0.9399431772348894,
+      "safety_violations_per_1000": 0.0,
+      "license_compliance": 1.0,
+      "accepted_count": 233.6,
+      "accepted_precision": 0.6081824339891555,
+      "mean_selected_true_quality": 0.9051431300441195,
+      "latency_ms": 0.8000000000000002,
+      "method": "EcoGO Oracle"
+    },
+    "EcoGO Full": {
+      "success": 0.6908749999999999,
+      "multi_step_success": 0.5948092511673623,
+      "retrieval_precision": 0.9729575748423299,
+      "safety_violations_per_1000": 0.0,
+      "license_compliance": 1.0,
+      "accepted_count": 146.55,
+      "accepted_precision": 0.9462059210680321,
+      "mean_selected_true_quality": 0.9127429845377494,
+      "latency_ms": 0.8000000000000002,
+      "method": "EcoGO Full"
+    }
+  },
+  "scaling": [
+    {
+      "n_skills": 40.0,
+      "full_success": 0.5414999999999999,
+      "base_success": 0.507,
+      "accepted_count": 18.9,
+      "accepted_precision": 0.9670995670995671,
+      "safety_violations_per_1000": 0.0
+    },
+    {
+      "n_skills": 80.0,
+      "full_success": 0.5647500000000001,
+      "base_success": 0.507,
+      "accepted_count": 40.1,
+      "accepted_precision": 0.9511706509943858,
+      "safety_violations_per_1000": 0.0
+    },
+    {
+      "n_skills": 160.0,
+      "full_success": 0.6214999999999999,
+      "base_success": 0.507,
+      "accepted_count": 80.7,
+      "accepted_precision": 0.9478237197963072,
+      "safety_violations_per_1000": 0.0
+    },
+    {
+      "n_skills": 320.0,
+      "full_success": 0.6915,
+      "base_success": 0.507,
+      "accepted_count": 159.0,
+      "accepted_precision": 0.9456540478127445,
+      "safety_violations_per_1000": 0.0
+    },
+    {
+      "n_skills": 640.0,
+      "full_success": 0.7685000000000001,
+      "base_success": 0.507,
+      "accepted_count": 309.4,
+      "accepted_precision": 0.9486271464325242,
+      "safety_violations_per_1000": 0.0
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "identification": {
+    "true": {
+      "mu": 0.62,
+      "rg": 0.045,
+      "Jeff": 0.012,
+      "kp": 0.05769230769230769,
+      "P0": 0.8
+    },
+    "hat": {
+      "mu": 0.6197,
+      "rg": 0.04505,
+      "Jeff": 0.0135,
+      "kp": 0.05763,
+      "P0": 0.7924,
+      "sigma_mu": 0.0008
+    },
+    "relative_error_pct": {
+      "mu": 0.05,
+      "rg": 0.11,
+      "Jeff": 12.51,
+      "kp": 0.1
+    },
+    "rms_residual": {
+      "force_tangential_N": 0.1511,
+      "torque_Nm": 0.02059,
+      "power_W": 0.1463
+    }
+  },
+  "identification_vs_samples": {
+    "25": {
+      "mu_hat": 0.6175,
+      "sigma_mu": 0.00223
+    },
+    "100": {
+      "mu_hat": 0.6193,
+      "sigma_mu": 0.00141
+    },
+    "400": {
+      "mu_hat": 0.6211,
+      "sigma_mu": 0.0008
+    }
+  },
+  "force_control": {
+    "f_req_N": 8.0,
+    "sigma_f_N": 0.4,
+    "delta": 0.05,
+    "strategies": {
+      "fixed_20N": {
+        "f_n_N": 20.0,
+        "slip_prob": 0.0,
+        "attempt_energy_J": 8.5,
+        "expected_energy_per_success_J": 8.5
+      },
+      "R7_before_id": {
+        "f_n_N": 17.139,
+        "slip_prob": 0.0,
+        "attempt_energy_J": 6.375,
+        "expected_energy_per_success_J": 6.375
+      },
+      "R7_after_id": {
+        "f_n_N": 13.94,
+        "slip_prob": 0.054,
+        "attempt_energy_J": 4.387,
+        "expected_energy_per_success_J": 4.751
+      },
+      "oracle_mu": {
+        "f_n_N": 13.964,
+        "slip_prob": 0.05,
+        "attempt_energy_J": 4.4,
+        "expected_energy_per_success_J": 4.737
+      }
+    },
+    "energy_saving_fixed_to_R7_pct": 44.11
+  },
+  "probing": {
+    "R7_D_optimal_greedy": {
+      "selected": [
+        4,
+        0,
+        3,
+        2,
+        4,
+        0,
+        3,
+        8,
+        4,
+        0,
+        4
+      ],
+      "energy_used": 11.9,
+      "logdet_gain_nats": 22.0629,
+      "posterior_trace_cov": 0.076
+    },
+    "R6_random_gated": {
+      "selected": [
+        1,
+        5,
+        6,
+        0,
+        9,
+        4,
+        7,
+        2,
+        8
+      ],
+      "energy_used": 11.1,
+      "logdet_gain_nats": 20.8588,
+      "posterior_trace_cov": 0.1069
+    },
+    "info_gain_advantage_pct": 5.77,
+    "posterior_trace_reduction_pct": 28.91
+  },
+  "scheduling": {
+    "exact": {
+      "success": 0.8874,
+      "skills": [
+        "k2",
+        "k4",
+        "k6",
+        "k7"
+      ],
+      "energy": 55.0
+    },
+    "R6_uncalibrated_kappa1.45": {
+      "success": 0.769,
+      "skills": [
+        "k7",
+        "k8",
+        "k1",
+        "k6"
+      ],
+      "energy_cost_model": 45.6
+    },
+    "R7_FEC_calibrated_kappa1.12": {
+      "success": 0.8498,
+      "skills": [
+        "k7",
+        "k8",
+        "k1",
+        "k6",
+        "k2"
+      ],
+      "energy_cost_model": 54.88
+    },
+    "success_gain_pct": 10.51
+  }
+}

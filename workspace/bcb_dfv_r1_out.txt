@@ -1,0 +1,60 @@
+# BCB-DFV synthetic eval | seed=20261230 | bench=0.75*weighted+0.25*tail
+
+# [1] Frozen stratified benchmark (reference DFV-R policy)
+stratum | weight | shift_rho | true_success | wilson95_lo | wilson95_hi | gate_tau
+nominal_short | 0.20 | 0.20 | 0.930 | 0.921 | 0.939 | 0.90
+nominal_long | 0.15 | 0.30 | 0.863 | 0.850 | 0.875 | 0.88
+dynamic_obstacle | 0.15 | 0.45 | 0.837 | 0.824 | 0.850 | 0.86
+occlusion | 0.12 | 0.58 | 0.782 | 0.767 | 0.796 | 0.84
+deformable | 0.10 | 0.68 | 0.761 | 0.745 | 0.776 | 0.82
+cross_embodiment | 0.12 | 0.82 | 0.736 | 0.720 | 0.751 | 0.79
+tail_semantic | 0.10 | 0.92 | 0.679 | 0.662 | 0.695 | 0.76
+contact_rich | 0.06 | 1.02 | 0.654 | 0.637 | 0.671 | 0.73
+
+# [2] Allocation strategies for the benchmark contrast (N=1200, reps=200)
+strategy | mean_abs_err | mean_ci_width | coverage95
+uniform | 0.0092 | 0.0481 | 0.970
+proportional | 0.0103 | 0.0516 | 0.965
+neyman | 0.0095 | 0.0485 | 0.975
+active | 0.0090 | 0.0451 | 0.975
+# analytic N for SE(bench)=0.015: uniform=808 proportional=929 neyman=704
+
+# [3] Behavior-cloning data loop (8 rounds x 200 demos = 1600)
+policy | weighted_S | tail_S | bench | bench_LCB | tail_LCB | offline_MSE | gate | demos
+DFV-R (fixed, R8 ext) | 0.806 | 0.698 | 0.779 | 0.775 | 0.683 | 0.0153 | 0 | 1280
+BC-Offline (no DAgger) | 0.725 | 0.541 | 0.679 | 0.675 | 0.526 | 0.0144 | 0 | 1600
+DAgger-Uniform | 0.837 | 0.753 | 0.816 | 0.812 | 0.742 | 0.0144 | 1 | 1600
+BCB-DFV (active) | 0.838 | 0.777 | 0.823 | 0.821 | 0.768 | 0.0144 | 1 | 1600
+BCB-DFV w/o anchor | 0.825 | 0.760 | 0.809 | 0.807 | 0.751 | 0.0157 | 1 | 1600
+
+# [4] Learning curves (true weighted / tail / bench by round)
+round | BC-offline bench | DAgger-uniform bench | BCB-active bench | BCB-active tail | BCB-active alloc
+1 | 0.405 | 0.492 | 0.507 | 0.372 | 18;22;20;20;17;43;38;22
+2 | 0.488 | 0.613 | 0.629 | 0.531 | 9;20;27;21;18;41;38;26
+3 | 0.544 | 0.683 | 0.698 | 0.620 | 17;15;22;22;18;41;38;27
+4 | 0.585 | 0.729 | 0.741 | 0.673 | 12;25;28;26;14;37;27;31
+5 | 0.616 | 0.760 | 0.771 | 0.711 | 21;9;25;22;29;29;43;22
+6 | 0.641 | 0.784 | 0.792 | 0.738 | 26;23;24;21;16;27;33;30
+7 | 0.661 | 0.802 | 0.809 | 0.757 | 17;23;29;31;23;40;16;21
+8 | 0.679 | 0.816 | 0.823 | 0.777 | 14;22;23;11;16;23;56;35
+
+# [5] Benchmark gaming / winner's curse (mu=0.78, target=0.80)
+m_candidates | visible_score | hidden_score | gap | visible_pass | hidden_pass | confirm_LCB_pass
+1 | 0.781 | 0.781 | -0.001 | 0.324 | 0.325 | 0.152
+4 | 0.821 | 0.811 | +0.010 | 0.771 | 0.623 | 0.409
+16 | 0.851 | 0.834 | +0.017 | 0.996 | 0.866 | 0.738
+64 | 0.875 | 0.851 | +0.023 | 1.000 | 0.951 | 0.922
+256 | 0.894 | 0.866 | +0.028 | 1.000 | 0.990 | 0.988
+
+# [6] Optional stopping on visible benchmark (true q=0.80)
+q=0.78 | naive_any_look_pass=0.522 | mean_looks=1.8 | fixed_N_LCB_pass=0.000
+q=0.80 | naive_any_look_pass=0.887 | mean_looks=2.7 | fixed_N_LCB_pass=0.019
+q=0.82 | naive_any_look_pass=0.998 | mean_looks=1.7 | fixed_N_LCB_pass=0.603
+
+# [7] Benchmark-deployment gap audit for the data-loop policies
+policy | visible_est | hidden_true | gap(visible-hidden) | 95CI_width
+DFV-R (fixed, R8 ext) | 0.780 | 0.779 | +0.0009 | 0.0107
+BC-Offline (no DAgger) | 0.681 | 0.679 | +0.0022 | 0.0117
+DAgger-Uniform | 0.817 | 0.816 | +0.0013 | 0.0101
+BCB-DFV (active) | 0.826 | 0.823 | +0.0026 | 0.0099
+BCB-DFV w/o anchor | 0.812 | 0.809 | +0.0033 | 0.0101

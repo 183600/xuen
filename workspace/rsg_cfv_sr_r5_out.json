@@ -1,0 +1,80 @@
+{
+  "R4-CFV-SR (no RL)": {
+    "id_success": 0.74,
+    "ood_composition": 0.597,
+    "ood_dynamics": 0.559,
+    "ood_clutter": 0.618,
+    "ood_lighting": 0.699,
+    "ood_avg": 0.618,
+    "gen_gap": 0.122,
+    "episodes_to_80": ">3600",
+    "safety_violation_rate": 0.194,
+    "nuisance_gain": 0.8,
+    "latency_ms": 14.2
+  },
+  "w/o Causal Credit (vanilla PG)": {
+    "id_success": 0.871,
+    "ood_composition": 0.715,
+    "ood_dynamics": 0.689,
+    "ood_clutter": 0.757,
+    "ood_lighting": 0.839,
+    "ood_avg": 0.75,
+    "gen_gap": 0.122,
+    "episodes_to_80": 600,
+    "safety_violation_rate": 0.127,
+    "nuisance_gain": 0.505,
+    "latency_ms": 15.1
+  },
+  "w/o Scene Invariance": {
+    "id_success": 0.862,
+    "ood_composition": 0.696,
+    "ood_dynamics": 0.682,
+    "ood_clutter": 0.746,
+    "ood_lighting": 0.845,
+    "ood_avg": 0.742,
+    "gen_gap": 0.12,
+    "episodes_to_80": 600,
+    "safety_violation_rate": 0.155,
+    "nuisance_gain": 0.447,
+    "latency_ms": 15.1
+  },
+  "w/o Scene Curriculum": {
+    "id_success": 0.859,
+    "ood_composition": 0.698,
+    "ood_dynamics": 0.683,
+    "ood_clutter": 0.743,
+    "ood_lighting": 0.841,
+    "ood_avg": 0.741,
+    "gen_gap": 0.117,
+    "episodes_to_80": 600,
+    "safety_violation_rate": 0.15,
+    "nuisance_gain": 0.048,
+    "latency_ms": 15.1
+  },
+  "w/o Graph Update (stale graph)": {
+    "id_success": 0.879,
+    "ood_composition": 0.728,
+    "ood_dynamics": 0.719,
+    "ood_clutter": 0.767,
+    "ood_lighting": 0.854,
+    "ood_avg": 0.767,
+    "gen_gap": 0.112,
+    "episodes_to_80": 600,
+    "safety_violation_rate": 0.051,
+    "nuisance_gain": 0.018,
+    "latency_ms": 15.1
+  },
+  "RSG-CFV-SR Full": {
+    "id_success": 0.879,
+    "ood_composition": 0.724,
+    "ood_dynamics": 0.729,
+    "ood_clutter": 0.774,
+    "ood_lighting": 0.862,
+    "ood_avg": 0.772,
+    "gen_gap": 0.106,
+    "episodes_to_80": 600,
+    "safety_violation_rate": 0.012,
+    "nuisance_gain": 0.045,
+    "latency_ms": 15.1
+  }
+}

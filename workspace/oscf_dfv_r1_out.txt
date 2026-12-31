@@ -1,0 +1,44 @@
+== OSCF-DFV Round-1 deterministic synthetic benchmark ==
+Seed=20261230; task groups=8, tasks=64
+
+[A] Open-source skill registry (260 community submissions + 18 in-house)
+  closed           coverage=0.625 success=0.643 license_risk=0.000 violation=0.000 modules=18
+  open_nogate      coverage=1.000 success=0.932 license_risk=0.125 violation=0.016 modules=278
+  open_gate(OSCF)  coverage=1.000 success=0.938 license_risk=0.000 violation=0.000 modules=135
+
+[B] Hardware / model / distillation frontier (base DFV success=0.71)
+  DFV-R full (R8+R1)       success=0.710 latency=33.00ms hw=$620 power=75W cost/1k=$41.18 steps=10.00
+  DFV-R consumer           success=0.699 latency=11.50ms hw=$240 power=28W cost/1k=$16.17 steps=5.00
+  OSCF w/o OpenEco         success=0.669 latency=5.11ms hw=$85 power=9W cost/1k=$6.03 steps=1.00
+  OSCF w/o CheapDepth      success=0.731 latency=5.11ms hw=$620 power=12W cost/1k=$17.84 steps=1.00
+  OSCF w/o Distill         success=0.722 latency=6.84ms hw=$85 power=11W cost/1k=$6.77 steps=10.00
+  OSCF w/o Adaptive        success=0.714 latency=5.11ms hw=$85 power=9W cost/1k=$6.03 steps=1.00
+  OSCF Full                success=0.726 latency=5.23ms hw=$85 power=9W cost/1k=$6.03 steps=1.78
+
+[C] Distillation / quantization accuracy retention
+  teacher 10-step fp32       steps=10 retention=1.000 success=0.710
+  4-step fp32                steps= 4 retention=0.978 success=0.694
+  2-step fp32                steps= 2 retention=0.958 success=0.680
+  1-step fp32                steps= 1 retention=0.945 success=0.671
+  consistency 2-step         steps= 2 retention=0.995 success=0.706
+  consistency 1-step         steps= 1 retention=0.988 success=0.701
+  consistency 1-step INT8    steps= 1 retention=0.976 success=0.693
+
+[D] Open-source co-evolution (12 months of verified contributions)
+  M01 verified_modules= 28 long_tail_success=0.711 cost_index= 89.1
+  M02 verified_modules= 44 long_tail_success=0.715 cost_index= 79.5
+  M03 verified_modules= 59 long_tail_success=0.718 cost_index= 70.8
+  M04 verified_modules= 73 long_tail_success=0.721 cost_index= 63.1
+  M05 verified_modules= 86 long_tail_success=0.723 cost_index= 56.3
+  M06 verified_modules= 99 long_tail_success=0.725 cost_index= 50.2
+  M07 verified_modules=111 long_tail_success=0.727 cost_index= 44.7
+  M08 verified_modules=123 long_tail_success=0.729 cost_index= 39.9
+  M09 verified_modules=134 long_tail_success=0.730 cost_index= 35.5
+  M10 verified_modules=145 long_tail_success=0.732 cost_index= 31.7
+  M11 verified_modules=155 long_tail_success=0.733 cost_index= 28.2
+  M12 verified_modules=165 long_tail_success=0.735 cost_index= 25.2
+
+[E] Pareto summary (vs DFV-R full)
+  success 0.710 -> 0.726 (+2.3%), latency 33.00 -> 5.23ms, hardware $620 -> $85 (7.3x cheaper), cost/1k $41.18 -> $6.03
+
+Key conclusion: a verification-gated open skill registry removes most license/safety risk while raising long-tail coverage; one-step distilled flow + INT8 + low-cost ToF + risk-gated compute retain near-full success at a fraction of hardware and latency cost.

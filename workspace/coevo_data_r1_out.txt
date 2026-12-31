@@ -1,0 +1,42 @@
+CoEvo-Embodied (CED, Round 1): Co-Evolutionary Embodied Data Flywheel
+trials=5 rounds=8 batch=16 init=24 cap=120 pool=360 eval=200 anchor=140 emb=3 dim=6
+
+Method                    AvgAcc LongTail CrossEmb  InEmb    Cov  Redun  Data Acc/100D      ms
+----------------------------------------------------------------------------------------------
+B1 DFV static (R8)         0.520    0.097    0.474  0.614  0.288  0.295  24.0     2.17   257.9
+B2 Random online           0.779    0.363    0.766  0.806  0.501  0.517 152.0     0.51   614.6
+B3 Active-only             0.778    0.344    0.765  0.804  0.508  0.515 152.0     0.51   802.4
+B4 CED w/o XEmb            0.750    0.309    0.730  0.790  0.467  0.434 120.0     0.63   817.5
+B5 CED Full                0.793    0.381    0.790  0.797  0.467  0.434 120.0     0.66   807.0
+
+[Paired effects, CED Full vs baselines]
+  vs B1 static   dAvg=+0.272 95%CI[+0.231,+0.313] | dLongTail=+0.284 95%CI[+0.222,+0.346] | dCrossEmb=+0.317 95%CI[+0.273,+0.361]
+  vs B2 random   dAvg=+0.013 95%CI[+0.004,+0.023] | dLongTail=+0.018 95%CI[-0.038,+0.073] | dCrossEmb=+0.025 95%CI[+0.013,+0.036]
+  vs B3 active   dAvg=+0.015 95%CI[+0.006,+0.023] | dLongTail=+0.037 95%CI[+0.015,+0.058] | dCrossEmb=+0.026 95%CI[+0.015,+0.036]
+  vs B4 no-XEmb  dAvg=+0.042 95%CI[+0.037,+0.047] | dLongTail=+0.072 95%CI[+0.057,+0.087] | dCrossEmb=+0.060 95%CI[+0.053,+0.067]
+
+[Flywheel trajectory: AvgAcc by round]
+round  B1 DFV stati B2 Random on B3 Active-on B4 CED w/o X  B5 CED Full
+0             0.520        0.520        0.520        0.458        0.578
+1             0.520        0.642        0.651        0.576        0.684
+2             0.520        0.684        0.685        0.629        0.721
+3             0.520        0.720        0.716        0.674        0.748
+4             0.520        0.740        0.733        0.704        0.764
+5             0.520        0.754        0.752        0.726        0.777
+6             0.520        0.764        0.764        0.743        0.786
+7             0.520        0.774        0.773        0.749        0.792
+8             0.520        0.779        0.778        0.750        0.793
+
+[Flywheel trajectory: collected raw episodes / retained]
+round    B1 DFV stati   B2 Random on   B3 Active-on   B4 CED w/o X    B5 CED Full
+0                24.0           24.0           24.0           24.0           24.0
+1                24.0           40.0           40.0           40.0           40.0
+2                24.0           56.0           56.0           56.0           56.0
+3                24.0           72.0           72.0           72.0           72.0
+4                24.0           88.0           88.0           88.0           88.0
+5                24.0          104.0          104.0          104.0          104.0
+6                24.0          120.0          120.0          120.0          120.0
+7                24.0          136.0          136.0          120.0          120.0
+8                24.0          152.0          152.0          120.0          120.0
+
+Budget accounting: raw episodes collected (online) = 152; CED retained = 120.0; redundancy=0.434

@@ -1,0 +1,79 @@
+====================================================================================================
+Robustness- and User-testing-gated DFV (DFV-UR, Round 2)
+====================================================================================================
+seed=20261231 | deadline=15.0ms | stress_rho=0.8 | hidden_rho=0.9
+robust model: gap=rho^q*g0*[(1-tail)e^-lam*A + tail*e^-lam*(0.25A+U)], tail=0.6
+
+[1] Robust scaling-law identification (profile LS, 400 pts/metric, noise=0.004)
+Metric        q_true   q_hat   lam_t   lam_h    g0_t    g0_h      MAE      R2
+--------------------------------------------------------------------------------
+Zero-Shot       1.40    1.40    1.50    1.50   0.200   0.200   0.0030  0.9931
+Cross-Emb       1.50    1.50    1.60    1.60   0.300   0.299   0.0033  0.9962
+Dyn-Avoid       1.60    1.60    1.40    1.40   0.260   0.260   0.0033  0.9925
+Usability       1.30    1.30    1.70    1.70   0.160   0.160   0.0031  0.9905
+
+[2] Nominal baseline state {'N': 128.0, 'D': 128.0, 'M': 12.0, 'E': 4.0}
+  nominal  : Zero-Shot=0.758 Cross-Emb=0.707 Dyn-Avoid=0.825 Usability=0.789
+  stress@0.8: Zero-Shot=0.612 Cross-Emb=0.492 Dyn-Avoid=0.644 Usability=0.670 | latency=8.80ms
+
+[3] User-study gate: sequential peeking vs anytime-valid LCB (tau=0.80)
+Scenario                      p_true  NaivePass   LCBPass   NaiveN     LCBN
+--------------------------------------------------------------------------
+H0: p slightly below tau        0.78      0.712     0.001       40        -
+H1: p above tau                 0.87      1.000     0.899       40      440
+
+[4] User-study sample composition bias (pooled vs stratified worst-group LCB)
+Design                              Pooled   Field  PoolLCB  WorstLCB   Naive   Strat  HiddenField
+----------------------------------------------------------------------------------------------------
+Lab-only users (n=200)               0.870     nan    0.826     0.826    True    True        0.770
+Stratified 200 lab + 50 field        0.850   0.770    0.809     0.660    True   False        0.770
+
+[5] Robustness roadmap scheduling: lab-only vs robust-no-feedback vs DFV-UR
+Mode                                    Cost  Stage      N      D     M     E     A     U  nUser     Lat
+---------------------------------------------------------------------------------------------------------
+DFV-SR lab-only roadmap                211.4    4.0    356    972    32    18  0.00  0.00      0  11.42ms
+Robust gate, no user feedback          158.4    1.0    128    432    20    12  0.90  0.60    240   9.68ms
+DFV-UR full (feedback + gates)         327.4    4.0    356    972    32    18  0.90  1.00    420  11.42ms
+
+  Milestone costs:
+    DFV-SR lab-only roadmap              S0=23 S1=54 S2=124 S3=211
+    Robust gate, no user feedback        S0=23 S1=-- S2=-- S3=--
+    DFV-UR full (feedback + gates)       S0=23 S1=136 S2=230 S3=327
+
+[6] Hidden field test (rho=0.90, tail=0.75, field bias=0.94)
+Mode                                  RobZero RobCross  RobDyn  RobUsab   UserP  UserLCB HiddenGate
+--------------------------------------------------------------------------------------------------------
+DFV-SR lab-only roadmap                 0.669    0.571   0.673    0.732   0.758    0.000      False
+Robust gate, no user feedback           0.693    0.626   0.725    0.759   0.756    0.677      False
+DFV-UR full (feedback + gates)          0.809    0.783   0.845    0.850   0.810    0.755       True
+
+[7] Robustness decomposition at DFV-UR final state (stress rho=0.80 / 1.00)
+Variant                        Zero  Cross    Dyn   Usab Zero@1.0  AUC(0..1)
+----------------------------------------------------------------------------
+A=0.0, U=0.0 (no robust)      0.696  0.613  0.711  0.752    0.642      0.759
+A=1.0, U=0.0 (aug only)       0.769  0.724  0.798  0.816    0.742      0.800
+A=0.0, U=1.0 (user only)      0.764  0.716  0.793  0.811    0.735      0.798
+A=0.90, U=1.00 (final)        0.813  0.789  0.852  0.852    0.802      0.825
+
+[8] Conservative fallback ablation (DFV-UR final state, dynamic metric)
+  rho  SuccNoFB   SuccFB  SevNoFB   SevFB  Detect
+----------------------------------------------------
+ 0.80     0.852    0.834    0.130   0.063    0.60
+ 1.00     0.835    0.813    0.141   0.051    0.75
+
+[9] Ablation summary at fixed DFV-UR final state
+Variant                            StressZero HiddenZero  UserLCB  GatePass
+------------------------------------------------------------------------------
+No robust training (A=U=0)              0.696      0.669    0.700     False
+Augmentation only (A=1,U=0)             0.769      0.737    0.728     False
+User feedback only (A=0,U=1)            0.764      0.770    0.740     False
+Full DFV-UR (A=0.90,U=1.00)             0.813      0.809    0.755      True
+
+[Key takeaways]
+  - Robust scaling law recovered q/lambda/g0 on grid; MAE <= 0.0033, R2 >= 0.9905
+  - User gate [H0: p slightly below tau]: naive peeking pass=0.712, anytime LCB pass=0.001; median trials naive=40, LCB=-
+  - User gate [H1: p above tau]: naive peeking pass=1.000, anytime LCB pass=0.899; median trials naive=40, LCB=440
+  - Lab-only roadmap: 4/4 stages, cost=211.4, hidden gate pass=False
+  - Robust-no-feedback roadmap: 1/4 stages, cost=158.4, hidden gate pass=False
+  - DFV-UR full roadmap: 4/4 stages, cost=327.4, hidden gate pass=True, latency=11.42ms
+  - Hidden field at DFV-UR final: robust zero/cross/dyn/usab=0.809/0.783/0.845/0.850, user LCB=0.755

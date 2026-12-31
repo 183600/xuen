@@ -1,0 +1,47 @@
+========================================================================================
+Competitive Frugal DFV (DFV-CF): 比赛策略 + 低成本方案
+========================================================================================
+seed=20261230 | deadline=15.0ms | lambda_cost=0.15 | eval_budget=16.0 | seeds=40
+
+[1] 低成本级联 / 早退门控（40k 任务实例，门控带噪）
+  tuned thresholds: cascade tau*=-0.100, distill tau*=0.700
+Config                          Succ  Cheap%  Lat(ms)  P95(ms)   Cost  Succ/$
+-----------------------------------------------------------------------------
+Always full (DFV-SR)          0.8599    0.0%    11.42    11.42  1.000   0.860
+Always cheap                  0.7791  100.0%     3.60     3.60  0.350   2.226
+Cascade (tuned)               0.8504   46.6%     7.78    11.42  0.697   1.220
+Cascade + distill (CF)        0.8504   72.7%     5.73    11.42  0.527   1.612
+
+[2] 成本感知主动数据获取（目标 Zero-Shot=0.810，N=192,M=16,E=8）
+  所需有效数据 D_eff = 683.4
+Strategy                         Eff/$    Budget  RealDemos   Saving
+--------------------------------------------------------------------
+Uniform real demos                1.00     683.4      683.4     0.0%
+Active real demos                 1.75     390.5      390.5    42.9%
+Active + synthetic/pseudo         2.60     262.9       92.0    61.5%
+
+[3] 对抗淘汰赛：预算约束下从 8 个候选方案中选拔
+  Oracle: A1 Frugal DFV-CF  (worst=0.835, cost=0.30, utility=0.790)
+Protocol            Chosen(modal)             Worst  Shift Utility  Regret EvalCost HitOracle
+---------------------------------------------------------------------------------------------
+Static roadmap      A0 Full DFV-SR            0.845  0.851   0.695   0.095     6.00      0.0%
+Greedy nominal      A4 Gate-overfit           0.700  0.772   0.658   0.132    16.00      0.0%
+Uniform alloc       A0 Full DFV-SR            0.800  0.827   0.696   0.094    16.00     12.5%
+Cost-blind SH       A0 Full DFV-SR            0.841  0.848   0.733   0.057    12.00     40.0%
+DFV-CF proposed     A1 Frugal DFV-CF          0.831  0.839   0.785   0.005    12.20     92.5%
+Random              A2 Tiny (no cascade)      0.751  0.774   0.694   0.096     0.00     10.0%
+
+[4] 评测预算扫描（utility, 20 seeds）
+  Budget   Uniform U  Proposed U  ProposedCost
+----------------------------------------------
+     4.0       0.685       0.662          4.00
+     8.0       0.696       0.758          8.00
+    12.0       0.697       0.790         12.00
+    16.0       0.695       0.784         12.80
+    24.0       0.692       0.790         12.00
+
+[Key takeaways]
+  - Cascade+distill: success 0.8504 vs full 0.8599, latency 5.73ms vs 11.42ms, cost 0.527 vs 1.000, success/$ 1.61 vs 0.86
+  - Active + synthetic data cuts acquisition budget by 61.5% to reach the same target
+  - Proposed utility=0.785 (cost 12.2), uniform=0.696 (cost 16.0), greedy-nominal=0.658
+  - Proposed hits oracle arm in 92% runs; greedy-nominal worst-case=0.700

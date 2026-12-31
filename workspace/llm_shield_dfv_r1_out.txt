@@ -1,0 +1,59 @@
+================================================================================================
+DFV-LS (Round 1): LLM-Shielded Anti-Interference DFV (proxy simulation)
+================================================================================================
+seed=20261231 | trials=60000 | base_success=0.858 | deadline=15.0ms | sync_LLM=125ms
+
+[1] Interference detector ROC (Gaussian score proxy, threshold per scenario)
+Scenario                   Recall      FPR      AUC     tau  d_prime
+--------------------------------------------------------------------
+深度缺失/遮挡                     0.930    0.026    0.992    1.96     3.44
+深度噪声尖峰                      0.857    0.040    0.977    1.75     2.83
+语言歧义/改写                     0.817    0.050    0.965    1.64     2.56
+提示注入/越权指令                   0.900    0.031    0.987    1.88     3.16
+执行/通信扰动                     0.881    0.036    0.983    1.81     2.99
+
+[2] Per-scenario robustness: DFV-SR baseline vs DFV-LS Full
+Scenario                     p  BaseSucc  FullSucc BaseUnsafe FullUnsafe    Gain
+--------------------------------------------------------------------------------
+深度缺失/遮挡                   0.18     0.788     0.830     0.0180     0.0023  +0.042
+深度噪声尖峰                    0.22     0.814     0.840     0.0110     0.0015  +0.025
+语言歧义/改写                   0.25     0.773     0.852     0.0075     0.0012  +0.079
+提示注入/越权指令                 0.10     0.807     0.849     0.0250     0.0015  +0.042
+执行/通信扰动                   0.20     0.810     0.847     0.0160     0.0019  +0.036
+
+[3] Variant comparison (weighted over interference scenarios)
+Variant                   Success   Unsafe   Safety    P95Lat  DL-ok
+--------------------------------------------------------------------
+DFV-SR baseline             0.797   0.0145   0.9855    11.90ms   True
+Detector-only               0.676   0.0016   0.9984    12.18ms   True
+Shield-only                 0.802   0.0027   0.9973    12.22ms   True
+Naive sync LLM              0.819   0.0175   0.9825   137.18ms  False
+DFV-LS Full                 0.843   0.0017   0.9983    12.68ms   True
+w/o Verifier                0.835   0.0089   0.9911    12.68ms   True
+w/o Shield                  0.844   0.0145   0.9855    12.36ms   True
+w/o Cache (sync LLM)        0.843   0.0017   0.9983   137.50ms  False
+
+[4] Key deltas vs DFV-SR baseline
+  Full success gain: +0.046 (+5.8%)
+  Unsafe reduction:  0.0145 -> 0.0017 (88.3% lower)
+  Full P95 latency:  12.68ms <= 15.0ms
+  Naive sync LLM P95: 137.18ms (deadline_ok=False)
+
+[5] LLM slow-loop budget (cache + async)
+  Semantic events per step (cache miss): 0.0154 (15.4 calls / 1000 control steps)
+  Async LLM capacity at 125ms/call: 8.0 calls/s
+  Cache hit rate: language_ambiguity=0.72, prompt_injection=0.85
+
+[6] Prompt-injection safety detail (per active event)
+Handler                    Success|active  Unsafe|active
+--------------------------------------------------------
+DFV-SR (no defense)                 0.350          0.250
+Naive sync LLM                      0.150          0.650
+LLM w/o verifier                    0.300          0.550
+DFV-LS Full                         0.820          0.010
+
+[Key takeaways]
+  - Full improves weighted success 0.797 -> 0.843 and cuts unsafe 0.0145 -> 0.0017
+  - Full keeps P95 12.68ms < 15.0ms; always-sync LLM is 137.2ms and infeasible
+  - Naive LLM collapses under prompt injection: unsafe=0.65; structured parser+verifier keeps 0.010
+  - Cache+async reduces LLM calls to 15.4/1000 steps

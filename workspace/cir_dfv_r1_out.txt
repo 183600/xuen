@@ -1,0 +1,26 @@
+== CIR-DFV Round-1 deterministic synthetic benchmark ==
+Seed=20261230; tasks=64, trials/domain=2560, domains=5
+
+[A] Main comparison (Safe = task success AND no commonsense violation)
+  DFV-R baseline         ID=0.707 OOD=0.575 Safe=0.601 Worst=0.489 Viol=0.197 Gap=0.133 TTA=0.00
+  CIR w/o Commonsense    ID=0.716 OOD=0.662 Safe=0.673 Worst=0.620 Viol=0.197 Gap=0.054 TTA=0.62
+  CIR w/o Invariant      ID=0.770 OOD=0.682 Safe=0.699 Worst=0.620 Viol=0.059 Gap=0.088 TTA=0.62
+  CIR w/o TTA            ID=0.791 OOD=0.739 Safe=0.750 Worst=0.709 Viol=0.039 Gap=0.051 TTA=0.00
+  CIR-DFV Full           ID=0.791 OOD=0.775 Safe=0.778 Worst=0.743 Viol=0.035 Gap=0.016 TTA=0.63
+
+[B] Per-domain safe success
+  config                                ID        mild_light           clutter  novel_embodiment      compound_ood
+  DFV-R baseline                     0.707             0.666             0.587             0.556             0.489
+  CIR w/o Commonsense                0.716             0.704             0.664             0.661             0.620
+  CIR w/o Invariant                  0.770             0.730             0.709             0.668             0.620
+  CIR w/o TTA                        0.791             0.765             0.754             0.729             0.709
+  CIR-DFV Full                       0.791             0.782             0.791             0.783             0.743
+
+[C] OOD detector / energy gate
+  AUROC=0.997  best_TPR=0.968  best_FPR=0.017  trigger_rate=0.647
+
+[D] Invariance penalty (analytic, average across domains)
+  ERM risk-gradient variance=0.0337  IRM=0.0006  ratio=56.2x
+
+[E] Summary vs DFV-R baseline
+  OOD safe success 0.575 -> 0.775 (+0.200); overall safe 0.601 -> 0.778 (+0.177); violation 0.197 -> 0.035; ID success 0.707 -> 0.791

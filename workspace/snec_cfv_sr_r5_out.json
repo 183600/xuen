@@ -1,0 +1,50 @@
+{
+  "B17_R4_CFV_SR": {
+    "task_success": 0.6953,
+    "norm_violation_rate": 0.3395,
+    "latency_mean_ms": 13.78,
+    "latency_p99_ms": 18.5,
+    "edge_offload_ratio": 0.0,
+    "cross_culture_retention": 1.0
+  },
+  "B18_w_o_Edge": {
+    "task_success": 0.6793,
+    "norm_violation_rate": 0.2787,
+    "latency_mean_ms": 21.98,
+    "latency_p99_ms": 26.7,
+    "edge_offload_ratio": 0.0,
+    "cross_culture_retention": 1.0
+  },
+  "B19_w_o_NormGraph": {
+    "task_success": 0.74,
+    "norm_violation_rate": 0.3207,
+    "latency_mean_ms": 12.03,
+    "latency_p99_ms": 16.32,
+    "edge_offload_ratio": 0.766,
+    "cross_culture_retention": 1.0
+  },
+  "B20_w_o_Fallback": {
+    "task_success": 0.7815,
+    "norm_violation_rate": 0.2535,
+    "latency_mean_ms": 17.81,
+    "latency_p99_ms": 68.21,
+    "edge_offload_ratio": 1.0,
+    "cross_culture_retention": 1.0
+  },
+  "B21_w_o_Federated": {
+    "task_success": 0.779,
+    "norm_violation_rate": 0.2973,
+    "latency_mean_ms": 12.03,
+    "latency_p99_ms": 16.32,
+    "edge_offload_ratio": 0.766,
+    "cross_culture_retention": 0.0
+  },
+  "B22_SNEC_Full": {
+    "task_success": 0.8033,
+    "norm_violation_rate": 0.2405,
+    "latency_mean_ms": 12.03,
+    "latency_p99_ms": 16.32,
+    "edge_offload_ratio": 0.766,
+    "cross_culture_retention": 1.0
+  }
+}

@@ -1,0 +1,85 @@
+================================================================================================
+Role-Consistent Recoverable DFV (DFV-RC, Round 2)
+================================================================================================
+seed=20261231 | roles=5 | failure types=5 | control deadline=15.0ms | recovery deadline=45.0ms
+
+[1] Role consistency vs module growth & context perturbation
+Router              M  Pert  Consist   Align  Margin
+----------------------------------------------------
+free-router        12  0.00    1.000   0.997   0.706
+free-router        12  0.50    0.858   0.982   0.648
+free-router        12  1.00    0.315   0.957   0.599
+free-router        32  0.00    1.000   0.993   0.684
+free-router        32  0.50    0.792   0.978   0.637
+free-router        32  1.00    0.272   0.958   0.605
+free-router        64  0.00    0.968   0.986   0.662
+free-router        64  0.50    0.525   0.969   0.614
+free-router        64  1.00    0.142   0.950   0.578
+free-router       128  0.00    0.583   0.972   0.631
+free-router       128  0.50    0.225   0.955   0.599
+free-router       128  1.00    0.070   0.936   0.559
+role-anchored      12  0.00    1.000   1.000   0.735
+role-anchored      12  0.50    1.000   1.000   0.735
+role-anchored      12  1.00    1.000   0.999   0.735
+role-anchored      32  0.00    1.000   1.000   0.735
+role-anchored      32  0.50    1.000   0.999   0.735
+role-anchored      32  1.00    1.000   0.999   0.735
+role-anchored      64  0.00    1.000   1.000   0.735
+role-anchored      64  0.50    1.000   0.999   0.735
+role-anchored      64  1.00    1.000   0.999   0.736
+role-anchored     128  0.00    1.000   0.999   0.735
+role-anchored     128  0.50    1.000   0.999   0.735
+role-anchored     128  1.00    1.000   0.998   0.735
+
+[2] Detection operating points (false alarm per cycle vs miss / latency)
+Detector            Hit  Classify   Miss  FA/cycle  Lat(ms)
+------------------------------------------------------------
+oracle             1.00      1.00   0.00    0.0000      0.5
+role_aware         0.96      0.93   0.04    0.0060      2.2
+generic            0.92      0.60   0.08    0.0120      3.0
+
+[3] Failure recovery comparison (clutter mix, failure rate=0.18, max_attempts=2)
+Strategy                            Success  Recovery  Attempts  P95Lat  Regress  SafeStop
+--------------------------------------------------------------------------------------------
+No recovery                           0.672     0.000      0.00    0.0ms    0.000     0.000
+Retry-only (2 attempts)               0.790     0.125      0.27   18.2ms    0.007     0.052
+Rollback-only (2 attempts)            0.827     0.159      0.22   33.8ms    0.002     0.016
+Recovery w/o role check               0.816     0.158      0.20   29.2ms    0.014     0.008
+DFV-RC (role-aware, proposed)         0.840     0.170      0.20   26.8ms    0.001     0.003
+
+[4] Failure-type breakdown (recovery success conditional on detected failure)
+Failure type          No recovery  Role-agnostic   DFV-RC
+----------------------------------------------------------
+Grasp slip                  0.413          0.818    0.890
+Collision                   0.413          0.813    0.883
+Occlusion                   0.413          0.819    0.886
+Latency spike               0.413          0.835    0.891
+Semantic mismatch           0.413          0.794    0.868
+
+[5] Ablation under injected failures (clutter lambda=0.18, open-world lambda=0.26)
+Variant                    Clutter Succ  Open Succ   P95Lat  Regress
+------------------------------------------------------------------------
+w/o detector (blind)              0.675      0.605     0.0ms    0.000
+w/o role check                    0.817      0.818    29.0ms    0.015
+w/o type classification           0.838      0.844    26.1ms    0.001
+DFV-RC Full                       0.844      0.853    26.4ms    0.001
+
+[6] Recovery budget sweep (DFV-RC, clutter lambda=0.18)
+MaxAttempts  Success   P95Lat  SafeStop  Attempts
+----------------------------------------------------
+          0    0.680     0.0ms     0.000      0.00
+          1    0.827    18.3ms     0.019      0.17
+          2    0.844    27.8ms     0.004      0.19
+          3    0.848    29.1ms     0.001      0.19
+
+[7] Roadmap milestone pass rate under injected failures
+Stage              Base   NoRec   Retry  DFV-RC    Gain
+--------------------------------------------------------
+S2 Clutter        0.820   0.673   0.786   0.847  +0.174
+S3 Open-world     0.790   0.581   0.747   0.834  +0.253
+
+[Key takeaways]
+  - Role consistency: anchored 1.000 (M=12,pert=0) vs anchored 1.000 / free 0.070 (M=128,pert=1)
+  - Role margin at M=128,pert=1: anchored +0.735 vs free +0.559
+  - Clutter task success: none 0.672, role-agnostic 0.816, DFV-RC 0.840
+  - Regression rate: role-agnostic 0.014 vs DFV-RC 0.001; P95 recovery latency 26.8ms <= 45.0ms

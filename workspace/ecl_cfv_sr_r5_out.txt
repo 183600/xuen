@@ -1,0 +1,31 @@
+seed = 20261230
+
+[1] Edge-cloud chance-constrained offload plan
+  LAN          with_fallback: edge_offload  p50= 12.20 p95= 14.10 slo_ok=True  | no_fallback p95=  14.10 slo_ok=True
+  5G           with_fallback: local_pruned  p50= 12.00 p95= 13.14 slo_ok=True  | no_fallback p95=  28.85 slo_ok=False
+  4G           with_fallback: local_pruned  p50= 12.00 p95= 13.14 slo_ok=True  | no_fallback p95=  67.96 slo_ok=False
+  disconnected with_fallback: local_pruned  p50= 12.00 p95= 13.14 slo_ok=True  | no_fallback p95=9999.00 slo_ok=False
+  R4 local full p50=17.20 p95=18.71
+
+[2] Bayesian calibrated leaderboard
+  Kendall tau: calibrated=0.714 | naive=0.643
+  top-2 selected: calibrated=['c_force_heavy', 'c_balanced'] | naive=['c_force_heavy', 'c_balanced']
+  top-2 hidden success: calibrated=0.8775 | naive=0.8775
+  rank_stability(bootstrap): calibrated=0.629 | naive=0.600 | Goodhart gap=0.0056 | naive gap=0.0058
+
+[3] Federated staleness-aware causal aggregation
+  L2 error: start=0.9695 -> mid=0.0297 -> end=0.0480 | comm=0.5 KB/round
+
+[4] Fleet latency under mixed networks (LAN 55%, 5G 25%, 4G 15%, off 5%)
+  R5 full: p50=12.11 ms p95=13.67 ms SLO violation=0.00%
+
+[5] Proxy experiment comparison (fleet N=16, 5 embodiments, 3 scenes, 4 modals)
+Name                                Success  P50(ms)  P95(ms)  SLOViol   CommKB  RankTau   Forget GoodhartGap  EnergyJ
+R4-CFV-SR Full (B16)                  0.820    17.20    18.70     1.00      0.0    0.000    0.065     0.0600     1.00
+R5 w/o Edge Offload (B17)             0.820    17.20    18.70     1.00      0.0    0.714    0.065     0.0600     1.00
+R5 w/o Local Fallback (B18)           0.842    13.40    67.96     0.45     34.0    0.714    0.058     0.0240     0.86
+R5 w/o Leaderboard (B19)              0.806    12.11    13.67     0.00     36.0    0.000    0.060     0.0500     0.90
+R5 w/o Calibrated Rank (B20)          0.813    12.11    13.67     0.00     36.0    0.643    0.059     0.0058     0.90
+R5 w/o Federated Update (B21)         0.816    12.11    13.67     0.00    182.0    0.643    0.071     0.0310     0.92
+R5 w/o Anti-Goodhart (B22)            0.809    12.11    13.67     0.00     36.0    0.594    0.060     0.0308     0.90
+R5 Full (B23)                         0.852    12.11    13.67     0.00     36.0    0.714    0.052     0.0056     0.88

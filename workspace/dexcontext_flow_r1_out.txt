@@ -1,0 +1,15 @@
+============================================================================================================
+DexContextFlow (DCF) prototype benchmark | dexterous manipulation + context understanding
+============================================================================================================
+Variant              Success FragSafe SlipRec  Switch Reorient    Jerk Lat(ms)
+------------------------------------------------------------------------------
+DFV (R8)               0.604    0.311   0.288   0.413    0.392   12.50    12.5
+DCF w/o ModeFlow       0.800    0.980   0.802   0.788    0.632    6.75    16.1
+DCF w/o Context        0.750    0.899   0.770   0.547    0.796    3.14    14.6
+DCF w/o Tactile        0.728    0.950   0.617   0.770    0.794    3.22    16.3
+DCF w/o Impedance      0.794    0.754   0.732   0.869    0.812    4.16    16.5
+DCF Full               0.843    0.983   0.883   0.848    0.888    2.83    17.0
+
+DCF Full vs DFV(R8): success 0.604 -> 0.843 (+0.239), fragile safety 0.311 -> 0.983, slip recovery 0.288 -> 0.883, switch 0.413 -> 0.848, reorient 0.392 -> 0.888
+Control smoothness: jerk 12.50 -> 2.83; latency 12.5 -> 17.0 ms
+wall-clock: 0.40s | seed=20261230

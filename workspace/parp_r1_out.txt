@@ -1,0 +1,30 @@
+============================================================================================================
+PARP-VLA: Patent-Aware Rapid Prototyping for VLA deployment
+deterministic proxy simulation | seed=20261230 | 16 deployment seeds | 48 candidates, 18 patent claims, 12 features
+============================================================================================================
+Method                                 Succ    Days  Tests  FTOrisk  Novelty Filings Fallback
+------------------------------------------------------------------------------------------------------------
+B1 Full-Fidelity Sequential           0.944   12.00   1.00    0.703    0.236    0.06        0
+B2 Prototype Ladder                   0.944    0.69   1.12    0.703    0.236    0.06        0
+B3 Patent Filter + Full Fidelity      0.933   12.75   1.06    0.000    0.344    0.12        0
+B4 Random Ladder                      0.883   17.25   7.25    0.547    0.296    0.06        2
+PARP w/o Patent Landscape             0.925    0.66   1.31    0.671    0.288    0.06        0
+PARP w/o Ladder (L2 only)             0.910    5.25   1.31    0.000    0.369    0.19        0
+PARP w/o Active Selection             0.919    3.72   3.56    0.000    0.349    0.06        0
+PARP w/o White-space Bonus            0.924    1.19   2.00    0.000    0.346    0.12        0
+B5 PARP-VLA Full (proposed)           0.910    1.47   2.56    0.000    0.380    0.19        0
+
+[Key deltas vs B1 Full-Fidelity Sequential]
+  Success:  0.944 -> 0.910  (-0.034)
+  Days:     12.00 -> 1.47  (0.12x)
+  FTO risk: 0.703 -> 0.000  (-0.703)
+  Novelty:  0.236 -> 0.380  (+0.144)
+
+[Key deltas vs B2 Prototype Ladder]
+  Success:  0.944 -> 0.910  (-0.034)
+  Days:     0.69 -> 1.47  (2.14x)
+  FTO risk: 0.703 -> 0.000  (-0.703)
+
+[Filing/white-space summary]
+  White-space filings discovered per deployment: 0.19
+  Deployed success=0.808, FTO risk=0.000, novelty=0.375, cost=0.50 days

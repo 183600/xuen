@@ -1,0 +1,21 @@
+==============================================================================================================
+CDV-SR (Round 3) prototype benchmark | cultural adaptability + demonstration data
+==============================================================================================================
+paired deterministic episodes=900 | cultures=3 | embodiments=5 | tasks=10 | seed=20261230
+
+Variant                      CrossCult  Comply ZeroShot  Regret  Safe/1k  Demos  Forget     ms
+----------------------------------------------------------------------------------------------
+B1 CFV-SR (R2)                   0.701   0.834    0.538   0.300     3.33   1246   0.105   13.8
+B2 w/o Cultural Field            0.785   0.900    0.538   0.216     3.33    670   0.065   14.1
+B3 w/o Demo Curation             0.794   0.908    0.758   0.207     3.33    797   0.065   14.2
+B4 w/o Culture Residual          0.642   0.782    0.758   0.359     3.33   1246   0.105   14.5
+B5 w/o Safety Projection         0.693   0.894    0.755   0.305   393.33    400   0.065   14.5
+B6 w/o Counterfactual            0.800   0.912    0.758   0.201     3.33    610   0.065   14.5
+B7 Full CDV-SR                   0.805   0.915    0.758   0.196     3.33    400   0.065   14.5
+B8 Stereotype Hard-code          0.719   0.885    0.758   0.282     3.33    936   0.065   14.5
+
+CDV-SR vs CFV-SR(R2): success 0.701 -> 0.805 (+0.104) | compliance 0.834 -> 0.915 | cross-culture 0.538 -> 0.758
+  demo efficiency 1246 -> 400 demos (67.9% reduction) | safety 3.33 -> 3.33 /1k | latency 14.5ms (budget 15ms)
+
+wall-clock: 0.16s | seed=20261230
+note: all variants share identical users, cues and sampling noise (paired comparison); prototype is a synthetic mechanism check.

@@ -1,0 +1,24 @@
+# QT-DFV synthetic eval | episodes=3000 configs=8 seed=20261230
+Config | Success | Err(mm) | P95Err | Jerk | Lat(ms) | Bits | Size(MB) | Bound(mm)
+--- | --- | --- | --- | --- | --- | --- | --- | ---
+FP32 | 0.777±0.015 | 1.259 | 1.863 | 1.90 | 14.50 | 32.0 | 230.0 | 0.00
+INT8-PTQ | 0.722±0.016 | 1.426 | 2.106 | 1.95 | 4.75 | 8.0 | 57.5 | 0.70
+INT4-PTQ | 0.185±0.014 | 2.792 | 4.027 | 1.97 | 3.12 | 4.0 | 28.8 | 2.53
+INT8-QAT | 0.771±0.015 | 1.303 | 1.931 | 1.90 | 4.75 | 8.0 | 57.5 | 0.46
+PR-DQ only | 0.735±0.016 | 1.391 | 2.038 | 1.95 | 4.75 | 8.0 | 57.5 | 0.48
+SW-MP only | 0.634±0.017 | 1.652 | 2.442 | 1.92 | 3.94 | 6.0 | 43.1 | 0.98
+QAFM only | 0.777±0.015 | 1.274 | 1.890 | 1.88 | 4.75 | 8.0 | 57.5 | 0.45
+QT-DFV Full | 0.772±0.015 | 1.281 | 1.902 | 1.85 | 3.94 | 6.0 | 43.1 | 0.27
+
+# headline: success 0.777 -> 0.772, latency 14.50ms -> 3.94ms, size 230MB -> 43MB
+
+# per-task success (FP32 vs QT-DFV Full)
+pick_place: FP32=0.918 QT-DFV=0.918 delta=+0.000
+precise_insert: FP32=0.360 QT-DFV=0.293 delta=-0.067
+cluttered_grasp: FP32=0.767 QT-DFV=0.757 delta=-0.010
+transparent_obj: FP32=0.933 QT-DFV=0.912 delta=-0.022
+drawer_open: FP32=0.938 QT-DFV=0.940 delta=+0.002
+
+# quantization error budget probe
+bits=4: meas_mean_err=0.03548 bound=0.07143 ratio=0.497
+bits=8: meas_mean_err=0.00196 bound=0.00394 ratio=0.497
