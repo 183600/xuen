@@ -12,12 +12,9 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
-from pathlib import Path, PosixPath
 from typing import Any
 
 import yaml
-
-from xuen.agents import command_receives_prompt
 
 from typing import Any as _Any
 
@@ -126,6 +123,18 @@ def load_config(path: str) -> Config:
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
+        # 占位符必须会被实际兑现：$$promopt_file 等形式只是字面量，不会把
+        # 路径写入命令，必须在配置阶段拒绝而非静默接受。
+        if cfg.agent.command and not (
+            _has_valid_prompt_placeholder(cfg.agent.command)
+            or _has_valid_prompt_file_placeholder(cfg.agent.command)
+        ):
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
+        if cfg.rounds.judge_command and not (
+            _has_valid_prompt_placeholder(cfg.rounds.judge_command)
+            or _has_valid_prompt_file_placeholder(cfg.rounds.judge_command)
+        ):
+            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
     return cfg
 
 
@@ -309,8 +318,6 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    if agent.command and not command_receives_prompt(agent.command):
-        raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_timeout(agent.timeout, "agent.timeout")
 
 
@@ -451,9 +458,9 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 
 def _validate_judge_command(command: str) -> None:
-    """校验 judge_command：非空时必须包含会被实际替换的占位符；空字符串表示使用 agent.command 的占位符。"""
-    if command and not command_receives_prompt(command):
-        raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
+    """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -501,7 +508,12 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
+# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
+        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
+    # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
+    if re.search(r'\\$', command) and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
     # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
@@ -509,23 +521,17 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    # 检查原始 workspace 与解析后的路径
+    # 检查原始 workspace 与解析后的路径。Path.resolve() 会根据 os.name
+    # 选 PosixPath/WindowsPath：当 os.name 被 monkeypatch 为 "nt" 而在
+    # POSIX 系统上运行时会抛 NotImplementedError，导致符号链接目标
+    # 丢失、元字符绕过检查。os.path.realpath 在导入时已绑定具体的
+    # posix/nt 实现，不受运行时 os.name 影响，可稳妥地跟随符号链接。
     paths_to_check = [workspace]
     try:
-        # Use PosixPath for resolution since we're on a POSIX system even when testing Windows behavior
-        resolved = PosixPath(workspace).resolve()
-        paths_to_check.append(str(resolved))
+        resolved = os.path.realpath(workspace)
+        paths_to_check.append(resolved)
     except Exception:
-        # If resolution fails, try to get the symlink target manually
-        try:
-            if PosixPath(workspace).is_symlink():
-                target = PosixPath(workspace).readlink()
-                # Resolve the target relative to the parent directory
-                target_path = PosixPath(workspace).parent / target
-                paths_to_check.append(str(target_path))
-        except Exception:
-            # If still fails, continue (original path will be checked)
-            pass
+        pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
