@@ -497,8 +497,13 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
-    if has_valid_prompt and not has_valid_prompt_file:
-        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
+# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
+if has_valid_prompt and not has_valid_prompt_file:
+    raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
+# 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
+if re.search(r'\$', command) and not has_valid_prompt_file:
+    raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
     # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
     if not has_valid_prompt_file:
@@ -507,11 +512,19 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     _META_RE = re.compile(r'[&|<>"`]')
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
+try:
+    resolved = Path(workspace).resolve()
+    paths_to_check.append(str(resolved))
+except Exception:
+    # If resolution fails, try to get the symlink target manually
     try:
-        resolved = Path(workspace).resolve()
-        paths_to_check.append(str(resolved))
-    except BaseException:
-        # 解析失败视为存在风险
+        if Path(workspace).is_symlink():
+            target = Path(workspace).readlink()
+            # Resolve the target relative to the parent directory
+            target_path = Path(workspace).parent / target
+            paths_to_check.append(str(target_path))
+    except Exception:
+        # If still fails, continue (original path will be checked)
         pass
     for path in paths_to_check:
         if _META_RE.search(path):
