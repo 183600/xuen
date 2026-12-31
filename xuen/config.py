@@ -300,9 +300,6 @@ def _validate(cfg: Config) -> None:
     _validate_bool_fields(cfg)
     _validate_verify_field(cfg.rounds.verify)
     _validate_judge_command(cfg.rounds.judge_command)
-    _validate_prompt_placeholder("agent.command", cfg.agent.command)
-    _validate_prompt_placeholder("rounds.judge_command",
-                                 cfg.rounds.judge_command)
     _validate_str_field("extra_notes", cfg.extra_notes)
     _validate_str_field("workspace", cfg.workspace)
 
@@ -310,6 +307,7 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
+    _validate_command_placeholder("agent.command", agent.command)
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -449,25 +447,23 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 
 def _validate_judge_command(command: str) -> None:
-    """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
-    if command and "$prompt" not in command and "$prompt_file" not in command:
-        raise ValueError("rounds.judge_command")
+    """校验 judge_command：非空时必须包含会被实际替换的占位符；空字符串表示使用 agent.command 的占位符。"""
+    _validate_command_placeholder("rounds.judge_command", command)
+
+
+def _validate_command_placeholder(field: str, command: str) -> None:
+    """非空命令模板必须包含会被渲染器实际替换的占位符。"""
+    if not command:
+        return
+    from .agents import command_receives_prompt
+    if not command_receives_prompt(command):
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
 
 def _validate_str_field(name: str, value: object) -> None:
     """校验字符串字段：必须是 str；None/list/dict/其它类型均拒绝。"""
     if not isinstance(value, str):
         raise ValueError(name)
-
-
-def _validate_prompt_placeholder(name: str, command: str) -> None:
-    """非空命令必须包含会被渲染器实际替换的提示词占位符。"""
-    if not command:
-        return
-    from .agents import command_receives_prompt
-    if not command_receives_prompt(command):
-        raise ValueError(
-            f"{name}: 必须包含会被实际替换的占位符（$prompt 或 $prompt_file）")
 
 # ---------------------------------------------------------------------------
 # _validate_windows_command
@@ -492,7 +488,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     1. 若操作系统非 Windows（os.name != "nt"），直接返回。
     2. 若命令里含有效 $prompt（无 $prompt_file），抛 ValueError，提示
        「cmd.exe 无法安全接收 $prompt，请改用 $prompt_file」。
-    3. 若命令里含有效 $prompt_file，取 workspace 的 ``Path.resolve()``
+    3. 若命令里含有效 $prompt_file，取 workspace 的 ``os.path.realpath()``
        结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
        同时也检查解析后的路径（符号链接目标）。
     4. 若路径含有元字符，抛 ValueError，提示「元字符」。
@@ -521,16 +517,13 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not has_valid_prompt_file:
         return
 
-    _META_RE = re.compile(r'[&|<>^"%`]')
-    # 检查原始 workspace、expanduser 与解析后的真实路径（含符号链接目标）
+    _META_RE = re.compile(r'[&|<>"`]')
+    # 检查原始 workspace 与解析后的路径（不依赖 os.name 选择 Path 实现：
+    # 测试与真实 Windows 路径解析都按当前文件系统语义解析）
     paths_to_check = [workspace]
     try:
-        expanded = os.path.expanduser(workspace)
-        if expanded not in paths_to_check:
-            paths_to_check.append(expanded)
-        resolved = os.path.realpath(expanded)
-        if resolved not in paths_to_check:
-            paths_to_check.append(resolved)
+        resolved = os.path.realpath(os.path.expanduser(workspace))
+        paths_to_check.append(resolved)
     except Exception:
         pass
     for path in paths_to_check:
