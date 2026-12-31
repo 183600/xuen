@@ -17,8 +17,6 @@ from typing import Any
 
 import yaml
 
-from .agents import command_receives_prompt
-
 from typing import Any as _Any
 
 __all__ = [
@@ -309,9 +307,8 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    if agent.command and not command_receives_prompt(agent.command):
-        raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_timeout(agent.timeout, "agent.timeout")
+    _validate_command_placeholder("agent.command", agent.command)
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -451,9 +448,16 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 
 def _validate_judge_command(command: str) -> None:
-    """校验 judge_command：非空时必须包含会被实际替换的占位符；空字符串表示使用 agent.command 的占位符。"""
-    if command and not command_receives_prompt(command):
-        raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
+    """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
+    _validate_command_placeholder("rounds.judge_command", command)
+
+
+def _validate_command_placeholder(field: str, command: str) -> None:
+    if not command:
+        return
+    from .agents import command_receives_prompt
+    if not command_receives_prompt(command):
+        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -520,18 +524,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         resolved = os.path.realpath(os.path.expanduser(workspace))
         paths_to_check.append(resolved)
     except Exception:
-        # If resolution fails, try to get the symlink target manually
-        try:
-            expanded = os.path.expanduser(workspace)
-            if os.path.islink(expanded):
-                target = os.readlink(expanded)
-                # Resolve the target relative to the parent directory
-                parent = os.path.dirname(expanded)
-                target_path = os.path.join(parent, target)
-                paths_to_check.append(target_path)
-        except Exception:
-            # If still fails, continue (original path will be checked)
-            pass
+        pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
