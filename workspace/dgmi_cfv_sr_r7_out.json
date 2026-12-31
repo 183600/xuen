@@ -1,0 +1,114 @@
+{
+  "seed": 20261231,
+  "conformal_detection": [
+    {
+      "setting": "iid",
+      "split_coverage": 0.907,
+      "naive_conf_coverage": 0.987,
+      "aci_coverage": 0.907,
+      "target": 0.9
+    },
+    {
+      "setting": "shift_mild",
+      "split_coverage": 0.792,
+      "naive_conf_coverage": 0.927,
+      "aci_coverage": 0.792,
+      "target": 0.9
+    },
+    {
+      "setting": "shift_mild_aci",
+      "split_coverage": 0.762,
+      "naive_conf_coverage": 0.932,
+      "aci_coverage": 0.892,
+      "target": 0.9
+    },
+    {
+      "setting": "shift_strong",
+      "split_coverage": 0.547,
+      "naive_conf_coverage": 0.808,
+      "aci_coverage": 0.547,
+      "target": 0.9
+    },
+    {
+      "setting": "shift_strong_aci",
+      "split_coverage": 0.515,
+      "naive_conf_coverage": 0.77,
+      "aci_coverage": 0.878,
+      "target": 0.9
+    }
+  ],
+  "robust_grasp": [
+    {
+      "ambiguity": 0.15,
+      "point_top1_fail_rate": 0.095,
+      "robust_top1_fail_rate": 0.098,
+      "point_mean_true_q": 0.889,
+      "robust_mean_true_q": 0.801
+    },
+    {
+      "ambiguity": 0.45,
+      "point_top1_fail_rate": 0.235,
+      "robust_top1_fail_rate": 0.122,
+      "point_mean_true_q": 0.768,
+      "robust_mean_true_q": 0.789
+    },
+    {
+      "ambiguity": 0.75,
+      "point_top1_fail_rate": 0.422,
+      "robust_top1_fail_rate": 0.083,
+      "point_mean_true_q": 0.62,
+      "robust_mean_true_q": 0.823
+    }
+  ],
+  "voi_arbitration": [
+    {
+      "budget": 0.0,
+      "greedy_success": 0.703,
+      "greedy_mean_cost": 0.0,
+      "always_human_success": 0.951,
+      "always_human_cost": 5.0
+    },
+    {
+      "budget": 2.0,
+      "greedy_success": 0.849,
+      "greedy_mean_cost": 2.0,
+      "always_human_success": 0.952,
+      "always_human_cost": 5.0
+    },
+    {
+      "budget": 5.0,
+      "greedy_success": 0.9,
+      "greedy_mean_cost": 4.0,
+      "always_human_success": 0.948,
+      "always_human_cost": 5.0
+    },
+    {
+      "budget": 7.0,
+      "greedy_success": 0.931,
+      "greedy_mean_cost": 6.0,
+      "always_human_success": 0.951,
+      "always_human_cost": 5.0
+    },
+    {
+      "budget": 10.0,
+      "greedy_success": 0.977,
+      "greedy_mean_cost": 10.0,
+      "always_human_success": 0.948,
+      "always_human_cost": 5.0
+    }
+  ],
+  "legibility_load": [
+    {
+      "planner": "generic_plan",
+      "steps_to_anticipate": 5,
+      "expected_clarifying_queries": 3,
+      "total_interaction_cost_proxy": 11
+    },
+    {
+      "planner": "legible_plan",
+      "steps_to_anticipate": 2,
+      "expected_clarifying_queries": 0,
+      "total_interaction_cost_proxy": 2
+    }
+  ]
+}
