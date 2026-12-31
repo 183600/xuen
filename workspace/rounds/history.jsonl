@@ -22663,3 +22663,6 @@
 {"event": "candidate", "id": "20261231-181559-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 18:15:59"}
 {"event": "verdict", "id": "20261231-181559-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-31 18:15:59"}
 {"event": "restored", "round": 1, "why": "候选待评分", "best": "20261231-164541-r1", "changed": ["idea", "artifact"], "ts": "2026-12-31 18:15:59"}
+{"event": "candidate", "id": "20261231-184004-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 18:40:04"}
+{"event": "verdict", "id": "20261231-184004-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-31 18:40:04"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261231-164541-r1", "changed": ["idea", "artifact"], "ts": "2026-12-31 18:40:04"}
