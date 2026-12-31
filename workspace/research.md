@@ -1,102 +1,6 @@
-# 玄 ·
+# 玄 · 
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
-<!-- ARTIFACT:START -->
-# 产物区 · 第 3 轮设计产物（CEPH-G-H + PoseIntentNet / FallRecovery / SocialNormNet，承接 CEPH-G-H）
-
-## 0. 算法伪代码
-
-### 算法 1：PoseIntentNet 前向传递
-
-```
-输入：姿态序列 {T_body^t}_{t=1}^T，场景 S
-输出：意图序列 Î, 稳定姿态 T_stable
-
-1: Z ← encode_pose({T_body^t})  // 位置+方向编码
-2: H ← encode_scene(S)           // 社会关系编码
-3: Î ← decode_intent(concat(Z, H))  // LSTM/Transformer
-4: if Î_{t} == fall:
-5:   T_stable ← Π_fall(T_body^t)
-6:   Î ← Î + {stand}
-7: else:
-8:   T_stable ← T_body^t
-9: return Î, T_stable
-```
-
-### 算法 2：FallRecovery 倒地恢复
-
-```
-输入：倒地姿态 T_fallen, 障碍 O
-输出：可行站立姿态 T_stand
-
-1: T_init ← Π_fall(T_fallen)  // 投影到可站立姿态空间
-2: (q_lower, q_upper) ← IK_leg(T_init, support_constraint)
-3: q_opt ← QP_optimize(q_lower, q_upper, O, KinematicConstraint)
-4: T_stand ← FK_body(q_opt)
-5: return T_stand
-```
-
-### 算法 3：SocialNormNet 推断
-
-```
-输入：所有体姿 {T_i}, 交互事件 E
-输出：行为分布 P(B|E)
-
-1: G ← build_social_graph({T_i})
-2: for l in 1..L:
-3:   G ← GNN_layer(G, W^{(l)}, U^{(l)})
-4: P_B ← softmax(MLP(G.nodes))
-5: return P_B
-```
-
-## 1. 符号表
-
-| 符号 | 定义 | 取值范围 |
-|---|---|---|
-| $T_{body}$ | 机器人/人体位姿 | SE(3) |
-| $\mathcal{S}$ | 场景人物集合 | $\{s_1,...,s_n\}$ |
-| $\mathcal{I}$ | 行为意图集合 | {walk, stand, fall, help} |
-| $\Pi_{fall}(T)$ | 跌倒姿态投影 | $\mathcal{T}_{standable}$ |
-| $\mathcal{T}_{recovery}$ | 恢复轨迹 | $\mathbb{R}^{n_q \times T}$ |
-| $G_{\text{social}}$ | 社会规范图 | GNN |
-
-## 2. 复杂度分析
-
-| 模块 | 时间复杂度 | 空间复杂度 | 部署 |
-|---|---|---|---|
-| PoseIntentNet | O(T) | O(d·T) | Edge (T=seq_len) |
-| FallRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
-| SocialNormNet | O(\|S\|·d^2) | O(\|S\|·d) | Edge (S=场景体数) |
-
-## 3. 实验设计
-
-### 3.1 姿态-意图推断实验
-
-- **设置**：Human3.6M + MPI-INF-3DHP 姿态数据集，嵌入行为标签
-- **指标**：意图分类准确率、KL 散度、F1 分数
-- **方法**：对比仅姿态 LSTM vs PoseIntentNet 双向映射
-
-### 3.2 跌倒恢复实验
-
-- **平台**：ANYMal C 人形机器人，倒地试验台
-- **场景**：不同角度倒地，障碍物设置
-- **指标**：站立成功率、恢复时间、碰撞次数
-- **方法**：仅 QP vs 仅 QP + Π_fall 约束
-
-### 3.3 社会规范实验
-
-- **数据**：EPIC-KITCHENS 社交场景片段，行为标签
-- **评估**：行为预测准确率、社交冲突率
-- **方法**：GNN vs GCN vs Transformer
-
-## 4. 验证路径
-
-1. **仿真阶段**：PyBullet + MuJoCo，跑 3k Episodes 复现跌倒场景
-2. **姿态推断**：在 Human3.6M 上验证 KL < 0.1
-3. **跌倒恢复**：ANYMal C 实机，完成 50 次倒地站立回复
-4. **社会规范**：2 人以上场景，完成 10 类行为预测
-<!-- ARTIFACT:END -->
-
 <!-- IDEA:START -->
 # 灵感循环 · UniBot 世界挑战赛 · 第 3 轮（灵感词：位姿估计 / 跌倒恢复 / 社会规范理解）
 
@@ -246,3 +150,99 @@ $$h_i^{(l+1)} = \sigma\left( W^{(l)} h_i^{(l)} + \sum_{j \in \mathcal{N}(i)} U^{
 
 **跌倒恢复的逆向规划依赖精确姿态估计，而姿态漂移会导致投影 $\Pi_{fall}$ 偏离可达空间，使得 QP_optimize 产生非法解——必须在硬件上验证姿态-投影闭环的鲁棒性。**
 <!-- IDEA:END -->
+
+<!-- ARTIFACT:START -->
+# 产物区 · 第 3 轮设计产物（CEPH-G-H + PoseIntentNet / FallRecovery / SocialNormNet，承接 CEPH-G-H）
+
+## 0. 算法伪代码
+
+### 算法 1：PoseIntentNet 前向传递
+
+```
+输入：姿态序列 {T_body^t}_{t=1}^T，场景 S
+输出：意图序列 Î, 稳定姿态 T_stable
+
+1: Z ← encode_pose({T_body^t})  // 位置+方向编码
+2: H ← encode_scene(S)           // 社会关系编码
+3: Î ← decode_intent(concat(Z, H))  // LSTM/Transformer
+4: if Î_{t} == fall:
+5:   T_stable ← Π_fall(T_body^t)
+6:   Î ← Î + {stand}
+7: else:
+8:   T_stable ← T_body^t
+9: return Î, T_stable
+```
+
+### 算法 2：FallRecovery 倒地恢复
+
+```
+输入：倒地姿态 T_fallen, 障碍 O
+输出：可行站立姿态 T_stand
+
+1: T_init ← Π_fall(T_fallen)  // 投影到可站立姿态空间
+2: (q_lower, q_upper) ← IK_leg(T_init, support_constraint)
+3: q_opt ← QP_optimize(q_lower, q_upper, O, KinematicConstraint)
+4: T_stand ← FK_body(q_opt)
+5: return T_stand
+```
+
+### 算法 3：SocialNormNet 推断
+
+```
+输入：所有体姿 {T_i}, 交互事件 E
+输出：行为分布 P(B|E)
+
+1: G ← build_social_graph({T_i})
+2: for l in 1..L:
+3:   G ← GNN_layer(G, W^{(l)}, U^{(l)})
+4: P_B ← softmax(MLP(G.nodes))
+5: return P_B
+```
+
+## 1. 符号表
+
+| 符号 | 定义 | 取值范围 |
+|---|---|---|
+| $T_{body}$ | 机器人/人体位姿 | SE(3) |
+| $\mathcal{S}$ | 场景人物集合 | $\{s_1,...,s_n\}$ |
+| $\mathcal{I}$ | 行为意图集合 | {walk, stand, fall, help} |
+| $\Pi_{fall}(T)$ | 跌倒姿态投影 | $\mathcal{T}_{standable}$ |
+| $\mathcal{T}_{recovery}$ | 恢复轨迹 | $\mathbb{R}^{n_q \times T}$ |
+| $G_{\text{social}}$ | 社会规范图 | GNN |
+
+## 2. 复杂度分析
+
+| 模块 | 时间复杂度 | 空间复杂度 | 部署 |
+|---|---|---|---|
+| PoseIntentNet | O(T) | O(d·T) | Edge (T=seq_len) |
+| FallRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
+| SocialNormNet | O(\|S\|·d^2) | O(\|S\|·d) | Edge (S=场景体数) |
+
+## 3. 实验设计
+
+### 3.1 姿态-意图推断实验
+
+- **设置**：Human3.6M + MPI-INF-3DHP 姿态数据集，嵌入行为标签
+- **指标**：意图分类准确率、KL 散度、F1 分数
+- **方法**：对比仅姿态 LSTM vs PoseIntentNet 双向映射
+
+### 3.2 跌倒恢复实验
+
+- **平台**：ANYMal C 人形机器人，倒地试验台
+- **场景**：不同角度倒地，障碍物设置
+- **指标**：站立成功率、恢复时间、碰撞次数
+- **方法**：仅 QP vs 仅 QP + Π_fall 约束
+
+### 3.3 社会规范实验
+
+- **数据**：EPIC-KITCHENS 社交场景片段，行为标签
+- **评估**：行为预测准确率、社交冲突率
+- **方法**：GNN vs GCN vs Transformer
+
+## 4. 验证路径
+
+1. **仿真阶段**：PyBullet + MuJoCo，跑 3k Episodes 复现跌倒场景
+2. **姿态推断**：在 Human3.6M 上验证 KL < 0.1
+3. **跌倒恢复**：ANYMal C 实机，完成 50 次倒地站立回复
+4. **社会规范**：2 人以上场景，完成 10 类行为预测
+<!-- ARTIFACT:END -->
