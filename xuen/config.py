@@ -307,11 +307,12 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    if agent.command.strip():
+    _validate_timeout(agent.timeout, "agent.timeout")
+    if agent.command:
         from .agents import command_receives_prompt
         if not command_receives_prompt(agent.command):
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
-    _validate_timeout(agent.timeout, "agent.timeout")
+            raise ValueError(
+                "agent.command 必须包含会被实际替换的占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -454,10 +455,6 @@ def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
     if command and "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("rounds.judge_command")
-    if command.strip():
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(command):
-            raise ValueError("rounds.judge_command: 必须包含会被实际替换的占位符")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -516,12 +513,13 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        expanded = os.path.expanduser(workspace)
-        paths_to_check.append(os.path.abspath(expanded))
-        paths_to_check.append(os.path.realpath(expanded))
-    except (OSError, ValueError, RuntimeError):
-        # 解析失败视为存在风险
-        pass
+        resolved = Path(workspace).resolve()
+        paths_to_check.append(str(resolved))
+    except BaseException:
+        try:
+            paths_to_check.append(os.path.realpath(workspace))
+        except BaseException:
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
