@@ -307,7 +307,6 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    _validate_command_placeholders("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
 
 
@@ -449,15 +448,8 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
-    _validate_command_placeholders("rounds.judge_command", command)
-
-
-def _validate_command_placeholders(name: str, command: str) -> None:
-    if not command:
-        return
-    from .agents import command_receives_prompt
-    if not command_receives_prompt(command):
-        raise ValueError(f"{name}: 必须包含会被实际替换的占位符")
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -517,17 +509,23 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not has_valid_prompt_file:
         return
 
-    _META_RE = re.compile(r'[&|<>^"`]')
+    _META_RE = re.compile(r'[&|<>"`]')
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        expanded = os.path.expanduser(workspace)
-        resolved = os.path.realpath(expanded)
-        for path in (expanded, resolved):
-            if path not in paths_to_check:
-                paths_to_check.append(path)
+        resolved = Path(workspace).resolve()
+        paths_to_check.append(str(resolved))
     except Exception:
-        pass
+        # If resolution fails, try to get the symlink target manually
+        try:
+            if Path(workspace).is_symlink():
+                target = Path(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = Path(workspace).parent / target
+                paths_to_check.append(str(target_path))
+        except Exception:
+            # If still fails, continue (original path will be checked)
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
