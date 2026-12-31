@@ -120,6 +120,12 @@ def load_config(path: str) -> Config:
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
+            # 校验 agent.command：若含 $ 但没有有效占位符，必须拒绝
+            if re.search(r'\$', cfg.agent.command):
+                has_valid = (_has_valid_prompt_placeholder(cfg.agent.command) or
+                            _has_valid_prompt_file_placeholder(cfg.agent.command))
+                if not has_valid:
+                    raise ValueError("agent.command: 必须包含会被实际替换的占位符 ($prompt 或 $prompt_file)")
         if cfg.rounds.judge_command:
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
@@ -497,12 +503,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
-# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
-# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
-        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
-    # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
-    if re.search(r'\\$', command) and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
     # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
@@ -515,16 +516,20 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     try:
         resolved = Path(workspace).resolve()
         paths_to_check.append(str(resolved))
-    except Exception:
-        # If resolution fails, try to get the symlink target manually
+    except (OSError, NotImplementedError, AttributeError):
+        # 跨平台测试（如 Linux 上模拟 WindowsPath）或解析失败时，手动检查符号链接
         try:
-            if Path(workspace).is_symlink():
-                target = Path(workspace).readlink()
-                # Resolve the target relative to the parent directory
-                target_path = Path(workspace).parent / target
+            if os.path.islink(workspace):
+                target = os.readlink(workspace)
+                target_path = os.path.join(os.path.dirname(workspace), target)
                 paths_to_check.append(str(target_path))
+                # 对于符号链接，目标路径也要检查（可能穿透到元字符路径）
+                try:
+                    resolved_target = os.path.realpath(target_path)
+                    paths_to_check.append(str(resolved_target))
+                except Exception:
+                    pass
         except Exception:
-            # If still fails, continue (original path will be checked)
             pass
     for path in paths_to_check:
         if _META_RE.search(path):
