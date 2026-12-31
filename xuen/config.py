@@ -565,9 +565,9 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
             i += 1
             continue
 # 检查左边界：name 前必须是 $，且 $ 的个数为奇数
-    if i == 0 or _WORD_CHAR.match(command[i - 1]):
-        i += 1
-        continue
+        if i == 0 or _WORD_CHAR.match(command[i - 1]):
+            i += 1
+            continue
         # 统计 name 前连续 $ 的个数
         dollar_count = 0
         j = i - 1
