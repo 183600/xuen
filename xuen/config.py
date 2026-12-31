@@ -295,6 +295,10 @@ def _validate(cfg: Config) -> None:
       里做了形态检查，此处做兜底
     """
     _validate_agent(cfg.agent)
+    if cfg.agent.command and "$prompt_file" in cfg.agent.command:
+        from xuen.config import _has_valid_prompt_file_placeholder
+        if not _has_valid_prompt_file_placeholder(cfg.agent.command):
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_rounds(cfg.rounds)
     _validate_words(cfg.words)
     _validate_loop(cfg.loop)
@@ -513,19 +517,10 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = Path(workspace).resolve()
-        paths_to_check.append(str(resolved))
+        resolved = os.path.realpath(workspace)
+        paths_to_check.append(resolved)
     except Exception:
-        # If resolution fails, try to get the symlink target manually
-        try:
-            if Path(workspace).is_symlink():
-                target = Path(workspace).readlink()
-                # Resolve the target relative to the parent directory
-                target_path = Path(workspace).parent / target
-                paths_to_check.append(str(target_path))
-        except Exception:
-            # If still fails, continue (original path will be checked)
-            pass
+        pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
