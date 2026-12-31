@@ -1,0 +1,92 @@
+{
+  "seed": 20261231,
+  "friction_mae": {
+    "nominal": {
+      "sim_only": 0.1336,
+      "ft_only": 0.0275,
+      "naive": 0.0319,
+      "no_tactile": 0.0261,
+      "no_sysid": 0.1336,
+      "r7": 0.0229
+    },
+    "friction_shift": {
+      "sim_only": 0.2937,
+      "ft_only": 0.0273,
+      "naive": 0.0304,
+      "no_tactile": 0.0251,
+      "no_sysid": 0.2937,
+      "r7": 0.0216
+    },
+    "tactile_saturated": {
+      "sim_only": 0.1399,
+      "ft_only": 0.0277,
+      "naive": 0.0406,
+      "no_tactile": 0.0267,
+      "no_sysid": 0.1399,
+      "r7": 0.0261
+    },
+    "vision_occluded": {
+      "sim_only": 0.1336,
+      "ft_only": 0.0275,
+      "naive": 0.0554,
+      "no_tactile": 0.0357,
+      "no_sysid": 0.1336,
+      "r7": 0.0283
+    },
+    "sensor_fault_mix": {
+      "sim_only": 0.1468,
+      "ft_only": 0.0276,
+      "naive": 0.0384,
+      "no_tactile": 0.0278,
+      "no_sysid": 0.1468,
+      "r7": 0.0246
+    }
+  },
+  "slip_detection": {
+    "r6_threshold": {
+      "latency_ms": 53.17,
+      "false_alarm": 0.0
+    },
+    "r7_fusion": {
+      "latency_ms": 37.79,
+      "false_alarm": 0.0
+    }
+  },
+  "grasp_proxy": {
+    "R6_full": {
+      "S_grasp": 0.313,
+      "drop_rate": 0.687,
+      "E_grasp_J": 5.01
+    },
+    "B28_no_fusion": {
+      "S_grasp": 0.677,
+      "drop_rate": 0.323,
+      "E_grasp_J": 7.28
+    },
+    "B29_no_tactile": {
+      "S_grasp": 0.736,
+      "drop_rate": 0.264,
+      "E_grasp_J": 7.65
+    },
+    "B30_no_sysid": {
+      "S_grasp": 0.634,
+      "drop_rate": 0.366,
+      "E_grasp_J": 5.02
+    },
+    "B31_no_gating": {
+      "S_grasp": 0.729,
+      "drop_rate": 0.271,
+      "E_grasp_J": 7.3
+    },
+    "B32_no_reflex": {
+      "S_grasp": 0.693,
+      "drop_rate": 0.307,
+      "E_grasp_J": 7.33
+    },
+    "B33_R7_full": {
+      "S_grasp": 0.77,
+      "drop_rate": 0.23,
+      "E_grasp_J": 7.5
+    }
+  }
+}
