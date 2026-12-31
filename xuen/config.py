@@ -311,9 +311,7 @@ def _validate_agent(agent: AgentConfig) -> None:
     if agent.command:
         from .agents import command_receives_prompt
         if not command_receives_prompt(agent.command):
-            raise ValueError(
-                "agent.command: 必须包含会被实际替换的占位符"
-            )
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -519,10 +517,18 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = os.path.realpath(os.path.expanduser(workspace))
-        paths_to_check.append(resolved)
+        paths_to_check.append(os.path.realpath(os.path.expanduser(workspace)))
     except Exception:
-        pass
+        # If resolution fails, try to get the symlink target manually
+        try:
+            if Path(workspace).is_symlink():
+                target = Path(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = Path(workspace).parent / target
+                paths_to_check.append(str(target_path))
+        except Exception:
+            # If still fails, continue (original path will be checked)
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
