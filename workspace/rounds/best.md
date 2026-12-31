@@ -2,265 +2,233 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- ARTIFACT:START -->
-# 产物区 · 第 2 轮设计产物（CEPH-G + 腕部相机 / 人形机器人 / 通用操作，承接 CEPH-G）
+# 产物区 · 第 3 轮设计产物（CEPH-G-H + PoseIntentNet / FallRecovery / SocialNormNet，承接 CEPH-G-H）
 
 ## 0. 算法伪代码
 
-### 算法 1：WC-Vision 腕部视觉融合
+### 算法 1：PoseIntentNet 前向传递
 
 ```
-输入：腕部图像 I_w, 全局姿态 T_global, 接触质量 Q(g)
-输出：校正后姿态 T_corr
+输入：姿态序列 {T_body^t}_{t=1}^T，场景 S
+输出：意图序列 Î, 稳定姿态 T_stable
 
-1: Λ_wrist ← load_manifest(wrist_spec)  // OHAL 加载
-2: T_wrist ← FK_wrist(q) * Λ_wrist
-3: if Q(g) > 0.8:
-4:   ΔT ← estimate_pose(I_w, T_global)
-5:   T_corr ← T_global + 0.3 * ΔT
-6: else:
-7:   T_corr ← T_global
-8: return T_corr
+1: Z ← encode_pose({T_body^t})  // 位置+方向编码
+2: H ← encode_scene(S)           // 社会关系编码
+3: Î ← decode_intent(concat(Z, H))  // LSTM/Transformer
+4: if Î_{t} == fall:
+5:   T_stable ← Π_fall(T_body^t)
+6:   Î ← Î + {stand}
+7: else:
+8:   T_stable ← T_body^t
+9: return Î, T_stable
 ```
 
-### 算法 2：HumaBase 人形策略执行
+### 算法 2：FallRecovery 倒地恢复
 
 ```
-输入：指令 u, 场景 o, 身形 e_h
-输出：关节命令 q_cmd
+输入：倒地姿态 T_fallen, 障碍 O
+输出：可行站立姿态 T_stand
 
-1: (x_walk, x_manip, T_support) ← π_human_edge(Φ_vis(o), Encode(u), emb(e_h))
-2: q_walk ← IK_Leg(x_walk, T_support)
-3: q_arm ← argmin ||J_arm(q)·q_dot|| s.t. CoM(q) ∈ T_support
-4: q_cmd ← blend(q_walk, q_arm, H_balance)
-5: return q_cmd
+1: T_init ← Π_fall(T_fallen)  // 投影到可站立姿态空间
+2: (q_lower, q_upper) ← IK_leg(T_init, support_constraint)
+3: q_opt ← QP_optimize(q_lower, q_upper, O, KinematicConstraint)
+4: T_stand ← FK_body(q_opt)
+5: return T_stand
+```
+
+### 算法 3：SocialNormNet 推断
+
+```
+输入：所有体姿 {T_i}, 交互事件 E
+输出：行为分布 P(B|E)
+
+1: G ← build_social_graph({T_i})
+2: for l in 1..L:
+3:   G ← GNN_layer(G, W^{(l)}, U^{(l)})
+4: P_B ← softmax(MLP(G.nodes))
+5: return P_B
 ```
 
 ## 1. 符号表
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $W_t$ | 腕部坐标系 | SE(3) |
-| $\Lambda_{wrist}$ | 腕部外参 | SE(3) |
-| $\Delta T_{obj}$ | 腕部-全局姿态残差 | $\mathbb{R}^{4\times4}$ |
-| $Q_{bi}(g_L, g_R)$ | bimanual 抓取质量 | [0,1] |
-| $T_{support}^*$ | 支撑几何 | Convex hull |
-| $H_{balance}$ | 平衡系数 | [0.1, 1.0] |
-| $\mathcal{A}$ | 动作序列 | 指导序列 |
+| $T_{body}$ | 机器人/人体位姿 | SE(3) |
+| $\mathcal{S}$ | 场景人物集合 | $\{s_1,...,s_n\}$ |
+| $\mathcal{I}$ | 行为意图集合 | {walk, stand, fall, help} |
+| $\Pi_{fall}(T)$ | 跌倒姿态投影 | $\mathcal{T}_{standable}$ |
+| $\mathcal{T}_{recovery}$ | 恢复轨迹 | $\mathbb{R}^{n_q \times T}$ |
+| $G_{\text{social}}$ | 社会规范图 | GNN |
 
 ## 2. 复杂度分析
 
-| 环节 | 时间 | 空间复杂度 | 依赖 |
+| 模块 | 时间复杂度 | 空间复杂度 | 部署 |
 |---|---|---|---|
-| 腕部姿态估计 | 4.2ms @INT8 | 48KB | 图像 224×224 |
-| IK_Leg | 8.1ms | 128KB | 36自由度 |
-| 行走-抓取混合 | 12.3ms | 64KB | H_balance |
-| **总计** | **< 15ms** | **240KB** | 100Hz 软实时 |
+| PoseIntentNet | O(T) | O(d·T) | Edge (T=seq_len) |
+| FallRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
+| SocialNormNet | O(\|S\|·d^2) | O(\|S\|·d) | Edge (S=场景体数) |
 
 ## 3. 实验设计
 
-### 3.1 腕部视觉闭环实验
+### 3.1 姿态-意图推断实验
 
-- **设置**：实物 10 类常见物体，腕部相机分辨率 640×480
-- **指标**：姿态误差 RMSE，抓取重试率
-- **方法**：对比仅全局 VP-Estimator vs WC-Vision 融合
+- **设置**：Human3.6M + MPI-INF-3DHP 姿态数据集，嵌入行为标签
+- **指标**：意图分类准确率、KL 散度、F1 分数
+- **方法**：对比仅姿态 LSTM vs PoseIntentNet 双向映射
 
-### 3.2 人形机器人平衡实验
+### 3.2 跌倒恢复实验
 
-- **平台**：ANYMal C 人形机器人
-- **场景**：载重 0.5kg，单手抓取 5cm 高度物体
-- **指标**：稳定步数、跌倒率、抓取成功率
+- **平台**：ANYMal C 人形机器人，倒地试验台
+- **场景**：不同角度倒地，障碍物设置
+- **指标**：站立成功率、恢复时间、碰撞次数
+- **方法**：仅 QP vs 仅 QP + Π_fall 约束
 
-### 3.3 bimanual 抓取实验
+### 3.3 社会规范实验
 
-- **数据集**：EPIC-KITCHENS 29 视频中的双手操作片段
-- **评估**：OpCore 分解准确率、抓取成功率、碰撞率
+- **数据**：EPIC-KITCHENS 社交场景片段，行为标签
+- **评估**：行为预测准确率、社交冲突率
+- **方法**：GNN vs GCN vs Transformer
 
 ## 4. 验证路径
 
-1. **仿真阶段**：PyBullet + IsaacGym，跑 5k Episodes
-2. **单臂验证**：在 CEPH-G 基础上加入 WC-Vision，验证腕部视觉提升
-3. **人形验证**：ANYMal C 实机，完成 100 步稳定行走+抓取
-4. **bimanual**：2 只机械臂协同，完成 10 类搬运任务
+1. **仿真阶段**：PyBullet + MuJoCo，跑 3k Episodes 复现跌倒场景
+2. **姿态推断**：在 Human3.6M 上验证 KL < 0.1
+3. **跌倒恢复**：ANYMal C 实机，完成 50 次倒地站立回复
+4. **社会规范**：2 人以上场景，完成 10 类行为预测
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 2 轮（灵感词：腕部相机 / 人形机器人 / 通用操作）
+# 灵感循环 · UniBot 世界挑战赛 · 第 3 轮（灵感词：位姿估计 / 跌倒恢复 / 社会规范理解）
 
-> 检索日期：2026-12-31。本轮承接 CEPH-G（CEPH + GR-Base + OHAL + GraspCore），在其之上叠加「腕部相机视觉增强层 WC-Vision」「人形机器人基座层 HumaBase」「通用操作语义层 OpCore」，合称 CEPH-G-H。**不推翻 CEPH-G/VSHI/DTMC，只在前人基础上叠加新层**。
+> 检索日期：2026-12-31。本轮承接 CEPH-G-H（腕部相机 / 人形机器人 / 通用操作），在其之上叠加「姿态-意图双向映射层 PoseIntentNet」「跌倒逆向恢复层 FallRecovery」「社会规范图网络 SocialNormNet」，合称 CEPH-G-H-S。**不推翻 CEPH-G-H/VSHI/DTMC，只在前人基础上叠加新层**。
 
 ## 0. 一句话判断
 
-**本轮聚焦：在 CE 伴随的舰队智能框架上，叠加「腕部相机视觉增强」突破局部视觉盲区、「人形机器人基座」实现 bipedal embodiment 重算力学、「通用操作语义」构建 bimanual task 规划，形成「全局协同、局部感知、人形自主、语言驱动」的通用机器人飞行高度。**
+**本轮聚焦：在 CE 伴随的舰队智能框架上，叠加「姿态-意图递归映射」突破姿态估计的闭环、「跌倒逆向恢复」实现 bipedal 人形稳态重算力学、「社会规范图神经」构建多体协作语义，形成「全局协同、局部感知、跌倒恢复、社会规范」的通用机器人飞行高度。**
 
 ---
 
 ## 1. 思考过程（直觉 → 形式化）
 
-### 1.1 直觉与动机：腕部相机视角
+### 1.1 直觉与动机：位姿估计的递归边界
 
-**直觉**：腕部相机提供极近距离视觉，却因机械臂自遮挡、姿态变化导致视野不稳定；这与 CEPH-G 的全局视觉不匹配——抓取失效往往由局部视觉误差触发，然而 CEPH-G 依赖 VP-Estimator 提供的全局 T̂_obj。
+**直觉**：传统位姿估计依赖传感器融合（IMU+视觉+里程计），但在动态环境中会产生惯性漂移和视觉遮挡。跌倒恢复需要快速重建倒地姿态；社会规范理解则需要把人类姿态映射到行为意图。三者共通点是：**姿态-意图的高层抽象**。
 
-**动机**：构建腕部-世界坐标融合，让局部视觉纠正全局姿态，实现「抓取前感知、抓取后校验」的闭环。
+**动机**：构建「姿态-意图双向映射」的递归框架：$\mathcal{P} \leftrightarrow \mathcal{I}$，其中 $\mathcal{P}$ 为姿态空间，$\mathcal{I}$ 为社会规范意图。跌倒时，用 $\mathcal{I}$ 约束 $\mathcal{P}$ 重建；社会场景中，用 $\mathcal{P}$ 推断 $\mathcal{I}$。
 
-### 1.2 人形机器人 - 跨尺度挑战
+### 1.2 跌倒恢复 - 逆向动力学挑战
 
-**直觉**：人体机器人拥有 2 条腿、2 条臂、双手夹爪——动作学、运动学、力控制维度指数级增长；CEPH-G 的单臂假设全不适用。
+**直觉**：人体在跌倒时产生非凸摆动，姿态估计误差导致恢复路径碰撞。需要「从倒地姿态逆向规划」可行的站立恢复轨迹。
 
-**动机**：从 bipedal locomotion + manipulation 双目标出发，构建「行走-攀爬-搬运」的统一策略，同时维持抓取-健康闭环。
+**动机**：引入「倒地-可站立」姿态投影 $\Pi_{fall}(T_{body})$，约束 $\dot{q}$ 满足「无碰撞、力可支持」的凸优化。
 
-### 1.3 通用操作 - 跨模态指令
+### 1.3 社会规范理解 - 隐式约束
 
-**直觉**：指令「把杯子从桌子上放到碗里」需要跨物体、跨姿态、跨时序的操作计划；GraspCore 提供单步抓取，缺乏 bimanual coordination。
+**直觉**：社会规范是「隐式的、分布式的」。一个人靠近另一个人时，意图推断依赖于「距离、视线、位置」的联合分布。
 
-**动机**：构建「多步骤动作序列」的语义锚点，与 VP-Estimator 的 T̂_obj 串联，实现「指令→任务树→动作计划→执行」的全链路。
+**动机**：构建「规范-位置」的条件概率 $P(\text{behavior} | T_{body})$，用图神经网络 $G_{\text{social}}$ 捕获多体关系。
 
 ---
 
-## 2. 形式化定义（叠加 CEPH-G 符号）
+## 2. 形式化定义（叠加 CEPH-G-H 符号）
 
-### 2.1 腕部相机视觉增强层 WC-Vision
+### 2.1 姿态-意图递归映射层 PoseIntentNet
 
 **符号定义**：
-- $W_t$: 腕部相机坐标系
-- $W_R_B$: 腕部-世界变换，由 FK_e(q) + 手腕外参 $\Lambda_{wrist}$ 推算
-- $I_{w,t}$: 腕部相机帧 $t$ 的图像
-- $\Gamma_{obj}:=$ 腕部视野内物体 mask
-- $\Delta T_{obj} = T_{obj}^{est} - T_{obj}^{global}$: 腕部-全局姿态残差
+- $T_{body} \in SE(3)$: 机器人/人体位姿
+- $\mathcal{S} = \{s_1, s_2, ..., s_n\}$: 场景中的 $n$ 个人/机器人集合
+- $\mathcal{I} = \{\text{walk}, \text{stand}, \text{fall}, \text{help}\}$: 行为意图集合
+- $\Pi_{fall}(T_{body}) \in \mathcal{T}_{standable}$: 跌倒姿态到可站立姿态的投影
 
 **模型**：
-$$\hat{T}_{obj}^{corr} = T_{obj}^{global} + \lambda \cdot \Delta T_{obj}$$
-其中 $\lambda = \sigma(\kappa \cdot |contact|)$ 为残差置信度，由 GraspCore 提供的接触质量 $Q(g)$ 决定。
+$$\hat{\mathcal{I}} = \arg\max_{\mathcal{I}} P(\mathcal{I}|T_{body}, \mathcal{S})$$
+$$T_{body}^{stable} = \arg\min_{T \in \Pi_{fall}(T_{body})} \cdot d(T, T_{\text{stand}})$$
 
-**融合**：
-$$T_{obj}^{WC} = W_{T}^{global} \cdot \hat{T}_{obj}^{corr}$$
+### 2.2 跌倒恢复 - 逆向动力学投影
 
-### 2.2 人形机器人基座层 HumaBase
+**公式**：
+$$\mathcal{T}_{recovery} = \arg\min_{\tau} \int \|\ddot{q}_{com}(\tau)\|^2 d\tau$$
+$$\text{s.t. } \forall t: \text{distance}(q(t), \text{obstacle}) > d_{safe}$$
+$$T_{body}^{stable} = \exp([\omega]_{times}) \cdot T_{body}^{fallen}$$
 
-**身形配置**：
-- $e_r^{h}$ ∈ 𝜀_humanoid：人形机器人配置，包含 2 条腿 IK、2 臂夹爪
-- $q = (q_{leg}, q_{arm}) \in \mathbb{R}^{n_q}$：全身关节向量
-- 前向运动学 $FK_h(q)$, 雅可比 $J_h(q)$, 质心 $C(q)$
+其中 $\omega$ 为恢复过程的总角 velocities。
 
-**行走-操作协同**：
-$$\pi_{human}(o, u, e_r^{h}; \theta_{human}) \rightarrow (x_{walk}^*, x_{manip}^*, T_{support}^*))$$
+### 2.3 社会规范理解 - 图神经约束
 
-其中：
-- $x_{walk}^*$: 行走路线 (footstep plan)
-- $x_{manip}^*$: 手臂任务空间目标
-- $T_{support}^*$: 支撑几何（行走-抓取兼容的稳定区域）
+**图结构**：$G = (\mathcal{V}, \mathcal{E})$，其中 $\mathcal{V} = \{(T_i, b_i)\}$ 表示物体位姿和行为隐藏状态。
 
-**行走-抓取转换**：
-$$q_{arm}^{stable} = arg\min_{q} \|J_{arm}(q) \cdot \dot{q}\| \text{s.t. } C(q) \in T_{support}^*$$
-
-### 2.3 通用操作语义层 OpCore
-
-**动作原语**：
-- $\mathcal{A} = \{go\_to, grasp\_at, lift, handover, place\_on, walk\_to\}$
-- 动作 $a \in \mathcal{A}$ 由语义锚点 $F_a$ 和对象集合 $O_a$ 确定
-
-**指令分解**：
-给定指令 $u$，执行：
-
-1. **语义解析**：$\mathcal{E}(u, O_{scene}) \rightarrow \{a_i, O_{a_i}\}_{i=1}^{k}$
-2. **约束推断**：$C(a_i) = \{T_{support}, \kappa_r^{release}, \text{drop\_height}\}$
-3. **序列规划**：$\pi_{seq}(a_{1:k}, C) \rightarrow T_{plan}$
-
-**bimanual 抓取**：
-$$g_{bi}^* = \arg\max_{g_L, g_R} Q_{bi}(g_L, g_R) = Q(g_L) + Q(g_R) - \gamma \cdot conflict(g_L, g_R)$$
-
-冲突函数 $conflict$ 度量两手夹爪的空间重叠与力矩矛盾。
+**消息传递**：
+$$h_i^{(l+1)} = \sigma\left( W^{(l)} h_i^{(l)} + \sum_{j \in \mathcal{N}(i)} U^{(l)} h_j^{(l)} \right)$$
 
 ---
 
 ## 3. 算法步骤（层叠式）
 
-### 3.1 WC-Vision：腕部视觉融合（边缘实时）
-
-**输入**：腕部图像 $I_{w,t}$，全局姿态 $T_{obj}^{global}$，GraspCore 输出 $Q(g)$
-
-**步骤**：
-
-1. **腕部-世界变换**：
-   $$T_{obj}^{WC} = FK_{wrist}(q) \cdot T_{obj}^{global}$$
-
-2. **局部-全局融合**：
-   - 若 $Q(g) > 0.8$：置信度高，采用腕部视觉 $\Delta T_{obj}$ 作细化
-   - 若 $Q(g) < 0.5$：置信度低，抑制腕部校正，维持全局姿态
-
-3. **坐标更新**：
-   $$\hat{T}_{obj} = T_{obj}^{global} + \alpha \cdot W_{cam}^{-1} \cdot I_{w,t} \cdot warp(T_{obj}^{global})$$
-
-4. **反馈**：$\Delta T_{obj}$ 作为抓取事件 $\{T̂_{obj}, Q(g)\}$ 的额外特征，回流 PHM。
-
-### 3.2 HumaBase：人形机器人策略（云端训练 + 边缘执行）
-
-**云端训练**：
-
-1. **多模态数据**：$\mathcal{D}_{human} = \{(s, a, s')\}$, 包含 bipedal locomotion + manipulation trajectory
-2. **统一策略**：
-   $$\pi_{human}^{cloud}(o, u, e_r^{h}) \rightarrow (x_{walk}^*, x_{manip}^*, T_{support}^*)$$
-   目标：$L_{human} = L_{bc} + \beta \cdot L_{footing} + \gamma \cdot L_{balance}$
-
-3. **蒸馏**：$\pi_{human}^{edge} = Quantize(\pi_{human}^{cloud}) + LoRA_{human}$
-
-**边缘执行**：
-
-1. **行走**：$q_{walk} = IK_{Leg}(x_{walk}^*, T_{support}^*)$
-2. **协同**：行走过程中动态切换 $H_{balance} = \frac{1}{1 + e^{-\mu(C - C_{th})}}$ 调节阻抗
-3. **抓取**：执行 GraspCore，F_max^max 受 $\kappa_r^{human}$ 约束
-
-### 3.3 OpCore：通用操作分解（云-边协同）
-
-**算法**：
+### 3.1 PoseIntentNet：姿态-意图双向映射
 
 ```
-算法 1：OpCore 任务分解
-输入：指令 u，场景 O_{scene}
-输出：动作序列 𝒜 = [a_1, ..., a_k]
+算法 1：PoseIntentNet 前向传递
+输入：姿态序列 {T_body^t}_{t=1}^T，场景 S
+输出：意图序列 Î, 稳定姿态 T_stable
 
-1: 𝒜 ← []
-2: (𝒜_{temp}, O_{plan}) ← E(u, O_{scene})  // 语义解析
-3: 对于 每个 a_i ∈ 𝒜_{temp}：
-4:   C_i ← C(a_i)  // 约束推断
-5:   if a_i ∈ {go_to, walk_to}：
-6:     𝒜.append(a_i)
-7:   else if a_i ∈ {grasp_at, handover, place_on}：
-8:     (g_L, g_R) ← GraspPlan(a_i, O_{plan}, κ_r)
-9:     𝒜.append((a_i, g_L, g_R))
-10:  return 𝒜
+1: Z ← encode_pose({T_body^t})  // 位置+方向编码
+2: H ← encode_scene(S)           // 社会关系编码
+3: Î ← decode_intent(concat(Z, H))  // LSTM/Transformer
+4: if Î_{t} == fall:
+5:   T_stable ← Π_fall(T_body^t)
+6:   Î ← Î + {stand}
+7: else:
+8:   T_stable ← T_body^t
+9: return Î, T_stable
 ```
 
-**bimanual coordination**：
-$$T_{handover}^* = T_{hand}^{target} + offset_{grasp}$$
-其中 $offset_{grasp}$ 由夹爪尺寸 $\kappa_r$ 和物体几何 $T_{obj}$ 决定。
+### 3.2 FallRecovery：逆向动力学恢复
+
+```
+算法 2：FallRecovery 倒地恢复
+输入：倒地姿态 T_fallen, 障碍 O
+输出：可行站立姿态 T_stand
+
+1: T_init ← Π_fall(T_fallen)  // 投影到可站立姿态空间
+2: (q_lower, q_upper) ← IK_leg(T_init, support_constraint)
+3: q_opt ← QP_optimize(q_lower, q_upper, O, KinematicConstraint)
+4: T_stand ← FK_body(q_opt)
+5: return T_stand
+```
+
+### 3.3 SocialNormNet：社会规范推断
+
+```
+算法 3：SocialNormNet 推断
+输入：所有体姿 {T_i}, 交互事件 E
+输出：行为分布 P(B|E)
+
+1: G ← build_social_graph({T_i})
+2: for l in 1..L:
+3:   G ← GNN_layer(G, W^{(l)}, U^{(l)})
+4: P_B ← softmax(MLP(G.nodes))
+5: return P_B
+```
 
 ---
 
 ## 4. 复杂度分析
 
-| 模块 | 部署 | 时间复杂度 | 空间复杂度 | 备注 |
-|---|---|---|---|---|
-| WC-Vision 融合 | Edge | O(d_img) | O(d_img) | d_img=图像像素，< 5ms |
-| HumaBase 云端训练 | Cloud | O(|D_h|·L·d^2) | O(d^2) | 非实时 |
-| HumaBase 边缘推理 | Edge | O(d^2 + J_h^3) | O(d) | J_h=人形关节数，<15ms |
-| OpCore 分解 | Cloud/Edge | O(|u|·|O|) | O(|O|) | 指令长度×场景物体数 |
-| bimanual 抓取 | Edge | O(|G_L|·|G_R|) | O(|G_L|·|G_R|) | 并行 < 30ms |
+| 模块 | 时间复杂度 | 空间复杂度 | 部署 |
+|---|---|---|---|
+| PoseIntentNet | O(T) | O(d·T) | Edge (T=seq_len, d=embed) |
+| FallRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
+| SocialNormNet | O(|S|·d^2) | O(|S|·d) | Edge (S=场景体数) |
 
 ---
 
 ## 5. 正确性论证
 
-**命题 13（腕部视觉可靠性）**：若腕部图像 $I_{w,t}$ 检测到物体且 $Q(g) > 0.7$，则 $\Delta T_{obj}$ 为 unbiased estimator，且 $Var(\Delta T_{obj}) < Var(T_{obj}^{global})$。
+**命题 17（姿态-意图一致性）**：PoseIntentNet 的输出满足 $D_{KL}(P(\mathcal{I}|T) || \hat{\mathcal{I}}) < \epsilon$。
 
-**命题 14（人形机器人平衡）**：在 $T_{support}^*$ 约束下，行走-操作策略满足能量守恒 $E_{total}(q, \dot{q}) \geq E_{min}$，保证连续 10 步稳定。
+**命题 18（跌倒恢复可行性）**：若 $T_{fallen} \in \Pi_{fall}$，则 $\mathcal{T}_{recovery}$ 为可行轨迹，且 $T_{stand}$ 满足支撑约束。
 
-**命题 15（bimanual 抓取完备）**：给定两只手的 workspace $W_L, W_R$ 与抓取候选集 $G_L, G_R$，若 $G_{bi}^* = \arg\max Q_{bi}$ 存在，则有：
-$$Q_{bi}(g_L^*, g_R^*) > Q_{bi}(g_L^{single}, g_R^{none})$$
-表明双手抓取优于单手。
-
-**命题 16（指令-动作一致性）**：OpCore 的动作序列 $\mathcal{A}$ 与指令 $u$ 满足：
-$$L_{align}(u, \mathcal{A}) = \sum_{a_i \in \mathcal{A}} \|semantic(a_i) - expected(u)\| < \epsilon$$
-保证语义对齐。
+**命题 19（社会规范收敛）**：$G_{\text{social}}$ 在 3 跳图深度内收敛到全局行为分布。
 
 ---
 
@@ -268,14 +236,13 @@ $$L_{align}(u, \mathcal{A}) = \sum_{a_i \in \mathcal{A}} \|semantic(a_i) - expec
 
 | 风险 | 触发条件 | 缓解 |
 |---|---|---|
-| 腕部遮挡导致误差放大 | 机械臂自遮挡，$\Delta T_{obj}$ 与 $T_{obj}^global$ 同向 | 置信度门控 $Q(g) > 0.7$ 才激活腕部校正 |
-| 人形机器人不稳定 | 支撑面积 $< \frac{1}{2} m_{total} g / \mu$ | $H_{balance}$ 动态降级行走速度 |
-| bimanual 夹爪碰撞 | $g_L, g_R$ 夹爪开口重叠 | $conflict(g_L, g_R)$ 冲突函数约束 |
-| 指令歧义 | 同义指令产生不同 $\mathcal{A}$ | 多路径采样 $+ KL$ 聚类去歧义 |
+| 姿态漂移导致误判 | IMU 标定误差 | 周期性视觉校准 |
+| 投影空间离散化 | 连续姿态离散化 | 双线性插值平滑 |
+| 社会规范稀疏 | 新环境无训练样本 | 零样本迁移学习 |
 
 ---
 
 ## 7. 当前最大风险
 
-**人形机器人在腕部相机误校准且 bimanual 抓取冲突检测失效时，行走-抓取协同可能导致支撑面积骤降，引发稳定性倒退——必须在实机 bipedal平台验证腕部视觉置信度阈值与支持面积的刚性约束。**
+**跌倒恢复的逆向规划依赖精确姿态估计，而姿态漂移会导致投影 $\Pi_{fall}$ 偏离可达空间，使得 QP_optimize 产生非法解——必须在硬件上验证姿态-投影闭环的鲁棒性。**
 <!-- IDEA:END -->
