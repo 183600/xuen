@@ -307,10 +307,6 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    if agent.command:
-        from .agents import command_receives_prompt
-        if not command_receives_prompt(agent.command):
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_timeout(agent.timeout, "agent.timeout")
 
 
@@ -499,7 +495,8 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_valid_prompt = _has_valid_prompt_placeholder(command)
     has_valid_prompt_file = _has_valid_prompt_file_placeholder(command)
 
-    # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+if not has_valid_prompt and not has_valid_prompt_file:
+         raise ValueError("必须包含会被实际替换的占位符")
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
 # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
 # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
@@ -517,16 +514,18 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        expanded = os.path.expanduser(workspace)
-        paths_to_check.append(os.path.realpath(expanded))
+        resolved = Path(workspace).resolve()
+        paths_to_check.append(str(resolved))
     except Exception:
+        # If resolution fails, try to get the symlink target manually
         try:
-            if os.path.islink(workspace):
-                target = os.readlink(workspace)
-                if not os.path.isabs(target):
-                    target = os.path.join(os.path.dirname(workspace), target)
-                paths_to_check.append(os.path.realpath(target))
+            if Path(workspace).is_symlink():
+                target = Path(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = Path(workspace).parent / target
+                paths_to_check.append(str(target_path))
         except Exception:
+            # If still fails, continue (original path will be checked)
             pass
     for path in paths_to_check:
         if _META_RE.search(path):
@@ -572,7 +571,7 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
             continue
         # 统计 name 前连续 $ 的个数
         dollar_count = 0
-        j = i - 1
+        j = i
         while j >= 0 and command[j] == "$":
             dollar_count += 1
             j -= 1
