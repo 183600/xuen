@@ -2,143 +2,162 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 1 轮（灵感词：技术融合 / 末端位姿 / 技能组合）
+# 灵感循环 · UniBot 世界挑战赛 · 第 2 轮（灵感词：VLA / 碰撞检测 / 力控）
 
-> 检索日期：2026-12-31。本轮承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL，在其上叠加「技术融合 + 技能组合 + 末端位姿层 FSE（Fusion-Skill-Endpose）」，合称 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE。**不推翻 CEPH-G-H-S/VSHI/DTMC/CEPH-G-H-S-X/CEPH-G-H-S-ST/CEPH-G-H-S-ST-SML/CEPH-G-H-S-ST-SML-UMLI/CEPH-G-H-S-ST-SML-UMLI-CRTM/CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL，仅在前人基础上叠加新层**。
+> 检索日期：2026-12-31。本轮承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE，在其上叠加「视觉-语言-动作基座模型 VLA、显式碰撞检测与避障、混合力位姿控制」，合称 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC。**不推翻 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE，仅在前人基础上叠加新层**。
 
 ## 0. 一句话判断
 
-**本轮聚焦：在 CRTM-DP-IL 的决策规划-示教学习-安全性融合层之上，叠加「多源技术融合、技能库组合、末端位姿显式控制」，构建「技术融合感知、技能组合规划、末端位姿硬约束」的机器人操作极限。**
+**本轮聚焦：在 FSE 的技术融合-技能组合-末端位姿层之上，叠加「VLA 开放词汇任务理解与动作生成、显式碰撞检测与全时避障、混合力位姿自适应控制」，构建「语义驱动、碰撞感知、力位姿耦合」的机器人通用操作极限。**
 
 ---
 
 ## 1. 思考过程（直觉 → 形式化）
 
-### 1.1 直觉与动机：从单一动作到技能组合与末端位姿硬约束
+### 1.1 直觉与动机：从结构化技能到语义驱动、碰撞感知、力位姿耦合
 
-**直觉**：CRTM-DP-IL 已实现并发推理、实时控制、材料选型、决策规划与示教学习，但仍存在三个缺口：（1）技术融合：视觉、本体感知、力矩反馈分别独立工作，缺乏多源融合的鲁棒末端位姿估计；（2）技能组合：决策规划输出抽象动作序列，缺乏可复用的参数化技能原语（抓握、放置、推动、滑移、交接），无法跨任务迁移；（3）末端位姿：未显式建模末端位姿 $T_{ee} \in SE(3)$ 及其跟踪误差，缺乏末端空间阻抗控制，抓握交互缺乏力位姿耦合。
+**直觉**：FSE 层已实现多源位姿融合、参数化技能组合、末端位姿阻抗控制，但仍存在三个缺口：（1）语义驱动：技能库依赖预定义原语，缺乏开放词汇任务理解与零样本动作生成能力，新任务需人工扩展技能库；（2）碰撞感知：CBF 安全集仅在关节/末端空间做力矩投影，缺乏显式几何碰撞检测（自碰撞、环境碰撞、动态障碍物），规划与控制层无碰撞约束显式建模；（3）力位姿耦合：阻抗控制为被动跟踪，缺乏主动力跟踪、混合力位姿切换、任务相关自适应阻抗（如抓握相位增大法向刚度、组装相位启用力跟踪）。
 
-**动机**：构建「FSE 层」$\mathcal{C}_t^{FSE}$：在 CRTM-DP-IL 基础之上，增量叠加（1）技术融合模块，融合视觉位姿、本体感知位姿、六维力矩反馈，产出鲁棒的 $\hat{T}_{ee,t}$ 与 $\hat{f}_{ext,t}$；（2）技能组合模块，从参数化技能库 $\mathcal{L}$ 中按任务与材料选取技能序列，产出末端位姿路点；（3）末端位姿控制模块，基于位姿误差与外力补偿的阻抗控制，产出末端空间力并映射为关节力矩。实现「技术融合感知、技能组合规划、末端位姿硬约束」的统一闭环，且仍受 $\Delta t_{max}$ 硬截止约束。
+**动机**：构建「VCDFC 层」$\mathcal{C}_t^{VCDFC}$：在 FSE 基础之上，增量叠加（1）VLA 策略模块，接入视觉-语言-动作基座模型（如 RT-2、Octo、OpenVLA 微调版），输入多模态观测与语言指令，输出动作分块或策略参数，支撑开放词汇任务与零样本泛化；（2）碰撞检测模块，构建符号距离场 SDF / GJK-EPA / 学习型碰撞预测器，在规划层生成无碰撞末端位姿路点，在控制层实时输出碰撞梯度 $\nabla d_{col}$ 供 CBF/QP 约束；（3）混合力位姿控制模块，基于任务相位切换阻抗/力跟踪/混合控制，自适应调节 $K_d(t)$ 与力设定值 $f_{des}(t)$，实现「抓握-提升-对齐-插入-释放」全相位力位姿耦合。三模块在「VLA 语义解析 → 碰撞感知规划 → 混合力位姿控制 → 实时检查-CBF 投影」流水线中串联，仍受 $\Delta t_{max}$ 硬截止约束。
 
-### 1.2 技术融合模块 TechFusion
+### 1.2 VLA 策略模块 VLA_Policy
 
-**直觉**：单一模态的末端位姿估计易受遮挡、漂移、力噪声影响。视觉位姿精度高但有延迟；本体感知位姿实时但随时间累积误差；力矩反馈可补偿接触力但需与位姿联合估计。三源融合取长补短，产出更鲁棒的 $\hat{T}_{ee,t}$。
+**直觉**：预定义技能库覆盖有限，新任务需人工编程。VLA 基座模型在海量机器人数据上预训练，具备视觉语言理解与动作生成能力，微调后可直接输出末端位姿动作分块 $T_{ee}^{chunk}$ 或技能选择参数，替代/增强 Compose 模块。
 
-**动机**：$(\hat{T}_{ee,t}, \hat{f}_{ext,t}) = \text{FusePose}(T_{ee}^{vis}, T_{ee}^{prop}, f_{ft,t})$，采用加权平均或扩展卡尔曼滤波融合，墙钟时间 O(1)，满足边缘实时部署。
+**动机**：$(T_{ee}^{chunk}, \omega_t) = \text{VLA\_Policy}(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, \Sigma_t^{prev})$，墙钟时间 O(1) 推理（蒸馏/量化后），输出动作分块供下游插值，或输出技能权重 $\omega_t \in \Delta^{S-1}$ 融合技能库。
 
-### 1.3 技能组合模块 SkillComposer
+### 1.3 碰撞检测模块 CollisionGuard
 
-**直觉**：抽象动作 $a_t$ 缺乏结构化与可复用性。将操作分解为参数化技能原语 $\sigma_i = (\text{pre}_i, \text{eff}_i, \mathcal{T}_{ee,i}, Z_i)$，每个技能附带前置条件、效果、末端位姿轨迹模板与阻抗参数。技能组合器按任务目标与选定材料从库中选取并串联技能，产出可执行的末端位姿路点序列。
+**直觉**：CBF 安全集 $h(\tau) \ge 0$ 隐式编码安全，但无几何可解释性，难以处理复杂自碰撞/动态障碍物。显式碰撞检测提供最小符号距离 $d_{col} \in \mathbb{R}$ 与梯度 $\nabla d_{col}$，可构造几何 CBF $h_{col} = d_{col} - d_{safe}$，接入规划器（A*/RRT* 碰撞检查）与控制器（QP 约束 $\nabla h_{col}^\top \dot{q} \ge -\alpha h_{col}$）。
 
-**动机**：$\Sigma_t = \text{Compose}(R_t^{fused}, m_t^*, \pi_t, \mathcal{L})$，技能间通过末端位姿路点衔接，支持跨任务复用与有限演示快速迁移。
+**动机**：$(d_{col}, \nabla d_{col}) = \text{CollisionCheck}(q_t, \mathcal{O}_{env}, \mathcal{O}_{dyn})$，采用 SDF+GJK 混合：广相位 SDF 网格查询 O(1)，窄相位 GJK-EPA 精确计算 O(log n)，学习型预测器补偿动态障碍物延迟，墙钟时间 < 1ms 边缘部署。
 
-### 1.4 末端位姿控制模块 EndPoseControl
+### 1.4 混合力位姿控制模块 HybridForcePose
 
-**直觉**：末端位姿 $T_{ee} \in SE(3)$ 是机器人与环境交互的直接接口。显式建模位姿误差 $e_{pose} = \log(T_{ee}^{des} \ominus \hat{T}_{ee,t})$，采用阻抗控制 $F_{ee} = M_d\ddot{e}_{pose} + D_d\dot{e}_{pose} + K_d e_{pose} + \hat{f}_{ext,t}$，再经雅可比转置映射到关节力矩 $\tau_t = J^T(\hat{T}_{ee,t}) F_{ee}$，实现力位姿耦合的安全交互。
+**直觉**：单一阻抗控制无法覆盖「自由运动-接触建立-力跟踪-脱离」全相位。混合控制在任务相关子空间 $S \subset \mathbb{R}^6$ 做力跟踪 $F_{ee}^S = f_{des}^S$，正交补 $S^\perp$ 做位姿阻抗 $F_{ee}^{S^\perp} = K_d e_{pose}^{S^\perp} + D_d \dot{e}_{pose}^{S^\perp}$，选择矩阵 $\Lambda(t) \in \{0,1\}^{6\times 6}$ 随技能相位切换。
 
-**动机**：被动性阻抗控制保证末端位姿跟踪稳定性，与 CBF 安全集兼容；实时超时时回退至预计算的静止安全力矩 $\tau^{fast} \in \mathcal{C}_{safe}$。
+**动机**：$F_{ee} = \Lambda(t) (f_{des}(t) + K_f (f_{des} - \hat{f}_{ext}) + D_f (\dot{f}_{des} - \dot{\hat{f}}_{ext})) + (I-\Lambda(t)) (M_d\ddot{e} + D_d\dot{e} + K_d e) + \hat{f}_{ext}$，被动性保证需 $\Lambda(t)$ 切换平滑（迟滞/相位机），自适应 $K_d(t) = K_{base} + \Delta K \cdot \phi(m_t^*, \text{phase})$。
 
-### 1.5 安全治理与实时截止（承接 CRTM-DP-IL）
+### 1.5 安全治理与实时截止（承接 FSE）
 
-**直觉**：技能组合产生的末端位姿指令仍可能不安全或超时。保留 CBF 投影与 RealTimeGuard 硬截止，将末端空间力投影至安全集；超时时输出 $\tau^{fast}$，保证控制环不丢帧。
+**直觉**：VLA 推理、碰撞检测、混合控制均引入计算开销。保留 RealTimeGuard 硬截止与 CBF/QP 投影，超时回退 $\tau^{fast}$，碰撞梯度作为 CBF 约束增强安全集。
 
-**动机**：「技术融合-技能组合-末端位姿控制-实时检查-CBF 投影」五段式，在保证实时性的前提下实现末端位姿硬约束。
+**动机**：「VLA 语义解析-碰撞感知规划-混合力位姿控制-实时检查-CBF 投影」六段式，在保证实时性前提下实现语义驱动、碰撞感知、力位姿耦合统一闭环。
 
 ---
 
-## 2. 形式化定义（叠加 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL 符号）
+## 2. 形式化定义（叠加 FSE 符号）
 
-### 2.1 FSE 层符号
+### 2.1 VCDFC 层符号
 
-- $T_{ee} \in SE(3)$: 末端位姿
-- $T_{ee}^{vis}, T_{ee}^{prop} \in SE(3)$: 视觉/本体感知末端位姿估计
-- $f_{ft,t} \in \mathbb{R}^6$: 六维力-力矩反馈
-- $\hat{T}_{ee,t} = \text{FusePose}(\cdot)$: 融合末端位姿估计
-- $\hat{f}_{ext,t} \in \mathbb{R}^6$: 估计外力
-- $\mathcal{L} = \{\sigma_i\}_{i=1}^S$: 参数化技能库，规模 $S$
-- $\sigma_i = (\text{pre}_i, \text{eff}_i, \mathcal{T}_{ee,i}, Z_i)$: 第 $i$ 个技能，含前置条件、效果、末端位姿轨迹模板、阻抗参数
-- $\mathcal{T}_{ee,i} = [T_{ee,1}, ..., T_{ee,L_i}]$: 技能 $i$ 的末端位姿路点序列
-- $Z_i = (M_d, D_d, K_d)$: 技能 $i$ 的阻抗参数（惯性、阻尼、刚度）
-- $\Sigma_t = [\sigma_{i_1}, ..., \sigma_{i_M}]$: 时刻 $t$ 选定的技能组合序列
-- $T_{ee}^{des} \in SE(3)$: 期望末端位姿（由技能路点产出）
-- $e_{pose} = \log(T_{ee}^{des} \ominus \hat{T}_{ee,t}) \in \mathfrak{se}(3)$: 末端位姿误差（李代数向量）
-- $F_{ee} \in \mathbb{R}^6$: 末端空间力指令
-- $J(\hat{T}_{ee,t}) \in \mathbb{R}^{6 \times n_j}$: 末端雅可比矩阵
-- $\tau_t \in \mathbb{R}^{n_j}$: 关节力矩输出
-- $\tau^{fast} \in \mathcal{C}_{safe}$: 快速安全兜底力矩（预计算，静止保持）
-- $\text{FusePose}: (SE(3))^2 \times \mathbb{R}^6 \to SE(3) \times \mathbb{R}^6$: 技术融合算子，产出 $(\hat{T}_{ee,t}, \hat{f}_{ext,t})$
-- $\text{Compose}: (\mathbb{R}^d, \mathcal{M}, \pi_t, \mathcal{L}) \to \Sigma_t$: 技能组合算子
-- $\text{Impedance}: (\mathfrak{se}(3), \mathbb{R}^6, Z_i) \to \mathbb{R}^6$: 阻抗控制算子，产出 $F_{ee}$
-- $\text{QP\_Project}_\tau(F_{ee}, \mathcal{C}_{safe})$: 末端空间力安全集投影 QP
+- $\pi^{VLA}_\theta$: VLA 基座模型参数 $\theta$（冻结/LoRA 微调）
+- $T_{ee}^{chunk} = [T_{ee,t+1}, ..., T_{ee,t+H_c}] \in SE(3)^{H_c}$: VLA 输出末端位姿动作分块，$H_c$ 分块长度
+- $\omega_t \in \Delta^{S-1}$: VLA 输出技能库软选择权重
+- $\mathcal{O}_{env}, \mathcal{O}_{dyn}$: 静态/动态障碍物几何集合
+- $d_{col}(q) = \min_{o \in \mathcal{O}} \text{dist}(\mathcal{R}(q), o)$: 配置空间最小符号距离
+- $\nabla d_{col}(q) \in \mathbb{R}^{n_j}$: 碰撞距离对关节位置的梯度
+- $h_{col}(q) = d_{col}(q) - d_{safe}$: 碰撞 CBF 函数，$d_{safe}$ 安全裕度
+- $\Lambda(t) \in [0,1]^{6\times 6}$: 选择矩阵，对角元为 1 表力控制，0 表位姿控制
+- $f_{des}(t) \in \mathbb{R}^6$: 期望接触力轨迹
+- $K_f, D_f \in \mathbb{R}^{6\times 6}$: 力跟踪增益（对角）
+- $\phi(m_t^*, \text{phase}) \in [0,1]$: 材料与相位相关的阻抗调节因子
+- $\text{VLA\_Policy}: (\mathcal{I}, \mathcal{L}, SE(3), \mathbb{R}^6, \Delta^{S-1}) \to SE(3)^{H_c} \times \Delta^{S-1}$: VLA 策略算子
+- $\text{CollisionCheck}: (\mathbb{R}^{n_j}, \mathcal{O}_{env}, \mathcal{O}_{dyn}) \to \mathbb{R} \times \mathbb{R}^{n_j}$: 碰撞检测算子
+- $\text{HybridControl}: (\mathfrak{se}(3), \mathbb{R}^6, \Lambda, f_{des}, K_f, D_f, K_d, D_d, M_d) \to \mathbb{R}^6$: 混合力位姿控制算子
+- $\text{QP\_Project}_{\tau,col}$: 带碰撞约束的力矩安全集投影 QP
 
-### 2.2 FSE 模型
+### 2.2 VCDFC 模型
 
-**技术融合**：
-$$(\hat{T}_{ee,t}, \hat{f}_{ext,t}) = \text{FusePose}(T_{ee}^{vis}, T_{ee}^{prop}, f_{ft,t})$$
+**VLA 语义解析**：
+$$T_{ee}^{chunk}, \omega_t = \text{VLA\_Policy}(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, \Sigma_t^{prev})$$
+$$T_{ee}^{des} = \text{Blend}(T_{ee}^{chunk}, \text{Waypoints}(\text{Compose}_\omega(\omega_t, \mathcal{L})))$$
 
-**技能组合**：
-$$\Sigma_t = \text{Compose}(R_t^{fused}, m_t^*, \pi_t, \mathcal{L}), \quad T_{ee}^{des} = \text{Waypoints}(\Sigma_t)$$
+**碰撞感知规划**：
+$$d_{col}, \nabla d_{col} = \text{CollisionCheck}(q_t, \mathcal{O}_{env}, \mathcal{O}_{dyn})$$
+$$h_{col} = d_{col} - d_{safe}, \quad \dot{h}_{col} = \nabla d_{col}^\top \dot{q}$$
+$$\text{Plan}_{col}: T_{ee}^{des} \to T_{ee}^{des,safe} \quad \text{s.t.} \quad h_{col} \ge 0 \ \forall t$$
 
-**末端位姿控制**：
-$$e_{pose} = \log(T_{ee}^{des} \ominus \hat{T}_{ee,t})$$
-$$F_{ee} = M_d\ddot{e}_{pose} + D_d\dot{e}_{pose} + K_d e_{pose} + \hat{f}_{ext,t}$$
+**混合力位姿控制**：
+$$e_{pose} = \log(T_{ee}^{des,safe} \ominus \hat{T}_{ee,t})$$
+$$F_{ee} = \Lambda(t) \underbrace{(f_{des} + K_f (f_{des} - \hat{f}_{ext}) + D_f (\dot{f}_{des} - \dot{\hat{f}}_{ext}))}_{\text{力跟踪}} + (I-\Lambda(t)) \underbrace{(M_d\ddot{e}_{pose} + D_d\dot{e}_{pose} + K_d(t) e_{pose})}_{\text{位姿阻抗}} + \hat{f}_{ext,t}$$
+$$K_d(t) = K_{base} + \Delta K \cdot \phi(m_t^*, \text{phase}_t)$$
 $$\tau_t = J^T(\hat{T}_{ee,t}) F_{ee}$$
 
 **实时检查**：
-$$\text{rt\_flag} = \begin{cases} \text{OK}, & t_{elapsed} + \text{WCET}(\text{SafetyGov}_\tau) \le \Delta t_{max} \\ \text{DEADLINE\_RISK}, & \text{otherwise} \end{cases}$$
+$$\text{rt\_flag} = \begin{cases} \text{OK}, & t_{elapsed} + \text{WCET}(\text{SafetyGov}_{\tau,col}) \le \Delta t_{max} \\ \text{DEADLINE\_RISK}, & \text{otherwise} \end{cases}$$
 
-**安全力矩**：
-$$\tau_t^{safe} = \begin{cases} \tau^{fast}, & \text{rt\_flag} = \text{DEADLINE\_RISK} \\ \tau_t, & \text{CBF\_Check}_\tau(\tau_t, \mathcal{C}_{safe}) \\ \text{QP\_Project}_\tau(\tau_t, \mathcal{C}_{safe}), & \text{otherwise} \end{cases}$$
+**安全力矩（含碰撞 CBF）**：
+$$\tau_t^{safe} = \begin{cases} \tau^{fast}, & \text{rt\_flag} = \text{DEADLINE\_RISK} \\ \tau_t, & \text{CBF\_Check}_\tau(\tau_t, \mathcal{C}_{safe}) \land h_{col} \ge 0 \\ \text{QP\_Project}_{\tau,col}(\tau_t, \mathcal{C}_{safe}, h_{col}), & \text{otherwise} \end{cases}$$
 
 ---
 
 ## 3. 算法步骤（层叠式）
 
-### 算法 8：FSE 技术融合-技能组合-末端位姿层（本轮新增）
+### 算法 9：VCDFC 视觉-语言-动作 / 碰撞检测 / 混合力位姿层（本轮新增）
 
 ```
-输入：融合推理 R_t^fused, 选定材料 m_t^*, 动作序列 π_t,
-     当前末端位姿 T_ee,t, 六维力矩反馈 f_ft,t, 技能库 L,
-     冻结 UniBot M_θ, 控制周期截止 Δt_max, 安全集 C_safe
+输入：图像 I_t, 查询 Q_t, 融合推理 R_t^fused, 选定材料 m_t^*, 动作序列 π_t,
+     当前关节位置 q_t, 末端位姿 T_ee,t, 六维力矩 f_ft,t,
+     技能库 L, 静态/动态障碍物 O_env, O_dyn,
+     VLA 模型 π^VLA_θ, 控制周期截止 Δt_max, 安全集 C_safe
 输出：末端位姿指令 T_ee,t^cmd, 关节力矩 τ_t^safe, 融合末端位姿 \hat{T}_{ee,t},
-     外力估计 \hat{f}_{ext,t}, 技能组合 Σ_t, 实时标记 rt_flag
+     外力估计 \hat{f}_{ext,t}, 技能组合 Σ_t, 碰撞距离 d_col,
+     选择矩阵 Λ_t, 实时标记 rt_flag
 
 1: t_start ← now()
-2: // 技能组合：从技能库选取并串联技能
-3: Σ_t ← Compose(R_t^fused, m_t^*, π_t, L)          // [σ_{i_1}, ..., σ_{i_M}]
-4: T_ee^{des} ← Waypoints(Σ_t)                      // 末端位姿路点
-5: // 技术融合：多源末端位姿与外力估计
-6: (\hat{T}_{ee,t}, \hat{f}_{ext,t}) ← FusePose(T_ee^{vis}, T_ee^{prop}, f_ft,t)
-7: // 末端位姿阻抗控制
-8: e_pose ← log(T_ee^{des} ⊖ \hat{T}_{ee,t})         // SE(3) 位姿误差
-9: F_ee ← M_d·ë_pose + D_d·ė_pose + K_d·e_pose + \hat{f}_{ext,t}
-10: τ_t ← J^T(\hat{T}_{ee,t}) · F_ee                // 雅可比转置映射到关节力矩
-11: // 实时截止检查
-12: t_elapsed ← now() - t_start
-13: if t_elapsed + WCET(SafetyGov_τ) > Δt_max then
-14:     rt_flag ← DEADLINE_RISK
-15:     τ_t^safe ← τ^{fast}                           // 快速安全兜底力矩
-16: else
-17:     rt_flag ← OK
-18:     if CBF_Check_τ(τ_t, C_safe) then
-19:         τ_t^safe ← τ_t
-20:     else
-21:         τ_t^safe ← QP_Project_τ(τ_t, C_safe)
-22:     end if
-23: end if
-24: T_ee,t^cmd ← T_ee^{des}
-25: return T_ee,t^cmd, τ_t^safe, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t, rt_flag
+2: // 技术融合：多源末端位姿与外力估计（承接 FSE）
+3: (\hat{T}_{ee,t}, \hat{f}_{ext,t}) ← FusePose(T_ee^{vis}, T_ee^{prop}, f_ft,t)
+4: // VLA 语义解析：开放词汇动作生成或技能权重
+5: (T_ee^{chunk}, ω_t) ← VLA_Policy(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t^{prev})
+6: // 技能组合：VLA 权重融合技能库，产出路点
+7: Σ_t ← Compose_ω(ω_t, R_t^fused, m_t^*, π_t, L)
+8: T_ee^{des,raw} ← Blend(T_ee^{chunk}, Waypoints(Σ_t))   // VLA 分块与技能路点融合
+9: // 碰撞检测：配置空间最小距离与梯度
+10: (d_col, ∇d_col) ← CollisionCheck(q_t, O_env, O_dyn)
+11: h_col ← d_col - d_safe
+12: // 碰撞感知规划：若 h_col < 0 则局部修正路点
+13: if h_col < 0 then
+14:     T_ee^{des} ← LocalReplan(T_ee^{des,raw}, ∇d_col, h_col)
+15: else
+16:     T_ee^{des} ← T_ee^{des,raw}
+17: end if
+18: // 任务相位识别与选择矩阵
+19: phase_t ← PhaseDetect(Σ_t, \hat{f}_{ext,t}, T_ee^{des})
+20: Λ_t ← SelectMatrix(phase_t)                           // 对角 0/1 切换
+21: f_des,t, φ_t ← ForceProfile(phase_t, m_t^*)           // 期望力与阻抗调节因子
+22: K_d,t ← K_base + ΔK · φ_t                             // 自适应阻抗
+23: // 混合力位姿控制
+24: e_pose ← log(T_ee^{des} ⊖ \hat{T}_{ee,t})
+25: F_ee ← Λ_t · (f_des,t + K_f·(f_des,t - \hat{f}_{ext,t}) + D_f·(ḟ_des,t - \dot{\hat{f}}_{ext,t}))
+26:          + (I - Λ_t) · (M_d·ë_pose + D_d·ė_pose + K_d,t·e_pose) + \hat{f}_{ext,t}
+27: τ_t ← J^T(\hat{T}_{ee,t}) · F_ee
+28: // 实时截止检查
+29: t_elapsed ← now() - t_start
+30: if t_elapsed + WCET(SafetyGov_{τ,col}) > Δt_max then
+31:     rt_flag ← DEADLINE_RISK
+32:     τ_t^safe ← τ^{fast}
+33: else
+34:     rt_flag ← OK
+35:     if CBF_Check_τ(τ_t, C_safe) and h_col ≥ 0 then
+36:         τ_t^safe ← τ_t
+37:     else
+38:         τ_t^safe ← QP_Project_{τ,col}(τ_t, C_safe, h_col, ∇d_col)
+39:     end if
+40: end if
+41: T_ee,t^cmd ← T_ee^{des}
+42: return T_ee,t^cmd, τ_t^safe, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t, d_col, Λ_t, rt_flag
 ```
 
-### 算法 1~7：承接前轮（保留，同 FSE 前各轮）
+### 算法 1~8：承接前轮（保留）
 
-- 算法 1 ST-Reasoner 时空推理（第 4 轮）
-- 算法 2 UMLI UniBot 多语言创新交互（第 1 轮 UMLI）
-- 算法 3 ExplainRecovery 可解释恢复（第 4 轮）
-- 算法 4 UDM 用户需求映射（第 4 轮）
-- 算法 5 InnovationPointExtractor 创新点提炼器（第 1 轮 UMLI）
+- 算法 1 ST-Reasoner 时空推理
+- 算法 2 UMLI UniBot 多语言创新交互
+- 算法 3 ExplainRecovery 可解释恢复
+- 算法 4 UDM 用户需求映射
+- 算法 5 InnovationPointExtractor 创新点提炼器
 - 算法 6 CRTM 并发推理-实时控制-材料选型层
 - 算法 7 CRTM-DP-IL 决策规划、示教学习与安全性融合层
+- 算法 8 FSE 技术融合-技能组合-末端位姿层
 
 ---
 
@@ -146,42 +165,33 @@ $$\tau_t^{safe} = \begin{cases} \tau^{fast}, & \text{rt\_flag} = \text{DEADLINE\
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署 |
 |---|---|---|---|
-| ST-Reasoner | O(T·N²) | O(T·d) | Edge |
-| UMLI UniBot forward | O(L·d²) | O(d) | Edge/Cloud |
-| UMLI MLoRA 适配 | O(|L|·r·d) | O(|L|·r·(d+k)) | Edge |
-| CRTM 并发推理 | O(K·T_reason) 计算，墙钟 O(T_reason)（K 核） | O(K·d) | Edge |
-| CRTM 材料选型 | O(|M|·d_mat) | O(|M|·d_mat) | Edge |
-| CRTM 融合 | O(K·d) | O(d) | Edge |
-| RealTimeGuard 截止检查 | O(1) | O(1) | Edge |
-| InnovationPointExtractor | O(|D_past|·d) | O(|D_past|·d) | Edge/Cloud |
-| Safety Governor QP | O(m³) | O(m²) | Edge |
-| ExplainRecovery QP | O(n³) | O(n²) | Edge |
-| UDM | O(d_text) | O(d_text) | Edge |
-| CRTM-DP-IL 决策规划 | O(H·d_plan) | O(d_plan) | Edge |
-| CRTM-DP-IL 示教学习 | O(N·d_feat) | O(N·d_feat) | Edge/Cloud |
-| CRTM-DP-IL 安全增强 | O(p³) | O(p²) | Edge |
+| ...（前序模块保留） | ... | ... | ... |
 | FSE 技能组合 | O(S·d_skill) | O(S·d_skill) | Edge |
 | FSE 技术融合 | O(1) | O(1) | Edge |
 | FSE 末端位姿控制 | O(n_j²) | O(n_j) | Edge |
 | FSE 安全力矩 QP | O(m³) | O(m²) | Edge |
+| VCDFC VLA 推理 | O(L_vla·d²) 计算，墙钟 O(1) 蒸馏后 | O(d) | Edge/Cloud |
+| VCDFC 碰撞检测 | O(1) SDF查询 + O(log n) GJK | O(N_voxel) SDF网格 | Edge |
+| VCDFC 混合力位姿控制 | O(n_j²) | O(n_j) | Edge |
+| VCDFC 碰撞约束 QP | O((m+n_col)³) | O((m+n_col)²) | Edge |
 
-FSE 新增可训练参数：技能组合得分网络 + 阻抗参数轻量适配器，远小于主干。
+VCDFC 新增可训练参数：VLA LoRA 适配器 + 相位检测头 + 力曲线预测头，远小于 VLA 主干。
 
 ---
 
 ## 5. 正确性论证
 
-**命题 39（技能组合可执行性）**：$\Sigma_t = \text{Compose}(\cdot)$ 仅选取满足 $\text{pre}_i$ 的技能，相邻技能通过末端位姿路点衔接，组合序列可执行。
+**命题 45（VLA 动作分块可执行性）**：$T_{ee}^{chunk}$ 经插值与 Blend 后产出连续可微 $T_{ee}^{des}$，满足末端速度/加速度限。
 
-**命题 40（技术融合一致性）**：$\hat{T}_{ee,t}$ 为多源位姿的加权/滤波融合，位姿估计误差被各源协方差加权下界控制，优于任意单源。
+**命题 46（碰撞 CBF 前向不变）**：$h_{col}(q) = d_{col}(q) - d_{safe}$ 为有效 CBF，$\dot{h}_{col} \ge -\alpha h_{col}$ 保证 $h_{col} \ge 0$ 前向不变，即无碰撞。
 
-**命题 41（末端位姿跟踪稳定性）**：阻抗控制 $F_{ee} = M_d\ddot{e} + D_d\dot{e} + K_d e + \hat{f}_{ext}$ 为被动系统，正定 $M_d, D_d, K_d$ 保证位姿误差 $e_{pose} \to 0$（无外力扰动时）。
+**命题 47（混合控制被动性）**：选择矩阵 $\Lambda(t)$ 以迟滞/相位机切换，力跟踪与位姿阻抗子系统均被动，切换不破坏整体被动性，保证接触稳定性。
 
-**命题 42（实时硬截止）**：同命题 34，超时时输出 $\tau^{fast} \in \mathcal{C}_{safe}$，保证控制环不丢帧。
+**命题 48（自适应阻抗有界性）**：$K_d(t) = K_{base} + \Delta K \cdot \phi(\cdot)$，$\phi \in [0,1]$ 保证 $K_d(t) \in [K_{base}, K_{base}+\Delta K]$，正定性保持。
 
-**命题 43（安全集前向不变）**：CBF 投影保证 $\tau_t^{safe} \in \mathcal{C}_{safe}$；实时降级时 $\tau^{fast} \in \mathcal{C}_{safe}$，安全恒定成立。
+**命题 49（实时硬截止）**：同命题 34/42，超时输出 $\tau^{fast} \in \mathcal{C}_{safe}$，控制环不丢帧。
 
-**命题 44（最小干扰）**：$\tau_t^{safe} = \arg\min_{\tau \in \mathcal{C}_{safe}} \|\tau - \tau_t\|^2_2$，安全投影对力矩指令扰动最小。
+**命题 50（最小干扰含碰撞约束）**：$\tau_t^{safe} = \arg\min_{\tau \in \mathcal{C}_{safe} \cap \{h_{col}\ge 0\}} \|\tau - \tau_t\|^2_2$，安全与碰撞约束下扰动最小。
 
 ---
 
@@ -189,38 +199,39 @@ FSE 新增可训练参数：技能组合得分网络 + 阻抗参数轻量适配�
 
 | 风险 | 触发条件 | 缓解 |
 |---|---|---|
-| 技能库覆盖不足 | 任务与材料组合无匹配技能 | 技能库动态扩展 + 兜底至基础动作序列 |
-| 末端位姿感知延迟 | 视觉位姿延迟导致控制不稳定 | 本体感知主导短期预测 + 视觉低频修正 + 滞后补偿 |
-| 技术融合权重误调 | 多源融合权重不当导致位姿估计漂移 | 在线协方差自适应加权 + 单源失效检测 |
-| 技能与实时冲突 | 技能路点生成超时 | 技能组合预算固定 + 超时回退至 π_t 直接映射 |
-| 阻抗参数不匹配 | 材料刚度与阻抗参数失配导致振荡或过软 | 根据 $m_t^*$ 的 $E$ 自适应调节 $K_d$ + 保守初始值 |
+| VLA 幻觉动作 | 开放词汇指令导致不合理动作分块 | 动作分块合法性过滤 + 技能库兜底融合 + 人工确认模式 |
+| VLA 推理超时 | 大模型推理超出 Δt_max | 蒸馏/量化/剪枝 + 固定分块长度 + 超时回退技能库 |
+| 碰撞检测漏报 | 动态障碍物延迟/感知盲区 | 学习型预测器前向推演 + 保守安全裕度 d_safe + 触觉兜底 |
+| 碰撞梯度奇异 | GJK-EPA 数值不稳定/穿透极大 | SDF 广相位兜底 + 正则化梯度 + 穿透深度回退策略 |
+| 混合控制切换振荡 | Λ(t) 频繁切换/相位抖动 | 迟滞带相位机 + 最小驻留时间 + 平滑插值 Λ(t) |
+| 力跟踪超调 | 环境刚度未知/接触突变 | 自适应力增益 K_f + 接触检测触发力控 + 限幅 |
 
 ---
 
 ## 7. 当前最大风险
 
-**技能组合与末端位姿控制在实时截止期限下的耦合可能导致位姿跟踪超限，技能库覆盖缺口导致任务无法分解，末端位姿感知延迟与融合权重误调可能引起位姿估计漂流，需在“技能表达力”与“实时硬约束”之间做自适应降级，并对技能库覆盖度与末端位姿跟踪误差进行在线监督。**
+**VLA 开放词汇生成与显式碰撞检测、混合力位姿切换在硬实时截止期限下的三重耦合可能导致：VLA 幻觉动作未被碰撞检测及时拦截、混合控制相位切换与碰撞避障指令冲突、蒸馏后 VLA 精度下降导致技能库融合权重失效，需在「语义泛化能力」与「几何安全确证性」与「实时硬约束」三者间做在线可验证的自适应降级。**
 
-## 1.7 新增：技术融合、技能组合、末端位姿层（FSE）
+## 1.8 新增：VLA / 碰撞检测 / 力控层（VCDFC）
 
-**直觉**：CRTM-DP-IL 解决了并发推理、实时控制、材料感知、决策规划与示教学习，但在以下三个方面仍有提升空间：（1）技术融合：视觉、本体感知、力矩反馈分别独立工作，缺乏多源融合的鲁棒末端位姿估计；（2）技能组合：决策规划输出抽象动作序列，缺乏可复用的参数化技能原语（抓握、放置、推动、滑移、交接），无法跨任务迁移；（3）末端位姿：未显式建模末端位姿 $T_{ee} \in SE(3)$ 及其跟踪误差，缺乏末端空间阻抗控制，抓握交互缺乏力位姿耦合。
+**直觉**：FSE 层解决了技术融合、技能组合、末端位姿阻抗控制，但在以下三个方面仍有提升空间：（1）语义驱动：技能库依赖预定义原语，缺乏开放词汇任务理解与零样本动作生成；（2）碰撞感知：CBF 安全集隐式编码安全，缺乏显式几何碰撞检测（自碰撞、环境、动态障碍物），规划与控制无碰撞约束显式建模；（3）力位姿耦合：单一阻抗控制无法覆盖「自由运动-接触建立-力跟踪-脱离」全相位，缺乏混合力位姿切换与自适应阻抗。
 
-**动机**：构建「FSE 层」$\mathcal{C}_t^{FSE}$：在 CRTM-DP-IL 的决策规划-示教学习-安全性融合基础之上，增量叠加（1）技术融合模块，融合视觉位姿、本体感知位姿、六维力矩反馈，产出鲁棒的 $\hat{T}_{ee,t}$ 与 $\hat{f}_{ext,t}$；（2）技能组合模块，从参数化技能库 $\mathcal{L}$ 中按任务与材料选取技能序列，产出末端位姿路点；（3）末端位姿控制模块，基于位姿误差与外力补偿的阻抗控制，产出末端空间力并映射为关节力矩。实现「技术融合感知、技能组合规划、末端位姿硬约束」的统一闭环，且仍受 $\Delta t_{max}$ 硬截止约束。
+**动机**：构建「VCDFC 层」$\mathcal{C}_t^{VCDFC}$：在 FSE 基础之上，增量叠加（1）VLA 策略模块，接入视觉-语言-动作基座模型，输出动作分块或技能权重，支撑开放词汇任务；（2）碰撞检测模块，构建 SDF/GJK/学习型预测器，输出最小距离与梯度，接入规划器与控制器 CBF 约束；（3）混合力位姿控制模块，基于任务相位切换阻抗/力跟踪/混合控制，自适应调节阻抗与力设定值。实现「语义驱动、碰撞感知、力位姿耦合」统一闭环，仍受 $\Delta t_{max}$ 硬截止约束。
 
-**技术融合模块**：三源融合（视觉位姿 $T_{ee}^{vis}$、本体感知位姿 $T_{ee}^{prop}$、六维力矩 $f_{ft,t}$），采用加权平均或扩展卡尔曼滤波，产出 $\hat{T}_{ee,t}$ 与 $\hat{f}_{ext,t}$。
+**VLA 策略模块**：蒸馏/量化后的 VLA 基座模型（RT-2/Octo/OpenVLA 微调），输入 $(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, \Sigma_t^{prev})$，输出 $(T_{ee}^{chunk}, \omega_t)$，墙钟 O(1)。
 
-**技能组合模块**：参数化技能库 $\mathcal{L} = \{\sigma_i\}_{i=1}^S$，$\sigma_i = (\text{pre}_i, \text{eff}_i, \mathcal{T}_{ee,i}, Z_i)$。技能组合器按 $R_t^{fused}, m_t^*, \pi_t$ 从库中选取并串联技能 $\Sigma_t$，产出末端位姿路点 $T_{ee}^{des}$。
+**碰撞检测模块**：广相位 SDF 网格 O(1) 查询 + 窄相位 GJK-EPA 精确计算 + 学习型动态障碍物预测，输出 $(d_{col}, \nabla d_{col})$，构造几何 CBF $h_{col} = d_{col} - d_{safe}$。
 
-**末端位姿控制模块**：位姿误差 $e_{pose} = \log(T_{ee}^{des} \ominus \hat{T}_{ee,t})$，阻抗控制 $F_{ee} = M_d\ddot{e}_{pose} + D_d\dot{e}_{pose} + K_d e_{pose} + \hat{f}_{ext,t}$，雅可比转置映射 $\tau_t = J^T(\hat{T}_{ee,t}) F_{ee}$。
+**混合力位姿控制模块**：选择矩阵 $\Lambda(t)$ 切换力控子空间 $S$ 与位姿控制子空间 $S^\perp$，力跟踪 $f_{des} + K_f(f_{des}-\hat{f}_{ext}) + D_f(\dot{f}_{des}-\dot{\hat{f}}_{ext})$，位姿阻抗 $M_d\ddot{e} + D_d\dot{e} + K_d(t)e$，$K_d(t) = K_{base} + \Delta K \cdot \phi(m_t^*, \text{phase})$ 自适应。
 
 **形式化定义**：同 2.1-2.2。
 
 **融合流程**：
-CRTM-DP-IL（并发推理-材料选型-融合-实时检查-CBF-决策规划-示教学习-学习型 CBF）→ FSE 技术融合（多源末端位姿估计）→ FSE 技能组合（产出技能序列与末端位姿路点）→ FSE 末端位姿阻抗控制（产出关节力矩）→ 实时检查与 CBF 投影 → 最终安全力矩 $\tau_t^{safe}$
+FSE（技术融合-技能组合-末端位姿阻抗）→ VCDFC VLA语义解析（动作分块/技能权重）→ VCDFC 碰撞感知规划（SDF/GJK+局部重规划）→ VCDFC 混合力位姿控制（Λ切换+自适应阻抗）→ 实时检查与碰撞增强 CBF 投影 → 最终安全力矩 $\tau_t^{safe}$
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 1 轮设计产物（CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE 技术融合/技能组合/末端位姿层，承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL）
+# 产物区 · 第 2 轮设计产物（CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC 视觉-语言-动作/碰撞检测/混合力位姿层，承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE）
 
 ## 0. 算法伪代码
 
@@ -370,7 +381,7 @@ CRTM-DP-IL（并发推理-材料选型-融合-实时检查-CBF-决策规划-示�
 16: return a_safe, m_t^*, R_t^fused, π_t, rt_flag, ξ_t
 ```
 
-### 算法 8：FSE 技术融合-技能组合-末端位姿层（本轮新增）
+### 算法 8：FSE 技术融合-技能组合-末端位姿层（承接 FSE 轮）
 
 ```
 输入：融合推理 R_t^fused, 选定材料 m_t^*, 动作序列 π_t,
@@ -404,6 +415,61 @@ CRTM-DP-IL（并发推理-材料选型-融合-实时检查-CBF-决策规划-示�
 23: end if
 24: T_ee,t^cmd ← T_ee^{des}
 25: return T_ee,t^cmd, τ_t^safe, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t, rt_flag
+```
+
+### 算法 9：VCDFC 视觉-语言-动作 / 碰撞检测 / 混合力位姿层（本轮新增）
+
+```
+输入：图像 I_t, 查询 Q_t, 融合推理 R_t^fused, 选定材料 m_t^*, 动作序列 π_t,
+     当前关节位置 q_t, 末端位姿 T_ee,t, 六维力矩 f_ft,t,
+     技能库 L, 静态/动态障碍物 O_env, O_dyn,
+     VLA 模型 π^VLA_θ, 控制周期截止 Δt_max, 安全集 C_safe
+输出：末端位姿指令 T_ee,t^cmd, 关节力矩 τ_t^safe, 融合末端位姿 \hat{T}_{ee,t},
+     外力估计 \hat{f}_{ext,t}, 技能组合 Σ_t, 碰撞距离 d_col,
+     选择矩阵 Λ_t, 实时标记 rt_flag
+
+1: t_start ← now()
+2: // 技术融合：多源末端位姿与外力估计（承接 FSE）
+3: (\hat{T}_{ee,t}, \hat{f}_{ext,t}) ← FusePose(T_ee^{vis}, T_ee^{prop}, f_ft,t)
+4: // VLA 语义解析：开放词汇动作生成或技能权重
+5: (T_ee^{chunk}, ω_t) ← VLA_Policy(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t^{prev})
+6: // 技能组合：VLA 权重融合技能库，产出路点
+7: Σ_t ← Compose_ω(ω_t, R_t^fused, m_t^*, π_t, L)
+8: T_ee^{des,raw} ← Blend(T_ee^{chunk}, Waypoints(Σ_t))   // VLA 分块与技能路点融合
+9: // 碰撞检测：配置空间最小距离与梯度
+10: (d_col, ∇d_col) ← CollisionCheck(q_t, O_env, O_dyn)
+11: h_col ← d_col - d_safe
+12: // 碰撞感知规划：若 h_col < 0 则局部修正路点
+13: if h_col < 0 then
+14:     T_ee^{des} ← LocalReplan(T_ee^{des,raw}, ∇d_col, h_col)
+15: else
+16:     T_ee^{des} ← T_ee^{des,raw}
+17: end if
+18: // 任务相位识别与选择矩阵
+19: phase_t ← PhaseDetect(Σ_t, \hat{f}_{ext,t}, T_ee^{des})
+20: Λ_t ← SelectMatrix(phase_t)                           // 对角 0/1 切换
+21: f_des,t, φ_t ← ForceProfile(phase_t, m_t^*)           // 期望力与阻抗调节因子
+22: K_d,t ← K_base + ΔK · φ_t                             // 自适应阻抗
+23: // 混合力位姿控制
+24: e_pose ← log(T_ee^{des} ⊖ \hat{T}_{ee,t})
+25: F_ee ← Λ_t · (f_des,t + K_f·(f_des,t - \hat{f}_{ext,t}) + D_f·(ḟ_des,t - \dot{\hat{f}}_{ext,t}))
+26:          + (I - Λ_t) · (M_d·ë_pose + D_d·ė_pose + K_d,t·e_pose) + \hat{f}_{ext,t}
+27: τ_t ← J^T(\hat{T}_{ee,t}) · F_ee
+28: // 实时截止检查
+29: t_elapsed ← now() - t_start
+30: if t_elapsed + WCET(SafetyGov_{τ,col}) > Δt_max then
+31:     rt_flag ← DEADLINE_RISK
+32:     τ_t^safe ← τ^{fast}
+33: else
+34:     rt_flag ← OK
+35:     if CBF_Check_τ(τ_t, C_safe) and h_col ≥ 0 then
+36:         τ_t^safe ← τ_t
+37:     else
+38:         τ_t^safe ← QP_Project_{τ,col}(τ_t, C_safe, h_col, ∇d_col)
+39:     end if
+40: end if
+41: T_ee,t^cmd ← T_ee^{des}
+42: return T_ee,t^cmd, τ_t^safe, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t, d_col, Λ_t, rt_flag
 ```
 
 ## 1. 符号表
@@ -482,6 +548,27 @@ CRTM-DP-IL（并发推理-材料选型-融合-实时检查-CBF-决策规划-示�
 | $\text{Compose}$ | 技能组合算子 | $(\mathbb{R}^d, \mathcal{M}, \pi_t, \mathcal{L}) \to \Sigma_t$ |
 | $\text{Impedance}$ | 阻抗控制算子 | $(\mathfrak{se}(3), \mathbb{R}^6, Z_i) \to \mathbb{R}^6$ |
 | $\text{QP\_Project}_\tau$ | 末端空间力安全集投影 QP | $\mathbb{R}^6 \to \mathcal{C}_{safe}$ |
+| $\pi^{VLA}_\theta$ | VLA 基座模型参数 | 冻结/LoRA 微调 |
+| $T_{ee}^{chunk} \in SE(3)^{H_c}$ | VLA 输出末端位姿动作分块 | $H_c$ 分块长度 |
+| $\omega_t \in \Delta^{S-1}$ | VLA 输出技能库软选择权重 | 单纯形 |
+| $\mathcal{O}_{env}, \mathcal{O}_{dyn}$ | 静态/动态障碍物几何集合 | 网格/基元/点云 |
+| $d_{col}(q)$ | 配置空间最小符号距离 | $\mathbb{R}$ |
+| $\nabla d_{col}(q) \in \mathbb{R}^{n_j}$ | 碰撞距离对关节位置梯度 | $\mathbb{R}^{n_j}$ |
+| $h_{col}(q) = d_{col}(q) - d_{safe}$ | 碰撞 CBF 函数 | $\mathbb{R}$ |
+| $\Lambda(t) \in [0,1]^{6\times 6}$ | 选择矩阵，对角 1 力控 0 位姿控 | 对角矩阵 |
+| $f_{des}(t) \in \mathbb{R}^6$ | 期望接触力轨迹 | $\mathbb{R}^6$ |
+| $K_f, D_f \in \mathbb{R}^{6\times 6}$ | 力跟踪增益 | 对角正定 |
+| $\phi(m_t^*, \text{phase}) \in [0,1]$ | 材料与相位相关阻抗调节因子 | $[0,1]$ |
+| $\text{VLA\_Policy}$ | VLA 策略算子 | $(\mathcal{I}, \mathcal{L}, SE(3), \mathbb{R}^6, \Delta^{S-1}) \to SE(3)^{H_c} \times \Delta^{S-1}$ |
+| $\text{CollisionCheck}$ | 碰撞检测算子 | $(\mathbb{R}^{n_j}, \mathcal{O}_{env}, \mathcal{O}_{dyn}) \to \mathbb{R} \times \mathbb{R}^{n_j}$ |
+| $\text{HybridControl}$ | 混合力位姿控制算子 | $(\mathfrak{se}(3), \mathbb{R}^6, \Lambda, f_{des}, K_f, D_f, K_d, D_d, M_d) \to \mathbb{R}^6$ |
+| $\text{QP\_Project}_{\tau,col}$ | 带碰撞约束力矩安全集投影 QP | $\mathbb{R}^{n_j} \to \mathcal{C}_{safe} \cap \{h_{col}\ge 0\}$ |
+| $\text{Compose}_\omega$ | VLA 权重融合技能组合 | $(\Delta^{S-1}, \mathbb{R}^d, \mathcal{M}, \Pi, \mathcal{L}) \to \Sigma_t$ |
+| $\text{Blend}$ | VLA 分块与技能路点融合 | $SE(3)^{H_c} \times SE(3)^* \to SE(3)^*$ |
+| $\text{PhaseDetect}$ | 任务相位检测 | $(\Sigma_t, \mathbb{R}^6, SE(3)) \to \text{phase}$ |
+| $\text{SelectMatrix}$ | 相位到选择矩阵映射 | $\text{phase} \to \Lambda$ |
+| $\text{ForceProfile}$ | 相位与材料到力曲线/调节因子 | $(\text{phase}, \mathcal{M}) \to (f_{des}, \phi)$ |
+| $\text{LocalReplan}$ | 碰撞感知局部重规划 | $(SE(3)^*, \mathbb{R}^{n_j}, \mathbb{R}) \to SE(3)^*$ |
 
 ## 2. 复杂度分析
 
@@ -505,8 +592,12 @@ CRTM-DP-IL（并发推理-材料选型-融合-实时检查-CBF-决策规划-示�
 | FSE 技术融合 | O(1) | O(1) | Edge |
 | FSE 末端位姿控制 | O(n_j²) | O(n_j) | Edge |
 | FSE 安全力矩 QP | O(m³) | O(m²) | Edge |
+| VCDFC VLA 推理 | O(L_vla·d²) 计算，墙钟 O(1) 蒸馏后 | O(d) | Edge/Cloud |
+| VCDFC 碰撞检测 | O(1) SDF查询 + O(log n) GJK | O(N_voxel) SDF网格 | Edge |
+| VCDFC 混合力位姿控制 | O(n_j²) | O(n_j) | Edge |
+| VCDFC 碰撞约束 QP | O((m+n_col)³) | O((m+n_col)²) | Edge |
 
-FSE 新增可训练参数：技能组合得分网络 + 阻抗参数轻量适配器，远小于主干。
+VCDFC 新增可训练参数：VLA LoRA 适配器 + 相位检测头 + 力曲线预测头，远小于 VLA 主干。
 
 ## 3. 实验设计
 
@@ -531,12 +622,19 @@ FSE 新增可训练参数：技能组合得分网络 + 阻抗参数轻量适配�
 - **指标**：规划成功率（任务在 H 步内完成）、演示迁移收益（IL 与纯 RL 的性能差距）、实时满足率（π_t 生成时间 ≤ Δt_max - WCET）、安全违约率（应为 0）、动作序列折扣回报
 - **方法**：CRTM-DP-IL vs CRTM 基线 vs CRTM-DP-IL w/o IL vs CRTM-DP-IL w/o Planning
 
-### 3.6 FSE 技术融合-技能组合-末端位姿实验（FSE 轮，新增）
+### 3.6 FSE 技术融合-技能组合-末端位姿实验（FSE 轮，保留）
 
 - **设置**：构建技能组合与末端位姿控制数据集，覆盖抓握/放置/推动/滑移/交接五种技能与多源感知（视觉/本体感知/六维力矩），控制周期截止 Δt_max 设为 50ms/20ms/10ms
 - **任务**：给定图像+查询，运行 FSE 层，验证多源位姿融合精度、技能组合可执行性、末端位姿跟踪误差、实时满足率
 - **指标**：末端位姿估计误差（mm/度）、技能组合成功率、末端位姿跟踪 RMSE、接触力超限率、实时满足率（τ_t 生成时间 ≤ Δt_max - WCET）、安全违约率（应为 0）
 - **方法**：单源位姿 vs FSE 三源融合 vs FSE+阻抗控制；无技能库 vs FSE 技能组合
+
+### 3.7 VCDFC VLA/碰撞检测/混合力位姿实验（VCDFC 轮，新增）
+
+- **设置**：构建开放词汇操作与碰撞避障数据集，覆盖 50+ 自然语言任务指令、动态障碍物轨迹、抓握-组装-插拔全相位力控，控制周期截止 Δt_max 设为 50ms/20ms/10ms
+- **任务**：给定图像+开放词汇指令，运行 VCDFC 层，验证 VLA 零样本泛化、碰撞检测召回率、混合力位姿跟踪精度、实时满足率
+- **指标**：VLA 零样本任务成功率、动作分块轨迹平滑度（加速度 RMS）、碰撞检测召回率（> 99.9%）/误报率（< 0.1%）、碰撞避障成功率、力跟踪 RMSE（< 0.5N/0.05Nm）、位姿跟踪 RMSE（< 5mm/2°）、切换相位平滑度（Λ 切换无振荡）、实时满足率（> 95%）、安全违约率（= 0）
+- **方法**：FSE 基线 vs FSE+VLA vs FSE+CollisionGuard vs FSE+HybridControl vs 完整 VCDFC；蒸馏 VLA vs 完整 VLA；SDF-only vs SDF+GJK vs 学习型预测器
 
 ### 3.3 承接实验（UMLI，保留）
 
@@ -554,38 +652,44 @@ FSE 新增可训练参数：技能组合得分网络 + 阻抗参数轻量适配�
 
 ## 4. 验证路径
 
-1. **仿真阶段**：PyBullet + MuJoCo，构造 5k Episodes 多任务并发推理场景（含对抗候选动作与材料-任务配对）
+1. **仿真阶段**：PyBullet + MuJoCo，构造 10k Episodes 开放词汇多任务场景（含动态障碍物、对抗候选动作、材料-任务配对、组装插拔力控）
 2. **CRTM 适配**：验证并发推理墙钟时间 ≤ 单线程，实时超时率 = 0，安全违约率 = 0（经治理器后）
 3. **材料选型**：在材料-任务数据集上验证选型准确率 > 85%、抓握成功率 > 90%
 4. **实时性**：控制周期 Δt_max 下超时率 = 0，快速兜底 $a^{fast} \in \mathcal{C}_{safe}$
 5. **CRTM-DP-IL 适配**：验证决策规划成功率 > 80%（H 步任务完成）、示教学习迁移收益显著（p < 0.05 vs 纯 RL）、实时满足率 > 95%（π_t 生成时间满足截止期限）、增强型 CBF 前向不变率 > 98%
 6. **FSE 适配**：验证末端位姿估计误差 < 5mm/2°、技能组合成功率 > 85%、末端位姿跟踪 RMSE < 10mm/3°、实时满足率 > 95%、安全违约率 = 0
-7. **端到端**：ANYMal C 实机，完成「并发多任务推理、实时控制、材料选型、决策规划、示教学习、技能组合、末端位姿硬约束安全抓握」任务，用户满意度 > 4/5
+7. **VCDFC 适配**：验证 VLA 零样本成功率 > 70%（50+ 任务）、碰撞检测召回率 > 99.9%、力跟踪 RMSE < 0.5N/0.05Nm、相位切换无振荡、实时满足率 > 95%、安全违约率 = 0
+8. **端到端**：ANYMal C / FR3 实机，完成「开放词汇指令理解、并发多任务推理、实时控制、材料选型、决策规划、示教学习、技能组合、碰撞感知避障、混合力位姿全相位操作」任务，用户满意度 > 4.5/5
 
 ## 5. 集成流程图
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│         CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE 整合图             │
-├──────────────────────────────────────────────────────────────────────┤
-│  1. PoseIntentNet → 检测姿态意图                                      │
-│  2. FallRecovery → 生成恢复轨迹                                       │
-│  3. SocialNormNet → 判断社交约束                                      │
-│  4. ST-Reasoner → 时空视觉问答（多语言），生成推理链 R_t              │
-│  5. UDM → 解析用户需求权重 α_t（多语言）                              │
-│  6. UMLI (UniBot+MLoRA) → 用 X_t 生成 a_cand, ξ_t, 创新点 ν_t, 分数 n_t |
-│  7. CRTM 并发推理 → K 条线程并行（task/safety/social/material）       │
-│  8. CRTM 材料选型 → SelectMaterial 产出 m_t^*                          │
-│  9. CRTM 融合 → Fuse 产出 R_t^fused, a_cand                           │
-│ 10. RealTimeGuard → 截止检查 rt_flag，超时输出 a^fast                 │
-│ 11. Safety Governor (CBF) → a_cand → 安全集投影 → a_t^safe            │
-│ 12. CRTM-DP-IL 决策规划 → 生成动作序列 π_t                            │
-│ 13. CRTM-DP-IL 示教学习 → 演示迁移初始化/微调 π_t                     │
-│ 14. CRTM-DP-IL 学习型 CBF → 安全增强投影 → a_t^safe                   │
-│ 15. FSE 技术融合 → 视觉/本体感知/六维力矩融合 → \hat{T}_{ee,t}, \hat{f}_{ext,t} |
-│ 16. FSE 技能组合 → 从技能库 L 选取 Σ_t，产出末端位姿路点 T_ee^{des}   │
-│ 17. FSE 末端位姿控制 → 阻抗控制 F_ee，雅可比映射 → 关节力矩 τ_t       │
-│ 18. FSE 实时检查与 CBF 投影 → τ_t^safe                                │
-│ 19. 输出：安全、多语言、可解释、并发、实时、材料感知、技能组合、末端位姿硬约束的交互动作与力矩  │
-└──────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────┐
+│    CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC 整合图                       │
+├────────────────────────────────────────────────────────────────────────────────┤
+│  1. PoseIntentNet → 检测姿态意图                                                │
+│  2. FallRecovery → 生成恢复轨迹                                                 │
+│  3. SocialNormNet → 判断社交约束                                                │
+│  4. ST-Reasoner → 时空视觉问答（多语言），生成推理链 R_t                        │
+│  5. UDM → 解析用户需求权重 α_t（多语言）                                        │
+│  6. UMLI (UniBot+MLoRA) → 用 X_t 生成 a_cand, ξ_t, 创新点 ν_t, 分数 n_t         │
+│  7. CRTM 并发推理 → K 条线程并行（task/safety/social/material）                 │
+│  8. CRTM 材料选型 → SelectMaterial 产出 m_t^*                                    │
+│  9. CRTM 融合 → Fuse 产出 R_t^fused, a_cand                                     │
+│ 10. RealTimeGuard → 截止检查 rt_flag，超时输出 a^fast                            │
+│ 11. Safety Governor (CBF) → a_cand → 安全集投影 → a_t^safe                      │
+│ 12. CRTM-DP-IL 决策规划 → 生成动作序列 π_t                                      │
+│ 13. CRTM-DP-IL 示教学习 → 演示迁移初始化/微调 π_t                               │
+│ 14. CRTM-DP-IL 学习型 CBF → 安全增强投影 → a_t^safe                             │
+│ 15. FSE 技术融合 → 视觉/本体感知/六维力矩融合 → \hat{T}_{ee,t}, \hat{f}_{ext,t}  │
+│ 16. FSE 技能组合 → 从技能库 L 选取 Σ_t，产出末端位姿路点 T_ee^{des}             │
+│ 17. FSE 末端位姿控制 → 阻抗控制 F_ee，雅可比映射 → 关节力矩 τ_t                 │
+│ 18. FSE 实时检查与 CBF 投影 → τ_t^safe                                          │
+│ 19. VCDFC VLA 语义解析 → 蒸馏 VLA 输出动作分块 T_ee^{chunk} 与技能权重 ω_t       │
+│ 20. VCDFC 碰撞感知规划 → SDF/GJK 碰撞距离 d_col、梯度 ∇d_col、局部重规划       │
+│ 21. VCDFC 混合力位姿控制 → 相位检测 PhaseDetect、选择矩阵 Λ_t、自适应阻抗 K_d,t │
+│ 22. VCDFC 实时检查与碰撞增强 CBF 投影 → τ_t^safe                                │
+│ 23. 输出：语义驱动、碰撞感知、力位姿耦合、安全、多语言、可解释、并发、实时、    │
+│      材料感知、技能组合、开放词汇泛化的交互动作与力矩                             │
+└────────────────────────────────────────────────────────────────────────────────┘
 <!-- ARTIFACT:END -->
