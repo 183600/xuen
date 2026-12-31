@@ -150,243 +150,244 @@
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 迭代 G（UniBot World Challenge 策略产物）
+# 产物区 · 迭代 H（UniBot World Challenge 策略产物）
 
-> 与想法区（迭代 G）配套；来源与检索日期见想法区 §1/§7（2026-12-30 直读或 arXiv API 核验）。
-> 结论先行：**本轮单点押注 I21「干扰意图感知与响应路由（IIPR）」——人为干扰是官方钉死的 64/320 集（手册 2.1：每任务 5 类泛化各 2 次），规则公开预告却无任何公开队伍建过专门的干扰者感知；用「异步手部感知（手势识别）→ 4+1 类意图分类（意图识别）→ Tripwire 式自编程断点 → 确定性路由表」把干扰集从「整集归零」变成「重接地/暂停-恢复/锁存续作」，零热路径开销、零新数据采集（官方视频+自采回放+found34 live-flights+合成抠贴），与 I8/I17/I11 组合而非替换。同期新增 I22「热-时序漂移管理」：延迟是分数项 + 17% flip 率的 i.i.d. 假设 + 硬件故障归因盲区三重动机，三天零 GPU。最大情报增量：飞书规则手册首次直读（单模型强制/架构不限/不计分单任务通道/排名规则/10 runs=5 类×2），E0-15 缩表为 8 问。I1 升级 v2（switch-aware 步骤重接地），I15 升级 v2.1（单任务通道承接 triage），I14 并入 I20。**
+> 与想法区（迭代 H）配套；来源与检索日期见想法区 §1/§7（2026-12-31 直读/atom/API 核验；TabTabTab 数字沿用 2026-12-30 直读版）。
+> 结论先行：**本轮单点押注 I23「编译式视觉伺服层（CVS）」——found34 已用 T06 特化伺服实证「闭环把精放置从 0 分修到 60–100」且把「task-agnostic 伺服泛化」自列为最高杠杆，TabTabTab 的完成判定修复（17%→90%）是同一缺口的大模型版补丁；官方接口给 ee 位姿动作空间（伺服输出天然落点）、`observation.language` 官方携带任务指令、§6 明文延迟稳定性进可信度评估；VSAP（2612.36946）提供「慢 agent 编译、快控制器闭环」的架构模板——我方把它适配为「桌面单应自标定 + 开放词汇检测 + 三伺服核库 + 短 chunk 高频环」，协议约束下环周期 0.2–0.5 s（VSAP 毫秒环退化版），用回放实验 E0-23a 定增益与 chunk 长度。深度相机不立项（接口层无深度，2D+单应优先）；共享控制拆入 I21 v2（信念化）/I19 v2（段分类）/I11（控制权契约）。I22 因 §6 升格为官方可信度指标管理；I3 获 found34 审计的第三方实证（6 任务宽度标度失配）。**
 
-## 1. 基线事实卡（增量 G；未列出的沿用迭代 B–F）
+## 1. 基线事实卡（增量 H；未列出的沿用迭代 B–G）
 
 | 项目 | 公开数字/事实 | 口径与注意点 |
 |---|---|---|
-| 手册·单模型（新，官方） | All tasks must be completed using a single model; mixing multiple models for different tasks is not permitted | I11/I21/I22 路由只能在单模型系统内（prompt/chunk/时序）；fallback 切换合规性挂 E0-15 |
-| 手册·架构（新，官方） | 架构不限（World Models、VLAs 及其它均可） | E0-9 底座×配方矩阵官方依据 |
-| 手册·单任务通道（新，官方） | Single-Task Testing Channel：可单独测试个别任务，成绩不计入排行榜 | triage/标定/干扰探针的零榜单风险入口；配额/同机性待确认 |
-| 手册·排名（新，官方） | 实时榜按 32 任务总平均成功率；平局比总平均步骤分；再平局按更早提交日期 | 「更早提交日期」意味着 checkpoint 定版节奏也是策略变量 |
-| 手册·10 runs 结构（新，官方） | 每任务 10 次独立执行，5 类泛化**各出现 2 次** | 干扰集 = 每任务 2 集 = 全场 64/320（20%）；I21 分母官方化 |
-| 手册·自部署（新，官方） | 平台只远程调 API、不给算力；须在统一约束下稳定在线推理；委员会保留修订/裁定/解释权 | 服务稳定性=分数；规则修订风险入登记 |
-| TabTabTab 终榜（新，复述确认） | 平均任务进度 **52.1**、总成功率 **31.6%** | 当前公开最强基线；官方榜未开，榜首未知；用户侧「榜首<30%」同量级 |
-| 编排器细节（新） | Qwen3.5-9B+LoRA、每 16 tick（~0.5 s）；步骤选择 93.7%；**完成判定 17%→90%**（早期机器人保持完成姿态 >1 min） | I1 完成判定头=已验证杠杆；I1 v2 switch-aware 直接对症 |
-| 16 步声明/缓存技巧（新） | 告知机器人每请求 16 步 → 0.5 s 重询 → FLUX 隔次运行、缓存 chunk 补位 | I5 two-clock 实证同款；I1 事件粒度解锁 |
-| 服务拓扑（新） | 8 机器人 ×（2 H20 策略+1 H20 编排器）=24 GPU（阿里云杭州）；单次调用 ~1 s | I22 算力面基线：持续 4 h 24 卡；延迟预算表输入 |
-| 附录 C 增量（新） | 策略方向反转 61–69%/步 vs 遥操 <1%；慢带以上功率 0.77–0.85 vs 0.11–0.15；真机增益 80/40 vs 仿真 300/400 | 增益差异=控制行为随硬件变化；I22 真机面佐证 |
-| 数据集硬件（新，第三方快照） | 33,276 episodes、**Dex1 夹爪**、LeRobot v3、Apache 2.0、2026-10-15 开源 | I3/I17 量纲按 Dex1 校准；摘要级，待官方页复核 |
-| HF/仓库（复验） | LingBot LoRA 0 dl；live-flights 658 dl + 镜像 941 dl；unibot_submission 2 commits、PR #1 open；found34 最后 commit=2026-12-22 docs（assembly 插装 + speech-to-sign 项目） | 无实质变化；勘误：首 commit=2026-07-10 |
-| 开环不预测闭环 / 延迟是分数项 / TwinTrial 边界 / 遥操作伪影（沿用 F） | 数字不变 | E0-9 闭环 + 延迟加权；L1 只初筛；I19 口径校正 |
+| 接口·观测目录（新，官方 template 经第三方镜像） | 4×RGB `cam_{left,right}_{high,wrist}` 480×640 uint8；`left/right_arm [7]`；`left/right_ee_pose_gripper_base [6]`（xyz+rpy, base 系）；`left/right_gripper [1]`；`lower_body [15]`；`observation.language`（str, episode 内不变） | **无深度/点云键**——深度相机路线在接口层不存在；ee_pose 为伺服反馈现成量 |
+| 接口·动作目录（新） | `left/right_gripper [1]`、`pivot [7]`（shared）；joint 模式 `left/right_arm [7]`；ee 模式 `left/right_ee_pose_gripper_base [6]`；**joint/ee 互斥**；`action_chunk_size ≥1` 自定义 | 伺服修正可直接写 ee 位姿偏移；chunk 长度=我方反馈频率杠杆 |
+| 接口·obs 声明（新） | `obs_delta_indices` 同时决定发送键集与帧堆叠（≤0 严格递增，不足补首帧）；`image_resize` 评测端执行 | 只声明需要的键→带宽/延迟优化；探针问题 8（目录外键规则） |
+| 接口·部署（新） | N 台测试机器人（N 另行通知），**8765 起 N 连续端口**；共享单模型须自建并发分发+**端口间状态隔离**；token 双重校验（handshake + 每步） | N 端口并发=I20 per-port 日志隔离；状态串扰=隐性失败模式 |
+| 接口·§6 可信度（新，重磅） | 每步 `get_action` **延迟与内容全部被记录**；**延迟波动性与动作统计规律性**可能影响可信度评估并**随成绩展示** | I22 升格：延迟稳定性是官方显式指标，非仅分数项 |
+| found34·四层栈（新，2026-12-22） | Brain Router（32/32 bundles）→ vision phase engrams（3 相位/任务，128px/96px patch encoder）→ 双臂 contact/width supervisor（blind-escalation + verified-carry）→ T06 闭环 HSV servo（velocity-coasting / workspace-calibrated slots / release-regrasp-drift gating / explicit subgoals）；joint、chunk 8、CPU-resident（legacy 800,513 参数） | 「小模型高频闭环」路线的公开参照；vision engrams 证明「相位级视觉」在极小模型上可行 |
+| found34·T06 实测（新） | 盲版：相位全靠盲计时、绿色搬错位置；伺服修复后 7 集：**100/100 ×2、60/100 ×4、30/100 ×1**（视觉门控评分 explicit_only）；4 bug：close_cmd_max=0.5 vs 命令 1.15–4.75、无 grounding、gap_on 忽略+2.0 stall、monitor 误报 | 闭环伺服对精放置的实证收益；量纲灾难实证（I3）；单任务 debug slot 实证可用 |
+| found34·32 任务审计（新） | 10 任务 supervisor 完全失效（无 close）；3 任务 0 verified holds；**6 任务宽度标度失配**（ConveyorSorting/DisconnectEthernet/HangCup/PickOutBatteries/PlugInEthernet/SyringeWaterTransfer）；**9 任务百分位伪标签**（55.2–99.9%）；13 任务盲 phase-1/2；修复参数 close_cmd_max=2-means、verified_frames=6、gap_on=0.15、max_stall_width=4.8 | 第三方对官方数据的失败模式普查；I19 v2 伪标签检测器的现成验证集；I3 量纲风险实证 |
+| found34·路线图（新） | ① contact-event 重分割重训 ② 盲任务补视觉 ③ **task-agnostic 闭环伺服泛化（自列最高杠杆）** ④ 本地闭环回放评测器 ⑤ HubEgo-100K 多样性预训练 | ③④ 与 I23/I16 撞车——先发者路线图=我方机会窗口但窗口有限 |
+| HubEgo-100K（新） | 10,124 h 1080p 自我中心 + 100 Hz IMU、15,548 环境、12,227 贡献者、v1.0、LeRobot/MCAP、CC BY 4.0（2026-11-16） | 「泛化随环境/物体多样性扩展」；E0-9 预训练/增广候选（found34 亦列为候选） |
+| 排行榜/Runs/仓库 | 均无实质变化（leaderboard/runs Coming Soon；unibot_submission 2 commits 不变） | atom feed 为本轮可行复验通道；GitHub API 限流 |
+| TabTabTab 基线（沿用 2026-12-30） | 52.1 进度 / 31.6%；93.7% 步骤选择 / 完成判定 17%→90%；16 步声明缓存；24 GPU | 本轮直连失败，口径沿用并标注 |
 
-## 2. 创新清单与评分（迭代 G）
+## 2. 创新清单与评分（迭代 H）
 
 | ID | 创新点 | 灵感词 | 优先级 | 预估收益 | 成本/周期 | 主要风险 | 结论 |
 |---|---|---|---|---|---|---|---|
-| **I21** | 干扰意图感知与响应路由 IIPR（异步手部感知→意图分类→自编程断点→路由表；条件性 L0 任务意图） | 意图识别+手势识别 | **P0（新，本轮押注）** | 干扰集（64/320）进度 +5~15 pt；防级联失败（空抓→卡死）；编排器误判修复 | 感知 v0 2–3 天 CPU/小卡；标注 2 人日；v1 3–5 天 | 手部检测域差距；误暂停吃墙钟 | 立刻做：E0-21a/b 先行，v0 规则版 W2–W3 上线 |
-| I22 | 热-时序漂移管理 TSDM（算力降级梯+真机代理漂移+统计分层） | 热管理 | **P1（新）** | 延迟分数项保值；A/B 可信度；故障归因增维 | 2–3 天零 GPU | obs 无温度→代理口径弱；降级梯合规 | W1 随 E0-20 soak 上线 |
-| I1 | 子任务编排+一维进度坐标+**v2 switch-aware 重接地** | VLA+编排 | **P0 主押注（保留）** | 0.19→0.76 杠杆 + 完成判定 17%→90% 教训复用 | 阶段标签 3 天；switch 检测 2–3 天 | 标签噪声/误打断 | W2–W3 与 I21 同一事件总线定版 |
-| I20 | 评测流被动遥测 PET | 真机评测 | P0（上轮押注） | 每场评测=免费遥测；归因/重跑/时序定论 | wrapper 1–2 天零 GPU；常开 | E0-15 残余 8 问 | 保留；schema 增热/会话协变量；I14 并入 |
-| I15 | Slot 产出率系统 v2.1 | 真机评测 | P1（深化） | triage 走不计分通道→榜单零风险；slot 利用率×3 | 协议 1 周+dry-run | 通道配额未知 | 首 slot 前一周落地 |
-| I18 | 72h MVP 垂直切片+分数阶梯 | 最小可行产品 | P0 | 72h 可测基线；契约早定论 | 3 天 | L1 分低价值 | 保留 |
-| I3 | 夹爪量纲校准+接触状态机（Dex1 口径） | 标定+接口 | P0 必做 | close-no-effect/宽度失配修复 | 3–5 天零 GPU | Dex1 语义待核 | 立即；宽度残差漂移监测挂 I22 |
+| **I23** | 编译式视觉伺服层 CVS（编译器→2.5D 单应伺服核库→短 chunk 高频环） | 视觉伺服+深度相机 | **P0（新，本轮押注）** | 放置/精对准类任务 +10~20 pt（found34 T06 类比外推：盲→伺服 0→60+）；13 盲任务 + 9 伪标签任务的修复杠杆 | 单应标定+核库 v0 3–5 天 CPU；回放实验 2 天 | 0.2–0.5s 环震荡；跨任务特征泛化；与 I12 重叠 | 立刻做：E0-23a 回放先行（D4 起），E0-23b slot W2 |
+| I21 | 干扰意图感知与响应路由 IIPR **v2**（+信念化） | 意图识别+共享控制 | **P0（上轮押注）** | 干扰集 64/320 进度 +5~15 pt；信念化降路由抖动 ≥50% | v2 增量 2 天 | 手部检测域差距；误暂停吃墙钟 | v0 规则版 W2–3；信念化 W2–3 |
+| I1 | 子任务编排+一维进度坐标+v2 switch-aware 重接地 | VLA+编排 | **P0 主押注（保留）** | 0.19→0.76 + 17%→90% 教训复用；language 官方字段直连 | 保留 G 预算 | 标签噪声/误打断 | W2–3 与 I21/I23 同总线定版 |
+| I22 | 热-时序漂移管理 TSDM（**官方可信度指标管理版**） | 热管理+接口 | **P0（升）** | §6 可信度展示面保值；延迟 p95 稳定+动作统计合规 | 2–3 天零 GPU | obs 无温度→代理口径弱；降级梯合规（E0-15 Q3） | W1 随 E0-20 soak 上线 |
+| I20 | 评测流被动遥测 PET（per-port 隔离版） | 真机评测+接口 | P0（保留） | 每场评测=免费遥测；N 端口并发证据链 | wrapper 1–2 天零 GPU | E0-15 残余 7 问 | 保留 |
+| I3 | 夹爪量纲校准+接触状态机（Dex1 口径） | 标定+接口 | **P0 必做（实证）** | found34 审计实证 6 任务宽度失配——不做=已知失分 | 3–5 天零 GPU | Dex1 语义待核 | 立即；2-means close_cmd_max 方法照搬验证 |
+| I19 | 遥操作数据考古 TAA **v2**（+伪标签检测+共享控制段分类） | 遥操作+数据 | P1（v2） | found34 9 任务 55–99.9% 伪标签的独立验证与修复输入 | 3–5 天 CPU | 检测器口径混淆 | W1 出 v0；E0-19b 对表 found34 |
+| I15 | Slot 产出率系统 v2.1 | 真机评测 | P1 | debug slot 实证（found34 T06）→triage/探针零榜单风险 | 协议 1 周 | 配额未知（E0-15 Q4） | 首 slot 前落地 |
+| I18 | 72h MVP 垂直切片+分数阶梯 | 最小可行产品 | P0 | 72h 可测基线；run_client+N 端口演练 | 3 天 | L1 分低价值 | 保留 |
 | I10 | 快速原型回路 | 快速原型 | P0 | 迭代×3–5 | 1–1.5 周 | 回放-官方秩相关不足 | 立即 |
-| I19 | 遥操作数据考古 TAA | 遥操作 | P1 | 滞后先验/恢复段/retake 起点 | 3–5 天 CPU | 滤波口径混淆 | W1 出 v0；人工抽验门禁 |
-| I17 | 双臂角色-接触协调层 BRCC | 双臂协调 | P1 | 双臂任务步骤分 +5–10 | 审计 2 天；v0 3–5 天 | 门控误打断 | v0 上；Dex1 量纲进 E0-13 |
-| I16 | Frozen Benchmark v2 | 基准测试 | P1 | 结论可信；干扰分层报告 | 套件 2 天+管道 2 天 | 100 eps 成本 | 两阶段执行 |
-| I5 | 固定声明+two-clock 缓存 | 接口+结构 | P1 | 等效延迟↓；编排器新鲜视角 | 1 周 | 缓存过期 | 采纳；「16 步声明」实证加持 |
-| I11 | 工具路由控制面+2 Hz 慢编排 | 工具调用 | P1 | 架构复利；I21 路由宿主 | 3–5 天 | 编排不同步 | W2–3 |
-| I12 | 轨迹层（收窄版） | 运动规划 | P1（减半） | 19 mm 边界跳变改善 | 2–3 天 | 过平滑伤接触 | 只做边界/粗轨迹 |
-| I8 | 任务中干预反射 | 人机协作 | P1 | 本体感受通道补全 | 3–5 天 | 误报打断 | 降为 I21 事件总线订户 |
-| I9 | 数据质量飞轮 | 数据质量 | P1 | held-out +≥3 pt | 1 周 | 质量代理脱节 | I19 产物并入 |
-| I13 | 监督恢复专家 | 恢复训练 | P2 | 干扰恢复（零仿真） | I19 后 3–5 天 BC | 恢复段覆盖不足 | E0-8 RL 门禁保留在后 |
-| ~~I14~~ | ~~MCAP 遥测~~ | — | **并入 I20** | — | — | — | 格式选项，无边际信息 |
+| I17 | 双臂角色-接触协调层 BRCC | 双臂协调 | P1 | 双臂步骤分 +5–10；found34 supervisor 作公开参照 | 审计 2 天；v0 3–5 天 | 门控误打断 | v0 上；verified-carry budget 借鉴 |
+| I16 | Frozen Benchmark v2（**本地闭环回放评测器**） | 基准测试 | P1（上调） | found34 路线图④重合——两队共识；slot 省耗 | 套件 2 天+回放器 2 天 | 回放保真度 | W1 执行 |
+| I5 | 固定声明+two-clock 缓存（**短 chunk 载体**） | 接口+结构 | P1 | chunk 2–4 步声明→伺服环高频；two-clock 保新鲜视角 | 1 周 | 延迟占比升高（§6 抖动） | 采纳；与 I22 延迟预算联动 |
+| I11 | Tool-Routed Control Plane + **控制权契约** | 工具调用+共享控制 | P1 | 四层自治书面化；打断风暴的正式答案 | 3–5 天 | 编排不同步 | W2–3 |
+| I12 | 轨迹层（收窄版） | 运动规划 | P1（待裁决） | 与 I23伺服核重叠——E0-23c 后定去留 | 2–3 天 | 过平滑伤接触 | 暂缓扩量 |
+| I8 | 任务中干预反射 | 人机协作 | P1 | 本体感受通道补全 | 3–5 天 | 误报打断 | I21 总线订户维持 |
+| I9 | 数据质量飞轮（+HubEgo-100K 候选） | 数据质量 | P1 | held-out +≥3 pt；多样性增广 | 1 周 | 质量代理脱节 | I19 v2 产物并入；HubEgo 进 E0-9 |
+| ~~I14~~ | —（并入 I20） | — | 维持删除 | — | — | — | — |
 
 **组合**：见想法区 §4。
 
 ## 3. 新增/修订创新点详述
 
-### 3.1 I21 Interferer-Intent Perception & Routing（干扰意图感知与响应路由，P0，本轮押注）
+### 3.1 I23 Compiled Visual Servoing（编译式视觉伺服层，P0，本轮押注）
 
-**动机**：手册 2.1 把人为干扰钉死为每任务 2 集（全场 64/320），且规则公开预告干扰形式；但公开方案中没有任何队伍建过专门的干扰者感知——TabTabTab 靠编排器+人盯 live viewer（发现的是硬件故障，不是干扰应对），I8 类反射是本体感受驱动的被动响应。干扰集的典型死法是链式的：目标被移走→策略抓旧位置→空抓→编排器完成判定误触发或卡死→整集归零。**把 20% 的 episode 从「归零」变成「重接地/暂停-恢复/锁存续作」，是当前未被任何人占据的分数池。**
+**动机（三源交汇）**：
+1. **实证源**：found34 T06——盲开环版相位推进全靠计时（绿色被搬到最左、黄色不动），HSV 伺服版修复后 100/100 ×2、60/100 ×4；found34 把「task-agnostic 泛化」自列最高杠杆=方向已验证、通用版缺口公开无人占据。
+2. **瓶颈源**：VLA 大模型开环 chunk 在精放置阶段天花板（VSAP 直指 + TabTabTab 完成判定 17% 教训 + found34 审计 13 任务盲 phase-1/2、10 任务 supervisor 失效）。
+3. **接口源**：官方 ee 动作空间（伺服修正=ee 位姿偏移，无需 IK）、`ee_pose` base 系反馈、`action_chunk_size` 自定义（环频率杠杆）、`observation.language`（编译层的子任务上下文）。
 
 **与现有做法的差异**：
-- vs TabTabTab 编排器：编排器按 0.5 s 节拍看「任务该走哪步」，没有「人正在干什么」通道；I21 是平行的感知流 + 事件驱动打断（Tripwire 式），不等节拍。
-- vs I8（反射）：I8 由本体感受异常触发（事后）；I21 由视觉预测触发（事前/事中），两者在 I11 总线汇合，I8 成为订户。
-- vs Tripwire（2611.27182）：他们把 tripwire 用于通用人的接近/路径场景（RoboCasa365）；我们把它特化为「评测干扰原语」的分类学+路由表，且以「不违反单模型规则」为约束（路由只调制 prompt/chunk/时序）。
-- vs 共享自治文献（GUIDER 2.0/SAID/2610.25436）：那些推「操作者意图」；我们推「干扰者意图」，且意图类别是为评分设计的（保进度分而非保任务指令）。
+- vs found34 T06 servo：他们 HSV 颜色特化+手写槽位标定、单任务验证；我方做**任务无关编译器**——慢脑按子任务模板选伺服核并产出特征/参考/映射，HSV 只是 placement 核的一个特征通道特例。
+- vs TabTabTab 重询：他们每次重询=重推理整个策略（0.5s、24 卡）；伺服核是子任务内**低维误差修正**（CPU 级、毫秒推理），把大模型调用省给相位切换时刻。
+- vs VSAP（2612.36946）：VSAP 的 agent 建数字孪生、控制器毫秒环；我方放弃数字孪生（评测环境一次性桌面标定代替），且**环周期受协议约束退化为 0.2–0.5s**（chunk 2–4 步 × ~0.1s + 调用延迟）——这是协议现实，必须用回放实验量化其对收敛/震荡的影响，VSAP 未覆盖该 regime。
+- vs 经典 IBVS/PBVS 文献：不追求位姿估计精度，用**工作区单应 + 槽位先验**的 2.5D 便宜路线（found34 workspace-calibrated slots 的通用化），深度估计仅作 E0-23a 失败后的 fallback。
 
-**设计（四层 + 条件层）**：
-1. **L0 任务意图自证（条件性，E0-6a 裁决）**：episode 首帧起 ~1.5 s 内，若 obs 未携带任务 ID/prompt，则用轻量 32 路任务分类器（或 8 聚类→子任务序列检索）初始化 I1 编排器；服务端按机器人 lane + I20 reset 检测维护会话状态。若 obs 已带任务标识则砍掉。
-2. **L1 手部感知（手势识别落点）**：现成手部检测/关键点模型在**异步旁路** 2–4 Hz 运行（镜像 obs 帧，零热路径开销）；ROI 裁剪（工作空间先验框）；输出手框/关键点轨迹/遮挡率。微调数据：官方评测视频抽帧 + 自采回放 + found34 live-flights + 合成抠贴增广（EgoREACH 类自我中心手姿数据作预训练资源）。
-3. **L2 意图分类（意图识别落点）**：4+1 类——`relocate_target`（手在移动我方当前目标）/`occlude`（遮挡相机或工作区）/`contact_arm`（触碰手臂）/`interact_distractor`（摆弄非目标物）/`none`。v0=轨迹特征规则（手-目标重叠、接近速度、遮挡比、触臂几何）；v1=TCN+GRU 时序头（GUIDER 2.0 同构，3 s 窗）+ 0.5–1 s 线性/KF 手部轨迹外推（给 re-ground 提供搜索先验）。
-4. **L3 响应路由（Tripwire 式断点）**：确定性路由表挂 I11 总线——`relocate_target`→编排器重检测目标+重发子任务 prompt（switch-aware）；`occlude`→hold chunk 执行 +（持物时）I17 锁存，遮挡清除 2 帧后恢复；`contact_arm`→小幅避让+重规划；`interact_distractor`→更新干扰物地图，不打断；`none`→继续。**三重门**：置信阈值（不确定只记日志）；墙钟预算检查（剩余 <20 s 且进度高→继续执行不暂停）；关键动作保护（mid-grasp 先 I17 锁存再路由）。
-- **单模型合规**：全部路由只调制同一模型的 prompt/chunk 执行选择/时序，不切换模型；I22 的 fallback 切换单独过 E0-15。
+**设计（编译器 + 核库 + 环路）**：
+1. **编译层（慢脑，随子任务切换触发）**：输入=当前子任务（I1 编排器）+ 当前场景观测；输出=伺服程序 `{feature_extractor, reference, error_map, kernel, gains, guard}`。特征提取器从库选：开放词汇检测框（GroundingDINO 类）/ HSV 色块（T06 类）/ 关键点模板；reference=目标像素位姿或像素区域；error_map=像素误差→base 系 ee 修正（桌面单应 H_w2b：一次性 AprilTag 标定物放入工作区→标定 H→评测日物理移除；found34 同款思路通用化）；kernel∈{approach, placement, refinement}。
+2. **伺服核库**：
+   - `approach`：视觉引导接近——目标 bbox 中心误差→ee xy 速度修正，z 由预抓取高度带控制；适用=抓取前接近段。
+   - `placement`：放置精修——持有物/目标槽 bbox 对齐误差→ee xy 低增益修正 + z 高度带 + release 门控（found34 release/regrasp/drift gating 同族）；适用=放置类与精对准段。
+   - `refinement`：释放/重抓/漂移门控——宽度/接触事件 + 视觉确认（explicit_only 评分诚实性同 found34）。
+3. **环路（协议感知）**：`action_chunk_size=2–4`（声明短 chunk）+ 评测端自动重询→环周期 ≈ chunk×0.1s + 调用 0.2–0.3s；**低增益 + 误差死区 + 速度滑行**（occlusion velocity-coasting 同款：特征丢失时按末速滑行 ≤2 帧）抗延迟震荡；gains 由 E0-23a 环周期扫描表给定。
+4. **总线集成**：伺服程序注册到 I11；I21 `relocate_target` 事件→编译层重产 reference（伺服是路由的动作执行器）；I17 mid-grasp 锁存优先于伺服修正。
 
-**为何是本轮押注**：分母官方化（20%）+ 无人占据 + 三篇 2026 年 11–12 月文献把三个部件分别验证过（断点机制/意图切换检测/意图-执行解耦），剩下的是**集成工程**而非开放研究问题；数据全部来自已有信号源（I20 视频回收/I19 回放/live-flights），增量成本 ≈ 标注 2 人日 + 小模型训练。
+**合规**：伺服层是我方单模型系统内部组件，输出为同系统的 action 修正，不切换模型；编译层由 VLA/编排器（同一策略栈）触发。
 
-### 3.2 I22 Thermal & Session-Drift Management（热-时序漂移管理，P1，新）
+### 3.2 I21 v2：信念化意图层（PATH evidence-adaptive transition）
 
-**动机（三重）**：① 延迟是分数项（TabTabTab：仿真基准不罚延迟；单次调用 ~1 s 已占 180 s 预算的显著比例），4 h 持续 24 卡推理的 GPU 热节流会推高 p95；② TabTabTab 17% flip 率的功效分析（100 eps→11.5 pt 可信差）假设 episode 可交换，长会话热漂移破坏该假设；③ 硬件故障归因（SyringeWaterTransfer 右夹爪）没有热/会话语境。2610.35231 证明热感知路由在感知负载上是真实杠杆（deadline miss −3.9~7.5 pt）。
+- L2 输出从 `argmax` 硬分类改为**信念向量** `p(intent | 手部证据窗口)`：`[relocate_target, occlude, contact_arm, interact_distractor, none]`；每节拍用证据（检测置信、重叠度、接近速度、遮挡比）软更新（指数族信念更新，PATH 同构），`transition_gates` 按证据强度调节步长（evidence-adaptive）。
+- 路由双阈值：`p > 0.7` 高置信→动作（路由表）；`0.4 < p ≤ 0.7` →只观察+日志（低置信不打断）；`p ≤ 0.4` →纯记录。
+- **消融口径（E0-21d）**：抖动=单位时间意图 argmax 切换次数；信念化目标降 ≥50%，且 4+1 类准确率不降（≥75% 维持）。
 
-**设计（三平面）**：
-1. **算力面（我方 24 卡）**：每 lane GPU 1 Hz 采样（温度/SM 时钟/功耗/节流原因位）写入 I20 JSONL（独立线程，<0.1 ms 热路径影响）；离线回归 `p95_latency ~ temp + clock`；**降级梯**（预登记）：primary → 蒸馏/量化 fallback → 延长缓存 chunk 步数（同一模型家族内），触发条件=节流位或 p95 > 预算（900 ms 口径）；配套稳态工程：episode 间保活（无冷启动）、常数 batch-1 负载、云允许时钉时钟/功耗。
-2. **真机面（仅凭 obs）**：E0-6a 确认 obs 是否含电机/夹爪温度字段——有则直接入协变量；无则用代理：会话时长、调用计数、命令-观测**宽度残差**随时间漂移的斜率（每次 close/open 后观测宽度 vs 命令宽度的残差序列，回归其线性趋势），超阈值触发 I20 新异常规则 `calib_drift_suspect` → 硬件故障证据包自动携带热/会话语境（SyringeWaterTransfer 式重跑请求的增维）。
-3. **统计面**：I15 v2.1 的任务内交错 A/B 本已覆盖会话跨度；新增每集协变量（会话分钟数、调用时 GPU 温度、节流标志）→ 报告未调整 McNemar（主口径，I16 v2）+ 热/会话分层方向一致性（辅助口径，不作功效声明）。
+### 3.3 I19 v2：百分位伪标签检测器 + 共享控制段分类
 
-**合规注意**：降级梯若被判「多模型混用」即降级为**同 checkpoint 的行为参数降级**（服务步数/分辨率/缓存延长），语义仍是单模型；写入 E0-15 问题 3。
+- **伪标签检测器**：对官方 32 任务数据逐任务检查阶段边界时间戳分布——若边界集中在整百分位点附近（±0.5%），判为 percentile-split 伪标签；在 found34 审计的 9 任务上**独立复现 ≥7/9** 为通过（E0-19b，检测器开发期不看其清单任务名，事后对表）。
+- **共享控制段分类（PATH 反演）**：演示段内「操作者主导段」（辅助收益小、速度连续）/「修正微调段」（速度震荡+小幅位姿修正）/「retake 段」（长时间静止+突变重定位）；输出=段级标签 + 修正段密度指标，作为 I9 数据质量权重与 I13 恢复段筛选输入。
+- found34 修复参数（2-means close_cmd_max、verified_frames=6、gap_on=0.15、max_stall_width=4.8）作为 I3 状态机初始值候选，在自采回放上重验证后采用。
 
-### 3.3 I1 v2：switch-aware 步骤重接地（深化，不新设 ID）
+### 3.4 I22 升格：官方可信度指标管理
 
-- **完成判定头**（保留 F 的设计）：一维进度坐标 s∈[0,1] + 接触/夹爪事件监督；TabTabTab 的 17%→90% 教训证明这是编排器最大失分点。
-- **新增 switch 检测**：每 0.5 s 编排节拍上，除「当前步骤是否完成」外并列输出「当前步骤是否仍有效」（当前目标物是否仍在手/原位——GUIDER 2.0 的 switch-aware 思想搬到任务侧）：无效→立即重接地（视觉重检测目标→重发修正后的子任务 prompt），不等完成超时。I21 的 `relocate_target` 事件是 switch 检测的外部触发源（视觉快于节拍）。
-- **16 步声明粒度**（I5 联动）：沿用「告知 16 步→0.5 s 重询」的服务声明，使 switch/完成判定的最大盲区 ≤0.5 s + chunk 余量。
-
-### 3.4 I15 v2.1 增量（单任务通道进 slot 策略）
-
-- **triage 与探针迁移**：首 slot 的 6 任务 triage、I3 标定、I21 干扰探针（人为制造 4 类干扰各 1 集）、I22 温度字段检查，全部**优先走不计分单任务通道**（配额确认后）；计分 slot 只留给配对 A/B 与正式 checkpoint 验证。
-- 其余（首集 triage、配对交错 A/B、校准快照、延迟预算表、重跑模板）沿用 F v2；校准快照增记热状态；重跑模板增「热/会话语境」字段。
+- §6 新事实把「延迟稳定性/动作统计规律性」变为官方可信度面 → 新增两个常开监控：**per-step 延迟 EMA + 抖动告警**（p95 漂移 >10% 触发 I20 异常 + 降级梯）、**动作统计异常自检**（NaN/超限/卡死常值 chunk 计数——run_client 校验同款规则服务端常开）。
+- N 端口并发：per-port 队列隔离 + 单后端并发上限（防互锁推高延迟抖动）；I20 日志按 port 分片。
+- 降级梯合规仍挂 E0-15 Q3；延迟预算表增「§6 展示面」行（评分分母之外的隐性收益）。
 
 ## 4. 关键伪代码
 
-### 4.1 I21 异步干扰意图栈（旁路运行，事件上 I11 总线）
+### 4.1 I23 编译式伺服层（编译器 + 核库 + 协议感知环路）
 
 ```python
-class InterfererIntentWorker:
-    """Consumes mirrored obs frames at 2-4 Hz (async thread); publishes IntentEvent.
-    Hot path untouched: the policy server only sees events via I11 bus."""
-    def __init__(self, det, tracker, clf, bus, orchestrator):
-        self.det, self.tracker, self.clf, self.bus = det, tracker, clf, bus
-        self.orch = orchestrator          # provides current subtask + referent
+class ServoCompiler:
+    \"\"\"Slow-brain component: invoked on subtask switch (I1) or I21 relocate events.
+    Compiles the current subtask into a servo program; VSAP-style but with
+    workspace homography instead of a digital twin.\"\"\"
+    def compile(self, subtask, obs, lang) -> ServoProgram:
+        feature = self.pick_feature(subtask, obs)      # owl-det box | HSV blob | kpt template
+        ref     = self.reference(feature, subtask)     # target pixel pose / region / slot prior
+        H       = self.homography_cache.get_or_calibrate(obs)   # one-shot AprilTag desk calib
+        kernel, gains, guard = KERNEL_LIB.match(subtask, lang)  # approach|placement|refinement
+        return ServoProgram(feature, ref, H, kernel, gains, guard,
+                            chunk=2, deadzone_px=6, coast_frames=2)
 
-    def on_frame(self, obs, t):
-        dets   = self.det(obs.head_img, obs.wrist_img)      # hand boxes+keypoints
-        tracks = self.tracker.update(dets, t)
-        target = self.orch.current_referent()               # bbox/pose of task target
-        for tr in tracks:
-            feats = dict(
-                overlap   = iou(tr.box, target.box),
-                closing_v = tr.speed_toward(target),
-                occl      = occlusion_ratio(tr, obs),
-                near_arm  = near_robot_arm(tr, obs.proprio),
-                moves_obj = object_moved_with_hand(tr, self.orch.obj_map))
-            ev = self.clf.step(tr.id, feats)   # v0 rules; v1 TCN+GRU over 3 s window
-            if ev and ev.conf > 0 or ev.kind == "occlude":
-                ev.horizon = extrapolate(tr, dt=0.75)          # 0.5-1 s KF/linear prior
-                self.bus.publish(ev)                           # -> Router (L3)
+class ServoLoop:
+    \"\"\"Protocol-aware loop: runs inside get_action; each call emits a short chunk.
+    Loop period = chunk * dt_exec + call_latency  (target 0.2-0.5 s, swept in E0-23a).\"\"\"
+    def __init__(self, prog, ee_pose_obs, i21_bus, i17_gate):
+        self.prog, self.ee = prog, ee_pose_obs
+        self.vel = np.zeros(3); self.i21, self.i17 = i21_bus, i17_gate
 
-class Router:   # part of I11 control plane; deterministic v0; Tripwire-style interrupts
-    ACTIONS = {"relocate_target": "re_ground_referent",
-               "occlude":         "pause_and_resume",
-               "contact_arm":     "yield_and_resume",
-               "interact_distractor": "track_and_ignore",
-               "none":            "continue"}
+    def act(self, obs) -> np.ndarray:                 # returns ee-pose delta (base frame)
+        feat = self.prog.feature(obs)                 # low-cost extractor (CPU)
+        if feat is None:                              # occlusion -> velocity coasting (<=2 frames)
+            self.coast += 1
+            if self.coast > self.prog.guard.coast_frames: return HOLD
+            return self.vel * GAIN_COAST
+        self.coast = 0
+        e_px  = self.prog.reference.center - feat.center          # pixel error
+        if np.linalg.norm(e_px) < self.prog.deadzone_px: return HOLD
+        e_xy  = self.prog.H @ homog(e_px)             # pixel error -> base-frame xy
+        u     = clip(self.prog.gains.kp * e_xy + self.vel * KD, V_MAX)   # low-gain + damping
+        if self.i17.mid_grasp: return self.i17.latch(u)   # grasp latch overrides servo
+        self.vel = u
+        return u                                      # written into action.*_ee_pose_gripper_base
 
-    def on_event(self, ev, state):
-        if state.wallclock_left < 20 and state.progress_est > 0.7:
-            return "continue_keep_moving"          # don't pause near the finish
-        if state.mid_grasp and ev.kind in ("occlude", "relocate_target"):
-            return "latch_first"                   # I17 grasp latch, then re-route
-        if ev.conf < self.tau[ev.kind]:
-            self.log_only(ev); return "continue"   # uncertain: record, don't interrupt
-        return self.ACTIONS[ev.kind]
-
-    # re_ground_referent: orchestrator re-detects target (KF prior as search seed),
-    # re-emits corrected subtask prompt to the SAME single model (compliance: no
-    # model switching; only prompt/chunk/timing modulation).
+    # placement kernel adds z-band + release gate:
+    #   z_cmd = clamp(band(ref.z_from_calib)), release when width_event and visual_confirm
 ```
 
-### 4.2 I22 热协变量采样器 + 降级梯 + 会话漂移监视 + 分层 A/B
+### 4.2 I21 v2 信念化 L2 + 双阈值路由
 
 ```python
-class ThermalGuard:
-    def __init__(self, lane, ladder, budget_p95=900):
-        self.lane, self.ladder, self.budget = lane, ladder, budget_p95
-    def sample_loop(self):                     # 1 Hz, own thread -> I20 JSONL
-        while serving:
-            m = gpu_metrics(self.lane)         # temp, sm_clock, power, throttle_bits
-            log_i20(t=now(), lane=self.lane, temp=m.temp, clock=m.sm_clock,
-                    power=m.power, throttle=m.throttle_bits)
-            sleep(1.0)
-    def check(self, lat_p95):                  # called from serving telemetry, O(1)
-        if lat_p95 > self.budget or throttled():
-            return self.ladder.next()
-            # primary -> distilled/quantized fallback (E0-15 Q3) ->
-            # extend cached-chunk horizon (same checkpoint, behavioral degrade)
+class BeliefIntentLayer:                            # PATH-style evidence-adaptive update
+    STATES = (\"relocate_target\",\"occlude\",\"contact_arm\",\"interact_distractor\",\"none\")
+    def __init__(self, prior=None): self.p = prior or uniform(self.STATES)
 
-def session_drift_watch(i20_log):              # robot-side proxy (no temp field case)
-    for ep in split_by_reset(i20_log):
-        resid = obs_gripper_width(ep) - cmd_gripper_width(ep)   # per open/close cmd
-        slope  = linreg_slope(resid, ep.t)
-        if abs(slope) > DRIFT_THETA:
-            flag_i20("calib_drift_suspect", ep, context=thermal_context(ep))
-            # -> I20 L3: hardware-fault evidence pack now carries session/thermal ctx
+    def update(self, ev):                            # ev: per-track evidence dict
+        like = likelihood(ev)                        # soft evidence -> categorical likelihood
+        step = ADAPTIVE_STEP(ev.strength)            # evidence-adaptive transition size
+        self.p = normalize((1-step)*self.p + step*like)
+        return self.p
 
-def ab_thermal_adjusted(pairs):                # pairs: interleaved A/B episodes
-    unadjusted = mcnemar(pairs)                # primary (I16 v2 power discipline)
-    strata = stratify(pairs, key=lambda p: (bin(p.session_min, 30), bin(p.gpu_temp, 5)))
-    agreement = {k: sign(mcnemar(v)) for k, v in strata.items()}
-    return report(unadjusted, stratified_direction=agreement,
-                  covariate_coverage=coverage(pairs))
-    # unadjusted stays primary for power; strata only reported for direction sanity
+class Router:                                       # double-threshold; I23 as action executor
+    def on_belief(self, p, state):
+        kind, conf = argmax(p)
+        if conf > 0.7:
+            if state.mid_grasp and kind in (\"occlude\",\"relocate_target\"): return LATCH_FIRST
+            if state.wallclock_left < 20 and state.progress_est > 0.7: return CONTINUE
+            return ACTION[kind]      # relocate->recompile servo ref via I23.compiler
+        if conf > 0.4: return OBSERVE_LOG                       # belief-aware: no hard switch
+        return LOG_ONLY
 ```
 
-### 4.3 I15 v2.1 首 slot（单任务通道优先）
+### 4.3 I19 v2 伪标签检测器 + 段分类
 
 ```python
-def first_slot(slot_minutes, scored_channel, unitask_channel):
-    if unitask_channel.available():            # unscored: zero leaderboard risk
-        probe(unitask_channel, tasks=TRIAGE_TASKS, n_ep=1, tele=TelemetryPolicy)
-        probe(unitask_channel, kind="calibration", calib=I3_snapshot)      # I3 + Dex1 dims
-        probe(unitask_channel, kind="interference", intents=INTENT_TAXONOMY)  # I21 v0 probes
-        probe(unitask_channel, kind="fields", check=["task_id", "motor_temp"])  # E0-6a L0/I22
-    else:
-        first_episode_triage(scored_channel)   # F v2 fallback
-    for task in A_B_TASKS:                     # scored channel: paired-interleaved A/B
-        for ck in ("A","B","B","A","A","B","B","A","A","B"):
-            run(task, ckpt=ck, tele=TelemetryPolicy)     # + thermal covariates auto-logged
-    postflight()                               # calib snapshot + report + video harvest
+def percentile_pseudo_label_detector(ep):
+    \"\"\"Phase-boundary timestamps clustered near integer percentiles => pseudo-label.\"\"\"
+    bounds = phase_boundaries(ep)                    # from engram/supervisor replay
+    pct    = bounds / ep.length * 100
+    hits   = sum(min_dist(pct_b, INTEGERS) < 0.5 for pct_b in pct)
+    return {\"task\": ep.task, \"boundary_pct\": list(pct),
+            \"pseudo_label_score\": hits / max(len(pct), 1)}   # E0-19b: >=7/9 vs found34 list
+
+def shared_control_segments(ep):
+    \"\"\"PATH-inverted segmentation: operator-led vs corrective vs retake.\"\"\"
+    v = speed(ep.ee); a = np.gradient(v)
+    corrective = (np.abs(a) < A_TH) & (np.abs(v) < V_TH) & gripper_active(ep)
+    retake     = stationary(ep, T_QUIET) & relocate_jump(ep)
+    return label_segments(ep, corrective, retake)    # -> I9 quality weights, I13 recovery pool
 ```
 
-## 5. 实验设计与门禁（增量 G）
+### 4.4 I22 per-port 可信度守卫
+
+```python
+class CredibilityGuard:                              # §6: latency stability + action stats
+    def __init__(self, port): self.port, self.ema, self.anom = port, EMA(0.9), StatChecks()
+    def on_response(self, t_invoke, t_return, action):
+        lat = t_return - t_invoke
+        self.ema.push(lat)
+        if lat > P95_BUDGET or self.ema.jitter() > JITTER_TH:
+            flag_i20(\"latency_instability\", port=self.port, lat=lat, ema=self.ema.value())
+            return thermal_ladder.next()             # degrade (E0-15 Q3 pending)
+        if bad := self.anom.check(action):           # NaN / out-of-range / frozen chunk
+            flag_i20(\"action_anomaly\", kind=bad, port=self.port)
+            return SANITIZE_OR_HOLD
+```
+
+## 5. 实验设计与门禁（增量 H）
 
 ### 5.1 新增实验
 
 | 编号 | 内容 | 产出 | 通过标准 |
 |---|---|---|---|
-| **E0-21a**（W2，CPU+1 小卡） | 干扰片段库构建：官方视频抽帧+自采回放+found34 live-flights+合成抠贴 ≥200 段人工标注；手部存在/关键点检测评测 | `interference_bank.parquet` + 检测指标表 | H19：F1 ≥0.85、误报 ≤10%（不达标→纯规则降级版） |
-| **E0-21b**（W2–3） | 4+1 类意图分类：v0 规则 vs v1 TCN+GRU；按干扰原语混淆矩阵 | `intent_clf` + 评测报告 | 分类准确率 ≥75%；`interact_distractor` 误报率 ≤15% |
-| **E0-21c**（W3–4） | 回放配对 A/B：冻结 top-2 checkpoint ± I21 路由；干扰/非干扰分层 | 路由收益报告 | 干扰类进度 +≥5 pt 且非干扰类回退 ≤1 pt；事件延迟 p95 ≤500 ms |
-| **E0-22**（W1，零 GPU） | 24 h serving 副本 soak：GPU 指标-延迟回归；降级梯演练（人为节流）；I20 协变量覆盖审计；4 h 等效回放宽度残差漂移 | 延迟-温度曲线 + 降级梯日志 + 覆盖率表 | H20：防护开启 p95 漂移 ≤10%、不可归因尖峰=0、覆盖 ≥95%、漂移误报 ≤1 次/会话 |
-| **E0-15 缩表**（D1） | 残余 8 问（想法区 §1.6）书面确认；新增问题：降级梯合规、单任务通道配额、干扰协议细节 | 官方答复 + 合规清单 | I21 路由表/I22 降级梯按答复定版 |
-| **首 slot 增项**（E0-6a 合并） | 单任务通道探针（契约/标定/字段/干扰）先行；L0 任务意图裁决；温度字段裁决 | 字段清单 + 探针纪要 | obs 任务 ID/温度字段有无定论；L0 与 I22 真机面按裁决取舍 |
+| **E0-23a**（D4–D5，CPU） | 桌面单应自标定（AprilTag 一次性）+ placement/approach 核在 live-flights 31 集 + 自采回放上的收敛实验；环周期 0.2/0.3/0.5 s 三档扫描；遮挡滑行与死区消融；单目深度分支可行性备忘（仅当 2D z 轴不收敛） | `servo_bank` + 收敛/震荡报告 + 环周期-增益表 | H21：等效工作区误差 ≤15 mm、超调 ≤2 次、三档无发散；z 轴裁决（深度分支启用与否） |
+| **E0-23b**（W2，单任务 slot） | T06 复现（对照 found34 公开 60–100）+ ≥2 个放置类任务扩展（language 模板 + 槽位先验） | T06 slot 报告 + slot 配额纪要 | H21：T06 与扩展任务稳定 ≥80/100；slot 配额/同机性记录（E0-15 Q4 输入） |
+| **E0-23c**（W4，CPU） | 32 任务伺服核适用性审计：官方数据 + live-flights 扫描每任务的 approach/placement/refinement 适配度（特征可得性、参考稳定性、误差可观测性） | 任务-伺服核分配表 + I12 去留建议 | H21：≥20/32 任务至少一核适用；I12 收缩/维持裁决 |
+| **E0-21d**（W2–3，CPU） | 信念化 L2 vs 硬分类消融：live-flights 干扰段 + 自采回放；抖动与准确率双指标 | 消融报告 | H22：抖动降 ≥50% 且 4+1 类准确率 ≥75% 维持 |
+| **E0-19b**（W1，CPU） | 百分位伪标签检测器全 32 任务扫描 + 共享控制段分类（操作者主导/修正/retake）+ 人工抽验 50 段 | 伪标签清单（对表 found34 9 任务）+ 段分类质量报告 | H22：复现 ≥7/9；段分类人工一致率 ≥80% |
+| **首 slot 增项**（并入 E0-6a） | 探针：language 指令鲁棒性（改写/含糊指令下的子任务分解）、目录外键行为（深度/温度键声明）、image_resize 极值、N 端口并发演练 | 探针纪要 + 字段清单 | E0-15 Q8 回执输入；I21 L0 后备触发条件定版 |
 
 ### 5.2 门禁
 
-- **H19（I21）**：如上；E0-21a 不达标则 I21 降级为「手部存在 + ROI 距离」规则版（保留路由表，砍学习头）；E0-21c 不达标则路由只保留 `occlude` 与 `relocate_target` 两类高置信事件。
-- **H20（I22）**：如上；降级梯合规被否→行为参数降级版。
-- H17（I20）/H18（I19）/H15（I17）/H16（I18）/H13'/H14/H11/H12 及 H1–H10 沿用 F/E；H12 pre-flight 增「单任务通道探针」「热协变量字段校验」。
+- **H21（I23）**：E0-23a 不达标→伺服核收缩为「placement 单核 + T06 类任务」；E0-23b 复现困难→按 found34 公开 bug 清单（量纲/槽位标定）排障后重试一次，仍不达→I23 降级为 I1 v2 的重检测组件（保留单应标定资产）。
+- **H22（I21 v2/I19 v2）**：E0-21d 准确率下降→信念化回退硬分类（保留双阈值路由）；E0-19b 复现 <5/9→检测器口径回查，不并入 I9。
+- H19（I21 感知）/H20（I22 soak）/H17/H18/H15/H16/H13'/H11/H12 及 H1–H10 沿用 G/F/E；H12 pre-flight 增「run_client 全链路 + N 端口并发 + §6 延迟自检 + run_client 校验规则服务端常开」。
 
-## 6. 资源、许可与时间表（增量 G）
+## 6. 资源、许可与时间表（增量 H）
 
 | 项目 | 需求 | 说明 |
 |---|---|---|
-| 数据 | 官方评测视频（I20 回收管道输入，其他队伍的干扰集亦可作手部检测域数据——公开视频，E0-15 确认后使用）；自采回放；found34 live-flights（原库为准）；EgoREACH 类自我中心手姿（预训练资源）；32 任务 parquet（E0-19 只读） | 干扰片段标注 2 人日/200 段；合成抠贴脚本 1 天 |
-| 计算 | I21 感知旁路：2–4 Hz 小模型，1 张小卡或 CPU（8 lane × 1 worker）；I22 零 GPU；I1 v2 标注/训练 1 卡 2–3 天 | 热路径零增量；旁路事件延迟 p95 ≤500 ms |
-| 许可 | 服务端会话状态（lane+episode 计数）为我方自产；评测观测仅用于运行时决策（训练用途仍挂 E0-15）；降级梯合规单独确认 | 全部路由不切换模型（单模型规则） |
-| 时间 | D1 E0-15 缩表 8 问 + I18 契约；D2 I20 wrapper（schema 含热/会话字段）；D3 L2 + 首 slot 预约（问询单通道）；D4–D5 E0-19 + E0-13；W1 E0-20 dry-run + E0-22 soak + I16 v2 + I17 v0；W2 E0-6a（通道探针先行）+ E0-9 初筛 + E0-21a；W2–3 E0-21b + I21 v0 + I1 v2 + I11；W4 E0-21c + I8/I13（I19 产物）+ I21 v1（若过门禁） | 每步门禁见 §5 |
+| 数据 | 官方 32 任务 parquet（E0-19b/E0-23c 只读）；live-flights 31 集（原库 palontologist）；自采回放；HubEgo-100K（候选，E0-9 决策点；CC BY 4.0）；AprilTag 标定物（自备） | E0-23a 标注 1 人日（收敛判定）；E0-19b 抽验 1 人日 |
+| 计算 | I23 伺服核/标定/回放：CPU（伺服特征提取 CPU 级）；I21 感知旁路 1 小卡；I22 零 GPU；I1 v2 训练 1 卡 2–3 天（沿用 G） | 伺服环热路径仅图像特征提取（轻量检测/色块），<5 ms/次 |
+| 许可 | 伺服层=单模型系统内部组件（合规自证写入口径）；评测观测仅运行时使用（训练用途仍挂 E0-15 Q2）；found34 代码参照=MIT（模型/代码许可核对进 D1） | N 端口状态隔离方案入 I20 部署文档 |
+| 时间 | D1 E0-15（8 问）+ 许可核对 + I18 契约；D2 I20 wrapper（per-port 分片）+ CredibilityGuard；D3 run_client/N 端口演练 + 单应标定脚本；D4–D5 E0-23a + E0-19b；W1 E0-20 dry-run + E0-22 soak + I16 v2 回放器 + I17 v0；W2 E0-6a 探针 + E0-23b T06 slot + E0-21a；W2–3 I23 placement 核 + I21 v2 + I1 v2 + I11 契约；W4 E0-23c + E0-21c/d + I8/I13 → I9 后台 | 门禁见 §5 |
 
-## 7. 风险登记（增量 G）
+## 7. 风险登记（增量 H）
 
 | 风险 | 影响 | 应对 |
 |---|---|---|
-| 干扰协议与 4 原语假设不符（干扰者不露手/只推机器人） | I21 感知层失效 | 路由表按原语设计但允许 E0-15 答复后重排；I8 本体反射保底；官方视频先期核查干扰实况 |
-| 手部检测域差距（G1 相机/光照） | F1 不达标 | 官方视频+自采+合成增广微调；v0 规则兜底；EgoREACH 预训练 |
-| 误暂停浪费墙钟（180 s 上限） | 得不偿失 | 置信门+预算检查+关键动作保护；只对 `occlude`/`relocate_target` 高置信事件中断 |
-| fallback 切换被判「多模型混用」 | I22 降级梯失效 | E0-15 问题 3 书面确认；备选=同 checkpoint 行为参数降级（步数/分辨率/缓存延长） |
-| obs 无温度字段 | I22 真机面弱化 | 宽度残差漂移/会话时长/调用数代理（已设计）；相关性口径不升因果 |
-| 热协变量与延迟的混杂解释 | 统计面误用 | 分层只报方向一致性，不作功效声明；未调整 McNemar 保持主口径 |
-| 手部检测训练用了他人评测视频 | 合规争议 | 公开视频用于通用手部检测属标准做法，但先过 E0-15；默认先只用自采+合成 |
-| 手册修订（委员会保留修订权） | 规则基线漂移 | 规则变更监控进每轮例行核查；本轮已读内容标注检索日期 |
-| 镜像库（21givenchy）数据完整性 | 数据污染 | 一律以 palontologist 原库为引用与下载源 |
-| I21 事件与 I1 节拍/17 门控时序冲突 | 打断风暴 | 下轮接口定版（想法区 §6.4）：优先级 hold > switch > continue；打断后状态恢复语义 |
+| 0.2–0.5s 环周期伺服震荡（VSAP 毫秒环退化） | 修正变抖动、动作统计恶化（§6 可信度反噬） | E0-23a 三档扫描先行；低增益+死区+速度滑行；抖动进 CredibilityGuard 告警 |
+| 伺服特征跨任务泛化失败（HSV/检测框在未见物品上漂移） | I23 覆盖不足 | 编译层按任务选特征器（库化）；E0-23c 覆盖审计；未见物品场景回退 I1 重检测 |
+| found34 先发推进 task-agnostic 伺服 | 差异化窗口收窄 | 我方差异=编译层+总线集成+干扰联动（found34 无干扰感知）；盯其 PROGRESS 更新节奏 |
+| 桌面单应标定在评测现场不可操作（标定物受限/桌面反光） | 2.5D 主线受阻 | 标定在自采/回放期完成并持久化；评测日免标定模式（用已知槽位先验）；E0-23a 记录标定物敏感性 |
+| N 端口并发状态串扰/延迟互锁 | §6 可信度受损+成绩失真 | 端口进程隔离+队列上限；I20 per-port 分片；并发演练进 pre-flight |
+| 信念化引入路由延迟（软更新滞后） | 干扰响应变慢 | 双阈值（>0.7 才动作）；evidence-adaptive 步长上界；E0-21d 事件延迟口径保留 p95 ≤500 ms |
+| 伪标签检测器口径与 found34 不一致 | 对表失败误判 | 盲扫后对表；差异逐任务归因（阈值/相位定义）；不并入 I9 直至复现 ≥7/9 |
+| language 指令含糊/改写导致编译错误 | 伺服程序错配 | 编译层输出带自检（特征存在性+参考可达性）；失败→回退 I1 编排器纯重询模式 |
+| 降级梯合规（E0-15 Q3 未决） | I22 降级路径违规风险 | 备选=同 checkpoint 行为参数降级；书面确认前不部署 fallback 切换 |
+| 规则修订（委员会保留修订权） | 基线漂移 | 每轮例行核查；本轮全部事实标注检索日期 |
+| TabTabTab 口径老化（2026-12-30 直读） | 基线数字漂移 | runs.html/leaderboard 上线后以官方评测视频/数字重校；G 轮数字均带日期标注 |
 
 ## 8. 本轮押注（一句话）
 
-**本轮最值得押注的创新点：I21「干扰意图感知与响应路由（IIPR）」——人为干扰是手册钉死的 20% episode（每任务 5 类泛化各 2 次）且规则公开预告，却没有任何公开队伍建过专门的干扰者感知；用异步手部感知（手势识别）+ 4+1 类意图分类（意图识别）+ Tripwire 式自编程断点把「干扰=整集归零」改写为「重接地/暂停-恢复/锁存续作」，三个部件（断点 2611.27182 / 意图切换 2611.39597 / 意图-执行解耦 2612.20185）均已被 2026 年 11–12 月文献分别验证，剩下的是集成工程；I22 热-时序漂移管理（延迟是分数项 + i.i.d. 假设 + 故障归因三重动机）是同期零 GPU 的保险单。**
+**本轮最值得押注的创新点：I23「编译式视觉伺服层（CVS）」——found34 用 T06 特化伺服实证了闭环把精放置从 0 分修到 60–100 并把任务无关泛化自列为最高杠杆，TabTabTab 的完成判定修复是同一缺口的大模型版补丁，而官方 ee 位姿动作空间、`observation.language` 任务指令与可自定的 chunk 长度恰好是伺服层需要的三块基础设施；VSAP（2612.36946）给了「慢脑编译、快环执行」的架构模板，我方以「桌面单应自标定 + 特征库 + 三伺服核 + 0.2–0.5s 协议感知环」落成 CPU 级通用层——先做 E0-23a 回放定增益与 chunk 长度，W2 上 T06 slot 对照 found34 公开基线；同期 I22 因接口 §6（延迟稳定性进官方可信度评估）升格、I3 获 found34 审计的第三方实证、I21 v2 信念化与 I19 v2 伪标签检测器同步推进。**
 <!-- ARTIFACT:END -->
