@@ -1,8 +1,0 @@
-synthetic episodes=2064 tasks=32 eps/task min=22 med=69 max=96
-[phase] boundary P=0.970 R=0.730 F1=0.829 (median F1=0.857)
-[retry:empty_grasp] det=499 gt=499 P=1.000 R=1.000 F1=1.000
-[retry:drop] det=240 gt=240 P=1.000 R=1.000 F1=1.000
-[quality] Spearman(q_hat,q_true)=0.714 Pearson=0.718
-[sampling] task mean quality min=0.662 med=0.757 max=0.792; expected sampled quality sqrt=0.7450 q-sqrt=0.7458 delta=+0.0008; min task weight share 0.0189
-[PTBS] transition windows=107820/336446 (32.047%) -> upweight x5 effective share=70.220%
-[progress] stall AUROC=0.829 stall_frac=14.384%

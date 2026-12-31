@@ -1,0 +1,24 @@
+====================================================================================================================
+HSC-DFV Simulation | humanoid loco-manipulation / shared control | 4 seeds x 60 episodes | human_noise=0.5
+====================================================================================================================
+Method                             Complete    Fall    Viol  Takeover  Intent   Jerk  Trust   Load  Replan  Safety
+------------------------------------------------------------------------------------------------------------------
+B1 DFV-R (no humanoid/shared)         0.400   0.346   0.146     0.000   0.550   2.62  0.666  0.673    8.40    0.55
+B2 HSC w/o Balance Proj               0.737   0.046   0.008     0.158   0.771   2.42  0.901  0.293   13.80    1.10
+B3 HSC w/o Shared (autonomy)          0.671   0.000   0.004     0.000   0.550   1.84  0.828  0.671   14.10    1.35
+B4 HSC w/o Intent Encoder             0.825   0.000   0.013     0.204   0.550   1.99  0.829  0.571   14.35    1.35
+B5 HSC w/o CBF Mediation              0.729   0.000   0.237     0.204   0.766   2.01  0.808  0.402   14.70    0.80
+B6 HSC-DFV Full (ours)                0.846   0.000   0.004     0.179   0.763   2.00  0.907  0.295   14.70    1.35
+
+Ablation deltas vs Full (complete / fall / viol / trust):
+  B1 DFV-R (no humanoid/shared)      dCompl=+0.446 dFall=-0.346 dViol=-0.142 dTrust=+0.241
+  B2 HSC w/o Balance Proj            dCompl=+0.108 dFall=-0.046 dViol=-0.004 dTrust=+0.006
+  B3 HSC w/o Shared (autonomy)       dCompl=+0.175 dFall=+0.000 dViol=+0.000 dTrust=+0.079
+  B4 HSC w/o Intent Encoder          dCompl=+0.021 dFall=+0.000 dViol=-0.008 dTrust=+0.078
+  B5 HSC w/o CBF Mediation           dCompl=+0.117 dFall=+0.000 dViol=-0.233 dTrust=+0.099
+  B6 HSC-DFV Full (ours)             dCompl=+0.000 dFall=+0.000 dViol=+0.000 dTrust=+0.000
+
+Human operator noise robustness (Full vs w/o Shared vs w/o CBF):
+  noise=0.2: Full=0.858 w/oShared=0.671 w/oCBF=0.771 full_fall=0.000 w/oCBF_viol=0.196
+  noise=0.5: Full=0.846 w/oShared=0.671 w/oCBF=0.729 full_fall=0.000 w/oCBF_viol=0.237
+  noise=0.8: Full=0.750 w/oShared=0.679 w/oCBF=0.742 full_fall=0.000 w/oCBF_viol=0.271

@@ -1,0 +1,32 @@
+== GCF-DFV Round-2 deterministic synthetic benchmark ==
+Seed=20261230, episodes/config=600, K_sim=16, gate_tau=0.625
+
+config                        Succ Grasp  Slip Crush PoseF TypeF   Rej Abort  Retr Lat(ms)
+------------------------------------------------------------------------------------------
+B1 DFV-R (R1)                0.280 0.295 0.238 0.382 0.205 0.225 0.000 0.000  0.00    14.5
+B2 DFV-R + GraspHead         0.452 0.468 0.238 0.295 0.067 0.097 0.000 0.000  0.00    16.4
+B3 DFV-R + IsaacCorpus       0.482 0.502 0.197 0.317 0.030 0.073 0.000 0.000  0.00    16.8
+B4 GCF w/o SimGate           0.730 0.760 0.177 0.000 0.030 0.073 0.000 0.000  0.00    17.8
+B5 GCF w/o FC-Projection     0.673 0.700 0.053 0.005 0.017 0.000 0.475 0.225  0.70    15.3
+B6 GCF w/o OnlineID          0.793 0.830 0.025 0.000 0.028 0.000 0.233 0.118  0.37    17.6
+B7 GCF Full                  0.807 0.843 0.025 0.000 0.028 0.000 0.217 0.105  0.33    18.2
+
+[B] Contact barrier sweep by true friction bin (slip/crush rate)
+friction bin                  B1 DFV-R (R1)   B5 GCF w/o FC-Projection                B7 GCF Full
+[0.22,0.40)          slip=0.476 crush=0.373     slip=0.102 crush=0.000     slip=0.042 crush=0.000
+[0.40,0.58)          slip=0.229 crush=0.366     slip=0.069 crush=0.006     slip=0.034 crush=0.000
+[0.58,0.72)          slip=0.121 crush=0.424     slip=0.015 crush=0.000     slip=0.015 crush=0.000
+[0.72,0.86)          slip=0.063 crush=0.370     slip=0.008 crush=0.016     slip=0.000 crush=0.000
+
+[C] Isaac digital-twin gate risk-coverage (single attempt, no retries)
+   tau  coverage  risk_accepted  reject_rate
+ 0.350     0.805          0.068        0.195
+ 0.500     0.803          0.066        0.197
+ 0.625     0.783          0.053        0.217
+ 0.750     0.762          0.037        0.238
+ 0.875     0.665          0.023        0.335
+
+[D] Sim-to-real contact gap (same policy; digital-twin bias sweep)
+  real executed grasp success = 0.760
+  uncalibrated       sim_grasp=0.786 gap=0.026
+  isaac-calibrated   sim_grasp=0.754 gap=0.006

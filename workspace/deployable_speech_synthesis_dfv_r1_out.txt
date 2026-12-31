@@ -1,0 +1,34 @@
+== 1. Streaming synthesis latency-quality deployment proxy ==
+| config | p50ms | p95ms | miss% | qual | err% | viol% | comp% | fb% |
+|---|---|---|---|---|---|---|---|---|
+| raw_fixed_m | 86.1 | 103.3 | 8.06 | 0.856 | 8.19 | 3.12 | 84.84 | 0.0 |
+| fixed_mid+verify | 86.0 | 103.0 | 21.50 | 0.852 | 0.62 | 0.22 | 78.08 | 9.5 |
+| adaptive_no_cache | 91.6 | 233.8 | 3.05 | 0.866 | 0.62 | 0.22 | 96.34 | 9.5 |
+| adaptive_no_verify | 141.5 | 232.3 | 11.59 | 0.910 | 4.66 | 0.71 | 84.88 | 0.0 |
+| full | 83.7 | 232.9 | 2.65 | 0.892 | 0.57 | 0.16 | 96.80 | 5.1 |
+
+== 2. Finite-sample deployment certificate ==
+zero-failure n for eps=0.010, delta=0.05: 299
+zero-failure n for eps=0.005, delta=0.05: 598
+observations k=0, n=299: CP95 upper = 0.0100
+observations k=3, n=500: CP95 upper = 0.0154
+observations k=8, n=500: CP95 upper = 0.0287
+
+== 3. Sequential canary certification ==
+p_true=0.004: mean_steps=121.1, p95=234.0, outcomes={'certify_safe': 0.993, 'reject_safe': 0.007, 'inconclusive': 0.0}
+p_true=0.010: mean_steps=168.2, p95=372.0, outcomes={'certify_safe': 0.948, 'reject_safe': 0.052, 'inconclusive': 0.0}
+p_true=0.040: mean_steps=119.2, p95=317.0, outcomes={'certify_safe': 0.053, 'reject_safe': 0.947, 'inconclusive': 0.0}
+
+== 4. Canary good vs regressed model ==
+good: mean_steps=119.9, p95=188.0, certify=0.993, reject=0.007
+regressed: mean_steps=106.3, p95=289.3, certify=0.023, reject=0.977
+
+== 5. Drift detection and adapter re-certification ==
+{'n': 2500, 'base_k': 11, 'base_upper': 0.007272506824553136, 'drift_k': 86, 'drift_upper': 0.041015856104871226, 'adapt_k': 13, 'adapt_upper': 0.008254745656541676, 'drift_detected': True, 'adapter_promoted': True}
+
+== 6. Tail compute/RTF ==
+raw_fixed_m: serving_p95=103.3ms, rtf_p95=0.083
+fixed_mid+verify: serving_p95=119.7ms, rtf_p95=0.092
+adaptive_no_cache: serving_p95=249.7ms, rtf_p95=0.120
+adaptive_no_verify: serving_p95=232.3ms, rtf_p95=0.121
+full: serving_p95=248.8ms, rtf_p95=0.120

@@ -1,0 +1,16 @@
+=== EcoGO mechanism simulation (20 seeds, 400 tasks/seed) ===
+method	success	multi_step_success	retrieval_precision	safety_violations_per_1000	license_compliance	accepted_count	accepted_precision	mean_selected_true_quality	latency_ms
+DFV-R (base only)	0.517	0.423	0.000	0.0	1.000	0.0	0.000	0.000	0.0
+EcoGO w/o Curation	0.581	0.451	0.623	58.0	0.835	300.0	0.474	0.790	0.8
+EcoGO w/o License/Safety	0.690	0.591	0.770	45.8	0.859	188.9	0.737	0.916	0.8
+EcoGO w/o Composition	0.577	0.366	0.983	0.0	1.000	147.2	0.949	0.919	0.4
+EcoGO Oracle	0.692	0.595	0.940	0.0	1.000	233.6	0.608	0.905	0.8
+EcoGO Full	0.691	0.595	0.973	0.0	1.000	146.6	0.946	0.913	0.8
+
+=== Ecosystem scaling (EcoGO Full vs DFV-R base, 10 seeds) ===
+n_skills	full_success	base_success	accepted_count	accepted_precision	safety_violations_per_1000
+40	0.541	0.507	18.9	0.967	0.0
+80	0.565	0.507	40.1	0.951	0.0
+160	0.621	0.507	80.7	0.948	0.0
+320	0.692	0.507	159.0	0.946	0.0
+640	0.769	0.507	309.4	0.949	0.0

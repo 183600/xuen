@@ -1,0 +1,22 @@
+==============================================================================
+Thermo-Credit Flow (TCF) 仿真: 热管理 + 步骤分
+==============================================================================
+演示样本: 1970 chunks | 专家热安全完成率: 0.689
+训练两个流匹配主干: uniform 加权 vs step-credit 加权 ...
+训练完成，用时 10.8s
+
+config                 Succ   Comp StepScr SafeScr   Viol  Fault  PeakT   Jerk   Trig   Hit  Steps
+B1_DFV_R8             0.717  0.993   0.850   0.770  0.094  0.017   73.4  0.106   0.00  0.00   31.1
+B2_Thermal            0.678  0.994   0.851   0.851  0.000  0.000   72.0  0.102   0.00  0.00   31.4
+B3_StepCredit         0.850  0.996   0.930   0.822  0.117  0.022   74.3  0.075   0.53  0.11   30.1
+B4_TCF_Full           0.878  0.997   0.926   0.926  0.000  0.000   72.4  0.073   0.53  0.11   30.5
+B5_TCF_Unweighted     0.878  0.997   0.923   0.923  0.000  0.000   72.2  0.073   0.54  0.12   30.7
+
+引导额外评估量 (per-episode token cost proxy):
+  B1_DFV_R8            extra_evals=0.0  success=0.717  step_score=0.850
+  B2_Thermal           extra_evals=130.2  success=0.678  step_score=0.851
+  B3_StepCredit        extra_evals=136.2  success=0.850  step_score=0.930
+  B4_TCF_Full          extra_evals=138.4  success=0.878  step_score=0.926
+  B5_TCF_Unweighted    extra_evals=139.7  success=0.878  step_score=0.923
+
+总用时 18.6s

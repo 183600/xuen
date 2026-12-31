@@ -1,0 +1,21 @@
+[data] train contexts=260, tau dim=20
+[norm] tau_scale=1.109, q_scale=0.303
+[train] done in 5.6s
+
+=== 对照实验 (5 held-out tasks x 14 episodes) ===
+DFV(R8) kin-flow+PID     | succ=0.14 err=0.224 jerk=0.10 NFE=40 mem_hit=0.00 writes=0.0 wall=0.2s
+TMF w/o Memory           | succ=0.39 err=0.179 jerk=0.01 NFE=40 mem_hit=0.00 writes=0.0 wall=0.2s
+TMF w/o SurpriseGate     | succ=0.40 err=0.132 jerk=0.01 NFE=10 mem_hit=0.86 writes=14.0 wall=0.1s
+TMF w/o AdaptiveImp      | succ=0.40 err=0.169 jerk=0.01 NFE=28 mem_hit=0.31 writes=8.8 wall=0.2s
+TMF Full                 | succ=0.93 err=0.054 jerk=0.02 NFE=10 mem_hit=0.78 writes=2.0 wall=0.1s
+
+Per-task success:
+  DFV(R8) kin-flow+PID    : 0.07 0.00 0.00 0.14 0.50
+  TMF w/o Memory          : 0.93 1.00 0.00 0.00 0.00
+  TMF w/o SurpriseGate    : 1.00 1.00 0.00 0.00 0.00
+  TMF w/o AdaptiveImp     : 1.00 1.00 0.00 0.00 0.00
+  TMF Full                : 0.93 0.93 0.93 0.93 0.93
+
+=== 单任务记忆检索曲线 ===
+final_err: 0.047 0.311 0.042 0.052 0.041 0.040 0.038 0.039 0.039 0.041
+NFE      : 40 8 8 8 8 8 8 8 8 8

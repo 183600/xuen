@@ -1,0 +1,73 @@
+{
+  "single_arm": {
+    "none": {
+      "success_rate": 0.12833333333333335,
+      "ece": 0.025312944859295805,
+      "mean_pred": 0.1267360080628854,
+      "calib_motions": 0.0,
+      "calib_events": 0.0,
+      "time_to_90": null,
+      "recovery_steps": null,
+      "post_shock_success": 0.06799999999999999
+    },
+    "offline": {
+      "success_rate": 0.5813333333333334,
+      "ece": 0.4184451757238737,
+      "mean_pred": 0.9997785090572071,
+      "calib_motions": 0.0,
+      "calib_events": 0.0,
+      "time_to_90": 25.0,
+      "recovery_steps": null,
+      "post_shock_success": 0.2
+    },
+    "prop": {
+      "success_rate": 0.5813333333333334,
+      "ece": 0.16643229097006995,
+      "mean_pred": 0.7111378346795315,
+      "calib_motions": 0.0,
+      "calib_events": 0.0,
+      "time_to_90": 25.0,
+      "recovery_steps": null,
+      "post_shock_success": 0.2
+    },
+    "full": {
+      "success_rate": 0.9550000000000001,
+      "ece": 0.021461519909104405,
+      "mean_pred": 0.9722817952554266,
+      "calib_motions": 28.8,
+      "calib_events": 3.6,
+      "time_to_90": 25.0,
+      "recovery_steps": 75.0,
+      "post_shock_success": 0.9233333333333335
+    }
+  },
+  "scheduling": {
+    "random": {
+      "mean_success": 0.9369861921364026,
+      "final_success": 0.9998222876049521,
+      "motion_counts": [
+        292.8,
+        336.0,
+        331.2
+      ]
+    },
+    "round_robin": {
+      "mean_success": 0.9369618872172121,
+      "final_success": 0.9998222899859792,
+      "motion_counts": [
+        320.0,
+        320.0,
+        320.0
+      ]
+    },
+    "gain_per_cost": {
+      "mean_success": 0.9545982445023589,
+      "final_success": 0.9998222900620697,
+      "motion_counts": [
+        480.0,
+        56.0,
+        424.0
+      ]
+    }
+  }
+}

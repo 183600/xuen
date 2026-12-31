@@ -1,0 +1,40 @@
+=== Gap estimation calibration (true -> est) ===
+  low  : true=0.10 est=0.098 err=0.002
+  mid  : true=0.22 est=0.221 err=0.001
+  high : true=0.38 est=0.381 err=0.001
+
+=== Main results across sim-to-real gaps ===
+
+-- gap=low (0.1) --
+method            success  violation  fallback  p95_lat
+random              0.487      0.700     0.000    12.88
+cfv_r3              0.768      0.723     0.000    14.24
+s2r_no_cbf          0.742      0.727     0.000    14.52
+s2r_no_dr           0.700      0.237     0.497    14.73
+s2r_no_calib        0.725      0.240     0.558    14.73
+s2r_full            0.752      0.060     0.765    14.82
+s2r_overcon         0.760      0.063     0.770    14.83
+
+-- gap=mid (0.22) --
+method            success  violation  fallback  p95_lat
+random              0.475      0.708     0.000    12.89
+cfv_r3              0.697      0.775     0.000    14.33
+s2r_no_cbf          0.713      0.703     0.000    14.52
+s2r_no_dr           0.727      0.258     0.482    14.81
+s2r_no_calib        0.727      0.300     0.550    14.74
+s2r_full            0.758      0.048     0.812    14.79
+s2r_overcon         0.737      0.043     0.807    14.90
+
+-- gap=high (0.38) --
+method            success  violation  fallback  p95_lat
+random              0.427      0.728     0.000    12.76
+cfv_r3              0.700      0.755     0.000    14.22
+s2r_no_cbf          0.708      0.782     0.000    14.47
+s2r_no_dr           0.703      0.297     0.517    14.99
+s2r_no_calib        0.733      0.323     0.545    14.81
+s2r_full            0.772      0.050     0.830    14.84
+s2r_overcon         0.752      0.058     0.825    14.91
+
+=== Ablation at mid gap ===
+CFV-SR(R3)   -> violation=0.777, success=0.698
+SSV-SR full  -> violation=0.062, success=0.742

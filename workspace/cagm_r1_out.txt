@@ -1,0 +1,60 @@
+================================================================================================
+CA-GM (Round 1): Culture-Adaptive Generalist Manipulation -- deterministic proxy simulation
+================================================================================================
+seed=20261230 | cultures=5 | dims=6 | hard constraints: proxemics>=0.32, pace<=0.92
+
+[1] Cross-culture evaluation (5 cultures x 48 users x 20 tasks)
+Method                               Succ   Norm  WorstC  WorstU  SafeV  Clar  Regret  Lat(ms)
+----------------------------------------------------------------------------------------------
+Monolithic VLA (C0-only)            0.578  0.414   0.075   0.032  0.000 0.000   0.301    13.40
+Culture-blind VLA                   0.704  0.430   0.203   0.103  0.000 0.000   0.255    13.40
+Stereotype (group-label rule)       0.882  0.664   0.741   0.708  0.000 0.000   0.157    13.90
+CA-GM w/o Safety Shield             0.944  0.828   0.823   0.796  0.232 0.284   0.085    13.91
+CA-GM w/o Clarification             0.926  0.748   0.795   0.766  0.000 0.000   0.116    14.10
+CA-GM w/o Meta-prior                0.937  0.821   0.805   0.779  0.000 0.464   0.091    14.61
+CA-GM w/o Universal Layer           0.918  0.662   0.796   0.760  0.246 0.287   0.162    14.42
+CA-GM Full (proposed)               0.943  0.826   0.814   0.781  0.000 0.305   0.089    14.44
+
+[2] Per-culture norm compliance (C0..C4)
+Method                                  C0      C1      C2      C3      C4
+--------------------------------------------------------------------------
+Monolithic VLA (C0-only)             0.715   0.174   0.402   0.131   0.648
+Culture-blind VLA                    0.390   0.474   0.597   0.325   0.366
+Stereotype (group-label rule)        0.666   0.663   0.660   0.686   0.645
+CA-GM w/o Safety Shield              0.841   0.836   0.767   0.846   0.850
+CA-GM w/o Clarification              0.764   0.734   0.710   0.778   0.751
+CA-GM w/o Meta-prior                 0.846   0.800   0.771   0.850   0.838
+CA-GM w/o Universal Layer            0.679   0.679   0.630   0.673   0.648
+CA-GM Full (proposed)                0.855   0.829   0.775   0.813   0.860
+
+[3] Adaptation curve: regret on first 5 tasks vs last 5 tasks
+  CA-GM Full (proposed)            early_err=0.110  late_err=0.076
+  CA-GM w/o Meta-prior             early_err=0.107  late_err=0.081
+  CA-GM w/o Clarification          early_err=0.142  late_err=0.101
+
+[4] Unseen-culture few-shot stress (hold out C4, adapt from 4 feedback shots)
+Method                              UnseenErr
+-----------------------------------------------
+Monolithic VLA (C0-only)                0.872
+Culture-blind VLA                       1.494
+Stereotype (group-label rule)           0.467
+CA-GM w/o Safety Shield                 0.245
+CA-GM w/o Clarification                 0.281
+CA-GM w/o Meta-prior                    0.270
+CA-GM w/o Universal Layer               0.275
+CA-GM Full (proposed)                   0.277
+
+[5] Cross-embodiment zero-shot success (E0..E3), CA-GM Full vs w/o Universal Layer
+Method                                  E0      E1      E2      E3   Mean
+--------------------------------------------------------------------------------
+CA-GM Full (proposed)                0.962   0.967   0.878   0.964   0.943
+CA-GM w/o Universal Layer            0.968   0.925   0.844   0.935   0.918
+
+[Key takeaways]
+  - Full CA-GM: success=0.943, norm compliance=0.826, worst-culture=0.814
+  - Full safety violations=0.000 vs w/o shield=0.232
+  - Stereotype worst-user=0.708 vs Full worst-user=0.781
+  - Clarification rate=0.305, compliance=0.826 (w/o clarification=0.748)
+  - Universal layer lifts mean cross-embodiment success: 0.943 vs 0.918
+  - Full latency=14.44 ms
+XUEN_EOF

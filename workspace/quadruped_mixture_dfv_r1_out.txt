@@ -1,0 +1,84 @@
+====================================================================================================
+Quadruped Data-Mixture-law Roadmap DFV (DFV-QM, Round 1)
+====================================================================================================
+seed=20261230 | deadline=15.0ms | top-k=2 | tau=0.1 | domains=6: ('flat_sim', 'rough_sim', 'stairs_sim', 'real_proprio', 'real_vision', 'recovery')
+mixture floors: stairs_sim>=0.10, real_proprio>=0.10, recovery>=0.10
+
+[1] Mixture-scaling-law fit (noisy synthetic probes, 1600 points/metric)
+Metric           eps     a_N     b_D     c_M     d_E  BaseMAE  MixMAE(logA)   MixR2
+Zero-Shot     0.0103  0.1695  0.5589  0.0598  0.0501   0.0013        0.0490  0.9087
+Cross-Emb     0.0070  0.2481  0.5318  0.0997  0.1308   0.0013        0.0490  0.9087
+Dyn-Avoid     0.0048  0.1443  0.4059  0.0352  0.0454   0.0013        0.0490  0.9087
+Usability     0.0055  0.1670  0.4654  0.0802  0.0650   0.0013        0.0490  0.9087
+  Overall base MAE=0.0013, min base R2=0.9982; mixture logA MAE=0.0490, min R2=0.9087
+
+[2] Same data budget, different mixing ratio (state N=128,D=128,M=12,E=4)
+Mixture                    Zero  Cross    Dyn   Usab    Avg   Fall    Gap KL(π||u)
+----------------------------------------------------------------------------------
+uniform                   0.770  0.712  0.830  0.785  0.774  0.123  0.123    0.000
+zero-heavy                0.786  0.708  0.809  0.790  0.773  0.137  0.123    0.260
+dynamic-heavy             0.756  0.706  0.842  0.778  0.770  0.104  0.130    0.152
+nl-optimal(stage S3)      0.773  0.720  0.827  0.791  0.778  0.136  0.109    0.203
+  optimal S3-target mixture π* = flat_sim=0.05 rough_sim=0.12 stairs_sim=0.10 real_proprio=0.37 real_vision=0.26 recovery=0.10
+
+[3] Roadmap scheduling comparison (same outer roadmap, different mixture policy)
+Allocation                         Cost  MixC Stage   Zero  Cross    Dyn   Usab   Fall    Gap     Lat  H(π) Reached
+-------------------------------------------------------------------------------------------------------------------
+DFV-QM Full (adaptive+floor)      206.8   0.7  4.00  0.857  0.853  0.910  0.882  0.036  0.033  10.74ms  1.03 Y/Y/Y/Y
+w/o Mixture (uniform π)           215.2   0.0  4.00  0.867  0.840  0.909  0.881  0.010  0.033  10.94ms  1.79 Y/Y/Y/Y
+w/o Roadmap (uniform alloc)       250.3   0.0  4.00  0.865  0.841  0.908  0.881  0.024  0.053  12.57ms  1.79 Y/Y/Y/Y
+Static S3-oracle π (no adapt)     206.2   0.0  4.00  0.862  0.848  0.908  0.881  0.029  0.033  10.74ms  1.46 Y/Y/Y/Y
+Zero-only mixture (blind)         300.4   0.6  2.00  0.894  0.835  0.887  0.892  0.017  0.075  11.18ms  0.94 Y/Y/N/N
+Loss-greedy (no trust)            207.0   0.9  4.00  0.856  0.853  0.910  0.882  0.036  0.033  10.74ms  0.98 Y/Y/Y/Y
+w/o safety floor                  326.3   1.6  2.00  0.891  0.860  0.903  0.909  0.153  0.053  11.82ms  0.07 Y/Y/N/N
+Random mixture (40 seeds)         253.4   0.0  4.00  0.869  0.842  0.912  0.885  0.010  0.040  10.72ms  1.51 4/4 in 100%
+
+  Full final state: N=356, D=1458, M=24, E=12, total cost=206.8 (mixture curation=0.7)
+  Milestone costs: S0 Simulation=5.9, S1 Flat-Real=32.5, S2 Rough-Stairs=109.3, S3 Open-World=206.8
+  Final adaptive mixture π: flat_sim=0.009 rough_sim=0.008 stairs_sim=0.100 real_proprio=0.100 real_vision=0.683 recovery=0.100
+  Milestone mixture π:
+    S0 Simulation    flat_sim=0.23 rough_sim=0.23 stairs_sim=0.10 real_proprio=0.10 real_vision=0.23 recovery=0.10
+    S1 Flat-Real     flat_sim=0.24 rough_sim=0.22 stairs_sim=0.10 real_proprio=0.10 real_vision=0.24 recovery=0.10
+    S2 Rough-Stairs  flat_sim=0.27 rough_sim=0.04 stairs_sim=0.10 real_proprio=0.10 real_vision=0.40 recovery=0.10
+    S3 Open-World    flat_sim=0.01 rough_sim=0.01 stairs_sim=0.10 real_proprio=0.10 real_vision=0.68 recovery=0.10
+  Quadruped safety: fall_rate=0.036, slip_rate=0.066, sim2real_gap=0.033, terrain_recall=0.961, real_fraction=0.783
+
+[4] Ablations at Full final state
+  Mixture drift trajectory: early=[0.23 0.23 0.1  0.1  0.23 0.1 ] -> mid=[0.27 0.08 0.1  0.1  0.35 0.1 ] -> final=[0.01 0.01 0.1  0.1  0.68 0.1 ]
+Variant                              Zero  Cross    Dyn   Usab   Fall   Slip    Gap  Lat(ms)  DL-ok
+---------------------------------------------------------------------------------------------------
+DFV-SR (prev baseline, uniform)     0.770  0.712  0.830  0.785  0.123  0.130  0.123     8.80   True
+DFV-QM Full                         0.857  0.853  0.910  0.882  0.036  0.066  0.033    10.74   True
+w/o adaptive mixture (uniform)      0.866  0.837  0.908  0.880  0.010  0.046  0.033    10.74   True
+w/o roadmap (uniform alloc)         0.865  0.841  0.908  0.881  0.024  0.061  0.053    12.57   True
+w/o safety floor                    0.891  0.860  0.903  0.909  0.153  0.030  0.053    11.82   True
+w/o trust region (loss-greedy)      0.856  0.853  0.910  0.882  0.036  0.066  0.033    10.74   True
+w/o real data                       0.868  0.823  0.906  0.872  0.009  0.098  0.140    10.74   True
+w/o MoFE (dense experts)            0.857  0.853  0.910  0.882  0.036  0.066  0.033    15.67  False
+w/o adapters (E=1)                  0.820  0.758  0.877  0.835  0.036  0.066  0.033    10.74   True
+
+[5] Scale-dependent optimal mixture (stage-agnostic weights, N=256,M=24,E=8)
+    D  Entropy  AvgOpt  AvgUni   Cross     Dyn   Fall  pi* (flat,rough,stairs,prop,vis,reco)
+--------------------------------------------------------------------------------------------------------------------
+   64    1.561   0.773   0.769   0.726   0.816  0.149  0.05 0.12 0.10 0.40 0.24 0.10
+  128    1.544   0.803   0.799   0.760   0.843  0.137  0.04 0.10 0.10 0.38 0.28 0.10
+  256    1.534   0.827   0.823   0.788   0.865  0.116  0.03 0.10 0.10 0.36 0.31 0.10
+  512    1.529   0.846   0.843   0.809   0.883  0.085  0.03 0.09 0.10 0.33 0.34 0.10
+ 1024    1.529   0.861   0.858   0.827   0.897  0.047  0.03 0.09 0.10 0.30 0.37 0.10
+ 2048    1.531   0.874   0.871   0.840   0.908  0.015  0.04 0.10 0.10 0.28 0.39 0.10
+
+[6] Continual learning with new quadruped morphology (5 sequential tasks)
+Method                                AvgForget  FinalForget  FinalRetain  AdaptSteps
+--------------------------------------------------------------------------------------
+DFV-QM Full (mixture+replay)             0.0199       0.0401       0.9599          60
+w/o Mixture-aware replay                 0.0861       0.1689       0.8311          60
+w/o Replay (adapters only)               0.1266       0.2491       0.7509          60
+w/o Modular (monolithic+replay)          0.1022       0.2020       0.7980         250
+Monolithic no Replay                     0.2501       0.4928       0.5072         250
+
+[Key takeaways]
+  - Mixture law identifiable: base MAE=0.0013, min R2=0.9982; mixture logA MAE=0.0490, min R2=0.9087
+  - Same data budget, mixture changes avg success 0.770->0.778
+  - Full DFV-QM reaches 4/4 at cost 206.8; uniform mixture reaches 4/4@cost 215.2; uniform-alloc (no roadmap) 4/4@cost 250.3
+  - Full zero/cross/dyn/usab = 0.857/0.853/0.910/0.882; latency=10.74ms; fall=0.036; sim2real gap=0.033
+  - w/o safety floor fall=0.153 (gate S3=0.04); w/o trust region mixture entropy=0.98 vs full=1.03

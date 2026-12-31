@@ -1,0 +1,20 @@
+FuseRep (Round 1): Calibrated Sensor Fusion + Reproduction-Anchored Evaluation
+Calibration: Td=0.50 Tr=0.40 tau=0.25 alpha=1.50 | worlds=14x14 eval_seeds=120 repro_seeds=800
+
+[RAE] Baseline reproduction certification (pair of independent runs)
+Reference: succ=0.200 iou=0.649 ece=0.055 | Repro: succ=0.220 iou=0.651 ece=0.055
+Reproduction gap rho_succ=+0.0200 90%CI[-0.0070,+0.0470] equiv=True (delta=0.06)
+Reproduction gap rho_iou =+0.0022 90%CI[-0.0026,+0.0071] equiv=True (delta=0.03)
+
+[CEF] Main comparison on paired world seeds
+Method                                   Succ   Coll  Steps    IoU    ECE  Probe      ms
+B1 DFV depth-only (reproduced)          0.217  0.783   10.8  0.651  0.056   0.00    3.08
+B2 Naive equal-weight fusion            0.858  0.142   21.2  0.861  0.163   0.00    5.82
+B3 Precision fusion (uncalibrated)      1.000  0.000   23.3  0.892  0.152   0.00    9.86
+B4 FuseRep Full (CEF + RAE)             0.983  0.000   22.6  0.918  0.021   1.98   16.69
+
+[RAE] Certified effects of FuseRep over reproduced DFV depth baseline
+Delta success = +0.767 95%CI[+0.692,+0.833]
+Delta IoU     = +0.267 95%CI[+0.251,+0.283]
+Delta collision reduction = +0.783 95%CI[+0.708,+0.850]
+Verdict: baseline certified=True; effect certified positive=True

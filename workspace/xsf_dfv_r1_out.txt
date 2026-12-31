@@ -1,0 +1,26 @@
+== XSF-DFV Round-1 deterministic synthetic benchmark ==
+Seed=20261230
+
+[A] Continuous collision detection (2400 segments, 1669 true collisions)
+    method                         prec    rec     F1    FPR  fastRec  AUROC
+    DFV voxel-line (R8+R1)        0.934  0.406  0.566  0.066    0.405  0.868
+    DFV + inflation               0.873  0.886  0.880  0.294    0.869  0.868
+    CCD single-frame              0.966  0.961  0.964  0.077    0.968  0.991
+    CCD w/o dynamic               0.898  0.925  0.911  0.241    0.888  0.897
+    CCF full (multi-frame+dyn)    0.953  0.998  0.975  0.114    0.998  0.998
+
+[B] Cross-task generalization (5 embodiments, held-out compositional pairs vs seen pairs)
+    method                        seenAcc  heldAcc    gap  semOK  collRate
+    DFV-R (R8+R1)                   0.848    0.412  0.436  0.482     0.183
+    XSF w/o CCD (discrete)          0.766    0.746  0.020  0.883     0.159
+    XSF w/o Factorized              0.985    0.474  0.511  0.482     0.022
+    XSF w/o Multi-frame             0.791    0.787  0.004  0.881     0.111
+    XSF Full                        0.894    0.863  0.031  0.882     0.022
+
+[C] CBF discrete forward-invariance check (dt=0.1, alpha=2)
+    safety layer                    violRate intervene  minTrueH
+    unguarded flow                    0.2305    0.0000   -0.2134
+    CBF exact field                   0.0000    0.4612    0.0161
+    CBF noisy field (eps=0.04)        0.0457    0.4612   -0.1000
+
+Key conclusion: swept-volume CCD + multi-frame dynamic collision fields remove static-voxel tunneling/body-size false negatives; factored attribute retrieval + shared CBF safety field closes the cross-task composition gap while cutting collision rate.

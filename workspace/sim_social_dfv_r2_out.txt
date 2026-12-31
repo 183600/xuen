@@ -1,0 +1,76 @@
+================================================================================================
+DFV-SIM (Round 2): Simulation-Informed, Socially-Accountable DFV
+================================================================================================
+seed=20261230 | deadline=15.0ms | harm_max=0.02 | privacy_max=0.3 | worst_group_util_min=0.55
+
+[1] Sim-to-real calibration: D-optimal active vs random (12 reps, 6-D system ID)
+Step  | Active trace | Random trace | Active gap | Random gap
+--------------------------------------------------------------------
+   1  |       0.8344 |       0.8344 |     0.9189 |     0.8955
+   2  |       0.6688 |       0.6690 |     0.8252 |     0.7491
+   3  |       0.5032 |       0.5052 |     0.6799 |     0.7012
+   4  |       0.3376 |       0.3467 |     0.4664 |     0.5988
+   5  |       0.1722 |       0.2192 |     0.3599 |     0.4414
+   6  |       0.0069 |       0.1055 |     0.1038 |     0.3050
+   7  |       0.0059 |       0.0362 |     0.0969 |     0.1658
+   8  |       0.0051 |       0.0171 |     0.0869 |     0.1414
+Final gap estimate: active=0.0869±0.0323 | random=0.1414±0.0525
+
+  Calibrated gap inputs -> uncalibrated=0.380, random-cal=0.085, active-cal=0.048
+
+[2] Simulation training sample efficiency at N=128, M=12, E=4 (real metrics)
+RealD | SimD | Regime                | Zero  Cross   Dyn   Usab  | SimReport(Zero) | Gap
+--------------------------------------------------------------------------------------------------
+   32 |    0 | DFV-SR real-only      | 0.722 0.675 0.799 0.759 |           0.722 | 0.000
+   32 |  384 | Naive sim (uncalibrated) | 0.646 0.442 0.333 0.715 |           0.780 | 0.380
+   32 |  384 | Random-calibrated sim | 0.750 0.663 0.728 0.787 |           0.780 | 0.085
+   32 |  384 | Active-calibrated sim | 0.763 0.690 0.778 0.796 |           0.780 | 0.048
+   64 |    0 | DFV-SR real-only      | 0.742 0.692 0.814 0.775 |           0.742 | 0.000
+   64 |  384 | Naive sim (uncalibrated) | 0.650 0.446 0.336 0.718 |           0.781 | 0.380
+   64 |  384 | Random-calibrated sim | 0.752 0.664 0.729 0.788 |           0.781 | 0.085
+   64 |  384 | Active-calibrated sim | 0.765 0.691 0.779 0.797 |           0.781 | 0.048
+  128 |    0 | DFV-SR real-only      | 0.758 0.707 0.826 0.789 |           0.758 | 0.000
+  128 |  384 | Naive sim (uncalibrated) | 0.656 0.451 0.341 0.723 |           0.783 | 0.380
+  128 |  384 | Random-calibrated sim | 0.754 0.666 0.731 0.790 |           0.783 | 0.085
+  128 |  384 | Active-calibrated sim | 0.767 0.693 0.780 0.799 |           0.783 | 0.048
+  256 |    0 | DFV-SR real-only      | 0.772 0.719 0.836 0.800 |           0.772 | 0.000
+  256 |  384 | Naive sim (uncalibrated) | 0.664 0.458 0.346 0.729 |           0.786 | 0.380
+  256 |  384 | Random-calibrated sim | 0.758 0.670 0.734 0.794 |           0.786 | 0.085
+  256 |  384 | Active-calibrated sim | 0.771 0.696 0.783 0.802 |           0.786 | 0.048
+
+  Sample-efficiency gain (real D=64): active-sim Zero=0.765 vs real-only=0.742; Naive sim Zero=0.650 (optimism +0.131)
+
+[3] Feedback-loop control: impact-aware vs standard feedback configuration (1.0x sim data vs 2.0x sim data)
+Policy | Config | Zero  Cross   Dyn   Usab | Lat(ms) | Harm   Priv  Disp  Energy | WorstG | Pass | Violations
+--------------------------------------------------------------------------------------------------------------------------
+standard | standard-roadmap-1x   | 0.832 0.795 0.833 0.865 |   10.68 | 0.0217 0.80 0.90 0.44 | 0.311 | N    | harm,privacy,worst_group,override
+impact | impact-roadmap-1x     | 0.829 0.793 0.832 0.863 |   10.92 | 0.0042 0.22 0.23 0.44 | 0.684 | Y    | -
+standard | standard-roadmap-2x   | 0.838 0.801 0.838 0.871 |   10.68 | 0.0211 0.80 0.90 0.44 | 0.317 | N    | harm,privacy,worst_group,override
+impact | impact-roadmap-2x     | 0.839 0.801 0.838 0.870 |   11.15 | 0.0040 0.05 0.23 0.49 | 0.713 | Y    | -
+
+  Note: 'standard' ignores social impact -> harm/privacy/override violations; impact-aware sacrifices some raw Zero-Shot for feasibility.
+
+[4] Rare-event impact certificates: simulation can under-certify without calibration
+Config      | Sim/stress | TrueHarm | capture | n_sim | events | ub_raw | naive | ub_corr | corrected
+----------------------------------------------------------------------------------------------------------------
+standard    | nominal    |   0.0217 |    0.25 |   500 |      4 | 0.0177 | PASS  | 0.1080 | FAIL
+standard    | stress     |   0.0217 |    0.85 |  2000 |     52 | 0.0325 | FAIL  | 0.0383 | FAIL
+impact      | nominal    |   0.0042 |    0.25 |   500 |      1 | 0.0089 | PASS  | 0.0728 | FAIL
+impact      | stress     |   0.0042 |    0.85 |  2000 |      8 | 0.0071 | PASS  | 0.0083 | PASS
+
+  Naive nominal sim (capture=0.25) wrongly certifies the harmful standard config; bias-corrected calibration rejects it, and stress testing certifies the safe config.
+
+[5] Group-balanced vs uniform replay: worst-group forgetting over 8 sequential tasks
+Replay   | Coverage (gen/low/eld/wrk)           | Forgetting (gen/low/eld/wrk)         | Avg   | Worst
+----------------------------------------------------------------------------------------------------------------
+uniform  | 0.62/0.12/0.12/0.12                  | 0.036/0.154/0.154/0.154              | 0.081 | 0.154
+balanced | 0.25/0.25/0.25/0.25                  | 0.116/0.116/0.116/0.116              | 0.116 | 0.116
+
+  Worst-group forgetting: uniform=0.154 -> balanced=0.116; average forgetting trade-off: 0.081 -> 0.116
+
+[Key takeaways]
+  - Active D-optimal calibration shrinks sim-to-real gap faster than random calibration.
+  - Calibrated sim co-training improves real-data efficiency; uncalibrated sim is optimistic.
+  - Social-impact gate and worst-group utility reject unsafe/harmful roadmap configs.
+  - Rare-event certificates must correct for simulation capture bias; nominal sim can lie.
+  - Group-balanced replay bounds worst-group forgetting where uniform replay fails.

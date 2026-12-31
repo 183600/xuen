@@ -1,0 +1,33 @@
+=== Main results (E=5, T=10, K=12, rho=0.12, episodes=6000) ===
+method                          success  violation  fallback
+R3-CFV-SR (no risk gate)          0.848      0.187     0.000
+SCSV w/o calibration              0.843      0.168     0.000
+SCSV w/o risk gate                0.849      0.185     0.000
+SCSV w/o skill basis              0.717      0.064     0.197
+SCSV w/o fallback                 0.781      0.085     0.000
+SCSV-SR full                      0.773      0.083     0.021
+Oracle                            0.814      0.083     0.000
+
+=== Calibration (success head ECE) ===
+raw (uncalibrated) ECE = 0.192
+calibrated         ECE = 0.009
+
+=== Distribution drift (body shift) ===
+w/o recalibration MAE = 0.057
+with recalibration  MAE = 0.029
+
+=== Scalability: cost model vs #embodiments E (T=10, K=12 fixed) ===
+   E   flat_pairs  flat_reg_ms   scsv_mem  scsv_reg_ms
+   5           60         9.60        524         1.08
+  10          120        16.20        584         1.13
+  20          240        29.40        704         1.18
+  50          600        69.00       1064         1.26
+
+empirical scaling exponent: flat = 0.86, SCSV = 0.07
+
+=== Scalability: cost vs #skills K (E=5 fixed) ===
+    K   pairs  flat_reg_ms  scsv_reg_ms
+   12      60         9.60         0.97
+   48     240        29.40         1.01
+  192     960       108.60         1.05
+  500    2500       278.00         1.08

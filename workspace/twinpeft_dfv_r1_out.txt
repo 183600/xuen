@@ -1,0 +1,67 @@
+================================================================================================
+Digital-Twin + Parameter-Efficient Fine-Tuning DFV (DFV-TP, Round 1)
+================================================================================================
+seed=20261230 | deadline=15.0ms | trunk=86M params | d=512 layers=4
+
+[1] Twin synchronization via recursive least squares (12 cycles)
+Cycle   Sync gap   Sync sig  NoSync gap  WeakPE gap
+-----------------------------------------------------
+    0     0.0759     0.1131      0.1861      0.1559
+    1     0.0269     0.0594      0.1827      0.1495
+    2     0.0203     0.0330      0.1829      0.1408
+    3     0.0184     0.0296      0.1815      0.1432
+    4     0.0221     0.0266      0.1861      0.1502
+    5     0.0183     0.0251      0.1826      0.1461
+    6     0.0180     0.0239      0.1823      0.1420
+    7     0.0161     0.0233      0.1803      0.1462
+    8     0.0190     0.0227      0.1832      0.1454
+    9     0.0194     0.0222      0.1837      0.1462
+   10     0.0200     0.0219      0.1844      0.1483
+   11     0.0182     0.0217      0.1827      0.1495
+  final gap: sync=0.0182, no-sync=0.1827, weak-excitation=0.1495
+
+[2] PEFT data efficiency (zero-shot gain, twin gap=0.035, 96 twin rollouts)
+n_real   Frozen  LoRA r=8  LoRA noTwin  Full FT
+-----------------------------------------------
+     0    0.758     0.787        0.758    0.786
+     8    0.758     0.788        0.767    0.789
+    16    0.758     0.789        0.774    0.791
+    32    0.758     0.790        0.782    0.795
+    64    0.758     0.790        0.789    0.799
+
+[3] Trainable params, latency and forgetting (5 sequential tasks)
+Method                                 Params  %Trunk   AvgFgt  FinalRet
+--------------------------------------------------------------------------
+Full FT (no twin replay)             86000000 100.00%   0.0883    0.8512
+Full FT + twin replay                86000000 100.00%   0.0471    0.9209
+LoRA r=16 (no twin replay)             262144   0.30%   0.0430    0.9273
+LoRA r=8 (no twin replay)              131072   0.15%   0.0296    0.9484
+LoRA r=8 + twin replay                 131072   0.15%   0.0162    0.9715
+LoRA r=4 + twin replay                  65536   0.08%   0.0122    0.9788
+
+[4] Twin-gated roadmap cost (4 stages; real=1.0, twin=0.06 per trial)
+ Twin gap RealTrials TwinTrials     Cost  CostRed FalseAcc
+----------------------------------------------------------
+     none      800.0          0    800.0     0.0%        -
+    0.000      347.5        800    395.5    50.6%     35.4
+    0.035      352.5        800    400.5    49.9%     54.0
+    0.080      358.3        800    406.3    49.2%     75.5
+    0.150      365.4        800    413.4    48.3%    102.0
+    0.250      372.5        800    420.5    47.4%    128.5
+
+[5] Joint comparison (32 real demos + 96 twin rollouts, twin gap=0.035)
+Variant                              Zero  Cross    Dyn   Usab  Lat(ms)  DL-ok
+----------------------------------------------------------------------------------
+DFV-SR (frozen, no twin)            0.758  0.707  0.826  0.789    11.42   True
+DFV-TP w/o Twin (LoRA r=8)          0.782  0.742  0.848  0.817    11.67   True
+DFV-TP w/o PEFT (Full-FT+twin)      0.795  0.759  0.859  0.831    11.77   True
+DFV-TP Full (LoRA r=8 + twin)       0.790  0.752  0.855  0.825    11.82   True
+DFV-TP Full (LoRA r=4 + twin)       0.791  0.754  0.856  0.827    11.72   True
+
+[Key takeaways]
+  - Twin gap converges 0.183 -> 0.018 with sync; weak excitation stalls at 0.150
+  - LoRA r=8 uses 131K params (0.152% of trunk); r=4 uses 66K (0.076%)
+  - At 16 real demos: LoRA8+twin=0.789 vs LoRA8-no-twin=0.774 vs FullFT=0.791 vs Frozen=0.758
+  - Final forgetting: LoRA8+twin=0.0285 vs LoRA8-noTwin=0.0516 vs FullFT+twin=0.0791
+  - Roadmap cost reduction at gap=0.035: 49.9% with 54.0 false accepts; at gap=0.15: 48.3% with 102.0 false accepts
+  - DFV-TP Full: zero/cross/dyn/usab = 0.790/0.752/0.855/0.825, latency=11.82ms

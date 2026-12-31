@@ -1,0 +1,16 @@
+=== Success / safety by distribution (gate=q95) ===
+method                           ID   near    far  avgOOD farViol
+CFV-SR (additive causal)      0.910  0.916  0.766   0.841   0.000
+Random memory                 0.910  0.916  0.766   0.841   0.000
+CMR w/o causal filter         0.910  0.916  0.766   0.841   0.000
+CMR w/o OOD gate              0.910  0.916  0.766   0.841   0.000
+CMR-SR Full                   0.910  0.916  0.766   0.841   0.000
+
+=== OOD detection ===
+AUROC ID-vs-near 1.000  ID-vs-far 1.000  ID-vs-allOOD 1.000
+conformal q90=0.152 q95=0.154
+@q90: ID_falseOOD=0.250 near_recall=1.000 far_recall=1.000
+@q95: ID_falseOOD=0.188 near_recall=1.000 far_recall=1.000
+mean score: ID=0.135 near=0.507 far=3.971
+oracle (best compatible skill): ID=0.910 far=0.850
+retrieval overhead (M=32, d=14, top-k=6): 0.026 ms/query

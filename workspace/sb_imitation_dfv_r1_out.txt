@@ -1,0 +1,72 @@
+====================================================================================================
+DFV-SI: Service-Blueprint-guided Interactive Imitation Flow (Round 1)
+====================================================================================================
+seed=20261230 | horizon T=24 | touchpoints=5 | query_budget=18.0 cost units
+
+[1] Service blueprint (frontstage / backstage / fail point / query cost / recovery)
+Touchpoint              Risk  QCost  U_int   Thr   Recovery  RecP
+------------------------------------------------------------------------
+T0 Request/Confirm      0.45   0.35   0.16  0.16 re-confirm  0.94
+T1 Approach             0.80   0.55   0.24  0.10  reobserve  0.86
+T2 Grasp/Align          1.85   1.10   0.36  0.09    regrasp  0.76
+T3 Transfer             1.35   0.80   0.29  0.09     replan  0.80
+T4 Handover/Confirm     0.80   0.60   0.22  0.13   reorient  0.88
+
+[2] Interactive imitation learning allocation @ human-cost budget 18.0
+Method                                       Alloc T0..T4   Q   Cost   Risk FirstP   Succ  Hard  RecR    Gap
+---------------------------------------------------------------------------------------------------------
+B0 Behavior Cloning (no query)                  0/0/0/0/0   0   0.00  0.872  0.279  0.672 0.118 0.584  0.006
+B1 DAgger random query                         6/4/2/6/11  29  17.90  0.715  0.428  0.757 0.092 0.592  0.047
+B2 DAgger max-uncertainty                       1/4/8/6/3  22  17.95  0.676  0.474  0.785 0.086 0.607  0.059
+B3 SB-DFV active DAgger (ours)                  0/4/8/7/2  21  17.80  0.676  0.473  0.792 0.084 0.619  0.062
+
+[3] SERVQUAL service quality and service gap (expected=0.82)
+Method                              Reliab  Respon   Assur  Empath  Tangib    Perc     Gap
+-----------------------------------------------------------------------------------------------
+B0 Behavior Cloning (no query)       0.672   0.990   0.882   0.884   0.930   0.826   0.006
+B1 DAgger random query               0.757   0.990   0.908   0.910   0.930   0.867   0.047
+B2 DAgger max-uncertainty            0.785   0.990   0.914   0.906   0.930   0.879   0.059
+B3 SB-DFV active DAgger (ours)       0.792   0.990   0.916   0.904   0.930   0.882   0.062
+
+[4] Ablations of SB-DFV (budget 18.0)
+Variant                                      Succ FirstP  Hard   Risk    Gap   Cost
+----------------------------------------------------------------------------------
+Full SB-DFV                                 0.792  0.473 0.084  0.676  0.062  17.80
+w/o service recovery                        0.470  0.470 0.082  0.676 -0.060  17.80
+w/o blueprint weights (uncertainty)         0.785  0.474 0.086  0.676  0.059  17.95
+w/o cost-aware querying                     0.783  0.464 0.084  0.680  0.058  18.00
+w/o interactive learning (BC)               0.672  0.279 0.118  0.872  0.006   0.00
+Blueprint shifted risk (nominal alloc)      0.580  0.131 0.228  0.676 -0.053  17.80
+Blueprint shifted risk (re-allocated)       0.587  0.133 0.208  0.737 -0.046  17.95
+
+[5] Query-budget sweep (human cost units): success and service gap
+ Budget  BC_Succ  Rand_Succ  Unc_Succ  SB_Succ  SB_Hard  SB_Gap
+----------------------------------------------------------------------
+    0.0    0.679      0.679     0.679    0.679    0.114   0.009
+    6.0    0.679      0.705     0.727    0.726    0.114   0.028
+   12.0    0.679      0.716     0.752    0.766    0.091   0.049
+   18.0    0.679      0.762     0.785    0.791    0.084   0.061
+   24.0    0.679      0.774     0.799    0.805    0.082   0.068
+   30.0    0.679      0.795     0.814    0.827    0.076   0.078
+
+[6] Demonstration-count sweep: initial coverage per touchpoint (no extra query)
+ Demos    Succ  FirstP   Hard  FinalDev
+----------------------------------------
+     1   0.412   0.060  0.180    0.1125
+     2   0.472   0.094  0.181    0.1011
+     4   0.591   0.185  0.146    0.0899
+     8   0.708   0.355  0.129    0.0813
+    16   0.826   0.560  0.069    0.0754
+    32   0.900   0.726  0.050    0.0711
+
+[7] Scalability of service-blueprint querying under shifted fail points
+ Shift              Alloc  SB_Succ  Unc_Succ  Risk_SB  Risk_Unc
+--------------------------------------------------------------------
+ False          0/4/8/7/2    0.786     0.782    0.676     0.676
+  True         0/3/7/10/1    0.585     0.571    0.737     0.743
+
+[Key takeaways]
+  - SB-DFV service success 0.792 vs BC 0.672 (+12.1 pts) and max-uncertainty 0.785 (+0.7 pts)
+  - SB-DFV hard safety violations 0.084 vs BC 0.118; service gap 0.062 vs BC 0.006
+  - Human query cost capped at 18.0; SB allocation = 0/4/8/7/2
+  - Recovery converts first-pass 0.473 to service success 0.792 (recovery rate 0.619)

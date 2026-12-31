@@ -1,0 +1,61 @@
+==============================================================================
+M3L-DFV Simulation (Round 1: Multimodal LLM x Multilingual Support)
+==============================================================================
+seed=20261230, D_concept=6, languages=['en', 'zh', 'es', 'fr', 'de', 'ar', 'sw', 'hi']
+method set: DFV-R (CLIP-Mono), MT+CLIP, MLLM-Only (Slow), DFV-R + MCB (w/o MLLM), M3L-DFV w/o MCB, M3L-DFV w/o Gate, M3L-DFV (Full)
+
+[1] 主实验：成功率 / 语义接地率 / 未门控幻觉率
+method                        Succ             95%CI  Ground  Unsafe   Gated
+------------------------------------------------------------------------------
+DFV-R (CLIP-Mono)           14.8%  [13.4%,16.2%]   19.5%    0.0%    0.0%
+MT+CLIP                     17.8%  [16.3%,19.3%]   23.6%    0.0%    0.0%
+MLLM-Only (Slow)            54.0%  [52.0%,56.0%]   33.8%    8.8%    0.0%
+DFV-R + MCB (w/o MLLM)      50.6%  [48.6%,52.6%]   65.3%    0.0%    0.0%
+M3L-DFV w/o MCB             56.4%  [54.4%,58.4%]   36.4%    0.0%    8.5%
+M3L-DFV w/o Gate            74.9%  [73.2%,76.7%]   80.0%    9.5%    0.0%
+M3L-DFV (Full)              84.4%  [83.0%,85.9%]   91.7%    0.0%    9.1%
+
+[2] 分语言成功率（Full vs DFV-R-CLIP vs MT+CLIP）
+lang    rho    DFV-R  MT+CLIP  MCB-only  M3L-Full  Full-CS
+------------------------------------------------------------
+en     1.00    75.0%    73.0%     67.2%     91.4%    84.1%
+zh     0.94     5.6%     9.3%     62.1%     83.1%    86.5%
+es     0.86     5.6%    10.7%     52.4%     82.1%    70.8%
+fr     0.86     8.9%    11.4%     54.5%     88.2%    87.0%
+de     0.86     7.1%    12.3%     60.7%     85.7%    85.4%
+ar     0.66     2.5%     8.2%     33.2%     81.1%    66.1%
+sw     0.62     5.4%     7.3%     29.2%     85.4%    87.5%
+hi     0.68     8.5%     6.9%     37.9%     83.1%    84.6%
+High-resource avg: DFV-R=20.7% M3L-Full=86.1%
+Low-resource  avg: DFV-R=5.5% M3L-Full=83.2%
+Cross-lingual gap (High-Low): DFV-R=15.3%  M3L-Full=2.9%
+
+[3] 配对 bootstrap 差值 (5000 次)
+  Full - MT+CLIP                   : +0.666 95%CI=[+0.645,+0.687]
+  Full - DFV-R + MCB (w/o MLLM)    : +0.338 95%CI=[+0.314,+0.362]
+  Full - M3L-DFV w/o Gate          : +0.095 95%CI=[+0.072,+0.118]
+  Full - M3L-DFV w/o MCB           : +0.280 95%CI=[+0.255,+0.305]
+  Full - DFV-R (CLIP-Mono)         : +0.696 95%CI=[+0.676,+0.716]
+
+[4] 延迟与算力（慢环/快环拆分）
+method                      fast(ms)  slow(ms)  eff/ctrl(ms)
+DFV-R (CLIP-Mono)               14.5       0.0          14.5
+MT+CLIP                         22.0       0.0          22.0
+MLLM-Only (Slow)               120.0     120.0         134.4
+DFV-R + MCB (w/o MLLM)          15.2       0.0          15.2
+M3L-DFV w/o MCB                 15.6     105.0          28.2
+M3L-DFV w/o Gate                15.6     105.0          28.2
+M3L-DFV (Full)                  15.6     105.0          28.2
+
+[5] MCB 闭式跨语言对齐验证 (top-1 retrieval)
+  zh: random_proj=0.7% -> aligned_W=35.7%
+  sw: random_proj=0.0% -> aligned_W=21.3%
+
+[6] 消融（相对 Full 的单因素移除）
+  w/o MLLM  : 50.6% (Full 84.4%)
+  w/o MCB   : 56.4%
+  w/o Gate  : 74.9%  unsafe=9.5%
+  w/o Flow* : (MLLM-Only slow) 54.0%, lat=120ms
+  code-switch success: Full=81.2% vs DFV-R=13.7%
+
+Total wall-time: 0.64s

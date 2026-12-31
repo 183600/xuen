@@ -1,0 +1,58 @@
+====================================================================================
+MV-Annot-DFV Simulation (Round 1: Multi-View Vision x Data Annotation)
+====================================================================================
+seed=20261230, N_per_method=4000, D_concept=6
+methods: DFV-R (Single-View, Full-Annot), DFV-R + MultiView (Full-Annot), MV-DFV w/o Active, MV-DFV w/o Denoise, MV-DFV w/o Consistency, MV-DFV w/o NBV, MV-DFV (Full)
+
+[1] 主实验：任务成功率 / 语义接地率 / 未校验碰撞率 / 覆盖度
+method                                Succ            95%CI  Ground  Unsafe  Coverage
+------------------------------------------------------------------------------------
+DFV-R (Single-View, Full-Annot)     71.3%  [69.9%,72.7%]   97.9%    1.4%     0.706
+DFV-R + MultiView (Full-Annot)      83.4%  [82.2%,84.6%]  100.0%    0.7%     0.981
+MV-DFV w/o Active                   78.0%  [76.7%,79.3%]  100.0%    1.2%     0.981
+MV-DFV w/o Denoise                  80.4%  [79.1%,81.6%]  100.0%    1.1%     0.982
+MV-DFV w/o Consistency              68.5%  [67.1%,70.0%]   99.0%    8.6%     0.981
+MV-DFV w/o NBV                      83.7%  [82.6%,84.8%]  100.0%    2.4%     0.962
+MV-DFV (Full)                       88.2%  [87.2%,89.2%]  100.0%    0.9%     0.982
+
+[2] 配对 bootstrap 差值 (Full vs 消融/基线, 3000 次)
+  Full - DFV-R (Single-View, Full-Annot)   : +0.169 95%CI=[+0.152,+0.185]
+  Full - DFV-R + MultiView (Full-Annot)    : +0.048 95%CI=[+0.033,+0.063]
+  Full - MV-DFV w/o Active                 : +0.102 95%CI=[+0.086,+0.119]
+  Full - MV-DFV w/o Denoise                : +0.078 95%CI=[+0.062,+0.094]
+  Full - MV-DFV w/o Consistency            : +0.196 95%CI=[+0.179,+0.213]
+  Full - MV-DFV w/o NBV                    : +0.045 95%CI=[+0.029,+0.060]
+
+[3] 标注成本-精度曲线（任务成功率）
+ human%  Active+Pseudo  Random+Pseudo  Manual-Only
+----------------------------------------------------
+    5%          71.4%          45.2%        28.5%
+   10%          78.8%          63.9%        37.5%
+   22%          87.8%          78.5%        44.7%
+   35%          87.9%          79.0%        52.3%
+   50%          88.3%          80.2%        60.6%
+  100%          89.2%          83.6%        87.5%
+
+[4] 外参标定漂移鲁棒性（成功率 vs 像素残差）
+ calib_px   Single-View  Multi-View(Full)
+------------------------------------------
+      0.0         72.4%             88.1%
+      2.0         72.2%             87.2%
+      5.0         71.9%             84.5%
+     10.0         70.5%             78.2%
+     15.0         68.8%             70.7%
+     20.0         67.3%             58.0%
+
+[5] 资源开销
+method                              fast(ms)  slow(ms)   human%  ann_info
+--------------------------------------------------------------------------
+DFV-R (Single-View, Full-Annot)         14.5       0.0     100%      1.00
+DFV-R + MultiView (Full-Annot)          21.5       0.0     100%      1.00
+MV-DFV w/o Active                       22.0       0.0      22%      0.45
+MV-DFV w/o Denoise                      22.0       0.0      22%      0.75
+MV-DFV w/o Consistency                  20.5       0.0      22%      0.80
+MV-DFV w/o NBV                          27.0       0.0      22%      0.85
+MV-DFV (Full)                           22.8       0.0      22%      1.00
+
+Annotation cost reduction: 78% (human labels per scene 1.00 -> 0.22)
+Total wall-time: 2.74s

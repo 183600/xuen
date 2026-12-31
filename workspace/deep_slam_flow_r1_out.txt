@@ -1,0 +1,35 @@
+== DSF (DeepSLAM-Flow) Round-1 deterministic synthetic benchmark ==
+Seed=20261230
+
+[A] Deep semantic loop-closure SLAM (30 trajectories x 200 steps)
+    method                      ATE(m)  RPE(m)   prec    rec  rejFP
+    DFV-R dead-reckoning         0.645   0.068  0.000  0.000      0
+    SLAM geom-NN (no deep)       1.267   1.111  0.552  0.436      0
+    Deep desc, no robust         0.545   0.527  0.887  0.931      0
+    DSF deep+robust (full)       0.321   0.055  0.961  0.943    263
+
+[B] Neural implicit SDF map under noise + transparent blind spots
+    method                         F1   prec    rec blindRec   viol  SDFrmse
+    Voxel raw (DFV-R)           0.560  0.498  0.640    0.056  0.360    3.951
+    Voxel + outlier filter      0.751  0.876  0.658    0.056  0.342    1.619
+    Neural SDF completion       0.843  0.921  0.778    0.056  0.222    1.511
+    DSF NSDF + uncertainty      0.800  0.673  0.987    0.972  0.013    1.511
+    conformal scale q(75%) = 0.577
+
+[C] Uncertainty-aware flow safety gating (alpha=0.02, n=4000)
+    rule                         exec   coll  selColl   succ
+    Unguarded flow              1.000  0.118    0.118  0.882
+    Fixed inflation (0.35m)     0.498  0.003    0.006  0.746
+    Conformal adaptive          0.776  0.017    0.022  0.871
+    calibrated q = 0.450
+
+[D] End-to-end surrogate comparison (component-driven extrapolation)
+    config                     ZeroShot  CrossEmb  DynAvoid   Jerk  Lat(ms)   Usab
+    DFV-R (R8+R1 baseline)        0.760     0.710     0.830   1.90     14.5   0.78
+    DSF w/o Deep Descriptor       0.872     0.800     0.946   1.90     16.1   0.78
+    DSF w/o Neural Map            0.853     0.784     0.926   1.90     18.9   0.78
+    DSF w/o Uncertainty           0.907     0.828     0.970   1.90     18.9   0.78
+    DSF w/o Robust Kernel         0.887     0.813     0.960   1.90     18.9   0.78
+    DSF Full                      0.922     0.840     0.970   1.90     18.9   0.78
+
+Key conclusion: deep descriptor + robust pose-graph SLAM removes long-horizon odometry drift; neural SDF uncertainty + conformal gating recovers transparent blind spots and bounds collision risk without over-conservative intervention.

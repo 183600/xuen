@@ -1,0 +1,17 @@
+====================================================================================================
+LyapFlow-BC (LFB) prototype benchmark  |  motion control + behavior cloning
+====================================================================================================
+Variant                Success Nominal Payload Disturb CovShift Combined  TrkRMSE LyapViol    Jerk Lat(ms)
+----------------------------------------------------------------------------------------------------------
+DFV (R8)                 0.439   0.571   0.661   0.304    0.464    0.196    0.418    0.314     8.2    13.5
+LFB w/o BC (Pure MC)     0.582   0.518   0.589   0.464    0.696    0.643    0.379    0.239    14.2    13.7
+LFB w/o ClosedLoopBC     0.625   0.714   0.804   0.607    0.482    0.518    0.366    0.228    15.5    14.7
+LFB w/o MotionAdapt      0.643   0.804   0.625   0.518    0.750    0.518    0.444    0.393    10.9    15.0
+LFB w/o UncertGate       0.636   0.946   0.982   0.571    0.375    0.304    0.376    0.219    14.7    15.1
+LFB w/o SafetyFilter     0.496   0.589   0.429   0.375    0.589    0.500    0.373    0.248    11.3    15.2
+LFB Full                 0.693   0.821   0.821   0.679    0.589    0.554    0.373    0.232    15.8    15.5
+
+LFB Full vs DFV(R8): success 0.439 -> 0.693 (+0.254); payload 0.661->0.821; disturb 0.304->0.679; covshift 0.464->0.589; combined 0.196->0.554
+Tracking RMSE 0.418 -> 0.373; Lyap violation 0.314 -> 0.232; jerk 8.2 -> 15.8; latency 13.5 -> 15.5 ms
+BC contribution: pure motion control 0.582 -> LFB Full 0.693 (+0.111)
+wall-clock: 11.83s | seeds=7 | episodes/scene=8
