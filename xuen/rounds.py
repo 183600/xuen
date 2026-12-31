@@ -155,14 +155,9 @@ _CID_RE = re.compile(r"[A-Za-z0-9_-]+\Z")
 def _valid_cid(value: object) -> bool:
     """候选 id 是否可安全拼进快照文件名 `rounds/cand-<id>.md`。
 
-    生成侧只会产出 [0-9A-Za-z_-]，但 best.json / history.jsonl /
-    verdicts.txt 可能被外部编辑：id 含 NUL 或路径分隔符时拼出的路径会
-    抛 ValueError 或越出 rounds 目录。凡不满足安全字符集的 id 一律按
-    损坏元数据处理，绝不用它拼路径——守卫的降级原则要求损坏文件最多
-    丢一次恢复机会，不能把整个 guard 炸掉。
-
-    Returns:
-        ``True`` if *value* is a safe string for filename construction.
+    仅接受由字母、数字、下划线、连字符组成的纯字符串。
+    id 含 NUL 或路径分隔符时拼出的路径会抛 ValueError 或越出 rounds
+    目录，安全字符集外的 id 一律按损坏元数据处理。
     """
     return isinstance(value, str) and _CID_RE.match(value) is not None
 

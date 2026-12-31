@@ -2,116 +2,113 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 3 轮（灵感词：位姿估计 / 跌倒恢复 / 社会规范理解）
+# 灵感循环 · UniBot 世界挑战赛 · 第 4 轮（灵感词：时空推理 / 用户需求分析 / 视觉问答）
 
-> 检索日期：2026-12-31。本轮承接 CEPH-G-H（腕部相机 / 人形机器人 / 通用操作），在其之上叠加「姿态-意图双向映射层 PoseIntentNet」「跌倒逆向恢复层 FallRecovery」「社会规范图网络 SocialNormNet」，合称 CEPH-G-H-S。**不推翻 CEPH-G-H/VSHI/DTMC，只在前人基础上叠加新层**。
+> 检索日期：2026-12-31。本轮承接 CEPH-G-H-S（姿态-意图双向映射 / 跌倒逆向恢复 / 社会规范图），在其上叠加「时空认知回路时空推理层 ST-Reasoner」和「可解释恢复生成层 ExplainRecovery」，合称 CEPH-G-H-S-ST。**不推翻 CEPH-G-H-S/VSHI/DTMC/CEPH-G-H-S-X，仅在前人基础上叠加新层**。
 
 ## 0. 一句话判断
 
-**本轮聚焦：在 CE 伴随的舰队智能框架上，叠加「姿态-意图递归映射」突破姿态估计的闭环、「跌倒逆向恢复」实现 bipedal 人形稳态重算力学、「社会规范图神经」构建多体协作语义，形成「全局协同、局部感知、跌倒恢复、社会规范」的通用机器人飞行高度。**
+**本轮聚焦：在 CE 伴随的舰队智能框架上，叠加「时空认知回路」突破静态姿态的时钟感、引入「可解释视觉问答」实现因果恢复计划、构建「用户需求驱动的行动生成」形成「全局协同、局部感知、跌倒恢复、社会规范、时空推理、可解释行动」的通用机器人认知极限。**
 
 ---
 
 ## 1. 思考过程（直觉 → 形式化）
 
-### 1.1 直觉与动机：位姿估计的递归边界
+### 1.1 直觉与动机：从姿态到时空认知
 
-**直觉**：传统位姿估计依赖传感器融合（IMU+视觉+里程计），但在动态环境中会产生惯性漂移和视觉遮挡。跌倒恢复需要快速重建倒地姿态；社会规范理解则需要把人类姿态映射到行为意图。三者共通点是：**姿态-意图的高层抽象**。
+**直觉**：PoseIntentNet 侧重瞬时姿态-意图映射，FallRecovery 依赖事前规划，SocialNormNet 关注空间关系。三者缺乏**时钟感**与**因果推理**。视觉问答 (VQA) 的「推理链」启发我们：从「看见」到「理解」再到「行动」的递进。同时，用户需求分析显示人们关心「为何」而非「是什么」——机器人需要生成可解释的决策链。
 
-**动机**：构建「姿态-意图双向映射」的递归框架：$\mathcal{P} \leftrightarrow \mathcal{I}$，其中 $\mathcal{P}$ 为姿态空间，$\mathcal{I}$ 为社会规范意图。跌倒时，用 $\mathcal{I}$ 约束 $\mathcal{P}$ 重建；社会场景中，用 $\mathcal{P}$ 推断 $\mathcal{I}$。
+**动机**：构建「时空认知回路」$\mathcal{C}_{t}$: 视觉输入 $\rightarrow$ 时序问题 $\rightarrow$ 说明生成 $\rightarrow$ 行动指令。将其嵌入 PoseIntentNet 的意图空间，形成「可解释的跌倒检测」与「因果恢复计划」。
 
-### 1.2 跌倒恢复 - 逆向动力学挑战
+### 1.2 时空推理 - 时序认知挑战
 
-**直觉**：人体在跌倒时产生非凸摆动，姿态估计误差导致恢复路径碰撞。需要「从倒地姿态逆向规划」可行的站立恢复轨迹。
+**直觉**：跌倒不是瞬时事件，而是「前兆-破裂-倒地」的时序模式。社会冲突也可能通过「距离收敛→姿态变化→言语」的序列预兆。需要捕获「从看到→判断→行动」的认知时延。
 
-**动机**：引入「倒地-可站立」姿态投影 $\Pi_{fall}(T_{body})$，约束 $\dot{q}$ 满足「无碰撞、力可支持」的凸优化。
+**动机**：引入时序注意力机构 $\text{ST-Attention}(Q_t, K_{1:t})$，其中 $Q_t$ 为当前时刻问题向量，$K_{1:t}$ 为历史视觉记忆。输出推理链 $R_t = \{r_1, ..., r_k\}$，每一步都对应一个可验证的推断。
 
-### 1.3 社会规范理解 - 隐式约束
+### 1.3 视觉问答 - 可解释行动从何而来
 
-**直觉**：社会规范是「隐式的、分布式的」。一个人靠近另一个人时，意图推断依赖于「距离、视线、位置」的联合分布。
+**直觉**：用户会问：「机器人，为什么要这样恢复？」需要机器人给出「看见倒地、判断支撑区空、规划站立」的解释链。这要求恢复计划 $\mathcal{T}_{recovery}$ 必须可逆向解释。
 
-**动机**：构建「规范-位置」的条件概率 $P(\text{behavior} | T_{body})$，用图神经网络 $G_{\text{social}}$ 捕获多体关系。
+**动机**：采用「解释-行动双向映射」$\Phi_{explain}(T) \leftrightarrow \Psi_{action}(R)$，其中 $\Phi$ 从姿态生成推理链，$\Psi$ 从推理链生成行动指令。两者相容保证 $\Phi \circ \Psi = \text{id}$。
 
 ---
 
-## 2. 形式化定义（叠加 CEPH-G-H 符号）
+## 2. 形式化定义（叠加 CEPH-G-H-S 符号）
 
-### 2.1 姿态-意图递归映射层 PoseIntentNet
+### 2.1 时空认知回路 ST-Reasoner
 
 **符号定义**：
-- $T_{body} \in SE(3)$: 机器人/人体位姿
-- $\mathcal{S} = \{s_1, s_2, ..., s_n\}$: 场景中的 $n$ 个人/机器人集合
-- $\mathcal{I} = \{\text{walk}, \text{stand}, \text{fall}, \text{help}\}$: 行为意图集合
-- $\Pi_{fall}(T_{body}) \in \mathcal{T}_{standable}$: 跌倒姿态到可站立姿态的投影
+- $V_t = \{I_t, Q_t\}$: 第 $t$ 时刻的图像序列与用户查询
+- $R_t = \{r_1, ..., r_k\}$: 认知链路，其中 $r_i$ 表示第 $i$ 步推理
+- $E_t = \arg\max_E P(E | \text{ViT}(I_t), Q_t)$: 通过视觉-问答解码的推断答案
+- $\mathcal{R}_{causal}(T_{body}, E)$: 基于推理的恢复约束集
 
 **模型**：
-$$\hat{\mathcal{I}} = \arg\max_{\mathcal{I}} P(\mathcal{I}|T_{body}, \mathcal{S})$$
-$$T_{body}^{stable} = \arg\min_{T \in \Pi_{fall}(T_{body})} \cdot d(T, T_{\text{stand}})$$
+$$\mathcal{C}_t(V_t) = \text{Chain-of-Thought}(Q_t, \text{ViT}(I_t))$$
+$$E_t = \text{VQA}(I_t, Q_t)$$
+$$\mathcal{R}_{causal} = \text{ExtractConstraints}(E_t, T_{body})$$
 
-### 2.2 跌倒恢复 - 逆向动力学投影
+### 2.2 可解释恢复生成 ExplainRecovery
 
 **公式**：
-$$\mathcal{T}_{recovery} = \arg\min_{\tau} \int \|\ddot{q}_{com}(\tau)\|^2 d\tau$$
-$$\text{s.t. } \forall t: \text{distance}(q(t), \text{obstacle}) > d_{safe}$$
-$$T_{body}^{stable} = \exp([\omega]_{times}) \cdot T_{body}^{fallen}$$
+$$\mathcal{T}_{explain} = \Psi_{action}(R_t) = \arg\min_{\tau} \mathcal{L}_{recovery}(\tau) + \lambda \mathcal{L}_{interpret}(\Phi(\tau))$$
+$$\text{s.t. } \Phi_{explain}(T_{body}) = R_t$$
 
-其中 $\omega$ 为恢复过程的总角 velocities。
+其中 $\mathcal{L}_{interpret}$ 为解释一致性损失。
 
-### 2.3 社会规范理解 - 图神经约束
+### 2.3 用户需求驱动 UDM（User Demands Mapping）
 
-**图结构**：$G = (\mathcal{V}, \mathcal{E})$，其中 $\mathcal{V} = \{(T_i, b_i)\}$ 表示物体位姿和行为隐藏状态。
+**图结构**：$G_{demands} = (\mathcal{N}, \mathcal{E})$，其中 $\mathcal{N} = \{n_{safety}, n_{efficiency}, n_{explain}\}$ 表示需求节点。
 
-**消息传递**：
-$$h_i^{(l+1)} = \sigma\left( W^{(l)} h_i^{(l)} + \sum_{j \in \mathcal{N}(i)} U^{(l)} h_j^{(l)} \right)$$
+**映射函数**：
+$$\alpha = \text{UDA}(text_{goal})$$
+$$\text{优先级} = \text{softmax}(W_{dem} \cdot \alpha)$$
 
 ---
 
 ## 3. 算法步骤（层叠式）
 
-### 3.1 PoseIntentNet：姿态-意图双向映射
+### 3.1 ST-Reasoner：时空认知前向
 
 ```
-算法 1：PoseIntentNet 前向传递
-输入：姿态序列 {T_body^t}_{t=1}^T，场景 S
-输出：意图序列 Î, 稳定姿态 T_stable
+算法 1：ST-Reasoner 时空推理
+输入：图像序列 {I_{1:t}}, 用户查询 Q_t
+输出：推理链 R_t, 答案 E_t
 
-1: Z ← encode_pose({T_body^t})  // 位置+方向编码
-2: H ← encode_scene(S)           // 社会关系编码
-3: Î ← decode_intent(concat(Z, H))  // LSTM/Transformer
-4: if Î_{t} == fall:
-5:   T_stable ← Π_fall(T_body^t)
-6:   Î ← Î + {stand}
-7: else:
-8:   T_stable ← T_body^t
-9: return Î, T_stable
+1: F_t ← ViT(I_t)                                    // 视觉特征
+2: H_t ← LSTM-Attention({F_{1:t}})                    // 时序记忆
+3: R_t ← Chain-of-Thought(Q_t, H_t)                  // 推理链生成
+4: E_t ← VQA(I_t, Q_t)                                // 直接答案
+5: return R_t, E_t
 ```
 
-### 3.2 FallRecovery：逆向动力学恢复
+### 3.2 ExplainRecovery：可解释恢复
 
 ```
-算法 2：FallRecovery 倒地恢复
-输入：倒地姿态 T_fallen, 障碍 O
-输出：可行站立姿态 T_stand
+算法 2：ExplainRecovery 可解释恢复
+输入：倒地姿态 T_fallen, 障碍 O, 推理链 R_t
+输出：解释恢复姿态 T_explain
 
-1: T_init ← Π_fall(T_fallen)  // 投影到可站立姿态空间
-2: (q_lower, q_upper) ← IK_leg(T_init, support_constraint)
-3: q_opt ← QP_optimize(q_lower, q_upper, O, KinematicConstraint)
-4: T_stand ← FK_body(q_opt)
-5: return T_stand
+1: C ← ExtractConstraints(R_t)                        // 从推理中提取约束
+2: T_init ← Π_fall(T_fallen) + C                     // 投影+约束修正
+3: q_opt ← QP_optimize(T_init, O, C)                  // 约束优化
+4: T_explain ← FK_body(q_opt)                         // 生成姿态
+5: assert Φ_explain(T_explain) ≈ R_t                  // 解释校验
+6: return T_explain
 ```
 
-### 3.3 SocialNormNet：社会规范推断
+### 3.3 UDM：用户需求映射
 
 ```
-算法 3：SocialNormNet 推断
-输入：所有体姿 {T_i}, 交互事件 E
-输出：行为分布 P(B|E)
+算法 3：UDM 用户需求映射
+输入：用户目标文本 text_goal, 当前姿态 T
+输出：需求权重 α, 调整后的恢复计划
 
-1: G ← build_social_graph({T_i})
-2: for l in 1..L:
-3:   G ← GNN_layer(G, W^{(l)}, U^{(l)})
-4: P_B ← softmax(MLP(G.nodes))
-5: return P_B
+1: α ← UDA(text_goal)                                // 需求嵌入
+2: w ← softmax(W_dem · α)                            // 权重计算
+3: T_adjusted ← w_safety·T_safety + w_eff·T_eff       // 需求加权
+4: return α, T_adjusted
 ```
 
 ---
@@ -120,19 +117,19 @@ $$h_i^{(l+1)} = \sigma\left( W^{(l)} h_i^{(l)} + \sum_{j \in \mathcal{N}(i)} U^{
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署 |
 |---|---|---|---|
-| PoseIntentNet | O(T) | O(d·T) | Edge (T=seq_len, d=embed) |
-| FallRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
-| SocialNormNet | O(|S|·d^2) | O(|S|·d) | Edge (S=场景体数) |
+| ST-Reasoner | O(T·N^2) | O(T·d) | Edge (N=序列长, d=特征 dim) |
+| ExplainRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
+| UDM | O(d_text) | O(d_text) | Edge (d_text=文本向量) |
 
 ---
 
 ## 5. 正确性论证
 
-**命题 17（姿态-意图一致性）**：PoseIntentNet 的输出满足 $D_{KL}(P(\mathcal{I}|T) || \hat{\mathcal{I}}) < \epsilon$。
+**命题 20（时空一致性）**：ST-Reasoner 的输出满足 $\text{CLIP}(I_t, \text{decode}(R_t)) > 1 - \delta$。
 
-**命题 18（跌倒恢复可行性）**：若 $T_{fallen} \in \Pi_{fall}$，则 $\mathcal{T}_{recovery}$ 为可行轨迹，且 $T_{stand}$ 满足支撑约束。
+**命题 21（解释完备性）**：解释恢复满足 $\Phi_{explain} \circ \Psi_{action} = \text{id}$，即推理链可逆生成。
 
-**命题 19（社会规范收敛）**：$G_{\text{social}}$ 在 3 跳图深度内收敛到全局行为分布。
+**命题 22（需求收敛）**：UDM 的权重 $w$ 在用户文本嵌入空间收敛到全局最优需求分布。
 
 ---
 
@@ -140,63 +137,59 @@ $$h_i^{(l+1)} = \sigma\left( W^{(l)} h_i^{(l)} + \sum_{j \in \mathcal{N}(i)} U^{
 
 | 风险 | 触发条件 | 缓解 |
 |---|---|---|
-| 姿态漂移导致误判 | IMU 标定误差 | 周期性视觉校准 |
-| 投影空间离散化 | 连续姿态离散化 | 双线性插值平滑 |
-| 社会规范稀疏 | 新环境无训练样本 | 零样本迁移学习 |
+| 推理链偏差导致误导 | 多模态特征冲突 | 链路一致性惩罚 |
+| 解释不足 | 逆向映射不唯一 | 多解集合投注 |
+| 需求权重失衡 | 模糊用户语义 | 交互式澄清机制 |
 
 ---
 
 ## 7. 当前最大风险
 
-**跌倒恢复的逆向规划依赖精确姿态估计，而姿态漂移会导致投影 $\Pi_{fall}$ 偏离可达空间，使得 QP_optimize 产生非法解——必须在硬件上验证姿态-投影闭环的鲁棒性。**
+**时空认知回路的链条解释依赖视觉问答的推理链，而复杂场景下的答案偏差会放大到跌倒恢复的错误方向上，需要引入不可解释性惩罚项来约束决策边界**。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 3 轮设计产物（CEPH-G-H + PoseIntentNet / FallRecovery / SocialNormNet，承接 CEPH-G-H）
+# 产物区 · 第 4 轮设计产物（CEPH-G-H-S + ST-Reasoner / ExplainRecovery / UDM，承接 CEPH-G-H-S）
 
 ## 0. 算法伪代码
 
-### 算法 1：PoseIntentNet 前向传递
+### 算法 1：ST-Reasoner 时空推理
 
 ```
-输入：姿态序列 {T_body^t}_{t=1}^T，场景 S
-输出：意图序列 Î, 稳定姿态 T_stable
+输入：图像序列 {I_{1:t}}, 用户查询 Q_t
+输出：推理链 R_t, 答案 E_t
 
-1: Z ← encode_pose({T_body^t})  // 位置+方向编码
-2: H ← encode_scene(S)           // 社会关系编码
-3: Î ← decode_intent(concat(Z, H))  // LSTM/Transformer
-4: if Î_{t} == fall:
-5:   T_stable ← Π_fall(T_body^t)
-6:   Î ← Î + {stand}
-7: else:
-8:   T_stable ← T_body^t
-9: return Î, T_stable
+1: F_t ← ViT(I_t)                                    // 视觉特征
+2: H_t ← LSTM-Attention({F_{1:t}})                    // 时序记忆
+3: R_t ← Chain-of-Thought(Q_t, H_t)                  // 推理链生成
+4: E_t ← VQA(I_t, Q_t)                                // 直接答案
+5: return R_t, E_t
 ```
 
-### 算法 2：FallRecovery 倒地恢复
+### 算法 2：ExplainRecovery 可解释恢复
 
 ```
-输入：倒地姿态 T_fallen, 障碍 O
-输出：可行站立姿态 T_stand
+输入：倒地姿态 T_fallen, 障碍 O, 推理链 R_t
+输出：解释恢复姿态 T_explain
 
-1: T_init ← Π_fall(T_fallen)  // 投影到可站立姿态空间
-2: (q_lower, q_upper) ← IK_leg(T_init, support_constraint)
-3: q_opt ← QP_optimize(q_lower, q_upper, O, KinematicConstraint)
-4: T_stand ← FK_body(q_opt)
-5: return T_stand
+1: C ← ExtractConstraints(R_t)                        // 从推理中提取约束
+2: T_init ← Π_fall(T_fallen) + C                     // 投影+约束修正
+3: q_opt ← QP_optimize(T_init, O, C)                  // 约束优化
+4: T_explain ← FK_body(q_opt)                         // 生成姿态
+5: assert Φ_explain(T_explain) ≈ R_t                  // 解释校验
+6: return T_explain
 ```
 
-### 算法 3：SocialNormNet 推断
+### 算法 3：UDM 用户需求映射
 
 ```
-输入：所有体姿 {T_i}, 交互事件 E
-输出：行为分布 P(B|E)
+输入：用户目标文本 text_goal, 当前姿态 T
+输出：需求权重 α, 调整后的恢复计划
 
-1: G ← build_social_graph({T_i})
-2: for l in 1..L:
-3:   G ← GNN_layer(G, W^{(l)}, U^{(l)})
-4: P_B ← softmax(MLP(G.nodes))
-5: return P_B
+1: α ← UDA(text_goal)                                // 需求嵌入
+2: w ← softmax(W_dem · α)                            // 权重计算
+3: T_adjusted ← w_safety·T_safety + w_eff·T_eff       // 需求加权
+4: return α, T_adjusted
 ```
 
 ## 1. 符号表
@@ -207,42 +200,64 @@ $$h_i^{(l+1)} = \sigma\left( W^{(l)} h_i^{(l)} + \sum_{j \in \mathcal{N}(i)} U^{
 | $\mathcal{S}$ | 场景人物集合 | $\{s_1,...,s_n\}$ |
 | $\mathcal{I}$ | 行为意图集合 | {walk, stand, fall, help} |
 | $\Pi_{fall}(T)$ | 跌倒姿态投影 | $\mathcal{T}_{standable}$ |
-| $\mathcal{T}_{recovery}$ | 恢复轨迹 | $\mathbb{R}^{n_q \times T}$ |
-| $G_{\text{social}}$ | 社会规范图 | GNN |
+| $V_t = \{I_t, Q_t\}$ | 时空视觉问答输入 | 图像+文本 |
+| $R_t$ | 推理链 | $\{r_1,...,r_k\}$ |
+| $E_t$ | VQA 答案 | 离散标签 |
+| $\mathcal{R}_{causal}$ | 因果恢复约束 | 凸约束集合 |
+| $\Phi_{explain}$ | 解释映射 | $T \rightarrow R$ |
+| $\Psi_{action}$ | 动作映射 | $R \rightarrow T$ |
+| $\alpha$ | 用户需求权重 | $[0,1]^3$ |
+| $w$ | 需求优先级 | softmax 向量 |
 
 ## 2. 复杂度分析
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署 |
 |---|---|---|---|
-| PoseIntentNet | O(T) | O(d·T) | Edge (T=seq_len) |
-| FallRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
-| SocialNormNet | O(\|S\|·d^2) | O(\|S\|·d) | Edge (S=场景体数) |
+| ST-Reasoner | O(T·N^2) | O(T·d) | Edge (N=序列长, d=特征 dim) |
+| ExplainRecovery QP | O(n^3) | O(n^2) | Edge (n=关节数) |
+| UDM | O(d_text) | O(d_text) | Edge (d_text=文本向量) |
 
 ## 3. 实验设计
 
-### 3.1 姿态-意图推断实验
+### 3.1 时空推理实验
 
-- **设置**：Human3.6M + MPI-INF-3DHP 姿态数据集，嵌入行为标签
-- **指标**：意图分类准确率、KL 散度、F1 分数
-- **方法**：对比仅姿态 LSTM vs PoseIntentNet 双向映射
+- **设置**：EPIC-KITCHENS 视频数据集，构建「跌倒事件提前 3s 的 VQA」任务
+- **问题示例**：Q:「如果机器人此时站起来会怎样？」A:「会撞墙」→ 触发恢复
+- **指标**：推理链准确率 F1、答案-行动一致性、早期预警率
+- **方法**：纯视觉 LSTM vs ST-Reasoner 时序注意力
 
-### 3.2 跌倒恢复实验
+### 3.2 可解释恢复实验
 
-- **平台**：ANYMal C 人形机器人，倒地试验台
-- **场景**：不同角度倒地，障碍物设置
-- **指标**：站立成功率、恢复时间、碰撞次数
-- **方法**：仅 QP vs 仅 QP + Π_fall 约束
+- **平台**：ANYMal C 人形机器人，倒地后生成「我看到左边空地」的解释链
+- **指标**：恢复成功率、解释链匹配度、用户满意度
+- **方法**：仅 QP vs ExplainRecovery 带解释
 
-### 3.3 社会规范实验
+### 3.3 用户需求实验
 
-- **数据**：EPIC-KITCHENS 社交场景片段，行为标签
-- **评估**：行为预测准确率、社交冲突率
-- **方法**：GNN vs GCN vs Transformer
+- **场景**：Samantha 向机器人求助「请尽快爬起来」vs 「请稳妥爬起来」
+- **指标**：需求分类准确率、恢复时间/安全性 tradeoffs
+- **方法**：无需求 vs UDM 需求映射
 
 ## 4. 验证路径
 
-1. **仿真阶段**：PyBullet + MuJoCo，跑 3k Episodes 复现跌倒场景
-2. **姿态推断**：在 Human3.6M 上验证 KL < 0.1
-3. **跌倒恢复**：ANYMal C 实机，完成 50 次倒地站立回复
-4. **社会规范**：2 人以上场景，完成 10 类行为预测
+1. **仿真阶段**：PyBullet + MuJoCo，构造 5k Episodes 时空跌倒场景
+2. **时序推理**：EPIC-KITCHENS 上验证答案-行动一致性 > 85%
+3. **可解释恢复**：ANYMal C 实机，完成 100 次带解释恢复，KL < 0.05
+4. **用户需求**：收集 200 条自然语言目标，验证需求分类准确率 > 90%
+
+## 5. 集成流程图
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    CEPH-G-H-S-ST 整合图                         │
+├─────────────────────────────────────────────────────────────────┤
+│  1. PoseIntentNet → 检测姿态意图                                │
+│  2. FallRecovery → 生成恢复轨迹                                 │
+│  3. SocialNormNet → 判断社交约束                                │
+│  4. ST-Reasoner → 时空视觉问答，生成推理链 R_t                  │
+│  5. UDM → 解析用户需求权重 α                                    │
+│  6. ExplainRecovery → 用 R_t + α 约束优化，生成 T_explain         │
+│  7. 输出：可解释、需求匹配、因果合理的恢复计划                   │
+└─────────────────────────────────────────────────────────────────┘
+```
 <!-- ARTIFACT:END -->
