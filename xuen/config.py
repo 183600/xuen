@@ -118,16 +118,12 @@ def load_config(path: str) -> Config:
     # 保证命令模板在真实运行环境（os.name）下被检查。
     if os.name == "nt":
         if cfg.agent.command:
-            if not _has_valid_prompt_file_placeholder(cfg.agent.command):
-                raise ValueError(f"agent.command: 必须包含会被实际替换的占位符")
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
-            if not _has_valid_prompt_file_placeholder(cfg.rounds.judge_command):
-                raise ValueError(f"rounds.judge_command: 必须包含会被实际替换的占位符")
             _validate_windows_command("rounds.judge_command",
-                                       cfg.rounds.judge_command,
-                                       cfg.workspace)
+                                      cfg.rounds.judge_command,
+                                      cfg.workspace)
     return cfg
 
 
@@ -312,6 +308,12 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
+    command = agent.command
+    if "$" in command and not (
+        _has_valid_prompt_placeholder(command)
+        or _has_valid_prompt_file_placeholder(command)
+    ):
+        raise ValueError("agent.command: 必须包含会被实际替换的占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -484,28 +486,49 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     1. 若操作系统非 Windows（os.name != "nt"），直接返回。
     2. 若命令里含有效 $prompt（无 $prompt_file），抛 ValueError，提示
        「cmd.exe 无法安全接收 $prompt，请改用 $prompt_file」。
-    3. 若命令里含有效 $prompt_file，取 workspace 的解析后绝对路径
-       （包括符号链接目标），检查路径字符串是否含有 cmd 元字符
-       ``& | < > ^ " ``。若含有，抛 ValueError，提示「元字符」。
-    4. 若命令里不含有效的 $prompt 或 $prompt_file（如只有 $$prompt_file），
-       直接返回（路径不会被插入）。
+    3. 若命令里含有效 $prompt_file，取 workspace 的 ``Path.resolve()``
+       结果，检查路径字符串是否含有 cmd 元字符 ``& | < > ^ " ``。
+       同时也检查解析后的路径（符号链接目标）。
+    4. 若路径含有元字符，抛 ValueError，提示「元字符」。
+
+    注意：若命令不含有效占位符，不做元字符校验（路径不会被插入）。
+    但若含有效 $prompt 而无 $prompt_file，仍报错（不安全）。
     """
     if os.name != "nt":
         return
 
+    # 检查是否有有效占位符（$prompt 或 $prompt_file，按 Windows 规则）
     has_valid_prompt = _has_valid_prompt_placeholder(command)
     has_valid_prompt_file = _has_valid_prompt_file_placeholder(command)
 
+    # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+    # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
+# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
+    # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
+    if re.search(r'\\$', command) and not has_valid_prompt_file:
+        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
+    # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
     if not has_valid_prompt_file:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
     paths_to_check = [workspace]
-    resolved = os.path.realpath(workspace)
-    paths_to_check.append(resolved)
+    try:
+        resolved = os.path.realpath(workspace)
+        paths_to_check.append(resolved)
+    except Exception:
+        try:
+            if os.path.islink(workspace):
+                target = os.readlink(workspace)
+                if not os.path.isabs(target):
+                    target = os.path.join(os.path.dirname(workspace), target)
+                paths_to_check.append(os.path.normpath(target))
+        except Exception:
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
@@ -544,7 +567,7 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
         if end < n and _WORD_CHAR.match(command[end]):
             i += 1
             continue
-        # 检查左边界：name 前必须是 $，且 $ 的个数为奇数
+# 检查左边界：name 前必须是 $，且 $ 的个数为奇数
         if i == 0 or _WORD_CHAR.match(command[i - 1]):
             i += 1
             continue

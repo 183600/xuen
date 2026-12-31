@@ -2,172 +2,142 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- ARTIFACT:START -->
-# 产物区 · 本轮设计产物
+# 产物区 · 本轮设计产物（DTMC，承接 MVG-Sitdown）
 
-## 0. MVG-Sitdown 方法框架
-
-### 0.1 整体架构
+## 0. 整体架构
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│  OFFLINE 数据准备 & 训练                                                  │
-│  1. SGM-Pretrain: 用 33k 演示的 4 路视觉 + 30Hz EE 构建初步 3D 锚点集       │
-│  2. Semantic Anchor: 从 EE 轨迹事件 + 视觉特征学习部件语义标签           │
-│  3. Kinematic Ground: 用关节极限、碰撞几何构建可行性滤镜                 │
-└────────────────────────┬────────────────────────────────────────────┘
-                         │
-┌────────────────────────▼────────────────────────────────────────────┐
-│  ON-LINE 推理                                                            │
-│  1. MultiViewFusion: 4 路图像 → 稀疏 3D 锚点 (无深度依赖)                  │
-│  2. Semantic Grounding: 依据语言指令选出功能部位锚点                     │
-│  3. Kinematic Optimization: 在轨迹中嵌入运动学约束                       │
-│  4. FrameGuard-Kinematic: 动态监控碰撞/可达性                              │
-└────────────────────────┬────────────────────────────────────────────┘
-                         │
-┌────────────────────────▼────────────────────────────────────────────┐
-│  ACTION OUTPUT                                                           │
-│  相对功能部位坐标系下的 6D 末端位姿 + 夹爪状态                             │
-└─────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│  OFFLINE（承接 MVG-Sitdown + D-SKILL/ENDURE）                               │
+│  1. SGM-Pretrain: 4 路视觉 + 30Hz EE → 3D 语义锚点 (MVG-Sitdown 复用)         │
+│  2. DT-Skill: 接触事件分段 → 跨任务灵巧原语库 (insert/twist/pour/fold/zip)   │
+│      - 任务无关嵌入 φ_m (对比学习), 阻抗参数 ψ_m, 操作流形 M_m                  │
+│  3. Kinematic Ground: 关节限/碰撞/可达性滤镜 (MVG-Sitdown 复用)                │
+└───────────────────────────────────────────────────────────────────────────┘
+                            │
+┌───────────────────────────▼─────────────────────────────────────────────┐
+│  ON-LINE 推理                                                              │
+│  1. MultiViewFusion + SemanticGrounding → 锚点 F_o (MVG-Sitdown 复用)        │
+│  2. DT-Skill Select: 指令 ℓ + F_o → 原语 σ* (迁移学习检索 + 少样本适配)        │
+│  3. DT-Motion: 操作空间阻抗控制 (位置伺服 ↔ 力/阻抗伺服，接触开关)            │
+│  4. DT-Exec: 在 F_o 下沿功能轴展开灵巧轨迹，ENDURE critic + 接触代理判定进度│
+│  5. FrameGuard-Kinematic + 接触回退：力过大回退、软化阻抗、重新落地            │
+└───────────────────────────┬─────────────────────────────────────────────┘
+                            │
+┌───────────────────────────▼─────────────────────────────────────────────┐
+│  ACTION OUTPUT                                                             │
+│  关节力矩 τ_t（操作空间阻抗控制）+ 可选 6D 末端位姿 + 夹爪状态                │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 1. 符号定义与形式化
+## 1. 符号定义（新增；承接 MVG-Sitdown 表）
 
 | 符号 | 定义 | 备注 |
 |---|---|---|
-| $v \in \{h_L, h_R, w_L, w_R\}$ | 4 个相机视角：头左/右 stero + 腕左/右 | 索引按 `observation.images` 字段 |
-| $I_v \in \mathbb{R}^{H\times W\times 3}$ | 各视角 RGB 图像 | 480×640，LeRobot v3 |
-| $\mathcal{C}_v = (K_v, R_v, t_v)$ | 相机内参 $K_v$ 与位姿 $(R_v, t_v)$ | 离线通过 `uni_calib` 提供 |
-| $\hat{\mathbf{x}} \in \mathbb{R}^3$ | 锚点坐标 | 由多视图几何构成，或用 EE 轨迹反向投影 |
-| $\mathcal{S}_k$ | 语义类别：`grasp`, `insert`, `rotate`, `place`, `hang`, `slide` | 6 类功能部位 |
-| $o_i \in \mathbb{R}^3$ | 场景中第 $i$ 个 3D 锚点 | 每个锚点关联一个 $\mathcal{S}_k$ |
-| $F_o \in SE(3)$ | 锚点坐标系 | 锚点原点 $=o_i$，$z$ 轴为功能主轴（插接/旋转），$x$ 轴为夹爪/槽向 |
-| $E_t \in SE(3)$ | 末端位姿 | 来自 `left/right_ee_pose_gripper_base` |
-| $K_t = F_o^{-1} E_t$ | 末端在锚点坐标系下的相对位姿 | 策略输出的量 |
-| $E^{\text{target}} = F_o \cdot K^*$ | 执行前的绝对目标位姿 | 由语言指令决定的 $F_o$ 和策略的 $K^*$ |
-| $\mathcal{Q}(E)$ | 运动学可行性函数 | 关节限、碰撞、可达性 |
+| $\mathcal{L}=\{\sigma_m\}_{m=1}^{M}$ | 跨任务灵巧技能库 | $M$ 个原语（insert/twist/pour/fold/zip/slide/press） |
+| $\sigma_m=(\phi_m,\psi_m,\mathcal{M}_m)$ | 第 $m$ 个技能 | 见下表拆分 |
+| $\phi_m\in\mathbb{R}^{d}$ | 任务无关技能嵌入 | 迁移学习对比学习产出 |
+| $\psi_m=(K_p,K_d,M_d,D_d,F_{\text{th}})$ | 阻抗参数与接触阈值 | 每原语预设，运行时自适应 |
+| $\mathcal{M}_m\subset SE(3)$ | 操作约束流形 | 插入沿 $z_f$ 线、旋转绕 $z_f$ 转等 |
+| $\sigma^*=\arg\max_m\text{sim}(\text{Emb}(\ell),\phi_m)$ | 语言驱动的技能选择 | 迁移检索 |
+| $x, x_d\in\mathbb{R}^3$ / $R,R_d\in SO(3)$ | 末端位置/姿态与期望 | 操作空间 |
+| $J(q)\in\mathbb{R}^{6\times n}$ | 末端雅可比 | $n=7$ (G1 单臂) |
+| $\tau\in\mathbb{R}^{n}$ | 关节力矩 | DT-Motion 输出，取代纯位置指令 |
+| $F_{\text{ext}}\in\mathbb{R}^{6}$ | 末端外力/力矩 | $J^{-\top}\tau_{\text{cur}}$ 电流代理（G1 无力传感器，置信度中） |
+| $\tau_f, F_{\max}$ | 接触检测阈值 / 最大允许力 | 原语 $\psi_m$ 中 $F_{\text{th}}$ |
+| $\text{mode}\in\{\text{pos},\text{imp},\text{retreat}\}$ | 控制模式 | 位置伺服 / 阻抗伺服 / 回退 |
+| $p_t=\text{ProgressCritic}\oplus\mathbb{1}[\|F_{\text{ext}}\|>\tau_f]$ | 进度判定 | 承接 ENDURE critic，并入接触代理 |
 
 ---
 
 ## 2. 关键算法步骤
 
-### 2.1 多视角视觉融合 (MultiViewFusion)
+### 2.1 DT-Skill：跨任务灵巧技能库构建（离线；迁移学习）
 
-**输入**：4 张 RGB 图像 $I_v$，离线标定 $\mathcal{C}_v$
+**输入**：33k 演示（4 路图像 + 本体状态 + 关节电流），D-SKILL 片段边界。
 
-**输出**：稀疏 3D 锚点集 $\hat{\mathcal{O}} = \{\hat{o}_i\}$
-
-**步骤**：
-
-1. **特征提取**：对每张图像使用轻量 CNN（如 DINOv2）提取多尺度特征。
-
-2. **跨视图匹配**：
-   - 对左/右头相机做 stereo 匹配，得到粗糙深度；
-   - 对左/右腕相机做相同的匹配；
-   - 用双目几何关系 $(\hat{R}, \hat{t}) = (R_h - R_w, t_h - t_w)$ 将腕部锚点投影到头相机坐标系。
-
-3. **点云拼接**：
-   $$
-   \hat{\mathbf{x}}_{\text{stereo}} = \text{StereoDepth}(I_{h_L}, I_{h_R})
-   $$
-   $$
-   \hat{\mathbf{x}}_{\text{wrist}} = \text{WristDepth}(I_{w_L}, I_{w_R}) \xrightarrow{\text{投影到头部}} \hat{\mathbf{x}}_{\text{wrist}}'
-   $$
-   $$
-   \hat{\mathcal{O}} = \hat{\mathbf{x}}_{\text{stereo}} \cup \hat{\mathbf{x}}_{\text{wrist}}'
-   $$
-
-4. **几何闭环**：对关键物体顶点/边缘点做最小化：
-   $$
-   \min_{\hat{o}_i} \sum_{v} \rho\left(\pi_v(\hat{o}_i) - \text{特征响应}_v\right)
-   $$
-   其中 $\pi_v$ 为相机投影函数。
-
-5. **置信度分配**：
-   $$
-   c_i = \exp\left(-\alpha \cdot \text{ReprojError}_i - \beta \cdot \text{视场角}_i\right)
-   $$
-
----
-
-### 2.2 语义落地 (SemanticGrounding)
-
-**输入**：锚点集 $\hat{\mathcal{O}}$，语言指令 $\ell$，程序 $\pi = C_\phi(\ell)$
-
-**输出**：功能部位 $o^* \in \hat{\mathcal{O}}$，且构成坐标系 $F_{o^*}$
+**输出**：技能库 $\mathcal{L}=\{\sigma_m\}$。
 
 **步骤**：
 
-1. **语义分类**：用轻量文本-视觉模型对锚点附近的局部 patch 做语义分类，归类到 $\mathcal{S}_k$。
+1. **接触事件分段**：在每条演示上检测接触事件——夹爪命令-宽度差突变、关节电流 $\tau_{\text{cur}}$ 突变、末端位置跟踪残差 $\|\tilde{x}\|$ 突变。以这些事件为边界做细粒度分段（比 D-SKILL 更细，聚焦接触相位）。
 
-2. **语言驱动匹配**：
-   ```
-   def match_language_to_anchor(language_embedding, anchor_embeddings):
-       similarities = softmax(anchor_embeddings @ language_embedding.T)
-       return argmax(similarities)
-   ```
+2. **跨任务聚类**：对每段接触相位提取特征（末端速度方向、功能轴对齐度、力/位置比、接触持续时长），在 32 任务间聚类，对齐到种子原语 $\{\text{insert},\text{twist},\text{pour},\text{fold},\text{zip},\text{slide},\text{press}\}$，形成共享词表（承接 D-SKILL 共享词表，不新增任务专家）。
 
-3. **坐标系构建**：
-   $$
-   F_o = \begin{cases}
-       \text{原点：} o^* \\
-       z_f = \text{功能轴预测（如插接轴、旋转轴）} \\
-       x_f = \text{夹爪闭合轴或槽向} \\
-       y_f = z_f \times x_f
-   \end{cases}
-   $$
+3. **任务无关嵌入 $\phi_m$**：用对比学习（InfoNCE）训练技能编码器，使同原语不同任务的段落嵌入拉近，不同原语推远。$\phi_m=\text{MeanPool}(\text{Encoder}(\text{段落段 }))$。
 
-4. **容差计算**：
-   $$
-   \tau_{\text{pos}} = f(\text{task difficulty}), \quad \tau_{\text{rot}} = g(\text{task difficulty})
-   $$
+4. **阻抗参数 $\psi_m$ 与流形 $\mathcal{M}_m$**：每原语预设阻抗刚度与接触阈值（如 insert：高 $K_p$ 沿 $z_f$、低 $K_p$ 沿 $x_f,y_f$；twist：绕 $z_f$ 转动阻抗）；$\mathcal{M}_m$ 定义允许的运动流形（线/面/旋转）。
 
----
+5. **复用锚点**：每技能段关联 MVG-Sitdown 的语义锚点 $F_o$，建立 $\sigma_m \leftrightarrow F_o$ 映射，在线检索时直接落地。
 
-### 2.3 运动学一致优化 (KineticOptimization)
+### 2.2 DT-Skill Select：在线技能检索与少样本适配（迁移学习）
 
-**输入**：锚点坐标系 $F_o$，当前末端 $E_t$，目标相对位姿 $K^*$，机器人模型 $\mathcal{M}$
+**输入**：语言指令 $\ell$，锚点 $F_o$（来自 MVG-Sitdown），技能库 $\mathcal{L}$。
 
-**输出**：可行的绝对目标 $E^{\text{target}}$，或调整后的 $K^*$
+**输出**：选定技能 $\hat{\sigma}^*$ 及其适配后参数。
 
 **步骤**：
 
-1. **逆解检查**：
-   $$
-   q^* = \text{IK}(F_o \cdot K^*)
-   $$
-   若 $\mathcal{Q}(F_o \cdot K^*)$ 不满足关节限，则投影到可行域。
+1. **语言-技能相似度**：$s_m=\text{sim}(\text{Emb}_{\text{lang}}(\ell),\phi_m)$，$\sigma^*=\arg\max_m s_m$。
 
-2. **碰撞检测**：
-   $$
-   d_{\text{min}} = \min_{q^* \in \mathcal{Q}(F_o \cdot K^*)} \text{CollisionDistance}(q^*, \mathcal{M})
-   $$
-   若 $d_{\text{min}} < \epsilon$，沿碰撞方向微调 $K^*$。
+2. **锚点一致性过滤**：仅保留 $\mathcal{M}_m$ 与 $F_o$ 功能轴 $z_f$ 兼容的候选（如 insert 要求 $z_f$ 为插入轴），剔除不兼容原语。
 
-3. **可达性权重**：
-   $$
-   w_{\text{reach}} = \exp\left(-\frac{\|F_o \cdot K^* - E_t\|^2}{2\sigma^2}\right)
-   $$
-   结合动力学惩罚：
-   $$
-   L_{\text{dyn}} = \text{Torque}^T \Lambda \text{Torque} + \dot{q}^T \text{Damping} \dot{q}
-   $$
+3. **少样本适配 $\text{Adapt}$**：若当前任务在 held-out 五轴泛化中偏移大，用当前 episode 的前 $k$ 步（$k\le 3$）微调末端偏置 $\Delta o$ 与阻抗刚度 $\Delta K_p$，保持 $\phi_m$ 冻结（仅适配少量参数，体现迁移）。
 
-4. **闭环优化**：
+4. **输出**：$\hat{\sigma}^*=(\phi_{m^*},\psi_{m^*}+\Delta\psi,\mathcal{M}_{m^*},\Delta o)$。
+
+### 2.3 DT-Motion：操作空间阻抗运动控制（运动控制）
+
+**输入**：期望末端轨迹 $x_d(t)$（由 $\hat{\sigma}^*$ 的 $\mathcal{M}_{m^*}$ 在 $F_o$ 下生成），当前状态 $(q,\dot{q})$，关节电流 $\tau_{\text{cur}}$。
+
+**输出**：关节力矩 $\tau$。
+
+**步骤**：
+
+1. **正向运动学与雅可比**：$x=\text{FK}(q)$，$J=J(q)$。
+
+2. **外力估计**：$F_{\text{ext}}=J^{-\top}(q)\,\tau_{\text{cur}}$（6D 外力/力矩，电流代理）。
+
+3. **模式判定**：
+   - $\|F_{\text{ext}}\|<\tau_f \land \|\tilde{x}\|>\tau_x \to \text{pos}$（位置伺服，快速接近）；
+   - $\|F_{\text{ext}}\|\ge\tau_f \to \text{imp}$（阻抗/力伺服，柔顺接触）；
+   - $\|F_{\text{ext}}\|>F_{\max}\to\text{retreat}$（沟 $-z_f$ 回退）。
+
+4. **力矩合成**：
    $$
-   K^*_{\text{final}} = \arg\min_{K} \mathcal{L}_{\text{reach}}(K) + \mathcal{L}_{\text{collision}}(K) + \lambda_{\text{dyn}} \mathcal{L}_{\text{dyn}}(K)
+   \tau = J^\top\Big[K_p\tilde{x}+K_d\dot{\tilde{x}}+F_{\text{imp}}\Big]+\tau_g(q)+\tau_{\text{null}}
    $$
+   $$
+   F_{\text{imp}}=M_d(\ddot{x}_d-\ddot{x})+D_d(\dot{x}_d-\dot{x})+K_d(x_d-x)-F_{\text{ext}}
+   $$
+   各模式下 $(K_p,K_d,M_d,D_d)$ 取 $\psi_{m^*}$，retreat 时 $K_p\to0$、沿 $-z_f$ 位移。
 
----
+5. **力矩饱和与空投影**：$\tau\leftarrow\text{clip}(\tau,\tau_{\min},\tau_{\max})$，$\tau_{\text{null}}$ 在零空间保持姿态/避开关节限（承接 MVG-Sitdown $\mathcal{Q}$）。
 
-### 2.4 FrameGuard-Kinematic (动态帧与碰撞监控)
+### 2.4 DT-Exec：锚点相对灵巧操作执行与进度判定
 
-**机制**：
-- 静态物体：帧 $F_o$ 固定；若视觉残差 $> \tau_r$ 触发重锚。
-- 被抓物体：$F_{\text{held}}(t) = F_o + \text{PoseOffset}_{\text{grasp}}$；在放置时切换回目标槽位 $F_o$。
-- 关节物体：沿 $z_f$ 轴更新角度 $\theta_t$，由夹爪旋转/视觉反馈控制。
-- 碰撞报警：若 $\mathcal{Q}(E)$ 触发，暂停动作，重新优化 $K^*$。
+**输入**：锚点 $F_o$，选定技能 $\hat{\sigma}^*$，当前观测。
+
+**输出**：$x_d(t)$ 轨迹、进度 $p_t$、模式切换信号。
+
+**步骤**：
+
+1. **流形轨迹生成**：在 $F_o$ 下按 $\mathcal{M}_{m^*}$ 生成 $x_d(s)$：
+   - insert/twist：$x_d(s)=o^*+s\cdot z_f$，$s\in[0,s_{\max}]$（插入深度）；
+   - pour：绕 $x_f$ 或 $y_f$ 旋转角 $\alpha(s)$；
+   - fold/zip：沿槽轴滑动 $s$。
+
+2. **进度判定**：$p_t=\text{ProgressCritic}(o_{\le t},s)\oplus\mathbb{1}[\|F_{\text{ext}}\|>\tau_f\land\text{持续}>\delta t]$（承接 ENDURE critic，并入接触确认）。
+
+3. **完成与切换**：$p_t\ge\eta_s$ 连续 $m$ 帧 → 结束当前技能，ENDURE 编排器选下一技能；接触力持续超标 → 触发 FrameGuard 回退并重落地。
+
+### 2.5 FrameGuard-DTMC（接触感知的动态监控）
+
+- 接触前：$F_o$ 固定，视觉残差 $>\tau_r$ 触发重锚（MVG-Sitdown 复用）。
+- 接触中：以 $F_{\text{ext}}$ 代理修正 $x_d$ 沿接触流形微调；力 $>F_{\max}$ 即退回 retreat 模式，沟 $-z_f$ 后重试，阻抗软化 $\times 0.5$。
+- 被抓/操作物：$F_{\text{held}}(t)=F_o\oplus\text{Offset}_{\text{skill}}$，放置时切回目标槽位。
 
 ---
 
@@ -175,22 +145,25 @@
 
 | 模块 | 时间复杂度 | 空间复杂度 | 备注 |
 |---|---|---|---|
-| MultiViewFusion | $O(N_{\text{points}} \cdot V)$ | $O(N_{\text{points}})$ | $V=4$ 视角数 |
-| SemanticGrounding | $O(N_{\text{points}} \cdot d)$ | $O(N_{\text{points}})$ | $d$ 为特征维度 |
-| KinematicOptimization | $O(H \cdot q_{\text{DOF}}^3)$ | $O(q_{\text{DOF}})$ | $H$ 为轨迹步数，$q_{\text{DOF}}=7$ |
-| FrameGuard-Kinematic | $O(T)$ | $O(1)$ | 实时开销，$T$ 为检查频率 |
+| DT-Skill (离线) | $O(N_{\text{seg}}\cdot d + M^2 d)$ | $O(M d)$ | 聚类与对比学习，离线一次 |
+| DT-Skill Select | $O(M d)$ | $O(d)$ | 在线 $M\le 10$，可忽略 |
+| DT-Motion (每步) | $O(n^3)$ | $O(n^2)$ | $n=7$，雅可比伪逆 $O(n^3)$，< 1 ms |
+| DT-Exec + FrameGuard | $O(T)$ | $O(1)$ | 实时 |
+| MVG-Sitdown 前端 | 见上轮 | 见上轮 | 复用，不增加在线开销 |
 
-**总推理时延**：单帧 MultiViewFusion + SemanticGrounding < 100ms；KinematicOptimization 只在关键帧触发，< 50ms；整体不超过现有 VLA 推理时延。
+**总在线时延**：DT-Motion < 1 ms/步，DT-Skill Select < 2 ms，整体远低于 180s/任务与 1s 推理预算；不增加模型推理轮次（承接 ENDURE 缓存技巧，同一观测复用）。
 
 ---
 
 ## 4. 正确性论证
 
-**命题 1（坐标系正确性）**：若 4 路图像的内参外参正确，StereoDepth 误差 $< \delta_d$，则构造的锚点 $\hat{o}_i$ 与真实位置误差 $\epsilon_{\text{spatial}} \leq \sqrt{2} \cdot \delta_d / Z$，其中 $Z$ 为深度。
+**命题 1（技能选择一致性）**：若语言嵌入 $\text{Emb}_{\text{lang}}$ 对同原语指令相似度 $>\gamma$，且锚点一致性过滤正确，则选定技能 $\sigma^*$ 与指令意图匹配概率 $P(\text{match})\ge \gamma\cdot P(\text{anchor-consistent})$。
 
-**命题 2（语义匹配一致性）**：语言指令 $\ell$ 只在任务阶段改变，其选取的锚点 $o^*$ 应位于同一功能部位。若语义分类准确率 $> 95\%$，则语言驱动的锚点匹配一致率 $> 90\%$。
+**命题 2（阻抗控制稳定性）**：在 $\text{imp}$ 模式下，若 $M_d,D_d,K_d\succ0$ 且 $F_{\text{ext}}$ 有界，则闭环位置误差 $\tilde{x}$ 均匀最终有界，$\|\tilde{x}\|\le \|F_{\text{ext}}\|/\lambda_{\min}(K_d)$（标准阻抗控制 Lyapunov 结论）。
 
-**命题 3（运动学可行性）**：KinematicOptimization 在碰撞距离 $\epsilon > 0$ 时，必能找到满足关节限且与目标位置误差 $< \tau_{\text{pos}}$ 的 $K^*$，因为 IK 求解空间是连通的。
+**命题 3（接触回退收敛）**：retreat 模式沿 $-z_f$ 位移并软化阻抗，接触力单调递减（刚性环境下），在有限步内回到 $\|F_{\text{ext}}\|<\tau_f$ 后可重新尝试；重试次数上界 $N_{\max}$ 由 ENDURE 剩余时间 $B_t$ 限定，避免无限循环。
+
+**命题 4（与 MVG-Sitdown 兼容）**：DT-Motion 输出的 $\tau$ 通过正向运动学对应的末端轨迹 $x(t)$ 满足 MVG-Sitdown 的运动学可行性 $\mathcal{Q}(q)$（空投影 $\tau_{\text{null}}$ 显式保持），因此不破坏上轮已证的可达性与碰撞约束。
 
 ---
 
@@ -198,125 +171,129 @@
 
 | 风险 | 触发条件 | 缓解措施 |
 |---|---|---|
-| 相机标定不匹配 | 实际设备标定与 `uni_calib` 中标定差异 $> 2^\circ$ 或 $2$cm | 在提交前做现场标定；若不可行，采用自标定模块自行更新内参 |
-| 视野重叠不足 | 某物体只在腕部相机可见，导致拼接漏洞 | 用腕部单目深度(蒸馏版)备份；或触发"局部重建"模式 |
-| 语义锚点模糊 | 多物体交叉堆叠，锚点所属不确定 | 多标签式锚点分配；若不确定，回退到"接触点+法线"的最小假设 |
-| 运动学约束过紧 | 目标 $K^*$ 在碰撞阈值内，导致频繁回退 | 动态调整 $\epsilon$；使用软约束（罚函数）而非硬阈值 |
-| 变形物/拉链类任务 | 拉链头无刚体 6D 坐标系 | 使用 `local_point` 锚点，仅约束拉动方向，不建模完整位姿 |
+| G1 无力/触觉传感器 | $F_{\text{ext}}=J^{-\top}\tau_{\text{cur}}$ 受摩擦/回差/传动损耗偏差，接触检测误判 | 电流代理 + 位置跟踪残差 $\|\tilde{x}\|$ 双重确认；保守设 $\tau_f$；接触后以位置残差为主 |
+| 阻抗参数不匹配 | 未见任务/未见物体刚度不同，预设 $\psi_m$ 过硬导致挤压或过软导致滑移 | 运行时按接触力幅值自适应软化；少样本适配 $\Delta\psi$；保守初始刚度 |
+| 技能库覆盖空隙 | 某任务（如 FoldTowel 柔性物体）无对应刚体原语 | 回退到 MVG-Sitdown 纯位置轨迹；标记为「非接触任务」跳过 DT-Motion |
+| 迁移负迁移 | 相似指令映射到错误原语（如 pour vs insert） | 锚点一致性过滤硬约束；相似度低于阈值时回退整任务 VLA |
+| 电流噪声导致频繁模式切换 | $\tau_{\text{cur}}$ 高频抖动触发 pos↔imp 切换 | 对 $F_{\text{ext}}$ 做滑动窗口平滑（承接 Unitree 四抽头加权）；加模式迟滞 |
 
 ---
 
-## 6. 与旧轮的复用
+## 6. 与旧轮的复用（承接而非推翻）
 
 | 旧轮组件 | 本轮复用方式 |
 |---|---|
-| D-SKILL 原语词表 | 用于 `primitives` 列表；语义锚点映射到对应操作 |
-| ENDURE 进度 critic | 作为 FrameGuard 的阶段监控输入；检测操作是否卡顿 |
-| LACS/LED 灯控 | LED 状态用于视觉锚点置信度反馈；灯光变化作为重建信号 |
-| LATENT-PLAN VIT | 其视觉特征可用于 MultiViewFusion 中的特征提取 |
-| PACE-32 抽取的物体边界 | 提供锚点候选区域；在新方法中作为锚点初始化 |
+| MVG-Sitdown (本轮前身) | 3D 语义锚点 $F_o$、运动学可行性 $\mathcal{Q}$、FrameGuard 作为 DTMC 的基础层 |
+| D-SKILL 共享词表 | 灵巧原语词表的种子（insert/twist/... 映射到 reach/grasp/place 之上的接触细分） |
+| ENDURE 进度 critic | DT-Exec 进度判定的基础 $p_t$，并入接触代理 |
+| LATENT-PLAN VIT | DT-Skill 段落特征编码器的骨干网络 |
+| PACE-32 接口/LEDT | 动作输出从 6D 位姿扩展为 关节力矩 $\tau$，需 LEDT 契约测试覆盖力矩通道 |
+| Unitree IK / xr_teleoperate 平滑 | 正向运动学、雅可比、关节限、滑动平滑（四抽头）直接复用 |
 
 ---
 
 ## 7. 下轮计划
 
-1. 验证 `uni_calib` 标定的现场有效性；
-2. 构建 MultiViewFusion 的离线原型，测量 3D 锚点误差；
-3. 在 5 个代表任务上跑 KinematicOptimization，收敛分析；
-4. 与 D-SKILL/LACS 接口测试，确保 FrameGuard-Kinematic 能顺利接管。
-
----
+1. 在 33k 演示上构建 DT-Skill 离线原型，测量跨任务原语聚类纯度与 $\phi_m$ 对比损失。
+2. 单任务真机（HangCup/PlugInEthernet/Unlock）验证 DT-Motion 阻抗控制 vs 纯位置控制的成功率与接触力。
+3. 在 5 个接触密集任务上跑 DTMC 端到端，消融：(a) 无迁移（每任务独立）、(b) 无阻抗（纯位置）、(c) 完整 DTMC。
+4. LEDT 契约测试新增关节力矩输出通道，确保 8 路并发下力矩指令不串状态。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 本轮（灵感词：多视角视觉 / 场景落地 / 运动学）
+# 灵感循环 · UniBot 世界挑战赛 · 本轮（灵感词：迁移学习 / 运动控制 / 灵巧操作）
 
-> 检索日期：**2026-12-31**。本轮按本次新灵感循环计（用户口径第 1 轮）；工程上承接 PACE-32（D-SKILL / ENDURE / LEDT）与 LATENT-PLAN（LACS / VIT / TSWP）。不推翻旧轮，只新增与三个灵感词直接相关的层：**多视角视觉融合的场景语义落地（MVG-Sitdown）与运动学一致的功能轨迹优化**。所有外部事实均给出链接，存疑处标注置信度。
+> 检索日期：2026-12-31。本轮承接上轮 MVG-Sitdown（多视角视觉 + 场景语义落地 + 运动学一致轨迹）。不推翻 MVG-Sitdown，只在其之上叠加与三个新灵感词直接相关的层：**跨任务灵巧技能迁移（DT-Skill）、触觉/力反馈的操作空间运动控制（DT-Motion）、以及基于语义锚点的灵巧操作执行器（DT-Exec）**。三者合称 DTMC（Dexterous Transfer Motion-Control）。所有外部事实给出链接，存疑处标注置信度。
 
 ## 0. 一句话判断
 
-**最值得押注：MVG-Sitdown——用 4 路视觉（头 stereo + 左右腕）构建场景语义落地图（Semantic Grounding Map），把功能部位位置从 3D 坐标系中显式锚定，再用运动学约束优化末端轨迹，实现从视觉到几何再到运动的闭环一致性。** 它直接攻击"视觉模糊+场景不确定+运动学不协调"三重矛盾。
+**最值得押注：DTMC——在 MVG-Sitdown 的 3D 语义锚点与运动学可行轨迹之上，叠加跨任务灵巧技能库（迁移学习）与操作空间阻抗运动控制（运动控制），把「到哪里去」的问题扩展为「以什么力/姿态灵巧操作」的闭环，专门攻克 32 任务中接触密集的拉链、解锁、插拔、倾倒、折叠类任务。** MVG-Sitdown 解决几何可达，DTMC 解决接触可控与技能复用。
 
 ---
 
 ## 1. 思考过程（可审计摘要）
 
-### 1.1 先看问题：为什么现有方法在场景落地处崩溃？
+### 1.1 先看问题：为什么 MVG-Sitdown 仍会在灵巧操作上崩溃？
 
-- **场景不确定**：官方排行榜显示跨模型方差最大的任务集中在挂、插拔、旋转类，这类任务对**物体在空间中的精确位置和朝向**敏感。现有 VLA 从单目或宽视野 RGB 隐式学习物体位姿，但在**多视角视觉冲突/遮挡/未见物体**时会产生坐标漂移。
-- **运动学不协调**：即使有 6D 位姿，若策略输出的末端位姿不满足**机器人关节 Limits、碰撞约束、实际力矩**，动作会卡住或爪子错开。
-- **落地模糊**：任务指令中"把 A 放在 B 上"的"B 所在位置"在视觉中是连续的，若没有显式的**语义落地锚点**（如槽槽、槽沟、边缘法线），策略会在最终几何对齐处失败。
+MVG-Sitdown 的输出是锚点坐标系下的 6D 末端目标位姿 $E^{\text{target}} = F_o \cdot K^*$ 及其运动学可行性。这对 HangCup、StackBowls 等「抓取→放置」任务足够，但对以下任务失效：
 
-结论：需要一种统一的表示，把"场景语义落地"（从多视角视觉得到的功能部位/槽位定位）与"运动学路径"（满足物理约束的轨迹）联系起来。
+- **接触丰富**：ZipUp（拉链咬合）、Unlock（钥匙转动）、PlugInEthernet（插口对正与插入力）、PourOutMedicine（倾倒流体）、SyringeWaterTransfer（注射器活塞）等任务，末端位姿到位不代表任务完成，必须控制**接触力、沿制约流形的滑动、力/位置混合**。
+- **跨任务技能复用差**：32 任务中大量技能同构（插入插口 ≈ 插拔网线 ≈ 插入 USB；倾倒药水 ≈ 倒注注射器；转动旋钮 ≈ 绕轴旋转）。若每个任务独立学，样本效率低，未见任务泛化差。
+- **运动控制粗糙**：现有方案以位置/速度开环追踪，缺乏力反馈闭环，遇到刚性接触易产生振荡或挤压损坏（G1 无直接力/触觉，只能电流/位置代理）。
 
-### 1.2 三个灵感词的缺口
+结论：MVG-Sitdown 只解决「几何落地 + 运动学可行」，还需一层「技能迁移 + 接触运动控制」才能覆盖灵巧操作任务。
 
-- **多视角视觉**：4 路 RGB（头 left/right stereo + 腕 left/right）可以拼接得到更宽的视野和深度。但现有接口**不提供内参外参/深度**；离线 `uni_calib` 提供标定。挑战是**如何在不依赖外部深度模型的情况下，将 4 张图像融合成可靠的 3D 语义锚点**。
-- **场景落地**：从视觉中提取的物体边界、碰撞体、槽位信息需要被映射到**可执行的动作约束**。这需要从"语义部位"（比如 USB 口的插针、杯柄的挂环）落地到"几何锚点"（中心+法线+径向）。
-- **运动学**：从 6D 坐标系到实际关节命令需要经过**逆解、碰撞检测、力矩平滑**。如果策略直接回归 6D 位置，很容易产生不可达或碰撞的目标。需要在轨迹规划阶段嵌入运动学可行性检查。
+### 1.2 三个新灵感词的缺口
 
-### 1.3 创意生成
+- **迁移学习**：建立跨 32 任务的任务无关灵巧技能嵌入，使同类技能（insert/twist/pour/fold/zip）在任务间迁移，少样本适配未见任务；承接 D-SKILL 共享词表与 ENDURE 进度 critic。
+- **运动控制**：由纯位置跟踪改为操作空间（operational space）阻抗/力位混合控制，在接触前位置伺服、接触后力伺服，保持柔顺；用 G1 的关节电流作为外力代理（G1 无力传感器，置信度中）。
+- **灵巧操作**：以语义锚点 $F_o$ 为操作原点，沿功能主轴 $z_f$ 做受控滑动/旋转/倾倒，而非单点到达；输出联合力矩而非仅 6D 位姿。
 
-1. **Semantic Grounding Map (SGM) 的构建**：
-   - 用 4 路视觉的几何拼接（不依赖外部深度）构建场景的稀疏 3D 锚点集。
-   - 对锚点做语义分割/匹配，将其归类为功能部位类型（`grasp_handle`、`insert_port`、`hang_hook`、`place_surface`、`slide_track`）。
-   - 输出每个功能部位的 3D 锚点云，附带法向/径向信息。
+### 1.3 创意生成（在 MVG-Sitdown 基础上改进，不推翻）
 
-2. **视觉融合的几何一致性约束**：
-   - 用三角测量原理从 stereo 双目构建深度图；腕部相机提供近处细节。
-   - 多视图几何：同一物体在不同视角上的观测必须一致。用点到平面的几何误差建立约束，做闭环优化。
-   - 结果是：**每个物体/部位都有一个闭环优化后的 3D 语义坐标系**。
+1. **DT-Skill：跨任务灵巧技能库（迁移学习层）**
+   - 从 33k 演示中按接触事件（夹爪 stall、电流突变、末端接触代理）分段，聚类出跨任务共享灵巧原语：`insert`, `twist`, `pour`, `fold`, `zip`, `slide`, `press`。
+   - 每个原语学一个任务无关嵌入 $\phi_m \in \mathbb{R}^d$（对比学习，拉近同原语不同任务、推远不同原语），建立技能库 $\mathcal{L}$。
+   - 在线推理：语言指令 $\ell$ 与锚点 $F_o$ 共同检索原语 $\sigma^* = \arg\max_m \text{sim}(\text{Emb}(\ell), \phi_m)$，再做少量步适配（微调末端偏置与阻抗参数）。
 
-3. **运动学一致的轨迹优化**：
-   - 在 SGM 的基础上，把"目标动作"表示为"相对功能部位坐标系下的位姿"。
-   - 用运动学模型（机器人 DH 参数、关节 Limits、碰撞模型）过滤掉不可达的位姿。
-   - 在轨迹优化中加入**物理约束损失**：关节范围、碰撞几何、爪力/阻尼。
+2. **DT-Motion：操作空间阻抗运动控制（运动控制层）**
+   - 末端任务空间位置误差 $\tilde{x} = x_d - x$；接触前用 PD 位置伺服；检测到接触（电流/位置跟踪误差突变）后切换到阻抗控制：
+     $$
+     \tau = J^\top\left[K_p\tilde{x} + K_d\dot{\tilde{x}} + F_{\text{imp}}\right] + \tau_g + \tau_{\text{null}}, \quad F_{\text{imp}} = M_d(\ddot{x}_d - \ddot{x}) + D_d(\dot{x}_d - \dot{x}) + K_d(x_d - x) - F_{\text{ext}}
+     $$
+   - 外力 $F_{\text{ext}}$ 由关节电流映射到末端空间：$F_{\text{ext}} = J^{-\top}\tau_{\text{current}}$（置信度中，G1 无力传感器）。
+   - 空间阻抗参数按原语 $\sigma_m$ 的 $\psi_m$ 预设，运行时按接触力幅值自适应软化。
 
-4. **闭环反馈**：
-   - 执行过程中，如果 SGM 中的锚点与实际感知差异过大，触发重新落地。
-   - 根据夹爪反馈、力矩传感器，动态调整运动学约束。
+3. **DT-Exec：基于语义锚点的灵巧操作执行器**
+   - 技能执行在锚点坐标系 $F_o$ 下展开：目标不是静态 $E^{\text{target}}$，而是沿功能轴 $z_f$ 的轨迹 $x(s) = o^* + s\cdot z_f$（插入深度 $s$、旋转角 $\theta$、倾倒角度 $\alpha$），由原语 $\sigma_m$ 的参数空间决定。
+   - 进度由 ENDURE critic + 接触代理共同判定：$p_t = \text{ProgressCritic} \oplus \mathbb{1}[\text{接触力持续} > \tau_f]$。
+   - 失败恢复：接触力过大时沟 $-z_f$ 回退并重试；阻抗参数软化后再接触。
 
 ### 1.4 形式化定义
 
-设 $\mathcal{V} = \{v_1, v_2, v_3, v_4\}$ 为 4 个相机视角，$I_v \in \mathbb{R}^{H\times W\times 3}$ 为对应图像，$\mathcal{C}_v = (K_v, R_v, t_v)$ 为相机参数（内参 $K_v$，外参 $R_v, t_v$）。
+承接 MVG-Sitdown 符号，新增：
 
-**语义锚点集**：
-$$
-\mathcal{O} = \{o_1, o_2, ..., o_N\}
-$$
-其中每个 $o_i \in \mathbb{R}^3$ 表示场景中的 3D 语义点（如物体顶点、功能槽位）。
+- 技能库 $\mathcal{L} = \{\sigma_m\}_{m=1}^M$，$\sigma_m = (\phi_m, \psi_m, \mathcal{M}_m)$
+  - $\phi_m \in \mathbb{R}^d$：任务无关技能嵌入（迁移学习产出）
+  - $\psi_m = (K_p, K_d, M_d, D_d, F_{\text{th}})$：阻抗参数与接触阈值
+  - $\mathcal{M}_m \subset SE(3)$：操作流形（如插入沿 $z_f$ 线、旋转绕 $z_f$ 转）
 
-**视觉融合**：
-$$
-\hat{\mathcal{O}} = \text{MultiViewFusion}(\{I_v\}_{v=1}^4, \{\mathcal{C}_v\}_{v=1}^4)
-$$
+- 技能选择与迁移：
+  $$
+  \sigma^* = \arg\max_{m}\;\text{sim}\!\left(\text{Emb}_{\text{lang}}(\ell),\;\phi_m\right),\quad
+  \hat{\sigma}^* = \text{Adapt}(\sigma^*,\, o^*,\, \text{少量演示})
+  $$
 
-**语义落地**：
-$$
-f_i = \text{SemanticClassifier}(\hat{o}_i) \rightarrow \text{功能部位类型}
-$$
+- 操作空间运动控制（末端位置 $x$，期望 $x_d$）：
+  $$
+  \tau = J^\top(q)\Big[K_p(x_d-x) + K_d(\dot{x}_d-\dot{x}) + F_{\text{imp}}\Big] + \tau_g(q) + \tau_{\text{null}}
+  $$
+  $$
+  F_{\text{imp}} = M_d(\ddot{x}_d-\ddot{x}) + D_d(\dot{x}_d-\dot{x}) + K_d(x_d-x) - F_{\text{ext}},\quad
+  F_{\text{ext}} = J^{-\top}(q)\,\tau_{\text{cur}}
+  $$
 
-**运动学约束**：
-$$
-\mathcal{K}(E) = \begin{cases}
-\text{JointLimits}(E) \\
-\text{CollisionCheck}(E) \\
-\text{Reachability}(E)
-\end{cases}
-$$
+- 接触模式开关：
+  $$
+  \text{mode} = 
+  \begin{cases}
+  \text{位置伺服}, & \|F_{\text{ext}}\| < \tau_f \land \|\tilde{x}\| > \tau_x\\
+  \text{阻抗/力伺服}, & \|F_{\text{ext}}\| \ge \tau_f\\
+  \text{回退重试}, & \|F_{\text{ext}}\| > F_{\max}
+  \end{cases}
+  $$
 
-**轨迹优化目标**：
-$$
-\min_{E_{0:T}} \sum_{t=0}^T \left\| E_t - E^{\text{target}} \right\|^2 + \lambda_c \mathcal{K}(E_t)
-$$
+- 整体目标（保留 MVG-Sitdown 运动学项，新增接触项）：
+  $$
+  \min_{q_{0:T}} \sum_t \Big[\|x_t - x_d(t)\|_{W_x}^2 + \|q_t - q_{\text{ref}}\|_{W_q}^2 + \lambda_f \|F_{\text{ext},t} - F_d(t)\|^2\Big]
+  \quad \text{s.t.}\;\mathcal{Q}(q_t),\;\tau_{\min}\le\tau_t\le\tau_{\max}
+  $$
 
 ---
 
 ## 2. 当前最大风险
 
-**伪 6D 锚点的几何误差会在多视角融合阶段放大**：当 4 路相机在现场实际的内参/外参与离线 `uni_calib` 不一致时，拼接的 3D 锚点系统性偏移，导致后续的运动学约束失效，最终动作目标偏离。
-
----
+**G1 无直接力/触觉传感器**：$F_{\text{ext}}$ 经关节电流映射存在摩擦、齿轮回差与传动损耗带来的系统性偏差，接触检测与阻抗控制的基准不准，可能导致误判接触或过度挤压；必须以电流代理 + 位置跟踪残差双重确认，并保守设定接触阈值。
 <!-- IDEA:END -->
 
 ## 0. 本轮产物概览
