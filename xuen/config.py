@@ -117,14 +117,10 @@ def load_config(path: str) -> Config:
     # Windows 环境下的 cmd 元字符校验：load_config 后统一执行，
     # 保证命令模板在真实运行环境（os.name）下被检查。
     if os.name == "nt":
-        # 额外检查：是否有"意图"占位符（如 $$prompt_file）但无有效占位符
-        # 这种情况在配置加载时应明确拒绝，给出更明确的报错
         if cfg.agent.command:
-            _validate_windows_command_intent("agent.command", cfg.agent.command)
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
-            _validate_windows_command_intent("rounds.judge_command", cfg.rounds.judge_command)
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
@@ -466,20 +462,6 @@ def _validate_str_field(name: str, value: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _validate_windows_command_intent(field: str, command: str) -> None:
-    """Windows 配置加载时的额外意图检查：拒绝看起来像占位符但无效的写法。
-
-    例如 $$prompt_file 在 cmd 中是字面量 $$ + prompt_file，不会被展开为路径，
-    但用户可能误以为是转义后的 $prompt_file。配置加载时明确拒绝，给出明确报错。
-    """
-    if os.name != "nt":
-        return
-    has_valid_prompt_file = _has_valid_prompt_file_placeholder(command)
-    has_intended_prompt_file = _has_intended_placeholder(command, "$prompt_file")
-    if has_intended_prompt_file and not has_valid_prompt_file:
-        raise ValueError(f"{field}: 必须包含会被实际替换的 $prompt_file 占位符")
-
-
 def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     """Windows cmd 元字符校验。
 
@@ -515,7 +497,12 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
+# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
+        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
+    # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
+    if re.search(r'\\$', command) and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
     # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
@@ -525,20 +512,20 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     _META_RE = re.compile(r'[&|<>"`]')
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
-    # 使用 os.path.realpath 获取解析后的真实路径（跨平台、不受 os.name 影响）
     try:
-        resolved = os.path.realpath(workspace)
-        paths_to_check.append(resolved)
+        resolved = Path(workspace).resolve()
+        paths_to_check.append(str(resolved))
     except Exception:
-        pass
-    # 兜底：如果 realpath 失败，尝试手动检查符号链接（使用 os.path，不受 pathlib 类型影响）
-    try:
-        if os.path.islink(workspace):
-            target = os.readlink(workspace)
-            target_path = os.path.join(os.path.dirname(workspace), target)
-            paths_to_check.append(target_path)
-    except Exception:
-        pass
+        # If resolution fails, try to get the symlink target manually
+        try:
+            if Path(workspace).is_symlink():
+                target = Path(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = Path(workspace).parent / target
+                paths_to_check.append(str(target_path))
+        except Exception:
+            # If still fails, continue (original path will be checked)
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
@@ -595,40 +582,5 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
                 i += 1
                 continue
             return True
-        i = end
-    return False
-
-
-def _has_intended_placeholder(command: str, placeholder: str) -> bool:
-    """检查命令是否包含"意图"占位符（至少有一个 $ 前缀，无论奇偶）。
-
-    用于检测类似 $$prompt_file 这种看起来像占位符但因 $ 配对
-    而不会被实际展开的情况，以便给出更明确的报错信息。
-    """
-    import re
-    _WORD_CHAR = re.compile(r"[A-Za-z0-9_]")
-    name = placeholder[1:] if placeholder.startswith("$") else placeholder
-    i = 0
-    n = len(command)
-    while i < n:
-        if not command.startswith(name, i):
-            i += 1
-            continue
-        end = i + len(name)
-        if end < n and _WORD_CHAR.match(command[end]):
-            i += 1
-            continue
-        if i == 0 or command[i - 1] != "$":
-            i += 1
-            continue
-        # 只要前面有 $ 就算作"意图"占位符
-        j = i - 1
-        while j >= 0 and command[j] == "$":
-            j -= 1
-        # 检查 $ 前的字符不能是单词字符
-        if j >= 0 and _WORD_CHAR.match(command[j]):
-            i += 1
-            continue
-        return True
         i = end
     return False
