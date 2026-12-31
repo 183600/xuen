@@ -329,6 +329,16 @@ def _validate_loop(loop: LoopConfig) -> None:
     _validate_int_field("loop.iterations", loop.iterations, None)
 
 
+def _validate_adopt_score(value: object) -> None:
+    """校验 rounds.adopt_score：必须是数值且在 0-10 范围内。"""
+    if isinstance(value, bool):
+        raise ValueError("rounds.adopt_score")
+    if not isinstance(value, (int, float)):
+        raise ValueError("rounds.adopt_score")
+    if not (0.0 <= float(value) <= 10.0):
+        raise ValueError("rounds.adopt_score")
+
+
 def _validate_bool_fields(cfg: Config) -> None:
     # words.reuse
     _validate_bool_field("words.reuse", cfg.words.reuse)
@@ -339,12 +349,7 @@ def _validate_bool_fields(cfg: Config) -> None:
     # color
     _validate_bool_field("color", cfg.color)
     # rounds.adopt_score
-    if not isinstance(cfg.rounds.adopt_score, (int, float)):
-        raise ValueError("rounds.adopt_score")
-    if isinstance(cfg.rounds.adopt_score, bool):
-        raise ValueError("rounds.adopt_score")
-    if not (0.0 <= cfg.rounds.adopt_score <= 10.0):
-        raise ValueError("rounds.adopt_score")
+    _validate_adopt_score(cfg.rounds.adopt_score)
 
 
 def _validate_bool_field(name: str, value: object) -> None:

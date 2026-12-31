@@ -4,10 +4,10 @@
 
 xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent 思考」的方式，
 模拟人类研究者的迭代研究流程。xuen 本身不调用任何模型，
-仅负责循环组织、状态持久化、TUI 展示与轮次守卫；每一轮的思考内容
+仅负责循环组织、状态持久化、TUI 展示与轮次守卫。每一轮的思考内容
 由外部 agent（如 opencode、claude、aider 等）根据提示词完成。
 
-> **注意**：xuen 本身不调用任何 LLM。所有思考由外部 agent 完成，
+> **注意**：xuen 本身不调用任何 LLM。所有思考由外部 agent 完成。
 > xuen 只负责循环组织、状态持久化、TUI 展示与轮次守卫。
 
 ## 核心概念
@@ -38,13 +38,13 @@ xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent
 
 3. **启动 xuen**：
 
-   - TUI 模式（默认，带图形界面）：
+   - **TUI 模式**（默认，带图形界面）：
 
      ```bash
      python main.py "你的研究任务"
      ```
 
-   - 纯终端模式（无需 textual）：
+   - **纯终端模式**（无需 textual）：
 
      ```bash
      python main.py "你的研究任务" --no-tui
@@ -96,6 +96,8 @@ agent:
   - 跨平台（Windows/macOS/Linux）行为一致。
   - 不受单参数长度限制，推荐使用此方式。
   - 运行结束后文件会被自动清理。
+
+推荐配置：
 
 ```yaml
 agent:
@@ -186,7 +188,7 @@ python main.py "任务"
 - **④ 启动轮次守卫**：在第一轮启动时建立基线最佳；后续轮次根据
   `rounds.verify` 模式自动验证或等待评分。
 - **⑤ 准备领域词库**：`words.txt` 为跨轮持久化的术语库。首次运行由外部
-  agent 分批生成，之后若 `reuse=true` 则直接复用，可通过 `--regen-words`
+  agent 分批生成，之后若 `reuse=true` 则直接复用，通过 `--regen-words`
   强制重生成。
 - **⑥ 研究循环**：每轮流程包括随机抽词、收集用户输入、拼提示词、调用 agent，
   读取状态变化、以及轮次守卫的快照/验证/晋升/还原决策。
@@ -316,17 +318,17 @@ rounds:
 
 ```text
 xuen/
-├── main.py              # 入口脚本
-├── requirements.txt     # 运行时依赖
-├── requirements-ci.txt  # CI 固定依赖
-├── requirements-dev.txt # 开发依赖
-├── pyproject.toml       # 包元数据
-├── config.example.yaml  # 配置示例
-├── examples/            # 最小示例（mock_agent + minimal_demo）
-├── scripts/check_file_size.py  # 单文件行数门禁（3000 行）
-├── .github/             # CI 配置
-├── tests/               # pytest 测试
-└── xuen/
+├ main.py              # 入口脚本
+├ requirements.txt     # 运行时依赖
+├ requirements-ci.txt  # CI 固定依赖
+├ requirements-dev.txt # 开发依赖
+├ pyproject.toml       # 包元数据
+├ config.example.yaml  # 配置示例
+├ examples/            # 最小示例（mock_agent + minimal_demo）
+├ scripts/check_file_size.py  # 单文件行数门禁（3000 行）
+├ .github/             # CI 配置
+├ tests/               # pytest 测试
+└ xuen/
     ├── __init__.py      # 包初始化，包含 __version__
     ├── __main__.py      # `python -m xuen` 的入口
     ├── cli.py           # 命令行参数解析
