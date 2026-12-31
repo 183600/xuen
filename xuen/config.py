@@ -308,7 +308,12 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
-    _validate_command_placeholder("agent.command", agent.command)
+    if agent.command:
+        from .agents import command_receives_prompt
+        if not command_receives_prompt(agent.command):
+            raise ValueError(
+                "agent.command: 必须包含会被实际替换的占位符"
+            )
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -449,15 +454,8 @@ def _validate_timeout(timeout: float, name: str) -> None:
 
 def _validate_judge_command(command: str) -> None:
     """校验 judge_command：非空时必须包含 $placeholder；空字符串表示使用 agent.command 的占位符。"""
-    _validate_command_placeholder("rounds.judge_command", command)
-
-
-def _validate_command_placeholder(field: str, command: str) -> None:
-    if not command:
-        return
-    from .agents import command_receives_prompt
-    if not command_receives_prompt(command):
-        raise ValueError(f"{field}: 必须包含会被实际替换的占位符")
+    if command and "$prompt" not in command and "$prompt_file" not in command:
+        raise ValueError("rounds.judge_command")
 
 
 def _validate_str_field(name: str, value: object) -> None:
